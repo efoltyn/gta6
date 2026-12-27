@@ -75,8 +75,10 @@
   // his day begins before light: what you took yesterday is down again
   function today() { return Math.floor(L.days() - 0.02); }
   function took(id, k) { const T = L.state().his, r = T && T[id]; return r ? r[k] : null; }
+  // (one of his that you put down again still has his float on it)
+  function blue(f) { return !!(f.his || (f.rec && f.rec.n & HIS)); }
   function addFloat(f) {
-    const kit = G.gear(!!f.his), m = f.m = kit.float; kit.remove(m); m.position.set(f.x, sea(f.x, f.z), f.z); m.rotation.set(0, 0, 0); m.scale.setScalar(1); L.root().add(m);
+    const kit = G.gear(blue(f)), m = f.m = kit.float; kit.remove(m); m.position.set(f.x, sea(f.x, f.z), f.z); m.rotation.set(0, 0, 0); m.scale.setScalar(1); L.root().add(m);
     f.x0 = f.x; f.z0 = f.z; f.ph = hash(Math.round(f.x), Math.round(f.z), 5) * 6.28; f.n = 0; f.y = null; f.up = 1; f.held = false; FL.push(f); return f;
   }
   function dropFloat(f) { if (f.m.parent) f.m.parent.remove(f.m); const i = FL.indexOf(f); if (i >= 0) FL.splice(i, 1); }
@@ -217,7 +219,7 @@
         H.r.w *= Math.exp(-9 * dt); H.lean += (0.10 - H.lean) * (1 - Math.exp(-5 * dt)); H.yaw *= Math.exp(-4 * dt); under(J, H.l, gear.position, zl);
         gear.updateWorldMatrix(true, false); _a.setFromMatrixPosition(gear.matrixWorld); _b.set(s * (RAIL + 0.02), RAILY + 0.02, Z0).applyMatrix4(h.matrixWorld); if (wet) _p.set(ent.x, sea(ent.x, ent.z) - 0.05, ent.z); else _p.copy(o.position); span(cd[0], _a, _b); span(cd[1], _b, _p);
       }
-      const rec = { i: L.arena().id, x: +w.x.toFixed(1), z: +w.z.toFixed(1), t: +L.days().toFixed(4), n: (it.q | 0) & 7 }; G.remove(it); L.state().pots.push(rec); L.save("pot");
+      const rec = { i: L.arena().id, x: +w.x.toFixed(1), z: +w.z.toFixed(1), t: +L.days().toFixed(4), n: (it.q | 0) & 15 }; G.remove(it); L.state().pots.push(rec); L.save("pot");
       // the float last: back, and out past the rail
       const back = V().set(s * 0.20, DECK + 0.86, Z0 + zl * 0.44), out = V().set(s * 0.86, DECK + 1.28, Z0 + zl * 0.18), n0 = H.l.n.clone(), m0 = gear.float; gear.coil.visible = false; cd[0].visible = false;
       yield* beat(J, 0.54, function (t) {
@@ -267,7 +269,7 @@
         const u = ease(t); _p.set(mix(a.x, s * 1.22, u), 0, mix(a.z, Z0, u)).applyMatrix4(h.matrixWorld); f.x = _p.x; f.z = _p.z; bob(f, dt); m.rotation.set(0.3 * Math.sin(PI * u), m.rotation.y, 0); where(); tip.copy(fw); pole(1); H.lean = 0.36 - 0.16 * u; H.yaw = 0.16 * u * twist; if (Math.random() < dt * 6) ripple(f.x, f.z, 0.22);
       });
       // the hook goes down; his left hand has the float, and it comes in over the rail with the first of the line
-      gear = G.gear(!!f.his); gear.coil.scale.set(0.65, 0.12, 0.65); gear.float.visible = false; gear.position.set(-s * 0.34, DECK + 0.005, Z0 + zl * 0.06); h.add(gear);
+      gear = G.gear(blue(f)); gear.coil.scale.set(0.65, 0.12, 0.65); gear.float.visible = false; gear.position.set(-s * 0.34, DECK + 0.005, Z0 + zl * 0.06); h.add(gear);
       const lie = V().copy(gear.float.position).add(gear.position), e0 = gear.float.rotation, l0 = H.l.p.clone(), ft = V(); h.add(m);
       yield* beat(J, 0.95, function (t, dt) {
         stowHook(1 - Math.exp(-9 * dt)); const u = ease((t - 0.10) / 0.86), up = ease(u * 2.3), in1 = ease(u * 2 - 0.30), dn = ease((u - 0.52) / 0.48); toHull(h, f.x, sea(f.x, f.z), f.z, _p);
@@ -287,7 +289,7 @@
         const c = clamp(K.s / N, 0, 1), p = K.s - (N - 1); gear.coil.scale.set(0.65 + 0.35 * c, 0.12 + 0.88 * c, 0.65 + 0.35 * c); top.copy(en);
         // the last of it: something pale under the surface, and then it is out, streaming
         if (p > 0) {
-          if (!it) { it = G.item("pot", { x: en.x, y: y - 2, z: en.z, own: "mine", q: n | (f.his ? HIS : 0), bare: true }); it.hidden = true; }
+          if (!it) { it = G.item("pot", { x: en.x, y: y - 2, z: en.z, own: "mine", q: n | (blue(f) ? HIS : 0), bare: true }); it.hidden = true; }
           top.y = mix(y - 2.1, K.rail.y - it.spec.h - 0.06, ease(p)); it.obj.position.copy(top); it.obj.rotation.set(0.10 * Math.sin(K.s * 7), M.yaw(h) + PI / 2, 0.22 * (1 - p) + 0.05 * Math.sin(K.s * 9)); top.y += it.spec.h;
           if (!out && top.y > y) { out = true; splash(en.x, en.z, 0.5); snd("splash", en.x, en.z, 0.6); }
           if (out && Math.random() < dt * 14) ripple(en.x + (Math.random() - 0.5) * 0.4, en.z + (Math.random() - 0.5) * 0.4, 0.14);

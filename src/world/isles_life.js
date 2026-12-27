@@ -58,7 +58,7 @@
   function save(why) { if (CBZ.islesSave && CBZ.islesSave.save) { try { CBZ.islesSave.save(why); } catch (e) {} } }
 
   /* ---- THE RECORD --------------------------------------------------------- */
-  function fresh() { return { v: 1, boat: { st: "hole", boards: 0, island: HOME, x: 0, z: 0, h: 0, deck: [] }, owed: TIMBER, due: null, mem: {}, mkt: {}, lost: null, loose: {}, pots: [], his: {}, trips: 0, dressed: false }; }
+  function fresh() { return { v: 1, boat: { st: "hole", boards: 0, island: HOME, x: 0, z: 0, h: 0, deck: [] }, owed: TIMBER, due: null, mem: {}, mkt: {}, lost: null, loose: {}, pots: [], his: {}, trips: 0, dressed: false, blew: -9 }; }
   let S = fresh();
   function num(v, d) { return typeof v === "number" && isFinite(v) ? v : d; }
   function snapshot() {
@@ -76,7 +76,7 @@
     S.boat.deck = (Array.isArray(b.deck) ? b.deck : []).filter(function (d) { return d && G.GOODS[d.k] && d.i >= 0 && d.i < SLOTS.length; }).map(function (d) { return { k: d.k, i: d.i | 0, q: num(d.q, 0) }; });
     S.pots = (Array.isArray(s.pots) ? s.pots : []).filter(function (p) { return p && typeof p.i === "string" && isFinite(p.x) && isFinite(p.z) && isFinite(p.t); }).slice(0, 12).map(function (p) { return { i: p.i, x: +p.x, z: +p.z, t: +p.t, n: p.n | 0 }; });
     S.his = s.his && typeof s.his === "object" ? s.his : {};
-    S.owed = Math.max(0, num(s.owed, 0)); S.due = s.due == null ? null : num(s.due, null); S.trips = s.trips | 0; S.dressed = !!s.dressed;
+    S.owed = Math.max(0, num(s.owed, 0)); S.due = s.due == null ? null : num(s.due, null); S.trips = s.trips | 0; S.blew = num(s.blew, -9); S.dressed = !!s.dressed;
     S.mem = s.mem && typeof s.mem === "object" ? s.mem : {}; S.mkt = s.mkt && typeof s.mkt === "object" ? s.mkt : {}; S.lost = s.lost && typeof s.lost === "object" ? s.lost : null; S.loose = s.loose && typeof s.loose === "object" ? s.loose : {};
   }
   function mem(id) { return S.mem[id] || (S.mem[id] = { like: 0, t: {} }); }

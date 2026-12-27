@@ -286,7 +286,7 @@
       greet: function (p, m) {
         const sh = shortOf(Q.id), b = best(Q.id), first = !m.t.met; L.knows(p.id, "met", 1);
         const short1 = shortLine(p); if (short1) return short1;
-        if (m.like <= -3) return "You again. Hands where I see them.";
+        if (m.like <= -3) return "You again. Hands where I see them."; if (gale()) return "Nothing comes in today. Buy what there is.";
         if (sh && !Q.shut) return "We are out of " + G.GOODS[sh].name.toLowerCase() + ". I pay double.";
         if (first && b.k) return (b.k === "fruit" ? "Limes" : G.GOODS[b.k].name) + " fetches more on " + PLACE[b.w] + ".";
         if (m.like > 3) return "There you are. What have you got?";
@@ -347,6 +347,8 @@
   function fishes() { return !!(Q && Q.cast.skipper); }
   function away(h) { return TRIP.out < TRIP.home ? h >= TRIP.out && h < TRIP.home : h >= TRIP.out || h < TRIP.home; }
   function due(h) { return h >= TRIP.home && h < TRIP.net; }
+  // no weather for a skiff (systems/weather.js has the one sky and the one wind)
+  function gale() { const W = CBZ.weather; return !!(W && (W.intensity > 0.6 || W.wind > 10)); }
   function bossId() { return (fishes() ? "skipper:" : "carrier:") + Q.id; }
   function crew() { return [L.person(bossId()), L.person((fishes() ? "hand:" : "mate:") + Q.id)]; }
   // where a crate of its kind stands at the stall
@@ -401,10 +403,10 @@
   function fleetTick(dt) {
     if (!F) return; const h = L.hour();
     if (F.state === "lost" && !due(h)) F.state = "out";
-    if (F.state === "out" && due(h)) arrive();
+    if (F.state === "out" && due(h) && !gale()) arrive();
     if (F.state === "berth" && F.b && away(h)) {
       if (F.go) { F.go = false; F.state = "leaving"; F.it = goOut(0); }
-      else if (!near(F.b.x, F.b.z, 150)) { scuttle(); F.state = "out"; }                       // (nobody came down to take her out, and nobody saw that)
+      else if (!near(F.b.x, F.b.z, 150) && !gale()) { scuttle(); F.state = "out"; }                       // (nobody came down to take her out, and nobody saw that)
     }
     if (F.it) { const it = F.it, r = it.next(dt); if (r.done && F.it === it) F.it = null; }
     if (F.b) ride(F.b, dt);
@@ -479,7 +481,7 @@
     }
     if (p.ped._npcAttached) yield* ashore(p, Q.X(73.4)); p.held = p.in = false; return true;
   }
-  function sailing(h) { return h >= TRIP.out - 0.4 && h < TRIP.out + 0.3 && F.state === "berth" && !!F.b; }
+  function sailing(h) { return h >= TRIP.out - 0.4 && h < TRIP.out + 0.3 && F.state === "berth" && !!F.b && !gale(); }
   // both of them down into her and sat; the one at the engine goes when the other is in
   function* takeOut(p, i) {
     if (!(yield* (i ? aboard(p, 0, 0.10, true) : aboard(p, 0.10, -1.42, true)))) return;
@@ -519,7 +521,7 @@
       greet: function (p, m) {
         const S = L.state(), c = L.knows(p.id, "carried") | 0, sh = shortLine(p); if (sh) return sh;
         if (L.knows(p.id, "light")) { L.knows(p.id, "light", null); return "Somebody has been at my pots. Blue floats are mine."; }
-        if (m.like <= -3) return "Keep off my fish.";
+        if (m.like <= -3) return "Keep off my fish."; if (gale()) return "Nobody goes out in this.";
         if (S.lost && S.lost.st === "home" && !L.knows(p.id, "teo")) { L.knows(p.id, "teo", 1); L.like(p.id, 3); return "You brought Teo in. Drinks are mine."; }
         if (F && F.state === "unload") return c ? "Back again? Grab a crate." : "Nine a crate, quay to stall.";
         if (id === L.HOME && S.boat.st === "hole") return S.boat.boards ? "She is coming on." : "That reef has had better boats than yours.";
@@ -715,7 +717,7 @@
       day: function* (p) {
         const c = Q.light.chair, q = p.ped; Q.light.lit = false;
         const G2 = new THREE.Group(); G2.position.set(c.x, Q.light.cy, c.z - 0.02); Q.grp.add(G2); p.seatG = G2; yield* M.into(p, G2, { x: 0, y: 0, z: 0, yaw: Math.PI, cushionH: 0.46, floorBelow: 0 }, 0.7);
-        while (L.hour() >= DAWN && L.hour() < DUSK) yield; yield* M.rise(p, 0.5, Q.A.root); up(p); q.controlled = true;
+        while (L.hour() >= DAWN && L.hour() < DUSK && !gale()) yield; yield* M.rise(p, 0.5, Q.A.root); up(p); q.controlled = true;
         // up out of the chair, round to the door, in; the lamp is lit from inside
         const f = Q.light.face, dx = Q.light.x + Math.sin(f) * 2.3, dz = Q.light.z + Math.cos(f) * 2.3; yield* L.walk(p, dx, dz, { stop: 0.35, face: f + Math.PI, v: 0.95 }); door(true); yield* L.wait(p, 0.8, f + Math.PI);
         q._occupyY = 1; const s = q.pos.clone(); for (let t = 0; t < 1;) { t = Math.min(1, t + (yield) / 1.6); q.moveOrder = null; q.pos.set(s.x + (Q.light.x - s.x) * t, s.y + 0.8 * Math.min(1, t * 2), s.z + (Q.light.z - s.z) * t); q.group.rotation.y = f + Math.PI; if (q.char) q.char.pose = null; } q._occupyY = 0; door(false); Q.light.lit = true; Q.light.wait = 9; L.letGone(p); yield;
@@ -726,7 +728,7 @@
   function lampTick(dt) {
     const Lt = Q.light; if (!Lt) return; const h = L.hour(), K = L.person("keeper:" + Q.id), dead = !!K && L.dead(K);
     if (Lt.leaf) { const d = Lt.want - Lt.open; if (d) { Lt.open = clamp(Lt.open + Math.sign(d) * dt * 1.6, 0, 1); Lt.leaf.rotation.y = Lt.face - 1.75 * ease(Lt.open); } }
-    if (h >= DAWN && h < DUSK) Lt.lit = false;
+    if (h >= DAWN && h < DUSK && !gale()) Lt.lit = false;
     // his lamp: dark until he has climbed to it, and all night if there is nobody to
     const night = h >= DUSK || h < DAWN, H = L.harbour(Q.A); if (Lt.wait > 0) Lt.wait -= dt;
     if (H && H.lamp) H.lamp.out = night && (dead || Lt.wait > 0 || !!(K && K.ped && !(K.off > 0)));
@@ -743,7 +745,7 @@
   }
   function lostTick(dt) {
     const S = L.state(), h = L.hour(); if (Q.id !== L.HOME) return;
-    if ((!S.lost || S.lost.st === "home") && S.boat.st === "sea" && h > 7 && h < 13 && L.days() - (S.lost ? S.lost.day : -9) > (S.lost ? 3 : 0) && S.trips >= 1 && !(T && T.b)) lostStart(S);
+    if ((!S.lost || S.lost.st === "home") && S.boat.st === "sea" && h > 7 && h < 13 && L.days() - (S.lost ? S.lost.day : -9) > (!S.lost ? 0 : S.blew > S.lost.day && L.days() - S.blew < 1.2 ? 0.6 : 3) && !gale() && S.trips >= 1 && !(T && T.b)) lostStart(S);
     const l = S.lost; if (!l || l.st === "home" && !T) return;
     if (l.st !== "home" && !T && near(l.x, l.z, 480)) { const b = makeBoat(l.x, l.z, hash(l.x, 1, 2) * 6); if (!b) return; ride(b, 0.016); T = { b: b, rope: null, on: null, it: null }; const p = L.person("teo"); p.held = true; if (L.body(p, l.x, l.z, 0)) L.show(p), CBZ.npcLife.attach(p.ped, b.group, { x: 0.05, y: 0.145, z: 0.75, yaw: 0, pose: "stand", state: "idle" }); }
     if (!T) return; const b = T.b, p = L.person("teo"), P = CBZ.player, V = P && P._vehicle && CBZ.isMarineHull && CBZ.isMarineHull(P._vehicle) ? P._vehicle : null;
@@ -801,6 +803,7 @@
     fleetTick(dt); lostTick(dt); lampTick(dt);
     for (const id of ["rosa", "keeper:" + Q.id]) { const p = L.person(id); if (p && p.pt) pointing(p, dt); }
     if ((slow -= dt) > 0) return; slow = 0.8;
+    if (gale()) L.state().blew = +L.days().toFixed(2);                       // (the morning after it is when somebody has not come home)
     if (Q.board && near(Q.board.position.x, Q.board.position.z, 40)) write(); jobsTick();
     // overnight, under the tarps or while you are away from it, the stall is stocked and cleared
     const d = Math.floor(L.days()); if (marketDay !== d && (!near(Q.stall.x, Q.stall.z, 40) || (Q.shut && Q.tarps.every(function (t) { return t.k > 0.98; })))) { marketDay = d; restock(); }
