@@ -1678,16 +1678,18 @@
     if (!def) return null;
     if (def.structure === "glassbox") return { style: "glass", bay: 0, vbits: 0 };
     const FO = CBZ.facadeOpenings, st = Math.max(1, Math.round(r.storeys || 1));
-    let W = RHYTHM[FO && FO.styleFor ? FO.styleFor(def, st) : "sash"] || [0.6, 3.0], tall = 0.55;
+    const rhythm = FO && FO.styleFor ? FO.styleFor(def, st) : "sash";
+    let W = RHYTHM[rhythm] || [0.6, 3.0], tall = 0.55;
     let g = 0, b = 0, c = 0, t = 0;
     for (const q of (r.pattern && r.pattern.faces) || []) if (q && q.n > 0) { g += +q.frac || 0; b += q.n; t += (q.head || 0) - (q.sill || 0); c++; }
     if (c) { W = [g / c, Math.max(1.2, Math.min(8, (r.w + r.d) * c / 2 / b))]; if (t > 0) tall = t / c / (r.fh > 2.4 && r.fh < 8 ? r.fh : 3.2); }
     // (metro_fabric's window: bits 0-1 narrow, wide, bits 2-3 tall, squat)
-    return { style: WALLS[def.structure] || "stucco", bay: W[1], vbits: (W[0] < 0.34 ? 1 : W[0] > 0.47 ? 2 : 0) | (tall > 0.62 ? 4 : tall < 0.48 ? 8 : 0) };
+    return { style: WALLS[def.structure] || "stucco", rhythm: rhythm, bay: W[1], vbits: (W[0] < 0.34 ? 1 : W[0] > 0.47 ? 2 : 0) | (tall > 0.62 ? 4 : tall < 0.48 ? 8 : 0) };
   }
   function wearWalls(f, r) {
     const k = wallsOf(r);
     if (!k) return f;
+    f.v.rhythm = k.rhythm;
     if (f.type === "house") { f.houseMode = f.v.houseMode = k.style === "brick" ? "brick" : f.houseMode; return f; }
     f.style = k.style; if (k.bay) f.v.bay = k.bay; f.v.vbits = (f.v.vbits & 32) | k.vbits;
     return f;
@@ -1701,8 +1703,21 @@
     if (T) for (const [a, b] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {       // (half a metre rounds either way)
       const q = T[(X + a) + "," + (Z + b)];
       if (!q || Math.abs(q[0] - f.w) > 0.3 || Math.abs(q[1] - f.d) > 0.3 || Math.abs(q[2] - f.h) > 0.3) continue;
-      f.over = q[4]; f.v.par = q[3]; return;
+      f.over = q[4]; f.v.par = q[3]; if (q[5] && !f.v.sides) panesOn(f, q[5]); return;
     }
+  }
+  /* ITS WINDOWS AS THEY ARE (city/facade_openings.js FO.panes says which number is which): how many to a storey on each side, how wide and
+     high, where there are none. A copy used to deal itself a row of narrow dark ones on every side. The glass of a copy is its shell's,
+     so its colour's three bytes carry the opening instead (city/metro_fabric.js MF_RAW reads them so). */
+  function panesOn(f, q) {
+    f.v.sides = [q[1], q[3], q[0], q[2]];                      // (the fabric counts its sides +z +x -z -x)
+    f.v.tint = q[7] | 0; f.v.rx = +q[8] || 0; f.v.rz = +q[9] || 0;
+    f.glass = opening(q[4], q[5], q[6]);
+    f.v.door = q[10] >= 0 ? [2, 0, 3, 1][q[10]] : -1; if (q[11] >= 0) { f.shop = true; f.v.awn = q[11]; }
+  }
+  function opening(share, sill, head) {
+    const c = function (v) { return Math.max(0, Math.min(255, Math.round(v * 2.55))); };
+    return (c(share) << 16) | (c(sill) << 8) | c(head);
   }
   /* A ROOF OF ITS OWN AND NO LINE FOR IT is said, once a house: City Hall stood a plain block from two hundred metres on, its dome gone, and
      nobody was told (the tool that wrote the lines had raised it without its crown). Asked when the real one arrives. */
@@ -1722,6 +1737,9 @@
   }
   function fabricOf(r) {
     const f = wearWalls(fabricPlain(r), r);
+    f.real = true;                                             // (a real building's copy: nothing of it is dealt by chance)
+    const FO = CBZ.facadeOpenings, q = r.pattern && FO && FO.panes ? FO.panes({ facadePattern: r.pattern, ox: r.x, oz: r.z, roofCx: r.roofX, roofCz: r.roofZ, localDoor: r.into, shopTint: r.grp && r.grp.userData ? r.grp.userData.shopTint : null }) : null;
+    if (q) panesOn(f, q); else { const W = RHYTHM[f.v.rhythm] || RHYTHM.sash; f.glass = opening(W[0] * 100, 28, f.style === "glass" ? 96 : 80); }
     roofOf(f);
     if (typeof r.look === "function") f.look = function () {
       f.look = null;
@@ -1785,7 +1803,7 @@
     const g = b.group;
     return { x: Number.isFinite(b.ox) ? b.ox : (lot ? +lot.cx : NaN), z: Number.isFinite(b.oz) ? b.oz : (lot ? +lot.cz : NaN),
       y: g && g.position ? g.position.y : 0, w: +b.w, d: +b.d, h: +b.h, storeys: b.storeys, fh: b.FH,
-      color: b.skin && b.skin.mean != null ? b.skin.mean : b.skin && b.skin.hex != null ? b.skin.hex : b.wallColor, facade: b.facade, masonry: !!b.masonry, pattern: b.facadePattern, par: b.parapetH, grp: g, lot: lot || null,
+      color: b.skin && b.skin.mean != null ? b.skin.mean : b.skin && b.skin.hex != null ? b.skin.hex : b.wallColor, facade: b.facade, masonry: !!b.masonry, pattern: b.facadePattern, roofX: b.roofCx, roofZ: b.roofCz, into: b.localDoor, par: b.parapetH, grp: g, lot: lot || null,
       isHouse: !!b.isHouse, lived: livedIn(b, lot), roof: b.roofKind || b.roof || null, style: b.dressStyle || b.style || null };
   }
   // a house or a block of flats: its lot has a home in it. (Not sure: no.)

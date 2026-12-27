@@ -1257,6 +1257,22 @@
     return P;
   };
 
+  /* THE SAME IN TEN NUMBERS, for the copy of the house that is seen from afar (city/metro.js BUILT) and for its line in the far table
+     (tools/far-roofs.mjs): windows to a storey on -z, +z, -x, +x (0: a blank wall); their share of the wall, sill and head as shares of
+     a storey, in hundredths; which glass; where the roof's middle lies off the house's, in metres (its membrane is told by it);
+     the side its street door is on, counted the same way (-1: none known); the colour of a shop's awning (none: -1). */
+  FO.panes = function (b) {
+    const P = b && b.facadePattern;
+    if (!P || !P.faces) return null;
+    let g = 0, s = 0, h = 0, c = 0;
+    const n = P.faces.map(function (q) { if (!q || !(q.n > 0)) return 0; g += q.frac; s += q.sill; h += q.head; c++; return q.n; });
+    if (!c) return null;
+    const tint = b.shopTint != null ? b.shopTint : b.group && b.group.userData ? b.group.userData.shopTint : null;
+    const D = b.localDoor, side = !D ? -1 : D.nz > 0.5 ? 0 : D.nz < -0.5 ? 1 : D.nx > 0.5 ? 2 : D.nx < -0.5 ? 3 : -1;     // (its normal looks into the house)
+    const fh = P.fh || 3.2, pc = function (v) { return Math.max(0, Math.min(100, Math.round(v / c * 100))); }, off = function (v, o) { return Number.isFinite(v) && Number.isFinite(o) ? Math.round((v - o) * 100) / 100 : 0; };
+    return n.concat([pc(g), pc(s / fh), pc(h / fh), P.tint || 0, off(b.roofCx, b.ox), off(b.roofCz, b.oz), side, tint != null ? tint : -1]);
+  };
+
   // a street number for a building with no address of its own: even on one
   // side of the street, odd on the other, position-hashed so it is the same
   // every boot (Gang City lots get theirs from the lot grid, buildings.js)

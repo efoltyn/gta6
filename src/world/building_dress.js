@@ -60,6 +60,16 @@
   //  1. THE ROOF DECK MATERIAL
   // =====================================================================
   const DECK_TILE = 6.0;                      // metres per "roofing" tile (textures_surface.js)
+  /* WHICH MEMBRANE A ROOF WEARS, by its middle. Asked twice: on the GPU by the roof itself (below), and here by its copy that is
+     seen from the air (city/metro_fabric.js deckOf). The sine hash this was is another number on every GPU, so the copy could
+     only guess, and a dark roof turned white on the way in. Whole numbers under 1024 and one fract say the same to both. */
+  const TINTS = [[0.46, 1, 1, 1], [0.70, 1.20, 1.19, 1.16], [0.86, 1.13, 1.03, 0.86], [2, 0.74, 0.74, 0.76]];
+  const kin = (v) => { const q = Math.floor(v * 0.5 + 0.137); return ((q % 1024) + 1024) % 1024; };
+  CBZ.roofDeckTint = function (x, z) {
+    const k = kin(x) * 0.6180340 + kin(z) * 0.7548777, f = k - Math.floor(k);
+    for (const t of TINTS) if (f < t[0]) return t;
+    return TINTS[0];
+  };
   let _deck = null;
   CBZ.roofDeckMaterial = function () {
     if (_deck) return _deck;
@@ -102,16 +112,17 @@
           "#ifdef DECK_SHEET\n    rdLH = aDeckL; rdC0 = aDeckC;\n#endif\n" +
           // ONE value per roof (its centre), so the membrane family is a
           // property of the building, not a noise field across it
-          "    float rdK = fract( sin( dot( floor( rdC0 * 0.5 ), vec2( 12.9898, 78.233 ) ) ) * 43758.5453 );\n" +
+          "    float rdK = fract( dot( mod( floor( rdC0 * 0.5 + 0.137 ), 1024.0 ), vec2( 0.6180340, 0.7548777 ) ) );\n" +
           "    vec3 rdTint = rdK < 0.46 ? vec3( 1.0 )\n" +
           "           : ( rdK < 0.70 ? vec3( 1.20, 1.19, 1.16 )\n" +          // sun-faded light grey cap sheet
           "           : ( rdK < 0.86 ? vec3( 1.13, 1.03, 0.86 )\n" +          // tan granules
           "           :                vec3( 0.74, 0.74, 0.76 ) ) );\n" +     // a newer dark re-roof
           "    rdTK = vec4( rdTint, rdK );\n" +
-          "  #ifdef USE_UV\n" +
           "    vec3 rdA = abs( rdN );\n" +
-          "    vUv = ( rdA.y > 0.5 ? rdW.xz : ( rdA.x > rdA.z ? rdW.zy : rdW.xy ) ) * " + (1 / DECK_TILE).toFixed(6) + ";\n" +
-          "  #endif\n" +
+          "    vec2 rdUv = ( rdA.y > 0.5 ? rdW.xz : ( rdA.x > rdA.z ? rdW.zy : rdW.xy ) ) * " + (1 / DECK_TILE).toFixed(6) + ";\n" +
+          // (each picture is read by a coordinate of its own since three r15x. This wrote vUv, which nothing reads any more: one
+          // six-metre sheet was stretched over every roof, and its one-metre rolls were four)
+          "  #ifdef USE_MAP\n    vMapUv = rdUv;\n  #endif\n  #ifdef USE_NORMALMAP\n    vNormalMapUv = rdUv;\n  #endif\n  #ifdef USE_ROUGHNESSMAP\n    vRoughnessMapUv = rdUv;\n  #endif\n" +
           "  }");
       sh.fragmentShader = f
         .replace("#include <common>",
@@ -161,7 +172,7 @@
         .replace("#include <roughnessmap_fragment>",
           "#include <roughnessmap_fragment>\n  roughnessFactor *= mix( 1.0, 0.72, rdPond );");
     };
-    m.customProgramCacheKey = function () { return "cbzRoofDeck1" + (maps ? "m" : "p"); };
+    m.customProgramCacheKey = function () { return "cbzRoofDeck2" + (maps ? "m" : "p"); };
     if (CBZ.gfxRegisterPbr) { try { CBZ.gfxRegisterPbr(m); } catch (e) { /* env optional */ } }
     // twenty roofs in a street, each a draw of its own for a dozen triangles: how they go on the packer's sheet
     let sheet = null; const len = function (e, k) { return Math.hypot(e[k], e[k + 1], e[k + 2]); };
@@ -169,7 +180,7 @@
       key: "deck", own: true, attrs: [["aDeckL", 4], ["aDeckC", 2]],
       mat: function () {
         if (sheet) return sheet; const st = m.userData.stand; m.userData.stand = null; sheet = m.clone(); m.userData.stand = st;
-        sheet.defines = Object.assign({}, m.defines, { DECK_SHEET: 1 }); sheet.onBeforeCompile = m.onBeforeCompile; sheet.customProgramCacheKey = function () { return "cbzRoofDeck1s" + (maps ? "m" : "p"); }; sheet._shared = true;
+        sheet.defines = Object.assign({}, m.defines, { DECK_SHEET: 1 }); sheet.onBeforeCompile = m.onBeforeCompile; sheet.customProgramCacheKey = function () { return "cbzRoofDeck2s" + (maps ? "m" : "p"); }; sheet._shared = true;
         if (CBZ.gfxRegisterPbr) { try { CBZ.gfxRegisterPbr(sheet); } catch (e) {} } return sheet;
       },
       put: function (w, o, x, y, z, k) { const e = o.matrixWorld.elements, sx = len(e, 0), sz = len(e, 8); if (k) { w[0] = e[12]; w[1] = e[14]; } else { w[0] = x * sx; w[1] = z * sz; w[2] = 0.5 * sx; w[3] = 0.5 * sz; } },

@@ -66,6 +66,18 @@ function shape(z) {
   for (let go = true; go && S.length > 2;) { go = false; let best = -1, e = .12; for (let i = 1; i < S.length - 1; i++) { const a = S[i - 1], c = S[i + 1], t = (S[i][0] - a[0]) / (c[0] - a[0]); let d = 0; for (let j = 1; j < 6; j++) d = Math.max(d, Math.abs(a[j] + (c[j] - a[j]) * t - S[i][j])); if (d < e || S.length > 7) { if (d < e || best < 0) { e = Math.max(d, e === .12 ? 0 : 0) || d; best = i; } } } if (best > 0) { S.splice(best, 1); go = true; } }
   const out = []; for (let i = 1; i < S.length; i++) { const a = S[i - 1], c = S[i]; out.push(round ? [z.col, cx, cz, a[5], a[0], c[5], c[0], 8] : [z.col, a[1], a[2], a[3], a[4], a[0], c[0], c[1], c[2], c[3], c[4]]); } return out;
 }
+/* A COURSE THAT RUNS ROUND THE ROOF IS NOT A LID ON IT. A cornice or a coping is one piece, hollow, and its hull is a plate as big as the
+   house: from the sides nobody could tell, and from a plane every roof was a white board where the real one is sunk behind its parapet.
+   Such a piece (nothing of it over the middle of the house, seen from above) is four bars, as wide as it has stone to show upward. */
+function hollow(z) {
+  const [x0, x1, z0, z1] = z.B, T = z.T, at = [[.5, .5], [.3, .3], [.7, .3], [.3, .7], [.7, .7]].map(([u, v]) => [x0 + (x1 - x0) * u, z0 + (z1 - z0) * v]); let up = 0;
+  for (let i = 0; i < T.length; i += 9) {
+    const a = (T[i + 3] - T[i]) * (T[i + 8] - T[i + 2]) - (T[i + 6] - T[i]) * (T[i + 5] - T[i + 2]); if (Math.abs(a) < 1e-6) continue; if (a < 0) up -= a / 2;
+    for (const [x, y] of at) { const s = (j, k) => ((T[i + k * 3] - T[i + j * 3]) * (y - T[i + j * 3 + 2]) - (x - T[i + j * 3]) * (T[i + k * 3 + 2] - T[i + j * 3 + 2])) * Math.sign(a); if (s(0, 1) >= 0 && s(1, 2) >= 0 && s(2, 0) >= 0) return 0; }
+  }
+  const p = (x1 - x0) + (z1 - z0); return Math.max(.12, Math.min(1.6, up / (2 * p) || .3));
+}
+function bars(s, t) { const [c, a, b, d, e, y0, y1] = s; return [[c, a, b, d, d + t, y0, y1], [c, a, b, e - t, e, y0, y1], [c, a, a + t, d + t, e - t, y0, y1], [c, b - t, b, d + t, e - t, y0, y1]].map((q) => { q.bar = true; return q; }); }
 export function over(THREE, b, stacks, { top = null, least = .9, skip = null, most = 24 + Math.round(b.h / 2) } = {}) {
   // (a parapet all the way round, or none: the one that puts nothing on the roof that is not there)
   if (top == null) { const o = (t) => over(THREE, b, stacks, { top: t, least, skip, most }), P = b.parapetH || 0, A = o(b.h + P); if (A.more < 1 || !P) return A; const B = o(b.h + .1); return B.more + B.lack < A.more + A.lack ? B : A; }
@@ -78,11 +90,14 @@ export function over(THREE, b, stacks, { top = null, least = .9, skip = null, mo
   const E = new Look(r * 1.45 + 1, h + 2), body = solid([0, -b.w / 2, b.w / 2, -b.d / 2, b.d / 2, 0, top]), real = E.blank(), far = E.blank();
   // (its glass hangs in the pools of its street, not on it: the body is filled)
   E.draw(solid([0, -b.w / 2 + .1, b.w / 2 - .1, -b.d / 2 + .1, b.d / 2 - .1, 0, b.h - .05]), real); for (const z of Z) E.draw(z.T, real); E.draw(body, far);
-  for (const z of Z) { const B = z.B, s = [B[1] - B[0], B[3] - B[2], B[5] - B[4]].sort((a, c) => a - c); if (s[1] < .3 || s[2] < .6 || courses.has(key(B))) continue; if (B[0] > -b.w / 2 - .15 && B[1] < b.w / 2 + .15 && B[2] > -b.d / 2 - .15 && B[3] < b.d / 2 + .15 && B[5] < top + .1) continue; C.push(...shape(z)); }
+  for (const z of Z) { const B = z.B, s = [B[1] - B[0], B[3] - B[2], B[5] - B[4]].sort((a, c) => a - c); if (s[1] < .3 || s[2] < .6 || courses.has(key(B))) continue; if (B[0] > -b.w / 2 - .15 && B[1] < b.w / 2 + .15 && B[2] > -b.d / 2 - .15 && B[3] < b.d / 2 + .15 && B[5] < top + .1) continue; const S = shape(z), wide = B[1] - B[0] > b.w * .6 && B[3] - B[2] > b.d * .6, t = wide && B[5] > b.h - .1 ? hollow(z) : 0;
+    // (and what ends level with the roof lies under it, not in it)
+    if (!t && wide) for (const q of S) if (Math.abs(q[6] - b.h) < .1 && q.length !== 8) q[6] = Math.max(q[5] + .02, b.h - .1);
+    C.push(...(t ? S.flatMap((q) => bars(q, t)) : S)); }
   const size = (s) => { const T = solid(s); let m = 0; for (let i = 0; i < T.length; i += 9) m = Math.max(m, Math.hypot(T[i] - T[i + 6], T[i + 1] - T[i + 7], T[i + 2] - T[i + 8])); return m; }, L = [];
   const Q = C.map((s) => [size(s), solid(s), s]).sort((a, c) => c[0] - a[0]);
   for (const lim of [least * 3, least]) for (const c of Q) { if (c.in || c.out || L.length >= most) continue; const n = E.draw(c[1], far, true); if (Math.max(...n) < lim) continue;
-    if (c[2].length > 7 && c.out == null) { const M = E.blank(); E.draw(c[1], M); if (E.miss(M, real) > 1) { c.out = true; continue; } }      // (a hull round something hollow)
+    if ((c[2].length > 7 || c[2].bar) && c.out == null) { const M = E.blank(); E.draw(c[1], M); if (E.miss(M, real) > 1) { c.out = true; continue; } }      // (a hull round something hollow)
     c.in = true; E.draw(c[1], far); L.push(c[2]); }
   return { list: L.map((s) => s.map((v, i) => i === 0 || s.length === 8 && i === 7 ? v : Math.round(v * 20) / 20)), lack: E.miss(real, far), more: E.miss(far, real), par: Math.round((top - b.h) * 20) / 20 };
 }
