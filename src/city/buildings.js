@@ -7743,7 +7743,7 @@
       for (const bb of bays) holes.push({ s: bb.s, t0: bb.t0, t1: bb.t1, y0: -1, y1: bb.y1, reach: 1.2 });
       // the back door is walked through: a water table or plinth the grammar
       // ran across it goes as well (reach)
-      if (backDoor) holes.push({ s: backDoor.s, t0: backDoor.t - DOORW / 2, t1: backDoor.t + DOORW / 2, y0: -1, y1: DOORH, reach: 0.6 });
+      if (backDoor) holes.push({ s: backDoor.s, t0: backDoor.t - DOORW / 2, t1: backDoor.t + DOORW / 2, y0: -1, y1: DOORH, reach: 1.2 });
       if (kitRecs.length) yield* paced(FO.cutRecsSteps(kitRecs, holes, { w: w, d: d, wt: WT, isGlass: kitIsGlass }, late), pace);
       /* A HOUSE'S PAINTED PANES. What stands proud of the wall (a bay, a turret, a
          dormer, a gable's attic window) is a box in the glass colour with nothing

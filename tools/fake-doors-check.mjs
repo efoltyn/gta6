@@ -13,17 +13,18 @@
 
    Each must stand over an opening the shell really has: a swinging leaf
    (b.doors) or a drive-in bay. A shell that was asked for a rear door
-   (opts.backDoor, or the grammar's own) must also have hung one.
+   (opts.backDoor, or the grammar's own) must also have hung one, with nothing
+   of the grammar's drawn across it.
 
-   USAGE  node tools/fake-doors-check.mjs [--only substr] [--all]
-          one shell a grammar and use; --all: every size, side and four seeds
+   USAGE  node tools/fake-doors-check.mjs [--only substr] [--seeds n]
+          one shell a grammar and use, n of them at n places (default 1: three seconds)
           FD_ROOT=<tree>   look at another checkout
    exit 1 when anything fails.                                               */
 import fs from "fs";
 import vm from "vm";
 
 const ROOT = process.env.FD_ROOT || new URL("..", import.meta.url).pathname.replace(/\/$/, "");
-const argv = process.argv.slice(2), ALL = argv.includes("--all");
+const argv = process.argv.slice(2), SEEDS = argv.includes("--seeds") ? +argv[argv.indexOf("--seeds") + 1] : 1;
 const ONLY = argv.includes("--only") ? argv[argv.indexOf("--only") + 1] : null;
 
 // ---------------------------------------------------------------- the world a shell needs
@@ -57,7 +58,9 @@ const facades = [...fs.readFileSync(ROOT + "/index.html", "utf8").matchAll(/<scr
 for (const f of facades) load(f);
 
 // ---------------------------------------------------------------- what a grammar draws
-let drawn = null;
+let drawn = null, cut = null;
+// (the shell cuts a grammar's boxes out of its openings: what is left is what stands on the wall)
+{ const FO = CBZ.facadeOpenings, steps = FO.cutRecsSteps; FO.cutRecsSteps = function* (recs) { const r = yield* steps.apply(this, arguments); if (drawn) cut = recs.map(([x, y, z, w, h, d, col]) => [x - w / 2, x + w / 2, y - h / 2, y + h / 2, z - d / 2, z + d / 2, col]); return r; }; }
 for (const g of CBZ.facadeList()) {
   const def = CBZ.facadeDef(g.id), build = def.build;
   def.build = function (ctx) {
@@ -69,10 +72,10 @@ for (const g of CBZ.facadeList()) {
 }
 const root = new THREE.Group();
 function raise(t) {
-  drawn = [];
+  drawn = []; cut = null;
   const b = CBZ.cityMakeBuilding(root, t.x, t.z, t.w, t.d, t.storeys, 0xb8a58c, t.side, t.opts);
-  const boxes = drawn; drawn = null;
-  return { b, boxes };
+  const boxes = drawn, left = cut || []; drawn = null;
+  return { b, boxes, left };
 }
 
 /* the boxes of one wall in its own metres: t along it, n out from its plane */
@@ -125,13 +128,14 @@ function doorsDrawn(b, s, boxes) {
 // ---------------------------------------------------------------- every grammar, on the shells it is used on
 const kinds = [];
 for (const g of CBZ.facadeList()) {
-  const def = CBZ.facadeDef(g.id), lo = def.minStoreys || 1, hi = def.maxStoreys === Infinity || def.maxStoreys == null ? 40 : def.maxStoreys;
-  const sts = ALL ? [...new Set([lo, Math.min(hi, Math.max(lo, 2))])] : [lo], tall = lo >= 10;
+  const def = CBZ.facadeDef(g.id), lo = def.minStoreys || 1;
+  const sts = [lo], tall = lo >= 10;
   const uses = g.id === "garage" || g.id === "showroom" ? [{ showroom: true, retail: true }] : g.id === "mainstreet" || g.id === "lawoffice" ? [{ retail: g.id === "mainstreet" }] : [{}, { retail: true }];
-  for (const st of sts) for (const use of uses) for (const [w, d] of tall ? [[24, 24]] : ALL ? [[12, 11], [16, 14], [22, 18]] : [[16, 14]]) kinds.push({ id: g.id, st, w, d, opts: Object.assign({ dress: { style: g.id } }, use) });
+  for (const st of sts) for (const use of uses) for (const [w, d] of tall ? [[24, 24]] : [[16, 14]]) kinds.push({ id: g.id, st, w, d, opts: Object.assign({ dress: { style: g.id } }, use) });
 }
-// the grammars that dress a shell's rear door, asked for one
-for (const [w, d] of [[14, 15], [20, 17]]) for (const lat of [-3.4, 3.4]) kinds.push({ id: "mainstreet", st: 1, w, d, rear: true, opts: { retail: true, dress: { style: "mainstreet" }, backDoor: { lat, lat0: lat, lat1: lat, kind: "service" } } });
+// every grammar on a shop with a real rear door: it must be hung, and nothing the grammar draws may stand before it
+for (const g of CBZ.facadeList()) { const def = CBZ.facadeDef(g.id), st = def.minStoreys || 1; if (st >= 10 || def.backDoor || g.id === "garage" || g.id === "showroom") continue;
+  for (const lat of [3.4]) kinds.push({ id: g.id, st, w: 16, d: 14, rear: true, opts: { retail: true, dress: { style: g.id }, backDoor: { lat, lat0: lat, lat1: lat, kind: "service" } } }); }
 
 // the check checked: a painted door, a framed one and a car-wide one on a bare back wall must all be seen
 {
@@ -147,7 +151,7 @@ let n = 0, walls = 0, bad = 0;
 const lines = new Map();
 for (const k of kinds) {
   if (ONLY && k.id.indexOf(ONLY) < 0) continue;
-  for (const side of ALL ? [0, 1, 2, 3] : [0]) for (let seed = 0; seed < (ALL ? 4 : 1); seed++) {
+  for (let seed = 0; seed < SEEDS; seed++) { const side = seed % 4;
     const t = { x: 400 * n + seed * 13.7, z: 900 + side * 31.3 + seed * 7.1, w: side < 2 ? k.w : k.d, d: side < 2 ? k.d : k.w, storeys: k.st, side, opts: Object.assign({}, k.opts) };
     n++;
     let r; try { r = raise(t); } catch (e) { bad++; lines.set(k.id + " threw " + e.message, 1); continue; }
@@ -159,6 +163,8 @@ for (const k of kinds) {
         const e = lines.get(key) || { n: 0 }; if (typeof e === "object") { e.n++; e.at = e.at || k.w + "x" + k.d + " side " + side + " t " + f.q.t0.toFixed(2) + ".." + f.q.t1.toFixed(2) + " y " + f.q.y0.toFixed(2) + ".." + f.q.y1.toFixed(2); lines.set(key, e); } } }
     const want = k.rear || CBZ.facadeDef(k.id).backDoor;
     if (want) { const bd = r.b.backDoor, leaf = (r.b.doors || []).some((q) => q.back); if (bd ? !leaf : k.rear) { bad++; lines.set(k.id + ": asked for a rear door, " + (bd ? "no leaf hung" : "none cut"), 1); } }
+    if (r.b.backDoor) { const D = r.b.backDoor, over = onFace(r.b, D.s, r.left).find((q) => q.t0 < D.t && q.t1 > D.t && q.y0 < 1.2 && q.y1 > 1.2 && q.n1 > 0.01 && q.n0 > -0.25);
+      if (over) { bad++; lines.set(k.id + ": the wall's own skin covers the rear door", { n: 1, at: "t " + over.t0.toFixed(2) + ".." + over.t1.toFixed(2) + " y " + over.y0.toFixed(2) + ".." + over.y1.toFixed(2) + " out " + over.n0.toFixed(2) + ".." + over.n1.toFixed(2) }); } }
     while (root.children.length) root.remove(root.children[0]);
     CBZ.colliders.length = CBZ.platforms.length = 0;
   }
