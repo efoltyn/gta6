@@ -12,6 +12,7 @@
                                  her, from where he is (no jump)
      .drink(ch, on)              a bottle in his right hand, and what is in it
      .haul(ch, H)                a line up out of the water, hand over hand
+     .hold(ch, H)                his two hands at two points, his back to suit
 
    Every foot is a point in the world that stays where it was put until it is
    lifted, every hand is on the thing it is said to hold; the hips go between.
@@ -36,12 +37,6 @@
   function legTo(ch, leg, at, w) { if (CBZ.climb && CBZ.climb.legTo) CBZ.climb.legTo(ch, leg, at, w); }
   function plant(ch, at, arm, n, along, w, how) { const A = CBZ.charArmTo; if (A && A.plant && w > 0.01) A.plant(ch, at, arm, n, along, w, how); }
   function letHands(ch) { const A = CBZ.charArmTo; if (ch && A && A.contactRelease) A.contactRelease(ch, "both"); }
-  function trunk(ch, bob, lean, yaw, nod) {
-    ch.bob = bob; ch.lean = lean; ch.sway = 0;
-    ch.body.position.y = bob; ch.body.rotation.set(lean, yaw, 0);
-    if (ch.neck) ch.neck.rotation.x = nod;
-    if (CBZ.lockCharacterHips) CBZ.lockCharacterHips(ch);
-  }
   function worldYaw(o) { o.updateWorldMatrix(true, false); _e.setFromRotationMatrix(o.matrixWorld, "YXZ"); return _e.y; }
 
   /* ======================================================================
@@ -53,13 +48,13 @@
      ====================================================================== */
   const T = 2.95, ANKLE = 0.085, COPE = 0.22;
   // r: where the rail is, s: where he starts from
-  const OFF = function (r, s) { return [[0, s], [0.50, r + 0.42], [0.74, r + 0.36], [1.16, r + 0.02], [1.38, r - 0.04], [2.00, -0.42], [2.36, -0.62], [T, -1.35]]; };
-  const LEVEL = [[0.62, 0], [1.16, 1], [1.42, 1], [2.02, 2], [2.42, 2], [2.86, 3]];
-  const BOB = [[0, 0], [0.5, -0.07], [0.76, -0.13], [1.14, -0.03], [1.44, -0.20], [1.88, -0.24], [2.30, -0.05], [2.62, -0.07], [T, 0]];
+  const OFF = function (r, s) { return [[0, s], [0.50, r + 0.42], [0.74, r + 0.36], [1.16, r + 0.02], [1.40, r - 0.04], [1.76, 0.20], [2.14, -0.40], [2.42, -0.64], [T, -1.35]]; };      // (his hips are over the stone before they are past its edge)
+  const LEVEL = [[0.62, 0], [1.16, 1], [1.38, 1], [1.86, 2], [2.42, 2], [2.86, 3]];
+  const BOB = [[0, 0], [0.5, -0.07], [0.76, -0.13], [1.14, -0.03], [1.38, -0.12], [1.74, -0.12], [2.02, -0.26], [2.36, -0.06], [2.62, -0.07], [T, 0]];
   const LEAN = [[0, 0], [0.48, 0.34], [0.80, 0.52], [1.16, 0.56], [1.46, 0.86], [1.94, 0.60], [2.40, 0.12], [T, 0]];
   const HANDS = [[0.20, 0], [0.55, 1], [1.80, 1], [2.08, 0]];
   // each foot: [from, to, off, level] (off: a number, or metres from the rail as a one-element list)
-  const FOOT = { ll: [[0.05, 0.32, [0.44], 0], [0.94, 1.48, -0.26, 2], [2.14, 2.54, -1.28, 3]], rl: [[0.28, 0.64, [0.0], 1], [1.62, 2.14, -0.56, 2], [2.46, 2.90, -1.38, 3]] };
+  const FOOT = { ll: [[0.05, 0.32, [0.44], 0], [0.94, 1.48, -0.26, 2], [2.14, 2.54, -1.28, 3]], rl: [[0.28, 0.64, [0.0], 1], [1.52, 2.12, -0.56, 2], [2.46, 2.90, -1.38, 3]] };
   function footAt(list, t, r, s, F, out) {
     let off = s, lv = 0, y = F[0];
     for (const m of list) {
@@ -68,7 +63,7 @@
       if (t <= m[0]) break;
       const q = (t - m[0]) / (m[1] - m[0]), up = y1 > y;
       // up before across, and across before down: the toe clears the edge it goes over
-      const v = up ? ease(q * 1.55) : ease((q - 0.35) / 0.65), h = up ? ease((q - 0.18) / 0.82) : ease(q * 1.3);
+      const v = up ? ease(q * 1.55) : ease((q - 0.35) / 0.65), h = up ? ease((q - 0.38) / 0.62) : ease(q * 1.3);
       out.y = y + (y1 - y) * v + 0.09 * Math.sin(PI * clamp(q, 0, 1)) + ANKLE; out.off = off + (o - off) * h; return out;
     }
     out.y = y + ANKLE; out.off = off; return out;
@@ -76,17 +71,15 @@
   function floorOf(F, v) { const i = Math.min(2, Math.floor(v)); return F[i] + (F[i + 1] - F[i]) * (v - i); }
 
   if (!POSES.isleOver) {
-    POSES.isleOver = function (ch, dt) {
+    G.whole("isleOver", function (ch, dt) {
       const M = ch._over; if (!M || !ch.body) return;
-      trunk(ch, M.bob, M.lean, 0, M.nod);
-      ch.group.updateWorldMatrix(true, false); ch.group.updateMatrixWorld(true);
+      G.trunk(ch, dt, M.bob, M.lean, 0, M.nod, 0); ch._gOn = 0;                     // (the feet are his own business, not the walk's)
       legTo(ch, "ll", M.ll, 1); legTo(ch, "rl", M.rl, 1);
       if (M.w > 0.01) {
         _n.set(0, 1, 0); _f.set(Math.sin(M.yaw), 0, Math.cos(M.yaw));
         plant(ch, M.l, "l", _n, _f, M.w, "plant"); plant(ch, M.r, "r", _n, _f, M.w, "plant"); ch._ikPose = "isleOver";
       }
-    };
-    POSES.isleOver.twist = true;
+    });
   }
   /* o: { boat, rail (her half beam), deck (its height in her frame), gunwale,
           x, edge, top, grp, root, up, lx, lz, yaw } — the quay runs along x,
@@ -116,7 +109,7 @@
         footAt(FOOT.ll, t, r, s, F, ft); M.ll.set(x + cx * 0.11 * sL, ft.y, o.edge + ft.off - sz * 0.11 * sL);
         footAt(FOOT.rl, t, r, s, F, ft); M.rl.set(x + cx * 0.11 * sR, ft.y, o.edge + ft.off - sz * 0.11 * sR);
         M.yaw = yaw; M.bob = key(BOB, t); M.lean = key(LEAN, t); M.nod = 0.18 * key(HANDS, t); M.w = key(HANDS, t);
-        M.l.set(o.x - 0.23 * aL, o.top + COPE + 0.012, o.edge - 0.10); M.r.set(o.x - 0.23 * aR, o.top + COPE + 0.012, o.edge - 0.10);
+        M.l.set(o.x - 0.23 * aL, o.top + COPE + 0.012, o.edge - 0.06); M.r.set(o.x - 0.23 * aR, o.top + COPE + 0.012, o.edge - 0.06);
       }
       done = true;
     } finally {
@@ -127,7 +120,7 @@
     return done;
   }
   // on his own feet again: a deck tips a body, the quay does not
-  function stand(q, y) { if (!q || !q.group) return; q.group.rotation.x = q.group.rotation.z = 0; q.group.rotation.order = "XYZ"; if (y != null) q.pos.y = y; }
+  function stand(q, y) { if (!q || !q.group) return; if (q.char) q.char._deck = false; q.group.rotation.x = q.group.rotation.z = 0; q.group.rotation.order = "XYZ"; if (y != null) q.pos.y = y; }
 
   /* He is there already; what he does next is hers: he keeps his place in the
      world on the first frame and goes to his own in the time it takes. */
@@ -137,7 +130,7 @@
     const yp = worldYaw(parent), x = _a.x, y = _a.y, z = _a.z, y0 = wrap(yw - yp), old = q._perch; q._perch = null;
     q.moveOrder = null; q._noTurn = spot.pose !== "stand";
     CBZ.npcLife.attach(q, parent, Object.assign({}, spot, { x: x, y: y, z: z, yaw: y0 })); if (old && old.parent) old.parent.remove(old);
-    const R = q._npcAttached, dy = wrap((spot.yaw || 0) - y0), T2 = secs || 0.5;
+    const R = q._npcAttached, dy = wrap((spot.yaw || 0) - y0), T2 = secs || 0.5; if (q.char) q.char._deck = spot.pose === "stand";
     for (let t = 0; t < T2;) { t = Math.min(T2, t + (yield)); if (q._npcAttached !== R) return false; const u = ease(t / T2), A = R.anchor; A.x = x + (spot.x - x) * u; A.y = y + (spot.y - y) * u; A.z = z + (spot.z - z) * u; A.yaw = y0 + dy * u; }
     return true;
   }
@@ -168,7 +161,7 @@
   let bottleG = null;
   function bottle() { if (!bottleG) bottleG = G.merge([G.cyl(0.033, 0.034, 0.145, 9, 0x5a3216, 0, 0, 0), G.cyl(0.013, 0.030, 0.045, 9, 0x5a3216, 0, 0.095, 0), G.cyl(0.0125, 0.0125, 0.055, 8, 0x5a3216, 0, 0.143, 0), G.cyl(0.0345, 0.0345, 0.06, 9, 0xd9cda8, 0, -0.005, 0)]); const m = new THREE.Mesh(bottleG, G.material()); m.castShadow = true; m.userData.dynamic = true; m.name = "isle-bottle"; return m; }
   if (!POSES.isleDrink) {
-    POSES.isleDrink = function (ch, dt) {
+    G.whole("isleDrink", function (ch, dt) {
       const D = ch._drink; if (!D || !ch.body) return; D.t += dt; const c = (D.t % D.every), gr = ch.group;
       const u = c < D.every - 3.4 ? 0 : key([[0, 0], [0.85, 1], [2.05, 1], [2.9, 0]], c - (D.every - 3.4)), tip = c < D.every - 3.4 ? 0 : key([[0.7, 0], [1.1, 1], [1.95, 1], [2.2, 0]], c - (D.every - 3.4));
       gr.updateWorldMatrix(true, false); const yaw = worldYaw(gr), fx = Math.sin(yaw), fz = Math.cos(yaw), s = sideOf(ch, "ra"), rx = Math.cos(yaw) * s, rz = -Math.sin(yaw) * s;
@@ -184,7 +177,7 @@
       _a.addScaledVector(_c, 0.034).addScaledVector(_n, -0.02);
       plant(ch, _a, "r", _c, _f, 1 - Math.exp(-14 * dt), "grip"); ch._ikPose = "isleDrink"; D.posed = CBZ.now || 0;
       const P = ch.parts, J = ch.low || {}, k = 1 - Math.exp(-7 * dt); if (P && P.la) { P.la.rotation.x += (0.03 - P.la.rotation.x) * k; P.la.rotation.z += (0.09 * -s - P.la.rotation.z) * k; if (J.la) J.la.rotation.x += (-0.22 - J.la.rotation.x) * k; }
-    };
+    });
   }
   function drink(ch, root, every) {
     if (!ch) return;
@@ -210,15 +203,29 @@
     _a.addScaledVector(_n, 0.018); plant(ch, _a, arm, _n, _f, H.w * (hold ? 1 : 0.92), "grip"); (arm === "r" ? H.r : H.l).copy(_a);
   }
   if (!POSES.isleHaul) {
-    POSES.isleHaul = function (ch, dt) {
-      const H = ch._haul; if (!H || !ch.body) return; const c = ((H.s % 1) + 1) % 1, k = 1 - Math.exp(-15 * dt), pull = Math.cos(4 * PI * c), w = H.w;
+    G.whole("isleHaul", function (ch, dt) {
+      const H = ch._haul; if (!H || !ch.body) return; const c = ((H.s % 1) + 1) % 1, pull = Math.cos(4 * PI * c), w = H.w;
       const bob = (-0.12 - 0.05 * pull) * w, lean = (0.36 + 0.17 * pull) * w, tw = 0.20 * Math.cos(2 * PI * c) * w * sideOf(ch, "la");
-      trunk(ch, (ch.bob || 0) + (bob - (ch.bob || 0)) * k, (ch.lean || 0) + (lean - (ch.lean || 0)) * k, ch.body.rotation.y + (tw - ch.body.rotation.y) * k, 0.24 * w);
-      ch.group.updateMatrixWorld(true); handOn(ch, H, "r", c, ch.group); handOn(ch, H, "l", (c + 0.5) % 1, ch.group); ch._ikPose = "isleHaul"; H.posed = 1;
-    };
-    POSES.isleHaul.twist = true;
+      G.trunk(ch, dt, bob, lean, tw, 0.24 * w, 15); handOn(ch, H, "r", c, ch.group); handOn(ch, H, "l", (c + 0.5) % 1, ch.group); ch._ikPose = "isleHaul"; H.posed = 1;
+    }, true);
   }
   function haul(ch, H) { if (!ch) return; if (!H) { ch._haul = null; if (ch.pose === "isleHaul") { ch.pose = null; letHands(ch); } return; } H.r = H.r || new THREE.Vector3(); H.l = H.l || new THREE.Vector3(); ch._haul = H; ch.pose = "isleHaul"; }
 
-  CBZ.islesMoves = { over: over, into: into, rise: rise, shift: shift, stand: stand, drink: drink, haul: haul, hands: letHands, key: key, yaw: worldYaw, side: sideOf, T: T };
+  /* ======================================================================
+     HANDS HERE AND HERE. H = { on: whose frame the points are in (a deck
+     that moves under him), bob, lean, yaw, nod, rate, l, r: { p, n, f, w, how } }
+     ====================================================================== */
+  function handTo(ch, H, arm) {
+    const h = H[arm]; if (!h || !(h.w > 0.01)) return; const o = H.on;
+    _a.copy(h.p); _n.copy(h.n || _up); _f.copy(h.f || _up); if (o) { _a.applyMatrix4(o.matrixWorld); _n.transformDirection(o.matrixWorld); _f.transformDirection(o.matrixWorld); }
+    _f.addScaledVector(_n, -_f.dot(_n)); if (_f.lengthSq() < 1e-4) _f.set(Math.sin(H.face || 0), 0, Math.cos(H.face || 0)); _f.normalize();
+    plant(ch, _a, arm, _n, _f, h.w, h.how || "plant");
+  }
+  if (!POSES.isleHands) G.whole("isleHands", function (ch, dt) {
+    const H = ch._hands; if (!H || !ch.body) return; if (H.on) H.on.updateWorldMatrix(true, false);
+    G.trunk(ch, dt, H.bob || 0, H.lean || 0, H.yaw || 0, H.nod || 0, H.rate || 14); handTo(ch, H, "l"); handTo(ch, H, "r"); ch._ikPose = "isleHands"; H.posed = 1;
+  }, true);
+  function hold(ch, H) { if (!ch) return; if (!H) { ch._hands = null; if (ch.pose === "isleHands") { ch.pose = null; letHands(ch); } return; } ch._hands = H; ch.pose = "isleHands"; }
+
+  CBZ.islesMoves = { over: over, into: into, rise: rise, shift: shift, stand: stand, drink: drink, haul: haul, hold: hold, hands: letHands, key: key, yaw: worldYaw, side: sideOf, T: T };
 })();

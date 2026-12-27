@@ -54,6 +54,7 @@
     medicine: { name: "Medicine", w: 0.50, h: 0.35, d: 0.35, kg: 12 },
     cement:   { name: "Cement",   w: 0.62, h: 0.17, d: 0.40, kg: 40, under: true },
     fuel:     { name: "Fuel",     w: 0.38, h: 0.50, d: 0.38, kg: 34 },
+    pot:      { name: "Lobster pot", w: 0.62, h: 0.34, d: 0.46, kg: 14, look: potLook },
     board:    { name: "Board",    w: 1.50, h: 0.028, d: 0.16, kg: 8, under: true, grip: 0.27, tool: true },
   };
 
@@ -136,6 +137,18 @@
       for (const y of [0.012, S.h * 0.34, S.h * 0.66, S.h - 0.02]) L.push(cyl(r + 0.008, r + 0.008, 0.018, 14, 0x7c2a20, 0, y, 0));
       return L;
     },
+    pot: function (S) {                                                                          // a wire trap on two runners: you see what is in it
+      const W = 0x3f7f57, L = [], hw = S.w / 2 - 0.01, hd = S.d / 2 - 0.01, y0 = 0.035, y1 = S.h - 0.006, r = 0.007;
+      for (const z of [-0.15, 0.15]) L.push(box(S.w, 0.03, 0.035, 0x8a6a45, 0, 0.015, z));
+      for (const y of [y0, y1]) { for (const z of [-hd, hd]) L.push(box(S.w - 0.01, r * 2, r * 2, W, 0, y, z)); for (const x of [-hw, hw]) L.push(box(r * 2, r * 2, S.d - 0.01, W, x, y, 0)); }
+      for (const x of [-hw, hw]) for (const z of [-hd, hd]) L.push(box(r * 2, y1 - y0, r * 2, W, x, (y0 + y1) / 2, z));
+      for (let i = 1; i < 8; i++) { const x = -hw + i * hw / 4; for (const z of [-hd, hd]) L.push(box(0.005, y1 - y0, 0.005, W, x, (y0 + y1) / 2, z)); for (const y of [y0, y1]) L.push(box(0.005, 0.005, hd * 2, W, x, y, 0)); }
+      for (let i = 1; i < 6; i++) { const z = -hd + i * hd / 3; for (const x of [-hw, hw]) L.push(box(0.005, y1 - y0, 0.005, W, x, (y0 + y1) / 2, z)); for (const y of [y0, y1]) L.push(box(hw * 2, 0.005, 0.005, W, 0, y, z)); }
+      for (let i = 1; i < 4; i++) { const y = y0 + i * (y1 - y0) / 4; for (const z of [-hd, hd]) L.push(box(hw * 2, 0.005, 0.005, W, 0, y, z)); for (const x of [-hw, hw]) L.push(box(0.005, 0.005, hd * 2, W, x, y, 0)); }
+      L.push(tint(new THREE.TorusGeometry(0.085, 0.009, 5, 12), 0xd9c9a0, hw - 0.004, 0.19, 0, 0, 0), box(0.10, 0.05, 0.10, 0xb8542c, -0.12, 0.10, 0.02));                       // the mouth of it, and the bait
+      L[L.length - 2].rotateY(Math.PI / 2); L[L.length - 2].translate(hw, 0, hw);
+      return L;
+    },
     board: function (S) { return [box(S.w, S.h, S.d, 0xc7a56d, 0, S.h / 2, 0), box(S.w - 0.02, 0.002, 0.012, 0xa9854e, 0, S.h + 0.001, 0.03), box(S.w - 0.10, 0.002, 0.008, 0xb08c55, 0, S.h + 0.001, -0.04)]; },
   };
   function material() {
@@ -150,6 +163,46 @@
     m.name = "isle-" + kind; m.castShadow = true; m.receiveShadow = true;
     m.userData.dynamic = true;
     return m;
+  }
+
+  /* A pot goes about with its line coiled on its lid and its float on the
+     coil. it.q says what is in it: the low bits how many, bit 8 that it is
+     one of the fishermen's own (blue floats; yours are orange). */
+  const GEAR = [null, null, null, null];
+  function gear(his) {
+    const k = his ? 2 : 0, c = his ? 0x2b62b4 : 0xe5662a;
+    if (!GEAR[k]) {
+      const R = 0xcdb98a, L = [];
+      for (let i = 0; i < 5; i++) { const t = tint(new THREE.TorusGeometry(0.128 - (i % 2) * 0.012, 0.0125, 5, 16), i % 2 ? 0xbfa978 : R, 0, 0, 0); t.rotateX(Math.PI / 2); t.translate(0.006 * (i % 3 - 1), 0.014 + i * 0.020, 0.005 * ((i * 2) % 3 - 1)); L.push(t); }
+      GEAR[k] = merge(L);
+      // the float: a body with a band, a stick through it, a rag on the stick; it stands on its waterline (y 0)
+      GEAR[k + 1] = merge([cyl(0.085, 0.10, 0.20, 10, c, 0, 0.03, 0), cyl(0.050, 0.085, 0.05, 10, 0xf1ece0, 0, 0.155, 0), cyl(0.10, 0.045, 0.06, 10, c, 0, -0.10, 0), cyl(0.102, 0.102, 0.045, 10, 0xf1ece0, 0, 0.03, 0), cyl(0.011, 0.011, 0.86, 6, 0xb99663, 0, 0.26, 0), box(0.004, 0.13, 0.20, c, 0, 0.61, 0.10)]);
+    }
+    const o = new THREE.Group(); o.name = "isle-gear"; o.userData.dynamic = true;
+    o.coil = new THREE.Mesh(GEAR[k], material()); o.float = new THREE.Mesh(GEAR[k + 1], material());
+    for (const m of [o.coil, o.float]) { m.castShadow = true; m.userData.dynamic = true; o.add(m); }
+    layGear(o); return o;
+  }
+  // the float laid across the coil it belongs to
+  function layGear(o) { o.coil.visible = o.float.visible = true; o.coil.position.set(0, 0, 0); o.coil.rotation.set(0, 0, 0); o.coil.scale.setScalar(1); o.float.position.set(-0.13, 0.19, -0.10); o.float.rotation.set(0.12, 0.5, -Math.PI / 2, "YXZ"); o.float.scale.setScalar(1); return o; }
+  // the catch behind the wire: as many as there are (it.q)
+  let lobG = null;
+  const LOB = [[-0.13, 0.05, -0.11, 0.5], [0.12, 0.05, 0.12, 3.5], [0.02, 0.11, -0.02, 1.9], [-0.17, 0.10, 0.10, 5.2]];
+  function lobster() {
+    if (!lobG) {
+      const B = 0x5a2a22, T = 0x8a3b26, L = [], e = function (rx, ry, rz, c, x, y, z) { const s = tint(new THREE.SphereGeometry(1, 7, 5), c, 0, 0, 0); s.scale(rx, ry, rz); s.translate(x, y, z); L.push(s); };
+      e(0.034, 0.028, 0.066, B, 0, 0, 0.02); for (let i = 0; i < 4; i++) e(0.028 - i * 0.003, 0.022 - i * 0.002, 0.02, i % 2 ? T : B, 0, -0.002, -0.055 - i * 0.026); e(0.042, 0.007, 0.022, T, 0, -0.006, -0.165);
+      for (const s of [-1, 1]) { L.push(tint(new THREE.CylinderGeometry(0.007, 0.007, 0.09, 5), T, 0, 0, 0)); const a = L[L.length - 1]; a.rotateX(Math.PI / 2); a.rotateY(s * 0.5); a.translate(s * 0.050, 0, 0.105); e(0.021, 0.013, 0.040, T, s * 0.074, 0, 0.175); for (let i = 0; i < 3; i++) L.push(box(0.06, 0.005, 0.005, T, s * 0.052, -0.012, 0.045 - i * 0.026)); const w = box(0.003, 0.003, 0.15, T, 0, 0, 0); w.rotateX(-0.5); w.translate(s * 0.018, 0.045, 0.14); L.push(w); }
+      lobG = merge(L);
+    }
+    const m = new THREE.Mesh(lobG, material()); m.castShadow = true; m.name = "isle-lobster"; m.userData.dynamic = true; return m;
+  }
+  function potLook(it) {
+    const n = Math.min(LOB.length, (it.q | 0) & 7), L = it.catch || (it.catch = []);
+    if (!it.gear) { it.gear = gear(!!(it.q & 8)); it.gear.position.set(0.04, it.spec.h, 0); it.obj.add(it.gear); }
+    it.gear.visible = !it.bare;
+    while (L.length > n) { const m = L.pop(); if (m.parent) m.parent.remove(m); }
+    while (L.length < n) { const p = LOB[L.length], m = lobster(); m.position.set(p[0], p[1], p[2]); m.rotation.y = p[3]; it.obj.add(m); L.push(m); }
   }
 
   /* ---- ONE OF THEM -------------------------------------------------------- */
@@ -176,7 +229,7 @@
     const S = GOODS[kind], obj = mesh(kind);
     if (!obj) return null;
     o = o || {};
-    const it = { kind: kind, spec: S, obj: obj, x: 0, y: 0, z: 0, held: null, on: null, use: o.use || null, own: o.own || null, q: o.q || 0, gone: false, fall: 0, pos: null };
+    const it = { kind: kind, spec: S, obj: obj, x: 0, y: 0, z: 0, held: null, on: null, use: o.use || null, own: o.own || null, q: o.q || 0, bare: !!o.bare, gone: false, fall: 0, pos: null };
     if (S.look) S.look(it);
     ITEMS.push(it);
     rest(it, o.x || 0, o.y || 0, o.z || 0, o.yaw || 0, o.on || null);
@@ -314,8 +367,30 @@
     }
     ch._ikPose = "isleLoad";
   }
+  /* HIS BACK AND HIS HIPS. The standing animator writes both every frame, so a
+     pose that bends a man keeps its own idea of how far he is bent and writes
+     it last (character.js calls a pose's `whole` there). The hips stay over the
+     spot he is put at, the legs hang from them, and his feet stay where they
+     are: entities/gait.js bends his knees for him. rate 0 = just so. */
+  function trunk(ch, dt, bob, lean, yaw, nod, rate, sway) {
+    let K = ch._tk; const now = CBZ.now || 0;
+    if (!K) K = ch._tk = { b: 0, l: 0, y: 0, n: 0, s: 0, at: -1e9 };
+    if (now - K.at > 120) { K.b = ch.bob || 0; K.l = ch.lean || 0; K.y = ch.body.rotation.y || 0; K.n = ch.neck ? ch.neck.rotation.x || 0 : 0; K.s = ch.sway || 0; }
+    K.at = now; const k = rate ? 1 - Math.exp(-rate * dt) : 1;
+    K.b += (bob - K.b) * k; K.l += (lean - K.l) * k; K.y += (yaw - K.y) * k; K.n += (nod - K.n) * k; K.s += ((sway || 0) - K.s) * k;
+    ch.bob = K.b; ch.lean = K.l; ch.sway = K.s;
+    ch.body.position.set(0, K.b, 0); ch._hipCompX = ch._hipCompY = ch._hipCompZ = 0; ch.body.rotation.set(K.l, K.y, K.s);
+    if (ch.neck) ch.neck.rotation.x = K.n;
+    if (CBZ.lockCharacterHips) CBZ.lockCharacterHips(ch); if (CBZ.charLegRoots) CBZ.charLegRoots(ch);
+    ch.group.updateWorldMatrix(true, false); ch.group.updateMatrixWorld(true);
+    // (on a boat's deck he is hers, not the ground's: the walk does not know where his feet are, so they are kept here)
+    if (ch._deck && CBZ.climb && CBZ.climb.legTo && ch.parts) for (const leg of LEGS) { const p = ch.parts[leg]; if (!p) continue; _w.set((p.userData._rootX != null ? p.userData._rootX : p.position.x) * 1.12, 0.085, leg === "ll" ? 0.05 : -0.05).applyMatrix4(ch.group.matrixWorld); CBZ.climb.legTo(ch, leg, _w, 1); ch._gOn = 0; }
+  }
+  const LEGS = ["ll", "rl"];
+  // a pose that is written last, over the whole of him
+  function whole(name, fn, carry) { const P = CBZ.charPoses; if (!P || P[name]) return; const p = P[name] = function () {}; p.whole = fn; p.twist = true; if (carry) p.carry = true; }
   if (CBZ.charPoses && !CBZ.charPoses.isleLoad) {
-    const pose = CBZ.charPoses.isleLoad = function (ch, dt, speed) {
+    whole("isleLoad", function (ch, dt, speed) {
       const L = ch._load;
       if (!L) return;
       L.posed = 1;
@@ -323,18 +398,11 @@
       if (ch.body && still) {
         // knees and back share it: down to the thing, and up with it
         const b = L.b, B = L.S.under ? 0.94 : 1, out = (L.far || 0) * (L.ph === "reach" ? ease(L.k) : L.ph === "raise" ? 1 - ease(L.t / RAISE_T) : L.ph === "lower" ? ease(L.t / LOWER_T) : L.ph === "let" ? 1 : L.ph === "rise" ? 1 - ease(L.t / UP_T) : 0);
-        ch.bob = damp(ch.bob || 0, -0.36 * b * B - 0.06 * out, 18, dt); ch.lean = damp(ch.lean || 0, Math.max(0.92 * b, 0.62 * out) + 0.20 * b * out - (L.ph === "hold" ? 0.075 : 0), 16, dt); ch.sway = damp(ch.sway || 0, 0, 14, dt);
-        ch.body.position.y = ch.bob; ch.body.rotation.x = ch.lean; ch.body.rotation.z = ch.sway; ch.body.rotation.y = damp(ch.body.rotation.y || 0, 0, 14, dt);
-        if (ch.neck) ch.neck.rotation.x = damp(ch.neck.rotation.x || 0, b * 0.10, 12, dt);
-        if (CBZ.lockCharacterHips) CBZ.lockCharacterHips(ch);
-      } else if (ch.body) {
-        ch.lean = damp(ch.lean || 0, -0.07, 10, dt); ch.body.rotation.x = ch.lean;       // (the load in front, the man behind it)
-        if (CBZ.lockCharacterHips) CBZ.lockCharacterHips(ch);
-      }
+        trunk(ch, dt, -0.36 * b * B - 0.06 * out, Math.max(0.92 * b, 0.62 * out) + 0.20 * b * out - (L.ph === "hold" ? 0.075 : 0), 0, b * 0.10, 18);
+      } else if (ch.body) trunk(ch, dt, ch.bob, -0.07 + 0.4 * ch.lean, ch.body.rotation.y, ch.neck ? ch.neck.rotation.x : 0, 14, ch.sway);       // (the load in front, the man behind it)
       place(ch, L);
       hands(ch, L, dt);
-    };
-    pose.carry = true; pose.twist = true;
+    }, true);
   }
 
   /* ---- THE BEATS ---------------------------------------------------------- */
@@ -518,5 +586,5 @@
   }
 
   CBZ.islesGoods = { GOODS: GOODS, mesh: mesh, item: item, items: function () { return ITEMS; }, lift: lift, put: put, drop: drop, holding: holding, busy: busy, me: me, spots: spots, rest: rest, settle: settle, remove: remove,
-    clear: clear, letGo: letGo, freeHands: freeHands, material: material, box: box, cyl: cyl, ball: ball, tint: tint, merge: merge, floorY: floorY, wrap: wrap, ease: ease, turnTo: turnTo };
+    lobster: lobster, gear: gear, layGear: layGear, clear: clear, letGo: letGo, freeHands: freeHands, material: material, box: box, cyl: cyl, ball: ball, tint: tint, merge: merge, floorY: floorY, wrap: wrap, ease: ease, turnTo: turnTo, trunk: trunk, whole: whole };
 })();

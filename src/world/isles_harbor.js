@@ -291,7 +291,7 @@
   const world = function (p) { return [Q.X(p[0]), Q.Z(p[1])]; };
   function fleet(h) {
     F = { state: h >= TRIP.out && h < TRIP.home ? "out" : "berth", b: null, it: null, day: Math.floor(L.days()), land: null };
-    if (F.state === "berth") { F.b = makeBoat(Q.X(BERTH[0]), Q.Z(BERTH[1]), Math.PI / 2); if (h >= TRIP.home && h < TRIP.net) catchAboard(6); }
+    if (F.state === "berth") { F.b = makeBoat(Q.X(BERTH[0]), Q.Z(BERTH[1]), Math.PI / 2); if (h >= TRIP.home && h < TRIP.net) { const n = Math.ceil(6 * (1 - (h - TRIP.home) / (TRIP.net - TRIP.home))); catchAboard(n); if (n) F.state = "unload"; } }
   }
   // the catch on her deck, two high amidships
   function catchAboard(n) { const b = F.b; for (let i = 0; i < n; i++) { const c = i % 2, r = (i >> 1), z = r === 1 ? -0.52 : 0.76, y = 0.145 + (r === 2 ? 0.27 : 0); const it = G.item("fish", { x: c ? 0.31 : -0.31, y: y, z: r === 1 ? -0.52 : z, on: b.group, own: "job", use: function () { return null; } }); if (r === 1 && !c) it.obj.position.x = 0.36; it.job = true; b.items.push(it); } }
@@ -302,7 +302,7 @@
     if (F.state === "out" && h >= TRIP.home && h < TRIP.net) {
       const at = world(WAY[WAY.length - 1]), nx = world(WAY[WAY.length - 2]); F.b = makeBoat(at[0], at[1], Math.atan2(nx[0] - at[0], nx[1] - at[1])); if (!F.b) { F = null; return; }
       ride(F.b, 0.016); const c = crew(); let n = 0;
-      for (let i = 0; i < 2; i++) { const p = c[i]; if (!p || (g.isleDead || {})["folk:" + p.id] != null) continue; if (p.ped) L.letGone(p); if (!L.body(p, F.b.x, F.b.z, 0)) continue; p.held = true; n++; if (i === 0) seat(p, 0.10, 0.145, -1.42, 0, true); else seat(p, 0.0, 0.145, 0.10, 0, true); }
+      for (let i = 0; i < 2; i++) { const p = c[i]; if (!p || (g.isleDead || {})["folk:" + p.id] != null) continue; if (p.ped) L.letGone(p); if (!L.body(p, F.b.x, F.b.z, 0)) continue; L.show(p); p.held = true; n++; if (i === 0) seat(p, 0.10, 0.145, -1.42, 0, true); else seat(p, 0.0, 0.145, 0.10, 0, true); }
       if (!n) { F.b.group.parent.remove(F.b.group); F.b = null; F.state = "lost"; return; }
       catchAboard(6); F.state = "in"; F.it = (function* () {
         const pts = WAY.slice(0, -1).reverse().map(world); pts.splice(pts.length - 3, 3); pts.push([Q.X(67), Q.Z(23)], [Q.X(66.6), Q.Z(13)], [Q.X(68.2), Q.Z(6)]);
@@ -532,7 +532,7 @@
     const S = L.state(), h = L.hour(); if (Q.id !== L.HOME) return;
     if ((!S.lost || S.lost.st === "home") && S.boat.st === "sea" && h > 7 && h < 13 && L.days() - (S.lost ? S.lost.day : -9) > (S.lost ? 3 : 0) && S.trips >= 1 && !(T && T.b)) lostStart(S);
     const l = S.lost; if (!l || l.st === "home" && !T) return;
-    if (l.st !== "home" && !T && near(l.x, l.z, 480)) { const b = makeBoat(l.x, l.z, hash(l.x, 1, 2) * 6); if (!b) return; ride(b, 0.016); T = { b: b, rope: null, on: null, it: null }; const p = L.person("teo"); p.held = true; if (L.body(p, l.x, l.z, 0)) CBZ.npcLife.attach(p.ped, b.group, { x: 0.05, y: 0.145, z: 0.75, yaw: 0, pose: "stand", state: "idle" }); }
+    if (l.st !== "home" && !T && near(l.x, l.z, 480)) { const b = makeBoat(l.x, l.z, hash(l.x, 1, 2) * 6); if (!b) return; ride(b, 0.016); T = { b: b, rope: null, on: null, it: null }; const p = L.person("teo"); p.held = true; if (L.body(p, l.x, l.z, 0)) L.show(p), CBZ.npcLife.attach(p.ped, b.group, { x: 0.05, y: 0.145, z: 0.75, yaw: 0, pose: "stand", state: "idle" }); }
     if (!T) return; const b = T.b, p = L.person("teo"), P = CBZ.player, V = P && P._vehicle && CBZ.isMarineHull && CBZ.isMarineHull(P._vehicle) ? P._vehicle : null;
     if (T.it) { const r = T.it.next(dt); if (r.done) T.it = null; }
     else if (T.on) {
