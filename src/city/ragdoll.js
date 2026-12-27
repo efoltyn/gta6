@@ -631,6 +631,7 @@
     for (let i = 0; i < s.nf; i++) {
       if (i === s.nb && !(off > 0.035)) break;
       const b = s.cb[i], k = i * 3;
+      if (s.lost >> b & 1) { s.gy[i] = -1e9; continue; }
       turn(s.r, b, C[k], C[k + 1], C[k + 2]);
       const wx = x[b * 3] + O[0], wy = x[b * 3 + 1] + O[1], wz = x[b * 3 + 2] + O[2];
       const kept = keep && s.gy[i] > -1e8 && near(i, wx, wz);
@@ -774,6 +775,7 @@
       // The skull reaches farther sideways than the two brow/occiput
       // pads used for floor contact. Leave room for the temples at walls.
       const b = s.cb[i], k = i * 3, c = b * 3, pad = b === HED ? 0.032 * s.k : 0;
+      if (s.lost >> b & 1) continue;
       turn(r, b, C[k], C[k + 1], C[k + 2]);
       let rx = O[0], ry = O[1], rz = O[2];
       for (let w = 0; w < s.nW; w++) {
@@ -908,7 +910,7 @@
   function newDying() {
     return { on: false, how: 0, ph: 0, t: 0, T: 0, legs: 0, back: 0, arms: 0, h0: 0.86, hy: 0, hx: 0, hz: 0, vx: 0, vy: 0, vz: 0, from: 0, fx: 0, fz: 0,
       lx: 0, lz: 0, tx: 0, tz: 0, yaw: 0, spin: 0, ox: 0, oz: 1, dx: 0, dz: 1, curl: 0.3, steps: 0, gone: 0, sw: -1, swT: 0, swD: 1, lame: -1, run: 0, slow: 1, mass: 75,
-      foot: new Float64Array(12), plant: [false, false], ankle: 0.07, hand: [false, false], brk: 0, cb: 0, c: new Float64Array(6), c0: new Float64Array(6), reach: 0, nod: 0.4, turnd: 0, ph0: 0, draw: 0 };
+      foot: new Float64Array(12), plant: [false, false], ankle: 0.07, hand: [false, false], brk: 0, cb: 0, c: new Float64Array(6), c0: new Float64Array(6), reach: 0, nod: 0.4, turnd: 0, ph0: 0, draw: 0, lost: 0 };
   }
   // the knees go out from over feet that stay where they are: rates in rad/s, left and right
   function fold(s, ra, rb) {
@@ -956,11 +958,25 @@
   }
   /* o = { zone, m (the round, 1..20), dx, dz (the way it went), px, py, pz (where it went in), how, side } */
   let _crowd = 0;                                            // bodies solving when he was hit
+  /* WHAT HE HAS LOST (systems/gore.js severBody): the bones that are not there any more, a bit each. Nothing of him
+     rests on them, and he does not stand on them either. GONE: his head, or all of it that mattered. */
+  const GONE = 1024;
+  function losses(s) {
+    const K = s.ped && s.ped._severedKeys, n = K ? K.length : 0; if (n === s.lostN) return;
+    s.lostN = n; let m = 0;
+    for (let i = 0; i < n; i++) {
+      const key = K[i], low = key.length > 2, c = key.charCodeAt(0) === 114 ? 1 : 0;       // ("r")
+      if (key === "head") { if (s.ped._decapped) m |= s.ped._cuts && s.ped._cuts.head && s.ped._cuts.head.broke ? GONE : GONE | 2; } else if (key.charAt(1) === "a") m |= 1 << (4 + c); else m |= low ? 1 << (8 + c) : (1 << (8 + c)) | (1 << (6 + c));
+    }
+    s.lost = m;
+  }
   function beginDying(s, o) {
     const d = s.dy, k = s.k, p = s.p;
     const vx = s.v[0], vz = s.v[2], speed = Math.hypot(vx, vz), small = !!s.ch && eye(s.ch) < 14;
     s.gf = G_BODY;
-    let how = o.how || manner(s, o.zone, o.m, speed);
+    losses(s);
+    let how = s.lost & GONE ? CUT : o.how || manner(s, o.zone, o.m, speed);
+    d.lost = 0;
     if (how !== CUT && (small || _crowd > (PHONE ? 1 : 9) + rnd(s) * 8)) how = DROP;       // (too far off to see, or one of a whole rank going down at once)
     d.how = how; d.on = false; d.age = 0; d.run = speed;
     if (how === CUT) {
@@ -998,10 +1014,7 @@
     d.ox = s.fwx * fw + s.fwz * sw; d.oz = s.fwz * fw - s.fwx * sw;
     const ol = Math.hypot(d.ox, d.oz); d.ox /= ol; d.oz /= ol;
     if (speed > 1.6) { d.ox = vx / speed; d.oz = vz / speed; d.hand[0] = d.hand[1] = false; d.brk = 1; }
-    if (how === LEG) {
-      const e = d.lame ? 1 : -1; d.plant[d.lame] = false;     // (leg 0 is on his -x)
-      d.ox = s.fwz * e * 0.8 + s.fwx * 0.35 + o.dx * 0.3; d.oz = -s.fwx * e * 0.8 + s.fwz * 0.35 + o.dz * 0.3; const l = Math.hypot(d.ox, d.oz) || 1; d.ox /= l; d.oz /= l;
-    }
+    if (how === LEG) overLame(s, d, o.dx, o.dz);
     if (how === DROP) { d.legs = 0; d.back = 0.12; d.arms = 0.55; crumple(s, 1.8, 0.8); stage(d, OVER, 1.2); return; }
     if (how === REEL) {
       const go = speed > 1.6 ? 0 : 0.55 + 0.5 * rnd(s), a = (rnd(s) - 0.5) * 1.5, c = Math.cos(a), n = Math.sin(a);
@@ -1010,6 +1023,10 @@
     else { d.vx = vx * 0.6 + o.dx * 0.18; d.vz = vz * 0.6 + o.dz * 0.18; d.steps = 0; }
     if (o.zone === "bled") d.slow = 1.5;
     stage(d, FLINCH, (how === LEG ? 0.16 : 0.10) + 0.10 * rnd(s));
+  }
+  function overLame(s, d, dx, dz) {
+    const e = d.lame ? 1 : -1; d.plant[d.lame] = false;     // (leg 0 is on his -x)
+    d.ox = s.fwz * e * 0.8 + s.fwx * 0.35 + dx * 0.3; d.oz = -s.fwx * e * 0.8 + s.fwz * 0.35 + dz * 0.3; const l = Math.hypot(d.ox, d.oz) || 1; d.ox /= l; d.oz /= l;
   }
   function d2p(s, i, o) { const k = i * 3; return (s.p[k] - o.px) ** 2 + (s.p[k + 1] - o.py) ** 2 + (s.p[k + 2] - o.pz) ** 2; }
   // the next foot goes down where his weight is going
@@ -1026,6 +1043,11 @@
   const quad = (t) => (t < 0 ? 0 : t > 1 ? 1 : t * t), mid = (a, b, t) => a + (b - a) * t;
   function dying(s, dt) {
     const d = s.dy, k = s.k, F = d.foot; d.t += dt; d.age += dt;
+    if (s.lost !== d.lost) {
+      d.lost = s.lost; const a = s.lost >> 8 & 1, b = s.lost >> 9 & 1;
+      if (s.lost & GONE || (a && b)) { crumple(s, 2.2, 1); d.on = false; return; }
+      if ((a || b) && d.ph < KNEEL && d.how !== LEG) { d.how = LEG; d.lame = b; overLame(s, d, 0, 0); stage(d, OVER, 1.4); }
+    }
     const u = d.T > 0 ? d.t / d.T : 1, cx = (F[0] + F[6]) * 0.5, cz = (F[1] + F[7]) * 0.5, fx = Math.sin(d.yaw), fz = Math.cos(d.yaw), kneel = s.len[6] + 0.055 * k;
     const wob = Math.sin(d.age * 5.1 + s.rs % 7) * 0.06, was = d.hy;
     d.reach = Math.min(1, d.reach + dt / 0.3);
@@ -1183,7 +1205,7 @@
     if (!(dt > 0)) return;
     dt = Math.min(dt, 0.05);
     const x = s.x, r = s.r, v = s.v, w = s.w, xo = s.xo, ro = s.ro, sk = s.k;
-    s.solid = solidNear(s, dt); wallScan(s, dt);
+    losses(s); s.solid = solidNear(s, dt); wallScan(s, dt);
     _sea = s.sea; floorScan(s, dt); _sea = false;
     // small steps are for landing: a man in clear air, one who has as good as
     // stopped, and one whose head is a dozen pixels tall (twenty, on a phone) have no use for them
@@ -1495,7 +1517,7 @@
   }
   function makeSlot(idx) {
     return {
-      idx, used: false, ped: null, ch: null, isPlayer: false,
+      idx, used: false, ped: null, ch: null, isPlayer: false, lost: 0, lostN: 0,
       age: 0, still: 0, asleep: false, life: 0, thud: false,
       cx: 0, cy: 0, cz: 0,                  // pelvis (death cam follows this)
       // the thirteen points, now and a half step ago (p - q is a velocity), and
@@ -1809,7 +1831,7 @@
     const wasDown = !!(target._bf && target._bf.on);
     if (wasDown && CBZ.bodyFall) CBZ.bodyFall.clear(target);
     s.noBeat = wasDown;
-    s.used = true; s.ped = target; s.ch = ch; s.isPlayer = !!target.isPlayer && target.netKind !== "player";      // (another player's body is a body like any other: only mine goes with CBZ.player)
+    s.used = true; s.lost = 0; s.lostN = 0; s.ped = target; s.ch = ch; s.isPlayer = !!target.isPlayer && target.netKind !== "player";      // (another player's body is a body like any other: only mine goes with CBZ.player)
     s.live = !target.dead; s.flung = false; s.strike = null; s.anyMode = !!anyMode;
     s.age = ++seq; s.still = 0; s.asleep = false; s.life = 0; s.thud = false;
     s.dy.on = false; s.gf = 0; s.twist = 0; s.slump = 0; s.again = s.whip = s.second = false; s.calm = 0; s.airT = 0; s.floorT = 0; s.liftN = 0; s.wallT = 0; s.corpseT = 0; s.props = 0; s.quiet = false; s.nearWall = 0; s.ps.fill(1e9);

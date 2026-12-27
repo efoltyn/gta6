@@ -573,7 +573,7 @@
     "}",
   ].join("\n");
   const LD_FS = [
-    "uniform sampler2D uMap;",
+    "uniform sampler2D uMap; uniform vec3 uSun;",
     "uniform float uLight;",
     "varying vec2 vUv; varying vec4 vS;",
     "varying vec3 vN; varying vec3 vTx; varying vec3 vTy; varying vec3 vView;",
@@ -635,20 +635,20 @@
     "    vec2 gd = vec2(gx, gy); float gl = length(gd); gd = gl > 1e-4 ? gd / gl : vec2(0.0);",
     "    float tilt = (1.0 - rim) * (1.0 - rim) * mix(0.3, 0.85, pool);",
     "    vec3 N = normalize(N0 - (vTx * gd.x + vTy * gd.y) * tilt + (vTx * n2 + vTy * n3) * 0.05);",
-    "    vec3 L = normalize(vec3(0.3, 1.0, 0.22));",
-    "    float spec = smoothstep(0.28, 0.54, pow(max(dot(N, normalize(L + V)), 0.0), 34.0));",
+    // the sun in it is a spot, broken by the skin of the pool, with a faint bloom about it
+    "    float nh = max(dot(N, normalize(uSun + V)), 0.0), spec = smoothstep(0.15, 0.85, pow(nh, 900.0)) + 0.07 * pow(nh, 60.0);",
     "    float fres = pow(1.0 - max(dot(N, V), 0.0), 3.0);",
     "    float lip = pool * smoothstep(0.05, 0.4, rim) * (1.0 - smoothstep(0.4, 1.0, rim));",
-    "    float g = wet * clamp(spec * 0.90 + lip * 0.10, 0.0, 0.95) * c;",
     // the sky in it, more the lower you look across it
     "    float sky = wet * c * smoothstep(0.0, 0.6, body) * (0.035 + 0.75 * fres * fres + 0.16 * fres);",
-    "    addGlint = (vec3(0.68, 0.50, 0.45) * g + vec3(0.62, 0.68, 0.74) * sky) * uLight;",
+    "    addGlint = (wet * c * (vec3(0.95, 0.86, 0.78) * spec + vec3(0.068, 0.05, 0.045) * lip) + vec3(0.62, 0.68, 0.74) * sky) * uLight;",
     "  }",
     "  gl_FragColor = vec4(col * a + addGlint, a);",
     "}",
   ].join("\n");
 
-  const LD_LIGHT = { value: 1 };          // the day's light on a stain, on the floor and on a car alike
+  // the day's light on a stain and the way the sun stands, on the floor and on a car alike
+  const LD_LIGHT = { value: 1 }, LD_SUN = { value: new THREE.Vector3(0.3, 1, 0.22).normalize() };
   let ldMesh = null, ldGeo = null, ldMat = null, ldCell = null, ldTime = null, ldFx = null, ldClipA = null;
   let ldClock = 0, ldMatDirty = false, ldFxDirty = false, ldAttrDirty = false;
   const ldFree = [];                       // free slot indices
@@ -666,7 +666,7 @@
       ldClipA.setUsage(THREE.DynamicDrawUsage);
       ldGeo.setAttribute("aClip", ldClipA);
       ldMat = new THREE.ShaderMaterial({
-        uniforms: { uMap: { value: landAtlas() }, uTime: { value: 0 }, uLight: LD_LIGHT },
+        uniforms: { uMap: { value: landAtlas() }, uTime: { value: 0 }, uLight: LD_LIGHT, uSun: LD_SUN },
         vertexShader: LD_VS, fragmentShader: LD_FS,
         transparent: true, depthWrite: false, depthTest: true, side: THREE.DoubleSide,
         blending: THREE.CustomBlending, blendEquation: THREE.AddEquation,
@@ -820,6 +820,8 @@
     if (CBZ.dayLight != null && isFinite(CBZ.dayLight)) dl = 0.42 + 0.58 * Math.max(0, Math.min(1, CBZ.dayLight));
     else if (CBZ.sky && typeof CBZ.sky.dayFactor === "number") dl = 0.42 + 0.58 * Math.max(0, Math.min(1, CBZ.sky.dayFactor));
     LD_LIGHT.value = dl;
+    const sun = CBZ.sun;
+    if (sun && sun.position) { LD_SUN.value.copy(sun.position); if (sun.target) LD_SUN.value.sub(sun.target.position); if (LD_SUN.value.lengthSq() < 1e-6 || LD_SUN.value.y < 0) LD_SUN.value.set(0.3, 1, 0.22); LD_SUN.value.normalize(); }
     if (ldHi >= 0) {
       if (ldMatDirty) ldSend(ldMesh.instanceMatrix);
       if (ldFxDirty || ldAttrDirty) ldSend(ldFx);
@@ -3564,22 +3566,21 @@
     if (w.floorT <= 0) { w.floorT = 0.12; w.floorY = decalFloorAt(w.x, w.z, w.y, false); }
     return w.floorY;
   }
-  /* WHERE A THROWN BODY STRIKES IT LEAVES BLOOD: each time the part with an open
-     wound comes down on the floor with way on it, a smear along that way, as
-     long as it was fast. */
-  function touchDown(w, fy, dt) {
-    const a = w.actor, flying = !!(a && (a._ragActive || a._ragOn)), h = w.y - fy;
-    if (!flying || w.lx == null) { w.lx = w.x; w.lz = w.z; w.low = h < 0.24; return; }
-    const vx = (w.x - w.lx) / dt, vz = (w.z - w.lz) / dt, sp = Math.hypot(vx, vz);
-    w.lx = w.x; w.lz = w.z;
-    if (h > 0.34) { w.low = false; return; }
-    if (h > 0.24 || w.low || !(sp > 1.6) || sp > 60) return;
-    w.low = true;
-    if (plumeClock - (w.touchT || -9) < 0.12 || dist2Cam(w.x, w.z) > 50 * 50) return;
-    w.touchT = plumeClock;
-    const L = Math.min(1.5, 0.22 + sp * 0.09), dx = vx / sp, dz = vz / sp;
+  /* A BODY THAT SLIDES ON ITS OPEN WOUND (thrown, dragged, crawling) wipes the
+     floor with it, exactly where it went: a hand's breadth at a time where it
+     came down, longer strokes the further it goes, each with less on it unless
+     the wound keeps giving. out: ml/s now. */
+  function wipeFloor(w, fy, dt, out) {
+    const a = w.actor, down = !!a && w.y - fy < 0.24 && (a._ragActive || a._ragOn || a.ko > 0 || a.downed || a.crawling || bodyDead(a));
+    w.wipe = Math.min(1, (w.wipe == null ? 1 : w.wipe) + dt * (0.3 + 0.16 * Math.min(6, out || 0)));
+    if (!down || w.lx == null) { w.lx = w.x; w.lz = w.z; w.slid = 0; return; }
+    const mx = w.x - w.lx, mz = w.z - w.lz, l = Math.hypot(mx, mz);
+    if (l < 0.09 + Math.min(0.26, 0.13 * w.slid)) return;
+    const x = (w.x + w.lx) / 2, z = (w.z + w.lz) / 2; w.lx = w.x; w.lz = w.z; w.slid += l;
+    if (w.wipe < 0.2 || l > 1.2 || dist2Cam(x, z) > 50 * 50) return;
+    w.wipe -= 0.05 + 0.4 * l;
     const sy0 = seatY, ss0 = seatSolid; seatY = fy + 0.05; seatSolid = true;
-    try { layStain(w.x + dx * L * 0.4, w.z + dz * L * 0.4, CELL_SMEAR, 0.16 + Math.random() * 0.12, L, dx, dz, { growT: 0.08, grow0: 0.2, dryT: 26, thick: 0.75, thr: 0.07, broken: 0.35 }); } finally { seatY = sy0; seatSolid = ss0; }
+    try { layStain(x, z, CELL_SMEAR, 0.08 + Math.random() * 0.05 + 0.08 * Math.min(1, w.out / 300), l + 0.09, mx / l, mz / l, { growT: 0.05, grow0: 0.6, dryT: 26, thick: 0.35 + 0.4 * w.wipe, thr: 0.06 + 0.12 * (1 - w.wipe), alpha: 0.45 + 0.5 * w.wipe, broken: 0.35 }); } finally { seatY = sy0; seatSolid = ss0; }
     WOUND_AUDIT.smears++;
   }
   let _woundFrame = 0;
@@ -3607,7 +3608,7 @@
       if (a && !dead && !w.mouth && (w.openDead || w.deadT >= 0)) { endWound(w); WOUNDS.splice(i, 1); continue; }
       if (dead && w.deadT < 0) w.deadT = w.t;
       const fy = woundFloor(w, dt);
-      if (dt > 0) touchDown(w, fy, dt);
+      if (dt > 0) wipeFloor(w, fy, dt, w.flow);
       const lying = w.y - fy < LIE_H || (dead && w.y - fy < 0.85) || !!(a && (a.ko > 0 || a.downed || (a === CBZ.player && a._phys && a._phys.down > 0.2)) && w.y - fy < 0.75);
       w.lying = lying;
       // A CORPSE DRAINS BY GRAVITY: lying, a hole on the down side (low on the
@@ -3746,15 +3747,9 @@
             w.pour = 0;
           }
         }
-        // THE SMEAR: lying in it and moving along the floor (dragged)
+        // moved along the floor: it pools where he is now
         if (w.sx == null) { w.sx = w.x; w.sz = w.z; }
-        else {
-          const ddx = w.x - w.sx, ddz = w.z - w.sz, d = Math.sqrt(ddx * ddx + ddz * ddz);
-          if (d > 0.7) {
-            if ((outF > 1 || (w.entry && w.entry.on && w.entry.v > 20)) && smearOn(w, ddx / d, ddz / d, d)) WOUND_AUDIT.smears++;
-            w.sx = w.x; w.sz = w.z; w.entry = null;
-          }
-        }
+        else if ((w.x - w.sx) ** 2 + (w.z - w.sz) ** 2 > 0.49) { w.sx = w.x; w.sz = w.z; w.entry = null; }
       } else {
         // UP: it runs to the drip point and leaves there, drop by drop
         w.sx = null; w.entry = null;
@@ -3763,15 +3758,6 @@
         dripOut(w, outF * (1 - jetShare), dt);
       }
     }
-  }
-  /* a body sliding wipes itself dry: broad where it came down, narrower the further it goes,
-     lifting off the ground here and there, never in a ruled line; it wets again as it lies */
-  function smearOn(w, dx, dz, d) {
-    const now = w.t; w.wiped = Math.max(0, (w.wiped || 0) - (now - (w.wipeT || now)) * 0.4) + d; w.wipeT = now;
-    const left = Math.exp(-w.wiped / 2.6);
-    if (left < 0.12 || Math.random() > 0.35 + left) return false;
-    const off = (Math.random() - 0.5) * 0.22, tw = (Math.random() - 0.5) * 0.24;
-    return spawnStreak(w.sx - dz * off, w.sz + dx * off, dx - dz * tw, dz + dx * tw, Math.min(4, d * (1.5 + Math.random())), (0.2 + Math.random() * 0.4) * (0.35 + 0.65 * left));
   }
   /* CBZ.goreWound(actor, o) — a wound whose flow someone else keeps (vitals).
      Returns the record; the owner writes w.mlps (ml/s, all of it) each
@@ -6005,7 +5991,7 @@
   // field is smeared along the pane's projected gravity (uDown, in cell uv),
   // every tap clamped inside this cell so nothing bleeds in from the atlas.
   const VD_FS_GLASS = [
-    "uniform sampler2D uMap; uniform vec4 uCell; uniform vec2 uDown; uniform float uLight;",
+    "uniform sampler2D uMap; uniform vec4 uCell; uniform vec2 uDown; uniform float uLight; uniform vec3 uSun;",
     "varying vec2 vUv; varying vec4 vS;",
     "varying vec3 vN; varying vec3 vTx; varying vec3 vTy; varying vec3 vView;",
     "float tap(vec2 q) { return texture2D(uMap, clamp(q, uCell.xy, uCell.xy + uCell.zw)).r; }",
@@ -6027,7 +6013,7 @@
     "  float wet = (1.0 - dry) * (1.0 - dry);",
     "  vec3 V = normalize(vView);",
     "  vec3 N = dot(vN, V) < 0.0 ? -vN : vN;",
-    "  float spec = smoothstep(0.35, 0.6, pow(max(dot(N, normalize(normalize(vec3(0.3, 1.0, 0.22)) + V)), 0.0), 40.0));",
+    "  float spec = smoothstep(0.15, 0.85, pow(max(dot(N, normalize(uSun + V)), 0.0), 300.0));",
     "  F = mix(F * uLight, vec3(0.9, 0.85, 0.85) * uLight, clamp(wet * spec * 0.5, 0.0, 0.5));",
     "  gl_FragColor = vec4(F, c * (0.34 + 0.46 * body + wet * spec * 0.2));",
     "}",
@@ -6035,7 +6021,7 @@
   const vdFree = { paint: [], glass: [] };
   function vdMaterial(glass) {
     const u = {
-      uMap: { value: landAtlas() }, uTime: VD_TIME, uLight: LD_LIGHT,
+      uMap: { value: landAtlas() }, uTime: VD_TIME, uLight: LD_LIGHT, uSun: LD_SUN,
       uCell: { value: new THREE.Vector4() }, uT: { value: new THREE.Vector4() }, uFx: { value: new THREE.Vector4() },
       uTx: { value: new THREE.Vector3(1, 0, 0) }, uTy: { value: new THREE.Vector3(0, 1, 0) },
       uDown: { value: new THREE.Vector2(0, -1) },
@@ -6987,11 +6973,11 @@
   }
   const BONE_C = [0.80, 0.68, 0.51], PIPE_C = [0.62, 0.42, 0.36];
   // a strip of what tore, rooted at the edge, over it and down; pale: a tendon
-  function stripIn(L, i, len, wid, pale, seed) {
-    const S = 4, R = ldRand(seed * 13 + 5), ca = L.ca[i], sa = L.sa[i], w = 0.80 + 0.12 * R(), b = CB.P.length / 3, curl = 0.7 + 1.5 * R(), q = pale ? 3 : 2, u0 = fold(R() * 7), v0 = fold(R() * 7);
+  function stripIn(L, i, len, wid, pale, seed, over) {
+    const S = 4, R = ldRand(seed * 13 + 5), ca = L.ca[i], sa = L.sa[i], w = 0.80 + 0.12 * R(), b = CB.P.length / 3, a0 = over ? 0.7 : 0.15, curl = over ? 1.3 + 1.1 * R() : 0.7 + 1.5 * R(), q = pale ? 3 : 2, u0 = fold(R() * 7), v0 = fold(R() * 7);
     let x = L.cx + (L.x[i] - L.cx) * w, y = L.cy + (L.y[i] - L.cy) * w, z = L.cz + (L.z[i] - L.cz) * w, side = (R() - 0.5) * 0.6;
     for (let k = 0; k <= S; k++) {
-      const t = k / S, h = wid * (1 - 0.82 * t) * (0.8 + 0.4 * R()) / 2, a = 0.15 + curl * t, sh = (0.55 + 0.6 * R()) * (1 - 0.35 * t);
+      const t = k / S, h = wid * (1 - 0.82 * t) * (0.8 + 0.4 * R()) / 2, a = a0 + curl * t, sh = (0.45 + 0.5 * R()) * (1 - 0.35 * t);
       const tx = -sa + ca * side * t, tz = ca + sa * side * t, c = pale ? [0.60 * sh, 0.36 * sh, 0.30 * sh] : [sh, sh, sh];
       cbV(x - tx * h, y, z - tz * h, c[0], c[1], c[2], picU(q, fold(u0 - 0.2)), picV(q, fold(v0 + t)));
       cbV(x + tx * h, y + h * 0.5 * (R() - 0.5), z + tz * h, c[0], c[1], c[2], picU(q, fold(u0 + 0.2)), picV(q, fold(v0 + t)));
@@ -7007,7 +6993,7 @@
     const R = L.R, s = o.seed % 97, q = o.neck ? 1 : 0, rough = o.clean ? 0.10 : 0.36;
     rings(L, 5, function (k, i) {
       const t = k > 5 ? 1 : LIMB_IN[k], w = 1 - t, px = L.ca[i] * w, pz = L.sa[i] * w;
-      const c = k === 0 ? 0.8 : k === 2 ? 0.6 : 0.8 + 0.45 * ldNoise(px * 4 + 31, pz * 4 + 31, 67);
+      const c = (k === 0 ? 0.8 : k === 2 ? 0.6 : 0.8 + 0.45 * ldNoise(px * 4 + 31, pz * 4 + 31, 67)) * (q ? 0.66 : 0.82);
       RV[0] = L.cx + (L.x[i] - L.cx) * w; RV[2] = L.cz + (L.z[i] - L.cz) * w;
       RV[1] = L.cy + (L.y[i] - L.cy) * w * w + R * ((k > 5 ? 0 : LIMB_UP[k]) + (k < 2 ? 0 : (ldNoise(px * 2.6 + 9 + s, pz * 2.6 + 9, 61) - 0.45) * rough));
       RV[3] = RV[4] = RV[5] = c; RV[6] = picU(q, px); RV[7] = picV(q, pz);
@@ -7015,7 +7001,7 @@
     if (o.neck) { tubeIn(L.cx, L.cy, L.cz - 0.30 * R, 0.24 * R, 0.16 * R, s + 1, BONE_C); tubeIn(L.cx, L.cy, L.cz + 0.44 * R, 0.17 * R, 0.16 * R, s + 2, PIPE_C); }
     else if (o.two) { tubeIn(L.cx + 0.27 * R, L.cy, L.cz + 0.05 * R, 0.17 * R, o.stick * R, s + 1, BONE_C); tubeIn(L.cx - 0.30 * R, L.cy, L.cz - 0.10 * R, 0.13 * R, o.stick * R * 0.7, s + 2, BONE_C); }
     else tubeIn(L.cx + 0.03 * R, L.cy, L.cz - 0.10 * R, 0.20 * R, o.stick * R, s + 1, BONE_C);
-    if (!o.clean) for (let j = 0, m = 4 + (s % 3); j < m; j++) stripIn(L, Math.floor((j + 0.5 * ldHash(j, s, 71)) / m * L.n) % L.n, R * (0.35 + 0.65 * ldHash(j, s, 73)), R * (0.16 + 0.22 * ldHash(j, s, 79)), j % 3 === 2, s * 5 + j);
+    if (!o.clean) for (let j = 0, m = 4 + (s % 3); j < m; j++) stripIn(L, Math.floor((j + 0.5 * ldHash(j, s, 71)) / m * L.n) % L.n, R * (o.neck ? 0.16 + 0.34 * ldHash(j, s, 73) : 0.35 + 0.65 * ldHash(j, s, 73)), R * (0.16 + 0.22 * ldHash(j, s, 79)), j % 3 === 2, s * 5 + j, o.neck);
   }
   // a sleeve cut across: its own thickness, and the dark inside it
   function closeCloth(L, c) {
@@ -7363,8 +7349,9 @@
   }
   function neckLine(ch, actor, o) {
     const K = actor._cuts || (actor._cuts = {}), R = Math.random, hk = ch.profile && ch.profile.headSize > 0 ? ch.profile.headSize / 0.6 : 1;
-    const c = K.head || (K.head = { t: o.clean ? 0.05 + 0.05 * R() : 0.03 + 0.05 * R(), tx: (R() - 0.5) * 0.7, tz: -0.25 + (R() - 0.5) * 0.4, s: 1 + (R() * 9000 | 0), clean: !!o.clean });
-    const y0 = -c.t * hk, r = 0.10 * hk, rag = raggedly(c.s), k = r * (c.clean ? 0.10 : 0.55), z0 = -0.03 * hk;
+    // (over the collar all round and under the jaw)
+    const c = K.head || (K.head = { t: 0.02 * R(), tx: (R() - 0.5) * 0.3, tz: -0.33 + (R() - 0.5) * 0.12, s: 1 + (R() * 9000 | 0), clean: !!o.clean });
+    const y0 = c.t * hk, r = 0.10 * hk, rag = raggedly(c.s), k = r * (c.clean ? 0.10 : 0.55), z0 = -0.03 * hk;
     return { G: new THREE.Vector3(0, y0, z0), ax: _UPY, R: r, skin: function (x, y, z) { const dz = z - z0; return y0 + c.tx * x + c.tz * dz + k * rag(Math.atan2(x, dz)) - y; }, cloth: null, s: c.s, clean: c.clean, neck: true };
   }
   function isHair(ch, o) { const S = ch.skinSlots || NO_OPTS; return !!(o.material && o.material._cbzHair) || !!(S.hair && S.hair.indexOf(o) >= 0) || !!(S.beard && S.beard.indexOf(o) >= 0); }
@@ -7491,7 +7478,7 @@
     }
     part.visible = false;
     r.items.push({ key, part, stump, stub });
-    lostNow(actor, ch, key);
+    lostNow(actor, ch, key); if (head) actor._decapped = true;
     // the great vessel of it stands open, in every mode (in water it feeds the cloud)
     if (stump && (debrisLaw() || survMode() || sharkMode())) {
       const zName = zoneOf(key), lps = head ? 0.032 : key === "ll" || key === "rl" ? 0.025 : 0.015, VT = CBZ.vitals;
@@ -7827,8 +7814,11 @@
     cap.name = "sever-stump-head"; cap.position.copy(G); cap.quaternion.copy(q); cap.castShadow = cap.receiveShadow = false; cap.userData.pedInstSkip = true; stub.add(cap);
     const wet = near ? soakOn(D.stay, (hole ? 0.10 : 0.17) * hk, c.s, Gx, Gz) : null; if (wet) stub.add(wet);
     part.visible = false;
-    r.items.push({ key: "head", part: part, stump: cap, stub: stub });
-    lostNow(actor, ch, "head"); actor._decapped = true;
+    // (with a hole in it it is his head still: rounds and marks find it)
+    const own = hole ? stub.children.find((m) => m.name === "head") : null, slot = own && ch.skinSlots ? ch.skinSlots.head : null;
+    if (slot) ch.skinSlots.head = [own];
+    r.items.push({ key: "head", part: part, stump: cap, stub: stub, slot: slot });
+    lostNow(actor, ch, "head"); actor._decapped = !slot;
     if (o.reapply) return true;
     // the heart does not know yet: it comes in beats, each weaker, while he drops
     openWound(actor, { node: cap, dir: _UPY, site: "stump", zone: "neck", artery: true, lps: hole ? 0.010 : 0.034, tau: hole ? 34 : 12, exposed: true });
@@ -7972,8 +7962,8 @@
   /* WHAT THIS ROUND DOES TO A HEAD -> { power } | { hole } | null (it stays
      whole). ctx.imp says what gun it was and from how far (fpsmode threads
      wkey and dist; an NPC's is on him). */
-  function headHit(imp, d2) {
-    const k = weaponKey(imp), d = imp && imp.dist != null ? imp.dist : imp && imp.fromX != null && imp.point ? Math.hypot(imp.fromX - imp.point.x, imp.fromZ - imp.point.z) : 99;
+  function headHit(imp, d2, x, z) {
+    const k = weaponKey(imp), d = imp && imp.dist != null ? imp.dist : imp && imp.fromX != null && x != null ? Math.hypot(imp.fromX - x, imp.fromZ - z) : 99;
     if (k.indexOf("shotgun") >= 0) return d <= 5.5 && decapShotgunOn() ? { power: Math.max(0.45, Math.min(1, 1.1 - 0.13 * d)) } : null;
     if (d2 > 40 * 40) return null;
     if (/sniper|awm|awp|barrett|m82|marksman|dmr/.test(k)) return { hole: 0.100 };
@@ -7982,7 +7972,7 @@
   }
   // public: a head broken by a gun (o: { dir, point, wkey, dist } or { power } / { hole })
   CBZ.goreHead = function (actor, o) {
-    o = o || NO_OPTS; const p = o.point || bodyPos(actor), h = o.power != null || o.hole ? o : headHit(o, p ? dist2Cam(p.x, p.z) : 0);
+    o = o || NO_OPTS; const p = o.point || bodyPos(actor), h = o.power != null || o.hole ? o : headHit(o, p ? dist2Cam(p.x, p.z) : 0, p ? p.x : null, p ? p.z : null);
     return h ? breakHead(actor, { dir: o.dir, point: o.point, power: h.power, hole: h.hole }) : false;
   };
 
@@ -8019,7 +8009,7 @@
       if (it.stub) rm(it.stub);
       if (r.ch && zoneArm(it.key)) { r.ch.armGone = 0; r.ch._stumpAt = null; }
       if (it.key === "ll" || it.key === "rl" || it.key === "ll_low" || it.key === "rl_low") hadLeg = true;
-      if (it.key === "head") { if (r.actor) r.actor._decapped = false; if (CBZ.headwear && CBZ.headwear.setHidden && r.ch) CBZ.headwear.setHidden(r.ch, "shot", false); }
+      if (it.key === "head") { if (it.slot && r.ch) r.ch.skinSlots.head = it.slot; if (r.actor) r.actor._decapped = false; if (CBZ.headwear && CBZ.headwear.setHidden && r.ch) CBZ.headwear.setHidden(r.ch, "shot", false); }
     }
     if (r.actor) r.actor._cuts = null;
     r.items.length = 0;
@@ -8050,6 +8040,24 @@
 
   // public: explicit sever + point-guided anatomical sever (swords, machetes, axes, blasts)
   CBZ.goreSever = function (actor, key, opts) { return severBody(actor, key, opts || {}); };
+  /* WHAT A BLAST TAKES OFF A MAN. On top of it he comes apart, what was nearest
+     it first; at two metres it is a foot or a forearm; further out he stays
+     whole. imp: { fromX, fromZ, fromY, blastR (its reach, a grenade's is 6) }. */
+  function blastParts(actor, imp, dir) {
+    const ch = actorChar(actor), at = bodyPos(actor), R = Math.random; if (!ch || !at || !imp || imp.fromX == null) return 0;
+    const q = Math.hypot(at.x - imp.fromX, at.z - imp.fromZ, imp.fromY != null ? Math.max(0, Math.abs(imp.fromY - at.y - 0.8) - 0.9) : 0) * 6 / Math.max(3, imp.blastR || 6);
+    const p = Math.max(0.15, Math.min(1, 1.15 - q / 3.5)), fy = imp.fromY != null ? imp.fromY : at.y + 0.15, pool = SEV_LIMBS.slice();
+    let n = q < 0.8 ? 2 + (R() < 0.55 ? 1 : 0) : q < 2 ? 1 + (R() < 0.3 ? 1 : 0) : R() < (q < 3.3 ? 0.18 : 0.04) ? 1 : 0, took = 0;
+    while (n-- > 0 && pool.length) {
+      let best = 0, bd = 1e9;
+      for (let i = 0; i < pool.length; i++) { const P = partOf(ch, pool[i] + "_low") || partOf(ch, pool[i]); if (!P) continue; P.getWorldPosition(_mfV); const d = Math.hypot(_mfV.x - imp.fromX, _mfV.y - 0.15 - fy, _mfV.z - imp.fromZ) * (0.7 + 0.6 * R()); if (d < bd) { bd = d; best = i; } }
+      const k = pool.splice(best, 1)[0], o = { dir: dir, boom: true, power: p };
+      if ((R() > (q < 0.8 ? 0.6 : 0.3) && severBody(actor, k + "_low", o)) || severBody(actor, k, o)) took++;
+    }
+    if (q < 0.8 && R() < 0.35 && breakHead(actor, { dir: { x: dir ? dir.x : 0, y: 0.8, z: dir ? dir.z : 0 }, power: 0.55 + 0.4 * R() })) took++;
+    return took;
+  }
+  CBZ.goreBlast = blastParts;
   CBZ.goreSeverByPoint = function (actor, point, opts) {
     opts = opts || {};
     if (!actor) return null;
@@ -8082,8 +8090,8 @@
       if (avail.length) key = avail[(Math.random() * avail.length) | 0];
     }
     if (!key) return null;
+    if (opts.clean == null) opts.clean = !opts.boom;
     const ok = severBody(actor, key, opts);
-    if (ok && key === "head") actor._decapped = true;
     return ok ? key : null;
   };
   // public: restore EVERYTHING this actor lost (player respawn / rig handback)
@@ -8282,8 +8290,8 @@
     //   keeps the body intact; explosion → 1-3 limbs torn off BY PROXIMITY;
     //   muzzle-close shotgun body hit → rarely an arm at the shoulder. Falls/blunt/
     //   blade keep the body whole.
-    let popHead = !!opts.pop;          // explicit (death.js drives the player's corpse)
-    if (ctx && ctx.ped && !ctx.ped.isPlayer) {
+    let popHead = false;
+    if (ctx && ctx.ped) {
       const sevDir = hasDir ? { x: dx, z: dz } : null;
       /* opts.limbs — HOW MANY LIMBS THIS DEATH ACTUALLY TEARS OFF, stated by
          the caller instead of inferred from a weapon. The city infers it from
@@ -8319,16 +8327,9 @@
         if (CBZ.blastScorch && ctx.imp && ctx.imp.fromX != null) {
           try { CBZ.blastScorch(ctx.imp.fromX, (ctx.ped && ctx.ped.pos ? ctx.ped.pos.y : 0), ctx.imp.fromZ, 2.8); } catch (e) {}
         }
-        // Limbs lost scale with proximity, but ordinary blast deaths stay
-        // whole. Only the blast seat can take two; edge victims usually keep
-        // every joint and simply ragdoll from the pressure wave.
-        let bd = 99;
-        if (ctx.imp && ctx.imp.fromX != null && ctx.ped.pos) bd = Math.hypot(ctx.ped.pos.x - ctx.imp.fromX, ctx.ped.pos.z - ctx.imp.fromZ);
-        const n = bd < 2.2 ? 1 + (Math.random() < 0.35 ? 1 : 0)
-          : (bd < 4.8 ? (Math.random() < 0.55 ? 1 : 0) : (Math.random() < 0.16 ? 1 : 0));
-        for (let i = 0; i < n; i++) severBody(ctx.ped, SEV_LIMBS[(Math.random() * 4) | 0], { dir: sevDir, boom: true });
+        blastParts(ctx.ped, ctx.imp, sevDir);
       } else if (opts.head || cause === "headshot") {
-        const hit = headHit(ctx.imp, d2);
+        const hit = headHit(ctx.imp, d2, x, z);
         if (hit) popHead = breakHead(ctx.ped, { dir: opts.dir || sevDir, point: ctx.imp && ctx.imp.point, power: hit.power, hole: hit.hole }) && !!hit.power;
       } else if (ctx.imp && ctx.imp.wkey === "shotgun" && (ctx.imp.dist == null ? 99 : ctx.imp.dist) <= 4.5 && Math.random() < 0.10) {
         severBody(ctx.ped, Math.random() < 0.5 ? "la" : "ra", { dir: sevDir });

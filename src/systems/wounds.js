@@ -1349,6 +1349,19 @@
   //       rather than guessed.
   //  No direction from either source means NO EXIT MARK. A wound stamped on a
   //  side the round never came out of would be a worse lie than the sticker.
+  /* A blow known only as "in him" (the middle of the trunk) is on the skin of
+     the side it came from. p: the point, moved there. */
+  const _in = new THREE.Vector3(), _inO = new THREE.Vector3();
+  function inTrunk(part, p, opts, wp) {
+    const lb = roundBounds(part), d = lb && lb.trunk ? throughDir(opts, wp) : null; if (!d) return false;
+    part.updateWorldMatrix(true, false); part.worldToLocal(p);
+    const h = halfAt(part.geometry, p.y), l = Math.hypot(p.x / h.hx, (p.z - h.cz) / h.hz) < 0.6 ? localDir(part, wp, d) : null; if (!l) return false;
+    l.y = 0; if (l.lengthSq() < 0.05) return false; l.normalize();
+    p.y = Math.max(lb.min + 0.12 * lb.hy, Math.min(lb.max - 0.35 * lb.hy, p.y));
+    const hit = localRay(part.geometry, _inO.copy(p).addScaledVector(l, -1), l, 1.4); if (!hit) return false;
+    part.localToWorld(p.copy(hit.p));
+    return true;
+  }
   function throughDir(opts, wp) {
     const d = opts.dir;
     if (d) {
@@ -2501,6 +2514,7 @@
     _wy.set(0, 1, 0).applyQuaternion(m.quaternion);
     const cy = Math.max(lb.min + 0.008, Math.min(lb.max - 0.008, m.position.y));
     const h0 = halfAt(gPart, cy), cx = m.position.x, cz = m.position.z - h0.cz;
+    if (lb.trunk && Math.hypot(cx / h0.hx, cz / h0.hz) < 0.5) return;      // (on top of his shoulders: flat as it lies)
     const theta0 = Math.atan2(cx, cz), tx = Math.cos(theta0), tz = -Math.sin(theta0);
     const kArc = 1 / Math.max(0.015, Math.hypot(cx, cz));
     const yMin = lb.min + Math.min(0.014, lb.hy * 0.22);
@@ -5733,6 +5747,7 @@
     }
     const pick = { mesh: part, region: region };
     if (!part || !part.geometry) { refuse("wound:no-part"); return; }
+    if (inTrunk(part, _in.set(px, py, pz), opts, wp)) { px = _in.x; py = _in.y; pz = _in.z; }
     LEDGER.woundMarks++;
 
     // ---- LEG HIT → LIMP (the "smart/realistic" read) -------------------------
