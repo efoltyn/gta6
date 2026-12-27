@@ -217,7 +217,7 @@ CBZ.massDraw = (function () {
     CL.leg = null;
     if (LG && G.clip("legFight")) {
       const w = G.clip("walk"), run = G.clip("run"), L = CL.leg = { run: run }; LG.CLIPS.forEach(function (q) { L[q[0]] = G.clip(q[0]); });
-      [[L.legMarch, w], [L.legRoofWalk, w], [L.legSide, w], [L.legCharge, run]].forEach(function (q) { if (q[0] && q[1]) { q[0].speed = q[1].speed; q[0].radPerM = q[1].radPerM; } });
+      [[L.legMarch, w], [L.legRoofWalk, w], [L.legSide, w], [L.legSideR, w], [L.legCharge, run]].forEach(function (q) { if (q[0] && q[1]) { q[0].speed = q[1].speed; q[0].radPerM = q[1].radPerM; } });
     }
     D.look = new Int32Array(0); D.gear = new Float32Array(0); D.ph = new Float32Array(0); D.phT = new Float32Array(0); D.clk = 0; D.clipOf = new Uint8Array(0);
     D.inDead = new Uint8Array(0); D.fellAs = new Uint8Array(0); D.fallT = new Float32Array(0); D.falling = [];
@@ -285,7 +285,7 @@ CBZ.massDraw = (function () {
     const L = CL.leg, S = MASS.I.STC, s = C.stc[r];
     if (C.life[r] === 2) return L.run;
     if (s === S.fight) return L.legFight; if (s === S.throw) return L.legThrow; if (s === S.charge) return spd > 0.6 ? L.legCharge : L.legFight;
-    if (s === S.roof) return spd > 0.2 ? L.legRoofWalk : L.legRoof; if (s === S.side) return L.legSide;
+    if (s === S.roof) return spd > 0.2 ? L.legRoofWalk : L.legRoof; if (s === S.side) return C.bsx[r] < 0 ? L.legSideR : L.legSide;
     return s === S.wall && spd < 0.7 ? L.legWall : spd > 0.2 ? L.legMarch : L.legStand;
   }
   function clipFor(r, spd, C) {

@@ -616,14 +616,14 @@
     CBZ.headwear.wear(ch, null, { owner: "armor" }); ch.neck.add(g); g.scale.multiplyScalar(1.03); tag(g, 8 + CREST);
   };
   LG.bakeHeld = function (ch, cls, team) { const L = carried(ch, side(team), null, true); L.pb.visible = false; [L.sh, L.sw, L.pi].forEach(function (o) { tag(o, cls); }); (ch._warHeld || (ch._warHeld = [])).push(L); };
-  // [the crowd's name for it, frames, seconds, the animator's pace under it, the core's word]
-  LG.CLIPS = [["legStand", 4, 4, 0, CARRY], ["legMarch", 16, 1.1, 1.25, CARRY], ["legWall", 4, 3, 0, WALL], ["legRoof", 4, 3, 0, ROOF], ["legRoofWalk", 16, 1.4, 1.0, ROOF], ["legSide", 16, 1.4, 1.0, SIDE],
+  // [the crowd's name for it, frames, seconds, the animator's pace under it, the core's word, which side of the testudo he is on]
+  LG.CLIPS = [["legStand", 4, 4, 0, CARRY], ["legMarch", 16, 1.1, 1.25, CARRY], ["legWall", 4, 3, 0, WALL], ["legRoof", 4, 3, 0, ROOF], ["legRoofWalk", 16, 1.4, 1.0, ROOF], ["legSide", 16, 1.4, 1.0, SIDE], ["legSideR", 16, 1.4, 1.0, SIDE, -1],
     ["legFight", 20, 1.7, 0, FIGHT], ["legCharge", 16, 0.7, 3.6, CHARGE], ["legThrow", 18, 1.8, 0, THROW]];
   LG.pace = function (id) { for (let i = 0; i < LG.CLIPS.length; i++) if (LG.CLIPS[i][0] === id) return LG.CLIPS[i][3]; return 0; };
   LG.still = function (m, ch, R, id, t, anim) {
     const H = ch._warHeld; if (!H || !H.length) return;
     let q = LG.CLIPS[0]; for (let i = 0; i < LG.CLIPS.length; i++) if (LG.CLIPS[i][0] === id) q = LG.CLIPS[i];
-    const S = S_, L = H[0]; S.stc = q[4]; S.spd = q[3]; S.t = t * TAU / 1.7; S.shd = 1; S.side = 1; S.thr = S.tT = S.sT = S.jT = 99; S.wind = S.jk = S.ty = S.tp = 0; S.sk = 0;
+    const S = S_, L = H[0]; S.stc = q[4]; S.spd = q[3]; S.t = t * TAU / 1.7; S.shd = 1; S.side = q[5] || 1; S.thr = S.tT = S.sT = S.jT = 99; S.wind = S.jk = S.ty = S.tp = 0; S.sk = 0;
     S.pil = q[4] === FIGHT || q[4] === CHARGE ? 0 : 1;
     if (q[4] === FIGHT) { const u = t * 2 % 1 * 0.85; S.sk = t < 0.5 ? 1 : 0; S.wind = ss(0.42, 0.68, u); S.sT = u; }
     if (q[4] === THROW) { const u = t * 1.8; S.thr = u < 0.85 ? 0.85 - u : 99; S.tT = u >= 0.85 ? u - 0.85 : 99; if (S.tT > 0.7 && S.tT < 90) S.tT = 99; }
