@@ -154,12 +154,8 @@ if(!portal){
   await copyTree('games');
   for(const g of GAMES){
     if(g.page&&!files.includes(g.page))throw new Error('standalone page missing from source: '+g.page);
-    if(g.page){
-      const p=path.join(output,g.page);
-      let html=readFileSync(p,'utf8');
-      html=html.replace('</body>',`<a href="../" id="portalHome" style="position:fixed;left:12px;top:10px;z-index:2147483000;font:700 13px/1 Fredoka,Arial,sans-serif;letter-spacing:.08em;color:#fff;text-decoration:none;background:rgba(4,20,36,.55);padding:8px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.25)">◀ ALL GAMES</a>\n</body>`);
-      writeFileSync(p,html);
-    }
+    // (each of these has a way home of its own: the button that was put over them lay on their titles)
+    if(g.page&&g.slug!=='dead-water'&&!readFileSync(path.join(output,g.page),'utf8').includes('href="../index.html"'))throw new Error('no way back to the front page: '+g.page);
   }
   // THE PRESIDENT'S DOOR opens the real engine (city/president_game.js): in
   // the portal the engine page is gang-city.html, not ../index.html (the chart)

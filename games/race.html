@@ -131,15 +131,18 @@
   @media (max-height:480px){#board{right:calc(12px + env(safe-area-inset-right,0px));bottom:calc(10px + env(safe-area-inset-bottom,0px));width:min(290px,42vw)}
     #purse div{padding:4px 12px;font-size:14px}#purse .cash{font-size:16px}#next{padding:5px 12px 6px;font-size:12px}#board .row{margin-top:6px;gap:6px}#board .btn{padding:9px 6px;font-size:13px}#board #again{padding:11px 6px;font-size:15px}}
   @media (orientation:portrait) and (max-width:600px){#board{left:0;right:0;margin:0 auto;bottom:calc(14px + env(safe-area-inset-bottom,0px))}#next{padding:6px 16px 8px}#purse div{padding:5px 16px}}
-  /* the portal's back link (injected by the release build) never sits over a race */
-  body.racing #portalHome{display:none!important}
+  /* the way out: on the title card and in the pause */
+  .home{color:#fff;text-decoration:none;font:700 13px/1 var(--disp);letter-spacing:.16em;padding:15px 18px;border-radius:999px;background:rgba(8,10,14,.5);border:1px solid rgba(255,255,255,.22)}
+  .home:hover,.home:focus-visible{background:rgba(255,255,255,.14)}
+  #card .home{position:absolute;left:calc(14px + env(safe-area-inset-left,0px));top:calc(12px + env(safe-area-inset-top,0px))}
+  #pause .home{display:inline-block;margin-top:14px}
 </style>
 </head>
 <body>
 <script src="../src/core/loadscreen.js?v=real1227" data-game="race" data-steps="page 2500, frames 3500"></script>
 <div id="stage"></div>
 
-<div id="card"><h1>BULL<em>RING</em></h1><button id="go" type="button">RACE</button><div id="nights" aria-hidden="true"></div></div>
+<div id="card"><h1>BULL<em>RING</em></h1><button id="go" type="button">RACE</button><div id="nights" aria-hidden="true"></div><a class="home" href="../index.html">MAIN MENU</a></div>
 <div id="dim"></div>
 
 <div class="hud" id="speedo"><div><b id="hSpd">0</b><i id="hGear">1</i></div><span>MPH</span><div id="rpmBar"><div id="hRpm"></div></div>
@@ -152,7 +155,7 @@
 <button class="pedal tc" id="brk" type="button" aria-label="Brake"></button>
 <button class="pedal tc" id="gas" type="button" aria-label="Throttle"></button>
 
-<div class="sheet" id="pause"><div class="in"><p id="pauseNote"></p><button class="btn" id="resume" type="button">RESUME</button></div></div>
+<div class="sheet" id="pause"><div class="in"><p id="pauseNote"></p><button class="btn" id="resume" type="button">RESUME</button><br><a class="home" href="../index.html">MAIN MENU</a></div></div>
 <button class="btn" id="skip" type="button">SKIP</button>
 <div id="board">
   <div id="purse"></div><div id="next"></div>

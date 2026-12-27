@@ -39,6 +39,8 @@
   button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
   #start{position:relative;min-height:100vh;padding:calc(18px + var(--st)) calc(16px + var(--sr)) calc(28px + var(--sb)) calc(16px + var(--sl));
     background:radial-gradient(ellipse at 50% -10%,#1d2c46 0%,#0c111a 60%)}
+  .home{display:inline-block;margin:0 0 16px;padding:13px 16px;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.05);color:var(--paper);text-decoration:none;font:700 12px/1 Arial,sans-serif;letter-spacing:.16em}
+  .home:hover,.home:focus-visible{background:rgba(255,255,255,.14)}
   h1{margin:0 0 2px;font:700 clamp(40px,9vw,84px)/.9 Georgia,serif;letter-spacing:.06em;color:var(--paper)}
   .sub{opacity:.6;margin:0 0 14px}
   .wrap{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px;max-width:1300px}
@@ -76,6 +78,7 @@
 <body>
 <script src="../src/core/loadscreen.js?v=real1227"></script>
 <div id="start">
+  <a class="home" href="../index.html">MAIN MENU</a>
   <h1>PRESIDENT</h1>
   <p class="sub">The Oval Office. The real world. Take all of it.</p>
   <div id="scens" role="group" aria-label="Which world"></div>
