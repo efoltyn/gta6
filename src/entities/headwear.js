@@ -1026,7 +1026,7 @@
       else buckle(P("metal"), S, V.add(pts[mid + 2], V.mul(nr[mid + 2], 1.8)), nr[mid + 2], up, 15, 19, 1.7);
     }
     const room = (a, y) => { const ac = a - rot, h = open(ac), over = y / UY - B(a); return h > 0 && over < h ? HA_HAIR + 0.0055 + 0.0175 * sm01((over - 19) / 5) * (1 - sm01((over - h + 10) / 6)) : HA_HAIR; };
-    return { P, cover: { band: (a) => B(a) * UY, room: room } };
+    return { P, cover: { band: (a) => B(a) * UY, room: room, gap: [PI + rot, [-3, -2, -1, 0, 1, 2, 3].map((q) => [0, q / 3 * Math.asin(aw / rb)]).concat([20, 30, 41].map((y) => [1, y * UY]))] } };
   }
 
   // an outline from its right half: [x, y] from the bottom to the top, and its mirror
@@ -1389,7 +1389,7 @@
     return { P, cover: { band: (a) => B(a) * UY } };
   }
 
-  /* TWO ENDS OF CLOTH and the knot they come out of: at p, out of n, tied. long, wide in mm */
+  /* TWO ENDS OF CLOTH and the knot they come out of: at p, out of n, tied. long, wide in mm; lie: down on what is under them, so many mm off the head */
   function knotted(P, S, a, y, o) {
     const k = S.over(S.skin(a, y), o.off || 5), n = V.norm([Math.sin(a), 0.1, Math.cos(a)]), x = V.norm(V.cross([0, 1, 0], n)), at = (u, v, w) => [k[0] + x[0] * u + n[0] * w, k[1] + v + n[1] * w, k[2] + x[2] * u + n[2] * w];
     const fab = o.fab || FAB.print, s = o.size || 1, G = [], m = Q(o.lod, 6, 4), c = Q(o.lod, 10, 6);
@@ -1399,7 +1399,7 @@
       const L = (side < 0 ? 1 : 0.86) * (o.long || 78), W = o.wide || 25, M = [], R = Q(o.lod, 7, 3), Cn = Q(o.lod, 4, 2);
       for (let j = 0; j <= R; j++) {
         const t = j / R, w = lerp(8, W, sm01(t * 1.5)) * (1 - 0.55 * sm01((t - 0.72) / 0.28)) * s, cx = side * (6 + (o.spread || 16) * Math.pow(t, 0.8)), cy = -L * (0.12 * t + 0.88 * t * t * (1.4 - 0.4 * t)) + 3, row = [];
-        for (let i = 0; i <= Cn; i++) { const u = i / Cn * 2 - 1, f = 2.6 * Math.sin(u * 3.1 + t * 4 + side) * (1 - t * 0.4), q = at(cx + side * 0.25 * L * t * 0.4 + u * w / 2, cy + side * u * w * 0.12, 7 * (1 - t) + 4 + f); row.push(S.over(q, 2.4 + 1.2 * (1 - u * u))); }
+        for (let i = 0; i <= Cn; i++) { const u = i / Cn * 2 - 1, f = 2.6 * Math.sin(u * 3.1 + t * 4 + side) * (1 - t * 0.4), q = at(cx + side * 0.25 * L * t * 0.4 + u * w / 2, cy + side * u * w * 0.12, 7 * (1 - t) + 4 + f); row.push(o.lie ? S.drape(q, lerp(13, o.lie, sm01(t * 3)) + f * 0.4) : S.over(q, 2.4 + 1.2 * (1 - u * u))); }
         M.push(row);
       }
       leaf(P, S, M, { th: 1.3, ends: true, round: 1, fab: fab, roles: { top: "tail", under: "tail", edge: "tail" }, sh: (i, j) => [0.7, 0.86][j] || 1, underSh: 0.85, out: n });
@@ -1407,16 +1407,16 @@
   }
   // a cotton square tied over the head: folded at the brow, drawn back to a knot under the occiput. mask: another over the face
   function buildBandana(lod, form, v) {
-    const S = v === "mask" ? skullOf(form).own : skullOf(form), P = parts(), B = seat(S, 27, 8, -20), kn = B(PI) + 8;
+    const S = skullOf(form), P = parts(), B = seat(S, 27, 8, -20), kn = B(PI) + 8;
     const C = crownOf(S, { B: B, over: true, gap: 1.6, rise: 5, z: -6, min: 2.0, n: 2.12, bump: (a, t, p) => {
       const w = Math.abs(wrapA(a - PI)), pull = Math.exp(-w * 1.1) * sm01(1 - t * 1.25), d = Math.atan2(p[1] - kn, w * 95);
       return (lod ? 0 : 1.5 * Math.sin(d * 13) * pull + 0.9 * noise3(p[0] / 22, p[1] / 15, p[2] / 22) * (1 - t * 0.6)) + 0.9 * (1 - sm01((p[1] - B(a) - 19) / 4));
     } });
     const cols = turns(Q(lod, 36, 20)), hs = lod ? [0, 24] : [0, 6, 17, 21, 24], G = hs.map((h) => cols.map((a) => C.at(a, C.up(a, h)))), n = Q(lod, 9, 5);
     for (let j = 1; j <= n; j++) G.push(cols.map((a) => { const t = C.up(a, hs[hs.length - 1]); return C.at(a, lerp(t, 1, j / n)); }));
-    sheet(P("main"), S, G, OUTM, { fab: FAB.print, rep: 20, wrap: true, pole: true, sh: (i, j, p) => (lod ? 1 : [0.94, 1, 1.02, 0.86, 0.95][j] || 1) * (0.98 + 0.05 * noise3(p[0] / 20, p[1] / 20, p[2] / 20)), sm: lod ? null : (i, j, p, q) => (j < 5 ? [q.m - 1.5, q.l, 1.4, -9] : null) });
+    sheet(P("main"), S, G, OUTM, { fab: FAB.print, rep: 20, wrap: true, pole: true, sh: (i, j, p) => (lod ? 1 : [0.94, 1, 1.02, 0.86, 0.95][j] || 1) * (0.98 + 0.05 * noise3(p[0] / 20, p[1] / 20, p[2] / 20)), sm: lod ? null : (i, j, p, q) => [q.m - 1.5, q.l, 1.4, -9] });
     hem(P("under"), S, G[0], 1.6, { fab: FAB.cotton }, 6);
-    knotted(P, S, PI, kn, { lod: lod, off: 4 });
+    knotted(P, S, PI, kn, { lod: lod, off: 4, role: "tail" });
     if (v === "mask") faceRag(P, S.own, lod);
     return { P, cover: { band: (a) => B(a) * UY, hideBeard: v === "mask" } };
   }
@@ -1464,7 +1464,7 @@
     const M = [], R = Q(lod, 7, 4), Cn = Q(lod, 10, 5);
     for (let j = 0; j <= R; j++) { const t = j / R, row = []; for (let i = 0; i <= Cn; i++) { const u = i / Cn * 2 - 1, a = PI + u * lerp(0.80, 0.52, t), y = lerp(B(PI) + 14, -16, t), r = Math.max(50, S.rho(a, Math.max(34, y))); row.push(S.drape([Math.sin(a) * r, y, Math.cos(a) * r], 2.6 + 3 * t + (lod ? 0 : 2.6 * Math.cos(u * 8.5) * t))); } M.push(row); }
     leaf(P, S, M, { th: 1, ends: true, round: 1, fab: FAB.satin, roles: { top: "main", under: "under", edge: "main" }, out: [0, 0, -1], sh: (i, j) => 0.88 + 0.12 * (0.5 + 0.5 * Math.cos((i / Cn * 2 - 1) * 8.5)), underSh: 0.7 });
-    if (!lod) knotted(P, S, PI, B(PI) + 16, { lod: lod, off: 5, fab: FAB.satin, size: 0.7, long: 120, wide: 22, spread: 12 });
+    if (!lod) knotted(P, S, PI, B(PI) + 16, { lod: lod, off: 5, fab: FAB.satin, size: 0.7, long: 120, wide: 22, spread: 12, lie: 9.5 });
     // (worn over short hair, waves or braids: it takes all of it)
     return { P, cover: { band: (a) => B(a) * UY - 0.3, rim: B, hideLong: true } };
   }
@@ -1474,7 +1474,7 @@
     for (let j = 0; j <= m; j++) G.push(turns(n).map((a) => { const f = j / m * TAU, w = 3.6 + (lod ? 0 : 0.7 * Math.sin(f * 2 + a * 9) + 0.5 * Math.sin(f * 3 - a * 14)), h = 14.5 + (lod ? 0 : 1.6 * Math.sin(a * 5 + 1)), p = S.off(a, B(a) + Math.sin(f) * h, 0.5 + w + Math.cos(f) * w); return p; }));
     sheet(P("main"), S, G, (i, j, p) => { const q = S.off(Math.atan2(p[0], p[2]), B(Math.atan2(p[0], p[2])), 4); return V.sub(p, q); }, { fab: FAB.print, rep: 20, wrap: true, sh: (i, j) => 0.97 + 0.07 * Math.sin(j / m * TAU * 2 + i / n * TAU * 9 + 0.8) });
     knotted(P, S, PI - 0.25, B(PI) + 2, { lod: lod, off: 6, long: 92, wide: 22 });
-    return { P, cover: { slice: [(a) => (B(a) - 15) * UY, (a) => (B(a) + 14) * UY], room: () => HA + 0.004 } };
+    return { P, cover: { slice: [(a) => (B(a) - 15) * UY, (a) => (B(a) + 14) * UY] } };
   }
 
   /* FUR: a roll of it along pts, r thick, and hairs that stand out of its edge. nrm the way it stands off what it lies on */
@@ -1627,7 +1627,7 @@
       leaf(P, S, M, { th: 0.8, round: 1, ends: false, fab: FAB.barb, roles: { top: "accent", under: "accent", edge: "accent" }, out: [0, 0, 1], sh: tone(1), underSh: tone(0.94), uvs: barbs });
       if (!far) cord(P("accent"), S, line.slice(0, -2), line.slice(0, -2).map(() => [0, 0, 1]), (t) => lerp(1.9, 0.7, t), 4, { fab: FAB.plain, sh: 0.86 });
     });
-    return { P, cover: { slice: [(a) => (B(a) - h / 2) * UY, (a) => (B(a) + h / 2) * UY], room: () => HA + 0.004 } };
+    return { P, cover: { slice: [(a) => (B(a) - h / 2) * UY, (a) => (B(a) + h / 2) * UY] } };
   }
 
   /* A HOOD, UP: two halves sewn down the middle behind, its edge turned in over the cord and stitched, standing off the brow;
@@ -1750,17 +1750,17 @@
   // A HEADSCARF: a square folded to a point, tied behind under the hair, its corner down the back of the neck
   function buildKerchief(lod, form) {
     const S = skullOf(form, true), P = parts(), B = seat(S, 41, 3, -46), kn = B(PI) + 12;
-    const C = crownOf(S, { B: B, over: true, gap: 2.2, rise: 9, z: -12, min: 3.2, n: 2.1, bump: (a, t, p) => {
+    const C = crownOf(S, { B: B, over: true, gap: 3.4, rise: 9, z: -12, min: 4.2, n: 2.1, bump: (a, t, p) => {
       const w = Math.abs(wrapA(a - PI)), d = Math.atan2(p[1] - kn, w * 90); return (lod ? 0 : 1.7 * Math.sin(d * 12 + 1) * Math.exp(-w * 0.9) * sm01(1.1 - t) + 1.0 * noise3(p[0] / 24, p[1] / 17, p[2] / 24)) + 7 * Math.max(0, -Math.cos(a)) * Math.sin(PI * cl01(t * 1.2)); } });
     const cols = turns(Q(lod, 36, 20)), n = Q(lod, 11, 6), G = []; for (let j = 0; j <= n; j++) G.push(cols.map((a) => C.at(a, Math.pow(j / n, 1.1))));
-    sheet(P("main"), S, G, OUTM, { fab: FAB.cotton, wrap: true, pole: true, sh: (i, j, p) => (j ? 1 : 0.94) * (0.97 + 0.07 * noise3(p[0] / 22, p[1] / 15, p[2] / 22)), sm: lod ? null : (i, j, p, q) => (j < 3 ? [q.m, q.l, 7, -40] : null) });
+    sheet(P("main"), S, G, OUTM, { fab: FAB.cotton, wrap: true, pole: true, sh: (i, j, p) => (j ? 1 : 0.94) * (0.97 + 0.07 * noise3(p[0] / 22, p[1] / 15, p[2] / 22)), sm: lod ? null : (i, j, p, q) => [q.m, q.l, 7, -40] });
     hem(P("under"), S, G[0], 1.5, { fab: FAB.cotton }, 6);
     // (its corner and its ends hang under long hair, and are not seen there)
     const M = [], R = Q(lod, 7, 4), Cn = Q(lod, 8, 4);
     for (let j = 0; j <= R; j++) { const t = j / R, row = []; for (let i = 0; i <= Cn; i++) { const u = i / Cn * 2 - 1, a = PI + u * lerp(1.0, 0.06, Math.pow(t, 0.9)), y = lerp(B(PI) + 16 + 10 * u * u, -34, t), r = Math.max(52, S.rho(a, Math.max(34, y))); row.push(S.drape([Math.sin(a) * r, y, Math.cos(a) * r], 3.4 + 9 * t + (lod ? 0 : 2 * Math.cos(u * 7) * t))); } M.push(row); }
     leaf(P, S, M, { th: 1.3, ends: true, round: 1, fab: FAB.cotton, out: [0, 0, -1], roles: { top: "tail", under: "tail", edge: "tail" }, sh: 0.97, underSh: 0.7 });
     knotted(P, S, PI, kn - 12, { lod: lod, role: "tail", off: 8, fab: FAB.cotton, size: 0.9, long: 60 });
-    return { P, cover: { band: (a) => B(a) * UY } };
+    return { P, cover: { band: (a) => B(a) * UY, over: true } };
   }
   /* HAIR IN ROWS, braided close to the scalp from the brow to the nape, the skin showing in the partings; its ends hang free */
   function buildCornrows(lod, form) {
@@ -2145,11 +2145,11 @@
       // its lip behind
       const L = [], lw = race ? 0.74 : 0.62; for (let j = 0; j <= 3; j++) { const row = []; for (let i = 0; i <= 14; i++) { const u = i / 14 * 2 - 1, a = PI + u * lw, p = at(a, 214, 0), q = V.norm([p[0], 0, p[2] - cz]), w = (race ? 19 : 12) * Math.pow(Math.max(0, 1 - u * u * u * u), 0.6) * j / 3; row.push([p[0] + q[0] * (w - 2), p[1] + 0.22 * w, p[2] + q[2] * (w - 2)]); } L.push(row); }
       leaf(P, S, L, { th: (i, j) => lerp(race ? 17 : 11, 3, j / 3), fab: FAB.shell, round: 2, roles: race ? { top: "accent", under: "accent", edge: "accent" } : { top: "main", under: "main", edge: "main" } });
-      // the paint: two bands over the crown, a wing along each side
-      const lay = (f, K, role) => { const R = [[], []]; for (let k = 0; k <= K; k++) f(k / K).forEach((q, c) => R[c].push(q)); sheet(P(role), S, R, (i, j, p) => V.sub(p, O), SH); };
+      // the paint: two bands over the crown, a wing along each side; their edges go down into the shell, whose flats lie a little under its curve
+      const lay = (f, K, role) => { const R = [[], [], [], []]; for (let k = 0; k <= K; k++) { const [a, b] = f(k / K); [a(-1.5), a(0.9), b(0.9), b(-1.5)].forEach((q, c) => R[c].push(q)); } sheet(P(role), S, R, (i, j, p) => V.sub(p, O), SH); };
       for (const s of [-1, 1]) {
-        lay((t) => { const g = lerp(0.60, PI + 0.32, t), w = lerp(8, 17, Math.sin(PI * t)), x = lerp(9, 13, Math.sin(PI * t)), p = (xx) => { const d = [xx / 140, Math.sin(g), Math.cos(g)]; return along(d, 0.9); }; return [p(s * x), p(s * (x + w))]; }, 24, "accent");
-        lay((t) => { const a = s * lerp(0.42, 2.72, t), y = lerp(34, 128, Math.pow(t, 1.35)) , w = 27 * Math.pow(Math.sin(PI * Math.min(1, t * 0.86 + 0.10)), 1.2); return [at(a, y - w * 0.35, 0.9), at(a, y + w * 0.65 + 1, 0.9)]; }, 22, "accent");
+        lay((t) => { const g = lerp(0.60, PI + 0.32, t), w = lerp(8, 17, Math.sin(PI * t)), x = lerp(9, 13, Math.sin(PI * t)), p = (xx) => (o) => along([xx / 140, Math.sin(g), Math.cos(g)], o); return [p(s * x), p(s * (x + w))]; }, 24, "accent");
+        lay((t) => { const a = s * lerp(0.42, 2.72, t), y = lerp(34, 128, Math.pow(t, 1.35)) , w = 27 * Math.pow(Math.sin(PI * Math.min(1, t * 0.86 + 0.10)), 1.2); return [(o) => at(a, y - w * 0.35, o), (o) => at(a, y + w * 0.65 + 1, o)]; }, 22, "accent");
         if (race) { const p = at(s * 1.95, 72, -0.5), z = V.norm(V.sub(p, [0, 72, 0])); stud(P("hard"), S, p, z, 8, 2.5, 10, PL); stud(P("metal"), S, V.add(p, V.mul(z, 2)), z, 3.6, 4.5, 8, PL); }
       }
     }
@@ -2208,7 +2208,7 @@
   const STRAPPED = { ballistic: 1, pasgt: 1, b6b47: 1, riot: 1, jockey: 1 };
   /* WHAT LIES ON A FACE and not on a scalp: these parts are cut on the form's mean head, and carried onto the face of whoever
      wears them (onFace). "*": the whole of it */
-  const FACED = { balaclava: "*", hijab: "*", kerchief: "*", "bandana:mask": "*", "hood:mask": ["accent"], "shemagh:veil": "*" };
+  const FACED = { balaclava: "*", hijab: "*", kerchief: "*", "bandana:mask": ["accent"], "hood:mask": ["accent"], "shemagh:veil": "*" };
   const facedOf = (k, variant) => FACED[k + ":" + variant] || FACED[k] || (STRAPPED[k] ? ["strap"] : null);
   // beard: the style the wearer has on his chin, or nothing (a rig's faceRest.beard)
   function geometry(kind, form, variant, lod, beard) { const it = geometrySteps(kind, form, variant, lod, beard); let r; do r = it.next(); while (!r.done); return r.value; }
@@ -2241,11 +2241,14 @@
     let out = BUILDERS[k](lod ? 1 : 0, f, variant || "");
     if (typeof out.next === "function") out = yield* out;          // (the big ones pause inside)
     yield;
+    // (its lines were drawn round a head in millimetres; hair asks in head units, where the same side of the head is another angle)
+    const C = out.cover, as = PROP[f] || PROP0, at = (line) => line && ((a, y) => line(Math.atan2(Math.sin(a) * as[0], Math.cos(a) * as[1]), y));
+    C.band = at(C.band); C.room = at(C.room); if (C.slice) C.slice = C.slice.map(at);
     const cut = STRAPPED[k] && out.P.map.strap, strap = cut && cut.p.length ? Object.fromEntries(Object.entries(cut).map((e) => [e[0], e[1].slice()])) : null;      // (as it was cut, for whoever has a beard)
     // off the real head, each part off the one it was cut on
     for (const [M, P] of [[wide, wide && only(out.P, (r) => !faced || !faced.includes(r))], [own, own && only(out.P, (r) => faced === "*" || faced.includes(r))]]) {
       if (!M) continue;
-      const m = M === own || out.cover.slice ? CLEAR_M : HAIR_ROOM;
+      const m = (M === own && !out.cover.over) || out.cover.slice ? CLEAR_M : HAIR_ROOM;
       clearHead(P, M, m); yield;
       yield* exactSteps(P, M, m * 0.5);
       if (P.bare) clearNeck(P.map, FC.FORM[f], null, FC.D.unit[f], P.bare, NECK_M);
@@ -2643,28 +2646,38 @@
     return D;
   }
   /* A cut as it goes under a hat: without what the hat shuts in, and with a corner more just inside its edge and just outside of
-     it wherever hair crosses that, so that it goes in there, and not through the hat a finger higher */
+     it wherever hair crosses that, so that it goes in there, and not through the hat a finger higher. A band round the head has
+     two such edges */
   function cutForHat(geo, cover, k, tails) {
-    const P0 = geo.attributes.position.array, n0 = P0.length / 3, D = cover.shell && !cover.slice ? shutIn(cover.shell(tails)) : null, hid = new Uint8Array(n0), H = new Array(n0).fill(0);      // H: how high over the hat's edge
-    if (D) for (let i = 0; i < n0; i++) {
+    const P0 = geo.attributes.position.array, n0 = P0.length / 3, R = cover.slice, D = cover.shell && !R ? shutIn(cover.shell(tails)) : null, hid = new Uint8Array(n0), H = new Array(n0).fill(0);      // H: how high over the hat's edge, or a band's middle
+    if (R) for (let i = 0; i < n0; i++) { const a = Math.atan2(P0[i * 3], P0[i * 3 + 2]); H[i] = P0[i * 3 + 1] / k - (R[0](a) + R[1](a)) / 2; }
+    else if (D) for (let i = 0; i < n0; i++) {
       const x = P0[i * 3] / k, y = P0[i * 3 + 1] / k, z = P0[i * 3 + 2] / k, dx = x - HC[0], dz = z - HC[2];
       if (D[Math.min(SHE - 1, Math.floor((Math.atan2(y - HC[1], Math.sqrt(dx * dx + dz * dz)) / PI + 0.5) * SHE)) * SHA + Math.min(SHA - 1, Math.floor((Math.atan2(dx, dz) + PI) / TAU * SHA))]) hid[i] = H[i] = 1; else H[i] = y - cover.band(Math.atan2(x, z));
     }
     // corners that were not there: each between two that were, [one, other, how far]. It goes by the height at which hair is cut
-    const born = []; let between = null, level = 0;
-    const split = (i, j) => { const a = i < j ? i : j, b = i < j ? j : i, q = a * 65536 + b; let v = between.get(q); if (v === undefined) { const t = (H[a] - level) / (H[a] - H[b]); v = H.length; born.push(a, b, t); H.push(level); between.set(q, v); } return v; };
+    const born = []; let between = null, level = 0, F = H, G = null, only = null;      // F: H, or G, how far round from the middle of a cap's opening
+    const split = (i, j) => { const a = i < j ? i : j, b = i < j ? j : i, q = a * 65536 + b; let v = between.get(q); if (v === undefined) { const t = (F[a] - level) / (F[a] - F[b]); v = H.length; born.push(a, b, t); for (const Y of G ? [H, G] : [H]) Y.push(Y === F ? level : Y[a] + (Y[b] - Y[a]) * t); between.set(q, v); } return v; };
     const cutAt = (I) => {
       const o = [];
       for (let t = 0; t < I.length; t += 3) {
-        let a = I[t], b = I[t + 1], c = I[t + 2]; const u = H[a] > level, v = H[b] > level, w = H[c] > level;
-        if (u === v && v === w) { o.push(a, b, c); continue; }
+        let a = I[t], b = I[t + 1], c = I[t + 2]; const u = F[a] > level, v = F[b] > level, w = F[c] > level;
+        if (u === v && v === w || only && !only(a, b, c)) { o.push(a, b, c); continue; }
         if (u === w) { const q = a; a = b; b = c; c = q; } else if (u === v) { const q = c; c = b; b = a; a = q; }      // (a: the one that is alone on its side)
         const p = split(a, b), q = split(a, c); o.push(a, p, q, p, b, c, p, c, q);
       }
       return o;
     };
     let L = [geo.index.array, CBZ.human.hairMidFlat(geo)].map((I) => { const o = []; for (let t = 0; t < I.length; t += 3) { const a = I[t], b = I[t + 1], c = I[t + 2]; if (!(hid[a] && hid[b] && hid[c])) o.push(a, b, c); } return o; });
-    if (D) for (const at of [0.003, -0.012]) { level = at; between = new Map(); L = L.map(cutAt); }
+    const half = R ? (R[1](0) - R[0](0)) / 2 : 0;
+    for (const at of R ? [half + 0.012, half - 0.004, 0.004 - half, -half - 0.012] : D ? [0.003, -0.012] : []) { level = at; between = new Map(); L = L.map(cutAt); }
+    // (what one sees through a cap's opening lies as close to the scalp as under the cap: in pieces small enough to go round it)
+    if (D && cover.gap) {
+      const at = (v, e) => { if (v < n0) return P0[v * 3 + e]; const o = (v - n0) * 3, p = at(born[o], e); return p + (at(born[o + 1], e) - p) * born[o + 2]; }, over = (v) => H[v] > 0.0029 && Math.abs(G[v]) < 1.2;
+      G = H.map((h, v) => wrapA(Math.atan2(at(v, 0), at(v, 2)) - cover.gap[0])); only = (a, b, c) => over(a) && over(b) && over(c);
+      for (const [Y, at] of cover.gap[1]) { F = Y ? H : G; level = at; between = new Map(); L = L.map(cutAt); }
+    }
+    if (R) { const in_ = (v) => Math.abs(H[v]) < half - 0.0035; L = L.map((I) => { const o = []; for (let t = 0; t < I.length; t += 3) if (!(in_(I[t]) && in_(I[t + 1]) && in_(I[t + 2]))) o.push(I[t], I[t + 1], I[t + 2]); return o; }); }
     const to = new Int32Array(H.length).fill(-1), from = [], g = new THREE.BufferGeometry(); L = L.map((I) => { const o = new Uint16Array(I.length); for (let t = 0; t < I.length; t++) { const v = I[t]; if (to[v] < 0) { to[v] = from.length; from.push(v); } o[t] = to[v]; } return new THREE.BufferAttribute(o, 1); });
     for (const name in geo.attributes) {
       const S = geo.attributes[name], w = S.itemSize, src = S.array, out = new src.constructor(from.length * w), fresh = new Float32Array(born.length / 3 * w), n = n0 * w;
@@ -2672,6 +2685,8 @@
       for (let i = 0, o = 0; i < from.length; i++) { const f = from[i] * w; for (let e = 0; e < w; e++, o++) out[o] = f < n ? src[f + e] : fresh[f + e - n]; }
       g.setAttribute(name, new THREE.BufferAttribute(out, w, S.normalized));
     }
+    // (hair cut close is drawn a millimetre nearer to the eye than it is, world/materials.js, and thin cloth lies closer over it than that: in there it counts as long)
+    if (D) { const F = g.attributes.bodyFx.array; for (let i = 0; i < from.length; i++) if (H[from[i]] > 0.0031) { const o = i * 4 + 2, x = F[o] / 127.5 - 1, y = (F[o + 1] - 128) / 63, l = Math.hypot(x, y); if (l < 0.8) { F[o] = Math.round(127.5 + 127.5 * (l > 0.02 ? x / l : 1) * 0.8); F[o + 1] = Math.round(128 + 63 * (l > 0.02 ? y / l : 0) * 0.8); } } }
     g.setIndex(L[0]); CBZ.human.hairMid(g, L[1]); return g;
   }
   // the hat's inner surface on that side. WIDE: as it stands to the mean head T, which hair is pressed on before it is carried to
@@ -2680,14 +2695,15 @@
     const s = sphGet(shell, x, y, z, false); if (!WIDE || !(s < Infinity)) return s;
     return s - 0.0024 - 0.0046 * sm01((z + 0.09) / 0.07) - 0.004 * sm01((z - 0.10) / 0.06) - (z > 0 ? Math.max(0, skinAt(WIDE, d[0], d[1], d[2]) - skinAt(T, d[0], d[1], d[2])) : 0);
   }
+  // which way the upper half of an ear lies
+  const earWay = (S) => V.norm([(S.ear.x + S.ear.out) / 2 * S.ux, (S.ear.top - 0.22 * S.ear.h) * UY - HC[1], S.ear.z * S.uz]);
   function pressHair(pos, cover, form, k, tails, wide) {
     const on = wide ? "+" + form : form, T = FC.solid(on).face, WIDE = wide ? null : FC.solid("+" + form).face, S = skullOf(form, !wide);
     const shell = cover.shell ? cover.shell(tails) : null, body = shell ? bodyMap(on) : null, ironed = shell ? S.cloth() : null;
-    // (which way the upper half of an ear lies)
-    const e = V.norm([(S.ear.x + S.ear.out) / 2 * S.ux, (S.ear.top - 0.22 * S.ear.h) * UY - HC[1], S.ear.z * S.uz]);
+    const e = earWay(S);
     /* HOW FAR HAIR MAY STAND OFF THE SCALP: under the hat what the hat leaves (`room`); below its edge a little more with
        every millimetre, as hair that was pressed flat up there comes out from under a band, not all of it at once in a shelf */
-    const BL = 0.045, flare = (d) => (d <= 0.010 ? 0 : (d - 0.010) * (0.30 + 3.6 * (d - 0.010)));
+    const flare = (d) => (d <= 0.010 ? 0 : (d - 0.010) * (0.30 + 3.6 * (d - 0.010)));
     // how far from the axis the hat's own edge is on that side: hair that comes out from under it starts inside that
     const HEM = new Float32Array(97), hemAt = (a) => { const j = Math.round((wrapA(a) / PI + 1) * 48); if (!HEM[j]) { const b = (j / 48 - 1) * PI, h = cover.band(b) + 0.012; let w = 0.27, s = 0; for (let n = 0; n < 3; n++) { const X = Math.sin(b) * w, Z = Math.cos(b) * w, l = Math.hypot(X, h - HC[1], Z); s = sphGet(shell, X, h, Z, false); if (!(s < Infinity)) break; w = s * w / l; } HEM[j] = s < Infinity && s > 0 ? w : 9; } return HEM[j]; };
     for (let i = 0; i < pos.count; i++) {
@@ -2696,12 +2712,15 @@
       const dx = x - HC[0], dy = y - HC[1], dz = z - HC[2], r = Math.sqrt(dx * dx + dy * dy + dz * dz);
       if (r < 1e-6) continue;
       const d = [dx / r, dy / r, dz / r];
-      // it lies between `base` and `top`, and what lay over it still does: hair is many layers, and none of them comes out of the hat
-      let base = 0, top = Infinity, more, below = 0, lid = 9, least = 0.003; let by = sm01((Math.abs(d[0]) * e[0] + d[1] * e[1] + d[2] * e[2] - 0.84) / 0.10);
+      // (a band is tied round it: in at every height towards the axis, so that none of it lands on the band, and free a finger from its edges)
       if (cover.slice) {
-        const y0 = cover.slice[0](a), y1 = cover.slice[1](a), w = y < y0 ? sm01((y - (y0 - BL * 0.6)) / (BL * 0.6)) : (y > y1 ? 1 - sm01((y - y1) / (BL * 0.6)) : 1);
-        more = w > 0 ? (1 - w) * (1 - w) * 0.6 : 9;
-      } else { const q = cover.band(a) - y; more = flare(q); least += 0.09 * Math.max(0, q - 0.02); by *= sm01((q + 0.002) / 0.006); if (shell && q > -0.004 && q < 0.13) lid = (hemAt(a) - 0.003 + (q < 0.02 ? 0.12 * Math.max(0, q) : 0.34 * q - 0.0044)) / Math.max(0.3, Math.hypot(d[0], d[2])); below = Math.max(sm01((q - 0.012) / 0.040), by); }
+        const q = Math.max(0, cover.slice[0](a) - y, y - cover.slice[1](a)), X = x / S.ux, Z = z / S.uz, h = Math.hypot(X, Z), b = q < 0.09 && h > 1 ? S.rho(Math.atan2(X, Z), y / UY) : 0, room = (0.005 + q * (0.8 + 26 * q)) / UY;
+        if (b > 0 && h > b) { const to = (b + room * Math.tanh((h - b) / room)) / h; pos.setXYZ(i, x * to * k, y * k, z * to * k); }
+        continue;
+      }
+      // it lies between `base` and `top`, and what lay over it still does: hair is many layers, and none of them comes out of the hat
+      const q = cover.band(a) - y, more = flare(q), least = 0.003 + 0.09 * Math.max(0, q - 0.02), by = sm01((Math.abs(d[0]) * e[0] + d[1] * e[1] + d[2] * e[2] - 0.84) / 0.10) * sm01((q + 0.002) / 0.006), below = Math.max(sm01((q - 0.012) / 0.040), by);
+      const lid = shell && q > -0.004 && q < 0.13 ? (hemAt(a) - 0.003 + (q < 0.02 ? 0.12 * Math.max(0, q) : 0.34 * q - 0.0044)) / Math.max(0.3, Math.hypot(d[0], d[2])) : 9; let base = 0, top = Infinity;
       if (more < 0.5) {
         base = skinAt(T, d[0], d[1], d[2]);
         top = base + (cover.room ? cover.room(a, y) : HA_HAIR) + more;
@@ -2732,17 +2751,20 @@
     }
     pos.needsUpdate = true;
   }
-  // hair pressed this thin would cut through the skin between two of its corners: up with them, as far as the hat lets them
+  // hair pressed this thin would cut through the skin between two of its corners, or let the rim of an ear out: up with them, as far as the hat lets them
   function offSkin(g, pos, cover, form, k, tails, wide) {
-    const T = FC.solid(wide ? "+" + form : form).face, WIDE = wide ? null : FC.solid("+" + form).face, shell = cover.shell ? cover.shell(tails) : null, n = pos.count, P = new Float32Array(n * 3), up = new Float32Array(n), low = new Uint8Array(n);
-    for (let i = 0; i < n; i++) { const x = P[i * 3] = pos.getX(i) / k - HC[0], y = P[i * 3 + 1] = pos.getY(i) / k - HC[1], z = P[i * 3 + 2] = pos.getZ(i) / k - HC[2], r = Math.sqrt(x * x + y * y + z * z); low[i] = r - skinAt(T, x / r, y / r, z / r) < 0.012 ? 1 : 0; }
+    const on = wide ? "+" + form : form, T = FC.solid(on).face, body = bodyMap(on), e = earWay(skullOf(form, !wide)), WIDE = wide ? null : FC.solid("+" + form).face, shell = cover.shell ? cover.shell(tails) : null, n = pos.count, P = new Float32Array(n * 3), up = new Float32Array(n), low = new Uint8Array(n), was = g.attributes.position.array;
+    for (let i = 0; i < n; i++) { const x = P[i * 3] = pos.getX(i) / k - HC[0], y = P[i * 3 + 1] = pos.getY(i) / k - HC[1], z = P[i * 3 + 2] = pos.getZ(i) / k - HC[2], r = Math.sqrt(x * x + y * y + z * z); low[i] = (Math.abs(x) * e[0] + y * e[1] + z * e[2]) / r > 0.90 ? 2 : r - skinAt(T, x / r, y / r, z / r) < 0.012 ? 1 : 0; }
     const see = (a, b, c, u, v, w) => {
-      const x = P[a * 3] * u + P[b * 3] * v + P[c * 3] * w, y = P[a * 3 + 1] * u + P[b * 3 + 1] * v + P[c * 3 + 1] * w, z = P[a * 3 + 2] * u + P[b * 3 + 2] * v + P[c * 3 + 2] * w, r = Math.sqrt(x * x + y * y + z * z), q = skinAt(T, x / r, y / r, z / r) + 0.0026 - r;
+      const x = P[a * 3] * u + P[b * 3] * v + P[c * 3] * w, y = P[a * 3 + 1] * u + P[b * 3 + 1] * v + P[c * 3 + 1] * w, z = P[a * 3 + 2] * u + P[b * 3 + 2] * v + P[c * 3 + 2] * w, r = Math.sqrt(x * x + y * y + z * z); let q = skinAt(T, x / r, y / r, z / r) + 0.0026 - r;
+      // (what lay over an ear still does; what is tied back behind it stays there)
+      if (low[a] > 1 || low[b] > 1 || low[c] > 1) { const o = sphGet(body, x + HC[0], y + HC[1], z + HC[2], true) + 0.0055 - r; if (o < 0.026 && o > q) { const at = (e) => (was[a * 3 + e] * u + was[b * 3 + e] * v + was[c * 3 + e] * w) / k - HC[e]; if (Math.hypot(at(0), at(1), at(2)) > r + o - 0.0055) q = o; } }
       if (q > 0 && q < 0.03) { if (q > up[a]) up[a] = q; if (q > up[b]) up[b] = q; if (q > up[c]) up[c] = q; }
     };
     for (const I of [g.index.array, g._cbzMid.index.array]) for (let t = 0; t < I.length; t += 3) {
       const a = I[t], b = I[t + 1], c = I[t + 2]; if (low[a] + low[b] + low[c] < 2) continue;
       if (a < b) see(a, b, b, 0.5, 0.5, 0); if (b < c) see(b, c, c, 0.5, 0.5, 0); if (c < a) see(c, a, a, 0.5, 0.5, 0); see(a, b, c, 1 / 3, 1 / 3, 1 / 3);      // (every edge once: its other triangle runs along it the other way)
+      if (low[a] > 1 || low[b] > 1 || low[c] > 1) for (let u = 0; u < 5; u++) for (let v = 0; v < 5 - u; v++) see(a, b, c, u / 4, v / 4, 1 - (u + v) / 4);      // (an ear's rim is a narrow thing)
     }
     // (nor out through the hat between two corners, where it goes in again over its band: down with the one that stands higher)
     const down = new Float32Array(n), high = (i) => { const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], r = Math.sqrt(x * x + y * y + z * z); return r - skinAt(T, x / r, y / r, z / r); };
@@ -2758,7 +2780,8 @@
     for (let i = 0; i < n; i++) if (up[i] > 0 || down[i] > 0) {
       const o = i * 3, r = Math.sqrt(P[o] * P[o] + P[o + 1] * P[o + 1] + P[o + 2] * P[o + 2]), d = [P[o] / r, P[o + 1] / r, P[o + 2] / r]; let to = r + up[i];
       if (down[i] > 0) { const q = Math.max(Math.min(r, skinAt(T, d[0], d[1], d[2]) + 0.0026), r - down[i]); pos.setXYZ(i, (HC[0] + d[0] * q) * k, (HC[1] + d[1] * q) * k, (HC[2] + d[2] * q) * k); continue; }
-      if (shell) { const s = lidOver(shell, WIDE, T, P[o] + HC[0], P[o + 1] + HC[1], P[o + 2] + HC[2], d); if (s < Infinity) to = Math.max(r, Math.min(to, Math.max(s - 0.0004 - 0.0031 * sm01((P[o + 2] + HC[2] - 0.02) / 0.08), skinAt(T, d[0], d[1], d[2]) + 0.0030))); }
+      // (over an ear that stands out further than the hat's edge above it, it goes with the ear)
+      if (shell && !(low[i] > 1 && cover.band && P[o + 1] + HC[1] < cover.band(Math.atan2(P[o], P[o + 2])) - 0.008 && sphCell(shell, P[o] + HC[0], P[o + 1] + HC[1] - 0.006, P[o + 2] + HC[2]) === Infinity)) { const s = lidOver(shell, WIDE, T, P[o] + HC[0], P[o + 1] + HC[1], P[o + 2] + HC[2], d); if (s < Infinity) to = Math.max(r, Math.min(to, Math.max(s - 0.0004 - 0.0031 * sm01((P[o + 2] + HC[2] - 0.02) / 0.08), skinAt(T, d[0], d[1], d[2]) + 0.0030))); }
       pos.setXYZ(i, (HC[0] + d[0] * to) * k, (HC[1] + d[1] * to) * k, (HC[2] + d[2] * to) * k);
     }
   }
@@ -2814,8 +2837,9 @@
     const far = !!(ahead !== undefined ? ahead : st && st.lod);
     // the cover of each LOD's own geometry: near hair under the near hat, far under far
     const hides = (ud) => !!(cover && (cover.hide || (cover.hideLong && styled(ud.hairStyle).long)));
+    // (an afro goes under a hat as short curls, and the ends of a cloth hang over those)
     let longShown = false;
-    for (let i = 0; i < hair.length; i++) { const m = hair[i]; if (m && m.isMesh && !hides(m.userData) && styled(m.userData.hairStyle).long) longShown = true; }
+    for (let i = 0; i < hair.length; i++) { const m = hair[i], s = m && m.isMesh && !hides(m.userData) && styled(m.userData.hairStyle); if (s && s.long && !(s.hat === "curly" && cover && !cover.slice)) longShown = true; }
     for (let i = 0; i < hair.length; i++) {
       const m = hair[i];
       if (!m || !m.isMesh) continue;
