@@ -20,24 +20,28 @@
 
   // ---- the pictures -----------------------------------------------------------
   const W5=G.nx-1,D5=G.nz-1,W10=W5/2,D10=D5/2,W20=W5/4,D20=D5/4,PIC={};
-  // broken rock: facets on facets, every one tilted its own way, beds that stand out, roughness
+  /* broken rock, looked at from in front, v its height: beds of uneven thickness, each in blocks that stand out or back a little
+     and end in a step one could stand on; and all of it chipped, scoop against scoop with a sharp edge between, in three sizes */
   function rockTile(){
     const N=256,H=new Float32Array(N*N),T=new Float32Array(N*N),B=new Uint8Array(N*N*4),mod=(a,n)=>(a%n+n)%n,byte=v=>v<0?0:v>255?255:v,fade=t=>(t=t<0?0:t>1?1:t,t*t*(3-2*t));
     const h=(i,j,s)=>{let v=Math.imul(i+s*131,1376312589)^Math.imul(j-s*57,1013904223);v=Math.imul(v^v>>>16,2246822519);return((v^v>>>13)>>>0)/4294967296;};
     const vn=(u,v,p,s)=>{u*=p;v*=p;const i=floor(u),j=floor(v),a=fade(u-i),b=fade(v-j),i0=mod(i,p),i1=mod(i+1,p),j0=mod(j,p),j1=mod(j+1,p);return mix(mix(h(i0,j0,s),h(i1,j0,s),a),mix(h(i0,j1,s),h(i1,j1,s),a),b)-.5;};
-    const CUT=[[6,9,.55,2.5],[13,18,.28,2.9],[31,39,.12,3]];
+    const BED=[0,.13,.21,.38,.47,.60,.76,.84,1],CUT=[[5,6,.42,1.5],[11,14,.20,1.6],[25,30,.09,1.7]];
+    // the joints of every bed: where its blocks end
+    const J=BED.slice(1).map((_,j)=>{const n=3+floor(h(j,0,70)*3),L=[];for(let i=0;i<n;i++)L.push((i+.2+.6*h(j,i,71))/n);return L;});
     for(let y=0;y<N;y++)for(let x=0;x<N;x++){
-      const u=x/N,v=y/N,U=u+vn(u,v,4,1)*.10+vn(u,v,11,3)*.035,V=v+vn(u,v,4,2)*.08+vn(u,v,11,4)*.03;let z=0,t=0;
-      CUT.forEach(([p,q,amp,tilt],n)=>{
-        const a=U*p,b=V*q,i=floor(a),j=floor(b),s=20+n*9;let d=9,ci=0,cj=0,dx=0,dy=0;
-        for(let l=-1;l<2;l++)for(let k=-1;k<2;k++){const mi=mod(i+k,p),mj=mod(j+l,q),ex=a-i-k-h(mi,mj,s),ey=b-j-l-h(mi,mj,s+1),e=ex*ex+ey*ey;if(e<d){d=e;ci=mi;cj=mj;dx=ex;dy=ey;}}
-        z+=amp*((h(ci,cj,s+2)-.5)*1.1+tilt*((h(ci,cj,s+3)-.5)*1.6*dx+(h(ci,cj,s+4)-.62)*1.6*dy));t+=(h(ci,cj,s+6)-.5)*(n?.35:.65);
+      const u=x/N,v=y/N,U=u+vn(u,v,5,1)*.05+vn(u,v,13,3)*.022,V=mod(v+vn(u,v,3,2)*.05+vn(u,v,9,4)*.022,1);let z=0,t=0;
+      let j=0;while(BED[j+1]<=V)j++;const L=J[j],n=L.length,w=mod(U,1);let i=0;while(i<n&&L[i]<=w)i++;const a=L[mod(i-1,n)]-(i===0?1:0),b=L[mod(i,n)]+(i===n?1:0),k=mod(i,n),f=(V-BED[j])/(BED[j+1]-BED[j]),e=min(w-a,b-w)*N;
+      const lip=.10+.12*h(j,k,72);z+=.55*(h(j,k,73)-.5)+(f<1-lip?.34*f*(BED[j+1]-BED[j])/.13:.34*(1-(f-1+lip)/lip*1.5)*(BED[j+1]-BED[j])/.13)-(h(j,k,74)<.7?.30*(1-fade(e/2.2)):0);t+=(h(j,k,75)-.5)*.8;
+      CUT.forEach(([p,q,amp,bend],c)=>{
+        const A=U*p,D=V*q,i=floor(A),j=floor(D),s=20+c*9;let d=9,ci=0,cj=0;
+        for(let l=-1;l<2;l++)for(let k=-1;k<2;k++){const mi=mod(i+k,p),mj=mod(j+l,q),ex=A-i-k-h(mi,mj,s),ey=D-j-l-h(mi,mj,s+1),r=(h(mi,mj,s+2)-.5)*.7+(h(mi,mj,s+3)-.5)*1.9*ex+(h(mi,mj,s+4)-.55)*1.9*ey+bend*(ex*ex+ey*ey);if(r<d){d=r;ci=mi;cj=mj;}}
+        z+=amp*d*2.1;t+=(h(ci,cj,s+6)-.5)*(c?.30:.45);
       });
-      const bv=V*7+vn(U,V,5,9)*1.1,bj=floor(bv),f=bv-bj;z+=.35*((h(mod(bj,7),floor(mod(U*3+h(mod(bj,7),0,71),3)),70)-.5)*.9+fade(f/.16)*.3-f*.3);
-      H[y*N+x]=z+.35*(vn(u,v,16,50)*1.2+vn(u,v,34,51)*.8+vn(u,v,71,52)*.5);T[y*N+x]=t+vn(u,v,6,55)*.6;
+      H[y*N+x]=z+.26*(vn(u,v,18,50)*1.1+vn(u,v,37,51)*.8+vn(u,v,79,52)*.55);T[y*N+x]=t+vn(u,v,6,55)*.6;
     }
     let lo=9,hi=-9;for(const z of H){lo=min(lo,z);hi=max(hi,z);}
-    for(let y=0;y<N;y++)for(let x=0;x<N;x++){const k=y*N+x,l=y*N;B[k*4]=byte(127.5+(H[l+(x+1)%N]-H[l+(x+N-1)%N])*500);B[k*4+1]=byte(127.5+(H[(y+1)%N*N+x]-H[(y+N-1)%N*N+x])*500);B[k*4+2]=255*(H[k]-lo)/(hi-lo);B[k*4+3]=byte(127.5+T[k]*150);}
+    for(let y=0;y<N;y++)for(let x=0;x<N;x++){const k=y*N+x,l=y*N;B[k*4]=byte(127.5+(H[l+(x+1)%N]-H[l+(x+N-1)%N])*560);B[k*4+1]=byte(127.5+(H[(y+1)%N*N+x]-H[(y+N-1)%N*N+x])*560);B[k*4+2]=255*(H[k]-lo)/(hi-lo);B[k*4+3]=byte(127.5+T[k]*150);}
     return B;
   }
   const isRange=(p,r)=>p>=0&&r>=0&&p<G.px&&r<G.pz&&G.rugged(p,r);
