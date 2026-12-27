@@ -116,11 +116,24 @@
     const K = H.K, A = H.A, b = H.ch.body; let low = 1e9; for (let s = -1; s < 2; s += 2) { _g.set(s * K.w * 0.46, -K.h / 2, 0).applyQuaternion(A.sq).add(A.c).applyQuaternion(b.quaternion); if (_g.y < low) low = _g.y; }
     return low + b.position.y * B.k;
   }
+  /* A KNEE THAT COMES UP AGAINST IT, running or down on one: how far it would be through the sheet (m), and in _knee how far below the bar */
+  const LEGS = ["ll", "rl"]; let _knee = 0;
+  function knees(H, B) {
+    const ch = H.ch, A = H.A, K = H.K, low = ch.low; let m = 0; _q2.copy(A.sq).invert();
+    for (const k of LEGS) {
+      const p = ch.parts[k], l = low && low[k]; if (!p || !l || p.visible === false) continue; _g.copy(l.position).applyQuaternion(p.quaternion).add(p.position);
+      if (p.parent !== ch.body) _g.sub(ch.body.position).applyQuaternion(_q3.copy(ch.body.quaternion).invert());
+      _g.multiplyScalar(B.k).sub(A.c).applyQuaternion(_q2); if (Math.abs(_g.x) > K.w / 2 + 0.03 || _g.y < -K.h / 2 - 0.04 || _g.y > K.h / 2 || _g.z > 0.35) continue;
+      const n = _g.z + _g.x * _g.x / (2 * K.R) + K.t + 0.078; if (n > m) { m = n; _knee = Math.max(0.18, K.grip.y - _g.y); }
+    }
+    return m;
+  }
   function arms(ch, dt, speed, again) {
     const H = ch._rsh; if (!H) return; const part = ch.parts.la, low = ch.low && ch.low.la, cap = part && part.userData.cap, B = CBZ.carry && CBZ.carry.measure(ch);
     if (!part || !low || !cap || !cap.userData.fit || !B) return;
     const S = H.S; H.t += dt || 0;
     if (dt > 0) {
+      if (H.out && ch.group && ch.group.parent) { H.out = false; LIVE.push(H); }        // (he was built before he was wanted, or put away: back in the world)
       const fell = (ch.fall && ch.fall.on) || ch.koPose || ch.koT > 0; if (fell && !H.slung) { RS.drop(ch, H.own); return; }
       const aimed = ch.aimingPose || H.gunT > H.t - 0.25, full = !!gunIn(ch);
       const sp = Math.abs(speed || 0), wantUp = H.want || aimed || ch.blockT > 0 || H.alarm > H.t || blowing(ch) ? 1 : 0;
@@ -134,7 +147,7 @@
     const bend = H.lay >= 0 ? 0.80 * sm(cl(H.lay / 0.4, 0, 1)) : 0; _q3.copy(ch.body.quaternion); if (bend) { _eb.copy(ch.body.rotation); _eb.x += bend; _q3.setFromEuler(_eb); }
     const turn = _tn.identity().slerp(_q3.invert(), Math.max(lerp(0.5, 0.94, H.up), H.lay >= 0 ? sm(cl(H.lay / 0.3, 0, 1)) : 0));
     H.P.set(P);
-    const key = P[0] * 3 + P[1] * 5 + P[2] * 7 + P[3] * 11 + P[4] * 13 + (H.pz || 0) * 17 + turn.x * 21 + turn.y * 19 + turn.z * 15, tol = H.far ? 0.12 : 0.004;
+    const key = P[0] * 3 + P[1] * 5 + P[2] * 7 + P[3] * 11 + P[4] * 13 + (H.pz || 0) * 17 + turn.x * 21 + turn.y * 19 + turn.z * 15 + (H.far || !ch.low.ll ? 0 : ch.parts.ll.rotation.x * 9 + ch.parts.rl.rotation.x * 8 + ch.low.ll.rotation.x * 6 + ch.low.rl.rotation.x * 5), tol = H.far ? 0.12 : 0.004;
     if (H.back < 1) {
       if (!(Math.abs(key - H.key) < tol) || H.vkey !== B.key) {
         H.key = key; H.vkey = B.key; H.solveN++; poseOf(B); const mir = cap.userData.side < 0 ? -1 : 1, rest = part.userData._armRestZ || 0; H.A.pz = rest + (H.pz || 0) * B.u;
@@ -142,6 +155,8 @@
         // his elbow does not go into his ribs, nor his fist: the whole arm comes forward until it is clear
         // and the sheet not into the ground: the arm comes up with it
         for (let i = 0; i < 2; i++) { const low = overFloor(H, B); if (low > 0.03) break; P[0] += Math.min(0.5, (0.035 - low) * 2.6); solve(H.K, P, _sh, B.arm, B.fore, B.hand, mir, H.A, turn); }
+        // his knee pushes the foot of it out before him
+        if (!H.far) for (let i = 0; i < 3; i++) { const n = knees(H, B); if (n < 0.004) break; P[3] -= Math.min(0.26, 0.75 * n / _knee); P[0] += Math.min(0.22, n * 1.1); solve(H.K, P, _sh, B.arm, B.fore, B.hand, mir, H.A, turn); }
         const need = clearOf(H, B); if (need > 0.002) { H.A.pz += Math.min(0.12, need) * B.u; _sh.z = H.A.pz * B.k; solve(H.K, P, _sh, B.arm, B.fore, B.hand, mir, H.A, turn); }
       }
       const k = again ? 1 : sm(H.k) * (1 - H.back);
@@ -383,7 +398,7 @@
   };
   RS.racks = RACKS;
   RS.nearestLying = function (x, y, z, r) { let b = null, bd = r * r; for (const L of LYING) { if (L.on || L.S.dead) continue; const p = L.obj.position, d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < bd && Math.abs(p.y - y) < 1.4) { bd = d; b = L; } } return b; };
-  RS.tick = function (dt) { if (SHARDS.length) stepShards(dt); if (LYING.length) stepLying(dt); for (let i = LIVE.length - 1; i >= 0; i--) { const H = LIVE[i], a = H.own; if (!H.obj.parent || (H.ch.group && !H.ch.group.parent)) RS.clear(H.ch); else if (H.lay > 0.5) RS.drop(H.ch, { x: 0, y: 0, z: 0, speed: 0 }); else if (a && a.pos && (a.dead || a.ko > 0) && !H.slung) RS.drop(H.ch); } };
+  RS.tick = function (dt) { if (SHARDS.length) stepShards(dt); if (LYING.length) stepLying(dt); for (let i = LIVE.length - 1; i >= 0; i--) { const H = LIVE[i], a = H.own; if (!H.obj.parent) RS.clear(H.ch); else if (H.ch.group && !H.ch.group.parent) { LIVE.splice(i, 1); H.out = true; } else if (H.lay > 0.5) RS.drop(H.ch, { x: 0, y: 0, z: 0, speed: 0 }); else if (a && a.pos && (a.dead || a.ko > 0) && !H.slung) RS.drop(H.ch); } };
   if (CBZ.onUpdate) CBZ.onUpdate(91.45, RS.tick);
 
   // a blast: he is thrown with it, and it takes the worst of it

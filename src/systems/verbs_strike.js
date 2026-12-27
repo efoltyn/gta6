@@ -664,6 +664,7 @@
     if (S.sheet) {
       // ON HIS SHIELD: it takes the mark and the damage, his arm the push (entities/shieldarm.js)
       const H = shieldOf(Bt.ch); res.shield = true;
+      if (isShield(S.kind)) S.lunge.D *= 0.25;                  // (sheet against sheet: he is stopped, not let through)
       if (H) CBZ.riotShield.hit(H, { s: S.sheet.s, y: S.sheet.y, melee: isShield(S.kind) ? "shield" : S.kick ? "kick" : S.weapon ? S.weapon.kind : "fist", force: 0.5 + 0.7 * F, dir: res.dir });
     } else if (blocked) {
       // THE GUARD: raised in the last beat before the blow it is a PARRY (the
@@ -949,7 +950,11 @@
       if (c === S.att || (S.met && S.met.indexOf(c) >= 0)) continue; const B = bod(c); if (!B || !B.ch || !B.pos || B.dead() || B.down() !== drop) continue;
       const bx = B.pos.x - S.Ba.pos.x, bz = B.pos.z - S.Ba.pos.z; if (bx * bx + bz * bz > 4.4) continue;
       const Z = zonesOf(B.ch); let zone = null, best = 9;
-      for (let i = 0; i < 4; i++) {
+      const his = shieldOf(B.ch), yaw = B.yaw(), l = Math.hypot(bx, bz) || 1, faced = !!(his && his.up > 0.4 && -(bx * Math.sin(yaw) + bz * Math.cos(yaw)) / l > 0.3);
+      if (faced && !drop) {                                      // sheet against sheet: they meet between the two of them
+        his.obj.updateWorldMatrix(true, false); _shW.setFromMatrixPosition(his.obj.matrixWorld); _shP.copy(_shW).applyMatrix4(_shM);
+        if (Math.abs(_shP.x) > (K.w + his.K.w) / 2 - 0.04 || Math.abs(_shP.y) > (K.h + his.K.h) / 2 - 0.05 || _shP.z > 0.13 || _shP.z < -0.45) continue; zone = "body";
+      } else for (let i = 0; i < 4; i++) {
         const q = i === 0 ? Z.belly.c : i === 1 ? Z.cA : i === 2 ? Z.jaw.c : Z.cB, r = i === 2 ? Z.jaw.r : Z.chestR; if (!q) continue;
         _shP.copy(q).applyMatrix4(_shM); if (drop) { _shP.y += K.h / 2; if (Math.abs(_shP.x) > K.w / 2 + 0.15 || Math.abs(_shP.y) > 0.26 || Math.abs(_shP.z) > 0.42) continue; }
         else if (Math.abs(_shP.x) > K.w / 2 + r * 0.7 || Math.abs(_shP.y) > K.h / 2 + r * 0.7 || _shP.z > r + 0.05 || _shP.z < -0.30) continue;
@@ -958,7 +963,7 @@
       }
       if (!zone) continue;
       if (walled(S.Ba.pos.x, (S.Ba.pos.y || 0) + 1.15, S.Ba.pos.z, _shW.x, _shW.y, _shW.z)) continue;
-      const his = shieldOf(B.ch), yaw = B.yaw(), l = Math.hypot(bx, bz) || 1; S.sheet = his && his.up > 0.4 && -(bx * Math.sin(yaw) + bz * Math.cos(yaw)) / l > 0.3 ? { s: 0, y: 0.1 } : null;
+      S.sheet = faced ? { s: 0, y: 0.1 } : null;
       (S.met || (S.met = [])).push(c); resolveOn(S, c, zone, _shW, !!S.sheet); S.sheet = null;
       if (!S.on) return;
       if (CBZ.riotShield.landed) CBZ.riotShield.landed(H, S, c, _shW);
