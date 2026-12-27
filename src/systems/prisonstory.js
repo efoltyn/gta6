@@ -190,6 +190,7 @@
       }
       CBZ.animChar(ch, 0, dt); head(A, dt); return;
     }
+    if (A.ride && A.ride.x == null) { G.position.copy(A.pos); return; }          // (he is getting to his seat)
     if (A.ride) {                                                      // on his feet on the bus, a hand from the cage
       const b = A.ride.bus; b.world(A.ride.x, b.floor, A.ride.z, _q); A.pos.set(_q.x, _q.y, _q.z); G.rotation.y = b.ry + (A.ride.yaw || 0);
       if (A.isMe) G.position.copy(player.pos);
@@ -360,12 +361,13 @@
   let eyes = false, eyeYaw = 0; const _e = { pos: new THREE.Vector3(), look: new THREE.Vector3() };
   function lens() {
     const ch = CBZ.playerChar, c = CBZ.cam, n = ch.neck || ch.group;
-    n.getWorldPosition(_e.pos); const b = ch.group.rotation.y;
-    _e.pos.y += 0.13; _e.pos.x += Math.sin(b) * 0.12; _e.pos.z += Math.cos(b) * 0.12;
+    // (the eyes go round with the look: fixed to his chest, his own ears came into view)
+    n.getWorldPosition(_e.pos); _e.pos.y += 0.13; _e.pos.x -= Math.sin(c.yaw) * 0.14; _e.pos.z -= Math.cos(c.yaw) * 0.14;
     const p = Math.max(-1.1, Math.min(1.25, c.pitch - 0.16)), cp = Math.cos(p);
     _e.look.set(_e.pos.x - Math.sin(c.yaw) * cp, _e.pos.y - Math.sin(p), _e.pos.z - Math.cos(c.yaw) * cp);
     return _e;
   }
+  lens.keepBody = true;                   // (he is still on the bench he sits on)
   function eye(on) {
     if (!!on === eyes) return; eyes = !!on;
     const c = CBZ.cineCam || (CBZ.cineCam = { active: false, x: 0, y: 0, z: 0, lx: 0, ly: 0, lz: 0, snap: false });
@@ -381,6 +383,7 @@
     else if (shotOn) { shotOn = null; if (c.rigid === shotLens) { c.active = false; c.rigid = null; } }
   };
   function shotLens() { return shotOn; }
+  shotLens.keepBody = true;
   // turn the view toward a thing, once, gently: his own hand on it wins
   let aim = null;
   S.aim = function (yaw, pitch, secs) { aim = { yaw: yaw, pitch: pitch, t: secs || 1.1, last: null }; };

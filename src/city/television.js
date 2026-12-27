@@ -435,7 +435,7 @@
   function hush() { for (const n of S.keep) { try { n.stop(); } catch (e) {} } S.keep.length = 0; S.kind = null; }
   function hear() {
     const ac = CBZ.getAudioCtx ? CBZ.getAudioCtx() : null; if (!ac || ac.state !== "running") return;
-    let o = WATCH.o; if (!o) for (const q of ROOM) { const st = q.userData.tv; if (st.d > HEAR) break; if (st.on && !st.mute && Math.abs(st.y - (CBZ.player.pos.y || 0)) < 2.8) { o = q; break; } }
+    let o = WATCH.o; if (!o) for (const q of ROOM) { const st = q.userData.tv; if (!(st.d <= HEAR)) break; if (st.on && !st.mute && Math.abs(st.y - (CBZ.player.pos.y || 0)) < 2.8) { o = q; break; } }
     const st = o && o.userData.tv, d = st && st.on && !st.mute ? (LIVE.spec ? LIVE : BY[st.ch]) : null, kind = d && g.state === "playing" ? (onAir(d) ? (d.sound ? d.sound(E) : null) : "tone") : null;
     if (!kind) { if (S.kind) { hush(); if (S.bus) S.bus.gain.setTargetAtTime(0, ac.currentTime, 0.06); } return; }
     if (S.ac !== ac) { S.ac = ac; S.bus = ac.createGain(); const hp = ac.createBiquadFilter(), lp = ac.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 230; lp.type = "lowpass"; lp.frequency.value = 3300; S.bus.connect(hp); hp.connect(lp); lp.connect(CBZ.audioSfxBus && CBZ.audioSfxBus() || ac.destination); S.bus.gain.value = 0; }
