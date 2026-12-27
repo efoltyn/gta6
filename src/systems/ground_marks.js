@@ -17,24 +17,22 @@
    (a ribbon's last piece grows with the wheel that lays it). Age, wind and
    fading are worked out in the shader from two clocks, so a thousand old
    prints cost the CPU nothing. Three rings (the player, others, vehicles) so a
-   herd cannot eat his trail; the oldest seventh of a ring is already fading
+   herd cannot eat his trail; the oldest quarter of a ring is already fading
    when it comes to be written over: nothing vanishes.
 
-     marks.print(kind, x, y, z, yaw, size, press, who, side, memo)
+     marks.print(kind, x, y, z, yaw, size, press, who, side)
         kind   "shoe" "bare" "paw" "hoof" "cloven" "pad"
         x z    the middle of the foot;  y  the sole's own height, or NaN
         size   its length, m;  press  1 = a walking adult
         who    0 the player (and what he drives), 1 others, 2 other vehicles
         side   -1 his left foot, 1 his right (0: no difference)
-        memo   an object of the caller's: what the ground is is asked again
-               only every four metres he goes
-     marks.slot() -> int, marks.free(slot)       a pen for whoever draws lines (-1: none left)
+     marks.slot(who) -> int, marks.free(slot)    a pen for whoever draws lines (-1: none left; the player always gets one)
      marks.line(slot, kind, x, y, z, yaw, width, press, lean, who)
         kind   "tyre" "rut" (a tyre that slips: no tread) "track" "board" "rubber" "scratch"
         yaw    the way it travels;  lean  -1 the bank thrown to the left,
                1 to the right, 0 to both.  Call it every frame.
         null: the pen was given to another (ask for a new one)
-     marks.lift(slot)       the pen leaves the ground
+     marks.lift(slot)       the pen leaves the ground: the line runs out over its last hand's breadth
      marks.reset()          a new run
      marks.audit()          { live, draws, bytes }
 
@@ -49,8 +47,9 @@
   const CBZ = window.CBZ, THREE = window.THREE;
   if (!CBZ) return;
   const PHONE = CBZ.deviceClass === "phone" || !!CBZ.isMobileDevice;
-  const CAP = PHONE ? 1536 : 4096, STRIDE = 16;
-  const RING = [Math.round(CAP * 0.5), Math.round(CAP * 0.2), CAP - Math.round(CAP * 0.5) - Math.round(CAP * 0.2)];
+  // the player, others, vehicles. (sixty-four bytes each, one draw: what a street of walkers leaves in a quarter of a minute has to stay till one is past it)
+  const RING = PHONE ? [768, 640, 896] : [2048, 1024, 2048], CAP = RING[0] + RING[1] + RING[2], STRIDE = 16;
+  const SEEN = PHONE ? 40 : 90;                   // m: how far off the feet of others are written down at all
   const BASE = [0, RING[0], RING[0] + RING[1]];
   const sin = Math.sin, cos = Math.cos, abs = Math.abs, min = Math.min, max = Math.max, hypot = Math.hypot, floor = Math.floor;
   const sstep = (a, b, v) => { v = (v - a) / (b - a); v = v < 0 ? 0 : v > 1 ? 1 : v; return v * v * (3 - 2 * v); };
@@ -254,14 +253,14 @@ void main() {
   vec3 transformed = E.xyz + side * hw * t;
   // the wind fills it: the side it comes from first, the rim before all
   float gone = cls < 0.5 ? uClock.y - iD.w : cls < 1.5 || cls > 3.5 ? uClock.z - iD.w : cls < 2.5 ? ( uClock.y - iD.w ) * 0.5 : 0.0;
-  float up = dot( side.xz * t + ( per > 0.0 ? vec2( 0.0 ) : way.xz / len * ( s * 2.0 - 1.0 ) ), uWind );
+  float up = clamp( dot( side.xz * t + ( per > 0.0 ? vec2( 0.0 ) : way.xz / len * ( s * 2.0 - 1.0 ) ), uWind ), -1.0, 1.0 );
   float left = exp( -max( gone, 0.0 ) * ( 1.0 - 0.55 * up ) ), lip = exp( -max( gone, 0.0 ) * 2.0 );
   float dep = mix( q0, q1, s ); dep = 0.5 * dep * dep; if ( per <= 0.0 ) dep *= smoothstep( 0.0, 0.22, age );
   if ( cls > 3.5 ) dep *= smoothstep( 0.12, 0.45, uClock.w );
   transformed += uShift;
   vec4 mvPosition = viewMatrix * vec4( transformed, 1.0 ), worldPosition = vec4( transformed, 1.0 );
   float eye = length( mvPosition.xyz );
-  float keep = ( 1.0 - smoothstep( 0.85, 0.985, old ) ) * ( per > 0.0 ? 1.0 - smoothstep( 260.0, 380.0, eye ) : 1.0 - smoothstep( 130.0, 210.0, eye ) );
+  float keep = ( 1.0 - smoothstep( 0.72, 0.985, old ) ) * ( per > 0.0 ? 1.0 - smoothstep( 260.0, 380.0, eye ) : 1.0 - smoothstep( 130.0, 210.0, eye ) );
   if ( lay > 10.5 && lay < 11.5 ) keep *= 1.0 - smoothstep( 60.0, 400.0, age );
   vec3 along = way / len, up3 = cross( along, side ); up3 *= up3.y < 0.0 ? -1.0 : 1.0; up3 = normalize( up3 );
   vec3 fwd = normalize( vec3( sin( yaw ), way.y / len, cos( yaw ) ) );
@@ -275,7 +274,8 @@ void main() {
   // over whatever it lies on, at any distance: as deep in the picture as if it were three centimetres and a bit nearer the eye
   float nz = mvPosition.z * ( 1.0 - 0.0015 - 0.03 / max( eye, 0.3 ) );
   gl_Position.z = ( projectionMatrix[ 2 ].z * nz + projectionMatrix[ 3 ].z ) / -nz * gl_Position.w;
-  if ( age < 0.0 || keep <= 0.004 || left < 0.02 ) gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 );
+  // (all four corners go or none: the last of the depth is in the most sheltered place it could have)
+  if ( age < 0.0 || keep <= 0.004 || gone > 8.7 ) gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 );
   vec3 transformedNormal = vMN;
   #include <shadowmap_vertex>
   #include <fog_vertex>
@@ -408,7 +408,9 @@ void main() {
     const fog = fogPart(), ownFog = fog.indexOf("cbzFogF") >= 0;
     const mat = new THREE.ShaderMaterial({
       name: "ground marks", lights: true, fog: true, transparent: true, depthWrite: false, side: THREE.DoubleSide,
-      polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -16,
+      // (the push is in the vertex shader, and small. The factor counts a pixel's depth, which on flat ground sixty metres off is metres: it is
+      //  only what beats the ski run's own -2, or a trail is seen through whoever stands in front of it)
+      polygonOffset: true, polygonOffsetFactor: -2.5, polygonOffsetUnits: -8,
       blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.DstColorFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
       defines: ownFog ? { CBZ_STAIN: 1 } : {},
       uniforms: Object.assign(THREE.UniformsUtils.merge([THREE.UniformsLib.lights, THREE.UniformsLib.fog]), {
@@ -468,33 +470,33 @@ void main() {
   function on() {
     const g = CBZ.game; if (failed || g && g.mode && g.mode !== "city") return false;
     const s = CBZ.worldShift && CBZ.worldShift.value; if (s && (s.x || s.y || s.z)) return false;      // (inside the jail: floors)
-    return mesh ? true : build();
+    return !!mesh || !!(CBZ.CONFIG && CBZ.CONFIG.SHADER_WARM === false) && build();      // (made by the warm set below the loading card, never by the first step)
   }
   const G = { cls: HARD, firm: 1, ok: false };
   function classOf(kind) { return kind === "sand" ? SAND : kind === "snow" || kind === "packed" || kind === "ice" ? SNOW : kind === "dirt" ? DIRT : HARD; }
-  // what is under it: G.cls, G.firm. y, slope: what the caller knows of the ground there
-  function under(x, z, y, slope, memo) {
-    const R = CBZ.ground; let kind;
-    if (memo && memo._mkK !== undefined && abs(x - memo._mkX) < 4 && abs(z - memo._mkZ) < 4) kind = memo._mkK;
-    else { kind = R && R.at ? R.at(x, z) : "asphalt"; if (memo) { memo._mkK = kind; memo._mkX = x; memo._mkZ = z; } }
-    G.ok = kind !== "grass"; G.cls = classOf(kind); G.firm = 1;
-    const k2 = R && R.lying ? R.lying(kind) : kind;                       // (the weather's snow on it)
-    if (k2 !== kind) { G.ok = true; G.cls = LYING; G.firm = k2 === "packed" ? 0.8 : 0.45; return; }
-    if (G.cls === SAND || G.cls === SNOW) { G.firm = R && R.firm ? R.firm(kind, x, z, y, slope) : 0.6; }
+  // what is under it: G.cls, G.firm. kind: what groundgrip.js says it is there; y, slope: what the caller knows of the ground; own: how high he is himself
+  const kindAt = (x, z, y) => (CBZ.ground && CBZ.ground.at ? CBZ.ground.at(x, z, y) : "asphalt");
+  function under(kind, x, z, y, slope, own) {
+    const R = CBZ.ground; G.ok = kind !== "grass"; G.cls = classOf(kind); G.firm = 1;
+    const k2 = R && R.lying ? R.lying(kind) : kind;                       // (the weather's snow on it, and none on a floor or under a canopy)
+    if (k2 !== kind) { G.ok = !R.built(x, z, own); G.cls = LYING; G.firm = k2 === "packed" ? 0.8 : 0.45; return; }
+    if (G.cls === SAND || G.cls === SNOW) G.firm = R && R.firm ? R.firm(kind, x, z, y, slope) : 0.6;
   }
   const wet = (x, z, y) => !!(CBZ.cityWaterAt && y <= 0.25 && CBZ.cityWaterAt(x, z));
 
-  function print(kind, x, y, z, yaw, size, press_, who, side, memo) {
+  function print(kind, x, y, z, yaw, size, press_, who, side) {
     const lay0 = PRINTS[kind]; if (lay0 === undefined || !(size > 0) || !on()) return false;
-    const c = CBZ.camera && CBZ.camera.position; if (c && who !== 0) { const dx = x - c.x, dz = z - c.z; if (dx * dx + dz * dz > 8100) return false; }
-    // (most steps in a town are on stone: asked first)
-    if (memo && memo._mkK !== undefined && abs(x - memo._mkX) < 4 && abs(z - memo._mkZ) < 4 && !(CBZ.weather && CBZ.weather.snowCover > .1) && (memo._mkK === "asphalt" || memo._mkK === "setts" || memo._mkK === "grass")) return false;
-    const g0 = H(x, z); if (y === y && (y - g0 > 0.07 || y - g0 < -0.35)) return false;
-    const base = y === y ? max(y, g0 - 0.02) : g0, fx = sin(yaw), fz = cos(yaw);
-    const e = max(0.12, size * 0.5), a = H(x + fx * e, z + fz * e) - H(x - fx * e, z - fz * e), b = H(x + fz * e, z - fx * e) - H(x - fz * e, z + fx * e);
+    const c = CBZ.camera && CBZ.camera.position; if (c && who !== 0) { const dx = x - c.x, dz = z - c.z; if (dx * dx + dz * dz > SEEN * SEEN) return false; }
+    // every step is asked what it is on: the last one on the sand is the last one written. (most are on stone, and that is all that is asked of them)
+    const k = kindAt(x, z, y), snowed = !!(CBZ.weather && CBZ.weather.snowCover > .1); if (!snowed && (k === "asphalt" || k === "setts" || k === "grass")) return false;
+    // (earth and a trodden street keep a few millimetres: worth it under his own feet, not under a crowd's)
+    if (who !== 0 && kind !== "hoof" && kind !== "cloven" && (k === "dirt" || k === "packed" || snowed && (k === "asphalt" || k === "setts"))) return false;
+    const g0 = H(x, z), fx = sin(yaw), fz = cos(yaw), e = max(0.12, size * 0.5), a = H(x + fx * e, z + fz * e) - H(x - fx * e, z - fz * e), b = H(x + fz * e, z - fx * e) - H(x - fz * e, z + fx * e);
     if (abs(a) > 0.65 || abs(b) > 0.65) return false;
-    const sa = a / (2 * e), sb = b / (2 * e), slope = Math.atan(hypot(sa, sb));
-    under(x, z, g0, slope, memo); if (!G.ok || G.cls === HARD || wet(x, z, g0)) return false;
+    const sa = a / (2 * e), sb = b / (2 * e), rise = hypot(sa, sb), slope = Math.atan(rise);
+    // (a sole two fingers over the ground stands on something; on a slope its middle is not where its height was asked)
+    if (y === y && (y - g0 > 0.025 + 0.3 * rise || y - g0 < -0.4)) return false;
+    under(k, x, z, g0, slope, y); if (!G.ok || G.cls === HARD || wet(x, z, g0)) return false;
     let d = depthOf(kind, G.cls, G.firm); if (!(d > 0)) return false;
     const seed = hash(floor(x * 97), floor(z * 97), 41); d *= Math.pow(max(.2, press_ || 1), .7) * (.88 + .24 * seed);
     let lay = lay0, len = size, wide = W_[lay0], lean = 0;
@@ -502,7 +504,7 @@ void main() {
     if (G.cls === SAND && slope > .4) lean = max(-1, min(1, -sb / Math.sin(slope) * 1.0)) * -1;        // (down the slope is where it piles up)
     const hl = len * L_[lay] * .5, hw = len * wide * .5, i = take(who | 0), o = i * STRIDE, w = edge(hw, lean, side < 0 ? -1 : 1), yw = yaw + (seed - .5) * .05;
     const cx = sin(yw) * hl, cz = cos(yw) * hl;
-    A[o] = x - cx; A[o + 1] = base + LIFT - sa * hl; A[o + 2] = z - cz; A[o + 3] = w; A[o + 4] = x + cx; A[o + 5] = base + LIFT + sa * hl; A[o + 6] = z + cz; A[o + 7] = w;
+    A[o] = x - cx; A[o + 1] = g0 + LIFT - sa * hl; A[o + 2] = z - cz; A[o + 3] = w; A[o + 4] = x + cx; A[o + 5] = g0 + LIFT + sa * hl; A[o + 6] = z + cz; A[o + 7] = w;
     A[o + 8] = A[o + 9] = yw; A[o + 10] = A[o + 11] = sb; stamp(i, lay, G.cls, d, d, 0);
     // on a slip face what he pushed out runs down below him
     if (G.cls === SAND && G.firm < .32 && size > .2) {
@@ -521,9 +523,9 @@ void main() {
      the rut reaches to the tyre; it is closed, and the next begun at the very
      same end, where the ground turns under it, where it bends, where it widens
      or where the stuff changes. */
-  const PENS = 64, GEN = 1024;                    // (a pen left lying for a minute may be taken by another: its first owner's number is dead then, and line() says null)
+  const PENS = 96, OWN = 8, GEN = 1024;                    // (the first eight are the player's. A pen left lying for a minute may be taken by another: its first owner's number is dead then, and line() says null)
   function point() { return { x: 0, y: 0, z: 0, yaw: 0, tilt: 0, hw: 0, lean: 0, d: 0, u: 0, g: 0 }; }
-  const pens = []; for (let i = 0; i < PENS; i++) pens.push({ used: false, on: false, gen: 0, at: 0, id: -1, lay: 0, cls: 0, who: 1, short: false, a: point(), b: point(), kind: "", ck: "asphalt", cx: 1e9, cz: 1e9, far: 0, ok: false, gc: 0, firm: 1 });
+  const pens = []; for (let i = 0; i < PENS; i++) pens.push({ used: false, on: false, gen: 0, at: 0, id: -1, lay: 0, cls: 0, who: 1, short: false, a: point(), b: point(), kind: "", far: 0, ok: false, gc: 0, firm: 1 });
   const P = point();
   function put(p, q) { p.x = q.x; p.y = q.y; p.z = q.z; p.yaw = q.yaw; p.tilt = q.tilt; p.hw = q.hw; p.lean = q.lean; p.d = q.d; p.u = q.u; p.g = q.g; }
   const turn = (a, b) => { const d = a - b; return d - 6.283185307 * Math.round(d / 6.283185307); };
@@ -534,34 +536,47 @@ void main() {
     A[o + 8] = a.yaw; A[o + 9] = a.yaw + turn(b.yaw, a.yaw); A[o + 10] = a.tilt; A[o + 11] = b.tilt; stamp(s.id, s.lay, s.cls, a.d, b.d, a.u, 1);
   }
   pens.forEach((s, i) => { s.n = i; });
+  /* THE LINE STOPS HERE. What made it left the ground, or came onto a road: the groove runs out over its last 35 cm and is
+     not cut off square at its full depth. */
+  function end(s) {
+    if (!s.on) return; s.on = false; const a = s.a, b = s.b, n = b.u - a.u;
+    if (s.id >= 0 && owner[s.id] === s.n && n > .01 && b.d > 0) {
+      if (n > .5) {
+        const f = 1 - .35 / n, m = MID; m.x = a.x + (b.x - a.x) * f; m.y = a.y + (b.y - a.y) * f; m.z = a.z + (b.z - a.z) * f; m.yaw = a.yaw + turn(b.yaw, a.yaw) * f; m.tilt = a.tilt + (b.tilt - a.tilt) * f;
+        m.hw = a.hw + (b.hw - a.hw) * f; m.lean = a.lean + (b.lean - a.lean) * f; m.d = a.d + (b.d - a.d) * f; m.u = b.u - .35; m.g = b.g; put(TAIL, b); put(b, m); lay(s); put(a, m); put(b, TAIL); s.id = -1;
+      }
+      b.d = 0; lay(s);
+    }
+    s.id = -1;
+  }
+  const TAIL = point(), MID = point();
   function line(slot, kind, x, y, z, yaw, width, press_, lean, who) {
     const s = pen(slot), l0 = LINES[kind]; if (!s) return null; if (l0 === undefined || !(width > 0) || !on()) return false; s.at = now;
     const dx = x - s.b.x, dz = z - s.b.z, mv = s.on ? hypot(dx, dz) : 0;
     if (s.on && kind === s.kind && mv < (who === 0 ? 0.03 : 0.2)) return true;
-    if (who !== 0) { const c = CBZ.camera && CBZ.camera.position; if (c) { const a = x - c.x, b = z - c.z; if (a * a + b * b > 14400) { s.on = false; return false; } } }
+    if (who !== 0) { const c = CBZ.camera && CBZ.camera.position; if (c) { const a = x - c.x, b = z - c.z; if (a * a + b * b > 14400) { end(s); return false; } } }
     const g0 = H(x, z), hard = l0 === RUBBER || l0 === SCRATCH;
-    if (y === y && (y - g0 > 0.40 || y - g0 < -0.5) && !hard) { s.on = false; return false; }
+    if (y === y && (y - g0 > 0.40 || y - g0 < -0.5) && !hard) { end(s); return false; }
     // (rubber is also laid on a bridge, on a deck: there the ground is what carries him)
-    let up = g0; if (hard && y === y && abs(y - g0) > 0.10) { const t = CBZ.groundAt ? +CBZ.groundAt(x, z, y + .55) : NaN; if (t === t && t > g0 + .004) up = t; if (y - up > .40) { s.on = false; return false; } }
-    if (abs(x - s.cx) > 1.5 || abs(z - s.cz) > 1.5 || kind !== s.kind) { s.cx = x; s.cz = z; s.ck = CBZ.ground && CBZ.ground.at ? CBZ.ground.at(x, z) : "asphalt"; s._mkK = s.ck; s._mkX = x; s._mkZ = z; }
-    const look = !s.on || kind !== s.kind || (s.far += mv) > .35; if (look) s.far = 0;                   // (how it leans, how firm it is: every 35 cm)
+    let up = g0; if (hard && y === y && abs(y - g0) > 0.10) { const t = CBZ.groundAt ? +CBZ.groundAt(x, z, y + .55) : NaN; if (t === t && t > g0 + .004) up = t; if (y - up > .40) { end(s); return false; } }
+    const look = !s.on || kind !== s.kind || (s.far += mv) > (who === 0 ? .35 : .9); if (look) s.far = 0;                   // (what it is, how it leans, how firm it is: every 35 cm of his own, every step of another's)
     const e = max(.12, width * .5), fx = sin(yaw), fz = cos(yaw), over = up - g0, tl = !look ? s.b.tilt : over > .05 ? 0 : (H(x + fz * e, z - fx * e) - H(x - fz * e, z + fx * e)) / (2 * e);
-    if (abs(tl) > 1.6 || wet(x, z, g0)) { s.on = false; return false; }
+    if (abs(tl) > 1.6 || wet(x, z, g0)) { end(s); return false; }
     const run = mv > .02 ? (g0 - s.b.g) / mv : 0, slope = Math.atan(hypot(tl, max(-1, min(1, run))));
-    if (look) { under(x, z, g0, slope, s); s.ok = G.ok; s.gc = G.cls; s.firm = G.firm; } else { G.ok = s.ok; G.cls = s.gc; G.firm = s.firm; }
+    if (look) { under(kindAt(x, z, y), x, z, g0, slope, y); s.ok = G.ok; s.gc = G.cls; s.firm = G.firm; } else { G.ok = s.ok; G.cls = s.gc; G.firm = s.firm; }
     let d = 0, L = l0;
-    if (hard) { if (L === RUBBER && G.cls !== HARD && G.cls !== DIRT) { s.on = false; return false; } d = L === RUBBER ? .02 * min(1, press_ || 1) : .003; }
+    if (hard) { if (L === RUBBER && G.cls !== HARD && G.cls !== DIRT) { end(s); return false; } d = L === RUBBER ? .02 * min(1, press_ || 1) : .003; }
     else {
-      if (!G.ok || G.cls === HARD) { s.on = false; return false; }
+      if (!G.ok || G.cls === HARD) { end(s); return false; }
       d = depthOf(kind, G.cls, G.firm) * Math.pow(max(.1, press_ || 1), .7);
       if (G.cls === SNOW && G.firm >= .97 && l0 === BOARD) { L = SCRATCH; d = .002; }
-      if (!(d > 0)) { s.on = false; return false; }
+      if (!(d > 0)) { end(s); return false; }
       if (l0 === TREAD && G.cls === SAND && G.firm < .7) L = RUT;
     }
     P.x = x; P.y = up + LIFT; P.z = z; P.yaw = yaw; P.tilt = tl; P.hw = width * W_[L] * .5; P.lean = lean || 0; P.d = d; P.g = up; P.u = 0;
     const w = who === 0 ? 0 : who === 2 ? 2 : 1;
     if (!s.on || s.kind !== kind || mv > 4 || abs(up - s.b.g) > .65 + mv * .9 || s.who !== w || abs(turn(yaw, s.b.yaw)) > 1.2) {
-      s.on = true; s.kind = kind; s.who = w; s.lay = L; s.cls = G.cls; s.id = -1; s.short = true; P.d = 0; put(s.a, P); put(s.b, P); return true;
+      end(s); s.on = true; s.kind = kind; s.who = w; s.lay = L; s.cls = G.cls; s.id = -1; s.short = true; P.d = 0; put(s.a, P); put(s.b, P); return true;
     }
     P.u = s.b.u + mv; const a = s.a, b = s.b;
     // may the piece grow to here, or is it closed where the pen was
@@ -574,12 +589,13 @@ void main() {
     put(b, P); lay(s); return true;
   }
   function pen(k) { const s = k >= 0 ? pens[k % PENS] : null; return s && s.used && s.gen === floor(k / PENS) ? s : null; }
-  function slot() {
-    let b = -1, t = now - 60; for (let i = 0; i < PENS; i++) { const s = pens[i]; if (!s.used) { b = i; break; } if (s.at < t) { t = s.at; b = i; } }
-    if (b < 0) return -1; const s = pens[b]; s.gen = (s.gen + 1) % GEN; s.used = true; s.on = false; s.id = -1; s.at = now; return s.gen * PENS + b;
+  function slot(who) {
+    // (the player: any that is free, else whichever was used longest ago)
+    let b = -1, t = who === 0 ? 1e9 : now - 60; for (let i = who === 0 ? 0 : OWN; i < PENS; i++) { const s = pens[i]; if (!s.used) { b = i; break; } if (s.at < t) { t = s.at; b = i; } }
+    if (b < 0) return -1; const s = pens[b]; end(s); s.gen = (s.gen + 1) % GEN; s.used = true; s.id = -1; s.at = now; return s.gen * PENS + b;
   }
-  function lift(k) { const s = pen(k); if (s) { s.on = false; s.id = -1; } }
-  function free(k) { const s = pen(k); if (s) { s.on = s.used = false; s.id = -1; } }
+  function lift(k) { const s = pen(k); if (s) end(s); }
+  function free(k) { const s = pen(k); if (s) { end(s); s.used = false; } }
 
   /* ================================================================ THE CLOCKS */
   // under six metres a second sand lies still; at nine a print has a quarter of an hour, at fourteen four minutes

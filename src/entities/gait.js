@@ -529,9 +529,19 @@
     return out;
   }
 
+  /* SAND AND SNOW GIVE. The floor a foot is asked down to is the ground less what he goes into it where he is (city/groundgrip.js
+     sink: a finger's breadth on a packed dune, five or six on a fresh slip face and in powder): the shoe is cut by the ground, the
+     hips come down with it, and the print lies round it. One number a body, asked every half metre he goes and eased. */
+  let _sink = 0;
+  function sinkOf(ch, G, dt) {
+    const p = ch.group.position, R = CBZ.ground, g = CBZ.game; if (!R || !R.sink || !g || g.mode !== "city" || G.tread) return (G.sunk = 0);
+    if (!(abs2(p.x - G.skx, p.z - G.skz) < 0.25)) { G.skx = p.x; G.skz = p.z; G.sinkTo = R.sink(p.x, p.z, p.y); }
+    return (G.sunk = damp(G.sunk || 0, G.sinkTo || 0, 9, dt));
+  }
+  function abs2(a, b) { return a * a + b * b; }
   function groundY(x, z, fromY) {
     const M = CBZ.moves;
-    if (M && M.ground) { const y = M.ground(x, z, fromY); if (y != null) return y; }
+    if (M && M.ground) { const y = M.ground(x, z, fromY); if (y != null) return y - _sink; }
     return null;
   }
 
@@ -1031,7 +1041,7 @@
     if (CBZ.game?.mode !== "city") return;
     const g = geo(ch);
     if (!g) return;
-    const rootY = ch.group.position.y;
+    const rootY = ch.group.position.y; _sink = 0;
     for (let li = 0; li < 2; li++) {
       const leg = li ? ch.parts.rl : ch.parts.ll, low = leg.userData.low, foot = leg.userData.foot;
       if (!low || !foot) continue;
@@ -1132,6 +1142,7 @@
     const mel = ch.kickT > 0 || (ch.footStep && ch.footStep.on) || ch._mountK > 0 || (ch._mStep && ch._mStep.on);
     if (mel) G.adopt = true;
     else if (G.adopt) { G.adopt = false; G.init = false; }
+    _sink = sinkOf(ch, G, dt);
     if (!G.init) plantInit(ch, G, g);
     const M = G.M, yaw = grp.rotation.y;
     const c = frac((ch.phase || 0) / TAU);
@@ -1368,7 +1379,7 @@
       const leg = i ? ch.parts.rl : ch.parts.ll;
       _hip[i].x = leg.position.x + shW; _hip[i].y = leg.position.y; _hip[i].z = leg.position.z;
     }
-    let low0 = (G.tread || G.carried ? (G.ry = null, 0) : risen(G, grp.position.y, dt)) / g.s * W0;
+    let low0 = ((G.tread || G.carried ? (G.ry = null, 0) : risen(G, grp.position.y, dt)) + _sink) / g.s * W0;
     if (ch._gDip > 0 || G.dip > 0) {                 // (a blow has his knees give: systems/reactions.js kneesGive)
       const d = ch._gDip > 0 ? (g.T + g.S) * (1 - Math.cos(0.5 * Math.min(1.6, ch._gDip + 0.15))) : 0;
       G.dip = damp(G.dip || 0, d, d > (G.dip || 0) ? 26 : 14, dt); if (!d && G.dip < 0.001) G.dip = 0;
@@ -1614,13 +1625,12 @@
     foot.quaternion.copy(Q.p.invert().multiply(Q.w));
   }
   /* WHAT THE FOOT LEAVES IN THE GROUND (systems/ground_marks.js), at the very
-     place it came down: x, y, z the middle of the sole. ch keeps what ground he
-     walks on, so a street full of people asks it once every four metres each. */
+     place it came down: x, y, z the middle of the sole. */
   function mark(ch, g, i, x, y, z, yaw, v) {
     const M = CBZ.marks, foot = (i ? ch.parts.rl : ch.parts.ll).userData.foot;
     if (!M || y < -100) return;                                    // (the bodies walks are practised on stand far below)
     M.print(foot && foot.userData.style === "bare" ? "bare" : "shoe", x, y, z, yaw, 0.95 * g.D * g.s,
-      1 + 0.3 * clamp01((v - 3) / 3), ch === CBZ.playerChar ? 0 : 1, -SIDE[i], ch);
+      1 + 0.3 * clamp01((v - 3) / 3), ch === CBZ.playerChar ? 0 : 1, -SIDE[i]);
   }
   function touchdown(ch, G, g, F, i) {
     const step = !F.idle || G.moving;                              // (else he only sorts his feet out)

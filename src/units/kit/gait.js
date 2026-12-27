@@ -189,7 +189,7 @@
   }
   function leave(G, F, h, v) {
     const K = G.mark, M = CBZ.marks; if (!K || !M) return;
-    M.print(K.kind, F.cx * K.sc, F.wy * K.sc, F.cz * K.sc, PI / 2 - h, K.size, 1 + 0.35 * Math.min(1, Math.abs(v) * K.sc / 9), K.who == null ? 1 : K.who, 0, K);
+    M.print(K.kind, F.cx * K.sc, F.wy * K.sc, F.cz * K.sc, PI / 2 - h, K.size, 1 + 0.35 * Math.min(1, Math.abs(v) * K.sc / 9), K.who == null ? 1 : K.who, 0);
   }
   // one gait at a time: the weights walk over to the picked one
   function picked(G, dt, v) {

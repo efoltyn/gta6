@@ -2620,11 +2620,11 @@
     const M = CBZ.marks, G = CBZ.ground, p = craft.pos; if (!M || !G || craft.kind === "heli" || craft.slide) return;
     const R = craft._ruts || (craft._ruts = { p: [-1, -1, -1], x: 1e9, z: 1e9, lx: p.x, lz: p.z, soft: false, yaw: 0 }), mx = p.x - R.lx, mz = p.z - R.lz, m = Math.hypot(mx, mz);
     if (m < 0.05) return; R.lx = p.x; R.lz = p.z; if (m > 6) return; R.yaw = Math.atan2(mx, mz);
-    if ((p.x - R.x) * (p.x - R.x) + (p.z - R.z) * (p.z - R.z) > 6) { R.x = p.x; R.z = p.z; const k = G.lying(G.at(p.x, p.z)); R.soft = k !== "asphalt" && k !== "setts" && k !== "grass" && craft._roof == null; }
+    if ((p.x - R.x) * (p.x - R.x) + (p.z - R.z) * (p.z - R.z) > 6) { R.x = p.x; R.z = p.z; const k = G.lying(G.at(p.x, p.z, p.y - (craft.groundOffset || 0))); R.soft = k !== "asphalt" && k !== "setts" && k !== "grass" && craft._roof == null; }
     if (!R.soft) { for (let i = 0; i < 3; i++) M.lift(R.p[i]); return; }
     const d = airframeDims(craft), big = d.length > 12, half = Math.max(0.9, d.length * 0.085), nose = d.length * 0.34, s = Math.sin(R.yaw), k = Math.cos(R.yaw);
     for (let i = 0; i < 3; i++) {
-      const lx = i ? (i === 1 ? half : -half) : 0, lz = i ? -0.05 * d.length : nose; if (R.p[i] < 0 && (R.p[i] = M.slot()) < 0) continue;
+      const lx = i ? (i === 1 ? half : -half) : 0, lz = i ? -0.05 * d.length : nose; if (R.p[i] < 0 && (R.p[i] = M.slot(0)) < 0) continue;
       if (M.line(R.p[i], "tyre", p.x + k * lx + s * lz, NaN, p.z - s * lx + k * lz, R.yaw, big && i ? 0.6 : 0.24, big ? 2 : 1, 0, 0) == null) R.p[i] = -1;
     }
   }

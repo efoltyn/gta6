@@ -613,7 +613,7 @@
     c._aiSteer = (c._aiSteer || 0) + (steer - (c._aiSteer || 0)) * Math.min(1, dt * 8);
     // its ruts, where there is anything to press: a street is one look at what it stands on
     if (CBZ.ground) { const G = c._ground, qx = G ? c.pos.x - G.x : 9, qz = G ? c.pos.z - G.z : 9; if (qx * qx + qz * qz > 9) CBZ.ground.pace(c); }
-    if (softUnder(c) && dx * dx + dz * dz < 3600) { const vx = Math.sin(c.heading) * v, vz = Math.cos(c.heading) * v; treads(c, 0, vx, vz, c._aiSteer, 2); if (Math.abs(v) > 5) throwUp(c, 0, vx, vz, dt); }
+    if (dx * dx + dz * dz < 3600 && axles(c)) { const vx = Math.sin(c.heading) * v, vz = Math.cos(c.heading) * v; treads(c, 0, vx, vz, c._aiSteer, 2); if (Math.abs(v) > 5) throwUp(c, 0, vx, vz, dt); }
     else if (c._pens) liftWheels(c);
     bodyAttitude(c, sp.p, sp.r, sp.h, c._aiSteer);
   }
@@ -6485,7 +6485,7 @@
      when it first writes. */
   function wheelLine(c, i, kind, lx, lz, travel, w, amt, who) {
     const M = CBZ.marks, T = c._pens || (c._pens = [-1, -1, -1, -1]), s = Math.sin(c.heading), k = Math.cos(c.heading), slide = Math.sin(travel - c.heading);
-    if (T[i] < 0 && (T[i] = M.slot()) < 0) return;
+    if (T[i] < 0 && (T[i] = M.slot(who)) < 0) return;
     const soft = kind === "tyre", R = c._rutK || (c._rutK = [0, 0, 0, 0]), wide = kind === "rubber" ? w * (1 + 0.6 * Math.abs(slide)) : soft ? w + 0.34 * Math.abs(slide) : w;
     if (soft) { R[i] = Math.abs(slide) > (R[i] ? 0.16 : 0.26) || amt > (R[i] ? 1.25 : 1.4) ? 1 : 0; if (R[i]) kind = "rut"; }      // (a tyre that slips wipes its own tread out)
     if (M.line(T[i], kind, c.pos.x + k * lx + s * lz, soft ? NaN : c.pos.y, c.pos.z - s * lx + k * lz, travel, wide, amt, soft ? Math.max(-1, Math.min(1, -1.3 * slide)) : 0, who) == null) T[i] = -1;
@@ -6494,21 +6494,32 @@
   const HARD = { asphalt: 1, setts: 1, grass: 1 };
   // sand, snow, dirt under it: what for a name; null on a street
   function softUnder(c) { const G = c._ground, on = G && G.on, k = on && CBZ.ground && CBZ.ground.lying ? CBZ.ground.lying(on) : on; return !k || HARD[k] ? null : k; }
+  /* THE SAME UNDER EACH AXLE: a car half on the road has two wheels in the sand. Asked again every metre and a half it goes (his own
+     every half metre) or when it has come round. c._axle: [front, back], null on a street. -> is either of them on something soft */
+  function axles(c) {
+    const p = c.pos, A = c._axle || (c._axle = { x: 1e9, z: 1e9, h: 9, f: null, b: null }), near = c.player ? 0.25 : 2.2, dx = p.x - A.x, dz = p.z - A.z;
+    if (dx * dx + dz * dz > near || Math.abs(c.heading - A.h) > 0.35) {
+      const R = CBZ.ground, wb = (vehicleDims(c).wheelbase || 2.8) / 2, s = Math.sin(c.heading) * wb, k = Math.cos(c.heading) * wb;
+      A.x = p.x; A.z = p.z; A.h = c.heading;
+      for (let i = 0; i < 2; i++) { const q = i ? -1 : 1, on = R ? R.lying(R.at(p.x + s * q, p.z + k * q, p.y)) : "asphalt"; A[i ? "b" : "f"] = HARD[on] ? null : on; }
+    }
+    return !!(A.f || A.b);
+  }
   // slip 0..1: how hard the tyres work; vx, vz: where the car goes; steer: the front wheels' angle
   function treads(c, slip, vx, vz, steer, who) {
-    if (!CBZ.marks) return; const soft = softUnder(c), v = Math.hypot(vx, vz);
+    if (!CBZ.marks) return; const soft = axles(c), A = c._axle, v = Math.hypot(vx, vz);
     const deck = soft && CBZ.city && CBZ.city.arena && CBZ.city.arena.groundDecalY ? c.pos.y - CBZ.city.arena.groundDecalY(c.pos.x, c.pos.z) : 0;      // (on a bridge over it, in the air)
     const turf = c._ground && c._ground.on === "grass";
     if (!soft && (turf || slip <= 0.25 || v < 0.6 && slip < 0.6) || soft && (v < 0.15 && slip < 0.3 || deck > 0.6)) { if (c._pens) liftWheels(c); return; }
     const d = vehicleDims(c), two = onTwoWheels(c), tw = two ? 0 : (d.width || 1.9) * 0.42, wb = (d.wheelbase || 2.8) / 2, w = two ? 0.12 : Math.max(0.15, Math.min(0.36, (d.width || 1.9) * 0.115));
-    const kind = soft ? "tyre" : "rubber", amt = soft ? 1 + 0.9 * slip : Math.min(1.3, 0.35 + slip);
     const spin = (who === 0 ? c._yawRate : c.spin) || 0, front = Math.abs(steer || 0) > 0.06 || slip > 0.35;
     for (let i = 0; i < 4; i++) {
       if (two && i & 1) continue;
-      if (i < 2 && !front) { const T = c._pens; if (T && T[i] >= 0) CBZ.marks.lift(T[i]); continue; }
+      const loose = i < 2 ? A.f : A.b, still = !loose && (turf || slip <= 0.25);                      // (the pair that is on the road writes rubber or nothing)
+      if (i < 2 && !front && A.b || still) { const T = c._pens; if (T && T[i] >= 0) CBZ.marks.lift(T[i]); continue; }
       // each wheel goes its own way when the car turns
       const lz = i < 2 ? wb : -wb, lx = i & 1 ? -tw : tw, ux = vx + spin * (lz * Math.cos(c.heading) - lx * Math.sin(c.heading)), uz = vz - spin * (lz * Math.sin(c.heading) + lx * Math.cos(c.heading));
-      wheelLine(c, i, kind, lx, lz, v < 0.15 ? c.heading : Math.atan2(ux, uz), w, amt, who);
+      wheelLine(c, i, loose ? "tyre" : "rubber", lx, lz, v < 0.15 ? c.heading : Math.atan2(ux, uz), w, loose ? 1 + 0.9 * slip : Math.min(1.3, 0.35 + slip), who);
     }
   }
   /* AND WHAT THEY THROW: sand and snow off a wheel that slips, in the ground's own colour, and a low
@@ -6516,7 +6527,7 @@
   const DUST = { sand: 0xe0c79a, dirt: 0x9a8264, snow: 0xeef3f8, packed: 0xe8eef4, ice: 0xe8eef4 };
   const _dust = { x: 0, y: 0, z: 0, n: 1, r: 0.22, rUp: 0.4, vx: 0, vy: 0.5, vz: 0, vr: 0.5, life: 1.3, size: 0.4, grow: 2, color: 0, op: 0.2, drag: 1.4, buoy: 0.12 };
   function throwUp(c, slip, vx, vz, dt) {
-    const on = softUnder(c); if (!on) return; const v = Math.hypot(vx, vz), wet = CBZ.weather ? +CBZ.weather.wetness || 0 : 0;
+    axles(c); const on = c._axle.b; if (!on) return; const v = Math.hypot(vx, vz), wet = CBZ.weather ? +CBZ.weather.wetness || 0 : 0;
     const d = vehicleDims(c), two = onTwoWheels(c), s = Math.sin(c.heading), k = Math.cos(c.heading), wb = (d.wheelbase || 2.8) / 2, tw = two ? 0 : (d.width || 1.9) * 0.42;
     if (slip > 0.22 && (c._thrT = (c._thrT || 0) - dt) <= 0 && CBZ.hoofDirt && CBZ.hoofDirt.fling) {
       c._thrT = 0.05;
@@ -6534,10 +6545,10 @@
   function slideMarks(c, lock, f, u) {
     if (!CBZ.marks) return; if (c._crash && (c._crash.a || c._crash.b)) { liftWheels(c); return; }
     const G = c._ground, p = c.pos; if (CBZ.ground && (!G || (p.x - G.x) * (p.x - G.x) + (p.z - G.z) * (p.z - G.z) > 2.2)) CBZ.ground.under(c);
-    const v = Math.hypot(f, u), soft = softUnder(c), d = vehicleDims(c), tw = (d.width || 1.9) * 0.42, wb = (d.wheelbase || 2.8) / 2, gone = c._parts ? c._parts.gone : 0, spin = c.spin || 0;
+    const v = Math.hypot(f, u), any = axles(c), A = c._axle, d = vehicleDims(c), tw = (d.width || 1.9) * 0.42, wb = (d.wheelbase || 2.8) / 2, gone = c._parts ? c._parts.gone : 0, spin = c.spin || 0;
     if (v < 0.3 && Math.abs(spin) < 0.2) { if (c._pens) liftWheels(c); return; }
     for (let i = 0; i < 4; i++) {
-      const lx = (i & 1 ? -1 : 1) * tw, lz = (i & 2 ? -1 : 1) * wb, bare = gone >> i & 1, slips = v > 1.2 && ((lock >> i) & 1 || Math.abs(u + spin * lz) > 1.1);
+      const lx = (i & 1 ? -1 : 1) * tw, lz = (i & 2 ? -1 : 1) * wb, soft = any && (i & 2 ? A.b : A.f), bare = gone >> i & 1, slips = v > 1.2 && ((lock >> i) & 1 || Math.abs(u + spin * lz) > 1.1);
       if (!slips && !soft) { const T = c._pens; if (T && T[i] >= 0) CBZ.marks.lift(T[i]); continue; }
       const a = u + spin * lz, b = f - spin * lx;                                     // (how this wheel goes, to the side and along)
       wheelLine(c, i, soft ? "tyre" : bare ? "scratch" : "rubber", lx, lz, c.heading + Math.atan2(a, b), bare ? 0.09 : 0.2, soft ? 1.3 : 0.9, c.player ? 0 : 2);

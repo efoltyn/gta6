@@ -12,12 +12,15 @@
 
    WHERE. A road beats the country it runs through: the desert highway is tarmac,
    not sand. Frontier's streets are what they are drawn as (towns.js surface: the
-   snow town's are snow). Off the road it is the biome, and in a city only a park
-   is grass. Rain and lying snow come from systems/weather.js; oil and petrol from
+   snow town's are snow). A highway is where its deck is DRAWN (highways.js
+   highwayDeckAt), not where its record on the map runs: those cut the corners.
+   Off the road it is the biome, or whatever paving somebody laid on it, and in
+   a city only a park is grass. Rain and lying snow come from systems/weather.js; oil and petrol from
    city/carfluids.js.
 
-     CBZ.ground.KIND / .at(x, z) -> kind / .hold(kind, speed, wet, snow) -> record
-     CBZ.ground.firm(kind, x, z, y, slope) -> 0..1 / CBZ.surfaceAt(x, z) -> { kind firm y nx ny nz slope }
+     CBZ.ground.KIND / .at(x, z, y) -> kind (y: his own height, if he may be on a bridge) / .hold(kind, speed, wet, snow) -> record
+     CBZ.ground.built(x, z, y) -> bool, is that paving or a floor laid on open country
+     CBZ.ground.firm(kind, x, z, y, slope) -> 0..1 / .sink(x, z, y) -> m a foot goes in / CBZ.surfaceAt(x, z, y) -> { kind firm y nx ny nz slope }
      CBZ.ground.pace(car) -> what the road under a traffic car holds, 0..1
      CBZ.ground.line(car) -> the road as its driver has it, or null
      CBZ.ground.under(car) -> { kind, mul, roll, soft, slide, dig, wet }   (kept on the car, asked again every metre and a half)
@@ -64,14 +67,28 @@
     const R = A.roads; if (!R) return NONE;
     if (R !== bookOf || R.length !== bookN) {
       book = new Map(); bookOf = R; bookN = R.length; const def = A.ROAD || 18;
-      for (const r of R) { const w = (r.w != null ? r.w : def) / 2 + 2, l = r.len / 2 + 2, hx = r.vertical ? w : l, hz = r.vertical ? l : w;
+      for (const r of R) { if (!r || r.bendLink) continue;                                   // (a bend's two legs are for the map of ways: no road lies there)
+        const w = (r.w != null ? r.w : def) / 2 + 2, l = r.len / 2 + 2, hx = r.chord ? Math.abs(r.bx - r.ax) / 2 + w : r.vertical ? w : l, hz = r.chord ? Math.abs(r.bz - r.az) / 2 + w : r.vertical ? l : w;
         for (let i = Math.floor((r.x - hx) / CELL); i <= Math.floor((r.x + hx) / CELL); i++) for (let j = Math.floor((r.z - hz) / CELL); j <= Math.floor((r.z + hz) / CELL); j++) { const k = i * 4096 + j, a = book.get(k); if (a) a.push(r); else book.set(k, [r]); } }
     }
     return book.get(Math.floor(x / CELL) * 4096 + Math.floor(z / CELL)) || NONE;
   }
+  // on that road, or `more` metres beside it? A curve is a chain of chords, each its own way; a straight ends where its deck leaves it
+  function lies(r, x, z, def, more) {
+    const half = (r.w != null ? r.w : def) / 2 + more;
+    if (r.chord) { const vx = r.bx - r.ax, vz = r.bz - r.az, t = Math.max(0, Math.min(1, ((x - r.ax) * vx + (z - r.az) * vz) / (vx * vx + vz * vz || 1))), dx = x - r.ax - vx * t, dz = z - r.az - vz * t; return dx * dx + dz * dz < half * half; }
+    const u = r.vertical ? x - r.x : z - r.z, p = r.vertical ? z : x, v = p - (r.vertical ? r.z : r.x);
+    return u < half && u > -half && v < r.len / 2 + 1 && v > -r.len / 2 - 1 && !(p < r.deckLo) && !(p > r.deckHi);
+  }
+  // which way it runs there, into o
+  function runs(r, x, z, def, o) {
+    if (r.chord) { const vx = r.bx - r.ax, vz = r.bz - r.az, n = Math.hypot(vx, vz) || 1; o.px = r.ax; o.pz = r.az; o.dx = vx / n; o.dz = vz / n; }
+    else { o.px = r.vertical ? r.x : x; o.pz = r.vertical ? z : r.z; o.dx = r.vertical ? 0 : 1; o.dz = r.vertical ? 1 : 0; }
+    o.half = (r.w != null ? r.w : def) / 2; o.lane = r.laneW || o.half / Math.max(1, r.lanesPerDir || Math.round(o.half / 3.6)); return o;
+  }
   function roadUnder(A, x, z) {
     const R = roadsBy(A, x, z), def = A.ROAD || 18;
-    for (let i = 0; i < R.length; i++) { const r = R[i], half = (r.w != null ? r.w : def) / 2 + 0.4, u = r.vertical ? x - r.x : z - r.z, v = r.vertical ? z - r.z : x - r.x; if (u < half && u > -half && v < r.len / 2 + 1 && v > -r.len / 2 - 1) return r; }
+    for (let i = 0; i < R.length; i++) if (lies(R[i], x, z, def, 0.4)) return R[i];
     return null;
   }
   // a road is tarmac unless it says otherwise; a snow town's are driven flat; a narrow track in the country is dirt
@@ -95,10 +112,21 @@
     if (F.coast && y < 12 && F.coast(x, z) < 45) return "sand";
     const b = y < 80 && B.cityBiomeAt ? B.cityBiomeAt(x, z) : "wilds", k = COUNTRY[b]; return k === "dirt" ? "dirt" : "grass";
   }
-  function at(x, z) {
+  /* SOMETHING BUILT on open country: a forecourt, a shop's floor, a yard's slab, a flyover. No sand and no snow under whoever
+     is on it, whatever the country is called. y: how high he is, if he knows; else what stands a step high at most (a roof is over him) */
+  function built(x, z, y) {
+    const B = C(), top = B && B.builtTopAt; if (B && B.drawnGroundAt && B.drawnGroundAt(x, z)) return true; if (!top || top(x, z) === -Infinity) return false;
+    const A = B.city && B.city.arena, g = A && A.groundDecalY ? +A.groundDecalY(x, z) || 0 : 0; return top(x, z, y > g ? y : g) > g + 0.015;
+  }
+  const LOOSE = { sand: 1, snow: 1, dirt: 1, grass: 1 };
+  function at(x, z, y) { const k = open(x, z); return LOOSE[k] && !way.on && built(x, z, y) ? "asphalt" : k; }
+  function open(x, z) {
     way.on = false; const B = C(), A = B && B.city && B.city.arena; if (!A) return "asphalt";
     const T = B.frontier ? townAt(B.frontier, x, z) : null; if (typeof T === "string") return T;
-    const r = roadUnder(A, x, z); if (r) { way.on = true; way.px = r.vertical ? r.x : x; way.pz = r.vertical ? z : r.z; way.dx = r.vertical ? 0 : 1; way.dz = r.vertical ? 1 : 0; way.half = (r.w != null ? r.w : A.ROAD || 18) / 2; way.lane = r.laneW || way.half / Math.max(1, r.lanesPerDir || Math.round(way.half / 3.6)); return ofRoad(r); } if (T) return T.yard;
+    // (what is drawn there goes before the record; a highway's record with no deck under it is open country)
+    const r = roadUnder(A, x, z), deck = B.highwayDeckAt ? B.highwayDeckAt(x, z) : null;
+    if (r && (deck || deck === null || r.district !== "highway")) { way.on = true; runs(r, x, z, A.ROAD || 18, way); return deck === "dirt" && r.district === "highway" ? "dirt" : ofRoad(r); }
+    if (deck) return deck; if (T) return T.yard;
     if (B.FRONTIER && B.frontier && B.frontier.height && B.frontier.climate) return country(B, B.frontier, x, z);
     const b = B.cityBiomeAt ? B.cityBiomeAt(x, z) : "city"; if (COUNTRY[b] === "snow" && onRun(B, x, z)) return "packed"; if (COUNTRY[b]) return COUNTRY[b];
     if (/^city|annex/.test(b)) { const L = A.lots || []; for (let i = 0; i < L.length; i++) { const l = L[i]; if (l && Math.abs(x - l.cx) < (l.w || 20) / 2 && Math.abs(z - l.cz) < (l.d || 20) / 2) return PARK.test(l.kind || "") ? "grass" : "asphalt"; } }
@@ -116,7 +144,7 @@
   }
   function under(car) {
     const G = car._ground || (car._ground = { x: 1e9, z: 1e9, on: "asphalt" }), p = car.pos, B = C(), dx = p.x - G.x, dz = p.z - G.z;
-    if (dx * dx + dz * dz > 2.2) { G.x = p.x; G.z = p.z; G.on = at(p.x, p.z); if (way.on) Object.assign(G.way || (G.way = {}), way); else G.way = null; G.line = null; }
+    if (dx * dx + dz * dz > 2.2) { G.x = p.x; G.z = p.z; G.on = at(p.x, p.z, p.y); if (way.on) Object.assign(G.way || (G.way = {}), way); else G.way = null; G.line = null; }
     const W = (B && B.weather) || {}, snowing = W.snow || 0, wet = Math.max(W.wetness || 0, (W.groundWater || 0) * 40, (W.intensity || 0) * (1 - snowing));      // (groundWater: metres of it standing)
     hold(G.on, car.v, wet, W.snowCover, G); const lift = car.mods && car.mods.lift | 0;
     if (lift && B && B.carFittings) { const hard = G.on === "asphalt" || G.on === "setts"; G.mul = Math.min(1, G.mul * B.carFittings.grip(car, hard ? "asphalt" : G.on)); if (!hard) G.roll *= 1 - 0.2 * lift; }      // mud tyres bite, and ride over it
@@ -126,18 +154,19 @@
   // the same for traffic, one number and no oil: what the road under him holds, as he can tell by looking at it
   const seen = {};
   function pace(car) {
-    const G = car._ground || (car._ground = { x: 1e9, z: 1e9, on: "asphalt" }), p = car.pos, dx = p.x - G.x, dz = p.z - G.z; if (dx * dx + dz * dz > 9) { G.x = p.x; G.z = p.z; G.on = at(p.x, p.z); G.way = null; G.line = null; }
+    const G = car._ground || (car._ground = { x: 1e9, z: 1e9, on: "asphalt" }), p = car.pos, dx = p.x - G.x, dz = p.z - G.z; if (dx * dx + dz * dz > 9) { G.x = p.x; G.z = p.z; G.on = at(p.x, p.z, p.y); G.way = null; G.line = null; }
     const W = (C() && C().weather) || {}; hold(G.on, 12, Math.max(W.wetness || 0, (W.groundWater || 0) * 40, (W.intensity || 0) * (1 - (W.snow || 0))), W.snowCover, seen); return seen.mul;
   }
   /* THE ROAD AS WHOEVER DRIVES ON IT HAS IT, for the hands on the wheel (cardyn.js
      thumb): how far the car points off it, how far left of its middle it is, and
      whether a street goes off just ahead. null off the road. */
   // on a crossing the car stands on two streets: the one it points along is the one it is on
+  const turnoff = {};
   function along(car, W) {
     const B = C(), A = B && B.city && B.city.arena, p = car.pos, R = A ? roadsBy(A, p.x, p.z) : NONE, sx = Math.sin(car.heading || 0), sz = Math.cos(car.heading || 0), def = (A && A.ROAD) || 18; let best = Math.abs(W.dx * sx + W.dz * sz);
     if (best > 0.75) return W; let hit = null;
-    for (let i = 0; i < R.length; i++) { const r = R[i], c = Math.abs(r.vertical ? sz : sx); if (c <= best) continue; const half = (r.w != null ? r.w : def) / 2 + 1.5, u = r.vertical ? p.x - r.x : p.z - r.z, v = r.vertical ? p.z - r.z : p.x - r.x; if (u < half && u > -half && Math.abs(v) < r.len / 2 + 1) { best = c; hit = r; } }
-    if (hit) { const N = W.alt || (W.alt = {}); N.px = hit.vertical ? hit.x : p.x; N.pz = hit.vertical ? p.z : hit.z; N.dx = hit.vertical ? 0 : 1; N.dz = hit.vertical ? 1 : 0; N.half = (hit.w != null ? hit.w : def) / 2; N.lane = hit.laneW || N.half / Math.max(1, hit.lanesPerDir || Math.round(N.half / 3.6)); return N; }
+    for (let i = 0; i < R.length; i++) { const r = R[i], c = Math.abs(runs(r, p.x, p.z, def, turnoff).dx * sx + turnoff.dz * sz); if (c > best && lies(r, p.x, p.z, def, 1.5)) { best = c; hit = r; } }
+    if (hit) return runs(hit, p.x, p.z, def, W.alt || (W.alt = {}));
     if (B && B.frontier) for (const t of B.frontier.towns || []) { const L = t && t.layout, Q = L && L.rect; if (!Q || p.x < Q.minX - 6 || p.x > Q.maxX + 6 || p.z < Q.minZ - 6 || p.z > Q.maxZ + 6) continue; for (const l of L.lanes || []) if (alongLane(l.pts, (l.half || 4) + 1.5, p.x, p.z)) { const c = Math.abs(way.dx * sx + way.dz * sz); if (c > best) { best = c; Object.assign(hit = W.alt || (W.alt = {}), way); } } }
     return hit || W;
   }
@@ -166,13 +195,18 @@
   /* EVERYTHING ABOUT A POINT OF GROUND, one record, used again: read it at once.
      y and the normal are the drawn ground's, over 0.6 m to each side. */
   const spot = { kind: "asphalt", firm: 1, y: 0, nx: 0, ny: 1, nz: 0, slope: 0 };
-  function surfaceAt(x, z) {
+  function surfaceAt(x, z, y) {
     const B = C(), A = B && B.city && B.city.arena, f = A && A.groundDecalY || B && B.floorAt, h = function (a, b) { const v = f ? +f(a, b) : 0; return v === v ? v : 0; };
-    const gx = (h(x + .6, z) - h(x - .6, z)) / 1.2, gz = (h(x, z + .6) - h(x, z - .6)) / 1.2, l = 1 / Math.sqrt(1 + gx * gx + gz * gz), k = at(x, z), q = lying(k);
+    const gx = (h(x + .6, z) - h(x - .6, z)) / 1.2, gz = (h(x, z + .6) - h(x, z - .6)) / 1.2, l = 1 / Math.sqrt(1 + gx * gx + gz * gz), k = at(x, z, y), q = lying(k);
     spot.y = h(x, z); spot.nx = -gx * l; spot.ny = l; spot.nz = -gz * l; spot.slope = Math.acos(l > 1 ? 1 : l);
     spot.firm = q !== k ? (q === "packed" ? .8 : .45) : firm(k, x, z, spot.y, spot.slope); spot.kind = (q === "snow" || q === "packed") && spot.firm >= .97 ? "ice" : q; return spot;
   }
-  const API = { KIND: KIND, STREET: STREET, COUNTRY: COUNTRY, at: at, firm: firm, lying: lying, hold: hold, under: under, pace: pace, line: line };
+  // how far a man's weight takes his foot into it, m (what the prints show is this and the rest that ran back in)
+  function sink(x, z, y) {
+    const k = at(x, z, y); if (k !== "sand" && k !== "snow" && k !== "packed") return 0; const s = surfaceAt(x, z, y), f = s.firm;
+    if (k === "sand") return .012 + .043 * (1 - f); return f >= .88 ? .006 * Math.max(0, 1 - f) / .12 : f < .45 ? .062 - .026 * f / .45 : .036 - .030 * (f - .45) / .43;
+  }
+  const API = { KIND: KIND, STREET: STREET, COUNTRY: COUNTRY, at: at, built: built, sink: sink, firm: firm, lying: lying, hold: hold, under: under, pace: pace, line: line };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   if (root && root.CBZ) { root.CBZ.ground = API; root.CBZ.surfaceAt = surfaceAt; }
 })(typeof window !== "undefined" ? window : null);
