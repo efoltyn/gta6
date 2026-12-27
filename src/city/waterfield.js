@@ -678,6 +678,8 @@
      from the single signed distance rather than calling depthAt() for a second
      coast sample. Allocation-free, no rng, no state. */
   function bedDepthAt(x, z) {
+    const drawn = CBZ.shoreDepthAt ? CBZ.shoreDepthAt(x, z) : NaN;      // (the sand itself, where the eye is near: world/water_shore.js)
+    if (drawn > 0) return drawn;
     const s = shoreAt(x, z);
     if (!(s < 0)) return 0;                      // dry land: no water column
     const shelf = (-s) * GW_SHELF_SLOPE;         // the synthesised beach shelf

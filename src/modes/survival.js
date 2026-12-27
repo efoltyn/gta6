@@ -512,7 +512,7 @@
       grade.b += ((real ? e.gB || 0 : 0) - grade.b) * k; grade.s += ((real ? e.gS || 0 : 0) - grade.s) * k;
       CBZ.setGrade(grade.r, grade.g, grade.b, grade.s);
     }
-    if (!isSurv) { if (CBZ.sunTarget) CBZ.sunTarget.position.set(0, 0, 18); return; }
+    if (!isSurv) return;                 // (the sun and its target are core/daynight.js's; the water reads them after this)
     const A = surv.arena; if (!A) return;
     const e = CBZ.survEnv;
     const arch = g.mode === "archipelago";
