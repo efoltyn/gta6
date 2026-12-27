@@ -1824,7 +1824,7 @@
       // THE ONE UNDER HIS FEET: a row every three metres, and two at the edge of each jump, which falls away in one step;
       // groomed (world/snow_look.js), and stood on by its own triangles
       const rows = []; if (!far && look) { for (let k = 0; k <= 128; k++) { const z = sz0 + (sz1 - sz0) * k / 128; if (!PISTE_JUMPS.some(function (j) { return Math.abs(z - j.z - DZ) < 0.8; })) rows.push(z); } for (const j of PISTE_JUMPS) rows.push(j.z + DZ - 0.004, j.z + DZ + 0.016); rows.sort(function (a, b) { return a - b; }); }
-      const run = !far && look ? look.runGeometry({ name: "mercy", half: halfW, cols: look.columns(halfW, 6), land: mountainHeightAt, lift: 0.14, trust: true, side: [-1, 0],
+      const run = !far && look ? look.runGeometry({ name: "mercy", half: halfW, cols: look.columns(halfW, 6), land: function (x, z) { const y = _mDrawnFn ? _mDrawnFn(x, z) : null; return y == null ? mountainHeightAt(x, z) : Math.max(y, mountainHeightAt(x, z)); }, lift: 0.14, trust: true, side: [-1, 0],
         pts: rows.map(function (z) { return [snowRunXAt(z), z]; }) }) : null;
       const geo = run ? run.geo : new THREE.PlaneGeometry(halfW * 2, sz1 - sz0, 2, segZ);
       if (!run) geo.rotateX(-Math.PI / 2);
@@ -2167,8 +2167,8 @@
         // the DRAWN triangles where the grid is, the field off it (see
         // CBZ.mtnGridSampler: the field runs under every concave triangle)
         const mDrawn = CBZ.mtnGridSampler ? CBZ.mtnGridSampler(geo, CX, CZ) : null;
-        if (_snowStream) _mDrawnFn = mDrawn;
-        else CBZ.registerCityGroundHeight(mDrawn
+        _mDrawnFn = mDrawn;      // (the ski run lies on this too)
+        if (!_snowStream) CBZ.registerCityGroundHeight(mDrawn
           ? function (x, z) { const y = mDrawn(x, z); return y == null ? mountainHeightAt(x, z) : y; }
           : mountainHeightAt, { name: "Mount Mercy terrain", biome: "snow" });
       }
