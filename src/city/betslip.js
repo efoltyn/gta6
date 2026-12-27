@@ -95,7 +95,7 @@
     if (!K || !cfg) return false;
     const p = curPick(), lines = [], W = cfg.words || {}, B = curKind(), q = B && B.two ? by(second) : null;
     if (cfg.sub) lines.push({ text: typeof cfg.sub === "function" ? cfg.sub() : cfg.sub, italic: true, dim: true });
-    if (B) lines.push({ k: W.head || "BET", v: String(B.label).toUpperCase(), tap: nextKind, sub: cfg.kinds.length > 1 ? "tap for " + cfg.kinds[(kind + 1) % cfg.kinds.length].label.toLowerCase() : null });
+    if (B) lines.push({ k: W.head || "BET", v: String(B.label).toUpperCase(), tap: nextKind, sub: cfg.kinds.length > 1 ? "tap for " + (W.head ? cfg.kinds[(kind + 1) % cfg.kinds.length].label.replace(/^You /, "you ") : cfg.kinds[(kind + 1) % cfg.kinds.length].label.toLowerCase()) : null });
     if (!W.head) lines.push({ cols: ["", "PAYS"], head: true });
     for (const r of cfg.picks || []) {
       const id = r.id, first = !!p && String(p.id) === String(id), sec = !!q && String(q.id) === String(id);

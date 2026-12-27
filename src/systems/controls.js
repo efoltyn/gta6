@@ -315,6 +315,7 @@
       ["E / Hold E", "Interact / grab, drag"],
       ["F", "Get in, get out of vehicles and seats"],
       ["Q", "Actions wheel"],
+      ["H", "Whistle for your horse"],
       ["?", "Show controls"],
       ["Space / Esc", "Close this card"],
     ],

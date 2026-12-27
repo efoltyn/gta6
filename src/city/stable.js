@@ -261,7 +261,7 @@
     if (a.ridden && CBZ.cityDismount) CBZ.cityDismount();
     a.tamed = false; if (CBZ.cityWildlifeFree) CBZ.cityWildlifeFree(a);
   }
-  function dressActor(h) { const a = actorOf(h.id); if (!a) return; if (a._horse) a._horse.tack = Object.assign({}, h.tack); if (CBZ.horses && CBZ.horses.tackActor) CBZ.horses.tackActor(a, h.tack); }
+  function dressActor(h) { const a = actorOf(h.id); if (!a) return; if (a._horse) a._horse.tack = Object.assign({}, h.tack); if (CBZ.tack && CBZ.tack.horseOf(a.group)) CBZ.tack.put(a.group, { saddle: h.tack.saddle || null, pad: h.tack.pad || null, bridle: h.tack.bridle || null }); }
   function syncActor(h) {
     const a = actorOf(h.id); if (!a) return;
     a.hunger = Math.min(.6, h.state.hunger); a._starving = 0; a.horse = real(h); a.wild = h.wild;
@@ -274,6 +274,7 @@
     if (a.pos.x !== x || a.pos.z !== z) { a.pos.x = x; a.pos.z = z; }
     h.where = "out"; h.at = { x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10 }; keep(); return a;
   }
+  function rename(id, name) { const h = get(id); if (!h || !name) return false; h.name = name; const a = actorOf(id); if (a) a.petName = name; keep(); return true; }
   function putUp(id, place) { const h = get(id); if (!h) return false; unbuild(h); h.where = place; h.at = null; keep(); return true; }
 
   /* HE COMES WHEN YOU WHISTLE, from as far as he can hear it, which is further the better he knows you.
@@ -292,15 +293,19 @@
   }
   function whistle() {
     const P = CBZ.player && CBZ.player.pos; if (!P || g.mode !== "city") return null;
-    if (CBZ.sfx) { try { CBZ.sfx("whistle"); } catch (e) {} }
     let best = null, bd = Infinity;
     for (const h of owned()) { if (h.where !== "out" || !h.at) continue; const a = actorOf(h.id), d = Math.hypot((a ? a.pos.x : h.at.x) - P.x, (a ? a.pos.z : h.at.z) - P.z); if (d < bd) { bd = d; best = h; } }
-    if (!best || bd > HEARS(best) || best.wild > .3) return best ? best.name + " can't hear you." : null;
+    if (!best) return null; if (CBZ.horseSound) CBZ.horseSound.whistle(P.x, P.z);
+    if (bd > HEARS(best) || best.wild > .3) return bd > HEARS(best) ? best.name + " can't hear you." : best.name + " looks up, and stays where " + (best.sex === "mare" ? "she" : "he") + " is.";
     const a = actorOf(best.id) || build(best, best.at.x, best.at.z); if (!a) return null;
     if (bd > 70) { const s = farSpot(48); a.pos.x = s.x; a.pos.z = s.z; }
     a.stay = false; a.sitCmd = false; a.goTo = null; a.state = "wander"; a._called = 30; near(best, .01);
     return best.name + " is coming.";
   }
+  if (typeof addEventListener === "function") addEventListener("keydown", (e) => {        // H, on foot
+    const P = CBZ.player, t = e.target; if (e.code !== "KeyH" || e.repeat || e.defaultPrevented || e.ctrlKey || e.metaKey || g.mode !== "city" || g.state !== "playing" || !P || P.driving || P.dead || P._aircraft || (t && /INPUT|TEXTAREA/.test(t.tagName))) return;
+    if ((CBZ.cityMountedAnimal && CBZ.cityMountedAnimal()) || (CBZ.cityRide && CBZ.cityRide.on())) return; const s = whistle(); if (s) note(s, 2);
+  });
   const HAUL = 60;
   function send(id) {                                 // the phone: a man brings him
     const h = get(id), P = CBZ.player && CBZ.player.pos; if (!h || !P) return "";
@@ -317,6 +322,8 @@
     if (h.brushed == null || t - h.brushed >= 6) L.push({ id: "horse-brush", label: "Brush", fn: () => { brush(h.id); a._petCheckIn = 1; say(h.name + " leans into the brush."); } });
     if (!h.tack.saddle && T && Object.keys(room()).some((k) => has(k) && T.ITEMS[k] && T.ITEMS[k].slot === "saddle")) L.push({ id: "horse-saddle", label: "Saddle up", fn: () => { saddleUp(h.id); } });
     else if (h.tack.saddle) L.push({ id: "horse-bare", label: "Take the saddle off", fn: () => { equip(h.id, "saddle", null); equip(h.id, "pad", null); } });
+    if (CBZ.horsePapers) L.push({ id: "horse-papers", label: "Papers", fn: () => CBZ.horsePapers.open(h.id) });
+    if (h.hurt > .1 || h.state.hp < .7) L.unshift({ id: "horse-vet", label: "Send for the vet $" + vetFee(h), fn: () => { say(vet(h.id) ? "Sewn up. " + h.name + " will mend." : "You can't pay the vet."); } });
     const p = nearestPlace(a.pos.x, a.pos.z); if (p) L.push({ id: "horse-home", label: "Put up here", fn: () => { putUp(h.id, p.id); say(h.name + " is in the stable."); } });
     return L;
   }
@@ -327,7 +334,7 @@
     const x = a.home ? a.home.x : a.pos.x, z = a.home ? a.home.z : a.pos.z, look = a.group.userData.beast || {};
     const h = add(roll({ breed: "mustang", seed: mix(Math.round(x * 8), Math.round(z * 8)), coat: look.coat, name: a.petName, wild: 1 }), "caught");
     h.wild = .3; h.state.bond = .2; h.where = "out"; h.at = { x: a.pos.x, z: a.pos.z };
-    adoptActor(h, a); return h;
+    adoptActor(h, a); h._unnamed = 2; return h;
   }
 
   /* RIDDEN: tired by running, closer for the miles. A horse that is not broken yet sits you down. */
@@ -369,6 +376,8 @@
     if (!g.cityWorld || !g.cityWorld.stable || !g.cityWorld.stable.list.length) { if (LIVE.size) forget(); return; }
     riding(dt); if (!now) return; tick();
     const P = CBZ.player.pos;
+    // the one you caught yourself gets its papers when you are both standing still
+    for (const h of owned()) if (h._unnamed) { const a = LIVE.get(h.id); if (!a || a.dead) { delete h._unnamed; continue; } if (a.ridden || !CBZ.horsePapers || (CBZ.hmHold && CBZ.hmHold.isOpen && CBZ.hmHold.isOpen()) || Math.hypot(a.pos.x - P.x, a.pos.z - P.z) > 6) continue; if ((h._unnamed -= .5) <= 0) { delete h._unnamed; CBZ.horsePapers.open(h.id, { fresh: true }); } }
     for (let i = coming.length - 1; i >= 0; i--) if ((coming[i].t -= .5) <= 0) { const c = coming.splice(i, 1)[0], h = get(c.id), s = farSpot(30); if (h) { unbuild(h); const a = bringOut(c.id, s.x, s.z); if (a) { a.stay = false; a._called = 20; note(h.name + " is here.", 3); } } }
     for (const h of owned().slice()) {
       const a = LIVE.get(h.id);
@@ -393,7 +402,7 @@
   function home(id) { const h = get(id); return h ? PLACES.get(h.where) || null : null; }
 
   CBZ.stable = {
-    owned, get, add, sell, equip, has, stow, room, saddleUp, feed, fed, status, orders, claim, nearestPlace, brush, vet, vetFee, pay, bringOut, putUp, whistle, send, HAUL, clear,
+    owned, get, add, sell, equip, has, stow, room, saddleUp, feed, fed, status, orders, claim, nearestPlace, brush, vet, vetFee, pay, bringOut, putUp, rename, whistle, send, HAUL, clear,
     place, places, at, home, roll, worth, asking, real, form, temper, words, lookOver, canLook, bodySpec, adoptActor, WORD, FOOD, her,
     actor: actorOf, book, tick, near, dice, mix, round, hours, breed: breedRow, isRunner, keep, forget,
   };
