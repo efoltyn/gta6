@@ -6647,7 +6647,8 @@
     const doorKind = shellDoorKind(opts, dressDef, storeys, FACADE);
     // a way out the back: the caller's (opts.backDoor, a plan or what plans it
     // for this shell: city/shopplans.js rear), or the grammar's own
-    const BACK = opts.garageGround || opts.showroom ? null
+    // (and none in a wall shared with the house behind: it opened flat onto the library's bricks)
+    const BACK = opts.garageGround || opts.showroom || (PARTY && PARTY[doorSide ^ 1]) ? null
       : typeof opts.backDoor === "function" ? opts.backDoor({ w: w, d: d, wt: WT, ox: ox, oz: oz, FH: FH, storeys: storeys, stairs: opts.stairs, doorSide: doorSide, localDoor: localDoor, air: opts.wallAir })
       : opts.backDoor !== undefined ? opts.backDoor
       : dressDef && dressDef.backDoor ? dressDef.backDoor(w, d, WT, doorSide, ox, oz) : null;

@@ -525,8 +525,8 @@
     {
       const k0 = Q.aE + t, k1 = wa - 0.05, kl = k1 - k0;
       kitchenette(P.at((k0 + k1) / 2, Bi - 0.01, 0, -1), kl, look, COL);
-      const am = (Q.aE + Ti) / 2 - 0.1, vt = (vR + min(wv, Bi - 1.3)) / 2 + 0.05;
-      P.furn("table", am, vt, 1, 0, { len: 0.95, deep: 0.8, seats: 2, tone: "warm" });
+      const am = Ti - 0.46, vt = (vR + min(wv, Bi - 1.3)) / 2 + 0.05;
+      P.furn("table", am, vt, 1, 0, { len: 0.95, deep: 0.8, seats: 1, side: -1, tone: "warm" });      // (against the outer wall, its chair on the room's side: one walks past to the sink)
       P.box(am + 0.1, vt - 0.1, 0.74, 0.3, 0.04, 0.3, 0xe6d3b0); P.cyl(am - 0.25, vt + 0.2, 0.74, 0.08, 0.1, 0x3f6f8f, { seg: 10 });
       if (B.tv) P.tv(Q.aE + t + 0.02, vt, 1, 0, { w: 0.8, mount: "wall", y: B.fy + 1.75, atWall: true, on: true });
       hang(wa + 0.62, wv, 1, 0, 0, -1, 0.76, 2.04, { label: "WC" });

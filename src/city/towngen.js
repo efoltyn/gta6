@@ -1508,7 +1508,19 @@
             ? Object.assign({}, shellOpts, { dress: { style: sk === "chop" ? "garage" : "showroom", accent: color } }) : shellOpts;
           // a way out the back where the shop's floor leads to one (city/shopplans.js); a law office has its own
           const rear = V2 && isShop && !LAW && !pick.civic && (TOWN_FIT[sk] || PLANNED_TRADES[sk]) && CBZ.shopPlans && shellOpts.backDoor === undefined
-            ? { backDoor: function (q) { return CBZ.shopPlans.rear(sk, q, true); } } : null;
+            ? { backDoor: function (q) {
+                // (behind most shops lies 0.75 m of their own ground: enough where the next thing is a lane or another shop's back,
+                // not where it is the fence of somebody's garden, which stands on the line: 14 doors opened onto a fence)
+                const D = lt.door, own = (D.nx ? lt.w - w : lt.d - d) / 2;
+                if (own < 1.2 && lots.some(function (o) {
+                  if (o === lt) return false;
+                  const pk = LAY ? o.pick : deal && deal.assign ? deal.assign.get(o) : null;
+                  if ((pk && pk.lotKind || (o.zone === "residential" ? "home" : "shop")) !== "home") return false;
+                  const back = D.nx ? (lt.cx - o.cx) * D.nx - (lt.w + o.w) / 2 : (lt.cz - o.cz) * D.nz - (lt.d + o.d) / 2, side = D.nx ? Math.abs(lt.cz - o.cz) - (lt.d + o.d) / 2 : Math.abs(lt.cx - o.cx) - (lt.w + o.w) / 2;
+                  return Math.abs(back) < 1.5 && side < -0.5;
+                })) return null;
+                return CBZ.shopPlans.rear(sk, q, true);
+              } } : null;
           // (what the shell is told of its neighbours, and that its name goes over its door)
           try { b = yield* mkSteps(root, bx, bz, w, d, storeys, shellColor, sideArg, Object.assign({}, tradeDress, rear, { nameOver: !!(isShop && pick.name && !pick.civic), watched: isShop && !!CBZ.cctvGuards && CBZ.cctvGuards(sk), wallAir: CBZ.cityWallAir ? CBZ.cityWallAir(lots, lt, bx, bz, w, d) : undefined })); } catch (e) { b = null; }
           if (!b) return;
