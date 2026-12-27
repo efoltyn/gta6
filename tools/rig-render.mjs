@@ -90,14 +90,15 @@ export function lookFor(spec, i, fit) {
   } else if (fit === "gym") {
     if (f) Object.assign(c, { torso: 0x8a2f4a, collar: S, arms: S, waist: S, pelvis: 0x20242c, legs: 0x20242c, shins: S });
     else Object.assign(c, { torso: 0x34404c, collar: S, arms: S, pelvis: 0x1d2530, legs: 0x1d2530, shins: S });
-  } else if (fit === "long") Object.assign(c, { torso: 0xd8dade, collar: 0xd8dade, arms: 0xd8dade, legs: 0x39414f });
+  } else if (fit === "tank") Object.assign(c, { torso: f ? 0x8a4a3d : 0x34506a, collar: S, arms: S, legs: 0x39414f });
+  else if (fit === "long") Object.assign(c, { torso: 0xd8dade, collar: 0xd8dade, arms: 0xd8dade, legs: 0x39414f });
   else Object.assign(c, { torso: 0xf2f2f2, collar: 0xf2f2f2, arms: 0xf2f2f2, legs: 0x39414f, shortSleeve: true });
   return c;
 }
 export function dress(CBZ, ch, fit) {
   const [id, kit] = fit.split("+");
   if (kit) { dress(CBZ, ch, id); if (CBZ.ARMOR_KITS && CBZ.ARMOR_KITS[kit]) CBZ.cityArmorDressPed({ char: ch }, [kit]); else CBZ.wornKit.wear(ch, kit); return; }      // (or armour: swat+swatVest)
-  if (/^(gym|swim|tee|long|flat)$/.test(fit)) return;
+  if (/^(gym|swim|tee|tank|long|flat)$/.test(fit)) return;
   if (fit === "teejeans") return dress(CBZ, ch, "trade:tee:84888e:3a4a66:denim.short");
   // (anything a shop's keeper may wear: trade:<cut>:<top>:<trousers>:<what else, by dots: denim.short.collar=f0ebe0>)
   if (fit.startsWith("trade:")) {

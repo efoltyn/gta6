@@ -25,7 +25,7 @@ row("women-builds", F3.flatMap((v) => W4.map((who) => ({ who, fit: TEE, view: v,
 one("suit-man", "m:average", "suit:0"); one("suit-woman", "f:average", "suit:1");
 one("man-coat", "m:average", "trade:coat:6b4a32:2b3240:worn=longcoat"); one("woman-coat", "f:average", "trade:coat:7a2f3a:2b3240:worn=longcoat");
 one("woman-dress", "f:average", "dress"); one("woman-dress-walking", "f:average", "dress", { views: ["threeq", "side", "threeqback"], pose: "gait:1.45:0.62" }); one("woman-skirt", "f:average", "trade:blouse:3f6b5e:2b2b30:skirtc=4a3f5c.len=48e-2.tights.foot=court");
-one("man-tank-top", "m:muscular", "gym"); one("woman-tank-top", "f:athletic", "gym");
+one("man-tank-top", "m:muscular", "tank"); one("woman-tank-top", "f:athletic", "tank");
 one("man-polo", "m:heavy", "trade:polo:2f5d8a:6b6250:short"); one("man-hoodie", "m:athletic", "hoodie");
 for (const [n, who] of [["man-arms", "m:muscular"], ["woman-arms", "f:average"]]) row(n, [["flex", "front"], ["up", "front"], ["push", "threeq"]].map(([p, v]) => ({ who, fit: TEE, view: v, pose: p })), { frame: "reach", h: 760 });
 for (const [n, who] of [["man-walks-away", "m:average"], ["woman-walks-away", "f:average"]]) row(n, ["gait:1.45:0.36", "gait:1.45:0.62", "gait:1.45:0.88"].map((p, i) => ({ who, fit: TEE, view: i === 1 ? "threeqback" : "back", pose: p })));
