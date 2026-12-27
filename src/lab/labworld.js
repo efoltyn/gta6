@@ -41,7 +41,7 @@
      events()                 [{t, who, what}] (posture/brain/contact changes)
      probe()                  the kit's verdict { ok, summary, data }
      capture(cam, w, h, mime) one frame as a dataURL (cams below)
-     cams                     3q | side | front | back | top | wide | close |
+     cams                     3q | side | front | back | top | wide | close | game |
                               follow:<name> | orbit:<yaw>:<pitch>[:distMul] |
                               at:<x,y,z>:<lx,ly,lz>
 ============================================================ */
@@ -292,6 +292,7 @@
   L.aim = function (cam) {
     const c = CBZ.camera;
     cam = String(cam || "3q");
+    if (cam === "game") return true;                       // the player's own view: where the game has put it
     let m;
     if ((m = /^at:([-\d.]+),([-\d.]+),([-\d.]+):([-\d.]+),([-\d.]+),([-\d.]+)$/.exec(cam))) {
       c.position.set(+m[1], +m[2], +m[3]); c.lookAt(+m[4], +m[5], +m[6]);

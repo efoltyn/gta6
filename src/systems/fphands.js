@@ -1548,7 +1548,7 @@
     } else B.sh.visible = false;
     // the pieces: everything the body's arm wears, this frame
     const stamp = ++B.frame;
-    const ro = arm.renderOrder || 0;
+    const ro = arm.userData.parts.fore.renderOrder;     // (a Group's own order would order its whole subtree)
     mirrorInto(B, src.part, src.part, B.sh, src, ro, stamp);
     mirrorInto(B, src.low, src.low, B.lo, src, ro, stamp);
     B.map.forEach(function (px, o) {
@@ -1587,14 +1587,20 @@
      baked from), expressed in `space` (an ancestor of the hand; usually the gun
      model). Anything else is left out rather than guessed as its bounding box. */
   const _sM = new THREE.Matrix4(), _sS = new THREE.Matrix4(), _sV = new THREE.Vector3(), _sP = new THREE.Matrix4();
+  const _sT = new THREE.Matrix4(), LAID = new THREE.Matrix4().makeRotationX(-Math.PI / 2);
   function solidOf(g, M) {
     const pr = g.parameters || {};
     if (!g.boundingBox) g.computeBoundingBox();
     const bb = g.boundingBox, c = bb.getCenter(new THREE.Vector3()), h = bb.getSize(new THREE.Vector3()).multiplyScalar(0.5);
     let s = null;
     if (g.userData && g.userData.profile) s = { kind: 2, pf: g.userData.profile };
-    // a lathe: its profile (radius, height) closed on itself, turned round Y
-    else if (g.type === "LatheGeometry" && pr.points && pr.points.length > 2) s = { kind: 3, pts: pr.points.map(function (v) { return [v.x, v.y]; }) };
+    // a lathe: its profile (radius, height) closed on itself, turned round Y;
+    // the gun kit's lie along the bore, the quarter turn in their geometry
+    else if (g.type === "LatheGeometry" && pr.points && pr.points.length > 2) {
+      s = { kind: 3, pts: pr.points.map(function (v) { return [v.x, v.y]; }) };
+      let y1 = -Infinity; pr.points.forEach(function (v) { y1 = Math.max(y1, v.y); });
+      if (Math.abs(bb.max.y - y1) > 1e-4 && Math.abs(bb.min.z + y1) < 1e-4) M = _sT.copy(M).multiply(LAID);
+    }
     // a box (its geometry may have been turned by quarter turns: its bounds are still its shape)
     else if (g.type === "BoxGeometry") s = { kind: 0, c: c, hx: h.x, hy: h.y, hz: h.z };
     else if (g.type === "CylinderGeometry") {
