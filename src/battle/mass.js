@@ -60,7 +60,8 @@ const MASS = {
   };
 })();
 // a gun the core flies (one round a pull; the cartridge is in weapons/ballistics.js)
-const MASS_GUNS = { carbine: 1, ak47: 1, lmg: 1, sniper: 1, smg: 1, uzi: 1, sidearm: 1, revolver: 1, deagle: 1 };
+// (and the sword of an ancient army: the core's line of battle, drawn by src/battle/legion.js)
+const MASS_GUNS = { carbine: 1, ak47: 1, lmg: 1, sniper: 1, smg: 1, uzi: 1, sidearm: 1, revolver: 1, deagle: 1, gladius: 1 };
 // is body i of a side a row of the core? (else the page's own object)
 function massIsRow(team, i) {
   const kind = unitIdAt(team, i);
@@ -87,6 +88,7 @@ MASS.reset = function () {
   MASS.on = MASS.fresh = false; MASS.outNow = []; MASS.I = MASS.T = null; MASS.rows = 0; MASS.sq = null; MASS.pending.length = 0;
   MASS.ghosts.clear(); MASS.schedAt = -9; MASS.cnt.at = -1; MASS.acc = 0;
   MASS.sqIds = null; MASS.unitTypes = null; MASS.vis.length = 0; MASS.ext.length = 0;
+  if (CBZ.warLegion) CBZ.warLegion.reset();
 };
 // the field the rows can reach: both armies, the gap, and the room to run
 function massExtent() {
@@ -111,6 +113,7 @@ function massFormation(n) {
 }
 function massPlace(team, i, n) {
   if (!HOST.terrainTrue && !(typeof MAP !== "undefined" && MAP && MAP.erg)) return HOST.spawnAt(team, i);    // a venue lays out its own streets
+  if (CBZ.warLegion && CBZ.warLegion.of(team)) return CBZ.warLegion.place(team, i, n);      // (centuries side by side, not wedges)
   const F = massFormation(n);
   const sq = (i / 10) | 0, slot = i % 10;
   const col = sq % F.wide, row = (sq / F.wide) | 0;
@@ -339,7 +342,7 @@ function massUnitType(team, i) {
   const optic = rifle && rifle.gun === wid ? (rifle.optic || 0) : (wid === "sniper" ? 10 : 0);
   const N = R ? R.kit : (CBZ.combatKit && CBZ.combatKit.nation ? CBZ.combatKit.nation(nat) : null);
   const kit = CBZ.battleInfantry.kitFor(N, tr.id, !!R);
-  const typ = MASS.I.unitType({ trn: tr.id, gun: wid, optic: optic, kit: kit });
+  const typ = MASS.I.unitType({ trn: tr.id, gun: wid, optic: optic, kit: kit, anc: wid === "gladius" ? C.ancient(nat) : undefined });
   u = { kind: "men", wid: wid, tr: tr.id, typ: typ, idx: MASS.unitOf.length, w: (MK.TIER_W[tr.id] || 1) * ((wid === "sniper" || wid === "lmg") ? 1.15 : 1) };
   U.set(key, u);
   MASS.unitOf.push(u);
@@ -397,12 +400,13 @@ MASS.begin = function (asBench, how) {
   if (!HOST.street) footBuild();
   if (HOST.street) MASS.I.lane = { z0: HOST.street.z0, z1: HOST.street.z1 };      // (a fight down one street: arenas/field.js)
   if (CBZ.warActing) CBZ.warActing.open({ t: () => simT, C: () => STORE.cols, ref: (r) => STORE.ref[r] || null, ghost: massGhost, drop: (m) => dropRifle(m, null),
-    ground: (x, z) => HOST.groundAt(x, z), kit: (r) => (MASS.unitOf[STORE.cols.unit[r]] || {}).tr });
+    ground: (x, z) => HOST.groundAt(x, z), kit: (r) => STORE.cols.anc[r] ? "ancient" : (MASS.unitOf[STORE.cols.unit[r]] || {}).tr });
   MASS.I.armySelf = false;                      // (the page steps one army morale over every body: morale.js)
   MASS.unitOf = [];
   spawnQueue.length = 0;
   MASS.spawnAll();
   MASS.buildSquads();
+  if (CBZ.warLegion) CBZ.warLegion.begin();                      // (its men in their places in the line)
   MASS.aheadDone = false;
   // (each army's middle first: the first order is "advance on HIM", not on the world's origin)
   MASS.count(true); MASS.com();
@@ -605,6 +609,7 @@ function massAddRow(team, i, at, n) {
   C.squad[r] = massSquadId(team, (i / 10) | 0);
   STORE.col("spawnI", Int32Array)[r] = i;
   MASS.I.add(r, u.typ, C.squad[r], i % 10, s);
+  if (at && CBZ.warLegion) CBZ.warLegion.alone(r);
   C.tier[r] = 2;                                   // no rig until the lens comes
   ARMY[team].p0 += u.w; ARMY[team].men0++;
   MASS.rows++;
@@ -909,6 +914,7 @@ function massEvents(E, n) {
       const m = STORE.ref[a];
       if (m && m.puppet) puppetFalls(m, ty === EV.kill, killer || (b >= 0 ? massGhost(b) : null));
       if (ty === EV.down && CBZ.warActing) CBZ.warActing.event("down", a, b);
+      if (C.anc[a] && CBZ.warLegion) CBZ.warLegion.falls(a);
     } else if (ty === EV.hit) {
       const m = STORE.ref[a];
       puppetBleeds(m, a, b, v);
@@ -956,7 +962,10 @@ function massEvents(E, n) {
     } else if (ty === EV.rout) {
       const m = STORE.ref[a];
       if (m && m.puppet) m.routed = true;
-    } else if ((ty === EV.swing || ty === EV.strike) && !C.anc[a]) massBlow(ty === EV.swing, a, b, v);
+      if (C.anc[a] && CBZ.warLegion) CBZ.warLegion.runs(a);
+    } else if (ty === EV.throw) { if (CBZ.warLegion) CBZ.warLegion.threw(a); }
+    else if (ty === EV.shield) { if (CBZ.warLegion) CBZ.warLegion.shieldGone(a); }
+    else if (ty === EV.swing || ty === EV.strike) massBlow(ty === EV.swing, a, b, v);
   }
   MASS.stats.ms.events += performance.now() - t0;
 }
@@ -964,11 +973,12 @@ MASS.events = massEvents;
 /* A BLOW AT ARM'S LENGTH, SEEN. The core throws it (EV.swing: it lands v seconds
    from now) and then says how it went (EV.strike: 0 he missed or it was knocked
    aside, 0.5 it met a plate or a helmet, 1 it went in, 2 it put the man on his
-   back). A long gun is swung as one (entities/riflefight.js); a knife or a fist
-   is the shared strike layer's. */
+   back, 3 a throwing spear went into him). A long gun is swung as one
+   (entities/riflefight.js); a knife or a fist is the shared strike layer's; a
+   legionary's sword is legion.js's (his blow has no EV.swing: it is thrown as it lands). */
 function massBlow(thrown, a, b, v) {
   const C = STORE.cols, m = STORE.ref[a], o = b >= 0 ? STORE.ref[b] : null;
-  const k = MASS.I.meleeKind ? MASS.I.meleeKind(a) : "butt", RF = CBZ.rifleFight, BF = CBZ.bladeFight;
+  const LG = C.anc[a] ? CBZ.warLegion : null, k = LG ? "gladius" : MASS.I.meleeKind ? MASS.I.meleeKind(a) : "butt", RF = CBZ.rifleFight, BF = CBZ.bladeFight;
   const near = m && m.pos && camDist2(m.pos) < 90 * 90;
   const sfx = (n, vol) => { if (near) try { CBZ.sfx(n, { dist: Math.sqrt(camDist2(m.pos)), ghost: true, volume: vol }); } catch (e) {} };
   let dx = b >= 0 ? C.x[b] - C.x[a] : 0, dz = b >= 0 ? C.z[b] - C.z[a] : 1; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
@@ -983,15 +993,18 @@ function massBlow(thrown, a, b, v) {
     return;
   }
   const seen = o && (o.puppet || C.ext[b] === 1) && !o.dead && !o.downed && o.char;
+  if (LG && v < 3) LG.strikes(a, b, v);
+  if (b >= 0 && C.anc[b] && CBZ.warLegion) CBZ.warLegion.struck(b, v);
   if (v <= 0) {
     sfx("whoosh", 0.4);
     if (seen && RF) { if (!RF.parry(o, (a + b) & 1 ? 1 : -1) && BF) BF.parry(o); }
     return;
   }
-  sfx("punch", v >= 1 ? 0.85 : 0.5);
+  // (a sword on a shield's boards; anything else is a body)
+  if (LG && v < 1) sfx("door_close", 0.5); else sfx("punch", v >= 1 ? 0.85 : 0.5);
   if (v >= 1 && m && BF && (k === "knife" || k === "slash" || k === "whip")) BF.landed(m);
   if (seen) blowTaken(o, v, k, dx, dz);
-  if (C.ext[b] && o && !o.dead && !o.beast && !o.vehicle && m) hurtMan(o, (k === "bayonet" ? 34 : k === "knife" ? 26 : k === "slash" ? 17 : k === "butt" ? 20 : k === "whip" ? 18 : 11) * (v < 1 ? 0.25 : 0.8 + lcg() * 0.5), { by: m, cause: k });
+  if (C.ext[b] && o && !o.dead && (!o.beast || LG) && !o.vehicle && (m || LG)) hurtMan(o, (v >= 3 ? 70 : k === "gladius" ? 36 : k === "bayonet" ? 34 : k === "knife" ? 26 : k === "slash" ? 17 : k === "butt" ? 20 : k === "whip" ? 18 : 11) * (v < 1 ? 0.25 : 0.8 + lcg() * 0.5), { by: m || massGhost(a), cause: k });
   if (o && o.you && CBZ.shake) CBZ.shake(v >= 1 ? 0.5 : 0.25);
 }
 /* HE BLEEDS. A round of the core's stopped in a man and nothing showed it: no hole,
@@ -1604,7 +1617,7 @@ MASS.standIns = function () {
   cam.updateMatrixWorld(); cam.getWorldDirection(d);
   for (let r = 0; r < STORE.rows && L.length < 8; r++) {
     const k = C.side[r] + ":" + C.typ[r];
-    if (had[k] || C.life[r] !== 1 || STORE.ref[r] || C.anc && C.anc[r]) continue;
+    if (had[k] || C.life[r] !== 1 || STORE.ref[r]) continue;
     had[k] = 1;
     let m = MASS.park.get(r);
     if (!m) { m = massMakeObj(r); if (m) massPark(r, m); }
@@ -1924,6 +1937,7 @@ MASS.frame = function (dt) {
   const t1 = performance.now();
   MASS.stats.ms.sched += t1 - t0;
   if (CBZ.massDraw) CBZ.massDraw.frame(dt);
+  if (CBZ.warLegion) CBZ.warLegion.frame(dt);
   MASS.stats.ms.draw += performance.now() - t1;
 };
 

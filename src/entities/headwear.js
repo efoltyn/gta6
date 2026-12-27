@@ -2166,6 +2166,50 @@
     chinstrap(P, H, RIM, lod, { single: true, frontA: 1.45 });
     return { P, cover: { band: RIM, room: () => HA + 0.02 } };
   }
+  /* THE GALEA: a legionary's iron helmet (the Imperial Gallic pattern). A bowl low on the
+     nape, a brass bar across the brow against a downward cut, a wide neck guard, the ears
+     free, and a hinged guard on each cheek that leaves the eyes and the mouth. "crest": a
+     centurion's, a brush of red horsehair from ear to ear. */
+  const GALEA_RIM = band([[0, 0.456], [0.5, 0.452], [0.95, 0.424], [1.25, 0.384], [1.57, 0.362], [1.9, 0.322], [2.3, 0.240], [PI, 0.204]]);
+  function* buildGalea(lod, form, v) {
+    const H = Head(form, { ears: true }), Hs = Head(form, { neck: true, ears: true }), P = parts(), seg = Q(lod, 40, 20);
+    H.form = form;
+    const shellR = (a, t, d, R) => domeCrown(d, R, t, 0.044, 0.040, 0.396, 0.402, 0.418, 0.024, -0.014, 0.24);
+    const at = (a, up, extra) => { const e0 = H.bandE(a, GALEA_RIM(a) + up), d = H.dirAE(a, e0), r = shellR(a, up * 1.6, d, H.hitDir(d)) + (extra || 0); return { p: [HC[0] + d[0] * r, HC[1] + d[1] * r, HC[2] + d[2] * r], n: d }; };
+    const G = yield* crownSteps(H, { seg, rowsT: Q(lod, [0, 0.05, 0.12, 0.24, 0.38, 0.52, 0.66, 0.8, 1], [0, 0.12, 0.45, 1]), band: GALEA_RIM, radial: shellR });
+    addGrid(P("main"), G, true, HINT_OUT);
+    lipUnder(P("trim"), H, G, 0.0045);
+    yield;
+    // the bar across the brow, and a boss at each temple
+    const n = Q(lod, 16, 8), bp = [], bn = [];
+    for (let i = 0; i <= n; i++) { const q = at((i / n * 2 - 1) * 1.22, 0.034, 0.002); bp.push(q.p); bn.push(q.n); }
+    tube(P("metal"), bp, bn, 0.034, 0.030, false, lod ? 4 : 6);
+    if (!lod) for (const s of [-1, 1]) for (const [a, y, r] of [[1.42, 0.075, 0.021], [2.05, 0.10, 0.017], [0.55, 0.12, 0.017]]) { const q = at(s * a, y, 0); ellipsoidPart(P("metal"), q.p, q.n, [0, 1, 0], r, r, 0.010, 8); }
+    // the neck guard: a shelf of iron round the back, a little down
+    const cols = Q(lod, 15, 9), NG = [[], [], []];
+    for (let i = 0; i < cols; i++) {
+      const u = i / (cols - 1), a = lerp(1.80, TAU - 1.80, u), q = at(a, 0.006, -0.004).p, f = Math.pow(Math.max(0, Math.sin(PI * u)), 0.55);
+      for (let j = 0; j < 3; j++) { const w = 0.135 * f * j / 2; NG[j].push([q[0] + Math.sin(a) * w, q[1] - 0.006 - 0.036 * f * Math.pow(j / 2, 1.5), q[2] + Math.cos(a) * w]); }
+    }
+    slab(P, NG, false, 0.008, () => [0, 1, 0], { top: "main", bottom: "main", edge: "metal" });
+    yield;
+    // the cheek guards: wide at the hinge, scooped for the eye and the mouth, to the point of the jaw
+    const cut = lod ? [[0.375, 1.02, 0.29], [0.20, 1.02, 0.28], [0.065, 0.84, 0.22]] : [[0.375, 1.02, 0.29], [0.30, 1.05, 0.29], [0.225, 0.98, 0.34], [0.16, 1.00, 0.29], [0.105, 0.90, 0.31], [0.060, 0.80, 0.20]];
+    for (const s of [-1, 1]) {
+      const M = cut.map(([y, c, h]) => { const r = []; for (let i = 0; i < 5; i++) { const a = s * (c + h * (i / 2 - 1)); r.push(Hs.project([Math.sin(a) * 0.34, y, Math.cos(a) * 0.34], 0.016).p); } return r; });
+      slab(P, M, false, 0.007, (i, j, p) => [p[0], 0, p[2]], { top: "main", bottom: "trim", edge: "metal" });
+    }
+    if (v === "crest") {
+      const m = Q(lod, 22, 10), C = [[], [], []];
+      for (let i = 0; i <= m; i++) {
+        const g = (i / m * 2 - 1) * 1.28, d = V.norm([Math.sin(g), Math.cos(g), -0.06]), r = shellR(0, 1, d, H.hitDir(d)), h = 0.165 * Math.pow(Math.max(0.05, Math.cos(g * 1.08)), 0.35);
+        for (let j = 0; j < 3; j++) C[j].push(V.add(HC, V.mul(d, r + 0.022 + h * j / 2 + (j === 2 && i & 1 ? 0.007 : 0))));
+      }
+      slab(P, C, false, (i, j) => (j === 2 ? 0.080 : 0.058), () => [0, 0, 1], { top: "accent", bottom: "accent", edge: "accent" });
+      tube(P("metal"), C[0].map((p) => V.lerp(p, HC, 0.03)), C[0].map((p) => V.norm(V.sub(p, HC))), 0.040, 0.014, false, 4);
+    }
+    return { P, cover: { band: GALEA_RIM, room: () => HA + 0.02 } };
+  }
   let _clearMat = null;
   function clearMat() {
     if (_clearMat) return _clearMat;
@@ -2394,6 +2438,7 @@
     ballistic: (l, f, v) => buildBallistic(l, f, v),
     pasgt: (l, f) => buildPasgt(l, f),
     b6b47: (l, f) => build6b47(l, f),
+    galea: (l, f, v) => buildGalea(l, f, v),
     riot: (l, f) => buildRiot(l, f),
     moto: (l, f) => buildFullface(l, f, "moto"),
     race: (l, f) => buildFullface(l, f, "race"),
@@ -2645,6 +2690,7 @@
     ballistic: { surf: "composite", rough: 0.78, metal: 0.04, bump: 0.009 },
     pasgt:     { surf: "composite", rough: 0.80, metal: 0.04, bump: 0.009 },
     b6b47:     { surf: "twill", rough: 0.90, metal: 0.02, bump: 0.010 },
+    galea:     { surf: null, rough: 0.38, metal: 0.70, bump: 0, envI: 0.95 },
     hardhat:   { surf: null, rough: 0.24, metal: 0.04, bump: 0, envI: 0.95 },
     riot:      { surf: null, rough: 0.28, metal: 0.06, bump: 0, envI: 0.95 },
     moto:      { surf: null, rough: 0.18, metal: 0.08, bump: 0, envI: 1.05 },
@@ -2652,6 +2698,7 @@
     jockey:    { surf: "satin", rough: 0.44, metal: 0.02, bump: 0.003, envI: 0.55 },
   };
   const DEFAULTS = {
+    galea: [0x9aa1a8, 0xb3261e],
     ballcap: [0x22262e], peaked: [0x1b2233, 0x0e0f12], milcap: [0x44503a], fedora: [0x3b3a38, 0x151414], trilby: [0x5a5550, 0x1b1a19],
     cowboy: [0x8a6a44, 0x3a2615], bucket: [0x6b7152], sun: [0xe6d3a3, 0x3a2e24], campaign: [0x8a7752, 0x4a3218], hardhat: [0xe8c020],
     jockey: [0xb3202a, 0xeeeae0], straw: [0xd6bd84, 0x3a2615], trapper: [0x4a3a2a, 0x9a8260], flatcap: [0x4a463e], kerchief: [0x7a2f35], cornrows: [0x17120f],
@@ -2667,7 +2714,7 @@
       case "main": return hwMat(main, sf);
       case "under": return hwMat(shade(main, 0.68), { surf: sf.surf || "twill", rough: Math.min(0.96, sf.rough + 0.08), metal: 0.01, bump: sf.bump || 0.007 });
       case "inside": return hwMat(shade(main, 0.30), sf);                              // (the inside of a hood: no light gets there)
-      case "accent": return hwMat(acc, kind === "cowboy" || kind === "straw" || kind === "campaign" ? { surf: "leather", rough: 0.58, metal: 0.04, bump: 0.006 } : sf);
+      case "accent": return hwMat(acc, kind === "cowboy" || kind === "straw" || kind === "campaign" ? { surf: "leather", rough: 0.58, metal: 0.04, bump: 0.006 } : kind === "galea" ? { surf: "knit", rough: 0.96, metal: 0, bump: 0.02 } : sf);      // (its crest is hair, not iron)
       case "accent2": return visorMat("iridium");                                     // an iridium race visor
       case "trim": return hwMat(kind === "shemagh" ? acc : 0x131518, { surf: "leather", rough: 0.56, metal: 0.04, bump: 0.006 });
       case "hard": return hwMat(0x1a1c20, { surf: null, rough: 0.56, metal: 0.10, bump: 0, envI: 0.65 });
@@ -2878,7 +2925,7 @@
   const BANDED = { accent: 1, trim: 1, metal: 1, lamp: 1 }, SHINY = { peak: 1, hard: 1, smoke: 1, clear: 1, accent2: 1, strap: 1 };
   const _fc = new THREE.Color();
   function banded(entry) {
-    if (entry.isBanded == null) { const G = entry.geos; entry.isBanded = !!G.main && !!G.accent && !Object.keys(G).some((r) => SHINY[r]) && !/^(peaked|milcap|firehat|hardhat)$/.test(entry.kind); }
+    if (entry.isBanded == null) { const G = entry.geos; entry.isBanded = !!G.main && !!G.accent && !Object.keys(G).some((r) => SHINY[r]) && !/^(peaked|milcap|firehat|hardhat|galea)$/.test(entry.kind); }
     return entry.isBanded;
   }
   function fused(entry, opts) {

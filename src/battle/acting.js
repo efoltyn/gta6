@@ -32,7 +32,7 @@
   if (!CBZ || !THREE || !CBZ.battleHuman) return;
   const ACT = CBZ.battleHuman.ACT, SIGN = CBZ.battleHuman.SIGN;
   // what the page adds to the core's acts, read off its aid columns
-  const PATIENT = 40, AIDER = 41, DRAGGED = 42, DRAGGER = 43, SUPINE = 44, HURT = 45, CLING = 46;
+  const PATIENT = 40, AIDER = 41, DRAGGED = 42, DRAGGER = 43, SUPINE = 44, HURT = 45, CLING = 46, LINE = 47;
   const V3 = THREE.Vector3, A1 = new V3(), A2 = new V3(), A3 = new V3(), A4 = new V3(), P1 = new V3(), E1 = new THREE.Euler(), Q1 = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), M1 = new THREE.Matrix4();
   const RANGE = 130;                                       // m: as far as the crowd's own drawing begins (core/lod.js FULL_R and what a zoomed lens adds)
   const clamp = function (v, a, b) { return v < a ? a : v > b ? b : v; };
@@ -793,11 +793,13 @@
 
   /* ============================================================ EVERY FRAME */
   const MS = { t: function () { return 0; }, C: null, ref: null, ghost: null, ground: function () { return 0; }, kit: function () { return "pro"; } };
-  const LIVE = [], FIRST = [], THEN = [], LAST = [];
+  const LIVE = [], FIRST = [], THEN = [], LAST = []; let TURN = 0;
   const set_ = function (L) { const o = {}; L.forEach(function (k) { o[k] = 1; }); return o; };
   const THERE = set_([ACT.rouse, ACT.search, ACT.check, ACT.count, ACT.take, ACT.feed]);      // (only once he has got to where it is done)
   // on his back, or his seat: which way round he lies is ours to say
   const SUP = set_([PATIENT, DRAGGED, SUPINE, HURT, ACT.prop, ACT.tq]);
+  /* A MAN OF THE LINE OF BATTLE (an ancient army, src/battle/legion.js): his shield, his spear, his sword */
+  POSE[LINE] = function (m, ch, R, r, t, T, o, C) { CBZ.warLegion.pose(m, ch, R, C, m.row, m._act.a, STEP, MS.t()); };
   // his posture is not the one tick.js lieOnGround lays along the ground
   const PLUMB = set_([ACT.tq, ACT.prop, ACT.carried, ACT.rest, ACT.drink, ACT.stare, ACT.seated, ACT.kneel, ACT.walk, ACT.yield, ACT.marched, ACT.rouse, ACT.take, ACT.check, ACT.count, ACT.lift, ACT.set, ACT.carry, ACT.search, AIDER, DRAGGER]);
   // sat or knelt on it: his seat and his knees follow the slope, his back does not
@@ -805,7 +807,7 @@
   // both his hands are at something else: no rifle in them
   const HANDS = set_([ACT.tq, ACT.rest, ACT.drink, ACT.stare, ACT.search, ACT.walk, ACT.lift, ACT.carry, ACT.set, AIDER, ACT.feed]);
   // off the ground he gets by way of one knee
-  const LOW = set_([PATIENT, SUPINE, HURT, AIDER, ACT.kneel, ACT.tq, ACT.prop, ACT.rest, ACT.drink, ACT.stare, ACT.seated]), FEET = set_([ACT.walk, ACT.yield, ACT.marched, ACT.count, ACT.cover, ACT.guard]);
+  const LOW = set_([PATIENT, SUPINE, HURT, AIDER, ACT.kneel, ACT.tq, ACT.prop, ACT.rest, ACT.drink, ACT.stare, ACT.seated]), FEET = set_([ACT.walk, ACT.yield, ACT.marched, ACT.count, ACT.cover, ACT.guard, LINE]);
   // posed before whoever has his hands on them
   const PASSIVE = set_([PATIENT, HURT, SUPINE, DRAGGED, ACT.frozen, ACT.kneel, ACT.seated, ACT.prop]);
   // what he is doing, for the page: the core's act, or his side of an aid, or how he lies
@@ -814,7 +816,7 @@
     if (a) return a === ACT.sweep || THERE[a] && !(C.actE[r] > 0) ? 0 : a;
     const p = C.aidOn[r];
     if (p >= 0) return C.drg[r] === 1 ? DRAGGER : C.aidEnd[r] > 0 && C.postT[r] <= 0 ? AIDER : 0;
-    if (C.down[r] !== 1) return 0;
+    if (C.down[r] !== 1) return m && m._leg && !C.down[r] && C.life[r] === 1 ? LINE : 0;
     const b = C.aidBy[r];
     if (b >= 0 && C.aidOn[b] === r) { if (C.drg[b] === 1) return DRAGGED; if (C.aidEnd[b] > 0 && C.postT[b] <= 0) return PATIENT; }
     if (!m || C.spd[r] > 0.05) return 0;
@@ -853,7 +855,7 @@
       if (a === ACT.cover || a === ACT.guard) {
         const p = C.actO[r], o = p >= 0 ? MS.ref(p) || MS.ghost(p) : null;
         if (o && C.supp[r] < 1) { m.tgt = o; m.sees = C.postT[r] <= 0; }
-      } else if (k && k !== ACT.sign) { m.sees = false; m.tgt = null; }
+      } else if (k && k !== ACT.sign && k !== LINE) { m.sees = false; m.tgt = null; }
     },
     // before the animator: its own pose, not ours
     undo: function (m) {
@@ -871,7 +873,7 @@
     late: function (list, dt) {
       const C = MS.C ? MS.C() : null; if (C && !C.act) return;
       const cam = CBZ.camera.position, now = MS.t();
-      FIRST.length = THEN.length = LAST.length = 0; STEP = dt;
+      FIRST.length = THEN.length = LAST.length = 0; STEP = dt; TURN++;
       for (let i = 0; i < list.length; i++) {
         const m = list[i];
         if (!m.puppet && m.char && m.group) { mine(m, cam, now); continue; }
@@ -881,14 +883,17 @@
         const dx = m.pos.x - cam.x, dz = m.pos.z - cam.z, d2 = dx * dx + dz * dz, k = m.group.visible && d2 < RANGE * RANGE && C.life[r] !== 4 ? kindOf(C, r, m) : 0;
         if (k && C.tied[r] === 1 && m._band === undefined && C.hz[r] > 3) band(m, C.hz[r]);
         if (m._cry > 0 && now > m._cry) cry(m, C, r, now);
-        if (!k && !(A && (A.k || A.f < 1 || A.yo))) { m._plumb = false; m._snap = false; continue; }
+        if (!k && !(A && (A.k || A.f < 1 || A.yo))) { m._plumb = false; m._snap = false; if (m._leg) CBZ.warLegion.aside(m, C, r, false); continue; }
         if (!A) { A = fresh(m); if (!A) continue; LIVE.push(m); }
-        A.near = d2 < 34 * 34;
+        A.near = d2 < (k === LINE ? 16 * 16 : 34 * 34);      // (there are sixty of those before the lens: the exact arm for the nearest)
+        if (m._leg && k !== LINE) CBZ.warLegion.aside(m, C, r, !!LOW[k]);
         const o = k === AIDER || k === DRAGGER ? C.aidOn[r] : k === PATIENT || k === DRAGGED ? C.aidBy[r] : k && k < 40 ? C.actO[r] : -1;
         read(A.R.J, A.a); A.has = true;
         const g = m.group, q = A.g; q[0] = g.position.x; q[1] = g.position.y; q[2] = g.position.z; q[3] = g.rotation.x; q[4] = g.rotation.y; q[5] = g.rotation.z; A.go = g.rotation.order;
         if (k !== A.k) change(m, A, k, C, r, now);
         A.o = o;
+        // (a rank farther off is drawn every other frame, half of it at a time)
+        if (k === LINE && A.f >= 1 && A.drawn && d2 > 30 * 30 && (TURN + r & 1)) { write(A.R.J, A.d); continue; }
         // its clock: from when the hands got there (actE set), else from when he began
         A.t = k >= 40 ? now - A.t0 : k ? now - C.actT[r] : 0;
         A.T = k === AIDER ? Math.max(1, C.aidEnd[r] - A.t0) : k === PATIENT ? Math.max(1, C.aidEnd[o] - A.t0) : k && k < 40 && C.actE[r] > 0 ? C.actE[r] - C.actT[r] : 0;
@@ -899,6 +904,7 @@
       for (let i = 0; i < FIRST.length; i++) { draw(FIRST[i], C, dt); up(FIRST[i].char); }
       for (let i = 0; i < THEN.length; i++) draw(THEN[i], C, dt);
       for (let i = 0; i < LAST.length; i++) { const m = LAST[i]; draw(m, C, dt); const b = body(m._act.o); if (b && b._act && b._act.has) { bearerHands(b, m); read(b._act.R.J, b._act.d); } }
+      if (CBZ.warLegion) CBZ.warLegion.cloth(list, cam);
     },
     /* WHAT THE CORE SAID (mass.js massEvents): somebody near the lens has gone down. His
        mate calls it, and he does, for as long as nobody comes. */
@@ -933,17 +939,19 @@
        else there. Its own animator's pose goes back on first, every time (undo's reason). */
     still: function (ch, what, t) {
       const R = R_(ch); if (!R) return false;
+      const line = what.slice(0, 3) === "leg", gait = line ? CBZ.warLegion.pace(what) : what === "march" ? 1.3 : 0;      // (how fast his own animator walks him under it)
       const n = R.J.length * 8, first = t <= 0, go = function (v, dt) { write(R.J, ch._warAnim); CBZ.animChar(ch, v, dt); read(R.J, ch._warAnim); };
       if (!ch._warClean) { ch._warClean = new Float32Array(n); ch._warAnim = new Float32Array(n); read(R.J, ch._warClean); }
-      if (first) { ch._warAnim.set(ch._warClean); ch.surrender = what === "hands"; ch.group.position.set(0, 0, 0); ch.group.rotation.set(0, 0, 0); for (let i = 0; i < 60; i++) go(what === "march" ? 1.3 : 0, 1 / 60); }
-      if (what === "march") {
+      if (first) { ch._warAnim.set(ch._warClean); ch.surrender = what === "hands"; ch.group.position.set(0, 0, 0); ch.group.rotation.set(0, 0, 0); for (let i = 0; i < 60; i++) go(gait, 1 / 60); }
+      if (gait) {
         // (one step of the bake is a sixteenth of a stride, from where the phase is nought)
-        if (first) { const p0 = ch.phase; go(1.3, 1 / 60); ch._warDt = Math.PI * 2 / 16 / Math.max(1e-4, ch.phase - p0) / 60; ch.phase = 0; for (let i = 0; i < 16; i++) go(1.3, ch._warDt); }
-        else go(1.3, ch._warDt);
+        if (first) { const p0 = ch.phase; go(gait, 1 / 60); ch._warDt = Math.PI * 2 / 16 / Math.max(1e-4, ch.phase - p0) / 60; ch.phase = 0; for (let i = 0; i < 16; i++) go(gait, ch._warDt); }
+        else go(gait, ch._warDt);
       } else go(0, 1 / 60);
       const m = { char: ch, group: ch.group, row: 1, _act: null, armed: false, _weaponProp: null, pos: ch.group.position }; fresh(m); m._act.near = true; m._act.k = -1; SLOPE = 0;
       const C = { hz: [0, 7], cap: [1, 0.6], down: [0, 1], post: [0, 0], act: [0, 0], actO: [-1, -1] }, s = Math.sin(t * Math.PI * 2);
-      if (what === "hang") {
+      if (line) CBZ.warLegion.still(m, ch, R, what, t, ch._warAnim);
+      else if (what === "hang") {
         // over somebody's left shoulder: the bearer stands at the origin and faces +Z (POSE carried)
         trunk(ch, R, R.hip, 1.95 + 0.03 * s, 0, 0);
         for (let i = 0; i < 2; i++) { const q = i ? R.rt : R.lf, p = ch.parts[q], f = p.userData.foot; p.rotation.set(0.10 + 0.05 * i + 0.03 * s, 0, (i ? -1 : 1) * 0.05); root(R, p); if (ch.low[q]) ch.low[q].rotation.set(0.50 - 0.08 * i, 0, 0); if (f) f.rotation.set(0.5, 0, 0); }
@@ -957,7 +965,8 @@
       m._act = null;
       return true;
     },
-    pose: POSE,
+    // the tools, for whoever poses a body in a file of his own (src/battle/legion.js)
+    rig: { of: R_, trunk: trunk, leg: leg, grip: grip, touch: touch, loc: loc, up: up, joint: joint, mix: mix, ss: ss, lerp: lerp, clamp: clamp, hash: hash, say: say, snd: snd },
   };
   function fresh(m) {
     const R = R_(m.char); if (!R) return null;
@@ -972,7 +981,7 @@
   function cry(m, C, r, now) {
     m._cry = 0;
     if (C.down[r] !== 1 || C.cap[r] < 0.15 || C.tied[r] === 1 || C.act[r] || (C.aidBy[r] >= 0 && C.aidOn[C.aidBy[r]] === r) || m._cries > 3) return;
-    if (say(m, m._cries === 0 && CRY[C.hz[r]] || (m._cries & 1 ? ["Medic!", "Medic! Over here!"] : ["I'm hit!", "Somebody help me!", "Don't leave me here!"]), 2.2)) m._cries++;
+    if (say(m, m._cries === 0 && CRY[C.hz[r]] || (m._cries & 1 ? (C.anc && C.anc[r] ? ["Brothers! Here!", "Get me up!"] : ["Medic!", "Medic! Over here!"]) : ["I'm hit!", "Somebody help me!", "Don't leave me here!"]), 2.2)) m._cries++;
     m._cry = now + 5 + 6 * hash(r, 20 + m._cries);
   }
   // from one act into the next: from the picture as it stands
@@ -1034,21 +1043,21 @@
     }
     R.model.position.y += up_;
   }
-  /* ONE OF THE PAGE'S OWN (bare hands: no row in the core): the only thing of ours he does is hang on to an animal */
+  /* ONE OF THE PAGE'S OWN (bare hands, or the man you are): what he does of ours is hang on to an animal, or stand in the line of battle */
   function mine(m, cam, now) {
-    const G = m._grab, on_ = !!G && !m.dead && G.b && now - G.t < 0.2 && G.t <= now; let A = m._act;
+    const G = m._grab, hang = !!G && !m.dead && G.b && now - G.t < 0.2 && G.t <= now, line = !hang && m._leg && !m.dead && !m.downed && !m.fled && m.row >= 0 && MS.C, on_ = hang || line; let A = m._act;
     if (!on_ && !A) return;
     const x = m.pos.x - cam.x, z = m.pos.z - cam.z, d2 = x * x + z * z;
     // (thrown off, or down: he is falling, and that is somebody else's)
-    if (m.dead || !on_ && (m.ko > 0 || m._tossed || m._apeHeld || m._apeFlying || m.char.koPose || (m.char.fall && m.char.fall.on)) || d2 > RANGE * RANGE || !m.group.visible) { if (A) W.clear(m, m.dead); return; }
+    if (m.dead || !hang && (m.ko > 0 || m._tossed || m._apeHeld || m._apeFlying || m.char.koPose || (m.char.fall && m.char.fall.on)) || d2 > RANGE * RANGE || !m.group.visible) { if (A) W.clear(m, m.dead); return; }
     if (!A) { A = fresh(m); if (!A) return; LIVE.push(m); }
-    const k = on_ ? CLING : 0;
+    const k = hang ? CLING : line ? LINE : 0;
     if (!k && !A.k && A.f >= 1) { W.clear(m); return; }
     A.near = d2 < 34 * 34; A.o = -1;
     read(A.R.J, A.a); A.has = true;
     const g = m.group, q = A.g; q[3] = g.rotation.x; q[4] = g.rotation.y; q[5] = g.rotation.z; A.go = g.rotation.order;
-    if (k !== A.k) { change(m, A, k, null, m.i, now); A.T0 = 0.35; if (k) A.flat = G.down; }
-    else if (k && G.down !== A.flat) { A.flat = G.down; if (A.drawn) { A.p.set(A.d); A.f = 0; A.T0 = 0.4; A.via = 0; } }      // (over it goes, and him with it: down onto his knees on it, or up off them)
+    if (k !== A.k) { change(m, A, k, null, m.i, now); A.T0 = 0.35; if (hang) A.flat = G.down; }
+    else if (hang && G.down !== A.flat) { A.flat = G.down; if (A.drawn) { A.p.set(A.d); A.f = 0; A.T0 = 0.4; A.via = 0; } }      // (over it goes, and him with it: down onto his knees on it, or up off them)
     A.t = k ? now - A.t0 : 0; A.T = 0;
     THEN.push(m);
   }

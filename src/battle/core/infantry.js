@@ -3813,7 +3813,10 @@
         BK.mode[b] = BM.rout; BK.modeT[b] = I.simT;
         for (let q = 0; q < F_ * R_; q++) {
           const r = BK.mem[base + q];
-          if (r >= 0 && G.life[r] === LIFE.alive && !G.down[r]) { G.life[r] = LIFE.routed; G.eng[r] = 0; G.stc[r] = STC.rout; ev(EV.rout, r, -1, 0); }
+          if (r < 0 || G.life[r] !== LIFE.alive || G.down[r]) continue;
+          G.life[r] = LIFE.routed; G.eng[r] = 0; G.stc[r] = STC.rout; ev(EV.rout, r, -1, 0);
+          // (ten kilos of shield is the first thing a man who runs lets go of)
+          if (G.shd[r]) { G.shd[r] = 0; ev(EV.shield, r, -1, 0); }
         }
         return;
       }
@@ -3919,6 +3922,10 @@
         BK.cz[b] += BK.fz[b] * s * dt + BK.pz[b] * Math.min(1, 0.8 * dt);
       }
     }
+    /* WHOM A SWORD REACHES: a man, and an animal (an elephant's flank is a long way
+       out from its middle); a hull it does not. */
+    function flesh(o) { const e = G.ext[o]; return !e || e === EXT.man || e === EXT.beast; }
+    function girth(o) { return G.ext[o] === EXT.beast ? Math.max(0, G.extW[o] * 0.32 - 0.2) : 0; }
     /* A MAN OF THE LINE THINKS: whom to fight at his front, his spear. */
     function ancThink(r) {
       if (G.down[r]) { G.eng[r] = 0; downThink(r); return; }
@@ -3933,12 +3940,12 @@
         const hx = b >= 0 ? BK.fx[b] : Math.sin(G.heading[r]), hz = b >= 0 ? BK.fz[b] : Math.cos(G.heading[r]);
         const rank = G.brk[r];
         const R = rank === 0 ? 3.2 : 2.2;
-        forDiscB(x, z, R, function (o) {
-          if (G.side[o] === sd || !alive(o) || (G.ext[o] && G.ext[o] !== EXT.man)) return;
-          const ox = G.x[o] - x, oz = G.z[o] - z, d2 = ox * ox + oz * oz;
-          if (d2 > R * R) return;
+        forDiscB(x, z, R + 1.6, function (o) {
+          if (G.side[o] === sd || !alive(o) || !flesh(o)) return;
+          const ox = G.x[o] - x, oz = G.z[o] - z, dd = Math.max(0.01, Math.sqrt(ox * ox + oz * oz) - girth(o)), d2 = dd * dd;
+          if (dd > R) return;
           // in front of him (or anywhere, if he is in among them)
-          const dd = Math.sqrt(d2) || 0.01, fwd = (ox * hx + oz * hz) / dd;
+          const fwd = (ox * hx + oz * hz) / (dd + girth(o));
           let s = d2 * (fwd > 0.2 ? 1 : 2.5) * (G.down[o] ? 6 : 1);
           if (s < best) { best = s; e = o; }
         });
@@ -3969,7 +3976,7 @@
       if (G.thrT[r] > 0 && I.simT >= G.thrT[r] && G.thrT[r] > I.simT - dt - 1e-6 && G.pil[r] > 0) throwPilum(r, t);
       const tg = G.tgt[r];
       if (tg < 0 || !G.eng[r] || !alive(tg)) return;
-      const dx = G.x[tg] - G.x[r], dz = G.z[tg] - G.z[r], d = Math.sqrt(dx * dx + dz * dz);
+      const dx = G.x[tg] - G.x[r], dz = G.z[tg] - G.z[r], d = Math.sqrt(dx * dx + dz * dz) - girth(tg);
       if (d > t.M.reach + 0.62 || G.swT[r] > 0) return;
       blow(r, tg, t.M, t.A.skill, t.A.strikeT);
     }
@@ -4254,9 +4261,9 @@
         }
       }
       I.led.blowsIn = (I.led.blowsIn || 0) + 1;
+      // a body of the host's own (you, a man with his fists, an animal): how it went is the core's word, what it did to him the host's
+      if (G.ext[b]) { const u = rnd(); ev(EV.strike, a, b, u < 0.2 ? 0.5 : M.blunt && !low && u > 0.68 ? (flT[b] = I.simT + 2, 2) : 1); return; }
       if (G.down[b]) { woundAt(b, 1, M, a, 1); ev(EV.strike, a, b, 1); return; }
-      // a body of the host's own (you, a man with his fists): how it went is the core's word, what it did to him the host's
-      if (G.ext[b] && !G.anc[b]) { const u = rnd(); ev(EV.strike, a, b, u < 0.2 ? 0.5 : M.blunt && !low && u > 0.68 ? (flT[b] = I.simT + 2, 2) : 1); return; }
       const z = thrustZone(M);
       if (pointStopped(b, z, M.pen, false)) { G.stress[b] += 0.05; if (M.blunt) G.supp[b] += 0.5; ev(EV.strike, a, b, 0.5); return; }
       woundAt(b, z, M, a, 1);
@@ -4332,19 +4339,31 @@
       I.led.pila = (I.led.pila || 0) + 1;
       ev(EV.throw, r, e, heavy);
     }
+    // thrown by a man who is not the core's just now (you): from his hand, the way he threw it
+    I.strike = function (r, b) { const t = T_(r); if (t.anc && b >= 0 && alive(b)) blow(r, b, t.M, Math.min(1, t.A.skill + 0.15), t.A.strikeT); };      // (his sword, on whoever is in front of him)
+    I.hurl = function (r, x, y, z, vx, vy, vz) {
+      if (!(G.pil[r] > 0)) return false;
+      G.pil[r]--;
+      if ((nJ + 1) * JF > JV.length) { const g2 = new F(JV.length * 2); g2.set(JV); JV = g2; }
+      const q = nJ++ * JF;
+      JV[q] = x; JV[q + 1] = y; JV[q + 2] = z; JV[q + 3] = vx; JV[q + 4] = vy; JV[q + 5] = vz;
+      JV[q + 6] = r; JV[q + 7] = G.side[r]; JV[q + 8] = G.pil[r] > 0 ? 1 : 0; JV[q + 9] = I.simT;
+      return true;
+    };
     // the closest the segment p0->p1 comes to the vertical axis of man b, over his height
     const _ph = { hit: -1, y: 0, s: 0 };
     let _jx0 = 0, _jy0 = 0, _jz0 = 0, _jx1 = 0, _jy1 = 0, _jz1 = 0, _jside = 0, _jby = -1;
     function visitPil(o) {
       if (o === _jby || G.side[o] === _jside || !alive(o)) return;
-      if (G.ext[o] && G.ext[o] !== EXT.man) return;
+      if (!flesh(o)) return;
       const sx = _jx1 - _jx0, sz = _jz1 - _jz0, L2 = sx * sx + sz * sz || 1e-6;
       let s = ((G.x[o] - _jx0) * sx + (G.z[o] - _jz0) * sz) / L2;
       s = s < 0 ? 0 : s > 1 ? 1 : s;
       const px = _jx0 + sx * s - G.x[o], pz = _jz0 + sz * s - G.z[o];
-      if (px * px + pz * pz > 0.27 * 0.27) return;
+      const wide = 0.27 + girth(o);
+      if (px * px + pz * pz > wide * wide) return;
       const y = _jy0 + (_jy1 - _jy0) * s - G.y[o];
-      const top = G.down[o] ? 0.35 : G.post[o] === POST.prone ? 0.35 : G.post[o] === POST.kneel ? 1.2 : 1.8;
+      const top = G.ext[o] === EXT.beast ? G.extH[o] : G.down[o] ? 0.35 : G.post[o] === POST.prone ? 0.35 : G.post[o] === POST.kneel ? 1.2 : 1.8;
       if (y < 0.02 || y > top) return;
       if (_ph.hit < 0 || s < _ph.s) { _ph.hit = o; _ph.y = y; _ph.s = s; }
     }
@@ -4397,6 +4416,8 @@
           return;
         }
       }
+      // one of the host's (you, a man with his fists, an animal): it went in, and the host says what that does
+      if (G.ext[b]) { ev(EV.strike, by, b, 3); stick(G.x[b], G.y[b] + y, G.z[b], dx, dy, dz, 1); return; }
       // the man: where it strikes him, and what he wears there
       const top = G.post[b] === POST.kneel ? 1.2 : G.post[b] === POST.prone || G.down[b] ? 0.35 : 1.8;
       const u = y / top;
@@ -4435,7 +4456,7 @@
         if (eng) {
           // into reach of his man, no further than a couple of strides off his place
           const tg = G.tgt[r], tx = G.x[tg] - G.x[r], tz = G.z[tg] - G.z[r], td = Math.sqrt(tx * tx + tz * tz) || 0.01;
-          const stand = T_(r).M.reach + 0.42;
+          const stand = T_(r).M.reach + 0.42 + girth(tg);
           let ex = G.x[tg] - tx / td * stand, ez = G.z[tg] - tz / td * stand;
           const ox = ex - gx, oz = ez - gz, ol = Math.sqrt(ox * ox + oz * oz);
           const lim = G.brk[r] === 0 ? 2.8 : 1.6;
@@ -4462,7 +4483,8 @@
         forCells(px, pz, 0.75, ++hbStamp, function (o) {
           if (o === r || G.side[o] === sd || !alive(o) || G.down[o]) return false;
           const ox = G.x[o] - px, oz = G.z[o] - pz;
-          if (ox * ox + oz * oz < 0.62 * 0.62 && ox * nx + oz * nz > -0.1) { blocked = true; return true; }
+          const near = 0.62 + girth(o);
+          if (ox * ox + oz * oz < near * near && ox * nx + oz * nz > -0.1) { blocked = true; return true; }
           return false;
         });
         if (blocked) { st = 0; }
