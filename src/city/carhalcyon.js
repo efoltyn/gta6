@@ -270,7 +270,7 @@
     spec: function (S, b) {
       S.sculpt = sculpt; S.sweep = sweep; S.soft = S.round = true; S.openNose = S.openTail2 = true; S.hoodXk = 0.78; S.hoodLip = 0.60; S.trackHalf = 0.800; S.sillPaint = true; S.wipers = false; void b;
       S.hoodKeys = [[1.20, 0.888], [1.70, 0.848], [2.10, 0.762], [2.35, 0.640], [2.52, 0.512], [2.61, 0.412]]; S.beltKeys = [[0.10, 0.902], [-0.80, 0.900], [-1.30, 0.872], [-1.70, 0.805]]; S.deckKeys = [[-2.45, 0.505]];
-      for (const d of S.doors) d.coach = true; S.holes = [GRILLE, { b0: 8, b1: 12, z0: -S.L / 2, z1: S.backGlassR }]; S.extraStations = phone ? [-2.50, -2.35, -1.45, -0.2, 0.9, 2.25, 2.40, 2.50] : [-2.58, -2.50, -2.40, -2.28, -2.05, -1.90, -1.75, -1.60, -1.44, -1.28, -0.94, -0.30, 0.0, 0.26, 0.66, 0.80, 0.96, 1.16, 1.40, 1.65, 1.90, 2.20, 2.29, 2.37, 2.44, 2.50, 2.55, 2.625];
+      for (const d of S.doors) d.coach = true; S.holes = [GRILLE, { b0: 8, b1: 12, z0: -S.L / 2, z1: S.backGlassR }]; S.extraStations = phone ? [-2.50, -2.35, -1.45, -0.2, 0.9, 2.25, 2.40, 2.50] : [-2.58, -2.50, -2.40, -2.28, -2.05, -1.90, -1.75, -1.60, -1.44, -1.28, -0.94, -0.30, -0.19, -0.09, 0.0, 0.10, 0.26, 0.66, 0.80, 0.96, 1.16, 1.40, 1.65, 1.90, 2.20, 2.29, 2.37, 2.44, 2.50, 2.55, 2.625];
     },
     dress: function (root, S, loft, M) {
       const C = mats(M.trim), sec = loft.section, B = new Bench(); nose(B, S, sec, M, C); wings(B, S, sec, M, C); hull(B, S, sec, M, C); tail(B, S, sec, M, C); A.bulkhead(B, S, sec, M.paint, 0.130); B.hang(root);
