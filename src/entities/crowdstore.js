@@ -732,7 +732,27 @@
   // ---------------------------------------------------------------- THE HAND-OVER: a struck row becomes a real body
   /* comeBack(r, done): the row's own body goes back to the crowd in plain view. The crowd's form of him comes in over it first,
      and done() takes the body away when that is through. */
-  function comeBack(r, done) { S.hide[r] = 0; S.soft[r] = CLOCK + 0.5; const C = CBZ.crowdGPU; if (C && C.linger) C.linger(done); else done(); }
+  function comeBack(r, done, ped) {
+    S.hide[r] = 0; S.soft[r] = CLOCK + 0.5; const C = CBZ.crowdGPU; if (!C || !C.linger) { done(); return; }
+    const q = ped ? { r: r, ped: ped } : null; if (q) leaving.push(q);
+    C.linger(function () { const i = q ? leaving.indexOf(q) : -1; if (i >= 0) leaving.splice(i, 1); done(); });
+  }
+  /* ONE MAN, ONE PLACE: until his body is taken away it stands where the crowd's form of him is drawn. Left to its own brain
+     it finished its old errand while he walked on, and he came apart in two. */
+  const leaving = [];
+  if (CBZ.onAlways) CBZ.onAlways(94.9, function () {
+    const C = CBZ.crowdGPU, now = C && C.time ? C.time() : CLOCK;
+    for (let i = 0; i < leaving.length; i++) {
+      const r = leaving[i].r, ped = leaving[i].ped, G = GROUPS[S.grp[r]];
+      if (!G || S.life[r] !== ALIVE || S.hide[r] || ped.dead || ped.ko > 0 || !ped.group) { leaving.splice(i--, 1); continue; }
+      mw(G); toWorld(G, r);
+      const age = S.posT[r] > 0 ? Math.min(0.6, Math.max(0, now - S.posT[r])) : 0, dx = S.wx[r] - ped.pos.x + S.vx[r] * age, dz = S.wz[r] - ped.pos.z + S.vz[r] * age;
+      if (Math.abs(dx) + Math.abs(dz) > 3) continue;
+      ped.pos.x += dx; ped.pos.z += dz;
+      if (ped.group.position !== ped.pos) { ped.group.position.x = ped.pos.x; ped.group.position.z = ped.pos.z; }
+      if (!G.m) ped.group.rotation.y = S.yaw[r] + S.turn[r] * Math.min(0.15, age);
+    }
+  });
   /* realize(r, why) -> ped | null. The owner's promote(r) builds the full rig
      for this person NOW (mob.js frees a slot from the farthest non-front rig
      when its budget is full), so the hit that follows lands on a body that
@@ -1848,23 +1868,15 @@
   }
 
   // ---------------------------------------------------------------- the frame
-  let _beatLag = false;
   function frame(dt) {
     /* On a phone this works on the crowd's beat (crowdgpu.js), the frame its walkers step: one frame in three
        to six, on the time that has really passed. (One step in three from the loop gives
        it and streetlife.js different frames, and never more than 0.15 s: people were cut a frame or two late.) */
     const CG = CBZ.crowdGPU;
-    if (CG && CG.time) {
-      if (CBZ.game && CBZ.game.mode === "city" && !CBZ.cardUp) {
-        if (CG.beat() && !_beatLag) { _beatLag = true; return; }      // (under eleven frames a second every frame is a beat: then every other one steps)
-        if (!_beatLag) return;
-        _beatLag = false;
-      } else {
-        _beatLag = false;
-        if (!CG.beat() && CBZ.game && CBZ.game.mode === "city") return;
-      }
-      dt = Math.min(0.5, Math.max(0, CG.time() - CLOCK)); CLOCK = CG.time();
-    }
+    /* THE SAME FRAME, never the one after: streetlife.js steps its walkers on the beat and cutAll() asks for the beat. Run a
+       frame late, no walker was cut again until the camera had gone eight metres: the card carried each one 0.6 s on and left
+       him standing, beside his own body when he had become real. Two of everybody (Dec 26 2026). */
+    if (CG && CG.time) { if (DEVICE === "phone" && !CG.beat() && CBZ.game && CBZ.game.mode === "city") return; dt = Math.min(0.5, Math.max(0, CG.time() - CLOCK)); CLOCK = CG.time(); }
     else { dt = Math.min(0.25, Math.max(0, dt || 0)); CLOCK += dt; }
     hashAge += dt; _gore.n = 0;
     if (!live && !EVENTS.length && !_nukeQ.length) return;

@@ -4188,7 +4188,7 @@
     lcFrame(true);
     try { stepFrame(dt); } finally { lcFrame(false); }
   }
-  let _liveCursor = 0;
+  let _liveCursor = 0, liveT = 0;
   function stepFrame(dt) {
     if (!(dt > 0)) return;
     dt = Math.min(dt, 0.05);
@@ -4197,18 +4197,21 @@
     const frameT0 = (live.length || dirtyQ.length) ? performance.now() : 0;
     if (live.length) {
       const mpAct = !!(CBZ.net && CBZ.net.active);
-      const sub = dt > 0.025 ? 2 : 1, h = dt / sub;
       const t0 = frameT0, budget = PHONE ? 1.2 : (mpAct ? 2.0 : 3.0);
       if (_liveCursor < 0 || _liveCursor >= live.length) _liveCursor = live.length - 1;
       let i = _liveCursor;
       const todo = live.length;
+      // a piece the budget did not reach is owed its time, and falls it when its turn comes: never in slow motion
+      liveT += dt;
       for (let done = 0; done < todo && live.length; done++) {
         if (done > 0 && (done & 7) === 0 && (performance.now() - t0) >= budget) { _liveCursor = i; break; }
         if (i < 0 || i >= live.length) i = live.length - 1;
         const b = live[i];
         if (!b) break;
+        const own = Math.min(0.1, Math.max(dt, liveT - (b._at != null ? b._at : liveT - dt))), sub = Math.max(1, Math.ceil(own / 0.0251)), h = own / sub;
+        b._at = liveT;
         let r = 0;
-        if (b.asleep) r = tickAsleep(b, dt);
+        if (b.asleep) r = tickAsleep(b, own);
         else {
           for (let s = 0; s < sub && !r; s++) r = stepBody(b, h);
           if (r === 3) { sleepBody(b); r = 0; }
