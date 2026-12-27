@@ -322,7 +322,7 @@
     return _seam[v];
   }
   function record(K, L, shade, far) {
-    const B = base(), U = K.U, f = K.form, st = shade & 7, grown = shade >> 3 & 3, top = shade >> 5 & 3, tone = 0.14 / 3 * (shade >> 7), hard = st === 2 || st === 3 || st === 6, hood = st === 3, scar = st === 5 || st === 6, lined = Math.max(st === 4 ? 0.8 : 0, K.years > 1 ? 0.84 : K.years ? (K.fem ? 0.22 : 0.36) : 0), R = new Uint8Array(L.src.length * 4), done = new Map();
+    const B = base(), U = K.U, f = K.form, st = shade & 7, grown = shade >> 3 & 3, top = shade >> 5 & 7, tone = 0.14 / 3 * (shade >> 8), hard = st === 2 || st === 3 || st === 6, hood = st === 3, scar = st === 5 || st === 6, lined = Math.max(st === 4 ? 0.8 : 0, K.years > 1 ? 0.84 : K.years ? (K.fem ? 0.22 : 0.36) : 0), R = new Uint8Array(L.src.length * 4), done = new Map();
     const [ex, ey] = [M0[N * 3], M0[N * 3 + 1]], man = f === "m", stub = man ? (grown > 1 ? 0.95 : grown ? 0.72 : st === 1 ? 0.42 : st === 0 || st >= 4 ? 0.10 : 0.42) : 0, by = (t) => Math.max(0, Math.min(255, Math.round(255 * t))), spots = K.years < 2 && K.seed < 61 && { white: 5, easteuro: 6, mixed: 7 }[K.her] ? (K.seed % { white: 5, easteuro: 6, mixed: 7 }[K.her] === 0 ? 0.6 + 0.4 * (K.seed & 1) : 0) : 0;
     for (let i = 0; i < L.src.length; i++) {
       const F = L.src[i], v = L.half[F], side = F === v ? 1 : -1, q = scar ? F : v, had = done.get(q); if (had != null) { for (let a = 0; a < 4; a++) R[i * 4 + a] = R[had * 4 + a]; continue; } done.set(q, i);
@@ -581,6 +581,13 @@
      each of CARRY, so a beard hangs on the jaw it grows on. g: in head units, y up from the chin. form "+m": it was cut on the widest head of the
      form (a hat). loose: what stands more than 8 mm off the skin follows it less, and what is that much farther out not at all (a brim). */
   const CARRY = DO.slice(AT.smile - 3), _und = {};
+  // the box and the ball round a shape, `more` wider for what it moves by (three.js walks every corner of every moving part of it, twice)
+  function bounds(G, more) {
+    const P = G.attributes.position.array, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9], m = more || 0; let r = 0;
+    for (let i = 0; i < P.length; i += 3) for (let k = 0; k < 3; k++) { const v = P[i + k]; if (v < lo[k]) lo[k] = v; if (v > hi[k]) hi[k] = v; }
+    const x = (lo[0] + hi[0]) / 2, y = (lo[1] + hi[1]) / 2, z = (lo[2] + hi[2]) / 2; for (let i = 0; i < P.length; i += 3) { const a = P[i] - x, b = P[i + 1] - y, c = P[i + 2] - z, q = a * a + b * b + c * c; if (q > r) r = q; }
+    G.boundingBox = new THREE.Box3(new THREE.Vector3(lo[0] - m, lo[1] - m, lo[2] - m), new THREE.Vector3(hi[0] + m, hi[1] + m, hi[2] + m)); G.boundingSphere = new THREE.Sphere(new THREE.Vector3(x, y, z), Math.sqrt(r) + m); return G;
+  }
   function underOf(form) {                                                 // which of the near head's triangles lies out in a direction
     if (_und[form]) return _und[form]; const n = 64, T = TRI[0], P = FORM[form], G = [0, 1].map(() => new Int16Array(n * n).fill(-1)), Z = [0, 1].map(() => new Float32Array(n * n));      // [front half, side] by (azimuth, height)
     const ang = (x, y, z) => { const h = Math.hypot(x, z); return [Math.atan2(x, z) / Math.PI, Math.atan2(y, h) / Math.PI + 0.5]; };
@@ -596,10 +603,10 @@
     const D0 = new Float32Array(E.length); for (let i = 0; i < D0.length; i++) D0[i] = E[i] - F[i]; const A = go(D0, K.U); for (let i = 0; i < n; i++) { P[i * 3] = p.getX(i) + A[i * 3]; P[i * 3 + 1] = p.getY(i) + A[i * 3 + 1]; P[i * 3 + 2] = p.getZ(i) + A[i * 3 + 2]; }
     const G = new THREE.BufferGeometry(); for (const k in g.attributes) if (k !== "position") G.setAttribute(k, g.attributes[k]); G.setAttribute("position", attr(P, 3)); G.setIndex(g.index); G.userData = Object.assign({}, g.userData);
     if (alive) { G.morphTargetsRelative = true; G.morphAttributes.position = CARRY.map((k) => { const q = change(k), D1 = new Float32Array(E.length); for (let j = 0; j < q.idx.length; j++) { const v = q.idx[j]; if (v >= N) continue; const l = L[v] * 3, o = v * 3; D1[l] = -q.d[j * 3]; D1[l + 1] = q.d[j * 3 + 1]; D1[l + 2] = q.d[j * 3 + 2]; D1[o] = MID[v] ? 0 : q.d[j * 3]; D1[o + 1] = q.d[j * 3 + 1]; D1[o + 2] = q.d[j * 3 + 2]; } return attr(go(D1, K.U), 3); }); }
-    G.computeBoundingBox(); G.computeBoundingSphere(); if (alive) G.boundingSphere.radius += 0.08; return G;
+    return bounds(G, alive ? 0.08 : 0);
   }
   // the jaw open by w (1 all the way): what hangs on it, as a matrix in the head's units
   function jawTurn(m, K, w) { const [y0, z0, a0] = D.jaw, a = a0 * w, c = Math.cos(a), s = Math.sin(a), Uy = K.U[1], Uz = K.U[2], dy = y0 / Uy - 0.30, dz = z0 / Uz; m.set(1, 0, 0, 0, 0, c, -s * Uz / Uy, dy - c * dy + s * Uz / Uy * dz, 0, s * Uy / Uz, c, dz - s * Uy / Uz * dy - c * dz, 0, 0, 0, 1); return m; }
 
-  CBZ.faces = { lidRest, DOWN, widest, carry, CARRY, crowdEyes, eyesAt, teethZ, painted, solid, level, record, hooks, head, brows, lashes, hairs, eyeball, ballAt, eyeCanvas, teeth, jawTurn, moves, pins, onPin, lidEdge, EYE_MAP, IRIS, D, N, COUNT, KIND, FORM, HER: HID, idOf, partsOf, midOf, farOf, solve, layout, whole, normals, corners, lidWays, wayOf, change, DO, AT, under, bytes, M0, SHUT, MID, dice, gs, sm, cl, lerp };
+  CBZ.faces = { lidRest, DOWN, widest, bounds, carry, CARRY, crowdEyes, eyesAt, teethZ, painted, solid, level, record, hooks, head, brows, lashes, hairs, eyeball, ballAt, eyeCanvas, teeth, jawTurn, moves, pins, onPin, lidEdge, EYE_MAP, IRIS, D, N, COUNT, KIND, FORM, HER: HID, idOf, partsOf, midOf, farOf, solve, layout, whole, normals, corners, lidWays, wayOf, change, DO, AT, under, bytes, M0, SHUT, MID, dice, gs, sm, cl, lerp };
 })();

@@ -207,7 +207,7 @@ export function draw(THREE, scene, cam, o) {
             }
             if (cutHair && m.mat._cbzHair && m.fx) {
               const s2 = 1 - pu - pv, A = m.fx.array, at = (j) => (pu * A[a * 4 + j] + pv * A[b * 4 + j] + s2 * A[c * 4 + j]) / 255, e = at(1);
-              if (e > 0.02 && cutHair(e, at(2), [0, 1, 2].map((j) => pu * m.O[a * 3 + j] + pv * m.O[b * 3 + j] + s2 * m.O[c * 3 + j]))) continue;
+              if (e > 0.02 && cutHair(e, [pu * m.uv.getX(a) + pv * m.uv.getX(b) + s2 * m.uv.getX(c), pu * m.uv.getY(a) + pv * m.uv.getY(b) + s2 * m.uv.getY(c)], Math.hypot(at(2) * 2 - 1, (at(3) * 255 - 128) / 63))) continue;
             }
             id[k] = mi * 2097152 + t / 3 + 1; b1[k] = pu; b2[k] = pv;
           }
@@ -252,14 +252,14 @@ export function draw(THREE, scene, cam, o) {
       const mi = Math.floor((q - 1) / 2097152), t = ((q - 1) % 2097152) * 3, m = M[mi], a = m.I[t], b = m.I[t + 1], cc = m.I[t + 2], u = b1[k], v = b2[k], s = 1 - u - v;
       const ip = (A, j) => u * A[a * 3 + j] + v * A[b * 3 + j] + s * A[cc * 3 + j];
       let N = nrm([ip(m.N, 0), ip(m.N, 1), ip(m.N, 2)]); const P = [ip(m.W, 0), ip(m.W, 1), ip(m.W, 2)], V = nrm(sub(cam.pos, P));
-      if (m.ds && dot(N, V) < 0) N = N.map((x) => -x);
+      if (m.ds && dot(N, V) < 0 && !m.mat._cbzHair) N = N.map((x) => -x);
       let col = m.col.slice();
       if (m.img) { const T = tex(m, u * m.uv.getX(a) + v * m.uv.getX(b) + s * m.uv.getX(cc), u * m.uv.getY(a) + v * m.uv.getY(b) + s * m.uv.getY(cc)); for (let j = 0; j < 3; j++) col[j] *= T[j]; }
       if (m.vc) { const g = (i, j) => (j === 0 ? m.vc.getX(i) : j === 1 ? m.vc.getY(i) : m.vc.getZ(i)); for (let j = 0; j < 3; j++) col[j] *= u * g(a, j) + v * g(b, j) + s * g(cc, j); }
       let sheen = 1;
       if (DET && (m.look || m.clay)) {
         const fx = m.fx ? [0, 1, 2, 3].map((j) => { const g = (i) => m.fx.array[i * m.fx.itemSize + j] / (m.fx.normalized ? 255 : 1); return u * g(a) + v * g(b) + s * g(cc); }) : [0, 0, 0, 0];
-        const O = [ip(m.O, 0), ip(m.O, 1), ip(m.O, 2)], r = DET({ col, fx, O, N, V, axes: m.axes, hair: !!m.mat._cbzHair, up: Up, toCam: F.map((x) => -x) });
+        const O = [ip(m.O, 0), ip(m.O, 1), ip(m.O, 2)], r = DET({ col, fx, O, N, V, axes: m.axes, hair: !!m.mat._cbzHair, uv: m.uv ? [u * m.uv.getX(a) + v * m.uv.getX(b) + s * m.uv.getX(cc), u * m.uv.getY(a) + v * m.uv.getY(b) + s * m.uv.getY(cc)] : null, up: Up, toCam: F.map((x) => -x) });
         col = r.col; if (r.N) N = r.N; sheen = r.rim || 1;
       }
       if (m.look || m.clay) col = col.map(look);

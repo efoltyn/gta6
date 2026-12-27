@@ -1910,28 +1910,28 @@
   const OCC_HAIRS = [0x161413, 0x2a1d16, 0x4a3121, 0x64432c, 0x8b6e47, 0xb59663, 0x6a301d, 0x8a857d];
   // 24 distinct grounded civilian commuter profiles (13 male, 11 female)
   const OCC_CIV_PROFILES = [
-    { f: "m", sk: 0, hr: 1, hs: "short", br: null,        out: "blazer",  c1: 0x2c323b, c2: 0xe6e8ec, tie: 0x7a242b, pn: 0x22262e, sh: "aviator" },
-    { f: "f", sk: 1, hr: 2, hs: "bob",   br: null,        out: "jacket",  c1: 0x9b7956, c2: 0x1e2126, tie: 0,        pn: 0x262930 },
-    { f: "m", sk: 5, hr: 0, hs: "buzz",  br: "goatee",    out: "jacket",  c1: 0x1e2024, c2: 0xbec3ca, tie: 0,        pn: 0x263242, sh: "wayfarer" },
-    { f: "f", sk: 3, hr: 0, hs: "pony",  br: null,        out: "collar",  c1: 0x2d4a6b, c2: 0xe8eaee, tie: 0,        pn: 0x242933 },
-    { f: "m", sk: 2, hr: 3, hs: "crop",  br: null,        out: "hoodie",  c1: 0x6b282e, c2: 0x542025, tie: 0,        pn: 0x2a2f38 },
-    { f: "f", sk: 6, hr: 0, hs: "locs",  br: null,        out: "blazer",  c1: 0xcfc4b2, c2: 0x1f2228, tie: 0,        pn: 0x23252a, sh: "wayfarer" },
+    { f: "m", sk: 0, hr: 1, hs: "swept", br: null,        out: "blazer",  c1: 0x2c323b, c2: 0xe6e8ec, tie: 0x7a242b, pn: 0x22262e, sh: "aviator" },
+    { f: "f", sk: 1, hr: 2, hs: "waves", br: null,        out: "jacket",  c1: 0x9b7956, c2: 0x1e2126, tie: 0,        pn: 0x262930 },
+    { f: "m", sk: 5, hr: 0, hs: "fade",  br: "goatee",    out: "jacket",  c1: 0x1e2024, c2: 0xbec3ca, tie: 0,        pn: 0x263242, sh: "wayfarer" },
+    { f: "f", sk: 3, hr: 0, hs: "straight", br: null,        out: "collar",  c1: 0x2d4a6b, c2: 0xe8eaee, tie: 0,        pn: 0x242933 },
+    { f: "m", sk: 2, hr: 3, hs: "messy", br: null,        out: "hoodie",  c1: 0x6b282e, c2: 0x542025, tie: 0,        pn: 0x2a2f38 },
+    { f: "f", sk: 6, hr: 0, hs: "braids", br: null,        out: "blazer",  c1: 0xcfc4b2, c2: 0x1f2228, tie: 0,        pn: 0x23252a, sh: "wayfarer" },
     { f: "m", sk: 4, hr: 0, hs: "curly", br: "full",      out: "jacket",  c1: 0x3b4d3b, c2: 0xdedbd4, tie: 0,        pn: 0x2d2b28, hat: "ballcap", hc: 0x263128 },
     { f: "f", sk: 0, hr: 5, hs: "long",  br: null,        out: "sweater", c1: 0x5c7564, c2: 0xe6e4de, tie: 0,        pn: 0x2f3b4c },
-    { f: "m", sk: 1, hr: 7, hs: "short", br: "moustache", out: "blazer",  c1: 0x243044, c2: 0xd4e0ee, tie: 0x1d2b44, pn: 0x1d2432 },
-    { f: "f", sk: 4, hr: 1, hs: "bun",   br: null,        out: "jacket",  c1: 0x56354d, c2: 0xe5dfd9, tie: 0,        pn: 0x242329, sh: "aviator" },
+    { f: "m", sk: 1, hr: 7, hs: "slick", br: "moustache", out: "blazer",  c1: 0x243044, c2: 0xd4e0ee, tie: 0x1d2b44, pn: 0x1d2432 },
+    { f: "f", sk: 4, hr: 1, hs: "lowbun", br: null,        out: "jacket",  c1: 0x56354d, c2: 0xe5dfd9, tie: 0,        pn: 0x242329, sh: "aviator" },
     { f: "m", sk: 6, hr: 0, hs: "buzz",  br: null,        out: "collar",  c1: 0x3f4c5c, c2: 0x2d3744, tie: 0,        pn: 0x292d33 },
-    { f: "f", sk: 2, hr: 6, hs: "curly", br: null,        out: "blazer",  c1: 0x2d3036, c2: 0xa4543d, tie: 0,        pn: 0x24262b },
+    { f: "f", sk: 2, hr: 6, hs: "curls", br: null,        out: "blazer",  c1: 0x2d3036, c2: 0xa4543d, tie: 0,        pn: 0x24262b },
     { f: "m", sk: 0, hr: 4, hs: "short", br: "full",      out: "jacket",  c1: 0x364d6b, c2: 0xe4e2dc, tie: 0,        pn: 0x2d333c, hat: "beanie", hc: 0x383c42 },
     { f: "f", sk: 5, hr: 0, hs: "afro",  br: null,        out: "collar",  c1: 0x8e6b3e, c2: 0x765731, tie: 0,        pn: 0x292c34 },
-    { f: "m", sk: 3, hr: 1, hs: "crop",  br: "goatee",    out: "tee",     c1: 0x38424d, c2: 0x2c343d, tie: 0,        pn: 0x28323e, sh: "wayfarer" },
+    { f: "m", sk: 3, hr: 1, hs: "receding", br: "goatee",    out: "tee",     c1: 0x38424d, c2: 0x2c343d, tie: 0,        pn: 0x28323e, sh: "wayfarer" },
     { f: "f", sk: 1, hr: 4, hs: "bob",   br: null,        out: "sweater", c1: 0x23262c, c2: 0x1c1e24, tie: 0,        pn: 0x2f3542, sh: "aviator" },
-    { f: "m", sk: 7, hr: 0, hs: "locs",  br: null,        out: "hoodie",  c1: 0x2f3b49, c2: 0x232d38, tie: 0,        pn: 0x22252b },
+    { f: "m", sk: 7, hr: 0, hs: "cornrows", br: null,        out: "hoodie",  c1: 0x2f3b49, c2: 0x232d38, tie: 0,        pn: 0x22252b },
     { f: "f", sk: 0, hr: 2, hs: "pony",  br: null,        out: "jacket",  c1: 0x40546c, c2: 0xe7e5df, tie: 0,        pn: 0x29323e },
     { f: "m", sk: 2, hr: 1, hs: "short", br: null,        out: "jacket",  c1: 0x705842, c2: 0x364556, tie: 0,        pn: 0x2b2d30, hat: "ballcap", hc: 0x1f2836 },
     { f: "f", sk: 3, hr: 1, hs: "long",  br: null,        out: "blazer",  c1: 0x3b4840, c2: 0xe8e4dc, tie: 0,        pn: 0x26292d },
-    { f: "m", sk: 5, hr: 0, hs: "crop",  br: "full",      out: "sweater", c1: 0x2d4c3e, c2: 0xe3e5e8, tie: 0,        pn: 0x25282e },
-    { f: "f", sk: 7, hr: 0, hs: "bun",   br: null,        out: "collar",  c1: 0x7d3a3a, c2: 0x662e2e, tie: 0,        pn: 0x242830 },
+    { f: "m", sk: 5, hr: 0, hs: "fade",  br: "full",      out: "sweater", c1: 0x2d4c3e, c2: 0xe3e5e8, tie: 0,        pn: 0x25282e },
+    { f: "f", sk: 7, hr: 0, hs: "pixie", br: null,        out: "collar",  c1: 0x7d3a3a, c2: 0x662e2e, tie: 0,        pn: 0x242830 },
     { f: "m", sk: 1, hr: 3, hs: "curly", br: "goatee",    out: "collar",  c1: 0x526478, c2: 0x415061, tie: 0,        pn: 0x2e2c29, sh: "aviator" },
     { f: "f", sk: 2, hr: 5, hs: "bob",   br: null,        out: "hoodie",  c1: 0x4d435e, c2: 0x3c344a, tie: 0,        pn: 0x262933 },
   ];
@@ -2466,7 +2466,7 @@
     // his hat, helmet or hood (entities/headwear.js), his own hair pressed under it, his glasses (entities/eyewear.js)
     const HW = CBZ.headwear, hats = [prof.bala && "balaclava", prof.fireHelm ? "firehat" : prof.hat].filter(Boolean).map((k) => HW && HW.plain && head ? HW.plain(k, form, k === prof.hat ? prof.hv || "" : "", { color: k === "balaclava" ? 0x161a21 : prof.fireHelm || prof.hc, metal: k === "peaked" ? "silver" : undefined }, head.id) : null).filter(Boolean);
     if (!prof.bala && HG && HG.hair) {
-      const cut = HG.hair(prof.hs || "short", 0.60, true), lid = hats[0] && hats[0].cover;
+      const cut = HG.hair(head ? head.cut : prof.hs || "short", 0.60, true), lid = hats[0] && hats[0].cover;
       if (!lid || !lid.hide) pushGeo(lid ? HW.compressHair(cut, lid, form, 0.60, false, true) : cut, faceMat(0, 0, 0), hairHex, 0.06, "hair");
     }
     for (const h of hats) for (const q of h.parts) pushGeo(q.geo, faceMat(0, 0, 0), q.hex, 0.06, "cloth");

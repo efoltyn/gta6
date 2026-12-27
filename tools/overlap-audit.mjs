@@ -141,12 +141,11 @@ for (const k of ["outfits", "wardrobe"]) { try { if (W[k] && W[k].boot) W[k].boo
 
 // ---------------------------------------------------------------- body volume
 const _v = new T.Vector3(), _w = new T.Vector3(), _m = new T.Matrix4();
-const FIT = CBZ.headwear && CBZ.headwear._fit;
 const headSdfCache = new Map();
-function headSdf(form, neck) {
-  if (!FIT) return null;
+function headSdf(form, neck) {      // (the measured head of that form, faces.js; and the column of its neck)
+  const F = CBZ.human && CBZ.human.headForms && CBZ.human.headForms[form]; if (!F || !F.sdf) return null;
   let H = headSdfCache.get(form + !!neck);
-  if (!H) { H = FIT.Head(form, { ears: true, neck: !!neck, nose: true }); headSdfCache.set(form + !!neck, H); }
+  if (!H) { const C = F.column; H = { sdf: neck ? (x, y, z) => Math.min(F.sdf(x, y, z), y > 0.24 ? 1 : (Math.hypot(x / C[0], (z - C[2]) / C[1]) - 1) * Math.min(C[0], C[1])) : (x, y, z) => F.sdf(x, y, z) }; headSdfCache.set(form + !!neck, H); }
   return H;
 }
 function flatBoxParams(mesh) {
@@ -746,15 +745,13 @@ function run(ch, tag, labels, poses, opts) {
 // Every style on every body, through the poses that swing the hanging length
 // into the shoulders: head turned past 45 degrees (and tipped), walking, sat.
 if (!ONLY || ONLY === "hair") {
-  const STYLES = ["buzz", "short", "crop", "bob", "long", "pony", "bun", "pigtail", "afro", "curly", "locs"];
+  const STYLES = CBZ.human.hairStyles();
   const hairOnly = { filter: (a) => /^hair:/.test(a.label), skipRegion: (P) => P.region === "head" };
   /* Under 13 the audit wears the styles a child is actually CAST in
-     (city/outfits.js cityHairStyleFor: toddler girls pigtail/bob, girls
-     pigtail/bob/pony/bun, boys crop/short/buzz; character.js hairStyleFor the
-     same). Adult locs on a toddler is not a body the game builds, and a
+     (character.js WORN, mc and fc). Adult locs on a toddler is not a body the game builds, and a
      3-year-old's head sits down between shoulders that no adult length
      was hung for. Teens and adults wear every style. */
-  const KID_STYLES = new Set(["buzz", "short", "crop", "bob", "pony", "bun", "pigtail"]);
+  const KID_STYLES = new Set(["buzz", "short", "crop", "messy", "fade", "curly", "cornrows", "bob", "pony", "ponylow", "bun", "pigtail"]);
   for (const B of HAIR_BODIES) for (const st of STYLES) {
     if (B.age != null && B.age < 13 && !KID_STYLES.has(st)) continue;
     const ch = makeBody(B, { hairStyle: st });

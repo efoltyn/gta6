@@ -15,6 +15,7 @@
                     beard full|goatee|moustache|stubble, heritage an id from
                     entities/heritage.js (colours the face and hair the way the
                     casting would)
+           seed     another draw of the people a heritage gives (default 0)
            gap      metres between bodies (default 0.95)
            arms     rest | walk | aim | up
            gore     1: shoot and cut the line-up (wounds.js + gore.js)
@@ -56,7 +57,7 @@ CBZ.lab.kit("humans", {
       const age = f[4] != null && f[4] !== "" ? +f[4] : null;
       let c = { build: sex, physique: ph, skin: SKIN[si], hair: HAIR[(i * 3 + si) % HAIR.length], longHair: sex === "f", age: age };
       if (her && CBZ.heritageRoll) {
-        try { c = Object.assign(c, CBZ.heritageRoll(her, (function () { let k = 7 + i * 13; return function () { k = (k * 1103515245 + 12345) & 0x7fffffff; return k / 0x7fffffff; }; })(), { build: sex, age: age })); } catch (e) {}
+        try { c = Object.assign(c, CBZ.heritageRoll(her, (function () { let k = 7 + i * 13 + 977 * (+P.seed || 0); return function () { k = (k * 1103515245 + 12345) & 0x7fffffff; return k / 0x7fffffff; }; })(), { build: sex, age: age })); } catch (e) {}
       }
       if (hair) { c.hairStyle = hair; c.bald = hair === "none"; }
       if (cut[2]) c.hair = parseInt(cut[2], 16);
