@@ -466,7 +466,7 @@
       if (n.pause > 0) n.pause -= dt;
       // mid-sequence the posture layer animates the rig itself; a HELD seat or
       // bed (no sequence) is still ours to tick so the sit/lie pose runs
-      if (near && !(M.busy && M.busy(n))) animChar(n.char, 0, dt);
+      if (near && !(M.busy && M.busy(n))) animChar(n.char, n._lifeHold ? n._lifeSp || 0 : 0, dt);
     } else {
       const O = MV_OPTS;
       // CBZ.vitals: a man wrapping his own wound stands still to do it; a

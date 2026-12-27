@@ -119,7 +119,7 @@
     for (const s of [-1, 1]) line(CT.cx + s * CT.w / 2, CT.bz + CT.d / 2, 0.05, CT.d);
     K.courtHalf(CT.cx, CT.bz, 1, { w: CT.w, halfLine: true, keyFill: 0x7a3b30 });
     const pz = CT.bz - 0.6;
-    K.hoop(CT.cx, pz, 0, 1, { reach: 1.8 });
+    CBZ.prisonHoop = K.hoop(CT.cx, pz, 0, 1, { reach: 1.8, live: true });
     CBZ.colliders.push({ minX: CT.cx - 0.2, maxX: CT.cx + 0.2, minZ: pz - 0.2, maxZ: pz + 0.2, noBreach: true });
   }
 
@@ -642,27 +642,10 @@
      on a tube frame with a T-foot, a base bar and two uprights carrying the
      racked bar on J-hooks; it was a 0.7 x 2.2 slab with a box for a bar and
      two boxes for plates. The pad's top is 0.53 m, where the propuse seat
-     anchor has always sat. The loaded bar (shaft, sleeves, two plates a side,
-     spring collars) is two meshes and a PUSHABLE, as before: 60 kg of free
-     weight in the hooks, not something welded to the sky. */
+     anchor has always sat. The loaded bar is world/prisonkit.js's. */
   const benchVinyl = K ? K.skin("steel", 0x1c1e22, 0.7) : CBZ.cmat(0x1c1e22);
   const benchFrame = K ? K.skin("steel", 0x3a4048) : CBZ.cmat(0x3a4048);
   const barSteel = K ? K.skin("galv", 0xb4bcc4) : CBZ.cmat(0xb4bcc4);
-  const plateIron = K ? K.skin("steel", 0x1c1e22, 0.7) : CBZ.cmat(0x1c1e22);
-  function barbell(x, y, z) {
-    const bar = [], plates = [];
-    const cyl = (list, r, len, cx, seg) => { const g = new THREE.CylinderGeometry(r, r, len, seg || 12); g.rotateZ(Math.PI / 2); g.translate(cx, 0, 0); list.push(g); };
-    cyl(bar, 0.014, 1.31, 0);
-    for (const s of [-1, 1]) {
-      cyl(bar, 0.032, 0.03, s * 0.67);                 // the inner collar
-      cyl(bar, 0.025, 0.41, s * 0.89);                 // the sleeve
-      cyl(plates, 0.225, 0.05, s * 0.715, 24);         // two 20 kg plates
-      cyl(plates, 0.225, 0.05, s * 0.768, 24);
-      cyl(bar, 0.04, 0.03, s * 0.81);                  // spring collar
-    }
-    const mk = (list, m) => { const me = new THREE.Mesh(mergeParts(list), m); me.position.set(x, y, z); me.castShadow = true; scene.add(me); return me; };
-    return [mk(plates, plateIron), mk(bar, barSteel)];
-  }
   function weightBench(x, z) {
     // yaw 0 looks +z; the bar is racked at the -z end, so PI faces the lifter up the bench
     CBZ.colliders.push({ minX: x - 0.62, maxX: x + 0.62, minZ: z - 0.66, maxZ: z + 0.72 });
@@ -681,11 +664,9 @@
     }
     if (CBZ.roomSeatAnchor)
       CBZ.roomSeatAnchor(x, 0, z + 0.3, Math.PI, "bench", null, { cushion: 0.53, floorBelow: 0 });
-    const parts = barbell(x, 1.2, z - 0.5);
-    if (CBZ.pushProp) CBZ.pushProp({
-      parts: parts, x: x, z: z - 0.5, hx: 1.1, hz: 0.26, y1: 1.35,
-      mass: 60, kind: "barbell", leash: 3.0, mode: "escape",
-    });
+    // sixty kilos in the hooks: it comes out of them in somebody's hands (systems/prisonsport.js)
+    if (K) (CBZ.prisonIron = CBZ.prisonIron || []).push({ kind: "bench", x: x, hz: z - 0.5, hy: 1.2, pad: 0.51, end: z + 0.68, parts: K.barbell(x, 1.2, z - 0.5) });
+    for (const s of [-1, 1]) CBZ.colliders.push({ minX: x + s * 0.74 - 0.06, maxX: x + s * 0.74 + 0.06, minZ: z - 0.72, maxZ: z - 0.28, y0: 0.97, y1: 1.43, noBreach: true });   // its plates
   }
   weightBench(8, 100); weightBench(11, 106);
   /* PULL-UP AND DIP STATION: three posts on base plates carrying two bars at
@@ -709,6 +690,9 @@
       for (const px of [12.65, 13.55]) K.tube(px, 0, z + sz, px, 1.25, z + sz, 0.03, benchFrame, { cast: false });
       K.tube(12.6, 1.25, z + sz, 13.6, 1.25, z + sz, 0.022, barSteel, { cast: false });
     }
+    (CBZ.prisonIron = CBZ.prisonIron || []).push(
+      { kind: "bar", x: 5.75, z: z, y: 2.25, yaw: 0, at: [-0.85, 0.85] }, { kind: "bar", x: 9.25, z: z, y: 2.55, yaw: 0, at: [-0.85, 0.85] },
+      { kind: "dips", x: 12.9, z: z, y: 1.25, w: 0.28, yaw: Math.PI / 2, from: 0.75 });
   })();
   // BLEACHERS off the half-court's west sideline, facing it: three rows of
   // aluminium plank on stringers (world/prisonkit.js), four seats a row. The

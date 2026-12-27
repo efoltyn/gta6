@@ -149,6 +149,11 @@
       if (p.both) {
         const w = p.w || 0.2;
         const r = B.n.group.rotation.y, cx = Math.cos(r) * w, cz = -Math.sin(r) * w;
+        if (p.over) {                                          // from above, round a handle that lies across him
+          putW(B, "l", _v.set(p.at.x + cx, p.at.y, p.at.z + cz), 0, 0.9, -0.4, 0, -0.45, 0.88, "grip", k);
+          putW(B, "r", _v.set(p.at.x - cx, p.at.y, p.at.z - cz), 0, 0.9, -0.4, 0, -0.45, 0.88, "grip", k);
+          return ALL;
+        }
         putW(B, "l", _v.set(p.at.x + cx, p.at.y, p.at.z + cz), 0.7, -0.5, -0.3, -0.3, -0.2, 0.9, g, k);
         putW(B, "r", _v.set(p.at.x - cx, p.at.y, p.at.z - cz), -0.7, -0.5, -0.3, 0.3, -0.2, 0.9, g, k);
       } else putW(B, s, p.at, s === "l" ? 0.6 : -0.6, 0.55, -0.4, 0, -0.25, 1, g, k);
@@ -232,15 +237,20 @@
      (p.hook = {y, z} of the racked bar in his frame), p.tilt a tired bar. */
   const PRESS = { grip: 0.36, low: 0.30, top: 0.605, back: 0.13 };
   POSES.bench = function (ch, T, p, B) {
-    const lie = sm(p.lie), pad = p.pad || 0.52, H = hipH(ch);
-    root(B, mix(pad + 0.13, pad + PRESS.back, lie), mix(0.28, 0, lie), -PI / 2 * lie);
+    const lie = sm(p.lie), sit = sm(p.sit == null ? 1 : p.sit), pad = p.pad || 0.52, H = hipH(ch);
+    // where his hips are, off the spot he stood on: down onto the end, then up the pad
+    const hz = mix((p.sz || 0) * sit, p.hz || 0, lie);
+    root(B, mix(mix(H - 0.02, pad + 0.13, sit) - 0.05 * Math.sin(PI * sit), pad + PRESS.back, lie), hz, -PI / 2 * lie);
     const arch = lie * (p.strain || 0) * 0.10;
-    torso(T, (1 - lie) * (0.12 + 0.2 * Math.sin(PI * c01(p.lie))) - arch, 0, 0);
+    torso(T, (1 - lie) * (0.10 * sit + 0.42 * Math.sin(PI * sit) + 0.15 * Math.sin(PI * c01(p.lie))) - arch, 0, 0);
     head(T, (1 - lie) * 0.1 + lie * 0.12 + arch, 0);
-    foot(B, ch, T, "l", 0.27, 0, mix(0.62, 0.36, lie)); foot(B, ch, T, "r", -0.27, 0, mix(0.62, 0.36, lie));
-    arm(T, "l", mix(-0.5, -1.45, lie), 0.35, mix(-0.9, -0.9, lie)); arm(T, "r", mix(-0.5, -1.45, lie), 0.35, mix(-0.9, -0.9, lie));
+    // the feet stay where they stood; then one after the other they come in under his knees
+    const a = seg(p.lie, 0.30, 0.62), b = seg(p.lie, 0.62, 0.95), f0 = p.f0 || 0, f1 = p.f1 || 0, fx = hipX(ch) + 0.05;
+    foot(B, ch, T, "l", mix(fx, 0.27, a), 0.07 * Math.sin(PI * a), mix(f0, f1, a)); foot(B, ch, T, "r", -mix(fx, 0.27, b), 0.07 * Math.sin(PI * b), mix(f0 + 0.05, f1, b));
+    // hands to the pad on the way down, then up
+    arm(T, "l", mix(-0.12 - 0.45 * sit, -1.45, lie), 0.35, mix(-0.3 - 0.4 * sit, -0.9, lie)); arm(T, "r", mix(-0.12 - 0.45 * sit, -1.45, lie), 0.35, mix(-0.3 - 0.4 * sit, -0.9, lie));
     // where the bar is, his frame: from the hooks to over his chest
-    const sz = -(shoulderH(ch) - H), sy = pad + PRESS.back;
+    const sz = (p.hz || 0) - (shoulderH(ch) - H), sy = pad + PRESS.back;
     const by = sy + mix(PRESS.low, PRESS.top, p.bar || 0), bz = sz + mix(0.13, 0.04, p.bar || 0);
     const hk = p.hook, r = hk ? sm(p.rack) : 0;
     const arc = Math.sin(PI * r) * 0.06;

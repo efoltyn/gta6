@@ -122,6 +122,8 @@
       if (L.hold) {
         const H = L.hold, p = n.group.position, k = 1 - Math.exp(-9 * dt), dx = H.x - p.x, dz = H.z - p.z;
         p.x += dx * k; p.z += dz * k;
+        // shifting his feet to it, not sliding
+        const sp = dt > 0 ? Math.hypot(dx, dz) * k / dt : 0; n._lifeSp = sp > 0.12 ? Math.min(1.4, sp) : 0;
         if (H.yaw != null) { let d = (H.yaw - n.group.rotation.y) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; n.group.rotation.y += d * k; }
       } else if (L.face != null) { n._faceYaw = L.face; n._faceTTL = 0.3; }
       if (L.wait > 0) { L.wait -= dt; continue; }
@@ -129,7 +131,7 @@
     }
   }
   // stood on this exact spot, facing that way, and nothing walks or shoves him off it
-  function hold(L, x, z, yaw) { L.hold = { x: x, z: z, yaw: yaw }; L.speed = 0; L.n._lifeHold = true; }
+  function hold(L, x, z, yaw) { L.hold = { x: x, z: z, yaw: yaw }; L.speed = 0; L.n._lifeHold = true; L.n._lifeSp = 0; }
   function unhold(L) { L.hold = null; L.n._lifeHold = false; }
   // one tick of walking there; returns what is left of the way
   function walk(L, x, z, speed, face, stop) {
