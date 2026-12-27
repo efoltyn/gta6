@@ -23,14 +23,14 @@
   L.push({
     id: "ashcombe", name: "Ashcombe Park", address: "1 Ashcombe Lane", price: 38500000, beds: 8, baths: 5, sqft: 16400,
     blurb: "A Georgian country house of seven bays between two pavilions, 5 baths, a library two storeys high, lime avenue, coach house for five cars, parterre, tennis and pool.",
-    x: 2500, z: -1804, q: 3, land: [-50, 50, -50, 50], gate: [0, -49, 5.4], main: { x: 0, z: 10, w: 26, d: 15, st: 2, fh: 4.2, door: "F", wall: ["brick", 0xa4573f] },
+    x: 2500, z: -1804, q: 3, land: [-50, 50, -50, 50], gate: [0, -49, 5.4], road: 8.5, main: { x: 0, z: 10, w: 26, d: 15, st: 2, fh: 4.2, door: "F", wall: ["brick", 0xa4573f] },
     *build(E) {
       const BR = ["brick", 0xa4573f], ST = 0xd9ceb4, SL = 0x5b626b, W = 0xf1eee6, GR = 0xcdbf9c, LAWN = 0x5f7f3c, BOX = 0x3d5b2e;
       E.set = { main: this.main, linkW: { x: -16, z: 10, w: 6, d: 7, fh: 3.6, par: 0.5 }, west: { x: -25.5, z: 10, w: 13, d: 17, fh: 6.3 }, linkE: { x: 16, z: 10, w: 6, d: 7, fh: 3.6, par: 0.5 }, east: { x: 25.5, z: 10, w: 13, d: 17, st: 2, fh: 3.4 } };
       E.links = [["main", "linkW", 0, 12, 1.2, 2.25, "house", 0xf1eee6], ["linkW", "west", 0, 10, 1.7, 2.5, "house", 0xf1eee6], ["main", "linkE", 0, 12, 1.2, 2.25, "house", 0xf1eee6], ["main", "linkE", 0, 7.6, 1.1, 2.25, "house", 0xf1eee6], ["linkE", "east", 0, 10, 1.3, 2.25, "house", 0xf1eee6]];
       const sash = { sill: [0.11, 0.1, ST], head: "jack", headCol: 0xc27a5c, keystone: true, surround: null };
       const B = yield* E.block("main", {
-        name: "Ashcombe Park", door: "F", wall: BR, frame: W, style: "sash", doorCol: 0x1f3a2c, trimCol: ST, trim: sash, wayTrim: { surround: [0.16, 0.05, ST] },
+        name: "Ashcombe Park", portal: { fr: W, side: 0.4, lights: "lead", low: 0.74, head: "fan", over: 0.78, order: 1, ent: 0.46, case: 0.26, lamps: [1.86, 2.2] }, door: "F", wall: BR, frame: W, style: "sash", doorCol: 0x1f3a2c, trimCol: ST, trim: sash, wayTrim: { surround: [0.16, 0.05, ST] },
         win(H) {
           for (const k of [0, 1]) { const y = k ? [0.9, 3.0] : [0.75, 3.35]; H.row("F", k, 3, -11, -5.6, 1.15, y[0], y[1]); H.row("F", k, 3, 5.6, 11, 1.15, y[0], y[1]); H.row("B", k, 2, -11, -6.8, 1.2, y[0], y[1]); H.row("B", k, 2, 6.8, 11, 1.2, y[0], y[1]); H.at("L", k, 4.6, 1.15, y[0], y[1]); H.at("R", k, 4.6, 1.15, y[0], y[1]); }
           H.at("F", 1, 0, 1.5, 0.35, 3.1, { trim: { head: "ped", surround: [0.18, 0.06, ST], keystone: false } }); H.row("F", 1, 2, -2.6, 2.6, 1.1, 0.9, 3.0); H.row("F", 0, 2, -2.7, 2.7, 0.9, 0.75, 3.0);
@@ -54,7 +54,7 @@
       for (const x of [-px + 0.4, px - 0.4]) B.pilaster("F", x, "paint", 0xe6dec8, 0.62, 0.14, ph, 0.14);
       E.box("paint", 0xe6dec8, -px - 0.1, px + 0.1, ph, ph + 0.5, pz - 0.35, 2.4); E.box("paint", ST, -px - 0.4, px + 0.4, ph + 0.5, ph + 0.72, pz - 0.65, 2.4, { skip: "" });
       E.gable({ axis: "z", x0: -px - 0.1, x1: px + 0.1, z0: pz - 0.35, z1: 6.4, y: ph + 0.72, pitch: 0.42, ov: 0.3, rake: 0.3, th: 0.16, key: "slate", col: SL, edge: ST, wall: ["paint", 0xe6dec8], ends: [1, 0], barge: ST, gutter: false, cap: 0x8b9298 });
-      if (!E.far) { E.g.disc("paint", 0xe6dec8, 0, 0, 0.01, 0, 3); E.lamp(0, 5.4, 0.6, 0.42, 0.62, { cap: 0x2a2c2e }); E.g.bar("paint", 0x2a2c2e, [0, 5.7, 0.6], [0, ph, 0.6], 0.03, 0.03); for (const s of [-1, 1]) E.lamp(s * 1.35, 2.3, 2.3, 0.2, 0.34, { cap: 0x23272a }); }
+      if (!E.far) { E.g.disc("paint", 0xe6dec8, 0, 0, 0.01, 0, 3); E.lamp(0, 5.4, 0.6, 0.42, 0.62, { cap: 0x2a2c2e }); E.g.bar("paint", 0x2a2c2e, [0, 5.7, 0.6], [0, ph, 0.6], 0.03, 0.03);  }
       yield;
       // the links: blind arches, a balustrade
       for (const [id, s] of [["linkW", -1], ["linkE", 1]]) {
@@ -120,13 +120,13 @@
   L.push({
     id: "miramar", name: "Casa Miramar", address: "8 Playa Larga", price: 27800000, beds: 4, baths: 4, sqft: 8700,
     blurb: "A shore villa with a tower, a loggia of six arches and a bedroom terrace over it, 4 baths, cinema, pool on the beach side with its own bar, five-car garage and a landing stage.",
-    x: 1244, z: -36, q: 0, land: [-46, 46, -46, 46], gate: [0, -45, 5], main: { x: 0, z: 6, w: 22, d: 11, st: 2, fh: 3.7, door: "F", wall: ["stucco", 0xecdcbc] },
+    x: 1244, z: -36, q: 0, land: [-46, 46, -46, 46], gate: [0, -45, 5], road: 15, main: { x: 0, z: 6, w: 22, d: 11, st: 2, fh: 3.7, door: "F", wall: ["stucco", 0xecdcbc] },
     *build(E) {
       const W = ["stucco", 0xecdcbc], CL = 0xb0603c, ST = 0xd8c7a2, SH = 0x4a6f6b, FR = 0x6a4a30, TR = { surround: [0.14, 0.05, ST], sill: [0.09, 0.1, ST] }, tile = (o) => E.gable(Object.assign({ pitch: 0.4, ov: 0.55, rake: 0.3, th: 0.18, key: "clay", col: CL, edge: 0x7a5a3c, wall: W, gutter: false, cap: 0xa4583a, capKey: "clay" }, o));
       E.set = { main: this.main, tower: { x: -14, z: 8, w: 6, d: 6, st: 2, fh: 3.7 }, west: { x: -21.5, z: 5, w: 9, d: 12, fh: 3.7 }, east: { x: 15.5, z: 2, w: 9, d: 16, fh: 3.7 } };
       E.links = [["main", "tower", 0, 8, 1.1, 2.25, "house", FR], ["main", "tower", 1, 8, 1, 2.25, "house", FR], ["tower", "west", 0, 8, 1.1, 2.25, "house", FR], ["main", "east", 0, 7.4, 1.4, 2.4]];
       const B = yield* E.block("main", {
-        name: "Casa Miramar", door: "F", wall: W, frame: FR, style: "house", doorCol: 0x5a3a24, trimCol: ST, trim: Object.assign({ shut: SH }, TR), wayTrim: { surround: [0.16, 0.05, ST], arch: true, shut: null },
+        name: "Casa Miramar", portal: { fr: FR, key: "ashlar", col: ST, case: 0.34, head: "arch", wood: 0x5a3a24, over: 0.8, key1: 1, top: 3.5, lamps: [1.72, 2.0, 1.1] }, door: "F", wall: W, frame: FR, style: "house", doorCol: 0x5a3a24, trimCol: ST, trim: Object.assign({ shut: SH }, TR), wayTrim: { surround: [0.16, 0.05, ST], arch: true, shut: null },
         win(H) { for (const x of [-9, -5.9]) H.at("F", 0, x, 1.2, 0.7, 2.7); H.at("F", 0, 5, 0.7, 1.4, 2.5, { trim: { shut: null } }); H.at("F", 0, 8.8, 0.9, 1.2, 2.6, { trim: { shut: null } }); H.row("F", 1, 5, -9, 9, 1.1, 0.8, 2.6); H.row("R", 1, 2, 3.2, 8.8, 1.1, 0.95, 2.6); H.at("B", 1, 9.4, 0.8, 0.9, 2.5, { trim: { shut: null } }); H.at("L", 1, 2.4, 0.9, 0.95, 2.6, { trim: { shut: null } }); },
         ways: [["B", 0, -8.7, 1.5, 2.6, "glass", FR], ["B", 0, -5.7, 1.5, 2.6, "glass", FR], ["B", 0, 0, 1.6, 2.6, "glass", FR], ["B", 0, 5.7, 1.5, 2.6, "glass", FR], ["B", 0, 8.7, 1.5, 2.6, "glass", FR], ["B", 1, -7.2, 1.5, 2.5, "glass", FR], ["B", 1, 0, 1.4, 2.5, "glass", FR], ["B", 1, 5.7, 1.3, 2.5, "glass", FR]],
         rooms: { ceil: [3.2, 3], stair: { x0: 2, x1: 3.5, z0: 2.6, z1: 8.4, wall: [3.5, 5] },
@@ -157,7 +157,7 @@
       E.pergola(-13.4, -4, 18, 23, 2.6, 0x7a5a3c, { vine: 0x5d7a3c, bay: 3.1, r: 0.2, post: W[1], postKey: "stucco", y: 0.14 }); E.sofa(-10.8, 22.2, 0, -1, 2.6, 0xc9704a, 0.14); E.table(-10.8, 20.6, 1.3, 0.7, 0.42, 0.14, "boards", 0x7a5434); E.sofa(-7.4, 20.6, -1, 0, 1.8, 0xc9704a, 0.14);
       for (const [x, z] of [[4, 23.4], [8.4, 23.4], [13, 23.4], [-3, 23.4], [13, 17]]) E.pot(x, z, 0.7, 0xb4683f, "ball");
       // the grounds: a round forecourt, palms and cypresses, the pool on the sea side
-      E.ground("lawn", 0x74873f, -46, 46, -46, 46); E.strip("setts", 0xc2ab86, [[0, -56], [0, -26]], 2.8); E.round("setts", 0xc2ab86, 0, -17, 12.6); E.round("lawn", 0x74873f, 0, -17, 5.6, 0.075); E.ground("setts", 0xc2ab86, -11.5, 11.5, -8, 0.4); E.fountain(0, -17, 2.4, 0xd8c7a2); E.strip("setts", 0xc2ab86, [[8, -18], [27, -18]], 2.6);
+      E.ground("lawn", 0x68893e, -46, 46, -46, 46); E.strip("setts", 0xc2ab86, [[0, -56], [0, -26]], 2.8); E.round("setts", 0xc2ab86, 0, -17, 12.6); E.round("lawn", 0x68893e, 0, -17, 5.6, 0.075); E.ground("setts", 0xc2ab86, -11.5, 11.5, -8, 0.4); E.fountain(0, -17, 2.4, 0xd8c7a2); E.strip("setts", 0xc2ab86, [[8, -18], [27, -18]], 2.6);
       E.bounds(-45, 45, -45, 45, { key: "stucco", col: W[1], h: 2.4, tile: CL, plinth: 0xb99a72, step: 6, gate: { x: 0, w: 5 }, open: "B" }); E.gate(...this.gate, { key: "stucco", col: W[1], h: 2.6, pw: 1.3, ph: 3.6, cap: CL });
       { const g = E.cottage({ x: 8.2, z: -41, w: 6, d: 5, h: 3, f: "L", desk: true, wall: W, frame: FR, glass: "sash" }); E.hip({ x0: g.x0, x1: g.x1, z0: g.z0, z1: g.z1, y: 3, pitch: 0.42, ov: 0.5, key: "clay", col: CL, edge: 0x7a5a3c, cap: 0xa4583a }); }
       { const g = E.garage({ x: 31, z: -20, f: "L", n: 5, bay: 3.8, d: 7.6, h: 3.3, wall: W, doorCol: 0x7a5434, lintel: 0x5a3f28 }); tile({ axis: "z", x0: g.x0, x1: g.x1, z0: g.z0, z1: g.z1, y: 3.3 }); E.ground("setts", 0xc2ab86, 19, 27.3, -30.4, -9.6); }
@@ -177,13 +177,13 @@
   L.push({
     id: "ledge", name: "The Glass Ledge", address: "2 Breakwater Drive", price: 46000000, beds: 4, baths: 4, sqft: 11000,
     blurb: "Board-marked concrete and glass on the shore: a deck held out over the pool on two posts, a glass hall to the sea, gym and sauna, a walled motor court with four bays, a helipad.",
-    x: 744, z: -38, q: 0, land: [-46, 46, -46, 46], gate: [14, -45, 5.4], main: { x: 0, z: 8, w: 14, d: 20, st: 2, fh: 3.7, door: "F", wall: ["concrete", 0xbdb9b0] },
+    x: 1000, z: 441, q: 2, land: [-46, 46, -46, 46], gate: [14, -45, 5.4], road: 31, main: { x: 0, z: 8, w: 14, d: 20, st: 2, fh: 3.7, door: "F", wall: ["concrete", 0xbdb9b0] },
     *build(E) {
       const W = ["concrete", 0xbdb9b0], TK = 0x9a6b42, DK = 0x23272a, SL = 0xd8d5cc, big = { sill: null, surround: null };
       E.set = { main: this.main, hall: { x: 15, z: 10, w: 16, d: 12, fh: 4.6 }, wing: { x: -17.5, z: 4, w: 21, d: 10, fh: 3.7 }, spa: { x: -24, z: 13, w: 8, d: 8, fh: 3.3 } };
       E.links = [["main", "hall", 0, 12.6, 2.4, 2.8], ["main", "wing", 0, 0.4, 1.5, 2.6], ["wing", "spa", 0, -24, 1.2, 2.25, "glass", DK]];
       const B = yield* E.block("main", {
-        name: "The Glass Ledge", door: "F", wall: W, frame: DK, style: "curtain", doorCol: 0x7a5434, trimCol: 0x8d8a82, trim: big,
+        name: "The Glass Ledge", portal: { fr: DK, side: 0.56, low: 0, lights: "plain", head: "panel", wood: 0x7a5434, over: 0.44, case: 0.12, top: 2.98 }, door: "F", wall: W, frame: DK, style: "curtain", doorCol: 0x7a5434, trimCol: 0x8d8a82, trim: big,
         win(H) { H.at("F", 0, 4.4, 2.6, 0.35, 3.2); H.at("F", 0, -4.4, 1, 0.35, 3.2); H.at("F", 1, -3, 5.4, 0.4, 3.2); H.at("F", 1, 4, 2.4, 1.2, 3.2); H.row("B", 0, 2, -4.6, 4.6, 3.6, 0.32, 3.2); H.row("B", 1, 2, -4.6, 4.6, 3.6, 0.32, 3.3); H.at("L", 1, 13.5, 6, 0.4, 3.2); H.at("R", 1, 5.5, 0.8, 1.5, 3.2); H.at("R", 1, 7.9, 0.8, 1.5, 3.2); H.at("L", 0, 13.6, 6, 0.4, 3.2); H.at("R", 1, 14.4, 4.4, 1.3, 3.2); H.at("L", 1, 3, 3, 1.4, 3.2); },
         ways: [["B", 0, 0, 2, 2.8, "glass", DK], ["B", 1, 0, 2, 2.8, "glass", DK]],
         rooms: { ceil: [3.2, 3.2], stair: { x0: -0.5, x1: 1, z0: 0.6, z1: 6.4, wall: [1, 3] },
@@ -226,7 +226,7 @@
   L.push({
     id: "verrieres", name: "Château Verrières", address: "17 Redhollow Chase", price: 89000000, beds: 4, baths: 4, sqft: 13100,
     blurb: "A château in pale stone with four roofs of blue slate, a court of honour, an orangery hung as a gallery, library, cinema and 4 baths; canal, broderie, a stable court with five coach doors, tennis and pool.",
-    x: -3020, z: -2876, q: 1, land: [-50, 50, -50, 50], gate: [0, -49, 6], main: { x: 0, z: 12, w: 22, d: 12, st: 2, fh: 4, door: "F", wall: ["ashlar", 0xe6d8b8] },
+    x: -3020, z: -2876, q: 1, land: [-50, 50, -50, 50], gate: [0, -49, 6], road: 20.5, main: { x: 0, z: 12, w: 22, d: 12, st: 2, fh: 4, door: "F", wall: ["ashlar", 0xe6d8b8] },
     *build(E) {
       const W = ["ashlar", 0xe6d8b8], ST = 0xefe6cf, SL = 0x4d5a6b, FR = 0xe9e4d6, LEAD = 0x7d868c, BOX = 0x35532b, LAWN = 0x5f7f3c, GV = 0xd6c8a4;
       E.set = { main: this.main, pavW: { x: -14.5, z: 12, w: 7, d: 15, st: 2, fh: 4 }, pavE: { x: 14.5, z: 12, w: 7, d: 15, st: 2, fh: 4 }, wingW: { x: -14.5, z: -5, w: 7, d: 19, fh: 4 }, wingE: { x: 14.5, z: -5, w: 7, d: 19, fh: 4 } };
@@ -235,7 +235,7 @@
       const rows = (H, f, n, a0, a1, w) => { H.row(f, 0, n, a0, a1, w, 0.45, 3.4, { trim: arch }); H.row(f, 1, n, a0, a1, w, 0.55, 3.2); };
       const dress = (B) => { B.belt("paint", ST, 0, 0.42, 0.1); if (B.st > 1) B.belt("paint", ST, 3.84, 4.1, 0.1); B.quoins("ashlar", 0xefe6cf, 0.42, B.top - 0.4, 0.44, 0.8, 0.05); B.cornice("paint", ST, B.top - 0.42, [[0.14, 0.12], [0.18, 0.28], [0.12, 0.42]]); B.dentils("paint", ST, B.top - 0.28, 0.15, 0.13, 0.2, 0.23); };
       const B = yield* E.block("main", Object.assign({
-        name: "Château Verrières", door: "F", trim: tall, wayTrim: { surround: [0.17, 0.06, ST], arch: true, keystone: true },
+        name: "Château Verrières", portal: { fr: 0x23272a, key: "ashlar", col: ST, case: 0.24, head: "fan", over: 0.62, key1: 1, top: 3.4, lamps: [1.5, 2.45, 1.2] }, door: "F", trim: tall, wayTrim: { surround: [0.17, 0.06, ST], arch: true, keystone: true },
         win(H) { rows(H, "F", 2, -9.2, -6.2, 1.35); rows(H, "F", 2, 6.2, 9.2, 1.35); H.row("F", 0, 2, -2.7, 2.7, 1.2, 0.45, 3.4, { trim: arch }); H.row("F", 1, 3, -2.7, 2.7, 1.3, 0.35, 3.3, { trim: Object.assign({}, tall, { head: "cornice" }) }); H.row("B", 1, 2, -9.2, -6.2, 1.35, 0.55, 3.2); H.row("B", 1, 2, 6.2, 9.2, 1.35, 0.55, 3.2); H.row("B", 1, 3, -2.7, 2.7, 1.3, 0.35, 3.3); },
         ways: [-9.2, -6.2, -2.7, 0, 2.7, 6.2, 9.2].map((x) => ["B", 0, x, 1.35, 3.1, "glass", FR]),
         rooms: { ceil: [3.5, 3.4], stair: { x0: 2.5, x1: 4, z0: 8.3, z1: 14.4, wall: [4, 11] },
@@ -249,7 +249,7 @@
       // the frontispiece: four pilasters, a pediment, a balcony over the door
       for (const x of [-4.2, -1.35, 1.35, 4.2]) { B.pilaster("F", x, "ashlar", ST, 0.6, 0.1, 3.9, 0.18); B.pilaster("F", x, "ashlar", ST, 0.55, 4.1, y - 0.4, 0.16); }
       E.gable({ axis: "z", x0: -4.6, x1: 4.6, z0: 5.6, z1: 10, y: y + 0.12, pitch: 0.46, ov: 0.35, rake: 0.3, th: 0.16, key: "slate", col: SL, edge: ST, wall: ["ashlar", ST], ends: [1, 0], barge: ST, gutter: false, cap: LEAD }); E.box("ashlar", ST, -4.6, 4.6, y - 0.42, y + 0.12, 5.6, 6.2); E.g.lathe("paint", ST, 0, 5.5, [[0.62, y + 0.6], [0.62, y + 0.6]], 3);
-      E.box("paint", ST, -1.9, 1.9, 3.86, 4.02, 5, 6, { skip: "" }); E.rail(-1.9, 5.06, 1.9, 5.06, 4.02, { kind: "iron", h: 0.95 }); for (const s of [-1, 1]) { E.rail(s * 1.86, 5.1, s * 1.86, 5.9, 4.02, { kind: "iron", h: 0.95 }); E.box("paint", ST, s * 1.5 - 0.14, s * 1.5 + 0.14, 3.3, 3.86, 5.2, 5.95); E.lamp(s * 1.2, 2.5, 5.72, 0.22, 0.4, { cap: 0x23272a }); }
+      E.box("paint", ST, -1.9, 1.9, 3.86, 4.02, 5, 6, { skip: "" }); E.rail(-1.9, 5.06, 1.9, 5.06, 4.02, { kind: "iron", h: 0.95 }); for (const s of [-1, 1]) { E.rail(s * 1.86, 5.1, s * 1.86, 5.9, 4.02, { kind: "iron", h: 0.95 }); E.box("paint", ST, s * 1.5 - 0.14, s * 1.5 + 0.14, 3.3, 3.86, 5.2, 5.95); }
       yield;
       for (const [id, s] of [["pavW", -1], ["pavE", 1]]) {
         const K = yield* E.block(id, Object.assign({
@@ -297,14 +297,14 @@
   L.push({
     id: "halloran", name: "The Halloran House", address: "44 Larkspur Terrace", price: 14200000, beds: 4, baths: 4, sqft: 8000,
     blurb: "A 1958 post-and-beam spread on an acre and a half: glass gables, a stone hearth wall, breezeway, sunken fire pit, pool with a cabana, guest casita, four-car garage, 4 baths.",
-    x: -1452, z: -956, q: 3, land: [-48, 48, -46, 46], gate: [17, -45, 5.4], main: { x: 0, z: 6, w: 20, d: 12, st: 1, fh: 4.4, door: "F", wall: ["rubble", 0xa89478] },
+    x: -1452, z: -956, q: 3, land: [-48, 48, -46, 46], gate: [17, -45, 5.4], road: 13, main: { x: 0, z: 6, w: 20, d: 12, st: 1, fh: 4.4, door: "F", wall: ["rubble", 0xa89478] },
     *build(E) {
       const RB = ["rubble", 0xa89478], RW = ["boards", 0x8f5f3c], WH = ["stucco", 0xe9e4d6], BM = 0x5a3a26, OR = 0xc9622c, TE = 0x3f7a78, FR = 0x3a2a20, RF = 0x8f8a80;
       E.set = { main: this.main, beds: { x: -19, z: 5, w: 18, d: 10, st: 2, fh: 2.9 }, kitchen: { x: 16, z: 9, w: 12, d: 12, fh: 3.2 } };
       E.links = [["main", "beds", 0, 8.4, 1.4, 2.4], ["main", "kitchen", 0, 6, 1.8, 2.5], ["main", "kitchen", 0, 10.8, 1.1, 2.25, "house", FR]];
       const none = { surround: null, sill: null };
       const B = yield* E.block("main", {
-        name: "The Halloran House", door: "F", wall: RB, faces: { B: RW }, frame: FR, style: "curtain", doorCol: OR, trimCol: BM, trim: none,
+        name: "The Halloran House", portal: { fr: FR, side: 0.5, low: 0, lights: "plain", key: "boards", col: BM, case: 0.16, over: 0.46, top: 3.1, lamps: [2.0, 2.2, 0.9] }, door: "F", wall: RB, faces: { B: RW }, frame: FR, style: "curtain", doorCol: OR, trimCol: BM, trim: none,
         win(H) { H.at("F", 0, 2.1, 1.7, 0.32, 4); H.at("F", 0, -2.1, 1.7, 0.32, 4); H.at("F", 0, 7, 3, 2.3, 3.9); H.at("F", 0, -7, 3, 2.3, 3.9); H.row("B", 0, 2, -8, -4.6, 3, 0.32, 4); H.row("B", 0, 2, 4.6, 8, 3, 0.32, 4);},
         ways: [["B", 0, -1.4, 2.2, 2.7, "glass", FR], ["B", 0, 1.4, 2.2, 2.7, "glass", FR]],
         rooms: { ceil: [4], r: [[0, "foyer", -3.4, 3.4, 0, 4], [0, "bar", -10, -3.4, 0, 4], [0, "den", 3.4, 10, 0, 4], [0, "lounge", -10, 10, 4, 12]], d: [[0, 0, 4, 3.4, "the long room", { open: 1, h: 3 }], [0, -6.4, 4, 2, "the bar", { open: 1 }], [0, 7, 4, 1.1, "the study"]] },
@@ -350,14 +350,14 @@
   L.push({
     id: "nacar", name: "Villa Nácar", address: "1 Punta Nácar", price: 64000000, beds: 4, baths: 4, sqft: 11700,
     blurb: "A white waterfront villa on three levels with two roof terraces, a spa on one and an outdoor kitchen on the other, cinema, gym, 4 baths, a 25 metre pool, five-car gallery garage and a 26 metre dock.",
-    x: 2010, z: -20, q: 0, land: [-46, 46, -46, 46], gate: [0, -45, 5.6], main: { x: 0, z: 8, w: 16, d: 14, st: 3, fh: 3.6, door: "F", wall: ["stucco", 0xf5f3ed] },
+    x: 2344, z: -63, q: 0, land: [-46, 46, -46, 46], gate: [0, -45, 5.6], road: 22.5, main: { x: 0, z: 8, w: 16, d: 14, st: 3, fh: 3.6, door: "F", wall: ["stucco", 0xf5f3ed] },
     *build(E) {
       const W = ["stucco", 0xf5f3ed], TR = ["ashlar", 0xd9cbb0], TK = 0xa8764a, DK = 0x2b3034, SL = 0xfbfaf6, none = { surround: null, sill: null }, PV = 0xe4dccb;
       E.set = { main: this.main, left: { x: -14, z: 9, w: 12, d: 12, st: 2, fh: 3.6 }, right: { x: 14.5, z: 6, w: 13, d: 10, fh: 3.6 } };
       E.links = [["main", "left", 0, 6, 1.5, 2.5], ["main", "left", 0, 12.4, 1.2, 2.25, "house", TK], ["main", "left", 1, 4.1, 1.1, 2.25, null], ["main", "right", 0, 8, 1.8, 2.6]];
       const slab = (x0, x1, z0, z1, y, ov, o) => E.flat(Object.assign({ x0: x0, x1: x1, z0: z0, z1: z1, y: y, h: 0.3, ov: ov, col: SL, under: 0xefece4, underKey: "paint" }, o)), glass = (a, b, c, d, y) => E.rail(a, b, c, d, y, { kind: "glass", col: 0xc9cdcf });
       const B = yield* E.block("main", {
-        name: "Villa Nácar", door: "F", wall: [[3.55, TR[0], TR[1]], [1e3, W[0], W[1]]], frame: DK, style: "curtain", doorCol: TK, trimCol: 0xdedacf, trim: none,
+        name: "Villa Nácar", portal: { fr: DK, side: 0.62, low: 0, lights: "plain", key: "boards", col: TK, case: 0.34, over: 0.4, top: 3.08 }, door: "F", wall: [[3.55, TR[0], TR[1]], [1e3, W[0], W[1]]], frame: DK, style: "curtain", doorCol: TK, trimCol: 0xdedacf, trim: none,
         win(H) { H.at("F", 0, 5, 2.4, 0.35, 3.1); H.at("F", 0, -4.6, 1.2, 0.35, 3.1); H.at("F", 1, -3, 6, 0.35, 3.2); H.at("F", 1, 5, 3, 1.2, 3.2); H.at("F", 2, -3, 6, 0.35, 3.2); H.at("F", 2, 5, 3, 1.2, 3.2); for (const k of [0, 1, 2]) { H.at("B", k, -5.4, 3.4, 0.35, 3.2); if (k) H.at("B", k, 5.4, 3.4, 0.35, 3.2); } H.at("R", 1, 13, 2.8, 0.35, 3.2); H.at("R", 2, 12.6, 3.6, 0.35, 3.2); H.at("R", 2, 7.4, 1.6, 1.5, 3.1); H.at("L", 2, 12.6, 3.6, 0.35, 3.2); H.at("R", 1, 8, 1.4, 1.5, 3.1); H.at("R", 0, 13, 2.8, 0.35, 3.1); },
         ways: [["B", 0, -0.9, 2.2, 2.8, "glass", DK], ["B", 0, 5, 2.2, 2.8, "glass", DK], ["B", 1, 0, 2.4, 2.8, "glass", DK], ["B", 2, 0, 2.4, 2.8, "glass", DK], ["R", 1, 3.4, 1.5, 2.5, "glass", DK], ["L", 2, 5, 1.6, 2.5, "glass", DK]],
         rooms: { ceil: [3.2, 3.2, 3.2], stair: { x0: 0.5, x1: 2, z0: 2.8, z1: 8.4, wall: [2, 5] },
@@ -403,7 +403,7 @@
   L.push({
     id: "blackthorn", name: "Blackthorn", address: "Redhollow Woods, The Ride", price: 33500000, beds: 4, baths: 4, sqft: 11900,
     blurb: "A Tudor house of brick and timber in the woods with a great hall open to its roof, library, billiard room, 4 baths, a walled garden, five coach doors, a stable and a gate lodge.",
-    x: -3164, z: -3116, q: 3, land: [-50, 50, -50, 50], gate: [6, -49, 5], main: { x: 0, z: 9, w: 20, d: 11, st: 2, fh: 3.5, door: "F", wall: ["brick", 0x8a4a38] },
+    x: -3164, z: -3116, q: 3, land: [-50, 50, -50, 50], gate: [6, -49, 5], road: 14, main: { x: 0, z: 9, w: 20, d: 11, st: 2, fh: 3.5, door: "F", wall: ["brick", 0x8a4a38] },
     *build(E) {
       const BR = ["brick", 0x8a4a38], PL = ["stucco", 0xe9dcc0], MIX = [[3.42, "brick", 0x8a4a38], [1e3, "stucco", 0xe9dcc0]], BK = 0x2e2620, ST = 0xc4b697, RF = 0x7a4f3c, FR = 0x2e2620, LAWN = 0x587a3a;
       E.set = { main: this.main, west: { x: -14, z: 8, w: 8, d: 17, st: 2, fh: 3.5 }, east: { x: 13.5, z: 9.5, w: 7, d: 14, st: 2, fh: 3.5 }, hall: { x: -22.5, z: 7.9, w: 9, d: 13.2, fh: 6.4 }, service: { x: 22, z: 12, w: 10, d: 8, fh: 3.2 } };
@@ -414,7 +414,7 @@
       const frame = (B, f, y0, y1, step, skip) => { const H = B.half(f), n = Math.round(2 * H / step), P0 = []; for (let i = 0; i <= n; i++) P0.push([-H + 0.1 + i * (2 * H - 0.2) / n, y0, y1]); B.timber(f, BK, P0, [[y0 + 0.1], [y1 - 0.1], [(y0 + y1) / 2 - 0.35]], skip ? null : [[-H + 0.3, y0 + 0.2, -H + (2 * H) / n, y1 - 0.3], [H - 0.3, y0 + 0.2, H - (2 * H) / n, y1 - 0.3]]); };
       const gableTimber = (x, z, half, y, pitch, f) => { if (E.far) return; const s = f === "F" ? -1 : 1, top = half * pitch; for (let a = -half + 0.9; a < half - 0.5; a += 0.95) { const h = (half - Math.abs(a)) * pitch - 0.25; if (h > 0.4) E.box("paint", BK, x + a - 0.09, x + a + 0.09, y, y + h, z + s * 0.02, z + s * 0.09, { skip: "" }); } for (const k of [0.02, 0.36, 0.66]) { const w = half * (1 - k) - 0.15; E.box("paint", BK, x - w, x + w, y + top * k, y + top * k + 0.19, z + s * 0.02, z + s * 0.1, { skip: "" }); } };
       const B = yield* E.block("main", {
-        name: "Blackthorn", door: "F", wall: MIX, frame: FR, style: "industrial", doorCol: 0x4a3424, trimCol: ST, trim: mull, wayTrim: { surround: [0.15, 0.06, ST] },
+        name: "Blackthorn", portal: { fr: BK, key: "ashlar", col: ST, side: 0.32, lights: "lead", low: 0.8, foot: 0x4a3424, head: "gothic", over: 0.6, hood: 1, case: 0.2, top: 3.5, max: 1.68 }, door: "F", wall: MIX, frame: FR, style: "industrial", doorCol: 0x4a3424, trimCol: ST, trim: mull, wayTrim: { surround: [0.15, 0.06, ST] },
         win(H) { H.at("F", 0, -7, 2.8, 0.8, 2.9); H.at("F", 0, 7, 2.8, 0.8, 2.9); H.at("F", 0, 2.7, 0.8, 0.9, 2.9); H.at("F", 1, 0, 2.6, 0.7, 2.7, { trim: tim }); H.at("F", 1, -7, 2.4, 0.8, 2.7, { trim: tim }); H.at("F", 1, 7, 2.4, 0.8, 2.7, { trim: tim }); H.at("B", 0, -8.2, 1.8, 0.7, 2.9); H.at("B", 0, 5, 1.4, 0.7, 2.9); H.at("B", 0, 8.4, 1.4, 0.7, 2.9); for (const x of [-7.6, -4.9, 0, 6.8]) H.at("B", 1, x, 1.6, 0.8, 2.7, { trim: tim }); },
         ways: [["B", 0, -5.4, 1.5, 2.4, "glass", FR], ["B", 0, 0, 1.5, 2.4, "glass", FR]],
         rooms: { ceil: [3, 2.9], stair: { x0: 2.5, x1: 4, z0: 5.4, z1: 10.7, wall: [4, 8] },
@@ -467,14 +467,14 @@
   L.push({
     id: "ravenel", name: "Ravenel Court", address: "300 Ravenel Cut", price: 41000000, beds: 4, baths: 4, sqft: 13300,
     blurb: "A brutalist house built round its pictures: two top-lit galleries, a sculpture court, a library tower with a bedroom on top, 4 baths, a 25 metre lap pool, four-car concrete garage, curator's flat and a helipad.",
-    x: 574, z: -620, q: 2, land: [-48, 48, -46, 46], gate: [8, -45, 5.6], main: { x: 0, z: 6, w: 18, d: 16, st: 2, fh: 3.9, door: "F", wall: ["concrete", 0xa9a59c] },
+    x: 574, z: -620, q: 2, land: [-48, 48, -46, 46], gate: [8, -45, 5.6], road: 24, main: { x: 0, z: 6, w: 18, d: 16, st: 2, fh: 3.9, door: "F", wall: ["concrete", 0xa9a59c] },
     *build(E) {
       const W = ["concrete", 0xa9a59c], C2 = 0x98948b, DK = 0x1f2326, BZ = 0x5a4630, TK = 0x7a5434, GV = 0x8f8b82, none = { surround: null, sill: null };
       E.set = { main: this.main, gallery: { x: -18, z: 8, w: 18, d: 22, fh: 6.2 }, tower: { x: 13, z: 2, w: 8, d: 8, st: 2, fh: 3.9 }, guest: { x: 16, z: 11, w: 14, d: 10, fh: 3.5 } };
       E.links = [["main", "gallery", 0, 1.6, 2.4, 3], ["main", "gallery", 0, 11, 2, 3], ["main", "tower", 0, 0.4, 1, 2.25, "house", BZ], ["main", "tower", 1, 3, 0.95, 2.25, "house", BZ], ["main", "guest", 0, 9.4, 1.6, 2.6]];
       const eye = (B, f, a, w, y0, y1, p) => { for (const s of [-1, 1]) B.on(f, "cast", C2, a + s * (w / 2 + 0.14) - 0.14, a + s * (w / 2 + 0.14) + 0.14, y0 - 0.28, y1 + 0.28, 0, p); B.on(f, "cast", C2, a - w / 2, a + w / 2, y1, y1 + 0.28, 0, p); B.on(f, "cast", C2, a - w / 2, a + w / 2, y0 - 0.28, y0, 0, p); };
       const B = yield* E.block("main", {
-        name: "Ravenel Court", door: "F", wall: W, frame: DK, style: "curtain", doorCol: BZ, trimCol: C2, trim: none,
+        name: "Ravenel Court", portal: { fr: DK, side: 0.7, low: 0, lights: "plain", col: BZ, case: 0.18, head: "panel", wood: 0x5a4630, over: 0.4, top: 2.96 }, door: "F", wall: W, frame: DK, style: "curtain", doorCol: BZ, trimCol: C2, trim: none,
         win(H) { H.at("F", 0, -5.8, 3.4, 0.4, 3.2); H.at("F", 0, 5.8, 2.6, 0.4, 3.2); for (const x of [-6, -1.4, 5.4]) H.at("F", 1, x, 2.6, 0.7, 3); H.row("B", 0, 2, -6, 5.8, 4, 0.35, 3.4); H.row("B", 1, 2, -6, -1, 3, 0.7, 3.1); H.at("B", 1, 5.8, 3, 0.7, 3.1); H.at("L", 1, 11, 2.4, 2.75, 3.4); },
         ways: [["B", 0, 0, 2.4, 2.9, "glass", DK]],
         rooms: { ceil: [3.45, 3.4], stair: { x0: 1.5, x1: 3, z0: 0.5, z1: 6.6, wall: [3, 3] },
@@ -535,7 +535,7 @@
       const irimoya = (x0, x1, z0, z1, y, ov, h, X) => { const m = Math.min(x1 - x0, z1 - z0) / 2, k = m * 0.42; E.rings({ x0: x0, x1: x1, z0: z0, z1: z1, key: "slate", col: SL, edge: BK, under: CE, th: 0.14, cap: 0x3a4146, rings: [[ov, y + 0.02], [ov * 0.3, y + 0.24], [-k, y + 0.24 + h * 0.42]] }); const yy = y + 0.2 + h * 0.42; E.gable({ axis: X ? "x" : "z", x0: x0 + k * (X ? 1.35 : 0.72), x1: x1 - k * (X ? 1.35 : 0.72), z0: z0 + k * (X ? 0.72 : 1.35), z1: z1 - k * (X ? 0.72 : 1.35), y: yy - 0.1, pitch: h * 0.62 / (m - k * 0.72), ov: k * 0.34, rake: 0.7, th: 0.2, key: "slate", col: SL, edge: BK, under: CE, wall: W, barge: BK, gutter: false, cap: 0x3a4146 }); };
       const walk = (x0, x1, z0, z1) => { E.terrace(x0, x1, z0, z1, 0.14, "planks", 0x8f6a48, { plain: true }); };
       const B = yield* E.block("main", {
-        name: "Tsukimi House", door: "F", wall: W, frame: FR, style: "industrial", doorCol: CE, trimCol: BK, trim: tr,
+        name: "Tsukimi House", portal: { fr: BK, side: 0.5, low: 0.5, foot: CE, lights: "lattice", glass: 0xefe6d0, head: "lattice", over: 0.34, col: BK, case: 0.13, top: 3.0 }, door: "F", wall: W, frame: FR, style: "industrial", doorCol: CE, trimCol: BK, trim: tr,
         win(H) { H.row("F", 0, 2, -7.2, -4.4, 1.9, 0.5, 2.5); H.at("F", 0, 6.4, 3, 1.1, 2.5); H.at("F", 1, 0, 4, 0.8, 2.5); H.at("F", 1, -6.4, 2.6, 1, 2.5); H.at("F", 1, 6.4, 2.6, 1, 2.5); H.at("B", 0, -7.4, 1.8, 0.4, 2.5); H.at("B", 0, 7.4, 1.8, 0.4, 2.5); H.at("B", 1, -6.4, 3.4, 0.6, 2.5); H.at("B", 1, 6.4, 3.4, 0.6, 2.5); H.at("B", 1, 0, 3, 0.8, 2.5); H.at("L", 0, 0.4, 2.4, 0.6, 2.5); H.at("L", 1, 6, 3, 0.8, 2.5); H.at("R", 1, 7.7, 2.6, 0.8, 2.5); H.at("R", 0, 8.2, 1.8, 0.6, 2.5); },
         ways: [["B", 0, 0, 1.8, 2.45, "glass", FR], ["B", 0, -4.8, 1.8, 2.45, "glass", FR], ["B", 0, 4.9, 1.6, 2.45, "glass", FR]],
         rooms: { ceil: [2.85, 2.8], stair: { x0: 2, x1: 3.5, z0: 0, z1: 5.1, wall: [3.5, 2] },
@@ -557,7 +557,7 @@
       if (!E.far) for (let i = 0; i < 9; i++) { const x = 6.6 + i * 1.6, y = 0.12 + Math.sin(i / 8 * Math.PI) * 0.75; E.at("planks", 0xa04a34, x, y, 32, 1.7, 0.1, 1.5, { skip: "" }); E.plat(x - 0.85, x + 0.85, 31.25, 32.75, y + 0.05); for (const s of [-0.7, 0.7]) { E.at("paint", 0xa04a34, x, y + 0.4, 32 + s, 0.09, 0.8, 0.09, { skip: "" }); E.at("paint", 0xa04a34, x, y + 0.82, 32 + s, 1.7, 0.08, 0.1, { skip: "" }); } }
       { const g = E.hut({ x: 31, z: 27, w: 6.4, d: 5.4, h: 2.6, wall: W, frame: BK, cut: [["L", -0.6, 0.6, -1, 2], ["L", 1.1, 2.3, 0.6, 1.9, "sash"], ["B", -1.4, 1.4, 0.6, 1.9, "sash"], ["F", -0.8, 0.8, 0.9, 1.9, "sash"]], floorKey: "planks", floor: 0xb9ae74 }); irimoya(g.x0, g.x1, g.z0, g.z1, 2.62, 1.1, 2.4, true); E.table(31, 27, 1.2, 0.8, 0.36, 0.1, "boards", 0x4a2f22); for (const [x, z] of [[30, 27], [32, 27], [31, 26.1], [31, 27.9]]) E.at("paint", 0x3a4a6a, x, 0.15, z, 0.55, 0.1, 0.55); for (let i = 0; i < 6; i++) E.at("ashlar", ST, 27 - i * 1.05, 0.06, 27.2 + (i % 2) * 0.3, 0.8, 0.12, 0.6); }
       const lantern = (x, z) => { E.at("ashlar", ST, x, 0.12, z, 0.6, 0.24, 0.6); E.at("ashlar", ST, x, 0.6, z, 0.24, 0.8, 0.24); E.at("ashlar", ST, x, 1.05, z, 0.56, 0.12, 0.56); E.lamp(x, 1.25, z, 0.34, 0.26); for (const s of [-1, 1]) for (const e of [-1, 1]) E.at("ashlar", ST, x + s * 0.19, 1.25, z + e * 0.19, 0.08, 0.3, 0.08); if (!E.far) E.g.lathe("ashlar", ST, x, z, [[0.52, 1.4], [0.5, 1.48], [0.16, 1.72], [0.1, 1.74], [0.02, 1.98]], 6); E.solid(x - 0.25, x + 0.25, z - 0.25, z + 0.25, 0, 1.9); }; for (const [x, z] of [[-4, -11], [4.4, -11], [7, 27.5], [26.6, 23.4], [-11.6, 27], [-4.6, -38]]) lantern(x, z);
-      E.strip("setts", 0xa9a497, [[0, -58], [0, -20]], 2.7); E.ground("setts", 0xa9a497, -9, 22, -27, -12); E.ground("setts", 0xa9a497, -1.4, 1.4, -12.2, -5.6, 0.075);
+      E.strip("setts", 0xa9a497, [[-14, -63], [-5, -58], [0, -50], [0, -20]], 2.7); E.ground("setts", 0xa9a497, -9, 22, -27, -12); E.ground("setts", 0xa9a497, -1.4, 1.4, -12.2, -5.6, 0.075);
       E.bounds(-47, 47, -45, 45, { key: "stucco", col: 0xe9e2d0, h: 2.1, tile: SL, plinth: 0x6f6d66, piers: false, gate: { x: 0, w: 5.2 } }); E.gate(...this.gate, { key: "boards", col: BK, h: 2.7, pw: 0.6, ph: 3.5, cap: BK, style: "timber", leaf: 0x5a3f2a, top: "none", arch: BK }); E.gable({ axis: "x", x0: -4, x1: 4, z0: -46.3, z1: -43.7, y: 4, pitch: 0.62, ov: 0.55, rake: 0.5, th: 0.18, key: "slate", col: SL, edge: BK, under: CE, wall: W, barge: BK, gutter: false, cap: 0x3a4146 });
       { const g = E.cottage({ x: 9.4, z: -39.6, w: 6, d: 5, h: 2.8, f: "L", desk: true, wall: W, frame: BK }); irimoya(g.x0, g.x1, g.z0, g.z1, 2.82, 0.9, 2.2, false); }
       { const g = E.garage({ x: 30, z: -19.4, f: "L", n: 4, d: 7.4, h: 3.1, wall: [ "stucco", 0xf0eadb ], doorCol: 0x3a2a1f, lintel: BK, frame: BK }); E.box("rubble", 0x7a776f, g.x1 - 0.02, g.x1 + 0.06, 0, 1, g.z0, g.z1); E.gable({ axis: "z", x0: g.x0, x1: g.x1, z0: g.z0, z1: g.z1, y: 3.1, pitch: 0.7, ov: 0.9, rake: 0.6, th: 0.22, key: "slate", col: SL, edge: BK, under: CE, wall: W, barge: BK, gutter: false, cap: 0x3a4146 }); }

@@ -127,6 +127,7 @@
     setts: { m: 1.6, rel: 1.6, draw(g, w, h, r) { coursed(g, w, h, r, 12, 10, 4, { jointV: 116, v0: 198, dv: 66, hue: 14, jit: 0.12 }); speck(g, w, h, r, 1500, 120, 240, 1, 4); } },
     gravel: { m: 1.5, rel: 1.6, draw(g, w, h, r) { g.fillStyle = grey(168); g.fillRect(0, 0, w, h); for (let i = 0; i < 9000; i++) { const v = 110 + r() * 140, t = (r() - 0.5) * 26; g.fillStyle = grey(v, t, -t); const s = 2 + r() * 5; g.fillRect(r() * w, r() * h, s, s * 0.8); } } },
     lawn: { m: 6, rel: 0, draw(g, w, h, r) { g.fillStyle = grey(196); g.fillRect(0, 0, w, h); for (let i = 0; i < 15000; i++) { g.globalAlpha = 0.25; g.fillStyle = grey(110 + r() * 145, (r() - 0.5) * 34, -10); g.fillRect(r() * w, r() * h, 1.5, 3 + r() * 5); } g.globalAlpha = 0.07; g.fillStyle = grey(255); g.fillRect(0, 0, w / 2, h); g.globalAlpha = 1; } },
+    snow: { m: 7, rel: 0, draw(g, w, h, r) { g.fillStyle = grey(226, -3, 5); g.fillRect(0, 0, w, h); g.globalAlpha = 0.06; for (let i = 0; i < 260; i++) { const v = r() < 0.5 ? 170 : 255; g.fillStyle = grey(v, -6, 8); g.beginPath(); g.ellipse(r() * w, r() * h, 14 + r() * 46, 5 + r() * 14, r() * 0.7, 0, 7); g.fill(); } g.globalAlpha = 1; speck(g, w, h, r, 1600, 205, 255, 1, 3); } },
     hedge: { m: 1.6, rel: 2.2, draw(g, w, h, r) { g.fillStyle = grey(96); g.fillRect(0, 0, w, h); for (let i = 0; i < 5200; i++) { const v = 90 + r() * 165, x = r() * w, y = r() * h, s = 4 + r() * 8; g.fillStyle = grey(v * 0.92, 0, -16); g.beginPath(); g.ellipse(x, y, s, s * 0.5, r() * 3.1, 0, 7); g.fill(); } } },
     court: { m: 4, rel: 0, draw(g, w, h, r) { g.fillStyle = grey(214); g.fillRect(0, 0, w, h); speck(g, w, h, r, 9000, 170, 250, 1, 3); } },
   };
@@ -141,9 +142,14 @@
       const j = r() * h; g.fillStyle = grey(110); at(i * bw, j, bw, 2);
     }
   }
-  const MATS = Object.create(null), MEAN = Object.create(null);
+  // the grass of an island in a drive, and the kerb: another's texture, laid over what they lie on
+  const LAYER = { lawn: 0, snow: 0, court: 2, gravel: 3, setts: 3, pave: 4, turf: 6, kerb: 7 }, SAME = { turf: "lawn", kerb: "court" };
+  for (const k in SAME) KINDS[k] = KINDS[SAME[k]];
+  const MATS = Object.create(null), MEAN = Object.create(null), TEXS = Object.create(null);
   function texOf(kind) {
-    const K = KINDS[kind], n = PHONE ? 256 : 512;
+    if (SAME[kind]) { const t = texOf(SAME[kind]); MEAN[kind] = MEAN[SAME[kind]]; return t; }
+    if (TEXS[kind] !== undefined) return TEXS[kind];
+    TEXS[kind] = null; const K = KINDS[kind], n = PHONE ? 256 : 512;
     if (typeof document === "undefined") return null;
     const cv = document.createElement("canvas"); cv.width = cv.height = n;
     const g = cv.getContext && cv.getContext("2d"); if (!g || !g.fillRect) return null;
@@ -154,7 +160,7 @@
     MEAN[kind] = mean;
     const t = new T.CanvasTexture(cv);
     t.colorSpace = T.SRGBColorSpace; t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(1 / K.m, 1 / K.m); t.anisotropy = PHONE ? 2 : 8; t._shared = true;
-    return t;
+    return (TEXS[kind] = t);
   }
   function matOf(key) {
     if (MATS[key]) return MATS[key];
@@ -162,6 +168,7 @@
     const L = C.outskirts && C.outskirts.mats ? C.outskirts.mats() : null;
     if (key === "lamp") m = L ? L.glow(0xffe2ae, 1.25) : new T.MeshLambertMaterial({ color: 0xffe2ae });
     else if (key === "glass") { m = new T.MeshPhongMaterial({ color: 0x9fb8c0, specular: 0x8899a0, shininess: 70, transparent: true, opacity: 0.32, depthWrite: false }); m.name = "mansion-glass"; }
+    else if (key === "pane") { m = new T.MeshPhongMaterial({ vertexColors: true, specular: 0x6f7c86, shininess: 60, emissive: 0xffc070, emissiveIntensity: 0 }); m.color.setScalar(LOUD); m.name = "mansion-pane"; }        // (a light over a door: the hall behind it, lit at night)
     else if (key === "wire") {
       m = new T.MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: T.DoubleSide }); m.color.setScalar(LOUD); m.name = "mansion-wire";
       const n = 64, cv = typeof document === "undefined" ? null : document.createElement("canvas"), g = cv && ((cv.width = cv.height = n), cv.getContext("2d"));
@@ -173,7 +180,7 @@
       if (t && K.rel && !PHONE) { m.bumpMap = t; m.bumpScale = K.rel; }
       m.name = "mansion-" + key;
       // (laid over one another on the ground, a finger apart)
-      const lay = { lawn: 0, court: 2, gravel: 3, setts: 3, pave: 4 }[key];
+      const lay = LAYER[key];
       if (lay != null) { m.polygonOffset = true; m.polygonOffsetFactor = -lay; m.polygonOffsetUnits = -lay * 4; }
     }
     m._shared = true;
@@ -197,6 +204,12 @@
     else if (TEX.has(key)) matOf(key);
     return this.b[key] || (this.b[key] = new Buf());
   };
+  /* WHAT ONE STANDS ON IS LAID DARKER THAN IT IS WRITTEN: sun and sky together fall on level ground at two and a half times what
+     the picture has room for, and a wall gets less than half of that. Near and far alike. */
+  const UNDERFOOT = { gravel: 0.26, setts: 0.28, pave: 0.28, court: 0.33, quarry: 0.36, lawn: 0.24, turf: 0.24, kerb: 0.36, snow: 0.5, planks: 0.5, boards: 0.5, concrete: 0.34, ashlar: 0.34, hedge: 0.55 };
+  // a soft unevenness from place to place, s metres from one to the next, 0 .. 1
+  function patch(x, z, s, salt) { const u = x / s, v = z / s, i = Math.floor(u), j = Math.floor(v); let a = u - i, b = v - j; a = a * a * (3 - 2 * a); b = b * b * (3 - 2 * b); return (h01(i, j, salt) * (1 - a) + h01(i + 1, j, salt) * a) * (1 - b) + (h01(i, j + 1, salt) * (1 - a) + h01(i + 1, j + 1, salt) * a) * b; }
+  const WORN = { gravel: [0.3, 0.2], setts: [0.2, 0.14], pave: [0.16, 0.1], court: [0.24, 0.12], lawn: [0.26, 0.14], turf: [0.26, 0.14], snow: [0.08, 0.05] };
   Bag.prototype.tri = function (key, col, a, b, c, o) {
     if (this.far && (key === "lamp" || key === "glass" || key === "wire")) return;
     const B = this.bucket(key);
@@ -211,14 +224,16 @@
     if (hl < 0.02) { sx = 0; sy = 0; sz = 1; }
     const q = this.far && !(key === "glow") ? rgb("", col, o && o.k) : rgb(key, col, o && o.k), swap = o && o.turn, N = o && o.n;
     if (B.n + 3 > B.cap) B.room(B.cap * 2);
-    const cs = 65535 / LOUD, r = Math.min(65535, q[0] * cs), gg = Math.min(65535, q[1] * cs), bb = Math.min(65535, q[2] * cs);
+    const flat = ny > 0.9 ? UNDERFOOT[key] : 0, wear = flat && !this.far ? WORN[key] : null, tint = o && o.tint;
+    const cs = 65535 / LOUD * (flat || 1);
     for (let i = 0; i < 3; i++) {
       const p = i === 0 ? a : i === 1 ? b : c, k = B.n++, k3 = k * 3, w = N ? N[i] : null;
       B.p[k3] = p[0]; B.p[k3 + 1] = p[1]; B.p[k3 + 2] = p[2];
       B.q[k3] = (w ? w[0] : nx) * 127; B.q[k3 + 1] = (w ? w[1] : ny) * 127; B.q[k3 + 2] = (w ? w[2] : nz) * 127;
       const u = p[0] * hx + p[2] * hz, v = p[0] * sx + p[1] * sy + p[2] * sz;
       B.u[k * 2] = swap ? v : u; B.u[k * 2 + 1] = swap ? u : v;
-      B.c[k3] = r; B.c[k3 + 1] = gg; B.c[k3 + 2] = bb;
+      const e = cs * (wear ? 1 + wear[0] * (patch(p[0], p[2], 7.3, 31) - 0.5) + wear[1] * (patch(p[0], p[2], 2.3, 32) - 0.5) : 1) * (tint ? tint(p[0], p[2], p[1]) : 1);
+      B.c[k3] = Math.min(65535, q[0] * e); B.c[k3 + 1] = Math.min(65535, q[1] * e); B.c[k3 + 2] = Math.min(65535, q[2] * e);
     }
     this.tris++;
   };
@@ -303,6 +318,7 @@
       F.windowFrame(ctx, m.frame != null ? m.frame : 0xefece4);
       H.publish({ body: m.col, trim: m.trimCol != null ? m.trimCol : m.col, roof: m.col, flat: true });
       if (m.door != null) H.doorColour(m.door);
+      if (m.plate) ctx.__number = { t: m.plate, n: 0.12 };            // (the number hangs outside the door's case)
       for (const f of H.faces) {
         const holes = [];
         for (const w of m.wins) if (w.s === f.s) holes.push({ s: f.s, f: f, k: w.k, t: w.t, w: w.w, t0: w.t - w.w / 2, t1: w.t + w.w / 2, y0: w.y0, y1: w.y1 });
@@ -320,7 +336,7 @@
     this.rec = rec; this.far = !!far; this.g = new Bag(far); this.blocks = {};
     this.X = rec.x; this.Z = rec.z; this.q = ((rec.q || 0) % 4 + 4) % 4; this.ry = this.q * Math.PI / 2;
     this.c = Math.round(Math.cos(this.ry)); this.s = Math.round(Math.sin(this.ry));
-    this.trees = []; this.pools = []; this.doors = []; this.gates = []; this.seats = []; this.lights = []; this.movers = []; this.stands = [];
+    this.trees = []; this.pools = []; this.doors = []; this.gates = []; this.seats = []; this.lights = []; this.movers = []; this.stands = []; this.laid = []; this.paved = []; this.floors = []; this.isles = []; this.trails = [];
     if (!far) { this.K = new C.outskirts.Frame(rec.A.root, this.X, 0, this.Z, this.ry); }
   }
   const P = Estate.prototype;
@@ -340,8 +356,18 @@
   P.at = function (key, col, x, y, z, w, h, d, o) { this.box(key, col, x - w / 2, x + w / 2, y - h / 2, y + h / 2, z - d / 2, z + d / 2, o); };
   P.lamp = function (x, y, z, w, h, o) {
     if (this.far) return;
-    w = w || 0.2; h = h || 0.24; this.g.box("lamp", 0xffffff, x - w / 2, x + w / 2, y - h / 2, y + h / 2, z - w / 2, z + w / 2, { skip: "" });
-    if (o && o.cap != null) { this.at("paint", o.cap, x, y + h / 2 + 0.03, z, w + 0.1, 0.06, w + 0.1); this.at("paint", o.cap, x, y - h / 2 - 0.02, z, w + 0.05, 0.04, w + 0.05); }
+    w = w || 0.2; h = h || 0.24; const G = this.g, c = o && o.cap;
+    if (c == null) G.box("lamp", 0xffffff, x - w / 2, x + w / 2, y - h / 2, y + h / 2, z - w / 2, z + w / 2, { skip: "" });
+    else {
+      // a lantern: a light in a cage of glass, four bars, a floor, a hipped roof and its knob
+      const u = w / 2, y0 = y - h / 2, y1 = y + h / 2, t = Math.max(0.014, w * 0.06), r = u + 0.035 + w * 0.06, yr = y1 + 0.03 + w * 0.42, k = Math.min(0.09, w * 0.2);
+      G.box("lamp", 0xffffff, x - k, x + k, y0 + h * 0.16, y0 + h * 0.62, z - k, z + k, { skip: "" }); this.at("paint", c, x, y0 + h * 0.08, z, k * 1.2, h * 0.16, k * 1.2);
+      G.box("glass", 0xffffff, x - u + t / 2, x + u - t / 2, y0, y1, z - u + t / 2, z + u - t / 2, { skip: "tb" });
+      for (const a of [-1, 1]) for (const b of [-1, 1]) this.at("paint", c, x + a * (u - t / 2), y, z + b * (u - t / 2), t, h, t, { skip: "" });
+      this.at("paint", c, x, y0 - 0.02, z, w + 0.05, 0.04, w + 0.05, { skip: "" }); this.at("paint", c, x, y1 + 0.015, z, r * 2, 0.03, r * 2, { skip: "" });
+      for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) G.face("paint", c, [x + a * r - b * r, y1 + 0.03, z + b * r + a * r], [x + a * r + b * r, y1 + 0.03, z + b * r - a * r], [x, yr, z], null, a, 0.8, b);
+      this.at("paint", c, x, yr + 0.01, z, t * 2.2, t * 2.6, t * 2.2, { skip: "" });
+    }
     if (!o || !o.dark) this.lights.push([x, y, z]);
   };
 
@@ -451,11 +477,102 @@
     }
     if (tr.box) { on("paint", tr.box, h.a0 - 0.1, h.a1 + 0.1, h.y0 - 0.28, h.y0 - 0.04, CLAD, CLAD + 0.26); on("hedge", 0x4d6b3a, h.a0 - 0.06, h.a1 + 0.06, h.y0 - 0.06, h.y0 + 0.14, CLAD + 0.03, CLAD + 0.3); }
   };
+  /* THE FRONT DOOR: what a house of this price has round the two leaves the shell hangs (1.64 by 2.27 m; none of this reaches into
+     that). In rows from the door out: a jamb, a sidelight, the case; over it the transom, its head, what crowns it.
+     o: { fr (jambs and glazing bars), key, col (the case), case (its width), side (a sidelight's width, 0: none), lights ("panes" |
+          "lead" | "lattice" | "plain" | "panel"), low (the sidelight's timber below: its height), over (the height of what is over
+          the door), head ("transom" | "fan" | "arch" | "gothic" | "panel" | "lattice"), wood (a timber panel's colour),
+          order (pilasters), log (the case is of round timber), ent (an entablature's height), ped ("gable" | "round"), key1 (a keystone),
+          hood (a label over it), lamps: [how far from the middle, how high], lampCol }                                       */
+  const DW = 0.82, DH = 2.27;
+  // how wide it may be, between the windows beside it: a sidelight's width and the case's, the width of the whole from the middle
+  Q.portalFit = function (f, o) {
+    const j = 0.09, inn = (s) => DW + j + (s ? s + 0.07 : 0); let free = o.max || 9, s = o.side || 0, c = o.case != null ? o.case : 0.24;
+    for (const w of this.wins) if (w.f === f && w.y0 < DH) free = Math.min(free, Math.abs(w.a) - w.w / 2 - 0.16);
+    if (inn(s) + c > free) { c = Math.max(0.12, Math.min(c, free - inn(s))); if (inn(s) + c > free) s = free - inn(0) - 0.07 - c; if (s < 0.2) { s = 0; c = Math.min(o.case != null ? o.case : 0.24, Math.max(0.12, free - inn(0))); } }
+    return { side: s, cs: c, IN: inn(s), W: inn(s) + c };
+  };
+  Q.portal = function (f, o) {
+    const E = this.E, G = E.g, n = NORM[f], c0 = CLAD - 0.01, fr = o.fr != null ? o.fr : 0xefece2, key = o.key || "paint", col = o.col != null ? o.col : fr, gl = o.glass != null ? o.glass : 0x2b373d;
+    // (up to the sill of a window over it)
+    const { side, cs, IN, W } = this.portalFit(f, o), j = 0.09; let top = o.top || 99; for (const w of this.wins) if (w.f === f && w.y0 >= DH && Math.abs(w.a) - w.w / 2 < W + 0.1) top = Math.min(top, w.y0 - 0.18);
+    const ent = o.ent || 0, ped = o.ped ? W * (o.ped === "round" ? 0.3 : 0.36) : 0, over = Math.max(0, Math.min(o.over || 0, top - DH - 0.2 - ent - ped - (/fan|arch|gothic/.test(o.head) ? cs * 0.8 : 0))), y0 = DH + 0.1, y1 = y0 + over, on = (k, c, a0, a1, b0, b1, p0, p1, e) => this.on(f, k, c, a0, a1, b0, b1, p0, p1, e);
+    if (E.far) { this.sheet(f, "paint", shade(o.door != null ? o.door : 0x4a3a2c, 0.8), -DW, DW, 0.12, DH, CLAD + 0.05); this.sheet(f, key, col, -W, W, DH, y1 + 0.1 + ent, CLAD + 0.05); for (const s of [-1, 1]) this.sheet(f, key, col, s < 0 ? -W : DW, s < 0 ? -DW : W, 0, DH, CLAD + 0.05); if (over) this.sheet(f, "paint", gl, -IN + 0.1, IN - 0.1, y0, y1, CLAD + 0.07, { k: 0.3 }); return; }
+    const sky = { tint: (x, z, y) => (o.glass != null ? 0.55 : 0.22 + 0.16 * y) }, pane = (a0, a1, b0, b1) => this.sheet(f, "pane", gl, a0, a1, b0, b1, CLAD + 0.012, sky), bar = (a0, a1, b0, b1, p) => on("paint", fr, a0, a1, b0, b1, c0, CLAD + (p || 0.04), { skip: "" });
+    // a slanting glazing bar, a hand inside the frame
+    const lead = (a, b, w, c) => { const p = this.pt(f, a[0], a[1], CLAD + 0.024), q = this.pt(f, b[0], b[1], CLAD + 0.024); G.bar("paint", c != null ? c : fr, p, q, w, 0.02); };
+    const lights = (a0, a1, b0, b1, kind) => {
+      const w = a1 - a0, h = b1 - b0; if (w < 0.08 || h < 0.08) return;
+      if (kind === "panel") { on("boards", o.wood, a0, a1, b0, b1, c0, CLAD + 0.03, { skip: "" }); return; }
+      pane(a0, a1, b0, b1); if (kind === "plain") return;
+      if (kind === "lead") { const d = 0.19, nx = Math.max(1, Math.round(w / d)), ny = Math.max(1, Math.round(h / (d * 1.4))), W1 = w / nx, H1 = h / ny; for (let i = 0; i < nx; i++) for (let k = 0; k < ny; k++) { const x = a0 + i * W1, y = b0 + k * H1; lead([x, y], [x + W1, y + H1], 0.014, 0x3b3f42); lead([x, y + H1], [x + W1, y], 0.014, 0x3b3f42); } return; }
+      if (kind === "lattice") { const nx = Math.max(2, Math.round(w / 0.11)); for (let i = 1; i < nx; i++) bar(a0 + i * w / nx - 0.009, a0 + i * w / nx + 0.009, b0, b1, 0.03); const ny = Math.max(1, Math.round(h / 0.5)); for (let i = 1; i < ny; i++) bar(a0, a1, b0 + i * h / ny - 0.012, b0 + i * h / ny + 0.012, 0.034); return; }
+      const nx = Math.max(1, Math.round(w / 0.42)), ny = Math.max(1, Math.round(h / 0.42)); for (let i = 1; i < nx; i++) bar(a0 + i * w / nx - 0.013, a0 + i * w / nx + 0.013, b0, b1, 0.032); for (let i = 1; i < ny; i++) bar(a0, a1, b0 + i * h / ny - 0.013, b0 + i * h / ny + 0.013, 0.032);
+    };
+    // the jambs, and a sidelight each side on its panelled foot
+    for (const s of [-1, 1]) {
+      const A = (a, b) => (s < 0 ? [-b, -a] : [a, b]), put = (k, c, a, b, h0, h1, p0, p1) => { const q = A(a, b); on(k, c, q[0], q[1], h0, h1, p0, p1, { skip: h0 < 0.05 ? "b" : "" }); };
+      put("paint", fr, DW + 0.005, DW + j, 0, y0, c0, CLAD + 0.06);
+      if (side) {
+        const a = DW + j, b = a + side, lo = o.low != null ? o.low : 0.72, q = A(a, b);
+        if (lo > 0.2) { put("paint", o.foot != null ? o.foot : fr, a, b, 0, lo, c0, CLAD + 0.03); put("paint", shade(o.foot != null ? o.foot : fr, 0.88), a + 0.06, b - 0.06, 0.24, lo - 0.1, c0, CLAD + 0.042); }
+        bar(q[0], q[1], lo, lo + 0.06, 0.05); lights(q[0], q[1], lo + 0.06, DH, o.lights || "panes"); put("paint", fr, b, b + 0.07, 0, y0, c0, CLAD + 0.05);
+      }
+    }
+    bar(-IN, IN, DH, y0, 0.07);
+    // over the door
+    const H = o.head || "transom", arched = /fan|arch|gothic/.test(H), curve = (r, a, k) => { const N = PHONE ? 10 : 18, L = []; for (let i = 0; i <= N; i++) { const t = Math.PI * i / N, u = -Math.cos(t); L.push([u * a, y0 + (H === "gothic" ? r * (0.62 * Math.pow(1 - Math.pow(Math.abs(u), 2.8), 0.5) + 0.38 * (1 - Math.abs(u))) : r * Math.sin(t)) + (k || 0)]); } return L; };
+    let yt = y1;
+    if (over > 0.15 && !arched) { lights(-IN + 0.02, IN - 0.02, y0, y1, H === "transom" ? o.lights || "panes" : H); if (H === "panel" && side) for (const s of [-1, 1]) on("paint", fr, s * (DW + j / 2) - 0.03, s * (DW + j / 2) + 0.03, y0, y1, c0, CLAD + 0.05); bar(-IN, IN, y1, y1 + 0.09, 0.07); yt = y1 + 0.09; }
+    if (over > 0.15 && arched) {
+      const a = IN, L = curve(over, a), M2 = curve(over + cs * 0.8, a + cs * 0.8), P3 = (p, q) => this.pt(f, p[0], p[1], q), oc = CLAD + (key === "paint" ? 0.07 : 0.1);
+      if (ent) this.sheet(f, key, shade(col, 0.96), -W, W, y0, y1 + cs * 0.8 + 0.1, CLAD + 0.006);
+      for (let i = 0; i + 1 < L.length; i++) {
+        const p = L[i], q = L[i + 1], pp = M2[i], qq = M2[i + 1], sg = i < L.length / 2 ? -1 : 1, v = key === "paint" ? 1 : 0.9 + 0.16 * h01(i >> 1, this.x, 73);
+        if (o.wood != null && H !== "fan") G.face("boards", o.wood, P3([0, y0], CLAD + 0.012), P3(p, CLAD + 0.012), P3(q, CLAD + 0.012), null, n[0], 0, n[1]); else G.face("pane", gl, P3([0, y0], CLAD + 0.012), P3(p, CLAD + 0.012), P3(q, CLAD + 0.012), null, n[0], 0, n[1], sky);
+        G.face(key, shade(col, v), P3(p, oc), P3(q, oc), P3(qq, oc), P3(pp, oc), n[0], 0, n[1]);
+        G.face(key, shade(col, 0.8), P3(p, c0), P3(q, c0), P3(q, oc), P3(p, oc), 0, -1, 0); G.face(key, shade(col, 0.94), P3(pp, c0), P3(qq, c0), P3(qq, oc), P3(pp, oc), X0(f, sg), 1, X1(f, sg));
+      }
+      // the bars of a fanlight run out from the middle, with a small half-round where they meet; an arch of wood is boarded
+      if (o.wood == null || H === "fan") { const N = H === "gothic" ? 4 : 7; for (let i = 1; i < N; i++) { const e = L[Math.round(i / N * (L.length - 1))]; lead([e[0] * 0.24, y0 + (e[1] - y0) * 0.24], e, 0.026); } const S2 = L.map((p) => [p[0] * 0.24, y0 + (p[1] - y0) * 0.24]), S3 = L.map((p) => [p[0] * 0.66, y0 + (p[1] - y0) * 0.66]); for (const R of [S2, S3]) for (let i = 0; i + 1 < R.length; i++) lead(R[i], R[i + 1], 0.022); }
+      yt = y1 + cs * 0.8;
+      if (o.key1) { on(key, shade(col, 1.04), -0.13, 0.13, y1 - 0.06, y1 + cs * 0.8 + 0.12, c0, CLAD + 0.17, { skip: "" }); on(key, shade(col, 1.04), -0.17, 0.17, y1 + cs * 0.8 + 0.06, y1 + cs * 0.8 + 0.14, c0, CLAD + 0.2, { skip: "" }); }
+      if (o.hood) { const R = curve(over + cs * 0.8 + 0.1, a + cs * 0.8 + 0.1), hc = shade(col, 0.9); for (let i = 0; i + 1 < R.length; i++) G.bar(key, hc, P3(R[i], CLAD + 0.08), P3(R[i + 1], CLAD + 0.08), 0.09, 0.14); for (const s of [-1, 1]) on(key, hc, s * (a + cs * 0.8 + 0.1) - 0.11, s * (a + cs * 0.8 + 0.1) + 0.11, y0 - 0.2, y0 + 0.02, c0, CLAD + 0.16, { skip: "" }); }
+    }
+    // the case up both sides
+    const hc = arched && !ent ? y0 : yt;
+    for (const s of [-1, 1]) {
+      const m = s * (IN + cs / 2), h = cs / 2;
+      if (o.log) { const p = this.pt(f, m, 0, CLAD + h * 0.8); G.lathe("logs", col, p[0], p[2], [[h * 1.05, 0], [h * 0.98, hc]], 12, { turn: 1 }); continue; }
+      on(key, col, m - h, m + h, 0, hc, c0, CLAD + (o.order ? 0.1 : 0.07));
+      if (o.order) { on(key, col, m - h - 0.03, m + h + 0.03, 0, 0.3, c0, CLAD + 0.14); on(key, col, m - h - 0.02, m + h + 0.02, hc - 0.19, hc - 0.15, c0, CLAD + 0.13, { skip: "" }); on(key, col, m - h - 0.035, m + h + 0.035, hc - 0.08, hc, c0, CLAD + 0.15, { skip: "" }); if (cs > 0.2) for (const k of [-1, 0, 1]) on(key, shade(col, 0.86), m + k * cs * 0.27 - 0.016, m + k * cs * 0.27 + 0.016, 0.42, hc - 0.28, CLAD + 0.095, CLAD + 0.104, { skip: "" }); }
+    }
+    if (o.log) { const p = this.pt(f, -W - 0.35, hc + cs * 0.52, CLAD + cs * 0.4), q = this.pt(f, W + 0.35, hc + cs * 0.52, CLAD + cs * 0.4); G.bar("logs", col, p, q, cs * 0.95, cs * 1.15); yt = hc + cs; }
+    else if (!arched && !ent) { on(key, col, -W, W, yt, yt + cs, c0, CLAD + 0.07, { skip: "" }); on(key, shade(col, 1.03), -W - 0.05, W + 0.05, yt + cs, yt + cs + 0.06, c0, CLAD + 0.12, { skip: "" }); yt += cs + 0.06; }
+    if (ent) {
+      const e0 = Math.max(yt, arched ? y1 + 0.12 : yt), P1 = CLAD + 0.12; on(key, col, -W - 0.02, W + 0.02, e0, e0 + ent * 0.32, c0, P1, { skip: "" }); on(key, shade(col, 0.97), -W, W, e0 + ent * 0.32, e0 + ent * 0.66, c0, P1 - 0.02, { skip: "" });
+      if (!PHONE) for (let a = -W + 0.02; a < W - 0.06; a += 0.13) on(key, col, a, a + 0.07, e0 + ent * 0.6, e0 + ent * 0.7, P1 - 0.03, P1 + 0.05, { skip: "" });
+      on(key, col, -W - 0.08, W + 0.08, e0 + ent * 0.7, e0 + ent * 0.85, c0, P1 + 0.1, { skip: "" }); on(key, shade(col, 1.03), -W - 0.13, W + 0.13, e0 + ent * 0.85, e0 + ent, c0, P1 + 0.16, { skip: "" }); yt = e0 + ent;
+      if (ped) {
+        const a = W + 0.13, N = o.ped === "round" ? 12 : 2, L = []; for (let i = 0; i <= N; i++) { const u = -1 + 2 * i / N; L.push([u * a, yt + (o.ped === "round" ? ped * (Math.sqrt(1.9 - u * u) - Math.sqrt(0.9)) / (Math.sqrt(1.9) - Math.sqrt(0.9)) : ped * (1 - Math.abs(u)))]); }
+        for (let i = 0; i < N; i++) { const A = this.pt(f, 0, yt, P1), B = this.pt(f, L[i][0], L[i][1], P1), C2 = this.pt(f, L[i + 1][0], L[i + 1][1], P1); G.face(key, shade(col, 0.95), A, B, C2, null, n[0], 0, n[1]); G.bar(key, col, this.pt(f, L[i][0], L[i][1] + 0.03, P1 + 0.02), this.pt(f, L[i + 1][0], L[i + 1][1] + 0.03, P1 + 0.02), 0.3, 0.1); }
+      }
+    }
+    // a bell push, a mat, a lamp at each side
+    { const s = this.pt(f, DW + j / 2 + 0.002, 1.32, CLAD + 0.065); E.at("paint", 0xb8903f, s[0], s[1], s[2], n[0] ? 0.02 : 0.055, 0.12, n[0] ? 0.055 : 0.02, { skip: "" }); }
+    on("gravel", 0x9c7650, -0.62, 0.62, 0.13, 0.158, 0.3, 1.0);
+    if (o.lamps) for (const s of [-1, 1]) {
+      const [a, y, k] = o.lamps, w = 0.2 * (k || 1), p = this.pt(f, s * a, y, CLAD + 0.26), q = this.pt(f, s * a, y + w * 1.5, CLAD + 0.02), lc = o.lampCol != null ? o.lampCol : 0x23272a;
+      on("paint", lc, s * a - 0.05, s * a + 0.05, y + w * 0.6, y + w * 2, c0, CLAD + 0.03, { skip: "" }); G.bar("paint", lc, q, [p[0], q[1] + 0.02, p[2]], 0.024, 0.024); G.bar("paint", lc, [p[0], y + w * 1.2, p[2]], [p[0], q[1] + 0.03, p[2]], 0.02, 0.02); E.lamp(p[0], y, p[2], w, w * 1.7, { cap: lc });
+    }
+  };
+  // (which way the back of an arch looks, along the wall)
+  const X0 = (f, s) => (f === "F" || f === "B" ? s * 0.6 : 0), X1 = (f, s) => (f === "F" || f === "B" ? 0 : s * 0.6);
   // a course round the block, broken where it is open: y0..y1, p out from the wall
   Q.belt = function (key, col, y0, y1, p, o) {
     if (y0 < 0.02) this.base = true;
     for (const f of (o && o.faces) || ["F", "B", "L", "R"]) {
-      const H = this.half(f) + p, cuts = this.cut(f, (o && o.gap) || 0).filter((c) => c.y1 > y0 + 0.01 && c.y0 < y1 - 0.01).map((c) => ({ a0: c.a0, a1: c.a1, y0: y0 - 1, y1: y1 + 1 }));
+      const H = this.half(f) + p, cuts = this.cut(f, (o && o.gap) || 0).concat(this.front && f === (this.o.door || "F") ? [this.front] : []).filter((c) => c.y1 > y0 + 0.01 && c.y0 < y1 - 0.01).map((c) => ({ a0: c.a0, a1: c.a1, y0: y0 - 1, y1: y1 + 1 }));
       const ext = f === "F" || f === "B" ? H : this.half(f);
       for (const r of rects(-ext, ext, y0, y1, cuts)) this.on(f, key, col, r[0], r[1], y0, y1, o && o.o0 != null ? o.o0 : 0, p);
     }
@@ -499,6 +616,8 @@
     if (oz[1] - oz[0] > 0.4) { if (near(ax[0], bx[1])) return ["L", oz[0], oz[1]]; if (near(ax[1], bx[0])) return ["R", oz[0], oz[1]]; }
     return null;
   }
+  // (a door the design says nothing of: a plain case and a light over it)
+  const PLAIN = { case: 0.15, over: 0.34, head: "transom" };
   P.block = function* (id, o) {
     const E = this, S = E.set || {}, rec = E.rec; o = Object.assign({}, S[id], o);
     const top = (q) => (q.st || 1) * (q.fh || 3.4) + (q.par != null ? q.par : 0.14) + 0.1;
@@ -520,16 +639,19 @@
     const clash = (w) => B.ways.some((q) => q.f === w.f && q.k === w.k && Math.abs(q.a - w.a) < (q.w + w.w) / 2 + 0.25) || (w.f === o.door && w.k === 0 && Math.abs(w.a) < 0.8 + w.w / 2 + 0.72);
     B.wins = B.wins.filter((w) => !clash(w));
     if (E.far) {
-      for (const w of B.wins) { B.sheet(w.f, "glow", 0xffffff, w.a - w.w / 2, w.a + w.w / 2, w.y0, w.y1, CLAD + 0.05, { k: 0.3 + 0.7 * h01(B.x + w.a, B.z + w.y0, 71) }); }
+      for (const w of B.wins) { B.sheet(w.f, "glow", 0xffffff, w.a - w.w / 2, w.a + w.w / 2, w.y0, w.y1, CLAD + 0.05, { k: 0.45 + 0.55 * h01(B.x + w.a, B.z + w.y0, 71), tint: (x, z, y) => 0.7 + 0.6 * (y - w.y0) / (w.y1 - w.y0) }); }        // (the sky in the upper panes)
       for (const w of B.ways) if (w.leaf === "glass") B.sheet(w.f, "glow", 0xffffff, w.a - w.w / 2, w.a + w.w / 2, w.k * B.fh + 0.1, w.k * B.fh + w.h, CLAD + 0.05);
+      B.portal(o.door || "F", Object.assign({ door: o.doorCol }, PLAIN, o.portal));
       B.clad(); if (o.flat) { const y = B.h + 0.02; E.g.box("paint", o.flat, B.x - B.w / 2, B.x + B.w / 2, y - 0.3, y, B.z - B.d / 2, B.z + B.d / 2, { skip: "b" }); }
       return B;
     }
     const c = E.w(o.x, o.z), odd = E.q % 2, w = odd ? o.d : o.w, d = odd ? o.w : o.d, ds = E.side(o.door || "F").s;
     const face = {}; for (const f of ["F", "B", "L", "R"]) face[f] = E.side(f);
     const kind = B.stuff("F")[0];
+    const front = o.door || "F", door = Object.assign({}, PLAIN, o.portal), wide = B.portalFit(front, door).W;
+    B.front = { a0: -wide, a1: wide, y0: -1, y1: DH + 0.1 };                 // (no plinth runs across it)
     const opts = { facade: "office", house: true, ownFace: true, stairs: false, retail: false, fh: B.fh, parapet: B.par, glassKind: "clear",
-      dress: { style: "mansion", M: { col: kind[2], frame: o.frame, style: o.style, door: o.doorCol, trimCol: o.trimCol,
+      dress: { style: "mansion", M: { col: kind[2], frame: o.frame, style: o.style, door: o.doorCol != null ? shade(o.doorCol, 0.45) : null, trimCol: o.trimCol, plate: door.plate || wide + 0.32,
         wins: B.wins.map((q) => ({ s: face[q.f].s, k: q.k, t: q.a * face[q.f].g, w: q.w, y0: q.y0, y1: q.y1, style: q.style })) } },
       ways: B.ways.map((q) => ({ s: face[q.f].s, k: q.k, t: q.a * face[q.f].g, w: q.w, h: q.h, leaf: q.leaf, col: q.col })),
       party: o.party ? o.party.map((f) => face[f].s) : undefined };
@@ -549,6 +671,7 @@
       const w = B.wins.find((q) => q.f === h.f && q.k === h.k && Math.abs(q.a - (h.a0 + h.a1) / 2) < 0.6), tr = Object.assign({}, o.trim, h.way ? o.wayTrim : null, w && w.trim);
       B.dressWin(h, h.way ? Object.assign(tr, { sill: null, shut: null, box: null }) : tr);
     }
+    B.portal(front, door);
     yield;
     if (o.rooms && C.cityHouse && C.cityHouse.furnish) {
       let lot = rec.lot;
@@ -890,7 +1013,7 @@
   };
   // paving a step up from the ground, walked onto from every side
   P.terrace = function (x0, x1, z0, z1, y, key, col, o) {
-    this.g.box(key || "pave", col, x0, x1, -0.1, y, z0, z1, { skip: "b" }); this.plat(x0, x1, z0, z1, y);
+    this.g.box(key || "pave", col, x0, x1, -0.1, y, z0, z1, { skip: "b" }); this.plat(x0, x1, z0, z1, y); this.paved.push([x0, x1, z0, z1]);
     if (!(o && o.plain) && !this.far) this.g.box("paint", shade(col, 1.06), x0 - 0.03, x1 + 0.03, y - 0.05, y + 0.004, z0 - 0.03, z1 + 0.03, { skip: "bt" });
     if (y > 0.5) this.solid(x0 + 0.05, x1 - 0.05, z0 + 0.05, z1 - 0.05, 0, y - 0.05);
   };
@@ -922,19 +1045,85 @@
   };
 
   /* ==================== THE GROUNDS ==================== */
-  const GY = { lawn: 0.035, court: 0.05, gravel: 0.055, setts: 0.06, pave: 0.07 };
-  P.ground = function (key, col, x0, x1, z0, z1, y) { const Y = y != null ? y : GY[key] || 0.05; this.g.face(key, col, [x0, Y, z0], [x1, Y, z0], [x1, Y, z1], [x0, Y, z1], 0, 1, 0); };
-  P.round = function (key, col, x, z, r, y, r0) { this.g.disc(key, col, x, z, r, y != null ? y : GY[key] || 0.05, this.far ? 14 : 36, r0); };
-  // a way along points, `half` wide each side, its corners eased
+  const GY = { lawn: 0.035, snow: 0.035, court: 0.05, gravel: 0.055, setts: 0.06, pave: 0.07 }, LOOSE = { gravel: 1, setts: 1 };
+  // (cut fine enough for its unevenness to show; the far form is one sheet)
+  const CELL = { gravel: 1.6, setts: 2, pave: 2.4, lawn: 3.4, turf: 2.6, court: 3.4, snow: 5 };
+  // where the wheels go: two bare lines 1.56 m apart, darker, the crown between them loose and pale; e: how far from the middle
+  const ruts = (e) => { const d = Math.abs(Math.abs(e) - 0.78); return d < 0.42 ? 0.8 + 0.2 * (d / 0.42) * (d / 0.42) : Math.abs(e) < 0.36 ? 1.08 : 1; };
+  const cuts = (a, b, s) => { const n = Math.max(1, Math.round((b - a) / s)), L = []; for (let i = 0; i <= n; i++) L.push(a + (b - a) * i / n); return L; };
+  P.ground = function (key, col, x0, x1, z0, z1, y) {
+    const Y = y != null ? y : GY[key] || 0.05, G = this.g, s = (CELL[key] || 99) * (PHONE ? 2 : 1);
+    if (LOOSE[key]) this.laid.push({ key: key, y: Y, x0: x0, x1: x1, z0: z0, z1: z1 }); else if (key === "pave") this.paved.push([x0, x1, z0, z1]);
+    if (this.far) return G.face(key, col, [x0, Y, z0], [x1, Y, z0], [x1, Y, z1], [x0, Y, z1], 0, 1, 0);
+    // a rectangle no wider than a drive is one
+    const w = x1 - x0, d = z1 - z0, way = LOOSE[key] && Math.min(w, d) < 7 && Math.min(w, d) > 3.6 && Math.max(w, d) > 2.2 * Math.min(w, d), mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
+    const o = way ? { tint: d > w ? (x) => ruts(x - mx) : (x, z) => ruts(z - mz) } : undefined, at = [0.36, 0.78, 1.2], side = (a, b, m) => [a].concat(at.map((q) => m - q).reverse(), at.map((q) => m + q), [b]);
+    const X = way && d > w ? side(x0, x1, mx) : cuts(x0, x1, s), Z = way && w >= d ? side(z0, z1, mz) : cuts(z0, z1, s);
+    for (let i = 0; i + 1 < X.length; i++) for (let j = 0; j + 1 < Z.length; j++) { const a = [X[i], Y, Z[j]], b = [X[i + 1], Y, Z[j]], c = [X[i + 1], Y, Z[j + 1]], e = [X[i], Y, Z[j + 1]]; if (i + j & 1) { G.tri(key, col, a, e, c, o); G.tri(key, col, a, c, b, o); } else { G.tri(key, col, a, e, b, o); G.tri(key, col, b, e, c, o); } }
+  };
+  P.round = function (key, col, x, z, r, y, r0) {
+    if (key === "lawn" && y > 0.07) key = "turf";
+    const Y = y != null ? y : GY[key] || 0.05, G = this.g;
+    if (LOOSE[key]) this.laid.push({ key: key, y: Y, x: x, z: z, r: r, r0: r0 || 0 }); else if (key === "turf") this.isles.push([x, z, r, y]);
+    if (this.far || !CELL[key]) return G.disc(key, col, x, z, r, Y, this.far ? 14 : 36, r0);
+    // (round and round: the way the cars take about the island)
+    const R = cuts(r0 || 0, r, CELL[key] * (PHONE ? 2 : 1) * 0.8), n = PHONE ? 24 : 40, m = r - 2.7, o = LOOSE[key] && r > 6 ? { tint: (a, b) => ruts(Math.hypot(a - x, b - z) - m) } : undefined;
+    if (o) { for (const q of [-1.2, -0.78, -0.36, 0.36, 0.78, 1.2]) R.push(m + q); R.sort((a, b) => a - b); }
+    for (let j = 0; j + 1 < R.length; j++) { if (R[j + 1] - R[j] < 0.04) { R[j + 1] = R[j]; continue; } for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2, b = (i + 1) / n * Math.PI * 2, p = (t, q) => [x + Math.cos(t) * q, Y, z + Math.sin(t) * q]; if (R[j] > 0.01) G.tri(key, col, p(a, R[j]), p(b, R[j]), p(b, R[j + 1]), o); G.tri(key, col, p(a, R[j]), p(b, R[j + 1]), p(a, R[j + 1]), o); } }
+  };
+  // a way along points, `half` wide each side, its corners eased. One that comes in from outside begins at the road
   P.strip = function (key, col, pts, half, y) {
-    const Y = y != null ? y : GY[key], S = [], G = this.g;
+    const Y = y != null ? y : GY[key], S = [], G = this.g, D = this.rec.D;
+    if (D && D.road && pts[0][1] < D.gate[1] - 4) pts = [[pts[0][0], D.gate[1] - D.road]].concat(pts.slice(1));
     for (let i = 0; i < pts.length; i++) {
       const p = pts[i], a = pts[i - 1], b = pts[i + 1]; if (!a || !b) { S.push(p); continue; }
       const la = Math.hypot(a[0] - p[0], a[1] - p[1]), lb = Math.hypot(b[0] - p[0], b[1] - p[1]), r = Math.min(half * 2.2, la * 0.48, lb * 0.48), u = [p[0] + (a[0] - p[0]) / la * r, p[1] + (a[1] - p[1]) / la * r], v = [p[0] + (b[0] - p[0]) / lb * r, p[1] + (b[1] - p[1]) / lb * r];
       for (let k = 0; k <= 6; k++) { const t = k / 6, m = 1 - t; S.push([m * m * u[0] + 2 * m * t * p[0] + t * t * v[0], m * m * u[1] + 2 * m * t * p[1] + t * t * v[1]]); }
     }
-    const L = S.map((p, i) => { const a = S[Math.max(0, i - 1)], b = S[Math.min(S.length - 1, i + 1)], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1; return [[p[0] - dz / l * half, Y, p[1] + dx / l * half], [p[0] + dz / l * half, Y, p[1] - dx / l * half]]; });
-    for (let i = 0; i + 1 < L.length; i++) G.face(key, col, L[i][0], L[i][1], L[i + 1][1], L[i + 1][0], 0, 1, 0);
+    if (!this.far) for (let i = S.length - 1; i > 0; i--) { const a = S[i - 1], b = S[i], n = Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / (PHONE ? 5 : 2.4)); for (let k = n - 1; k > 0; k--) S.splice(i, 0, [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); }
+    const drive = half > 1.7, O = this.far ? [-half, half] : drive && LOOSE[key] ? [-half, -1.2, -0.78, -0.36, 0.36, 0.78, 1.2, half] : [-half, 0, half];
+    const L = S.map((p, i) => { const a = S[Math.max(0, i - 1)], b = S[Math.min(S.length - 1, i + 1)], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1; return O.map((e) => [p[0] - dz / l * e, Y, p[1] + dx / l * e]); });
+    if (LOOSE[key]) this.laid.push({ key: key, y: Y, line: S, half: half, rim: [L.map((r) => r[0]), L.map((r) => r[r.length - 1])] });
+    else this.trails.push([S, half]);
+    // (what each vertex is told: its own place across the way)
+    const o = !this.far && LOOSE[key] ? { k: 1 } : null;
+    for (let i = 0; i + 1 < L.length; i++) for (let j = 0; j + 1 < O.length; j++) {
+      const a = L[i][j], b = L[i][j + 1], c = L[i + 1][j + 1], d = L[i + 1][j], f = (e) => (drive ? ruts(e) : Math.abs(e) < 0.1 ? 0.9 : 1), ka = f(O[j]), kb = f(O[j + 1]);
+      if (o) o.tint = (x, z) => (x === a[0] && z === a[2] || x === d[0] && z === d[2] ? ka : kb);
+      G.face(key, col, a, b, c, d, 0, 1, 0, o || undefined);
+    }
+  };
+  /* THE EDGE OF A GRAVEL OR SETT WAY: a stone kerb, a hand wide and a thumb proud, wherever it meets grass or beds; none across
+     the gate, through another piece of the drive, along a terrace or under a house. Laid last, when all of it is known. */
+  P.kerbs = function () {
+    if (!this.laid.length) return;
+    const D = this.rec.D, G = this.g, gz = D ? D.gate[1] : -1e3, col = (D && D.kerb) || 0xb3aa98, W = 0.13;
+    const segd = (L, x, z) => { let m = 1e9; for (let i = 1; i < L.length; i++) { const [ax, az] = L[i - 1], [bx, bz] = L[i], u = bx - ax, v = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * u + (z - az) * v) / (u * u + v * v || 1))); m = Math.min(m, Math.hypot(x - ax - u * t, z - az - v * t)); } return m; };
+    const inLaid = (q, x, z) => (q.line ? segd(q.line, x, z) < q.half - 0.02 : q.r ? Math.hypot(x - q.x, z - q.z) < q.r - 0.02 && Math.hypot(x - q.x, z - q.z) > q.r0 : x > q.x0 + 0.02 && x < q.x1 - 0.02 && z > q.z0 + 0.02 && z < q.z1 - 0.02);
+    const shut = []; for (const id in this.blocks) { const B = this.blocks[id]; shut.push([B.x - B.w / 2 - 0.1, B.x + B.w / 2 + 0.1, B.z - B.d / 2 - 0.1, B.z + B.d / 2 + 0.1]); }
+    for (const r of this.paved) shut.push([r[0] - 0.12, r[1] + 0.12, r[2] - 0.12, r[3] + 0.12]); for (const r of this.floors) shut.push(r);
+    const [lx0, lx1, , lz1] = D ? D.land : [-1e3, 1e3, 0, 1e3];
+    const free = (x, z, own) => {
+      if (z < gz + 0.6 && z > gz - 0.9 || x < lx0 + 0.4 || x > lx1 - 0.4 || z > lz1 - 0.4) return false;      // (the gate's own line, and the foot of the wall)
+      for (const q of this.laid) if (q !== own && inLaid(q, x, z)) return false;
+      for (const r of shut) if (x > r[0] && x < r[1] && z > r[2] && z < r[3]) return false;
+      for (const [L, h] of this.trails) if (segd(L, x, z) < h + 0.05) return false;
+      return true;
+    };
+    const edge = (q, P0, P1, nx, nz) => { // a run from P0 to P1, its outside along n
+      const l = Math.hypot(P1[0] - P0[0], P1[1] - P0[1]), n = Math.max(1, Math.round(l / 0.6)); let a = null;
+      const put = (s, t) => { const p = (k, e, y) => [P0[0] + (P1[0] - P0[0]) * k / n + nx * e, y, P0[1] + (P1[1] - P0[1]) * k / n + nz * e], y1 = q.y + 0.05, c = shade(col, 0.92 + 0.14 * h01(P0[0] + s, P0[1], 71)); G.face("kerb", c, p(s, 0, y1), p(t, 0, y1), p(t, W, y1), p(s, W, y1), 0, 1, 0); G.face("kerb", c, p(s, 0, 0), p(t, 0, 0), p(t, 0, y1), p(s, 0, y1), -nx, 0, -nz); G.face("kerb", c, p(s, W, 0), p(t, W, 0), p(t, W, y1), p(s, W, y1), nx, 0, nz); };
+      for (let i = 0; i < n; i++) { const k = (i + 0.5) / n, x = P0[0] + (P1[0] - P0[0]) * k + nx * 0.07, z = P0[1] + (P1[1] - P0[1]) * k + nz * 0.07, ok = free(x, z, q); if (ok && a == null) a = i; if (!ok && a != null) { put(a, i); a = null; } if (ok && i - a >= 3) { put(a, i + 1); a = null; } }
+      if (a != null) put(a, n);
+    };
+    for (const q of this.laid) {
+      if (q.kerb === false) continue;
+      if (q.rim) for (const [k, R] of q.rim.entries()) for (let i = 0; i + 1 < R.length; i++) { const a = R[i], b = R[i + 1], l = Math.hypot(b[0] - a[0], b[2] - a[2]); if (l < 0.05) continue; const s = k ? 1 : -1; edge(q, [a[0], a[2]], [b[0], b[2]], -(b[2] - a[2]) / l * s, (b[0] - a[0]) / l * s); }
+      else if (q.r) { const n = Math.round(q.r * 5); for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2, b = (i + 1) / n * Math.PI * 2, m = (a + b) / 2; edge(q, [q.x + Math.cos(a) * q.r, q.z + Math.sin(a) * q.r], [q.x + Math.cos(b) * q.r, q.z + Math.sin(b) * q.r], Math.cos(m), Math.sin(m)); } }
+      else { edge(q, [q.x0, q.z0], [q.x1, q.z0], 0, -1); edge(q, [q.x0, q.z1], [q.x1, q.z1], 0, 1); edge(q, [q.x0, q.z0], [q.x0, q.z1], -1, 0); edge(q, [q.x1, q.z0], [q.x1, q.z1], 1, 0); }
+    }
+    // the island in a turning circle has its kerb round it, the grass a little higher
+    for (const [x, z, r, y] of this.isles) { if (!this.laid.some((q) => inLaid(q, x + r + 0.1, z))) continue; const n = Math.max(20, Math.round(r * 6)); G.lathe("kerb", col, x, z, [[r + W, 0.02], [r + W, y + 0.06], [r, y + 0.06], [r, y - 0.01]], n); }
   };
   /* what stands round the land: o.kind "wall" (key, col, cap, piers), "rail" (a dwarf wall and iron), "hedge", "ranch", "picket", "slat" */
   P.fence = function (x0, z0, x1, z1, o) {
@@ -1014,6 +1203,7 @@
      ([face, a0, a1, y0, y1, "pane" | "sash" | "arch"?], a from its own middle), a floor, a ceiling; no storey over it. */
   P.hut = function (o) {
     const G = this.g, t = o.t || 0.3, x0 = o.x - o.w / 2, x1 = o.x + o.w / 2, z0 = o.z - o.d / 2, z1 = o.z + o.d / 2, h = o.h || 2.9, [key, col] = o.wall, inn = o.inner != null ? o.inner : 0xe4dfd3, seen = new Set((o.cut || []).map((q) => q[0]).concat((o.open || "").split("")));
+    this.floors.push([x0 - 0.05, x1 + 0.05, z0 - 0.05, z1 + 0.05]);
     // (a wall nobody thought of gets a row of small high windows, none in the middle where a chimney may climb)
     const blind = o.blind || [h - 1.12, h - 0.42], more = []; for (const f of ["F", "B", "L", "R"]) { const L = (f === "F" || f === "B" ? o.w : o.d) - 1.2, n = L < 4 ? 1 : 2 * Math.max(1, Math.round(L / 6)); if (!seen.has(f) && L > 2) for (let i = 0; i < n; i++) { const a = n < 2 ? L * 0.24 : -L / 2 + (i + 0.5) * L / n; more.push([f, a - 0.55, a + 0.55, blind[0], blind[1], o.glass || "sash"]); } }
     if (more.length) o = Object.assign({}, o, { cut: (o.cut || []).concat(more) });
@@ -1076,7 +1266,8 @@
     if (!this.far) for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283, rr = i % 2 ? 1.2 * k : 0.64 * k, y1 = (i % 2 ? 1.58 : 2.56) * k + u, y0 = i % 2 ? y - 0.14 : 1.55 * k + u, e = rr + 0.22 * k; G.bar("glass", 0xffffff, [x + Math.cos(a) * rr, y1, z + Math.sin(a) * rr], [x + Math.cos(a) * e, y0, z + Math.sin(a) * e], 0.05, 0.05); }
   };
   P.pool = function (x, z, w, d, o) {
-    o = o || {}; const G = this.g, c = o.col != null ? o.col : 0xd9d2c2, y = o.y || 0.1, k = 0.45, key = o.key || "pave", rim = shade(c, 1.05);
+    o = o || {}; const G = this.g, c = o.col != null ? o.col : 0xd9d2c2, y = o.y || 0.1, k = 0.45, key = o.key || "pave", rim = shade(c, 1.05), dk = o.deck || [k, k, k, k];
+    this.paved.push([x - w / 2 - dk[0], x + w / 2 + dk[1], z - d / 2 - dk[2], z + d / 2 + dk[3]]);
     if (o.deck) { const [a, b, e, f] = o.deck; for (const r of rects(x - w / 2 - a, x + w / 2 + b, z - d / 2 - e, z + d / 2 + f, [{ a0: x - w / 2, a1: x + w / 2, y0: z - d / 2, y1: z + d / 2 }])) { G.box(key, o.deckCol != null ? o.deckCol : c, r[0], r[1], -0.1, y, r[2], r[3], { skip: "b" }); this.plat(r[0], r[1], r[2], r[3], y); } }
     for (const s of [-1, 1]) { G.box("paint", rim, x + s * (w / 2 + k / 2) - k / 2, x + s * (w / 2 + k / 2) + k / 2, y - 0.12, y + 0.06, z - d / 2 - k, z + d / 2 + k, { skip: "b" }); G.box("paint", rim, x - w / 2, x + w / 2, y - 0.12, y + 0.06, z + s * (d / 2 + k / 2) - k / 2, z + s * (d / 2 + k / 2) + k / 2, { skip: "b" }); }
     this.water(x, y - 0.045, z, w, d, o.depth || 2.2, false); if (this.far) return;
@@ -1285,8 +1476,8 @@
 
   /* ==================== STANDING IT UP ==================== */
   function* finish(E) {
-    const rec = E.rec, root = rec.A.root, g = E.group = new T.Group(), LAID = { lawn: 1, court: 1, gravel: 1, setts: 1, pave: 1 };
-    g.name = "mansion-" + rec.id; g.userData.dynamic = true; g.position.set(E.X, 0, E.Z); g.rotation.y = E.ry; plantOwn(E);
+    const rec = E.rec, root = rec.A.root, g = E.group = new T.Group(), LAID = { lawn: 1, turf: 1, kerb: 1, snow: 1, court: 1, gravel: 1, setts: 1, pave: 1 };
+    g.name = "mansion-" + rec.id; g.userData.dynamic = true; g.position.set(E.X, 0, E.Z); g.rotation.y = E.ry; plantOwn(E); E.kerbs();
     // the foot of a wall the design gave none
     for (const id in E.blocks) { const B = E.blocks[id]; if (B.base) continue; const [, k, c] = B.stuff("F")[0], stone = /brick|ashlar|rubble|concrete|earth/.test(k); B.belt(stone ? k : "paint", stone ? shade(c, 0.78) : 0x8f8a80, 0, 0.3, CLAD + 0.05); }
     for (const key in E.g.b) { const m = new T.Mesh(E.g.geo(key), matOf(key)); m.name = "mansion-" + key; m.castShadow = !LAID[key] && key !== "glass" && key !== "lamp" && key !== "wire"; m.receiveShadow = key !== "lamp"; if (key === "glass") m.renderOrder = 2; if (LAID[key]) m.userData.terrain = true; E.g.b[key] = null; g.add(m); yield; }
@@ -1338,7 +1529,9 @@
     const E = new Estate(rec, true); yield* rec.D.build(E); plantOwn(E); const o = {};
     for (const k in E.g.b) { o[k] = E.g.geo(k); o[k]._shared = true; } rec.farTrees = E.trees; rec.farE = E; yield; return (rec.farGeo = o);
   }
-  const FAR_WALL = () => { const m = new T.MeshLambertMaterial({ vertexColors: true, name: "mansion-far" }); m.color.setScalar(LOUD); return m; }, FAR_LIT = () => { const m = new T.MeshBasicMaterial({ color: 0x26323a, vertexColors: true, name: "mansion-far-panes" }); m.color.multiplyScalar(LOUD); return m; };
+  // a window from afar: by day the grey of a room behind glass, as the house itself shows it; by night lit (k)
+  const paneTone = (m, k) => m.color.setRGB(0.1 + k, 0.1 + 0.68 * k, 0.106 + 0.34 * k).multiplyScalar(LOUD);
+  const FAR_WALL = () => { const m = new T.MeshLambertMaterial({ vertexColors: true, name: "mansion-far" }); m.color.setScalar(LOUD); return m; }, FAR_LIT = () => { const m = new T.MeshBasicMaterial({ vertexColors: true, name: "mansion-far-panes" }); paneTone(m, 0); return m; };
   const PANES = []; let litK = -1;
   function* farStand(rec) {
     const o = yield* farSteps(rec), S = C.farStand.open("mansion:" + rec.id), root = rec.A.root, E = rec.farE;
@@ -1351,7 +1544,7 @@
   // is there a ruin to be seen on it (a house whose days are over while its town is away stands again from afar)
   const fallen = (rec) => { const D = C.cityDemolition; return D && D.ruined ? D.ruined(rec.lot) : !!rec.lot.demolished; };
   function up(rec) { const E = M.built.get(rec.id); let o = E && E.group, n = 0; while (o && n++ < 8) { if (o === C.scene) return true; o = o.parent; } return false; }
-  C.onUpdate(41.96, () => { const k = Math.round(clamp(C.litAmount || 0, 0, 1) * 20) / 20; if (k === litK) return; litK = k; for (const m of PANES) m.color.setRGB(0.15 + 0.95 * k, 0.2 + 0.58 * k, 0.23 + 0.22 * k).multiplyScalar(LOUD); });
+  C.onUpdate(41.96, () => { const k = Math.round(clamp(C.litAmount || 0, 0, 1) * 20) / 20; if (k === litK) return; litK = k; for (const m of PANES) paneTone(m, k); if (MATS.pane) MATS.pane.emissiveIntensity = 0.5 * k; });
 
   /* A house is not raised over a road, a lot or a city's own blocks: what is on the ground, or null. (What the worlds keep before
      anything stands is asked by tools/test-mansions.mjs; a metro lays its streets only when the world is built.) */
