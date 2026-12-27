@@ -296,12 +296,12 @@ vec3 cbzBare( inout vec3 alb, vec3 wp, float up, vec3 dx, vec3 dy ) {
     mul *= mix( vec3( 1.0 ), m, k2 * ( 1.0 - pan ) ); sl += q * ( k2 * ( 1.0 - pan ) );
   }
   mul *= 1.0 - ( 1.0 - pan ) * ( 0.5 + 0.5 * ( 1.0 - k2 ) ) * 0.16 * ( few - 0.4 );
-  // the crust of a pan: plates with a ridge of white salt along every joint
+  // the crust of a pan: plates, grey and a little pink in their hollows, with a ridge of clean white salt along every joint
   if ( pan > 0.0 ) {
     float k3 = 1.0 - smoothstep( 0.06, 0.40, d ); vec2 pp = p + ( vec2( cbzSdN( p * 0.11 ), cbzSdN( p * 0.11 + 31.0 ) ) - 0.5 ) * 6.0; mat2 Q = mat2( 0.28, 0.96, -0.96, 0.28 );
     vec4 c = textureGrad( uCrust, pp / 5.0, px / 5.0, py / 5.0 ), e = textureGrad( uCrust, Q * pp / 9.3 + 0.4, Q * px / 9.3, Q * py / 9.3 ); float w = smoothstep( 0.35, 0.65, cbzSdN( p * 0.045 + 9.0 ) );
     float jt = mix( c.b, e.b, w ), tn = mix( c.a, e.a, w ); vec2 q = mix( c.xy * 1.8 - 0.9, ( e.xy * 1.8 - 0.9 ) * Q, w );
-    mul *= mix( vec3( 1.0 ), vec3( ( 0.90 + 0.16 * tn ) * ( 1.0 + ( n1 - 0.5 ) * 0.10 ) ) + vec3( 0.36, 0.39, 0.44 ) * jt, k3 * pan ); sl += q * ( 0.8 * k3 * pan );
+    mul *= mix( vec3( 1.0 ), mix( vec3( 0.90, 0.865, 0.860 ), vec3( 1.03 ), tn * 0.6 + n2 * 0.4 ) * ( 1.0 + ( n1 - 0.5 ) * 0.10 ) + vec3( 0.22, 0.235, 0.255 ) * jt, k3 * pan ); sl += q * ( 0.8 * k3 * pan );
   }
   alb *= mul; tilt.xz = sl; return tilt;
 }
