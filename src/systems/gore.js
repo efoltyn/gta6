@@ -6485,15 +6485,16 @@
      the kill's own height, chest-high, or the head for a headshot). A dead
      heart pushes nothing, so it is a drain: what a hole of that kind lets
      out by gravity over a few minutes (KILL_DRAIN: ml in all, falling off
-     with tau 90 s; a lying body's low holes drain faster than its high ones,
+     with tau 34 s, sooner from a broken skull; a lying body's low holes drain faster than its high ones,
      see A WOUND BLEEDS). It drips while the body falls, soaks his clothes,
      and comes out from under his outline once he is down. */
-  const KILL_DRAIN = { shot: 600, head: 550, blast: 1200, blade: 850, blunt: 140, bite: 850, fall: 1100 };
-  const KILL_TAU = 34;
+  const KILL_DRAIN = { shot: 600, head: 550, blast: 1200, blade: 850, blunt: 140, bite: 850, fall: 1300 };
+  // (a skull broken open, a body burst on the ground or by a blast: most of it is out in the first quarter of a minute)
+  const KILL_TAU = { shot: 34, head: 20, blast: 16, fall: 13 };
   function killWound(actor, x, y, z, how) {
     if (!actor || bleedsAlready(actor)) return null;
-    const ml = KILL_DRAIN[how] || KILL_DRAIN.shot;
-    return woundOn(actor, x, y, z, { lps: ml / KILL_TAU / 1000, tau: KILL_TAU, site: how === "head" ? "head" : "", kill: true });
+    const ml = KILL_DRAIN[how] || KILL_DRAIN.shot, tau = KILL_TAU[how] || KILL_TAU.shot;
+    return woundOn(actor, x, y, z, { lps: ml / tau / 1000, tau: tau, site: how === "head" ? "head" : "", kill: true });
   }
 
   // ---- NO CORPSE STAIN (owner 2026-10-09: "I don't really like clothes
