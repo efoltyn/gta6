@@ -50,7 +50,6 @@
     structure: "masonry",
     crownsRoof: true,
     ownDoor: true,
-    door: "house",
     maxStoreys: 4,
     build: function (ctx, F, spec) {
       const EK = CBZ.greatHouse; if (!EK || !EK.house) return;
@@ -70,12 +69,12 @@
         H.row("b", k, Object.assign({}, g, { at: bx.at }));
         for (const f of ["l", "r"]) H.row(f, k, Object.assign({}, g, { at: sx.at }));
       }
-      if (q.bow) for (const p of H.ops) if (p.f === "b" && p.k === 1 && Math.abs(p.t0 + p.t1) < 0.2) p.y0 = FH + 0.3;       // (the balcony's door)
+      for (const p of H.ops) if (p.k === 1 && Math.abs(p.t0 + p.t1) < 0.2 && (p.f === "b" && q.bow || p.f === "f" && wide)) p.y0 = FH + 0.3;       // (a balcony's door: the bow's, and the speaking one city/president_public.js hangs in the portico)
       H.tint(q.door);
       if (ctx.publishOrder) {
         const horiz = ctx.doorSide < 2, out = fx.at.filter((a) => a > fx.cell * 2), h2 = out.slice(1).map((a, i) => (a + out[i]) / 2);      // (cloth hangs on the piers past the portico)
         ctx.publishOrder({ face: ctx.doorSide, horiz: horiz, out: ctx.doorSide === 0 || ctx.doorSide === 2 ? -1 : 1, halfN: (horiz ? ctx.d : ctx.w) / 2, span: W, cols: colT.length ? [colT[0], colT[colT.length - 1]] : [], R: r, colN: (horiz ? ctx.d : ctx.w) / 2 + pd - r * 1.5, colStep: fx.cell,
-          deck: foot, orderH: y1 - foot, entY: y1, archUnder: y1, corniceTop: plate, doorGap: H.doorW + 1.2, doorHead: H.doorH, base: { out: SK + 0.12 }, lights: [[0, 2.7, D / 2 + 1.2, 7]].concat(colT.length ? [[0, Math.min(y1 - 3.2, FH + 1.6) + 0.45, D / 2 + pd * 0.66, 11]] : []), hang: h2.map((a) => -a).reverse().concat(h2) });
+          deck: foot, orderH: y1 - foot, entY: y1, archUnder: y1, corniceTop: plate, doorGap: H.doorW + 1.2, doorHead: H.doorH, base: { out: SK + 0.12 }, lights: [[0, 2.7, D / 2 + 1.2, 7]].concat(colT.length ? [[0, Math.min(y1 - 3.2, FH * 1.75) + 0.45, D / 2 + pd * 0.66, 11]] : []), hang: h2.map((a) => -a).reverse().concat(h2) });
       }
 
       H.doorcase({ kind: "aedicule", col: white, side: true, sideW: 0.5, fan: FH > 4.3 ? 0.72 : 0.5, w: 0.2, pw: 0.4, ent: 0.3, lamps: true, ped: q.porch ? null : "flat" });
@@ -127,7 +126,7 @@
           const pw = colT[colT.length - 1] - colT[0] + r * 3;
           H.portico({ w: pw, at: colT, d: pd, y1: y1, ent: eh, order: "ionic", r: r, col: white, ped: 0.30, back: q.walk + run * 0.5, roof: ["slate", q.roof, EK.shade(q.roof, 1.2)], deck: foot, bare: true, steps: null, sides: 2, flutes: brick, dentils: true, ceil: "plain" });
           arms(S, EK, 0, plate + pw * 0.068, pd - r * 0.4 - 0.02, pw * 0.068, white);
-          const lc = pd * 0.66, ly = Math.min(y1 - 3.2, FH + 1.6), dk = 0x1d1d1f;                                         // the great lantern
+          const lc = pd * 0.66, ly = Math.min(y1 - 3.2, FH * 1.75), dk = 0x1d1d1f;                                         // the great lantern
           S.rod([0, ly + 1.3, lc], [0, y1 + 0.14, lc], 0.025, 5, "plain", dk); S.lantern(0, ly, lc, 1, dk); H.lamp(0, ly + 0.45, lc, 0.13);
         }
         if (q.porch) H.portico({ w: 7.4, n: 4, d: 2.0, y1: 3.3, ent: 0.62, order: "ionic", r: 0.2, col: white, balus: true, deck: foot, steps: null, floor: ["slab", 0xcfc9bb] });

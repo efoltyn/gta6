@@ -638,7 +638,7 @@
   // a balustrade along a plan path (its left is the outside): piers at the corners and every o.bay metres
   SP.balustrade = function (path, y, h, col, o) {
     o = o || {}; const closed = o.closed, n = path.length, pw = o.pier || 0.34, th = 0.12, lay = o.lay || "plain", BR = h - 0.30, sm = this.low;
-    const up = y > 5, bal = [[0.05, 0], [0.034, 0.08], [0.069, 0.27], [0.03, 0.72], [0.048, 0.86], [0.05, 1]].map((p) => [p[0] * (o.fat || 1), p[1] * BR]);
+    const up = y > 5, far = y > 8, bal = (far ? [[0.05, 0], [0.036, 0.08], [0.076, 0.28], [0.032, 0.74], [0.052, 1]] : [[0.05, 0], [0.034, 0.08], [0.069, 0.27], [0.03, 0.72], [0.048, 0.86], [0.05, 1]]).map((p) => [p[0] * (o.fat || 1), p[1] * BR]);
     this.sweep(path, y, [[-0.12, 0], [0.12, 0], [0.12, 0.11], [0.09, 0.14], [-0.09, 0.14], [-0.12, 0.11]], lay, col, { closed: closed, loop: true }); this.sweep(path, y + h - 0.16, [[-0.10, 0], [0.10, 0], [0.13, 0.05], [0.13, 0.11], [0.10, 0.16], [-0.10, 0.16], [-0.13, 0.11], [-0.13, 0.05]], lay, col, { closed: closed, loop: true });
     const pier = (a, c, ang) => this.turn(a, c, ang, () => { const p = pw / 2; this.box(-p, p, y, y + h, -p, p, lay, col, "bt"); this.box(-p - 0.03, p + 0.03, y, y + 0.16, -p - 0.03, p + 0.03, lay, col, "b"); this.box(-p - 0.045, p + 0.045, y + h - 0.02, y + h + 0.09, -p - 0.045, p + 0.045, lay, col); if (o.urns) this.urn(0, 0, y + h + 0.09, o.urnH || 0.62, col); else if (o.balls) this.lathe(0, 0, y + h + 0.09, [[0.07, 0], [0.05, 0.06], [0.13, 0.13], [0.16, 0.22], [0.13, 0.32], [0, 0.39]], 8, lay, col); });
     for (let i = 0; i < (closed ? n : n - 1); i++) {
@@ -646,7 +646,7 @@
       const m = Math.max(1, Math.round(l / (o.bay || 2.4)));
       for (let k = o.ends === false && !i && !closed ? 1 : 0; k < m + (!closed && i === n - 2 && o.ends !== false ? 1 : 0); k++) pier(p[0] + (q[0] - p[0]) * k / m, p[1] + (q[1] - p[1]) * k / m, ang);
       this.turn(p[0], p[1], ang, () => {
-        for (let k = 0; k < m; k++) { const a0 = l * k / m + pw / 2 + 0.05, a1 = l * (k + 1) / m - pw / 2 - 0.05, b = Math.max(1, Math.round((a1 - a0) / (sm ? 0.3 : 0.25))); if (a1 - a0 < 0.15) continue; for (let j = 0; j < b; j++) { const a = a0 + (a1 - a0) * (j + 0.5) / b; if (sm) this.box(a - 0.04, a + 0.04, y + 0.12, y + h - 0.14, -0.04, 0.04, lay, col, "bt"); else this.lathe(a, 0, y + 0.13, bal, up ? 5 : 6, lay, col); } }
+        for (let k = 0; k < m; k++) { const a0 = l * k / m + pw / 2 + 0.05, a1 = l * (k + 1) / m - pw / 2 - 0.05, b = Math.max(1, Math.round((a1 - a0) / (sm || far ? 0.3 : 0.25))); if (a1 - a0 < 0.15) continue; for (let j = 0; j < b; j++) { const a = a0 + (a1 - a0) * (j + 0.5) / b; if (sm) this.box(a - 0.04, a + 0.04, y + 0.12, y + h - 0.14, -0.04, 0.04, lay, col, "bt"); else this.lathe(a, 0, y + 0.13, bal, up ? 5 : 6, lay, col); } }
       });
     }
     return this;

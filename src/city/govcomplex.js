@@ -2702,6 +2702,9 @@
       for (const q of [[-47, 4], [47, 4], [-48, -24], [48, -24]]) tp.push(q);
       return tp;
     },
+    compound: function () { return [[-13, -22], [-13, -40], [-6, -54], [14, -56], [34, -54], [42, -38], [42, -20], [40, -4], [-34, -9], [-52, -9], [-52, 9], [-34, -32], [-54, -34], [64, -30], [64, 2]]; },
+    finca: function () { return [[-26, -44], [44, -44], [8, -56], [-12, -60], [30, -60], [66, -20], [66, 6], [-70, -30], [-70, -56]]; },
+    cliffhouse: function () { return [[-72, -10], [-72, -28], [-72, -46], [-72, -64], [-44, -58], [-22, -62], [0, -58], [36, -62], [56, -50], [70, -34], [40, -34], [70, -62]]; },
   };
   // the car parks of a site: [u, v, w, d, the mouth in its kerb] from its middle
   const SITE_PARKS = {
@@ -5499,8 +5502,8 @@
         const R = c.rect, root = c.root, cx = c.cx, cz = c.cz;
         civicGround(c);
         pad(root, R, M.gravel, "compound", "gravel");
-        perimeter(root, R, { style: "wall", h: 3.6, thick: 0.6, hex: M.concreteD, gate: 2, gateW: 16 });
-        gatehouse(root, R.minX + 6, cz, false, M.concreteD, { gateHalf: 8 });
+        perimeter(root, R, { style: "wall", h: 3.6, thick: 0.6, hex: M.brick, gate: 2, gateW: 16 });
+        gatehouse(root, R.minX + 6, cz, false, M.brick, { gateHalf: 8 });
         const F = estateFrame(c, 1); F.eg = _curEG;
         // THE HOUSE: a brick Tudor pile behind a wall, bought with cash and kept like a bishop's; a court to turn the cars in before it
         const main = yield* civic(root, cx + 14, cz - 28, 34, 24, 2, M.brick, 1, null, "The House",
@@ -5519,7 +5522,7 @@
         topiary(F, [[10, -14], [18, -14], [-1, -14], [29, -14]]);
         urns(F, [[10.4, -11], [17.6, -11]]);
         lampRow(root, [F.p(-1.4, -10.4), F.p(29.4, -10.4), F.p(-1.4, 6.4), F.p(29.4, 6.4)]);
-        trees(F, [[-13, -22], [-13, -40], [-6, -54], [14, -56], [34, -54], [42, -38], [42, -20], [40, -4], [-34, -9], [-52, -9], [-52, 9], [-34, -32], [-54, -34], [64, -30], [64, 2]], true);
+        trees(F, SITE_TREES.compound(), true, { site: "compound" });
         yield;
         // the yard: a shed big enough to hide a truck in, open hardstanding and
         // floodlights. Primitive container boxes do not substitute for detail.
@@ -5610,7 +5613,7 @@
         for (const e of [-1, 1]) { col(cx + 8 + e * 4.7, cz + 14.4, 1.4, 0.9, 0, 8.5); col(cx + 8 + e * 14.6, cz - 2, 0.6, 10, 0, 0.55); }
         for (const p of cypress) col(cx + p[0], cz + p[1], 0.5, 0.5, 0, 4);
         for (const p of pots) col(cx + p[0], cz + p[1], 0.9, 0.9, 0, 0.8);
-        trees(F, [[-26, -44], [44, -44], [8, -56], [-12, -60], [30, -60], [66, -20], [66, 6], [-70, -30], [-70, -56]], true);
+        trees(F, SITE_TREES.finca(), true, { site: "finca" });
         yield;
         // the airstrip, along the southern boundary
         slab(root, cx, cz + 74, 190, 22, M.asphalt, YG);           // z +63..+85
@@ -5726,7 +5729,7 @@
         slab(root, cx - 22, cz + 31, 28, 14, M.lawn, 1.2 + 0.02); slab(root, cx + 27, cz + 31, 38, 14, M.lawn, 1.2 + 0.02);
         slab(root, cx - 18, cz + 53, 20, 14, M.lawn, 0.6 + 0.02); slab(root, cx + 23, cz + 53, 28, 14, M.lawn, 0.6 + 0.02);
         for (const g of [[-70.5, -38, 17, 70], [53, -45, 52, 56], [-23, -61.5, 100, 27]]) slab(root, cx + g[0], cz + g[1], g[2], g[3], M.lawn, YG);
-        trees(F, [[-72, -10], [-72, -28], [-72, -46], [-72, -64], [-44, -58], [-22, -62], [0, -58], [36, -62], [56, -50], [70, -34], [40, -34], [70, -62]], true);
+        trees(F, SITE_TREES.cliffhouse(), true, { site: "cliffhouse" });
         helipad(root, cx + 58, cz + 44, 11);
         yield;
         // a low glass/steel screen rather than a wall: the security here is
