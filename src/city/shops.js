@@ -303,13 +303,14 @@
     guns: 480, store: 240, eyewear: 260, transit: 180,
     paintball: 180, arena: 420, raceway: 360, racepark: 480,
   };
-  // (`lot`, where you have it: a sheriff's desk is a "security" shell and has no till)
+  // an office with a counter: a sheriff's desk is a "security" shell and has no till (city/trades.js)
+  function isDesk(lot) { const t = lot && CBZ.shopTrade ? CBZ.shopTrade(lot) : null; return !!(t && t.desk); }
   function canRobTill(kind, lot) {
     // banks/realtors/services-only counters and vehicle lots don't have a
     // stick-up-able register here (a bank's money is its tellers' drawers and
     // its vault, city/bank.js).
     if (kind === "bank" || kind === "realtor" || kind === "carlot" || kind === "chop") return false;
-    return TILL[kind] != null && !(lot && CBZ.cityLawOffice && CBZ.cityLawOffice(lot));
+    return TILL[kind] != null && !isDesk(lot);
   }
 
   // ---- the clock: HOURS SINCE MIDNIGHT, monotonic, read straight off the sky -
@@ -679,7 +680,7 @@
   // nobody behind the counter: the war has its man (city/warcalled.js). Nothing is sold there
   function calledUp(lot) { return !!(CBZ.warCalled && CBZ.warCalled.shut(lot)); }
   function flowOf(lot) {
-    if (!lot || !TRADE[lot.kind] || calledUp(lot) || CBZ.cityLawOffice && CBZ.cityLawOffice(lot)) return 0;
+    if (!lot || !TRADE[lot.kind] || calledUp(lot) || isDesk(lot)) return 0;
     // THE SHAPE: neutral (capacity-weighted mean exactly 1.00) across the
     // world, so it bends the map without moving the total. 0 means the cohort
     // sim has not run yet — pure physics.
@@ -1642,7 +1643,7 @@
       add("work-no", "Reject", function (vv) { CBZ.cityWorkNo(vv); });
       return R;
     }
-    const law = CBZ.cityLawOffice ? CBZ.cityLawOffice(lot) : null, trade = CBZ.shopTrade ? CBZ.shopTrade(lot) : null;
+    const trade = CBZ.shopTrade ? CBZ.shopTrade(lot) : null, desk = !!(trade && trade.desk);
     // ---- the trade
     if (kind === "hospital") add("heal", "Heal " + fmt$(200), heal);
     if (kind === "gym" && !(trade && trade.id === "spa")) add("train", "Train " + fmt$(100), train);
@@ -1653,7 +1654,7 @@
     }
     if (kind === "gym" && !(trade && trade.id === "spa") || kind === "arena") add("card", "See fights", fightCard);
     // a security firm's desk takes on guards first; its kit is sold after
-    if (kind === "security" && !law) add("guard", "Work as guard", function () { career("security"); });
+    if (kind === "security" && !desk) add("guard", "Work as guard", function () { career("security"); });
     if (kind === "realtor" && CBZ.cityHomeMenu && !(CBZ.cityRealtyLive && CBZ.cityRealtyLive(lot))) add("homes", "See homes", function () { CBZ.cityHomeMenu(); });
     // ---- what another file has this clerk do (CBZ.cityCounterAsk above):
     //      the car dealer's trade-in, your own manager's takings and books,
@@ -1702,7 +1703,7 @@
     if (canRobTill(kind, lot) && kind !== "jewelry" && !haggleOf(v) && (econ.stockFor(kind, lot) || []).length) add("haggle", "Haggle", haggle);
     if (kind === "drugs") add("corner", "Work corner", function () { career("dealer"); });
     if (kind === "bar") add("crew", "Night crew", function () { career("pimp"); });
-    if (CBZ.cityAskWork && !law && !presiding()) add("work", "Work", function (vv) { CBZ.cityAskWork(vv); });
+    if (CBZ.cityAskWork && !desk && !presiding()) add("work", "Work", function (vv) { CBZ.cityAskWork(vv); });
     return (_rows = three(kind, R));
   }
   function presiding() { try { return !!(CBZ.presidency && CBZ.presidency.seat && CBZ.presidency.seat()); } catch (e) { return false; } }

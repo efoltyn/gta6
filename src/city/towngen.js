@@ -965,7 +965,7 @@
       ["dry goods", "clothing"], ["apothecary", "hospital"], ["clinic", "hospital"], ["hospital", "hospital"],
       ["gym", "gym"], ["spa", "gym"], ["hardware", "hardware"], ["feed", "hardware"], ["seed", "hardware"],
       ["chandler", "pawn"], ["assay", "bank"], ["general", "hardware"], ["store", "hardware"],
-      ["market", "food"], ["grocer", "food"], ["diner", "food"], ["seafood", "food"], ["food", "food"],
+      ["market", "store"], ["grocer", "store"], ["diner", "food"], ["seafood", "food"], ["food", "food"],
       ["car", "carlot"], ["motors", "carlot"], ["chop", "chop"], ["fuel", "gas"], ["gas", "gas"],
       ["security", "security"], ["sheriff", "security"], ["customs", "bank"], ["realty", "realtor"], ["realtor", "realtor"],
     ];

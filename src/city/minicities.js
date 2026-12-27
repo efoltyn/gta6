@@ -444,13 +444,13 @@
                    { name: N + " SAVINGS", storeys: 2, color: 0xb0a07c, shopKind: "bank", opts: { retail: true, facade: "office" }, lotKind: "shop" }],
     }[T.reason] || base.prefabs.civic;
     const commercial = OWN ? OWN.commercial : {
-      crossroads: [{ name: "VALLEY GROCER", storeys: 1, color: 0xae8a55, shopKind: "food", opts: R, lotKind: "shop", w: 2 },
+      crossroads: [{ name: "VALLEY GROCER", storeys: 1, color: 0xae8a55, shopKind: "store", opts: R, lotKind: "shop", w: 2 },
                    { name: "FEED & SEED", storeys: 1, color: 0x9c7b4e, shopKind: "hardware", opts: R, lotKind: "shop", w: 2 },
                    { name: "DRY GOODS", storeys: 1, color: 0x8a7a4a, shopKind: "clothing", opts: R, lotKind: "shop", w: 1 }],
       elevator:   [{ name: "IMPLEMENT DEALER", storeys: 1, color: 0x9c7b4e, shopKind: "hardware", opts: R, lotKind: "shop", w: 2 },
                    { name: "DEPOT CAFE", storeys: 1, color: 0xc06a3a, shopKind: "food", opts: R, lotKind: "shop", w: 1 },
                    { name: "MERCANTILE", storeys: 1, color: 0x8a7a4a, shopKind: "clothing", opts: R, lotKind: "shop", w: 1 }],
-      river:      [{ name: "MILL STORE", storeys: 1, color: 0xae8a55, shopKind: "food", opts: R, lotKind: "shop", w: 2 },
+      river:      [{ name: "MILL STORE", storeys: 1, color: 0xae8a55, shopKind: "store", opts: R, lotKind: "shop", w: 2 },
                    { name: "BAIT & TACKLE", storeys: 1, color: 0x7f8a6a, shopKind: "hardware", opts: R, lotKind: "shop", w: 1 },
                    { name: "PAWN & LOAN", storeys: 1, color: 0x8a7a4a, shopKind: "pawn", opts: R, lotKind: "shop", w: 1 }],
     }[T.reason] || base.prefabs.commercial;

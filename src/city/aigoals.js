@@ -885,8 +885,8 @@
   // at a shop window and look in. Both are magnets the existing wander steers
   // into — and soft patterns the player can read (a queue is a pickpocket's
   // payday; a window-shopper has their back to the street).
-  const QUEUE_KINDS = ["food", "barber", "bank"];
-  const ERRAND_KINDS = ["food", "barber", "bank", "clothing", "electronics", "jewelry", "pawn", "guns", "pharmacy"];
+  const QUEUE_KINDS = ["food", "store", "barber", "bank"];
+  const ERRAND_KINDS = ["food", "store", "barber", "bank", "clothing", "electronics", "eyewear", "hardware", "jewelry", "pawn", "guns", "pharmacy"];
   function goErrand(ped, A, N) {
     const lot = lotNear(A, ped.pos.x, ped.pos.z, ERRAND_KINDS, 34);
     if (!lot || CBZ.cityShopOpenNow && !CBZ.cityShopOpenNow(lot)) return false;      // (nobody queues before a locked door)
@@ -894,7 +894,7 @@
     const px = -dir.z, pz = dir.x;                       // sideways along the frontage
     // an errand at a FOOD counter is also a bite — let the served/looked payoff
     // top up hunger (a snack), so the diner queue isn't purely a money sink.
-    goalsOf(ped)._errandFood = (lot.kind === "food" || lot.kind === "gas");
+    goalsOf(ped)._errandFood = (lot.kind === "food" || lot.kind === "store" || lot.kind === "gas");
     if (QUEUE_KINDS.indexOf(lot.kind) >= 0) {
       // join (or open) the short line at the door — spaced slots, brief, bounded
       let q = null;
@@ -934,7 +934,7 @@
   // The catch: a BROKE ped (cash<8) can still walk there but CAN'T pay → food
   // stays low → desperation builds (assign() turns that into a mugging). This is
   // the felt engine behind "a person who can't afford to eat robs someone".
-  const FOOD_KINDS = ["food", "gas"];
+  const FOOD_KINDS = ["food", "store", "gas"];
   function goEat(ped, A, N) {
     const lot = lotNear(A, ped.pos.x, ped.pos.z, FOOD_KINDS, 70);
     if (!lot || !lot.building || !lot.building.door) return false;

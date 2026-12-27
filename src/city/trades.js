@@ -79,7 +79,7 @@
     // ---- books, pictures, glasses, wires
     ["electronics store", /\bbook/i, { id: "books", keeper: "Bookseller", room: SHELVES,
       stock: ["Paperback", "Hardcover", "Comic Book", "Magazine", "Newspaper", "Road Map", "Postcard"] }],
-    ["electronics", /optic|spectacle|eyewear/i, { id: "optician", keeper: "Optician", stock: "eyewear", room: "eyewear" }],
+    ["electronics eyewear", /optic|spectacle|eyewear/i, { id: "optician", keeper: "Optician", stock: "eyewear", room: "eyewear" }],
     ["electronics", /pictures|photo|camera/i, { id: "camera", keeper: "Photographer", stock: ["Camera", "Film", "Photo Frame", "Batteries", "Binoculars", "Postcard"] }],
     ["electronics", /telegraph|phone|repair/i, { id: "phones", keeper: "Repairer", stock: ["Phone", "Burner Phone", "Phone Charger", "Batteries", "Laptop"] }],
 
