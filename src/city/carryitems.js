@@ -54,11 +54,13 @@
     });
     return put(g, geo, m, x, y, z);
   }
+  // numbers, nested as they are, as one: two shapes under one name are two shapes
+  function mark(v, h) { h = h || 7; if (typeof v === "number") return (Math.imul(h, 31) + Math.round(v * 1e4)) | 0; for (let i = 0; i < v.length; i++) h = mark(v[i], h); return h; }
   /* A SOFT BODY: rings along a line. R[i] = { c: middle, a: half axis across, b: half axis up, e: how square above
      (2 = round, 6 = boxy), f: below }. move(p, i, a) pushes a point about; paint(p, i, a) says its colour. */
   function gLoft(key, R, n, o) {
     n = sg(n, 6);
-    return G("loft" + key + "," + n, function () {
+    return G("loft" + key + "," + n + "," + mark(R.map((r) => [r.c, r.a, r.b, r.e || 2, r.f || 0])), function () {
       const P = [], C = [], I = [], pw = (v, e) => Math.sign(v) * Math.pow(Math.abs(v), 2 / e), col = (p, i, a) => { const c = lin(o.paint(p, i, a)); C.push(c[0], c[1], c[2]); };
       R.forEach(function (r, i) {
         for (let j = 0; j < n; j++) {
@@ -88,7 +90,7 @@
   /* WEBBING: a flat strap w wide and t thick along pts. `face` is the way its flat side looks: one direction, or one
      to a point (from which it is made square to the strap). */
   function gStrap(key, pts, w, t, face) {
-    return G("strap" + key + "," + w + "," + t + "," + pts.length, function () {
+    return G("strap" + key + "," + w + "," + t + "," + mark(pts), function () {
       const P = [], N = [], I = [], T = new THREE.Vector3(), F = new THREE.Vector3(), W = new THREE.Vector3(), rows = [];
       pts.forEach(function (p, i) {
         const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], f = typeof face === "function" ? face(i, p) : Array.isArray(face[0]) ? face[i] : face;
@@ -476,7 +478,7 @@
   // a photograph of somebody, a white border round it: lying face up. The face goes on by its own material (opts.bare leaves room)
   build("photo", function (g) { const W = 0.150, L = 0.200; bx(g, S(0xf6f3ea), W, 0.0010, L, 0, 0.0005, 0); bx(g, S(0x8b8f93), W - 0.016, 0.0003, L - 0.024, 0, 0.0011, -0.004); hold(g, { kg: 0.02, how: "show", box: [W, 0.002, L], flat: 1 }); });
   // a framed portrait, standing: a moulded wooden frame, the mount, the glass
-  build("portrait", function (g) { const W = 0.21, H = 0.27, m = S(0x4a3120), l = S(0x6d4a2f), au = S(0xb1904c); bx(g, S(0x2a2019), 0.008, H - 0.01, W - 0.01, -0.006, H / 2, 0); for (const s of [-1, 1]) { soft(g, m, 0.020, 0.026, W, 0.005, 0.004, H / 2 + s * (H / 2 - 0.013), 0); soft(g, m, 0.020, H, 0.026, 0.005, 0.004, H / 2, s * (W / 2 - 0.013)); bx(g, au, 0.004, 0.003, W - 0.050, 0.013, H / 2 + s * (H / 2 - 0.027), 0); bx(g, au, 0.004, H - 0.050, 0.003, 0.013, H / 2, s * (W / 2 - 0.027)); } bx(g, l, 0.002, 0.004, W, 0.0145, H - 0.008, 0); bx(g, S(0xe6dfcc), 0.003, H - 0.055, W - 0.055, 0.006, H / 2, 0); bx(g, S(0x9a8f7c), 0.003, H - 0.105, W - 0.095, 0.0075, H / 2, 0); K.sh(g, S(0xc79a7a), 0.021, 0.0075, H * 0.60, 0, 0.12, 1.25, 1); soft(g, S(0x2f3a4c), 0.003, 0.050, 0.092, 0.0014, 0.0085, H * 0.36, 0); K.sh(g, S(0x2a1d14), 0.022, 0.0072, H * 0.655, 0, 0.10, 0.70, 1.05); hold(g, { kg: 0.8, how: "present", box: [0.022, H, W] }); });
+  build("portrait", function (g) { const W = 0.21, H = 0.27, m = S(0x4a3120), l = S(0x6d4a2f), au = S(0xb1904c); bx(g, S(0x8a6f50), 0.008, H - 0.01, W - 0.01, -0.006, H / 2, 0); for (const s of [-1, 1]) { soft(g, m, 0.020, 0.026, W, 0.005, 0.004, H / 2 + s * (H / 2 - 0.013), 0); soft(g, m, 0.020, H, 0.026, 0.005, 0.004, H / 2, s * (W / 2 - 0.013)); bx(g, au, 0.004, 0.003, W - 0.050, 0.013, H / 2 + s * (H / 2 - 0.027), 0); bx(g, au, 0.004, H - 0.050, 0.003, 0.013, H / 2, s * (W / 2 - 0.027)); } bx(g, l, 0.002, 0.004, W, 0.0145, H - 0.008, 0); bx(g, S(0xe6dfcc), 0.003, H - 0.055, W - 0.055, 0.006, H / 2, 0); bx(g, S(0x9a8f7c), 0.003, H - 0.105, W - 0.095, 0.0075, H / 2, 0); K.sh(g, S(0xc79a7a), 0.021, 0.0075, H * 0.60, 0, 0.12, 1.25, 1); soft(g, S(0x2f3a4c), 0.003, 0.050, 0.092, 0.0014, 0.0085, H * 0.36, 0); K.sh(g, S(0x2a1d14), 0.022, 0.0072, H * 0.655, 0, 0.10, 0.70, 1.05); hold(g, { kg: 0.8, how: "present", box: [0.022, H, W] }); });
 
   // ================================================================ GLASS, CUPS, A TRAY
   // the label round something round: a patch of a cylinder r, `turn` of a full circle wide, printed
@@ -496,7 +498,12 @@
     const meal = o && o.fill === "meal", st = S(meal ? 0x8d8a7c : 0x2a2c30), rim = S(meal ? 0xa5a294 : 0x8f969e);
     if (meal) { const W = 0.30, L = 0.41; put(g, K.gRRect(W, L, 0.030, 0.006), st, 0, 0, 0); for (const s of [-1, 1]) { bx(g, rim, 0.008, 0.016, L - 0.05, s * (W / 2 - 0.004), 0.011, 0); bx(g, rim, W - 0.05, 0.016, 0.008, 0, 0.011, s * (L / 2 - 0.004)); } for (const [x, z, a, b, c] of [[-0.070, 0.090, 0.110, 0.165, 0xb98a4e], [-0.070, -0.095, 0.110, 0.165, 0x7f9b4a], [0.075, 0.120, 0.105, 0.110, 0xc65a34]]) { bx(g, S(0x74726a), a, 0.002, b, x, 0.0072, z); soft(g, S(c), a * 0.80, 0.022, b * 0.78, 0.010, x, 0.016, z, 0, 0.1, 0); } soft(g, S(0xe6e0cf), 0.075, 0.034, 0.095, 0.014, 0.072, 0.023, 0.000); cy(g, S(0xe9eaec), 0.026, 0.022, 0.082, 0.072, 0.047, -0.115, 0, 0, 0, 12); cy(g, S(0xd7a14a), 0.0235, 0.0235, 0.002, 0.072, 0.0815, -0.115, 0, 0, 0, 12); hold(g, { kg: 1.4, how: "arms", box: [W, 0.02, L], tray: 1, edge: 0 }); return; }
     la(g, st, "tray", [[0.0001, 0], [0.165, 0], [0.178, 0.006], [0.182, 0.020], [0.178, 0.020], [0.170, 0.008], [0.0001, 0.006]], 0, 0, 0, 22); K.bd(g, rim, 0.1825, 0.004, 0.0195, 22, 0.1825);
-    for (const [x, z, r, h, c] of [[0.06, 0.05, 0.030, 0.125, 0xd9a23c], [-0.07, 0.03, 0.030, 0.125, 0xc9d3d8], [0.00, -0.075, 0.034, 0.090, 0xb8452a], [-0.02, 0.09, 0.028, 0.105, 0x7a2030]]) { cy(g, S(lt(c, 0.05)), r, r * 0.82, h * 0.72, x, 0.007 + h * 0.36, z, 0, 0, 0, 12); K.bd(g, S(0xdfe6ea), r * 1.06, h * 0.26, 0, 12, r * 1.01).position.set(x, 0.007 + h * 0.85, z); }
+    // a glass: what is in it up to y, the wall of the glass over that, both sides of it
+    const wall = S(0xb9c4ca), pour = (n, x, z, prof, y, H, rt, c) => { const rf = prof[prof.length - 1][0]; la(g, S(c), "pour" + n, prof, x, 0.007, z, 14); la(g, wall, "wall" + n, [[rf, y], [rt, H], [rt - 0.0016, H], [rf - 0.0016, y + 0.001]], x, 0.007, z, 14); cy(g, S(lt(c, 0.16)), rf - 0.001, rf - 0.001, 0.0012, x, 0.007 + y + 0.001, z, 0, 0, 0, 14); };
+    pour("beer", 0.062, 0.052, [[0.0001, 0], [0.026, 0], [0.0285, 0.030], [0.0325, 0.108]], 0.108, 0.132, 0.0340, 0xb9781f); la(g, S(0xefe8d6), "foam", [[0.0330, 0.104], [0.0338, 0.118], [0.026, 0.127], [0.0001, 0.129]], 0.062, 0.007, 0.052, 14);
+    pour("long", -0.074, 0.030, [[0.0001, 0], [0.027, 0], [0.0285, 0.100]], 0.100, 0.136, 0.0295, 0x3a1c12); cy(g, S(0xc9b63a), 0.021, 0.021, 0.004, -0.074 + 0.020, 0.007 + 0.134, 0.030, LZ, 0.5, 0, 10); cy(g, S(0xc4313a), 0.0025, 0.0025, 0.150, -0.082, 0.007 + 0.100, 0.026, 0.10, 0, 0.12, 5);
+    pour("short", 0.002, -0.080, [[0.0001, 0], [0.032, 0], [0.0345, 0.044]], 0.044, 0.086, 0.0370, 0xa4581a); for (const [a, b, q] of [[0.010, 0.006, 0.4], [-0.012, -0.004, 1.1]]) soft(g, S(0xd7e2e6), 0.022, 0.020, 0.022, 0.003, 0.002 + a, 0.007 + 0.046, -0.080 + b, 0.2, q, 0.1);
+    la(g, wall, "stem", [[0.0001, 0], [0.031, 0], [0.029, 0.003], [0.005, 0.006], [0.0035, 0.012], [0.0035, 0.070], [0.012, 0.079]], -0.010, 0.007, 0.098, 14); pour("wine", -0.010, 0.098, [[0.010, 0.077], [0.029, 0.092], [0.0355, 0.112]], 0.112, 0.158, 0.0290, 0x4a0f1c);
     hold(g, { kg: 1.8, how: "tray", box: [0.365, 0.02, 0.365] });
   });
 

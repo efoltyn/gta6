@@ -2350,7 +2350,7 @@
          segment pressing along +X into the switch.
      torchMount() is placeGrip() inverted: where a torch goes in a hand's
      frame so its handle sits in that hand's grip. */
-  const TORCH = { R: 0.015, tailX: -0.050, headX: 0.045, padR: 0.0085 };
+  const TORCH = { R: 0.015, tailX: -0.044, headX: 0.051, padR: 0.0085 };
   const _tmO = new THREE.Object3D(), _tmM = new THREE.Matrix4(), _tmS = new THREE.Vector3();
   const _tmA = new THREE.Vector3(), _tmUp = new THREE.Vector3(0, 1, 0);
   POSES.torch = { name: "torch", wrap: TORCH.R, cup: 0.006, solve: function (pose) {

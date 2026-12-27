@@ -3965,6 +3965,7 @@
       c.arrestT = 0; c._radioT = 0; c._duty = null; c.sees = false; c.retarget = 0; c.lostT = 0;
       c._gunLowered = false; c._gunHidden = false; c.chaseCar = null; c._coverT = 0;
       LAW.release(c); c._firedUponT = null;   // fresh arrest slate
+      if (CBZ.carry) CBZ.carry.clear(c.char);
       // re-issue armor on a recycled officer (refills the soak pool, re-mounts the
       // vest/helmet if the kill stripped them, clears the prior corpse loot stamp)
       c._armorLoot = null;
