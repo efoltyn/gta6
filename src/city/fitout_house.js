@@ -517,10 +517,16 @@
           if (q && q[0] === r) q[2] = c; else run.push([r, a, c]);
         }
         for (const q of run) {
-          const r = q[0], a = q[1], c = q[2]; if (!r || c - a < 0.06) continue;
+          // (to the edge of the next wall's plaster at a corner that stands out into the room; inside the wall at any other end)
+          const r = q[0], a = q[1] === L.from ? q[1] - 0.012 : q[1], c = q[2] === L.to ? q[2] + 0.012 : q[2]; if (!r || c - a < 0.06) continue;
           dressWall(r, L.axis, f0, a, c, side, L.gaps.filter(function (g) { return g.c + g.w / 2 > a && g.c - g.w / 2 < c; }).map(function (g) { return { a0: g.c - g.w / 2, a1: g.c + g.w / 2, y0: fy - 1, y1: y0 + g.h, pad: CW }; }));
         }
         for (const g of L.gaps) if (roomAt(F.dOf(runX ? g.c : f0 + side * 0.2, runX ? f0 + side * 0.2 : g.c), F.tOf(runX ? g.c : f0 + side * 0.2, runX ? f0 + side * 0.2 : g.c))) FP.casing(pf, g.c - g.w / 2, g.c + g.w / 2, 0, Math.min(y0 + g.h, ceil - CW - 0.02) - fy, TRIM, CL === 2 && y0 + g.h < ceil - 0.36 ? 2 : CL ? 1 : 0);
+      }
+      // an end that stands in a room, no other wall across it: plastered as that room is
+      for (const e of [-1, 1]) {
+        const v = e < 0 ? L.from : L.to, px = runX ? v + e * 0.1 : L.at, pz = runX ? L.at : v + e * 0.1, r = roomAt(F.dOf(px, pz), F.tOf(px, pz));
+        if (r && !fl.local.some(function (M) { return M.axis !== L.axis && L.at > M.from - 0.02 && L.at < M.to + 0.02 && Math.abs(v - M.at) < PW / 2 + 0.03; })) dressWall(r, runX ? "z" : "x", v, L.at - PW / 2 - 0.012, L.at + PW / 2 + 0.012, e, []);
       }
       const jp = runX ? FP.pen(B, 0, L.at, 0) : FP.pen(B, L.at, 0, Math.PI / 2, { m: -1 });
       for (const g of L.gaps) {
