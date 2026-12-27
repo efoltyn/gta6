@@ -706,5 +706,7 @@
   }
 
   if (CBZ.fitoutPlan) CBZ.fitoutPlan("lawoffice", build);
-  CBZ.lawOffice = { plan: plan, planOf: planOf, onFaces: onFaces, hand: hand, install: install };
+  CBZ.lawOffice = { plan: plan, planOf: planOf, onFaces: onFaces, hand: hand, install: install,
+    // the pieces, for the city's precinct too (games/police.js): each takes a wall frame (r along the wall, f out of it, y over the floor)
+    pieces: { COL: COL, PAINT: PAINT, deskThings: deskThings, lateralFiles: lateralFiles, caseBoard: caseBoard, booking: booking, extinguisher: extinguisher, gunRack: gunRack, dispatch: dispatch } };
 })();
