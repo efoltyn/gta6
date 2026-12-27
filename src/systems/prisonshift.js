@@ -92,7 +92,7 @@
     S.tossed = null; S.q.length = 0; S.qT = 0; S.book = 0; S.dummy = null; S.dayRec = 0; S.best = ""; S.worst = ""; S.t = 0; S.rapped = null;
     S.relief = null; S.pockets = null; S.fightCD = 0; S.alarm = null; S.wordSaid = false; S.lateT = 0; S.returned = { keys: false, radio: false, spray: false };
     S.dayWrites = 0; S.daySearch = 0; S.helpT = 0; S.roll = 0; S.nagD = false; S.open = null; S.tucked = false; S.tuckT = 0; S.answer = null; S.racking = null; S.punching = false;
-    S.walk = null; S.stolen = null; S.radioGone = false; S.ever = false; S.buzz = 0; S.deaf = 0; S.levT = 0; S.brewN = 0; S.jumpT = 0; S.hitStaff = null; S.died = false; S.stripes = false; S.over = false;
+    S.walk = null; S.stolen = null; S.radioGone = false; S.ever = false; S.buzz = 0; S.deaf = 0; S.levT = 0; S.brewN = 0; S.jumpT = 0; S.hitStaff = null; S.died = false; S.shotT = null; S.stripes = false; S.over = false;
   }
   // (a day is worth ten at the most: nobody is made on one good morning)
   function good(n, why, line) { n = Math.min(n, Math.max(0, 10 - S.dayRec)); S.rec += n; S.dayRec += n; if (why) S.best = why; if (CBZ.warden && CBZ.warden.officer && n >= 2) CBZ.warden.officer(1, null); if (line) radioIn(line); }
@@ -785,6 +785,7 @@
     else if (d >= 2) L.push([sg, "Decent day.", 1.8]);
     else if (d <= -3) L.push([sg, "I've had men last a week. Not many.", 2.8]);
     else L.push([sg, pick(["See you at five.", "Same time tomorrow.", "Go home."]), 1.8]);
+    if (S.shotT != null) L.push([sg, "You fired your weapon. I want it on paper before you leave.", 3.2]);
     if (E.length && (S.rec < 2 || S.hist.bribes || Math.random() < 0.4)) {
       L.push([sg, "Pockets. All of it.", 2.4, function () { if (held().length) S.pockets = { asked: true, t: 0 }; }]);
     }

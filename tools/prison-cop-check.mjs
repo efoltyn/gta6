@@ -152,6 +152,8 @@ log("  at spawn: " + JSON.stringify(s0));
 check("the picker set role=cop", s0.picked === "cop" && s0.role === "cop" && s0.playerRole === "cop", { picked: s0.picked, role: s0.role, playerRole: s0.playerRole });
 check("spawned at the officer post", s0.distSpawn != null && s0.distSpawn < 3, { pos: s0.pos, spawn: s0.spawn });
 check("cop loadout: sidearm + taser", s0.weapons.includes("sidearm") && s0.weapons.includes("taser"), s0.weapons);
+// his keys, radio and spray hang on the staff room wall until he takes them (systems/prisonshift.js)
+await ev("CBZ.prisonShift && CBZ.prisonShift.draw(), true");
 // ~60 s of sim in bursts; errors in the updater chain surface as console errors.
 const burst = 300;
 let s = s0;

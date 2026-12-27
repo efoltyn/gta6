@@ -776,13 +776,16 @@
   const hostile = (n) => !!(n._shankOut || (n.huntPlayer || 0) > 0 || (n.aiState === "fight" && n.foe) || (n._sm && (n._sm.k === "bolt" || n._sm.k === "run" || n._sm.k === "stalk")));
   const beaten = (n) => (n._psBeat && T() - n._psBeat.t < 25 ? n._psBeat : null);
   const given = (n) => n.ko > 0 || n.cuffed || (n.char && (n.char.handsUp || n.char.surrender)) || (n._sm && (n._sm.k === "sprayed" || n._sm.k === "spent"));
+  // a gun or a blade wants more than a fist does: he has steel, he is on you,
+  // he is about to cut somebody, or he is on his way over the wire
+  const deadly = (n) => !!(n._shankOut || (n.huntPlayer || 0) > 0 || (n._sm && (n._sm.k === "stalk" || (n._sm.k === "run" && SH().hunting()))));
   function force(a, blade, why) {
     if (!live() || S().over || !a || a.dead) return;
     if (a.kind === "guard" || a.kind === "warden") return onStaff(a, blade);
     if (!inmate(a)) return;
     let F = beaten(a);
     // (he is fighting back by now: that does not make it his fight)
-    if (!F && !given(a) && (why || hostile(a))) { a._psFair = T(); return; }
+    if (!F && !given(a) && (why || (blade ? deadly(a) : hostile(a)))) { a._psFair = T(); return; }
     const first = !F;
     if (first) F = a._psBeat = { t: 0, n: 0, seen: false, told: false, wink: null };
     F.t = T(); F.n++;
@@ -805,6 +808,16 @@
     if (g2.towerPost || g2._yardCase || g2._escort) return;
     if (g2._shift && g2._shift.k === "partner") { later(3.2, function () { if (g2._shift && g2._shift.k === "partner") { say(g2, "I'm not standing next to this.", 2.2); g2._shift = null; g2._returning = true; } }); return; }
     if (!g2._shift) { g2._duty = null; g2._shift = { k: "backup", t: 0, x: P().pos.x, z: P().pos.z }; }
+  }
+  // your sidearm went off (systems/detection.js, every shot, hit or miss)
+  function shot() {
+    if (!live() || S().over) return;
+    const st = S(), q = P().pos, again = st.shotT != null && T() - st.shotT < 20;
+    st.shotT = T(); if (again) return;
+    const cause = (CBZ.npcs || []).some(function (n) { return n.group && !n.dead && inmate(n) && hostile(n) && D(n, { pos: q }) < 45; });
+    if (!cause) SH().bad(2, "shot");
+    if (CBZ.lockdown) CBZ.lockdown.begin("gun", { hunt: false, max: 35 });
+    later(2.2, function () { if (!S().over && !S().call) SH().ring({ line: "Shots fired, " + SH().zone(q.x, q.z) + ". Ground tier, was that you?" }); });
   }
   function mark(n) { S().hist.hands++; SH().bad(n, "hands"); }
   // he walked up to an officer and said it (entities/ai.js playerReported)
@@ -954,7 +967,7 @@
 
   CBZ.prisonShiftMen = {
     KEYS: KEYS, set: set, done: done, brew: brew, informant: informant, test: test, verbs: verbs, staff: staff, search: search, take: takeIt, write: write, bribe: bribe, letGo: letGo, spray: spray, cone: cone, eyes: eyes,
-    spread: spread, stepBack: stepBack, hear: hear, think: think, order: order, hurt: hurt, force: force, complaint: complaint, killed: killed, log: log,
+    spread: spread, stepBack: stepBack, hear: hear, think: think, order: order, hurt: hurt, force: force, shot: shot, complaint: complaint, killed: killed, log: log,
     hit: function () { return HIT; }, tip: function () { return TIP; }, tester: function () { return TEST; }, jump: function () { return JUMP; },
     // the man worth watching: whoever is carrying steel, the boldest first
     watch: function () { const C = (CBZ.npcs || []).filter(function (n) { return alive(n) && inmate(n) && steel(n) && n.data && !/^an? /.test(n.data.name || ""); }); C.sort(function (a, b) { return nerve(b) - nerve(a); }); return C[0] || null; },
