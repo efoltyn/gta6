@@ -174,7 +174,7 @@
     const bx = n[1] * tz, by = n[2] * tx - n[0] * tz, bz = -n[1] * tx, H = COURSE[mat];
     let ph = (at[0] * bx + at[1] * by + at[2] * bz) / H; ph -= Math.floor(ph); if (ph > 0.9999) ph = 0;
     ph = Math.round(ph * 8192) / 8192; if (ph >= 1) ph = 0;
-    pending.push({ m: [U[0], U[1], U[2], 0, V[0], V[1], V[2], 0, n[0] * 0.02, n[1] * 0.02, n[2] * 0.02, mat + 20 * wear + 80 * zone + ph, P[0], P[1], P[2], 1],
+    pending.push({ m: [U[0], U[1], U[2], 0, V[0], V[1], V[2], 0, n[0] * 0.02, n[1] * 0.02, n[2] * 0.02 || 1e-6 /* (a matrix with nothing on its diagonal reads as a hidden one: buildings.js, collapse.js) */, mat + 20 * wear + 80 * zone + ph, P[0], P[1], P[2], 1],
       c: hex, g: g, _grp: g, _own: own() });
   }
   const add = function (a, b) { return [a[0] + b[0], a[1] + b[1], a[2] + b[2]]; };
