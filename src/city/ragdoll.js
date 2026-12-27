@@ -746,6 +746,23 @@
     }
     s.onN = n; s.onT = trunk;
   }
+  // the whole of him: how fast (x, y, z into _all)
+  const _all = [0, 0, 0];
+  function going(s) {
+    let m = 0, a = 0, b = 0, c = 0; const v = s.v;
+    for (let i = 0; i < NB; i++) { const w = 1 / s.im[i], q = i * 3; m += w; a += v[q] * w; b += v[q + 1] * w; c += v[q + 2] * w; }
+    _all[0] = a / m; _all[1] = b / m; _all[2] = c / m;
+  }
+  /* THE ROAD TAKES NO MORE OF HIS SPEED THAN HIS WEIGHT ON IT ALLOWS: 0.65 g while he slides, half of what he came down
+     with when he lands. (Asked place by place it took three times that: knees and seat are pushed out of the road over
+     and over while his joints come together, and he dragged each time. A man thrown at fifteen metres a second stopped
+     on the spot, and the van that had thrown him drove over him.) */
+  function dragged(s, hx, hy, hz, G, h) {
+    going(s); const dx = _all[0] - hx, dz = _all[2] - hz, l = Math.hypot(dx, dz), most = Math.min(6.4, G) * h + 0.5 * Math.max(0, _all[1] - hy);
+    if (l <= most) return;
+    const k = (1 - most / l) * cl((Math.hypot(hx, hz) - 0.8) / 1.6, 0, 1), ux = -dx * k, uz = -dz * k;
+    for (let c = 0; c < 30; c += 3) { s.v[c] += ux; s.v[c + 2] += uz; s.x[c] += ux * h; s.x[c + 2] += uz * h; }
+  }
   // a body does not bounce: what the floor pushed out stays on the floor
   function floorStop(s) {
     const v = s.v, w = s.w, C = s.cl, nx = s.gn[0], ny = s.gn[1], nz = s.gn[2];
@@ -874,11 +891,11 @@
   function rebound(s) {
     const v = s.v, w = s.w, hit = s.hitV, up = Math.min(1.25, 0.15 + 0.055 * hit) * (0.85 + 0.3 * rnd(s));     // 16 m/s: 1 (two centimetres of air at this gravity)
     s.slump = 0; s.drop = 0; s.hitV = 0; s.second = up > 0.7; s.flatT = 0.16;
-    let dx = s.hitX, dz = s.hitZ; const sp = Math.hypot(dx, dz), on = Math.min(2.2, 0.42 * sp + 0.025 * hit);
+    let dx = s.hitX, dz = s.hitZ; const sp = Math.hypot(dx, dz), on = Math.max(Math.min(2.2, 0.42 * sp + 0.025 * hit), sp - 0.6 * hit);
     if (sp > 0.3) { dx /= sp; dz /= sp; } else { const a = rnd(s) * 6.283; dx = Math.sin(a); dz = Math.cos(a); }
     // he turns over the way he is going, about his own length, and what of him is still up goes on down
     turn(s.r, TRK, 0, 1, 0); const tilt = O[1];
-    const al = Math.hypot(O[0], O[2]) || 1, ax = O[0] / al, az = O[2] / al, own = (dz * ax - dx * az) * on * (0.8 + 0.8 * rnd(s)), flat = cl(tilt / 0.07, -11, 11);
+    const al = Math.hypot(O[0], O[2]) || 1, ax = O[0] / al, az = O[2] / al, own = (dz * ax - dx * az) * Math.min(3, on) * (0.8 + 0.8 * rnd(s)), flat = cl(tilt / 0.07, -11, 11);
     const wx = ax * own, wz = az * own, fx = az * flat, fz = -ax * flat;
     turn(s.r, TRK, 0, -s.com0, 0); const hx = s.x[0] + O[0], hy = s.x[1] + O[1], hz = s.x[2] + O[2];
     for (let b = 0; b < NB; b++) {
@@ -929,11 +946,11 @@
     s.whip = true;
     const upy = O[1] > 0 ? 1 : -1, sp = Math.hypot(s.hitX, s.hitZ) || 1;
     let dx = O[0] * upy + 0.35 * s.hitX / sp, dz = O[2] * upy + 0.35 * s.hitZ / sp; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
-    const go = Math.min(11, 4 + 0.35 * s.hitV) * upy, wx = dz * go, wz = -dx * go; s.wgx = wx; s.wgz = wz;
+    const keep = Math.max(0.4, 1 - 0.3 * s.hitV / sp), go = Math.min(11, 4 + 0.35 * s.hitV) * upy, wx = dz * go, wz = -dx * go; s.wgx = wx; s.wgz = wz;
     turn(s.r, TRK, 0, -s.com0, 0); const hx = s.x[0] + O[0], hy = s.x[1] + O[1], hz = s.x[2] + O[2];
     for (let b = 0; b < 6; b++) {
       const c = b * 3, rx = s.x[c] - hx, ry = s.x[c + 1] - hy, rz = s.x[c + 2] - hz;
-      s.v[c] = -wz * ry + 0.4 * s.hitX; s.v[c + 1] = Math.min(0, wz * rx - wx * rz); s.v[c + 2] = wx * ry + 0.4 * s.hitZ;
+      s.v[c] = -wz * ry + keep * s.hitX; s.v[c + 1] = Math.min(0, wz * rx - wx * rz); s.v[c + 2] = wx * ry + keep * s.hitZ;
       s.w[c] = wx; s.w[c + 1] = 0; s.w[c + 2] = wz;
     }
     return false;
@@ -1318,6 +1335,7 @@
       if (pin && sub) holdAt(s, pin, h);
       xo.set(x); ro.set(r);
       floorBefore(s);
+      going(s); const hx = _all[0], hy = _all[1], hz = _all[2], slides = !pin && !dy.on && !s.wet && !s.out && hx * hx + hz * hz > 0.64;
       if (dy.on) holdUp(s, h);
       if (s.onN && !s.live && !pin && !(dy.on && dy.ph < OVER)) slack(s, h, h2);
       for (let b = 0; b < NB; b++) {
@@ -1401,6 +1419,7 @@
         }
       }
       const im = floorStop(s); if (im < hard) hard = im;
+      if (slides && s.onN && !s.nH) dragged(s, hx, hy, hz, G, h);
       if (s.nH) wallStop(s);
       if (im < -HARD_LANDING && s.slump <= 0 && !s.again) { s.slump = 0.45; s.drop = Math.min(8, -im * 0.36); s.hitV = came; if (!s.wet) s.bkV = Math.max(s.bkV || 0, came); s.hitX = s.v0x; s.hitZ = s.v0z; s.again = true; s.whip = false; }
       if (s.slump > 0 && (s.trunkOn || s.slump < 0.38) && whip(s)) rebound(s);
