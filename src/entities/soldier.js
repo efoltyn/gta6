@@ -190,6 +190,10 @@
     if (ch._sDuck < 0.005) ch._sDuck = 0;
     const spd = ch._abSpd || 0;
     ch._sStill = spd < (ch._sKn ? 0.55 : 0.3) ? (ch._sStill || 0) + dt : 0;
+    if (stance === "prone" && ch._sKn > 0 && ch.model && CBZ.charProneSink) {       // (from the knee onto his belly: on down from where his hips are)
+      ch._proneB = Math.max(ch._proneB || 0, clamp01(-ch.model.position.y / (CBZ.charProneSink(ch) || 0.5)));
+      ch._sKn = ch.kneelB = 0; ch.postureSink = null;
+    }
     const up = stance !== "prone" && !ch._sLegsGone && ch._proneB > 0.12;               // (off his belly he comes up into a crouch, and out of that onto a knee)
     if (S.arms || ch._sKn) knee(ch, !!S.arms && !up && stance !== "rush" && (low || stance === "kneel") && ch._sStill > (ch._sKn ? 0 : 0.08) && !ch._sLegsGone && !ch.legGone && !(ch.fall && ch.fall.on) && !(A && (A.kind === "dive" || A.kind === "vault" || A.kind === "stumble")), low, dt);
     ch.crouch = (low || up && stance === "kneel") && !(ch._sKn > 0) || !!ch._sLegsGone;
@@ -258,13 +262,16 @@
   const _p = THREE ? new THREE.Vector3() : null, _q = THREE ? new THREE.Quaternion() : null;
   // up off his belly: on both knees first, the shins along the ground behind him, until his hips are high enough
   // for a foot to come through under them (swung straight under him the legs went half a metre into the ground)
-  function offBelly(ch, P, J) {
+  function offBelly(ch, P, J, dt) {
     const f = ch.profile, up = (f && f.legUp) || 0.48;
     if (!P.ll || !P.rl || !J.ll || !J.rl || !ch.model) return;
-    const c = (P.ll.position.y + ch.model.position.y / scaleOf(ch) - 0.20) / up, w = 1 - sstep(1.0, 1.35, c);
+    const c = (P.ll.position.y + ch.model.position.y / scaleOf(ch) - 0.20) / up, w = (1 - sstep(1.0, 1.35, c)) * (dt ? 1 - sstep(0.85, 0.98, ch._proneB) : 1);
     if (!(w > 0)) return;
-    const a = c < 1 ? Math.acos(Math.max(0, c)) : 0, th = Math.min(1.46, a + 0.16), kn = Math.PI / 2 - a + 0.3;
-    for (const k of ["ll", "rl"]) { P[k].rotation.x += (th - P[k].rotation.x) * w; J[k].rotation.x += (kn - J[k].rotation.x) * w; }
+    const a = c < 1 ? Math.acos(Math.max(0, c)) : 0, th = Math.min(1.46, a + (dt ? 0.16 : 0.40)), wt = dt ? w * (1 - Math.exp(-26 * dt)) : w, wk = dt ? w * 0.6 : w;
+    for (const k of ["ll", "rl"]) {
+      const t = P[k].rotation, n = J[k].rotation;
+      t.x += (th - t.x) * wt; n.x += (Math.min(2.4, Math.PI / 2 - (dt ? t.x : a) + (dt ? 0.25 : 0.5)) - n.x) * wk;
+    }
   }
   function pose(ch, dt, moving, J, speed) {
     const S = st(ch), A = act(ch);
@@ -680,6 +687,7 @@
      actually moving. */
   const CRAWL_STRIDE = 0.5;
   function crawl(ch, dt, speed, J) {
+    if (ch.model && ch !== CBZ.playerChar) offBelly(ch, ch.parts, J, dt);          // (the same way down)
     const P = ch.parts;
     if (!P || !P.ll || !P.rl) return;
     // (he is crawling when he is actually covering ground: a man holding still
