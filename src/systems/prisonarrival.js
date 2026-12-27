@@ -441,11 +441,7 @@
     yield 1.6; S.fade(1, 2.0); yield S.black;
     if (CBZ.winGame) CBZ.winGame("parole");
   }
-  S.release = function (who) {
-    const done = function () { if (CBZ.winGame) CBZ.winGame("parole"); };
-    if (!intake()) { done(); return true; }
-    return S.play("release", released(who), { skip: done });
-  };
+  S.released = released;                          // (the board's own scene runs on into it: systems/prisonboard.js)
 
   // every new run: the roll goes back on the table, the bag to nobody
   S.resets.push(function () { if (roll && roll.parent) roll.parent.remove(roll); roll = null; if (things && things.parent) things.parent.remove(things); things = null; });

@@ -173,7 +173,10 @@
      ========================================================== */
   const CAPTAIN = { name: "Captain Doyle", wear: false, look: { legs: 0x1b2230, torso: 0xe6e8e4, collar: 0xe6e8e4, arms: 0xe6e8e4, skin: 0xc68d68, hair: 0x9b9b95, shoes: 0x111419 } };
   // the officer who does the walking: the one who took him if he can be had
-  function hand(gd, id) { return S.adopt(gd) || S.cast(id || "o:hall", { name: "Officer Pike" }); }
+  function hand(gd) {
+    const m = S.mouth(1.4, 0), p = gd && gd.group && gd.group.position, near = p && m && Math.hypot(p.x - m.x, p.z - m.z) < 24 && !(CBZ.wallBetween && CBZ.wallBetween(p.x, p.z, m.x, m.z, 0.9));
+    return near && S.adopt(gd) || m && S.adopt(S.officer(m.x, m.z, 24, true)) || S.cast("o:hall", { name: "Officer Pike" });
+  }
   function* toDoor(o, first) {
     const m = S.mouth(0.75, 0), far = S.mouth(1.4, 9); if (!m) return;
     if (!o.src) o.place(far.x, far.z, 0, far.y); o.y = m.y;

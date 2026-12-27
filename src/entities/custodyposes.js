@@ -202,7 +202,10 @@
     const m = dims(ch), t = clock(ch, dt), R = ch.faceRest, r = sideOf(ch, "r"), C = ch._custAt; if (!R || !ch.neck) return;
     const E = headAt(ch, r * 0.21 * (ch.profile && ch.profile.headSize || 0.6) / 0.6 * 1.45, R.mouthY + 0.13, 0.04);
     handBody(ch, "r", E.x + r * 0.03, E.y - 0.05 + sin(t * 0.8) * 0.004, E.z + 0.03, r, 0.05, 0, 0, 0.95, 0.3, 11, dt);
-    if (C) handTo(ch, "l", C.x + C.fz * 0.14 + C.fx * 0.05, C.y + 0.014, C.z - C.fx * 0.14 + C.fz * 0.05, 0, 1, 0, C.fx * 0.8, 0, C.fz * 0.8, 8, dt, "plant");
+    // (or flat on the glass: ch._custGlass = { x, y, z, nx, nz }, nx/nz off it toward him)
+    const L = ch._custGlass;
+    if (L) { lean(ch, dt, 0.30, null); handTo(ch, "l", L.x + L.nx * 0.012, L.y, L.z + L.nz * 0.012, L.nx, 0, L.nz, 0, 1, 0, 7, dt, "plant"); }
+    else if (C) handTo(ch, "l", C.x + C.fz * 0.14 + C.fx * 0.05, C.y + 0.014, C.z - C.fx * 0.14 + C.fz * 0.05, 0, 1, 0, C.fx * 0.8, 0, C.fz * 0.8, 8, dt, "plant");
     if (ch.neck) { ch.neck.rotation.x = damp(ch.neck.rotation.x || 0, 0.05 + (ch._custHead || 0), 4, dt); }
   });
   // ch._custAt = the slot's sill and the way out through it; ch._custOut 0..1 how far his hands have gone

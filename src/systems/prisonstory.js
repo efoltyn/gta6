@@ -233,7 +233,7 @@
     ch.body.localToWorld(_v.set(H.x || 0, d.hip + H.y, d.D * 0.5 + H.z)); ch.body.getWorldQuaternion(_w);
     const o = H.o; o.position.copy(_v);
     if (o.parent) { o.parent.updateWorldMatrix(true, false); o.parent.worldToLocal(o.position); _w.premultiply(o.parent.getWorldQuaternion(_pw).invert()); }
-    o.quaternion.copy(_w); if (H.ry) o.rotateY(H.ry); o.visible = true;
+    o.quaternion.copy(_w); if (H.ry) o.rotateY(H.ry); if (H.rx) o.rotateX(H.rx); o.visible = true;
   }
 
   /* ==========================================================
@@ -419,12 +419,13 @@
   S.spare = function (gd) {
     return !!(gd && gd.group && gd.kind !== "warden" && !gd.dead && !(gd.ko > 0) && !gd.tied && !gd.asleep && !gd._escort && !(gd.hunt > 0) && !(gd.investigate && gd.investigate.t > 0));
   };
-  S.officer = function (x, z, r) {
+  // the nearest of them; clear: with nothing between him and there, so he can walk it
+  S.officer = function (x, z, r, clear) {
     let best = null, bd = (r || 60) * (r || 60);
     for (const gd of CBZ.guards || []) {
       if (!S.spare(gd) || gd.group.visible === false) continue;
       const dx = gd.group.position.x - x, dz = gd.group.position.z - z, d = dx * dx + dz * dz;
-      if (d < bd) { bd = d; best = gd; }
+      if (d < bd && !(clear && CBZ.wallBetween && CBZ.wallBetween(gd.group.position.x, gd.group.position.z, x, z, 0.9))) { bd = d; best = gd; }
     }
     return best;
   };
