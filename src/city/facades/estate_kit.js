@@ -1,5 +1,5 @@
 /* ============================================================
-   city/estate_kit.js — THE GEOMETRY OF A GREAT HOUSE.
+   city/facades/estate_kit.js — THE GEOMETRY OF A GREAT HOUSE.
 
    What the box vocabulary (city/facades/house_parts.js) cannot say: a moulding
    with a profile that turns a corner in a mitre, a pitched plane, a turned
@@ -249,7 +249,7 @@
     this.P = []; this.N = []; this.U = []; this.K = []; this.I = []; this.n = 0;
     this.f = { x: 0, y: 0, z: 0, tx: 1, tz: 0, nx: 0, nz: 1, s: 1 };
     this.ground = null;            // y of the ground: walls darken into it
-    this.W = null; this.D = null;  // the house, for S.face
+    this.low = SMALL;              // no hairlines: louvres, flutes, turned balusters, dentils
   }
   EK.sheet = function (o) { const S = new Sheet(); if (o) Object.assign(S, o); return S; };
   const SP = Sheet.prototype;
@@ -302,7 +302,7 @@
   SP.panel = function (pts, c, lay, col, holes, o) { return this._tri(pts, holes, (p) => [p[0], p[1], c], lay, col, o); };
   // a level piece [[a, c]] at height b, seen from above (down: from below)
   SP.floor = function (pts, b, lay, col, o) {
-    const T = THREE.ShapeUtils.triangulateShape(ccw(pts), []), P = ccw(pts), dn = o && o.down;
+    const T = THREE.ShapeUtils.triangulateShape(ccw(pts).map(V2), []), P = ccw(pts), dn = o && o.down;
     for (const t of T) { const v = t.map((i) => [P[i][0], b, P[i][1]]); this.poly(dn ? v : v.reverse(), lay, col, o); }
     return this;
   };
@@ -468,7 +468,7 @@
     this.sweep(path, 0, [[over - 0.03, by], [over, by], [over, y + 0.005], [over - 0.03, y + 0.03]], "plain", fc, { closed: closed });
     if (o.gutter != null) this.sweep(path, 0, EK.prof.gutter(0.11, 0.12).map((p) => [over + p[0], y - 0.115 + p[1]]), "plain", o.gutter, { closed: closed });
     const n = path.length, step = o.tails != null ? 0.62 : o.brackets != null ? (o.bracketStep || 1.3) : o.dentils != null ? 0.24 : 0;
-    if (!step || SMALL && o.dentils != null) return this;
+    if (!step || this.low && o.dentils != null) return this;
     for (let i = 0; i < (closed ? n : n - 1); i++) {
       const p = path[i], q = path[(i + 1) % n], l = Math.hypot(q[0] - p[0], q[1] - p[1]); if (l < 0.4) continue;
       this.turn(p[0], p[1], Math.atan2(q[1] - p[1], q[0] - p[0]), () => {
@@ -530,9 +530,9 @@
   /* ---- THE ORDERS ----------------------------------------------------------------------- */
   // a column of the height h standing at (a, c) on y: o.order "tuscan" | "doric" | "ionic" | "corinthian", r its foot
   SP.column = function (a, c, y, h, r, col, o) {
-    o = o || {}; const seg = o.seg || (PHONE ? 10 : 20), k = o.order || "tuscan", lay = o.lay || "plain", q = r * 1.36, cy = y + h, top = r * 0.84;
+    o = o || {}; const seg = Math.min(o.seg || 20, PHONE ? 10 : this.low ? 14 : 20), k = o.order || "tuscan", lay = o.lay || "plain", q = r * 1.36, cy = y + h, top = r * 0.84;
     this.box(a - q, a + q, y, y + r * 0.42, c - q, c + q, lay, col, "b");
-    const ch = k === "corinthian" ? r * 2.3 : k === "ionic" ? r * 0.95 : r * 1.0, fl = (k === "ionic" || k === "corinthian" || k === "doric") && !SMALL && r > 0.17;
+    const ch = k === "corinthian" ? r * 2.3 : k === "ionic" ? r * 0.95 : r * 1.0, fl = (k === "ionic" || k === "corinthian" || k === "doric") && !this.low && r > 0.17;
     this.lathe(a, c, y + r * 0.42, [[r * 1.3, 0], [r * 1.33, r * 0.12], [r * 1.24, r * 0.26], [r * 1.1, r * 0.30], [r * 1.12, r * 0.40], [r * 1.16, r * 0.48], [r * 1.02, r * 0.56]], seg, lay, col);
     const s0 = r * 0.98, s1 = h - ch - r * 0.42, sh = [[r, s0], [r * 0.995, s0 + (s1 - s0) * 0.33], [r * 0.93, s0 + (s1 - s0) * 0.7], [top, s1]];
     if (!fl) this.lathe(a, c, y, sh, seg, lay, col);
@@ -547,7 +547,7 @@
     const ct = cy - ch - r * 0.42 + r * 0.14;
     if (k === "corinthian") {
       this.lathe(a, c, ct, [[top * 0.95, 0], [top * 1.02, ch * 0.4], [top * 1.32, ch * 0.86]], seg, lay, EK.shade(col, 0.9));
-      if (!PHONE) for (let row = 0; row < 2; row++) for (let i = 0; i < 8; i++) {
+      if (!this.low) for (let row = 0; row < 2; row++) for (let i = 0; i < 8; i++) {
         const t = (i + row * 0.5) / 8 * 6.2832, y0 = ct + ch * (row ? 0.16 : 0), hh = ch * (row ? 0.62 : 0.42), r0 = top * 1.03;
         this.turn(a + Math.cos(t) * r0, c + Math.sin(t) * r0, t - Math.PI / 2, () => { const w = top * 0.3; this.poly([[-w, y0, 0.0], [w, y0, 0.0], [w * 0.9, y0 + hh * 0.7, top * 0.12], [-w * 0.9, y0 + hh * 0.7, top * 0.12]], lay, col); this.poly([[-w * 0.9, y0 + hh * 0.7, top * 0.12], [w * 0.9, y0 + hh * 0.7, top * 0.12], [w * 0.4, y0 + hh, top * 0.42], [-w * 0.4, y0 + hh, top * 0.42]], lay, EK.shade(col, 1.04)); this.poly([[-w * 0.4, y0 + hh, top * 0.42], [w * 0.4, y0 + hh, top * 0.42], [w * 0.3, y0 + hh * 0.86, top * 0.5], [-w * 0.3, y0 + hh * 0.86, top * 0.5]], lay, col); });
       }
@@ -570,7 +570,7 @@
   };
   // a balustrade along a plan path (its left is the outside): piers at the corners and every o.bay metres
   SP.balustrade = function (path, y, h, col, o) {
-    o = o || {}; const closed = o.closed, n = path.length, pw = o.pier || 0.34, th = 0.12, lay = o.lay || "plain", BR = h - 0.30, sm = SMALL;
+    o = o || {}; const closed = o.closed, n = path.length, pw = o.pier || 0.34, th = 0.12, lay = o.lay || "plain", BR = h - 0.30, sm = this.low;
     const bal = [[0.05, 0], [0.05, 0.05], [0.032, 0.08], [0.062, 0.20], [0.068, 0.30], [0.045, 0.48], [0.028, 0.70], [0.03, 0.78], [0.046, 0.84], [0.034, 0.90], [0.05, 0.95], [0.05, 1]].map((p) => [p[0] * (o.fat || 1), p[1] * BR]);
     this.sweep(path, y, [[-0.12, 0], [0.12, 0], [0.12, 0.11], [0.09, 0.14], [-0.09, 0.14], [-0.12, 0.11]], lay, col, { closed: closed, loop: true }); this.sweep(path, y + h - 0.16, [[-0.10, 0], [0.10, 0], [0.13, 0.05], [0.13, 0.11], [0.10, 0.16], [-0.10, 0.16], [-0.13, 0.11], [-0.13, 0.05]], lay, col, { closed: closed, loop: true });
     const pier = (a, c, ang) => this.turn(a, c, ang, () => { const p = pw / 2; this.box(-p, p, y, y + h, -p, p, lay, col, "bt"); this.box(-p - 0.03, p + 0.03, y, y + 0.16, -p - 0.03, p + 0.03, lay, col, "b"); this.box(-p - 0.045, p + 0.045, y + h - 0.02, y + h + 0.09, -p - 0.045, p + 0.045, lay, col); if (o.urns) this.urn(0, 0, y + h + 0.09, o.urnH || 0.62, col); else if (o.balls) this.lathe(0, 0, y + h + 0.09, [[0.07, 0], [0.05, 0.06], [0.13, 0.13], [0.16, 0.22], [0.13, 0.32], [0.06, 0.38], [0, 0.39]], 12, lay, col); });
@@ -586,9 +586,9 @@
   };
   // an iron rail along a plan path: standards, a hand rail, thin bars (o.belly: bowed balcony bars)
   SP.railing = function (path, y, h, col, o) {
-    o = o || {}; const n = path.length, bar = o.bar || 0.016, step = (o.step || 0.125) * (SMALL ? 1.5 : 1);
+    o = o || {}; const n = path.length, bar = o.bar || 0.016, step = (o.step || 0.125) * (this.low ? 1.5 : 1);
     this.sweep(path, y + h - 0.05, [[-0.025, 0], [0.025, 0], [0.025, 0.035], [0, 0.05], [-0.025, 0.035]], "plain", col, { closed: o.closed, loop: true }); this.sweep(path, y + 0.07, [[-0.014, 0], [0.014, 0], [0.014, 0.028], [-0.014, 0.028]], "plain", col, { closed: o.closed, loop: true });
-    if (o.scroll && !SMALL) this.sweep(path, y + h - 0.2, [[-0.01, 0], [0.01, 0], [0.01, 0.02], [-0.01, 0.02]], "plain", col, { closed: o.closed, loop: true });
+    if (o.scroll && !this.low) this.sweep(path, y + h - 0.2, [[-0.01, 0], [0.01, 0], [0.01, 0.02], [-0.01, 0.02]], "plain", col, { closed: o.closed, loop: true });
     for (let i = 0; i < (o.closed ? n : n - 1); i++) {
       const p = path[i], q = path[(i + 1) % n], l = Math.hypot(q[0] - p[0], q[1] - p[1]); if (l < 0.05) continue;
       this.turn(p[0], p[1], Math.atan2(q[1] - p[1], q[0] - p[0]), () => {
@@ -649,7 +649,7 @@
   };
   // louvred shutters folded back either side of an opening
   SP.shutters = function (h, c, col, o) {
-    o = o || {}; const w = o.w || (h.t1 - h.t0) / 2, y0 = h.y0, y1 = h.y1 - (h.arch ? h.arch * 0.35 : 0), off = o.off != null ? o.off : 0.03, th = 0.045, sm = SMALL;
+    o = o || {}; const w = o.w || (h.t1 - h.t0) / 2, y0 = h.y0, y1 = h.y1 - (h.arch ? h.arch * 0.35 : 0), off = o.off != null ? o.off : 0.03, th = 0.045, sm = this.low;
     for (const s of [-1, 1]) {
       const a = s < 0 ? h.t0 - off - w : h.t1 + off, st = 0.065;
       this.box(a, a + w, y0, y1, c, c + th * 0.55, "plain", EK.shade(col, 0.72), "kb"); this.box(a, a + st, y0, y1, c, c + th, "plain", col, "kb"); this.box(a + w - st, a + w, y0, y1, c, c + th, "plain", col, "kb");
@@ -715,11 +715,17 @@
   };
   // a slim Italian cypress
   SP.cypress = function (a, c, y, h, col, salt) { const s = salt || 1, r = 0.5 + h * 0.045; this.rod([a, y, c], [a, y + 0.5, c], 0.09, 6, "wood", 0x5a4a3a); const P = [[0.25, 0.25], [0.75, 0.6], [1, 1.5], [0.98, h * 0.45], [0.7, h * 0.72], [0.32, h * 0.9], [0, h]]; return this.lathe(a, c, y, P.map((p, i) => [p[0] * r * (1 + (hash(i, s, 5) - 0.5) * 0.16), p[1]]), 9, "leaf", col); };
-  // ivy over a piece of wall in the plane c: a ragged fan rising from the foot
+  // ivy on a piece of wall in the plane c: a stem that spreads, in overlapping mats of leaf, kept off the holes
   SP.ivy = function (a0, a1, y0, y1, c, col, holes, salt) {
-    const n = Math.max(3, Math.round((a1 - a0) / 0.45)), s = salt || 1; let H = [];
-    for (let i = 0; i <= n; i++) { const u = i / n * 2 - 1; H.push(y0 + (y1 - y0) * Math.max(0.08, (1 - u * u * 0.75) * (0.62 + 0.38 * hash(i, s, 14)))); }
-    for (let i = 0; i < n; i++) { const x0 = a0 + (a1 - a0) * i / n, x1 = a0 + (a1 - a0) * (i + 1) / n, top = Math.max(H[i], H[i + 1]); for (const r of around(x0, x1, y0, top, holes)) { const f = (x, y) => Math.min(y, H[i] + (H[i + 1] - H[i]) * (x - x0) / (x1 - x0)), A = f(r[0], r[3]), B = f(r[1], r[3]); if (A - r[2] < 0.03 && B - r[2] < 0.03) continue; this.poly(clean([[r[0], r[2], c + 0.05], [r[1], r[2], c + 0.05], [r[1], Math.max(r[2], B), c + 0.05], [r[0], Math.max(r[2], A), c + 0.05]]), "leaf", col); } if (!SMALL) this.blob((x0 + x1) / 2, y0 + (H[i] - y0) * 0.9 - 0.1, c, 0.3, 0.32, col, i + s, { rough: 0.3 }); }
+    const g = this.low ? 0.6 : 0.36, nx = Math.max(2, Math.round((a1 - a0) / g)), ny = Math.max(2, Math.round((y1 - y0) / g)), s = salt || 1;
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const u = (i + 0.5) / nx * 2 - 1, v = (j + 0.5) / ny, edge = 1.05 - Math.abs(u) * (0.75 + v * 0.5) - Math.pow(v, 1.6) * 0.75, h0 = hash(i, j, s), h1 = hash(i, j, s + 1), h2 = hash(i, j, s + 2);
+      if (edge < h0 * 0.62) continue;
+      const a = a0 + (a1 - a0) * (i + 0.5) / nx + (h1 - 0.5) * g * 0.6, b = y0 + (y1 - y0) * v + (h2 - 0.5) * g * 0.6, r = g * (0.62 + 0.3 * h0);
+      if ((holes || []).some((h) => a > h.t0 - r * 0.8 && a < h.t1 + r * 0.8 && b > h.y0 - r * 0.8 && b < h.y1 + r * 0.8)) continue;
+      const m = 6, P = []; for (let k = 0; k < m; k++) { const t = (k + h1) / m * 6.2832, q = r * (0.75 + 0.4 * hash(k, i * 31 + j, s + 3)); P.push([a + Math.cos(t) * q, b + Math.sin(t) * q, c + 0.02 + 0.02 * h2]); }
+      const top = [a, b, c + 0.07 + 0.07 * h0]; for (let k = 0; k < m; k++) this.poly([P[k], P[(k + 1) % m], top], "leaf", EK.shade(col, 0.85 + 0.3 * h2));
+    }
     return this;
   };
 

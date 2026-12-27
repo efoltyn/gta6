@@ -6447,6 +6447,7 @@
 
     // ---- 1. THE FACADE, RECORDED -------------------------------------------
     const kitRecs = [];                           // [x, y, z, w, h, d, col] building-local
+    let fine = null;                              // the grammar's own skin, when it builds one (ctxC.fine)
     let kitTint = null;                           // the door colour the facade chose
     function kitRec(x, y, z, bw, bh, bd, col) {
       if (!(bw > 0) || !(bh > 0) || !(bd > 0) || !Number.isFinite(x + y + z + bw + bh + bd)) return;
@@ -6755,7 +6756,19 @@
         skinNote(skinAcc, w, d, x, y, z, bw, bh, bd, col);
         return hostLbox.apply(this, arguments);
       };
+      /* A GRAMMAR THAT BUILDS ITS OWN SKIN (city/facades/estate_kit.js: one textured mesh, not boxes). It states its windows
+         (openings: { s, k, t0, t1, y0, y1, style }), says whose roof it is (roofed: no parapet) and leaves `finish`,
+         called once the holes are settled (the back door takes a bay, a party wall has none) with what they came to. */
+      fine = ctxC.fine = {
+        openings: [], roofed: false, finish: null,
+        add: function (m) { bgroup.add(m); return m; },
+        clad: function (s, hex, area) { skinAcc[s].set(hex, (skinAcc[s].get(hex) || 0) + area); },
+        pane: function (x, y, z, pw, ph, nx, nz) {
+          if (CBZ.cityInteriorGlow) CBZ.cityInteriorGlow(bgroup, ox + x, y, oz + z, pw, ph, { x: nx, z: nz }, { lit: false, warm: 0.8, inset: -0.01, keep: true });
+        },
+      };
       const dressed = CBZ.dressFacade ? CBZ.dressFacade(ctxC) : null;
+      if (!dressed || !fine.finish) fine = null;
       kitDressedDef = dressed || null;
       // the kit's own door reveal brings a threshold of its own
       kitDoorDrawn = !!(dressed && ctxC.__kitDoor);
@@ -6860,7 +6873,13 @@
       }
       openings.push(op);
     }
-    if (dressedKit) {
+    if (fine) {
+      for (const op of fine.openings) {
+        const sp = faceSpan(FACES[op.s]), t0 = Math.max(op.t0, sp[0] + 0.3), t1 = Math.min(op.t1, sp[1] - 0.3);
+        const y0 = Math.max(op.y0, op.k * FH + 0.3), y1 = Math.min(op.y1, (op.k + 1) * FH - 0.3);
+        if (t1 - t0 >= 0.45 && y1 - y0 >= 0.45 && !special(FACES[op.s], op.k)) openings.push(Object.assign({ bare: false, lintel: false, forced: false, reach: 0 }, op, { t0: t0, t1: t1, y0: y0, y1: y1 }));
+      }
+    } else if (dressedKit) {
       // WHERE THE FACADE LEFT THE WALL OPEN — the grammar is the author of
       // its own windows; its painted glass marks them
       const styleId = FO.styleFor ? FO.styleFor(dressedKit, storeys) : FO.styleForStructure(dressedKit.structure, storeys);
@@ -7491,6 +7510,7 @@
     const PARC = shadeHex(color, 0.94), FLASHC = 0x4d4a45, TBAR = 0x7c8084;
     // The +-z runs are FULL building width: they used to span only the slab,
     // which left a WT x WT notch out of the parapet at all four corners.
+    if (!(fine && fine.roofed)) {
     lbox(0, rTop + pp / 2, d / 2 - WT / 2, w, pp, WT, PARC, { los: true });
     lbox(w / 2 - WT / 2, rTop + pp / 2, slabCz, WT, pp, slabD, PARC, { los: true });
     lbox(0, rTop + pp / 2, -d / 2 + WT / 2, w, pp, WT, PARC, { los: true });
@@ -7509,6 +7529,7 @@
         dbox(e * ix, rTop + FH_UP / 2, slabCz, T, FH_UP, slabD, FLASHC);
         dbox(e * (ix - 0.012), rTop + FH_UP + 0.02, slabCz, 0.02, 0.04, slabD, TBAR);
       }
+    }
     }
 
     if (late()) { yield; pace(true); }
@@ -7549,7 +7570,7 @@
     // (MASONRY skips this band: its base is a real grade plinth + water table +
     // the textured veneer, all emitted by bldMasonryDress/veneerBand, and a flat
     // painted plinth on top of them would just z-fight the brick.)
-    if (!opts.garageGround && !(MASONRY && CBZ.bldMasonryDress)) {
+    if (!opts.garageGround && !fine && !(MASONRY && CBZ.bldMasonryDress)) {
       for (const f of FACES) {
         if (f.s === doorSide) continue;
         if (rollers.some(function (ro) { return ro.s === f.s; })) continue;
@@ -7571,7 +7592,7 @@
     } else if (MASONRY) {
       // masonry corners are QUOINED (alternating long/short corner stones) by
       // bldMasonryDress — neither a fat pilaster nor a glass-tower hairline.
-    } else {
+    } else if (!fine) {
       // glass tower: a HAIRLINE corner reveal (a thin pinstripe, not a cage
       // post) so the curtain-wall edge still catches light without framing the
       // building. 0.1×0.1 vs the old 0.5×0.5 — ~96% less corner geometry volume.
@@ -7589,7 +7610,7 @@
     // untouched. Deterministic per lot via CBZ.hash01(ox,oz,salt) — never rng(),
     // never a shared-stream draw. Skips the bespoke flagship (garageGround).
     let crownRect = null;   // building-local footprint of the setback crown (roof plant keeps off it)
-    if ((CBZ.CONFIG ? CBZ.CONFIG.BUILDING_MASSING_V2 !== false : true) && !opts.garageGround) {
+    if ((CBZ.CONFIG ? CBZ.CONFIG.BUILDING_MASSING_V2 !== false : true) && !opts.garageGround && !fine) {
       const h01 = (salt) => CBZ.hash01 ? CBZ.hash01(ox, oz, salt) : 0.4;
       // a projecting horizontal belt wrapping a centred rectangle at world height y.
       const beltAt = (cx0, cz0, bw, bd, y, proj, th, c) => {
@@ -7747,6 +7768,7 @@
       }
       for (const r of kitRecs) dbox(r[0], r[1], r[2], r[3], r[4], r[5], r[6]);
       kitRecs.length = 0;
+      if (fine) fine.finish(openings, { front: doorHole ? { s: doorSide, t0: doorHole.t0, t1: doorHole.t1, y1: doorTop } : null, back: backDoor ? { s: backDoor.s, t0: backDoor.t - DOORW / 2, t1: backDoor.t + DOORW / 2, y1: DOORH } : null });
       if (kitTint) {
         const leafHex = kitTint[0], railHex = kitTint[1];
         for (let i = 0; i < doorRecs.length; i++) {

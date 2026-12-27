@@ -2,30 +2,19 @@
    city/facades/greekrev.js — "Greek Revival": the temple-front house,
    1820-1860.
 
-   WHAT IT IS (the references: phmc.state.pa.us Early Classical Revival /
-   Greek Revival 1820-1860, architecturecourses.org Greek Revival
-   Architecture, antiquehomesmagazine.com Greek Revival style guide,
-   theoldhouselife.com "What are the Features of a Greek Revival House?"):
-     • the GABLE TURNED TO THE STREET as a PEDIMENT over a full-height
-       PORTICO of columns (4 or 6, an even number so the door sits on the
-       centre bay)
-     • a low pitch (the pediment is 15-25 deg), a raking cornice up both
-       verges and a horizontal cornice closing the pediment
-     • a wide, plain ENTABLATURE (architrave, frieze, cornice) running round
-       the whole house under the eaves
-     • corner PILASTERS, 6-over-6 SASH windows, a door with sidelights and a
-       transom in a pilastered surround
-     • white (painted to read as marble), black-green shutters
-
-   Built with the one carpentry in city/facades/house_parts.js.
+     • a narrow house turns its GABLE to the street as a pediment over a
+       full-width portico; a wide one stands five or seven bays under a hip
+       roof with the temple front on its middle
+     • a wide plain ENTABLATURE round the whole house, corner pilasters
+     • tall 6-over-6 sash, a door with sidelights under a fanlight
+     • white, with black-green shutters
+   Drawn with city/facades/estate_kit.js.
 ============================================================ */
 (function () {
   "use strict";
   const CBZ = window.CBZ;
   if (!CBZ || !CBZ.registerFacade) return;
-
-  const WHITE = [0xefece4, 0xe9e4d6, 0xe9dfb8, 0xe4e1da];
-  const ROOF = [0x3c4046, 0x47443f, 0x3a3d40];
+  const WHITE = [0xe4e0d4, 0xded8c6, 0xdfd2a4, 0xd9d6ce], ROOF = [0x4a4f55, 0x55524c, 0x464a4e];
 
   CBZ.registerFacade("greekrev", {
     label: "Greek Revival",
@@ -34,114 +23,53 @@
     ownDoor: true,
     maxStoreys: 4,
     build: function (ctx, F, spec) {
-      const HP = CBZ.HOUSE_PARTS;
-      if (!HP) return;
-      const H = HP.begin(ctx, F);
-      const FH = H.FH, ST = H.ST, df = H.df, S = df.span;
-      const white = spec && spec.body || H.pick(0x6e01, WHITE), whiteD = HP.shade(white, 0.88), roof = H.pick(0x6e02, ROOF);
-      const shutOn = spec && spec.shutters != null ? !!spec.shutters : H.hash(0x6e03) < 0.55;
-      const shut = 0x23302a;
-      const SK = 0.05;
-      const porOn = !H.noDoor && !H.driveIn && !ctx.grid && S >= 7;
-      const dep = HP.clamp(H.unit * 0.21, 2.2, 3.0);
-      const axis = df.horiz ? "z" : "x";                     // the ridge runs back from the street
+      const EK = CBZ.estateKit; if (!EK || !EK.house) return;
+      spec = spec || {};
+      const pk = (s, L) => L[Math.min(L.length - 1, (ctx.hash(s) * L.length) | 0)], P = EK.prof;
+      const white = spec.body || pk(0x6e01, WHITE), roof = spec.roof || pk(0x6e02, ROOF), wallC = spec.wall || white, lay = spec.lay || "stucco";
+      const H = EK.house(ctx, { wall: wallC, roof: roof, win: "sash", frame: 0xece8dc }), W = H.W, D = H.D, FH = H.FH, st = H.st, top = H.top, SK = H.SK;
+      const grand = W >= 15.5, dep = Math.max(2.2, Math.min(3.6, W * 0.16)), order = spec.order || (grand ? "ionic" : pk(0x6e05, ["doric", "tuscan"])), shut = spec.shutters === false || spec.shutters == null && ctx.hash(0x6e03) > 0.6 ? null : spec.shut || 0x23382c;
+      const eh = Math.max(0.75, Math.min(1.05, FH * 0.29)), y1 = top - eh * 0.36, plate = y1 + eh * 1.12, deck = grand ? 0.46 : 0.14;
+      const pw = grand ? Math.min(W * 0.5, 12.5) : W + 0.1, nC = spec.columns || (W < 9.5 ? 4 : grand && pw > 11 ? 6 : W > 12 ? 6 : 4), r = Math.min(0.4, Math.max(0.19, (y1 - deck) / 17.5));
+      H.set({ low: !grand, reach: { f: dep + 1.1, r: 0.5, l: 0.5, b: 0.5 }, rise: grand ? 3 : W * 0.2 });
 
-      H.publish({ body: white, trim: white, roof: roof, flat: false });
-
-      // ---- THE OPENINGS -------------------------------------------------------------
-      const holes = [];
-      const dh = H.doorHole();
-      if (dh) holes.push(dh);
-      for (const f of H.faces) {
-        for (let k = 0; k < ST; k++) {
-          const row = H.row(f, k, { per: 2.7, w: 0.95, sill: k === 0 ? 0.65 : 0.75, head: k === 0 ? 2.65 : 2.55, odd: f.s === df.s, margin: 1.2 });
-          for (const op of row) holes.push(op);
+      const ww = grand ? 1.15 : 1.0, bays = Math.max(1, Math.round(W / (grand ? 3.3 : 2.7)));
+      for (let k = 0; k < st; k++) {
+        const g = { w: ww, sill: k ? 0.62 : 0.42, head: Math.min(FH - 0.42, k ? 2.55 : 2.75), margin: 1.35 };
+        H.row("f", k, Object.assign({ n: bays | 1 }, g)); H.row("b", k, Object.assign({ n: bays }, g));
+        H.row("l", k, Object.assign({ per: 3 }, g)); H.row("r", k, Object.assign({ per: 3 }, g));
+      }
+      H.tint(spec.door || 0x23382c);
+      H.paint(function (S) {
+        H.wall(-0.25, plate - 0.02, lay, wallC, { rev: white });
+        H.ring(-0.25, P.base(0.62, 0.09), "ashlar", EK.shade(white, 0.86));
+        // corner pilasters, the entablature round the house
+        for (const k of ["f", "r", "b", "l"]) H.on(k, function () { const e = H.faces[k].span / 2 + SK; for (const s of [-1, 1]) S.pilaster(s * (e - 0.27), 0.54, 0.37, y1, SK, 0.07, white); });
+        H.ring(y1, [[0, 0], [0.05, 0], [0.05, eh * 0.26], [0.09, eh * 0.28], [0.09, eh * 0.33], [0.04, eh * 0.36], [0.04, eh * 0.7]], "plain", white, { c: SK });
+        H.ring(y1 + eh * 0.7, P.cornice(eh * 0.42, 0.42), "plain", white, { c: SK });
+        H.on("f", function () { S.eaves([[-W / 2 - SK, SK], [W / 2 + SK, SK], [W / 2 + SK, -D - SK], [-W / 2 - SK, -D - SK]], true, y1 + eh * 0.74 + 0.13, 0.06, { dentils: white, soffit: white, fasciaH: 0.02 }); });
+        H.each(function (p) {
+          S.surround(p, SK, 0.13, 0.05, white, { sill: true, hood: grand && p.k === 0 ? "flat" : null, consoles: !S.low, hoodD: 0.24, frieze: 0.1 });
+          if (shut != null && (p.f === "f" || p.f === "b" || !lite)) S.shutters(p, SK, shut, { off: 0.16, w: Math.min(0.46, ww * 0.42) });
+        });
+        const steps = "wide";
+        if (grand) {
+          H.portico({ w: pw, n: nC, d: dep, y1: y1, ent: eh, order: order, r: r, col: white, ped: 0.40, back: 5, roof: ["seam", EK.shade(roof, 1.1)], oculus: 0.42, deck: 0.14, steps: steps, floor: ["slab", 0xd2cbb8] });
+          const ry = H.hip(plate, [[-0.45, 0.09], [0, 0.28], [D * 0.27, D * 0.27 * 0.62]], "slate", roof, { hips: EK.shade(roof, 1.25), eave: false, flat: EK.shade(roof, 0.9) }), i = D * 0.27 + 0.18;
+          S.balustrade([[-W / 2 + i, -i], [W / 2 - i, -i], [W / 2 - i, -D + i], [-W / 2 + i, -D + i]], ry + 0.02, 0.95, white, { closed: true, bay: 2.6 });
+          if (spec.cupola !== false && W > 20) H.cupola(0, -D / 2, ry + 0.1, 2.6, { col: white, roofCol: spec.dome || 0x5f8f7c, h: 1.9, sink: 0.2 });
+          for (const s of [-1, 1]) S.chimney(s * (W / 2 - i - 1.1), -D * 0.5, ry - 1.4, ry + 2.3, 1.25, 0.8, "brick", 0xa05a44, { cap: white, pots: 3 });
+        } else {
+          const base = 0.05, rs = (W / 2 + 0.4) * 0.42;
+          H.portico({ w: W + 0.12, n: nC, d: dep, y1: y1, ent: eh, order: order, r: r, col: white, deck: 0.14, steps: null, floor: ["boards", 0x8f8a80], antae: false });
+          S.gable(-W / 2 - SK, W / 2 + SK, -D - SK, dep - 0.42, plate - 0.02, rs, spec.roofLay || "slate", roof, { over: 0.44, verge: 0.5, vergeB: 0.44, trim: white, soffit: white, wallLay: "plain", wallCol: EK.shade(white, 0.97), wallC: 0.02, caps: EK.shade(roof, 1.2), board: 0.3 });
+          for (let q = 0; q < 5; q++) { const e = (W / 2) * (q + 0.5) / 5; H.mass(-W / 2 + e, W / 2 - e, plate - 0.1, plate + rs * (q + 0.5) / 5, -D, 0); }
+          if (rs > 1.25) { const oy = plate + rs * 0.36, R = Math.min(0.42, rs * 0.2); S.sash(-R, R, oy - R, oy + R, dep - 0.34, { arch: R, nx: 2, ny: 2, sill: false, frame: white, room: false, deep: 0.03 }); S.rake(EK.arc(0, oy, R, Math.PI, -Math.PI, 16).slice(0, -1), dep - 0.4, P.archi(0.12, 0.09), "plain", white, { closed: true }); }
+          for (const s of D > 9 ? [-1, 1] : [1]) S.chimney(s * W * 0.22, -D * (0.5 + s * 0.22), plate, plate + rs + 0.9, 0.95, 0.62, "brick", 0xa05a44, { cap: white, pots: 2 });
         }
-      }
-
-      // ---- THE ROOF and the walls up to its entablature --------------------------------
-      const across = (axis === "x" ? H.D : H.W) / 2 + 0.35;
-      const pitch = Math.min(0.42, 4.2 / across), eave = 0.35;
-      const base = H.eaveBase(pitch, eave);
-      const entH = HP.clamp(FH * 0.24, 0.65, 0.95);           // the entablature's height
-      H.skinAll(0.45, base - 0.02, holes, white, SK);
-      for (const f of H.faces) H.courses(f, 0.45, base - entH - 0.1, holes, 0.22, 0.025, SK + 0.016, whiteD);
-      H.belt(-0.3, 0.45, holes, SK + 0.1, HP.shade(white, 0.82));                     // the stylobate
-      H.belt(0.45, 0.55, holes, SK + 0.12, white);
-      // the entablature, round the whole house
-      H.belt(base - entH, base - entH * 0.62, [], SK + 0.05, white);                    // architrave
-      H.belt(base - entH * 0.62, base - entH * 0.16, [], SK + 0.03, HP.shade(white, 0.97)); // frieze
-      H.belt(base - entH * 0.16, base - 0.03, [], SK + 0.16, white);                    // cornice
-      H.cornerBoards(0.55, base - entH, 0.42, SK + 0.08, white);                        // corner pilasters
-      for (const f of H.faces) for (const sg of [-1, 1]) {                                // their capitals
-        const e = f.span / 2 + (f.horiz ? SK + 0.08 : 0);
-        H.fb(f, sg < 0 ? -e - 0.04 : e - 0.46, sg < 0 ? -e + 0.46 : e + 0.04, base - entH - 0.18, base - entH, 0, SK + 0.13, white);
-      }
-      for (const op of holes) {
-        if (op.door) continue;
-        H.trim(op, { skin: SK, cw: 0.13, cp: 0.035, col: white, head: "cap", sill: { h: 0.07, proj: 0.07, over: 0.05, col: white },
-          shut: shutOn ? { col: shut, w: 0.5, louvre: true } : null });
-      }
-
-      // ---- THE PORTICO: a temple front ---------------------------------------------------------
-      const rect = { x0: -H.W / 2, x1: H.W / 2, z0: -H.D / 2, z1: H.D / 2 };
-      if (porOn) {
-        if (df.s === 0) rect.z0 -= dep; else if (df.s === 1) rect.z1 += dep; else if (df.s === 2) rect.x0 -= dep; else rect.x1 += dep;
-        const t0 = -S / 2 - 0.03, t1 = S / 2 + 0.03;
-        H.fb(df, t0 - 0.2, t1 + 0.2, -0.3, H.DECK - 0.04, 0, dep + 0.2, HP.shade(white, 0.86));        // the stylobate
-        H.fb(df, t0 - 0.24, t1 + 0.24, H.DECK - 0.04, H.DECK, 0, dep + 0.24, HP.shade(white, 0.92));
-        H.platF(df, t0 - 0.2, t1 + 0.2, 0, dep + 0.2, H.DECK);
-        const sw = H.doorW + 2.0;
-        H.fb(df, -sw / 2, sw / 2, -0.3, H.DECK * 0.5, dep + 0.2, dep + 0.55, HP.shade(white, 0.86));
-        H.platF(df, -sw / 2, sw / 2, dep + 0.2, dep + 0.55, H.DECK * 0.5);
-        const nC = (spec && spec.columns) || (S >= 13 ? 6 : 4);
-        const cr = HP.clamp(S * 0.022, 0.22, 0.34);
-        const colTop = base - entH;
-        const po = dep - cr - 0.1;
-        for (let i = 0; i < nC; i++) {
-          const t = t0 + cr + 0.15 + (t1 - t0 - 2 * cr - 0.3) * i / (nC - 1);
-          H.fb(df, t - cr - 0.1, t + cr + 0.1, H.DECK, H.DECK + 0.22, po - cr - 0.1, po + cr + 0.1, white);           // base / plinth
-          H.columnF(df, t, po, H.DECK + 0.22, cr, colTop - H.DECK - 0.22 - 0.3, white, 16);
-          H.fb(df, t - cr - 0.04, t + cr + 0.04, colTop - 0.3, colTop - 0.18, po - cr - 0.04, po + cr + 0.04, white); // echinus
-          H.fb(df, t - cr - 0.12, t + cr + 0.12, colTop - 0.18, colTop, po - cr - 0.12, po + cr + 0.12, white);       // abacus
-          H.solidF(df, t - cr, t + cr, H.DECK, colTop, po - cr, po + cr);
-        }
-        // the portico's entablature across the front and back along its sides
-        H.fb(df, t0 - 0.12, t1 + 0.12, colTop, base - 0.03, po - cr - 0.12, dep + 0.05, white);
-        H.fb(df, t0 - 0.12, t1 + 0.12, base - entH * 0.16, base - 0.03, po - cr - 0.12, dep + 0.2, white);
-        for (const tt of [t0 - 0.12, t1 - 0.3]) H.fb(df, tt, tt + 0.42, colTop, base - 0.03, 0, dep, white);
-        H.fb(df, t0, t1, base - 0.06, base - 0.03, 0.02, po - cr - 0.12, HP.mix(0xb8c6c8, white, 0.5));            // the ceiling
-        // the pediment's horizontal cornice
-        H.fb(df, t0 - 0.3, t1 + 0.3, base - 0.03, base + 0.12, dep - 0.2, dep + 0.36, white);
-        if (ctx.lamp) { H.lamp(df, 0, base - entH - 0.5, dep * 0.45, 0.13, 0xffdca6); H.fb(df, -0.015, 0.015, base - entH - 0.4, base - 0.05, dep * 0.45 - 0.015, dep * 0.45 + 0.015, 0x2a2a28); }      // (on its rod)
-      }
-
-      // ---- THE ROOF: the pediment is its gable --------------------------------------------------
-      const r = H.roof({ kind: "gable", axis: axis, rect: rect, base: base, pitch: pitch, step: 0.12, eave: eave, rake: 0.36,
-        roof: roof, roof2: HP.shade(roof, 0.9), core: white, coreProj: 0.11, soffit: white, fascia: white, fasciaH: 0.3,
-        ridge: HP.shade(roof, 0.8), rakeBoard: true });
-      // the raking cornice's bed: a second board under the verge, so it reads as a moulded cornice
-      // an oculus in the tympanum
-      const tyH = (S / 2) * pitch;
-      if (porOn && tyH > 1.0) {
-        const oy = base + tyH * 0.38, orad = Math.min(0.45, tyH * 0.25);
-        H.fb(df, -orad, orad, oy - orad, oy + orad, dep + 0.11, dep + 0.15, F.glass(ctx, 0x1c242c));
-        H.fb(df, -orad - 0.1, orad + 0.1, oy + orad, oy + orad + 0.1, dep + 0.11, dep + 0.19, whiteD);
-        H.fb(df, -orad - 0.1, orad + 0.1, oy - orad - 0.1, oy - orad, dep + 0.11, dep + 0.19, whiteD);
-        H.fb(df, -orad - 0.1, -orad, oy - orad, oy + orad, dep + 0.11, dep + 0.19, whiteD);
-        H.fb(df, orad, orad + 0.1, oy - orad, oy + orad, dep + 0.11, dep + 0.19, whiteD);
-      }
-      // two chimneys on the ridge
-      const A = (axis === "x" ? H.W : H.D) / 2;
-      for (const sg of [-1, 1]) {
-        const u = sg * A * 0.45 - (porOn ? 0 : 0);
-        H.chimney({ x: axis === "x" ? u : 0, z: axis === "x" ? 0 : u, w: 0.9, dp: 0.6, top: r.top + 0.6, brick: HP.mix(0x8a4a36, white, 0.12), cap: white, pots: 1 });
-      }
-
-      // ---- THE ENTRANCE: pilasters, a transom-height entablature, sidelight panels -----
-      H.doorColour(0x26302a);
-      H.doorcase("pilaster", { col: white, skin: SK, w: 0.24, cap: whiteD, step: porOn ? null : { col: HP.shade(white, 0.86), w: H.doorW + 1.2, d: 0.5 },
-        lamp: porOn ? null : { col: 0xffd9a0, side: 1 } });
+        H.doorcase({ kind: grand ? "aedicule" : "plain", col: white, side: true, fan: grand && FH > 3.4 ? 0.5 : 0, transom: grand && FH > 3.4 ? 0 : 0.3, w: 0.2, pw: 0.36, ent: 0.3, lamps: true, ped: grand ? "flat" : null });
+        if (grand) H.on("f", function () { S.railing([[-1.7, SK], [-1.7, SK + 0.8], [1.7, SK + 0.8], [1.7, SK]], FH + 0.06, 0.95, 0x24272a, { scroll: true }); S.box(-1.8, 1.8, FH - 0.08, FH + 0.06, 0, SK + 0.9, "plain", white, "k"); for (const x of [-1.5, -0.5, 0.5, 1.5]) S.console(x, FH - 0.08, 0.07, 0.4, 0.75, white); });
+      });
     },
   });
 })();
