@@ -165,13 +165,15 @@
   C.onUpdate&&C.onUpdate(41.97,dt=>{
     if(g.mode!=="city")return;const you=C.player,p=you&&you.pos;if(!p||!F.lands)return;near=null;
     for(const P of POSTS){
-      if(C.city?.arena!==P.A)continue;const d=hyp(p.x-P.X,p.z-P.Z);if(d>440&&!P.men[0]&&!P.men[1]&&!P.side)continue;const [u,v]=local(P,p);
+      if(C.city?.arena!==P.A)continue;const d=hyp(p.x-P.X,p.z-P.Z);if(d>720&&!P.men[0]&&!P.men[1]&&!P.side)continue;const [u,v]=local(P,p);
       if((P.t-=dt)<=0){
         P.t=.3;men(P.A,P,d);if(d>240)for(const a of P.arms)if(a.broke){a.broke=0;a.a=0;a.g.rotation.set(0,a.y0,0);a.col.y0=.7;a.col.y1=1.4;C.markCollidersDirty?.();}
         const here=abs(u-GX)<24&&abs(v)<15&&!you._aircraft&&Math.abs(p.y||0)<4,r=arrive(P,u,v,here);let need=0;P.rule=r;
         if(here&&!r)need=1;
-        // (traffic is let through as well: it is on its way somewhere. Not while they are looking for you.)
-        else if(!here&&d<120&&!war(P.a,P.b))for(const c of C.cityCars||[]){if(!c||!c.pos||c.dead||c.player)continue;const q=local(P,c.pos);if(abs(q[0]-GX)<26&&abs(q[1])<13&&abs(c.v||0)>.5){need=1;break;}}
+        // (traffic is let through as well, from as far as the arms can be seen, and whoever stands before them too: they lifted only with you
+        // within a hundred and twenty metres. From further off the cars drove through a shut arm, and the coach, which feels what is in
+        // front of it, ran into it and stood across the highway for good. Not while they are looking for you.)
+        else if(!here)for(const c of C.cityCars||[]){if(!c||!c.pos||c.dead||c.player)continue;const q=local(P,c.pos);if(abs(q[1])<13&&abs(q[0]-GX)<26+abs(c.v||0)){need=1;break;}}
         for(const a of P.arms)a.want=need;
         // the man at your end says why not, once each time you come
         if(here&&r&&!P.word){
