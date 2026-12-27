@@ -384,5 +384,3 @@ body.full-map-open #speech, body.sim-view #speech{ display:none !important; }
 #menu .setlink{display:block;margin:8px auto 0;background:none;border:0;opacity:.6;cursor:pointer;
   font:700 11px/1 ui-sans-serif,system-ui,sans-serif;letter-spacing:.12em}
 
-/* __battle.still(true): the picture and nothing over it */
-body.still>*:not(canvas):not(:has(canvas)){visibility:hidden !important}
