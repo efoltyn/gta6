@@ -37,19 +37,6 @@
   const THREE = window.THREE;
   const cmat = CBZ.cmat || CBZ.mat;
   const CFG = (CBZ.CONFIG = CBZ.CONFIG || {});
-  if (CFG.DESERT_TERRAIN_V2 == null) CFG.DESERT_TERRAIN_V2 = true;
-  // ---- DESERT_ROCK_SCATTER (owner: "the desert region little gray rocks are
-  // removed entirely") — DEFAULT FALSE, which is the removal. Two scatters
-  // answer to it: the 140-candidate icosahedron boulder field (5) and the 22
-  // fractured clusters ringing Dry Gulch (5b). Both were grey (ROCK_GREY
-  // 0x8c7d68) basin clutter that read as gravel dropped on sand. THE RED-ROCK
-  // MESAS ARE NOT ROCKS IN THIS SENSE and stay: they are the basin's only
-  // orientation cues and its only collidered landmarks.
-  if (CFG.DESERT_ROCK_SCATTER == null) CFG.DESERT_ROCK_SCATTER = false;
-  // Saguaros are landscape identity, not generic prop scatter. Keep the
-  // existing authored field by default while the unrelated filler stays off.
-  if (CFG.DESERT_CACTI == null) CFG.DESERT_CACTI = true;
-  if (CFG.DESERT_PROP_SCATTER == null) CFG.DESERT_PROP_SCATTER = false;
   // ---- DESERT_DUNES_V3 (owner: "the desert region hills are varied in size
   // more, some massive like the dunes im saying") — see desertDuneHeightAt.
   if (CFG.DESERT_DUNES_V3 == null) CFG.DESERT_DUNES_V3 = true;
@@ -92,11 +79,8 @@
   const SAND      = 0xcdb486;             // sun-worn ochre, not yellow plastic
   const SAND_DK   = 0xb49a70;             // dune-shadow / riverbed
   const SAND_PALE = 0xdcc99f;             // sun-bleached dune crest
-  const ROCK_GREY = 0x8c7d68;             // boulders
   const CACTUS    = 0x4f7a43;             // saguaro green
-  const SCRUB     = 0xb09f98;             // dry desert brush
   const LINE_PALE = 0xc9bf8e;             // sun-faded center line
-  const BONE      = 0xe9e2cf;             // bleached bone
 
   // ---- THE TOWN ("Dry Gulch") sub-rect ------------------------------------
   // An Old-West main-street town strung ALONG the desert highway (HWY_Z =
@@ -803,9 +787,6 @@
     function claimNature(x, z, radius) {
       return !layout || layout.claimNature(x, z, radius, { pad: 0.35 });
     }
-    function openNature(x, z, radius) {
-      return !layout || layout.canPlaceNature(x, z, radius, { pad: 0.2 });
-    }
 
     // ---- merge helper: many transformed geometries → ONE mesh -------------
     function mergeAdd(geoms, material, opts) {
@@ -835,7 +816,7 @@
     // a solid AABB collider (mesas + buildings you must walk around)
     function solid(x, z, w, d, y1) {
       if (!CBZ.colliders) return;
-      const gy = CFG.DESERT_TERRAIN_V2 !== false ? desertHeightAt(x, z) : 0;
+      const gy = desertHeightAt(x, z);
       CBZ.colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, y0: gy, y1: gy + (y1 == null ? 30 : y1) });
     }
 
@@ -917,14 +898,8 @@
     };
     if (CFG.CITY_CONTINENT !== false && CBZ.registerBiomeBlend) DESERT_SPEC = CBZ.registerBiomeBlend(DESERT_BLEND);
     else if (CBZ.makeBiomeEdgeRing) CBZ.makeBiomeEdgeRing(root, DESERT_BLEND);
-    const TILED = CFG.DESERT_TERRAIN_V2 !== false;
-    const ERG_TILES = TILED ? 6 : 1;
-    const GSEG_X = TILED
-      ? Math.max(8, Math.round(HX * 2 / ERG_TILES / 7))
-      : Math.min(264, Math.max(176, Math.round(HX * 2 / 5)));
-    const GSEG_Z = TILED
-      ? Math.max(8, Math.round(HZ * 2 / ERG_TILES / 7))
-      : Math.min(264, Math.max(188, Math.round(HZ * 2 / 5)));
+    const ERG_TILES = 6;
+    const GSEG_X = Math.max(8, Math.round(HX * 2 / ERG_TILES / 7)), GSEG_Z = Math.max(8, Math.round(HZ * 2 / ERG_TILES / 7));
     const GRID_X = GSEG_X * ERG_TILES, GRID_Z = GSEG_Z * ERG_TILES;   // cells across the whole basin
     const STEP_X = (HX * 2) / GRID_X, STEP_Z = (HZ * 2) / GRID_Z;
     const duneMat = makeDuneRippleMaterial(SAND);
@@ -967,11 +942,6 @@
       const rock = desertMesaHeightAt(x, z);
       if (rock > 3) c.lerp(_ptRock, smooth01((rock - 3) / 8) * 0.85);
       return c;
-    }
-    // ---- the ONE-PLANE bake (DESERT_TERRAIN_V2 off: a flat floor) -------------
-    // (only with DESERT_TERRAIN_V2 off: the old flat floor, no dunes, no buttes)
-    function buildErgSinglePlane() {
-      return [new THREE.Mesh(plane(CX, CZ, HX * 2, HZ * 2, 0.02), duneMat)];
     }
     // ---- the TILED bake ------------------------------------------------------
     /* THE STREAMED ERG IS BAKED STRAIGHT INTO ITS RECORDS (memfit, 2026-10).
@@ -1194,15 +1164,13 @@
       // a metre off the smooth height they sample (the cap's crown, the
       // talus): you walked a butte 0.1-0.5 m inside the rock. Where one is
       // drawn the ground is the triangle under you.
-      if (TILED) {
-        let best = -Infinity;
-        for (let i = 0; i < MESAS.length; i++) {
-          if (!(mesaD(i, x, z) < MESA_RIM)) continue;
-          const h = butteHeightAt(i, x, z);
-          if (h > best) best = h;
-        }
-        if (best > -Infinity) return best;
+      let best = -Infinity;
+      for (let i = 0; i < MESAS.length; i++) {
+        if (!(mesaD(i, x, z) < MESA_RIM)) continue;
+        const h = butteHeightAt(i, x, z);
+        if (h > best) best = h;
       }
+      if (best > -Infinity) return best;
       const fine = desertHeightAt(x, z), wE = smooth01((dm - 1.3) / (MESA_RIM - 1.3));
       return wE <= 0 ? fine : fine + (ergLatticeAt(x, z) - fine) * wE;
     }
@@ -1221,7 +1189,7 @@
       groundMesh.userData.realGround = true;
       // drawn only where it has a shape (ergIndexFor): the plate under it is
       // never carved, it IS the ground wherever the erg is not drawn
-      if (TILED) groundMesh.userData.sparseTerrain = true;
+      groundMesh.userData.sparseTerrain = true;
       groundMesh.name = total > 1 ? ("saltlands-desert-surface-" + mi) : "saltlands-desert-surface";
       root.add(groundMesh);
     }
@@ -1473,11 +1441,11 @@
         CBZ.sliceAt(rect, (function (k) { return function () { buildButte(k); }; })(i), { name: "desert butte " + i });
       }
     }
-    const ERG_STREAM = !!(TILED && CBZ.slice && CBZ.slice.stream && CBZ.sliceAt && CFG.DESERT_TILE_STREAM !== false);
-    const ergMeshes = TILED ? buildErgTiles() : buildErgSinglePlane();
+    const ERG_STREAM = !!(CBZ.slice && CBZ.slice.stream && CBZ.sliceAt && CFG.DESERT_TILE_STREAM !== false);
+    const ergMeshes = buildErgTiles();
     for (let mi = 0; mi < ergMeshes.length; mi++) dressErg(ergMeshes[mi], mi, ergMeshes.length);
-    if (TILED) scheduleButtes(ERG_STREAM);
-    if (CFG.DESERT_TERRAIN_V2 !== false && CBZ.registerCityGroundHeight) {
+    scheduleButtes(ERG_STREAM);
+    if (CBZ.registerCityGroundHeight) {
       CBZ.registerCityGroundHeight(ergSurfaceAt, { name: "Saltlands dunes and mesas", biome: "desert" });
       CBZ.desertTerrainHeightAt = desertHeightAt;
       CBZ.desertTerrainNormalAt = desertNormalAt;
@@ -1488,70 +1456,6 @@
       CBZ.desertMesaHeightAt = desertMesaHeightAt;
       CBZ.desertPlateTint = desertPlateTint;
     }
-    // wind-streak patches (two tones, two merged meshes — 2 draw calls)
-    const patchDk = [], patchPale = [];
-    for (let i = 0; i < (CFG.DESERT_TERRAIN_V2 !== false ? 0 : 90); i++) {
-      const x = rr(MINX + 20, MAXX - 20), z = rr(MINZ + 20, MAXZ - 20);
-      const w = rr(10, 34), d = rr(8, 26);
-      const g = new THREE.PlaneGeometry(w, d);
-      g.rotateX(-Math.PI / 2); g.rotateY(rng() * Math.PI);
-      g.translate(x, 0.03, z);
-      (rng() < 0.5 ? patchDk : patchPale).push(g);
-    }
-    mergeAdd(patchDk, cmat(SAND_DK), { receive: true });
-    mergeAdd(patchPale, cmat(SAND_PALE), { receive: true });
-
-
-    // =====================================================================
-    //  2) DUNES — low rolling mounds you walk OVER visually (no colliders).
-    //     One merged mesh of squashed low-poly spheres (icosa, flat-tan).
-    //     A pale crest cap mesh on top for the sun-hit ridge read.
-    // =====================================================================
-    const duneGeoms = [], crestGeoms = [];
-    for (let i = 0; i < (CFG.DESERT_TERRAIN_V2 !== false ? 0 : 180); i++) {   // legacy prop dunes only
-      const x = rr(MINX + 14, MAXX - 14), z = rr(MINZ + 14, MAXZ - 14);
-      const r = rr(7, 22), h = rr(1.0, 3.0);
-      const stretch = rr(0.7, 1.3), turn = rng() * Math.PI;
-      // Dunes are terrain, but they are still real geometry with a 1-3m
-      // height. Letting one spawn under a road or building made the world
-      // look like a pile of independent props. Reserve each accepted dome so
-      // neither later dunes nor later props can stack through it.
-      const footprint = r * Math.max(1, stretch) + 4;
-      if (!openNature(x, z, footprint)) continue;
-      const g = new THREE.SphereGeometry(r, 7, 4, 0, Math.PI * 2, 0, Math.PI * 0.5);
-      g.scale(1, h / r, stretch);
-      g.rotateY(turn);
-      g.translate(x, 0.0, z);
-      duneGeoms.push(g);
-      // a thin pale skullcap riding the crest
-      const c = new THREE.SphereGeometry(r * 0.6, 7, 3, 0, Math.PI * 2, 0, Math.PI * 0.5);
-      c.scale(1, (h * 0.9) / (r * 0.6), 0.9);
-      c.translate(x, h * 0.18, z);
-      crestGeoms.push(c);
-      // Claim the accepted terrain footprint after geometry generation so
-      // later cactus/rock passes cannot be planted halfway inside a mound.
-      if (layout) layout.reserveCircle("desert:dune:" + i, x, z, footprint);
-    }
-    mergeAdd(duneGeoms, cmat(SAND), { receive: true });
-    mergeAdd(crestGeoms, cmat(SAND_PALE), { receive: true });
-
-    // =====================================================================
-    //  3) DRY RIVERBED — a meandering darker channel of overlapping flat
-    //     lobes (cracked-mud read), ONE merged mesh. Cuts NW→SE so the
-    //     highway can later cross it for a "bridge over a dead river" beat.
-    // =====================================================================
-    const riverGeoms = [];
-    let rxz = { x: MINX + 60, z: MINZ + 40 };
-    for (let i = 0; i < (CFG.DESERT_TERRAIN_V2 !== false ? 0 : 30); i++) {
-      const g = new THREE.CircleGeometry(rr(5, 9), 8);
-      g.rotateX(-Math.PI / 2);
-      g.translate(rxz.x, 0.035, rxz.z);
-      riverGeoms.push(g);
-      rxz.x += rr(14, 22); rxz.z += rr(2, 16);
-      if (rxz.x > MAXX - 40) break;
-    }
-    mergeAdd(riverGeoms, cmat(SAND_DK), { receive: true });
-
     // Register the lightweight desert highway road record eagerly for the map
     // and traffic graph even when 3D desert details stream in lazily on mobile.
     let mainStreet = null;
@@ -1581,7 +1485,6 @@
     }
 
     const buildDesertDetails = function () {
-    if (CFG.DESERT_CACTI !== false) {
     // =====================================================================
     //  4) SAGUARO CACTI — instanced. Trunks (tall thin cylinders) in ONE
     //     InstancedMesh; arms (short cylinders, elbowed) in another. Shared
@@ -1602,60 +1505,37 @@
     const armGeo = saguaroArm();
     const armIM = new THREE.InstancedMesh(armGeo, saguaroMaterial(CACTUS), Math.max(1, armCount));
     armIM.castShadow = true;
-    // TREES_V2 (config.js): the saguaro base sat at EXACTLY the centre dune
-    // sample (the downhill edge floated on dune slopes) and both arms hung on
-    // the world ±x axis with a ~0.1 overlap that tilt nearly consumed. V2
-    // seats the trunk below the LOWEST footprint sample, hangs each arm on a
-    // hash01 radial angle (deterministic variety, ZERO new rng draws — the
-    // rr()/rng() sequence below is byte-identical) at a 0.42 offset so the
-    // arm root is buried in the trunk, and registers every cactus with
-    // world/treeaudit.js. Same 2 InstancedMeshes.
-    const TREES2 = !!(CBZ.CONFIG && CBZ.CONFIG.TREES_V2 !== false && CBZ.treeRegisterTree);
-    if (TREES2 && CBZ.treeAuditResetSite) CBZ.treeAuditResetSite("desert");
-    const ctbb = TREES2 && CBZ.treeGeoBounds ? CBZ.treeGeoBounds(trunkGeo) : null;
-    const cabb = TREES2 && CBZ.treeGeoBounds ? CBZ.treeGeoBounds(armGeo) : null;
+    // The trunk is seated below the LOWEST ground under its foot, each arm hangs
+    // on a hash01 bearing with its root buried in the trunk, and every cactus is
+    // registered with world/treeaudit.js.
+    if (CBZ.treeAuditResetSite) CBZ.treeAuditResetSite("desert");
+    const ctbb = CBZ.treeGeoBounds(trunkGeo), cabb = CBZ.treeGeoBounds(armGeo);
     let ti = 0, ai = 0;
     cactusSpots.forEach(c => {
-      const gy = CFG.DESERT_TERRAIN_V2 !== false ? desertHeightAt(c.x, c.z) : 0;
+      const gy = desertHeightAt(c.x, c.z);
       const yaw = rng() * Math.PI;                    // drawn HERE like before (stream order)
       // a saguaro does not grow on the buttes' cliffs and caprock: its draws
       // are taken (the stream is the town's too) and it is simply not drawn
       const onRock = desertMesaHeightAt(c.x, c.z) > 2.5 || inHollow(c.x, c.z);   // (nor in somebody's camp)
-      let seatRef = gy, parts = null;
-      if (TREES2) {
-        const oracle = CFG.DESERT_TERRAIN_V2 !== false ? desertHeightAt : function () { return 0; };
-        const gu = CBZ.treeGroundUnder(oracle, c.x, c.z, 0.6);
-        seatRef = Math.min(gy, gu.min);
-        const seatY = seatRef - 0.25, top = gy + c.h;
-        dummy.position.set(c.x, (seatY + top) / 2, c.z);
-        dummy.scale.set(1, top - seatY, 1); dummy.rotation.set(0, yaw, 0);
-      } else {
-        dummy.position.set(c.x, gy + c.h / 2, c.z);
-        dummy.scale.set(1, c.h, 1); dummy.rotation.set(0, yaw, 0);
-      }
+      const seatRef = Math.min(gy, CBZ.treeGroundUnder(desertHeightAt, c.x, c.z, 0.6).min), seatY = seatRef - 0.25, top = gy + c.h;
+      const parts = onRock ? null : [];
+      dummy.position.set(c.x, (seatY + top) / 2, c.z);
+      dummy.scale.set(1, top - seatY, 1); dummy.rotation.set(0, yaw, 0);
       if (onRock) dummy.scale.set(0, 0, 0);
       dummy.updateMatrix(); trunkIM.setMatrixAt(ti++, dummy.matrix);
-      if (TREES2 && ctbb && !onRock) {
-        parts = [];
+      if (parts) {
         CBZ.treeAabbPush(parts, dummy.matrix, ctbb.min.x, ctbb.min.y, ctbb.min.z, ctbb.max.x, ctbb.max.y, ctbb.max.z);
       }
       for (let a = 0; a < c.arms; a++) {
         const side = a === 0 ? 1 : -1;
         const ay = c.h * rr(0.45, 0.62);
         const len = c.h * rr(0.3, 0.45);
-        if (TREES2) {
-          // arm hangs at a deterministic radial angle, root buried in the trunk
-          const ang = (CBZ.hash01 ? CBZ.hash01(c.x, c.z, 9102 + a) : (side + 1) * 0.25) * Math.PI * 2;
-          dummy.position.set(c.x + Math.cos(ang) * 0.42, gy + ay + len / 2, c.z + Math.sin(ang) * 0.42);
-          dummy.scale.set(1, len, 1); dummy.rotation.set(0, -ang, 0.15);
-        } else {
-          // vertical arm offset to the side (low-poly elbow read)
-          dummy.position.set(c.x + side * 0.5, gy + ay + len / 2, c.z);
-          dummy.scale.set(1, len, 1); dummy.rotation.set(0, 0, side * 0.15);
-        }
+        const ang = (CBZ.hash01 ? CBZ.hash01(c.x, c.z, 9102 + a) : (side + 1) * 0.25) * Math.PI * 2;
+        dummy.position.set(c.x + Math.cos(ang) * 0.42, gy + ay + len / 2, c.z + Math.sin(ang) * 0.42);
+        dummy.scale.set(1, len, 1); dummy.rotation.set(0, -ang, 0.15);
         if (onRock) dummy.scale.set(0, 0, 0);
         dummy.updateMatrix(); armIM.setMatrixAt(ai++, dummy.matrix);
-        if (parts && cabb) CBZ.treeAabbPush(parts, dummy.matrix, cabb.min.x, cabb.min.y, cabb.min.z, cabb.max.x, cabb.max.y, cabb.max.z);
+        if (parts) CBZ.treeAabbPush(parts, dummy.matrix, cabb.min.x, cabb.min.y, cabb.min.z, cabb.max.x, cabb.max.y, cabb.max.z);
       }
       if (onRock) return;
       if (parts) CBZ.treeRegisterTree("desert", seatRef, parts);
@@ -1666,165 +1546,6 @@
     // scenery: never parked by the streamer, dealt into culled cells (core/sight.js)
     trunkIM.userData.sceneryScale = armIM.userData.sceneryScale = true;
     root.add(trunkIM); if (armCount) root.add(armIM);
-    } // DESERT_CACTI
-
-    if (CFG.DESERT_PROP_SCATTER === true) {
-    // =====================================================================
-    //  5) BOULDER FIELDS — REMOVED BY OWNER ORDER ("the desert region little
-    //     gray rocks are removed entirely"), behind DESERT_ROCK_SCATTER.
-    //
-    //     THE RNG DRAWS STAY. Every candidate is still drawn and every
-    //     accepted one still consumes its five transform draws, because this
-    //     is a SHARED seeded stream: deleting the loop would re-deal every
-    //     scrub, tumbleweed and bone in the basin for no reason connected to
-    //     the owner's ask. The claims stay too, so the rest of the scatter
-    //     keeps the spacing it was laid out with. What goes is the geometry
-    //     and the colliders — which is what "removed entirely" means to a
-    //     player. Flip the flag true and the field returns byte for byte.
-    // =====================================================================
-    const ROCKS = CFG.DESERT_ROCK_SCATTER === true;
-    const boulders = [];
-    for (let i = 0; i < 140 * SCAT; i++) {
-      const x = rr(MINX + 12, MAXX - 12), z = rr(MINZ + 12, MAXZ - 12);
-      const s = rr(0.5, 3.4);                       // draw rng FIRST (determinism)
-      if (inTown(x, z) || !claimNature(x, z, Math.max(0.8, s * 0.8))) continue; // no boulders on authored space or each other
-      boulders.push({ x, z, s });
-    }
-    const rockGeo = ROCKS ? new THREE.IcosahedronGeometry(1, 0) : null;
-    const rockIM = ROCKS ? new THREE.InstancedMesh(rockGeo, cmat(ROCK_GREY), boulders.length) : null;
-    if (rockIM) { rockIM.castShadow = true; rockIM.receiveShadow = true; }
-    boulders.forEach((b, i) => {
-      dummy.position.set(b.x, (CFG.DESERT_TERRAIN_V2 !== false ? desertHeightAt(b.x, b.z) : 0) + b.s * 0.4, b.z);
-      dummy.scale.set(b.s, b.s * rr(0.6, 0.9), b.s * rr(0.8, 1.2));
-      dummy.rotation.set(rng() * Math.PI, rng() * Math.PI, rng() * Math.PI);
-      if (!rockIM) return;                          // rng consumed, geometry skipped
-      dummy.updateMatrix(); rockIM.setMatrixAt(i, dummy.matrix);
-      if (b.s > 2.2) solid(b.x, b.z, b.s * 1.4, b.s * 1.4, b.s);
-    });
-    if (rockIM) {
-      rockIM.instanceMatrix.needsUpdate = true; rockIM.matrixAutoUpdate = false; rockIM.userData.sceneryScale = true;
-      root.add(rockIM);
-    }
-    // published as CBZ.desertRockScatterCount: 0 is the owner's answer.
-    CBZ.desertRockScatterCount = ROCKS ? boulders.length : 0;
-
-    // =====================================================================
-    //  5b) FRACTURED ROCK CLUSTERS (world/rockscliffs.js) — a handful of
-    //      chipped-boulder clusters ringing Dry Gulch's outskirts. WHY a
-    //      second rock system's OUTPUT here instead of the icosa boulders
-    //      above: the plain-icosa field (5) is deliberately smooth basin
-    //      clutter (cheap, thousands of candidates); these few clusters use
-    //      the SAME shared scrape geometry the mountain backdrop uses (one
-    //      system, not two), just re-skinned smaller/paler for desert rock
-    //      vs mountain granite (a palette+scale call, per the task — no new
-    //      rock system). Candidates are drawn in a ring just outside the
-    //      TOWN rect so they read as "the rock the town got built next to,"
-    //      not scattered randomly across the whole basin. Ground here is
-    //      flat (y=0 basin, no terrain relief in this biome) so the slope
-    //      test always passes — the exclusion still runs (defensive, keeps
-    //      the same code path terrain.js uses) but never rejects on this
-    //      flat basin; it exists so a future sloped desert edge inherits the
-    //      same angle-of-repose safety for free.
-    // =====================================================================
-    //      REMOVED WITH (5) under DESERT_ROCK_SCATTER — same owner order, and
-    //      these are the same grey stone. Skipping the whole block costs this
-    //      biome's stream nothing: scatterRocks runs on its OWN seed
-    //      (0x5dec7 ^ 0x2222), so the only side effect dropped is the handful
-    //      of layout claims it made around Dry Gulch.
-    if (CBZ.scatterRocks && ROCKS) {
-      function pickTownOutskirt(r) {
-        // Ring around the town rect, biased just outside its edge. Unlike the
-        // old helper, it also obeys the shared layout so these final rocks
-        // cannot cut through the highway, a cactus/boulder claim, or a future
-        // landmark that happens to sit on the town's outskirts.
-        for (let attempt = 0; attempt < 10; attempt++) {
-          const ang = r() * Math.PI * 2;
-          const ringR = Math.max(TOWN_HX, TOWN_HZ) + 30 + r() * 60;
-          const x = TOWN_CX + Math.cos(ang) * ringR;
-          const z = TOWN_CZ + Math.sin(ang) * ringR;
-          if (claimNature(x, z, 2.2)) return { x, z };
-        }
-        return null;
-      }
-      CBZ.scatterRocks(root, {
-        count: 22,
-        pick: pickTownOutskirt,
-        heightAt: CFG.DESERT_TERRAIN_V2 !== false ? desertHeightAt : function () { return 0; },
-        normalAt: CFG.DESERT_TERRAIN_V2 !== false ? desertNormalAt : function (x, z, out) { return out.set(0, 1, 0); },
-        repeatAngleDeg: 38,
-        minSize: 0.6, maxSize: 1.8,                  // desert-scale clusters — smaller than mountain boulders
-        baseRadius: 1, detail: 0,                    // cheaper/lower-poly than the mountain rock (desert reads small anyway)
-        variants: 2,
-        colorHex: ROCK_GREY,                          // desert rock palette, not mountain granite
-        seed: 0x5dec7 ^ 0x2222,
-        solidMin: 1.1,                                // the cluster-scale ones only; pebbles stay free
-      });
-    }
-
-    // =====================================================================
-    //  6) DEAD SCRUB + TUMBLEWEEDS, one InstancedMesh each. No
-    //     colliders (you brush right through dry brush).
-    // =====================================================================
-    const VK = CBZ.vegetationKit, scrub = VK.leaves(VK.shrub("scrub").geometry, SCRUB);
-    const scrubIM = new THREE.InstancedMesh(scrub.geometry, scrub.material, 110 * SCAT);
-    for (let i = 0; i < 110 * SCAT; i++) {
-      const sx = rr(MINX + 8, MAXX - 8), sz = rr(MINZ + 8, MAXZ - 8);
-      const s = rr(0.5, 1.3); const rot = rng() * Math.PI;       // draw rng FIRST
-      // Keep the instance count/rng stream stable, but hide any candidate that
-      // lands on a shared protected footprint or one of the solid natural
-      // claims above. This clears roads and landmark yards as well as town lots.
-      dummy.position.set(sx, (inTown(sx, sz) || inHollow(sx, sz) || !openNature(sx, sz, s * 0.7)) ? -50 : (CFG.DESERT_TERRAIN_V2 !== false ? desertHeightAt(sx, sz) : 0) - 0.03, sz);
-      dummy.scale.set(s, s * 0.8, s); dummy.rotation.set(0, rot, 0);
-      dummy.updateMatrix(); scrubIM.setMatrixAt(i, dummy.matrix);
-    }
-    scrubIM.instanceMatrix.needsUpdate = true; scrubIM.matrixAutoUpdate = false; scrubIM.userData.sceneryScale = true;
-    scrubIM.castShadow = false; root.add(scrubIM);
-
-    const tumbleIM = new THREE.InstancedMesh(CBZ.propModel("tumbleweed"), CBZ.propMaterial(), 24 * SCAT);
-    for (let i = 0; i < 24 * SCAT; i++) {
-      const tx = rr(MINX + 10, MAXX - 10), tz = rr(MINZ + 10, MAXZ - 10);
-      const s = rr(0.6, 1.1); const rx = rng() * Math.PI, ry = rng() * Math.PI, rz = rng() * Math.PI;   // draw rng FIRST
-      dummy.position.set(tx, (inTown(tx, tz) || !openNature(tx, tz, s * 0.8)) ? -50 : (CFG.DESERT_TERRAIN_V2 !== false ? desertHeightAt(tx, tz) : 0) + 0.38 * s, tz);
-      dummy.scale.set(s, s, s); dummy.rotation.set(rx, ry, rz);
-      dummy.updateMatrix(); tumbleIM.setMatrixAt(i, dummy.matrix);
-    }
-    tumbleIM.instanceMatrix.needsUpdate = true; tumbleIM.matrixAutoUpdate = false; tumbleIM.userData.sceneryScale = true;
-    root.add(tumbleIM);
-
-    // =====================================================================
-    //  7) BLEACHED BONES — instanced thin ribs/skull bits, ONE InstancedMesh.
-    //     WHY: the desert KILLS. A sun-bleached ribcage half-buried in sand
-    //     is the cheapest honest signal that "things die out here" — sets
-    //     the stakes before you've even run dry. Clustered into a couple of
-    //     "carcass" sites, not sprinkled evenly.
-    // =====================================================================
-    const boneGeo = new THREE.CylinderGeometry(0.05, 0.05, 1, 5);
-    const boneIM = new THREE.InstancedMesh(boneGeo, cmat(BONE), 30);
-    let bi = 0;
-    const carcasses = [{ x: rr(MINX + 60, CX), z: rr(MINZ + 40, CZ) }, { x: rr(CX, MAXX - 60), z: rr(CZ, MAXZ - 40) }];
-    carcasses.forEach(c => {
-      for (let r = 0; r < 7 && bi < 30; r++) {           // a curved row of ribs
-        const bx = c.x + r * 0.4 - 1.4, bz = c.z + Math.sin(r) * 0.2;
-        dummy.position.set(bx, (CFG.DESERT_TERRAIN_V2 !== false ? desertHeightAt(bx, bz) : 0) + 0.1, bz);
-        dummy.scale.set(1, rr(0.8, 1.4), 1);
-        dummy.rotation.set(0, 0, 1.1 + Math.sin(r) * 0.15);
-        dummy.updateMatrix(); boneIM.setMatrixAt(bi++, dummy.matrix);
-      }
-      if (bi < 30) {                                       // a long spine bone
-        dummy.position.set(c.x - 2.2, (CFG.DESERT_TERRAIN_V2 !== false ? desertHeightAt(c.x - 2.2, c.z) : 0) + 0.1, c.z); dummy.scale.set(1.2, 2.4, 1.2);
-        dummy.rotation.set(0, 0, Math.PI / 2); dummy.updateMatrix();
-        boneIM.setMatrixAt(bi++, dummy.matrix);
-      }
-    });
-    for (; bi < 30; bi++) {                                // a few lone scattered bones
-      const bx = rr(MINX + 20, MAXX - 20), bz = rr(MINZ + 20, MAXZ - 20);
-      dummy.position.set(bx, (CFG.DESERT_TERRAIN_V2 !== false ? desertHeightAt(bx, bz) : 0) + 0.08, bz);
-      dummy.scale.set(1, rr(0.5, 1.0), 1); dummy.rotation.set(0, rng() * Math.PI, Math.PI / 2);
-      dummy.updateMatrix(); boneIM.setMatrixAt(bi, dummy.matrix);
-    }
-    boneIM.instanceMatrix.needsUpdate = true; boneIM.matrixAutoUpdate = false; boneIM.userData.sceneryScale = true;
-    boneIM.castShadow = false; root.add(boneIM);
-    } // DESERT_PROP_SCATTER
 
     // (8: the buttes are ground, built with the erg: see THE BUTTES, EACH ITS OWN GROUND)
 
@@ -1950,7 +1671,7 @@
       // behind the off-by-default scatter flag, and was three sticks).
       let mineRec = null;
       if (CBZ.outskirts && CBZ.outskirts.mineHead && CBZ.airfieldParts) {
-        try { mineRec = CBZ.outskirts.mineHead({ root: root, x: ox, y: CFG.DESERT_TERRAIN_V2 !== false ? desertHeightAt(ox, oz) : 0, z: oz, ry: 0 }); }
+        try { mineRec = CBZ.outskirts.mineHead({ root: root, x: ox, y: desertHeightAt(ox, oz), z: oz, ry: 0 }); }
         catch (e) { console.error("[desert mine]", e); mineRec = null; }
       }
       if (mineRec && CBZ.metroBuiltEvict) CBZ.metroBuiltEvict(ox + 6, oz, 32, 14);
@@ -1969,7 +1690,7 @@
         for (let i = 0; i < pa.count; i++) {
           const wx = ox + pa.getX(i);
           const wz = (tz0 + tz1) / 2 + pa.getZ(i);
-          const gy = CFG.DESERT_TERRAIN_V2 !== false ? desertHeightAt(wx, wz) : 0;
+          const gy = desertHeightAt(wx, wz);
           pa.setXYZ(i, wx, gy + 0.08, wz);
         }
         pa.needsUpdate = true; trkGeo.computeVertexNormals(); trkGeo.computeBoundingSphere();
@@ -1977,7 +1698,7 @@
         trkMat.polygonOffset = true; trkMat.polygonOffsetFactor = -2; trkMat.polygonOffsetUnits = -2;
         const trkMesh = new THREE.Mesh(trkGeo, trkMat);
         trkMesh.name = "desert-mine-track";
-        if (CBZ.registerCityGroundHeight) CBZ.registerCityGroundHeight(function (x, z) { return (CFG.DESERT_TERRAIN_V2 !== false ? desertHeightAt(x, z) : 0) + 0.08; }, { name: "mine track", minX: ox - 2.75, maxX: ox + 2.75, minZ: tz0, maxZ: tz1 });
+        if (CBZ.registerCityGroundHeight) CBZ.registerCityGroundHeight(function (x, z) { return desertHeightAt(x, z) + 0.08; }, { name: "mine track", minX: ox - 2.75, maxX: ox + 2.75, minZ: tz0, maxZ: tz1 });
         trkMesh.receiveShadow = true;
         root.add(trkMesh);
         if (city && city.roads) {
@@ -1988,44 +1709,6 @@
           });
         }
       }
-      if (CFG.DESERT_PROP_SCATTER === true && !mineRec) {
-      const hf = 9;                                                                 // headframe height
-      mergeAdd([
-        (function () { const g = new THREE.BoxGeometry(0.5, hf, 0.5); g.rotateZ(0.18); g.translate(ox - 2.0, hf / 2, oz); return g; })(),
-        (function () { const g = new THREE.BoxGeometry(0.5, hf, 0.5); g.rotateZ(-0.18); g.translate(ox + 2.0, hf / 2, oz); return g; })(),
-        (function () { const g = new THREE.BoxGeometry(5.0, 0.4, 0.4); g.translate(ox, hf, oz); return g; })(),
-      ], cmat(0x6e5436), { cast: true });
-      solid(ox, oz, 5, 1.2, hf);
-      if (CBZ.makeLabelSprite) { const s = CBZ.makeLabelSprite("MINE"); if (s) { s.position.set(ox, hf, oz - 0.25); s.scale.set(6, 1.6, 1); root.add(s); } }
-      // derelict water tower: tank on legs (merged), seated on the grade, a
-      // railed catwalk at the tank's foot and a caged ladder up to it
-      // (world/ladderkit.js; systems/climb.js climbs it). It was a solid 4 m
-      // block from the ground to the roof with no way up.
-      const tx = ox + 26, tz = oz - 12;
-      const tgy = CFG.DESERT_TERRAIN_V2 !== false ? desertHeightAt(tx, tz) : 0;
-      mergeAdd([
-        (function () { const g = new THREE.CylinderGeometry(2.6, 2.6, 3.2, 10); g.translate(tx, tgy + 8.6, tz); return g; })(),
-        (function () { const g = new THREE.ConeGeometry(2.8, 1.4, 10); g.translate(tx, tgy + 10.9, tz); return g; })(),
-      ], cmat(0x8c7d68), { cast: true });
-      const legIM = new THREE.InstancedMesh(new THREE.BoxGeometry(0.3, 7, 0.3), cmat(0x6e5436), 4);
-      [[-1.7, -1.7], [1.7, -1.7], [-1.7, 1.7], [1.7, 1.7]].forEach((c, i) => { dummy.position.set(tx + c[0], tgy + 3.5, tz + c[1]); dummy.scale.set(1, 1, 1); dummy.rotation.set(0, 0, 0); dummy.updateMatrix(); legIM.setMatrixAt(i, dummy.matrix); });
-      legIM.instanceMatrix.needsUpdate = true; legIM.matrixAutoUpdate = false; legIM.castShadow = true; root.add(legIM);
-      for (const c of [[-1.7, -1.7], [1.7, -1.7], [-1.7, 1.7], [1.7, 1.7]]) solid(tx + c[0], tz + c[1], 0.35, 0.35, 7);
-      CBZ.colliders.push({ minX: tx - 2.6, maxX: tx + 2.6, minZ: tz - 2.6, maxZ: tz + 2.6, y0: tgy + 7, y1: tgy + 11.6 });
-      if (CBZ.ladderKit) {
-        const rust = cmat(0x6e5436);
-        CBZ.ladderKit.deck({
-          minX: tx - 3.3, maxX: tx + 3.3, minZ: tz - 3.3, maxZ: tz + 3.3, top: tgy + 7,
-          gaps: [{ x: tx, z: tz + 3.3, w: 0.42 }],
-          floor: true, hole: { minX: tx - 2.6, maxX: tx + 2.6, minZ: tz - 2.6, maxZ: tz + 2.6 },
-          root: root, mat: rust,
-        });
-        CBZ.ladderKit.build(root, {
-          x: tx, z: tz + 3.35, nx: 0, nz: 1, y0: tgy, y1: tgy + 7,
-          name: "water tower", tag: "desert:watertower", mode: "city",
-        }, rust);
-      }
-      } // DESERT_PROP_SCATTER
     }
 
     // =====================================================================
