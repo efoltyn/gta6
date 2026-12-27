@@ -15,7 +15,8 @@
          "shutter"  a shut roller door standing on y, o.w wide and o.h tall: slats, guides, bottom bar
          into: a list its box [x0,x1,y0,y1,z0,z1] is added to, less ox, oz (what else hangs there keeps clear of it)
      CBZ.wallFix.flush()                                 makes pools of what was hung since
-     CBZ.wallFix.proto(kind)                             the geometry (tools/lab, and whoever draws one by himself)
+     CBZ.wallFix.proto(kind)                             the geometry (tools/lab, and whoever draws one by himself: roofs, world/building_dress.js)
+     CBZ.wallFix.far(kind)                               what it is from the street (core/drawpack.js plainForms)
      CBZ.wallFix.kinds()                                 their names
 
    The lamps' glass is lit by the street's own number (CBZ.litAmount); a prototype marks it by painting it WARM or COOL.
@@ -26,7 +27,8 @@
   if (!CBZ || !THREE) return;
 
   const WARM = 0xf7e6c2, COOL = 0xe9eef2;                  // (glass that lights up: found by its colour in baked())
-  const BLACK = 0x1f2124, BLACK_L = 0x303338, BRONZE = 0x3a332c, STEEL = 0x8d9296, STEEL_D = 0x5d6266, RUBBER = 0x17181a, PAINT = 0xffffff, PAINT_D = 0xd2d2d2;
+  const BLACK = 0x1f2124, BLACK_L = 0x303338, BRONZE = 0x3a332c, STEEL = 0x8d9296, STEEL_D = 0x5d6266, RUBBER = 0x17181a, PAINT = 0xffffff, PAINT_D = 0xd2d2d2,
+    GALV = 0x8f9498, FLASH = 0x4a4843, LEAD = 0x6a6c6d, IRON = 0x232426, STEEL_K = 0x4d5054, STEEL_DD = 0x3b3d40;
 
   const DKp = function () { return CBZ.detailKit.proto(); };
   // a bent tube through points
@@ -40,6 +42,12 @@
     const g = new THREE.ExtrudeGeometry(s, b ? { depth: len - 2 * b, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelOffset: -b, bevelSegments: 1, curveSegments: 1 } : { depth: len, bevelEnabled: false, curveSegments: 1 });
     g.translate(0, 0, b ? b - len / 2 : -len / 2); g.rotateY(-Math.PI / 2);      // (shape x -> z, out along x)
     return p.add(g, color, x || 0, 0, 0);
+  }
+  // the inside of a thin bowl
+  function hollow(g) {
+    const q = g.clone(), X = q.index.array, N = q.attributes.normal.array;
+    for (let i = 0; i < X.length; i += 3) { const a = X[i]; X[i] = X[i + 1]; X[i + 1] = a; } for (let i = 0; i < N.length; i++) N[i] = -N[i];
+    return q;
   }
   // two screw heads on a plate that faces z
   function screws(p, dx, dy, z, color) { for (const s of [-1, 1]) p.cyl(0.006, 0.006, 0.005, 6, color, dx * s, dy * s, z, Math.PI / 2, 0, 0); }
@@ -273,7 +281,7 @@
     /* ROOF PLANT, also stood by world/building_dress.js on every flat roof: a 5-ton packaged unit, a 2.3 x 1.2 m cabinet on a
        0.34 m curb. */
     rtu: function () {
-      const p = DKp(), GALV = 0x8f9498, FLASH = 0x4a4843, CAB = 0xc6c3b8, CAB_D = 0xaeaba1, COIL = 0x4f5254, LOUV = 0x9b988f, GRILLE = 0x26292c, GAS = 0xcfa52a, CONDUIT = 0x7b7f83;
+      const p = DKp(), CAB = 0xc6c3b8, CAB_D = 0xaeaba1, COIL = 0x4f5254, LOUV = 0x9b988f, GRILLE = 0x26292c, GAS = 0xcfa52a, CONDUIT = 0x7b7f83;
       p.box(2.24, 0.1, 1.16, FLASH, 0, 0.05, 0);                    // membrane turned up the curb
       p.box(2.14, 0.34, 1.06, GALV, 0, 0.17, 0);                    // roof curb
       p.box(2.3, 1.05, 1.2, CAB, 0, 0.865, 0);                      // cabinet
@@ -315,7 +323,7 @@
     },
     // an upblast exhaust fan (a kitchen's, a toilet's) on its own curb
     fan: function () {
-      const p = DKp(), GALV = 0x8f9498, FLASH = 0x4a4843, ALU = 0xb3b7b9, ALU_D = 0x8e9294;
+      const p = DKp(), ALU = 0xb3b7b9, ALU_D = 0x8e9294;
       p.box(0.72, 0.08, 0.72, FLASH, 0, 0.04, 0);
       p.box(0.62, 0.3, 0.62, GALV, 0, 0.15, 0);
       p.box(0.7, 0.03, 0.7, ALU_D, 0, 0.315, 0);                      // curb cap
@@ -324,6 +332,117 @@
       p.cyl(0.46, 0.46, 0.03, 18, ALU_D, 0, 0.66, 0);                // hood rim
       p.cyl(0.12, 0.46, 0.2, 18, ALU, 0, 0.77, 0);                   // spun hood
       p.cyl(0.09, 0.12, 0.05, 12, ALU_D, 0, 0.895, 0);               // cap
+      return p.done();
+    },
+    /* ON THE ROOF, origins on the membrane.
+       A soil stack's vent: a lead sheet dressed up the pipe, turned over at a clamp, the pipe open at the top. */
+    vent: function () {
+      const p = DKp();
+      p.box(0.42, 0.008, 0.42, LEAD, 0, 0.004, 0);
+      p.lathe([[0.15, 0.008], [0.088, 0.045], [0.066, 0.2]], 10, LEAD, 0, 0, 0); p.cyl(0.069, 0.069, 0.022, 10, STEEL_D, 0, 0.196, 0);
+      p.lathe([[0.057, 0.2], [0.057, 0.56], [0.05, 0.561], [0.049, 0.44], [0, 0.44]], 10, IRON, 0, 0, 0);
+      return p.done();
+    },
+    // a roof drain: the sump's sheet, a clamping ring on its bolts, a cast strainer
+    drain: function () {
+      const p = DKp();
+      p.box(0.72, 0.012, 0.72, 0x3b3a37, 0, 0.006, 0);
+      p.lathe([[0.205, 0.01], [0.2, 0.026], [0.15, 0.03]], 14, 0x2a2a29, 0, 0, 0); for (let i = 0; i < 4; i++) p.cyl(0.011, 0.011, 0.012, 4, STEEL_D, Math.sin(i * 1.5708) * 0.177, 0.034, Math.cos(i * 1.5708) * 0.177);
+      p.lathe([[0.128, 0.02], [0.118, 0.075], [0.07, 0.112], [0, 0.122]], 12, 0x121314, 0, 0, 0);
+      for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, c = Math.sin(a), d = Math.cos(a); p.rod(c * 0.137, 0.022, d * 0.137, c * 0.105, 0.1, d * 0.105, 0.01, 3, IRON); }
+      return p.done();
+    },
+    // a skylight: a square acrylic pillow in an aluminium frame on an upstand
+    skylight: function () {
+      const p = DKp(), g = new THREE.PlaneGeometry(1.06, 1.06, 8, 8), P = g.attributes.position;
+      p.box(1.3, 0.012, 1.3, FLASH, 0, 0.006, 0); p.box(1.13, 0.3, 1.13, FLASH, 0, 0.15, 0);
+      p.box(1.18, 0.05, 1.18, 0x9aa0a3, 0, 0.31, 0); p.box(1.13, 0.02, 1.13, 0xc4c8c9, 0, 0.342, 0);
+      g.rotateX(-Math.PI / 2);
+      for (let i = 0; i < P.count; i++) { const u = P.getX(i) / 0.53, v = P.getZ(i) / 0.53; P.setY(i, 0.2 * Math.pow(Math.max(0, (1 - u * u * u * u) * (1 - v * v * v * v)), 0.62)); }
+      g.computeVertexNormals(); p.add(g, 0xa9bcc3, 0, 0.35, 0);
+      for (const a of [0, 1, 2, 3]) for (const t of [-0.4, 0, 0.4]) { const c = Math.sin(a * Math.PI / 2), d = Math.cos(a * Math.PI / 2); p.cyl(0.008, 0.008, 0.004, 5, STEEL_D, c * 0.593 + d * t, 0.31, d * 0.593 - c * t, Math.PI / 2, a * Math.PI / 2, 0); }
+      return p.done();
+    },
+    // the hatch over a roof ladder: a lid whose skirt drops over the kerb, strap hinges behind, a hasp and its padlock before
+    hatch: function () {
+      const p = DKp(), LID = 0x8b9094;
+      p.box(1.12, 0.012, 1.22, FLASH, 0, 0.006, 0); p.box(0.9, 0.3, 1.0, GALV, 0, 0.15, 0); p.box(0.97, 0.016, 1.07, FLASH, 0, 0.03, 0);
+      p.cbox(1.0, 0.13, 1.1, 0.014, LID, 0, 0.35, 0); p.cbox(0.8, 0.02, 0.9, 0.008, LID, 0, 0.422, 0);
+      for (const x of [-0.3, 0.3]) { p.rod(x - 0.06, 0.3, -0.565, x + 0.06, 0.3, -0.565, 0.013, 8, STEEL_D); p.box(0.075, 0.09, 0.008, STEEL_D, x, 0.345, -0.553); p.box(0.075, 0.12, 0.008, STEEL_D, x, 0.22, -0.505); }
+      for (const x of [-0.055, 0.055]) p.cyl(0.007, 0.007, 0.035, 6, STEEL, x, 0.35, 0.565, Math.PI / 2, 0, 0); p.rod(-0.062, 0.35, 0.582, 0.062, 0.35, 0.582, 0.007, 6, STEEL);
+      p.box(0.035, 0.13, 0.006, STEEL_D, 0.24, 0.29, 0.554); p.torus(0.016, 0.0035, 4, 8, Math.PI, STEEL, 0.24, 0.235, 0.566, 0, 0, 0); p.cbox(0.042, 0.036, 0.018, 0.004, 0xa8873f, 0.24, 0.215, 0.566);
+      return p.done();
+    },
+    /* The timber water tank, 5.9 m to its cap: cedar staves held by round hoops that crowd towards the foot, a plywood cone,
+       a deck of joists on an I-section stand with rod bracing, a ladder, the riser in its lagging. */
+    tank: function () {
+      const p = DKp(), WOOD = [0x7b6650, 0x6e5a46, 0x846d56, 0x74614d], R = 1.2, N = 24, SW = 2 * Math.PI * (R + 0.03) / N - 0.004;
+      for (const s of [-1, 1]) { p.box(3, 0.02, 0.18, STEEL_K, 0, 0.23, s * 0.9); p.box(3, 0.02, 0.18, STEEL_K, 0, 0.02, s * 0.9); p.box(3, 0.2, 0.014, STEEL_K, 0, 0.125, s * 0.9); }
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        const x = sx * 0.9, z = sz * 0.9; p.box(0.3, 0.018, 0.24, STEEL_K, x, 0.249, z);
+        for (const e of [-1, 1]) p.box(0.012, 1.98, 0.16, STEEL_K, x + e * 0.074, 1.25, z); p.box(0.14, 1.98, 0.01, STEEL_K, x, 1.25, z);
+      }
+      for (const s of [-1, 1]) for (const e of [-1, 1]) { p.rod(-0.82 * e, 0.36, s * 0.9, 0.82 * e, 2.12, s * 0.9, 0.013, 5, STEEL_DD); p.rod(s * 0.9, 0.36, -0.82 * e, s * 0.9, 2.12, 0.82 * e, 0.013, 5, STEEL_DD); }
+      for (const s of [-1, 1]) { p.box(2.3, 0.14, 0.1, STEEL_K, 0, 2.17, s * 0.9); p.cyl(0.05, 0.05, 0.02, 8, STEEL_DD, 0, 1.24, s * 0.9, Math.PI / 2, 0, 0); }
+      for (let i = 0; i < 6; i++) p.box(0.09, 0.12, 2.5, WOOD[(i + 1) % 4], -1.05 + i * 0.42, 2.3, 0);
+      p.cyl(R, R, 0.05, 24, 0x5b4c3d, 0, 2.385, 0); p.cyl(R - 0.03, R - 0.03, 2.55, 24, 0x54463a, 0, 3.68, 0);
+      for (let i = 0; i < N; i++) { const a = (i + 0.5) / N * Math.PI * 2; p.box(SW, 2.6, 0.045, WOOD[(i * 7 + (i >> 2)) % 4], Math.cos(a) * (R + 0.012), 3.67, Math.sin(a) * (R + 0.012), 0, -a + Math.PI / 2, 0); }
+      for (const y of [2.5, 2.68, 2.88, 3.1, 3.36, 3.66, 4.02, 4.42, 4.84]) {
+        const r = R + 0.044; p.lathe([[r - 0.004, y - 0.011], [r + 0.013, y], [r - 0.004, y + 0.011]], 24, 0x3e3a36, 0, 0, 0);
+        const a = y * 9.1; p.box(0.05, 0.05, 0.11, 0x35312e, Math.cos(a) * (r + 0.014), y, Math.sin(a) * (r + 0.014), 0, -a, 0);      // (the lug its ends are drawn up in, never two above one another)
+      }
+      p.lathe([[1.3, 4.965], [1.34, 4.965], [1.345, 5.0], [0.05, 5.8], [0, 5.8]], 12, 0x554a40, 0, 0, 0); p.lathe([[0, 4.97], [1.31, 4.965]], 12, 0x2f2a25, 0, 0, 0);
+      p.lathe([[0.16, 5.7], [0.17, 5.76], [0.02, 5.89], [0, 5.89]], 10, STEEL_D, 0, 0, 0); p.box(0.56, 0.05, 0.5, 0x4b4138, 0.62, 5.44, 0, 0, 0, -0.553);
+      for (const s of [-1, 1]) { p.rod(1.12, 0.26, s * 0.2, 1.34, 2.3, s * 0.2, 0.017, 6, STEEL_K); p.rod(1.34, 2.3, s * 0.2, 1.36, 5.05, s * 0.2, 0.017, 6, STEEL_K); }
+      for (let i = 0; i < 15; i++) { const y = 0.5 + i * 0.3, x = y < 2.3 ? 1.12 + (y - 0.26) * 0.108 : 1.34 + (y - 2.3) * 0.0073; p.rod(x, y, -0.2, x, y, 0.2, 0.011, 4, STEEL_K); }
+      p.cyl(0.1, 0.1, 2.1, 10, 0x8b8f90, 0.35, 1.3, -0.35); for (const y of [0.5, 1.2, 1.9]) p.cyl(0.104, 0.104, 0.02, 10, STEEL_D, 0.35, y, -0.35); p.cyl(0.13, 0.2, 0.26, 10, FLASH, 0.35, 0.13, -0.35);
+      return p.done();
+    },
+    /* A phone company's mast, 7.4 m: a three-legged lattice in a ballasted frame, three sector aerials with their radios
+       behind them, a drum for the link to the next one, cables tied down one leg, a lightning rod and a red lamp. */
+    mast: function () {
+      const p = DKp(), BLOCK = 0x8d8a84, SHELL = 0xdcdcd8, L = [0, 1, 2].map(function (i) { const a = i * 2.0944 + 0.5236; return [Math.sin(a) * 0.19, Math.cos(a) * 0.19]; }), H = 6.9;
+      for (const s of [-1, 1]) { p.box(2.2, 0.09, 0.07, STEEL_K, 0, 0.065, s * 0.95); p.box(0.07, 0.09, 1.9, STEEL_K, s * 1.06, 0.065, 0); p.box(2.2, 0.09, 0.07, STEEL_K, 0, 0.065, s * 0.3); }
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (let i = 0; i < 2; i++) p.box(0.39, 0.19, 0.19, BLOCK, sx * 0.62, 0.115 + 0.094, sz * (0.52 + i * 0.2));
+      p.box(0.7, 0.016, 0.7, STEEL_K, 0, 0.118, 0);
+      L.forEach(function (a, i) {
+        const b = L[(i + 1) % 3], n = 15; p.rod(a[0], 0.12, a[1], a[0], H, a[1], 0.017, 6, GALV);
+        for (let k = 0; k < n; k++) { const y = 0.3 + k * 0.43, f = k % 2; p.rod(f ? b[0] : a[0], y, f ? b[1] : a[1], f ? a[0] : b[0], y + 0.43, f ? a[1] : b[1], 0.0065, 3, GALV); }
+        p.rod(a[0], 2.3, a[1], a[0] * 5, 0.13, a[1] * 5, 0.02, 6, GALV);                                   // the kickers it stands by
+      });
+      for (let i = 0; i < 3; i++) {
+        const a = i * 2.0944, c = Math.cos(a), d = Math.sin(a), at = function (r, t) { return [c * r - d * t, d * r + c * t]; }, q = at(0.42, 0), w = at(0.56, 0), u = at(0.33, 0.02);
+        p.cyl(0.03, 0.03, 1.9, 8, GALV, q[0], 6.15, q[1]);
+        for (const y of [5.5, 6.8]) { const e = at(0.08, 0); p.rod(e[0], y, e[1], q[0], y, q[1], 0.021, 6, GALV); const h = at(0.48, 0); p.box(0.09, 0.05, 0.11, STEEL_D, h[0], y, h[1], 0, -a, 0); }
+        p.cbox(0.115, 1.62, 0.29, 0.025, SHELL, w[0], 6.15, w[1], 0, -a, 0); p.box(0.1, 0.02, 0.26, 0x55595c, w[0], 5.335, w[1], 0, -a, 0);
+        p.cbox(0.13, 0.42, 0.28, 0.01, 0xc4c6c3, u[0], 5.95, u[1], 0, -a, 0);
+        for (const t of [-0.08, 0.08]) { const j = at(0.55, t), g = at(0.36, t); bend(p, [[j[0], 5.33, j[1]], [j[0], 5.17, j[1]], [g[0], 5.2, g[1]], [g[0], 5.74, g[1]]], 0.0075, 4, 7, RUBBER); }
+      }
+      // the link's drum on its pipe
+      p.rod(0.1, 4.3, 0.1, 0.34, 4.3, 0.1, 0.02, 6, GALV); p.rod(0.1, 4.75, 0.1, 0.34, 4.75, 0.1, 0.02, 6, GALV); p.cyl(0.03, 0.03, 0.75, 8, GALV, 0.36, 4.52, 0.1);
+      p.lathe([[0.05, 0], [0.12, 0.03], [0.28, 0.09], [0.31, 0.12], [0.31, 0.34], [0.3, 0.352], [0, 0.36]], 20, 0xe2e2de, 0.42, 4.52, 0.1, 0, 0, -Math.PI / 2);
+      for (let i = 0; i < 4; i++) p.rod(-0.05 + i * 0.026, 0.3, -0.165, -0.05 + i * 0.026, 5.35, -0.165, 0.009, 4, RUBBER);
+      p.box(0.36, 0.3, 0.16, 0xb9bdbc, 0, 0.32, -0.3); p.box(0.38, 0.012, 0.19, 0xb9bdbc, 0, 0.476, -0.295);
+      p.rod(L[0][0], H, L[0][1], L[0][0], H + 1.1, L[0][1], 0.007, 5, STEEL, 0.002);
+      p.cyl(0.045, 0.045, 0.03, 10, STEEL_D, L[1][0], H + 0.015, L[1][1]); p.lathe([[0.034, 0.03], [0.036, 0.09], [0.022, 0.118], [0, 0.124]], 10, 0xb3261e, L[1][0], H, L[1][1]);
+      return p.done();
+    },
+    // a satellite dish on a weighted frame, looking along +z: a shallow reflector on its bracket, the arm under it, the head at its end
+    dish: function () {
+      const p = DKp(), t = 0.3, sn = Math.sin(t), cs = Math.cos(t), O = [0, 1.02, 0.1], BLOCK = 0x8d8a84, R = 1.15, a = 0.385, deep = R * (1 - Math.cos(a)), rim = R * Math.sin(a);
+      const at = function (x, u, w) { return [O[0] + x, O[1] + u * cs + w * sn, O[2] - u * sn + w * cs]; };      // (across it, up it, out of it)
+      const rod = function (A, B, r, seg, c) { p.rod(A[0], A[1], A[2], B[0], B[1], B[2], r, seg, c); };
+      for (const s of [-1, 1]) { p.box(1.0, 0.05, 0.05, STEEL_K, 0, 0.03, s * 0.4); p.box(0.05, 0.05, 0.85, STEEL_K, s * 0.42, 0.03, 0); for (const e of [-1, 1]) p.box(0.39, 0.19, 0.19, BLOCK, s * 0.24, 0.15, e * 0.33); }
+      p.box(0.9, 0.012, 0.09, STEEL_K, 0, 0.062, 0); p.cyl(0.03, 0.03, 0.96, 10, GALV, 0, 0.53, 0);
+      for (const s of [-1, 1]) p.rod(0, 0.55, 0, s * 0.36, 0.07, 0, 0.013, 6, GALV);
+      p.cyl(0.036, 0.036, 0.13, 10, STEEL_D, 0, 0.97, 0); { const m = at(0, 0, -0.045); p.box(0.13, 0.17, 0.07, STEEL_D, m[0], m[1], m[2], -t, 0, 0); }
+      const g = new THREE.SphereGeometry(R, 22, 4, 0, Math.PI * 2, 0, a); g.translate(0, -R, 0); g.rotateX(Math.atan2(-cs, -sn));
+      p.add(hollow(g), 0xc3c5c3, O[0], O[1], O[2] + 0.002); p.add(g, 0xaeb1b0, O[0], O[1], O[2]);
+      { const m = at(0, 0, deep); p.torus(rim, 0.006, 4, 22, 0, 0xb6b9b8, m[0], m[1], m[2], -t, 0, 0); }
+      const F = at(0, -0.36, 0.52); rod(at(0, -0.12, -0.02), at(0, -rim - 0.03, 0.03), 0.013, 6, GALV); rod(at(0, -rim - 0.03, 0.03), F, 0.013, 6, GALV);
+      for (const s of [-1, 1]) rod(at(s * rim * 0.96, -0.08, deep), F, 0.005, 5, GALV);
+      rod(F, at(0, -0.25, 0.43), 0.029, 10, 0xd9dad6); rod(at(0, -0.25, 0.43), at(0, -0.225, 0.41), 0.034, 10, 0x3a3d40); p.box(0.055, 0.05, 0.11, 0xd9dad6, F[0], F[1] + 0.012, F[2] + 0.03);
+      bend(p, [[F[0], F[1] - 0.02, F[2]], at(0.01, -rim - 0.06, 0.2), at(0.012, -rim - 0.05, 0.02), [0.035, 0.6, 0.02], [0.036, 0.1, 0.02], [0.2, 0.02, 0.06]], 0.0045, 4, 14, RUBBER);
       return p.done();
     },
     // the same for a shop's lit blade 1.1 m long, its middle 1.04 m from the wall: the arm runs over the fascia, two straps take the case's top
@@ -360,10 +479,25 @@
           { tube: [0.4, 0.11], at: [0.67, 1.465, 0], hex: 0x55585a, min: 0.3 }, { box: [0.34, 0.33, 0.96], at: [-1.28, 1.05, 0], hex: 0xa6a399, min: 0.25 }, { box: [0.26, 0.34, 0.12], at: [-0.95, 0.72, 0.66], hex: 0x8a8e91, min: 0.2 }] },
     fan: { err: 0.06, reach: 0.7, r: 0.8, y: 0.45, parts: [{ box: [0.7, 0.33, 0.7], at: [0, 0.165, 0], hex: 0x86898c }, { tube: [0.29, 0.15], at: [0, 0.4, 0], hex: 0xb3b7b9 }, { tube: [0.2, 0.2], at: [0, 0.57, 0], hex: 0xb3b7b9 }, { tube: [0.45, 0.06], at: [0, 0.675, 0], hex: 0xa6aaac }, { tube: [0.34, 0.08], at: [0, 0.74, 0], hex: 0xb3b7b9, min: 0.08 }, { tube: [0.18, 0.13], at: [0, 0.835, 0], hex: 0xb3b7b9, min: 0.1 }] },
     flue: { err: 0.05, reach: 1, r: 2.2, y: 1.7, parts: [L(0x8f9599, 0.72, 0.34, 0.72, 0.17, 0), { tube: [0.15, 2.8], at: [0, 1.75, 0], hex: 0xb3b8bb }, { tube: [0.24, 0.1], at: [0, 3.31, 0], hex: 0xb3b8bb }] },
+    vent: { err: 0.04, reach: 0.12, r: 0.4, y: 0.3, parts: [{ tube: [0.057, 0.56], at: [0, 0.28, 0], hex: 0x26272a }, { tube: [0.1, 0.1], at: [0, 0.05, 0], hex: LEAD, min: 0.12 }] },
+    drain: { err: 0.04, reach: 0.7, r: 0.5, above: 1, parts: [{ box: [0.72, 0.012, 0.72], at: [0, 0.006, 0], hex: 0x3b3a37, flat: 0.72 }, { tube: [0.13, 0.1], at: [0, 0.06, 0], hex: 0x1b1c1d, flat: 0.4 }] },
+    skylight: { err: 0.08, reach: 1.1, r: 1, y: 0.3, parts: [{ box: [1.14, 0.3, 1.14], at: [0, 0.15, 0], hex: FLASH }, { box: [1.18, 0.05, 1.18], at: [0, 0.32, 0], hex: 0xa6abad }, { box: [0.9, 0.17, 0.9], at: [0, 0.43, 0], hex: 0xa9bcc3 }] },
+    hatch: { err: 0.05, reach: 0.9, r: 0.9, y: 0.2, parts: [{ box: [0.92, 0.3, 1.02], at: [0, 0.15, 0], hex: 0x878b8e }, { box: [1.0, 0.13, 1.1], at: [0, 0.355, 0], hex: 0x8b9094 }] },
+    tank: function () {
+      const t = DKp();
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) t.box(0.16, 2.0, 0.16, STEEL_K, sx * 0.9, 1.24, sz * 0.9);
+      t.box(2.4, 0.26, 2.4, STEEL_K, 0, 2.24, 0); t.cyl(1.25, 1.25, 2.6, 12, 0x73604c, 0, 3.67, 0); t.cone(1.34, 0.84, 12, 0x554a40, 0, 5.41, 0); for (const s of [-1, 1]) t.box(3.0, 0.24, 0.18, STEEL_K, 0, 0.12, s * 0.9);
+      return { err: 0.08, reach: 2.4, r: 3.4, y: 3, parts: [{ geo: t.done(), mat: CBZ.detailKit.litMaterial(), key: "tank" }] };
+    },
+    mast: { err: 0.08, reach: 1e6, r: 4.2, y: 3.7, parts: [{ tube: [0.13, 6.9], at: [0, 3.5, 0], hex: 0xa9adb0 }, { box: [2.2, 0.12, 2.0], at: [0, 0.07, 0], hex: STEEL_K }, { box: [1.7, 0.19, 1.6], at: [0, 0.21, 0], hex: 0x7b7974, min: 0.2 }, { tube: [0.31, 0.26], at: [0.65, 4.52, 0.1], turn: [0, 0, Math.PI / 2], hex: 0xdadad6, min: 0.3 }]
+      .concat([0, 2.0944, 4.1888].map(function (a) { return { box: [0.12, 1.62, 0.29], at: [Math.cos(a) * 0.56, 6.15, Math.sin(a) * 0.56], turn: [0, -a, 0], hex: 0xdcdcd8, min: 0.2 }; })) },
+    dish: { err: 0.08, reach: 0.8, r: 1, y: 0.6, parts: [{ box: [0.92, 0.24, 0.9], at: [0, 0.13, 0], hex: 0x7b7974 }, { tube: [0.032, 0.96], at: [0, 0.53, 0], hex: GALV, min: 0.08 }, { tube: [0.42, 0.07], at: [0, 1.03, 0.14], turn: [Math.PI / 2 - 0.3, 0, 0], hex: 0xbfc1c0 }] },
     signArm: { err: 0.03, reach: 0.6, r: 1.2, parts: [L(BLACK, 0.033, 0.033, 1, 0, 0.5), { box: [0.014, 0.014, 0.88], at: [0, 0.216, 0.395], turn: [0.486, 0, 0], hex: BLACK }] },
   };
   // how far each is worth sending (metres): the long ones make a wall's lines, the rest are a hand's size
   const SEEN = { hood: 130, pipeRun: 150, pipeHead: 130, pipeFoot: 80, meter: 110, rollBox: 170, slats: 90, guide: 130, foot: 90, bollard: 130, signArm: 110, barn: 110, rtu: 220, fan: 130, flue: 220 };
+
+  const far = function (kind) { const f = FAR[kind]; return typeof f === "function" ? (FAR[kind] = f()) : f; };
 
   /* Glass is told from metal by its uv: a strip of three texels, unlit, warm, cool. */
   const geos = {};
@@ -457,12 +591,12 @@
       im.userData.worldSpacePool = "wallFix"; im.userData.packFar = 1; im.userData.drawDist = (SEEN[kind] || 75) * (CBZ.isMobileDevice ? 0.7 : 1);
       root.add(im); pools.push(im);
       if (CBZ.poolGive) CBZ.poolGive(im, owner);
-      if (CBZ.plainForms && FAR[kind]) CBZ.plainForms.add(im, FAR[kind]);
+      if (CBZ.plainForms && far(kind)) CBZ.plainForms.add(im, far(kind));
     });
   }
 
   CBZ.wallFix = {
-    hang: hang, fit: fit, flush: flush, proto: baked, far: function (kind) { return FAR[kind]; }, kinds: function () { return Object.keys(PROTO); }, material: material,
+    hang: hang, fit: fit, flush: flush, proto: baked, far: far, kinds: function () { return Object.keys(PROTO); }, material: material,
     stats: function () { const o = { pending: pending.length, pools: pools.length, tris: {} }; for (const p of pools) if (p) o[p.name] = (o[p.name] || 0) + p.count; for (const k in geos) o.tris[k] = geos[k].attributes.position.count / 3; return o; },
   };
 })();

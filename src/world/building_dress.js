@@ -2,14 +2,9 @@
    world/building_dress.js — WHAT A CITY ROOF IS MADE OF, AND WHAT
    STANDS ON IT.
 
-   2026-09-27 DE-SLOP rewrite. Seen from any window above the third floor
-   (the exec office spawn looks straight down on a block of them) every
-   low and mid-rise roof in the city was one flat bright slab: a single
-   grey colour at full albedo, a grey band of parapet, and nothing on it
-   except a thin rail floating 1.5 m in from the edge. The previous
-   version of this file was a scatter pass (hashed lattices of HVAC,
-   dishes, aerials, window AC) that the owner rightly killed as junk, and
-   it sat dead behind DETAIL_WORLD_V1. It is gone. What replaces it:
+   Any window above the third floor looks down on a block of these. Two
+   things make one: its skin, and what a building's services need on it.
+   Not a scatter pass: dishes, aerials and boxes strewn about are junk.
 
    1. THE ROOF DECK (CBZ.roofDeckMaterial). A granulated modified-bitumen
       cap sheet: 1 m rolls with torched side laps and staggered end laps and
@@ -40,6 +35,7 @@
         · domed skylights in a row down the long axis - some low-rises
         · a roof hatch where there is no stair to the roof
         · a timber water tank on a braced steel stand - rare, 3-6 storeys
+      The shapes are world/wallfix.js's; this file says what stands where.
       All of it is instanced per prototype (the big pieces in 400 m cells,
       frustum- and fog-culled per cell; the small ones one pool each), the big
       pieces carry y-gated colliders pushed into b.colliders (so demolition
@@ -179,131 +175,13 @@
   };
 
   // =====================================================================
-  //  2. ROOF PLANT PROTOTYPES (local frame: y = 0 on the membrane, +x long)
-  // =====================================================================
-  const GALV = 0x8f9498, FLASH = 0x4a4843;
-  const IRON = 0x232426, STEEL = 0x4d5054, STEEL_D = 0x3b3d40;
-
-  function torus(p, r, tube, color, x, y, z, seg) {
-    p.add(new THREE.TorusGeometry(r, tube, 3, seg || 16), color, x, y, z, Math.PI / 2, 0, 0);
-  }
-
-  // one plumbing vent stack through a flashing boot (instanced in clusters)
-  function ventProto() {
-    const p = DK.proto();
-    p.cyl(0.075, 0.14, 0.12, 10, FLASH, 0, 0.06, 0);
-    p.cyl(0.055, 0.055, 0.5, 10, IRON, 0, 0.3, 0);
-    p.cyl(0.062, 0.062, 0.03, 10, 0x3a3b3d, 0, 0.54, 0);          // hub at the cut end
-    return p.done();
-  }
-  // cast-iron roof drain: lead sump sheet + domed strainer
-  function drainProto() {
-    const p = DK.proto();
-    p.box(0.72, 0.018, 0.72, 0x3b3a37, 0, 0.009, 0);
-    p.cyl(0.24, 0.26, 0.02, 14, 0x2a2a29, 0, 0.022, 0);            // clamping ring
-    p.cyl(0.05, 0.17, 0.1, 12, 0x1d1e1f, 0, 0.08, 0);              // dome strainer
-    for (let i = 0; i < 4; i++) p.box(0.3, 0.012, 0.018, 0x333436, 0, 0.1, 0, 0, i * Math.PI / 4, 0);
-    return p.done();
-  }
-  // curb-mounted domed skylight
-  function skylightProto() {
-    const p = DK.proto();
-    p.box(1.2, 0.08, 1.2, FLASH, 0, 0.04, 0);
-    p.box(1.1, 0.3, 1.1, GALV, 0, 0.15, 0);
-    p.box(1.18, 0.05, 1.18, 0xd3d6d6, 0, 0.325, 0);                // extruded frame
-    const dome = new THREE.SphereGeometry(0.54, 16, 5, 0, Math.PI * 2, 0, Math.PI / 2);
-    dome.scale(1, 0.4, 1);
-    p.add(dome, 0x9aaeb6, 0, 0.35, 0);
-    return p.done();
-  }
-  // roof access hatch (buildings with no stair to the roof)
-  function hatchProto() {
-    const p = DK.proto();
-    p.box(1.0, 0.08, 1.1, FLASH, 0, 0.04, 0);
-    p.box(0.9, 0.36, 1.0, GALV, 0, 0.18, 0);
-    p.box(1.0, 0.07, 1.1, 0x7e8387, 0, 0.395, 0);                  // lid
-    for (const s of [-1, 1]) p.box(0.12, 0.06, 0.05, STEEL_D, s * 0.3, 0.35, -0.57);   // hinges
-    p.box(0.18, 0.04, 0.04, STEEL_D, 0, 0.44, 0.5);                // pull handle
-    return p.done();
-  }
-  // the timber water tank on a braced steel stand
-  function tankProto() {
-    const p = DK.proto();
-    for (const s of [-1, 1]) p.box(3.0, 0.24, 0.22, STEEL, 0, 0.12, s * 0.9);   // dunnage beams on pads
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.box(0.16, 2.0, 0.16, STEEL, sx * 0.9, 1.24, sz * 0.9);
-    // X-bracing on all four faces
-    const L = Math.hypot(1.8, 1.8), ang = Math.atan2(1.8, 1.8);
-    for (const s of [-1, 1]) {
-      for (const a of [ang, -ang]) {
-        p.box(L, 0.035, 0.035, STEEL_D, 0, 1.24, s * 0.9, 0, 0, a);
-        p.box(0.035, 0.035, L, STEEL_D, s * 0.9, 1.24, 0, a, 0, 0);
-      }
-    }
-    p.box(2.5, 0.12, 2.5, STEEL_D, 0, 2.3, 0);                     // deck
-    // staves: twenty real boards, three tones of weathered cedar
-    const R = 1.2, N = 20, SW = 2 * Math.PI * R / N + 0.01;
-    const WOOD = [0x7b6650, 0x6e5a46, 0x846d56];
-    for (let i = 0; i < N; i++) {
-      const a = (i + 0.5) / N * Math.PI * 2;
-      p.box(SW, 2.62, 0.07, WOOD[i % 3], Math.cos(a) * R, 3.67, Math.sin(a) * R, 0, -a + Math.PI / 2, 0);
-    }
-    for (const y of [2.62, 3.2, 3.85, 4.55]) torus(p, R + 0.05, 0.028, 0x3e3a36, 0, y, 0, 24);   // steel hoops, tighter low down
-    p.cone(1.34, 0.82, 20, 0x4b4038, 0, 5.39, 0);                  // conical roof
-    p.cyl(0.05, 0.08, 0.22, 6, STEEL_D, 0, 5.89, 0);               // vent finial
-    // ladder up the leg, then up the barrel to the roof hatch
-    for (const s of [-1, 1]) {
-      p.box(0.04, 2.12, 0.04, STEEL, 1.08, 1.3, s * 0.2);
-      p.box(0.04, 2.72, 0.04, STEEL, 1.3, 3.7, s * 0.2);
-    }
-    for (let y = 0.5; y < 2.3; y += 0.3) p.box(0.03, 0.03, 0.4, STEEL, 1.08, y, 0);
-    for (let y = 2.6; y < 5.0; y += 0.3) p.box(0.03, 0.03, 0.4, STEEL, 1.3, y, 0);
-    p.cyl(0.08, 0.08, 2.1, 8, STEEL_D, 0.35, 1.2, -0.35);          // outlet down to the roof
-    p.cyl(0.12, 0.16, 0.1, 8, FLASH, 0.35, 0.05, -0.35);
-    return p.done();
-  }
-
-  // the inside of a dish (seen from its own front there was none: a bare feed arm on a post)
-  function hollow(g) {
-    const q = g.clone(), X = q.index.array, N = q.attributes.normal.array; for (let i = 0; i < X.length; i += 3) { const a = X[i]; X[i] = X[i + 1]; X[i + 1] = a; } for (let i = 0; i < N.length; i++) N[i] = -N[i];
-    return q;
-  }
-  // a telecom mast on a tall roof: a guyed lattice-look pole on a ballast
-  // frame, two panel antennas and a microwave dish, an aircraft warning light
-  function mastProto() {
-    const p = DK.proto();
-    p.box(2.2, 0.2, 2.2, STEEL_D, 0, 0.1, 0);                      // ballast frame
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.box(0.5, 0.25, 0.5, 0x8d8a84, sx * 0.85, 0.22, sz * 0.85);   // ballast blocks
-    p.cyl(0.07, 0.1, 7.2, 8, GALV, 0, 3.7, 0);                     // pole
-    for (const y of [1.6, 3.4, 5.2]) p.box(0.5, 0.04, 0.5, STEEL, 0, y, 0);   // climbing rest plates
-    for (const a of [0, 2.094, 4.189]) p.box(0.26, 1.3, 0.08, 0xdcdcd8, Math.cos(a) * 0.24, 6.4, Math.sin(a) * 0.24, 0, -a, 0);   // panel antennas
-    const dish = new THREE.SphereGeometry(0.42, 12, 4, 0, Math.PI * 2, 0, Math.PI / 3);
-    dish.rotateZ(Math.PI / 2);
-    p.add(hollow(dish), 0xc4c4c0, 0.32, 4.6, 0); p.add(dish, 0xe2e2de, 0.32, 4.6, 0);      // microwave dish
-    p.cyl(0.04, 0.04, 0.3, 6, STEEL, 0.15, 4.6, 0, 0, 0, Math.PI / 2);
-    p.cyl(0.06, 0.06, 0.1, 6, 0xb3261e, 0, 7.35, 0);               // warning light
-    return p.done();
-  }
-  // a satellite dish on a non-penetrating mount
-  function dishProto() {
-    const p = DK.proto();
-    p.box(1.0, 0.12, 1.0, STEEL_D, 0, 0.06, 0);
-    for (const sx of [-1, 1]) p.box(0.3, 0.2, 0.9, 0x8d8a84, sx * 0.35, 0.22, 0);
-    p.cyl(0.04, 0.04, 0.9, 6, GALV, 0, 0.55, 0);
-    const dish = new THREE.SphereGeometry(0.5, 12, 4, 0, Math.PI * 2, 0, Math.PI / 3);
-    dish.rotateX(-Math.PI / 2 - 0.6);
-    p.add(hollow(dish), 0xc8c8c4, 0, 1.05, -0.12); p.add(dish, 0xe6e6e2, 0, 1.05, -0.12);
-    p.cyl(0.015, 0.015, 0.55, 5, STEEL, 0, 1.15, 0.12, 0.6, 0, 0);    // feed arm
-    return p.done();
-  }
-
-  // =====================================================================
   //  INSTANCE POOLS. The engine is draw-call bound, so: the big pieces (RTU,
   //  fan, skylight, tank) pool per 400 m cell, so r128 frustum-culls cells and
   //  core/farcull's fog-reach pass drops cells past the fog; the small cheap
   //  ones (vents, drains, hatches: a few hundred verts each) are ONE pool each
   //  for the whole city. About 3 + 4 x (cells in view) draws in total.
   // =====================================================================
-  const SECT = 400;
+  const SECT = 400, SEEN = { drain: 80, vent: 150, hatch: 190 };      // metres each is worth sending (the big pieces: 380)
   const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
   const _v = new THREE.Vector3(), _s = new THREE.Vector3(), _zero = new THREE.Matrix4().makeScale(0, 0, 0);
   function Pools(name, geo, cast, citywide) { this.name = name; this.geo = geo; this.cast = cast; this.citywide = !!citywide; this.items = []; }
@@ -338,7 +216,7 @@
       im.castShadow = !!self.cast; im.receiveShadow = true;
       im.frustumCulled = true;
       im.userData.worldSpacePool = true;      // non-empty userData: batch/localinst leave it alone
-      im.userData.drawDist = CBZ.isMobileDevice ? 220 : 380;
+      im.userData.drawDist = (SEEN[self.name] || 380) * (CBZ.isMobileDevice ? 0.58 : 1);
       for (let i = 0; i < recs.length; i++) {
         const r = recs[i];
         _e.set(0, r.ry, 0); _q.setFromEuler(_e);
@@ -354,45 +232,12 @@
       root.add(im);
       out.push(im);
       if (CBZ.softEdge) CBZ.softEdge(mat);
-      const plain = PLAIN(self.name); if (plain && CBZ.plainForms) CBZ.plainForms.add(im, plain);
+      const plain = CBZ.wallFix.far(self.name); if (plain && CBZ.plainForms) CBZ.plainForms.add(im, plain);
     });
   };
-  /* WHAT THEY ARE FROM THE STREET, OR FROM THE NEXT ROOF (a phone: core/drawpack.js plainForms). A roof unit is 820 triangles,
-     a water tank 1,350, and a street has fifty roofs in view that nobody stands on. A drain is flat on its roof: from below
-     there is none. */
-  let plainL = null;
-  function PLAIN(name) {
-    if (!plainL) {
-      const tank = DK.proto();
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) tank.box(0.17, 2.24, 0.17, STEEL, sx * 0.9, 1.12, sz * 0.9);
-      tank.box(2.5, 0.14, 2.5, STEEL_D, 0, 2.3, 0); tank.cyl(1.25, 1.25, 2.62, 12, 0x73604c, 0, 3.67, 0); tank.cone(1.34, 0.82, 12, 0x4b4038, 0, 5.39, 0); for (const s of [-1, 1]) tank.box(3.0, 0.24, 0.22, STEEL, 0, 0.12, s * 0.9);
-      plainL = {
-        vent: { err: 0.04, reach: 0.12, r: 0.4, y: 0.3, parts: [{ tube: [0.057, 0.56], at: [0, 0.28, 0], hex: 0x26272a }, { tube: [0.11, 0.11], at: [0, 0.055, 0], hex: 0x4a4843, min: 0.12 }] },
-        drain: { err: 0.04, reach: 0.7, r: 0.5, above: 1, parts: [{ box: [0.72, 0.018, 0.72], at: [0, 0.009, 0], hex: 0x3b3a37, flat: 0.72 }, { tube: [0.2, 0.08], at: [0, 0.05, 0], hex: 0x232424, flat: 0.4 }] },
-        skylight: { err: 0.08, reach: 1.1, r: 1, y: 0.3, parts: [{ box: [1.16, 0.3, 1.16], at: [0, 0.15, 0], hex: 0x84898c }, { box: [1.18, 0.05, 1.18], at: [0, 0.325, 0], hex: 0xd3d6d6 }, { tube: [0.46, 0.17], at: [0, 0.43, 0], hex: 0x9aaeb6 }] },
-        hatch: { err: 0.05, reach: 0.9, r: 0.9, y: 0.2, parts: [{ box: [0.93, 0.36, 1.03], at: [0, 0.18, 0], hex: 0x878b8e }, { box: [1.0, 0.07, 1.1], at: [0, 0.395, 0], hex: 0x7e8387 }] },
-        tank: { err: 0.08, reach: 2.4, r: 3.4, y: 3, parts: [{ geo: tank.done(), mat: DK.litMaterial(), key: "tank" }] },
-        mast: { err: 0.08, reach: 1e6, r: 4.2, y: 3.7, parts: [{ tube: [0.085, 7.2], at: [0, 3.7, 0], hex: GALV }, { box: [2.2, 0.3, 2.2], at: [0, 0.15, 0], hex: 0x55534f }, { tube: [0.364, 0.2], at: [0.01, 4.6, 0], turn: [0, 0, Math.PI / 2], hex: 0xd8d8d4, min: 0.4 }]
-          .concat([0, 2.094, 4.189].map(function (a) { return { box: [0.26, 1.3, 0.08], at: [Math.cos(a) * 0.24, 6.4, Math.sin(a) * 0.24], turn: [0, -a, 0], hex: 0xdcdcd8, min: 0.2 }; })) },
-        dish: { err: 0.1, reach: 0.8, r: 1, y: 0.6, parts: [{ box: [1, 0.3, 0.95], at: [0, 0.15, 0], hex: 0x5a5956 }, { tube: [0.04, 0.9], at: [0, 0.55, 0], hex: GALV, min: 0.08 }, { tube: [0.433, 0.13], at: [0, 0.84, -0.42], turn: [-Math.PI / 2 - 0.6, 0, 0], hex: 0xd2d2ce }] },
-      };
-    }
-    return plainL[name] || (CBZ.wallFix && CBZ.wallFix.far(name));
-  }
-
   // =====================================================================
   //  3. THE ROOF PASS
   // =====================================================================
-  let protos = null;
-  function getProtos() {
-    if (protos) return protos;
-    protos = {
-      rtu: CBZ.wallFix && CBZ.wallFix.proto("rtu"), fan: CBZ.wallFix && CBZ.wallFix.proto("fan"), vent: ventProto(), drain: drainProto(),
-      sky: skylightProto(), hatch: hatchProto(), tank: tankProto(),
-      mast: mastProto(), dish: dishProto(),
-    };
-    return protos;
-  }
   const H = function (x, z, salt) {
     if (CBZ.hash01) return CBZ.hash01(x, z, salt);
     const n = Math.sin(x * 127.1 + z * 311.7 + salt * 0.017) * 43758.5453;
@@ -440,14 +285,13 @@
 
   function buildRoofPlant(A) {
     dispose();
-    if (!DK || !DK.proto || !DK.litMaterial) return;
-    const P = getProtos();
+    if (!DK || !DK.litMaterial || !CBZ.wallFix) return;
     const pools = {
-      rtu: new Pools("rtu", P.rtu, false), fan: new Pools("fan", P.fan, false),
-      vent: new Pools("vent", P.vent, false, true), drain: new Pools("drain", P.drain, false, true),
-      sky: new Pools("skylight", P.sky, false), hatch: new Pools("hatch", P.hatch, false, true),
-      tank: new Pools("tank", P.tank, true),
-      mast: new Pools("mast", P.mast, true), dish: new Pools("dish", P.dish, false),
+      rtu: new Pools("rtu", CBZ.wallFix.proto("rtu"), false), fan: new Pools("fan", CBZ.wallFix.proto("fan"), false),
+      vent: new Pools("vent", CBZ.wallFix.proto("vent"), false, true), drain: new Pools("drain", CBZ.wallFix.proto("drain"), false, true),
+      sky: new Pools("skylight", CBZ.wallFix.proto("skylight"), false), hatch: new Pools("hatch", CBZ.wallFix.proto("hatch"), false, true),
+      tank: new Pools("tank", CBZ.wallFix.proto("tank"), true),
+      mast: new Pools("mast", CBZ.wallFix.proto("mast"), true), dish: new Pools("dish", CBZ.wallFix.proto("dish"), false),
     };
     const count = { roofs: 0, rtu: 0, fan: 0, vent: 0, drain: 0, sky: 0, hatch: 0, tank: 0, mast: 0, dish: 0, colliders: 0 };
     const MAX = { rtu: 220, fan: 160, tank: 48, sky: 150, vent: 720, drain: 600, hatch: 200, mast: 40, dish: 160 };
