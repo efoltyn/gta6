@@ -3593,13 +3593,16 @@
      2.25 m high), in the colour the grammar gives them, in a frame that stands out of the wall by a hand so that they
      sit back in it. Written into its cell's own mesh, so it costs no draw and goes with the building when the walk-in
      one takes over; that one is handed the same paint (P.doorPaint). */
-  const DOOR_W = 1.6, DOOR_PAIR = { brickhouse: 1, victorian: 1 };
+  const DOOR_W = 1.6, DOOR_WOOD = [0x3e2616, 0x4c301c, 0x30201a, 0x4a3020], DOOR_PAIR = { brickhouse: 1, victorian: 1 };
   function kitDoor(P, i, b, pt, seed, lod) {
     const s = pt.doorSide, horiz = s < 2, out = (s === 0 || s === 2) ? -1 : 1, half = horiz ? pt.d / 2 : pt.w / 2;
     const def = CBZ.facadeDef(pt.style), shop = !!((pt.shops | pt.front) >> s & 1), low = b.type !== "office" && b.type !== "tower" && b.h < 2.5 * (b.fh || 3.2);
     const timber = !shop && !!(DOOR_PAIR[pt.style] || def && def.leaf === "timber" || low && !(def && def.door));
-    const paint = pt.paint || [shade(pt.wall, 0.5), shade(pt.wall, 0.7)], y0 = pt.doorY || 0.03, y1 = y0 + 2.2, W = DOOR_W / 2;
-    (P.doorPaint || (P.doorPaint = {}))[i] = paint;
+    const wood = !!(def && def.leaf === "timber"), T = DOOR_WOOD[(hq(b.x, b.z, 0x1d4) * 4) | 0];
+    // (as the building hangs them: a public pair in stained wood, a house's in the paint its grammar picks, glass in dark metal)
+    const paint = wood ? [T, shade(T, 1.9), 1] : timber ? (pt.paint || [shade(pt.wall, 0.5), shade(pt.wall, 0.7)]) : [0x2a2e33, 0x2a2e33], y0 = pt.doorY || 0.03, y1 = y0 + 2.2, W = DOOR_W / 2;
+    const leaf = wood ? shade(T, 1.45) : paint[0];
+    if (timber) (P.doorPaint || (P.doorPaint = {}))[i] = paint;
     const put = function (t0, t1, a, b, p1) {
       const n0 = out > 0 ? half : -half - p1, n1 = out > 0 ? half + p1 : -half;
       if (horiz) kitBox(pt, t0, t1, a, b, n0, n1, -1, -1); else kitBox(pt, n0, n1, a, b, t0, t1, -1, -1);
@@ -3617,12 +3620,12 @@
     for (const g of [-1, 1]) put(g > 0 ? W : -W - 0.09, g > 0 ? W + 0.09 : -W, y0 - 0.03, y1 + 0.09, 0.14);        // the frame
     put(-W, W, y1, y1 + 0.09, 0.14);
     if (!pt.doorY) { kitBrush(shade(pt.wall, 1.12), seed, pt.fh); put(-W - 0.2, W + 0.2, y0 - 0.06, y0, 0.34); }    // the threshold
-    kitBrush(paint[0], seed, pt.fh);
+    kitBrush(leaf, seed, pt.fh);
     if (timber || lod >= 2) put(-W, W, y0, y1, 0.03);
     if (lod >= 2) return;
     for (const L of leaves) {
       const a = L[0] + 0.015, b = L[1] - 0.015, st = timber ? 0.12 : 0.075, free = shop ? b - 0.12 : L[0] < 0 ? b - 0.09 : a + 0.09;
-      kitBrush(paint[0], seed, pt.fh);
+      kitBrush(leaf, seed, pt.fh);
       put(a, a + st, y0, y1, 0.065); put(b - st, b, y0, y1, 0.065);
       put(a + st, b - st, y0, y0 + 0.2, 0.065); put(a + st, b - st, y1 - st, y1, 0.065);
       if (timber) {
