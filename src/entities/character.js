@@ -2963,124 +2963,125 @@
     for (let i = 1; i < K.length; i++) if (x <= K[i][0]) return lerpN(K[i - 1][1], K[i][1], (x - K[i - 1][0]) / (K[i][0] - K[i - 1][0]));
     return K[K.length - 1][1];
   };
-  /* BEARDS. One merged mesh per (style, form), laid on the skull (skullHit), in
-     the hair's own material: the same strands, sheen and feathered edge
-     (world/materials.js hairMat), so a beard and the hair over it are one head of
-     hair and one colour. Two parts:
-       JAW       columns fan round the jaw from a point inside the head, each from
-                 the throat up to the cheek line, which falls from the sideburn to
-                 the corner of the mouth and passes under the lower lip. What grows
-                 low on the jaw also hangs (`drop`).
-       MOUSTACHE a strip on the upper lip, between the nose and the lip's edge, its
-                 hair running out and down from the middle; in a full beard and a
-                 goatee it runs on round the corners of the mouth into the beard.
-     Every border thins out: the last centimetre is loose strands (bodyFx.y) over
-     skin that is already in shade (skullGeometry `grown`). Stubble is that shade
-     and nothing else, no mesh. Under the lower lip the hair stays thinner than
-     the lip stands out, so a mouth that opens opens in front of it. */
+  /* BEARDS. One merged mesh per (style, form) in the hair's own material, made as a
+     head of hair is (THE LOOM, below). Three things grow:
+       the GROWTH  short hair on the skin of the jaw, from the throat up to the cheek
+                   line, which falls from the sideburn to the corner of the mouth and
+                   passes under the lower lip; thin toward every border. Stubble is
+                   this alone, and sparse
+       the LOCKS   rooted all over it, out of the skin and down: its depth and its edge
+       the LIP     the moustache, its hair running out and down from the middle; in a
+                   full beard and a goatee on round the corners of the mouth.
+     The skin under it lies in its shade (skullGeometry `grown`). Under the lower lip
+     the hair stays thinner than the lip stands out, so a mouth that opens opens in
+     front of it. */
   const BEARD_PHI = [0, 0.07, 0.14, 0.22, 0.30, 0.37, 0.44, 0.51, 0.59, 0.67, 0.76, 0.85, 0.94, 1.03, 1.12, 1.20, 1.28, 1.37, 1.46];
-  const BEARD_ROWS = [0, 0.11, 0.26, 0.42, 0.58, 0.73, 0.87, 1];
-  //   top     the upper border by |phi|: under the lip, round the corner of the mouth, the cheek line, the sideburn
-  //   thick   how far it stands out; drop how far it hangs below the jaw
-  //   lock    how much it falls into locks; feather the share of a column its border takes
+  const BEARD_ROWS = [0, 0.09, 0.19, 0.29, 0.39, 0.49, 0.60, 0.71, 0.82, 0.92, 1];
+  //   top   the upper border by |phi|: under the lip, round the corner of the mouth, the cheek line, the sideburn
+  //   thin  how sparse the growth is; long how long its locks are, by |phi| (metres); n how many
+  //   out   how much they stand out of the skin before they fall; wild: never cut, never combed
   const BEARDS = {
     full: { top: [[0, 0.095], [0.09, 0.092], [0.17, 0.079], [0.28, 0.084], [0.37, 0.112], [0.45, 0.138], [0.60, 0.150], [0.80, 0.166], [1.00, 0.194], [1.15, 0.240], [1.27, 0.300], [1.46, 0.345]],
-            thick: [[0, 0.036], [0.45, 0.031], [0.9, 0.019], [1.2, 0.010], [1.46, 0.006]], drop: [[0, 0.040], [0.5, 0.030], [1.0, 0.010], [1.25, 0]], lock: 0.07, feather: 0.30, lip: "round" },
+            thin: 0.05, long: [[0, 0.034], [0.45, 0.030], [0.9, 0.020], [1.2, 0.011], [1.46, 0.006]], n: 170, out: 0.50, lip: "round" },
     boxed: { top: [[0, 0.095], [0.09, 0.092], [0.17, 0.077], [0.28, 0.082], [0.37, 0.108], [0.45, 0.130], [0.60, 0.138], [0.80, 0.150], [1.00, 0.176], [1.15, 0.228], [1.27, 0.296], [1.46, 0.340]],
-             thick: [[0, 0.016], [0.6, 0.013], [1.1, 0.009], [1.46, 0.005]], drop: [[0, 0.014], [0.9, 0.006], [1.2, 0]], lock: 0.04, feather: 0.28, lip: "round" },
+             thin: 0.08, long: [[0, 0.015], [0.6, 0.012], [1.1, 0.008], [1.46, 0.005]], n: 140, out: 0.42, lip: "round" },
     goatee: { phi: 0.60, top: [[0, 0.095], [0.09, 0.092], [0.17, 0.077], [0.28, 0.082], [0.36, 0.106], [0.44, 0.122], [0.60, 0.110]],
-              thick: [[0, 0.027], [0.32, 0.023], [0.60, 0.011]], drop: [[0, 0.024], [0.34, 0.014], [0.60, 0]], lock: 0.05, feather: 0.28, lip: "round" },
-    // (never cut: high on the cheeks, no line to it anywhere, hanging in locks)
+              thin: 0.06, long: [[0, 0.024], [0.32, 0.018], [0.60, 0.008]], n: 90, out: 0.45, lip: "round" },
+    // (high on the cheeks, no line to it anywhere, hanging in locks)
     matted: { top: [[0, 0.096], [0.09, 0.094], [0.17, 0.088], [0.28, 0.094], [0.37, 0.120], [0.45, 0.150], [0.60, 0.176], [0.80, 0.196], [1.00, 0.222], [1.15, 0.262], [1.27, 0.312], [1.46, 0.350]],
-              thick: [[0, 0.050], [0.45, 0.046], [0.9, 0.040], [1.2, 0.026], [1.46, 0.010]], drop: [[0, 0.190], [0.30, 0.170], [0.60, 0.115], [0.95, 0.055], [1.25, 0.010]], lock: 0.42, feather: 0.36, lip: "wild" },
+              thin: 0.05, long: [[0, 0.110], [0.30, 0.100], [0.60, 0.078], [0.95, 0.046], [1.25, 0.018], [1.46, 0.008]], n: 190, out: 0.55, lip: "wild", wild: 1 },
   };
+  BEARDS.stubble = { top: BEARDS.full.top, thin: 0.60, lip: "bare" };
   //   along the strip from the middle: [x, y, half its height]; th how thick
   const MOUSTACHES = {
-    plain: { at: [[0, 0.1510, 0.0150], [0.034, 0.1505, 0.0165], [0.064, 0.1430, 0.0155], [0.090, 0.1290, 0.0115], [0.106, 0.1130, 0.0050]], th: 0.0130 },
-    round: { at: [[0, 0.1510, 0.0145], [0.036, 0.1500, 0.0165], [0.072, 0.1420, 0.0170], [0.104, 0.1210, 0.0175], [0.116, 0.0960, 0.0180], [0.116, 0.0720, 0.0140]], th: 0.0130 },
+    plain: { at: [[0, 0.1510, 0.0150], [0.034, 0.1505, 0.0165], [0.064, 0.1430, 0.0155], [0.090, 0.1290, 0.0115], [0.106, 0.1130, 0.0050]], th: 0.0130, n: 30 },
+    round: { at: [[0, 0.1510, 0.0145], [0.036, 0.1500, 0.0165], [0.072, 0.1420, 0.0170], [0.104, 0.1210, 0.0175], [0.116, 0.0960, 0.0180], [0.116, 0.0720, 0.0140]], th: 0.0130, n: 34 },
     // (down past the corners to the jaw: the Frontier's)
-    long: { at: [[0, 0.1500, 0.0160], [0.036, 0.1490, 0.0185], [0.072, 0.1400, 0.0190], [0.104, 0.1200, 0.0175], [0.119, 0.0920, 0.0150], [0.121, 0.0660, 0.0110], [0.119, 0.0480, 0.0060]], th: 0.0190 },
-    wild: { at: [[0, 0.1470, 0.0190], [0.036, 0.1450, 0.0215], [0.074, 0.1350, 0.0215], [0.106, 0.1130, 0.0210], [0.120, 0.0880, 0.0220], [0.120, 0.0600, 0.0170]], th: 0.0200 },
+    long: { at: [[0, 0.1500, 0.0160], [0.036, 0.1490, 0.0185], [0.072, 0.1400, 0.0190], [0.104, 0.1200, 0.0175], [0.119, 0.0920, 0.0150], [0.121, 0.0660, 0.0110], [0.119, 0.0480, 0.0060]], th: 0.0190, n: 44 },
+    wild: { at: [[0, 0.1470, 0.0190], [0.036, 0.1450, 0.0215], [0.074, 0.1350, 0.0215], [0.106, 0.1130, 0.0210], [0.120, 0.0880, 0.0220], [0.120, 0.0600, 0.0170]], th: 0.0200, n: 44 },
+    bare: { at: [[0, 0.1510, 0.0145], [0.036, 0.1500, 0.0165], [0.072, 0.1420, 0.0170], [0.104, 0.1210, 0.0175], [0.116, 0.0960, 0.0180], [0.116, 0.0720, 0.0140]], th: 0, n: 0 },
   };
-  function beardJaw(F, S, seed) {
-    const C = [0, 0.22, 0.02], NK = 48, hit = { p: [0, 0, 0], n: [0, 0, 0] }, rN = F.neck[1] * 0.925, W = S.phi || 1.46;
-    const half = BEARD_PHI.filter((p) => p < W - 0.03).concat([W]), PH = half.slice(1).reverse().map((p) => -p).concat(half), R = BEARD_ROWS.length;
-    const P = [], I = [], E = [], d = [0, 0, 0];
-    for (let i = 0; i < PH.length; i++) {
-      const phi = PH[i], ap = Math.abs(phi), top = hairKeys(S.top, ap) + 0.008 * (hairHash(i, seed) - 0.5);
-      const path = [];
-      for (let k = 0; k < NK; k++) {                                 // the skin from the throat to the border
-        const th = -1.52 + 2.3 * k / (NK - 1), ct = Math.cos(th);
-        d[0] = Math.sin(phi) * ct; d[1] = Math.sin(th); d[2] = Math.cos(phi) * ct;
-        skullHit(F, C, d, hit);
-        const p = hit.p;
-        if (!path.length && Math.hypot(p[0], (p[2] + 0.024) / 0.94) - rN < 0.004) continue;
-        if (p[1] > top) {
-          const q = path[path.length - 1];
-          if (q) { const f = (top - q[1]) / (p[1] - q[1]); path.push([q[0] + (p[0] - q[0]) * f, top, q[2] + (p[2] - q[2]) * f, hit.n[0], hit.n[1], hit.n[2]]); }
-          break;
-        }
-        path.push([p[0], p[1], p[2], hit.n[0], hit.n[1], hit.n[2]]);
+  /* the skin it grows on: columns fan round the jaw from a point inside the head,
+     each from the throat (s 0) up to its border (s 1). at(phi, s) [place, normal] in metres */
+  function beardSkin(F, S, seed) {
+    const C = [0, 0.22, 0.02], NK = 48, hit = { p: [0, 0, 0], n: [0, 0, 0] }, rN = F.neck[1] * 0.925, W = S.phi || 1.46, d = [0, 0, 0];
+    const half = BEARD_PHI.filter((p) => p < W - 0.03).concat([W]), PH = half.slice(1).reverse().map((p) => -p).concat(half);
+    const cols = PH.map((phi) => {
+      const top = hairKeys(S.top, Math.abs(phi)) + 0.005 * vnoise(phi * 7, seed), P = [], N = [], L = [0];
+      for (let k = 0; k < NK; k++) {
+        const th = -1.52 + 2.3 * k / (NK - 1), ct = Math.cos(th); d[0] = Math.sin(phi) * ct; d[1] = Math.sin(th); d[2] = Math.cos(phi) * ct; skullHit(F, C, d, hit);
+        const p = hit.p, up = p[1] > top; let q = [p[0] * HM[0], p[1] * HM[1], p[2] * HM[2]]; if (!P.length && (up || Math.hypot(p[0], (p[2] + 0.024) / 0.94) - rN < 0.004)) continue;
+        if (up) { const a = P[P.length - 1]; q = v3mix(a, q, (top * HM[1] - a[1]) / (q[1] - a[1])); }
+        P.push(q); N.push(hairUnit(hit.n[0] / HM[0], hit.n[1] / HM[1], hit.n[2] / HM[2])); if (P.length > 1) L.push(L[L.length - 1] + v3len(q, P[P.length - 2]));
+        if (up) break;
       }
-      const L = [0];
-      for (let k = 1; k < path.length; k++) L.push(L[k - 1] + Math.hypot(path[k][0] - path[k - 1][0], path[k][1] - path[k - 1][1], path[k][2] - path[k - 1][2]));
-      const tot = L[L.length - 1] || 1e-6, thick = lerpKnots(S.thick, ap), side = sm01((W - ap) / 0.12), floor = lerpN(0.24, 0.07, sm01((ap - 0.32) / 0.14));
-      // (locks: every third or fourth column a point, no two of a length)
-      const lk = phi * 2.7 + 0.30 * vnoise(phi * 3, seed + 5) + 0.21, li = Math.floor(lk), clump = Math.sin(Math.PI * (lk - li)), drop = lerpKnots(S.drop, ap) * (1 - 1.15 * S.lock * (1 - clump) + S.lock * 0.85 * (hairHash(li, seed + 2) - 0.5));
-      for (let j = 0; j < R; j++) {
-        const s = BEARD_ROWS[j], want = s * tot;
-        let k = 1; while (k < path.length - 1 && L[k] < want) k++;
-        const a = path[Math.max(0, k - 1)], b = path[Math.min(k, path.length - 1)], f = b === a ? 0 : cl01((want - L[k - 1]) / ((L[k] - L[k - 1]) || 1e-6));
-        let nx = lerpN(a[3], b[3], f), ny = lerpN(a[4], b[4], f), nz = lerpN(a[5], b[5], f);
-        const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
-        const px = lerpN(a[0], b[0], f), py = lerpN(a[1], b[1], f), pz = lerpN(a[2], b[2], f);
-        // thin at the throat, full over the jaw, thinning to nothing at the border
-        const h = ap === W ? -0.010 : j === 0 || j === R - 1 ? -0.003 : thick * side * sm01(s / 0.16) * (floor + (1 - floor) * (1 - sm01((s - 0.46) / 0.46))) * (1 + 1.2 * S.lock * (clump - 0.6));
-        // what hangs: the underside of the jaw, and less and less up the front of it
-        const w = sm01(s / 0.26) * (1 - sm01((s - 0.26) / 0.40)), dn = drop * w * side;
-        const wv = S.lock > 0.3 ? 0.007 * w * vnoise(phi * 4 + s * 4, seed + 9) : 0;
-        P.push((px + nx * h) * (1 - 1.5 * dn) + wv, py + ny * h - dn, pz + nz * h + 0.50 * Math.min(dn, 0.05) + 0.14 * dn + wv);
-        E.push(Math.max(sm01((s - 1 + S.feather) / S.feather), S.phi ? sm01((ap - W + 0.13) / 0.13) : 0.9 * sm01((ap - W + 0.11) / 0.11), sm01((0.09 - s) / 0.09)));
-      }
-    }
-    for (let i = 0; i + 1 < PH.length; i++) for (let j = 0; j + 1 < R; j++) { const a = i * R + j, b = a + R; I.push(a, b, b + 1, a, b + 1, a + 1); }
-    return hairPart(P, I, (i) => { const c = Math.max(1, Math.min(PH.length - 2, (i / R) | 0)), q = 0.38 * hairHash(c, seed + 3); return c & 1 ? 1 - q : q; }, (i) => E[i]);
+      return { P, N, L, tot: L[L.length - 1] || 1e-6 };
+    });
+    const on = (c, s) => { const w = cl01(s) * c.tot, m = c.P.length - 1; let k = 1; while (k < m && c.L[k] < w) k++; k = Math.min(k, m); const j = Math.max(0, k - 1), f = k === j ? 0 : cl01((w - c.L[j]) / (c.L[k] - c.L[j] || 1e-6)); return [v3mix(c.P[j], c.P[k], f), v3mix(c.N[j], c.N[k], f)]; };
+    return { PH, W, cols, on, at: (phi, s) => { let i = 0; while (i < PH.length - 2 && PH[i + 1] < phi) i++; const f = cl01((phi - PH[i]) / (PH[i + 1] - PH[i])), a = on(cols[i], s), b = on(cols[i + 1], s); return [v3mix(a[0], b[0], f), v3unit(v3mix(a[1], b[1], f)), lerpN(cols[i].tot, cols[i + 1].tot, f)]; } };
   }
-  function beardLip(F, M, seed) {
-    const NT = 9, NV = 5, fk = F.id, K = M.at, P = [], I = [], E = [], Q = [];
-    let len = 0; const L = [0]; for (let i = 1; i < K.length; i++) L.push(len += Math.hypot(K[i][0] - K[i - 1][0], K[i][1] - K[i - 1][1]));
+  // how much of it grows at (phi, s): it comes up over a centimetre and more at every border
+  const beardEdge = (K, S, phi, s, tot) => Math.min(sm01((1 - s) * tot / 0.013), sm01(s * tot / 0.016), S.phi ? sm01((K.W - Math.abs(phi)) / 0.12) : 0.25 + 0.75 * sm01((K.W - Math.abs(phi)) / 0.14));
+  function beardGrowth(Y, K, S, far) {
+    // (far it ends where it is half grown, and is closed as far as that)
+    const rows = far ? [0.09, 0.29, 0.49, 0.71, 0.93] : BEARD_ROWS, R = rows.length, base = Y.P.length / 3, C = far ? K.cols.map((c, i) => i).filter((i) => Math.abs(K.PH[i]) < K.W - 0.05 && !(i & 1)) : K.cols.map((c, i) => i); let u = 0, way = 1;
+    C.forEach((at, i) => {
+      const phi = K.PH[at], c = K.cols[at], ap = Math.abs(phi), G = rows.map((s) => K.on(c, s)), long = S.long ? lerpKnots(S.long, ap) : 0;
+      if (i) { const w = v3len(G[R >> 1][0], K.on(K.cols[C[i - 1]], rows[R >> 1])[0]) / 0.06; if (u + way * w > 1.5 || u + way * w < -0.5) way = -way; u += way * w; }
+      for (let j = 0; j < R; j++) {
+        const s = rows[j], [p, n] = G[j], g = beardEdge(K, S, phi, s, c.tot);
+        // (between two corners the jaw is rounder than the net: lifted by what that takes)
+        let dip = 0; for (const k of [j - 1, j + 1]) if (k >= 0 && k < R) { const m = K.on(c, (s + rows[k]) / 2)[0], h = v3dot(v3add(m, v3mix(p, G[k][0], 0.5), -1), n); if (h > dip) dip = h; }
+        Y.put(v3add(p, n, 0.0005 + 1.2 * dip + Math.min(0.011, 0.26 * long) * g * (1 - 0.8 * sm01((s - 0.62) / 0.3))), n, u, s * c.tot / 0.25, S.long ? 0.22 * g : 0, far && S.long ? 0 : 1 - (1 - S.thin) * Math.pow(g, 0.8), v3add(G[Math.max(0, j - 1)][0], G[Math.min(R - 1, j + 1)][0], -1), CROPPED);
+      }
+    });
+    hairMesh(Y, base, C.length, R, far ? null : [1, 2]);
+  }
+  function beardLocks(Y, K, S, dice) {
+    for (let i = 0; i < S.n; i++) {                                  // (two irrational steps: spread evenly, in no rows)
+      const phi = (((i * 0.7548777 + 0.31) % 1) * 2 - 1) * K.W * 0.97, s = 0.05 + 0.94 * ((i * 0.5698403 + 0.17) % 1), ap = Math.abs(phi), [p0, n, tot] = K.at(phi, s), g = beardEdge(K, S, phi, s, tot); if (g < 0.12) continue;
+      const lip = 1 - sm01((ap - 0.20) / 0.16), long = Math.min(lerpKnots(S.long, ap) * dice(0.72, 1.2) * lerpN(1, 0.40, sm01((s - 0.55) / 0.4)) * lerpN(0.40, 1, sm01(s / 0.36)) * (0.55 + 0.45 * g), lip && s > 0.7 ? lerpN(1, 0.007, lip) : 1);
+      const down = v3unit(v3add(K.at(phi, s - 0.10)[0], K.at(phi, s + 0.02)[0], -1)), out = S.out * lerpN(1, 0.6, lip), d0 = v3unit(v3add(v3add([0, 0, 0], n, out), down, 1 - out)), fall = v3unit([-0.12 * Math.sin(phi) + dice(-0.12, 0.12), -1, 0.10 + 1.6 * Math.max(0, long - 0.03) + dice(-0.06, 0.06)]), d1 = v3unit(v3mix(down, fall, s < 0.45 ? 1 : 0.55));
+      const k = S.wild ? 6 : 4, o = { w: S.wild ? dice(0.007, 0.012) : dice(0.007, 0.012), thin: 0.08 + 0.45 * (1 - g), root: 0.16, deep: 0.28, deepTip: S.wild ? dice(0.05, 0.35) : dice(0, 0.2), tip: 0.4, thinTip: 0.92, u: dice(0, 1), v0: dice(0, 0.4), roll: dice(-0.5, 0.5), edge: i & 1 ? [0.75, 0.35] : [0.35, 0.75] }, pts = [], wv = S.wild ? 0.004 : 0.0008, ph = dice(0, 6.28);
+      let p = v3add(p0, n, 0.0004); for (let q = 0; q <= k; q++) { const t = v3unit(v3mix(d0, d1, sm01(q / k * 1.3))); if (q) p = v3add(p, t, long / k); const side = v3unit(v3x(n, t)); pts.push(lockAt(o, v3add(p, side, wv * Math.sin(ph + q * 1.4) * (q / k)), n, q / k)); }
+      hairLock(Y, pts, o);
+    }
+  }
+  function beardLip(Y, F, M, thin, dice, far) {
+    const fk = F.id, K = M.at, L = [0]; let len = 0; for (let i = 1; i < K.length; i++) L.push(len += Math.hypot(K[i][0] - K[i - 1][0], K[i][1] - K[i - 1][1]));
     const at = (a) => { const q = a * len, o = [0, 0, 0]; let i = 1; while (i < K.length - 1 && L[i] < q) i++; const f = (q - L[i - 1]) / (L[i] - L[i - 1]), p0 = K[Math.max(0, i - 2)], p1 = K[i - 1], p2 = K[i], p3 = K[Math.min(K.length - 1, i + 1)];
       for (let k = 0; k < 3; k++) { const m1 = i > 1 ? (p2[k] - p0[k]) / 2 : k ? 0 : p2[k] - p1[k], m2 = i < K.length - 1 ? (p3[k] - p1[k]) / 2 : p2[k] - p1[k], f2 = f * f, f3 = f2 * f; o[k] = (2 * f3 - 3 * f2 + 1) * p1[k] + (f3 - 2 * f2 + f) * m1 + (3 * f2 - 2 * f3) * p2[k] + (f3 - f2) * m2; } return o; };
-    // the skin with the widest nose on it: hair never goes into a nostril
+    // (the skin with the widest nose on it: hair never goes into a nostril)
     const skin = (x, y) => { let z = faceZ(fk, x, y); const n = _fz.n.slice(); if (y > 0.13) for (let q = 0; q < 3; q++) z = Math.max(z, faceDetail(fk, q, x, y, _fz.p[2])); return [z, n]; };
-    for (let i = -NT; i <= NT; i++) {
-      const a0 = Math.abs(i) / NT, sg = i < 0 ? -1 : 1;
-      for (let j = 0; j <= NV; j++) {                                // from the tips on the lip (v -1) up to the roots under the nose
-        const v = 2 * j / NV - 1, a = Math.min(1, a0 + 0.075 * (1 - v) * sm01(a0 / 0.25) * (1 - a0));      // (each hair runs out as it runs down)
-        const c = at(a), c0 = at(Math.max(0, a - 0.02)), c1 = at(Math.min(1, a + 0.02)), tx = c1[0] - c0[0], ty = c1[1] - c0[1], tl = Math.hypot(tx, ty) || 1;
-        const x = Math.max(0, c[0] - ty / tl * c[2] * v), y = c[1] + tx / tl * c[2] * v, [z, n] = skin(sg * x, y);
-        const body = v > -0.3 ? sm01((1 - v) / 1.35) : Math.sqrt(1 - Math.pow((-v - 0.3) / 0.78, 2));
-        const h = j === NV ? -0.0015 : M.th * body * (0.66 + 0.34 * sm01(a / 0.14)) * (1 - 0.72 * sm01((a - 0.42) / 0.40)) * (1 + 0.10 * vnoise(a0 * 9 + sg, seed));
-        P.push(sg * x + n[0] * h, y + n[1] * h * 0.4, z + n[2] * h);
-        E.push(Math.max(j === 0 ? 0.92 : j === 1 ? 0.30 : j === NV ? 0.95 : 0, sm01((a - 0.80) / 0.20)));
-      }
+    // along the strip (a, 0 the middle .. 1 its end) and across it (v, 1 under the nose .. -1 at the lip), h thick over the skin
+    const spot = (sg, a, v, h) => { const c = at(a), c0 = at(Math.max(0, a - 0.02)), c1 = at(Math.min(1, a + 0.02)), tx = c1[0] - c0[0], ty = c1[1] - c0[1], tl = Math.hypot(tx, ty) || 1, x = Math.max(0, c[0] - ty / tl * c[2] * v), y = c[1] + tx / tl * c[2] * v, [z, n] = skin(sg * x, y); return [[(sg * x + n[0] * h) * HM[0], (y + n[1] * h * 0.4) * HM[1], (z + n[2] * h) * HM[2]], hairUnit(n[0] / HM[0], n[1] / HM[1], n[2] / HM[2])]; };
+    const NT = far ? 5 : 8, NV = far ? 2 : 4, R = NV + 1, base = Y.P.length / 3, G = []; for (let i = -NT; i <= NT; i++) for (let j = 0; j < R; j++) { const v = 1 - 2 * j / NV, a = Math.abs(i) / NT; G.push(spot(i < 0 ? -1 : 1, Math.min(1, a + 0.06 * (1 - v) * sm01(a / 0.25) * (1 - a)) * (far ? 0.92 : 1), v * (far ? 0.8 : 1), 0.0022 + M.th * 0.42 * Math.sin(Math.PI * cl01(0.12 + 0.76 * j / NV)) * (1 - 0.72 * sm01((a - 0.42) / 0.40)))); }
+    for (let i = 0; i <= 2 * NT; i++) for (let j = 0; j < R; j++) { const k = i * R + j, a = Math.abs(i - NT) / NT, e = far ? (M.n ? 0 : 0.4) : Math.max([0.90, 0.12, 0, 0.25, 0.92][j], sm01((a - 0.72) / 0.28), 0.35 * (1 - sm01(a / 0.10))), t = v3add(G[i * R + Math.min(NV, j + 1)][0], G[i * R + Math.max(0, j - 1)][0], -1), o = G[(i < NT ? Math.max(0, i - 1) : Math.min(2 * NT, i + 1)) * R + j][0]; Y.put(G[k][0], G[k][1], i * 0.10 - 0.3, j * 0.035, M.n ? 0.2 : 0, 1 - (1 - thin) * (1 - e), v3add(t, v3add(o, G[k][0], -1), 0.5), CROPPED); }
+    hairMesh(Y, base, 2 * NT + 1, R, far ? null : [2, 2]); if (far) return;
+    for (let i = 0; i < 2 * M.n; i++) {
+      const sg = i & 1 ? 1 : -1, a0 = 0.02 + 0.90 * Math.pow(((i >> 1) + dice(0, 1)) / M.n, 0.9), v0 = dice(-0.1, 0.95), run = lerpN(0.16, 0.10, a0) * dice(0.8, 1.4) * (len < 0.13 ? 1.4 : 1), v1 = Math.max(-1.12, v0 - dice(0.9, 1.7)), pts = [], o = { w: dice(0.0035, 0.0065), thin: 0.12, root: 0.2, deep: 0.28, deepTip: dice(0, 0.2), tip: 0.35, thinTip: 0.9, u: dice(0, 1), v0: dice(0, 0.4), roll: dice(-0.5, 0.5), edge: [0.6, 0.6] };
+      const th = M.th * (0.55 + 0.45 * sm01(a0 / 0.12)) * (1 - 0.68 * sm01((a0 - 0.42) / 0.4)) * dice(0.7, 1.15);
+      for (let q = 0; q <= 4; q++) { const s = q / 4, [p, n] = spot(sg, Math.min(1, a0 + run * s), lerpN(v0, v1, Math.pow(s, 1.2)), 0.001 + th * sm01(s * 2.2) * (1 - 0.35 * s)); pts.push(lockAt(o, p, n, s)); }
+      hairLock(Y, pts, o);
     }
-    const C = NV + 1;
-    for (let i = 0; i < 2 * NT; i++) for (let j = 0; j < NV; j++) { const a = i * C + j, b = a + C; I.push(a, b, b + 1, a, b + 1, a + 1); }
-    return hairPart(P, I, (i) => ((i / C) | 0) & 1, (i) => E[i]);
   }
-  function beardGeometry(style, form) {
+  function beardGeometry(style, form, far) {
     const fk = HEAD_FORMS[form] ? form : "m", st = BEARDS[style] || style === "longstache" ? style : "moustache";
-    return shared("beard|" + st + "|" + fk, function () {
-      const F = HEAD_FORMS[fk], S = BEARDS[st], parts = [], seed = st.length * 7 + fk.charCodeAt(0);
-      if (S) parts.push(beardJaw(F, S, seed));
-      parts.push(beardLip(F, MOUSTACHES[S ? S.lip : st === "longstache" ? "long" : "plain"], seed));
-      return mergeGeos(parts);
+    return shared("beard|" + st + "|" + fk + (far ? "|far" : ""), function () {
+      const F = HEAD_FORMS[fk], S = BEARDS[st], seed = st.length * 7 + fk.charCodeAt(0), Y = hairYarn(), dice = hairDice(seed);
+      if (S) { const K = beardSkin(F, S, seed); beardGrowth(Y, K, S, far); if (S.n && !far) beardLocks(Y, K, S, dice); }
+      beardLip(Y, F, MOUSTACHES[S ? S.lip : st === "longstache" ? "long" : "plain"], S ? S.thin : 0.06, dice, far);
+      const g = Y.geo(); if (g._midIx) hairMid(g, g._midIx); return g;
     });
   }
-  // what a beard style is made of: the mesh (none for stubble) and the shade it lays on the skin
-  // (grey and fair hair shows hardly any)
-  const beardHas = (style) => !!style && style !== "stubble";
+  // (far: the growth and the lip alone, a closed shape that needs none of the hair's shader)
+  const beardLods = (style, form) => ({ near: beardGeometry(style, form), far: beardGeometry(style, form, true) });
+  /* A beard is not quite the colour of the hair over it: warmer where hair is
+     brown or fair, and it goes grey first (old: 0 .. 1) */
+  function beardTone(hex, old) {
+    const l = lumOf(hex), r = hex >> 16 & 255, b = hex & 255, warm = l > 0.08 && r > b * 1.25 ? 0.16 : 0; return mixHex(mixHex(hex, 0x7a3c1c, warm), 0x8e8983, l < 0.5 ? 0.45 * (old || 0) : 0);
+  }
+  // the shade a beard lays on the skin under it (grey and fair hair shows hardly any)
   const beardGrown = (style, hex) => (style && !/^(goatee|moustache|longstache)$/.test(style) && lumOf(hex) < 0.52 ? (style === "stubble" ? 1 : 2) : 0);
   const headShade = (R) => (R.shade | 0) + 8 * (R.grown | 0);
   /* ==== THE ANKLE ===========================================================
@@ -3155,46 +3156,34 @@
   function browTone(hair, skin) { const h = lumOf(hair) > 0.35 ? mixHex(hair, 0x2a1f16, 0.35) : hair; return mixHex(h, skin, 0.16); }     // (the skin shows between the hairs)
 
   /* ---- HAIR -------------------------------------------------------------
-     Owner 2026-09-28: "long hair looks terrible" — it was rounded boxes: a lid
-     on the crown, a plank down the back, two side slabs, a box fringe and a
-     box ponytail. Nothing grew from a scalp, there was no hairline, no
-     parting, and long hair was one solid slab that clipped the upper back.
-
-     WHAT HAIR IS NOW (every style is ONE merged, cached, indexed geometry per
-     (style, head size, tier) in the neck frame, one hair-colour material, no
-     vertex colours, no transparency — the pedinstance pooling contract):
-
-       · THE SCALP SHELL — a skull-hugging cap lofted in COLUMNS that start on
-         the parting (or a pole: the crown whorl, a ponytail tie, a bun) and
-         run to a real HAIRLINE: a curve on the skull that sits back off the
-         brow, recedes at the temples (men), drops to a sideburn in front of
-         the ear, arcs OVER the ear and falls to the nape behind it. The last
-         row dives just under the scalp, so the hairline is the clean line
-         where hair meets skin — no helmet rim, nothing coplanar with skin.
-         Across the columns the surface is ridged into LOCKS (rounded crowns,
-         narrow grooves) with a slight wave, so the geometry itself carries
-         the combing direction, and the parting is a groove where the two
-         halves meet. Thickness is per style (buzz 1 cm, afro 13 cm).
-       · LOCKS — tapered lofted tubes (a lens cross-section, 6 sides) laid over
-         the shell and then hanging under gravity from the widest point of the
-         head. A lock is SEATED on the skull (+ ears) so it can never go through
-         them, tucked behind the ear or over it, and pulled behind the yoke /
-         torso below the neck with enough slope to survive the head tilting
-         back 0.3 rad. Tips are staggered, taper to a point and flick.
-       · Ponytail / bun / pigtails gather INTO a tie or a coil: the shell's
-         pole sits on the tie, so every groove on the head runs to it.
-
-     Built at the adult unit head (face frame: skull centre (0, 0.30, 0), +z
-     the face) and scaled by S/0.60. `far` is a light tier (half the columns,
-     fewer and cruder locks) for rig.setHandLod(2) — see setHairLod.
-     HATS: the lead's headwear.js compresses a clone of this; everything that
-     hangs (pony tail, bun, pigtails, locs, long/bob curtains) is attached at
-     the back/sides BELOW the crown so it reads under a brim. */
+     Every cut is ONE merged, cached, indexed geometry per (style, head size,
+     tier) in the neck frame and one hair-colour material, so a crowd's hair
+     pools (pedinstance.js). It is hair because of what it is made of:
+       a CAP that grows out of the skin: sparse at the hairline, closed a
+       centimetre in, thin where clippers went (hairCap);
+       LOCKS rooted all over it, lying over one another the way the cut is
+       combed, and a few loose hairs that break the outline (combLock, sweepLock,
+       hairWisps);
+       a DRAPE for what hangs, off the parting, over the ears, behind the
+       shoulders (hairDrape), ROPES for locs, plaits, tails and buns (hairRope);
+     and what each of them shows is a strand map read by the pixel, lit along
+     the strands (world/materials.js hairMat): the map says where a hair is, the
+     record on each corner how thin it grows there, how deep in the hair it lies
+     and which way it is combed.
+     A new cut is one entry in HAIR_MAKE and its name here. Everything is asked
+     of the head it grows on (skullG by hairR, hairlineDir, earSpot): nothing
+     knows where the skin is.
+     Built at the adult unit head (face frame: skull centre (0, 0.30, 0), +z the
+     face) and scaled by S/0.60. Three tiers: near, its middle one (the same
+     corners, a third of the triangles: hairTier) and `far` (setHairLod), which
+     is a closed shape in the same colour and outline and needs none of the
+     hair's own shader (city/vehicles.js, entities/crowdgpu.js).
+     HATS press a clone of this down (headwear.js compressHair); what hangs is
+     attached below the crown, so it shows under a brim. */
   const HAIR_STYLES = {
-    // fringe: 1 full bangs, 2 a side-swept fringe off the parting
-    buzz: {}, short: {}, crop: {},
-    bob: { fringe: 1 }, long: { fringe: 2 }, pony: {}, bun: {}, pigtail: { fringe: 1 },
-    afro: {}, curly: {}, locs: {},
+    buzz: {}, short: {}, crop: {}, fade: {}, messy: {}, slick: {}, swept: {}, receding: {}, balding: {},
+    bob: {}, pixie: {}, long: {}, straight: {}, waves: {}, pony: {}, bun: {}, lowbun: {}, pigtail: {},
+    afro: {}, curly: {}, curls: {}, locs: {}, braids: {}, cornrows: {},
     ponylow: { under: 1 },            // (a ponytail under a hat: tied at the nape, headwear.js)
   };
 
@@ -3219,7 +3208,6 @@
   }
   function hairSkullSdf(x, y, z) { return skullG(_hairHead, x, y, z, 0) * 0.27; }
   // the ear (headGeometry's EARS, largest form, flared back rim included)
-// (HAIR_EAR: set by hairFor)
   const HAIR_EAR_M = 0.014;                       // clearance hair keeps off an ear
   // (and the neck under it: the hair of a nape lies in the hollow, it is not a ledge over it)
   const hairNeck = (x, z) => Math.hypot(x, (z + 0.014) / 0.94) / (_hairHead.neck ? _hairHead.neck[1] * 0.90 : 0.162) - 1;
@@ -3276,13 +3264,18 @@
   /* HAIRLINES: height of the hairline on the skull by |azimuth| (0 = the middle
      of the forehead, PI = the nape). The ear sits at |a| 1.52..1.83 up to
      y 0.38: every line goes to a sideburn in front of it, OVER it, and down
-     behind it. "m": temples recede (the M); "f": a rounded front. */
+     behind it (hairEdge). "m": temples recede (the M); "f": a rounded front. */
   const HAIRLINES = {
-    m: [[0, 0.478], [0.30, 0.481], [0.55, 0.489], [0.78, 0.478], [0.96, 0.440], [1.08, 0.390], [1.17, 0.322], [1.23, 0.262], [1.29, 0.236], [1.39, 0.236],
-        [1.45, 0.275], [1.54, 0.360], [1.70, 0.374], [1.86, 0.350], [1.97, 0.226], [2.15, 0.160], [2.50, 0.126], [Math.PI, 0.112]],
-    f: [[0, 0.484], [0.35, 0.480], [0.70, 0.457], [0.95, 0.420], [1.10, 0.376], [1.20, 0.330], [1.27, 0.280], [1.33, 0.262], [1.40, 0.266],
-        [1.46, 0.290], [1.54, 0.358], [1.70, 0.370], [1.86, 0.346], [1.97, 0.224], [2.15, 0.156], [2.50, 0.122], [Math.PI, 0.108]],
+    m: [[0, 0.478], [0.30, 0.481], [0.55, 0.489], [0.78, 0.478], [0.96, 0.440], [1.08, 0.390], [1.17, 0.322], [1.23, 0.262], [1.29, 0.236], [1.45, 0.232],
+        [1.95, 0.222], [2.05, 0.176], [2.20, 0.142], [2.50, 0.112], [Math.PI, 0.096]],
+    f: [[0, 0.484], [0.35, 0.480], [0.70, 0.457], [0.95, 0.420], [1.10, 0.376], [1.20, 0.330], [1.27, 0.280], [1.33, 0.258], [1.42, 0.250],
+        [1.94, 0.218], [2.05, 0.168], [2.20, 0.136], [2.50, 0.110], [Math.PI, 0.096]],
   };
+  // the same, led over the ear this head has: a finger's breadth of skin round it
+  function hairEdge(line, aa) {
+    const E = HAIR_EAR, y = hairKeys(HAIRLINES[line], aa), a0 = Math.atan2(E.x0, E.z1) - 0.035, a1 = Math.atan2(E.x0, E.z0) + 0.045, t = (aa - a0) / (a1 - a0) * 2 - 1;
+    return t <= -1 || t >= 1 ? y : Math.max(y, (E.y0 + E.y1) / 2 + ((E.y1 - E.y0) / 2 + 0.004) * Math.pow(1 - Math.pow(Math.abs(t), 2.6), 0.5));
+  }
   // the skull direction where the hairline crosses azimuth a
   function hairlineDir(a, yh) {
     // (halved until it is near and then drawn a line through: twenty halvings of a whole head, each with a walk to the
@@ -3295,353 +3288,277 @@
     return hairDir(a, fl < 0 && fh > 0 ? lo + (hi - lo) * fl / (fl - fh) : (lo + hi) / 2);
   }
 
-  // indexed part from flat arrays. strand(i) 0 / 1: which edge of its lock a
-  // vertex is on, alternating round the head — the shader draws the strands
-  // between them (world/materials.js, hairMat)
-  // `end` 0..1: how near the feathered end of it (the hairline, a lock's tip).
-  function hairPart(P, I, strand, end) {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(P), 3));
-    g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(P.length), 3));
-    g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(P.length / 3 * 2), 2));
-    g.setIndex(new THREE.BufferAttribute(new Uint16Array(I), 1));
-    bakeFx(finishGeo(g), 1.7);
-    const D = g.attributes.bodyFx.array;
-    for (let i = 0; i < D.length / 4; i++) { D[i * 4 + 1] = end ? Math.round(255 * end(i)) : 0; D[i * 4 + 2] = strand ? Math.round(255 * strand(i)) : 128; D[i * 4 + 3] = 128; }
-    return flatUV(g, 0.5, 0.5);
+  /* ---- THE LOOM ----------------------------------------------------------
+     A head of hair is laid out in METRES (HM: a grown head's units), a COMB at
+     a time: the lines hair runs in over the scalp, from a root (the parting, the
+     whorl, the tie of a tail) to the hairline and past it. On the comb lie
+       the CAP    the hair next to the skin, over the whole scalp, growing out of
+                  bare skin at its border
+       LOCKS      strips a finger wide and less, rooted all over it, one over the
+                  other, standing off it at their ends
+       WISPS      a few hairs each, on edge, that break the outline
+     All of it takes the normal of the whole head of hair, bent a little across
+     each lock, so it shades as one mass and not as so many ribbons. */
+  const HM = [0.284, 0.406, 0.353], HC = [0, HAIR_CY * 0.406, 0];
+  const hairDice = (seed) => { let s = (seed * 7919 + 101) % 2147483647; return (a, b) => { s = s * 16807 % 2147483647; return a + (b - a) * (s / 2147483647); }; };
+  const v3add = (a, b, k) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], v3x = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], v3dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], v3unit = (a) => hairUnit(a[0], a[1], a[2]), v3mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t], v3len = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  const STRAND = 1, CROPPED = 0.66, COIL = 0.33;
+  function hairYarn() {
+    const P = [], N = [], U = [], F = [], I = [], M = [], by = (v) => v < 0 ? 0 : v > 1 ? 255 : Math.round(v * 255);
+    return {
+      P, N, locks: 0,
+      // a corner: place and normal in metres, its place on the hair map, how deep in the hair, how thin it grows, the way it is combed, what grows
+      put: function (p, n, u, v, deep, thin, t, kind) {
+        let x = n[0] * HM[0], y = n[1] * HM[1], z = n[2] * HM[2], l = Math.sqrt(x * x + y * y + z * z) || 1; x /= l; y /= l; z /= l;
+        let tx = t[0] / HM[0], ty = t[1] / HM[1], tz = t[2] / HM[2]; const k = tx * x + ty * y + tz * z, a = 1 / Math.max(1 + y, 0.02), b = -x * z * a; tx -= x * k; ty -= y * k; tz -= z * k;
+        let q0 = tx * (1 - x * x * a) - ty * x + tz * b, q1 = tx * b - ty * z + tz * (1 - z * z * a); l = (Math.sqrt(q0 * q0 + q1 * q1) || 1) / kind; q0 /= l; q1 /= l;
+        P.push(p[0] / HM[0], p[1] / HM[1], p[2] / HM[2]); N.push(x, y, z); U.push(u, v); F.push(by(deep), by(thin), Math.max(0, Math.min(255, Math.round(127.5 + 127.5 * q0))), 128 + Math.round(63 * q1));
+        return P.length / 3 - 1;
+      },
+      quad: function (a, b, c, d) { I.push(a, b, c, b, d, c); },
+      // (and of the middle tier, which draws the same corners by a shorter list: hairMid)
+      quadM: function (a, b, c, d) { M.push(a, b, c, b, d, c); },
+      geo: function () {
+        const g = new THREE.BufferGeometry();
+        g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(N), 3)); g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(U), 2));
+        g.setAttribute("bodyFx", new THREE.BufferAttribute(new Uint8Array(F), 4, true)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(I), 1)); if (M.length) g._midIx = new THREE.BufferAttribute(new Uint16Array(M), 1); return g;
+      },
+    };
   }
+  // how far the bare skin is from the middle of the skull, by direction: felt out once a head, then read (to a fifth of a millimetre)
+  const SKIN_NA = 33, SKIN_NE = 34, SKIN_E0 = -1.22, HAIR_SKIN = new Map(); let _hairSkin = null;
+  function hairFeel() {
+    let t = HAIR_SKIN.get(_hairHead);
+    if (!t) {
+      HAIR_SKIN.set(_hairHead, t = new Float32Array(SKIN_NA * SKIN_NE));
+      for (let i = 0; i < SKIN_NA; i++) for (let k = 0; k < SKIN_NE; k++) t[i * SKIN_NE + k] = k === SKIN_NE - 1 && i ? t[k] : hairR(hairDir(i / (SKIN_NA - 1) * Math.PI, SKIN_E0 + (Math.PI / 2 - SKIN_E0) * k / (SKIN_NE - 1)), false);
+    }
+    return (_hairSkin = t);
+  }
+  function skinR(d) {
+    const a = Math.abs(Math.atan2(d[0], d[2])) / Math.PI * (SKIN_NA - 1), e = cl01((Math.asin(d[1] > 1 ? 1 : d[1] < -1 ? -1 : d[1]) - SKIN_E0) / (Math.PI / 2 - SKIN_E0)) * (SKIN_NE - 1);
+    const i = Math.min(SKIN_NA - 2, a | 0), k = Math.min(SKIN_NE - 2, e | 0), f = a - i, g = e - k, o = i * SKIN_NE + k, t = _hairSkin;
+    return (t[o] * (1 - g) + t[o + 1] * g) * (1 - f) + (t[o + SKIN_NE] * (1 - g) + t[o + SKIN_NE + 1] * g) * f;
+  }
+  // the way out of the head along d, and the place `off` metres over the skin there
+  const hairOut = (d) => hairUnit(d[0] / HM[0], d[1] / HM[1], d[2] / HM[2]);
+  function hairOver(d, off) { const r = skinR(d), n = hairOut(d); return [d[0] * r * HM[0] + n[0] * off, HC[1] + d[1] * r * HM[1] + n[1] * off, d[2] * r * HM[2] + n[2] * off]; }
+  // cropped hair and coils lie on one sheet drawn round the crown, 30 cm to the unit
+  function hairSheet(d, k) { const c = Math.max(-1, Math.min(1, d[1] * 0.94 - d[2] * 0.34)), a = Math.acos(c) * 0.096 / 0.30 * (k || 1), x = d[0], z = d[2] * 0.94 + d[1] * 0.34, l = Math.hypot(x, z) || 1; return [0.5 + x / l * a, 0.5 + z / l * a]; }
 
-  /* THE SHELL. o:
-       cols          columns round the head (multiple of `ridges`*4 reads best)
-       rows          v stations from the root (0) to the hairline (1)
-       aPart         azimuth where the two combing halves meet (the parting)
-       root(t, side) the scalp point a column starts from (t: 0 at the
-                     parting's front .. 1 at the back seam)
-       line          HAIRLINES key, or a function (|a|, a) -> height
-       T(d, a, v)    thickness over the skull along direction d
-       band          the hairline taper (share of v), bury = how far the
-                     last row dives under the scalp
-       partT/partV   thickness AT the parting and how fast it grows out of it
-       ridges/rAmp/wave  lock grooves across the columns
-       lump(d)       extra radial noise (afro) */
-  function hairShell(o) {
-    const rows = o.rows, R = rows.length, aP = o.aPart || 0, TAU = 2 * Math.PI;
+  /* THE COMB. o: root(t, side) where a line starts (t 0 at the front of the parting
+     .. 1 at the back of it), aPart its azimuth, line the HAIRLINES key or a
+     function, path(d) the way its line takes to d at the hairline (else the
+     shortest), span how far round the head there are lines at all, tied (lines may
+     cross over an ear: they are pulled to a tail), T(d, a)
+     how high the hair stands off the skin, rise metres it takes to get there from
+     the hairline, gap half the width of the parting, partW metres it takes to
+     rise beside it.
+     A line is a column, fraction 0 at its root .. 1 at the hairline, and on past it. */
+  // straight back over the head from d at the brow or the temple, as a comb pulled front to back goes: angle t round the
+  // axis through the ears, to where it meets the hairline again behind (0 there .. 1 at d)
+  function backLine(line, d) {
+    const x = d[0], c = Math.sqrt(1 - x * x), at = (t) => [x, c * Math.sin(t), c * Math.cos(t)], t1 = Math.atan2(d[1], d[2]); let t0 = 3.95;
+    while (t0 > 1.9) { const q = at(t0); if (hairY(q) > hairEdge(line, Math.abs(Math.atan2(q[0], q[2]))) + 0.002) break; t0 -= 0.02; }
+    return (v) => at(lerpN(t0, t1, v));
+  }
+  function hairComb(o) {
+    const rows = o.rows, R = rows.length, aP = o.aPart || 0, TAU = 2 * Math.PI, A = [];
     const low = _hairHead === HEAD_FORMS.f && !_hairKid ? 0.015 : 0;                                      // (a woman's starts a little lower on the brow)
-    const line = typeof o.line === "function" ? o.line : ((aa) => hairKeys(HAIRLINES[o.line], aa) - low * (1 - sm01((aa - 0.35) / 0.6)));
-    // columns: uniform round the head, plus extra ones where the hairline
-    // turns sharply round the front and back of each ear
-    const A = [];
-    for (let j = 0; j <= o.cols; j++) A.push(aP - Math.PI + TAU * j / o.cols);
-    const extra = o.far ? [1.47, 1.95] : [1.20, 1.26, 1.33, 1.39, 1.45, 1.52, 1.61, 1.88, 1.95, 2.04];
-    for (const e of extra) for (const sg of [-1, 1]) {
-      let a = sg * e;
-      while (a < aP - Math.PI) a += TAU;
-      while (a > aP + Math.PI) a -= TAU;
-      if (A.every((b) => Math.abs(b - a) > 0.03)) A.push(a);
+    const edge = typeof o.line === "function" ? o.line : ((aa) => hairEdge(o.line, aa) - low * (1 - sm01((aa - 0.35) / 0.6)));
+    // (far away it ends, all of it at once, where near by it is half grown)
+    const line = o.far ? (aa) => edge(aa) + (o.inset === 0 ? 0 : FEATHER(aa) * 0.45 / HM[1]) : o.ragged === 0 ? edge : (aa, a) => edge(aa, a) + (o.ragged || 0.007) * (vnoise(a * 7, 3) * 0.7 + vnoise(a * 19, 8) * 0.5) * (aa < 1.35 || aa > 2.0 ? 1 : 0);
+    const span = o.span || Math.PI; for (let j = 0; j <= o.cols; j++) A.push(aP + span * (2 * j / o.cols - 1));
+    // (where the border turns sharply round the ear it wants more of them)
+    for (const e of o.far ? [1.47, 1.95] : [1.22, 1.33, 1.44, 1.50, 1.56, 1.66, 1.80, 1.90, 1.95, 2.02]) for (const sg of [-1, 1]) {
+      let a = sg * e; while (a < aP - Math.PI) a += TAU; while (a > aP + Math.PI) a -= TAU;
+      if (Math.abs(a - aP) < span && A.every((b) => Math.abs(b - a) > 0.05)) A.push(a);
     }
     A.sort((x, y) => x - y);
-    const cols = A.length - 1;
-    // directions first (the sag pass needs every neighbour)
-    const D = [], AW = [];
+    const cols = A.length - 1, D = [], AZ = [], len = [];
     for (let j = 0; j <= cols; j++) {
-      const a = A[j], aw = Math.atan2(Math.sin(a), Math.cos(a));
-      const q = o.root(Math.abs(a - aP) / Math.PI, a < aP ? -1 : 1);
-      const d0 = hairUnit(q[0], q[1] - HAIR_CY, q[2]);
-      const d1 = hairlineDir(aw, line(Math.abs(aw), aw));
-      AW.push(aw);
-      // a column whose great arc would run ACROSS the ear (a pole at the back
-      // combing to a sideburn) is routed over the top of it instead: hair
-      // pulled back goes above the ear, never through it
-      let dm = null;
-      for (let k = 1; k < 12 && !dm && !o.tied; k++) {
-        const t = hairSlerp(d0, d1, k / 12), ta = Math.abs(Math.atan2(t[0], t[2]));
-        // (a column ending in FRONT of the ear passes over its front-top corner)
-        if (ta > 1.42 && ta < 1.98 && HAIR_CY + t[1] * 0.31 < 0.365) dm = hairDir(Math.abs(aw) < 1.52 ? Math.sign(aw) * 1.44 : Math.atan2(t[0], t[2]), 0.21);
-      }
-      if (dm) {
-        const l0 = Math.acos(Math.max(-1, Math.min(1, d0[0] * dm[0] + d0[1] * dm[1] + d0[2] * dm[2])));
-        const l1 = Math.acos(Math.max(-1, Math.min(1, dm[0] * d1[0] + dm[1] * d1[1] + dm[2] * d1[2])));
-        const vm = l0 / (l0 + l1 || 1);
-        for (let i = 0; i < R; i++) { const v = rows[i]; D.push(v < vm ? hairSlerp(d0, dm, v / vm) : hairSlerp(dm, d1, (v - vm) / (1 - vm))); }
-      } else for (let i = 0; i < R; i++) D.push(hairSlerp(d0, d1, rows[i]));
+      const a = A[j], aw = Math.atan2(Math.sin(a), Math.cos(a)), side = a < aP ? -1 : 1, q = o.root(Math.abs(a - aP) / Math.PI, side), d0 = hairUnit(q[0], q[1] - HAIR_CY, q[2]), d1 = hairlineDir(aw, line(Math.abs(aw), aw));
+      AZ.push(aw);
+      // (a line that would run ACROSS the ear is led over the top of it)
+      let dm = null, vm = 0;
+      for (let k = 1; k < 12 && !dm && !o.tied; k++) { const t = hairSlerp(d0, d1, k / 12), ta = Math.abs(Math.atan2(t[0], t[2])); if (ta > 1.42 && ta < 1.98 && HAIR_CY + t[1] * 0.31 < HAIR_EAR.y1 - 0.01) dm = hairDir(Math.abs(aw) < 1.52 ? Math.sign(aw) * 1.44 : Math.atan2(t[0], t[2]), Math.asin(cl01((HAIR_EAR.y1 + 0.005 - HAIR_CY) / 0.31))); }
+      const path = o.path && o.path(d1); if (path) dm = null;
+      if (dm) { const l0 = Math.acos(Math.max(-1, Math.min(1, v3dot(d0, dm)))), l1 = Math.acos(Math.max(-1, Math.min(1, v3dot(dm, d1)))); vm = l0 / (l0 + l1 || 1); }
+      let L = 0, was = null;
+      for (let i = 0; i < R; i++) { const v = rows[i], d = path ? path(v) : !dm ? hairSlerp(d0, d1, v) : v < vm ? hairSlerp(d0, dm, v / vm) : hairSlerp(dm, d1, (v - vm) / (1 - vm)); D.push(d); const p = hairOver(d, 0); if (was) L += v3len(p, was); was = p; }
+      len.push(L);
     }
-    const ang = (p, q) => Math.acos(Math.max(-1, Math.min(1, p[0] * q[0] + p[1] * q[1] + p[2] * q[2])));
-    const P = [], I = [], EB = [], DK = [];
-    for (let j = 0; j <= cols; j++) {
-      const aw = AW[j], s = (o.ridges || 0) * (A[j] - aP + Math.PI) / TAU;
-      // the thinning band is a DISTANCE on the scalp, not a share of the
-      // column: a long column (crown -> sideburn) must not thin its whole
-      // sideburn away
-      let arc = 0;
-      for (let i = 1; i < R; i++) arc += ang(D[j * R + i - 1], D[j * R + i]);
-      // (o.band rad: hair leaves the skin along the skin and gathers its
-      // thickness over a couple of centimetres; at a centimetre it stood up off
-      // the forehead in a wall, the rim of a swimming cap)
-      const band = Math.min(0.6, o.band / Math.max(0.3, arc));
+    const C = { A, AZ, D, R, rows, cols, len, aP, T: o.T, rise: o.rise || 0.03, gap: o.gap || 0, reach: o.reach || 1, span };
+    const partW = o.partW || 0.007;
+    // how much of a parting there is at azimuth a: it runs out toward the crown
+    C.part = (a) => { if (!C.gap) return 0; let x = Math.abs(a - aP); if (x > Math.PI) x = TAU - x; return 1 - sm01((x / Math.PI - C.reach * 0.50) / (C.reach * 0.45)); };
+    // the share of its height hair has reached e metres in from its border, w metres from a parting (k: how much of one)
+    C.up = (e, w, k) => sm01(0.10 + 0.90 * e / C.rise) * (k ? 1 - 0.92 * k * Math.exp(-w / partW) : 1);
+    C.at = (a) => { let x = (a - aP + Math.PI) / TAU; x = aP - Math.PI + (x - Math.floor(x)) * TAU; let lo = 0, hi = cols; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (A[m] <= x) lo = m; else hi = m; } return lo + (x - A[lo]) / (A[hi] - A[lo] || 1); };
+    C.dir = (c, v) => {
+      const j = Math.max(0, Math.min(cols - 1, Math.floor(c))), f = c - j; let i = 0; while (i < R - 2 && rows[i + 1] <= v) i++; const g = (v - rows[i]) / (rows[i + 1] - rows[i]);
+      const one = (q) => g <= 1 ? v3unit(v3mix(D[q * R + i], D[q * R + i + 1], g)) : hairSlerp(D[q * R + i], D[q * R + i + 1], g);
+      return f < 1e-4 ? one(j) : v3unit(v3mix(one(j), one(j + 1), f));
+    };
+    C.long = (c) => { const j = Math.max(0, Math.min(cols - 1, Math.floor(c))); return lerpN(len[j], len[j + 1], c - j); };
+    // (the net is flat between its corners and the skull is not: what it dips there it is lifted)
+    const sag = C.sag = new Float32Array(D.length), skin = D.map((d) => hairOver(d, 0));
+    const dip = (a, b, k) => { const p = skin[a], q = skin[b], x = (p[0] + q[0]) / 2 / HM[0], y = ((p[1] + q[1]) / 2 - HC[1]) / HM[1], z = (p[2] + q[2]) / 2 / HM[2], l = Math.sqrt(x * x + y * y + z * z) || 1, h = (skinR([x / l, y / l, z / l]) - l) * 0.34 * k; if (h > sag[a]) sag[a] = h; if (h > sag[b]) sag[b] = h; };
+    for (let j = 0; j <= cols; j++) for (let i = 0; i < R; i++) { const a = j * R + i; if (i + 1 < R) dip(a, a + 1, 1); if (j < cols) { dip(a, a + R, 1); if (i + 1 < R) dip(a, a + R + 1, 0.8); } }
+    // the normal of the whole head of hair: of the surface its height makes
+    const Q = [], M = C.M = []; for (let j = 0; j <= cols; j++) for (let i = 0; i < R; i++) { const d = D[j * R + i], L = len[j]; Q.push(hairOver(d, o.T(d, AZ[j]) * C.up((1 - rows[i]) * L))); }
+    for (let j = 0; j <= cols; j++) for (let i = 0; i < R; i++) {
+      const d = D[j * R + i], out = hairOut(d), jm = j ? j - 1 : o.span ? 0 : cols - 1, jp = j < cols ? j + 1 : o.span ? cols : 1, im = Math.max(0, i - 1), ip = Math.min(R - 1, i + 1), a = v3add(Q[jp * R + i], Q[jm * R + i], -1), b = v3add(Q[j * R + ip], Q[j * R + im], -1); let n = v3x(a, b); const l = Math.sqrt(v3dot(n, n));
+      if (l < 1e-9 || i === 0) { M.push(out); continue; } n = [n[0] / l, n[1] / l, n[2] / l]; if (v3dot(n, out) < 0) n = [-n[0], -n[1], -n[2]];
+      M.push(v3unit(v3mix(out, n, 0.65)));
+    }
+    C.nor = (c, v) => { const j = Math.max(0, Math.min(cols - 1, Math.floor(c))), f = c - j; v = Math.min(1, Math.max(0, v)); let i = 0; while (i < R - 2 && rows[i + 1] <= v) i++; const g = (v - rows[i]) / (rows[i + 1] - rows[i]); return v3unit(v3mix(v3mix(M[j * R + i], M[j * R + i + 1], g), v3mix(M[(j + 1) * R + i], M[(j + 1) * R + i + 1], g), f)); };
+    return C;
+  }
+  /* THE CAP. o: lie the share of the hair's height it lies at, mid as hairMesh has it, feather(a) the
+     metres over which it grows out of the skin, thin(d, a, e) how thin it is cut
+     besides, deep, kind, scale (coils drawn larger than they are: curls); far: no
+     feather, a closed shape. Its hairs run along the
+     comb; coils run nowhere, and lie on the sheet round the crown. */
+  function hairCap(Y, C, o) {
+    const R = C.R, rows = C.rows, base = Y.P.length / 3, kind = o.kind || CROPPED, un = kind === COIL ? 0.30 : 0.06, uv = kind === COIL ? 0.30 : 0.25;
+    let u = 0, way = 1;
+    for (let j = 0; j <= C.cols; j++) {
+      const L = C.len[j], aw = C.AZ[j], fe = o.feather ? o.feather(Math.abs(aw)) : 0.012, part = C.part(C.A[j]);
+      if (j) { const w = v3len(hairOver(C.D[j * R + (R * 0.6 | 0)], 0), hairOver(C.D[(j - 1) * R + (R * 0.6 | 0)], 0)) / un; if (u + way * w > 1.5 || u + way * w < -0.5) way = -way; u += way * w; }
       for (let i = 0; i < R; i++) {
-        const v = rows[i], d = D[j * R + i];
-        // `round` (afro): the mass rises off the hairline like a quarter circle
-        const eb = cl01((1 - v) / band);
-        EB.push(o.round || o.fray === 0 ? 0 : sm01(1 - eb / (o.fray || 0.34)));                               // (feathered only where it still lies on the skin: further up the skull is not behind it)
-        const out = o.round ? Math.sqrt(1 - (1 - eb) * (1 - eb)) : sm01(eb);
-        const grow = o.partT != null ? lerpN(o.partT, 1, sm01(v / (o.partV || 0.1))) : 1;
-        // the hair thins over `band` toward the hairline and only the very last
-        // station dives under the scalp: the visible edge IS the hairline
-        let off = o.T(d, aw, v) * out * grow - (o.bury || 0.012) * sm01((v - 0.93) / 0.07);
-        if (o.ridges) {
-          const prof = Math.sqrt(Math.abs(Math.sin(Math.PI * (s + (o.wave || 0) * Math.sin(v * 7.0)))));
-          // grooves fade out WITH the thickness, so the hairline never breaks
-          // into bare notches (a groove can't dig below the scalp)
-          off += (o.rAmp || 0.006) * sm01(v / 0.22) * out * (prof - 0.62);
-        }
-        if (o.lump) { const q = o.lump(d); off += q * out; if (o.dark) DK[j * R + i] = cl01(-q * o.dark) * out; }
-        // SAG: a flat triangle between two stations cuts inside the curve they
-        // sit on — lift each station by the chord sag to its widest neighbour
-        let h = 0;
-        if (j > 0) h = Math.max(h, ang(d, D[(j - 1) * R + i]));
-        if (j < cols) h = Math.max(h, ang(d, D[(j + 1) * R + i]));
-        if (i > 0) h = Math.max(h, ang(d, D[j * R + i - 1])); else if (o.far) h = -9;          // (no peak on the crown)
-        if (i < R - 1) h = Math.max(h, ang(d, D[j * R + i + 1]));
-        // (the quad diagonals are chords too)
-        if (j < cols && i > 0) h = Math.max(h, 0.8 * ang(d, D[(j + 1) * R + i - 1]));
-        if (j > 0 && i < R - 1) h = Math.max(h, 0.8 * ang(d, D[(j - 1) * R + i + 1]));
-        off += (h < -1 ? 0.004 : 0.10 * h * h + (o.far ? 0.007 : 0.0025)) * (0.3 + 0.7 * out);
-        const r = hairR(d, false) + off;
-        P.push(d[0] * r, HAIR_CY + d[1] * r, d[2] * r);
+        const v = rows[i], d = C.D[j * R + i], e = (1 - v) * L, T = C.T(d, aw), up = C.up(e, v * L, part), s = kind === COIL ? hairSheet(d, o.scale) : [u, v * L / uv];
+        const dn = C.D[j * R + Math.min(R - 1, i + 1)], dp = C.D[j * R + Math.max(0, i - 1)];
+        let thin = o.far ? 0 : Math.pow(1 - cl01(e / fe), 1.35); if (o.thin) thin = 1 - (1 - thin) * (1 - o.thin(d, aw, e));
+        if (i === 0) thin = Math.max(thin, 0.96 * part);
+        let p = hairOver(d, o.far && e < 0.002 ? -0.002 : Math.max(0.0006, T * up * (o.lie || 0.6)) + (o.lump ? o.lump(d) * up : 0) + C.sag[j * R + i] + 0.0004 + (o.off || 0));
+        if (part && i === 0 && j > 0 && j < C.cols) p = v3add(p, v3unit(v3add(hairOver(C.D[j * R + 1], 0), hairOver(d, 0), -1)), C.gap * part);
+        Y.put(p, C.M[j * R + i], s[0], s[1], (o.deep || 0) * (0.4 + 0.6 * up), thin, v3add(hairOver(dn, 0), hairOver(dp, 0), -1), typeof kind === "function" ? kind(d, aw, e) : kind);
       }
     }
-    // winding: outward — every quad votes (columns can pinch to a pole or a
-    // parting, so no single quad is trusted)
-    let vote = 0;
-    for (let j = 0; j < cols; j++) for (let i = 0; i < R - 1; i++) {
-      const pa = (j * R + i) * 3, pb = ((j + 1) * R + i) * 3, pc = (j * R + i + 1) * 3;
-      const ux = P[pb] - P[pa], uy = P[pb + 1] - P[pa + 1], uz = P[pb + 2] - P[pa + 2];
-      const wx = P[pc] - P[pa], wy = P[pc + 1] - P[pa + 1], wz = P[pc + 2] - P[pa + 2];
-      vote += (uy * wz - uz * wy) * P[pa] + (uz * wx - ux * wz) * (P[pa + 1] - HAIR_CY) + (ux * wy - uy * wx) * P[pa + 2];
-    }
-    const flip = vote < 0;
-    for (let j = 0; j < cols; j++) for (let i = 0; i < R - 1; i++) {
-      const a = j * R + i, b = (j + 1) * R + i, c = a + 1, d = b + 1;
-      if (flip) I.push(a, c, b, b, c, d); else I.push(a, b, c, b, d, c);
-    }
-    const g = hairPart(P, I, (i) => { const c = (i / R) | 0, q = 0.35 * hairHash(c, 7); return c & 1 ? 1 - q : q; }, o.far ? null : (i) => EB[i]);
-    if (o.dark && !o.far) { const D = g.attributes.bodyFx.array; for (let i = 0; i < DK.length; i++) D[i * 4] = Math.min(255, D[i * 4] + 255 * DK[i]); }      // (it is dark between two curls)
-    if (o.frizz) { const D = g.attributes.bodyFx.array; for (let i = 3; i < D.length; i += 4) D[i] = 191; }                             // (curls, not combed strands: world/materials.js)
-    // A PARTING IS A LINE, NOT A DITCH: on a grown head the two halves meet at
-    // full height and the scalp between them is a shade. Thinned to
-    // half at the line, it was a V cut into the top of every side parting.
-    if (o.partT > 0.8 && !o.far) { const D = g.attributes.bodyFx.array; for (let j = 0; j <= cols; j++) D[j * R * 4] = Math.max(D[j * R * 4], 84); }
-    return g;
+    hairMesh(Y, base, C.cols + 1, R, o.mid);
   }
-
-  // where hanging hair must stay behind the yoke/torso: tuned so the head can
-  // tilt back 0.3 rad (animChar's "look up") without the hair entering the back
-  function hairBackZ(y) { return -0.308 + 0.06 * Math.min(0, y - 0.05); }
-
-  /* SEAT a point on the head: above the skull's middle it goes out RADIALLY
-     from the skull centre to `off` over the skull + ears; below, it HANGS —
-     horizontally out to the widest the head has been anywhere above it at
-     that azimuth, which is exactly how hair falls off a head. */
-  function hairSeat(a, y, off, halfW) {
-    // a wide lock must clear the head across its whole width, not just its middle
-    const da = halfW ? halfW / 0.31 : 0, as = da ? [a - da, a - da / 2, a, a + da / 2, a + da] : [a];
-    if (y >= HAIR_CY) {
-      const dy = Math.min(0.305, y - HAIR_CY), h = Math.sqrt(Math.max(1e-6, 0.31 * 0.31 - dy * dy));
-      const d = hairUnit(Math.sin(a) * h, dy, Math.cos(a) * h);
-      let r = 0;
-      for (const b of as) r = Math.max(r, hairR(hairUnit(Math.sin(b) * h, dy, Math.cos(b) * h), true));
-      r += off;
-      return [d[0] * r, HAIR_CY + d[1] * r, d[2] * r];
-    }
-    let rho = 0;
-    for (const b of as) for (let k = 0; k <= 5; k++) rho = Math.max(rho, hairRho(b, lerpN(y, HAIR_CY, k / 5)));
-    rho += off;
-    return [Math.sin(a) * rho, y, Math.cos(a) * rho];
+  // every s-th of n corners, and the last
+  const hairSteps = (n, s) => { const o = []; for (let i = 0; i < n; i += s) o.push(i); if (o[o.length - 1] !== n - 1) o.push(n - 1); return o; };
+  // a net of n columns of R corners each, wound to face out of the head. mid: every how many [columns, rows] the middle tier has of it (null: none)
+  function hairMesh(Y, base, n, R, mid) {
+    const P = Y.P, N = Y.N; let vote = 0;
+    const tri = (a, b, c) => { const A = a * 3, B = b * 3, D = c * 3, ux = P[B] - P[A], uy = P[B + 1] - P[A + 1], uz = P[B + 2] - P[A + 2], wx = P[D] - P[A], wy = P[D + 1] - P[A + 1], wz = P[D + 2] - P[A + 2]; return (uy * wz - uz * wy) * N[A] + (uz * wx - ux * wz) * N[A + 1] + (ux * wy - uy * wx) * N[A + 2]; };
+    for (let j = 0; j + 1 < n; j++) for (let i = 0; i + 1 < R; i++) { const a = base + j * R + i; vote += tri(a, a + R, a + 1); }
+    for (let j = 0; j + 1 < n; j++) for (let i = 0; i + 1 < R; i++) { const a = base + j * R + i; if (vote > 0) Y.quad(a, a + R, a + 1, a + R + 1); else Y.quad(a, a + 1, a + R, a + R + 1); }
+    if (mid === null) return; const J = hairSteps(n, mid ? mid[0] : 1), K = hairSteps(R, mid ? mid[1] : 2);
+    for (let j = 0; j + 1 < J.length; j++) for (let i = 0; i + 1 < K.length; i++) { const a = base + J[j] * R + K[i], b = base + J[j + 1] * R + K[i], c = base + J[j] * R + K[i + 1], d = base + J[j + 1] * R + K[i + 1]; if (vote > 0) Y.quadM(a, b, c, d); else Y.quadM(a, c, b, d); }
   }
-
-  /* A LOCK: control stations [a, y] (azimuth, height) -> a Catmull-Rom path,
-     seated on the head, pulled behind the back when `back`, then lofted as a
-     tapered lens-section tube with a pointed tip. o:
-       n, seg   stations along / sides around
-       w, t     full width / thickness; wRoot, wTip share of w at the ends
-       off      how far the lock's centre rides over the scalp (above the shell)
-       back     keep it behind the yoke/torso below the neck
-       flick    radial flick of the tip (+ out, - curls under)
-       wave     lateral wave amplitude; ph its phase */
-  function hairLock(ctrl, o) {
-    const n = o.n || 9, seg = o.seg || 6, S = [];
-    const cr = (p0, p1, p2, p3, t) => {
-      const t2 = t * t, t3 = t2 * t;
-      return 0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
-    };
-    const m = ctrl.length - 1;
+  /* A LOCK along pts, [{p, n, w, deep, thin}] in metres. o: round how far its
+     normal turns to its edges, edge how thin the two of them are, roll (radians:
+     0 lies on the head, PI / 2 stands on edge), u where on the map it is cut
+     from, kind; mid: a third corner across, raised by `bulge` of its breadth */
+  function hairLock(Y, pts, o) {
+    const n = pts.length, base = Y.P.length / 3, wide = o.mid ? 3 : 2, kind = o.kind || STRAND, un = kind === COIL ? 0.30 : 0.06, uv = kind === COIL ? 0.30 : 0.25, edge = o.edge || [0.5, 0.5], rnd = o.round == null ? 0.4 : o.round; let v = o.v0 || 0;
     for (let i = 0; i < n; i++) {
-      const u = i / (n - 1) * m, k = Math.min(m - 1, Math.floor(u)), t = u - k;
-      const c0 = ctrl[Math.max(0, k - 1)], c1 = ctrl[k], c2 = ctrl[k + 1], c3 = ctrl[Math.min(m, k + 2)];
-      S.push([cr(c0[0], c1[0], c2[0], c3[0], t), cr(c0[1], c1[1], c2[1], c3[1], t), i / (n - 1)]);
-    }
-    const tHalf = (o.t || 0.03) / 2;
-    const pts = S.map(function (st) {
-      const s = st[2];
-      const off = (typeof o.off === "function" ? o.off(s) : o.off) + (o.flick || 0) * sm01((s - 0.72) / 0.28);
-      const p = hairSeat(st[0], st[1], off, (o.w || 0.08) * 0.5);
-      if (o.back) {
-        const zl = hairBackZ(p[1]) - tHalf, w = sm01((HAIR_CY - p[1]) / 0.25);
-        if (p[2] > zl) p[2] = lerpN(p[2], zl, w);
+      const q = pts[i], a = pts[Math.max(0, i - 1)].p, b = pts[Math.min(n - 1, i + 1)].p, t = v3unit(v3add(b, a, -1)); if (i) v += v3len(q.p, pts[i - 1].p) / uv;
+      const m = v3unit(v3add(q.n, t, -v3dot(q.n, t) * 0.8)); let s = v3unit(v3x(m, t)); if (o.roll) { const c = Math.cos(o.roll), k = Math.sin(o.roll); s = [s[0] * c + m[0] * k, s[1] * c + m[1] * k, s[2] * c + m[2] * k]; }
+      for (let k = 0; k < wide; k++) {
+        const x = wide === 2 ? k * 2 - 1 : k - 1, p = v3add(q.p, s, x * q.w / 2);
+        Y.put(x || !o.bulge ? p : v3add(p, m, q.w * o.bulge), v3unit(v3add(m, s, x * rnd)), o.u + x * q.w / 2 / un, v, q.deep, x ? Math.max(q.thin, edge[x < 0 ? 0 : 1]) : q.thin, t, kind);
       }
-      return p;
-    });
-    return hairTube(pts, function (s) {
-      const wr = o.wRoot != null ? o.wRoot : 0.45, wt = o.wTip != null ? o.wTip : 0.12;
-      const f = s < 0.18 ? lerpN(wr, 1, sm01(s / 0.18)) : lerpN(1, wt, sm01((s - (o.tap || 0.45)) / (1 - (o.tap || 0.45))));
-      return [(o.w || 0.08) * f, (o.t || 0.03) * lerpN(f, 1, 0.35)];
-    }, seg, o.wave || 0, o.ph || 0, undefined, o.fray == null ? 0.74 : o.fray);
+    }
+    for (let i = 0; i + 1 < n; i++) for (let k = 0; k + 1 < wide; k++) { const a = base + i * wide + k; Y.quad(a, a + 1, a + wide, a + wide + 1); }
+    if (Y.locks++ % 2) return; const S = hairSteps(n, 2); for (let i = 0; i + 1 < S.length; i++) { const a = base + S[i] * wide, b = base + S[i + 1] * wide; Y.quadM(a, a + wide - 1, b, b + wide - 1); }
   }
-
-  /* TUBE: pts along a centreline, size(s) -> [width, thickness]; the section is
-     a lens whose width lies ACROSS the head (perpendicular to the path and to
-     the outward direction), so neighbouring locks overlap at their thin edges
-     and read apart. Closed with a point at each end. */
-  // tip: from this share of its length on the lock frays into strands (0: never)
-  function hairTube(pts, size, seg, wave, ph, upHint, tip) {
-    const n = pts.length, P = [], I = [], C = [];
-    for (let i = 0; i < n; i++) {
-      const p = pts[i], pa = pts[Math.max(0, i - 1)], pb = pts[Math.min(n - 1, i + 1)];
-      const tg = hairUnit(pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2]);
-      const out = upHint ? upHint(p, i / (n - 1)) : hairUnit(p[0], p[1] - Math.min(p[1], HAIR_CY), p[2]);
-      let sd = hairUnit(tg[1] * out[2] - tg[2] * out[1], tg[2] * out[0] - tg[0] * out[2], tg[0] * out[1] - tg[1] * out[0]);
-      const nr = [sd[1] * tg[2] - sd[2] * tg[1], sd[2] * tg[0] - sd[0] * tg[2], sd[0] * tg[1] - sd[1] * tg[0]];
-      const s = i / (n - 1), wz = size(s), wv = (wave || 0) * Math.sin(s * 9.0 + (ph || 0)) * sm01(s / 0.3);
-      const cx = p[0] + sd[0] * wv, cy = p[1] + sd[1] * wv, cz = p[2] + sd[2] * wv;
-      C.push([cx, cy, cz, tg]);
-      for (let k = 0; k < seg; k++) {
-        const f = 2 * Math.PI * k / seg, cw = Math.cos(f), sw = Math.sin(f);
-        const lens = sw * (0.55 + 0.45 * Math.abs(sw));   // a lens: thin edges, full middle
-        P.push(cx + sd[0] * wz[0] / 2 * cw + nr[0] * wz[1] / 2 * lens,
-               cy + sd[1] * wz[0] / 2 * cw + nr[1] * wz[1] / 2 * lens,
-               cz + sd[2] * wz[0] / 2 * cw + nr[2] * wz[1] / 2 * lens);
-      }
-    }
-    // end points
-    const e0 = C[0], e1 = C[n - 1], l0 = 0.012, l1 = 0.02;
-    const r0 = P.length / 3; P.push(e0[0] - e0[3][0] * l0, e0[1] - e0[3][1] * l0, e0[2] - e0[3][2] * l0);
-    const r1 = P.length / 3; P.push(e1[0] + e1[3][0] * l1, e1[1] + e1[3][1] * l1, e1[2] + e1[3][2] * l1);
-    // quads, each oriented away from its own ring centre (sections are convex)
-    const tri = (a, b, c, cc) => {
-      const ax = P[a * 3], ay = P[a * 3 + 1], az = P[a * 3 + 2];
-      const ux = P[b * 3] - ax, uy = P[b * 3 + 1] - ay, uz = P[b * 3 + 2] - az;
-      const vx = P[c * 3] - ax, vy = P[c * 3 + 1] - ay, vz = P[c * 3 + 2] - az;
-      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-      const gx = (ax + P[b * 3] + P[c * 3]) / 3 - cc[0], gy = (ay + P[b * 3 + 1] + P[c * 3 + 1]) / 3 - cc[1], gz = (az + P[b * 3 + 2] + P[c * 3 + 2]) / 3 - cc[2];
-      if (nx * gx + ny * gy + nz * gz < 0) I.push(a, c, b); else I.push(a, b, c);
-    };
-    for (let i = 0; i < n - 1; i++) {
-      const cc = [(C[i][0] + C[i + 1][0]) / 2, (C[i][1] + C[i + 1][1]) / 2, (C[i][2] + C[i + 1][2]) / 2];
-      for (let k = 0; k < seg; k++) {
-        const a = i * seg + k, b = i * seg + (k + 1) % seg, c = a + seg, d = b + seg;
-        tri(a, c, d, cc); tri(a, d, b, cc);
-      }
-    }
-    for (let k = 0; k < seg; k++) {
-      const a = k, b = (k + 1) % seg;
-      tri(r0, b, a, [e0[0] + e0[3][0] * 0.05, e0[1] + e0[3][1] * 0.05, e0[2] + e0[3][2] * 0.05]);
-      const a2 = (n - 1) * seg + k, b2 = (n - 1) * seg + (k + 1) % seg;
-      tri(r1, a2, b2, [e1[0] - e1[3][0] * 0.05, e1[1] - e1[3][1] * 0.05, e1[2] - e1[3][2] * 0.05]);
-    }
-    return hairPart(P, I, (i) => (i >= n * seg ? 0.5 : (i % seg) & 1), tip ? (i) => (i === r1 ? 1 : i === r0 ? 0 : sm01(((((i / seg) | 0) / (n - 1)) - tip) / (1 - tip))) : null);
+  // a smooth path through a few places: n points along a Catmull-Rom curve
+  function hairPath(K, n) {
+    const out = [], m = K.length - 1;
+    for (let i = 0; i < n; i++) { const u = i / (n - 1) * m, k = Math.min(m - 1, Math.floor(u)), t = u - k, a = K[Math.max(0, k - 1)], b = K[k], c = K[k + 1], d = K[Math.min(m, k + 2)], q = []; for (let e = 0; e < a.length; e++) q.push(0.5 * (2 * b[e] + (c[e] - a[e]) * t + (2 * a[e] - 5 * b[e] + 4 * c[e] - d[e]) * t * t + (3 * b[e] - a[e] - 3 * c[e] + d[e]) * t * t * t)); out.push(q); }
+    return out;
   }
-
-  // ---- shell presets ------------------------------------------------------
+  // how high hair stands: top / side / back / front mixed by direction
+  function hairT(top, side, back, front, d) {
+    const up = cl01(d[1] * 1.6 + 0.2), bk = cl01(-d[2] * 1.3), fr = cl01(d[2] * 1.4);
+    return lerpN(lerpN(lerpN(side, back, bk), front, fr), top, up);
+  }
   const HAIR_CROWN = [0.0, 0.60, -0.10];                    // the whorl, back of the crown
   const poleAt = (p) => () => p;
   // a parting from the front hairline (at x) back to the crown
   // (lift: so far above it that what falls to the brow has a way to go)
   function partRoot(x, line, reach, lift) {
     const aF = Math.atan2(x, 0.29), dF = hairlineDir(aF, hairKeys(HAIRLINES[line], Math.abs(aF)) + (lift || 0.004));
-    const rF = hairR(dF, false), F = [dF[0] * rF, HAIR_CY + dF[1] * rF, dF[2] * rF];
-    const B = [x * 0.35, 0.60, -0.08];
-    return { aPart: aF, root: (t) => { const u = Math.min(1, t / (reach || 0.6)); return [lerpN(F[0], B[0], u), lerpN(F[1], B[1], u), lerpN(F[2], B[2], u)]; } };
+    const rF = hairR(dF, false), F = [dF[0] * rF, HAIR_CY + dF[1] * rF, dF[2] * rF], B = [x * 0.35, 0.60, -0.08];
+    return { aPart: aF, reach, root: (t) => { const u = Math.min(1, t / reach); return [lerpN(F[0], B[0], u), lerpN(F[1], B[1], u), lerpN(F[2], B[2], u)]; } };
   }
-  // thickness helpers: top/side/back mix by direction
-  function hairT(top, side, back, front, d) {
-    const up = cl01(d[1] * 1.6 + 0.2), bk = cl01(-d[2] * 1.3), fr = cl01(d[2] * 1.4);
-    const around = lerpN(lerpN(side, back, bk), front != null ? front : side, fr);
-    return lerpN(around, top, up);
-  }
+  // how high on the head direction d comes out (face frame: 0 the chin .. 0.60 the crown)
+  const hairY = (d) => HAIR_CY + d[1] * skinR(d);
+  // 0 above the temples .. 1 at the ears and the nape: where clippers go
+  const hairLow = (d, y1, y0) => 1 - sm01((hairY(d) - (y0 || 0.30)) / ((y1 || 0.47) - (y0 || 0.30)));
+  // over how many metres hair comes up out of the skin, by azimuth: the brow, the temple, round the ear, the nape
+  const FEATHER = (aa) => aa < 1.0 ? 0.013 : aa < 1.45 ? 0.014 : aa < 2 ? 0.008 : 0.024;
+  const HAIR_ROWS = [0, 0.05, 0.12, 0.21, 0.31, 0.42, 0.53, 0.64, 0.74, 0.83, 0.90, 0.955, 1], HAIR_ROWS_FAR = [0, 0.18, 0.36, 0.54, 0.72, 0.89, 1];
 
-  /* HAIR THAT FALLS: one sheet, not planks. Its columns start along the parting,
-     run over the skull to the side of the head and from there hang straight down;
-     the first and the last frame the face, the middle ones fall behind. The sheet
-     is modelled into locks (grooves that wave), each ends in a point of its own,
-     and it has an inside, seen beside the neck. o:
-       n        columns a side        front  azimuth of the edge by the face
-       pr       {aPart, root}         tip(a) height it ends at, by azimuth
-       T(d)     thickness on the skull  hang  how far it stands off the head's widest
-       under    how much the ends turn in   locks  grooves a side   wave, back */
-  function hairFall(o) {
-    const N = o.n, R1 = o.far ? 4 : 9, R2 = o.far ? 3 : 8, R = R1 + R2, TOT = 2 * N + 3, col = [], turn = 0.17;
-    for (let j = 0; j < TOT; j++) {
-      const k = Math.max(0, Math.min(2 * N, j - 1)), sg = k <= N ? 1 : -1, u = k <= N ? k / N : (2 * N - k) / N, tuck = j === 0 || j === TOT - 1;
-      col.push({ sg, u, tuck, a: sg * lerpN(o.front, Math.PI, Math.pow(u, 0.92)) });
-    }
-    // how wide the head and its ears are under each column, evened out: hair lies over an ear, not round it
-    const w0 = col.map((c) => { let r = 0; for (let y = 0.16; y < 0.331; y += 0.034) r = Math.max(r, hairRho(c.a, y)); return r; });
-    const wide = w0.map((_, j) => { let s = 0, m = 0; for (let q = -3; q <= 3; q++) { const c = w0[Math.max(0, Math.min(TOT - 1, j + q))]; s += c; m = Math.max(m, c); } return lerpN(s / 7, m, 0.45); });
-    const P = [], I = [], E = [], Z = [], In = [];
-    for (let j = 0; j < TOT; j++) {
-      const c = col[j], q = o.pr.root(c.u, c.sg), d0 = hairUnit(q[0], q[1] - HAIR_CY, q[2]), dE = hairDir(c.a, 0.02), aa = Math.abs(c.a);
-      const s0 = o.locks * c.u + 0.21 * c.sg, edge = c.tuck ? 0 : lerpN(0.55, 1, sm01(c.u / 0.10)), id = Math.floor(s0) * 2 + (c.sg > 0 ? 1 : 0);
-      const pt = Math.pow(Math.abs(Math.sin(Math.PI * s0)), 0.7), tip = o.tip(aa) + (1 - pt) * o.point + 0.030 * o.locks / 7 * (hairHash(id, 5) - 0.5);
-      for (let i = 0; i < R; i++) {
-        let x, y, z, fall = 0;
-        const gr = (v) => o.groove * (Math.pow(Math.abs(Math.sin(Math.PI * (s0 + o.wave * Math.sin(v * 5.5 + id)))), 0.6) - 0.6);
-        if (i < R1) {
-          const v = i / R1, d = hairSlerp(d0, dE, v), rs = hairR(d, false), w = sm01((v - 0.35) / 0.65);
-          const grow = lerpN(o.partT, 1, sm01(v / 0.25));
-          let rr = lerpN(rs + o.T(d) * grow, wide[j] + o.hang, w) * 1 + gr(v) * sm01(v / 0.3) + 0.004;
-          if (c.tuck) rr = Math.min(rr, rs + 0.004); else rr = lerpN(rs + 0.010, rr, edge);
-          x = d[0] * rr; y = HAIR_CY + d[1] * rr; z = d[2] * rr;
-        } else {
-          const s = (i - R1 + 1) / R2; fall = s;
-          const y0 = HAIR_CY + 0.02 * wide[j] , yy = lerpN(y0, tip, i === R - 1 ? 1 : s * 0.985);
-          let rr = wide[j] + o.hang + gr(1 + s * 1.2) * (1 - 0.5 * s) - o.under * sm01((s - 0.45) / 0.55) + (o.flare || 0) * Math.sin(Math.PI * s);
-          if (c.tuck) rr -= o.hang + 0.026; else if (edge < 1) rr -= o.hang * 0.5 * (1 - edge);
-          rr -= 0.020 * (1 - pt) * sm01((s - 0.7) / 0.3);
-          const a = c.a + c.sg * (o.drift || 0) * s * (1 - c.u) + 0.035 * o.wave * 8 * Math.sin(s * 4 + id * 1.7) * s * (1 - c.u * c.u);
-          x = Math.sin(a) * rr; y = yy; z = Math.cos(a) * rr;
-          if (o.back) { const b = hairBackZ(y) - 0.020, m = sm01((0.24 - y) / 0.22) * sm01((aa - 1.35) / 0.95); if (z > b) z = lerpN(z, b, m); }
-        }
-        P.push(x, y, z); E.push(o.far ? 0 : i === R - 1 ? 1 : i === R - 2 ? 0.30 : 0); Z.push(j & 1);
-      }
-    }
-    const quad = (a, b, c, d, s) => { if (s > 0) I.push(a, b, d, a, d, c); else I.push(a, d, b, a, c, d); };      // (columns run clockwise seen from above)
-    for (let j = 0; j + 1 < TOT; j++) for (let i = 0; i + 1 < R; i++) quad(j * R + i, j * R + i + 1, (j + 1) * R + i, (j + 1) * R + i + 1, 1);
-    // the inside of it
-    const step = o.far ? 3 : 2, rows = o.far ? [R1 - 1, R - 1] : [R1 - 2, R1 + 1, R - 3, R - 1], b0 = P.length / 3; let nc = 0;
-    for (let j = 1; j < TOT - 1 + step - 1; j += step, nc++) for (const i of rows) {
-      const k = (Math.min(j, TOT - 2) * R + i) * 3, l = Math.hypot(P[k], P[k + 2]) || 1, f = 1 - 0.030 / l;
-      P.push(P[k] * f, P[k + 1] + (i === R - 1 ? 0.012 : 0), P[k + 2] * f); E.push(0); Z.push(nc & 1);
-    }
-    for (let j = 0; j + 1 < nc; j++) for (let i = 0; i + 1 < rows.length; i++) quad(b0 + j * rows.length + i, b0 + j * rows.length + i + 1, b0 + (j + 1) * rows.length + i, b0 + (j + 1) * rows.length + i + 1, -1);
-    return hairPart(P, I, (i) => Z[i], (i) => E[i]);
+  // what every lock has in common along its length q: it comes up through the hair it grows in strand by strand,
+  // deep at its root, and draws together and thins out to its end
+  function lockAt(o, p, n, q) {
+    const t = o.thin || 0, up = o.root == null ? 0.34 : o.root, tip = o.tip == null ? 0.35 : o.tip;
+    return { p, n, w: o.w * lerpN(1, tip, sm01((q - 0.4) / 0.6)) * lerpN(0.6, 1, sm01(q / 0.3)), deep: lerpN(o.deep == null ? 0.5 : o.deep, o.deepTip == null ? 0.05 : o.deepTip, sm01(q * 1.7)), thin: Math.max(lerpN(1, t, up ? sm01(q / up) : 1), lerpN(t, o.thinTip == null ? 0.9 : o.thinTip, sm01((q - 0.45) / 0.55))) };
   }
-  /* A TAIL: one bundle of hair along an axis, grooved into a few locks that turn
-     slowly round each other, drawn out to one point. r(s) its radius. */
-  function hairTail(axis, r, n, seg, lobes, far) {
-    const pts = sampleAxis(axis, n, 0, 1), P = [], I = [], Z = [];
-    let up = null;
-    for (let i = 0; i < n; i++) {
-      const p = pts[i], a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], tg = hairUnit(b[0] - a[0], b[1] - a[1], b[2] - a[2]), s = i / (n - 1);
-      if (!up) up = Math.abs(tg[0]) > 0.8 ? [0, 0, 1] : [1, 0, 0];
-      const dt = up[0] * tg[0] + up[1] * tg[1] + up[2] * tg[2], A = hairUnit(up[0] - tg[0] * dt, up[1] - tg[1] * dt, up[2] - tg[2] * dt), B = [tg[1] * A[2] - tg[2] * A[1], tg[2] * A[0] - tg[0] * A[2], tg[0] * A[1] - tg[1] * A[0]];
-      up = A;
-      for (let k = 0; k < seg; k++) {
-        const f = 2 * Math.PI * k / seg, g = r(s) * (1 + (far ? 0 : 0.20) * (Math.pow(Math.abs(Math.cos(lobes * f / 2 + s * 1.6)), 0.7) - 0.6) * sm01(s / 0.2)), x = Math.cos(f) * g, y = Math.sin(f) * g * 0.86;
-        P.push(p[0] + A[0] * x + B[0] * y, p[1] + A[1] * x + B[1] * y, p[2] + A[2] * x + B[2] * y); Z.push(k & 1);
-      }
+  // over the top of the ear, not through it
+  function hairOffEar(p) {
+    const E = HAIR_EAR, y = (p[1] / HM[1] - (E.y0 + E.y1) / 2) / ((E.y1 - E.y0) / 2 + 0.012), z = (p[2] / HM[2] - (E.z0 + E.z1) / 2) / ((E.z1 - E.z0) / 2 + 0.018), k = 1 - y * y - z * z;
+    if (k <= 0) return p; const x = (E.x0 + (E.x1 - E.x0 + 0.012) * Math.sqrt(k)) * HM[0], ax = Math.abs(p[0]);
+    return ax < x && ax > E.x0 * HM[0] * 0.8 ? [p[0] < 0 ? -x : x, p[1], p[2]] : p;
+  }
+  /* A lock that lies on the comb: rooted at azimuth a and fraction v of the line
+     there, `long` metres the way the hair runs (way -1: back toward the root).
+     from / to the share of the hair's height it rides at its root and its end,
+     lift metres its end stands off besides, sway metres it wanders sideways, turn
+     how far it leaves the comb (radians round the head), tip its breadth at the end. */
+  function combLock(Y, C, o) {
+    const K = o.k || 5, L = C.long(C.at(o.a)), way = o.way || 1, pts = [], ph = o.ph || 0, part = C.part(o.a);
+    for (let i = 0; i <= K; i++) {
+      const q = i / K, v = o.v + way * o.long * q / L, c = C.at(o.a + (o.turn || 0) * q), d = C.dir(c, v), az = Math.atan2(d[0], d[2]);
+      const off = C.T(d, az) * C.up(Math.max(0, (1 - v) * L), v * L, part) * lerpN(o.from == null ? 0.5 : o.from, o.to == null ? 1 : o.to, sm01(q * 1.6)) + (o.lift || 0) * q * q + 0.0012;
+      let p = hairOver(d, off); const n = C.nor(c, v);
+      if (o.sway) { const s = v3unit(v3x(n, v3add(hairOver(C.dir(c, v + way * 0.05), 0), hairOver(d, 0), -1))); p = v3add(p, s, o.sway * Math.sin(ph + q * (o.wave || 3)) * sm01(q * 2)); }
+      pts.push(lockAt(o, v > 0.9 ? hairOffEar(p) : p, n, q));
     }
-    for (let i = 0; i + 1 < n; i++) for (let k = 0; k < seg; k++) { const a = i * seg + k, b = i * seg + (k + 1) % seg; I.push(a, b, a + seg, b, b + seg, a + seg); }
-    return hairPart(P, I, (i) => Z[i], null);
+    hairLock(Y, pts, o);
+  }
+  /* A lock that is swept over the head from one direction to the next: dirs a few
+     directions out of the skull's middle, over how many metres off the skin at each. */
+  function sweepLock(Y, dirs, over, o) {
+    const K = o.k || 7, D = hairPath(dirs.map((d, i) => [d[0], d[1], d[2], over[i]]), K + 1), P = D.map((q) => hairOffEar(hairOver(v3unit(q), q[3]))), pts = [];
+    for (let i = 0; i <= K; i++) { const t = v3unit(v3add(P[Math.min(K, i + 1)], P[Math.max(0, i - 1)], -1)), out = hairOut(v3unit(D[i])); pts.push(lockAt(o, P[i], v3unit(v3add(out, t, -v3dot(out, t))), i / K)); }
+    hairLock(Y, pts, o);
+  }
+  // rings of locks rooted all over a comb: rings [v, how many round the head], each(a, v, d, ring) says what grows there (null: nothing).
+  // (each a little on edge: seen from the side it fills the outline instead of standing off it, a wire)
+  function hairRings(Y, C, rings, dice, each) {
+    rings.forEach((r, k) => { for (let i = 0; i < r[1]; i++) {
+      const a = C.aP + C.span * (Math.max(0, Math.min(1.9999, 2 * (i + (k % 2 ? 0.5 : 0) + dice(-0.35, 0.35)) / r[1])) - 1), v = Math.max(0.005, r[0] + dice(-0.05, 0.05)), d = C.dir(C.at(a), v), o = each(a, v, d, k), side = dice(0, 1) < 0.5;
+      if (o) combLock(Y, C, Object.assign({ a, v, u: dice(0, 1), v0: dice(0, 0.4), ph: dice(0, 6.28), edge: side ? [0.7, 0.15] : [0.15, 0.7], roll: dice(-0.45, 0.45) }, o));
+    } });
+  }
+  // a few hairs each that lie with no lock and break the outline
+  function hairWisps(Y, C, dice, n, o) {
+    for (let i = 0; i < n; i++) {
+      const a = C.aP + dice(-C.span, C.span), v = dice(o.v0 || 0.05, o.v1 || 0.8), d = C.dir(C.at(a), v); if (hairLow(d) > (o.low || 0.6)) continue;
+      combLock(Y, C, { a, v, way: o.way, long: dice(0.6, 1.2) * (o.long || 0.045), w: dice(0.004, 0.008), k: 4, tip: 0.5, from: 0.9, to: 1, lift: dice(0.2, 1) * (o.lift || 0.006), sway: dice(-0.006, 0.006), turn: dice(-0.25, 0.25), deep: 0.2, deepTip: 0, thin: 0.55, thinTip: 0.92, edge: [0.7, 0.7], roll: dice(-1.3, 1.3), u: dice(0, 1), v0: dice(0, 0.4), ph: dice(0, 6.28) });
+    }
+  }
+  // the fine short hair of a hairline, between two azimuths: way 1 it lies out over the skin, -1 it runs back into the rest
+  function babyHairs(Y, C, dice, n, a0, a1, way, long) {
+    for (let i = 0; i < n; i++) {
+      const a = lerpN(a0, a1, (i + dice(0, 1)) / n), L = C.long(C.at(a)); if (L < 0.02) continue;
+      combLock(Y, C, { a, v: 1 + (way > 0 ? dice(-0.014, -0.002) : dice(-0.004, 0.004)) / L, way, long: dice(0.5, 1.3) * (long || 0.012), w: dice(0.003, 0.007), k: 2, tip: 0.6, from: 1, to: 1, lift: dice(0, 0.0015), turn: dice(-0.10, 0.10), deep: 0, deepTip: 0, thin: 0.60, thinTip: 0.94, root: 0, edge: [0.85, 0.85], u: dice(0, 1), v0: dice(0, 0.4) });
+    }
+  }
+  /* The front of a head of hair that is combed off the forehead: locks that stand
+     up out of the hairline between two azimuths and go over. to(t, a) [azimuth,
+     elevation] where each ends, high(t) how far it stands off at its highest. */
+  function frontLocks(Y, dice, o) {
+    for (let i = 0; i < o.n; i++) {
+      const t = (i + dice(0, 1)) / o.n, a = lerpN(o.a0, o.a1, t), h = hairlineDir(a, hairEdge(o.line || "m", Math.abs(a)) + dice(0.004, 0.020)), e = o.to(t, a), to = hairDir(e[0] + dice(-0.1, 0.1), e[1] + dice(-0.06, 0.06)), mid = v3unit(v3add(v3mix(h, to, 0.42), [0, 1, 0], 0.10)), up = o.high(t);
+      sweepLock(Y, [h, mid, to], [0.0015, up * dice(0.85, 1.12), up * dice(0.95, 1.12)], { u: dice(0, 1), v0: dice(0, 0.4), w: dice(0.011, 0.017), k: 6, deep: 0.25, deepTip: 0.1, thin: 0.05, root: 0.12, roll: dice(-0.4, 0.4), edge: i & 1 ? [0.7, 0.15] : [0.15, 0.7] });
+    }
   }
   // curls: soft mounds a finger wide all over, a crease between each and the next
   function curlLump(n, r, h) {
@@ -3649,137 +3566,437 @@
     return (d) => { let m = 9, w = 1; for (const c of C) { const x = d[0] - c[0], y = d[1] - c[1], z = d[2] - c[2], e = (x * x + y * y + z * z) / (r * r); if (e < m) { m = e; w = c[3]; } } return h * (w * Math.sqrt(Math.max(0, 1.25 - m)) - 0.55); };
   }
 
-  function hairBuild(styleId, far) {
-    const st = HAIR_STYLES[styleId] ? styleId : "short";
-    const kid = _hairKid, parts = [];
-    const cols = (n) => far ? 20 : n;
-    // rows close where the head curves and where the hair thins out
-    const rowsCut = far ? [0, 0.18, 0.36, 0.54, 0.72, 0.89, 1] : [0, 0.10, 0.20, 0.30, 0.40, 0.49, 0.58, 0.67, 0.76, 0.84, 0.90, 0.95, 1];
-    const shell = (o) => parts.push(hairShell(Object.assign({ far, rows: rowsCut, ridges: 0 }, o, { ridges: far ? 0 : o.ridges || 0, cols: cols(o.cols) })));
-    const low = (d) => cl01(-d[1] * 2.2 + 0.35);                          // 0 on top .. 1 round the ears and the nape
-    if (st === "buzz") {
-      // shaved close: a shade on the scalp more than a shape
-      shell({ cols: 28, root: poleAt(HAIR_CROWN), line: "m", T: (d) => 0.0055 - 0.003 * low(d) + (far ? 0.004 : 0), band: 0.16, bury: 0.007, fray: 0 });
-    } else if (st === "short") {
-      // a side part: some height on top, falling away to the temples, close at the sides and the nape
-      const pr = partRoot(0.095, "m", 0.62, 0.050);
-      shell({ cols: 38, aPart: pr.aPart, root: pr.root, line: "m",
-        T: (d) => hairT(0.044, 0.018, 0.022, 0.026, d) * (1 - 0.62 * low(d)),
-        band: 0.30, bury: 0.010, partT: 0.86, partV: 0.10, ridges: 12, rAmp: 0.008, wave: 0.10, fray: 0.22 });
-    } else if (st === "crop") {
-      // textured, combed forward from the whorl to a short fringe
-      const tex = curlLump(90, 0.21, 0.010);
-      shell({ cols: 38, root: poleAt(HAIR_CROWN), line: (aa) => hairKeys(HAIRLINES.m, aa) - 0.020 * cl01(1 - aa / 0.8),
-        T: (d) => hairT(0.034, 0.012, 0.014, 0.020, d) * (1 - 0.66 * low(d)), band: 0.22, bury: 0.009, ridges: 15, rAmp: 0.009, wave: 0.22, fray: 0.22, lump: far ? null : (d) => tex(d) * (1 - low(d)) });
-    } else if (st === "afro") {
-      // round, set up and back on the head, tight curls all through it
-      const tex = curlLump(170, 0.165, 0.030);
-      const ball = (d) => {
-        const oy = HAIR_CY - 0.385, oz = 0.060, rx = 0.395, ry = 0.340, rz = 0.385;
-        const a = (d[0] / rx) ** 2 + (d[1] / ry) ** 2 + (d[2] / rz) ** 2, b = 2 * (oy * d[1] / (ry * ry) + oz * d[2] / (rz * rz)), c = (oy / ry) ** 2 + (oz / rz) ** 2 - 1;
-        return Math.max(0.026, (-b + Math.sqrt(Math.max(0, b * b - 4 * a * c))) / (2 * a) - hairR(d, false));
-      };
-      shell({ cols: 50, rows: far ? rowsCut : [0, 0.10, 0.20, 0.30, 0.40, 0.50, 0.60, 0.69, 0.78, 0.85, 0.91, 0.96, 1],
-        root: poleAt([0, 0.60, -0.04]), line: "f", T: ball, band: 0.50, round: true, frizz: true, dark: 6, bury: 0.014, lump: far ? null : tex });
-    } else if (st === "curly") {
-      const tex = curlLump(84, 0.235, 0.044);
-      shell({ cols: 58, rows: far ? rowsCut : [0, 0.08, 0.16, 0.24, 0.32, 0.40, 0.48, 0.56, 0.64, 0.72, 0.79, 0.86, 0.92, 0.96, 1],
-        root: poleAt(HAIR_CROWN), line: "f", T: (d) => hairT(0.060, 0.034, 0.038, 0.048, d) * (1 - 0.35 * low(d)), band: 0.20, round: true, frizz: true, dark: 5, bury: 0.012, lump: far ? null : tex });
-    } else if (st === "locs") {
-      shell({ cols: 30, root: poleAt([0, 0.60, -0.04]), line: "m", T: (d) => hairT(0.022, 0.014, 0.018, 0.016, d), band: 0.20, ridges: 10, rAmp: 0.008, fray: 0.22 });
-      // ropes from the crown over the shell, side by side, down past the ears and the nape
-      const N = far ? 12 : 30;
-      for (let i = 0; i < N; i++) {
-        const u = (i + 0.5) / N, sg = u < 0.5 ? -1 : 1, w = Math.abs(u * 2 - 1), aa = lerpN(Math.PI, 1.02, w), a = sg * aa, tier = i % 2;
-        const yT = lerpN(0.105, -0.130, sm01((aa - 1.55) / 0.85)) + lerpN(0.05, -0.08, sm01((aa - 1.8) / 0.4)) * hairHash(i, 4);
-        parts.push(hairLock([[a, tier ? 0.585 : 0.545], [a, 0.47], [a, 0.33], [a, lerpN(0.33, yT, 0.55)], [a, yT]],
-          { n: far ? 5 : 8, seg: 4, w: far ? 0.085 : 0.056, t: 0.046, wRoot: 0.6, wTip: 0.62, tap: 0.8, off: (s) => lerpN(0.014, 0.030 + 0.010 * tier, sm01(s / 0.25)), back: aa > 1.95, wave: far ? 0 : 0.006, ph: i * 1.7, fray: 0 }));
-      }
-    } else if (st === "pony" || st === "bun" || st === "ponylow") {
-      // pulled back: sleek over the skull, every line on it running to the tie
-      const nape = st === "ponylow", tie = nape ? [0, 0.215, -0.270] : st === "pony" ? [0, 0.40, -0.32] : [0, 0.56, -0.24];
-      shell({ cols: 40, root: poleAt(tie), tied: true, line: (aa) => Math.max(hairKeys(HAIRLINES.f, aa), aa < 1.5 ? 0.318 : 0) - 0.010 * (1 - sm01((aa - 0.35) / 0.6)), T: (d, a, v) => hairT(0.026, 0.016, 0.026, 0.018, d) + 0.018 * (1 - sm01(v / 0.22)), band: 0.34, bury: 0.008, ridges: 18, rAmp: 0.007, wave: 0.03, fray: 0.22 });
-      if (st !== "bun") {
-        const axis = nape ? [[0, 0.225, -0.262], [0, 0.212, -0.318], [0.004, 0.150, -0.352], [0.010, 0.050, -0.358], [0.012, -0.060, -0.346], [0.004, -0.150, -0.350]] : [[0, 0.405, -0.300], [0, 0.420, -0.370], [0.006, 0.375, -0.440], [0.012, 0.250, -0.470], [0.014, 0.090, -0.462], [0.006, -0.060, -0.440], [-0.004, -0.165, -0.452]];
-        parts.push(hairTail(axis, (s) => 0.026 + 0.042 * sm01((s - 0.08) / 0.24) - 0.064 * sm01((s - 0.42) / 0.58), far ? 6 : 13, far ? 6 : 14, 6, far));
-        parts.push(hairTube(sampleAxis(axis, 3, 0.10, 0.19), () => [0.074, 0.074], far ? 5 : 8, 0, 0, tubeUp));
-      } else {
-        // the bun: a rope of hair laid round itself, low and full
-        const c0 = hairUnit(0, 0.56 - HAIR_CY, -0.24), base = hairR(c0, false) + 0.010, O = [c0[0] * base, HAIR_CY + c0[1] * base, c0[2] * base];
-        const ax2 = [0, -c0[2], c0[1]], M = far ? 8 : 18, K = far ? 3 : 7, P = [], I = [];
-        for (let i = 0; i <= K; i++) for (let k = 0; k < M; k++) {
-          const e = i / K * Math.PI * 0.5 - 0.35 * (1 - i / K), f = 2 * Math.PI * k / M, tw = 0.5 + 0.5 * Math.cos(3 * f + i / K * 4.2);        // (three strands wound into it)
-          const rad = 0.104 * Math.cos(e) * (1 - (far ? 0 : 0.12) * tw * tw), h = 0.012 + 0.100 * Math.sin(e) * (1 - (far ? 0 : 0.10) * tw * tw), x = Math.cos(f) * rad, y = Math.sin(f) * rad;
-          P.push(O[0] + x + c0[0] * h, O[1] + ax2[1] * y + c0[1] * h, O[2] + ax2[2] * y + c0[2] * h);
-        }
-        for (let i = 0; i < K; i++) for (let k = 0; k < M; k++) { const a = i * M + k, b = i * M + (k + 1) % M; for (const q of [[a, b, b + M], [a, b + M, a + M]]) windTri(P, I, q[0], q[1], q[2], P[a * 3] - O[0], P[a * 3 + 1] - O[1] - c0[1] * 0.02, P[a * 3 + 2] - O[2] - c0[2] * 0.02); }
-        parts.push(hairPart(P, I, (i) => ((i % M) + ((i / M) | 0)) & 1, null));
-      }
-    } else if (st === "pigtail") {
-      const pr = partRoot(0, "f", 0.95, 0.045);
-      shell({ cols: 36, aPart: pr.aPart, root: pr.root, line: "f", T: (d) => hairT(0.028, 0.020, 0.024, 0.020, d), band: 0.30, partT: 0.75, partV: 0.10, ridges: 14, rAmp: 0.006, wave: 0.05, fray: 0.22 });
-      for (const sg of [-1, 1]) {
-        const tie = hairSeat(sg * 2.02, 0.30, 0.012), ox = tie[0], oz = tie[2];
-        const axis = [tie, [ox + sg * 0.050, 0.292, oz - 0.030], [ox + sg * 0.092, 0.235, oz - 0.045], [ox + sg * 0.104, 0.140, oz - 0.042], [ox + sg * 0.098, 0.045, oz - 0.036], [ox + sg * 0.106, -0.030, oz - 0.040]];
-        parts.push(hairTail(axis, (s) => 0.024 + 0.038 * sm01((s - 0.08) / 0.24) - 0.057 * sm01((s - 0.42) / 0.58), far ? 5 : 11, far ? 5 : 11, 5, far));
-        parts.push(hairTube(sampleAxis(axis, 3, 0.10, 0.20), () => [0.064, 0.064], far ? 4 : 7, 0, 0, tubeUp));
-      }
-    } else {
-      // bob and long: a parting, and a sheet that falls from it
-      const bob = st === "bob", pr = partRoot(bob ? -0.105 : 0.100, "f", 0.70);
-      parts.push(hairFall({ far, pr, n: far ? 8 : bob ? 24 : 27, front: bob ? 1.10 : 1.06, T: (d) => hairT(0.036, 0.024, 0.030, 0.022, d), partT: kid ? 0.6 : 0.85, hang: bob ? 0.030 : 0.032,
-        tip: bob ? (a) => lerpN(0.092, 0.120, sm01((a - 1.4) / 1.4)) : (a) => 0.020 - 0.275 * sm01((a - 1.45) / 1.15) - 0.030 * sm01((a - 2.4) / 0.7),
-        point: far ? 0 : bob ? 0.014 : 0.045, under: bob ? 0.050 : 0.006, flare: bob ? 0.010 : 0.004, locks: bob ? 8 : 7, groove: far ? 0 : bob ? 0.012 : 0.020, wave: bob ? 0.06 : 0.16, drift: bob ? 0 : 0.10, back: !bob }));
-      if (HAIR_STYLES[st].fringe === 1) parts.push(hairFringe(pr, far));
-    }
-    return mergeGeos(parts);
-  }
-  // a fringe to the brows: a sheet from the front of the crown down the forehead
-  function hairFringe(pr, far) {
-    const N = far ? 6 : 24, VS = far ? [0, 0.4, 0.75, 1] : [0, 0.25, 0.48, 0.67, 0.82, 0.93, 1], R = VS.length, P = [], I = [], E = [], b = pr.root(0.55, 1), d0 = hairUnit(b[0], b[1] - HAIR_CY, b[2]);
-    for (let j = 0; j <= N; j++) {
-      const u = j / N * 2 - 1, a = u * 1.16, lk = Math.pow(Math.abs(Math.sin(Math.PI * (j / N * 7 + 0.2))), 0.7), tip = 0.386 + 0.012 * (1 - lk) - 0.055 * Math.pow(Math.abs(u), 3) + 0.010 * (hairHash(j, 6) - 0.5), d1 = hairlineDir(a, tip);
+  /* HAIR THAT HANGS: a net whose lines start along the parting (o.root), run over
+     the skull to where it is widest and fall from there. o: n lines a side, front
+     the azimuth of the ones by the face, T(d) how high it lies on the skull, hang
+     how far it stands off the widest place, end(aa) the height a line ends at, under
+     how far the ends turn in, flare, back (behind the shoulders below the neck),
+     fall how many corners a line has below the skull, wave(c, y) [sideways, out].
+     pos / nor(c, r): place and normal at line c, corner r, between them and past the end. */
+  function hairDrape(o) {
+    const N = o.far ? 7 : o.n, R1 = o.far ? 4 : 8, R2 = o.far ? 3 : o.fall || 7, R = R1 + R2, W = 2 * N + 1, G = [], M = [], az = [], w0 = [];
+    for (let j = 0; j < W; j++) { const sg = j <= N ? 1 : -1, u = (j <= N ? j : 2 * N - j) / N, a = sg * lerpN(o.front, Math.PI, Math.pow(u, 0.92)); az.push([sg, u, a]); let r = 0; for (let y = 0.16; y < 0.331; y += 0.034) r = Math.max(r, hairRho(a, y)); w0.push(r); }
+    // (how wide the head and its ears are under each line, evened out: hair lies over an ear, not round it)
+    const wide = w0.map((_, j) => { let s = 0, m = 0; for (let q = -2; q <= 2; q++) { const c = w0[Math.max(0, Math.min(W - 1, j + q))]; s += c; m = Math.max(m, c); } return lerpN(w0[j], lerpN(s / 5, m, 0.45), sm01(az[j][1] / 0.2)); });
+    const VS = o.far ? [0, 0.25, 0.5, 0.75] : [0, 0.04, 0.12, 0.25, 0.39, 0.54, 0.69, 0.85];
+    for (let j = 0; j < W; j++) {
+      const [sg, u, a] = az[j], aa = Math.abs(a), q = o.root(u, sg), d0 = hairUnit(q[0], q[1] - HAIR_CY, q[2]), dE = hairDir(a, 0.02), hang = o.hang / 0.31, end = o.end(aa), edge = lerpN(0.45, 1, sm01(u / 0.2));
       for (let i = 0; i < R; i++) {
-        const v = VS[i], d = hairSlerp(d0, d1, v), T = lerpN(0.034, 0.018, sm01((v - 0.35) / 0.65)) * (1 - 0.55 * sm01((Math.abs(u) - 0.8) / 0.2)) + (far ? 0 : 0.006 * (lk - 0.6) * v);
-        const q = hairR(d, false) + (j === 0 || j === N ? -0.004 : T);
-        P.push(d[0] * q, HAIR_CY + d[1] * q, d[2] * q); E.push(far ? 0 : i === R - 1 ? 1 : i === R - 2 ? 0.25 : 0);
+        let x, y, z;
+        if (i < R1) {
+          const v = VS[i], d = hairSlerp(d0, dE, v), rr = lerpN(skinR(d) + o.T(d) * lerpN(lerpN(o.partT, 1, sm01((u - 0.45) / 0.25)), 1, sm01(v / 0.22)) / 0.34, wide[j] + hang * edge, sm01((v - 0.35) / 0.65));
+          x = d[0] * rr; y = HAIR_CY + d[1] * rr; z = d[2] * rr;
+        } else {
+          const s = (i - R1 + 1) / R2, rr = wide[j] + hang * edge - (o.under || 0) / 0.31 * sm01((s - 0.40) / 0.60) + (o.flare || 0) / 0.31 * Math.sin(Math.PI * s), b = a + sg * (o.drift || 0) * s * (1 - u);
+          y = lerpN(HAIR_CY + 0.02 * wide[j], end, s); x = Math.sin(b) * rr; z = Math.cos(b) * rr;
+          if (o.back) { const l = -0.332 + 0.06 * Math.min(0, y - 0.05), m = sm01((0.24 - y) / 0.22) * sm01((aa - 1.35) / 0.95); if (z > l) z = lerpN(z, l, m); }
+        }
+        G.push([x * HM[0], y * HM[1], z * HM[2]]);
       }
     }
-    for (let j = 0; j < N; j++) for (let i = 0; i + 1 < R; i++) { const k = j * R + i, m = k + R, x = P[k * 3], y = P[k * 3 + 1] - HAIR_CY, z = P[k * 3 + 2]; windTri(P, I, k, m, m + 1, x, y, z); windTri(P, I, k, m + 1, k + 1, x, y, z); }
-    return hairPart(P, I, (i) => ((i / R) | 0) & 1, (i) => E[i]);
-  }
-  // resample a polyline axis (share `from`..`to` of its length), Catmull-Rom
-  function sampleAxis(ax, n, from, to) {
-    const out = [], m = ax.length - 1;
-    for (let i = 0; i < n; i++) {
-      const u = lerpN(from, to, i / (n - 1)) * m, k = Math.min(m - 1, Math.floor(u)), t = u - k;
-      const c0 = ax[Math.max(0, k - 1)], c1 = ax[k], c2 = ax[k + 1], c3 = ax[Math.min(m, k + 2)];
-      const t2 = t * t, t3 = t2 * t, q = [];
-      for (let e = 0; e < 3; e++) q.push(0.5 * ((2 * c1[e]) + (-c0[e] + c2[e]) * t + (2 * c0[e] - 5 * c1[e] + 4 * c2[e] - c3[e]) * t2 + (-c0[e] + 3 * c1[e] - 3 * c2[e] + c3[e]) * t3));
-      out.push(q);
+    // (straight from line to line, round along them)
+    const at = (A, c, r) => { const j = Math.max(0, Math.min(W - 2, Math.floor(c))), i = Math.max(0, Math.min(R - 2, Math.floor(r))), f = Math.max(0, Math.min(1, c - j)), g = r - i;
+      if (g > 1 || i === 0) return v3mix(v3mix(A[j * R + i], A[j * R + i + 1], g), v3mix(A[(j + 1) * R + i], A[(j + 1) * R + i + 1], g), f);
+      const g2 = g * g, g3 = g2 * g, k = [-g3 + 2 * g2 - g, 3 * g3 - 5 * g2 + 2, -3 * g3 + 4 * g2 + g, g3 - g2], q = [0, 0, 0];
+      for (let e = 0; e < 4; e++) { const m = Math.min(R - 1, i + e - 1), a = A[j * R + m], b = A[(j + 1) * R + m]; for (let x = 0; x < 3; x++) q[x] += 0.5 * k[e] * (a[x] + (b[x] - a[x]) * f); } return q;
+    };
+    for (let j = 0; j < W; j++) for (let i = 0; i < R; i++) {
+      const g = G[j * R + i], out = v3unit([g[0] / HM[0] / HM[0], (Math.max(g[1], HC[1]) - HC[1]) / HM[1] / HM[1], g[2] / HM[2] / HM[2]]), a = v3add(G[Math.min(W - 1, j + 1) * R + i], G[Math.max(0, j - 1) * R + i], -1), b = v3add(G[j * R + Math.min(R - 1, i + 1)], G[j * R + Math.max(0, i - 1)], -1); let n = v3x(a, b); const l = Math.sqrt(v3dot(n, n));
+      if (l < 1e-9 || i === 0) { M.push(out); continue; } n = [n[0] / l, n[1] / l, n[2] / l]; if (v3dot(n, out) < 0) n = [-n[0], -n[1], -n[2]]; M.push(v3unit(v3mix(out, n, 0.6)));
     }
-    return out;
+    const D = { W, N, R, R1, nor: (c, r) => v3unit(at(M, c, Math.min(R - 1, r))) };
+    D.pos = (c, r) => {
+      let p = at(G, c, r); if (!o.wave) return p;
+      const w = o.wave(c, p[1]), n = D.nor(c, r), t = v3unit(v3add(at(G, c, r + 0.1), at(G, c, r - 0.1), -1)); return v3add(v3add(p, v3unit(v3x(n, t)), w[0]), n, w[1]);
+    };
+    // the sheet itself: closed, thinning out where the locks take over
+    D.sheet = function (Y, off, cut, deep, mid) {
+      const base = Y.P.length / 3, G2 = [], kind = o.kind || STRAND, un = kind === COIL ? 0.30 / o.scale : 0.06, uv = kind === COIL ? 0.30 / o.scale : 0.25; let u = 0, way = 1; for (let j = 0; j < W; j++) for (let i = 0; i < R; i++) { const p = o.far ? G[j * R + i] : D.pos(j, i); G2.push(off ? v3add(p, D.nor(j, i), off * (i ? 1 : 0.5) + (o.lump ? o.lump(j, i) : 0)) : p); }
+      for (let j = 0; j < W; j++) {
+        if (j) { const w = v3len(G2[j * R + R1], G2[(j - 1) * R + R1]) / un; if (u + way * w > 1.5 || u + way * w < -0.5) way = -way; u += way * w; }
+        let v = 0;
+        for (let i = 0; i < R; i++) {
+          const k = j * R + i, r = i - (R - 1); if (i) v += v3len(G2[k], G2[k - 1]) / uv;
+          const thin = o.far ? 0 : Math.max(cut || 0, i === 0 ? 0.55 : 0, r > -3 ? [1, 0.62, 0.22][-r] : 0, (j === 0 || j === W - 1) ? 0.5 : 0);
+          Y.put(G2[k], M[k], u, v > 1.45 ? 1.45 : v, o.far ? o.farDeep || 0.15 : deep != null ? deep : o.deep == null ? 0.35 : o.deep, thin, v3add(G2[j * R + Math.min(R - 1, i + 1)], G2[j * R + Math.max(0, i - 1)], -1), kind);
+        }
+      }
+      hairMesh(Y, base, W, R, mid);
+    };
+    return D;
   }
-  // a hanging bundle's section faces away from the head's back
-  function tubeUp(p) { return hairUnit(p[0], 0, p[2]); }
+  /* A lock on it: along line c from corner r0 to r1, off(q) metres out of it, drift
+     how many lines it wanders, gather lines it draws toward the middle of its bunch */
+  function drapeLock(Y, D, o) {
+    const K = o.k || 8, pts = [];
+    for (let i = 0; i <= K; i++) {
+      const q = i / K, c = o.c + (o.drift || 0) * q, r = lerpN(o.r0, o.r1, q), n = D.nor(c, r); let p = v3add(D.pos(c, r), n, lerpN(o.from || 0, o.to || 0, sm01(q * 1.5)));
+      if (o.sway) { const t = v3unit(v3add(D.pos(c, r + 0.1), D.pos(c, r - 0.1), -1)); p = v3add(p, v3unit(v3x(n, t)), o.sway * Math.sin((o.ph || 0) + q * (o.turns || 3)) * sm01(q * 2)); }
+      pts.push(lockAt(o, p, n, q));
+    }
+    hairLock(Y, pts, o);
+  }
+  // locks all over hanging hair: n of them, o(u, i) what they are like
+  function drapeLocks(Y, D, dice, n, each) {
+    for (let i = 0; i < n; i++) {
+      const c = (i + dice(0.1, 0.9)) / n * (D.W - 1), q = each(c, 1 - Math.abs(c - D.N) / D.N, i); if (!q) continue;
+      drapeLock(Y, D, Object.assign({ c, u: dice(0, 1), v0: dice(0, 0.3), ph: dice(0, 6.28), edge: dice(0, 1) < 0.5 ? [0.7, 0.15] : [0.15, 0.7], roll: dice(-0.35, 0.35), thin: 0.05 }, q));
+    }
+  }
 
-  /* hairGeometry(styleId, S, far, yoke) — the public builder. The unit hair is
+  /* A ROPE of hair along pts (metres): r(s, i) its radius, seg sides, twist turns
+     its strands wind round it, flat how thick it is to how wide. */
+  function hairRope(Y, pts, r, o) {
+    const n = pts.length, seg = o.seg || 6, base = Y.P.length / 3, kind = o.kind || STRAND, un = kind === COIL ? 0.30 : 0.06, uv = kind === COIL ? 0.30 : 0.25; let up = o.up || null, v = o.v0 || 0;
+    for (let i = 0; i < n; i++) {
+      const p = pts[i], t = v3unit(v3add(pts[Math.min(n - 1, i + 1)], pts[Math.max(0, i - 1)], -1)), s = i / (n - 1); if (i) v += v3len(p, pts[i - 1]) / uv;
+      if (!up) up = Math.abs(t[0]) > 0.8 ? [0, 0, 1] : [1, 0, 0]; const A = v3unit(v3add(up, t, -v3dot(up, t))), B = v3x(t, A), R = r(s, i); up = A;
+      for (let k = 0; k <= seg; k++) {
+        const f = 2 * Math.PI * k / seg + (o.turn || 0), x = Math.cos(f), y = Math.sin(f), out = v3unit([A[0] * x + B[0] * y, A[1] * x + B[1] * y, A[2] * x + B[2] * y]), tw = [-A[0] * y + B[0] * x, -A[1] * y + B[1] * x, -A[2] * y + B[2] * x];
+        Y.put([p[0] + (A[0] * x + B[0] * y * (o.flat || 1)) * R, p[1] + (A[1] * x + B[1] * y * (o.flat || 1)) * R, p[2] + (A[2] * x + B[2] * y * (o.flat || 1)) * R], out, (o.u || 0) + k / seg * 2 * Math.PI * R / un, v > 1.45 ? 1.45 : v, typeof o.deep === "function" ? o.deep(s, i, k) : o.deep || 0, o.thin ? o.thin(s) : 0, v3add(t, tw, o.twist || 0), kind);
+      }
+    }
+    for (let i = 0; i + 1 < n; i++) for (let k = 0; k < seg; k++) { const a = base + i * (seg + 1) + k; Y.quad(a, a + 1, a + seg + 1, a + seg + 2); }
+    const A = hairSteps(n, 2), B = hairSteps(seg + 1, seg < 5 ? 1 : 2); for (let i = 0; i + 1 < A.length; i++) for (let k = 0; k + 1 < B.length; k++) { const a = base + A[i] * (seg + 1), b = base + A[i + 1] * (seg + 1); Y.quadM(a + B[k], a + B[k + 1], b + B[k], b + B[k + 1]); }
+  }
+  const hairPts = (axis, n) => hairPath(axis.map((p) => [p[0] * HM[0], p[1] * HM[1], p[2] * HM[2]]), n);
+  // a gathered tail along axis (head units): a body, the locks round it that make it, a band at the tie. r(s) metres
+  function hairTail(Y, axis, r, dice, o) {
+    const n = o.far ? 5 : 9, P = hairPts(axis, n); hairRope(Y, P, (s) => r(s) * (o.far ? 1 : 0.86), { seg: o.far ? 5 : 7, twist: 0.12, deep: o.far ? 0.14 : 0.4, flat: 0.86, thin: o.far ? null : (s) => sm01((s - 0.62) / 0.34) });
+    const B = hairPts(axis, 21).slice(2, 5); hairRope(Y, B, (s) => r(0.14) * 1.04 + 0.0018 * Math.sin(Math.PI * s), { seg: o.far ? 5 : 8, deep: 0.9, flat: 0.95 });
+    if (o.far) return;
+    const Q = hairPts(axis, 41), up = [1, 0, 0];
+    for (let i = 0; i < o.locks; i++) {
+      const f0 = 2 * Math.PI * (i + dice(-0.3, 0.3)) / o.locks, s0 = i % 3 ? 0.13 : dice(0.2, 0.5), s1 = dice(0.72, 1.05), tw = dice(0.2, 1.0), k = dice(0.92, 1.18), K = 8, pts = [], w = dice(0.010, 0.017), out = dice(-0.002, 0.008), O = { w, thin: 0.05, root: s0 > 0.15 ? 0.3 : 0, deep: 0.45, deepTip: dice(0, 0.2), tip: 0.3, thinTip: 0.92, edge: i & 1 ? [0.7, 0.15] : [0.15, 0.7], u: dice(0, 1), v0: dice(0, 0.3), roll: dice(-0.5, 0.5) };
+      for (let q = 0; q <= K; q++) {
+        const s = lerpN(s0, s1, q / K), e = Math.min(39, Math.max(0, Math.floor(s * 40))), g = s * 40 - e, p = v3mix(Q[e], Q[e + 1], g), t = v3unit(v3add(Q[e + 1], Q[e], -1)), A = v3unit(v3add(up, t, -v3dot(up, t))), B2 = v3x(t, A), f = f0 + tw * s, x = Math.cos(f), y = Math.sin(f) * 0.86, R = Math.max(0.004, r(Math.min(1, s))) * k + out * sm01((q / K - 0.5) / 0.5);
+        pts.push(lockAt(O, [p[0] + (A[0] * x + B2[0] * y) * R, p[1] + (A[1] * x + B2[1] * y) * R, p[2] + (A[2] * x + B2[2] * y) * R], v3unit([A[0] * x + B2[0] * y, A[1] * x + B2[1] * y, A[2] * x + B2[2] * y]), q / K));
+      }
+      hairLock(Y, pts, O);
+    }
+  }
+  // tufts that stand on a head of coils and curls, seen where its outline is: n of them over a comb, h how high
+  function hairTufts(Y, C, dice, n, o) {
+    for (let i = 0; i < n; i++) {
+      const y = 1 - (i + 0.5) / n * 1.5, q = Math.sqrt(Math.max(0, 1 - y * y)), a = i * 2.39996 + dice(-0.2, 0.2), d = [Math.sin(a) * q, y, Math.cos(a) * q], e = o.edge(d); if (e <= 0.02) continue;
+      const out = hairOut(d), h = C.T(d, Math.atan2(d[0], d[2])) * o.at + (o.lump ? o.lump(d) : 0), p0 = hairOver(d, h * e), p1 = v3add(p0, out, o.h * dice(0.7, 1.25)), f = dice(0, 3.14), s0 = v3unit(v3x(out, [Math.cos(f), 0.2, Math.sin(f)])), base = Y.P.length / 3, w = o.w * dice(0.8, 1.2) / 2, u = dice(0, 1), v = dice(0, 1), k = o.scale || 1;
+      for (const [p, t, g] of [[p0, o.thin, 0], [p1, 0.93, 1]]) for (const x of [-1, 1]) Y.put(v3add(p, s0, x * w * (g ? 1.15 : 0.9)), v3unit(v3add(out, s0, x * 0.4)), u + x * w / 0.30 * k, v + g * o.h / 0.30 * k, g ? 0 : 0.3, t, out, COIL);
+      Y.quad(base, base + 1, base + 2, base + 3); if (i & 1) Y.quadM(base, base + 1, base + 2, base + 3);
+    }
+  }
+  // a cut's comb: 20 lines far away, `cols` near
+  const cutComb = (far, cols, o) => hairComb(Object.assign({ far, cols: far ? 20 : cols, rows: far ? HAIR_ROWS_FAR : HAIR_ROWS }, o));
+  const HAIR_MAKE = {
+    // shaved close: skin with a few millimetres of hair on it, in two storeys
+    buzz: function (Y, far) {
+      const C = cutComb(far, 28, { root: poleAt(HAIR_CROWN), line: "m", rise: 0.012, T: () => 0.0024 });
+      if (far) return hairCap(Y, C, { far, lie: 1, deep: 0.05, thin: (d) => 0.05 + 0.20 * hairLow(d) });
+      hairCap(Y, C, { lie: 0.25, deep: 0.10, kind: CROPPED, feather: FEATHER, thin: (d) => 0.12 + 0.20 * hairLow(d) });
+      hairCap(Y, C, { lie: 1, deep: 0, kind: CROPPED, feather: (aa) => FEATHER(aa) * 1.8, thin: (d) => 0.52 + 0.25 * hairLow(d) });
+    },
+    // clippers up the sides to nothing at the ear, tight coils left on top
+    fade: function (Y, far) {
+      const dice = hairDice(4), tex = curlLump(120, 0.20, 0.0022), T = (d) => lerpN(0.0125, 0.0020, hairLow(d, 0.52, 0.40));
+      const C = cutComb(far, 30, { root: poleAt([0, 0.60, -0.05]), line: far ? (aa) => Math.max(hairEdge("m", aa), aa > 1 ? 0.335 : 0) : "m", ragged: 0.002, rise: 0.014, T });
+      if (far) return hairCap(Y, C, { far, lie: 1, deep: 0.10, kind: COIL, thin: (d) => 0.45 * hairLow(d, 0.47, 0.33) });
+      hairCap(Y, C, { off: 0.0004, lie: 0.12, deep: 0.05, kind: CROPPED, feather: (aa) => FEATHER(aa) * 0.5, thin: (d) => 0.10 + 0.86 * sm01(hairLow(d, 0.47, 0.22)) });
+      // the top: it ends where the clippers began
+      const top = hairComb({ cols: 30, rows: HAIR_ROWS, root: poleAt([0, 0.60, -0.05]), ragged: 0, line: (aa) => Math.max(hairKeys(HAIRLINES.m, aa), lerpN(0.39, 0.42, sm01((aa - 1.2) / 0.8))), rise: 0.030, T: (d) => lerpN(0.0125, 0.0045, hairLow(d, 0.56, 0.42)) });
+      hairCap(Y, top, { lie: 1, deep: 0.22, kind: COIL, feather: (aa) => aa < 0.95 ? 0.005 : 0.030, lump: tex });
+      hairCap(Y, top, { off: 0.0028, lie: 1, deep: 0, kind: COIL, feather: (aa) => aa < 0.95 ? 0.010 : 0.040, thin: () => 0.55, lump: tex });
+      hairTufts(Y, top, dice, 150, { edge: (d) => sm01((hairY(d) - Math.max(0.45, hairKeys(HAIRLINES.m, Math.abs(Math.atan2(d[0], d[2]))) + 0.03)) / 0.05), at: 1, lump: tex, h: 0.0055, w: 0.016, thin: 0.45 });
+    },
+    // a side part: some height on top combed over, close at the sides and the nape
+    short: function (Y, far) {
+      const dice = hairDice(3), pr = partRoot(0.095, "m", 0.62, 0.050);
+      const C = cutComb(far, 30, { aPart: pr.aPart, reach: pr.reach, root: pr.root, line: "m", rise: 0.026, gap: far ? 0 : 0.0003, partW: 0.0065, T: (d) => hairT(0.020, 0.0095, 0.012, 0.020, d) * (1 - 0.62 * hairLow(d)) });
+      hairCap(Y, C, { far, lie: far ? 1 : 0.93, deep: far ? 0.15 : 0.30, kind: (d) => lerpN(1, 0.66, hairLow(d, 0.44, 0.34)), feather: FEATHER, thin: (d) => 0.34 * hairLow(d) });
+      if (far) return;
+      hairRings(Y, C, [[0.02, 28], [0.17, 28], [0.33, 30], [0.48, 32], [0.62, 32], [0.75, 32], [0.86, 30]], dice, (a, v, d, k) => {
+        const l = hairLow(d), end = (1 - v) * C.long(C.at(a)), fr = sm01((d[2] - 0.50) / 0.25) * (1 - l); if (k > 4 && l > 0.96 || fr > 0.5 && end < 0.018) return null;
+        return { long: Math.min(lerpN(0.056, 0.017, l) * dice(0.8, 1.2), fr > 0.5 ? end + 0.002 : 1), w: lerpN(0.014, 0.010, l) * dice(0.8, 1.25), k: l > 0.5 ? 3 : 5, from: 0.88, to: dice(0.88, 1.05), lift: dice(-0.001, 0.002) * (1 - l), sway: dice(-0.002, 0.002), turn: dice(-0.05, 0.05), deep: k ? 0.45 : 0.2, deepTip: dice(0, 0.25), thin: lerpN(0.05, 0.35, l) };
+      });
+      frontLocks(Y, dice, { n: 24, a0: pr.aPart + 0.06, a1: -0.95, to: (t, a) => [a - lerpN(0.55, 0.25, t), lerpN(0.80, 0.52, t)], high: (t) => lerpN(0.020, 0.013, t) });
+      hairWisps(Y, C, dice, 14, {});
+    },
+    // cropped sides, the top cut into and pushed forward to a short fringe
+    crop: function (Y, far) {
+      const dice = hairDice(5), line = (aa) => hairEdge("m", aa) - 0.004 * cl01(1 - aa / 0.8);
+      const C = cutComb(far, 30, { root: poleAt(HAIR_CROWN), line, rise: 0.020, T: (d) => hairT(0.021, 0.010, 0.013, 0.017, d) * (1 - 0.78 * hairLow(d, 0.50, 0.38)) });
+      hairCap(Y, C, { far, lie: far ? 1 : 0.92, deep: far ? 0.24 : 0.36, kind: (d) => lerpN(1, 0.66, hairLow(d, 0.50, 0.42)), feather: FEATHER, thin: (d) => 0.55 * hairLow(d, 0.48, 0.24) });
+      if (far) return;
+      hairRings(Y, C, [[0.03, 14], [0.14, 24], [0.26, 32], [0.38, 38], [0.50, 42], [0.62, 42], [0.74, 40], [0.86, 34]], dice, (a, v, d, k) => {
+        const l = hairLow(d, 0.49, 0.38); if (l > 0.80) return null;
+        return { long: lerpN(0.036, 0.016, l) * dice(0.75, 1.25), w: dice(0.006, 0.012), k: 4, tip: 0.35, from: 0.88, to: dice(0.90, 1.10), lift: dice(0, 0.005) * (1 - l), sway: dice(-0.003, 0.003), turn: dice(-0.18, 0.18), deep: 0.45, deepTip: dice(0, 0.3), thin: 0.10 + 0.2 * l, edge: [0.6, 0.4] };
+      });
+    },
+    // grown out on top and pushed about: nothing lies the way the next one does
+    messy: function (Y, far) {
+      const dice = hairDice(11), C = cutComb(far, 30, { root: poleAt([0.03, 0.60, -0.10]), line: "m", rise: 0.024, T: (d) => hairT(0.027, 0.015, 0.018, 0.024, d) * (1 - 0.55 * hairLow(d)) });
+      hairCap(Y, C, { far, lie: far ? 1 : 0.80, deep: far ? 0.27 : 0.48, kind: (d) => lerpN(1, 0.66, hairLow(d, 0.40, 0.30)), feather: FEATHER, thin: (d) => 0.25 * hairLow(d) });
+      if (far) return;
+      hairRings(Y, C, [[0.03, 14], [0.13, 26], [0.25, 34], [0.37, 38], [0.49, 40], [0.61, 40], [0.73, 38], [0.85, 30]], dice, (a, v, d, k) => {
+        const l = hairLow(d), fr = sm01((d[2] - 0.45) / 0.3) * (1 - l);
+        return { long: lerpN(0.056, 0.026, l) * dice(0.7, 1.25) * (1 - 0.35 * fr), w: dice(0.007, 0.013), k: 5, tip: 0.3, from: 0.84, to: dice(0.86, 1.10), lift: dice(-0.002, 0.010) * (1 - 0.7 * l), sway: dice(-0.006, 0.006), wave: dice(2, 5), turn: dice(-0.38, 0.38) * (1 - 0.5 * l) + 0.18 * fr, deep: 0.5, deepTip: dice(0, 0.35), thin: 0.10 + 0.2 * l, edge: [0.6, 0.35], roll: dice(-0.7, 0.7) };
+      });
+    },
+    // combed straight back off the forehead, the sides with it, to the nape
+    slick: function (Y, far) {
+      const dice = hairDice(7), rows = far ? [0, 0.14, 0.30, 0.46, 0.62, 0.77, 0.90, 1] : [0, 0.04, 0.09, 0.15, 0.22, 0.29, 0.36, 0.43, 0.50, 0.57, 0.64, 0.71, 0.78, 0.85, 0.91, 0.96, 1];
+      const C = hairComb({ far, cols: far ? 14 : 26, rows, span: 1.40, root: poleAt([0, 0.1, -0.28]), path: (d) => backLine("m", d), line: "m", ragged: 0.004, rise: 0.028, T: (d) => hairT(0.021, 0.0085, 0.012, 0.022, d) * (1 - 0.45 * hairLow(d, 0.44, 0.20)) });
+      const nape = (d) => d[2] < 0 ? 1 - sm01((hairY(d) - 0.105) / 0.075) : 0;
+      hairCap(Y, C, { far, lie: far ? 1 : 0.92, deep: far ? 0.13 : 0.30, kind: (d) => lerpN(1, 0.66, hairLow(d, 0.30, 0.16)), feather: (aa) => FEATHER(aa) * (aa < 1.45 ? 1.7 : 1), thin: (d) => far ? 0 : Math.max(0.25 * hairLow(d, 0.40, 0.16), nape(d)) });
+      if (far) return;
+      hairRings(Y, C, [[0.99, 30], [0.90, 28], [0.79, 28], [0.67, 28], [0.55, 28], [0.43, 26], [0.31, 22]], dice, (a, v, d, k) => {
+        const l = hairLow(d, 0.36, 0.20); if (l > 0.95) return null;
+        return { way: -1, long: lerpN(0.070, 0.034, l) * dice(0.8, 1.15), w: dice(0.010, 0.016), k: 6, tip: 0.4, from: k ? 0.92 : 0.7, to: dice(0.92, 1.03), lift: 0, sway: dice(-0.0025, 0.0025), turn: dice(-0.03, 0.03), deep: k ? 0.4 : 0.15, deepTip: dice(0, 0.2), thin: 0.05, root: k ? 0.34 : 0.42, roll: dice(-0.2, 0.2) };
+      });
+      babyHairs(Y, C, dice, 20, -0.95, 0.95, -1, 0.016); hairWisps(Y, C, dice, 10, { way: -1, long: 0.05, lift: 0.004, v0: 0.4, v1: 0.9 });
+    },
+    // medium length off a side parting, swept over the brow, over the tops of the ears and onto the neck
+    swept: function (Y, far) {
+      const dice = hairDice(17), pr = partRoot(-0.110, "m", 0.62, 0.044);
+      const C = cutComb(far, 32, { aPart: pr.aPart, reach: pr.reach, root: pr.root, line: "m", rise: 0.022, gap: far ? 0 : 0.0003, partW: 0.0060, T: (d) => hairT(0.024, 0.016, 0.018, 0.024, d) * (1 - 0.30 * hairLow(d)) });
+      hairCap(Y, C, { far, lie: far ? 1 : 0.92, deep: far ? 0.20 : 0.34, kind: STRAND, feather: FEATHER });
+      if (far) return;
+      hairRings(Y, C, [[0.02, 28], [0.17, 30], [0.33, 32], [0.48, 34], [0.62, 36], [0.76, 36], [0.88, 34]], dice, (a, v, d, k) => {
+        const l = hairLow(d), aw = Math.abs(Math.atan2(d[0], d[2])), end = (1 - v) * C.long(C.at(a)), fr = sm01((d[2] - 0.45) / 0.25) * (1 - l), past = aw < 1.2 ? 0.004 : aw < 1.45 ? 0.012 : aw < 2.1 ? 0.022 : 0.013; if (fr > 0.6 && end < 0.02) return null;
+        return { long: Math.min(lerpN(0.090, 0.060, l) * dice(0.85, 1.15), end + past * dice(0.4, 1.2)), w: dice(0.010, 0.016), k: 6, tip: 0.3, from: 0.88, to: dice(0.90, 1.08), lift: dice(0, 0.004), sway: dice(-0.004, 0.004), wave: dice(2, 4), turn: dice(-0.06, 0.06) - 0.05 * Math.sign(a - C.aP) * l, deep: k ? 0.45 : 0.2, deepTip: dice(0, 0.3), thin: 0.06 };
+      });
+      frontLocks(Y, dice, { n: 28, a0: pr.aPart - 0.04, a1: 0.90, to: (t, a) => [a + lerpN(1.00, 0.42, t), lerpN(0.46, 0.22, t)], high: (t) => lerpN(0.017, 0.012, t) });
+      hairWisps(Y, C, dice, 16, { long: 0.06 });
+    },
+    // the hairline gone back at the temples, what is left thinner and lying down
+    receding: function (Y, far) {
+      const dice = hairDice(23), line = (aa) => hairEdge("m", aa) + 0.052 * sm01((aa - 0.10) / 0.40) * (1 - sm01((aa - 0.88) / 0.26)) + 0.014 * (1 - sm01(aa / 0.5));
+      const C = cutComb(far, 30, { root: poleAt([0.02, 0.60, -0.10]), line, ragged: 0.012, rise: 0.034, T: (d) => hairT(0.0052, 0.0080, 0.0095, 0.0050, d) * (1 - 0.60 * hairLow(d)) });
+      const bare = (d) => 0.40 * sm01((d[1] - 0.45) / 0.35);
+      hairCap(Y, C, { far, lie: far ? 1 : 0.92, deep: far ? 0.14 : 0.22, kind: (d) => lerpN(1, 0.66, hairLow(d, 0.44, 0.34)), feather: (aa) => FEATHER(aa) * (aa < 1 ? 2.2 : 1), thin: (d) => 1 - (1 - 0.34 * hairLow(d)) * (1 - bare(d)) });
+      if (far) return;
+      hairRings(Y, C, [[0.03, 20], [0.14, 28], [0.27, 34], [0.40, 34], [0.54, 32], [0.68, 32], [0.82, 28]], dice, (a, v, d, k) => {
+        const l = hairLow(d); if (l > 0.94) return null;
+        return { long: lerpN(0.044, 0.017, l) * dice(0.8, 1.2), w: dice(0.007, 0.012), k: 4, from: 0.84, to: dice(0.90, 1.05), sway: dice(-0.002, 0.002), turn: dice(-0.12, 0.12), deep: 0.3, deepTip: dice(0, 0.2), thin: 0.25 + 0.2 * bare(d), edge: [0.7, 0.5] };
+      });
+      babyHairs(Y, C, dice, 18, -1.0, 1.0, 1, 0.012);
+    },
+    // a horseshoe: bare on top but for a few, cut short round the sides and the back
+    balding: function (Y, far) {
+      const dice = hairDice(29), top = (aa) => lerpN(0.478, 0.460, sm01((aa - 1.3) / 1.2)) - (far ? 0.062 : 0);
+      const C = cutComb(far, 30, { root: (t, side) => { const d = hairlineDir(side * t * Math.PI, Math.max(top(t * Math.PI), hairKeys(HAIRLINES.m, t * Math.PI) + 0.004)), r = skinR(d); return [d[0] * r, HAIR_CY + d[1] * r, d[2] * r]; }, tied: true, line: "m", rise: 0.016, T: (d) => lerpN(0.0085, 0.0045, hairLow(d, 0.40, 0.16)) * sm01((0.480 - hairY(d)) / 0.10) });
+      const rim = (d) => sm01((hairY(d) - 0.345 - 0.012 * vnoise(Math.atan2(d[0], d[2]) * 6, 4)) / 0.115);
+      hairCap(Y, C, { far, lie: far ? 1 : 0.85, deep: far ? 0.14 : 0.22, kind: 0.78, feather: FEATHER, thin: (d) => far ? 0 : 1 - (1 - 0.24 * hairLow(d, 0.36, 0.14)) * (1 - rim(d)) });
+      if (far) return;
+      hairRings(Y, C, [[0.12, 36], [0.34, 38], [0.56, 36], [0.76, 30]], dice, (a, v, d, k) => {
+        const r = rim(d), L = C.long(C.at(a)); if (r > 0.75 || L < 0.03) return null; const b = Math.sign(d[0]) * lerpN(0.10, 0.02, v);
+        return { long: dice(0.014, 0.026), w: dice(0.007, 0.012), k: 3, from: 0.85, to: dice(0.9, 1.15), turn: b + dice(-0.06, 0.06), deep: 0.25, deepTip: 0, thin: 0.25 + 0.5 * r, edge: [0.7, 0.5] };
+      });
+      // the few that are left, laid across
+      for (let i = 0; i < 16; i++) { const z = lerpN(-0.55, 0.62, (i + dice(0, 1)) / 16), h = dice(0.8, 1.2); sweepLock(Y, [hairUnit(0.86, 0.62, z), hairUnit(0.35, 1, z + dice(-0.1, 0.1)), hairUnit(dice(-0.5, -0.1), 1, z + dice(-0.2, 0.1))], [0.0015, 0.0014 * h, 0.001], { u: dice(0, 1), v0: dice(0, 0.4), w: dice(0.008, 0.016), k: 6, thin: 0.80, thinTip: 0.96, root: 0.3, deep: 0, deepTip: 0, edge: [0.93, 0.93] }); }
+    },
+    // round, picked out: coils in every direction, light in its edge
+    afro: function (Y, far) {
+      const dice = hairDice(31), tex = curlLump(170, 0.165, 0.0050), oy = HAIR_CY - 0.385, oz = 0.060, rx = 0.395, ry = 0.340, rz = 0.385;
+      const T = (d) => { const a = (d[0] / rx) ** 2 + (d[1] / ry) ** 2 + (d[2] / rz) ** 2, b = 2 * (oy * d[1] / (ry * ry) + oz * d[2] / (rz * rz)), c = (oy / ry) ** 2 + (oz / rz) ** 2 - 1; return Math.max(0.009, ((-b + Math.sqrt(Math.max(0, b * b - 4 * a * c))) / (2 * a) - skinR(d)) * 0.335); };
+      const C = cutComb(far, 36, { root: poleAt([0, 0.60, -0.04]), line: "f", rise: 0.045, T });
+      if (far) return hairCap(Y, C, { far, lie: 1, deep: 0.12, kind: COIL });
+      const round = (d) => tex(d);
+      hairCap(Y, C, { lie: 0.86, deep: 0.45, kind: COIL, feather: () => 0.010, lump: round });
+      hairCap(Y, C, { lie: 0.93, deep: 0.12, kind: COIL, feather: () => 0.016, thin: () => 0.38, lump: round });
+      hairCap(Y, C, { lie: 1.0, deep: 0, kind: COIL, feather: () => 0.022, thin: () => 0.66, lump: round, mid: null });
+      hairTufts(Y, C, dice, 330, { edge: (d) => C.up(0.1) * sm01((hairY(d) - hairKeys(HAIRLINES.f, Math.abs(Math.atan2(d[0], d[2]))) - 0.02) / 0.05), at: 0.97, lump: round, h: 0.011, w: 0.026, thin: 0.45 });
+    },
+    // loose curls, a finger wide each
+    curly: function (Y, far) {
+      const dice = hairDice(37), tex = curlLump(84, 0.235, 0.0070), C = cutComb(far, 36, { root: poleAt(HAIR_CROWN), line: "f", rise: 0.026, T: (d) => hairT(0.027, 0.016, 0.018, 0.026, d) * (1 - 0.40 * hairLow(d)) });
+      if (far) return hairCap(Y, C, { far, lie: 1, deep: 0.12, kind: COIL });
+      hairCap(Y, C, { lie: 0.72, deep: 0.62, kind: COIL, scale: 0.46, feather: () => 0.010, lump: tex });
+      hairCap(Y, C, { lie: 0.86, deep: 0.25, kind: COIL, scale: 0.40, feather: () => 0.016, thin: () => 0.42, lump: tex });
+      hairCap(Y, C, { lie: 1.0, deep: 0, kind: COIL, scale: 0.44, feather: () => 0.022, thin: () => 0.68, lump: tex, mid: null });
+      hairTufts(Y, C, dice, 300, { edge: (d) => C.up(0.1) * sm01((hairY(d) - hairEdge("f", Math.abs(Math.atan2(d[0], d[2]))) - 0.004) / 0.05), at: 0.95, lump: tex, h: 0.013, w: 0.026, thin: 0.42, scale: 0.44 });
+    },
+    // rows plaited tight to the skin from the brow to the nape, bare skin between
+    cornrows: function (Y, far) {
+      const C = cutComb(far, 28, { root: poleAt([0, 0.24, -0.285]), tied: true, line: "m", ragged: 0.002, rise: 0.010, T: () => 0.006 });
+      hairCap(Y, C, { far, lie: far ? 1 : 0.10, deep: far ? 0.20 : 0, kind: CROPPED, feather: (aa) => FEATHER(aa) * 0.4, thin: () => far ? 0.30 : 0.62 });
+      if (far) return;
+      for (let i = -5; i <= 5; i++) {
+        const l = i * 0.205, x = Math.sin(l), c = Math.cos(l), at = (t) => [x, c * Math.sin(t), c * Math.cos(t)], on = (t) => { const d = at(t); return hairY(d) - hairEdge("m", Math.abs(Math.atan2(d[0], d[2]))) - 0.006; };
+        let t0 = 0.2, t1 = 3.9; while (t0 < 1.6 && on(t0) < 0) t0 += 0.02; while (t1 > 1.6 && on(t1) < 0) t1 -= 0.02;
+        const n = Math.max(6, Math.round((t1 - t0) * 11)), pts = []; for (let q = 0; q < n; q++) pts.push(hairOver(at(lerpN(t0, t1, q / (n - 1))), 0.0022));
+        plait(Y, pts, 0.0062, { flat: 0.62, weave: 0.13, seg: 4, up: hairOut(at(t0)), end: 0.75 });
+      }
+    },
+    // ropes from the crown, side by side, down past the ears and the nape
+    locs: function (Y, far) {
+      const dice = hairDice(43), C = cutComb(far, 28, { root: poleAt([0, 0.60, -0.04]), line: "m", rise: 0.020, T: (d) => hairT(0.012, 0.008, 0.010, 0.009, d) });
+      hairCap(Y, C, { far, lie: 0.7, deep: 0.5, kind: far ? CROPPED : COIL, feather: (aa) => FEATHER(aa) * 0.6 });
+      const D = hangRopes(far, partRoot(0.070, "m", 0.72, 0.004).root), N = far ? 14 : 46;
+      for (let i = 0; i < N; i++) {
+        const c = (i + 0.5 + dice(-0.2, 0.2)) / N * (D.W - 1), u = 1 - Math.abs(c - D.N) / D.N, t = i % 3, r = dice(0.0042, 0.0056) * (far ? 2.5 : 1), k = far ? 5 : 9, r0 = t * 1.4 + dice(0, 0.4), r1 = D.R - 1 - dice(0, 1.1), pts = [], ph = dice(0, 6.28), w = 1.2 * dice(-0.3, 0.3);
+        for (let q = 0; q <= k; q++) { const s = Math.pow(q / k, 1.25), x = c + w * s, y = lerpN(r0, r1, s), n = D.nor(x, y); pts.push(v3add(v3add(D.pos(x, y), n, (0.004 + (2 - t) * 0.0036) * sm01(s / 0.30) + 0.0015 * Math.sin(ph + s * 7)), [1, 0, 0], 0.0015 * Math.sin(ph * 2 + s * 9))); }
+        hairRope(Y, pts, (s, i) => r * (0.75 + 0.25 * sm01(s / 0.2)) * (1 - 0.55 * sm01((s - 0.93) / 0.07)) * (1 + 0.10 * Math.sin(ph + i * 2.4)), { seg: far ? 3 : 5, kind: far ? CROPPED : COIL, twist: 0.8, u: dice(0, 0.8), v0: dice(0, 0.8), deep: (s, i, q) => 0.28 * (1 - sm01(s / 0.3)) + 0.12 });
+      }
+    },
+    // the same head plaited: thin, even, long
+    braids: function (Y, far) {
+      const dice = hairDice(47), C = cutComb(far, 28, { root: poleAt([0, 0.60, -0.04]), line: "f", ragged: 0.002, rise: 0.016, T: (d) => 0.007 });
+      hairCap(Y, C, { far, lie: 0.45, deep: 0.35, kind: CROPPED, feather: (aa) => FEATHER(aa) * 0.6 });
+      const D = hangRopes(far, partRoot(0.002, "f", 0.72, 0.004).root, true), N = far ? 14 : 52;
+      for (let i = 0; i < N; i++) {
+        const c = (i + 0.5 + dice(-0.15, 0.15)) / N * (D.W - 1), t = i % 3, r = 0.0036 * (far ? 2.7 : 1), r0 = t * 1.5 + dice(0, 0.3), r1 = D.R - 1 - dice(0, 0.5), k = far ? 5 : 15, pts = [], w = dice(-0.3, 0.3), ph = dice(0, 6.28);
+        for (let q = 0; q <= k; q++) { const s = q / k, x = c + w * s, y = lerpN(r0, r1, s); pts.push(v3add(D.pos(x, y), D.nor(x, y), (0.003 + (2 - t) * 0.0030) * sm01(s / 0.26) + 0.001 * Math.sin(ph + s * 5))); }
+        if (far) hairRope(Y, pts, () => r, { seg: 3, deep: 0.15 }); else plait(Y, pts, r, { flat: 0.8, end: 0.5, u: dice(0, 0.8), seg: 3 });
+      }
+    },
+    // to the jaw, a full fringe, the ends turned in
+    bob: function (Y, far) {
+      const dice = hairDice(53), pr = partRoot(-0.060, "f", 0.70, 0.004);
+      const D = hairDrape({ far, n: 14, front: 1.10, root: pr.root, T: (d) => hairT(0.017, 0.010, 0.013, 0.010, d), partT: 0.55, hang: 0.0095, end: (aa) => lerpN(0.092, 0.118, sm01((aa - 1.4) / 1.4)), under: 0.016, flare: 0.004 });
+      D.sheet(Y); hairFringe(Y, pr, far, dice); if (far) return;
+      drapeLocks(Y, D, dice, 74, (c, u, i) => ({ r0: dice(0.1, 0.6) + (i % 4) * 1.7, r1: D.R - 1 + dice(-0.5, 0.18), w: dice(0.010, 0.017), k: 9, from: 0.0005, to: dice(0.0005, 0.0045), drift: dice(-0.3, 0.3), sway: dice(-0.002, 0.002), deep: 0.35, deepTip: dice(0, 0.25), tip: 0.55, thinTip: 0.8 }));
+      drapeLocks(Y, D, dice, 30, (c, u) => ({ r0: D.R1 - 0.5, r1: D.R - 1 + dice(-0.4, 0.15), w: dice(0.012, 0.018), k: 5, from: -0.004, to: dice(-0.009, -0.004), deep: 0.65, deepTip: 0.45, tip: 0.6, thinTip: 0.7 }));
+      drapeLocks(Y, D, dice, 16, (c, u) => ({ r0: dice(0.5, 4), r1: D.R - 1 + dice(-1.5, 0.2), w: dice(0.004, 0.007), k: 7, from: 0.002, to: dice(0.004, 0.009), drift: dice(-0.8, 0.8), sway: dice(-0.006, 0.006), deep: 0.1, thin: 0.6, thinTip: 0.94, roll: dice(-1.3, 1.3), tip: 0.5 }));
+    },
+    long: function (Y, far) { longHair(Y, far, 59, { part: 0.100, end: (aa) => 0.020 - 0.275 * sm01((aa - 1.45) / 1.15) - 0.030 * sm01((aa - 2.4) / 0.7), wave: 0.004, len: 0.085, layers: 1.6, sweep: true }); },
+    // a centre part, combed flat, one length
+    straight: function (Y, far) { longHair(Y, far, 61, { part: 0.004, end: (aa) => 0.020 - 0.36 * sm01((aa - 1.45) / 1.0), wave: 0.0008, len: 0.2, layers: 0.35, flat: 0.8 }); },
+    // to the shoulders, bent in waves
+    waves: function (Y, far) { longHair(Y, far, 67, { part: 0.055, end: (aa) => 0.010 - 0.130 * sm01((aa - 1.45) / 0.9), wave: 0.0060, len: 0.070, layers: 1.3, hang: 0.015, full: 1.2 }); },
+    // a mass of curls to the shoulders
+    curls: function (Y, far) {
+      const dice = hairDice(71), pr = partRoot(0.060, "f", 0.70, 0.004), lump = (c, r) => 0.0035 * Math.sin(c * 2.3 + 1.7 * Math.sin(r * 1.1)) * Math.sin(r * 1.7 + c);
+      const D = hairDrape({ far, n: 15, front: 1.00, root: pr.root, kind: far ? CROPPED : COIL, scale: 0.44, lump, T: (d) => hairT(0.020, 0.022, 0.024, 0.016, d), partT: 0.45, hang: 0.017, end: (aa) => 0.030 - 0.090 * sm01((aa - 1.45) / 0.9), flare: 0.010, fall: 6, back: true });
+      D.sheet(Y, 0, 0, 0.62); if (far) return;
+      D.sheet(Y, 0.0055, 0.40, 0.25); D.sheet(Y, 0.0110, 0.66, 0, null);
+      for (let i = 0; i < 64; i++) {
+        const c = (i + dice(0, 1)) / 64 * (D.W - 1), r1 = D.R - 1 + dice(-1.2, 0.7), r0 = Math.max(0.5, r1 - dice(3, 6));
+        curl(Y, (s) => { const r = lerpN(r0, r1, s); return [D.pos(c, r), D.nor(c, r)]; }, { out: dice(-0.002, 0.010), r: dice(0.0035, 0.0060), turns: dice(1.6, 3.0), w: dice(0.006, 0.009), ph: dice(0, 6.28), u: dice(0, 1), deep: 0.30, thinTip: 0.75 });
+      }
+    },
+    // close at the nape, longer over the brow, wisps before the ear
+    pixie: function (Y, far) {
+      const dice = hairDice(73), pr = partRoot(-0.085, "f", 0.62, 0.040);
+      const C = cutComb(far, 30, { aPart: pr.aPart, reach: pr.reach, root: pr.root, line: "f", rise: 0.020, T: (d) => hairT(0.022, 0.012, 0.016, 0.018, d) * (1 - 0.55 * hairLow(d)) });
+      hairCap(Y, C, { far, lie: far ? 1 : 0.82, deep: far ? 0.21 : 0.42, kind: STRAND, feather: FEATHER });
+      if (far) return;
+      hairRings(Y, C, [[0.02, 26], [0.16, 30], [0.31, 34], [0.46, 38], [0.60, 40], [0.74, 40], [0.88, 36]], dice, (a, v, d, k) => {
+        const l = hairLow(d), aw = Math.abs(Math.atan2(d[0], d[2])), end = (1 - v) * C.long(C.at(a)), past = aw < 1.1 ? 0.010 : aw < 1.45 ? 0.022 : aw < 2.0 ? 0.004 : 0.016;
+        return { long: Math.min(lerpN(0.052, 0.030, l) * dice(0.8, 1.2), end + past * dice(0.3, 1.2)), w: dice(0.007, 0.012), k: 5, tip: 0.22, from: 0.86, to: dice(0.88, 1.10), lift: dice(0, 0.005), sway: dice(-0.003, 0.003), turn: dice(-0.14, 0.14), deep: 0.45, deepTip: dice(0, 0.3), thin: 0.08 };
+      });
+      // (the long side of it swept over the brow to the other temple, the short side tucked before the ear)
+      for (let i = 0; i < 44; i++) { const t = (i + dice(0, 1)) / 44, a0 = lerpN(pr.aPart - 0.05, 0.62, t), h = hairDir(a0 * 0.9, dice(0.80, 1.25)), m = hairDir(a0 + lerpN(0.42, 0.22, t), lerpN(0.62, 0.55, t)), e = hairDir(a0 + lerpN(0.78, 0.55, t) + dice(-0.10, 0.10), lerpN(0.30, 0.02, t) + dice(-0.09, 0.09)); sweepLock(Y, [h, m, e], [0.012, 0.0165, 0.0065 + dice(0, 0.003)], { u: dice(0, 1), v0: dice(0, 0.4), w: dice(0.009, 0.015), k: 9, deep: 0.35, deepTip: dice(0, 0.15), thin: 0.06, root: 0.45, tip: 0.25, thinTip: 0.88, roll: dice(-0.3, 0.3), edge: i & 1 ? [0.7, 0.2] : [0.2, 0.7] }); }
+      for (const sg of [-1, 1]) for (let i = 0; i < 9; i++) { const a = sg * dice(1.12, 1.34), h = hairDir(a * 0.96, dice(0.35, 0.60)); sweepLock(Y, [h, hairDir(a, dice(0.02, 0.12)), hairDir(a * dice(0.97, 1.04), dice(-0.42, -0.18))], [0.007, 0.0085, 0.003], { u: dice(0, 1), v0: dice(0, 0.4), w: dice(0.007, 0.012), k: 7, deep: 0.3, thin: 0.08, tip: 0.25, thinTip: 0.9, roll: dice(-0.3, 0.3) }); }
+      hairWisps(Y, C, dice, 16, {});
+    },
+    pony: function (Y, far) {
+      const dice = hairDice(79); pulledBack(Y, far, dice, [0, 0.40, -0.32]);
+      hairTail(Y, [[0, 0.405, -0.270], [0, 0.416, -0.345], [0.006, 0.375, -0.418], [0.012, 0.250, -0.445], [0.014, 0.080, -0.432], [0.006, -0.080, -0.412], [-0.004, -0.200, -0.424]], (s) => 0.0125 + 0.0125 * sm01((s - 0.10) / 0.18) - 0.0215 * sm01((s - 0.45) / 0.55), dice, { far, locks: 34 });
+    },
+    ponylow: function (Y, far) {
+      const dice = hairDice(83); pulledBack(Y, far, dice, [0, 0.215, -0.270]);
+      hairTail(Y, [[0, 0.225, -0.262], [0, 0.212, -0.318], [0.004, 0.150, -0.352], [0.010, 0.050, -0.358], [0.012, -0.060, -0.346], [0.004, -0.150, -0.350]], (s) => 0.0120 + 0.0110 * sm01((s - 0.10) / 0.18) - 0.0200 * sm01((s - 0.45) / 0.55), dice, { far, locks: 30 });
+    },
+    bun: function (Y, far) { const dice = hairDice(89), c = [0, 0.555, -0.235]; pulledBack(Y, far, dice, c); coiledBun(Y, far, dice, c, 0.0210, 0.0145, 0.5); },
+    // loose at the nape, strands left out by the face
+    lowbun: function (Y, far) {
+      const dice = hairDice(97), c = [0, 0.235, -0.280]; pulledBack(Y, far, dice, c, 1.35); coiledBun(Y, far, dice, c, 0.0225, 0.0140, 1.5); if (far) return;
+      for (const sg of [-1, 1]) for (let i = 0; i < 6; i++) { const a = sg * dice(0.98, 1.22), h = hairlineDir(a, hairEdge("f", Math.abs(a)) + dice(0.006, 0.030)), e0 = Math.asin(h[1]), lo = dice(-0.75, -0.30); sweepLock(Y, [h, hairDir(a * 1.02, lerpN(e0, lo, 0.45)), hairDir(a * dice(0.96, 1.05), lo)], [0.003, 0.009, 0.006 + dice(0, 0.004)], { u: dice(0, 1), v0: dice(0, 0.4), w: dice(0.006, 0.011), k: 8, deep: 0.1, deepTip: 0, thin: 0.18, thinTip: 0.88, root: 0.12, tip: 0.35, roll: dice(-0.4, 0.4), edge: [0.6, 0.6] }); }
+    },
+    pigtail: function (Y, far) {
+      const dice = hairDice(101), pr = partRoot(0, "f", 0.95, 0.045), tie = (sg) => { const d = hairDir(sg * 1.98, 0.30), r = skinR(d) + 0.010; return [d[0] * r, HAIR_CY + d[1] * r, d[2] * r]; };
+      const C = cutComb(far, 32, { aPart: 0, reach: 0.95, root: pr.root, line: "f", rise: 0.022, gap: far ? 0 : 0.0005, T: (d) => hairT(0.012, 0.009, 0.010, 0.010, d) });
+      hairCap(Y, C, { far, lie: far ? 1 : 0.88, deep: far ? 0.20 : 0.32, kind: STRAND, feather: FEATHER });
+      if (!far) hairRings(Y, C, [[0.02, 26], [0.20, 28], [0.40, 30], [0.60, 30], [0.78, 28]], dice, (a, v, d, k) => { const end = (1 - v) * C.long(C.at(a)); return { long: Math.min(0.060 * dice(0.8, 1.2), end), w: dice(0.010, 0.016), k: 5, from: 0.9, to: dice(0.92, 1.06), turn: dice(-0.05, 0.05), deep: 0.4, deepTip: dice(0, 0.2), thin: 0.05 }; });
+      if (!far) for (let i = 0; i < 30; i++) { const a = lerpN(-0.88, 0.88, (i + dice(0, 1)) / 30), h = hairDir(a * 0.8, dice(0.66, 1.15)), e = hairlineDir(a, 0.425 + dice(-0.014, 0.014)); sweepLock(Y, [h, v3unit(v3mix(h, e, 0.5)), e], [0.0085, 0.0115, 0.005], { u: dice(0, 1), v0: dice(0, 0.4), w: dice(0.009, 0.015), k: 6, deep: 0.3, thin: 0.05, root: 0.45, tip: 0.45, thinTip: 0.85, roll: dice(-0.3, 0.3) }); }
+      for (const sg of [-1, 1]) { const t = tie(sg), ox = t[0], oz = t[2]; hairTail(Y, [t, [ox + sg * 0.052, t[1] + 0.012, oz - 0.024], [ox + sg * 0.104, t[1] - 0.040, oz - 0.034], [ox + sg * 0.124, t[1] - 0.140, oz - 0.032], [ox + sg * 0.120, t[1] - 0.260, oz - 0.030], [ox + sg * 0.128, t[1] - 0.360, oz - 0.034]], (s) => 0.0105 + 0.0100 * sm01((s - 0.10) / 0.20) - 0.0180 * sm01((s - 0.45) / 0.55), dice, { far, locks: 20 }); }
+    },
+  };
+  // hair to the shoulders and past them, off a parting. part where it is, wave how far it bends every `len` metres,
+  // layers how unevenly it is cut (net rows), sweep: more of it over one side of the brow
+  function longHair(Y, far, seed, o) {
+    const dice = hairDice(seed), pr = partRoot(o.part, "f", 0.70, 0.004), f = o.full || 1, K = 2 * Math.PI / o.len;
+    const D = hairDrape({ far, n: 14, front: 1.05, root: pr.root, T: (d) => hairT(0.0155, 0.011, 0.014, 0.010, d) * f * (o.flat || 1), partT: 0.45, hang: o.hang || 0.0105, end: o.end, under: 0.002, flare: 0.002 * f, drift: 0.10, back: true, fall: 8, wave: (c, y) => { const p = K * y * (1 + 0.10 * Math.sin(c * 0.8)) + 1.3 * Math.sin(c * 0.75) + c * 0.35, k = sm01((0.150 - y) / 0.10); return [o.wave * k * Math.sin(p), o.wave * 0.7 * k * Math.cos(p + 0.6)]; } });
+    D.sheet(Y); if (far) return;
+    drapeLocks(Y, D, dice, 92, (c, u, i) => ({ r0: dice(0.1, 0.7) + (i % 5) * 1.9, r1: D.R - 1 + dice(-o.layers, 0.25), w: dice(0.011, 0.019) * (o.flat ? 0.9 : 1), k: 11, from: 0.0005, to: dice(0.0005, 0.0055) * f, drift: dice(-0.35, 0.35), sway: dice(-0.004, 0.004) * f, turns: dice(2, 5), deep: 0.38, deepTip: dice(0, 0.28), tip: o.layers < 0.5 ? 0.7 : 0.4, thinTip: o.layers < 0.5 ? 0.75 : 0.9 }));
+    // the under side of it, seen beside the neck and at the ends
+    drapeLocks(Y, D, dice, 34, (c, u) => ({ r0: D.R1 - 0.5, r1: D.R - 1 + dice(-0.6 * o.layers, 0.2), w: dice(0.014, 0.022), k: 7, from: -0.004, to: dice(-0.010, -0.004), sway: dice(-0.004, 0.004), deep: 0.68, deepTip: 0.4, tip: 0.5, thinTip: 0.8 }));
+    drapeLocks(Y, D, dice, 20, (c, u) => ({ r0: dice(0.5, 5), r1: D.R - 1 + dice(-3, 0.3), w: dice(0.004, 0.008), k: 9, from: 0.002, to: dice(0.004, 0.011), drift: dice(-0.9, 0.9), sway: dice(-0.008, 0.008), turns: dice(2, 6), deep: 0.1, thin: 0.58, thinTip: 0.94, roll: dice(-1.3, 1.3), tip: 0.5 }));
+    if (o.sweep) for (let i = 0; i < 16; i++) { const t = (i + dice(0, 1)) / 16, h = v3unit(v3add(pr.root(0.05 + 0.35 * t, -1), [0, HAIR_CY, 0], -1)), e = -lerpN(1.02, 1.12, t); sweepLock(Y, [h, hairDir(-0.45 - 0.2 * t, lerpN(0.62, 0.75, t)), hairDir(-0.92, lerpN(0.28, 0.36, t)), hairDir(e, dice(-0.35, -0.05))], [0.006, 0.013, 0.012, 0.014], { u: dice(0, 1), v0: dice(0, 0.4), w: dice(0.010, 0.016), k: 9, deep: 0.3, thin: 0.05, tip: 0.35, edge: i & 1 ? [0.7, 0.2] : [0.2, 0.7] }); }
+  }
+  // sleek over the skull, every line on it running to the tie. loose: how full it is left
+  function pulledBack(Y, far, dice, tie, loose) {
+    const f = loose || 1, line = (aa) => Math.max(hairEdge("f", aa), aa < 1.5 ? 0.318 : 0) - 0.008 * (1 - sm01((aa - 0.35) / 0.6));
+    const C = cutComb(far, 34, { root: poleAt(tie), tied: true, line, rise: 0.022, T: (d) => hairT(0.0085, 0.0055, 0.0085, 0.0075, d) * f });
+    hairCap(Y, C, { far, lie: far ? 1 : 0.9, deep: far ? 0.11 : 0.28, kind: STRAND, feather: (aa) => FEATHER(aa) * (aa > 2 ? 0.6 : 0.9) }); if (far) return;
+    hairRings(Y, C, [[0.985, 44], [0.86, 40], [0.70, 34], [0.52, 26], [0.34, 18]], dice, (a, v, d, k) => { const L = C.long(C.at(a)); if (L < 0.05) return null; return { way: -1, long: Math.min(0.075 * dice(0.8, 1.2), v * L * 0.95), w: dice(0.010, 0.016), k: 6, tip: 0.45, from: k ? 0.9 : 0.4, to: dice(0.94, 1.04 + 0.12 * (f - 1)), lift: dice(0, 0.004) * (f - 1), sway: dice(-0.002, 0.002) * f, turn: dice(-0.02, 0.02) * f, deep: k ? 0.38 : 0.15, deepTip: dice(0, 0.2), thin: 0.05, root: k ? 0.34 : 0.40, roll: dice(-0.15, 0.15) }; });
+    babyHairs(Y, C, dice, 26, -1.1, 1.1, -1, 0.018); babyHairs(Y, C, dice, 14, 2.1, 4.2, -1, 0.022);
+    hairWisps(Y, C, dice, Math.round(8 * f), { way: -1, long: 0.05, lift: 0.004 * f, v0: 0.3, v1: 0.95, low: 1 });
+  }
+  // a rope of it wound round itself on the head at c: R the ring's radius, r the rope's, loose how much has come out of it
+  function coiledBun(Y, far, dice, c, R, r, loose) {
+    const d = hairUnit(c[0], c[1] - HAIR_CY, c[2]), n = hairOut(d), O = hairOver(d, 0.004), A = [1, 0, 0], B = v3x(n, A), at = (a, rad, h) => v3add(v3add(v3add(O, A, Math.cos(a) * rad), B, Math.sin(a) * rad), n, h);
+    if (far) { const pts = []; for (let i = 0; i <= 4; i++) pts.push(v3add(O, n, -0.006 + i / 4 * (R + r) * 1.35)); return hairRope(Y, pts, (s) => (R + r) * Math.sqrt(Math.max(0.02, 1 - Math.pow(Math.max(0, s * 1.25 - 0.25), 2))), { seg: 8, deep: 0.1 }); }
+    const turns = 2.1, K = 34, pts = []; for (let i = 0; i <= K; i++) { const s = i / K, a = s * turns * 2 * Math.PI + 0.6; pts.push(at(a, R * lerpN(1.02, 0.34, sm01((s - 0.35) / 0.65)), 0.007 + r * 1.25 * sm01((s - 0.38) / 0.5) + 0.0012 * loose * Math.sin(a * 2.3))); }
+    hairRope(Y, pts, (s, i) => r * (0.55 + 0.45 * sm01(s / 0.12)) * (1 - 0.35 * sm01((s - 0.8) / 0.2)) * (1 + 0.05 * loose * Math.sin(i * 1.7)), { seg: 8, twist: 0.35, up: n, deep: (s, i, k) => 0.12 + 0.35 * (0.5 - 0.5 * Math.cos(2 * Math.PI * (k / 8 - 0.0))) });
+    for (let i = 0; i < 22; i++) { const a0 = dice(0, 6.28), l = dice(0.8, 2.0), h = dice(0.2, 1), rad = R + r * lerpN(0.95, 0.3, h), K2 = 6, P = [], O2 = { w: dice(0.006, 0.012), thin: 0.12, deep: 0.25, deepTip: 0, tip: 0.4, root: 0.25, u: dice(0, 1), roll: dice(-0.3, 0.3) }, off = dice(0.0005, 0.0025) + (i % 4 === 0 ? 0.004 * loose : 0); for (let q = 0; q <= K2; q++) { const a = a0 + l * q / K2, p = at(a, rad + off * (1 + q / K2), 0.007 + r * lerpN(0.2, 1.9, h)); P.push(lockAt(O2, p, v3unit(v3add(v3add(p, O, -1), n, -0.004)), q / K2)); } hairLock(Y, P, O2); }
+  }
+  // what locs and braids hang on
+  const hangRopes = (far, root, long) => hairDrape({ far, n: 12, front: 0.98, root, T: (d) => hairT(0.008, 0.007, 0.009, 0.007, d), partT: 0.15, hang: 0.004, end: (aa) => long ? 0.030 - 0.34 * sm01((aa - 1.45) / 0.9) : 0.080 - 0.23 * sm01((aa - 1.50) / 0.9), back: true, fall: 7 });
+  // three strands over and under: a rope whose waist wanders from side to side
+  function plait(Y, pts, r, o) {
+    const n = pts.length; hairRope(Y, pts.map((p, i) => { const t = v3unit(v3add(pts[Math.min(n - 1, i + 1)], pts[Math.max(0, i - 1)], -1)), u = o.up || hairUnit(p[0], 0, p[2]), s = v3unit(v3x(t, u)); return v3add(p, s, (i & 1 ? 1 : -1) * r * (o.weave || 0.24)); }), (s, i) => r * (1 + 0.12 * (i & 1)) * (1 - o.end * sm01((s - 0.86) / 0.14)), { seg: o.seg || 5, flat: o.flat, u: o.u, twist: 0, deep: (s, i, k) => 0.10 + 0.30 * ((i + k) & 1) });
+  }
+  // one curl: a ribbon wound round the line at(s) [place, normal]
+  function curl(Y, at, o) {
+    const K = Math.max(5, Math.min(22, Math.round(o.turns * 5))), pts = [], C = []; for (let i = 0; i <= K; i++) C.push(at(i / K));
+    for (let i = 0; i <= K; i++) {
+      const q = i / K, [p, n] = C[i], t = v3unit(v3add(C[Math.min(K, i + 1)][0], C[Math.max(0, i - 1)][0], -1)), s = v3unit(v3x(n, t)), a = o.ph + q * o.turns * 2 * Math.PI, R = o.r * sm01(q / 0.25) * (1 - 0.25 * q), e = [s[0] * Math.cos(a) + n[0] * Math.sin(a), s[1] * Math.cos(a) + n[1] * Math.sin(a), s[2] * Math.cos(a) + n[2] * Math.sin(a)], b = 0.5 - 0.5 * Math.sin(a);
+      pts.push({ p: v3add(v3add(p, n, o.out + o.r * 0.6), e, R), n: v3unit(v3add(n, e, 0.9)), w: o.w * lerpN(0.6, 1, sm01(q * 4)) * lerpN(1, 0.5, sm01((q - 0.6) / 0.4)), deep: Math.min(1, lerpN(o.deep, 0, sm01(q * 1.6)) + 0.45 * b), thin: Math.max(q === 0 ? 0.6 : 0.04, lerpN(0, o.thinTip, sm01((q - 0.6) / 0.4))) });
+    }
+    hairLock(Y, pts, { u: o.u, edge: [0.35, 0.35], round: 0.5 });
+  }
+  // a fringe to the brows, from the front of the crown down the forehead
+  function hairFringe(Y, pr, far, dice) {
+    const N = far ? 6 : 12, VS = far ? [0, 0.4, 0.75, 1] : [0, 0.25, 0.48, 0.67, 0.82, 0.93, 1], R = VS.length, base = Y.P.length / 3, b = pr.root(0.55, 1), d0 = hairUnit(b[0], b[1] - HAIR_CY, b[2]);
+    const at = (u, v, h) => { const a = u * 1.24, e = hairlineDir(a, 0.372 - 0.075 * Math.pow(Math.abs(u), 3)), d = v <= 1 ? hairSlerp(d0, e, v) : hairSlerp(d0, e, v), T = lerpN(0.0145, 0.0075, sm01((v - 0.35) / 0.65)) * (1 - 0.45 * sm01((Math.abs(u) - 0.8) / 0.2)); return [hairOver(d, T + h), v3unit(v3add(hairOut(d), [0, 1, 0], 0.15 * v)), d]; };
+    for (let j = 0; j <= N; j++) for (let i = 0; i < R; i++) { const u = j / N * 2 - 1, q = at(u, VS[i], 0), n = at(u, Math.min(1, VS[i] + 0.05), 0)[0], p = at(u, Math.max(0, VS[i] - 0.05), 0)[0]; Y.put(q[0], q[1], j / N * 1.9 - 0.45, VS[i] * 0.5, far ? 0.15 : 0.35, far ? 0 : Math.max([0.7, 0, 0, 0, 0.1, 0.5, 1][i], j === 0 || j === N ? 0.7 : 0), v3add(n, p, -1), STRAND); }
+    hairMesh(Y, base, N + 1, R); if (far) return;
+    for (let i = 0; i < 40; i++) {
+      const u = lerpN(-1, 1, (i + dice(0, 1)) / 40), v0 = (i % 3) * 0.22 + 0.03, v1 = dice(0.93, 1.05), K = 7, pts = [], O = { w: dice(0.007, 0.013), thin: 0.05, deep: 0.55, deepTip: dice(0, 0.2), tip: 0.45, thinTip: 0.85, root: v0 > 0.1 ? 0.3 : 0.1, u: dice(0, 1), v0: dice(0, 0.4), roll: dice(-0.3, 0.3), edge: i & 1 ? [0.7, 0.2] : [0.2, 0.7] }, w = dice(-0.05, 0.05);
+      for (let q = 0; q <= K; q++) { const s = q / K, p = at(Math.max(-1, Math.min(1, u + w * s)), lerpN(v0, v1, s), lerpN(0.0008, dice(0.001, 0.0035), s)); pts.push(lockAt(O, p[0], p[1], s)); }
+      hairLock(Y, pts, O);
+    }
+  }
+  function hairBuild(styleId, far) {
+    hairFeel();
+    const Y = hairYarn(); HAIR_MAKE[HAIR_MAKE[styleId] ? styleId : "short"](Y, far); return Y.geo();
+  }
+  /* hairGeometry(styleId, S, far, yoke): the public builder. The unit hair is
      built once per (style, tier) and scaled per head size. `yoke` (optional,
      makeCharacter passes it; rig hair meshes carry it as userData.hairYoke) is
-     the shoulder yoke MEASURED on the rig, in the unit head frame — see
-     hairChildFit. */
+     the shoulder yoke MEASURED on the rig, in the unit head frame: see
+     hairChildFit. The near one carries its middle tier along (_cbzMid): the
+     same corners by a shorter list, a third of the triangles (hairTier). */
+  function hairMid(g, index) {
+    const m = new THREE.BufferGeometry(); for (const k in g.attributes) m.setAttribute(k, g.attributes[k]);
+    m.setIndex(index); m.morphAttributes = g.morphAttributes; m.morphTargetsRelative = g.morphTargetsRelative; m.userData = g.userData; m._shared = true;
+    return (g._cbzMid = m);
+  }
   function hairGeometry(styleId, S, far, yoke) {
     const id = HAIR_STYLES[styleId] ? styleId : "short", head = hairFor(S);
     const unit = shared("hairU|" + id + "|" + head + (far ? "|far" : ""), function () { return hairBuild(id, !!far); });
     const yk = S < 0.53 && yoke ? "|" + [yoke.top, yoke.back, yoke.half, yoke.armX || 0, yoke.armY || 0, yoke.armR || 0].map((v) => v.toFixed(3)).join(",") : "";
     return shared("hair|" + id + "|" + S.toFixed(3) + (far ? "|far" : "") + yk, function () {
-      const g = unit.clone(), k = S / 0.60;
+      // (a head's size moves its corners and nothing else about them)
+      const g = new THREE.BufferGeometry(), k = S / 0.60, U = unit.attributes, pos = U.position.clone(), P = pos.array;
+      g.setAttribute("position", pos); g.setAttribute("normal", U.normal); g.setAttribute("uv", U.uv); g.setAttribute("bodyFx", U.bodyFx); g.setIndex(unit.index);
       if (S < 0.53) hairChildFit(g, S, yk ? yoke : null);
-      g.scale(k, k, k);
+      for (let i = 0; i < P.length; i++) P[i] *= k;
       if (!far) hairFollowMorph(g, k, yk ? yoke : null);
-      g.computeBoundingBox(); g.computeBoundingSphere();
-      // (a head's size is the only thing between two grown people's cut: the crowd's sets draw the one shape, pedinstance.js _cbzUnit)
-      if (S >= 0.53 && !g.morphAttributes.position) g._cbzUnit = { geo: unit, L: new THREE.Matrix4().makeScale(k, k, k) };
+      const one = S >= 0.53 && !g.morphAttributes.position, M = unit._midIx ? hairMid(g, unit._midIx) : null;
+      g.computeBoundingBox(); g.computeBoundingSphere(); if (M) { M.boundingBox = g.boundingBox; M.boundingSphere = g.boundingSphere; }
+      // (that is the only thing between two grown people's cut: the crowd's sets draw the one shape, pedinstance.js _cbzUnit)
+      if (one) { const L = new THREE.Matrix4().makeScale(k, k, k); g._cbzUnit = { geo: unit, L }; if (M) M._cbzUnit = { geo: unit._cbzMid || hairMid(unit, unit._midIx), L }; }
       return g;
     });
   }
@@ -3812,11 +4029,11 @@
      so a nod target built in the head frame swings a turned head's curtains
      sideways into the shoulder (the audit measured it worse, not better).
      Cost: six numbers per long-haired rig per frame, zero geometry work.
-     Only styles whose hair actually hangs behind the nape get targets (long,
-     locs, bob, pony, pigtail, afro...: measured by hairFollowMorph, not
+     Only styles whose hair comes down to the shoulders get targets (long,
+     locs, braids, pony, pigtail...: measured by hairFollowMorph, not
      listed), the FAR tier never does, and pedinstance.js refuses a morph
      geometry, so a near long-haired rig draws its own hair (one call) and a
-     far one pools as before. headwear.js swaps in its own (morph-free)
+     far one, and every shorter cut, pools. headwear.js swaps in its own (morph-free)
      compressed geometry under a hat: hairFollowSync sees no targets and holds
      the influences at 0 (a stale influence on a morph-free geometry would
      SHRINK it — r128 scales the base by 1 - sum for absolute morphs). */
@@ -3827,8 +4044,9 @@
      face-framing locks, fringes and every short cut follow the face exactly.
      Distance, not height, is what separates "on the head" from "hanging":
      the nape of a crop is low but on the skin; a curtain at jaw height is
-     centimetres off the skull. `hangs` (a vertex with w > 0.5) decides
-     whether a style gets targets at all, so short cuts stay poolable. */
+     centimetres off the skull. `hangs` decides whether a style gets targets at
+     all: only hair that comes down to the shoulders, off the neck, needs them.
+     Every other cut stays poolable. */
   const HAIR_FOLLOW = { d0: 0.015, d1: 0.04, full: 0.05, fade: 0.20, scalp: 0.18, zFront: -0.06, zBack: -0.22, max: 0.90, pitch: 0.50 };
   // the yoke top in the unit head frame: 0.05 over the neck pivot on an adult,
   // higher on a young body whose head sinks into the shoulders (the measured
@@ -3868,12 +4086,12 @@
   }
   function hairFollowMorph(g, k, yoke) {
     const pos = g.attributes.position, n = pos.count;
-    const W = new Float32Array(n);
+    const W = new Float32Array(n), yT = yoke ? yoke.top : hairYokeTop(k * 0.60);
     let hangs = false;
     for (let i = 0; i < n; i++) {
       const x = pos.getX(i) / k, y = pos.getY(i) / k, z = pos.getZ(i) / k;
       W[i] = hairFollowW(x, y, z, k * 0.60, yoke);
-      if (W[i] > 0.5) hangs = true;
+      if (!hangs && W[i] > 0.5 && y < yT + 0.03 && hairHeadDist(x, y, z) > 0.035) hangs = true;
     }
     if (!hangs) return;
     const tp = [];
@@ -4255,18 +4473,27 @@
     }
     pos.needsUpdate = true;
   }
-  // the hair's LOD, swapped with the body's: userData.hairLods holds the pair
-  // (headwear may replace them with hat-compressed versions)
+  /* The hair's LOD, swapped with the body's, and the beard's: userData.hairLods
+     holds the pair (headwear may replace them with hat-compressed versions), and
+     the near one of a pair its own middle tier (_cbzMid), which is what is drawn
+     of it on a head too small to show the locks: hairTier, asked by
+     systems/facial.js with how tall that head is to the eye. */
   function setHairLod(rig, lod) {
     if (rig && rig._hw && CBZ.headwear) CBZ.headwear.setLod(rig, lod);   // the hat swaps with the hair
-    const hs = rig && rig.skinSlots && rig.skinSlots.hair;
-    if (!hs) return;
-    for (let i = 0; i < hs.length; i++) {
+    if (rig && rig.skinSlots) { rig._hairLod = lod; wearHair(rig, rig.skinSlots.hair); wearHair(rig, rig.skinSlots.beard); }
+  }
+  function wearHair(rig, hs) {
+    if (hs) for (let i = 0; i < hs.length; i++) {
       const m = hs[i], L = m && m.userData.hairLods;
       if (!L) continue;
-      const g = lod >= 2 ? L.far : L.near;
+      const g = rig._hairLod >= 2 ? L.far : (rig._hairMid && L.near && L.near._cbzMid) || L.near;
       if (g && m.geometry !== g) { m.geometry = g; hairFollowSync(m); }   // a morph-free tier holds 0 influence
     }
+  }
+  function hairTier(rig, mid) {
+    if (!rig || !rig.skinSlots || !!rig._hairMid === !!mid) return;
+    rig._hairMid = !!mid; if (rig._hairLod >= 2) return;
+    rig._tierN = (rig._tierN | 0) + 1; wearHair(rig, rig.skinSlots.hair); wearHair(rig, rig.skinSlots.beard);
   }
 
   /* Pick a style. NO RNG LIVES HERE — this file has no seeded stream in scope
@@ -6611,9 +6838,9 @@
        laid on the skull in the hair's own material (see beardGeometry), over a
        shade painted into the skin; stubble is the shade alone. */
     const beardParts = [];
-    if (beardHas(c.beard)) {
-      const bd = new THREE.Mesh(beardGeometry(c.beard, form), cmat(hairHex, { hair: true }));
-      bd.castShadow = false; bd.name = "beard";
+    if (c.beard) {
+      const bd = new THREE.Mesh(beardGeometry(c.beard, form), cmat(beardTone(hairHex, elder), { hair: true }));
+      bd.castShadow = false; bd.name = "beard"; bd.userData.hairLods = beardLods(c.beard, form);
       face.add(bd); beardParts.push(bd);
     }
     body.add(neck);
@@ -12818,6 +13045,7 @@
       m.onBeforeRender = follow ? hairFollowRender : function () {};
       done = true;
     }
+    if (done) wearHair(rig, hair);
     return done;
   };
 
@@ -12842,7 +13070,7 @@
     let was = rig._groom0;
     if (!g && !was) return false;
     const hair = (s.hair || [])[0], bd = (s.beard || (s.beard = []))[0];
-    if (!was) was = rig._groom0 = { hair: CBZ.charHairStyle(rig), hairMat: hair && hair.material, browMat: F.brow && F.brow.material, beardGeo: bd && bd.geometry, beardMat: bd && bd.material, shade: R.shade, grown: R.grown, beardShown: bd ? bd.visible : false };
+    if (!was) was = rig._groom0 = { hair: CBZ.charHairStyle(rig), hairMat: hair && hair.material, browMat: F.brow && F.brow.material, beardGeo: bd && bd.userData.hairLods, beardMat: bd && bd.material, shade: R.shade, grown: R.grown, beardShown: bd ? bd.visible : false };
     if (rig._groomed === g) return true;
     rig._groomed = g || null;
     // hair
@@ -12853,14 +13081,14 @@
     // beard (one on a man who had none is one part more)
     const want = g && g.beard && R.form === "m" ? g.beard : null;
     const beardHex = g && g.beardHex != null ? g.beardHex : hex != null ? hex : was.hairMat && was.hairMat.color ? was.hairMat.color.getHex() : 0x4a3526;
-    if (beardHas(want)) {
+    if (want) {
       let b = bd;
       if (!b) { b = new THREE.Mesh(beardGeometry(want, R.form), null); b.castShadow = false; b.name = "beard"; F.brow.parent.add(b); s.beard.push(b); if (rig.detail) rig.detail.push(b); }
-      b.geometry = beardGeometry(want, R.form);
+      b.userData.hairLods = beardLods(want, R.form); wearHair(rig, s.beard);
       b.material = cmat(beardHex, { hair: true });
       b.visible = true;
     } else if (bd) {
-      if (was.beardGeo && !want) { bd.geometry = was.beardGeo; bd.material = was.beardMat; bd.visible = was.beardShown; } else bd.visible = false;
+      if (was.beardGeo) { bd.userData.hairLods = was.beardGeo; wearHair(rig, s.beard); bd.material = was.beardMat; bd.visible = was.beardShown; } else bd.visible = false;
     }
     if (rig._hw && CBZ.headwear) CBZ.headwear.setHidden(rig, "groom", false);      // (under the hat he has on: the new hair is not pressed yet)
     // the skin, the lids that match it, the teeth
@@ -13340,6 +13568,7 @@
     hairStyles: function () { return Object.keys(HAIR_STYLES).filter((k) => !HAIR_STYLES[k].under); },
     // HAIR FOLLOW: sync one hair mesh's morph influences to its neck's yaw now
     // (the renderer does it in onBeforeRender; tools call it after posing)
+    hairTier: hairTier, hairMid: hairMid,
     hairFollow: hairFollowSync,
     hairFollowSpec: HAIR_FOLLOW,
     // THE NECK HAS A RANGE: the limits (radians), an in-place clamp for
