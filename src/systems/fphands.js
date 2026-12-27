@@ -1458,7 +1458,7 @@
     const m = cap && cap.material;
     return m && !Array.isArray(m) ? bodyTwin(m, like) : null;
   }
-  const _bM = new THREE.Matrix4(), _bL = new THREE.Matrix4(), _bQ0 = new THREE.Quaternion();
+  const _bM = new THREE.Matrix4(), _bL = new THREE.Matrix4(), _bQ0 = new THREE.Quaternion(), _bQ = new THREE.Quaternion();
   const _bE = new THREE.Vector3(), _bX = new THREE.Vector3(), _bY = new THREE.Vector3(), _bZ = new THREE.Vector3();
   const _bT = new THREE.Vector3();
   // the mesh's matrix relative to its pivot; the forearm loft's own twist is
@@ -1471,6 +1471,54 @@
       out.premultiply(_bL);
     }
     return out;
+  }
+  /* THE WRIST CLOSES. Seen along the forearm the hand's wrist ball shows an outline
+     that changes with every bend; the forearm's last centimetres widen to it, on a
+     copy of its loft, so whichever way the hand is cocked there is one skin. */
+  const CLOSE_M = 0.045, HULL = 24, HULL_DIR = [], WRIST_PTS = {}, _hull = new Float32Array(HULL), _wq = new THREE.Quaternion();
+  for (let j = 0; j < HULL; j++) HULL_DIR.push(Math.cos(j * 2 * Math.PI / HULL), Math.sin(j * 2 * Math.PI / HULL));
+  function wristPoints(side, kind) {
+    const key = side + "|" + kind;
+    if (WRIST_PTS[key]) return WRIST_PTS[key];
+    const P = bodyHandGeometry(side, "open", 0, kind).attributes.position, L = [];
+    for (let i = 0; i < P.count; i++) if (P.getZ(i) > -0.001 && P.getZ(i) < WRIST.dome - 0.001) L.push(P.getX(i), P.getY(i), P.getZ(i));
+    return (WRIST_PTS[key] = new Float32Array(L));
+  }
+  function closeWrist(B, px, geo, src, side, handQ, k) {
+    if (!geo.userData.limb || !geo.attributes.normal) return;
+    const ty = px.matrix.elements[13] + src.L2, m = src.mpr;          // (loft -> above the crease; its matrix is a shift)
+    let W = B.wrist;
+    if (!W || W.src !== geo || W.ty !== ty) {
+      if (W) W.geo.dispose();
+      const g = new THREE.BufferGeometry(), P = geo.attributes.position.array, N = geo.attributes.normal.array, at = [];
+      for (const n in geo.attributes) g.setAttribute(n, n === "position" || n === "normal" ? geo.attributes[n].clone() : geo.attributes[n]);
+      g.setIndex(geo.index); g.userData = geo.userData;
+      for (let i = 0; i < P.length; i += 3) {
+        const d = (P[i + 1] + ty) * m, r = Math.hypot(P[i], P[i + 2]);
+        if (d > -0.0005 && d < CLOSE_M && r > 1e-4) at.push(i, 1 - smooth(0, CLOSE_M, d), r, P[i] / r, P[i + 2] / r, N[i], N[i + 1], N[i + 2]);
+      }
+      W = B.wrist = { src: geo, geo: g, ty: ty, at: new Float32Array(at) };
+    }
+    px.geometry = W.geo;
+    // the ball's outline in the forearm's frame: how far it reaches each way
+    const pts = wristPoints(side, src.cap.userData.handKind || "man"), q = _wq.copy(B.lo.quaternion).invert().multiply(handQ), f = k / B.lo.scale.x;
+    const x = q.x, y = q.y, z = q.z, w = q.w;
+    const a0 = (1 - 2 * (y * y + z * z)) * f, a1 = 2 * (x * y - w * z) * f, a2 = 2 * (x * z + w * y) * f, c0 = 2 * (x * z - w * y) * f, c1 = 2 * (y * z + w * x) * f, c2 = (1 - 2 * (x * x + y * y)) * f;
+    _hull.fill(0);
+    for (let i = 0; i < pts.length; i += 3) {
+      const u = a0 * pts[i] + a1 * pts[i + 1] + a2 * pts[i + 2], v = c0 * pts[i] + c1 * pts[i + 1] + c2 * pts[i + 2];
+      for (let j = 0; j < HULL; j++) { const s = u * HULL_DIR[2 * j] + v * HULL_DIR[2 * j + 1]; if (s > _hull[j]) _hull[j] = s; }
+    }
+    const P = W.geo.attributes.position, N = W.geo.attributes.normal, A = W.at, skin = 0.0003 / m;
+    for (let i = 0; i < A.length; i += 8) {
+      const at = A[i], w1 = A[i + 1], ux = A[i + 3], uz = A[i + 4];
+      let r = 1e9;
+      for (let j = 0; j < HULL; j++) { const c = ux * HULL_DIR[2 * j] + uz * HULL_DIR[2 * j + 1]; if (c > 0.3 && _hull[j] < r * c) r = _hull[j] / c; }
+      const R = A[i + 2] + w1 * Math.max(0, r + skin - A[i + 2]), ny = A[i + 6] * (1 - w1), l = Math.sqrt(A[i + 5] * A[i + 5] + ny * ny + A[i + 7] * A[i + 7]) || 1;
+      P.array[at] = ux * R; P.array[at + 2] = uz * R;
+      N.array[at] = A[i + 5] / l; N.array[at + 1] = ny / l; N.array[at + 2] = A[i + 7] / l;
+    }
+    P.needsUpdate = true; N.needsUpdate = true;
   }
   function mirrorInto(B, node, pivot, target, src, ro, stamp) {
     const ch = node.children;
@@ -1509,6 +1557,7 @@
       // a new body: drop every piece of the old one
       B.map.forEach(function (px) { if (px.parent) px.parent.remove(px); });
       B.map.clear();
+      if (B.wrist) { B.wrist.geo.dispose(); B.wrist = null; }
       B.rig = src.part;
     }
     const s = k * src.mpr, L2 = src.L2 * s, L1 = src.L1 * s;
@@ -1517,11 +1566,10 @@
     if (_bY.lengthSq() < 1e-12) _bY.set(0, -1, 0);
     _bY.normalize();
     _bE.copy(wrist).addScaledVector(_bY, L2);
-    // its front (+Z, the thumb side) follows the hand's thumb
-    _bT.set(side > 0 ? -1 : 1, 0, 0).applyQuaternion(handQ);
-    _bZ.copy(_bT).addScaledVector(_bY, -_bT.dot(_bY));
-    if (_bZ.lengthSq() < 1e-8) { _bZ.set(0, 0, 1).applyQuaternion(handQ); _bZ.addScaledVector(_bY, -_bZ.dot(_bY)); }
-    _bZ.normalize();
+    // a wrist bends and does not twist: its front (+Z, the thumb side) is the
+    // hand's own thumb side, swung over with the hand's axis onto the forearm's
+    _bQ.setFromUnitVectors(_bT.set(0, 0, 1).applyQuaternion(handQ), _bY).multiply(handQ);
+    _bZ.set(side > 0 ? -1 : 1, 0, 0).applyQuaternion(_bQ);
     _bX.crossVectors(_bY, _bZ);
     _bM.makeBasis(_bX, _bY, _bZ);
     B.lo.quaternion.setFromRotationMatrix(_bM);
@@ -1547,9 +1595,11 @@
     } else B.sh.visible = false;
     // the pieces: everything the body's arm wears, this frame
     const stamp = ++B.frame;
-    const ro = arm.renderOrder || 0;
+    const ro = arm.userData.parts.fore.renderOrder;     // (a Group's own order would order its whole subtree)
     mirrorInto(B, src.part, src.part, B.sh, src, ro, stamp);
     mirrorInto(B, src.low, src.low, B.lo, src, ro, stamp);
+    const fore = B.map.get(src.lower);
+    if (fore && fore.visible) closeWrist(B, fore, src.lower.geometry, src, side, handQ, k);
     B.map.forEach(function (px, o) {
       if (px.userData.seen === stamp) return;
       px.visible = false;
@@ -1586,14 +1636,20 @@
      baked from), expressed in `space` (an ancestor of the hand; usually the gun
      model). Anything else is left out rather than guessed as its bounding box. */
   const _sM = new THREE.Matrix4(), _sS = new THREE.Matrix4(), _sV = new THREE.Vector3(), _sP = new THREE.Matrix4();
+  const _sT = new THREE.Matrix4(), LAID = new THREE.Matrix4().makeRotationX(-Math.PI / 2);
   function solidOf(g, M) {
     const pr = g.parameters || {};
     if (!g.boundingBox) g.computeBoundingBox();
     const bb = g.boundingBox, c = bb.getCenter(new THREE.Vector3()), h = bb.getSize(new THREE.Vector3()).multiplyScalar(0.5);
     let s = null;
     if (g.userData && g.userData.profile) s = { kind: 2, pf: g.userData.profile };
-    // a lathe: its profile (radius, height) closed on itself, turned round Y
-    else if (g.type === "LatheGeometry" && pr.points && pr.points.length > 2) s = { kind: 3, pts: pr.points.map(function (v) { return [v.x, v.y]; }) };
+    // a lathe: its profile (radius, height) closed on itself, turned round Y;
+    // the gun kit's lie along the bore, the quarter turn in their geometry
+    else if (g.type === "LatheGeometry" && pr.points && pr.points.length > 2) {
+      s = { kind: 3, pts: pr.points.map(function (v) { return [v.x, v.y]; }) };
+      let y1 = -Infinity; pr.points.forEach(function (v) { y1 = Math.max(y1, v.y); });
+      if (Math.abs(bb.max.y - y1) > 1e-4 && Math.abs(bb.min.z + y1) < 1e-4) M = _sT.copy(M).multiply(LAID);
+    }
     // a box (its geometry may have been turned by quarter turns: its bounds are still its shape)
     else if (g.type === "BoxGeometry") s = { kind: 0, c: c, hx: h.x, hy: h.y, hz: h.z };
     else if (g.type === "CylinderGeometry") {

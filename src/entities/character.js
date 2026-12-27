@@ -638,6 +638,7 @@
     // a FLAT upper arm is only the sleeve (spec.cut); the bare arm below it is
     // its own piece wearing the forearm's colour (limb()). Painted, the atlas
     // draws the sleeve hem itself, so the whole segment bakes.
+    if (spec.end && lod < 2) spec = Object.assign({}, spec, { shape: (spec.shape || spec.variant) + "#" + spec.end });      // (wristFit)
     const cut = paint && !paint.short ? null : (spec.cut || null);      // (paint.short: a sleeve of a printed cloth, the arm under it his own)
     // (spec.shape: a table of its own for the same variant — the trained arm)
     // (far, every definition is one shape: one crowd pool per segment)
@@ -940,22 +941,25 @@
      Dependency: systems/fphands.js must load before a body is BUILT (it is in
      the studio `people` pack and ahead of this file in index/disaster.html). */
   const HAND_LIFE = 1 / 0.70;          // rig units per metre
-  // LIFE SIZE on the reference arm (a man's, armW 0.186: a 19 cm hand), and
-  // by the arm^0.85 from there (a woman's 17 cm, a heavy man's a little
-  // more). It was 1.1 x (armW / 0.30)^0.75: referenced to a 21 cm voxel
-  // forearm, on a real arm it drew a 13 cm hand.
-  const HAND_K = 1.0, HAND_ARM = 0.205;
+  // LIFE SIZE at the reference wrist: a man's 19 cm hand on the wrist of an
+  // average arm (P.armW 0.205). A grown body's wrist is bone (P.wristW:
+  // applyPhysique), so a big man's hand is a big hand and not an arm's worth
+  // of muscle; a child's still goes by the arm it hangs from.
+  const HAND_ARM = 0.205;
   const HAND_REST_YAW = 0.30;          // a hanging palm turns a little back toward the thigh
   const HAND_HOLD = { pistol: 1, grip: 1, support: 1, cupover: 1, wheel: 1 };
   const HAND_STUB_M = 0.06;            // how far the hand may slide down (its wrist stub reaches 0.07 m back)
   let _handWarned = false;
   let _footWarned = false;
+  // the forearm ends in the wrist its hand was cut for, whatever is on it
+  function wristFit(arm, P) {
+    const m = arm.userData.lower, ls = m && m.userData.limb, end = ls && P.wristW ? Math.round(90 * P.wristW / ls.w) : 100;
+    if (end !== 100) { ls.end = end; m.geometry = limbGeometry(m); }
+  }
   function bodyHandFit(P) {
-    // (never smaller than the wrist it hangs from: a child's forearm is thick
-    // for its hand, and a hand under ~7.5 x the arm's depth leaves the
-    // forearm's end standing out round its wrist)
-    // (foreW: a woman's own; her hand a touch smaller again, inside her slimmer wrist)
-    const s = Math.max(HAND_LIFE * HAND_K * (P.foreW ? 0.965 : 1) * (P.handH / 0.20) * Math.pow((P.foreW || P.armW || HAND_ARM) / HAND_ARM, 0.85), 6.8 * (P.foreW || P.armW || HAND_ARM));
+    // (a child's forearm is thick for its hand: never smaller than the wrist it hangs from)
+    const a = P.foreW || P.armW || HAND_ARM;
+    const s = HAND_LIFE * (P.wristW ? P.wristW / HAND_ARM : Math.max((P.handH / 0.20) * Math.pow(a / HAND_ARM, 0.85), 6.8 * a / HAND_LIFE));
     return {
       s,
       wristY: P.handH - P.armLo,                         // the crease = the forearm box's bottom
@@ -1277,7 +1281,9 @@
   }
 
   // ---- ADULT MALE: every number is the literal that used to be inline ----
-  const ADULT_M = profileBase();
+  // wristW: the arm width (P.armW) whose wrist and hand these are, bone and
+  // not muscle (bodyHandFit, limb): 19 cm of hand on a man, 17 on a woman
+  const ADULT_M = Object.assign(profileBase(), { wristW: 0.205 });
 
   // ---- ADULT FEMALE -----------------------------------------------------
   /* THE ANATOMY PASS (owner 2026-11-21: "women should look more like women").
@@ -1301,7 +1307,7 @@
     // (2026-12-21, "too heavy ... athletic and toned, not broad": the upper arm
     // 18% slimmer and the shoulders 7% narrower than the pass before; her
     // forearm tapers to the same wrist and the same hand, foreW)
-    armUp: 0.435, armLo: 0.54, armW: 0.143, foreW: 0.174, armX: 0.235,
+    armUp: 0.435, armLo: 0.54, armW: 0.143, foreW: 0.174, wristW: 0.1835, armX: 0.235,
     pelvisW: 0.50, pelvisH: 0.19, pelvisD: 0.37,
     torsoH: 0.836, torsoW: 0.412, torsoD: 0.29,
     waistShare: 0.325, waistW: 0.350, waistD: 0.262,
@@ -1571,6 +1577,8 @@
     const g = !P0.fem || P0.child ? 1 : M.def > 0.8 ? 0.5 : 0.7, aw = 1 + (m("aw") - 1) * g;
     p.torsoW = P0.torsoW * (1 + (m("tw") - 1) * (g < 0.6 ? g : 1));
     p.armW = P0.armW * aw; if (P0.foreW) p.foreW = P0.foreW * aw;
+    // bone grows a quarter of what the muscle on it does, a third of the fat
+    if (P0.wristW) p.wristW = P0.wristW * (1 + (aw - 1) * (M.soft ? 0.35 : 0.25));
     p.legW = P0.legW * m("lw");
     // the arm rides the chest wall and the thigh the midline: each joint moves
     // out by what the part beside it grew
@@ -6275,6 +6283,7 @@
     const handFit = bodyHandFit(P);
     const handL = makeBodyHand(-1, handFit, c.skin, handKind(P, c));
     const handR = makeBodyHand(1, handFit, c.skin, handKind(P, c));
+    wristFit(la, P); wristFit(ra, P);
     if (handL) { la.userData.low.add(handL); la.userData.cap = handL; }
     if (handR) { ra.userData.low.add(handR); ra.userData.cap = handR; }
     // THE ARMS HAVE A RANGE: the drawn shoulder / elbow / wrist hold to it
@@ -12784,7 +12793,7 @@
     const P = ch && ch.profile;
     const armLo = (P && P.armLo > 0) ? P.armLo : ARM_LO;   // elbow -> old wrist line
     const handH = (P && P.handH > 0) ? P.handH : 0.20;
-    const fit = (ch && ch.handFit) || bodyHandFit({ handH: handH, armLo: armLo, armW: (P && P.armW) || 0.30, foreW: P && P.foreW });
+    const fit = (ch && ch.handFit) || bodyHandFit({ handH: handH, armLo: armLo, armW: (P && P.armW) || 0.30, foreW: P && P.foreW, wristW: P && P.wristW });
     const handTop = handH - armLo;                         // the wrist crease = the forearm's end
     const H = CBZ.fpHands;
     const palm = (H && H.PALM) ? H.PALM.len : 0.096;
