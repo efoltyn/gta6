@@ -69,20 +69,31 @@
 
   // ---- the three meshes -------------------------------------------------------------------------------------------------------
   let dirty=true,MAT=null,DEP=null,ROOT=null;const POOL=[],LIT={value:0};
-  const VERT="attribute float aBit;attribute float aLay;attribute vec2 aSt;attribute vec4 aCol;varying vec4 vCol;varying vec3 vAt;\n",
+  const VERT="attribute float aBit;attribute float aLay;attribute vec2 aSt;attribute vec4 aCol;attribute float aOn;varying vec4 vCol;varying vec3 vAt;varying vec3 vOn;\n",
     BODY="#include <begin_vertex>\nfloat hr=aBit<1.5?1.:mod(floor(aSt.x/aBit),2.),hu=aBit<1.5?0.:mod(floor(aSt.y/aBit),2.);float rk=fract(sin(dot(floor(position.xz*.8),vec2(12.9898,78.233)))*43758.5453);\n"
       // in ruins: a heap of what it was, black from the fire
       +"if(hu>.5&&aLay<.5)transformed.y=transformed.y*.11+rk*.42*step(.15,position.y);if(hr<.5)transformed=vec3(0.,-60.,0.);\n";
+  /* What a face is made of (base_shapes.js ON), drawn where it is painted: u along the face and level, v up it (over a flat one x and
+     z), in metres. Each pattern gives way to its mean before it is finer than a pixel. */
+  const FACE=`float fd(float w,float p){return 1.-smoothstep(.3,.8,w/p);}
+float made(vec3 f){int k=int(f.z+.5);if(k==0)return 1.;vec2 w=fwidth(f.xy);float u=f.x,v=f.y,g;
+if(k==1){float r=v/.17,t=fract(r);g=.93+.14*bh(vec2(floor(r),floor(u/3.3+bh(vec2(floor(r),3.))*7.)));g*=1.-.42*smoothstep(.8,.97,t)+.10*smoothstep(.14,.02,t);g*=.95+.1*bn(vec2(u*2.2,v*46.));return mix(.96,g,fd(w.y,.17));}
+if(k==2){float s=u/.9,t=fract(s);g=1.+.17*sin(u*36.96);g=mix(1.,g,fd(w.x,.17));g*=mix(1.,.97+.08*bh(vec2(floor(s),5.)),1.)*(1.-.30*smoothstep(.97,.995,t)*fd(w.x,.06));return g*(.9+.2*bn(vec2(u*5.,v*.35)));}
+if(k==3){float s=.7+.6*bn(vec2(u,v)*13.);vec2 q=abs(fract(vec2(u,v)/.1)-.5);float n=smoothstep(.43,.47,max(q.x,q.y));g=mix(s,.55,n*.8);g=mix(.93,g,fd(max(w.x,w.y),.1));return g*(.86+.28*bn(vec2(u*1.3,v*2.1)));}
+if(k==4){vec2 q=abs(fract(vec2(u/2.4,v/1.2))-.5)*vec2(2.4,1.2);g=1.-.34*smoothstep(.022,.008,min(1.2-q.x,.6-q.y))*fd(max(w.x,w.y),.12);return g*(.88+.24*bn(vec2(u*2.6,v*.3)))*(.96+.08*bn(vec2(u,v)*21.));}
+if(k==5){g=.94+.12*sin(u*300.)*sin(v*300.);g=mix(.95,g,fd(max(w.x,w.y),.021));return g*(.84+.32*bn(vec2(u*4.,v*9.)));}
+return mix(1.,.84+.32*bn(vec2(u*34.,v*2.2))*.7+.32*bn(vec2(u*2.2,v*34.))*.3,fd(max(w.x,w.y),.05));}
+`;
   function material(){
     if(MAT)return MAT;MAT=new THREE.MeshLambertMaterial({name:"town-bases"});MAT.userData.cbzInstanceBounded=true;
     MAT.onBeforeCompile=s=>{s.uniforms.uLit=LIT;
-      s.vertexShader=VERT+s.vertexShader.replace("#include <begin_vertex>",BODY+"float kd=hu>.5&&aLay<.5?.34+.2*rk:1.;vCol=vec4(aCol.rgb*kd,hu>.5?0.:aCol.a);vAt=(instanceMatrix*vec4(transformed,1.)).xyz;\n")
+      s.vertexShader=VERT+s.vertexShader.replace("#include <begin_vertex>",BODY+"float kd=hu>.5&&aLay<.5?.34+.2*rk:1.;vCol=vec4(aCol.rgb*kd,hu>.5?0.:aCol.a);vAt=(instanceMatrix*vec4(transformed,1.)).xyz;vec2 lv=normal.xz;float ll=length(lv);vOn=ll<.12?vec3(position.xz,aOn):vec3(dot(position.xz,vec2(-lv.y,lv.x)/ll),position.y,aOn);\n")
         .replace("#include <project_vertex>","#include <project_vertex>\ngl_Position=projectionMatrix*vec4(mvPosition.xyz*(1.-aLay*(.0002-2.5e-7*mvPosition.z)),1.);\n");      // (a buffer of 24 bits tells z*z*8e-8 m apart from the air: the step is three of those, and no more, or the ground would cover the foot of what stands on it)
       // grain: gravel, boards and tin are not one colour close by, and are from down the road
-      s.fragmentShader="uniform float uLit;varying vec4 vCol;varying vec3 vAt;\nfloat bh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}float bn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(bh(i),bh(i+vec2(1.,0.)),f.x),mix(bh(i+vec2(0.,1.)),bh(i+vec2(1.,1.)),f.x),f.y);}\n"
-        +s.fragmentShader.replace("#include <color_fragment>","float bd=length(vViewPosition);vec2 bq=vec2(vAt.x+vAt.y*.7,vAt.z-vAt.y*.6);float bg=mix(bn(bq*9.)*.6+bn(bq*1.3)*.4,.5,smoothstep(25.,90.,bd));diffuseColor.rgb=vCol.rgb*(.84+.32*bg);")
+      s.fragmentShader="uniform float uLit;varying vec4 vCol;varying vec3 vAt;varying vec3 vOn;\nfloat bh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}float bn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(bh(i),bh(i+vec2(1.,0.)),f.x),mix(bh(i+vec2(0.,1.)),bh(i+vec2(1.,1.)),f.x),f.y);}\n"+FACE
+        +s.fragmentShader.replace("#include <color_fragment>","float bd=length(vViewPosition);vec2 bq=vec2(vAt.x+vAt.y*.7,vAt.z-vAt.y*.6);float bg=mix(bn(bq*9.)*.6+bn(bq*1.3)*.4,.5,smoothstep(25.,90.,bd));diffuseColor.rgb=vCol.rgb*(.84+.32*bg)*made(vOn);")
         .replace("#include <emissivemap_fragment>","#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vec3(1.,.82,.5)*vCol.a*(.03+.95*uLit);");};       // (vViewPosition is lambert's own)
-    MAT.customProgramCacheKey=()=>"town-bases-2";
+    MAT.customProgramCacheKey=()=>"town-bases-3";
     DEP=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking});DEP.onBeforeCompile=s=>{s.vertexShader="attribute float aBit;attribute float aLay;attribute vec2 aSt;\n"+s.vertexShader.replace("#include <begin_vertex>",BODY);};DEP.customProgramCacheKey=()=>"town-bases-d2";return MAT;
   }
   const GEO=[];
@@ -91,7 +102,7 @@
     // display paint to light, the way the ground beside it goes (textures_surface.js groundLinear); what stands up a little lighter than what lies
     for(let i=0;i<n;i++){c.setRGB(o.K[i*4]/255,o.K[i*4+1]/255,o.K[i*4+2]/255);const q=C.groundLinear?C.groundLinear(c,c):c,k=o.L[i]?1:1.22;K[i*4]=min(255,q.r*255*k);K[i*4+1]=min(255,q.g*255*k);K[i*4+2]=min(255,q.b*255*k);K[i*4+3]=o.K[i*4+3];}
     const A={position:new THREE.BufferAttribute(new Float32Array(o.P),3),normal:new THREE.BufferAttribute(new Int8Array(o.N),4,true),aCol:new THREE.BufferAttribute(K,4,true),aBit:new THREE.BufferAttribute(new Float32Array(o.B),1),aLay:new THREE.BufferAttribute(new Uint8Array(o.L),1)},ix=L=>new THREE.BufferAttribute(new Uint16Array(L),1);
-    const N=new Int8Array(n*3);for(let i=0;i<n;i++)for(let j=0;j<3;j++)N[i*3+j]=o.N[i*4+j];A.normal=new THREE.BufferAttribute(N,3,true);
+    const N=new Int8Array(n*3);const on=new Uint8Array(n);for(let i=0;i<n;i++){for(let j=0;j<3;j++)N[i*3+j]=o.N[i*4+j];on[i]=o.N[i*4+3];}A.normal=new THREE.BufferAttribute(N,3,true);A.aOn=new THREE.BufferAttribute(on,1);
     const [w,d]=S.size[MOD[m]];return GEO[m]={A,near:ix(o.near),far:ix(o.far),air:ix(o.air),r:hyp(w,d)/2,mid:[w/2,d/2],parts:o.parts,solids:o.solids,tris:[o.near.length/3,o.far.length/3,o.air.length/3]};
   }
   // one pool for each module, near, far and from the air, right-handed and mirrored: eighteen at most, two or three of them drawn

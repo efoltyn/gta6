@@ -2,14 +2,9 @@
    world/building_dress.js — WHAT A CITY ROOF IS MADE OF, AND WHAT
    STANDS ON IT.
 
-   2026-09-27 DE-SLOP rewrite. Seen from any window above the third floor
-   (the exec office spawn looks straight down on a block of them) every
-   low and mid-rise roof in the city was one flat bright slab: a single
-   grey colour at full albedo, a grey band of parapet, and nothing on it
-   except a thin rail floating 1.5 m in from the edge. The previous
-   version of this file was a scatter pass (hashed lattices of HVAC,
-   dishes, aerials, window AC) that the owner rightly killed as junk, and
-   it sat dead behind DETAIL_WORLD_V1. It is gone. What replaces it:
+   Any window above the third floor looks down on a block of these. Two
+   things make one: its skin, and what a building's services need on it.
+   Not a scatter pass: dishes, aerials and boxes strewn about are junk.
 
    1. THE ROOF DECK (CBZ.roofDeckMaterial). A granulated modified-bitumen
       cap sheet: 1 m rolls with torched side laps and staggered end laps and
@@ -40,6 +35,7 @@
         · domed skylights in a row down the long axis - some low-rises
         · a roof hatch where there is no stair to the roof
         · a timber water tank on a braced steel stand - rare, 3-6 storeys
+      The shapes are world/wallfix.js's; this file says what stands where.
       All of it is instanced per prototype (the big pieces in 400 m cells,
       frustum- and fog-culled per cell; the small ones one pool each), the big
       pieces carry y-gated colliders pushed into b.colliders (so demolition
@@ -60,6 +56,16 @@
   //  1. THE ROOF DECK MATERIAL
   // =====================================================================
   const DECK_TILE = 6.0;                      // metres per "roofing" tile (textures_surface.js)
+  /* WHICH MEMBRANE A ROOF WEARS, by its middle. Asked twice: on the GPU by the roof itself (below), and here by its copy that is
+     seen from the air (city/metro_fabric.js deckOf). The sine hash this was is another number on every GPU, so the copy could
+     only guess, and a dark roof turned white on the way in. Whole numbers under 1024 and one fract say the same to both. */
+  const TINTS = [[0.46, 1, 1, 1], [0.70, 1.20, 1.19, 1.16], [0.86, 1.13, 1.03, 0.86], [2, 0.74, 0.74, 0.76]];
+  const kin = (v) => { const q = Math.floor(v * 0.5 + 0.137); return ((q % 1024) + 1024) % 1024; };
+  CBZ.roofDeckTint = function (x, z) {
+    const k = kin(x) * 0.6180340 + kin(z) * 0.7548777, f = k - Math.floor(k);
+    for (const t of TINTS) if (f < t[0]) return t;
+    return TINTS[0];
+  };
   let _deck = null;
   CBZ.roofDeckMaterial = function () {
     if (_deck) return _deck;
@@ -102,16 +108,17 @@
           "#ifdef DECK_SHEET\n    rdLH = aDeckL; rdC0 = aDeckC;\n#endif\n" +
           // ONE value per roof (its centre), so the membrane family is a
           // property of the building, not a noise field across it
-          "    float rdK = fract( sin( dot( floor( rdC0 * 0.5 ), vec2( 12.9898, 78.233 ) ) ) * 43758.5453 );\n" +
+          "    float rdK = fract( dot( mod( floor( rdC0 * 0.5 + 0.137 ), 1024.0 ), vec2( 0.6180340, 0.7548777 ) ) );\n" +
           "    vec3 rdTint = rdK < 0.46 ? vec3( 1.0 )\n" +
           "           : ( rdK < 0.70 ? vec3( 1.20, 1.19, 1.16 )\n" +          // sun-faded light grey cap sheet
           "           : ( rdK < 0.86 ? vec3( 1.13, 1.03, 0.86 )\n" +          // tan granules
           "           :                vec3( 0.74, 0.74, 0.76 ) ) );\n" +     // a newer dark re-roof
           "    rdTK = vec4( rdTint, rdK );\n" +
-          "  #ifdef USE_UV\n" +
           "    vec3 rdA = abs( rdN );\n" +
-          "    vUv = ( rdA.y > 0.5 ? rdW.xz : ( rdA.x > rdA.z ? rdW.zy : rdW.xy ) ) * " + (1 / DECK_TILE).toFixed(6) + ";\n" +
-          "  #endif\n" +
+          "    vec2 rdUv = ( rdA.y > 0.5 ? rdW.xz : ( rdA.x > rdA.z ? rdW.zy : rdW.xy ) ) * " + (1 / DECK_TILE).toFixed(6) + ";\n" +
+          // (each picture is read by a coordinate of its own since three r15x. This wrote vUv, which nothing reads any more: one
+          // six-metre sheet was stretched over every roof, and its one-metre rolls were four)
+          "  #ifdef USE_MAP\n    vMapUv = rdUv;\n  #endif\n  #ifdef USE_NORMALMAP\n    vNormalMapUv = rdUv;\n  #endif\n  #ifdef USE_ROUGHNESSMAP\n    vRoughnessMapUv = rdUv;\n  #endif\n" +
           "  }");
       sh.fragmentShader = f
         .replace("#include <common>",
@@ -161,7 +168,7 @@
         .replace("#include <roughnessmap_fragment>",
           "#include <roughnessmap_fragment>\n  roughnessFactor *= mix( 1.0, 0.72, rdPond );");
     };
-    m.customProgramCacheKey = function () { return "cbzRoofDeck1" + (maps ? "m" : "p"); };
+    m.customProgramCacheKey = function () { return "cbzRoofDeck2" + (maps ? "m" : "p"); };
     if (CBZ.gfxRegisterPbr) { try { CBZ.gfxRegisterPbr(m); } catch (e) { /* env optional */ } }
     // twenty roofs in a street, each a draw of its own for a dozen triangles: how they go on the packer's sheet
     let sheet = null; const len = function (e, k) { return Math.hypot(e[k], e[k + 1], e[k + 2]); };
@@ -169,7 +176,7 @@
       key: "deck", own: true, attrs: [["aDeckL", 4], ["aDeckC", 2]],
       mat: function () {
         if (sheet) return sheet; const st = m.userData.stand; m.userData.stand = null; sheet = m.clone(); m.userData.stand = st;
-        sheet.defines = Object.assign({}, m.defines, { DECK_SHEET: 1 }); sheet.onBeforeCompile = m.onBeforeCompile; sheet.customProgramCacheKey = function () { return "cbzRoofDeck1s" + (maps ? "m" : "p"); }; sheet._shared = true;
+        sheet.defines = Object.assign({}, m.defines, { DECK_SHEET: 1 }); sheet.onBeforeCompile = m.onBeforeCompile; sheet.customProgramCacheKey = function () { return "cbzRoofDeck2s" + (maps ? "m" : "p"); }; sheet._shared = true;
         if (CBZ.gfxRegisterPbr) { try { CBZ.gfxRegisterPbr(sheet); } catch (e) {} } return sheet;
       },
       put: function (w, o, x, y, z, k) { const e = o.matrixWorld.elements, sx = len(e, 0), sz = len(e, 8); if (k) { w[0] = e[12]; w[1] = e[14]; } else { w[0] = x * sx; w[1] = z * sz; w[2] = 0.5 * sx; w[3] = 0.5 * sz; } },
@@ -179,187 +186,13 @@
   };
 
   // =====================================================================
-  //  2. ROOF PLANT PROTOTYPES (local frame: y = 0 on the membrane, +x long)
-  // =====================================================================
-  const CAB = 0xc6c3b8, CAB_D = 0xaeaba1, COIL = 0x4f5254, LOUV = 0x9b988f, GRILLE = 0x26292c;
-  const GALV = 0x8f9498, FLASH = 0x4a4843, GAS = 0xcfa52a, CONDUIT = 0x7b7f83;
-  const ALU = 0xb3b7b9, ALU_D = 0x8e9294, IRON = 0x232426, STEEL = 0x4d5054, STEEL_D = 0x3b3d40;
-
-  function torus(p, r, tube, color, x, y, z, seg) {
-    p.add(new THREE.TorusGeometry(r, tube, 3, seg || 16), color, x, y, z, Math.PI / 2, 0, 0);
-  }
-
-  // a 5-ton packaged rooftop unit: 2.3 x 1.2 cabinet on a 0.34 m curb
-  function rtuProto() {
-    const p = DK.proto();
-    p.box(2.24, 0.1, 1.16, FLASH, 0, 0.05, 0);                    // membrane turned up the curb
-    p.box(2.14, 0.34, 1.06, GALV, 0, 0.17, 0);                    // roof curb
-    p.box(2.3, 1.05, 1.2, CAB, 0, 0.865, 0);                      // cabinet
-    p.box(2.34, 0.04, 1.24, CAB_D, 0, 1.41, 0);                   // top panel lip
-    // CONDENSER SECTION (x 0.2..1.15): coil behind louvres on three sides
-    for (const s of [-1, 1]) p.box(0.9, 0.78, 0.012, COIL, 0.67, 0.86, s * 0.606);
-    p.box(0.012, 0.78, 1.0, COIL, 1.156, 0.86, 0);
-    for (let i = 0; i < 5; i++) {
-      const y = 0.54 + i * 0.15;
-      for (const s of [-1, 1]) p.box(0.9, 0.022, 0.035, LOUV, 0.67, y, s * 0.62, s * 0.5, 0, 0);
-      p.box(0.035, 0.022, 1.0, LOUV, 1.17, y, 0, 0, 0, -0.5);
-    }
-    // condenser fan in the top panel: shroud, dark grille, hub, finger guard
-    p.cyl(0.40, 0.40, 0.1, 14, CAB_D, 0.67, 1.46, 0);
-    p.cyl(0.37, 0.37, 0.012, 14, GRILLE, 0.67, 1.514, 0);
-    p.cyl(0.07, 0.07, 0.03, 10, 0x3a3d40, 0.67, 1.53, 0);
-    for (const a of [Math.PI / 4, -Math.PI / 4]) p.box(0.74, 0.014, 0.022, 0x6d7074, 0.67, 1.53, 0, 0, a, 0);
-    torus(p, 0.25, 0.009, 0x6d7074, 0.67, 1.53, 0, 14);
-    // SUPPLY/RETURN SECTION (x -1.15..0.2): screwed service panels + handles
-    for (const s of [-1, 1]) {
-      for (const x of [-0.5, 0.2]) p.box(0.016, 0.92, 0.008, CAB_D, x, 0.86, s * 0.604);
-      p.box(0.12, 0.03, 0.02, 0x55585b, -0.85, 0.9, s * 0.61);
-    }
-    // outside-air intake under a sloped rain hood on the -x end
-    p.box(0.012, 0.36, 0.86, COIL, -1.156, 0.98, 0);
-    p.box(0.34, 0.03, 0.96, CAB_D, -1.29, 1.2, 0, 0, 0, 0.62);
-    for (const s of [-1, 1]) p.box(0.3, 0.3, 0.02, CAB_D, -1.27, 1.03, s * 0.47);
-    // fused disconnect on the +z face with its conduit down to the deck
-    p.box(0.26, 0.34, 0.12, 0x8a8e91, -0.95, 0.72, 0.66);
-    p.cyl(0.022, 0.022, 0.56, 6, CONDUIT, -0.95, 0.3, 0.68);            // down to the deck
-    // yellow GAS LINE: out of the -z face, down, along a pipe stand, into a boot
-    p.cyl(0.024, 0.024, 0.36, 6, GAS, -0.5, 0.7, -0.78, Math.PI / 2, 0, 0);
-    p.cyl(0.024, 0.024, 0.52, 6, GAS, -0.5, 0.45, -0.96);
-    p.cyl(0.024, 0.024, 1.12, 6, GAS, -1.06, 0.2, -0.96, 0, 0, Math.PI / 2);
-    p.box(0.1, 0.176, 0.2, 0x2b2b2b, -1.2, 0.088, -0.96);           // rubber pipe block
-    p.cyl(0.024, 0.024, 0.2, 6, GAS, -1.62, 0.1, -0.96);
-    p.cyl(0.05, 0.08, 0.1, 8, FLASH, -1.62, 0.05, -0.96);          // penetration boot
-    return p.done();
-  }
-  // upblast exhaust fan (kitchen / toilet extract) on its own curb
-  function fanProto() {
-    const p = DK.proto();
-    p.box(0.72, 0.08, 0.72, FLASH, 0, 0.04, 0);
-    p.box(0.62, 0.3, 0.62, GALV, 0, 0.15, 0);
-    p.box(0.7, 0.03, 0.7, ALU_D, 0, 0.315, 0);                      // curb cap
-    p.cyl(0.27, 0.31, 0.14, 16, ALU, 0, 0.4, 0);                   // windband
-    p.cyl(0.2, 0.2, 0.2, 16, ALU, 0, 0.57, 0);                     // motor housing
-    p.cyl(0.46, 0.46, 0.03, 18, ALU_D, 0, 0.66, 0);                // hood rim
-    p.cyl(0.12, 0.46, 0.2, 18, ALU, 0, 0.77, 0);                   // spun hood
-    p.cyl(0.09, 0.12, 0.05, 12, ALU_D, 0, 0.895, 0);               // cap
-    return p.done();
-  }
-  // one plumbing vent stack through a flashing boot (instanced in clusters)
-  function ventProto() {
-    const p = DK.proto();
-    p.cyl(0.075, 0.14, 0.12, 10, FLASH, 0, 0.06, 0);
-    p.cyl(0.055, 0.055, 0.5, 10, IRON, 0, 0.3, 0);
-    p.cyl(0.062, 0.062, 0.03, 10, 0x3a3b3d, 0, 0.54, 0);          // hub at the cut end
-    return p.done();
-  }
-  // cast-iron roof drain: lead sump sheet + domed strainer
-  function drainProto() {
-    const p = DK.proto();
-    p.box(0.72, 0.018, 0.72, 0x3b3a37, 0, 0.009, 0);
-    p.cyl(0.24, 0.26, 0.02, 14, 0x2a2a29, 0, 0.022, 0);            // clamping ring
-    p.cyl(0.05, 0.17, 0.1, 12, 0x1d1e1f, 0, 0.08, 0);              // dome strainer
-    for (let i = 0; i < 4; i++) p.box(0.3, 0.012, 0.018, 0x333436, 0, 0.1, 0, 0, i * Math.PI / 4, 0);
-    return p.done();
-  }
-  // curb-mounted domed skylight
-  function skylightProto() {
-    const p = DK.proto();
-    p.box(1.2, 0.08, 1.2, FLASH, 0, 0.04, 0);
-    p.box(1.1, 0.3, 1.1, GALV, 0, 0.15, 0);
-    p.box(1.18, 0.05, 1.18, 0xd3d6d6, 0, 0.325, 0);                // extruded frame
-    const dome = new THREE.SphereGeometry(0.54, 16, 5, 0, Math.PI * 2, 0, Math.PI / 2);
-    dome.scale(1, 0.4, 1);
-    p.add(dome, 0x9aaeb6, 0, 0.35, 0);
-    return p.done();
-  }
-  // roof access hatch (buildings with no stair to the roof)
-  function hatchProto() {
-    const p = DK.proto();
-    p.box(1.0, 0.08, 1.1, FLASH, 0, 0.04, 0);
-    p.box(0.9, 0.36, 1.0, GALV, 0, 0.18, 0);
-    p.box(1.0, 0.07, 1.1, 0x7e8387, 0, 0.395, 0);                  // lid
-    for (const s of [-1, 1]) p.box(0.12, 0.06, 0.05, STEEL_D, s * 0.3, 0.35, -0.57);   // hinges
-    p.box(0.18, 0.04, 0.04, STEEL_D, 0, 0.44, 0.5);                // pull handle
-    return p.done();
-  }
-  // the timber water tank on a braced steel stand
-  function tankProto() {
-    const p = DK.proto();
-    for (const s of [-1, 1]) p.box(3.0, 0.24, 0.22, STEEL, 0, 0.12, s * 0.9);   // dunnage beams on pads
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.box(0.16, 2.0, 0.16, STEEL, sx * 0.9, 1.24, sz * 0.9);
-    // X-bracing on all four faces
-    const L = Math.hypot(1.8, 1.8), ang = Math.atan2(1.8, 1.8);
-    for (const s of [-1, 1]) {
-      for (const a of [ang, -ang]) {
-        p.box(L, 0.035, 0.035, STEEL_D, 0, 1.24, s * 0.9, 0, 0, a);
-        p.box(0.035, 0.035, L, STEEL_D, s * 0.9, 1.24, 0, a, 0, 0);
-      }
-    }
-    p.box(2.5, 0.12, 2.5, STEEL_D, 0, 2.3, 0);                     // deck
-    // staves: twenty real boards, three tones of weathered cedar
-    const R = 1.2, N = 20, SW = 2 * Math.PI * R / N + 0.01;
-    const WOOD = [0x7b6650, 0x6e5a46, 0x846d56];
-    for (let i = 0; i < N; i++) {
-      const a = (i + 0.5) / N * Math.PI * 2;
-      p.box(SW, 2.62, 0.07, WOOD[i % 3], Math.cos(a) * R, 3.67, Math.sin(a) * R, 0, -a + Math.PI / 2, 0);
-    }
-    for (const y of [2.62, 3.2, 3.85, 4.55]) torus(p, R + 0.05, 0.028, 0x3e3a36, 0, y, 0, 24);   // steel hoops, tighter low down
-    p.cone(1.34, 0.82, 20, 0x4b4038, 0, 5.39, 0);                  // conical roof
-    p.cyl(0.05, 0.08, 0.22, 6, STEEL_D, 0, 5.89, 0);               // vent finial
-    // ladder up the leg, then up the barrel to the roof hatch
-    for (const s of [-1, 1]) {
-      p.box(0.04, 2.12, 0.04, STEEL, 1.08, 1.3, s * 0.2);
-      p.box(0.04, 2.72, 0.04, STEEL, 1.3, 3.7, s * 0.2);
-    }
-    for (let y = 0.5; y < 2.3; y += 0.3) p.box(0.03, 0.03, 0.4, STEEL, 1.08, y, 0);
-    for (let y = 2.6; y < 5.0; y += 0.3) p.box(0.03, 0.03, 0.4, STEEL, 1.3, y, 0);
-    p.cyl(0.08, 0.08, 2.1, 8, STEEL_D, 0.35, 1.2, -0.35);          // outlet down to the roof
-    p.cyl(0.12, 0.16, 0.1, 8, FLASH, 0.35, 0.05, -0.35);
-    return p.done();
-  }
-
-  // the inside of a dish (seen from its own front there was none: a bare feed arm on a post)
-  function hollow(g) {
-    const q = g.clone(), X = q.index.array, N = q.attributes.normal.array; for (let i = 0; i < X.length; i += 3) { const a = X[i]; X[i] = X[i + 1]; X[i + 1] = a; } for (let i = 0; i < N.length; i++) N[i] = -N[i];
-    return q;
-  }
-  // a telecom mast on a tall roof: a guyed lattice-look pole on a ballast
-  // frame, two panel antennas and a microwave dish, an aircraft warning light
-  function mastProto() {
-    const p = DK.proto();
-    p.box(2.2, 0.2, 2.2, STEEL_D, 0, 0.1, 0);                      // ballast frame
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.box(0.5, 0.25, 0.5, 0x8d8a84, sx * 0.85, 0.22, sz * 0.85);   // ballast blocks
-    p.cyl(0.07, 0.1, 7.2, 8, GALV, 0, 3.7, 0);                     // pole
-    for (const y of [1.6, 3.4, 5.2]) p.box(0.5, 0.04, 0.5, STEEL, 0, y, 0);   // climbing rest plates
-    for (const a of [0, 2.094, 4.189]) p.box(0.26, 1.3, 0.08, 0xdcdcd8, Math.cos(a) * 0.24, 6.4, Math.sin(a) * 0.24, 0, -a, 0);   // panel antennas
-    const dish = new THREE.SphereGeometry(0.42, 12, 4, 0, Math.PI * 2, 0, Math.PI / 3);
-    dish.rotateZ(Math.PI / 2);
-    p.add(hollow(dish), 0xc4c4c0, 0.32, 4.6, 0); p.add(dish, 0xe2e2de, 0.32, 4.6, 0);      // microwave dish
-    p.cyl(0.04, 0.04, 0.3, 6, STEEL, 0.15, 4.6, 0, 0, 0, Math.PI / 2);
-    p.cyl(0.06, 0.06, 0.1, 6, 0xb3261e, 0, 7.35, 0);               // warning light
-    return p.done();
-  }
-  // a satellite dish on a non-penetrating mount
-  function dishProto() {
-    const p = DK.proto();
-    p.box(1.0, 0.12, 1.0, STEEL_D, 0, 0.06, 0);
-    for (const sx of [-1, 1]) p.box(0.3, 0.2, 0.9, 0x8d8a84, sx * 0.35, 0.22, 0);
-    p.cyl(0.04, 0.04, 0.9, 6, GALV, 0, 0.55, 0);
-    const dish = new THREE.SphereGeometry(0.5, 12, 4, 0, Math.PI * 2, 0, Math.PI / 3);
-    dish.rotateX(-Math.PI / 2 - 0.6);
-    p.add(hollow(dish), 0xc8c8c4, 0, 1.05, -0.12); p.add(dish, 0xe6e6e2, 0, 1.05, -0.12);
-    p.cyl(0.015, 0.015, 0.55, 5, STEEL, 0, 1.15, 0.12, 0.6, 0, 0);    // feed arm
-    return p.done();
-  }
-
-  // =====================================================================
   //  INSTANCE POOLS. The engine is draw-call bound, so: the big pieces (RTU,
   //  fan, skylight, tank) pool per 400 m cell, so r128 frustum-culls cells and
   //  core/farcull's fog-reach pass drops cells past the fog; the small cheap
   //  ones (vents, drains, hatches: a few hundred verts each) are ONE pool each
   //  for the whole city. About 3 + 4 x (cells in view) draws in total.
   // =====================================================================
-  const SECT = 400;
+  const SECT = 400, SEEN = { drain: 80, vent: 150, hatch: 190 };      // metres each is worth sending (the big pieces: 380)
   const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
   const _v = new THREE.Vector3(), _s = new THREE.Vector3(), _zero = new THREE.Matrix4().makeScale(0, 0, 0);
   function Pools(name, geo, cast, citywide) { this.name = name; this.geo = geo; this.cast = cast; this.citywide = !!citywide; this.items = []; }
@@ -394,7 +227,10 @@
       im.castShadow = !!self.cast; im.receiveShadow = true;
       im.frustumCulled = true;
       im.userData.worldSpacePool = true;      // non-empty userData: batch/localinst leave it alone
-      im.userData.drawDist = CBZ.isMobileDevice ? 220 : 380;
+      // (as far as it is a pixel and a half in the picture: a unit of 1.2 m to some 700 m, a tank to 1500. They ended at 380 m all alike, and a
+      // plane saw the white boxes and the tanks of a whole street come out of its roofs. SEEN: the small things, which nobody misses)
+      const plain = CBZ.wallFix.far(self.name), px = (window.innerHeight || 800) / (2 * Math.tan(30 * Math.PI / 180)) / 1.5, lim = SEEN[self.name];
+      im.userData.drawDist = CBZ.isMobileDevice ? Math.min(220, (lim || 380) * 0.58) : lim || Math.round(Math.max(380, Math.min(1500, (plain && plain.reach < 1e5 ? plain.reach : 1) * px)));
       for (let i = 0; i < recs.length; i++) {
         const r = recs[i];
         _e.set(0, r.ry, 0); _q.setFromEuler(_e);
@@ -410,48 +246,12 @@
       root.add(im);
       out.push(im);
       if (CBZ.softEdge) CBZ.softEdge(mat);
-      const plain = PLAIN(self.name); if (plain && CBZ.plainForms) CBZ.plainForms.add(im, plain);
+      if (plain && CBZ.plainForms) CBZ.plainForms.add(im, plain);
     });
   };
-  /* WHAT THEY ARE FROM THE STREET, OR FROM THE NEXT ROOF (a phone: core/drawpack.js plainForms). A roof unit is 820 triangles,
-     a water tank 1,350, and a street has fifty roofs in view that nobody stands on. A drain is flat on its roof: from below
-     there is none. */
-  let plainL = null;
-  function PLAIN(name) {
-    if (!plainL) {
-      const tank = DK.proto();
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) tank.box(0.17, 2.24, 0.17, STEEL, sx * 0.9, 1.12, sz * 0.9);
-      tank.box(2.5, 0.14, 2.5, STEEL_D, 0, 2.3, 0); tank.cyl(1.25, 1.25, 2.62, 12, 0x73604c, 0, 3.67, 0); tank.cone(1.34, 0.82, 12, 0x4b4038, 0, 5.39, 0); for (const s of [-1, 1]) tank.box(3.0, 0.24, 0.22, STEEL, 0, 0.12, s * 0.9);
-      plainL = {
-        rtu: { err: 0.06, reach: 1.2, r: 1.9, y: 0.8, parts: [{ box: [2.31, 1.09, 1.21], at: [0, 0.885, 0], hex: 0xc4c1b6 }, { box: [2.18, 0.34, 1.1], at: [0, 0.17, 0], hex: 0x85898b }, { box: [0.98, 0.78, 1.25], at: [0.7, 0.86, 0], hex: 0x65686a, min: 0.3 },
-          { tube: [0.4, 0.11], at: [0.67, 1.465, 0], hex: 0x55585a, min: 0.3 }, { box: [0.34, 0.33, 0.96], at: [-1.28, 1.05, 0], hex: 0xa6a399, min: 0.25 }, { box: [0.26, 0.34, 0.12], at: [-0.95, 0.72, 0.66], hex: 0x8a8e91, min: 0.2 }] },
-        fan: { err: 0.06, reach: 0.7, r: 0.8, y: 0.45, parts: [{ box: [0.7, 0.33, 0.7], at: [0, 0.165, 0], hex: 0x86898c }, { tube: [0.29, 0.15], at: [0, 0.4, 0], hex: 0xb3b7b9 }, { tube: [0.2, 0.2], at: [0, 0.57, 0], hex: 0xb3b7b9 }, { tube: [0.45, 0.06], at: [0, 0.675, 0], hex: 0xa6aaac }, { tube: [0.34, 0.08], at: [0, 0.74, 0], hex: 0xb3b7b9, min: 0.08 }, { tube: [0.18, 0.13], at: [0, 0.835, 0], hex: 0xb3b7b9, min: 0.1 }] },
-        vent: { err: 0.04, reach: 0.12, r: 0.4, y: 0.3, parts: [{ tube: [0.057, 0.56], at: [0, 0.28, 0], hex: 0x26272a }, { tube: [0.11, 0.11], at: [0, 0.055, 0], hex: 0x4a4843, min: 0.12 }] },
-        drain: { err: 0.04, reach: 0.7, r: 0.5, above: 1, parts: [{ box: [0.72, 0.018, 0.72], at: [0, 0.009, 0], hex: 0x3b3a37, flat: 0.72 }, { tube: [0.2, 0.08], at: [0, 0.05, 0], hex: 0x232424, flat: 0.4 }] },
-        skylight: { err: 0.08, reach: 1.1, r: 1, y: 0.3, parts: [{ box: [1.16, 0.3, 1.16], at: [0, 0.15, 0], hex: 0x84898c }, { box: [1.18, 0.05, 1.18], at: [0, 0.325, 0], hex: 0xd3d6d6 }, { tube: [0.46, 0.17], at: [0, 0.43, 0], hex: 0x9aaeb6 }] },
-        hatch: { err: 0.05, reach: 0.9, r: 0.9, y: 0.2, parts: [{ box: [0.93, 0.36, 1.03], at: [0, 0.18, 0], hex: 0x878b8e }, { box: [1.0, 0.07, 1.1], at: [0, 0.395, 0], hex: 0x7e8387 }] },
-        tank: { err: 0.08, reach: 2.4, r: 3.4, y: 3, parts: [{ geo: tank.done(), mat: DK.litMaterial(), key: "tank" }] },
-        mast: { err: 0.08, reach: 1e6, r: 4.2, y: 3.7, parts: [{ tube: [0.085, 7.2], at: [0, 3.7, 0], hex: GALV }, { box: [2.2, 0.3, 2.2], at: [0, 0.15, 0], hex: 0x55534f }, { tube: [0.364, 0.2], at: [0.01, 4.6, 0], turn: [0, 0, Math.PI / 2], hex: 0xd8d8d4, min: 0.4 }]
-          .concat([0, 2.094, 4.189].map(function (a) { return { box: [0.26, 1.3, 0.08], at: [Math.cos(a) * 0.24, 6.4, Math.sin(a) * 0.24], turn: [0, -a, 0], hex: 0xdcdcd8, min: 0.2 }; })) },
-        dish: { err: 0.1, reach: 0.8, r: 1, y: 0.6, parts: [{ box: [1, 0.3, 0.95], at: [0, 0.15, 0], hex: 0x5a5956 }, { tube: [0.04, 0.9], at: [0, 0.55, 0], hex: GALV, min: 0.08 }, { tube: [0.433, 0.13], at: [0, 0.84, -0.42], turn: [-Math.PI / 2 - 0.6, 0, 0], hex: 0xd2d2ce }] },
-      };
-    }
-    return plainL[name];
-  }
-
   // =====================================================================
   //  3. THE ROOF PASS
   // =====================================================================
-  let protos = null;
-  function getProtos() {
-    if (protos) return protos;
-    protos = {
-      rtu: rtuProto(), fan: fanProto(), vent: ventProto(), drain: drainProto(),
-      sky: skylightProto(), hatch: hatchProto(), tank: tankProto(),
-      mast: mastProto(), dish: dishProto(),
-    };
-    return protos;
-  }
   const H = function (x, z, salt) {
     if (CBZ.hash01) return CBZ.hash01(x, z, salt);
     const n = Math.sin(x * 127.1 + z * 311.7 + salt * 0.017) * 43758.5453;
@@ -485,6 +285,8 @@
       const c = b.roofCrown;
       rect.push({ x0: b.ox + c.x0 - 1.0, x1: b.ox + c.x1 + 1.0, z0: b.oz + c.z0 - 1.0, z1: b.oz + c.z1 + 1.0 });
     }
+    // what the shell's own dressing stands on its roof: a workshop's glazed monitor, a dealer's units, a flue
+    for (const q of b.crownBoxes || []) if (q[3] > b.h + 0.25 && q[2] < b.h + 0.6) rect.push({ x0: b.ox + q[0] - 0.7, x1: b.ox + q[1] + 0.7, z0: b.oz + q[4] - 0.7, z1: b.oz + q[5] + 0.7 });
     const st = CBZ.cityRoofStashes ? CBZ.cityRoofStashes() : null;
     if (st) for (const s of st) if (s && s.b === b) circ.push({ x: s.x, z: s.z, r: 1.7 });
     const ads = CBZ.cityAdBoards || [];
@@ -497,14 +299,13 @@
 
   function buildRoofPlant(A) {
     dispose();
-    if (!DK || !DK.proto || !DK.litMaterial) return;
-    const P = getProtos();
+    if (!DK || !DK.litMaterial || !CBZ.wallFix) return;
     const pools = {
-      rtu: new Pools("rtu", P.rtu, false), fan: new Pools("fan", P.fan, false),
-      vent: new Pools("vent", P.vent, false, true), drain: new Pools("drain", P.drain, false, true),
-      sky: new Pools("skylight", P.sky, false), hatch: new Pools("hatch", P.hatch, false, true),
-      tank: new Pools("tank", P.tank, true),
-      mast: new Pools("mast", P.mast, true), dish: new Pools("dish", P.dish, false),
+      rtu: new Pools("rtu", CBZ.wallFix.proto("rtu"), false), fan: new Pools("fan", CBZ.wallFix.proto("fan"), false),
+      vent: new Pools("vent", CBZ.wallFix.proto("vent"), false, true), drain: new Pools("drain", CBZ.wallFix.proto("drain"), false, true),
+      sky: new Pools("skylight", CBZ.wallFix.proto("skylight"), false), hatch: new Pools("hatch", CBZ.wallFix.proto("hatch"), false, true),
+      tank: new Pools("tank", CBZ.wallFix.proto("tank"), true),
+      mast: new Pools("mast", CBZ.wallFix.proto("mast"), true), dish: new Pools("dish", CBZ.wallFix.proto("dish"), false),
     };
     const count = { roofs: 0, rtu: 0, fan: 0, vent: 0, drain: 0, sky: 0, hatch: 0, tank: 0, mast: 0, dish: 0, colliders: 0 };
     const MAX = { rtu: 220, fan: 160, tank: 48, sky: 150, vent: 720, drain: 600, hatch: 200, mast: 40, dish: 160 };
@@ -517,7 +318,7 @@
       const b = lot && lot.building;
       if (!b || b.park || !b.group || seen.has(b)) continue;
       if (!(b.w > 5 && b.d > 5 && b.h > 2)) continue;
-      if (b.roofCrowned || b.helipad || b.hangar) continue; // dome / mansard / civic crown or helipad deck owns the roof
+      if (b.roofCrowned || b.ownRoof || b.helipad || b.hangar) continue; // dome / mansard / civic crown or helipad deck owns the roof
       seen.add(b);
       const wt = b.wt != null ? b.wt : 0.4;
       const slabMinX = -b.w / 2 + wt;
@@ -746,8 +547,6 @@
   // What these roofs get instead is the thing they were actually missing: a
   // coping band, so the top of the wall reads as an edge.
   CBZ.definePrison("world/building_dress.js#prisonFacade", function prisonFacade() {
-    const CFG = CBZ.CONFIG || {};
-    if (CFG.PRISON_DRESS_V2 === false) return;
     const shells = CBZ.prisonShells;
     const PD = CBZ.prisonDress;
     if (!shells || !shells.length || !PD || !CBZ.addBox) return;

@@ -88,6 +88,9 @@
       // paper money (city/itemassets.js's note atlas: printed faces, sheet
       // edges, the strap) keeps its uv and draws through the one atlas
       else if (kind === "paper") m = new THREE.MeshLambertMaterial({ vertexColors: true, map: CBZ.moneyAtlas ? CBZ.moneyAtlas() : null });
+      // a picture off city/screens.js (its name is given for the colour): "screen" lit from inside, "print" by the room
+      else if (kind === "screen" && CBZ.screens) m = CBZ.screens.mat();
+      else if (kind === "print" && CBZ.screens) m = CBZ.screens.print();
       else m = new THREE.MeshLambertMaterial({ vertexColors: true });
       m._shared = true;
       MAT[kind] = m;
@@ -131,6 +134,8 @@
         gg.setAttribute(names[j], new THREE.BufferAttribute(out, a.itemSize));
       }
     }
+    // the paint of a part. `seen`: the hex is the colour meant (city/fitout.js TRUE_COLOUR rooms), so a wine red is not salmon
+    Kit.prototype.ink = function (color, kind) { _c.setHex(color == null ? 0xffffff : color); if (this.seen && kind !== "glow") _c.convertSRGBToLinear(); };
     Kit.prototype.put = function (geo, matrix, color, kind, own, vertexColors) {
       const gg = geo.index ? geo.toNonIndexed() : geo.clone();   // non-indexed: ANY primitive merges with any other
       if (own) geo.dispose();
@@ -141,7 +146,7 @@
       const n = gg.attributes.position.count;
       if (!gg.attributes.normal) gg.computeVertexNormals();
       if (!gg.attributes.uv) gg.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(n * 2), 2));
-      _c.setHex(color == null ? 0xffffff : color);
+      this.ink(color, kind);
       const col = new Float32Array(n * 3);
       // An already batched item carries its paint in the vertices. Its
       // white material is a tint, not the colour of the whole model.
@@ -174,7 +179,8 @@
       _p.set(x || 0, y || 0, z || 0); _s.set(1, 1, 1);
       _m.compose(_p, _q, _s); _m.premultiply(this.F); _n3.getNormalMatrix(_m);
       const N = 36, P = new Float32Array(108), M = new Float32Array(108), C = new Float32Array(108), hw = Math.fround(w / 2), hh = Math.fround(h / 2), hd = Math.fround(d / 2);
-      _c.setHex(color == null ? 0xffffff : color);
+      const pic = typeof color === "string" ? color : null;
+      this.ink(pic ? null : color, kind);
       for (let i = 0; i < N; i++) {
         const q = i * 3;
         _cv.set(UB.p[q] > 0 ? hw : -hw, UB.p[q + 1] > 0 ? hh : -hh, UB.p[q + 2] > 0 ? hd : -hd).applyMatrix4(_m); P[q] = _cv.x; P[q + 1] = _cv.y; P[q + 2] = _cv.z;
@@ -183,7 +189,8 @@
       }
       const gg = new THREE.BufferGeometry(), k = kind || "solid";
       gg.setAttribute("position", new THREE.BufferAttribute(P, 3)); gg.setAttribute("normal", new THREE.BufferAttribute(M, 3));
-      gg.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(UB.u), 2)); gg.setAttribute("color", new THREE.BufferAttribute(C, 3));
+      const U = new Float32Array(UB.u); if (pic && CBZ.screens) CBZ.screens.map(U, pic);
+      gg.setAttribute("uv", new THREE.BufferAttribute(U, 2)); gg.setAttribute("color", new THREE.BufferAttribute(C, 3));
       (this.parts[k] || (this.parts[k] = [])).push(gg);
       return this;
     };
@@ -195,6 +202,30 @@
     };
     Kit.prototype.sphere = function (x, y, z, r, color, kind, sx, sy, sz) {
       return this.push(new THREE.SphereGeometry(r, 12, 9), color, kind, x, y, z, 0, 0, 0, sx, sy, sz);
+    };
+    // a side outline [[z, y], ...] drawn out from x0 to x1, its edges eased by `ease`
+    Kit.prototype.prof = function (pts, x0, x1, color, kind, ease) {
+      const s = new THREE.Shape(), e = ease || 0;
+      pts.forEach(function (p, i) { if (i) s.lineTo(-p[0], p[1]); else s.moveTo(-p[0], p[1]); });
+      const g = new THREE.ExtrudeGeometry(s, { depth: x1 - x0 - 2 * e, bevelEnabled: e > 0, bevelThickness: e, bevelSize: e, bevelOffset: -e, bevelSegments: 1, steps: 1 });
+      g.rotateY(Math.PI / 2);
+      return this.push(g, color, kind, x0 + e, 0, 0);
+    };
+    // a plate w x h x d with rounded corners, its face to +z (r: the corner; left out, a pill). `ease` breaks its front and back edges
+    Kit.prototype.pill = function (x, y, z, w, h, d, color, kind, rx, seg, r, ry, rz, ease) {
+      const R = Math.min(w / 2, h / 2, r == null ? 9 : r), s = new THREE.Shape(), a = w / 2 - R, b = h / 2 - R, e = ease || 0;
+      s.absarc(a, b, R, 0, Math.PI / 2); s.absarc(-a, b, R, Math.PI / 2, Math.PI); s.absarc(-a, -b, R, Math.PI, Math.PI * 1.5); s.absarc(a, -b, R, Math.PI * 1.5, Math.PI * 2);
+      const g = new THREE.ExtrudeGeometry(s, { depth: d - 2 * e, bevelEnabled: e > 0, bevelThickness: e, bevelSize: e, bevelOffset: -e, bevelSegments: 1, curveSegments: seg || 4 });
+      g.translate(0, 0, e - d / 2);
+      return this.push(g, color, kind, x, y, z, rx || 0, ry || 0, rz || 0);
+    };
+    // a turned thing: [[radius, y], ...] about the upright through x, z
+    Kit.prototype.lathe = function (x, y, z, pts, color, kind, seg, rx, ry, rz) {
+      return this.push(new THREE.LatheGeometry(pts.map(function (p) { return new THREE.Vector2(Math.max(0.0004, p[0]), p[1]); }), seg || 14), color, kind, x, y, z, rx || 0, ry || 0, rz || 0);
+    };
+    // a bent rod or hose through points [[x, y, z], ...]
+    Kit.prototype.tube = function (pts, r, color, kind, seg, side) {
+      return this.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(function (p) { return new THREE.Vector3(p[0], p[1], p[2]); })), seg || 12, r, side || 6, false), color, kind);
     };
     // Bake a whole model (CBZ.itemAsset / buildActorWeapon) into the kit:
     // for static decor that is never bought off its spot one at a time.
@@ -218,7 +249,7 @@
     };
     // (in steps: some thousand corners, then a pause)
     function* packKitGeo(gg, kind) {
-      if (!gg || gg._cbzKitPacked || kind === "paper") return gg;     // paper keeps its uv
+      if (!gg || gg._cbzKitPacked || kind === "paper" || kind === "screen" || kind === "print") return gg;     // a picture keeps its uv
       const pa = gg.attributes && gg.attributes.position;
       if (!pa || !pa.count) return gg;
       const na = gg.attributes.normal, ca = gg.attributes.color;
@@ -330,7 +361,7 @@
           if (mob && CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(gg, ["normal", "color"]);
           const mesh = new THREE.Mesh(gg, kitMat(k));
           mesh.castShadow = false;
-          mesh.receiveShadow = k !== "glass" && k !== "glow";
+          mesh.receiveShadow = k !== "glass" && k !== "glow" && k !== "screen";
           if (k === "glass") mesh.renderOrder = 1;
           mesh.matrixAutoUpdate = false; mesh.updateMatrix();
           parent.add(mesh);
@@ -435,9 +466,9 @@
       kit.box(x, top + 0.01, zc, 0.2, 0.02, 0.18, 0x1c1e22, "metal");
       kit.cyl(x, top + 0.11, zc + 0.02, 0.014, 0.014, 0.18, 0x2a2d31, "metal");
       const a = 0.3, sy = top + 0.3, sz = zc + 0.03;
-      kit.box(x, sy, sz, 0.34, 0.24, 0.035, 0x1a1b1e, "gloss", a);
-      kit.box(x, sy + 0.019 * Math.sin(a), sz - 0.019 * Math.cos(a), 0.3, 0.2, 0.004, 0x2e4a66, "glow", a);
-      kit.box(x + 0.27, top + 0.055, zc, 0.14, 0.11, 0.18, 0xd6d6d2);                  // receipt printer
+      kit.pill(x, sy, sz, 0.34, 0.24, 0.035, 0x1a1b1e, "gloss", a, 2, 0.012);
+      kit.box(x, sy + 0.019 * Math.sin(a), sz - 0.019 * Math.cos(a), 0.31, 0.205, 0.004, CBZ.screens ? "till" : 0x2e4a66, CBZ.screens ? "screen" : "glow", a);
+      kit.pill(x + 0.27, top + 0.055, zc, 0.14, 0.11, 0.18, 0xd6d6d2, "gloss", 0, 2, 0.012);   // receipt printer
       kit.box(x + 0.27, top + 0.111, zc + 0.03, 0.1, 0.003, 0.012, 0x222222);           // paper slot
       kit.box(x + 0.27, top + 0.114, zc + 0.03, 0.08, 0.002, 0.03, 0xf4f2ea, "solid", -0.6);
       kit.box(x + 0.1, top - 0.1, -D / 2 - 0.033, 0.44, 0.11, 0.02, 0x2a2c30);           // cash drawer
@@ -449,7 +480,7 @@
       }
       const cx = x - 0.34, cz = D / 2 - 0.1;                                            // card reader
       kit.box(cx, top + 0.01, cz, 0.09, 0.02, 0.1, 0x1c1e22);
-      kit.box(cx, top + 0.045, cz + 0.01, 0.075, 0.03, 0.15, 0x24262a, "gloss", -0.35);
+      kit.pill(cx, top + 0.045, cz + 0.01, 0.075, 0.15, 0.03, 0x24262a, "gloss", -Math.PI / 2 - 0.35, 2, 0.012);
       kit.box(cx, top + 0.063, cz - 0.02, 0.055, 0.003, 0.04, 0x3f7fa6, "glow", -0.35);
       kit.box(cx, top + 0.071, cz + 0.035, 0.055, 0.003, 0.05, 0x8b9096, "solid", -0.35);
     }
@@ -518,8 +549,8 @@
     /* THE SAME MESH FOR WHO STANDS TWENTY METRES OFF: corners that lie in one cell (a few centimetres) come to one place, and what
        has no width left is not drawn. A garment's cloth goes from thousands of triangles to a hundred or two. In steps; null
        where it would save little. */
-    function* coarse(mesh, cell) {
-      const g = mesh.geometry, A = g.attributes, I = g.index && g.index.array, P = A.position && A.position.array; if (!I || !P || !A.normal || !A.color || I.length < 3000) return null;
+    function* coarse(mesh, cell, least) {
+      const g = mesh.geometry, A = g.attributes, I = g.index && g.index.array, P = A.position && A.position.array; if (!I || !P || !A.normal || !A.color || I.length < (least || 1000) * 3) return null;
       const N = A.normal.array, C = A.color.array, nv = P.length / 3, nk = N instanceof Int8Array ? 1 : 127, ck = C instanceof Uint8Array ? 1 : 255, id = new Int32Array(nv), cells = new Map(), corners = new Map();
       const mid = [], pos = [], nor = [], col = [];
       for (let v = 0; v < nv; v++) {
@@ -548,7 +579,7 @@
       return m2;
     }
 
-    CBZ.storeFixtureKit = { create: function () { return new Kit(); }, coarse: coarse, yawOf, seat, counterOf, dressCounter, till, showcase, tagCard, tentCard, rng };
+    CBZ.storeFixtureKit = { create: function (o) { const k = new Kit(); k.seen = !!(o && o.seen); return k; }, coarse: coarse, yawOf, seat, counterOf, dressCounter, till, showcase, tagCard, tentCard, rng };
   })();
   const KIT = CBZ.storeFixtureKit;
   const SF = function () { return CBZ.shopFloor || null; };
@@ -642,6 +673,8 @@
     const P = {
       inx: inx, inz: inz, tx: tx, tz: tz, halfIn: halfIn, halfTan: halfTan, wt: wt, T: T, Ti: Ti, Bi: Bi,
       ua: ua, ub: ub, SD: SD, BD: BD, backWall: backWall, wallA: wallA, wallB: wallB, vEnd: vEnd, doorU: doorU,
+      // the shell's own back door, in the back room (city/shopplans.js rear)
+      rear: b.backDoor && !backWall ? { u: b.backDoor.x * tx + b.backDoor.z * tz } : null,
       CD: CD, cv: cv, cu0: cu0, cu1: cu1, gateU: gateU, gateW: 1.0, rackU0: rackU0, rackU1: rackU1,
       // the staff door into the hall, behind the counter line (only where there is a hall)
       staffDoor: wallB ? { v: SD - 0.9, w: 0.9 } : null,
@@ -873,7 +906,7 @@
     }
     yield;
     for (const s of this.slots) { let x = 0, y = 0, z = 0, m = 0; for (const r of s.rng) { const I = this.idx[r[0]], P = this.mesh[r[0]].geometry.attributes.position.array; for (let i = r[1]; i < r[1] + r[2]; i += 7) { const v = I[i] * 3; x += P[v]; y += P[v + 1]; z += P[v + 2]; m++; } } s.mid = m ? [x / m, y / m, z / m] : null; s.lv = 0; }
-    if (CBZ.inPieces && CBZ.deviceClass !== "desktop") this.job = CBZ.inPieces(this.coarse(src, group), { name: "guns from afar" });
+    if (CBZ.inPieces && CBZ.deviceClass !== "desktop") this.job = CBZ.inPieces(this.coarse(src, group), { name: "guns from afar", later: true });
   };
   Bank.prototype.coarse = function* (src, group) {
     const far = {};
@@ -1037,6 +1070,11 @@
   function gunSlot(S, name) {
     return { name: name, gun: true, store: S, sold: false, held: false, restockT: 0, x: 0, y: 0, z: 0, reach: 3, dot: CASE_DOT };
   }
+  // does this shop deal in it? (a hunting shop has no plastic explosive on its counter: city/trades.js)
+  function sells(S, name) {
+    const e = econ(); if (!e.ITEMS[name]) return false;
+    return !(CBZ.shopTrade && CBZ.shopTrade(S.lot, "guns")) || e.stockFor("guns", S.lot).indexOf(name) >= 0;
+  }
   function* buildDisplays(S) {
     const e = econ();
     const group = new THREE.Group();
@@ -1051,7 +1089,7 @@
     // the shop's REAL stock, by where it is shown: anything with a stock stands
     // in a rack, a handgun lies under glass
     S.longNames = []; S.pistolNames = [];
-    for (const n of e.stockFor("guns")) {
+    for (const n of e.stockFor("guns", S.lot)) {
       const it = e.ITEMS[n];
       if (!it || !it.gun) continue;
       const model = buildModel(n);
@@ -1113,14 +1151,14 @@
     const top = KIT.dressCounter(ck, L, D, C.top, FY);
     KIT.till(ck, -L / 2 + 0.55, top, D);
     // Reserve separate positions with a clear sightline from the aisle.
-    const c4Zone = L >= 3.0 ? 0.48 : 0, mineZone = e.ITEMS["Proximity Mine"] ? 0.42 : 0;
+    const c4Zone = L >= 3.0 ? 0.48 : 0, mineZone = sells(S, "Proximity Mine") ? 0.42 : 0;
     const z0 = -L / 2 + 1.15, z1 = L / 2 - c4Zone - mineZone - 0.06;
     buildShowcase(S, ck, S.pistolNames.map((n) => gunSlot(S, n)), top, (z0 + z1) / 2, Math.max(0.8, Math.min(2.2, z1 - z0)), Math.min(0.62, D + 0.02));
     // the + end of the floor: the ammo gondola, then the grenade crate
     yield;
     const ends = buildEnd(S, C, L, D, FY, R0);
     if (mineZone) buildMine(S, ck, L / 2 - 0.21, top);
-    if (e.ITEMS["C4 Charge"]) {
+    if (sells(S, "C4 Charge")) {
       if (c4Zone) buildC4(S, ck, L / 2 - 0.25 - mineZone, top, 0.02);
       else buildC4(S, ends.kit, ends.ammoX - 0.25, FY + 1.53, 0.04);   // tiny counter: the case sits on the gondola
     }
@@ -1211,7 +1249,8 @@
     const sinL = Math.sin(LEAN), cosL = Math.cos(LEAN);
     let x = -len / 2 + 0.25;
     let frontMax = 0;
-    order.forEach(function (r) {
+    for (const r of order) {
+      yield;                                             // (a gun a piece: a wall of thirty was hung in one step, 66 ms)
       const s = r.s;
       const cxg = x + r.w / 2; x += r.w + gap;
       const zb = (SLAT + 0.02 + r.h * sinL) / cosL;         // the leaning top still clears the slats
@@ -1241,7 +1280,7 @@
       const gp = k.world(cxg, zb + r.th / 2);
       s.x = gp.x; s.y = TRAY + r.h * 0.5; s.z = gp.z; s.ay = s.y; s.ar = Math.min(0.24, Math.max(0.12, r.h * 0.32)); s.reach = RACK_REACH; s.dot = RACK_DOT;
       S.slots.push(s);
-    });
+    }
     // a chrome stop rail along the front of the tray keeps the butts on it
     if (order.length) {
       const zr = Math.min(0.46, frontMax + 0.05);
@@ -1362,7 +1401,7 @@
     const ap = k.world(ax, 0.1); ammo.x = ap.x; ammo.z = ap.z;
     S.slots.push(ammo);
     if (S.kind === "island") { const gc = k.world(ax, 0); solidBox(S, gc.x, gc.z, Math.abs(C.tx) > 0.5 ? UW : UD, Math.abs(C.tx) > 0.5 ? UD : UW, FY, TOPY); }
-    if (e.ITEMS["Grenade"]) {
+    if (sells(S, "Grenade")) {
       let fx = ax + UW / 2 + 0.14 + 0.28, fy = FY;
       if (fx + 0.28 > room) { fx = ax + (L < 3 ? 0.16 : 0); fy = TOPY + 0.03; }
       grenadeCrate(S, k, R0, fx, fy, 0);
@@ -1507,15 +1546,15 @@
     // ---- 2. THE DISPLAY COUNTER: the till section, then glass bays of handguns ----
     const L = P.cu1 - P.cu0, D = P.CD, TOP = FY + 1.0, BASE = 0x2a2d32, AL = 0xb2b6bb;
     at((P.cu0 + P.cu1) / 2, P.cv, 0, -1);                // +X = +u, +Z to the customer
-    const TW = e.ITEMS["Proximity Mine"] ? 2.06 : 1.6, xT = -L / 2 + TW / 2;
+    const TW = sells(S, "Proximity Mine") ? 2.06 : 1.6, xT = -L / 2 + TW / 2;
     k.box(0, FY + 0.05, 0, L - 0.04, 0.1, D - 0.08, 0x111214);                            // recessed kick
     k.box(xT, FY + 0.54, 0, TW, 0.88, D, BASE);
     k.box(xT, TOP, 0.02, TW + 0.02, 0.04, D + 0.1, 0x1d1e21, "gloss");
     k.box(xT, TOP - 0.09, D / 2 + 0.002, TW, 0.022, 0.004, 0xa3a7ac, "metal");
     for (let i = 1; i < 2; i++) k.box(-L / 2 + TW * i / 2, FY + 0.54, D / 2 + 0.001, 0.008, 0.72, 0.003, 0x151618);
     KIT.till(k, -L / 2 + 0.55, TOP + 0.02, D);
-    if (e.ITEMS["C4 Charge"]) buildC4(S, k, -L / 2 + 1.34, TOP + 0.02, 0.02);
-    if (e.ITEMS["Proximity Mine"]) buildMine(S, k, -L / 2 + 1.83, TOP + 0.02);
+    if (sells(S, "C4 Charge")) buildC4(S, k, -L / 2 + 1.34, TOP + 0.02, 0.02);
+    if (sells(S, "Proximity Mine")) buildMine(S, k, -L / 2 + 1.83, TOP + 0.02);
     // the transfer form on its clipboard, a pen across it
     k.box(-L / 2 + 1.05, TOP + 0.024, 0.2, 0.23, 0.008, 0.31, 0x6b4a2a);
     k.box(-L / 2 + 1.05, TOP + 0.034, 0.07, 0.1, 0.012, 0.03, 0xb4b8bd, "metal");
@@ -1708,7 +1747,7 @@
 
     yield;
     // ---- 7. BATS in a tub by the staff end, grenades in their crate at the till ----
-    if (e.ITEMS["Bat"] && CBZ.itemAsset) {
+    if (sells(S, "Bat") && CBZ.itemAsset) {
       at(P.ub - 0.4, P.cv - P.CD / 2 - 0.45, -1, 0);
       k.cyl(0, FY + 0.22, 0, 0.2, 0.17, 0.44, 0x6b4a2a, "solid", 0, 0, 0, 14);
       for (const y of [0.1, 0.34]) k.torus(0, FY + y, 0, 0.195, 0.008, 0x2a2d31, "metal", Math.PI / 2);
@@ -1722,7 +1761,7 @@
       }
       sh.quad(k, sh.cell("tag:Bat", 128, 96, artTag("Bat", fmt$(e.buyPrice("Bat")))), 0, FY + 0.3, 0.205, 0.1, 0.075);
     }
-    if (e.ITEMS["Grenade"]) { at(P.cu0 + 1.35, P.cv - P.CD / 2 - 0.32, 0, -1); grenadeCrate(S, k, R0, 0, FY, 0); }
+    if (sells(S, "Grenade")) { at(P.cu0 + 1.35, P.cv - P.CD / 2 - 0.32, 0, -1); grenadeCrate(S, k, R0, 0, FY, 0); }
 
     yield;
     // ---- 8. THE BACK ROOM behind the barred door: the stock, the bench, the safe ----
@@ -1809,7 +1848,7 @@
     const v0 = P.SD + P.T, v1 = v0 + P.BD, uc = (P.ua + P.ub) / 2;
     const alongX = Math.abs(P.tx) > 0.5;
     // shelving down the rear wall
-    const slen = Math.min(5.4, P.ub - P.ua - 2.6), su = P.ua + 1.5 + slen / 2;
+    const slen = Math.min(5.4, P.ub - P.ua - (P.rear ? 4.9 : 2.6)), su = P.ua + 1.5 + slen / 2;
     if (slen > 1.2) {
       at(su, v1, 0, -1);
       for (const sx of [-1, 0, 1]) for (const zz of [0.06, 0.42]) k.box(sx * (slen / 2 - 0.02), FY + 0.98, zz, 0.035, 1.96, 0.035, 0x6a7078, "metal");
@@ -1831,7 +1870,7 @@
     }
     // a pine crate of rifles, lid off, on the floor by the door side
     if (S.longNames.length) {
-      const cu = P.ub - 2.3, cv = v1 - 0.55;
+      const cu = P.rear ? P.rear.u - 1.6 : P.ub - 2.3, cv = v1 - 0.55;
       at(cu, cv, 0, -1);
       const CW = 1.15, CDp = 0.5, CH = 0.42, PINE = 0xb9925a, PINED = 0x9c7847;
       k.box(0, FY + 0.012, 0, CW, 0.024, CDp, PINED);
@@ -1947,15 +1986,13 @@
     return Math.hypot(v.pos.x - G.x, v.pos.z - G.z) < 12 ? v : null;
   }
 
-  /* CAMERAS, THE DOOR CHIME, THE NOTICE. The city's own bullet camera
-     (city/cctv.js's head) in three corners of the sales floor and one in the
-     back room, each a feed on the desk monitors (CBZ.cctvCameras); a chime
-     box over the door that sounds when you walk in (tickStore). */
+  /* CAMERAS, THE DOOR CHIME, THE NOTICE. The city's own wall camera
+     (city/cctv.js) in three corners of the sales floor and one in the back
+     room, each a feed on the desk monitors (CBZ.cctvCameras); a chime box
+     over the door that sounds when you walk in (tickStore). */
   function cityWatch(S, group, k, at, FY) {
     const P = S.plan, sh = S.sheet, V0 = P.wt, CY = FY + 2.62;
     const uc = (P.ua + P.ub) / 2;
-    // Mount each camera's vertical wall plate 0.000 m flush against an actual
-    // interior wall face (yaw-only; headGeoWall pitches only the housing).
     // [mountU, mountV, outDu, outDv, aimU, aimV, label]
     const spots = [
       [P.ua + 0.55, V0, 0, 1, uc, P.cv - 1.5, "Sales Floor West"],
@@ -1964,58 +2001,15 @@
       [P.ua + 0.65, P.SD + P.T + P.BD, 0, -1, P.gateU, P.SD + P.T + 0.6, "Back Room"],
     ];
     S.cams = [];
-    const geos = [];
-    let head = null;
-    try { head = CBZ.cctvGeo && CBZ.cctvGeo.wall ? CBZ.cctvGeo.wall(-0.24) : null; } catch (e) { head = null; }
-    const o = new THREE.Object3D();
-    for (const sp of spots) {
-      const mount = P.w(sp[0], sp[1]);
-      const lens = P.w(sp[0] + sp[2] * 0.48, sp[1] + sp[3] * 0.48);
-      const aim = P.w(sp[4], sp[5]);
-      // city/cctv.js stands it: the head pans to what the feed watches, and
-      // the camera draws in the city's shared camera pools
-      if (CBZ.cctvWallCam) {
-        const yaw = P.yaw(sp[2], sp[3]);
-        const cam = CBZ.cctvWallCam({
-          mount: { x: mount.x, y: CY, z: mount.z }, normal: { x: Math.sin(yaw), z: Math.cos(yaw) },
-          aim: { x: aim.x, y: FY + 1.0, z: aim.z },
-          name: ((S.lot && S.lot.building && S.lot.building.name) || "Gun Store") + " · " + sp[6],
-          label: sp[6], kind: "guns", lot: S.lot || null,
-        });
-        if (cam) { S.cams.push(cam); continue; }
-      }
-      const dx = aim.x - lens.x, dz = aim.z - lens.z, d = Math.hypot(dx, dz) || 1;
-      const cam = {
-        id: "gunshop:" + Math.round(lens.x * 10) + "," + Math.round(lens.z * 10),
+    if (CBZ.cctvWallCam) for (const sp of spots) {
+      const mount = P.w(sp[0], sp[1]), aim = P.w(sp[4], sp[5]), yaw = P.yaw(sp[2], sp[3]);
+      const cam = CBZ.cctvWallCam({
+        mount: { x: mount.x, y: CY, z: mount.z }, normal: { x: Math.sin(yaw), z: Math.cos(yaw) },
+        aim: { x: aim.x, y: FY + 1.0, z: aim.z },
         name: ((S.lot && S.lot.building && S.lot.building.name) || "Gun Store") + " · " + sp[6],
-        kind: "guns",
-        lot: S.lot || null,
-        pos: { x: lens.x, y: CY + 0.12, z: lens.z },
-        mountKind: "wall",
-        mountPos: { x: mount.x, y: CY, z: mount.z },
-        aimYaw: Math.atan2(dx, dz),
-        aimPitch: -Math.atan2((CY + 0.12) - (FY + 1.0), d),
-      };
-      S.cams.push(cam);
-      if (CBZ.cctvCameras) CBZ.cctvCameras.push(cam);
-      if (head) {
-        o.position.set(mount.x, CY, mount.z);
-        o.rotation.set(0, P.yaw(sp[2], sp[3]), 0);
-        o.updateMatrix();
-        geos.push(head.clone().applyMatrix4(o.matrix));
-      }
-    }
-    if (geos.length) {
-      const BGU = THREE.BufferGeometryUtils;
-      let merged = null;
-      try { merged = BGU && BGU.mergeBufferGeometries ? BGU.mergeBufferGeometries(geos, false) : null; } catch (e) { merged = null; }
-      for (const gg of (merged ? [merged] : geos)) {
-        const m = new THREE.Mesh(gg, new THREE.MeshLambertMaterial({ vertexColors: !!gg.attributes.color }));
-        m.castShadow = false; m.matrixAutoUpdate = false; m.updateMatrix();
-        group.add(m);
-      }
-      if (merged) for (const gg of geos) gg.dispose();
-      head.dispose();
+        label: sp[6], kind: "guns", lot: S.lot || null,
+      });
+      if (cam) S.cams.push(cam);
     }
     // the chime box over the door, its contact on the frame
     at(P.doorU, V0, 0, 1);

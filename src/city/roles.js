@@ -30,7 +30,7 @@
 
    THE NAME OVER HIM. titleOf(p) is the one short line the card and the tap
    wheel print: "General Brandt", "Press Secretary Hale", "Officer Ruiz",
-   "Pawnbroker", "Security", his gang, or his name once you know it. A
+   "Pawnbroker", "Officer Walsh", his gang, or his name once you know it. A
    stranger you have never met shows his role or nothing, never an invented
    name.
 
@@ -157,34 +157,68 @@
      THE NAME OVER HIM
      ====================================================================== */
   // the muted role under a name on the desktop card (and the whole line for a
-  // stranger): your crew, his gang, Security
+  // stranger): your crew, his gang
   function pedRole(p) {
     if (p.recruited || p.companion || p.gang === "player") return "Your crew";
-    if (p.kind === "security" || p.archetype === "security") return "Security";
     if (p.gang) {
       const r = (CBZ.cityGangs || []).find(function (x) { return x.id === p.gang; });
       return r && r.name ? String(r.name).replace(/^the /i, "") : "";
     }
     return "";
   }
-  // a cop's name tag: the rank police.js gave him, and a surname that stays his
-  const COP_NAMES = ["Ruiz", "Doyle", "Okafor", "Brennan", "Castillo", "Haines", "Novak", "Pryor", "Delgado", "Walsh", "Kimura", "Ferreira", "Lund", "Abara", "Mercer", "Szabo"];
+  /* A UNIFORM HAS A NAME ON IT: rank and surname, "Officer Walsh", "Deputy Ruiz", "Private Lund", "Agent Moreno".
+     Whoever wears one is called that everywhere (over his head, on the verb card, in the kill feed, in the obituaries),
+     and the surname stays his. What a man guards is not his name, nor is the firm he does it for.
+     The surnames are entities/guards.js's roster, the prison's officers are off it too. */
   let copSeq = 0;
-  // Every officer is a rank AND a man: "Sergeant Doyle", "Police Chief Ruiz".
-  // A bare pip ("Chief") over a head read as a role word, not a person.
-  function copTitle(c) {
-    const rank = String(c.name || "Officer");
-    if (rank === "SWAT" || c.swat) return "SWAT";   // a helmet, not a face
-    if (!c._tagName) c._tagName = COP_NAMES[(copSeq++ * 7) % COP_NAMES.length];
-    return (rank === "Chief" ? "Police Chief" : rank) + " " + c._tagName;
+  const RANKED = /^(officer|deputy|sheriff|constable|private|corporal|sergeant|lieutenant|captain|major|colonel|general|marshal|ranger|detective|inspector|warden|agent|trooper|chief)$/i;
+  const BARE = /^(guard|guards|sentry|sentinel|security|clerk|soldier|marine|cop|swat|sniper|counter-sniper|crew|staff|man|woman|bouncer|doorman|operator|turnkey|bodyguard|police|patrol|escort|reinforcement|\d+)$/i;
+  const ABBR = { "ofc.": "Officer", "sgt.": "Sergeant", "det.": "Detective", "lt.": "Lieutenant", "cpt.": "Captain", "capt.": "Captain", "dep.": "Deputy", "cpl.": "Corporal", "pvt.": "Private", "gen.": "General" };
+  function badgeSurname(p) {
+    if (p._tagName) return p._tagName;
+    const w = String(p.name || (p.data && p.data.name) || "").replace(/\(.*\)/, "").trim().split(/\s+/), l = w[w.length - 1], R = CBZ.badgeNames || ["Walsh"];
+    // his own surname when he has a real name; else one off the roster, his from now on
+    p._tagName = w.length > 1 && !BARE.test(l) && !RANKED.test(l) ? l : R[(copSeq++ * 7) % R.length];
+    return p._tagName;
   }
-  const KEEPER = {
-    bank: "Teller", pawn: "Pawnbroker", guns: "Gun dealer", jewelry: "Jeweler", bar: "Bartender",
-    barber: "Barber", hospital: "Nurse", food: "Cook", gas: "Clerk", drugs: "Dealer", hardware: "Clerk",
-    electronics: "Clerk", pharmacy: "Pharmacist", clothing: "Clerk", carlot: "Car dealer", chop: "Chop shop", gym: "Trainer",
-    casino: "Cashier", realtor: "Realtor", security: "Security desk", lodging: "Desk clerk", motel: "Desk clerk",
-  };
-  const GUARD = { "vault guard": "Vault guard", "sheriff's deputy": "Deputy", "soldier": "Soldier", "ranger": "Ranger", "park ranger": "Ranger" };
+  // the rank a name already carries: "Sgt. Kowalczyk", "Desk Sergeant", "Captain Ruiz"
+  function namedRank(own) {
+    const w = own.replace(/^Police (?=Chief)/, "").split(/\s+/), a = ABBR[w[0].toLowerCase()], l = w[w.length - 1];
+    if (a) return a;
+    const r = w.length > 1 && RANKED.test(w[0]) ? w[0] : RANKED.test(l) ? l : "";
+    return r ? cap(r.toLowerCase()) : "";
+  }
+  const COP_RANK = { corporal: "Corporal", sergeant: "Sergeant", lieutenant: "Lieutenant", captain: "Captain", chief: "Chief" };
+  // what his job makes him, the first line that fits
+  const JOB_RANK = [
+    [/^(sheriff'?s )?deputy$/, "Deputy"], [/^(sheriff|sergeant|detective|lieutenant)$/, ""], [/^(park |forest )?ranger$/, "Ranger"], [/^(prison )?warden$/, "Warden"],
+    [/^(city|harbou?r|us air|us|federal|town) marshal$/, "Marshal"], [/^honou?r guard$/, "Private"], [/^bailiff$/, ""],
+    [/^(secret service( agent)?|federal agent|bureau agent|fbi agent|close protection|protective detail|counter-sniper)$/, "Agent"],
+    [/^(bodyguard|doorman|bouncer)$/, ""],
+    [/^((police|uniformed division|border|customs|harbou?r|prison|correctional|corrections|security) )?officer$|^([a-z' -]+ )?(guard|security|sentry)$|^(border|harbou?r|street|night) patrol$/, "Officer"],
+  ];
+  // rank and surname of anyone in uniform, or "" for whoever wears none
+  function badge(p) {
+    if (!p) return "";
+    const own = String(p.name || (p.data && p.data.name) || "").trim(), n = namedRank(own);
+    if (p.kind === "cop") {
+      if (p.swat || /^SWAT/.test(own)) return "SWAT Officer " + badgeSurname(p);
+      const rank = p._rankWord || (n !== "Officer" && n) || COP_RANK[p.copRank] || "Officer";
+      return (rank === "Chief" ? "Police Chief" : rank) + " " + badgeSurname(p);
+    }
+    if (p._rankWord) return p._rankWord + " " + badgeSurname(p);
+    if (p.kind === "warden") return "Warden " + badgeSurname(p);
+    if (p.kind === "guard") return (n || "Officer") + " " + badgeSurname(p);
+    // a gang's soldier, a lieutenant of the mob, a rich man's henchman: no badge
+    if (p.archetype === "gangster" || p.gang || p.faction && !/^(security|police|state)$/.test(p.faction)) return "";
+    const J = String(jobOf(p) || p.job || "").toLowerCase();
+    let rank = CBZ.cityMilitaryTitle ? CBZ.cityMilitaryTitle(p) || "" : "";
+    if (rank || /^(soldier|marine)\b/.test(J)) rank = n || p.milRank && rank || "Soldier";       // (no stripes known: "Soldier Lund")
+    for (let i = 0; !rank && i < JOB_RANK.length; i++) if (JOB_RANK[i][0].test(J)) rank = n || JOB_RANK[i][1] || cap(J);
+    if (!rank && (ABBR[own.split(/\s+/)[0].toLowerCase()] || p.kind === "security" && !J)) rank = n || "Officer";
+    return rank ? rank + " " + badgeSurname(p) : "";
+  }
+  CBZ.cityBadgeName = badge;
   /* WHOEVER HAS A PART IS CALLED WHAT YOU WOULD CALL HIM. A name you do not know yet left only his trade, and that is dealt
      out at random: "Construction worker" stood over a woman of sixty with her hand in plaster who asks whether you can drive.
      `_calls`: functions (or words) of those who gave him the part, the last one first; the one that answers is what stands
@@ -206,12 +240,10 @@
     const J = CBZ.brain && CBZ.brain.job ? CBZ.brain.job(p) : null;
     if (J && J.title) return J.title + (p.name ? " " + surname(p.name) : "");
     if (p._congress || p._presOffice) return String(p.name || "");
-    if (p.kind === "cop") return copTitle(p);
+    if (p.kind === "cop") return badge(p);
     if (p.vendor) {
-      // (the man at a sheriff's desk is the law's, not a security firm's)
-      const bn = p.vendor.building && p.vendor.building.name;
-      if (p.vendor.kind === "security" && /sheriff|marshal/i.test(String(bn || ""))) return "Deputy";
-      return KEEPER[(p.vendor && p.vendor.kind) || ""] || "Store owner";
+      // (behind a sheriff's desk, or a security firm's, he has a badge on; anybody else is what he does there)
+      return badge(p) || (CBZ.shopKeeper ? CBZ.shopKeeper(p.vendor) : "Clerk");
     }
     const seat = seatOf(p);
     if (seat && CBZ.officialdom.titleOf) {
@@ -219,9 +251,11 @@
       if (t) return t + " " + surname(p.name);
     }
     if (LAWFUL_VIP[p.vipTitle]) return p.vipTitle + " " + surname(p.name);
-    if (p.nameKnown && p.name) return String(p.name);      // you know him
     const role = roleOf(p);
-    if (role === "security") return GUARD[jobOf(p)] || "Security";
+    // (in uniform, known or not: "Officer Walsh")
+    if (role !== "crew") { const b = badge(p); if (b) return b; }
+    if (p.nameKnown && p.name) return String(p.name);      // you know him
+    if (role === "security" && p.name) return String(p.name);      // an enforcer, a loader, a lifeguard: no rank, his name
     const r = pedRole(p);
     if (r) return r;
     const isKid = !!(p.child || (p.band && p.band !== "adult") || (CBZ.isProtectedActor && CBZ.isProtectedActor(p)));

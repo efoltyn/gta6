@@ -115,6 +115,8 @@ for (const [scen, keys] of [["mideast", ["sau", "isr", "bhr"]], ["usa", ["tx", "
   for (const k of keys) {
     const me = S.c.findIndex((c) => c.key === k);
     PW.apply(S, { type: "seat", c: me, who: "check" });
+    // the works page with something on it: two sites open, the rest of the plans under them
+    for (const q of PW.plans(S, me).slice(0, 2)) PW.apply(S, { type: "build", c: me, k: q.k, g: q.g });
     paintAll(scen + " day 0 " + k, S, me, { me, sel: (me + 1) % S.c.length });
   }
   // the first of them takes a neighbour and keeps its government as a puppet

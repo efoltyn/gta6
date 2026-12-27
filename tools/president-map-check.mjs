@@ -45,7 +45,7 @@ function ctx2d(cv) {
     putImageData(id) { cv._px = id; },
     createRadialGradient() { return { addColorStop() {} }; }, createLinearGradient() { return { addColorStop() {} }; },
   };
-  for (const k of ["fillRect", "strokeRect", "beginPath", "moveTo", "lineTo", "stroke", "fill", "arc", "save", "restore", "drawImage", "closePath", "rect", "fillText", "strokeText", "clearRect", "translate", "rotate", "setLineDash", "ellipse"]) c[k] = function () {};
+  for (const k of ["fillRect", "strokeRect", "beginPath", "moveTo", "lineTo", "quadraticCurveTo", "stroke", "fill", "arc", "save", "restore", "drawImage", "closePath", "rect", "fillText", "strokeText", "clearRect", "translate", "rotate", "setLineDash", "ellipse"]) c[k] = function () {};
   return c;
 }
 function canvas() { const cv = { width: 0, height: 0, _px: null, style: {} }; cv.getContext = () => cv._ctx || (cv._ctx = ctx2d(cv)); cv.getBoundingClientRect = () => ({ left: 0, top: 0, width: 400, height: 300 }); cv.addEventListener = () => {}; return cv; }

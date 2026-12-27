@@ -392,7 +392,7 @@
             "    m = 1.0 - smoothstep(0.17 - mbPF, 0.17 + mbPF, abs(fract(b) - 0.5));\n" +
             "    diffuseColor.rgb *= 1.0 - 0.45 * m * mbPS;\n" +
             "  } else {\n" +
-            "    m = smoothstep(0.70 - mbPF, 0.70 + mbPF, mbN(vec3(X * 1.3, A * 1.3, 7.1)));\n" +
+            "    m = smoothstep(0.66, 0.80 + mbPF, mbN(vec3(X * 1.7, A * 1.7 + 0.4 * sin(X * 3.0), 7.1)));\n" +
             "    diffuseColor.rgb *= 1.0 - 0.85 * m * mbPS;\n" +
             "  }\n" +
             "}")
@@ -2907,8 +2907,8 @@
       { name: "foreR", role: "paired", at: 0.27, root: 0.05, span: 0.13, dir: [-0.75, -0.45, 0.48], phi: 0.55, sweep: 0.2, tipC: 0.6, conc: 0, rear: 0.05, rearH: 0.2, round: 0.45, tc: 0.22, tcTip: 0.15, embed: 0.3 },
       { name: "foreL", role: "paired", at: 0.27, root: 0.05, span: 0.13, dir: [-0.75, -0.45, -0.48], phi: 2 * Math.PI - 0.55, sweep: 0.2, tipC: 0.6, conc: 0, rear: 0.05, rearH: 0.2, round: 0.45, tc: 0.22, tcTip: 0.15, embed: 0.3 },
       // the hind flippers: fans pointing back, soles facing each other
-      { name: "hindR", role: "median", originS: 0.81, originDz: 0.012, root: 0.07, span: 0.18, dir: [-0.97, 0, 0.24], chordDir: [0, 1, 0], sweep: -0.12, tipC: 1.6, conc: 0.06, rear: 0, rearH: 0, round: 0.3, tc: 0.12, tcTip: 0.06, embed: 0.4 },
-      { name: "hindL", role: "median", originS: 0.81, originDz: -0.012, root: 0.07, span: 0.18, dir: [-0.97, 0, -0.24], chordDir: [0, 1, 0], sweep: -0.12, tipC: 1.6, conc: 0.06, rear: 0, rearH: 0, round: 0.3, tc: 0.12, tcTip: 0.06, embed: 0.4 },
+      { name: "hindR", role: "median", originS: 0.81, originDz: 0.012, root: 0.055, span: 0.16, dir: [-0.97, 0, 0.24], chordDir: [0, 1, 0], sweep: -0.12, tipC: 1.45, conc: 0.20, rear: 0, rearH: 0, round: 0.22, tc: 0.12, tcTip: 0.06, embed: 0.4 },
+      { name: "hindL", role: "median", originS: 0.81, originDz: -0.012, root: 0.055, span: 0.16, dir: [-0.97, 0, -0.24], chordDir: [0, 1, 0], sweep: -0.12, tipC: 1.45, conc: 0.20, rear: 0, rearH: 0, round: 0.22, tc: 0.12, tcTip: 0.06, embed: 0.4 },
     ],
     jaw: { lift: 0.10, drop: 0.50, protrude: [0, 0], gap: 0.02 },
     wave: { lambda: 1.0, amp: 0.10, env: [0.02, 0.0, 1.0], f0: 0.4, fK: 0.9, fMax: 2.5 },
@@ -2930,8 +2930,8 @@
       // the spots: cells of irregular size, everywhere but the muzzle
       mark: function (c) {
         if (c.tag !== MB.TAG.SKIN || c.lod > 0 || c.m[0] < 0.05) return NaN;
-        const w = MB.worley(c.p[0] * 16 / L, c.p[1] * 16 / L, c.p[2] * 16 / L, 71);
-        return 0.32 - w[0] - 0.12 * MB.vn(c.p[0] * 40 / L, c.p[1] * 40 / L, c.p[2] * 40 / L, 72);
+        const w = MB.worley(c.p[0] * 25 / L, c.p[1] * 25 / L, c.p[2] * 25 / L, 71);
+        return 0.40 - w[0] - 0.12 * MB.vn(c.p[0] * 40 / L, c.p[1] * 40 / L, c.p[2] * 40 / L, 72);
       },
       skin: function (c, col, up) {
         if (c.m[0] < 0.02) return nose;
@@ -2941,6 +2941,11 @@
     });
   };
   CBZ.buildHarborSeal = function () { return marineBuild(SEAL_SPEC); };
+  /* THE SAME WORKSHOP FOR A BODY WRITTEN ELSEWHERE (city/wildlife/reef_animals.js):
+     a spec in, a skinned animal out; and the one paint every swimmer here wears. */
+  CBZ.marineBuild = marineBuild;
+  CBZ.marinePaint = paintKit;
+  CBZ.harborSealSpec = SEAL_SPEC;
 
   /* ONE GEOMETRY PER SPECIES, for instanced crowds (games/ocean.js draws a
      bait ball as one InstancedMesh): the species' far body in its rest pose,

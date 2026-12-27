@@ -39,7 +39,8 @@
          shed, works      racks (the storage program)
          car park         its decks, lit and empty
        Towers taller than the device can raise in one slice (TALL) stay
-       tile: a 70-storey shell is not built in a frame on a phone.
+       tile: a 70-storey shell is not built in a frame on a phone. The
+       tile's street door is drawn behind a locked grille there (sealed).
      THE BUDGET (as house_metro.js): on foot only, nearest door first, one
        build per decision, at most maxLive() at once (2 on a phone, 5 on a
        desktop), each an owner-held stream job (CBZ.streamOwnJob) so all it
@@ -59,6 +60,10 @@
   const CELL = 48, SCAN = 0.25;
   const PHONE = !!CBZ.isMobileDevice;
   const TALL = PHONE ? 14 : 80;            // storeys: a taller shell stays tile on this device
+  const fhOf = function (b) { return b.fh > 2.4 && b.fh < 8 ? +b.fh : 3.2; };
+  const storeysOf = function (b) { return Math.max(1, b.st > 0 ? Math.round(b.st) : Math.round(b.h / fhOf(b))); };
+  // one whose street door will never open here: its front is drawn shut (city/metro_fabric.js)
+  WI.sealed = function (b) { return storeysOf(b) > TALL; };
   const live = [], byB = new Map(), refused = new WeakSet(), IDX = new WeakMap(), SIDES = new WeakMap(), SH = new WeakMap();
   const DEMOLISHED = new WeakMap();
   const stats = { built: 0, freed: 0, refused: 0, lastMs: 0, maxMs: 0, byType: {} };
@@ -177,6 +182,9 @@
   // the plan's face letter ("n" is +z, "s" is -z, "e" +x, "w" -x)
   function frontOf(P, b, foot) {
     if (b.face === "n" || b.face === "s" || b.face === "e" || b.face === "w") return b.face;
+    // (the side its street front was drawn with a door on)
+    const drawn = CBZ.metroFabric && CBZ.metroFabric.doorFace ? CBZ.metroFabric.doorFace(P, b) : null;
+    if (drawn) return drawn;
     let C = SIDES.get(P); if (!C) { C = new Map(); SIDES.set(P, C); }
     if (C.has(b)) return C.get(b);
     let best = "s", bd = 1e9;
@@ -189,6 +197,21 @@
     }
     C.set(b, best);
     return best;
+  }
+  /* HOW MUCH GROUND IS FREE BEHIND a house: metres out from the wall opposite its
+     front, inside its own block, to the next building or 5.5 m. */
+  function courtBehind(P, b, foot, face) {
+    const n = NRM[face], hx = foot.w / 2, hz = foot.d / 2, X = Math.abs(n[0]) > 0.5, half = X ? hz : hx, deep = X ? hx : hz;
+    const blk = (P.blocks || []).find(function (q) { return b.x > q.x0 && b.x < q.x1 && b.z > q.z0 && b.z < q.z1; });
+    if (!blk) return 0;
+    const near = []; eachNear(P, b.x, b.z, deep + 6, function (i, o) { if (o === b) return; const f = axisFoot(o) || { w: Math.hypot(o.w, o.d), d: Math.hypot(o.w, o.d) }; near.push([o.x, o.z, f.w / 2, f.d / 2]); });
+    let far = 0;
+    for (let a = 0.6; a <= 6.2; a += 0.7) for (let t = -half + 0.3; t <= half; t += Math.max(1, half / 4)) {
+      const x = b.x - n[0] * (deep + a) + (X ? 0 : t), z = b.z - n[1] * (deep + a) + (X ? t : 0);
+      if (x < blk.x0 + 1 || x > blk.x1 - 1 || z < blk.z0 + 1 || z > blk.z1 - 1 || onStreet(P, x, z) || near.some(function (q) { return Math.abs(x - q[0]) < q[2] + 0.5 && Math.abs(z - q[1]) < q[3] + 0.5; })) return far;
+      far = a - 0.7 > 0 ? a - 0.7 : 0;
+    }
+    return far;
   }
   const SIDE = { s: 0, n: 1, w: 2, e: 3 };      // buildings.js doorSide: 0 -z, 1 +z, 2 -x, 3 +x
   const NRM = { s: [0, -1], n: [0, 1], w: [-1, 0], e: [1, 0] };
@@ -220,7 +243,8 @@
   function isRow(b) { return b.type === "row" || ((b.type === "office" || b.type === "apt") && b.style === "row"); }
   function dressFor(P, b, storeys) {
     if (!CBZ.facadeDef) return false;
-    const MF = CBZ.metroFabric;
+    const MF = CBZ.metroFabric, wk = MF && MF.worksDress ? MF.worksDress(b) : null;
+    if (wk && CBZ.facadeDef(wk.style)) return { style: wk.style, use: wk.use, brick: wk.brick, big: wk.big };
     let id = MF && MF.kitGrammar ? MF.kitGrammar(P, b) : null;
     if (!id) {
       if (b.style === "civic") id = "stone";
@@ -395,13 +419,15 @@
     // (a turned building is raised square round its own centre, its door to
     // +z, then everything it added is turned onto its avenue: house_metro.js's kit)
     const foot = rTurn != null && TK ? { w: vb.w, d: vb.d } : axisFoot(vb);
-    const fh = vb.fh > 2.4 && vb.fh < 8 ? +vb.fh : 3.2;
-    const storeys = Math.max(1, vb.st > 0 ? Math.round(vb.st) : Math.round(vb.h / fh));
+    const fh = fhOf(vb), storeys = storeysOf(vb);
     // (a shell is what can be raised: on the lot level, not a tower past TALL)
     if (!foot || Math.abs(+vb.y || 0) > 0.6 || !(vb.h > 2.5) || storeys > TALL || foot.w < 4 || foot.d < 4) { refused.add(b); stats.refused++; return null; }
     const face = rTurn != null ? "n" : frontOf(P, b, foot), side = SIDE[face];
     const prog = programOf(vb);
     const opts = { fh: fh, dress: dressFor(P, vb, storeys) };
+    if (opts.dress && opts.dress.style === "walkup" && rTurn == null) opts.dress.court = courtBehind(P, vb, foot, face);
+    const paint = P.doorPaint && P.doorPaint[i];
+    if (paint && paint[2]) opts.doorWood = paint[0]; else if (paint) opts.doorPaint = [nearHex(paint[0]), nearHex(paint[1])];
     if (vb.roof === "flat") opts.openRoof = true;
     else if (vb.roof === "mansard") opts.openRoof = false;
     if (vb.shop || vb.type === "strip" || vb.type === "mall" || prog === "shop" || prog === "cornershop") opts.retail = true;
@@ -424,6 +450,7 @@
       if (!built || !built.group) return;
       built.metroWalkin = true;
       built.name = b.name || null;
+      if (opts.dress && MF.shellSign) MF.shellSign(b, built, opts.dress.style);
       const dr = doorOf(P, b);
       if (dr) built.door = { x: dr.x + dr.nx * 0.6, z: dr.z + dr.nz * 0.6, nx: dr.nx, nz: dr.nz };
       if (e.X) built.frameYaw = rTurn;

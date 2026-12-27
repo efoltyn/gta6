@@ -522,9 +522,46 @@
     attr.needsUpdate = true;
     attr._cbzRV = attr.version;
   }
+  /* A HOLE IN SOMETHING PACKED IS A NOTE, NOT AN OPENING. The merged corners of a street lie packed (core/heldpack.js), a tenth of their
+     size, and to take one house out of them they were opened whole and the house's own corners copied out beside them: a bomb on a city
+     opened every street it reached at once, and a phone closed the page for it. The packed ones ARE the copy. The note says which corners
+     are gone; the card is told; and whoever does open the array finds the hole in it and the house put by (landCuts). */
+  const CUT = { cut: true };
+  function noteCut(h, holder, i0, n) { (h._cbzCuts || (h._cbzCuts = [])).push({ h: holder, i0: i0, n: n }); holder._stash = CUT; holder._stashQ = null; }
+  function dropCut(h, holder) {
+    const L = h && h._cbzCuts; if (!L) return false;
+    for (let i = 0; i < L.length; i++) if (L[i].h === holder) { L[i] = L[L.length - 1]; L.pop(); if (!L.length) h._cbzCuts = null; return true; }
+    return false;
+  }
+  CBZ.landCuts = function (h, a) {      // (core/heldpack.js open: h an attribute, or the steps of a parked one)
+    const L = h._cbzCuts, q = h.o && h.s; h._cbzCuts = null;
+    for (const c of L) if (c.h._stash === CUT) { c.h._stash = a.slice(c.i0, c.i0 + c.n); c.h._stashQ = q ? { o: h.o.slice(), s: h.s.slice() } : null; }
+    for (const c of L) a.fill(0, c.i0, c.i0 + c.n);
+  };
+  // the card's copy of a run of corners: noughts, or what they were
+  function sendRun(attr, i0, n, from) {
+    const g = gpuBuffer(attr); if (!g || !g.buf) return;
+    const i16 = g.type === 5122; g.gl.bindBuffer(g.gl.ARRAY_BUFFER, g.buf);
+    g.gl.bufferSubData(g.gl.ARRAY_BUFFER, i0 * (i16 ? 2 : 4), from || (i16 ? zeros16(n) : zeros(n)));
+  }
   function rangeSet(attr, start, count, hidden, holder, geo, permanent) {
     const i0 = start * 3, n = count * 3;
     if (hidden ? holder._stash : !holder._stash) return true;       // already there
+    if (hidden) {
+      const Z = attr._cbzZ ? attr : attr._cbzQ && attr._cbzQ._cbzZ && !attr._cbzArr ? attr._cbzQ : null;
+      if (Z) {
+        noteCut(Z, holder, i0, n); if (Z === attr) sendRun(attr, i0, n);
+        if (permanent) holder._stash = PERM_HIDDEN;
+        if (geo && geo._cbzStands && CBZ.standChanged) CBZ.standChanged(geo);
+        return true;
+      }
+    } else if (holder._stash === CUT) {
+      const H = dropCut(attr, holder) ? attr : dropCut(attr._cbzQ, holder) ? attr._cbzQ : null;
+      holder._stash = holder._stashQ = null;
+      if (geo && geo._cbzStands && CBZ.standChanged) CBZ.standChanged(geo);
+      if (H === attr && attr.array) sendRun(attr, i0, n, attr.array.subarray(i0, i0 + n));
+      return true;
+    }
     if (geo && geo._cbzStands && CBZ.standChanged) CBZ.standChanged(geo);      // (its corners stand on a sheet of the packer's too, core/drawpack.js)
     const Q = !attr.array && attr._cbzQ;
     if (Q) {
@@ -546,7 +583,7 @@
       }
       return true;
     }
-    if (attr.array) {
+    if (attr._cbzGO && attr._cbzGone && !attr._cbzArr ? null : attr.array) {      // (on the card alone: it was fetched back whole for this, below nobody has to)
       if (hidden) {
         if (permanent) { holder._stash = PERM_HIDDEN; holder._stashQ = null; }
         else { holder._stash = attr.array.slice(i0, i0 + n); holder._stashQ = null; }
@@ -784,6 +821,7 @@
     const [type, , , side, fog] = key.split("|");
     const opts = { color: 0xffffff, vertexColors: true, side: +side, fog: fog === "1" };
     mt = type === "B" ? new THREE.MeshBasicMaterial(opts) : new THREE.MeshLambertMaterial(opts);
+    if (key.slice(-2) === "|K") { CBZ.wallSkin.wear(mt); mt._shared = true; mt.userData.stand = CBZ.wallSkin.stand; }
     _v2Mats.set(key, mt);
     return mt;
   }
@@ -969,8 +1007,21 @@
   const _nm3 = new THREE.Matrix3();
   const _SP = new Float32Array(72), _SN = new Float32Array(72);   // one trim box (city/buildings.js _cbzBoxSource)
   // (a full bucket is 2,700 boxes, 40 ms: it may stop between two of them, run below)
+  /* WHAT A CORNER IS MADE OF (core/wallskin.js) goes in the lowest bit of its r and g and the two lowest of its b. Every corner of a building's own
+     buckets is written, those with nothing to say as 0. The side of an outer wall that looks into the room (_cbzWallOut, the
+     face it belongs to) is plaster, of a colour of its own where the outside is a metal front's (_cbzWallIn). */
+  const SKINNED = (key) => !!CBZ.wallSkin && /^L\|[01]\|[01]\|0\|1$/.test(key);
+  function writeKinds(m, g, col, o0, o1) {
+    const k = CBZ.wallSkin.kindOf(m.material), side = k || m._cbzWallIn != null ? m._cbzWallOut : undefined;
+    if (side === undefined) { const r = k & 1, gg = k >> 1 & 1, b = k >> 2; for (let o = o0; o < o1; o += 3) { col[o] = col[o] & 254 | r; col[o + 1] = col[o + 1] & 254 | gg; col[o + 2] = col[o + 2] & 252 | b; } return; }
+    const N = g.attributes.normal, ax = side < 2 ? 2 : 0, sg = side & 1 ? 1 : -1, n = N.array;
+    const inn = m._cbzWallIn, c = m.material.color, tr = inn == null ? 0 : (inn >> 16 & 255) / 255 / Math.max(c.r, 0.01), tg = inn == null ? 0 : (inn >> 8 & 255) / 255 / Math.max(c.g, 0.01), tb = inn == null ? 0 : (inn & 255) / 255 / Math.max(c.b, 0.01);
+    for (let o = o0, i = ax; o < o1; o += 3, i += 3) { const room = n[i] * sg < 0, q = room ? 0 : k;
+      if (inn != null && room) { col[o] = Math.min(255, col[o] * tr); col[o + 1] = Math.min(255, col[o + 1] * tg); col[o + 2] = Math.min(255, col[o + 2] * tb); }
+      col[o] = col[o] & 254 | q & 1; col[o + 1] = col[o + 1] & 254 | q >> 1 & 1; col[o + 2] = col[o + 2] & 252 | q >> 2; }
+  }
   function bakeMergeV2(meshes, quantPos) { const it = bakeSteps(meshes, quantPos, null); let r; do r = it.next(); while (!r.done); return r.value; }
-  function* bakeSteps(meshes, quantPos, tired) {
+  function* bakeSteps(meshes, quantPos, tired, skinned) {
     let nPos = 0, nIdx = 0;
     const counts = new Array(meshes.length);
     for (let i = 0; i < meshes.length; i++) {
@@ -1036,6 +1087,7 @@
         }
         const r8 = q8(tr), g8 = q8(tg), b8 = q8(tb);
         for (let o = o0; o < o1; o += 3) { col[o] = r8; col[o + 1] = g8; col[o + 2] = b8; }
+        if (skinned) writeKinds(m, g, col, o0, o1);
         io += BS.n * 36;
         vo += pc;
         continue;
@@ -1095,6 +1147,7 @@
         const r8 = q8(tr), g8 = q8(tg), b8 = q8(tb);
         for (let o = o0; o < o1; o += 3) { col[o] = r8; col[o + 1] = g8; col[o + 2] = b8; }
       }
+      if (skinned) writeKinds(m, g, col, o0, o1);
       if (g.index) {
         const ia = g.index.array;
         for (let k = 0; k < ia.length; k++) idx[io + k] = ia[k] + vo;
@@ -1538,13 +1591,18 @@
         const meshes = chunks[ci].meshes, tops = chunks[ci].tops;
         if (!meshes.length) continue;
         let merged, counts, recipe = null, xform = null;
+        // v2: shared white vertexColors material per lighting class (the source
+        // colour was baked into the verts) — the material half of the key sits
+        // after the W<gi>|/T<x>,<z>| prefix.
+        const matKey = (bkey.indexOf("|B|") > 0 || bkey.indexOf("|S|") > 0) ? bkey.slice(bkey.indexOf("|") + 3) : bkey.slice(bkey.indexOf("|") + 1);
+        const skinned = v2 && !isPrison && !b.interior && bkey.indexOf("|S|") < 0 && SKINNED(matKey);
         if (v2 && b.interior && ROOM_RECIPE()) {
           recipe = roomRecipe(meshes);
           merged = recipe.geo; counts = recipe.counts;
           census(bkey, meshes, counts, recipe.nPos);
         } else if (v2) {
           const quantPos = !b.interior && (b.hide || canQuantInert) ? (isPrison ? 64 : 160) : 0;
-          const r = yield* bakeSteps(meshes, quantPos, tired);
+          const r = yield* bakeSteps(meshes, quantPos, tired, skinned);
           merged = r.geometry; counts = r.counts; xform = r.xform;
           if (tired()) { yield; tired(true); }
           census(bkey, meshes, counts, r.geometry.attributes.position.count);
@@ -1560,11 +1618,7 @@
           geos.forEach((g) => g.dispose && g.dispose());
         }
         const proto = meshes[0];
-        // v2: shared white vertexColors material per lighting class (the source
-        // colour was baked into the verts) — the material half of the key sits
-        // after the W<gi>|/T<x>,<z>| prefix.
-        const matKey = (bkey.indexOf("|B|") > 0 || bkey.indexOf("|S|") > 0) ? bkey.slice(bkey.indexOf("|") + 3) : bkey.slice(bkey.indexOf("|") + 1);
-        const mesh = new THREE.Mesh(merged, v2 ? v2Material(matKey) : proto.material);
+        const mesh = new THREE.Mesh(merged, v2 ? v2Material(skinned ? matKey + "|K" : matKey) : proto.material);
         mesh.name = b.hide ? "batch-wall" : "batch-inert";
         mesh.castShadow = proto.castShadow;         // invisible originals can't cast — merged copy carries it
         mesh.receiveShadow = proto.receiveShadow;

@@ -5804,7 +5804,7 @@
     out.length = 0;
     (function walk(o, top) {
       if (!top && visOnly !== false && o.visible === false) return;
-      if (o._bulletHole || o.name === "screen-crack" || o.name === "cabin_room" || o.name === "cabin_screens" || o.name === "cabin_steer") return;
+      if (o._bulletHole || o.name === "screen-crack" || o.name === "cabin_room" || o.name === "cabin_lite" || o.name === "cabin_screens" || o.name === "cabin_steer") return;
       const u = o.userData;
       if (u && (u.occupant || u.goreDecal || u.decal || u.noHit || u.fx || u.transient || u.roadPaint || u.charRig || u.pilot)) return;
       if (o.isMesh && !o.isSkinnedMesh && !o.isInstancedMesh && o.geometry && o.geometry.attributes &&
@@ -6276,6 +6276,12 @@
     }
     _vMeshes.length = 0; _vRoots.length = 0;
     return ok;
+  };
+  // washed (city/venue_grounds.js): every mark on this car goes; how many there were
+  CBZ.goreWashCar = function (car) {
+    const g = car && car.group; let n = 0;
+    if (g) for (let i = vehRecs.length - 1; i >= 0; i--) if (vehRecs[i].root === g) { vdDrop(i); n++; }
+    return n;
   };
   function nearestCar(x, z, r) {
     const L = CBZ.cityCars;

@@ -764,7 +764,8 @@
   let _frame = 0;
   function nowReal() { return (root.performance && root.performance.now ? root.performance.now() : Date.now()) / 1000; }
   // THE hour: CBZ.clock (core/daynight.js), the one every wall, screen and board reads
-  function gameHours() { return CBZ.clock ? CBZ.clock.hour() : 10 + 10 / 60; }
+  // (a page without the day has a bare THREE.Timer there: no hour to ask, and asking threw this whole tick away)
+  function gameHours() { return CBZ.clock && CBZ.clock.hour ? CBZ.clock.hour() : 10 + 10 / 60; }
   function clockNow() {
     if (_clock.frame === _frame) return _clock;
     const hrs = gameHours();

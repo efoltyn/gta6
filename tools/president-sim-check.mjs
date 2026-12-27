@@ -62,6 +62,8 @@ const run = (S, days, acts) => { for (let d = 0; d < days; d++) PW.step(S, acts 
 const G = PW.GI;
 // a country a test owns: seated "human" so no AI touches its levers
 function seat(S, c) { PW.apply(S, { type: "seat", c: c, who: "test" }); }
+// the budget as if the house had already voted for it (home.js: a big move is a vote two weeks off)
+function enact(S, c, k, d) { const q = S.c[c], L = q.leg; q.leg = null; PW.apply(S, { type: "budget", c: c, k: k, v: q.law[k] + d }); q.leg = L; }
 
 // ------------------------------------------------------------ the data
 console.log("DATA");
@@ -200,7 +202,7 @@ console.log("BONDS");
   const c = base.c.findIndex(x => x.key === "deu");      // a solid borrower, so there is room to see it fall
   seat(base, c);
   const A = PW.clone(base), B = PW.clone(base);
-  PW.apply(B, { type: "budget", c: c, k: "welfare", v: B.c[c].budget.welfare + 6 });
+  enact(B, c, "welfare", 6);
   run(A, 365); run(B, 365);
   const a = A.c[c], b = B.c[c];
   const defaulted = B.log.some(e => e.k === "default" && e.c === c);
@@ -209,7 +211,7 @@ console.log("BONDS");
   check("the bond market charges for it", b.yld > a.yld + 0.5, a.yld.toFixed(2) + "% -> " + b.yld.toFixed(2) + "%");
   // and the full dose: a refinancing crisis
   const C = PW.clone(base);
-  PW.apply(C, { type: "budget", c: c, k: "welfare", v: C.c[c].budget.welfare + 15 });
+  enact(C, c, "welfare", 15);
   run(C, 900);
   const crisis = C.log.some(e => (e.k === "crisis" || e.k === "default") && e.c === c) || C.c[c].defaulted > 0;
   check("spend far beyond your means and the market stops lending", crisis, "yield " + C.c[c].yld.toFixed(1) + "%, rating " + C.c[c].rating);
@@ -290,6 +292,9 @@ console.log("PLOT");
 {
   const base = run(PW.create(7), 30);
   const c = base.c.findIndex(x => x.key === "fra"), t = base.c.findIndex(x => x.key === "irn"); seat(base, c);
+  // (the leaders the world starts with are real people: no plot is allowed against them, only against whoever the model put there later)
+  check("no plot against a real leader", PW.apply(PW.clone(base), { type: "assassinate", c: c, t: t }).ok === false);
+  base.c[t].leader = Object.assign({}, base.c[t].leader, { name: "A. Successor", original: false });
   // find a stream position where the plot is discovered (the world decides)
   let B = null, res = null;
   for (let k = 0; k < 40; k++) {
@@ -305,6 +310,19 @@ console.log("PLOT");
     check("the world turns on you", sum1 / n < sum0 / n - 10, (sum0 / n).toFixed(0) + " -> " + (sum1 / n).toFixed(0) + " average relations");
     check("Holler hears it", B.c[c].heat.plot > 20, "plot heat " + B.c[c].heat.plot.toFixed(0));
   }
+}
+
+// ------------------------------------------------------------ what is built opens, and the country makes more of it
+console.log("WORKS");
+{
+  const base = run(PW.create(7, { scen: "mideast" }), 30), c = base.c.findIndex(x => x.key === "tur"); seat(base, c);
+  const q = PW.plans(base, c).find(x => x.k === "plant"), B = PW.clone(base);
+  const r = q ? PW.apply(B, { type: "build", c: c, k: q.k, g: q.g }) : { ok: false };
+  check("a plant can be started", r.ok && B.c[c].works.length === 1, q ? q.g + " in " + B.p[q.p].name + ", $" + q.cost + " bn, " + q.days + " days" : "no plan");
+  const before = q ? B.p[q.p].fact[q.g] || 0 : 0;
+  // the overrun is paid when nobody answers; a strike or a war puts the day off
+  run(B, 760);
+  check("and it opens", q && !B.c[c].works.some(w => w.k === q.k && w.g === q.g) && B.p[q.p].fact[q.g] > before, q ? before.toPrecision(3) + " -> " + (B.p[q.p].fact[q.g] || 0).toPrecision(3) : "");
 }
 
 // ------------------------------------------------------------ nothing is gated

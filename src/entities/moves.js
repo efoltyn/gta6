@@ -118,6 +118,7 @@
       ax: 0, az: 0,                  // low-passed avoidance push
       stuckT: 0, stuckN: 0, goodT: 0, detourT: 0, detourS: 1, passS: 0, passT: 0,
       gx: null, gz: null,            // the goal the arrival latch belongs to
+      ldt: 0,                        // how long the last step was
       id: (motor._seq = (motor._seq || 0) + 1),
       actor: a || null,              // who this body is (systems/bodydoors.js asks his clearance)
       doorT: 0, doorBlockT: 0, doorSlow: 0,
@@ -130,7 +131,7 @@
     if (!m) return;
     m.vx = m.vz = 0; m.speed = 0; m.gs = 0; m.arrived = false; m.ax = m.az = 0;
     m.stuckT = 0; m.stuckN = 0; m.goodT = 0; m.detourT = 0; m.fhx = null; m.fhz = null;
-    m.lx = pos ? pos.x : null; m.lz = pos ? pos.z : null;
+    m.lx = pos ? pos.x : null; m.lz = pos ? pos.z : null; m.ldt = 0;
   }
 
   const REARM = 0.35;        // metres the goal must move off a latched arrival to walk again
@@ -254,8 +255,11 @@
       const ddx = pos.x - m.lx, ddz = pos.z - m.lz;
       const moved2 = ddx * ddx + ddz * ddz;
       if (moved2 > 9) m.gs = 0;                         // a teleport is not a stride
-      else m.gs = damp(m.gs, Math.sqrt(moved2) / dt, 14, dt);
+      // (over the time THAT step took, not this one: a picture of 33 ms after one of 16, or a long step
+      // taken in two parts, read as double the pace, and the legs ran while the body walked)
+      else m.gs = damp(m.gs, Math.sqrt(moved2) / (m.ldt || dt), 14, dt);
     }
+    m.ldt = dt;
     // measured start-to-start, so the probe sees our own step AND whatever the
     // wall resolver / a shove did to it after we wrote it
     m.lx = pos.x; m.lz = pos.z;

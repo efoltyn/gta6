@@ -36,6 +36,7 @@ import fs from "fs";
 import vm from "vm";
 import path from "path";
 import { createRequire } from "module";
+import { steps, stepped } from "./lib/steps-stub.mjs";
 
 const ROOT = process.env.FR_ROOT || new URL("..", import.meta.url).pathname.replace(/\/$/, "");
 const argv = process.argv.slice(2);
@@ -71,7 +72,7 @@ function shellEnv() {
   load("src/vendor/three.r187.js");
   const THREE = ctx.THREE, matCache = new Map();
   ctx.CBZ = {
-    CONFIG: {}, colliders: [], platforms: [], losBlockers: [], game: { mode: "city" }, WORLD_SEED: 90210,
+    CONFIG: {}, colliders: [], platforms: [], losBlockers: [], game: { mode: "city" }, WORLD_SEED: 90210, steps, stepped, definePrison() {},
     cmat(c, o) { o = o || {}; const k = c + "|" + (o.emissive || 0); if (!matCache.has(k)) matCache.set(k, new THREE.MeshLambertMaterial({ color: c, emissive: o.emissive || 0 })); return matCache.get(k); },
     boxGeom(w, h, d) { return new THREE.BoxGeometry(w, h, d); },
     hash01(x, z, s) { const v = Math.sin(x * 12.9898 + z * 78.233 + (s || 0) * 0.123) * 43758.5453; return v - Math.floor(v); },
@@ -101,6 +102,18 @@ const STREET_FALLBACK = {
   Ironworks:  { grammar: "brick", shop: "brick", storeys: [3, 3], shopSt: 2, setback: 2.0 },
   Dockyard:   { grammar: "brutalist", shop: "brick", storeys: [3, 4], shopSt: 2, setback: 2.0 },
 };
+
+// the towns src/frontier/towns.js lays out, in a realm of their own (data only: three is never asked for)
+function frontierTowns() {
+  const any = new Proxy({}, { get: () => class { constructor() { this.position = { set() {} }; this.rotation = {}; this.scale = { set() {} }; } } });
+  const sb = { console, Math, Date, JSON, Object, Array, Number, String, Set, Map, WeakMap, Symbol, Error, Float32Array, parseFloat, parseInt, isFinite, isNaN, URLSearchParams, performance: { now: () => 0 }, THREE: any,
+    location: { search: "?mode=city&frontier=1&seed=90210" }, localStorage: { getItem: () => null, setItem() {} }, document: { querySelector: () => null, createElement: () => ({ getContext: () => null }) } };
+  sb.window = sb; vm.createContext(sb);
+  const C = sb.CBZ = { steps, stepped, FRONTIER: true, CONFIG: {}, CITY: {}, onUpdateSorted() {}, game: {}, player: { pos: { x: 0, z: 0 } } };
+  for (const f of ["core/seed", "world/mountain_detail", "frontier/world", "frontier/land", "frontier/trees", "frontier/towns", "frontier/places"]) vm.runInContext(fs.readFileSync(ROOT + "/src/" + f + ".js", "utf8"), sb, { filename: f });
+  const F = C.frontier; F.motels = F.motelSites(); F.crewLots = F.crewSites();
+  return F.places.map((p, i) => ({ name: p[0], L: F.layoutOf(i) })).filter((t) => t.L).map((t) => ({ name: t.name, lots: t.L.lots.concat(t.L.dead).filter((l) => l.front) }));
+}
 
 function runShells() {
   const { THREE, CBZ } = shellEnv();
@@ -183,6 +196,15 @@ function runShells() {
     let b; try { b = CBZ.cityMakeBuilding(root, ox0, oz0, w, d, st, 0x8a8f96, side, Object.assign({}, opts)); } catch (e) { cases.push({ name: "town", error: e.message }); continue; }
     if (!b.dressStyle) continue;   // a bare shell has no kit to spill
     cases.push(measureAt(root, b, "town " + lw + "x" + ld + " " + st + "st" + (shop ? " shop" : "") + " s" + side, lw, ld, w, d, ox0, oz0));
+  }
+  /* ---- 2b. Frontier's drawn towns: every front src/frontier/towns.js deals, on
+     its own lot. The lots of a street stand 1.2 m apart and an eave may hang
+     0.45 m into that; nothing goes over the line to the street or behind. */
+  for (const t of frontierTowns()) for (const l of t.lots) {
+    const f = l.front, nx = l.door.nx, lw = l.w + (nx ? 0 : 0.9), ld = l.d + (nx ? 0.9 : 0), root = new THREE.Group(), name = "frontier " + t.name + " " + (l.pick ? l.pick.name : "dead shop") + " " + f.dress.style;
+    CBZ.colliders.length = 0; CBZ.platforms.length = 0;
+    try { cases.push(measureAt(root, CBZ.cityMakeBuilding(root, l.cx, l.cz, f.w, f.d, f.st, f.wall, l.door.nz ? (l.door.nz < 0 ? 0 : 1) : nx < 0 ? 2 : 3, Object.assign({}, l.pick ? l.pick.opts : f.opts, { reach: f.reach })), name, lw, ld, f.w, f.d, l.cx, l.cz)); }
+    catch (e) { cases.push({ name, error: String(e && e.message || e) }); }
   }
   function measureAt(root, b, name, lotW, lotD, w, d, ox, oz) {
     if (CBZ.cityFlushPools) CBZ.cityFlushPools();
@@ -322,14 +344,14 @@ function runMetro() {
 let bad = 0;
 if (DO_SHELLS) {
   const cases = runShells();
-  const gang = cases.filter((c) => /^gang/.test(c.name)), town = cases.filter((c) => /^town/.test(c.name));
-  for (const [label, list] of [["Gang City downtown", gang], ["towns", town]]) {
+  const gang = cases.filter((c) => /^gang/.test(c.name)), town = cases.filter((c) => /^town/.test(c.name)), front = cases.filter((c) => /^frontier/.test(c.name));
+  for (const [label, list] of [["Gang City downtown", gang], ["towns", town], ["Frontier's towns", front]]) {
     const v = list.filter((c) => c.error || c.over > TOL);
     bad += v.length;
     console.log(label + ": " + v.length + " of " + list.length + " shells cross their parcel line" +
       (v.length ? " (worst " + Math.max(...v.map((c) => c.over || 0)).toFixed(2) + " m, " + v.reduce((a, c) => a + (c.tris || 0), 0) + " triangles)" : ""));
     const sawn = list.filter((c) => c.sawn > TOL);
-    if (label !== "towns") console.log("   " + sawn.length + " of " + list.length + " have dressing the parcel fence saws off" +
+    if (label === "Gang City downtown") console.log("   " + sawn.length + " of " + list.length + " have dressing the parcel fence saws off" +
       (sawn.length ? " (up to " + Math.max(...sawn.map((c) => c.sawn)).toFixed(2) + " m of it)" : ""));
     for (const c of (V ? list : v.concat(sawn))) console.log("   " + (c.error ? c.name + " ERROR " + c.error : c.name.padEnd(42) + " " + String(c.style).padEnd(11) + " lot " + c.lot.padEnd(6) + " shell " + c.shell.padEnd(10) + " over " + c.over.toFixed(2) + " m  tris " + c.tris + (c.sawn != null ? "  sawn " + c.sawn.toFixed(2) + " m" : "")));
   }

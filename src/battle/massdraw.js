@@ -81,22 +81,35 @@ CBZ.massDraw = (function () {
     });
     return ok;
   };
+  /* WHAT THEY DO BESIDES FIGHT, baked the same way: the acts of core/human.js that change a
+     man's outline, held by the same code that holds them on the rigs (acting.js still). A man
+     with his hands up was drawn lying down, and one on another's shoulders was under his feet. */
+  const ACTC = [["warHands", "hands", 4, 4], ["warKneel", "kneel", 4, 4], ["warMarch", "march", 16, 1.1], ["warCaptive", "captive", 4, 5], ["warSit", "sit", 6, 5], ["warHang", "hang", 4, 1.4]];
+  D.addActs = function () {
+    const G = CBZ.crowdGPU, W = CBZ.warActing;
+    if (!G || !G.addClip || !W || !W.still) return false;
+    let ok = true;
+    ACTC.forEach(function (A) { ok = G.addClip({ id: A[0], n: A[2], period: A[3], pose: function (ch, t) { W.still(ch, A[1], t); } }) !== false && ok; });
+    return ok;
+  };
   /* THE KIT ON THE BAKE RIG. Registered before the first bake (the crowd
      bakes when the first layer is built, in begin()). */
   function gearOn(ch) {
     if (!CBZ.human || !CBZ.human.regions) return;
-    const R = CBZ.human.regions(ch);
-    void R;
+    // (an ancient army's iron and wool: src/battle/legion.js; first, it is measured on the bare body)
+    const LG = CBZ.warLegion, old = LG && (LG.of("red") || LG.of("blue"));
+    if (old) LG.bakeKit(ch, old);
+    const modern = !old ? "red" : !LG.of("red") ? "red" : !LG.of("blue") ? "blue" : null;
     /* THE KIT: the rig's own (entities/combatkit.js), a rifleman's, worn by
        the bake rig. The helmet (entities/headwear.js's lid on the neck) is
        gear class 1 in the per-instance helmet colour; the carrier, pouches,
        knee pads and ID tape are class 4 (shown on a man whose code says kit),
        in their own baked colours. */
-    if (CBZ.combatKit && ch.neck) {
+    if (CBZ.combatKit && ch.neck && modern) {
       const before = new Set();
       ch.group.traverse(function (o) { if (o.isMesh) before.add(o); });
       let K = null;
-      try { K = CBZ.combatKit.wear(ch, { loadout: "rifleman", nation: nationOf("red") }); } catch (e) { K = null; }
+      try { K = CBZ.combatKit.wear(ch, { loadout: "rifleman", nation: nationOf(modern) }); } catch (e) { K = null; }
       if (K) ch.group.traverse(function (o) {
         if (!o.isMesh || before.has(o)) return;
         if (o.userData.combatKit) { o.userData.cgGear = 4; return; }
@@ -110,6 +123,7 @@ CBZ.massDraw = (function () {
     if (CBZ.syncActorWeapon && ch.sockets) {
       const hang = function (r, cls) {
         if (!r) return;
+        if (r.legion) { LG.bakeHeld(ch, cls, r.look); return; }
         const a = { char: ch, group: ch.group, armed: true, weapon: r.name, weaponLook: r.look, isPlayer: false, dead: false, pos: ch.group.position };
         let prop = null;
         try { prop = CBZ.syncActorWeapon(a); } catch (e) { prop = null; }
@@ -136,8 +150,8 @@ CBZ.massDraw = (function () {
     const u = MASS.unitOf[C.unit[r]] || {};
     // his kit: the role he would have on the rig (combatkit.js), and his
     // army's camouflage as the cloth's mean colour
-    const K = CBZ.combatKit, nat = nationOf(team);
-    const role = K ? K.roleFor({ tier: tr.id, wid: u.wid, i: i, nation: nat }) : null;
+    const K = CBZ.combatKit, nat = nationOf(team), LG = CBZ.warLegion && CBZ.warLegion.of(team);
+    const role = K && !LG ? K.roleFor({ tier: tr.id, wid: u.wid, i: i, nation: nat }) : null;
     const kitted = !!(K && role && K.LOADOUTS[role] && K.LOADOUTS[role].carrier === "plates");
     let U = uniformFor(team, tr.id, i);
     if (K && role && role !== "civilian" && role !== "militia") {
@@ -152,13 +166,13 @@ CBZ.massDraw = (function () {
     const key = skin + "|" + hair + "|" + U.torso + "|" + U.legs + "|" + U.arms + "|" + U.shoes;
     let lk = cache.get(key);
     if (lk == null) {
-      lk = G.look({ build: "m", skin: skin, hair: hair, shirt: U.torso, sleeve: U.arms != null ? U.arms : U.torso,
+      lk = G.look({ build: "m", skin: skin, hair: hair, shirt: U.torso, sleeve: U.shortSleeve ? skin : U.arms != null ? U.arms : U.torso,
         pants: U.legs != null ? U.legs : 0x3a4152, shoes: U.shoes != null ? U.shoes : 0x2a2622 });
       cache.set(key, lk);
     }
     D.look[r] = lk;
     const N = K && kitted ? (role === "swat" ? K.SWAT : K.nation(nat)) : null;
-    D.gear[r] = G.gearCode({ helmet: N && N.helmetHex != null ? K.lin(N.helmetHex) : null, rifle: u.wid && u.wid !== "fists", kit: kitted,
+    D.gear[r] = LG ? G.gearCode({ hatKind: CBZ.warLegion.gear, rifle: u.wid === "gladius", rifle2: !!D.rifleB && team === "blue" }) : G.gearCode({ helmet: N && N.helmetHex != null ? K.lin(N.helmetHex) : null, rifle: u.wid && u.wid !== "fists", kit: kitted,
       rifle2: !!D.rifleB && team === "blue" });
     D.ph[r] = (r * 0.618) % 1;
   }
@@ -175,7 +189,8 @@ CBZ.massDraw = (function () {
     // each side's first issued gun, in its country's model, is the one its
     // crowd carries; side B bakes its own only when it differs from A's
     const rifleOf = function (team) {
-      const w = pickGun(team === "red" ? SET.redW : SET.blueW, 0);
+      const w = CBZ.warLegion && CBZ.warLegion.of(team) ? gunChoiceAt(team, 0) : pickGun(team === "red" ? SET.redW : SET.blueW, 0);
+      if (w === "gladius") return CBZ.warLegion && MASS.on ? { name: w, look: team, legion: true } : null;
       if (!GUN_NAME[w] || w === "fists") return null;
       return { name: GUN_NAME[w], look: lookOf(team, w) };
     };
@@ -183,6 +198,9 @@ CBZ.massDraw = (function () {
     const rb = rifleOf("blue");
     D.rifleB = rb && (rb.name !== D.rifleA.name || rb.look !== D.rifleA.look) ? rb : null;
     D.hasFalls = D.addFalls();                    // (before the first bake; false on a crowd that cannot take a clip)
+    D.hasActs = D.addActs();
+    const LG = D.rifleA.legion || rb && rb.legion ? CBZ.warLegion : null;
+    if (LG) LG.CLIPS.forEach(function (q) { G.addClip({ id: q[0], n: q[1], period: q[2], pose: function (ch, t) { CBZ.warActing.still(ch, q[0], t); } }); });
     G.gear(gearOn);
     if (!G.ok()) { D.why = G.audit().why; return false; }
     CL = {
@@ -191,6 +209,16 @@ CBZ.massDraw = (function () {
       fallBack: D.hasFalls ? G.clip("fallBack") : null, fallFace: D.hasFalls ? G.clip("fallFace") : null, fallKneel: D.hasFalls ? G.clip("fallKneel") : null,
       crawl: G.clip("proneCrawl"), prone: G.clip("rifleProne") || G.clip("proneCrawl"), kneel: G.clip("rifleKneel") || G.clip("rifleIdle"),
     };
+    CL.act = null;
+    if (D.hasActs) {
+      const w = G.clip("walk"), A = CL.act = { hands: G.clip("warHands"), kneel: G.clip("warKneel"), march: G.clip("warMarch"), captive: G.clip("warCaptive"), sit: G.clip("warSit"), hang: G.clip("warHang"), limp: G.clip("limp") };
+      if (w && A.march) { A.march.speed = w.speed; A.march.radPerM = w.radPerM; }        // (a stride is as long as anybody's)
+    }
+    CL.leg = null;
+    if (LG && G.clip("legFight")) {
+      const w = G.clip("walk"), run = G.clip("run"), L = CL.leg = { run: run }; LG.CLIPS.forEach(function (q) { L[q[0]] = G.clip(q[0]); });
+      [[L.legMarch, w], [L.legRoofWalk, w], [L.legSide, w], [L.legSideR, w], [L.legCharge, run]].forEach(function (q) { if (q[0] && q[1]) { q[0].speed = q[1].speed; q[0].radPerM = q[1].radPerM; } });
+    }
     D.look = new Int32Array(0); D.gear = new Float32Array(0); D.ph = new Float32Array(0); D.phT = new Float32Array(0); D.clk = 0; D.clipOf = new Uint8Array(0);
     D.inDead = new Uint8Array(0); D.fellAs = new Uint8Array(0); D.fallT = new Float32Array(0); D.falling = [];
     D.cache = new Map();
@@ -239,10 +267,30 @@ CBZ.massDraw = (function () {
   function fallLen(ix) { return FALL_LEN[ix] || (FALL_LEN[ix] = (CBZ.crowdGPU.clip(ix) || {}).period || 1); }
   // the fall he is in, or lies at the end of: the phase to hold
   function fallPhase(r) { const L = fallLen(D.fellAs[r]); return Math.min(0.999, D.fallT[r] / L); }
+  /* what he is doing, when it is something his posture does not say (core/human.js); null when it does */
+  function actClip(r, spd, C) {
+    const A = CL.act; if (!A || !C.act) return null;
+    const a = C.act[r], W = CBZ.warActing.ACT;
+    if (C.down[r] === 2) return a === W.seated ? A.captive : a === W.kneel ? A.kneel : spd > 0.25 ? A.march : A.hands;
+    if (!a) return null;
+    if (a === W.carried) return A.hang;
+    if (a === W.walk) return spd > 0.15 ? A.limp : CL.idle;
+    return a === W.rest || a === W.drink || a === W.stare || a === W.prop || a === W.tq ? A.sit : null;
+  }
   // which clip and how fast: his posture (the core's: standing, kneeling,
   // flat), and how he is moving in it (a walk, a run, a rush, a crawl)
   const FELL = {};
+  // a man of the line of battle, by what the core has him doing (core/infantry.js STC)
+  function legClip(r, spd, C) {
+    const L = CL.leg, S = MASS.I.STC, s = C.stc[r];
+    if (C.life[r] === 2) return L.run;
+    if (s === S.fight) return L.legFight; if (s === S.throw) return L.legThrow; if (s === S.charge) return spd > 0.6 ? L.legCharge : L.legFight;
+    if (s === S.roof) return spd > 0.2 ? L.legRoofWalk : L.legRoof; if (s === S.side) return C.bsx[r] < 0 ? L.legSideR : L.legSide;
+    return s === S.wall && spd < 0.7 ? L.legWall : spd > 0.2 ? L.legMarch : L.legStand;
+  }
   function clipFor(r, spd, C) {
+    const act = actClip(r, spd, C); if (act) return act;
+    if (CL.leg && C.anc[r] && !C.down[r] && C.life[r] !== 4) return legClip(r, spd, C);
     if (C.life[r] === 1 && C.down && C.down[r] && spd <= 0.12 && CL.fallBack && D.fellAs[r] && D.fellAs[r] !== 255) return FELL[D.fellAs[r]] || (FELL[D.fellAs[r]] = CBZ.crowdGPU.clip(D.fellAs[r]));
     const p = C.down && C.down[r] ? 2 : C.post ? (C.postT[r] > 0 ? C.postTo[r] : C.post[r]) : 0;
     if (p === 2) return spd > 0.3 ? CL.crawl : CL.prone;
@@ -258,9 +306,10 @@ CBZ.massDraw = (function () {
   function leaving(r, C) { if (!MASS.leave.size || !MASS.leave.has(C.squad[r])) return false; const m = STORE.ref[r]; return !!m && MASS.mayLeave(m); }
   function addRow(L, r, C, age, near, how) {
     const vx = C.vx[r], vz = C.vz[r], spd = Math.sqrt(vx * vx + vz * vz);
-    const fell = C.life[r] === 4 || (C.down[r] && spd <= 0.12);
+    const act = C.life[r] === 1 ? actClip(r, spd, C) : null, fell = !act && (C.life[r] === 4 || (C.down[r] && spd <= 0.12));
+    if (D.fellAs[r] && !C.down[r] && C.life[r] !== 4) D.fellAs[r] = 0;       // (patched up and back in it: the next time he goes down he falls again)
     if (fell && D.fellAs[r] && D.fellAs[r] !== 255) {
-      L.add(C.x[r], near ? HOST.groundAt(C.x[r], C.z[r]) : C.y[r], C.z[r], C.heading[r], D.look[r], D.fellAs[r], fallPhase(r), 0, 1, 0, 0, D.gear[r] & ~2, 0, r, how);
+      L.add(C.x[r], near ? HOST.groundAt(C.x[r], C.z[r]) : C.y[r], C.z[r], C.heading[r], D.look[r], D.fellAs[r], fallPhase(r), 0, 1, 0, 0, D.gear[r] & ~10, 0, r, how);
       return;
     }
     const c = clipFor(r, spd, C);
@@ -277,7 +326,8 @@ CBZ.massDraw = (function () {
     const a = age > 0.6 ? 0.6 : age;
     const px = C.x[r] + vx * a, pz = C.z[r] + vz * a;
     const y = near && !(C.vlt && C.vlt[r] > 0) ? HOST.groundAt(px, pz) : C.y[r];
-    L.add(px, y, pz, C.heading[r], D.look[r], c.index, ph - CBZ.crowdGPU.now() * rate, rate, 1, vx, vz, D.gear[r], 0, r, how);
+    // (a prisoner has no rifle, nor a man on somebody's back; a man sat down has put his beside him)
+    L.add(px, y, pz, C.heading[r], D.look[r], c.index, ph - CBZ.crowdGPU.now() * rate, rate, 1, vx, vz, act || C.down[r] || C.life[r] === 2 && C.anc && C.anc[r] ? D.gear[r] & ~10 : D.gear[r], 0, r, how);
   }
   D.frame = function (dt) {
     if (!D.on) return;
@@ -307,7 +357,7 @@ CBZ.massDraw = (function () {
       if (l !== 1 && l !== 2 && !(l === 4 && !D.inDead[r])) continue;       // (the dead not yet in the dead layer: falling, or just down)
       const dx = C.x[r] - cp.x, dz = C.z[r] - cp.z, d2 = dx * dx + dz * dz;
       if (d2 > nr2) continue;
-      if (l === 4 && !D.fellAs[r]) { D.near.add(C.x[r], HOST.groundAt(C.x[r], C.z[r]), C.z[r], C.heading[r], D.look[r], CL.down.index, 0, 0, 1, 0, 0, D.gear[r] & ~2, 0, r); continue; }
+      if (l === 4 && !D.fellAs[r]) { D.near.add(C.x[r], HOST.groundAt(C.x[r], C.z[r]), C.z[r], C.heading[r], D.look[r], CL.down.index, 0, 0, 1, 0, 0, D.gear[r] & ~10, 0, r); continue; }
       addRow(D.near, r, C, age0, true);
       cn++;
     }
@@ -344,7 +394,7 @@ CBZ.massDraw = (function () {
         const fk = D.fellAs[r], flat = fk === 255;
         if (fk && !flat && D.fallT[r] < fallLen(fk)) continue;            // still going down: the living layers have him
         D.inDead[r] = 1; if (!own) stainAt(r, fk);
-        D.dead.add(C.x[r], HOST.groundAt(C.x[r], C.z[r]), C.z[r], C.heading[r], D.look[r], flat ? CL.prone.index : fk || CL.down.index, fk && !flat ? 0.999 : 0, 0, 1, 0, 0, D.gear[r] & ~2, 0, r, own ? 2 : 0);
+        D.dead.add(C.x[r], HOST.groundAt(C.x[r], C.z[r]), C.z[r], C.heading[r], D.look[r], flat ? CL.prone.index : fk || CL.down.index, fk && !flat ? 0.999 : 0, 0, 1, 0, 0, D.gear[r] & ~10, 0, r, own ? 2 : 0);
         cd++;
       }
       D.dead.commit(); if (ST) { ST.mesh.count = ST.n; ST.mesh.instanceMatrix.needsUpdate = true; ST.at.needsUpdate = true; }
@@ -392,7 +442,6 @@ CBZ.massDraw = (function () {
   };
   // (a row; none: rows were taken off the field, or freed and given out again)
   D.died = function (r) { if (r == null && D.on) { D.inDead.fill(0); if (ST) ST.born.fill(0); } D.deadDirty = true; };
-  D.gone = function () {};
   /* THE HAND-OFF. The rig takes the instance's stride (promotion), or the
      instance takes the rig's (demotion), so the legs do not jump. */
   D.handoff = function (r, m, promote) {

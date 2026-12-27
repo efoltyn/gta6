@@ -237,7 +237,7 @@
     return A.canCuff({
       cuffed: !!(ch && ch.cuffed),
       ko: ds === "ko",
-      subdued: ds === "tased",
+      subdued: ds === "tased" || (a._ocT || 0) > 0,         // (his eyes are full of spray: systems/prisonforce.js)
       down: ds === "down",
       fighting: pl && playerFighting(),
       compliant: A.surrendered(a),

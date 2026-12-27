@@ -104,12 +104,22 @@ change it only in coordination.
 ### The sim and the page (NPC War's host layer today)
 | file | what | owner |
 |---|---|---|
-| `src/battle/menu.js` | the war room: matchups (`MATCHUPS`), grounds, sides, best-of, the call | menu / UX |
+| `src/battle/menu.js` | the war room: matchups (`MATCHUPS`), grounds, sides, best-of | menu / UX |
 | `src/battle/teams.js` | the two slots, `SIDES`, `refreshSides()`, nation marks, flags | core |
 | `src/battle/arms.js` | the guns on the menu, the mixed issue, punch per training | weapons |
 | `src/battle/men.js` | `makeMan`, uniforms; `kitUp` dresses each man through `CBZ.combatKit` (§9a) | humans / armour |
 | `src/battle/beasts.js` | `makeBeast`, `animateBeast`, `beastFight`: the animal unit, routed through `CBZ.unitKit` | core (species agents edit their species file instead) |
 | `src/battle/vehicles.js` | `makeVehicle`, the vehicle sim, crew mount/dismount | vehicles / armour |
+| `src/battle/hulls.js` | `CBZ.npcwar.machines` (M): what a round breaks inside a hull (each part where it is), thrown tracks, fire and its bottles, stowed rounds going off, the crew climbing out, the squad down the ramp. `M.parts` = per-step hooks, `M.busy` = every hull with something going on, wrecks included (`PHYS.hulls` holds only the living). NPC War's page only: the shared sim files ask for it guardedly | vehicles / armour |
+| `src/battle/crewposes.js` | the poses of men climbing out and serving a mortar (`CBZ.charPoses`) | animation |
+| `src/battle/gunnery.js` | tank and autocannon rounds that fly (`M.ke`): scatter, ranging in, ricochets, the blast on the ground, torn turf | vehicles / weapons |
+| `src/battle/veil.js` | `CBZ.npcwar.veil`: smoke that blocks sight for everyone (grenade salvos, burning hulls), missiles that lose their mark in it, `veil.wind` | terrain / vehicles |
+| `src/battle/airloss.js` | how an aircraft goes down: autorotation, spin, roll, ejection seats and canopies | air |
+| `src/battle/voices.js` | engines, tracks and rotors as heard from the lens (distance, side, Doppler); a shell on its way down | sound |
+| `src/battle/mortars.js` | `CBZ.npcwar.mortars`: two 81 mm tubes a side, spotter, ranging, fire for effect, counter fire (`?rs=mortar`) | weapons |
+| `src/battle/conditions.js` | `CBZ.npcwar.sky`: dusk, night, rain and storm (`?light=`): how far a man sees, flares, headlamps, mud, bogged trucks | terrain / AI |
+| `src/battle/flames.js` | the nearest burning hulls get volumetric fire (`CBZ.volfx.fire`); farther ones keep the particles | performance / vehicles |
+| `src/battle/wrecks.js` | a wreck as cover, as an obstacle, and as something a heavier tracked hull pushes aside (`M.open`, `M.push`, `M.mayShove`) | vehicles / physics |
 | `src/battle/convoyhost.js` | THE CONVOY ORDER (`?ac=1` / `?bc=1`): NPC War's host for `CBZ.convoy` (hulls, riders walking to their doors, the senses), §9d | convoy |
 | `src/systems/convoy.js` | `CBZ.convoy`: THE ONE COLUMN DRIVER, both games (order of march, intervals, drills, mount/dismount, LOD, the army's "move along route"), §9d | convoy |
 | `src/systems/roadgraph.js` | `CBZ.roadGraph`: THE ONE ROUTER, both games (the road graph out of any map's road records, lanes, closures, the drive path, the terrain planner), §9d | convoy (Gang City's motorcade and map arrows route on it) |
@@ -129,13 +139,14 @@ change it only in coordination.
 | `src/battle/step.js` | one unit's body for one tick: locomotion, the strike bubble, the punch exchange | AI / melee / physics |
 | `src/battle/player.js` | YOU: taking over a man (and a crew seat) | player control |
 | `src/battle/camera/camera.js` | the director (hero, charge, establish, general, tripod, round), follow, lock / first person, the point man | camera |
+| `src/battle/camera/story.js` | the war reporter: finds what is happening on the field (a crew getting out, a tube firing, a hull pushing a wreck) and films it; after the war, the field | camera |
 | `src/battle/camera/feel.js` | the operator: handheld sway by shot, recoil kick from the unit on the lens, blast concussion that lands at the speed of sound, first-person ride (tracks, rotor, head bob); `?feel=0/1` | camera |
 | `src/battle/camera/ride.js` | `RIDE`: one soldier's eyes for a whole battle (`?cam=ride`, `ride:a`, `ride:b`, the SOLDIER button, R): first person where his head is drawn, his breath, his flinch, his wounds, down with him when he dies and on in the nearest mate. A page opened as a ride (or `?gap=N`, 100 or less) forms the sides up 60 m apart with one ridge between them (arenas/erg.js `RIDGE`, its own turned twin through the centre) and squads 22 m apart (mass.js `massFormation`); every other battle keeps its map's distance. It opens on contact, leaves a man who has nothing in front of him, and cuts forward over quiet stretches by running the battle on behind a dark picture (loop.js `warRoll`; `?skip=0` leaves them in). It never changes what a man decides; cutting forward does change how the page slices its own timers, so only a `skip=0` ride is the same battle to the round | camera |
 | `src/battle/camera/study.js` | the study desk (one body, locked) | camera |
 | `src/battle/camera/killcam.js` | the kill cam | camera |
 | `src/battle/hud.js` | the lens card, camera modes, pointer input, render resolution | HUD |
 | `src/battle/clock.js` | speed dial, controls | HUD |
-| `src/battle/scoring.js` | the end card, the call, the series, `warURL` | menu / UX |
+| `src/battle/scoring.js` | the end card, the series, `warURL` | menu / UX |
 | `src/battle/begin.js` | raise the field, spawn the armies, `?cam` / `?freeze` | core |
 | `src/battle/spawn.js` | `SPAWN_BOOK` (a side booked in forces: roster, training, gun, force per segment of spawn indices), `unitIdAt` / `trainAt` / `gunChoiceAt` / `spawnHeading` / `bookUnit`, `spawnOne` / `drainSpawns`: unit id -> `makeMan` / `makeBeast` / `makeVehicle` | core |
 | `src/battle/tick.js` | `simSubStep(sdt)` (one sub-step of the whole sim) and `animFrame(dt, realDt)` (the pose pass): what every host's frame runs | performance / core |
@@ -555,7 +566,7 @@ A side is what is ON it, made by `CBZ.battleSides.make()` from the roster:
   elephants, a crash of rhinos, a sloth of bears, a pod of orcas. Men take a unit word by size
   (squad, platoon, company, battalion, brigade, division). Labels never need a noun. A preset may
   use one where it is correct ("a troop of silverbacks").
-- The menu, the call buttons, the end card ("40 GORILLAS WIN", "KINGDOM OF KESH WINS") and the
+- The menu, the end card ("40 GORILLAS WIN", "KINGDOM OF KESH WINS") and the
   chrome colours (`--sc-red/--sc-blue`) all come from `SIDES`.
 - `"red"` and `"blue"` survive only as **slot keys**: ledgers, `ORDER`, Gang City's
   theatre slots and the node tools key on them. A player never reads them.

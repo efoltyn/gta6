@@ -119,6 +119,7 @@
    ── EVENTS ─────────────────────────────────────────────────────────────
    warlords:ready {n}        the population exists
    warlords:offer {from,to}  an offer was made
+   warlords:refuse {a:"you",b}  he would not take yours
    warlords:ally  {a,b}      a handshake closed
    warlords:break {a,b}      an alliance was broken
    warlords:out   {id}       a warlord holds nothing and rides nothing
@@ -301,11 +302,29 @@
     ready: false,
     wl: {},            // wid -> warlord
     order: [],         // wid, stable
-    ally: {},          // "a|b" (sorted) -> day the hands were shaken
-    wait: {},          // "a|b" -> {from, to, day}  an offer nobody has answered
-    refused: {},       // "a|b" -> day  he said no; he will not be asked again soon
-    myBetrayals: 0,    // yours, and every warlord can count
   };
+  /* THE STANDING IS IN THE SAVE. It used to live on M, so closing the tab made
+     every ally a stranger, every man you betrayed forget it, and every warlord
+     you had finished come back holding a province. S.flags.league:
+       ally     "a|b" (sorted) -> day the hands were shaken
+       wait     "a|b" -> {from, to, day}  an offer nobody has answered
+       refused  "a|b" -> day  he said no; he will not be asked again soon
+       mine     your betrayals, and every warlord can count
+       grudge   wid -> 1
+       out      wid -> 1, finished */
+  function league() {
+    const f = W.state.flags || (W.state.flags = {});
+    return f.league || (f.league = { ally: {}, wait: {}, refused: {}, mine: 0, grudge: {}, out: {} });
+  }
+  ["ally", "wait", "refused"].forEach(function (k) {
+    Object.defineProperty(M, k, { enumerable: true, get: function () { return league()[k]; }, set: function (v) { league()[k] = v; } });
+  });
+  Object.defineProperty(M, "myBetrayals", { enumerable: true, get: function () { return league().mine; }, set: function (v) { league().mine = v; } });
+  function ledgered(w) {
+    Object.defineProperty(w, "grudge", { enumerable: true, get: function () { return !!league().grudge[w.id]; }, set: function (v) { if (v) league().grudge[w.id] = 1; else delete league().grudge[w.id]; } });
+    Object.defineProperty(w, "alive", { enumerable: true, get: function () { return !league().out[w.id]; }, set: function (v) { if (v) delete league().out[w.id]; else league().out[w.id] = 1; } });
+    return w;
+  }
   W.warlordState = M;
 
   const S = function () { return W.state; };
@@ -329,7 +348,7 @@
   function makeWarlord(i, seed) {
     const id = "w" + i;
     const nid = (seed | 0) * 7919 + i * 104729;
-    return {
+    return ledgered({
       id: id,
       idx: i,
       /* THE EPITHET IS ROTATED, NOT ROLLED. A hash over a 16-entry table drawn
@@ -343,10 +362,9 @@
       name: (W.nameFor(nid) + " " + EPITHET[(i + Math.floor(W.hash01(seed, 31, 5) * EPITHET.length)) % EPITHET.length]).toUpperCase(),
       colour: colourFor(i + 1),           // +1: index 0 is reserved for your own orange
       home: null,
-      alive: true,
       betrayals: 0,
       peer: null,                          // set when a human is playing this warlord
-    };
+    });
   }
 
   /* WHERE THEY START. Farthest-point sampling over the free holdings, so
@@ -583,7 +601,9 @@
        is not chasing you yet — and it is why the appetite, not the mood, is
        what the betrayal actually costs you. Measured on the ba sheet: two
        columns, moods "hunt/roam", both at hostile 1. */
-    b.hostile = w.grudge ? 1 : 0.95;
+    // short of a grudge it depends on what is between you (envoys.js)
+    const ap = !w.grudge && W.envoys ? W.envoys.appetite(w.id) : null;
+    b.hostile = w.grudge ? 1 : ap == null ? 0.95 : ap;
     if (w.grudge && b.mood !== "flee") b.mood = "hunt";
   }
   function restance(wid) {
@@ -799,13 +819,10 @@
     M.wait[k] = { from: from, to: to, day: day() };
     W.emit("warlords:offer", { from: from, to: to });
     if (to === ME) {
-      /* HE HAS SENT A RIDER. The toast is the world speaking; the rail is
-         the decision, and it waits until you are not in the middle of
-         something (see present()). */
-      W.toast(nameOf(from) + " OFFERS HIS HAND", "good");
+      // he has sent a rider, and the rider is a man on a horse (envoys.js)
       present();
     } else if (from === ME) {
-      W.toast("A RIDER GOES TO " + nameOf(to));
+      if (!W.envoys || (wl(to) && wl(to).peer)) W.toast("A RIDER GOES TO " + nameOf(to));   // otherwise you can see him go
       wire("wla", { from: from, to: to });
     }
     return true;
@@ -819,7 +836,8 @@
     M.ally[k] = day();
     restance(a === ME ? b : a);
     W.log(nameOf(a) + " and " + nameOf(b) + " are allied.", "good");
-    if (a === ME || b === ME) W.toast(nameOf(a === ME ? b : a) + " TAKES YOUR HAND", "good");
+    const o = a === ME ? b : a;
+    if ((a === ME || b === ME) && (!W.envoys || (wl(o) && wl(o).peer))) W.toast(nameOf(o) + " TAKES YOUR HAND", "good");
     W.emit("warlords:ally", { a: a, b: b });
     if (a === ME || b === ME) wire("wlay", { from: a, to: b });
     repaintMap();
@@ -843,7 +861,8 @@
 
          Your silence is still an answer and he still remembers it (M.refused
          above). It just is not an announcement. */
-      if (o.from === ME) W.toast(nameOf(him) + " WILL NOT", "bad");
+      if (o.from === ME && (!W.envoys || (wl(him) && wl(him).peer))) W.toast(nameOf(him) + " WILL NOT", "bad");
+      if (o.from === ME) W.emit("warlords:refuse", { a: ME, b: him });
       wire("wlan", { from: a, to: b });
     }
     repaintMap();
@@ -892,6 +911,8 @@
   function wantsAlly(w, other) {
     if (M.myBetrayals >= BETRAYAL_MEMORY && other === ME) return false;
     if (w.grudge && other === ME) return false;
+    const mood = other === ME && W.envoys ? W.envoys.mood(w.id) : 0;
+    if (mood < -35) return false;
     const t = T();
     if (!t) return false;
     /* PARITY IS MEASURED IN POWER, NOT IN HOLDINGS, and the first version of
@@ -919,7 +940,7 @@
     }
     const press = Math.min(1, pressed / Math.max(1, his.length));
     const trust = other === ME ? Math.max(0, 1 - M.myBetrayals / BETRAYAL_MEMORY) : 1;
-    const p = clamp(0.16 + parity * 0.42 + press * 0.34, 0, 0.95) * trust;
+    const p = clamp(0.16 + parity * 0.42 + press * 0.34 + mood / 160, 0, 0.95) * trust;
     return W.hash01(w.idx, day(), 5501) < p;
   }
 
@@ -1041,6 +1062,8 @@
     queued = null;
     const w = wl(from);
     if (!w) return;
+    // the rail below is for another player's hand; everyone else sends somebody
+    if (!w.peer && W.envoys) { W.envoys.offered(from); return; }
     const cols = columnsOf(from);
     let men = 0;
     for (let i = 0; i < cols.length; i++) men += W.bandSize(cols[i]);
@@ -1115,11 +1138,11 @@
     const id = peerWid(pid);
     if (M.wl[id]) return M.wl[id];
     const N = W.warnet;
-    const w = {
+    const w = ledgered({
       id: id, idx: 100 + (pid | 0), name: name || ("WARLORD " + pid),
       colour: (N && N.colourFor) ? N.colourFor(pid) : colourFor(pid + 1),
-      home: null, alive: true, betrayals: 0, peer: pid | 0,
-    };
+      home: null, betrayals: 0, peer: pid | 0,
+    });
     M.wl[id] = w;
     M.order.push(id);
     registerOwners();
@@ -1171,8 +1194,13 @@
 
       /* A NEW GAME IS A NEW ISLAND. */
       W.on("newgame", function () {
+        M.ready = false; M.wl = {}; M.order = [];      // the league went with S.flags
+      });
+      /* A SAVE IS AN ISLAND TOO, and usually not the one the page booted on. */
+      W.on("loaded", function () {
         M.ready = false; M.wl = {}; M.order = [];
-        M.ally = {}; M.wait = {}; M.refused = {}; M.myBetrayals = 0;
+        const t = T(); if (t && t.at) { try { t.at(0, 0); } catch (e) {} }     // draws the map of this seed if it is a new one
+        raise();
       });
 
       const N = W.warnet;
@@ -1216,6 +1244,7 @@
     accept: accept,
     refuse: refuse,
     breakAlly: breakAlly,
+    restance: restance,
     betrayals: function () { return M.myBetrayals; },
 
     // ---- the seam territory.js's map card acts through

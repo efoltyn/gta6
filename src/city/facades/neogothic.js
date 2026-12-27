@@ -50,6 +50,7 @@
   if (!CBZ || !CBZ.registerFacade) return;
 
   function point(ctx, F, f, t, y, W, rise, proj, col) {
+    if (F.lunette(ctx, f, t, y, W, rise, proj, col, "pointed")) return;
     for (let i = 0; i < 3; i++) {
       const u = (i + 0.5) / 3;
       F.box(ctx, f, t, y + u * rise, Math.max(0.1, W * (1 - u * 0.82)), rise / 3 + 0.02, proj, col);
@@ -60,8 +61,10 @@
     label: "Cathedral of Commerce",
     // WHAT IT IS MADE OF (city/collapse.js MATERIALS) — a steel frame in terracotta fancy dress.
     structure: "steel",
+    skin: { field: "ashlar", trim: "stone" },
     crownsRoof: true,
     minStoreys: 18,
+    canopy: false, leaf: "bronze",
     window: "sash",
     build: function (ctx, F, spec) {
       const FH = ctx.FH, ST = Math.max(1, ctx.storeys | 0), H = ctx.rTop;
@@ -144,6 +147,7 @@
           for (const b of bays) {
             if (k === 0 && isDoor && !F.clearsDoor(ctx, f, b.t, 3.2)) continue;
             const w = k === 0 ? step - PW - 0.5 : Math.min(2.0, step - PW - 1.0);
+            if (k === 1 && isDoor && Math.abs(b.t) - w / 2 < 2.3) continue;          // (the portal's gable stands there)
             ph.push({ t0: b.t - w / 2, t1: b.t + w / 2, y0: S.sill, y1: S.head, k: k, t: b.t });
           }
         }
@@ -170,15 +174,16 @@
           const hw = DW / 2 + 0.2 + i * 0.3, pj = 0.25 + i * 0.14;
           const col = i === 1 ? DARK : F.shade(LIME, 1.04);
           for (const sg of [-1, 1]) F.rib(ctx, df, sg * (hw + 0.15), 0, spring, 0.3, pj, col);
-          point(ctx, F, df, 0, spring, hw * 2 + 0.6, rise + i * 0.2, pj, col);
+          if (!F.voussoirs(ctx, df, 0, spring, hw * 2, rise + i * 0.3, 0.3, pj, col, "pointed")) point(ctx, F, df, 0, spring, hw * 2 + 0.6, rise + i * 0.2, pj, col);
         }
         point(ctx, F, df, 0, spring, DW + 0.4, rise - 0.1, 0.16, DARK);
         const gw = DW + 2.0, gy = spring + rise * 0.6, gh = rise + 0.5;
-        for (let s = 0; s < 4; s++) {
+        if (ctx.loft) F.gable(ctx, df, 0, spring + 0.1, DW + 2.35, rise + 1.9, 0.2, LIME, F.shade(LIME, 1.08), 0.8, 0.5);
+        else for (let s = 0; s < 4; s++) {
           const u = (s + 0.5) / 4;
           F.box(ctx, df, 0, gy + u * gh, gw * (1 - u * 0.85), gh / 4 + 0.02, 0.7, F.shade(LIME, 1.08));
         }
-        F.box(ctx, df, 0, gy + gh + 0.3, 0.24, 0.6, 0.74, F.shade(LIME, 1.08));
+        if (!ctx.loft) F.box(ctx, df, 0, gy + gh + 0.3, 0.24, 0.6, 0.74, F.shade(LIME, 1.08));
       }
 
       // ============================================================
@@ -187,7 +192,8 @@
       F.cornice(ctx, transY, { h: 1.5, proj: 0.6, col: ZONE[2], dark: F.shade(ZONE[2], 0.62), frieze: 0.3, teeth: "corbel" });
       if (!grid) for (const p of plan) for (const t of p.lines) {
         F.box(ctx, p.f, t, H + 0.9, 0.5, 1.4, 0.3, ZONE[2], 0);
-        for (let s = 0; s < 3; s++) F.box(ctx, p.f, t, H + 1.75 + s * 0.3, 0.38 - s * 0.1, 0.32, 0.24 - s * 0.05, ZONE[2], 0.02 + s * 0.03);
+        if (ctx.loft) F.spike(ctx, p.f, t, H + 1.6, 0.44, 1.3, 0.32, ZONE[2]);
+        else for (let s = 0; s < 3; s++) F.box(ctx, p.f, t, H + 1.75 + s * 0.3, 0.38 - s * 0.1, 0.32, 0.24 - s * 0.05, ZONE[2], 0.02 + s * 0.03);
       }
 
       // ============================================================
@@ -221,7 +227,7 @@
             const tx = R.cx + sx * (w / 2 - tw / 2), tz = R.cz + sz * (d / 2 - tw / 2);
             ctx.dbox(tx, y + h / 2 + 0.6, tz, tw, h + 1.2, tw, ZONE[2]);
             let py = y + h + 1.2, pw = tw * 0.8;
-            for (let s = 0; s < 4; s++) { ctx.dbox(tx, py + 0.5, tz, pw, 1.0, pw, s % 2 ? ROOF : ZONE[2]); py += 1.0; pw *= 0.68; }
+            if (!F.taper(ctx, tx, tz, py, tw * 0.94, tw * 0.94, py + 4, 0.1, 0.1, ROOF, "metal")) for (let s = 0; s < 4; s++) { ctx.dbox(tx, py + 0.5, tz, pw, 1.0, pw, s % 2 ? ROOF : ZONE[2]); py += 1.0; pw *= 0.68; }
           }
           ctx.dbox(R.cx, y + h + 0.15, R.cz, w + 0.5, 0.3, d + 0.5, F.shade(ZONE[2], 0.86));
           y += h + 0.3; sw = w; sd = d;

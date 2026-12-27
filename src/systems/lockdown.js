@@ -198,7 +198,8 @@
   // a count never interrupts a fight
   function busy(n) {
     const s = n.aiState;
-    return !!((n.huntPlayer || 0) > 0 || n.foe || n._demand || n.intimidMode ||
+    // (a man with something in his hands finishes it: systems/prisonduty.js)
+    return !!((n.huntPlayer || 0) > 0 || n.foe || n._demand || n.intimidMode || n._duty ||
       s === "fight" || s === "snitch" || s === "flee" || s === "demandPlayer" ||
       s === "interceptThreat" || s === "diversion" ||
       // a man running for the outer gate is not walked back to count
@@ -413,7 +414,7 @@
     // see (what lifts it).
     tellToast("LOCKDOWN");
     if (CBZ.shake) try { CBZ.shake(0.7); } catch (e) {}
-    if (CBZ.setObjective) try { CBZ.setObjective("Lockdown. Get to your cell."); } catch (e) {}
+    if (CBZ.setObjective) try { CBZ.setObjective(CBZ.game.role === "cop" ? "" : "Lockdown. Get to your cell."); } catch (e) {}
     // a BRIEF real siren burst as the block seals — then the guards take over
     // (whipped up to beat/bed inmates). No annoying sustained loop.
     if (CBZ.sfx) try { CBZ.sfx("lockdown"); } catch (e) {}

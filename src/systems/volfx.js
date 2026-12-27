@@ -58,7 +58,10 @@
                                         nrm:{x,y,z}, floorY, dustOn, life }
                                    -> true when a volume was spawned
      CBZ.volfx.fire(x, y, z, o)    o: { size, dur, soot, smoke: 0 none of its own }  -> handle | null
-                                   handle: { alive, flicker, x, y, z, size }
+                                   handle: { alive, flicker, x, y, z, size,
+                                     set(x, y, z, size, vx, vz)  it moves with what burns and grows with it
+                                     out(secs)                   it dies down over that long }
+                                   (o.tall: a jet of flame, that many times as high for its width)
      CBZ.volfx.sparks(x, y, z, n, o)  o: { speed, nrm, ember, floorY, life }
      CBZ.volfx.reset() / audit()
      CBZ.volNoise                  { done, tex, z, step(ms), finish(), arm(), onReady(fn) }
@@ -1314,13 +1317,13 @@
     const size = clamp(o.size || 1, 0.2, 3.6);
     const dur = Math.max(2, o.dur || 30);
     const gy = y != null ? y : floorAt(x, z);
-    const H = 0.55 + 1.25 * size, Rb = 0.26 + 0.38 * size;
+    const tall = o.tall || 1, H = (0.55 + 1.25 * size) * tall, Rb = 0.26 + 0.38 * size;
     const W = windNow();
     const up = H * 4.4 + 2.2;
     const hx = Rb * 2.2 + H * 0.95 + Math.hypot(W.x, W.z) * H * 0.55 + 1.4;
     const B = fitRoom(x, gy + 0.3, z, hx, up, gy);
-    s.live = true; s.t = 0; s.born = performance.now(); s.life = dur; s.size = size; s.H = H; s.Rb = Rb;
-    s.ph = rng() * 50; s.smoke = o.smoke != null ? +o.smoke : 1; s.emb = 0.2 + rng() * 0.3;
+    s.live = true; s.t = 0; s.born = performance.now(); s.life = dur; s.dieT = 0; s.size = size; s.H = H; s.Rb = Rb;
+    s.ph = rng() * 50; s.smoke = o.smoke != null ? +o.smoke : 1; s.emb = 0.2 + rng() * 0.3; s.tall = tall;
     const U = s.U;
     U.uMode.value = 1;
     U.uC.value.set(x, gy, z);
@@ -1336,16 +1339,32 @@
     // with golden core, NEVER clipped solid white paper cones!
     U.uHeat.value.set(1.85, 0, 1, 0);
     place(s, B);
-    s.handle = { alive: true, flicker: 0, x: x, y: gy, z: z, size: size, level: 0, room: shutIn(B, hx) ? { x0: B.x0, x1: B.x1, y0: B.y0, y1: B.y1, z0: B.z0, z1: B.z1 } : null };
+    s.handle = { alive: true, flicker: 0, x: x, y: gy, z: z, size: size, level: 0, room: shutIn(B, hx) ? { x0: B.x0, x1: B.x1, y0: B.y0, y1: B.y1, z0: B.z0, z1: B.z1 } : null, set: fireSet, out: fireOut };
+    Object.defineProperty(s.handle, "s", { value: s });
     fireUniforms(s, 1 / 60);
     s.mesh.visible = true;
     return s.handle;
   }
+  function fireSet(x, y, z, size, vx, vz) {
+    const s = this.s; if (!this.alive || s.handle !== this) return false;
+    const U = s.U, c = U.uC.value, dx = x - c.x, dy = y - c.y, dz = z - c.z, W = windNow();
+    U.uWind.value.set(W.x - (vx || 0) * 0.45, W.z - (vz || 0) * 0.45);      // (carried along, it streams out behind)
+    if (size && Math.abs(size - s.size) > 0.05 * s.size) {
+      s.size = this.size = clamp(size, 0.2, 3.6); s.H = (0.55 + 1.25 * s.size) * s.tall; s.Rb = 0.26 + 0.38 * s.size;
+      const hx = s.Rb * 2.2 + s.H * 0.95 + Math.hypot(U.uWind.value.x, U.uWind.value.y) * s.H * 0.55 + 1.4, B = fitRoom(x, y + 0.3, z, hx, s.H * 4.4 + 2.2, y);
+      c.set(x, y, z); U.uCeil.value = B.ceil ? B.y1 - y : 99; place(s, B);
+    } else if (dx * dx + dy * dy + dz * dz > 1e-4) {
+      const a = U.uBoxMin.value, b = U.uBoxMax.value; c.set(x, y, z); a.x += dx; b.x += dx; a.y += dy; b.y += dy; a.z += dz; b.z += dz;
+      s.mesh.position.x += dx; s.mesh.position.y += dy; s.mesh.position.z += dz; s.mesh.updateMatrix(); s.mesh.updateMatrixWorld(true);
+    }
+    this.x = x; this.y = y; this.z = z; return true;
+  }
+  function fireOut(secs) { const s = this.s; if (this.alive && s.handle === this) { s.life = s.t + Math.max(0.05, secs); s.dieT = Math.max(0.05, secs); } }
   function fireUniforms(s, t) {
     const U = s.U;
     U.uT.value = t;
     const grow = clamp(t / 0.8, 0, 1);
-    const die = clamp((s.life - t) / (s.life * 0.3), 0, 1);
+    const die = clamp((s.life - t) / (s.dieT || s.life * 0.3), 0, 1);
     const k = grow * die;
     const ph = s.ph + t;
     const flick = 0.82 + 0.1 * Math.sin(ph * 11.3) + 0.06 * Math.sin(ph * 23.1 + 1.7) + 0.04 * Math.sin(ph * 5.3);

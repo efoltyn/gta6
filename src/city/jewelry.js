@@ -705,6 +705,10 @@
      dark panelling and the mirrors, the carpet, the pin-spots, the seats by
      the window, the name) is city/shopfloor.js dressShop. */
   // (the island fit-out is a generator on the island build's slice clock, CBZ.sliceLate)
+  /* WHAT A JEWELLER LOCKS AWAY AT NIGHT IS NOT THE TILL. It is his loose stones: a burglar who opens such a safe comes away with
+     half a million to a million in them. Fourteen to forty papers at $22,000. */
+  function stonesOf(lot) { return 14 + Math.floor((CBZ.hash01 ? CBZ.hash01(lot.cx || 0, lot.cz || 0, 0xd1a) : 0.5) * 27); }
+  CBZ.cityJewelStones = stonesOf;
   function lateFit() { return !!(CBZ.sliceLate && CBZ.sliceLate()); }
   function* islandFit(b, lot, job) {
     const F = SF(), IV = CBZ.islandVenue;
@@ -712,7 +716,7 @@
     const P0 = F.plan(b, { backRoom: true });
     if (!P0) return null;
     IV.clear(b, 0);
-    const shell = P0.back ? (F.shellSteps ? yield* F.shellSteps(P0, lot, { goods: "boxes", wall: 0x3a2a20, trim: 0x2a1a10, safeGrade: "office", safeOf: 16000, safeName: "safe" }) : F.shell(P0, lot, { goods: "boxes", wall: 0x3a2a20, trim: 0x2a1a10, safeGrade: "office", safeOf: 16000, safeName: "safe" })) : null;
+    const shell = P0.back ? (F.shellSteps ? yield* F.shellSteps(P0, lot, { goods: "boxes", wall: 0x3a2a20, trim: 0x2a1a10, safeGrade: "office", safeOf: 16000, safeStones: stonesOf(lot), safeName: "safe" }) : F.shell(P0, lot, { goods: "boxes", wall: 0x3a2a20, trim: 0x2a1a10, safeGrade: "office", safeOf: 16000, safeStones: stonesOf(lot), safeName: "safe" })) : null;
     if (lateFit()) yield 0;
     const gd = F.gunDescriptor(P0);
     const zone = F.counterZone(P0, gd);
@@ -758,7 +762,7 @@
     // in the back room when there is one (the shell put it there)
     F.register(P0, gd, clerk, -C.L / 2 + 0.55, (lot.name || "jeweller") + " register");
     if (!P0.back && IV.safe) {
-      try { IV.safe(b, { k: 0, lx: P0.x1 - 0.5, lz: P0.wallFace - 0.55, yaw: -Math.PI / 2, grade: "office", of: 16000, name: "safe" }); }
+      try { IV.safe(b, { k: 0, lx: P0.x1 - 0.5, lz: P0.wallFace - 0.55, yaw: -Math.PI / 2, grade: "office", of: 16000, stones: stonesOf(lot), name: "safe" }); }
       catch (e) { console.error("[jeweller safe]", e); }
     }
     const S = makeStore({

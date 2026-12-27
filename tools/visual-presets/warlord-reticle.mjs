@@ -89,8 +89,7 @@ async function stageWarlordReticle(input) {
   const { B, GP } = S;
 
   /* Put him on the ground in the fps seat, thirty metres short of the nearest
-     man, aimed at him — the same staging warlord-gunplay.mjs uses, so the two
-     storyboards photograph the same fight from the same square metre. */
+     man, aimed at him — always from the same square metre. */
   const stage = () => {
     if (!S.staged) { B.order("hold"); B.advance(8); S.staged = true; }
     GP.heal();

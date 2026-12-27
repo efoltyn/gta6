@@ -285,14 +285,16 @@
   /* ========================================================================
      DRESS: one storey's walls and rooms through the builder's kit.
      ctx: { dry, box(key, x, y, z, w, h, d, col, mask), light(x, y, z, r, i),
-            furn(name, x, z, yaw, o) (on this storey's floor), col(x0, x1,
+            furn(name, x, z, yaw, o) (on this storey's floor), piece(x, y, z, w,
+            h, d, col, o, mask) and forms(key) (world/disaster_arena.js inKit:
+            the shared parts' boxes and shaped bodies), col(x0, x1,
             z0, z1, y0, y1) (a collider, local), place(R, blocks, edges, W,
             D, front, tallY, t) (the builder's placeOnWalls with this
             storey's windows), cover(x, z, r), fixture(kind, x, z), books(x,
             z, yaw, L, D, levels, salt), FP (city/fitout_plans.js props),
             paint, trim, tone, salt, holes }
      ======================================================================== */
-  const WALNUT = 0x5a3e2a, STEEL = 0x9aa0a6, CHROME = 0xc9cdd1, PORC = 0xf4f4f2;
+  const WALNUT = 0x5a3e2a, STEEL = 0x9aa0a6, CHROME = 0xc9cdd1;
   const RUGS = [0x7a4a3a, 0x3f5566, 0x8a7d62, 0x5b6b4a, 0x6b3f4f, 0x9a8b74];
 
   function dress(ctx, S) {
@@ -301,7 +303,7 @@
     for (const r of S.rooms) {
       const blocks = S.keep.slice();
       const fn = ROOMS[r.kind];
-      if (fn) fn(ctx, S, r, blocks);
+      if (fn) try { fn(ctx, S, r, blocks); } catch (e) { console.error("[island rooms] " + r.kind, e); }      // (one bare room, never no island)
       if (r.kind !== "corridor" || r.z1 - r.z0 > 3) ctx.fixture("dome", (r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2);
     }
     void fy; void ceil;
@@ -357,21 +359,22 @@
   function rectOf(r, pad) { pad = pad || 0; return { x0: r.x0 + pad, x1: r.x1 - pad, z0: r.z0 + pad, z1: r.z1 - pad }; }
   function hit(a, list) { for (const b of list) if (a.x0 < b.x1 && a.x1 > b.x0 && a.z0 < b.z1 && a.z1 > b.z0) return true; return false; }
   function inside(a, r) { return a.x0 >= r.x0 - 1e-6 && a.x1 <= r.x1 + 1e-6 && a.z0 >= r.z0 - 1e-6 && a.z1 <= r.z1 + 1e-6; }
-  // a frame along one wall of R: d into the room from the wall, t along it
+  // a frame along one wall of R: d into the room from the wall, t along it (what city/fitout_parts.js stands a thing by)
   function wallFrame(R, edge) {
-    if (edge === "x1") return { P: function (d, t) { return { x: R.x1 - d, z: t }; }, wx: function (sd) { return sd; }, wz: function (sd, st) { return st; }, yawIn: -Math.PI / 2, t0: R.z0, t1: R.z1 };
-    if (edge === "x0") return { P: function (d, t) { return { x: R.x0 + d, z: t }; }, wx: function (sd) { return sd; }, wz: function (sd, st) { return st; }, yawIn: Math.PI / 2, t0: R.z0, t1: R.z1 };
-    if (edge === "z1") return { P: function (d, t) { return { x: t, z: R.z1 - d }; }, wx: function (sd, st) { return st; }, wz: function (sd) { return sd; }, yawIn: Math.PI, t0: R.x0, t1: R.x1 };
-    return { P: function (d, t) { return { x: t, z: R.z0 + d }; }, wx: function (sd, st) { return st; }, wz: function (sd) { return sd; }, yawIn: 0, t0: R.x0, t1: R.x1 };
+    return { P: edge === "x1" ? function (d, t) { return { x: R.x1 - d, z: t }; } : edge === "x0" ? function (d, t) { return { x: R.x0 + d, z: t }; }
+      : edge === "z1" ? function (d, t) { return { x: t, z: R.z1 - d }; } : function (d, t) { return { x: t, z: R.z0 + d }; } };
   }
-  // the builder's B for city/fitout_plans.js props, in local metres
+  // a pen (city/fitout_parts.js) on the wall that place() found for p, its middle there, looking into the room
+  function wallPen(ctx, S, R, p) { return ctx.FP.penAt(Badapter(ctx, S), wallFrame(R, p.edge), 0, p.edge === "x1" || p.edge === "x0" ? p.z : p.x, 1, 0, 0, 1); }
+  // the builder's B for the shared parts, in local metres: its boxes and forms go into this house's own kit
+  const NOW = { push: function (fn) { fn(); } };
   function Badapter(ctx, S) {
     return {
       fy: S.fy, ceil: S.ceil,
-      box: function (x, y, z, w, h, d, col, o) { ctx.box(o && o.glow ? "glow" : "flat", x, y, z, w, h, d, col, o && o.faces != null ? o.faces : 63); return true; },
+      box: function (x, y, z, w, h, d, col, o) { ctx.piece(x, y, z, w, h, d, col, o || {}, o && o.faces); return true; },
+      bucket: ctx.forms, later: NOW, whole: function (fn) { return fn(); },
       lamp: function (x, z, y, o) { ctx.light(x, y, z, (o && o.r) || 2.2, (o && o.i) || 0.3); },
       furn: function (name, x, z, yaw, o) { return ctx.furn(name, x, z, yaw, o); },
-      skin: function () {},
       // a ceiling light the prop asks for: the room's dome is the builder's
       light: function (x, z, o) { ctx.fixture((o && o.kind) || "dome", x, z); },
       solid: function () {}, loose: function () {}, loot: function () {}, person: function () {},
@@ -453,13 +456,13 @@
       const tE = e === "x1" ? R.x1 : e === "x0" ? R.x0 : e === "z1" ? R.z1 : R.z0;
       const s = e === "x1" || e === "z1" ? 1 : -1;            // the room is toward -s
       const F = alongX
-        ? { P: function (d, t) { return { x: d, z: t }; }, wx: function (sd) { return sd; }, wz: function (sd, st) { return st; } }
-        : { P: function (d, t) { return { x: t, z: d }; }, wx: function (sd, st) { return st; }, wz: function (sd) { return sd; } };
+        ? { P: function (d, t) { return { x: d, z: t }; } }
+        : { P: function (d, t) { return { x: t, z: d }; } };
       const c = alongX ? k.x : k.z;
       const plan = { kitchen: { behindBath: false, tEdge: tE, d0: c - runL / 2, d1: c + runL / 2 }, sK: s, sB: s, wood: 0x8a6a48, tenant: "tidy" };
       // (U only steers the splashback skin, which this builder does not draw)
       const U = { alongX: alongX, inX: alongX ? 0 : 1, inZ: alongX ? 1 : 0 };
-      try { ctx.FP.kitchen(Badapter(ctx, S), U, F, plan, ctx.salt, false); } catch (e) { if (CBZ.debugRooms) console.warn("[island rooms kitchen]", e); }
+      ctx.FP.kitchen(Badapter(ctx, S), U, F, plan, ctx.salt, false);
     }
   }
   function tableHere(ctx, S, R, blocks, seats) {
@@ -500,8 +503,7 @@
         for (const sd of [-1, 1]) {
           const off = wide / 2 + 0.3, nx = hx + (along ? sd * off : 0), nz = hz + (along ? 0 : sd * off);
           // the stand's frame: d from the headboard wall, t across
-          const Fr = along ? { P: function (d, t) { return { x: t, z: d }; }, wx: function (sd2, st) { return st; }, wz: function (sd2) { return sd2; } }
-            : { P: function (d, t) { return { x: d, z: t }; }, wx: function (sd2) { return sd2; }, wz: function (sd2, st) { return st; } };
+          const Fr = { P: along ? function (d, t) { return { x: t, z: d }; } : function (d, t) { return { x: d, z: t }; } };
           const dd = along ? nz : nx, tt = along ? nx : nz, dir = along ? Math.sign(fz) : Math.sign(fx);
           const top = ctx.FP.nightstand(Badapter(ctx, S), Fr, dd, tt, WALNUT, dir, 0);
           if (ctx.FP.tableLamp) ctx.FP.tableLamp(Badapter(ctx, S), nx, nz, top, { r: 1.6, i: 0.2 });
@@ -535,54 +537,28 @@
   function wetRoom(ctx, S, r, blocks, bath) {
     const R = rectOf(r, 0.02), fy = S.fy;
     if (!ctx.dry) {
-      // tiles to door height on the floor's own pale stone
-      ctx.box("flat", (R.x0 + R.x1) / 2, fy + 0.008, (R.z0 + R.z1) / 2, R.x1 - R.x0, 0.016, R.z1 - R.z0, 0xd8d6d0, 63 & ~8);
+      // a tiled floor, a step's edge over the boards
+      ctx.box("tile", (r.x0 + r.x1) / 2, fy + 0.008, (r.z0 + r.z1) / 2, r.x1 - r.x0 + 0.02, 0.016, r.z1 - r.z0 + 0.02, 0xa3aba9, 63 & ~8);
     }
-    const B = Badapter(ctx, S);
     // the WC on a wall, facing in
     const wc = onWall(ctx, R, blocks, ["x1", "z1", "z0", "x0"], 0.6, 0.7, 0.6, null, 0.2);
     if (wc && !ctx.dry && ctx.FP && ctx.FP.toilet) {
-      const F = wallFrame(R, wc.edge), t = wc.edge === "x1" || wc.edge === "x0" ? wc.z : wc.x;
-      ctx.FP.toilet(B, F, t, false);
+      ctx.FP.toilet(Badapter(ctx, S), wallFrame(R, wc.edge), wc.edge === "x1" || wc.edge === "x0" ? wc.z : wc.x, false);
     }
     if (wc) ctx.col(wc.rect.x0, wc.rect.x1, wc.rect.z0, wc.rect.z1, fy, fy + 0.45);
     // the basin on its vanity
     const vn = onWall(ctx, R, blocks, ["x1", "z1", "z0", "x0"], 0.65, 0.5, 0.6, null, 0.8);
-    if (vn && !ctx.dry && ctx.FP && ctx.FP.vanity) {
-      const e = vn.edge, alongX = e === "z0" || e === "z1";
-      const tWall = e === "x1" ? R.x1 : e === "x0" ? R.x0 : e === "z1" ? R.z1 : R.z0;
-      const s = e === "x1" || e === "z1" ? -1 : 1;
-      const F = alongX ? { P: function (d, t) { return { x: d, z: t }; }, wx: function (sd) { return sd; }, wz: function (sd, st) { return st; } }
-        : { P: function (d, t) { return { x: t, z: d }; }, wx: function (sd, st) { return st; }, wz: function (sd) { return sd; } };
-      ctx.FP.vanity(B, F, alongX ? vn.x : vn.z, tWall, s);
-      // the mirror over it
-      const mp = alongX ? { x: vn.x, z: tWall + s * 0.012 } : { x: tWall + s * 0.012, z: vn.z };
-      ctx.box("flat", mp.x, fy + 1.55, mp.z, alongX ? 0.6 : 0.02, 0.7, alongX ? 0.02 : 0.6, 0xaebcc4);
+    if (vn && !ctx.dry && ctx.FP) {
+      const f = wallPen(ctx, S, R, vn); ctx.FP.basin(f, 0, 0.6, "mid", { seed: ctx.salt }); ctx.FP.mirror(f, 0, 1.55, 0.55, 0.72, { frame: "none" });
     }
     if (vn) ctx.col(vn.rect.x0, vn.rect.x1, vn.rect.z0, vn.rect.z1, fy, fy + 0.86);
     if (bath) {
       const bt = onWall(ctx, R, blocks, ["x1", "z1", "x0", "z0"], 1.7, 0.75, 0.5, null, 0.5);
       if (bt) {
-        if (!ctx.dry) tub(ctx, S, bt);
+        if (!ctx.dry && ctx.FP) ctx.FP.tub(wallPen(ctx, S, R, bt), 0, 1.7, 0.75, {});
         ctx.col(bt.rect.x0, bt.rect.x1, bt.rect.z0, bt.rect.z1, fy, fy + 0.55);
       }
     }
-  }
-  // a bath: a white tub with its rim and the hollow inside, the taps
-  function tub(ctx, S, p) {
-    const fy = S.fy, along = p.edge === "z0" || p.edge === "z1";
-    const L = 1.7, Wd = 0.75, H = 0.55, rim = 0.07;
-    const X = function (u, v) { return along ? { x: p.x + u, z: p.z + v } : { x: p.x + v, z: p.z + u }; };
-    const bx = function (u, y, v, su, h, sv, c) { const q = X(u, v); ctx.box("flat", q.x, y, q.z, along ? su : sv, h, along ? sv : su, c); };
-    bx(0, fy + 0.05, 0, L - 0.04, 0.1, Wd - 0.04, 0xe2e2de);             // plinth
-    bx(0, fy + 0.35, -Wd / 2 + rim / 2, L, H - 0.1, rim, PORC);          // the four sides
-    bx(0, fy + 0.35, Wd / 2 - rim / 2, L, H - 0.1, rim, PORC);
-    bx(-L / 2 + rim / 2, fy + 0.35, 0, rim, H - 0.1, Wd - 2 * rim, PORC);
-    bx(L / 2 - rim / 2, fy + 0.35, 0, rim, H - 0.1, Wd - 2 * rim, PORC);
-    bx(0, fy + 0.13, 0, L - 2 * rim, 0.06, Wd - 2 * rim, 0xe8ecec);      // the bottom of the tub
-    bx(0, fy + H - 0.02, 0, L + 0.02, 0.04, Wd + 0.02, 0xf8f8f6);        // the rim (a frame, see the sides)
-    bx(-L / 2 + 0.16, fy + H + 0.08, 0, 0.04, 0.16, 0.04, CHROME);       // the mixer
-    bx(-L / 2 + 0.24, fy + H + 0.15, 0, 0.14, 0.03, 0.03, CHROME);
   }
   ROOMS.bath = function (ctx, S, r, blocks) { wetRoom(ctx, S, r, blocks, true); };
   ROOMS.wc = function (ctx, S, r, blocks) { wetRoom(ctx, S, r, blocks, false); };

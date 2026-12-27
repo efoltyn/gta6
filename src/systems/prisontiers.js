@@ -317,7 +317,7 @@
     const list = CBZ.guards || [];
     for (let i = 0; i < list.length; i++) {
       const gd = list[i];
-      if (!gd || gd._reinf) continue;               // heat reinforcements are not a post
+      if (!gd) continue;
       if (!gd._tierBase) gd._tierBase = { viewDist: gd.viewDist, half: gd.half, speed: gd.speed };
       const b = gd._tierBase;
       gd.viewDist = b.viewDist * t.viewMul;
@@ -672,6 +672,7 @@
     if (cur >= TOP) return false;                  // nowhere left to send you
     const dest = TIERS[cur + 1];
     g._tierCarry = packProperty(dest);
+    g._storyCarry = CBZ.prisonStory && CBZ.prisonStory.rec || null;      // his file goes in the van with him (systems/prisonstory.js)
     g.securityTier = cur + 1;
     g._tierArrive = true;                          // consumed by the next reset
     transfers++;
@@ -780,7 +781,7 @@
      Every OTHER exit keeps the tier — losing is not a pardon. */
   if (CBZ.jailBoost && CBZ.jailBoost.onStateExit) {
     CBZ.jailBoost.onStateExit(function (s) {
-      if (s === "won" && on()) { g.securityTier = 0; g._tierCarry = null; g._tierArrive = false; }
+      if (s === "won" && on()) { g.securityTier = 0; g._tierCarry = null; g._tierArrive = false; g._storyCarry = null; }
     }, ["won"]);
   }
 
@@ -837,7 +838,6 @@
     let reached = 0, owed = 0, torches = 0;
     for (let i = 0; i < guards.length; i++) {
       const gd = guards[i];
-      if (gd._reinf) continue;
       owed++;
       if (gd._tierLevel === lv) reached++;
       if (gd.flashlightPatrol) torches++;

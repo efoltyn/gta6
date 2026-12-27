@@ -334,7 +334,13 @@
     return out;
   }
 
+  // (no herd begins inside the walls of a great house: set down by the nearer side of them)
   function regionPoint(reg, r) {
+    const p = regionPoint0(reg, r), L = CBZ.mansionLand && CBZ.mansionLand(p.x, p.z, 14);
+    if (L) p.x = p.x < (L.minX + L.maxX) / 2 ? L.minX - 16 : L.maxX + 16;
+    return p;
+  }
+  function regionPoint0(reg, r) {
     // a random point comfortably inside a region (rect or circle)
     if (reg.kind === "circle") {
       const a = r() * Math.PI * 2, rad = Math.sqrt(r()) * Math.max(4, reg.r - 14);
@@ -1005,7 +1011,7 @@
     }
   }
 
-  function seedIndividuals(sp, count) {
+  function* seedIndividuals(sp, count) {
     // place `count` individuals of a species, clustered into herds of the
     // species' NATURAL size. Herd size is a per-species TRAIT (how they group);
     // `count` is set by the ratio system (how many exist). The two are
@@ -1039,6 +1045,7 @@
          THAT is the species to leave out rather than freeze in place. */
       if (!anchor) { if (!sp.aquatic || ++dry >= 3) return placed; continue; }
       const herd = sizes[s]; s++;
+      if (CBZ.sliceLate && CBZ.sliceLate()) yield;      // (between two herds: stockSteps)
       const hr = newHerd(sp);            // this cluster moves & panics as ONE unit
       // A SCHOOL IS BORN TOGETHER: it used to be scattered over +-30 m like a
       // pod, which is the 70 m "school" of fish 8 m apart the sea opened with.
@@ -1155,7 +1162,7 @@
      plan, carrying capacity) follows automatically. 1 = the city. */
   let densityK = 1;
 
-  function spawnAll() {
+  function* spawnAll() {
     const S = CBZ.WILDLIFE_SPECIES || {};
     // bucket non-legendary species by biome
     const buckets = {};
@@ -1163,7 +1170,7 @@
     for (const biome in buckets) {
       const target = Math.round(DENSITY * densityK * (BIOME_SHARE[biome] || 0.15));
       const counts = planBiome(buckets[biome], target);
-      for (const sp of buckets[biome]) seedIndividuals(sp, counts[sp.id] || 1);
+      for (const sp of buckets[biome]) yield* seedIndividuals(sp, counts[sp.id] || 1);
     }
     // LEGENDARY — the incredibly rare ones. Exactly ONE each, deep in range.
     for (const id in S) {
@@ -1173,6 +1180,7 @@
       else { const regs = biomeRegions(sp.biome); if (!regs.length) continue; pt = regionPoint(regs[(rng() * regs.length) | 0], rng); }
       if (!pt) continue;
       const a = makeActor(sp, pt.x, pt.z); a.legendary = true;
+      if (CBZ.sliceLate && CBZ.sliceLate()) yield;
     }
   }
 
@@ -1262,6 +1270,9 @@
     // EXTERNAL actors (dogs) ride the CBZ.cityWildlife registry so the same
     // guns hit them, but their own module owns the reaction — delegate whole.
     if (a.onShot) return a.onShot(hit, w);
+    // SOMETHING HARD IN THE WAY (modes/shark_turtle.js: a shell turned into the teeth)
+    const held = a.turnsBite ? a.turnsBite(a, hit, w) : null;
+    if (held) return { head: false, down: false, dmg: 0, guarded: held };
     // same range falloff the human targets get (WILDLIFE_LIVE only — flag
     // off keeps the old flat multiply). Callers that pass a bare {damage:n}
     // (dogs, companions) have no hit.dist and skip the falloff.
@@ -1270,6 +1281,7 @@
     const dmg = Math.max(1, Math.round((w && w.damage || 20) * (hit && hit.head ? (w && w.headMult || 2) : 1) * fall));
     a.hitCount++;
     a.hp -= dmg;
+    if (a.species.onHit) { try { a.species.onHit(a, dmg, w && w.by || null); } catch (e) {} }
     a._hitAt = hit && hit.point ? { x: hit.point.x, y: hit.point.y, z: hit.point.z } : null;    // (beast_move: it flinches from there, and limps on a hit leg)
     /* SOMETHING IS BITING THE THING YOU ARE RIDING. This is the single funnel
        every damage class already arrives through (see the long note further
@@ -3762,7 +3774,8 @@
     thN++;
     return r;
   }
-  const thBoats = []; let thBoatT = 0;
+  const thBoats = [], thAll = []; let thBoatT = 0;
+  const isles = function () { return !!CBZ.game && CBZ.game.mode === "archipelago"; };
   function gatherThreats(dt) {
     if (thFrame === mmFrame) return;
     thFrame = mmFrame;
@@ -3792,7 +3805,9 @@
       thBoatT -= dt;
       if (thBoatT <= 0) { thBoatT = 1; thBoats.length = 0; for (let i = 0; i < CBZ.cityCars.length; i++) { const c = CBZ.cityCars[i]; if (c && !c.dead && c.pos && CBZ.isMarineHull(c)) thBoats.push(c); } }
     }
-    const list = sc && sc.list && (!thBoats.length) ? sc.list() : thBoats.length ? thBoats : null;
+    let list = sc && sc.list && (!thBoats.length) ? sc.list() : thBoats.length ? thBoats : null;
+    // (among the Isles there are both at once: ferries that are cars' records, fishing boats that are not)
+    if (list === thBoats && isles() && sc && sc.list) { thAll.length = 0; for (const b of thBoats) thAll.push(b); for (const b of sc.list()) thAll.push(b); list = thAll; }
     if (list) {
       for (let i = 0; i < list.length; i++) {
         const b = list[i];
@@ -4094,7 +4109,9 @@
         const ex = sx2 - x, ez2 = sz2 - z;
         const ed = Math.sqrt(ex * ex + ez2 * ez2) || 0.01;
         dx += (ex / ed) * 3 + Math.cos(bh) * 1.2; dz += (ez2 / ed) * 3 + Math.sin(bh) * 1.2;
-        wantV = Math.min(cruise * pr.burst, Math.max(cruise * 0.7, tv + (ed - 2) * 0.5));
+        // (at a ship's bow the water she pushes carries them along with her, faster than they could go by themselves: the Isles)
+        wantV = Math.min(isles() && ed < 60 ? Math.max(cruise * pr.burst, tv + 3.5) : cruise * pr.burst, Math.max(cruise * 0.7, tv + (ed - 2) * 0.5));
+        m.bow = isles() && tv > 4 ? 0.4 : 0;
       } else if (S.mode === 3) {
         // THE MOB: close passes at a shark small enough to push around, each
         // dolphin from its own side, so the pod harries rather than stacks
@@ -4214,6 +4231,7 @@
     } else if (kind === "school" && bunch > 0.35) {
       depthWant = 1 - 0.45 * bunch;                      // a ball is driven up at the surface
     }
+    if (m.bow > 0) depthWant = Math.min(depthWant, 1.1);
     if (kind !== "orca" && a._swimDepth0 > 0) {
       m.depthK += (depthWant - m.depthK) * Math.min(1, dt * (depthWant < m.depthK ? 0.5 : 0.8));
       if (schooled) {
@@ -4249,7 +4267,7 @@
     }
     // FATIGUE: a burst is short. Past its budget a fleeing animal can only
     // hold ~1.35x cruise, which is what makes a chase winnable.
-    if (wantV > cruise * 1.5) { m.fat += dt; if (m.fat > pr.tire) wantV = Math.min(wantV, cruise * 1.35); }
+    if (m.bow > 0) m.bow -= dt; else if (wantV > cruise * 1.5) { m.fat += dt; if (m.fat > pr.tire) wantV = Math.min(wantV, cruise * 1.35); }
     else if (m.fat > 0) m.fat = Math.max(0, m.fat - dt * 0.6);
 
     // ---- BLOCKED LAST FRAME: turn away along the shore, smoothly ------------
@@ -4518,6 +4536,11 @@
         if (LIVE()) { if (a.swim) animateSwim(a, dt); else if (!a.snake) gaitAnimate(a, dt); }
         continue;
       }
+      // ---- A SPECIES WITH ITS OWN LIFE (modes/shark_life.js: seals that haul
+      //      out, rays that lie under the sand): it moves the body, all of it.
+      //      Or one animal for a moment (a.seaMind: two sharks squaring up).
+      //      True back means it moved the body this frame.
+      if ((a.seaMind && a.seaMind(a, dt, P)) || (sp.seaMind && sp.seaMind(a, dt, P))) continue;
       // ---- SNAKES slither (own locomotion + strike/rear/constrict logic) --
       if (a.snake) { snakeTick(a, dt, P); continue; }
       // ---- aquatic: water-mask navigation + synced wave/depth lanes -------
@@ -4904,7 +4927,9 @@
       biome regions to place it in. So the disaster arena gets its sea life and
       no deer, without a single species row or a mode flag.
      ============================================================ */
-  function stockWildlife(city, opts) {
+  // (in steps, a few herds each: the thousand animals of a country were all made in the one frame that reached it, 100 ms)
+  function stockWildlife(city, opts) { const it = stockSteps(city, opts); let r; do r = it.next(); while (!r.done); return r.value; }
+  function* stockSteps(city, opts) {
     /* TWO WAYS TO SAY NO, because only one of them was reachable. CBZ.WILDLIFE
        has always been the master switch and there is no URL path to it — it is
        not a CONFIG key, so `?cfg_...` cannot set it and every headless tool
@@ -5010,7 +5035,7 @@
         if (breedAcc >= BREED_EVERY) { breedAcc = 0; if (!(CBZ.net && CBZ.net.noSim && CBZ.net.noSim())) breed(); }
       });
     }
-    if (opts && opts.populate) opts.populate(); else spawnAll();
+    if (opts && opts.populate) opts.populate(); else yield* spawnAll();
     recordCaps();                 // each herd's seeded size = its carrying capacity
     return arena;
   }
@@ -5027,8 +5052,11 @@
      comes out fully native — traits, rig, roster, dynamic tag — so combat,
      predation and the mount system cannot tell it from a seeded one. Bulk
      stocking stays cityWildlifeStock; this is one body at a time. */
+  /* `id` may be a species ROW instead of a name: an animal one mode keeps for
+     itself (city/wildlife/reef_animals.js). A row in the shared table is drawn
+     into every seeded sea and forest on the map; this one is not in the table. */
   CBZ.cityWildlifeSpawnAt = function (id, x, z, opts) {       // opts.horse: the horse it is (buildCtx)
-    const sp = (CBZ.WILDLIFE_SPECIES || {})[id];
+    const sp = id && id.build ? id : (CBZ.WILDLIFE_SPECIES || {})[id];
     if (!sp || !root) return null;
     return makeActor(sp, x, z, opts);
   };
@@ -5082,7 +5110,9 @@
   //  continent shoreline exist. Aquatic spawn validation therefore reads the
   //  exact final coast, not an incomplete region list.
   // ============================================================
-  CBZ.addLandmass(function (city) { stockWildlife(city, null); return null; }, 98);
+  const stock = function (city) { stockWildlife(city, null); return null; };
+  stock.steps = function (city) { return stockSteps(city, null); };
+  CBZ.addLandmass(stock, 98);
 
   // ============================================================
   //  CARS HIT ANIMALS (CBZ.CONFIG.WILDLIFE_CAR_IMPACT)

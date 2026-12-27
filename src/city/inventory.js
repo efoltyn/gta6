@@ -534,7 +534,7 @@
       const wrappedKill = function (ped) {
         const wasDead = !ped || ped.dead;
         const r = origKill.apply(this, arguments);
-        if (!wasDead && ped && ped.dead) FALLEN.push({ ped: ped, dl: null, t: 0.3, n: 0 });
+        if (!wasDead && ped && ped.dead && !ped._asRow) FALLEN.push({ ped: ped, dl: null, t: 0.3, n: 0 });
         return r;
       };
       for (const k in origKill) if (Object.prototype.hasOwnProperty.call(origKill, k)) wrappedKill[k] = origKill[k];
@@ -1628,6 +1628,14 @@
     const n = (!trunk && big) ? VAN_CAP : CAB_CAP;
     for (let i = 0; i < n; i++) cabSlots.push({ x: 0, y: 0.55 + (i % 4) * 0.05, z: -0.2 - Math.floor(i / 4) * 0.3, yaw: 0 });
     const cab = { kind: big && !trunk ? "back" : "cab", lid: false, k: IN_K, hidden: true, slots: cabSlots };
+    // A SEMITRAILER IS NOT A LONG VAN. Its hold is a room behind the tractor (playercars.js holdSpec: deck .95, z -7.2 to 2.2): its crates
+    // stand along both walls, two high, with a way between them, so that one can walk in and see what one drives
+    if (car.style === "semi" || car.body === "semi") {
+      const slots = [];
+      for (let r = 0; r < 14; r++) for (let l = 0; l < 2; l++) for (const s of [-1, 1]) slots.push({ x: s * 0.86, z: 1.85 - r * 0.62, y: 0.96 + l * CR_H, yaw: Math.PI / 2 });
+      car._bagCargo = { f: f, trunk: null, cab: cab, ctrunk: null, ccab: { kind: "back", lid: false, k: 1, hidden: false, slots: slots } };
+      return car._bagCargo;
+    }
     car._bagCargo = { f: f, trunk: trunk, cab: cab, ctrunk: trunk ? packCrates(T) : null,
       ccab: big && !trunk ? packCrates({ kind: "back", halfX: d.width / 2 - 0.17, z0: -d.length / 2 + 0.3, z1: Math.min(0.35, d.length * 0.06), floorY: 0.58, topY: Math.min(1.72, (d.height || 2) - 0.3) })
         : { kind: "cab", lid: false, k: 1, hidden: true, slots: [{ x: 0, y: 0.5, z: -0.2, yaw: 0 }] } };

@@ -61,6 +61,7 @@
     "tesla-3": { kotori: "i4", adler: "i4" }, "tesla-s": { bison: "v6" },
     "tesla-y": { bison: "v6" }, "tesla-x": { bison: "v6" }, porsche: { kotori: "v6", bison: "v8" },
   };
+  for (const st in CBZ.carHero || {}) { const m = CBZ.carHero[st].motor; if (m) ENGINE[st] = m.kind; }      // (a car with a file of its own says which, and may draw it: motor { kind, draw(K, stage), opt })
   const isRear = (k) => /^(flat6|mid)/.test(k || "");
   /* WHAT LIES UNDER WHICH LID. An engine behind the seats leaves a box in the nose; a body
      whose cover is at the back and whose engine stands in front (a Kaze, an Apex on the
@@ -93,7 +94,9 @@
     armored: { box: 1, z0: 1.735, z1: 2.99, zw: 1.76, ze: 2.98, cut: [[1.7, 1.26], [3.1, 1.41]], xo: 0.97, pow: 4,
       ring: [[1.70, 1.20, 0.95, 0.47], [2.55, 1.18, 0.93, 0.42], [3.08, 1.12, 0.88, 0.34]], wall: 0.80, low: 0.78, floor: 0.80, axle: 2.30 },
     bearcat: { z0: 1.60, z1: 2.84, zw: 1.56, ze: 2.89, xo: 0.93, flat: [[1.5, 1.74], [2.91, 1.56], [3.05, 1.42]], wall: 0.96, low: 0.86, floor: 1.05, axle: 2.10 },
-    tanker: { z0: 3.38, z1: 4.50, zw: 3.33, ze: 4.55, xo: 0.80, flat: [[3.2, 1.98], [4.66, 1.98]], wall: 0.86, low: 0.76, floor: 1.50, axle: 3.9 },
+    // (the semi's tractor on the tanker's frame: a shorter hood, the same section)
+    tanker: { box: 1, bare: 1, tilt: 1, z0: 3.215, z1: 4.746, zw: 3.25, ze: 4.42, cut: [[3.1, 0.925], [4.8, 0.925]], xo: 0.665,
+      ring: [[3.19, 1.48, 0.64, 0.56], [4.29, 1.47, 0.61, 0.55], [4.74, 1.46, 0.585, 0.54]], wall: 0.55, low: 0.52, floor: 0.60, rail: 0.45, axle: 3.92 },
   };
   function pw(tab, z, k) {
     k = k || 1;
@@ -122,7 +125,12 @@
     const xo = (z) => on(z, (s) => s.xG0) * C.xk, top = (x, z) => on(z, (s) => B.upperY(s, x));
     const wall = (z) => on(z, (s) => { const p = s.pts; let m = p[P.G0][0]; for (let i = P.R; i <= P.G0; i++) m = Math.min(m, p[i][0]); return m; }) - 0.05;
     const axle = end === "rear" ? SH.zR : SH.zF, arch = (z) => Math.abs(z - axle) < SH.Ra + 0.035, inner = SH.section(axle).pts[P.A][0] - 0.015;
-    return { box: false, dir: dir, z0: C.z0, z1: C.z1, zw: C.zw, ze: C.z1 + dir * 0.04, axle: axle, rail: 0, Ra: SH.Ra, zs: zs,
+    /* A nose or tail that is BOWED: everything here is asked and built in the straight
+       car of the loft's sections, bent on its way out (geoOf), and the car's own metal
+       is straightened to be cut. bend: how far back a point stands; straight: its z before. */
+    const sw = h.S.sweep, bend = sw ? (x, z, y) => sw(Math.abs(x), z, y) : null;
+    const straight = sw ? function (x, z, y) { let s = z; for (let i = 0; i < 4; i++) s = z - sw(Math.abs(x), s, y); return s; } : null;
+    return { bend: bend, straight: straight, box: false, dir: dir, z0: C.z0, z1: C.z1, zw: C.zw, ze: C.z1 + dir * 0.04, axle: axle, rail: 0, Ra: SH.Ra, zs: zs,
       cutX: xo, xo: xo, top: top, rim: (z) => top(xo(z), z), wall: wall,
       low: (z) => (arch(z) ? inner : Math.min(wall(z), xo(z) - 0.055)),
       // (the lip of the opening, on the body's own chords: down on the tray at the arch's ends)
@@ -420,7 +428,7 @@
       K.cyl("M", 0x4d4038, [0.29, 0.66, -0.12], [0.29, 0.66, -0.02], 0.11, 0.12, 12, 1);           // turbo: hot side, cold side, the pipes
       K.cyl("M", 0xb4b8bc, [0.29, 0.66, 0.02], [0.29, 0.66, 0.13], 0.125, 0.09, 12, 3);
       K.tube("M", 0xb4b8bc, [[0.29, 0.76, 0.06], [0.33, 0.95, 0.20], [0.30, 0.90, 0.46], [0.26, 0.80, 0.66]], 0.042, 8, 3);
-      K.tube("D", 0x121314, [[0.29, 0.66, 0.13], [0.34, 0.68, 0.24], [0.36, 0.84, 0.10], [0.36, 0.92, -0.34]], 0.055, 8, 3);
+      K.tube("D", 0x121314, [[0.29, 0.66, 0.13], [0.33, 0.69, 0.27], [0.36, 0.88, 0.24], [0.36, 0.93, -0.34]], 0.050, 8, 3);
       K.tube("M", 0x5b4636, [[0.29, 0.60, -0.10], [0.33, 0.42, -0.30], [0.33, 0.20, -0.52]], 0.05, 7, 3);
       K.cyl("D", 0xd8d9d6, [-0.27, 0.22, 0.02], [-0.27, 0.48, 0.02], 0.055, 0.055, 9, 3);          // filters, air compressor, fuel pump
       K.cyl("D", 0x1c3f7c, [-0.27, 0.22, 0.16], [-0.27, 0.46, 0.16], 0.055, 0.055, 9, 3);
@@ -520,6 +528,7 @@
     mid12g: ["mid", { n: 6, crackle: 0x17181b }], v12: ["vee", { n: 6, cover: 0x2a2c30, rib: 0xc8ccd0, plen: 0xc2c5c8 }], v12c: ["v12old", {}], v8t: ["vee", { n: 4, cover: 0x1b1d20, rib: 0xa12018, hot: 1 }],
   };
 
+  for (const st in CBZ.carHero || {}) { const m = CBZ.carHero[st].motor; if (m && m.draw) { ENG[m.kind] = m; ENG_OF[m.kind] = [m.kind, m.opt || {}]; } }
   const sizes = new Map();
   function sizeOf(kind) {
     let S = sizes.get(kind); if (S) return S;
@@ -542,7 +551,7 @@
     else for (let i = 1; i < 6; i++) add(lerp(lo, hi, i / 6));
     add(F.zMin); add(F.zMax);
     zs.sort((a, b) => a - b);
-    const Z = []; zs.forEach((z) => { if (!Z.length || z - Z[Z.length - 1] > 0.009) Z.push(z); });
+    const Z = []; zs.forEach((z) => { if (!Z.length || z - Z[Z.length - 1] > (PHONE ? 0.055 : 0.009)) Z.push(z); });
     const inHole = (z) => z >= F.zMin - 0.003 && z <= F.zMax + 0.003;
     const sec = Z.map(function (z) {
       const hole = inHole(z), xo = F.xo(z), r = F.rim(z) - (hole ? (F.box ? 0.004 : 0) : 0.022), sh = F.shelf(z), lw = Math.min(F.low(z), xo - 0.055);
@@ -554,6 +563,13 @@
       const under = (x, y) => (F.box ? y : Math.min(y, F.top(x, z) - 0.009)), x3 = Math.min(xo - 0.05, F.wall(z));
       return [[xo, r], [xo, r - 0.02 * g], [xo - 0.036, under(xo - 0.036, r - 0.03 * g)], [x3, under(x3, y1)], [lw, under(lw, y1)], [lw, fl]];
     });
+    // on a phone a station that lies within 6 mm of the line past it is left out: a long bonnet has a dozen of them
+    if (PHONE) {
+      const keep = [0], n = Z.length - 1, edge = (i) => Math.abs(Z[i] - F.zMin) < 0.01 || Math.abs(Z[i] - F.zMax) < 0.01;
+      const straight = (a, b) => { for (let i = a + 1; i < b; i++) { const t = (Z[i] - Z[a]) / (Z[b] - Z[a]); if (edge(i) || sec[i].some((q, k) => Math.hypot(q[0] - lerp(sec[a][k][0], sec[b][k][0], t), q[1] - lerp(sec[a][k][1], sec[b][k][1], t)) > 0.006)) return false; } return true; };
+      for (let a = 0; a < n;) { let b = a + 1; while (b < n && straight(a, b + 1)) b++; keep.push(b); a = b; }
+      const z = keep.map((i) => Z[i]), q = keep.map((i) => sec[i]); Z.length = sec.length = 0; Z.push(...z); sec.push(...q);
+    }
     for (let i = 0; i + 1 < Z.length; i++) for (let k = 0; k < 5; k++) [1, -1].forEach(function (s) {
       const A = sec[i][k], B = sec[i][k + 1], C = sec[i + 1][k + 1], D = sec[i + 1][k];
       const up = k === 1 || k === 3;
@@ -604,7 +620,7 @@
       if (y1 - y0 < 0.012) return;
       K.cyl("T", WHITE, [x, y0, zt], [x, y1, zt], 0.088, 0.072, 14, 2);
       K.cyl("M", 0x2f3235, [x, y1, zt], [x, y1 + 0.006, zt], 0.04, 0.034, 10, 2);
-      for (let i = 0; i < 3; i++) { const t = i * 2.094 + 0.5; K.cyl("M", 0xb9b48a, [x + Math.cos(t) * 0.054, y1, zt + Math.sin(t) * 0.054], [x + Math.cos(t) * 0.054, y1 + 0.009, zt + Math.sin(t) * 0.054], 0.008, 0.007, 5, 2); }
+      if (!PHONE) for (let i = 0; i < 3; i++) { const t = i * 2.094 + 0.5; K.cyl("M", 0xb9b48a, [x + Math.cos(t) * 0.054, y1, zt + Math.sin(t) * 0.054], [x + Math.cos(t) * 0.054, y1 + 0.009, zt + Math.sin(t) * 0.054], 0.008, 0.007, 5, 2); }
     });
   }
 
@@ -760,10 +776,12 @@
     // -- the engine, turned and scaled to the room between the wells
     const LA = Math.abs(zE - zA), XA = lowOver(zA, zE) - 0.015, len = E.across ? Z.W : Z.L, wid = E.across ? Z.L : Z.W;
     const yF = F.q.floor((zA + zE) / 2) + 0.01;
-    let k = clamp(Math.min(LA / len, XA * 2 / wid), 0.42, F.len > 1.05 && XA > 0.6 ? 1.26 : 1.12), zc = (zA + zE) / 2, yT = 9;
+    // (a tractor's engine is as long as it is: under a short hood its tail runs back beneath the cowl, and finish() ends it at the firewall)
+    const LE = F.bare ? Math.max(LA, 1.46) : LA;
+    let k = clamp(Math.min(LE / len, XA * 2 / wid), 0.42, F.len > 1.05 && XA > 0.6 ? 1.26 : 1.12), zc = (zA + zE) / 2, yT = 9;
     for (let it = 0; it < 3; it++) {
       const hl = len * k / 2, hw = wid * k / 2 * 0.55;
-      zc = lerp(zA + d * hl, zE - d * hl, E.across ? 0.6 : front ? 0.42 : 0.35);
+      zc = hl * 2 > LA && F.bare ? zE - d * hl : lerp(zA + d * hl, zE - d * hl, E.across ? 0.6 : front ? 0.42 : 0.35);
       yT = lid(0, zc, hw, hl * 0.9);
       const kh = (yT - yF) / Z.H;
       if (k > kh * 1.25) k = Math.max(0.42, kh * 1.25);                                            // a sump may stand in the tray's well, no deeper
@@ -886,14 +904,15 @@
         }
         C.c[o] = r * ao; C.c[o + 1] = g * ao; C.c[o + 2] = b * ao;
       }
-      geos[ch] = geoOf(C.p, C.n, C.c);
+      geos[ch] = geoOf(C.p, C.n, C.c, F.bend);
       tris += N / 3;
     }
     out.geos = geos; out.tris = tris;
     return out;
   }
-  function geoOf(p, n, c) {
+  function geoOf(p, n, c, bend) {
     const g = new THREE.BufferGeometry();
+    if (bend) for (let i = 0; i < p.length; i += 3) p[i + 2] += bend(p[i], p[i + 2], p[i + 1]);
     g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(p), 3));
     g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(n), 3));
     g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(c), 3));
@@ -908,7 +927,7 @@
      inside is the shell itself turned over (cutLid makes that one). */
   function buildUnder(F) {
     if (F.box) return null;
-    const K = new Kit(), U = [-1, -0.985, -0.90, -0.86, -0.33, -0.29, -0.15, -0.11, 0.11, 0.15, 0.29, 0.33, 0.86, 0.90, 0.985, 1];
+    const K = new Kit(); const U = [-1, -0.985, -0.90, -0.86, -0.33, -0.29, -0.15, -0.11, 0.11, 0.15, 0.29, 0.33, 0.86, 0.90, 0.985, 1];
     const V = [0, 0.012, 0.09, 0.115, 0.46, 0.485, 0.575, 0.60, 0.87, 0.895, 0.988, 1];
     const rib = (u, v) => Math.abs(u) > 0.88 || (Math.abs(u) > 0.13 && Math.abs(u) < 0.31) || v < 0.10 || v > 0.88 || (v > 0.47 && v < 0.59);
     const depth = (u, v) => (Math.abs(u) > 0.999 || v < 0.001 || v > 0.999 ? 0.0 : Math.abs(u) > 0.98 || v < 0.02 || v > 0.98 ? 0.010 : rib(u, v) ? 0.042 : 0.020);
@@ -923,7 +942,7 @@
     [1, -1].forEach(function (s) { const x = s * (F.cutX(z0) - 0.075), y = F.top(x, z0) - 0.045; K.box("T", 0x1a1a1b, x - 0.012, x + 0.012, y - 0.018, y + 0.006, Math.min(z0 + d * 0.012, z0 + d * 0.20), Math.max(z0 + d * 0.012, z0 + d * 0.20), 0, true); });
     { const z = F.z1 - d * Math.min(0.055, F.len * 0.06), y = F.top(0, z) - 0.042; K.box("T", 0x55585b, -0.028, 0.028, y - 0.016, y, z - 0.006, z + 0.006, 0, true); }
     const C = K.ch.T;
-    return { geo: geoOf(C.p, C.n, C.c), tris: C.p.length / 9 };
+    return { geo: geoOf(C.p, C.n, C.c, F.bend), tris: C.p.length / 9 };
   }
 
   // ---- the caches: per body, engine and state; the ones nobody has open go first
@@ -1013,7 +1032,8 @@
       if (yh < (F.box ? q.rim(zm) : q.rim(zm) - 0.05) || Math.min(y0, y1, y2) > q.top(0, zm) + 0.45) continue;          // (nor what hangs half a metre over it: a tractor's sun visor went up with the hood)
       const x0 = e0 * R[a] + e4 * R[a + 1] + e8 * R[a + 2] + e12, x1 = e0 * R[b] + e4 * R[b + 1] + e8 * R[b + 2] + e12, x2 = e0 * R[c] + e4 * R[c + 1] + e8 * R[c + 2] + e12;
       if (x0 * x1 > 0 && x1 * x2 > 0 && Math.min(Math.abs(x0), Math.abs(x1), Math.abs(x2)) > q.cutX(zm) + 0.35) continue;
-      near.push(t); NP.push([x0, y0, z0, x1, y1, z1, x2, y2, z2]);
+      const s = F.straight;
+      near.push(t); NP.push(s ? [x0, y0, s(x0, z0, y0), x1, y1, s(x1, z1, y1), x2, y2, s(x2, z2, y2)] : [x0, y0, z0, x1, y1, z1, x2, y2, z2]);
     }
     if (!near.length) return null;
     /* A PART THAT STANDS ON THE HOOD IS NOT SAWN THROUGH. A scoop, a wing on
@@ -1104,7 +1124,7 @@
         if (rest) { base[o * 3] = rest[i * 3]; base[o * 3 + 1] = rest[i * 3 + 1]; base[o * 3 + 2] = rest[i * 3 + 2]; }
       }
       for (const p of polys) for (let i = 1; i + 1 < p.length; i++) for (const r of [p[0], p[i], p[i + 1]]) {
-        let k = 3; if (car) { car[o * 3] = r[0]; car[o * 3 + 1] = r[1]; car[o * 3 + 2] = r[2]; }
+        let k = 3; if (car) { car[o * 3] = r[0]; car[o * 3 + 1] = r[1]; car[o * 3 + 2] = r[2] + (F.bend ? F.bend(r[0], r[2], r[1]) : 0); }
         if (rest) { base[o * 3] = r[3]; base[o * 3 + 1] = r[4]; base[o * 3 + 2] = r[5]; k = 6; }
         for (let a = 0; a < attrs.length; a++) for (let n = 0; n < attrs[a].itemSize; n++) outA[a].setComponent(o, n, r[k++]);
         o++;
@@ -1206,11 +1226,14 @@
       g.applyMatrix4(_rel);
       const base = R.lid.car; for (let i = 0; i < base.length; i += 3) { base[i + 1] -= F.hinge.y; base[i + 2] -= F.hinge.z; }
       g.computeBoundingSphere();
+      { const W = m.material.userData && m.material.userData.tile && CBZ.carAtelier; if (W) { W.fix(m); W.fix(L); } }      // (woven stuff keeps its weave)
       L.castShadow = !!m.castShadow; L.receiveShadow = m.receiveShadow; L.renderOrder = m.renderOrder;
       lid.add(L);
       H.recs.push({ mesh: L, base: base, skin: true, own: true });
       H.tris += base.length / 9;
-      if (m.material._bodyPaint || m.material._playerCarOwned || base.length > skinArea) { if (!paint || m.material._bodyPaint) { paint = m.material; H.paintOf = m; } if (m.material._bodyPaint || !innerSrc) innerSrc = { geo: g, base: base }; skinArea = base.length; }
+      // the lid's own paint is the biggest painted piece on it (a stripe across the hood is paint too, and is not the hood)
+      const size = base.length + (m.material._bodyPaint ? 2e9 : m.material._playerCarOwned ? 1e9 : 0);
+      if (size > skinArea) { skinArea = size; paint = m.material; H.paintOf = m; innerSrc = { geo: g, base: base }; }
     }
     if (!H.recs.length) return null;                                                               // nothing of this body is a hood
     H.paint = paint; gather(H, lid);
@@ -1310,6 +1333,7 @@
   function motorOf(kind, st) {
     const d = ENG_OF[kind]; if (!d) return null;
     const K = new Kit(), g = new THREE.Group(), Z = sizeOf(kind); K.push(-Z.cx, 0, -Z.cz); ENG[d[0]].draw(K, Math.min(st || 0, 2), d[1]); K.pop();
+    if (CBZ.isMobileDevice) { const M = K.ch.M, D = K.ch.D; for (const k of ["p", "n", "c"]) { for (const v of D[k]) M[k].push(v); D[k].length = 0; } }      // one draw on a phone
     for (const ch in K.ch) { const C = K.ch[ch]; if (!C.p.length) continue; if (st >= 3) for (let i = 0; i < C.c.length; i++) C.c[i] = C.c[i] * 0.14 + 0.012; const q = geoOf(C.p, C.n, C.c); q._shared = false; g.add(meshOf(q, ch === "M" ? matM() : matD(), "motor_" + ch)); }
     g.name = "motor"; g.userData.size = { w: Z.W, h: Z.H, l: Z.L }; return g;
   }

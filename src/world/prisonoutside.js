@@ -132,7 +132,7 @@
     // ---- 2. ROADS ---------------------------------------------------------
     const ROAD_Y = 0.02;
     const EDGE = 0xd8d2b8, CENTRE = 0xd6b85a;
-    const spineZ0 = EZ + 11, spineZ1 = GZ + 60;       // from the port's apron to past the gate
+    const spineZ0 = EZ + 11, spineZ1 = GZ + 380;      // from the port's apron to past the gate, and on until the haze has it (a truck comes up it: systems/prisontruck.js)
     K.ground(GX, (spineZ0 + spineZ1) / 2, SPINE_W, spineZ1 - spineZ0, "asphalt", { y: ROAD_Y });
     for (const s of [-1, 1]) K.paint(GX + s * (SPINE_W / 2 - 0.3), (spineZ0 + spineZ1) / 2, 0.12, spineZ1 - spineZ0, EDGE);
     for (let z = spineZ0 + 6; z < spineZ1 - 4; z += 12) K.paint(GX, z, 0.12, 3.0, CENTRE);
@@ -344,11 +344,8 @@
     const maizeMat = new THREE.MeshLambertMaterial({ map: maizeTex, alphaTest: 0.45, side: THREE.DoubleSide });
     const strawMat = new THREE.MeshLambertMaterial({ color: 0xc9a95a });
     const wrapMat = new THREE.MeshStandardMaterial({ color: 0x1c1e20, roughness: 0.45, metalness: 0 });
-    const paintMat = new THREE.MeshLambertMaterial({ color: 0x3f6b2c });
     const tyreMat = new THREE.MeshLambertMaterial({ color: 0x1a1b1d });
-    const steelMat = K.skin("steel", 0x6c7580);
     const concrete = K.skin("concrete", 0xa9adb1);
-    const glass = K.skin("glass");
 
     // ---- the perimeter track and the road inside the outer wall (gravel)
     lazyGround(K, ROOT, (F.trackX0 + F.trackX1) / 2, F.trackZ, F.trackX1 - F.trackX0, F.trackW, "gravel", { y: 0.012 });
@@ -470,25 +467,15 @@
     bales(PX - 22, EZ + 730, 4, true);
     bales(GX + 30, EZ + 872, 5, false);
 
-    // ---- a tractor and its trailer (facing +x)
+    // ---- a tractor and its trailer (facing +x; city/apronkit.js)
     function tractor(x, z, trailer) {
-      K.stat(new THREE.BoxGeometry(2.4, 1.1, 1.05), paintMat, x + 0.9, 1.25, z, {});
-      K.stat(new THREE.BoxGeometry(1.35, 0.15, 1.6), paintMat, x - 0.35, 1.5, z, {});
-      K.stat(new THREE.BoxGeometry(1.25, 1.35, 1.35), glass, x - 0.35, 2.25, z, {});
-      K.stat(new THREE.BoxGeometry(1.4, 0.1, 1.45), paintMat, x - 0.35, 2.98, z, {});
-      K.stat(new THREE.CylinderGeometry(0.07, 0.07, 1.2, 8), steelMat, x + 1.6, 2.1, z + 0.35, {});
-      for (const s of [-1, 1]) {
-        K.stat(new THREE.CylinderGeometry(0.85, 0.85, 0.5, 16), tyreMat, x - 0.45, 0.85, z + s * 0.98, { rx: Math.PI / 2 });
-        K.stat(new THREE.CylinderGeometry(0.5, 0.5, 0.32, 14), tyreMat, x + 1.75, 0.5, z + s * 0.78, { rx: Math.PI / 2 });
-      }
-      solid(x - 1.3, x + 2.15, z - 1.25, z + 1.25, 3.0);
+      const B = CBZ.farmBodies; if (!B) return;
+      const stand = (g, at) => { g.position.set(at, 0, z); g.rotation.y = Math.PI / 2; g.updateMatrixWorld(true); ROOT.add(g); };
+      stand(B.tractor(0xa3402c), x + 0.3); solid(x - 1.5, x + 2.55, z - 1.1, z + 1.1, 2.7);
       if (!trailer) return;
-      const tx = x - 4.6;
-      K.stat(new THREE.BoxGeometry(5.2, 0.22, 2.3), steelMat, tx, 0.95, z, {});
-      K.stat(new THREE.BoxGeometry(1.4, 0.1, 0.1), steelMat, x - 1.65, 0.75, z, { cast: false });
-      for (const s of [-1, 1]) K.stat(new THREE.CylinderGeometry(0.48, 0.48, 0.3, 12), tyreMat, tx, 0.48, z + s * 1.0, { rx: Math.PI / 2 });
+      const tx = x - 5.05; stand(B.trailer(), tx);
       for (let i = 0; i < 3; i++) K.stat(new THREE.CylinderGeometry(0.75, 0.75, 1.2, 14), strawMat, tx - 1.6 + i * 1.6, 1.81, z, { rx: Math.PI / 2 });
-      solid(tx - 2.6, tx + 2.6, z - 1.15, z + 1.15, 2.6);
+      solid(tx - 2.65, tx + 2.65, z - 1.18, z + 1.18, 2.6);
     }
     tractor(GX + 18, HZ + 9, true);
     tractor(GX - 64, EZ + 1010, false);
@@ -706,6 +693,7 @@
     reason: function () { return S.reason || "gate"; },
     won: function (x, z) { return S.built && pastOuter(x, z); },
     alarm: function () { return S.alarm; },
+    notice: function () { return S.notice; },
     audit: function () {
       return {
         built: S.built, out: S.out, how: S.how, alarm: S.alarm, seen: S.seen,
@@ -779,7 +767,15 @@
       if (CBZ.shake) CBZ.shake(0.35);
       S.alarm = true;
     }
-    if (S.alarm) {
+    // the trash truck: let by when nothing is known against it, or once it
+    // has been looked into (systems/prisontruck.js); it holds itself short of
+    // the posts otherwise
+    const tk = CBZ.prisonTruck && CBZ.prisonTruck.lane ? CBZ.prisonTruck.lane() : null;
+    if (S.alarm && tk && tk.ok) {
+      G.setLamp("pass");
+      if (!S.armBroken) G.setArm(true);
+      G.setBollards(false);
+    } else if (S.alarm) {
       G.setLamp("alarm");
       if (!S.armBroken) G.setArm(false);
       // the bollards come up only over an empty lane (never under a car)
@@ -811,6 +807,7 @@
       // a car that comes up to the arm from inside, slowly, is waved through
       // (not once the gate is on notice: then it is a car to be looked at)
       if (carNear && carSpeed(car) < 6 && !S.notice) { S.armPassT = 4; }
+      if (tk && tk.ok) S.armPassT = Math.max(S.armPassT, 0.6);
       if (S.armPassT > 0) S.armPassT -= dt;
       if (!S.armBroken) G.setArm(S.armPassT > 0);
       G.setLamp(S.armPassT > 0 ? "pass" : "idle");

@@ -478,7 +478,8 @@
         for (const z of [-0.95, 0.95]) f.wheel(me, x, z, 0.5, 0.5, 0.56, "z", TYRE, hi ? ALU : null, 10);
       }
       for (const z of [-0.95, 0.95]) f.box(me, 0.95, z, 0.18, 0.03, 0.56, 0.75, BLACK);
-      if (hi) for (const z of [-TW + 0.05, TW - 0.05]) f.box(me, 7.6, z, 0.45, 8.2, 0.03, Y0 - 0.57, BLACK);
+      f.box(me, 7.6, 0, 0.42, 7.4, 2 * TW - 0.1, Y0 - 0.55, trim);                              // the lockers slung under it, their doors
+      if (hi) for (const z of [-TW + 0.04, TW - 0.04]) { for (let k = 0; k <= 5; k++) f.box(me, 4.0 + k * 1.44, z, 0.46, 0.025, 0.03, Y0 - 0.63, BLACK); for (let k = 0; k < 5; k++) f.box(me, 4.72 + k * 1.44, z, 0.98, 0.18, 0.04, 0.05, CHROME); }
       for (const z of [-0.8, 0.8]) {
         f.box(me, 12.6, z, 0.12, 0.13, 0.13, Y0 - 0.44, STEEL);
         f.box(me, 12.6, z, 0, 0.3, 0.3, 0.12, STEEL);
@@ -501,26 +502,40 @@
       // fuel tanks and the steps by the cab doors
       for (const z of [-1.0, 1.0]) {
         f.wheel(me, 17.6, z, 0.82, 0.32, 1.5, "x", ALU, null, 10);
+        f.box(me, 19.3, z * 1.06, 0.5, 1.3, 0.24, 0.66, trim);
         f.box(me, 19.1, z * 1.08, 0.55, 0.6, 0.32, 0.05, ALU); f.box(me, 19.1, z * 1.1, 0.95, 0.6, 0.28, 0.05, ALU);
       }
-      // sleeper and cab, the roof fairing up to the trailer's height
-      f.box(me, 17.6, 0, 1.15, 2.4, 2.44, 2.55, cab);
-      f.box(me, 18.6, 0, 3.1, 1.4, 2.36, 1.0, cab);                                          // roof fairing
-      f.box(me, 19.75, 0, 1.15, 1.9, 2.44, 1.95, cab);
-      f.box(me, 19.75, 0, 3.1, 1.75, 2.3, 0.1, shade(cab, 0.8));
-      // glass: the windscreen (two panes, raked) and the door windows
-      for (const z of [-0.6, 0.6]) f.boxa(me, 20.72, z, 2.65, [0.02, 0, 0], [-0.08, 0.38, 0], [0, 0, 0.55], [0.1, 0.13, 0.17]);
-      for (const z of [-1.225, 1.225]) f.box(me, 19.95, z, 2.25, 1.1, 0.02, 0.75, [0.1, 0.13, 0.17]);
-      // hood, grille, bumper, headlights, steer axle
-      f.box(me, 21.55, 0, 1.0, 1.7, 1.7, 1.15, cab);
-      f.box(me, 22.42, 0, 1.0, 0.06, 1.2, 1.05, CHROME);
-      if (hi) for (let k = -3; k <= 3; k++) f.box(me, 22.46, k * 0.16, 1.05, 0.03, 0.04, 0.95, BLACK);
-      f.box(me, 22.55, 0, 0.55, 0.22, 2.42, 0.32, CHROME);
-      for (const z of [-0.95, 0.95]) {
-        f.box(me, 21.6, z * 1.02, 1.0, 1.1, 0.42, 0.12, cab);                                  // fender over the steer wheel
-        gl.quad(f.P(22.46, z - 0.2, 1.1), f.P(22.46, z + 0.2, 1.1), f.P(22.46, z + 0.2, 1.24), f.P(22.46, z - 0.2, 1.24), [1, 0.95, 0.8], f.V(1, 0, 0));
-        f.wheel(me, 21.6, z * 1.02, 0.5, 0.5, 0.3, "z", TYRE, hi ? CHROME : null, 10);
+      // a body along x through sections [x, half width, y0, its shoulder, half width on top, y1]
+      const GLASS = [0.1, 0.13, 0.17], loft = function (secs, col) {
+        for (let i = 0; i <= secs.length; i++) {
+          const a = secs[i - 1], b = secs[i];
+          if (a && b) {
+            f.quad(me, [a[0], -a[4], a[5]], [b[0], -b[4], b[5]], [b[0], b[4], b[5]], [a[0], a[4], a[5]], col, [a[5] - b[5], b[0] - a[0], 0]);
+            for (const z of [-1, 1]) {
+              f.quad(me, [a[0], z * a[1], a[2]], [b[0], z * b[1], b[2]], [b[0], z * b[1], b[3]], [a[0], z * a[1], a[3]], col, [0, 0, z]);
+              f.quad(me, [a[0], z * a[1], a[3]], [b[0], z * b[1], b[3]], [b[0], z * b[4], b[5]], [a[0], z * a[4], a[5]], col, [0, 0.7, z * 0.7]);
+            }
+          } else { const c = a || b, n = [a ? 1 : -1, 0, 0]; f.quad(me, [c[0], -c[1], c[2]], [c[0], c[1], c[2]], [c[0], c[1], c[3]], [c[0], -c[1], c[3]], col, n); f.quad(me, [c[0], -c[1], c[3]], [c[0], c[1], c[3]], [c[0], c[4], c[5]], [c[0], -c[4], c[5]], col, n); }
+        }
+      };
+      // sleeper, the fairing down from the trailer's height, the cab to the foot of its raked windscreen; the bonnet falling to the grille
+      loft([[16.75, 1.2, 1.15, 3.6, 0.98, 4.02], [18.4, 1.2, 1.15, 3.55, 0.98, 3.98], [19.4, 1.2, 1.15, 3.0, 0.96, 3.45], [19.95, 1.2, 1.15, 2.85, 0.95, 3.08], [20.62, 1.2, 1.15, 2.1, 1.1, 2.2]], cab);
+      loft([[20.6, 1.0, 1.0, 1.92, 0.72, 2.14], [21.9, 0.86, 0.98, 1.76, 0.62, 1.97], [22.4, 0.76, 0.98, 1.56, 0.55, 1.76]], cab);
+      f.boxa(me, 20.14, 0, 3.07, [0.17, -0.05, 0], [0.01, 0.02, 0], [0, 0, 1.0], shade(cab, 0.6));                                                     // the visor over the glass
+      for (const z of [-1, 1]) {
+        f.quad(me, [20.575, z * 0.03, 2.29], [20.575, z * 1.02, 2.29], [20.03, z * 0.88, 3.0], [20.03, z * 0.03, 3.0], GLASS, [0.8, 0.6, 0]);
+        f.box(me, 19.58, z * 1.205, 2.18, 0.8, 0.02, 0.6, GLASS); f.box(me, 17.6, z * 1.205, 2.75, 0.55, 0.02, 0.38, GLASS);
+        if (hi) { for (const x of [19.1, 20.1]) f.box(me, x, z * 1.2, 1.2, 0.02, 0.015, 1.3, trim); f.box(me, 19.28, z * 1.215, 1.95, 0.16, 0.03, 0.04, CHROME); f.box(me, 18.9, z * 1.24, 1.3, 0.04, 0.04, 1.3, CHROME); }
+        // the wing over the steer wheel, the lamp in its nose
+        for (let k = 0, n = hi ? 6 : 4; k < n; k++) { const q = (0.1 + (k + 0.5) / n * 0.86) * Math.PI, h = 0.86 * Math.PI / n / 2 * 0.67, c = Math.cos(q), t = Math.sin(q); f.boxa(me, 21.6 + c * 0.65, z * 0.98, 0.5 + t * 0.65, [-t * h, c * h, 0], [c * 0.018, t * 0.018, 0], [0, 0, 0.22], cab); }
+        f.box(me, 22.34, z * 0.96, 0.92, 0.22, 0.4, 0.34, cab);
+        gl.quad(f.P(22.46, z * 0.96 - 0.16, 1.0), f.P(22.46, z * 0.96 + 0.16, 1.0), f.P(22.46, z * 0.96 + 0.16, 1.18), f.P(22.46, z * 0.96 - 0.16, 1.18), [1, 0.95, 0.8], f.V(1, 0, 0));
+        f.wheel(me, 21.6, z * 0.97, 0.5, 0.5, 0.3, "z", TYRE, hi ? CHROME : null, 10);
+        f.boxa(me, 22.44, z * 1.0, 0.71, [0.07, 0, -z * 0.03], [0, 0.16, 0], [-0.08, 0, z * 0.24], CHROME);                                              // the bumper's swept end
       }
+      f.box(me, 22.42, 0, 1.0, 0.06, 1.1, 0.7, CHROME); f.box(me, 22.5, 0, 0.55, 0.16, 1.56, 0.32, CHROME);
+      if (hi) for (let k = -3; k <= 3; k++) f.box(me, 22.455, k * 0.14, 1.05, 0.03, 0.05, 0.6, BLACK);
+      f.beam(me, 21.6, -0.95, 0.5, 21.6, 0.95, 0.5, 0.06, STEEL);
       // stacks behind the cab and the mirrors on arms
       for (const z of [-1.12, 1.12]) {
         f.beam(me, 18.7, z * 1.18, 1.2, 18.7, z * 1.18, 4.3, 0.075, CHROME, 8);
@@ -595,10 +610,13 @@
     // ---- the bowl ------------------------------------------------------------------------
     const T1 = STAND.T1, T2 = STAND.T2, TRD = STAND.TREAD, RS = STAND.RISER;
     const crowd = { x: [], y: [], z: [], yaw: [], stand: [], ph: [], look: [], team:[], sector:[] };
+    const seatS = opts.alive ? [] : null, seatU = opts.alive ? [] : null;           // (where on the bowl each seat is: opts.alive, below)
     const SECTORS=32;
     const liveries=root?.CBZ?.race?.car?.liveries?.(10);
     const sportLooks=new Map();
-    const CG = root && root.CBZ && root.CBZ.crowdGPU;
+    let CG = root && root.CBZ && root.CBZ.crowdGPU;
+    // the clothes of every seat, by kind: made when the GPU crowd is there (dress(): it may come after the bowl)
+    const kinds = new Map(), kindOf = [];
     const SKINS = [0xf1c9a5, 0xe0a878, 0xc68642, 0x8d5524, 0xeec09a, 0xa66a3c, 0x6b4226];
     const HAIRS = [0x2a1d16, 0x3a2a1f, 0x6d4b2b, 0x1a1a1a, 0x9a7a4a, 0xb8b0a0];
     const PANTS = [0x2a3446, 0x3b3f47, 0x1f2226, 0x4a4036, 0x5a6270, 0x2d3a52];
@@ -660,6 +678,7 @@
               core.toWorld(ss, us - (stand ? .39 : .05) + (RC() - 0.5) * 0.08, ys + (stand ? 0 : 0.475), F);
               crowd.x.push(F.x); crowd.y.push(F.y); crowd.z.push(F.z); crowd.stand.push(stand ? 1 : 0);
               crowd.yaw.push(Math.atan2(-F2.nx, -F2.nz) + (RC() - 0.5) * 0.3);
+              if (seatS) { seatS.push(ss); seatU.push(us - .39); }
               crowd.ph.push(RC()); crowd.team.push(fanClub);
               crowd.sector.push(Math.floor(core.wrapS(ss)/L*SECTORS));
               // Cache varied civilian builds, haircuts and shirts. A team
@@ -671,11 +690,13 @@
                 const liv=liveries?.[fanClub];
                 const shirt=fanClub<0 ? [0xe8e6e0,0x23262b,0x444a52,0x2c3e5c][alt&3] :
                   liv ? (alt%4===0?liv.helmHex:liv.suitHex) : toHex(TEAM[fanClub]);
-                sportLooks.set(key,CG ? CG.look({civilian:true,build:alt%5<2?"f":"m",skin,shirt,
+                const wear={civilian:true,build:alt%5<2?"f":"m",skin,shirt,
                   pants:PANTS[(rr*331|0)%PANTS.length],hair:HAIRS[(rr*113|0)%HAIRS.length],
-                  shoes:alt%3?0x2b2b2b:0xd8d8d8,sleeve:alt%2?skin:shirt}) : -1);
+                  shoes:alt%3?0x2b2b2b:0xd8d8d8,sleeve:alt%2?skin:shirt};
+                kinds.set(key,wear);
+                sportLooks.set(key,CG ? CG.look(wear) : -1);
               }
-              crowd.look.push(sportLooks.get(key));
+              crowd.look.push(sportLooks.get(key)); kindOf.push(key);
             }
           }
         }
@@ -1002,13 +1023,16 @@
       for (const du of [7.0, 10.3]) me.beam(P(fs, du, fy), P(-SW, du, YB - HB), 0.06, steel);
       // the flagman
       const man = P(fs, 8.6, fy);
+      if (!opts.alive) {                                                       // (a host with real people puts one here: flagstand)
       me.box(man[0], fy, man[2], 0.34, 0.85, 0.22, core.frame(0, F2).yaw, [0.1, 0.1, 0.12]);
       me.box(man[0], fy + 0.85, man[2], 0.42, 0.62, 0.26, core.frame(0, F2).yaw, [0.92, 0.92, 0.9]);
       me.box(man[0], fy + 1.5, man[2], 0.22, 0.26, 0.22, core.frame(0, F2).yaw, [0.78, 0.6, 0.45]);
+      }
       const fg = new THREE.PlaneGeometry(1.3, 0.85); fg.translate(0.65, 0, 0);
       flagMesh = new THREE.Mesh(fg, M.flag); flagMesh.name = "flag";
       const hand = P(fs, 8.2, fy + 1.55);
       flagMesh.position.set(hand[0], hand[1], hand[2]);
+      flagMesh.visible = !opts.alive; FLAGSTAND.at = { x: man[0], y: fy, z: man[2], yaw: core.frame(0, F2).yaw };
       flagMesh.rotation.y = core.frame(0, F2).yaw;           // flies out over the track, toward -n
       group.add(flagMesh);
     }
@@ -1352,13 +1376,91 @@
     // moves, the GPU animates between), hit and counted by its damage path.
     // When the excitement crosses a step the cheering share changes clip.
     const crowdCount = crowd.x.length;
-    const CS = root && root.CBZ && root.CBZ.crowds;
+    let CS = root && root.CBZ && root.CBZ.crowds;
     const activeSeats=[], cheering=new Uint8Array(crowdCount), retired=new Uint8Array(crowdCount);
     const idleClips=["idle","waitEasy","talk","waitFolded","idle","waitHip"];
     const levels=new Float32Array(SECTORS);
     const resting=i=>crowd.stand[i] ? idleClips[(crowd.ph[i]*idleClips.length)|0] : "sit";
     let crowdG=null, crowdRow=null, exNow=0, cutT=0, since=9;
     let lastEvent=0, source=0, lastCode=-1;
+    /* THE STANDS AS PEOPLE (opts.alive: the racing page). Besides the cheering
+       above, by state.stands:
+         wave    a sector (0..32, fractional) the wave is passing, or -1
+         wreck   {s, x, z} something they are all looking at, or null
+         leave   seconds since the show was over, 0 while it is on
+       A fan who gets up STANDS: off the cushion, on the tread in front of it.
+       Leaving, he sidles along his row to the nearest aisle, climbs it to the
+       concourse and is gone; his seat is empty then. comeBack() fills the
+       place again for the next night. `what` says what each one is doing. */
+    const what = opts.alive ? new Uint8Array(crowdCount) : null;                     // 0 his own business, 1 cheer, 2 the wreck, 3 the wave, 4 on his way out, 5 gone
+    let sweepK = 0, aisleOf = null, leftN = 0;
+    const AF = {}, ASEC = {};
+    function getUp(i, r, on) {                                                          // off the cushion on to his feet, or back down
+      const C = CS.S, yaw = crowd.yaw[i], d = on && !crowd.stand[i] ? .34 : 0;
+      C.x[r] = crowd.x[i] + Math.sin(yaw) * d; C.z[r] = crowd.z[i] + Math.cos(yaw) * d; C.y[r] = crowd.y[i] - (d ? .475 : 0); C.yaw[r] = yaw;
+    }
+    function lively(dt, state) {
+      const st = state.stands, C = CS.S, N = activeSeats.length; if (!N) return true;
+      const leaving = st.leave > 0, wreck = st.wreck, wave = st.wave == null ? -1 : st.wave;
+      if (!leaving && wave < 0 && !wreck && !st.was) return false;
+      st.was = leaving || wave >= 0 || !!wreck;                                      // one more pass after it, to sit everybody down
+      let dirty = false;
+      if (leaving && !aisleOf) {
+        aisleOf = new Float32Array(crowdCount);
+        for (let i = 0; i < crowdCount; i++) { let b = 1e9; for (const a of aisles) { const d = core.ds(seatS[i], a); if (Math.abs(d) < Math.abs(b)) b = d; } aisleOf[i] = b; }
+      }
+      const slice = leaving ? Math.ceil(N / 14) : Math.ceil(N / 8), ws = wreck ? core.wrapS(wreck.s) / L * SECTORS : 0;
+      for (let q = 0; q < slice; q++) {
+        sweepK = (sweepK + 1) % N; const i = activeSeats[sweepK], r = crowdRow[i];
+        if (r < 0 || CS.life(r) !== CS.ALIVE || C.panicT[r] > 0) continue;
+        const ph = crowd.ph[i], h2 = (ph * 13.7 + .21) % 1, sec = crowd.sector[i];
+        if (leaving) {
+          // whoever is beaten to it waits for the row: the ones by the aisle go first
+          const da = aisleOf[i], t0 = 3 + Math.abs(da) * 1.1 + ((sec * .37 + ph * .25) % 1) * 34, t = st.leave - t0;
+          if (t <= 0) { if (what[i] === 2 || what[i] === 3) { what[i] = 0; getUp(i, r, false); crowdG.anim(r, resting(i), ph, .18 + ph * .13); dirty = true; } continue; }
+          if (what[i] === 5) continue;
+          const vr = .62, va = .85 + h2 * .25, rowT = Math.abs(da) / vr, dir = Math.sign(da) || 1;
+          let s = seatS[i], u = seatU[i], yaw, v;
+          if (t < rowT) { s = core.wrapS(s + dir * vr * t); v = vr; core.frame(s, AF); yaw = AF.yaw + (dir < 0 ? Math.PI : 0); }
+          else {
+            s = core.wrapS(s + da + ((ph * 7.3) % 1 - .5) * .7); u += va * (t - rowT) * .8; v = va * .8; core.frame(s, AF); yaw = Math.atan2(AF.nx, AF.nz);
+            if (u > STAND.uTop + 1.2) { what[i] = 5; leftN++; C.y[r] = -60; C.vx[r] = C.vz[r] = 0; dirty = true; continue; }
+          }
+          standSection(core, s, ASEC);
+          const y = u < STAND.uC0 ? ASEC.y0 + Math.max(0, Math.floor((u - STAND.U0) / TRD)) * RS : u < STAND.uC1 ? ASEC.yX : u < STAND.uTop ? ASEC.y2 + Math.floor((u - STAND.uC1) / TRD) * RS : ASEC.yConc;
+          core.toWorld(s, u, y, F);
+          C.x[r] = F.x; C.y[r] = F.y; C.z[r] = F.z; C.yaw[r] = yaw; C.vx[r] = Math.sin(yaw) * v; C.vz[r] = Math.cos(yaw) * v; if (C.posT && CG.time) C.posT[r] = CG.time();
+          if (what[i] !== 4) { what[i] = 4; cheering[i] = 0; crowdG.anim(r, "walk", ph, v * .74, false); }
+          dirty = true; continue;
+        }
+        let w = 0;
+        if (wave >= 0) { let d = wave - sec - ph * .35; if (d < -SECTORS / 2) d += SECTORS; if (d > SECTORS / 2) d -= SECTORS; if (d > 0 && d < 1.7 && h2 < .86) w = 3; }
+        if (!w && wreck) { const d = Math.min(Math.abs(sec - ws), SECTORS - Math.abs(sec - ws)); if (h2 < .93 - d * .035) w = 2; }
+        if (w === what[i]) continue;
+        what[i] = w; dirty = true; cheering[i] = w ? 1 : 0;
+        getUp(i, r, w > 0);
+        if (!w) crowdG.anim(r, resting(i), ph, .18 + ph * .13);
+        else if (w === 3) crowdG.anim(r, "cheer", ph, 1.1);
+        else {
+          C.yaw[r] = Math.atan2(wreck.x - crowd.x[i], wreck.z - crowd.z[i]);
+          crowdG.anim(r, ph < .3 ? "racePoint" : ph < .6 ? "raceHands" : ph < .8 ? "film" : "idle", ph, .25 + ph * .2);
+        }
+      }
+      if (dirty) crowdG.markDirty();
+      return leaving || wreck || wave >= 0 && (state.excite || 0) < .4;
+    }
+    function comeBack() {
+      if (!what || !crowdG) return;
+      for (const i of activeSeats) { const r = crowdRow[i]; if (r < 0) continue; if (what[i]) { getUp(i, r, false); CS.S.vx[r] = CS.S.vz[r] = 0; crowdG.anim(r, resting(i), crowd.ph[i], .18 + crowd.ph[i] * .13); } what[i] = 0; cheering[i] = 0; }
+      leftN = 0; crowdG.markDirty();
+    }
+    // the GPU crowd came after the bowl was built: dress everybody and let them in
+    function dress() {
+      CG = root.CBZ.crowdGPU; CS = root.CBZ.crowds; if (!CG || !CS) return false;
+      sportLooks.clear(); for (const [k, w] of kinds) sportLooks.set(k, CG.look(w));
+      for (let i = 0; i < crowdCount; i++) crowd.look[i] = sportLooks.get(kindOf[i]);
+      return true;
+    }
     function recut(dt,state) {
       if (!CS || !CG || !crowdCount) return;
       if (!crowdG) {
@@ -1370,7 +1472,7 @@
         crowdRow=new Int32Array(crowdCount).fill(-1);
         const seatOf=new Map();
         crowdG=CS.group({ name:"race",kind:"race",place:"the speedway",who:"race fans",
-          parent:group,mode:"city",cap:budget,maxDraw:700,
+          parent:group,mode:opts.mode || "city",cap:budget,maxDraw:700,
           aff:{id:"fans:speedway",name:"race fans"},
           onLife:r=>{
             const i=seatOf.get(r);
@@ -1401,6 +1503,7 @@
           }
         }
       }
+      if (opts.alive && state.stands && lively(dt, state)) return;
       // A pass, wreck or start is first seen in its own section, then by
       // the rest of the bowl. Follow a close duel around the bends.
       since+=dt; cutT-=dt;
@@ -1432,8 +1535,10 @@
         const rise=((ph*7.13+.37)%1)<levels[crowd.sector[i]]+support ? 1 : 0;
         if(rise===cheering[i])continue;
         cheering[i]=rise;
-        const fist=crowd.stand[i] && ph>.7;
-        const clip=rise ? (crowd.stand[i] ? (fist?"fist":"cheer") : "sitCheer") : resting(i);
+        const feet=what && rise && ph>.28;                                           // (opts.alive: most of them get up for it)
+        if(what){ what[i]=rise; getUp(i,r,!!feet); }
+        const fist=(crowd.stand[i] || feet) && ph>.7;
+        const clip=rise ? (crowd.stand[i] || feet ? (fist?"fist":"cheer") : "sitCheer") : resting(i);
         const rate=rise ? (fist?5:8)/(Math.PI*2)*(.84+.32*ph) : .18+ph*.13;
         crowdG.anim(r,clip,ph,rate); dirty=true;
       }
@@ -1545,7 +1650,7 @@
       exNow += (ex - exNow) * Math.min(1, (dt || 0) * 4);
       recut(dt||0,state);
       const fk = state.flag || "green";
-      if (fk !== flagKey) { flagKey = fk; if (T.flag) T.flag.offset.x = (FLAGS[fk] || 0) * 0.25; flagMesh.visible = fk in FLAGS; }
+      if (fk !== flagKey) { flagKey = fk; if (T.flag) T.flag.offset.x = (FLAGS[fk] || 0) * 0.25; flagMesh.visible = !opts.alive && fk in FLAGS; }
       flagMesh.rotation.y = flagYaw + Math.sin(t * 5.5) * 0.55;
       flagMesh.rotation.x = Math.sin(t * 11) * 0.12;
       if (!jumboManual && state.board?.rows?.length) {
@@ -1601,6 +1706,7 @@
 
     return {
       group, surroundings, update, setLights, setPylon, setJumbo, dispose, anchors,
+      flagstand: FLAGSTAND.at, flagTexture: T.flag, dress, comeBack, sectors: SECTORS, crowdLeft: () => leftN,
       crowdSpots: { x: crowd.x, z: crowd.z },
       /* the seats, for a host that promotes the fans near you to full rigs
          (city/island_speedway.js): seat i in core space, its row in the one
@@ -1862,8 +1968,8 @@
         if (b === SP.tunnel.bay) continue;
         const f = LFs(PIT.boxS(b), G.uB - HAULER.gap), tc = V(TEAM[b % TEAM.length]);
         f.box(0, -HAULER.TL / 2, HAULER.Y0, 2 * HAULER.TW, HAULER.TL, HAULER.Y1 - HAULER.Y0, tc, V(PAINT.haulerRoof));
-        f.box(0, -18.55, 1.15, 2.44, 4.3, 2.4, tc);
-        f.box(0, -21.55, 1.0, 1.7, 1.7, 1.15, tc);
+        f.box(0, -7.6, 0.42, 2.5, 7.4, HAULER.Y0 - 0.42, tc);
+        f.box(0, -17.95, 1.15, 2.4, 2.4, 2.85, tc); f.box(0, -19.75, 1.15, 2.4, 1.3, 1.85, tc); f.box(0, -21.45, 0.55, 1.9, 1.9, 1.4, tc);
       }
       // the scoring pylon: plinth, frame, the screen cabinet, the crown and its red cap
       { const f = LFs(PIT.boxS(SP.tunnel.bay), G.uB - PYLON_BACK);

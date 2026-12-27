@@ -734,6 +734,7 @@
     }
     if(level>=5)for(const b of legacy)if(/^lm:island_military\.js/.test(b.bootKey))add("fort",b.fn);
     if(level>=5&&F.farBases)add("far bases",F.farBases);                                               // (both forts as one sees them from afar: far_bases.js)
+    if(level>=5&&F.goldStand)add("houses with no name",F.goldStand);                                  // (one in every country: goldhouse.js)
     if(level>=5&&F.fortAdarBuild)add("fort adar",F.fortAdarBuild);                                    // (the other army's: fort_adar.js)
     if(level>=5)reuse(["strategic.js","militants.js"]);                    // (militants.js: the camps on F.reserved's camp plots)
     if(level>=6)for(const b of legacy)if(/^lm:govcomplex\.js/.test(b.bootKey))add("government",b.fn);

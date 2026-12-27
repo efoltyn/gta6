@@ -743,6 +743,7 @@
       if (opts.brass !== false && !mine) ejectFor(from, _rdDir, sp);
     }
     if (len < 0.05) return null;
+    if (!mine && CBZ.ggRounds && CBZ.game && CBZ.game.mode === "gungame") CBZ.ggRounds.bot(from, to, opts);
     const r = RD[rdHead]; rdHead = (rdHead + 1) % RD_CAP;
     if (!r.on) rdLive++;
     r.on = true; r.ox = from.x; r.oy = from.y; r.oz = from.z;
@@ -1786,7 +1787,7 @@
   function isHoleTarget(o, isCar) {
     if (!o || !o.isMesh || !o.visible || o.isSkinnedMesh || o.isInstancedMesh || o._bulletHole) return false;
     if (o.name === "screen-crack") return false;
-    if (isCar && (o.name === "cabin_room" || o.name === "cabin_screens" || o.name === "cabin_steer")) return false;
+    if (isCar && (o.name === "cabin_room" || o.name === "cabin_lite" || o.name === "cabin_screens" || o.name === "cabin_steer")) return false;
     const u = o.userData;
     if (u && (u.occupant || u.goreDecal || u.decal || u.noHit || u.fx || u.transient || u.charRig || u.pilot || u.roadPaint)) return false;
     const mat = o.material;

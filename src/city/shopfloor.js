@@ -580,7 +580,7 @@
       // the safe, in the back corner opposite the door, its door to the partition
       const IV = CBZ.islandVenue;
       if (IV && IV.safe) {
-        try { out.safe = IV.safe(P0.b, { k: 0, lx: left ? P0.x1 - 0.62 : P0.x0 + 0.62, lz: P0.z1 - 0.5, yaw: Math.PI, grade: o.safeGrade || "floor", of: o.safeOf, name: o.safeName || "safe" }); }
+        try { out.safe = IV.safe(P0.b, { k: 0, lx: left ? P0.x1 - 0.62 : P0.x0 + 0.62, lz: P0.z1 - 0.5, yaw: Math.PI, grade: o.safeGrade || "floor", of: o.safeOf, stones: o.safeStones, name: o.safeName || "safe" }); }
         catch (e) { console.error("[shop safe]", e); }
       }
       // steel shelving along the back wall, loaded with what a back room holds
@@ -666,7 +666,7 @@
       finish: function () { if (J) J.finish(); },
       drop: function () { if (J) J.drop(); try { it.return(); } catch (e) {} S.making = null; if (S.cols) S.cols.length = 0; },
     };
-    if (!now && CBZ.inPieces) J = CBZ.inPieces(it, { name: "shop", ms: function () { const l = CBZ.stepLoad ? CBZ.stepLoad() : 0; return S.off < 7 ? 6 : l > 1 ? 1.2 : l ? 2 : 3.5; } });
+    if (!now && CBZ.inPieces) J = CBZ.inPieces(it, { name: "shop", near: true, ms: function () { const l = CBZ.stepLoad ? CBZ.stepLoad() : 0; return S.off < 7 ? 6 : l > 1 ? 1.2 : l ? 2 : 3.5; } });
     else while (!it.next().done) { /* at once */ }
   }
   function wall(S, c) {

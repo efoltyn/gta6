@@ -398,6 +398,8 @@ function vehPutOnField(u, man, k, lee) {
 }
 // lee (optional, a unit vector): get out on the side away from the fire
 function vehDismount(u, lee) {
+  const M = CBZ.npcwar.machines;
+  if (M && M.dismount(u)) return [];                 // down the ramp, a man at a time (hulls.js)
   let k = 0;
   const out = [];
   for (let s = 0; s < u.seats.length; s++) {
@@ -431,6 +433,12 @@ function vehRopeOne(u, k) {
   return null;
 }
 // the hull is lost: whoever lives climbs out and fights on foot
+function vehBlacken(u, k) {
+  if (u.group) u.group.traverse(function (o) {
+    if (!o.isMesh || !o.material || !o.material.color || Array.isArray(o.material)) return;
+    o.material = o.material.clone(); o.material.color.multiplyScalar(k);
+  });
+}
 function vehBailOut(u, catastrophic) {
   let k = 0;
   for (let s = 0; s < u.seats.length; s++) {
@@ -517,6 +525,7 @@ function thinkVehicle(u) {
   // a hull in a column: the crew picks its marks, the convoy drives it and
   // decides when its men get out (systems/convoy.js, src/battle/convoyhost.js)
   if (u.cv) return;
+  if (!u.air && CBZ.npcwar.machines && CBZ.npcwar.machines.orders(u)) return;      // the ramp is down, or it is on fire (hulls.js)
   const com = objectiveOf(u);
   const S = u.def.stats || {};
   // carried infantry gets out at the vehicle's dismount range
@@ -601,11 +610,15 @@ function thinkVehicle(u) {
 const _kn = [];
 /* WHAT THE GUN SEES. The commander's eye is half a metre over the barrel, and a sight line is let off 35 cm of
    ground: between the two a crew "saw" a man kneeling behind a crest, stood where it was and put two thousand
-   rounds into the sand in front of him. If the barrel has no way to him it has no line: it moves (below). */
+   rounds into the sand in front of him. If the barrel has no way to him it has no line: it moves (below).
+   A hull too, where the round is flown and not rolled for (gunnery.js): the top of it over the crest, and no
+   wreck in between. */
 function gunLine(u, t) {
-  if (u.air || t.air || t.vehicle || t.beast || !HOST.terrainLos || vehIndirect(u)) return true;
-  const ax = u.pos.x, ay = u.pos.y + (u.eyeH || 2) * 0.85, az = u.pos.z, by = t.pos.y + (t.headY || 1.6), dx = t.pos.x - ax, dz = t.pos.z - az, d = Math.hypot(dx, dz), n = Math.ceil(d / 2.5);
-  for (let i = 1; i < n; i++) { const k = i / n; if (k * d < u.vlen + 1 || d - k * d < 1.5) continue; if (HOST.groundAt(ax + dx * k, az + dz * k) > ay + (by - ay) * k) return false; }
+  if (u.air || t.air || t.beast || vehIndirect(u)) return true;
+  const hull = t.vehicle; if (hull && (!CBZ.npcwar.machines || HOST.segmentBlocked(u.pos.x, u.pos.y + (u.eyeH || 2) * 0.85, u.pos.z, t.pos.x, t.pos.y + (t.vheight || 2.4) * 0.8, t.pos.z))) return !CBZ.npcwar.machines;
+  if (!HOST.terrainLos) return true;
+  const ax = u.pos.x, ay = u.pos.y + (u.eyeH || 2) * 0.85, az = u.pos.z, by = t.pos.y + (hull ? (t.vheight || 2.4) * 0.86 : t.headY || 1.6), dx = t.pos.x - ax, dz = t.pos.z - az, d = Math.hypot(dx, dz), n = Math.ceil(d / 2.5);
+  for (let i = 1; i < n; i++) { const k = i / n; if (k * d < u.vlen + 1 || d - k * d < (hull ? 3 : 1.5)) continue; if (HOST.groundAt(ax + dx * k, az + dz * k) > ay + (by - ay) * k) return false; }
   return true;
 }
 function vehKeepOut(u, S) {
@@ -724,7 +737,7 @@ function vehicleCanTarget(m, o) {
 
 /* ------------------------------------------------------------- driving */
 function vehDriveTo(u, sdt, halt) {
-  const D = CBZ.vehicleDrive, def = u.def, S = def.stats || {};
+  const D = CBZ.vehicleDrive, def = u.def;
   // (round what stands between: mass.js hullWay)
   const go = !halt && !u.backUp && !u.cv && MASS.on && MASS.hullWay ? MASS.hullWay(u) || u.target : u.target;
   const dx = go.x - u.pos.x, dz = go.z - u.pos.z, d = Math.hypot(dx, dz);
@@ -770,7 +783,8 @@ function mateAhead(u, thr) {
 }
 /* WHAT TWENTY TONNES GO OVER: the kilograms it takes, by the kind of thing (arenas/dress.js). A
    Bradley stood for a whole battle in front of a field wall of loose stones. Not a hedge on
-   its bank, not a tree, not a wreck: those it drives round (mass.js hullWay). */
+   its bank, not a tree: those it drives round (mass.js hullWay), and a wreck it goes round or
+   pushes out of its way (wrecks.js). */
 const VEH_OVER = { drywall: 11000, sandbags: 9000, bale: 3000, log: 15000, jersey: 24000 };
 function vehBreak(u) {
   if (u.air || (u._breakT || 0) > simT || typeof CBZ.battleCover === "undefined" || !CBZ.battleCover.destroy) return false;
@@ -790,12 +804,15 @@ function vehMove(u, sdt, ctrl) {
   const spec = { speed: S.speed, reverse: S.reverse, accel: S.accel, turn: S.turn, width: S.width,
     wheelbase: S.wheelbase, maxSteer: S.maxSteer, grip: S.grip, mobilityKill: u.vs.mobility };
   if (vehCrewN(u) === 0) { ctrl.throttle = 0; ctrl.steer = 0; }
+  const wx = CBZ.npcwar.sky && CBZ.npcwar.sky.going && CBZ.npcwar.sky.going(u, ctrl, sdt);      // mud, snow, a dust storm (conditions.js)
+  if (wx) { spec.speed *= wx.v; spec.reverse = (spec.reverse || spec.speed * 0.4) * wx.v; spec.accel = (spec.accel || 3) * wx.a; if (def.drive !== "tracked") spec.grip = (spec.grip || 0.8) * wx.g; }
   if (u.force && !u.air && (ctrl.throttle || Math.abs(u.ds.v) > 0.3) && mateAhead(u, ctrl.throttle)) { ctrl.throttle = 0; ctrl.brake = 1; }
   if (def.drive === "tracked") D.tracked(u.ds, spec, ctrl, sdt); else D.wheeled(u.ds, spec, ctrl, sdt);
   u.h = D.wrap(u.h + u.ds.w * sdt);
-  const ox = u.pos.x, oz = u.pos.z;
+  const ox = u.pos.x, oz = u.pos.z, MW = CBZ.npcwar.machines, wk = MW && MW.open ? MW.open(u, ctrl.throttle) : null;      // (its nose on a wreck it can shift: wrecks.js)
   u.pos.x += Math.sin(u.h) * u.ds.v * sdt;
   u.pos.z += Math.cos(u.h) * u.ds.v * sdt;
+  if (wk) MW.push(u, wk, sdt);
   HOST.resolveCircle(u.pos, u.rad, u.pos.y, 2.4);
   // THE WHOLE HULL IS SOLID, not a circle the width of it at its middle: the
   // nose and the tail (circles of the half-width at each end) meet a wall
@@ -830,6 +847,7 @@ function vehMove(u, sdt, ctrl) {
   u.speed = Math.abs(u.ds.v);
   D.pose(u.ds, HOST.groundAt, u.pos.x, u.pos.z, u.h, u.vlen * 2, u.vwid * 2, sdt);
   u.pos.y = u.ds.y;
+  if (u._sink) { u.pos.y -= u._sink; if (!u._bog) u._sink = Math.max(0, u._sink - sdt * 0.12); }      // (down to the axles)
   u.group.rotation.set(-u.ds.pitch, u.h, -u.ds.roll);
   u.yaw = u.h + u.tur.yaw;
   u.heading = u.h;
@@ -947,7 +965,7 @@ function vehFight(u, sdt) {
   if (tr) {
     const el = Math.atan2(dy, dist);
     if (u.rig && u.rig.aimTurret) {
-      u.rig.aimTurret(rel, el, sdt);
+      u.rig.aimTurret(rel, el, u.blind ? sdt * 0.4 : sdt);
       if (u.rig.turret) u.tur.yaw = u.rig.turret.rotation.y;
       u.tur.elev = el;
     } else {
@@ -1160,6 +1178,7 @@ function vehFireMG(u, w, t, dist) {
 function vehFireKE(u, w, t, dist) {
   const from = vehicleMuzzle(u, _muz);
   vehFx(u, from);
+  if (CBZ.npcwar.machines && CBZ.npcwar.machines.ke(u, w, t, dist, from)) return;      // NPC War flies it (gunnery.js); the city still rolls for it
   let p = Math.max(0.25, Math.min(0.95, 0.96 - dist / 3200));
   if (u.speed > 1.5) p *= u.def.drive === "tracked" ? 0.85 : 0.6;
   if (w.kind === "autocannon") p *= 0.75;
@@ -1183,12 +1202,12 @@ function vehFireKE(u, w, t, dist) {
    sabot round throws its petals a few metres out of the muzzle; a tank
    gun's blast lifts the ground's dust round the hull. The flash itself is
    the rig's (vehFx). */
-function gunShot(u, w, from, to, t) {
+function gunShot(u, w, from, to, t, flown) {
   const MT = CBZ.munitionTable, row = MT && w && w.mun ? MT.get(w.mun) : null;
   const cannon = w && w.kind === "cannon";
   const cal = row && row.cal > 0 ? row.cal : cannon ? 120 : 25;
   const v = row && row.v > 0 ? row.v : (w && w.speed) || 1400;
-  if (CBZ.tracer) {
+  if (CBZ.tracer && !flown) {
     // a machine gun's belt is one tracer in five, and its mount has no rig flash
     const mg = w && w.kind === "mg";
     try { CBZ.tracer(from, to, { shooter: u, targetActor: t, muzzle: mg, muzzleScale: 1.6, brass: false, mm: mg ? undefined : cal, v: mg ? undefined : v,
@@ -1338,6 +1357,7 @@ function stepVehShots(u, sdt) {
     const s = u.shots[k], w = s.w, t = s.tgt;
     CBZ.killReplay?.sample(s, s.fx ? s.vp : s.pos, "Missile");
     s.t += sdt;
+    if (CBZ.npcwar.veil) CBZ.npcwar.veil.guide(s, sdt);
     const tx = t.pos.x, ty = t.pos.y + (t.aimY || 1), tz = t.pos.z;
     const dx = tx - s.pos.x, dy = ty - s.pos.y, dz = tz - s.pos.z, d = Math.hypot(dx, dy, dz) || 1;
     // off the rail at a walk, up to speed on its motor in a second and a bit
@@ -1361,7 +1381,7 @@ function stepVehShots(u, sdt) {
       // a proximity fuze bursts beside the mark; a contact round hits it or
       // (the seeker lost it in the last metres) lands a few metres off
       const prox = !!(f && f.fuze === "prox");
-      const hit = !prox && lcg() < (t.air ? 0.85 : 0.92);
+      const hit = !prox && !t.lost && lcg() < (t.air ? 0.85 : 0.92);
       let bx = tx, by = ty, bz = tz;
       if (!hit) {
         const a = lcg() * 6.283, r = prox ? 1 + lcg() * 5 : 2 + lcg() * 6;
@@ -1513,7 +1533,6 @@ function heliReady(u) {
 function stepRotor(u, sdt) {
   const D = CBZ.vehicleDrive, S = u.def.stats || {};
   const H = u.heli || (u.heli = { ph: "transit", bp: null, t: 0, win: 0, shift: 0, refX: 0, refZ: 0, fired0: 0 });
-  const enemy = u.team === "red" ? "blue" : "red";
   const nap = S.nap || 10, climb = S.climb || 8;
   const t = u.tgt && !u.tgt.dead && !u.tgt.fled ? u.tgt : null;
   const ref = t ? t.pos : objectiveOf(u);
@@ -1791,7 +1810,8 @@ function hurtVehicle(u, dmg, imp) {
   // a flown round says where it struck (imp.at): armour by place, and the rig
   // and the spall line are told the hull point (res.hx/hy/hz)
   const hp = imp.at ? vehHullPoint(u, imp.at, _vHp) : null;
-  const res = D.resolve(u.vs, vehArmourAt(u, hp), zn, th, dmg, lcg);
+  const M = CBZ.npcwar.machines;                    // what it broke, by where it went in (hulls.js; Gang City has none)
+  const res = M ? M.resolve(u, vehArmourAt(u, hp), zn, th, dmg, hp, fx, fz, by) : D.resolve(u.vs, vehArmourAt(u, hp), zn, th, dmg, lcg);
   if (hp) { res.hx = hp[0]; res.hy = hp[1]; res.hz = hp[2]; }
   u.hp = Math.max(0, u.vs.hp);
   u.lastHit = res;
@@ -1978,6 +1998,7 @@ function vehHitFx(u, res, th, zn, fx, fz) {
   if (!th || th.cls === "small" || th.cls === "teeth" || !u.group || !CBZ.camera) return;
   if (camDist2(u.pos) > 260 * 260) return;
   const p = hullHitPoint(u, fx, fz, zn === "top");
+  if (res.seen) { const q = CBZ.npcwar.machines.world(u, res.hx, res.hy, res.hz); p.x = q.x; p.y = q.y; p.z = q.z; }
   if (CBZ.bulletImpact) { try { CBZ.bulletImpact(p, _hn, { kind: "spark", power: res.pen ? 2.4 : 1.7 }); } catch (e) {} }
   const D = CBZ.debris;
   if (!D || !D.wreckage) return;
@@ -2029,26 +2050,24 @@ function vehKillFx(u, catastrophic, at) {
 function vehicleWrecked(u, imp) {
   if (u.drone) { droneKilled(u, imp); return; }        // it falls and crashes (src/battle/drones.js)
   u.dieT = 0;
-  const catastrophic = !!(u.vs.wreck && u.vs.burning) || (u.vs.hp < -u.maxHp * 0.3);
-  if (!u.air) vehKillFx(u, catastrophic);
-  vehBailOut(u, catastrophic && !u._abandoned);
-  u.burnT = u.vs.burning || catastrophic ? 40 + lcg() * 40 : 0;
+  let catastrophic = !!(u.vs.wreck && u.vs.burning) || (u.vs.hp < -u.maxHp * 0.3);
+  const M = CBZ.npcwar.machines;
+  if (M && u.air) { if (M.airLost(u, imp)) { u.crashed = false; if (u.you) u.you = false; return; } }      // it still has a way down (airloss.js)
+  else if (M) {                                      // the crew by its hatches, the fire, and later the ammunition (hulls.js)
+    vehKillFx(u, false); M.lost(u, imp, catastrophic); catastrophic = u.goes = !!u.goes;
+  } else {
+    if (!u.air) vehKillFx(u, catastrophic);
+    vehBailOut(u, catastrophic && !u._abandoned);
+    u.burnT = u.vs.burning || catastrophic ? 40 + lcg() * 40 : 0;
+  }
   if (u.you) { u.you = false; }
   if (u.air) { u.fallV = 0; u.crashed = false; }
-  // blacken it
-  if (u.group && !u._black) {
-    u._black = true;
-    u.group.traverse(function (o) {
-      if (!o.isMesh || !o.material || !o.material.color) return;
-      if (Array.isArray(o.material)) return;
-      o.material = o.material.clone();
-      o.material.color.multiplyScalar(catastrophic ? 0.28 : 0.55);
-    });
-  }
+  if (u.group && !u._black) { u._black = true; vehBlacken(u, catastrophic ? 0.28 : 0.55); }
   if (catastrophic && CBZ.muzzleFlash) { try { CBZ.muzzleFlash(u.pos, { scale: 9, life: 0.4, color: 0xffb060 }); } catch (e) {} }
 }
 function stepWreck(u, sdt) {
-  if (u.air && !u.crashed) {
+  if (u.fall) { if (u.crashed) CBZ.npcwar.machines.airRest(u, sdt); else CBZ.npcwar.machines.airFall(u, sdt); }      // (airloss.js; Gang City's fall as below)
+  else if (u.air && !u.crashed) {
     // an aircraft that dies falls
     u.fallV = (u.fallV || 0) + 9.81 * sdt;
     u.pos.y -= u.fallV * sdt;
@@ -2184,7 +2203,7 @@ function vehAnimate(u, sdt) {
   u._animAcc = 0;
   const c = u.actx, gy = HOST.groundAt(u.pos.x, u.pos.z);
   c.t = simT; c.dt = dt;
-  c.dead = !!u.dead; c.wreck = !!u.vs.wreck; c.burning = !!(u.vs.burning || u.burnT > 0);
+  c.dead = !!u.dead && !u.gliding; c.wreck = !!u.vs.wreck; c.burning = !!(u.vs.burning || u.burnT > 0);
   c.agl = u.pos.y - gy; c.speed = u.ds.v; c.vy = u.ds.vy || 0; c.yawRate = u.ds.w || 0;
   c.steer = u.ds.steer || 0; c.throttle = u.ds.throttle || 0; c.gamma = u.ds.gamma || 0;
   c.target = u.tgt && !u.tgt.dead ? u.tgt : null; c.phase = u.airPhase || "";
@@ -2387,6 +2406,8 @@ function stepYouVehicle(u, sdt) {
   const shot = vehShotOf(u, W, null);
   const from = vehicleMuzzle(u, _muz);
   _v.set(from.x + fxw * 300, HOST.groundAt(from.x + fxw * 300, from.z + fzw * 300), from.z + fzw * 300);
+  const M = CBZ.npcwar.machines;
+  if (M && (W.w.kind === "cannon" || W.w.kind === "autocannon")) { vehFx(u, from); M.loose(u, W.w, from, fxw, fzw, tr ? (YOU.pitch - 0.24) * -0.8 : 0); u.actx.firing = shot; u._firing = null; return; }
   gunShot(u, W.w, from, _v, null);
   vehFx(u, from);
   u.actx.firing = shot; u._firing = null;

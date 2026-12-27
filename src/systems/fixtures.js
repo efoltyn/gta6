@@ -172,6 +172,7 @@
        rec.face     true = a lit surface only: driven, never priced as light
        rec.mat      the material itself, when there is no one mesh to name
        rec.ei       emissiveIntensity while lit (default: rides the level)
+       rec.sick     optional fn -> 0..1, a fitting that is failing
        rec.tint     an unlit (Basic) surface: its colour is scaled by the level */
     function register(rec) {
       if (!rec) return null;
@@ -191,6 +192,7 @@
       if (L.darkOnly) v *= dark;                     // a dusk fitting by day is off
       if (rec.on && !rec.on()) v = 0;
       if (rec.powered === false) v = 0;
+      if (rec.sick && v > 0) v *= rec.sick();         // a tube on its way out: 0..1 this frame
       rec.level = v;
       const m = rec.mat || (rec.mesh && rec.mesh.material);
       if (!m) return;

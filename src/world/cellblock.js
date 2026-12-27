@@ -31,10 +31,11 @@
        north row's depth, so the north row cannot be continuous. The middle
        of the north wall is the wing's OFFICER POST, open to the floor, and
        the patrol walks into it and turns around.
-     · escape_routes.js:96 floor-hatches the "Cell Utility Crawl" at
-       (-12.2,-39.6). That is inside the player's cell — deliberately kept
-       there: a physical route out of your own floor is worth more than any
-       marker (CLAUDE.md LAW 1).
+     · the player's cell backs on the north wall, and the foot of that wall
+       under his window (CBZ.cellBackHole, below) is seven old blocks over a
+       rubble core: systems/prisonwork.js lays them, and he can take them
+       out. That is the way out of this cell; it used to be a hatch in its
+       floor (the "Cell Utility Crawl").
      · escape_routes.js:119 hatches the "Ceiling Service Hatch" at
        (11.6,-36.4) — the side rows start at z = -34.84, so that hatch sits
        in the CROSS-AISLE, never behind a door.
@@ -53,7 +54,7 @@
        lane over this file's own colliders and is pinned at 0.
 
    ------------------------------------------------------------------
-   EVERY MAN HAS A BED (PRISON_CELL_ROWS_V3).
+   EVERY MAN HAS A BED.
 
    OWNER, 2026-08-15 (verbatim): "Scale the number of cells so every single
    NPC has a bed."
@@ -100,7 +101,7 @@
    run rather than from this comment: CBZ.SPAWN (-11,-39) still on A-1's
    centre-line 1.0 m north of its own door with spawnBlocked 0, the
    ventilation crawl (-14.2,-31) and the officer-post waypoint (0,-39) still
-   outside every cell, the utility crawl (-12.2,-39.6) still inside A-1, the
+   outside every cell, the
    ceiling hatch (11.6,-36.4) still in the cross-aisle, doorGapBlocked and
    spineBlocked still 0.
 
@@ -108,10 +109,6 @@
    lamps are inside row E now, so they become four gallery lamps at |x| = 9.9.
    (The two day tables were the other one — they were shuffled 6.6 -> 2.6 by
    the same collision and are now deleted outright; section 7 says why.)
-
-   REVERT: CBZ.CONFIG.PRISON_CELL_ROWS_V3 = false (or ?cfg_PRISON_CELL_ROWS_V3=0)
-   restores the 13-cell wing exactly — D and E are not built, B-5 is not
-   appended, and the lamps go back to 7.5.
 
    DRAW-CALL BUDGET. Partitions carry colliders + LOS refs, so core/batch.js
    spares them (~20 draw calls, unavoidable — they are walls). Everything
@@ -178,13 +175,6 @@
 (function () {
   "use strict";
   const CBZ = window.CBZ;
-  // This file's CONFIG defaults are published at parse: other files read
-  // them before (or without) the prison ever being built.
-  if (CBZ.CONFIG.PRISON_BUNK_PERCH == null) CBZ.CONFIG.PRISON_BUNK_PERCH = true;
-  if (CBZ.CONFIG.PRISON_BUNK_HEADROOM == null) CBZ.CONFIG.PRISON_BUNK_HEADROOM = true;
-  if (CBZ.CONFIG.PRISON_ADMIN_WING == null) CBZ.CONFIG.PRISON_ADMIN_WING = true;
-  if (CBZ.CONFIG.PRISON_PROP_HONESTY_V1 == null) CBZ.CONFIG.PRISON_PROP_HONESTY_V1 = true;
-  if (CBZ.CONFIG.PRISON_REAL_PROPS == null) CBZ.CONFIG.PRISON_REAL_PROPS = true;
   // Built when the prison is first needed, as if at this script's parse
   // point (core/prisonlazy.js). Body left at its old indent.
   CBZ.definePrison("world/cellblock.js", function () {
@@ -210,7 +200,6 @@
   }
   const { WALL } = COL;
   const WH = DIM.WH;
-  const CFG = (CBZ.CONFIG = CBZ.CONFIG || {});
   const root = CBZ.prisonRoot || CBZ.scene;
 
   // The two halves of "a man sits ON his bunk": where his hips go (the pose,
@@ -245,7 +234,7 @@
      escape game. The flag is declared with the same idempotent `== null`
      idiom world/southblock.js documents, so whichever of the two files
      parses first sets it and the other no-ops. */
-  const SG = CFG.PRISON_ADMIN_WING !== false ? { x0: -4.2, x1: -2.2, z: -44, h: 2.6, t: 1 } : null;
+  const SG = { x0: -4.2, x1: -2.2, z: -44, h: 2.6, t: 1 };
   CBZ.cellblockStaffGap = SG;
   /* THE CELL WINDOWS ARE HOLES IN THIS WALL (2026-11-22). Owner: "the
      window in the jail cell should actually see outside". Each north-row
@@ -275,54 +264,37 @@
       if (hx - half < a || hx + half > b) continue;
       piece(at, hx - half, 0, WH);                               // the pier
       let y = 0;
-      for (const bd of bands) { piece(hx - half, hx + half, y, bd[0]); y = bd[1]; }
+      for (const bd of bands) {
+        // YOUR cell's wall under its window is left open for the seven old
+        // blocks and the rubble behind them that systems/prisonwork.js lays
+        // in it, takes out one at a time and puts back
+        if (i === 0 && y === 0 && CBZ.CONFIG.PRISON_WALL_DIG !== false) {
+          const D = CBZ.cellBackHole = { x0: hx - 0.2, x1: hx + 0.6, y0: 0, y1: 0.60, z0: -44.5, z1: -43.5, floor: 0 };
+          piece(hx - half, D.x0, 0, bd[0]); piece(D.x1, hx + half, 0, bd[0]); piece(D.x0, D.x1, D.y1, bd[0]);
+        } else piece(hx - half, hx + half, y, bd[0]);
+        y = bd[1];
+      }
       piece(hx - half, hx + half, y, WH);                        // over the upper window
       at = hx + half;
     }
     piece(at, b, 0, WH);
   }
-  if (!SG) {
-    northRun(-16, 16);                                                           // north, windows only
-  } else {
-    northRun(-16, SG.x0);                                                        // west of the gap
-    northRun(SG.x1, 16);                                                         // east of the gap
-    // the door HEAD: wall above the opening. Never solid — a full-height AABB
-    // here would seal the doorway for every body in the game (systems/
-    // actorcollide.js clamps NPCs with no vertical span, so a y-gated collider
-    // still reads full height to them). It blocks LOS, which is all a lintel owes.
-    addBox((SG.x0 + SG.x1) / 2, (SG.h + WH) / 2, -44, SG.x1 - SG.x0, WH - SG.h, 1, WALL, { cast: false, blockLOS: true });
-  }
+  northRun(-16, SG.x0);                                                        // west of the gap
+  northRun(SG.x1, 16);                                                         // east of the gap
+  // the door HEAD: wall above the opening. Never solid — a full-height AABB
+  // here would seal the doorway for every body in the game (systems/
+  // actorcollide.js clamps NPCs with no vertical span, so a y-gated collider
+  // still reads full height to them). It blocks LOS, which is all a lintel owes.
+  addBox((SG.x0 + SG.x1) / 2, (SG.h + WH) / 2, -44, SG.x1 - SG.x0, WH - SG.h, 1, WALL, { cast: false, blockLOS: true });
   addBox(-16, WH / 2, -26, 1, WH, 36, WALL, { solid: true, blockLOS: true });  // west
   addBox(16, WH / 2, -26, 1, WH, 36, WALL, { solid: true, blockLOS: true });   // east
   addBox(-9.5, WH / 2, -8, 13, WH, 1, WALL, { solid: true, blockLOS: true });  // south-left  (door gap x[-3,3])
   addBox(9.5, WH / 2, -8, 13, WH, 1, WALL, { solid: true, blockLOS: true });   // south-right
 
-  /* ==========================================================
-     PRISON_PROP_HONESTY_V1 — THE ONE-LINE REVERT FOR THE 2026-08-15 PROP PASS.
-
-     OWNER: "there's chairs and tables that are real, but then there's … rooms
-     that have, like, random blocks, just very stupid stuff. I don't like
-     stupid details. Just leave an empty room if you want, or find a way to
-     make it used."
-
-     The rule this flag turns on: EVERY PROP IS EITHER USABLE OR IT GOES.
-     Usable means at least one of — a collider (you are stopped by it or take
-     cover behind it), a propuse seat or bed anchor, it holds a placed item,
-     it is a door/lock/breach target, or it is a light fitting. Deck paint and
-     signage (~2-5 cm surface graphics) are NOT props and are untouched.
-
-     Declared HERE because this file parses first of the four that read it
-     (index.html:499, then gunroom 568, adminwing 599, prisonwings 614), using
-     the idempotent `== null` idiom world/southblock.js documents. Set it false
-     and all four fall back to the geometry and the physics they shipped with.
-
-     Ratchets it must not move: CBZ.cellblockAudit().spawnBlocked 0,
-     doorGapBlocked 0, spineBlocked 0; tools/prison-doors-check.mjs 24/24;
-     tools/prison-beds-check.mjs sleepGap <= 0 and bunkStanders 0.
-     Measured by tools/visual-presets/prison-wing-props.mjs.
-     ========================================================== */
-  const HONEST = CFG.PRISON_PROP_HONESTY_V1 !== false;
-
+  /* EVERY PROP IS EITHER USABLE OR IT GOES (owner: "random blocks, just very
+     stupid stuff. Just leave an empty room if you want, or find a way to make
+     it used"). Usable: it stops a body, it is a seat or a bed, it holds a
+     placed item, it is a door or a lock, or it is a light. */
   /* ==========================================================
      1. DIMENSIONS. Every length below is derived from the shell's own
         inner faces, so moving a shell wall moves the wing with it.
@@ -379,7 +351,7 @@
   const C_DARK = 0x3c424d;
 
   /* ==========================================================
-     EVERY PROP IS INTERACTABLE OR LOAD-BEARING (PRISON_REAL_PROPS).
+     EVERY PROP IS INTERACTABLE OR LOAD-BEARING.
 
      OWNER: "there's fake props." world/_template.js states the law and this
      wing was breaking it in the one place it matters most: the BUNK IN YOUR OWN
@@ -400,7 +372,6 @@
      wave (games/jail.js's CBZ.prisonPropAudit merges it).
      ========================================================== */
   const PP = (CBZ._prisonProps = CBZ._prisonProps || { props: 0, seats: 0, beds: 0, plain: 0 });
-  function propsOn() { return CFG.PRISON_REAL_PROPS !== false; }
 
   /* ---- LOAD ORDER WAS EATING ALL OF IT (measured 2026-08-11) ------------
      A live escape run read `CBZ._prisonProps = {props:21, seats:0, beds:0,
@@ -421,7 +392,7 @@
   let fitFlushed = false;
   function flushFittings() {
     if (!pendFit.length) return 0;
-    const okB = propsOn() && !!CBZ.propRegisterBed, okS = propsOn() && !!CBZ.propRegisterSeat;
+    const okB = !!CBZ.propRegisterBed, okS = !!CBZ.propRegisterSeat;
     let n = 0;
     for (let i = 0; i < pendFit.length; i++) {
       const j = pendFit[i];
@@ -513,10 +484,8 @@
      Pass it to every solid this file places that is SHORTER THAN A WALL.
      Structure (partitions, the shell, the grille) keeps its full-height
      collider: those boxes ARE their own height, and writing the band by hand
-     there would just be a second, driftable copy of CH. `on` carries the
-     caller's own solid gate through (the duty chair is solid only under
-     HONEST) so a flag-gated prop does not need a second spelling. */
-  function solidTo(y, hgt, on) { return { solid: on == null ? true : on, y0: 0, y1: y + hgt / 2 }; }
+     there would just be a second, driftable copy of CH. */
+  function solidTo(y, hgt) { return { solid: true, y0: 0, y1: y + hgt / 2 }; }
 
   // Every collider this file pushes, kept so CBZ.cellblockAudit() can judge
   // OUR work and never blame world/door.js or the yard for a blocked lane.
@@ -920,6 +889,9 @@
     }
     faceBox(leaf, lc, fpT, FPY + FPH / 2 - 0.02, 0.07, 0.10, 0.02, 0.016);              // slide bolt
     faceBox(leaf, lc, fpT + 0.06, FPY + FPH / 2 - 0.02, 0.085, 0.02, 0.04, 0.02);       // its knob
+    // the KEEPER the device's bolt drops into (buildBolts): two ears on the
+    // head of the lock stile, a finger's width apart
+    for (const s of [-1, 1]) faceBox(leaf, lc, lockT + s * 0.045, LEAF_TOP - 0.10, 0.085, 0.022, 0.09, 0.07);
     // kick panel, between the stiles
     faceBox(leaf, lc, 0, 0.03 + 0.14, 0, DOOR_W - 0.14, 0.28, 0.012);
     // roller hangers: strap, axle, wheel
@@ -1083,7 +1055,6 @@
     // along X got a full-length blanket with no fold and a pillow parked in the
     // middle of the mattress. In this frame both orientations are the same bunk.
     const AZ = along === "z";
-    const DET = !CBZ.CONFIG || CBZ.CONFIG.FURNISH_DETAIL !== false;
     // `bb` is sbox-aware now (see sbox's note: a structural box that skips the
     // ledger makes CBZ.cellblockAudit() measure half the wing) — the two bunk
     // frames are the first boxes in this rig that carry a collider at all.
@@ -1124,16 +1095,14 @@
         bb(0, M - 0.14 - RH / 2, s * (LON / 2 - RL / 2), LAT - 2 * RL, RH, RL, C_BUNK); // end rails
       }
       bb(0, M - 0.165, 0, LAT - 2 * RL, 0.02, LON - 2 * RL, C_DARK);      // deck pan
-      if (DET) for (const t of [-0.75, 0, 0.75])
+      for (const t of [-0.75, 0, 0.75])
         bb(0, M - 0.20, t, LAT - 2 * RL, 0.04, 0.06, C_BUNK);             // straps under the pan
       soft(bb(0, M - 0.09, 0, MLAT, 0.18, MLON, C_MATT), 0.06, 0.006);   // mattress → M
-      if (DET) {
-        // a TUCKED SHEET: a thin lip of linen round the mattress's foot.
-        // It is the line that separates "mattress" from "slab on a shelf".
-        soft(bb(0, M - 0.155, 0, MLAT + 0.04, 0.05, MLON + 0.04, C_MATT), 0.02);
-      }
+      // a TUCKED SHEET: a thin lip of linen round the mattress's foot.
+      // It is the line that separates "mattress" from "slab on a shelf".
+      soft(bb(0, M - 0.155, 0, MLAT + 0.04, 0.05, MLON + 0.04, C_MATT), 0.02);
       soft(bb(0, M + 0.01, 0.55, MLAT * 0.98 + 0.06, 0.07, 1.30, blanket), 0.03, 0.012);   // blanket over the legs, over the edges
-      if (DET) soft(bb(0, M + 0.02, -0.09, MLAT * 0.97, 0.07, 0.18, C_MATT), 0.03, 0.006); // TURNED-DOWN fold
+      soft(bb(0, M + 0.02, -0.09, MLAT * 0.97, 0.07, 0.18, C_MATT), 0.03, 0.006); // TURNED-DOWN fold
       soft(bb(0, M + 0.06, -1.00, 0.72, 0.15, 0.40, 0xe6e9ed), 0.07, 0.01);             // pillow
     }
 
@@ -1161,44 +1130,41 @@
     const PT = 0.06, PLAT = LAT / 2 - PT / 2, PLON = LON / 2 - PT / 2;
     const postTop = dbl ? RAIL_TOP : LOW_TOP + 0.28;
     for (const a of [-1, 1]) for (const b2 of [-1, 1]) {
-      if (!DET && a !== b2) continue;
       bb(a * PLAT, postTop / 2, b2 * PLON, PT, postTop, PT, C_DARK);
       bb(a * PLAT, 0.01, b2 * PLON, PT + 0.03, 0.02, PT + 0.03, C_DARK);   // floor shoe
     }
-    if (DET) for (const b2 of [-1, 1]) {
+    for (const b2 of [-1, 1]) {
       bb(0, LOW_TOP + 0.22, b2 * PLON, LAT - PT, 0.04, 0.04, C_DARK);
       if (dbl) bb(0, RAIL_TOP - 0.02, b2 * PLON, LAT - PT, 0.04, 0.04, C_DARK);
     }
     if (dbl) {
       rack(UP_TOP, DECK_Y);
-      if (DET) {
-        // GUARD RAIL down the open side + the ladder at the foot: the two
-        // fittings that say "somebody sleeps up there" rather than "shelf".
-        // Two tubes from the head post and a drop at the open end — it was a
-        // 0.30 m solid plate, which is a shelf's lip, not a rail.
-        const g0 = -PLON, g1 = 0.55, GS = open || 1;   // GS: the side of the bed the room is on
-        bb(GS * PLAT, RAIL_TOP - 0.02, (g0 + g1) / 2, 0.04, 0.04, g1 - g0, C_DARK);
-        bb(GS * PLAT, UP_TOP + 0.13, (g0 + g1) / 2, 0.035, 0.035, g1 - g0, C_DARK);
-        bb(GS * PLAT, (UP_TOP - 0.14 + RAIL_TOP) / 2, g1, 0.04, RAIL_TOP - UP_TOP + 0.14, 0.04, C_DARK);
-        // A REAL FLIGHT, not two rungs starting at chest height. The rise is
-        // pinned to systems/physics.js's STEP_UP — the tallest riser a body in
-        // this engine takes in one step — so the count follows the height
-        // instead of being a literal: ceil(2.28/0.45) = 6 steps of 0.38, the
-        // sixth of which is the deck itself. Stiles carry them, because five
-        // rungs hanging off nothing is not a ladder. Outboard of the lower foot
-        // rail (which ends at LON/2 - 0.05 + 0.05) so the two never z-fight.
-        const RUNGS = Math.max(2, Math.ceil(UP_TOP / STEP_UP));
-        const LADZ = LON / 2 + 0.05;
-        for (let r = 1; r < RUNGS; r++)
-          bb(0, (UP_TOP / RUNGS) * r, LADZ, 0.50, 0.035, 0.035, C_DARK);
-        const LH = UP_TOP + 0.30;                    // stiles run past the deck: a handhold
-        for (const a of [-1, 1]) {
-          bb(a * 0.26, LH / 2, LADZ, 0.045, LH, 0.045, C_DARK);
-          // the hooks that hang it on the end rail — a ladder standing free of
-          // the bed it serves is a ladder waiting to fall over
-          bb(a * 0.26, UP_TOP - 0.20, (LADZ + PLON) / 2, 0.04, 0.03, LADZ - PLON + 0.04, C_DARK);
-          bb(a * 0.26, LOW_TOP - 0.20, (LADZ + PLON) / 2, 0.04, 0.03, LADZ - PLON + 0.04, C_DARK);
-        }
+      // GUARD RAIL down the open side + the ladder at the foot: the two
+      // fittings that say "somebody sleeps up there" rather than "shelf".
+      // Two tubes from the head post and a drop at the open end — it was a
+      // 0.30 m solid plate, which is a shelf's lip, not a rail.
+      const g0 = -PLON, g1 = 0.55, GS = open || 1;   // GS: the side of the bed the room is on
+      bb(GS * PLAT, RAIL_TOP - 0.02, (g0 + g1) / 2, 0.04, 0.04, g1 - g0, C_DARK);
+      bb(GS * PLAT, UP_TOP + 0.13, (g0 + g1) / 2, 0.035, 0.035, g1 - g0, C_DARK);
+      bb(GS * PLAT, (UP_TOP - 0.14 + RAIL_TOP) / 2, g1, 0.04, RAIL_TOP - UP_TOP + 0.14, 0.04, C_DARK);
+      // A REAL FLIGHT, not two rungs starting at chest height. The rise is
+      // pinned to systems/physics.js's STEP_UP — the tallest riser a body in
+      // this engine takes in one step — so the count follows the height
+      // instead of being a literal: ceil(2.28/0.45) = 6 steps of 0.38, the
+      // sixth of which is the deck itself. Stiles carry them, because five
+      // rungs hanging off nothing is not a ladder. Outboard of the lower foot
+      // rail (which ends at LON/2 - 0.05 + 0.05) so the two never z-fight.
+      const RUNGS = Math.max(2, Math.ceil(UP_TOP / STEP_UP));
+      const LADZ = LON / 2 + 0.05;
+      for (let r = 1; r < RUNGS; r++)
+        bb(0, (UP_TOP / RUNGS) * r, LADZ, 0.50, 0.035, 0.035, C_DARK);
+      const LH = UP_TOP + 0.30;                    // stiles run past the deck: a handhold
+      for (const a of [-1, 1]) {
+        bb(a * 0.26, LH / 2, LADZ, 0.045, LH, 0.045, C_DARK);
+        // the hooks that hang it on the end rail — a ladder standing free of
+        // the bed it serves is a ladder waiting to fall over
+        bb(a * 0.26, UP_TOP - 0.20, (LADZ + PLON) / 2, 0.04, 0.03, LADZ - PLON + 0.04, C_DARK);
+        bb(a * 0.26, LOW_TOP - 0.20, (LADZ + PLON) / 2, 0.04, 0.03, LADZ - PLON + 0.04, C_DARK);
       }
     }
     /* WHAT THE RIG PUBLISHES, and why it is more than two mattress tops now.
@@ -1258,7 +1224,6 @@
     } catch (e) {}
     return crown <= headroom;
   }
-  CBZ.prisonBunkSeatFits = seatFits;
 
   /* The cell is already the venue's best furniture. South-block housing must
      compound that owner, not redraw a cheaper bunk beside it. This is the one
@@ -1285,7 +1250,7 @@
      So `prisonRestAudit().beds` deliberately does NOT move for these sixteen.
      What moves is the thing the owner actually asked for: they stopped being
      mattresses no body in the game can lie on. */
-  const punitiveStacks = (CBZ.prisonPunitiveStacks = CBZ.prisonPunitiveStacks || []);
+  const punitiveStacks = [];
   CBZ.prisonBunk = function (spec) {
     spec = spec || {};
     const stack = {
@@ -1334,10 +1299,10 @@
      0..1.27 m so a body is stopped by it at the height it actually exists.
      CBZ.cellblockAudit().spawnBlocked is the ratchet that says this did not
      land on top of CBZ.SPAWN; it must stay 0. */
-  function toiletSink(x, z, nx, nz) {
+  function toiletSink(x, z, nx, nz, cell) {
     const side = Math.abs(nx) > 0.5;
     const bw = side ? 0.52 : 0.66, bd = side ? 0.66 : 0.52;
-    if (HONEST) solid(Math.min(x - bw / 2, x + nx * 0.26 - (side ? 0.08 : 0.33)),
+    solid(Math.min(x - bw / 2, x + nx * 0.26 - (side ? 0.08 : 0.33)),
       Math.min(z - bd / 2, z + nz * 0.26 - (side ? 0.33 : 0.08)),
       Math.max(x + bw / 2, x + nx * 0.26 + (side ? 0.08 : 0.33)),
       Math.max(z + bd / 2, z + nz * 0.26 + (side ? 0.33 : 0.08)), 0, 1.27);
@@ -1377,6 +1342,11 @@
       b.rotateX(Math.PI / 2);
       place(b, steelD, a * 0.2, 1.16, 0.165);
     }
+    // it is plumbed in (world/prisonworks.js): the right button is the basin's,
+    // the left one flushes
+    const at = (lat, y, depth) => ({ x: x + tx * lat + nx * depth, y: y + LIFT, z: z + tz * lat + nz * depth });
+    (CBZ.prisonPlumbing || (CBZ.prisonPlumbing = [])).push({ x: x, z: z, y: LIFT, out: { x: -nx, z: -nz }, bowl: Object.assign(at(0, 0.47, -0.06), { r: 0.185 }),
+      spout: at(0, 1.20, 0.10), basinY: 1.035 + LIFT, btn: at(0.2, 1.16, 0.153), flushBtn: at(-0.2, 1.16, 0.153), cell: cell || null });
   }
 
   // a shelf + its two brackets, sized along the wall it hangs on. (inx,inz)
@@ -1469,7 +1439,6 @@
     m._prSkip = true;
     return m;
   })();
-  CBZ.cellWindowGlass = GLASS_MAT;
   function flushGlass() {
     if (!GLASS.length) return null;
     const geo = THREE.BufferGeometryUtils.mergeBufferGeometries(GLASS, false);
@@ -1512,6 +1481,7 @@
     const bx = north ? c.x - (c.hx - 0.70) : c.x - c.dx * (c.hx - 0.70);
     const bz = north ? c.z - c.dz * (c.hz - 1.55) : c.z - (c.hz - 1.40);
     c.bunk = bunkRig(c, bx, bz, "z", true, blanket, north ? 1 : c.dx);   // the rail goes on the ROOM side (east-row bunks had it against the wall)
+    c.bunk.blanket = blanket;
     // THE BUNK IS A BED — BOTH RACKS. Each returns its own mattress top (0.79
     // and UP_TOP) as the declared cushion, so an anchor can never drift off the
     // mesh it belongs to. `c` + "bed"/"bunkTop" is where the records land once
@@ -1528,7 +1498,7 @@
     // TOILET + SINK at the back corner opposite the bunk, its back to masonry.
     const tx = north ? c.x + (c.hx - 0.55) : backX;
     const tz = north ? backZ : c.z + (c.hz - 0.55);
-    toiletSink(tx, tz, inx, inz);
+    toiletSink(tx, tz, inx, inz, c);
     // the shelf/mirror over the sink — one shelf, and everything small sits ON it.
     // Both are hung on the WALL: `tx,tz` is the unit's centre, BACK_IN off the
     // masonry, and the mirror used to be placed from it — a steel plate
@@ -1537,6 +1507,8 @@
     const wx = north ? tx : tx + inx * BACK_IN, wz = north ? tz + inz * BACK_IN : tz;
     const shx = wx - inx * 0.20, shz = wz - inz * 0.20;               // shelf centre, back edge on the wall
     shelf(shx, 1.62, shz, north ? 0.78 : 0.40, north ? 0.40 : 0.78, inx, inz);
+    // (what a search sweeps off it: systems/celltoss.js)
+    c.shelf = { x: shx, y: 1.635 + LIFT, z: shz, nx: -inx, nz: -inz, mug: h01(c.x, c.z, 5505) < 0.50, books: h01(c.x, c.z, 5506) < 0.42 };
     // the mirror: a polished steel plate (prisons never hang glass) bolted flat
     // to the wall in a dark frame
     addBox(wx - inx * 0.008, 2.08, wz - inz * 0.008, north ? 0.46 : 0.016, 0.54, north ? 0.016 : 0.46, 0x4a5058, { cast: false }); // frame
@@ -1604,8 +1576,6 @@
     //      paper lies on the wall (they used to stand 3-8 cm proud of it).
     const side = north ? { x: c.x + c.hx, z: c.z + 0.55, nx: -1, nz: 0 }             // the "right-hand" partition
       : { x: c.x + inx * 0.55, z: c.z + c.hz, nx: 0, nz: -1 };
-    const opp = north ? { x: c.x - c.hx, z: c.z - 1.30, nx: 1, nz: 0 }                // the bunk-head partition
-      : { x: c.x + inx * 0.55, z: c.z - c.hz, nx: 0, nz: 1 };
     const seed = (h01(c.x, c.z, 5503) * 97) | 0;
     // (No posters, no photographs, no scratched tally: owner 2026-09-28, "the
     // drawing on the wall ... should ALL be removed. The whole point is that
@@ -2078,6 +2048,7 @@
       dress(arm, C_STEEL_D, wx + 0.21, 2.20, zz);                                        // arm
       const rose = new THREE.CylinderGeometry(0.07, 0.035, 0.05, 18); rose.rotateZ(-0.25);
       dress(rose, C_STEEL, wx + 0.39, 2.12, zz);                                         // rose
+      (CBZ.prisonPlumbing || (CBZ.prisonPlumbing = [])).push({ x: wx, z: zz, y: 0.024, out: { x: 1, z: 0 }, head: { x: wx + 0.41, y: 2.09, z: zz }, btn: { x: wx + 0.12, y: 1.15, z: zz }, cell: null });
     }
     // the bench: a solid plinth with a seat anchor, not a plank in mid-air.
     const bz = cz - d / 2 + 0.45;
@@ -2174,24 +2145,7 @@
       }
     }
     dbox(cx, 0.46, dz - 0.40, 2.46, 0.52, 0.02, 0x5d646c);                            // modesty panel
-    // two monitors on stands, facing the chair
-    for (const s of [-1, 1]) {
-      const mx = cx + s * 0.34, mz = dz - 0.18;
-      dress(new THREE.CylinderGeometry(0.10, 0.11, 0.015, 16), 0x24282d, mx, TOP + 0.008, mz);
-      dbox(mx, TOP + 0.16, mz - 0.03, 0.04, 0.30, 0.03, 0x24282d);
-      dbox(mx, TOP + 0.32, mz, 0.56, 0.34, 0.035, 0x1d2025, -s * 0.18);               // bezel, angled in
-    }
-    // the screens: dim, the way a desk screen reads across a room
-    const scr = addBox(cx, TOP + 0.32, dz - 0.18 + 0.02, 0.5, 0.29, 0.004, 0x1c2a36, { emissive: 0x2a4f6c, ei: 0.55, cast: false });
-    const sg = [];
-    for (const s of [-1, 1]) {
-      const g = new THREE.BoxGeometry(0.5, 0.29, 0.004);
-      g.rotateY(-s * 0.18); g.translate(s * 0.34, 0, 0);
-      sg.push(g);
-    }
-    scr.geometry.dispose();
-    scr.geometry = packCellGeo(THREE.BufferGeometryUtils.mergeBufferGeometries(sg, false), false);
-    for (let si = 0; si < sg.length; si++) sg[si].dispose();
+    if (CBZ.prisonKit) for (const s of [-1, 1]) CBZ.prisonKit.monitor(s < 0 ? "sheet" : "cctv", cx + s * 0.34, TOP + 0.32, dz - 0.16, 0.58, 0.36, -s * 0.18, { foot: TOP });
     dbox(cx, TOP + 0.012, dz + 0.10, 0.44, 0.02, 0.14, 0x2a2e33);                     // keyboard
     dbox(cx + 0.32, TOP + 0.012, dz + 0.12, 0.06, 0.02, 0.1, 0x2a2e33);               // mouse
     dbox(cx - 1.05, TOP + 0.01, dz + 0.05, 0.42, 0.02, 0.30, 0x2f3d52, 0.12);         // the shift log, open
@@ -2221,7 +2175,7 @@
     // the duty chair — a task chair on a five-star base, and still a propuse
     // seat (face looks north at the desk). Its collider is the old 0.6 box.
     const chZ = cz - d / 2 + 2.0;
-    if (HONEST) solid(cx - 0.3, chZ - 0.3, cx + 0.3, chZ + 0.3, 0, 0.9);
+    solid(cx - 0.3, chZ - 0.3, cx + 0.3, chZ + 0.3, 0, 0.9);
     {
       const seat = addBox(cx, 0.46, chZ, 0.48, 0.08, 0.46, 0x2a2e34, { cast: false });
       soft(seat, 0.03, 0.004);
@@ -2237,7 +2191,7 @@
         dress(new THREE.SphereGeometry(0.03, 8, 6), 0x1a1c1f, cx + Math.cos(a) * 0.29, 0.03, chZ - Math.sin(a) * 0.29);
       }
     }
-    if (HONEST) useSeat(cx, chZ, Math.PI, 0.45);
+    useSeat(cx, chZ, Math.PI, 0.45);
     // NO WING SIGN. The dark board and the blank amber lit strip that hung
     // over the post were a sign with nothing on it; the wing is identified
     // at its door (escape_routes.js), where a sign belongs.
@@ -2303,6 +2257,9 @@
     hook.translate(wx(0.13), fy - 0.2, fz); push(hook, CHROME);                    // bucket hook
     box(wx(0.06), fy - 0.18, fz, 0.1, 0.012, 0.012, CHROME);
     for (const dz of [-0.1, 0.1]) cylY(wx(0.025), (fy + 2.45) / 2, fz + dz, 0.011, 2.45 - fy, 0xb87333);   // copper risers
+
+    (CBZ.prisonPlumbing || (CBZ.prisonPlumbing = [])).push({ x: wx(0.05), z: fz, y: 0, out: { x: side, z: 0 }, spout: { x: wx(0.19), y: fy - 0.14, z: fz }, basinY: 0.06,
+      btn: { x: wx(0.07), y: fy + 0.07, z: fz + 0.1 }, valve: true, wide: 0.011, loud: 0.5, cell: null });
 
     // ---- conduit: two EMT runs under the soffit, a pull box, a drop ----
     // the runs come in from the far end and stop in a pull box at the mouth
@@ -2439,6 +2396,33 @@
     for (const x of [-13.2, 13.2]) { rod(x, -26 - 1.4); rod(x, -26 + 1.4); }
     mergedMesh(g, 0x4a525c, false);
   })();
+  /* ROOF LIGHTS. Two long glazed panels to a bay, either side of the spine
+     strips: a plastered reveal down from the lid, steel glazing bars, wired
+     glass. The sky shows in them and the sun comes through them on to the
+     floor (world/prisonlook.js works both out from these same numbers:
+     |x| 1.3..4.7, bay centres 7.5 m apart, bars every 0.85 / 1.15 m). The
+     glass is one mesh with its own material because it follows the sky. */
+  const ROOF_LIGHTS = { x: 3.0, hx: 1.7, z: [-33.75, -26.25, -18.75, -11.25], hz: 2.3, y: 8.93 };
+  (function roofLights() {
+    const R = ROOF_LIGHTS, glass = [], bars = [];
+    for (const z of R.z) for (const s of [-1, 1]) {
+      const x = s * R.x;
+      pushBox(glass, x, R.y, z, 2 * R.hx, 0.012, 2 * R.hz);
+      for (const e of [-1, 1]) {
+        pushBox(bars, x + e * (R.hx + 0.05), R.y - 0.05, z, 0.10, 0.16, 2 * R.hz + 0.2);        // the reveal, four sides
+        pushBox(bars, x, R.y - 0.05, z + e * (R.hz + 0.05), 2 * R.hx, 0.16, 0.10);
+      }
+      for (let i = -1; i <= 1; i++) pushBox(bars, x + i * 0.85, R.y - 0.03, z, 0.045, 0.06, 2 * R.hz);
+      for (let i = -1; i <= 1; i++) pushBox(bars, x, R.y - 0.03, z + i * 1.15, 2 * R.hx, 0.06, 0.045);
+    }
+    mergedMesh(bars, 0x5d666f, false);
+    const g = THREE.BufferGeometryUtils.mergeBufferGeometries(glass, false);
+    for (const q of glass) q.dispose();
+    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xc8d4dc }));
+    m.name = "wing-roof-lights"; m.userData.dynamic = true; m.castShadow = false; m.receiveShadow = false;
+    root.add(m);
+    CBZ.wingRoofLights = m;
+  })();
   function cageLamp(x, z) {
     const zc = TRUSS_Z.reduce((a, b) => (Math.abs(b - z) < Math.abs(a - z) ? b : a), TRUSS_Z[0]);
     const onChord = Math.abs(zc - z) < 0.2;
@@ -2465,7 +2449,7 @@
     l.geometry.dispose();
     l.geometry = new THREE.SphereGeometry(0.13, 16, 10);
     l.scale.set(1, 1.15, 1);
-    cages.push({ x: x, z: z, hung: onChord });
+    cages.push({ x: x, z: z, hung: onChord, mesh: l, k: 1 });      // k: what a failing one is giving (world/prisonworks.js)
     return l;
   }
   const ceilingLamp = cageLamp(0, -30);
@@ -2477,6 +2461,8 @@
   // breaker owns all of them through the mirror below.
   lamps.push(cageLamp(0, -37.5), cageLamp(0, -22.5), cageLamp(0, -15));
   lamps.push(cageLamp(-9.6, -22.5), cageLamp(9.6, -22.5), cageLamp(-9.6, -30), cageLamp(9.6, -30));
+
+  const RACKS = buildRacks();
 
   // everything the wing dressed is built: one mesh for the small stuff, one
   // for the window glass
@@ -2491,6 +2477,159 @@
     if (!c.bars) return;
     c.bars.position.x = c.leafClosed.x + (c.leafOpen.x - c.leafClosed.x) * c.slide;
     c.bars.position.z = c.leafClosed.z + (c.leafOpen.z - c.leafClosed.z) * c.slide;
+    placeBolt(c);
+  }
+
+  /* ---- THE MECHANISM (what a real racked front does) ---------------------
+     A group-operated cell door is a leaf on rollers, driven by a gear in the
+     housing over it and held by a BOLT that drops out of the housing into a
+     keeper on the leaf's lock stile. So a shut door is two things, a leaf
+     that is home and a bolt that is down, and a move is a sequence: the bolt
+     lifts, the leaf gathers way, runs, hits the jamb, bounces a thumb's
+     width, settles, and the bolt drops. It used to be one number ramped at
+     4.2 a second with the open and shut cues rung before anything moved.
+
+     The steel follows the leaf: the opening is solid when the leaf is most of
+     the way across it and passable when it is not. A closing leaf that meets
+     a body stops on him and leans there until he moves (the drive has a slip
+     clutch, so it does not cut a man in half); after four seconds against a
+     sleeper it shoves past.
+
+     THE DRIVE PULLS THE DOORS DOWN A ROW ONE AFTER ANOTHER, never together:
+     the motor cannot carry five leaves at once, and the ripple of slams down a
+     tier is what a prison sounds like at lights out. */
+  const BOLT_DROP = 0.19;
+  let boltMesh = null;
+  const _bm = new THREE.Matrix4();
+  function lockT(c) { return c.flip ? c.oa + 0.12 : c.ob - 0.12; }
+  function buildBolts() {
+    const bar = paintGeo(new THREE.BoxGeometry(0.05, 0.24, 0.05), 0xaab1b8);
+    const tip = paintGeo(new THREE.CylinderGeometry(0.02, 0.014, 0.04, 10).translate(0, -0.14, 0), 0xb0563a);   // red lead under the paint: down is locked, at a glance
+    const geo = THREE.BufferGeometryUtils.mergeBufferGeometries([bar, tip], false);
+    bar.dispose(); tip.dispose();
+    packCellGeo(geo, false);
+    boltMesh = new THREE.InstancedMesh(geo, DRESS_MAT, cells.length);
+    boltMesh.name = "cell-lock-bolts";
+    boltMesh.userData.dynamic = true; boltMesh.userData.mover = true;
+    boltMesh.frustumCulled = false; boltMesh.castShadow = false; boltMesh.receiveShadow = true;
+    root.add(boltMesh);
+  }
+  function placeBolt(c) {
+    if (!boltMesh) return;
+    if (c.blown || !c.bars) _bm.makeScale(0, 0, 0);
+    else {
+      const p = facePoint(c, lockT(c), 0.215);
+      _bm.makeTranslation(p.x, c.fy + LEAF_TOP + 0.09 - BOLT_DROP * (c.bolt || 0), p.z);
+    }
+    boltMesh.setMatrixAt(c.i, _bm);
+    boltMesh.instanceMatrix.needsUpdate = true;
+  }
+  function sealedHere(c) { return !!(c.player && CBZ.playerCellSealed && CBZ.playerCellSealed()); }
+  function syncDoorCol(c) {
+    if (c.blown) setCellDoorCol(c, false);
+    else if (c.locked) { if (c.slide <= 0.42 || sealedHere(c)) setCellDoorCol(c, true); }
+    else if (c.slide >= 0.34) setCellDoorCol(c, false);
+  }
+  // there now, no motion: the build, a new run, a blown front
+  function snapLeaf(c) {
+    c.slide = c.slideT; c._v = 0; c._dly = 0; c._stuckT = 0; c._voice = 0;
+    c.bolt = c.locked ? 1 : 0;
+    syncDoorCol(c);
+    if (c.locked && !c.blown) setCellDoorCol(c, true);
+    placeLeaf(c);
+  }
+  // the drive's turn order: how long this leaf waits for the ones before it
+  const gang = { t: -1, n: {} };
+  function gangDelay(c) {
+    const t = (CBZ.game && +CBZ.game.elapsed) || 0;
+    if (Math.abs(t - gang.t) > 0.3) gang.n = {};
+    gang.t = t;
+    const k = rowKey(c);
+    const n = gang.n[k] || 0;
+    gang.n[k] = n + 1;
+    return 0.06 + n * 0.16;
+  }
+  function rowKey(c) { return String(c.tag || "?").split("-")[0]; }
+  function say(c, cue, vol, pitch) {
+    if (!CBZ.worldSfx) return;
+    const p = facePoint(c, lockT(c), 0.13);
+    CBZ.worldSfx(cue, p.x, p.z, { y: c.fy + 1.6, ref: 15, volume: vol, pitch: pitch, gap: 0.045 });
+  }
+  // is somebody standing where the leading edge of this leaf is about to be
+  function inLane(c, p, edge, dir) {
+    if (!p || Math.abs((p.y || 0) - c.fy) > 1.5) return false;
+    const off = c.dx !== 0 ? (p.x - c.faceX) * c.dx : (p.z - c.faceZ) * c.dz;
+    if (off < -0.24 || off > 0.5) return false;
+    const gap = ((c.dx !== 0 ? p.z - c.faceZ : p.x - c.faceX) - edge) * dir;
+    return gap > -0.12 && gap < 0.34;
+  }
+  function laneBody(c) {
+    const dir = c.flip ? -1 : 1;                                     // the way it closes
+    const edge = (c.oa + c.ob) / 2 - dir * DOOR_W * c.slide + dir * DOOR_W / 2;
+    if (CBZ.player && !CBZ.player.dead && inLane(c, CBZ.player.pos, edge, dir)) return 2;
+    const lists = [CBZ.npcs, CBZ.guards];
+    for (let L = 0; L < 2; L++) {
+      const list = lists[L] || [];
+      for (let i = 0; i < list.length; i++) {
+        const n = list[i];
+        if (!n || n.dead || n._crowd || !n.group) continue;
+        if (inLane(c, n.group.position, edge, dir)) return 1;
+      }
+    }
+    return 0;
+  }
+  function runLeaf(c, dt) {
+    if (!c.bars || (c.slide === c.slideT && !c._v && (c.bolt || 0) === (c.locked ? 1 : 0))) return;
+    if (c.blown) { snapLeaf(c); return; }
+    dt = Math.min(0.05, dt);
+    if (c._dly > 0) { c._dly -= dt; if (c.locked) syncDoorCol(c); return; }
+    const hand = !!c._hand;
+    if (!c.locked && c.bolt > 0) {                                    // up first, or nothing moves
+      if (!c._voice) { c._voice = 1; say(c, "cell_bolt", 0.5, 1.06); }
+      c.bolt = Math.max(0, c.bolt - dt * 11);
+      placeBolt(c);
+      if (c.bolt > 0) return;
+    }
+    if (c.slide !== c.slideT || c._v) {
+      const to = c.slideT > c.slide ? 1 : c.slideT < c.slide ? -1 : 0;
+      const acc = (hand ? 4.4 : 2.6) / DOOR_W, top = (hand ? 2.0 : 1.4) / DOOR_W;
+      if (!c._rolling) {
+        c._rolling = true;
+        if (CBZ.prisonRumble) CBZ.prisonRumble(c.leafClosed.x, c.fy + LEAF_TOP, c.leafClosed.z, DOOR_W / (hand ? 1.3 : 1.05), hand ? 1.12 : 1);
+      }
+      c._v = Math.max(-top, Math.min(top, (c._v || 0) + to * acc * dt));
+      if (c.slideT === 0 && c._v < 0) {
+        const who = laneBody(c);
+        if (who && (who === 2 || c._stuckT < 4)) {
+          if (!c._stuckT) say(c, "cell_stop", 0.55, 1);
+          c._stuckT += dt; c._v = 0;
+          return;
+        }
+        if (!who) c._stuckT = 0;
+      }
+      let s = c.slide + c._v * dt;
+      const past = c.slideT === 0 ? s <= 0 : s >= 1;
+      if (past) {
+        const hit = Math.abs(c._v) * DOOR_W;                           // m/s into the stop
+        const slam = c.slideT === 0 && hit > 0.6;                       // the bounce comes back as a knock
+        if (hit > 0.2) say(c, slam ? "cell_slam" : "cell_stop", slam ? Math.min(1, 0.35 + hit * 0.45) : 0.15 + hit * 0.35, 0.96 + 0.08 * h01(c.x, c.z, 77));
+        s = c.slideT;
+        c._v = hit > 0.22 ? -c._v * 0.2 : 0;
+      }
+      c.slide = Math.max(0, Math.min(1, s));
+      if (c.slide === c.slideT && Math.abs(c._v) * DOOR_W < 0.09) { c._v = 0; c._rolling = false; c._home = 0; }
+      syncDoorCol(c);
+      placeLeaf(c);
+      return;
+    }
+    if (c.locked && c.bolt < 1) {                                      // home and still: the bolt falls
+      c._home = (c._home || 0) + dt;
+      if (c._home < 0.06) return;
+      const was = c.bolt || 0;
+      c.bolt = Math.min(1, was + dt * 16);
+      if (c.bolt >= 1) { say(c, "cell_bolt", 0.75, 0.9); setCellDoorCol(c, true); }
+      placeBolt(c);
+    }
   }
   /* LAW 3, the cell-front instance. systems/prisonschedule.js drives EVERY
      leaf in this wing to the block plan every 0.35 s — which during the day
@@ -2537,24 +2676,22 @@
     // "all doors can be opened with a key")
     if (!locked && c.tier && !byKey) return false;
     if (!locked && handLatched(c)) return false;
-    setCellDoorCol(c, !!locked);
+    // a row somebody racked shut on its lever stays shut a while: the day plan
+    // sweeps every leaf open three times a second and would undo his hand
+    if (!locked && !byKey && c._rackHold > ((CBZ.game && +CBZ.game.elapsed) || 0)) return false;
     const moved = c.locked !== !!locked;
     c.locked = !!locked;
     c.slideT = locked ? 0 : 1;                 // 0 = shut, 1 = pocketed
-    // THE LEAF IS THE THING THAT MAKES THE NOISE, so it is voiced HERE, from
-    // the moving hardware at the door's own coordinates — never at whatever
-    // state change asked for it (tools/test-sound-source-contracts.mjs holds
-    // that line, and systems/capture.js was breaking it by asking for a
-    // generic `door` cue that had not existed for months: the bars racking
-    // shut on you at intake played nothing at all). Every caller gets it free:
-    // intake, release, a facility lockdown racking the whole wing. `ref` is
-    // wider than a fist's because a steel gate at 85 dB carries further than
-    // an 80 dB body blow, and CBZ.worldSfx collapses lockAll's hundred
-    // simultaneous leaves into ONE voice — the nearest one, which is the only
-    // one that means anything.
-    if (moved && CBZ.worldSfx && c.leafClosed) {
-      CBZ.worldSfx(locked ? "door_close" : "door_open", c.leafClosed.x, c.leafClosed.z, { ref: 14 });
+    // THE LEAF IS THE THING THAT MAKES THE NOISE: nothing sounds here, on the
+    // order. runLeaf voices the bolt, the rollers, the slam and the drop where
+    // and when the steel does it, so every caller gets the whole thing free
+    // (intake, release, a lockdown racking the wing).
+    if (moved) {
+      c._hand = !!byKey;
+      c._dly = byKey ? 0.04 : gangDelay(c);
+      c._stuckT = 0; c._voice = 0; c._rolling = false; c._home = 0;
     }
+    syncDoorCol(c);
     return true;
   }
 
@@ -2579,7 +2716,7 @@
   for (let i = 0; i < cells.length; i++) {
     (function (c) {
       if (!c.doorCol || !c.bars || !c.leafClosed) return;
-      (CBZ._prisonDoorSpecs || (CBZ._prisonDoorSpecs = [])).push({
+      (CBZ._prisonDoorSpecs || (CBZ._prisonDoorSpecs = [])).push(c._spec = {
         id: "prison-cell-" + c.i, label: c.player ? "your cell door" : (c.tier ? "the cell door (tier lockdown)" : "the cell door"),
         autoR: 6.0,
         at: function () { return { x: c.leafClosed.x, y: 1.4 + c.fy, z: c.leafClosed.z }; },
@@ -2610,6 +2747,7 @@
           const S = CBZ.prisonSchedule;
           // (a tier cell stays as the key left it: the day plan never opens one)
           c._keyed = !!v && !!(c.tier || (S && S.cellsLocked && S.cellsLocked()));
+          c._rackHold = 0;
           setDoor(c, !v, true);
           return c.locked === !v;
         },
@@ -2640,9 +2778,8 @@
             if (CBZ.breachBlowOut) CBZ.breachBlowOut([c.bars], hit, { owner: "door:prison-cell-" + c.i, lb: hit && hit.lb });
             c.bars.visible = false;
             setDoor(c, false, true);
-            c.blown = true;
-            setCellDoorCol(c, false);
-            c.locked = false;
+            c.blown = true; c.locked = false;
+            snapLeaf(c);
           },
         });
       })(cells[i]);
@@ -2655,19 +2792,214 @@
     if (c.bars) c.bars.visible = true;
   }
 
+  /* ==========================================================
+     8b. THE ROW LEVERS. One steel cabinet at the head of each ground row, on
+         the end of the wall you pass on the cross aisle: a slotted face, a
+         throw lever in it, and a shaft up to the drive over the cells. This is
+         how a row is actually worked: one arm, thrown, and the doors go down
+         the row one after another. The lever always shows the row's own state
+         (up is racked shut), because it is geared to it: when control or the
+         clock moves the row, the lever moves by itself.
+         The officer's keys or a stolen Cell Key release it. Opened at night it
+         is every man in the row on the floor at once, and as loud as that is.
+     ========================================================== */
+  function buildRacks() {
+    const defs = [
+      { row: "A", x: 4.79, z: NFACE, nx: 0, nz: 1 },
+      { row: "B", x: -12.35, z: -34.84, nx: 0, nz: -1 },
+      { row: "C", x: 12.35, z: -34.84, nx: 0, nz: -1 },
+    ];
+    const Y = 1.34, W = 0.24, H = 0.62, D = 0.13;
+    const out = [];
+    for (const d of defs) {
+      const list = cells.filter(function (c) { return !c.tier && c.doorCol && c.bars && rowKey(c) === d.row; });
+      if (!list.length) continue;
+      const zf = function (o) { return d.z + d.nz * o; };
+      // the cabinet, its raised door plate, the slot the arm rides in, a hasp
+      dbox(d.x, Y, zf(D / 2), W, H, D, 0x4a525c);
+      dbox(d.x, Y, zf(D + 0.004), W - 0.03, H - 0.03, 0.008, 0x59636e);
+      dbox(d.x, Y + 0.04, zf(D + 0.0085), 0.045, 0.40, 0.004, 0x15181d);
+      dbox(d.x + 0.085, Y - 0.22, zf(D + 0.014), 0.03, 0.06, 0.016, 0xaab1b8);
+      for (const sx of [-1, 1]) for (const sy of [-1, 1]) dress(new THREE.CylinderGeometry(0.008, 0.008, 0.006, 8).rotateX(Math.PI / 2), 0x9aa0a8, d.x + sx * (W / 2 - 0.03), Y + sy * (H / 2 - 0.035), zf(D + 0.01));
+      // the shaft: up out of the cabinet to the drive's height, and along the
+      // row on bearing brackets, coupled at every cell
+      const SY = CH - 0.05, r = 0.02, OFF = 0.285;
+      dress(new THREE.CylinderGeometry(r, r, SY - (Y + H / 2), 10), 0x6e7780, d.x, (SY + Y + H / 2) / 2, zf(0.07));
+      const q = facePoint(list[0], 0, OFF), along = list[0].dx !== 0;
+      const last = list[list.length - 1], first = list[0];
+      const ends = [];
+      for (const c of [first, last]) for (const t of [c.oa, c.ob]) { const p = facePoint(c, t, OFF); ends.push(along ? p.z : p.x); }
+      ends.push(along ? d.z : d.x);
+      const a = Math.min.apply(null, ends), b = Math.max.apply(null, ends);
+      const g = new THREE.CylinderGeometry(r * 0.9, r * 0.9, b - a, 10);
+      if (along) { g.rotateX(Math.PI / 2); dress(g, 0x6e7780, q.x, SY, (a + b) / 2); }
+      else { g.rotateZ(Math.PI / 2); dress(g, 0x6e7780, (a + b) / 2, SY, q.z); }
+      // the elbow from the upright to the run: a gearbox where the two meet
+      if (along) {
+        const lx = Math.abs(d.x - q.x), g2 = new THREE.CylinderGeometry(r * 0.9, r * 0.9, lx, 10); g2.rotateZ(Math.PI / 2);
+        dress(g2, 0x6e7780, (d.x + q.x) / 2, SY, zf(0.07));
+        dbox(q.x, SY, zf(0.07), 0.09, 0.09, 0.09, 0x4a525c);
+      }
+      dbox(d.x, SY, zf(0.07), 0.09, 0.09, 0.09, 0x4a525c);
+      for (const c of list) for (const t of [c.oa + 0.1, c.ob - 0.1]) {
+        const p = facePoint(c, t, 0.27);
+        if (along) dbox(p.x, SY, p.z, 0.05, 0.07, 0.03, 0x4a525c); else dbox(p.x, SY, p.z, 0.03, 0.07, 0.05, 0x4a525c);
+      }
+      const lx = d.x, lz = d.z;
+      list.sort(function (m, n) { return Math.hypot(m.doorX - lx, m.doorZ - lz) - Math.hypot(n.doorX - lx, n.doorZ - lz); });
+      const R = { row: d.row, x: d.x, z: d.z, nx: d.nx, nz: d.nz, y: Y + 0.04, d: D, cells: list, a: 0, v: 0, throwT: 0, want: null, by: null, i: out.length };
+      // what stands on the wall is solid
+      const arr = CBZ.colliders || (CBZ.colliders = []);
+      arr.push({ minX: d.x - W / 2, maxX: d.x + W / 2, minZ: Math.min(zf(0), zf(D)), maxZ: Math.max(zf(0), zf(D)), y0: Y - H / 2, y1: Y + H / 2, noBreach: true });
+      if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+      for (const c of list) c._rack = R;
+      out.push(R);
+    }
+    if (out.length) {
+      // the arms: a flat bar out of the slot and a ball grip on the end
+      const bar = paintGeo(new THREE.BoxGeometry(0.026, 0.03, 0.2).translate(0, 0, 0.1), 0x8d959e);
+      const hub = paintGeo(new THREE.CylinderGeometry(0.03, 0.03, 0.036, 14).rotateZ(Math.PI / 2), 0x3a424c);
+      const grip = paintGeo(new THREE.CylinderGeometry(0.019, 0.022, 0.12, 12).rotateX(Math.PI / 2).translate(0, 0, 0.24), 0xa8301f);
+      const ball = paintGeo(new THREE.SphereGeometry(0.026, 12, 8).translate(0, 0, 0.3), 0xa8301f);
+      const geo = THREE.BufferGeometryUtils.mergeBufferGeometries([bar, hub, grip, ball], false);
+      for (const q of [bar, hub, grip, ball]) q.dispose();
+      packCellGeo(geo, false);
+      const m = new THREE.InstancedMesh(geo, DRESS_MAT, out.length);
+      m.name = "cell-row-levers"; m.userData.dynamic = true; m.userData.mover = true;
+      m.frustumCulled = false; m.castShadow = false; m.receiveShadow = true;
+      root.add(m);
+      for (const R of out) R.mesh = m;
+    }
+    return out;
+  }
+  const _rm = new THREE.Matrix4(), _re = new THREE.Euler(), _rq = new THREE.Quaternion(), _rp = new THREE.Vector3(), _r1 = new THREE.Vector3(1, 1, 1);
+  const LEVER = 0.62;                        // radians either side of level
+  function placeLever(R) {
+    if (!R.mesh) return;
+    _re.set(R.a * LEVER * -1, Math.atan2(R.nx, R.nz), 0, "YXZ");
+    _rq.setFromEuler(_re);
+    _rp.set(R.x + R.nx * (R.d - 0.005), R.y, R.z + R.nz * (R.d - 0.005));
+    _rm.compose(_rp, _rq, _r1);
+    R.mesh.setMatrixAt(R.i, _rm);
+    R.mesh.instanceMatrix.needsUpdate = true;
+  }
+  // racked: every front in the row that can move is shut
+  function rackShut(R) {
+    for (let i = 0; i < R.cells.length; i++) { const c = R.cells[i]; if (!c.blown && !c.locked) return false; }
+    return true;
+  }
+  /* THROW A ROW. which: "A" | "B" | "C", or a cell in it. Goes through setDoor
+     like everything else that moves a front, nearest the lever first; the
+     drive's own turn order (gangDelay) is the ripple. */
+  function rackRow(which, shut, by) {
+    const R = which && which._rack ? which._rack : RACKS.find(function (r) { return r.row === which; });
+    if (!R) return 0;
+    const t = (CBZ.game && +CBZ.game.elapsed) || 0;
+    const S = CBZ.prisonSchedule, night = !!(S && S.cellsLocked && S.cellsLocked());
+    let n = 0;
+    gang.t = -1;                                                       // this throw starts its own count
+    for (let i = 0; i < R.cells.length; i++) {
+      const c = R.cells[i];
+      if (c.blown || !!c.locked === !!shut) continue;
+      if (c.player && !shut && CBZ.playerCellSealed && CBZ.playerCellSealed()) continue;   // the hole is not on this drive
+      if (c._spec) c._spec._latch = false;
+      c._rackHold = 0;
+      if (!setDoor(c, !!shut)) continue;
+      n++;
+      if (shut) {
+        c._keyed = false; c._rackOpen = false;
+        if (!night && by) c._rackHold = t + 45;                        // the day plan leaves his hand alone for a bit
+      } else {
+        c._keyed = night; c._rackOpen = night;                         // out of hours: the wing is on the floor
+        if (night && by === "player" && c._spec && CBZ.prisonDoorWatch && CBZ.prisonDoorWatch.acted) {
+          try { CBZ.prisonDoorWatch.acted(c._spec, true); } catch (e) {}
+        }
+      }
+    }
+    return n;
+  }
+  function rackCred() {
+    if (CBZ.prisonStaffKey && CBZ.prisonStaffKey()) return true;
+    const e = CBZ.econ;
+    return !!(e && e.hasItem && e.hasItem("Cell Key"));
+  }
+  let rackNear = null;
+  CBZ.prisonRackThrow = function () {
+    const R = rackNear, P = CBZ.player && CBZ.player.pos;
+    if (!R || !P || R.throwT > 0 || Math.hypot(P.x - R.x, P.z - R.z) > 1.9) return null;
+    if (!rackCred()) {
+      R.v = 2.2;                                                       // the pawl is locked: it gives a finger and stops
+      if (CBZ.worldSfx) CBZ.worldSfx("switch", R.x, R.z, { y: R.y, ref: 6, volume: 0.5, gap: 0.3 });
+      return "denied";
+    }
+    R.want = !rackShut(R); R.by = "player"; R.throwT = 0.34;
+    const V = CBZ.verbs;
+    if (V && V.touch) {
+      const k = R.a * LEVER, L = R.d + 0.24 * Math.cos(k);
+      try {
+        V.touch(CBZ.player, { point: { x: R.x + R.nx * L, y: R.y + 0.24 * Math.sin(k), z: R.z + R.nz * L },
+          normal: { x: R.nx, y: 0, z: R.nz }, axis: { x: 1, y: 0, z: 0 }, kind: "handle", key: "row-lever-" + R.row });
+      } catch (e) {}
+    }
+    return R.want ? "shut" : "opened";
+  };
+  function runRacks(dt) {
+    const P = CBZ.player && CBZ.player.pos, g = CBZ.game;
+    let near = null, nd = 1.5 * 1.5;
+    for (let i = 0; i < RACKS.length; i++) {
+      const R = RACKS[i];
+      if (R.throwT > 0) {
+        R.throwT -= dt;
+        if (R.throwT <= 0) {
+          R.throwT = 0;
+          if (CBZ.worldSfx) CBZ.worldSfx("rack_lever", R.x, R.z, { y: R.y, ref: 12, volume: 0.9 });
+          rackRow(R.row, R.want, R.by);
+        }
+      }
+      // the arm: a hand throws it hard, the drive carries it over by itself
+      const to = R.throwT > 0 ? (R.want ? 1 : -1) : (rackShut(R) ? 1 : -1);
+      if (R.a !== to || R.v) {
+        const hand = R.throwT > 0 || R.by === "player";
+        R.v += ((hand ? 90 : 26) * (to - R.a) - (hand ? 15 : 9) * R.v) * Math.min(0.03, dt);
+        R.a = Math.max(-1.06, Math.min(1.06, R.a + R.v * dt));
+        if (Math.abs(to - R.a) < 0.004 && Math.abs(R.v) < 0.03) { R.a = to; R.v = 0; if (!R.throwT) R.by = null; }
+        placeLever(R);
+      }
+      if (P && Math.abs(P.y || 0) < 1.2) {
+        const dx = P.x - R.x, dz = P.z - R.z, d2 = dx * dx + dz * dz;
+        if (d2 < nd && dx * R.nx + dz * R.nz > 0.1) { nd = d2; near = R; }
+      }
+    }
+    if (near !== rackNear) { rackNear = near; if (!near && CBZ.prisonPromptClear) CBZ.prisonPromptClear("prison-rack"); }
+    if (!near || !CBZ.prisonPrompt || !g || g.state !== "playing" || near.throwT > 0) return;
+    const shut = rackShut(near), cred = rackCred();
+    CBZ.prisonPrompt("prison-rack", "@prisonRackThrow", cred ? (shut ? "Open row" : "Lock row") : "Locked",
+      { at: { x: near.x + near.nx * 0.3, y: near.y, z: near.z + near.nz * 0.3 }, d2: nd, bind: true, sub: cred ? undefined : "Cell Key" });
+  }
+  function resetRacks() {
+    for (let i = 0; i < RACKS.length; i++) {
+      const R = RACKS[i];
+      R.throwT = 0; R.want = null; R.by = null; R.v = 0;
+      R.a = rackShut(R) ? 1 : -1;
+      placeLever(R);
+    }
+  }
+
   // Build state: every door OPEN, and the LEAF SNAPPED INTO ITS POCKET — a
   // logically-open door still drawn across its own opening is the lie this
   // grammar exists to prevent. The wing's day flow is free movement, and the
   // PLAYER's cell in particular must never be shut at boot: state.js and
   // capture.js both drop the player at CBZ.SPAWN with no door handling of
   // their own. Schedules/lockdowns are somebody else's call (setDoor is theirs).
+  buildBolts();
   for (let i = 0; i < cells.length; i++) {
     const c = cells[i];
-    c.locked = false; c.slide = 1; c.slideT = 1;
-    placeLeaf(c);
+    c.locked = false; c.slideT = 1;
     // …except the tier, which is shut from the first frame and stays shut
-    if (c.tier) { setDoor(c, true); c.slide = 0; placeLeaf(c); }
+    if (c.tier) setDoor(c, true);
+    snapLeaf(c);
   }
+  resetRacks();
 
   /* ==========================================================
      9. INMATES. The wing does not mint a character system: it asks
@@ -2927,7 +3259,6 @@
          ended the frame. A clamp with no say before the mover can only ever
          undo the step — which is a body vibrating, not a body in a cell.
      ========================================================== */
-  const SLIDE_RATE = 4.2;
   let lampHex = -1, lampT = 0, lastElapsed = 0;
 
   // GET HIM UP OFF HIS BUNK — only his bunk: a man the mess hall seated
@@ -3114,6 +3445,9 @@
       // in place that prisonschedule.js's herd() already warns about.
       if (n._propLie || n._propBed || (CBZ.propArcActive && CBZ.propArcActive(n))) continue;
       const hold = held(n);
+      // at his sink, making his bunk (systems/prisoncell.js): he knows where he
+      // is going and it is all in here. His floor is still this cell's.
+      if (n._life && n._life.indoors) { if (hold && c.fy) n.group.position.y = c.fy; continue; }
       if (pre) wanderBox(c, n, hold);
       if (!hold) {
         // THE DOOR IS OPEN (or he is already through it): no box, no post.
@@ -3241,6 +3575,7 @@
       if (held(n)) n._goHome = null;
       else if (homeStep(n)) return true;
     }
+    if (n._life && n._life.indoors) return false;      // (his basin and his bunk are outside the box a pacing man keeps to)
     if (held(n)) {
       const c = cells[n._cellIdx];
       clampInto(paceBox(c, !!(n.char && n.char.sitting)), n.target);
@@ -3310,17 +3645,9 @@
 
     if (!cast) dealCast();
 
-    // ---- sliding leaves (only the ones actually moving cost anything) ----
-    for (let i = 0; i < cells.length; i++) {
-      const c = cells[i];
-      if (!c.bars) continue;
-      if (c.slide !== c.slideT) {
-        const step = SLIDE_RATE * dt;
-        c.slide += Math.max(-step, Math.min(step, c.slideT - c.slide));
-        if (Math.abs(c.slideT - c.slide) < 0.004) c.slide = c.slideT;
-        placeLeaf(c);
-      }
-    }
+    // ---- the leaves and their bolts (only the ones moving cost anything) ----
+    for (let i = 0; i < cells.length; i++) runLeaf(cells[i], dt);
+    runRacks(dt);
 
     // ---- the leash. Whatever the 4995-line brain wanted, a cell resident
     //      ends the frame inside his own cell: this is what "in cell" means,
@@ -3388,8 +3715,12 @@
     return best;
   }
   function resetDoors() {
-    for (let i = 0; i < cells.length; i++) rehang(cells[i]);
-    return lockAll(false);
+    // the drive is reset behind the fade: leaves pocketed, tier home, levers up
+    for (let i = 0; i < cells.length; i++) { const c = cells[i]; rehang(c); c._keyed = false; c._rackHold = 0; c._rackOpen = false; if (c._spec) c._spec._latch = false; }
+    const n = lockAll(false);
+    for (let i = 0; i < cells.length; i++) { if (cells[i].tier) setDoor(cells[i], true); snapLeaf(cells[i]); }
+    resetRacks();
+    return n;
   }
   function assign(npc, which) {
     const c = typeof which === "number" ? cells[which] : which;
@@ -3424,6 +3755,9 @@
     freeCell: freeCell,
     lockAll: lockAll,
     resetDoors: resetDoors,
+    // the row levers: throw one ("A" | "B" | "C"), true = shut (systems/prisondoorwatch.js)
+    rackRow: rackRow,
+    racks: RACKS,
     playerSpawn: playerSpawn,
     bunkStyle: bunkStyle,
     // "is the cell holding this man right now" — shut leaf, and he is behind

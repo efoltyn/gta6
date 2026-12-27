@@ -960,7 +960,12 @@
   // and the remaining fields from that entity. All corrections are exact.
   const WORLD_KEYS = new Set(["t","n","pd","cp","cr","w","sky","day","id"]);
   const ROW_LIMIT = 4096;
-  function packRows(m, history, independent) {
+  // Two sizes of the same rows. Marker 0: places in tenths of a metre, all an older guest
+  // reads. Marker 252 (worldFine): hundredths. A walker covers 14 cm between two snapshots:
+  // in tenths he went 10, 20, 10, 20 and was drawn hurrying and dawdling all his way.
+  const ROW_FINE = 252;
+  function packRows(m, history, independent, fine) {
+    const G1 = fine ? 100 : 10, GY = fine ? 50 : 20;
     if (!m || m.t !== "world" || !Array.isArray(m.pd) || !Array.isArray(m.cp) || !Array.isArray(m.cr) ||
         m.pd.length + m.cp.length + m.cr.length > ROW_LIMIT ||
         !Number.isInteger(m.n) || m.n < 0 || m.n > 0xffffffff) return null;
@@ -972,7 +977,7 @@
       while (z >= 128) { bytes[at++] = z | 128; z >>>= 7; }
       bytes[at++] = z;
     }
-    bytes[0] = 0; // 1 is packed JSON and 2..50 are on-foot samples.
+    bytes[0] = fine ? ROW_FINE : 0; // 1 is packed JSON and 2..50 are on-foot samples.
     bytes[1] = 0;
     for (let i=0; i<4; i++) bytes[at++] = m.n >>> (i*8);
     function field(v, scale, bit) {
@@ -1005,12 +1010,11 @@
       put(list.length); floor++;
       for (const r of list) {
         if (at > bytes.length - 36 || !Array.isArray(r) || (r.length !== len && r.length !== len+1)) return false;
-        const ni=r[0], nx=Math.round(r[1]*10), nz=Math.round(r[2]*10), nh=Math.round(r[3]*100), ns=Math.round(r[4]*10);
-        const nf=car?0:r[5], np=car?100:r[6], ny=r.length===len?0:Math.round(r[len]*20);
-        if (!Number.isInteger(ni) || ni<0 || ni>0xffffff || nx/10!==r[1] || nz/10!==r[2] ||
-            nh/100!==r[3] || ns/10!==r[4] || !Number.isInteger(nf) || !Number.isInteger(np) ||
-            (r.length>len && (!ny || ny/20!==r[len])) ||
-            Math.max(Math.abs(nx),Math.abs(nz),Math.abs(nh),Math.abs(ns),Math.abs(nf),Math.abs(np),Math.abs(ny))>0xffffff) return false;
+        const ni=r[0], nx=Math.round(r[1]*G1), nz=Math.round(r[2]*G1), nh=Math.round(r[3]*100), ns=Math.round(r[4]*10);
+        const nf=car?0:r[5], np=car?100:r[6], ny=r.length===len?0:Math.round(r[len]*GY);
+        if (!Number.isInteger(ni) || ni<0 || ni>0xffffff || typeof r[1]!=="number" || typeof r[2]!=="number" || nh/100!==r[3] || ns/10!==r[4] || !Number.isInteger(nf) || !Number.isInteger(np) ||
+            (r.length>len && typeof r[len]!=="number") ||
+            !(Math.max(Math.abs(nx),Math.abs(nz),Math.abs(nh),Math.abs(ns),Math.abs(nf),Math.abs(np),Math.abs(ny))<=0xffffff)) return false;
         let mask=0;
         const slot=(ni & (ROW_SLOTS-1))*9, key=(kind+1)*0x1000000+ni;
         let expected=id+1;
@@ -1042,8 +1046,8 @@
       return true;
     }
     if (!rows(m.pd,0) || !rows(m.cp,1) || !rows(m.cr,2))
-      return base ? packRows(m,history,true) : null;
-    if (base && !seed && at>=floor) return packRows(m,history,true);
+      return base ? packRows(m,history,true,fine) : null;
+    if (base && !seed && at>=floor) return packRows(m,history,true,fine);
     if (seed) {
       history.finish(seed);
       history.sent=seed;
@@ -1053,7 +1057,8 @@
   }
   function unpackRows(bytes, history) {
     if (history) history.reply=null;
-    if (bytes[0]!==0 || bytes.length<9 || bytes.length>60000) return null;
+    const fine = bytes[0]===ROW_FINE, G1 = fine ? 100 : 10, GY = fine ? 50 : 20;
+    if ((bytes[0]!==0 && !fine) || bytes.length<9 || bytes.length>60000) return null;
     const mode=bytes[1]&240;
     if (mode && (!history || !(mode&ROW_HISTORY) || !(mode&(ROW_BASE|ROW_SEED|ROW_BITS)))) return null;
     if (mode&ROW_BITS) {
@@ -1110,8 +1115,8 @@
             Math.max(Math.abs(x),Math.abs(z),Math.abs(h),Math.abs(s),Math.abs(flags),Math.abs(hp),Math.abs(y))>0xffffff) return null;
         if (next) rememberRow(next,link,slot,key,id,x,z,h,s,flags,hp,y);
         link=slot+8;
-        const r = car ? [id,x/10,z/10,h/100,s/10] : [id,x/10,z/10,h/100,s/10,flags,hp];
-        if (y) r.push(y/20);
+        const r = car ? [id,x/G1,z/G1,h/100,s/10] : [id,x/G1,z/G1,h/100,s/10,flags,hp];
+        if (y) r.push(y/GY);
         list[j]=r;
       }
       return list;
@@ -1570,7 +1575,7 @@
       if (P.two() && q && q.readyState === "open" && G.CBZ.netQuick !== false &&
           G.CBZ.net?.tune?.worldBytes !== false && G.CBZ.net?.tune?.worldRows !== false) {
         if (q.bufferedAmount > (batchUntil && performance.now() < batchUntil ? 1500 : 12288)) return;
-        const data = packRows(msg, G.CBZ.net?.tune?.rowHistory === false ? null : history);
+        const data = packRows(msg, G.CBZ.net?.tune?.rowHistory === false ? null : history, false, c.metadata.worldFine === 1);
         if (data) {
           if (poses && pending.length && !queuedWorld && data.length <= 740 &&
               G.CBZ.net?.tune?.stateHistory !== false && G.CBZ.net?.tune?.bundleWorld !== false) {
@@ -1606,7 +1611,7 @@
           let bytes = new Uint8Array(e.data), world;
           if (guest && bytes[0] === 253) {
             const split = 3 + (bytes[1] << 8) + bytes[2];
-            if (bytes.length > 1060 || bytes[3] !== 254 || bytes[split] !== 0) return;
+            if (bytes.length > 1060 || bytes[3] !== 254 || (bytes[split] !== 0 && bytes[split] !== ROW_FINE)) return;
             world = bytes.subarray(split);
             bytes = compact ? bytes.subarray(3,split) : world;
           }
@@ -1620,7 +1625,7 @@
             if (!world) return;
             bytes = world;
           }
-          if (guest && bytes[0] === 0) {
+          if (guest && (bytes[0] === 0 || bytes[0] === ROW_FINE)) {
             const m = unpackRows(bytes, history);
             if (m) {
               if (history?.reply && q.readyState === "open") {
@@ -1935,7 +1940,7 @@
       const id = G.crypto && G.crypto.randomUUID ? "guest-" + G.crypto.randomUUID() : undefined;
       peer = new Peer(id, peerOpts());
       peer.on("open", function () {
-        const c = peer.connect("cbz-" + code, { reliable: true, metadata: { code: code, worldBytes: worldDecoder ? 1 : 0, worldRows: 1, rowHistory: 1, stateHistory: 1, metaSeed: 1, metaBytes: worldDecoder ? 1 : 0, stateBytes: 1, eventBytes: 1, rideBytes: 1, stateGroup: 1 } });
+        const c = peer.connect("cbz-" + code, { reliable: true, metadata: { code: code, worldBytes: worldDecoder ? 1 : 0, worldRows: 1, worldFine: 1, rowHistory: 1, stateHistory: 1, metaSeed: 1, metaBytes: worldDecoder ? 1 : 0, stateBytes: 1, eventBytes: 1, rideBytes: 1, stateGroup: 1 } });
         let w = null;
         c.on("open", function () {
           done();

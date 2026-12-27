@@ -1063,7 +1063,7 @@
     const sourceParts = grp.children.reduce((n, o) => n + (isMesh(o) ? 1 : 0), 0);
     const buckets = new Map();
     for (const mesh of grp.children.slice()) {
-      if (!isMesh(mesh) || keep.has(mesh) || Array.isArray(mesh.material)) continue;
+      if (!isMesh(mesh) || keep.has(mesh) || Array.isArray(mesh.material) || mesh.geometry._cbzFar) continue;      // (a cabin and its light twin: one or the other is drawn)
       // renderOrder joins the bucket key: playercars.js's markGlassOrder puts
       // every transparent pane at 1 so the interior behind it is unambiguously
       // drawn first, and a merge that dropped that would silently undo it (the
@@ -1381,7 +1381,7 @@
       merged.receiveShadow = b.proto.receiveShadow;
       merged.renderOrder = b.proto.renderOrder;
       if (b.proto.userData && b.proto.userData.carGlass) merged.userData.carGlass = true;
-      merged.userData.doorsShut = true;
+      merged.userData.doorsShut = true; if (merged.material.userData.cabinCodes) merged.geometry._cbzFar = { up: 1 };      // (the cards inside: from afar the light cabin has walls of its own)
       merged.matrixAutoUpdate = false;
       visual.add(merged);
       shut.push(merged);
@@ -1430,11 +1430,13 @@
   /* A DOOR THAT GOES UP (carDoor.up: a Falcone's): it comes out of its frame a hand's
      breadth and then turns about the front of the car, tail first, to where it stands
      by itself. up: { y, z } its pivot in the leaf's own frame, a: how far (rad); r: and how
-     far it leans out over the road while it does (a Saetta's stand like wings). */
+     far it leans out over the road while it does (a Saetta's stand like wings); x: how far
+     from the car's middle it hangs, if from the roof (a Schwinge's). */
   const _dp = new THREE.Vector3();
   function doorUp(g, d, t) {
     const e = t * t * (3 - 2 * t), out = Math.min(1, t * 4); g.rotation.order = "YXZ"; g.rotation.set(d.up.a * e, -d.side * 0.13 * out, d.side * (d.up.r || 0) * e);
-    _dp.set(0, -d.up.y, -d.up.z).applyEuler(g.rotation); g.position.set(d.hx + _dp.x, d.up.y + _dp.y, d.hz + d.up.z + _dp.z);
+    const px = d.up.x == null ? 0 : d.side * d.up.x - d.hx;
+    _dp.set(-px, -d.up.y, -d.up.z).applyEuler(g.rotation); g.position.set(d.hx + px + _dp.x, d.up.y + _dp.y, d.hz + d.up.z + _dp.z);
   }
   // A DOOR HUNG AT ITS BACK EDGE (carDoor.coach, how long it is): it opens against the wind, and one steps out forward (an Obelisk's rear ones)
   function doorCoach(g, d, t) { const a = d.side * 1.30 * t; g.rotation.y = a; g.position.set(d.hx + Math.sin(a) * d.coach, 0, d.hz - d.coach + Math.cos(a) * d.coach); }
@@ -1712,7 +1714,7 @@
       if (donor) { b.castShadow = donor.castShadow; b.receiveShadow = donor.receiveShadow; }
       root.add(b);
     }
-    /* THE SHELL MUST NOT EAT THE ROOM (CAR_CABIN_V2).
+    /* THE SHELL MUST NOT EAT THE ROOM.
        This one box exists to stop a low camera seeing daylight through a
        hairline panel seam, and for a car with no interior that was free. It is
        not free any more: its top sits at ~0.55·H, i.e. ABOVE a driver's hip
@@ -1726,16 +1728,9 @@
        as before, so the legacy box rig and every open frame are untouched. */
     const ci = root.userData && root.userData.cabinInfo;
     const hs = root.userData && root.userData.holdSpec;
-    const carve = ci && ci.dressed && ci.zFront != null && ci.zRear != null &&
-      (!CBZ.CONFIG || CBZ.CONFIG.CAR_CABIN_V2 !== false);
+    const carve = ci && ci.dressed && ci.zFront != null && ci.zRear != null;
     const half = sd / 2;
-    /* THE CABIN-OFF PATH HAD TO LEARN THE SAME LESSON. With CAR_CABIN_V2 off
-       there is no published cabin to carve against, so the shell was ONE box
-       spanning the whole car — which on a freight body is a dark slab filling
-       the load space, and the two flags are independently revertible, so that
-       combination is a real build somebody can ask for. A hold publishes its
-       own forward bulkhead, so the block simply stops there: the nose still
-       gets its hole-proofing and the room stays a room under either flag. */
+    // (a body with a hold and no cabin: the block stops at the hold's own forward wall)
     const holdF = hs && hs.floor ? Math.min(half, +hs.floor.z + Math.abs(+hs.floor.d) / 2) : null;
     if (!carve) {
       if (holdF == null) block(sd, 0);
@@ -3170,7 +3165,7 @@
 
   /* THE ONE CABIN QUERY. Hands back playercars.js's authored cabin frame when
      there is one, and derives an equivalent from the greenhouse box when there
-     is not (the legacy box rig, a registered custom group, CAR_CABIN_V2 off),
+     is not (the legacy box rig, a registered custom group),
      so no consumer ever has two code paths. null = this thing has no cabin at
      all — a bike, an open boat — and every caller degrades to nothing. */
   function cabinFrame(car) {
@@ -3658,14 +3653,6 @@
     };
   };
 
-  // Per-model trim on the LEGACY BOX RIG. The branch table moved to
-  // city/carparts.js (applyBoxIdentity) — the same file that owns the brand
-  // design languages for the unified visuals — so all model identity lives in
-  // one place. Accepts both new fictional designStyles and old strings.
-  function addModelIdentity(grp, model, d) {
-    if (CBZ.carParts && CBZ.carParts.applyBoxIdentity) CBZ.carParts.applyBoxIdentity(grp, model, d);
-  }
-
   // Every named model has a stable body class. The old random fallback could
   // turn a Prius or a Yellow Cab into a pickup/van, which made the traffic mix
   // look broken rather than varied. Unknown models fall back to a normal sedan.
@@ -3754,14 +3741,14 @@
   const lookJobs = new Map();                  // key -> the job at it
   const lookWait = [];                         // cars whose cell has come and whose look has not (wakeSlice)
   function* lookSteps(model, style, key) {
-    if (CBZ.cityCarTemplateSteps) { yield* CBZ.cityCarTemplateSteps(style); yield; }
+    if (CBZ.cityCarTemplateSteps) { yield* CBZ.cityCarTemplateSteps(style, model); yield; }
     if (_bodyTpl.has(key)) return true;
     const tpl = yield* finishSteps(style, model);
     if (!_bodyTpl.has(key)) _bodyTpl.set(key, tpl);
     return true;
   }
-  function lookReady(model) {
-    if (CBZ.deviceClass !== "phone" || !CBZ.inPieces || !CBZ.cityBuildPlayerCarVisual || !CBZ.cityInferCarStyle) return true;
+  function lookReady(model, any) {               // (any: on every machine, not only where the catalogue is never warmed)
+    if (!any && CBZ.deviceClass !== "phone" || !CBZ.inPieces || !CBZ.cityBuildPlayerCarVisual || !CBZ.cityInferCarStyle) return true;
     const style = CBZ.cityInferCarStyle(model) || "tesla-3", key = lookKey(style, model);
     if (_bodyTpl.has(key)) { lookJobs.delete(key); return true; }
     let J = lookJobs.get(key);
@@ -4100,7 +4087,6 @@
         intake.position.set(side * w * 0.505, 0.78 + (hullY - 0.72), -len * 0.05); grp.add(intake);
       });
     }
-    addModelIdentity(grp, model, { w, len, hullH, hullY, roofW, roofH, roofY, roofZ, paint, trim });
 
     // shared FRONT FASCIA: a dark grille + a slim bumper bar so every nose has a
     // face (and a chrome-ish bumper at the tail). Cheap boxes; one trim material.
@@ -4282,7 +4268,7 @@
     this._heldT = this._fixture = this._asks = this._from = this._matSwapF = this._segT = this._seg = this._asideT = this._world = this.owned =
     this.tgt = this.loadKg = this.speed = this.flung = this.armoredAggroed = this.armoredHull = this.detailStyle = this.lightsOff =
     this.lastCrashScore = this._pullHoldT = this._arrestRide = this._flats = this._onFire = this._pursuit = this._lift = this._yawRate = this._fuse =
-    this._burnByPlayer = this._perfBaseFeel = this._cbzDrive = this._airY = this._airVy = this._captive = this._unitResp = this._flooded =
+    this._blast = this._burnByPlayer = this._perfBaseFeel = this._cbzDrive = this._airY = this._airVy = this._captive = this._unitResp = this._flooded =
     this._liftUp = this._mark = this._trunk = this._anchor = this._scrapeAmt = this._pitch = this._airPitch = this._gunSeenT = this._gigFare =
     this._boatRec = this._gigLate = this._jackDone = this._airRoll = this._airborne = this._gunLowered = this._yoursErrand = this._fireT =
     this._gunMount = this._rimT = this._steerInput = this._burnTickCD = this._modLaunchCD = this._huskT = this._gig = this._gigBest = this._standing =
@@ -4484,7 +4470,9 @@
   function spawnIndoorCars() {
     const Q = CBZ._indoorCarQueue;
     if (!Q || !Q.length || !CBZ.cityAddParkedCar || !CBZ.city || !CBZ.city.arena) return 0;
-    const root = vehicleRoot();
+    const root = vehicleRoot(), econ = CBZ.cityEcon;
+    // (in play one a step, and only when its look is made: a showroom was all its cars in one step, 70 ms and more for each first of a look)
+    const play = !CBZ.cardUp && g.state === "playing"; _inCarWait = false;
     let count = 0;
     for (let i = Q.length - 1; i >= 0; i--) {
       const sp = Q[i];
@@ -4494,6 +4482,10 @@
         continue;
       }
       if (sp.spawned && sp.car && !sp.car.dead && sp.car._arenaRoot === root) continue;
+      if (play) {
+        const m = sp.model && econ && econ.carByName ? econ.carByName(sp.model.name) : null;
+        if (count || m && !lookReady(m, true)) { _inCarWait = true; continue; }
+      }
       sp.group.updateMatrixWorld(true);
       _inV3.set(sp.lx || 0, sp.ly != null ? sp.ly : 0.18, sp.lz || 0);
       sp.group.localToWorld(_inV3);
@@ -4524,11 +4516,11 @@
     return count;
   }
   CBZ.citySpawnIndoorCars = spawnIndoorCars;
-  let _inCarScanT = 0;
+  let _inCarScanT = 0, _inCarWait = false;
   CBZ.onUpdate(55.4, function (dt) {
     if (g.mode !== "city") return;
     _inCarScanT += dt || 0;
-    if (_inCarScanT < 0.8) return;
+    if (_inCarScanT < (_inCarWait ? 0.05 : 0.8)) return;
     _inCarScanT = 0;
     const Q = CBZ._indoorCarQueue;
     if (Q && Q.length) {
@@ -5019,6 +5011,10 @@
     fleetCount++;
     return c;
   }
+
+  // for whoever needs a lorry somewhere else (src/frontier/convoy.js): the rig, and whether sixteen metres of it fit there
+  CBZ.cityPlaceSemi = placeSemi;
+  CBZ.citySemiFits = function (x, z, heading) { return spotClear(x, z, heading, 7.25, 1.6); };
 
   function freeportYard() {
     const L = CBZ.govComplexes;
@@ -6005,7 +6001,7 @@
     vis.traverse(function (o) {
       if (!o || !o.isMesh || !o.visible || !o.geometry) return;
       if (o.userData && (o.userData._cbzCarGlassTeeth || o.userData._cbzBroken || o.userData.goreDecal || o.userData.decal)) return;
-      if (o.name === "cabin_screens" || o.name === "cabin_room") return;
+      if (o.name === "cabin_screens" || o.name === "cabin_room" || o.name === "cabin_lite") return;
       const m = o.material;
       if (!m || Array.isArray(m) || m._lampGlass) return;
       if ((o.userData && o.userData.carGlass) || m.transmission > 0 || (m.transparent && m.opacity < 0.92 && !m._bodyPaint && !m._playerCarOwned)) {
@@ -7106,6 +7102,34 @@
   // ---- PUBLIC: take damage from bullets / explosions elsewhere (combat, cops).
   //      amount is in engine-HP points; opts.byPlayer attributes the kill. A
   //      direct hit on an already-smoking car can light it; big hits pop it. ----
+  /* WHAT DID THIS TO THE CAR. Owner, 2026-12-27: "says run over for the way I
+     killed people when I nuked them". Everybody in a car that a bomb wrecks, and
+     everybody the thrown wreck lands on, died "in the crash" or was "run over",
+     and the feed made "You ran over ..." of both. A car remembers the blast that
+     hit it for as long as it can still be moving or burning from it, and a
+     nuclear one is not forgotten for the petrol tanks that go up after it. */
+  const BLAST_MS = 25000;
+  function noteBlast(car, cause, by) {
+    const b = car._blast, t = CBZ.now || 0, c = cause || "explosion";
+    if (b && t - b.t < BLAST_MS && /nuclear/.test(b.cause) && !/nuclear/.test(c)) return;
+    car._blast = { cause: c, t: t, by: by };
+  }
+  function blastOf(car) { const b = car && car._blast; return b && (CBZ.now || 0) - b.t < BLAST_MS ? b : null; }
+  function carCause(car, word) { const b = blastOf(car); return b ? b.cause : car && car._exploded ? "explosion" : word; }
+  CBZ.cityCarCause = carCause;
+  /* THE BOMB TAKES A CAR THAT IS ONLY A RECORD AS A RECORD. Every parked car under it was built whole (its body, its paint, the people
+     in it) to be dented, crazed, burnt and thrown away in the next step: ten megabytes of a phone's memory for cars nobody saw. What
+     the wave guts is gone; what it does not is hurt on paper, and is dented when it is built. True: it is seen to. */
+  CBZ.cityBlastCarUnbuilt = function (car, amount, opts) {
+    if (!car || !car._deferred || car.dead || car.player || car.owned || car.stolen || car._playerLeft || car.mods || car.npcDriver || car._raceCar || car._navalMission || car._emergency || car._lockupRec || car._carBomb) return false;
+    noteBlast(car, opts && opts.cause, !!(opts && opts.byPlayer));
+    car.engineHp = (car.engineHp == null ? 100 : car.engineHp) - amount;
+    if (car.engineHp > 0) return true;
+    car._exploded = car.dead = true;
+    if (car._proxy && CBZ.carInstances) CBZ.carInstances.release(car);
+    leaveSleep(car); disposeCar(car);
+    return true;
+  };
   CBZ.cityDamageCar = function (car, amount, opts) {
     wakeCar(car);
     if (!car || car.dead) return;
@@ -7113,6 +7137,7 @@
     if (car._raceCar) return;
     opts = opts || {};
     if (opts.byPlayer) car._burnByPlayer = true;
+    if (opts.blast) noteBlast(car, opts.cause, !!opts.byPlayer);
     // YOU HIT A POLICE CAR: the officers in it report it themselves, at once
     // (police.js cityPoliceUnitHit). Before the engine maths, so a round that
     // kills the car is still a round fired at the men inside it.
@@ -7206,7 +7231,7 @@
     const fx = sp > 0.5 ? car.vx / sp : Math.sin(car.heading || 0), fz = sp > 0.5 ? car.vz / sp : Math.cos(car.heading || 0);
     if (ped && !ped.dead && CBZ.cityKillPed) CBZ.cityKillPed(ped, stays
       ? { dir: { x: fx, y: 0, z: fz }, force: 0, fling: 0, byPlayer: !!car._burnByPlayer }
-      : { fromX: car.pos.x, fromZ: car.pos.z, force: 5, fling: 2, byPlayer: !!car._burnByPlayer }, "killed in the crash");
+      : { fromX: car.pos.x, fromZ: car.pos.z, force: 5, fling: 2, byPlayer: !!car._burnByPlayer }, carCause(car, "killed in the crash"));
     if (stays) { car.npcDriver = null; car._occOwnsDriver = false; }
     car.npcWanted = 0; car.stolen = false; car.roadRageTarget = null; car.roadRageT = 0; car.pullover = 0;
     car._routeDrive = null; car._rrDrive = null;
@@ -7760,7 +7785,7 @@
   }
   /* WHICH VOICE (systems/carsound.js): the engine that lies under its lid says it (enginebay.js kindOf), a car
      with a file of its own says it itself, a motorcycle by what it is built as. */
-  const VOICE = { i4: "sedan", v6: "v6", v8: "truck", v8c: "muscle", i6: "diesel", midi6: "diesel", flat6: "flat6", mid8: "sports", mid12: "v12", mid12g: "hyper", v12: "hush", v12c: "spyder", v8t: "massif", ev: "ev" };
+  const VOICE = { i4: "sedan", v6: "v6", v8: "truck", v8c: "muscle", i6: "diesel", midi6: "diesel", flat6: "flat6", mid8: "sports", mid12: "v12", mid12g: "hyper", v12: "hush", v12c: "spyder", v8t: "massif", i8: "eight", ev: "ev" };
   CBZ.carVoice = engineFlavor;
   function engineFlavor(car) {
     const feel = car._playerCarFeel, cls = feel && feel.class, u = car.group && car.group.userData;
@@ -7778,7 +7803,7 @@
     const n = _snd, G = D.ground || {}, nm = (car.model && car.model.name) || ""; n.voice = voice; n.rev = 0.06 + S.rpm * 0.9; n.throttle = S.throttleOut; n.shifted = S.shifted; n.gear = S.gear; n.v = Math.hypot(S.vx, S.vy);
     n.skid = S.squeal; n.scrape = car._scrapeAmt || 0; n.air = !!(car._airborne || car._offGround); n.ground = G.on || "asphalt"; n.wet = G.wet || 0;
     if (car._sndTone == null) { let h = 7; for (let i = 0; i < nm.length; i++) h = (h * 31 + nm.charCodeAt(i)) % 9973; car._sndTone = 0.96 + (h % 100) / 1250; } n.tone = car._sndTone;      // no two models quite alike
-    const u = car.group && car.group.userData; n.open = (car._playerCarFeel && car._playerCarFeel.twoWheel) || (u && u.carStyle === "lido") ? 1 : car._parts && car._parts.roof > 0.6 ? 0.6 : 0;
+    const u = car.group && car.group.userData; n.open = (car._playerCarFeel && car._playerCarFeel.twoWheel) || (u && u.carVisual && u.carVisual.userData.partCtx && u.carVisual.userData.partCtx.open) ? 1 : car._parts && car._parts.roof > 0.6 ? 0.6 : 0;
     return n;
   }
   // THE GEARBOX lives in city/cardyn.js now (gear points, per-gear torque
@@ -9106,10 +9131,10 @@
     const p = st.ped, harm = st.harm || 0; if (!p || p.dead || !(harm > 0)) return;
     st.harm = 0; const mine = !!car._burnByPlayer, v = carVel(car), l = Math.hypot(v.x, v.z) || 1, dir = { x: v.x / l, y: 0, z: v.z / l };
     if (out && !p.child && nearCam2(car.pos.x, car.pos.z, 60) && throwOut(car, st, out, b, harm)) return;
-    if (p.kind === "cop" && CBZ.cityHurtCop) { CBZ.cityHurtCop(p, harm, { byPlayer: mine, dir: dir, force: 0 }); return; }
+    if (p.kind === "cop" && CBZ.cityHurtCop) { CBZ.cityHurtCop(p, harm, { byPlayer: mine, dir: dir, force: 0, cause: carCause(car, "killed in the crash") }); return; }
     if (harm >= (p.hp || 100)) {
       if (p === car.npcDriver) killNpcDriverInCar(car);
-      else if (CBZ.cityKillPed) CBZ.cityKillPed(p, { dir: dir, force: 0, fling: 0, byPlayer: mine }, "killed in the crash");
+      else if (CBZ.cityKillPed) CBZ.cityKillPed(p, { dir: dir, force: 0, fling: 0, byPlayer: mine }, carCause(car, "killed in the crash"));
       return;
     }
     p.hp = Math.max(1, (p.hp || 100) - harm); p.fear = Math.max(p.fear || 0, 5); p.alarmed = Math.max(p.alarmed || 0, 5);
@@ -9131,7 +9156,7 @@
     if (p.group) { p.group.position.copy(p.pos); p.group.visible = true; }
     const dead = harm >= (p.hp || 100);
     if (dead && p.kind === "cop" && CBZ.cityHurtCop) CBZ.cityHurtCop(p, harm + 200, { byPlayer: !!car._burnByPlayer, dir: { x: s, y: 0, z: c }, force: 0 });
-    else if (dead && CBZ.cityKillPed) CBZ.cityKillPed(p, { dir: { x: s, y: 0, z: c }, force: 0, fling: 0, byPlayer: !!car._burnByPlayer }, "thrown from the car");
+    else if (dead && CBZ.cityKillPed) CBZ.cityKillPed(p, { dir: { x: s, y: 0, z: c }, force: 0, fling: 0, byPlayer: !!car._burnByPlayer }, carCause(car, "thrown from the car"));
     else { p.hp = Math.max(1, (p.hp || 100) - harm); p.fear = 9; }
     if (!p.dead) p.ko = Math.max(p.ko || 0, 3 + harm * 0.05);                                 // read when he comes to rest: how long he lies there
     const v = { vx: vx * 0.9 + (front ? 0 : c * sd * 2.8), vy: front ? 2.4 : 1.4, vz: vz * 0.9 - (front ? 0 : s * sd * 2.8) };
@@ -9793,7 +9818,7 @@
         // you get hit the SAME way you hit others: a fast car FLINGS you into a
         // ragdoll tumble (physics.js owns the airborne state); a slow one knocks
         // you down. Damage and shake scale hard with speed.
-        if (cityHit && CBZ.cityHurtPlayer) CBZ.cityHurtPlayer(Math.min(165, 12 + vmag * 5), car.pos.x, car.pos.z, "run over", false, car.npcDriver || null, vmag < 18);
+        if (cityHit && CBZ.cityHurtPlayer) CBZ.cityHurtPlayer(Math.min(165, 12 + vmag * 5), car.pos.x, car.pos.z, carCause(car, "run over"), false, blastOf(car) ? null : car.npcDriver || null, vmag < 18);
         else if (!cityHit && CBZ.hurtWorldPlayer) CBZ.hurtWorldPlayer(Math.min(165, 12 + vmag * 5), car.pos.x, car.pos.z, "run over");
         const pa = cityHit ? (CBZ.city && CBZ.city.playerActor) : (CBZ.surv && CBZ.surv.playerActor);
         if (!P.dead && CBZ.body && pa) {
@@ -9867,7 +9892,8 @@
         // strike (`strike`) it paints them where his body actually met them
         const imp = { fromX: car.pos.x, fromZ: car.pos.z, force: 8 + vmag * 0.35, fling: 4 + vmag * 0.3, car: car, strike: !!CS };
         if (hitInfo.x != null) imp.point = { x: hitInfo.x, y: hitInfo.y, z: hitInfo.z };
-        if (!car.player) { imp.attacker = car.npcDriver || null; imp.byPlayer = false; }
+        const flung = car.player ? null : blastOf(car);          // a wreck the bomb threw: the bomb's dead, not a driver's
+        if (flung) imp.byPlayer = flung.by; else if (!car.player) { imp.attacker = car.npcDriver || null; imp.byPlayer = false; }
         const harm = cityHit ? pedHarm(p, vmag) : 0, lethal = !p.dead && (cityHit ? harm >= (p.hp == null ? 100 : p.hp) : vmag >= CRASH.pedLethal);   // a genuine kill THIS contact
         // THE BODY MEETS THE CAR: dead (the kill just ragdolled him) or alive,
         // the strike engages his body with this car's real shape; false = no
@@ -9901,7 +9927,7 @@
             if (CBZ.hurtWorldActor) CBZ.hurtWorldActor(p, Math.round(70 * k * k), imp);
           }
         } else if (lethal) {
-          CBZ.cityKillPed && CBZ.cityKillPed(p, imp, "run over");
+          CBZ.cityKillPed && CBZ.cityKillPed(p, imp, flung ? flung.cause : "run over");
           if (CS && p.dead) struck = CS.strike(p, car, hitInfo, vmag);
           // no full strike for him (over the body budget): the bumper still wears him
           if (CS && !struck && car.player && hitInfo.x != null && CBZ.goreCarStrike) CBZ.goreCarStrike(car, hitInfo.x, hitInfo.y + 0.1, hitInfo.z, car.pos.x - hitInfo.x, 0, car.pos.z - hitInfo.z, 0.8);
@@ -10051,7 +10077,7 @@
         m._carHitUntil = (CBZ.now || 0) + 850;
         let struck = false; const harm = pedHarm(m, vmag);
         if (harm >= (m.hp == null ? 100 : m.hp)) {
-          CBZ.cityKillPed && CBZ.cityKillPed(m, { fromX: car.pos.x, fromZ: car.pos.z, force: 8 + vmag * 0.3, fling: 3 + vmag * 0.2, attacker: car.player ? null : (car.npcDriver || null), byPlayer: !!car.player }, "run over");
+          CBZ.cityKillPed && CBZ.cityKillPed(m, { fromX: car.pos.x, fromZ: car.pos.z, force: 8 + vmag * 0.3, fling: 3 + vmag * 0.2, attacker: car.player || blastOf(car) ? null : (car.npcDriver || null), byPlayer: car.player ? true : !!(blastOf(car) || {}).by }, car.player ? "run over" : carCause(car, "run over"));
           if (CS && m.dead) struck = CS.strike(m, car, mHit, vmag);
         } else {
           pedHurt(m, harm);

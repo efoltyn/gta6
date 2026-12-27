@@ -9,10 +9,6 @@
 (function () {
   "use strict";
   const CBZ = window.CBZ;
-  // This file's CONFIG defaults are published at parse: other files read
-  // them before (or without) the prison ever being built.
-  if (CBZ.CONFIG.PRISON_WINGS_V1 == null) CBZ.CONFIG.PRISON_WINGS_V1 = true;
-  if (CBZ.CONFIG.PRISON_ROAD_FIX == null) CBZ.CONFIG.PRISON_ROAD_FIX = true;
   // Built when the prison is first needed, as if at this script's parse
   // point (core/prisonlazy.js). Body left at its old indent.
   CBZ.definePrison("world/yard.js", function () {
@@ -88,13 +84,11 @@
      brick would hand you the whole map for the price of the cheapest charge in
      the table; the gate is the answer, and the gate costs 5 lb like every other
      man-sized opening in the compound. ---- */
-  CBZ.CONFIG = CBZ.CONFIG || {};
-  const WINGS = CBZ.CONFIG.PRISON_WINGS_V1 !== false;
   const GATE_W = 6;
   const gaps = CBZ.prisonWallGaps = [];
   // a run along z at x=`x`, split around an optional gate centred on `gc`
   function wallZ(x, z0, z1, gc) {
-    if (WINGS && gc != null && gc - GATE_W / 2 > z0 && gc + GATE_W / 2 < z1) {
+    if (gc != null && gc - GATE_W / 2 > z0 && gc + GATE_W / 2 < z1) {
       wall(x, (z0 + gc - GATE_W / 2) / 2, 1, (gc - GATE_W / 2) - z0);
       wall(x, (gc + GATE_W / 2 + z1) / 2, 1, z1 - (gc + GATE_W / 2));
       gaps.push({ x: x, z: gc, w: GATE_W, axis: "z" });
@@ -141,7 +135,7 @@
   trim(segC, S.z1, halfRun, "x");
 
   /* ==========================================================
-     THE COMPOUND CLAIMS ITS GROUND (PRISON_ROAD_FIX).
+     THE COMPOUND CLAIMS ITS GROUND .
 
      OWNER: "there's a road going through the jail."
 
@@ -223,7 +217,6 @@
       if (g2.kind === "rect" && g2.maxX > RECT.minX && g2.minX < RECT.maxX && g2.maxZ > RECT.minZ && g2.minZ < RECT.maxZ) overlapping++;
     }
     return {
-      on: CBZ.CONFIG.PRISON_ROAD_FIX !== false,
       cityRecordsUnder: crossing,         // parallel-world records below us; 1 known (airport kerb)
       roadsNearby: near,
       regions: mine,                      // 0 — the compound claims nothing in city registries

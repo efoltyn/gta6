@@ -224,8 +224,8 @@
          css/mobile.css:321). The left column is clear below the radar, which is
          112x168 at top:18 -> it ends at ~190, and on touch the radar moves to
          the top-RIGHT entirely (mobile.css body.touch #minimap), so top:200
-         is free on both surfaces. #simHud (sim-view) and the full map are the
-         only things that would ever reach here, and both hide us. */
+         is free on both surfaces. The full map is the only thing that would
+         ever reach here, and it hides us. */
       "#runStats{position:absolute;left:calc(18px + env(safe-area-inset-left,0px));" +
         "top:calc(200px + env(safe-area-inset-top,0px));display:none;padding:7px 11px;" +
         "gap:9px;align-items:center;flex-wrap:wrap;max-width:min(300px,52vw);" +
@@ -235,7 +235,7 @@
       /* the same declutter contract css/city.css, css/hud.css and
          css/campaign.css already apply to every other prison HUD panel */
       "body.mode-city #runStats,body.mode-survival #runStats," +
-        "body.campaign-active #runStats,body.sim-view #runStats," +
+        "body.campaign-active #runStats," +
         "body.full-map-open #runStats{display:none !important;}",
       "#runStats .rs-tag{color:var(--orange,#ff7a1a);letter-spacing:1.6px;}",
       "#runStats .rs-c{color:#eaf3ff;opacity:.72;display:inline-flex;align-items:baseline;gap:4px;}",

@@ -621,7 +621,7 @@
     const edge = (fn) => { let d = 0.5; while (d > 0.05 && !(CA.bodyPen(ch, fn(d), 0.005) > 0)) d -= 0.01; return d; };
     m.side = (s, y, z) => edge((d) => _sn.set(s * d, y, z));
     m.front = (y) => edge((d) => _sn.set(0.06, y, d));
-    m.rear = (y) => edge((d) => _sn.set(0.06, y, -d));
+    m.rear = (y) => edge((d) => _sn.set(0.06, y, -d)); m.ch = ch;
     return m;
   }
   // one arm (s: +1 left, -1 right) put where R says -> [x, y, z, elbow, quaternion, the hand on it or null]; the rig is left as it was
@@ -659,8 +659,11 @@
     ch._stHk = k; const u = k * k * (3 - 2 * k);
     for (const h of A.hands) if (h.cap.userData.handPose === h.pose && !h.cap.userData._planted) h.cap.quaternion.copy(h.q0).slerp(h.q, u);
   }
-  for (const name in HANDS) {
-    POSES[name] = function (ch, dt) {
+  /* A file of its own (city/president_body.js) puts a row beside these: spec { l, r, one } as in HANDS,
+     o { carry, oneArm } as animChar reads them off a pose, busy as ARM_HAS (below). A row's `at` finds its body in m.ch. */
+  CBZ.charHandsPose = function (name, spec, o) { HANDS[name] = spec; handsPose(name); if (o && o.busy != null) ARM_HAS[name] = o.busy; return Object.assign(POSES[name], o || {}); };
+  function handsPose(name) {
+    POSES[name] = function (ch, dt, speed) {
       let A = ch._stA;
       if (!A || A.name !== name || A.body !== ch.body) {
         if (ch._stHk > 0) handsTurn(ch, A, 0);
@@ -673,7 +676,7 @@
       if (fresh) K = ch._stGo = { name, k: 0, la: P.la.quaternion.clone(), ra: P.ra.quaternion.clone(), el: J.la.rotation.x, er: J.ra.rotation.x };
       K.k = dt >= 1 ? 1 : Math.min(1, K.k + dt * 1.3); const u = K.k * K.k * (3 - 2 * K.k);
       for (const k of ["la", "ra"]) {
-        const q = A[k], r = P[k].rotation; if (!q) { armRest(ch, k, dt); continue; }
+        const q = A[k], r = P[k].rotation; if (!q) { if (!(POSES[name].oneArm && speed > 0.2)) armRest(ch, k, dt); continue; }
         if (u < 1) { P[k].quaternion.slerpQuaternions(K[k], q[4], u); shortEuler(r); r.x += br * u; } else r.set(q[0] + br, q[1], q[2]);
         const e0 = k === "la" ? K.el : K.er; J[k].rotation.set(Math.min(0, e0 + (q[3] - br - e0) * u), 0, 0);
       }
@@ -682,6 +685,7 @@
     };
     POSES[name].twist = true;
   }
+  for (const name in HANDS) handsPose(name);
   // the arm that has nothing to do hangs
   function armRest(ch, k, dt) {
     const s = k === "la" ? 1 : -1, r = ch.parts[k].rotation, br = Math.sin((ch.breath || 0) * 1.9 + (s < 0 ? 0.7 : 0));

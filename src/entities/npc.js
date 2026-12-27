@@ -78,9 +78,11 @@
     let x = n.group.position.x, z = n.group.position.z;
     // Random destinations inside walls make actors scrape in place. Reject
     // blocked samples up front; if a region is cramped, keep the current spot.
+    const N = CBZ.prisonNav;
     for (let i = 0; i < 8; i++) {
       const nx = r[0] + econ.rng() * (r[1] - r[0]);
       const nz = r[2] + econ.rng() * (r[3] - r[2]);
+      if (N && N.canReach && !N.canReach(n, nx, nz)) continue;      // the far side of a door that is not his to open
       if (targetClear(nx, nz) && !(i < 6 && CBZ.cityDreadAt && CBZ.cityDreadAt(nx, nz, null))) { x = nx; z = nz; break; }      // (nor where a charge went off: city/law.js)
     }
     n.target.set(x, 0, z);
@@ -100,7 +102,7 @@
   // (combat, gunpoint stand-off, hunts, approaches) — importance LOD.
   function important(n) {
     const s = n.aiState;
-    return !!(n.intimidMode || n.huntPlayer > 0 ||
+    return !!(n.intimidMode || n.huntPlayer > 0 || (n._duty && n._duty.near) || n._sm ||      // (_sm: in something of the officer's shift, prisonshift_men.js)
       s === "fight" || s === "demandPlayer" || s === "snitch" ||
       s === "tailPlayer" || s === "interceptThreat" || s === "diversion");
   }
@@ -149,7 +151,7 @@
   CBZ.jailNbrs = jailNbrs;
   // a body another system owns this frame: seated, lying, mid-transition
   function heldByPosture(n) {
-    return !!(n._propLie || n._propBed || n._propSeat
+    return !!(n._propLie || n._propBed || n._propSeat || n._lifeHold      // (_lifeHold: on a bench, a bar, at a sink: systems/prisonlife.js)
       || (n.char && (n.char.sitting || n.char.lying))
       || (CBZ.moves && CBZ.moves.busy && CBZ.moves.busy(n))
       || (CBZ.propArcActive && CBZ.propArcActive(n)));
@@ -177,8 +179,8 @@
   // between walking somewhere, holding a post, and a visible in-place task.
   function calmForRoutine(n, imp) {
     const s = n.aiState;
-    return !imp && !n.dead && !(n.ko > 0) && !n.rage && !n._demand && !n.intimidMode &&
-
+    // (_toss: an officer has him stood out of his cell, systems/celltoss.js; _ocT: he cannot see)
+    return !imp && !n.dead && !(n.ko > 0) && !n.rage && !n._demand && !n.intimidMode && !n._toss && !(n._ocT > 0) &&
       (!s || s === "wander");
   }
 
@@ -195,11 +197,8 @@
       const r = n.region;
       const tx = r ? (r[0] + r[1]) * 0.5 : 0, tz = r ? (r[2] + r[3]) * 0.5 : 35;
       n._lifeHeading = Math.atan2(tx - gp.x, tz - gp.z);
-    } else if (roll < actionCut) {
-      n._lifeActivity = "activity";       // stretch, shadow-box, work a bench
-      n._lifeT = 3.5 + econ.rng() * 6.5;
-      n._lifeX = gp.x; n._lifeZ = gp.z;
-      n._lifeHeading = n.group.rotation.y;
+    } else if (roll < actionCut && CBZ.prisonLife && CBZ.prisonLife.idle(n)) {
+      n._lifeActivity = null;             // a stretch, a set of push-ups: systems/prisonlife.js has him
     } else {
       n._lifeActivity = "walk";
       n._lifeT = 6 + econ.rng() * 10;
@@ -208,6 +207,9 @@
   }
 
   function purposefulRoutine(n, dt, speed, gp, imp, curfew) {
+    // he is in the middle of something (systems/prisonlife.js): it set his
+    // target and says how fast, 0 for stood at it
+    if (n._life) { n._lifeActivity = null; n.activityState = "life"; return n._life.speed; }
     if (curfew || !calmForRoutine(n, imp)) {
       n._lifeActivity = null; n._lifeT = 0;
       n.activityState = n.aiState || "idle";
@@ -233,21 +235,13 @@
     const close = routed ? false : (n.target ? Math.hypot(n.target.x - gp.x, n.target.z - gp.z) < 0.65 : true);
     if (!n._lifeActivity || n._lifeT <= 0 || (n._lifeActivity === "walk" && close)) chooseRoutine(n, gp);
     n.activityState = n._lifeActivity;
-    if (n._lifeActivity === "stand" || n._lifeActivity === "activity") {
+    if (n._life) return n._life.speed;
+    if (n._lifeActivity === "stand") {
       n.target.set(n._lifeX, 0, n._lifeZ);
       n._faceYaw = n._lifeHeading; n._faceTTL = 0.25;    // the mover turns him, at a man's rate
       return 0;
     }
     return speed * 0.78;                   // calm transit, not perpetual sprinting
-  }
-
-  function poseRoutine(n, dt) {
-    if (n.activityState !== "activity" || !n.char || !n.char.parts) return;
-    n._lifePhase = (n._lifePhase || 0) + dt * 3.2;
-    const sw = Math.sin(n._lifePhase) * 0.34;
-    const la = n.char.parts.la, ra = n.char.parts.ra;
-    if (la) la.rotation.x = CBZ.damp(la.rotation.x, -0.78 + sw, 10, dt);
-    if (ra) ra.rotation.x = CBZ.damp(ra.rotation.x, -0.78 - sw, 10, dt);
   }
 
   function updateNpc(n, dt, cx, cz) {
@@ -365,7 +359,7 @@
        with racks reserved for them. `kind` is stamped at line 26 on every body
        this factory makes; the old `role` test stays as an OR. */
     const convict = V2 ? (n.kind === "inmate" || n.role === "inmate") : n.role === "inmate";
-    const curfew = !!(CFG2.NPC_SCHEDULES && convict && hasHousing && !imp &&
+    const curfew = !!(CFG2.NPC_SCHEDULES && convict && hasHousing && !imp && !n._life &&
         schedIn &&
         (!n.aiState || n.aiState === "wander" || n.aiState === "socialize"));
     if (curfew) {
@@ -472,7 +466,7 @@
       if (n.pause > 0) n.pause -= dt;
       // mid-sequence the posture layer animates the rig itself; a HELD seat or
       // bed (no sequence) is still ours to tick so the sit/lie pose runs
-      if (near && !(M.busy && M.busy(n))) animChar(n.char, 0, dt);
+      if (near && !(M.busy && M.busy(n))) animChar(n.char, n._lifeHold ? n._lifeSp || 0 : 0, dt);
     } else {
       const O = MV_OPTS;
       // CBZ.vitals: a man wrapping his own wound stands still to do it; a
@@ -493,7 +487,7 @@
         M.step(m, gp, n.group.rotation.y, gp.x, gp.z, O, dt);
       } else {
         O.speed = speed > 0 ? speed : 0;
-        O.stop = 0.3;
+        O.stop = n._life ? n._life.stop : 0.3;     // (his place in the chow line is a place, not an area)
         O.leg = onLeg(n);
         O.accel = O.speed > 3 ? 5.2 : 0;           // a man breaking into a run gets going harder
         if (O.lod === 0 && O.speed > 0) { O.nbrN = jailNbrs(gp, _nbrs); O.nbrs = _nbrs; }
@@ -522,7 +516,6 @@
       // (a knockback shove is ground moving under him, not strides)
       if (near) animChar(n.char, Math.min(m.gs, m.speed + 0.4), dt);
     }
-    if (near) poseRoutine(n, dt);
 
     // thieves still try to pickpocket the player when close (near only)
     if (n.role === "thief" && d2 < 400) {
@@ -680,6 +673,8 @@
       behavior: "unpredictable", ratings: { fighting: 22, toughness: 26, speed: 30 }, skin: jump("white", "Patient Zero", { skin: 0xeebd98, hair: 0x6a6a6a, beard: "stubble", tank: false }) },
     { name: "Orderly Pratt", tag: "Infirmary", outfit: "orderly", color: "#9fe6c0", pos: [37, 100], box: [28, 42, 90, 104], role: "inmate", neutral: true, speed: 1.9,
       behavior: "defensive", ratings: { fighting: 56, toughness: 64 }, skin: jump("white", "Orderly Pratt", { ink: "", tank: false, torso: 0xeef2f5, arms: 0xeef2f5 }) },
+    { name: "Orderly Kemp", tag: "Infirmary", outfit: "orderly", color: "#9fe6c0", pos: [35, 98], box: [28, 42, 92, 103], role: "inmate", neutral: true, speed: 1.9,
+      behavior: "defensive", ratings: { fighting: 48, toughness: 60 }, skin: jump("black", "Orderly Kemp", { ink: "", tank: false, torso: 0xeef2f5, arms: 0xeef2f5 }) },
 
     // ===== LAUNDRY (west) — steam, carts & sticky fingers =====
     { name: "Suds", tag: "Laundry", color: "#bfeaff", pos: [-33, 96], box: [-41, -26, 88, 104], role: "thief", neutral: true, speed: 2.6,
@@ -761,22 +756,18 @@
     const BEH = ["defensive", "hothead", "opportunist", "pacifist", "predator", "bully", "protector", "unpredictable", "defensive", "pacifist"];
     // the crowd's faces come from the heritage catalogue (weighted), not from
     // two independent colour pools — see entities/heritage.js.
-    // open spawn boxes: north yard + south block (avoid the cell block z<-8)
-    // open spawn boxes: the two yards, and (2026-09-05) the ring's rooms and
-    // corridors, so the half of the map that had no bodies has bodies
-    // A NAMED BODY MUSTERS ON FOOT, so it spawns where it can walk to its bunk
-    // without a grille in the way: the two yards, or Housing Unit B and the
-    // corridor pocket outside it (world/corridors.js). The ring's rooms are
-    // the AMBIENT crowd's (entities/ambientstate.js), which travels by portal.
-    const ZONES = [[-28, 28, -6, 50], [-42, 42, 56, 124],
-      [-42, -29, -105, -79],        // Housing Unit B
-      [-41.5, -38.5, -70, -48],     // the west spine's north pocket
-      [-41, -27, -73.5, -70.5]];    // the north spine, west end
+    // the two yards the wing and the dorm walk out to. Unit B's men are the
+    // ambient tier's, with a day of their own (systems/unitb.js).
+    const ZONES = [[-28, 28, -6, 50], [-42, 42, 56, 124]];
     for (let i = 0; i < count; i++) {
-      // 55% in the two old yards, the rest spread over the ring's rooms and corridors
-      const z = rr() < 0.55 ? ZONES[rr() < 0.42 ? 0 : 1] : ZONES[2 + ((rr() * (ZONES.length - 2)) | 0)];
-      const x = z[0] + rr() * (z[1] - z[0]);
-      const zz = z[2] + rr() * (z[3] - z[2]);
+      const z = ZONES[rr() < 0.42 ? 0 : 1];
+      let x = 0, zz = 0;
+      // stood on floor, not in a wall or a table (each man used to take the one roll he got)
+      for (let k = 0; k < 14; k++) {
+        x = z[0] + rr() * (z[1] - z[0]);
+        zz = z[2] + rr() * (z[3] - z[2]);
+        if (targetClear(x, zz, 0.6)) break;
+      }
       makeNpc({
         pos: [x, zz], region: [x - 7, x + 7, zz - 7, zz + 7], role: "inmate",
         speed: 1.5 + rr() * 1.6, forceNeutral: rr() < 0.72, behavior: BEH[(rr() * BEH.length) | 0],
@@ -799,8 +790,10 @@
     const cam = CBZ.camera.position, cx = cam.x, cz = cam.z;
     const npcs = CBZ.npcs;
     for (let i = 0; i < npcs.length; i++) {
+      if (npcs[i]._borne) continue;                                           // on a litter, or carrying one (systems/prisonmedics.js)
       if (CBZ.verbs && CBZ.verbs.held && CBZ.verbs.held(npcs[i])) continue;   // a body a verb holds is the verb's
       if (CBZ.climb && CBZ.climb.owns(npcs[i])) continue;                     // a body on a ladder is the ladder's
+      if (npcs[i]._belly) continue;                                           // on his belly in a hole or under a fence (systems/prisonpartner.js)
       updateNpc(npcs[i], dt, cx, cz);
     }
   });

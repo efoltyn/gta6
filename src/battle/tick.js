@@ -25,6 +25,7 @@ function simSubStep(sdt) {
   for (let i = 0; i < men.length; i++) stepMan(men[i], sdt);
   if (DRONES.list.length) droneTick(sdt);   // drones in packs, tubes and racks (src/battle/drones.js)
   if (MASS.on) MASS.step(sdt);          // the MID and FAR tiers (src/battle/mass.js)
+  if (CBZ.npcwar.machines) CBZ.npcwar.machines.step(sdt);   // fires, crews getting out, smoke, mortars (hulls.js and its neighbours: NPC War only)
   // the struck slide on their own momentum; hulls drive over what lies in their path
   if (PHYS.knock.length) stepKnock(sdt);
   physMid(sdt);
@@ -76,7 +77,7 @@ function simSubStep(sdt) {
   }
   rebuildFine();                       // bodies moved: the body grid is stale
   separateSolve(Math.min(0.9, sdt * 26));
-  if (!SEP_OLD) { rebuildFine(); pinnedPass(); }   // and what no sweep can fix: a wall
+  rebuildFine(); pinnedPass();         // and what no sweep can fix: a wall
   stepRockets(sdt);
   if (AIR.on) {
     if (simT - airAimT > 3) {
@@ -104,7 +105,7 @@ function simSubStep(sdt) {
 function lieOnGround(m, dt) {
   const g = m.group;
   if (!g || m.ragdoll || (HOST && HOST.water)) return;
-  const want = (m.stance === "prone" || m.downed) ? 1 : 0;
+  const want = (m.stance === "prone" || m.downed) && !m._plumb ? 1 : 0;      // (_plumb: sitting up, kneeling, on somebody's back: acting.js)
   let k = m._lieK || 0;
   k += (want - k) * Math.min(1, dt * 5);
   if (k < 0.01) {
@@ -199,10 +200,13 @@ function poseFade(m, dt) {
     o.scale.y = A[k + 7] + (B[k + 7] - A[k + 7]) * w;
   }
 }
+const actClock = function () { return simT; }, actGround = function (x, z) { return HOST.groundAt(x, z); };
 function animFrame(dt, realDt) {
-  const camP = CBZ.camera.position;
+  const camP = CBZ.camera.position, ACTS = CBZ.warActing || null;      // (what a man does with his hands besides fight: src/battle/acting.js)
+  if (ACTS) { ACTS.mute = !!MASS.mute; if (!MASS.on) ACTS.alone(actClock, actGround); }
   for (let i = 0; i < men.length; i++) {
     const m = men[i];
+    if (ACTS && m._act) ACTS.undo(m);
     /* A MAN IN A FIST STILL HAS TO LOOK LIKE A MAN IN A FIST. animChar runs
        AFTER the sim (that ordering is the whole reason grapple.js has a
        late-write pass at order 90), so a hold pose written in the step would
@@ -264,7 +268,7 @@ function animFrame(dt, realDt) {
       }
     }
     if (m._weaponProp) {
-      const showGun = d2 < 130 * 130 && !m.flying && !(m.puppet && m.downed);    // a drone pilot's rifle is slung while he flies
+      const showGun = d2 < 130 * 130 && !m.flying && !m._exit && !(m.puppet && m.downed);    // a drone pilot's rifle is slung while he flies
       if (m._weaponProp.visible !== showGun && !(m.char && m.char.bf && m.char.bf.on && !m.char.bf.long)) m._weaponProp.visible = showGun;
     }
   }
@@ -280,6 +284,7 @@ function animFrame(dt, realDt) {
     const dx = m.pos.x - camP.x, dz = m.pos.z - camP.z;
     const d2 = dx * dx + dz * dz;
     if (d2 < 260 * 260) lieOnGround(m, dt);
-    if (d2 < 90 * 90 && m.stance === "prone" && !m.downed && m.armed && !m.fists) proneHold(m);
+    if (d2 < 90 * 90 && m.stance === "prone" && !m.downed && m.armed && !m.fists && !m._plumb) proneHold(m);
   }
+  if (ACTS) ACTS.late(men, realDt * speed);
 }

@@ -49,6 +49,14 @@
     ups.pop();
     pendingU.push(e);
   };
+  // the same for the always list: a lens turned at 94 must be turned before 999.9 asks what stands in it
+  CBZ.onAlwaysSorted = function (order, fn) {
+    CBZ.onAlways(order, fn);
+    const al = CBZ.always, e = al[al.length - 1];
+    if (!e || e.order !== order) return;
+    al.pop();
+    pendingA.push(e);
+  };
   function slotIn(list, add) {
     add.sort(bySeq);
     for (let i = 0; i < add.length; i++) {
@@ -211,18 +219,22 @@
      three times that on a phone. Give it here as a generator that yields where a pause does
      no harm (config.js CBZ.steps), and it is taken up after the step, a few milliseconds
      each time, one job after the other.
-       CBZ.inPieces(it, opts)   opts.name; opts.soon: before the others; opts.ms(): how long
+       CBZ.inPieces(it, opts)   opts.name; opts.soon: before the others, for what is short and waited for (a
+                                coat); opts.near: next, what he walks up to (a shop: it came after three
+                                hundred far cars); opts.later: when no other waits (a far car's plainer
+                                body), 2: after those too; among their like the first come first; opts.ms(): how long
                                 it may take in this step, if it knows better (he stands at the
                                 door). -> { done, value, finish() at once, drop() }
      A throw ends that job and no other. In the menu and on pause nothing is taken up. */
   const piecesQ = [];
   let pieceMax = 0, pieceWho = "";
   CBZ.inPieces = function (it, opts) {
-    const J = { it: it, name: (opts && opts.name) || "", ms: opts && opts.ms, done: false, value: undefined, busy: false,
+    const J = { it: it, rank: !opts ? 2 : opts.soon ? 0 : opts.near ? 1 : 2 + (opts.later | 0), name: (opts && opts.name) || "", ms: opts && opts.ms, done: false, value: undefined, busy: false,
       // (CBZ.hurry: somebody waits for it now; what is only better done beforehand is left out, core/fxwarm.js readySteps)
       finish: function () { const was = CBZ.hurry; CBZ.hurry = true; try { while (!J.done && !J.busy) onePiece(J); } finally { CBZ.hurry = was; } return J.value; },
       drop: function () { J.done = true; } };
-    if (opts && opts.soon) piecesQ.unshift(J); else piecesQ.push(J);
+    let at = piecesQ.length; while (at && piecesQ[at - 1].rank > J.rank) at--;
+    piecesQ.splice(at, 0, J);
     return J;
   };
   function onePiece(J) {
@@ -245,11 +257,10 @@
       const ms = CBZ.cardUp ? 24 : J.ms ? J.ms() : load > 1 ? 1.5 : load ? 2.5 : 4;
       if (performance.now() - t0 >= ms) return;
       onePiece(J);
-      if (J.done && piecesQ[0] === J) piecesQ.shift();
       if (busy && performance.now() - t0 >= 1) return;
     }
   }
-  CBZ.piecesStats = function () { return { waiting: piecesQ.map(function (J) { return J.name; }), longest: Math.round(pieceMax * 10) / 10, who: pieceWho }; };
+  CBZ.piecesStats = function () { return { waiting: piecesQ.filter(function (J) { return !J.done; }).map(function (J) { return J.name; }), longest: Math.round(pieceMax * 10) / 10, who: pieceWho }; };
   CBZ.stepLoadStats = function () { return { load: load, ms: Math.round(stepAvg * 10) / 10 }; };
 
   /* HAS THE CARD ANYTHING IN HAND? CBZ.cardFree(): true from the beginning of a step until its picture is begun, if the card was

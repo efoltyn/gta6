@@ -662,7 +662,7 @@
       k.box(x, 1.13, -D / 2 + 0.12, 0.2, 0.02, 0.14, 0x1a1b1e, "metal");
       k.box(x, 1.24, -D / 2 + 0.13, 0.03, 0.2, 0.03, 0x1a1b1e, "metal");
       k.box(x, 1.4, -D / 2 + 0.12, 0.44, 0.28, 0.035, 0x1a1b1e, "gloss", 0.08, Math.PI, 0);
-      k.box(x, 1.4, -D / 2 + 0.1, 0.4, 0.24, 0.004, 0x2e5a86, "glow", 0.08, Math.PI, 0);
+      k.box(x, 1.4, -D / 2 + 0.1, 0.42, 0.262, 0.004, "till", "screen", 0.08, Math.PI, 0);
       k.box(x, 0.7, -D / 2 - 0.005, 0.44, 0.11, 0.02, 0x2a2c30);
       k.box(x, 0.7, -D / 2 - 0.02, 0.12, 0.012, 0.012, 0xb4b8bd, "metal");
     }
@@ -680,9 +680,7 @@
     for (const sx of [-1, 1]) k.box(sx * 0.31, 1.27, 0.25, 0.04, 0.4, 0.14, BODY, "gloss");   // privacy hood cheeks
     k.box(0, 1.47, 0.29, 0.66, 0.04, 0.16, BODY, "gloss");                               // hood
     k.box(0, 1.26, 0.235, 0.4, 0.3, 0.03, FACE, "gloss", -0.2);                           // screen bezel
-    k.box(0, 1.26, 0.252, 0.34, 0.24, 0.004, 0x3a7fd0, "glow", -0.2);                    // screen
-    k.box(0, 1.31, 0.258, 0.22, 0.03, 0.002, 0xdfeaff, "glow", -0.2);
-    for (const y of [1.22, 1.17]) k.box(0, y, 0.255, 0.26, 0.022, 0.002, 0x9cc4f0, "glow", -0.2);
+    k.box(0, 1.26, 0.252, 0.375, 0.235, 0.004, "atm", "screen", -0.2);
     for (const sx of [-1, 1]) for (let i = 0; i < 3; i++) k.box(sx * 0.235, 1.33 - i * 0.07, 0.24, 0.04, 0.03, 0.02, 0x8c9198, "metal", -0.2);  // soft keys
     k.box(0, 0.98, 0.28, 0.3, 0.03, 0.2, 0x3a3e44, "metal", 0.5);                         // keypad shelf
     for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++)
@@ -714,7 +712,7 @@
     k.box(-0.3, 0.79, -0.15, 0.2, 0.02, 0.14, 0x1a1b1e, "metal");                          // monitor
     k.box(-0.3, 0.9, -0.16, 0.03, 0.2, 0.03, 0x1a1b1e, "metal");
     k.box(-0.3, 1.05, -0.14, 0.5, 0.3, 0.03, 0x1a1b1e, "gloss");
-    k.box(-0.3, 1.05, -0.158, 0.46, 0.26, 0.004, 0x2e5a86, "glow");
+    k.box(-0.3, 1.05, -0.158, 0.46, 0.27, 0.004, "sheet", "screen");
     k.cyl(0.5, 0.785, -0.1, 0.07, 0.08, 0.025, BRASS, "metal", 0, 0, 0, 12);                // banker's lamp
     k.cyl(0.5, 0.9, -0.1, 0.01, 0.01, 0.22, BRASS, "metal", 0, 0, 0, 6);
     k.cyl(0.5, 1.02, -0.06, 0.05, 0.09, 0.08, 0x1f5a36, "gloss", 0.35, 0, 0, 14);
@@ -2008,58 +2006,47 @@
     const leaf = new THREE.Group();
     leaf.position.set(S2 * DW / 2, 0, 0);
     pivot.add(leaf);
-    /* THE LEAF READS BY CONTRAST, NOT BY SIZE. The first pass drew the door in
-       the same grey as the partition it sits in and the whole assembly went
-       flat: a big slab you had to be told was a door. Real vault doors are
-       nearly black machined steel inside a BRIGHT polished architrave, so the
-       face goes dark, every edge that catches light gets a light bevel, and
-       the boss/wheel/plate stack rises off it in three steps. */
-    const doorMat = (CBZ.mat ? CBZ.mat(0x323a45) : M2.steelD);
-    vbox(leaf, DW - 0.06, DH - 0.06, T, doorMat, 0, DH / 2, 0);
-    // the bevel: a slightly larger, lighter plate BEHIND the face, so every
-    // silhouette edge of the leaf is outlined against the dark centre.
-    vbox(leaf, DW + 0.02, DH + 0.02, T - 0.10, M2.steelL, 0, DH / 2, -0.02);
-    vbox(leaf, DW + 0.10, 0.09, T + 0.06, M2.steelL, 0, DH - 0.03, 0);   // head cap
-    vbox(leaf, DW + 0.10, 0.09, T + 0.06, M2.steelL, 0, 0.05, 0);        // toe cap
-    // a recessed inner panel — the step every armoured door has around its boss
-    vbox(leaf, DW - 0.42, DH - 0.44, 0.06, M2.steel, 0, DH * 0.50, T / 2 + 0.02);
-    // THE BOSS + THE WHEEL — the two shapes that say "vault" at a glance.
-    const bossR = Math.min(0.86, DW * 0.40, DH * 0.30);
-    vcyl(leaf, bossR, bossR, 0.13, 24, M2.steelL, 0, DH * 0.52, T / 2 + 0.09, Math.PI / 2, 0, 0);
-    vcyl(leaf, bossR * 0.80, bossR * 0.80, 0.09, 24, M2.steel, 0, DH * 0.52, T / 2 + 0.16, Math.PI / 2, 0, 0);
-    vcyl(leaf, bossR * 0.58, bossR * 0.58, 0.08, 24, M2.steelD, 0, DH * 0.52, T / 2 + 0.21, Math.PI / 2, 0, 0);
-    const wheel = new THREE.Group();
-    wheel.position.set(0, DH * 0.52, T / 2 + 0.30);
-    const wr = bossR * 0.62;
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(wr, 0.052, 6, 22), M2.brass);
-    wheel.add(ring);
-    for (let i = 0; i < 4; i++) {
-      const a = i * Math.PI / 4;
-      vbox(wheel, wr * 2, 0.055, 0.055, M2.brass, 0, 0, 0, 0, 0, a);
+    /* A NARROW VAULT'S DOOR: a dark steel leaf (its own mesh, it glows when it
+       is cut) stepped on all four edges like a bank door, a bright frame of
+       countersunk screws round a recessed panel, two dials, a pressure handle,
+       a spoked wheel; its bolts stand out of the closing edges and draw back,
+       and inside is the boltwork behind its plate. */
+    const doorMat = (CBZ.mat ? CBZ.mat(0x323a45) : M2.steelD), KIT = CBZ.storeFixtureKit;
+    const LITE = 0x9aa5b3, MID = 0x5d6672, DRK = 0x30363f, BRASS = 0xcaa64a, CY = DH * 0.52, Zf = T / 2;
+    vbox(leaf, DW - 0.04, DH - 0.04, T - 0.12, doorMat, 0, DH / 2, 0.02);
+    const k = KIT.create().frame(0, 0, 0, 0);
+    k.pill(0, DH / 2, Zf - 0.02, DW + 0.03, DH + 0.02, 0.07, MID, "metal", 0, 3, 0.04, 0, 0, 0.012);
+    k.pill(0, DH / 2, -Zf + 0.05, DW - 0.12, DH - 0.14, 0.05, LITE, "metal", 0, 3, 0.03);
+    k.pill(0, DH / 2, -Zf + 0.02, DW - 0.24, DH - 0.26, 0.05, MID, "metal", 0, 3, 0.03);
+    k.pill(0, DH / 2, Zf + 0.018, DW - 0.26, DH - 0.28, 0.012, DRK, "gloss", 0, 3, 0.06);
+    for (const e of [-1, 1]) {
+      k.box(e * (DW / 2 - 0.12), DH / 2, Zf + 0.022, 0.03, DH - 0.24, 0.016, LITE, "metal"); k.box(0, DH / 2 + e * (DH / 2 - 0.13), Zf + 0.022, DW - 0.24, 0.03, 0.016, LITE, "metal");
+      for (let i = 0; i < 7; i++) { const y = 0.16 + i * (DH - 0.32) / 6; k.cyl(e * (DW / 2 - 0.05), y, Zf + 0.02, 0.022, 0.022, 0.014, LITE, "metal", Math.PI / 2, 0, 0, 12); k.box(e * (DW / 2 - 0.05), y, Zf + 0.0275, 0.026, 0.005, 0.002, DRK, "solid", 0, 0, i * 0.7); }
+      const dx = e * DW * 0.2, dy = CY + DH * 0.2;                                          // the two dials
+      k.lathe(dx, dy, Zf + 0.02, [[0.1, 0], [0.1, 0.014], [0.088, 0.024], [0.076, 0.026], [0.07, 0.055], [0.05, 0.062], [0, 0.062]], DRK, "gloss", 28, Math.PI / 2); k.torus(dx, dy, Zf + 0.043, 0.094, 0.004, LITE, "metal", 0, 0, 0, null, 28);
+      for (let i = 0; i < 20; i++) { const a = i * Math.PI / 10; k.box(dx + Math.sin(a) * 0.082, dy + Math.cos(a) * 0.082, Zf + 0.0455, 0.003, i % 5 ? 0.008 : 0.014, 0.002, 0xe9edf2, "solid", 0, 0, -a); }
+      k.box(dx, dy + 0.108, Zf + 0.03, 0.008, 0.02, 0.012, 0xc22f24, "gloss"); k.cyl(dx, dy, Zf + 0.09, 0.024, 0.026, 0.02, LITE, "metal", Math.PI / 2, 0, 0, 16);
     }
-    vcyl(wheel, 0.10, 0.10, 0.16, 12, M2.brass, 0, 0, -0.04, Math.PI / 2, 0, 0);
-    leaf.add(wheel);
-    // BOLTWORK: six lugs around the rim. They stand PROUD of the leaf edge, so
-    // when the door swings you see the bolts that were holding it — the single
-    // detail that makes an open vault door read as unlocked rather than ajar.
-    const lugs = [];
-    for (let i = 0; i < 6; i++) {
-      const t = (i / 5 - 0.5);
-      const side = i % 2 ? 1 : -1;
-      const lug = vcyl(leaf, 0.075, 0.075, 0.46, 10, M2.steelL,
-        side * (DW / 2 - 0.03), DH * (0.22 + 0.28 * Math.abs(t) + (i > 2 ? 0.22 : 0)), 0,
-        0, 0, Math.PI / 2);
-      lugs.push(lug);
-    }
-    // the hinge column: three barrels stacked up the pivot edge
-    for (let i = 0; i < 3; i++) {
-      vcyl(pivot, 0.16, 0.16, 0.34, 12, M2.steelD, 0, DH * (0.16 + i * 0.34), 0);
-    }
-    vbox(pivot, 0.26, DH, 0.26, M2.steelD, 0, DH / 2, 0);
-    // a recessed brass maker's plate down at handle height — the first draft
-    // floated it above the wheel where it read as a stray yellow stripe.
-    vbox(leaf, DW * 0.30, 0.11, 0.02, M2.steelD, 0, DH * 0.175, T / 2 + 0.005);
-    vbox(leaf, DW * 0.26, 0.075, 0.03, M2.brass, 0, DH * 0.175, T / 2 + 0.02);
+    k.lathe(0, CY, Zf + 0.015, [[0.23, 0], [0.23, 0.02], [0.2, 0.035], [0.13, 0.04], [0.11, 0.09], [0.06, 0.1], [0.045, 0.2], [0, 0.2]], MID, "metal", 32, Math.PI / 2);
+    k.box(0, CY - DH * 0.2, Zf + 0.03, 0.34, 0.08, 0.03, MID, "metal"); for (const e of [-1, 1]) k.box(e * 0.13, CY - DH * 0.2, Zf + 0.065, 0.03, 0.045, 0.07, LITE, "metal"); k.cyl(0, CY - DH * 0.2, Zf + 0.1, 0.017, 0.017, 0.36, BRASS, "metal", 0, 0, Math.PI / 2, 12);
+    k.pill(0, DH * 0.17, Zf + 0.026, 0.3, 0.09, 0.008, BRASS, "metal", 0, 2, 0.012); k.box(0, DH * 0.17 + 0.012, Zf + 0.031, 0.2, 0.012, 0.002, DRK); k.box(0, DH * 0.17 - 0.014, Zf + 0.031, 0.14, 0.008, 0.002, DRK);
+    // the inside: the boltwork's cage, its throw bars and the release
+    k.pill(0, CY, -Zf - 0.012, DW * 0.42, DH * 0.42, 0.03, LITE, "metal", 0, 3, 0.03); for (const e of [-1, 1]) for (const q of [-1, 0, 1]) k.cyl(e * DW * 0.3, CY + q * DH * 0.15, -Zf - 0.02, 0.02, 0.02, DW * 0.24, BRASS, "metal", 0, 0, Math.PI / 2, 10);
+    k.torus(0, CY, -Zf - 0.09, 0.12, 0.013, BRASS, "metal", 0, 0, 0, null, 24); k.cyl(0, CY, -Zf - 0.05, 0.02, 0.026, 0.09, LITE, "metal", Math.PI / 2, 0, 0, 12); k.cyl(0, CY, -Zf - 0.09, 0.009, 0.009, 0.24, BRASS, "metal", 0, 0, 0, 8); k.cyl(0, CY, -Zf - 0.09, 0.009, 0.009, 0.24, BRASS, "metal", 0, 0, Math.PI / 2, 8);
+    k.build(leaf);
+    const wheel = new THREE.Group(), wr = 0.21, kw = KIT.create().frame(0, 0, 0, 0);
+    wheel.position.set(0, CY, Zf + 0.23);
+    kw.torus(0, 0, 0, wr, 0.017, BRASS, "metal", 0, 0, 0, null, 36); kw.lathe(0, 0, -0.035, [[0.05, 0], [0.056, 0.02], [0.05, 0.055], [0.03, 0.07], [0, 0.072]], BRASS, "metal", 20, Math.PI / 2);
+    for (let i = 0; i < 5; i++) { const a = i * Math.PI * 0.4; kw.cyl(Math.cos(a) * wr * 0.55, Math.sin(a) * wr * 0.55, 0, 0.011, 0.014, wr * 0.95, BRASS, "metal", 0, 0, a - Math.PI / 2, 10); kw.cyl(Math.cos(a) * (wr + 0.05), Math.sin(a) * (wr + 0.05), 0, 0.017, 0.012, 0.08, BRASS, "metal", 0, 0, a - Math.PI / 2, 10); }
+    kw.build(wheel); leaf.add(wheel);
+    // the bolts, both closing edges: out into the jamb when shut
+    const lugs = [], lg = new THREE.CylinderGeometry(0.045, 0.045, 0.3, 16); lg.rotateZ(Math.PI / 2);
+    for (let i = 0; i < 6; i++) { const m = new THREE.Mesh(lg, M2.steelL); m.position.set((i % 2 ? 1 : -1) * (DW / 2 - 0.08), DH * (0.2 + 0.3 * (i >> 1)), -0.03); leaf.add(m); lugs.push(m); }
+    // the hinge: three knuckles on a pin, a strap from each onto the leaf
+    const kh = KIT.create().frame(0, 0, 0, 0);
+    kh.cyl(0, DH / 2, 0.06, 0.05, 0.05, DH * 0.92, DRK, "metal", 0, 0, 0, 14);
+    for (let i = 0; i < 3; i++) { const y = DH * (0.16 + i * 0.34); kh.cyl(0, y, 0.06, 0.1, 0.1, 0.3, MID, "metal", 0, 0, 0, 20); for (const q of [-1, 1]) kh.cyl(0, y + q * 0.16, 0.06, 0.085, 0.1, 0.03, LITE, "metal", 0, 0, 0, 20); kh.box(S2 * 0.17, y, Zf + 0.02, 0.3, 0.16, 0.04, MID, "metal"); for (const q of [0.1, 0.25]) kh.cyl(S2 * q, y, Zf + 0.045, 0.02, 0.02, 0.014, LITE, "metal", Math.PI / 2, 0, 0, 6); }
+    kh.build(pivot);
     v.leaf = leaf; v.wheel = wheel; v.doorMat = doorMat; v.lugs = lugs; v.pivot = pivot;
     return pivot;
   }
@@ -3668,6 +3655,8 @@
     // once (sf.bricks). Now the carcass and the door are one baked mesh each
     // over geometry shared by every safe of the grade, and the cash merges.
     mergeByMat(cash);
+    const tray = spec.stones > 0 ? stoneTray({ x: spec.lx, z: spec.lz }, w, t, SP.zc, h * 0.52) : null;
+    if (tray) grp.add(tray);
     spec.parent.add(grp);
     // where it is in the world
     const c = toW(spec.lx, spec.lz);
@@ -3683,7 +3672,9 @@
       hp0: G.hp, hp: G.hp, sev: G.sev,
       open: false, opening: 0, swing: 0, openT: 0,
       group: grp, pivot: pivot, bricks: bricks.length ? [cash] : [], col: null, _breachReg: null,
+      stones: spec.stones | 0, tray: tray,
     };
+    if (tray) tray.visible = stonesIn(sf) > 0;
     if (G.solid) {
       // its footprint in the world (a quarter-turn building, so a box stays a box)
       let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
@@ -3741,6 +3732,43 @@
     }
     return best;
   };
+  /* LOOSE STONES (city/jewelry.js stonesOf): folded papers on a velvet tray, some of them open. They are goods, not money, so they
+     are no part of the till's balance: a count by the safe's id, which outlives the model, and the trade brings new ones in
+     over a week. */
+  const STONES = new Map(), STONE_ITEM = "Loose Diamonds";
+  function stonesIn(sf) {
+    if (!(sf && sf.stones > 0)) return 0;
+    const t = paceNow(), q = STONES.get(sf.id) || { n: sf.stones, t: t };
+    STONES.set(sf.id, q);
+    const more = Math.floor((t - q.t) * sf.stones / 7);
+    if (more > 0) { q.n = Math.min(sf.stones, q.n + more); q.t = t; }
+    return q.n;
+  }
+  function stoneTray(sf, w, t, zc, y) {
+    const G = new THREE.Group(), L = (c, o) => new THREE.MeshLambertMaterial(Object.assign({ color: c }, o || {}));
+    const velvet = L(0x15151c), paper = L(0xe9e6da), ice = L(0xf4fbff, { emissive: 0x86a9b8, flatShading: true });
+    const W = Math.min(0.5, w - 2 * t - 0.06), D = 0.3, put = (g, m, x, yy, z, ry) => { const q = new THREE.Mesh(g, m); q.position.set(x, yy, z); if (ry) q.rotation.y = ry; G.add(q); return q; };
+    put(new THREE.BoxGeometry(W, 0.03, D), velvet, 0, 0.015, 0);
+    for (const s of [-1, 1]) { put(new THREE.BoxGeometry(W, 0.03, 0.012), velvet, 0, 0.045, s * (D / 2 - 0.006)); put(new THREE.BoxGeometry(0.012, 0.03, D), velvet, s * (W / 2 - 0.006), 0.045, 0); }
+    const h = (a, b) => CBZ.hash01 ? CBZ.hash01(a + sf.x, b + sf.z, 0xd1b) : 0.5;
+    for (let i = 0; i < 10; i++) {
+      const x = ((i % 5) - 2) * W * 0.185, z = (i < 5 ? -1 : 1) * D * 0.23, open = i % 3 === 0;
+      put(new THREE.BoxGeometry(open ? 0.075 : 0.07, 0.004, open ? 0.09 : 0.042), paper, x, 0.034, z, (h(i, 1) - 0.5) * 0.3);
+      if (open) for (let k = 0; k < 7; k++) put(new THREE.OctahedronGeometry(0.0055 + h(i, k) * 0.0035, 0), ice, x + (h(i + k, 3) - 0.5) * 0.05, 0.043, z + (h(i, k + 9) - 0.5) * 0.06, h(k, i) * 3);
+    }
+    mergeByMat(G); G.position.set(0, y, zc); G.name = "safe-stones"; return G;
+  }
+  function takeStones(sf) {
+    const n = stonesIn(sf), E = CBZ.cityEcon; if (!(n > 0) || !E || !E.add) return false;
+    STONES.get(sf.id).n = 0; STONES.get(sf.id).t = paceNow(); E.add(STONE_ITEM, n);
+    if (sf.tray) sf.tray.visible = false;
+    if (CBZ.sfx) CBZ.sfx("coin");
+    if (CBZ.cityCrime) { try { CBZ.cityCrime(sf.sev + 40, { x: sf.x, z: sf.z, type: "burglary" }); } catch (e) {} }
+    if (CBZ.city && CBZ.city.note) CBZ.city.note(n + " papers of diamonds", 2.4);
+    if (CBZ.cityHudDirty) CBZ.cityHudDirty();
+    return true;
+  }
+  CBZ.citySafeStones = stonesIn; CBZ.citySafeTakeStones = takeStones;
   // the man who knows the combination, with his hands up beside it
   function safeInsider(sf) {
     // a store's safe: its own keeper, hands up beside it (city/keepers.js
@@ -3813,6 +3841,7 @@
       if (Math.abs(sf.x - px) < 60 && Math.abs(sf.z - pz) < 60) continue;
       sf.open = false; sf.swing = 0; sf.hp = sf.hp0;
       if (sf.pivot) sf.pivot.rotation.y = 0;
+      if (sf.tray) sf.tray.visible = stonesIn(sf) > 0;
       for (let k = 0; k < sf.bricks.length; k++) if (sf.bricks[k]) sf.bricks[k].visible = true;
     }
   }
@@ -3856,6 +3885,9 @@
           label: function (sf) { return "Take $" + safeHolds(sf).toLocaleString("en-US"); },
           canShow: function (sf) { const r = safeRoute(sf); return (r === "open" || r === "hand" || r === "key") && safeHolds(sf) > 0; },
           onSelect: function (sf) { safeOpen(sf, safeRoute(sf) === "key" ? "key" : "hand"); } },
+        { id: "safe-stones", slot: "q", prio: 7, bad: true, label: "Take diamonds",
+          canShow: function (sf) { return stonesIn(sf) > 0 && !!safeRoute(sf) && safeRoute(sf) !== "insider"; },
+          onSelect: function (sf) { if (!sf.open) safeOpen(sf, safeRoute(sf) === "key" ? "key" : "hand"); takeStones(sf); } },
         { id: "safe-insider", slot: "e", prio: 8, bad: true,
           label: "Open it",
           canShow: function (sf) { return !sf.open && safeRoute(sf) === "insider"; },
@@ -3910,7 +3942,7 @@
     let sf = null;
     try {
       sf = CBZ.citySafe({ parent: P, lx: st.lx, ly: st.ly, lz: st.lz, yaw: st.yaw || 0, toWorld: toW, gy: wy - st.ly, floorY: wy,
-        grade: st.grade || "floor", of: 0, refillDays: 3, name: nm, venue: null,
+        grade: st.grade || "floor", of: 0, refillDays: 3, name: nm, venue: null, stones: lot.kind === "jewelry" && CBZ.cityJewelStones ? CBZ.cityJewelStones(lot) : 0,
         id: "storesafe:" + Math.round(lot.cx || 0) + "," + Math.round(lot.cz || 0) });
     } catch (e) { console.error("[store safe]", e); sf = null; }
     if (!sf) return null;

@@ -30,7 +30,7 @@ function pilot(type="b2_spirit") {
   net.players.set(2,{name:"Pilot"});net.tune.hz=30;
   return {C,net,packets,clock(t){now=t;},
     send(frame,t,z){now=t;C.now=frame;pos.z=z;C.wallDt=1/30;ticks.get(52.1)(1/30);},
-    draw(t){now=t;C.wallDt=1/60;ticks.get(.02)();ticks.get(46.2)(1/60);
+    draw(t){now=t;C.wallDt=1/60;ticks.get(.02)?.();ticks.get(46.2)(1/60);
       return C.netRemoteActor(2)?.carVis?.position.z;}};
 }
 function run(type,work,timed) {
@@ -65,8 +65,8 @@ for(const timed of [true,false]){
   run("f35",[2,20,5,2,30,4,15,7],timed);
 }
 
-// Mixed state clocks share one ordered channel. The wall clock still
-// controls idle heartbeats, including while paused, and ordinary foot poses.
+// One clock for everything he says: the beat of the picture he was moved in. The wall
+// clock still controls idle heartbeats, and stands in when that beat is missing or stale.
 const {C,packets,send}=pilot(),plane=C.player._aircraft;
 send(101.6,118,1);
 send(101.6,150,2);  // repeated physics time
@@ -89,4 +89,4 @@ C.net.carModel=m=>m.name;C.net.carPaint=()=>0;
 C.player._vehicle={pos:C.player.pos,model:{name:"Bison Vista"},heading:0,v:20};
 send(855,880,10);
 assert.ok(packets.at(-1).car);
-assert.deepEqual(packets.map(m=>m.n),[102,150,151,201,235,500,750,790,812,823,880]);
+assert.deepEqual(packets.map(m=>m.n),[102,150,151,201,235,500,750,765,780,823,855]);

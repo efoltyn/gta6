@@ -96,7 +96,7 @@
   // ---- the selected game (hub pages) ----
   const ART = {
     escape: "assets/keyart/escape.jpg", city: "assets/keyart/city.jpg",
-    survival: "assets/keyart/survival.jpg", archipelago: "assets/keyart/survival.jpg",
+    survival: "assets/keyart/survival.jpg", archipelago: "assets/keyart/archipelago.jpg",
     gungame: "assets/keyart/gungame.jpg", sharksim: "assets/keyart/sharksim.jpg",
   };
   const ICON = { escape: "escape", city: "ganglife", survival: "disaster", gungame: "gungame", sharksim: "sharksim" };

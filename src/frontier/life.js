@@ -235,7 +235,7 @@
       for(const [k,label,icon,note] of KNOWN){const q=D[k];if(q)L.push({x:X+(q.x||0),z:Z+(k==="strip"?D.tower?D.tower.z:(q.z0+q.z1)/2:q.z||0),label,icon,note,kind:"place"});}
       if(D.ski)L.push({x:X+D.ski.base[0],z:Z+D.ski.base[1],label:"The chair lift",icon:"lift",note:"up for twelve dollars, down for nothing",kind:"place"});});
     for(const a of F.airports||[])if(a.ap){const p=a.ap.toWorld(a.ap.plan?(a.ap.plan.x0+a.ap.plan.x1)/2:0,a.ap.kerbZ);L.push({x:p.x,z:p.z,label:a.q.name,icon:"airfield",note:"flights to "+F.airports.filter(b=>b!==a).map(b=>b.q.city).join(", "),kind:"place"});}
-    for(const q of F.courseSights?.()||[])L.push(q);
+    for(const q of F.courseSights?.()||[])L.push(q);for(const q of F.siteSights?.()||[])L.push(q);
     return sights=L;
   };
   F.destinations=()=>{
@@ -257,7 +257,7 @@
     }
     if(F.level>=5)out.push({x:-2920,z:-2350,label:"Fort Brandt",kind:"landmark"});
     if(F.level>=6)for(const site of C.govComplexes||[]){const s=(F.capitals||[]).find(q=>q.id===site.def.id);out.push(s?{x:s.x,z:s.gate+12,label:s.name,kind:"landmark"}:{x:site.cx,z:site.cz,label:site.def.name,kind:"landmark"});}      // (by the name people use, and to the gate)
-    for(const q of F.sights())out.push(q);
+    for(const q of F.sights())out.push(q);for(const f of F.timetabled||[])for(const q of f())out.push(q);      // (coach.js, sea_lanes.js: loaded before this, they are asked by the hour)
     if(F.vane&&F.vane.built)out.push({x:F.vane.x+F.vane.way.x1+4,z:F.vane.z,label:F.vane.name,kind:"landmark"});
     if(F.renner&&F.renner.built)out.push({x:F.renner.x+F.renner.wall.x1+14,z:F.renner.z+F.renner.gate.z,label:F.renner.name,kind:"landmark"});
     return out;

@@ -105,7 +105,7 @@
        over both the role palette and `color`. Only read when passed. */
     if (opts.uniform) {
       const u = opts.uniform;
-      ["legs", "torso", "collar", "arms", "shoes", "cap", "capKind", "belt"].forEach(function (k) { if (u[k] != null) body[k] = u[k]; });
+      ["legs", "torso", "collar", "arms", "shoes", "footwear", "shortSleeve", "cap", "capKind", "belt"].forEach(function (k) { if (u[k] != null) body[k] = u[k]; });
     }
     /* CASTING IS ALSO A CASTING DECISION, not only a paint job.
        entities/character.js has always taken `build` ("m" | "f", default "m")

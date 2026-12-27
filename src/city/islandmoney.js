@@ -416,7 +416,7 @@
     const sf = CBZ.citySafe({
       parent: b.group, lx: spot.lx, ly: ly, lz: spot.lz, yaw: spot.yaw,
       toWorld: F.toWorld, gy: b.gy, floorY: F.y, grade: grade, of: o.of || 2000, refillDays: o.refillDays || (grade === "box" ? 4 : 3),
-      name: o.name || "safe", venue: o.venue || b.use || null,
+      stones: o.stones || 0, name: o.name || "safe", venue: o.venue || b.use || null,
     });
     if (!sf) return null;
     if (spot.r) claim(b, k, spot.r);
@@ -723,7 +723,7 @@
       KF.lbox(wx - 0.2, fy + 1.178, zc + 0.24, 0.2, 0.016, 0.14, 0x1a1b1e);              // the teller's screen, on its foot
       KF.lbox(wx - 0.2, fy + 1.28, zc + 0.24, 0.03, 0.2, 0.03, 0x1a1b1e);
       KF.lbox(wx - 0.2, fy + 1.46, zc + 0.215, 0.46, 0.29, 0.035, 0x1a1b1e);
-      KF.lbox(wx - 0.2, fy + 1.46, zc + 0.235, 0.42, 0.25, 0.004, BKC.screen, { glow: true });
+      KF.lbox(wx - 0.2, fy + 1.46, zc + 0.235, 0.42, 0.25, 0.004, BKC.screen, { glow: true, screen: "sheet" });
       KF.lbox(wx + 0.14, fy + 1.178, zc + 0.26, 0.4, 0.016, 0.14, 0x23262b);             // the keyboard
       KF.lbox(wx, fy + 0.86, zb + 0.008, 0.46, 0.13, 0.016, 0x2a2c30);                   // the cash drawer
       KF.lbox(wx, fy + 0.86, zb + 0.024, 0.14, 0.014, 0.016, 0xb4b8bd);
@@ -940,7 +940,7 @@
     for (const sx of [-1, 1]) KO.lbox(ax + sx * 0.37, fy + 1.32, zw - 0.25, 0.04, 0.5, 0.18, 0x2e3238);   // the hood's cheeks
     KO.lbox(ax, fy + 1.59, zw - 0.27, 0.78, 0.04, 0.22, 0x2e3238);                      // the hood
     KO.lbox(ax, fy + 1.36, zw - 0.255, 0.4, 0.28, 0.012, 0x15181c);                     // the screen
-    KO.lbox(ax, fy + 1.36, zw - 0.262, 0.34, 0.22, 0.004, 0x3a7fd0, { glow: true });
+    KO.lbox(ax, fy + 1.36, zw - 0.262, 0.34, 0.22, 0.004, 0x3a7fd0, { glow: true, screen: "atm" });
     KO.lbox(ax, fy + 1.03, zw - 0.33, 0.34, 0.03, 0.16, 0x3a3e44);                      // the keypad shelf
     for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++)
       KO.lbox(ax - 0.06 + c * 0.05, fy + 1.05, zw - 0.28 - r * 0.03, 0.036, 0.012, 0.022, r === 3 && c !== 1 ? (c ? 0x2e9a4a : 0xc23a2e) : 0xc9cdd2);

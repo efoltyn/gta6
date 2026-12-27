@@ -9,6 +9,7 @@ const GUN_NAME = {
   sidearm: "Pistol", shotgun: "Shotgun", carbine: "Carbine", smg: "SMG",
   revolver: "Revolver", deagle: "Desert Eagle", ak47: "AK-47", uzi: "Uzi",
   sniper: "Sniper", lmg: "LMG", taser: "Taser", bazooka: "bazooka", glauncher: "glauncher",
+  gladius: "Gladius",           // (an ancient army's issue, core/countries.js: nobody else is offered it, and there is no rifle under it)
 };
 const GUN_ORDER = ["ak47", "carbine", "lmg", "smg", "uzi", "shotgun", "sniper",
   "sidearm", "revolver", "deagle", "glauncher", "bazooka", "taser"];

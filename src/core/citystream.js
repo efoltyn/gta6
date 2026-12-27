@@ -187,7 +187,14 @@
       // (what the lens hangs away from the body counts in play only: over a menu it hangs
       // sixty metres off a man who is not in this world yet, and the world was built
       // sixty metres further out for it)
-      keepR: function () { const v = S.view(); return v <= 0 ? 0 : RECENTRE_M + v + S.lead + (CBZ.game && CBZ.game.state !== "playing" ? 0 : Math.min(400, CBZ.sight().eyeOff)); },
+      /* A FAST AIRCRAFT BUILDS NOTHING NEW DOWN THERE, BUT WHAT STANDS STAYS. `view` is 0 above 38 m/s, and so was this: in the second
+         a plane left the runway every street, lamp and tree round it was put away, fifty metres under the wing. What is built stays
+         until it is out of the range a slow aircraft would see it in. */
+      keepR: function () {
+        const v = S.view();
+        if (v <= 0) { const G = CBZ.sight(), alt = Math.max(0, (G.y || 0) - 30), R = CBZ.isMobileDevice ? 480 : 620; return G.airborne && alt < R ? RECENTRE_M + Math.round(Math.sqrt(R * R - alt * alt)) : 0; }
+        return RECENTRE_M + v + S.lead + (CBZ.game && CBZ.game.state !== "playing" ? 0 : Math.min(400, CBZ.sight().eyeOff));
+      },
     };
     CBZ.slice = S;
     S.r = CBZ.SLICE_MANIFEST ? CBZ.streamRadius(cx, cz, view()) : 300;
@@ -277,15 +284,20 @@
      as soon as anybody else has had a turn.) */
   let listNames = null, listNamesAt = -1e9, whole = false;
   const breath = function () { whole = false; };
-  function busList(quiet) {
-    const out = [], now = performance.now();
-    if (!whole && (!quiet || !listNames || now - listNamesAt > 1000)) {
-      const _guestBus = !CBZ.cardUp && !!(CBZ.net && CBZ.net.guest && CBZ.net.guest());
-      if (!(_guestBus && listNames && now - listNamesAt < 1000)) {
-        listNames = []; listNamesAt = now;
-        for (const k of Object.keys(CBZ)) if (Array.isArray(CBZ[k]) && !OWN_BUSES[k]) listNames.push(k);
-      }
-    }
+  /* (AND IN PLAY A PIECE OF A JOB DOES NOT ASK FOR THE NAMES AT ALL. To list them is half a millisecond on a fast machine, to look
+     which of them hold a list now a tenth. Twice a piece, a piece a frame: of the four milliseconds a frame the town is built in,
+     one and a half went here. The names are asked for where a job begins and where it ends, and once a second between: in play
+     nobody makes a new one. What a known name holds is looked at every time.) */
+  let allNames = null, allNamesAt = -1e9;
+  function listsNow(part) {
+    const now = performance.now();
+    if (!part || CBZ.cardUp || !allNames || now - allNamesAt > 1000) { allNames = Object.keys(CBZ); allNamesAt = now; }
+    const out = []; for (const k of allNames) if (Array.isArray(CBZ[k]) && !OWN_BUSES[k]) out.push(k);
+    listNamesAt = now; return out;
+  }
+  function busList(quiet, part) {
+    const out = [];
+    if (!whole && (!quiet || !listNames || performance.now() - listNamesAt > 1000)) listNames = listsNow(part);
     const had = new Set();
     const add = function (arr, name) { if (Array.isArray(arr) && !had.has(arr) && Object.isExtensible(arr)) had.add(arr), out.push({ arr: arr, name: name, n: arr.length }); };
     for (const k of listNames) add(CBZ[k], k);
@@ -327,7 +339,7 @@
     const cEnd = C.slice(-64), pEnd = F.slice(-64);
     // the broadphase grid was current before the job: index only what it appends
     const gridWas = !!(CBZ.colliderGridInSync && CBZ.colliderGridInSync()), lastCol = c0 ? CBZ.colliders[c0 - 1] : null;
-    const buses = busList(opt && opt.quiet), was = listNames;
+    const buses = busList(opt && opt.quiet, opt && opt.noPre), was = listNames;
     const marks = busHooks.map(function (h) { try { return h.mark(); } catch (e) { return null; } });
     const t0 = performance.now();
     // (core/texfree.js stamps every canvas / data texture born meanwhile as this job's)
@@ -339,8 +351,8 @@
     const R = { ms: performance.now() - t0, bus: [], data: [], hooks: [], objs: [], cols: null, plats: null };
     busHooks.forEach(function (h, i) { if (marks[i] == null) return; try { const items = h.since(marks[i]); if (items && items.length) R.hooks.push({ h: h, items: items }); } catch (e) {} });
     // (a list that was made by this very job is not among them: a country's first filling station made CBZ.fuelStations, and stayed on it)
-    if (!(opt && opt.quiet)) { const known = new Set(buses.map(function (b) { return b.arr; })); const names = [], old = new Set(was); for (const k of Object.keys(CBZ)) { const v = CBZ[k]; if (!Array.isArray(v) || OWN_BUSES[k]) continue; names.push(k); if (v.length && !old.has(k) && !known.has(v) && Object.isExtensible(v)) buses.push({ arr: v, name: k, n: 0 }); }
-      listNames = names; listNamesAt = performance.now(); if (!whole) { whole = true; queueMicrotask(breath); } }
+    if (!(opt && opt.quiet)) { const known = new Set(buses.map(function (b) { return b.arr; })); const names = listsNow(opt && opt.noPost), old = new Set(was); for (const k of names) { const v = CBZ[k]; if (v.length && !old.has(k) && !known.has(v) && Object.isExtensible(v)) buses.push({ arr: v, name: k, n: 0 }); }
+      listNames = names; if (!whole) { whole = true; queueMicrotask(breath); } }
     for (const b of buses) {
       if (b.arr.length <= b.n) continue;
       const items = b.arr.slice(b.n);
@@ -520,12 +532,41 @@
        be seen, whole, as one batched unit that parks as one; anywhere else
        it arrives in its steps as the player nears. */
     if (rectKeeps(rect) && !(s.stream && !capturing && opts && opts.defer)) {
-      if (s.stream) { jobs.push(job); runCaptured(job); } else fn();
+      if (s.stream) { jobs.push(job); if (cityRoot()) runCaptured(job); else runInBoot(job, s.root); } else fn();
       return job;
     }
     if (s.stream) jobs.push(job);         // later, when the player comes near
     return job;
   };
+
+  /* WHAT THE WORLD BUILD STOOD IS STOOD ONCE. While the world is being built there is no arena yet, so a parcel built there and
+     then (it lies in the keep circle) took nothing for its own: `objs` empty, the state "built". Put away, that took its walls out
+     of the collision and left the house; freed and wanted again, it raised a SECOND house in the first. Fly out of Frontier's
+     first town and back, and 115 of its houses stood twice, rooms and all; in Gang City seven homes.
+     Such a parcel is off the list as soon as the world stands (dropBoot, the first plan): its houses are taken up by adoptBoot
+     below, once, and put away and hung back whole. It remembers what it stood (bootTops), for whoever has it built anew
+     (CBZ.streamAgain). One that is never freed (noFree) stays on the list: it cannot be raised twice. */
+  function runInBoot(job, root) {
+    const had = root ? root.children.slice() : null;
+    runCaptured(job); job.bootTops = root ? newOnes(root.children, had) : [];
+  }
+  let bootDropped = false;
+  function dropBoot() {
+    bootDropped = true; let w = 0;
+    for (const j of jobs) if (!j.bootTops || j.noFree) jobs[w++] = j;
+    CBZ.streamStats.bootParcels = jobs.length - w; jobs.length = w;
+  }
+  // (built anew after all: what it stood is its own now, with the walls merged for it, and it is a parcel like any other)
+  function claimBoot(j) {
+    const root = cityRoot(), tops = j.bootTops, mine = []; j.bootTops = null; if (!root || jobs.indexOf(j) >= 0) return;
+    for (const o of tops) {
+      const q = jobOfTop.get(o); if (q && q !== j) { if (!q.boot) continue; if (q.state === "parked") unpark(q); removeFrom(jobs, [q]); }
+      if (o.parent !== root) continue;
+      mine.push(o); for (const m of (o.userData && o.userData._batchWalls) || []) if (m && m.parent === root && m.userData._batchTop === o) mine.push(m);
+    }
+    j.objs = mine.map(function (o) { jobOfTop.set(o, j); return { o: o, parent: root }; });
+    jobs.push(j);
+  }
 
   /* WHAT HAS NO FAR COPY IS THERE BEFORE THE HAZE LETS IT BE SEEN. The keep circle is the ring where near things take
      over from far ones, on a phone some 300 m. In Gang City the metro's tiles stand past it. Frontier has far copies of
@@ -2149,7 +2190,7 @@
   CBZ.streamLost = function (o) { const j = jobOf(o); if (!j || !j.fn || j.noFree || j.own || (j._mended || 0) > 1 || (j.state !== "built" && j.state !== "parked")) return false; lost.add(j); return true; };
   /* LET GO OF, AND BUILT AGAIN, what a builder would make differently today (a house that has grown: src/frontier/seats.js). The
      same way: when he is not standing in it. Whoever asks sees to it that nobody is looking. */
-  CBZ.streamAgain = function (j) { if (!j || !j.fn || j.own || (j.state !== "built" && j.state !== "parked")) return false; j._mended = 0; lost.add(j); return true; };
+  CBZ.streamAgain = function (j) { if (!j || !j.fn || j.own || (j.state !== "built" && j.state !== "parked")) return false; if (j.bootTops) claimBoot(j); j._mended = 0; lost.add(j); return true; };
   function mend() {
     const P = CBZ.player && CBZ.player.pos;
     for (const j of lost) {
@@ -2183,9 +2224,10 @@
     for (const j of mine) jobs.push(j);
     CBZ.streamStats.adopted = mine.length;
   }
-  CBZ.streamReset = function () { bootX = null; adopted = false; };
+  CBZ.streamReset = function () { bootX = null; adopted = false; bootDropped = false; };
   function planTick(force, ms) {
     const s = CBZ.slice; if (!s || !s.stream) return;
+    if (!bootDropped && cityRoot()) dropBoot();
     if (!adopted && !force && CBZ.player && CBZ.player.pos && CBZ.game && CBZ.game.state === "playing") adoptBoot(CBZ.player);
     if (lost.size) mend();
     const P = CBZ.player; if (!P || !P.pos) return;

@@ -812,7 +812,8 @@
   /* THE WINDOWS. o: { group, ox, oz, gy, w, d, storeys, fh, wt, doorHalf,
      list, recs (the facade's deco boxes, local [x,y,z,w,h,d,col], CUT in
      place), walls (the shell's wall meshes, see cutWall), dbox (deco
-     emitter), frameCol, sillCol, sillStain, tower }. */
+     emitter), frameCol, sillCol, sillStain, tower, stated (the windows, when
+     the grammar said them outright: no scan) }. */
   function* glazeBuilding(o) {
     const THREE_ = window.THREE;
     const G = islandGlassMats();
@@ -886,8 +887,8 @@
        2/3); this file's faces run u = t * tx (or tz). */
     const FOP = CBZ.facadeOpenings;
     const scanO = { w: o.w, d: o.d, storeys: o.storeys, fh: o.fh, doorSide: 0,
-      doorHalf: o.doorHalf, tower: !!o.tower, isGlass: o.isGlass || isGlassHex, skip: o.skip || null };
-    const found = !FOP ? [] : FOP.scanSteps ? yield* FOP.scanSteps(o.recs, scanO, late) : FOP.scan(o.recs, scanO);
+      doorHalf: o.doorHalf, tower: !!o.tower, isGlass: o.isGlass || isGlassHex, skip: o.skip || null, shut: o.shut || null };
+    const found = o.stated ? o.stated : !FOP ? [] : FOP.scanSteps ? yield* FOP.scanSteps(o.recs, scanO, late) : FOP.scan(o.recs, scanO);
     for (const op of found) {
       if (late()) yield 0;
       const f = faces[op.s];
@@ -923,7 +924,7 @@
             else frames.push([f.out * n, y, t * f.tz, proj, hh, len, col]);
           };
           const isPhone = CBZ.deviceClass === "phone";
-          const fc = shop ? 0x2a2a2c : o.frameCol;
+          const fc = shop && !o.stated ? 0x2a2a2c : o.frameCol;
           fb(tm, v1 - FW / 2, u1 - u0, FW, FP, fc);
           fb(tm, v0 + FW / 2, u1 - u0, FW, FP, fc);
           fb(u0 + FW / 2, (v0 + v1) / 2, FW, v1 - v0, FP, fc);
@@ -1100,9 +1101,24 @@
       return m;
     }
 
+    /* A GRAMMAR THAT BUILDS ITS OWN SKIN (city/facades/estate_kit.js): it
+       states its windows, and draws itself as one mesh once they are settled.
+       The lot line holds for it too: what stands past it is pressed onto it. */
+    const fine = {
+      openings: [], roofed: false, finish: null, clad: function () {}, pane: null,
+      add: function (m) {
+        if (F) {
+          const pa = m.geometry.attributes.position, a = pa.array;
+          for (let i = 0; i < a.length; i += 3) { a[i] = Math.min(F.x1, Math.max(F.x0, a[i])); a[i + 2] = Math.min(F.z1, Math.max(F.z0, a[i + 2])); }
+          m.geometry.computeBoundingSphere();
+        }
+        group.add(m); return m;
+      },
+    };
     // the host's numbers (world/island_building.js: the SAME ctx the shell
     // plan probed the crown with before the stairs were laid), plus emitters
     const ctx = Object.assign(IB.facadeCtx(o), {
+      fine: o.tower ? null : fine, doorW: DOORW, doorH: o.fh - 0.7,
       dbox: dbox,
       // A facade never needs a collider on this island — the arena's own walls
       // already carry them — so lbox is deliberately the deco path too.
@@ -1124,6 +1140,7 @@
         if (inFence(lx - r, lx + r, lz - r, lz + r)) addMesh(new THREE.SphereGeometry(r, isMob ? 14 : 20, isMob ? 7 : 10, 0, Math.PI * 2, 0, Math.PI / 2), col, lx, ly, lz);
       },
       lamp: function (lx, ly, lz, r, col) { if (inFence(lx - r, lx + r, lz - r, lz + r)) addMesh(new THREE.SphereGeometry(r, 8, 6), col, lx, ly, lz, true); },
+      fix: function (kind, lx, ly, lz, nx, nz, q) { const r = q && q.out || 0.25; if (CBZ.wallFix && inFence(lx + nx * r, lx + nx * r, lz + nz * r, lz + nz * r)) CBZ.wallFix.fit(group, kind, ox + lx, gy + ly, oz + lz, nx, nz, q); },
       disc: function () {},                 // clock faces: civic only, not here
       plaque: function () {}, seal: function () {},
     });
@@ -1149,6 +1166,8 @@
     const def = dressed ? (CBZ.dressFacadeSteps ? yield* CBZ.dressFacadeSteps(ctx) : CBZ.dressFacade(ctx)) : null;
     inFacadeGrammar = false;
     if (!def) lift = null;
+    const drawn = !!(def && fine.finish);
+    const stated = drawn ? fine.openings.filter(function (q) { return !(o.winSkip && o.winSkip({ s: q.s }, q.k)); }).map(function (q) { return Object.assign({ bare: false }, q); }) : null;
     yield 0;
 
     // ---- the windows, read off what the grammar left open ------------------
@@ -1159,12 +1178,14 @@
     const panes = yield* glazeBuilding({
       group: group, ox: ox, oz: oz, gy: gy, w: o.w, d: o.d, storeys: o.storeys,
       fh: o.fh, wt: o.wt, doorHalf: o.doorHalf || 1.3, list: o.glassList, recs: recs, walls: o.walls,
-      tower: !!o.tower, dbox: dbox, frameCol: frameCol, skip: o.winSkip || null,
+      tower: !!o.tower, dbox: dbox, frameCol: frameCol, skip: o.winSkip || null, stated: stated,
       // the grammar's declared glass (F.glass), or a dark cool panel
+      shut: ctx.__shut || null,
       isGlass: function (c) { return (ctx.__glass && ctx.__glass.has(c >>> 0)) || isGlassHex(c); },
       sillCol: shadeHex(0xd6cfbf, 0.94 + fh * 0.1),
       sillStain: shadeHex(o.color, 0.72),
     });
+    if (drawn) { fine.finish(stated, { front: { s: 0, t0: -DOORW / 2, t1: DOORW / 2, y1: o.fh - 0.7 }, back: null }); }
     yield 0;
 
     // ---- flush: one mesh per colour (flat [x,y,z,w,h,d,...] boxes) ----
@@ -1227,6 +1248,7 @@
       const byCol = new Map();
       for (let i = 0; i < shellNow; i++) {
         const it = o.shellMerge[i];
+        if (drawn && fine.roofed && o.edge && o.edge.has(it)) continue;      // its own roof comes down over the walls: no parapet through the eaves
         const k = it[6] + (it[7] ? "|los" : "");
         let b = byCol.get(k);
         if (!b) { b = { col: it[6], los: it[7], flat: [] }; byCol.set(k, b); }
@@ -1295,6 +1317,8 @@
                      sea): no own ocean, no far coast, no islets, a shelf that
                      falls to the abyssal plain on every side
        id            a name for tools
+       land          its own geography: which mountain (world/island_landforms.js),
+                     hills, coast, lagoon, shelf, sand, rock, turf and paint
      The FIRST yield hands out the island as pure data before any mesh exists
      ({phase: "terrain", ground function, plan, colours}) — what the
      archipelago's far silhouettes are drawn from without building anything. */
@@ -1304,6 +1328,9 @@
     const S = CBZ.SURV.arena;
     const cx = ISL.cx != null ? ISL.cx : S.cx, cz = ISL.cz != null ? ISL.cz : S.cz, R = ISL.R || S.radius;
     const SHARED = !!ISL.sea;
+    // this island's own geography (world/archipelago_map.js `land`: its
+    // mountain, sand, rock, turf, shelf, lagoon, paint). None = as always.
+    const LAND = ISL.land || {};
     // the game mode this copy belongs to (its lift verbs and camera lids ask it)
     const WORLD = ISL.world || "survival";
     _s = (ISL.seed | 0) ? (20240531 ^ Math.imul(ISL.seed | 0, 0x9e3779b1)) & 0x7fffffff : 20240531;
@@ -1335,7 +1362,7 @@
     }
     // (a streamed copy lays its plan out in steps too)
     const planCfg = { cx: cx, cz: cz, R: R, facades: facadeIds, tall: facTall, low: facLow,
-      seed: ISL.seed, style: ISL.style, airstrip: !!ISL.airstrip, id: ISL.id || null,
+      seed: ISL.seed, style: ISL.style, airstrip: !!ISL.airstrip, id: ISL.id || null, land: ISL.land || null,
       // an archipelago island's lots each have a use (the plan's assignUses);
       // the disaster island's plan stays exactly as it was
       venues: WORLD === "archipelago" };
@@ -1442,8 +1469,11 @@
        fine mottle. Shared by the plain, the hills and the volcano's skirt, so
        the three never disagree at a seam. `edge` 0..1 blends toward the sandy
        fringe where the grass gives out onto the beach. */
-    const GR_LUSH = [0.040, 0.085, 0.020], GR_OLIVE = [0.062, 0.085, 0.024], GR_DRY = [0.120, 0.108, 0.045];
-    const GR_SANDY = [0.150, 0.125, 0.070];
+    const TURF = LAND.turf || {}, SAND_C = LAND.sand || [0.40, 0.325, 0.205];
+    const GR_LUSH = TURF.lush || [0.040, 0.085, 0.020], GR_OLIVE = TURF.olive || [0.062, 0.085, 0.024], GR_DRY = TURF.dry || [0.120, 0.108, 0.045];
+    // (the fringe is the turf and this island's own sand)
+    const GR_SANDY = LAND.sand ? [0.03 + SAND_C[0] * 0.42, 0.05 + SAND_C[1] * 0.42, 0.012 + SAND_C[2] * 0.42] : [0.150, 0.125, 0.070];
+    const WCUT = PLAN && PLAN.waterCut || null;      // a lagoon's bed (island_plan.js), or null
     function grassColorAt(x, z, out) {
       const olive = fbm2(x, z, 38, 0x6a01);
       const dry = Math.max(0, Math.min(1, (fbm2(x + 71, z - 13, 29, 0x6a02) - 0.58) * 4.2));
@@ -1457,6 +1487,14 @@
       const dist = CD(x, z);
       const e = Math.max(0, Math.min(1, (dist - (R - 7)) / 7));
       if (e > 0) { const s = e * e * (3 - 2 * e); for (let k = 0; k < 3; k++) out[k] += (GR_SANDY[k] * mott - out[k]) * s * 0.85; }
+      if (WCUT) {
+        // the lagoon's beach: turf gives out over a metre of rise, then sand
+        const w = WCUT(x, z);
+        if (w < 1.6) {
+          const q = Math.max(0, Math.min(1, (1.6 - w) / 1.0)), s = q * q * (3 - 2 * q), wet = w < OCEAN_Y + 0.25 ? 0.72 : 1;
+          for (let k = 0; k < 3; k++) out[k] += (SAND_C[k] * wet * (0.92 + 0.16 * mott - 0.08) - out[k]) * s;
+        }
+      }
       return out;
     }
     const GRASS_TILE = 3.2;
@@ -1476,7 +1514,7 @@
     // hills[0] is the volcano; the plan puts it north-west of the town with
     // its breach facing the harbour (the old island stood it dead centre)
     const hills = PLAN
-      ? PLAN.hills.map(function (h) { return { x: h.x, z: h.z, r: h.r, peak: h.peak }; })
+      ? PLAN.hills.map(function (h) { const o = { x: h.x, z: h.z, r: h.r, peak: h.peak }; if (h.form) o.form = h.form; return o; })
       : [
         { x: cx, z: cz, r: 36, peak: 30 },
         { x: cx - 52, z: cz - 30, r: 20, peak: 9 },
@@ -1523,6 +1561,11 @@
        own fixed centre, so the island stays byte-identical per seed. */
     const VOL = hills[0];
     VOL.volcano = true;
+    // (hills[0] is the island's mountain. On an island whose map row says so
+    // it is another kind of mountain altogether: world/island_landforms.js)
+    const FORMS = CBZ.islandForms || null;
+    const MF = FORMS && VOL.form && VOL.form !== "volcano" ? VOL.form : null;
+    if (MF) VOL.face = PLAN.volcano.breachA;
     /* THE COAST IS NOT A CIRCLE (world/island_plan.js coastR / coastDist):
        every radial law below (the beach, the shelf, the grass edge) reads
        CD, the distance as the coast sees it, and a ring drawn in those units
@@ -1539,6 +1582,7 @@
        plain; the walked ground and the drawn mesh both read it. */
     for (const hl of hills) {
       if (hl.volcano) continue;
+      if (hl.form && FORMS) { const own = hl; hl.reach = function (a) { return FORMS.reach(own, a); }; continue; }
       const s1 = h01g(hl.x, hl.z, 0x4a11) * 6.28, s2 = h01g(hl.z, hl.x, 0x4a12) * 6.28, s3 = h01g(hl.x + 3, hl.z, 0x4a13) * 6.28;
       hl.reach = function (a) {
         const m = 0.5 + 0.5 * (0.62 * Math.sin(2 * a + s1) + 0.38 * Math.sin(3 * a + s2));
@@ -1549,6 +1593,7 @@
     function hillRise(hl, x, z) {
       const dx = x - hl.x, dz = z - hl.z, d = Math.sqrt(dx * dx + dz * dz);
       if (d >= hl.r) return 0;
+      if (hl.form && FORMS) return FORMS.height(hl, d, Math.atan2(dz, dx));
       const a = Math.atan2(dz, dx), rr = hl.reach(a);
       if (d >= rr) return 0;
       const u = 1 - d / rr, s = u * u * (3 - 2 * u);
@@ -1615,6 +1660,8 @@
         + env * (VOL_GULLY * volcanoLobe(d, ang) + rill);
       return h > 0 ? h : 0;
     }
+    // the island's mountain, whichever it is: walked and drawn
+    function massifHeightAt(d, ang) { return MF ? FORMS.height(VOL, d, ang) : volcanoHeightAt(d, ang); }
     /* ---- SURV_SEABED — THE ISLAND GETS A BOTTOM ---------------------------
        This function used to `return h` — 0 everywhere outside the four cones,
        out to infinity — and CBZ.floorAt (modes/survival.js) is wired straight
@@ -1654,8 +1701,8 @@
     const HOUSE_PALETTE = [0xd8cdb8, 0xc9bea9, 0xb3a48e, 0xe0d6c4, 0x9eb0a2, 0xc8b08c, 0xb7c0c6, 0xd2b49a, 0xa8b89a];
     const VILLA_PALETTE = [0xe4dccb, 0xd8cdb8, 0xcbb89a, 0xe8e2d4, 0xd9c9a8];
     const WORKS_PALETTE = [0x8e8a80, 0x7d7a72, 0x9a948a, 0x6f746f, 0x8a6e5a];
-    const KIND_PAL = { house: HOUSE_PALETTE, villa: VILLA_PALETTE, shop: PALETTE, civic: VILLA_PALETTE, hotel: PALETTE,
-      works: WORKS_PALETTE, shed: WORKS_PALETTE, market: PALETTE, office: PALETTE, tower: TOWER_PALETTE };
+    const KIND_PAL = Object.assign({ house: HOUSE_PALETTE, villa: VILLA_PALETTE, shop: PALETTE, civic: VILLA_PALETTE, hotel: PALETTE,
+      works: WORKS_PALETTE, shed: WORKS_PALETTE, market: PALETTE, office: PALETTE, tower: TOWER_PALETTE }, LAND.paint || null);
     const SHELF_SLOPE = 0.34;          // m of depth per m past the shore band
     /* SURV_BEACH_V2 — THE BEACH BECOMES A SHORE, NOT A STRIPE (2026-08-16).
        The old coast was an 8 m flat sand annulus at y=-0.02 whose outer rim
@@ -1750,6 +1797,26 @@
         : SHELF_RAMP * (s * s * s - s * s * s * s * 0.5);
       return Math.min(flat + (SHELF_DEEP - SHELF_SLOPE) * add, DEEP);
     }
+    /* A CORAL ISLAND'S SHELF (LAND.shelf {flat, depth, crest}): a sand flat
+       a couple of metres down, `flat` metres wide, then the reef crest where
+       the swell breaks, then the drop. Dredged away off the harbour (south)
+       so a ship still comes in. Metres of water `d` past SHORE_R, bearing a. */
+    const REEF = LAND.shelf || null;
+    function reefWeight(a) {
+      let g = Math.abs(a - Math.PI / 2) % (Math.PI * 2); if (g > Math.PI) g = Math.PI * 2 - g;
+      const t = Math.max(0, Math.min(1, (g - 0.62) / 0.5));
+      return t * t * (3 - 2 * t);
+    }
+    function reefDepth(d, x, z) {
+      const F0 = REEF.flat * (1 + 0.16 * Math.sin(3 * Math.atan2(z - cz, x - cx) + 1.1));
+      const floor = REEF.depth + 0.5 * (vnoise(x, z, 34, 0x6d01) - 0.5);
+      if (d < 12) { const t = d / 12; return FORE_DROP + (floor - FORE_DROP) * t; }
+      if (d < F0 - 14) return floor;
+      const crest = REEF.crest + 0.7 * vnoise(x, z, 11, 0x6d02);
+      if (d < F0) { const t = (d - F0 + 14) / 14; return floor + (crest - floor) * t * t * (3 - 2 * t); }
+      if (d < F0 + 9) return crest;
+      return Math.min(DEEP, crest + (d - F0 - 9) * 0.85);
+    }
     // the whole coast as one function of distance-from-centre: 0 on the grass,
     // berm + foreshore across the beach band, then the linear shelf. Every
     // consumer — physics, the drawn shore ring, the drawn seabed ring — reads
@@ -1773,6 +1840,11 @@
     function baseSeabedAt(x, z) {
       const dist = CD(x, z);
       let h = coastHeightAt(dist);
+      if (REEF && dist > SHORE_R) {
+        const w = reefWeight(Math.atan2(z - cz, x - cx));
+        if (w > 0) { const rf = -reefDepth(dist - SHORE_R, x, z); if (rf > h) h += (rf - h) * w; }
+      }
+      if (WCUT && dist < R + 220) { const c = WCUT(x, z); if (c < h) h = c; }
       /* Dune relief on the far coast's DRY sand only — a perfect circle of
          beach reads as a compass rose. Analytic, deterministic, and ZERO at
          and below the waterline band, so every radial water law stays exact
@@ -1873,7 +1945,7 @@
         if (d >= hl.r) continue;
         // the volcano is a profile with a crater and gullies (its own
         // height); the outlying hills rise over the plain
-        if (hl.volcano) { const hh = volcanoHeightAt(d, Math.atan2(dz, dx)); if (hh > h) h = hh; }
+        if (hl.volcano) { const hh = massifHeightAt(d, Math.atan2(dz, dx)); if (hh > h) h = hh; }
         else { const hr = hillRise(hl, x, z); if (hr > rise) rise = hr; }
       }
       /* THE LAND: inside the grass edge, the plan's plain (climbing ~4 m
@@ -1891,11 +1963,29 @@
       return h;
     }
 
+    // a hill's own colour at d m from its centre on bearing a, y m up it (the
+    // forms are painted by their file; the old cones by height, as drawn)
+    const _hx = [0, 0], _hk = { noise: vnoise, grass: grassColorAt, rock: LAND.rock || null };
+    function hillPaintAt(hl, d, a, y, out) {
+      const wx = hl.x + Math.cos(a) * d, wz = hl.z + Math.sin(a) * d;
+      if (hl.form && hl.form !== "volcano" && FORMS) return FORMS.paint(hl, d, a, y, wx, wz, _hk, out, _hx);
+      grassColorAt(wx, wz, out);
+      const T = hl.volcano ? ASH_C : (LAND.rock || HILL_C);
+      const u = y / Math.max(1, hl.peak), k = hl.volcano ? Math.max(0, Math.min(1, (u - 0.12) / 0.2)) : Math.max(0, Math.min(1, (u - 0.5) * 2)) * 0.8;
+      for (let q = 0; q < 3; q++) out[q] += (T[q] - out[q]) * k;
+      if (hl.volcano && u > 0.86) { const r = Math.min(1, (u - 0.86) / 0.1); for (let q = 0; q < 3; q++) out[q] += (RUST_C[q] - out[q]) * r; }
+      return out;
+    }
+    const ASH_C = [0.050, 0.045, 0.040], RUST_C = [0.062, 0.030, 0.020], HILL_C = [0.085, 0.070, 0.050];
+
     // THE ISLAND AS DATA (see islandSteps): the ground function, the plan and
     // the colours the build paints with, before a single mesh is made
     yield {
       phase: "terrain", id: ISL.id || null, cx: cx, cz: cz, R: R, plan: PLAN, hills: hills,
       groundAt: groundHeightAt, grassColorAt: function (x, z, out) { return grassColorAt(x, z, out || [0, 0, 0]); },
+      // what the far form is painted and shaped by (world/archipelago.js)
+      sand: SAND_C, rock: LAND.rock || null, hillPaint: function (hl, d, a, y, out) { return hillPaintAt(hl, d, a, y, out); },
+      hillY: function (hl, d, a) { return hl.volcano ? massifHeightAt(d, a) : (PLAN ? PLAN.landAt(hl.x + Math.cos(a) * d, hl.z + Math.sin(a) * d) : 0) + hillRise(hl, hl.x + Math.cos(a) * d, hl.z + Math.sin(a) * d); },
       lotColor: function (l) { const pal = KIND_PAL[l.kind] || PALETTE; return pal[(h01g(l.x, l.z, 0x7a1) * pal.length) | 0]; },
       FH: FH, oceanY: OCEAN_Y, root: root,
     };
@@ -1968,6 +2058,8 @@
     // its fill would stretch the disc over open water everywhere else)
     const dryDir = PLAN && PLAN.airstrip ? -1 : 1;
     for (let r = R * 0.6; r < R + 60; r += 0.5) { if (groundHeightAt(cx + dryDir * r, cz) < OCEAN_Y + 0.35) { dryR = r; break; } }
+    // (an island with a lagoon has sea inside its coast: no dry disc)
+    if (PLAN && PLAN.lagoon) dryR = 0.001;
     const dryU = oceanMat.uniforms && oceanMat.uniforms.uDwDryDisc;
     /* THE SHORE FIELD (WATER V3). The island sea had no idea where the land
        was: no surf line, no turquoise over the sand, no caustics in the
@@ -2064,6 +2156,11 @@
         bedRadii.push(BED_R0 + (powEnd - BED_R0) * Math.pow(i / POW_RINGS, 1.7));
       if (!SHARED) for (const o of [-117, -84, -55, -34, -26, -18, -10, -4, 0, 5, 12, 20, 26, 42, 66, 96, 132, 180, 260])
         bedRadii.push(FAR_WL + o);
+      // (a reef's crest is 9 m wide and its rings 10 m apart: pin it)
+      if (REEF) {
+        for (let d = 8; d < REEF.flat * 1.16 + 60; d += d < REEF.flat * 0.75 ? 12 : 4) bedRadii.push(SHORE_R + d);
+        bedRadii.sort(function (a, b) { return a - b; });
+      }
     })();
     const BED_RINGS = bedRadii.length - 1, BED_SECT = 128;
     function bss(e0, e1, x2) { let t = (x2 - e0) / (e1 - e0); t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); }
@@ -2081,6 +2178,11 @@
       // flat bed sees ~2.0x before this wave's dimmer and ~1.25x after). A
       // 0.79-luma sand under that is white however good the ramp is.
       const bedSand = new THREE.Color(0x5d5038), bedSilt = new THREE.Color(0x413a2b);
+      if (LAND.sand) {
+        // (this island's own sand, held under the luma the rig would clip)
+        bedSand.setRGB(SAND_C[0] * 0.27, SAND_C[1] * 0.28, SAND_C[2] * 0.30);
+        bedSilt.setRGB(0.02 + SAND_C[0] * 0.09, 0.02 + SAND_C[1] * 0.10, 0.014 + SAND_C[2] * 0.11);
+      }
       const bedShelf = new THREE.Color(0x1c303a), bedDeep = new THREE.Color(0x060d15);
       // the far coast's DRY sand, above the waterline: sun-bleached against
       // the submerged ramp, but held under the luma the rig's ~2x lighting
@@ -2127,7 +2229,13 @@
                        (Math.sin(wx * -0.017 + wz * 0.049 + 1.7) * 0.5 + 0.5) * 0.4;
           const band = 0.05 * Math.sin(rr * 0.11 + a * 3.0) * (1 - bss(14, 34, column));
           const tone = (1 + (blot - 0.5) * 0.26 + band) * (1 - 0.20 * bss(0.66, 0.96, blot));
-          col[v * 3] = c.r * tone; col[v * 3 + 1] = c.g * tone; col[v * 3 + 2] = c.b * tone;
+          let coral = 0;
+          if (REEF && column > 0.6 && column < 9) {
+            // coral heads: dark brown and olive on the pale flat, solid on the crest
+            const n = vnoise(wx, wz, 9, 0x6d03) * 0.6 + vnoise(wx, wz, 3.7, 0x6d04) * 0.4;
+            coral = bss(0.56, 0.68, n + (column < 1.8 && rr > SHORE_R + 30 ? 0.25 : 0)) * 0.8;
+          }
+          col[v * 3] = c.r * tone * (1 - coral) + 0.050 * coral; col[v * 3 + 1] = c.g * tone * (1 - coral) + 0.044 * coral; col[v * 3 + 2] = c.b * tone * (1 - coral) + 0.026 * coral;
           v++;
         }
       }
@@ -2288,6 +2396,7 @@
         sc.set(s * (0.8 + rng2() * 0.6), s * (0.42 + rng2() * 0.45), s * (0.8 + rng2() * 0.6));
         ee.set(rng2() * 3.1, rng2() * 6.28, rng2() * 3.1);
         qq.setFromEuler(ee);
+        if (y > OCEAN_Y - 0.4) sc.set(0, 0, 0);          // (a rock of the sea bed: the quay and the piers are ground too, and seven stood on the quay)
         pv.set(x, y + sc.y * 0.24, z);
         m4.compose(pv, qq, sc);
         rocks.setMatrixAt(i, m4);
@@ -2424,15 +2533,17 @@
       // DRY is the sand's real linear albedo (the normalised sand map adds
       // ripples and grain on top); BED stays the seabed mesh's own tone so
       // the shared outer rim is seamless in colour.
-      const DRY = new THREE.Color().setRGB(0.40, 0.325, 0.205), BED = new THREE.Color(0xcdbb8f);
+      const DRY = new THREE.Color().setRGB(SAND_C[0], SAND_C[1], SAND_C[2]), BED = new THREE.Color(0xcdbb8f);
+      if (LAND.sand) BED.setRGB(SAND_C[0] * 0.95, SAND_C[1] * 0.98, SAND_C[2]);
       const c = new THREE.Color();
       for (let i = 0; i < vn; i++) {
         if ((i & 15) === 15 && late()) yield 0;
         let lx = sa[i * 3], ly = sa[i * 3 + 1];
         const dist = Math.hypot(lx, ly);
-        const h = dist <= R ? -0.03 : coastHeightAt(dist);
+        let h = dist <= R ? -0.03 : coastHeightAt(dist);
         // (the ring is authored in coast units: out to the coast's own radius)
         { const out = COUT(dist, Math.atan2(-ly, lx)) / Math.max(1e-6, dist); lx *= out; ly *= out; sa[i * 3] = lx; sa[i * 3 + 1] = ly; }
+        if (WCUT) h = Math.min(h, WCUT(cx + lx, cz - ly) - (dist <= R ? 0.03 : 0));     // the lagoon's channel
         sa[i * 3 + 2] = h;
         vh[i] = h; vth[i] = Math.atan2(ly, lx);
         vwx[i] = cx + lx; vwz[i] = cz - ly;     // world XZ (ring authored in XY, rotated -PI/2 about X)
@@ -2520,7 +2631,7 @@
         const dx = x - cx, dz = z - cz, d = Math.sqrt(dx * dx + dz * dz);
         let y = 0;
         const inLand = CD(x, z) < R;
-        if (!inLand) { const cr = d > 1e-6 ? CR(Math.atan2(dz, dx)) / d : 0; x = cx + dx * cr; z = cz + dz * cr; }
+        if (!inLand) { const cr = d > 1e-6 ? CR(Math.atan2(dz, dx)) / d : 0; x = cx + dx * cr; z = cz + dz * cr; if (WCUT) y = Math.min(0, WCUT(x, z)); }
         else { inR[k] = 1; y = PLAN ? PLAN.landAt(x, z) : 0; }
         pos[k * 3] = x; pos[k * 3 + 1] = y; pos[k * 3 + 2] = z;
         grassColorAt(x, z, c3);
@@ -2576,16 +2687,18 @@
        the plain), in the plain's own grass so the hill grows out of the
        island, with the crown worn thin to bare soil and rock where the turf
        would really give out. */
-    const HILL_ROCK = [0.085, 0.070, 0.050];
+    const HILL_ROCK = LAND.rock || HILL_C;
     for (const hl of hills) {
       if (hl.volcano) continue;   // the mountain builds itself, below
-      const SEC = 48, RINGS = 14;
+      const FR = hl.form && FORMS ? FORMS.rings(hl) : null;
+      const SEC = FR ? FORMS.sectors(hl) : 48, RINGS = FR ? FR.length : 14;
       const VC = 1 + (RINGS + 1) * SEC;
       const pos = new Float32Array(VC * 3), col = new Float32Array(VC * 3), c3 = [0, 0, 0];
       function put(o, lx, ly, lz) {
         const wx = hl.x + lx, wz = hl.z + lz;
         const base = PLAN ? PLAN.landAt(wx, wz) : 0;
         pos[o] = lx; pos[o + 1] = base + ly; pos[o + 2] = lz;
+        if (FR) { hillPaintAt(hl, Math.hypot(lx, lz), Math.atan2(lz, lx), ly, c3); col[o] = c3[0]; col[o + 1] = c3[1]; col[o + 2] = c3[2]; return; }
         grassColorAt(wx, wz, c3);
         const u = ly / hl.peak;                           // 0 foot .. 1 crown
         const bare = Math.max(0, Math.min(1, (u - 0.55 + (vnoise(wx, wz, 3.1, 0x6b01) - 0.5) * 0.35) * 2.4));
@@ -2598,7 +2711,7 @@
         for (let s = 0; s < SEC; s++) {
           const ang = (s / SEC) * Math.PI * 2;
           // (rings follow the footprint: k/RINGS of the way to its own edge)
-          const rr = hl.reach(ang), d = skirt ? rr + 0.6 : rr * (k / RINGS) * (k === RINGS ? 0.999 : 1);
+          const rr = hl.reach(ang), d = skirt ? rr + 0.6 : FR ? rr * FR[k - 1] : rr * (k / RINGS) * (k === RINGS ? 0.999 : 1);
           const lx = Math.cos(ang) * d, lz = Math.sin(ang) * d;
           const y = skirt ? -0.3 : hillRise(hl, hl.x + lx, hl.z + lz);
           put((1 + (k - 1) * SEC + s) * 3, lx, y, lz);
@@ -2658,12 +2771,17 @@
     yield 0;   // (a seam: a streamed build may hand the frame back here)
     const VOL_FUMAROLES = [];
     yield* (function* buildVolcano() {
-      const SEC = 128, CR = 8, FR = 27;
-      const RINGS = CR + FR + 1;                 // last one is the buried skirt
+      // (another kind of mountain has its own rings, as fractions of its
+      // footprint at each bearing: island_landforms.js)
+      const MR = MF ? FORMS.rings(VOL) : null;
+      const SEC = MR ? FORMS.sectors(VOL) : 128, CR = 8, FR = 27;
+      const RINGS = MR ? MR.length + 1 : CR + FR + 1;                 // last one is the buried skirt
       const ringR = new Float32Array(RINGS + 1);
-      for (let k = 1; k <= CR; k++) ringR[k] = VOL_RIM * Math.pow(k / CR, 0.8);
-      for (let k = 1; k <= FR; k++) ringR[CR + k] = VOL_RIM + VOL_FLANK * Math.pow(k / FR, 1.18);
-      ringR[RINGS] = VOL.r + 0.9;
+      if (!MR) {
+        for (let k = 1; k <= CR; k++) ringR[k] = VOL_RIM * Math.pow(k / CR, 0.8);
+        for (let k = 1; k <= FR; k++) ringR[CR + k] = VOL_RIM + VOL_FLANK * Math.pow(k / FR, 1.18);
+        ringR[RINGS] = VOL.r + 0.9;
+      }
 
       const VC = 1 + RINGS * SEC;
       const pos = new Float32Array(VC * 3);
@@ -2688,7 +2806,7 @@
       /* THE FUMAROLES: two steaming vents, one on the inner crater wall and
          one just outside the rim. Their ground wears a sulphur stain, and
          world/volcanofx.js's V.fumarole breathes a wisp off each at rest. */
-      for (let k = 0; k < 2; k++) {
+      if (!MF) for (let k = 0; k < 2; k++) {
         if ((++__dn & 3) === 0) yield 0;
         const a = VOL_BREACH_A + 2.2 + k * 1.9 + (h01(VOL.x, VOL.z, 0x560a + k) - 0.5) * 0.6;
         const d = k === 0 ? VOL_RIM * 0.72 : VOL_RIM + 1.6;
@@ -2699,6 +2817,7 @@
 
       function paint(d, ang, y, o, ax) {
         const wx = VOL.x + Math.cos(ang) * d, wz = VOL.z + Math.sin(ang) * d;
+        if (MF) { FORMS.paint(VOL, d, ang, y, wx, wz, _hk, o, ax); return; }
         let sul = 0;
         for (let f = 0; f < VOL_FUMAROLES.length; f++) {
           const F = VOL_FUMAROLES[f];
@@ -2738,19 +2857,20 @@
       }
 
       const _a = [0, 0, 0], _x = [0, 0];
-      pos[1] = volcanoHeightAt(0, 0);
+      pos[1] = massifHeightAt(0, 0);
       paint(0, 0, pos[1], _a, _x);
       col[0] = _a[0]; col[1] = _a[1]; col[2] = _a[2]; aux[0] = _x[0]; aux[1] = _x[1];
       for (let k = 1; k <= RINGS; k++) {
         if ((++__dn & 3) === 0) yield 0;
-        const d = ringR[k], skirt = k === RINGS;
+        const skirt = k === RINGS;
         for (let s = 0; s < SEC; s++) {
           if ((s & 7) === 7 && late()) yield 0;
           const ang = (s / SEC) * Math.PI * 2;
           const vi0 = 1 + (k - 1) * SEC + s, o = vi0 * 3;
-          const y = skirt ? -0.55 : volcanoHeightAt(d, ang);
+          const d = MR ? FORMS.reach(VOL, ang) * (skirt ? 1 : MR[k - 1]) + (skirt ? 0.9 : 0) : ringR[k];
+          const y = skirt ? -0.55 : massifHeightAt(d, ang);
           pos[o] = Math.cos(ang) * d; pos[o + 1] = y; pos[o + 2] = Math.sin(ang) * d;
-          paint(skirt ? VOL.r : d, ang, y, _a, _x);
+          paint(skirt ? (MR ? d - 1 : VOL.r) : d, ang, y, _a, _x);
           col[o] = _a[0]; col[o + 1] = _a[1]; col[o + 2] = _a[2];
           aux[vi0 * 2] = _x[0]; aux[vi0 * 2 + 1] = _x[1];
         }
@@ -2859,6 +2979,7 @@
     let volSteam = null;
     CBZ.onUpdate(29.5, function (dt) {
       if (!root.visible || !CBZ.islandModeOn || !CBZ.islandModeOn(CBZ.game.mode)) return;
+      if (!VOL_FUMAROLES.length) return;
       if (!volSteam) {
         const VF = CBZ.volcanoFx;
         if (!VF || !VF.fumarole) return;
@@ -3108,6 +3229,27 @@
           quad(key, a, b, c, d, n, col);
         }
       }
+      /* THE SHARED PARTS OF A ROOM (city/furniture.js, city/fitout_parts.js) in this kit. forms(key): the bucket as
+         city/forms.js fills one. piece(): what those parts ask of a builder's box: one that may stand at any angle (o.yaw,
+         o.turn), a turned leg or a bar on its side (o.shape), a rounded or shaped body (o.furnShape). All of it is plain
+         paint here, or light: a grain or a weave each would be a draw a house. */
+      function forms(key) { const k = B(key === "glow" ? "glow" : "flat"); return k.forms || (k.forms = { pos: k.p, nor: k.n, col: k.c, uv: k.u, idx: k.i, tex: k.tex }); }
+      const TURN = [[1, 2, 16, 32], [32, 16, 1, 2], [2, 1, 32, 16], [16, 32, 2, 1]];      // where +x -x +z -z look after a quarter turn
+      function piece(x, y, z, w, h, d, col, o, mask) {
+        const FK = CBZ.forms, yaw = o.yaw || o.turn || 0, key = o.glow || o.emissive != null ? "glow" : "flat", s = o.furnShape;
+        const plain = CBZ.deviceClass === "phone" && (s && s.round > 0 && s.round < 0.03 || Math.max(w, h, d) < 0.05), tp = o.taper > 0 ? o.taper : 1;
+        const G = !FK || plain ? null : s ? FK.shape(s, w, h, d) : o.shape === "cyl" ? FK.shape({ cyl: 1 / tp, seg: o.seg || 12 }, w * Math.max(1, tp), h, d * Math.max(1, tp))
+          : o.shape === "hcyl" ? FK.pose(FK.shape({ cyl: 1, seg: o.seg || 12 }, h, w, d), 0, 0, Math.PI / 2) : null;
+        if (G) { FK.emit(forms(key), G, x, y, z, yaw, hexRGB(col), 1, o); return; }
+        const q = Math.round(yaw / (Math.PI / 2)), m = mask == null ? 63 : mask;
+        if (Math.abs(yaw - q * Math.PI / 2) < 0.01) {
+          const T = TURN[(q % 4 + 4) % 4], odd = q & 1;
+          box(key, x, y, z, odd ? d : w, h, odd ? w : d, col, (m & 12) | (m & 1 ? T[0] : 0) | (m & 2 ? T[1] : 0) | (m & 16 ? T[2] : 0) | (m & 32 ? T[3] : 0));
+          return;
+        }
+        const c = Math.cos(yaw), n = Math.sin(yaw), at = function (a, b, e) { const lx = a * w / 2, lz = b * d / 2; return [x + lx * c + lz * n, y + e * h / 2, z - lx * n + lz * c]; };
+        hexa(key, [at(-1, -1, -1), at(1, -1, -1), at(1, 1, -1), at(-1, 1, -1), at(-1, -1, 1), at(1, -1, 1), at(1, 1, 1), at(-1, 1, 1)], col);
+      }
       // a flat regular polygon (a dome light's diffuser, a fan grille)
       function disc(key, cx, cy, cz, r, seg, down, col) {
         const k = B(key), base = k.p.length / 3, C = hexRGB(col), s = k.tex ? inScale(key) : 1;
@@ -3201,7 +3343,7 @@
       // how many index entries each bucket holds now: a floor's furniture is
       // the run between two marks (world/island_venue.js clear() folds it away)
       function mark() { const o = {}; for (const key in bk) o[key] = bk[key].i.length; return o; }
-      return { quad: quad, box: box, hexa: hexa, disc: disc, plane: plane, light: light,
+      return { quad: quad, box: box, piece: piece, forms: forms, hexa: hexa, disc: disc, plane: plane, light: light,
         floorLit: floorLit, ceilLit: ceilLit, flush: flush, flushSteps: flushSteps, lights: lights, mark: mark };
     }
 
@@ -3299,10 +3441,10 @@
       const host = function (x, y, z, w, h, d, color, o) {
         const col = remap && remap[color] != null ? remap[color] : color;
         const onFloor = y - h / 2 <= floorY + 0.01;
-        if (o && o.emissive != null) K.box("glow", x, y, z, w, h, d, col, onFloor ? 63 & ~8 : 63);
-        else K.box("flat", x, y, z, w, h, d, col, onFloor ? 63 & ~8 : 63);
+        K.piece(x, y, z, w, h, d, col, o || {}, onFloor ? 63 & ~8 : 63);
         if (o && o.solid) {
-          const c = { minX: ox + x - w / 2, maxX: ox + x + w / 2, minZ: oz + z - d / 2, maxZ: oz + z + d / 2,
+          const T = o.turn || 0, tc = Math.abs(Math.cos(T)), ts = Math.abs(Math.sin(T)), rx = (w * tc + d * ts) / 2, rz = (w * ts + d * tc) / 2;
+          const c = { minX: ox + x - rx, maxX: ox + x + rx, minZ: oz + z - rz, maxZ: oz + z + rz,
             ref: null, y0: gy + (o.y0 != null ? o.y0 : y - h / 2), y1: gy + (o.y1 != null ? o.y1 : y + h / 2) };
           if (o.noStep) c.noStep = true;
           if (outCols) outCols.push(c);
@@ -3310,6 +3452,7 @@
         }
         return true;
       };
+      host.turns = true;                        // (a chair may stand at any angle)
       // (a tree in a pot, city/furniture.js form: faces about a point, each seen from the side it is wound to)
       host.faces = function (list, hex, X, Y, Z) {
         for (const q of list) {
@@ -3561,6 +3704,7 @@
         holes: holes, doorHalf: DOORW / 2, use: H.use || null, kind: H.kind || null, name: H.name || null,
       }) : [];
       const FP = CBZ.fitoutProps || null;
+      if (H.meta) H.meta.storeys = storeysPlan;
       // a shop's sales floor, published (world/island_people.js puts its
       // customers there, never in the stockroom)
       if (H.meta && storeysPlan[0] && storeysPlan[0].prog === "shop") {
@@ -3583,6 +3727,7 @@
           dry: dry, fy: fy, FP: FP, tone: tone, salt: (hh(0x1a40 + L) * 997) | 0,
           paint: L === 0 ? paint0 : paintUp, trim: IN_TRIM, leaf: tone.frame,
           box: dry ? noop : function (key, x, y, z, w2, h2, d2, col, mask) { K.box(key, x, y, z, w2, h2, d2, col, mask == null ? 63 : mask); },
+          piece: dry ? noop : K.piece, forms: dry ? null : K.forms,
           light: dry ? noop : function (x, y, z, r, i) { K.light(x, y, z, r, i); },
           furn: dry ? noop : function (name, x, z, yaw, o) {
             const y = o && o.atY != null ? o.atY : fy;
@@ -4508,7 +4653,7 @@
         if (cam && (cam.x - gx) * (cam.x - gx) + (cam.z - gz) * (cam.z - gz) > 140 * 140) continue;
         const co = Math.cos(g.rotation.y), si = Math.sin(g.rotation.y);
         if (D.hold > 0) D.hold -= dt;
-        let near = 9, nside = 0;
+        let near = 9, nside = 0, mine = false;
         for (let k = 0; k < A.length; k++) {
           const p = A[k], wx = p.x - gx, wz = p.z - gz;
           if (wx * wx + wz * wz > 900 || Math.abs(p.y - gy) > 2.6) continue;
@@ -4516,12 +4661,15 @@
           if (Math.abs(lx) > D.w / 2 + 0.2) continue;
           const d = Math.abs(lz);
           if (k === 0 && pl && p === pl.pos && d < 2.4) { D.pd = d; D.ps = lz < 0 ? 1 : -1; D.pAt = CBZ.now; }
-          if (d < near) { near = d; nside = lz < 0 ? 1 : -1; }           // outside shoves it in, inside shoves it out
+          if (d < near) { near = d; nside = lz < 0 ? 1 : -1; mine = !!pl && p === pl.pos; }           // outside shoves it in, inside shoves it out
         }
         // somebody is ON the door: it goes the way they are going, never back at them
         if (near < 1.0 && !(D.hold > 0)) {
           const push = nside * 1.5;
-          D.t = nside > 0 ? Math.max(D.t || 0, push) : Math.min(D.t || 0, push);
+          if (nside < 0 && D.jam > 0) {                                  // snow banked on the step (systems/blizzard.js): it gives a hand's width, and has to be worked
+            if (!mine) D.jam -= dt;
+            D.t = -0.10 - 0.16 * (1 - D.jam / (D.jam0 || 1));
+          } else D.t = nside > 0 ? Math.max(D.t || 0, push) : Math.min(D.t || 0, push);
         }
         const target = D.t || 0;
         let moving = false;
@@ -4994,12 +5142,13 @@
       // THE ROOF EDGE: a parapet in the wall's own finish under a stone
       // coping, solid, on every edge the plan says (over the slab; round the
       // strip too where no bulkhead stands there)
-      const PPH = IB.PPH;
+      const PPH = IB.PPH, roofEdge = new Set();
       const parapet = function (x0, x1, z0, z1) {
         const cxp = (x0 + x1) / 2, czp = (z0 + z1) / 2, pw = x1 - x0, pd = z1 - z0;
         if (pw < 0.05 || pd < 0.05) return;
         shellMerge.push([cxp, rTop + PPH / 2, czp, pw, PPH, pd, color, true]);
         shellMerge.push([cxp, rTop + PPH + 0.03, czp, pw + (pw > pd ? 0 : 0.08), 0.06, pd + (pw > pd ? 0.08 : 0), 0xc9c2b4, false]);
+        roofEdge.add(shellMerge[shellMerge.length - 1]).add(shellMerge[shellMerge.length - 2]);
         const c = { minX: ox + x0, maxX: ox + x1, minZ: oz + z0, maxZ: oz + z1, ref: null, y0: gy + rTop, y1: gy + rTop + PPH + 0.06 };
         CBZ.colliders.push(c); cols.push(c);
       };
@@ -5053,7 +5202,7 @@
         group: bgroup, ox: ox, oz: oz, gy: gy, w: w, d: d, storeys: storeys,
         fh: FH, wt: WT, rTop: rTop, pp: 0.7, doorSide: 0,   // the door is on -z
         color: color, style: style, plats: plats,
-        shellMerge: shellMerge, glassList: glassList, doorHalf: DOORW / 2 + 0.35, walls: walls,
+        shellMerge: shellMerge, edge: roofEdge, glassList: glassList, doorHalf: DOORW / 2 + 0.35, walls: walls,
         fence: localFence(bo.lot, ox, oz, yaw),
         keepClear: fireBay ? [fireBay] : null,
         winSkip: fireBay ? function (f, k) { return f.s === 3 && k * FH < fireBay.y1 - 1.0; } : null,
@@ -5179,6 +5328,7 @@
           // from a shop floor): its room-side edge, the mode, the ceiling
           paint: inMeta.paint != null ? inMeta.paint : null,
           sales: inMeta.sales || null,
+          storeys: inMeta.storeys || [],        // each storey's rooms: { L, fy, ceil, rooms: [{ kind, x0, x1, z0, z1 }] }, from this building's middle
           stair: PL.flights.length ? { sEdge: sEdge, mode: PL.mode, ixMin: ixMin, izMin: izMin, izMax: izMax, lane: IB.LANE,
             approach: PL.approach ? { z0: PL.approach.z0, z1: PL.approach.z1 } : null, ceil: FH - 0.2 } : null,
         },
@@ -6415,7 +6565,7 @@
     // every tree DRAWS as an instance (world/instance_proxy.js): ~330 trees
     // were ~660 draw calls; the meshes stay the trees the fire, the wave and
     // the storm act on, and drop out of the instance the moment they do
-    const treeProxy = CBZ.instanceProxy ? CBZ.instanceProxy(root, { name: "island-trees",
+    const treeProxy = CBZ.instanceProxy ? CBZ.instanceProxy(root, { name: "island-trees", dress: CBZ.weatherLeafCoat || null,
       modeOn: function () { return !!(CBZ.game && CBZ.islandModeOn && CBZ.islandModeOn(CBZ.game.mode)); } }) : null;
     function proxyTree(rec, palm) {
       if (!treeProxy) return;
@@ -6424,7 +6574,7 @@
     }
     if (PLAN) for (const t of PLAN.trees) {
       const x = t.x, z = t.z;
-      if (Math.hypot(x - VOL.x, z - VOL.z) < VOL.r * 0.82) continue;
+      if (!MF && Math.hypot(x - VOL.x, z - VOL.z) < VOL.r * 0.82) continue;
       const gy = groundHeightAt(x, z);
       const hv = h01t(x, z, 0x7ea);
       const palm = t.kind === "palm";
@@ -6534,7 +6684,7 @@
        lens. Every piece is placed off the plan's numbers: nothing here is a
        coordinate. */
     yield 0;   // (a seam: a streamed build may hand the frame back here)
-    const harbourOut = { boats: [], lens: null, points: [], jetties: [], bridges: [] };
+    const harbourOut = { boats: [], lens: null, points: [], jetties: [], bridges: [], lamp: { out: false } };
     /* THE BRIDGES. Every street that crosses the ghaut does it on a beam
        bridge at the plain's own level: a concrete deck slab 0.8 m deep with
        its fascia, the carriageway and both sidewalks ON it (the street kit
@@ -6936,10 +7086,13 @@
         let lastK = -1;
         if (CBZ.onUpdate) CBZ.onUpdate(48.4, function () {
           if (!CBZ.game || !CBZ.islandModeOn || !CBZ.islandModeOn(CBZ.game.mode)) return;
-          const n = CBZ.lightsOnAmount ? CBZ.lightsOnAmount() : (CBZ.nightAmount || 0);
+          // (a light nobody has lit stays dark: world/isles_harbor.js, the keeper)
+          const n = harbourOut.lamp.out ? 0 : CBZ.lightsOnAmount ? CBZ.lightsOnAmount() : (CBZ.nightAmount || 0);
           // a flash every 6 s once it is dark enough to need one
           const t = (CBZ.now || 0) / 1000;
-          const flash = n > 0.25 ? Math.max(0, 1 - Math.abs(((t % 6) / 6) - 0.5) * 12) : 0;
+          // (each of the Isles has a light of its own, world/isles_lights.js: the lens burns when its beam comes round)
+          const own = CBZ.isleBeaconAt ? CBZ.isleBeaconAt(lh.x, lh.z) : null;
+          const flash = own != null ? own : n > 0.25 ? Math.max(0, 1 - Math.abs(((t % 6) / 6) - 0.5) * 12) : 0;
           const k = Math.min(1, n * 0.6 + flash);
           if (Math.abs(k - lastK) < 0.01) return;
           lastK = k;
@@ -7015,6 +7168,9 @@
     // THE AIRSTRIP (island_plan.js cfg.airstrip): its fill is ground already
     // (the plan's madeAt); this draws it
     if (PLAN && PLAN.airstrip) yield* buildAirstrip(PLAN.airstrip, root, OCEAN_Y);
+    // what this island has and no other (world/island_landmarks.js)
+    const landmarks = PLAN && CBZ.islandLandmarks
+      ? yield* CBZ.islandLandmarks.steps({ root: root, plan: PLAN, hills: hills, groundAt: groundHeightAt, oceanY: OCEAN_Y }) : null;
     // the town between the buildings: yards, the square, the car parks, the
     // hydrants, the farm, the rocks (world/island_dressing.js; result also at
     // CBZ.islandDressing.current). It reads the plan for where each goes.
@@ -7025,7 +7181,7 @@
 
     arena = {
       root, center: { x: cx, z: cz }, radius: R,
-      ocean, oceanY: OCEAN_Y,
+      ocean, oceanY: OCEAN_Y, landmarks: landmarks,
       // THE PACKAGE'S OWN NUMBERS (world/archipelago.js): its name, the sea it
       // shares (null: its own), its dry disc, the runway, its live rigs (what
       // CBZ.islandActivate publishes), and a shore field baker for a shared sea
@@ -7930,7 +8086,7 @@
         // the harbour as named fields
         harbour: P ? Object.assign(harbourOut.points.slice(), { quay: P.harbour.quay, face: P.harbour.face, basin: P.harbour.basin,
           breakwater: P.harbour.breakwater, piers: P.harbour.piers, jetties: harbourOut.jetties, lighthouse: P.harbour.light,
-          berths: P.harbour.berths, points: harbourOut.points }) : [],
+          berths: P.harbour.berths, points: harbourOut.points, lamp: harbourOut.lamp }) : [],
         boats: harbourOut.boats,
         volcano: { x: VOL.x, z: VOL.z, r: VOL.r, peak: VOL.peak, rim: VOL.rim, bowl: VOL.bowl, breach: VOL.breach,
           craterY: VOL.peak - VOL.bowl },
@@ -8301,6 +8457,7 @@
       // THE ISLES' BEDS are beds (city/propuse.js: climb in, lie down, sleep).
       // The disaster island's stay furniture: a round does not sleep the night.
       const I = job.arena && job.arena.island;
+      if (job.arena && job.arena.landmarks && CBZ.islandLandmarks) CBZ.islandLandmarks.attach(job.arena.landmarks);
       if (ISL.world === "archipelago" && I && I.beds && CBZ.propRegisterBed) {
         for (const r of I.beds) {
           r.rec = CBZ.propRegisterBed(r.x, r.y, r.z, r.hx, r.hz, r.len, r.top, r.kind, null);
@@ -8393,6 +8550,7 @@
     if (CBZ.islandVenue && CBZ.islandVenue.dropSteps) { try { yield* CBZ.islandVenue.dropSteps(job); } catch (e) { console.error("[island venue drop]", e); } }
     else if (CBZ.islandVenue && CBZ.islandVenue.drop) { try { CBZ.islandVenue.drop(job); } catch (e) { console.error("[island venue drop]", e); } }
     if (A && arena === A) CBZ.islandActivate(null, null);
+    if (A && A.landmarks && CBZ.islandLandmarks) CBZ.islandLandmarks.drop(A.landmarks);
     // its beds leave the bed registry with it
     const islBeds = A && A.island && A.island.beds;
     if (islBeds && CBZ.propUnregister) {

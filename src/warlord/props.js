@@ -217,6 +217,7 @@
     boxRed:     0x210d06,
     boxBlue:    0x061016,
     boxGreen:   0x0a120b,
+    crane:      0x0d1a10,
     ember:      0xff7a2a,
     // the houses and the things people actually own. Same linear-and-dark
     // arithmetic as everything above: a hut wall sits a shade warmer and a
@@ -512,7 +513,7 @@
     metal: "metal", metalDark: "metal", rust: "rust", char: "char",
     rock: "rock", rockDark: "rock", palmTrunk: "palm", frond: "frond",
     bone: "leather", rope: "leather", hide: "leather", leather: "leather",
-    boxRed: "corrugated", boxBlue: "corrugated", boxGreen: "corrugated",
+    boxRed: "corrugated", boxBlue: "corrugated", boxGreen: "corrugated", crane: "metal",
     corr: "corrugated", corrRust: "corrugated",
     adobe: "adobe", adobe2: "adobe", adobe3: "adobe", plaster: "adobe", mudbrick: "mudbrick",
     stone: "stone", stoneDark: "stone", thatch: "thatch", thatch2: "thatch",
@@ -1599,6 +1600,9 @@
     _tentGeo = soup(t);
     return _tentGeo;
   }
+  /* THE LIBRARY'S OWN SURFACES AND SOFT SHAPES, for the files that put things
+     in men's hands and tents on the sand (cast.js, camp.js). */
+  P.mat = M; P.cloth = MD; P.pillowGeo = pillowGeo; P.sagGeo = sagGeo; P.tentGeo = tentGeo; P.white = MW; P.COL = COL;
   P.tents = function (list, opts) {
     opts = opts || {};
     // DOUBLE-SIDED, because the front gable is open and a single-sided tent
@@ -2768,30 +2772,34 @@
     g.add(im);
   }
 
+  // a two wheeled cart, its bed along x and its shafts to -x; k its scale. The axle is under the middle, across the bed.
+  function oxCart(k) {
+    const g = new THREE.Group(), W = M("wood"), D = M("woodDark"), R = 0.7;
+    for (let i = 0; i < 6; i++) box(g, 2.8 + 0.03 * (i % 3), 0.04, 0.215, W, 0, 0.92, -0.5625 + i * 0.225);          // the bed's planks
+    for (const s of [-1, 1]) {
+      box(g, 2.86, 0.13, 0.09, D, 0, 0.835, s * 0.48);
+      for (const y of [1.08, 1.33]) box(g, 2.8, 0.22, 0.035, W, 0, y, s * 0.70);
+      for (const x of [-1.3, -0.45, 0.45, 1.3]) box(g, 0.06, 0.66, 0.05, D, x, 1.14, s * 0.742);
+      box(g, 0.24, 0.10, 0.12, D, 0, 0.73, s * 0.48);                                                                 // the bolster the axle is held under
+      rod(g, 0.05, 0.045, [-1.3, 0.83, s * 0.48], [-2.4, 0.78, s * 0.45], M("post"), 6); rod(g, 0.045, 0.032, [-2.4, 0.78, s * 0.45], [-3.6, 0.92, s * 0.38], M("post"), 6);
+      const w = new THREE.Group(); w.position.set(0, R, s * 0.90); g.add(w);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(R - 0.05, 0.05, 5, 20), D); rim.castShadow = true; w.add(rim);
+      cyl(w, 0.085, 0.10, 0.26, 9, D, 0, 0, 0, Math.PI / 2);
+      for (let i = 0; i < 10; i++) { const a = (i / 10) * TAU; rod(w, 0.026, 0.02, [Math.cos(a) * 0.07, Math.sin(a) * 0.07, 0], [Math.cos(a) * (R - 0.07), Math.sin(a) * (R - 0.07), 0], W, 4); }
+    }
+    for (const y of [1.08, 1.33]) box(g, 0.035, 0.22, 1.36, W, -1.38, y, 0);
+    rod(g, 0.05, 0.05, [0, R, -0.98], [0, R, 0.98], D, 7);
+    rod(g, 0.028, 0.028, [-2.9, 0.84, -0.43], [-2.9, 0.84, 0.43], M("post"), 5);
+    g.scale.setScalar(k);
+    return g;
+  }
+
   /* A DEAD CARAVAN. The one wreck with a story in it: a toppled cart, the
      bones of the animals still in the traces, spilled crates, and a strip of
      cloth that never got buried. Nothing in the engine ships this. */
   function caravanInto(g, r, opts) {
     // the cart, on its side
-    const cart = new THREE.Group();
-    box(cart, 3.2, 0.24, 1.9, M("woodDark"), 0, 0.6, 0);
-    box(cart, 3.2, 0.7, 0.14, M("wood"), 0, 0.95, 0.9);
-    box(cart, 3.2, 0.7, 0.14, M("wood"), 0, 0.95, -0.9);
-    box(cart, 0.14, 0.7, 1.9, M("wood"), -1.6, 0.95, 0);
-    for (let s = -1; s <= 1; s += 2) {
-      const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.72, 0.09, 4, 10), M("woodDark"));
-      wheel.position.set(0.2, 0.72, s * 1.05);
-      wheel.rotation.y = Math.PI / 2;
-      wheel.castShadow = true;
-      cart.add(wheel);
-      for (let k = 0; k < 6; k++) {
-        box(cart, 1.36, 0.07, 0.07, M("woodDark"), 0.2, 0.72, s * 1.05, 0, 0, k * Math.PI / 6)
-          .rotation.set(0, Math.PI / 2, k * Math.PI / 6);
-      }
-    }
-    // shafts, pointing where the animals were
-    box(cart, 2.6, 0.1, 0.1, M("post"), -2.7, 0.7, 0.4);
-    box(cart, 2.6, 0.1, 0.1, M("post"), -2.7, 0.7, -0.4);
+    const cart = oxCart(1.12);
     cart.rotation.set(r.range(0.9, 1.25), r.range(-0.3, 0.3), 0);
     cart.position.y = 0.35;
     g.add(cart);
@@ -2830,11 +2838,14 @@
 
     const fires = Math.max(1, Math.min(6, Math.round(Math.sqrt(men) / 1.6)));
     const R = 3.0 + Math.sqrt(men) * 0.9;
+    // where the fires and the bedrolls are, for the men who use them
+    g.userData.fires = []; g.userData.beds = []; g.userData.R = R;
     for (let i = 0; i < fires; i++) {
       const a = i / fires * TAU + 0.4;
       const f = P.fire({ seed: (opts.seed || 1) * 17 + i, smokeH: 9 });
       f.position.set(Math.cos(a) * R * 0.55, 0, Math.sin(a) * R * 0.55);
       near.add(f);
+      g.userData.fires.push({ x: f.position.x, z: f.position.z });
       /* BEDROLLS, and the first pass drew them as 2.0 x 0.72 flat slabs all
          at the same radius, which photographed as a wheel of white planks
          radiating off each fire — a diagram of a camp, not a camp. A bedroll
@@ -2865,6 +2876,8 @@
         roll.position.set(f.position.x + Math.cos(b) * rr, 0, f.position.z + Math.sin(b) * rr);
         roll.rotation.y = -b + r.range(-0.2, 0.2);
         near.add(roll);
+        // feet to the fire: he faces it, sitting or lying
+        g.userData.beds.push({ x: roll.position.x, z: roll.position.z, yaw: Math.atan2(-Math.cos(roll.rotation.y), Math.sin(roll.rotation.y)) });
       }
     }
     // STACKED ARMS — the real rifles. Three guns leaning muzzle-up in a
@@ -2888,26 +2901,10 @@
     pl.position.set(0, 0, -R * 0.98);
     near.add(pl);
     // the cart your baggage lives in
-    const cart = new THREE.Group();
-    box(cart, 2.8, 0.18, 1.5, M("woodDark"), 0, 0.78, 0);
-    box(cart, 2.8, 0.5, 0.12, M("wood"), 0, 1.05, 0.7);
-    box(cart, 2.8, 0.5, 0.12, M("wood"), 0, 1.05, -0.7);
-    box(cart, 0.12, 0.5, 1.5, M("wood"), -1.4, 1.05, 0);
-    for (let s = -1; s <= 1; s += 2) {
-      const wl = new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.09, 4, 12), M("woodDark"));
-      wl.position.set(0.15, 0.72, s * 0.86); wl.rotation.y = Math.PI / 2; wl.castShadow = true;
-      cart.add(wl);
-      for (let k = 0; k < 5; k++) {
-        const sp = box(cart, 1.34, 0.07, 0.07, M("woodDark"), 0.15, 0.72, s * 0.86);
-        sp.rotation.set(0, Math.PI / 2, k * Math.PI / 5);
-      }
-    }
-    // shafts, so it reads as a CART and not a crate on wheels
-    box(cart, 2.2, 0.09, 0.09, M("post"), -2.5, 0.62, 0.4);
-    box(cart, 2.2, 0.09, 0.09, M("post"), -2.5, 0.62, -0.4);
+    const cart = oxCart(1);
     // the load: a tarpaulin over it, sagging, not a lid
     const load = new THREE.Mesh(sagGeo(2.6, 1.5, 0.35, 3), MD("canvas"));
-    load.position.set(0, 1.35, 0);
+    load.position.set(0, 1.47, 0);
     load.castShadow = true;
     cart.add(load);
     cart.position.set(R * 1.05, 0, R * 0.45);
@@ -3472,6 +3469,8 @@
       const hy = (opts.y == null ? -0.08 : opts.y) + gmax;
       h.position.set(x, hy, z);
       near.add(h);
+      // where people go in and out: the step, and a pace past it
+      (near.userData.doors || (near.userData.doors = [])).push({ x: x * (1 - 3.0 / rr), z: z * (1 - 3.0 / rr), ix: x * (1 - 0.9 / rr), iz: z * (1 - 0.9 / rr) });
       pushCols(CS, h, x, hy, z, 0);
       if (far) {
         // at 3 km a 3.3 m hut is a pixel; the far block is deliberately fat,
@@ -3725,28 +3724,35 @@
        beside its containers reads as a swing set, which is exactly what the
        first pass photographed as. Legs 0.34 m and dark: the first pass drew
        0.42 m legs in bright steel and the frame outweighed the cargo. */
-    const crane = new THREE.Group();
-    const H = 14, SPAN = 18;
-    for (let s = -1; s <= 1; s += 2) {
-      for (let t = -1; t <= 1; t += 2) {
-        const leg = box(crane, 0.34, H, 0.34, M("metal"), s * SPAN / 2 + t * 0.8, H / 2, t * 3.2);
-        leg.rotation.x = -t * 0.055;      // splay, so it reads as a frame not a post
+    const crane = new THREE.Group(), H = 14, SPAN = 18, PT = M("crane"), DK = M("metalDark"), MT = M("metal"), beam = function (a, b, w, mat) { const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), m = box(crane, w, d.length(), w, mat, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); m.quaternion.setFromUnitVectors(_ry, d.normalize()); };
+    for (const s of [-1, 1]) {
+      const X = s * SPAN / 2;
+      // a leg frame a side: two legs leaning in to the girders, a sill between two bogies, a portal tie, a K of bracing
+      for (const t of [-1, 1]) {
+        beam([X, 1.35, t * 3.3], [X, H - 0.45, t * 1.5], 0.42, PT);
+        box(crane, 0.5, 0.42, 1.9, DK, X, 0.72, t * 3.3); for (const w of [-0.62, 0.62]) cyl(crane, 0.34, 0.34, 0.2, 14, MT, X, 0.34, t * 3.3 + w, 0, 0, Math.PI / 2);
+        box(crane, 0.62, 0.36, 0.34, M("rust"), X + s * 0.45, 0.8, t * 3.3 - t * 0.5);                                  // the drive on its bogie
+        beam([X, 1.4, 0], [X, 7.1, t * 2.45], 0.2, DK); beam([X, 7.3, t * 2.4], [X, H - 0.7, 0], 0.18, DK);
       }
-      // the diagonals. Without them a gantry is four sticks and a plank.
-      box(crane, 0.24, 7.2, 0.24, M("metalDark"), s * SPAN / 2, 4.2, 0, 0, 0.72, 0);
-      box(crane, 0.24, 6.4, 0.24, M("metalDark"), s * SPAN / 2, H - 3.4, 0, 0, -0.72, 0);
-      box(crane, 0.3, 0.3, 7.0, M("metalDark"), s * SPAN / 2, H - 0.4, 0);
-      col(CS, s * SPAN / 2, 1.2, 0, 2.2, 2.4, 7.2, "crane");
+      box(crane, 0.46, 0.5, 7.0, PT, X, 1.18, 0); box(crane, 0.3, 0.3, 4.8, PT, X, 7.2, 0); box(crane, 0.5, 0.5, 4.2, PT, X, H - 0.4, 0);
+      col(CS, X, 1.2, 0, 2.2, 2.4, 7.2, "crane");
     }
-    box(crane, SPAN + 2.4, 0.9, 1.2, M("metal"), 0, H, 0);
-    box(crane, SPAN + 2.4, 0.3, 0.3, M("metalDark"), 0, H + 0.62, 0.55);
-    box(crane, SPAN + 2.4, 0.3, 0.3, M("metalDark"), 0, H + 0.62, -0.55);
-    // trolley + hook on a cable — three boxes, and it is what makes the
-    // frame a CRANE rather than a gantry
-    const tx = r.range(-5, 5);
-    box(crane, 1.7, 0.8, 1.6, M("rust"), tx, H - 0.85, 0);
-    box(crane, 0.09, 7.4, 0.09, M("metalDark"), tx, H - 5.1, 0);
-    box(crane, 0.9, 0.9, 0.9, M("metalDark"), tx, H - 8.9, 0);
+    // two box girders with their rails, stiffened every two metres; a walkway with its handrail along the outside of one
+    const GL = SPAN + 3.4;
+    for (const t of [-1, 1]) {
+      box(crane, GL, 1.1, 0.42, PT, 0, H + 0.1, t * 1.3); box(crane, GL, 0.1, 0.12, MT, 0, H + 0.7, t * 1.3);
+      for (let i = 0; i <= 10; i++) box(crane, 0.07, 1.0, 0.5, DK, -GL / 2 + 0.2 + (GL - 0.4) * i / 10, H + 0.08, t * 1.3);
+      box(crane, 0.42, 0.9, 2.9, PT, t * (GL / 2 - 0.1), H + 0.1, 0);
+    }
+    box(crane, GL, 0.06, 0.8, DK, 0, H - 0.42, 1.95); for (let i = 0; i <= 9; i++) box(crane, 0.05, 1.05, 0.05, MT, -GL / 2 + 0.1 + (GL - 0.2) * i / 9, H + 0.13, 2.32); for (const y of [0.62, 0.14]) box(crane, GL, 0.045, 0.045, MT, 0, H + y, 2.32);
+    // the ladder up one leg
+    for (const w of [-0.22, 0.22]) rod(crane, 0.03, 0.03, [SPAN / 2 + 0.36, 1.4, 3.3 + w], [SPAN / 2 + 0.36, H - 0.4, 1.95 + w], MT, 4); for (let i = 0; i < 20; i++) { const q = i / 19; box(crane, 0.03, 0.03, 0.44, MT, SPAN / 2 + 0.36, 1.7 + q * 11.6, 3.27 - q * 1.29); }
+    // the trolley on the rails: its winch, the driver's cab hung under it, four ropes to a spreader with a lock at each corner
+    const tx = r.range(-5, 5), dy = H - 8.2;
+    box(crane, 2.6, 0.22, 3.0, DK, tx, H + 0.92, 0); cyl(crane, 0.42, 0.42, 1.5, 14, M("rust"), tx - 0.3, H + 1.45, 0, Math.PI / 2); box(crane, 0.7, 0.6, 0.6, MT, tx + 0.8, H + 1.33, 0.7); for (const z of [-0.85, 0.85]) box(crane, 0.16, 0.8, 0.14, DK, tx - 0.3, H + 1.3, z);
+    box(crane, 1.5, 1.7, 1.3, PT, tx + 2.1, H - 1.5, 0); box(crane, 1.54, 0.75, 1.34, M("char"), tx + 2.1, H - 1.3, 0); box(crane, 1.7, 0.1, 1.5, DK, tx + 2.1, H - 0.62, 0); for (const z of [-0.5, 0.5]) box(crane, 0.12, 1.4, 0.12, DK, tx + 1.5, H + 0.15, z);
+    for (const x of [-0.9, 0.9]) for (const z of [-0.45, 0.45]) rod(crane, 0.035, 0.035, [tx + x * 0.5, H + 0.85, z], [tx + x, dy + 0.5, z], DK, 4);
+    box(crane, 2.2, 0.3, 1.1, M("rust"), tx, dy + 0.4, 0); box(crane, 5.9, 0.26, 0.34, M("rust"), tx, dy + 0.12, 0); for (const x of [-1, 1]) { box(crane, 0.3, 0.26, 2.42, M("rust"), tx + x * 2.9, dy + 0.12, 0); for (const z of [-1, 1]) box(crane, 0.18, 0.34, 0.18, DK, tx + x * 2.9, dy - 0.1, z * 1.12); }
     crane.position.set(0, 0, -8);
     near.add(crane);
 
@@ -3808,9 +3814,9 @@
     // deliberately fat: at 3 km a 0.34 m leg is a tenth of a pixel and the
     // crane vanishes, taking the depot's whole identity with it.
     for (let s = -1; s <= 1; s += 2) {
-      box(far, 1.2, H, 1.2, M("metal"), s * SPAN / 2, H / 2, -8);
+      box(far, 1.2, H, 1.2, M("crane"), s * SPAN / 2, H / 2, -8);
     }
-    box(far, SPAN + 3, 1.8, 2.0, M("metal"), 0, H, -8);
+    box(far, SPAN + 3, 1.8, 2.0, M("crane"), 0, H, -8);
   }
   function pushCols(CS, sub, x, y, z, yaw) {
     const sc = sub.userData.colliders || [];

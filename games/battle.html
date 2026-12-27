@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <script src="../src/core/nozoom.js?v=nz1121"></script>
-<script src="../src/core/phoneprompts.js?v=pp1217b" data-art="../assets/keyart/npcwar.jpg" data-sideways></script>
+<script src="../src/core/phoneprompts.js?v=real1227b" data-art="../assets/keyart/npcwar.jpg" data-sideways></script>
 <!-- Add to Home Screen opens with no browser chrome (and the swipe card in
      core/phoneprompts.js never shows there). No app title tag: iOS falls back
      to <title>, which each portal page sets to its own game. -->
@@ -58,14 +58,16 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&display=swap">
-<link rel="stylesheet" href="../src/battle/battle.css?v=fight1222+war1222k">
+<link rel="stylesheet" href="../src/battle/battle.css?v=real1227b+war1222k">
 </head>
 <body>
-<script>if (/[?&]auto=1/.test(location.search)) document.documentElement.classList.add("auto");</script>
+<script src="../src/core/loadscreen.js?v=real1227" data-next="npcwar"></script>
+<!-- straight into a battle (a rematch, a next round): never the setup screen while the field is built -->
+<script>if (/[?&]auto=1/.test(location.search)) CBZ.loadScreen.load("npcwar", { cut: true, slot: "npcwar.auto", steps: [["files", 3000], ["ground", 2500], ["frames", 4500]] }).step("files");</script>
 
 <div id="menu"><div class="in">
   <a class="hubLink" href="../index.html">MAIN MENU</a>
-<script src="../src/core/stage.js?v=r41h"></script>
+<script src="../src/core/stage.js?v=real1227b"></script>
   <header class="hero">
     <h1>NPC <em>WAR</em></h1>
   </header>
@@ -87,7 +89,7 @@
           <label class="f"><span>SMALL ARMS</span><select id="redW"></select></label>
           <label class="f"><span>TRAINING</span><select id="redT"></select></label>
         </div>
-        <label class="f"><span>BOMBER ON CALL</span><select id="redS"></select></label>
+        <label class="f"><span>FIRE SUPPORT</span><select id="redS"></select></label>
         <!-- what the force list above adds up to, in the roster grammar (battle/core/roster.js) -->
         <select id="redU" hidden></select><input id="redN" type="hidden" value="30">
       </div>
@@ -103,7 +105,7 @@
           <label class="f"><span>SMALL ARMS</span><select id="blueW"></select></label>
           <label class="f"><span>TRAINING</span><select id="blueT"></select></label>
         </div>
-        <label class="f"><span>BOMBER ON CALL</span><select id="blueS"></select></label>
+        <label class="f"><span>FIRE SUPPORT</span><select id="blueS"></select></label>
         <!-- what the force list above adds up to, in the roster grammar (battle/core/roster.js) -->
         <select id="blueU" hidden></select><input id="blueN" type="hidden" value="30">
       </div>
@@ -123,11 +125,11 @@
   <section>
     <div class="lbl">BATTLEFIELD</div>
     <div class="maps" id="maps"></div>
+    <div class="presets" id="hours"><span>CONDITIONS</span></div>
   </section>
 
   <div class="dock"><div class="din">
     <button id="start">START BATTLE</button>
-    <div id="bootst"></div>
     <div id="boottrack"><div id="bootbar"></div></div>
   </div></div>
 </div></div>
@@ -157,6 +159,7 @@
   <button id="endWatch" class="x" aria-label="keep watching">&times;</button>
   <h2 id="endT"></h2>
   <div id="endSeries"></div>
+  <div id="endToll"></div>
   <div class="acts">
     <div class="row">
       <button id="endAgain" class="big">REMATCH</button>
@@ -172,7 +175,7 @@
   skips files a page already carries, so the day a "guns" pack ships,
   these lines simply stop being needed.
 ============================================================ -->
-<script src="../src/core/studio.js?v=stairs1227"></script>
+<script src="../src/core/studio.js?v=arms1227d"></script>
 <!-- NPC WAR ITSELF: src/battle/, one shared scope, in this order. The
   file map and who owns what: docs/npcwar/ARCHITECTURE.md -->
 <script src="../src/battle/npcwar.js?v=npcw1011b"></script>
@@ -180,72 +183,87 @@
 <script src="../src/units/manifest.js?v=anim1224"></script>
 <script src="../src/units/kit/moves.js?v=take1011"></script>
 <script src="../src/battle/core/roster.js?v=army1013"></script>
-<script src="../src/battle/core/countries.js?v=war1112b"></script>
+<script src="../src/battle/core/countries.js?v=real1227b"></script>
 <script src="../src/battle/core/sides.js?v=war1112b"></script>
 <script src="../src/battle/core/series.js?v=army1013"></script>
 <script src="../src/battle/core/host.js?v=r25a"></script>
 <script src="../src/battle/core/store.js?v=army1013"></script>
 <script src="../src/battle/core/lod.js?v=war1222k"></script>
 <script src="../src/battle/core/flow.js?v=fight1222d+army1013"></script>
-<script src="../src/battle/core/infantry.js?v=war1226a+door1222+sq1222+ends1222+war1222s"></script>
+<script src="../src/battle/core/human.js?v=real1227"></script>
+<script src="../src/battle/core/infantry.js?v=real1227b+door1222+sq1222+ends1222+war1222s"></script>
 <script src="../src/battle/core/tactics.js?v=press1222a"></script>
-<script src="../src/battle/settings.js?v=war1222k"></script>
+<script src="../src/battle/settings.js?v=real1227b"></script>
 <script src="../src/battle/arenas/maps.js?v=fight1222c+army1013"></script>
 <script src="../src/battle/teams.js?v=own1223+inf1028a"></script>
-<script src="../src/battle/arms.js?v=army1013"></script>
-<script src="../src/battle/load.js?v=war1225a"></script>
+<script src="../src/battle/arms.js?v=real1227b"></script>
+<script src="../src/battle/load.js?v=real1227b"></script>
 <script src="../src/battle/core.js?v=army1013"></script>
-<script src="../src/battle/menu.js?v=war1225a"></script>
+<script src="../src/battle/menu.js?v=real1227b"></script>
 <script src="../src/battle/state.js?v=army1013"></script>
 <script src="../src/battle/arenas/yard.js?v=war1226a+war1112b"></script>
-<script src="../src/battle/arenas/erg.js?v=war1226a"></script>
+<script src="../src/battle/arenas/erg.js?v=real1227b"></script>
 <script src="../src/battle/arenas/cover.js?v=ends1222+army1013"></script>
-<script src="../src/world/basekit.js?v=roads-99"></script>
+<script src="../src/world/basekit.js?v=real1227"></script>
 <script src="../src/battle/arenas/dress.js?v=war1225a"></script>
-<script src="../src/battle/arenas/ground.js?v=war1222k"></script>
+<script src="../src/battle/arenas/ground.js?v=real1227b"></script>
 <script src="../src/battle/arenas/woods.js?v=war1226a"></script>
 <script src="../src/battle/arenas/fields.js?v=war1226a"></script>
 <script src="../src/battle/arenas/sea.js?v=war1226a"></script>
 <script src="../src/battle/arenas/field.js?v=war1225a+r28a"></script>
-<script src="../src/battle/men.js?v=war1222k"></script>
-<script src="../src/battle/beasts.js?v=war1226a"></script>
-<script src="../src/battle/damage.js?v=war1225a+shops1226"></script>
+<script src="../src/battle/men.js?v=real1227b"></script>
+<script src="../src/battle/beasts.js?v=real1227b"></script>
+<script src="../src/battle/damage.js?v=real1227b+shops1226"></script>
 <script src="../src/battle/ai/morale.js?v=ends1222+war1222v"></script>
 <script src="../src/battle/death.js?v=war1225a"></script>
-<script src="../src/battle/physics.js?v=war1226a+war1222k"></script>
+<script src="../src/battle/physics.js?v=real1227b+war1222k"></script>
 <script src="../src/units/kit/vehicle.js?v=strike1013m"></script>
 <script src="../src/systems/roadgraph.js?v=roads-look+curb1013"></script>
 <script src="../src/systems/convoy.js?v=door1222+column1222a"></script>
-<script src="../src/battle/vehicles.js?v=big1225"></script>
-<script src="../src/battle/drones.js?v=war1112b"></script>
+<script src="../src/battle/vehicles.js?v=real1227b"></script>
+<script src="../src/battle/drones.js?v=real1227b"></script>
 <script src="../src/battle/ai/orders.js?v=press1222a"></script>
-<script src="../src/battle/fire.js?v=mis1224"></script>
-<script src="../src/battle/air.js?v=inf1028c"></script>
+<script src="../src/battle/fire.js?v=real1227b"></script>
+<script src="../src/battle/air.js?v=real1227b"></script>
 <script src="../src/battle/ai/think.js?v=war1226a"></script>
 <script src="../src/battle/ai/herd.js?v=war1225d"></script>
-<script src="../src/battle/ai/squad.js?v=war1226a+press1222a"></script>
+<script src="../src/battle/ai/squad.js?v=real1227b+press1222a"></script>
 <script src="../src/battle/convoyhost.js?v=door1222+column1222a"></script>
-<script src="../src/battle/step.js?v=war1226a"></script>
-<script src="../src/battle/melee.js?v=war1226a"></script>
-<script src="../src/battle/player.js?v=war1226a"></script>
-<script src="../src/battle/camera/camera.js?v=fight1222c+war1222k"></script>
-<script src="../src/battle/camera/feel.js?v=war1222k"></script>
-<script src="../src/battle/camera/ride.js?v=war1222m"></script>
+<script src="../src/battle/step.js?v=real1227b"></script>
+<script src="../src/battle/melee.js?v=real1227b"></script>
+<script src="../src/battle/player.js?v=real1227b"></script>
+<script src="../src/battle/camera/camera.js?v=real1227b+war1222k"></script>
+<script src="../src/battle/camera/story.js?v=real1227"></script>
+<script src="../src/battle/camera/feel.js?v=real1227b"></script>
+<script src="../src/battle/camera/ride.js?v=real1227b"></script>
 <script src="../src/battle/camera/study.js?v=army1013"></script>
 <script src="../src/battle/camera/killcam.js?v=war1112b"></script>
-<script src="../src/battle/hud.js?v=war1222k"></script>
+<script src="../src/battle/hud.js?v=real1227b"></script>
 <script src="../src/battle/clock.js?v=war1222k"></script>
 <script src="../src/battle/bench.js?v=army1013"></script>
-<script src="../src/battle/spawn.js?v=press1222a"></script>
-<script src="../src/battle/mass.js?v=war1226a+war1222s"></script>
-<script src="../src/battle/massdraw.js?v=main1225"></script>
+<script src="../src/battle/spawn.js?v=real1227b"></script>
+<script src="../src/battle/mass.js?v=real1227b+war1222s"></script>
+<script src="../src/battle/massdraw.js?v=real1227b"></script>
 <script src="../src/battle/colours.js?v=war1226a"></script>
 <script src="../src/battle/settingspanel.js?v=war1222k"></script>
-<script src="../src/battle/scoring.js?v=war1222m"></script>
-<script src="../src/battle/begin.js?v=war1226a+war1222s"></script>
-<script src="../src/battle/tick.js?v=war1226a"></script>
-<script src="../src/battle/loop.js?v=war1226a"></script>
-<script src="../src/battle/probe.js?v=war1225a"></script>
-<script src="../src/battle/main.js?v=army1013"></script>
+<script src="../src/battle/scoring.js?v=real1227b"></script>
+<script src="../src/battle/begin.js?v=real1227b+war1222s"></script>
+<script src="../src/battle/hulls.js?v=real1227"></script>
+<script src="../src/battle/wrecks.js?v=real1227"></script>
+<script src="../src/battle/flames.js?v=real1227"></script>
+<script src="../src/battle/crewposes.js?v=real1227"></script>
+<script src="../src/battle/gunnery.js?v=real1227"></script>
+<script src="../src/battle/veil.js?v=real1227"></script>
+<script src="../src/battle/conditions.js?v=real1227"></script>
+<script src="../src/battle/airloss.js?v=real1227"></script>
+<script src="../src/battle/voices.js?v=real1227"></script>
+<script src="../src/battle/mortars.js?v=real1227"></script>
+<script src="../src/battle/acting.js?v=real1227"></script>
+<script src="../src/battle/legion.js?v=real1227"></script>
+<script src="../src/battle/tick.js?v=real1227b"></script>
+<script src="../src/battle/loop.js?v=real1227b"></script>
+<script src="../src/battle/probe.js?v=real1227b"></script>
+<script src="../src/battle/main.js?v=real1227b"></script>
+<script src="../src/core/playcounts.js?v=real1227"></script>
 </body>
 </html>

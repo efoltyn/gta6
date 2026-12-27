@@ -33,9 +33,13 @@ function trainAt(team, i) {
   const s = segOf(team, i);
   return (s && s.tier) || (team === "red" ? SET.redT : SET.blueT);
 }
+/* (an ancient army has its swords, or its fists: whatever the row above was left on, no
+   legionary is handed a rifle, and nobody else a gladius) */
 function gunChoiceAt(team, i) {
-  const s = segOf(team, i);
-  return (s && s.gun) || (team === "red" ? SET.redW : SET.blueW);
+  const s = segOf(team, i), w = (s && s.gun) || (team === "red" ? SET.redW : SET.blueW), C = CBZ.countries;
+  if (!C || w === "fists") return w;
+  const nat = nationOf(team), own = C.ancient(nat);
+  return own ? own.sword : w === "gladius" ? (C.rifle(nat) || { gun: "ak47" }).gun : w;
 }
 /* A body that belongs to a booked force carries the force and its order
    (ai/orders.js reads m.order); a hold, move or withdrawal puts it on the

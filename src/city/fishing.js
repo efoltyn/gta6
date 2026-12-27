@@ -151,21 +151,24 @@
      builders, when CBZ.city.arena does not exist yet — the same reason
      marina.js defers its own moored hulls.
      ----------------------------------------------------------------------- */
-  let rodGeo = null, restGeo = null, rodMat = null, restMat = null;
-  function rodStock() {
-    if (rodGeo || !THREE) return;
-    rodGeo = new THREE.BoxGeometry(0.045, 2.4, 0.045); rodGeo._shared = true;
-    restGeo = new THREE.BoxGeometry(0.16, 0.5, 0.16); restGeo._shared = true;
-    const m = CBZ.cmat || CBZ.mat;
-    rodMat = m ? m(0x5e4a30) : new THREE.MeshLambertMaterial({ color: 0x5e4a30 });
-    restMat = m ? m(0x3a3f44) : new THREE.MeshLambertMaterial({ color: 0x3a3f44 });
+  // one baked mesh each (city/itemassets.js fishrod, rodrest), shared by every angler and every rest
+  function stock(kind) { return CBZ.itemAssetBaked ? CBZ.itemAssetBaked(kind, null, null, { kind: kind, lod: CBZ.isMobileDevice ? 0.3 : 0.7 }) : null; }
+  // the line off the tip: a child of the rod, so it lifts out of the water with a haul
+  const LEAN = 0.95, TIP = 2.146;
+  let lineGeo = null, lineMat = null;
+  function hangLine(rod) {
+    if (!lineGeo) {
+      const c = Math.cos(LEAN), n = Math.sin(LEAN), P = []; for (let i = 0; i <= 6; i++) { const t = i / 6, y = -5.6 * t, z = 1.1 * t * t; P.push(0, TIP + y * c + z * n, 0.004 - y * n + z * c); }
+      lineGeo = new THREE.BufferGeometry(); lineGeo.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); lineGeo._shared = true;
+      lineMat = new THREE.LineBasicMaterial({ color: 0xdfe8e4, transparent: true, opacity: 0.45, depthWrite: false }); lineMat._shared = true;
+    }
+    rod.add(new THREE.Line(lineGeo, lineMat));
   }
   function buildProps() {
     if (propsDone || !THREE) return;
     const root = (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene;
     if (!root) return;
     propsDone = true;
-    rodStock();
     for (let i = 0; i < spots.length; i++) {
       const s = spots[i];
       if (!s.rod || s.mesh) continue;
@@ -173,10 +176,11 @@
       g.position.set(s.x + Math.sin(s.face) * 0.5, s.y, s.z + Math.cos(s.face) * 0.5);
       g.rotation.y = s.face;
       g.userData.dynamic = true;          // never bake a usable prop into the batch
-      const rest = new THREE.Mesh(restGeo, restMat);
-      rest.position.set(0, 0.25, 0); rest.castShadow = false; g.add(rest);
-      const rod = new THREE.Mesh(rodGeo, rodMat);
-      rod.position.set(0, 1.1, 0.35); rod.rotation.x = -0.55; rod.castShadow = false; g.add(rod);
+      const rest = stock("rodrest"), rod = stock("fishrod");
+      if (!rest || !rod) return;
+      // butt in the cup, the rod over the fork, the tip out over the water
+      rest.castShadow = false; g.add(rest);
+      rod.position.set(0, 0.384, -0.077); rod.rotation.x = 0.80; rod.castShadow = false; g.add(rod);
       root.add(g);
       s.mesh = g;
     }
@@ -227,11 +231,12 @@
       const s = nearestSpot(ped.pos.x, ped.pos.z);
       if (s) spot = s;
     }
-    rodStock();
-    const mesh = new THREE.Mesh(rodGeo, rodMat);
-    // held out in front at hand height; the rig's own arms are already there
-    mesh.position.set(0.22, 1.12, 0.46);
-    mesh.rotation.x = -0.6;
+    const mesh = stock("fishrod");
+    if (!mesh) return null;
+    hangLine(mesh);
+    // the reel seat in the right hand, out in front; the rig's own arms are already there
+    mesh.position.set(-0.22, 1.12, 0.46);      // (his right is -X)
+    mesh.rotation.x = LEAN;
     mesh.castShadow = false;
     mesh.userData.dynamic = true;
     ped.group.add(mesh);
@@ -259,13 +264,13 @@
       r.t -= dt;
       if (r.phase === "settle") {
         // a rod at rest breathes with the swell, it does not wave
-        r.mesh.rotation.x = -0.60 + Math.sin((CBZ.now || 0) * 0.0011 + i) * 0.035;
+        r.mesh.rotation.x = LEAN + Math.sin((CBZ.now || 0) * 0.0011 + i) * 0.035;
         if (r.t <= 0) { r.phase = "haul"; r.t = 1.5; npcHauls++; }
       } else if (r.phase === "haul") {
         // one honest arc: lift, hold, lower. 1.5s of the whole minute.
         const u = 1 - Math.max(0, r.t) / 1.5;
         const lift = Math.sin(Math.min(1, u) * Math.PI);
-        r.mesh.rotation.x = -0.60 - lift * 0.85;
+        r.mesh.rotation.x = LEAN - lift * 0.70;
         if (r.t <= 0) { r.phase = "settle"; r.t = 8 + Math.random() * 14; }
       }
     }
@@ -280,6 +285,77 @@
      line in, so this can never own the player.
      ========================================================================== */
   let line = null;               // { spot, phase, t, wait }
+  /* THE ROD IN YOUR HANDS is a held thing like any other (systems/helditems.js
+     "rod", both views): it comes up with the cast, and goes back a moment after
+     the line is in. `lift` is how far it is swung up off its rest. */
+  const PUT_AWAY = 2.0;
+  let rodT = 0, lift = 0, had = false;
+  CBZ.fishRodOut = function () { return !!line || rodT > 0; };
+  CBZ.fishRodLift = function () { return lift; };
+  CBZ.fishRodProp = function () { const m = stock("fishrod"); if (m) m.castShadow = !CBZ.isMobileDevice; return m; };
+  CBZ.fishUse = function () { if (line) press(line.spot); };
+  function takeRod() {
+    const H = CBZ.heldItem; rodT = PUT_AWAY; had = false;
+    if (H && H.current() !== "rod") { try { H.select("rod"); } catch (e) {} }
+  }
+  const ease = function (a, b, v) { v = Math.max(0, Math.min(1, (v - a) / (b - a))); return v * v * (3 - 2 * v); };
+  function stepLift(dt) {
+    if (rodT > 0 && !line) rodT -= dt;
+    const now = (CBZ.now || 0) * 0.001;
+    let want = Math.sin(now * 1.1) * 0.012;
+    if (line && line.phase === "cast") {
+      // back over the shoulder, then through: the float is let go as it passes level
+      const u = 1 - Math.max(0, line.t) / CAST_T;
+      lift = 0.95 * ease(0, 0.40, u) * (1 - ease(0.42, 0.62, u)) - 0.22 * ease(0.50, 0.66, u) * (1 - ease(0.70, 1, u));
+      return;
+    }
+    if (line && line.phase === "bite") want = -0.10 - 0.09 * Math.abs(Math.sin(now * 9)) * (0.6 + 0.4 * Math.sin(now * 23));
+    else if (!line && rodT > 0) want = 0.55 * ease(0, 0.4, rodT) * ease(PUT_AWAY, PUT_AWAY - 0.25, rodT);      // the fish swung up, or the reel-in
+    lift += (want - lift) * Math.min(1, dt * 14);
+  }
+
+  /* THE LINE AND THE FLOAT, in the world: from the rod's drawn tip to where the
+     float is. out 0 = hanging off the tip, 1 = on the water. One buffer and one
+     float, made on the first cast. Placed after both views have posed the rod. */
+  const SEG = 10, HANG = 0.42;
+  let cord = null, out = 0;
+  const float = { x: 0, y: 0, z: 0 }, _tip = THREE ? new THREE.Vector3() : null;
+  function makeCord() {
+    const geo = new THREE.BufferGeometry(), a = new THREE.BufferAttribute(new Float32Array((SEG + 1) * 3), 3);
+    a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute("position", a);
+    const l = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0xe4ece8, transparent: true, opacity: 0.55, depthWrite: false }));
+    // a float: red over white, a dark stem through it
+    const f = new THREE.Group(), n = CBZ.isMobileDevice ? 6 : 12, half = function (c, t0) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.034, n, n / 2, 0, Math.PI * 2, t0, Math.PI / 2), new THREE.MeshLambertMaterial({ color: c })); m.scale.y = 1.35; f.add(m); };
+    half(0xd23a22, 0); half(0xf0ede2, Math.PI / 2);
+    f.add(new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0045, 0.15, 5), new THREE.MeshLambertMaterial({ color: 0x22201c })));
+    l.frustumCulled = f.frustumCulled = false; l.userData.dynamic = f.userData.dynamic = true;
+    cord = { line: l, a: a, f: f };
+  }
+  // the furthest water ahead of the station that a cast reaches
+  function aim(spot) {
+    const dx = spot.water.x - spot.x, dz = spot.water.z - spot.z, L = Math.hypot(dx, dz) || 1;
+    float.x = spot.water.x; float.z = spot.water.z;
+    for (let d = 11; d >= 3; d -= 1) { const x = spot.x + dx / L * d, z = spot.z + dz / L * d; if (isWater(x, z)) { float.x = x; float.z = z; break; } }
+  }
+  function drawLine(dt) {
+    const prop = CBZ.fishRodOut() && CBZ.heldItem && CBZ.heldItem.current() === "rod" && CBZ.heldItem.prop ? CBZ.heldItem.prop() : null;
+    if (!prop) { if (cord && cord.line.parent) { cord.line.parent.remove(cord.line); cord.f.parent.remove(cord.f); } out = 0; return; }
+    if (!cord) makeCord();
+    if (cord.line.parent !== CBZ.scene) { CBZ.scene.add(cord.line); CBZ.scene.add(cord.f); }
+    if (line) out = line.phase === "cast" ? ease(0.56, 1, 1 - Math.max(0, line.t) / CAST_T) : Math.min(1, out + dt * 3);
+    else out = Math.max(0, out - dt * 1.6);
+    prop.updateWorldMatrix(true, false); prop.localToWorld(_tip.set(0, TIP, 0.004));
+    const now = (CBZ.now || 0) * 0.001;
+    let wy = (CBZ.citySeaHeightAt ? CBZ.citySeaHeightAt(float.x, float.z) : 0) + 0.012 + Math.sin(now * 2.1) * 0.008;
+    if (line && line.phase === "bite") wy -= 0.05 + 0.05 * Math.sin(now * 17);
+    // on the way: from under the tip to the water, over an arc going out, straight in when reeled
+    const hx = _tip.x, hy = _tip.y - HANG, hz = _tip.z, arc = line ? Math.sin(Math.min(1, out) * Math.PI) * 1.6 : 0;
+    const x = hx + (float.x - hx) * out, y = hy + (wy - hy) * out + arc, z = hz + (float.z - hz) * out;
+    cord.f.position.set(x, y, z); cord.f.rotation.set(Math.sin(now * 1.7) * 0.10 * out, 0, Math.sin(now * 1.3) * 0.12 * out);
+    const p = cord.a.array, slack = (line && line.phase === "wait" ? 0.10 : 0.02) * Math.hypot(x - _tip.x, y - _tip.y, z - _tip.z);
+    for (let i = 0; i <= SEG; i++) { const t = i / SEG; p[i * 3] = _tip.x + (x - _tip.x) * t; p[i * 3 + 1] = Math.max(Math.min(y + 0.075, _tip.y), _tip.y + (y + 0.075 - _tip.y) * t - slack * 4 * t * (1 - t)); p[i * 3 + 2] = _tip.z + (z - _tip.z) * t; }
+    cord.a.needsUpdate = true;
+  }
   function playerOn() { return on() && CFG.CITY_FISHING_PLAYER !== false; }
   function drop(msg) {
     if (!line) return;
@@ -384,6 +460,7 @@
       // A station whose worker is standing at it is HIS rod; you take the
       // other one. There is always the rod on the rest, so this never refuses.
       line = { spot: spot, phase: "cast", t: CAST_T, wait: 0 };
+      out = 0; aim(spot); takeRod();
       sfx("whoosh");
       return;
     }
@@ -400,9 +477,15 @@
   function stepLine(dt) {
     if (!line) return;
     const P = CBZ.player;
-    if (playerBusy()) { drop(null); return; }
+    if (playerBusy()) { drop(null); rodT = 0; return; }
+    // something else came into his hands: the line is in
+    const H = CBZ.heldItem; if (H && H.current() === "rod") had = true; else if (had) { drop(null); rodT = 0; return; }
     const s = line.spot;
     const dx = P.pos.x - s.x, dz = P.pos.z - s.z;
+    if (line.phase === "cast" && !(CBZ.fps && CBZ.fps.active) && CBZ.playerChar && CBZ.playerChar.group) {      // he turns to the water to cast
+      const g = CBZ.playerChar.group; let a = Math.atan2(s.water.x - P.pos.x, s.water.z - P.pos.z) - g.rotation.y;
+      a = Math.atan2(Math.sin(a), Math.cos(a)); g.rotation.y += a * Math.min(1, dt * 9);
+    }
     if (dx * dx + dz * dz > (REACH + 1.6) * (REACH + 1.6)) { drop("Line's gone slack."); return; }
     line.t -= dt;
     if (line.phase === "cast") {
@@ -462,7 +545,7 @@
   if (CBZ.onUpdate) CBZ.onUpdate(41.9, function (dt) {
     if (!on()) return;
     if (!wired) wireZone();
-    if (!CBZ.game || CBZ.game.mode !== "city") { if (line) line = null; return; }
+    if (!CBZ.game || CBZ.game.mode !== "city") { if (line) line = null; rodT = 0; return; }
     // A REBUILT ARENA is a new scene graph: the rod props we drew belong to a
     // root that has been thrown away, so drop the references and draw them
     // again. The stations themselves survive (they are coordinates), and the
@@ -478,7 +561,10 @@
     if (!anchorDone) buildAnchor();
     if (rods.length) stepRods(dt);
     stepLine(dt);
+    stepLift(dt);
   });
+  // after the camera, the viewmodel and the body are where they will be drawn (systems/fpsmode.js, 52)
+  if (CBZ.onAlways) CBZ.onAlways(97.8, function (dt) { if (cord ? cord.line.parent || CBZ.fishRodOut() : line) drawLine(dt); });
 
   /* ==========================================================================
      THE AUDIT (CLAUDE.md BLOCK LAW #5).

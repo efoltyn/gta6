@@ -978,8 +978,8 @@
       k.box(x, TOP + 0.03, -0.22, 0.2, 0.02, 0.16, P.black, "metal");                  // foot
       k.box(x, TOP + 0.16, -0.25, 0.04, 0.24, 0.03, P.black, "metal");                 // neck
       k.box(x, TOP + 0.34, -0.23, 0.56, 0.34, 0.04, P.black, "gloss", -0.08);          // bezel
-      k.box(x, TOP + 0.34, -0.207, 0.51, 0.29, 0.004, P.screen, "glow", -0.08);        // screen
-      for (let r = 0; r < 4; r++) k.box(x - 0.08 + (r % 2) * 0.12, TOP + 0.43 - r * 0.055, -0.204, 0.26 - (r % 3) * 0.06, 0.012, 0.003, r === 2 ? P.amber : P.phos, "glow", -0.08);
+      k.box(x, TOP + 0.34, -0.207, 0.51, 0.29, 0.004, CBZ.screens ? CBZ.screens.pick(x + L, i, "ops") : P.screen, CBZ.screens ? "screen" : "glow", -0.08);        // screen
+      if (!CBZ.screens) for (let r = 0; r < 4; r++) k.box(x - 0.08 + (r % 2) * 0.12, TOP + 0.43 - r * 0.055, -0.204, 0.26 - (r % 3) * 0.06, 0.012, 0.003, r === 2 ? P.amber : P.phos, "glow", -0.08);
     }
     k.box(0, TOP + 0.03, 0.12, 0.46, 0.022, 0.16, 0x2a2c30, "gloss", 0.05);            // keyboard
     k.box(0, TOP + 0.043, 0.12, 0.42, 0.004, 0.13, 0x45484d);

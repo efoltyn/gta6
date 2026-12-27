@@ -55,14 +55,14 @@
 
   /* ---- the run that is on: what is in each box */
   let J = null; const DOORS = [];                          // DOORS: { shop, kind, boxes, t } what stands at a door and has not been taken in
-  function pack(kind, n, seed) {
-    const e = E(), L = (kind !== "jewelry" && e && e.stockFor ? e.stockFor(kind) || [] : []).filter(function (w) { return e.ITEMS[w] && e.buyPrice(w) > 0 && e.buyPrice(w) <= DEAR; }), out = []; if (!L.length) return out;
+  function pack(kind, n, seed, lot) {
+    const e = E(), L = (kind !== "jewelry" && e && e.stockFor ? e.stockFor(kind, lot) || [] : []).filter(function (w) { return e.ITEMS[w] && e.buyPrice(w) > 0 && e.buyPrice(w) <= DEAR; }), out = []; if (!L.length) return out;
     let i = Math.floor(hash(seed, n, 0x6a1) * L.length); const step = 1 + Math.floor(hash(seed, n, 0x6a2) * Math.max(1, L.length - 1));
     for (let k = 0; k < n; k++) { const w = L[i % L.length]; i += step; out.push({ w: w, q: Math.max(1, Math.min(8, Math.round(WORTH / e.buyPrice(w)))) }); } return out;
   }
   function watch() {
     const c = V.car, j = V.job;
-    if (V.phase && j && c && !c._noCargo && (!J || J.car !== c)) { if (J) shut(); J = { shop: j.name, kind: j.lot && j.lot.pick && j.lot.pick.shopKind, car: c, miss: 0, door: { shop: j.name, boxes: [], t: 0 } }; c._cargo = pack(J.kind, V.trips, Math.round(j.x) + V.n * 7); c._cargoFor = j.name; if (!c._cargo.length) { c._noCargo = true; J = null; return; } }
+    if (V.phase && j && c && !c._noCargo && (!J || J.car !== c)) { if (J) shut(); J = { shop: j.name, kind: j.lot && j.lot.pick && j.lot.pick.shopKind, car: c, miss: 0, door: { shop: j.name, boxes: [], t: 0 } }; c._cargo = pack(J.kind, V.trips, Math.round(j.x) + V.n * 7, shopOf(j.name)); c._cargoFor = j.name; if (!c._cargo.length) { c._noCargo = true; J = null; return; } }
     if (!J) return; if (!V.phase) { shut(); return; }
     // he lifts one out: the next that is still there
     if (V.box && !V.box.userData.goods) { const q = c._cargo.shift(); if (q) V.box.userData.goods = q; }

@@ -53,6 +53,14 @@ nav a:hover,footer a:hover{color:var(--lime)}
 .card p{margin:0;color:var(--muted);font-size:14px;line-height:1.4}
 .card:hover img{transform:scale(1.035)}
 .card:hover h3{color:var(--lime)}
+/* the numbers: src/core/playcounts.js, shown only when they are known */
+.counts{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px}
+.card .counts{margin-top:7px;font-size:13px;color:#d9ddd6}
+.feature-copy .counts{margin:-8px 0 18px;color:#dfe3d8}
+.counts b{font-weight:600}
+.live{color:var(--lime);font-weight:600}
+.live:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--lime);margin-right:6px;vertical-align:1px}
+#playingNow{margin:0 auto 0 0;font-size:14px}
 footer{border-top:1px solid #3a3e39;display:flex;justify-content:space-between;padding:22px 0 35px;color:var(--muted);font-size:13px}
 @media(max-width:950px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:680px){.bar,main,footer{width:calc(100% - 32px)}.bar{height:58px}.brand{font-size:25px}nav{font-size:12px;gap:14px}#spotlight{margin-top:16px}.slide{height:425px}.feature-copy{padding:20px 19px 24px;max-width:100%}.scene{object-position:60% center}.shade{background:linear-gradient(0deg,#081013ef,rgba(8,16,19,.76) 39%,transparent 90%)}.intro{font-size:14px;max-width:295px}.controls{right:12px;bottom:24px}.controls button{padding:8px 10px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 12px}.card p{font-size:13px}.genre{letter-spacing:.05em}#library{padding-top:27px}.filters button{padding:7px 9px}.info{padding-top:8px}}
