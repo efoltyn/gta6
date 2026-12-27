@@ -54,7 +54,7 @@ const wrist=new T.Vector3(-.16,-.1,-.4),elbow=new T.Vector3(-.28,-.32,-.1),shoul
 const q=fp.orientAlong(-1,wrist.clone().sub(elbow),.6,0,new T.Quaternion());
 fp.poseArm(arm,wrist,elbow,shoulder,q,1.9,false);
 const head=W._test.recOf(rig).inst.userData.ww.head;
-assert(arm.userData.bodyOn && !arm.userData.ww?.inst);
+assert(arm.userData.body.lo.visible);
 assert.equal(arm.userData.body.map.get(head)?.geometry,head.geometry);
 assert(E.unequip("watch"));
 sync(.016);

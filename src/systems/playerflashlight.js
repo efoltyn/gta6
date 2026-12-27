@@ -183,8 +183,7 @@
   const AIM_MAX = 30;          // m the crosshair ray looks for what you are looking at
   const AIM_FAR = 16;          // m of focus when the crosshair looks at nothing
   const SNAP = Math.cos(12 * Math.PI / 180);  // a settled torch within 12 deg of the aim points AT it
-  // appearance units per real metre (weapons/appearances/sidearm.js GUN_K):
-  // a rail torch is drawn at the gun's own scale
+  // appearance units per real metre: a rail torch is drawn at the gun's own scale
   const RAIL_K = 2.0;
 
   // ---- the rig (built once, on first ownership) ---------------------------
