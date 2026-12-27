@@ -252,7 +252,7 @@
           { name: "THE SKI BAR", storeys: 1, color: 0x6a4a32, shopKind: "bar", opts: RET, lotKind: "shop", w: 1 },
         ],
         residential: [
-          { name: "Chalet", storeys: 2, color: 0x8a6b48, lotKind: "home", rent: 95, w: 2 },
+          { name: "Chalet", storeys: 2, color: 0x8a6b48, lotKind: "home", rent: 95, w: 2, opts: { stairs: true, dress: { style: "chalet" } } },
           { name: "Bunk Lodge", storeys: 2, color: 0x7a6048, lotKind: "home", rent: 70, w: 1 },
         ],
         default: [

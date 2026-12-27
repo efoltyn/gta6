@@ -1218,7 +1218,7 @@
         // (a boarding house's stair is its plan's, beside its corridor, as a
         //  house's is: no service core, whose slab hole the plan would not use)
         const lodgingPick = isShop && (pick.shopKind || inferShopKind(pick.name)) === "lodging";
-        const shellOpts = (isHouse || lodgingPick) ? Object.assign({}, baseOpts, { stairs: false }, hStyle ? { dress: LAY && LAY.def && LAY.def.dying && hStyle === "trailer" ? { style: hStyle, worn: true } : { style: hStyle } } : null, !isHouse && lotReach > 0.05 ? { reach: lotReach } : null)
+        const shellOpts = (isHouse || lodgingPick) ? Object.assign({}, baseOpts, { stairs: false }, hStyle ? { dress: LAY && LAY.def && LAY.def.dying && hStyle === "trailer" ? { style: hStyle, worn: true } : estateStyle === hStyle ? baseOpts.dress : { style: hStyle } } : null, !isHouse && lotReach > 0.05 ? { reach: lotReach } : null)
           : (lotReach > 0.05 ? Object.assign({}, baseOpts, { reach: lotReach }) : baseOpts);
         // a house of two storeys has a way out the back (city/house_plan.js says into which room)
         if (isHouse && HLOT && HK.backDoor && shellOpts.backDoor === undefined) {
