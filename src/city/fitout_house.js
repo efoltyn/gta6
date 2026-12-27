@@ -1339,6 +1339,9 @@
       for (let i = 0; i < nL; i++) lightAt(r, r.d0 + len * (i + 0.5) / nL, wc, { kind: "dome", r: 3.6, i: 0.5 });
       if (k === 0) {
         mat(0.42, 0, 0.6, 1.1, 0x6a5a48);
+        if (plan.use === "inn") {
+          for (const w of S ? [S.open > 0 ? "hi" : "lo"] : ["lo", "hi"]) { const q = put(r, w, 1.8, 1.1, 0.42, 0.95); if (q) { kit("bench", q, { len: 1.1, tone: { wood: look.wood } }); art(r, w, q.a, fy + 1.6, 0.7, 0.5, 6); break; } }
+        }
         // Flat blocks (Dock Row Flats, Quay Flats, etc.): dress the front of the
         // ground-floor corridor as a real apartment entrance lobby (mailboxes,
         // door-entry panel, notice board) instead of a bare blank hallway.
@@ -1393,15 +1396,58 @@
         B.solid(R.x0, R.x1, R.z0, R.z1, fy, fy + 1.05);
         r._keep.push({ d0: p0.d - cL / 2 - 0.1, d1: hatch.a + hatch.w / 2 + 0.1, t0: Math.min(p0.t, p0.t + O.sd * 1.4), t1: Math.max(p0.t, p0.t + O.sd * 1.4) });
       }
-      // the key board on the back wall: a hook and a fob for every room
-      const kb = at(r, "back", (r.t0 + r.t1) / 2 + O.sd * 0.2, 0.02);
-      { const f = wp(r, "back").at(kb.t, 0.012); f.form(CBZ.forms.panel(0.94, 0.62, 0.025, { rail: 0.035, deep: 0.012, bev: 0.004 }), 0, 1.6, 0, look.wood, { mat: "grain" }); for (let i = 0; i < 12; i++) { const x = -0.36 + (i % 6) * 0.144, y = 1.76 - Math.floor(i / 6) * 0.27; f.tube([[x, y, 0.012], [x, y - 0.006, 0.035], [x, y + 0.008, 0.042]], 0.0035, 0xb99347, { seg: 4 }); if (H(salt, i, 0xB0A) < 0.7) { f.put({ round: 0.002 }, x, y - 0.05, 0.034, 0.014, 0.06, 0.003, 0xc9cdd1); f.put({ round: 0.006 }, x, y - 0.12, 0.034, 0.038, 0.085, 0.008, [0xb3221c, 0x2a5a9a, 0x3a7a3a][i % 3]); } } }
+      // the board of keys and the pigeonholes under it, where the clerk turns to them from the hatch: a hook, a number and a
+      // brass-tagged key for every room there is, less the ones that are out; letters in some of the holes
+      { const nums = []; plan.floors.forEach(function (f) { f.rooms.forEach(function (q) { if (q.type === "guest" && q.n != null) nums.push(q.n); }); });
+        const n = clamp(nums.length, 6, 16), cols = Math.ceil(n / 2), BW = Math.max(0.9, cols * 0.15 + 0.12), q = put(r, "back", O.sd > 0 ? r.t0 + 1.5 : r.t1 - 1.5, BW + 0.1, 0.34, 0.6, { noWin: true }) || put(r, "front", null, BW + 0.1, 0.34, 0.6, { noWin: true });
+        if (q) B.whole(function () {
+          const f = wp(r, q.wall).at(q.a, 0.012), dk = shade(look.wood, 0.55); hung(r, q.wall, q.a, BW + 0.1);
+          f.form(CBZ.forms.panel(BW, 0.74, 0.03, { rail: 0.045, deep: 0.014, bev: 0.005 }), 0, 1.72, 0, look.wood, { mat: "grain" });
+          for (let i = 0; i < n; i++) {
+            const x = -BW / 2 + 0.06 + (i % cols + 0.5) * (BW - 0.12) / cols, y = 1.95 - Math.floor(i / cols) * 0.31;
+            f(x, y + 0.045, 0.024, 0.06, 0.036, 0.004, 0xd8b45c); f(x, y, 0.036, 0.008, 0.008, 0.03, 0xb99347);
+            if (H(salt, i, 0xB0A) < 0.72) { f(x, y - 0.05, 0.046, 0.016, 0.085, 0.004, 0xc9cdd1); f(x, y - 0.14, 0.046, 0.052, 0.1, 0.01, 0x8a1f1c); f(x, y - 0.14, 0.0515, 0.03, 0.036, 0.002, 0xf2e9d2); }
+          }
+          // the pigeonholes stand on a cupboard, a door to every two of them
+          const hc = Math.max(4, Math.round(BW / 0.2)), hw = BW / hc; f(0, 0.36, 0.16, BW, 0.72, 0.32, shade(look.wood, 0.92), { mat: "grain" }); f(0, 0.735, 0.165, BW + 0.03, 0.03, 0.36, dk, { mat: "grain" });
+          for (let i = 0; i < Math.round(hc / 2); i++) { const dw = BW / Math.round(hc / 2); f.form(CBZ.forms.panel(dw - 0.012, 0.62, 0.016, { rail: 0.05, deep: 0.008, bev: 0.008 }), -BW / 2 + (i + 0.5) * dw, 0.38, 0.32, look.wood, { mat: "grain" }); f(-BW / 2 + (i + 0.5) * dw + dw * 0.34, 0.44, 0.345, 0.02, 0.05, 0.016, 0xb99347); }
+          f(0, 1.03, 0.02, BW, 0.56, 0.02, dk); for (let i = 0; i <= hc; i++) f(-BW / 2 + i * hw, 1.03, 0.12, 0.014, 0.56, 0.2, look.wood, { mat: "grain" }); for (let j = 0; j < 4; j++) f(0, 0.76 + j * 0.18, 0.12, BW, 0.012, 0.2, look.wood, { mat: "grain" });
+          for (let i = 0; i < hc; i++) for (let j = 0; j < 3; j++) if (H(salt + i, j, 0xB0B) < 0.42) for (let e = 0; e < 2; e++) f(-BW / 2 + (i + 0.5) * hw + (e - 0.5) * 0.03, 0.775 + j * 0.18 + 0.055, 0.13 + e * 0.012, 0.012, 0.11, 0.15, e ? 0xe9e2cf : 0xd9cba6);
+          f.solid(-BW / 2, BW / 2, 0, 0.34, 0.75);
+        }); }
       // the clerk's desk and chair, a filing cabinet, a safe-coloured cash box
       const dk = put(r, O.outer, (r.d0 + r.d1) / 2, 1.2, 0.62, 0.8, { chair: true });
       if (dk) { B.furn("desk", dk.x, dk.z, F.yaw(-dk.dd, -dk.dt), { len: 1.2, deep: 0.6, style: "home", tone: TC }); FP.tableLamp(B, F.P(dk.d, dk.t).x, F.P(dk.d, dk.t).z, fy + 0.745, { rect: loc(r) }); }
       const fc = put(r, "back", O.sd > 0 ? r.t1 - 0.4 : r.t0 + 0.4, 0.48, 0.62, 0.5);
       if (fc) { const f = pp(fc); f.put({ round: 0.006 }, 0, 0.67, -0.01, 0.46, 1.3, 0.58, 0x7d8288); for (let q = 0; q < 4; q++) { f.put({ round: 0.005 }, 0, 0.19 + q * 0.32, 0.286, 0.43, 0.3, 0.016, 0x8a9096); f.put({ round: 0.004 }, 0, 0.27 + q * 0.32, 0.3, 0.11, 0.018, 0.014, 0xc6cbce); f(0, 0.22 + q * 0.32, 0.2955, 0.08, 0.035, 0.002, 0xf2eee2); } }
+      // his chair for the slow hours, the day's papers by it, the town in a frame, a rug on the boards
+      { const ac = put(r, "front", null, 0.8, 0.82, 0.6) || put(r, O.outer, null, 0.8, 0.82, 0.6); if (ac) kit("armchair", ac, { tone: Object.assign({}, TC, { cloth: look.second }) }); }
+      for (const w of ["front", "back", O.outer]) { const W2 = wallOf(r, w); if (art(r, w, (W2.lo + W2.hi) / 2, fy + 1.62, 0.8, 0.56, 4)) break; }
+      if ((r.d1 - r.d0) > 2.6 && (r.t1 - r.t0) > 3.6) rug((r.d0 + r.d1) / 2, (r.t0 + r.t1) / 2 + O.sd * 0.4, 1.5, 2.2, look.rug, "bordered");
       lightAt(r, (r.d0 + r.d1) / 2, (r.t0 + r.t1) / 2, { kind: "dome", r: 4.2, i: 0.6 });
+    };
+    /* WHAT ELSE A ROOM THAT IS LET HAS, on whatever wall is bare once the bed, the set and the wardrobe stand: a desk and its
+       chair where no table went to the window, a basin and its glass where the bath is down the hall, a rack for the bag, pegs. */
+    const letThings = function (r, head, tb) {
+      const O = sideOf(r), W4 = ["front", "back", O.outer, O.spine], want = function (len, deep, front, o) { for (const w of W4) { const q = put(r, w, null, len, deep, front, o); if (q) return q; } return null; };
+      if (!tb) {
+        const q = want(1.0, 0.52, 0.75, { chair: true });
+        if (q) {
+          B.furn("desk", q.x, q.z, F.yaw(-q.dd, -q.dt), { len: 1.0, deep: 0.5, style: "home", tone: TC }); const f = pp(q, fy + 0.745);
+          { const p = f.P(-0.36, -0.06); FP.tableLamp(B, p.x, p.z, fy + 0.745, { rect: loc(r), shade: look.shade, h: 0.38 }); } TH.mags(f, 0.14, 0, 0.02, salt + r.n); TH.glass(f, 0.4, 0, -0.1);
+          art(r, q.wall, q.a, fy + 1.55, 0.62, 0.46, 5 + r.n);
+        }
+      }
+      if (!r.ens && !r.endBath) { const q = want(0.66, 0.5, 0.6, { noWin: true }); if (q) { vanityOn(r, q.wall, q.a, 0.52); FP.towelRail(wp(r, q.wall), q.a + (q.a + 0.75 < wallOf(r, q.wall).hi ? 0.5 : -0.5), 1.05, 0.36, pick([0xf2efe6, 0xc9d3cf, 0xd8c9b4], 61)); } }
+      // the rack: two crossed frames on their pivots, three straps across the top
+      { const q = want(0.66, 0.46, 0.5);
+        if (q) B.whole(function () {
+          const f = pp(q), wd = shade(look.wood, 0.85), M = { mat: "grain" };
+          for (const e of [-1, 1]) for (const c of [-1, 1]) f.tube([[e * (0.27 - (c > 0 ? 0.022 : 0)), 0, -c * 0.19], [e * (0.27 - (c > 0 ? 0.022 : 0)), 0.47, c * 0.19]], 0.013, wd, Object.assign({ seg: 5 }, M));
+          for (const c of [-1, 1]) f.bar(0, 0.475, c * 0.19, 0.6, 0.028, wd); for (const e of [-0.19, 0, 0.19]) f(e, 0.487, 0, 0.055, 0.006, 0.4, 0x3a2a20);
+          f.solid(-0.3, 0.3, -0.21, 0.21, 0.5);
+        }); }
+      if (CBZ.deviceClass !== "phone") { const q = want(0.62, 0.06, 0.5, { noWin: true }); if (q) B.whole(function () { coatRail(r, q.wall, q.a, fy + 1.66, 0.56, 4, []); }); }
     };
     const R_guest = function (r, idx) {
       let inBed = null; r._bedRec = null;                     // (the floor may have stood here before, with another bed)
@@ -1433,7 +1479,9 @@
         else if (PP && r._bedRec) { const i = nextBed(r); if (i >= 0) B.person(PP.spec(i, "bed", { x: bd.x, z: bd.z, face: bd.yaw, bed: r._bedRec })); }
         else if (r._bedRec && !owned && H(salt, 40 + idx, 0x9E4) < 0.35) B.person({ x: bd.x, z: bd.z, face: bd.yaw, bed: r._bedRec, when: HH ? isAbed : "night", opts: { resident: true }, after: after });
         // the TV on a dresser across from the foot of the bed
-        const tv = put(r, OPP[head], P.a, 1.1, 0.42, 0.4) || put(r, O.outer, null, 1.1, 0.42, 0.5);
+        let tv = put(r, OPP[head], P.a, 1.1, 0.42, 0.4) || put(r, O.outer, null, 1.1, 0.42, 0.5);
+        // (a narrow room has its head to the window and the door across: the set goes past the foot of the bed, on a side wall)
+        for (const w of ["front", "back"]) if (!tv && w !== head) tv = put(r, w, O.sd > 0 ? r.t0 : r.t1, 1.1, 0.42, 0.5, { noWin: true });
         if (tv) FP.drawTV(B, tv.x, tv.z, tv.yaw, 1.1, { wood: look.wood });
         { const f = at(r, head, P.a, 0.14 + L * 0.78), W2 = wallOf(r, head); if (W2.d != null) rug(f.d, f.t, 1.5, wide + 0.9); else rug(f.d, f.t, wide + 0.9, 1.5); }
       }
@@ -1449,9 +1497,11 @@
         const a = r.alc, far = r.ens === "a", dC = far ? a.d1 - 0.31 : a.d0 + 0.31, tC = (a.t0 + a.t1) / 2, p = F.P(dC, tC);
         if (a.d1 - a.d0 >= 1.5 && B.furn("wardrobe", p.x, p.z, F.yaw(far ? -1 : 1, 0), Object.assign({}, wOpt, { len: Math.min(1.0, a.t1 - a.t0 - 0.9) }))) B.loot(p.x, p.z, "closet");
       } else {
-        const wp = put(r, OPP[head || "front"], null, 1.0, 0.58, 0.5, { noWin: true });
+        let wp = put(r, OPP[head || "front"], null, 1.0, 0.58, 0.5, { noWin: true });
+        for (const w of ["back", "front"]) if (!wp && plan.use === "inn" && w !== head) wp = put(r, w, O.sd > 0 ? r.t0 : r.t1, 1.0, 0.58, 0.5, { noWin: true });
         if (wp && kit("wardrobe", wp, wOpt)) B.loot(wp.x, wp.z, "closet");
       }
+      if (plan.use === "inn") letThings(r, head, tb);
       // coats by the door, a lamp in the entry
       if (r.alc) { const a = r.alc, p = F.P((a.d0 + a.d1) / 2, (a.t0 + a.t1) / 2); B.light(p.x, p.z, { kind: "can", r: 2.6, i: 0.45, rect: loc(a) }); }
       lightAt(r, (r.d0 + r.d1) / 2, (r.t0 + r.t1) / 2, { kind: plan.tier === "poor" ? "bulb" : "dome", r: 4.2, i: 0.55 });
