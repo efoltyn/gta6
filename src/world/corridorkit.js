@@ -669,6 +669,9 @@
       // systems/prisonriot.js: its handles lashed together, and a pull at them (0..1 of a hand's width)
       wedge: function (v) { d.wedged = !!v; }, wedged: function () { return !!d.wedged; }, home: function () { return !d.open && d.t <= 0.001; },
       jolt: function (k) { if (!d.open && !d.blown && d.t <= 0.001) d.set.set(k * 0.05); },
+      // held open from control while a line walks through it (systems/unitb.js);
+      // let go, it swings shut by itself like any other time
+      hold: function (v) { d.hold = !!v; if (v && !d.open) d.setOpen(true); else if (!v && d.open) d.openT = Math.max(d.openT, Math.min(d.autoShut, 1e9) - 0.8); },
     });
     doors.push(d);
     return d;
@@ -803,7 +806,7 @@
     for (let i = 0; i < doors.length; i++) {
       const d = doors[i];
       if (d.blown && CBZ.breachClearBlown) CBZ.breachClearBlown("door:" + d.id);
-      d.blown = d.wedged = false; d.pending = false; d._by = null;
+      d.blown = d.wedged = d.hold = false; d.pending = false; d._by = null;
       for (const p of d.pivots) p.visible = true;
       d.openT = 0;
       d.setOpen(false, true);
@@ -835,7 +838,7 @@
       if (d.open && !d.blown) {
         d.openT += dt;
         const near = (P ? (P.x - d.x) * (P.x - d.x) + (P.z - d.z) * (P.z - d.z) < 3.2 * 3.2 : false) || !!staffFor(d);
-        if (d.openT > d.autoShut && !near) d.setOpen(false);
+        if (d.openT > d.autoShut && !near && !d.hold) d.setOpen(false);
       }
     }
   });

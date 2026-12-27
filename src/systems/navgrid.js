@@ -394,6 +394,8 @@
     const keep = reach * 0.42;            // leave the middle → time for a new one
     const watch = opts && opts.watchColliders;
     coarseOver = (opts && opts.coarseOver != null) ? opts.coarseOver : Infinity;
+    rWant = !!(opts && opts.rooms);
+    if (!rWant && RM) { RM = rjob = null; }
     const now = CBZ.game ? (+CBZ.game.elapsed || 0) : 0;
     const colChanged = watch && countStaticCols() !== builtCols;
     const voidsChanged = (CBZ.navVoidsVersion || 0) !== builtVoids;
@@ -411,6 +413,7 @@
       || backstopDue;
     if (stale && !job) startBuild(x, z, reach);
     if (job) pumpBuild(!blocked || watch);   // a slice per frame; the old window still serves
+    roomsPump();
     return !!blocked;
   }
 
@@ -452,6 +455,117 @@
       x += sx; z += sz;
     }
     return false;
+  }
+
+  /* ---- 2b. ROOMS -----------------------------------------------------------
+     WHICH SIDE OF THE DOORS A PLACE IS ON. "Can he get there at all?" was only
+     ever answered by a search that failed: twelve thousand squares for a man
+     with an errand behind a corridor door, a walk to that door, and then him
+     standing against it (prison, 2026-12-27: 604 of 1096 plans ended so, 25% of
+     the cast's movement spent on doors that would not open for them). The floor
+     is a few dozen rooms joined by doors. Each room gets a number once per
+     window, a slice of rows a frame; whether a man can get from one to another
+     is a walk over that little graph with the doors HE may pass open and the
+     rest shut. Only for a window that asks for it (focus opts.rooms). */
+  const R_ROWS = 64;
+  let RM = null, rjob = null, rWant = false;
+  function rootOf(P, i) { while (P[i] !== i) { P[i] = P[P[i]]; i = P[i]; } return i; }
+  function roomsPump() {
+    if (!rWant || !blocked) return;
+    if (!rjob) {
+      if (RM && RM.version === version) return;
+      rjob = { version: version, buf: blocked, dbuf: dgrid, doors: dcols, n: nx, oX: oX, oZ: oZ, row: 0, count: 1,
+        lab: (RM && RM.spare && RM.spare.length === nx * nz) ? RM.spare : new Uint16Array(nx * nz), par: new Int32Array(8192) };
+    }
+    const J = rjob, N = J.n, L = J.lab, g = J.buf, dg = J.dbuf;
+    // the window under it was swapped and its buffer handed on: start again
+    if (J.version !== version) { rjob = null; return; }
+    const to = Math.min(N, J.row + R_ROWS);
+    for (let k = J.row; k < to; k++) {
+      const row = k * N;
+      for (let j = 0; j < N; j++) {
+        const id = row + j;
+        if (g[id] || dg[id]) { L[id] = 0; continue; }
+        const w = j ? L[id - 1] : 0, u = k ? L[id - N] : 0;
+        if (w) {
+          L[id] = w;
+          if (u && u !== w) { const a = rootOf(J.par, w), b = rootOf(J.par, u); if (a !== b) { if (a < b) J.par[b] = a; else J.par[a] = b; } }
+        } else if (u) L[id] = u;
+        else if (J.count < 65535) {
+          if (J.count >= J.par.length) { const big = new Int32Array(J.par.length * 2); big.set(J.par); J.par = big; }
+          J.par[J.count] = J.count; L[id] = J.count++;
+        } else L[id] = 0;
+      }
+    }
+    J.row = to;
+    if (to < N) return;
+    // who each door stands between: rooms by their number, other doors as -index
+    const joins = J.doors.map(() => []);
+    const add = (d, v) => { const q = joins[d - 1]; if (q && q.indexOf(v) < 0) q.push(v); };
+    for (let k = 0; k < N; k++) for (let j = 0, id = k * N; j < N; j++, id++) {
+      const d = dg[id];
+      if (!d || g[id]) continue;
+      for (let e = 0; e < 4; e++) {
+        const o = e === 0 ? (j ? id - 1 : -1) : e === 1 ? (j + 1 < N ? id + 1 : -1) : e === 2 ? id - N : id + N;
+        if (o < 0 || o >= L.length || g[o]) continue;
+        if (dg[o]) { if (dg[o] !== d) add(d, -dg[o]); } else if (L[o]) add(d, rootOf(J.par, L[o]));
+      }
+    }
+    const of = new Map();                         // room -> the doors on it
+    joins.forEach((q, i) => q.forEach((v) => { if (v > 0) { let a = of.get(v); if (!a) of.set(v, a = []); a.push(i + 1); } }));
+    RM = { version: J.version, n: N, oX: J.oX, oZ: J.oZ, lab: L, par: J.par, doors: J.doors, joins: joins, of: of, spare: RM ? RM.lab : null };
+    rjob = null;
+  }
+  // the room a point stands in: >0 a room, <0 a doorway (that door), 0 nowhere near a floor
+  function roomAt(x, z, rings) {
+    if (!RM) return 0;
+    const N = RM.n, j = ((x - RM.oX) / STEP) | 0, k = ((z - RM.oZ) / STEP) | 0;
+    if (j < 0 || k < 0 || j >= N || k >= N) return 0;
+    const v = RM.lab[k * N + j];
+    if (v) return rootOf(RM.par, v);
+    for (let i = 0; i < RM.doors.length; i++) {    // stood in a doorway: the door itself
+      const c = RM.doors[i];
+      if (x > c.minX - 0.6 && x < c.maxX + 0.6 && z > c.minZ - 0.6 && z < c.maxZ + 0.6) return -(i + 1);
+    }
+    // against a wall, or on the furniture: the nearest floor
+    for (let r = 1; r <= (rings || 5); r++) {
+      let best = 0, bd = 1e9;
+      for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) {
+        if (Math.max(Math.abs(a), Math.abs(b)) !== r || j + a < 0 || j + a >= N || k + b < 0 || k + b >= N) continue;
+        const q = RM.lab[(k + b) * N + j + a], d = a * a + b * b;
+        if (q && d < bd) { bd = d; best = q; }
+      }
+      if (best) return rootOf(RM.par, best);
+    }
+    return 0;
+  }
+  let rSeen = new Set(), rQ = [];
+  /* can this body walk from (x0,z0) to (x1,z1), opening only what is his to
+     open? null while nobody knows yet (no window, not labelled) */
+  function canReach(a, x0, z0, x1, z1) {
+    if (!RM) return null;
+    const from = roomAt(x0, z0), goal = roomAt(x1, z1);
+    if (!from || !goal) return null;
+    if (from === goal) return true;
+    const was = planActor, B = CBZ.bodyDoors; planActor = a || null;
+    rSeen.clear(); rQ.length = 0; rQ.push(from); rSeen.add(from);
+    let hit = false;
+    try {
+      for (let h = 0; h < rQ.length && !hit; h++) {
+        const v = rQ[h];
+        const next = v > 0 ? RM.of.get(v) : RM.joins[-v - 1];
+        if (!next) continue;
+        for (let i = 0; i < next.length; i++) {
+          const w = v > 0 ? -next[i] : next[i];
+          if (rSeen.has(w)) continue;
+          rSeen.add(w);
+          if (w < 0 && !(B && B.passable(planActor, RM.doors[-w - 1]))) continue;
+          if (w === goal) { hit = true; break; }
+          rQ.push(w);
+        }
+      }
+    } finally { planActor = was; }
+    return hit;
   }
 
   /* `los` = "and he must be able to WALK there from (x,z) in a straight line".
@@ -1161,7 +1275,7 @@
   const PARTIAL_RETRY = 3.5;   // a door that was locked may not be next time
   const SEALED_WAIT = 1.6;     // seconds a man waits at a door he cannot open
 
-  let budget = -1, followers = 0, slides = 0;
+  let budget = -1, followers = 0, slides = 0, nTurned = 0;
   // A COUNT OF PLANS IS NOT A COST. One search of a 40 m corner and one across
   // a whole wing differ by an order of magnitude, so the frame is capped in
   // MILLISECONDS as well: whichever runs out first stops the planning.
@@ -1369,6 +1483,19 @@
       S.chk = CHECK_MIN; S.pts = null; S.stall = 0;
     }
 
+    /* A DOOR THAT WILL NOT OPEN FOR HIM IS BETWEEN HIM AND IT. No search (it
+       would look at everything there is on his side first) and no walk to the
+       leaf to lean on it: his own brain is told there is no way (o.sealed), and
+       it may drop the errand. `false` from it means he goes as near as he can
+       and waits there, as before. */
+    if (o.sealed && S.cool <= 0 && canReach(a, p.x, p.z, gx, gz) === false) {
+      if (o.sealed(a, gx, gz)) {
+        S.pts = null; S.wx = S.wz = null; S.gx = t.x; S.gz = t.z; S.rx = NaN; S.need = 0; S.chk = 0; S.stall = 0; S.cool = 0;
+        nTurned++;
+        return;
+      }
+    }
+
     // ---- plan (budgeted across the whole cast) ----
     if (S.cool <= 0 && budget > 0 && spent < msBudget) {
       budget--; S.cool = REPLAN_MIN;
@@ -1416,7 +1543,9 @@
      So the navigator is not a pass over the cast; it is a step the mover takes.
 
      opts: {speed, slack, nearGoal, arrive, sealedWait, wait(actor, seconds),
-            goalY — the goal's floor height, when the caller knows it} */
+            goalY — the goal's floor height, when the caller knows it,
+            sealed(actor, gx, gz) — there is no way: true when he has given the
+            errand up and `target` is somewhere he can go} */
   const NO_OPTS = {};
   function step(a, p, t, dt, opts) {
     if (!a || !p || !t) return false;
@@ -1600,6 +1729,8 @@
     nearestFree: (x, z, rings, los) => nearestFree(x, z, rings, los),
     cellCentre: (id) => ({ x: cx(id % nx), z: cz((id / nx) | 0) }),
     plan: plan,
+    canReach: canReach,                 // (actor, x0, z0, x1, z1) -> true | false | null (not known yet)
+    roomAt: roomAt,
     step: step,
     owns: owns,
     frame: frame,
@@ -1618,7 +1749,8 @@
       buildMs: Math.round(buildMs * 100) / 100,
       plans: plans, partials: partials, planFails: planFails,
       lastPlanMs: Math.round(lastPlanMs * 100) / 100, lastNodes: lastNodes,
-      followers: followers, slides: slides,
+      followers: followers, slides: slides, turnedBack: nTurned,
+      rooms: RM ? RM.of.size : 0,
       stairRoutes: lvRoutes, stairNone: lvNone, stairWalking: lvWalking,
     };
   };

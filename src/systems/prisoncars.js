@@ -340,7 +340,7 @@
     const k = Math.max(0, Math.min(SHOWER_ORDER.length - 1, Math.floor((h - 5) / 2 * SHOWER_ORDER.length)));
     return SHOWER_ORDER[k];
   }
-  const holders = { phone: [null, null, null], shower: [null, null] };
+  const holders = { shower: [null, null] };
   function live(a) { return !!(a && !a.dead && !(a.ko > 0) && !a.escaped); }
   function freeSlot(list, i, n) { const h = list[i]; return !h || h === n || !live(h) || h._carErrand == null || h._carErrand.slot !== i; }
 
@@ -362,7 +362,6 @@
   function release(n) {
     const e = n._carErrand;
     if (!e) return;
-    if (e.kind === "phone" && holders.phone[e.slot] === n) holders.phone[e.slot] = null;
     if (e.kind === "shower" && holders.shower[e.slot] === n) holders.shower[e.slot] = null;
     if (e.seat && e.seat._carFor === n) e.seat._carFor = null;
     n._carErrand = null;
@@ -391,8 +390,9 @@
   }
   function reachable(n, x, z) {
     const N = CBZ.prisonNav;
-    if (!N || !N.ready || !N.ready() || !N.plan) return true;     // no grid: let the mover try
-    return !!N.plan(n.group.position, { x, z });
+    // (a plan always comes back with SOMETHING: the walk to the door that stops him.
+    // It read as a way, and men behind a corridor door were sent to chow at it.)
+    return !N || !N.canReach || N.canReach(n, x, z);
   }
   function rnd() { return CBZ.econ && CBZ.econ.rng ? CBZ.econ.rng() : Math.random(); }
   function setTarget(n, x, z) { if (n.target && n.target.set) n.target.set(x, 0, z); }
@@ -402,6 +402,7 @@
     if (!n || !n.group || !n.target || n._crowd) return false;
     if (!(CBZ.game && CBZ.game.mode === "escape")) return false;
     if (n.role === "merchant" || n.role === "dealer") return false;
+    if (n._life) return true;                        // in the middle of something (systems/prisonlife.js)
     const car = carOf(n);
     if (car < 0) return false;
     const blk = blockId();
@@ -429,6 +430,11 @@
       // hold a stool nobody else may take
       if (n._cellPose || (CBZ.cellblock && CBZ.cellblock.held && CBZ.cellblock.held(n))) return false;
       if (n._chowNo === blk + "|" + Math.floor(t / 60)) return false;   // no route this minute
+      // the line first, if there is room in it (systems/prisonlife.js); a man
+      // who has eaten is done here; the rest wait for it at their own table
+      const PL = CBZ.prisonLife;
+      if (PL && PL.ate(n)) return false;
+      if (PL && PL.chow(n)) return true;
       const seat = mealSeat(n, car);
       if (seat) {
         if (!reachable(n, seat.x, seat.z)) { n._chowNo = blk + "|" + Math.floor(t / 60); return false; }
@@ -465,20 +471,8 @@
     }
     if (blk !== "yard" && blk !== "work") return false;
     if (cell || !northYardMan(n)) return false;
-    // the phone: a man's own car's phone, or the line behind it
-    if (rnd() < 0.05) {
-      const slot = CARS[car].phone;
-      const P = PHONES[slot];
-      if (freeSlot(holders.phone, slot, n)) {
-        holders.phone[slot] = n;
-        n._carErrand = { kind: "phone", slot, block: blk, until: t + 12 + rnd() * 18, x: P.x, z: P.z, yaw: PHONE_YAW };
-      } else {
-        n._carErrand = { kind: "phoneLine", block: blk, until: t + 8, x: P.x + (rnd() - 0.5) * 0.3, z: P.z + 1.0 + rnd() * 1.4, yaw: PHONE_YAW };
-      }
-      setTarget(n, n._carErrand.x, n._carErrand.z);
-      return true;
-    }
-    // otherwise: his car's spot on the yard. A place in the ring round the man
+    // (the phones and the line behind them: systems/prisonlife.js)
+    // his car's spot on the yard. A place in the ring round the man
     // who runs it, or the one facing out (systems/prisonturf.js)...
     if (rnd() < 0.62) {
       const q = CBZ.prisonTurf && CBZ.prisonTurf.post(n, car);
@@ -492,6 +486,7 @@
     if (rnd() < 0.5) {
       const Y = CARS[car].yard;
       const a = rnd() * Math.PI * 2, r = 1 + rnd() * (Y.r - 1);
+      if (!reachable(n, Y.x, Y.z)) return false;
       setTarget(n, Y.x + Math.cos(a) * r, Y.z + Math.sin(a) * r);
       return true;
     }
@@ -671,7 +666,7 @@
      (a fight, a run or a man on the phone does not). */
   function callChow() {
     for (const n of CBZ.npcs || []) {
-      if (!live(n) || n._crowd || !(n.kind === "inmate" || n.role === "inmate")) continue;
+      if (!live(n) || n._crowd || n._life || !(n.kind === "inmate" || n.role === "inmate")) continue;
       const s = n.aiState;
       if (s && s !== "wander" && s !== "socialize") continue;
       if (n._propBed || n._propLie || (n.char && n.char.lying)) continue;
@@ -703,7 +698,7 @@
   function reset() {
     resetPolitics();
     rejoin();
-    holders.phone.fill(null); holders.shower.fill(null);
+    holders.shower.fill(null);
     viol.kind = ""; viol.t = 0; viol.warned = 0; viol.by = null; viol.hands = false;
     strikes.share = 0; strikes.rules = 0; strikes.own = 0;
     for (const n of CBZ.npcs || []) if (n) n._carErrand = null;
@@ -732,7 +727,7 @@
     leave, rejoin, isOut, status, ownStrike,
     label, phrase,
     tension, addTension, atOdds, rivalOf, incident,
-    allotMess, allotYard, seatOwner, maySit, messSpot,
+    allotMess, allotYard, seatOwner, maySit, messSpot, mealSeat,
     PHONES, SHOWER, showerTurn,
     errand, release, onYardSpot,
     playerViolation, noteShare,

@@ -153,21 +153,17 @@
     // the loaded bar in them. The back is its plate-storage board (the LOS
     // blocker), with horns and plates on the side away from the lifter.
     for (const s of [-1, 1]) {
-      sk(addBox(x + s * 0.85, 1.15, z - 0.6, 0.08, 2.3, 0.08, C_STEEL_D, { solid: true }), steel);
-      sk(addBox(x + s * 0.85, 0.02, z - 0.6, 0.1, 0.04, 0.7, C_STEEL_D, { cast: false }), steel);
+      sk(addBox(x + s * 0.60, 1.15, z - 0.6, 0.08, 2.3, 0.08, C_STEEL_D, { solid: true }), steel);
+      sk(addBox(x + s * 0.60, 0.02, z - 0.6, 0.1, 0.04, 0.7, C_STEEL_D, { cast: false }), steel);
     }
-    sk(blocker(x, 1.15, z - 0.655, 1.62, 2.1, 0.03, C_STEEL_D, { cast: false }), K ? K.skin("steel", 0x4a525c) : null);
-    sk(addBox(x, 2.28, z - 0.6, 1.78, 0.08, 0.08, C_STEEL, { cast: false }), steel);
-    for (const s of [-1, 1]) sk(addBox(x + s * 0.85, 1.45, z - 0.53, 0.09, 0.1, 0.1, C_STEEL, { cast: false }), steel);
-    cyl(x, 1.515, z - 0.53, 0.014, 2.2, 0x9aa0a8, "x", 8);                         // the bar
-    for (const s of [-1, 1]) {
-      cyl(x + s * 1.0, 1.515, z - 0.53, 0.225, 0.05, 0x1a1d22, "x");                 // 20 kg plates
-      cyl(x + s * 0.94, 1.515, z - 0.53, 0.225, 0.05, 0x1a1d22, "x");
-      cyl(x + s * 1.06, 1.515, z - 0.53, 0.03, 0.08, 0x9aa0a8, "x", 8);              // collar
-    }
+    sk(blocker(x, 1.15, z - 0.655, 1.12, 2.1, 0.03, C_STEEL_D, { cast: false }), K ? K.skin("steel", 0x4a525c) : null);
+    sk(addBox(x, 2.28, z - 0.6, 1.28, 0.08, 0.08, C_STEEL, { cast: false }), steel);
+    for (const s of [-1, 1]) sk(addBox(x + s * 0.60, 1.45, z - 0.53, 0.09, 0.1, 0.1, C_STEEL, { cast: false }), steel);
+    // the bar, which comes out of them across somebody's back (systems/prisonsport.js)
+    if (K) (CBZ.prisonIron = CBZ.prisonIron || []).push({ kind: "rack", x: x, z: z - 0.53, y: 1.515, parts: K.barbell(x, 1.515, z - 0.53) });
     for (const s of [-1, 1]) for (const hy of [0.45, 1.05]) {
-      cyl(x + s * 0.5, hy, z - 0.77, 0.025, 0.2, C_STEEL, "z", 8);                    // storage horn
-      cyl(x + s * 0.5, hy, z - 0.83, hy < 1 ? 0.225 : 0.16, 0.05, 0x1a1d22, "z");      // a plate on it
+      cyl(x + s * 0.34, hy, z - 0.77, 0.025, 0.2, C_STEEL, "z", 8);                    // storage horn
+      cyl(x + s * 0.34, hy, z - 0.83, hy < 1 ? 0.225 : 0.16, 0.05, 0x1a1d22, "z");      // a plate on it
     }
     // THE THREE LOOSE THINGS IN THE WEIGHT PILE. The rack is bolted through
     // the mat and stays; the bench, the plate tree and the chalk bucket are
@@ -176,16 +172,16 @@
     // shin, the bench takes a shoulder, and a loaded plate tree barely gives.
     // The bench is a real flat bench: a vinyl pad on a board, square-tube
     // legs on T-feet and a spine (it was a slab on two 46 cm cubes).
-    const bz = z + 0.55;
-    const wBench = sk(addBox(x, 0.48, bz, 0.29, 0.08, 1.2, 0x222831, { solid: true }), vinyl);
-    const wFeet = [sk(addBox(x, 0.43, bz, 0.28, 0.02, 1.2, 0x6f5a3d, { cast: false }), K ? K.skin("concrete", 0x6f5a3d) : null),
-      sk(addBox(x, 0.395, bz, 0.05, 0.05, 0.95, C_STEEL, { cast: false }), steel)];
+    const bx = x - 1.45, bz = z + 0.6;                     // (it stood where a man squats)
+    const wBench = sk(addBox(bx, 0.48, bz, 0.29, 0.08, 1.2, 0x222831, { solid: true }), vinyl);
+    const wFeet = [sk(addBox(bx, 0.43, bz, 0.28, 0.02, 1.2, 0x6f5a3d, { cast: false }), K ? K.skin("concrete", 0x6f5a3d) : null),
+      sk(addBox(bx, 0.395, bz, 0.05, 0.05, 0.95, C_STEEL, { cast: false }), steel)];
     for (const e of [-0.45, 0.45]) {
-      wFeet.push(sk(addBox(x, 0.22, bz + e, 0.05, 0.4, 0.05, C_STEEL, { cast: false }), steel));
-      wFeet.push(sk(addBox(x, 0.02, bz + e, 0.44, 0.04, 0.06, C_STEEL, { cast: false }), steel));
+      wFeet.push(sk(addBox(bx, 0.22, bz + e, 0.05, 0.4, 0.05, C_STEEL, { cast: false }), steel));
+      wFeet.push(sk(addBox(bx, 0.02, bz + e, 0.44, 0.04, 0.06, C_STEEL, { cast: false }), steel));
     }
     if (CBZ.pushProp) CBZ.pushProp({
-      parts: [wBench].concat(wFeet), x: x, z: bz, hx: 0.22, hz: 0.62, y1: 0.52,
+      parts: [wBench].concat(wFeet), x: bx, z: bz, hx: 0.22, hz: 0.62, y1: 0.52,
       mass: 45, kind: "bench", leash: 4.0, stand: true, mode: "escape",
     });
     // plate tree — four 20 kg plates on a steel post: it moves, grudgingly
@@ -256,6 +252,10 @@
       const stainless = K.skin("steel", 0xb5bbc1, 0.35), black = K.skin("steel", 0x1c1e22, 0.7);
       const faceMat = phoneFace();
       const fz = z + 0.18;                                   // the wall face
+      /* the handset comes off its hook (systems/prisonlife.js puts it to a
+         man's ear): its own mesh a phone, the grip at the origin */
+      const hs = [new THREE.CylinderGeometry(0.019, 0.019, 0.2, 8), new THREE.CylinderGeometry(0.034, 0.038, 0.045, 12).rotateX(Math.PI / 2).translate(0, 0.102, 0.014), new THREE.CylinderGeometry(0.034, 0.038, 0.045, 12).rotateX(Math.PI / 2).translate(0, -0.102, 0.014)];
+      CBZ.prisonPhones = [];
       for (let i = -1; i <= 1; i++) {
         const px = x + i * 1.15;
         K.stat(new THREE.BoxGeometry(0.34, 0.52, 0.1), stainless, px, 1.38, fz + 0.05, {});
@@ -264,9 +264,9 @@
         // handset on the hook on its left flank: earpiece, grip, mouthpiece
         const hx = px - 0.21;
         K.stat(new THREE.BoxGeometry(0.06, 0.08, 0.04), stainless, hx + 0.02, 1.5, fz + 0.06, { cast: false });   // hook
-        K.stat(new THREE.CylinderGeometry(0.022, 0.022, 0.2, 8), black, hx, 1.4, fz + 0.1, { cast: false });
-        K.stat(new THREE.CylinderGeometry(0.04, 0.036, 0.05, 10), black, hx, 1.52, fz + 0.1, { cast: false });
-        K.stat(new THREE.CylinderGeometry(0.036, 0.04, 0.05, 10), black, hx, 1.28, fz + 0.1, { cast: false });
+        const set = new THREE.Mesh(THREE.BufferGeometryUtils.mergeBufferGeometries(hs.map((g) => g.clone()), false), black);
+        set.position.set(hx, 1.4, fz + 0.1); set.userData.dynamic = true; set.userData.mover = true; ROOT.add(set);
+        CBZ.prisonPhones.push({ i: i + 1, x: px, z: fz + 0.47, hx: hx, hz: fz + 0.1, lean: 0.45, set: set });
         const cord = new THREE.CatmullRomCurve3([
           new THREE.Vector3(hx, 1.25, fz + 0.1), new THREE.Vector3(hx - 0.02, 1.02, fz + 0.14),
           new THREE.Vector3(px - 0.08, 0.98, fz + 0.12), new THREE.Vector3(px - 0.06, 1.13, fz + 0.06),

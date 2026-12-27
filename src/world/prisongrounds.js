@@ -203,7 +203,7 @@
   }
   court(-58.5, -82); court(-58.5, -48);
   // bleachers on the track's west side, facing the infield (world/prisonkit.js)
-  K.bleacher(-107.5, -70, 12); K.bleacher(-107.5, -46, 12);
+  K.bleacher(-107.5, -70, 12, { seats: 7 }); K.bleacher(-107.5, -46, 12, { seats: 7 });
   // the weight pit under a mono-pitch canopy, on a poured pad
   (function weights() {
     const x0 = -66, x1 = -51, z0 = -30, z1 = -16;
@@ -253,6 +253,8 @@
   // picnic tables by the gate: galvanised walk-through tables, bolted down
   function picnic(x, z) {
     K.picnicTable(x, z, 0);
+    // two to a side, facing the table
+    if (CBZ.roomSeatAnchor) for (const s of [-1, 1]) for (const e of [-0.45, 0.45]) CBZ.roomSeatAnchor(x + e, 0, z + s * 0.635, s > 0 ? Math.PI : 0, "bench", null, { cushion: 0.45, floorBelow: 0 });
     CBZ.colliders.push({ minX: x - 0.9, maxX: x + 0.9, minZ: z - 0.95, maxZ: z + 0.95, noBreach: true });
   }
   picnic(-78, -18); picnic(-74, -18); picnic(-70, -18); picnic(-78, -22.5); picnic(-74, -22.5);

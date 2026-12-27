@@ -6241,7 +6241,6 @@
     if (CBZ.cineActive && CBZ.cineActive()) return null;
     if (CBZ.camIntroActive && CBZ.camIntroActive()) return null;
     if (CBZ.spectator && CBZ.spectator.owns && CBZ.spectator.owns()) return null;
-    if (CBZ.simView && CBZ.simView.active) return null;
     if (CBZ.ggMatch && CBZ.ggMatch.lens()) return null;
     if (CBZ.cityChuteState && CBZ.cityChuteState()) return null;
     return handsPick();

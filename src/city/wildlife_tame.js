@@ -3179,7 +3179,7 @@
     if (!(fdt > 0)) fdt = dt || 0.016;
     fdt = Math.max(0.001, Math.min(0.08, fdt));
     const keys = CBZ.keys || {}, cam = CBZ.cam || { yaw: 0 };
-    const blockedInput = !!((CBZ.simView && CBZ.simView.active) || (CBZ.fullMap && CBZ.fullMap.active) ||
+    const blockedInput = !!((CBZ.fullMap && CBZ.fullMap.active) ||
       (CBZ.cineActive && CBZ.cineActive()) || P.stun > 0 || P._cityArrested);
     const sy = Math.sin(cam.yaw || 0), cy = Math.cos(cam.yaw || 0);
     let mx = 0, mz = 0;
@@ -4149,7 +4149,6 @@
     if (!a || !W || !P || a.dead || P.dead || !aquaticMounted(a)) return false;
     if (!CBZ.game || CBZ.game.state !== "playing") return false;
     if (CBZ.cineCam && CBZ.cineCam.active) return false;
-    if (CBZ.simView && CBZ.simView.active) return false;
     if (CBZ.cityCam && CBZ.cityCam.death) return false;
     if (CBZ.surv && (CBZ.surv.deathCam || CBZ.surv.spectating)) return false;
     if (CBZ.fps && CBZ.fps.active) return false;   // first person already rides the body

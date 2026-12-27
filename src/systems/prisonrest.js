@@ -550,6 +550,9 @@
         continue;
       }
 
+      // a letter to finish, his face to wash: bed after (systems/prisoncell.js)
+      if (a._life && a._life.indoors) continue;
+
       if (bedTime) {
         if (a._propSeat) { getUp(a); continue; }
         if (a._propLie || a._propBed) { a.pause = Math.max(a.pause || 0, 2.5); continue; }
@@ -570,6 +573,10 @@
         continue;
       }
 
+      // eating, at the bones, on the phone: systems/prisonlife.js has him, his
+      // stool included
+      if (a._life) continue;
+
       // ---- every other block: nobody stays in bed --------------------------
       // (but one of them will not get up for a klaxon: the officer on the count
       // raps his bars, systems/prisonshift.js)
@@ -580,6 +587,8 @@
       }
       if (id === "wake" || id === "count") { if (a._propSeat) getUp(a); continue; }
 
+      // he has had his: he does not sit back down in front of nothing
+      if (messTime && CBZ.prisonLife && CBZ.prisonLife.ate(a)) { if (a._propSeat) getUp(a); continue; }
       if ((messTime || sitTime) && !a._propSeat && acted < MAX_ACT && !(CBZ.prisonBrain && !CBZ.prisonBrain.mayRest(a))) {
         // A THIRD of the block sits down, not all of it: a room where every
         // single body is seated at once reads as a screenshot. The share is a

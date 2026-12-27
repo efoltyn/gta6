@@ -93,6 +93,13 @@
     roleButtons.forEach((btn) => btn.classList.toggle("active", btn.dataset.role === g.role));
   }
 
+  // whatever the last scene hid is back: you, the inmates, the officers
+  function showCast() {
+    if (CBZ.playerChar && CBZ.playerChar.group) CBZ.playerChar.group.visible = true;
+    for (const n of CBZ.npcs || []) if (n.group && !n._crowd) n.group.visible = !n.escaped;
+    for (const o of CBZ.guards || []) if (o.group) o.group.visible = true;
+  }
+
   /* CHOOSING A GAME ON THE MENU IS A LOOK, NOT A BUILD. A tile used to run the
      whole of setMode: a tap on Prison Escape while Gang City was being built
      behind the menu finished the city first (half a minute on a phone) and
@@ -139,7 +146,7 @@
     // leaving the ARCHIPELAGO takes its islands, sea and crowd down before
     // the next mode stands its own (world/archipelago.js)
     if (!look && prev === "archipelago" && g.mode !== "archipelago" && CBZ.archipelagoExit) { try { CBZ.archipelagoExit(); } catch (e) { console.error("[archipelago exit]", e); } }
-    if (g.mode !== "escape" && CBZ.setSimulationView) CBZ.setSimulationView(false);
+    if (g.mode !== "escape" && !look) showCast();
     // sharksim keeps the island HUD family: body carries BOTH mode-survival
     // (what hud.css keys the island chrome on) and its own mode-sharksim.
     document.body.classList.toggle("mode-survival", CBZ.islandModeOn(g.mode));
@@ -195,7 +202,7 @@
     CBZ.hitstop = 0;
     CBZ.slowmo = 0;
     const mode = g.mode === "survival" ? "survival" : (g.mode === "sharksim" ? "sharksim" : (g.mode === "archipelago" ? "archipelago" : (g.mode === "city" ? "city" : (g.mode === "gungame" ? "gungame" : "escape"))));
-    if (CBZ.setSimulationView) CBZ.setSimulationView(false);
+    showCast();
     if (CBZ.clearGore) CBZ.clearGore();   // wipe blood/gibs from the prior match
     g.detection = 0; g.invuln = 0; g.elapsed = 0;
     document.body.classList.toggle("mode-survival", CBZ.islandModeOn(mode));
@@ -690,7 +697,6 @@
     // Where the camera lands when the reveal ends is the hands' call
     // (systems/fpsmode.js CBZ.viewForHands): armed lands in first person,
     // empty-handed in third, in every mode — nothing to arm here.
-    if (campaignEscapeTP && CBZ.setSimulationView) CBZ.setSimulationView(false);
     let introOpts = cityIntro && CBZ.cityOriginIntroOpts ? CBZ.cityOriginIntroOpts() : undefined;
     if (campaignEscapeTP) introOpts = Object.assign({}, introOpts || {}, { keepThirdPerson: true });
     // A normal CITY sandbox start is already placed and camera-initialized by

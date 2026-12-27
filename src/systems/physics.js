@@ -4129,7 +4129,7 @@
     st.clock += dt;
     if (st.cd > 0) st.cd = Math.max(0, st.cd - dt);
     if (player._swim || player._aircraft) { stanceReset(); return false; }
-    if (c.overlay || c.stunned) {           // map/overview/stun: drop presses, kill a live slide
+    if (c.overlay || c.stunned) {           // map/stun: drop presses, kill a live slide
       st.pressT = -9;
       if (st.slideT >= 0) { st.slideT = -1; st.cd = SLIDE_CD; }
       return false;
@@ -4417,11 +4417,10 @@
     if (keys["s"]) { mx -= fx; mz -= fz; }
     if (keys["d"]) { mx += rx; mz += rz; }
     if (keys["a"]) { mx -= rx; mz -= rz; }
-    const overview = !!(CBZ.simView && CBZ.simView.active);
     const mapOpen = !!(CBZ.fullMap && CBZ.fullMap.active);
     const cine = !!(CBZ.cineActive && CBZ.cineActive());  // scripted scene owns the body
     const chute = CBZ.cityChuteState ? CBZ.cityChuteState() : null;
-    if (overview || mapOpen || cine || chute) { mx = 0; mz = 0; } // WASD belongs to the active overlay/chute instead
+    if (mapOpen || cine || chute) { mx = 0; mz = 0; } // WASD belongs to the active overlay/chute instead
 
     // stunned (baton / taser): no input this frame, gravity still applies
     if (player.stun > 0) { player.stun -= dt; mx = mz = 0; }
@@ -4480,7 +4479,7 @@
     // on Ctrl (or C) instead, which also matches standard PC controls.
     const escape = CBZ.game.mode === "escape";
     const sneakHeld = !!(keys["control"] || keys["c"]);
-    player.crouch = !overview && !mapOpen && escape && !stunned && (sneakHeld || !!player._kneel);   // (_kneel: down to look under something, entities/officerbody.js)
+    player.crouch = !mapOpen && escape && !stunned && (sneakHeld || !!player._kneel);   // (_kneel: down to look under something, entities/officerbody.js)
     // Jail has no stamina drain/regeneration loop, so a zero carried over from
     // city/survival (or written by the hunger system) must never turn Shift
     // back into a 2m/s walk. Stamina remains authoritative in modes that own it.
@@ -4496,7 +4495,7 @@
     if (stanceOn) {
       sliding = updateStance(dt, {
         len, mx, mz, sneakHeld, stunned, staminaReady,
-        overlay: overview || mapOpen || cine || !!chute,   // scripted scenes & chute freeze stance input too
+        overlay: mapOpen || cine || !!chute,   // scripted scenes & chute freeze stance input too
         wound: (player._moveScale != null ? player._moveScale : 1) * (player._rideScale || 1),
       });
       player.crouch = sliding || st.mode !== "stand";
@@ -4511,7 +4510,7 @@
     // A BODY IN YOUR HANDS (systems/handverbs.js loadScale): dragging is a
     // slow walk and never a run; a man over the shoulder is a heavy walk
     const loadScale = CBZ.handVerbs && CBZ.handVerbs.loadScale ? CBZ.handVerbs.loadScale() : 1;
-    player.sprint = !overview && !mapOpen && !stunned && !player.crouch && hitSlow === 1 &&
+    player.sprint = !mapOpen && !stunned && !player.crouch && hitSlow === 1 &&
       !!keys["shift"] && len > 0 && staminaReady && loadScale > 0.5 &&
       !(CBZ.vitals && CBZ.vitals.weak(player) > 0.5) &&          // too much blood gone to run
       !(playerChar.legHurt && playerChar.legHurt.sev > 0.45);    // ..and nobody runs on that leg
@@ -4622,7 +4621,7 @@
     // held key is latched so standing doesn't chain into a jump); jump from a
     // crouch or mid-slide clears the stance and jumps normally.
     // (bent under a ceiling there is no room to straighten the legs: no jump)
-    if (!overview && !mapOpen && !stunned && !chute && keys[" "] && player.grounded && !player._ceilDuck) {
+    if (!mapOpen && !stunned && !chute && keys[" "] && player.grounded && !player._ceilDuck) {
       if (stanceOn && player.prone) {
         if (!st.spaceLatch) { st.spaceLatch = true; st.mode = "stand"; player.prone = false; player.crouch = false; }
       } else if (!stanceOn || !st.spaceLatch) {
@@ -4694,7 +4693,7 @@
     const _pgMountNow = player._mountedAnimal || null;
     if (velX === 0 && velZ === 0 && player.grounded && !player._rideCar && !chute &&
         !keys[" "] && !(_carRide.launchT > 0) && !platDirty && !colDirty && !carStale &&
-        !player._traversal && !player._swim && !overview && !mapOpen && !cine &&
+        !player._traversal && !player._swim && !mapOpen && !cine &&
         colCount === _pgColsLen && platCount === _pgPlatsLen) {
       _pgCanCache = true;
       if (_pgAge < 15 &&
@@ -4866,7 +4865,7 @@
        The move it produces is the ordinary landOnTop mantle, so the surface
        you arrive on is one the collider resolver already understands. */
     if (!chute && !player.grounded && !player._traversal && !player.prone && !mountedAnimal &&
-        !player._swim && !overview && !mapOpen && !cine &&
+        !player._swim && !mapOpen && !cine &&
         (player._noGrabT || 0) <= 0 && len > 0.15) {
       catchLedge(player, playerChar, mx, mz, {
         speed: Math.max(player.speed, moveSpeed),

@@ -874,7 +874,13 @@
   // that no session re-set this pass fades its weights out on the SAME frame,
   // so a released body never shows one raw animChar frame between the two.
   function tick() { frame++; }
+  /* RIDERS: anybody else who poses a body with this layer (the prison's own
+     day, systems/prisonlife.js: a man on a bench press, a server with a ladle)
+     writes in here, after the holds and before the fade, so his pose is this
+     pass's too and is let go of the same way. */
+  const riders = [];
   function fade(dt) {
+    for (let i = 0; i < riders.length; i++) riders[i](dt);
     for (let i = live.length - 1; i >= 0; i--) {
       const ch = live[i], s = ch._vp;
       if (!s) { live.splice(i, 1); continue; }
@@ -892,7 +898,8 @@
   }
 
   CBZ.verbPoses = {
-    POSES, set, write, clear, kill, fade, tick, weight,
+    POSES, set, write, clear, kill, fade, tick, weight, riders,
+    legs, arm, torso, head,
     cuffArms, cuffTarget, cuffLocal, cuffHalfGap, cuffY, backAt, unretract, wristWorld, wristTo, wristLocalY, legSolve, stance, KNEEL,
     CH: { DROP, B_RX, B_RY, B_RZ, B_PY, N_RX, N_RY, N_RZ, NCH }, MOUNT, CARRY,
     liveCount: function () { return live.length; },

@@ -275,10 +275,8 @@
     // compound's own.
     outer: { x0: -1250, x1: 1250, z0: -1250, z1: 1380, gateX: 0 },
     // overall extents used by the actor clamp + minimap (a touch of margin).
-    // They frame the OUTER wire now: the minimap, the full map, the strategic
-    // overview, systems/navigation.js and entities/ambientstate.js's density
-    // grid all read these, so a compound that is three times the size has to
-    // say so here or half of it is off every map in the game.
+    // They frame the OUTER wire: the minimap, the full map and
+    // systems/navigation.js all read these.
     minX: -126, maxX: 126, minZ: -118, maxZ: 131,
   };
 
@@ -339,38 +337,13 @@
   // Total lobby = SURV_BOTS bots + you. 99 → "100 alive" like Fortnite.
   // Lower it (e.g. 49) if the framerate suffers on weaker hardware.
   CBZ.SURV_BOTS = 99;
-  // Prison population tiers. Named inmates always use the full social/combat
-  // brain. JAIL_CROWD adds extra rich rigs; MASS_CROWD adds cheap instanced
-  // ambient agents that still move, separate, and react locally.
-  // MASS_CROWD was 900, which read as a wall-to-wall mosh pit across the yard
-  // zones (the owner's "way too crowded" report). 140 is a packed-but-navigable
-  // yard: roughly 1 body per ~30m² across the ~4600m² of yard zones, layered
-  // on top of the ~54 named/procedural rigs + 11 guards. A tool can pin it by
-  // setting window.CBZ.MASS_CROWD before this file runs.
-  // 140 IS NO LONGER THE ANSWER — IT IS THE FALLBACK. The prison's population
-  // is now derived from what the building can sleep (world/cellblock.js's
-  // prisonBeds -> entities/ambientstate.js), because a typed headcount could
-  // never see that the wing has twenty-five cells. This number is only reached
-  // when there is no wing at all. MASS_CROWD_EXPLICIT records that a HUMAN set
-  // the count before us (a tool presetting window.CBZ.MASS_CROWD), and that always wins over
-  // the derivation, because an owner overruling it is a decision, not a drift.
+  // How many men the prison holds is what it can sleep (world/cellblock.js's
+  // prisonBeds; entities/npc.js for the named cast, entities/ambientstate.js for
+  // Housing Unit B), never a number typed here. A tool that sets JAIL_CROWD or
+  // MASS_CROWD on window.CBZ before this file runs overrules the beds.
   CBZ.JAIL_CROWD_EXPLICIT = typeof CBZ.JAIL_CROWD === "number";
   CBZ.JAIL_CROWD = CBZ.JAIL_CROWD_EXPLICIT ? CBZ.JAIL_CROWD : 14;
   CBZ.MASS_CROWD_EXPLICIT = typeof CBZ.MASS_CROWD === "number";
-  CBZ.MASS_CROWD = CBZ.MASS_CROWD_EXPLICIT ? CBZ.MASS_CROWD : 140;
-  // Production uses compact GPU points. Set window.CBZ.AB_TEST="A" before
-  // load, or press P in overview, only when benchmarking legacy box markers.
-  CBZ.AB_TEST = CBZ.AB_TEST === "A" ? "A" : "B";
-  CBZ.CROWD_RIG_CAP = typeof CBZ.CROWD_RIG_CAP === "number" ? CBZ.CROWD_RIG_CAP : 1600;
-  // Face-rig promotion: how many nearby agents wear a full generated face and
-  // from how far they start "generating" (the closest N within range get a rig
-  // each frame). No numeric default is stamped here any more — the default
-  // budget/range now ride the LIVE quality tier (CBZ.qScale) inside
-  // entities/crowd.js. A pre-load window.CBZ.CROWD_FACE_RIGS / _DIST
-  // override still wins over the tier-scaled default.
-  if (typeof CBZ.CROWD_FACE_RIGS !== "number") CBZ.CROWD_FACE_RIGS = undefined;
-  if (typeof CBZ.CROWD_FACE_DIST !== "number") CBZ.CROWD_FACE_DIST = undefined;
-  CBZ.SIM_OVERVIEW_BUDGET = typeof CBZ.SIM_OVERVIEW_BUDGET === "number" ? CBZ.SIM_OVERVIEW_BUDGET : 12000;
   CBZ.SURV = {
     arena: { cx: 0, cz: 600, radius: 240 }, // far from the prison; own ground+sun (twice the old 120 m island: world/island_plan.js)
     playerHpRegen: 0,        // no passive regen — disasters are deadly

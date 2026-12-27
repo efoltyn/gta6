@@ -350,7 +350,7 @@
 #speech .say.edge{ font-size:clamp(13px, 1.7vh, 17px); }
 /* a voice on the phone: smaller, cooler, by the hand */
 #speech .say.phone{ color:#dff3ff; font-weight:500; font-style:italic; max-width:min(40vw, 260px); }
-body.full-map-open #speech, body.sim-view #speech{ display:none !important; }
+body.full-map-open #speech{ display:none !important; }
 
 /* ---- the settings (src/battle/settingspanel.js) ---- */
 #setp{position:fixed;inset:0;z-index:80;display:none;place-items:center;background:rgba(6,7,9,.72);

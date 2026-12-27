@@ -7,9 +7,9 @@
                the east wall. Either is a body with a place: at home, dragged
                by a man (one end in his fists, the other on the floor behind
                it), stood against the door, or flat on the floor where it fell.
-   TRAYS       the two stacks world/cafeteria.js sets out. They are drawn
-               here, one instanced mesh, so a tray that is taken is gone from
-               the stack, flies as itself, and lies where it stopped.
+   TRAYS       the ones the men eat from (systems/prisonlife.js): one that is
+               taken is gone from the pile, flies as itself, and lies where it
+               stopped until somebody puts it back.
    SHIELDS     the gun room's own riot shield (world/armorykit.js) in the left
                hand of an officer who came for this.
 
@@ -19,7 +19,7 @@
      standFor(P, where)                      where a man stands to lift it / set it
      take(P, n) drag(P, n) send(P, "home"|"slot", i) topple(P) loose(P, k)
      shove(k)                                the pile given ground, 0..1
-     tray.near(x, z, r) take(T, n) tuck(T, n) toss(T, by, x, y, z) put(T) list
+     tray.near(x, z, r) take(T, n) toss(T, by, x, y, z) put(T) loose() home()
      shield(g, on) shielded(g)
    Nothing here decides anything: systems/prisonriot.js does.
 ============================================================ */
@@ -84,14 +84,6 @@
     }
     return merge(parts);
   }
-  function trayGeo() {
-    const W = 0.457, D = 0.356, parts = [], box = (w, h, d, x, y, z, k) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z); parts.push(tint(g, 0xffffff, () => k)); };
-    box(W - 0.02, 0.006, D - 0.02, 0, -0.008, 0, 0.80);
-    for (const e of [-1, 1]) { box(W, 0.022, 0.016, 0, 0.002, e * (D / 2 - 0.008), 1); box(0.016, 0.022, D, e * (W / 2 - 0.008), 0.002, 0, 1); }
-    box(0.012, 0.014, D - 0.04, 0.03, -0.002, 0, 0.92); box(0.19, 0.014, 0.012, 0.13, -0.002, 0.01, 0.92);      // the compartments' walls
-    return merge(parts);
-  }
-
   /* ========================================================= where things go */
   // an upright frame: long axis Y, broad axis X, back Z
   function basis(Y, X, q) { _y.copy(Y).normalize(); _x.copy(X).addScaledVector(_y, -_y.dot(X)).normalize(); _z.crossVectors(_x, _y); _m.makeBasis(_x, _y, _z); return q.setFromRotationMatrix(_m); }
@@ -165,7 +157,6 @@
     };
     for (let i = 0; i < 4; i++) add("mattress", i);
     for (let i = 0; i < 2; i++) add("table", i);
-    buildTrays(root, mat);
     return built;
   }
 
@@ -245,31 +236,28 @@
   function shove(k) { k = Math.max(0, Math.min(1, k)); if (Math.abs(k - pushK) < 1e-4) return; pushK = k; for (const P of pieces) if (P.st === "slot") P.dirty = true; if (!k) for (const P of pieces) P.colK = 0; }
 
   /* ==================================================================== trays */
-  let mesh = null; const trays = [], CAP = 26, free3 = V3();
-  function buildTrays(root) {
-    const S = CBZ.prisonTrayStacks || [];
-    const mat = new THREE.MeshLambertMaterial({ vertexColors: true }); mat._shared = true;
-    mesh = new THREE.InstancedMesh(trayGeo(), mat, CAP); mesh.name = "mess trays"; mesh.frustumCulled = false; mesh.castShadow = true; mesh.receiveShadow = true; mesh.userData.dynamic = true;
-    const c = new THREE.Color();
-    for (const s of S) for (let k = 0; k < s.n && trays.length < CAP; k++) {
-      const T = { i: trays.length, st: "stack", s, k, p: V3(s.x, s.y + 0.008 + k * 0.022, s.z), q: Q4(), v: V3(), spin: 0, by: null, from: null, t: 0 };
-      T.q.setFromAxisAngle(UP, (h01(k, s.z, 0x51e) - 0.5) * 0.08); trays.push(T); mesh.setColorAt(T.i, c.setHex(s.color));
-    }
-    mesh.count = trays.length; for (const T of trays) write(T); root.add(mesh);
+  /* The mess's own: systems/prisonlife.js owns them, piles them and draws them.
+     One that is taken up here is lent (`out`: in a hand, in the air) until it
+     lies on the floor or is back on a pile; till then it is where that file has
+     it, and a man at his dinner may have it first ("gone"). */
+  const trays = [], free3 = V3(), bank = () => CBZ.prisonLife && CBZ.prisonLife.trays;
+  class Tray {
+    constructor(t) { this.it = t; this.out = ""; this._p = V3(); this.q = Q4(); this.v = V3(); this.spin = 0; this.t = 0; this.tuck = -1; this.by = this.from = this.hit = null; }
+    get st() { const t = this.it; return this.out || (t.who ? "gone" : t.st === "floor" ? "floor" : "stack"); }
+    get p() { const t = this.it; return this.out ? this._p : this._p.set(t.x, t.y, t.z); }
   }
-  function write(T) { _m.compose(T.p, T.q, _s); mesh.setMatrixAt(T.i, _m); mesh.instanceMatrix.needsUpdate = true; }
-  // the top one of a stack, or any that lies on the floor
+  function write(T) { const K = bank(); if (K) K.at(T.it, T._p, T.q); }
+  // the top one of a pile, one left on a table, or any that lies on the floor
   function nearTray(x, z, r, floor) {
-    let best = null, bd = r;
-    for (const T of trays) {
-      if (T.by || T.st !== "floor" && (floor || T.st !== "stack")) continue;
-      if (T.st === "stack" && trays.some((o) => o.st === "stack" && o.s === T.s && o.k > T.k)) continue;
-      const d = Math.hypot(T.p.x - x, T.p.z - z); if (d < bd) { bd = d; best = T; }
-    }
-    return best;
+    const K = bank(), t = K && K.near(x, z, r, floor); if (!t) return null;
+    let T = trays.find((o) => o.it === t && !o.out); if (!T) trays.push(T = new Tray(t));
+    return T;
   }
-  function takeTray(T, n) { if (T.by) return false; T.by = n; T.st = "hand"; T.tuck = -1; return true; }
-  function leaveTray(T) { if (T.st !== "hand") return; T.st = "air"; T.from = T.by; T.by = null; T.v.set(0, 0, 0); T.spin = 1; T.t = 0; }
+  function takeTray(T, n) {
+    if (T.out) return false; const t = bank().lend(T.it, n); if (!t) return false;
+    T.it = t; T._p.set(t.x, t.y, t.z); T.q.setFromAxisAngle(UP, t.yaw); T.by = n; T.out = "hand"; T.tuck = -1; return true;
+  }
+  function leaveTray(T) { if (T.out !== "hand") return; T.out = "air"; T.from = T.by; T.by = null; T.v.set(0, 0, 0); T.spin = 1; T.t = 0; }
   function handAt(n, w, out) {
     const ch = n.char, k = ch.sockets && (w === "r" ? ch.sockets.rightHand : ch.sockets.leftHand);
     if (k) { k.updateWorldMatrix(true, false); return k.getWorldPosition(out); }
@@ -282,10 +270,10 @@
     handAt(n, "r", T.p);
     const dx = x - T.p.x, dz = z - T.p.z, d = Math.hypot(dx, dz) || 1, v = speed || 12.5, t = d / v;
     T.v.set(dx / d * v, (y - T.p.y) / t + 0.5 * G * t, dz / d * v); T.v.y = Math.max(-3, Math.min(4.5, T.v.y));
-    T.q.setFromAxisAngle(_z.set(-dz / d, 0, dx / d), 0.16 + rng() * 0.12); T.spin = 17; T.st = "air"; T.from = n; T.by = null; T.t = 0; T.hit = null;
+    T.q.setFromAxisAngle(_z.set(-dz / d, 0, dx / d), 0.16 + rng() * 0.12); T.spin = 17; T.out = "air"; T.from = n; T.by = null; T.t = 0; T.hit = null;
   }
-  // back on a stack: the shortest of the two
-  function putTray(T, S) { let k = 0; for (const o of trays) if (o !== T && o.st === "stack" && o.s === S) k++; T.s = S; T.k = k; T.st = "stack"; T.by = null; T.p.set(S.x, S.y + 0.008 + k * 0.022, S.z); T.q.setFromAxisAngle(UP, (rng() - 0.5) * 0.1); write(T); sound("click", S.x, S.z, 0.5); }
+  // back on the used pile
+  function putTray(T) { T.by = null; T.out = ""; bank().stack(T.it); sound("click", T.it.x, T.it.z, 0.5); }
   let hitFn = null, _ty = 0;
   const tall = (c) => (c.y1 == null || _ty < c.y1) && (c.y0 == null || _ty > c.y0) && !c.off;
   function sound(name, x, z, vol) { if (CBZ.worldSfx) { try { CBZ.worldSfx(name, x, z, { volume: vol == null ? 1 : vol, ref: 9 }); } catch (e) {} } }
@@ -296,9 +284,8 @@
     const dx = x - p.x, dz = z - p.z; return dx * dx + dz * dz < 0.17;
   }
   function moveTrays(dt) {
-    if (!mesh) return;
     for (const T of trays) {
-      if (T.st === "hand") {
+      if (T.out === "hand") {
         const n = T.by;
         if (!n || n.dead || (n.ko || 0) > 0 || !n.group) { leaveTray(T); continue; }
         const yaw = n.group.rotation.y, g = n.group.position, lead = n.char.parts && n.char.parts.la && n.char.parts.la.position.x >= 0 ? 1 : -1;
@@ -312,7 +299,7 @@
         }
         write(T); continue;
       }
-      if (T.st !== "air") continue;
+      if (T.out !== "air") continue;
       T.t += dt;
       const x0 = T.p.x, z0 = T.p.z; T.v.y -= G * (T.spin > 6 ? 1 : 1.6) * dt;
       let x = x0 + T.v.x * dt, z = z0 + T.v.z * dt, y = T.p.y + T.v.y * dt;
@@ -340,7 +327,7 @@
         const f = Math.max(0, 1 - 4.5 * dt); T.v.x *= f; T.v.z *= f; T.spin *= f;
         // it comes down flat
         free3.set(0, 1, 0).applyQuaternion(T.q); _q2.setFromUnitVectors(free3, _z.set(0, free3.y < 0 ? -1 : 1, 0)); _q2.multiply(T.q); T.q.slerp(_q2, Math.min(1, 14 * dt));
-        if (Math.hypot(T.v.x, T.v.z) < 0.12 && !T.v.y) { T.q.copy(_q2); T.st = "floor"; T.at = now(); T.from = null; }
+        if (Math.hypot(T.v.x, T.v.z) < 0.12 && !T.v.y) { T._p.set(x, y, z); T.q.copy(_q2); write(T); T.out = ""; T.from = null; _z.set(1, 0, 0).applyQuaternion(T.q); bank().lie(T.it, Math.atan2(-_z.z, _z.x)); continue; }
       }
       T.p.set(x, y, z);
       if (T.spin > 0.1) T.q.multiply(_q.setFromAxisAngle(UP, T.spin * dt));
@@ -382,20 +369,20 @@
   function reset() {
     shove(0);
     for (const P of pieces) { if (P.by) letGo(P); P.a = null; P.st = "home"; homeOf(P, { p: P.m.position, q: P.m.quaternion }); solid(P, true); }
-    if (mesh) { let i = 0; for (const s of CBZ.prisonTrayStacks || []) for (let k = 0; k < s.n && i < trays.length; k++, i++) { const T = trays[i]; T.s = s; T.k = k; T.st = "stack"; T.by = T.from = T.hit = null; T.p.set(s.x, s.y + 0.008 + k * 0.022, s.z); T.q.setFromAxisAngle(UP, (h01(k, s.z, 0x51e) - 0.5) * 0.08); write(T); } }
+    trays.length = 0;                                                    // (the piles are laid again by the file that has them)
     for (const g of Array.from(held)) shield(g, false);
   }
   DUTY.onReset(reset);
   // (the jail is taken down: core/prisonlazy.js)
-  if (CBZ.onPrisonDown) CBZ.onPrisonDown(function () { for (const P of pieces) solid(P, false); for (const g of Array.from(held)) shield(g, false); pieces.length = 0; trays.length = 0; mesh = null; built = null; pushK = 0; });
+  if (CBZ.onPrisonDown) CBZ.onPrisonDown(function () { for (const P of pieces) solid(P, false); for (const g of Array.from(held)) shield(g, false); pieces.length = 0; trays.length = 0; built = null; pushK = 0; });
 
   CBZ.riotKit = {
     IN, DOOR, FY,
-    ready() { return !!built; }, pieces, trays, standFor, take, send, drop, shove, shield, handAt,
+    ready() { return !!built; }, pieces, standFor, take, send, drop, shove, shield, handAt,
     get push() { return pushK; },
     topple(P) { if (P.st === "slot" || P.st === "drag") { if (P.by) letGo(P); solid(P, false); send(P, "floor"); } },
     slots() { let k = 0; for (const P of pieces) if (P.st === "slot") k++; return k; },
-    tray: { near: nearTray, take: takeTray, leave: leaveTray, toss, put: putTray, loose() { let k = 0; for (const T of trays) if (T.st === "floor") k++; return k; } },
+    tray: { near: nearTray, take: takeTray, leave: leaveTray, toss, put: putTray, loose() { const K = bank(); return K ? K.loose() : 0; }, home() { const K = bank(); return K && K.used; } },
     onTrayHit(f) { hitFn = f; },
     shielded(g, dir) { const S = g && g._rshield; if (!S || S.up < 0.5) return false; const yaw = g.group.rotation.y; return -(dir.x * Math.sin(yaw) + dir.z * Math.cos(yaw)) > 0.35; },
   };

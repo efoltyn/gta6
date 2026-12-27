@@ -1171,6 +1171,28 @@
     }
     return NET_CORD;
   }
+  /* THE LOADED BAR: shaft, sleeves, collars, two plates a side. Two meshes,
+     the iron and the steel, that somebody is going to lift (systems/
+     prisonsport.js), so nothing may bake or freeze them. */
+  const BAR = {};
+  function barbell(x, y, z) {
+    if (!BAR.plates) {
+      const steel = [], iron = [], cyl = (list, r, len, cx, seg) => list.push(new THREE.CylinderGeometry(r, r, len, seg || 12).rotateZ(Math.PI / 2).translate(cx, 0, 0));
+      cyl(steel, 0.014, 1.31, 0);
+      for (const s of [-1, 1]) {
+        cyl(steel, 0.032, 0.03, s * 0.67);               // the inner collar
+        cyl(steel, 0.025, 0.41, s * 0.89);               // the sleeve
+        cyl(steel, 0.04, 0.03, s * 0.81);                // spring collar
+        cyl(iron, 0.225, 0.045, s * 0.715, 26);          // two 20 kg plates
+        cyl(iron, 0.225, 0.045, s * 0.765, 26);
+        cyl(iron, 0.085, 0.052, s * 0.767, 16);          // the hub, proud of the face
+      }
+      BAR.steel = THREE.BufferGeometryUtils.mergeGeometries(steel); BAR.plates = THREE.BufferGeometryUtils.mergeGeometries(iron);
+    }
+    const mk = (g, m) => { const me = new THREE.Mesh(g, m); me.position.set(x, y, z); me.castShadow = me.receiveShadow = true; me.userData.dynamic = me.userData.mover = true; root().add(me); return me; };
+    return [mk(BAR.plates, skin("steel", 0x1c1e22, 0.7)), mk(BAR.steel, skin("galv", 0xb4bcc4))];
+  }
+
   function hoop(px, pz, fx, fz, o) {
     o = o || {};
     const ry = Math.atan2(fx, fz);                // local +z = into the court
@@ -1215,13 +1237,16 @@
     rbox(px, pz, ry, 0, rimY - 0.005, boardZ + 0.09, 0.14, 0.02, 0.15, orange, { cast: false });
     rtube(px, pz, ry, [0, rimY - 0.14, boardZ + 0.03], [0, rimY - 0.01, boardZ + 0.16], 0.012, orange, { cast: false });
     stat(new THREE.TorusGeometry(0.2335, 0.009, 6, 28), orange, px + rz * sn, rimY, pz + rz * c, { rx: Math.PI / 2, cast: false });
-    // the net
-    for (const pts of netStrands()) {
-      const tg = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 6, 0.005, 3, false);
-      stat(tg, cord, px + rz * sn, rimY - 0.01, pz + rz * c, { cast: false });
-    }
-    stat(new THREE.TorusGeometry(0.13, 0.006, 4, 16), cord, px + rz * sn, rimY - 0.43, pz + rz * c, { rx: Math.PI / 2, cast: false });
-    return { x: px, z: pz };
+    // the net: one piece hung from the ring, so it can kick when a ball drops
+    // through it (o.live: the court somebody plays on)
+    const hx = px + rz * sn, hz = pz + rz * c, cords = netStrands().map((pts) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 6, 0.005, 3, false));
+    cords.push(new THREE.TorusGeometry(0.13, 0.006, 4, 16).rotateX(Math.PI / 2).translate(0, -0.42, 0));
+    let net = null;
+    if (o.live) {
+      net = new THREE.Mesh(THREE.BufferGeometryUtils.mergeGeometries(cords), cord);
+      net.position.set(hx, rimY - 0.01, hz); net.receiveShadow = true; net.userData.dynamic = net.userData.mover = true; root().add(net);
+    } else for (const g of cords) stat(g, cord, hx, rimY - 0.01, hz, { cast: false });
+    return { x: hx, y: rimY, z: hz, board: { x: px + sn * (boardZ + 0.0175), z: pz + c * (boardZ + 0.0175) }, net: net };
   }
 
   /* THE CANOPY. A mono-pitch steel shed roof on square posts: eave beams
@@ -1735,7 +1760,7 @@
 
   CBZ.prisonKit = {
     skin, skinBox, worldUV, stat, octRing, post, coilRun, fence, fenceRuns, floodMast, ground, paint, program, sign: signPlate, toneUp,
-    tube, rbox, rtube, picnicTable, hoop, canopy, drum, pallet,
+    tube, rbox, rtube, picnicTable, hoop, barbell, canopy, drum, pallet,
     courtHalf, bleacher, profileGeo, vehicle, dumpster, workbench, combi,
     TOWER_DECK, TILE,
     // roombuild.js's roomShell skins its walls with this when a caller does not

@@ -236,6 +236,7 @@
   function furnitureHeld(a) {
     if (CBZ.CONFIG && CBZ.CONFIG.SIT_PHYS_V1 === false) return false;
     return !!(a._propSeat || a._propBed || a._propLie
+      || a._lifeHold                                            // under a bar, on a bench (systems/prisonlife.js)
       || (a.char && (a.char.sitting || a.char.lying))
       || (CBZ.propArcActive && CBZ.propArcActive(a)));
   }

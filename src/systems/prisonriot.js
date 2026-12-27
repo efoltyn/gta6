@@ -709,7 +709,7 @@
     if (trays && !(CBZ.npcs || []).some((n) => DUTY.of(n, "tidy"))) tidy(c);
   }
   function tidy(n) {
-    const hold = [], S = (CBZ.prisonTrayStacks || [])[1] || (CBZ.prisonTrayStacks || [])[0]; if (!S) return;
+    const hold = [], S = KIT.tray.home(); if (!S) return;
     DUTY.give(n, { kind: "tidy", end() { for (const t of hold) KIT.tray.leave(t); }, think(m, dt, D) {
       if (R || D.t > 120) return null; const p = pos(m), T = D.T && D.T.st === "floor" && !D.T.by ? D.T : (D.T = hold.length < 5 ? KIT.tray.near(p.x, p.z, 40, true) : null); void T;
       if (D.T) {
@@ -719,7 +719,7 @@
       }
       if (!hold.length) return null;
       const v = DUTY.go(m, S.x, S.z - 0.85, 0.8, 0.4); if (v > 0) return v;
-      if (now() < (D.p || 0)) return DUTY.hold(m, S.x, S.z); D.p = now() + 0.45; DUTY.pose(m, "tend"); KIT.tray.put(hold.pop(), S); return DUTY.hold(m, S.x, S.z);
+      if (now() < (D.p || 0)) return DUTY.hold(m, S.x, S.z); D.p = now() + 0.45; DUTY.pose(m, "tend"); KIT.tray.put(hold.pop()); return DUTY.hold(m, S.x, S.z);
     } });
   }
 
