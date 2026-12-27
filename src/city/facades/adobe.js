@@ -162,8 +162,8 @@
         }
         H.fb(df, t0 - 0.1, t1 + 0.1, beamB, beamB + 0.26, dep - 0.36, dep - 0.08, VIGA);
         for (let t = t0; t <= t1 + 0.01; t += 0.6) { if (H.free) H.tubeF(df, [t, beamB + 0.34, 0], [t, beamB + 0.34, dep + 0.28 + 0.08 * H.hash(0xad90 + Math.round(t * 5))], 0.08, VIGA, 7, 1.35); else H.fb(df, t - 0.08, t + 0.08, beamB + 0.26, beamB + 0.42, -0.05, dep + 0.3, VIGA); }
-        H.fb(df, t0 - 0.15, t1 + 0.15, beamB + 0.42, beamB + 0.6, -0.05, dep + 0.12, earth);
-        H.fb(df, t0 - 0.15, t1 + 0.15, beamB + 0.6, beamB + 0.82, dep - 0.08, dep + 0.12, earthL);
+        H.clad(df, t0 - 0.15, t1 + 0.15, beamB + 0.42, beamB + (H.free ? 0.78 : 0.6), -0.05, dep + 0.12, "adobe", earth);
+        if (!H.free) H.fb(df, t0 - 0.15, t1 + 0.15, beamB + 0.6, beamB + 0.82, dep - 0.08, dep + 0.12, earthL);
       }
 
       // ---- A KIVA LADDER to the roof, and a box chimney ---------------------------------------------

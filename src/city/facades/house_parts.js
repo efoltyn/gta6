@@ -254,7 +254,8 @@
     H.free = !!(ctx.late && ctx.part && ctx.crown && SK && !ctx.grid);
     const mesh = H.mesh = H.free ? Mesh3() : null;
     // how this house is kept: 0 painted last spring .. 3 let go
-    H.wear = (function (h) { return h < 0.34 ? 0 : h < 0.70 ? 1 : h < 0.90 ? 2 : 3; })(H.hash(0x3ea7));
+    // (a big house has a gardener and a man for the roof)
+    H.wear = (function (h) { return h < 0.34 ? 0 : h < 0.70 ? 1 : h < 0.90 ? 2 : 3; })(H.hash(0x3ea7) * (H.W * H.D > 240 ? 0.7 : 1));
     const covers = [], last = [];
     H.late = function (fn) { if (H.free) last.push(fn); };
 
@@ -353,6 +354,16 @@
       const n0 = f.out * (f.halfN + o0), n1 = f.out * (f.halfN + o1), back = (f.horiz ? "z" : "x") + (f.out > 0 ? "-" : "+");
       if (f.horiz) mesh.box(t0, t1, y0, y1, Math.min(n0, n1), Math.max(n0, n1), col, back + (skip || ""));
       else mesh.box(Math.min(n0, n1), Math.max(n0, n1), y0, y1, t0, t1, col, back + (skip || ""));
+    };
+    // a block on face f covered like a wall (its front, ends and top; its underside is plain)
+    H.clad = function (f, t0, t1, y0, y1, o0, o1, mat, col) {
+      if (!H.free) { H.fb(f, t0, t1, y0, y1, o0, o1, col); return; }
+      const P = function (t, y, o) { return H.at(f, t, y, o); }, n = H.nrm(f), e = f.horiz ? [1, 0, 0] : [0, 0, 1];
+      H.cover([P(t0, y0, o1), P(t1, y0, o1), P(t1, y1, o1), P(t0, y1, o1)], n, mat, col);
+      H.cover([P(t0, y0, o0), P(t0, y0, o1), P(t0, y1, o1), P(t0, y1, o0)], [-e[0], 0, -e[2]], mat, col);
+      H.cover([P(t1, y0, o0), P(t1, y0, o1), P(t1, y1, o1), P(t1, y1, o0)], e, mat, col);
+      H.cover([P(t0, y1, o0), P(t1, y1, o0), P(t1, y1, o1), P(t0, y1, o1)], [0, 1, 0], mat, col);
+      mesh.poly([P(t0, y0, o0), P(t1, y0, o0), P(t1, y0, o1), P(t0, y0, o1)], [0, -1, 0], col, 0.7);
     };
     H.tubeF = function (f, a, b, r, col, seg, cap) { if (H.free) mesh.tube(H.at(f, a[0], a[1], a[2]), H.at(f, b[0], b[1], b[2]), r, r, col, seg || 6, cap); };
     // a walk surface in face terms

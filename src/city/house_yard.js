@@ -1089,7 +1089,8 @@
       for (const e of [[-halfT * 0.55, halfT * 0.7], [halfT * 0.5, halfT * 0.6]]) {
         if (Math.abs(e[0] - dC) < driveHalf + 0.8 || Math.abs(e[0] - doorT) < 1.0) continue;
         for (let i = 0; i < 4; i++) {
-          const v = h01(p.cx + i, p.cz + e[0], 0x803), q = W(e[0] + (v - 0.5) * e[1], fa - 0.25 - 0.3 * h01(p.cx, p.cz + i, 0x804));
+          const v = h01(p.cx + i, p.cz + e[0], 0x803), t = e[0] + (v - 0.5) * e[1], q = W(t, fa - 0.25 - 0.3 * h01(p.cx, p.cz + i, 0x804));
+          if (Math.abs(t - dC) < driveHalf + 0.45 || Math.abs(t - doorT) < 1.05) continue;
           bush(q[0], q[1], 0.16 + 0.2 * v, 0.25 + 0.35 * v, v < 0.7 ? "spike" : "loose", 0x805, 0);
         }
       }

@@ -4,7 +4,7 @@
 
    lab.html?kit=houses&style=ranch,adobe,trailer&tier=mid&storeys=1&seed=0
      style    one a lot, left to right (a town's own order of picking is by wealth)
-     tier     poor | mid | rich, one or one a lot: the lot's size and its yard
+     tier     shack | poor | mid | rich, one or one a lot: the lot's size and its yard
               ("metrohouse:wood|brick|stucco": a metro suburb's, from its own spec, with no yard)
      storeys  one or one a lot
      seed     moves the row to other ground, so every hash of place deals again
@@ -36,13 +36,13 @@ CBZ.lab.kit("houses", {
     grass.position.set(0, S.kit.profile.yLot + 0.004, 0); grass.receiveShadow = true; W.scene.add(grass);
     // the hashes are of the place: a row somewhere else is another row, so the ground is told a lie and the root is moved back
     for (let i = 0; i < n; i++) {
-      const st = Math.max(1, +of(P.storeys, i) || 1), tier = of(P.tier, i), style = styles[i], TR = style === "trailer";
+      const st = Math.max(1, +of(P.storeys, i) || 1), SH = of(P.tier, i) === "shack", tier = SH ? "poor" : of(P.tier, i), style = styles[i], TR = style === "trailer";
       const cx = (i - (n - 1) / 2) * LW, dx = seed * 137, root = new THREE.Group(); W.scene.add(root); root.name = "home-" + i;
       const holder = new THREE.Group(); holder.name = "homeRoot"; root.add(holder);
       const p = HL.plan({ cx: cx + dx, cz: 0, w: LW, d: LD, nx: 0, nz: 1,
-        want: TR ? { w: Math.min(16, LW - 2 * HL.SIDE), d: 8.6 } : { w: Math.min(tier === "poor" ? 10.4 : tier === "rich" ? 13.5 : 12.5, LW - 2 * HL.SIDE), d: Math.min(tier === "poor" ? 9.2 : 11.5, LD * (st >= 2 ? 0.6 : 0.55)) },
-        minW: TR ? 11 : undefined, minD: TR ? 8.4 : st >= 2 ? 9 : 8,
-        garage: !TR && st <= 3 && (tier !== "poor" || CBZ.hash01(cx + dx, 0, 0x9a8) < 0.4), garageW: tier === "rich" ? HL.GARAGE2 : undefined });
+        want: SH ? { w: 6.6, d: 5.6 } : TR ? { w: Math.min(16, LW - 2 * HL.SIDE), d: 8.6 } : { w: Math.min(tier === "poor" ? 10.4 : tier === "rich" ? 13.5 : 12.5, LW - 2 * HL.SIDE), d: Math.min(tier === "poor" ? 9.2 : 11.5, LD * (st >= 2 ? 0.6 : 0.55)) },
+        minW: SH ? 6 : TR ? 11 : undefined, minD: SH ? 5.2 : TR ? 8.4 : st >= 2 ? 9 : 8,
+        garage: !TR && !SH && st <= 3 && (tier !== "poor" || CBZ.hash01(cx + dx, 0, 0x9a8) < 0.4), garageW: tier === "rich" ? HL.GARAGE2 : undefined });
       if (/^metrohouse/.test(style)) { this.metro(holder, rows, cx + dx, st, tier, style.split(":")[1] || "wood", i); root.position.x = -dx; continue; }
       const b = CBZ.cityMakeBuilding(holder, p.x, p.z, p.w, p.d, st, 0x8a8f96, 1, { stairs: false, retail: false, storefront: false, showroom: false, fh: TR ? 2.8 : undefined, dress: { style: style },
         backDoor: st >= 2 ? { t: p.w * 0.22 } : undefined });

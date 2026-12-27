@@ -70,7 +70,7 @@
     "    if ( id > 3.5 && id < 4.5 ) { k += near * 0.30 * ( hsk1( floor( p * 420.0 ) ) - 0.5 ) - 0.16 * step( 0.62, h2 ) * hskL( p.y + 0.05, e, 0.05, s ); }",
     "    else k += near * 0.12 * ( hskN( vec2( p.x * 220.0, p.y * 9.0 ) ) - 0.5 );",
     "    if ( id > 4.5 ) col = mix( col, col.bgr, 0.22 * ( h2 - 0.35 ) );",
-    "    float moss = max( wear - 1.0, 0.0 ) * 0.17 * smoothstep( 0.60, 0.82, hskN( p * vec2( 1.7, 0.8 ) ) * 0.6 + hskN( p * 9.0 ) * 0.4 ); col = mix( col, vec3( 0.29, 0.31, 0.21 ), moss );",
+    "    float moss = max( wear - 1.0, 0.0 ) * 0.10 * smoothstep( 0.60, 0.82, hskN( p * vec2( 1.7, 0.8 ) ) * 0.6 + hskN( p * 9.0 ) * 0.4 ); col = mix( col, vec3( 0.29, 0.31, 0.21 ), moss );",
     "    k -= wear * 0.05 * smoothstep( 0.42, 0.9, hskN( p * vec2( 2.4, 0.22 ) ) ); }",
     "  else if ( id < 6.5 ) {",                                                     // CLAY TILE: rolls and pans
     "    float x = p.x / 0.21, c = floor( x ), f = x - c, r = floor( p.y / 0.36 ), h = hskC( vec2( c, r ), 0.2, s ), a = 1.0 - smoothstep( 0.05, 0.16, s ), roll = 0.5 - 0.5 * cos( 6.2832 * f );",
@@ -156,7 +156,7 @@
       sh.fragmentShader = sh.fragmentShader.replace("void main() {", GLSL + "\nvoid main() {")
         .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n\thouseSkin( diffuseColor.rgb, normal );");
     };
-    m.customProgramCacheKey = function () { return "house-skin-3"; };
+    m.customProgramCacheKey = function () { return "house-skin-4"; };
     return (MATERIAL = CBZ.softEdge ? (CBZ.softEdge(m), m) : m);
   }
 
