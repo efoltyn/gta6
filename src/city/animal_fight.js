@@ -500,11 +500,11 @@
   // ================================================================ ONE STEP
   function step(a, dt) {
     const S = a._af; if (!S) return false; const A = info(a), f = S.foe;
-    if (!A || !FREE(a) || !f || !f.group || !f.group.parent) { release(a); return false; }
+    if (!A || !FREE(a) || !f || !f.group || !f.group.parent || !info(f)) { release(a); return false; }      // (put away far off, he has a place in the world and no body)
     if (a.state !== "fight" && a.state !== "charge") a.state = "fight"; dt = min(dt, .1);
     if (f.dead) { // it is over: what eats it eats, the others stand a moment
       if (S.role === "hunt" || S.why === "prey") { a._afp = null; a._af = null; a._afHold = null; a._prey = f; a.state = "wander"; const i = ON.indexOf(a); if (i >= 0) ON.splice(i, 1); return false; }
-      let next = null; for (const o of ON) if (o !== a && o._af && o._af.foe === a && !o.dead) next = o; if (next) S.foe = next; else { release(a, true); return false; } }
+      let next = null; for (const o of ON) if (o !== a && o._af && o._af.foe === a && !o.dead && info(o)) next = o; if (next) S.foe = next; else { release(a, true); return false; } }
     const P = a._afp; P.look = null; P.alert = P.angry = P.fear = P.threat = P.low = P.gape = P.lunge = P.lowBite = P.high = P.rear = P.paw = P.pawT = P.gore = P.toss = P.kick = P.bow = P.crouch = P.hold = P.sniff = P.happy = P.stiff = P.pant = P.shakeY = P.tuck = P.bound = 0; P.mouthTo = P.swat = null; P.shake = P.bark = P.snap = P.quick = false; P.posture = null; P.fl = max(0, (P.fl || 0) - dt * 4);
     S.t += dt; if (A.gait === "canid" && a.species) a.companionBusy = true;
     if (S.act === "down") { down(a, S, dt, P); return true; }
