@@ -1385,10 +1385,13 @@
   }, 90);
 
   CBZ.dressCasino = dressCasino;
-  // the count room's partition, for the fit-out that papers it (city/fitout_work.js): laid out now if nobody has come this near yet
+  // the count room's partition, for the fit-out that papers it (city/fitout_work.js). A phone's floor waits in PENDING_LAY
+  // until he is near, and the walls can be finished before that: then it is laid out here.
   CBZ.casinoBoh = function (group) {
-    const lot = LOTS.find(function (l) { return l && l.building && l.building.group === group; }); if (!lot || isCasinoDown(lot)) return null;
-    if (!lot._casinoLay) runLayout(lot); return (lot._casinoLay && lot._casinoLay.boh) || null;
+    const mine = function (l) { return !!(l && l.building && l.building.group === group); };
+    let lot = LOTS.find(mine);
+    if (!lot && (lot = PENDING_LAY.find(mine)) && !isCasinoDown(lot)) { runLayout(lot); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
+    return (lot && !isCasinoDown(lot) && lot._casinoLay && lot._casinoLay.boh) || null;
   };
   /* A TOWN CASINO WHOSE SHELL LANDS AFTER THE PASS. A town is built when you
      come near it, long after the order-90 pass, and a parcel already in sight

@@ -3,6 +3,7 @@
 // does it cost in triangles and draws, is the walk from the street door to the till clear.
 //   node tools/room-dry-run.mjs                     every trade at 16x14, the civic halls at 26x24
 //   node tools/room-dry-run.mjs gym:IRON:20x18 "food:DOCKSIDE CHOWDER:16x14:1"
+//   ... --phone                                   as a phone builds it
 //   ... --shot DIR                                a rough PNG of each from inside the door, a front corner and the counter
 //                                                 (tools/room-raster.mjs: flat texture, baked light; the real look is tools/lab/run.mjs --kit shoproom)
 import { readFileSync } from "node:fs";
@@ -23,6 +24,7 @@ const run = (f) => { try { vm.runInContext(read(f), C, { filename: f }); } catch
 ["src/vendor/three.r187.js", "src/config.js", "src/core/seed.js", "src/core/microboot.js"].forEach(run);
 vm.runInContext(`(function(){ const T = THREE; CBZ.scene = new T.Scene(); CBZ.camera = new T.PerspectiveCamera(60, 1.7, 0.1, 800); CBZ.renderer = { shadowMap: {}, capabilities: { maxTextureSize: 4096, getMaxAnisotropy: function () { return 4; } }, info: { render: {}, memory: {} }, domElement: document.createElement("canvas"), getPixelRatio: function () { return 1; } };
   CBZ.canvas = CBZ.renderer.domElement; CBZ.lab = CBZ.lab || {}; CBZ.lab.params = {}; CBZ.lab.seed = 1; })()`, C);
+if (process.argv.includes("--phone")) vm.runInContext(`for (const [k, v] of [["isMobileDevice", true], ["deviceClass", "phone"]]) Object.defineProperty(CBZ, k, { get: () => v, set() {}, configurable: true });`, C);
 ["src/lab/closure.js", "src/lab/registry.js", "src/lab/kits/shoproom.js"].forEach(run);
 const L = C.CBZ.lab, need = L.entriesFor("shoproom", {}), closure = createRequire(import.meta.url)(ROOT + "src/lab/closure.js");
 const res = closure.resolve(JSON.parse(read("src/lab/deps.json")), { files: need.files.concat(["src/systems/pushables.js", "src/city/fitout_rooms.js"]), symbols: need.symbols, provided: ["scene", "camera", "renderer", "canvas", "lab"].concat(L.MICRO_PROVIDES || []), depth: need.depth, skip: need.skip });
@@ -31,7 +33,7 @@ Array.from(new Set(res.files.concat(["src/systems/pushables.js", "src/city/fitou
 const boot = Date.now() - t0;
 const ALL = "food:SUNSET DINER;food:DOCKSIDE CHOWDER::1;food:LUCKY NOODLE HOUSE;food:MARIO PIZZA;food:TACO LOCO;food:CORNER CAFE;food:LE PETIT BISTRO;food:GELATO ROMA;food:THE BAKERY;food:DELI;food:PRIME BUTCHER;food:FISH MARKET;store:CORNER STORE;store:LIQUOR;store:SECOND STORY BOOKS;store:GENERAL STORE;hardware:HAMMER AND NAIL HARDWARE;hardware:AUTO PARTS;electronics:CELL PHONES;electronics:ISLAND OPTICS;electronics:CAMERA SHOP;electronics:VOLT ELECTRONICS;bar:THE ANCHOR PUB::1;bar:SILVER SPUR SALOON::1;bar:HARBOR LIGHT::1;bar:SUMMIT LODGE::1;bar:GRANGE HALL::1;barber:FRESH CUTS;pharmacy:CROWNHILL PHARMACY;hospital:CITY HOSPITAL:22x20;gym:IRON TEMPLE:20x18;gas:LAST FUEL::1;security:SHERIFF;eyewear:CLEAR VIEW;clothing:THREADS;guns:AMMO;jewelry:CARAT;pawn:LAST CHANCE PAWN;carlot:PRESTIGE AUTO:24x20;casino:LUCKY 7:26x22;chop:CHOP SHOP:18x16;drugs:THE HOUSE;bank:FIRST NATIONAL:22x20;cityhall:CITY HALL:24x22;courthouse:COURTHOUSE:26x24;postoffice:POST OFFICE:24x22;library:LIBRARY:26x24;firestation:ENGINE CO 7:24x24;dmv:DMV:24x22;federal:FEDERAL BUILDING:26x24;cityannex:CITY ANNEX:24x22;transit:TERMINAL:26x22;raceway:RACEWAY:26x22;lodging:HARBOR INN:18x16;realtor:REALTY:16x14";
 const si = process.argv.indexOf("--shot"), DIR = si > 0 ? process.argv[si + 1] : null;
-const args = process.argv.slice(2).filter((a, i) => a !== "-v" && (si < 0 || (i + 2 !== si && i + 2 !== si + 1))), rooms = (args.length ? args.join(";") : ALL).split(";");
+const args = process.argv.slice(2).filter((a, i) => a !== "-v" && a !== "--phone" && (si < 0 || (i + 2 !== si && i + 2 !== si + 1))), rooms = (args.length ? args.join(";") : ALL).split(";");
 let bad = 0;
 for (const r of rooms) {
   const w = { scene: C.CBZ.scene, _room: null }, n0 = errs.length, t = Date.now(); let p;
