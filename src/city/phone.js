@@ -1000,78 +1000,17 @@
     }
     ctx.restore();
   }
-  // Photograph only the parcel's own shell. No world streaming, teleport or
-  // scene reparenting. Cache by live group so a rebuilt home gets a new image.
-  const portraits = new Map(), asked = new Map();
-  let againT = 0;
-  function again() { if (!againT) againT = setTimeout(function () { againT = 0; ST.dirty = true; }, 150); }
+  // A listing's picture is the place's own photograph (city/homephoto.js): the filed one's url, or the one just taken.
   function propertyPhoto(item) {
-    // A device losing its GL context should still allow access to the deed.
-    try { return renderProperty(item); }
-    catch (err) { return null; }
+    const lot = item.rec && item.rec.lot, HP = CBZ.homePhoto;
+    if (!lot || !HP) return item.photo;
+    if (!lot.building || item.cleared) return HP.file(lot) || item.photo;
+    const url = HP.file(lot); if (url) return url;
+    const got = HP.held(lot); if (got) return got;
+    if (!shooting.has(lot)) { shooting.add(lot); HP.get(lot, function (img) { if (img) shooting.delete(lot); ST.dirty = true; }); }   // (one that cannot be taken is not asked for again)
+    return null;
   }
-  function renderProperty(item) {
-    const lot=item.rec && item.rec.lot, b=lot && lot.building;
-    if (!b || item.cleared || (item.badge !== "HOME" && !lot.outskirtsId)) return item.photo;
-    const renderer=CBZ.renderer, key=b.group || lot;
-    if (!renderer || !renderer.readRenderTargetPixels) return null;
-    if (portraits.has(key)) return portraits.get(key);
-    // (a house is made of what nothing else is drawn with into a picture: linked in the draw it stood 275 ms, looks/tour/links.txt.
-    // It is asked for, and the deed shows its house when the card has it)
-    const wait=asked.get(key); if (wait && !wait()) { again(); return null; }
-    let model=null;
-    if (lot.metroHome && CBZ.metroFabric?.housePortrait) {
-      const m=(CBZ.metroCities || []).concat(CBZ.metroCountryside || []).find(m=>m.id===lot.metro);
-      if (m) model=CBZ.metroFabric.housePortrait(m.plan,lot.metroIndex);
-    }
-    if (!lot.metroHome && !b.group && CBZ.cityParcelPortrait) model=CBZ.cityParcelPortrait(lot);
-    const root=model || b.group;
-    if (!root || !(b.w>0 && b.d>0)) return null;
-    const W=384,H=240, target=new THREE.WebGLRenderTarget(W,H);
-    const old=renderer.getRenderTarget(), visible=root.visible, auto=renderer.autoClear;
-    const scene=new THREE.Scene();
-    let canvas=null;
-    try {
-      target.texture.colorSpace=THREE.SRGBColorSpace;
-      scene.background=new THREE.Color(0xa8d5ef);
-      scene.add(new THREE.HemisphereLight(0xffffff,0xffe3cb,1.8));
-      const sun=new THREE.DirectionalLight(0xfff4df,2);
-      const door=b.door || {}, sign=lot.metroHome ? 1 : -1;
-      const nx=sign*(door.nx || 0), nz=sign*(door.nz || (nx ? 0 : -1));
-      sun.position.set(nx+nz,1.6,nz-nx); scene.add(sun);
-      const x=b.ox ?? b.x ?? lot.cx, z=b.oz ?? b.z ?? lot.cz, h=b.h || (b.storeys || 1)*3.2;
-      const span=Math.max((b.w+b.d*0.38)/1.6,(b.d+b.w*0.38)/1.6,h+Math.max(b.w,b.d)*0.22)*1.32;
-      const cam=new THREE.OrthographicCamera(-span*.8,span*.8,span/2,-span/2,.1,span*10);
-      cam.position.set(x+(nx+nz*.42)*span*3,h*.55+span*.58,z+(nz-nx*.42)*span*3);
-      cam.lookAt(x,h*.55,z); cam.updateMatrixWorld();
-      // City walls and windows can be merged into world-level batches.
-      // Frame the lot in place and clip the view just outside its footprint.
-      if (model) scene.add(model);
-      else {
-        const distance=cam.position.distanceTo(new THREE.Vector3(x,h*.55,z));
-        const depth=(Math.abs(nx)*b.w+Math.abs(nz)*b.d)*.52+
-          (Math.abs(nx)*b.d+Math.abs(nz)*b.w)*.21+h*.12+2;
-        cam.near=Math.max(.1,distance-depth); cam.far=distance+depth;
-        cam.updateProjectionMatrix();
-      }
-      root.visible=true;
-      if (model && !wait && CBZ.shaderAskScene) { asked.set(key,CBZ.shaderAskScene(scene,cam,target)); again(); return null; }
-      asked.delete(key);
-      renderer.autoClear=true; renderer.setRenderTarget(target); renderer.render(model ? scene : CBZ.scene,cam);
-      const pixels=new Uint8Array(W*H*4);
-      renderer.readRenderTargetPixels(target,0,0,W,H,pixels);
-      canvas=document.createElement("canvas"); canvas.width=W; canvas.height=H;
-      const c=canvas.getContext("2d"), img=c.createImageData(W,H);
-      for (let j=0;j<H;j++) img.data.set(pixels.subarray(j*W*4,(j+1)*W*4),(H-1-j)*W*4);
-      c.putImageData(img,0,0);
-      if (portraits.size>=12) portraits.delete(portraits.keys().next().value);
-      portraits.set(key,canvas);
-    } finally {
-      root.visible=visible; renderer.autoClear=auto; renderer.setRenderTarget(old); target.dispose();
-      if (model) model.traverse(o=>{ if (o.geometry) o.geometry.dispose(); });
-    }
-    return canvas;
-  }
+  const shooting = new Set();
   function drawThumbBox(x, y, w, h, r, url, fallbackUrl, b, isHero) {
     ctx.save();
     rr(x, y, w, h, r);
@@ -1086,7 +1025,7 @@
     }
     ctx.fillRect(x, y, w, h);
 
-    let entry = url && url.getContext ? { state: "ok", img: url } : url ? requestThumb(url, fallbackUrl) : null;
+    let entry = url && (url.getContext || url.naturalWidth) ? { state: "ok", img: url } : url ? requestThumb(url, fallbackUrl) : null;
     if ((!entry || (entry.state !== "ok" && entry.state !== "loading")) && fallbackUrl && fallbackUrl !== url) {
       entry = requestThumb(fallbackUrl);
     }
@@ -1287,6 +1226,12 @@
       [ST.sSel, ST.sPicker, ST.sReturn, ST.scroll.stocks, ST.sFilter, ST.sIndustry, ST.tradeQty, ST.toast] = back;
       return false;
     }
+    return true;
+  };
+  // straight to one listing (the agent's cards, city/realtor_office.js): an id as zillowGet takes it
+  CBZ.cityOpenListing = function (id) {
+    if (!open("zillow")) return false;
+    ST.zSel = id; ST.scroll.zillow = 0; ST.dirty = true;
     return true;
   };
   // Restrict painting and hit tests to rows actually on the glass. Private
@@ -1519,8 +1464,10 @@
     }));
   }
 
+  let photoBook = false;
   function drawZillow() {
     const Ap = A();
+    if (!photoBook && CBZ.homePhoto) { photoBook = true; CBZ.homePhoto.ask(function () { ST.dirty = true; }); }   // (which places have a filed picture)
     const fmt = (Ap && Ap.fmtMoney) || function (n) { return "$" + Math.round(n || 0); };
     const w = (Ap && Ap.zillowWallet) ? Ap.zillowWallet() : { total: 0, ownedCount: 0, hangarCount: 0, garageCount: 0 };
 
@@ -1563,7 +1510,7 @@
       rows.push(function (y) {
         let h = 14;
         if (!item.owned && item.canBuy) {
-          h += drawActionBtn(y + h, "Buy Cash  " + fmt(item.price), "#1f9d55", "#fff", function () {
+          h += drawActionBtn(y + h, (item.takeOver ? "Take Over  " : "Buy Cash  ") + fmt(item.price), "#1f9d55", "#fff", function () {
             const r = Ap.zillowBuy(item.id);
             showToast(r.msg, r.ok);
           }, true);
