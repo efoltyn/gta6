@@ -419,25 +419,47 @@
       if (!net) { net = []; for (let i = -16; i <= 16; i++) for (let j = 0; j <= 24; j++) net.push(at(i * 0.095, j * 0.011, 0)); }
       let w = 0, z = 0; const b = [[9, 0], [9, 0], [9, 0], [9, 0]]; for (const q of net) { const d = (q[0] - x) * (q[0] - x) + (q[1] - y) * (q[1] - y); if (d < b[3][0]) { b[3] = [d, q[2]]; b.sort((m, n) => m[0] - n[0]); } } for (const [d, v] of b) { const k = 1 / (d + 1e-6); w += k; z += v * k; } return z / w;
     };
+    // (the shirt itself, looked at from straight ahead: where it is at x, y and which way it faces, or null)
+    let laid = null; const lie = (x, y, off) => {
+      const p = C.g.attributes.position.array, n = C.g.attributes.normal.array;
+      if (!laid) { laid = new Map(); const ix = C.g.index.array; for (let t = 0; t < ix.length; t += 3) { const a = ix[t] * 3, b = ix[t + 1] * 3, c = ix[t + 2] * 3; if (n[a + 2] + n[b + 2] + n[c + 2] < 0.15) continue; const y0 = Math.min(p[a + 1], p[b + 1], p[c + 1]), y1 = Math.max(p[a + 1], p[b + 1], p[c + 1]); if (y1 + C.y < S.shoulderY - 0.16) continue; for (let k = Math.floor(y0 * 60); k <= Math.floor(y1 * 60); k++) { const q = laid.get(k); if (q) q.push(a, b, c); else laid.set(k, [a, b, c]); } } }
+      const v = y - C.y, L = laid.get(Math.floor(v * 60)) || []; let best = null;
+      for (let t = 0; t < L.length; t += 3) {
+        const a = L[t], b = L[t + 1], c = L[t + 2], d = (p[b + 1] - p[c + 1]) * (p[a] - p[c]) + (p[c] - p[b]) * (p[a + 1] - p[c + 1]); if (Math.abs(d) < 1e-10) continue;
+        const i = ((p[b + 1] - p[c + 1]) * (x - p[c]) + (p[c] - p[b]) * (v - p[c + 1])) / d, j = ((p[c + 1] - p[a + 1]) * (x - p[c]) + (p[a] - p[c]) * (v - p[c + 1])) / d, k = 1 - i - j; if (i < -1e-3 || j < -1e-3 || k < -1e-3) continue;
+        const z = i * p[a + 2] + j * p[b + 2] + k * p[c + 2]; if (!best || z > best[2]) best = [x, y, z, i * n[a] + j * n[b] + k * n[c], i * n[a + 1] + j * n[b + 1] + k * n[c + 1], i * n[a + 2] + j * n[b + 2] + k * n[c + 2]];
+      }
+      if (!best) return null; const l = Math.hypot(best[3], best[4], best[5]) || 1; return [x + best[3] / l * off, y + best[4] / l * off, best[2] + best[5] / l * off];
+    };
     const ray = (y, th) => out(0, y, 0, Math.sin(th), 0, Math.cos(th), 1);
     const back = (x, y) => { const z = B.ch.torsoBackZ ? B.ch.torsoBackZ(x, y) : -B.reach(y, Math.PI); if (!J.length) return z; const h = out(x, y, z + 0.02, 0, 0, -1, 0.14); return h >= 0 ? z + 0.02 - h : z - 0.02; };
     const neck = (th, h, off) => { const q = at(th, 0, 0), y = q[1] + h; return [Math.sin(th) * (S.nRx + 0.0015 + off), y, S.nZc + Math.cos(th) * (S.nRz + 0.0015 + off)]; };
-    return (B._cloth = { ok: cols.length > 8, at, neck, front, back, ray, face, over: J.length > 0, spec: jm && jm.visible ? jm.userData.torsoPart : null });
+    return (B._cloth = { ok: cols.length > 8, at, neck, front, back, ray, face, lie, over: J.length > 0, spec: jm && jm.visible ? jm.userData.torsoPart : null });
   }
   const mid3 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
   /* up: how high it stands, down: how wide the leaf is behind, pt: how much wider at its two
      points in front, gap: rad each side open there, slant: how far apart the points lie;
      lift: turned up against the weather; over: it is a jacket's, and lies on the jacket */
   function collar(M, B, o) {
-    const m = B.m, C = clothOf(B), N = o.cols || 24, g = o.gap != null ? o.gap : 0.30, was = M.cloth, rows = [[], [], [], [], [], []]; if (!C.ok) return; M.cloth = false;
+    const m = B.m, C = clothOf(B), N = o.cols || 34, g = o.gap != null ? o.gap : 0.30, was = M.cloth, rows = o.lift ? [[], [], [], [], [], []] : [[], [], [], [], [], [], [], [], []]; if (!C.ok) return; M.cloth = false;
     const up = o.up * m, over = o.over !== false && C.over, inn = (o.off || 0) * m + (over ? 0.010 : 0);
+    /* A SHIRT'S TWO POINTS hang down the chest (tip: how far out and down from the throat, m): from the
+       side of the neck on, the edge runs down and in to them. Everywhere else it is so far down the cloth. */
+    const TH = 1.15, tip = o.tip && !over ? [o.tip[0] * m, C.at(0, 0, 0)[1] - o.tip[1] * m] : null, side = tip ? C.at(TH, (o.down != null ? o.down : 0.05) * m, 0) : null;
+    const hang = (a, q, off) => {
+      const s = Math.sign(Math.sin(a)), e = 1 - cl01((Math.PI - Math.abs(Math.PI - ((a % TAU) + TAU) % TAU) - g) / (TH - g)), p = C.neck(a, 0, 0), bx = lerp(tip[0], side[0], 0.60), by = lerp(tip[1], side[1], 0.42), k = 1 - e;
+      const x = (1 - k) * (1 - k) * tip[0] + 2 * k * (1 - k) * bx + k * k * side[0], y = (1 - k) * (1 - k) * tip[1] + 2 * k * (1 - k) * by + k * k * side[1];
+      return C.lie(lerp(p[0], s * x, q), lerp(p[1], y, q), off);
+    };
     for (let i = 0; i <= N; i++) {
-      const u = i / N * 2 - 1, th = Math.PI + u * (Math.PI - g), f = sm01((Math.abs(u) - (o.flat ? 0.74 : 0.58)) / (o.flat ? 0.26 : 0.42)), k = 0.95 + 0.05 * hash(i, 11), rag = o.torn ? (hash(i, 31) - 0.5) * 0.022 * m * o.torn : 0;
+      const v = i / N * 2 - 1, u = Math.sign(v) * (1 - Math.pow(1 - Math.abs(v), 1.5)), th = Math.PI + u * (Math.PI - g), f = o.tip ? 0 : sm01((Math.abs(u) - (o.flat ? 0.74 : 0.58)) / (o.flat ? 0.26 : 0.42)), k = 0.95 + 0.05 * hash(i, 11), rag = o.torn ? (hash(i, 31) - 0.5) * 0.022 * m * o.torn : 0;
       const t2 = th - Math.sign(u) * (o.slant != null ? o.slant : 0.22) * f, w = (o.down != null ? o.down : 0.05) * m + (o.pt || 0) * m * f + rag, put = (r, p, q) => rows[r].push([p[0], p[1], p[2], dim(o.hex, q * k), 0.12, 0]);
       const h = up * (1 - 0.18 * f), inn2 = inn + 0.0075 * f, top = C.neck(th, h, inn2 + 0.006);
       if (o.lift) { const e = [Math.sin(th) * 0.022 * m, 0, Math.cos(th) * 0.022 * m]; put(0, C.at(th, 0.020 * m, 0.004, over), 0.8); put(1, C.at(th, 0.004 * m, 0.012, over), 1); put(2, [top[0] + e[0], top[1] + rag, top[2] + e[2]], 1.06); put(3, [top[0] + e[0] * 0.75, top[1] - 0.004 + rag, top[2] + e[2] * 0.75], 0.8); put(4, C.neck(th, h * 0.4, inn + 0.012), 0.7); put(5, C.neck(th, 0, inn + 0.004), 0.55); continue; }
-      const leaf = C.at(t2, w, o.flat ? 0.003 : 0.0045, over), half = C.at(lerp(th, t2, 0.5), w * 0.5, o.flat ? 0.006 : 0.013, over);
-      put(0, C.neck(th, -0.012 * m, inn2), 0.86); put(1, C.neck(th, h, inn2 + 0.0005), 0.86); put(2, [top[0], top[1] + 0.002 * m, top[2]], 1.05); put(3, mid3(half, mid3(top, leaf, 0.5), 0.35), 1.0); put(4, leaf, 0.96); put(5, C.at(t2, w - 0.005 * m, -0.002, over), 0.45);
+      // (down over the fold and out along the cloth, a row every centimetre or so: a longer facet goes through the round of the shoulder)
+      const fr = tip && Math.cos(th) > Math.cos(TH), thick = o.flat ? 0.75 : 1, on = (r, q, off, k) => put(r, fr && hang(th, q, off) || C.at(lerp(th, t2, tip ? 0 : q), w * q, off, over), k);
+      put(0, C.neck(th, -0.012 * m, inn2 + 0.0016), 0.80); put(1, C.neck(th, h, inn2 + 0.0022), 0.86); put(2, [top[0], top[1] + 0.002 * m, top[2]], 1.05);
+      on(3, 0.34, 0.0105 * thick, 1.02); on(4, 0.58, 0.0082 * thick, 1); on(5, 0.80, 0.0062 * thick, 0.99); on(6, 1, 0.0046, 0.97); on(7, 1, 0.0012, 0.62); on(8, 0.9, -0.002, 0.40);
     }
     if (o.band) { const R = [[], [], []]; for (let i = 0; i < 28; i++) { const th = i / 28 * TAU, f = sm01((Math.cos(th) - 0.1) / 0.8), q = inn + 0.0075 * f; [[-0.014 * m, q - 0.001, 1.0], [up * (0.94 - 0.18 * f), q + 0.0002, 1.03], [up * (0.95 - 0.18 * f), q - 0.004, 0.8]].forEach(([h, e, k], r) => { const p = C.neck(th, h, e); R[r].push([p[0], p[1], p[2], dim(o.hex, k * (1 + 0.40 * f)), 0, 0]); }); } M.sheet(R, true); }
     M.sheet(rows, false); M.cloth = was;
@@ -511,7 +533,7 @@
   // it stands close round the neck, h high, and closes there
   function standCollar(M, B, hex, h, gap, over, wide) { const m = B.m, C = clothOf(B), N = 22, was = M.cloth, R = [[], [], [], []]; if (!C.ok) return; M.cloth = false; for (let i = 0; i <= N; i++) { const th = lerp(gap, TAU - gap, i / N), o = over && C.over ? 0.012 : 0, put = (r, p, k) => R[r].push([p[0], p[1], p[2], dim(hex, k), 0, 0]); put(0, C.neck(th, 0, o), 0.6); put(1, C.neck(th, h * m, o + 0.002), 0.85); put(2, C.neck(th, h * m, o + 0.008), 1.05); put(3, C.at(th, (wide || 0.006) * m, wide ? 0.030 : 0.004, over), 0.92); } M.sheet(R, false); M.cloth = was; }
   // a shirt's: a band round the neck, and two leaves turned down over it to their points
-  function shirtCollar(M, B, hex) { collar(M, B, { hex, up: 0.026, down: 0.036, pt: 0.028, gap: 0.03, slant: 0.34, band: 1 }); }
+  function shirtCollar(M, B, hex) { collar(M, B, { hex, up: 0.026, down: 0.036, tip: [0.044, 0.050], gap: 0.03, band: 1 }); }
   function jacketFront(M, B, hex, o) {
     const m = B.m, S = B.S, r = rollCollar(M, B, Object.assign({ hex }, o)); if (!r) return;
     const z = r.front(0.004 * m, r.yB - 0.018 * m, r.over) + 0.004, c = [], e = []; for (let k = 0; k < 8; k++) { const g = k / 8 * TAU; e.push([0.004 * m + Math.sin(g) * 0.0105 * m, r.yB - 0.018 * m + Math.cos(g) * 0.0105 * m, z - 0.003, 0x1c1c1e, 0, 0]); c.push([0.004 * m, r.yB - 0.018 * m, z + 0.004, 0x3a3a3c, 0, 0]); } M.sheet([c, e], true);
@@ -731,7 +753,7 @@
     // it stands, and closes, close to the neck: a tunic's, a porter's
     standcollar: { tint: true, build(M, B) { standCollar(M, B, 0xffffff, 0.030, 0.06, true); } },
     // a shirt's inside a jacket: a finger of white, and its two points
-    dresscollar: { tint: true, build(M, B) { collar(M, B, { hex: 0xffffff, up: 0.036, down: 0.012, pt: 0.050, gap: 0.03, slant: 0.16, over: false, flat: 1, band: 1 }); } },
+    dresscollar: { tint: true, build(M, B) { collar(M, B, { hex: 0xffffff, up: 0.036, down: 0.014, tip: [0.036, 0.052], gap: 0.03, over: false, flat: 1, band: 1 }); } },
     tie: { tint: true, build(M, B) { const C = clothOf(B), S = B.S, L = C.spec && C.spec.lapel, b = C.spec && C.spec.box; tie(M, B, 0xffffff, L ? b.y + b.h / 2 - (L.yb - 0.02) * b.h : S.pTop + 0.055 * B.m, L ? 0.030 : 0.036); } },
     // on the left lapel: the flag, or a small disc
     // the two straps of a summer dress, or a vest's: from its front edge over the shoulder to its back

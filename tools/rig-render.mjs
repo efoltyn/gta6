@@ -98,7 +98,13 @@ export function dress(CBZ, ch, fit) {
   const [id, kit] = fit.split("+");
   if (kit) { dress(CBZ, ch, id); if (CBZ.ARMOR_KITS && CBZ.ARMOR_KITS[kit]) CBZ.cityArmorDressPed({ char: ch }, [kit]); else CBZ.wornKit.wear(ch, kit); return; }      // (or armour: swat+swatVest)
   if (/^(gym|swim|tee|long|flat)$/.test(fit)) return;
-  if (fit === "teejeans") { const c = { legs: 0x3a4a66, torso: 0x84888e, collar: 0x84888e, arms: 0x84888e, shoes: 0x2b2b2b, short: 1 }; CBZ.cityRecolorRig(ch, c, { id: "trade", colors: Object.assign({ cut: "tee", tr: 1, denim: 1 }, c) }); return; }
+  if (fit === "teejeans") return dress(CBZ, ch, "trade:tee:84888e:3a4a66:denim.short");
+  // (anything a shop's keeper may wear: trade:<cut>:<top>:<trousers>:<what else, by dots: denim.short.collar=f0ebe0>)
+  if (fit.startsWith("trade:")) {
+    const [, cut, top, leg, more] = fit.split(":"), t = parseInt(top, 16), c = { cut, tr: 1, torso: t, collar: t, arms: t, legs: parseInt(leg, 16), shoes: 0x2b2b2b };
+    for (const k of (more || "").split(".")) { const [n, v] = k.split("="); if (n) c[n] = v == null ? 1 : /^[0-9a-f]{6}$/i.test(v) ? parseInt(v, 16) : +v; }
+    CBZ.cityRecolorRig(ch, c, { id: "trade", colors: c }); return;
+  }
   if (fit === "street") { const c = { legs: 0x39414f, torso: 0xf2f2f2, collar: 0xf2f2f2, arms: 0xf2f2f2, shoes: 0x2b2b2b }; CBZ.cityRecolorRig(ch, c, { id: "civvies", colors: c, composite: { shirt: 0xf2f2f2, legs: 0x39414f, items: [] } }); return; }
   const rec = CBZ.cityOutfitCatalog()[fit];
   if (!rec) throw new Error("no outfit " + fit);
@@ -290,7 +296,7 @@ const from = (...a) => { const l = Math.hypot(...a); return a.map((x) => x / l);
 const LIGHT = { side: { amb: 0.27, lights: [[from(4.2, 3.0, 1.9), 0.66, [1, 0.98, 0.95]], [from(-3.5, 1.6, 2.2), 0.13, [0.80, 0.87, 1]], [from(-1.5, 2.5, -4), 0.16, [0.80, 0.87, 1]]] } };
 const FRAME = {        // [gap between people, camera y, look y, distance, fov, head-height alignment or null]
   body: [0.86, 1.02, 0.92, 4.4, 30, null], tall: [0.80, 0.98, 0.915, 3.55, 30, null], figure: [0.82, 1.20, 1.15, 3.2, 30, null], chest: [0.86, 1.46, 1.36, 2.3, 30, 1.62], arm: [0.7, 1.30, 1.22, 1.5, 30, 1.62],
-  face: [0.42, 1.60, 1.585, 1.25, 30, 1.60], head: [0.40, 1.60, 1.60, 0.85, 30, 1.60], hips: [0.78, 0.98, 0.86, 2.4, 30, null], legs: [0.62, 0.62, 0.42, 1.75, 30, null], play: [0.95, 1.95, 1.05, 3.6, 42, null],
+  collar: [0.44, 1.50, 1.43, 0.95, 30, 1.60], throat: [0.30, 1.47, 1.405, 0.55, 30, 1.60], face: [0.42, 1.60, 1.585, 1.25, 30, 1.60], head: [0.40, 1.60, 1.60, 0.85, 30, 1.60], hips: [0.78, 0.98, 0.86, 2.4, 30, null], legs: [0.62, 0.62, 0.42, 1.75, 30, null], play: [0.95, 1.95, 1.05, 3.6, 42, null],
 };
 /* page(P, {who, views, frame, fit, pose, w, h, ...}) -> rgb of the stacked views */
 export function page(P, o) {
