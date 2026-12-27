@@ -3766,8 +3766,7 @@
     }
     return Array.from(byKey.values()).sort(function (a, b) { return a.iz - b.iz || a.ix - b.ix; });
   }
-  /* THE NAME, city/shop_signs.js's own letters on the grammar's panel. A sign keeps its row of that file's table for good, so
-     a building keeps its sign: the cell takes it in and lets it go. */
+  /* THE NAME, city/shop_signs.js's own letters on the grammar's panel. A building keeps its far sign: the cell takes it in and lets it go. */
   const SIGNS = new WeakMap();
   const lamp8 = function (hex) { const f = function (s) { const c = ((hex >> s) & 255) / 255; return Math.round(Math.min(1, c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878)) * 255); }; return (f(16) << 16) | (f(8) << 8) | f(0); };
   function nameMesh(q, on, text, style) {
@@ -3775,12 +3774,10 @@
     return CBZ.shopSign.mesh({ style: stone ? "pin" : "letters", text: text, w: q.w, h: q.h, back: 0, letter: q.h * (stone ? 0.5 : 0.6), maxText: q.w - 0.3,
       panel: on, face: stone || pale ? 0x1c1d20 : 0xd9d5c8, trim: 0x121314 });
   }
-  // the same name on the real building (its group's own frame): made once, hung again each time that building is raised
-  const SHELL_SIGNS = new WeakMap();
+  // the same name on the real building (its group's own frame): made anew each time that building is raised (what a building takes down with it is let go for good)
   function shellSign(b0, built, style) {
     const q = built.kitSign, text = worksName(b0); if (!q || !text || !CBZ.shopSign) return null;
-    let m = SHELL_SIGNS.get(b0);
-    if (!m) { SHELL_SIGNS.set(b0, m = nameMesh(q, lamp8(q.on != null ? q.on : built.color || 0x8b8f94), text, style)); m.name = "metro sign"; m.raycast = noRaycast; m.userData.shopSign = true; }
+    const m = nameMesh(q, lamp8(q.on != null ? q.on : built.color || 0x8b8f94), text, style); m.name = "metro sign"; m.raycast = noRaycast; m.userData.shopSign = true;
     const s = q.s, n = (s < 2 ? built.d : built.w) / 2 + q.proj + 0.012;
     m.position.set(s < 2 ? 0 : s === 3 ? n : -n, q.y, s < 2 ? (s === 1 ? n : -n) : 0);
     m.rotation.y = [Math.PI, 0, -Math.PI / 2, Math.PI / 2][s];
