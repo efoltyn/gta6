@@ -210,12 +210,12 @@
       if(C.sliceAt)C.sliceAt({minX:c.x-18,maxX:c.x+18,minZ:c.z-18,maxZ:c.z+18},raise,{name:"crew house "+c.name});else raise();
     }
   };
-  F.estates=C.steps(function*(A){
-    // each in the manner of its country: the design (city/facades), what grows in front of it (seats.js F.greenery)
-    const sites=[[-850,-667,"Maple Farm",{style:"chalet",design:"farm"},"apple"],[1170,-732,"Meadow House",{style:"manor",walls:"brick"},"box"],[2432,135,"Dry Creek",{style:"hacienda",design:"pueblo"},"agave"],
+  // each in the manner of its country: the design (city/facades), what grows in front of it (seats.js F.greenery)
+  F.houseSites=[[-850,-667,"Maple Farm",{style:"chalet",design:"farm"},"apple"],[1170,-732,"Meadow House",{style:"manor",walls:"brick"},"box"],[2432,135,"Dry Creek",{style:"hacienda",design:"pueblo"},"agave"],
       [-2368,-1680,"Alder Lodge",{style:"chalet",design:"lodge"},"fir"],[34,-3430,"Winter Cabin",{style:"chalet",design:"chalet"},"fir"],[4100,1000,"Glass Key",{style:"terracevilla",design:"pavilion"},"palm"],[4600,2700,"Heron Point",{style:"plantation",climate:"island",body:0xd9e2dc},"palm"],
       [-4400,1500,"West Sound",{style:"terracevilla",design:"terraces"},"hydrangea"],[5470,-1040,"Dawn Palace",{style:"romanvilla",design:"palladian"},"cypress"],[5500,300,"Sail House",{style:"grandvictorian",design:"shingle"},"hydrangea"],[-4900,500,"Plover Cottage",{style:"grandvictorian",design:"queenanne",body:0xa9b7a4,upCol:0x7d5a50},"hydrangea"]];
-    for(const [i,[x,z,title,dress,plant]] of sites.entries()){
+  F.estates=C.steps(function*(A){
+    for(const [i,[x,z,title,dress,plant]] of F.houseSites.entries()){
       yield;
       const rich=[1,5,7,8].includes(i),w=rich?22:13,d=rich?18:11,st=rich?2:1;
       const side=z===-667?0:z===-732?1:(x>0?2:3);

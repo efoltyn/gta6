@@ -485,15 +485,17 @@
   //  (The old provider served only the bank's lift, without the deck's own
   //  8.5 cm, read from the first bend box that held the point: decks were
   //  walked 8-12 cm inside the asphalt, bridges 0.1-0.3 m.)
-  //  A grid of 32 m cells holds triangle indices; a triangle is 13 numbers:
-  //  its plan box, vertex C, the barycentric rows, the three heights.
+  //  A grid of 32 m cells holds triangle indices; a triangle is 14 numbers:
+  //  its plan box, vertex C, the barycentric rows, the three heights, and what
+  //  it is made of (highwayDeckAt: 1 the paving, 2 gravel or earth, 0 the
+  //  country's own bank).
   // ============================================================
-  const SURF_CELL = 32, SF = 13;
+  const SURF_CELL = 32, SF = 14;
   let _sf = new Float64Array(SF * 8192), _sfN = 0;
   let _sfFree = [], _sfLog = null;
   const _sfGrid = new Map();
   function sfKey(ix, iz) { return (ix + 4096) * 8192 + (iz + 4096); }   // a small int out to 131 km
-  function surfTri(a, b, c) {
+  function surfTri(a, b, c, stuff) {
     const ax = a[0], az = a[2], bx = b[0], bz = b[2], cx = c[0], cz = c[2];
     const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
     if (!(Math.abs(d) > 1e-9)) return;                 // no plan area: a vertical face
@@ -504,7 +506,7 @@
     F[o] = minX; F[o + 1] = maxX; F[o + 2] = minZ; F[o + 3] = maxZ;
     F[o + 4] = cx; F[o + 5] = cz;
     F[o + 6] = (bz - cz) / d; F[o + 7] = (cx - bx) / d; F[o + 8] = (cz - az) / d; F[o + 9] = (ax - cx) / d;
-    F[o + 10] = a[1]; F[o + 11] = b[1]; F[o + 12] = c[1];
+    F[o + 10] = a[1]; F[o + 11] = b[1]; F[o + 12] = c[1]; F[o + 13] = stuff == null ? 1 : stuff;
     const i0 = Math.floor(minX / SURF_CELL), i1 = Math.floor(maxX / SURF_CELL);
     const k0 = Math.floor(minZ / SURF_CELL), k1 = Math.floor(maxZ / SURF_CELL);
     for (let ix = i0; ix <= i1; ix++) for (let iz = k0; iz <= k1; iz++) {
@@ -525,8 +527,10 @@
     }
     for (const key of keys) { const bk = _sfGrid.get(key); if (bk) _sfGrid.set(key, bk.filter(function (id) { return !gone.has(id); })); }
   }
-  function surfQuad(a, b, c, d) { surfTri(a, b, c); surfTri(a, c, d); }
+  function surfQuad(a, b, c, d, stuff) { surfTri(a, b, c, stuff); surfTri(a, c, d, stuff); }
+  let _sfStuff = 0;                                    // what the triangle surfHeight last answered with is made of
   function surfHeight(x, z) {
+    _sfStuff = 0;
     const bk = _sfGrid.get(sfKey(Math.floor(x / SURF_CELL), Math.floor(z / SURF_CELL)));
     if (!bk) return 0;
     const F = _sf;
@@ -540,10 +544,16 @@
       const l2 = F[o + 8] * px + F[o + 9] * pz;
       if (l2 < -1e-7 || l1 + l2 > 1 + 1e-7) continue;
       const y = l1 * F[o + 10] + l2 * F[o + 11] + (1 - l1 - l2) * F[o + 12];
-      if (y > best) best = y;
+      if (y > best) { best = y; _sfStuff = F[o + 13]; }
     }
     return best;
   }
+  // the very deck that is drawn, asked by whoever wants to know what he is on (city/groundgrip.js): "asphalt", "dirt", "" beside it, null: none is laid yet
+  const STUFF = ["", "asphalt", "dirt"];
+  CBZ.highwayDeckAt = function (x, z) {
+    if (!_sfN) return null; const J = CBZ.roadJoins; if (J && J.heightAt && J.heightAt(x, z) != null) return "asphalt";      // (where roads meet the join draws the floor)
+    surfHeight(x, z); return STUFF[_sfStuff];
+  };
   function surfReset() { _sfN = 0; _sfFree = []; _sfGrid.clear(); }
 
   // ============================================================
@@ -1019,7 +1029,7 @@
     }
     // the foot of the gravel: on the ground, a finger into it
     function foot(p, lat) { const m = p.mit || 1, x = p.x + p.nx * lat * m, z = p.z + p.nz * lat * m; return [x, groundAt(x, z) - 0.02, z]; }
-    function lipQuad(a, b, side) { return [P3(a, side * half), foot(a, side * (half + LIP)), foot(b, side * (half + LIP)), P3(b, side * half)]; }
+    function lipQuad(a, b, side) { return [P3(a, side * half), foot(a, side * (half + LIP)), foot(b, side * (half + LIP)), P3(b, side * half), 2]; }
     // a taper's edge at t = 0 (wide) .. 1: it leaves one line and joins the other without a corner
     function taperLat(T, t) { return half + (T.wide - half) * (1 - t * t * (3 - 2 * t)); }
     const TAPER_N = 10;
@@ -1029,10 +1039,10 @@
     // its floor is needed now). A flat straight stretch is one quad up to 64 m.
     {
       const flatAt = function (p) { return !S.heightAt && !(p.e > 0) && !(BR && BR.grade(p.s) !== 0) && Math.abs((p.mit || 1) - 1) < 1e-6; };
-      let run = null;
+      const MADE = S.isDirt ? 2 : 1; let run = null;
       const flush = function () {
         if (!run) return;
-        surfQuad(run.aL, run.aR, run.bR, run.bL);
+        surfQuad(run.aL, run.aR, run.bR, run.bL, MADE);
         if (run.lipN) surfQuad.apply(null, lipQuad(run.a, run.b, -1));
         if (run.lipP) surfQuad.apply(null, lipQuad(run.a, run.b, 1));
         run = null;
@@ -1054,7 +1064,7 @@
           continue;
         }
         flush();
-        for (let k = 0; k < Z; k++) surfQuad(P3(a, D.lats[k][0]), P3(a, D.lats[k + 1][0]), P3(b, D.lats[k + 1][1]), P3(b, D.lats[k][1]));
+        for (let k = 0; k < Z; k++) surfQuad(P3(a, D.lats[k][0]), P3(a, D.lats[k + 1][0]), P3(b, D.lats[k + 1][1]), P3(b, D.lats[k][1]), MADE);
         if (D.lipN) surfQuad.apply(null, lipQuad(a, b, -1));
         if (D.lipP) surfQuad.apply(null, lipQuad(a, b, 1));
       }
@@ -1064,7 +1074,7 @@
         const w0 = taperLat(T, t0), w1 = taperLat(T, t1);
         for (const side of [-1, 1]) {
           surfQuad(P3(p0, side * half), P3(p0, side * w0), P3(p1, side * w1), P3(p1, side * half));
-          surfQuad(P3(p0, side * w0), foot(p0, side * (w0 + LIP)), foot(p1, side * (w1 + LIP)), P3(p1, side * w1));
+          surfQuad(P3(p0, side * w0), foot(p0, side * (w0 + LIP)), foot(p1, side * (w1 + LIP)), P3(p1, side * w1), 2);
         }
       }
       for (const end of [[S.headA, st[0], -1], [S.headB, st[st.length - 1], 1]]) {
@@ -1083,7 +1093,7 @@
           const side = a.out || b.out; if (!side) continue;
           const ha = yAt(a, side * half) - S.deckY, hb = yAt(b, side * half) - S.deckY;
           surfQuad(P3(a, side * half, -0.01), [a.x + a.nx * side * (half + 2 * ha + 0.3), -0.02, a.z + a.nz * side * (half + 2 * ha + 0.3)],
-            [b.x + b.nx * side * (half + 2 * hb + 0.3), -0.02, b.z + b.nz * side * (half + 2 * hb + 0.3)], P3(b, side * half, -0.01));
+            [b.x + b.nx * side * (half + 2 * hb + 0.3), -0.02, b.z + b.nz * side * (half + 2 * hb + 0.3)], P3(b, side * half, -0.01), 0);
         }
       }
     }

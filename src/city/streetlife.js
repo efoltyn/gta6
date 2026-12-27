@@ -818,7 +818,8 @@
     for (let e = 0; e < site.nE; e++) {
       if (site.ek[e] !== 0) { site.edens[e] = 0; continue; }
       const g = site.rings[site.ering[e]];
-      site.edens[e] = clamp(g.base * (0.3 + 0.7 * g.I) * hourFactor(g.mix, h) * mul, 0, 0.8);
+      const L = site.elen[e] / 2, gone = CBZ.nukedAt ? Math.min(1, CBZ.nukedAt(eX(site, e, L, 0), eZ(site, e, L, 0)) * 3) : 0;   // (a bomb fell here: nobody new walks in)
+      site.edens[e] = clamp(g.base * (0.3 + 0.7 * g.I) * hourFactor(g.mix, h) * mul, 0, 0.8) * (1 - gone);
     }
     // what is on now, and where (a town's doors and places: a queue, a break, school out)
     site.pull = site.on = null;

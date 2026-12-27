@@ -196,6 +196,7 @@
     "  if ( mfBit( m, 64.0 ) > 0.5 ) s = min( s, mfSeg( p, vec2( 0.2, 0.5 ), vec2( 0.8, 0.5 ) ) );",
     "  return 1.0 - smoothstep( 0.07, 0.11, s );",
     "}",
+    "#define MF_PANE 0.6",
     "vec3 mfPal4( float h, vec3 a, vec3 b, vec3 c, vec3 d ) {",
     "  return h < 0.25 ? a : h < 0.5 ? b : h < 0.75 ? c : d;",
     "}",
@@ -228,7 +229,11 @@
     // the opening this pixel sits in (cell units) and its depth behind the wall
     "  vec2 oLo = vec2( 2.0 ), oHi = vec2( -1.0 ); float oDep = 0.0;",
     "  float faceId = floor( mod( atan( N.z, N.x ) * 0.63662 + 4.5, 4.0 ) );",
+    "#ifdef MF_RAW",
+    "  vec3 base = vMfC.rgb;",                                                      // (the copy of a real building: its colour is known)
+    "#else",
     "  vec3 base = vMfC.rgb * ( 0.93 + 0.14 * mfH( vec3( seed, 3.1, 7.7 ) ) );",
+    "#endif",
     "  vec3 col = base;",
     "  float fwu = max( fwidth( u ), 1e-4 ), fwv = max( fwidth( v ), 1e-4 );",
     "  float um = u * bw, fwum = fwu * bw;",
@@ -258,6 +263,13 @@
     "    if ( fSPEC > 0.5 ) col = mix( col, vec3( 0.86, 0.83, 0.74 ), step( 0.5, fract( u / 0.7 ) ) * mfFade( fwu, 0.7 ) + 0.5 * ( 1.0 - mfFade( fwu, 0.7 ) ) );",
     "    if ( fDOCK > 0.5 ) mfEmit += base * 0.5 * uMfNight;",
     "  } else if ( mode < 1.5 ) {",                                                 // DECK (flat roof)
+    "#ifdef MF_RAW",
+    // a real roof's sheet (world/textures_surface.js "roofing": 1 m rolls along x, each lapped by the next in a line of tar, on the same
+    // world metres, so a lap does not jump when the roof itself comes)
+    "    vec2 dw = ( -( viewMatrix[ 3 ].xyz * mat3( viewMatrix ) ) - vMfV ).xz, dfw = max( fwidth( dw ), vec2( 1e-4 ) );",
+    "    col *= 1.0 - 0.3 * mfLine( dw.y + 0.095, 1.0, 0.014, dfw.y ) * mfFade( dfw.y, 0.35 );",
+    "    col *= 1.0 + ( mfH( vec3( mod( floor( dw.y + 0.095 ), 6.0 ), 4.0, 1.0 ) ) - 0.5 ) * 0.1 * mfFade( dfw.y, 1.0 );",
+    "#else",
     "    float seam = mfLine( u, 1.0, 0.025, fwu );",
     "    vec2 pc = floor( vec2( u, v ) / 3.3 );",
     "    float patchT = mfH( vec3( pc, seed ) );",
@@ -267,6 +279,7 @@
     "    float pond = step( 0.72, mfH( vec3( pp, seed + 9.0 ) ) );",
     "    vec2 pf = fract( vec2( u, v ) / 7.0 ) - 0.5;",
     "    col *= 1.0 - 0.13 * pond * ( 1.0 - smoothstep( 0.18, 0.34, length( pf ) ) );",
+    "#endif",
     "  } else if ( mode < 2.5 ) {",                                                 // SHINGLE
     "    float r = floor( v / 0.2 );",
     "    float x = u + mod( r, 2.0 ) * 0.17;",
@@ -326,8 +339,16 @@
     "      if ( vH > 0.5 && vH < 1.5 ) { lo.y = max( 0.12, lo.y - 0.07 ); hi.y = min( 0.9, hi.y + 0.04 ); }",
     "      else if ( vH > 1.5 && vH < 2.5 ) { lo.y += 0.08; hi.y -= 0.05; }",
     "    }",
+    "#ifdef MF_RAW",
+    "    lo = vec2( 0.5 - 0.5 * vMfG.r, vMfG.g ); hi = vec2( 0.5 + 0.5 * vMfG.r, vMfG.b );",      // (its own openings, city/metro.js panesOn)
+    "#else",
     "    fARCH = max( fARCH, step( 2.5, vH ) );",
+    "#endif",
+    "#ifdef MF_RAW",
+    "    oLo = lo; oHi = hi; oDep = 0.08;",
+    "#else",
     "    oLo = lo; oHi = hi; oDep = mode > 10.5 && mode < 11.5 ? 0.12 : 0.18;",
+    "#endif",
     "    vec2 p = vec2( cu, cv );",
     "    wm = mfBox( p, lo, hi, fwc );",
     // paired: two lights to a bay, a mullion pier between them
@@ -491,7 +512,9 @@
     "    float tn = mfH( vec3( floor( u / 2.0 ), seed, 21.0 ) );",
     "    vec3 tc = mfPal4( tn, vec3( 0.13, 0.24, 0.18 ), vec3( 0.32, 0.1, 0.1 ), vec3( 0.12, 0.15, 0.26 ), vec3( 0.1, 0.1, 0.11 ) );",
     "    tc = mix( tc, base * 0.9, step( 0.8, mfH( vec3( tn, 3.0, seed ) ) ) );",
+    "#ifndef MF_RAW",
     "    col = mix( col, tc, fas );",
+    "#endif",
     "    col = mix( col, vec3( 0.3, 0.3, 0.31 ), mfBox( vec2( 0.5, v ), vec2( 0.0, -1.0 ), vec2( 1.0, 0.35 ), vec2( 0.01, fwv ) ) );",
     "    wm = sf; wAvg = 0.9 * ( gTop - 0.35 ) / fh; lvl = ( v - 0.35 ) / ( gTop - 0.35 ); reflK = 0.6;",
     "    if ( vVac > 0.5 ) { col = mix( col, vec3( 0.5, 0.43, 0.33 ), mix( sf, wAvg, blur ) ); wm = 0.0; wAvg = 0.0; }",
@@ -609,7 +632,31 @@
     "  col *= mix( 1.0, 0.9 + 0.1 * smoothstep( 0.0, 14.0, v ), wall );",
     // ---- glass: interior by day, a reflected sky, lit rooms by night ----
     "  float g = mix( wm, wAvg, blur );",
+    "#ifdef MF_RAW",
+    // THE PANE OF A REAL WINDOW is a pale sheet that shines with the sky by day and hardly by night (city/buildings.js tintMats, NIGHT_LIFT):
+    // three glasses, six tenths of a sheet over the room behind it
     "  if ( g + glassy > 0.001 ) {",
+    "    float gk = mod( seed, 3.0 ), gAll = clamp( g + glassy * ( 1.0 - g ), 0.0, 1.0 ), nl = 1.0 - 0.88 * smoothstep( 0.0, 1.0, uMfNight );",
+    "    vec3 gc = gk < 0.5 ? vec3( 0.749, 0.914, 0.969 ) : gk < 1.5 ? vec3( 0.784, 0.937, 0.859 ) : vec3( 0.941, 0.867, 0.698 );",
+    "    vec3 ge = gk < 0.5 ? vec3( 0.247, 0.541, 0.651 ) : gk < 1.5 ? vec3( 0.247, 0.612, 0.49 ) : vec3( 0.651, 0.502, 0.247 );",
+    "    gc = mix( gc, vec3( 0.88, 0.87, 0.82 ), 0.7 );",
+    "    float bl = step( 0.6, mfH( vec3( cellH * 91.0, seed, 5.0 ) ) ) * ( 1.0 - blur );",
+    // (three in ten look into a dark room)
+    "    float dk = mix( 1.0 - 0.5 * step( 0.7, mfH( vec3( cellH * 33.0, seed, 2.0 ) ) ), 0.85, blur );",
+    // (a wall of glass from slab to slab is looked through, not at: the floors behind it are in their own shade)
+    "    dk *= 1.0 - 0.56 * step( 0.85, vMfG.r );",
+    "    col = mix( col, ( gc * MF_PANE + mix( 0.04, 0.16, bl ) ) * dk, gAll );",
+    "    mfEmit += ge * 0.3 * nl * gAll;",
+    "    float litOn = mix( step( cellH, litP ), litP, blur );",
+    // (a lit room at two hundred metres is a dim room behind glass, two in five by a warm lamp; the glow is what is left of it from afar)
+    "    vec3 roomC = mix( vec3( 0.07, 0.095, 0.105 ), vec3( 0.18, 0.145, 0.08 ), step( 0.68, mfH( vec3( cellH * 57.0, seed, 8.0 ) ) ) * ( 1.0 - blur ) + 0.4 * blur );",
+    "    roomC = mix( roomC, vec3( 0.8, 0.59, 0.34 ), smoothstep( 160.0, 900.0, length( vMfV ) ) );",
+    "    mfEmit += roomC * litOn * g * uMfNight * litK;",
+    "  }",
+    "  if ( false ) {",
+    "#else",
+    "  if ( g + glassy > 0.001 ) {",
+    "#endif",
     "    vec3 gt = vMfG.rgb;",
     "    float bl = step( 0.68, mfH( vec3( cellH * 91.0, seed, 5.0 ) ) ) * step( 1.0 - 0.5 * mfH( vec3( cellH * 13.0, 2.0, seed ) ), lvl );",
     "    vec3 inter = mix( gt * 0.55, vec3( 0.72, 0.69, 0.62 ), bl * 0.8 * ( 1.0 - blur ) );",
@@ -710,7 +757,7 @@
           "vMfN = normalize( mat3( modelMatrix ) * objectNormal );",
         ].join("\n"));
     };
-    const key = "cbzMetroFabric4" + (opts.raw ? "r" : "") + (opts.plain ? "p" : "");
+    const key = "cbzMetroFabric7" + (opts.raw ? "r" : "") + (opts.plain ? "p" : "");
     m.customProgramCacheKey = function () { return key; };
     // atmospheric perspective of the land it stands on (see the header):
     // the fog's scale, and with it the air (terrain_overhaul.js aerialHaze)
@@ -909,13 +956,14 @@
     if (!(n & 1)) n += len / (bBay / 10) > n ? 1 : -1;
     return Math.max(1, n);
   }
+  let bSide = 0;                 // (how many windows wide this side really is: a real building's copy)
   function walls(ox, oz, hw, hd, y0, y1, perFace) {
     const fl0 = bFl, d0 = bDoor;
     for (let k = 0; k < 4; k++) {
       const f = FK[k], len = faceLen(k, hw, hd);
       bFl = fl0; bDoor = d0;
       if (perFace && perFace(k, len) === false) continue;
-      let bays = baysFor(len);
+      let bays = bSide || baysFor(len); bSide = 0;
       if (bDoor === DOOR_MID) { bays = oddBays(len); bDoor = bays >> 1; }
       bBays = bays;
       const ax = ox + f.lx * hw, az = oz + f.lz * hd, bx = ax + f.rx * len, bz = az + f.rz * len;
@@ -993,9 +1041,11 @@
     if (!noTop) topQuad(ox, oz, hw, hd, y1);
   }
   // parapet: inner faces + a coping ring; the outer face is the facade (walls run to yTop)
-  function parapet(ox, oz, hw, hd, yDeck, yTop, t, wallHex, deckHex) {
+  /* `well`: a far tile's parapet too. A tower of the horizon is a lid at the top of its walls, which nobody sees; the copy of a real
+     building is flown over at four hundred metres, and its white lid became a tan roof sunk behind a parapet in half a second. */
+  function parapet(ox, oz, hw, hd, yDeck, yTop, t, wallHex, deckHex, well, cope) {
     const ih = hw - t, id = hd - t;
-    if (FAR || ih < 0.5 || id < 0.5) { plain(deckHex, M_DECK); topQuad(ox, oz, hw, hd, yTop); return; }
+    if (FAR && !well || ih < 0.5 || id < 0.5) { plain(deckHex, M_DECK); topQuad(ox, oz, hw, hd, yTop); return; }
     plain(shade(wallHex, 0.86));
     for (let k = 0; k < 4; k++) {
       const f = FK[k], len = faceLen(k, ih, id);
@@ -1003,7 +1053,7 @@
       quad(ax, yDeck, az, bx, yDeck, bz, bx, yTop, bz, ax, yTop, az, -f.nx, 0, -f.nz, 0, 0, len, yTop - yDeck);
     }
     // coping ring (8 verts, all up)
-    plain(shade(wallHex, 1.18));
+    plain(cope != null ? cope : shade(wallHex, 1.18));
     need(8, 24);
     const s = nv;
     const O = [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]], I = [[-ih, -id], [ih, -id], [ih, id], [-ih, id]];
@@ -1596,8 +1646,13 @@
     if (as > 1e-4 && ac > 1e-4) { c.cx = cx; c.cz = cz; c.hw = hw; c.hd = hd; c.yaw = yaw; }
     return c;
   }
-  function seedOf(b) { return (hq(b.x, b.z, 7) * 255) | 0; }
-  function deckOf(b) { return DECKS[(hq(b.x, b.z, 71) * DECKS.length) | 0]; }
+  function seedOf(b) { const s = (hq(b.x, b.z, 7) * 255) | 0; return b.real ? Math.min(84, (s / 3) | 0) * 3 + ((b.v && b.v.tint | 0) % 3) : s; }     // (a real building's: which of the three glasses it has, city/buildings.js tintMats)
+  // (a real building's copy: the membrane its own roof wears, world/building_dress.js, the sheet's mean times that roof's tint)
+  function deckOf(b) {
+    if (b.real && CBZ.roofDeckTint) { const v = b.v || {}, t = CBZ.roofDeckTint(b.x + (v.rx || 0), b.z + (v.rz || 0)), q = function (c, k) { return Math.min(255, Math.round(255 * c * t[k] * DECK_K)); }; return (q(0.453, 1) << 16) | (q(0.427, 2) << 8) | q(0.363, 3); }
+    return DECKS[(hq(b.x, b.z, 71) * DECKS.length) | 0];
+  }
+  const DECK_K = 0.42;
   const FACE_K = { n: 0, e: 1, s: 2, w: 3 };
   const FACE_ROT = { n: 0, e: Math.PI / 2, s: Math.PI, w: -Math.PI / 2 };
   function grammarOf(P, b) { const d = P.districts && P.districts[b.dist]; return d && d.look ? d.look.grammar : ""; }
@@ -1925,25 +1980,46 @@
     return topY;
   }
 
+  /* A SHOP'S FRONT AS IT IS SEEN FROM ABOVE: its fascia and its awning in the trade's colour (city/buildings.js signAwning: the board from 2.3
+     to 3.12, the canvas from 2.42 out over the pavement), from pier to pier. */
+  function awning(b, k) {
+    const f = FK[k], hw = b.w / 2, hd = b.d / 2, L = faceLen(k, hw, hd), a = 0.75, z = L - 0.75, o = 0.72;
+    const at = function (t, out) { return [b.x + f.lx * hw + f.rx * t + f.nx * out, b.z + f.lz * hd + f.rz * t + f.nz * out]; };
+    const p = at(a, 0.06), q = at(z, 0.06), r = at(a, o), s = at(z, o);
+    plain(b.v.awn); quad(p[0], 2.5, p[1], q[0], 2.5, q[1], q[0], 3.12, q[1], p[0], 3.12, p[1], f.nx, 0, f.nz, 0, 0, L, 0.6);
+    quad(r[0], 2.29, r[1], s[0], 2.29, s[1], q[0], 2.5, q[1], p[0], 2.5, p[1], f.nx * 0.18, 0.98, f.nz * 0.18, 0, 0, L, o);
+    plain(shade(b.v.awn, 0.78)); quad(r[0], 2.13, r[1], s[0], 2.13, s[1], s[0], 2.29, s[1], r[0], 2.29, r[1], f.nx, 0, f.nz, 0, 0, L, 0.16);
+  }
+  // the stone on top of a real parapet: the highest long flat course among its solids
+  function copeOf(b) {
+    let hex = null, y = b.h;
+    for (const s of b.over || []) if (s.length !== 8 && s[6] > y && s[5] > b.h - 0.1 && s[6] - s[5] < 0.4 && Math.max((s[2] - s[1]) / b.w, (s[4] - s[3]) / b.d) > 0.8 && s[6] < b.h + 3) { y = s[6]; hex = s[0]; }
+    return hex;
+  }
   function slabPar(b) { return b.v && (b.v.par || b.over) ? b.v.par : 1.1; }
   function slab(P, b, mask) {
     frame(0, 0, 0);
     const sm = STYLE[b.style] || STYLE.stone, mode = sm[0], bay = bayOf(b, sm), fh = b.fh || 3.2;
     const seed = seedOf(b), deck = deckOf(b), hw = b.w / 2, hd = b.d / 2;
     const mans = b.roof === "mansard" && !b.over;
-    const y1 = (b.over ? 0 : GY) + b.h, par = mans ? 0.25 : slabPar(b);
+    const y1 = (b.over || b.real ? 0 : GY) + b.h, par = mans ? 0.25 : slabPar(b);
+    if (b.real) VOFF = 0;
     const office = b.type === "office";
+    if (b.v && b.v.door != null) mask = b.v.door >= 0 ? 1 << b.v.door : 0;      // (a real house: the side its door is on)
     let doorFace = -1;
     for (let k = 0; k < 4; k++) if (mask & (1 << k)) { doorFace = k; break; }
     facade(b.wall, b.glass, mode, fh, bay, b.h); bSeed = seed;
     walls(b.x, b.z, hw, hd, FOOT, y1 + par, function (k, len) {
       bFl = (office ? F_OFFICE : 0) | (b.shop && (mask & (1 << k)) ? F_SHOP : 0);
       if (k === doorFace) { bFl |= F_DOOR; bDoor = DOOR_MID; }
+      if (b.v && b.v.sides && !(bSide = b.v.sides[k])) bFl |= F_BLANK;
     });
+    VOFF = GY;
+    if (b.v && b.v.awn != null && doorFace >= 0) awning(b, doorFace);
     let top = y1 + par;
     if (mans) top = mansardRoof(b.x, b.z, hw, hd, y1 + par, seed, (b.v && b.v.slate) || PAL.slate[(hq(b.x, b.z, 673) * PAL.slate.length) | 0], true);
     else {
-      parapet(b.x, b.z, hw, hd, y1, y1 + par - 0.1, 0.3, b.wall, deck);
+      parapet(b.x, b.z, hw, hd, y1, y1 + par - (b.real ? 0 : 0.1), 0.3, b.wall, deck, b.real, copeOf(b));
       if (b.over) { overs(b); for (const s of b.over) top = Math.max(top, s[6]); }
       else roofPlant(b, b.x, b.z, hw - 0.4, hd - 0.4, y1, office ? "office" : "apt");
     }
@@ -2363,10 +2439,14 @@
         continue;
       }
       const x0 = s[1], x1 = s[2], z0 = s[3], z1 = s[4], y0 = s[5], y1 = s[6], f = s.length > 7, X0 = f ? s[7] : x0, X1 = f ? s[8] : x1, Z0 = f ? s[9] : z0, Z1 = f ? s[10] : z1, h = y1 - y0;
+      const end = s.length === 12, along = end && X1 - X0 < (x1 - x0) * 0.2;      // (a gable: its ends are wall, along z or along x)
+      if (along) plain(s[11]);
       quad(x0, y0, z0, x1, y0, z0, X1, y1, Z0, X0, y1, Z0, 0, (Z0 - z0) / h, -1, 0, 0, x1 - x0, h);
       quad(x0, y0, z1, x1, y0, z1, X1, y1, Z1, X0, y1, Z1, 0, (z1 - Z1) / h, 1, 0, 0, x1 - x0, h);
+      if (end) plain(s[along ? 0 : 11]);
       quad(x0, y0, z0, x0, y0, z1, X0, y1, Z1, X0, y1, Z0, -1, (X0 - x0) / h, 0, 0, 0, z1 - z0, h);
       quad(x1, y0, z0, x1, y0, z1, X1, y1, Z1, X1, y1, Z0, 1, (x1 - X1) / h, 0, 0, 0, z1 - z0, h);
+      if (end) plain(s[0]);
       if (X1 - X0 > 0.1 && Z1 - Z0 > 0.1) quad(X0, y1, Z0, X1, y1, Z0, X1, y1, Z1, X0, y1, Z1, 0, 1, 0, 0, 0, X1 - X0, Z1 - Z0);
       if (y0 > 2.4) quad(x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1, 0, -1, 0, 0, 0, x1 - x0, z1 - z0);      // (an eave, a balcony: one sees it from below)
     }
@@ -2379,9 +2459,10 @@
   function houseOver(b, S) {
     const mode = S.mode === "stucco" ? M_STUCCO : S.mode === "brick" ? M_BRICK : M_HOUSE, top = b.h + b.v.par, flX = S.arch ? F_ARCH : (S.shutters != null ? F_SPEC : 0);
     frame(b.x, b.z, 0); VOFF = 0;
-    facade(S.wall, S.glass, mode, b.fh || S.fh, HOUSE_BAY, b.h); bSeed = S.seed; bFl = flX;
-    walls(0, 0, b.w / 2, b.d / 2, FOOT, top, function (k) { bFl = flX; if (k === 0) { bFl |= F_DOOR; bDoor = DOOR_MID; } });
-    plain(S.roof, M_DECK); topQuad(0, 0, b.w / 2, b.d / 2, top);
+    facade(S.wall, b.real ? b.glass : S.glass, mode, b.fh || S.fh, HOUSE_BAY, b.h); bSeed = S.seed; bFl = flX;
+    walls(0, 0, b.w / 2, b.d / 2, FOOT, top, function (k) { bFl = flX; if (k === 0) { bFl |= F_DOOR; bDoor = DOOR_MID; } if (b.v.sides && !(bSide = b.v.sides[k])) bFl |= F_BLANK; });
+    if (b.real) parapet(0, 0, b.w / 2, b.d / 2, b.h, top, 0.3, S.wall, deckOf(b), true, copeOf(b));
+    else { plain(S.roof, M_DECK); topQuad(0, 0, b.w / 2, b.d / 2, top); }
     VOFF = GY; overs(b);
     let y = top; for (const s of b.over) y = Math.max(y, s[6]);
     oriented(b.x, b.z, b.w / 2, b.d / 2, 0, 0, y);
