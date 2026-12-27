@@ -63,12 +63,14 @@
   // ---- the mountains ----------------------------------------------------------
   /* THE DESERT IS SAND AND NOTHING ELSE (cbzSandA: how much of a pixel is): none of what follows is asked there, no tufts, no brush, no rock on a
      slope, and that is most of its cost. What sand looks like is world/sand_look.js. cbzDry: how far into the desert's air (highAir, below).
-     cbzDN: what is laid on the light's normal, sand and snow alike. */
+     cbzDN: what is laid on the light's normal, sand and snow alike. cbzSnowA: how much of it is snow, the open country's, less what comes
+     through it, and the mountain's: laid once, over everything (world/snow_look.js), so a slope and the run beside it are one white.
+     cbzForm: what is left of a mountain's sides from afar. */
   const LAND_GLSL=`
 #ifdef CBZ_DUNE
 diffuseColor.rgb*=0.878;
 #endif
-vec3 cbzDN=vec3(0.0); float cbzSandA=0.0, cbzDry=0.0, cbzSnowA=0.0;
+vec3 cbzDN=vec3(0.0); float cbzSandA=0.0, cbzDry=0.0, cbzSnowA=0.0, cbzForm=1.0;
 {
   vec3 lp=vLandW; float ly=lp.y; vec2 clim=climate(lp.xz);
   // the ground at your feet: clods, tufts, trodden snow (the mips take it away with distance)
@@ -116,13 +118,8 @@ vec3 cbzDN=vec3(0.0); float cbzSandA=0.0, cbzDry=0.0, cbzSnowA=0.0;
     float brush=clamp(k1+k2*0.8+k3*0.55,0.0,0.92)*(1.0-cbzDry);
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(0.36,0.52,0.12)))*vec3(1.16,1.02,0.58),grass*0.45);     // (rough pasture, not a lawn)
     diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(0.050,0.062,0.028),vec3(0.105,0.100,0.056),sand)*(0.45+0.6*t1.b+0.6*fray),brush*(1.0-0.40*white));
-    // snow: ridges along the wind, a blue hollow behind each
-${C.snowLook?"    if(white>0.01)cbzSnow(diffuseColor.rgb,cbzDN,lp,normalize(vLandN),eye,white,0.0);\n":`    if(white>0.01){
-    vec2 wd=vec2(lp.x*0.94+lp.z*0.34,lp.z*0.94-lp.x*0.34); float r1=texture2D(uLandN,wd/vec2(26.0,5.2)).r, r2=texture2D(uLandN,(wd+vec2(0.0,0.42))/vec2(26.0,5.2)).r, r3=texture2D(uLandN,wd/vec2(210.0,58.0)).r;
-    float ridge=clamp((r2-r1)*5.0,-1.0,1.0)*(1.0-smoothstep(50.0,190.0,eye));
-    diffuseColor.rgb*=mix(vec3(1.0),(1.0+vec3(0.085,0.075,0.055)*ridge)*mix(vec3(0.86,0.90,0.96),vec3(1.03),smoothstep(0.30,0.62,r3)),white);
-    }
-`}  }
+    cbzSnowA=white*(1.0-0.6*brush);                              // (the brush comes through)
+  }
   }
   vec3 ln=normalize(vLandN); float sl=1.0-clamp(ln.y,0.0,1.0);
   if(cbzSandA<0.995&&ly>2.0&&(sl>0.03||ly>14.0)){
@@ -147,17 +144,18 @@ ${C.snowLook?"    if(white>0.01)cbzSnow(diffuseColor.rgb,cbzDN,lp,normalize(vLan
     rock*=mix(uCliffC,vec3(1.0),smoothstep(0.55,1.0,distance(lp.xz,uCliff.xy)/uCliff.z));
     float north=smoothstep(0.0,1.0,(-clim.y-1730.0+230.0*top)/590.0);
     float wood=smoothstep(14.0,24.0,ly)*smoothstep(30.0,68.0,ly+(m1.r-0.5)*46.0)*(1.0-smoothstep(1250.0,1800.0,clim.x)*(1.0-north))*(1.0-smoothstep(-34.0,22.0,ly-228.0+34.0*north-(a1.r-0.5)*120.0-(gu-0.5)*90.0))*(1.0-smoothstep(0.25,0.38,sl+(a2.r-0.5)*0.12))*smoothstep(0.30,0.44,m1.r*0.42+m2.r*0.58)*(1.0-0.7*white*(1.0-0.5*north))*(1.0-cbzSandA);
-    vec3 base=mix(mix(diffuseColor.rgb,rock,rk),mix(vec3(0.021,0.040,0.024),vec3(0.052,0.068,0.064),north*0.7)*(0.72+0.56*a2.b),wood*mix(0.40,0.94,fr));
+    float stand=wood*mix(0.40,0.94,fr);
+    vec3 base=mix(mix(diffuseColor.rgb,rock,rk),mix(vec3(0.021,0.040,0.024),vec3(0.052,0.068,0.064),north*0.7)*(0.72+0.56*a2.b),stand);
     float line=mix(360.0,150.0,north)+(a1.r-0.5)*130.0-ln.z*-40.0;
     float lift=0.21*smoothstep(230.0,470.0,ly), hold=1.0-smoothstep(0.20+lift,0.40+lift,sl+(a2.r-0.5)*0.20+(a1.g-0.6)*0.10-(gu-0.5)*0.42*fr);
     float ledge=0.0;
     if(fr<0.999&&rk>0.001) ledge=smoothstep(0.42,0.60,mass+(a1.g-0.6)*0.2)*smoothstep(0.62,0.78,landTwo(vec2(lp.x/61.0,bed/16.0),vec2(lp.z/61.0,bed/16.0),wx).r+(a2.b-0.5)*0.18)*(1.0-smoothstep(0.34,0.50,sl))*(1.0-fr);
-    float high=smoothstep(-50.0,70.0,ly-line), sn=max(high*hold,ledge*rk*max(north*0.92,high))*(1.0-cbzSandA); cbzSnowA=max(cbzSnowA,sn);
-    base=mix(base,vec3(0.62,0.66,0.71)*(0.88+0.18*a2.b),sn);
+    float high=smoothstep(-50.0,70.0,ly-line), sn=max(high*hold,ledge*rk*max(north*0.92,high))*(1.0-cbzSandA); cbzSnowA=max(cbzSnowA*(1.0-rk)*(1.0-stand),sn);
     // (the sun of noon stands over the crest and shows no form: from afar the side turned to it, and from the west at noon, is lighter)
-    diffuseColor.rgb=base*(1.0+fr*0.62*dot(ln.xz,normalize(uCbzHazeSun.xz+vec2(-0.55,-0.10)))*smoothstep(20.0,90.0,ly));
+    float turned=dot(ln.xz,normalize(uCbzHazeSun.xz+vec2(-0.55,-0.10))), tall=fr*smoothstep(20.0,90.0,ly);
+    diffuseColor.rgb=base*(1.0+0.62*turned*tall); cbzForm=1.0+(0.42*turned-0.20)*tall;            // (snow gives back nearly all there is: its lit side stays, the other goes darker)
   }
-  if(cbzSandA>0.005){
+${C.snowLook?"  if(cbzSnowA>0.01){ vec3 sc=diffuseColor.rgb; cbzSnow(sc,cbzDN,lp,ln,eye,1.0,0.0); cbzDN*=cbzSnowA; cbzSnD*=cbzSnowA; diffuseColor.rgb=mix(diffuseColor.rgb,sc*cbzForm,cbzSnowA); }\n":""}  if(cbzSandA>0.005){
     cbzSand(diffuseColor.rgb,cbzDN,lp,ln,eye,cbzSandA,(1.0-smoothstep(0.03,0.13,length(ln.xz)/max(ln.y,0.2)))*(1.0-smoothstep(3.0,11.0,ly)));
   }
 }`.replace("LAND_SAND",C.sandLook?"1.0":"0.0").replace(/ {2}if\(cbzSandA>0\.005\)\{[^]*?\n {2}\}\n/,t=>C.sandLook?t:"")+(F.farRoadsGLSL||"");                                                    // (and the roads over all of it, far_roads.js)
@@ -181,17 +179,19 @@ ${C.snowLook?"    if(white>0.01)cbzSnow(diffuseColor.rgb,cbzDN,lp,normalize(vLan
     const near=dist==null?1:1-sm(12,60,dist),g1=(S(0,x/7.3,z/7.3)-.5)*(dist==null?1:1-sm(25,130,dist)),cx=Math.max(c[0],c[1],c[2]),wt=sm(.74,.88,Math.min(c[0],c[1],c[2])/Math.max(cx,.001))*sm(.07,.18,cx),mic=mix(1+g1*.42+((S(2,x/1.9+.37,z/1.9+.37)-.5)*.55+(S(0,x/1.9+.37,z/1.9+.37)-.5)*.25)*near,1+g1*.10+(S(2,x/1.9+.37,z/1.9+.37)-.5)*.10*near,wt);
     c[0]*=mic;c[1]*=mic;c[2]*=mic;
     const m1r=S(0,x/57+.13,z/57+.13),m1b=S(2,x/57+.13,z/57+.13),mu=(x+z*.4)/211,mv=(z-x*.4)/211,m2r=S(0,mu,mv),bare=sm(.52,.74,m1r*.62+m2r*.38),wash=sm(.70,.98,S(1,mu,mv))*sm(.42,.66,m1r),wk=1+(m1b-.5)*.12+bare*.24-wash*.13,sn0=1+(m1r-.5)*.07;
-    c[0]*=mix(mix(.86,1.14,m2r)*wk,sn0,wt);c[1]*=mix(mix(.94,1.05,m2r)*wk,sn0,wt);c[2]*=mix(mix(.90,.92,m2r)*wk,sn0,wt);if(C.snowLook&&wt>.01)C.snowLook.soft(c,x,y,z,nx,ny,nz,dist,wt);
-    if(y<=2)return;
+    c[0]*=mix(mix(.86,1.14,m2r)*wk,sn0,wt);c[1]*=mix(mix(.94,1.05,m2r)*wk,sn0,wt);c[2]*=mix(mix(.90,.92,m2r)*wk,sn0,wt);
+    const snow=(K,form)=>{if(!C.snowLook||!(K>.01))return;const q=[0,0,0];C.snowLook.soft(q,x,y,z,nx,ny,nz,dist,1);for(let i=0;i<3;i++)c[i]=mix(c[i],q[i]*form,K);};
+    if(y<=2)return snow(wt,1);
     const sl=1-Math.max(0,Math.min(1,ny)),ax=Math.abs(nx),az=Math.abs(nz),wx=sm(.35,.65,ax/(ax+az+1e-4)),t2=(q,f)=>wx<=0?S(q,x/f,y/f):wx>=1?S(q,z/f,y/f):mix(S(q,x/f,y/f),S(q,z/f,y/f),wx),t1=q=>mix(S(q,x/104,y*1.5/104),S(q,z/104,y*1.5/104),wx);
     const fz=dist>30?sm(30,150,dist):0,fr=dist==null?0:sm(150,650,dist),f2=dist==null?0:sm(350,1300,dist),a2r=mix(t2(0,23),.5,f2),a2g=mix(t2(1,23),.7,Math.max(fz,f2)),a2b=mix(t2(2,23),.5,Math.max(fz*.6,f2)),t3=q=>mix(S(q,x/330,y*.55/330),S(q,z/330,y*.55/330),wx),mass=t3(0),jt=mix(mix(S(1,x/47,y*.31/47),S(1,z/47,y*.31/47),wx),.75,fz*.6),a1r=mix(t1(0),mass,fr*.8),a1g=mix(t1(1),t3(1),fr*.8),a1b=mix(t1(2),t3(2),fr*.8),top=S(0,x/87,z/87),gu=mix(S(0,x/173,y*.20/173),S(0,z/173,y*.20/173),wx);
     const rk=sm(.03,.07,sl)*sm(.13,.31,sl+(top-.5)*.15+(a2r-.5)*.12)*sm(4,20,y+(top-.5)*16)*(1-A),bed=y+x*.21-z*.12+(a1r-.5)*11+(a2r-.5)*1.4;
     const band=S(0,.37+(x+z)*.0004,bed/71),seam=S(0,.71+(x-z)*.0009,bed/19),t=sm(.20,.80,band*.34+a1r*.24+mass*.42),br=sm(.62,.86,a1b*.4+band*.6)*.40,k=(.70+.55*a2b)*(1-.13*sm(.80,.99,jt)*sm(.35,.62,a1r))*(1-.12*sm(.90,.99,a2g)*(1-sm(.40,.62,a1b+a1r*.4-.2)))*mix(.88+.20*sm(.30,.55,seam),1.20,fr*.75);
     const north=sm(0,1,(-F.climate(x,z).s-1730+230*top)/590),line=mix(360,150,north)+(a1r-.5)*130+nz*40,lift=.21*sm(230,470,y),hold=1-sm(.20+lift,.40+lift,sl+(a2r-.5)*.20+(a1g-.6)*.10-(gu-.5)*.42*fr);
     const wood=woodOf(x,z,y,sl,north,m1r,m2r,a1r,a2r,gu)*(1-.7*wt*(1-.5*north))*(1-A)*mix(.40,.94,fr),wg=.72+.56*a2b,wn=north*.7;
-    const ledge=sm(.42,.60,mass+(a1g-.6)*.2)*sm(.62,.78,mix(S(0,x/61,bed/16),S(0,z/61,bed/16),wx)+(a2b-.5)*.18)*(1-sm(.34,.50,sl))*(1-fr),high=sm(-50,70,y-line),sn=Math.max(high*hold,ledge*rk*Math.max(north*.92,high))*(1-A),w=.88+.18*a2b;
-    const lo=[.070,.069,.069],hi=[.176,.167,.153],bn=[.150,.121,.093],sw=[.62,.66,.71],wa=[.021,.040,.024],wb=[.052,.068,.064],sv=SUNWARD(),face=1+fr*.62*(nx*sv[0]+nz*sv[1])*sm(20,90,y),cq=F.cliff,ck=cq?1-sm(.55,1,Math.hypot(x-cq.x,z-cq.z)/cq.reach):0;
-    for(let i=0;i<3;i++)c[i]=face*mix(mix(mix(c[i],mix(mix(lo[i],hi[i],t),bn[i],br)*k*(ck?mix(1,cq.tint[i],ck):1),rk),mix(wa[i],wb[i],wn)*wg,wood),sw[i]*w,sn);
+    const ledge=sm(.42,.60,mass+(a1g-.6)*.2)*sm(.62,.78,mix(S(0,x/61,bed/16),S(0,z/61,bed/16),wx)+(a2b-.5)*.18)*(1-sm(.34,.50,sl))*(1-fr),high=sm(-50,70,y-line),sn=Math.max(high*hold,ledge*rk*Math.max(north*.92,high))*(1-A);
+    const lo=[.070,.069,.069],hi=[.176,.167,.153],bn=[.150,.121,.093],wa=[.021,.040,.024],wb=[.052,.068,.064],sv=SUNWARD(),turned=nx*sv[0]+nz*sv[1],tall=fr*sm(20,90,y),cq=F.cliff,ck=cq?1-sm(.55,1,Math.hypot(x-cq.x,z-cq.z)/cq.reach):0;
+    for(let i=0;i<3;i++)c[i]=(1+.62*turned*tall)*mix(mix(c[i],mix(mix(lo[i],hi[i],t),bn[i],br)*k*(ck?mix(1,cq.tint[i],ck):1),rk),mix(wa[i],wb[i],wn)*wg,wood);
+    snow(Math.max(wt*(1-rk)*(1-wood),sn),1+(.42*turned-.20)*tall);
   }
   /* THE AIR ON HIGH GROUND. The fog of the ground closes at 480 to 680 m on a phone: that is a town's haze, and it lies low. It
      took the range with it, grey on a grey sky. Gang City keeps its ranges out of it (terrain_overhaul.js terrainFogScale 0.12) and
@@ -272,9 +272,9 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,${FOGC()},smoothstep(uLim-450.0,uLim-50.0,
       sh.fragmentShader=sh.fragmentShader.replace("#include <common>","#include <common>\n"+F.climGLSL+(F.farRoadsDecl||"")+"uniform vec3 uShift;\nuniform sampler2D uLandN;\nuniform vec3 uCliff;\nuniform vec3 uCliffC;\nuniform vec3 uCbzHazeSun;\nvarying vec3 vLandW;\nvarying vec3 vLandN;\n#ifdef CBZ_DUNE\nvarying vec4 vHor;\n#endif\n"+(look?look.decl:"")+(snow?snow.decl:"")+"// (a side is looked at from the way it faces: both ways only in between)\nvec4 landTwo(vec2 a,vec2 b,float w){return w<0.02?texture2D(uLandN,a):w>0.98?texture2D(uLandN,b):mix(texture2D(uLandN,a),texture2D(uLandN,b),w);}")
         .replace("#include <color_fragment>",()=>"#include <color_fragment>"+LAND_GLSL)
         .replace("#include <normal_fragment_maps>","#include <normal_fragment_maps>\nnormal=normalize(normal+mat3(viewMatrix)*cbzDN);")
-        .replace("#include <lights_fragment_end>",snow?"#include <lights_fragment_end>\n{ vec3 snowSp=vec3(0.0); cbzSnowLight(reflectedLight.directDiffuse,reflectedLight.indirectDiffuse,snowSp,vLandW,normalize(vLandN),distance(cameraPosition-uShift,vLandW),cbzSnowA); reflectedLight.directDiffuse+=snowSp; }":"#include <lights_fragment_end>");
+        .replace("#include <lights_fragment_end>",snow?"#include <lights_fragment_end>\n{ vec3 snowSp=vec3(0.0); cbzSnowLight(reflectedLight.directDiffuse,reflectedLight.indirectDiffuse,snowSp,vLandW,normalize(vLandN),distance(cameraPosition-uShift,vLandW),cbzSnowA); }":"#include <lights_fragment_end>");
       if(dune&&look)sh.fragmentShader=look.shaded(sh.fragmentShader,"vHor");
-    },"frontier-land-13"+(seen?"s":"")+(dune?"d":"")+(look?"|"+look.key:"")+(snow?"|"+snow.key:""),seen,true);
+    },"frontier-land-14"+(seen?"s":"")+(dune?"d":"")+(look?"|"+look.key:"")+(snow?"|"+snow.key:""),seen,true);
   };
 
   /* THE MOUNTAIN STANDS TO ITS TOP. On the ground the camera drew 1400 m and no further, so from a town one saw where that
