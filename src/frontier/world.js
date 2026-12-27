@@ -369,6 +369,8 @@
     const reach=farOff(x,z);if(reach<=35)return 0;const R=F.range();if(!R.high(x,z,12))return 0;
     COLD=northOf(x,z);return R.at(x,z,RO).h*smooth((reach-35)/60)*smooth(edge/100);
   }
+  // how much a place on the range is still the plain round it, 0..1 (range_land.js hem)
+  F.hemAt=(x,z)=>1-smooth((rise(x,z,coast(x,z))-2)/16);
   /* THE LAND COVER, one function for the ground mesh (below) and the full map (systems/fullmap.js reads A.mapTerrain.colorAt).
        lowland   olive meadow mottled with dark forest, dry grass east, the Amber dunes, and in the north a winter floor: open
                  ground under snow, the conifer stands dark through it

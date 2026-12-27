@@ -81,8 +81,8 @@ ${L.GROUND}  landShade=rangeShade(lp,eye);
 ${L.LAY}}`+(F.farRoadsGLSL||"");                                                    // (and the roads over all of it, far_roads.js)
   /* THE FROSTBACK RANGE has a mesh and a skin of its own (world/range_land.js), over the field world.js makes of it.
        F.rangeLand(A, opts, tone)  lays it;  F.rangeShade  its shadow on whatever lies round it;  F.rangeLook  what is drawn of it */
-  const RANGE=F.rangeField&&C.rangeLand?C.rangeLand({name:"Frostback Range",field:F.rangeField,height:F.height,coldAt:F.coldAt,snowGiven:F.snowGiven,grows:(x,z,cold)=>1-sm(1250,1800,F.climate(x,z).e)*(1-cold),
-    ask:sh=>F.landAsk(sh),air:(m,own)=>{m.userData._cbzFogScaled=true;return F.highAir(m,own,"frontier-range-3"+L.key,false,true);},made:m=>(F.landMats||(F.landMats=[])).push(m),
+  const RANGE=F.rangeField&&C.rangeLand?C.rangeLand({name:"Frostback Range",field:F.rangeField,height:F.height,coldAt:F.coldAt,snowGiven:F.snowGiven,hem:F.hemAt,same:true,grows:(x,z,cold)=>1-sm(1250,1800,F.climate(x,z).e)*(1-cold),
+    ask:sh=>F.landAsk(sh),air:(m,own)=>{m.userData._cbzFogScaled=true;return F.highAir(m,own,"frontier-range-4"+L.key,false,true);},made:m=>(F.landMats||(F.landMats=[])).push(m),
     cold:"smoothstep(0.0,1.0,(-climate(lp.xz).y-1615.0)/590.0)",dry:"smoothstep(1650.0,1950.0,climate(lp.xz).x)",tint:"mix(uCliffC,vec3(1.0),smoothstep(0.55,1.0,distance(lp.xz,uCliff.xy)/uCliff.z))",over:F.farRoadsGLSL}):null;
   if(RANGE){F.rangeShade=RANGE.shade;F.rangeLook=RANGE.look;F.rangeLand=(A,opts,tone)=>RANGE.lay(A.root,opts,tone);}
   // where the mountain carries wood, 0..1: painted dark from afar, and planted there (trees.js F.highWood)

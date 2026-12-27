@@ -141,26 +141,26 @@
 }
 `;
   /* A GROOMED RUN is the land's own snow, whatever mesh lies there: a picture, four metres a point, of how far across it a place
-     lies (r), how far down it (g) and which way across is (b, a). What the machine leaves is snow_look.js cbzCord; who stands on
+     lies (r), how far down it (g: under nought before its beginning, more than its length behind its end) and which way across is (b, a). What the machine leaves is snow_look.js cbzCord; who stands on
      one asks CBZ.snowLook.onRun. R: { pts its middle line, cum how far down it each of them lies, half half its breadth }. */
   function run(R){
-    const RUN={uRunT:{value:null},uRunB:{value:new THREE.Vector3(0,0,1)},uRunH:{value:0}};if(!R)return RUN;
+    const RUN={uRunT:{value:null},uRunB:{value:new THREE.Vector3(0,0,1)},uRunH:{value:new THREE.Vector2(0,1)}};if(!R)return RUN;
     const P=R.pts,far=48,st=4,x0=Math.min(...P.map(p=>p[0]))-far,z0=Math.min(...P.map(p=>p[1]))-far,w=Math.ceil((Math.max(...P.map(p=>p[0]))+far-x0)/st)+1,h=Math.ceil((Math.max(...P.map(p=>p[1]))+far-z0)/st)+1,D=new Float32Array(w*h*4);
     for(let j=0;j<h;j++)for(let i=0;i<w;i++){
       const x=x0+i*st,z=z0+j*st;let best=1e9,o=0,s=0,ax=1,az=0;
-      for(let k=0;k+1<P.length;k++){const a=P[k],dx=P[k+1][0]-a[0],dz=P[k+1][1]-a[1],l=Math.hypot(dx,dz)||1,t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(l*l))),u=x-a[0]-dx*t,v=z-a[1]-dz*t,d=Math.hypot(u,v);if(d<best){best=d;ax=-dz/l;az=dx/l;o=d*(u*ax+v*az<0?-1:1);s=R.cum[k]+l*t;}}
+      for(let k=0;k+1<P.length;k++){const a=P[k],dx=P[k+1][0]-a[0],dz=P[k+1][1]-a[1],l=Math.hypot(dx,dz)||1,t=((x-a[0])*dx+(z-a[1])*dz)/(l*l),c=Math.max(0,Math.min(1,t)),d=Math.hypot(x-a[0]-dx*c,z-a[1]-dz*c);if(d<best){const e=k?c:Math.min(1,t),f=k+2<P.length?e:Math.max(e,t);best=d;ax=-dz/l;az=dx/l;o=(x-a[0]-dx*f)*ax+(z-a[1]-dz*f)*az;if(f===c)o=o<0?-d:d;s=R.cum[k]+l*f;}}
       const k=(j*w+i)*4;D[k]=o;D[k+1]=s;D[k+2]=ax;D[k+3]=az;
     }
     // (read by the point and mixed in the shader: a card filters in steps of a two hundred and fiftieth, 16 mm here, and the ribs stand 36 mm apart)
     const t=new THREE.DataTexture(D,w,h,THREE.RGBAFormat,THREE.FloatType);t.magFilter=t.minFilter=THREE.NearestFilter;t.needsUpdate=true;t.name="groomed run";
-    RUN.uRunT.value=t;RUN.uRunH.value=R.half;RUN.uRunB.value.set(x0,z0,1/st);return RUN;
+    RUN.uRunT.value=t;RUN.uRunH.value.set(R.half,R.cum[R.cum.length-1]);RUN.uRunB.value.set(x0,z0,1/st);return RUN;
   }
-  const RUN_SNOW=`uniform highp sampler2D uRunT; uniform vec3 uRunB; uniform float uRunH;
+  const RUN_SNOW=`uniform highp sampler2D uRunT; uniform vec3 uRunB; uniform vec2 uRunH;
 void landRun(inout vec3 alb,inout vec3 dN,vec3 p,vec3 n,float eye){
 #ifdef CBZ_SNOW
-  if(uRunH<0.5)return; vec2 q=(p.xz-uRunB.xy)*uRunB.z; ivec2 sz=textureSize(uRunT,0); if(min(q.x,q.y)<0.0||q.x>=float(sz.x-1)||q.y>=float(sz.y-1))return;
+  if(uRunH.x<0.5)return; vec2 q=(p.xz-uRunB.xy)*uRunB.z; ivec2 sz=textureSize(uRunT,0); if(min(q.x,q.y)<0.0||q.x>=float(sz.x-1)||q.y>=float(sz.y-1))return;
   ivec2 i=ivec2(q); vec2 f=q-vec2(i); vec4 r=mix(mix(texelFetch(uRunT,i,0),texelFetch(uRunT,i+ivec2(1,0),0),f.x),mix(texelFetch(uRunT,i+ivec2(0,1),0),texelFetch(uRunT,i+ivec2(1,1),0),f.x),f.y);
-  float k=1.0-smoothstep(uRunH-0.4,uRunH+0.8,abs(r.x)+(textureLod(uLandN,p.xz/23.0,0.0).r-0.5)*1.4); if(k<0.003)return;
+  vec4 nn=textureLod(uLandN,p.xz/23.0,0.0); float rim=length(vec2(r.x,max(0.0,uRunH.x*0.7+max(-r.y,r.y-uRunH.y)))), k=1.0-smoothstep(uRunH.x-1.1,uRunH.x+1.1,rim+(nn.r-0.5)*4.0+(nn.b-0.5)*0.8); if(k<0.003)return;
   vec3 a=alb, d=vec3(0.0); cbzSnow(a,d,p,n,eye,1.0,1.0); cbzCord(a,d,r.xy,normalize(r.zw),eye);
   alb=mix(alb,a,k); dN=mix(dN,d,k); cbzSnD=dN; cbzSnowA=max(cbzSnowA,k);
 #endif

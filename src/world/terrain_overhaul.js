@@ -646,7 +646,7 @@
     mat.userData = mat.userData || {};
     mat.userData._cbzFogScaled = true;
     // chain-safe like terrainDayTint/terrainAerial below: a material that
-    // already carries its own onBeforeCompile keeps it
+    // already carries its own onBeforeCompile (city/snow_range.js) keeps it
     chainKey(mat, "fogScale");
     const prev = mat.onBeforeCompile;
     mat.onBeforeCompile = function (sh) {
@@ -1431,7 +1431,7 @@
     // ---- SNOW: coverage, not a contour. Shallow slopes and shaded faces hold
     // it far lower than steep sunlit ones, and the edge is noise-feathered.
     let sn;
-    if (CBZ.mtnSnowCover && CFG.MOUNT_SNOW_ASPECT_V1 !== false) {
+    if (CBZ.mtnSnowCover) {
       // CONCAVITY IS FREE HERE. v3Field's drainage already computed `carve`
       // (0 on an interfluve rim, 0.5 on the thalweg), so the couloir signal
       // costs nothing but a remap — and it is the SAME field that cut the

@@ -55,7 +55,7 @@
   // the crests between them, and the arms of Mount Mercy round its summit: [x, z, x, z]. The land reaches so far to both sides
   const line = (a, b) => [HORNS[a][0], HORNS[a][1], HORNS[b][0], HORNS[b][1]];
   const SPINE = [line(4, 5), line(5, 7), line(6, 5), line(7, 8), line(7, 9), line(9, 10), line(5, 11), line(11, 12), line(7, 12), line(12, 13), line(9, 13)];
-  const ARMS = [[345, -1830, 215, -1720], [215, -1720, 110, -1540], [345, -1830, 120, -1880], [120, -1880, -70, -1800], [440, -1850, 470, -1720], [470, -1720, 470, -1410], [345, -1830, 440, -1850], [440, -1850, 610, -1830], [610, -1830, 700, -1690], [700, -1690, 830, -1580], [610, -1830, 800, -1910], [400, -1840, 330, -2010], [610, -1830, 640, -1980]];
+  const ARMS = [[345, -1830, 215, -1720], [215, -1720, 110, -1540], [345, -1830, 120, -1880], [120, -1880, -70, -1800], [440, -1850, 470, -1720], [470, -1720, 470, -1410], [345, -1830, 440, -1850], [440, -1850, 610, -1830], [610, -1830, 700, -1690], [700, -1690, 770, -1570], [610, -1830, 740, -1910], [400, -1840, 330, -2010], [610, -1830, 640, -1980]];
   function from(lines, x, z) { let d = 1e9; for (const [a, b, c, e] of lines) { const ux = c - a, uz = e - b, t = cl(((x - a) * ux + (z - b) * uz) / (ux * ux + uz * uz)); d = min(d, hypot(x - a - ux * t, z - b - uz * t)); } return d; }
   // where the rock is broken: straight lines across the range, some through a crest. Water finds them, and they are its gullies
   function broken(x, z) {
@@ -66,6 +66,7 @@
     }
     return m;
   }
+  const crest = (x, z) => { const d = from(SPINE, x, z) / 150; return exp(-d * d) * (0.7 + 0.6 * N(x, z, 300, 84)); };
   const horn = (x, z) => { let m = 0; for (const [a, b, s, r] of HORNS) { const d = ((x - a) * (x - a) + (z - b) * (z - b)) / (r * r); if (d < 2.5) m += s * exp(-d * 1.6); } return m; };
   const beds = (x, z) => x * -0.17 + z * 0.15 + 40 * N(x, z, 300, 79);
   // 0 in the bed of a valley .. 1 on the land between two; its head is high ground
@@ -81,20 +82,21 @@
   const behind = (x) => sm(-420, -150, x) * sm(1150, 850, x);
   // how many metres inside the ground the range has for itself
   function room(x, z) {
-    const w = 150 * (N(x, z, 520, 71) - 0.5) + 80 * (N(x, z, 190, 72) - 0.5), wx = x + 70 * (N(x, z, 210, 63) - 0.5), wz = z + 70 * (N(x, z, 210, 64) - 0.5);
-    const great = min(min(x - GREAT.x0, GREAT.x1 - x, z - GREAT.z0) - 120 - w, 330 + 420 * N(x, z, 540, 73) - from(SPINE, x, z), -1945 - w * 1.2 - z - 130 * behind(x)), mercy = min(120 + 170 * N(x, z, 250, 74) + 60 * sm(-1560, -1760, z) - from(ARMS, wx, wz), min(x - MERCY.x0, MERCY.x1 - x) - 110 * N(x, z, 170, 65));
+    const w = 340 * N(x, z, 520, 71) + 90 * (N(x, z, 190, 72) - 0.5), wx = x + 70 * (N(x, z, 210, 63) - 0.5), wz = z + 70 * (N(x, z, 210, 64) - 0.5);
+    const great = min(min(x - GREAT.x0, GREAT.x1 - x, z - GREAT.z0) - 20 - w, 330 + 420 * N(x, z, 540, 73) - from(SPINE, x, z), -1870 - w * 0.6 - z - 130 * behind(x)), mercy = min(110 + 170 * N(x, z, 250, 74) + 60 * sm(-1560, -1760, z) - from(ARMS, wx, wz), min(x - MERCY.x0, MERCY.x1 - x) - 170 * N(x, z, 170, 65));
     let r = smax(great, mercy, 90);
     for (const f of level) { const d = off(f, x, z) - 9; if (d < r) r = d; }
     return r;
   }
   // how cold it is, 0..1: the south faces over the village the least
-  const coldAt = (x, z) => 0.70 + 0.26 * sm(-1650, -3300, z);
+  const coldAt = (x, z) => 0.86 + 0.10 * sm(-1650, -3300, z);
   /* THE SKI HILL. Round the run the whole slope is snow, from the summit to the valley, thinning out over sixty metres and more in
-     a wandering edge: a white strip down a green hill is a carpet, and off it one rode on grass. */
+     a wandering edge, and into patches where the slope runs out on the valley floor: a white strip down a green hill is a carpet, and
+     off it one rode on grass. */
   const hill = (x, z) => 1 - sm(85, 170, hypot(x - runX(z), 1.4 * max(0, -1700 - z, z + 1270)) + 46 * (N(x, z, 60, 93) - 0.5));
   // how much snow a place is given, however steep it is; h: metres over the plate
   function given(x, z, h, gx, gz, flow, cold) {
-    const on = hill(x, z), line = mix(360, 45, cold) + 110 * (N(x, z, 190, 61) - 0.5) - 80 * flow; if (h < line - 120) return on;
+    const on = hill(x, z) * sm(0.5, 9, h + 12 * (N(x, z, 27, 94) - 0.5) + 5 * (N(x, z, 9, 92) - 0.5)), line = mix(360, 45, cold) + 110 * (N(x, z, 190, 61) - 0.5) - 80 * flow; if (h < line - 120) return on;
     const l = hypot(gx, gz) + 1e-4, sun = max(0, -gz / l), lee = -(gx * 0.94 + gz * 0.34) / l; return max(on, sm(-70, 70, h - line - 60 * sun * (1 - cold * 0.6) + 45 * lee));
   }
   const SPEC = { x0: X0 - 10, z0: Z0 - 10, w: 3220, d: 3140, salt: 47, tilt: beds,
@@ -102,9 +104,9 @@
       const r = room(x, z), m = sm(-2140, -2040, z), near = mix(sm(0, 520, r), sm(0, 190, r), m), q = horn(x, z);
       const gap = 1 - 0.72 * behind(x) * exp(-Math.pow((z + 2100 + 40 * sin(x / 190)) / 70, 2)), e = x - runX(z) + 24 * (N(x, z, 90, 83) - 0.5), g = (v) => exp(-v * v);
       const spur = 1 + m * (0.42 * g(e / 46) * sm(-1780, -1700, z) - 0.62 * (g((e - 122) / 58) + g((e + 118) / 58)) * sm(-1290, -1420, z) * sm(-1860, -1760, z) - 0.30 * g(e / 80) * sm(-1690, -1740, z));
-      const up = mix((0.52 + 1.15 * q) * (0.08 + 0.92 * (m < 1 ? between(x, z) : 1)), (0.55 + 0.75 * q) * spur, m);
+      const up = mix((0.52 + 0.80 * (m < 1 ? crest(x, z) : 0) + 0.80 * q) * (0.08 + 0.92 * (m < 1 ? between(x, z) : 1)), (0.55 + 0.75 * q) * spur, m);
       o.up = r > 0 ? (0.06 + 0.94 * near) * (0.5 + N(x, z, 420, 75)) * up * gap : 0; if (o.up < 0.004) o.up = 0;
-      o.hard = mix(0.60 + 0.50 * N(x, z, 120, 77) + 0.50 * N(x, z, 330, 78), 0.52 + 0.46 * N(x, z, 95, 77) + 0.42 * N(x, z, 260, 78) + 0.25 * sm(-1840, -1910, z), m) * (0.92 + 0.3 * min(1, q)) * (1 - 0.5 * broken(x, z)); o.near = near; o.bed = beds(x, z); o.line = 170 * (N(x, z, 410, 76) - 0.42) - 95 * m;
+      o.hard = mix(0.40 + 0.42 * N(x, z, 120, 77) + 0.42 * N(x, z, 330, 78), 0.52 + 0.46 * N(x, z, 95, 77) + 0.42 * N(x, z, 260, 78) + 0.25 * sm(-1840, -1910, z), m) * (mix(0.82, 0.92, m) + 0.30 * min(1.7 - 0.7 * m, q)) * (1 - 0.5 * broken(x, z) * (1 - 0.75 * (1 - m) * min(1, q))); o.near = near; o.bed = beds(x, z); o.line = 170 * (N(x, z, 410, 76) - 0.42) - 95 * m;
     },
     snow(x, z, h, gx, gz, flow) {
       const g = given(x, z, h, gx, gz, flow, coldAt(x, z)); if (!g) return 0; const l = hypot(gx, gz) + 1e-4;
@@ -166,6 +168,8 @@
   function normal(x, z, out) { const e = 0.75, g = (a, b) => read(G.h || REL, a, b); return out.set((g(x - e, z) - g(x + e, z)) / (2 * e), 1, (g(x, z - e) - g(x, z + e)) / (2 * e)).normalize(); }
 
   // ---- the picture --------------------------------------------------------------
+  // what grows on it is the country's own turf (world/textures_surface.js), so that one cannot see where the plate ends and it begins
+  const TURF = C.GROUND_TURF_GLSL && C.GRASS_GRAIN_GLSL ? "diffuseColor.rgb*=mix(vec3(1.0),groundTurf(lp.xz,eye,1.0)*grassGrainTint(grassGrain(lp.xz,eye)),smoothstep(0.88,1.22,diffuseColor.g/max(diffuseColor.r,1e-4)));" : "";
   let LAND = null;
   const snowAt = (x, z) => { const i = Math.round((x - G.x0) / FINE), j = Math.round((z - G.z0) / FINE); return G.snow && i >= 0 && j >= 0 && i < NX && j < NZ ? G.snow[j * NX + i] / 255 : 0; };
   function* lay(root) {
@@ -173,19 +177,20 @@
     G.h = new Float32Array(NX * NZ); for (let j = 0; j < NZ; j++) { for (let i = 0; i < NX; i++) G.h[j * NX + i] = plate(G.x0 + i * FINE, G.z0 + j * FINE) + REL[j * NX + i]; if (!(j & 63)) yield; }
     const L = C.landSkin, pts = []; for (let z = RUN.z1 + 14; z >= RUN.z0 - 4; z -= 9) pts.push([runX(z) + DX, z + DZ]); const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
     const PISTE = { pts, cum, half: RUN.half + 1 }, run = L.run(PISTE), here = (x, z) => relief(x, z); if (C.snowLook) C.snowLook.groom("mercy", PISTE);
-    LAND = C.rangeLand({ name: "Mercy Range", field: G, height: (x, z) => plate(x, z) + read(REL, x, z), level: here, wood: { from: [1.5, 8, 5, 24], line: 210 },
-      coldAt: (x, z) => coldAt(x - DX, z - DZ), snowGiven: (x, z, h, gx, gz, flow, cold) => given(x - DX, z - DZ, here(x, z), gx, gz, flow, cold), cold: `(0.70+0.26*smoothstep(${(-1650 + DZ).toFixed(1)},${(-3300 + DZ).toFixed(1)},lp.z))`,
-      ask: (sh) => L.ask(sh, { run, still: true, sun: !!C.aerialHaze, uniforms: LAND.shade.uniforms, decl: LAND.shade.glsl }),
+    LAND = C.rangeLand({ name: "Mercy Range", field: G, height: (x, z) => plate(x, z) + read(REL, x, z), level: here, wood: { from: [1.5, 8, 5, 24], line: 165 },
+      coldAt: (x, z) => coldAt(x - DX, z - DZ), snowGiven: (x, z, h, gx, gz, flow, cold) => given(x - DX, z - DZ, here(x, z), gx, gz, flow, cold), cold: `(0.86+0.10*smoothstep(${(1650 - DZ).toFixed(1)},${(3300 - DZ).toFixed(1)},-lp.z))`,
+      hem: (x, z) => 1 - sm(2, 18, here(x, z)), turf: TURF,
+      ask: (sh) => L.ask(sh, { run, still: true, sun: !!C.aerialHaze, uniforms: Object.assign({ uGrassGrain: { value: C.grassGrain ? C.grassGrain() : null } }, LAND.shade.uniforms), decl: LAND.shade.glsl + (C.GROUND_TURF_GLSL || "") + "\n" + (C.GRASS_GRAIN_GLSL || "") + "\n" }),
       air(m, own) {
-        m.onBeforeCompile = own; m.customProgramCacheKey = () => "mercy-range-2" + L.key; if (C.terrainFogScale) C.terrainFogScale(m, 0.08); return m;            // (the plate's own air: city/continent.js)
+        m.onBeforeCompile = own; m.customProgramCacheKey = () => "mercy-range-3" + L.key; if (C.terrainFogScale) C.terrainFogScale(m, 0.08); return m;            // (the plate's own air: city/continent.js)
       } });
-    const turf = [new THREE.Color(0x5f6b41), new THREE.Color(0x7a7550), new THREE.Color(0x6e6a5c)], t = new THREE.Color();
+    // its colour: the country's at the foot, drier and browner the higher it lies
+    const high = [new THREE.Color(0x6d6c4a), new THREE.Color(0x6b665a)], low = new THREE.Color(0x5b6b43), t = new THREE.Color();
     yield* LAND.lay(root, {}, (col, x, z) => {
-      const h = here(x, z), n = N(x, z, 90, 95), a = sm(20, 130, h + 60 * (n - 0.5)); col.copy(turf[0]).lerp(turf[1], cl(a * 0.8 + 0.5 * (N(x, z, 33, 96) - 0.4))).lerp(turf[2], sm(150, 320, h));
-      if (C.countryToneAt && h < 30 && C.countryToneAt(x, z, t)) col.lerp(t, 1 - sm(2, 30, h));
-      return 0;
+      const h = here(x, z), n = N(x, z, 90, 95); if (C.countryToneAt && C.countryToneAt(x, z, t)) col.copy(t).convertLinearToSRGB(); else col.copy(low);
+      col.lerp(high[0], 0.85 * sm(14, 110, h + 50 * (n - 0.5) + 24 * (N(x, z, 33, 96) - 0.5))).lerp(high[1], sm(120, 260, h)); return 0;
     });
-    M.look = LAND.look; M.shade = LAND.shade;
+    C.countryToneAt = null; M.look = LAND.look; M.shade = LAND.shade;
   }
 
   // ---- its firs -----------------------------------------------------------------
@@ -220,10 +225,10 @@
      None on the run, under the lift's cable, and where clear(x, z) says so. */
   function* wood(root, clear) {
     if (!LAND) return 0;
-    const step = (C.deviceClass === "phone" ? 14 : 11) / Math.sqrt(max(0.1, C.forestLook && C.forestLook.density ? C.forestLook.density("mountain") : 1)), list = [], lx = LIFT.tx - LIFT.bx, lz = LIFT.tz - LIFT.bz, ll = hypot(lx, lz);
+    const step = (C.deviceClass === "phone" ? 17 : 13) / Math.sqrt(max(0.1, C.forestLook && C.forestLook.density ? C.forestLook.density("mountain") : 1)), list = [], lx = LIFT.tx - LIFT.bx, lz = LIFT.tz - LIFT.bz, ll = hypot(lx, lz);
     for (let j = 0, nz = floor(G.d / step); j < nz; j++) {
       for (let i = 0, nx = floor(G.w / step); i < nx; i++) {
-        const x = G.x0 + (i + 0.5 + 0.9 * (H(i, j, 0x71) - 0.5)) * step, z = G.z0 + (j + 0.5 + 0.9 * (H(i, j, 0x72) - 0.5)) * step, w = LAND.woodAt(x, z); if (!w || w < 0.35 + 0.4 * H(i, j, 0x73)) continue;
+        const x = G.x0 + (i + 0.5 + 0.9 * (H(i, j, 0x71) - 0.5)) * step, z = G.z0 + (j + 0.5 + 0.9 * (H(i, j, 0x72) - 0.5)) * step, w = LAND.woodAt(x, z); if (!w || w < 0.42 + 0.4 * H(i, j, 0x73)) continue;
         const ax = x - DX, az = z - DZ, far = abs((ax - LIFT.bx) * lz - (az - LIFT.bz) * lx) / ll, t = ((ax - LIFT.bx) * lx + (az - LIFT.bz) * lz) / (ll * ll);
         if (t > -0.05 && t < 1.05 && far < 9 || az > RUN.z0 - 30 && az < RUN.z1 + 20 && abs(ax - runX(az)) < 24 + 8 * H(i, j, 0x74) || clear && clear(x, z)) continue;
         const y = relief(x, z); list.push({ x, y: height(x, z), z, h: (10 + 11 * H(i, j, 0x75)) * (1 - 0.62 * sm(70, 230, y + 30 * (H(i, j, 0x76) - 0.5))) });
@@ -234,26 +239,41 @@
   }
 
   // ---- the lake -----------------------------------------------------------------
-  /* It is still frozen while the meadows round it are green: grey ice with old snow on it in patches, cracks that froze again
-     white, and dark along the shore, where it melts first. */
+  /* It is still frozen while the meadows round it are green: old snow in drifts on it, grey ice where the wind has swept it, long
+     cracks that froze again white, dark along the shore where it melts first, and a shore of gravel. vShore: how many metres
+     inside the shore a place lies. */
+  const ICE = `
+{ vec3 lp=vLandW, sd=vec3(0.0), sc=vec3(0.43,0.455,0.485); float eye=distance(cameraPosition-uShift,lp);
+  vec4 a=texture2D(uLandN,lp.xz/97.0+0.21), b=texture2D(uLandN,vec2(lp.x+lp.z*0.4,lp.z-lp.x*0.4)/31.0), c=texture2D(uLandN,lp.xz/6.3+0.4), d=texture2D(uLandN,lp.xz/1.3);
+  float inside=vShore+(b.r-0.5)*4.0+(c.r-0.5)*1.5, near_=1.0-smoothstep(8.0,40.0,eye);
+#ifdef CBZ_SNOW
+  cbzSnow(sc,sd,lp,vec3(0.0,1.0,0.0),eye,1.0,0.0);
+#endif
+  iceSnow=smoothstep(0.40,0.60,a.r*0.50+b.r*0.30+c.r*0.14+(sc.g-0.44)*2.2+0.05)*smoothstep(1.5,11.0,inside);
+  float crack=max(smoothstep(0.972,0.996,texture2D(uLandN,vec2(lp.x*0.9-lp.z*0.5,lp.z*0.9+lp.x*0.5)/230.0+0.1).g),0.6*smoothstep(0.972,0.996,texture2D(uLandN,lp.xz/88.0+0.6).g));
+  vec3 ice=mix(vec3(0.075,0.112,0.130),vec3(0.190,0.250,0.275),b.r*0.55+a.b*0.15+c.b*0.30); ice=mix(ice,vec3(0.40,0.45,0.48),crack*0.75);
+  ice=mix(vec3(0.030,0.044,0.050),ice,smoothstep(0.0,7.0,inside));
+  vec3 stones=mix(vec3(0.075,0.070,0.060),vec3(0.230,0.215,0.190),clamp(c.b*0.5+(d.r-0.5)*0.9*near_+0.25,0.0,1.0))*(0.55+0.45*smoothstep(0.0,-1.6,inside));
+  iceLand=1.0-smoothstep(-0.5,0.3,inside);
+  diffuseColor.rgb=mix(mix(ice,sc,iceSnow),stones,iceLand);
+  diffuseColor.a=1.0-smoothstep(1.4,3.4,-inside); cbzSnowA=iceSnow*(1.0-iceLand); cbzDN=sd*cbzSnowA; cbzSnD=cbzDN;
+}`;
   function ice(root) {
-    const n = 256, px = new Uint8Array(n * n * 4), at = (i, j, p, s) => H(((i % p) + p) % p, ((j % p) + p) % p, s);
-    // how near the edge between two cells of p to the tile: a crack
-    const crack = (u, v, p, s) => { const a = u * p, b = v * p, i = floor(a), j = floor(b); let d = 9, e = 9; for (let l = -1; l < 2; l++) for (let k = -1; k < 2; k++) { const q = hypot(i + k + at(i + k, j + l, p, s) - a, j + l + at(i + k, j + l, p, s + 1) - b); if (q < d) { e = d; d = q; } else if (q < e) e = q; } return e - d; };
-    const soft = (u, v, p, s) => { const a = u * p, b = v * p, i = floor(a), j = floor(b), f = sm(0, 1, a - i), g = sm(0, 1, b - j); return mix(mix(at(i, j, p, s), at(i + 1, j, p, s), f), mix(at(i, j + 1, p, s), at(i + 1, j + 1, p, s), f), g); };
-    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-      const w = 0.03, u = x / n + w * (soft(x / n, y / n, 7, 5) - 0.5), v = y / n + w * (soft(x / n, y / n, 7, 6) - 0.5), old = sm(0.5, 0.72, soft(u, v, 4, 1) * 0.6 + soft(u, v, 11, 2) * 0.3 + soft(u, v, 31, 3) * 0.1), c = max(1 - sm(0, 0.035, crack(u, v, 4, 11)), 0.6 * (1 - sm(0, 0.05, crack(u, v, 11, 21)))), g = 0.40 + 0.10 * (soft(u, v, 23, 4) - 0.5), k = (y * n + x) * 4;
-      const t = max(old, c * 0.75); px[k] = 255 * mix(g * 0.86, 0.90, t); px[k + 1] = 255 * mix(g * 1.0, 0.93, t); px[k + 2] = 255 * mix(g * 1.08, 0.96, t); px[k + 3] = 255;
-    }
-    const map = new THREE.DataTexture(px, n, n, THREE.RGBAFormat); map.wrapS = map.wrapT = THREE.RepeatWrapping; map.magFilter = THREE.LinearFilter; map.minFilter = THREE.LinearMipmapLinearFilter; map.generateMipmaps = true; map.anisotropy = 4; map.name = "mercy-lake"; map.needsUpdate = true;
-    const RING = [0, 0.18, 0.36, 0.52, 0.66, 0.77, 0.85, 0.905, 0.94, 0.97, 1], Q = 72, pos = [], col = [], uv = [], idx = [];
+    const L = C.landSkin, RING = [0, 0.35, 0.65, 0.85, 1, 1.03, 1.07], Q = 72, pos = [], shore = [], idx = []; if (!L) return null;
     RING.forEach((f, r) => { for (let i = 0; i <= Q; i++) {
-      const a = i % Q / Q * 2 * PI, cx = Math.cos(a), cz = sin(a), R = LAKE.r * (0.90 + 0.12 * (N(cx * 90 + 400, cz * 90, 40, 97) - 0.5) + 0.05), x = cx * R * f, z = cz * R * f, rim = sm(0.86, 0.95, f + 0.10 * (N(x + 900, z, 11, 98) - 0.5)), t = 0.74 + 0.5 * N(x + 300, z + 700, 34, 99);
-      pos.push(x, 0.05 - 0.09 * sm(0.965, 1, f), z); uv.push(x / 23, z / 23); col.push(mix(0.60 * t, 0.10, rim), mix(0.68 * t, 0.135, rim), mix(0.74 * t, 0.15, rim));
+      const a = i % Q / Q * 2 * PI, x = Math.cos(a), z = sin(a), R = LAKE.r * (0.80 + 0.16 * N(x * 90 + 400, z * 90, 74, 97) + 0.06 * N(x * 90, z * 90 + 300, 21, 98)); pos.push(x * R * f, f > 1 ? 0.07 : 0.05, z * R * f); shore.push((1 - f) * R);
       if (r && i < Q) { const k = r * (Q + 1) + i, u = k - Q - 1; idx.push(u, k + 1, k, u, u + 1, k + 1); }
     } });
-    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
-    const m = new THREE.MeshPhongMaterial({ vertexColors: true, map, specular: 0x2c363c, shininess: 70, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }); if (C.terrainFogScale) C.terrainFogScale(m, 0.08);
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("aShore", new THREE.Float32BufferAttribute(shore, 1)); g.setAttribute("normal", new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); g.setIndex(idx);
+    const m = new THREE.MeshPhongMaterial({ color: 0xffffff, specular: 0x39444b, shininess: 60, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+    m.onBeforeCompile = (sh) => {
+      L.ask(sh, { still: true, sun: !!C.aerialHaze });
+      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float aShore;\nvarying float vShore;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvShore=aShore;");
+      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vShore;\nfloat iceSnow=0.0, iceLand=0.0;").replace("#include <color_fragment>", "#include <color_fragment>" + ICE)
+        .replace("#include <specularmap_fragment>", "float specularStrength=(1.0-iceSnow)*(1.0-iceLand);").replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal=normalize((viewMatrix*vec4(vec3(0.0,1.0,0.0)+cbzDN,0.0)).xyz);")
+        .replace("#include <lights_fragment_end>", () => "#include <lights_fragment_end>" + L.LIGHT);
+    };
+    m.customProgramCacheKey = () => "mercy-ice-2" + L.key; if (C.terrainFogScale) C.terrainFogScale(m, 0.08);
     const I = new THREE.Mesh(g, m); I.name = "mercy-lake-ice"; I.position.set(LAKE.x + DX, 0, LAKE.z + DZ); I.receiveShadow = true; I.matrixAutoUpdate = false; I.updateMatrix(); I.userData.terrain = true; root.add(I); return I;
   }
 
