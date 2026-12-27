@@ -155,8 +155,6 @@
     }
     // 5. Police / SWAT / SWAT Snipers
     if (a.swat || a.kind === "cop") {
-      if (a.sniper) return isBy ? "a SWAT sniper" : "SWAT Sniper";
-      if (a.swat) return isBy ? "a SWAT officer" : "SWAT Officer";
       { const nm = CBZ.cityBadgeName ? CBZ.cityBadgeName(a) : ""; if (nm) return nm; }      // "Officer Walsh", "Police Chief Ruiz"
       if (a.copRank && a.copRank !== "patrol") {
         if (a.copRank === "chief") return isBy ? "the Police Chief" : "Police Chief";
@@ -173,6 +171,9 @@
       const rKey = String(a.role || "").toLowerCase();
       const roleLbl = BATTLE_ROLE[rKey] || "";
       let lbl = "";
+      // (a man of the country's own forces has a name on his chest; a rebel or an invader is what he fights as)
+      const badge = /fbi|bureau|cia|agency/.test(fKey) ? "Agent" : /swat/.test(fKey) ? "SWAT Officer" : !/junta|rebel|militia|invad/.test(fKey) && !a.vehicle ? "Private" : "";
+      if (badge && CBZ.cityBadgeName) { if (!a._rankWord) a._rankWord = badge; return CBZ.cityBadgeName(a); }
       if (/fbi|bureau/.test(fKey)) lbl = "FBI agent";
       else if (/cia|agency/.test(fKey)) lbl = "CIA operative";
       else if (/swat/.test(fKey)) lbl = "SWAT officer";
@@ -183,16 +184,14 @@
     }
     // 7. City ped-based soldiers & military garrison
     if (a.organization === "military" || a.job === "soldier" || a.milRank) {
+      const tag = CBZ.cityBadgeName ? CBZ.cityBadgeName(a) : ""; if (tag) return tag;
       const nm = a.name && !ROLE_NOUN_RE.test(a.name) ? a.name : "";
       const rk = a.milRank ? capWord(a.milRank) : "";
       if (nm) return (rk ? rk + " " : "Soldier ") + nm;
       return isBy ? (rk ? indefArticle("military " + rk.toLowerCase()) : "a soldier") : (rk || "Soldier");
     }
     // 8. Counter-snipers, security & covert agents with hidden personal names
-    if (a._protRole === "counter-sniper" || a.job === "counter-sniper") {
-      return isBy ? "a counter-sniper" : "Counter-Sniper";
-    }
-    if (a.kind === "security" && CBZ.cityBadgeName) { const nm = CBZ.cityBadgeName(a); if (nm) return nm; }
+    if (CBZ.cityBadgeName && !(CBZ.cityPlainclothes && CBZ.cityPlainclothes(a))) { const nm = CBZ.cityBadgeName(a); if (nm) return nm; }
     if (!a.nameKnown && (a.nameKnown === false || a.kind === "security" || a.archetype === "security" || securityJobLabel(a.job, isBy))) {
       const secLbl = securityJobLabel(a.job, isBy);
       if (secLbl) return secLbl;
@@ -229,8 +228,6 @@
       if (secLbl) return secLbl;
       return isBy ? indefArticle(String(a.job).toLowerCase()) : titleCase(a.job);
     }
-    if (a.kind === "warden") return isBy ? "the Warden" : "The Warden";
-    if (a.kind === "guard") return isBy ? "a guard" : "Guard";
     if (a.kind === "security") return isBy ? "security" : "Security";
     if (a.kind === "gang") return isBy ? "a gang member" : "Gang Member";
     if (a.kind === "inmate") return isBy ? "an inmate" : "Inmate";

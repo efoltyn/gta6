@@ -449,7 +449,6 @@
       const gz = truck.pos.z + sz * off + sx * side;
       const guard = CBZ.citySpawnCop(gx, gz, false);   // armored-crew guard = a beat-cop rig
       if (guard) {
-        guard.name = "Guard";
         guard.armoredGuard = true;
         guard.hp = Math.max(guard.hp || 0, 130);       // a touch hardier than a beat cop
         truck.armoredGuards.push(guard);

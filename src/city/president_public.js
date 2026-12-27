@@ -3044,7 +3044,7 @@
     const cx = gp.x + o.x * (dApron - 0.5) + t.x * 1.8, cz = gp.z + o.z * (dApron - 0.5) + t.z * 1.8;
     const cap = postCop(cx, cz, o.x, o.z, "prespublic:riotcaptain");
     if (cap) {
-      cap.name = "Riot Captain";
+      cap._rankWord = "Captain"; cap.name = CBZ.cityBadgeName ? CBZ.cityBadgeName(cap) : "Riot Captain";
       cap.nameKnown = true;
       cap._protRole = "captain";
       PROT.captain = cap;
@@ -3610,7 +3610,7 @@
       const o = PROT.pen.out, t = PROT.pen.along, dApron = Math.max(2.0, (PROT.pen.barricadeD || 6.5) - 2.0);
       const cx = gp.x + o.x * (dApron - 0.5) + t.x * 1.8, cz = gp.z + o.z * (dApron - 0.5) + t.z * 1.8;
       const cap = postCop(cx, cz, o.x, o.z, "prespublic:riotcaptain");
-      if (cap) { cap.name = "Riot Captain"; cap.nameKnown = true; cap._protRole = "captain"; PROT.captain = cap; wireCaptain(cap); }
+      if (cap) { cap._rankWord = "Captain"; cap.name = CBZ.cityBadgeName ? CBZ.cityBadgeName(cap) : "Riot Captain"; cap.nameKnown = true; cap._protRole = "captain"; PROT.captain = cap; wireCaptain(cap); }
     }
     if (PROT.mob) {
       // the crowd owns its bodies; this file only decides whether a line stands at the gate

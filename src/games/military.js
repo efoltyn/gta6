@@ -879,6 +879,7 @@
       role: "guard", name: opts.name || "Sentry", post: "pinned", pose: "stand",
       at: [start[0], start[1]], face,
     });
+    if (h.ped) h.ped._rankWord = "Private";
     const grp = h.ped ? h.ped.group : (h.rig && h.rig.g);
     const gd = {
       handle: h, ped: h.ped || null, group: grp,
