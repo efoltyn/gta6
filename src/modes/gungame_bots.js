@@ -181,14 +181,15 @@
       (spots.cell[b] || (spots.cell[b] = [])).push(k);
       edge.push(k);
     }
-    const tries = Math.min(150, edge.length);
+    const tries = Math.min(150, edge.length); let base = 0;
+    for (let i = 0; i < tries; i++) base += N.floor[edge[(i * 7919 + 13) % edge.length]] / tries;
     for (let i = 0; i < tries; i++) {
       const k = edge[(i * 7919 + 13) % edge.length], x = C.cellX(N, k), z = C.cellZ(N, k), y = N.floor[k] + 1.4;
       let best = 0, yaw = 0, open = 0;
       const d = [];
       for (let a = 0; a < 10; a++) { const v = openTo(x, y, z, a / 10 * TAU, 38); d.push(v); if (v > 12) open++; }
       for (let a = 0; a < 10; a++) { const s = d[a] + 0.7 * (d[(a + 1) % 10] + d[(a + 9) % 10]); if (s > best) { best = s; yaw = a / 10 * TAU; } }
-      const s = best - open * 6;
+      const s = best - open * 6 + clamp((N.floor[k] - base) * 5, -10, 20);      // and off the ground if there is one
       if (open <= 5 && best > 40) posts.push({ x: x, z: z, yaw: yaw, s: s, usedT: -99 });
     }
     posts.sort((a, b) => b.s - a.s);
@@ -217,7 +218,7 @@
       hp: 100, maxHp: 100, dead: false, ko: 0, escaped: false,
       armed: true, weapon: C.rungAt(0).name, rung: 0, rungKills: 0, kills: 0, deaths: 0,
       outfit: who.look.torso, skin: who.look.skin, _lookOpts: who.look,
-      speed: 0, target: new THREE.Vector3(x, 0, z), crouch: false, _hitH: 1,
+      speed: 0, target: new THREE.Vector3(x, 0, z), crouch: false, _hitX: 0, _hitY: 1.5, _hitZ: 0,
       spawnT: 1.2, respawnT: 0, _hpSeen: 100, meleeCD: 0,
       lk: { x: 0, z: 0, vx: 0, vz: 0, t: -99 }, snd: { x: 0, z: 0, t: -99, d: 0, kind: "" },
       A: { yaw: 0, pitch: 0, vy: 0, vp: 0, lwy: 0, lwp: 0, ay: 0, ap: 0, st: 1, sd: 1, wait: 0, ty: 0, tp: 0, ky: 0, kp: 0, fy: 0, fp: 0, err: 9, px: 0, py: 0, pz: 0, vx: 0, vz: 0, pd: 10 },
@@ -262,7 +263,7 @@
     b.stance = "stand"; b.lx = null; b.lz = 0; b.gun = "low"; b.rattle = 0; b.fled = false; b.covNext = 0; b.footT = 0; b.holdT = 0; b.post = null;
     b.chkT = 3 + rand() * 8; b.chkK = 0; b.side = rand() < 0.5 ? 1 : -1; b.strideD = 0; b.thinkT = rand() * 0.12; b.percAcc = 0;
     upright(b); b.beat = null; b.rl = null; b.upT = 0; b.armsUp = false; b.hush = 0; b.down = 0; b.fendN = -1; b.cornerD = 99; b.snd.t0 = -99; b.scanT = 0; b.alertT = 0; b.roamT = 0; b.sndT = 0; b.earLook = 0; b.beatWait = 0; b.wayYaw = null; b.fireCD = 0.4 + rand() * 0.4; b.burst = 0; b.trig = 0; b.swapT = 0.3; b.track = 0; b.meleeCD = 0; b.shotsAt = 0;
-    b.crouch = false; b._hitH = 1; b.nx = 0; b.ny = 0; b.jKey = ""; b.jT = 9; b.sprinting = false;
+    b.crouch = false; b._hitX = b._hitZ = 0; b._hitY = 1.5; b.nx = 0; b.ny = 0; b.jKey = ""; b.jT = 9; b.sprinting = false;
     const A = b.A; A.yaw = b.group.rotation.y; A.pitch = 0; A.vy = A.vp = A.ky = A.kp = A.fy = A.fp = A.ty = A.tp = 0; A.st = A.sd = 1; A.wait = 0; A.lwy = A.yaw; A.lwp = 0; A.err = 9;
     if (b.char) { b.char.fightStance = false; if (b.char.soldier) { b.char.soldier.carry = null; b.char.soldier.stance = "stand"; b.char.soldier.cover = null; } }
   }
@@ -464,6 +465,7 @@
         if (!shut(tx, ey, tz, x, fy + 0.8, z)) continue;
         const lo = !shut(tx, ey, tz, x, fy + 1.45, z);
         if (lo) s -= 1.5;
+        s += clamp((fy - ey + 1.5) * 1.4, -2, 4);          // looking down at him beats looking up
         if (s > bestS) { bestS = s; best = k; low = lo; }
       }
     }
@@ -978,7 +980,7 @@
       const a = rand() * TAU, s = cone * Math.sqrt(rand());
       const cy = Math.cos(a) * s, up = Math.sin(a) * s;
       let dx = _dr.x + _dr.z * cy, dy = _dr.y + up, dz = _dr.z - _dr.x * cy; const l = Math.hypot(dx, dy, dz); dx /= l; dy /= l; dz /= l;
-      r.on = true; r.x = _mz.x; r.y = _mz.y; r.z = _mz.z; r.sx = _mz.x; r.sz = _mz.z; r.dx = dx; r.dy = dy; r.dz = dz; r.v = w.v0 || 500; r.drag = w.dragK || 0.6; r.vy = 0;
+      r.on = true; r.x = _mz.x; r.y = _mz.y; r.z = _mz.z; r.sx = _mz.x; r.sz = _mz.z; r.dx = dx; r.dy = dy; r.dz = dz; r.v = w.v0 || 500; r.drag = w.dragK || 0.6;
       r.dist = 0; r.max = range; r.by = b; r.w = w; r.band = bd; r.shot = shot;
       // what you see and hear of it: the flash, the case, the streak, the mark
       // it leaves, the crack past your ear (systems/gunfx.js)
@@ -1462,7 +1464,17 @@
     upright(b); b.beat = null; b.burst = 0; b.armsUp = false; b.upT = 0;
     if (b.rl) { b.rl = null; }                       // a dropped magazine: he starts that again
     if (b.draw) { if (!b.draw.done && CBZ.syncActorWeapon) CBZ.syncActorWeapon(b); b.draw = null; }
-    b.crouch = false; b._hitH = 1; b.jKey = "own"; b.speed = 0; partsHome(b);
+    b.crouch = false; b.jKey = "own"; b.speed = 0; partsHome(b);
+  }
+  /* WHERE HIS HEAD IS, for your rounds (systems/fpsmode.js): off the rig as it
+     was last drawn, so a man leaning round a corner, down on his hip or half
+     way through a roll is hit where you see him. Not drawn yet, or too far off
+     to be posed: worked out from what he is doing. */
+  function headAt(b, dt) {
+    const h = b.char.head, e = h && h.matrixWorld.elements, x = e ? e[12] - b.pos.x : 9, y = e ? e[13] - b.pos.y : 9, z = e ? e[14] - b.pos.z : 9;
+    if (x * x + z * z < 3.6 && y > 0.05 && y < 2.4) { b._hitX = x; b._hitZ = z; b._hitY = y; return; }
+    b._hitX = b._hitZ = 0;
+    b._hitY = damp(b._hitY || 1.5, b.down === 2 ? 0.3 : b.slide || b.rollT > 0 ? 0.7 : b.crouch || b.down ? 1.05 : 1.5, 12, dt);
   }
   function frame(dt) {
     budget = 3; clock += dt;
@@ -1472,6 +1484,7 @@
       const b = gg.bots[i], ch = b.char;
       if (b.dead) { if (!over) { b.respawnT -= dt; if (b.respawnT <= 0) C.respawnBot(b); } continue; }
       const ws = whoStat(b); ST.alive += dt; ws.alive += dt;
+      headAt(b, dt);
       if (C.floored(b) || b.ko > 0) {                 // out cold: no gun, no brain
         if (b.ko > 0) b.ko = Math.max(0, b.ko - dt);
         drop(b); b.foeSeen = false; b.foe = null;
@@ -1504,7 +1517,6 @@
       const st = ch.soldier; b.crouch = b.stance === "crouch" && !b.hop && !b.slide && !b.down;
       st.stance = b.crouch ? "crouch" : "stand";
       brace(b, ch, st);
-      b._hitH = damp(b._hitH, b.down === 2 ? 0.25 : b.slide || b.rollT > 0 ? 0.45 : b.crouch || b.down ? 0.7 : 1, 12, dt);
       const walked = move(b, dt, near, d2);
       if (walked) { b.pos.y = C.mapFloor(b.pos.x, b.pos.z) + (b.hopY || 0); steps(b, dt); }
       b.lastX = b.pos.x; b.lastZ = b.pos.z;
