@@ -159,6 +159,9 @@
     arrow:    { wf: 0.42, drive: 0.22, rs: 0.50, iz: 0.80, h: 0.41, t: 1.72, mu: 1.15 },   // the engine in one's back, nothing at the ends: it turns when one thinks of it
     roadster: { wf: 0.50, drive: 0.0, rs: 0.52, iz: 0.94, h: 0.47, t: 1.38, noAbs: true },   // 1961: a live axle, and brakes that lock
     state:    { wf: 0.51, drive: 0.0, rs: 0.60, iz: 1.30, h: 0.60, t: 1.73 },
+    couronne: { wf: 0.44, drive: 0.42, rs: 0.52, iz: 0.98, h: 0.44, t: 1.74, mu: 1.13 },   // two turbos a side and all four wheels: it is the weight one feels
+    artiglio: { wf: 0.42, drive: 0.24, rs: 0.48, iz: 0.74, h: 0.38, t: 1.74, mu: 1.21 },   // a motor on each front wheel pulls it into the bend
+    halcyon:  { wf: 0.52, drive: 0.0, rs: 0.55, iz: 1.18, h: 0.50, t: 1.56 },
     rover:    { wf: 0.53, drive: 0.42, rs: 0.58, iz: 1.10, h: 0.86, t: 1.70 },
     coupe:    { wf: 0.48, drive: 0.15, rs: 0.52, iz: 0.92, h: 0.47, t: 1.60 },
     muscle:   { wf: 0.53, drive: 0.0, rs: 0.53, iz: 1.06, h: 0.53, t: 1.62, noAbs: true },    // nose-heavy V8, all the torque at the back: the tail steps out

@@ -520,6 +520,10 @@
     mid12g: ["mid", { n: 6, crackle: 0x17181b }], v12: ["vee", { n: 6, cover: 0x2a2c30, rib: 0xc8ccd0, plen: 0xc2c5c8 }], v12c: ["v12old", {}], v8t: ["vee", { n: 4, cover: 0x1b1d20, rib: 0xa12018, hot: 1 }],
   };
 
+  /* A car with a file of its own may bring its engine too: CBZ.carEngines[kind] = { styles, draw(K, stage),
+     tail }, put there before this file runs. One that stands behind the seats has a kind that begins with "mid". */
+  const OWN = CBZ.carEngines || {}; for (const k in OWN) { ENG[k] = OWN[k]; ENG_OF[k] = [k, {}]; for (const st of OWN[k].styles) ENGINE[st] = k; }
+
   const sizes = new Map();
   function sizeOf(kind) {
     let S = sizes.get(kind); if (S) return S;
@@ -1206,6 +1210,7 @@
       g.applyMatrix4(_rel);
       const base = R.lid.car; for (let i = 0; i < base.length; i += 3) { base[i + 1] -= F.hinge.y; base[i + 2] -= F.hinge.z; }
       g.computeBoundingSphere();
+      { const W = m.material.userData && m.material.userData.tile && CBZ.carAtelier; if (W) { W.fix(m); W.fix(L); } }      // (woven stuff keeps its weave)
       L.castShadow = !!m.castShadow; L.receiveShadow = m.receiveShadow; L.renderOrder = m.renderOrder;
       lid.add(L);
       H.recs.push({ mesh: L, base: base, skin: true, own: true });

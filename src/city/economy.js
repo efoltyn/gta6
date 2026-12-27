@@ -561,6 +561,12 @@
       specLine: "Mid V8 · Track suspension", paints: [[0xc6e726, 48], [0xff4822, 24], [0xeaedf1, 16], [0x151f26, 12]] },
     { name: "Vitesse Aurore", brand: "vitesse", maker: "VLT", value: 3250000, rarity: 0.9995, color: 0x059da7, s: 1, body: "coupe", detailStyle: "aurore", designStyle: "aurore", single: true,
       specLine: "Mid V12 · All-wheel drive", paints: [[0x059da7, 45], [0x082d5e, 25], [0x761648, 16], [0xbeb9ae, 14]] },
+    { name: "Vitesse Couronne", brand: "vitesse", maker: "VLT", value: 4800000, rarity: 0.99995, color: 0x2f6fae, s: 1, body: "coupe", detailStyle: "couronne", designStyle: "couronne", single: true,
+      specLine: "Mid W16, four turbos · All-wheel drive", paints: [[0x2f6fae, 44], [0xcfd3d6, 22], [0x6a1220, 18], [0xd9b98a, 16]] },
+    { name: "Falcone Artiglio", brand: "falcone", maker: "VLT", value: 3600000, rarity: 0.99992, color: 0xd8341a, s: 0.97, body: "coupe", detailStyle: "artiglio", designStyle: "artiglio", single: true,
+      specLine: "Mid V8 hybrid · Track suspension", paints: [[0xd8341a, 46], [0xe6e8ea, 20], [0x0d3f3a, 18], [0xf0b400, 16]] },
+    { name: "Albion Halcyon", brand: "albion", maker: "VLT", value: 13000000, rarity: 0.99999, color: 0x4a0f1c, s: 1.05, body: "coupe", detailStyle: "halcyon", designStyle: "halcyon", single: true,
+      specLine: "Front V12 · One was built", paints: [[0x4a0f1c, 100]] },
   ];
 
   // ---- NO-DECOY FIX: motorcycles + a boat — playercars.js already has full

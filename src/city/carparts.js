@@ -152,6 +152,7 @@
     cybertruck: "voltra",
     kestrel: "albion", vortice: "falcone", aurore: "vitesse",
     saetta: "falcone", lido: "falcone", obelisk: "albion", massiv: "adler",
+    couronne: "vitesse", artiglio: "falcone", halcyon: "albion",
     muscle: "bison", lowrider: "bison", suv: "bison", van: "bison", pickup: "bison",
     hatch: "kotori",
     interceptor: "bison", pursuit: "bison", ambulance: "bison", towtruck: "bison",
@@ -829,6 +830,7 @@
   const CLASS = {
     kestrel: "super", vortice: "super", aurore: "super",
     saetta: "super", lido: "sports", obelisk: "sedan", massiv: "suv",
+    couronne: "super", artiglio: "super", halcyon: "sports",
     "tesla-3": "sedan", "tesla-s": "sedan", kanzler: "sedan", vista: "sedan", hatch: "hatch", "tesla-y": "cross", "tesla-x": "cross",
     suv: "suv", pickup: "truck", van: "van", semi: "semi", cybertruck: "cyber",
     porsche: "sports", ferrari: "super", enzo: "super", aventador: "super", veyron: "super",
@@ -1417,7 +1419,7 @@
       // a body that wears something other than its marque's signature wheel
       // (carwheels.js styles): the lowrider on laced wire, a work van on
       // steelies, the muscle car on a five-spoke, the German coupe on a mesh
-      const own = { lowrider: "wire", van: "steel", muscle: "sport5", porsche: "mesh", aventador: "wye", kestrel: "fine", vortice: "wye", aurore: "blade", saetta: "blade", obelisk: "plate", lido: "wire48", massiv: "mono", kanzler: "fine", vista: "cover",
+      const own = { lowrider: "wire", van: "steel", muscle: "sport5", porsche: "mesh", aventador: "wye", kestrel: "fine", vortice: "wye", aurore: "blade", saetta: "blade", obelisk: "plate", lido: "wire48", massiv: "mono", kanzler: "fine", vista: "cover", couronne: "couronne", artiglio: "artiglio", halcyon: "halcyon",
         interceptor: "steel", pursuit: "steel", ambulance: "steel", towtruck: "steel", firetruck: "sixlug", bearcat: "steel" }[styleOrBrand];
       if (own) return own;
       const b = BRANDS[styleOrBrand] || BRANDS[STYLE_BRAND[styleOrBrand]];
