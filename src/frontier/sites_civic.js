@@ -112,7 +112,7 @@
       const i0=W.x0+.42,i1=W.x1-.42,j0=B.z0+B.t+.03,j1=W.z1-.42,st=(y0,y1,more)=>S.towerStair({more,x0:i0,x1:i1,z0:j0,z1:j1,y0,y1,k:"oak",tread:"oakL",w:.96,run:3.6,under:"ceil"});
       st(u,11.4,1);st(11.4,15.6,1);st(15.6,W.bell+.06);
       // (the tower stands a step before the house: a second wall behind its front one, over the thick wall of the house, a deep window through both)
-      S.wall({k:"lime",in:"lime",x0:i0,x1:i1,z0:j0-.1,z1:j0-.1,y0:B.e-.1,y1:W.bell-.04,t:.08,s:1,holes:[{c:0,w:1,y0:13.1,y1:14.8,is:"slit",glass:0}]});S.b("lime",i0,i1,W.bell-.1,W.bell+.06,W.z0+.4,j0-.02,2);
+      S.wall({k:"lime",in:"lime",x0:i0-.05,x1:i1+.05,z0:j0-.1,z1:j0-.1,y0:B.e-.1,y1:W.bell-.04,t:.08,s:1,holes:[{c:0,w:1,y0:13.1,y1:14.8,is:"slit",glass:0}]});S.b("lime",i0,i1,W.bell-.1,W.bell+.06,W.z0+.4,j0-.02,2);
       for(const s of [-1,1])S.b("lime",s<0?-.54:.5,s<0?-.5:.54,13.06,14.84,W.z0+.39,j0-.09);S.b("oak",-.5,.5,13.06,13.1,W.z0+.39,j0-.09);S.b("lime",-.5,.5,14.8,14.84,W.z0+.39,j0-.09);
       // the works: the frame, its wheels, the drum with its rope, four shafts out to the dials
       const cx=.9,wy=15.6;S.b("iron",cx-.75,cx+.75,wy,wy+.08,cz+.0,cz+1.0);for(const s of [-1,1])for(const e of [0,1])K.bar("iron",cx+s*.65,wy+.08,cz+.1+e*.8,cx+s*.5,wy+1.35,cz+.2+e*.6,.07);S.b("iron",cx-.6,cx+.6,wy+1.3,wy+1.38,cz+.15,cz+.85);for(const [x,y,r,z] of [[-.25,.85,.34,.3],[.2,.62,.24,.42],[.3,1.0,.17,.3],[-.1,.42,.2,.55]]){K.cyl("brass",cx+x,wy+y,cz+z,r,r,.035,26,PI/2);K.cyl("brass",cx+x,wy+y,cz+z,.05,.05,.12,10,PI/2);}K.cyl("oakL",cx+.05,wy+.55,cz+.72,.16,.16,.7,14,0,PI/2);K.rod("iron",cx-.55,wy+1.2,cz+.5,cx-.55,wy-.0,cz+.5,.012);K.cyl("brass",cx-.55,wy+.35,cz+.5,.14,.14,.05,16,PI/2);K.solid(cx-.8,cx+.8,cz,cz+1,wy,wy+1.4);

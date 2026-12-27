@@ -31,7 +31,7 @@
       const c0=mx-2.6,c1=mx+2.6;
       S.walls({k:"clad",in:"cladIn",x0:c0,x1:c1,z0:E.z0+.3,z1:E.z1-.3,y0:E.eave+4*(1-2.6/((E.x1-E.x0)/2))-.04,y1:E.cup+1.4,t:.18,corner:"white",skirt:false,f:[win(mx-1.2,27.4,.8,1.2),win(mx+1.2,27.4,.8,1.2)],b:[win(mx,27.4,.9,1.2)],l:[win(-2.6,27.4,.9,1.2),win(.5,27.4,.9,1.2),win(3.4,27.4,.9,1.2)],r:[win(-2.6,27.4,.9,1.2),win(.5,27.4,.9,1.2),win(3.4,27.4,.9,1.2)],soft:true});
       K.solid(c0,c1,E.z0+.3,E.z0+.5,25.6,29.6);K.solid(c0,c1,E.z1-.5,E.z1-.3,25.6,29.6);K.solid(c0,c0+.2,E.z0+.3,E.z1-.3,25.6,29.6);K.solid(c1-.2,c1,E.z0+.3,E.z1-.3,25.6,29.6);
-      S.gable({k:"roof",under:"soffit",x0:c0,x1:c1,z0:E.z0+.3,z1:E.z1-.3,y:E.cup+1.4,rise:1.7,axis:"z",over:.35,rake:.3,gable:"clad",wt:.18});
+      S.gable({k:"roof",under:"soffit",x0:c0,x1:c1,z0:E.z0+.3,z1:E.z1-.3,y:E.cup+1.4,rise:1.7,axis:"z",over:.35,rake:.3,gable:"clad",gin:"cladIn",wt:.18});
       for(const y of [6.6,12.6,18.6])for(const z of [E.z0,E.z1])S.b("white",E.x0-.02,E.x1+.02,y,y+.14,z===E.z0?z-.035:z,z===E.z0?z:z+.035);
       // the name, painted across it, read from the highway and from the fields
       const name=(x,w,h)=>{x.globalAlpha=.94;T(x,"WESTHAVEN",w/2,h*.3,w*.94,h*.42,"#efe9da","700 $px 'Arial Narrow', Oswald, Arial, sans-serif");T(x,"GRAIN  CO-OPERATIVE",w/2,h*.72,w*.94,h*.24,"#efe9da","700 $px 'Arial Narrow', Oswald, Arial, sans-serif");x.globalAlpha=1;x.globalCompositeOperation="destination-out";for(let i=0;i<160;i++){x.fillStyle="rgba(0,0,0,"+(.2+.5*H(i,4,1))+")";x.fillRect(H(i,1,2)*w,H(i,2,3)*h,2+16*H(i,3,4),1.5);}};
