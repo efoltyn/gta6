@@ -142,9 +142,65 @@
     return put(root, g, mat, x, y, z);
   }
   // a wheel-well liner: an open half drum over the tyre, inside the body side
-  function wellLiner(root, x, y, z, r, depth) {
-    put(root, cylGeo(r, r, depth, 18, true, 0, Math.PI), M.well(), x, y, z, 0, 0, Math.PI / 2);
+  function wellLiner(root, x, y, z, r, depth, yLow) {      // (yLow: where the skin before and behind it ends; below that it would hang out in the open)
+    const a = yLow == null ? 0 : Math.asin((yLow - y) / r);
+    put(root, cylGeo(r, r, depth, 18, true, a, Math.PI - 2 * a), M.well(), x, y, z, 0, 0, Math.PI / 2);
   }
+  const skin = (root, mat, rows, out) => put(root, CBZ.carBody.sheet(rows, out), mat);      // a smooth sheet through rows of points
+  function raw(root, mat, pos, nor) {
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+    g.computeBoundingSphere(); g._shared = true; return put(root, g, mat);
+  }
+  /* PLATE WORK: flat sheets of steel, each a convex outline and the way it faces, with an edge where two meet.
+     `both` draws the insides too (a room behind them). */
+  function plates(root, mat, list, both) {
+    const pos = [], nor = [], a = new THREE.Vector3(), b = new THREE.Vector3(), n = new THREE.Vector3(), tri = (p, q, r, nn, k) => { for (const v of [p, q, r]) { pos.push(v[0], v[1], v[2]); nor.push(nn.x * k, nn.y * k, nn.z * k); } };
+    list.forEach(function (o) {
+      const P = o[0], out = o[1]; a.set(P[1][0] - P[0][0], P[1][1] - P[0][1], P[1][2] - P[0][2]); b.set(P[2][0] - P[0][0], P[2][1] - P[0][1], P[2][2] - P[0][2]); n.crossVectors(a, b).normalize();
+      const f = n.x * out[0] + n.y * out[1] + n.z * out[2] < 0; if (f) n.negate();
+      for (let i = 1; i + 1 < P.length; i++) { if (f) tri(P[0], P[i + 1], P[i], n, 1); else tri(P[0], P[i], P[i + 1], n, 1); if (both) { if (f) tri(P[0], P[i], P[i + 1], n, -1); else tri(P[0], P[i + 1], P[i], n, -1); } }
+    });
+    return raw(root, mat, pos, nor);
+  }
+  // both flanks of a body at once from one outline [z, y], arches and all, at x = +-X
+  function flanks(root, mat, X, L, both) {
+    const C = L.map((p) => new THREE.Vector2(p[0], p[1])), T = THREE.ShapeUtils.triangulateShape(C, []), pos = [], nor = [];
+    for (const s of [1, -1]) T.forEach(function (t) {
+      const q = t.map((i) => C[i]), ccw = (q[1].x - q[0].x) * (q[2].y - q[0].y) - (q[1].y - q[0].y) * (q[2].x - q[0].x) > 0;      // seen from +x, z runs to the left
+      const add = (o, k) => { for (const p of o) { pos.push(s * X, p.y, p.x); nor.push(s * k, 0, 0); } }, R = [q[0], q[2], q[1]];
+      add((s > 0) === ccw ? R : q, 1); if (both) add((s > 0) === ccw ? q : R, -1);
+    });
+    return raw(root, mat, pos, nor);
+  }
+  // heads of bolts, all in one mesh: [x, y, z, and the way each looks: x y z]
+  function bolts(root, mat, L, r) {
+    const pos = [], nor = [], N = 6; r = r || 0.013;
+    for (const b of L) {
+      const ax = Math.abs(b[3]) > 0.5 ? 0 : Math.abs(b[4]) > 0.5 ? 1 : 2, sg = Math.sign(b[3 + ax]), u = (ax + 1) % 3, v = (ax + 2) % 3;
+      const at = (i, h) => { const p = [b[0], b[1], b[2]], a = i / N * Math.PI * 2; if (h < 1) { p[u] += Math.cos(a) * r; p[v] += Math.sin(a) * r * sg; } else p[ax] += sg * r * 0.8; return p; }, nn = (i) => { const q = [0, 0, 0], a = i / N * Math.PI * 2; q[ax] = sg * 0.7; q[u] = Math.cos(a) * 0.7; q[v] = Math.sin(a) * 0.7 * sg; return q; };
+      for (let i = 0; i < N; i++) { pos.push(...at(i, 0), ...at(i + 1, 0), ...at(0, 1)); const m = nn(i + 0.5); nor.push(...nn(i), ...nn(i + 1), ...m); }
+    }
+    return raw(root, mat, pos, nor);
+  }
+  const along = (a, b, step) => { const n = Math.max(1, Math.round(Math.abs(b - a) / step)), L = []; for (let i = 0; i <= n; i++) L.push(a + (b - a) * i / n); return L; };
+  // the raised lozenges of tread plate, laid on whatever is under them
+  function tread(root, x0, x1, y, z0, z1, p) {
+    const pos = [], nor = []; p = p || 0.055; let k = 0; const zs = along(z0 + p / 2, z1 - p / 2, p), xs = along(x0 + p / 2, x1 - p / 2, p);
+    zs.forEach((z, j) => xs.forEach((x, i) => { const c = (i + j) & 1 ? 1 : -1, l = p * 0.34, w = p * 0.12, A = [x + l, z + c * l], B = [x - l, z - c * l], C = [x + w, z - c * w], D = [x - w, z + c * w], t = c > 0 ? [A, C, B, A, B, D] : [A, B, C, A, D, B]; for (const q of t) { pos.push(q[0], y + 0.002, q[1]); nor.push(0, 1, 0); } }));
+    return raw(root, M.alu(), pos, nor);
+  }
+  // hose laid in folds side by side, turning down over the tail end of its bed
+  function hoses(root, mat, x0, x1, yb, yt, z0, z1, n) {
+    const w = (x1 - x0) / n, X = []; for (let i = 0; i < n; i++) for (const q of [[0, 0.028], [0.16, 0.004], [0.5, 0], [0.84, 0.004]]) X.push([x0 + (i + q[0]) * w, q[1]]); X.push([x1, 0.028]);
+    const row = (y, z, ky, kz) => X.map((q) => [q[0], y - q[1] * ky, z + q[1] * kz]);
+    skin(root, mat, [row(yt, z1, 1, 0), row(yt, (z0 + z1) / 2, 1, 0), row(yt, z0 + 0.07, 1, 0), row(yt - 0.02, z0 + 0.02, 0.7, 0.7), row(yt - 0.07, z0, 0, 1), row(yb, z0, 0, 1)], [0, 1, 0]);
+  }
+  // four bars round a hole on a face that looks along z (dir): what a lamp or a grille is let into
+  function bezel(root, mat, x0, x1, y0, y1, z, dir, deep, b) {
+    const zz = [z - dir * 0.01, z + dir * deep]; for (const y of [y0, y1]) RB(root, mat, x0 - b, x1 + b, y - b, y + b, zz[0], zz[1], b * 0.6); for (const x of [x0, x1]) RB(root, mat, x - b, x + b, y0, y1, zz[0], zz[1], b * 0.6);
+  }
+  // a round lamp in its bowl on a z face
+  function roundLamp(root, mat, x, y, z, dir, r) { CYL(root, M.chrome(), r * 1.18, 0.024, x, y, z + dir * 0.010, "z", 20); CYL(root, mat, r, 0.020, x, y, z + dir * 0.020, "z", 18); }
   // a fender crown: half a torus hugging the well opening on the skin
   function fenderCrown(root, mat, x, y, z, R, tube, yLow) {
     const a = yLow == null ? 0 : Math.asin((yLow - y) / R);            // (yLow: where the panel it is bolted to ends)
@@ -226,8 +282,8 @@
     tail: () => kit().lightTailMat(),
     white: () => liveryPaint("white", 0xf1f3f5),
     red: () => liveryPaint("red", 0xc0141c),
-    alu: () => coat("alu", 0xbfc4ca, 0.85, 0.36),
-    plate: () => coat("diamond", 0x9ea4ab, 0.9, 0.5),
+    alu: () => kit().sharedMat("emg-alu", 0xb4bbc2),
+    plate: () => kit().sharedMat("emg-plate", 0x5b6168),       // (polished, it only gave the sky back: a white slab)
     steel: () => coat("steel", 0x1d2024, 0.35, 0.62),
     tint: () => coat("tint", 0x0b1016, 0.5, 0.12),       // a window onto a closed volume: dark, glossy, opaque
     rubber: () => coat("rubber", 0x121315, 0.0, 0.9),
@@ -1031,32 +1087,41 @@
     const lip = 1.10;
 
     /* ---- THE CAB ---- */
-    // the front fascia below the windscreen
-    RB(root, paint, -hw, hw, F.cabBot, F.belt, F.cabF - 0.10, F.cabF, 0.04);
+    // the front is one skin that turns two round corners: the fascia, the pillars either side of the screen, the header
+    const rC = 0.26, zf = (y) => F.cabF - Math.max(0, y - F.belt) * 0.12, gx = 0.93;
+    const turn = (W, front, r, d, zs) => { const R = Math.max(0.02, r - d), cx = W - d - R, cz = front - d - R, a0 = zs > cz ? Math.asin(Math.min(1, (zs - cz) / R)) : 0, L = [[W - d - (zs > cz ? R - R * Math.cos(a0) : 0), Math.min(zs, cz + R)]]; for (let i = 0; i <= 6; i++) { const a = a0 + (Math.PI / 2 - a0) * i / 6; L.push([cx + R * Math.cos(a), cz + R * Math.sin(a)]); } return L; };
+    const across = (L) => L.concat(L.slice().reverse().map((p) => [-p[0], p[1]])), at = (L, y) => L.map((p) => [p[0], y, p[1]]);
+    const zs = (y) => Math.max(fD.z1, y < F.R + Ra ? zF + Math.sqrt(Ra * Ra - (y - F.R) * (y - F.R)) : 0);
+    skin(root, paint, [0.60, 0.80, 1.0, 1.10, 1.17, 1.45, F.belt].map((y) => at(across(turn(hw, zf(y), rC, 0, zs(y))), y)), [1, 0, 0]);
+    skin(root, paint, [F.wsTop, 2.70, F.roofY].map((y) => at(across(turn(hw, zf(y), rC, 0, fD.z1)), y)), [1, 0, 0]);
+    sides(function (s) { skin(root, paint, [F.belt, 2.2, F.wsTop].map((y) => turn(hw, zf(y), rC, 0, fD.z1).concat([[gx, zf(y)]]).map((p) => [s * p[0], y, p[1]])), [s, 0, 0]); });
+    RB(root, paint, -1.10, 1.10, 0.95, F.belt - 0.01, F.cabF - 0.16, F.cabF - 0.09, 0.01);      // the wall behind it
     sides(function (s) {
-      // the front quarter ahead of the front door, below and above the belt
-      RB(root, paint, s * (hw - t), s * hw, lip, F.belt, fD.z1, F.cabF - 0.02, 0.015);
-      RB(root, paint, s * (hw - t), s * hw, F.belt - 0.01, F.wsTop + 0.12, fD.z1, F.cabF - 0.15, 0.015);
       // the fender lip over the wheel, under the front door's sill
-      RB(root, paint, s * (hw - t), s * hw, lip, fD.y0 + 0.005, cD.z1, F.cabF - 0.02, 0.012);
+      RB(root, paint, s * (hw - t), s * hw, lip, fD.y0 + 0.005, cD.z1, fD.z1 + 0.01, 0.012);
       // behind the well: the step riser, the B pillar, the post behind the crew door
       RB(root, paint, s * (hw - t), s * hw, F.cabBot, lip, cD.z1, zF - Ra + 0.02, 0.012);
       RB(root, paint, s * (hw - t), s * hw, lip, F.roofY, cD.z1, fD.z0, 0.008);
       RB(root, paint, s * (hw - t), s * hw, F.cabBot, F.roofY, F.cabB, cD.z0, 0.01);
-      RB(root, paint, s * (hw - 0.14), s * hw, F.belt - 0.02, F.roofY, F.cabF - 0.16, F.cabF, 0.03);   // the A pillar
-      wellLiner(root, s * (hw - 0.26), F.R, zF, Ra + 0.02, 0.5);
+      RB(root, paint, s * 0.94, s * 1.17, F.belt - 0.02, F.roofY, fD.z1 + 0.01, F.cabF - 0.21, 0.03);   // the A pillar, as the crew sees it
+      wellLiner(root, s * (hw - 0.26), F.R, zF, Ra + 0.02, 0.5, F.cabBot + 0.01);
       fenderCrown(root, chrome, s * (hw + 0.004), F.R, zF, Ra + 0.02, 0.028);
+      RB(root, paint, s * (hw - t), s * hw, F.wsTop + 0.10, F.roofY, F.cabB, fD.z1 + 0.01, 0.01);      // header over the doors
     });
-    // header over the doors and the screen; the white roof; the cab's back wall
-    sides(function (s) { RB(root, paint, s * (hw - t), s * hw, F.wsTop + 0.10, F.roofY, F.cabB, F.cabF, 0.01); });
-    RB(root, paint, -hw + 0.1, hw - 0.1, F.wsTop, F.roofY, F.cabF - 0.10, F.cabF, 0.02);
-    RB(root, white, -hw, hw, F.roofY - 0.02, F.roofY + 0.08, F.cabB - 0.02, F.cabF + 0.01, 0.04);
     RB(root, paint, -hw + 0.02, hw - 0.02, F.cabBot, F.roofY, F.cabB, F.cabB + 0.06, 0.01);
-    // the windscreen: two big panes either side of a centre post, raked back a touch
-    sides(function (s) {
-      put(root, boxGeo(hw - 0.20, F.wsTop - F.belt - 0.02, 0.02), glass, s * (hw - 0.14) / 2 + s * 0.015, (F.belt + F.wsTop) / 2, F.cabF - 0.06, -0.06, 0, 0);
-    });
-    BX(root, paint, -0.03, 0.03, F.belt, F.wsTop, F.cabF - 0.10, F.cabF - 0.02);
+    // the roof: white, one crowned panel that rolls over all its edges, a drip rail round it
+    { const zr = zf(F.roofY), ring = (d, y) => { const L = [[hw - d, F.cabB - 0.02 + Math.max(0, d)]].concat(turn(hw, zr, rC, d, F.cabB + 0.2 + Math.max(0, d))), o = across(L); return at(o.concat([o[0]]), y); };
+      skin(root, white, [[-0.014, F.roofY - 0.02], [-0.014, F.roofY + 0.03], [0.012, F.roofY + 0.062], [0.06, F.roofY + 0.082], [0.2, F.roofY + 0.095], [0.7, F.roofY + 0.105], [1.2, F.roofY + 0.108]].map((q) => ring(q[0], q[1])), [1, 0, 0]);
+      RB(root, dark, -hw + 0.10, hw - 0.10, F.roofY - 0.05, F.roofY - 0.03, F.cabB + 0.04, zr - 0.10, 0.008); }
+    // the windscreen: two panes on a black gasket with a post between them, wipers parked under it
+    { const y0 = F.belt + 0.02, y1 = F.wsTop - 0.02, ang = Math.atan(0.12), ln = (y1 - y0) / Math.cos(ang), bar = K.shape.bar, P = (x, y, o) => [x, y, zf(y) + (o || 0)];
+      sides(function (s) {
+        put(root, boxGeo(gx - 0.02, ln, 0.016), glass, s * (gx / 2 + 0.005), (y0 + y1) / 2, zf((y0 + y1) / 2) - 0.022, -ang, 0, 0);
+        bar(root, dark, P(s * (gx - 0.004), y0 - 0.03, -0.006), P(s * (gx - 0.004), y1 + 0.03, -0.006), 0.045, 0.034, 0.012);
+        K.shape.rod(root, dark, P(s * 0.12, y0 + 0.02, 0.018), P(s * 0.70, y0 + 0.10, 0.012), 0.009, 0.006, 6); CYL(root, dark, 0.022, 0.03, s * 0.12, y0 - 0.01, zf(y0) + 0.008, "z", 10);
+      });
+      for (const y of [y0 - 0.012, y1 + 0.012]) RB(root, dark, -gx - 0.015, gx + 0.015, y - 0.022, y + 0.022, zf(y) - 0.024, zf(y) + 0.010, 0.012);
+      bar(root, dark, P(0, y0 - 0.02, -0.006), P(0, y1 + 0.02, -0.006), 0.05, 0.036, 0.012); }
     // ---- the four doors ----
     const doorOpts = { x: hw, belt: F.belt, y1: F.wsTop + 0.08, t: t, paint: paint, glass: glass, wy1: F.wsTop };
     const stripeY0 = 1.24, stripeY1 = 1.40;
@@ -1083,7 +1148,7 @@
       CYL(root, chrome, 0.016, 0.85, s * (hw + 0.035), 1.70, fD.z0 - 0.04, "y", 8);
       CYL(root, chrome, 0.016, 0.85, s * (hw + 0.035), 1.45, cD.z0 - 0.04, "y", 8);
       // the stripe on the quarter ahead of the front door and on the cab's rear post
-      flatDecal(root, D.fireStripe(), F.cabF - fD.z1 - 0.06, stripeY1 - stripeY0, s * (hw + 0.004), (stripeY0 + stripeY1) / 2, (F.cabF + fD.z1) / 2 - 0.02, s > 0 ? "+x" : "-x");
+      flatDecal(root, D.fireStripe(), F.cabF - rC - fD.z1 - 0.01, stripeY1 - stripeY0, s * (hw + 0.004), (stripeY0 + stripeY1) / 2, (F.cabF - rC + fD.z1) / 2, s > 0 ? "+x" : "-x");
     });
     K.dressCabin(root, {
       cabW: (hw - t) * 2, zR: F.cabB + 0.08, zF: F.cabF - 0.16,
@@ -1095,25 +1160,28 @@
     });
     // ---- the face: chrome grille, quad lamps, the bumper, the Q, horns ----
     const fz = F.cabF;
-    RB(root, chrome, -0.58, 0.58, 1.02, 1.62, fz - 0.02, fz + 0.03, 0.03);
-    for (let i = 0; i < 6; i++) BX(root, dark, -0.50, 0.50, 1.08 + i * 0.088, 1.115 + i * 0.088, fz + 0.025, fz + 0.04);
+    BX(root, dark, -0.55, 0.55, 1.03, 1.62, fz - 0.01, fz + 0.006); bezel(root, chrome, -0.55, 0.55, 1.03, 1.62, fz, 1, 0.075, 0.032);
+    for (let i = 0; i < 8; i++) RB(root, chrome, -0.52, 0.52, 1.075 + i * 0.066, 1.099 + i * 0.066, fz + 0.012, fz + 0.045, 0.008);
+    for (const x of [-0.18, 0.18]) RB(root, chrome, x - 0.012, x + 0.012, 1.05, 1.60, fz + 0.03, fz + 0.056, 0.005);
     sides(function (s) {
-      [0.76, 1.02].forEach(function (x) {
-        RB(root, chrome, s * x - 0.13, s * x + 0.13, 0.93, 1.13, fz - 0.01, fz + 0.04, 0.02);
-        BX(root, M.head(), s * x - 0.11, s * x + 0.11, 0.95, 1.11, fz + 0.04, fz + 0.05);
-      });
-      BX(root, M.amber(), s * 0.90 - 0.10, s * 0.90 + 0.10, 1.17, 1.23, fz, fz + 0.04);
+      // two round lamps deep in a chrome box, the turn signal over them
+      const xm = s * 0.795; RB(root, dark, xm - 0.17, xm + 0.17, 0.965, 1.30, fz - 0.01, fz + 0.012, 0.004);
+      bezel(root, chrome, xm - 0.17, xm + 0.17, 0.965, 1.18, fz, 1, 0.085, 0.014); RB(root, chrome, xm - 0.009, xm + 0.009, 0.965, 1.18, fz, fz + 0.075, 0.004);
+      for (const d of [-0.087, 0.087]) roundLamp(root, M.head(), xm + d, 1.072, fz + 0.006, 1, 0.062);
+      bezel(root, chrome, xm - 0.17, xm + 0.17, 1.205, 1.285, fz, 1, 0.045, 0.010); RB(root, M.amber(), xm - 0.155, xm + 0.155, 1.218, 1.272, fz + 0.008, fz + 0.026, 0.01);
     });
-    flatDecal(root, D.word("ENGINE 7", "#d8b441", "#2a1a05"), 1.3, 0.2, 0, F.wsTop + 0.13, fz + 0.004, "+z");
-    // the bumper: stainless, a diamond-plate top, a hose well
-    RB(root, chrome, -hw - 0.05, hw + 0.05, 0.60, 0.92, F.cabF, zN, 0.05);
-    RB(root, M.plate(), -hw - 0.03, hw + 0.03, 0.92, 0.95, F.cabF, zN - 0.02, 0.01);
-    BX(root, dark, -0.55, 0.55, 0.93, 0.96, F.cabF + 0.08, zN - 0.10);
-    // the Q siren on its pedestal, centre; air horns in the bumper face
-    CYL(root, chrome, 0.16, 0.30, 0, 1.12, zN - 0.22, "z", 18);
-    put(root, cylGeo(0.13, 0.13, 0.01, 18), dark, 0, 1.12, zN - 0.065, Math.PI / 2, 0, 0);
-    BX(root, chrome, -0.05, 0.05, 0.95, 0.98, zN - 0.30, zN - 0.14);
-    sides(function (s) { CYL(root, chrome, 0.07, 0.36, s * 0.62, 0.76, zN - 0.12, "z", 12, 0.025); });
+    flatDecal(root, D.word("ENGINE 7", "#d8b441", "#2a1a05"), 1.3, 0.2, 0, F.wsTop + 0.13, zf(F.wsTop + 0.13) + 0.006, "+z").rotation.x = -Math.atan(0.12);
+    /* THE BUMPER: one length of rolled stainless that goes round both corners, tread plate on it, and let into it
+       what a pumper carries there: a tray of hose under straps, the siren behind its grille, two air horns. */
+    { const yb = 0.60, yt = 0.92, W = hw + 0.05, prof = [[yb, 0.045], [yb + 0.02, 0.008], [yb + 0.10, 0], [yt - 0.10, 0], [yt - 0.02, 0.008], [yt, 0.045]];
+      skin(root, chrome, prof.map((q) => at(across(turn(W, zN, 0.24, q[1], 4.0)), q[0])), [1, 0, 0]);
+      const plate = M.plate(), z0 = F.cabF - 0.02, z1 = zN - 0.05; sides((s) => { RB(root, plate, s * 0.56, s * 1.19, yt - 0.03, yt + 0.004, z0, z1, 0.008); tread(root, Math.min(s * 0.58, s * 1.17), Math.max(s * 0.58, s * 1.17), yt + 0.004, z0 + 0.04, z1 - 0.02, 0.062); });
+      RB(root, plate, -0.57, 0.57, yt - 0.03, yt + 0.004, z1 - 0.07, z1, 0.006); BX(root, dark, -0.56, 0.56, 0.70, 0.71, z0, z1 - 0.06); sides((s) => BX(root, dark, s * 0.555, s * 0.565, 0.70, yt, z0, z1 - 0.06));
+      hoses(root, coat("hoseY", 0xe3bd22, 0.0, 0.8), -0.53, 0.53, 0.71, yt - 0.02, z0 + 0.10, z1 - 0.08, 9); for (const x of [-0.27, 0.27]) RB(root, dark, x - 0.025, x + 0.025, yt - 0.022, yt - 0.010, z0 + 0.06, z1 - 0.02, 0.004);
+      // the siren
+      const sx = 0.76, sy = 0.755; put(root, torusGeo(0.125, 0.020, Math.PI * 2), chrome, sx, sy, zN + 0.004); CYL(root, dark, 0.120, 0.012, sx, sy, zN + 0.001, "z", 20); for (let i = 0; i < 4; i++) put(root, boxGeo(0.013, 0.235, 0.012), chrome, sx, sy, zN + 0.012, 0, 0, i * Math.PI / 4); CYL(root, chrome, 0.030, 0.045, sx, sy, zN + 0.028, "z", 14, 0.052);
+      // the horns' mouths
+      for (const x of [-0.68, -0.86]) { put(root, torusGeo(0.066, 0.013, Math.PI * 2), chrome, x, sy, zN + 0.003); CYL(root, dark, 0.062, 0.010, x, sy, zN + 0.001, "z", 16); CYL(root, chrome, 0.012, 0.03, x, sy, zN + 0.010, "z", 8, 0.026); } }
     // west-coast mirrors out on the A pillars
     sides(function (s) {
       BX(root, chrome, s * hw, s * (hw + 0.22), 2.08, 2.11, F.cabF - 0.30, F.cabF - 0.26);
@@ -1184,8 +1252,7 @@
       RB(root, c2[1], -hw + 0.06, hw - 0.06, F.bodyTop, F.bodyTop + 0.13, c2[0] - 0.12, c2[0] + 0.12, 0.05);
     });
     [[0.40, 1.16, coat("hoseW", 0xe8e6dc, 0.0, 0.8)], [-0.34, 0.34, coat("hoseR", 0xb8202a, 0.0, 0.8)], [-1.16, -0.40, coat("hoseB", 0x2a4fa8, 0.0, 0.8)]].forEach(function (ln) {
-      RB(root, ln[2], ln[0], ln[1], F.bodyTop, F.bodyTop + 0.16, F.bodyB + 0.06, 0.70, 0.05);
-      for (let z = -0.45; z > F.bodyB + 0.2; z -= 0.42) BX(root, dark, ln[0] + 0.02, ln[1] - 0.02, F.bodyTop + 0.155, F.bodyTop + 0.165, z - 0.01, z + 0.01);
+      hoses(root, ln[2], ln[0], ln[1], F.bodyTop - 0.01, F.bodyTop + 0.16, F.bodyB + 0.05, 0.70, 8);
     });
     [-0.37, 0.37].forEach(function (x) { BX(root, alu, x - 0.012, x + 0.012, F.bodyTop, F.bodyTop + 0.20, F.bodyB + 0.04, 0.76); });
     // LADDERS on the officer's side (-x): a 24 ft extension and a roof ladder
@@ -1193,7 +1260,8 @@
       const lx = Ld[0], y0 = Ld[1], y1 = Ld[2];
       [y0, y1].forEach(function (y) { BX(root, alu, lx - 0.015, lx + 0.015, y - 0.03, y + 0.03, Ld[4], Ld[3]); });
       for (let z = Ld[3] - 0.15; z > Ld[4] + 0.1; z -= 0.30) BX(root, alu, lx - 0.012, lx + 0.012, y0, y1, z - 0.015, z + 0.015);
-      if (li === 0) [-0.8, -2.2, -3.6].forEach(function (z) { BX(root, dark, -hw - 0.11, -hw, 2.42, 2.50, z - 0.04, z + 0.04); });
+      // each hangs in three hooks on a rail bolted to the wall of the bed, with a clamp over it
+      if (li === 0) [-0.8, -2.2, -3.6].forEach(function (z) { const x = -hw - 0.125; RB(root, chrome, -hw - 0.022, -hw + 0.004, 2.18, 2.56, z - 0.045, z + 0.045, 0.006); for (const y of [2.232, 2.44]) RB(root, chrome, x, -hw, y - 0.018, y + 0.018, z - 0.030, z + 0.030, 0.006); RB(root, chrome, x - 0.014, x + 0.010, 2.215, 2.47, z - 0.030, z + 0.030, 0.006); CYL(root, dark, 0.022, 0.03, x - 0.02, 2.44, z, "x", 8); });
     });
     // HARD SUCTION on the driver's side (+x), above the compartments
     [2.43, 2.27].forEach(function (y) {
@@ -1205,23 +1273,25 @@
     const rz = F.bodyB;
     sides(function (s) {
       flatDecal(root, s > 0 ? D.chevL() : D.chevR(), hw - 0.64, F.bodyTop - 0.62, s * (hw + 0.62) / 2, (0.62 + F.bodyTop) / 2, rz - 0.004, "-z");
-      [[0.86, M.tail()], [1.08, M.amber()], [1.30, M.rev()]].forEach(function (lp) {
-        CYL(root, chrome, 0.085, 0.04, s * 0.96, lp[0], rz - 0.02, "z", 16);
-        put(root, cylGeo(0.07, 0.07, 0.012, 16), lp[1], s * 0.96, lp[0], rz - 0.042, Math.PI / 2, 0, 0);
-      });
+      // the cluster: three square lamps one over the other in a chrome frame
+      { const x = s * 0.95, h = 0.098; RB(root, dark, x - 0.115, x + 0.115, 0.72, 1.40, rz - 0.030, rz + 0.005, 0.01);
+        [[0.838, M.tail()], [1.06, M.amber()], [1.282, M.rev()]].forEach(function (lp) { bezel(root, chrome, x - h, x + h, lp[0] - h, lp[0] + h, rz - 0.022, -1, 0.040, 0.012); RB(root, lp[1], x - h + 0.012, x + h - 0.012, lp[0] - h + 0.012, lp[0] + h - 0.012, rz - 0.046, rz - 0.028, 0.02); }); }
       CYL(root, chrome, 0.018, 1.2, s * (hw - 0.04), 1.55, rz - 0.06, "y", 8);           // grab rails
     });
-    RB(root, M.plate(), -hw, hw, 0.47, 0.60, zT, rz, 0.015);
+    // the tailboard: tread plate in a frame of angle, a rubber edge, two struts up to the body
+    RB(root, M.plate(), -hw + 0.02, hw - 0.02, 0.55, 0.60, zT + 0.02, rz, 0.01); tread(root, -hw + 0.06, hw - 0.06, 0.60, zT + 0.05, rz - 0.03, 0.062);
+    RB(root, chrome, -hw, hw, 0.49, 0.603, zT - 0.004, zT + 0.028, 0.01); RB(root, M.rubber(), -hw + 0.04, hw - 0.04, 0.515, 0.575, zT - 0.018, zT, 0.008);
+    sides(function (s) { RB(root, chrome, s * (hw - 0.03), s * hw, 0.49, 0.603, zT, rz, 0.01); K.shape.bar(root, dark, [s * 0.9, 0.55, zT + 0.05], [s * 0.9, 0.44, rz + 0.12], 0.05, 0.03); });
     // ---- the warning lights ----
     const R = new Rig(true);
-    R.bar(0, F.roofY + 0.08, F.cabF - 0.32, 2.2, function (i, n, dx) {
+    R.bar(0, F.roofY + 0.092, F.cabF - 0.46, 2.0, function (i, n, dx) {
       if (Math.abs(dx) < 0.25) return ["w", "W"];
       return [(i & 1) ? "w" : "r", (i & 1) ? "W" : (dx > 0 ? "A" : "B")];
     }, { n: 11, depth: 0.32, h: 0.09 });
     sides(function (s) {
-      R.lamp("r", s > 0 ? "A" : "B", s * (hw - 0.24), F.wsTop + 0.13, F.cabF + 0.003, 0.24, 0.13, 0);          // upper front corners
-      R.lamp("r", s > 0 ? "B" : "A", s * 0.80, 1.40, F.cabF + 0.003, 0.20, 0.10, 0);                         // lower front
-      R.lamp("w", "W", s * 0.42, 1.71, F.cabF + 0.003, 0.14, 0.07, 0);
+      R.lamp("r", s > 0 ? "A" : "B", s * 0.86, F.wsTop + 0.13, zf(F.wsTop + 0.13) + 0.006, 0.22, 0.12, 0);          // upper front corners
+      R.lamp("r", s > 0 ? "B" : "A", s * 0.795, 1.48, F.cabF + 0.003, 0.26, 0.11, 0);                         // lower front
+      R.lamp("w", "W", s * 0.42, 1.725, F.cabF + 0.003, 0.14, 0.07, 0);
       R.lamp("r", s > 0 ? "A" : "B", s * (hw + 0.002), 1.62, F.cabF - 0.55, 0.20, 0.10, s * Math.PI / 2);   // cab side
       R.lamp("r", s > 0 ? "B" : "A", s * (hw + 0.002), F.bodyTop - 0.06, F.bodyB + 0.30, 0.22, 0.11, s * Math.PI / 2);   // body side, rear
       R.lamp("r", s > 0 ? "A" : "B", s * (hw + 0.002), 1.38, wf + 0.04, 0.16, 0.08, s * Math.PI / 2);         // mid-ship
