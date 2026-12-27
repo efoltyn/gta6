@@ -5322,7 +5322,7 @@
       }
       // a clear line through walls, and one of his own standing in it: not now
       const mate = mateInLane(att, tgt, dh);
-      if (mate) { att._laneT = 0.55; att._laneS = -mate; att.attackCD = 0.16 + rng() * 0.12; return; }
+      if (mate) { att._laneT = 0.55; att._laneS = -mate; att._muzzleDown = CBZ.now + 420; att.attackCD = 0.16 + rng() * 0.12; return; }
       // clear line — take the real shot (cadence + damage from the gun's profile).
       const prof = NPC_GUN[att.weapon] || NPC_GUN_DEF;
       const baseDmg = prof.dmg + rng() * prof.dspr;
@@ -8823,7 +8823,7 @@
       if (d <= want + 0.4 && mayFire) {
         npcAttack(ped, ped.rage, dt);
         const goalD = Math.hypot(ped.target.x - ped.pos.x, ped.target.z - ped.pos.z);
-        if (goalD < (gunner ? 0.9 : 0.25) || (!prf && !ped._iqM)) spd = 0;
+        if (goalD < (gunner ? (IQ && IQ.arrive ? IQ.arrive(ped) : 0.9) : 0.25) || (!prf && !ped._iqM)) spd = 0;
       }
       // STOP TO SHOOT (systems/combat_iq.js 3b/3c). A gunner PLANTED on the
       // position it picked — or mid-burst anywhere — stands still and keeps
