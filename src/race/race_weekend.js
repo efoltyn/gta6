@@ -24,8 +24,8 @@
   "use strict";
   const KEY = "cbz.bullring.season";
   const NIGHTS = [
-    { name: "Opening night", laps: 16, purse: 9000 },
-    { name: "Dollar dog night", laps: 18, purse: 10500 },
+    { name: "Opening night", laps: 12, purse: 9000 },                      // one tank does it: nobody has to stop
+    { name: "Dollar dog night", laps: 16, purse: 10500 },
     { name: "The Grocery Hundred", laps: 20, purse: 12000 },
     { name: "County fair", laps: 18, purse: 13000 },
     { name: "Night of champions", laps: 24, purse: 16000 },
@@ -87,6 +87,11 @@
     // what the others do in a lap by themselves, for the clock to be beaten
     W.times = (entries) => entries.filter((e) => e.i !== me).map((e) => ({ slot: e.i, t: 14.12 + (1 - (e._preset || e.preset).skill) * 2.0 + (hash(e.i + 7, st.season * 40 + st.night) - 0.5) * 0.24 })).sort((a, b) => a.t - b.t);
     W.qualified = function (t, entries) { W.grid = W.times(entries).filter((x) => x.t < t).length; return W.grid; };
+
+    // what he did to it before the race was even on (a lap against the clock)
+    W.hurt = function (d) { for (const k in PARTS) st.damage[k] = clamp(Math.max(st.damage[k] || 0, d && d[k] || 0), 0, 1); save(); };
+    // where he came in, each night of this season so far
+    W.places = () => (st.night ? st.places.slice(-st.night) : []);
 
     W.finish = function (r) {
       const place = r.order.indexOf(me) + 1, nt = W.night, wish = W.wish(), out = { place, night: nt, points: POINTS[place - 1] || 10, purse: Math.round(nt.purse * (SHARE[place - 1] || 0.1) / 50) * 50 };

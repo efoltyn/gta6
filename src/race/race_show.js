@@ -38,7 +38,7 @@
     const THREE = o.THREE, core = o.core, cam = o.camera, S = o.S, O = o.O, PPL = R.people, venue = o.venue, fx = o.fx, D = core.DIMS, sound = o.sound || function () {}, low = o.quality === "low";
     const group = new THREE.Group(); group.name = "show"; o.scene.add(group);
     const _f = {}, _v = new THREE.Vector3(), _w = new THREE.Vector3(), _u = {};
-    const at = (s, u, y, out) => { core.toWorld(core.wrapS(s), u, y, _u); return (out || _v).set(_u.x, _u.y, _u.z); };
+    const at = (s, u, y, out) => { s = core.wrapS(s); core.toWorld(s, u, null, _u); return (out || _v).set(_u.x, _u.y + y, _u.z); };      // (y above what is underfoot there)
     const hex = (c) => (typeof c === "string" ? parseInt(c.slice(1), 16) : c);
     let clock = 0;
 
@@ -155,7 +155,7 @@
     function people() {                                                                        // who is on the grid with them
       grid.length = 0; if (!crowd || !CG) return;
       for (const e of S.entries) for (let k = 0; k < 4; k++) {
-        const c = e.car, m = PPL.stand(), sd = k & 1 ? -1 : 1, z = [0.2, -0.9, 1.7, -2.0][k]; if (e === S.me && k === 0) continue; carP(c, sd * (1.45 + 0.12 * k), z, _v); m.put(_v.x, 0, _v.z, c.yaw - sd * HALF + (k === 2 ? 0.6 : 0)); m.y = gy(m.x, m.z, c.s); m.e = e; m.k = k; m.act = ["talk", "waitFolded", "waitHip", "talk"][(k + e.i) & 3]; m.seed = ((e.i * 5 + k * 3) % 11) / 11; m.go = 2.6 + m.seed * 1.6 + (k & 1) * 0.3; m.step_ = 0; m.sp = 1.5 + m.seed * 0.7;
+        const c = e.car, m = PPL.stand(), sd = e === S.me ? -1 : k & 1 ? -1 : 1, z = [0.2, -0.9, 1.7, -2.0][k]; if (e === S.me && k === 0) continue; carP(c, sd * (1.45 + 0.12 * k), z, _v); m.put(_v.x, 0, _v.z, c.yaw - sd * HALF + (k === 2 ? 0.6 : 0)); m.y = gy(m.x, m.z, c.s); m.e = e; m.k = k; m.act = ["talk", "waitFolded", "waitHip", "talk"][(k + e.i) & 3]; m.seed = ((e.i * 5 + k * 3) % 11) / 11; m.go = 2.6 + m.seed * 1.6 + (k & 1) * 0.3; m.step_ = 0; m.sp = 1.5 + m.seed * 0.7;
         const n = core.nearest(m.x, m.z, c.s, {}); m.s = n.s; m.u = n.u; m.gs = c.s - 3.95 + (m.seed - 0.5) * 0.8; m.home = D.APRON_IN - 1.55 - (m.seed * 5 % 1) * 0.5; grid.push(m);
       }
     }
@@ -170,7 +170,7 @@
     const facing = (s) => { core.frame(core.wrapS(s), _f); return Math.atan2(_f.nx, _f.nz) + HALF; };
     let hand = null;                                                                           // the one man at your window
     function preRace(done) {
-      B = { t: 0, done, fired: 0, net: 0, short: !first }; first = false; if (B.short) B.t = 4.7; people(); for (const m of grid) if (B.short) { m.go = 0; } if (o.engine) o.engine(false); const me = S.me; if (me && me.visual && !B.short) me.visual.setDriver(true, false); if (hand && me) { const c = me.car; carP(c, 1.36, -0.32, _v); hand.put(_v.x, gy(_v.x, _v.z, c.s), _v.z, c.yaw - HALF); hand.vis = true; hand.step_ = 0; }
+      B = { t: 0, done, fired: 0, net: 0, short: !first }; first = false; if (B.short) B.t = 4.7; people(); for (const m of grid) if (B.short) { m.go = 0; } if (o.engine) o.engine(false); const me = S.me; if (me && me.visual && !B.short) me.visual.setDriver(true, false); if (hand && me) { const c = me.car; carP(c, 1.56, -0.32, _v); hand.put(_v.x, gy(_v.x, _v.z, c.s), _v.z, c.yaw - HALF); hand.vis = true; hand.step_ = 0; }
       return true;
     }
     function skip() { if (B && (B.short || B.t > 0.35)) endPre(); }
@@ -190,7 +190,7 @@
       const up = smooth((t - 3.0) / 0.75); net.visible = t < 5.2; const a = lerp(2.75, 0.02 + 0.34, up), ox = 0.865, oy = 0.9; carP(c, ox, -0.36, _v); net.position.set(_v.x, c.pos.y + oy, _v.z); net.rotation.set(0, c.yaw, 0, "YXZ"); net.rotateZ(up >= 1 ? 0.56 : -a + (up > 0 ? 0 : 0));
       if (!hand) return; const m = hand; m.kneel = m.squat = m.lean = m.twist = m.nod = m.turn = 0;
       if (t < 4.75) {
-        m.yaw = c.yaw - HALF; m.lean = 0.42; m.squat = 0.08; carP(c, 0.7, -0.6, _w); m.reach("r", _w.x, c.pos.y + 1.26, _w.z, 0, 1, 0, Math.sin(m.yaw), 0, Math.cos(m.yaw), "plant");
+        m.yaw = c.yaw - HALF; m.lean = 0.56; carP(c, 0.7, -0.6, _w); m.reach("r", _w.x, c.pos.y + 1.26, _w.z, 0, 1, 0, Math.sin(m.yaw), 0, Math.cos(m.yaw), "plant");
         if (t < 2.95) { carP(c, 0.48, -0.42 + 0.02 * Math.sin(t * 5), _w); m.reach("l", _w.x, c.pos.y + 0.98 + (t > 2.5 ? 0.04 * Math.abs(Math.sin(t * 14)) : 0), _w.z, 0, 0.9, 0, Math.sin(m.yaw), -0.2, Math.cos(m.yaw), "plant"); }
         else if (t < 4.0) { const q = Math.PI / 2 - (up >= 1 ? 0.56 : a) * -1, nx = ox + (up >= 1 ? -0.16 : Math.sin(a) * 0.3), ny = oy + (up >= 1 ? 0.255 : Math.cos(a) * 0.3); void q; carP(c, nx, -0.3, _w); m.reach("l", _w.x, c.pos.y + ny, _w.z, Math.cos(c.yaw), 0.3, -Math.sin(c.yaw), 0, 0.8, 0.4, "grip"); m.nod = 0.2; }
         else { const h = Math.abs(Math.sin((t - 4.0) * 8.4)); carP(c, 0.42, -0.2, _w); m.lean = 0.3; m.reach("l", _w.x, c.pos.y + 1.31 + 0.24 * h * (t < 4.75 ? 1 : 0), _w.z, 0, 1, 0, Math.sin(m.yaw), 0, Math.cos(m.yaw), "plant"); const sl = ((t - 4.0) * 8.4 / Math.PI) | 0; if (sl > (m.sl || 0)) { m.sl = sl; sound("tire", _w.x, c.pos.y + 1.3, _w.z, 0.8); } }
@@ -326,7 +326,7 @@
     if (S.me) setTimeout(() => { const L = o.liveries[S.me.i]; hand = PPL.man({ role: "worker", variant: 47, parent: group, uniform: { legs: 0x1d2026, torso: hex(L.base), arms: hex(L.base), collar: hex(L.accent), shoes: 0x16181c, cap: hex(L.accent), capKind: "ballcap" } }); if (hand) { hand.vis = false; hand.g.visible = false; } }, 160);
 
     function reset() {
-      if (lane) { for (const m of lane.crew.concat([lane.d, lane.off])) if (m) m.away(); if (lane.lid) lane.lid.parent.remove(lane.lid); if (lane.cup) group.remove(lane.cup); if (lane.bottle) group.remove(lane.bottle); lane = null; }
+      if (lane) { if (lane.e.visual) lane.e.visual.setDriver(true); for (const m of lane.crew.concat([lane.d, lane.off])) if (m) m.away(); if (lane.lid) lane.lid.parent.remove(lane.lid); if (lane.cup) group.remove(lane.cup); if (lane.bottle) group.remove(lane.bottle); lane = null; }
       A = null; B = null; play = null; W.on = false; clips.length = 0; wants.length = 0; worst = 0; rec = 0; head = 0; ST.wave = -1; ST.wreck = null; ST.leave = 0; lull = 0; waves = 0; wreckT = 0; FL.black = 0; grid.length = 0; if (crowd) { crowd.begin(); crowd.end(cam); } net.visible = false; if (hand) { hand.vis = false; hand.g.visible = false; hand.way = null; hand.goT = 0; hand.sl = 0; }
       for (let k = 0; k < CF.length; k++) if (CF[k]) { CF[k] = null; paper.hide(k); } paper.flush(); paper.mesh.visible = false; if (venue.comeBack) venue.comeBack();
     }

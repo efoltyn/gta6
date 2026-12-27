@@ -479,7 +479,7 @@
         // a car that will not go any more
         if (!e.out) {
           const ai = !e.player || !!e.driver;
-          const dmg = c.damage, dead = dmg.engine > 0.82 || dmg.front > 0.92 || dmg.rear > 0.95, stuck = ai && (p.still > 12 && !!rec || p.still > 40 || p.bog > 14);
+          const dmg = c.damage, dead = dmg.engine > 0.82 || dmg.front > 0.92 || dmg.rear > 0.95, dry = !ai && O.fuelLaps(e) <= 0.001, stuck = ai ? p.still > 12 && !!rec || p.still > 40 || p.bog > 14 : p.still > 45 || dry && Math.max(p.still, p.bog) > 4;      // (he is out of fuel, or he has got out and left it there)
           if (dead && Math.abs(c.speed) < (ai ? 9 : 1.5) && (ai || p.still > 2.5 || p.bog > 2.5) || stuck) { e.out = true; e.outT = S.raceT; e.outLap = c.lap; say("out", { e, why: dead ? "wreck" : "stuck" }); }
           else if (dead) p.dead = true;                                             // it coasts to a stop
           else p.dead = false;
@@ -614,6 +614,7 @@
     const _w2 = {};
     O.tick = function (dt) {
       O.t += dt; O.since += dt;
+      if (S.alone) { for (const e of S.entries) if (!e.gone) burn(e, dt); return; }     // one car against the clock: nothing to control
       const wrecks = wreckWatch(dt);
       const left = S.laps - S.leaderLap, racing = S.flag !== "checker";
       if (O.state === "green") {
@@ -672,7 +673,7 @@
       else if (n.dead) { cap = 0.01; c.fx.smoke = Math.max(c.fx.smoke || 0, 0.8); }
       if (n.loose >= 0 && c.speed > 20) c.yawRate += Math.sin(O.t * 41) * 0.012 * clamp(n.looseT / 10, 0.3, 1.6);
       const dry = O.fuelLaps(e) <= 0.001;
-      if (dry) { n.noFuelT += dt; if (n.noFuelT > 1.4 || Math.sin(n.noFuelT * 30) > 0) cap = cap || 0.01; } else n.noFuelT = 0;
+      if (dry) { n.noFuelT += dt; if (n.noFuelT > 1.4 || Math.sin(n.noFuelT * 30) > 0) cap = cap || (onPitRoad(c) ? 4.5 : 0.01); }      // (on pit road it still rolls on the starter) else n.noFuelT = 0;
       const hold = O.state === "green" && n.react > 0 && !e.player && n.mode === "";
       if (!cap && !hold) return I;
       const X = n._lim || (n._lim = {}); X.steer = I.steer; X.brake = I.brake; X.hold = I.hold; X.throttle = I.throttle;

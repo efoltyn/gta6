@@ -360,6 +360,8 @@
 
     function update(dt, camera) {
       if (!(dt > 0)) return;
+      // a wheel that has come off is off, wherever the car is
+      for (const e of o.entries) { const V = e.visual, i = e.pit ? e.pit.lost : -1; if (V && V.wheels && (i >= 0 || V.lostW >= 0)) { if (V.lostW >= 0 && V.lostW !== i) V.wheels[V.lostW].visible = true; V.lostW = i; if (i >= 0) V.wheels[i].visible = false; } }
       let moving = false, best = null, bd = 34 * 34;
       const cp = camera.position;
       for (const S of stalls) {

@@ -42,6 +42,9 @@
                         it marks out (e.out) is not waited for, one it takes away
                         (e.gone) is no longer on the track. Without it: as above.
      session.extend(n)  n more laps than were advertised
+     session.solo(e, s, v, laps)   e alone on the track, already rolling at s:
+                        the clock from the next time he crosses the line, and
+                        results() when he has done them (qualifying)
 ============================================================ */
 (function (root) {
   "use strict";
@@ -113,6 +116,7 @@
     }
 
     S.layGrid = function () {
+      S.alone = false;
       for (const e of entries) {
         const index = Number.isInteger(e.gridSlot) && e.gridSlot>=0 && e.gridSlot<FIELD ? e.gridSlot : e.i;
         const slot = core.GRID.slot(index);
@@ -146,6 +150,14 @@
       S.phase = "grid"; S.t = 0; S.lit = 0; S.raceT = 0; S.doneT = 0;
       S.holdT = 0.4 + ((Date.now() % 1000) / 1000) * 1.1;   // the unpredictable wait with all five lit
       on.lights(0, false);
+    };
+
+    S.solo = function (e, s, v, laps) {
+      S.layGrid(); LAPS = S.laps = clamp(laps, 1, 60); S.alone = true;
+      for (const x of entries) x.gone = x !== e;
+      const f = core.frame(s), c = e.car = PH.createCar({ id: e.i, number: e.number, s, u: -2, isPlayer: e.player, assist: e.player ? { stab: 0.5 } : undefined });
+      c.speed = v; c.vel.x = f.tx * v; c.vel.z = f.tz * v; c.yaw = f.yaw; e.driver = makeDriver(e);
+      S.phase = "race"; S.t = S.raceT = S.doneT = 0;
     };
 
     // the laps it has, or will have at the line when it gets there (a lap down and home is not ahead of a car on the last one)
@@ -357,7 +369,7 @@
           }
         }
         // everyone home (or the player home and 25 s passed): the board
-        const done = entries.every((e) => e.finishT || e.out);
+        const done = entries.every((e) => e.finishT || e.out || e.gone);
         if (done || (S.me && S.me.finishT && S.raceT - S.me.finishT > 25) || (S.finishOrder.length && S.raceT - S.finishOrder[0].finishT > CALLED)) {
           S.phase = "done"; S.doneT = 0;
           for (const e of entries) cool(e);
