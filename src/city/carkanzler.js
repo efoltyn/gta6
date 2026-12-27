@@ -208,6 +208,12 @@
 
   const HERO = CBZ.carHero;
   HERO.kanzler = { rear: salonRear, handles: true,
+    // two dozen spokes as thin as a pencil, let in a little between hub and lip, turned bright
+    wheel: { name: "fine", face: 0.50, lugs: 5, metal: "alloy", twoTone: true, silver: true, drilled: !thin, draw(k) {
+      const { acc, rr, yF, yH, s0, s1, t, lathe, pt, COL, CH } = k, n = thin ? 14 : 24, w = rr * 24 / n, o = { t: t * 0.8, ridge: 0.0028, face: [COL.face, CH.silver], side: [COL.pocket, CH.pocket] };
+      for (let i = 0; i < n; i++) { const a = i / n * 6.28319; A.arm(k, [[s0, a, yH + 0.004, w * 0.046], [lerp(s0, s1, 0.55), a, lerp(yH, yF, 0.4) - 0.008, w * 0.052], [s1, a, yF + 0.002, w * 0.078]], o); }
+      lathe(acc, [pt(rr * 0.990, yF - 0.004, COL.face, CH.silver), pt(rr * 0.965, yF + 0.007, COL.face, CH.silver), pt(rr * 0.925, yF + 0.004, COL.face, CH.silver)], thin ? 18 : 40);
+    } },
     // cream hide, a black dash, walnut, thread the colour of tea
     cabin: { tone: { struct: [0.46, 0.34, 0.25], door: [0.94, 0.67, 0.43], dash: [0.26, 0.20, 0.16], carpet: [0.62, 0.46, 0.32], belt: [0.42, 0.30, 0.21], head: [1.18, 0.93, 0.68], leather: [0.28, 0.20, 0.15], trim: [1.30, 1.22, 1.10] }, seat: [1.05, 0.75, 0.48], insert: [0.95, 0.67, 0.42], seam: [0.26, 0.12, 0.05], wood: [0.56, 0.18, 0.05], badge: { tone: [1.5, 1.5, 1.55], sides: 12 } },
     pit: (I) => salon(I, mats()), live: live,

@@ -14,7 +14,7 @@
 (function () {
   "use strict";
   const CBZ = window.CBZ, THREE = window.THREE; if (!CBZ || !THREE) return;
-  const K = CBZ.carBench; if (!K) return;
+  const K = CBZ.carBench, A = CBZ.carAtelier; if (!K || !A) return;
   const HERO = CBZ.carHero, { P, line, lerp, clamp, ease, V, sub, add, cross, dot, unit, mixV, Bench, comb, flip, orderRing, seam, std } = K;
   /* half widths and heights along the car. tail -2.39, rear axle -1.41, door -0.62 .. 0.72, front axle 1.29, nose 2.39 */
   const xSill = line([[-2.39, 0.80], [-2.05, 0.93], [-1.41, 1.000], [-0.92, 0.985], [-0.60, 0.945], [0.10, 0.930], [0.72, 0.945], [1.29, 0.975], [1.80, 0.95], [2.12, 0.91], [2.39, 0.81]]);
@@ -186,6 +186,13 @@
   const DECK = { z0: -2.06, z1: -1.10 };
   const LAMP = { b0: 7, b1: 9, z0: 1.82, z1: 2.20 }, DUCT = { b0: 5, b1: 6, z0: -0.985, z1: -0.53 };
   HERO.aventador = {
+    // five Ys, dark, a machined edge down each arm; one nut holds it
+    wheel: { name: "wye", face: 0.52, lugs: 0, metal: "alloy", twoTone: true, drilled: !K.phone, draw(k) {
+      const { rr, yF, yH, s0, s1, t, COL, CH } = k, rj = rr * 0.50, yj = lerp(yH, yF, 0.35) - 0.004, dark = { t: t * 1.1, ridge: 0.004, face: [COL.pocket, CH.pocket] }, cut = { t: 0.006, face: [COL.face, CH.face] };
+      for (let i = 0; i < 5; i++) { const a = i / 5 * 6.28319; A.arm(k, [[s0, a, yH, rr * 0.21], [rj + rr * 0.04, a, yj, rr * 0.165]], dark);
+        for (const d of [-1, 1]) { const at = (r, q, y, w) => [r, a + d * q, y, w]; A.arm(k, [at(rj - rr * 0.03, 0.085, yj, rr * 0.110), at(rr * 0.72, 0.265, lerp(yj, yF, 0.5) - 0.004, rr * 0.104), at(s1, 0.415, yF, rr * 0.145)], dark); A.arm(k, [at(rj, 0.155, yj + 0.0040, rr * 0.022), at(rr * 0.72, 0.318, lerp(yj, yF, 0.5) + 0.0005, rr * 0.030), at(s1, 0.462, yF + 0.0040, rr * 0.040)], cut); } }
+      A.nut(k, [0.62, 0.30, 0.06]);
+    } },
     pit: function (I) { const B = new Bench(), g = new THREE.Group(); cockpit(B, I, mats()); B.hang(g); return g; },
     well: "furia_well",
     engine: { kind: "mid12", fit: function (m, z) { m.scale.setScalar(Math.min(1, 0.45 / z.h, 0.86 / z.w, 0.95 / z.l)); m.position.set(0, 0.405, -1.60); m.rotation.y = Math.PI; } },
