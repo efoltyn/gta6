@@ -1216,7 +1216,7 @@
       for (let k = 0; k < 8; k++) {              // sparse bleached driftwood
         const x = AX0 + 8 + rng() * (AX1 - AX0 - 16);
         if (Math.abs(x - pierX) < 4) continue;
-        const dl = 7.6 + (rng() - 0.5) * 2.4, d = W(x) - dl, y = sandYd(x, d);
+        const dl = 7.6 + (rng() - 0.5) * 2.4, d = W(x) - dl;
         const L = 0.6 + rng() * 1.5, a = rng() * Math.PI, r = 0.03 + rng() * 0.045;
         const tone = 0.92 + rng() * 0.2, ca = Math.cos(a), sa = Math.sin(a), H = (i, s) => h01(k * 13 + i, s, 0xd41) - 0.5;
         const wood = (g, up) => mix3(mul(C.drift, tone * (1.12 - 0.72 * g)), SAND, 0.55 * ss(0.1, -0.6, up));

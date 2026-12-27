@@ -1939,53 +1939,6 @@
     parent.add(m);
     return m;
   }
-  /* ONE DRAW A MATERIAL. The meshes straight under `parent` that share a
-     material become one mesh: the same triangles and attributes, the same
-     material, the same place (each part's placement baked into its copy; a
-     shared geometry such as a CBZ.boxGeom size is copied, never touched).
-     Run before `parent` is first drawn: the parts it replaces never reach the
-     GPU, so nothing has to be given back. A material whose parts will not
-     merge (different attributes, or arrays already let go) keeps its parts. */
-  function mergeByMat(parent) {
-    const BGU = THREE.BufferGeometryUtils, merge = BGU && (BGU.mergeGeometries || BGU.mergeBufferGeometries);
-    if (!merge) return 0;
-    const by = new Map();
-    for (const m of parent.children) {
-      if (!m.isMesh || m.isInstancedMesh || Array.isArray(m.material) || m.geometry.morphTargetsRelative) continue;
-      let L = by.get(m.material);
-      if (!L) by.set(m.material, (L = []));
-      L.push(m);
-    }
-    let saved = 0;
-    by.forEach(function (L, mat) {
-      if (L.length < 2) return;
-      let out = null;
-      try {
-        const geos = [];
-        for (const m of L) {
-          const a = m.geometry.attributes;
-          for (const k in a) if (!a[k].array || a[k].array.length < a[k].count * a[k].itemSize) return;
-          m.updateMatrix();
-          const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
-          g.clearGroups();
-          g.applyMatrix4(m.matrix);
-          geos.push(g);
-        }
-        out = merge(geos, false);
-      } catch (e) { out = null; }
-      if (!out) return;
-      out.computeBoundingSphere();
-      const one = new THREE.Mesh(out, mat);
-      one.castShadow = L.some(function (m) { return m.castShadow; });
-      one.receiveShadow = L.some(function (m) { return m.receiveShadow; });
-      one.matrixAutoUpdate = false; one.updateMatrix();
-      for (const m of L) parent.remove(m);
-      parent.add(one);
-      saved += L.length - 1;
-    });
-    return saved;
-  }
-
   /* THE DOOR ASSEMBLY, in a local frame where +Z is OUT of the vault (toward
      the room you stand in) and +X runs across the opening. It is built once
      into a pivot group whose origin is the HINGE EDGE, so opening is one

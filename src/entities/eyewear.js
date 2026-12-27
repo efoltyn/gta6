@@ -445,12 +445,13 @@
   }
   /* ---- THE SHADE it throws on him: a soft dark film on the skin round the rim (more of it below, light comes from above),
      behind the glass, and under the arms. Drawn with the glass, before it: x = 1 says what it is */
-  const shadeLook = (a) => ({ c: [0.062, 0.030, 0.022], a, x: [1, 0, 0] });
+  const shadeLook = (a) => ({ c: [0.030, 0.008, 0.005], a, x: [1, 0, 0] });
   function shadeRing(G, Fi, line, N, closed, offs) {
     const F = Fi.F, ix = offs.map(([d, a, inner]) => line.map((p, i) => {
       const dn = -N[i][1], k = d > 0 ? 0.72 + 0.42 * dn : 1; let x = Math.max(0, p[0] + N[i][0] * d * k); const y = p[1] + N[i][1] * d * k - (inner ? 0 : 1.6 * cl(d / 3)); let z = F.z(x, y);
       while (!(z > 34) && x > 40) z = F.z(--x, y);
-      return G.v([x, y, z + 0.5], shadeLook(a * (inner ? 1 : 0.70 + 0.34 * dn)));
+      // (only near the rim: ten millimetres beside a glass are three centimetres along a temple, which it does not shade)
+      return G.v([x, y, z + 0.5], shadeLook(a * (inner ? 1 : (0.70 + 0.34 * dn) * cl((30 - Fi.zf(x, y) + z) / 14))));
     }));
     for (let j = 0; j + 1 < ix.length; j++) for (let i = 0; i < (closed ? line.length : line.length - 1); i++) { const k = (i + 1) % line.length; G.q(ix[j][i], ix[j + 1][i], ix[j + 1][k], ix[j][k]); }
     return ix;
@@ -744,7 +745,10 @@ float ewNoise(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 
 	material.specularColor = mix(ewBack, ewAslant, pow(1.0 - ewNV, 1.6)); material.specularColorBlended = material.specularColor;`)
       .replace("#include <lights_fragment_maps>", THROWN)
       .replace("#include <opaque_fragment>", `float ewCover = 1.0 - (1.0 - diffuseColor.a) * (1.0 - clamp(max(totalSpecular.r, max(totalSpecular.g, totalSpecular.b)), 0.0, 1.0));
-	gl_FragColor = vEwShade > 0.5 ? vec4(diffuseColor.rgb * diffuseColor.a, diffuseColor.a) : vec4(totalDiffuse * diffuseColor.a + totalSpecular, ewCover);`);
+	gl_FragColor = vEwShade > 0.5 ? diffuseColor : vec4(totalDiffuse * diffuseColor.a + totalSpecular, ewCover);`)
+      // (it is laid over a finished picture: a shade is weighed after the picture's own curve, or it lights up a cheek that lies in shadow;
+      // and what a clear glass throws back adds little to a bright face, however much it is on black)
+      .replace("#include <fog_fragment>", "#include <fog_fragment>\n\tgl_FragColor.rgb *= vEwShade > 0.5 ? gl_FragColor.a : mix(0.30, 1.0, smoothstep(0.08, 0.75, gl_FragColor.a));");
   }
   const _glass = Object.create(null);
   function glassMat(name) {
@@ -752,7 +756,7 @@ float ewNoise(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 
     const g = GLASS[name] || GLASS.smoke, tint = (h) => new THREE.Vector3(...rgb(h)).multiplyScalar(g.f0);
     const m = kept(new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, metalness: 0, roughness: 0.06, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }), "eyewear-glass-" + name);
     m._ew = { back: { value: tint(g.back) }, aslant: { value: tint(g.aslant == null ? g.back : g.aslant) } };
-    m.onBeforeCompile = glassShader; m.customProgramCacheKey = () => "cbzEyewearGlass2";
+    m.onBeforeCompile = glassShader; m.customProgramCacheKey = () => "cbzEyewearGlass3";
     return (_glass[name] = m);
   }
   let _crowd = null;

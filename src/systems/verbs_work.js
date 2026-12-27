@@ -191,7 +191,7 @@
     _leg[1] = Math.PI - Math.acos(clamp((U * U + L * L - D * D) / (2 * U * L), -1, 1));
     return _leg;
   }
-  const _leg = [0, 0], _kl = {};
+  const _leg = [0, 0];
 
   function stance(J, dt) {
     const B = J.B, ch = B.ch, b = J.body, c = J.c;

@@ -123,6 +123,7 @@
     paint(s.arms, cop ? 0x263a67 : 0xff7a1a);
     paint(s.armsLower, cop ? 0x263a67 : 0xff7a1a);
     paint(s.shoes, cop ? 0x101010 : 0x2b2b2b);
+    if (CBZ.humanDressed) CBZ.humanDressed(playerChar);
     paint(s.stripes, 0xc85c00, !cop);
     // the officer's peaked cap, fitted on the head with the hair under it. The
     // jail role owns the whole look, so a city fit's role hat (outfits.js,

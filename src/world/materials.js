@@ -169,7 +169,7 @@
     "\t#ifdef USE_INSTANCING\n\t\tcbzS *= vec3( length( instanceMatrix[ 0 ].xyz ), length( instanceMatrix[ 1 ].xyz ), length( instanceMatrix[ 2 ].xyz ) );\n\t\tmat3 cbzTurn = mat3( modelViewMatrix ) * mat3( instanceMatrix );\n\t#else\n\t\tmat3 cbzTurn = mat3( modelViewMatrix );\n\t#endif\n",
     "position", "normal", (t) => "cbzTurn * " + t, "uv") + "#endif\n";
   const FX_FPARS = "\n#ifdef CBZ_LOOK\n" +
-    "varying vec4 vBodyFx;\nvarying vec3 vBodyP;\nfloat cbzFold = 0.0;\n" + HAIR_PARS +
+    "varying vec4 vBodyFx;\nvarying vec3 vBodyP;\nfloat cbzFold = 0.0, cbzEven = 1.0;\n" + HAIR_PARS +
     "#ifdef CBZ_HAIR\nuniform highp sampler2DArray cbzHairMap; uniform vec2 cbzHairDots;\nvec4 cbzH = vec4( 0.5 );\nfloat cbzNV = 1.0, cbzHA = 1.0, cbzHFar = 0.0, cbzCrop = 0.0, cbzFair = 0.0;\nvec3 cbzHT = vec3( 0.0, 1.0, 0.0 );\n" +
     "vec4 cbzStrands( vec2 uv, vec2 dx, vec2 dy, vec2 k, float sheet, inout float lv, inout float px ) {\n" +
     "\tuv *= k; dx *= k; dy *= k; px = 512.0 * length( vec2( dx.x, dy.x ) ); if ( sheet == 1.0 ) px = max( px, 256.0 * length( vec2( dx.y, dy.y ) ) );\n" +
@@ -203,12 +203,12 @@
     "\t\t\t\td = exp( - d * d * vec4( 0.32, 0.38, 0.30, 0.42 ) ) * vec4( 1.0, smoothstep( 38.0, 56.0, u ), 0.9, 0.75 * smoothstep( -21.0, -14.0, x ) * ( 1.0 - smoothstep( 8.0, 15.0, x ) ) );\n" +
     "\t\t\t\tfloat w = seen * vn * ( 0.75 + a ) * max( max( d.x, d.y ), max( d.z, d.w ) ); cbzFold += 0.11 * w; c *= 1.0 - w * mix( vec3( 0.06, 0.05, 0.02 ), vec3( 0.13, 0.05, 0.00 ), fair ); }\n\t\t}\n" +
     "\t\tc *= 1.0 + near * ( vec3( 0.010, 0.075, 0.085 ) * a + vec3( 0.030, 0.055, 0.060 ) * b );\n" +
-    "\t\tfloat spots = clamp( ( 0.30 - lz ) * 3.4, 0.0, 1.0 );\n" +
+    "\t\tfloat spots = cbzEven * clamp( ( 0.30 - lz ) * 3.4, 0.0, 1.0 );\n" +
     // (freckles are dots, big ones and small ones, thick in one place and thin in the next: three waves multiplied, bent so that no row is left)
     "\t\tif ( spots > 0.0 ) { vec3 q = vBodyP * 900.0 + 1.5 * sin( vBodyP.yzx * 390.0 + vec3( 0.4, 2.7, 5.0 ) ) + 1.9 * sin( vBodyP.zxy * 171.0 + vec3( 3.1, 0.9, 4.4 ) ); float d = sin( q.x ) * sin( q.y ) * sin( q.z ), m = 0.50 - 0.75 * a - 0.45 * b;\n" +
     "\t\t\tc *= mix( vec3( 1.0 ), vec3( 0.80, 0.63, 0.51 ), near * spots * mix( 0.12, smoothstep( m, m + 0.22, d ), 1.0 - smoothstep( 0.4, 1.3, fine * 420.0 ) ) ); }\n" +
     // its grain, and the lines of a life across the brow, beside the eyes, round the neck
-    "\t\tfloat p1 = 1.0 - smoothstep( 0.30, 0.95, fine * 900.0 ), p2 = 1.0 - smoothstep( 0.35, 1.1, fine * 430.0 );\n" +
+    "\t\tfloat p1 = cbzEven * ( 1.0 - smoothstep( 0.30, 0.95, fine * 900.0 ) ), p2 = cbzEven * ( 1.0 - smoothstep( 0.35, 1.1, fine * 430.0 ) );\n" +
     "\t\tif ( p1 > 0.0 ) { float g = cbzGrain( vBodyP * 4300.0 ); cbzFold += p1 * g * 0.0085; c *= 1.0 + p1 * 0.020 * g; }\n" +
     "\t\tif ( p2 > 0.0 ) { float g = cbzGrain( vBodyP * 1700.0 ); cbzFold += p2 * g * ( 0.0060 + 0.012 * max( 0.0, a ) ) * ( 1.0 - max( lip, nl ) ); }\n" +
     "\t\tif ( dry > 0.02 && p2 > 0.0 ) { vec3 q = hd > 0.5 ? vBodyP.xzy : vBodyP; float w = 0.5 + 0.5 * sin( q.y * mix( 690.0, 1500.0, hd ) + 7.0 * cbzNoise( q * vec3( 15.0, 11.0, 15.0 ) + 2.0 ) + 1.6 * cbzNoise( q * vec3( 60.0, 30.0, 60.0 ) ) ); w *= w; w *= w;\n" +
@@ -223,6 +223,44 @@
     "\tif ( lip > 0.0 ) c = mix( c, mix( c * mix( vec3( 1.0 ), mix( vec3( 1.00, 0.83, 0.88 ), vec3( 0.90, 0.62, 0.66 ), fair ), 0.58 + 0.42 * smoothstep( 0.05, 0.32, bl ) ), mix( c * vec3( 0.78, 0.40, 0.42 ), vec3( 0.26, 0.07, 0.10 ), smoothstep( 0.6, 0.85, bl ) ), 0.80 * smoothstep( 0.42, 0.56, bl ) ), lip );\n" +
     "\tc = mix( c, vec3( 0.22, 0.07, 0.07 ), step( 0.975, vBodyFx.x ) );\n" +
     "\treturn pow( max( c, vec3( 0.0 ) ), vec3( 1.0 + 0.36 * vBodyFx.x ) ) * ( vec3( 1.0 ) - vec3( 0.50, 0.50, 0.48 ) * vBodyFx.x );\n}\n#endif\n" +
+    // THE WEAVE OF A SUIT, true to size in the body's own metres (p; px, py: a dot of the screen's step across and up). How opaque the
+    // cloth's picture is there says which it is (city/clothes.js WEAVE): pin stripe, chalk stripe, windowpane, glen check, each once for
+    // the body and once for a limb. On the body a line keeps to its place across him, over the shoulder too, and on his side to its
+    // place from back to front, fading out where the one goes over into the other; on a limb it runs down it, the same number all round. A line thinner than a dot is
+    // that much fainter, and lines closer than two dots are one even tone. (edge: beside a button or a seam the picture runs from one opaqueness into
+    // the other and would name every weave between them: plain there.)
+    // AND TWO PRINTS. An aloha shirt: leaves cut into fingers, a tone off the cloth, and blooms as broad as a palm over them, pale on a
+    // dark cloth and red on a light one; wrap: how many go round a limb. Camouflage: its own cloth in four tones, long blots that run right round him
+    "vec3 cbzAloha( vec3 c, vec2 q, float w, float wrap ) {\n" +
+    "\tfloat pale = smoothstep( 0.40, 0.58, dot( c, vec3( 0.30, 0.59, 0.11 ) ) ), e = max( w / 0.085, 0.02 ), leaf = 0.0, bloom = 0.0, heart = 0.0, rib = 0.0; vec2 g = q / 0.085, i0 = floor( g - 0.5 );\n" +
+    "\tfor ( int j = 0; j < 4; j ++ ) { vec2 i = i0 + vec2( float( j & 1 ), float( j >> 1 ) ), id = i; if ( wrap > 0.0 ) id.x = mod( id.x, wrap );\n" +
+    "\t\tvec2 h = fract( sin( vec2( dot( id, vec2( 12.71, 31.17 ) ), dot( id, vec2( 26.95, 18.33 ) ) ) + 1.7 ) * 437.585 ), d = g - i - 0.5 - ( h - 0.5 ) * 0.5; float t = 6.2832 * h.x + 3.0 * h.y, cs = cos( t ), sn = sin( t ); d = vec2( cs * d.x + sn * d.y, cs * d.y - sn * d.x );\n" +
+    "\t\tif ( h.y > 0.45 ) { float r = length( d ), a = abs( cos( 2.5 * atan( d.y, d.x + 1.0e-5 ) ) ), R = ( 0.40 + 0.12 * h.x ) * ( 0.52 + 0.48 * sqrt( a ) ), m = 1.0 - smoothstep( R - e, R + e, r ); if ( m > bloom ) { bloom = m; heart = 1.0 - smoothstep( 0.03, 0.17 + e, r ); rib = smoothstep( 0.90, 1.0, a ) * smoothstep( 0.42, 0.10, r ); } }\n" +
+    "\t\telse { float u = d.x / 0.66, v = abs( d.y ), W = 0.33 * sqrt( max( 0.0, 1.0 - u * u ) ) * ( 0.42 + 0.58 * smoothstep( -0.35, 0.35, sin( 17.0 * ( d.x - 0.7 * v ) ) ) ); leaf = max( leaf, 1.0 - smoothstep( W - e, W + e, v ) ); }\n\t}\n" +
+    "\tfloat far = smoothstep( 0.30, 0.80, e ); leaf = mix( leaf, 0.16, far ); bloom = mix( bloom, 0.20, far ); vec3 b = mix( vec3( 0.93, 0.88, 0.77 ), vec3( 0.72, 0.19, 0.14 ), pale );\n" +
+    "\tc = mix( c, mix( c * 0.52, c * vec3( 0.42, 0.60, 0.47 ), pale ), 0.85 * leaf ); b *= 1.0 - 0.16 * rib * ( 1.0 - far ); return mix( c, mix( b, vec3( 0.80, 0.50, 0.12 ), heart * ( 1.0 - far ) ), 0.94 * bloom );\n}\n" +
+    "vec3 cbzCamo( vec3 c, vec3 p, float fine ) {\n" +
+    "\tvec3 q = p * vec3( 25.0, 36.0, 25.0 ); float e = clamp( fine * 30.0, 0.012, 0.5 ), s = 0.10 * ( cbzNoise( p * 150.0 ) - 0.5 );\n" +
+    "\tvec3 n = vec3( cbzNoise( q + 3.0 ), cbzNoise( q.zyx * 1.15 + 11.0 ), cbzNoise( q * 1.4 + 23.0 ) ) + s;\n" +
+    "\tc = mix( c, mix( c * 1.30, vec3( 0.55, 0.50, 0.37 ), 0.55 ), smoothstep( 0.585 - e, 0.585 + e, n.x ) ); c = mix( c, mix( c * 0.6, vec3( 0.29, 0.21, 0.13 ), 0.6 ), smoothstep( 0.60 - e, 0.60 + e, n.y ) );\n" +
+    "\treturn mix( c, c * 0.30 + vec3( 0.030, 0.034, 0.026 ), smoothstep( 0.665 - e, 0.665 + e, n.z ) );\n}\n" +
+    "float cbzThread( float x, float w, float P, float h ) { float d = abs( fract( x / P ) - 0.5 ) * P; return mix( clamp( ( min( d + 0.5 * w, h ) - max( d - 0.5 * w, - h ) ) / w, 0.0, 1.0 ), 2.0 * h / P, smoothstep( 0.30, 0.80, w / P ) ); }\n" +
+    "vec3 cbzWeave( vec3 c, float a, vec3 p, vec3 px, vec3 py ) {\n" +
+    "\tfloat k = floor( ( 232.0 - a * 255.0 ) * 0.25 ); if ( k < 0.0 || k > 11.0 ) return c; float kind = floor( k * 0.5 );\n" +
+    "\tif ( kind > 4.5 ) return cbzCamo( c, p, max( length( px ), length( py ) ) );\n" +
+    "\tvec2 q = p.xy, w = abs( px.xy ) + abs( py.xy ); float on = 1.0;\n" +
+    "\tif ( k > 2.0 * kind + 0.5 ) { float r = max( 1.0e-5, dot( p.xz, p.xz ) ), turn = ( kind < 0.5 ? 0.400 : kind < 1.5 ? 0.414 : kind < 2.5 ? 0.364 : kind < 3.5 ? 0.352 : 0.340 ) / 6.2831853; q.x = atan( p.x, p.z ) * turn; w.x = turn * ( abs( p.z * px.x - p.x * px.z ) + abs( p.z * py.x - p.x * py.z ) ) / r; }\n" +
+    "\telse { vec3 n = cross( px, py ); float s = smoothstep( 0.78, 0.92, abs( n.x ) * inversesqrt( max( 1.0e-24, dot( n, n ) ) ) ); on = abs( 2.0 * s - 1.0 ); if ( s > 0.5 ) { q.x = p.z; w.x = abs( px.z ) + abs( py.z ); } }\n" +
+    "\tw = max( w, vec2( 2.0e-4 ) );\n" +
+    "\tif ( kind > 3.5 ) return cbzAloha( c, q, max( w.x, w.y ), k > 2.0 * kind + 0.5 ? 4.0 : 0.0 );\n" +
+    "\tif ( kind < 1.5 ) return mix( c, c * 0.4 + vec3( 0.50, 0.51, 0.53 ), on * ( kind < 0.5 ? 0.46 * cbzThread( q.x, w.x, 0.0125, 0.0005 ) : 0.34 * cbzThread( q.x, w.x, 0.0230, 0.0010 ) ) );\n" +
+    "\tif ( kind < 2.5 ) return mix( c, c * 0.5 + vec3( 0.46, 0.47, 0.49 ), 0.26 * max( on * cbzThread( q.x, w.x, 0.052, 0.0009 ), cbzThread( q.y, w.y, 0.060, 0.0009 ) ) );\n" +
+    "\tvec2 f = fract( q / 0.044 ), e = max( w / 0.044, vec2( 0.03 ) ), b = smoothstep( - e, e, 0.25 - abs( f - 0.5 ) ); float g = b.x + b.y - 2.0 * b.x * b.y;\n" +
+    "\tc *= 1.0 - 0.045 * g; c *= 1.0 + 0.13 * ( cbzThread( q.x, w.x, 0.0040, 0.0010 ) + cbzThread( q.y, w.y, 0.0040, 0.0010 ) - 1.0 ) * ( 0.4 + 0.6 * g );\n" +
+    "\treturn c * ( 1.0 - 0.17 * max( cbzThread( q.x + 0.011, w.x, 0.088, 0.0007 ), cbzThread( q.y + 0.011, w.y, 0.088, 0.0007 ) ) );\n}\n" +
+    // how evenly the skin here is stretched from the shape it was drawn in, 1 like all round it .. 0 pulled out one way (an eyelid
+    // that comes down): its grain would be drawn out into streaks. (The two metrics of the screen's step, before and after.)
+    "float cbzStretch( vec3 px, vec3 py, vec3 vx, vec3 vy ) { px *= 1e3; py *= 1e3; vx *= 1e3; vy *= 1e3; vec3 a = vec3( dot( px, px ), dot( px, py ), dot( py, py ) ), b = vec3( dot( vx, vx ), dot( vx, vy ), dot( vy, vy ) ); float t = a.z * b.x - 2.0 * a.y * b.y + a.x * b.z; return 1.0 - smoothstep( 1.35, 2.6, t * t / max( 1e-20, 4.0 * ( a.x * a.z - a.y * a.y ) * ( b.x * b.z - b.y * b.y ) ) ); }\n" +
     "vec3 cbzSurface( vec3 c, float dist ) {\n" +
     "\tfloat near = 1.0 - smoothstep( 7.0, 14.0, dist );\n" +
     "\t#if ! defined( CBZ_HAIR )\n\tfloat grain = length( fwidth( vBodyP ) );\n\tif ( vBodyFx.w > 2.0 ) return cbzSkin( c, near, grain );\n\t#endif\n" +
@@ -313,6 +351,8 @@
     "\t\toutgoingLight *= mix( vec3( 0.42 ) + cbzFair * vec3( 0.40, 0.34, 0.28 ), vec3( 1.0 ), smoothstep( - 0.35, 0.05, back ) );\n" +
     "\t\t#else\n" +
     "\t\tk += ( vBodyFx.w > 2.0 ? 0.30 * max( 0.0, vBodyFx.w - 4.0 ) * ( 1.0 - step( 2.4, vBodyFx.z ) * step( vBodyFx.z, 2.83 ) ) : clamp( vBodyFx.w, 0.0, 1.0 ) * 0.55 ) * pow( saturate( dot( normal, cH ) ), 14.0 );\n" +
+    // the sky in the oil of a skin: as much on every skin, and so most of what is seen of a dark one in the shade
+    "\t\tif ( vBodyFx.w > 2.0 ) outgoingLight += reflectedLight.indirectDiffuse / max( diffuseColor.rgb, vec3( 0.004 ) ) * ( 0.022 + 0.09 * e ) * vec3( 1.0, 0.92, 0.86 ) * ( 1.0 - vBodyFx.x ) * ( 1.0 - 0.95 * smoothstep( 0.1, 0.6, - vBodyFx.y ) );\n" +
     "\t\t#endif\n\t\toutgoingLight *= 1.0 + k;\n" +
     // the sky in a wet eye: a window of it on the upper half of the iris, a little to one side, as bright as what the eye stands in
     "\t\t#if defined( CBZ_EYE ) && defined( LAMBERT )\n\t\tvec3 cR = reflect( - cV, normal ); float up = dot( cR, normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ) );\n" +
@@ -324,6 +364,8 @@
     "\t\tfloat sh = ( vBodyFx.w - 4.0 ) * ( 1.0 - step( 2.4, vBodyFx.z ) * step( vBodyFx.z, 2.83 ) ), ro = 0.50 - 0.13 * clamp( sh, 0.0, 1.0 ) + 0.14 * max( 0.0, - sh ) - 0.10 * ( vBodyFx.z < 1.5 ? smoothstep( 0.455, 0.60, vBodyFx.z ) : smoothstep( 2.80, 2.86, vBodyFx.z ) ), a2 = ro * ro * ro * ro;\n" +
     "\t\tvec3 hv = normalize( directLight.direction + geometryViewDir ); float nh = saturate( dot( geometryNormal, hv ) ), lh = saturate( dot( directLight.direction, hv ) ), d = nh * nh * ( a2 - 1.0 ) + 1.0001, f5 = 1.0 - lh;\n" +
     "\t\tf5 *= f5 * f5 * f5 * f5; float oil = ( 0.030 + 0.97 * f5 ) * a2 / ( 4.0 * d * d * max( 0.1, lh * lh ) * ( ro + 0.5 ) ) * ( 1.0 - vBodyFx.x ) * ( 1.0 - 0.3 * vBodyFx.x ) * ( 1.0 - 0.95 * smoothstep( 0.1, 0.6, - vBodyFx.y ) );\n" +
+    // (with the sun behind him the edge of a jaw shines: it does not burn out white)
+    "\t\toil /= 1.0 + 2.5 * oil;\n" +
     "\t\treflectedLight.directDiffuse += directLight.color * ( pow( vec3( dotNL ), vec3( 0.90, 0.99, 1.0 ) ) * BRDF_Lambert( material.diffuseColor ) + dotNL * oil * RECIPROCAL_PI );\n\t\treturn;\n\t}\n\t#endif\n" +
     "\t#ifdef CBZ_EYE\n\t{ float nh = saturate( dot( geometryNormal, normalize( directLight.direction + geometryViewDir ) ) ); reflectedLight.directDiffuse += directLight.color * RECIPROCAL_PI * step( 0.02, dotNL ) * ( 1.5 * smoothstep( 0.9975, 0.9992, nh ) + 0.10 * pow( nh, 80.0 ) ); }\n\t#endif\n";
   (function () {                                      // the same arithmetic, for a picture without a GPU
@@ -436,7 +478,7 @@
     if (!SC || typeof SC.color_pars_fragment !== "string" || typeof SC.color_fragment !== "string") return false;
     if (SC.color_pars_fragment.indexOf("cbzLook") < 0) {
       SC.color_pars_fragment += "\n" + LOOK_GLSL + FX_FPARS;
-      SC.color_fragment += "\n#ifdef CBZ_LOOK\n\t#if defined( LAMBERT ) || defined( STANDARD )\n\t\t#ifdef CBZ_HAIR\n\t\tcbzNV = abs( dot( normalize( vNormal ), normalize( vViewPosition ) ) );\n\t\t#endif\n\t\tdiffuseColor.rgb = cbzSurface( diffuseColor.rgb, length( vViewPosition ) );\n\t#endif\n\tdiffuseColor.rgb = cbzLook( diffuseColor.rgb );\n\t#ifdef CBZ_HAIR\n\t\tdiffuseColor.rgb += vec3( 0.0115, 0.0102, 0.0098 ); diffuseColor.a = cbzHA;\n\t#endif\n#endif";
+      SC.color_fragment += "\n#ifdef CBZ_LOOK\n\t#if defined( LAMBERT ) || defined( STANDARD )\n\t\t#ifdef CBZ_HAIR\n\t\tcbzNV = abs( dot( normalize( vNormal ), normalize( vViewPosition ) ) );\n\t\t#else\n\t\tcbzEven = cbzStretch( dFdx( vBodyP ), dFdy( vBodyP ), dFdx( vViewPosition ), dFdy( vViewPosition ) );\n\t\t#ifdef OPAQUE\n\t\t#ifdef USE_MAP\n\t\t{ vec3 bx = dFdx( vBodyP ), by = dFdy( vBodyP ); float edge = fwidth( diffuseColor.a ); if ( diffuseColor.a < 0.95 && edge < 0.0008 && vBodyFx.w < 2.0 ) diffuseColor.rgb = cbzWeave( diffuseColor.rgb, diffuseColor.a, vBodyP, bx, by ); }\n\t\t#endif\n\t\t#endif\n\t\t#endif\n\t\tdiffuseColor.rgb = cbzSurface( diffuseColor.rgb, length( vViewPosition ) );\n\t#endif\n\tdiffuseColor.rgb = cbzLook( diffuseColor.rgb );\n\t#ifdef CBZ_HAIR\n\t\tdiffuseColor.rgb += vec3( 0.0115, 0.0102, 0.0098 ); diffuseColor.a = cbzHA;\n\t#endif\n#endif";
       SC.color_pars_vertex += FX_VPARS;
       SC.color_vertex += FX_VERT;
       // (what is cut close lies nearer the skin than the skin's own corners are true: a millimetre toward the eye along the line of sight, where nothing moves on the screen)

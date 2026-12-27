@@ -3521,7 +3521,8 @@
   let SH_ = null;
   function shared() {
     if (SH_) return SH_;
-    const horn = CBZ.itemAssetBaked(null, null, null, { kind: "bullhorn", lod: 0.35 });
+    // (a page without the item shapes, the disaster island's: a plain cone)
+    const horn = CBZ.itemAssetBaked ? CBZ.itemAssetBaked(null, null, null, { kind: "bullhorn", lod: 0.35 }) : new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.30, 12).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0xdfe3e6 }));
     // a flag's cloth: hoist at x = 0, fly toward -X (0.44 x 0.25 x 0.012),
     // matching giveFlag; the two printed faces (+z/-z, slot 0) and four edges (slot 1)
     const fg = new THREE.BoxGeometry(0.44, 0.25, 0.012);

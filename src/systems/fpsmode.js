@@ -1520,8 +1520,8 @@
   const ARM_BODY = [0.30, 0.265];
   const _vmInv = new THREE.Matrix4();
   const _aS = new THREE.Vector3(), _aW = new THREE.Vector3(), _aE = new THREE.Vector3(), _aAlong = new THREE.Vector3();
-  const _aQ = new THREE.Quaternion(), _aP = new THREE.Vector3();
-  const _sArr = [0, 0, 0], _wArr = [0, 0, 0], _pArr = [0, 0, 0];
+  const _aQ = new THREE.Quaternion();
+  const _sArr = [0, 0, 0], _wArr = [0, 0, 0];
   /* THE SHOULDERS ARE THE BODY'S (fphands bodyShoulder): the player rig's
      own shoulder joints measured from its own eyes (a man's ~20 cm out, 27
      cm under and 9 cm behind the eye; a woman's and a child's their own), at
@@ -1586,7 +1586,6 @@
     return out;
   }
   // where a hand takes hold in a pose (a closed hand: the middle of its fist), in the gun's model space
-  const _fr = new THREE.Vector3();
   function palmAt(hand, pose, out) {
     if (pose === "card" || /^(hold|grip)/.test(pose)) FPH.contactOf(pose, out); else out.fromArray(HAND_PALM);
     out.x *= hand.userData.side;

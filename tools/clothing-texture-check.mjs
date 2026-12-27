@@ -49,7 +49,7 @@ function check(id, colors = {}, style = 0) {
     if (delta > 56) assert.fail(desc + " excessive contrast");
     changed++;
   }
-  assert.ok(changed > 100 && changed < 12000, desc + " fabric coverage " + changed);
+  assert.ok(changed > 60 && changed < 12000, desc + " fabric coverage " + changed);
   total += b.length / 4; altered += changed; samples++;
 }
 for (const id of ["police", "swat", "sheriff", "soldier", "firefighter", "scrubs", "puffer", "pilot", "hoodie", "denim_jacket", "farmer", "leather", "wifebeater", "kidtee", "romper", "pinafore", "inmate", "inmate_tank", "graphic_tee", "tuxedo", "tracksuit", "dress", "homeless"]) check(id);

@@ -990,6 +990,7 @@
     const put = (list, mt) => { if (list && mt) for (const x of list) if (x && x.material) x.material = mt; };
     put(s.torso, shirtMat); put(s.collar, shirtMat); put(s.arms, shirtMat); put(s.armsLower, shirtMat);
     put(s.legs, legMat); put(s.legsLower, legMat); put(s.pelvis, legMat);
+    if (CBZ.humanDressed) CBZ.humanDressed(ch);
   }
   function boots(ch, hex) {
     const FW = CBZ.footwear;

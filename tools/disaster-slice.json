@@ -4365,7 +4365,14 @@
   "src/world/island_homes.js",
   "src/world/island_offices.js",
   "src/world/isles_save.js",
-  "src/city/facades/trailer.js"
+  "src/city/facades/trailer.js",
+  "src/city/carryitems.js",
+  "src/city/moneywork.js",
+  "src/city/boltwork.js",
+  "src/city/tillwork.js",
+  "src/city/heldroom.js",
+  "src/city/crewbags.js",
+  "src/city/boxwork.js"
  ],
  "needed": [
   "src/city/facade_kit.js",

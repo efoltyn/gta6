@@ -126,7 +126,7 @@
   // authored as the pixel). These three are what callers still hand in as a
   // `color` for gibs and what the pools are nominally stamped with.
   const BLOOD = 0x8a0b10, BLOOD_D = 0x5e070b, BLOOD_BRT = 0xb01218;
-  const BONE = 0xe6ddc8, BONE_D = 0xcfc3ad, TOOTH = 0xf2ead8;
+  const TOOTH = 0xf2ead8;
   const bits = [];     // flying gibs + severed parts (blood in the air is the AIR pool)
   const splats = [];   // ground blood pools + tire-smear streaks
   const walls = [];    // vertical wall/surface splatter decals
@@ -7253,7 +7253,7 @@
   };
 
   const _svm = new THREE.Matrix4();
-  const _ctM = new THREE.Matrix4(), _ctI = new THREE.Matrix4(), _ctV = new THREE.Vector3(), _ctN = new THREE.Vector3(), _ctQ = new THREE.Quaternion();
+  const _ctI = new THREE.Matrix4(), _ctV = new THREE.Vector3(), _ctN = new THREE.Vector3(), _ctQ = new THREE.Quaternion();
   const _UPY = new THREE.Vector3(0, 1, 0), _DNY = new THREE.Vector3(0, -1, 0);
   // how far a torn edge wanders at each bearing round it (of the limb's radius): waves that never line up
   function raggedly(seed) {
@@ -7927,7 +7927,7 @@
     for (const w of got) {
       const M = new THREE.Matrix4().multiplyMatrices(T, w.M), c = cutGeo(w.g, M, f, null), g = c[0]; if (!g || !g._cutOwn || !(g.attributes.position.array instanceof Float32Array) || !g.index) continue;
       if (c[1]) w.g = c[1];
-      const P = g.attributes.position.array, V = g.attributes.normal && g.attributes.normal.array, Mi = new THREE.Matrix4().copy(M).invert(), cn = P.length / 3, base = CB.P.length / 3, Rn = 0.24 * hk, ns = M.getMaxScaleOnAxis();
+      const P = g.attributes.position.array, V = g.attributes.normal && g.attributes.normal.array, Mi = new THREE.Matrix4().copy(M).invert(), cn = P.length / 3, base = CB.P.length / 3, Rn = 0.24 * hk;
       for (let i = 0; i < cn; i++) {
         _ctV.set(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]).applyMatrix4(M);
         const a = Math.atan2(_ctV.z, _ctV.x), ca = Math.cos(a), sa = Math.sin(a), y0 = rim(a, ry), r0 = rim(a, rr), h = Math.max(0, _ctV.y - y0), b = of(a).p || F[0], s = h * 1.06, k = (b.b1 - b.b0) / b.h, ang = b.b0 + k * s;
@@ -7956,7 +7956,7 @@
      hair outside, bone and blood within (SCRAPS), and goes the way the shot went. */
   function shatter(list, W, G, n, dir, power, K, seed) {
     if (!list.length) return;
-    const R = ldRand(seed * 19 + 3), S = new THREE.Vector3().copy(G).addScaledVector(n, -0.05), D = [], H = [], s = W.getMaxScaleOnAxis(), e = W.elements;
+    const R = ldRand(seed * 19 + 3), S = new THREE.Vector3().copy(G).addScaledVector(n, -0.05), D = [], H = [], s = W.getMaxScaleOnAxis();
     for (let k = 0; k < K; k++) { const v = new THREE.Vector3((R() - 0.5) * 2, (R() - 0.5) * 2, (R() - 0.5) * 2).addScaledVector(n, 0.75).normalize(); D.push(v); H.push({ P: [], N: [], C: [], U: [] }); }
     const col = new THREE.Color(), u0 = picU(3, 0), v0 = picV(3, 0);
     for (const w of list) {

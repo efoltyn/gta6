@@ -224,5 +224,5 @@ void cbzSnowLight( inout vec3 direct, inout vec3 indirect, inout vec3 spec, vec3
     return false;
   }
 
-  const look = CBZ.snowLook = { key: "snow3", get decl() { return decl(); }, get uniforms() { hook(); if (CBZ.worldShift) U.uSnShift = CBZ.worldShift; return U; }, soft, wind, firmAt, noise: N, groom, onRun };
+  CBZ.snowLook = { key: "snow3", get decl() { return decl(); }, get uniforms() { hook(); if (CBZ.worldShift) U.uSnShift = CBZ.worldShift; return U; }, soft, wind, firmAt, noise: N, groom, onRun };
 })();

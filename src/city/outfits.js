@@ -368,7 +368,7 @@
     // Los Viboras: bare arms, a teal rag, a cane knife down the back
     vipers: [
       { cut: "tee", torso: "$c", accent: 0xe8d9a8, legs: 0xb9ab8c, cargo: 1, leg: "loose", shoes: 0x3a2c1f, foot: "work", worn: "machete+neckrag@e8d9a8", hat: "durag", hatHex: "$c", ink: "trad" },
-      { tr: 1, cut: "shirt", open: 2, print: 6, torso: WHITE, accent: "$c", collar: SNOW, legs: 0x4c5648, shorts: 1, leg: "loose", shoes: 0x3a2c1f, foot: "sandal", worn: "hem", wornHex: WHITE, hat: "straw:old", hatHex: 0xd6bd84, ink: "trad" },
+      { tr: 1, cut: "shirt", open: 2, print: 6, torso: "$c", legs: 0x4c5648, shorts: 1, leg: "loose", shoes: 0x3a2c1f, foot: "sandal", worn: "hem", wornHex: "$c", hat: "straw:old", hatHex: 0xd6bd84, ink: "trad" },
       { tr: 1, cut: "tank", torso: BLACK, legs: "$c", leg: "loose", shoes: SNOW, worn: "machete+chain", hat: "bandana:mask", hatHex: "$c", hatAcc: "$c", ink: "trad", groom: { hair: "buzz" } }],
     // Goldhand Lords: black, and gold wherever it catches the light
     lords: [
@@ -390,7 +390,7 @@
     // Arenal Cartel: tan suede, a stockman's hat, a plate of a buckle
     cartel: [
       { cut: "western", torso: "$c", collar: SNOW, legs: 0x3d5572, leg: "slim", shoes: 0x4a2f1c, foot: "cowboy", worn: "buckle", hat: "cowboy:cattleman", hatHex: 0xd9c49a, hatAcc: 0x4a2f1c, groom: { beard: "longstache" } },
-      { tr: 1, cut: "shirt", open: 1, print: 3, long: 1, torso: 0xc9a060, accent: 0x8a5a24, legs: BLACK, leg: "slim", shoes: 0x2a1a10, foot: "cowboy", worn: "buckle+chains", hat: "cowboy:boss", hatHex: 0x17171a, hatAcc: 0xd8b04c, shades: 1 },
+      { tr: 1, cut: "shirt", open: 1, print: 9, long: 1, torso: 0xc9a060, accent: 0x8a5a24, legs: BLACK, leg: "slim", shoes: 0x2a1a10, foot: "cowboy", worn: "buckle+chains", hat: "cowboy:boss", hatHex: 0x17171a, hatAcc: 0xd8b04c, shades: 1 },
       { cut: "coat", torso: 0x5b3c25, collar: 0xe2d8c4, legs: 0x3d5572, leg: "slim", shoes: 0x2a1a10, foot: "cowboy", worn: "longcoat", wornHex: 0x5b3c25, hat: "cowboy:gus", hatHex: 0x4a3218, hatAcc: 0xd8b04c },
       { tr: 1, cut: "blouse", print: 1, torso: SNOW, accent: 0xb0402c, collar: 0xd8b04c, skirtc: 0x5b3c25, tights: 1, len: 0.45, flare: 1.4, legs: 0x3a2416, shoes: 0x4a2f1c, foot: "cowboy", worn: "belt", hat: "cowboy:lady", hatHex: 0xe2d8c4, hatAcc: 0x7a2f35, sex: "f", groom: { hair: "long" } }],
     // Carrozza Family: chalk stripe, a wine shirt, a good hat
@@ -1166,7 +1166,6 @@
   CBZ.cityDressRehearsal = function* () {
     const MC = CBZ.makeCharacter; if (!MC) return;
     let s = 40503; const r = function () { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
-    const of = function (L) { return L[(r() * L.length) | 0]; };
     const cast = []; for (const q of REHEARSE) for (let k = 0; k < q[2]; k++) cast.push({ archetype: q[0], job: q[1] || undefined, at: k / q[2] });
     // (every crew's men and the man they answer to; the law)
     const gangs = (CBZ.CITY && CBZ.CITY.gangs) || [];
@@ -2885,7 +2884,7 @@
     /* ---- THE NIGHT. Whoever is out is dressed for it: sequins, silk, leather, net, fur, open
        collars. Glamour, never undress; grown people only. */
     { re: /^\(night\)/, name: "Out for the Night", who: "the night crowd", tier: "fit", m: [
-      { cut: "shirt", open: 1, long: 1, shine: 1, print: 3, torso: 0x8a1f2a, accent: 0x3a0c12, legs: BLACKJ, leg: "slim", foot: "loafer", shoes: 0x17181c, worn: "belt+chain" },
+      { cut: "shirt", open: 1, long: 1, shine: 1, print: 9, torso: 0x8a1f2a, accent: 0x3a0c12, legs: BLACKJ, leg: "slim", foot: "loafer", shoes: 0x17181c, worn: "belt+chain" },
       { cut: "leathj", torso: 0x17181c, collar: 0xf0ece0, legs: BLACKJ, leg: "skinny", foot: "combat", shoes: 0x17181c, worn: "chain", groom: { beard: "stubble" } },
       { cut: "blazer", print: 7, torso: 0x24346a, collar: 0x17181c, legs: BLACKJ, leg: "slim", foot: "oxford", shoes: 0x17181c },
       { cut: "mesh", torso: 0x17181c, legs: 0x3a3d44, leg: "skinny", foot: "combat", shoes: 0x17181c, worn: "chains", groom: { hair: "buzz" } },
@@ -3167,7 +3166,7 @@
     f: [
       { cut: "tee", mark: 12, denim: 1, legs: SKYJ, leg: "skinny", foot: "sneaker", shoes: 0xf0eee8, worn: "handbag", wornHex: 0x8a5a3a, cloth: [[0xf0ece0, 0xc9707c, 0x2f5a6a], [0x24262b, 0xe8a83a, 0xf0ece0]] },
       { cut: "sundr", print: 1, legs: 0x2a2326, foot: "sandal", hat: "sun", hatHex: 0xe2cfa0, cloth: [[0xf2dcc0, 0xd8553a, 0xf0c23a], [0x4f86b8, 0xf6efdc, 0xf0c23a]] },
-      { cut: "sundr", print: 2, len: 0.45, foot: "court", worn: "handbag", wornHex: 0xf0ece0, cloth: [[0xb3293a, 0xf6efdc, 0xb3293a], [0x24344d, 0xf6efdc, 0x24344d]] },
+      { cut: "sundr", len: 0.45, foot: "court", worn: "handbag", wornHex: 0xf0ece0, cloth: [[0xb3293a, 0xf6efdc, 0xb3293a], [0x24344d, 0xf6efdc, 0x24344d]] },
       { cut: "blouse", skirtc: 0x2a2c33, tights: 1, legs: 0x1c1a1e, len: 0.40, flare: 1.08, foot: "court", cloth: [[0xf0ece0, 0], [0xb9474a, 0], [0x3f7a8a, 0]] },
       { cut: "blouse", print: 1, legs: 0xf0ebe0, leg: "slim", foot: "court", cloth: [[0x2f5a4c, 0xf2c6b0, 0xf0c23a], [0xf0e2d8, 0xa8332b, 0x3f6a4a]] },
       { cut: "denimj", legs: 0xf0ebe0, leg: "skinny", foot: "sneaker", shoes: 0xf0eee8, cloth: [[0x6f93b8, 0x6f93b8, 0xf0ece0]] },
