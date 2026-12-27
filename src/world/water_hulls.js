@@ -2396,12 +2396,12 @@
     // helm. Keeping furniture to the sides makes the room traversable.
     addBox(b, 2.66, 0.08, 5.05, 0, SHEER + 0.08, 0.325, wood);
     addBox(b, 2.54, 0.06, 4.55, 0, SUP - 0.20, 0.22, liner);
-    addSettee(b, 1.00, SHEER + 0.10, -0.55, 0.58, 2.10, 1);
-    addTable(b, 0.55, SHEER + 0.08, -0.55, 0.51, 1.05, wood, chrome);
-    addCabinet(b, -1.02, SHEER + 0.08, 0.25, 0.46, 0.88, 1.35, liner);
+    addSettee(b, 1.00, SHEER + 0.12, -0.55, 0.58, 2.10, 1);
+    addTable(b, 0.55, SHEER + 0.12, -0.55, 0.51, 1.05, wood, chrome);
+    addCabinet(b, -1.02, SHEER + 0.12, 0.25, 0.46, 0.88, 1.35, liner);
     addFixtureBox(b, "galley-counter", 0.52, 0.10, 1.42, -0.98, SHEER + 1.00, 0.25, wood);
     const f = PARTS(b); f.helm({ y: SHEER + 0.11, z: 1.93, w: 2.1, d: 0.55, h: 0.92, wheels: [0.62], n: 4 }); f.fixture(4);
-    addSeat(b, 0.62, SHEER + 0.08, 1.25, 0, pad, chrome);
+    addSeat(b, 0.62, SHEER + 0.12, 1.25, 0, pad, chrome);
     addFixtureBox(b, "saloon-light", 0.75, 0.04, 0.28, 0, SUP - 0.25, 0.0, warm);
     // FOREDECK: the deck BETWEEN the coachroof and the stem, so it is the
     // shape of the deck edge there — narrowing, rising with the sheer — not a
@@ -2654,12 +2654,12 @@
     addBox(b, 5.1, 0.08, 18.0, 0, Y.MAIN + 0.08, 0.4, wood);
     addSlab(b, 4.84, 0.06, 16.3, 0, Y.SUP1 - 0.20, 0.15, liner, YACHT_WELL_1);
     addSettee(b, 1.88, Y.MAIN + 0.12, -4.4, 0.76, 4.1, 1);
-    addTable(b, 0.72, Y.MAIN + 0.08, -4.4, 1.35, 1.25, wood, chrome);
-    addTable(b, 0, Y.MAIN + 0.08, 1.25, 2.1, 1.25, wood, chrome);
+    addTable(b, 0.72, Y.MAIN + 0.12, -4.4, 1.35, 1.25, wood, chrome);
+    addTable(b, 0, Y.MAIN + 0.12, 1.25, 2.1, 1.25, wood, chrome);
     [[-0.72, 0.25], [0.72, 0.25], [-0.72, 2.25], [0.72, 2.25]].forEach(function (p) {
-      addSeat(b, p[0], Y.MAIN + 0.08, p[1], p[1] < 1 ? 0 : Math.PI, pad, chrome);
+      addSeat(b, p[0], Y.MAIN + 0.12, p[1], p[1] < 1 ? 0 : Math.PI, pad, chrome);
     });
-    addCabinet(b, -2.05, Y.MAIN + 0.08, 4.05, 0.62, 0.94, 3.0, liner);
+    addCabinet(b, -2.05, Y.MAIN + 0.12, 4.05, 0.62, 0.94, 3.0, liner);
     addScreen(b, 2.28, Y.MAIN + 1.45, -1.5, 1.15, 0.72, Math.PI / 2, screen, "match");
     [-5.0, 0.0, 5.0].forEach(function (z) {
       addFixtureBox(b, "ceiling-light", 0.95, 0.04, 0.28, 0, Y.SUP1 - 0.25, z, warm);
