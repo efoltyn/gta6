@@ -139,7 +139,7 @@
     "    float ink = smoothstep( aa, - aa, d ), bar = smoothstep( aa, - aa, abs( p.y + hs.y - 0.085 ) - 0.016 ) * step( 0.5, sgF.w );\n" +
     "    vec3 c = mix( paint, sgE.rgb, bar ); c = mix( c, sgC.rgb, ink );\n" +
     "    float tube = 0.80 + 0.20 * cos( p.y / hs.y * 6.283 ), edge = smoothstep( 0.0, 0.09, in1 );\n" +
-    "    sgGlow = c * ( 0.10 + 1.0 * sgNight * tube * ( 0.72 + 0.28 * edge ) ) * ( 1.0 - onRim );\n" +
+    "    sgGlow = c * ( 0.12 + 1.9 * sgNight * tube * ( 0.72 + 0.28 * edge ) ) * ( 1.0 - onRim );\n" +
     "    c *= 1.0 - 0.35 * exp( - max( in1 - rim, 0.0 ) / 0.012 );\n" +
     "    float s = in1 / rim; vec3 alu = vec3( 0.60, 0.61, 0.62 ) * ( s < 0.25 ? 1.12 : 0.92 );\n" +
     "    if ( s < 0.25 && px < 0.012 ) n = normalize( N + ( hs.x - abs( p.x ) < hs.y - abs( p.y ) ? T * sign( p.x ) : vec3( 0.0, sign( p.y ), 0.0 ) ) );\n" +
@@ -158,7 +158,7 @@
     "    c = mix( c, sgE.rgb * 1.15, onRim );\n" +
     "    c *= 1.0 - 0.45 * exp( - abs( in1 - rim ) / 0.010 );\n" +
     "    if ( onRim > 0.5 && px < 0.012 ) { float s = ( in1 / rim - 0.45 ) * 1.6; n = normalize( N - s * ( hs.x - abs( p.x ) < hs.y - abs( p.y ) ? T * sign( p.x ) : vec3( 0.0, sign( p.y ), 0.0 ) ) ); }\n" +
-    "    if ( sgF.w > 0.5 ) { float u = ( p.x / sgB.x + 0.5 ) * sgF.w, k = ( fract( u ) - 0.5 ) * sgB.x / sgF.w; sgGlow = c * vec3( 1.0, 0.84, 0.62 ) * sgNight * 1.25 * exp( - k * k / 0.22 ) * ( 0.62 + 0.38 * p.y / hs.y ); }\n" +
+    "    if ( sgF.w > 0.5 ) { float u = ( p.x / sgB.x + 0.5 ) * sgF.w, k = ( fract( u ) - 0.5 ) * sgB.x / sgF.w; sgGlow = c * vec3( 1.0, 0.84, 0.62 ) * sgNight * 2.6 * exp( - k * k / 0.22 ) * ( 0.62 + 0.38 * p.y / hs.y ); }\n" +
     "    return c;\n" +
     "  }\n" +
     // what stands off its panel: walk in from the front plane
@@ -180,8 +180,8 @@
     "    float j = abs( fract( ( q.x + hs.x ) / 1.22 + 0.5 ) - 0.5 ) * 1.22; if ( hs.x > 1.0 ) c *= 1.0 - 0.45 * clamp( 0.003 / max( px, 0.003 ), 0.0, 1.0 ) * smoothstep( 0.002 + aa, 0.0, j );\n" +
     // its own shade: under the letters, and round their feet
     "    if ( st != 4 ) { float sh = sgDist( q + vec2( 0.35, 1.0 ) * deep * 0.75 ); c *= 1.0 - 0.38 * smoothstep( 0.022, -0.022, sh ); c *= 1.0 - 0.35 * exp( - max( dp, 0.0 ) / 0.018 ); }\n" +
-    "    if ( st == 0 ) glow = sgC.rgb * c * 0.9 * exp( - max( dp, 0.0 ) / 0.045 ) * sgNight;\n" +
-    "    if ( st == 3 ) glow = vec3( 1.0, 0.80, 0.55 ) * ( 0.35 + 0.65 * c ) * 1.1 * exp( - max( dp, 0.0 ) / 0.040 ) * sgNight;\n" +
+    "    if ( st == 0 ) glow = sgC.rgb * ( 0.15 + c ) * 1.7 * exp( - max( dp, 0.0 ) / 0.045 ) * sgNight;\n" +
+    "    if ( st == 3 ) glow = vec3( 1.0, 0.80, 0.55 ) * ( 0.30 + 1.3 * c ) * 1.1 * exp( - max( dp, 0.0 ) / 0.040 ) * sgNight;\n" +
     "  }\n" +
     "  if ( st == 4 ) {\n" +
     // the tube runs inside the edge of each letter, off the panel; the letter's own ground is painted
@@ -192,7 +192,7 @@
     "    glow = ( mix( sgC.rgb, vec3( 1.0 ), 0.62 * core ) * tube * 1.05 + sgC.rgb * ( 0.42 * exp( - max( off - r, 0.0 ) / 0.018 ) + 0.16 * exp( - abs( d ) / 0.075 ) ) * ( 0.25 + 0.75 * sgNight ) ) * on;\n" +
     "  } else if ( face > 0.0 ) {\n" +
     "    vec3 f = sgC.rgb, e = vec3( 0.0 );\n" +
-    "    if ( st == 0 ) { float cap = smoothstep( aa, - aa, abs( d + 0.006 ) - 0.006 ) * clamp( 0.012 / max( px, 0.006 ) , 0.0, 1.0 ); e = f * ( 0.06 + 1.02 * sgNight * ( 0.70 + 0.30 * smoothstep( 0.0, 0.05, - d ) ) ) * ( 1.0 - cap ); f = mix( f * 0.94, sgE.rgb, cap ); }\n" +
+    "    if ( st == 0 ) { float cap = smoothstep( aa, - aa, abs( d + 0.006 ) - 0.006 ) * clamp( 0.012 / max( px, 0.006 ) , 0.0, 1.0 ); e = f * ( 0.08 + 1.85 * sgNight * ( 0.70 + 0.30 * smoothstep( 0.0, 0.05, - d ) ) ) * ( 1.0 - cap ); f = mix( f * 0.94, sgE.rgb, cap ); }\n" +
     "    else { f *= 0.90 + 0.16 * p.y / hs.y; if ( d > - 0.004 && px < 0.004 ) n = normalize( N * 1.2 + T * sgSlope( p ).x / length( sgSlope( p ) ) + vec3( 0.0, sgSlope( p ).y / length( sgSlope( p ) ), 0.0 ) ); }\n" +
     "    c = mix( c, f, face ); glow = mix( glow, e, face ); if ( face > 0.5 && st == 0 ) n = N;\n" +
     "  }\n" +
@@ -204,7 +204,7 @@
   function material(P) {
     const make = function (sheet) {
       const m = new THREE.MeshLambertMaterial({ color: 0xffffff });
-      m.name = sheet ? "signs that stand still" : "shop sign"; m._shared = true;
+      m.name = sheet ? "signs that stand still" : "shop sign"; m._shared = true; m.defines = { SHOP_SIGN: "" };      // (a word: nobody merges it by its colour)
       m.onBeforeCompile = function (sh) {
         sh.uniforms.sgMap = { value: P.map }; sh.uniforms.sgTab = { value: P.tab }; sh.uniforms.sgNight = night;
         sh.vertexShader = V_HEAD + sh.vertexShader.replace("#include <project_vertex>", V_BODY + "#include <project_vertex>");

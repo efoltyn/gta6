@@ -47,7 +47,7 @@ CBZ.lab.kit("building", {
       const T = CBZ.sun.target.position; CBZ.sun.position.set(T.x + 38, T.y + 52, T.z + 34);
       CBZ.scene.background = new THREE.Color(SKY[5]); if (CBZ.micro.skyDome) CBZ.micro.skyDome.visible = false;
       if (R) R.toneMappingExposure = 1.16;
-      CBZ.game.mode = "city"; CBZ.nightAmount = CBZ.litAmount = SKY[6];
+      CBZ.game.mode = "city"; CBZ.nightAmount = CBZ.litAmount = SKY[6]; for (const q of [CBZ.windowGlass, CBZ.shopSign]) if (q) q.night(SKY[6]);
     }
   },
   // frame the building and its lot, not the whole street ring

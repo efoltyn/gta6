@@ -152,7 +152,14 @@
     "    if ( flatOne ) slope = vec2( 0.0 );\n" +
     "    wet = 0.24; rough = 0.3;\n" +
     "  } else if ( k == 6 ) {\n" +
+    // SHEET METAL: a stack joint a storey; no sheet is quite flat, so what it mirrors (sky above, street below) wavers
     "    c = base * ( 0.97 + 0.06 * grain.r ); wet = 0.10; rough = 0.05; wkRough += ( blot.g - 0.5 ) * 0.2;\n" +
+    "    if ( ! flatOne ) c *= 1.0 - 0.55 * wkJoint( p.y / 3.2 + 0.18, 0.0035, fw.y / 3.2 );\n" +
+    "#ifndef STANDARD\n" +
+    "    { vec3 ev = normalize( vWkP - cameraPosition ), rr = reflect( ev, n ); float cs = 1.0 - abs( dot( ev, n ) );\n" +
+    "      float up = rr.y + 0.09 * sin( p.x * 4.1 + 2.0 * sin( p.y * 1.3 ) ) * ( 1.0 - smoothstep( 0.1, 0.4, max( fw.x, fw.y ) ) );\n" +
+    "      c *= 0.80 + 0.40 * smoothstep( -0.25, 0.70, up ); c += ( 0.10 + 0.25 * base ) * cs * cs * cs * cs; }\n" +
+    "#endif\n" +
     "  } else {\n" +
     "    c = base * ( 0.95 + 0.10 * grain.r ); wet = 0.26; rough = 0.4;\n" +
     "  }\n" +
@@ -161,6 +168,11 @@
     "  if ( flatOne ) run = 0.0;\n" +
     "  c *= 1.0 - wet * run * ( 0.7 + 0.6 * blot.r );\n" +
     "  c *= 1.0 + ( blot.g - 0.5 ) * ( k == 6 ? 0.05 : 0.20 );\n" +
+    // the foot of a wall (the city's streets lie at 0): what the pavement splashes up, in tongues, and the dark line it stands in
+    "  if ( ! flatOne && vWkP.y > - 0.06 && vWkP.y < 1.4 ) {\n" +
+    "    float y = max( vWkP.y, 0.0 ), sp = smoothstep( 0.30 + 0.95 * rain, 0.0, y );\n" +
+    "    c *= mix( vec3( 1.0 ), vec3( 0.66, 0.61, 0.54 ), sp * ( k == 6 ? 0.45 : 0.80 ) ) * ( 1.0 - 0.40 * exp( - y / 0.05 ) );\n" +
+    "  }\n" +
     "  if ( n.y < - 0.6 ) c *= 0.66; else if ( n.y > 0.6 ) c *= vec3( 0.86, 0.85, 0.80 );\n" +
     "#ifndef WK_LOW\n" +
     "  wkBump = ( T * ( ( grain.b - 0.5 ) * rough - slope.x ) + B * ( ( grain.a - 0.5 ) * rough - slope.y ) ) * ( 1.0 - smoothstep( 14.0, 40.0, dist ) );\n" +
@@ -188,7 +200,7 @@
     const fix = kind == null ? -1 : kind;
     m._cbzWallSkin = true;
     m.onBeforeCompile = function (sh, r) { if (prev) prev.call(this, sh, r); patch(sh, fix); };
-    m.customProgramCacheKey = function () { return key + "|wall1" + (LOW ? "l" : ""); };
+    m.customProgramCacheKey = function () { return key + "|wall2" + (LOW ? "l" : ""); };
     return m;
   }
 

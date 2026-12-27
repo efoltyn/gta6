@@ -12365,7 +12365,7 @@
     // per-kind storefront variety: the awning band picks up the trade accent and
     // the neon trim glows that accent so each storefront reads differently.
     // (canvas comes in a few sober colours; every third shop has it striped)
-    const LOOK = signLook(kind, name, color), awnCol = tone(kindAccent(kind), 0.13, 0.55), striped = CBZ.hash01(b.cx || 0, b.cz || 0, 0xa3) < 0.34;
+    const LOOK = signLook(kind, name, color), awnCol = tone(kindAccent(kind), 0.12, 0.45), striped = CBZ.hash01(b.cx || 0, b.cz || 0, 0xa3) < 0.34;
     const onFront = function (m, y, out, across) {      // a sign's own frame: x along the front, z out to the street
       m.position.set(di.x + onx * out + (along ? 0 : 1) * (across || 0), y, di.z + onz * out + (along ? 1 : 0) * (across || 0));
       m.rotation.y = along ? (di.nx > 0 ? -Math.PI / 2 : Math.PI / 2) : di.nz > 0 ? Math.PI : 0;
@@ -12444,7 +12444,7 @@
         // the cheeks: a triangle of canvas at each end, wall to front edge
         for (const te of [t0 + 0.012, t1 - 0.012]) {
           const ch = new THREE.BufferGeometry();
-          const P = [[0, railY], [vOff, railY - drop], [vOff, railY - drop - 0.16], [0, railY - 0.5]];
+          const P = [[0, railY], [vOff, railY - drop], [vOff, railY - drop - 0.16], [0, railY - drop - 0.16]];
           const v = [];
           const pt = function (o, y) { return [di.x + onx * o + tx * te, y, di.z + onz * o + tz * te]; };
           const quad = [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2];          // both windings: seen from either side
