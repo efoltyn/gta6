@@ -1230,6 +1230,7 @@
       return true;
     },
     squadBoard: squadBoard, squadAlight: squadAlight,
+    takeBag: takeBag,                 // (ped, bag): he bends to it and it goes up on his shoulder
     /* THE PULL-OUT'S BEATS (city/pullout.js): the same door spec the player,
        a companion and a carjack victim go through, for any body at any seat
        of any car. opts: jack/clear/shut/waitMax/run (see carSpec). */
@@ -2013,8 +2014,7 @@
     }
     return best;
   }
-  const bagHold = (bag) => CBZ.cashBags.hold(bag);
-  function mountBag(ped, bag) { return !!(CBZ.carry && ped.char && bag.mesh && CBZ.carry(ped.char, bag.mesh, bagHold(bag))); }
+  function mountBag(ped, bag) { return CBZ.cashBags.mount(bag, ped.char); }
   /* HE PICKS IT UP WITH HIS HAND (systems/verbs_pickup.js): the bag is his
      the moment he reaches for it (nobody else goes for it), he bends to it,
      it comes off the ground in his hand, and it goes up onto his shoulder
@@ -2038,7 +2038,7 @@
       ped._cbzHeldBag = bag;
       TALLY.bagsCarriedByNpcs++;
     };
-    if (CBZ.verbs && CBZ.verbs.pickup) CBZ.verbs.pickup(ped, bag.mesh, { carry: bagHold(bag), onDone: shoulder });
+    if (CBZ.verbs && CBZ.verbs.pickup) CBZ.verbs.pickup(ped, bag.mesh, { carry: CBZ.cashBags.hold(bag, ped.char), onDone: shoulder });
     else shoulder();
     return true;
   }
@@ -2058,14 +2058,14 @@
       const root = (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene;
       if (root) root.add(bag.mesh);
       if (w) { bag.x = w.x; bag.y = w.y; bag.z = w.z; bag.mesh.position.set(w.x, w.y, w.z); }
-      bag.mesh.scale.setScalar(bag.mesh.userData._bagScale || 1);
+      CBZ.cashBags.fit(bag);
       bag.carried = false; bag.held = true;
       try { hold.latchCargo(bag); } catch (e) {}
     } else {
       const grp = veh.group || veh;
       const seat = ped._cbzSeat && ped._cbzSeat.seat;
       grp.add(bag.mesh);
-      bag.mesh.scale.setScalar(bag.mesh.userData._bagScale || 1);
+      CBZ.cashBags.fit(bag);
       bag.mesh.position.set(seat ? seat.x * 0.5 : 0, seat ? Math.max(0.06, seat.y - 0.34) : 0.28, seat ? seat.z - 0.22 : -0.6);
       bag.mesh.rotation.set(0, 0, 0);
       bag.carried = true;                       // the bag loop skips it; we mirror x/z below

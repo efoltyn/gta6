@@ -5,8 +5,8 @@
    shows me all these options for a haircut. You don't ask the front desk guy for what type of haircut you want.")
 
      the desk     "Haircut" (city/shops.js counterRows): he says to take a seat and goes to the chair
-     the chair    sit down in any of his chairs, asked for or not, and he comes to it. "Short" or "Curly", and then the
-                  three of that kind with their prices. He cuts for a few seconds, the hair on the head is the new one
+     the chair    sit down in any of his chairs, asked for or not, and he comes to it. "Short", "Longer" or "Curly", and then
+                  those of that kind with their prices. He cuts for a few seconds, the hair on the head is the new one
                   (entities/character.js charRestyleHair), it is paid, and one may have it changed again
      the end      one gets up, and he goes back to his counter
 
@@ -15,10 +15,10 @@
 (function () {
   "use strict";
   const CBZ = window.CBZ; if (!CBZ || !CBZ.onUpdate) return; const g = CBZ.game, hyp = Math.hypot;
-  const CUTS = {
-    Short: [{ name: "Buzz cut", cost: 25, style: "buzz" }, { name: "Fade", cost: 35, style: "crop" }, { name: "Sides", cost: 30, style: "short" }],
-    Curly: [{ name: "Curls", cost: 55, style: "curly" }, { name: "Afro", cost: 60, style: "afro" }, { name: "Locs", cost: 70, style: "locs" }],
-  };
+  const cutList = (t) => t.split(", ").map((q) => { const m = /^(\w+) (\d+) (.+)$/.exec(q); return { style: m[1], cost: +m[2], name: m[3] }; });
+  const MEN = { Short: cutList("fade 35 Fade, buzz 25 Buzz cut, short 30 Sides, crop 30 Crop"), Longer: cutList("swept 40 Swept over, slick 40 Slicked back, messy 35 Messy"), Curly: cutList("curly 55 Curls, locs 70 Locs, cornrows 80 Cornrows, afro 60 Afro") };
+  const WOMEN = { Short: cutList("bob 45 Bob, pixie 40 Pixie, buzz 25 Buzz cut"), Longer: cutList("waves 65 Waves, straight 60 Straight, long 55 Long, ponylow 35 Ponytail, lowbun 40 Bun"), Curly: cutList("curls 65 Long curls, braids 120 Braids, afro 60 Afro, curly 55 Curls, locs 90 Locs, cornrows 80 Cornrows") };
+  const cutsFor = () => (CBZ.playerChar && CBZ.playerChar.profile && CBZ.playerChar.profile.fem ? WOMEN : MEN);
   const LONG = 3.4;                // s: the clippers are at work
   let S = null;                    // { v, lot, seat, ph: "asked" | "chair" | "cut", t, cut, at }
   const say = (v, t) => { if (CBZ.citySay && v && !v.dead) CBZ.citySay(v, t, "#ffffff", 2.6); };
@@ -59,8 +59,10 @@
   // ---- THE WORDS ----------------------------------------------------------------------
   function words() {
     if (!S || !S.seat || !CBZ.interactions || !CBZ.interactions.then) return;
-    const now = wears(), kind = (k) => ({ id: "hair-" + k.toLowerCase(), label: k, next: () => CUTS[k].filter((c) => c.style !== now).map((c) => ({ id: "cut-" + c.style, label: c.name + " $" + c.cost, fn: () => cut(c) })) });
-    CBZ.interactions.then(S.seat, [kind("Short"), kind("Curly")], { secs: 45, reach: 2.5 });
+    const now = wears(), C = cutsFor(), one = (c) => ({ id: "cut-" + c.style, label: c.name + " $" + c.cost, fn: () => cut(c) });
+    // (three words at a time)
+    const some = (L) => (L.length < 4 ? L.map(one) : [one(L[0]), one(L[1]), { id: "hair-more" + L.length, label: "Something else", next: () => some(L.slice(2)) }]);
+    CBZ.interactions.then(S.seat, Object.keys(C).map((k) => ({ id: "hair-" + k.toLowerCase(), label: k, next: () => some(C[k].filter((c) => c.style !== now)) })), { secs: 45, reach: 2.5 });
   }
   function cut(c) {
     if (!S || S.ph === "cut") return; const v = S.v;
@@ -111,5 +113,5 @@
     }
   });
 
-  CBZ.barber = { ask: ask, cuts: () => CUTS.Short.concat(CUTS.Curly), state: function () { return S ? { ph: S.ph, at: !!S.at, seat: [S.seat.x, S.seat.z] } : null; } };
+  CBZ.barber = { ask: ask, cuts: () => { const C = cutsFor(); return C.Short.concat(C.Longer, C.Curly); }, state: function () { return S ? { ph: S.ph, at: !!S.at, seat: [S.seat.x, S.seat.z] } : null; } };
 })();

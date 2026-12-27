@@ -107,9 +107,10 @@
       const e=Math.hypot(f.ex,f.ez),gap=Math.hypot(x-f.x,z-f.z),vm=gap>2?3.4:Math.max(e*1.5+.25,gap>.5?1.3:0);let vx=f.ex+(x-f.x)*1.8,vz=f.ez+(z-f.z)*1.8,sp=Math.hypot(vx,vz);if(sp>vm){vx*=vm/sp;vz*=vm/sp;sp=vm;}
       f.m=sp>(f.m?.18:.4)?sp>2.4?2:1:0;if(!f.m){const q=Math.min(1,d*4);f.x+=(x-f.x)*q;f.z+=(z-f.z)*q;vx=vz=0;}f.vx=vx;f.vz=vz;f.t=t;
       f.h+=wrap((f.m?Math.atan2(vx,vz):p._dormant&&p._farWalked?f.h:h)-f.h)*Math.min(1,d*7);
-      const rate=f.m?sp*(f.m===2?runR:walkR):idleR;f.ph=(f.ph+rate*d)%1;
+      const lk=lookOf(p),w=f.m===1&&CG.walkOf?CG.walkOf(lk,p.char&&p.char._ws):null;
+      const rate=f.m?sp*(f.m===2?runR:w?w.radPerM/TAU:walkR):idleR;f.ph=(f.ph+rate*d)%1;
       const sit=!f.m&&(p._propSeat||p.char&&p.char.sitting),lie=p._propBed||p._propLie||p.ko>0;
-      L.add(f.x,f.y,f.z,f.h,lookOf(p),lie?"down":sit?"sit":f.m===2?"run":f.m?"walk":"idle",f.ph-now*rate,rate,p._farSize||1,vx,vz,gearOf(p),0,p._farKey||(p._farKey=++seq),p._farOut?2:1);if(p._farOut)continue;if(p._farN!==stamp)p._farFrom=t;p._farN=st;
+      L.add(f.x,f.y,f.z,f.h,lk,lie?"down":sit?"sit":f.m===2?"run":f.m?w?w.index:"walk":"idle",f.ph-now*rate,rate,p._farSize||1,vx,vz,gearOf(p),0,p._farKey||(p._farKey=++seq),p._farOut?2:1);if(p._farOut)continue;if(p._farN!==stamp)p._farFrom=t;p._farN=st;
     }
     stamp=st;shown=real;cut++;L.commit(null);
     for(let i=n;i<want.length;i++)want[i]=null;

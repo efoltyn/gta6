@@ -2534,7 +2534,7 @@
       }
       if (prof.br && prof.br !== "stubble" && HG && HG.beard) {
         const bCol = hairHex;
-        pushGeo(HG.beard(prof.br, form), faceMat(0, 0, 0), bCol, 0.08);
+        pushGeo(HG.beard(prof.br, form, 1), faceMat(0, 0, 0), bCol, 0.08);
       }
     }
 

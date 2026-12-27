@@ -526,7 +526,6 @@
   /* HOW THE REST IS HELD: the kinds modelled in city/itemassets.js, whose models have no word for it themselves. What is not
      here goes by its size: a big thing in the arms, a middling one under the arm, a small one in the fist or the fingertips. */
   const HELD = {
-    moneybag: { kg: 14, how: "sling", grip: [0, 0.428, 0], r: 0.0165, up: [0, 1, 0], long: [0, 0, 1], box: [0.36, 0.33, 0.74], soft: 1, rings: 0.74 },
     banksack: { kg: 10, how: "arms", one: 1, round: 1, grip: [0, 0.325, 0], r: 0.040, up: [0, 1, 0], long: [0, 0, 1], box: [0.35, 0.44, 0.35], soft: 1 },
     gascan: { kg: 9, how: "hang", grip: [0, 0.297, -0.015], r: 0.015, up: [0, 1, 0], long: [0, 0, 1], box: [0.154, 0.235, 0.30] },
     toolbox: { kg: 9, how: "hang", grip: [0, 0.220, 0], r: 0.0115, up: [0, 1, 0], long: [0, 0, 1], box: [0.194, 0.18, 0.41] },

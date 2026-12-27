@@ -398,6 +398,8 @@
     // on the telephone, standing or on his way
     phone(ch, dt) { telephone(ch, dt, "ear"); },
     phoneWalk(ch, dt) { telephone(ch, dt, "ear"); },
+    // walking with his eyes on it
+    readWalk(ch, dt) { telephone(ch, dt, "read"); },
     // DEAF: something went off beside him. Both hands flat on the ears, elbows
     // out, walking or standing (city/peds.js cityDeafen)
     ears(ch, dt) {
@@ -539,6 +541,7 @@
   POSES.foldarms.twist = true;           // owns shoulder twist (animChar leaves rotation.y to it)
   POSES.pubPlacard.twist = true;
   POSES.ears.carry = true; POSES.gasp.carry = true;
+  for (const p of [POSES.talkWalk, POSES.phoneWalk, POSES.readWalk]) { p.carry = true; p.oneArm = "r"; }
   POSES.pubPlacard.carry = true;
   POSES.pubFlag.twist = true;
   POSES.pubFlag.carry = true;

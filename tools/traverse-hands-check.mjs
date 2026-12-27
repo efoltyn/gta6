@@ -47,7 +47,7 @@ ctx.localStorage = { getItem() { return null; }, setItem() {}, removeItem() {} }
 const updates = [];
 ctx.CBZ = { CONFIG: {}, onAlways() {}, onUpdate(o, f) { updates.push([o, f]); }, on() {} };
 for (const f of ["src/vendor/three.r187.js", "src/world/materials.js", "src/systems/fphands.js",
-  "src/entities/footwear.js", "src/entities/character.js"]) {
+  "src/entities/footwear.js", "src/entities/facedata.js", "src/entities/faces.js", "src/entities/character.js"]) {
   vm.runInContext(read(f), ctx, { filename: f });
 }
 const { THREE: T, CBZ } = ctx;

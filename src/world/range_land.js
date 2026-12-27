@@ -1,0 +1,317 @@
+/* src/world/range_land.js
+   A MOUNTAIN RANGE, DRAWN. Its shape is a field somebody has made (world/mountain_carve.js carves them), a point every five
+   metres: the ground one stands on. This is what it looks like. Frontier's Frostback Range (frontier/land.js) and Gang City's
+   Mercy Range (city/snow_range.js) are drawn with it.
+
+     THE PICTURES   what the range is made of, whatever mesh lies under it, so that a mountain keeps its form to the horizon
+                      A  5 m    which way the ground faces (r, g), snow lying (b), hollow or crest (a)
+                      B  10 m   loose stone (r), wood (g), where water runs (b), how much snow the place is given (a)
+                      C  20 m   the colour of the ground, and how much sky it sees (a)
+                      D, E 20 m how high the land stands in the way, to eight sides: the sun goes down behind it
+                      R         broken rock, one tile laid in three sizes: the slope of its faces (r, g), its height, its tone
+     THE MESH       squares of forty by forty steps, of five metres near the eye, ten, then twenty. Each goes over into the next
+                    coarser before that takes its place (`aDrop`: how far off that one lies), so nothing jumps and no gap opens
+
+     range = CBZ.rangeLand(host)
+       range.lay(root, opts, tone)   a generator: lays it. opts for its material; tone(col, x, z, y): the ground's display colour
+                                     into col, and how much snow lies on it
+       range.woodAt(x, z)            how much wood a place carries, 0..1: planted there, and painted from afar (null: not its ground)
+       range.shade                   { uniforms, glsl }: the mountain's shadow, for whatever lies or stands round it
+       range.look                    what it draws just now
+     host    name
+             field    { x0, z0, w, d, nx, nz, fine, parcel, px, pz, hx     the ground it covers and its points
+                        h, snow, scree, flow                               heights; the rest 0..255, scree and flow every second point
+                        rugged(p, r) }                                     is parcel p, r a part of the range?
+             height(x, z), coldAt(x, z), snowGiven(x, z, h, gx, gz, flow, cold), grows(x, z, cold)    of the place
+             level(x, z, h)   how high that is for what grows there (h itself, if it says nothing)
+             wood             { from: [a, b, c, d], line }: the wood begins between a and b, here and there not before c..d, and
+                              ends about line
+             ask(sh)          what its shader asks the card for (landSkin.ask), air(mat, patch) its haze; both know the place
+             cold, tint, over GLSL: how cold it is at lp.xz, 0..1; the colour of its rock, a factor; what lies on top of it all
+             made(mat)        told of the material                                                                              */
+(function(C){
+  "use strict";
+  if(!C||typeof THREE==="undefined"||!C.landSkin)return;
+  const {abs,max,min,floor,hypot,sqrt,atan2,cos,sin,PI}=Math,L=C.landSkin,S=L.sample;
+  const sm=(a,b,v)=>{v=(v-a)/(b-a);v=v<0?0:v>1?1:v;return v*v*(3-2*v);},mix=(a,b,t)=>a+(b-a)*t;
+
+  /* broken rock, looked at from in front, v its height: beds of uneven thickness, each in blocks that stand out or back a little
+     and end in a step one could stand on; and all of it chipped, scoop against scoop with a sharp edge between, in three sizes */
+  let ROCK=null;
+  function rockTile(){
+    if(ROCK)return ROCK;
+    const N=256,H=new Float32Array(N*N),T=new Float32Array(N*N),B=new Uint8Array(N*N*4),mod=(a,n)=>(a%n+n)%n,byte=v=>v<0?0:v>255?255:v,fade=t=>(t=t<0?0:t>1?1:t,t*t*(3-2*t));
+    const h=(i,j,s)=>{let v=Math.imul(i+s*131,1376312589)^Math.imul(j-s*57,1013904223);v=Math.imul(v^v>>>16,2246822519);return((v^v>>>13)>>>0)/4294967296;};
+    const vn=(u,v,p,s)=>{u*=p;v*=p;const i=floor(u),j=floor(v),a=fade(u-i),b=fade(v-j),i0=mod(i,p),i1=mod(i+1,p),j0=mod(j,p),j1=mod(j+1,p);return mix(mix(h(i0,j0,s),h(i1,j0,s),a),mix(h(i0,j1,s),h(i1,j1,s),a),b)-.5;};
+    const BED=[0,.13,.21,.38,.47,.60,.76,.84,1],CUT=[[5,6,.42,1.5],[11,14,.20,1.6],[25,30,.09,1.7]];
+    // the joints of every bed: where its blocks end
+    const J=BED.slice(1).map((_,j)=>{const n=3+floor(h(j,0,70)*3),L=[];for(let i=0;i<n;i++)L.push((i+.2+.6*h(j,i,71))/n);return L;});
+    for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+      const u=x/N,v=y/N,U=u+vn(u,v,5,1)*.05+vn(u,v,13,3)*.022,V=mod(v+vn(u,v,3,2)*.05+vn(u,v,9,4)*.022,1);let z=0,t=0;
+      let j=0;while(BED[j+1]<=V)j++;const L=J[j],n=L.length,w=mod(U,1);let i=0;while(i<n&&L[i]<=w)i++;const a=L[mod(i-1,n)]-(i===0?1:0),b=L[mod(i,n)]+(i===n?1:0),k=mod(i,n),f=(V-BED[j])/(BED[j+1]-BED[j]),e=min(w-a,b-w)*N;
+      const lip=.10+.12*h(j,k,72);z+=.55*(h(j,k,73)-.5)+(f<1-lip?.34*f*(BED[j+1]-BED[j])/.13:.34*(1-(f-1+lip)/lip*1.5)*(BED[j+1]-BED[j])/.13)-(h(j,k,74)<.7?.30*(1-fade(e/2.2)):0);t+=(h(j,k,75)-.5)*.8;
+      CUT.forEach(([p,q,amp,bend],c)=>{
+        const A=U*p,D=V*q,i=floor(A),j=floor(D),s=20+c*9;let d=9,ci=0,cj=0;
+        for(let l=-1;l<2;l++)for(let k=-1;k<2;k++){const mi=mod(i+k,p),mj=mod(j+l,q),ex=A-i-k-h(mi,mj,s),ey=D-j-l-h(mi,mj,s+1),r=(h(mi,mj,s+2)-.5)*.7+(h(mi,mj,s+3)-.5)*1.9*ex+(h(mi,mj,s+4)-.55)*1.9*ey+bend*(ex*ex+ey*ey);if(r<d){d=r;ci=mi;cj=mj;}}
+        z+=amp*d*2.1;t+=(h(ci,cj,s+6)-.5)*(c?.30:.45);
+      });
+      H[y*N+x]=z+.26*(vn(u,v,18,50)*1.1+vn(u,v,37,51)*.8+vn(u,v,79,52)*.55);T[y*N+x]=t+vn(u,v,6,55)*.6;
+    }
+    let lo=9,hi=-9;for(const z of H){lo=min(lo,z);hi=max(hi,z);}
+    for(let y=0;y<N;y++)for(let x=0;x<N;x++){const k=y*N+x,l=y*N;B[k*4]=byte(127.5+(H[l+(x+1)%N]-H[l+(x+N-1)%N])*560);B[k*4+1]=byte(127.5+(H[(y+1)%N*N+x]-H[(y+N-1)%N*N+x])*560);B[k*4+2]=255*(H[k]-lo)/(hi-lo);B[k*4+3]=byte(127.5+T[k]*150);}
+    return ROCK=B;
+  }
+
+  C.rangeLand=function(host){
+  const G=host.field,PHONE=C.deviceClass==="phone"||!!C.isMobileDevice;
+
+  // ---- the pictures -----------------------------------------------------------
+  const W5=G.nx-1,D5=G.nz-1,W10=W5/2,D10=D5/2,W20=W5/4,D20=D5/4,PIC={};
+  const isRange=(p,r)=>p>=0&&r>=0&&p<G.px&&r<G.pz&&G.rugged(p,r);
+  function* pictures(tone){
+    const {h:H,nx:NX,nz:NZ}=G,FN=G.parcel/G.fine;
+    // (what borders on the range, two points deep, so that it faces the right way at its hem)
+    for(let r=0;r<G.pz;r++)for(let p=0;p<G.px;p++)if(!isRange(p,r)){
+      let by=false;for(let j=-1;j<2;j++)for(let i=-1;i<2;i++)by=by||isRange(p+i,r+j);if(!by)continue;
+      for(let j=0;j<=FN;j++)for(let i=0;i<=FN;i++){const e=min(i,j,FN-i,FN-j);if(e<1||e>4)continue;const a=p*FN+i,b=r*FN+j;H[b*NX+a]=host.height(G.x0+a*G.fine,G.z0+b*G.fine);}
+    }
+    yield;
+    const A=PIC.A=new Uint8Array(W5*D5*4),B=PIC.B=new Uint8Array(W10*D10*4),K=PIC.C=new Uint8Array(W20*D20*4),D=PIC.D=new Uint8Array(W20*D20*4),E=PIC.E=new Uint8Array(W20*D20*4),wood=PIC.wood=new Uint8Array(W10*D10),at=(i,j)=>H[(j<0?0:j>=NZ?NZ-1:j)*NX+(i<0?0:i>=NX?NX-1:i)];
+    for(let j=0;j<D5;j++){
+      for(let i=0;i<W5;i++){
+        const k=j*NX+i,o=(j*W5+i)*4,y=H[k],e=at(i+1,j),w=at(i-1,j),s=at(i,j+1),n=at(i,j-1),gx=(e-w)/10,gz=(s-n)/10,q=1/sqrt(1+gx*gx+gz*gz);
+        const c=((at(i+4,j)+at(i-4,j)+at(i,j+4)+at(i,j-4))/4-y)*.10+((e+w+s+n)/4-y)*.45;
+        A[o]=127.5-127*gx*q;A[o+1]=127.5-127*gz*q;A[o+2]=G.snow[k];A[o+3]=127.5+127*c/(1+abs(c));
+      }
+      if(!(j&31))yield;
+    }
+    // the colour of the ground, and the weather, a point every twenty metres
+    const cold=new Float32Array((W20+1)*(D20+1)),lies=new Float32Array((W20+1)*(D20+1)),col=new THREE.Color();
+    for(let j=0;j<=D20;j++){
+      for(let i=0;i<=W20;i++){
+        const x=G.x0+i*20,z=G.z0+j*20;cold[j*(W20+1)+i]=host.coldAt(x,z);if(i===W20||j===D20)continue;
+        const o=(j*W20+i)*4;lies[j*(W20+1)+i]=tone(col,x,z,H[j*4*NX+i*4]);K[o]=255*min(1,col.r);K[o+1]=255*min(1,col.g);K[o+2]=255*min(1,col.b);
+      }
+      if(!(j&15))yield;
+    }
+    for(let j=0;j<D10;j++){
+      for(let i=0;i<W10;i++){
+        const a=i*2,b=j*2,k=b*NX+a,o=(j*W10+i)*4,y=H[k],x=G.x0+i*10,z=G.z0+j*10,gx=(at(a+2,b)-at(a-2,b))/20,gz=(at(a,b+2)-at(a,b-2))/20,e=j*G.hx+i,fl=G.flow[e]/255,sc=G.scree[e]/255;
+        const c=mix(cold[(j>>1)*(W20+1)+(i>>1)],cold[(j+1>>1)*(W20+1)+(i+1>>1)],.5),lv=host.level?host.level(x,z,y):y,w=lv<WOOD.from[0]?0:woodOf(x,z,lv,hypot(gx,gz),c,fl,sc);
+        B[o]=255*sc;B[o+1]=255*w;B[o+2]=255*fl;B[o+3]=255*max(host.snowGiven(x,z,y,gx,gz,fl,c),mix(lies[(j>>1)*(W20+1)+(i>>1)],lies[(j+1>>1)*(W20+1)+(i+1>>1)],.5));wood[j*W10+i]=255*w;
+      }
+      if(!(j&31))yield;
+    }
+    // how high the land stands in the way, to eight sides
+    const far=[1,2,3,5,8,12,18,26,38,56,80],low=(i,j)=>i<0||j<0||i>W20||j>D20?0:H[j*4*NX+i*4];
+    for(let j=0;j<D20;j++){
+      for(let i=0;i<W20;i++){
+        const y=low(i,j)+1,o=(j*W20+i)*4;let sky=0;
+        for(let q=0;q<8;q++){
+          const dx=cos(q*PI/4),dz=sin(q*PI/4);let t=0;for(const d of far){const v=(low(Math.round(i+dx*d),Math.round(j+dz*d))-y)/(d*20);if(v>t)t=v;}
+          const a=atan2(t,1);(q<4?D:E)[o+q%4]=a/(PI/2)*255;sky+=cos(a)*cos(a)/8;
+        }
+        K[o+3]=255*sky;
+      }
+      if(!(j&7))yield;
+    }
+    PIC.R=rockTile();
+  }
+  /* THE WOOD: to a line that the cold and the ground move, thinner and thinner below it, out of the chutes where the snow comes
+     down, off loose stone and off what is too steep, in stands with clearings between. */
+  const WOOD=host.wood||{from:[12,26,30,60],line:236};
+  function woodOf(x,z,y,sl,cold,flow,scree){
+    const line=WOOD.line-52*cold+90*(S(0,x/470+.3,z/470)-.5)-30*sm(.4,.8,flow),stand=sm(.30,.46,S(0,x/57+.13,z/57+.13)*.42+S(0,(x+z*.4)/211,(z-x*.4)/211)*.58);
+    return sm(WOOD.from[0],WOOD.from[1],y)*sm(WOOD.from[2],WOOD.from[3],y+(S(0,x/57+.13,z/57+.13)-.5)*(WOOD.from[3]-14))*(1-sm(line-60,line+50,y))*(1-sm(.72,1.15,sl))*(1-.9*sm(.42,.72,flow)*sm(.35,.6,sl))*(1-scree)*mix(stand,1,.35*sm(.2,.5,sl))*(host.grows?host.grows(x,z,cold):1);
+  }
+  const woodAt=(x,z)=>{
+    const u=(x-G.x0)/10,v=(z-G.z0)/10,w=PIC.wood;if(!w||u<0||v<0||u>=W10-1||v>=D10-1)return null;
+    const i=floor(u),j=floor(v),f=u-i,g=v-j,k=j*W10+i;return mix(mix(w[k],w[k+1],f),mix(w[k+W10],w[k+W10+1],f),g)/255;
+  };
+  function texture(k,w,h,srgb,wrap){
+    const t=new THREE.DataTexture(PIC[k],w,h,THREE.RGBAFormat,THREE.UnsignedByteType);t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.anisotropy=PHONE?2:4;t.name=host.name+" "+k;
+    if(wrap)t.wrapS=t.wrapT=THREE.RepeatWrapping;if(srgb&&THREE.SRGBColorSpace)t.colorSpace=THREE.SRGBColorSpace;t.needsUpdate=true;
+    if(!C.keepTextures)t.onUpdate=()=>{t.image={data:null,width:w,height:h};t.onUpdate=null;PIC[k]=null;C.freedStaticArrays=true;};         // (the card has it)
+    return t;
+  }
+
+  // ---- the skin ---------------------------------------------------------------
+  const SUN={value:new THREE.Vector4(0,1,0,.5)},WA={value:new THREE.Vector4()},WB={value:new THREE.Vector4()},LOD={value:new THREE.Vector2(PHONE?160:290,PHONE?900:1350)};
+  const at=n=>`q+vec2(${(.5/(W5/n)).toFixed(7)},${(.5/(D5/n)).toFixed(7)})`,V3=(a,b,c)=>`vec3(${a.toFixed(3)},${b.toFixed(3)},${c.toFixed(3)})`;
+  /* THE MOUNTAIN'S SHADOW, for whatever lies or stands round it: 1 in the sun, 0 where the land stands in the way of it. (Low
+     ground has it from afar only: a street, a car and a man in the same place are lit by the sun of the hour.) */
+  const SHADE={uRgD:{value:null},uRgE:{value:null},uRgSun:SUN,uRgWA:WA,uRgWB:WB};
+  const shade={uniforms:SHADE,glsl:`uniform sampler2D uRgD,uRgE; uniform vec4 uRgSun,uRgWA,uRgWB;
+float rangeShade(vec3 p,float eye){
+  vec2 q=(p.xz-vec2(${G.x0}.0,${G.z0}.0))/vec2(${G.w}.0,${G.d}.0); float k=max(smoothstep(120.0,420.0,eye),smoothstep(8.0,30.0,p.y)); if(k<=0.0||min(q.x,q.y)<0.0||max(q.x,q.y)>1.0)return 1.0;
+  q+=${`vec2(${(.5/W20).toFixed(7)},${(.5/D20).toFixed(7)})`}; float h=dot(textureLod(uRgD,q,0.0),uRgWA)+dot(textureLod(uRgE,q,0.0),uRgWB); return mix(1.0,smoothstep(h-0.03,h+0.045,uRgSun.w),k);
+}
+`};
+  const DECL=`
+uniform sampler2D uRgA,uRgB,uRgC,uRgR;
+vec3 rgN=vec3(0.0,1.0,0.0); vec3 rgLit=vec3(1.0,1.0,0.0);               // which way it faces; the sun it gets, the sky, snow on it
+// one size of the broken rock: seen from the side it faces to, never drawn down a face from above. g: its slopes, r: its height and tone
+void rockAt(vec3 p,float bed,float s,float wx,float up,float k,inout vec3 g,inout vec2 r){
+  if(up<0.98){
+    float a=k*wx*(1.0-up),b=k*(1.0-wx)*(1.0-up);
+    if(wx>0.02){vec4 t=texture2D(uRgR,vec2(p.z,bed)/s)-0.5;g+=a*vec3(0.0,t.g,t.r);r+=a*t.ba;}
+    if(wx<0.98){vec4 t=texture2D(uRgR,vec2(p.x,bed)/s+0.37)-0.5;g+=b*vec3(t.r,t.g,0.0);r+=b*t.ba;}
+  }
+  if(up>0.02){vec4 t=texture2D(uRgR,p.xz/s+0.71)-0.5;g+=k*up*vec3(t.r,0.0,t.g);r+=k*up*t.ba;}
+}
+// trees as a plane sees them, one to a square of the ground where there are as many: x its crown, y the side of it that has the sun, z the shade it throws
+vec3 treesAt(vec2 p,float many,float px){
+  const mat2 R=mat2(0.891,0.454,-0.454,0.891); vec2 c=R*p/6.6, i=floor(c), f=c-i-0.5; vec4 h=fract(vec4(i.xyx,i.y)*vec4(0.1031,0.1030,0.0973,0.1099)); h+=dot(h,h.wzxy+33.33); h=fract((h.xxyz+h.yzzw)*h.zywx);
+  if(h.w>many*0.96)return vec3(0.0,0.5,0.0);
+  vec2 s=R*normalize(uRgSun.xz+1e-4), o=f-(h.xy-0.5)*0.40; float r=0.24+0.13*h.z, w=max(0.06,px/6.6*4.0), a=dot(o,s), b=dot(o,vec2(-s.y,s.x)), t=clamp(-a/(r*1.9),0.0,1.0);
+  return vec3(1.0-smoothstep(r-w,r+w,length(o)),clamp(0.5+0.62*a/r,0.0,1.0),(1.0-smoothstep(r*(1.0-0.75*t)-w,r*(1.0-0.75*t)+w,length(vec2(a+r*1.9*t,b))))*smoothstep(0.5,0.38,max(abs(f.x),abs(f.y))));
+}
+`;
+  const SKIN=`
+{
+  vec3 lp=vLandW; float ly=lp.y, eye=distance(cameraPosition-uShift,lp), fr=smoothstep(150.0,650.0,eye); vec2 q=(lp.xz-vec2(${G.x0}.0,${G.z0}.0))/vec2(${G.w}.0,${G.d}.0);
+  vec4 ra=texture2D(uRgA,${at(1)}), rb=texture2D(uRgB,${at(2)}), k1=texture2D(uLandN,lp.xz/57.0+0.13), k2=texture2D(uLandN,vec2(lp.x+lp.z*0.4,lp.z-lp.x*0.4)/211.0), k3=texture2D(uLandN,lp.xz/19.0+0.4);
+  vec3 N=vec3(ra.r*2.0-1.0,0.0,ra.g*2.0-1.0); N.y=sqrt(max(0.02,1.0-dot(N,N))); N=normalize(N);
+  float st=length(N.xz)/N.y, hollow=ra.a*2.0-1.0, give=rb.a, run=rb.b;
+  // the rock, in four sizes: the small ones where they can be seen, the great one from afar
+  vec2 an=abs(N.xz), rel=vec2(0.0); float wx=smoothstep(0.35,0.65,an.x/(an.x+an.y+1e-4)), up=smoothstep(0.72,0.90,N.y), far=smoothstep(260.0,900.0,eye), bed=ly+lp.x*0.21-lp.z*0.12+(texture2D(uLandN,lp.xz/760.0).r-0.5)*30.0; vec3 g=vec3(0.0);
+  if(far>0.01)rockAt(lp,bed+9.0,167.0,wx,up,far*0.8,g,rel);
+  rockAt(lp,bed,43.0,wx,up,1.0-0.2*far,g,rel);
+  if(eye<900.0)rockAt(lp,bed+2.7,9.7,wx,up,0.85*(1.0-smoothstep(350.0,900.0,eye)),g,rel);
+  if(eye<150.0)rockAt(lp,bed+1.3,2.3,wx,up,0.7*(1.0-smoothstep(45.0,150.0,eye)),g,rel);
+  vec3 Nr=normalize(N-1.5*(g-N*dot(g,N)));
+  float rk=smoothstep(0.58,0.80,st+(k1.r-0.5)*0.34+rel.x*0.30-0.10*smoothstep(-0.2,0.5,hollow));
+  float sc=smoothstep(0.30,0.60,rb.r+rel.x*0.30+(k3.b-0.5)*0.2)*(1.0-rk);
+  // the wood from afar (trees.js plants the trees that count, this is what stands between them)
+  float fir=0.0, side=0.5, throw_=0.0, many=smoothstep(0.06,0.62,rb.g*(1.0-rk));
+  if(many>0.01&&eye>500.0){vec3 tr=treesAt(lp.xz,many,eye*0.00025); float t=smoothstep(500.0,1200.0,eye), m=smoothstep(1400.0,3000.0,eye); fir=mix(tr.x,0.42*many,m)*t; side=mix(tr.y,0.5,m); throw_=mix(tr.z,0.30*many,m)*t;}
+  // how deep the snow is: what the place is given, less what the slope lets go. A step in a cliff holds a little, a chute more, a crack a trace
+  float deep=ra.b*1.45+give*(1.15*smoothstep(0.50,0.78,N.y)+0.90*rk*smoothstep(0.58,0.84,Nr.y)*(0.35+0.65*k2.r)+0.55*smoothstep(0.42,0.75,run)*smoothstep(0.42,0.60,N.y))-0.55*max(0.0,-hollow)*(1.0-0.5*give);
+  float fray=rel.x*0.62+(k3.r-0.5)*0.34, sn=smoothstep(0.50,0.80,deep-fray); sn=max(sn,rk*0.55*smoothstep(0.24,0.60,deep)*smoothstep(-0.05,0.30,(k3.b-0.5)*0.7-rel.x));
+  float soil=(1.0-rk)*(1.0-sn)*(1.0-sc), duff=soil*smoothstep(0.10,0.55,rb.g);                                    // (under trees: needles and shade)
+  if(soil>0.02){ float landSnow=0.0;`+L.GROUND+`
+  }
+  vec3 base=mix(diffuseColor.rgb,${V3(.034,.036,.021)}*(0.7+0.7*k3.r),duff*0.72);
+  float band=texture2D(uLandN,vec2(0.37+(lp.x+lp.z)*0.0004,bed/118.0)).r, wet=landTwo(vec2(lp.x/29.0,ly/310.0),vec2(lp.z/29.0,ly/310.0),wx).r;
+  vec3 rock=mix(${V3(.062,.062,.066)},${V3(.236,.220,.196)},smoothstep(0.24,0.64,band*0.42+k2.r*0.32+k1.r*0.14+rel.y*0.40));
+  rock=mix(rock,${V3(.190,.148,.110)},smoothstep(0.55,0.80,k2.b*0.4+k1.b*0.2+band*0.4)*0.40);
+  rock*=(0.58+0.84*clamp(rel.x*0.8+0.5,0.0,1.0))*(1.0-0.34*smoothstep(0.52,0.80,wet)*smoothstep(0.9,1.7,st))`+(host.tint?"*"+host.tint:"")+`;
+  vec3 loose=mix(${V3(.150,.142,.130)},${V3(.262,.246,.222)},clamp(rel.x*0.9+0.5,0.0,1.0))*(0.84+0.32*k1.b);
+  float cold=`+host.cold+`;
+  vec3 trees=mix(${V3(.017,.032,.019)},${V3(.050,.064,.062)},cold*0.6)*(0.45+1.10*side);
+  base=mix(mix(base,loose,sc),rock,rk); base=mix(base,trees,fir); sn*=1.0-0.90*fir;
+  vec3 Ns=N, snow=${V3(.60,.640,.695)};
+  if(sn>0.02){
+    vec4 sw=snowAt(lp.xz,eye); snow*=mix(vec3(0.78,0.85,0.94),vec3(1.06),smoothstep(0.26,0.70,sw.b)); landGlint=max(landGlint*soil,sn*sw.a);
+    // on a steep face it comes down in runnels, one beside the other
+    float fall=smoothstep(0.50,0.78,st)*(1.0-smoothstep(900.0,2600.0,eye))*(0.35+0.65*smoothstep(30.0,160.0,eye)); if(fall>0.01){vec4 rl=landTwo(vec2(lp.x/21.0,ly/190.0),vec2(lp.z/21.0,ly/190.0),wx), rm=eye<420.0?landTwo(vec2(lp.x/6.3,ly/71.0),vec2(lp.z/6.3,ly/71.0),wx):vec4(0.5); snow*=mix(vec3(1.0),mix(vec3(0.74,0.83,0.94),vec3(1.05),smoothstep(0.25,0.70,rl.r*0.62+mix(rm.r,0.5,smoothstep(160.0,420.0,eye))*0.38)),fall);}
+    Ns=N-(1.0-rk*0.5)*vec3(sw.r,0.0,sw.g); Ns=normalize(Ns+g*(4.0*sn*(1.0-sn)*0.7*(1.0-smoothstep(25.0,110.0,eye))/(length(g)+0.15)));
+  }
+  base=mix(base,snow,sn)*(1.0-0.42*throw_*(1.0-fir));
+  vec4 rn=runSnow(lp.xz,eye); if(rn.w>0.0){base=mix(base,${V3(.63,.668,.72)}*rn.z,rn.w); Ns=normalize(mix(Ns,N-vec3(rn.x,0.0,rn.y),rn.w)); sn=max(sn,rn.w); landGlint*=1.0-0.5*rn.w;}
+  rgN=normalize(mix(mix(N-landDip*soil,Nr,max(rk,sc*0.75)),Ns,sn));
+  vec4 rc=texture2D(uRgC,${at(4)});
+  rgLit=vec3(rangeShade(lp,eye),rc.a*(1.0-0.42*max(hollow,0.0))*(1.0-0.45*rk*clamp(0.3-rel.x,0.0,1.0)),sn); rgLit.y*=1.0+0.38*(1.0-rgLit.x);
+  diffuseColor.rgb=base;
+}`+(host.over||"");
+  function skin(opts){
+    const m=new THREE.MeshLambertMaterial(Object.assign({polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:8},opts)),T={uRgA:texture("A",W5,D5),uRgB:texture("B",W10,D10),uRgC:texture("C",W20,D20,true),uRgR:texture("R",256,256,false,true)};
+    m.name="range-land";if(host.made)host.made(m);SHADE.uRgD.value=texture("D",W20,D20);SHADE.uRgE.value=texture("E",W20,D20);m.userData.pictures=T;
+    return host.air(m,sh=>{
+      if(sh.vertexShader.indexOf("#include <begin_vertex>")<0||sh.fragmentShader.indexOf("#include <normal_fragment_maps>")<0)return;
+      sh.fragmentShader=sh.fragmentShader.replace("#include <common>","#include <common>\n"+DECL);host.ask(sh);for(const k in T)sh.uniforms[k]={value:T[k]};sh.uniforms.uRgLod=LOD;
+      sh.vertexShader=sh.vertexShader.replace("#include <common>","#include <common>\nattribute vec2 aDrop;\nuniform vec2 uRgLod;")
+        .replace("#include <beginnormal_vertex>","vec3 objectNormal=vec3(0.0,1.0,0.0);")
+        .replace("#include <begin_vertex>",`#include <begin_vertex>
+{ float rd=distance((modelMatrix*vec4(transformed,1.0)).xyz,cameraPosition); vec2 rg=smoothstep(uRgLod*0.60,uRgLod*0.94,vec2(rd)); transformed.y+=mix(aDrop.x*rg.x,aDrop.y,rg.y); }`);
+      sh.fragmentShader=sh.fragmentShader.replace("#include <map_fragment>",`{ vec2 q=(vLandW.xz-vec2(${G.x0}.0,${G.z0}.0))/vec2(${G.w}.0,${G.d}.0); diffuseColor.rgb*=texture2D(uRgC,${at(4)}).rgb${opts.map?"*texture2D(map,vLandW.xz/12.0).rgb":""}; }`)
+        .replace("#include <color_fragment>","#include <color_fragment>"+SKIN)
+        .replace("#include <normal_fragment_maps>","#include <normal_fragment_maps>\nnormal=normalize((viewMatrix*vec4(rgN,0.0)).xyz);")
+        /* THE LIGHT ON IT. The sun it gets is the sun of the hour, but never from straight above: at noon a mountain has no form,
+           and it is only its form one looks at. Where other land stands in the way there is none of it, and snow in the shade is
+           lit by the sky alone, and is blue. */
+        .replace("#include <lights_fragment_begin>","vec3 rgNow=(viewMatrix*vec4(uCbzHazeSun,0.0)).xyz, rgTo=(viewMatrix*vec4(uRgSun.xyz,0.0)).xyz;\n"+THREE.ShaderChunk.lights_fragment_begin.replace("getDirectionalLightInfo( directionalLight, directLight );","getDirectionalLightInfo( directionalLight, directLight );\n\t\tif(dot(directLight.direction,rgNow)>0.998){directLight.direction=rgTo;directLight.color*=rgLit.x;}"))
+        .replace("#include <aomap_fragment>","#include <aomap_fragment>\nreflectedLight.indirectDiffuse*=rgLit.y*mix(vec3(1.0),vec3(0.84,0.97,1.16),rgLit.z);\n{ float d=reflectedLight.directDiffuse.g; reflectedLight.directDiffuse*=(1.0-rgLit.z*0.62*max(0.0,d-0.40)/max(d,0.01))*(1.0+landGlint); }");
+    });
+  }
+  // the sun the range is shown by, and which of the eight horizons it stands over
+  function sunNow(){
+    const U=C.aerialHazeUniforms,v=U&&U.uCbzHazeSun.value;if(!v)return;
+    const l=hypot(v.x,v.z),e=atan2(v.y,l),el=e<.6?e:.6+(e-.6)*.35,w=sm(.6,1.15,e),x=mix(v.x/(l||1),-.93,w),z=mix(v.z/(l||1),-.37,w),q=hypot(x,z)||1,c=cos(el),a=(atan2(z/q,x/q)/(PI/4)+8)%8,i=floor(a),f=a-i;
+    SUN.value.set(x/q*c,sin(el),z/q*c,max(0,el)/(PI/2));const W=[0,0,0,0,0,0,0,0];W[i%8]=1-f;W[(i+1)%8]+=f;WA.value.set(W[0],W[1],W[2],W[3]);WB.value.set(W[4],W[5],W[6],W[7]);
+  }
+
+  // ---- the mesh ---------------------------------------------------------------
+  const Q=40,V=Q+1,NEAR=new Map();let INDEX=null,MAT=null,GROUP=null,NODES=null,stamp=0;
+  // forty by forty squares, one quarter of them after the other
+  function index(){
+    const I=new Uint16Array(Q*Q*6);let n=0;
+    for(const [a,b] of [[0,0],[20,0],[0,20],[20,20]])for(let j=b;j<b+20;j++)for(let i=a;i<a+20;i++){const k=j*V+i;for(const e of [k,k+V,k+1,k+1,k+V,k+V+1])I[n++]=e;}
+    return INDEX=new THREE.BufferAttribute(I,1);
+  }
+  // the ground at a point of the survey as the mesh of every s-th point has it
+  function coarse(i,j,s){
+    const H=G.h,NX=G.nx,c=i-i%s,d=j-j%s,u=(i-c)/s,v=(j-d)/s,k=d*NX+c,r=u?s:0,t=v?s*NX:0,a=H[k];if(!r&&!t)return a;
+    const b=H[k+r],e=H[k+t];if(u+v<=1)return a+(b-a)*u+(e-a)*v;const f=H[k+r+t];return f+(e-f)*(1-u)+(b-f)*(1-v);
+  }
+  // a square whose corner is point (i0, j0), a point of it every s of the survey's
+  function square(i0,j0,s){
+    const P=new Float32Array(V*V*3),D=s<4?new Float32Array(V*V*2):null,NX=G.nx,lo=[1e9,1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9,-1e9];
+    for(let j=0,n=0;j<V;j++)for(let i=0;i<V;i++,n++){
+      const a=min(NX-1,i0+i*s),b=min(G.nz-1,j0+j*s),y=G.h[b*NX+a];P[n*3]=G.x0+a*G.fine;P[n*3+1]=y-.045;P[n*3+2]=G.z0+b*G.fine;
+      if(D){D[n*2]=s<2?coarse(a,b,2)-y:0;D[n*2+1]=coarse(a,b,4)-y;}
+      for(let q=0;q<4;q++)if((q&1?i>=20:i<=20)&&(q&2?j>=20:j<=20)){lo[q]=min(lo[q],y);hi[q]=max(hi[q],y);}
+    }
+    const o={i0,j0,s,pos:new THREE.BufferAttribute(P,3),drop:D&&new THREE.BufferAttribute(D,2),lo,hi,part:[],used:0};
+    if(PHONE&&!C.keepTextures)for(const a of [o.pos,o.drop])if(a)a.onUpload(function(){this.array=null;C.freedStaticArrays=true;});
+    return o;
+  }
+  // its mesh: all of it (q = 4, or those of its quarters that are there), or one quarter
+  function mesh(o,q,have){
+    if(o.part[q])return o.part[q];
+    const g=new THREE.BufferGeometry(),w=o.s*G.fine*20,x=G.x0+o.i0*G.fine,z=G.z0+o.j0*G.fine,all=q===4;g.setAttribute("position",o.pos);if(o.drop)g.setAttribute("aDrop",o.drop);
+    if(all&&have&&have.length<4){const I=new Uint16Array(have.length*2400);have.forEach((e,n)=>I.set(INDEX.array.subarray(e*2400,e*2400+2400),n*2400));g.setIndex(new THREE.BufferAttribute(I,1));}
+    else{g.setIndex(INDEX);if(!all)g.setDrawRange(q*2400,2400);}
+    const u=all?have||[0,1,2,3]:[q],b=new THREE.Box3();for(const e of u){b.expandByPoint(TMP.set(x+(e&1?w:0),o.lo[e]-3,z+(e&2?w:0)));b.expandByPoint(TMP.set(x+(e&1?2*w:w),o.hi[e]+3,z+(e&2?2*w:w)));}
+    g.boundingBox=b;g.boundingSphere=b.getBoundingSphere(new THREE.Sphere());
+    const m=new THREE.Mesh(g,MAT);m.name=host.name;m.receiveShadow=true;m.visible=false;m.matrixAutoUpdate=false;m.userData.terrain=m.userData.block=true;GROUP.add(m);return o.part[q]=m;
+  }
+  const TMP=new THREE.Vector3(),SHOWN=[],EYE={x:1e9,y:0,z:0};
+  function show(m){if(m.userData.at!==stamp){m.userData.at=stamp;m.visible=true;SHOWN.push(m);}}
+  const reach=(o,q,e)=>{const w=o.s*G.fine*20,x=G.x0+o.i0*G.fine+(q&1?w:0),z=G.z0+o.j0*G.fine+(q&2?w:0),dx=max(x-e.x,0,e.x-x-w),dz=max(z-e.z,0,e.z-z-w),dy=max(o.lo[q]-e.y,0,e.y-o.hi[q]);return hypot(dx,dy,dz);};
+  // which squares stand for the ground, from where the eye is
+  function choose(e){
+    stamp++;const was=SHOWN.splice(0),[near,mid]=[LOD.value.x,LOD.value.y];
+    for(const n of NODES){
+      const d=n.have.map(q=>reach(n.far,q,e));if(d.every(v=>v>=mid)){show(mesh(n.far,4,n.have));continue;}
+      n.have.forEach((q,k)=>{
+        if(d[k]>=mid){show(mesh(n.far,q));return;}
+        const o=n.mid[q]||(n.mid[q]=square(n.i0+(q&1?80:0),n.j0+(q&2?80:0),2)),c=[0,1,2,3].map(v=>reach(o,v,e));if(c.every(v=>v>=near)){show(mesh(o,4));return;}
+        for(let v=0;v<4;v++)if(c[v]>=near)show(mesh(o,v));else{
+          const i0=o.i0+(v&1?40:0),j0=o.j0+(v&2?40:0),key=j0*4096+i0;let s=NEAR.get(key);if(!s)NEAR.set(key,s=square(i0,j0,1));s.used=stamp;show(mesh(s,4));
+        }
+      });
+    }
+    for(const m of was)if(m.userData.at!==stamp)m.visible=false;
+    if(NEAR.size>(PHONE?20:44))for(const [k,s] of NEAR)if(s.used<stamp-3){for(const m of s.part)if(m){GROUP.remove(m);m.geometry.dispose();}NEAR.delete(k);if(NEAR.size<=(PHONE?14:32))break;}
+  }
+  function tick(){
+    const c=C.camera&&C.camera.position;if(!c||!NODES||!GROUP.parent)return;sunNow();
+    const s=GROUP.parent.position,x=c.x-s.x,y=c.y-s.y,z=c.z-s.z;if(abs(x-EYE.x)+abs(y-EYE.y)+abs(z-EYE.z)<4)return;EYE.x=x;EYE.y=y;EYE.z=z;choose(EYE);
+  }
+  const look={get squares(){return SHOWN.length;},get near(){return NEAR.size;},lod:LOD.value,tick:()=>{EYE.x=1e9;tick();},sun:SUN.value,pictures:PIC};
+
+  function* lay(root,opts,tone){
+    for(let r=0;r<G.pz;r++){for(let p=0;p<G.px;p++)isRange(p,r);yield;}
+    if(!G.h)return;yield* pictures(tone);yield;
+    index();MAT=skin(opts);GROUP=new THREE.Group();GROUP.name=host.name+" land";GROUP.userData.terrain=true;root.add(GROUP);NODES=[];
+    for(let r=0;r<G.pz;r+=2)for(let p=0;p<G.px;p+=2){
+      const have=[0,1,2,3].filter(q=>isRange(p+(q&1),r+(q>>1)));if(!have.length)continue;
+      const n={i0:p*80,j0:r*80,have,far:square(p*80,r*80,4),mid:[]};NODES.push(n);mesh(n.far,4,have);yield;
+      for(const q of have){n.mid[q]=square(n.i0+(q&1?80:0),n.j0+(q&2?80:0),2);yield;}
+    }
+    C.cityDistantLandmarkFar=max(C.cityDistantLandmarkFar||0,8400);tick();C.onAlways?.(91.9,tick);
+  }
+  return {lay,woodAt,shade,look};
+  };
+})(window.CBZ);

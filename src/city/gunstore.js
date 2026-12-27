@@ -2673,9 +2673,8 @@
               if (P.plan(v.pos.x, v.pos.z).v < P.cv) way.unshift(P.w(P.gateU, P.cv - P.CD / 2 - 0.5));   // out front: through the staff gap first
               // at the safe he works the dial himself (city/bank.js: an insider's open, a robbery somebody saw)
               CBZ.cityKeeper.walkTo(v, way, function (who) {
-                if (sf.open || !CBZ.citySafeOpen) return;
-                clerkSays(s.store, "Okay. Okay. It's open. Take it.");
-                CBZ.citySafeOpen(sf, "insider");
+                if (sf.open || !CBZ.citySafeWork) return;
+                CBZ.citySafeWork(who, sf, "insider", function () { if (sf.open) clerkSays(s.store, "Okay. Okay. It's open. Take it."); });
               });
             }
           } },

@@ -5,7 +5,8 @@
    call this, so there is one implementation and not two.
 
    A Dial bucket-queue Dijkstra on an 8-connected grid of `cell`-metre cells:
-   cost 10 per straight step, 14 per diagonal, seeded at 0 under every enemy,
+   cost 10 per straight step, 14 per diagonal (never across the corner of a
+   blocked cell: a body has shoulders), seeded at 0 under every enemy,
    blocked cells never entered, NAV_MAXD the horizon (~2.4 km on 4 m cells).
    Page-independent, no DOM, no THREE: it runs in node and in a Web Worker.
 
@@ -48,7 +49,7 @@
           const nx = ix + NBX[n], nz = iz + NBZ[n];
           if (nx < 0 || nz < 0 || nx >= w || nz >= h) continue;
           const nk = nz * w + nx;
-          if (block[nk]) continue;
+          if (block[nk] || (n > 3 && (block[iz * w + nx] || block[nz * w + ix]))) continue;
           const nd = b + (n < 4 ? 10 : 14);
           if (nd < dist[nk] && nd < MAXD) { dist[nk] = nd; bk[nd].push(nk); }
         }
@@ -68,7 +69,7 @@
         const nx = ix + NBX[n], nz = iz + NBZ[n];
         if (nx < 1 || nz < 1 || nx >= w - 1 || nz >= h - 1) continue;
         const v = dist[nz * w + nx];
-        if (v < best) { best = v; bx = nx; bz = nz; }
+        if (v < best && (n < 4 || (dist[iz * w + nx] !== 65535 && dist[nz * w + ix] !== 65535))) { best = v; bx = nx; bz = nz; }
       }
       if (bx < 0) break;
       ix = bx; iz = bz; moved = true;

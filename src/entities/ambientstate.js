@@ -69,15 +69,12 @@
   const WORLD = CBZ.WORLD, DENSITY_CELL_SIZE = 8;
   const DENSITY_W = Math.ceil((WORLD.maxX - WORLD.minX) / DENSITY_CELL_SIZE);
   const DENSITY_H = Math.ceil((WORLD.maxZ - WORLD.minZ) / DENSITY_CELL_SIZE);
-  // a real human range — pale/white → tan → light brown → medium → dark brown.
-  // (The "black faces" were a render bug, not the palette; this just adds spread.)
-  const SKIN = [
-    0xffe0c4, 0xf6cdaa, 0xf0c39a,   // pale / white
-    0xe6b98e, 0xd8a177, 0xc99a6a,   // tan / light brown
-    0xb5825a, 0xa8744a, 0x8a5a3a,   // medium brown
-    0x6f4a30, 0x573b26,             // dark brown
-  ];
-  const HAIR = [0x2a2018, 0x4a3526, 0x121315, 0xb9b1a6, 0x7a4a2e, 0x222222, 0xdedede, 0x3a1f12];
+  // WHO HE IS (entities/heritage.js): one man of the yard's sixteen heritages, skin and hair of one people; one head in ten has gone grey
+  function lookOf(u, v) {
+    const T = CBZ.townLook ? CBZ.townLook(u, Math.min(0.999, v / 0.9), true, true) : { skin: 0xb5825a, hair: 0x2a2018 };
+    if (v > 0.9 && CBZ.heritageGrey) T.hair = CBZ.heritageGrey(T.hair, v > 0.96 ? 2 : 1);
+    return T;
+  }
 
   // ---- per-agent INVENTORY: every inmate persistently carries something, and
   //      a greedy few wear a VISIBLE valuable you can spot across the yard and
@@ -303,7 +300,7 @@
     S.faction[id] = rnd(id) < 0.46 ? -1 : (rnd(id) < 0.5 ? 0 : 1);
     S.nerve[id] = (rnd(id) * 101) | 0; S.empathy[id] = (rnd(id) * 101) | 0; S.greed[id] = (rnd(id) * 101) | 0;
     S.reactivity[id] = (rnd(id) * 256) | 0;
-    S.mood[id] = 50; S.skin[id] = SKIN[(rnd(id) * SKIN.length) | 0]; S.hair[id] = HAIR[(rnd(id) * HAIR.length) | 0];
+    S.mood[id] = 50; { const u = rnd(id), T = lookOf(u, rnd(id)); S.skin[id] = T.skin; S.hair[id] = T.hair; }
     rnd(id); S.fem[id] = 0;   // a men's prison: no women among the inmates (the roll is still drawn so every other trait of each inmate stays as it was)
     rollInventory(id);
     S.partner[id] = -1;

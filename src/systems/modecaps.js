@@ -447,7 +447,7 @@
       if (!CBZ.surv || !CBZ.surv.hurtRadius) return 0;
       const before = CBZ.surv.liveBots ? CBZ.surv.liveBots() : 0;
       CBZ.surv.hurtRadius(x, z, R * 0.55, 1e6, {
-        knockback: opts.force || 9, fling: opts.fling || 6, cause: cause,
+        knockback: opts.force || 9, fling: opts.fling || 6, cause: cause, fromY: y, blastR: R,
       });
       const after = CBZ.surv.liveBots ? CBZ.surv.liveBots() : 0;
       return Math.max(0, before - after);
@@ -464,7 +464,7 @@
       const dx = p.x - x, dz = p.z - z;
       if (dx * dx + dz * dz > LR2) continue;
       if (hurtWorldActor(a, 1e6, {
-        fromX: x, fromZ: z, force: opts.force || 9, fling: opts.fling || 6,
+        fromX: x, fromZ: z, fromY: y, blastR: R, force: opts.force || 9, fling: opts.fling || 6,
         byPlayer: !!opts.byPlayer, by: opts.by || null, cause: cause,
       })) hitCount++;
     }

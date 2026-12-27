@@ -5,7 +5,7 @@
            takes it up at `up` and sets it down at `down` s
    from, till   when he has the telephone out (phoneear, phoneread, phonefilm, phonewide, phonelamp)
    eyes    with take: the first of them is the player, in first person (W.eyes(i, pitch) looks out of a man's head)
-   gap     metres between them; phys, outfit: whose hands
+   gap     metres between them; phys, sex, outfit: whose hands
    probe   for each: the handle's middle to the middle of the closed fist (cm), how plumb it hangs (deg), the nearest it
            comes to the body (cm), its triangles */
 (function () {
@@ -22,7 +22,9 @@
   const HELD = {
     case: C("exec_suit", "stashcase", { metal: 1, W: 0.33, L: 0.45, HB: 0.085, HL: 0.045 }), briefcase: C("exec_navy", "briefcase", null, null, { side: "l" }), jobbag: C("hoodie", "toolbag"), parcel: C("street", "parcel"), parceloop: C("street", "parcel", { loop: 1, w: 0.26, d: 0.12, h: 0.2 }),
     handbag: C("sundress", "handbag", null, null, { s: "f" }), notebook: C("police", "notebook"), photo: C("blouse", "photo", null, null, { s: "f", side: "r" }), portrait: C("blouse", "portrait", null, null, { s: "f" }),
-    duffel: C("hoodie", "moneybag"), dufhang: C("hoodie", "duffel", { up: 1 }), dufsling: C("hoodie", "duffel", { bare: 1 }, "sling"), sack: C("puffer", "banksack"), crate: C("farmer", "crate"), carton: C("coveralls", "cardbox"), cardsmall: C("street", "cardbox", { w: 0.28, d: 0.20, h: 0.16, seed: 4 }), cratesh: C("farmer", "crate", { fill: "none", w: 0.4, d: 0.28, h: 0.24, kg: 6 }, "shoulder", { side: "r" }),
+    // (the robbers' own bag, as full as the number says: on its strap, by its handles)
+    mbag0: C("hoodie", "moneybag", { fill: 0, worn: "slung" }), mbag5: C("hoodie", "moneybag", { fill: 0.52, worn: "slung" }), mbag1: C("hoodie", "moneybag", { fill: 1, worn: "slung" }), mbagh0: C("hoodie", "moneybag", { fill: 0, worn: "hung" }, "hang"), mbagh5: C("hoodie", "moneybag", { fill: 0.52, worn: "hung" }, "hang"), mbagh1: C("hoodie", "moneybag", { fill: 1, worn: "hung" }, "hang"),
+    duffel: C("hoodie", "moneybag", { fill: 0.76, worn: "slung" }), dufhang: C("hoodie", "duffel", { up: 1 }), dufsling: C("hoodie", "duffel", { bare: 1 }, "sling"), sack: C("puffer", "banksack"), crate: C("farmer", "crate"), carton: C("coveralls", "cardbox"), cardsmall: C("street", "cardbox", { w: 0.28, d: 0.20, h: 0.16, seed: 4 }), cratesh: C("farmer", "crate", { fill: "none", w: 0.4, d: 0.28, h: 0.24, kg: 6 }, "shoulder", { side: "r" }),
     tray: C("waiter", "tray", null, null, { side: "r" }), meal: C("street", "tray", { fill: "meal" }), beer: C("denim_jacket", "beer", null, null, { side: "r" }), wine: C("blouse", "wine", null, null, { s: "f" }), mug: C("coveralls", "mug", null, null, { side: "r" }), coffee: C("exec_navy", "coffeecup", null, null, { side: "r" }), can: C("street", "sodacan", null, null, { side: "r" }),
     suitcase: C("street", "suitcase", null, null, { side: "r" }), suitpull: C("blouse", "suitcase", { h: 0.72, up: 1, hex: 0x8a2f2f }, "pull", { s: "f", side: "r" }), shopping: C("sundress", "paperbag", { brand: 1 }, null, { s: "f", side: "r" }), plastic: C("street", "plasticbag"), grocer: C("street", "paperbag", { grocer: 1 }, null, { s: "f" }), gascan: C("coveralls", "gascan"), toolbox: C("coveralls", "toolbox"),
     backpack: C("street", "backpack"), clipboard: C("exec_navy", "clipboard"), bullhorn: C("denim_jacket", "bullhorn", null, null, { side: "r" }), rod: C("fisherman", "fishrod", null, null, { side: "r" }), card: C("street", "keycard", null, null, { side: "r" }), torch: C("police", "flashlight", null, null, { side: "r" }), medkit: C("ems", "medkit"),
@@ -89,7 +91,7 @@
           if (!o) { W.rigs.push({ id, obj: new THREE.Group(), err: err || "no model" }); return; } o.position.set(x, 0, 0); if (o.geometry.boundingBox) o.position.y = -o.geometry.boundingBox.min.y; W.scene.add(o); W.rigs.push({ id, obj: o, err });
           return;
         }
-        const K = MADE[id], t = HELD[id] || (K && { o: K[0], make: K[1], how: K[2], hold: K[3] }) || (id.slice(0, 5) === "worn_" ? { o: { medbag: "ems", satchel: "mailman", handbag: "blouse", airtank: "firefighter" }[id.slice(5)] || "street", s: id === "worn_handbag" ? "f" : "m", worn: id.slice(5) } : null); if (!t) return; const sex = t.s || "m";
+        const K = MADE[id], t = HELD[id] || (K && { o: K[0], make: K[1], how: K[2], hold: K[3] }) || (id.slice(0, 5) === "worn_" ? { o: { medbag: "ems", satchel: "mailman", handbag: "blouse", airtank: "firefighter" }[id.slice(5)] || "street", s: id === "worn_handbag" ? "f" : "m", worn: id.slice(5) } : null); if (!t) return; const sex = P.sex || t.s || "m";
         const ch = CBZ.human.build({ build: sex, physique: P.phys || "average", skin: SK[i % SK.length], hair: [0x1a1410, 0x3a2418, 0x0e0c0a, 0x6a4a2a][i % 4], longHair: sex === "f", hairStyle: sex === "f" ? "bob" : "short", age: 32 });
         ch.group.position.set(x, 0, 0); W.scene.add(ch.group); CBZ.human.dress(ch, P.outfit || t.o); CBZ.animChar(ch, 0, 1 / 60);
         let obj = null, err = null, H = null;
@@ -108,7 +110,7 @@
       const V = CBZ.verbs, t1 = +P.up || 0.2, t2 = +P.down || 2.4; let t = 0;
       W.every((dt) => {
         t += dt;
-        for (const r of W.rigs) if (r.ch) { const s = v * CBZ.carry.slow(r.ch), q = r.ask; if (q && t >= (+P.from || 0) && !(t >= +P.till)) { r.obj = CBZ.carry.phone(r.ch, P.how || q[0], Object.assign({ side: P.side }, q[1])); r.H = r.ch._phone && r.ch._phone.H; if (!r.obj) r.err = "no phone"; } r.ch.group.position.z += s * dt; CBZ.animChar(r.ch, s, dt); }
+        for (const r of W.rigs) if (r.ch) { const s = v * CBZ.gait.loadMul(r.ch), q = r.ask; if (q && t >= (+P.from || 0) && !(t >= +P.till)) { r.obj = CBZ.carry.phone(r.ch, P.how || q[0], Object.assign({ side: P.side }, q[1])); r.H = r.ch._phone && r.ch._phone.H; if (!r.obj) r.err = "no phone"; } r.ch.group.position.z += s * dt; CBZ.animChar(r.ch, s, dt); }
         if (W.use) { const u = W.use, a = +P.up || 0.5, b = +P.down || 1.1; if (u.n === 0 && t >= a) { u.n = 1; CBZ.heldItem.use(true); } if (u.n === 1 && t >= b) { u.n = 2; CBZ.heldItem.use(false); }
           const p = u.ch.group.position, look = CBZ.camera, was = [look.position.clone(), look.quaternion.clone()]; look.position.set(p.x - 0.12, 1.62, p.z); look.lookAt(p.x - 0.12, +P.at || 1.35, +P.wall || 1); look.updateMatrixWorld(true); u.tick(dt); look.position.copy(was[0]); look.quaternion.copy(was[1]); look.updateMatrixWorld(true); }
         if (!W.takes.length) return;

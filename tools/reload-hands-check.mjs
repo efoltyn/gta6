@@ -68,7 +68,7 @@ ctx.navigator = { userAgent: "node" }; ctx.location = { search: "", href: "" };
 ctx.localStorage = { getItem() { return null; }, setItem() {}, removeItem() {} };
 const hooks = { always: [], update: [] };
 ctx.CBZ = { CONFIG: {}, onAlways(o, f) { hooks.always.push([o, f]); }, onUpdate(o, f) { hooks.update.push([o, f]); }, on() {} };
-for (const f of ["src/vendor/three.r187.js", "src/world/materials.js", "src/systems/fphands.js", "src/weapons/optics.js", "src/entities/footwear.js", "src/entities/character.js",
+for (const f of ["src/vendor/three.r187.js", "src/world/materials.js", "src/systems/fphands.js", "src/weapons/optics.js", "src/entities/footwear.js", "src/entities/facedata.js", "src/entities/faces.js", "src/entities/character.js",
   "src/weapons/weapon-data.js", "src/weapons/weapon-scale.js", ...APPEAR.map((n) => `src/weapons/appearances/${n}.js`),
   "src/systems/actorweapons.js", "src/systems/holsterprops.js", "src/systems/gunhands.js"]) {
   vm.runInContext(read(f), ctx, { filename: f });

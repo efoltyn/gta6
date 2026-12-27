@@ -2710,10 +2710,9 @@
       // ONLY WHAT THROWS A BODY GETS THE LIMP VERLET ONE (a car, a blast: the
       // callers that pass a fling). A shot officer collapses in the one fall
       // (systems/bodyfall.js via the knockdown below), legs first, no spin.
-      // (a round carries a fling too, for the old tumble; only a point-blank
-      // shotgun blast counts as a launch among shots)
+      // (a round carries a fling too, for the old tumble)
       const copShot = !!(imp && (imp.wkey || imp.shot || imp.cal || imp.point));
-      const copLaunch = !!(imp && imp.fling != null && imp.fling > 0 && (!copShot || imp.fling >= 6));
+      const copLaunch = !!(imp && imp.fling != null && imp.fling > 0 && !copShot);
       if (CBZ.cityRagdoll && imp && copLaunch) {
         let rx, ry, rz;
         if (imp.dir) { rx = imp.dir.x || 0; ry = imp.dir.y || 0; rz = imp.dir.z || 0; }
@@ -4752,7 +4751,20 @@
         // mark now, and the rest work angles or hold cover. NOBODY got weaker:
         // the same officers put out the same rounds, they take turns doing it.
         let mayShoot = true;
-        if (M && M.slot && wantShoot && c.sees) {
+        /* POSITIONS FOR THE POLICE (combat_iq 3b, NPC_IQ_COP_POSITIONS). An officer
+           with lethal authority, in the firing envelope and with eyes on (or in his
+           place behind something, where he may lose them for a moment), fights the
+           way every other gun in the city does: posture() says where he stands, when
+           he is down behind it and when it is his turn to come up. Beyond 28 m, or
+           with no sight, the hunt below closes first (breach, doors, corners). */
+        const posOn = !!(M && M.posture && CBZ.CONFIG.NPC_IQ_POSITIONS !== false && CBZ.CONFIG.NPC_IQ_COP_POSITIONS !== false);
+        let placed = null;
+        if (posOn && wantShoot && dist > 3 && dist < 28 && (c.sees || (M.dug && M.dug(c)))) {
+          // posture() steers a .target the cop rig never had (a plain vector with the one method it calls)
+          if (!c.target) c.target = { x: c.pos.x, y: 0, z: c.pos.z, set(nx, ny, nz) { this.x = nx; this.y = ny; this.z = nz; } };
+          placed = c._iqSlot = M.posture(c, tgt, dt) || "fire";
+          mayShoot = placed === "fire" || placed === "peek" || dist < 6;
+        } else if (M && M.slot && wantShoot && c.sees) {
           const sl = M.slot(c, tgt, dt);
           mayShoot = (sl === "fire");
           c._iqSlot = sl;
@@ -4766,14 +4778,13 @@
           // fires standing (or nearly), at point blank, or — the escape valve
           // — after holding his trigger through 2.5 s of movement with a live
           // line, so a dry position pocket can never mute the police.
-          const posLive = M && CBZ.CONFIG.NPC_IQ_POSITIONS !== false && CBZ.CONFIG.NPC_IQ_COP_POSITIONS !== false;
-          const setFeet = !posLive || (c.speed || 0) < 1.2 || dist < 6 || (c._holdFireT || 0) > 2.5;
+          const setFeet = !posOn || (c.speed || 0) < 1.2 || dist < 6 || (c._holdFireT || 0) > 2.5;
           if (c.shootCD <= 0 && setFeet) {
             c._holdFireT = 0;
             c.shootCD = (c.swat ? 0.16 : 0.5) + rng() * 0.3;   // fireAt overwrites this when the tier layer is live
             fireAt(c, tgt, dist, dt);   // fireAt does the final muzzle→target clearLineOfFire gate
             // after a burst, an armed target may make a cop break to cover briefly
-            if (isPlayer && stars >= 2 && playerArmed() && rng() < (c.swat ? 0.12 : 0.28)) AT.coverArm(c, { dur: 1.0 + rng(), rng });
+            if (!placed && isPlayer && stars >= 2 && playerArmed() && rng() < (c.swat ? 0.12 : 0.28)) AT.coverArm(c, { dur: 1.0 + rng(), rng });
           } else if (c.shootCD <= 0) {
             c._holdFireT = (c._holdFireT || 0) + dt;           // withholding on the move
           }
@@ -4790,9 +4801,9 @@
         //      twitch the position wave removes from the gangs. Skips: close
         //      quarters (arrest footwork), active cover-peek beats, wounded
         //      officers (the cover-hold branch below owns them), flag-off.
-        if (M && M.moveGate && wantShoot && c.sees && dist > 2.6 && !(c._coverT > 0) &&
-            !(c.hp != null && c.maxHp && c.hp < c.maxHp * 0.34)) {
-          const mg = M.moveGate(c, tgt, dist, mayShoot ? "fire" : (c._iqSlot || ""));
+        if (M && M.moveGate && wantShoot && (c.sees || placed) && dist > 2.6 && (placed || !(c._coverT > 0) &&
+            !(c.hp != null && c.maxHp && c.hp < c.maxHp * 0.34))) {
+          const mg = M.moveGate(c, tgt, dist, placed || (mayShoot ? "fire" : (c._iqSlot || "")));
           if (mg && mg.halt) { holdFace(c, dx, dz, dt, near); continue; }
         }
 
@@ -4803,7 +4814,7 @@
         //      player collides with, so anything solid enough to stop a body is
         //      solid enough to stop a round. Falls straight through to the
         //      perpendicular sidestep below when there is nothing to hide behind.
-        if (M && M.cover && wantShoot && (c._iqSlot === "cover" || (c.hp != null && c.maxHp && c.hp < c.maxHp * 0.34))) {
+        if (!placed && M && M.cover && wantShoot && (c._iqSlot === "cover" || (c.hp != null && c.maxHp && c.hp < c.maxHp * 0.34))) {
           const cv = M.cover(c, tx, tz);
           if (cv) {
             const cdx = cv.x - c.pos.x, cdz = cv.z - c.pos.z;
@@ -4815,6 +4826,13 @@
 
         // the army is coming: he closes the street and waits for it (ring)
         if (isPlayer && wantShoot && ring(c, dx, dz, dist, dt, near)) continue;
+
+        if (placed) {
+          const gx = c.target.x - c.pos.x, gz = c.target.z - c.pos.z;
+          if (Math.hypot(gx, gz) < M.arrive(c)) holdFace(c, dx, dz, dt, near);
+          else stepTo(c, gx, gz, c.baseSpeed * (c.sees ? 1 : 1.12), dt, near);
+          continue;
+        }
 
         // taking cover: sidestep perpendicular to the target, then peek back out
         // (shared cover-peek cycle — systems/aitactics.js)
@@ -4854,40 +4872,6 @@
         if (wantShoot && !c.sees && dist < 42) {
           const step = AT.blindFlank(c, dx, dz, dist, dt, { period: 1.2, periodJitter: 0.8, sideAmt: 5, closeBias: 0.35, rng });
           stepTo(c, step.x, step.z, c.baseSpeed * 1.05, dt, near);
-          continue;
-        }
-
-        // ---- POSITIONS FOR THE POLICE (combat_iq 3b, NPC_IQ_COP_POSITIONS).
-        //      The final shoot-posture walk used to be a flank-offset march to
-        //      a 4-9 m stop — run-and-gun with a badge. An officer with lethal
-        //      authority now takes a POSITION like every other gun in the
-        //      city: picked for a real chest-height firing lane, wall-
-        //      projected, committed, PLANTED — with the cover tuck, the
-        //      corner peek and the token discipline posture() already owns.
-        //      Everything above this block — arrest-first, challenges, the
-        //      tackle, gun-stops, cover-peek beats, glass breach, door
-        //      routing, blind flanks — runs exactly as before and `continue`s
-        //      past this when active; the legacy approach below remains the
-        //      fall-through for close quarters and for either flag off.
-        //      Bounded to the firing envelope (3..28 m): beyond it posture's
-        //      own LOS window (the weapon band + 8) is narrower than the
-        //      cop hunt's 48 m and would call a hunting officer "blind";
-        //      the legacy approach below closes the gap first, as ever.
-        if (M && M.posture && wantShoot && dist > 3 && dist < 28 &&
-            CBZ.CONFIG.NPC_IQ_POSITIONS !== false && CBZ.CONFIG.NPC_IQ_COP_POSITIONS !== false) {
-          // posture() steers a .target the cop rig never had — a plain vector
-          // with the one method posture calls (no THREE dependency).
-          if (!c.target) c.target = { x: c.pos.x, y: 0, z: c.pos.z, set(nx, ny, nz) { this.x = nx; this.y = ny; this.z = nz; } };
-          const pSlot = M.posture(c, tgt, dt) || "fire";
-          c._iqSlot = pSlot;
-          const gx2 = c.target.x - c.pos.x, gz2 = c.target.z - c.pos.z;
-          const gd2 = Math.hypot(gx2, gz2);
-          const mg2 = M.moveGate ? M.moveGate(c, tgt, dist, pSlot) : null;
-          if ((mg2 && mg2.halt) || gd2 < 0.9) {
-            holdFace(c, dx, dz, dt, near);
-          } else {
-            stepTo(c, gx2, gz2, c.baseSpeed * (c.sees ? 1 : 1.12), dt, near);
-          }
           continue;
         }
 

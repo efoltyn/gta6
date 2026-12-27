@@ -98,7 +98,7 @@ export function loadVerbsVM(opts = {}) {
   CBZ.player = { pos: new THREE.Vector3(0, 0, -30), radius: 0.38, dead: false, hp: 100, speed: 0, vy: 0, grounded: true };
   CBZ.camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 500);
   CBZ.camera.position.set(0, 3, -8);
-  for (const f of ["src/world/materials.js", "src/systems/fphands.js", "src/entities/footwear.js", "src/entities/character.js", "src/entities/poses.js", "src/entities/carry.js", "src/systems/bodymass.js", "src/entities/moves.js"]) run(f);
+  for (const f of ["src/world/materials.js", "src/systems/fphands.js", "src/entities/footwear.js", "src/entities/facedata.js", "src/entities/faces.js", "src/entities/character.js", "src/entities/poses.js", "src/entities/carry.js", "src/systems/bodymass.js", "src/entities/moves.js"]) run(f);
   if (has("src/entities/gait.js")) run("src/entities/gait.js");
   if (has("src/entities/soldier.js")) run("src/entities/soldier.js");
   if (has("src/entities/moves_posture.js")) { try { run("src/entities/moves_posture.js"); } catch (e) { /* posture needs the city; the verbs do not */ } }

@@ -731,7 +731,7 @@
       return out;
     },
     // the pump's stroke at rack phase t (0..1): back and home (shotgun.js contract)
-    rackAt: function (t) { return Math.sin(clamp01(t) * Math.PI) * 0.22; },
+    rackAt: function (t) { return Math.sin(clamp01(t) * Math.PI) * 0.14; },
     // parts actually found on this model, by name (for the checks)
     parts: function (model) { return rig(model).pv; },
   };

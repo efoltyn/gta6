@@ -133,6 +133,7 @@
         [0xeebd98, 30], [0xf0c39a, 28], [0xe8b58c, 20], [0xd8a177, 10],
         [0xc08a5a, 6], [0x8a5a3a, 3], [0x6b4a32, 2], [0x5a3c28, 1],
       ],
+      home: ["white"],
       firstM: ["Anders", "Felix", "Henrik", "Klaus", "Luca", "Mattias", "Niels", "Oskar", "Pieter", "Soren", "Viggo", "Wilhelm"],
       firstF: ["Annika", "Brigitte", "Elin", "Freya", "Greta", "Ingrid", "Liesel", "Marit", "Odette", "Signe", "Ulla", "Ilse"],
       surnames: ["Weber", "Lindqvist", "Moreau", "Andersson", "Bergstrom", "Dubois", "Fischer", "Novak", "Schmidt", "Karlsson"],
@@ -150,6 +151,7 @@
         [0xc08a5a, 26], [0xd8a177, 24], [0x8a5a3a, 20], [0xe8b58c, 12],
         [0x6b4a32, 10], [0xf0c39a, 4], [0x5a3c28, 3], [0xeebd98, 1],
       ],
+      home: ["southasian"],
       firstM: ["Arjun", "Ravi", "Vikram", "Sanjay", "Anil", "Rohan", "Deepak", "Ashok", "Nikhil", "Suresh", "Manoj", "Rajesh"],
       firstF: ["Devi", "Priya", "Meera", "Anjali", "Kavita", "Sunita", "Lakshmi", "Radha", "Pooja", "Divya", "Asha", "Indira"],
       surnames: ["Sharma", "Rao", "Patel", "Gupta", "Reddy", "Iyer", "Singh", "Chatterjee", "Nair", "Kapoor"],
@@ -165,6 +167,7 @@
         [0xe8b58c, 26], [0xf0c39a, 22], [0xd8a177, 18], [0xc08a5a, 16],
         [0xeebd98, 10], [0x8a5a3a, 5], [0x6b4a32, 2], [0x5a3c28, 1],
       ],
+      home: ["eastasian"],
       firstM: ["Haruto", "Kenji", "Wei", "Jian", "Minho", "Daiki", "Ryo", "Takashi", "Yong", "Hyun", "Feng", "Sora"],
       firstF: ["Yui", "Sakura", "Mei", "Ling", "Jisoo", "Hana", "Aiko", "Yuna", "Xia", "Naomi", "Suki", "Rina"],
       // Chen/Sato/Park style; some overlap with peds.js's own global
@@ -186,6 +189,7 @@
         [0x5a3c28, 28], [0x6b4a32, 26], [0x8a5a3a, 22], [0xc08a5a, 12],
         [0xd8a177, 6], [0xe8b58c, 3], [0xf0c39a, 2], [0xeebd98, 1],
       ],
+      home: ["black"],
       firstM: ["Kwame", "Kofi", "Tendai", "Sipho", "Jabari", "Chidi", "Themba", "Obi", "Kato", "Amadi", "Bakari", "Enzi"],
       firstF: ["Amara", "Zola", "Nia", "Ayana", "Folake", "Chiamaka", "Thandiwe", "Imani", "Sade", "Nala", "Adaeze", "Zuri"],
       surnames: ["Okafor", "Mensah", "Banda", "Ndlovu", "Diallo", "Osei", "Chukwu", "Mwangi", "Abara", "Kamau"],
@@ -225,7 +229,7 @@
     const nm = (firstPool && firstPool.length && cfg.surnames && cfg.surnames.length)
       ? (CBZ.cityNamePair ? CBZ.cityNamePair(pick(firstPool, r()), cfg.surnames, (r() * cfg.surnames.length) | 0) : pick(firstPool, r()) + " " + pick(cfg.surnames, r()))
       : null;
-    const out = { skin: skin, name: nm, gender: g };
+    const out = { skin: skin, name: nm, gender: g, home: cfg.home };      // (home: whose children the people there mostly are, entities/heritage.js)
     if (cfg.outfitPalette && cfg.outfitPalette.length) out.shirt = wroll(cfg.outfitPalette, r());
     return out;
   }

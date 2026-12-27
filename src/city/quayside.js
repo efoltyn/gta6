@@ -461,7 +461,8 @@
     }
     const PER = 3, n = keep.length * PER + groyne.length;
     const geo = new THREE.IcosahedronGeometry(1, 0);
-    const im = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ color: 0xffffff }), n);
+    const rock = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    const im = new THREE.InstancedMesh(geo, CBZ.shoreTide ? CBZ.shoreTide(rock, { stone: 1 }) : rock, n);
     const o = new THREE.Object3D(), col = new THREE.Color();
     let k = 0;
     for (const p of keep) {
@@ -476,7 +477,8 @@
         o.scale.set(s * (0.9 + r2 * 0.5), s * (0.6 + r1 * 0.3), s * (0.9 + r3 * 0.4));
         o.updateMatrix();
         im.setMatrixAt(k, o.matrix);
-        const g = 0.36 + r2 * 0.16;
+        if (!j && CBZ.shoreStone) CBZ.shoreStone(o.position.x, o.position.z);
+        const g = 0.17 + r2 * 0.12;
         col.setRGB(g * 1.02, g * 0.98, g * 0.9);
         im.setColorAt(k, col);
         k++;
@@ -488,7 +490,8 @@
       o.scale.set(g[3] * 1.1, g[3] * 0.75, g[3]);
       o.updateMatrix();
       im.setMatrixAt(k, o.matrix);
-      const gg = 0.38 + g[5] * 0.15;
+      if (CBZ.shoreStone) CBZ.shoreStone(g[0], g[1]);
+      const gg = 0.17 + g[5] * 0.12;
       col.setRGB(gg * 1.02, gg * 0.97, gg * 0.88);
       im.setColorAt(k, col);
       k++;

@@ -207,21 +207,19 @@
   }
   /* HOW EACH IS HELD (entities/carry.js `fist`, `palm`): one thing and one hold, whoever looks at it.
      up: to the thumb, or off the palm; back: into the palm, or across it; thick: from its middle to the palm;
-     gap: how far a point of its own frame is off it. */
-  const box = (a, b, c) => (x, y, z) => { x = Math.abs(x) - a; y = Math.abs(y) - b; z = Math.abs(z) - c; return Math.hypot(Math.max(x, 0), Math.max(y, 0), Math.max(z, 0)) + Math.min(0, Math.max(x, y, z)); };
-  const drum = (r, h) => (x, y, z) => { const a = Math.hypot(x, z) - r, b = Math.abs(y) - h; return Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(0, Math.max(a, b)); };
+     feel: the boxes and rounds of it a hand feels. */
+  const O = [0, 0, 0], Y1 = [0, 1, 0];
   // (the firing device: its body, and the lever at this angle under the fingers)
-  const device = (t) => { const body = box(0.0225, 0.055, 0.016), arm = box(0.018, 0.05, 0.004), c = Math.cos(t), s = Math.sin(t); return (x, y, z) => { const v = y - 0.05, w = z + 0.02; return Math.min(body(x, y, z), arm(x, v * c + w * s + 0.05, -v * s + w * c + 0.004)); }; };
-  const reel = drum(0.027, 0.0275), tin = drum(0.031, 0.0605), disc = drum(0.0945, 0.018), O = [0, 0, 0], Y1 = [0, 1, 0];
+  const device = (t) => [{ box: [0.0225, 0.055, 0.016] }, { box: [0.018, 0.05, 0.004], at: [0, 0.05 - 0.05 * Math.cos(t) + 0.004 * Math.sin(t), -0.02 - 0.05 * Math.sin(t) - 0.004 * Math.cos(t)], tip: t }];
   const HOLD = {
-    grenade: { id: "m67", how: "fist", kg: 0.4, box: [0.064, 0.091, 0.064], mid: O, grip: O, up: Y1, back: [1, 0, 0], thick: 0.0335, gap: (x, y, z) => Math.hypot(x, y, z) - 0.032 },
-    smoke: { id: "can", how: "fist", kg: 0.6, box: [0.063, 0.15, 0.063], mid: O, grip: [0, 0.010, 0], up: Y1, back: [1, 0, 0], thick: 0.0325, gap: (x, y, z) => tin(x, y + 0.0055, z) },
-    detonator: { id: "det", how: "fist", kg: 0.3, box: [0.045, 0.13, 0.06], mid: O, grip: [0, -0.002, 0], up: Y1, back: [0, 0, 1], thick: 0.016, deep: 0.020, gap: device(0.30) },
-    squeezed: { id: "det1", how: "fist", grip: [0, -0.002, 0], up: Y1, back: [0, 0, 1], thick: 0.016, deep: 0.020, gap: device(0.02) },
-    bandage: { id: "roll", how: "fist", kg: 0.1, box: [0.055, 0.052, 0.052], mid: O, grip: O, up: [1, 0, 0], back: [0, 0, 1], thick: 0.027, gap: (x, y, z) => reel(y, x, z) },
+    grenade: { id: "m67", how: "fist", kg: 0.4, box: [0.064, 0.091, 0.064], mid: O, grip: O, up: Y1, back: [1, 0, 0], thick: 0.0325, feel: [{ ball: 0.032 }] },
+    smoke: { id: "can", how: "fist", kg: 0.6, box: [0.063, 0.15, 0.063], mid: O, grip: [0, 0.010, 0], up: Y1, back: [1, 0, 0], thick: 0.0315, feel: [{ r: 0.031, h: 0.0605, at: [0, -0.0055, 0] }] },
+    detonator: { id: "det", how: "fist", kg: 0.3, box: [0.045, 0.13, 0.06], mid: O, grip: [0, -0.002, 0], up: Y1, back: [0, 0, 1], thick: 0.016, feel: device(0.30) },
+    squeezed: { id: "det1", how: "fist", grip: [0, -0.002, 0], up: Y1, back: [0, 0, 1], thick: 0.016, feel: device(0.02) },
+    bandage: { id: "roll", how: "fist", kg: 0.1, box: [0.055, 0.052, 0.052], mid: O, grip: O, up: [1, 0, 0], back: [0, 0, 1], thick: 0.0265, feel: [{ r: 0.027, h: 0.0275, ax: 0 }] },
     // the bundle on the flat of the hand, its receiver up and out to the side; the disc on the hand by its rim
-    c4: { id: "m112", how: "palm", kg: 2.3, box: [0.279, 0.076, 0.102], mid: O, grip: [-0.012, 0, 0], up: Y1, back: [-1, 0, 0], thick: 0.0385, reach: 0.0515, gap: box(0.140, 0.0385, 0.0515) },
-    mine: { id: "disc", how: "palm", kg: 1.9, box: [0.19, 0.048, 0.19], mid: O, grip: O, up: Y1, back: [-1, 0, 0], thick: 0.0255, reach: 0.095, gap: (x, y, z) => disc(x, y + 0.007, z) },
+    c4: { id: "m112", how: "palm", kg: 2.3, box: [0.279, 0.076, 0.102], mid: O, grip: [-0.012, 0, 0], up: Y1, back: [-1, 0, 0], thick: 0.0385, reach: 0.0515, feel: [{ box: [0.140, 0.0385, 0.0515] }] },
+    mine: { id: "disc", how: "palm", kg: 1.9, box: [0.19, 0.048, 0.19], mid: O, grip: O, up: Y1, back: [-1, 0, 0], thick: 0.0255, reach: 0.095, feel: [{ r: 0.0945, h: 0.018, at: [0, -0.007, 0] }] },
   };
   function buildProp(kind) {
     let m = null;

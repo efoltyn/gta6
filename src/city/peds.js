@@ -103,8 +103,9 @@
     gridRoutedCalls: 0, listRoutedCalls: 0, linearFallbackCalls: 0,
     candidatesVisited: 0, linearVisited: 0,
   };
-  const _nbrD2 = new Float32Array(8);
-  const _nbrO = new Array(8).fill(null);   // nearest live on-foot bodies, for CBZ.moves avoidance
+  const NBR_CAP = 12;
+  const _nbrD2 = new Float32Array(NBR_CAP);
+  const _nbrO = new Array(NBR_CAP).fill(null);   // nearest live on-foot bodies, for CBZ.moves avoidance
   // Flat Int32Array spatial hash with touched-bucket clearing (replaces Map-based
   // makeGrid rebuild churn in rebuildPedGrid / _collect / gatherNbrs).
   const PG_TBL = 1 << 13, PG_MASK = PG_TBL - 1, PG_INV = 1 / CELL;
@@ -448,7 +449,8 @@
   // real SURNAMES pool; exported below as CBZ.cityMintName so births.js can
   // mint a gendered first name and then graft on a parent's surname (the
   // dynasty rule) instead of a fresh random one.
-  function name(r, gender) {
+  function name(r, gender, heritage, own) {
+    if (CBZ.townName) return CBZ.townName(r(), r(), gender === "f" || (gender !== "m" && ((_s >>> 9) & 1) === 1), heritage, own);
     const pool = gender === "f" ? FIRST_F : gender === "m" ? FIRST_M : FIRST;
     return CBZ.cityNamePair(pick(pool, r()), SURNAMES, (r() * SURNAMES.length) | 0);
   }
@@ -460,6 +462,7 @@
     "Carlos Costa", "Carlos Cruz", "Carlos Salas", "Omar Vega", "Omar Cruz", "Omar Reyes", "Eddie Diaz", "Eddie Reyes", "Eddie Cruz", "Nico Diaz", "Trey Boyd", "Malik Boyd", "Tyrone Boyd", "Darnell Boyd", "Cedric Boyd", "Jerome Boyd", "Marcus Boyd",
     "Marcus Gaines", "Andre Gaines", "Reggie Gaines", "Marcus Pruitt", "Rex Reyes", "Marco Reyes", "Sal Romano",
     "Victor Reyes", "Luis Reyes", "Oscar Reyes", "Frank Reyes", "Daniel Hale", "Victor Moreau", "Luis Serrano", "Carl Banks", "Carl Boyd", "Dion Banks", "Rico Reyes", "Marco Diaz", "Gabe Diaz", "Rosa Cruz", "Sam Webb", "Nina Vega", "Omar Costa",
+    "Delroy Morrison", "Colleen Haskell", "Rafael Rivera", "Orlando Torres", "Raul Castillo", "Ramon Castillo", "Wei Chen", "Jin Kim", "Long Nguyen", "Raj Patel", "Vikram Patel", "Vikram Singh", "Harpreet Singh", "Deepak Sharma", "Arjun Sharma", "Rohan Sharma",
     "Klaus Fischer", "Anil Kapoor", "Sanjay Kapoor", "Sanjay Gupta", "Ravi Patel", "Naomi Watanabe"]);
   CBZ.cityNamePair = function (first, list, i) {
     for (let k = 0; k < list.length && SOMEBODY.has(first + " " + list[i]); k++) i = (i + 1) % list.length;
@@ -1071,7 +1074,7 @@
       this._sweepGoal = this._sweepAt = this._thief = this._passed = this._part = this._farGunOf = this._farLong = this._handOver = this._holster =
       this.seekPlayer = this._benchLot = this._tellW = this._tellPose = this._tellKind = this._tellT = this.robbable = this._campFolk =
       this._aiding = this._occupyPass = this._iopts = this._local = this._cr = this._crT = this._tellOff = this._tellFace = this._foldUntil =
-      this._chinRoll = this._vfS = this._keepBusy = this._fell = this._missed = this._askT = this._vHurryMul = this._vHurryT = this._rkLoot =
+      this._aimT = this._roomHeld = this._hrX = this._hrZ = this._hrRan = this._chinRoll = this._vfS = this._keepBusy = this._fell = this._missed = this._askT = this._vHurryMul = this._vHurryT = this._rkLoot =
       this._njCarjack = this._baseSpeed0 = this._jackTryT = this._mugFleeT = this._burnBy = this._burnAt = this._guardHitAt = this._pHitT = this._vSayT = this._vP =
       this._seat = this._snitchTurn = this._vFaceAt = this._lawShotT = this._needsMedic = this._morgueInScene = this._emgClaimed = this._morgueKeep =
       this._called = this._morgueClaimed = this._turnRest = this.huntPlayer = this._interiorRobber = this._turning = this._orderWas =
@@ -1106,7 +1109,7 @@
       this._farDraw = this._compoundCrew = this._ccId = this._ccRole = this._ccHp = this._ccWalk = this._ccWork = this._ccTask = this._ccSlot =
       this._ccTake = this._ccPatrol = this._ccRaid = this._ccR = this._ccArc = this._sceneRole = this._sceneArmed0 = this._sceneWeapon0 =
       this._sceneWeaponSaved = this._sceneAggr0 = this._sceneRestore = this._stepBackAt = this._beltGun = this._downEl = this._tsg =
-      this._lateWrite = this._lateStamp = this._corpsePool = this._severedKeys = this._decapped = this._lostLimb = this._goreML = this._biteT =
+      this._lateWrite = this._lateStamp = this._corpsePool = this._severedKeys = this._decapped = this._goreML = this._biteT =
       this._chunkT = this._cbzKillCloud = this._vHelpT = this._vHelpSeen = this._flank = this._coverT = this._coverDir = this._doorGoal =
       this._doorCD = this._tacIdx = this._tacCoverCD = this._npcLifeDestroyed = this._aircraftCabin = this._aircraftCabinSpawned =
       this._aircraftSeat = undefined;
@@ -1166,9 +1169,14 @@
     // so changing a regional palette never reassigns a job or wardrobe.
     const specified = opts.skin ?? demo?.skin;
     const roll = specified == null ? r() : 0;
-    const castSkin = specified ?? pick(SKIN, roll);
+    const castSkin = specified ?? pick(SKIN, roll);       // (only the seed his clothes are dealt from)
     const profile = specified == null && (!opts.name || opts.vendor) && !opts.player && CBZ.frontier?.populationAt?.(x, z);
-    const skin = profile ? profile.skin(roll) : castSkin;
+    /* WHOSE CHILD HE IS (entities/heritage.js): his name's people if he came with
+       a name, else the town's or the region's share of them; and then skin, hair,
+       cut, beard, face and name are all of one person. No draw of its own. */
+    const told = opts.heritage || opts.savedFace?.heritage || CBZ.heritageOfName?.(opts.name) || null;
+    const from = specified != null ? null : told ? CBZ.heritageLook?.(told, roll, 0) : profile ? null : CBZ.townLook?.(roll, 0);
+    const skin = from ? from.skin : profile ? profile.skin(roll) : castSkin;
     const wealth = opts.wealth != null ? opts.wealth : richWealth(r);
     const econ = CBZ.cityEcon;
     // ~45% of plain civvies wear the tee SHORT-SLEEVED. A bare-skin WHOLE arm
@@ -1210,10 +1218,12 @@
        exact position `pick(HAIR, r())` used to sit in the literal below.
        Shifting it earlier would re-deal every later appearance roll. */
     const NATURAL_HAIR = [0, 1, 2, 4];      // dark brown, brown, black, auburn
+    let greyed = 0;                         // 1 grey, 2 white
     const hairFor = (roll) => {
-      if (!isChild && roll >= 0.88) return HAIR[roll < 0.955 ? 3 : 5];   // grey, then white
+      if (!isChild && roll >= 0.88) { greyed = roll < 0.955 ? 1 : 2; return her && CBZ.heritageGrey ? CBZ.heritageGrey(CBZ.heritageHair(her, (roll * 97) % 1), greyed) : HAIR[greyed === 1 ? 3 : 5]; }
       const t = isChild ? roll : roll / 0.88;
-      if (profile) return profile.hair(t);
+      if (profile && (!her || her === "white" || her === "easteuro")) return profile.hair(t);
+      if (her && CBZ.heritageHair) return CBZ.heritageHair(her, t);
       const h = HAIR[NATURAL_HAIR[Math.min(3, (t * 4) | 0)]];
       return CBZ.cityHairColorFor ? CBZ.cityHairColorFor(h, skin, (t * 4) % 1) : h;
     };
@@ -1226,30 +1236,19 @@
     // (somebody with a name has a face of his own, the same every time he is made: opts.rigSeed)
     const _rigSeed = DORM_ON ? (opts.rigSeed != null ? opts.rigSeed >>> 0 : (++_rigSeedN * 2654435761) >>> 0) : null;
     const _faceSeed = _rigSeed != null ? _rigSeed : opts.rigSeed != null ? opts.rigSeed >>> 0 : null;
+    // (his own number: his cut, his beard, which of his brothers he looks like, whether he is past forty)
+    const own = (Math.imul((skin ^ outfit) | 0, 40503) ^ Math.imul((roll * 65536) | 0, 2654435761) ^ (_faceSeed | 0) ^ Math.imul(String(opts.name || "").length + 1, 7919)) | 0;
+    const her = from ? from.heritage : CBZ.heritageLike ? CBZ.heritageLike(skin, null, own, told ? [told] : demo?.home) : null;
     const _look = {
       legs: pick(PANTS, r()), torso: outfit, collar: outfit, arms: outfit, skin, hair: hairFor(r()),
       shoes: r() < 0.3 ? 0xd8d8d8 : 0x2b2b2b, cap: capCol, capKind: capKind, shortSleeve: shortSleeve,
       build: gender === "f" ? "f" : "m", longHair,
+      heritage: her || undefined, face: (own >>> 8) % 61,
       // ONE FIELD is the whole child adoption. character.js reads it and builds
       // the body; null/absent = the adult rig, byte-identical to before.
       age: ageYears,
-      /* HAIR STYLE. At 30m the back-of-head hair MASS is the strongest and
-         cheapest sex cue there is — it reads from front, side AND behind,
-         unlike a hemline. city/outfits.js owns the casting table (it already
-         knows sex, band and job, and ties hair back for cooks, medics and
-         uniformed services); character.js owns the geometry and deliberately
-         holds no RNG. This is the seam between them.
-         It must be decided HERE, before the rig is built: a rig only grows the
-         hair shell at construction, exactly like its cap. The outfit pass
-         further down runs too late to change it.
-         Deterministic (seeded, no draw on `r`) and degrade-safe — no outfits.js
-         and makeCharacter falls back to the legacy longHair boolean. */
-      hairStyle: opts.hairStyle || (CBZ.cityHairStyleFor ? CBZ.cityHairStyleFor({
-        seed: (skin ^ outfit) | 0, sex: gender, band: (ageYears == null ? "adult" : null),
-        age: ageYears, job: opts.job, archetype: opts.archetype, cop: !!opts.cop, skin: skin,
-      }) : null),
     };
-    if (gender === "m" && !isChild && !opts.guard && opts.beard === undefined && CBZ.cityBeardFor) _look.beard = CBZ.cityBeardFor({ seed: (Math.imul(skin ^ outfit, 40503) ^ (_faceSeed | 0)) | 0, sex: gender, job: opts.job, cop: !!opts.cop, kind: opts.kind });
+    if (gender === "m" && !isChild && !opts.guard && opts.beard === undefined && CBZ.cityBeardFor) _look.beard = CBZ.cityBeardFor({ seed: own, heritage: her, sex: gender, job: opts.job, cop: !!opts.cop, kind: opts.kind });
     /* GREY HAIR IS OLD. One grown-up in eight got a grey or a white head on the
        body and the face of a thirty-year-old: nobody in the city was old, though
        the rig has an older body (torsoSpec `elder`) and the near face a skin for
@@ -1257,9 +1256,15 @@
        One build for them all: two shapes more in the whole city, not sixteen. */
     if (opts.physique) _look.physique = opts.physique; if (opts.stature) _look.stature = opts.stature;      // (who must be the one you saw from afar: streetlife.js makePooled)
     const elder = !opts.savedFace && ageYears == null && !opts._street && !opts.cop && !opts.guard && !opts.gang && !opts.faction && !opts.isBoss && !opts.swat && (opts.kind || "civilian") === "civilian" && !/soldier|marine|reserv|leave|guard|bouncer|danc|strip|escort|model|student|train|fight|box|paramedic|fire|swat|agent|pilot/i.test(opts.job || "") &&
-      (_look.hair === HAIR[3] ? 61 : _look.hair === HAIR[5] ? 68 : 0) || 0;
+      [0, 61, 68][greyed];
+    // (one grown man or woman in three is past forty, and shows it round the eyes)
+    const past40 = !elder && ageYears == null && !opts._street && !opts.savedFace && (own >>> 15) % 100 < 34 && !/danc|strip|escort|model|student|train|cheer/i.test(String(opts.job || "") + " " + (opts.archetype || ""));
+    // his cut: what his people, his years and his work wear (city/outfits.js; no draw on `r`)
+    _look.hairStyle = opts.hairStyle || (CBZ.cityHairStyleFor ? CBZ.cityHairStyleFor({ seed: own, sex: gender, band: ageYears == null ? "adult" : null, age: ageYears != null ? ageYears : elder || (past40 ? 45 : null),
+      job: opts.job, archetype: opts.archetype, cop: !!opts.cop, kind: opts.kind, skin: skin, heritage: her }) : null);
     if (opts.savedFace) Object.assign(_look, opts.savedFace);   // returning from custody, in new clothes
     if (elder) { _look.age = elder; _look.physique = "average"; }
+    else if (past40) _look.years = 1;
     // On phone, distant ambient civilians (> recWakeM from spawn eye) skip
     // building the full ~60 KB Three.js rig at boot; a bare holder Group stands
     // on p.pos and rigRebuild() constructs the identical seeded rig on wake.
@@ -1273,7 +1278,7 @@
     // rig was actually built from, so it can never drift out of sync with it.
     const _pf = ch && ch.profile;
     const legSpeedMul = (_pf ? Math.max(0.28, (_pf.legUp + _pf.legLo) / 0.95) : 1) * (elder ? 0.80 : 1);
-    const nm = opts.name || (demo && demo.name) || name(r, gender);
+    const nm = opts.name || (demo && demo.name) || name(r, gender, her, own);
     // Identity is read through the aim dossier / interaction UI. Never attach
     // a name, job, bounty or level board to a living person's skeleton.
     const tag = null;
@@ -3191,14 +3196,34 @@
     for (let i = 0; i < _eyes.length; i += 2) { const a = x - _eyes[i], b = z - _eyes[i + 1], d = a * a + b * b; if (d < m) m = d; }
     return m;
   }
+  /* HOW HE WALKS, AND HOW FAST WHEN NOTHING HURRIES HIM. baseSpeed (1.5 to 2.5 m/s) is what a body is good for: a flight, a
+     fight, a run to a policeman are multiples of it, and other files scale it. Strolled at, it had a whole town on the march.
+     A walk is the man's own (entities/gait.js walkStyle: his years, his weight, his shoes, his trade), near 1.3 m/s, a little
+     quicker for whoever is quick on his feet. */
+  const _wf = { age: 0, tough: 0, tired: 0, posh: 0, hurry: 0, soldier: 0, style: null, seed: 0 };
+  const TOUGH = { thug: 1, gangster: 1, mobster: 1, made: 1, security: 1, militant: 1 }, OFFICE = { professional: 1, exec: 1, official: 1, office: 1 }, TOIL = { worker: 1, laborer: 1 };
+  function strollOf(ped) {
+    const ch = ped.char, WS = CBZ.walkStyle, b = ped.baseSpeed || 1.5;
+    if (!WS || !ch || !ch.parts) return b;
+    if (ch._wsWho !== ped) {
+      const h = roleHash(ped, 0x3A1C), t = ped.archetype;
+      _wf.age = ped.ageYears || 0; _wf.seed = h * 1000;
+      _wf.soldier = ped.milRank || t === "military" || t === "soldier" ? 1 : 0;
+      _wf.tough = ped.gang || TOUGH[t] ? 0.4 + h * 0.6 : ped.aggr > 0.8 ? 0.6 : 0;
+      _wf.tired = ped.vagrant || t === "vagrant" || t === "tweaker" || ped.drugUser && h < 0.6 || TOIL[t] && h < 0.4 ? 0.8 : 0;
+      _wf.posh = ped.affluent ? 0.8 : OFFICE[t] ? 0.4 + h * 0.4 : 0; _wf.hurry = OFFICE[t] && h < 0.45 ? 1 : 0;
+      _wf.style = t === "tourist" ? "amble" : null;
+      WS.know(ch, _wf); ch._wsWho = ped;
+    }
+    return Math.min(b, WS.pace(ch) * (ped.child ? 1 : 0.55 + 0.225 * b));
+  }
+  CBZ.cityStroll = strollOf;
   // the pace a record walks at: only a body that was walking an errand
   const REC_WALK = { walk: 1, wander: 1 };
   function recPace(p) {
     if (!REC_WALK[p.state] || p.vendor || p.staffPost || p._occupySrc || p._occupyGarrison || p._post || p.guard) return 0;
     if (p.char && p.char.sitting) return 0;
-    let s = p.baseSpeed || 1.5;
-    if (p._role === "jogger") s *= 1.5;
-    return s;
+    return p._role === "jogger" ? (p.baseSpeed || 1.5) * 1.5 : strollOf(p);
   }
   function recFill(p, k, cls) {
     rX[k] = p.pos.x; rZ[k] = p.pos.z;
@@ -3603,7 +3628,7 @@
   function* aheadSteps(p, D) {
     try {
       let nc = null, on = false;
-      for (let n = 0; n < 24 && CBZ.characterTry; n++) { const q = seededRig(p._rigSeed, D.look, true); if (p._rigRel !== D) return; if (typeof q !== "function") { nc = q; break; } yield; q(); yield; }
+      for (let n = 0; n < 160 && CBZ.characterTry; n++) { const q = seededRig(p._rigSeed, D.look, true); if (p._rigRel !== D) return; if (typeof q !== "function") { nc = q; break; } yield; q(); yield; }
       if (!nc) nc = seededRig(p._rigSeed, D.look);
       yield;
       if (D.fresh && D.fit && D.fit.colors && CBZ.cityDressSteps) { const it = CBZ.cityDressSteps(nc, D.fit.colors, D.fit); while (!it.next().done) { if (p._rigRel !== D) return; yield; } on = true; }
@@ -4561,26 +4586,14 @@
     // whoever is driving has him dead beside him (a crash and a blast have their own answer)
     if (seatedCorpse && ped._occCar && CBZ.carDriverShock && !/crash|explo/.test(String(cause || ""))) CBZ.carDriverShock(ped._occCar, ped, imp && imp.fromX != null ? { x: imp.fromX, z: imp.fromZ } : null);
     let ragged = false;
-    /* WHO GETS THE LIMP VERLET BODY: only what really throws a body, a blast
-       or a car (city/ragdoll.js flops it through the air and down stairs).
-       A man who is SHOT, stabbed or beaten collapses (systems/bodyfall.js
-       via the knockdown below): the legs give first and he goes down along
-       the round and his own run, no spin. The verlet body used to take every
-       near kill, and a limp stick figure hit by a pistol is a plank levered
-       over its planted feet. */
-    const launches = cause === "explosion" || cause === "run over" || cause === "killed in the crash" ||
-      !!(imp && imp.wkey === "shotgun" && (imp.dist || 99) < 7);   // a point-blank 12-gauge really does throw a man
+    /* THROWN, only by what really throws a body: a blast or a car. Whoever is shot, stabbed or beaten goes down
+       where he stood (the knockdown below, systems/bodyfall.js dies). */
+    const launches = cause === "explosion" || cause === "run over" || cause === "killed in the crash";
     if (launches && CBZ.cityRagdoll && ped.char && ped.char.parts && !ped.inCar && !seatedCorpse) {
       let mag;
       const f0 = (imp && imp.force) || 0;
       if (cause === "explosion") mag = 20 + Math.min(14, (f0 || 10) * 0.8);
-      else if (cause === "run over" || cause === "killed in the crash") mag = Math.min(22, (f0 || 8) * 1.1);
-      else if (cause === "headshot" || cause === "shot" || cause === "shot by police") {
-        mag = 6 * ((imp && imp.cal) || 1);
-        if (imp && imp.wkey === "shotgun" && (imp.dist || 99) < 10) mag = 16;   // point-blank 12-gauge HURLS
-      } else if (cause === "stabbed" || cause === "beaten" || cause === "executed" || cause === "finished off") mag = 5 + (f0 || 6) * 0.25;
-      else if (cause === "bled out") mag = 2.5;
-      else mag = f0 || 6;
+      else mag = Math.min(22, (f0 || 8) * 1.1);
       if (imp && imp.dir) {
         _ragD.x = imp.dir.x || 0; _ragD.y = imp.dir.y || 0; _ragD.z = imp.dir.z || 0;
         const rl = Math.hypot(_ragD.x, _ragD.y, _ragD.z) || 1;
@@ -4999,11 +5012,12 @@
     const lethal = (tgt.hp || 0) - dmg <= 0;
     tgt.hp = V ? Math.max(1, tgt.hp - dmg) : tgt.hp - dmg;
     // the body CARRIES a ROUND (wounds.js): entry wound + blood soak. A punch
-    // leaves no decal (wounds.js stamps nothing for blunt).
+    // leaves no decal (wounds.js stamps nothing for blunt); a blade's cut is
+    // made where it went in, by the blow itself (systems/verbs_strike.js).
     if (!melee || blade) {
       if (blade && res && res.point) { _hurtWP.x = res.point.x; _hurtWP.y = res.point.y; _hurtWP.z = res.point.z; }
       else { _hurtWP.x = tgt.pos.x; _hurtWP.y = (tgt.pos.y || 0) + 1.05 + rng() * 0.55; _hurtWP.z = tgt.pos.z; }
-      if (CBZ.bodyWound) { _hurtWO.fromX = fx; _hurtWO.fromZ = fz; _hurtWO.melee = blade ? "blade" : undefined; CBZ.bodyWound(tgt, _hurtWP, _hurtWO); }
+      if (CBZ.bodyWound && !(blade && res)) { _hurtWO.fromX = fx; _hurtWO.fromZ = fz; _hurtWO.melee = blade ? "blade" : undefined; CBZ.bodyWound(tgt, _hurtWP, _hurtWO); }
     }
     let out = null;
     if (V) {
@@ -5321,7 +5335,7 @@
       }
       // a clear line through walls, and one of his own standing in it: not now
       const mate = mateInLane(att, tgt, dh);
-      if (mate) { att._laneT = 0.55; att._laneS = -mate; att.attackCD = 0.16 + rng() * 0.12; return; }
+      if (mate) { att._laneT = 0.55; att._laneS = -mate; att._muzzleDown = CBZ.now + 420; att.attackCD = 0.16 + rng() * 0.12; return; }
       // clear line — take the real shot (cadence + damage from the gun's profile).
       const prof = NPC_GUN[att.weapon] || NPC_GUN_DEF;
       const baseDmg = prof.dmg + rng() * prof.dspr;
@@ -5373,7 +5387,7 @@
       // LOS); a blocked shot never fires, so there's no phantom crossfire behind cover.
       if (!held) crossfire(att, tgt, !hit);
       if (att.ammo <= 0) { att.armed = false; att.weapon = null; if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(att); }
-    } else if (dh < 3.0) {
+    } else if (dh < (att._vfS && att._vfS.inRing ? 5.2 : 3.0)) {      // (in a crowd round one man he may be standing off: systems/melee.js R_HANG)
       // If the player holds a hostage at gunpoint, unarmed brawlers hold back
       if (tgt.isPlayer && (g.cityHostage || (CBZ.cityHasGun && CBZ.cityHasGun())) && CBZ.cityHostageDeters && CBZ.cityHostageDeters(att, tgt)) {
         att.attackCD = 0.5;
@@ -7706,24 +7720,33 @@
   }
 
   // NEIGHBOUR GATHER for CBZ.moves' predictive avoidance (alloc-free): the
-  // nearest NBR_CAP live, on-foot bodies around `ped` from the per-frame ped
-  // grid (3x3 cells), nearest first, into the shared _nbrO array. The motor
-  // reads each one's pos and its own motor velocity (`_mv`), so two walkers
-  // see where the other is GOING, not only where he is. A calm walker also
-  // counts the player as a body to pass (he has no motor: a standing man).
+  // nearest NBR_CAP live, on-foot bodies, 3.5 m all round `ped` and 7 m the way
+  // he is walking (people see each other that far off, and step aside early and
+  // little), from the per-frame ped grid, nearest first, into the shared _nbrO
+  // array. The motor reads each one's pos and its own motor velocity (`_mv`), so
+  // two walkers see where the other is GOING, not only where he is. A calm
+  // walker also counts the player as a body to pass.
   // The shared array is safe: move() consumes it inside the same call.
-  const NBR_CAP = 8, NBR_R2 = 3.5 * 3.5;
+  const NBR_R2 = 3.5 * 3.5, NBR_SEE = 7, NBR_WIDE = 2.4;
   const _nbrRows = [];
+  let _nbHX = 0, _nbHZ = 0;
+  function inSight(ox, oz, od2) {
+    if (od2 <= NBR_R2) return true;
+    return od2 < NBR_SEE * NBR_SEE && ox * _nbHX + oz * _nbHZ > 0 && Math.abs(ox * _nbHZ - oz * _nbHX) < NBR_WIDE;
+  }
   // the same for whoever walks by a mover of his own (an officer, a medic): cityNbrs(who, countYou, theOneHeIsGoingTo) -> how many, in cityNbrs.list
   CBZ.cityNbrs = function (a, withPlayer, skip) { return gatherNbrs(a, withPlayer, skip); };
   CBZ.cityNbrs.list = _nbrO;
   function gatherNbrs(ped, withPlayer, skip) {
     let n = 0; const mates = ped.moveOrder && ped.moveOrder._street ? ped.cliqueId : null;
+    { const mv = ped._mv, v = mv ? Math.hypot(mv.vx, mv.vz) : 0; if (v > 0.3) { _nbHX = mv.vx / v; _nbHZ = mv.vz / v; } else _nbHX = _nbHZ = 0; }
     if (_pedGrid) {
-      const gx = Math.floor(ped.pos.x * PG_INV) | 0, gz = Math.floor(ped.pos.z * PG_INV) | 0;
+      const px = ped.pos.x, pz = ped.pos.z, ex = _nbHX * NBR_SEE, ez = _nbHZ * NBR_SEE;
+      const gx0 = Math.floor((px + Math.min(-3.5, ex)) * PG_INV) | 0, gx1 = Math.floor((px + Math.max(3.5, ex)) * PG_INV) | 0;
+      const gz0 = Math.floor((pz + Math.min(-3.5, ez)) * PG_INV) | 0, gz1 = Math.floor((pz + Math.max(3.5, ez)) * PG_INV) | 0;
       let qid = (_pgQid = (_pgQid + 1) | 0);
       if (qid === 0) { _pgBStamp.fill(0); qid = _pgQid = 1; }
-      for (let cx = gx - 1; cx <= gx + 1; cx++) for (let cz = gz - 1; cz <= gz + 1; cz++) {
+      for (let cx = gx0; cx <= gx1; cx++) for (let cz = gz0; cz <= gz1; cz++) {
         const k = ((Math.imul(cx, 73856093) ^ Math.imul(cz, 19349663)) >>> 0) & PG_MASK;
         if (_pgBStamp[k] === qid) continue;
         _pgBStamp[k] = qid;
@@ -7734,8 +7757,9 @@
           // (the man he is going FOR is a goal, not an obstacle to pass)
           if (o === ped || o === ped.rage || o === skip || o.dead || o.inCar || o._parked || o.enterT > 0) continue;
           const ox = o.pos.x - ped.pos.x, oz = o.pos.z - ped.pos.z, od2 = ox * ox + oz * oz;
+          if (ped._kinUnit && o._kinUnit === ped._kinUnit && od2 > 0.25) continue;      // (whoever walks at his side: city/kinship.js)
           if (mates && od2 > 0.3 && o.cliqueId === mates && o.moveOrder && o.moveOrder._street) continue;      // (his own group: each has his place in it, streetlife.js; only out of each other's shoulders)
-          if (od2 > NBR_R2 || od2 < 0.0004) continue;
+          if (od2 < 0.0004 || !inSight(ox, oz, od2)) continue;
           // keep the closest N (bounded insertion, no allocation, spawn order irrelevant)
           let at;
           if (n < NBR_CAP) { at = n; n++; }
@@ -7750,16 +7774,16 @@
     }
     // (officers are on a list of their own: they and the town walked through each other)
     { const L = CBZ.cityCops; if (L) for (let i = 0; i < L.length && n < NBR_CAP; i++) { const o = L[i]; if (o === ped || o === skip || o === ped.rage || !o.pos || o.dead || o.inCar || o.enterT > 0) continue;
-      const ox = o.pos.x - ped.pos.x, oz = o.pos.z - ped.pos.z, od2 = ox * ox + oz * oz; if (od2 < NBR_R2 && od2 > 0.0004) { _nbrO[n] = o; _nbrD2[n] = od2; n++; } } }
+      const ox = o.pos.x - ped.pos.x, oz = o.pos.z - ped.pos.z, od2 = ox * ox + oz * oz; if (od2 > 0.0004 && inSight(ox, oz, od2)) { _nbrO[n] = o; _nbrD2[n] = od2; n++; } } }
     // (and whoever of the crowd is drawn by the card: people he walks past, not through)
     if (withPlayer && !mates && !(ped._heldT < 0) && n < NBR_CAP && CBZ.crowds && CBZ.crowds.near) {
-      const L = CBZ.crowds.near(ped.pos.x, ped.pos.z, 2.4, _nbrRows);
+      const L = CBZ.crowds.near(ped.pos.x + _nbHX * 1.8, ped.pos.z + _nbHZ * 1.8, 3.4, _nbrRows);
       for (let i = 0; i < L.length && n < NBR_CAP; i++) { _nbrO[n] = L[i]; _nbrD2[n] = 1; n++; }
     }
     const P = withPlayer && CBZ.player;   // (callers pass it only for calm strollers)
     if (P && !P.dead && !P.driving && P.pos && n < NBR_CAP) {
       const ox = P.pos.x - ped.pos.x, oz = P.pos.z - ped.pos.z;
-      if (ox * ox + oz * oz < NBR_R2) { _nbrO[n] = P; _nbrD2[n] = ox * ox + oz * oz; n++; }
+      if (inSight(ox, oz, ox * ox + oz * oz)) { _nbrO[n] = P; _nbrD2[n] = ox * ox + oz * oz; n++; }
     }
     return n;
   }
@@ -8241,6 +8265,8 @@
         CBZ.cityScare(ped, CBZ.city && CBZ.city.playerActor ? CBZ.city.playerActor : P, { seat: true });
       } else {
         // meek/scared: throw hands up + freeze. markGunpoint owns the full state.
+        // Each at his own moment: a start, a look at it, and then the hands.
+        if (!ped.surrender && (ped._aimT = (ped._aimT || 0) + dt) < 0.10 + 0.55 * roleHash(ped, 0xA19)) { ped.poseCower = Math.max(ped.poseCower || 0, 0.25); ped.pause = Math.max(ped.pause || 0, 0.3); ped.speed = 0; return; }
         markGunpoint(ped, 0.4);
       }
     } else if (ped._covered) {
@@ -8299,7 +8325,7 @@
   // window), letting it return to whatever it was doing.
   function _relaxGunpoint(ped, dt) {
     if ((ped._coverGrace -= dt) > 0) return;
-    ped._covered = false; ped._coverGrace = 0;
+    ped._covered = false; ped._coverGrace = 0; ped._aimT = 0;
     ped.poseAimBack = false;
     // RELEASE: fully tear down the surrender state, NOT gated on surrenderT.
     // markGunpoint re-arms surrenderT every aimed frame, so a ped actually held
@@ -8313,7 +8339,12 @@
       ped.surrender = false;
       ped.surrenderT = 0;
       if (ped.char) { ped.char.handsUp = false; ped.char.surrender = false; }
-      if (ped.state === "surrender") ped.state = "walk";
+      if (ped.state === "surrender") {
+        ped.state = "walk";
+        // (he had a gun on him a second ago: he does not stroll on, he gets away from it)
+        const P = CBZ.player;
+        if (!ped.staffPost && !ped.vendor && P && P.pos) { vAway(ped, P.pos.x, P.pos.z, 16, 3); vHurry(ped, 1.6, 5); }
+      }
     }
   }
   // Drop every held pose. This is the branch the sweep takes whenever you are
@@ -8661,7 +8692,7 @@
     // case). This is what eases the arms back down when you look away / walk off.
     if (surrendering) ped.poseHandsUp = true;
     else if (ped.poseHandsUp && !ped._covered) ped.poseHandsUp = false;
-    let spd = ped.baseSpeed;
+    let spd = st === "walk" || st === "wander" ? strollOf(ped) : ped.baseSpeed;
     if (st === "flee") spd = ped.baseSpeed * 2.2;
     else if (ped.reportState === "run") spd = ped.baseSpeed * 2.0;   // sprint to the cop to snitch
     else if (st === "fight" || st === "confront") spd = ped.baseSpeed * 1.7;
@@ -8670,7 +8701,7 @@
     if (ped.drugUser && ped.erratic > 0 && spd > 0) spd *= 1 + ped.erratic * 0.16;
     // a jogger keeps a brisk clip on its normal walk (derived from the role, so it
     // costs nothing to clean up — never persisted onto baseSpeed).
-    if (spd > 0 && (st === "walk" || st === "wander") && ped._role === "jogger") spd *= 1.5;
+    if (spd > 0 && (st === "walk" || st === "wander") && ped._role === "jogger") spd = ped.baseSpeed * 1.5;
     // a shot leg, blood gone, still groggy from a knockout (systems/vitals.js)
     if (spd > 0 && ped._vt && CBZ.vitals) spd *= CBZ.vitals.speedMul(ped);
     if (spd > 0 && CBZ.smokeLungs && CBZ.smokeLungs.n > 0) spd *= CBZ.smokeLungs.slow(ped);      // blind and coughing (systems/smokelungs.js)
@@ -8685,7 +8716,7 @@
     // of leaves at a brisker walk or a hurry, not a sprint, for a few seconds
     if (ped._vHurryT > 0) {
       ped._vHurryT -= dt;
-      if (spd > 0 && (st === "walk" || st === "wander")) spd = ped.baseSpeed * (ped._vHurryMul || 1.3);
+      if (spd > 0 && (st === "walk" || st === "wander")) spd *= 1.12 * (ped._vHurryMul || 1.3);
     }
 
     // ---- engagement ---------------------------------------------------------
@@ -8741,12 +8772,12 @@
       // a fistfighter engages at the melee beat's own reach (the FSM needs to be
       // ticking while it circles at the edge of it); npcAttack still gates the
       // blow itself on 2.4 exactly as before.
-      const want = gunner ? prf.hi + 0.4 : (ped.armed && !(CBZ.weaponById && (CBZ.weaponById(ped.weapon) || {}).melee) ? 9 : (ped._iqM ? 2.85 : 2.1));
+      const want = gunner ? prf.hi + 0.4 : (ped.armed && !(CBZ.weaponById && (CBZ.weaponById(ped.weapon) || {}).melee) ? 9 : (ped._iqM ? (ped._vfS && ped._vfS.inRing ? 4.7 : 2.85) : 2.1));
       const mayFire = !gunner || slot === "fire" || slot === "peek";
       if (d <= want + 0.4 && mayFire) {
         npcAttack(ped, ped.rage, dt);
         const goalD = Math.hypot(ped.target.x - ped.pos.x, ped.target.z - ped.pos.z);
-        if (goalD < (gunner ? 0.9 : 0.25) || (!prf && !ped._iqM)) spd = 0;
+        if (goalD < (gunner ? (IQ && IQ.arrive ? IQ.arrive(ped) : 0.9) : 0.25) || (!prf && !ped._iqM)) spd = 0;
       }
       // STOP TO SHOOT (systems/combat_iq.js 3b/3c). A gunner PLANTED on the
       // position it picked — or mid-burst anywhere — stands still and keeps
@@ -8991,7 +9022,7 @@
     const Mv = CBZ.moves;
     const m = Mv.motor(ped);
     const _px0 = ped.pos.x, _pz0 = ped.pos.z;
-    const limpMul = (ped.char && ped.char.limpSpeedMul != null ? ped.char.limpSpeedMul : 1) * (ped.char && ped.char._load ? ped.char._load.slow : 1);
+    const limpMul = (ped.char && ped.char.limpSpeedMul != null ? ped.char.limpSpeedMul : 1) * (ped.char && ped.char.loadKg > 2 && CBZ.gait ? CBZ.gait.loadMul(ped.char) : 1);
     const cmdSpd = spd > 0 ? spd * limpMul : 0;
     const routed = !order && !along && !!(CBZ.pedNav && CBZ.pedNav.owns(ped));
     // a WAYPOINT is passed at speed; only a real destination is braked into

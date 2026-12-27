@@ -20,18 +20,19 @@
               pull       on its wheels behind him
               cup tray clip card show present horn rod phone   in front of him
               hand       fixed in the fist, the arm his own
-              fist palm  what has a shape of its own (hold.gap): upright in one fist, or lying on one palm
+              fist palm  what has a shape of its own (hold.feel): upright in one fist, or lying on one palm
      o.side   "l" | "r" (else the hand that is free, the left first)
-     o.hold   numbers over the thing's own
+     o.hold   numbers over the thing's own; o.scale how large it is drawn (else obj.userData.size: one number or three)
      o.now    no easing into it; o.keep: never let go of by himself
      o.onDrop(obj, v)   he has let go of it; return true to have seen to it
+     o.wear(how)        called as it goes on him that way: a thing that has another shape there takes it
    CBZ.carry.drop(ch, obj | "l" | "r" | "all", o) -> the thing, off his body, where it was
    CBZ.carry.spill(ch, v)     whatever he carries falls (a blow, a fall, a death)
    CBZ.carry.of(ch, side)     what is in that hand   .has(ch, obj)
    CBZ.carry.busy(ch, side)   that arm is taken
    CBZ.carry.as(ch, obj, how, o)   the same thing held another way (a case held out, a phone to the ear)
    CBZ.carry.open(ch, obj, k)      its lid (userData.lid / hinge), 0 .. 1
-   CBZ.carry.slow(ch)         what the weight leaves of his speed
+   CBZ.carry.hands(ch)        which hands are taken: 0, 1 the left, -1 the right, 2 both
    CBZ.carry.put(obj, root, x, y, z, yaw)   it stands there, on nobody   .who(obj)  who has it
    CBZ.carry.player(obj, o)   every tick: the player has this with him (in his hand while it is free)
    CBZ.carry.model(kind, o)   the thing itself, one mesh (city/itemassets.js)
@@ -269,107 +270,56 @@
   function eyes(B) { const N = B.ch.neck, R = B.ch.faceRest || {}, P = N.position, S = N.scale; return [0, (P.y + (R.eyeY || 0.30) * S.y) * B.k, (P.z + (R.eyeZ || 0.21) * S.z) * B.k]; }
   // a flat thing standing at c with its face to his eyes (they are `nod` lower by then), leaning over by `roll`
   function facing(B, c, roll, nod) { const E = eyes(B), z = new V3(E[0] * 0.5 - c[0] * 0.5, E[1] - nod - c[1], E[2] + nod * 0.5 - c[2]).normalize(), x = new V3().crossVectors(Y, z).normalize(); return new QT().setFromRotationMatrix(_m.makeBasis(x, new V3().crossVectors(z, x), z)).multiply(turn(AXES[2], -roll)); }
-  // the hand that goes with a flat thing lying so: which of its two ends is in it, and how it lies there
-  function inPalm(B, h, s, lies, c, q, e, o) {
-    const b = h.box, end = lies === "end", G = flatGrip(B.hand, end ? b[1] : b[0], end ? b[0] : b[1], b[2], lies), P = seatOf(G, s, end), hq = q.clone().multiply(_q3.copy(P.q).invert());
-    if (!o.seat) o.seat = P; if (!o.c) { o.c = c; o.q = q; }
-    return one(s, { p: c, n: new V3(0, 1, 0).applyQuaternion(hq).toArray(), f: new V3(0, 0, -1).applyQuaternion(hq).toArray(), c: G.c, pose: G.pose, e, give: 0.85 }, o);
+  /* ANYTHING IN ONE HAND. Where it lies there is said here, in the right hand's own metres: its point o at c, turned by q
+     in the real one. How the hand closes on it there is the hands' own business (systems/fphands.js grasp).
+     feel: what of it a hand feels, in its own frame: { box: half sizes }, { r, h, ax: round about that axis } or { ball },
+     `at` there, tipped ahead by `tip`; the first is the part he has hold of. */
+  const CLASPS = Object.create(null), FLIP = new M4().makeScale(-1, 1, 1), NIL = new V3(), ORIGIN = [0, 0, 0], PALM_AT = [0, -14, -60];
+  function clasp(key, S, s, feel, o, c, q, thumb) {
+    const was = CLASPS[key]; if (was) return was; const F = CBZ.fpHands, k = s > 0 ? -1 : 1, z = 1 / S;
+    const M = new M4().compose(new V3(c[0] * k, c[1], c[2]), q, new V3(z, z, z)).multiply(new M4().makeTranslation(-o[0], -o[1], -o[2])); if (k < 0) M.premultiply(FLIP);
+    const own = feel.map((f) => { const m = new M4().makeTranslation(...(f.at || ORIGIN)); if (f.tip) m.multiply(new M4().makeRotationX(f.tip)); return m.premultiply(M); }), half = (f) => f.box || [0, 1, 2].map((i) => f.ball || (i === (f.ax == null ? 1 : f.ax) ? f.h : f.r)), lies = thumb !== "wrap";
+    const solids = feel[0].ball ? null : feel.map((f, i) => Object.assign({ k: z, inv: own[i].clone().invert().elements, c: NIL }, f.box ? { kind: 0, hx: f.box[0], hy: f.box[1], hz: f.box[2] } : { kind: 1, ax: f.ax == null ? 1 : f.ax, hy: f.h, r: f.r }));
+    // (the part he has hold of, as a bar across his fingers)
+    const ax = [0, 1, 2].map((i) => new V3().setFromMatrixColumn(own[0], i).normalize()), i0 = [0, 1, 2].sort((i, j) => Math.abs(ax[j].x) - Math.abs(ax[i].x))[0], i1 = (i0 + 1) % 3, i2 = (i0 + 2) % 3, H = half(feel[0]), hw = H[i1] * z, hh = H[i2] * z, at = new V3().setFromMatrixPosition(own[0]), to = new V3(PALM_AT[0], PALM_AT[1] - (lies ? 0 : 4), PALM_AT[2]).multiplyScalar(0.001);
+    const G = F.grasp({ side: 1, k: 1, name: key, thumb, solids, flat: lies, prism: { o: at, axis: ax[i0], u: ax[i1], hw, hh, rc: feel[0].ball || (feel[0].r && i0 === (feel[0].ax == null ? 1 : feel[0].ax)) ? hw : 0.002, hl: H[i0] * z }, n: Y, heading: new V3(0, 0, -1), at, pins: [[PALM_AT, to, Y, 1], [PALM_AT, to, X, 1], [PALM_AT, to, new V3(0, 0, 1), 1]] });
+    const cc = [c[0] - G.p.x, c[1] - G.p.y, c[2] - G.p.z], p = new V3(cc[0] * k, cc[1], cc[2]).multiplyScalar(S);
+    return (CLASPS[key] = { c: cc, pose: F.registerPose(G.pose), q, seat: { p: p.clone().sub(_a.fromArray(o).applyQuaternion(q)), q }, how: G });
   }
-  /* A FLAT THING IN ONE HAND. It lies across the palm, turned to the thumb; each finger closes over its far edge
-     until its pad is there, the thumb over the near one on to its face, or along that edge. In the right hand's
-     own metres: w from the thumb's edge to the far one, l along it, d thick. LIES: how far it is turned and tipped,
-     a point of its near edge under the hand, how far that is above its foot (found once, by search) for a small
-     hand (0.827) and a large one (0.973). */
+  /* A FLAT THING across the palm: how far it is turned to the thumb and tipped, a point of its near edge under the hand,
+     how far that is above its foot; for a small hand (0.827) and a large one (0.973). The thumb goes over that edge on to
+     its face, or along it. */
   const LIES = {
     face: [[0.939, 0.053, -0.0286, -0.0243, -0.0314, 0.0300], [0.791, 0.057, -0.0363, -0.0255, -0.0436, 0.0302]],
     ear: [[0.140, 0.200, -0.0457, -0.0140, -0.0877, 0.0244], [0.240, 0.089, -0.0324, -0.0154, -0.0778, 0.0239]],
     rim: [[0.818, 0.001, -0.0567, -0.0277, -0.0447, 0.0342], [0.839, 0.078, -0.0302, -0.0233, -0.0413, 0.0150]],
     end: [[0.623, 0.412, -0.0271, -0.0131, -0.0981, 0.0105], [0.556, 0.282, -0.0314, -0.0156, -0.1109, 0.0189]],
   };
-  const GRIPS = Object.create(null);
+  function flatGrip(S, s, b, lies) {
+    const end = lies === "end", key = lies + (s > 0 ? "l" : "r") + [S, b[0], b[1], b[2]].map((v) => ":" + Math.round(v * 1000)).join(""), was = CLASPS[key]; if (was) return was;
+    const k = s > 0 ? -1 : 1, L = LIES[lies], u = cl((S - 0.827) / 0.146, -0.2, 1.3), p = L[0].map((v, i) => lerp(v, L[1][i], u)), w = (end ? b[1] : b[0]) / S, l = (end ? b[0] : b[1]) / S, d = b[2] / S;
+    // t up it from its foot, m across it to the far edge, n out of its back
+    const sa = Math.sin(p[0]), ca = Math.cos(p[0]), sb = Math.sin(p[1]), cb = Math.cos(p[1]), t = [-sa, 0, -ca], m = [ca * cb, -sb, -sa * cb], n = [ca * sb, cb, -sa * sb], v = (a, z) => new V3(a[0] * k * z, a[1] * z, a[2] * z);
+    const c = [0, 1, 2].map((i) => p[2 + i] + m[i] * w / 2 + t[i] * (l / 2 - p[5]) - n[i] * d / 2), q = new QT().setFromRotationMatrix(_m.makeBasis(v(m, -k), v(t, 1), v(n, -1))); if (end) q.multiply(turn(AXES[2], Math.PI / 2));
+    return clasp(key, S, s, [{ box: [b[0] / 2, b[1] / 2, b[2] / 2] }], ORIGIN, c, q, lies === "rim" || lies === "ear" ? "rim" : "face");
+  }
   // the frame with a's direction along `up` and b's along `side`; and the turn that lays a thing's own `up` and `back` on two such
   const axes = (up, side) => { const u = _a.copy(up).normalize(), v = _b.copy(side).addScaledVector(u, -u.dot(side)).normalize(); return new QT().setFromRotationMatrix(_m.makeBasis(u, v, _c.crossVectors(u, v))); };
   const layTo = (h, up, side) => { const q = axes(_n.fromArray(h.up), _f.fromArray(h.back)).invert(); return axes(up, side).multiply(q); };
   // up, its back to the palm of the hand beside it (fist), or its long side across him (palm): tipped ahead by tip, turned in to him by yaw
   function stood(h, s, tip, yaw) { const q = _q3.setFromAxisAngle(Y, -s * yaw).multiply(_q2.setFromAxisAngle(X, tip)).clone(); return layTo(h, new V3(0, 1, 0).applyQuaternion(q), new V3(h.how === "palm" ? -s : s, 0, 0).applyQuaternion(q)); }
-  /* A THING OF ANY SHAPE IN ONE HAND. h.gap(x, y, z): how far that point of it is off its surface (metres, in its own
-     frame); h.up: to the thumb (fist), or away from the palm (palm); h.back: into the palm, or across it to the little
-     finger; h.thick: from h.grip to the side the palm is on; h.deep (fist): how much nearer the wrist than usual; h.reach
-     (palm): from h.grip to the edge at the heel of the hand. Each finger closes until it lies on it, the thumb comes round the other way. In the right hand's own metres. */
+  /* A THING WITH A SHAPE (h.feel). h.up: to the thumb (fist), or away from the palm (palm); h.back: into the palm, or across
+     it to the little finger; h.thick: from h.grip to the side the palm is on; h.reach (palm): from h.grip to the edge at
+     the heel of the hand. */
   function shapeGrip(S, h, s) {
-    const key = "x" + h.id + ":" + Math.round(S * 1000) + s, was = GRIPS[key]; if (was) return was;
-    const F = CBZ.fpHands, TH = F.THUMB, k = s > 0 ? -1 : 1, flat = h.how === "palm", o = h.grip || h.mid;
-    const q = layTo(h, flat ? new V3(0, -1, 0) : new V3(-k, 0, 0), flat ? new V3(k, 0, 0) : new V3(0, 1, 0)), qi = q.clone().invert();
-    const c = flat ? [h.slide || 0, -(0.0145 + h.thick / S), -(0.036 + h.reach / S)] : [-0.005, -(0.0145 + h.thick / S), -0.083 + 0.10 * Math.max(0, h.thick / S - 0.030) + (h.deep || 0)];
-    const gap = (x, y, z) => { _w.set((x - c[0]) * k, y - c[1], z - c[2]).multiplyScalar(S).applyQuaternion(qi); return h.gap(_w.x + o[0], _w.y + o[1], _w.z + o[2]) / S; };
-    const clear = (a, b, ra, rb) => { let g = 1; for (let i = 0; i <= 5; i++) { const t = i / 5; g = Math.min(g, gap(lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)) - lerp(ra, rb, t)); } return g; };
-    const fingers = F.FINGERS.map((f) => {
-      const r = [f.r * 1.04, f.r * 0.95, f.r * 0.86, f.r * 0.78]; let best = null;
-      const look = (a0, a1, sp) => {
-        const P = F.math.fingerChain(f, [a0, a1, Math.min(1.2, a1 * 0.62)], sp), g = Math.min(clear(P[0], P[1], r[0], r[1]), clear(P[1], P[2], r[1], r[2]), clear(P[2], P[3], r[2], r[3]));
-        const cost = 5 * Math.max(0, -g - 0.0008) + Math.abs(gap(P[3][0], P[3][1], P[3][2]) - r[3]) + 0.5 * Math.abs(gap(P[2][0], P[2][1], P[2][2]) - r[2]) + 0.0015 * Math.abs(a0 - a1 * 0.8) + 0.004 * Math.abs(sp - f.splay * 0.5) + 0.004 * Math.max(0, -a0);
-        if (!best || cost < best.cost) best = { cost, a0, a1, sp, P };
-      };
-      for (let a0 = -0.2; a0 <= 1.5; a0 += 0.10) for (let a1 = 0.05; a1 <= 1.8; a1 += 0.11) look(a0, a1, f.splay * 0.5);
-      for (let z = 0.06; z > 0.008; z /= 1.8) { const { a0, a1, sp } = best; for (const x of [-1, 0, 1]) for (const y of [-1, 0, 1]) for (const w of [-1, 0, 1]) if (x || y || w) look(a0 + x * z, Math.max(0.03, a1 + y * z), cl(sp + w * z, -0.30, 0.30)); }
-      return best.P;
-    });
-    // round the near side: a ray out of m at a (from the palm by the wrist's side to the far one), its tip where that comes out
-    const B0 = TH.base, r = [TH.r[0] * 1.1, TH.r[1], TH.r[2], TH.r[2] * 0.85], m = flat ? [0, c[1], -0.036 - h.thick / S] : c; let T = null;
-    for (let a = 1.2; a <= 3.3; a += 0.21) for (const x of [-0.050, -0.040, -0.030, -0.020, -0.008]) {
-      if (gap(m[0] + x, m[1], m[2]) > -0.007) continue;                    // (past the end of it)
-      const ca = Math.cos(a), sa = Math.sin(a); let lo = 0, hi = 0.13; for (let i = 0; i < 12; i++) { const d = (lo + hi) / 2; if (gap(m[0] + x, m[1] + ca * d, m[2] + sa * d) < r[3]) lo = d; else hi = d; } if (lo < 0.004) continue;
-      const P3 = [m[0] + x, m[1] + ca * hi, m[2] + sa * hi];
-      for (const lean of [-0.7, -0.3, 0, 0.3]) for (const down of [0, 0.3]) {
-        // (it runs on round the thing, leaning along it, pressed on to it a little)
-        const cb = Math.cos(lean), v = [Math.sin(lean), -sa * cb - ca * down, ca * cb - sa * down], n = Math.hypot(v[0], v[1], v[2]), P2 = [0, 1, 2].map((i) => P3[i] - v[i] / n * TH.seg[2]), far = Math.hypot(P2[0] - B0[0], P2[1] - B0[1], P2[2] - B0[2]); if (far > TH.seg[0] + TH.seg[1] - 0.001 || far < 0.02) continue;
-        const P1 = F.math.solveElbow(B0, P2, [-1, 0.1, 0.4], TH.seg[0], TH.seg[1]), g = Math.min(clear(P1, P2, r[1], r[2]), clear(P2, P3, r[2], r[3]), clear([0, 1, 2].map((i) => (B0[i] + P1[i]) / 2), P1, r[0], r[1]));
-        const u1 = [0, 1, 2].map((i) => (P1[i] - B0[i]) / TH.seg[0]), u2 = [0, 1, 2].map((i) => (P2[i] - P1[i]) / TH.seg[1]), b1 = Math.acos(cl(u1[0] * u2[0] + u1[1] * u2[1] + u1[2] * u2[2], -1, 1)), b2 = Math.acos(cl((u2[0] * v[0] + u2[1] * v[1] + u2[2] * v[2]) / n, -1, 1));
-        const cost = 5 * Math.max(0, -g - 0.0006) + 0.006 * (Math.max(0, b1 - 0.75) + Math.max(0, b2 - 0.8)) + 0.3 * Math.max(0, gap(P2[0], P2[1], P2[2]) - r[2] - 0.004) + 0.002 * Math.abs(a - (flat ? (h.thick > 0.03 ? 2.1 : 2.9) : 2.35)) + 0.004 * Math.max(0, u1[1]); if (!T || cost < T.cost) T = { cost, P: [B0.slice(), P1, P2, P3] };
-      }
-    }
-    const at = new V3(c[0] * k, c[1], c[2]).multiplyScalar(S);
-    return (GRIPS[key] = { c, pose: F.registerPose({ joints: { fingers, thumb: T ? T.P : F.resolvePose("open")._joints.thumb }, cup: 0.004 }), at, q, seat: { p: at.clone().sub(_a.fromArray(o).applyQuaternion(q)), q } });
+    const key = h.id + (s > 0 ? "l:" : "r:") + Math.round(S * 1000), was = CLASPS[key]; if (was) return was; const k = s > 0 ? -1 : 1, flat = h.how === "palm";
+    return clasp(key, S, s, h.feel, h.grip || h.mid, flat ? [h.slide || 0, -(0.0145 + h.thick / S), -(0.055 + h.reach / S)] : [-0.005, -(0.0145 + h.thick / S), -0.083 + 0.10 * Math.max(0, h.thick / S - 0.030)],
+      layTo(h, flat ? new V3(0, -1, 0) : new V3(-k, 0, 0), flat ? new V3(k, 0, 0) : new V3(0, 1, 0)), "wrap");
   }
-  // the hand that goes with it when it is to stand at c, turned so
-  function inGrip(B, h, s, c, q, e, o) {
-    const G = shapeGrip(B.hand, h, s), hq = q.clone().multiply(_q3.copy(G.q).invert());
-    return one(s, { p: c, n: new V3(0, 1, 0).applyQuaternion(hq).toArray(), f: new V3(0, 0, -1).applyQuaternion(hq).toArray(), c: G.c, pose: G.pose, e, give: 0.75 }, Object.assign({ c, q, seat: G.seat }, o));
-  }
-  function flatGrip(S, w, l, d, lies) {
-    const key = lies + [S, w, l, d].map((v) => ":" + Math.round(v * 1000)).join(""), was = GRIPS[key]; if (was) return was;
-    const F = CBZ.fpHands, TH = F.THUMB, L = LIES[lies], u = cl((S - 0.827) / 0.146, -0.2, 1.3), p = L[0].map((v, i) => lerp(v, L[1][i], u)); w /= S; l /= S; d /= S;
-    const sa = Math.sin(p[0]), ca = Math.cos(p[0]), sb = Math.sin(p[1]), cb = Math.cos(p[1]), t = [-sa, 0, -ca], m = [ca * cb, -sb, -sa * cb], n = [ca * sb, cb, -sa * sb];
-    const c = [0, 1, 2].map((i) => p[2 + i] + m[i] * w / 2 + t[i] * (l / 2 - p[5]) - n[i] * d / 2), RC = 0.003, q = [0, 0, 0];
-    const own = (h) => { const x = h[0] - c[0], y = h[1] - c[1], z = h[2] - c[2]; q[0] = x * m[0] + y * m[1] + z * m[2]; q[1] = -(x * n[0] + y * n[1] + z * n[2]); q[2] = x * t[0] + y * t[1] + z * t[2]; return q; };
-    const out = (h) => { own(h); const x = Math.abs(q[0]) - w / 2 + RC, y = Math.abs(q[1]) - d / 2 + RC, z = Math.abs(q[2]) - l / 2 + RC; return Math.hypot(Math.max(x, 0), Math.max(y, 0), Math.max(z, 0)) + Math.min(Math.max(x, y, z), 0) - RC; };
-    const _h = [0, 0, 0], clear = (a, b, ra, rb) => { let g = 1; for (let i = 0; i <= 5; i++) { const k = i / 5; for (let j = 0; j < 3; j++) _h[j] = lerp(a[j], b[j], k); g = Math.min(g, out(_h) - lerp(ra, rb, k)); } return g; };
-    const fingers = F.FINGERS.map((f, i) => {
-      const r = [f.r * 1.04, f.r * 0.95, f.r * 0.86, f.r * 0.78], sp = 0.096 * (1.5 - i); let best = null;
-      const look = (a0, a1) => {
-        const P = F.math.fingerChain(f, [a0, a1, Math.min(1.2, a1 * 0.62)], sp), g = Math.min(clear(P[0], P[1], r[0], r[1]), clear(P[1], P[2], r[1], r[2]), clear(P[2], P[3], r[2], r[3])); own(P[3]);
-        // (its pad behind the thing; or its tip hooked over the far edge)
-        const pad = Math.abs(q[1] + d / 2 + r[3]), hook = Math.hypot(q[0] - w / 2 - r[3] * 0.86, (q[1] - d / 2 - 0.0005) * 0.8), miss = lies === "end" ? pad + 1.2 * Math.max(0, q[0] + 0.007) + 0.25 * Math.max(0, -0.045 - q[0]) : lies === "ear" ? Math.min(hook + 0.002, pad + Math.max(0, Math.abs(q[0]) - w / 2 + r[3])) : hook, cost = miss + 4 * Math.max(0, -g - 0.0008) + 1.5 * Math.max(0, Math.abs(q[2]) - l / 2 + 0.004) + 0.0012 * Math.max(0, a0 - 1) + 0.004 * Math.max(0, -a0);
-        if (!best || cost < best.cost) best = { cost, a0, a1, P };
-      };
-      for (let a0 = -0.25; a0 <= 1.5; a0 += 0.09) for (let a1 = 0.05; a1 <= 1.8; a1 += 0.10) look(a0, a1);
-      for (let z = 0.045; z > 0.01; z /= 2.2) { const { a0, a1 } = best; for (const x of [-1, 0, 1]) for (const y of [-1, 0, 1]) if (x || y) look(a0 + x * z, Math.max(0.03, a1 + y * z)); }
-      return best.P;
-    });
-    const B0 = TH.base, r = [TH.r[0] * 1.1, TH.r[1], TH.r[2], TH.r[2] * 0.85], rim = lies === "rim" || lies === "ear", unit = (a) => { const k = 1 / (Math.hypot(a[0], a[1], a[2]) || 1); return [a[0] * k, a[1] * k, a[2] * k]; }, dir = (a, b) => unit([b[0] - a[0], b[1] - a[1], b[2] - a[2]]), bent = (a, b) => Math.acos(cl(a[0] * b[0] + a[1] * b[1] + a[2] * b[2], -1, 1)); let T = null;
-    for (const x of rim ? [-r[3] * 0.94] : [0.010, 0.016, 0.022]) for (let y = -0.03; y <= 0.04; y += 0.01) for (const k of rim ? [0.02] : [0.21, 0.56, 0.98]) for (const down of rim ? [0] : [0.05, 0.25, 0.45]) {
-      const o = rim ? d * 0.1 : d / 2 + r[3], P3 = [0, 1, 2].map((i) => c[i] + m[i] * (x - w / 2) - n[i] * o + t[i] * y), a = unit([0, 1, 2].map((i) => t[i] + m[i] * k)), v = unit([0, 1, 2].map((i) => a[i] + n[i] * down)), P2 = [0, 1, 2].map((i) => P3[i] - v[i] * TH.seg[2]), far = Math.hypot(P2[0] - B0[0], P2[1] - B0[1], P2[2] - B0[2]);
-      if (far > TH.seg[0] + TH.seg[1] - 0.001 || far < 0.02) continue; const P1 = F.math.solveElbow(B0, P2, [-1, -0.35, 0.1], TH.seg[0], TH.seg[1]), g = Math.min(clear(P1, P2, r[1], r[2]), clear(P2, P3, r[2], r[3]), clear([0, 1, 2].map((i) => (B0[i] + P1[i]) / 2), P1, r[0], r[1])), d1 = dir(B0, P1), d2 = dir(P1, P2);
-      const cost = 4 * Math.max(0, -g - 0.0006) + 0.004 * (Math.max(0, bent(d1, d2) - 0.7) + Math.max(0, bent(d2, v) - 0.7)) + 0.01 * Math.max(0, 0.3 + d1[2]) + 0.002 * Math.max(0, d1[1]) + 0.01 * Math.abs(y - 0.005); if (!T || cost < T.cost) T = { cost, P: [B0.slice(), P1, P2, P3] };
-    }
-    return (GRIPS[key] = { S, c, t, m, n, pose: F.registerPose({ joints: { fingers, thumb: T ? T.P : F.resolvePose("open")._joints.thumb }, cup: 0.003 }), at: [null, null] });
-  }
-  // where that thing is in his fist (metres, the fist's frame): its foot to the wrist, its face out of the palm; end: it lies on its side
-  function seatOf(G, s, end) {
-    const i = (s > 0 ? 1 : 0) + (end ? 2 : 0); if (G.at[i]) return G.at[i]; const k = s > 0 ? -1 : 1, v = (a, z) => new V3(a[0] * k * z, a[1] * z, a[2] * z);
-    const q = new QT().setFromRotationMatrix(_m.makeBasis(v(G.m, -k), v(G.t, 1), v(G.n, -1))); if (end) q.multiply(turn(AXES[2], Math.PI / 2));
-    return (G.at[i] = { p: v(G.c, G.S), q });
-  }
+  // the hand that goes with what is to stand at c, turned so
+  function handAt(G, c, q, e, give) { const hq = q.clone().multiply(_q3.copy(G.q).invert()); return { p: c, n: new V3(0, 1, 0).applyQuaternion(hq).toArray(), f: new V3(0, 0, -1).applyQuaternion(hq).toArray(), c: G.c, pose: G.pose, e, give }; }
+  function inPalm(B, h, s, lies, c, q, e, o) { const G = flatGrip(B.hand, s, h.box, lies); if (!o.seat) o.seat = G.seat; if (!o.c) { o.c = c; o.q = q; } return one(s, handAt(G, c, q, e, 0.85), o); }
+  function inGrip(B, h, s, c, q, e, o) { const G = shapeGrip(B.hand, h, s); return one(s, handAt(G, c, q, e, 0.75), Object.assign({ c, q, seat: G.seat }, o)); }
   /* AGAINST THE SIDE OF HIS HEAD: how a flat glass lies on the ear and the cheek of this very head, its upper end at
      the ear, its foot by the jaw. In metres from the neck's pivot, the head straight. */
   const LAID = new WeakMap();
@@ -419,12 +369,13 @@
   }
   // (a hat with a brim leaves no room for a crate beside the head)
   const brim = (ch) => { const a = ch._hw && ch._hw.active; return !!(a && /^(fedora|trilby|cowboy|bucket|sun|campaign|straw)/.test(a.key || "")); };
+  const sizeOf = (z, out) => (Array.isArray(z) ? out.fromArray(z) : out.setScalar(z));
   function numbers(obj, o) {
     const h = Object.assign({}, obj.userData.hold || (CBZ.itemHold && CBZ.itemHold(obj.userData.itemAsset || "", boxOf(obj))) || { kg: 1, how: "hand", box: [0.1, 0.1, 0.1] }, o.hold || null);
     if (!h.box) { const b = boxOf(obj); h.box = b ? [b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z] : [0.3, 0.3, 0.3]; if (b && !h.mid) h.mid = [(b.max.x + b.min.x) / 2, (b.max.y + b.min.y) / 2, (b.max.z + b.min.z) / 2]; }
     if (!h.mid) h.mid = [0, h.box[1] / 2, 0];
     if (!h.kg) h.kg = 1;
-    const z = (o && o.scale) || 1; if (z !== 1) for (const k of ["box", "mid", "grip", "neck", "ear", "wheel", "out"]) if (h[k]) h[k] = h[k].map((v) => v * z);
+    const z = sizeOf((o && o.scale) || obj.userData.size || 1, _w); if (z.x !== 1 || z.y !== 1 || z.z !== 1) for (const k of ["box", "mid", "grip", "neck", "ear", "wheel", "out"]) if (h[k]) h[k] = h[k].map((v, i) => v * z.getComponent(i));
     return h;
   }
   const worldScale = (o) => { o.updateWorldMatrix(true, false); o.getWorldScale(_s); return (Math.abs(_s.x) + Math.abs(_s.y) + Math.abs(_s.z)) / 3 || 1; };
@@ -438,12 +389,13 @@
   function carry(ch, obj, o) {
     if (!ch || !obj || !ch.body || !ch.parts || !ch.low) return null;
     o = o || {}; const L = ch._carry; let H = L && L.find((q) => q.obj === obj);
-    const h = numbers(obj, o), way = wayOf(ch, h, o, H); if (!way) return null; const how = way.how, side = way.side;
+    let h = numbers(obj, o); const way = wayOf(ch, h, o, H); if (!way) return null; const how = way.how, side = way.side;
+    if (o.wear) { o.wear(how); h = numbers(obj, o); }
     if (!H) {
-      H = { ch, obj, h, how, side, kg: h.kg, keep: !!o.keep, onDrop: o.onDrop || null, on: { la: null, ra: null }, from: null, k: 1, T: 0.4, live: null, fit: null, par: null, size: o.scale || 1,
+      H = { ch, obj, h, how, side, kg: h.kg, keep: !!o.keep, onDrop: o.onDrop || null, on: { la: null, ra: null }, from: null, k: 1, T: 0.4, live: null, fit: null, par: null, size: sizeOf(o.scale || obj.userData.size || 1, new V3()),
         th: 0, thv: 0, ph: 0, phv: 0, px: null, pz: 0, vx: 0, vz: 0, rx: 0, rz: 0, rl: 0, e: 0, lift: 0, head: null, lid: 0, lidTo: 0, wx: null, wz: 0, state: "", sway: 0, lean: 0, look: 0, tilt: 0, strap: null, pen: null, t: 0, own: false, bent: 0, bent0: 0, eye: null, vm: null, vmParts: null, near: null, move: null, pose: "" };
       const list = L || (ch._carry = []); list.push(H); WHO.set(obj, ch);
-    } else { H.h = h; H.how = how; H.side = side; H.kg = h.kg; if (o.scale) H.size = o.scale; if (o.keep != null) H.keep = !!o.keep; if (o.onDrop) H.onDrop = o.onDrop; }
+    } else { H.h = h; H.how = how; H.side = side; H.kg = h.kg; sizeOf(o.scale || obj.userData.size || 1, H.size); if (o.keep != null) H.keep = !!o.keep; if (o.onDrop) H.onDrop = o.onDrop; }
     H.state = "";
     if (!settle(H, how, !!o.now, o.grab)) { off(H); return null; }
     if (o.T) H.T = o.T;
@@ -518,8 +470,8 @@
     q.setFromAxisAngle(X, H.bent0).multiply(F.Q).slerp(H.Q, u).premultiply(_wq.setFromAxisAngle(X, -H.bent)); return u;
   }
   function place(H) {
-    if (H.live) return; const o = H.obj, u = way(H, o.position, o.quaternion), z = H.size / H.ps;
-    if (u >= 1) o.scale.setScalar(z); else o.scale.copy(H.from.S).lerp(_s.set(z, z, z), u);
+    if (H.live) return; const o = H.obj, u = way(H, o.position, o.quaternion); _s.copy(H.size).multiplyScalar(1 / H.ps);
+    if (u >= 1) o.scale.copy(_s); else o.scale.copy(H.from.S).lerp(_s, u);
     if (H.strap) H.strap.visible = u > 0.86;
   }
   /* THE HANDS STAY ON IT while it goes from the one place to the other: each hold in the thing's own
@@ -542,12 +494,18 @@
   }
   function strapOff(H) { if (H.pen) { if (H.pen.parent) H.pen.parent.remove(H.pen); H.pen = null; } if (H.strap) { if (H.strap.parent) H.strap.parent.remove(H.strap); H.strap = null; } }
 
-  // what it does to his back and his pace
+  // what it does to his back, his step and his pace (entities/gait.js reads these)
+  const AHEAD = { arms: 1, tray: 1, show: 1, present: 1, sheet: 1, out: 1, lap: 1, back: -1, sling: -1 };
   function weigh(ch) {
-    const L = ch._carry; if (!L || !L.length) { ch._load = null; return; }
-    const W = ch._load || (ch._load = { kg: 0, sway: 0, lean: 0, slow: 1, look: 0, tilt: 0 }); W.kg = W.sway = W.lean = W.look = W.tilt = 0;
-    for (const H of L) { W.kg += H.kg; W.sway += H.sway; W.lean += H.lean; W.look = Math.max(W.look, H.look || 0); W.tilt += H.tilt || 0; }
-    W.sway = cl(W.sway, -0.13, 0.13); W.lean = cl(W.lean, -0.15, 0.16); W.slow = 1 - 0.36 * cl((W.kg - 1.5) / 34, 0, 1);
+    const L = ch._carry; if (!L || !L.length) { ch.loadKg = ch.loadSide = ch.loadFore = ch.loadLean = ch.loadTip = 0; return; }
+    let kg = 0, side = 0, fore = 0, lean = 0, tip = 0; L.look = L.tilt = 0;
+    for (const H of L) {
+      const w = H.kind === "pull" ? H.kg * 0.12 : H.kg, f = AHEAD[H.kind] || 0;        // (on wheels it is the floor's)
+      kg += w; if (f) fore += f * w; else side += H.side === "l" ? w : -w;
+      lean += H.lean; tip += H.sway; L.look = Math.max(L.look, H.look || 0); L.tilt += H.tilt || 0;
+    }
+    ch.loadKg = kg; ch.loadSide = Math.abs(side) > 0.35 * kg ? Math.sign(side) : 0; ch.loadFore = Math.abs(fore) > 0.5 * kg ? Math.sign(fore) : 0;
+    ch.loadLean = cl(lean, -0.15, 0.16); ch.loadTip = cl(tip, -0.13, 0.13);
   }
 
   function off(H) {
@@ -595,7 +553,7 @@
   // it stands (or lies, as it is made to) somewhere in the world, on nobody
   carry.put = function (obj, root, x, y, z, yaw) {
     if (!obj) return null; const ch = carry.who(obj); if (ch) carry.drop(ch, obj, { leave: true }); if (obj.parent !== root) { if (obj.parent) obj.parent.remove(obj); if (root) root.add(obj); }
-    obj.visible = true; obj.userData.noBodyVolume = false; obj.position.set(x, y, z); obj.rotation.set(0, yaw || 0, 0); obj.scale.setScalar(obj.userData._bagScale || 1); obj.updateMatrixWorld(true); return obj;
+    obj.visible = true; obj.userData.noBodyVolume = false; obj.position.set(x, y, z); obj.rotation.set(0, yaw || 0, 0); sizeOf(obj.userData.size || 1, obj.scale); obj.updateMatrixWorld(true); return obj;
   };
   carry.who = function (obj) { return (obj && WHO.get(obj)) || null; };
   /* WHAT THE PLAYER HAS WITH HIM, asked every tick for as long as he has it: in his hand while that is
@@ -613,10 +571,10 @@
   carry.has = function (ch, obj) { return !!(ch && ch._carry && ch._carry.some((H) => H.obj === obj)); };
   carry.slot = pick;
   carry.busy = function (ch, side) { return !!(ch && ch._carry && taken(ch, side)); };
-  carry.slow = function (ch) { return ch && ch._load ? ch._load.slow : 1; };
+  carry.hands = function (ch) { const l = ch && ch._carry && taken(ch, "l"), r = ch && ch._carry && taken(ch, "r"); return l ? r ? 2 : 1 : r ? -1 : 0; };
   carry.model = function (kind, o) { return CBZ.itemAssetBaked ? CBZ.itemAssetBaked(null, null, null, Object.assign({ kind }, o)) : null; };
   carry.state = function (ch, obj) { const H = pick(ch, obj); return H ? { how: H.kind, side: H.side, pitch: +H.th.toFixed(3), roll: +H.ph.toFixed(3), open: +H.lid.toFixed(2), k: +H.k.toFixed(2) } : null; };
-  carry._shape = shapeGrip; carry.grip = (ch, h, side) => shapeGrip(measure(ch).hand, h, side === "l" ? 1 : -1);
+  carry._shape = shapeGrip; carry._flat = flatGrip; carry.grip = (ch, h, side) => shapeGrip(measure(ch).hand, h, side === "l" ? 1 : -1);
   carry.measure = measure; carry.solve = solveArm; carry.HOLDS = HOLDS; carry.numbers = numbers;
 
   // ---- taken up, set down (systems/verbs_pickup.js bends him to it) ------------------------------
@@ -653,7 +611,7 @@
     par.updateWorldMatrix(true, false); _m.copy(par.matrixWorld).invert().multiply(_m2.compose(G.x, G.q, worldS(obj))).decompose(R.P, R.Q, R.S); if (was.k) poseArm(ch, was.k, was.a);
     return R;
   };
-  const worldS = (o) => { const z = o.userData._bagScale || 1; return _s.set(z, z, z); };
+  const worldS = (o) => sizeOf(o.userData.size || 1, _s);
   function poseArm(ch, k, A) { const p = ch.parts[k], c = p.userData.cap; p.quaternion.copy(A.q); ch.low[k].rotation.set(A.e, 0, 0); p.position.z = A.pz; if (c) c.quaternion.copy(A.h); }
   carry.poseArm = function (ch, side, A, k) {                               // part of the way there from wherever that arm is
     const key = keyOf(side), p = ch.parts[key], l = ch.low[key], c = p && p.userData.cap; if (!p || !l) return; p.quaternion.slerp(A.q, k); l.rotation.set(Math.min(0, lerp(l.rotation.x, A.e, k)), 0, 0); p.position.z = lerp(p.position.z, A.pz, k); if (c && !c.userData._planted) { c.quaternion.copy(REST[key]).slerp(A.h, k); CBZ.charWristTwist(ch, side); }
@@ -788,7 +746,7 @@
       if (H.own) continue;                                                 // (a take or a set-down has the time of it: systems/verbs_pickup.js)
       if (H.dir < 0) { H.k = Math.max(0, H.k - dt / H.T); if (H.k <= 0 && ch._phone && ch._phone.H === H) { pocket(ch, ch._phone); i--; if (!ch._carry) break; } } else if (H.k < 1) H.k = dt >= 1 ? 1 : Math.min(1, H.k + dt / H.T);
     }
-    const W = ch._load, nu = ch.neck && ch.neck.userData; if (!nu) return;
+    const W = ch._carry, nu = ch.neck && ch.neck.userData; if (!nu) return;
     if (W && (W.look || W.tilt)) { nu.tiltX = damp(nu.tiltX || 0, W.look, 7, dt); nu.tiltZ = damp(nu.tiltZ || 0, W.tilt, 7, dt); ch._carryLook = 1; }
     else if (ch._carryLook) { nu.tiltX = damp(nu.tiltX || 0, 0, 7, dt); nu.tiltZ = damp(nu.tiltZ || 0, 0, 7, dt); if (Math.abs(nu.tiltX) + Math.abs(nu.tiltZ) < 0.004 || dt >= 1) { ch._carryLook = 0; nu.tiltX = nu.tiltZ = 0; } }
   };
@@ -820,11 +778,11 @@
   // a world place and turn, into its parent's frame; part of the way while it is still coming
   function into(H, par, p, q) {
     const o = H.obj, F = H.from; par.updateWorldMatrix(true, false); _m.copy(par.matrixWorld).invert(); _c.copy(p).applyMatrix4(_m);
-    par.getWorldQuaternion(_q3); _q3.invert().multiply(q); const z = H.size / H.ps, u = H.k >= 1 || !F || !F.P ? 1 : sm(cl(H.k, 0, 1));
-    if (u >= 1) { o.position.copy(_c); o.quaternion.copy(_q3); o.scale.setScalar(z); return; }
+    par.getWorldQuaternion(_q3); _q3.invert().multiply(q); const u = H.k >= 1 || !F || !F.P ? 1 : sm(cl(H.k, 0, 1));
+    if (u >= 1) { o.position.copy(_c); o.quaternion.copy(_q3); o.scale.copy(H.size).multiplyScalar(1 / H.ps); return; }
     // (its handle stays in the fist: the rest of it swings under that)
     _s.fromArray(H.live.G).multiplyScalar(1 / H.ps); _c.add(_b.copy(_s).applyQuaternion(_q3)); _a.copy(_s).applyQuaternion(F.Q).add(F.P).lerp(_c, u);
-    o.quaternion.copy(F.Q).slerp(_q3, u); o.position.copy(_a).sub(_b.copy(_s).applyQuaternion(o.quaternion)); o.scale.copy(F.S).lerp(_s.set(z, z, z), u);
+    o.quaternion.copy(F.Q).slerp(_q3, u); o.position.copy(_a).sub(_b.copy(_s).applyQuaternion(o.quaternion)); o.scale.copy(F.S).lerp(_s.copy(H.size).multiplyScalar(1 / H.ps), u);
   }
   /* ON ITS WHEELS: they stay on the ground and follow the hand, as a trailer follows. */
   function pullThing(ch, H, yaw, dt) {
@@ -920,7 +878,7 @@
   // a thing in the world as the lens has it, brought in along his sight until his hands reach it (the same pixels)
   function lensAt(W, G, U, out) {
     let k = U; for (const key of ["la", "ra"]) if (G && G[key]) { const b = CBZ.fpHands.bodyShoulder && CBZ.fpHands.bodyShoulder(key === "la" ? -1 : 1), x = (b ? b[0] : 0.2) * U, y = (b ? b[1] : -0.27) * U, z = (b ? b[2] : 0.09) * U; _a.copy(G[key].p).applyMatrix4(_cm); const D = _a.length() || 1; _a.multiplyScalar(1 / D); if (_a.z > -0.3) continue; const us = _a.x * x + _a.y * y + _a.z * z, r = 0.50 * U, disc = us * us - (x * x + y * y + z * z) + r * r; k = Math.min(k, cl(disc > 0 ? us + Math.sqrt(disc) : 0.42 * U, 0.29 * U, 0.60 * U) / D); }
-    _m2.multiplyMatrices(_cm, W).decompose(out.p, out.q, _s); out.p.multiplyScalar(k); out.s = _s.x * k; return out;
+    _m2.multiplyMatrices(_cm, W).decompose(out.p, out.q, _s); out.p.multiplyScalar(k); out.s = k; return out;
   }
   /* on: { H, W, G, k } a take or a set-down has the time of it: that one is k of the way from where it lies
      (W, held as G says) to how he carries it. skip: "l" | "r", a hand that is wanted elsewhere. */
@@ -931,12 +889,12 @@
     _a.set(0, 0, -1).applyQuaternion(_cq); const pitch = Math.asin(cl(_a.y, -1, 1));
     for (const H of L) {
       if (H.state === "gone" || (skip && H.on[skip === "l" ? "la" : "ra"])) continue; const e = H.eye || (H.eye = eyeOf(ch, H) || { none: 1 }); if (e.none || !(H.vm || lens(H))) continue;
-      const g = H.vm, z = H.size, near = on && on.H === H ? on : H.near, k = near ? sm(cl(near.k, 0, 1)) : 1; if (g.parent !== vm) vm.add(g); g.visible = H.obj.visible; any = true;
+      const g = H.vm, near = on && on.H === H ? on : H.near, k = near ? sm(cl(near.k, 0, 1)) : 1; if (g.parent !== vm) vm.add(g); g.visible = H.obj.visible; any = true;
       for (const [a, b] of H.vmParts) { b.quaternion.copy(a.quaternion); b.visible = a.visible; }          // (a lid, a lever, a ring)
       // level, and a little up to the eye as he looks down at it
-      _tq.setFromAxisAngle(X, -pitch).multiply(HALF); _E.s = U * z;
-      if (e.inHand) { const key = e.la ? "la" : "ra", C = H.move || H.pose ? moved(e[key], H.move || NONE, H.pose) : e[key], i = key === "la" ? 1 : 0; _E.q.setFromAxisAngle(X, -pitch * 0.25).multiply(HALF); _E.p.set(0, -0.006 * Math.abs(sn), 0).applyQuaternion(_E.q).multiplyScalar(U); _E.s = U;
-        lensHand(T[i], i ? handL : handR, key, _E, C, k); _E.p.copy(e.inHand.p).multiplyScalar(U).applyQuaternion(_hq2).add(_hp); _E.q.copy(_hq2).multiply(e.inHand.q); _E.s = U * z;
+      _tq.setFromAxisAngle(X, -pitch).multiply(HALF); _E.s = U;
+      if (e.inHand) { const key = e.la ? "la" : "ra", C = H.move || H.pose ? moved(e[key], H.move || NONE, H.pose) : e[key], i = key === "la" ? 1 : 0; _E.q.setFromAxisAngle(X, -pitch * 0.25).multiply(HALF); _E.p.set(0, -0.006 * Math.abs(sn), 0).applyQuaternion(_E.q).multiplyScalar(U);
+        lensHand(T[i], i ? handL : handR, key, _E, C, k); _E.p.copy(e.inHand.p).multiplyScalar(U).applyQuaternion(_hq2).add(_hp); _E.q.copy(_hq2).multiply(e.inHand.q);
       } else {
         _E.q.copy(_tq); if (e.hangs) _E.q.multiply(_q.setFromAxisAngle(X, sn * 0.055)).multiply(_q2.setFromAxisAngle(AXES[2], Math.cos((ch.phase || 0) * 2) * go * 0.018)); _E.q.multiply(e.q);
         _E.p.copy(e.c); _E.p.x += sn * 0.007; _E.p.y -= (e.hangs ? 0.014 : 0.009) * Math.abs(sn); if (e.hangs) _E.p.z += sn * 0.022 * (H.side === "l" ? 1 : -1);
@@ -947,7 +905,7 @@
         const i = key === "la" ? 1 : 0, b = e[key], a = near && near.G ? (near.on || (near.on = {}))[key] || (near.G[key] ? (near.on[key] = onIt(near.G[key], near.G.x, near.G.q)) : null) : null; if (!a && (!b || e.inHand)) continue;
         if (!a) lensHand(T[i], i ? handL : handR, key, _E, b, near ? k : 1); else if (!b || e.inHand) { if (k < 1) lensHand(T[i], i ? handL : handR, key, _E, a, 1 - k); } else lensHand(T[i], i ? handL : handR, key, _E, lensMix(a, b, sm(cl((k - 0.1) / 0.7, 0, 1))), 1);
       }
-      g.position.copy(_E.p).applyMatrix4(_vi); g.quaternion.copy(_vq).multiply(_E.q); g.scale.setScalar(_E.s);
+      g.position.copy(_E.p).applyMatrix4(_vi); g.quaternion.copy(_vq).multiply(_E.q); g.scale.copy(H.size).multiplyScalar(_E.s);
     }
     return any;
   };

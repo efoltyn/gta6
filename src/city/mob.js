@@ -169,7 +169,13 @@
   const COOL = 0.0025, JOLT_FADE = 0.0016;     // anger lost a second when there is less to be angry about; a provocation forgotten a second
   // gait phase per metre (rad/m), replaced by the real rig's measured stride
   // once the crowd is baked (crowdgpu clip radPerM)
-  const GAIT = { walk: 4.4, run: 2.3, cough: 3.6, read: false };
+  const GAIT = { walk: 4.4, run: 2.3, cough: 3.6, held: 4.4, read: false };
+  // the walk of this one (entities/crowdgpu.js walkOf); with a sign, a flag or a torch over it they all go as the thing lets them
+  const HIS = { index: 1, radPerM: 4.4, like: "easy" };
+  function walkOf(i) {
+    const r = arole[i], G = CBZ.crowdGPU, w = r !== ROLE.sign && r !== ROLE.flag && r !== ROLE.torch && alook[i] >= 0 && G && G.walkOf ? G.walkOf(alook[i]) : null;
+    if (w) return w; HIS.index = r === ROLE.sign ? "signWalk" : r === ROLE.flag || r === ROLE.torch ? "flagWalk" : "walk"; HIS.radPerM = r === ROLE.sign || r === ROLE.flag || r === ROLE.torch ? GAIT.held : GAIT.walk; return HIS;
+  }
 
   // ---------------------------------------------------------------- helpers
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
@@ -2038,7 +2044,7 @@
       else if ((aact[i] === ACT.wait || aact[i] === ACT.cover) && (S.panicT[i] > 0 || m.fleeFrom || m.alarm > 0)) { const f = S.panicT[i] > 0 ? { x: S.fleeX[i], z: S.fleeZ[i] } : m.fleeFrom || { x: m.alarmX, z: m.alarmZ }; ahd[i] += (((Math.atan2(f.x - ax[i], f.z - az[i]) - ahd[i] + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, ddt * (3 + 3 * h01(i, 9, 118))); }
       else if (m.stage === "rally" || m.hold || (m.bar && m.stage === "confront")) { const want = faceOf(i, m); ahd[i] += (((want - ahd[i] + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, ddt * 2); }
       else if (L && aside[i] === 0) ahd[i] = Math.atan2(-L.nx, -L.nz);
-      aph[i] += ddt * (sp > 0.15 ? sp * (sp > RUN_AT ? GAIT.run : aact[i] === ACT.flee && GAS.length && S.panicT[i] <= 0 ? GAIT.cough : GAIT.walk) : 0);     // the baked stride: feet do not skate
+      aph[i] += ddt * (sp > 0.15 ? sp * (sp > RUN_AT ? GAIT.run : aact[i] === ACT.flee && GAS.length && S.panicT[i] <= 0 ? GAIT.cough : walkOf(i).radPerM) : 0);     // the baked stride: feet do not skate
       S.posT[i] = ST.clock();
       if (aclimb[i] > 0 && (arole[i] !== ROLE.climber || !L || (m.bar && m.give > 0.15) || (m.clash && m.clash.on))) aclimb[i] = Math.max(0, aclimb[i] - ddt * 1.2);
       if (aact[i] === ACT.climb && !(aclimb[i] > 0)) aact[i] = 0;
@@ -2277,6 +2283,7 @@
           // and in step: the stride carries on from the crowd's gait phase
           const wc = G.clip("walk");
           if (wc) ped.char.phase = wc.phase0 + aph[i];
+          if (CBZ.walkStyle && !cop) { ped.char._wsWho = ped; CBZ.walkStyle.know(ped.char, { style: walkOf(i).like, seed: i }); }
         }
       }
     } catch (e) { ped = null; }
@@ -3433,7 +3440,7 @@
     const w = CBZ.crowdGPU.clip("walk"), r = CBZ.crowdGPU.clip("run");
     if (w && w.radPerM > 0) GAIT.walk = w.radPerM;
     if (r && r.radPerM > 0) GAIT.run = r.radPerM;
-    { const c = CBZ.crowdGPU.clip("coughWalk"); GAIT.cough = c && c.radPerM > 0 ? c.radPerM : GAIT.walk; }
+    { const c = CBZ.crowdGPU.clip("coughWalk"), h = CBZ.crowdGPU.clip("signWalk"); GAIT.cough = c && c.radPerM > 0 ? c.radPerM : GAIT.walk; GAIT.held = h && h.radPerM > 0 ? h.radPerM : GAIT.walk; }
     GAIT.read = true;
   }
   // THE SAME PLACARD THE RIGS HOLD (president_public.js placardGeo: stick +
@@ -3569,10 +3576,11 @@
       const run = (sp > RUN_AT && act !== ACT.wait) || act === ACT.flee;
       // (out of the gas with an arm over his mouth; from shots bent double, for as long as he thinks they are meant for him)
       const gas = act === ACT.flee && S.panicT[i] <= 0 && GAS.length > 0, bent = run && !gas && S.panicT[i] > 5 && h01(i, 4, 115) < 0.3;
-      _clip = gas ? "coughWalk" : bent ? "duckRun" : run ? "run" : (r === ROLE.sign ? "signWalk" : r === ROLE.flag || r === ROLE.torch ? "flagWalk" : "walk");
+      const w = walkOf(i);
+      _clip = gas ? "coughWalk" : bent ? "duckRun" : run ? "run" : w.index;
       // the agent's own gait phase, as of now, and its stride rate: the GPU
       // keeps the legs going between the store's cuts
-      _phase = aph[i] / TAU; _rate = Math.max(0.3, sp) * (gas ? GAIT.cough : run ? GAIT.run : GAIT.walk) / TAU; _now = 1;
+      _phase = aph[i] / TAU; _rate = Math.max(0.3, sp) * (gas ? GAIT.cough : run ? GAIT.run : w.radPerM) / TAU; _now = 1;
       return;
     }
     _now = 0;
