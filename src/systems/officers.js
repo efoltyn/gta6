@@ -461,6 +461,39 @@
     return true;
   }
 
+  // ================================================================ THE SECOND MAN
+  /* A man in cuffs is walked by two if there are two. The first has his wrist
+     and his left arm (CBZ.verbs escort); another who is near and free comes up
+     on his right, takes the other arm above the elbow and goes with them. Where
+     it is too narrow for three he lets go and falls in behind. */
+  const _ap = new V3();
+  function second(first, n) {
+    if (!n || !n.group || n._second) return false;
+    const p = n.group.position, V = CBZ.verbs, B = OB();
+    const g = nearest(p.x, p.z, 16, (q) => q !== first && free(q) && Math.abs((q.group.position.y || 0) - (p.y || 0)) < 1 && (temper(q).name !== "easy" || Math.hypot(q.group.position.x - p.x, q.group.position.z - p.z) < 6));
+    if (!g || !V || !V.contactPoint || !B) return false;
+    endPost(g); n._second = g; let t = 0, on = false, tight = 0;
+    const live = () => first._escort && !n.dead && n._lawTake && !n._lawTake.done;
+    const hold = function (o) {
+      if (!on) return false; const y = n.group.rotation.y;
+      if (!V.contactPoint(n.char, "upperArmR", _ap, true)) return false;
+      const rx = -Math.cos(y), rz = Math.sin(y); o.p.copy(_ap); o.n.set(rx * 0.55 - Math.sin(y) * 0.8, 0, rz * 0.55 - Math.cos(y) * 0.8); o.f.set(-rx * 0.2 + Math.sin(y) * 0.3, 0.1, -rz * 0.2 + Math.cos(y) * 0.3); o.pose = "support";
+    };
+    g._job = { kind: "second", run: true, end: function () { on = false; if (n._second === g) n._second = null; B.stop(g, "hands"); g._returning = true; }, step: function (g, dt) {
+      t += dt; if (!live() || t > 120) return false;
+      const a = g.group.position, b = n.group.position, y = n.group.rotation.y, fx = Math.sin(y), fz = Math.cos(y), rx = -fz, rz = fx;
+      // room for him at the man's side, a stride ahead of where they are as well
+      const no = V.lineBlocked && (V.lineBlocked(b.x, (b.y || 0) + 0.9, b.z, b.x + rx * 1.05, b.z + rz * 1.05) || V.lineBlocked(b.x + fx * 0.9, (b.y || 0) + 0.9, b.z + fz * 0.9, b.x + fx * 0.9 + rx * 1.0, b.z + fz * 0.9 + rz * 1.0));
+      tight = no ? 0.7 : Math.max(0, tight - dt);
+      const tx = tight > 0 ? b.x - fx * 2.0 : b.x + rx * 0.66 - fx * 0.14, tz = tight > 0 ? b.z - fz * 2.0 : b.z + rz * 0.66 - fz * 0.14, d = Math.hypot(tx - a.x, tz - a.z);
+      if (d > 1.3) CBZ.guardWalkTo(g, tx, tz, 2.4, dt, 0.2); else if (d > 0.05) CBZ.guardSidle(g, tx, tz, Math.min(2.2, 0.6 + d * 5), a.x + fx * 5, a.z + fz * 5, dt); else { CBZ.guardStand(g, dt); CBZ.guardFaceTo(g, a.x + fx * 5, a.z + fz * 5, 0.001, dt); }
+      on = tight <= 0 && d < (on ? 0.42 : 0.28);
+      if (on && !B.on(g, "hands")) B.start(g, "hands", { nod: 0.05, l: hold });
+      return true;
+    } };
+    return true;
+  }
+
   // ================================================================ JOBS
   function dropJob(g) { const J = g && g._job; if (!J) return; g._job = null; if (J.end) { try { J.end(g); } catch (e) {} } }
   function jobStep(g, dt) {
@@ -549,5 +582,5 @@
   if (CBZ.onPrisonDown) CBZ.onPrisonDown(reset);
 
   CBZ.officers = { temper: temper, able: able, free: free, nearest: nearest, call: call, answers: answers, later: later, say: say, postStep: postStep, jobStep: jobStep, dropJob: dropJob, endPost: endPost,
-    relieve: relieve, fetch: fetch, tidy: tidy, drop: drop, atDoor: atDoor, begin: begin, reset: reset, DESK: DESK, MEN: MEN };
+    relieve: relieve, fetch: fetch, second: second, tidy: tidy, drop: drop, atDoor: atDoor, begin: begin, reset: reset, DESK: DESK, MEN: MEN };
 })();

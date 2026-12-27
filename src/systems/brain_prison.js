@@ -317,6 +317,7 @@
           cuffInmate(n, gd, true);
           n._lawHome = homeSpot(n);
           gd._escort = true;
+          if (CBZ.officers) CBZ.officers.second(gd, n);          // (his other arm)
         },
         onArrived: function (hh) { hh.finish(); lockedUp(n, gd); },
         onStall: function (hh) { hh.finish(); lockedUp(n, gd); },
