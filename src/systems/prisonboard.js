@@ -72,8 +72,9 @@
   }
   function bunkSpot() {
     const cb = CBZ.cellblock, c = cb && cb.playerCell, b = c && c.bunk; if (!b) return null;
-    const k = (b.mattLon || 1.8) / 2 - 0.62, z = b.along === "z";
-    return { x: b.x - (z ? 0.05 : k), y: (c.fy || 0) + b.top + 0.13, z: b.z - (z ? k : 0.05), cell: c, along: z };
+    // on the bare sheet between the pillow and the fold, toward the side he gets in at (bunk.top is a world height)
+    const k = (b.mattLon || 1.8) / 2 - 0.62, z = b.along === "z", q = { x: z ? b.x : b.x - k, z: z ? b.z - k : b.z }, by = S.bedside(q);
+    return { x: q.x + by.nx * 0.2, y: b.top + 0.006, z: q.z + by.nz * 0.2, by: by, along: z };
   }
   function deliver() {
     const q = S.rec.mail; if (here || !q || !q.length) return;
@@ -84,10 +85,10 @@
   }
   function* reading() {
     const me = S.me, L = here, s = bunkSpot(), e = env; if (!L || !s) return;
-    me.take(); me.face(s); yield [me.at, 1.4];
-    me.ch._custAt = { x: s.x, y: s.y, z: s.z, fx: Math.sin(me.group.rotation.y), fz: Math.cos(me.group.rotation.y) }; me.pose = "custCounter"; yield 0.55;
+    me.take().go([[s.by.x, s.by.z]], 1.2, s.by.yaw); yield [me.at, 4];
+    me.ch._custAt = { x: s.x, y: s.y, z: s.z, fx: -s.by.nx, fz: -s.by.nz }; me.ch._custSign = null; me.pose = "custCounter"; yield 0.6;
     here = null; e.visible = false; S.sfx("cloth", s, { ref: 3, volume: 0.6 });
-    const p = sheet(L); root().add(p); me.pose = "custTray"; me.ch._custTrayAt = null; me.hold = { o: p, x: 0, y: 0.60, z: 0.36, ry: PI, rx: -0.85 }; S.onEnd(function () { if (p.parent) p.parent.remove(p); });
+    const p = sheet(L); root().add(p); me.pose = "custRead"; me.hold = { o: p, x: 0, y: 0.60, z: 0.36, ry: PI, rx: -0.85 }; S.onEnd(function () { if (p.parent) p.parent.remove(p); });
     yield 0.6;
     const c = new THREE.Vector3(), n = new THREE.Vector3(0, 0, 1), q = new THREE.Quaternion(); p.updateWorldMatrix(true, false); p.getWorldPosition(c); n.applyQuaternion(p.getWorldQuaternion(q));
     S.view([c.x + n.x * 0.42, c.y + n.y * 0.42, c.z + n.z * 0.42], [c.x, c.y, c.z]);
@@ -104,26 +105,37 @@
   /* ==========================================================
      2. BEING SENT FOR
      ========================================================== */
+  // something is going on with him that comes before any of this
+  function trouble() {
+    return !!(player.captureState && player.captureState !== "normal" || player.dead || (g.detection || 0) > 40 || CBZ.prisonOffenseNow && CBZ.prisonOffenseNow() ||
+      CBZ.lockdownActive && CBZ.lockdownActive() || CBZ.playerDowned && CBZ.playerDowned());
+  }
   function able() {
-    if (!S.plain() || S.busy() || S.held() || player.captureState && player.captureState !== "normal" || player.driving || CBZ.crawling || (g.detection || 0) > 40) return false;
-    if (CBZ.prisonOffenseNow && CBZ.prisonOffenseNow() || CBZ.lockdownActive && CBZ.lockdownActive() || CBZ.playerCellSealed && CBZ.playerCellSealed() || CBZ.playerDowned && CBZ.playerDowned()) return false;
+    if (!S.plain() || S.busy() || S.held() || player.driving || CBZ.crawling || trouble() || CBZ.playerCellSealed && CBZ.playerCellSealed()) return false;
     const p = player.pos; if (CBZ.restrictedZoneAt && CBZ.restrictedZoneAt(p) || CBZ.prisonOutOfBounds && CBZ.prisonOutOfBounds(p.x, p.z) || CBZ.prisonOutside && CBZ.prisonOutside.isOut && CBZ.prisonOutside.isOut()) return false;
     for (const n of CBZ.npcs || []) if (n && n.huntPlayer > 0 && !n.dead) return false;
     return CBZ.moves.posture(player) === "stand";
   }
-  // he comes over to you, wherever you have got to, and says it once
+  /* he comes over to you, wherever you have got to, and says it once. He goes
+     where he can walk: put a wall between you and he stops, and after a moment
+     he leaves it and asks again later. -1 = it did not come to an answer. */
   function* fetch(o, line, yes, no) {
-    let t = 0, re = 0;
+    let t = 0, re = 0, lost = 0;
     yield function (dt) {
-      t += dt; const d = Math.hypot(player.pos.x - o.pos.x, player.pos.z - o.pos.z); o.look = player;
-      if (d < 1.9 || o.gone) return true;
-      if ((re -= dt) <= 0) { re = 0.4; const k = 1.5 / Math.max(d, 1.5); o.go([[player.pos.x + (o.pos.x - player.pos.x) * k, player.pos.z + (o.pos.z - player.pos.z) * k]], d > 7 ? 2.6 : 1.7); }
-      return t > 16;
+      t += dt; const p = player.pos, d = Math.hypot(p.x - o.pos.x, p.z - o.pos.z); o.look = player;
+      if (o.gone || trouble()) return true;
+      if ((re -= dt) <= 0) {
+        re = 0.4;
+        if (Math.abs(p.y - o.pos.y) > 1.2 || CBZ.wallBetween && CBZ.wallBetween(o.pos.x, o.pos.z, p.x, p.z, o.pos.y + 0.9)) { o.path.length = 0; lost += 0.4; }
+        else if (d >= 1.9) { lost = 0; const k = 1.5 / Math.max(d, 1.5); o.go([[p.x + (o.pos.x - p.x) * k, p.z + (o.pos.z - p.z) * k]], d > 7 ? 2.6 : 1.7); } else lost = 0;
+      }
+      return t > 16 || lost > 3 || d < 1.9 && !lost;
     };
-    if (o.gone || Math.hypot(player.pos.x - o.pos.x, player.pos.z - o.pos.z) > 3) return -1;
+    if (lost || trouble() || o.gone || Math.hypot(player.pos.x - o.pos.x, player.pos.z - o.pos.z) > 3) return -1;
     o.path.length = 0; o.face(player); o.say(line, 3.4);
     const at = function () { return { x: o.pos.x, y: (o.pos.y || 0) + 1.35, z: o.pos.z }; }, a = S.ask([{ verb: yes, at: at, near: 4 }, { verb: no, at: at, near: 4 }]);
-    yield [function () { o.face(player); return a() || o.gone; }, 13]; S.unask();
+    yield [function () { o.face(player); return a() || o.gone || trouble(); }, 13]; S.unask();
+    if (a.pick < 0 && (o.gone || trouble())) return -1;
     return a.pick === 0 ? 1 : 0;
   }
   const mark = function () { const p = player.pos; return { x: p.x, y: p.y, z: p.z, yaw: CBZ.playerChar.group.rotation.y }; };
@@ -260,7 +272,6 @@
     const k = weigh(rec, says), need = 3.2 + lv * 0.7, seg = rec.writeups.filter(function (w) { return w.verdict === "seg"; }).length;
     return [seg === 0 || seg === 1 && rec.writeups[rec.writeups.length - 1].verdict !== "seg" && k > 1.5, k >= need, k >= need + 1.2];
   }
-  S.boardVotes = votes;
   const PANEL = [
     { id: "o:captain", o: { name: "Captain Doyle", wear: false, look: { legs: 0x1b2230, torso: 0xe6e8e4, collar: 0xe6e8e4, arms: 0xe6e8e4, skin: 0xc68d68, hair: 0x9b9b95, shoes: 0x111419 } } },
     { id: "v:hollis", o: { name: "Mrs. Hollis", wear: "blouse", look: { build: "f", hair: 0xb9b4aa, skin: 0xe0b592, legs: 0x2b2f38, torso: 0x4d5a6a, collar: 0xe8e6de, arms: 0x4d5a6a, shoes: 0x1c1e22 } } },

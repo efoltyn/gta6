@@ -227,15 +227,19 @@
   const _q = { x: 0, y: 0, z: 0 };
 
   // a thing in a man's hands: put each frame where his hands are (his own frame).
-  // hold = { o: object, x, y (over the hip), z (off the belly), ry }
+  // hold = { o: object, x, y (over the hip), z (off the belly), ry, rx }. It comes
+  // up from wherever it was lying: nothing jumps into anybody's arms
   const _v = new THREE.Vector3(), _w = new THREE.Quaternion(), _pw = new THREE.Quaternion();
-  function carried(A) {
+  function carried(A, dt) {
     const H = A.hold, ch = A.ch; if (!H || !H.o || !ch.body || !CBZ.custodyHand) return;
     const d = CBZ.custodyHand.dims(ch); ch.body.updateWorldMatrix(true, false);
     ch.body.localToWorld(_v.set(H.x || 0, d.hip + H.y, d.D * 0.5 + H.z)); ch.body.getWorldQuaternion(_w);
-    const o = H.o; o.position.copy(_v);
+    const o = H.o;
+    if (H.k == null) { H.p0 = o.position.clone(); H.q0 = o.quaternion.clone(); H.k = o.visible && o.parent && H.p0.distanceTo(_v) < 1.7 ? 0 : 1; }
+    o.position.copy(_v);
     if (o.parent) { o.parent.updateWorldMatrix(true, false); o.parent.worldToLocal(o.position); _w.premultiply(o.parent.getWorldQuaternion(_pw).invert()); }
     o.quaternion.copy(_w); if (H.ry) o.rotateY(H.ry); if (H.rx) o.rotateX(H.rx); o.visible = true;
+    if (H.k < 1) { H.k = Math.min(1, H.k + dt / 0.38); const u = H.k * H.k * (3 - 2 * H.k); o.position.lerpVectors(H.p0, o.position, u); o.quaternion.slerpQuaternions(H.q0, _w.copy(o.quaternion), u); }
   }
 
   /* ==========================================================
@@ -280,8 +284,7 @@
     aim = null;
     if (fade.want > 0) S.fade(0, 0.6);
   }
-  S.end = end;
-  S.skip = CBZ.prisonStorySkip = function () {
+  CBZ.prisonStorySkip = function () {
     const s = sc; if (!s || !s.skip || s.skipping) return;
     s.skipping = true; s.asks.length = 0; clearAsks();
     s.it = (function* () { S.fade(1, 0.3); yield 0.34; const f = s.skip; end(); f(); S.fade(1, 0); S.fade(0, 0.6); })();
@@ -509,6 +512,24 @@
     const dx = c.dx || 0, dz = c.dz || 0;
     return { x: c.doorX + dx * out - dz * (side || 0), z: c.doorZ + dz * out + dx * (side || 0), y: c.fy || 0, yaw: Math.atan2(-dx, -dz), cell: c };
   };
+  // where a man stands to reach something lying on his own bunk (q): on the
+  // room's side of it, level with the thing. nx, nz = off the bed toward him
+  S.bedside = function (q) {
+    const cb = CBZ.cellblock, c = cb && cb.playerCell, b = c && c.bunk; if (!b) return null;
+    const z = b.along === "z", s = (z ? c.x - b.x : c.z - b.z) < 0 ? -1 : 1, o = (b.latOut || 0.56) + 0.40;
+    return { x: z ? b.x + s * o : q.x, z: z ? q.z : b.z + s * o, yaw: z ? -s * PI / 2 : s > 0 ? PI : 0, nx: z ? s : 0, nz: z ? 0 : s };
+  };
+  // out of his arms and down onto something, his hands on it all the way
+  S.setDown = function* (o, x, y, z, ry, nx, nz) {
+    const p0 = o.position.clone(), q0 = o.quaternion.clone(), p1 = new THREE.Vector3(x, y, z), q1 = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry || 0), at = me.ch._custAt = { x: 0, y: 0, z: 0, fx: -nx, fz: -nz };
+    let k = 0; me.hold = null; me.ch._custSign = null; me.pose = "custCounter";
+    yield function (dt) {
+      k = Math.min(1, k + dt / 0.75); const u = k * k * (3 - 2 * k);
+      o.position.lerpVectors(p0, p1, u); o.quaternion.slerpQuaternions(q0, q1, u); o.visible = true;
+      at.x = o.position.x + nx * 0.2; at.y = o.position.y + 0.10; at.z = o.position.z + nz * 0.2; return k >= 1;
+    };
+    yield 0.25; me.pose = null;
+  };
   // what "Skip" does from here on (null: there is nothing to skip to)
   S.skipping = function (fn) { if (sc) { sc.skip = fn || null; if (!fn && CBZ.prisonPromptClear) CBZ.prisonPromptClear("story-skip"); } };
 
@@ -527,7 +548,7 @@
     body(me, dt); aiming(dt);
   });
   // what they carry goes last, after every hand is where it will be drawn
-  CBZ.onUpdate(41.6, function () { if (!sc) return; for (let i = 0; i < live.length; i++) if (live[i].hold) carried(live[i]); if (me.hold) carried(me); });
+  CBZ.onUpdate(41.6, function (dt) { if (!sc) return; for (let i = 0; i < live.length; i++) if (live[i].hold) carried(live[i], dt); if (me.hold) carried(me, dt); });
   CBZ.onAlways(42.9, function (dt) {
     if (fade.k !== fade.want) { const v = (dt || 0.016) * fade.r; fade.k = fade.k < fade.want ? Math.min(fade.want, fade.k + v) : Math.max(fade.want, fade.k - v); paint(); }
     if (sc && (g.mode !== "escape" || g.state !== "playing" && g.state !== "paused")) { S.fade(0, 0); end(); }

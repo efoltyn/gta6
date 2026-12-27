@@ -378,7 +378,9 @@
     // GUN GAME: the player landed the final rung's kill — the shared win card
     // shows the ladder result (gungame.js owns the fill).
     if (g.mode === "gungame") { if (CBZ.gungameFillResult) CBZ.gungameFillResult(true); return; }
-    if (g.mode === "escape" && g.cityWorld && CBZ.cityEvent) {
+    // paroled, or his time done: he went out by the front gate, and nobody is looking for him
+    letOut = reason === "parole" || reason === "served";
+    if (g.mode === "escape" && g.cityWorld && CBZ.cityEvent && !letOut) {
       CBZ.cityEvent("jail-escape", { respect: 4, panic: 2 }, { noWanted: true });
     }
     // THE END LINE is written BEFORE the escape is banked, so "a new best"
@@ -394,7 +396,7 @@
   // lazily create (once) the "BACK TO THE STREETS" button on the prison's end
   // screen, right after Play Again, and show/hide it per call. Same look
   // (.btn) and same debounced wiring (bindButton) as the other buttons.
-  let streetsBtn = null;
+  let streetsBtn = null, letOut = false;
   function ensureStreetsBtn(show) {
     if (!streetsBtn) {
       const again = document.getElementById("escEndAgain");
@@ -406,13 +408,13 @@
       streetsBtn.textContent = "Back to the Streets";
       again.parentNode.insertBefore(streetsBtn, again.nextSibling);
       bindButton("backToStreetsBtn", function () {
-        g.escapedConvict = true;
-        g._breakoutJumpsuit = true;                 // out in the orange (city/mode.js)
+        g.escapedConvict = !letOut;
+        g._breakoutJumpsuit = !letOut;              // out in the orange (city/mode.js)
         // YOU BROKE OUT — you did not walk out. The sentence dies with the wall
         // you went over, and your property stays in the precinct evidence
         // locker (city/wanted.js): only serving it or making bail opens that.
         g.jailSentence = 0; g._jailSentenceIn = 0; g._jailBailIn = 0;
-        if (CBZ.arrestCount) CBZ.arrestCount("escapes");
+        if (CBZ.arrestCount && !letOut) CBZ.arrestCount("escapes");
         // Human-facing button: the switch to CITY builds the world and the
         // start populates it — one presented operation, one meter, so this
         // path can never freeze the result screen with nothing on it.

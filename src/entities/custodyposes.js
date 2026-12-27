@@ -14,6 +14,7 @@
      custCarry     a bedroll in both arms
      custBag       a property bag held out in front by its neck
      custTray      a tray held out level (and through a door slot)
+     custRead      a sheet of paper held up by its bottom corners
      custClip      reading from a clipboard
      custTable     seated: forearms on the table
      custWrite     seated: writing on it
@@ -198,6 +199,12 @@
       lean(ch, dt, 0.26, ch._custLook ? -0.06 : 0.46);                  // (his eyes on the man, or on what he is doing)
       for (const a of ["l", "r"]) { const s = sideOf(ch, a); handTo(ch, a, T.x + fz * s * 0.13, T.y, T.z - fx * s * 0.13, fz * s, 0.15, -fx * s, fx, 0, fz, 9, dt); }
     } else for (const a of ["l", "r"]) { const s = sideOf(ch, a); handBody(ch, a, s * 0.20, m.hip + 0.44, m.D * 0.5 + 0.30, s, 0.1, 0, 0, 0, 1, 11, dt); }
+  });
+  // a sheet of paper by its bottom corners, tipped to his eyes
+  own("custRead", ["carry", "twist"], function (ch, dt) {
+    const m = dims(ch), t = clock(ch, dt), b = sin(t * 1.1) * 0.004;
+    lean(ch, dt, 0.04, 0.34);
+    for (const a of ["l", "r"]) { const s = sideOf(ch, a); handBody(ch, a, s * 0.145, m.hip + 0.485 + b, m.D * 0.5 + 0.23, s * 0.2, -0.75, 0.6, -s * 0.7, 0.5, 0.5, 10, dt); }
   });
   own("custClip", ["carry", "twist"], function (ch, dt, speed) {
     const m = dims(ch), t = clock(ch, dt), tick = speed > 0.15 ? 0 : Math.max(0, sin(t * 0.9)) * 0.03;

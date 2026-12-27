@@ -28,7 +28,7 @@
   const g = CBZ.game, player = CBZ.player, PI = Math.PI;
   const SEEN = "cbz.prison.arrived";
   const CLOTHES = "denim_jacket";                  // what he was wearing when they picked him up
-  const BUS_X = 99.5, BUS_IN = -108.8, BUS_FAR = -132;
+  const BUS_X = 99.5, BUS_IN = -108.8, BUS_FAR = -127;
 
   const intake = function () { return CBZ.prisonIntake; };
   const pcell = function () { const cb = CBZ.cellblock; return cb && cb.playerCell || null; };
@@ -86,11 +86,13 @@
     if (!roll) { roll = new THREE.Group(); roll.userData.dynamic = roll.userData.mover = true; intake().roll(roll); }
     return roll;
   }
-  function onBunk() {
-    const c = pcell(); if (!c || !c.bunk) return;
-    const b = c.bunk, along = b.along === "z", end = (b.mattLon || 1.8) / 2 - 0.22;
-    lay(bedroll(), b.x + (along ? 0 : end), (c.fy || 0) + b.top + 0.15, b.z + (along ? end : 0), along ? PI / 2 : 0);
+  // where it lies: across the foot of his bunk, on the blanket (bunk.top is a world height already)
+  function foot() {
+    const c = pcell(), b = c && c.bunk; if (!b) return null;
+    const z = b.along === "z", end = (b.mattLon || 1.8) / 2 - 0.22;
+    return { x: b.x + (z ? 0 : end), y: b.top + 0.185, z: b.z + (z ? end : 0), ry: z ? PI / 2 : 0 };
   }
+  function onBunk() { const f = foot(); if (f) lay(bedroll(), f.x, f.y, f.z, f.ry); }
   /* THE PICTURE. The camera on its post takes a real one: his face as it is, in
      front of the chart, once. It is clipped to his file, and the file is on the
      table whenever anybody decides something about him. */
@@ -170,9 +172,7 @@
     c1.ch._custHead = 0.16; c1.rise(); yield [function () { return !c1.busy(); }, 3];
     const inside = function (i) { return [[95.4, -105.6], [91.4, R.inZ], [83.2, R.inZ], [80.6, -106.6], [F[i].x, -106.9], [F[i].x, F[i].z]]; };
     c1.go(off(c1, bus).concat(inside(3)), 0.95, PI);
-    yield 1.3; tate.ch._custHead = 0.14; tate.rise(); yield [function () { return !tate.busy(); }, 3];
-    tate.go(off(tate, bus).concat(inside(2)), 0.95, PI);
-    o1.look = player;
+    yield 0.9; o1.look = player;
     // ---- you
     const rail = bus.world(0.76, bus.floor + 1.14, -2.55 + 0.25, {});
     const up = S.ask({ verb: "Stand up", at: rail });
@@ -186,16 +186,19 @@
     me.floorAt = null; me.y = 0;
     S.eye(false); bus.solid(true);
     const face = Math.atan2(-6, -3.2); CBZ.cam.yaw = face + PI; CBZ.cam.pitch = 0.24;
-    c3.rise();
     // ---- the shuffle across the pen
-    let c3off = false;
+    const behind = [[tate, 2], [c3, 0]]; let next1 = 0, up1 = false;
     o2.look = player; o2.say("Inside. Find the feet on the floor.", 3);
     const between = function (x, z) { return x > 82 ? Math.abs(z - (x > 91 ? -105 : R.inZ)) < (x > 91 ? 4.2 : 2.4) : x > 74 && z > R.room.z0 && z < R.room.z1; };
-    // the man behind you comes down when there is room for him, and the small
-    // gate shuts when the last of them is through it
+    // the two behind you come down one at a time, when there is room on the
+    // steps, and the small gate shuts when the last of them is through it
     const last = function () {
-      if (!c3off) { if (!c3.busy() && !S.near(97, -104.2, 1.6)) { c3off = true; c3.go(off(c3, bus).concat(inside(0)), 0.95, PI); } }
-      else if (c3.pos.x < 88.4 && o2.pos.x < 88.4 && player.pos.x < 88.4 && o1.pos.x < 88.4) S.prop(port.man, false);
+      const B = behind[next1];
+      if (B) {
+        const A = B[0], ahead = next1 ? behind[next1 - 1][0].pos : player.pos;
+        if (!up1) { if (Math.hypot(ahead.x - bus.x, ahead.z - A.pos.z) > 2) { up1 = true; A.ch._custHead = 0.14; A.rise(); } }
+        else if (!A.busy() && Math.hypot(ahead.x - 97, ahead.z + 104.2) > 1.6) { A.go(off(A, bus).concat(inside(B[1])), 0.95, PI); next1++; up1 = false; }
+      } else if (c3.pos.x < 88.4 && o2.pos.x < 88.4 && player.pos.x < 88.4 && o1.pos.x < 88.4) S.prop(port.man, false);
       wallOn(c1); wallOn(tate); wallOn(c3);
     };
     yield* S.walkTo([F[1].x, F[1].z + 0.5], 1.15, o1, ["Stay in line.", "Inside. Now.", "Last time I say it."], between, last);
@@ -210,7 +213,7 @@
     o2.go([[91.0, R.inZ], [83.2, R.inZ], [80.4, -106.4], [F[1].x, F[1].z + 0.62]], 1.9, PI);
     o1.go([[F[3].x + 0.1, F[3].z + 1.4]], 1.3, PI);
     yield [function () { last(); return o2.at(); }, 12];
-    yield* S.pat(o2, me.ch, function (k) { if (k > 0.3 && !o2._q) { o2._q = 1; o2.say("Anything that's going to stick me?"); } });
+    yield* S.pat(o2, me.ch, function (k) { if (k > 0.3 && !o2._q) { o2._q = 1; o2.say("Anything that's going to stick me?"); } }, 3.6);
     o2._q = 0;
     // ---- the irons come off where he crouched
     o2.ch._custPat = { who: me.ch, k: 0.97 }; o2.pose = "custPat"; yield 0.7; S.sfx("reload", player.pos, { ref: 5, volume: 0.8 });
@@ -267,7 +270,7 @@
     yield [function (dt) { search(dt); return take(); }, 18]; S.unask();
     me.take().go([[T.x + 0.6, T.z - 0.78]], 1.2, 0); yield [me.at, 10];
     me.pose = "custCounter"; me.ch._custAt = { x: T.x + 0.8, y: T.top + 0.12, z: T.z - 0.1, fx: 0, fz: 1 }; yield 0.55;
-    me.pose = "custCarry"; me.hold = { o: rl, x: 0, y: 0.52, z: 0.34, ry: PI / 2 }; S.sfx("cloth", player.pos, { ref: 4 }); yield 0.35;
+    me.pose = "custCarry"; me.hold = { o: rl, x: 0, y: 0.61, z: 0.34, ry: PI / 2 }; S.sfx("cloth", player.pos, { ref: 4 }); yield 0.35;
     o2.say("Follow me. Eyes front."); o2.look = null; o2.go([[63.2, R.outZ], [58, R.outZ]], 1.5); S.prop(I.doors.out);
     me.free(); S.aim(PI / 2, 0.22);
     yield [function () { return player.pos.x < 61.2; }, 11];
@@ -319,13 +322,13 @@
     o2.place(mx + tx * 1.5, mz + tz * 1.5, Math.atan2(-tx, -tz), c.fy || 0); o2.look = player; o2.kind = "guard";
     yield 0.3; S.fade(0, 0.7); me.free();
     const h = S.block("secure", 21); o2.say("This one's yours. Be in it at " + S.hourWord(h) + ", on the bunk.", 3.4);
-    const b = c.bunk, spot = b ? { x: b.x, y: (c.fy || 0) + b.top + 0.1, z: b.z } : null;
-    if (spot) {
-      const put = S.ask({ verb: "Put it on the bunk", at: spot, near: 2.2 });
+    const f = foot(), by = f && S.bedside(f);
+    if (by) {
+      const put = S.ask({ verb: "Put it on the bunk", at: f, near: 2.4 });
       yield [put, 26]; S.unask();
-      if (S.near(b.x, b.z, 2.6)) {
-        me.take(); me.face(spot); yield [me.at, 1.2]; me.pose = "custCounter"; me.hold = null; onBunk(); S.sfx("cloth", player.pos, { ref: 4 });
-        me.ch._custAt = { x: b.x, y: spot.y + 0.04, z: b.z, fx: Math.sin(me.group.rotation.y), fz: Math.cos(me.group.rotation.y) }; yield 0.7; me.pose = null;
+      if (S.near(f.x, f.z, 3)) {
+        me.take().go([[by.x, by.z]], 1.2, by.yaw); yield [me.at, 4]; S.sfx("cloth", f, { ref: 4 });
+        yield* S.setDown(bedroll(), f.x, f.y, f.z, f.ry, by.nx, by.nz);
       } else { me.hold = null; onBunk(); }
     }
     me.pose = null; me.free();
@@ -347,7 +350,6 @@
     if (I) { lay(I.bag, I.bagHome.x, I.bagHome.y, I.bagHome.z, PI); I.port.reset(); onBunk(); }
     S.home();
   }
-  S.arrived = arrived;
   function firstTime() { try { return !localStorage.getItem(SEEN); } catch (e) { return false; } }
   S.opening = function (moved) {
     if (moved || !S.staged() || !(firstTime() || CBZ.CONFIG.PRISON_INTAKE === 2)) return false;

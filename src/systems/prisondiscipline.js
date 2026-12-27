@@ -138,7 +138,6 @@
     const hours = pts < 1.3 ? 0 : pts < 3.2 ? -1 : Math.max(4, Math.min(24, Math.round(pts * 1.9)));
     return { verdict: hours === 0 ? "dismissed" : hours < 0 ? "restricted" : "seg", hours: Math.max(0, hours), why: why, lied: lied };
   }
-  S.decide = decide;
   function settle(w, plea) {
     const d = decide(w.W, plea, S.rec);
     w.plea = plea; w.verdict = d.verdict; w.hours = d.hours; if (d.lied) S.rec.liar = true;
@@ -605,7 +604,6 @@
     const o = hand(gd); yield* toDoor(o, true); o.say("You know the way. " + cap(num(w.hours)) + " hours.", 3); yield 1.8;
     S.setCustody(true); S.fade(1, 0.5); yield S.black; S.drop(o); if (CBZ.prisonHoleOver) CBZ.prisonHoleOver(0); yield* serve(w.hours, false);
   }
-  S.segregate = function (hours) { return S.plain() && S.play("seg", serve(hours, false), { skip: null }); };
 
   S.resets.push(function () { loose = null; jumped = -1e9; seen = { stamp: -1, starter: null, foe: null }; folder(false); if (trayG && trayG.parent) trayG.parent.remove(trayG); });
   if (CBZ.onPrisonDown) CBZ.onPrisonDown(function () { file = slotG = trayG = breadM = null; });

@@ -102,7 +102,7 @@
       if (port.pend && man.t <= 0.001 && !man.open) port.set(true);
       if (port.k === port.want) return;
       for (const c of port.cols) colOn(c, false);
-      const v = (port.v = Math.min(0.24, (port.v || 0) + dt * 0.2)) * dt, was = port.k;                                       // a tonne of steel gathers way
+      const v = (port.v = Math.min(0.32, (port.v || 0) + dt * 0.3)) * dt, was = port.k;                                       // a tonne of steel gathers way
       port.k = port.k < port.want ? Math.min(port.want, port.k + v) : Math.max(port.want, port.k - v);
       place();
       if ((port.hum = (port.hum || 0) - dt) <= 0) { port.hum = 0.34; if (CBZ.worldSfx) CBZ.worldSfx("rumble", 102, VG.z, { ref: 12, volume: 0.35, gap: 0.2 }); }
