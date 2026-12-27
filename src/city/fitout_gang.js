@@ -1945,8 +1945,7 @@
     const y = B.fy, p = frame(B, t.x, t.z, t.fx, t.fz, y);
     // their frame: d = off the wall, t = along it
     const lx = t.fz, lz = -t.fx, bx = t.x - t.fx * (t.deep / 2), bz = t.z - t.fz * (t.deep / 2);
-    const F = { P: function (d, tt) { return { x: bx + t.fx * d + lx * tt, z: bz + t.fz * d + lz * tt }; },
-      wx: function (sd, st) { return t.fx ? sd : st; }, wz: function (sd, st) { return t.fx ? st : sd; } };
+    const F = { P: function (d, tt) { return { x: bx + t.fx * d + lx * tt, z: bz + t.fz * d + lz * tt }; } };
     for (let i = 0; i < 2; i++) {
       const lat = -0.65 + i * 0.9;
       FP.toilet(B, F, lat, i === 0);

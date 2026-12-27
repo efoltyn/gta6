@@ -3130,6 +3130,27 @@
           quad(key, a, b, c, d, n, col);
         }
       }
+      /* THE SHARED PARTS OF A ROOM (city/furniture.js, city/fitout_parts.js) in this kit. forms(key): the bucket as
+         city/forms.js fills one. piece(): what those parts ask of a builder's box: one that may stand at any angle (o.yaw,
+         o.turn), a turned leg or a bar on its side (o.shape), a rounded or shaped body (o.furnShape). All of it is plain
+         paint here, or light: a grain or a weave each would be a draw a house. */
+      function forms(key) { const k = B(key === "glow" ? "glow" : "flat"); return k.forms || (k.forms = { pos: k.p, nor: k.n, col: k.c, uv: k.u, idx: k.i, tex: k.tex }); }
+      const TURN = [[1, 2, 16, 32], [32, 16, 1, 2], [2, 1, 32, 16], [16, 32, 2, 1]];      // where +x -x +z -z look after a quarter turn
+      function piece(x, y, z, w, h, d, col, o, mask) {
+        const FK = CBZ.forms, yaw = o.yaw || o.turn || 0, key = o.glow || o.emissive != null ? "glow" : "flat", s = o.furnShape;
+        const plain = CBZ.deviceClass === "phone" && (s && s.round > 0 && s.round < 0.03 || Math.max(w, h, d) < 0.05), tp = o.taper > 0 ? o.taper : 1;
+        const G = !FK || plain ? null : s ? FK.shape(s, w, h, d) : o.shape === "cyl" ? FK.shape({ cyl: 1 / tp, seg: o.seg || 12 }, w * Math.max(1, tp), h, d * Math.max(1, tp))
+          : o.shape === "hcyl" ? FK.pose(FK.shape({ cyl: 1, seg: o.seg || 12 }, h, w, d), 0, 0, Math.PI / 2) : null;
+        if (G) { FK.emit(forms(key), G, x, y, z, yaw, hexRGB(col), 1, o); return; }
+        const q = Math.round(yaw / (Math.PI / 2)), m = mask == null ? 63 : mask;
+        if (Math.abs(yaw - q * Math.PI / 2) < 0.01) {
+          const T = TURN[(q % 4 + 4) % 4], odd = q & 1;
+          box(key, x, y, z, odd ? d : w, h, odd ? w : d, col, (m & 12) | (m & 1 ? T[0] : 0) | (m & 2 ? T[1] : 0) | (m & 16 ? T[2] : 0) | (m & 32 ? T[3] : 0));
+          return;
+        }
+        const c = Math.cos(yaw), n = Math.sin(yaw), at = function (a, b, e) { const lx = a * w / 2, lz = b * d / 2; return [x + lx * c + lz * n, y + e * h / 2, z - lx * n + lz * c]; };
+        hexa(key, [at(-1, -1, -1), at(1, -1, -1), at(1, 1, -1), at(-1, 1, -1), at(-1, -1, 1), at(1, -1, 1), at(1, 1, 1), at(-1, 1, 1)], col);
+      }
       // a flat regular polygon (a dome light's diffuser, a fan grille)
       function disc(key, cx, cy, cz, r, seg, down, col) {
         const k = B(key), base = k.p.length / 3, C = hexRGB(col), s = k.tex ? inScale(key) : 1;
@@ -3223,7 +3244,7 @@
       // how many index entries each bucket holds now: a floor's furniture is
       // the run between two marks (world/island_venue.js clear() folds it away)
       function mark() { const o = {}; for (const key in bk) o[key] = bk[key].i.length; return o; }
-      return { quad: quad, box: box, hexa: hexa, disc: disc, plane: plane, light: light,
+      return { quad: quad, box: box, piece: piece, forms: forms, hexa: hexa, disc: disc, plane: plane, light: light,
         floorLit: floorLit, ceilLit: ceilLit, flush: flush, flushSteps: flushSteps, lights: lights, mark: mark };
     }
 
@@ -3321,10 +3342,10 @@
       const host = function (x, y, z, w, h, d, color, o) {
         const col = remap && remap[color] != null ? remap[color] : color;
         const onFloor = y - h / 2 <= floorY + 0.01;
-        if (o && o.emissive != null) K.box("glow", x, y, z, w, h, d, col, onFloor ? 63 & ~8 : 63);
-        else K.box("flat", x, y, z, w, h, d, col, onFloor ? 63 & ~8 : 63);
+        K.piece(x, y, z, w, h, d, col, o || {}, onFloor ? 63 & ~8 : 63);
         if (o && o.solid) {
-          const c = { minX: ox + x - w / 2, maxX: ox + x + w / 2, minZ: oz + z - d / 2, maxZ: oz + z + d / 2,
+          const T = o.turn || 0, tc = Math.abs(Math.cos(T)), ts = Math.abs(Math.sin(T)), rx = (w * tc + d * ts) / 2, rz = (w * ts + d * tc) / 2;
+          const c = { minX: ox + x - rx, maxX: ox + x + rx, minZ: oz + z - rz, maxZ: oz + z + rz,
             ref: null, y0: gy + (o.y0 != null ? o.y0 : y - h / 2), y1: gy + (o.y1 != null ? o.y1 : y + h / 2) };
           if (o.noStep) c.noStep = true;
           if (outCols) outCols.push(c);
@@ -3332,6 +3353,7 @@
         }
         return true;
       };
+      host.turns = true;                        // (a chair may stand at any angle)
       // (a tree in a pot, city/furniture.js form: faces about a point, each seen from the side it is wound to)
       host.faces = function (list, hex, X, Y, Z) {
         for (const q of list) {
@@ -3583,6 +3605,7 @@
         holes: holes, doorHalf: DOORW / 2, use: H.use || null, kind: H.kind || null, name: H.name || null,
       }) : [];
       const FP = CBZ.fitoutProps || null;
+      if (H.meta) H.meta.storeys = storeysPlan;
       // a shop's sales floor, published (world/island_people.js puts its
       // customers there, never in the stockroom)
       if (H.meta && storeysPlan[0] && storeysPlan[0].prog === "shop") {
@@ -3605,6 +3628,7 @@
           dry: dry, fy: fy, FP: FP, tone: tone, salt: (hh(0x1a40 + L) * 997) | 0,
           paint: L === 0 ? paint0 : paintUp, trim: IN_TRIM, leaf: tone.frame,
           box: dry ? noop : function (key, x, y, z, w2, h2, d2, col, mask) { K.box(key, x, y, z, w2, h2, d2, col, mask == null ? 63 : mask); },
+          piece: dry ? noop : K.piece, forms: dry ? null : K.forms,
           light: dry ? noop : function (x, y, z, r, i) { K.light(x, y, z, r, i); },
           furn: dry ? noop : function (name, x, z, yaw, o) {
             const y = o && o.atY != null ? o.atY : fy;
@@ -5202,6 +5226,7 @@
           // from a shop floor): its room-side edge, the mode, the ceiling
           paint: inMeta.paint != null ? inMeta.paint : null,
           sales: inMeta.sales || null,
+          storeys: inMeta.storeys || [],        // each storey's rooms: { L, fy, ceil, rooms: [{ kind, x0, x1, z0, z1 }] }, from this building's middle
           stair: PL.flights.length ? { sEdge: sEdge, mode: PL.mode, ixMin: ixMin, izMin: izMin, izMax: izMax, lane: IB.LANE,
             approach: PL.approach ? { z0: PL.approach.z0, z1: PL.approach.z1 } : null, ceil: FH - 0.2 } : null,
         },
