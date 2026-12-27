@@ -745,16 +745,7 @@
 
         // ---- the service door ----
         const LEAF = pick(0x3b42, [0x6c7176, 0x2f4a3a, 0x6a2e24, 0x4b5866, 0x7a6a4a]);
-        B(f, td - DW / 2, td + DW / 2, ST0, DH, 0, 0.05, LEAF);                          // the leaf, back in the reveal
-        B(f, td - DW / 2 - 0.1, td - DW / 2, ST0, DH + 0.1, 0, PSK + 0.05, IRON);        // the frame, proud
-        B(f, td + DW / 2, td + DW / 2 + 0.1, ST0, DH + 0.1, 0, PSK + 0.05, IRON);
-        B(f, td - DW / 2 - 0.1, td + DW / 2 + 0.1, DH, DH + 0.12, 0, PSK + 0.05, IRON);
-        if (!lite) {
-          B(f, td - DW / 2 + 0.05, td + DW / 2 - 0.05, ST0 + 0.04, ST0 + 0.3, 0.05, 0.065, STEEL);   // kick plate
-          const lv = td - dSide * (DW / 2 - 0.14);
-          B(f, lv - 0.06, lv + 0.06, 1.0, 1.06, 0.05, 0.12, STEEL);                       // the lever
-          B(f, td - 0.2, td + 0.2, DH - 0.12, DH - 0.04, 0.05, 0.12, IRON);                // the closer
-        }
+        F.steelDoor(ctx, f, td, { w: DW, y0: ST0, h: DH - ST0, leaf: 0.05, face: PSK + 0.05, col: LEAF, frame: IRON, hinge: dSide });      // (the leaf back in the reveal)
         // the step, a real one to stand on; it and the hood stay shallow,
         // because the back is an alley about 1.5 m wide with a door opposite
         B(f, td - DW / 2 - 0.3, td + DW / 2 + 0.3, 0, ST0, 0, PSK + 0.28, 0xa8a49a);
@@ -762,10 +753,10 @@
           const p0 = at(f, td - DW / 2 - 0.3, 0), p1 = at(f, td + DW / 2 + 0.3, PSK + 0.28);
           ctx.plat(Math.min(p0.x, p1.x), Math.max(p0.x, p1.x), Math.min(p0.z, p1.z), Math.max(p0.z, p1.z), ST0);
         }
-        // the hood: a sheet-metal canopy on two brackets
-        const HY = DH + 0.2, HOOD = pick(0x3b43, [0x4b5a50, 0x5a5f64, 0x6b4a3c]);
+        // the hood: a sheet-metal canopy on two brackets, the lamp under it over the door's head
+        const HY = DH + 0.42, HOOD = pick(0x3b43, [0x4b5a50, 0x5a5f64, 0x6b4a3c]);
         F.fix(ctx, "hood", f, td, HY, PSK, { w: DW + 0.64, d: 0.61, tint: HOOD, out: 0.48 });
-        F.fix(ctx, "wallpack", f, td + dSide * (DW / 2 + 0.66), 2.28, PSK, { out: 0.3 });
+        F.fix(ctx, "wallpack", f, td, DH + 0.25, PSK, { out: 0.3 });
 
         // ---- the roof's water: scupper, hopper head, downpipe, shoe ----
         const PIPE = pick(0x3b44, [0x8d9296, 0x5c6a60, 0x6a4c38, 0x4a4e52]), PN = ST >= 2 ? 0.27 : PSK + 0.06;      // (clear of the band under the parapet, or of the plinth)

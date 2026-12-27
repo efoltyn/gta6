@@ -237,6 +237,24 @@
     const q = f.out * (f.halfN + n), p = Object.assign({}, o); p.out = (p.out == null ? n + 0.25 : p.out) - n;
     if (f.horiz) ctx.fix(kind, t, y, q, 0, f.out, p); else ctx.fix(kind, q, y, t, f.out, 0, p);
   };
+  /* A SHUT DOOR DRAWN ON THE WALL (a roller, a service door): the host cuts no window behind it or within 30 cm of it
+     (facade_openings.js scan: it glazes a wall the grammar left blank on a rhythm of its own). */
+  F.shut = function (ctx, f, t0, t1, y1) { (ctx.__shut || (ctx.__shut = [])).push({ s: f.s, t0: t0, t1: t1, y1: y1 }); };
+  /* THE STEEL SERVICE DOOR of a workshop's flank or a shop's back: a pressed frame standing proud, the leaf inside it, hinges, a
+     lever on its plate, a kick plate, a drip over the head. `leaf` and `face`: how far the leaf and the frame stand out from the
+     wall's plane, both clear of what the wall is dressed with there. hinge: the side it swings from (-1 low t, 1 high t). */
+  F.steelDoor = function (ctx, f, t, o) {
+    const w = o.w || 1.0, y0 = o.y0 || 0, y1 = y0 + (o.h || 2.1), J = 0.075, fr = o.frame == null ? 0x33373b : o.frame, g = o.hinge || -1, HW = 0xa9adb0;
+    for (const s of [-1, 1]) F.box(ctx, f, t + s * (w + J) / 2, (y0 + y1 + J) / 2, J, y1 + J - y0, o.face, fr);
+    F.box(ctx, f, t, y1 + J / 2, w, J, o.face, fr);
+    F.box(ctx, f, t, (y0 + 0.012 + y1) / 2, w, y1 - y0 - 0.012, o.leaf, o.col);
+    F.shut(ctx, f, t - w / 2 - J, t + w / 2 + J, y1 + J);
+    F.fix(ctx, (f.horiz ? f.out : -f.out) * g < 0 ? "leverL" : "leverR", f, t - g * (w / 2 - 0.085), y0 + 1.02, o.leaf, { out: o.face + 0.06 });
+    if (ctx.lite) return;
+    F.box(ctx, f, t, y1 + J + 0.012, w + 2 * J + 0.06, 0.024, o.face + 0.05, fr);
+    F.box(ctx, f, t, y0 + 0.17, w - 0.08, 0.24, o.leaf + 0.009, F.shade(o.col, 1.28));
+    for (const v of [0.24, 0.5, 0.86]) F.box(ctx, f, t + g * (w / 2 - 0.012), y0 + (y1 - y0) * v, 0.024, 0.11, o.leaf + 0.018, HW);
+  };
   // F.box's collider twin: the SAME placement args (t, cy, len, h, proj,
   // inset), registered as a y-banded solid through ctx.solid (buildings.js)
   // instead of drawn. Pass the numbers you drew with, so the body cannot
