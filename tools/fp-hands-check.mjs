@@ -172,7 +172,7 @@ function digit(at, k, chain, radii, solid) {
 }
 console.log("ARMED (gap / depth of the worst digit, mm; wrists past their limit, deg; the forearms' distance, m)");
 const sizes = [], ASPECT = 16 / 10;
-const outOfLens = (c, fov) => { const t = Math.tan(fov / 2 / DEG); return c.z > -0.05 || Math.abs(c.y / -c.z) > t || Math.abs(c.x / -c.z) > t * ASPECT; };
+const outOfLens = (c, fov) => !VM.inLens(c, fov);
 const EYE = new T.Vector3();
 let watchWorst = 0;
 for (const [who, ch] of [["man", MAN], ["woman", WOMAN]]) for (const id of GUNS.concat("shank")) {

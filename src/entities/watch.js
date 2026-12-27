@@ -1170,6 +1170,7 @@
       _twq.setFromAxisAngle(_twY, tw);
       r.inst.position.copy(r.place.pos).applyQuaternion(_twq);
       r.inst.quaternion.copy(r.place.quat).premultiply(_twq);
+      r.inst.userData.foreTwist = tw;           // (fphands relMatrix: your own arm is drawn without the twist)
     }
     r.place_anchor = r.place.anchor;
     setNear(r.inst, near);

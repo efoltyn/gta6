@@ -519,8 +519,8 @@
           dry = 0.55 * gss(t - 0.985, 0.05) * sm01(-1.6 * back - 0.2);
           fold = cloth ? 0.40 * gss(t - 0.95, 0.20) + 0.35 * gss(t - 0.14, 0.14) + 0.03 : 0;
         } else if (kind === "armLo") {
-          occ = lerpN(occ, 0.05 * sm01(back), gss(t, 0.12));
-          red = cloth ? 0 : 0.16 * gss(t, 0.12) * sm01(-back) + 0.06 * sm01((t - 0.9) / 0.1);
+          occ = lerpN(occ, 0.05 * sm01(back), gss(t, 0.12)) * (cloth ? 1 : 1 - sm01((t - 0.86) / 0.13));      // (as light as the hand it meets)
+          red = cloth ? 0 : 0.16 * gss(t, 0.12) * sm01(-back);
           dry = 0.55 * gss(t, 0.05) * sm01(-1.6 * back - 0.2) + 0.30 * gss(t - 0.985, 0.02); hair = 0.17 * sm01((t - 0.14) / 0.2) * sm01((0.96 - t) / 0.12) * (0.45 + 0.55 * sm01(0.5 - back));
           fold = cloth ? 0.42 * gss(t - 0.04, 0.20) + 0.40 * gss(t - 0.92, 0.09) + 0.03 : 0;
         } else if (kind === "legUp") {
@@ -952,8 +952,8 @@
   let _handWarned = false;
   let _footWarned = false;
   // the forearm ends in the wrist its hand was cut for, whatever is on it
-  function wristFit(arm, P) {
-    const m = arm.userData.lower, ls = m && m.userData.limb, end = ls && P.wristW ? Math.round(90 * P.wristW / ls.w) : 100;
+  function wristFit(arm, fit) {
+    const m = arm.userData.lower, ls = m && m.userData.limb, end = ls ? Math.min(100, Math.round(90 * HAND_ARM * fit.s / (HAND_LIFE * ls.w))) : 100;
     if (end !== 100) { ls.end = end; m.geometry = limbGeometry(m); }
   }
   function bodyHandFit(P) {
@@ -1045,8 +1045,7 @@
       m.userData._plantedPose = null;
       drawHand(m);
       placeBodyHand(m);
-      const fore = foreOf(rig, m);
-      if (fore) fore.rotation.y = 0;               // a new pose starts untwisted (wristTwist)
+      wristTwist(rig, m.userData.side);
     }
   }
   function foreOf(rig, hand) {
@@ -1061,8 +1060,8 @@
      both sides of the hand. A real forearm twists with the hand; so does this
      one: the lower loft turns about its own axis (+Y, through the crease) to
      the hand's roll, mod 180 (the section is symmetric under a half turn, so
-     the twist never exceeds a quarter turn). Called by systems/actorweapons.js
-     after it writes a gun hand's rotation; setHandPose resets it. The elbow
+     the twist never exceeds a quarter turn). Called for every pose a hand takes
+     and by whoever turns a hand itself (systems/actorweapons.js). The elbow
      end is near round, so the elbow does not visibly turn with it. */
   const _twx = new THREE.Vector3();
   function wristTwist(rig, side) {
@@ -6401,7 +6400,7 @@
     const handFit = bodyHandFit(P);
     const handL = makeBodyHand(-1, handFit, c.skin, handKind(P, c));
     const handR = makeBodyHand(1, handFit, c.skin, handKind(P, c));
-    wristFit(la, P); wristFit(ra, P);
+    wristFit(la, handFit); wristFit(ra, handFit);
     if (handL) { la.userData.low.add(handL); la.userData.cap = handL; }
     if (handR) { ra.userData.low.add(handR); ra.userData.cap = handR; }
     // THE ARMS HAVE A RANGE: the drawn shoulder / elbow / wrist hold to it
@@ -6696,6 +6695,7 @@
     // person as a real skinned body from it: skin, hair, beard, heritage, age)
     rig.look = c;
     rig.handFit = handFit;
+    wristTwist(rig);
     rig.setHandPose = function (side, pose) { setBodyHandPose(rig, side, pose); };
     // one distance LOD for the whole body: the hands (fphands body LODs) and
     // the limb lofts (LIMBS block) swap together
@@ -7860,7 +7860,7 @@
     }
   };
   // any touch (plant / point / grip / card) lets go: the hand takes `pose`
-  // (default relaxed) back in its rest frame on the forearm, untwisted
+  // (default relaxed) back in its rest frame on the forearm
   charArmTo.contactRelease = function (ch, arm, pose) {
     const hs = handsOf(ch, arm || "both");
     for (let i = 0; i < hs.length; i++) {
@@ -7871,8 +7871,7 @@
       m.userData._plantedPose = null;
       setBodyHandPose(ch, side, pose || "relaxed");
       placeBodyHand(m);
-      const fore = foreOf(ch, m);
-      if (fore) fore.rotation.y = 0;
+      wristTwist(ch, side);
     }
   };
   /* How far a PALM can get from its shoulder, world metres: the two bones to

@@ -896,7 +896,7 @@
   function buildSkin(side, pose, lod, kind) {
     const T = drawSkin(lod, kind), p = resolvePose(pose), B = bendSkin(T, p), dark = shadeSkin(T, B, p._joints), glove = kind === "glove";
     const X = T.X, shine = T.K.shine;
-    return handGeo(side, lod, T, B.P, B.N, function (v, q) { const o = v * 3, z = X[o + 2]; q[0] = X[o] + dark[v] * 0.62; q[1] = X[o + 1]; q[2] = z; q[3] = z > 0.85 ? 0.35 : shine * (1 - z); }, glove);
+    return handGeo(side, lod, T, B.P, B.N, function (v, q) { const o = v * 3, z = X[o + 2], arm = 1 - smooth(-8, 5, B.P[o + 2]); q[0] = (X[o] + dark[v] * 0.62) * arm; q[1] = X[o + 1]; q[2] = z; q[3] = z > 0.85 ? 0.35 : shine * (1 - z); }, glove);
   }
   /* corners in mm (right hand), their normals and their look [how shut in,
      blood, palm or nail, shine] -> the mesh's geometry. A glove is cloth to the
@@ -1401,7 +1401,9 @@
      solved grip; 1 with no body. */
   function bodyHandK(ch) {
     const src = bodyArmSource(ch === undefined ? CBZ.playerChar : ch, 1);
-    if (!src) return 1;
+    return src ? handKOf(src) : 1;
+  }
+  function handKOf(src) {
     const k = src.fit.s * src.mpr;
     return isFinite(k) && k > 0 ? Math.max(0.8, Math.min(1.15, Math.round(k * 50) / 50)) : 1;
   }
@@ -1487,7 +1489,7 @@
     const m = cap && cap.material;
     return m && !Array.isArray(m) ? bodyTwin(m, like) : null;
   }
-  const _bM = new THREE.Matrix4(), _bL = new THREE.Matrix4(), _bQ0 = new THREE.Quaternion(), _bQ = new THREE.Quaternion();
+  const _bM = new THREE.Matrix4(), _bL = new THREE.Matrix4(), _bTw = new THREE.Matrix4(), _bQ0 = new THREE.Quaternion(), _bQ = new THREE.Quaternion();
   const _bE = new THREE.Vector3(), _bX = new THREE.Vector3(), _bY = new THREE.Vector3(), _bZ = new THREE.Vector3();
   const _bT = new THREE.Vector3();
   // the mesh's matrix relative to its pivot; the forearm loft's own twist is
@@ -1496,15 +1498,17 @@
     out.identity();
     for (let p = o; p && p !== pivot; p = p.parent) {
       if (p === lower) _bL.compose(p.position, _bQ0, p.scale);
-      else { p.updateMatrix(); _bL.copy(p.matrix); }
+      else { p.updateMatrix(); _bL.copy(p.matrix); if (p.userData.foreTwist) _bL.premultiply(_bTw.makeRotationY(-p.userData.foreTwist)); }
       out.premultiply(_bL);
     }
     return out;
   }
-  /* THE WRIST CLOSES. Seen along the forearm the hand's wrist ball shows an outline
-     that changes with every bend; the forearm's last centimetres widen to it, on a
-     copy of its loft, so whichever way the hand is cocked there is one skin. */
-  const CLOSE_M = 0.045, HULL = 24, HULL_DIR = [], WRIST_PTS = {}, _hull = new Float32Array(HULL), _wq = new THREE.Quaternion();
+  /* THE WRIST CLOSES. Whichever way the hand is cocked, its wrist ball has a widest
+     line round it seen along the forearm; on a copy of the loft the forearm's last
+     centimetres run out to that line and end on it, where the two surfaces lie in
+     one plane: no lip, no ring. A sleeve only makes room for the ball. */
+  const CLOSE_M = 0.045, HULL = 24, HULL_DIR = [], WRIST_PTS = {}, _hull = new Float32Array(HULL), _hullY = new Float32Array(HULL), _hullN = new Float32Array(HULL), _wq = new THREE.Quaternion();
+  let _wp = new Float32Array(0);
   for (let j = 0; j < HULL; j++) HULL_DIR.push(Math.cos(j * 2 * Math.PI / HULL), Math.sin(j * 2 * Math.PI / HULL));
   function wristPoints(side, kind) {
     const key = side + "|" + kind;
@@ -1513,38 +1517,61 @@
     for (let i = 0; i < P.count; i++) if (P.getZ(i) > -0.001 && P.getZ(i) < WRIST.dome - 0.001) L.push(P.getX(i), P.getY(i), P.getZ(i));
     return (WRIST_PTS[key] = new Float32Array(L));
   }
-  function closeWrist(B, px, geo, src, side, handQ, k) {
+  const CREC = 11;                                    // (what a corner of the loft's end keeps: see `at.push`)
+  function closeWrist(B, px, geo, src, side, handQ) {
     if (!geo.userData.limb || !geo.attributes.normal) return;
     const ty = px.matrix.elements[13] + src.L2, m = src.mpr;          // (loft -> above the crease; its matrix is a shift)
     let W = B.wrist;
     if (!W || W.src !== geo || W.ty !== ty) {
       if (W) W.geo.dispose();
-      const g = new THREE.BufferGeometry(), P = geo.attributes.position.array, N = geo.attributes.normal.array, at = [];
+      const g = new THREE.BufferGeometry(), P = geo.attributes.position.array, N = geo.attributes.normal.array, at = [], end = [], cloth = src.lower.userData.limb;
       for (const n in geo.attributes) g.setAttribute(n, n === "position" || n === "normal" ? geo.attributes[n].clone() : geo.attributes[n]);
       g.setIndex(geo.index); g.userData = geo.userData;
+      for (let i = 0; i < P.length; i += 3) if (Math.abs((P[i + 1] + ty) * m) < 0.0005) end.push(i);
       for (let i = 0; i < P.length; i += 3) {
         const d = (P[i + 1] + ty) * m, r = Math.hypot(P[i], P[i + 2]);
-        if (d > -0.0005 && d < CLOSE_M && r > 1e-4) at.push(i, 1 - smooth(0, CLOSE_M, d), r, P[i] / r, P[i + 2] / r, N[i], N[i + 1], N[i + 2]);
+        if (d >= CLOSE_M || r < 1e-4) continue;
+        // (the round end below the last ring keeps its share of the ring over it)
+        let e = 1;
+        if (d < -0.0005) { let best = -2; for (let q = 0; q < end.length; q++) { const a = end[q], l = Math.hypot(P[a], P[a + 2]), c = (P[a] * P[i] + P[a + 2] * P[i + 2]) / (l * r); if (c > best) { best = c; e = r / l; } } }
+        const u = Math.max(0, d / CLOSE_M), w = 1 - smooth(0, 1, u);
+        at.push(i, w, r / e, P[i] / r, P[i + 2] / r, N[i], N[i + 1], N[i + 2], e, P[i + 1], 6 * u * (1 - u) * m / CLOSE_M);
       }
-      W = B.wrist = { src: geo, geo: g, ty: ty, at: new Float32Array(at) };
+      W = B.wrist = { src: geo, geo: g, ty: ty, at: new Float32Array(at), bare: !!(cloth && /^bare/.test(cloth.variant)) };
     }
     px.geometry = W.geo;
-    // the ball's outline in the forearm's frame: how far it reaches each way
-    const pts = wristPoints(side, src.cap.userData.handKind || "man"), q = _wq.copy(B.lo.quaternion).invert().multiply(handQ), f = k / B.lo.scale.x;
+    // the ball in the forearm's frame: how far it reaches each way, and how far down that is
+    const pts = wristPoints(side, src.cap.userData.handKind || "man"), q = _wq.copy(B.lo.quaternion).invert().multiply(handQ), f = handKOf(src) / m, n = pts.length;
+    if (_wp.length < n) _wp = new Float32Array(n);
     const x = q.x, y = q.y, z = q.z, w = q.w;
     const a0 = (1 - 2 * (y * y + z * z)) * f, a1 = 2 * (x * y - w * z) * f, a2 = 2 * (x * z + w * y) * f, c0 = 2 * (x * z - w * y) * f, c1 = 2 * (y * z + w * x) * f, c2 = (1 - 2 * (x * x + y * y)) * f;
+    const b0 = 2 * (x * y + w * z) * f, b1 = (1 - 2 * (x * x + z * z)) * f, b2 = 2 * (y * z - w * x) * f, near = 0.0012 / m;
     _hull.fill(0);
-    for (let i = 0; i < pts.length; i += 3) {
-      const u = a0 * pts[i] + a1 * pts[i + 1] + a2 * pts[i + 2], v = c0 * pts[i] + c1 * pts[i + 1] + c2 * pts[i + 2];
+    for (let i = 0; i < n; i += 3) {
+      const u = _wp[i] = a0 * pts[i] + a1 * pts[i + 1] + a2 * pts[i + 2], v = _wp[i + 2] = c0 * pts[i] + c1 * pts[i + 1] + c2 * pts[i + 2];
+      _wp[i + 1] = b0 * pts[i] + b1 * pts[i + 1] + b2 * pts[i + 2];
       for (let j = 0; j < HULL; j++) { const s = u * HULL_DIR[2 * j] + v * HULL_DIR[2 * j + 1]; if (s > _hull[j]) _hull[j] = s; }
     }
+    if (W.bare) {
+      _hullY.fill(0); _hullN.fill(1e-9);
+      for (let i = 0; i < n; i += 3) for (let j = 0; j < HULL; j++) {
+        const s = 1 - (_hull[j] - _wp[i] * HULL_DIR[2 * j] - _wp[i + 2] * HULL_DIR[2 * j + 1]) / near;
+        if (s > 0) { _hullY[j] += s * _wp[i + 1]; _hullN[j] += s; }
+      }
+      for (let j = 0; j < HULL; j++) _hullY[j] = Math.min(0, _hullY[j] / _hullN[j]);
+    }
     const P = W.geo.attributes.position, N = W.geo.attributes.normal, A = W.at, skin = 0.0003 / m;
-    for (let i = 0; i < A.length; i += 8) {
-      const at = A[i], w1 = A[i + 1], ux = A[i + 3], uz = A[i + 4];
-      let r = 1e9;
-      for (let j = 0; j < HULL; j++) { const c = ux * HULL_DIR[2 * j] + uz * HULL_DIR[2 * j + 1]; if (c > 0.3 && _hull[j] < r * c) r = _hull[j] / c; }
-      const R = A[i + 2] + w1 * Math.max(0, r + skin - A[i + 2]), ny = A[i + 6] * (1 - w1), l = Math.sqrt(A[i + 5] * A[i + 5] + ny * ny + A[i + 7] * A[i + 7]) || 1;
-      P.array[at] = ux * R; P.array[at + 2] = uz * R;
+    for (let i = 0; i < A.length; i += CREC) {
+      const at = A[i], w1 = A[i + 1], R0 = A[i + 2], ux = A[i + 3], uz = A[i + 4], e = A[i + 8];
+      let r = 1e9, h = 0, hw = 1e-9;
+      for (let j = 0; j < HULL; j++) {
+        const c = ux * HULL_DIR[2 * j] + uz * HULL_DIR[2 * j + 1];
+        if (c > 0.3 && _hull[j] < r * c) r = _hull[j] / c;
+        if (W.bare && c > 0.9) { const s = c - 0.9; h += s * _hullY[j]; hw += s; }
+      }
+      const dR = W.bare ? Math.max(r + skin, 0.6 * R0) - R0 : Math.max(0, r + skin - R0), R = (R0 + w1 * dR) * e;
+      const ny = A[i + 6] * (1 - w1) + dR * A[i + 10], l = Math.sqrt(A[i + 5] * A[i + 5] + ny * ny + A[i + 7] * A[i + 7]) || 1;
+      P.array[at] = ux * R; P.array[at + 1] = A[i + 9] + w1 * h / hw; P.array[at + 2] = uz * R;
       N.array[at] = A[i + 5] / l; N.array[at + 1] = ny / l; N.array[at + 2] = A[i + 7] / l;
     }
     P.needsUpdate = true; N.needsUpdate = true;
@@ -1628,7 +1655,7 @@
     mirrorInto(B, src.part, src.part, B.sh, src, ro, stamp);
     mirrorInto(B, src.low, src.low, B.lo, src, ro, stamp);
     const fore = B.map.get(src.lower);
-    if (fore && fore.visible) closeWrist(B, fore, src.lower.geometry, src, side, handQ, k);
+    if (fore && fore.visible) closeWrist(B, fore, src.lower.geometry, src, side, handQ);
     B.map.forEach(function (px, o) {
       if (px.userData.seen === stamp) return;
       px.visible = false;

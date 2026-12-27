@@ -7,7 +7,8 @@
      V.body({ build: "f" })                  the player's body from now on
      V.take("carbine")                       this gun in his hands
      V.pose("hip" | "sights" | 0..1)         held so (a number: that far into a reload)
-     V.arm("r" | "l")                        what was drawn: { W, E, S, q, k, seen } in the lens' frame */
+     V.arm("r" | "l")                        what was drawn: { W, E, S, q, k, seen } in the lens' frame
+     V.inLens(point, V.fov(at))              does the lens see this place (behind the gun or not) */
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { fakeDocument } from "./fake-canvas.mjs";
@@ -100,6 +101,7 @@ export function loadViewmodel(ROOT, opt) {
       }
     },
     arm(side) { const a = side === "l" ? F.armL : F.armR; return a.visible ? Object.assign({ seen: true }, a.userData.at) : null; },
+    inLens(p, fov) { const t = Math.tan(fov * Math.PI / 360); return p.z < -0.05 && Math.abs(p.y / p.z) < t && Math.abs(p.x / p.z) < t * 1.6; },
     fov: (at) => (at === "sights" ? CBZ.weaponAdsFov(F.WEAPONS[0], 75) || 63 : 75),
   };
   return V;
