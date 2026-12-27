@@ -69,7 +69,7 @@ CBZ.lab.kit("deaths", {
       sniper: ["sniper", 2.4, 60], sniperhead: ["sniper", 2.4, 60], shothead: ["shotgun", 1.5, +P.dist || 1.6], shotchest: ["shotgun", 1.5, +P.dist || 2.2] }[how];
     const ZONE = { torso: "chest", belly: "abdomen", rifle: "chest", leg: "legL", arm: "armL", head: "head", neck: "neck", sniper: "chest", sniperhead: "head", shothead: "head", shotchest: "chest" }[how];
     if (GUN) {
-      const head = ZONE === "head", p = head ? joint(ch.head, 0.12) : how === "neck" ? joint(ch.neck, 0.0) : how === "leg" ? joint(ch.parts.rl, -0.22) : how === "arm" ? joint(ch.parts.la, -0.16) : joint(ch.neck, how === "belly" ? -0.46 : -0.24);
+      const head = ZONE === "head", p = head ? joint(ch.head, 0.05) : how === "neck" ? joint(ch.neck, 0.0) : how === "leg" ? joint(ch.parts.rl, -0.22) : how === "arm" ? joint(ch.parts.la, -0.16) : joint(ch.neck, how === "belly" ? -0.46 : -0.24);
       p.x -= dir.x * (head ? 0.1 : 0.13); p.z -= dir.z * (head ? 0.1 : 0.13); if (!head && how !== "leg" && how !== "arm") { p.x += 0.05 * Math.cos(ang); p.z -= 0.05 * Math.sin(ang); }
       const imp = { fromX: a.pos.x - dir.x * GUN[2], fromZ: a.pos.z - dir.z * GUN[2], dir: dir, force: (3 + (GUN[0] === "shotgun" ? 2.2 : GUN[0] === "sniper" ? 2 : 1) * 2.7) * (0.72 + GUN[1] * 0.28), fling: GUN[0] === "shotgun" ? 6.5 : 2, cal: GUN[1], wkey: GUN[0], dist: GUN[2], point: p, share: 1, headshot: head, byPlayer: true };
       const pel = GUN[0] === "shotgun" ? 9 : 1, exit = GUN[0] !== "shotgun";

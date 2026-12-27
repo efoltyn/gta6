@@ -5655,6 +5655,8 @@
     // attachment, not `visible` — see the identical note in bodyBite above
     if (!actor.group.parent) { refuse("wound:detached"); return; }
     opts = opts || {};
+    // the head it was for is gone, or open (his collar would wear it)
+    if (opts.head && actor._decapped) { refuse("wound:no-head"); return; }
     // ONE-LINE ADOPTION for every biting creature already in the game: any caller
     // that already passes a melee type just says "bite" and gets the tooth-row
     // wound instead of a bullet hole. No call signature changes anywhere. Routed

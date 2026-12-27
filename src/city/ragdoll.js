@@ -529,7 +529,7 @@
     if (first || cs < C3.safe) {
       const cx = dy * mz - dz * my, cy = dz * mx - dx * mz, cz = dx * my - dy * mx, sn = Math.sqrt(cx * cx + cy * cy + cz * cz);
       // how far it may go that way: an oval, narrower to the side than fore and aft
-      const da = (dx * sg * C3.ax + dy * C3.ay + dz * C3.az) / C3.side, db = (dx * sg * C3.bx + dy * C3.by + dz * C3.bz) / C3.fore;
+      const da = (dx * sg * C3.ax + dy * C3.ay + dz * C3.az) / (C3.side + (K === HIP ? s.twist : 0)), db = (dx * sg * C3.bx + dy * C3.by + dz * C3.bz) / C3.fore;
       const off = sn > 1e-5 ? Math.max(0, Math.atan2(sn, cs) - sn / Math.sqrt(da * da + db * db)) : 0;
       if (first) { s.tol[j] = off; s.tolN++; return false; }
       if (off > tol && sn > 1e-5) {
@@ -543,8 +543,10 @@
        cone and not from a hanging limb: from there no reachable pose is anywhere
        near the half turn where "twist" stops meaning anything. */
     const hw = 1 - my, ty = hw * qy - mz * qz - mx * qx, tw = hw * qw - mz * qx + mx * qz;                         // y and w of (middle^-1 * joint)
-    if (Math.abs(ty) <= C3.twT * Math.abs(tw)) return hit;
-    const a = clampA(2 * Math.atan2(ty, tw)), e = cl(cl(a, -C3.tw, C3.tw) - a, -0.07, 0.07);
+    // (knees that fell apart lie flat only if the thighs can roll outward)
+    const tm = C3.tw + (K === HIP ? s.twist * 1.7 : 0);
+    if (Math.abs(ty) <= (K === HIP && s.twist > 0 ? Math.tan(tm * 0.5) : C3.twT) * Math.abs(tw)) return hit;
+    const a = clampA(2 * Math.atan2(ty, tw)), e = cl(cl(a, -tm, tm) - a, -0.07, 0.07);
     turn(s.r, C, 0, e, 0); bend(s, P, C, O[0], O[1], O[2], 0, 0);
     return true;
   }
@@ -1120,8 +1122,15 @@
   function slack(s, h, h2) {
     const L = s.pl, k = s.k, side = s.rd & 1 ? 1 : -1, apart = s.rd & 2;
     for (let n = 0; n < 2; n++) {
-      const b = 4 + n, i = (7 + n) * 3; turn(s.r, b, L[i], L[i + 1], L[i + 2]);
-      if (s.x[b * 3 + 1] + O[1] - s.supportY < 0.09 * k && s.x[1] - s.supportY > 0.22 * k) pull(s, 3 + n, 1.35, 0, 16 * k, h2);
+      // (a prop: a forearm standing on its hand with him above it. One lying under his back would lift him.)
+      const b = 4 + n, i = (7 + n) * 3; turn(s.r, b, 0, 1, 0); const stands = O[1] > 0.45; turn(s.r, b, L[i], L[i + 1], L[i + 2]);
+      if (stands && s.x[b * 3 + 1] + O[1] - s.supportY < 0.09 * k && s.x[(2 + n) * 3 + 1] > s.x[b * 3 + 1] + 0.05 * k && s.x[1] - s.supportY > 0.22 * k) pull(s, 3 + n, 1.35, 0, 16 * k, h2);
+      // chest down on an elbow: the upper arm is a post under him, and it goes out from under
+      const u = 2 + n, e = (5 + n) * 3; turn(s.r, u, L[e], L[e + 1], L[e + 2]); const ex = O[0], ey = O[1], ez = O[2], ground = s.x[u * 3 + 1] + ey - s.supportY;
+      if (ground < 0.09 * k && -ey > 0.07 * k && s.x[1] - s.supportY > 0.18 * k) {
+        turn(s.r, TRK, n ? -1 : 1, 0.8, 0); const l = Math.hypot(O[0], O[2]) || 1, f = Math.min(1, (-ey - 0.07 * k) / (0.06 * k)) * 60 * k * k * k;
+        shove(s, u, ex, ey, ez, O[0] / l, 0, O[2] / l, f * h);
+      }
     }
     if (!s.onT) return;
     turn(s.r, TRK, 1, 0, 0); const ax = O[0], az = O[2], al = Math.hypot(ax, az); if (al < 0.4) return;
@@ -1196,7 +1205,10 @@
     const high = live && s.airT > 0.12 && x[1] - s.supportY > 1.5 * sk, soon = high && x[1] - s.supportY - 0.8 * sk < -v[1] * 0.2;
     const kj = 1 - Math.exp(-(live || s.pin || (dy.on && dy.ph < OVER) ? 6 : s.airT > 0.05 ? 1.6 : s.lain ? 4 + 8 * s.calm : 2.2) * h);          // flesh: a joint's own turning dies away
     const kn = 1 - Math.exp(-40 * h);                        // (hung from a shoulder a head on a loose neck went round and round, thirty degrees a frame, for as long as he was carried)
-    const lie = Math.exp(-(1.2 + 7 * s.calm) * h), settle = Math.min(0.8, 0.30 * s.calm * s.calm), grip = Math.exp(-5 * h);
+    /* LYING, his hips turn on his chest: his legs go over to one side and his shoulders stay where they are. The trunk is one
+       bone here, so the turn of the spine is given to the thighs. */
+    s.twist = cl(s.twist + (s.onT && !s.live && !s.pin ? 2.5 : -1.2) * dt, 0, 0.36);
+    const flat = 1 - Math.exp(-6 * h), dead = Math.exp(-22 * h), soft = Math.exp(-9 * h), lie = Math.exp(-(1.2 + 7 * s.calm) * h), settle = Math.min(0.8, 0.30 * s.calm * s.calm), grip = Math.exp(-5 * h);
     let hard = 0; s.kneesUp = false;
     if (s.live && s.ped && s.ped.dead) s.live = false;        // he died in the air, or of the landing: nobody holds on any more
     if (s.airT > 0.3) s.thud = false;                         // (off the ledge he touched: the street is still to come)
@@ -1301,8 +1313,16 @@
         w[C] -= O[0] * J; w[C + 1] -= O[1] * J; w[C + 2] -= O[2] * J;
         w[P] += px * J; w[P + 1] += py * J; w[P + 2] += pz * J;
       }
-      // a body on the floor stops rolling, and lies still in the end
-      if (s.onT) { w[0] *= lie; w[1] *= lie; w[2] *= lie; }
+      // a body on the floor stops rolling, and lies still in the end: a back is broad and flat, it does not go over and over like a log
+      if (s.onT) {
+        w[0] *= lie; w[1] *= lie; w[2] *= lie;
+        // ..and nothing in it lifts again: what the fall had left goes into the flesh, not into a hip or a knee swinging up
+        if (!s.live && !pin && v[0] * v[0] + v[2] * v[2] < 6) {
+          turn(r, TRK, 0, 1, 0); const a = (w[0] * O[0] + w[1] * O[1] + w[2] * O[2]) * flat; w[0] -= O[0] * a; w[1] -= O[1] * a; w[2] -= O[2] * a;
+          if (s.lain) { w[0] *= soft; w[1] *= soft; w[2] *= soft; }
+          for (let c = 1; c < 30; c += 3) if (v[c] > 0) v[c] *= dead;
+        }
+      }
       if (pin) { const c = PB[pin.pts[0]] * 3, k = Math.exp(-5 * h); w[c] *= k; w[c + 1] *= k; w[c + 2] *= k; }      // (hands on him: he swings, and stops)
       // ..and nothing he meets on the way down turns him like a top: shoes and cloth drag on the ground he turns over
       if (s.onN) w[1] *= grip;
@@ -1471,7 +1491,7 @@
       for (let b = 2; b < NB; b++) { turn(s.r, b, (b < 6 ? -1 : 1) * 2.2, 0, 0); s.w[b * 3] += O[0]; s.w[b * 3 + 1] += O[1]; s.w[b * 3 + 2] += O[2]; }
       s.quiet = false; s.ps.fill(1e9);
     }
-    if ((s.quiet && s.press <= 0 && held) || (s.life > MAX_LIFE && !s.wet)) { s.asleep = true; s.v.fill(0); s.w.fill(0); restFit(s); }
+    if ((s.quiet && s.press <= 0 && held && !(s.kneesUp && pel > 0.2 * s.k && s.life < 3)) || (s.life > MAX_LIFE && !s.wet)) { s.asleep = true; s.v.fill(0); s.w.fill(0); restFit(s); }
   }
   function makeSlot(idx) {
     return {
@@ -1493,7 +1513,7 @@
       gx: new Float64Array(NC), gy: new Float64Array(NC), gz: new Float64Array(NC), vn: new Float64Array(NC), on: new Uint8Array(NC), sl: new Float64Array(NC),
       tc: [0, 0], ft: [0, 0], dim: null, fresh: true, solid: true, gcx: 0, gcz: 0, nearWall: 0, tol: new Float64Array(9), tolN: 0,        // the heels' places in that list, the ankles, his measures
       gn: [0, 1, 0], g0: 0, supportY: 0, onN: 0, onT: 0, airT: 0, floorT: 0, calm: 0,
-      dy: newDying(), kneesUp: false, rd: 0, gf: 0,                                 // what is left of his strength, and the gravity he falls at (0: the game's)
+      dy: newDying(), kneesUp: false, twist: 0, rd: 0, gf: 0,                                 // what is left of his strength, and the gravity he falls at (0: the game's)
       rs: 1, slump: 0, drop: 0, hitV: 0, hitX: 0, hitZ: 0, v0x: 0, v0z: 0, again: false, second: false, whip: false, wgx: 0, wgz: 0, trunkOn: false,
       k: 1, fwx: 0, fwz: 1, hk: 0.95, noBeat: false,         // his size, the way he faced, his hip height
       pin: null, wet: false, sea: false, seaY: 0, seaDy: 0,
@@ -1792,7 +1812,7 @@
     s.used = true; s.ped = target; s.ch = ch; s.isPlayer = !!target.isPlayer && target.netKind !== "player";      // (another player's body is a body like any other: only mine goes with CBZ.player)
     s.live = !target.dead; s.flung = false; s.strike = null; s.anyMode = !!anyMode;
     s.age = ++seq; s.still = 0; s.asleep = false; s.life = 0; s.thud = false;
-    s.dy.on = false; s.gf = 0; s.slump = 0; s.again = s.whip = s.second = false; s.calm = 0; s.airT = 0; s.floorT = 0; s.liftN = 0; s.wallT = 0; s.corpseT = 0; s.props = 0; s.quiet = false; s.nearWall = 0; s.ps.fill(1e9);
+    s.dy.on = false; s.gf = 0; s.twist = 0; s.slump = 0; s.again = s.whip = s.second = false; s.calm = 0; s.airT = 0; s.floorT = 0; s.liftN = 0; s.wallT = 0; s.corpseT = 0; s.props = 0; s.quiet = false; s.nearWall = 0; s.ps.fill(1e9);
     seedDice(s, target);
     s.cx = grp.position.x; s.cy = grp.position.y; s.cz = grp.position.z;
     target._ragSlot = s.idx; target._ragActive = true;
@@ -2337,6 +2357,7 @@
 
   /* WHAT THE SOLVER IS ACTUALLY DOING — the same shape quadRagdollAudit
      returns, so a probe can read both skeletons the same way. */
+  CBZ.ragdollSlot = function (t) { return t && t._ragSlot != null ? slots[t._ragSlot] : null; };
   CBZ.ragdollAudit = function () {
     let act = 0, sleep = 0, pinned = 0;
     for (let i = 0; i < slots.length; i++) {
