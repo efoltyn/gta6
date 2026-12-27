@@ -64,8 +64,8 @@ async function stage(input) {
   }
   const render=()=>{ fix(); C.renderer.render(C.scene,camera); };
   render();
-  const a=C.mob.audit(), rear=C.crowdRest.audit().find(e=>e.id===id);
-  const metrics={front:a.agents,rear:rear?.live||0,rigs:a.rigs,promoted:rear?.promoted||0,
+  const a=C.mob.audit();
+  const metrics={people:a.agents,rigs:a.rigs,
     tickMs:+samples.sort((a,b)=>a-b)[Math.floor(samples.length/2)].toFixed(1)};
   window.__cbzVisualCompare={render,metrics:()=>metrics};
   return {ok:a.agents>0,metrics,pos,target};
@@ -76,7 +76,7 @@ export default {
   method:"Seed 90210. Same protest and matched cameras. The last two views force the gate open to compare movement. Counts refer to simulated people across the scene.",
   viewport:{width:1280,height:720},readyExpression:"window.CBZ && CBZ.game && CBZ.mob && CBZ.stepSim && CBZ.presidentPublic",
   urlParams:{mode:"city",seed:90210},stageTimeoutMs:240000,
-  metrics:{front:{label:"Active crowd"},rear:{label:"Rear ranks"},rigs:{label:"Full bodies"},promoted:{label:"Rear interactions"},tickMs:{label:"Median simulation step (ms)",better:"lower"}},
+  metrics:{people:{label:"People"},rigs:{label:"Whole bodies"},tickMs:{label:"Median simulation step (ms)",better:"lower"}},
   subjects:[
     {id:"avenue",label:"Looking across the avenue",pos:[-20,-3,25],target:[0,46,1],fov:66,frames:18},
     {id:"faces",label:"Faces behind the barriers",pos:[3,5.5,1.67],target:[2,12,1.42],fov:50,frames:16},

@@ -30,9 +30,10 @@
   const PHONE = !!CBZ.isMobileDevice, MAX = PHONE ? 72 : 160, FAR = PHONE ? 130 : 190, MOVED = 20, OFF = 0.16, REACH = 11, CELL = 32;
   let world = null, mesh = null, tint = null, shape = null, cells = null, lotsN = -1, at = null, acc = 0, age = 0, on = -1; const shown = [];
 
-  const VERT = ["attribute vec4 aTint;", "attribute vec4 aLamp;", "varying vec4 vTint;", "varying vec4 vLamp;", "varying vec2 vM;", "varying vec2 vUv2;",
+  const VERT = ["uniform float uR;", "attribute vec4 aTint;", "attribute vec4 aLamp;", "varying vec4 vTint;", "varying vec4 vLamp;", "varying vec2 vM;", "varying vec2 vUv2;",
     "void main() {", "  vTint = aTint; vLamp = aLamp;", "  vUv2 = position.xy * 2.0;",
     "  vec2 sc = vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz));", "  vM = position.xy * sc;",
+    "  vTint.a *= 1.0 - smoothstep(0.6, 1.0, distance(cameraPosition.xz, (modelMatrix * instanceMatrix[3]).xz) / uR);",
     "  gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);", "}"].join("\n");
   /* aLamp: where the lamp hangs, in the patch's own metres from its middle (x along the wall, y up), how far before the
      wall it hangs, and how far the patch reaches to the sides. THE LAW IS THE REAL LAMP'S (core/renderer.js
@@ -80,7 +81,7 @@
   // ---------------------------------------------------------------- the one mesh
   function build(root) {
     const g = new THREE.PlaneGeometry(1, 1); tint = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4); shape = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4); g.setAttribute("aTint", tint); g.setAttribute("aLamp", shape);
-    const m = new THREE.ShaderMaterial({ uniforms: { uI: { value: 0 } }, vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const m = new THREE.ShaderMaterial({ uniforms: { uI: { value: 0 }, uR: { value: 60 } }, vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     if (CBZ.smokeAir) CBZ.smokeAir.own(m);
     mesh = new THREE.InstancedMesh(g, m, MAX); mesh.name = "lamp-walls"; mesh.count = 0; mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = false; mesh.renderOrder = 4; mesh.visible = false; mesh.userData.terrain = mesh.userData.roadPaint = mesh.userData.dynamic = true; root.add(mesh);
   }
@@ -88,16 +89,19 @@
   function fill(A, cam) {
     const L = A._lightCandidates || [], near = [];
     for (let i = 0; i < L.length; i++) { const c = L[i]; if (c.kind !== "lamp") continue; const dx = c.x - cam.x, dz = c.z - cam.z, d = dx * dx + dz * dz; if (d < FAR * FAR) near.push([d, c]); }
-    near.sort(function (a, b) { return a[0] - b[0]; }); shown.length = 0;
-    for (let i = 0; i < near.length && shown.length < MAX; i++) {
+    near.sort(function (a, b) { return a[0] - b[0]; }); shown.length = 0; let last = FAR * FAR;
+    for (let i = 0; i < near.length; i++) {
+      if (shown.length >= MAX) { last = near[i][0]; break; }
       const c = near[i][1], w = wallFor(c); if (!w) continue; const n = shown.length, o = n * 4;
       M.compose(P3.set(w.x, w.y0 + w.h / 2, w.z), Q.setFromAxisAngle(UP, w.ry), S3.set(w.w, w.h, 1)); mesh.setMatrixAt(n, M);
       shape.array[o] = w.u; shape.array[o + 1] = w.v; shape.array[o + 2] = w.D; shape.array[o + 3] = w.r + Math.max(0, Math.abs(w.u) - w.w / 2);
       COL.setHex(c.hex || 0xffc88a); if (COL.convertLinearToSRGB && THREE.ColorManagement && THREE.ColorManagement.enabled) COL.convertLinearToSRGB(); tint.array[o] = COL.r; tint.array[o + 1] = COL.g; tint.array[o + 2] = COL.b; tint.array[o + 3] = -1;      // (display values, as the pools')
       shown.push({ c: c, w: w });
     }
+    R1 = Math.max(40, Math.sqrt(last) - MOVED);      // (gone, softly, before the next is put up or this one taken down)
     mesh.count = shown.length; mesh.instanceMatrix.needsUpdate = shape.needsUpdate = tint.needsUpdate = true; at = { x: cam.x, z: cam.z };
   }
+  let R1 = 60;
   // which of them burn
   function state() {
     let turned = false;
@@ -115,6 +119,7 @@
     if (!mesh) build(A.root);
     if (Math.abs(n - on) > 0.01) { on = n; mesh.material.uniforms.uI.value = n; }
     mesh.visible = shown.length > 0;
+    const uR = mesh.material.uniforms.uR; uR.value = R1 < uR.value ? R1 : Math.min(R1, uR.value + 30 * (dt || 0));
     age += dt || 0; if ((acc += dt || 0) < 0.45) return; acc = 0;
     const cam = CBZ.camera && CBZ.camera.position; if (!cam) return;
     if (lotCells(A) || !at || Math.hypot(cam.x - at.x, cam.z - at.z) > MOVED || age - (at.t || 0) > 9) { fill(A, cam); at.t = age; }

@@ -32,7 +32,7 @@ for(const frontier of [false,true]){
       }};
     const env=vm.createContext({CBZ:C,location:{protocol:"http:",host:"example.invalid"},
       console:{error:(...a)=>errors.push(a),log(){},warn(){}},performance,WebSocket:Socket,addEventListener(){},setInterval(){},setTimeout(){},
-      THREE:{Vector3:class{}},g,wakeCar(){},explodeCar(c){c.dead=true;blasts.push(c.nid);}});
+      THREE:{Vector3:class{},Matrix4:class{},Frustum:class{}},g,wakeCar(){},explodeCar(c){c.dead=true;blasts.push(c.nid);}});
     env.window=env;
     vm.runInContext(item,env);
     for(const f of ["net","networld","netcases"])vm.runInContext(script(f),env,{filename:f});

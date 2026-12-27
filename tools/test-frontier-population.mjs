@@ -6,14 +6,14 @@ const ctx=vm.createContext({Math,Map,Set,Object,Number,Array,console,performance
 ctx.window=ctx.self=ctx;
 const C=ctx.CBZ={steps:f=>f,FRONTIER:true,CONFIG:{},CITY:{},deviceClass:"phone",cityPeds:[],colliders:[],
   game:{mode:"city"},player:{pos:{x:0,z:0}},city:{arena:{lots:[],groundHeightAt:()=>0}},onUpdate(){},onAlways(){},onThird(){},on(){},
-  net:{guest:()=>true,noSim:()=>true},cityHour:()=>12};
+  cityHour:()=>12};      // (no body factory here: rows only)
 const load=(...names)=>{for(const n of names)vm.runInContext(readFileSync(new URL("../src/"+n+".js",import.meta.url),"utf8"),ctx,{filename:n});};
 const looks=[null];
 C.crowdGPU={look:o=>looks.push(o)-1,lookOf:k=>looks[k]};
 load("vendor/three.r187","core/seed","entities/crowdstore","city/streetlife","city/residents","frontier/world","frontier/towns","frontier/town_walks","frontier/locals");
 const F=C.frontier,SL=C.streetLife,RS=C.residents;
 assert.equal(F.places.length,17);
-assert.equal(SL.budget().rigs,14);
+assert.equal(SL.budget().rows,200);      // (whole people, all of them)
 const table=[],mixes=new Set(),profileOf=F.populationOf;
 for(const [name] of [...F.places,["Saltlands"]]){
   const p=profileOf(name);

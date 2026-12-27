@@ -3558,7 +3558,7 @@
       PROT.mob = CBZ.mob.form({ full: Math.round(souls * SWELL[SWELL.length - 1][1]),
         at: { x: pen.at.x, z: pen.at.z }, face: pen.face, size: souls, side: "opposition", kind: "protest", place: "the Mansion", hold: true, quiet: true,
         slogans: PROT.slogans, chants: PROT.slogans.map(chantOf),
-        groups: G && G.length ? G : null, violent: 0.04 + clamp(a, 0, 1) * 0.18, width: 34, aspect: 1.35, rest: true, bow: { half: pen.half + 5, d: (pen.frontD || 8.2) - 1.5 },
+        groups: G && G.length ? G : null, violent: 0.04 + clamp(a, 0, 1) * 0.18, width: 34, aspect: 1.35, throng: true, bow: { half: pen.half + 5, d: (pen.frontD || 8.2) - 1.5 },
         anger: 0.2 + clamp(a, 0, 1) * 0.12, temper: { top: boils(), rise: boilsAt() }, bar: gateBar(),
         arrive: o.here ? null : { secs: 130 + clamp(a, 0, 1) * 90, first: 40 },
       });

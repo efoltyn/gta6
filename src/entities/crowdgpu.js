@@ -270,6 +270,7 @@
     rec.style = o.hairStyle || (civilian && CBZ.hairPick ? CBZ.hairPick({ heritage: rec.heritage, skin: skin, fem: !!body, roll: seed | 0 }) : BODIES[body].hairStyle);
     rec.hairCut = outline(rec.style, body);
     const key = rec.cut + "|" + rec.style + "|" + (rec.heritage || "") + "|" + body + "|" + rec.skin + "|" + rec.shirt + "|" + rec.pants + "|" + rec.hair + "|" + rec.shoes + "|" + rec.sleeve;
+    rec.civ = civilian; rec.hat = !!o.hatted;
     let id = LOOK_IX.get(key);
     if (id != null) return id;
     rec.ix = [palIndex(rec.skin), palIndex(rec.shirt), palIndex(rec.pants), palIndex(rec.hair), palIndex(rec.shoes), palIndex(rec.sleeve)];
@@ -1126,7 +1127,6 @@
       group = new THREE.Group(); group.name = "crowdgpu:" + L.name;
       group.userData.dynamic = true; group.userData.transient = true;
       meshes = [];
-      // (a layer may ask for fewer of the dear ones: the thousands behind a crowd, city/crowd_rest.js)
       const c1 = Math.max(1, opts.near != null ? Math.min(TIER.cap1, opts.near) : TIER.cap1), c2 = Math.max(1, opts.mid != null ? Math.min(TIER.cap2, opts.mid) : TIER.cap2), caps = [Math.min(cap, c1), Math.min(cap, c1), Math.min(cap, c2)];
       const one = function (P, body, name) {
         const m = new THREE.Mesh(P.geo, GPU.mat);
@@ -1334,9 +1334,9 @@
   function rigOpts(id) {
     const lk = LOOKS[id]; if (!lk) return {};
     const B = BODIES[lk.body];
-    return { gender: B.build, skin: lk.skin, outfit: lk.shirt, hairStyle: lk.style };
+    return { gender: B.build, skin: lk.skin, outfit: lk.shirt, hairStyle: lk.style, heritage: lk.heritage || undefined };
   }
-  function lookOf(id) { const l = LOOKS[id]; return l ? { build: BODIES[l.body].build, skin: l.skin, shirt: l.shirt, pants: l.pants, hair: l.hair, shoes: l.shoes, sleeve: l.sleeve, hairStyle: l.style, heritage: l.heritage, front: l.cut } : null; }
+  function lookOf(id) { const l = LOOKS[id]; return l ? { build: BODIES[l.body].build, skin: l.skin, shirt: l.shirt, pants: l.pants, hair: l.hair, shoes: l.shoes, sleeve: l.sleeve, hairStyle: l.style, heritage: l.heritage, front: l.cut, civilian: l.civ, hatted: l.hat } : null; }      // (look(lookOf(id)) is id, on another machine too: net/networld.js)
   function dressRig(ch, id) {
     const lk = LOOKS[id]; if (!ch || !lk) return false;
     try { if (CBZ.human && CBZ.human.dress) CBZ.human.dress(ch, { torso: lk.shirt, collar: lk.shirt, arms: lk.shirt, forearms: lk.sleeve, legs: lk.pants, shoes: lk.shoes }); } catch (e) {}

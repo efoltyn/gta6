@@ -575,7 +575,7 @@
     return { group: grp, cm: cm };
   }
 
-  const SIGN_N = 6, SIGN_R = 95;
+  const SIGN_N = CBZ.isMobileDevice ? 12 : 18, SIGN_R = CBZ.isMobileDevice ? 200 : 300;
   // a lot that just sold keeps its board for a while, with the SOLD rider on it
   const SOLD_SECS = 180;
   const soldT = new Map();
@@ -668,8 +668,17 @@
       cands.push({ lot: lot, d2: d2 });
     }
     cands.sort(function (a, b) { return a.d2 - b.d2; });
+    // a board stays at its lot for as long as the lot has one to show; the free ones go to the nearest lots without. Only one
+    // nobody can see is taken from a farther lot for a nearer one
+    const want = new Set(cands.map((c) => c.lot)), has = new Set(); let free = [];
+    for (const s of signs) if (s.lot && want.has(s.lot) && !has.has(s.lot)) has.add(s.lot); else free.push(s);
+    const need = cands.filter((c) => !has.has(c.lot)), off = (s) => Math.hypot(s.x - P.pos.x, s.z - P.pos.z);
+    if (need.length > free.length) for (const s of signs.filter((s) => free.indexOf(s) < 0 && !(CBZ.sightCanSee && CBZ.sightCanSee(s.x, 1, s.z, 2))).sort((a, b) => off(b) - off(a))) {
+      const n = need[free.length]; if (!n || off(s) < Math.sqrt(n.d2) + 10) break; free.push(s);
+    }
+    const next = new Map(); free.forEach((s, i) => next.set(s, need[i] || null));
     for (let i = 0; i < signs.length; i++) {
-      const s = signs[i], c = cands[i];
+      const s = signs[i], c = next.has(s) ? next.get(s) : { lot: s.lot };
       if (!c) { if (s.lot) signSolid(s, null); s.group.visible = false; s.lot = null; continue; }
       const fresh = s.lot !== c.lot;
       if (fresh) { s.lot = c.lot; s.text = ""; }

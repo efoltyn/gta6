@@ -1218,10 +1218,10 @@
     const ud = o.userData || {};
     const nm = (o.name || "") + " " + (ud.vegetationLayer || "");
     if (FURNISH_REACH_RE.test(nm)) {
-      return Math.min(baseReach, CBZ.isMobileDevice ? 70 : 120);
+      return Math.min(baseReach, ud.drawDist || (CBZ.isMobileDevice ? 120 : 260));
     }
     if (CLUTTER_REACH_RE.test(nm)) {
-      return Math.min(baseReach, CBZ.isMobileDevice ? 320 : 620);
+      return Math.min(baseReach, /rock|canopy/i.test(nm) ? (CBZ.isMobileDevice ? 460 : 900) : CBZ.isMobileDevice ? 320 : 620);
     }
     // Metro street trees (4 m tall) are sub-pixel past ~1.85 km and the ground
     // farCityMap already paints parks/lawns green; capping their 3D reach keeps

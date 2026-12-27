@@ -274,7 +274,7 @@
   const RECS = [];
   let RSEQ = 0;
   const POOLS = Object.create(null);
-  const LEAF_R = 90, CAR_R = 75;
+  const LEAF_R = CBZ.isMobileDevice ? 260 : 460, CAR_R = CBZ.isMobileDevice ? 200 : 300;
   const M4 = new THREE.Matrix4(), QT = new THREE.Quaternion(), V1 = new THREE.Vector3(), V2 = new THREE.Vector3(), CL = new THREE.Color(), UP = new THREE.Vector3(0, 1, 0);
   // [x0, x1, y0, y1, z0, z1, shade, turn] boxes -> one geometry (white, shaded per box; turned about its own middle in the leaf's plane)
   function boxesGeo(list) {
@@ -502,12 +502,12 @@
       const gone = c.dead || !CBZ.cityCars || CBZ.cityCars.indexOf(c) < 0;
       const moved = !gone && c.pos && Math.hypot(c.pos.x - st.x, c.pos.z - st.z) > 4;
       if (gone || moved || c.player) { rec.car = null; rec.carDone = true; return false; }      // taken, or wrecked: it does not come back
-      if (d > CAR_R + 30 || !lived(rec)) { try { CBZ.cityScrapCar(c); } catch (e) {} rec.car = null; }
+      if ((d > CAR_R + 60 && !(CBZ.sightCanSee && CBZ.sightCanSee(st.x, 1, st.z, 4))) || !lived(rec)) { try { CBZ.cityScrapCar(c); } catch (e) {} rec.car = null; }
       return false;
     }
     if (!canAdd || rec.carDone || d > CAR_R || !st || !CBZ.cityAddParkedCar) return false;
     if (h01(rec.cx, rec.cz, 0x7f6) > 0.7 || !lived(rec)) { rec.carDone = true; return false; }   // out, or nobody's home
-    if (carAtStand(st, 3.2)) return false;
+    if (carAtStand(st, 3.2) || (CBZ.sightMayStand && !CBZ.sightMayStand(st.x, st.z, 5))) return false;      // (nobody sees it come)
     const L = carsFor(rec.tier);
     let m = L ? L[(h01(rec.cx, rec.cz, 0x7f7) * L.length) | 0] : null;
     if (rec.tier === "rich" && h01(rec.cx, rec.cz, 0x7f8) < 0.10) { const O = carsFor("one"), o = O && O[(h01(rec.cx, rec.cz, 0x7f9) * O.length) | 0]; if (o && (!CBZ.cityEcon.free || CBZ.cityEcon.free(o))) m = o; }
@@ -590,10 +590,10 @@
         }
         if (rec.down && !yardUp(rec)) continue;
         const d = Math.hypot(rec.cx - px, rec.cz - pz);
-        const here = d < LEAF_R + (rec.on ? 15 : 0) && attached(rec);
+        const here = d < LEAF_R + (rec.on ? 30 : 0) && attached(rec);
         if (here && !rec.on && (rec.gate || rec.doors)) recOn(rec);
         else if (!here && rec.on) recOff(rec);
-        if (rec.stand && (rec.car || (here && !added && cars < carCap))) { if (carTick(rec, here ? d : 1e9, true)) { added = true; cars++; } }
+        if (rec.stand && (rec.car || (here && !added && cars < carCap))) { if (carTick(rec, attached(rec) ? d : 1e9, true)) { added = true; cars++; } }
         if (here && d < 26) NEAR.push(rec);
       }
     }

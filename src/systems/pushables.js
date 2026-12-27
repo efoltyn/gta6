@@ -445,8 +445,11 @@
     m.frustumCulled = true;
     m.userData.dynamic = true; m.userData.mover = true; m.userData.loosePool = true;
     // Loose indoor chairs/stools are sub-pixel behind glazing past 62 m
-    m.userData.drawDist = (window.CBZ && window.CBZ.isMobileDevice) ? 45 : 65; if (window.CBZ && window.CBZ.softEdge) window.CBZ.softEdge(m.material);
-    if (P.far) { m.userData.drawDist = window.CBZ.isMobileDevice ? 80 : 130; m.castShadow = true; }
+    // as far as a thing of its size shows (core/sight.js); behind a window the room's own veil says when
+    const b = P.geo.boundingBox || (P.geo.computeBoundingBox(), P.geo.boundingBox), C = window.CBZ;
+    P.seen = C.sightTo ? Math.max(45, Math.min(320, C.sightTo(Math.max(b.max.y - b.min.y, 0.5 * Math.max(b.max.x - b.min.x, b.max.z - b.min.z))))) : 65;
+    m.userData.drawDist = P.seen; if (C.softEdge) C.softEdge(m.material);
+    if (P.far) m.castShadow = true;
     m.name = "loose:" + P.gkey;
     P.parent.add(m);
     P.mesh = m; P.cap = cap;
@@ -552,7 +555,7 @@
      the body's word, and this record (its collider, what may be pushed at it) goes along. forms: bent copies of the piece. */
   function embody(r, spec) {
     const B = spec.body, h = r.h / 2, G = GEO.get(spec.key), hx = Math.max(-G.x0, G.x1), hz = Math.max(-G.z0, G.z1); r.key = spec.key; r.build = spec.build; r.form = ""; r.forms = B.forms || null; r.steel = B.steel !== false;
-    r.pool.far = 125; r.pool.mesh.userData.drawDist = window.CBZ.isMobileDevice ? 80 : 130; r.pool.mesh.castShadow = true;      // (a barrier is seen down the street, and stands in the sun)
+    r.pool.far = 1; r.pool.mesh.castShadow = true;      // (a barrier is seen down the street, and stands in the sun)
     r.b = CBZ.looseBody.add({ half: [hx, h, hz], mass: r.mass, points: B.points, steel: B.steel !== false, rad: B.rad,
       at: function () { return { x: r.ux, y: r.fy + h, z: r.uz, yaw: r.yaw }; },
       woke: function (b, first) {
@@ -566,7 +569,7 @@
   function drawn(r) { const P = r.pool; if (P && P.dirty) { P.dirty = false; P.mesh.instanceMatrix.needsUpdate = true; if (P.bounds) poolBounds(P); } }
   function reform(r, form) {
     const key = form ? r.key + "-" + form : r.key, G = recordGeo(key, r.build, form ? r.forms[form] : null), P0 = r.pool; if (!G || !P0) return;
-    const parent = P0.parent, mat = P0.mat, band = +(P0.key.split("|B")[1] || 0); poolRemove(r); const P = poolFor(parent, key, G, mat, band); r.pool = P; r.slot = P.n++; P.recs.push(r); P.mesh.count = P.n; P.far = P0.far; P.mesh.userData.drawDist = window.CBZ.isMobileDevice ? 80 : 130; P.mesh.castShadow = true; r.form = form; if (r.col) r.col.ref = P.mesh; poolWrite(r); poolBounds(P);
+    const parent = P0.parent, mat = P0.mat, band = +(P0.key.split("|B")[1] || 0); poolRemove(r); const P = poolFor(parent, key, G, mat, band); r.pool = P; r.slot = P.n++; P.recs.push(r); P.mesh.count = P.n; P.far = P0.far; P.mesh.castShadow = true; r.form = form; if (r.col) r.col.ref = P.mesh; poolWrite(r); poolBounds(P);
   }
   // the record goes where the body is: its box, turned as it lies, as high as it is there
   function follow(r, still) {
@@ -944,16 +947,12 @@
     const camP = CBZ.camera && CBZ.camera.position;
     const doVis = camP && ((poolVisT = (poolVisT || 0) - dt) <= 0);
     if (doVis) poolVisT = 0.25;
-    const plV = CBZ.player;
-    const poolCut = (camP && camP.y > 40 && CBZ.aloft(24)) ? 0
-      : (plV && plV.driving && Math.abs(plV.speed || 0) > 10 ? 38 : (CBZ.isMobileDevice ? 45 : 58));
     POOLS.forEach(function (Pl) {
       if (Pl.dirty) {
         Pl.dirty = false; Pl.mesh.instanceMatrix.needsUpdate = true;
         if (Pl.bounds) poolBounds(Pl);
       }
-      if (doVis && Pl.mesh && Pl.geo && Pl.geo.boundingSphere) {
-        if (poolCut <= 0) { Pl.mesh.visible = false; return; }
+      if (doVis && Pl.mesh && Pl.geo && Pl.geo.boundingSphere && !(Pl.parent && Pl.parent.userData && Pl.parent.userData.bld)) {      // (what stands in a building: the look below)
         // (where the pool stands in the WORLD: an interior's pool hangs under a
         // floor group at 0,0,0 under its building, so its parent's own position
         // said "at the origin" and every chair in every shop and flat more than
@@ -962,7 +961,7 @@
         POOL_AT.copy(S.center);
         if (pr) { if (!Pl.placed) { pr.updateWorldMatrix(true, false); Pl.placed = true; } POOL_AT.applyMatrix4(pr.matrixWorld); }
         const wx = POOL_AT.x, wy = POOL_AT.y, wz = POOL_AT.z;
-        const lim = Math.max(poolCut, Pl.far ? window.CBZ.isMobileDevice ? 80 : Pl.far : 0) + (S.radius || 0);
+        const lim = Pl.seen + (S.radius || 0);
         const dx = wx - camP.x, dy = wy - camP.y, dz = wz - camP.z;
         Pl.mesh.visible = (dx * dx + dy * dy + dz * dz) <= lim * lim;
       }
@@ -1167,7 +1166,7 @@
       if (!cam) return;
       const cx = cam.x, cy = cam.y, cz = cam.z;
       const highAir = cy > 45 && CBZ.aloft(24);
-      const maxR = CBZ.isMobileDevice ? 28 : 36;
+      const maxR = CBZ.roomVeil ? CBZ.roomVeil.far : 40;      // (while the window is still a painting: city/interiorlight.js)
       const breaches = CBZ.cityBreaches;
       const hasBreaches = !!(breaches && breaches.length);
       POOLS.forEach(function (P) {

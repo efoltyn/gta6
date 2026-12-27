@@ -838,18 +838,15 @@
     bounds: null, cols: [], seats: 0, seatRecs: { all: [], booth: [], stool: [] },
     dfCenter: null, dfRadius: 0, dfTopY: null, djPos: null, djFace: 0,
     ledTiles: null, heads: [], ball: null, speckles: null, accentLight: null, strobeMat: null,
-    crowdG: null, dancerSlots: [], dancerRows: [], dancerRowToSlot: new Map(), dancerShown: 0,
+    dancers: 0,
     disposables: { geos: [], mats: [] },
-    fxTime: 0, ledAcc: 0, crowdAcc: 0, staffCount: 0, stats: null,
+    fxTime: 0, ledAcc: 0, staffCount: 0, stats: null,
   };
   const CLUB_BPM = 128;
   const CLUB_BEAT_RATE = CLUB_BPM / 60;                     // beats per second
-  const CLUB_DANCE_RATE = 1 / 0.9375;                       // cycles/sec matching poses.js DANCE_P (2 beats @ 128 BPM)
   const CLUB_HEAD_COLS = [0xff38a8, 0x26e2ff, 0xa25eff, 0xffcc48];
   const CLUB_ACCENT_COLS = [0xe838a8, 0x24dcff, 0x9c54ff, 0xffc84a];
   const CLUB_SHIRTS = [0x141418, 0x8a1834, 0x1a3868, 0x5c1f6e, 0x164a3e, 0xd8dce4, 0x9a6c1c, 0x2a1428, 0x1f2430, 0xb82458];
-  const CLUB_PANTS = [0x121318, 0x1e222b, 0x281e24, 0x1c2838, 0x2e2a26, 0x181820];
-  const CLUB_SHOES = [0x141416, 0x241816, 0xd8d8dc, 0x2a2428];
   const _ledCol = THREE ? new THREE.Color() : null;
   const _ledTmp = THREE ? new THREE.Color() : null;
   const _whiteCol = THREE ? new THREE.Color(0xffffff) : null;
@@ -993,11 +990,7 @@
   // ---- CLEAN ROOM DISPOSAL --------------------------------------------------
   function disposeRoom() {
     stopClubBeat();
-    if (ROOM.crowdG) { try { ROOM.crowdG.dispose(); } catch (e) {} ROOM.crowdG = null; }
-    ROOM.dancerSlots.length = 0;
-    ROOM.dancerRows.length = 0;
-    ROOM.dancerRowToSlot.clear();
-    ROOM.dancerShown = 0;
+    ROOM.dancers = 0;
     if (CBZ.cityStaffVenue) { try { CBZ.cityStaffVenue("club", { stations: 0 }); } catch (e) {} }
     if (CBZ.propUnregister && ROOM.seatRecs.all.length) {
       try { CBZ.propUnregister(ROOM.seatRecs.all); } catch (e) {}
@@ -1046,7 +1039,7 @@
     ROOM.dfCenter = null; ROOM.dfRadius = 0; ROOM.dfTopY = null; ROOM.djPos = null; ROOM.djFace = 0;
     ROOM.ledTiles = null; ROOM.heads = []; ROOM.ball = null; ROOM.speckles = null;
     ROOM.accentLight = null; ROOM.strobeMat = null;
-    ROOM.fxTime = 0; ROOM.ledAcc = 0; ROOM.crowdAcc = 0;
+    ROOM.fxTime = 0; ROOM.ledAcc = 0;
   }
 
   function trackGeo(geo) { if (geo) ROOM.disposables.geos.push(geo); return geo; }
@@ -1124,35 +1117,6 @@
     }
   }
 
-  function syncDancers(force) {
-    const G = ROOM.crowdG;
-    if (!G || !ROOM.dancerSlots.length) return;
-    const night = clubIsNight();
-    const want = Math.min(ROOM.dancerSlots.length, night ? ROOM.dancerNightN : ROOM.dancerDayN);
-    if (!force && want === ROOM.dancerShown) return;
-    const prev = ROOM.dancerShown;
-    ROOM.dancerShown = want;
-    let changed = false;
-    if (want > prev) {
-      for (let i = prev; i < want; i++) {
-        if (ROOM.dancerRows[i] >= 0) continue;
-        const sl = ROOM.dancerSlots[i];
-        if (!sl || sl.look < 0) continue;
-        const r = G.add(sl.x, sl.y, sl.z, sl.yaw, sl.look, sl.clip, sl.phase, sl.rate, { aff: G.aff });
-        if (r >= 0) { ROOM.dancerRows[i] = r; ROOM.dancerRowToSlot.set(r, i); changed = true; }
-      }
-    } else {
-      for (let i = want; i < prev; i++) {
-        const r = ROOM.dancerRows[i];
-        if (r < 0) continue;
-        ROOM.dancerRows[i] = -1;
-        ROOM.dancerRowToSlot.delete(r);
-        if (CBZ.crowds && CBZ.crowds.life(r) === CBZ.crowds.ALIVE) { G.remove(r); changed = true; }
-      }
-    }
-    if (changed) G.markDirty();
-  }
-
   function tickClubFx(dt) {
     ROOM.fxTime += dt;
     const beats = ROOM.fxTime * CLUB_BEAT_RATE;
@@ -1193,12 +1157,6 @@
       if (ROOM.strobeMat) ROOM.strobeMat.color.copy(_ledCol);
     }
 
-    // Periodically sync day/night dancer density
-    ROOM.crowdAcc += dt;
-    if (ROOM.crowdAcc >= 0.5) {
-      ROOM.crowdAcc = 0;
-      syncDancers(false);
-    }
   }
 
   function roomBounds(b, ox, oz) {
@@ -1599,8 +1557,8 @@
     updateLedTiles(0, 0.85);
     updateHeads(0, 0.85);
 
-    // ---- DANCE FLOOR CROWD (GPU-instanced dancers, deterministic layout) -------
-    const fallbackDancers = [];
+    // ---- WHO DANCES: guests of the house, whole people like everybody else in it (posted with the staff below) -------
+    let dancers = [];
     // two on the corners of the riser on the DJ's side are paid to dance, in costume
     // (posted with the staff below): their places come out of the guests' number
     const stage = !dfInfo ? [] : (isPhone() ? [1] : [1, -1]).map(function (e) { return W(dfInfo.dfL + s * (dfInfo.dfH - 0.34), dfInfo.dfD + e * (dfInfo.dfH - 0.34)); });
@@ -1611,7 +1569,6 @@
       const cell = span / cols;
       const phone = isPhone();
       const nightCap = phone ? 8 : (CBZ.deviceClass === "tablet" ? 14 : 22);
-      const dayCap = phone ? 4 : (CBZ.deviceClass === "tablet" ? 6 : 8);
       const facePt = djInfo ? { x: djInfo.x, z: djInfo.z } : (barSpot || W(0, back));
       const cands = [];
       for (let ci = 0; ci < cols; ci++) {
@@ -1628,61 +1585,16 @@
           const baseYaw = Math.atan2(facePt.x - wp.x, facePt.z - wp.z);
           const spread = (h01(wp.x, wp.z, "dyaw") - 0.5) * 1.05;
           const social = h01(wp.x, wp.z, "dsoc") < 0.2 ? ((ci & 1 ? 1 : -1) * 0.75) : 0;
-          // (young: nobody on the floor has gone grey)
-          const folk = CBZ.townFolk ? CBZ.townFolk(h01(wp.x, wp.z, "dskin"), h01(wp.x, wp.z, "dhair") * 0.9) : { skin: 0xba8b6f, hair: 0x2a2018 }, skin = folk.skin;
-          const shirt = hpick(CLUB_SHIRTS, wp.x, wp.z, "dshirt");
           cands.push({
             x: wp.x, y: FF + 0.085, z: wp.z, yaw: baseYaw + spread + social,
             clip: h01(wp.x, wp.z, "dclip") < 0.55 ? "dance" : "danceB",
-            phase: h01(wp.x, wp.z, "dph"),
-            rate: CLUB_DANCE_RATE * (0.96 + h01(wp.x, wp.z, "drate") * 0.08),
             prio: h01(wp.x, wp.z, "dprio") * 0.65 + dCenter * 0.35,
-            build: h01(wp.x, wp.z, "dbld") < 0.54 ? "f" : "m",
-            skin: skin, shirt: shirt,
-            pants: hpick(CLUB_PANTS, wp.x, wp.z, "dpants"),
-            hair: folk.hair,
-            shoes: hpick(CLUB_SHOES, wp.x, wp.z, "dshoe"),
-            sleeve: h01(wp.x, wp.z, "dslv") < 0.55 ? skin : shirt,
-            look: -1,
+            shirt: hpick(CLUB_SHIRTS, wp.x, wp.z, "dshirt"),
           });
         }
       }
       cands.sort(function (a, b2) { return a.prio - b2.prio; });
-      const slots = cands.filter(function (c) { return !stage.some(function (q) { return Math.hypot(c.x - q.x, c.z - q.z) < 0.7; }); }).slice(0, Math.max(0, nightCap - stage.length));
-      const CG = CBZ.crowdGPU;
-      const gpuOk = !!(CBZ.crowds && CG && CG.look && (!CG.ok || CG.ok()));
-      if (gpuOk && slots.length) {
-        for (let i = 0; i < slots.length; i++) {
-          const sl = slots[i];
-          sl.look = CG.look({
-            build: sl.build, skin: sl.skin, shirt: sl.shirt, pants: sl.pants,
-            hair: sl.hair, shoes: sl.shoes, sleeve: sl.sleeve,
-          });
-        }
-        ROOM.dancerSlots = slots;
-        ROOM.dancerNightN = slots.length;
-        ROOM.dancerDayN = Math.min(slots.length, dayCap);
-        ROOM.dancerRows = new Array(slots.length).fill(-1);
-        ROOM.dancerRowToSlot.clear();
-        ROOM.dancerShown = 0;
-        ROOM.crowdG = CBZ.crowds.group({
-          name: "velvet-club", kind: "club", place: "The Velvet Club", who: "clubgoers",
-          parent: crowdWrap, mode: "city", cap: slots.length + 4, maxDraw: 60,
-          aff: { id: "club:velvet", name: "clubgoers" },
-          onLife: function (r) {
-            const idx = ROOM.dancerRowToSlot.get(r);
-            if (idx != null) { ROOM.dancerRows[idx] = -1; ROOM.dancerRowToSlot.delete(r); }
-          },
-        });
-        if (ROOM.crowdG) {
-          ROOM.crowdG.show(false);
-          syncDancers(true);
-        }
-      } else {
-        // Graceful fallback without GPU crowds: a small crew of real cityStaffPost dancers
-        const fbN = Math.min(phone ? 2 : 3, slots.length);
-        for (let i = 0; i < fbN; i++) fallbackDancers.push(slots[i]);
-      }
+      dancers = cands.filter(function (c) { return !stage.some(function (q) { return Math.hypot(c.x - q.x, c.z - q.z) < 0.7; }); }).slice(0, Math.max(0, nightCap - stage.length));
     }
 
     // ---- REAL CLUB STAFF & SEATED PATRONS (venue "club") -----------------------
@@ -1752,18 +1664,17 @@
           opts: { wealth: 0.52, outfit: hpick(CLUB_SHIRTS, rec.x, rec.z, "baro"), aggr: 0.1 },
         });
       }
-      // Fallback live dancers only if GPU crowds were unavailable
-      for (let i = 0; i < fallbackDancers.length; i++) {
-        const sl = fallbackDancers[i];
+      for (let i = 0; i < dancers.length; i++) {
+        const sl = dancers[i];
         addStaff({
           venue: "club", id: "club:" + key + ":dancer:" + i, job: "clubgoer", archetype: "resident",
-          x: sl.x, z: sl.z, face: sl.yaw, pose: sl.clip,
+          x: sl.x, z: sl.z, face: sl.yaw, pose: sl.clip, alive: i < 4 ? null : clubIsNight,      // (four of them by day)
           opts: { floorY: sl.y, wealth: 0.56, outfit: sl.shirt, aggr: 0.1 },
         });
       }
       if (CBZ.cityStaffStations) CBZ.cityStaffStations("club", staffN);
     }
-    ROOM.staffCount = staffN;
+    ROOM.staffCount = staffN; ROOM.dancers = dancers.length;
 
     let meshes = 0, verts = 0;
     fixtureGroup.traverse(function (o) {
@@ -1776,7 +1687,7 @@
       meshes: meshes, verts: verts, seats: ROOM.seats, danceFloor: !!dfInfo,
       ledTiles: ROOM.ledTiles ? ROOM.ledTiles.count : 0,
       heads: ROOM.heads.length, ball: !!ROOM.ball,
-      dancerCap: ROOM.dancerSlots.length, staff: staffN,
+      dancerCap: dancers.length, staff: staffN,
     };
     return true;
   }
@@ -1810,7 +1721,6 @@
   CBZ.onUpdate(36.1, function (dt) {
     if (!g || g.mode !== "city") {
       if (ROOM.group) ROOM.group.visible = false;
-      if (ROOM.crowdG) ROOM.crowdG.show(false);
       stopClubBeat();
       return;
     }
@@ -1855,10 +1765,7 @@
       inBounds = x >= B.minX && x <= B.maxX && z >= B.minZ && z <= B.maxZ;
       const atDoor = c.door && dist2(x, z, c.door.x, c.door.z) < 3.6 * 3.6;
       vis = inBounds || atDoor;
-      const becameVis = vis && !ROOM.group.visible;
       if (ROOM.group.visible !== vis) ROOM.group.visible = vis;
-      if (ROOM.crowdG) ROOM.crowdG.show(vis);
-      if (becameVis) syncDancers(false);
     }
 
     if (vis) tickClubFx(stepDt);
@@ -1868,7 +1775,7 @@
   CBZ.cityClubRoomAudit = function () {
     return ROOM.stats ? Object.assign({
       built: !!ROOM.group, visible: !!(ROOM.group && ROOM.group.visible),
-      dancers: ROOM.dancerShown, beatActive: !!BEAT.active,
+      dancers: ROOM.dancers, beatActive: !!BEAT.active,
       boothSeats: ROOM.seatRecs.booth.length, stoolSeats: ROOM.seatRecs.stool.length,
     }, ROOM.stats) : null;
   };

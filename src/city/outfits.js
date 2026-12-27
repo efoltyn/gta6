@@ -3193,6 +3193,7 @@
     Object.assign(R, X); const H = lookHat(L, fem); if (H) { R.hat = H.kind; R.hatHex = H.color; R.hatAcc = 0x2a1c12; }
     return tradeRecord("look" + (fem ? "f" : "m") + [L.shirt, L.pants, L.shoes, short ? 1 : 0, L.front | 0, k % 97, H ? H.kind + H.color : ""].join("."), CIVT, R, fem);
   }
+  CBZ.cityLookFit = lookFit;                       // (by his look alone, the same on every machine: net/networld.js)
   // the hat of a walker in the country, near and far the same one (src/entities/crowdgpu.js hats)
   const FELT = [0x6b5236, 0x8a6a44, 0xb9a27c, 0x3a332c, 0xd6bd84];
   function lookHat(L, fem) {

@@ -946,6 +946,8 @@
     const _res = { how: "ignore", line: null };
     if (!a || !ev || isPlayer(a)) return _res;
     if (out(a) && ev !== "held" && ev !== "carried") return _res;
+    // (one of a crowd does not run because somebody ran: how fright goes through a crowd is city/mob.js, and a fist fight is no reason)
+    if (ev === "seeRun" && a._mob) return _res;
     ctx = ctx || {};
     const t = now();
     const gap = REACT_GAP[ev] || 1;
