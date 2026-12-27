@@ -505,9 +505,10 @@
   // CBZ.gunDiscipline): once a gun is out it stays out its hold time past the
   // last real trigger. This is called every calm frame, so it simply lands
   // the frame the discipline stands down; a fresh cop (no record) holsters now.
-  function holsterGun(c) {
+  // (`now`: he needs the hand, whatever is going on round him)
+  function holsterGun(c, now) {
     if (c.dead || !c.armed) return;
-    if (CBZ.gunDiscipline && !CBZ.gunDiscipline.mayHolster(c)) return;
+    if (!now && CBZ.gunDiscipline && !CBZ.gunDiscipline.mayHolster(c)) return;
     c._beltGun = c.weapon || (c.swat ? "SMG" : "Pistol");   // remember what rides the belt
     c.armed = false;
     if (c._weaponProp) c._weaponProp.visible = false;
@@ -2625,6 +2626,21 @@
     return n;
   }
 
+  /* A GUNMAN'S ROUND THAT RUNS HIM OUT puts an officer on the floor, awake and
+     bleeding, the same as anybody else on the street (systems/vitals.js),
+     unless it found the head or the heart or he has taken too many. Yours kill
+     him: that is the crime you are booked for. True = he is down and alive. */
+  const _sdO = { kind: "bullet", zone: "", point: null, by: null, critical: true, cal: 1, fromX: 0, fromZ: 0, dirX: 0, dirZ: 0, noKill: true };
+  function shotDown(cop, imp) {
+    const V = CBZ.vitals, by = imp && imp.attacker;
+    if (!V || !by || !by.pos || !imp.shot || imp.cause || imp.headshot || imp.byPlayer !== false || by === CBZ.city.playerActor) return false;
+    _sdO.point = imp.point || null; _sdO.by = by; _sdO.cal = imp.cal || 1; _sdO.fromX = by.pos.x; _sdO.fromZ = by.pos.z;
+    _sdO.dirX = cop.pos.x - by.pos.x; _sdO.dirZ = cop.pos.z - by.pos.z;
+    cop.hp = 1;
+    if (V.wound(cop, _sdO).outcome !== "dead") return true;
+    cop.hp = 0; return false;
+  }
+
   // damage a cop; killing one spikes player heat + drops the cop's gun
   CBZ.cityHurtCop = function (cop, dmg, imp) {
     if (!cop || cop.dead) return;
@@ -2667,6 +2683,7 @@
     }
     cop.hp -= dmg;
     if (cop.hp <= 0) {
+      if (shotDown(cop, imp)) return;
       cop.dead = true; cop.deadT = 0;
       // A COMMANDER'S CHAIR STAYS EMPTY. Killing the Chief lapses the whole
       // department's stand-down order until a successor is appointed — see
@@ -4345,6 +4362,70 @@
     c.retarget = 1.2 + LAW.jitter(c, 2) * 0.4;
   };
 
+  /* ---- OFFICER DOWN ---------------------------------------------------------
+     The nearest of the others who can be spared goes to him, bent low, takes
+     him by the collar, pulls him behind the nearest thing that stops a round
+     and wraps the wound there (peds.js CBZ.cityAid: the same hands as anybody's
+     on the street); the rest go on shooting meanwhile. While somebody shoots
+     and there is nobody left to keep his head down, nobody goes. */
+  const _bentLow = { stance: "rush", down: true };
+  let _mateT = 0;
+  function spared(c) {
+    return !c.dead && !(c.ko > 0) && !c._aidTo && !c._post && !c._airPilot && !c._swatPassenger && !c._seizing && !c._arresting && !c._custodyJob &&
+      !c._pulling && !c._inUnitSeat && !c._exitingCar && !c.gunstop && !c.giveUp && !c.restraint;
+  }
+  function matesDown(dt) {
+    if ((_mateT -= dt) > 0) return;
+    _mateT = 0.5;
+    const V = CBZ.vitals, L = CBZ.cityCops, AID = CBZ.cityAid; if (!V || !AID) return;
+    for (let i = 0; i < L.length; i++) {
+      const q = L[i]; if (q.dead || !(q.ko > 0) || !q._vt || V.state(q) !== "down" || !(V.bleedRate(q) > 0.0006) || AID.helped(q)) continue;
+      let best = null, bd = 24, up = 0;
+      for (let j = 0; j < L.length; j++) {
+        const c = L[j]; if (c === q || !spared(c)) continue;
+        const d = Math.hypot(c.pos.x - q.pos.x, c.pos.z - q.pos.z);
+        if (d < 40) up++;
+        if (d < bd && Math.abs(c.pos.y - q.pos.y) < 1.4) { bd = d; best = c; }
+      }
+      if (best && (up > 1 || !(best.npcTarget || best.curTarget))) { best._aidTo = q; q._aidBy = best; best._aidWait = 0.35 + rng() * 0.5; }
+    }
+  }
+  /* WHERE TO WITH HIM: a body's length past the thing between him and the gun,
+     round the nearer end of it, else straight away from the gun; null = nothing
+     can hit him where he lies. */
+  function outOfTheLine(c, q) {
+    const foe = c.npcTarget || c.curTarget, M = IQ();
+    if (!foe || foe.dead || !foe.pos) return undefined;
+    const fx = foe.pos.x, fz = foe.pos.z, y = q.pos.y || 0;
+    if (CBZ.clearLineOfFire && !CBZ.clearLineOfFire(q.pos.x, y + 0.45, q.pos.z, fx, (foe.pos.y || 0) + 1.4, fz)) return null;
+    const h = M && M.cover ? M.cover(c, fx, fz, { force: true, range: 12 }) : null, x = h ? h.x : q.pos.x, z = h ? h.z : q.pos.z;
+    const d = Math.hypot(x - fx, z - fz) || 1, ux = (x - fx) / d, uz = (z - fz) / d, on = h ? 1.3 : 7, tx = x + ux * on, tz = z + uz * on;
+    let via = null;
+    if (h && M.geom.walkBlocked(q.pos.x, q.pos.z, tx, tz, c, y)) {
+      const b = h.ref, mx = (b.minX + b.maxX) / 2, mz = (b.minZ + b.maxZ) / 2, half = (Math.abs(uz) * (b.maxX - b.minX) + Math.abs(ux) * (b.maxZ - b.minZ)) / 2 + 0.95; let bd = 1e9;
+      for (let s = -1; s <= 1; s += 2) { const vx = mx - uz * half * s, vz = mz + ux * half * s, l = Math.hypot(vx - q.pos.x, vz - q.pos.z); if (l < bd && !M.geom.pointBlocked(vx, vz, c, y)) { bd = l; via = { x: vx, z: vz }; } }
+    }
+    return { x: tx, z: tz, via: via, v: 1.35 };
+  }
+  function helpMate(c, dt, near) {
+    const q = c._aidTo, M = IQ();
+    if (c._aidWait > 0) { c._aidWait -= dt; return false; }
+    const r = CBZ.cityAid.tend(c, q, outOfTheLine);
+    if (M && M.drill) M.drill(c, r === "go" ? _bentLow : null);
+    if (!r) return false;
+    c.sees = false;
+    const dx = q.pos.x - c.pos.x, dz = q.pos.z - c.pos.z;
+    if (r === "go") { stepTo(c, dx, dz, c.baseSpeed * 1.1, dt, near); return true; }
+    if (c.armed) holsterGun(c, true);
+    c.state = "patrol";
+    if (c.controlled) {                                      // he has him by the collar: the verb walks them, the legs go at that pace
+      const v = c._aidX == null || !(dt > 0) ? 0 : Math.min(3, Math.hypot(c.pos.x - c._aidX, c.pos.z - c._aidZ) / dt);
+      c._aidX = c.pos.x; c._aidZ = c.pos.z; c.speed = v;
+      if (near) animChar(c.char, v, dt);
+    } else { c._aidX = null; holdFace(c, dx, dz, dt, near); }
+    return true;
+  }
+
   // ---- per-frame update --------------------------------------------------
   CBZ.onUpdate(35, function (frameDt) {
     if (!econ()) return;
@@ -4359,6 +4440,7 @@
     _uniformTrust = !!(CBZ.cityOutfitCopTrust && CBZ.cityOutfitCopTrust());
     const A = arenaW();
     const cops = CBZ.cityCops;
+    matesDown(frameDt);
     for (let i = cops.length - 1; i >= 0; i--) {
       const c = cops[i];
       let dt = frameDt;
@@ -4446,6 +4528,7 @@
       // wrapping his own wound once it is quiet (systems/vitals.js)
       if (c._vt && CBZ.vitals && CBZ.vitals.busy(c)) { c.speed = 0; c.sees = false; if (_near) animChar(c.char, 0, dt); continue; }
       if (CBZ.body && CBZ.body.busy && CBZ.body.busy(c)) { c.sees = false; continue; }
+      if (c._aidTo && helpMate(c, dt, _near)) continue;      // a partner on the ground (§OFFICER DOWN)
       // a cop running a GUN STOP is driven by updateGunStop() — keep him out of the
       // normal hunt/arrest logic so he just stands you down over the weapon.
       if (c.gunstop) { c.sees = false; continue; }
