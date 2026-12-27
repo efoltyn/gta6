@@ -1879,7 +1879,7 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
       const high = (L, x) => { for (let k = 1; k < L.length; k++) if (x >= L[k][0]) return lerpN(L[k][1], L[k - 1][1], Math.min(1, (x - L[k][0]) / Math.max(1e-4, L[k - 1][0] - L[k][0]))); return 9; };
       for (let i = 0; i < p.length; i += 3) {
         const x = Math.abs(p[i]), y = p[i + 1], z = p[i + 2]; let m = x;
-        if (x > w[0]) for (const a of [w[3], w[4]]) { const e = Math.max(0, y - w[1] - 0.09); if ((z - a) * (z - a) + e * e < w[2] * w[2]) m = Math.min(m, w[0]); }
+        if (x > w[0]) for (const a of [w[3], w[4]]) { const e = Math.max(0, y - w[1] - 0.09), r = w[2] + 0.13; if ((z - a) * (z - a) + e * e < r * r) m = Math.min(m, w[0]); }      // (a hand's width more than the arch: a long triangle would cut across it)
         const t = K ? (z - K.z0) / K.dz : -1;
         if (t > 0 && t < 12 && x > 0.3) { const k = Math.floor(t), a = wide(K.at[k], y), b = wide(K.at[k + 1], y), e = lerpN(a, b, t - k) - 0.014; if (a < 9 && b < 9 && e < m && e > m - 0.15) m = e;
           const h = lerpN(high(K.at[k], m), high(K.at[k + 1], m), t - k) - 0.003; if (y > h && y < h + 0.08) p[i + 1] = h; }
