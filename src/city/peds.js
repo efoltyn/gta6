@@ -857,7 +857,7 @@
   // believing he was in plain clothes. Let redressPed own that field: it either
   // repaints (and stamps the new fit) or the record stays TRUE to the rig.
   function clearCastCache(ped) {
-    ped._role = null; ped._work = null; ped._snapAt = null; ped._stage = null; if (ped._busk) struck(ped._busk, 0); ped._busk = null;
+    ped._role = null; ped._work = null; ped._snapAt = null; ped._stage = null; if (ped._busk) pitchOver(ped._busk, 0); ped._busk = null;
     ped._dripKey = null;
   }
   // NEVER RE-DRESS A BODY IN YOUR FACE — the identical gate the trade deal uses.
@@ -985,7 +985,7 @@
     }
     // wipe the cached life so aigoals re-derives a workplace, a shift and a
     // commute for the person they now are (same fields cityRecastForHour clears).
-    ped._role = null; ped._work = null; ped._snapAt = null; ped._stage = null; if (ped._busk) struck(ped._busk, 0); ped._busk = null;
+    ped._role = null; ped._work = null; ped._snapAt = null; ped._stage = null; if (ped._busk) pitchOver(ped._busk, 0); ped._busk = null;
     ped._dripKey = null; ped._castFit = null;
     // NEVER RE-DRESS A BODY IN YOUR FACE. crowd.js's resetToPlain exists
     // because a promoted crowd body that got repainted on camera was the
@@ -1898,7 +1898,7 @@
     ped._castNight = _nightShift;
     // wipe the cached life so the new cast re-derives fresh (workplace, role,
     // club-drip all key off who this person is NOW)
-    ped._role = null; ped._work = null; ped._snapAt = null; ped._stage = null; if (ped._busk) struck(ped._busk, 0); ped._busk = null; ped._dripKey = null;
+    ped._role = null; ped._work = null; ped._snapAt = null; ped._stage = null; if (ped._busk) pitchOver(ped._busk, 0); ped._busk = null; ped._dripKey = null;
     if (!_nightShift) {
       // DAWN: the night cast washes off — the saved daytime person comes back.
       const dc = ped._dayCast;
@@ -9560,7 +9560,7 @@
   function busks(p, ch) {
     const C = CBZ.carry, V = CBZ.verbs, root = p.group && p.group.parent; if (p._busk === 0 || !C || !V || !V.putDown || !root || ch.sitting || V.pickupOf(p)) return;
     let K = p._busk; if (!K) { K = p._busk = { p, at: "", spot: null, shut: C.model("guitarcase"), open: C.model("guitarcase", { open: 4 }), guitar: C.model("aguitar") }; PITCHES.push(K); } if (!K.shut || !K.open || !K.guitar) return;
-    if (p.state === "flee" || p.state === "fight" || p.rage) { if (K.at) { C.spill(ch); struck(K, 60); p._busk = 0; } return; }
+    if (p.state === "flee" || p.state === "fight" || p.rage) { if (K.at) { C.spill(ch); pitchOver(K, 60); p._busk = 0; } return; }
     const s = K.spot, on = p.pause > 0.9 && !(p.speed > 0.15) && Math.hypot(p.pos.x - p._stage.x, p.pos.z - p._stage.z) < 8, stay = (t) => { p.pause = Math.max(p.pause || 0, t); p.speed = 0; }, laid = (o) => C.put(o, root, s.x, s.y, s.z, s.yaw);
     if (K.at === "") {
       if (!C.has(ch, K.shut) && (C.hands(ch) === 2 || !C(ch, K.shut, { side: "r", now: true })) || !on) return;
@@ -9574,13 +9574,13 @@
     else { K.at = ""; p._stage = null; p._playedT = CBZ.now || 0; }                 // (and on, to somewhere else)
   }
   // what of it is still about once he is not there to play it: gone, or lying there for s seconds
-  function struck(K, s) {
+  function pitchOver(K, s) {
     const C = CBZ.carry, i = PITCHES.indexOf(K); if (i >= 0) PITCHES.splice(i, 1);
     for (const o of [K.shut, K.open, K.guitar]) { const ch = o && C.who(o); if (ch) C.drop(ch, o, { leave: true }); if (!o || !o.parent) continue; if (s && !ch) C.leave(o, s); else o.parent.remove(o); }
   }
   function pitches(dt) {
     if (!PITCHES.length || (_pitchT -= dt) > 0) return; _pitchT = 1; const me = CBZ.player && CBZ.player.pos; if (!me) return;
-    for (let i = PITCHES.length - 1; i >= 0; i--) { const K = PITCHES[i], p = K.p, near = Math.hypot(p.pos.x - me.x, p.pos.z - me.z) < 90; if (p._busk === K && p._role === "busker" && near && p.char && !p.dead) continue; struck(K, near ? 60 : 0); if (p._busk === K) p._busk = p.dead ? 0 : null; }
+    for (let i = PITCHES.length - 1; i >= 0; i--) { const K = PITCHES[i], p = K.p, near = Math.hypot(p.pos.x - me.x, p.pos.z - me.z) < 90; if (p._busk === K && p._role === "busker" && near && p.char && !p.dead) continue; pitchOver(K, near ? 60 : 0); if (p._busk === K) p._busk = p.dead ? 0 : null; }
   }
 
   CBZ.onUpdate(34, function (dtFrame) {
