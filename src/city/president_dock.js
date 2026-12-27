@@ -395,13 +395,13 @@
     if (!S || MV.sel == null || !S.c[MV.sel] || !S.c[MV.sel].alive) { box.classList.remove("on"); MV.ver = ""; return; }
     const me = G2.me(), c = S.c[MV.sel], mine = S.c[me];
     const acts = MV.sel === me ? [] : (CBZ.presPapers.actions(S, me, MV.sel) || []);
-    const v = [S.day, MV.sel, c.lord, mine.war.indexOf(MV.sel), mine.posture[MV.sel], mine.allies.indexOf(MV.sel), acts.map(function (a) { return a.label; }).join("|"), MV.path.join(".")].join(":");
+    const v = [S.day, MV.sel, c.lord, mine.war.indexOf(MV.sel), mine.posture[MV.sel], mine.allies.indexOf(MV.sel), c.mob ? c.mob.t : -1, acts.map(function (a) { return a.label; }).join("|"), MV.path.join(".")].join(":");
     if (v === MV.ver && box.classList.contains("on")) return;
     MV.ver = v;
     box.classList.add("on");
     box.querySelector(".h i").style.background = c.lord >= 0 ? S.c[c.lord].color : c.color;
     box.querySelector(".h b").textContent = c.name;
-    const tag = MV.sel === me ? "You." : mine.war.indexOf(MV.sel) >= 0 ? "At war with us." : c.lord === me ? "Our puppet." : c.lord >= 0 ? "Puppet of " + S.c[c.lord].short + "." : mine.allies.indexOf(MV.sel) >= 0 ? "Our ally." : "";
+    const tag = MV.sel === me ? "You." : mine.war.indexOf(MV.sel) >= 0 ? "At war with us." : c.mob && c.mob.t === me ? "Their army is on our border." : c.lord === me ? "Our puppet." : c.lord >= 0 ? "Puppet of " + S.c[c.lord].short + "." : mine.allies.indexOf(MV.sel) >= 0 ? "Our ally." : "";
     box.querySelector(".h span").textContent = c.leader.name + ", " + (c.leader.title || "leader").toLowerCase() + ". " + Math.round(c.div) + " divisions. " + tag;
     /* THE SAME WORDS AS THE FRONTIER'S COUNTRIES (frontier/moves.js), in the same order: to a friend Ally / Trade / Threaten, to
        anybody cooler Threaten / Trade / Ally, and at war Make peace / Army / Strike. Three at the most, each saying what stands
@@ -412,10 +412,10 @@
     const rel = S.rel && S.rel[me] ? S.rel[me][MV.sel] : 0;
     let tree;
     if (by.annex || by.release) tree = [leaf("annex"), leaf("release")];
-    else if (by.peace || by.posture) tree = [leaf("peace", "Make peace"), grp("Army", [leaf("posture"), leaf("surrender"), grp("Threaten", [leaf("threaten"), leaf("kill")])]), grp("Strike", [leaf("strike"), leaf("power"), leaf("nuke")])];
+    else if (by.peace || by.posture) tree = [grp("Make peace", [leaf("peace", "Everyone goes home"), leaf("truce", "Stop where we stand")]), grp("Army", [leaf("posture"), leaf("push"), leaf("surrender"), grp("Threaten", [leaf("threaten"), leaf("kill")])]), grp("Strike", [leaf("strike"), leaf("power"), leaf("nuke")])];
     else {
-      const ally = grp("Ally", [leaf("ally"), leaf("lend")]), trade = grp("Trade", [leaf("deal"), leaf("tariff"), leaf("untariff")]);
-      const thr = grp("Threaten", [leaf("threaten"), leaf("sanction"), grp("War", [leaf("war"), leaf("nuke"), leaf("kill")])]);
+      const ally = grp("Ally", [leaf("ally"), leaf("mediate"), grp("Help them", [leaf("lend"), leaf("arm"), leaf("armq")])]), trade = grp("Trade", [leaf("deal"), leaf("tariff"), leaf("untariff")]);
+      const thr = grp("Threaten", [leaf("threaten"), leaf("sanction"), leaf("mob"), grp("War", [leaf("war"), leaf("strike"), leaf("nuke"), leaf("kill")])]);
       tree = rel > -10 ? [ally, trade, thr] : [thr, trade, ally];
     }
     tree = tree.filter(Boolean);
@@ -435,13 +435,12 @@
     card(); drawMap();
   }
   function say(s) { MV.msg = s; MV.msgT = Date.now() + 2200; drawMap(); setTimeout(drawMap, 2300); }
-  const WHY = { refused: "He refused.", no: "They said no.", nowar: "We are not at war.", puppet: "Not ours to decide.", yours: "They are already ours.", notyours: "They are not ours.", out: "You are out." };
   function act(i) {
     const a = MV.acts && MV.acts[i], G2 = game();
     if (!a || !G2) return;
     MV.path = [];
     const r = G2.submit(JSON.parse(JSON.stringify(a.act)));
-    say(!r ? "" : r.queued ? "Sent." : r.pending ? "Waiting for their answer." : r.ok ? "Done." : WHY[r.why] || "It did not work.");
+    say(CBZ.presPapers.outcome(r));
     MV.ver = ""; card();
   }
   function openMap() {

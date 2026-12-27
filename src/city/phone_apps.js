@@ -104,6 +104,7 @@
     return { cid: cid, title: title, name: name, display: name ? title + " " + surname(name) : title + " of " + shortName(cid), full: name ? title + " " + name : title + " of " + shortName(cid) };
   }
   function foreignCountries() {
+    if (CBZ.presGame && CBZ.presGame.on) return [];             // (the real world is on the line there: president/phone.js)
     const me = us();
     let l = [];
     try { l = CBZ.polity && CBZ.polity.list ? (CBZ.polity.list("country") || []) : []; } catch (e) { l = []; }

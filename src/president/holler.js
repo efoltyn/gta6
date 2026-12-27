@@ -312,12 +312,17 @@
       war: ["They attacked us. Stay inside tonight.", "Sirens all night.", "Where is the army?"], tariff: ["There go the jobs at the plant.", "So we pay more. Great."], peace: ["Thank God.", "So what was it for?"], mob: ["There are tanks across the river.", "Bought water and candles."], sanction: ["Card declined at the airport."], breach: ["Never trust them."], sentAid: ["A crew from abroad pulled my neighbor out."],
     },
   };
+  // what a government's post says, word for word
+  function voice(S, v, t) {
+    const T = t != null ? the(S, t) : "somebody";
+    return { calm: "Stay calm. We have this.", blame: "Prices are " + s_(T) + " doing.", threaten: cap1(T) + " will regret this.", promise: "Prices will be down by summer.", deny: "That story is false.", enemies: "The press lies to you.", victory: "We are winning." }[v] || "";
+  }
   function postsFor(S, me, e, i) {
     const out = [], mine = e.c === me, on = e.t === me, s = h((e.n || i) + 1, e.d + 7);
     const P = function (a, text) { if (text) out.push({ who: a.who, handle: a.handle, kind: a.kind, cid: a.cid, text: text, d: e.d }); };
     if (e.k === "post") {
       const t = e.t != null ? cname(S, e.t) : "";
-      P(gov(S, e.c), { calm: "Stay calm. We have this.", blame: "Prices are " + s_(t) + " doing.", threaten: cap1(e.t != null ? the(S, e.t) : t) + " will regret this.", promise: "Prices will be down by summer.", deny: "That story is false.", enemies: "The press lies to you.", victory: "We are winning." }[e.v]);
+      P(gov(S, e.c), voice(S, e.v, e.t));
       return out;
     }
     const L = LOCAL[e.k];
@@ -403,7 +408,7 @@
       const e = log[i], age = S.day - e.d; if (age > (days || 10)) break;
       const w = weigh(S, me, e); if (w < 1.5) continue;
       const text = headline(S, me, e); if (!text || seen[text]) continue;
-      seen[text] = 1; out.push({ text: text, d: e.d, w: w - age * 0.25, k: e.k, n: e.n });
+      seen[text] = 1; out.push({ text: text, d: e.d, w: w - age * 0.25, k: e.k, n: e.n, home: e.c === me || e.t === me });
     }
     return out.sort(function (a, b) { return b.w - a.w || b.n - a.n; }).slice(0, n || 6);
   }
@@ -441,7 +446,7 @@
     const T = S.c[d.t], w = W(), a = w.aims ? w.aims(S, T).find(function (x) { return x.k === d.why; }) : null;
     switch (d.why) {
       case "energy": return a && a.g ? "We're running short of " + goodName(a.g) + "." : "We're running short of fuel.";
-      case "bread": return "The harvest won't feed us.";
+      case "bread": return T.har != null && T.har < 0.93 ? "The harvest won't feed us." : w.worldPrice(S, "grain") > w.GOODS[w.GI.grain].P0 * 1.12 ? "Bread has doubled in our villages." : "We buy most of our bread abroad. I don't sleep well.";
       case "relief": return "Your sanctions are hurting people who never did anything to you.";
       case "market": return a && a.t === me ? "Your tariffs are closing our plants." : "We should be selling to each other.";
       case "money": return "Nobody will lend to us this month.";
@@ -596,7 +601,7 @@
     return out;
   }
 
-  const API = { feed: feed, headlines: headlines, headline: headline, options: options, line: line, standing: standing, said: said, messages: messages, does: does, say: say, page: page, BOTH: BOTH, LINEITEM: LINEITEM, PLANK: PLANK, OATH: OATH, TOPIC: TOPIC, workers: workers, laneName: laneName,
+  const API = { feed: feed, headlines: headlines, headline: headline, options: options, line: line, standing: standing, said: said, voice: voice, want: function (S, t, k, me) { return why(S, { t: t, why: k }, me) || ""; }, messages: messages, does: does, say: say, page: page, BOTH: BOTH, LINEITEM: LINEITEM, PLANK: PLANK, OATH: OATH, TOPIC: TOPIC, workers: workers, laneName: laneName,
     cname: cname, the: the, leader: leader, surname: surname, pname: pname, goodName: goodName, roleWord: roleWord, money: money, people: people, when: when, boss: boss, localMan: localMan, storm: storm, cap1: cap1 };
   CBZ.presHoller = API;
   if (typeof module !== "undefined" && module.exports) module.exports = API;

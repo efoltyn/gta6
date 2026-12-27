@@ -102,13 +102,13 @@
 
   /* WHAT HE WANTS: [{ k, w (0..1), t (from whom), g (of what) }], the worst first. */
   function aims(S, c) {
-    const out = [], L = c.leader;
+    const out = [], L = c.leader, lean = clamp(1.25 - c.gdp / Math.max(0.05, c.pop) / 45, 0.25, 1.1);      // (a rich country that buys its bread abroad does not lie awake over it)
     const add = function (k, w, o) { if (w > 0.12) out.push(Object.assign({ k: k, w: +Math.min(1, w).toFixed(3) }, o || {})); };
     let bw = 0, bg = null;
-    for (const g of ["oil", "gas", "fuel"]) { const d = dep(c, g), w = d > 0.35 ? (d - 0.3) * 0.5 * price(S, g) + (1 - c.fill[GI[g]]) * 2 : 0; if (w > bw) { bw = w; bg = g; } }
+    for (const g of ["oil", "gas", "fuel"]) { const d = dep(c, g), w = d > 0.35 ? (d - 0.3) * 0.36 * lean * price(S, g) + Math.max(0, price(S, g) - 1.1) * 0.5 * d + (1 - c.fill[GI[g]]) * 2 : 0; if (w > bw) { bw = w; bg = g; } }
     add("energy", bw, { g: bg });
     bw = 0; bg = null;
-    for (const g of ["grain", "food"]) { const d = dep(c, g), w = d > 0.3 ? (d - 0.25) * 0.6 * price(S, g) + (1 - c.fill[GI[g]]) * 2.5 : 0; if (w > bw) { bw = w; bg = g; } }
+    for (const g of ["grain", "food"]) { const d = dep(c, g), w = d > 0.3 ? (d - 0.25) * 0.42 * lean * price(S, g) + Math.max(0, price(S, g) - 1.1) * 0.7 * d + (1 - c.fill[GI[g]]) * 2.5 : 0; if (w > bw) { bw = w; bg = g; } }
     add("bread", bw, { g: bg });
     let sg = 0, st = -1, tg = 0, tt = -1;
     for (const o of S.c) {

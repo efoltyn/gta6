@@ -40,7 +40,8 @@
    Canvas only, no THREE, no DOM beyond the canvas it is handed.
    PUBLIC  CBZ.presPapers = { PAGE_W, PAGE_H, MARGIN, order(S, me, ui),
      paint(ctx, id, S, me, ui) -> hits[], hit(hits, x, y), fmtBn, fmtPct,
-     actions(S, me, t), carry(S, me, m), caller(S, me, m), isCall, callerName }
+     actions(S, me, t), carry(S, me, m), caller(S, me, m), why(r), outcome(r),
+     isCall, callerName }
 ============================================================ */
 (function (root) {
   "use strict";
@@ -752,6 +753,8 @@
     try { PAINT[id](x, hits, S, me, ui || {}); } catch (e) { console.error("[papers]", id, e); }
     x.restore();
     footer(x, ORDER.indexOf(id) + 1, ORDER.length);
+    // penciled in the bottom margin: why the box he just ticked came to nothing
+    if (ui && ui.note && ui.note.id === id && S.day - ui.note.day < 3) { x.font = "italic 22px " + SERIF; x.fillStyle = RED; x.textAlign = "left"; x.textBaseline = "alphabetic"; x.fillText(ui.note.text, MARGIN, PAGE_H - 24); }
     return hits;
   }
   // `near`: a finger is not a mouse. On a phone a box on this page is 24 pixels high; whoever touches down beside one (this far, in the page's own units) means the nearest
@@ -762,6 +765,12 @@
     for (let i = 0; i < hits.length; i++) { const h = hits[i], dx = Math.max(h.x - px, 0, px - h.x - h.w), dy = Math.max(h.y - py, 0, py - h.y - h.h), d = Math.hypot(dx, dy); if (d < bd) { bd = d; b = h; } }
     return b;
   }
+  // ============================================================ WHAT CAME OF AN ORDER, IN A FEW WORDS
+  const WHY = { refused: "He refused.", no: "They said no.", nowar: "We are not at war.", war: "Not while we are at war.", puppet: "Not ours to decide.", yours: "They are already ours.", notyours: "They are not ours.", out: "You are out.",
+    have: "That is already so.", far: "Out of our reach.", gone: "Too late for that.", soon: "You were on the road last week.", none: "There is none.", empty: "The tanks are empty.", where: "Nothing there to hit.", terms: "They have nothing like that.", target: "Not them." };
+  function why(r) { return (r && WHY[r.why]) || "It did not work."; }
+  function outcome(r) { return !r ? "" : r.queued ? "Sent." : r.pending ? "Waiting for their answer." : r.counter ? "He wants more. He will call." : r.ok ? "Done." : why(r); }
+
   // ============================================================ HOW A MATTER REACHES THE ROOM
   // a matter that comes by phone: anything from abroad, the governors, the doctor
   function isCall(m) { return typeof m.from === "string" && /^(leader|governor):|^doctor$/.test(m.from); }
@@ -824,6 +833,6 @@
   }
 
   CBZ.presPapers = { PAGE_W: PAGE_W, PAGE_H: PAGE_H, MARGIN: MARGIN, order: order, paint: paint, hit: hit, mapPick: mapPick, actions: actions,
-    fmtBn: fmtBn, fmtPct: fmtPct, isCall: isCall, caller: caller, callerName: callerName, carry: carry, wants: wants };
+    fmtBn: fmtBn, fmtPct: fmtPct, isCall: isCall, caller: caller, callerName: callerName, carry: carry, wants: wants, why: why, outcome: outcome };
   if (typeof module !== "undefined" && module.exports) module.exports = CBZ.presPapers;
 })(typeof globalThis !== "undefined" ? globalThis : this);
