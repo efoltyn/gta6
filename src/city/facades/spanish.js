@@ -26,7 +26,7 @@
       spec = spec || {};
       const pk = (s, L) => L[Math.min(L.length - 1, (ctx.hash(s) * L.length) | 0)], P = EK.prof, sh = EK.shade;
       const body = spec.stucco || spec.body || pk(0x9a01, STUCCO), tile = spec.roof || pk(0x9a02, TILE), stone = spec.stone || 0xd3c4a4;
-      const H = EK.house(ctx, { wall: body, roof: tile, win: "house", frame: WOOD }), W = H.W, D = H.D, FH = H.FH, st = H.st, top = H.top, SK = H.SK, grand = W >= 15.5, one = st === 1;
+      const H = EK.house(ctx, { wall: body, roof: tile, win: "industrial", frame: WOOD }), W = H.W, D = H.D, FH = H.FH, st = H.st, top = H.top, SK = H.SK, grand = W >= 15.5, one = st === 1;
       const side = spec.towerSide || (ctx.hash(0x9a03) < 0.5 ? -1 : 1), plate = top + 0.22, tails = { tails: WOOD, soffit: 0x7a5a3e, fascia: WOOD, trim: body, caps: tile, capLay: "tile", capR: 0.12 };
       // the wing (a gable to the street) on one side, the tower on the other, the arcade between them
       const ww = grand ? W * 0.31 : Math.min(W / 2 - 1.5, 4.6), wa = -side * (W / 2 - ww / 2), wd = grand ? 2.6 : 1.3, wing = ww > 2.6, tr = 2.0, tw = grand && !one && spec.tower !== false, ta = side * (W / 2 - 1.5), tc = 0.95;
@@ -63,9 +63,9 @@
           H.solid(x0, x1, -0.2, wp, 0, wd); const oy = wp + grs * 0.3; for (const i of [-1, 0, 1]) S.panel(EK.arc(wa + i * 0.3, oy + (i ? 0 : 0.24), 0.11, 0, 6.2832 * 11 / 12, 11), wd + 0.012, "plain", 0x3a2a20);
         }
         // the arcade, tiled over (a terrace over it where the house has an upstairs and room)
-        const n = Math.max(1, Math.round((L1 - L0) / (grand ? 2.1 : 2.4))) | 1, y1 = Math.min(FH - 0.35, 2.86);
+        const y1 = Math.min(FH - 0.35, 2.86), pr = 0.46, near = Math.min(-L0, L1) - pr / 2, half = Math.max(0, Math.round(near / 2.15 - 0.5)), pt = near / (half + 0.5), far = Math.floor((Math.max(-L0, L1) - pr / 2) / pt - 0.5 + 0.02), nl = -L0 < L1 ? half : far, nr = -L0 < L1 ? far : half;      // (an arch on the door, the rest by the same pitch either way)
         if (L1 - L0 > 2.2) {
-          const x0 = grand ? L0 : Math.max(L0, -1.9), x1 = grand ? L1 : Math.min(L1, 1.9), nn = grand ? n : 1; H.arcade(x0, x1, 0.12, y1, ld - 0.42, ld, nn, { pier: 0.46, spring: 1.82, rise: grand ? null : 0.7, lay: "stucco", col: body, cap: stone, archi: false, columns: grand ? 0.16 : 0 });
+          const x0 = grand ? -(nl + 0.5) * pt - pr / 2 : Math.max(L0, -1.9), x1 = grand ? (nr + 0.5) * pt + pr / 2 : Math.min(L1, 1.9), nn = grand ? nl + nr + 1 : 1; H.arcade(x0, x1, 0.12, y1, ld - 0.42, ld, nn, { pier: 0.46, spring: 1.82, rise: grand ? null : 0.7, lay: "stucco", col: body, cap: stone, archi: false, columns: grand ? 0.16 : 0 });
           for (const s of [0, 1]) { const x = s ? x1 : x0; if (Math.abs(x) < W / 2 - 0.5 && wing && (s ? wa > 0 : wa < 0) || tw && (s ? side > 0 : side < 0)) continue; S.turn(x, (ld - 0.42) / 2, s ? -Math.PI / 2 : Math.PI / 2, function () { const h = (ld - 0.42) / 2; H.arcade(-h, h, 0.12, y1, -0.4, 0, 1, { pier: 0.42, spring: 1.82, rise: 0.6, lay: "stucco", col: body, cap: stone, archi: false }); }); }
           S.box(x0, x1, -0.25, 0.12, 0, ld + 0.03, "flags", 0xb5795a, "bk"); H.plat(x0, x1, 0, ld + 0.03, 0.12); S.shed(x0, x1, SK, ld + 0.35, y1 + 0.02, y1 + 0.02 + (ld + 0.3) * 0.26, "tile", tile, { trim: WOOD, tails: WOOD, rake: 0.05 }); const m = Math.round((x1 - x0) / 1.1); for (let i = 1; i < m; i++) { const a = x0 + (x1 - x0) * i / m; S.box(a - 0.08, a + 0.08, y1 - 0.22, y1 - 0.02, 0, ld - 0.42, "wood", WOOD, "fk"); }
         }

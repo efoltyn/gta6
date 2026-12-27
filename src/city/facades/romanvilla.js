@@ -27,7 +27,7 @@
       spec = spec || {};
       const pk = (s, L) => L[Math.min(L.length - 1, (ctx.hash(s) * L.length) | 0)], P = EK.prof, sh = EK.shade;
       const pal = spec.design === "palladian", body = spec.stucco || spec.body || (pal ? 0xd9ccae : pk(0x7a01, STUCCO)), stone = spec.stone || (pal ? 0xe2d8c0 : 0xdccfb2), tile = spec.roof || pk(0x7a02, TILE), shut = spec.shutters === false ? null : spec.shut || pk(0x7a03, SHUT);
-      const H = EK.house(ctx, { wall: body, roof: tile, win: "house", frame: pal ? 0xe6dfce : 0x5a4636 }), W = H.W, D = H.D, FH = H.FH, st = H.st, top = H.top, SK = H.SK, grand = W >= 15.5;
+      const H = EK.house(ctx, { wall: body, roof: tile, win: pal ? "sash" : "industrial", frame: pal ? 0xe6dfce : 0x5a4636 }), W = H.W, D = H.D, FH = H.FH, st = H.st, top = H.top, SK = H.SK, grand = W >= 15.5;
       H.tint(spec.door || 0x4a3424, 0x2e2018);
       const eave = grand ? 0.95 : 0.7, plate = top + (grand ? 0.55 : 0.35), lay = pal ? "ashlar" : "stucco";
       const tiles = { hips: tile, capLay: "tile", capR: 0.13, soffit: 0x8a6a4a, fascia: 0x6e5038 };
