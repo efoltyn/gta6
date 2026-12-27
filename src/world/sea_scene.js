@@ -523,6 +523,9 @@
     }
     for (let s = PS0; s <= PS1 + 0.01; s += 2) pierObs.push({ x: px(s, PL), z: pz(s, PL), r: 1.4, kind: "pontoon" });
     obstacleGroup(pierObs);
+    // its outer edge, for anybody who has to get out of the water in a hurry
+    S.pontoon = { x0: px(PS0, PL - 1.3), z0: pz(PS0, PL - 1.3), x1: px(PS1, PL - 1.3), z1: pz(PS1, PL - 1.3), y: PTOP + 0.04,
+      inx: px(0, 1) - px(0, 0), inz: pz(0, 1) - pz(0, 0) };
     const moorings = CBZ.sharkSeaMoorings = [];
     const pierHeading = th;            // boats lie along the pier axis
     moorings.push({ x: px(PS0 + 2.5, PL - 3.4), z: pz(PS0 + 2.5, PL - 3.4), heading: pierHeading, kind: "pontoon", maxLoa: 8 });
@@ -555,14 +558,10 @@
         beam(built, rx, P, rz, rx, P + 1.0, rz, 0.07, 0.07, PAINT_W);
       }
       beam(built, tx + ox * 2.4 + sx * -1.35, P + 1.0, tz + oz * 2.4 + sz * -1.35, tx + ox * 2.4 + sx * 1.35, P + 1.0, tz + oz * 2.4 + sz * 1.35, 0.06, 0.06, PAINT_W);
-      // a rescue board leaning on the legs
-      beam(built, tx + sx * 1.3, gy + 0.1, tz + sz * 1.3, tx + sx * 1.35 + ox * 0.3, gy + 2.8, tz + sz * 1.35 + oz * 0.3, 0.55, 0.08, 0xc9a51f);
-      // the flag pole: purple (dangerous marine life) over red (no swimming)
+      // the flag pole. What flies on it is the day's news: world/coast_answer.js
       const fx = tx + sx * 3.2 + ox * 1.5, fz = tz + sz * 3.2 + oz * 1.5;
       post(built, fx, gy - 0.4, fz, gy + 6.8, 0.045, PAINT_W);
-      block(built, fx + sx * 0.62, gy + 6.35, fz + sz * 0.62, tyaw, 0.03, 0.75, 1.2, PURPLE);
-      block(built, fx + sx * 0.62, gy + 5.45, fz + sz * 0.62, tyaw, 0.03, 0.75, 1.2, RED);
-      S.tower = { x: tx, z: tz, y: P };
+      S.tower = { x: tx, z: tz, y: P, pole: { x: fx, z: fz, y: gy, top: gy + 6.75, sx: sx, sz: sz } };
     }
 
     // ---- ROCK OUTCROPS + THE SEA STACK ------------------------------------

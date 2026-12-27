@@ -635,6 +635,13 @@
     if (b._survBrain && BR) { BR.unregister(b); b._survBrain = false; }
     shelve(b);
   }
+  // Shark Sim: somebody who has walked off the beach and gone home
+  CBZ.survivorBotLeave = function (b) {
+    const i = CBZ.bots.indexOf(b); if (i < 0) return;
+    dropBot(b); CBZ.bots.splice(i, 1);
+    if (b.group.parent) b.group.parent.remove(b.group);
+  };
+  CBZ.survNearestThreat = nearestThreat;
   CBZ.clearSurvivorBots = function () {
     for (const b of CBZ.bots) dropBot(b);
     CBZ.bots.length = 0;
@@ -1266,6 +1273,9 @@
   // ---- the lean brain: decide target + state ----
   function think(b) {
     if (b.dead) return;
+    // Shark Sim: the people on this beach know what they saw (world/coast_people.js)
+    const coast = !!(CBZ.beachDay && CBZ.beachDay.on);
+    if (coast && CBZ.beachDay.think(b)) return;
     let fx = 0, fz = 0, urgent = 0;
 
     /* A SHARK IN THE WATER WITH YOU OUTRANKS EVERY OTHER REASON TO MOVE, and
@@ -1281,7 +1291,7 @@
        (No brnd() is drawn on this path, exactly like the disaster branch below
        — the wander stream's DRAW COUNT is match state and only the wander
        branch may spend from it.) */
-    if (b.wet) {
+    if (b.wet && !coast) {
       const foe = nearestThreat(b.pos.x, b.pos.z);
       if (foe) { b.panicT = PANIC_HOLD; b.foe = foe; }   // move() bleeds it back down
       if (b.panicT > 0) {
@@ -1308,7 +1318,7 @@
 
     // THE NERVES (see "THE CROWD HAS NERVES"): a body that saw somebody die,
     // or whose nerve the crowd's losses have broken, runs or freezes first
-    if (panicThink(b)) return;
+    if (!coast && panicThink(b)) return;
 
     // the survivor brain goes to the right KIND of place (see above); when it
     // has no plan (a panicker, a tornado, a sinkhole) the gradient below runs
@@ -1617,7 +1627,7 @@
       const c = Math.cos(MV.wrap(wantYaw - b.group.rotation.y));
       gate = c > 0.9 ? 1 : Math.max(0.2, (c + 0.3) / 1.2);
     }
-    const want = dist > 0.8 ? (panic ? PANIC_SPEED : SWIM_SPEED) * gate : 0;
+    const want = dist > 0.8 ? (panic ? PANIC_SPEED : SWIM_SPEED) * gate * (b._swimK || 1) : 0;
     b.speed = damp(b.speed, want, panic ? 3.4 : 1.9, dt);
     // the stroke goes through the one mover (systems/bodymove.js): a pier,
     // a hull, a sea wall stop it on their face
@@ -1768,7 +1778,8 @@
          deck and a swim leg drops it over the side, both of which this file
          did to every crewman on its first frame. The craft releases the flag
          when the man goes in the water (or is eaten). */
-      if (b._aboard) { if (b._mv) MV.reset(b._mv, b.pos); continue; }
+      // (_coastOwn: on a towel, a board or in somebody's arms, coast_people.js)
+      if (b._aboard || b._coastOwn) { if (b._mv) MV.reset(b._mv, b.pos); continue; }
       // posing is a VIEW decision (which screen he is on, how tall on it); the
       // time between poses is banked, so a far runner's legs keep his speed
       b._poseDt += dt;
@@ -1870,7 +1881,7 @@
       // would shove it back off the car it is crossing.
       // ..and a seated crewman is not a pedestrian: the separation pass would
       // shove him out of his own seat and then clamp him onto the seabed.
-      if (!b.dead && !b._aboard && !b._traversal && !(CBZ.body && CBZ.body.busy(b))) sepList.push(b);
+      if (!b.dead && !b._aboard && !b._coastOwn && !b._traversal && !(CBZ.body && CBZ.body.busy(b))) sepList.push(b);
     }
     /* A RIDER HAS NO BODY. While the player is mounted, CBZ.player.pos is a
        SEAT the mount republishes every tick — there is no person standing in

@@ -469,9 +469,13 @@
     // keep the buffet stocked — this is also what keeps survival's
     // last-one-standing win check permanently dormant while the sim runs
     if (CBZ.spawnSurvivorBotAt) {
-      let want = 40 - liveBots();
-      want = Math.min(3, want);
+      // how many the beach holds today, and where they walk on from, is the
+      // town's business (world/coast_people.js): a shut beach stays empty
+      const BD = CBZ.beachDay && CBZ.beachDay.on ? CBZ.beachDay : null;
+      let want = BD ? BD.short() : 40 - liveBots();
+      want = Math.min(BD ? 1 : 3, want);
       for (let i = 0; i < want; i++) {
+        if (BD) { const e = BD.entry(); CBZ.spawnSurvivorBotAt(e.x, e.z); continue; }
         const a = Math.random() * 6.283;
         const r = A.radius * 1.03 + Math.random() * Math.max(4, sim.waterline - 2 - A.radius * 1.03);
         CBZ.spawnSurvivorBotAt(A.center.x + Math.cos(a) * r, A.center.z + Math.sin(a) * r);
@@ -640,10 +644,11 @@
   }
   function placeShark(a) {
     const A = arena(), P = CBZ.player;
-    // just offshore of wherever the match dropped the player, so the swap
-    // from castaway to shark reads instantly
-    const ang = Math.atan2(P.pos.z - A.center.z, P.pos.x - A.center.x) || 0;
-    const r = sim.waterline + 26;
+    // off the town beach, outside the swimmers and nobody the wiser: near enough
+    // that the first frame has the towels, the tower and the pier in it
+    const BD = CBZ.beachDay;
+    const ang = BD ? BD.bearing + (h01(sim.match * 1.7 + 5, 3) - 0.5) * 0.16 : Math.atan2(P.pos.z - A.center.z, P.pos.x - A.center.x) || 0;
+    const r = sim.waterline + (BD ? 50 : 26);
     let x = A.center.x + Math.cos(ang) * r, z = A.center.z + Math.sin(ang) * r;
     /* ...in CLEAR water: the castaway's bearing can put that point on a sea
        stack, a rock, the pier or a moored hull, and a shark spawned into one
@@ -658,8 +663,9 @@
     /* Nose angled IN toward the beach (the tangent turned ~32 degrees
        shoreward), so the first frame of the match has the crowd in it: the
        thing the game is about is in front of you before you touch a key. */
-    const tx = A.center.x + Math.cos(ang + 0.30) * (sim.waterline - 4);
-    const tz = A.center.z + Math.sin(ang + 0.30) * (sim.waterline - 4);
+    const lean = BD ? 0.10 : 0.30;
+    const tx = A.center.x + Math.cos(ang + lean) * (sim.waterline - 4);
+    const tz = A.center.z + Math.sin(ang + lean) * (sim.waterline - 4);
     a.heading = Math.atan2(tz - z, tx - x); a.faceH = a.heading;
     // the chase lens looks the same way (W swims where the lens looks):
     // physics.js's basis, forward = (-sin yaw, -cos yaw)
@@ -1101,6 +1107,7 @@
      somehow died to something else does not get told a lie about it. */
   function killerLabel() {
     if (sim.starved) return "hunger";
+    if (CBZ.beachDay && CBZ.beachDay.killedBy) return CBZ.beachDay.killedBy;     // a rifle, an iron, a hook
     const S = sim.shark;
     const by = S && ((S._mpRoll && S._mpRoll.by) || S._mpHuntedBy);
     const sp = by && !by.isPlayer && by.species;
@@ -1219,7 +1226,22 @@
     setStat("slTime", (sim.tier + 1) + "/" + LADDER.length, "Form");
     setStat("slDis", String(sim.eaten || 0), "Eaten");
     const b = document.getElementById("loseAgainBtn"); if (b) b.textContent = "Try Again";
+    frontPage(box);
   };
+  /* What the town read the next morning, propped beside the card where there
+     is room for it (a phone held upright has none, and gets none). */
+  let paperCv = null;
+  function frontPage(box) {
+    if (!box || !CBZ.sharkFrontPage) return;
+    if (!paperCv) {
+      paperCv = document.createElement("canvas"); paperCv.width = 384; paperCv.height = 496; paperCv.id = "sharkFrontPage";
+      paperCv.setAttribute("aria-hidden", "true");
+      paperCv.style.cssText = "position:absolute;top:50%;left:calc(50% - 250px);width:min(230px,calc(50vw - 270px));height:auto;transform:translate(-100%,-50%) rotate(-3deg);box-shadow:0 10px 26px rgba(0,0,0,.5);pointer-events:none";
+    }
+    if (paperCv.parentNode !== box) box.appendChild(paperCv);
+    paperCv.style.display = "";
+    try { if (CBZ.beachDay && CBZ.beachDay.save) CBZ.beachDay.save(); CBZ.sharkFrontPage(paperCv); } catch (e) { paperCv.style.display = "none"; }
+  }
 
   // ---- the rider is a passenger, not a picture ---------------------------
   function hideRider() {
@@ -1477,41 +1499,6 @@
     }
   }
   CBZ.sharkSimRestart = restartMatch;
-  /* REACTIVE BOAT DEFENSE (tiers 2-3): alarmed offshore fishing/cruiser boats
-     fire harpoon shots into the water when a Great White or Megalodon circles
-     close, adding real physical risk and splash cues without any HUD text. */
-  function harpoonDefenseTick(dt) {
-    const S = sim.shark;
-    if (!S || S.dead || sim.tier < 2 || !CBZ.seaCraft || !CBZ.seaCraft.list) return;
-    sim.harpT = (sim.harpT || 1.5) - dt;
-    if (sim.harpT > 0) return;
-    sim.harpT = 2.4;
-    const list = CBZ.seaCraft.list();
-    for (let i = 0; i < list.length; i++) {
-      const c = list[i];
-      if (!c || c.dead || c._capsized || c._sinking || !(c.crew && c.crew.length)) continue;
-      if (!(c.alarm > 0.25)) continue;
-      const k = c.key || "";
-      if (!/sportfish|trawler|cruiser|console|yacht/.test(k)) continue;
-      const dx = S.pos.x - c.pos.x, dz = S.pos.z - c.pos.z;
-      const d = Math.hypot(dx, dz);
-      if (d < 6 || d > 28) continue;
-      // Only hits if shark is relatively shallow (< 4.2 m deep) — diving dodges harpoons!
-      const sy = seaYAt(S.pos.x, S.pos.z);
-      const depth = sy - (S.pos.y || sy);
-      if (depth > 4.2) continue;
-      if (CBZ.waterHit) { try { CBZ.waterHit(S.pos.x, sy, S.pos.z, { speed: 12, mass: 35, kind: "drop" }); } catch (e) {} }
-      if (CBZ.sfx) { try { CBZ.sfx("hit", { volume: 0.4 }); } catch (e) {} }
-      // 45% hit chance when cruising near the surface; diving/sprinting dodges cleanly
-      if (Math.random() < 0.45 && CBZ.cityWildlifeHit) {
-        const dmg = sim.tier >= 3 ? 28 : 16;
-        try { CBZ.cityWildlifeHit(S, { x: c.pos.x, z: c.pos.z }, { damage: dmg, cause: "harpooned from a boat" }); } catch (e) {}
-        if (CBZ.shake) CBZ.shake(0.24);
-      }
-      return; // at most one boat fires per window
-    }
-  }
-
   window.addEventListener("mousedown", function (e) {
     if (e.button !== 0 || g.mode !== "sharksim" || g.state !== "playing" || !sim.on || sim.ended) return;
     if (CBZ.cityMountedAnimalAttack) {
@@ -1580,6 +1567,8 @@
     buildStarve();
     sim.on = true;
     sim.needsTeardown = true;
+    if (paperCv) paperCv.style.display = "none";
+    if (CBZ.beachDay) CBZ.beachDay.stop();      // last match's beach; step() opens this one's
     pinChase();                          // one camera: the chase view
   }
 
@@ -1592,6 +1581,8 @@
     if (cur && cur === sim.shark && CBZ.cityDismount) { try { CBZ.cityDismount(true); } catch (e) {} }
     restoreRider();
     hideHud();
+    if (CBZ.beachDay) CBZ.beachDay.stop();
+    if (paperCv) paperCv.style.display = "none";
     if (sim.death) {
       sim.death = null;
       if (CBZ.clearSpectate) { try { CBZ.clearSpectate(); } catch (e) {} }
@@ -1637,6 +1628,8 @@
         }
       }
     }
+    // ..and the beach's people take their places once there is a beach to be on
+    if (CBZ.beachDay && !CBZ.beachDay.on) CBZ.beachDay.start();
     // the pod may only hunt you once you have had the grace period to learn to eat
     S.huntable = sim.clock >= POD_GRACE;
     hungerTick(dt);
@@ -1670,7 +1663,6 @@
     podPressure(dt);
     podShow(dt);
     fleetTick(dt);
-    harpoonDefenseTick(dt);
     growTick(dt);
     restock(dt);
     hudTick(dt);
@@ -1724,6 +1716,7 @@
          is gated g.mode === "survival" (systems/disasters.js), so no
          disaster ever fires in this mode. The shark side of the match stands
          up one frame later, in the onAlways(94) hook's setup(). */
+      if (CBZ.beachDay) CBZ.beachDay.stop();       // before the crowd it holds is cleared
       const m = CBZ.modes.survival;
       if (m && m.reset) m.reset(game);
     },

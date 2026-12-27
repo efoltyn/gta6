@@ -68,7 +68,7 @@
   const craft = [];
   const AUDIT = {
     spawned: 0, eaten: 0, tipped: 0, sunk: 0, holed: 0, overboard: 0,
-    biggestEatenM: 0, rams: 0, bites: 0,
+    biggestEatenM: 0, rams: 0, bites: 0, rings: 0, climbed: 0, bails: 0,
   };
 
   function num(v, d) { return Number.isFinite(+v) ? +v : d; }
@@ -788,6 +788,7 @@
       return;
     }
     if (S === "flee") { fleeTick(rec, dt); return; }
+    if (S === "watch" && rec._rescue && rescueTick(rec, dt)) { rec.moodT -= dt; if (rec.moodT <= 0) rec.mood = "calm"; return; }
     if (S === "watch") {
       // a big hull stops to look: throttle off, drifting, everyone at the rail
       if (rec.anchored) moveAnchored(rec, dt); else moveDrifting(rec, dt);
@@ -955,11 +956,15 @@
     return { x: rec.pos.x + ax * L, z: rec.pos.z + az * L };
   }
   function fleeTick(rec, dt) {
-    rec.fleeT += dt; rec.moodT -= dt;
+    rec.fleeT += dt; rec.moodT -= dt; rec.seenT += dt;        // (spotTick puts it back to 0 each time the fin shows)
     if (!rec.fleeWp || (rec.fleeT % 2) < dt) rec.fleeWp = fleeTarget(rec);
     const top = topOf(rec);
     const d = steer(rec, dt, rec.fleeWp.x, rec.fleeWp.z, top * 0.95, 2);
-    if (rec.moodT <= 0 || d < 4) calm(rec);
+    /* RUNNING, WITH ONE OF HERS STILL IN THE WATER. Once the fin is out of
+       sight some skippers put the wheel over in seconds, and some need the
+       whole run before they can make themselves look back. */
+    const left = rec._lost && rec._lost.length && rec.seenT > 2.5 + h01(num(rec._seed, 1), 7.7) * 13;
+    if (rec.moodT <= 0 || d < 4 || left) calm(rec);
   }
   function calm(rec) {
     rec.mood = "calm"; rec.moodT = 0; rec.fleeWp = null;
@@ -971,9 +976,10 @@
   /* AN ALARM IN THE WATER: a boat hit, a man thrown in, a hull going into a
      mouth. Every crewed hull in earshot hears it, and the ones close enough
      to see run. */
-  function alarmAt(x, z, r, attacked) {
+  function alarmAt(x, z, r, attacked, own) {
     for (let i = 0; i < craft.length; i++) {
       const c = craft[i];
+      if (c === own) continue;
       const d = Math.hypot(c.pos.x - x, c.pos.z - z);
       if (d < r && c.crew.length) alarm(c, x, z, attacked && d < r * 0.5, null, d);
     }
@@ -990,6 +996,7 @@
     for (let s = 0; s < rec._seats.length; s++) {
       let used = false;
       for (let i = 0; i < rec.crew.length; i++) if (rec.crew[i] && rec.crew[i]._aboardSeat === s) { used = true; break; }
+      if (rec._climb) for (const k of rec._climb) if (k.s === s) used = true;
       if (!used) return s;
     }
     return -1;
@@ -1001,21 +1008,30 @@
     const reach = num(rec._hullSpec.beam, 2) * 0.5 + 1.4;
     for (let i = L.length - 1; i >= 0; i--) {
       const b = L[i];
-      if (!b || b.dead || b._aboard || !b.swim) { if (!b || b.dead || b._aboard) L.splice(i, 1); continue; }
+      // (still in the air off her rail he is `_aboard` with `_overboard` set: he
+      // is not back, he has not landed. Struck off here, nobody ever came for him)
+      const back = b && b._aboard && !b._overboard;
+      if (!b || b.dead || b._aboard || !b.swim) {
+        // on his own feet in the shallows or up on the sand: nobody to go back for
+        if (b && !b.dead && !b._aboard && !b._overboard) b._footN = num(b._footN, 0) + 1;
+        if (!b || b.dead || back || b._footN > 8) { L.splice(i, 1); if (b) { b._footN = 0; if (b._lostOf === rec) b._lostOf = null; } }
+        continue;
+      }
+      b._footN = 0;
       const d = Math.hypot(b.pos.x - rec.pos.x, b.pos.z - rec.pos.z);
-      if (!ok || d > 70) { L.splice(i, 1); continue; }
-      if (b.panicT > 0 && rec.mood === "flee") continue;           // everyone is running; so is he
+      if (!ok || d > 260) { L.splice(i, 1); if (b._lostOf === rec) b._lostOf = null; continue; }
+      if (d > 45) continue;                                    // too far to swim for: he looks after himself until she comes
+      if (b.panicT > 0 && rec.mood === "flee" && !rec.drive) continue;           // everyone is running; so is he
       if (d < reach) {
         const s = freeSeat(rec);
         if (s < 0) { L.splice(i, 1); continue; }
         L.splice(i, 1);
-        b._aboard = rec; b._aboardSeat = s;
+        b._aboard = rec; b._aboardSeat = null; b._overboard = "climb"; b._lostOf = null;
         b.swim = false; b.wet = true; b.panicT = 0;
-        if (b.pause != null) b.pause = 1e9;
-        rec.crew.push(b);
-        poseAboard(b, rec._seats[s]);
-        placeAboard(rec, b, rec._seats[s]);
-        splash(b.pos.x, b.pos.z, 0.7);
+        rec.group.updateMatrixWorld(true);
+        _tmpV.set(b.pos.x, b.pos.y, b.pos.z); rec.group.worldToLocal(_tmpV);
+        const lo = num(rec._hullSpec.loa, 5) * 0.3;
+        (rec._climb = rec._climb || []).push({ b: b, s: s, t: 0, side: _tmpV.x >= 0 ? 1 : -1, z: clamp(_tmpV.z, -lo, lo), y0: _tmpV.y });
         continue;
       }
       // swim for her: survivorbot follows a target leg until it gets there
@@ -1037,8 +1053,9 @@
     }
     if (!b) { rec._rescue = null; return false; }
     rec.anchored = false; rec.holdT = 0; rec.lines = false;
-    if (bd < 5) { moveDrifting(rec, dt); return true; }
-    steer(rec, dt, b.pos.x, b.pos.z, Math.min(2.4, Math.sqrt(2 * 0.6 * Math.max(0, bd - 4)) + 0.3), 4);
+    if (bd < 5 || rec._ringO) { moveDrifting(rec, dt); return true; }     // way off while he is on the line
+    // back at a run, and the way off her long before she reaches him
+    steer(rec, dt, b.pos.x, b.pos.z, Math.min(topOf(rec) * 0.6, Math.sqrt(2 * 0.45 * Math.max(0, bd - 5)) + 0.3), 4);
     return true;
   }
 
@@ -1123,9 +1140,159 @@
         // the ONE writer of this rig for the frame: survivorbot's mover skips
         // a body that is `_aboard`, so the pose has to be driven from here
         if (typeof CBZ.animChar === "function") { try { CBZ.animChar(b.char, 0, dt); } catch (e) {} }
-        crewAct(rec, b, seat, i, dt);
+        if (!(rec.crewPose && rec.crewPose(rec, b, seat, i, dt))) crewAct(rec, b, seat, i, dt);
+        balance(b, seat, roll, num(rec._pitchNow, 0), dt);
       }
     }
+  }
+  /* A BODY STAYS UPRIGHT, NOT SQUARE TO THE DECK. placeAboard hands it the
+     hull's whole attitude; the back gives most of that lean back, and a man on
+     his feet spreads them, sinks and puts his arms out as she rolls. */
+  function balance(b, seat, roll, pitch, dt) {
+    const ch = b.char, P = ch.parts, J = ch.low || {}, c = Math.cos(num(seat.yaw, 0) + num(b._lookYaw, 0));
+    const w = b._bal = damp1(num(b._bal, 0), clamp(-roll * c * (seat.stand ? 0.85 : 0.6), -0.45, 0.45), 7, dt);
+    if (ch.body) ch.body.rotation.z = w;
+    if (!seat.stand || !P) return;
+    const k = b._balK = damp1(num(b._balK, 0), clamp((Math.abs(roll) - 0.05) / 0.22 + Math.abs(pitch) * 0.6, 0, 1), 5, dt);
+    if (k < 0.02) return;
+    if (P.ll) { P.ll.rotation.z = -0.20 * k; P.ll.rotation.x = -0.30 * k; }
+    if (P.rl) { P.rl.rotation.z = 0.20 * k; P.rl.rotation.x = -0.30 * k; }
+    if (J.ll) J.ll.rotation.x = 0.55 * k;
+    if (J.rl) J.rl.rotation.x = 0.55 * k;
+    b.pos.y -= 0.045 * k;
+    if (!b._act) {
+      if (P.la) P.la.rotation.z += (0.75 * k - P.la.rotation.z) * k;
+      if (P.ra) P.ra.rotation.z += (-0.75 * k - P.ra.rotation.z) * k;
+    }
+  }
+
+  /* ---- BACK ABOARD ---------------------------------------------------------
+     The boat throws him a ring on a line, hauls it in with him on it, and he
+     comes up over the rail: hands, chest, a knee, then across the deck to his
+     place. Whoever is nearest leans out and pulls. */
+  let ringIM = null, ringN = 0;
+  const _rm = new THREE.Matrix4(), _re = new THREE.Euler(), _rq = new THREE.Quaternion(), _rs = new THREE.Vector3(1, 1, 1);
+  function hauler(rec, x, z) {
+    let best = null, bd = 1e9;
+    for (let i = rec.crew.length > 1 ? 1 : 0; i < rec.crew.length; i++) {
+      const b = rec.crew[i]; if (!b || b.dead) continue;
+      const d = Math.hypot(b.pos.x - x, b.pos.z - z);
+      if (d < bd) { bd = d; best = b; }
+    }
+    return best;
+  }
+  function ringTick(rec, dt) {
+    const L = rec._lost;
+    const ok = L && L.length && rec.crew.length && !rec._far && (rec.drive || rec.mood !== "flee") && !rec._capsized && !rec._sinking;
+    let R = rec._ringO;
+    if (!ok) { rec._ringO = null; return; }
+    if (!R) {
+      let b = null, bd = 13;
+      for (const s of L) {
+        if (!s || s.dead || !s.swim || s._aboard) continue;
+        const d = Math.hypot(s.pos.x - rec.pos.x, s.pos.z - rec.pos.z);
+        if (d < bd) { bd = d; b = s; }
+      }
+      if (!b || bd < num(rec._hullSpec.beam, 2) * 0.5 + 2.2) return;
+      const h = hauler(rec, b.pos.x, b.pos.z); if (!h) return;
+      const j = h01(rec._seed, AUDIT.overboard) - 0.5;
+      R = rec._ringO = { b: b, h: h, t: 0, x0: h.pos.x, y0: h.pos.y + 1.2, z0: h.pos.z,
+        x1: b.pos.x + j * 1.6, z1: b.pos.z - j * 1.4, x: h.pos.x, y: h.pos.y + 1.2, z: h.pos.z, on: false };
+      AUDIT.rings++;
+    }
+    const b = R.b;
+    if (b.dead || b._aboard || L.indexOf(b) < 0 || !R.h || R.h.dead || R.h._aboard !== rec) { rec._ringO = null; return; }
+    R.t += dt; R.h._haulT = 0.3;
+    if (R.t < 1.0) {
+      const k = R.t, y1 = seaY(R.x1, R.z1);
+      R.x = R.x0 + (R.x1 - R.x0) * k; R.z = R.z0 + (R.z1 - R.z0) * k;
+      R.y = R.y0 + (y1 - R.y0) * k + Math.sin(k * Math.PI) * 1.4;
+      if (k + dt >= 1) splash(R.x1, R.z1, 0.4);
+    } else {
+      const d = Math.hypot(b.pos.x - R.x, b.pos.z - R.z);
+      if (!R.on) {
+        if (d < 1.1) R.on = true;
+        else { b.pos.x += (R.x - b.pos.x) / d * 0.5 * dt; b.pos.z += (R.z - b.pos.z) / d * 0.5 * dt; }
+      }
+      const dx = R.h.pos.x - R.x, dz = R.h.pos.z - R.z, m = Math.hypot(dx, dz) || 1;
+      if (R.on || R.t > 4) {                                   // hand over hand
+        const v = 1.15 * (0.55 + 0.45 * Math.sin(R.t * 4.5));
+        R.x += dx / m * v * dt; R.z += dz / m * v * dt;
+      }
+      if (R.on) {
+        const f = Math.atan2(dx, dz), q = Math.min(1, 6 * dt);
+        b.pos.x += (R.x - Math.sin(f) * 0.42 - b.pos.x) * q; b.pos.z += (R.z - Math.cos(f) * 0.42 - b.pos.z) * q;
+        if (b.char && CBZ.charArmTo) {
+          for (const s of [-1, 1]) {
+            _tmpV2.set(R.x + Math.cos(f) * 0.2 * s, R.y + 0.05, R.z - Math.sin(f) * 0.2 * s);
+            CBZ.charArmTo(b.char, _tmpV2, s > 0 ? "l" : "r", 0.9);
+          }
+          b._poseHeld = false;
+        }
+      }
+      R.y = seaY(R.x, R.z) + 0.03;
+      if (R.t > 22) { rec._ringO = null; return; }
+    }
+    if (!ringIM) {
+      const root = sceneRoot(); if (!root) return;
+      ringIM = new THREE.InstancedMesh(new THREE.TorusGeometry(0.3, 0.085, 8, 18), new THREE.MeshLambertMaterial({ color: 0xe8541f }), 4);
+      ringIM.frustumCulled = false; ringIM.name = "sea_craft_rings"; ringIM.userData.dynamic = true;
+      root.add(ringIM);
+    }
+    if (ringN < 4) {
+      _re.set(R.t < 1 ? R.t * 5 : Math.PI / 2, R.t < 1 ? R.t * 3 : 0, 0);
+      ringIM.setMatrixAt(ringN++, _rm.compose(_tmpV2.set(R.x, R.y, R.z), _rq.setFromEuler(_re), _rs));
+    }
+  }
+  function climbTick(rec, dt) {
+    const C = rec._climb;
+    rec.group.updateMatrixWorld(true);
+    for (let i = C.length - 1; i >= 0; i--) {
+      const K = C[i], b = K.b;
+      if (!b || b.dead) { C.splice(i, 1); continue; }
+      K.t += dt;
+      const seat = rec._seats[K.s], beam = num(rec._hullSpec.beam, 2) * 0.5, deck = seat.floor;
+      const k = clamp(K.t / 1.7, 0, 1), up = clamp((k - 0.22) / 0.6, 0, 1), sm = up * up * (3 - 2 * up);
+      const w = clamp((K.t - 1.7) / 0.9, 0, 1);              // on his feet, across to his place
+      const outX = K.side * (beam + 0.36), inX = K.side * Math.max(0, beam - 0.4);
+      const x = outX + (inX - outX) * sm, y = K.y0 + (deck - K.y0) * sm;
+      _tmpV.set(x + (seat.x - x) * w, y, K.z + (seat.z - K.z) * w).applyMatrix4(rec.group.matrixWorld);
+      b.pos.x = _tmpV.x; b.pos.y = _tmpV.y; b.pos.z = _tmpV.z;
+      const face = -K.side * Math.PI / 2, yaw = face + wrapA(num(seat.yaw, 0) - face) * w;
+      const lean = Math.sin(clamp((k - 0.2) / 0.75, 0, 1) * Math.PI);
+      _q.setFromAxisAngle(_UP, yaw).premultiply(rec.group.quaternion); b.group.quaternion.copy(_q);
+      if (!K.wet && k > 0.3) { K.wet = true; splash(b.pos.x, b.pos.z, 0.9); }
+      const h = hauler(rec, b.pos.x, b.pos.z); if (h && k < 0.9) h._haulT = 0.2;
+      const ch = b.char;
+      if (ch && ch.parts && CBZ.animChar) {
+        ch.swimming = false; CBZ.animChar(ch, w > 0 && w < 1 ? 1.1 : 0, dt);
+        const P = ch.parts, J = ch.low || {};
+        if (w <= 0) {
+          if (ch.body) ch.body.rotation.x = 1.05 * lean;
+          if (P.rl) P.rl.rotation.x = -1.35 * lean;
+          if (P.ll) P.ll.rotation.x = -0.25 * lean;
+          if (J.rl) J.rl.rotation.x = 1.3 * lean;
+          if (J.ll) J.ll.rotation.x = 0.35 * lean;
+          if (CBZ.charArmTo && k < 0.8) for (const s of [-1, 1]) {
+            // both hands on the rail he is coming over
+            _tmpV2.set(K.side * Math.max(0.1, beam - 0.12), deck + num(stabOf(rec._hullSpec).freeboard, 0.35) * 0.4 + 0.12, K.z + 0.2 * s).applyMatrix4(rec.group.matrixWorld);
+            CBZ.charArmTo(ch, _tmpV2, s * K.side > 0 ? "l" : "r", 1);
+          }
+        }
+        b._poseHeld = false;
+      }
+      if (w >= 1) {
+        C.splice(i, 1);
+        b._overboard = null; b._aboardSeat = K.s; if (b.pause != null) b.pause = 1e9;
+        rec.crew.push(b); poseAboard(b, seat); placeAboard(rec, b, seat); AUDIT.climbed++;
+      }
+    }
+  }
+  // the hull went out from under a man half way up her side
+  function dropClimbers(rec) {
+    if (!rec._climb) return;
+    for (const k of rec._climb) if (k.b && !k.b.dead) unseat(k.b);
+    rec._climb.length = 0;
   }
   /* A RAM'S SHOVE, FELT BY THE PEOPLE. `push` is the hull's own velocity
      change (m/s) and `lift` the heave a body coming up underneath gave it.
@@ -1148,6 +1315,7 @@
     }
   }
   function releaseCrew(rec) {
+    dropClimbers(rec);
     for (let i = 0; i < rec.crew.length; i++) if (rec.crew[i]) unseat(rec.crew[i]);
     rec.crew.length = 0;
   }
@@ -1196,8 +1364,12 @@
     falling.push(F);
     AUDIT.overboard++;
     if (rec._lost && rec._lost.indexOf(b) < 0) rec._lost.push(b);
-    // a man going in off a boat is heard across the water
-    alarmAt(rec.pos.x, rec.pos.z, 70, o.cause !== "fall" && o.cause !== "heel");
+    b._lostOf = rec;                      // coast_people.js: he swims for her, not for the beach
+    // a man going in off a boat is heard across the water. (His own boat is not
+    // told to run from the splash: she turns for him, and if something put him in
+    // there, that hit has already told her)
+    alarmAt(rec.pos.x, rec.pos.z, 70, o.cause !== "fall" && o.cause !== "heel", rec);
+    if (rec._lost && rec.mood !== "flee") { rec._rescue = true; honk(rec); }
     return F;
   }
   function tickFalling(dt) {
@@ -1413,6 +1585,13 @@
     return phi;
   };
 
+  // a boat is gone, once: whoever listens for that (world/coast_answer.js)
+  function lost(rec) {
+    if (rec._toldLost) return;
+    rec._toldLost = true;
+    const f = CBZ.seaCraft.onLost;
+    if (f) { try { f(rec); } catch (e) { console.error("[seacraft lost]", e); } }
+  }
   function onCapsize(rec) {
     if (rec._capsized) return;
     rec._capsized = true;
@@ -1420,6 +1599,8 @@
     rec.v = 0; rec._planing = 0;
     rec.anchored = false; rec.route = null;
     AUDIT.tipped++;
+    dropClimbers(rec);
+    lost(rec);
     CBZ.hullOccupantsOverboard(rec, { cause: "capsize" });
     splash(rec.pos.x, rec.pos.z, clamp(0.9 + num(rec._hullSpec && rec._hullSpec.loa, 6) * 0.14, 0.9, 3.2));
   }
@@ -2343,11 +2524,13 @@
   function sink(rec) {
     if (!rec || rec._sinking) return;
     rec._sinking = true;
+    dropClimbers(rec);
     rec.engineDead = true;
     rec.v = 0; rec.vx = 0; rec.vz = 0;
     rec.route = null; rec.anchored = false;
     rec.dead = true;                        // the ENGINE is dead; the hull still floats
     AUDIT.sunk++;
+    lost(rec);
     CBZ.hullOccupantsOverboard(rec, { cause: "sink" });
     splash(rec.pos.x, rec.pos.z, 2.4);
     const spec = rec._hullSpec, st = stabOf(spec);
@@ -2375,6 +2558,7 @@
   function engulf(rec, eater) {
     if (!rec || rec.dead || !eater || rec._engulf) return false;
     rec._engulf = { by: eater, t: 0, dur: 0.5 };
+    dropClimbers(rec);
     alarmAt(rec.pos.x, rec.pos.z, 130, true);
     rec.engineDead = true; rec.route = null; rec.anchored = false;
     rec.v = 0;
@@ -2443,6 +2627,7 @@
     rec.dead = true;
     rec._engulf = null;
     AUDIT.eaten++;
+    lost(rec);
     if (loa > AUDIT.biggestEatenM) AUDIT.biggestEatenM = +loa.toFixed(1);
     const isPlayer = !!(CBZ.cityMountedAnimal && CBZ.cityMountedAnimal() === a);
     if (typeof CBZ.wildlifeCreditMeal === "function") {
@@ -2483,10 +2668,13 @@
     const paddled = rec._hullSpec && rec._hullSpec.engine === false;
     let act = null;
     if (paddled && idx === 0) act = Math.abs(rec.v) > 0.25 ? "paddle" : (alarmed ? "wave" : null);
+    else if (b._throwT > 0) { b._throwT -= dt; act = "throw"; }
+    else if (b._haulT > 0) { b._haulT -= dt; act = "haul"; }
+    else if (!helm && num(rec._swamp, 0) > 0.2 && !rec._capsized) act = "bail";
     else if (alarmed) act = helm ? (rec.mood === "flee" ? "helm" : "point") : ((idx & 1) ? "point" : "wave");
     else if (rec.lines && !helm && !seat.stand) act = "rod";
     else if (rec.lines && seat.stand && idx > 0) act = "rod";
-    const w = b._actW = damp1(num(b._actW, 0), act ? 1 : 0, act ? 4 : 2.5, dt);
+    const w = b._actW = damp1(num(b._actW, 0), act ? 1 : 0, act === "throw" ? 14 : act ? 4 : 2.5, dt);
     if (act) b._act = act;
     // the bearing to the fin, in this body's own frame
     let rel = 0;
@@ -2536,6 +2724,43 @@
         if (J.ra) mix(J.ra.rotation, "x", -0.35 - Math.abs(f));
         break;
       }
+      // an open hand over the rail, back into it, and again
+      case "haul": {
+        const s = Math.sin(t * 0.55);
+        if (ch.body) mix(ch.body.rotation, "x", 0.55 - s * 0.3);
+        if (P.la) mix(P.la.rotation, "x", -1.15 + s * 0.35);
+        if (P.ra) mix(P.ra.rotation, "x", -1.15 - s * 0.35);
+        if (J.la) mix(J.la.rotation, "x", -0.5 - Math.max(0, s) * 0.8);
+        if (J.ra) mix(J.ra.rotation, "x", -0.5 - Math.max(0, -s) * 0.8);
+        break;
+      }
+      // an iron from the rail: back over the shoulder, a held beat, through it, and after it
+      case "throw": {
+        const u = 1 - Math.max(0, num(b._throwT, 0)) / 1.0, back = clamp(u / 0.4, 0, 1), go = clamp((u - 0.52) / 0.14, 0, 1), after = clamp((u - 0.7) / 0.3, 0, 1);
+        const by = seat.stand ? 0 : clamp(rel, -0.9, 0.9);
+        if (ch.body) { mix(ch.body.rotation, "y", by - 0.55 * back + 1.0 * go - 0.45 * after); mix(ch.body.rotation, "x", -0.16 * back + 0.62 * go - 0.3 * after); }
+        if (P.ra) { mix(P.ra.rotation, "x", -2.5 * back + 1.6 * go); mix(P.ra.rotation, "z", -0.35 * back * (1 - go)); }
+        if (J.ra) mix(J.ra.rotation, "x", -1.35 * back * (1 - go) - 0.12);
+        if (P.la) { mix(P.la.rotation, "x", -1.25 * back * (1 - go)); mix(P.la.rotation, "z", 0.2); }
+        if (J.la) mix(J.la.rotation, "x", -0.25);
+        break;
+      }
+      // the sole to the rail with whatever holds water: it buys her time
+      case "bail": {
+        const c = (t * 0.115) % 1, sd = seat.x >= 0 ? 1 : -1;
+        const dip = c < 0.45 ? Math.sin(c / 0.45 * Math.PI) : 0, toss = c >= 0.45 && c < 0.8 ? Math.sin((c - 0.45) / 0.35 * Math.PI) : 0;
+        if (ch.body) { mix(ch.body.rotation, "x", 0.35 + dip * 0.6 - toss * 0.2); mix(ch.body.rotation, "y", sd * toss * 0.7); }
+        for (const a of [P.la, P.ra]) if (a) mix(a.rotation, "x", -0.75 - dip * 0.25 - toss * 0.9);
+        if (J.la) mix(J.la.rotation, "x", -0.6 + toss * 0.4);
+        if (J.ra) mix(J.ra.rotation, "x", -0.6 + toss * 0.4);
+        if (toss > 0 && !b._tossed) {
+          b._tossed = true; AUDIT.bails++;
+          const bm = num(rec._hullSpec.beam, 2) * 0.5 + 0.7;
+          splash(rec.pos.x + Math.cos(rec.heading) * sd * bm, rec.pos.z - Math.sin(rec.heading) * sd * bm, 0.25);
+        } else if (toss <= 0) b._tossed = false;
+        rec._swamp = Math.max(rec._holed ? 0.21 : 0, rec._swamp - dt * 0.24);
+        break;
+      }
       case "helm": {
         if (ch.body) mix(ch.body.rotation, "x", 0.22);
         if (ch.neck) mix(ch.neck.rotation, "y", clamp(rel, -0.8, 0.8) * (Math.sin(t * 0.4) > 0.6 ? 1 : 0));
@@ -2554,7 +2779,7 @@
      LineSegments whose buffer is rewritten each frame for the near hulls
      only: a trolling boat trails two lines astern from the transom holders,
      an anchored one has a line over the side per angler. */
-  const LINE_CAP = 48;
+  const LINE_CAP = 64;
   let lineSeg = null;
   function lineMesh() {
     const root = sceneRoot();
@@ -2624,6 +2849,8 @@
       if (rec._far || !rec.lines || rec.dead || rec._capsized || !rec.crew.length) continue;
       rodsFor(rec);
     }
+    for (let i = 0; i < craft.length; i++) { const R = craft[i]._ringO; if (R && R.h) pushSeg(R.h.pos.x, R.h.pos.y + 1.0, R.h.pos.z, R.x, R.y, R.z, 0.8); }
+    if (CBZ.seaCraft.extraLines) CBZ.seaCraft.extraLines(pushSeg);
     const g = lineSeg.geometry;
     g.setDrawRange(0, lineN * 2);
     g.attributes.position.needsUpdate = true;
@@ -2869,6 +3096,7 @@
       if (spot) swimmersTick(rec);
       if (rec._capsized) moveDrifting(rec, dt);
       else if (rec.engineDead) moveDrifting(rec, dt);
+      else if (rec.drive) rec.drive(rec, dt);              // somebody else's helm (world/coast_answer.js)
       else if (rec.jobKind) helmTick(rec, dt);
       else if (rec.anchored) moveAnchored(rec, dt);
       else if (rec.route) moveCruising(rec, dt);
@@ -2901,7 +3129,11 @@
       }
       ride(rec, dt);
       seatCrew(rec, dt, false);
+      if (rec._climb && rec._climb.length) { if (rec._capsized) dropClimbers(rec); else climbTick(rec, dt); }
+      if (rec._ringO || rec._lost.length) ringTick(rec, dt);
     }
+    if (ringIM) { ringIM.count = ringN; ringIM.visible = ringN > 0; if (ringN) ringIM.instanceMatrix.needsUpdate = true; }
+    ringN = 0;
     farDraw();
     linesTick();
   });
@@ -2953,6 +3185,14 @@
     // a shark was seen / something happened here: every crewed hull within r reacts
     alarm: alarmAt,
     wind: windNow,
+    steer: steer, drift: moveDrifting, horn: honk, onLost: null,
+    // people for a hull that was spawned empty (her berths may have been changed first)
+    crew: function (rec, n) {
+      for (let i = rec.crew.length; i < Math.min(n, rec._seats.length); i++) { const b = boardOne(rec, i); if (b) rec.crew.push(b); }
+      rec._hadCrew = rec.crew.length > 0;
+      return rec.crew.length;
+    },
+    extraLines: null,
     jobs: function () { return Object.keys(JOBS); },
     audit: function () {
       let alive = 0, crewed = 0, far = 0, fleeing = 0, underWay = 0;
@@ -2969,6 +3209,7 @@
         spawned: AUDIT.spawned, eaten: AUDIT.eaten, tipped: AUDIT.tipped,
         sunk: AUDIT.sunk, holed: AUDIT.holed, overboard: AUDIT.overboard,
         rams: AUDIT.rams, bites: AUDIT.bites,
+        rings: AUDIT.rings, climbed: AUDIT.climbed, bails: AUDIT.bails,
         biggestEatenM: AUDIT.biggestEatenM,
         contacts: COLA.contacts, contactRams: COLA.rams, nudges: COLA.nudges,
         boatPairs: COLA.boatPairs, maxPen: +COLA.maxPen.toFixed(3),
@@ -2979,7 +3220,7 @@
       dropFar();
       if (typeof CBZ.waterWakeReset === "function") CBZ.waterWakeReset();   // a new match starts on calm water
       AUDIT.spawned = AUDIT.eaten = AUDIT.tipped = AUDIT.sunk = 0;
-      AUDIT.holed = AUDIT.overboard = AUDIT.rams = AUDIT.bites = 0;
+      AUDIT.holed = AUDIT.overboard = AUDIT.rams = AUDIT.bites = AUDIT.rings = AUDIT.climbed = AUDIT.bails = 0;
       AUDIT.biggestEatenM = 0;
       COLA.contacts = COLA.rams = COLA.nudges = COLA.boatPairs = COLA.maxPen = 0;
     },
