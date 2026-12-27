@@ -9928,11 +9928,14 @@
       // picture in three, on the time banked. The stamp runs out by itself.)
       const muted = p._quietT > (CBZ.now || 0) && !isPlayerish(p.rage);
       // (the street's own, on a phone: past twenty-six metres every second or third picture, behind your back every fourth)
-      const strFar = MOBILE_STAGGER && (p._street && d2 > 26 * 26 || p._mob && !p._stormer && d2 > 9 * 9) && (quiet || farHot);
-      const back = strFar && (p.pos.x - camx) * _cfx + (p.pos.z - camz) * _cfz < 0;
-      if (CBZ.CONFIG.PED_BRAIN_STAGGER && !inGlass && ((strFar || d2 > stagMinD2 && (quiet || farHot)) || phoneAlarmStag || muted)) {
+      const strFar = MOBILE_STAGGER && p._street && d2 > 26 * 26 && (quiet || farHot);
+      // (one of a crowd round you: whoever is not at somebody's throat takes his turn from four metres off, every
+      // second picture, every third past eight, every fourth behind your back. There are a hundred of them.)
+      const mobIn = MOBILE_STAGGER && p._mob && !p._stormer && p.kind !== "cop" && !p.rage && !p.controlled && !p.reportState && !(p.ko > 0) && !p._ragActive && p.state !== "flee" && d2 > 4 * 4;
+      const back = (strFar || mobIn) && (p.pos.x - camx) * _cfx + (p.pos.z - camz) * _cfz < 0;
+      if (CBZ.CONFIG.PED_BRAIN_STAGGER && !inGlass && ((strFar || mobIn || d2 > stagMinD2 && (quiet || farHot)) || phoneAlarmStag || muted)) {
         const farD2 = (CBZ.deviceClass === "phone" && _plS && _plS.driving) ? 80 * 80 : FAR_STAGGER_D2;
-        const every = muted ? 3 : phoneAlarmStag ? (d2 > 55 * 55 ? 6 : 3) : (farHot ? (d2 > farD2 ? 4 : 2) : (d2 > leanMinD2 ? (p.group.visible !== false ? 5 : 8) : back ? 4 : strFar && d2 < 55 * 55 ? 2 : 3));
+        const every = muted ? 3 : mobIn && d2 < 55 * 55 ? (back ? 4 : d2 > 8 * 8 ? 3 : 2) : phoneAlarmStag ? (d2 > 55 * 55 ? 6 : 3) : (farHot ? (d2 > farD2 ? 4 : 2) : (d2 > leanMinD2 ? (p.group.visible !== false ? 5 : 8) : back ? 4 : strFar && d2 < 55 * 55 ? 2 : 3));
         // (whoever is drawn is drawn between his steps: he was set down where he stood for three to six
         // frames and then put a stride further, and at a distance everybody walked in jerks)
         if (p.group.visible !== false) between(p, every);
@@ -9940,7 +9943,7 @@
           p._dtBank = (p._dtBank || 0) + dt;
           // (not a joint of him moves in this picture, only his place: his body is slid along. It used to be
           // worked out whole, fifty parts, in just the pictures he sits out)
-          if (_wasPoseHeld && !p.dead && !(p.ko > 0) && !p.inCar && !p._ragActive && !p.weapon && !p.armed) p._poseHeld = true;
+          if ((_wasPoseHeld || mobIn) && !p.dead && !(p.ko > 0) && !p.inCar && !p._ragActive && !p.weapon && !p.armed) p._poseHeld = true;
           continue;
         }
         if (p._dtBank) { dt += p._dtBank; p._dtBank = 0; }
