@@ -6263,7 +6263,7 @@
     this.handCarry = this.heritage = this.ink = this.koT = this.leanAt = this.leanTilt = this.legGone = this.legHurt = this.mount = this.reachAmt =
     this.reachArm = this.reachDur = this.reachHigh = this.reachKind = this.reachSide = this.reachT = this.reachTarget = this.selfDrawn =
     this.soldier = this.staggerT = this.taserT = this.windup = this.yardCar = this._blow = this._inkBy =
-    this._ws = this._wsR = this._wsWho = this._hsY = this._hsT = this._jyD = this._turnTo = this._slip = this.loadKg = this.loadSide = this.loadFore = this._tch = undefined;
+    this._ws = this._wsR = this._wsWho = this._hsY = this._hsT = this._jyD = this._turnTo = this._slip = this.loadKg = this.loadSide = this.loadFore = this._jos = undefined;
   }
   Object.defineProperties(Rig.prototype, {
     // THE ARMS HANG CLEAR OF WHAT IS WORN (CBZ.humanArmGear): the idle carry is
@@ -11259,6 +11259,9 @@
       A.rotation.z = damp(A.rotation.z, sg * (0.11 + 0.05 * run2), 8, dt);
       setElbow(J[side], -(0.05 + 0.10 * run2), armRate);
     }
+    // somebody has just run into him: his arms go where a man's go who is losing his balance
+    if (ch._jos && ch._jos.on && CBZ.jostle && !ch.aimingPose && !ch.cuffed && !ch.surrender && !ch.handsUp && !ch.carryPose && !ch.verbHold && !(ch._mK > 0.3))
+      CBZ.jostle.arms(ch, dt, HC ? HC.mode === "hang" ? HC.side === "r" ? -1 : 1 : 2 : 0);
     // a held pose that turns the humerus (poses.js `twist: true`, folded
     // arms, carried grips) or the natural locomotion branch above owns
     // rotation.y; other branches recover rotation.y and protraction (position.z) cleanly.

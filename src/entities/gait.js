@@ -324,7 +324,8 @@
     // (a start and a stop as the root did them: a walk's 3 m/s2 is ~7 degrees)
     // (a shoulder turned to slip by somebody: entities/moves.js says how close and which side.
     // Most turn the near one back and their chest to him, many women the near one forward)
-    const sp = ch._slip ? -ch._slip * 0.62 * (ch.profile && ch.profile.fem && (ch._wsR || 0) > 0.35 ? -1 : 1) * (1 - G.aimK) * (1 - (ch._cb || 0)) : 0; ch._slip = 0;
+    let sp = ch._slip ? -ch._slip * 0.62 * (ch.profile && ch.profile.fem && (ch._wsR || 0) > 0.35 ? -1 : 1) * (1 - G.aimK) * (1 - (ch._cb || 0)) : 0; ch._slip = 0;
+    const tc = ch._jos; if (tc && tc.on) sp += tc.twist;       // (round to who it was: entities/jostle.js)
     const sl = Math.abs(G.acL) + Math.abs(G.acS) > 0.35 || sp !== 0;
     if (!G.jOn && !sl) return;
     G.jOn = true;
@@ -1859,7 +1860,7 @@
     "pronePose", "lying", "airPose", "landPose", "slidePose", "skydiving", "riding", "mount", "driveSteer", "traversePose", "punchT", "kickT", "blockT", "blockHitT", "dodgeT",
     "staggerT", "freezeT", "koT", "koPose", "taserT", "swimming", "legGone", "legHurt", "kneelB", "crouch", "handCarry", "verbHold", "postureSink", "stanceZ", "armWear", "gait",
     "gaitDir", "_verbWalk", "_mountGo", "_mStep", "_mOwn", "_traverseRecover", "_proneFast", "limp", "stoop", "loadKg", "loadSide", "loadFore"];
-  const BUSY = ["fall", "hitReact", "footStep", "gHit", "_hurt"];                                       // (records that say `on`)
+  const BUSY = ["fall", "hitReact", "footStep", "gHit", "_hurt", "_jos"];                                       // (records that say `on`)
   function walkOf(ch) {
     if (ch._ws === undefined) know(ch);
     if (ch._walk && ch._walk.gait === ch.gait) return ch._walk;

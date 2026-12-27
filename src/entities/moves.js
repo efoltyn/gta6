@@ -116,8 +116,10 @@
       vx: 0, vz: 0, yaw: null, gs: 0, speed: 0, gait: "idle", arrived: false,
       lx: null, lz: null,            // position at the previous step (achieved-speed probe)
       ax: 0, az: 0,                  // low-passed avoidance push
-      avA: 0, avD: 0, avV: null, slip: 0,   // the way round people, held (avoid)
+      avA: 0, avD: 0, avV: null, slip: 0, tailT: 0,   // the way round people, held (avoid)
       restT: 0, setT: 0,             // how long he has stood; how long he has been setting off
+      kx: 0, kz: 0, at: -1e9,        // what somebody else has sent him off at (push); when he was last stepped
+      offT: 0,                       // how long he stays where a push has put him before he goes back to his place
       stuckT: 0, stuckN: 0, goodT: 0, detourT: 0, detourS: 1,
       gx: null, gz: null,            // the goal the arrival latch belongs to
       id: (motor._seq = (motor._seq || 0) + 1),
@@ -130,7 +132,7 @@
   // forget motion (teleport, spawn, seat, death): the next step starts from rest
   function reset(m, pos) {
     if (!m) return;
-    m.vx = m.vz = 0; m.speed = 0; m.gs = 0; m.arrived = false; m.ax = m.az = 0; m.avA = m.avD = 0; m.avV = null; m.slip = 0; m.setT = 0;
+    m.vx = m.vz = 0; m.speed = 0; m.gs = 0; m.arrived = false; m.ax = m.az = 0; m.avA = m.avD = 0; m.avV = null; m.slip = m.tailT = 0; m.setT = 0; m.kx = m.kz = m.offT = 0;
     m.stuckT = 0; m.stuckN = 0; m.goodT = 0; m.detourT = 0; m.fhx = null; m.fhz = null;
     m.lx = pos ? pos.x : null; m.lz = pos ? pos.z : null;
   }
@@ -155,7 +157,7 @@
   const SEE = 7, FAN = 6, FAN_A = [0, 0.10, 0.21, 0.36, 0.58, 0.88, 1.25], TAU_B = 0.55, NB = 12;
   const _av = { a: 0, v: Infinity, x: 0, z: 0, slip: 0 };
   const _nx = new Float64Array(NB), _nz = new Float64Array(NB), _nvx = new Float64Array(NB), _nvz = new Float64Array(NB), _nr = new Float64Array(NB);
-  function avoid(m, pos, hx, hz, want, nbrs, nbrN, getPos, radius, dist) {
+  function avoid(m, pos, hx, hz, want, nbrs, nbrN, getPos, radius, dist, dt) {
     _av.a = 0; _av.v = Infinity; _av.x = 0; _av.z = 0; _av.slip = 0;
     if (!nbrs || !nbrN) return _av;
     const rgx = -hz, rgz = hx;                          // his right (yaw = atan2(x, z))
@@ -207,8 +209,24 @@
       const cost = (H * H + f * f - 2 * H * f * c) / (H * H) + (s < 0 ? 0.04 : 0) + 0.05 * Math.abs(a - was);
       if (cost < best) { best = cost; bestA = a; bestF = f; }
     }
-    _av.a = bestA;
     if (bestF < H) _av.v = bestF / TAU_B;
+    // BEHIND SOMEBODY WHO GOES THE SAME WAY: at his pace, a step off his heels (in a press,
+    // half of one). Who has tried to get past for a second and is still there stays there a while
+    const heel = tight > 3 ? 0.74 : 0.98, tail = m.tailT < 0;
+    let behind = false, lim = Infinity;
+    if (tail) bestA = 0;
+    const c = Math.cos(bestA), q = Math.sin(bestA), ux = hx * c + rgx * q, uz = hz * c + rgz * q;
+    for (let i = 0; i < n; i++) {
+      const al = _nx[i] * ux + _nz[i] * uz, on = _nx[i] * hx + _nz[i] * hz;
+      if (on > 0 && on < 1.25 && Math.abs(_nx[i] * hz - _nz[i] * hx) < _nr[i] * 0.9 && _nvx[i] * hx + _nvz[i] * hz > 0.15) behind = true;
+      if (al <= 0 || al > 2.2 || Math.abs(_nx[i] * uz - _nz[i] * ux) > _nr[i] * (tail ? 1 : 0.8)) continue;
+      const his = _nvx[i] * ux + _nvz[i] * uz;
+      if (his > 0.15) lim = Math.min(lim, his + (al - heel) * 1.3);
+    }
+    m.tailT = tail ? Math.min(0, m.tailT + dt) : behind ? m.tailT + dt : Math.max(0, m.tailT - dt);
+    if (m.tailT > 1.1) m.tailT = -2.2;
+    if (lim < _av.v || tail && lim < Infinity) _av.v = Math.max(0, lim);
+    _av.a = bestA;
     return _av;
   }
 
@@ -247,7 +265,7 @@
     const calm = lod === 0 && speedMax < 2.1 && accel <= DEF.accel && !o.strafe && !o.vffX && !o.vffZ;
     if (calm) { accel = 2.4; decel = 1.8; }
     const radius = o.radius || DEF.radius;
-    m.radius = radius;
+    m.radius = radius; m.at = CBZ.now || 0;
     if (m.yaw == null || yaw != null) m.yaw = yaw != null ? yaw : (m.yaw || 0);
 
     // ---- measured ground speed (what the body ACTUALLY did since last step)
@@ -267,10 +285,11 @@
     const dist = Math.hypot(dx, dz);
 
     // ---- arrival latch (hysteresis) --------------------------------------
+    if (m.offT > 0) m.offT -= dt;
     if (m.arrived) {
       const moved = m.gx == null ? 0 : Math.hypot(tx - m.gx, tz - m.gz);
       // (a point on the way is nobody's place: whoever stood within a step of the first of them never set out)
-      if (vff > 0.25 || dist > stop + REARM || moved > REARM || (o.leg && speedMax > 0.05 && dist > 0.12)) m.arrived = false;
+      if (vff > 0.25 || dist > stop + (m.offT > 0 ? 1.6 : REARM) || moved > REARM || (o.leg && speedMax > 0.05 && dist > 0.12)) m.arrived = false;
     }
     if (!m.arrived && !o.leg && vff < 0.25 && dist <= stop && Math.hypot(m.vx, m.vz) < 0.6) {
       m.arrived = true; m.gx = tx; m.gz = tz;
@@ -338,7 +357,7 @@
       }
       // ---- local avoidance ------------------------------------------------
       if (lod === 0 && o.nbrs && want > 0.05) {
-        const av = avoid(m, pos, hx, hz, want, o.nbrs, o.nbrN != null ? o.nbrN : o.nbrs.length, o.getPos, radius, dist);
+        const av = avoid(m, pos, hx, hz, want, o.nbrs, o.nbrN != null ? o.nbrN : o.nbrs.length, o.getPos, radius, dist, dt);
         // (asked every frame, held between: a quarter of the way there at once, so it is a curve and not a corner)
         m.avA = av.a; m.avD = damp(m.avD || 0, av.a, 7, dt); m.avV = damp(m.avV == null ? want : m.avV, Math.min(want, av.v), av.v < want ? 6 : 3, dt); m.slip = av.slip;
         m.ax = damp(m.ax, av.x, 9, dt); m.az = damp(m.az, av.z, 9, dt);
@@ -399,6 +418,15 @@
       wx *= g; wz *= g; wantG = want * g;
     }
 
+    // SENT OFF BY SOMEBODY (push): his feet are busy catching it, his own errand waits
+    let kx = 0, kz = 0;
+    if (m.kx || m.kz) {
+      const k = Math.hypot(m.kx, m.kz), left = Math.max(0, k - CATCH * dt) / k, will = 1 - clamp(k / 0.9, 0, 1);
+      kx = m.kx * dt; kz = m.kz * dt; m.kx *= left; m.kz *= left;
+      if (k < 0.05) m.kx = m.kz = 0;
+      wx *= will; wz *= will; wantG *= will; m.restT = 0; m.stuckT = 0;
+    }
+
     // SETTING OFF: the trunk goes first, a sixth of a second later the foot
     if (wantG > 0.3 && vNow < 0.12) {
       if (calm && m.restT > 0.35) { m.setT = 0.2; if (rig && CBZ.gait && CBZ.gait.jolt) CBZ.gait.jolt(rig, 0, 1.3, 0); }
@@ -432,7 +460,7 @@
       const r2 = (pos.x + sx - tx) ** 2 + (pos.z + sz - tz) ** 2;
       if (r2 > (stop + 0.05) * (stop + 0.05)) { sx = 0; sz = 0; m.vx = 0; m.vz = 0; }
     }
-    pos.x += sx; pos.z += sz;
+    pos.x += sx + kx; pos.z += sz + kz;
     // ---- BODIES DO NOT PASS THROUGH BODIES (near tier): after the step, any
     // neighbour closer than two shoulder radii gets half the overlap resolved
     // from this side (he resolves his half on his own step), and the velocity
@@ -471,6 +499,20 @@
 
     m.gait = gaitOf(m.gs);
     return m;
+  }
+
+  /* PUSHED: somebody ran into him and gave him (vx, vz) m/s. He goes on his feet, a step
+     or three, until they have taken it off him again (a man stops himself at about
+     CATCH). False when nobody is stepping this body: whoever pushed has to move it. */
+  const CATCH = 3.3;
+  function push(m, vx, vz) {
+    if (!m || !((CBZ.now || 0) - m.at < 90)) return false;
+    // (his own way into it is gone too: he does not walk on through the man who stopped him)
+    const v = Math.hypot(vx, vz), into = v > 1e-6 ? (m.vx * vx + m.vz * vz) / v : 0;
+    if (into < 0) { const k = Math.min(-into, v) / v; m.vx += vx * k; m.vz += vz * k; vx -= vx * k; vz -= vz * k; }
+    m.kx += vx; m.kz += vz;
+    if (m.arrived) m.offT = 2.5 + (m.id * 0.37) % 2.5;
+    return true;
   }
 
   // a held CBZ.moves.crouch (moves_posture.js recOf: state "crouch") ends
@@ -714,7 +756,7 @@
   }
 
   CBZ.moves = Object.assign(CBZ.moves || {}, {
-    GAIT, gaitOf, turnRate, motor, reset, step, face, faceAt, look, lookRelax, lodFor,
+    GAIT, gaitOf, turnRate, motor, reset, step, push, face, faceAt, look, lookRelax, lodFor,
     phaseDelta, formation, wrap, turnToward, ground, feet,
     // collide() band for an AI body: the player's own feet clearance, so a
     // stair's soffit under a climber and a riser box are stood on, not walls

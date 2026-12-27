@@ -16,6 +16,8 @@
                    gostop    three people start, walk, stop, turn about
                    stairs    up a flight and down the other side, and a ramp
                    stand     ten people stand about
+                   gesture   one of each thing entities/jostle.js does to a body
+                             (say=1 sorry, 2 what, 3 hand to the shoulder: all nine)
            speed   m/s (default: each his own)
            cast    as in the humans kit, replaces the ten (+trait: tough, tired, phone, case, drunk, or a walk's own name)
            style   everybody walks this one (CBZ.walkStyle.list)
@@ -27,7 +29,7 @@ CBZ.lab.kit("walkers", {
     "src/systems/fphands.js", "src/entities/heritage.js", "src/entities/footwear.js", "src/entities/headwear.js", "src/city/clothes.js", "src/city/outfits.js",
     "src/systems/humancontact.js", "src/systems/verbs.js", "src/systems/verbs_strike.js", "src/entities/meleeposes.js", "src/systems/bodyfall.js",
     "src/systems/bodymove.js", "src/systems/reactions.js", "src/systems/facial.js", "src/systems/voice.js"],
-  symbols: ["human", "animChar", "moves", "humanContact", "verbs", "cityOutfitCatalog", "cityApplyClothes", "makeGrid"],
+  symbols: ["human", "animChar", "moves", "humanContact", "jostle", "faceMood", "verbs", "cityOutfitCatalog", "cityApplyClothes", "makeGrid"],
   params: { scene: "parade", n: 26, seed: 1 },
   duration: 6,
   setup: function (W, P) {
@@ -156,6 +158,18 @@ CBZ.lab.kit("walkers", {
       for (let i = 0; i < n; i++) step(n * tread + 1.6 + i * tread, n * tread + 1.6 + (i + 1) * tread, (n - i) * rise);
       if (CBZ.markPlatformsDirty) CBZ.markPlatformsDirty();
       cast.slice(0, 4).forEach(function (c, i) { const a = person(c, -1.6 - i * 0.2, (i - 1.5) * 1.3, YAW, { leg: true }); go(a, 60, a.pos.z, pace(i)); });
+    } else if (S === "gesture") {
+      // one of each: braced, thrown back / on / aside, sorry, what was that, a hand to the shoulder, giving way, an arm drawn in
+      const J = CBZ.jostle, who = [0, 1, 6, 5, 2, 4, 3, 0, 1], from = { pos: new THREE.Vector3(0, 0, 60) };
+      const A = who.map(function (k, i) { return person(cast[k % cast.length], (i - 4) * 1.25, 0, 0); });
+      W.at(0.5, function () {
+        if (!J) return;
+        const hit = function (i, x, z, dv, say) { J.hit(A[i].char, { nx: x, nz: z, dv: dv, vt: 0, by: say ? from : null, temper: 0.35, actor: A[i], still: true }); if (say) { const T = A[i].char._jos; T.say = say; T.sayAt = 0.25; T.sayT = 1.5; T.sayArm = 1; T.flail = 0; T.look = 0; } };
+        if (P.say) { for (let i = 0; i < 9; i++) hit(i, 0, -1, 0.6, +P.say); return; }        // (one gesture, nine bodies)
+        hit(1, 0, -1, 2.4); hit(2, 0, 1, 2.4); hit(3, 1, 0, 2.4); hit(4, 0, -1, 0.6, J.SORRY); hit(5, 0, -1, 0.6, J.WHAT); hit(6, 0, -1, 0.6, J.HOLD);
+        J.aside(A[7].char, 1, 0, null, 1.6);
+      });
+      W.every(function () { if (J && !P.say && W.t() > 0.5 && W.t() < 2) { J.brace(A[0].char, 1, 0); J.tuck(A[8].char, 0, 0.06); } });
     } else if (S === "bump") {
       W.you = W.add("player", { name: "you", at: [-5, 0], yaw: 90, noFrame: true }); youIn = true;
       const run = +P.run === 1, who = String(P.who || "one");
