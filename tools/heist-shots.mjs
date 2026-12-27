@@ -19,7 +19,7 @@ const SHOTS = {
   "hold-up": ["beat=room&off=7&fp=0", 7, "at:-2.6,1.9,-2.0:0.2,0.85,0.7:50", 0.8, 1.3, 1.8, 5.5],
   "teller-threatened": ["beat=room&off=7&fp=0", 4, "at:0.35,1.9,-0.2:0.05,1.4,2.42:32", 0.45, 0.9, 1.3, 2.6],
   "teller-empties-drawer": ["beat=drawer&who=man&sweepAt=5.5", 9, "at:-1.6,1.95,2.9:0.05,1.02,1.8:34", 1.8, 3.2, 3.6, 6.2],
-  "shop-till": ["beat=till", 5, "at:-1.9,1.75,3.1:0.0,1.1,2.1:36", 0.6, 0.9, 1.2, 1.9],
+  "shop-till": ["beat=till", 5, "at:1.5,1.95,1.2:0.05,1.1,2.2:42", 0.5, 0.75, 0.95, 1.4],
   "vault-door": ["beat=vault&loadAt=30", 9, "at:-2.6,1.8,0.4:0.4,1.2,3.4:44", 1, 3, 5, 6],
   "loading": ["beat=load&amount=2300000&loadAt=5&liftAt=20", 23, "at:-0.75,1.6,3.3:1.0,0.68,4.25:42", 6.2, 8.6, 9.8, 20.8],
   "walking-out": ["beat=stow&inAt=90&outAt=91&downAt=92&lidAt=93&runAt=3&stopAt=6&carX=9&amount=460000", 7, "at:4.2,1.35,-10.4:1.0,1.0,-10.4:38", 3.38, 3.47, 3.56, 3.65],

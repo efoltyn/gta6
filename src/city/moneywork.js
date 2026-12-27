@@ -568,6 +568,19 @@
     this.roll.rotation.set(0, this.yaw + 0.15, 0.1);
   };
   // his open bag from the last shelf comes along the floor by its end strap
+  // nothing a man would walk into between P and x, z
+  function clear(P, x, z) {
+    if (!CBZ.collideSlide) return true;
+    const y = P.y || 0;
+    for (let i = 1; i <= 4; i++) {
+      const ax = lerp(P.x, x, i / 4), az = lerp(P.z, z, i / 4);
+      _p.set(ax, y, az); CBZ.collideSlide(_p, 0.22, y + 0.45, y + 1.5);
+      if (Math.hypot(_p.x - ax, _p.z - az) > 0.1) return false;
+    }
+    return true;
+  }
+  // can a bag at b be pulled along the floor to x, z
+  MW.slides = function (b, x, z) { return Math.hypot(b.x - x, b.z - z) < 0.9 || clear(b, x, z); };
   Mover.prototype.dragBag = function (J, dt) {
     const b = this.bag, P = J.B.pos, dx = this.bx - b.x, dz = this.bz - b.z, d = Math.hypot(dx, dz);
     this.bagThere = d < 0.03;
@@ -579,6 +592,7 @@
     J.body.drop = this.kneel ? 0.2 : 0.34; J.body.leanMax = 1.35; J.body.arms = 0.97; J.body.look = b.mesh ? b.mesh.position : null;
     if (J.near && !this.has) {
       const ex = P.x - hx, ez = P.z - hz, e = Math.hypot(ex, ez) || 1;
+      if (this.late2 == null && !(e < 1.5 && clear(P, hx + ex / e * 0.42, hz + ez / e * 0.42))) { this.has = 1; return; }     // (too far, or something stands in between)
       this.late2 = (this.late2 || 0) + dt;
       if (J.L.miss < 0.08 && J.L.w > 0.9 || this.late2 > 1.8) this.has = 1;
       else { J.at.x = hx + ex / e * Math.min(e, 0.42); J.at.z = hz + ez / e * Math.min(e, 0.42); return; }
@@ -627,7 +641,8 @@
       if (!b.open || b.carried || b.car || b.dead || b.style === "loose" || b._by && b._by !== actor || B.fill(b) >= 1) continue;
       if (y != null && Math.abs(b.y - y) > 0.8) continue;
       const d = (b.x - x) * (b.x - x) + (b.z - z) * (b.z - z);
-      if (d < bd) { bd = d; best = b; }
+      const P = actor && !actor.isPlayer && actor.pos || CBZ.player.pos;
+      if (d < bd && MW.slides(b, P.x, P.z)) { bd = d; best = b; }
     }
     return best;
   };

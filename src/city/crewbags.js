@@ -98,7 +98,7 @@
     if (job.out) return null;
     const s = store(p, job);
     // (his own bag goes along the floor to what is next to it, over his shoulder to what is not)
-    if (s && (!mine || hyp(s.x, s.z, mine.x, mine.z) < 3.2)) return s;
+    if (s && (!mine || hyp(s.x, s.z, mine.x, mine.z) < 3.2 && CBZ.moneyWork.slides(mine, s.x, s.z))) return s;
     if (mine) return mine.amount > 0 ? bagGoal(mine) : s;
     return s;
   }

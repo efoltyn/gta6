@@ -294,7 +294,7 @@ CBZ.lab.kit("heist", {
       const t0 = +P.loadAt || (beat === "vault" ? 11 : 5);
       s.push([t0 - 0.2, function () { W.tray = nextTray(); if (W.tray) stand(W.tray)(); }, "steps up to the cart"]);
       s.push([t0, function () { if (W.tray) W.press("vault-cash", W.tray, "vault-pack"); }, "bags it"]);
-      if (P.nextAt) s.push([+P.nextAt, function () { W.tray = nextTray(); if (W.tray) W.press("vault-cash", W.tray, "vault-pack"); }, "and the next tray, with the same bag"]);
+      if (P.nextAt) s.push([+P.nextAt, function () { W.tray = nextTray(); if (W.tray) { stand(W.tray)(); W.press("vault-cash", W.tray, "vault-pack"); } }, "and the next tray, with the same bag"]);
       if (P.liftAt) s.push([+P.liftAt, function () { const b = CBZ.cashBags.list()[0]; if (b) CBZ.cashBags.pickup(b); }, "takes the bag"]);
     }
     if (beat === "drawer" || beat === "till") {
