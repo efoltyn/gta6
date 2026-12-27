@@ -33,9 +33,9 @@
      is; he is right about that often.
    SUMMITS. Twice a year the big ones sit in one room about whatever hurts.
 
-   PUBLIC  adds to CBZ.presWorld: aims, trust, trustAdd, worth, judge, build,
+   PUBLIC  adds to CBZ.presWorld: aims, trust, trustAdd, judge,
      menu(S, me, t) (what could be put to him today), threat, mobilize,
-     report, share, CLAIMS, and the acts offer, sign, turnDown, mobilize,
+     report, CLAIMS, and the acts offer, sign, turnDown, mobilize,
      standDown, alert, summit, siteStrike.
 ============================================================ */
 (function (root) {
@@ -752,6 +752,6 @@
       },
     },
   });
-  PW.aims = aims; PW.trust = trust; PW.trustAdd = trustAdd; PW.worth = worth; PW.judge = judge; PW.build = build; PW.menu = menu; PW.threat = threat; PW.mobilize = mobilize; PW.report = report; PW.share = share; PW.CLAIMS = CLAIMS; PW.together = together;
+  PW.aims = aims; PW.trust = trust; PW.trustAdd = trustAdd; PW.judge = judge; PW.menu = menu; PW.threat = threat; PW.mobilize = mobilize; PW.report = report; PW.CLAIMS = CLAIMS;
   if (typeof module !== "undefined" && module.exports) module.exports = PW;
 })(typeof globalThis !== "undefined" ? globalThis : this);

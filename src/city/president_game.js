@@ -118,7 +118,6 @@
 
   // ---- the start: once you hold the seat in the Mansion
   function begin(W0) {
-    const NA = CBZ.presNations;
     S = W0 || PW().create(PSEED, { scen: SCEN });
     ME = S.c.findIndex(function (x) { return x.key === KEY; });
     if (ME < 0) ME = 0;

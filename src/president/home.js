@@ -718,6 +718,6 @@
       },
     },
   });
-  PW.GROUPS = GROUPS; PW.wayOut = wayOut; PW.walkout = walkout; PW.facts = facts; PW.feel = feel; PW.voteShare = voteShare; PW.whip = whip; PW.regions = regions; PW.secret = secret; PW.contest = contest; PW.pledge = pledge; PW.house = house; PW.room = room; PW.isParl = parl;
+  PW.GROUPS = GROUPS; PW.wayOut = wayOut; PW.walkout = walkout; PW.facts = facts; PW.feel = feel; PW.voteShare = voteShare; PW.whip = whip; PW.regions = regions; PW.secret = secret; PW.contest = contest; PW.pledge = pledge; PW.house = house; PW.isParl = parl;
   if (typeof module !== "undefined" && module.exports) module.exports = PW;
 })(typeof globalThis !== "undefined" ? globalThis : this);

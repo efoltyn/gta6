@@ -37,8 +37,8 @@
      here with the day it was made. The bridge falls the winter after the
      money for bridges was cut, and the paper prints the date.
 
-   PUBLIC  adds to CBZ.presWorld: lanes(S), lane(S, id), LANES,
-     oilShock(S), hazard(S, pid) and the acts escort, reserve, quota,
+   PUBLIC  adds to CBZ.presWorld: lanes(S), lane(S, id), LANES
+     and the acts escort, reserve, quota,
      evacuate, relief, sendAid, shut, door, gate.
 ============================================================ */
 (function (root) {
@@ -640,7 +640,6 @@
       },
     },
   });
-  PW.lanes = lanes; PW.lane = lane; PW.closeLane = closeLane; PW.LANES = LANES; PW.oilShock = oilShock; PW.hazard = function (S, pid) { return hazards(S)[pid].map(function (i) { return ZONES[i][0]; }); };
-  PW.richness = richness;
+  PW.lanes = lanes; PW.lane = lane; PW.closeLane = closeLane; PW.LANES = LANES;
   if (typeof module !== "undefined" && module.exports) module.exports = PW;
 })(typeof globalThis !== "undefined" ? globalThis : this);

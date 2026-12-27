@@ -29,7 +29,7 @@
      choose between war, one back, the sea lanes, and swallowing it.
 
    PUBLIC  adds to CBZ.presWorld: warOf(S, a, b), truceOf(S, a, b),
-     warStrength(c), odds(S, a, b), warHurt(S, c, enemy), warTakes(S, c,
+     warStrength(c), odds(S, a, b), warTakes(S, c,
      enemy, terms, mediator), sendArms(S, from, to, bn, loud), weakest(S, c),
      and the acts draft, push, arm, mediate, hitBack, appeal.
 ============================================================ */
@@ -425,6 +425,6 @@
       },
     },
   });
-  PW.warOf = warOf; PW.truceOf = truceOf; PW.odds = odds; PW.warStrength = strength; PW.warTakes = takes; PW.warHurt = hurt; PW.sendArms = sendArms; PW.weakest = weakest; PW.pushChance = chance;
+  PW.warOf = warOf; PW.truceOf = truceOf; PW.odds = odds; PW.warStrength = strength; PW.warTakes = takes; PW.sendArms = sendArms; PW.weakest = weakest;
   if (typeof module !== "undefined" && module.exports) module.exports = PW;
 })(typeof globalThis !== "undefined" ? globalThis : this);

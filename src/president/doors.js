@@ -40,6 +40,7 @@
   const X = PW._, clamp = X.clamp, rnd = X.rnd, logEv = X.logEv, rel = X.rel, GI = PW.GI, GOODS = PW.GOODS;
   const human = function (c) { return c.human != null && !c.out; };
   const NOOP = { type: "noop" };
+  const states = function (S) { return PW.scen(S).kind === "states"; };             // governors: no embassies, no tanks of their own, nobody's Games
   const pickOf = function (S, L) { return L[Math.floor(rnd(S) * L.length) % L.length]; };
   const grp = function (c, id) { return c.grp ? c.grp[PW.GROUPS.findIndex(function (g) { return g.id === id; })] : 50; };
   const dear = function (c, g) { return c.pl[GI[g]] / GOODS[GI[g]].P0; };             // what a thing costs here against an ordinary year
@@ -134,7 +135,7 @@
       ok: function (S, c, d) { spend(c, d.amt); c.cab.general.mood += 4; PW.feel(S, c, { flag: 8, work: 2 }); },
       not: function (S, c) { c.cab.general.mood -= 5; if (c.will != null) c.will = Math.max(4, c.will - 3); PW.feel(S, c, { flag: -9, old: -2 }); } },
     parade: { g: "flag", yes: "Tanks on the avenue", no: "No parade",
-      w: function (S, c) { return c.war.length || c.crisis ? 0 : 0.35 + c.heat.pride * 0.04; },
+      w: function (S, c) { return c.war.length || c.crisis || states(S) ? 0 : 0.35 + c.heat.pride * 0.04; },
       ok: function (S, c) {
         spend(c, c.gdp * 0.00004); c.heat.pride += 5; c.rally += 2; c.armyPower = Math.min(100, c.armyPower + 1.5); c.cab.general.mood += 5; PW.feel(S, c, { flag: 5, old: 2, young: -3, city: -2 });
         for (const o of S.c) if (o.alive && o.id !== c.id && S.rel[o.id][c.id] < -20 && PW.neighbours(S, o.id, c.id)) rel(S, o.id, c.id, -3);
@@ -203,7 +204,7 @@
       const R = PW.regions(S, c).filter(function (r) { return S.p[r.p].ctl === c.id && r.p !== c.cap && S.p[r.p].pop > c.pop * 0.02 && c.memo["ln" + r.p] == null; })[0];
       if (R) put("line", null, S.p[R.p], 0, c.gdp * 0.0025, c.gdp * 0.0002 * (1 + Math.max(0, -R.v) * 0.05));
     }
-    if (c.gdp > 250 && c.memo.games == null && !c.war.length) { const k = PW.biggestCity(S, c.id); if (k != null) put("games", null, S.p[k], 0, c.gdp * 0.003, c.gdp * 0.00012); }
+    if (c.gdp > 250 && c.memo.games == null && !c.war.length && !states(S)) { const k = PW.biggestCity(S, c.id); if (k != null) put("games", null, S.p[k], 0, c.gdp * 0.003, c.gdp * 0.00012); }
     out.sort(function (a, b) { return b.s - a.s || a.p - b.p; });
     return out;
   }
@@ -334,7 +335,7 @@
   function knock(S, c) {
     if (S.day < 16 || S.day % 2 !== c.id % 2 || c.count || c.matters.length > 1) return;
     if (c.memo.asked != null && S.day - c.memo.asked < 8 || rnd(S) < 0.45) return;
-    const L = [[petition, 4], [worksAsk, 1.6], [spyAsk, 0.8], [caughtAsk, c.eyes ? 0.7 : 0.25], [buyerAsk, 0.6], [feudAsk, 0.9]];
+    const L = [[petition, 4], [worksAsk, 1.6], [feudAsk, 0.9]].concat(states(S) ? [] : [[spyAsk, 0.8], [caughtAsk, c.eyes ? 0.7 : 0.25], [buyerAsk, 0.6]]);
     for (let n = 0; n < 3 && L.length; n++) {                                          // (whoever has no reason to come today lets the next one through)
       let t = 0; for (const q of L) t += q[1];
       let r = rnd(S) * t, i = 0; while (i < L.length - 1 && (r -= L[i][1]) > 0) i++;
