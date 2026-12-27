@@ -127,7 +127,7 @@
       if (OPEN.length >= 4 || carsFirst() || frameNo % 3) return;
       const rep = queue(sc, { depth: true, limit: Math.min(6, 4 - OPEN.length) });
       lastReport = rep;
-      if (!rep || (!rep.objects && !rep.depth) || ++warmMobileFrames > 140) {
+      if (!rep || (!rep.objects && !rep.depth) || ++warmMobileFrames > 60) {
         warmed = key; warmMobileFrames = 0;
       }
       return;

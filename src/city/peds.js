@@ -9683,7 +9683,7 @@
         }
       }
       dt = dtFrame;              // a prior ped's compensated tick must not leak
-      const _wasPoseHeld = p._poseHeld === false;
+      const _wasPoseHeld = p._poseHeld != null;
       if (p._poseHeld !== null && p._poseHeld !== undefined) p._poseHeld = null;        // cleared only when set; re-enabled below only for calm unarmed walking city peds
       // a sleeper or a far record an owner put back on the roster himself (a
       // biome's resident re-registering, a family, a campaign): whole now
@@ -9936,7 +9936,13 @@
         // (whoever is drawn is drawn between his steps: he was set down where he stood for three to six
         // frames and then put a stride further, and at a distance everybody walked in jerks)
         if (p.group.visible !== false) between(p, every);
-        if (((i + frame) % every) !== 0) { p._dtBank = (p._dtBank || 0) + dt; continue; }
+        if (((i + frame) % every) !== 0) {
+          p._dtBank = (p._dtBank || 0) + dt;
+          // (not a joint of him moves in this picture, only his place: his body is slid along. It used to be
+          // worked out whole, fifty parts, in just the pictures he sits out)
+          if (_wasPoseHeld && !p.dead && !(p.ko > 0) && !p.inCar && !p._ragActive && !p.weapon && !p.armed) p._poseHeld = true;
+          continue;
+        }
         if (p._dtBank) { dt += p._dtBank; p._dtBank = 0; }
         staggerEvery = every;
       } else if (p._dtBank) { dt += p._dtBank; p._dtBank = 0; }
