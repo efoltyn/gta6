@@ -174,6 +174,8 @@
   function walk(a, dt, x, y, z, h, v) {
     const dx = x - a.x, dz = z - a.z, d = hypot(dx, dz), m = Math.min(d, v * dt); let to = d > .25 ? Math.atan2(dz, dx) : h, e = Math.atan2(Math.sin(to - a.h), Math.cos(to - a.h)); const nh = a.h + clamp(e, -2.6 * dt, 2.6 * dt), k = d > .01 ? m / d : 0; put(a, dt, a.x + dx * k, lerp(a.y, y, Math.min(1, dt * 6)), a.z + dz * k, nh); return d - m < .3;
   }
+  // is he where you could see him go?
+  const _s = new THREE.Vector3(); function inView(a) { const c = CBZ.camera, p = a.H.group.position; if (!c) return false; if (c.position.distanceTo(p) > 170) return false; _s.set(p.x, p.y + 1.2, p.z).project(c); return _s.z < 1 && Math.abs(_s.x) < 1.15 && Math.abs(_s.y) < 1.3; }
   function show(D, dt) {
     const A = D.actors, C = D.C; if (!A) return; const R = D.race, t = PH[D.id].post - D.clock;
     for (let i = 0; i < A.length; i++) {
@@ -189,9 +191,9 @@
         }
       } else if (r) {
         if (D.phase === "racing" && D.hold > 0) { put(a, dt, a.x, a.y, a.z, a.h, { alert: 1 }); continue; }
-        const s = R.gateS + r.p, win = D.phase === "official" && D.run.finishers[0] === r && C.winners && D.clock < PH[D.id].official - 9;
-        if (win) { if (!a.home) { a.home = true; a.h = C.winners.heading; } put(a, dt, C.winners.x, C.winners.y, C.winners.z, a.h, { alert: .6 }); a.H.urge = 0; continue; }
-        if (D.phase === "official" && D.clock < PH[D.id].official - 9) { a.H.group.visible = false; continue; }
+        const s = R.gateS + r.p, late = D.phase === "official" ? PH[D.id].official - D.clock : 0, away = late > 9 && a !== D.riding && (a.away || late > (D.dogs ? 14 : 17) || !inView(a)), win = away && D.run.finishers[0] === r && C.winners;
+        if (win) { a.away = true; if (!a.home) { a.home = true; a.h = C.winners.heading; } put(a, dt, C.winners.x, C.winners.y, C.winners.z, a.h, { alert: .6 }); a.H.urge = 0; continue; }
+        if (away) { a.away = true; a.H.group.visible = false; if (a.ch) a.ch.group.visible = false; continue; }      // (led off home, once you are not looking: him and the one on his back)
         C.at(s, r.d, _a); const vd = (r.d - (a.d0 == null ? r.d : a.d0)) / Math.max(.001, dt); a.d0 = r.d; a.dh = lerp(a.dh || 0, Math.atan2(clamp(vd, -2, 2), Math.max(4, r.v)), Math.min(1, dt * 5)); a.H.urge = r.done ? .15 : r.urge; if (r.whip > .6) { a.H.whip = 1; if (CBZ.horseSound && !a.cr) CBZ.horseSound.crack(_a.x, _a.z); a.cr = true; } else a.cr = false; put(a, dt, _a.x, _a.y, _a.z, _a.heading + a.dh, { alert: r.v < 2 ? .8 : 0 });
       }
     }
