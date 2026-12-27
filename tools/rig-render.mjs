@@ -276,7 +276,7 @@ export function draw(THREE, scene, cam, o) {
 const YAW = { front: 0, threeq: -0.70, threeql: 0.70, side: -Math.PI / 2, threeqback: Math.PI - 0.75, back: Math.PI };
 const FRAME = {        // [gap between people, camera y, look y, distance, fov, head-height alignment or null]
   body: [0.86, 1.02, 0.92, 4.4, 30, null], figure: [0.82, 1.20, 1.15, 3.2, 30, null], chest: [0.86, 1.46, 1.36, 2.3, 30, 1.62], arm: [0.7, 1.30, 1.22, 1.5, 30, 1.62],
-  face: [0.42, 1.60, 1.585, 1.25, 30, 1.60], head: [0.40, 1.60, 1.60, 0.85, 30, 1.60], hips: [0.78, 0.98, 0.86, 2.4, 30, null], play: [0.95, 1.95, 1.05, 3.6, 42, null],
+  face: [0.42, 1.60, 1.585, 1.25, 30, 1.60], head: [0.40, 1.60, 1.60, 0.85, 30, 1.60], hips: [0.78, 0.98, 0.86, 2.4, 30, null], legs: [0.62, 0.62, 0.42, 1.75, 30, null], play: [0.95, 1.95, 1.05, 3.6, 42, null],
 };
 /* page(P, {who, views, frame, fit, pose, w, h, ...}) -> rgb of the stacked views */
 export function page(P, o) {
