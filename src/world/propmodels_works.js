@@ -71,7 +71,7 @@
 
   /* A SHIP-TO-SHORE CRANE. It runs along x on two rails, z 0 the water's and z -gauge the land's; the boom goes out over +z.
      o: { w half its width at the legs, gauge, h the portal's top, y the boom's middle, out, back the boom's two ends in z, apex, az the
-     mast's top and where in z it stands, hex the portal, boom its girders, no its number, trolley, drop: its trolley's z and how far the
+     mast's top and where in z it stands (h over y: the boom hangs inside the portal, and a trolley can run the length of it), hex the portal, boom its girders, no its number, trolley, drop: its trolley's z and how far the
      load hangs under the boom, far: seen from across the harbour } */
   X.quayCrane = function (b, o) {
     const w = o.w || 9, g = o.gauge || 24, h = o.h || 31.5, y = o.y || 36, z1 = o.out || 40, z0 = o.back || -32, A = o.apex || 56, az = o.az == null ? -8 : o.az, C = o.hex || 0x8a2a17, K = o.boom || C, D = dim(C, 0.82), F = o.far, S = { clean: true, g: G.paint, b: F ? 0 : 0.05 };
@@ -88,7 +88,7 @@
     for (const z of [0, -g]) { b.box(2 * w - 1.2, 1.15, 0.86, C, 0, 4.6, z, 0, 0, 0, S); b.box(2 * w + 1.8, 1.55, 1.35, C, 0, h, z, 0, 0, 0, S); }
     for (const s of [-1, 1]) { b.box(0.90, 1.15, g - 1, C, s * w, h * 0.45, -g / 2, 0, 0, 0, S); b.box(1.05, 1.35, g, C, s * w, h, -g / 2, 0, 0, 0, S); for (const z of [0, -g]) b.rod(s * w, h * 0.45 + 0.5, z ? z + 0.5 : -0.5, s * w, h - 0.7, -g / 2, 0.30, F ? 5 : 9, C, PC); }
     // the boom: two girders with ties between them, hinged over the water's leg; the rails the trolley runs on under them
-    const hz = 2.6; for (const s of [-1, 1]) { for (const q of [[z0, hz - 0.05], [hz + 0.05, z1]]) { b.box(0.82, 1.9, q[1] - q[0], K, s * 1.75, y, (q[0] + q[1]) / 2, 0, 0, 0, S); if (!F) b.box(0.14, 0.13, q[1] - q[0], 0x3b3e41, s * 1.75, y - 1.01, (q[0] + q[1]) / 2, 0, 0, 0, ST); } if (y - h > 1.9) for (const z of [0, -g]) b.box(0.7, y - h - 1.6, 0.9, C, s * 1.75, (y + h) / 2 - 0.1, z, 0, 0, 0, S); }
+    const hz = 2.6; for (const s of [-1, 1]) { for (const q of [[z0, hz - 0.05], [hz + 0.05, z1]]) { b.box(0.82, 1.9, q[1] - q[0], K, s * 1.75, y, (q[0] + q[1]) / 2, 0, 0, 0, S); if (!F) b.box(0.14, 0.13, q[1] - q[0], 0x3b3e41, s * 1.75, y - 1.01, (q[0] + q[1]) / 2, 0, 0, 0, ST); } { const e = Math.abs(y - h) - 1.6; if (e > 0.05) for (const z of [0, -g]) b.box(0.7, e, 0.9, C, s * 1.75, (y + h) / 2 + (h > y ? 0.1 : -0.1), z, 0, 0, 0, S); } }
     for (const z of span(z0 + 1, z1 - 1, F ? 18 : 6.2)) b.box(2.7, 0.42, 0.36, dim(K, 0.88), 0, y - 0.35, z, 0, 0, 0, PC); b.box(4.6, 0.9, 0.4, YEL, 0, y, z1 + 0.15, 0, 0, 0, PC); b.box(4.6, 0.9, 0.4, YEL, 0, y, z0 - 0.15, 0, 0, 0, PC);
     // the mast: raking legs to one head, and the bars it holds the boom by
     for (const s of [-1, 1]) {
@@ -96,7 +96,7 @@
       for (const z of [z1 * 0.42, z1 * 0.90, z0 + 3.5]) { b.bar(top, [s * 1.75, y + 1.35, z], F ? 0.22 : 0.26, 0.13, PALE, PC); if (F) continue; b.slab([[-0.55, 0], [0.55, 0], [0.22, 0.75], [-0.22, 0.75]], 0.16, D, s * 1.75, y + 0.93, z, 0, HP, 0, PC); b.box(0.34, 0.30, 0.34, GREY, (top[0] + s * 1.75) / 2, (top[1] + y + 1.35) / 2, (top[2] + z) / 2, 0, 0, 0, PC); }
     }
     b.box(5.6, 1.1, 1.4, C, 0, A + 0.1, az, 0, 0, 0, S); { const k = (w * 0.84 + 1.95) / 2; b.box(k * 2, 0.6, 0.5, C, 0, (h + 0.7 + A) / 2, az * 0.5, 0, 0, 0, PC); }
-    const hy = y + 1.0, hz2 = -g - 1.5, HW = 7.4, HD = 9.4, HH = 4.3; b.box(HW, HH, HD, PALE, 0, hy + 0.35 + HH / 2, hz2, 0, 0, 0, CL); b.box(HW + 0.8, 0.3, HD + 0.9, D, 0, hy + 0.18, hz2, 0, 0, 0, PC); b.slab([[-HW / 2 - 0.3, 0], [HW / 2 + 0.3, 0], [0, 0.62]], HD + 0.6, dim(PALE, 0.82), 0, hy + 0.35 + HH, hz2, 0, 0, 0, CL);
+    const hy = y + 1.0, hz2 = -g - (h > y ? 6.4 : 1.5), HW = 7.4, HD = 9.4, HH = 4.3; b.box(HW, HH, HD, PALE, 0, hy + 0.35 + HH / 2, hz2, 0, 0, 0, CL); b.box(HW + 0.8, 0.3, HD + 0.9, D, 0, hy + 0.18, hz2, 0, 0, 0, PC); b.slab([[-HW / 2 - 0.3, 0], [HW / 2 + 0.3, 0], [0, 0.62]], HD + 0.6, dim(PALE, 0.82), 0, hy + 0.35 + HH, hz2, 0, 0, 0, CL);
     if (F) { if (o.trolley != null) { b.box(4.4, 0.6, 3.4, YEL, 0, y - 1.45, o.trolley, 0, 0, 0, CL); b.box(1.6, 2.1, 1.9, GLASS, 2.4, y - 2.8, o.trolley + 0.8, 0, 0, 0, CL); b.box(12.2, 0.45, 1.6, YEL, 0, y - (o.drop || 10), o.trolley, 0, 0, 0, CL); } return; }
     for (const s of [-1, 1]) {
       b.at(s * (HW / 2), hy + 0.4, hz2, 0, s * HP, 0); wave(b, HD - 0.1, HH - 0.1, 20, PALE, 0.05); for (let i = 0; i < 5; i++) b.box(1.5, 0.09, 0.05, dim(PALE, 0.5), -2.6, 1.6 + i * 0.22, 0.07, 0.5, 0, 0, CL); b.box(0.9, 2.05, 0.06, D, 2.9, 1.05, 0.07, 0, 0, 0, PC); b.back();
@@ -186,7 +186,7 @@
   // the two pitmans, from the pins at the origin up to the equaliser at y 2.84
   X.jackPitman = function (b) { for (const s of [-1, 1]) { b.bar([s * 0.93, 0, 0], [s * 0.82, 2.84, 0], 0.07, 0.13, 0x3f5a48, PC); b.cyl(0.13, 0.13, 0.09, 12, 0x3b3f42, s * 0.93, 0, 0, 0, 0, HP, PC); } };
   // the bridle, its carrier and the polished rod, hung from the beam's height
-  X.jackRod = function (b) { for (const s of [-1, 1]) b.rod(s * 0.09, 0, 0, s * 0.09, -2.02, 0, 0.016, 4, 0x2b2d2f, CL); b.box(0.34, 0.10, 0.10, 0x6d7276, 0, -2.02, 0, 0, 0, 0, GV); b.cyl(0.05, 0.05, 0.12, 8, 0x8d9290, 0, -1.92, 0, 0, 0, 0, ST); b.rod(0, -1.9, 0, 0, -3.95, 0, 0.022, 7, 0xa9adad, ST); };
+  X.jackRod = function (b) { for (const s of [-1, 1]) b.rod(s * 0.09, 0, 0, s * 0.09, -2.02, 0, 0.016, 4, 0x2b2d2f, CL); b.box(0.34, 0.10, 0.10, 0x6d7276, 0, -2.02, 0, 0, 0, 0, GV); b.cyl(0.05, 0.05, 0.12, 8, 0x8d9290, 0, -1.92, 0, 0, 0, 0, ST); b.rod(0, -1.9, 0, 0, -4.35, 0, 0.022, 7, 0xa9adad, ST); };
 
   /* A STORAGE TANK of welded plates, no two quite of one white, weeping rust from their seams; a stair winding up it to a landing
      and the hatch, a gauge board, a manway and the line it is drawn by. o: { r, h, name } */
@@ -348,6 +348,28 @@
     const K = 0x2a2c2e, n0 = (o.n || 0) * 40; b.box(0.26, 0.24, 10.8, K, 0, 1.02, 0, 0, 0, 0, P); for (const z of [-4.4, -3.2, 3.4, 4.6]) axle(b, z, 0.50, 1); for (const z of [-3.8, 4.0]) { b.box(2.45, 0.22, 0.26, 0x6b2a1c, 0, 1.20, z, 0, 0, 0, PC); for (const s of [-1, 1]) { b.bar([s * 1.18, 1.2, z], [s * 1.24, 3.25, z], 0.11, 0.14, 0x6b2a1c, PC); b.box(0.34, 0.12, 0.7, K, s * 0.4, 0.86, z, 0, 0, 0, P); } b.tube([[-1.24, 3.2, z], [-0.7, 3.42, z], [0, 3.46, z], [0.7, 3.42, z], [1.24, 3.2, z]], 0.02, 4, 0x8d9290, GV); }
     for (const s of [-1, 1]) b.box(0.20, 0.10, 0.04, 0xa8241a, s * 0.9, 0.92, -5.42, 0, 0, 0, GL); b.box(2.1, 0.12, 0.10, K, 0, 0.92, -5.36, 0, 0, 0, P); let n = n0; const Q = [4, 3, 4, 3, 2]; let y = 1.59; for (let j = 0; j < 5; j++) { for (let i = 0; i < Q[j]; i++) CBZ.propLog(b, (i - (Q[j] - 1) / 2) * 0.555, y, 0.1 + (R(n, 8) - 0.5) * 0.4, 10.2 + R(n, 9) * 0.4, 0.262 + R(n, 7) * 0.02, n++, 0, j > 0 && j < 3 && i > 0 && i < Q[j] - 1); y += 0.44; }
   };
+  /* A MEDIUM TANK of the last war, 5.8 m, facing +z, on its own tracks with the hatches welded. o: { hex, snow } */
+  X.oldTank = function (b, o) {
+    const C = o.hex || 0x4a5038, D = dim(C, 0.78), K = 0x232522, S = { b: 0.04, g: 0.18, clean: true }, W = { g: 0.18, clean: true };
+    b.box(1.72, 0.72, 5.0, D, 0, 0.82, 0, 0, 0, 0, W); b.cyl(0.40, 0.40, 1.72, 14, C, 0, 0.92, 2.36, 0, 0, HP, W); b.slab([[-2.68, 1.12], [2.38, 1.12], [1.62, 1.86], [-1.90, 1.86], [-2.78, 1.52]], 2.56, C, 0, 0, 0, 0, -HP, 0, { b: 0.03, g: 0.18, clean: true });
+    for (const s of [-1, 1]) {
+      b.slab([[-2.62, 0.62], [-2.18, 0.05], [2.10, 0.05], [2.66, 0.62], [2.68, 0.92], [2.34, 1.10], [-2.30, 1.06], [-2.62, 0.86]], 0.42, K, s * 1.10, 0, 0, 0, -HP, 0, { b: 0.02 }); for (const z of span(-2.1, 2.1, 0.3)) for (const y of [0.035, 1.09]) b.box(0.44, 0.05, 0.09, 0x35383a, s * 1.10, y, z, 0, 0, 0, CL);
+      for (let i = 0; i < 6; i++) b.lathe([[0.26, -0.05], [0.26, 0.05], [0.20, 0.06], [0.17, 0.02], [0.07, 0.03], [0.07, 0.10], [0, 0.10]], 12, D, s * 1.32, 0.32, -1.72 + i * 0.68 + (i % 2 ? -0.06 : 0.06), 0, 0, -s * HP, P); for (let i = 0; i < 3; i++) b.slab([[-0.34, 0.26], [0.34, 0.26], [0.16, 0.78], [-0.16, 0.78]], 0.12, D, s * 1.36, 0, -1.38 + i * 1.36, 0, -HP, 0, P);
+      for (const q of [[2.34, 0.70, 0.33], [-2.28, 0.60, 0.29]]) b.lathe([[q[2], -0.04], [q[2], 0.05], [q[2] * 0.7, 0.06], [q[2] * 0.4, 0.03], [0.09, 0.05], [0.09, 0.11], [0, 0.11]], 12, D, s * 1.32, q[1], q[0], 0, 0, -s * HP, P); b.box(0.52, 0.03, 5.0, C, s * 1.10, 1.14, -0.1, 0, 0, 0, W);
+      b.lathe([[0.10, -0.06], [0.10, 0.04], [0.07, 0.07], [0, 0.07]], 9, 0x3a3d3c, s * 0.98, 1.45, 2.16, HP, 0, 0, P); b.tube([[s * 0.86, 1.34, 2.20], [s * 0.86, 1.60, 2.24], [s * 1.10, 1.60, 2.24], [s * 1.10, 1.34, 2.20]], 0.014, 4, C, W); b.box(0.50, 0.05, 0.46, D, s * 0.52, 1.88, 1.28, 0, 0, 0, S); b.text(o.no || "417", 0.34, 0xc9c6b6, s * 1.284, 1.44, -0.9, 0, s * HP, 0, { w: 0.05 });
+      b.box(0.08, 0.05, 0.9, 0x6b5a44, s * 1.0, 1.90, -1.2, 0, 0, 0, W); b.tor(0.09, 0.025, 5, 10, TAU, K, s * 0.6, 0.62, 2.72, 0, 0, 0, CL);
+    }
+    b.box(1.5, 0.04, 1.2, D, 0, 1.88, -1.25, 0, 0, 0, S); for (let i = 0; i < 7; i++) b.box(1.3, 0.02, 0.05, K, 0, 1.905, -1.72 + i * 0.155, 0, 0, 0, CL); b.box(1.9, 0.30, 0.42, D, 0, 1.55, -2.86, 0, 0, 0, S);
+    // the turret: cast in one, its mantlet, the gun, the two hatches
+    b.at(0, 1.86, 0.15, 0, 0, 0, [1, 1, 1.18]); b.lathe([[0.90, 0], [1.04, 0.10], [1.05, 0.30], [0.96, 0.58], [0.72, 0.76], [0, 0.80]], 20, C, 0, 0, 0, 0, 0, 0, { g: 0.18, crease: 0.9 }); b.back(); b.box(1.2, 0.44, 0.8, C, 0, 2.22, -1.12, 0, 0, 0, { b: 0.10, g: 0.18, clean: true });
+    b.slab(arc(0, 0, 0, 0.40, -HP, HP, 7).map(function (p) { return [p[0], p[1]]; }), 0.92, D, 0, 2.20, 1.12, 0, -HP, 0, { b: 0.03, g: 0.18, clean: true }); b.lathe([[0.14, 0], [0.11, 0.30], [0.085, 0.34], [0.065, 2.62], [0.085, 2.64], [0.085, 2.80], [0.045, 2.80], [0.045, 2.5], [0, 2.5]], 12, C, 0, 2.20, 1.46, HP, 0, 0, W); b.cyl(0.03, 0.03, 0.3, 7, K, 0.30, 2.20, 1.6, HP, 0, 0, P);
+    for (const q of [[0.42, -0.15, 0.36], [-0.44, 0.05, 0.28]]) { b.lathe([[q[2], 0], [q[2], 0.16], [q[2] - 0.05, 0.18], [0, 0.19]], 14, D, q[0], 2.58, q[1], 0, 0, 0, P); b.tor(q[2] * 0.4, 0.014, 4, 10, PI, K, q[0], 2.76, q[1], 0, 0.4, 0, CL); }
+    b.rod(0.42, 2.72, 0.2, 0.42, 3.0, 0.3, 0.03, 6, K, P); b.box(0.10, 0.14, 0.62, K, 0.42, 3.02, 0.42, -0.06, 0, 0, P); b.rod(0.42, 3.04, 0.7, 0.42, 3.10, 1.72, 0.022, 7, K, P); b.rod(-0.7, 2.5, -0.9, -0.86, 4.3, -1.3, 0.008, 3, K, CL);
+    if (o.snow) { const SN = 0xdfe6ea, F = { clean: true }; b.blob(14, 6, function (x, y, z) { return [x * 0.72, Math.max(0, y) * 0.12, z * 0.78]; }, SN, 0, 2.62, 0.1, 0, 0, 0, F); for (const s of [-1, 1]) b.blob(10, 5, function (x, y, z) { return [x * 0.24, Math.max(0, y) * 0.10, z * 2.3]; }, SN, s * 1.10, 1.15, -0.2, 0, 0, 0, F); b.blob(12, 5, function (x, y, z) { return [x * 1.0, Math.max(0, y) * 0.13, z * 0.62]; }, SN, 0, 1.88, -1.4, 0, 0, 0, F); }
+  };
+  /* STEEL HELMETS thrown in a heap, twelve of them */
+  X.helmets = function (b) { let n = 0; for (const [k, y, r] of [[7, 0, 0.36], [4, 0.13, 0.19], [1, 0.25, 0]]) for (let i = 0; i < k; i++, n++) { const a = i / k * TAU + y * 5; b.lathe([[0.150, 0], [0.154, 0.012], [0.128, 0.040], [0.118, 0.100], [0.080, 0.150], [0, 0.168]], 11, rough(0x4c5238, n, 7), cos(a) * r, y + 0.02 * R(n, 3), sin(a) * r, y ? (R(n, 4) - 0.5) * 0.7 : 0, n * 1.3, y ? (R(n, 5) - 0.5) * 0.7 : 0, { g: 0.12, crease: 0.9 }); } };
+
   /* AN ARMY LORRY laid up, facing +z: six wheels, a flat-winged bonnet, a canvas cab roof, slatted sides, a tilt drawn over its
      hoops. o: { hex, tilt, snow, n } */
   X.armyTruck = function (b, o) {

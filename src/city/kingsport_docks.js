@@ -70,7 +70,7 @@
   const QCOL = { deck: 0x2e2d2a, face: 0x1a1a18, fender: 0x111111, cope: 0x4c4a45, iron: 0x141516 };
   const UP = new THREE.Vector3(0, 1, 0);
   function begin(root) {
-    const geo = {}, cols = CBZ.colliders || null, props = new Map();
+    const geo = {}, cols = CBZ.colliders || null, props = [];
     const H = {
       lite: CBZ.facadeLite ? CBZ.facadeLite() : false,
       put: function (col, g) { (geo[col] || (geo[col] = [])).push(g); },
@@ -107,8 +107,7 @@
       // a model of world/propkit.js, stood at (x, y, z) and turned ry; s one scale or three
       prop: function (name, o, x, y, z, ry, s) {
         const g = CBZ.propModel && CBZ.propModel(name, o); if (!g) return;
-        let L = props.get(g); if (!L) props.set(g, L = []);
-        L.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(UP, ry || 0), Array.isArray(s) ? new THREE.Vector3(s[0], s[1], s[2]) : new THREE.Vector3(s || 1, s || 1, s || 1)));
+        props.push([g, new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(UP, ry || 0), Array.isArray(s) ? new THREE.Vector3(s[0], s[1], s[2]) : new THREE.Vector3(s || 1, s || 1, s || 1))]);
       },
       solid: function (x0, z0, x1, z1, y1, y0) { if (cols) cols.push({ minX: Math.min(x0, x1), maxX: Math.max(x0, x1), minZ: Math.min(z0, z1), maxZ: Math.max(z0, z1), y0: y0 || 0, y1: y1 }); },
       flush: function (name) {
@@ -122,18 +121,7 @@
           m.name = name; root.add(m);
         }
         for (const k in geo) delete geo[k];
-        // the models: many of one kind are a pool, the rest are one mesh
-        const some = [];
-        for (const [g, L] of props) {
-          if (L.length < 5) { for (const m of L) some.push([g, m]); continue; }
-          const im = new THREE.InstancedMesh(g, CBZ.propMaterial(), L.length); L.forEach(function (m, i) { im.setMatrixAt(i, m); });
-          im.name = name + " " + g.name; im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); root.add(im);
-        }
-        props.clear(); if (!some.length) return;
-        const n = some.reduce(function (t, q) { return t + q[0].attributes.position.array.length; }, 0), P = new Float32Array(n), N = new Float32Array(n), C = new Float32Array(n); let at = 0;
-        for (const q of some) { const g = q[0].clone().applyMatrix4(q[1]); P.set(g.attributes.position.array, at); N.set(g.attributes.normal.array, at); C.set(g.attributes.color.array, at); at += g.attributes.position.array.length; g.dispose(); }
-        const G = new THREE.BufferGeometry(); G.setAttribute("position", new THREE.BufferAttribute(P, 3)); G.setAttribute("normal", new THREE.BufferAttribute(N, 3)); G.setAttribute("color", new THREE.BufferAttribute(C, 3));
-        const m = new THREE.Mesh(G, CBZ.propMaterial()); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix(); m.name = name + " gear"; root.add(m);
+        if (props.length) CBZ.propBatch(root, name + " gear", props); props.length = 0;
       },
     };
     return H;
@@ -337,11 +325,7 @@
       const rot = -ang;
       for (const u of [-9, 9]) for (const v of [-6, -30]) { const p = at(u, v); solid(p.x - 0.8, p.z - 0.8, p.x + 0.8, p.z + 0.8, 32); solid(p.x - 2.7, p.z - 0.6, p.x + 2.7, p.z + 0.6, 2.2); }
       { const p = at(-10.35, -30); solid(p.x - 0.5, p.z - 3, p.x + 0.5, p.z + 3, 6); }      // the foot of its stairs
-      if (CBZ.propModel && CBZ.propModel("quayCrane", CRANE)) {
-        const p = at(0, -6), L = new THREE.LOD(); L.position.set(p.x, QUAY_Y, p.z); L.rotation.y = rot;
-        [[CRANE, 0], [Object.assign({ far: 1 }, CRANE), LITE ? 90 : 260]].forEach(function (q, i) { const m = new THREE.Mesh(CBZ.propModel("quayCrane", q[0]), CBZ.propMaterial()); m.name = "kingsport-quay-crane"; m.castShadow = !i; m.receiveShadow = true; L.addLevel(m, q[1]); });
-        L.name = "kingsport-quay-crane"; root.add(L); L.updateMatrixWorld(true);
-      }
+      if (CBZ.propLOD) { const p = at(0, -6); CBZ.propLOD(root, "quayCrane", CRANE, p.x, QUAY_Y, p.z, rot); }
       // the rails the crane runs on
       for (const v of [-6, -30]) {
         const p = at(0, v); box(COL.rail, p.x, QUAY_Y + 0.05, p.z, 120, 0.12, 0.4, rot);
