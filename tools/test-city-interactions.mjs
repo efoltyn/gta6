@@ -87,7 +87,23 @@ function scan(rows,depth=0){
   }
 }
 scan(top);
-assert(top.find(o=>o.label==="Security"));
-assert(top.some(o=>o.id==="order-kill")&&top.some(o=>o.id==="order-detain"));
+const security=top.find(o=>o.label==="Security");
+assert(security);
+assert(!top.some(o=>o.id==="order-kill"||o.id==="order-detain"));
+assert.deepEqual(Array.from(security.next(),o=>o.id).slice(0,2),["order-detain","order-kill"]);
 for(const o of opts) assert(labels.includes(o.label),o.id);
+// With one eligible order it still takes an explicit Security choice.
+const publicActions = [{id:"rs-hand-grab",label:"Grab"},{id:"threaten",label:"Threaten"}];
+function menu(pass, layers = ["ped"]) {
+  return C.peopleWords.fold({t:npc(),layers},pass,api).filter(o=>!o.silent);
+}
+for (const order of opts.slice(0,2)) {
+  const single = menu([...publicActions,order]);
+  assert.deepEqual(single.map(o=>o.label), ["Grab","Threaten","Security"]);
+  assert.deepEqual(single[2].next().map(o=>o.id), [order.id]);
+}
+const service = menu([...publicActions,...opts.slice(0,2),{id:"sell",label:"Buy",counter:true}],["ped","ped:vendor"]);
+assert.equal(service[0].label,"Buy");
+assert.equal(service.at(-1).label,"Security");
+assert(!menu(publicActions).some(o=>o.label==="Security"));
 process.stdout.write(JSON.stringify({frontier,hurt,labels,stories:N.stories().map(s=>s.h)})+"\n");

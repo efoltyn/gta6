@@ -161,14 +161,8 @@
     const rural = S.lanesPerDir < 2;
     const A = new K.Acc(false), J = new K.Acc(false);
     const CONC = K.col(0xa9a79f), CONC_D = K.col(0x8f8d86), CONC_L = K.col(0xb9b7ae), STEEL = K.col(0x7d858c), STEEL_D = K.col(0x5a6066);
-    // (the fill and the girders are lit like the road furniture, which
-    //  renders about 2.7 times its colour in daylight, not by the terrain's
-    //  own shader: so these are about a third of the grass's and of weathering
-    //  steel's on-screen colour. At 0x4f7445 the bank was a pale mint wedge
-    //  and the girders salmon.)
-    // HARNESS TRAP: the 2.7 is read off daylight photos (a1, p-after), not
-    // worked out from the lights.
-    const RUST = K.col(0x4a3226), FILL = K.col(0x222b1a), FILL_D = K.col(0x2c2a22), JOINT = K.col(0x18191b);
+    // (raw: albedos already, weathering steel and the bank's grass; col: colours as seen)
+    const RUST = K.raw(0x4a3226), FILL = K.raw(0x222b1a), FILL_D = K.raw(0x2c2a22), JOINT = K.col(0x18191b);
     const cols = [], plats = [];
     // the floor: highways.js's deck surface index (a quad as drawn: tris abc, acd)
     const surf = ctx.surfQuad || function () {};
@@ -312,7 +306,7 @@
             const gA2 = [tA[0], TOE, tA[1]], gB2 = [tB[0], TOE, tB[1]];
             A.quad(vA, uA, uB, vB, FILL_D, true);
             A.quad(uA, gA2, gB2, uB, FILL, true);
-            surf(vA, uA, uB, vB); surf(uA, gA2, gB2, uB);
+            surf(vA, uA, uB, vB, 2); surf(uA, gA2, gB2, uB, 0);
           }
         }
         // under the deck itself the fill's top is the road bed: nothing to draw

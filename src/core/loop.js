@@ -49,6 +49,14 @@
     ups.pop();
     pendingU.push(e);
   };
+  // the same for the always list: a lens turned at 94 must be turned before 999.9 asks what stands in it
+  CBZ.onAlwaysSorted = function (order, fn) {
+    CBZ.onAlways(order, fn);
+    const al = CBZ.always, e = al[al.length - 1];
+    if (!e || e.order !== order) return;
+    al.pop();
+    pendingA.push(e);
+  };
   function slotIn(list, add) {
     add.sort(bySeq);
     for (let i = 0; i < add.length; i++) {

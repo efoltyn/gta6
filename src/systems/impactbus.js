@@ -1121,6 +1121,17 @@
      ============================================================ */
   const waves = [];
   const nuclearFields = [];
+  /* WHERE ONE FELL, AND HOW BAD IT WAS THERE (0 to 1, the share it killed), for twenty minutes of play: whoever fills the streets asks.
+     New people came walking into the crater out of the next side street while the dead still lay in it. */
+  const SCORCHED = [];
+  CBZ.nukedAt = function (x, z) {
+    let k = 0; const t = CBZ.game && CBZ.game.elapsed || 0;
+    for (let i = SCORCHED.length - 1; i >= 0; i--) {
+      const q = SCORCHED[i], age = t - q.at; if (age < 0 || age > 1200) { SCORCHED.splice(i, 1); continue; }
+      const v = CBZ.nukeLethalAt ? CBZ.nukeLethalAt(distance2D(q, x, z), q.r) : 0; if (v > k) k = v;
+    }
+    return k;
+  };
   // hoisted billCar bag for the ring's vehicle pass — a wave ticks 20 Hz for
   // seconds, so this is the one place a per-car literal would actually add up.
   // `ignite: 0` is deliberate and permanent: the RING does not light cars, the
@@ -1303,6 +1314,7 @@
     const glassAt = w.glass.length ? w.glass[w.glass.length - 1].at : 0;
     w.endAt = Math.max(w.maxAt, glassAt, w.listenerAt > 0 ? w.listenerAt : 0);
     nuclearFields.push(w);
+    SCORCHED.push({ x: x, z: z, r: fireR, at: CBZ.game && CBZ.game.elapsed || 0 }); if (SCORCHED.length > 12) SCORCHED.shift();
   }
 
   function applyNuclearPed(w, job) {
@@ -1318,16 +1330,15 @@
         // fling is zero. Nuclear wind is a broad horizontal load, so keep the
         // death impulse on its topple branch instead of reintroducing lift.
         const corpseDrag = Math.min(13.5, drag);
-        if (p._dormant && CBZ.cityPersonWake) CBZ.cityPersonWake(p);
-        try { CBZ.cityKillPed(p, { fromX: w.x, fromZ: w.z, dir: dir,
-          force: corpseDrag, fling: 0, pressurePsi: psi, kind: "nuke",
-          by: w.by, byPlayer: w.byPlayer }, "nuclear blast"); } catch (e) {}
+        const how = { fromX: w.x, fromZ: w.z, dir: dir, force: corpseDrag, fling: 0, pressurePsi: psi, kind: "nuke", by: w.by, byPlayer: w.byPlayer };
+        // (a far record dies as the row he is: no body is built for somebody nobody can see fall, city/peds.js dieAsRow)
+        try { CBZ.cityKillPed(p, how, "nuclear blast"); } catch (e) {}
       }
       return;
     }
     // Survivors still experience the mechanism: horizontal drag and, above
     // roughly 2 psi while exposed, a knockdown. There is deliberately no fling.
-    if (!p.inCar && drag > 0.45 && CBZ.body && CBZ.body.hit) {
+    if (!p.inCar && !p._dormant && drag > 0.45 && CBZ.body && CBZ.body.hit) {
       try { CBZ.body.hit(p, { dir: dir, force: drag,
         knockdown: psi * exposure >= 2 ? 1.2 + Math.min(1.2, psi * 0.04) : 0 }); } catch (e) {}
     }
@@ -2084,6 +2095,7 @@
   I.carBills = billStat;
   function billApply(cv, amount, o) {
     const t0 = performance.now(), noBody = !!cv._deferred;
+    if (noBody && /nuclear/.test(o.cause || "") && CBZ.cityBlastCarUnbuilt && CBZ.cityBlastCarUnbuilt(cv, amount, o)) return;
     carSweepDepth++;
     try { billCarInner(cv, amount, o); }
     finally { carSweepDepth--; if (carSweepDepth < 0) carSweepDepth = 0; }

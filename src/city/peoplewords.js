@@ -40,8 +40,11 @@
   // (city/verbword.js cuts a label to its verb: what is said behind a word stands there whole)
   function keep(s) { const V = CBZ.cityVerbWord; if (V && V.keep && s && !/\d/.test(s)) V.keep(s); return s; }
 
-  // (a President does not get rough: his guards do, owner, 2026-12-25)
-  const ROUGH = () => { const Pz = CBZ.presidency; let s = null; try { s = Pz && Pz.seat && Pz.seat(); } catch (e) { s = null; } return s ? "Security" : "Get rough"; };
+  function presiding() {
+    try { return !!CBZ.presidency?.seat?.(); } catch (e) { return false; }
+  }
+  const ROUGH = () => presiding() ? "Security" : "Get rough";
+  const SECURITY = { id: "security", word: "Security" };
   // one option of several that are never there together, or that come one after another: the first that is there
   const any = function () { return { any: [].slice.call(arguments) }; };
   // (behind its group's word it may be said shorter: "Everyone" -> "Come")
@@ -192,7 +195,7 @@
   function fit(row, groups, n) { for (let i = 0; i < groups.length && row.length > n; i++) row = gather(row, groups[i]); return row; }
 
   // Overflow is a menu, never a label listing the actions it contains.
-  // Keep a security menu intact even when Detain and Kill own the other two keys.
+  // Related force actions can share a single heading.
   const securityAction = /^(?:order-|rs-|cu-|gp-|pv-cap-|guard-|ped-(?:mug|pickpocket|shakedown)|threaten|rough|onhim|rob|hurt|hands|orders|take|lean)/;
   function named(L, api) {
     const security = L.every(n => each(n, o => securityAction.test(norm(o.id)) || o.bad));
@@ -237,13 +240,25 @@
     // whoever gave him all he had is not asked again while he lies tied
     const tied = !held && !body && TIED_BY.some((k) => ids[k]); if (tied && t && t.robbed) { have.delete("ped-mug"); have.delete("ped-pickpocket"); }
     let P = held ? HAND : body || ko && !tied ? BODY : tied ? TIED : cand.gunpoint ? AIM : STREET;
-    // The target is already selected. Keep authorized security actions on
-    // this person's card, before Orders / Hurt can absorb them. Custody's
-    // own Execute and the hands and gunpoint plans still own their scenes.
+    // Keep the actual target and eligibility checks on the original orders.
+    // Held, gunpoint and custody scenes have their own actions.
     const direct = [];
     if (P === STREET || P === BODY && ko || P === TIED) {
       pick("order-detain", have, direct);
       if (!have.has("cu-execute")) pick("order-kill", have, direct);
+    }
+    // A President acts personally with Grab or Threaten. Only opening
+    // Security exposes the orders for this target, even with one guard action.
+    const security = direct.length && presiding();
+    const front = [];
+    if (security && P === STREET) {
+      for (const id of ["order-call-off", "order-escort", "order-tail"]) pick(id, have, direct);
+      // A seller, live offer or surrender prompt must still own its card.
+      const service = ls.includes("ped:vendor") || ids["cop-surrender"] || pass.some(o => o.offer || o.counter);
+      if (!service) {
+        pick("rs-hand-grab", have, front);
+        pick("threaten", have, front);
+      }
     }
     const have0 = have.get("rs-hand-grab") || null, quiet = [], hush = function (id) { const o = have.get(id); if (o) { have.delete(id); quiet.push(o); } };
     let hands = null; if (P === TIED) { hands = have.get("rs-hand-grab") || null; if (hands) have.delete("rs-hand-grab"); }
@@ -276,7 +291,17 @@
     if (at >= 0) { const o = row[at].o, wanted = () => ((CBZ.game && CBZ.game.wanted) | 0) > 0;
       const rest = row.filter((n, i) => i !== at).concat(after.length > 1 ? { k: "rough", g: { id: "rough", word: ROUGH }, kids: after } : after);
       row[at] = { k: "cop-alibi", o: like(o, { next: () => wanted() ? rest.map((k) => behind(k, t, api, wanted)) : [] }) }; }
-    if (direct.length) {
+    if (security) {
+      // Keep the two personal actions visible. With a downed person or a
+      // counter, use those slots for the ordinary context-specific choices.
+      // Never nest a second Security heading inside this one.
+      for (const n of row) {
+        if (n.kids && n.g.word === ROUGH) direct.push(...n.kids);
+        else if (front.length < MAX - 1) front.push(n);
+        else direct.push(n);
+      }
+      row = front.concat({ k: SECURITY.id, g: SECURITY, kids: direct });
+    } else if (direct.length) {
       // Keep the other choices reachable under their names. The harmful
       // options come last and keep their own keys, never the tap-E alias.
       const room = MAX - direct.length;

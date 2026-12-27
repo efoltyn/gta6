@@ -30,7 +30,8 @@
   // ------------------------------------------------------------------ places
   const SITES = {
     gang: { horse: { x: 750, z: -1790, q: 1 }, dog: { x: -1600, z: 880, q: 2, road: [-1614, 776] } },
-    frontier: { horse: { x: 660, z: -490, q: 2, way: [576, -700, 576, -680] }, dog: { x: 1660, z: -800, q: 0, way: [1674, -738, 1674, -700], grass: [1.32, 1.12, 1.4] } },
+    // (Frontier's horses ran across the highway from the White House: they run west of Westhaven now)
+    frontier: { horse: { x: -3200, z: -490, q: 2, way: [-3284, -700, -3284, -680] }, dog: { x: 1660, z: -800, q: 0, way: [1674, -738, 1674, -700], grass: [1.32, 1.12, 1.4] } },
   };
   const COS = [1, 0, -1, 0], SIN = [0, 1, 0, -1];
 
@@ -67,7 +68,7 @@
       c.ref = "course-" + this.id; Object.assign(c, more); CBZ.colliders.push(c); this.cols.push(c); return c;
     }
     plat(x0, x1, z0, z1, top, more) {
-      const p = Object.assign(this.rect(x0, x1, z0, z1), { top, ref: "course-" + this.id }, more);
+      const p = Object.assign(this.rect(x0, x1, z0, z1), { top: more && more.thick ? top : laid(top), ref: "course-" + this.id }, more);
       CBZ.platforms.push(p); this.plats.push(p); return p;
     }
     settle() { CBZ.markCollidersDirty?.(); CBZ.markPlatformsDirty?.(); }
@@ -127,6 +128,8 @@
   const Q = {};
 
   // ------------------------------------------------------------------ one mesh of many shapes
+  // what is laid on the ground lies on it: paving, lines and stains stood up to 4 cm over the feet. Their order is kept (and skins() pulls each forward)
+  const laid = y => y > 0.05 && y <= 0.095 ? 0.05 + (y - 0.05) * 0.25 : y;
   const LIT = { dark: 0, flood: 128, half: 64, room: 178, dim: 164, lamp: 216, low: 208, on: 246 };
   class Bag {
     constructor(uv) { this.n = 0; this.cap = 2048; this.uv = !!uv; this.P = new Float32Array(6144); this.N = new Int8Array(8192); this.K = new Uint8Array(8192); if (uv) this.U = new Float32Array(4096); this.I = []; this.lit = LIT.flood; this.tx = 0; this.ty = 0; this.tz = 0; this.tc = 1; this.ts = 0; }
@@ -238,6 +241,7 @@
     }
     mesh(mat, name, o) {
       if (!this.n) return null;
+      if (o && o.laid) for (let i = 1; i < this.n * 3; i += 3) this.P[i] = laid(this.P[i]);
       const g = new THREE.BufferGeometry(), n = this.n, A = THREE.BufferAttribute;
       g.setAttribute("position", new A(this.P.slice(0, n * 3), 3)); g.setAttribute("normal", new A(this.N.slice(0, n * 4), 4, true)); g.setAttribute("color", new A(this.K.slice(0, n * 4), 4, true));
       if (this.U) g.setAttribute("uv", new A(this.U.slice(0, n * 2), 2));
@@ -257,10 +261,10 @@
   const once = {}, keep = (k, f) => once[k] || (once[k] = f());
 
   // a fine, seamless grain and faint stains: paint, plaster, concrete and tin all have some
-  const grain = () => keep("grain", () => texture(256, 256, (x, W, H) => {
+  const grain = () => keep("grain", () => texture(256, 256, function* (x, W, H) {
     x.fillStyle = "#f2f2f2"; x.fillRect(0, 0, W, H);
     for (let i = 0; i < 26; i++) { const r = 18 + hash(i, 1) * 46, X = hash(i, 2) * W, Y = hash(i, 3) * H, d = hash(i, 4) < 0.6; for (const a of [-W, 0, W]) for (const b of [-H, 0, H]) { const g = x.createRadialGradient(X + a, Y + b, 0, X + a, Y + b, r); g.addColorStop(0, d ? "rgba(70,60,45,.03)" : "rgba(255,255,255,.06)"); g.addColorStop(1, "rgba(128,128,128,0)"); x.fillStyle = g; x.fillRect(X + a - r, Y + b - r, 2 * r, 2 * r); } }
-    for (let i = 0; i < 5200; i++) { x.fillStyle = hash(i, 5) < 0.6 ? `rgba(40,34,28,${0.02 + hash(i, 6) * 0.06})` : `rgba(255,255,255,${0.05 + hash(i, 6) * 0.12})`; const r = 0.6 + hash(i, 7) * 1.1; x.fillRect(hash(i, 8) * W, hash(i, 9) * H, r, r); }
+    for (let i = 0; i < 5200; i++) { if (i % 1300 === 0) yield; x.fillStyle = hash(i, 5) < 0.6 ? `rgba(40,34,28,${0.02 + hash(i, 6) * 0.06})` : `rgba(255,255,255,${0.05 + hash(i, 6) * 0.12})`; const r = 0.6 + hash(i, 7) * 1.1; x.fillRect(hash(i, 8) * W, hash(i, 9) * H, r, r); }
   }, "course-grain"));
 
   /* THE CUT-OUTS: strips that run on along their length, each as wide as the sheet. mm metres of the thing to a sheet's width,
@@ -372,7 +376,7 @@
         if (o.after) o.after(x, w, h);
       });
     }
-    texture() { return texture(this.W, this.H, x => { x.clearRect(0, 0, this.W, this.H); for (const r of this.L) { x.save(); x.translate(r.x, r.y); x.beginPath(); x.rect(0, 0, r.w, r.h); x.clip(); r.paint(x, r.w, r.h); x.restore(); } }, this.name, { repeat: false }); }
+    texture() { return texture(this.W, this.H, function* (x) { x.clearRect(0, 0, this.W, this.H); for (const r of this.L) { yield; x.save(); x.translate(r.x, r.y); x.beginPath(); x.rect(0, 0, r.w, r.h); x.clip(); r.paint(x, r.w, r.h); x.restore(); } }.bind(this), this.name, { repeat: false }); }
   }
   // a flat board facing +z before it is turned by ry, its middle at x, y, z
   Bag.prototype.board = function (x, y, z, w, h, uv, ry, hex) {
@@ -525,7 +529,7 @@
       this.pave = new Bag(); this.brick = new Bag(); this.marks = new Bag();                  // what lies flat on the ground, a mesh each for the whole venue: paving, pavers, and what is on top of those (lines, stains, patches)
       yield* S.far(this, this.far); this.site.settle(); yield;
       if (S.glow) { for (const b of [this.pave, this.brick, this.marks]) b.glow(S.glow); }
-      for (const [k, mat] of [["pave", "pave"], ["brick", "brick"], ["marks", "marks"]]) { const m = this[k].mesh(this.M[mat], "course-" + this.id + "-" + k, { cast: false }); if (m) { m.userData.terrain = true; this.far.add(m); m.updateMatrixWorld(true); } this[k] = new Bag(); } yield;
+      for (const [k, mat] of [["pave", "pave"], ["brick", "brick"], ["marks", "marks"]]) { const m = this[k].mesh(this.M[mat], "course-" + this.id + "-" + k, { cast: false, laid: true }); if (m) { m.userData.terrain = true; this.far.add(m); m.updateMatrixWorld(true); } this[k] = new Bag(); } yield;
       yield* this.plant(); this.lampsUp(); this.farOn = true;
     }
     // trees in two draws: stems and crowns
@@ -556,6 +560,7 @@
     // ---- a frame
     tick(dt) {
       if (!this.farOn) return;
+      this.pictures();
       const P = CBZ.player, eye = CBZ.camera ? CBZ.camera.position : P.pos, dx = Math.max(this.box.minX - P.pos.x, 0, P.pos.x - this.box.maxX), dz = Math.max(this.box.minZ - P.pos.z, 0, P.pos.z - this.box.maxZ);
       const d = this.dist = Math.hypot(dx, dz, Math.max(0, eye.y - 60)); this.t += dt;
       const n = CBZ.litAmount == null ? 0 : clamp(CBZ.litAmount, 0, 1), on = this.spec.flood; this.U.night.value = n; this.U.flood.value.setRGB(on[0] * n, on[1] * n, on[2] * n);
@@ -569,6 +574,14 @@
       if (d > 900) return;
       this.poll -= dt; if (this.poll < 0) { this.poll = 0.25; const s = CBZ.derby?.state?.(this.id); if (s) { this.api.tote(s); if (s.phase === "betting" && s.race && this.gate && this.gate.id !== s.race.dist) this.api.gate.place(s.race.dist); } this.people(d); }
       this.spec.tick?.(this, dt, d); this.fans(dt, d);
+    }
+    /* ITS PICTURES ARE PAINTED ON THE WAY HERE, a slice of a frame at a time, not when it first comes into the picture: each was
+       painted then, whole, a tenth of a second for the sheet of signs, and a drive past stopped for every one of them. */
+    pictures() {
+      const see = CBZ.camera ? CBZ.camera.far : 1500; if (this.dist == null) return;
+      if (this.pics) { if (this.dist > see + 700) this.pics = null; return; }
+      if (this.dist > see + 250 || !CBZ.uploadSteps || !CBZ.inPieces) return;
+      const far = this.far; this.pics = CBZ.inPieces((function* () { yield* CBZ.uploadSteps(far, { bytes: PHONE ? 1.5e6 : 4e6 }); })(), { name: "course pictures " + this.id });
     }
     drop() { this.nearG.traverse(o => { if (o.geometry) o.geometry.dispose(); }); this.far.remove(this.nearG); this.nearG = null; this.unstaff(); this.crowdG?.dispose(); this.crowdG = null; this.fill = 0; this.U.fans.value = 0; this.spec.dropped?.(this); }
     clear() { if (this.nearG) this.drop(); this.unstaff(); this.site.clear(); this.far?.parent?.remove(this.far); for (const m of this.wood || []) m.parent?.remove(m); this.farOn = false; }
