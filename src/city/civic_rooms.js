@@ -82,6 +82,8 @@
     const st = pl(sw), mo = pl(b.stairPlan && b.stairPlan.mouth);
     let lf = null;
     for (const r of (b.shaftRects || [])) if (r !== sw) { lf = pl(r); break; }
+    // a slot picked before the plan (city/venues.js) and not built yet is in nobody's list but the lift's own
+    if (!lf && b.liftFirst && CBZ.cityLiftRect) lf = pl(CBZ.cityLiftRect(b));
     const s = st && (st.u0 + st.u1) < 0 ? -1 : 1;
     const flip = function (q) { return q ? { a0: min(s * q.u0, s * q.u1), a1: max(s * q.u0, s * q.u1), v0: q.v0, v1: q.v1 } : null; };
     return {
@@ -325,6 +327,14 @@
     };
     return P;
   }
+  /* A frame for a piece that backs onto a partition. The fit-out's finishes are pulled toward the eye, and by most where
+     they are seen edge on, so a cabinet's sides were drawn as lines through the wall behind it. "set" is not pulled. */
+  function backed(L) {
+    if (L._backed) return L._backed;
+    const S = Object.create(L), on = function (name, at) { S[name] = function () { const q = Array.prototype.slice.call(arguments); q[at] = Object.assign({ mat: "set" }, q[at] || {}); return L[name].apply(L, q); }; };
+    on("box", 7); on("rot", 8); on("cyl", 6); on("hcylR", 6); on("hcylF", 6); on("beam", 9);
+    S._backed = S; return (L._backed = S);
+  }
   // floor + ceiling + a grid of lay-in lights over one room
   function finish(P, a0, v0, a1, v1, mat, tint, o) {
     o = o || {};
@@ -493,6 +503,7 @@
      with a steel top, a sink with a lever tap, wall cupboards over it, and
      what stands on it (a sharps bin, glove boxes, a jar). */
   function casework(L, len, o) {
+    L = backed(L);
     o = o || {};
     L.box(0, 0.3, 0.1, len, 0.8, 0.56, o.col || 0xdfe4e6); L.box(0, 0.31, 0, len - 0.04, 0.1, 0.5, 0x2a2d31);
     L.box(0, 0.31, 0.9, len + 0.02, 0.035, 0.62, C.steel);                         // worktop
@@ -520,6 +531,7 @@
   /* STEEL SHELVING with stock on it (back at f = 0). kind "med": cartons and
      bottles; "file": archive boxes; "mail": trays of letters and parcels. */
   function shelving(L, len, kind, seed) {
+    L = backed(L);
     const D = 0.45, Hh = 2.0, n = 5;
     for (const sr of [-1, 1]) for (const sf of [0.02, D - 0.02]) L.box(sr * (len / 2 - 0.02), sf, 0, 0.04, Hh, 0.04, 0x6a6e76);
     for (let i = 0; i < n; i++) L.box(0, D / 2, 0.12 + i * 0.45, len, 0.03, D, 0x9aa0a6);
@@ -549,6 +561,7 @@
   }
   // a four-drawer filing cabinet (back at f = 0)
   function fileCab(L, r) {
+    L = backed(L);
     L.box(r, 0.25, 0.03, 0.46, 1.3, 0.5, 0x7b828a); L.box(r, 0.25, 0, 0.42, 0.03, 0.46, 0x1c1e22);
     for (let i = 0; i < 4; i++) { L.box(r, 0.506, 0.08 + i * 0.315, 0.42, 0.29, 0.012, 0x8b9299); L.box(r, 0.52, 0.27 + i * 0.315, 0.16, 0.02, 0.02, C.chrome); L.box(r, 0.514, 0.19 + i * 0.315, 0.1, 0.05, 0.004, C.paper); }
   }
@@ -647,6 +660,7 @@
   }
   // a wall clock: a rim, a face, two hands (flat on the wall whose inner face is at f = 0)
   function wallClock(L, r, y) {
+    L = backed(L);
     L.hcylF(r, 0.02, y, 0.04, 0.36, 0x2a2d31, { seg: 16 }); L.hcylF(r, 0.043, y, 0.006, 0.31, 0xf4f2ea, { seg: 16 });
     if (L.P && L.P.hang) L.P.hang(L.a(r, 0), L.v(r, 0), L.fa, L.fv, y, { r: 0.155, d1: 0.052, d2: 0.056, lh: 0.085, lm: 0.125, wh: 0.014, wm: 0.01, th: 0.003, col: 0x1c1d20 });
   }
@@ -1232,6 +1246,7 @@
   }
   // a bookcase of bound volumes (back at f = 0): the carcass, its shelves, the books in runs of one binding
   function bookcase(L, len, seed) {
+    L = backed(L);
     const Hh = 2.1, D = 0.34;
     L.box(0, D / 2, 0, len, 0.1, D, C.walnut); L.box(0, D / 2, Hh - 0.06, len + 0.06, 0.06, D + 0.04, C.walnut);
     for (const sr of [-1, 1]) L.box(sr * (len / 2 - 0.02), D / 2, 0.1, 0.04, Hh - 0.16, D, C.walnut);
@@ -1607,7 +1622,7 @@
     // the drawing kit and the props, for the files that add plans
     kit: {
       T: T, C: C, frame: frame, Pl: Pl, finish: finish, shade: shade, column: column, spans: spans, liftLobby: liftLobby,
-      castor: castor, casework: casework, shelving: shelving, fileCab: fileCab, serviceDesk: serviceDesk, seatRow: seatRow,
+      backed: backed, castor: castor, casework: casework, shelving: shelving, fileCab: fileCab, serviceDesk: serviceDesk, seatRow: seatRow,
       queuePost: queuePost, queueLine: queueLine, screening: screening, wallClock: wallClock, writingDesk: writingDesk, bin: bin,
       doubleDoors: doubleDoors, pew: pew, balustrade: balustrade, highChair: highChair, judgeBench: judgeBench, seal: seal,
       juryBox: juryBox, witnessStand: witnessStand, counselTable: counselTable, bookcase: bookcase, counterWall: counterWall,

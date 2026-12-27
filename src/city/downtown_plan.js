@@ -138,7 +138,7 @@
     // Market Street: the projects, the hospital, the south gate, the docks
     [0, 5, "hideout",    "N", SS],
     [1, 5, "drugs",      "N", SS, { st: 2, safe: true }],
-    [2, 5, "apts",       "N", IW, { st: 3 }],
+    [2, 5, "college",    "N", IW, { st: 3 }],          // Market Street College (city/venue_college.js)
     [3, 5, "hospital",   "E", CH, { st: 2 }],
     [4, 5, "home:loft",  "W", IW, { st: 3 }],
     [5, 5, "guns",       "N", IW, { st: 2 }],

@@ -3,7 +3,8 @@
 
    A cinema, a grand hotel, a parish church, an art museum, a bowling
    alley, a supermarket with its own car park, a laundromat, a brewery
-   with a taproom, a palm house and a car wash.
+   with a taproom, a palm house, a car wash, a multi-storey car park and
+   a college.
    Each type lives in its own city/venue_*.js and hands its spec to
    CBZ.cityVenues.add(kind, spec). This file is what they share: raising
    one on a lot as an ordinary shop lot (door, clerk, till, lift, fit-out),
@@ -20,6 +21,7 @@
      icon             { c, r, n, g } for systems/fullmap.js
      make, build      the ground floor (city/civic_rooms.js CR.extra)
      upper            the storeys over it (CR.upper)
+     lift             metres in from the door the lift stands (a shell of two storeys or more)
      after(lot, b, r, env)         what stands on or round the shell
      raise(env, r, D) a structure of its own (returns { b, lot })
      ask(v, lot, add) what the clerk does for you (city/shops.js)
@@ -102,7 +104,7 @@
     const plan0 = !lift && CBZ.civicRoomPlan ? CBZ.civicRoomPlan(b, r.kind) : null;
     lot.building = Object.assign({}, b, { shop: shop, name: D.name, sign: D.sign, side: side, door: door, venue: r.kind, trade: "venue-" + r.kind, keeperWear: D.wear || null });
     // the lift's slot first where there is one: the plan is drawn round it
-    if (lift) { try { CBZ.cityLiftPick(lot.building); } catch (e) { console.warn("[venue lift]", r.kind, e); } }
+    if (lift) { try { CBZ.cityLiftPick(lot.building, D.lift ? liftAt(b, D.lift) : null); } catch (e) { console.warn("[venue lift]", r.kind, e); } lot.building.liftFirst = true; }
     const plan = plan0 || (CBZ.civicRoomPlan ? CBZ.civicRoomPlan(lift ? lot.building : b, r.kind) : null);
     if (!plan) console.warn("[venue] no plan fits", r.kind, w, d);
     if (plan) {
@@ -127,6 +129,11 @@
     if (D.after) { try { D.after(lot, b, R, env); } catch (e) { console.error("[venue after]", r.kind, e); } }
     file(env, r, lot);
     return { b: b, lot: lot };
+  }
+  // the slot asked for a lift: on the wall opposite the stair's, v metres in from the door (the end of an upper corridor)
+  function liftAt(b, v) {
+    const F = CBZ.civicRooms && CBZ.civicRooms.kit.frame(b); if (!F) return null;
+    const x = F.X(-F.Ti, v), z = F.Z(-F.Ti, v); return F.along ? { side: z < 0 ? 0 : 1, lat: x } : { side: x < 0 ? 2 : 3, lat: z };
   }
   function file(env, r, lot) {
     if (!r.lot && env.lots) env.lots.push(lot);

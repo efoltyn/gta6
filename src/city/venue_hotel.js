@@ -98,7 +98,7 @@
     for (const e of [-1, 1]) { const a = e * 8.4, v = 5.4; P.box(a, v, 0.002, 4.6, 0.014, 3.8, e < 0 ? NAVY : RED); P.box(a, v, 0.004, 4.2, 0.016, 3.4, e < 0 ? 0x2c3d5c : 0x8a3040); P.furn("sofa", a, v - 1.5, 0, 1, { len: 2.4, tone: "exec" }); P.furn("sofa", a, v + 1.5, 0, -1, { len: 2.4, tone: "exec" }); P.furn("coffee", a, v, 0, 1, { len: 1.2, deep: 0.7 }); P.furn("armchair", a + e * 1.9, v, -e, 0, { tone: "exec" }); P.furn("planter", e * (Ti - 0.7), w0 + 0.8, 0, 1, { kind: "palm", s: 1.1 }); }
     P.cyl(0, 3.0, 0, 0.5, 0.05, WAL, { seg: 16 }); P.cyl(0, 3.0, 0.05, 0.14, 0.7, WAL, { seg: 10 }); P.cyl(0, 3.0, 0.75, 1.1, 0.05, WAL, { seg: 24 }); P.solid(-0.5, 2.5, 0.5, 3.5, 0, 0.8); P.cyl(0, 3.0, 0.8, 0.2, 0.3, 0x3a6a7a, { seg: 12 }); { const L = []; const s = 7; for (let i = 0; i < 26; i++) { const t = i * 2.4, r = 0.08 + (i % 4) * 0.08, y = 1.26 + (i % 5) * 0.09 - r * 0.3; V.orb(L, [0xf2f0ea, 0xe6a0b0, 0xb23a4a, 0xf2f0ea][i % 4], F.X(Math.cos(t) * r, 3.0 + Math.sin(t) * r), B.fy + y, F.Z(Math.cos(t) * r, 3.0 + Math.sin(t) * r), 0.06, 0.05, 0.06, s); } for (let i = 0; i < 10; i++) { const t = i * 0.63, x = Math.cos(t) * 0.3, z = Math.sin(t) * 0.3; V.limb(L, 0x4a6a3a, [F.X(0, 3), B.fy + 1.05, F.Z(0, 3)], 0.012, [F.X(x, 3 + z), B.fy + 1.36, F.Z(x, 3 + z)], 0.03, 4); } B.own(V.boxes(null, L, { name: "hotel-flowers", shadow: false })); }
     // ---- the wall behind the desk; the way to the bar on its left, the stair's hall on its right
-    const barA = -9.4; P.wallA(bw, -Ti, cR, [{ c: barA, w: 2.6, h: 2.7 }], W); for (const e of [-1, 1]) P.box(barA + e * 1.4, bw, 0, 0.22, 2.82, T + 0.12, WAL); P.box(barA, bw, 2.7, 3.04, 0.26, T + 0.12, WAL); if (LS) { P.box(barA, bw - T / 2 - 0.05, 2.98, 2.2, 0.38, 0.06, WAL); }
+    const barA = -8.4; P.wallA(bw, -Ti, cR, [{ c: barA, w: 2.6, h: 2.7 }], W); for (const e of [-1, 1]) P.box(barA + e * 1.4, bw, 0, 0.22, 2.82, T + 0.12, WAL); P.box(barA, bw, 2.7, 3.04, 0.26, T + 0.12, WAL); if (LS) { P.box(barA, bw - T / 2 - 0.05, 2.98, 2.2, 0.38, 0.06, WAL); }
     P.wallV(cR, bw, Bi, null, { h: H, tint: 0xe9dfc8 }); P.plane(cR + T / 2, bw, Ti, Q.S.v0, "tile", 0xe9e2d4);
     // ---- the Long Bar: a mahogany bar down the back wall, stools, booths, a piano
     const v0 = bw + T / 2, vb = Bi - 1.9, bl = min(9.6, cR + Ti - 3.2), ba = -Ti + 1.6 + bl / 2; P.plane(-Ti, v0, cR - T / 2, Bi, "wood", 0x6a4630); panel(P.at(-Ti, (v0 + Bi) / 2, 1, 0), Bi - v0); panel(P.at(cR - T / 2, (v0 + Bi) / 2, -1, 0), Bi - v0);
@@ -201,7 +201,7 @@
   }
   V.add("hotel", {
     name: "The Halcyon", sign: 0xb8934a, w: 26, d: 26, storeys: 7, color: 0xb89a80, keeper: "Receptionist", wear: NAVY,
-    hours: null, till: 700, trade: { cat: "service", cls: "night" }, stock: null,
+    hours: null, lift: 11.5, till: 700, trade: { cat: "service", cls: "night" }, stock: null,
     icon: { c: "#c9a24a", r: 60, n: "Hotel", g: function (g) { g.fillRect(-9, -5, 2.4, 12); g.fillRect(-9, 1.4, 18, 3.2); g.fillRect(6.6, 1.4, 2.4, 5.6); g.fillRect(-1, -2.4, 9.6, 3.4); g.beginPath(); g.arc(-3.8, -1.2, 2.1, 0, 7); g.fill(); } },
     shell: function () { return { fh: 3.7, dress: { style: "grandhotel" }, storefront: false, masonry: true }; },
     make: make, build: build, upper: { ok: function (b, kind, k, n, Q) { return k > 0 && !!Q; }, build: buildFloor }, after: after,

@@ -139,6 +139,7 @@
      ========================================================================== */
   // a whiteboard on the wall at f = 0: the frame, the board, the pen tray, three pens, something written
   function whiteboard(L, len) {
+    L = K.backed(L);
     L.box(0, 0.015, 0.95, len, 1.15, 0.03, 0xb9bec4); L.box(0, 0.032, 0.98, len - 0.06, 1.09, 0.004, 0xf6f6f2);
     L.box(0, 0.06, 0.93, len * 0.6, 0.02, 0.07, 0xb9bec4);
     for (let i = 0; i < 3; i++) L.box(-0.2 + i * 0.16, 0.06, 0.95, 0.12, 0.018, 0.018, [0x1c1d20, 0xb3342e, 0x2f5fa8][i]);
@@ -146,6 +147,7 @@
   }
   // a pin board: a frame, cork, papers pinned to it
   function pinboard(L, len, seed) {
+    L = K.backed(L);
     L.box(0, 0.012, 1.0, len, 1.0, 0.024, 0x6a5a44); L.box(0, 0.026, 1.03, len - 0.06, 0.94, 0.004, 0xb08a5a);
     let sd = ((seed | 0) * 2654435761 >>> 0) || 5;
     const rnd = function () { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; };
@@ -163,6 +165,7 @@
   }
   // a kitchenette along a wall (back at f = 0): base units, a worktop, a sink, cupboards over, a microwave, a kettle, the fridge at its end
   function kitchenette(L, len) {
+    L = K.backed(L);
     const bl = len - 0.7;                                                           // the run of units; the fridge takes the rest
     L.box(-0.35, 0.3, 0.1, bl, 0.78, 0.58, 0xe4e0d6); L.box(-0.35, 0.32, 0, bl - 0.04, 0.1, 0.5, 0x2a2d31);
     L.box(-0.35, 0.31, 0.88, bl + 0.02, 0.04, 0.62, 0x4a4640); L.box(-0.35, 0.015, 0.92, bl, 0.5, 0.02, 0xdfe6e2);   // worktop, splashback
@@ -191,6 +194,7 @@
      run of bound volumes in blocks of one binding with a gap here and there.
      (The chambers' bookcase draws every spine; a room of forty stacks cannot.) */
   function bookStack(L, len, seed) {
+    L = K.backed(L);
     const Hh = 2.1, D = 0.3;
     L.box(0, D / 2, 0, len, 0.1, D, C.walnut); L.box(0, D / 2, Hh - 0.05, len + 0.04, 0.05, D + 0.02, C.walnut);
     for (const sr of [-1, 1]) L.box(sr * (len / 2 - 0.02), D / 2, 0.1, 0.04, Hh - 0.15, D, C.walnut);
@@ -213,12 +217,14 @@
   }
   // a toilet pan with its cistern and seat (back at f = 0)
   function wcPan(L) {
+    L = K.backed(L);
     L.box(0, 0.1, 0.4, 0.4, 0.42, 0.18, 0xf4f4f0); L.box(0, 0.1, 0.82, 0.42, 0.03, 0.2, 0xe8e8e4);
     L.cyl(0, 0.42, 0, 0.3, 0.38, 0xf4f4f0, { seg: 12 }); L.cyl(0, 0.42, 0.38, 0.4, 0.04, 0xf8f8f4, { seg: 14 }); L.box(0, 0.22, 0.4, 0.38, 0.4, 0.03, 0xf8f8f4);
     L.box(0.12, 0.2, 0.86, 0.06, 0.02, 0.03, C.chrome);
   }
   // a wash basin on the wall (back at f = 0) with its tap, the waste under it and a mirror over
   function basin(L) {
+    L = K.backed(L);
     L.box(0, 0.22, 0.74, 0.5, 0.14, 0.42, 0xf4f4f0); L.box(0, 0.24, 0.865, 0.36, 0.012, 0.26, 0xdfe2e4);
     L.cyl(0, 0.07, 0.88, 0.03, 0.14, C.chrome, { seg: 8 }); L.box(0, 0.13, 1.01, 0.025, 0.025, 0.14, C.chrome);
     L.cyl(0, 0.2, 0.36, 0.045, 0.38, C.chrome, { seg: 8 });
@@ -851,7 +857,7 @@
     const F = Q.F, Ti = Q.Ti, list = spansOf(rooms, a0, a1), WT = { tint: lk.wall };
     const gaps = [];
     for (let i = 0; i < list.length; i++) {
-      const R = list[i], wd = R.a1 - R.a0, big = wd > 9;
+      const R = list[i], wd = R.a1 - R.a0, big = wd > 9 && !R.o.single;                     // (o.single: a classroom has one door, however wide)
       R.ac = (R.a0 + R.a1) / 2;
       // the door: near the stair's end of a small room, a pair in the middle of a big one
       R.doorA = big ? R.ac : (R.kind === "security" ? R.a0 + 1.3 : R.a1 - 0.95);
@@ -916,7 +922,8 @@
   // the rooms and the pieces, for the ground plans in city/downtown_rooms.js
   CR.upperKit = { ROOMS: ROOMS, roomCtx: roomCtx, LOOK: LOOK, lines: lines, whiteboard: whiteboard, pinboard: pinboard, coatStand: coatStand,
     kitchenette: kitchenette, stackRow: stackRow, bookStack: bookStack, wcPan: wcPan, basin: basin, rack: rack, hamper: hamper,
-    flagStand: flagStand, plate: plate, floorIn: floorIn, inner: inner, firePole: firePole };
+    flagStand: flagStand, plate: plate, floorIn: floorIn, inner: inner, firePole: firePole,
+    FLOORS: FLOORS, band: band, floor: { ok: ok, build: build } };                      // (a venue adds its rows to FLOORS: city/venue_college.js)
 
   /* ==========================================================================
      WHAT STANDS AT WORLD BUILD (city/buildings.js, as it declares the storey)

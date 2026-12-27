@@ -1767,6 +1767,8 @@
     const row = rowFor(name, null);
     return Math.round(((row && row.value) || 0) * 0.5);
   }
+  // what a kit gives back: half as much again in hands that took the class (city/venue_college.js)
+  function healOf(row) { return Math.round((row.medkit || 40) * (CBZ.game && CBZ.game.firstAider ? 1.5 : 1)); }
   function verbOf(name, row) {
     row = rowFor(name, row);
     if (!row) return null;
@@ -1783,7 +1785,7 @@
     if (row.worn && CBZ.cityJump) return { id: "worn", label: CBZ.cityJump.worn(name) ? "Take off" : "Put on", hint: "it goes on by itself when you jump" };
     if (row.place) return { id: "place", label: "Place", hint: "set it down here" };
     if (row.bandage) return { id: "bandage", label: "Bandage", hint: "wrap a bleeding wound" };
-    if (row.medkit) return { id: "heal", label: "Patch up", hint: "+" + row.medkit + " hp" };
+    if (row.medkit) return { id: "heal", label: "Patch up", hint: "+" + healOf(row) + " hp" };
     if (row.armor) return { id: "armor", label: "Strap on", hint: row.armor + " armor" };
     if (row.rounds) return { id: "ammo", label: "Load", hint: "+" + row.rounds + " rounds" };
     if (row.missiles) return { id: "ammo", label: "Rearm", hint: "+" + row.missiles + " missiles" };
@@ -1868,7 +1870,7 @@
         const V = CBZ.vitals;
         if ((P.hp || 0) >= (P.maxHp || 100) && !(V && (V.bleeding(P) || V.blood(P) < 0.95))) return false;
         if (!E.take(name, 1)) return false;
-        P.hp = Math.min(P.maxHp || 100, (P.hp || 0) + (row.medkit || 40));
+        P.hp = Math.min(P.maxHp || 100, (P.hp || 0) + healOf(row));
         if (CBZ.cityHealWounds) { try { CBZ.cityHealWounds(); } catch (e) {} }
         if (CBZ.sfx) CBZ.sfx("pickup");
         if (CBZ.cityHudDirty) CBZ.cityHudDirty();
