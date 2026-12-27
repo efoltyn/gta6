@@ -867,7 +867,6 @@
     const coil = skin("galv", 0xd8dde3);
     const gates = (run.gates || []).slice().sort((a, b) => a.at - b.at);
     const solid = run.solid !== false;
-    fenceRuns.push({ x0, z0, x1, z1, len });
 
     // the pieces between gates
     const segs = [];
@@ -878,6 +877,8 @@
       cur = Math.max(cur, b);
     }
     if (cur < len - 0.05) segs.push([cur, len]);
+    // (what systems/prisonwire.js cuts: where the mesh is, post to post, and whether it is a fence at all)
+    fenceRuns.push({ x0, z0, x1, z1, len, ux, uz, h, segs, solid: solid && !run.noCollide });
 
     for (const s of segs) {
       const a = s[0], b = s[1], L = b - a;
@@ -1734,7 +1735,7 @@
   };
 
   CBZ.prisonKit = {
-    skin, skinBox, worldUV, stat, octRing, post, coilRun, fence, floodMast, ground, paint, program, sign: signPlate, toneUp,
+    skin, skinBox, worldUV, stat, octRing, post, coilRun, fence, fenceRuns, floodMast, ground, paint, program, sign: signPlate, toneUp,
     tube, rbox, rtube, picnicTable, hoop, canopy, drum, pallet,
     courtHalf, bleacher, profileGeo, vehicle, dumpster, workbench, combi,
     TOWER_DECK, TILE,

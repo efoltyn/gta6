@@ -163,6 +163,7 @@
     Shank:           { rate: 1.05, loud: 5.5, len: 0.13,  turn: 1.0 },
     Hatchet:         { rate: 2.20, loud: 15,  len: 0.16,  turn: 0.7 },
     Pickaxe:         { rate: 3.40, loud: 19,  len: 0.22,  turn: 0.5 },
+    "Wire Cutters":  { rate: 0,    loud: 5.5, len: 0.165, turn: 0 },        // (no use on a wall or a screw: systems/prisonwire.js)
   };
   const DIG_ORDER = ["Pickaxe", "Hatchet", "Shank", "Shiv", "Hacksaw Blade", "Lockpick", "Spoon", "Razor Blade"];
   const TURN_ORDER = ["Shank", "Shiv", "Hacksaw Blade", "Lockpick", "Razor Blade", "Hatchet", "Spoon", "Pickaxe"];
@@ -183,7 +184,8 @@
     (CBZ.prisonRoot || CBZ.scene).add(G);
     return toolMesh[name] = G;
   }
-  // a fresh copy (one lying on a mess hall table: systems/prisondrops.js)
+  // a fresh copy (one lying on a mess hall table: systems/prisondrops.js), for the things nobody else models
+  W.makes = function (name) { return name === "Spoon" || name === "Wire Cutters"; };
   W.model = function (name) {
     const G = new THREE.Group(), T = TOOLS[name] || TOOLS.Shiv;
     const steel = CBZ.cmat(0xaeb6bc), dark = CBZ.cmat(0x2b2f34), rag = CBZ.cmat(0xb9ad95), wood = CBZ.cmat(0x7a5a38);
@@ -204,6 +206,25 @@
       const pick = name === "Pickaxe", h = new THREE.CylinderGeometry(0.015, 0.018, pick ? 0.62 : 0.36, 8); h.rotateX(Math.PI / 2 - 0.15); add(h, wood, 0, -0.02, pick ? -0.16 : -0.06);
       if (pick) { const c = new THREE.ConeGeometry(0.02, 0.34, 6); c.rotateX(-Math.PI / 2 + 0.9); c.scale(1, 1, 1); add(c, dark, 0, -0.05, T.len - 0.06); add(new THREE.BoxGeometry(0.05, 0.06, 0.07), dark, 0, 0.03, T.len - 0.10); }
       else add(new THREE.BoxGeometry(0.018, 0.13, 0.07), steel, 0, -0.05, T.len - 0.03);
+    } else if (name === "Wire Cutters") {
+      // two halves on one rivet: a red grip, a long arm, a beveled jaw. userData.jaw(k): 0 wide open .. 1 shut
+      const red = CBZ.cmat(0x9c2f24), piv = T.len - 0.032, half = [];
+      for (const s of [1, -1]) {
+        const h = new THREE.Group(); h.position.z = piv; h.userData.dynamic = true; G.add(h); half.push(h);
+        const part = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.castShadow = true; m.userData.dynamic = true; h.add(m); return m; };
+        const jaw = new THREE.BufferGeometry();                  // flat on the inside edge, sloped to a point outside
+        jaw.setAttribute("position", new THREE.BufferAttribute(new Float32Array([
+          0, -0.005, -0.004, s * 0.013, -0.005, -0.004, 0, 0.005, -0.004, s * 0.013, 0.005, -0.004, 0, -0.0015, 0.032, s * 0.004, -0.0015, 0.032, 0, 0.0015, 0.032, s * 0.004, 0.0015, 0.032,
+        ]), 3));
+        const f = [0, 1, 5, 0, 5, 4, 2, 6, 7, 2, 7, 3, 1, 3, 7, 1, 7, 5, 0, 4, 6, 0, 6, 2, 4, 5, 7, 4, 7, 6, 0, 2, 3, 0, 3, 1];
+        if (s < 0) for (let i = 0; i < f.length; i += 3) { const q = f[i + 1]; f[i + 1] = f[i + 2]; f[i + 2] = q; }
+        jaw.setIndex(f); const hard = jaw.toNonIndexed(); hard.computeVertexNormals(); part(hard, steel);
+        const arm = part(new THREE.BoxGeometry(0.010, 0.007, 0.05), dark); arm.position.set(-s * 0.007, 0, -0.026); arm.rotation.y = s * 0.12;
+        const grip = new THREE.CylinderGeometry(0.0065, 0.0075, 0.105, 8); grip.rotateX(Math.PI / 2); const gm = part(grip, red); gm.position.set(-s * 0.013, 0, -0.098); gm.rotation.y = s * 0.05;
+      }
+      const rv = new THREE.CylinderGeometry(0.0055, 0.0055, 0.014, 10); add(rv, steel, 0, 0, piv);
+      G.userData.jaw = function (k) { const a = 0.30 * (1 - clamp(k, 0, 1)); half[0].rotation.y = a; half[1].rotation.y = -a; };
+      G.userData.jaw(0.8);
     } else {                                                    // a shiv, a shank: ground steel in a rag grip
       const bl = new THREE.BufferGeometry(), L = T.len;
       bl.setAttribute("position", new THREE.BufferAttribute(new Float32Array([
@@ -332,7 +353,7 @@
     }
     if (wantsMove() && !J.committed) { finish(false); return; }
     H.tool = false; H.r.on = H.l.on = false; H.r.stiff = H.l.stiff = 22; H.lean = H.twist = H.side = 0;
-    if (J.posture === "prone") pronePlace(dt, J.at.x + (J.dx || 0), J.at.z + (J.dz || 0), J.face, 0);
+    if (J.posture === "prone") pronePlace(dt, J.at.x + (J.dx || 0), J.at.z + (J.dz || 0), J.face, J.v || 0);     // (v: he is crawling under a fence)
     else { p.speed = 0; p.crouch = true; if (ch && CBZ.animChar) CBZ.animChar(ch, 0, dt); }
     const j = J;
     let done = false;

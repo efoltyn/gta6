@@ -48,7 +48,7 @@
 
   // how badly you do not want it found on you, and how big it is
   const GOODS = {
-    "Gate Key": [100, 1], "Gun-Room Key": [98, 1], "Corridor Key": [96, 1], Keycard: [95, 1], "Cell Key": [94, 1], "Hacksaw Blade": [92, 1], "Handcuff Key": [90, 1],
+    "Gate Key": [100, 1], "Gun-Room Key": [98, 1], "Corridor Key": [96, 1], Keycard: [95, 1], "Cell Key": [94, 1], "Hacksaw Blade": [92, 1], "Wire Cutters": [91, 1], "Handcuff Key": [90, 1],
     Hatchet: [88, 3], Pickaxe: [87, 9], Shank: [86, 1], Shiv: [85, 1], Lockpick: [80, 1], "Bedsheet Rope": [78, 2], "Brass Knuckles": [74, 1], "Razor Blade": [72, 1], Spoon: [70, 1],
     Baton: [68, 2], "Guard Torch": [66, 1], "Burner Phone": [62, 1], "Burner SIM": [60, 1], Powder: [58, 1], Pills: [56, 1], "Tattoo Gun": [50, 1], "Pruno Hooch": [48, 2],
     "Contraband Map": [46, 1], "Cash Roll": [44, 1], "Luxury Watch": [42, 1], "Gold Chain": [41, 1], "Gold Tooth": [40, 1], "Stolen Wallet": [38, 1], Painkillers: [30, 1],
@@ -95,7 +95,7 @@
   function thing(name) {
     if (held[name] && held[name].parent) return held[name];
     let o = null;
-    try { o = (name === "Spoon" || name === "Hacksaw Blade" || name === "Shiv" || name === "Shank") && W() ? W().model(name) : (CBZ.itemAssetPickup ? CBZ.itemAssetPickup(name, null, null) : null); } catch (e) {}
+    try { o = W() && (W().makes(name) || name === "Hacksaw Blade" || name === "Shiv" || name === "Shank") ? W().model(name) : (CBZ.itemAssetPickup ? CBZ.itemAssetPickup(name, null, null) : null); } catch (e) {}
     if (!o) o = new THREE.Mesh(CBZ.boxGeom ? CBZ.boxGeom(0.08, 0.02, 0.05) : new THREE.BoxGeometry(0.08, 0.02, 0.05), CBZ.cmat(0x5a5347));
     const G = new THREE.Group(); G.add(o); G.userData.dynamic = true; G.traverse((m) => { m.userData.dynamic = true; });
     (CBZ.prisonRoot || CBZ.scene).add(G);

@@ -53,7 +53,7 @@
   const GRATE_REACH2 = 1.6;           // the vents' own reach (interactions.js)
   const PORT_SEEN_HOLD = 4.0;         // seconds a sighting at a port blocks the win
   // what a shakedown takes: keys, tools, blades. Personal effects stay.
-  const CONTRABAND = /key|card|lockpick|hacksaw|blade|shiv|shank|baton|knuckle|c4|charge|rope|saw|torch/i;
+  const CONTRABAND = /key|card|lockpick|hacksaw|blade|shiv|shank|baton|knuckle|c4|charge|rope|saw|torch|cutters/i;
 
   const S = {
     grateCut: false,

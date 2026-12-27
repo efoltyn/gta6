@@ -851,7 +851,7 @@
   // the rack stands on the crib's back wall (z=44, the shop's own), facing the
   // door: the three tools are the first thing you see through the bars.
   cageRack({ x: -110, z: 43.35, len: 5.0, face: 1 });
-  stockCage([["Hacksaw Blade", -110, 0.80, 43.23], ["Lockpick", -108, 0.80, 43.23], ["Pickaxe", -112, 0.80, 43.23]]);
+  stockCage([["Hacksaw Blade", -110, 0.80, 43.23], ["Lockpick", -108, 0.80, 43.23], ["Pickaxe", -112, 0.80, 43.23], ["Wire Cutters", -109, 0.80, 43.23]]);
   const cribDoor = makeDoor({
     id: "prison-tool-crib", label: "The tool crib", pick: 3.2, bars: true, lb: 5,
     axis: "x", a0: CRIB_DOOR.a0, a1: CRIB_DOOR.a1, fixed: CRIB_DOOR.fixed, t: 0.12, h: 2.84,
