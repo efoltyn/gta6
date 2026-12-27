@@ -4999,11 +4999,12 @@
     const lethal = (tgt.hp || 0) - dmg <= 0;
     tgt.hp = V ? Math.max(1, tgt.hp - dmg) : tgt.hp - dmg;
     // the body CARRIES a ROUND (wounds.js): entry wound + blood soak. A punch
-    // leaves no decal (wounds.js stamps nothing for blunt).
+    // leaves no decal (wounds.js stamps nothing for blunt); a blade's cut is
+    // made where it went in, by the blow itself (systems/verbs_strike.js).
     if (!melee || blade) {
       if (blade && res && res.point) { _hurtWP.x = res.point.x; _hurtWP.y = res.point.y; _hurtWP.z = res.point.z; }
       else { _hurtWP.x = tgt.pos.x; _hurtWP.y = (tgt.pos.y || 0) + 1.05 + rng() * 0.55; _hurtWP.z = tgt.pos.z; }
-      if (CBZ.bodyWound) { _hurtWO.fromX = fx; _hurtWO.fromZ = fz; _hurtWO.melee = blade ? "blade" : undefined; CBZ.bodyWound(tgt, _hurtWP, _hurtWO); }
+      if (CBZ.bodyWound && !(blade && res)) { _hurtWO.fromX = fx; _hurtWO.fromZ = fz; _hurtWO.melee = blade ? "blade" : undefined; CBZ.bodyWound(tgt, _hurtWP, _hurtWO); }
     }
     let out = null;
     if (V) {

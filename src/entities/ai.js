@@ -3397,7 +3397,6 @@
     if (steel > 1) {
       // THE POINT GOES IN: a bleed where it went in; out of hp he goes down
       // bleeding, and he dies only of what it hit or of the blood
-      if (CBZ.bodyWound) { try { CBZ.bodyWound(f, res.point, { melee: "blade", cal: 0.7, fromX: n.group.position.x, fromZ: n.group.position.z }); } catch (e) {} }
       const W = VT.wound(f, { kind: "stab", zone: res.zone, point: res.point, by: n,
         dirX: res.dir.x, dirZ: res.dir.z, fromX: n.group.position.x, fromZ: n.group.position.z, critical: f.hp <= 0 });
       if (f.hp <= 0) f.hp = 1;
