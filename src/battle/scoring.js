@@ -1,5 +1,5 @@
 "use strict";
-/* src/battle/scoring.js — NPC War: BANNER / END + THE CALL.
+/* src/battle/scoring.js — NPC War: BANNER / END.
    Split out of games/battle.html (docs/npcwar/ARCHITECTURE.md). Every
    src/battle file shares ONE script scope: top-level names here are visible
    to the other battle files. Anything that needs the loaded engine runs in
@@ -16,28 +16,19 @@ function banner(big, small) {
   el("banner").classList.add("on");
   bannerT = 3.4;
 }
-/* ============================================================ THE CALL
-   A WAR YOU WATCH NEEDS SOMETHING RIDING ON IT. The question machine was
-   always "who wins?" — so the page asks it. You call a side before START
-   (the war room) or for the next round (the result card); the result card
-   answers it, and a streak remembers how good your eye is across rounds.
-   LOSER +50% is the other half of the loop: it hands the beaten side half
-   again and runs it back, which is how "how many men DOES it take to beat a
-   gorilla" gets answered in five rounds instead of argued about. */
+/* ============================================================ THE NEXT ONE
+   Again as it was, or with the beaten side given half as many again, which is
+   how "how many men DOES it take to beat a gorilla" gets answered in five
+   rounds instead of argued about. */
 // what a side is called on screen: "40 GORILLAS", "KINGDOM OF KESH" (teams.js)
 function sideName(team) { return TEAMS[team].name; }
-const STREAK_KEY = "cbz-npcwar-streak";
-function readStreak() {
-  try { return Object.assign({ streak: 0, best: 0, calls: 0, right: 0 }, JSON.parse(localStorage.getItem(STREAK_KEY) || "{}")); }
-  catch (e) { return { streak: 0, best: 0, calls: 0, right: 0 }; }
-}
-
 let SERIES_AFTER = null;        // the series once this round is scored (endWar)
 function warURL(o) {
   const p = new URLSearchParams();
   p.set("map", SET.map);
   p.set("red", o.red != null ? o.red : SET.redN); p.set("blue", o.blue != null ? o.blue : SET.blueN);
   p.set("ru", o.ru || SET.redU); p.set("bu", o.bu || SET.blueU); p.set("rw", SET.redW); p.set("bw", SET.blueW);
+  if (SET.light !== "day") p.set("light", SET.light);
   p.set("rt", SET.redT); p.set("bt", SET.blueT); p.set("rs", SET.redS); p.set("bs", SET.blueS);
   p.set("af", SET.nationA); p.set("bf", SET.nationB);
   // the series rides along: the next round of a best-of-N is this URL with
@@ -104,13 +95,15 @@ function endWar(won) {
   // (somebody watching from one man's eyes sees what it looks like when it stops, before he is told who won)
   if (RIDE.on) rideLast();
   if (RIDE.on && !CURTAIN.on) setTimeout(function () { if (over) el("end").style.display = "grid"; }, 5000);
+  // (and somebody watching the director's cut sees the field go quiet)
+  else if (cam.mode === "auto" && !PROBE && !CURTAIN.on) setTimeout(function () { if (over) el("end").style.display = "grid"; }, 3500);
   else el("end").style.display = "grid";
   el("ctl").classList.add("idle");
 }
 CBZ.npcwar.onBoot(function () {
   // AGAIN used to be location.reload(), which on a war started from the menu
   // (no ?auto) dropped you straight back on the setup card. A rematch is the
-  // same war, now, with your next call riding on it.
+  // same war, now.
   el("endAgain").addEventListener("click", function () {
     // NEXT ROUND carries the score; a decided series (or a best of 1) is a
     // REMATCH: the same war from nothing
