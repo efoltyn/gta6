@@ -1535,7 +1535,7 @@
     const prof = [[-3, 0.985], [8, 1.05], [24, 1.21], [44, 1.33], [66, 1.33], [84, 1.19], [96, 0.90], [101, 0.50], [102, 0]], T = [];
     for (let j = 0; j < prof.length; j++) T.push(A.map((a, i) => { const [h, k] = prof[j], p = wall(i, hb, 0), t = h / 102, fold = far ? 0 : 0.052 * Math.sin(pl * a) * (1 - 0.35 * t) * (j ? 1 : 0.3), sag = 7 * noise3(Math.sin(a) * 1.4 + 3, t * 1.5, Math.cos(a) * 1.4) * Math.min(1, t * 2) * Math.min(1, (1 - t) * 3), r = Math.hypot(p[0], p[2]) * k * (1 + fold); return [Math.sin(a) * r + 15 * t * t + sag, p[1] * (1 - t) + (mid + hb) * t + h - 9 * Math.sin(PI * t) * Math.sin(a) + sag * 0.7, Math.cos(a) * r - 5 * t]; }));
     sheet(P("main"), S, T, OUTM, { fab: FAB.cotton, wrap: true, pole: true, sh: (i, j) => ([0.72, 0.9][j] || 1) * (far ? 1 : 1 + 0.10 * Math.sin(pl * A[i]) * (j < 6 ? 1 : 0.4)) });
-    return { P, cover: { band: (a) => B(a) * UY, room: () => HA_HAIR } };
+    return { P, cover: { band: (a) => B(a) * UY, room: () => HA_HAIR - 0.0012 } };
   }
 
   /* PLUMES: a band of stones across the brow and ostrich feathers standing up behind it, a fan of them (a showgirl's) or one at

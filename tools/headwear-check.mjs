@@ -283,7 +283,10 @@ for (const kind of KINDS) for (const variant of VARIANTS[kind] || [""]) for (con
       // (a hood's lining runs from its rim back to the skin BEHIND the face: a
       // beard hangs over it. What it must not do is asked of it below.)
       // (worn, a hat is one mesh: its lining is a run of its triangles, userData.parts)
+      // (and the ends of a tied cloth hang under long hair)
       const parts = m.geometry.userData.parts;
+      if (role === "tail") continue;
+      if (parts && parts.tail && !parts.inside) { const g = new T.BufferGeometry(); for (const k in m.geometry.attributes) g.setAttribute(k, m.geometry.attributes[k]); const ix = []; for (const r in parts) if (r !== "tail") for (let i = 0; i < parts[r][1]; i++) ix.push(m.geometry.index.array[parts[r][0] + i]); g.setIndex(ix); shell.addMesh(g, m.matrix); continue; }
       if (parts && parts.inside) {
         const some = (keep) => { const g = new T.BufferGeometry(); for (const k in m.geometry.attributes) g.setAttribute(k, m.geometry.attributes[k]); const ix = []; for (const r in parts) if (keep(r)) for (let i = 0; i < parts[r][1]; i++) ix.push(m.geometry.index.array[parts[r][0] + i]); g.setIndex(ix); return g; };
         const q = new T.Mesh(some((r) => r === "inside")); q.matrix.copy(m.matrix); q.matrixAutoUpdate = false; lining.push(q); shell.addMesh(some((r) => r !== "inside"), m.matrix); continue;
@@ -306,6 +309,7 @@ for (const kind of KINDS) for (const variant of VARIANTS[kind] || [""]) for (con
         let t = Infinity;
         for (const h of shell.hits(d)) if (h < t) t = h;
         if (name === "beard") for (const h of straps.hits(d)) if (h < t) t = h;
+        if (name === "beard" && v.y < 0 && kind === "shemagh") continue;      // (below the chin a beard hangs over what is wound round the neck)
         if (t < r - PEN_TOL && (!worst[name] || r - t > worst[name][0])) worst[name] = [r - t, v.x.toFixed(3) + "," + v.y.toFixed(3) + "," + v.z.toFixed(3)];
       }
     });
