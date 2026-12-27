@@ -646,6 +646,12 @@
       specLine: "Coachbuilt drophead · V12 · Teak deck", paints: [[0x0b3a48, 46], [0x3b1016, 22], [0x10182e, 18], [0x1c3a28, 14]] },
     { name: "Adler Schwinge", brand: "adler", maker: "VLT", value: 142000000, rarity: 0.99999, color: 0xb4b9be, s: 0.94, body: "coupe", detailStyle: "schwinge", designStyle: "schwinge", single: true,
       specLine: "1955 · Chassis No. 2 · Straight eight", paints: [[0xb4b9be, 1]] },
+    { name: "Vitesse Couronne", brand: "vitesse", maker: "VLT", value: 4800000, rarity: 0.99995, color: 0x2f6fae, s: 1, body: "coupe", detailStyle: "couronne", designStyle: "couronne", single: true,
+      specLine: "Mid W16, four turbos · All-wheel drive", paints: [[0x2f6fae, 44], [0xcfd3d6, 22], [0x6a1220, 18], [0xd9b98a, 16]] },
+    { name: "Falcone Artiglio", brand: "falcone", maker: "VLT", value: 3600000, rarity: 0.99992, color: 0xd8341a, s: 0.97, body: "coupe", detailStyle: "artiglio", designStyle: "artiglio", single: true,
+      specLine: "Mid V8 hybrid · Track suspension", paints: [[0xd8341a, 46], [0xe6e8ea, 20], [0x0d3f3a, 18], [0xf0b400, 16]] },
+    { name: "Albion Halcyon", brand: "albion", maker: "VLT", value: 13000000, rarity: 0.99999, color: 0x4a0f1c, s: 1.05, body: "coupe", detailStyle: "halcyon", designStyle: "halcyon", single: true,
+      specLine: "Blown straight-eight · One was built", paints: [[0x4a0f1c, 100]] },
   ];
 
   // ---- NO-DECOY FIX: motorcycles + a boat — playercars.js already has full

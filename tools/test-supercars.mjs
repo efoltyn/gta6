@@ -9,12 +9,16 @@ const coupes = [
   ["Albion Kestrel", "kestrel", "v12", 1125000, 2, "y"],
   ["Falcone Vortice", "vortice", "mid8", 1850000, 2, "x"],
   ["Vitesse Aurore", "aurore", "mid12", 3250000, 2, "x"],
+  ["Vitesse Couronne", "couronne", "mid16w", 4800000, 2, "y"],
+  ["Falcone Artiglio", "artiglio", "mid8h", 3600000, 2, "x"],
+  ["Albion Halcyon", "halcyon", "long8", 13000000, 2, "y"],
 ];
 const grand = [
   ["Albion Menhir", "menhir", "v12", 620000, 4, "y"],
   ["Albion Spinnaker", "spinnaker", "v12", 28000000, 4, "y"],
   ["Adler Schwinge", "schwinge", "i8", 142000000, 2, "z"],
 ];
+const SIXTY = { halcyon: 7 };                             // seconds to 60 mph at the most: two tonnes and a blown straight eight of 1938
 
 function dealers(W, frontier) {
   const { CBZ: C, THREE: T } = W;
@@ -37,16 +41,17 @@ function dealers(W, frontier) {
     W.load("src/city/shopplans.js");
     W.load("src/city/buildings.js");
     const pads = [];
-    for (const width of [30, 16, 30, 30]) {
+    const limited = C.cityEcon.CARS.filter(m => m.single && m.body === "coupe" && m.value >= 1000000);
+    for (const [name] of coupes) assert.ok(limited.some(m => m.name === name), name + " has a dealer");
+    for (let i = 0; i <= limited.length; i++) {
+      const width = i === 1 ? 16 : 30;
       const b = { group: new T.Group(), w: width, d: 28, lbox() {} };
       C.cityFurnishShowroomFloor(b, "carlot", { nx: 0, nz: 1 }, 0, 0);
       pads.push(C.cityShowroomCars(b.group).map((r) => r.model));
     }
-    assert.deepEqual(pads.slice(0, 3).map(p => p[0].name), coupes.map(([name]) => name));
     const all = pads.flat().filter(m => m.single).map(m => m.name);
     assert.equal(new Set(all).size, all.length, "nobody on two floors");
-    for (const [name] of grand.slice(1)) assert.ok(all.includes(name), name + " on a dealer's floor");
-    if (!C.isMobileDevice) assert.ok(all.includes(grand[0][0]), "the Menhir on a dealer's floor");
+    for (const [name] of coupes.concat(grand)) if (!C.isMobileDevice || name !== "Albion Menhir") assert.ok(all.includes(name), name + " on a dealer's floor");
   }
 }
 
@@ -70,7 +75,7 @@ function run(C, c, style, fast) {
     CD.step(brake, { brake: 1 }, P, dt);
     distance += (initial + brake.vx) * dt / 2;
   }
-  assert.ok(time > 1 && time < (fast ? 5 : 5.6) && S.vx > (fast ? 60 : 50) && brake.vx <= 0.05, style + " " + time.toFixed(2) + " s, " + S.vx.toFixed(1) + " m/s");
+  assert.ok(time > 1 && time < (SIXTY[style] || (fast ? 5 : 5.6)) && S.vx > (fast ? 60 : 50) && brake.vx <= 0.05, style + " " + time.toFixed(2) + " s, " + S.vx.toFixed(1) + " m/s");
   return { time, distance, speed: S.vx };
 }
 

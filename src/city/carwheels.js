@@ -286,9 +286,12 @@
        name     what carparts.js rimStyleFor calls it
        band     [a, b] a white ring on the sidewall, shares of its height up from the rim
        bare     it draws what stands behind its spokes and its hub itself
-       draw(k)  k: acc R rr h t yF yH rHub s0 s1 lathe spoke pt COL CH rgb phone */
+       hub, rise  the hub's share of the rim's radius, and how proud it stands, of the half width
+       barrel   the colour of the tunnel behind the spokes;  fine  rounder than the rest
+       draw(k)  k: acc R rr h t yF yH rHub s0 s1 barrel lathe spoke pt COL CH rgb phone */
   for (const key in CBZ.carHero || {}) for (const w of [CBZ.carHero[key].wheel].concat(CBZ.carHero[key].wheels || [])) if (w && w.name) STYLE[w.name] = w;      // (wheels: others it can be ordered with, see swap)
-  const SEG_SIDE = 24, SEG_RIM = 20, SEG_HUB = 10, SEG_ROTOR = 14, TREAD_N = 24;
+  const SEG_SIDE = 24, SEG_HUB = 10, SEG_ROTOR = 14, TREAD_N = 24;
+  let SEG_RIM = 20;
 
   // rotor plane + thickness, shared by the wheel and the caliper so they agree
   function rotorFrame(W, st) {
@@ -332,7 +335,7 @@
     if (style === "knobby" || style === "moto") return bikeWheel(R,W,style === "knobby");
     const S = STYLE[style] ? style : "sport5";
     const st = STYLE[S];
-    const acc = new Acc();
+    const acc = new Acc(), round = st.fine && !CBZ.isMobileDevice ? 26 : 0; SEG_RIM = round || 20;
     const rf_ = rotorFrame(W, st);
     const h = rf_.h, rr = R * rf, s = R - rr;
     const g = Math.min(0.011, Math.max(0.006, W * 0.04)); // tread depth
@@ -372,7 +375,7 @@
     if (st.band) out.splice(3, out.length - 5, pt(rr + st.band[1] * s, 1.00 * h, rgb(0xe9e4d6), CH.satin), pt(rr + st.band[0] * s, 0.985 * h, Sd, CH.side));
     // sidewall rings: only as many as the tread-edge caps can hide the chord
     // sag of (the shoulder starts 0.35 g under the block tops, caps reach g)
-    const segSide = Math.max(18, Math.min(SEG_SIDE, Math.ceil(Math.PI / Math.acos(1 - 0.6 * g / R))));
+    const segSide = round || Math.max(18, Math.min(SEG_SIDE, Math.ceil(Math.PI / Math.acos(1 - 0.6 * g / R))));
     lathe(acc, out, segSide);
     lathe(acc, [
       pt(rr, -0.80 * h, Sd, CH.side),
@@ -384,7 +387,7 @@
     //      outside, over the lip, down the inside of the barrel) -------------
     const yF = rf_.yF;
     const barrelIn = rr * 0.95;
-    const barC = chrome ? COL.chrome : steel ? COL.steelDk : COL.alloyDk;
+    const barC = st.barrel ? rgb(st.barrel) : chrome ? COL.chrome : steel ? COL.steelDk : COL.alloyDk;
     const barCh = chrome ? CH.chrome : steel ? CH.satin : CH.dark;
     lathe(acc, [
       pt(rr * 1.06, 0.86 * h, lipC, lipCh),
@@ -424,8 +427,8 @@
     lathe(acc, [pt(0, -0.74 * h, COL.shield, CH.satin), pt(rr * 1.04, -0.74 * h, COL.shield, CH.satin)], 16);
 
     // ---- HUB boss + centre cap ----------------------------------------------
-    const rHub = rr * (S === "wye" || S === "blade" ? 0.27 : S === "wire" ? 0.24 : S === "wire48" ? 0.20 : S === "plate" ? 0.24 : S === "steel" ? 0.30 : 0.34);
-    const rise = S === "wire" || S === "wire48" ? 0.42 * h : S === "plate" ? 0.05 * h : S === "aero" || S === "steel" ? 0.02 * h : 0.10 * h;
+    const rHub = rr * (st.hub ? st.hub : S === "wye" || S === "blade" ? 0.27 : S === "wire" ? 0.24 : S === "wire48" ? 0.20 : S === "plate" ? 0.24 : S === "steel" ? 0.30 : 0.34);
+    const rise = st.rise != null ? st.rise * h : S === "wire" || S === "wire48" ? 0.42 * h : S === "plate" ? 0.05 * h : S === "aero" || S === "steel" ? 0.02 * h : 0.10 * h;
     const yH = yF + rise;                                 // hub face sits proud of the lip end: concave spokes
     const rCap = rHub * 0.5;
     const hubC = st.twoTone ? COL.pocket : mc, hubCh = st.twoTone ? CH.pocket : mch;
@@ -459,7 +462,7 @@
         }, extra.col || faceC, extra.ch == null ? faceCh : extra.ch);
       }
     }
-    if (st.draw) st.draw({ acc: acc, R: R, rr: rr, h: h, t: t, yF: yF, yH: yH, rHub: rHub, s0: s0, s1: s1, lathe: lathe, spoke: spoke, pt: pt, COL: COL, CH: CH, rgb: rgb, phone: !!CBZ.isMobileDevice });
+    if (st.draw) st.draw({ acc: acc, R: R, rr: rr, h: h, t: t, yF: yF, yH: yH, rHub: rHub, s0: s0, s1: s1, barrel: barrelIn, lathe: lathe, spoke: spoke, pt: pt, COL: COL, CH: CH, rgb: rgb, phone: !!CBZ.isMobileDevice });
     else if (S === "blade") {
       // ten blades in pairs, each twisted a little so the lit edge runs from hub to lip in a curve
       for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2 + (i & 1 ? 0.10 : -0.10); spoke(acc, { a0: a, a1: a + 0.34, r0: s0, r1: s1, w0: rr * 0.085, w1: rr * 0.15, yf0: yH, yf1: yF, t: t * 1.15, caps: false }, COL.pocket, CH.pocket); spoke(acc, { a0: a + 0.045, a1: a + 0.395, r0: s0 * 1.02, r1: s1, w0: rr * 0.026, w1: rr * 0.050, yf0: yH + 0.0025, yf1: yF + 0.0025, t: 0.006, caps: false, back: false }, faceC, faceCh); }

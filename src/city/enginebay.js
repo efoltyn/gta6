@@ -521,7 +521,7 @@
     mid12g: ["mid", { n: 6, crackle: 0x17181b }], v12: ["vee", { n: 6, cover: 0x2a2c30, rib: 0xc8ccd0, plen: 0xc2c5c8 }], v12c: ["v12old", {}], v8t: ["vee", { n: 4, cover: 0x1b1d20, rib: 0xa12018, hot: 1 }],
   };
 
-  for (const st in CBZ.carHero || {}) { const m = CBZ.carHero[st].motor; if (m && m.draw) { ENG[m.kind] = { draw: m.draw }; ENG_OF[m.kind] = [m.kind, m.opt || {}]; } }
+  for (const st in CBZ.carHero || {}) { const m = CBZ.carHero[st].motor; if (m && m.draw) { ENG[m.kind] = m; ENG_OF[m.kind] = [m.kind, m.opt || {}]; } }
   const sizes = new Map();
   function sizeOf(kind) {
     let S = sizes.get(kind); if (S) return S;
@@ -1215,6 +1215,7 @@
       g.applyMatrix4(_rel);
       const base = R.lid.car; for (let i = 0; i < base.length; i += 3) { base[i + 1] -= F.hinge.y; base[i + 2] -= F.hinge.z; }
       g.computeBoundingSphere();
+      { const W = m.material.userData && m.material.userData.tile && CBZ.carAtelier; if (W) { W.fix(m); W.fix(L); } }      // (woven stuff keeps its weave)
       L.castShadow = !!m.castShadow; L.receiveShadow = m.receiveShadow; L.renderOrder = m.renderOrder;
       lid.add(L);
       H.recs.push({ mesh: L, base: base, skin: true, own: true });
@@ -1319,6 +1320,7 @@
   function motorOf(kind, st) {
     const d = ENG_OF[kind]; if (!d) return null;
     const K = new Kit(), g = new THREE.Group(), Z = sizeOf(kind); K.push(-Z.cx, 0, -Z.cz); ENG[d[0]].draw(K, Math.min(st || 0, 2), d[1]); K.pop();
+    if (CBZ.isMobileDevice) { const M = K.ch.M, D = K.ch.D; for (const k of ["p", "n", "c"]) { for (const v of D[k]) M[k].push(v); D[k].length = 0; } }      // one draw on a phone
     for (const ch in K.ch) { const C = K.ch[ch]; if (!C.p.length) continue; if (st >= 3) for (let i = 0; i < C.c.length; i++) C.c[i] = C.c[i] * 0.14 + 0.012; const q = geoOf(C.p, C.n, C.c); q._shared = false; g.add(meshOf(q, ch === "M" ? matM() : matD(), "motor_" + ch)); }
     g.name = "motor"; g.userData.size = { w: Z.W, h: Z.H, l: Z.L }; return g;
   }

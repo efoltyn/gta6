@@ -92,6 +92,7 @@
     kestrel: "Albion Kestrel", vortice: "Falcone Vortice", aurore: "Vitesse Aurore",
     saetta: "Falcone Saetta", lido: "Falcone Lido", obelisk: "Albion Obelisk", massiv: "Adler Massiv",
     spinnaker: "Albion Spinnaker", schwinge: "Adler Schwinge", menhir: "Albion Menhir",
+    couronne: "Vitesse Couronne", artiglio: "Falcone Artiglio", halcyon: "Albion Halcyon",
     vista: "Bison Vista", kanzler: "Adler Kanzler",           // (labelled, not in STYLE_ORDER: saved [C] indices)
     "tesla-3": "Voltra Ion",
     "tesla-x": "Voltra Nova",
@@ -166,6 +167,12 @@
     // eleven hundred kilos, three hundred horses, tyres as wide as a hand and drums: it is balanced on the throttle
     schwinge:   { class: "sports", dyn: "mille", wb: 2.38, accel: 1.08, top: 1.10, turn: 1.10, grip: 0.84, brake: 0.84, drift: 1.48, roll: 0.80 },
     menhir:     { class: "suv", dyn: "lounge", wb: 3.30, accel: 1.20, top: 1.28, turn: 0.82, grip: 1.02, brake: 1.06, drift: 0.90, roll: 0.95 },
+    // sixteen cylinders push two tons as if they were one; it is the road that has to hold on
+    couronne:   { class: "super", dyn: "couronne", wb: 2.74, accel: 1.56, top: 1.60, turn: 1.04, grip: 1.24, brake: 1.22, drift: 0.74, roll: 0.36 },
+    // eleven hundred horses, a third of them electric, on slicks with a tread cut in for the law
+    artiglio:   { class: "super", dyn: "artiglio", wb: 2.68, accel: 1.50, top: 1.44, turn: 1.30, grip: 1.36, brake: 1.36, drift: 0.86, roll: 0.20 },
+    // a grand duke's idea of speed: it takes a mile to gather it, and keeps it over the next hundred
+    halcyon:    { class: "sports", dyn: "halcyon", wb: 3.34, accel: 1.00, top: 1.16, turn: 0.84, grip: 0.92, brake: 0.92, drift: 1.12, roll: 0.86 },
     // the front wheels pull, and there is not much to pull with: it goes where one points it and takes its time
     vista:      { class: "compact", accel: 0.87, top: 1.10, turn: 1.0, grip: 1.0, brake: 1.0, drift: 1.0, roll: 0.80 },
     // two tons and a half: it gathers itself, then nothing passes it; it leans before it turns
@@ -801,6 +808,9 @@
     spinnaker:  { metalness: 0.62, roughness: 0.08, envMapIntensity: 1.60 },
     schwinge:   { metalness: 0.66, roughness: 0.20, envMapIntensity: 1.30 },   // silver bronze over aluminium one can still see the hammer in
     menhir:     { metalness: 0.58, roughness: 0.09, envMapIntensity: 1.60 },
+    couronne:   { metalness: 0.60, roughness: 0.09, envMapIntensity: 1.55 },
+    artiglio:   { metalness: 0.50, roughness: 0.14, envMapIntensity: 1.30 },
+    halcyon:    { metalness: 0.56, roughness: 0.07, envMapIntensity: 1.60 },
     kanzler:    { metalness: 0.58, roughness: 0.10, envMapIntensity: 1.55 },   // twelve coats, rubbed down between each
     "tesla-x":  { metalness: 0.54, roughness: 0.33, envMapIntensity: 1.1 },
     "tesla-y":  { metalness: 0.54, roughness: 0.33, envMapIntensity: 1.1 },
@@ -1446,7 +1456,7 @@
     const seats = Lay.seats, driver = seats[0];
     const RAKE = 0.42;
     const clW = Math.min(0.32, cabW * 0.19), clH = clW * 0.32;
-    const clY = dashTopY - clH * 0.1, clZ = fz - 0.04;
+    const clY = dashTopY - clH * 0.1 - (((roomOf(styleKey) || {}).gauges || 0) % 1), clZ = fz - 0.04;      // (gauges: a car with dials of its own; 0.07: they sit 7 cm down its dash)
     const dialsOut = ATLAS.dials.map(function (d) {
       // atlas u runs to the driver's RIGHT (-X): the left dial sits at +X
       return {
@@ -1667,11 +1677,13 @@
     // the cluster: a bezel, the atlas face, and a hood that shades it
     const clW = Math.min(0.32, cabW * 0.19), clH = clW * 0.32;
     const clY = dashTopY - clH * 0.1, clZ = fz - 0.04;
-    if (!theme.gauges) A.rbox(clW + 0.04, clH + 0.04, 0.06, 0.018, wheelX, clY, clZ + 0.02, TONE.struct);
-    const hood = new THREE.CylinderGeometry(1, 1, 0.17, 14, 1, true, Math.PI / 2, Math.PI);
-    hood.rotateX(Math.PI / 2);
-    hood.scale((clW + 0.06) * 0.5, clH * 0.75, 1);
-    if (!theme.gauges) A.put(hood, TONE.struct, mtx(wheelX, clY + 0.005, clZ - 0.03));
+    if (!theme.gauges) {
+      A.rbox(clW + 0.04, clH + 0.04, 0.06, 0.018, wheelX, clY, clZ + 0.02, TONE.struct);
+      const hood = new THREE.CylinderGeometry(1, 1, 0.17, 14, 1, true, Math.PI / 2, Math.PI);
+      hood.rotateX(Math.PI / 2);
+      hood.scale((clW + 0.06) * 0.5, clH * 0.75, 1);
+      A.put(hood, TONE.struct, mtx(wheelX, clY + 0.005, clZ - 0.03));
+    }
     // outer round vents at the dash corners, two slot vents over the screen
     [1, -1].forEach(function (s) {
       const vx = s * cabW * 0.40, m = mtx(vx, dashTopY - 0.055, fz - 0.004, 0, Math.PI, 0);
@@ -1789,6 +1801,8 @@
     yield;
     // ---- THE WHEEL: a live group so it can turn ----------------------------
     const W = cabinAcc();
+    if (theme.wheel) theme.wheel(W, { r: wheelR, mtx: mtx, box: boxGeo, TONE: TONE, theme: theme });        // a car that brings its own: hands lie at x = r and -r
+    else {
     W.ring(wheelR, theme.rim ? 0.017 : 0.024, null, theme.rim || TONE.leather);                                                // the rim
     if (theme.seam) W.ring(wheelR - 0.0225, 0.0022, null, theme.seam);                         // and its thread, on the inside, where a hand feels it
     if (theme.badge) { W.put(new THREE.CylinderGeometry(0.021, 0.021, 0.006, theme.badge.sides || 6), theme.badge.tone, mtx(0, 0.004, -0.037, Math.PI / 2, 0, 0)); W.ring(0.024, 0.0022, mtx(0, 0.004, -0.037, 0, 0, 0), TONE.chrome); }
@@ -1800,6 +1814,7 @@
       W.rbox(0.03, 0.03, 0.012, 0.008, s * wheelR * 0.42, -0.005, -0.012, TONE.trim);        // spoke buttons
     });
     if (!theme.spokes) W.rbox(0.035, wheelR * 0.8, 0.02, 0.01, 0, -wheelR * 0.52, 0.006, TONE.struct);          // 6 o'clock spoke
+    }
     const wheelGeo2 = yield* bakeSteps(W, { floorY: -0.6, roofY: 0.6, dashTopY: 10, dashFaceZ: 10, cushionY: -10, zF: 10, halfW: 10 }, sharedGeo);
     wheelGeo2._cbzFar = CABIN_FAR;
     const steer = new THREE.Group();
@@ -2232,6 +2247,24 @@
                    tum: 0.855, rcN: 0.13, rcT: 0.13, bulge: 0.010, tuck: 0.004, doors: 2, bp: -1.86, sgR: -3.84, dp: [-3.06], rows: 2,
                    hoodC: 0.040, roofC: 0.045, deckC: 0.02, winF: 0.12, winR: 0.10, eTN: 0.035, eTT: 0.030, roll: 0.015, hoodBow: 0.025, fp: 0.0,
                    shIn: 0.050, shD: 0.040, cl: 0.0, cy: 0.74, lid: "gate", ant: false, fuel: false, seats: "lounge4" },
+    // the Couronne (city/carcouronne.js): sixteen cylinders behind two chairs, a drop of a cabin between broad hips, a long low tail
+    couronne:    { L: 4.84, W: 2.06, FO: 1.00, WB: 2.74, R: 0.365, WW: 0.325, gap: 0.028, yB: 0.112, nL: 0.040, tL: 0.09,
+                   cowl: -0.44, rf: -1.22, rr: -1.92, deck: -3.30, yN: 0.605, yC: 0.845, yD: 0.905, yT: 0.835, roof: 1.212, bgR: -2.36, cwD: 0.050,
+                   tum: 0.745, rcN: 0.10, rcT: 0.10, bulge: 0.0, tuck: 0.0, doors: 1, sgR: -1.88, rows: 1,
+                   hoodC: 0.045, roofC: 0.060, winF: 0.45, winR: 0.55, eTN: 0.0, eTT: 0.0, roll: 0.0, hoodBow: 0.0,
+                   fp: 0, cl: 0.0, lid: "engine", ant: false, fuel: false, seats: "coupe2" },
+    // the Artiglio (city/carartiglio.js): two chairs in a tub, a blade over each wheel, the floor climbing out under the tail
+    artiglio:    { L: 4.72, W: 2.06, FO: 1.04, WB: 2.68, R: 0.352, WW: 0.330, gap: 0.026, yB: 0.082, nL: 0.030, tL: 0.24,
+                   cowl: -0.36, rf: -1.28, rr: -1.88, deck: -3.32, yN: 0.450, yC: 0.752, yD: 0.795, yT: 0.770, roof: 1.128, bgR: -1.94, cwD: 0.050,
+                   tum: 0.72, rcN: 0.08, rcT: 0.08, bulge: 0.0, tuck: 0.0, doors: 1, sgR: -1.80, rows: 1,
+                   hoodC: 0.030, roofC: 0.055, winF: 0.42, winR: 0.62, eTN: 0.0, eTT: 0.0, roll: 0.0, hoodBow: 0.0,
+                   fp: 0, cl: 0.0, lid: "engine", ant: false, fuel: false, seats: "coupe2" },
+    // the Halcyon (city/carhalcyon.js): a hull no wider than its two chairs; the wings over the wheels are its own and stand beside it
+    halcyon:     { L: 5.30, W: 2.00, FO: 0.95, WB: 3.34, R: 0.370, WW: 0.190, gap: 0.038, yB: 0.175, nL: 0.120, tL: 0.130,
+                   cowl: -1.20, rf: -1.66, rr: -2.45, deck: -3.85, yN: 0.360, yC: 0.902, yD: 0.655, yT: 0.375, roof: 1.375, bgR: -2.84, cwD: 0.050,
+                   tum: 0.70, rcN: 0.05, rcT: 0.05, bulge: 0.0, tuck: 0.0, doors: 1, sgR: -2.72, rows: 1,
+                   hoodC: 0.110, roofC: 0.092, winF: 0.30, winR: 0.55, eTN: 0.0, eTT: 0.0, roll: 0.0, hoodBow: 0.0,
+                   fp: 0, cl: 0.0, lid: null, ant: false, fuel: false, seats: "coupe2" },
     // -- muscle: long hood, short deck, blunt nose --
     muscle:      { L: 5.02, W: 1.96, FO: 0.95, WB: 2.95, R: 0.36, WW: 0.275, gap: 0.035, yB: 0.15, nL: 0.06, tL: 0.08,
                    cowl: -0.86, rf: -1.66, rr: -2.52, deck: -3.18, yN: 0.88, yC: 0.99, yD: 1.02, yT: 1.00, roof: 1.40,
@@ -2278,6 +2311,7 @@
     kestrel: 0xcf6734, vortice: 0xc6e726, aurore: 0x059da7,
     saetta: 0x1337c4, lido: 0x6d1016, obelisk: 0x101f1c, massiv: 0x3c4334,
     spinnaker: 0x0b3a48, schwinge: 0xb4b9be, menhir: 0x2a1420,
+    couronne: 0x2f6fae, artiglio: 0xd8341a, halcyon: 0x4a0f1c,
     vista: 0x3c6fd6, kanzler: 0x18213c, porsche: 0xf3cf39, aventador: 0xf28c28, ferrari: 0xd1262f, enzo: 0xe02025, veyron: 0x202225,
     muscle: 0x161922, lowrider: 0x7d2bd6, hatch: 0x2ec4d6, suv: 0x2e3a4a, pickup: 0xe24b4b, cybertruck: 0xa8afb2,
     interceptor: 0x111317, pursuit: 0x111317,
@@ -2696,13 +2730,14 @@
     }
     // wheels: tucked into the arches (the tyre's outer face 2 cm inside the fender)
     const rimStyle = CBZ.carParts ? CBZ.carParts.rimStyleFor(style) : "sport5";
-    const calMat = /ferrari|enzo|aventador|veyron|porsche|muscle|saetta|massiv|vortice|kestrel|aurore/.test(style)
+    const own = CBZ.carHero && CBZ.carHero[style];
+    const calMat = own && own.caliper ? sharedMat("caliper-" + own.caliper.toString(16), own.caliper, { emissive: 0x1a1408, ei: 0.35 }) : /ferrari|enzo|aventador|veyron|porsche|muscle|saetta|massiv|vortice|kestrel|aurore/.test(style)
       ? sharedMat("caliper-red", 0xc23030, { emissive: 0x2a0808, ei: 0.4 })
       : sharedMat("caliper-dk", 0x3a3f45);
     const rf = ({ ferrari: 0.72, enzo: 0.72, aventador: 0.73, veyron: 0.72, porsche: 0.71, muscle: 0.62, lowrider: 0.57,
       hatch: 0.63, suv: 0.58, pickup: 0.56, "tesla-x": 0.64, "tesla-y": 0.64, interceptor: 0.62, pursuit: 0.62, kanzler: 0.70, vista: 0.70, vortice: 0.75, aurore: 0.74, kestrel: 0.70, saetta: 0.74, lido: 0.64, obelisk: 0.71, massiv: 0.66,
-      spinnaker: 0.70, schwinge: 0.61, menhir: 0.71 })[style] || 0.67;
-    const own = CBZ.carHero && CBZ.carHero[style]; if (own && own.dress) own.dress(root, S, B, { paint: paint, trim: trim, glass: glass, front: lightFrontMat(), tail: lightTailMat(), chrome: chromeMat() });
+      spinnaker: 0.70, schwinge: 0.61, menhir: 0.71, couronne: 0.755, artiglio: 0.76, halcyon: 0.62 })[style] || 0.67;
+    if (own && own.dress) own.dress(root, S, B, { paint: paint, trim: trim, glass: glass, front: lightFrontMat(), tail: lightTailMat(), chrome: chromeMat() });
     yield;
     placeWheels(root, S, rimStyle, calMat, rf);
     root.userData.vehicleDims = { width: b.W, length: b.L, height: S.yRoof, wheelbase: b.WB };
@@ -2746,7 +2781,7 @@
       // fine grids (4-5 cm): the lamps and intakes are LAID ON these, so a
       // coarse grid's chord error would sink them into the curved corners
       fz: grid ? grid.fz : CBZ.carBody.faceGrid(B, 1, 25, 19), rz: grid ? grid.rz : CBZ.carBody.faceGrid(B, -1, 25, 19),
-      sport: /^(porsche|ferrari|enzo|aventador|veyron|saetta|vortice|aurore|kestrel)$/.test(style),
+      sport: /^(porsche|ferrari|enzo|aventador|veyron|saetta|vortice|aurore|kestrel|couronne|artiglio)$/.test(style),
       lines: grid ? grid.lines : CBZ.carBody.lines(B, 32),
       doors: S.doors.map((d) => [d.z0, d.z1, d.side]),
       // the opening lid (carbody.js cutLid): anything laid on the deck or the
