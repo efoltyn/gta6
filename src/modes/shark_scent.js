@@ -26,7 +26,7 @@
   if (!CBZ || !THREE || CBZ.sharkScent) return;
   const g = CBZ.game, PHONE = !!CBZ.isMobileDevice;
   const PI = Math.PI, TAU = PI * 2, sin = Math.sin, cos = Math.cos, abs = Math.abs, min = Math.min, max = Math.max, hyp = Math.hypot, R = Math.random;
-  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), wrap = (a) => { while (a > PI) a -= TAU; while (a < -PI) a += TAU; return a; };
+  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), wrap = (a) => a - TAU * Math.round(a / TAU);
   const sm = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t)), ez = (k, dt) => 1 - Math.exp(-k * dt);
   const seaY = (x, z) => (CBZ.citySeaHeightAt ? CBZ.citySeaHeightAt(x, z) : -0.8);
   const arena = () => CBZ.surv && CBZ.surv.arena, ground = (x, z) => { const A = arena(); return A ? A.groundHeightAt(x, z) : -40; };
@@ -203,7 +203,7 @@
   const RIT = { a: null, t: 0, T: 0, scanT: 0, phase: "", side: 1, won: 0, lost: 0, yields: 0, coolT: 14 };
   const isRival = (o) => o && !o.dead && !o.external && !o.ridden && !o.tamed && o.species && o.species.aquatic && (o.species.danger || 0) >= 0.5 && o.species.id !== "orca" && o.group && o.group.visible !== false;
   function moveShark(a, h, sp, turn, y, dt) {
-    const s = a._rit, p = a.pos; s.w += (clamp(wrap(h - a.heading) * 3, -turn, turn) - s.w) * ez(6, dt); s.v += (sp - s.v) * ez(sp > s.v ? 2.4 : 1.6, dt);
+    const s = a._rit, p = a.pos; s.w += (clamp(wrap(h - a.heading) * 3, -turn, turn) - s.w) * ez(6, dt); sp *= 0.4 + 0.6 * max(0, cos(wrap(h - a.heading))); s.v += (sp - s.v) * ez(sp > s.v ? 2.4 : 1.6, dt);
     a.heading = wrap(a.heading + s.w * dt); a.faceH = a.heading;
     const wf = CBZ.waterField; if (wf && wf.moveInWater) { const n = wf.moveInWater(p.x, p.z, a.heading, s.v * dt, (a.waterClearance || 8) * 0.7, T, a._waterMove); if (!n.blocked) { p.x = n.x; p.z = n.z; } a.heading = n.heading; }
     const lo = ground(p.x, p.z) + 0.8, hi = seaY(p.x, p.z) - 0.7; p.y += clamp((clamp(y, min(lo, hi), hi) - p.y) * 1.4, -3, 3) * dt;
@@ -232,12 +232,13 @@
     if (a.hp < s.hp) { s.hp = a.hp; if (s.mode === "show") s.mode = a.hp < a.maxHp * 0.6 ? "leave" : "bite"; s.t = 0; }           // you settled it with your teeth
     if (s.mode === "show") {
       // beside you, going your way, half a length closer each time round
-      const gap = (LS + LA) * 0.36 + 1.6 + 2.2 * max(0, 1 - s.t / 3), side = s.side, h = S.heading, tx = q.x - sin(h) * gap * side + cos(h) * LS * 0.15, tz = q.z + cos(h) * gap * side + sin(h) * LS * 0.15, ex = tx - p.x, ez2 = tz - p.z, e = hyp(ex, ez2);
+      const gap = (LS + LA) * 0.36 + 1.6 + 2.2 * max(0, 1 - s.beside / 3), side = s.side, h = S.heading, tx = q.x - sin(h) * gap * side + cos(h) * LS * 0.15, tz = q.z + cos(h) * gap * side + sin(h) * LS * 0.15, ex = tx - p.x, ez2 = tz - p.z, e = hyp(ex, ez2);
       const along = ex * cos(h) + ez2 * sin(h), want = e > 3.5 ? Math.atan2(ez2, ex) : h + clamp(((-ex * sin(h) + ez2 * cos(h))) * 0.25, -0.7, 0.7);
       moveShark(a, want, clamp(sv + along * 0.7, 1.2, e > 3.5 ? 8.5 : 6), 1.7, q.y, dt); hunch(a, e < 7 ? 1 : 0.45, dt);
+      if (e < 4.5 && abs(wrap(a.heading - h)) < 0.6) s.met = true; if (s.met) s.beside += dt; else if (s.t > 7) { endRit(a, 12); return true; }      // (never got alongside: nothing was settled)
       const away = d > 17 + LS || (d > 9 + LS && cos(wrap(Math.atan2(dz, dx) - S.heading)) < -0.35 && sv > 3.5);
-      if (away && s.t > 1.2) { s.mode = "chase"; s.t = 0; RIT.lost++; }
-      else if (s.t > s.T) {
+      if (s.met && away) { s.mode = "chase"; s.t = 0; RIT.lost++; }
+      else if (s.beside > s.T) {
         const me = LA * (0.6 + 0.4 * a.hp / a.maxHp) * (0.9 + 0.22 * s.nerve), you = LS * (0.6 + 0.4 * S.hp / S.maxHp);
         if (me < you * 1.04) { s.mode = "leave"; RIT.won++; } else s.mode = "bite"; s.t = 0;
       }
@@ -264,7 +265,10 @@
     }
     return true;
   }
-  function endRit(a, cool) { a.brain = null; a._ritCool = T + cool; a._rit = null; if (RIT.a === a) { RIT.a = null; RIT.coolT = 9; } if (a._mm) a._mm.v = -1; }
+  function endRit(a, cool) {
+    // (the stroke only writes the sideways bend: the arch of the posture is ours to take off again)
+    const C = a.swim && a.swim.chain; if (C) for (let i = 1; i < C.length; i++) C[i].bone.rotation.z = 0;
+    a.brain = null; a._ritCool = T + cool; a._rit = null; if (RIT.a === a) { RIT.a = null; RIT.coolT = 9; } if (a._mm) a._mm.v = -1; }
   function rituals(dt, S) {
     RIT.coolT -= dt;
     if ((RIT.scanT -= dt) > 0 || !S || S.dead) return; RIT.scanT = 0.3;
@@ -283,7 +287,7 @@
       start(o, "show", 3.4 + R() * 2.6); RIT.a = o;
     }
   }
-  function start(o, mode, len) { o._rit = { mode: mode, t: 0, T: len, side: R() < 0.5 ? 1 : -1, v: o.swim && o.swim.vS > 0 ? o.swim.vS * lenOf(o) : 3, w: 0, k: 0, ph: R() * TAU, gape: 0, hp: o.hp, nerve: R(), h: o.heading }; const S = Sm().shark; if (mode === "show") o._rit.side = (o.pos.x - S.pos.x) * -sin(S.heading) + (o.pos.z - S.pos.z) * cos(S.heading) >= 0 ? 1 : -1; o.brain = ritual; }
+  function start(o, mode, len) { o._rit = { mode: mode, t: 0, met: false, beside: 0, T: len, side: R() < 0.5 ? 1 : -1, v: o.swim && o.swim.vS > 0 ? o.swim.vS * lenOf(o) : 3, w: 0, k: 0, ph: R() * TAU, gape: 0, hp: o.hp, nerve: R(), h: o.heading }; const S = Sm().shark; if (mode === "show") o._rit.side = (o.pos.x - S.pos.x) * -sin(S.heading) + (o.pos.z - S.pos.z) * cos(S.heading) >= 0 ? 1 : -1; o.brain = ritual; }
 
   // ============================================================
   let match = -1;

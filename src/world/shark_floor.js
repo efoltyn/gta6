@@ -142,7 +142,7 @@
       const f = fish[i], h = f.h, hid = h.quiet < 2.6 + f.nerve * 5 || (dark && f.nerve > 0.12); f.t += dt * f.w * (hid ? 0.4 : 1);
       f.in += ((hid ? 1 : 0) - f.in) * ez(hid ? 9 + 5 * f.nerve : 1.1, dt);
       const k = 1 - f.in, r = f.r * (0.25 + 0.75 * k), bob = 0.12 * sin(T * 1.1 + f.nerve * 9), tx = h.x + cos(f.t) * r, ty = h.y - 0.75 * f.in + (f.u + bob) * k, tz = h.z + sin(f.t) * r, e = ez(hid ? 14 : 5, dt), vx = (tx - f.x) * e, vy = (ty - f.y) * e, vz = (tz - f.z) * e;
-      f.x += vx; f.y += vy; f.z += vz; const l = hyp(vx, vz); if (l > 0.0008) { const a = Math.atan2(-vz, vx); let d = a - (f.a || 0); while (d > Math.PI) d -= TAU; while (d < -Math.PI) d += TAU; f.a = (f.a || 0) + d * ez(8, dt); f.p = clamp(Math.atan2(vy, l), -1, 1); }
+      f.x += vx; f.y += vy; f.z += vz; const l = hyp(vx, vz); if (l > 0.0008) { const a = Math.atan2(-vz, vx); let d = a - (f.a || 0); d -= TAU * Math.round(d / TAU); f.a = (f.a || 0) + d * ez(8, dt); f.p = clamp(Math.atan2(vy, l), -1, 1); }
       const z = f.sz * (h.far ? 1.5 : 1) * clamp(k * 3 + 0.02, 0, 1); if (z < 0.004) continue;
       _q.setFromEuler(_e.set(0, (f.a || 0) + 0.16 * sin(T * (hid ? 30 : 13) + f.nerve * 40), f.p || 0)); im.setMatrixAt(n, _m.compose(_v.set(f.x, f.y, f.z), _q, _s.set(z, z, z))); im.setColorAt(n, _c.setRGB(h.c[0], h.c[1], h.c[2])); n++;
     }

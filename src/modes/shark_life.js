@@ -30,7 +30,7 @@
   if (!CBZ || !THREE || CBZ.sharkLife || !CBZ.reefAnimals) return;
   const g = CBZ.game, PHONE = !!CBZ.isMobileDevice;
   const PI = Math.PI, TAU = PI * 2, sin = Math.sin, cos = Math.cos, abs = Math.abs, min = Math.min, max = Math.max, hyp = Math.hypot, R = Math.random;
-  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), wrap = (a) => { while (a > PI) a -= TAU; while (a < -PI) a += TAU; return a; };
+  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), wrap = (a) => a - TAU * Math.round(a / TAU);
   const sm = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t)), ez = (k, dt) => 1 - Math.exp(-k * dt);
   const H = (a, b, s) => (CBZ.hash01 ? CBZ.hash01(a, b, s) : 0.5);
   const arena = () => CBZ.surv && CBZ.surv.arena;
@@ -86,8 +86,8 @@
     };
     put(0, 0, 0);
     for (let i = 1; i < rings.length; i++) for (let j = 0; j < C; j++) { const q = j / C * TAU, w = 1 + 0.10 * (vn(cos(q) * 2 + 40, sin(q) * 2 + 40, 404) - 0.5) * (i > 6 ? 2 : 1); put(cos(q) * rings[i] * RU * w, sin(q) * rings[i] * RV * w, rings[i]); }
-    for (let j = 0; j < C; j++) I.push(0, 1 + (j + 1) % C, 1 + j);
-    for (let i = 0; i + 2 < rings.length; i++) for (let j = 0; j < C; j++) { const p = 1 + i * C + j, q = 1 + i * C + (j + 1) % C; I.push(p, q, p + C, q, q + C, p + C); }
+    for (let j = 0; j < C; j++) I.push(0, 1 + j, 1 + (j + 1) % C);
+    for (let i = 0; i + 2 < rings.length; i++) for (let j = 0; j < C; j++) { const p = 1 + i * C + j, q = 1 + i * C + (j + 1) % C; I.push(p, p + C, q, q, p + C, q + C); }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.Float32BufferAttribute(V, 3)); geo.setAttribute("color", new THREE.Float32BufferAttribute(K, 3)); geo.setIndex(I); geo.computeVertexNormals();
     let mat = new THREE.MeshLambertMaterial({ vertexColors: true }); mat.name = "seal rock";
@@ -108,7 +108,7 @@
     const G = a.group;
     if (G.rotation.order !== "YZX") G.rotation.order = "YZX";                // roll about its own length, then pitch, then heading
     a.heading = a.faceH = wrap(s.h);
-    G.rotation.y = -s.h; G.rotation.z = s.pitch; G.rotation.x = s.roll;
+    G.rotation.y = -s.h; G.rotation.z = s.pitch; G.rotation.x = s.roll + (s.spin || 0);
     a._poseOwn = true;
     if (G.visible !== false && CBZ.animateSwim) CBZ.animateSwim(a, dt);
   }
@@ -136,7 +136,7 @@
     const s = a._life = {
       mode: ashore ? "lie" : "home", t: 6 + R() * 50, h: R() * TAU, pitch: 0, roll: 0, v: 0, vy: 0, bed: -1, arch: 0.3, archW: 0.3, lookY: 0, lookW: 0, lookT: R() * 4, up: 0, upW: 0,
       ph: R() * TAU, know: 0, seen: null, sx: 0, sy: 0, sz: 0, seenT: 99, panic: 0, jinkT: 0, side: R() < 0.5 ? 1 : -1, air: false, dip: 1, breath: 14 + R() * 24, hp: a.hp, sT: R() * 0.15,
-      legs: 0, tx: 0, ty: 0, tz: 0, act: "", actT: 3 + R() * 10, spreadT: 0, wary: 0, hop: null, seed: i, warm: R(), stuckT: 0,
+      legs: 0, tx: 0, ty: 0, tz: 0, wind: 1, jk: 0, jh: 0, slipT: 0, push2: 0, pushH: 0, spin: 0, act: "", actT: 3 + R() * 10, spreadT: 0, wary: 0, hop: null, seed: i, warm: R(), stuckT: 0,
     };
     if (ashore) { s.bed = takeBed(s); const b = BEDS[s.bed]; world(b[0], b[1], _w); a.pos.x = _w.x; a.pos.z = _w.z; a.pos.y = rockY(_w.x, _w.z) + 0.2; a._ashore = true; }
     COL.list.push(a);
@@ -189,7 +189,7 @@
       s.jinkT = 0;
       if (a.pos.y > seaY(a.pos.x, a.pos.z) - 1.2) splash(a.pos.x, a.pos.z, 4.5, 60);
     }
-    s.panic = 7; s.seen = by || s.seen; s.wary = 1; s.mode = "home"; s.up = s.upW = 0;
+    s.panic = 7; s.seen = by || s.seen; s.wary = 1; if (s.mode !== "hop") s.mode = "home"; s.up = s.upW = 0;      // (one already in the air to the rock is going the right way)
     COL.fear = max(COL.fear, 0.55);
   }
 
@@ -286,21 +286,21 @@
 
   // ---- in the water ---------------------------------------------------------
   // every way round a rock, the pier's piles, its own skerry and the bottom
-  function blocked(x, z, y) { const S = CBZ.sharkSeaScene; return floorAt(x, z) > y - 0.25 || !!(S && S.blockedAt && S.blockedAt(x, z, 0.35) && !(rock && plan(x, z, _pl).d < 1.6)); }
+  function blocked(x, z, y, own) { const S = CBZ.sharkSeaScene; return (own ? ground(x, z) : floorAt(x, z)) > y - 0.25 || !!(S && S.blockedAt && S.blockedAt(x, z, 0.35) && !(rock && plan(x, z, _pl).d < 1.6)); }
   function swim(a, s, tx, ty, tz, sp, turn, dt) {
     const p = a.pos, surf = seaY(p.x, p.z);
     let want = Math.atan2(tz - p.z, tx - p.x);
-    const look = 1.6 + s.v * 0.55;
-    if (blocked(p.x + cos(s.h) * look, p.z + sin(s.h) * look, p.y)) {
-      if (!(s.turnT > 0)) { const l = blocked(p.x + cos(s.h + 0.9) * look, p.z + sin(s.h + 0.9) * look, p.y); s.side = l ? -1 : 1; s.turnT = 0.7; }
+    const look = 1.6 + s.v * 0.55, own = s.mode === "home";                      // (going home, the skerry is where it is going, not something in the way)
+    if (blocked(p.x + cos(s.h) * look, p.z + sin(s.h) * look, p.y, own)) {
+      if (!(s.turnT > 0)) { const l = blocked(p.x + cos(s.h + 0.9) * look, p.z + sin(s.h + 0.9) * look, p.y, own); s.side = l ? -1 : 1; s.turnT = 0.7; }
       want = s.h + 1.5 * s.side; turn = max(turn, 3);
     }
     s.turnT = max(0, (s.turnT || 0) - dt);
-    const d = wrap(want - s.h), st = clamp(d * 4, -turn, turn);
-    s.w = (s.w || 0) + (st - (s.w || 0)) * ez(9, dt); s.h += s.w * dt;
-    s.v += (sp * (1 - 0.25 * min(1, abs(d))) - s.v) * ez(sp > s.v ? 2.6 : 1.5, dt);
+    const d = wrap(want - s.h), st = clamp(d * (turn > 4 ? 7 : 4), -turn, turn);
+    s.w = (s.w || 0) + (st - (s.w || 0)) * ez(turn > 4 ? 17 : 9, dt); s.h += s.w * dt;
+    s.v += (sp * (1 - 0.25 * min(1, abs(d))) - s.v) * ez(sp > s.v ? (s.panic > 0 ? 4.6 : 2.6) : 1.5, dt);
     const nx = p.x + cos(s.h) * s.v * cos(s.pitch) * dt, nz = p.z + sin(s.h) * s.v * cos(s.pitch) * dt;
-    if (!blocked(nx, nz, max(p.y, surf - 1.0)) || blocked(p.x, p.z, max(p.y, surf - 1.0))) { p.x = nx; p.z = nz; }
+    if (!blocked(nx, nz, max(p.y, surf - 1.0), own) || blocked(p.x, p.z, max(p.y, surf - 1.0), own)) { p.x = nx; p.z = nz; }
     else { s.v *= 0.9; s.h += 2.4 * s.side * dt; }
     if (s.air) {                                                               // out of the water: nothing but weight
       s.vy -= 9.8 * dt; p.y += s.vy * dt; s.pitch += (Math.atan2(s.vy, max(2, s.v)) - s.pitch) * ez(12, dt); s.roll += (0 - s.roll) * ez(4, dt);
@@ -325,7 +325,7 @@
     s.breath = max(s.breath, 8);                                               // it breathes on the way through
     swim(a, s, tx, ty, tz, sp, turn, dt);
   }
-  const DROP = { drag: 0.15, fall: 60, grow: 0.8 };
+  const DROP = { drag: 0.15, fall: 60, grow: 0.8 }, BUB = { drag: 1.4, fall: -0.9, grow: 1.3 };
   function awayFrom(a, s, o, far) { const dx = a.pos.x - o.pos.x, dz = a.pos.z - o.pos.z, L = hyp(dx, dz) || 1; s.tx = a.pos.x + dx / L * far; s.tz = a.pos.z + dz / L * far; }
 
   function out(a, s, dt) {                                                     // to where it feeds, and the feeding
@@ -376,7 +376,7 @@
   function home(a, s, dt) {
     a._ashore = false; s.archW = 0; s.rollW = 0;
     const p = a.pos; plan(p.x, p.z, _pl);
-    const run = s.panic > 0, o = s.seen, sp = run ? 7.6 : 4.2;
+    const run = s.panic > 0, o = s.seen; let sp = run ? 6.3 + 2.9 * s.wind : 4.2; if (run) s.wind = max(0, s.wind - dt / 11);
     let q = Math.atan2(_pl.v / RV, _pl.u / RU);
     if (!run && s.breath <= 0) { s.mode = "stand"; s.t = 3; s.upW = 1; return; }
     s.breath -= dt * 0.5;
@@ -384,19 +384,37 @@
     let tx = _w.x, tz = _w.z, turn = run ? 3.4 : 2.2;
     const dR = hyp(tx - p.x, tz - p.z);
     if (run && o && !o.dead && o.pos) {
-      const dx = p.x - o.pos.x, dz = p.z - o.pos.z, d = hyp(dx, p.y - o.pos.y, dz) || 1, hx = cos(o.heading), hz = sin(o.heading), on = (hx * dx + hz * dz) / max(0.5, hyp(dx, dz));
+      const LO = (o.swim ? o.swim.len * o.group.scale.x : 3) * 0.5, hx = cos(o.heading), hz = sin(o.heading), dx = p.x - o.pos.x, dz = p.z - o.pos.z, d = hyp(dx, p.y - o.pos.y, dz) || 1, on = (hx * dx + hz * dz) / max(0.5, hyp(dx, dz)), vO = speedOf(o);
+      const mx = dx - hx * LO, mz = dz - hz * LO, m = hyp(mx, p.y - o.pos.y, mz);            // from its mouth
       s.jinkT -= dt;
-      /* THE TURN. A shark carries three times the weight and needs three times
-         the room: with its jaws a length behind, the seal goes round so hard
-         that they shut on water, and then runs for the rock again. */
-      if (d < 5.5 && on > 0.55 && s.jinkT <= 0) { s.jinkT = 0.95 + R() * 0.5; s.side = R() < 0.5 ? 1 : -1; s.jh = s.h + s.side * (1.5 + R() * 0.7); s.jk = 0.42; if (s.air) s.air = false; }
-      if (s.jk > 0) { s.jk -= dt; tx = p.x + cos(s.jh) * 8; tz = p.z + sin(s.jh) * 8; turn = 7.5; }
+      /* THE TURN. A shark carries ten times the weight and needs three times the
+         room. With the jaws a breath behind it the seal goes hard over and
+         across, and while the shark is coming round it runs for the rock. Each
+         one costs it wind: the fourth is not as sharp as the first. */
+      if (s.jinkT <= 0 && !s.air && on > 0.35 && m < 0.9 + max(1, vO - s.v * cos(s.h - o.heading)) * 0.30) {
+        const side = hx * dz - hz * dx; s.side = abs(side) > 0.8 ? Math.sign(side) : sin(s.h - o.heading) >= 0 ? 1 : -1;
+        s.jh = o.heading + s.side * (1.5 + R() * 0.6); s.jk = 0.6; s.wind = max(0, s.wind - 0.12); s.jinkT = 0.5;
+        if (M) for (let k = 0; k < 6; k++) M.put(p.x, p.y, p.z, R() - 0.5, R() * 0.8, R() - 0.5, 0.8 + R() * 0.5, 0.05 + R() * 0.06, 0.85, 0.95, 1, 0.6, BUB);
+      }
+      /* OFF THE NOSE. The water a shark pushes in front of it goes round its
+         snout, and a seal that still has its wind lets it take it: it rolls
+         right over off the pressure and the jaws shut beside it. */
+      s.slipT -= dt;
+      if (s.slipT <= 0 && !s.air && on > 0.4 && m < 1.0 + vO * 0.11) {
+        s.slipT = 0.9;
+        if (R() < 0.15 + 0.7 * s.wind) {
+          s.side = sin(s.h - o.heading) >= 0 ? 1 : -1; s.push2 = 9.5;      // (the way it is already going across)
+          s.pushH = o.heading + s.side * 1.75; s.spin = s.side * TAU; s.jh = o.heading + s.side * 2.0; s.jk = 0.6; s.wind = max(0, s.wind - 0.16);
+          if (M) for (let k = 0; k < 9; k++) M.put(p.x, p.y, p.z, (R() - 0.5) * 3, R(), (R() - 0.5) * 3, 0.7 + R() * 0.6, 0.05 + R() * 0.08, 0.85, 0.95, 1, 0.65, BUB);
+        }
+      }
+      if (s.jk > 0) { s.jk -= dt; if (on < -0.15) s.jk = 0; turn = 4.6 + 5 * s.wind; sp += 1.4; tx = p.x + cos(s.jh) * 8; tz = p.z + sin(s.jh) * 8; }
       else if (dR > 12) {
         // it is between me and home: round it, not through it
         const ax = tx - p.x, az = tz - p.z, along = -(dx * ax + dz * az) / (dR * dR);
         if (along > 0 && along < 1) { const off = abs(dx * az - dz * ax) / dR; if (off < 9) { const sd = (dx * az - dz * ax) >= 0 ? 1 : -1; tx += -az / dR * 14 * sd; tz += ax / dR * 14 * sd; } }
       }
-      if (d < 3.4 && !s.air) { swim(a, s, tx, p.y + (o.pos.y < p.y ? 0.9 : -1.6), tz, sp, turn, dt); }
+      if ((s.jk > 0 || m < 3) && !s.air) { swim(a, s, tx, p.y + (o.pos.y < p.y - 0.2 ? 0.9 : -1.8), tz, sp, turn, dt); }
       else porpoise(a, s, tx, tz, sp, turn, dt);
     } else porpoise(a, s, tx, tz, sp, turn, dt);
     // onto the rock: at a run it comes clean out of the water and lands on its chest
@@ -407,6 +425,11 @@
       s.hop = { t: 0, T: clamp(hyp(_w.x - p.x, _w.z - p.z) / max(3, s.v), 0.38, 0.8), x0: p.x, y0: p.y, z0: p.z, x1: _w.x, z1: _w.z, y1: rockY(_w.x, _w.z) + 0.2, up: s.v > 4 ? 0.75 : 0.25, h: Math.atan2(_w.z - p.z, _w.x - p.x), hard: s.v > 4 };
       s.mode = "hop"; s.air = false; splash(p.x, p.z, s.v > 4 ? 6 : 3, 70);
     }
+  }
+  // the shove off the nose, spent over a third of a second, and the roll that goes with it
+  function thrown(a, s, dt) {
+    const v = s.push2 * dt, p = a.pos, nx = p.x + cos(s.pushH) * v, nz = p.z + sin(s.pushH) * v; if (!blocked(nx, nz, p.y)) { p.x = nx; p.z = nz; }
+    s.push2 *= 1 - ez(4.2, dt); if (s.push2 < 0.2) s.push2 = 0;
   }
   function hop(a, s, dt) {
     const J = s.hop, p = a.pos; J.t += dt; const k = min(1, J.t / J.T), y0 = p.y;
@@ -457,12 +480,14 @@
     const s = a._life; if (!s || !rock) return false;
     if (!(dt > 0)) return true; dt = min(dt, 0.05);
     sense(a, s, dt);
-    s.panic = max(0, s.panic - dt); s.wary = max(0, s.wary - dt / 70);
+    s.panic = max(0, s.panic - dt); s.wary = max(0, s.wary - dt / 70); if (s.panic <= 0) s.wind = min(1, s.wind + dt / 14);
     if (s.spreadT > 0 && (s.spreadT -= dt) <= 0) { fright(a, s, s.seen || shark()); }
     if (a.hp < s.hp) { s.hp = a.hp; if (!a._ashore) { s.know = 1.6; fright(a, s, shark()); s.jinkT = 0; } if (CBZ.marineBleed) { try { CBZ.marineBleed(a, 0.8); } catch (e) {} } }
     if (s.panic > 0 && !a._ashore && s.mode !== "home" && s.mode !== "hop") s.mode = "home";
     if (s.mode !== "stand") s.upW = 0;
     SEALS[s.mode](a, s, dt);
+    if (s.push2 > 0 && s.mode === "home") thrown(a, s, dt);
+    if (s.spin) { const w = s.spin * ez(7, dt); s.spin -= w; if (abs(s.spin) < 0.03) s.spin = 0; }
     if (a._ashore) { if (s.turnTo != null && s.mode === "lie" && s.act !== "stare") { const d = wrap(s.turnTo - s.h); if (abs(d) > 0.12) { heave(a, s, dt, s.turnTo, 0.10); } else { s.turnTo = null; s.hump = 0; } } else if (s.mode === "lie") { s.hump = (s.hump || 0) * (1 - ez(5, dt)); } s.roll += ((s.rollW || 0) + (s.slope || 0) - s.roll) * ez(2.4, dt); }
     place(a, s, dt); sealBody(a, s, dt);
     return true;
