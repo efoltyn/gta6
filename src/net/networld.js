@@ -159,6 +159,12 @@
   // (a crowd's people are whole as far as whoever sees furthest: city/mob.js)
   net.guestsSee = function () { let v = 0; if (net.isHost()) eyes.forEach(function (E) { if (E.v > v) v = E.v; }); return v; };
   const _seers = [], _eyeAt = { matrixWorld: new THREE.Matrix4() };
+  // does a guest within `r` metres stand there, or one look that way (the edge of his picture and a good turn of the head)
+  CBZ.netFaces = function (x, z, r) {
+    if (!CBZ.netRemoteList) return false; _seers.length = 0; CBZ.netRemoteList(_seers);
+    for (const Q of _seers) { const at = Q.pos; if (!at) continue; const E = eyes.get(Q.id), dx = x - at.x, dz = z - at.z, d = Math.hypot(dx, dz); if (d < r || d < (E ? E.v : 155) + 40 && (!E || dx * E.x + dz * E.z > d * 0.2)) return true; }
+    return false;
+  };
   CBZ.netSees = function (x, z, near, y) {
     if (!net.isHost() || !net.players.size || !CBZ.netRemoteList) return false;
     _seers.length = 0; CBZ.netRemoteList(_seers);

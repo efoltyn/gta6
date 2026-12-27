@@ -278,7 +278,7 @@
   let VIS_D2 = 95 * 95, SHADOW_D2 = 42 * 42;
   const CORPSE_VIS_D2 = 200 * 200;
   const LOD_IN2 = CBZ.isMobileDevice ? 13 * 13 : 26 * 26, LOD_OUT2 = CBZ.isMobileDevice ? 16 * 16 : 30 * 30;
-  /* A BODY IS DRAWN FOR AS LONG AS HE CAN BE MADE OUT: until he is three points tall (two hundred metres on a phone), four
+  /* A BODY IS DRAWN FOR AS LONG AS HE CAN BE MADE OUT: until he is three points tall (three and a half on a phone: 170 m), four
      hundred metres at the most (a phone and a tablet: three). It was six points: a phone let go of him at ninety-eight metres, and whoever walked or drove up
      a street saw its people dissolve into it one after another. In ten-metre steps, so a running lens does not move the band about. */
   let VIS_LOW = 95; const SEE_MOST = CBZ.isMobileDevice ? 300 : 400;
@@ -286,7 +286,7 @@
   function seeFar() {
     let v = VIS_LOW; const cam = CBZ.camera;
     if (cam && cam.fov > 0) {
-      const three = 1.75 * (window.innerHeight || 800) / (2 * Math.tan(cam.fov * Math.PI / 360)) / 3;
+      const three = 1.75 * (window.innerHeight || 800) / (2 * Math.tan(cam.fov * Math.PI / 360)) / (CBZ.deviceClass === "phone" ? 3.5 : 3);
       v = Math.max(v, Math.round((glassOn() ? SEE_MOST : Math.min(three, SEE_MOST)) / 10) * 10);
     }
     if (v * v !== VIS_D2) VIS_D2 = v * v;
@@ -3062,12 +3062,14 @@
   if (!_recExplicit) CBZ.CONFIG.PHONE_PERSON_RECORD = DORM_ON && CBZ.deviceClass === "phone";
   function recHostOn() { return !_recExplicit && CBZ.deviceClass !== "phone" && !!(CBZ.net && CBZ.net.isHost && CBZ.net.isHost()); }
   function recOn() { return DORM_ON && (CBZ.CONFIG.PHONE_PERSON_RECORD !== false || recHostOn()); }
-  // the drawn band (pedLOD: 45 m on a phone) held to 1.6x while watched, and a
-  // margin a fast car does not cross between two frames' wake tests (180 m floor
-  // on desktop MP host, measured from both local player and every remote guest)
-  function recWakeM() { return CBZ.deviceClass === "phone" ? Math.max(76, VIS_LOW * 1.6 + 4, CBZ.FRONTIER ? Math.min(190, Math.sqrt(VIS_D2)) + 12 : 0) : Math.max(180, Math.min(150, Math.sqrt(VIS_D2)) * 1.6 + 4); }
+  // PAST THE LAST MAN ONE SEES (seeFar), and a margin more the faster he comes: whoever is a note in a book has no body
+  // to draw. It was eighty-eight metres in Gang City on a phone, and mechanics, guards and drivers stood there of a
+  // sudden in the open street, seven points tall. (180 m at the least on a desktop, from every player in the room)
+  function recWakeM() { return Math.max(CBZ.deviceClass === "phone" ? hotM() : 180, CBZ.CONFIG.PED_BODY_FAR === false ? 0 : Math.sqrt(VIS_D2) + 12 + ringV()); }   // (?cfg_PED_BODY_FAR=0: the old ring, to measure this one against)
+  // ...and from here on whoever is busy and nobody sees thinks at the far rate
+  function hotM() { return CBZ.deviceClass === "phone" ? Math.max(76, VIS_LOW * 1.6 + 4) : recWakeM(); }
   function recM() { return recWakeM() + 12; }
-  const REC_ROUTE = 6, REC_RIG_REL_T = CBZ.deviceClass === "phone" ? 2 : 15;
+  const REC_ROUTE = 6, REC_RIG_REL_T = 15;      // (two on a phone: whoever looked round had them all built again)
   const REC_CLS_AMBIENT = 1, REC_CLS_POST = 2, REC_CLS_FAR = 3;
   // the rows (struct of arrays; row k is _dorm[k])
   let rX = new Float32Array(0), rZ = rX, rYaw = rX, rSpd = rX, rWait = rX, rWake = rX, rRX = rX, rRZ = rX;
@@ -3218,6 +3220,16 @@
     let m = 1e18;
     for (let i = 0; i < _eyes.length; i += 2) { const a = x - _eyes[i], b = z - _eyes[i + 1], d = a * a + b * b; if (d < m) m = d; }
     return m;
+  }
+  /* BEHIND EVERYBODY'S BACK, and further than a hundred and ten metres: who stands there needs no body yet, for in the picture he
+     would be six points tall. Awake to the last man one sees, whichever way one looks, was a hundred bodies more in a town, and a
+     third of a phone's frame. (A guest looks his own way: net/networld.js netFaces.) */
+  const ASIDE = 110; let _dirX = 0, _dirZ = 0;
+  function lookNow() { const e = CBZ.camera && CBZ.camera.matrixWorld && CBZ.camera.matrixWorld.elements; if (!e) { _dirX = _dirZ = 0; return; } const h = Math.hypot(e[8], e[10]) || 1; _dirX = -e[8] / h; _dirZ = -e[10] / h; }
+  function aside(x, z, r) {
+    if (!(_dirX || _dirZ) || glassOn()) return false;
+    for (let i = 0; i < 4 && i < _eyes.length; i += 2) { const a = x - _eyes[i], b = z - _eyes[i + 1], d = Math.sqrt(a * a + b * b); if (d < r || a * _dirX + b * _dirZ > d * 0.2) return false; }
+    return !(_eyes.length > 4 && (!CBZ.netFaces || CBZ.netFaces(x, z, r)));
   }
   // the pace a record walks at: only a body that was walking an errand
   const REC_WALK = { walk: 1, wander: 1 };
@@ -3865,6 +3877,7 @@
     const cam = CBZ.camera;
     if (!eyesNow()) return;
     const cx = cam ? cam.position.x : _eyes[0], cz = cam ? cam.position.z : _eyes[1];
+    lookNow();
     const hold = Math.min(320, Math.sqrt(VIS_D2) * 1.6), hold2 = hold * hold;
     let builds = 0, walking = 0, errands = 0, next = null, nextD = 900, due = null, dueD = 1e12;
     const may = !_ahead && CBZ.inPieces && CBZ.isMobileDevice && g.state === "playing";
@@ -3886,7 +3899,7 @@
       }
       // the ring
       const w = rWake[k], d2 = eyeD2(rX[k], rZ[k]);
-      if (d2 < w * w) {
+      if (d2 < w * w && !(d2 > ASIDE * ASIDE && aside(rX[k], rZ[k], ASIDE))) {
         const p = _dorm[k];
         /* ONE BODY A STEP, THE NEAREST FIRST. Those inside the drawn band all had theirs in the step they were asked for: three at
            once were a hundred milliseconds. One who is made already (aheadSteps) costs little; of the others the nearest is next, and
@@ -4004,7 +4017,7 @@
     // closer range: walls hide him), a few dozen a beat. The two rules below
     // are its old, narrower cases and stand down while it is on.
     if (rec) {
-      const sm = recM();
+      const sm = recM(); lookNow();
       let n = 0;
       for (let i = peds.length - 1; i >= 0 && n < 40; i--) {
         const p = peds[i];
@@ -4015,7 +4028,7 @@
           p._dormOwned = INDOOR_WAKE_M; sleepPed(p, i, REC_CLS_POST); n++;
           continue;
         }
-        if (near(p.pos.x, p.pos.z, sm) || !recordable(p)) continue;
+        if (near(p.pos.x, p.pos.z, sm) && !(p.group && p.group.visible === false && aside(p.pos.x, p.pos.z, ASIDE + 35)) || !recordable(p)) continue;
         sleepPed(p, i, REC_CLS_FAR); n++;
       }
       return;
@@ -9742,7 +9755,7 @@
     // THE PHONE POOL (config.js CBZ.phonePool): the drawn band is the near
     // band, and a busy body nobody can see runs at the far rate (below)
     const pool = !!(CBZ.phonePool && CBZ.phonePool());
-    const P0 = CBZ.player, farHotD2 = pool ? recWakeM() * recWakeM() : 0;
+    const P0 = CBZ.player, farHotD2 = pool ? hotM() * hotM() : 0;
     // the lean far record (above the updater): only past leanMinD2 (300+ m) on
     // desktop so no ped near the player can ever sleep through an off-screen reveal.
     const leanOn = !!CBZ.CONFIG.PED_BRAIN_STAGGER && CBZ.CONFIG.PHONE_PED_LEAN !== false;
