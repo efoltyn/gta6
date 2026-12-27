@@ -12,11 +12,14 @@
                                             "hand" | "pry" | "drill" -> job | null
          o.open()   the bolts are out: it is open from here (once)
          o.done(cut)
+     CBZ.boltwork.box(parent, o)            a safe's own body: { group, pivot, leaf, dims }
      CBZ.boltwork.tick(d, dt)               the leaf itself, each frame it moves
      CBZ.boltwork.blow(d, at)               what a charge leaves of it
      CBZ.boltwork.stand(d) / shut(d)        as it is found: open / shut again
-     CBZ.boltwork.fill(sf, dollars)         what is on its shelves
+     CBZ.boltwork.fill(sf, dollars, room)   what is on its shelves; room: what may yet
+                                            be put there (your own, city/roomsafe.js)
      CBZ.boltwork.store(sf, take)           that, to a pair of hands (moneywork.js)
+     CBZ.boltwork.close(actor, sf, o)       shut again, by hand (o.done(cut))
 
    Broken off before the bolts are out, nothing opens and the lock is where it
    was left; after that the leaf has its swing and goes on by itself. */
@@ -429,6 +432,16 @@
   /* ============================================================
      A MAN AT A SAFE
      ============================================================ */
+  /* the box itself: a carcass, and its leaf hung on the left edge. Two draws while
+     it is shut (city/bank.js citySafe; your own, city/roomsafe.js) */
+  BW.box = function (parent, o) {
+    const P = CBZ.safeParts ? CBZ.safeParts({ w: o.w, h: o.h, d: o.d, grade: o.grade }) : null; if (!P || !parent) return null;
+    const g = new THREE.Group(), pivot = new THREE.Group(), body = new THREE.Mesh(P.body, P.mat), leaf = new THREE.Mesh(P.door, P.mat);
+    g.name = "safe-" + o.grade; g.position.set(o.x, o.y, o.z); g.rotation.y = o.yaw || 0;
+    body.receiveShadow = leaf.receiveShadow = true;
+    pivot.position.set(-o.w / 2, 0, o.d / 2); pivot.add(leaf); g.add(body); g.add(pivot); parent.add(g);
+    return { group: g, pivot: pivot, leaf: leaf, dims: { w: o.w, h: o.h, d: o.d } };
+  };
   // the parts a hand works, taken off the baked leaf while somebody is at it
   BW.split = function (sf) {
     if (sf.works || !sf.leaf || !sf.dims || !CBZ.safeParts) return sf.works || null;
@@ -489,12 +502,13 @@
     _b3.copy(f).normalize(); _b1.crossVectors(up, _b3).normalize(); _b2.crossVectors(_b3, _b1);
     m.matrixAutoUpdate = false; m.matrix.makeBasis(_b1, _b2, _b3).setPosition(p); m.matrixWorldNeedsUpdate = true;
   }
-  function tool(kind) {
+  BW.toolAt = toolAt;
+  const tool = BW.tool = function (kind) {
     const m = CBZ.itemAssetBaked ? safely(function () { return CBZ.itemAssetBaked(null, null, null, { kind: kind }); }) : null;
     const r = CBZ.moneyWork && CBZ.moneyWork.root ? CBZ.moneyWork.root() : CBZ.scene;
     if (m && r) r.add(m);
     return m;
-  }
+  };
 
   BW.safe = function (actor, sf, o) {
     o = o || {};
@@ -692,6 +706,48 @@
     }
     return J;
   };
+  /* SHUT AGAIN: his left hand carries the leaf round, his right puts the handle over. */
+  BW.close = function (actor, sf, o) {
+    o = o || {};
+    const V = CBZ.verbs, who = body(actor), W = sf && sf.open && !sf.blown && !sf.torn ? BW.split(sf) : null;
+    if (!W || !V || !V.work || sf.job && !sf.job.done) return null;
+    const D = new Leaf(sf.pivot, 1).see(), G = sf.group.matrixWorld, n = new V3(G.elements[8], 0, G.elements[10]).normalize(), R = new V3(G.elements[0], 0, G.elements[2]).normalize();
+    const shutAt = function (x, y, z, out) { return out.set(x - sf.dims.w / 2, y, z + sf.dims.d / 2).applyMatrix4(G); };
+    const H = W.handle || { x: W.pull.x, y: W.pull.y, z: W.pull.z, L: 0, a0: 0, turn: 0 }, low = (sf.y + H.y) - (who.pos.y || 0) < 0.98;
+    const x0 = Math.min(W.x0 + W.w, H.x + 0.10), clear = Math.sqrt(Math.max(0.2, Math.pow(W.x0 + W.w + 0.20, 2) - x0 * x0));
+    const at = { x: 0, z: 0, yaw: Math.atan2(-n.x, -n.z), speed: 1.4 }, p = new V3(), look = new V3(), edge = new V3();
+    shutAt(x0, 0, clear, p); at.x = p.x; at.z = p.z;
+    let ph = 0, u = 0, from = sf.swing, wait = 0;
+    sf.opening = 0;
+    const J = V.work(actor, {
+      key: "shut", at: at, calm: true, focus: look, broken: o.broken, lens: { pitch: low ? 0.40 : 0.16, boom: 2.2, up: low ? 0.92 : 1.2, x: R.x * 0.6, z: R.z * 0.6 },
+      tick: function (J, dt) {
+        const b = J.body, m = D.see().n; b.kneel = low && J.there ? 1 : 0; b.lean = low ? 0.12 : 0.05; b.leanMax = 0.6; b.look = look;
+        if (ph === 0) {
+          D.at(W.x0 + W.w * 0.86, W.cy, W.face + 0.004, edge); look.copy(edge);
+          J.l.to(edge.x, edge.y, edge.z, m.x, 0.1, m.z, D.u.x * 0.8, 0.5, D.u.z * 0.8, "plant"); J.l.rate = from !== sf.swing ? 60 : 26;
+          if (!J.there || J.t < (low ? 0.4 : 0.2) || from === sf.swing && J.l.q.distanceTo(edge) > 0.06 && J.t < 1.4) return false;
+          u += dt * (o.pace || 1) / 0.62;
+          sf.swing = Math.max(0, from * (1 - smooth(u))); hang(sf);
+          if (u >= 1) { ph = 1; u = 0; sf.swing = 0; hang(sf); D.see(); sfx("thud", edge.x, edge.z, 0.6); }
+          return false;
+        }
+        const a = H.a0 + H.turn * (1 - smooth(u)), c = Math.cos(a), s = Math.sin(a);
+        D.at(H.x + c * H.L, H.y + s * H.L, H.z + (H.L ? 0.03 : 0), p); look.copy(p);
+        J.r.to(p.x, p.y, p.z, -R.x * s * 0.8 + n.x * 0.6, c * 0.8 + 0.1, -R.z * s * 0.8 + n.z * 0.6, -n.x * 0.9 - R.x * 0.1, -0.35, -n.z * 0.9 - R.z * 0.1, "grip");
+        if (u <= 0 && J.r.q.distanceTo(p) > 0.05 && (wait += dt) < 0.7) return false;
+        J.l.off(); J.r.rate = 60;
+        u += dt * (o.pace || 1) / 0.34; turnHandle(sf, 1 - smooth(u));
+        if (sf.parts && sf.parts.dial) sf.parts.dial.rotation.z -= dt * 9;
+        if (u < 1) return false;
+        sfx("switch", p.x, p.z, 0.7); sf.open = false;
+        return true;
+      },
+      end: function (J, cut) { if (!sf.open) BW.shut(sf); if (o.done) o.done(cut); },
+    });
+    if (J) sf.job = J;
+    return J;
+  };
   let holeGeo = null;
   function holeAt(sf, x, y, z) {
     if (!holeGeo) holeGeo = new THREE.CircleGeometry(1, 12);
@@ -861,29 +917,30 @@
      ON ITS SHELVES
      ============================================================ */
   const NOTE = { 10000: 0, 2000: 1, 5000: 2 }, CW = 0.0735, CL = 0.166, CT = 0.0126;
-  BW.fill = function (sf, dollars) {
+  BW.fill = function (sf, dollars, room) {
     BW.empty(sf);
     if (!sf.dims || !CBZ.moneyBundles) return;
-    const W = BW.split(sf), w = sf.dims.w, h = sf.dims.h, d = sf.dims.d, t = W ? W.t : 0.04, zc = W ? W.zc : 0;
+    const W = BW.split(sf), w = sf.dims.w, h = sf.dims.h, d = sf.dims.d, t = W ? W.t : 0.04, zc = W ? W.zc : 0, most = dollars + (room || 0);
     const inner = d - t - 0.05, iw = w - 2 * t - 0.03, shelf = h >= 0.6, y0 = t + 0.005, y1 = t + (h - 2 * t) * 0.58 + 0.010;
-    const unit = dollars >= 400000 ? 10000 : dollars >= 120000 ? 5000 : 2000, all = Math.ceil(dollars / unit);
-    const cols = Math.max(1, Math.floor(iw / CW)), rows = Math.max(1, Math.min(3, Math.floor(inner / CL)));
+    const unit = most >= 400000 ? 10000 : most >= 120000 ? 5000 : 2000, all = Math.ceil(most / unit);
+    const side = sf.aside ? 0.085 : 0, cols = Math.max(1, Math.floor((iw - side) / CW)), rows = Math.max(1, Math.min(3, Math.floor(inner / CL)));      // (aside: a strip along the right wall is kept for something else)
     const lev = shelf ? [{ y: y1, up: h - t - y1 - 0.02 }, { y: y0, up: y1 - y0 - 0.03 }] : [{ y: y0, up: h - 2 * t - 0.02 }];
     const st = { of: dollars, left: dollars, unit: unit, all: all, slots: [], cols: cols, rows: rows, mesh: null, props: null };
     // the fullest shelf first; columns of three or more, from the hinge side to the lock's
+    // (one that is added to: in fives, so that what lies there never has to move)
     let need = all;
     for (let l = 0; l < lev.length && need > 0; l++) {
-      const L = lev[l], max = Math.max(1, Math.floor(L.up / CT)), room = cols * rows, high = clamp(Math.ceil(need / room), Math.min(max, 4), max);
-      for (let c = 0; c < cols && need > 0; c++) for (let r = 0; r < rows && need > 0; r++) {
+      const L = lev[l], max = Math.max(1, Math.floor(L.up / CT)), high = room == null ? clamp(Math.ceil(need / (cols * rows)), Math.min(max, 4), max) : 5;
+      for (let j0 = 0; j0 < (room == null ? 1 : max) && need > 0; j0 += high) for (let c = 0; c < cols && need > 0; c++) for (let r = 0; r < rows && need > 0; r++) {
         const k = c * 7 + r * 3 + l * 11;
-        for (let j = 0; j < high && need > 0; j++, need--) st.slots.push([(c - (cols - 1) / 2) * CW + 0.004 * (hash(k, j) - 0.5), L.y + j * CT, zc - inner / 2 + CL / 2 + 0.012 + r * CL + 0.010 * (hash(j, k) - 0.5) + (inner - rows * CL) * 0.45, 0.10 * (hash(k + 1, j) - 0.5), l]);
+        for (let j = j0; j < Math.min(max, j0 + high) && need > 0; j++, need--) st.slots.push([(c - (cols - 1) / 2) * CW - side / 2 + 0.004 * (hash(k, j) - 0.5), L.y + j * CT, zc - inner / 2 + CL / 2 + 0.012 + r * CL + 0.010 * (hash(j, k) - 0.5) + (inner - rows * CL) * 0.45, 0.10 * (hash(k + 1, j) - 0.5), l]);
       }
     }
     while (need-- > 0) { const s = st.slots[st.slots.length - 1] || [0, y0, zc, 0, 0]; st.slots.push([s[0], s[1] + CT * 0.2, s[2], s[3], s[4]]); }
     if (all > 0) {
       const m = st.mesh = CBZ.moneyBundles(all); m.name = "safe-money"; m.receiveShadow = true; m.frustumCulled = false;
       for (let i = 0; i < all; i++) { m.setMatrixAt(i, slotLocal(st, i, _m)); m.setNote(i, NOTE[unit]); }
-      m.count = all; m.instanceMatrix.needsUpdate = true; sf.group.add(m);
+      m.count = Math.ceil(dollars / unit); m.instanceMatrix.needsUpdate = true; sf.group.add(m);
     }
     st.props = props(sf, W, w, h, d, t, zc, st);
     sf.stock = st;
@@ -911,11 +968,11 @@
   }
   BW.left = function (sf) { const st = sf.stock; return st ? Math.ceil(st.left / st.unit) : 0; };
   /* take(want) -> dollars that really left the books (city/bank.js) */
-  BW.store = function (sf, take, mark) {
+  BW.store = function (sf, take, mark, adding) {
     const st = sf.stock; if (!st) return null;
     sf.group.updateWorldMatrix(true, false);
     const e = sf.group.matrixWorld.elements, fx = -e[8], fz = -e[10], L = Math.hypot(fx, fz) || 1, G = sf.group.matrixWorld;
-    const top = st.slots.length ? st.slots[Math.max(0, BW.left(sf) - 1)] : [0, 0.1, 0, 0, 0];
+    const top = st.slots.length ? st.slots[clamp(BW.left(sf) - (adding ? 0 : 1), 0, st.slots.length - 1)] : [0, 0.1, 0, 0, 0];
     const _p2 = new V3(0, sf.dims.h, 0).applyMatrix4(G), braceAt = sf.grade === "wall" ? null : new V3(-sf.dims.w * 0.27, sf.dims.h + 0.004, sf.dims.d / 2 - 0.09).applyMatrix4(G);
     _p.set(0, top[1], st.slots.length ? top[2] : 0).applyMatrix4(G);
     return {
@@ -928,8 +985,7 @@
         st.left = Math.max(0, st.left - got); if (st.mesh) st.mesh.count = BW.left(sf);
         return got;
       },
-      give: function (k, d) { st.left += d; return d; },
-      room: function () { return 0; },
+      give: function (d) { st.left += d; if (st.mesh) st.mesh.count = Math.min(st.all, BW.left(sf)); },
       mark: mark || null,
       ok: function () { return sf.stock === st && sf.open; },
     };

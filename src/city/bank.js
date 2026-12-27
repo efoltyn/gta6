@@ -2459,7 +2459,11 @@
       const len = v.rd - 1.55, mid = (v.rd - 0.15) / 2, half = v.rw / 2 - 0.15;
       if (len > 1.2) for (const sd of [-1, 1]) {
         k.frame(sd * half, 0, -mid, sd > 0 ? -Math.PI / 2 : Math.PI / 2);
-        BK.depositWall(k, len, Math.min(2.3, (v.wallH || 3) - 0.5));
+        const maxH = Math.min(2.3, (v.wallH || 3) - 0.5);
+        BK.depositWall(k, len, maxH);
+        // what is forced of it stands open in front of it (city/boxwork.js)
+        const W = CBZ.boxWork && CBZ.boxWork.wall({ parent: grp, x: sd * half, z: -mid, yaw: sd > 0 ? -Math.PI / 2 : Math.PI / 2, len: len, maxH: maxH, id: v.id + sd, book: function () { const S = v.stock, B = S && (S.boxes || (S.boxes = {})); return B ? B[sd] || (B[sd] = {}) : {}; } });
+        if (W) { W.vault = v; (v.walls = v.walls || []).push(W); }
       }
     }
     const g2 = new THREE.Group();
@@ -3101,6 +3105,7 @@
         CBZ.boltwork.stand(v);
         releaseVaultDoor(v);
         renderCash(v);
+        if (v.walls) v.walls.forEach(CBZ.boxWork.redraw);
       }
     } else v.trays = null;
     VTALLY.built++;
@@ -3643,6 +3648,7 @@
       }
     }
     if (v.cashMesh) v.cashMesh.dispose?.();
+    if (v.walls) v.walls.forEach(CBZ.boxWork.drop);
     if (v.group && v.group.parent) v.group.parent.remove(v.group);
     if (v.lot && v.lot._vaultRoom === v) v.lot._vaultRoom = null;
     return true;
@@ -3701,37 +3707,16 @@
     }
     return Math.floor(sf._bal);
   }
-  /* A SAFE IS A SAFE (city/itemassets.js's CBZ.safeParts): a steel tube of a
-     carcass with a real opening, a door leaf inset in it on barrel hinges,
-     bolts in the lock edge, the dial, the handle, felt inside. It used to be
-     five boxes and a door-sized box on the front with a disc on it. */
   CBZ.citySafe = function (spec) {
-    if (!spec || !spec.parent || !THREE || !CBZ.safeParts) return null;
+    if (!spec || !spec.parent || !CBZ.boltwork) return null;
     const G = SAFE_GRADE[spec.grade] || SAFE_GRADE.floor;
     const yaw = spec.yaw || 0;
     const toW = spec.toWorld || function (x, z) { return { x: x, z: z }; };
     const w = G.w, h = G.h, d = G.d;
-    const SP = CBZ.safeParts({ w: w, h: h, d: d, grade: spec.grade || "floor" });
-    if (!SP) return null;
-    const t = SP.t;
-    const grp = new THREE.Group();
-    grp.position.set(spec.lx, spec.ly, spec.lz);
-    grp.rotation.y = yaw;
-    grp.name = "safe-" + (spec.grade || "floor");
-    const carcass = new THREE.Mesh(SP.body, SP.mat);
-    carcass.castShadow = false; carcass.receiveShadow = true;
-    grp.add(carcass);
-    // the door, hung on its left edge
-    const pivot = new THREE.Group();
-    pivot.position.set(-w / 2, 0, d / 2);
-    grp.add(pivot);
-    const leaf = new THREE.Mesh(SP.door, SP.mat);
-    leaf.castShadow = false; leaf.receiveShadow = true;
-    pivot.add(leaf);
-    // Two draws while it is shut: every shop has one, and they are drawn through
-    // the walls. What a hand works comes off the leaf when a hand is on it, and
-    // what is inside is put there when the door comes open (city/boltwork.js).
-    spec.parent.add(grp);
+    // What a hand works comes off the leaf when a hand is on it, and what is
+    // inside is put there when the door comes open (city/boltwork.js).
+    const B = CBZ.boltwork.box(spec.parent, { x: spec.lx, y: spec.ly, z: spec.lz, yaw: yaw, w: w, h: h, d: d, grade: spec.grade || "floor" });
+    if (!B) return null;
     // where it is in the world
     const c = toW(spec.lx, spec.lz);
     const fx = Math.sin(yaw), fz = Math.cos(yaw);
@@ -3745,7 +3730,7 @@
       _bal: Math.max(0, Math.round(spec.of || 0)), _t: null,
       hp0: G.hp, hp: G.hp, sev: G.sev,
       open: false, opening: 0, swing: 0, openT: 0,
-      group: grp, pivot: pivot, leaf: leaf, dims: { w: w, h: h, d: d }, col: null, _breachReg: null,
+      group: B.group, pivot: B.pivot, leaf: B.leaf, dims: B.dims, col: null, _breachReg: null,
     };
     if (G.solid) {
       // its footprint in the world (a quarter-turn building, so a box stays a box)
@@ -3929,6 +3914,21 @@
   function wireSafeFixtures() {
     if (safeWired || !CBZ.interactions || !CBZ.interactions.registerFixtures) return;
     safeWired = true;
+    // the deposit boxes up both sides of it, with a bar (city/boxwork.js): the next one in reach on each side
+    const BX = CBZ.boxWork;
+    if (BX) CBZ.interactions.registerFixtures({
+      id: "deposit-box", kind: "deposit-box", prio: 9, islands: true, thumb: true,
+      list: function () {
+        for (const v of VAULTS) if (v.walls && inVault(v)) return v.walls.filter(function (W) {
+          const i = W.job && !W.job.done ? -1 : BX.next(W, CBZ.player.pos); if (i < 0) return false;
+          BX.at(W, i, W); W.ay = W.y; W.ar = 0.2; return true;
+        });
+        return null;
+      },
+      reach: function () { return 2.0; }, dot: function () { return 0.55; }, name: function () { return "Deposit boxes"; },
+      verbs: [{ id: "box-force", slot: "e", prio: 5, bad: true, label: "Force a box", canShow: function () { return carries("Crowbar"); },
+        onSelect: function (W) { BX.force(null, W, { took: function (n) { CBZ.cityEcon.add(n, 1); if (CBZ.cityHudDirty) CBZ.cityHudDirty(); } }); } }],
+    });
     CBZ.interactions.registerFixtures({
       id: "vault-cash", kind: "vault-cash", prio: 12, islands: true, thumb: true,
       list: function () {
@@ -4861,6 +4861,7 @@
           v.hp = v.hp0;
           v.bags.length = 0;
           v.cashMesh.visible = false;
+          if (v.walls) v.walls.forEach(CBZ.boxWork.redraw);
           CBZ.boltwork.shut(v);
           if (CBZ.colliders && !CBZ.colliders.includes(v.col)) {
             CBZ.colliders.push(v.col);

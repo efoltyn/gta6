@@ -486,6 +486,7 @@ const SURVIVAL_EXTRA_DROP_CITY = new Set([
   'src/city/bank_fitout.js',
   'src/city/moneywork.js',
   'src/city/boltwork.js',
+  'src/city/boxwork.js',
   'src/city/tillwork.js',
   'src/city/heldroom.js',
   'src/city/crewbags.js',
