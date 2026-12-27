@@ -129,6 +129,7 @@
     fur: { k: 0.5, len: 0.0042, tufts: 0.5, ruff: 1, pants: 1, tail: 1, back: 0.6, belly: 0.6, cheek: 0, elbow: 0.5 },
     sex: { lin: 0.94, girth: 0.93 },
   };
+  const LEAN = !!CBZ.isMobileDevice;       // a phone's near dog: the same parts, fewer sides
   const ROWS = Object.create(null);
   function deep(base, over) {
     const o = {};
@@ -1483,9 +1484,9 @@
     const LK = CBZ.loftKit, R = D.row, hl = D.hl, k = D.headKeys[D.headKeys.length - 1], HD = [BN.head, 1];
     const w = k.w * 0.74, h = (k.rt + k.rb) * 0.34, v = k.rt * 0.62, up = [D.n.x, D.n.y, 0], fw = [D.u.x, D.u.y, 0];
     const at = function (u, q, z) { return [k.x + D.u.x * u + D.n.x * q, k.y + D.u.y * u + D.n.y * q, z]; };
-    LK.blob(G, at(0.012 * hl, v, 0), [0.05 * hl, h, w], { fwd: fw, up: up, wts: HD, part: "head", tag: "nose", S: near ? 12 : 6, rings: near ? 5 : 2 });
+    LK.blob(G, at(0.012 * hl, v, 0), [0.05 * hl, h, w], { fwd: fw, up: up, wts: HD, part: "head", tag: "nose", S: near ? (LEAN ? 8 : 12) : 5, rings: near ? (LEAN ? 2 : 5) : 1 });
     if (!near) return;
-    for (let s = -1; s <= 1; s += 2) LK.blob(G, at(0.046 * hl, v + h * 0.08, s * w * 0.5), [0.012 * hl, h * 0.36, w * 0.24], { fwd: [D.u.x, D.u.y, s * 0.7], up: up, wts: HD, part: "head", tag: "nostril", S: 6, rings: 2 });
+    for (let s = -1; s <= 1; s += 2) LK.blob(G, at(0.046 * hl, v + h * 0.08, s * w * 0.5), [0.012 * hl, h * 0.36, w * 0.24], { fwd: [D.u.x, D.u.y, s * 0.7], up: up, wts: HD, part: "head", tag: "nostril", S: LEAN ? 4 : 6, rings: LEAN ? 1 : 2 });
   }
   /* SEWN: where two pieces meet both rise to the smooth union of the two, take
      its normal and each other's bones (city/wildlife/beast_kit.js weld): the
@@ -1584,7 +1585,7 @@
           wts:q.j===1 ? [BN.lowerTeeth,1] : q.j===0 ? [BN.upperTeeth,1] : [BN.upperTeeth,1-q.j,BN.lowerTeeth,q.j],
           tag:"oral_"+q.color};
       });
-      LK.sweep(G,keys,{S:sides,n:1,part:"oral",capLen:.3});
+      LK.sweep(G,keys,{S:LEAN && sides > 5 ? sides - 1 : sides,n:1,part:"oral",capLen:.3});
     });
   }
 
@@ -1624,7 +1625,7 @@
         const pc = [c[0] + f[0] * er * 0.97, c[1] + f[1] * er * 0.97, c[2] + f[2] * er * 0.97];
         LK.blob(G, pc, [er * 0.08, er * 0.52, er * 0.1], { fwd: f, up: [D.n.x, D.n.y, 0], wts: [HD, 1], part: "eye", tag: "pupil", S: 6, rings: 2 });
       }
-      LK.blob(G, [c[0] + f[0] * er * 0.9 + D.n.x * er * 0.42, c[1] + f[1] * er * 0.9 + D.n.y * er * 0.42, c[2] + f[2] * er * 0.9], [er * 0.13, er * 0.13, er * 0.13], { wts: [HD, 1], part: "eye", tag: "glint", S: 4, rings: 1 });
+      if (!LEAN) LK.blob(G, [c[0] + f[0] * er * 0.9 + D.n.x * er * 0.42, c[1] + f[1] * er * 0.9 + D.n.y * er * 0.42, c[2] + f[2] * er * 0.9], [er * 0.13, er * 0.13, er * 0.13], { wts: [HD, 1], part: "eye", tag: "glint", S: 4, rings: 1 });
       // the lid: an almond rim round the visible ball, dark skin
       const up = [D.n.x, D.n.y, 0];
       const side = LK.cross3(f, up); LK.norm3(side);
@@ -1647,7 +1648,7 @@
   //      the edge of the skull and down along the cheek, inner side to the head.
   function ears(G, D, near, furOf) {
     const LK = CBZ.loftKit, R = D.row, E = R.ear, hl = D.hl;
-    const L = E.L * hl, bw = E.W * hl * 0.5, th = Math.max(0.004, E.th * hl * 0.5), n = near ? 8 : 4;
+    const L = E.L * hl, bw = E.W * hl * 0.5, th = Math.max(0.004, E.th * hl * 0.5), n = near ? (LEAN ? 7 : 8) : 4;
     // the skull there (dims() put the ear's base on it): half width, half height, the middle's v
     const kw = R.skullW * hl * 1.03, kh = 0.205 * hl * (R.skullH / 0.3), kv = 0.1 * hl, a0 = Math.asin(0.55);
     for (let s = -1; s <= 1; s += 2) {

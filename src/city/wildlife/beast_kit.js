@@ -239,7 +239,7 @@
         const F = field(Q, p0[0], p0[1], p0[2]), d = F.d;
         if (d >= k) continue;
         const deep = d < -0.9 * k, h = deep ? 0 : 1 - Math.abs(d) / k, bulge = h * h * k / 4;
-        if (deep && !thin) v.in = true;
+        if (thin ? d < -0.35 * k && P === B : deep) v.in = true;
         // on the other's side of the line where they cross, this skin rises to
         // the union too and then goes under it
         const f = d >= 0 ? 1 : smooth(-0.8 * k, -0.2 * k, d), off = thin || deep ? 0 : d >= 0 ? bulge : (-d + bulge) * f - 0.25 * k * (1 - f);
@@ -271,6 +271,17 @@
       }
     };
   }
+  // points a third of r apart or less, facing the same way, summed into one (m of them, vals(point) -> what to sum)
+  function clump(pts, r, vals) {
+    const M = new Map(), out = [], q = 3 / r;
+    for (const v of pts) {
+      const k = (((Math.floor(v.x * q) + 2048) * 4096 + Math.floor(v.y * q) + 2048) * 4096 + Math.floor(v.z * q) + 2048) * 8 + (v.nx > 0 ? 1 : 0) + (v.ny > 0 ? 2 : 0) + (v.nz > 0 ? 4 : 0);
+      let o = M.get(k); const a = vals(v); if (!o) { o = { x: 0, y: 0, z: 0, m: 0, s: [0, 0, 0, 0, 0, 0] }; M.set(k, o); out.push(o); }
+      o.x += v.x; o.y += v.y; o.z += v.z; o.m++; for (let i = 0; i < a.length; i++) o.s[i] += a[i];
+    }
+    for (const o of out) { o.x /= o.m; o.y /= o.m; o.z /= o.m; }
+    return out;
+  }
   /* settle(lists): round a weld both skins take one normal and one lie of the
      hair, the mean of all the skin near by: no line where they cross.
      lists of points with x y z, nx ny nz, optionally fx fy fz (the hair) */
@@ -278,13 +289,13 @@
     let r = 0; const pts = [], under = [], out = [];
     for (const V of lists) for (const v of V) if (v.in) under.push(v); else { pts.push(v); if (v.k > r && v.h > 0) r = v.k; }
     if (!r) return;
-    const near = grid(pts, r * 1.25);
+    const near = grid(clump(pts, r * 1.25, function (v) { return v.fx != null ? [v.nx, v.ny, v.nz, v.fx, v.fy, v.fz] : [v.nx, v.ny, v.nz]; }), r * 1.25);
     for (const v of pts.concat(under)) if (v.h > 0) {        // (what went under still ends the last triangles that show)
       const q = [0, 0, 0, 0, 0, 0, 0];
       near(v.x, v.y, v.z, function (o, w) {
-        if (o.nx * v.nx + o.ny * v.ny + o.nz * v.nz < -0.1) return;
-        q[0] += o.nx * w; q[1] += o.ny * w; q[2] += o.nz * w; q[6] += w;
-        if (o.fx != null) { q[3] += o.fx * w; q[4] += o.fy * w; q[5] += o.fz * w; }
+        const a = o.s; if (a[0] * v.nx + a[1] * v.ny + a[2] * v.nz < -0.1 * o.m) return;
+        for (let i = 0; i < 6; i++) q[i] += a[i] * w;
+        q[6] += o.m * w;
       });
       if (q[6] > 0) out.push([v, q]);
     }
@@ -297,9 +308,9 @@
   }
   // the same for a coat of vertex colours C: pts {x y z, i, h} of the skins that meet
   function soak(pts, C, r) {
-    const near = grid(pts, r), out = [];
+    const near = grid(clump(pts, r, function (v) { const i = v.i * 3; return [C[i], C[i + 1], C[i + 2]]; }), r), out = [];
     for (const v of pts) if (v.h > 0) {
-      let a = 0, b = 0, c = 0, s = 0; near(v.x, v.y, v.z, function (o, w) { a += C[o.i * 3] * w; b += C[o.i * 3 + 1] * w; c += C[o.i * 3 + 2] * w; s += w; });
+      let a = 0, b = 0, c = 0, s = 0; near(v.x, v.y, v.z, function (o, w) { a += o.s[0] * w; b += o.s[1] * w; c += o.s[2] * w; s += o.m * w; });
       out.push(v, a / s, b / s, c / s);
     }
     for (let k = 0; k < out.length; k += 4) { const i = out[k].i * 3, f = smooth(0, 0.3, out[k].h); C[i] = lerp(C[i], out[k + 1], f); C[i + 1] = lerp(C[i + 1], out[k + 2], f); C[i + 2] = lerp(C[i + 2], out[k + 3], f); }

@@ -295,18 +295,22 @@
 
   CBZ.weaponAppearance.shovel = function (ctx) {
     const K = kitFor(ctx), T = ctx.THREE, g = new T.Group();
+    const lean = !K.fine;
+    if (lean) { round(K, g, "shovel.shaft", -0.232, 0.700, 0.0165, 0.0180, 5, "hickory"); round(K, g, "shovel.socket", 0.600, 0.770, 0.0205, 0.0205, 5, "forged"); K.bar(g, "shovel.tee", [[-0.235, -0.058, 0.0145, 0.0145], [-0.235, 0.058, 0.0145, 0.0145]], 4, K.fin("hickory"), { rz: Math.PI / 2 }); }
+    else {
     K.lathe(g, "shovel.shaft", [[0.0150, -0.232], [0.0160, -0.100], [0.0168, 0.300], [0.0176, 0.640], [0.0170, 0.700]], K.seg(14), K.fin("hickory"), 0, 0, 0);
     K.lathe(g, "shovel.tee", [[0, -0.058], [0.0130, -0.058], [0.0152, -0.052], [0.0140, -0.020], [0.0146, 0], [0.0140, 0.020], [0.0152, 0.052], [0.0130, 0.058], [0, 0.058]], K.seg(12), K.fin("hickory"), 0, 0, 0.235, { axis: "y", rz: Math.PI / 2 });
     K.lathe(g, "shovel.ferrule", [[0.0164, -0.206], [0.0182, -0.204], [0.0190, -0.222]].reverse(), K.seg(12), K.fin("forged"), 0, 0, 0);
     K.lathe(g, "shovel.socket", [[0.0186, 0.600], [0.0200, 0.603], [0.0206, 0.720], [0.0190, 0.770]], K.seg(14), K.fin("forged"), 0, 0, 0);
+    }
     // the blade: a round-point plate, dished across and rising at the tip, the socket's crease running down it
-    const blade = CBZ.gunKit.sheet(T, "shovel.blade", 9, 8, function (u, w) {
+    const blade = CBZ.gunKit.sheet(T, "shovel.blade", lean ? 5 : 9, lean ? 3 : 8, function (u, w) {
       const f = lerp(0.745, 1.030, u), half = 0.0930 * (u < 0.10 ? lerp(0.90, 1, u / 0.10) : u < 0.52 ? 1 : Math.sqrt(Math.max(0, 1 - Math.pow((u - 0.52) / 0.485, 2)))), s = w * 2 - 1;
       return [s * half, 0.0020 + 0.0200 * s * s * (1 - u * 0.75) + 0.0400 * u * u - 0.0105 * Math.max(0, 1 - Math.abs(s) * 4.2) * Math.max(0, 1 - u * 1.5), -f];
     }, 0.0036);
     const m = ctx.box ? ctx.box(g, 1, 1, 1, K.fin("forged"), 0, 0, 0) : new T.Mesh(blade, K.fin("forged")); if (m) { m.geometry = blade; if (!m.parent) g.add(m); }
     // the treads a boot goes on, rolled over at the shoulders
-    for (const s of [-1, 1]) K.bar(g, "shovel.tread", [[0.742, 0.0150, 0.0300, 0.0045], [0.750, 0.0150, 0.0300, 0.0045]], 8, K.fin("edge"), { x: s * 0.052, y: 0.002 });
+    if (!lean) for (const s of [-1, 1]) K.bar(g, "shovel.tread", [[0.742, 0.0150, 0.0300, 0.0045], [0.750, 0.0150, 0.0300, 0.0045]], 8, K.fin("edge"), { x: s * 0.052, y: 0.002 });
     return finishMelee(ctx, K, g, [-1.030, 0.040], 0.08);
   };
 
@@ -329,5 +333,58 @@
     K.lathe(g, "baton.collar", [[0.0178, 0.020], [0.0212, 0.023], [0.0212, 0.057], [0.0178, 0.060]], n, K.fin("rubber"), 0, 0, 0);
     K.lathe(g, "baton.handle", [[0, -0.130], [0.0150, -0.130], [0.0184, -0.125], [0.0184, -0.117], [0.0148, -0.110], [0.0140, -0.070], [0.0150, -0.036], [0.0170, -0.010]], K.seg(14), K.fin("polymer"), 0, 0, -0.040, { axis: "y" });
     return finishMelee(ctx, K, g, [-0.47], 0.05);
+  };
+
+  /* A PHONE'S: the same things, same length, same grip and point, in a few
+     dozen triangles each: [point, grip z, draw]. */
+  const round = function (K, g, key, f0, f1, r0, r1, sides, fin, y) { K.bar(g, key, [[f0, y || 0, r0, r0], [f1, y || 0, r1, r1]], sides, K.fin(fin)); };
+  const PLAIN = {
+    bat: [[-0.70], 0.08, function (K, g) {
+      K.lathe(g, "bat.wood", [[0, -0.2225], [0.0272, -0.217], [0.0276, -0.208], [0.0142, -0.176], [0.0140, 0.080], [0.0215, 0.320], [0.0358, 0.580], [0.0338, 0.684], [0, 0.700]], 10, K.fin("ash"), 0, 0, 0);
+      K.lathe(g, "bat.tape", [[0.0163, -0.182], [0.0163, 0.080]], 10, K.fin("tape"), 0, 0, 0);
+    }],
+    knife: [[-0.2875], 0.06, function (K, g) {
+      K.blade(g, "knife", [[0.010, 0.0175, -0.0120, -0.0225, 0.0036], [0.196, 0.0175, -0.0110, -0.0226, 0.0036], [0.2875, -0.0030, -0.0032, -0.0034, 0.0002]], K.fin("forged"), K.fin("honed"));
+      K.prof(g, "knife.guard", [[0.006, -0.034], [0.020, -0.034], [0.020, 0.034], [0.006, 0.034]], 0.026, K.fin("parker"), { bevel: 0 });
+      K.bar(g, "knife.handle", [[0.008, 0, 0.0170, 0.0220], [-0.130, 0, 0.0170, 0.0220]], 4, K.fin("leather"));
+    }],
+    machete: [[-0.552, 0.004], 0.07, function (K, g) {
+      K.blade(g, "machete", [[0.000, 0.0165, -0.0150, -0.0200, 0.0032], [0.440, 0.0224, -0.0385, -0.0495, 0.0028], [0.530, 0.0168, -0.0235, -0.0330, 0.0023], [0.552, 0.0040, 0.0010, -0.0020, 0.0010]], K.fin("forged"), K.fin("honed"));
+      K.prof(g, "machete.grip", [[0.016, 0.0165], [-0.146, 0.0165], [-0.150, -0.0310], [-0.118, -0.0200], [0.016, -0.0190]], 0.0270, K.fin("hickory"), { bevel: 0 });
+    }],
+    katana: [[-0.934, 0.0525], 0.09, function (K, g) {
+      const mid = function (f) { const t = sat((f - 0.02) / 0.914); return 0.002 + 0.040 * t * t * (0.55 + 0.45 * t); }, secs = [];
+      for (let i = 0; i < 6; i++) { const f = 0.020 + 0.176 * i, m = mid(f), h = lerp(0.0150, 0.0110, i / 5); secs.push([f, m + h, m - h * 0.32, m - h, 0.0034, 0.0030]); }
+      secs.push([0.934, mid(0.934) + 0.0105, mid(0.934) + 0.0103, mid(0.934) + 0.0101, 0.0002]);
+      K.blade(g, "katana", secs, K.fin("edge"), K.fin("honed"));
+      K.prof(g, "katana.tsuba", K.arc(0, 0, 0.0435, 0, Math.PI * 2, 8).slice(0, -1), 0.0100, K.fin("iron"), { axis: "z", bevel: 0, z: -0.022 });
+      K.bar(g, "katana.tsuka", [[0.014, 0, 0.0150, 0.0195], [-0.271, 0, 0.0150, 0.0195]], 6, K.fin("cord"));
+    }],
+    sword: [[-0.88], 0.08, function (K, g) {
+      for (const s of [1, -1]) K.blade(g, "sword" + s, [[0.012, 0, 0.0062 * s, 0.0225 * s, 0.0028, 0.0047], [0.760, 0, 0.0030 * s, 0.0140 * s, 0.0046, 0.0047], [0.880, 0, 0.0002 * s, 0.0003 * s, 0.0002, 0.0002]], K.fin("edge"), K.fin("honed"));
+      K.prof(g, "sword.guard", [[0.002, 0], [0.018, -0.090], [0.034, -0.086], [0.027, 0], [0.034, 0.086], [0.018, 0.090]], 0.0230, K.fin("brass"), { bevel: 0 });
+      K.bar(g, "sword.grip", [[0.004, 0, 0.0145, 0.0185], [-0.190, 0, 0.0130, 0.0165]], 6, K.fin("leather"));
+      K.prof(g, "sword.pommel", K.arc(-0.207, 0, 0.0270, 0, Math.PI * 2, 8).slice(0, -1), 0.0240, K.fin("brass"), { bevel: 0 });
+    }],
+    hatchet: [[-0.37], 0.06, function (K, g) {
+      const bit = function (v) { v.x *= lerp(0.06, 1, sat((v.y + 0.112) / 0.144)); };
+      K.prof(g, "hatchet.haft", [[0.350, 0.0165], [-0.106, 0.0120], [-0.106, -0.0290], [0.350, -0.0200]], 0.0250, K.fin("hickory"), { bevel: 0 });
+      K.prof(g, "hatchet.head", [[0.264, 0.0320], [0.340, 0.0320], [0.360, -0.0880], [0.244, -0.0880]], 0.0400, K.fin("forged"), { bevel: 0, warp: bit });
+      K.prof(g, "hatchet.edge", [[0.244, -0.0880], [0.360, -0.0880], [0.370, -0.1120], [0.234, -0.1120]], 0.0400, K.fin("honed"), { bevel: 0, warp: bit });
+    }],
+    pickaxe: [[-0.69], 0.08, function (K, g) {
+      K.bar(g, "pick.haft", [[-0.160, 0, 0.0170, 0.0250], [0.680, 0, 0.0200, 0.0290]], 4, K.fin("hickory"));
+      K.bar(g, "pick.head", [[0.586, -0.272, 0.0030, 0.0030], [0.626, -0.140, 0.0150, 0.0190], [0.640, 0, 0.0300, 0.0360], [0.626, 0.140, 0.0180, 0.0170], [0.586, 0.272, 0.0320, 0.0020]], 4, K.fin("forged"));
+    }],
+    crowbar: [[-0.4790, -0.046], 0.04, function (K, g) {
+      K.bar(g, "crowbar.bar", [[-0.157, 0.0160, 0.0190, 0.0014], [-0.100, 0.0010, 0.0140, 0.0140], [0.433, 0, 0.0140, 0.0140], [0.479, -0.046, 0.0140, 0.0140], [0.432, -0.0960, 0.0190, 0.0030]], 4, K.fin("paintRed"));
+    }],
+    baton: [[-0.47], 0.05, function (K, g) {
+      round(K, g, "baton.shaft", -0.110, 0.470, 0.0180, 0.0176, 6, "polymer");
+      K.bar(g, "baton.handle", [[0.040, -0.010, 0.0170, 0.0170], [0.040, -0.104, 0.0145, 0.0145], [0.040, -0.114, 0.0190, 0.0190], [0.040, -0.130, 0.0180, 0.0180]], 6, K.fin("polymer"));
+    }],
+  };
+  if (CBZ.isMobileDevice) for (const id in PLAIN) CBZ.weaponAppearance[id] = function (ctx) {
+    const K = kitFor(ctx), g = new ctx.THREE.Group(), P = PLAIN[id]; P[2](K, g); return finishMelee(ctx, K, g, P[0], P[1]);
   };
 })();

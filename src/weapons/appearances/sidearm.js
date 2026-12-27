@@ -745,6 +745,11 @@
       rail: railOutline,
       ribs: ribbedRing,
       trigger: triggerBlade,
+      // the whole trigger; a phone's is one plain bent plate
+      pull: function (parent, key, f, y, top, width, material, bevel, plus) {
+        return FINE ? prof(ctx, parent, key, triggerBlade(f, y, top), width, material, { bevel: bevel, plus: plus })
+          : prof(ctx, parent, key, [[f - 0.009, top], [f - 0.001, top], [f + 0.007, y - 0.022], [f - 0.005, y - 0.014]], width, material, { bevel: 0 });
+      },
       gripCentre: gripCentre,
       strips: strips,
       panel: panelOf,
@@ -811,7 +816,7 @@
       holes: [[[0.214, -0.038], [0.222, -0.088], [0.120, -0.088], [0.104, -0.040]]] });
     box(g, 0.050, 0.006, 0.110, mat.black, 0, -0.034, -0.320);          // rail slot shadow
     // trigger blade with its safety tongue
-    K.prof(g, "g17.trigger", K.trigger(0.130, -0.064, -0.034), 0.014, mat.black, { bevel: 0.0014, plus: K.fine ? [[K.trigger(0.1322, -0.064, -0.046), 0.005]] : null });
+    K.pull(g, "g17.trigger", 0.130, -0.064, -0.034, 0.014, mat.black, 0.0014, [[K.trigger(0.1322, -0.064, -0.046), 0.005]]);
 
     // GRIP: 22-degree rake, finger grooves on the front strap, beavertail
     const R = 22 * Math.PI / 180, dx = -Math.sin(R), dy = -Math.cos(R), nx = Math.cos(R), ny = -Math.sin(R);
