@@ -2009,7 +2009,7 @@
     const cut = top & 3; return g * (cut === 2 ? 1 - sm01((u - horseshoe(a) + 0.02) / 0.10) : cut === 3 ? lerpN(0.22, 1, sm01((u - 0.22) / 0.22)) : 1) * (top & 4 ? 0.30 : cut === 1 ? 0.75 : 1);
   };
   // the colour the roots have through the skin: 0 black and grey, 1 brown, 2 red, 3 fair
-  const rootTone = (hex) => { const r = (hex >> 16 & 255) / 255, g = (hex >> 8 & 255) / 255, b = (hex & 255) / 255, l = lumOf(hex); return r - Math.min(g, b) < 0.2 * r || l < 0.12 ? 0 : l < 0.30 ? 1 : g - b < 0.48 * (r - b) ? 2 : 3; };
+  const rootTone = (hex) => { const r = (hex >> 16 & 255) / 255, g = (hex >> 8 & 255) / 255, b = (hex & 255) / 255, l = lumOf(hex); return r - Math.min(g, b) < 0.2 * r || l < 0.12 ? 0 : l < 0.34 ? 1 : g - b < 0.40 * (r - b) ? 2 : 3; };
   // (0 all of it, 1 gone back, 2 a horseshoe, 3 clipped to nothing at the sides; 4 more: fair hair, which hardly shows)
   const scalpTop = (styleId, hex) => (styleId === "balding" ? 2 : styleId === "receding" ? 1 : styleId === "fade" ? 3 : 0) + (lumOf(hex) > 0.42 ? 4 : 0) + 8 * rootTone(hex);
   /* WHERE A MAN'S FACE GROWS HAIR, by the angle round from the front about a line through the middle of the head
@@ -3430,7 +3430,7 @@
      length off and counter-rotating it opens a crack r*theta wide at the cut
      (~19 cm at 45 degrees for a curtain 0.35 behind the neck axis).
 
-     So the near hair carries SIX MORPH TARGETS (relative position deltas):
+     So the near hair carries EIGHT MORPH TARGETS (relative position deltas), six for this and two for the sway:
      the lower-back hair counter-rotated about the neck's own yaw axis by
      +-HAIR_FOLLOW.max/2 and +-max, and about its pitch axis for the head
      tipped BACK by pitch/2 and pitch (tipped forward the length lifts off the
@@ -3447,7 +3447,7 @@
      REMOVED: the rig nods about the BODY's x axis after the yaw (Euler XYZ),
      so a nod target built in the head frame swings a turned head's curtains
      sideways into the shoulder (the audit measured it worse, not better).
-     Cost: six numbers per long-haired rig per frame, zero geometry work.
+     Cost: eight numbers per long-haired rig per frame, zero geometry work.
      Only styles whose hair comes down to the shoulders get targets (long,
      locs, braids, pony, pigtail...: measured by hairFollowMorph, not
      listed), the FAR tier never does, and pedinstance.js refuses a morph
@@ -3506,10 +3506,10 @@
   function hairFollowMorph(g, k, yoke) {
     const pos = g.attributes.position, n = pos.count;
     const W = new Float32Array(n), yT = yoke ? yoke.top : hairYokeTop(k * 0.60);
-    let hangs = false;
+    let hangs = false, top = -9;
     for (let i = 0; i < n; i++) {
       const x = pos.getX(i) / k, y = pos.getY(i) / k, z = pos.getZ(i) / k;
-      W[i] = hairFollowW(x, y, z, k * 0.60, yoke);
+      W[i] = hairFollowW(x, y, z, k * 0.60, yoke); if (W[i] > 0.5 && y > top) top = y;
       if (!hangs && W[i] > 0.5 && y < yT + 0.03 && hairHeadDist(x, y, z) > 0.035) hangs = true;
     }
     if (!hangs) return;
@@ -3535,9 +3535,48 @@
       }
       tp.push(new THREE.BufferAttribute(dp, 3));
     }
+    // off the body by SWAY.lift, turning on the place where it leaves the head: every other lock of it, and the ones between
+    for (const h of [1, -1]) {
+      const dp = new Float32Array(n * 3), sl = Math.sin(SWAY.lift), cl = 1 - Math.cos(SWAY.lift);
+      for (let i = 0; i < n; i++) {
+        const w = W[i]; if (!w) continue;
+        const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), r = Math.hypot(x, z) || 1, a = Math.atan2(x, z), d = Math.max(0, top * k - y);
+        const m = w * d * sm01(d / (0.10 * k)) * (0.5 + 0.5 * h * Math.sin(a * 5 + 2.2 * Math.sin(a * 2 + 1)));
+        dp[i * 3] = x / r * sl * m; dp[i * 3 + 1] = cl * m; dp[i * 3 + 2] = z / r * sl * m;
+      }
+      tp.push(new THREE.BufferAttribute(dp, 3));
+    }
     g.morphAttributes.position = tp;
     g.morphTargetsRelative = true;
     g.userData.hairFollow = true;
+  }
+  /* AND IT SWAYS. The length that hangs is two weights on strings behind the neck, moved on by the game's own clock when the
+     mesh is drawn (CBZ.now): where he goes they come after, so it lifts off the back when he runs, drops or stands in the
+     wind, and swings round after a turn. w2 how stiff, c how soon it is quiet, air what the wind has on it (all per kg);
+     back, low, reach in metres: where the weights hang when nothing moves, and how far under the head that is. */
+  const SWAY = { w2: [84, 52], c: [5.0, 4.0], air: 0.13, back: 0.20, low: 0.15, reach: 0.22, lift: 0.55, most: 1.7, turn: 0.24 };
+  // out: [the clock, 1-3 the place behind the neck, 4-15 the weights, where and how fast, 16 17 the lifts, 18 the turn]
+  function hairSway(mesh, neck) {
+    const now = CBZ.now || 0, s = mesh._sway || (mesh._sway = new Float64Array(19).fill(-1e9)), dt = (now - s[0]) / 1000; if (dt === 0) return s;
+    const b = (neck.parent || neck).matrixWorld.elements, e = neck.matrixWorld.elements, kx = 1 / (Math.hypot(b[0], b[1], b[2]) || 1), ky = 1 / (Math.hypot(b[4], b[5], b[6]) || 1), kz = 1 / (Math.hypot(b[8], b[9], b[10]) || 1), S = SWAY;
+    const px = e[12] - b[8] * kz * S.back - b[4] * ky * S.low, py = e[13] - b[9] * kz * S.back - b[5] * ky * S.low, pz = e[14] - b[10] * kz * S.back - b[6] * ky * S.low;
+    const ox = s[1], oy = s[2], oz = s[3]; s[0] = now; s[1] = px; s[2] = py; s[3] = pz;
+    // (first seen, seen again, or put somewhere else: it hangs still)
+    if (!(dt > 0 && dt < 0.25) || Math.abs(px - ox) + Math.abs(py - oy) + Math.abs(pz - oz) > 0.3 + 60 * dt) { for (let k = 0; k < 2; k++) { const i = 4 + k * 6; s[i] = px; s[i + 1] = py; s[i + 2] = pz; s[i + 3] = s[i + 4] = s[i + 5] = 0; } s[16] = s[17] = s[18] = 0; return s; }
+    const N = Math.ceil(dt / 0.034), h = dt / N, vx = (px - ox) / dt, vy = (py - oy) / dt, vz = (pz - oz) / dt, fast = Math.hypot(vx, vz), foot = 1 - sm01((fast - 9) / 5);      // (faster than a man runs he is in or on something)
+    const wind = CBZ.weatherWind ? CBZ.weatherWind() : null, wk = wind ? wind.speed / (Math.hypot(wind.x, wind.z) || 1) : 0, t = now / 1000 + mesh.id;
+    let side = 0;
+    for (let k = 0; k < 2; k++) {
+      const i = 4 + k * 6, gust = 0.7 + 0.3 * Math.sin(t * (4.3 + 1.9 * k)) + 0.25 * Math.sin(t * (9.1 + 2.7 * k) + k), ax = (wind ? wind.x * wk * gust : 0) - vx * foot, ay = -vy, az = (wind ? wind.z * wk * gust : 0) - vz * foot, A = S.air * Math.min(20, Math.hypot(ax, ay, az));
+      for (let q = 1; q <= N; q++) {
+        const f = q / N; s[i + 3] += (S.w2[k] * (ox + (px - ox) * f - s[i]) + S.c[k] * (vx - s[i + 3]) + A * ax) * h; s[i + 4] += (S.w2[k] * (oy + (py - oy) * f - s[i + 1]) + S.c[k] * (vy - s[i + 4]) + A * ay) * h; s[i + 5] += (S.w2[k] * (oz + (pz - oz) * f - s[i + 2]) + S.c[k] * (vz - s[i + 5]) + A * az) * h;
+        s[i] += s[i + 3] * h; s[i + 1] += s[i + 4] * h; s[i + 2] += s[i + 5] * h;
+      }
+      const dx = s[i] - px, dy = s[i + 1] - py, dz = s[i + 2] - pz, back = -(dx * b[8] + dy * b[9] + dz * b[10]) * kz, up = (dx * b[4] + dy * b[5] + dz * b[6]) * ky;
+      side += (dx * b[0] + dy * b[1] + dz * b[2]) * kx;
+      s[16 + k] = foot * Math.min(S.most, Math.max(0, Math.max(0, back) + 1.1 * up) / (S.reach * S.lift));
+    }
+    s[18] = foot * Math.max(-S.turn, Math.min(S.turn, side / 2 / S.reach)); return s;
   }
   // piecewise-linear pair of influences for |v| / max through the half and full targets
   function hairPair(v, max, out, i0) {
@@ -3827,12 +3866,13 @@
   // per hair mesh, right before it draws (and callable by tools): neck pose -> influences
   function hairFollowSync(mesh) {
     const inf = mesh.morphTargetInfluences;
-    if (!inf || inf.length < 6) return;
-    const g = mesh.geometry, on = g && g.morphAttributes && g.morphAttributes.position && g.morphAttributes.position.length >= 6;
+    if (!inf || inf.length < 8) return;
+    const g = mesh.geometry, on = g && g.morphAttributes && g.morphAttributes.position && g.morphAttributes.position.length >= 8;
     const neck = mesh.parent;
     if (!on || !neck) { for (let i = 0; i < inf.length; i++) inf[i] = 0; return; }
     const L = NECK_LIMITS;
-    hairFollowInfluences(clampNeckValue(neck.rotation.y, -L.yaw, L.yaw), clampNeckValue(neck.rotation.x, -L.ext, L.flex), inf);
+    const w = hairSway(mesh, neck);
+    hairFollowInfluences(clampNeckValue(neck.rotation.y, -L.yaw, L.yaw) + w[18], clampNeckValue(neck.rotation.x, -L.ext, L.flex), inf); inf[6] = w[16]; inf[7] = w[17];
     // a painter that swapped the material in (crowd.js paint, heritage) must
     // still read the targets; the flag is harmless on any mesh without them
     const m = mesh.material;
