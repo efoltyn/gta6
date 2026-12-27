@@ -218,7 +218,7 @@
       const keys = [];
       for (let i = 0; i < M.DOOR_KEYS.length; i++) if (inv[M.DOOR_KEYS[i]] > 0) keys.push(M.DOOR_KEYS[i]);
       // an officer carries the staff card from the first frame
-      return { hasKeycard: !!(G.hasKey || inv["Keycard"] > 0 || (G.role === "cop" && !G.copKeysPulled)), cards: [], keys: keys };
+      return { hasKeycard: !!(G.hasKey || inv["Keycard"] > 0 || (G.role === "cop" && (CBZ.prisonStaffKey ? CBZ.prisonStaffKey() : !G.copKeysPulled))), cards: [], keys: keys };
     }
     if (city()) {
       // a city key is an ordinary item in g.cityInv (city/keys.js); the bar

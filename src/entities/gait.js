@@ -1068,6 +1068,41 @@
     }
   }
 
+  // The cheap stride and a blend between two strides have no planted
+  // ankle. Measure the lowest edge of the rotated soles in model space.
+  // Only the vertical row of each rotation is needed, even on a turn.
+  // No ground queries or world-matrix walks for a distant crowd.
+  let soleQ;
+  function soleY(leg, g) {
+    const low = leg.userData.low, foot = leg.userData.foot;
+    if (!low || !foot) return Infinity;
+    const q = soleQ || (soleQ = new W.THREE.Quaternion());
+    q.copy(leg.quaternion);
+    let y = leg.position.y - g.T * (1 - 2 * (q.x*q.x + q.z*q.z));
+    q.multiply(low.quaternion);
+    y -= g.S * (1 - 2 * (q.x*q.x + q.z*q.z));
+    q.multiply(foot.quaternion);
+    const x = 2 * (q.x*q.y + q.w*q.z), z = 2 * (q.y*q.z - q.w*q.x);
+    return y - g.ha * (1 - 2 * (q.x*q.x + q.z*q.z))
+      - Math.abs(x) * g.W * 0.46 + z * (z > 0 ? -0.29 : 0.68) * g.D;
+  }
+  function strideFloor(ch, borrowed) {
+    const G = ch._gv;
+    if (!G || !ch._gOn || ch._ab !== "locomotion" || ch.kickT > 0 || ch._sKeepLegs || ch._mountK > 0 ||
+        ch.fall?.on || ch.legGone || ch._mStep?.on || ch.footStep?.on) return;
+    if (!borrowed && (!(ch._abSpd > 0.2) || G.carried || G.stair || Math.abs(G.grad) > 0.04 ||
+        (G.w >= 0.999 && !ch._ease && ch._abSpd < 2.2))) return;
+    const g = geo(ch);
+    if (!g) return;
+    const L = ch.parts.ll, R = ch.parts.rl;
+    const lift = -Math.min(soleY(L, g), soleY(R, g)) - ch.model.position.y / g.s;
+    if (!(lift > 0.002)) return;
+    // Move the pelvis with both hips. Pre/reset remove this frame's lift
+    // before the next step, so it can never change the physical root.
+    ch.body.position.y += lift; L.position.y += lift; R.position.y += lift;
+    G.shy += lift;
+  }
+
   // (made once, not for every body in every step: each closure here cost a box for all it looks at)
   const FLEX = [-0.35, 0.7];
   function dutyOf(M, i, hurtI, lsev) { return hurtI < 0 ? M.duty : i === hurtI ? M.duty * (1 - 0.30 * lsev) : Math.min(0.86, M.duty * (1 + 0.14 * lsev)); }
@@ -1105,7 +1140,7 @@
          foot's centimetres are under a pixel, so a far body walks the cheap
          sine legs at the same cadence (blended, with hysteresis: no pop). */
       const cam = CBZ.camera && CBZ.camera.position;
-      if (G.tread) {
+      if (G.tread || spare[0]?.ch === ch) {  // the stride library always needs the full solve
         G.far = false;
       } else if (cam && want > 0) {
         const dx = grp.position.x - cam.x, dz = grp.position.z - cam.z, d2 = dx * dx + dz * dz;
@@ -1120,7 +1155,7 @@
     if (want === 0 && G.w < 0.02) G.w = 0;
     const W0 = G.w;
     if (W0 <= 0) {
-      G.init = false; G.ry = null; ch._gFootW = 0; ch._gFeetNow = false;
+      G.init = false; G.ry = null; G.drop = 0; ch._gFootW = 0; ch._gFeetNow = false;
       for (const k of LEGS) {
         const leg = ch.parts[k];
         if (leg && leg.rotation.order !== "XYZ") { leg.rotation.y = 0; leg.rotation.order = "XYZ"; }
@@ -1466,7 +1501,12 @@
       }
       if (dn > 0) need = Math.max(need, dn);
     }
-    need = Math.min(need, g.hipY * 0.45);
+    // A level runner loses contact when a late step is out of reach.
+    // Do not squat to keep up with an old footprint after a skipped tick.
+    // Preserve the larger reach for a descent onto a lower tread.
+    const levelRun = moving && M.wRun > 0.5 && !G.stair && Math.abs(G.grad) < 0.04 &&
+      Math.abs(G.feet[0].y - grp.position.y) < 0.04 && Math.abs(G.feet[1].y - grp.position.y) < 0.04;
+    need = Math.min(need, g.hipY * (levelRun ? 0.09 : 0.45));
     // (he is let down, never dropped: 0.8 m/s, as a man going down on a bent knee)
     if (need > G.drop) G.drop = dt > 0 ? Math.min(need, G.drop + 0.8 * dt / g.s) : need; else G.drop = damp(G.drop, need, 16, dt);
     const dropW = G.drop * W0;
@@ -1682,6 +1722,7 @@
       ok: false, on: false, run: 0, from: null, left: 0, sp: -1, T: null });
   }
   function unchanged(ch, W) {
+    if (ch.crouch || ch._cb > 0.01) return false;             // stable crouches also pass the flag-change test below
     if (ch.limp || ch.stoop) return false;                   // (a man bent by years outside, or lame: his walk is not lent and he borrows none)
     if (ch._ease) return false;                              // (being blended out of something: his own until that is over)
     for (let i = 0; i < PLAIN.length; i++) if (ch[PLAIN[i]] !== W.was[i]) return false;
@@ -1705,6 +1746,7 @@
         if (!ch._lodExt && ch._autoLod) ch._autoLod();
         W.left = Math.max(0, W.left - dt);
         lend(ch, W, A, B, c - Math.floor(c), W.left / TAKE_T);
+        strideFloor(ch, true);
         if (ch._skirtMesh && CBZ.skirtFollow) CBZ.skirtFollow(ch, dt);
         if (ch._wornKit && CBZ.wornKit && CBZ.wornKit.follow) CBZ.wornKit.follow(ch, dt);
         return true;
@@ -1721,7 +1763,7 @@
     if (!W.ok || !T || !unchanged(ch, W)) { W.ok = W.ok && unchanged(ch, W); W.run = 0; return false; }
     // worth keeping: a settled stride, straight ahead, on the level
     const G = ch._gv;
-    if (!G || !G.moving || G.lat > 0.12 || G.back > 0.12 || Math.abs(G.yawRate) > 0.6 || Math.abs(G.grad || 0) > 0.04 || (ch.group && Math.abs(ch.group.rotation.x) > 0.02)) { W.run = 0; return false; }
+    if (!G || G.far || G.w < 0.999 || !G.moving || G.lat > 0.12 || G.back > 0.12 || Math.abs(G.yawRate) > 0.6 || Math.abs(G.grad || 0) > 0.04 || (ch.group && Math.abs(ch.group.rotation.x) > 0.02)) { W.run = 0; return false; }
     if (++W.run > SETTLED) {                                 // (a man getting into his stride is not walking it yet)
       const c = frac((ch.phase || 0) / TAU) * PH, i = Math.round(c) % PH;
       if (!T.at[i] && Math.abs(c - Math.round(c)) < 0.17) T.at[i] = keep(ch, W, G);
@@ -1799,7 +1841,7 @@
   CBZ.gait = {
     shareKey, practise, practiseStep,
     share, sharePlain: PLAIN, shareBusy: BUSY, shareWalks: WALKS,
-    mix, pre, phaseDelta, body, post, settlePose, footPitch, contacts, reset, geo, legIK, ankleFrom,
+    mix, pre, phaseDelta, body, post, settlePose, strideFloor, footPitch, contacts, reset, geo, legIK, ankleFrom,
     LEG_LIMITS, legInRange, TD, SIDE,
   };
 })();

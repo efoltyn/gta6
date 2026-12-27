@@ -833,6 +833,18 @@
     g.group.rotation.y = m.yaw;
     if (g.group.visible) animChar(g.char, Math.min(m.gs, m.speed + 0.4), dt);
   }
+  /* THE LAST PACE, side-stepped: straight to a mark with no route, his front
+     kept on (fx, fz). A man working along a bed or closing up a rank does not
+     turn and walk a metre and turn back. */
+  function sidle(g, tx, tz, sp, fx, fz, dt) {
+    const M = CBZ.moves, m = M.motor(g), O = GMV, p = g.group.position;
+    O.speed = sp; O.stop = 0.05; O.leg = false; O.face = Math.atan2(fx - p.x, fz - p.z); O.strafe = true;
+    O.accel = 0; O.turnRate = 0; O.nbrs = null; O.nbrN = 0; O.lod = 1;
+    M.step(m, p, g.group.rotation.y, tx, tz, O, dt);
+    g.group.rotation.y = m.yaw; O.face = null; O.strafe = false;
+    if (g.group.visible) animChar(g.char, Math.min(m.gs, m.speed + 0.4), dt);
+    return Math.hypot(tx - p.x, tz - p.z);
+  }
   // another system owns the body (a corpse, a bunk, an escort): forget motion
   function still(g) { CBZ.moves.reset(CBZ.moves.motor(g), g.group.position); }
   /* Turn the body toward a point at a man's rate. `k` was the old lerp
@@ -1387,6 +1399,10 @@
       return true;
     }
 
+    // ---- AN ERRAND OF THE OFFICER YOU ARE PLAYING (systems/prisonshift.js):
+    // standing roll call, sweeping the yard, coming when you call.
+    if (g._shift && CBZ.prisonShift && CBZ.prisonShift.guardStep(g, dt)) { noteState(g, "duty"); updateFlashlight(g, dt); return true; }
+
     // ---- A SCHEDULE JOB (systems/prisonschedule.js): walking the count, or
     // sending a man where the timetable wants him. That file walks his legs;
     // he still sees (perceive above) and a hunt above still comes first.
@@ -1396,6 +1412,8 @@
       if (own) { noteState(g, "duty"); updateFlashlight(g, dt); return true; }
       g._duty = null;
     }
+    // a job another file gave him (systems/officers.js: a cell search, the squad, his relief)
+    if (g._job && CBZ.officers && CBZ.officers.jobStep(g, dt)) { noteState(g, "duty"); updateFlashlight(g, dt); return true; }
 
     // ---- YARD LAW (systems/brain_prison.js): he saw two inmates at it and is
     // running the ladder on the one who started it — break it up, on the
@@ -1497,6 +1515,8 @@
     }
 
     // ---- PATROL / RETURN -----------------------------------------------------
+    // (what he does at the end of a leg: systems/officers.js)
+    if (CBZ.officers && CBZ.officers.postStep(g, dt)) { noteState(g, "patrol"); updateFlashlight(g, dt); return true; }
     const wps = g.waypoints;
     if (!wps || !wps.length) { noteState(g, "patrol"); stand(g, dt); updateFlashlight(g, dt); return true; }
     if (g.wi >= wps.length || g.wi < 0) g.wi = 0;
@@ -1734,6 +1754,7 @@
   CBZ.guardFaceTo = function (g, x, z, k, dt) { faceTo(g, x, z, k, dt); };
   CBZ.guardIdle = function (g, dt) { animChar(g.char, 0, dt); };
   CBZ.guardStand = stand;
+  CBZ.guardSidle = sidle;
   CBZ.guardLookAt = lookAtPoint;
   CBZ.spawnGuard = makeGuard;   // systems/reinforcements.js spawns extra patrols
 

@@ -2649,6 +2649,8 @@
         // would be a second paint layer on the same corner — the same rule as
         // the kit-vs-kit skip above, and the lamp walk's `litByTown` skip.
         if ((J.a && J.a.metro) || (J.b && J.b.metro)) continue;
+        // (a corner of highway decks draws itself: road_joins.js)
+        if (CBZ.roadJoins && CBZ.roadJoins.drawn(J.x, J.z)) continue;
         list.push(J);
       }
       if (!list.length) return list;

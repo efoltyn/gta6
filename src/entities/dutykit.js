@@ -72,7 +72,7 @@
     },
     corrections: {
       belt: 0x111316, beltH: 0.057, buckle: SILVER, badge: { shape: "shield", metal: GOLD, enamel: 0x2a3b2c },
-      gun: "taser", gunAt: -124, keys: -150, torch: 120, radio: 136, cuffs: 160, keepers: [180, -168, -138], straps: 1, mic: 1,
+      gun: "taser", gunAt: -124, keys: -150, torch: 120, radio: 136, cuffs: 160, spray: -58, keepers: [180, -168, -138], straps: 1, mic: 1,
     },
     sheriff: {
       belt: 0x3a2617, beltH: 0.057, buckle: GOLD, badge: { shape: "star", metal: GOLD },
@@ -432,6 +432,13 @@
         box(B, F, 0, top + 0.01 * m - 0.044 * m, 0.018 * m, CASE.w * m, CASE.h * m, CASE.d * m, 0x131518);
         box(B, F, 0, top + 0.01 * m - 0.012 * m, 0.02 * m, CASE.w * m + 0.004 * m, 0.03 * m, CASE.d * m + 0.004 * m, 0x16181c);
         box(B, F, 0, top + 0.01 * m - 0.022 * m, 0.0415 * m, 0.011 * m, 0.011 * m, 0.003 * m, NICKEL);
+      }
+      // ---- the pepper spray in its pouch, forward of the holster (entities/officerbody.js draws the can from here)
+      if (K.spray != null) {
+        const F = hang(K.spray, 0.10 * m, 0.045 * m);
+        box(B, F, 0, top - 0.040 * m, 0.022 * m, 0.046 * m, 0.105 * m, 0.042 * m, K.belt);
+        box(B, F, 0, top + 0.004 * m, 0.023 * m, 0.048 * m, 0.022 * m, 0.045 * m, tone(K.belt, 0.10));
+        box(B, F, 0, top - 0.006 * m, 0.0460 * m, 0.010 * m, 0.010 * m, 0.002 * m, NICKEL);
       }
       // ---- a CO's key ring on the right front
       if (K.keys != null) {

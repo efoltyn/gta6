@@ -931,11 +931,15 @@
           const farCapped = !firing && d2 > PUP_SHARE_D2 && posedFar >= 16 && (performance.now() - poseT0) > 3.5;
           if (!outCulled && !behind && !koSettled && !farCapped) {
             const spd = s.s || 0;
-            if (spd > 0.05) {
+            // Give back a shared stride even on the first stopped frame,
+            // before idle animation starts skipping frames.
+            if (spd > 0.05 || P._borrowedStride) {
               P._idleDt = 0;
               P._idleX = s.x; P._idleZ = s.z; P._idleH = s.h;
-              if (d2 > PUP_SHARE_D2 && !firing && shareGait) { posedFar++; shareGait(P.ch, spd, dt, true); }
-              else if (CBZ.animChar) { if (d2 > PUP_SHARE_D2) posedFar++; CBZ.animChar(P.ch, spd, dt); }
+              const far = d2 > PUP_SHARE_D2;
+              if (far) posedFar++;
+              if (shareGait) P._borrowedStride = shareGait(P.ch, spd, dt, far && !firing);
+              else if (CBZ.animChar) CBZ.animChar(P.ch, spd, dt);
             } else {
               const hu = !!(P.ch && P.ch.handsUp);
               const moved = P._idleX === undefined ||

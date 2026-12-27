@@ -109,8 +109,17 @@
   // pins the time of day for the whole match (a deathmatch is one light, not a
   // 150-second day that turns to night halfway through a duel).
   const MAPS = {
+    // THE DOCKS is the one built for this game (modes/gungame_docks.js)
+    docks: {
+      id: "docks", label: "The Docks",
+      phase: 0.435, cliffs: "low", tight: true, zone: null,
+      ensure() { const D = CBZ.ggDocks; if (!D || !D.ensure()) return false; this.zone = D.zone; return true; },
+      root() { return CBZ.ggDocks ? CBZ.ggDocks.root() : null; },
+      floorAt(x, z) { return CBZ.ggDocks.floorAt(x, z); },
+      sea() { return -Infinity; },
+    },
     jail: {
-      id: "jail", label: "The Jail", small: "yard, courtyard, cell blocks",
+      id: "jail", label: "The Jail", cover: 15,
       phase: 0.34,
       // the inner compound: the yard (walls x = +-30, z -8..52) and the south
       // courtyard (walls x = +-44, z 52..128). Measured off CBZ.colliders.
@@ -121,8 +130,8 @@
       sea() { return -Infinity; },
     },
     island: {
-      id: "island", label: "Disaster Island", small: "downtown, towers, wrecks",
-      phase: 0.40,
+      id: "island", label: "Disaster Island", cover: 16,
+      phase: 0.40, cliffs: "both",
       zone: null,      // filled from the built arena (a circle over downtown)
       ensure() {
         // ONE island for two modes: survival's own build() keeps surv.built the
@@ -141,8 +150,8 @@
       sea(x, z) { return CBZ.survSeaHeightAt ? CBZ.survSeaHeightAt(x, z) : 0; },
     },
   };
-  function curMap() { return MAPS[g.gungameMap] || MAPS.jail; }
-  if (!g.gungameMap) g.gungameMap = "jail";
+  function curMap() { return MAPS[g.gungameMap] || MAPS.docks; }
+  if (!MAPS[g.gungameMap]) g.gungameMap = "docks";
   CBZ.gungameWorlds = function () {
     return { jail: curMap().id === "jail", island: curMap().id === "island" };
   };
@@ -213,30 +222,44 @@
     const w = Math.ceil((bb.maxX - bb.minX) / CS), h = Math.ceil((bb.maxZ - bb.minZ) / CS);
     const N = w * h;
     const blocked = new Uint8Array(N), floor = new Float32Array(N);
-    const island = map.id === "island";
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
       const k = j * w + i, x = x0 + (i + 0.5) * CS, z = z0 + (j + 0.5) * CS;
       if (!inZone(x, z, 0.6)) { blocked[k] = 1; continue; }
       const f = map.floorAt(x, z);
       floor[k] = isFinite(f) ? f : 0;
-      if (island && floor[k] < map.sea(x, z) + 0.25) blocked[k] = 1;
+      if (floor[k] < map.sea(x, z) + 0.25) blocked[k] = 1;
     }
-    if (island) {
-      // cliffs: a step of more than ~0.8 m between neighbouring cells
+    if (map.cliffs) {
+      // a step of more than ~0.8 m between neighbouring cells. On the island's
+      // slopes the cell itself goes; on built floors ("low") the one at the foot
+      // of the step goes, so a deck is walked right up to its edge and a stair
+      // one cell wide stays a stair
+      const low = map.cliffs === "low";
+      const step = function (k, n) {
+        const d = floor[k] - floor[n]; if (Math.abs(d) <= 0.8) return;
+        const at = low ? (d > 0 ? n : k) : k; if (blocked[at] !== 1) blocked[at] = 2;
+      };
       for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
         const k = j * w + i; if (blocked[k] === 1) continue;
-        if ((i + 1 < w && Math.abs(floor[k] - floor[k + 1]) > 0.8) || (j + 1 < h && Math.abs(floor[k] - floor[k + w]) > 0.8)) blocked[k] = 2;
+        if (i + 1 < w) step(k, k + 1);
+        if (j + 1 < h) step(k, k + w);
       }
     }
     const cityOn = g.mode === "city";
     const prisonOn = !CBZ.prisonRoot || CBZ.prisonRoot.visible !== false;
     const cols = [];
+    // which cells a wall takes. As a rule every one it touches; on a map drawn
+    // with real door widths ("tight") the ones whose middle a body cannot stand
+    // in, so a 1.2 m door is a way through. (0.1 of slack either side of the
+    // middle: with it no wall, however thin, slips between two middles)
+    const lo = map.tight ? (v) => Math.ceil(v / CS - 0.6) : (v) => Math.floor(v / CS);
+    const hi = map.tight ? (v) => Math.floor(v / CS - 0.4) : (v) => Math.floor(v / CS);
     for (const c of CBZ.colliders || []) {
-      if (!c || (c._city && !cityOn) || (c._prison && !prisonOn)) continue;
+      if (!c || c.ggDoor || (c._city && !cityOn) || (c._prison && !prisonOn)) continue;
       if (c.maxX < bb.minX - 2 || c.minX > bb.maxX + 2 || c.maxZ < bb.minZ - 2 || c.minZ > bb.maxZ + 2) continue;
       cols.push(c);
-      const i0 = Math.max(0, Math.floor((c.minX - BODY_R - x0) / CS)), i1 = Math.min(w - 1, Math.floor((c.maxX + BODY_R - x0) / CS));
-      const j0 = Math.max(0, Math.floor((c.minZ - BODY_R - z0) / CS)), j1 = Math.min(h - 1, Math.floor((c.maxZ + BODY_R - z0) / CS));
+      const i0 = Math.max(0, lo(c.minX - BODY_R - x0)), i1 = Math.min(w - 1, hi(c.maxX + BODY_R - x0));
+      const j0 = Math.max(0, lo(c.minZ - BODY_R - z0)), j1 = Math.min(h - 1, hi(c.maxZ + BODY_R - z0));
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
         const k = j * w + i;
         if (c.y0 != null && c.y1 != null) {
@@ -281,11 +304,22 @@
     const open = [];
     for (let k = 0; k < N; k++) if (walk[k] && clear[k] >= 2) open.push(k);
     return {
-      x0, z0, w, h, walk, clear, floor, cols, open, cells: bestN,
+      x0, z0, w, h, walk, clear, floor, cols, open, cells: bestN, tight: !!map.tight,
+      base: walk.slice(), expo: new Float32Array(N).fill(-1), look: new Float32Array(N),
       g: new Float32Array(N), from: new Int32Array(N), stamp: new Uint32Array(N), closed: new Uint32Array(N), gen: 0,
       heap: new Int32Array(N), hf: new Float32Array(N),
     };
   }
+  /* A WALL THAT COMES AND GOES (a crane's box set down across a lane): the cells
+     under it are taken out of the grid, and given back when it is lifted. */
+  gg.navBlock = function (x0, x1, z0, z1, on) {
+    const N = gg.nav; if (!N) return;
+    for (let j = Math.max(0, Math.floor((z0 - N.z0) / CS)); j <= Math.min(N.h - 1, Math.floor((z1 - N.z0) / CS)); j++)
+      for (let i = Math.max(0, Math.floor((x0 - N.x0) / CS)); i <= Math.min(N.w - 1, Math.floor((x1 - N.x0) / CS)); i++) {
+        const k = j * N.w + i; N.walk[k] = on ? 0 : N.base[k];
+      }
+    N.rev = (N.rev || 0) + 1;                             // whoever holds a path plans it again
+  };
   function cellOf(N, x, z) {
     const i = Math.floor((x - N.x0) / CS), j = Math.floor((z - N.z0) / CS);
     if (i < 0 || j < 0 || i >= N.w || j >= N.h) return -1;
@@ -316,6 +350,8 @@
     for (let s = 0; s <= steps; s++) {
       const t = s / steps, k = cellOf(N, ax + dx * t, az + dz * t);
       if (k < 0 || !N.walk[k]) return false;
+      // (beside a wall on a tight grid only the middle of the cell is known to be free)
+      if (N.tight && N.clear[k] <= 1 && Math.abs((cellX(N, k) - ax) * dz - (cellZ(N, k) - az) * dx) > 0.24 * L) return false;
     }
     return true;
   }
@@ -399,7 +435,9 @@
   // grid was built from, plus anything registered since the match began —
   // not a linear scan of a match-start snapshot per sight line.
   const _ggHit = { hit: false, c: null, t: 0, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0 };
-  const GG_RAY = { any: true, inside: true };
+  // (a man is seen, and shot, through a window)
+  const noGlass = (c) => !c.isGlass;
+  const GG_RAY = { any: true, inside: true, filter: noGlass }, GG_FAR = { inside: true, filter: noGlass };
   function segBlocked(ax, ay, az, bx, by, bz) {
     return !!CBZ.rayColliders(ax, ay, az, bx - ax, by - ay, bz - az, 1, _ggHit, GG_RAY);
   }
@@ -444,41 +482,76 @@
   }
 
   // ---- spawns -------------------------------------------------------------------
-  // A spawn is a roomy walkable cell (clearance >= 2) as far as possible from
-  // every living enemy AND out of their sight: a spawn in an enemy's view is a
-  // spawn kill. The player also never gets a bot materialising on screen.
+  /* NOBODY COMES BACK INTO A SIGHT. A spawn is a roomy cell no living enemy has
+     a line to, head or chest, however far off he stands; away from where people
+     are being shot right now; not out in the open (`expo`, how many metres of
+     clear ground look at the cell, worked out the first time a cell is asked
+     about); near enough to the fight to be in it again. `face` is the way out:
+     the longest clear run from there, the side the enemies are on if two are
+     alike, so nobody comes back with his nose to a wall. */
   const _probe = { pos: { x: 0, y: 0, z: 0 }, isPlayer: false };
+  const trouble = [];                                     // where shots and deaths were: {x, z, t}
+  function troubleAt(x, z) { trouble.push({ x, z, t: gg.match ? gg.match.t : 0 }); if (trouble.length > 24) trouble.shift(); }
+  gg.troubleAt = troubleAt;
+  const RAYS = 12;
+  function exposure(N, k) {
+    if (N.expo[k] >= 0) return N.expo[k];
+    const x = cellX(N, k), z = cellZ(N, k), y = N.floor[k] + 1.45;
+    let sum = 0, far = -1;
+    for (let i = 0; i < RAYS; i++) {
+      const a = (i / RAYS) * Math.PI * 2, dx = Math.sin(a), dz = Math.cos(a);
+      const hit = CBZ.rayColliders(x, y, z, dx * 45, 0, dz * 45, 1, _ggHit, GG_FAR), d = hit ? 45 * _ggHit.t : 45;
+      sum += d; if (d > far) { far = d; N.look[k] = a; }
+    }
+    return (N.expo[k] = sum / RAYS);
+  }
+  function seenAt(a, x, y, z) {
+    const ex = a.pos.x, ey = eyeY(a), ez = a.pos.z;
+    return !segBlocked(ex, ey, ez, x, y + 1.25, z) || !segBlocked(ex, ey, ez, x, y + 1.68, z);
+  }
+  gg.seenAt = seenAt;
   function spawnPoint(self) {
     const N = gg.nav;
     if (!N || !N.open.length) {
       const Z = curMap().zone;
-      return Z && Z.kind === "circle" ? { x: Z.cx, z: Z.cz } : { x: 0, z: 40 };
+      return Z && Z.kind === "circle" ? { x: Z.cx, z: Z.cz, face: 0 } : { x: 0, z: 40, face: 0 };
     }
+    const now = gg.match ? gg.match.t : 0;
     let best = null, bestS = -Infinity;
-    for (let n = 0; n < 28; n++) {
+    // 40 looks; if everyone of them is in somebody's sight, 80 more
+    for (let n = 0; n < 120 && (n < 40 || !best || best.seen); n++) {
       const k = N.open[(rand() * N.open.length) | 0];
-      const x = cellX(N, k), z = cellZ(N, k);
+      if (!N.walk[k]) continue;
+      const x = cellX(N, k), z = cellZ(N, k), y = N.floor[k];
       if (self !== "player" && CBZ.npcTransitionSafe && !CBZ.npcTransitionSafe(x, z, { minDistance: 12, maxDistance: 1e6 })) continue;
-      _probe.pos.x = x; _probe.pos.z = z; _probe.pos.y = N.floor[k];
-      let dmin = 1e9, seen = 0;
-      const test = (a) => {
-        const d = Math.hypot(a.pos.x - x, a.pos.z - z);
-        if (d < dmin) dmin = d;
-        if (d < 55 && sees(a, _probe)) seen++;
-      };
-      if (self !== "player" && !CBZ.player.dead) test(PLAYER_TGT);
-      for (const b of gg.bots) if (!b.dead && b !== self) test(b);
-      const score = Math.min(dmin, 60) - seen * 22 + N.clear[k] * 0.5 + rand() * 3;
-      if (score > bestS) { bestS = score; best = { x, z }; }
+      let dmin = 1e9, ex = 0, ez = 0;
+      const dist = (a) => { const d = Math.hypot(a.pos.x - x, a.pos.z - z); if (d < dmin) { dmin = d; ex = a.pos.x; ez = a.pos.z; } };
+      if (self !== "player" && !CBZ.player.dead) dist(PLAYER_TGT);
+      for (const b of gg.bots) if (!b.dead && b !== self) dist(b);
+      let score = Math.min(dmin, 34) - Math.max(0, Math.min(dmin, 90) - 48) * 0.25 - exposure(N, k) * 0.55 + rand() * 3;
+      if (dmin < 14) score -= 40;
+      for (const q of trouble) if (now - q.t < 7 && now >= q.t && Math.hypot(q.x - x, q.z - z) < 13) score -= 9;
+      if (score <= bestS && best && !best.seen) continue;   // the sight lines are the dear part: only for a place worth it
+      let seen = 0;
+      if (self !== "player" && !CBZ.player.dead && seenAt(PLAYER_TGT, x, y, z)) seen++;
+      for (const b of gg.bots) if (!b.dead && b !== self && seenAt(b, x, y, z)) seen++;
+      score -= seen * 200;
+      if (score > bestS) {
+        bestS = score;
+        const L = N.look[k], to = Math.atan2(ex - x, ez - z), run = CBZ.rayColliders(x, y + 1.45, z, Math.sin(to) * 14, 0, Math.cos(to) * 14, 1, _ggHit, GG_FAR);
+        best = { x, z, seen, face: dmin < 1e8 && !run ? to : L };
+      }
     }
-    if (!best) { const k = N.open[(rand() * N.open.length) | 0]; best = { x: cellX(N, k), z: cellZ(N, k) }; }
+    if (!best) { const k = N.open[(rand() * N.open.length) | 0]; best = { x: cellX(N, k), z: cellZ(N, k), seen: 0, face: 0 }; }
     return best;
   }
+
+  gg.spawnPoint = spawnPoint;
 
   // ---- floor handoff ---------------------------------------------------------------
   function mapFloor(x, z) { return curMap().floorAt(x, z); }
   function installFloor() {
-    CBZ.registerGroundBase("gungame", function (x, z) { return mapFloor(x, z); });
+    CBZ.registerGroundBase("gungame", mapFloor);
   }
 
   // ---- THE ZONE EDGE YOU CAN SEE ---------------------------------------------------
@@ -864,13 +937,21 @@
   }
   function nameOf(kRec) { return kRec === "player" ? "You" : (kRec ? kRec.name : ""); }
 
+  // the last man down, who did it, and what each had in his hand (for the picture of it: modes/gungame_match.js)
+  function fell(who, by) {
+    const gun = (w) => { if (!w) return null; if (w !== "player") return w.armed && w.weapon || null; const r = rungAt(gg.playerRung); return r.melee ? null : r.id; };
+    gg.lastFall = { who, by, gun: gun(who), byGun: gun(by) };
+  }
+
   // ---- deaths (bots) ------------------------------------------------------------------
   // cause "melee" = a humiliation: the victim drops a rung (gun game's knife rule).
   function botDeath(b, killer, cause, headshot) {
     if (!b || b.dead) return;
     b.dead = true; b.hp = 0; b.ko = 0; b.deaths++;
+    troubleAt(b.pos.x, b.pos.z);
     b.respawnT = Math.max(1, +CBZ.CONFIG.GUNGAME_RESPAWN_SEC || 3);
     const kRec = resolveKiller(killer);
+    fell(b, kRec);
     const melee = cause === "melee" || cause === "fists";
     const humiliate = melee;
     let label = cause || (kRec ? killerWeaponName(kRec) : "crossfire");
@@ -915,6 +996,7 @@
     if (CBZ.player.dead) return;
     CBZ.player.dead = true;
     CBZ.player.hp = 0;
+    fell("player", byBot || null);
     gg.playerDeaths++;
     gg.respawnT = Math.max(1, +CBZ.CONFIG.GUNGAME_RESPAWN_SEC || 3);
     const melee = cause === "melee" || cause === "fists";
@@ -950,8 +1032,17 @@
   }
   function respawnPlayer() {
     const p = spawnPoint("player");
-    const gy = mapFloor(p.x, p.z);
-    CBZ.player.pos.set(p.x, gy, p.z);
+    reviveAt(p.x, p.z, p.face);
+    if (CBZ.cam) { CBZ.cam.yaw = p.face + Math.PI; CBZ.cam.pitch = 0.1; }
+    if (CBZ.fps) CBZ.fps.fp = 0;
+    gg.spawnProtectT = 2.0;
+    gg.killer = null;
+    grantPlayerRung();
+    if (CBZ.fpsReady) CBZ.fpsReady();
+    emit("respawn", {});
+  }
+  function reviveAt(x, z, face) {
+    CBZ.player.pos.set(x, mapFloor(x, z), z);
     CBZ.player.vy = 0; CBZ.player.grounded = true;
     CBZ.player.hp = 100; CBZ.player.dead = false; CBZ.player.ko = 0; CBZ.player.stun = 0;
     CBZ.player._death = null;
@@ -959,18 +1050,8 @@
     if (CBZ.player._phys) { CBZ.player._phys.air = false; CBZ.player._phys.down = 0; CBZ.player._phys.kx = CBZ.player._phys.kz = 0; }
     CBZ.player.stamina = (CBZ.SURV && CBZ.SURV.staminaMax) || 100;
     CBZ.playerChar.group.position.copy(CBZ.player.pos);
-    // face the middle of the zone, not a wall
-    const Z = curMap().zone, bb = zoneBox(Z);
-    const mx = bb ? (bb.minX + bb.maxX) / 2 : 0, mz = bb ? (bb.minZ + bb.maxZ) / 2 : 0;
-    const face = Math.atan2(mx - p.x, mz - p.z);
     CBZ.playerChar.group.rotation.set(0, face, 0);
     CBZ.playerChar.group.scale.y = 1;
-    if (CBZ.cam) { CBZ.cam.yaw = face + Math.PI; CBZ.cam.pitch = 0.1; }
-    if (CBZ.fps) CBZ.fps.fp = 0;
-    gg.spawnProtectT = 2.0;
-    gg.killer = null;
-    grantPlayerRung();
-    emit("respawn", {});
   }
 
   // ---- rung advancement -------------------------------------------------------------
@@ -992,8 +1073,11 @@
     gg.playerRung++;
     gg.playerRungKills = 0;
     CBZ.player.hp = 100;
+    // the old gun goes, out of the hand and onto the floor; the next one comes
+    // up and is made ready (fpsmode.js). Nothing says so: you see it
+    if (CBZ.fpsTossGun) CBZ.fpsTossGun();
     grantPlayerRung();
-    if (CBZ.sfx) CBZ.sfx("key");
+    if (CBZ.fpsReady) CBZ.fpsReady();
     const r = rungAt(gg.playerRung);
     emit("promote", { rung: gg.playerRung, weaponId: r.id, label: rungLabel(r) });
     if (r.melee) emit("final", { name: "You", you: true });
@@ -1007,10 +1091,16 @@
     b.rung++;
     b.rungKills = 0;
     b.hp = 100;
+    // he climbs with his hands like you do: the old gun falls, and the next one
+    // has to come up and be run before it fires, the heavier the longer
+    dropBotGun(b, null, null);
     armBot(b);
-    if (rungAt(b.rung).melee) {
+    const up = rungAt(b.rung), w = !up.melee && CBZ.weaponById ? CBZ.weaponById(up.id) : null, heavy = w && w.hold && w.hold.heavy || 0;
+    b.fireCD = Math.max(b.fireCD || 0, 0.35 + 0.6 * heavy);
+    if (w && CBZ.worldSfx) CBZ.worldSfx("rack", b.pos.x, b.pos.z, { volume: 0.6 + 0.35 * heavy, pitch: 1.12 - 0.34 * heavy });
+    if (up.melee) {
       emit("final", { name: b.name, you: false });
-      if (CBZ.sfx) CBZ.sfx("alarm");
+      if (!CBZ.ggMatch && CBZ.sfx) CBZ.sfx("alarm");
     }
   }
 
@@ -1019,10 +1109,33 @@
     if (!gg.match || gg.match.over) return;
     gg.match.over = true;
     gg.winner = who === "player" ? "You" : who.name;
-    emit("matchend", { win: who === "player", winner: gg.winner });
-    if (who === "player") { if (CBZ.winGame) CBZ.winGame("gungame"); }
-    else if (CBZ.loseGame) CBZ.loseGame("outgunned");
+    emit("matchend", { win: who === "player", winner: gg.winner, who: who });
+    if (!CBZ.ggMatch) gg.finish(who === "player");       // (it shows the winner first: modes/gungame_match.js)
   }
+  gg.finish = function (win) {
+    if (win) { if (CBZ.winGame) CBZ.winGame("gungame"); }
+    else if (CBZ.loseGame) CBZ.loseGame("outgunned");
+  };
+  /* THE END PUTS PEOPLE SOMEWHERE (modes/gungame_match.js): on his feet, whole,
+     there, facing that way. */
+  gg.standBot = function (b, x, y, z, yaw) {
+    if (b.dead || floored(b)) freshBody(b);
+    b.dead = false; b.hp = 100; b._hpSeen = 100; b.ko = 0; b.speed = 0; b.foe = null; b.foeSeen = false;
+    if (CBZ.vitals) CBZ.vitals.reset(b);
+    b.pos.set(x, y, z); b.group.rotation.set(0, yaw, 0); b.group.visible = true;
+    if (!b.group.parent) (curMap().root() || CBZ.scene).add(b.group);
+    MV.reset(MV.motor(b), b.pos);
+    if (b._phys) { b._phys.down = 0; b._phys.air = false; b._phys.kx = b._phys.kz = 0; b._phys.heldBy = null; }
+    b.armed = false; b.weapon = null; if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(b);
+  };
+  gg.standPlayer = function () { if (CBZ.player.dead) reviveAt(CBZ.player.pos.x, CBZ.player.pos.z, CBZ.playerChar.group.rotation.y); if (CBZ.resetWeaponInventory) CBZ.resetWeaponInventory(); };
+  // the floor here if a man can stand here, else null; the nearest cell with r clear metres round it
+  gg.floorIf = function (x, z) { const N = gg.nav, k = N ? cellOf(N, x, z) : -1; return k >= 0 && N.walk[k] ? mapFloor(x, z) : null; };
+  gg.roomNear = function (x, z, r) {
+    const N = gg.nav; let best = null, bd = 1e9;
+    if (N) for (const k of N.open) { if (!N.walk[k] || N.clear[k] < r) continue; const cx = cellX(N, k), cz = cellZ(N, k), d = (cx - x) * (cx - x) + (cz - z) * (cz - z); if (d < bd) { bd = d; best = { x: cx, z: cz, y: N.floor[k] }; } }
+    return best || { x, z, y: mapFloor(x, z) };
+  };
 
   function standings() {
     const rows = [{ name: "You", you: true, rung: gg.playerRung, kills: gg.playerKills }];
@@ -1063,6 +1176,7 @@
       setText("slDis", gg.playerKills); setLabelAfter("slDis", "Kills");
     }
     if (CBZ.gungameResultCard) { try { CBZ.gungameResultCard(win); } catch (e) { console.error("[gungame result]", e); } }
+    if (CBZ.ggMatch) CBZ.ggMatch.vote(document.getElementById(win ? "survwin" : "survlose"), win);
   };
 
   // ---- damage funnel ---------------------------------------------------------------
@@ -1106,6 +1220,23 @@
     }
   }
   gg.hurt = hurt;
+  /* A BLAST IN THE ARENA (a drum, a gas bottle): everybody in the open within R
+     is hurt by how near he stood; whoever set it off gets the kill. A wall or a
+     floor between keeps a man whole. by: "player", a bot, or null. */
+  gg.blast = function (x, y, z, R, dmg, by) {
+    const byT = by === "player" ? PLAYER_TGT : by;
+    const one = function (a) {
+      if (a.dead) return;
+      const dx = a.pos.x - x, dy = (a.pos.y || 0) + 1 - y, dz = a.pos.z - z, d = Math.hypot(dx, dy, dz); if (d >= R) return;
+      if (d > 1.2 && segBlocked(x, y + 0.35, z, a.pos.x, (a.pos.y || 0) + 1.2, a.pos.z)) return;
+      const f = 1 - d / R, hit = dmg * f * Math.sqrt(f);
+      if (hit > 4) hurt(a, hit, { by: byT === a ? null : byT || null, cause: "explosion", cal: 2, fromX: x, fromZ: z });
+      if (!a.dead && !a.isPlayer && hit > 40 && CBZ.body && CBZ.body.knockdown) CBZ.body.knockdown(a, { fromX: x, fromZ: z, force: 5, t: 1.1 });
+    };
+    one(PLAYER_TGT);
+    for (const b of gg.bots) one(b);
+    noise(null, x, z, 80);
+  };
 
   // ---- CBZ.aiKill wrap ---------------------------------------------------------------
   // fpsmode's gunHit and combat.js's melee finish a non-city kill through
@@ -1325,7 +1456,9 @@
   // when nobody is in sight), which is what the old "busy" skip did.
   function noise(src, x, z, radius) {
     BR.perception.noise(x, z, radius, "gunshot", src);
+    if (radius > 30) troubleAt(x, z);
   }
+  gg.noise = noise;
   let lastRounds = -1;
   function playerShotWatch() {
     const f = CBZ.fps; if (!f || !f.rounds) return;
@@ -1725,7 +1858,7 @@
   let lastLeader = null;
   CBZ.onUpdate(23.2, function (dt) {
     if (g.mode !== "gungame" || g.state !== "playing" || !gg.match) return;
-    if (!gg.match.over) gg.match.t += dt;
+    if (!gg.match.over && !(gg.match.hold > 0)) gg.match.t += dt;
     pathBudget = 3;
     meleeTick(dt);
     if (gg.spawnProtectT > 0) gg.spawnProtectT = Math.max(0, gg.spawnProtectT - dt);
@@ -1735,6 +1868,7 @@
     const P = CBZ.player.pos;
     if (dt > 0) playerSpeed = playerSpeed * 0.8 + (Math.hypot(P.x - _ppx, P.z - _ppz) / dt) * 0.2;
     _ppx = P.x; _ppz = P.z;
+    gg.playerSpeed = playerSpeed;
     playerShotWatch();
     if (!CBZ.player.dead && !CBZ.player._death) clampZone(P, 0.5);
 
@@ -1774,6 +1908,8 @@
       if (b.strafeT <= 0) { b.strafe = -b.strafe; b.strafeT = 0.6 + rand() * 1.3; }
       const m = MV.motor(b);
       if (gg.match.over) { b.speed = 0; MV.reset(m, b.pos); continue; }
+      // before the horn he stands where he came in
+      if (gg.match.hold > 0) { b.speed = 0; MV.reset(m, b.pos); if (CBZ.animChar) CBZ.animChar(b.char, 0, dt); continue; }
       // a grab / knockdown owns the body: the motor starts from rest after it
       if (CBZ.body && CBZ.body.busy(b)) { MV.reset(m, b.pos); continue; }
 
@@ -1907,7 +2043,7 @@
     note.textContent = curMap().label + ". " + ladder().length + " rungs, every kill climbs one. A melee kill drops the victim a rung. Win on bare fists.";
   }
   function setMap(id) {
-    g.gungameMap = MAPS[id] ? id : "jail";
+    g.gungameMap = MAPS[id] ? id : "docks";
     const holder = document.getElementById("gungameMapSelect");
     if (holder) Array.from(holder.children).forEach((c) => c.classList.toggle("active", c.dataset.map === g.gungameMap));
     refreshNote();
@@ -1930,6 +2066,7 @@
     refreshNote();
   }
   buildMapButtons();
+  CBZ.gungameMaps = function () { return Object.keys(MAPS).map((id) => ({ id: id, label: MAPS[id].label })); };
 
   // ---- the mode descriptor ----------------------------------------------------------------
   function startMatch() {
@@ -1945,6 +2082,7 @@
       A.root.visible = map.id === "island";
       if (map.id === "island" && A.reset) { try { A.reset(); } catch (e) { console.error("[gungame arena reset]", e); } }
     }
+    if (CBZ.ggDocks) { CBZ.ggDocks.show(map.id === "docks"); CBZ.ggDocks.reset(); }
     if (map.id === "jail") hidePrisonCast(); else restorePrisonCast();
     clearDrops();
     showZoneFence(map.id === "island");
@@ -1961,14 +2099,22 @@
     if (map.phase != null && CBZ.dayPhase) CBZ.dayPhase(map.phase);
 
     despawnBots();
+    const C = CBZ.ggCover;
+    if (C) C.hide();
     gg.nav = buildNav();
+    // the borrowed maps get something to stand behind (modes/gungame_cover.js)
+    if (C && map.cover && gg.nav) {
+      if (!map.pieces) map.pieces = C.plan(gg.nav, exposure, map.cover);
+      if (map.pieces.length) { C.show(map.pieces, map.root() || CBZ.scene, mapFloor); gg.nav = buildNav(); }
+    }
     // the brain's walls, for this match: the same collider boxes the rounds hit
     // (cleared in gungameExit; see the contract gap noted on ggOcclusion)
     BR.perception.setOcclusion(ggOcclusion);
     gg.spawnPool = gg.nav ? gg.nav.open.map((k) => ({ x: cellX(gg.nav, k), z: cellZ(gg.nav, k) })) : [];
     gg.playerRung = 0; gg.playerRungKills = 0; gg.playerKills = 0; gg.playerDeaths = 0;
-    gg.respawnT = 0; gg.winner = null; gg.killer = null; gg.leader = null; lastLeader = null;
+    gg.respawnT = 0; gg.winner = null; gg.killer = null; gg.leader = null; lastLeader = null; gg.lastFall = null;
     gg.match = { t: 0, over: false };
+    trouble.length = 0;
     gg.matchesPlayed++;
     spawnBots(Math.max(1, CBZ.CONFIG.GUNGAME_BOTS | 0));
 
@@ -1987,8 +2133,7 @@
     if (CBZ.playerChar.cuffed) CBZ.playerChar.cuffed = false;
     if (CBZ.player._bandMesh) CBZ.player._bandMesh.visible = false;
     CBZ.playerChar.group.position.copy(CBZ.player.pos);
-    const bb = zoneBox(map.zone);
-    const face = bb ? Math.atan2((bb.minX + bb.maxX) / 2 - p.x, (bb.minZ + bb.maxZ) / 2 - p.z) : rand() * 6.28;
+    const face = p.face;
     CBZ.playerChar.group.rotation.set(0, face, 0);
     CBZ.playerChar.group.scale.y = 1;
     if (CBZ.cam) { CBZ.cam.yaw = face + Math.PI; CBZ.cam.pitch = 0.1; }
@@ -2007,6 +2152,8 @@
     despawnBots();
     clearDrops();
     showZoneFence(false);
+    if (CBZ.ggDocks) CBZ.ggDocks.show(false);
+    if (CBZ.ggCover) CBZ.ggCover.hide();
     restorePrisonCast();
     gg.match = null;
     gg.respawnT = 0;
@@ -2057,7 +2204,7 @@
     const N = gg.nav;
     return {
       maps: Object.keys(MAPS),
-      map: g.gungameMap || "jail",
+      map: g.gungameMap || "docks",
       rungs: L.length,
       killsPerRung: Math.max(1, CBZ.CONFIG.GUNGAME_KILLS_PER_RUNG | 0),
       bots: gg.bots.length,

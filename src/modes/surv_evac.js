@@ -337,7 +337,7 @@
       if (CBZ.winGame) CBZ.winGame("survival");
     }
   }
-  function letGo() { for (const r of E.riders) if (!isMe(r)) { const b = r.b; if (b._gone) { b._gone = false; CBZ.bots.push(b); CBZ.releaseSurvivorBot(b); } else C.free(b); } E.riders.length = 0; }
+  function letGo() { for (const r of E.riders) if (!isMe(r)) { const b = r.b; if (b._gone) { b._gone = false; CBZ.bots.push(b); CBZ.dropSurvivorBot(b); } else C.free(b); } E.riders.length = 0; }
   function gone() { letGo(); show(false); E.away = false; if (wail) { wail.stop(); wail = null; } }
 
   /* ---- hands, lines and the plank, after every other pose ------------------------------------------------ */

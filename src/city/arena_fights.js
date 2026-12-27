@@ -1184,6 +1184,9 @@ CBZ.addLandmass(function(city){
         m.polygonOffset=true; m.polygonOffsetFactor=factor; m.polygonOffsetUnits=units;
         return m;
       }
+      if(CBZ.registerDrawnGround)CBZ.registerDrawnGround(slab.concat(walk).map(function(g){
+        g.computeBoundingBox(); var b=g.boundingBox; return {x0:b.min.x,x1:b.max.x,z0:b.min.z,z1:b.max.z,y:b.max.y};
+      }),{name:"Ironjaw car parks"});
       yield; add(slab,lm(0x3c3f44));
       yield; add(line,decalMat(0xe2e2de,-1,-4),false);
       yield; add(walk,decalMat(0xa9a7a0,-1,-3),false);

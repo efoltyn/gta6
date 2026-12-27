@@ -413,7 +413,7 @@
     // see (what lifts it).
     tellToast("LOCKDOWN");
     if (CBZ.shake) try { CBZ.shake(0.7); } catch (e) {}
-    if (CBZ.setObjective) try { CBZ.setObjective("Lockdown. Get to your cell."); } catch (e) {}
+    if (CBZ.setObjective) try { CBZ.setObjective(CBZ.game.role === "cop" ? "" : "Lockdown. Get to your cell."); } catch (e) {}
     // a BRIEF real siren burst as the block seals — then the guards take over
     // (whipped up to beat/bed inmates). No annoying sustained loop.
     if (CBZ.sfx) try { CBZ.sfx("lockdown"); } catch (e) {}

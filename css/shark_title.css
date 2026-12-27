@@ -7,18 +7,20 @@
    goes transparent so the LIVE island renders behind it (core/loop.js
    draws every frame in every state; src/modes/shark_title.js parks the
    lens over the water), and #sharkTitle lays the one decision out on top.
+   Only a page that is Shark Sim alone has this door (body.shark-door); on
+   the site Shark Sim is a tile of the one menu (css/title_hub.css).
    Every pressable here PROXIES a hidden original by id (#playBtn, the
-   .quality-btn set, the .mode-btn set) so gamepad.js, state.js, quality.js
+   .quality-btn set) so gamepad.js, state.js, quality.js
    and forty tool scripts keep their hooks. Nothing is moved in the DOM.
 ============================================================ */
 #sharkTitle{display:none;}
-body.mode-sharksim #title{background:transparent; padding:0; align-items:stretch; justify-content:stretch;}
-body.mode-sharksim #title .card-box{display:none;}
+body.shark-door.mode-sharksim #title{background:transparent; padding:0; align-items:stretch; justify-content:stretch;}
+body.shark-door.mode-sharksim #title .card-box{display:none;}
 /* the island HUD is keyed on body.mode-survival and would print its alive
    count, clock and health bar straight through the now-transparent title */
 body.mode-sharksim:not(.state-playing) #hud,
 body.mode-sharksim:not(.state-playing) #survFlash{visibility:hidden;}
-body.mode-sharksim #sharkTitle{
+body.shark-door.mode-sharksim #sharkTitle{
   display:flex; flex-direction:column; align-items:center; justify-content:space-between;
   position:absolute; inset:0; padding:max(18px,3vh) 4vw max(14px,2.4vh);
   color:#fff; text-align:center; pointer-events:none;
@@ -65,7 +67,7 @@ body.mode-sharksim #sharkTitle{
 }
 #sharkTitle .st-quality button.active{background:#fff; color:#08344b;}
 
-/* the foot: controls in one line, other games in a smaller one */
+/* the foot: controls in one line */
 #sharkTitle .st-foot{display:flex; flex-direction:column; align-items:center; gap:10px; width:100%;}
 #sharkTitle .st-keys{display:flex; flex-wrap:wrap; justify-content:center; gap:8px 22px; font-size:clamp(11px,1.25vw,14px); font-weight:600; color:#e6f1fa; text-shadow:0 1px 4px rgba(0,0,0,.7);}
 #sharkTitle .st-keys .st-k{display:inline-flex; align-items:center; gap:6px;}
@@ -76,11 +78,6 @@ body.mode-sharksim #sharkTitle{
 #sharkTitle .st-keys .st-touch{display:none;}
 body.touch #sharkTitle .st-keys .st-kbd{display:none;}
 body.touch #sharkTitle .st-keys .st-touch{display:inline-flex;}
-#sharkTitle .st-more{display:none; flex-wrap:wrap; justify-content:center; align-items:center; gap:4px 12px; font-size:clamp(10px,1.05vw,12px); letter-spacing:.14em; text-transform:uppercase; color:#9dbdd6;}
-#sharkTitle .st-more.on{display:flex;}
-#sharkTitle .st-more button{appearance:none; border:0; background:transparent; color:#cfe3f5; font:inherit; font-weight:700; letter-spacing:.14em; cursor:pointer; padding:4px 6px; text-decoration:underline; text-underline-offset:3px; text-decoration-color:rgba(255,255,255,.35);}
-#sharkTitle .st-more button:hover{color:#fff;}
-
 @media (max-width:520px){
   #sharkTitle .st-ladder{display:grid; grid-template-columns:1fr 1fr; gap:6px; max-width:340px;}
   #sharkTitle .st-ladder i{display:none;}
@@ -162,14 +159,6 @@ body.mode-sharksim #interact{display:none !important;}
 body.mode-sharksim #sharkRestartBtn{display:block;}
 body.mode-sharksim #settingsOpenBtn{display:none !important;}
 
-/* under a thumb: the other games were words 24 px high, four pixels apart, the
-   last row on the home bar. One strip of buttons to push sideways. */
+/* under a thumb */
 body.touch #sharkTitle{padding-top:calc(max(14px,2.4vh) + env(safe-area-inset-top,0px)); padding-bottom:calc(max(8px,1.6vh) + env(safe-area-inset-bottom,0px));}
 body.touch #sharkTitle .st-quality button{min-height:44px;}
-body.touch #sharkTitle .st-more.on{
-  flex-wrap:nowrap; justify-content:flex-start; width:100%; overflow-x:auto; gap:8px; scrollbar-width:none;
-  padding:0 env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px);
-}
-body.touch #sharkTitle .st-more::-webkit-scrollbar{display:none;}
-body.touch #sharkTitle .st-more > *{flex:0 0 auto; white-space:nowrap;}
-body.touch #sharkTitle .st-more button{min-height:44px; padding:0 14px; border-radius:22px; background:rgba(4,30,52,.55); font-size:12px; letter-spacing:.06em; text-decoration:none;}

@@ -769,12 +769,24 @@
       const ux = (x1 - x0) / L, uz = (z1 - z0) / L;
       const n = Math.max(1, Math.round(L / 1.15));
       const yaw = Math.atan2(-uz, ux);
+      let run = null;
       for (let i = 0; i < n; i++) {
         const t = (i + 0.5) / n, px = x0 + ux * L * t, pz = z0 + uz * L * t;
-        if (isWalk(px, pz)) continue;
+        if (isWalk(px, pz)) { if (run) pathFloor(run); run = null; continue; }
         const gy = gh(px, pz);
         const c = vary(COL.concrete, h01(px, pz, 0xa11), 0.07);
         box(A.mason, px, gy - 0.06, pz, L / n - 0.03, 0.18, w, yaw, c, { drop: 8 });
+        // (level ground: the bays are one floor)
+        if (run && Math.abs(run.top - gy - 0.03) < 0.002) { run.i1 = i + 1; continue; }
+        if (run) pathFloor(run);
+        run = { i0: i, i1: i + 1, top: gy + 0.03 };
+      }
+      if (run) pathFloor(run);
+      function pathFloor(r) {
+        const hl = (r.i1 - r.i0) * L / n / 2, hw = w / 2, m = (r.i0 + r.i1) / 2 * L / n, cx = x0 + ux * m, cz = z0 + uz * m;
+        const ex = Math.abs(ux) * hl + Math.abs(uz) * hw, ez = Math.abs(uz) * hl + Math.abs(ux) * hw;
+        const p = addPlat(cx - ex, cx + ex, cz - ez, cz + ez, r.top);
+        if (Math.abs(ux) > 1e-3 && Math.abs(uz) > 1e-3) p.obb = { cx: cx, cz: cz, ux: ux, uz: uz, hl: hl, hw: hw };
       }
     }
 

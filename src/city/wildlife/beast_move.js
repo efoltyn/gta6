@@ -587,7 +587,7 @@
     // a way off he is posed every second or third step
     const far = u.far || 0; u.bank += dt; if (far > 1 && !(LG && LG.on) && ((u.n = (u.n | 0) + 1) % far)) { audit(a, u, 0); return true; } dt = min(.2, u.bank); u.bank = 0;
     const c = u.c, s = a.state, p = g.position;
-    c.x = p.x; c.y = p.y; c.z = p.z; c.heading = a.faceH == null ? a.heading : a.faceH; c.ground = a._wade ? CBZ.wade.foot(a) : CBZ.floorAt || null; c.wet = a._wade;
+    c.x = p.x; c.y = p.y; c.z = p.z; c.heading = a.faceH == null ? a.heading : a.faceH; c.ground = a._wade ? CBZ.wade.foot(a) : CBZ.groundAt || CBZ.floorAt || null; c.wet = a._wade;
     if (s === "stalk" && a._crouchY == null) c.y = c.ground ? c.ground(p.x, p.z) || p.y : p.y;
     const hp = a.maxHp ? clamp(a.hp / a.maxHp, 0, 1) : 1, scared = s === "flee", hot = s === "charge", mv = st.mv || 0;
     c.flinch = false;

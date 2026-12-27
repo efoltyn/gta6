@@ -425,12 +425,12 @@
     if (showDeath !== S.dead) {
       S.dead = showDeath;
       setCls(deathEl, "on", showDeath);
-      if (showDeath) { paintDeathInfo(); S.ringOff = ""; }
+      if (showDeath) { paintDeathInfo(); S.ringOff = ""; S.respawnMax = 0; }
     }
     if (showDeath) {
       const t = +gg.respawnT;
       if (t > S.respawnMax) S.respawnMax = t;
-      const max = Math.max(S.respawnMax, +(CBZ.CONFIG && CBZ.CONFIG.GUNGAME_RESPAWN_SEC) || 3, 0.01);
+      const max = Math.max(S.respawnMax, 0.01);
       const off = (RING_C * (1 - Math.min(1, t / max))).toFixed(1);
       if (off !== S.ringOff) { S.ringOff = off; ringFg.setAttribute("stroke-dashoffset", off); }
     }

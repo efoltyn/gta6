@@ -1141,91 +1141,69 @@
     for (const z of A.zLines || []) line(A.minX, z, A.maxX, z, p, ctx.strokeStyle, ctx.lineWidth);
   }
 
-  // ---- REAL ROAD NETWORK (MAP_V2) ------------------------------------------
-  // The rebuilt world stamps every drivable segment onto A.roads with its own
-  // width (r.w) + lane data; highways/avenues carry district==="highway" or
-  // r.avenue. We draw the ACTUAL segments (not the coarse xLines/zLines grid)
-  // as a GTA-style two-pass ribbon: dark casing under a lighter fill, round
-  // caps so junctions merge. Highways read gold + wider so arterials dominate.
-  // Drawn onto the ink plate for the settled view (inkLayer), so the 12 fps
-  // redraw pays one drawImage for it.
-  function roadSpan(r) {
-    const half = (r.len || 0) / 2;
-    return r.vertical ? [r.x, r.z - half, r.x, r.z + half] : [r.x - half, r.z, r.x + half, r.z];
-  }
-  // Highways and avenues at every scale; streets once one is a couple of
-  // pixels wide. Casing under fill in two global passes so crossings knit.
-  const ROAD_CASE = "rgba(12,16,22,.78)", ROAD_HWY = "rgba(246,200,92,.96)", ROAD_ST = "rgba(236,238,242,.9)";
-  const netCache = new WeakMap();
-  function netPathsFor(A) {
-    const net = (CBZ.cityHighwayNet && CBZ.cityHighwayNet()) || [];
-    const hit = netCache.get(A);
-    if (hit && hit.n === net.length) return hit.paths;
-    const paths = [];
-    if (CBZ.highwaySmoothPath) for (const rt of net) {
-      if (!rt || !rt.pts || rt.pts.length < 2) continue;
-      let sp = null;
-      try { sp = CBZ.highwaySmoothPath(rt.pts, rt.fillet, 18); } catch (e) { sp = null; }
-      if (!sp || sp.length < 2) continue;
-      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-      for (const q of sp) { x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); z0 = Math.min(z0, q.z); z1 = Math.max(z1, q.z); }
-      paths.push({ id: rt.id, w: rt.width || 11, sp: sp, x0: x0, x1: x1, z0: z0, z1: z1 });
-    }
-    netCache.set(A, { n: net.length, paths: paths });
-    return paths;
-  }
-  function drawArenaRoads(A, p, box) {
-    const roads = A.roads || [];
-    if (!roads.length) { drawRoads(A, p); return; }
-    box = box || viewBox(p);
-    ctx.save(); ctx.lineCap = "round"; ctx.lineJoin = "round";
-    const ROAD = A.ROAD || 18, streets = p.sc >= 0.16, m = 40;
-    // A NETWORK ROUTE IS DRAWN WHERE ITS DECK RUNS (city/highwaynet.js): its
-    // records are axis-aligned legs that meet at square corners, and a bend's
-    // two graph records are an L beside the road. The deck sweeps the corner
-    // and runs the slant: that centreline is what the map shows.
-    const netPaths = netPathsFor(A).filter(function (q) { return !(q.x1 < box.x0 - m || q.x0 > box.x1 + m || q.z1 < box.z0 - m || q.z0 > box.z1 + m); });
-    const drawn = {};
-    for (const q of netPathsFor(A)) drawn[q.id] = true;
-    const trace = function (sp) { ctx.beginPath(); ctx.moveTo(p.x(sp[0].x), p.z(sp[0].z)); for (let i = 1; i < sp.length; i++) ctx.lineTo(p.x(sp[i].x), p.z(sp[i].z)); ctx.stroke(); };
-    const vis = [];
-    for (const r of roads) {
-      if (!r || (r.route && drawn[r.route])) continue;
-      const hwy = r.district === "highway" || r.avenue;
-      if (!hwy && !streets) continue;
-      const sp = roadSpan(r);
-      if (Math.max(sp[0], sp[2]) < box.x0 - m || Math.min(sp[0], sp[2]) > box.x1 + m || Math.max(sp[1], sp[3]) < box.z0 - m || Math.min(sp[1], sp[3]) > box.z1 + m) continue;
-      const wWorld = (r.w != null ? r.w : ROAD) * (hwy ? 1 : 0.82);
-      vis.push({ sp: sp, hwy: hwy, wpx: Math.max(hwy ? 2.6 : 1.4, wWorld * p.sc) });
-    }
-    vis.sort(function (a, b) { return (a.hwy ? 1 : 0) - (b.hwy ? 1 : 0); });   // streets under highways
-    for (const pass of [0, 1]) {
-      for (const r of vis) {
-        if (pass === 0) { ctx.strokeStyle = ROAD_CASE; ctx.lineWidth = r.wpx + Math.max(1.6, r.wpx * 0.3); }
-        else { ctx.strokeStyle = r.hwy ? ROAD_HWY : ROAD_ST; ctx.lineWidth = r.wpx; }
-        ctx.beginPath(); ctx.moveTo(p.x(r.sp[0]), p.z(r.sp[1])); ctx.lineTo(p.x(r.sp[2]), p.z(r.sp[3])); ctx.stroke();
+  /* ---- THE ROADS, ON BOTH MAPS (this one and the radar, city/hud.js) --------
+     One set of ribbons in world metres, laid once per road list: the roads
+     that bend along the line they are drawn on (city/roadrules.js roadLines),
+     the rest from their records. Round caps and joins, every edge under every
+     fill and streets under highways, in colours that let nothing through: so
+     two pieces of one road, a street and the highway it leaves, and a crossing
+     all run into one another at any zoom. (Each stand-in record of a bend had
+     been stroked by itself, with its own black edge.)
+       an item: { hwy, big, w, own (whose streets: "grid", "metro"), path, x0, x1, z0, z1 } */
+  const ROAD_CASE = "#1c222b", ROAD_HWY = "#f0c05a", ROAD_ST = "#e4e7ec";
+  const ROAD_CELL = 900;                         // records of one width are gathered by the square kilometre, for the cull
+  let ribbons = null;
+  function roadRibbons(A) {
+    const R = (A && A.roads) || [], S = CBZ.roadLines ? CBZ.roadLines() : null, L = S && S.roads === R ? S : null;
+    if (ribbons && ribbons.R === R && ribbons.n === R.length && ribbons.L === L) return ribbons.items;
+    const by = new Map(), items = [];
+    const put = function (key, o, pts) {
+      let it = key && by.get(key);
+      if (!it) { it = Object.assign({ path: new Path2D(), x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity }, o); items.push(it); if (key) by.set(key, it); }
+      for (let i = 0; i < pts.length; i++) {
+        const x = pts[i].x, z = pts[i].z; if (i) it.path.lineTo(x, z); else it.path.moveTo(x, z);
+        it.x0 = Math.min(it.x0, x - o.w / 2); it.x1 = Math.max(it.x1, x + o.w / 2); it.z0 = Math.min(it.z0, z - o.w / 2); it.z1 = Math.max(it.z1, z + o.w / 2);
       }
-      for (const q of netPaths) {
-        const wpx = Math.max(2.6, q.w * p.sc);
-        if (pass === 0) { ctx.strokeStyle = ROAD_CASE; ctx.lineWidth = wpx + Math.max(1.6, wpx * 0.3); }
-        else { ctx.strokeStyle = ROAD_HWY; ctx.lineWidth = wpx; }
-        trace(q.sp);
-      }
+    };
+    for (const l of L ? L.list : []) put(null, { hwy: l.kind === "highway", big: l.kind === "highway", w: l.w, own: "" }, l.pts);
+    for (const r of R) {
+      if (!r || !(r.len > 0) || (L && L.of(r))) continue;
+      const hwy = r.district === "highway", big = hwy || !!r.avenue, w = r.w != null ? r.w : A.ROAD || 18, own = r.grid ? "grid" : r.metro ? "metro" : "";
+      const h = r.len / 2, pts = r.ax != null ? [{ x: r.ax, z: r.az }, { x: r.bx, z: r.bz }] : r.vertical ? [{ x: r.x, z: r.z - h }, { x: r.x, z: r.z + h }] : [{ x: r.x - h, z: r.z }, { x: r.x + h, z: r.z }];
+      put([hwy, big, w, own, Math.floor(r.x / ROAD_CELL), Math.floor(r.z / ROAD_CELL)].join(), { hwy: hwy, big: big, w: w, own: own }, pts);
     }
+    ribbons = { R: R, n: R.length, L: L, items: items };
+    return items;
+  }
+  /* onto a canvas whose origin and scale are the world's (metres):
+     o = { sc, x0, x1, z0, z1, streets, minHwy, minSt, edge(px) -> px, street (its colour), skip, dash } */
+  function strokeRoads(c, A, o) {
+    const hwys = [], streets = [], k = 1 / o.sc;
+    for (const it of roadRibbons(A)) {
+      if (it.x1 < o.x0 || it.x0 > o.x1 || it.z1 < o.z0 || it.z0 > o.z1 || (!it.big && !o.streets) || (o.skip && it.own === o.skip)) continue;
+      (it.hwy ? hwys : streets).push(it);
+    }
+    const px = function (it) { return it.hwy ? Math.max(o.minHwy, it.w * o.sc) : Math.max(o.minSt, it.w * 0.82 * o.sc); };
+    c.lineCap = "round"; c.lineJoin = "round";
+    c.strokeStyle = ROAD_CASE;
+    for (const l of [streets, hwys]) for (const it of l) { const w = px(it); c.lineWidth = (w + o.edge(w)) * k; c.stroke(it.path); }
+    for (const l of [streets, hwys]) { c.strokeStyle = l === hwys ? ROAD_HWY : o.street || ROAD_ST; for (const it of l) { c.lineWidth = px(it) * k; c.stroke(it.path); } }
     // a dashed centreline once a highway is wide enough to carry one
-    ctx.strokeStyle = "rgba(120,84,20,.55)"; ctx.setLineDash([5, 6]);
-    for (const q of netPaths) {
-      const wpx = Math.max(2.6, q.w * p.sc);
-      if (wpx < 8) continue;
-      ctx.lineWidth = Math.max(1, wpx * 0.06);
-      trace(q.sp);
-    }
-    for (const r of vis) {
-      if (!r.hwy || r.wpx < 8) continue;
-      ctx.lineWidth = Math.max(1, r.wpx * 0.06);
-      ctx.beginPath(); ctx.moveTo(p.x(r.sp[0]), p.z(r.sp[1])); ctx.lineTo(p.x(r.sp[2]), p.z(r.sp[3])); ctx.stroke();
-    }
-    ctx.setLineDash([]); ctx.restore();
+    if (!o.dash) return;
+    c.strokeStyle = "rgba(120,84,20,.55)"; c.setLineDash([5 * k, 6 * k]);
+    for (const it of hwys) { const w = px(it); if (w < 8) continue; c.lineWidth = Math.max(1, w * 0.06) * k; c.stroke(it.path); }
+    c.setLineDash([]);
+  }
+  map.strokeRoads = strokeRoads;
+  // Highways and avenues at every scale; streets once one is a couple of
+  // pixels wide. Drawn onto the ink plate for the settled view (inkLayer), so
+  // the 12 fps redraw pays one drawImage for it.
+  function drawArenaRoads(A, p, box) {
+    if (!A.roads || !A.roads.length) { drawRoads(A, p); return; }
+    box = box || viewBox(p);
+    ctx.save(); ctx.translate(p.x(0), p.z(0)); ctx.scale(p.sc, p.sc);
+    strokeRoads(ctx, A, { sc: p.sc, x0: box.x0 - 40, x1: box.x1 + 40, z0: box.z0 - 40, z1: box.z1 + 40, streets: p.sc >= 0.16, minHwy: 2.6, minSt: 1.4, edge: function (w) { return Math.max(1.6, w * 0.3); }, dash: true });
+    ctx.restore();
   }
 
   // ---- SETTLEMENTS (MAP_V2) -------------------------------------------------
@@ -1471,11 +1449,15 @@
   }
   const ISLE_MPP = 4;
   const isleArt = new Map();   // id -> { cv, ext, T }
+  // (a color of the ground as the chart's paper takes it)
+  function chartInk(c, k) { return [0, 1, 2].map(function (i) { return Math.min(255, 255 * k * Math.pow(Math.max(0, c[i]), 0.45)); }); }
+  // any piece of land on this sea: an island with its plan, or one of the
+  // small places between them (world/isles_wild.js), which have only a shape
   function isleArtFor(I) {
-    const T = I.terrain; if (!T || typeof T.groundAt !== "function") return null;
+    const T = I.terrain || I.chart; if (!T || typeof T.groundAt !== "function") return null;
     const have = isleArt.get(I.id);
     if (have && have.T === T) return have;
-    const ext = isleExtent(I);
+    const ext = I.terrain ? isleExtent(I) : I.ext;
     const w = Math.max(8, Math.ceil((ext.x1 - ext.x0) / ISLE_MPP)), h = Math.max(8, Math.ceil((ext.z1 - ext.z0) / ISLE_MPP));
     const sea = isFinite(T.oceanY) ? T.oceanY : 0;
     const H0 = new Float32Array(w * h);
@@ -1489,7 +1471,10 @@
     }
     const c = document.createElement("canvas"); c.width = w; c.height = h;
     const g = c.getContext("2d"), img = g.createImageData(w, h), d = img.data;
-    const sand = [196, 178, 128], lowG = [86, 122, 64], highG = [70, 98, 56], rock = [128, 118, 102];
+    // each island's own beach and stone, so the black one and the white one can be told apart
+    const OWN = T.plan && T.plan.land || {};
+    const sand = OWN.sand ? chartInk(OWN.sand, 1.04) : [196, 178, 128], rock = OWN.rock ? chartInk(OWN.rock, 1.12) : [128, 118, 102];
+    const lowG = I.chart ? sand : [86, 122, 64], highG = I.chart ? rock : [70, 98, 56];
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
       const k = j * w + i, y = H0[k], q = k * 4;
       if (y <= 0.05) {
@@ -1556,6 +1541,35 @@
     P._mapVenues = out;
     return out;
   }
+  // the small places, as something the painter above can take
+  let wildLand = null;
+  function islesWildList() {
+    const W0 = CBZ.islesWild, L = W0 && W0.places, first = islesList()[0];
+    if (!L || !first || !first.terrain || L[0].wx == null) return [];
+    if (wildLand && wildLand.at === L[0].wx) return wildLand;
+    const sea = isFinite(first.terrain.oceanY) ? first.terrain.oceanY : 0;
+    wildLand = L.map(function (p) {
+      const r = p.R + 20, ground = function (x, z) { const y = W0.groundAt(x, z); return y == null ? -60 : y; };
+      return { id: "wild:" + p.id, x: p.wx, z: p.wz, R: p.R, ext: { x0: p.wx - r, x1: p.wx + r, z0: p.wz - r, z1: p.wz + r }, chart: { groundAt: ground, oceanY: sea } };
+    });
+    wildLand.at = L[0].wx;
+    return wildLand;
+  }
+  // the ferries' tracks: one path in world meters, stroked through the view
+  let ferryPath = null;
+  function ferryRoutes() {
+    const S = CBZ.islesSea, L = S && S.lines && S.lines();
+    if (!L || !L.length) return null;
+    if (ferryPath && ferryPath.of === L) return ferryPath.path;
+    const path = new Path2D();
+    for (const l of L) for (const g of l.legs || []) {
+      const q = g.q; path.moveTo(q.x[0], q.z[0]);
+      for (let i = 4; i < q.n - 1; i += 4) path.lineTo(q.x[i], q.z[i]);
+      path.lineTo(q.x[q.n - 1], q.z[q.n - 1]);
+    }
+    ferryPath = { of: L, path: path };
+    return path;
+  }
   let isleArtBudget = 0;
   function drawIsles(p) {
     const L = islesList();
@@ -1564,6 +1578,24 @@
     isleArtBudget = 2;   // at most two islands painted per frame: the chart fills in, never stalls
     ctx.save();
     ctx.imageSmoothingEnabled = true;
+    // the ferries' tracks under the land, dashed, as a chart prints them
+    const routes = ferryRoutes();
+    if (routes) {
+      const b = p.bounds, sc = p.sc;
+      ctx.save();
+      ctx.translate(p.left - b.minX * sc, p.top - b.minZ * sc); ctx.scale(sc, sc);
+      ctx.setLineDash([7 / sc, 5 / sc]); ctx.lineWidth = 1.1 / sc; ctx.lineJoin = "round";
+      ctx.strokeStyle = "rgba(222,232,240,.42)"; ctx.stroke(routes);
+      ctx.restore();
+    }
+    // (the small places have no name on it: a shape on the paper is all there is)
+    for (const I of islesWildList()) {
+      const e = I.ext, sx0 = p.x(e.x0), sx1 = p.x(e.x1), sy0 = p.z(e.z0), sy1 = p.z(e.z1);
+      if (sx1 < 0 || sx0 > W || sy1 < 0 || sy0 > H) continue;
+      let art = isleArt.get(I.id);
+      if ((!art || art.T !== I.chart) && isleArtBudget > 0) { isleArtBudget--; try { art = isleArtFor(I); } catch (err) { art = null; } }
+      if (art) ctx.drawImage(art.cv, sx0, sy0, sx1 - sx0, sy1 - sy0);
+    }
     for (const I of L) {
       const e = isleExtent(I);
       const sx0 = p.x(e.x0), sx1 = p.x(e.x1), sy0 = p.z(e.z0), sy1 = p.z(e.z1);

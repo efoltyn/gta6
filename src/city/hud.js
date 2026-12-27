@@ -141,6 +141,7 @@
   // district ground tints — a faint per-quadrant personality wash (desaturated;
   // saturated colour stays reserved for territory + threats)
   const DIST_TINT = { core: "#39404d", commercial: "#383f48", residential: "#3a443d", projects: "#454039", industrial: "#413d43" };
+  const radarEdge = () => 2.5, RADAR_ST = "#aab1bb";
   function drawRadar() {
     if (!radar) return;
     const ctx = radar.getContext("2d"); if (!ctx) return;
@@ -240,6 +241,7 @@
       let here = null;
       for (let ri = 0; ri < REGIONS.length; ri++) {
         const rg = REGIONS[ri];
+        if (rg.road && rg.route) continue;             // (a highway's own chain of map rects: the road itself is drawn below)
         const cxr = rg.kind === "circle" ? rg.cx : (rg.minX + rg.maxX) * 0.5;
         const czr = rg.kind === "circle" ? rg.cz : (rg.minZ + rg.maxZ) * 0.5;
         const half = rg.kind === "circle" ? rg.r : Math.max(rg.maxX - rg.minX, rg.maxZ - rg.minZ) * 0.5;
@@ -285,7 +287,7 @@
             if (!st.pts || st.pts.length < 2) return;
             const major = st.k === "art" || st.k === "rural";
             const w = Math.max(major ? 1.8 : 1.1, (st.w || 10) * sc * 0.85);
-            ctx.strokeStyle = pass ? (major ? "rgba(178,188,202,.55)" : "rgba(150,160,174,.36)") : "rgba(8,11,15,.65)";
+            ctx.strokeStyle = pass ? RADAR_ST : "#1c222b";
             ctx.lineWidth = pass ? w : w + 2.5;
             ctx.beginPath(); poly(st.pts); ctx.stroke();
           });
@@ -320,55 +322,28 @@
       }
       ctx.globalAlpha = 1;
     }
-    // ROADS read as STREETS: a dark casing pass then a light fill pass (the
-    // classic GTA-map treatment); both passes batch every line in one stroke.
-    // each street at its own width (the avenue reads wider than the back
-    // lane), and only as long as it is: a line used to run off the radar
-    function roadPass(col, extra) {
-      ctx.strokeStyle = col;
-      const xw = A.xWidths, zw = A.zWidths;
-      for (let k = 0; k < A.xLines.length; k++) {
-        ctx.lineWidth = Math.max(1.5, ((xw && xw[k]) || A.ROAD) * sc * 0.85) + extra;
-        ctx.beginPath(); ctx.moveTo(u(A.xLines[k]), v(A.minZ)); ctx.lineTo(u(A.xLines[k]), v(A.maxZ)); ctx.stroke();
-      }
-      for (let k = 0; k < A.zLines.length; k++) {
-        ctx.lineWidth = Math.max(1.5, ((zw && zw[k]) || A.ROAD) * sc * 0.85) + extra;
-        ctx.beginPath(); ctx.moveTo(u(A.minX), v(A.zLines[k])); ctx.lineTo(u(A.maxX), v(A.zLines[k])); ctx.stroke();
-      }
+    // the island's ground: a sand-ringed disc
+    const X = A.annex;
+    if (X) {
+      ctx.fillStyle = "#272d35"; ctx.beginPath(); ctx.arc(u(X.cx), v(X.cz), X.radius * sc, 0, 6.28); ctx.fill();
+      ctx.strokeStyle = "rgba(199,178,124,.55)"; ctx.lineWidth = 2; ctx.stroke();
     }
-    if (FR && A.roads) {
+    // THE ROADS, the full map's own ribbons (systems/fullmap.js strokeRoads):
+    // one cached path per road, in the world's metres. The planned cities'
+    // streets are drawn above, off their plan.
+    if (A.roads && CBZ.fullMap && CBZ.fullMap.strokeRoads) {
       const e = R + 20;
-      for (let pass = 0; pass < 2; pass++) for (const hw of [false, true]) {
-        ctx.strokeStyle = pass ? (hw ? "rgba(236,196,104,.9)" : "rgba(226,228,232,.7)") : "rgba(8,11,15,.65)";
-        for (const r of A.roads) {
-          if (!r || !(r.len > 0) || (r.district === "highway" || !!r.avenue) !== hw) continue;
-          const h = r.len / 2; if (r.vertical ? Math.abs(r.x - px) > e || Math.abs(r.z - pz) > h + e : Math.abs(r.z - pz) > e || Math.abs(r.x - px) > h + e) continue;
-          ctx.lineWidth = Math.max(1.5, (r.w || 12) * sc * 0.85) + (pass ? 0 : 2.5); ctx.beginPath();
-          if (r.vertical) { ctx.moveTo(u(r.x), v(Math.max(r.z - h, pz - e))); ctx.lineTo(u(r.x), v(Math.min(r.z + h, pz + e))); } else { ctx.moveTo(u(Math.max(r.x - h, px - e)), v(r.z)); ctx.lineTo(u(Math.min(r.x + h, px + e)), v(r.z)); }
-          ctx.stroke();
-        }
-      }
+      ctx.save(); ctx.scale(sc, sc); ctx.translate(-px, -pz);
+      CBZ.fullMap.strokeRoads(ctx, A, { sc: sc, x0: px - e, x1: px + e, z0: pz - e, z1: pz + e, streets: true, minHwy: 3, minSt: 1.6, edge: radarEdge, street: RADAR_ST, skip: MC && MC.length ? "metro" : "" });
+      ctx.restore();
     }
-    roadPass("rgba(8,11,15,.65)", 2.5);
-    roadPass("rgba(168,178,192,.42)", 0);
     paintLots(A.lots);
-    // island: sand-ringed land disc + its streets + the bridge (the chokepoint)
-    if (A.annex) {
-      const X = A.annex, xr = X.radius * sc;
-      ctx.fillStyle = "#272d35"; ctx.beginPath(); ctx.arc(u(X.cx), v(X.cz), xr, 0, 6.28); ctx.fill();
-      ctx.strokeStyle = "rgba(199,178,124,.55)"; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(u(X.cx), v(X.cz), xr, 0, 6.28); ctx.stroke();
-      ctx.strokeStyle = "rgba(168,178,192,.38)"; ctx.lineWidth = Math.max(1, 5 * sc);
-      ctx.beginPath();
-      for (const r of X.roads) {
-        if (r.vertical) { ctx.moveTo(u(r.x), v(r.z - r.len / 2)); ctx.lineTo(u(r.x), v(r.z + r.len / 2)); }
-        else { ctx.moveTo(u(r.x - r.len / 2), v(r.z)); ctx.lineTo(u(r.x + r.len / 2), v(r.z)); }
-      }
-      ctx.stroke();
+    if (X) {
       paintLots(X.lots);
-      if (A.bridge) {
+      // the one way over, while they are after you
+      if (A.bridge && wanted >= 3) {
         const bz = (A.bridge.minZ + A.bridge.maxZ) / 2;
-        ctx.strokeStyle = wanted >= 3 ? "rgba(255,90,90,.85)" : "rgba(190,198,210,.6)"; ctx.lineWidth = 3;
+        ctx.strokeStyle = "rgba(255,90,90,.85)"; ctx.lineWidth = 3;
         ctx.beginPath(); ctx.moveTo(u(A.bridge.minX), v(bz)); ctx.lineTo(u(A.bridge.maxX), v(bz)); ctx.stroke();
       }
     }

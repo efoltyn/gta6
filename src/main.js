@@ -31,7 +31,8 @@
   // A page that opened on the prison asked for it while the scripts were
   // still parsing (state.js's first setMode); build it now, before the title,
   // which shows the live compound behind the card.
-  if (CBZ.prisonWanted && CBZ.prisonWanted()) CBZ.ensurePrison();
+  // (unless another tile has been pressed on the menu since)
+  if (CBZ.prisonWanted && CBZ.prisonWanted() && CBZ.prisonNeededBy(CBZ.game.mode)) CBZ.ensurePrison();
   CBZ.setState("title");
   CBZ.startLoop();
 })();

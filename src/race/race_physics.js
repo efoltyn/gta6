@@ -39,6 +39,12 @@
            front/rear/left/right, engine and aero; power and downforce
            fall, drag rises.
 
+   A NIGHT'S WORTH (race_wear.js, the race page only): a car fitted with it
+           has car.real and car.world. Then tyre grip, engine power, fuel
+           weight, bent steering and the air front and back come from there,
+           and every knock and scrape is told to it. Without it (Gang City)
+           this file is the whole car.
+
    Substeps at <= 1/120 s. stepAll(cars, inputs, dt) is the game path
    (draft once per frame, dynamics + contact per substep); step(car,
    input, dt) moves one car alone (tests, replays).
@@ -188,7 +194,7 @@
 
   // ---- one substep of one car ----------------------------------------------
   function substep(car, inp, h) {
-    const sp = car.spec, m = sp.mass, dmg = car.damage, W = car.wheels;
+    const sp = car.spec, m = sp.mass, dmg = car.damage, W = car.wheels, real = car.real;
     const cy = Math.cos(car.yaw), sy = Math.sin(car.yaw);
     // car axes in world: forward (sy, cy), left (cy, -sy)
     let vf = car.vel.x * sy + car.vel.z * cy;
@@ -219,7 +225,8 @@
 
     // ---- aero ----
     const q = 0.5 * RHO * (vf * vf + vl * vl);
-    const df = q * sp.cla * (1 - 0.6 * dmg.aero) * car._dfMul;
+    const df0 = q * sp.cla * (1 - 0.6 * dmg.aero) * (real ? 1 : car._dfMul);
+    const dfF = df0 * sp.dfFront * (real ? real.aF : 1), df = real ? dfF + df0 * (1 - sp.dfFront) * real.aR : df0;
     const drag = q * sp.cda * (1 + 0.25 * dmg.aero) * car._dragMul;
 
     // ---- engine ----
@@ -238,6 +245,8 @@
       driveF = -Math.min(900, 45 * ratio * sp.eff / sp.rWheel * (car.rpm / 6000)); // engine braking
     }
     if (reverse) { driveF = -driveF; if (vf < -8) driveF = 0; }
+    if (real) { if (driveF > 0 || reverse) { driveF *= real.power; if (real.power === 0 && Math.abs(vf) < 3.5) driveF = Math.sign(driveF) * 2600;       // dead: the starter will still walk her along in first
+ real.joules = (real.joules || 0) + Math.abs(driveF * vf) * h; } }
     // auto-shift
     if (!reverse && car._shiftT <= 0) {
       if (car.rpm > sp.shiftUp && car.gear < sp.gears.length) {
@@ -254,7 +263,7 @@
     // ---- loads: static + downforce + transfer from last substep's felt accel ----
     const aIn = car._aIn;
     const nBody = m * Math.max(0, G * cb + aIn * sb);
-    const nF = nBody * sp.frontW + df * sp.dfFront - m * car._aLong * sp.cgH / sp.wb;
+    const nF = nBody * sp.frontW + dfF - m * car._aLong * sp.cgH / sp.wb;
     const nR = nBody + df - nF;
     const latT = m * car._aLat * sp.cgH / sp.track;       // + = left turn → load to the right wheels
     const dF = latT * sp.rollF, dR = latT * (1 - sp.rollF);
@@ -262,7 +271,7 @@
     W[2].load = Math.max(0, nR / 2 - dR); W[3].load = Math.max(0, nR / 2 + dR);
 
     // ---- steering + stability assist ----
-    let delta = steerIn * sp.maxSteer;
+    let delta = steerIn * sp.maxSteer + (real ? car.bent : 0);
     const beta = speedAbs > 3 ? Math.atan2(vl, Math.abs(vf)) : 0;
     if (car.assist.stab > 0 && vf > 5) {
       const ex = beta - clamp(beta, -0.05, 0.05);
@@ -292,8 +301,8 @@
       const fz = w.load;
       // Warm rubber grips, a locked tyre sheds tread, overheated rubber
       // slides. Separate corners matter on an oval with sustained right load.
-      const thermal = 1 - Math.min(.14, Math.max(0,69-w.temp)*.001 + Math.max(0,w.temp-107)*.002);
-      const mu = thermal * (1 - .046*w.wear) * sp.mu * grip * loadMu(sp, fz) * (front ? 1 - car._joltF : sp.muRear * (1 - car._joltR));
+      const tread = real ? w.grip : (1 - Math.min(.14, Math.max(0,69-w.temp)*.001 + Math.max(0,w.temp-107)*.002)) * (1 - .046*w.wear);
+      const mu = tread * sp.mu * grip * loadMu(sp, fz) * (front ? 1 - car._joltF : sp.muRear * (1 - car._joltR));
       const fMax = mu * fz;
       const alpha = Math.atan2(vLat, Math.max(Math.abs(vLong), vReg * 0.999));
       let fy = -fMax * mf(sp, alpha);
@@ -306,7 +315,7 @@
       let bApplied = 0;
       if (bShare > 0 && Math.abs(vLong) > 0.05) { bApplied = bShare; fx -= bShare * sgn(vLong); }
       else if (bShare > 0) fx -= clamp(vLong * m * 2, -bShare, bShare);   // holding still
-      fx -= sp.crr * fz * (w.onGrass ? 3 : 1) * rollSign;
+      fx -= sp.crr * fz * (w.onGrass ? 3 : 1) * (real ? w.roll : 1) * rollSign;
       // assists clamp the demand at the threshold (abs for brakes, tc for drive)
       let sat = false;
       const lim = fMax * 0.96;
@@ -342,9 +351,12 @@
       // Scrub work at the contact patch, plus brake heat soak. Cooling
       // continues under caution. Bounded, in game-time sprint-race units.
       const scrub = Math.min(70000, Math.abs(fy*vLat) + Math.abs(fx*vLong*w.slipRatio));
-      const heating = scrub*.000052 + w.brakeHeat*.7;
-      w.temp = clamp(w.temp + h*(heating - (w.temp-30)*(.004 + speedAbs*.00049)), 30, 175);
-      w.wear = Math.min(1,w.wear + h*scrub*(1 + Math.max(0,w.temp-105)*.022)/19500000);
+      if (real) w.work += scrub * h;
+      else {
+        const heating = scrub*.000052 + w.brakeHeat*.7;
+        w.temp = clamp(w.temp + h*(heating - (w.temp-30)*(.004 + speedAbs*.00049)), 30, 175);
+        w.wear = Math.min(1,w.wear + h*scrub*(1 + Math.max(0,w.temp-105)*.022)/19500000);
+      }
       const ang = sat && bApplied > 0 ? 0 : (vLong / sp.rWheel) * (1 + (sat ? 0.6 : 0));
       w.spin = (w.spin + ang * h) % TWO_PI;
       w.compress = clamp((fz - sp.mass * G / 4) / 210000, -0.05, 0.07);
@@ -476,8 +488,9 @@
     const mag = -vn;
     car.fx.sparks = Math.max(car.fx.sparks, clamp(Math.abs(vt) / 25 + mag / 10, 0, 1));
     jolt(car, partOf(car, rx, rz), mag * 0.7);
+    if (car.real) car.real.scrape(rx, rz, nx, nz, vt, j, null);
     if (mag > 1.2) {
-      damageHit(car, partOf(car, rx, rz), mag, rx, rz, nx, nz);
+      damageHit(car, partOf(car, rx, rz), mag, rx, rz, nx, nz, null);
     }
   }
 
@@ -499,8 +512,9 @@
     return lx > 0 ? "left" : "right";
   }
 
-  function damageHit(car, part, mag, rx, rz, nx, nz) {
+  function damageHit(car, part, mag, rx, rz, nx, nz, other) {
     const d = car.damage;
+    if (car.real) car.real.hit(part, mag, rx, rz, nx, nz, other);
     const e = (mag / 30) * (mag / 30);                     // a 30 m/s square hit writes that corner off
     d[part] = clamp(d[part] + e, 0, 1);
     if (part === "front") { d.engine = clamp(d.engine + e * 0.55, 0, 1); d.aero = clamp(d.aero + e * 0.5, 0, 1); }
@@ -566,10 +580,14 @@
     const sp = clamp(Math.abs(vt) / 18 + mag / 8, 0, 1);
     A.fx.sparks = Math.max(A.fx.sparks, sp); B.fx.sparks = Math.max(B.fx.sparks, sp);
     A.carContact = B.carContact = 1;
+    if (A.real) {
+      A.real.scrape(rax, raz, -nx, -nz, vt, j, B); if (B.real) B.real.scrape(rbx, rbz, nx, nz, vt, j, A);
+      if (A.world.touch) A.world.touch(A, B, mag, nx, nz, j);
+    }
     jolt(A, partOf(A, rax, raz), mag); jolt(B, partOf(B, rbx, rbz), mag);
     if (mag > 1.5) {
-      damageHit(A, partOf(A, rax, raz), mag * 0.8, rax, raz, -nx, -nz);
-      damageHit(B, partOf(B, rbx, rbz), mag * 0.8, rbx, rbz, nx, nz);
+      damageHit(A, partOf(A, rax, raz), mag * 0.8, rax, raz, -nx, -nz, B);
+      damageHit(B, partOf(B, rbx, rbz), mag * 0.8, rbx, rbz, nx, nz, A);
     }
     stats.contacts++;
     if (mag > 3) stats.hardContacts++;
@@ -646,13 +664,16 @@
     car.fx.smoke = Math.max(car.fx.smoke * Math.exp(-dt * 0.5), clamp((car.damage.engine - 0.35) / 0.4, 0, 1));
   }
   const ZERO_IN = { steer: 0, throttle: 0, brake: 0 };
+  const _1 = [null], _one = (c) => { _1[0] = c; return _1; };
 
   function step(car, input, dt) {
     dt = clamp(dt, 0, 0.1);
     if (dt <= 0) return car;
     beginFrame(car, dt);
-    const n = Math.ceil(dt / MAX_H - 1e-9), h = dt / n;
+    const n = Math.ceil(dt / MAX_H - 1e-9), h = dt / n, W = car.world;
+    if (W) W.before(_one(car), dt);
     for (let i = 0; i < n; i++) substep(car, input || ZERO_IN, h);
+    if (W) W.after(_one(car), dt);
     attitude(car);
     return car;
   }
@@ -664,11 +685,13 @@
     if (dt <= 0) return;
     for (const c of cars) beginFrame(c, dt);
     draftAll(cars);
-    const n = Math.ceil(dt / MAX_H - 1e-9), h = dt / n;
+    const n = Math.ceil(dt / MAX_H - 1e-9), h = dt / n, W = cars.length ? cars[0].world : null;
+    if (W) W.before(cars, dt);
     for (let k = 0; k < n; k++) {
       for (let i = 0; i < cars.length; i++) substep(cars[i], (inputs && inputs[i]) || ZERO_IN, h);
       collideAll(cars);
     }
+    if (W) W.after(cars, dt);
     for (const c of cars) attitude(c);
   }
 

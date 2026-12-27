@@ -9,7 +9,6 @@
 
 The animals pass's eleven items are done: the phone island page loads the shark hunt and the bite marks; crows land and forage and gulls fly clear lines; flocks cast shadows; the crow has its sheen; dogs and wolves rest on the ground and swim; bite gapes, dug craters, flaps and bite cost are fixed; the three overlays keep the canvas alpha; break-free works and the shark runs on sim time; bubbles; whales dive and fluke; bots float; the old swim rig is deleted. Swimmers no longer sink. Not started; pick what you want.
 1. The first bite of a session still hitches about 20-25 ms (the bite code isn't compiled yet); every later bite is about 2 ms a frame. Fix: compile it before play starts.
-2. Rocks are circles to the ridden shark: lumps stick out up to about 2 m beyond them, so the shark can graze into one (the lens can't). Fix: per-rock outlines in world/sea_scene.js.
 3. Holding W in Shark Sim lets a stranded shark crawl up the dry beach to the crowd (the aground branch drops the shore fence, city/wildlife_tame.js:3399-3405); shark_sim.js treats that as intended. Your call.
 4. Shark Sim bites for you whenever prey is in front of the mouth (shark_sim.js:1648-1656), with no click. Your call whether that stays.
 5. On a phone held upright, the megalodon overflows the frame in hard turns and chases (44-55% framed).

@@ -32,7 +32,8 @@
    of ten numbers per mesh.
 
    API
-     const P = CBZ.instanceProxy(parent, { name, modeOn })
+     const P = CBZ.instanceProxy(parent, { name, modeOn, dress })
+       (dress(material): called once per look, before it is first drawn)
      P.add(mesh, look, xform?)  look: the material the instance is drawn
                                 with (a white-tinted clone is made per look;
                                 the mesh's own material colour rides the
@@ -69,6 +70,7 @@
       // attribute (build() gives a white one to any that lack it)
       m.vertexColors = true;
       m.name = (look.name || "look") + "-instanced";
+      if (opts.dress) opts.dress(m);           // (a clone drops the shader hooks of what it was cloned from)
       look._proxyLook = m;
       return m;
     }

@@ -1,18 +1,19 @@
 /* ============================================================
-   title_hub.css — THE FRONT DOOR (index.html #title).
+   title_hub.css: THE FRONT DOOR (index.html #title), run by
+   src/systems/title_library.js.
 
-   What it replaced: a beige 1100px dialogue card on a flat blue gradient,
-   cartoon orange wordmark with a stacked 3D shadow, white chunky buttons,
-   and a "MORE GAMES" grid of text-only tiles with middle-dotted blurbs. It
-   read as a dev panel.
+   The chosen game's key art fills the screen (the engine's own photograph,
+   assets/keyart/, written by tools/hub-keyart.sh), darkened where the type
+   sits. Its name, how many are in it, and its options on the left; PLAY in
+   its accent colour on the right; every game as a photographed tile below.
 
-   What it is now: the selected game's key art fills the screen (the
-   engine's own photograph, assets/keyart/, written by tools/hub-keyart.sh),
-   darkened where the type sits. The game's name, pitch and options on the
-   left; PLAY in the game's accent colour on the right; every game as a
-   photographed tile in the rail along the bottom. One tap on a tile picks
-   it (or opens it, for the three that live on their own page); one tap on
-   PLAY starts it.
+   THE LIBRARY IS ONE BLOCK WITH NO HOLE IN IT, on every glass, and nobody
+   scrolls sideways to find a game. Thirteen games, the first tile larger:
+     wide        7 columns, 2 rows    the first is 2 x 1
+     tablet up   4 columns, 4 rows    the first is 2 x 2
+     phone up    3 columns, 5 rows    the first is 3 x 1
+     phone side  4 columns, 4 rows    the first is 2 x 2, beside the name
+   A game more or less changes the counts: see THE LIBRARY.
 
    Everything the title shows is styled HERE and nowhere else: the old
    rules in screens.css (card, mode strip, quality, roles, controls),
@@ -20,8 +21,8 @@
    were deleted when this file landed, not overridden.
 
    Hooks this file does not own and must not break: the per-mode show/hide
-   rules (.mode-*-only, in screens.css/city.css) and shark mode's own front
-   door (css/shark_title.css hides .card-box and makes #title transparent).
+   rules (.mode-*-only, in screens.css/city.css) and the front door of a page
+   that is Shark Sim alone (css/shark_title.css, body.shark-door).
 ============================================================ */
 
 /* ---- the selected game's ACCENT. Escape is the no-class default (state.js
@@ -45,23 +46,45 @@ body.mode-sharksim{
   --accent:#3fc7ff; --accent-ink:#04161f; --accent-soft:rgba(63,199,255,.16); --accent-glow:rgba(63,199,255,.5);
 }
 
-/* ---- per-game art ---- */
+body.mode-archipelago{
+  --accent:#4fd8c0; --accent-ink:#04201b; --accent-soft:rgba(79,216,192,.15); --accent-glow:rgba(79,216,192,.45);
+}
+/* the games with a page of their own have no body class here (Frontier and Gang City are each that on the other's page) */
+#title[data-game="city"]{--accent:#ffc62e; --accent-ink:#1c1604; --accent-soft:rgba(255,198,46,.15); --accent-glow:rgba(255,198,46,.5);}
+#title[data-game="frontier"]{--accent:#ffba77; --accent-ink:#2e180c; --accent-soft:#ee95522b; --accent-glow:#f0926545;}
+#title[data-game="npcwar"]{--accent:#ff9a4d; --accent-ink:#201004; --accent-glow:rgba(255,154,77,.5);}
+#title[data-game="warlord"]{--accent:#e9b04a; --accent-ink:#1f1503; --accent-glow:rgba(233,176,74,.45);}
+#title[data-game="bombsurvivor"]{--accent:#ffb964; --accent-ink:#211304; --accent-glow:rgba(255,185,100,.45);}
+#title[data-game="race"]{--accent:#ff6a4a; --accent-ink:#210803; --accent-glow:rgba(255,106,74,.5);}
+#title[data-game="president"]{--accent:#8fbaff; --accent-ink:#06142b; --accent-glow:rgba(143,186,255,.45);}
+#title[data-game="deadwater"]{--accent:#5fd0e6; --accent-ink:#041d23; --accent-glow:rgba(95,208,230,.45);}
+
+/* ---- per-game art. --hero-lo is the tile's own small picture: it is here
+   already, so a new choice never shows an empty screen while the big one comes. */
 #title{
   --hub-ink:#f3f5f8;
-  --hub-mute:rgba(226,232,242,.70);
-  --hub-faint:rgba(226,232,242,.46);
+  --hub-mute:rgba(226,232,242,.78);
+  --hub-faint:rgba(226,232,242,.62);
   --hub-glass:rgba(12,16,23,.62);
   --hub-glass-hi:rgba(22,28,38,.78);
   --hub-line:rgba(255,255,255,.14);
   --hub-display:"Oswald","Arial Narrow","Helvetica Neue",Arial,sans-serif;
   --hub-text:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
-  --hero:url("../assets/keyart/escape.jpg");
+  --hero:none; --hero-lo:none; --hero-at:center 40%;
 }
-body.mode-city #title{ --hero:url("../assets/keyart/city.jpg"); }
-body.mode-city.frontier-boot #title{ --hero:url("../assets/portal/frontier.jpg"); }
-body.mode-survival:not(.mode-sharksim) #title{ --hero:url("../assets/keyart/survival.jpg"); }
-body.mode-gungame #title{ --hero:url("../assets/keyart/gungame.jpg"); }
-body.mode-sharksim #title{ --hero:url("../assets/keyart/sharksim.jpg"); }
+:is(#title,.hub-ghost)[data-game="city"]{--hero:url("../assets/keyart/city.jpg"); --hero-lo:url("../assets/keyart/thumb/city.jpg");}
+:is(#title,.hub-ghost)[data-game="frontier"]{--hero:url("../assets/portal/frontier.jpg"); --hero-lo:url("../assets/keyart/thumb/frontier.jpg");}
+:is(#title,.hub-ghost)[data-game="escape"]{--hero:url("../assets/keyart/escape.jpg"); --hero-lo:url("../assets/keyart/thumb/escape.jpg");}
+:is(#title,.hub-ghost)[data-game="survival"]{--hero:url("../assets/keyart/survival.jpg"); --hero-lo:url("../assets/keyart/thumb/survival.jpg");}
+:is(#title,.hub-ghost)[data-game="gungame"]{--hero:url("../assets/keyart/gungame.jpg"); --hero-lo:url("../assets/keyart/thumb/gungame.jpg");}
+:is(#title,.hub-ghost)[data-game="sharksim"]{--hero:url("../assets/keyart/sharksim.jpg"); --hero-lo:url("../assets/keyart/thumb/sharksim.jpg");}
+:is(#title,.hub-ghost)[data-game="archipelago"]{--hero:url("../assets/keyart/archipelago.jpg"); --hero-lo:none;}
+:is(#title,.hub-ghost)[data-game="npcwar"]{--hero:url("../assets/keyart/npcwar.jpg"); --hero-lo:url("../assets/keyart/thumb/npcwar.jpg");}
+:is(#title,.hub-ghost)[data-game="warlord"]{--hero:url("../assets/keyart/warlord.jpg"); --hero-lo:url("../assets/keyart/thumb/warlord.jpg");}
+:is(#title,.hub-ghost)[data-game="bombsurvivor"]{--hero:url("../assets/keyart/bombsurvivor.jpg"); --hero-lo:url("../assets/keyart/thumb/bombsurvivor.jpg");}
+:is(#title,.hub-ghost)[data-game="race"]{--hero:url("../assets/keyart/race.jpg"); --hero-lo:none;}
+:is(#title,.hub-ghost)[data-game="president"]{--hero:url("../assets/keyart/president.jpg"); --hero-lo:none;}
+:is(#title,.hub-ghost)[data-game="deadwater"]{--hero:url("../assets/keyart/ocean.jpg"); --hero-lo:none;}
 
 /* ---- the screen: art, then the scrims that make type readable on it ---- */
 #title{
@@ -69,44 +92,45 @@ body.mode-sharksim #title{ --hero:url("../assets/keyart/sharksim.jpg"); }
   background:#07090d; color:var(--hub-ink); font-family:var(--hub-text);
   isolation:isolate; overflow:hidden;
 }
-#title::before{
-  content:""; position:absolute; inset:0; z-index:-2; pointer-events:none;
-  background:var(--hero) center 40% / cover no-repeat;
+#title::before, #title .hub-ghost{
+  content:""; position:absolute; inset:0; z-index:-3; pointer-events:none;
+  background:var(--hero) var(--hero-at) / cover no-repeat, var(--hero-lo) var(--hero-at) / cover no-repeat;
 }
+/* the picture that was there goes out over the new one */
+#title .hub-ghost{z-index:-2; opacity:0; transition:opacity .34s ease-out;}
+#title .hub-ghost.on{opacity:1; transition:none;}
+@media (prefers-reduced-motion:reduce){ #title .hub-ghost{transition:none;} }
 #title::after{
   content:""; position:absolute; inset:0; z-index:-1; pointer-events:none;
   background:
-    linear-gradient(90deg, rgba(6,8,12,.94) 0%, rgba(6,8,12,.78) 30%, rgba(6,8,12,.22) 60%, rgba(6,8,12,.26) 100%),
-    linear-gradient(0deg, rgba(6,8,12,.97) 0%, rgba(6,8,12,.72) 22%, rgba(6,8,12,0) 48%),
-    linear-gradient(180deg, rgba(6,8,12,.55) 0%, rgba(6,8,12,0) 16%);
+    linear-gradient(90deg, rgba(6,8,12,.90) 0%, rgba(6,8,12,.70) 28%, rgba(6,8,12,.14) 58%, rgba(6,8,12,.30) 100%),
+    linear-gradient(0deg, rgba(6,8,12,.94) 0%, rgba(6,8,12,.72) 24%, rgba(6,8,12,0) 50%);
 }
-/* a new pick fades its art in instead of cutting (systems/title_hub.js) */
-#title.hub-swap::before{ animation:hubIn .5s ease-out; }
-@keyframes hubIn{ from{opacity:0; transform:scale(1.035);} to{opacity:1; transform:scale(1);} }
-@media (prefers-reduced-motion:reduce){ #title::before, #title.hub-swap::before{animation:none;} }
-/* shark mode draws its own front door over the live sea */
-body.mode-sharksim #title::before, body.mode-sharksim #title::after{display:none;}
+/* a page that is Shark Sim alone draws its own front door over the live sea */
+body.shark-door.mode-sharksim #title::before, body.shark-door.mode-sharksim #title::after{display:none;}
 
-/* ---- layout: hero | actions, then the rail. The card IS the screen. ---- */
+/* ---- layout: hero | actions, then the library. The card IS the screen. ---- */
 #title .card-box{
+  --pad:clamp(20px,4.4vw,64px); --gap:clamp(8px,.85vw,14px); --cols:7;
   width:100%; height:100%; max-height:none; margin:0;
-  overflow-y:auto; overflow-x:hidden; -webkit-overflow-scrolling:touch;
+  overflow-y:auto; overflow-x:hidden; -webkit-overflow-scrolling:touch; scrollbar-width:none;
   background:none; border:0; border-radius:0; box-shadow:none; color:var(--hub-ink);
   display:grid;
   grid-template-columns:minmax(0,1fr) minmax(250px,330px);
-  grid-template-rows:minmax(0,1fr) auto auto;
-  grid-template-areas:"hero actions" "label label" "rail rail";
+  grid-template-rows:minmax(min-content,1fr) auto;
+  grid-template-areas:"hero actions" "rail rail";
   column-gap:clamp(24px,4.5vw,72px);
   padding:
-    max(26px, env(safe-area-inset-top))
-    max(clamp(20px,4.4vw,64px), env(safe-area-inset-right))
-    max(18px, env(safe-area-inset-bottom))
-    max(clamp(20px,4.4vw,64px), env(safe-area-inset-left));
+    max(24px, env(safe-area-inset-top))
+    max(var(--pad), env(safe-area-inset-right))
+    max(22px, env(safe-area-inset-bottom))
+    max(var(--pad), env(safe-area-inset-left));
 }
+#title .card-box::-webkit-scrollbar{display:none;}
 #title .hub-hero{grid-area:hero; align-self:center; min-width:0; max-width:880px; padding:8px 0 18px;}
 #title .title-actions{
   grid-area:actions; align-self:end; min-width:0;
-  display:flex; flex-direction:column; align-items:stretch; gap:12px; padding-bottom:18px;
+  display:flex; flex-direction:column; align-items:stretch; gap:12px; padding-bottom:20px;
 }
 #title #portalHome{
   display:flex; align-items:center; justify-content:center; gap:7px;
@@ -115,7 +139,7 @@ body.mode-sharksim #title::before, body.mode-sharksim #title::after{display:none
 }
 #title #portalHome span{font:23px/1 Arial,sans-serif; color:var(--accent);}
 #title #portalHome:hover, #title #portalHome:focus-visible{color:var(--accent);}
-#title .mode-strip-label{grid-area:label;}
+#title .mode-strip-label{display:none;}       /* (two builders cut the page at it) */
 #title .mode-select{grid-area:rail;}
 /* single-game pages (tools/build-web-release.mjs, build-disaster-page.mjs)
    ship the rail as one hidden tile; the display rules below must not revive it */
@@ -128,6 +152,27 @@ body.mode-sharksim #title::before, body.mode-sharksim #title::after{display:none
   text-shadow:0 2px 0 rgba(0,0,0,.25), 0 10px 40px rgba(0,0,0,.55);
 }
 #title .logo .z{color:var(--accent); text-shadow:0 10px 40px rgba(0,0,0,.5);}
+#title .hub-launch-hero{display:none;}
+#title.hub-launch .hub-hero > *{display:none !important;}
+#title.hub-launch .hub-hero > .hub-launch-hero{display:block !important;}
+#title.hub-launch :is(#qualityPreset, #netDoor, .life-actions){display:none !important;}   /* (this page's own; that game has a page of its own) */
+
+/* ---- who is in it, how often it was started, how often it was opened ----
+   One line under the name. It keeps its height with nothing in it: the first
+   numbers arrive after the first look and must not push anything down. */
+#title .hub-counts{
+  display:flex; flex-wrap:wrap; align-items:center; gap:4px 18px; min-height:22px; margin:14px 0 0;
+  font:600 16px/22px var(--hub-text); font-variant-numeric:tabular-nums; color:var(--hub-mute);
+}
+#title .hub-counts b{font-weight:600;}
+#title .hub-counts .live{color:#fff;}
+#title .hub-counts .live::before, #title .mode-live::before{
+  content:""; display:inline-block; width:8px; height:8px; margin-right:7px; border-radius:50%; background:#3ddc84; vertical-align:1px;
+}
+#title .hub-counts .live::before{animation:hubLive 2s ease-in-out infinite;}
+@keyframes hubLive{50%{opacity:.35;}}
+@media (prefers-reduced-motion:reduce){ #title .hub-counts .live::before{animation:none;} }
+
 #title .smallnote{margin-top:10px; font-size:13px; color:var(--hub-faint); font-weight:500;}
 #title .smallnote:empty{display:none;}
 
@@ -248,7 +293,10 @@ body.touch #title .mode-escape-only .controls .keys-touch{display:grid;}
 }
 #title #playBtn:hover{filter:brightness(1.07); transform:translateY(-1px); box-shadow:0 18px 40px -12px var(--accent-glow), inset 0 1px 0 rgba(255,255,255,.35), inset 0 -3px 0 rgba(0,0,0,.16);}
 #title #playBtn:active{transform:translateY(2px); filter:brightness(.96);}
-#title #playBtn:focus-visible{outline:3px solid #fff; outline-offset:3px;}
+#title #playBtn[aria-busy="true"]{cursor:progress; filter:saturate(.7) brightness(.9);}
+#title #playBtn[aria-busy="true"]::before{display:none;}
+/* where the keys or the pad are */
+#title :is(button, summary, a):focus-visible, #title.pad-on :is(button, summary, a):focus{outline:3px solid #fff; outline-offset:3px;}
 
 #title .new-life-btn{display:none;}
 body.mode-city #title .new-life-btn,
@@ -262,127 +310,152 @@ body.mode-archipelago #title .new-life-btn{
 #title .new-life-btn:hover{background:rgba(255,90,70,.12); border-color:rgba(255,120,104,.6);}
 #title .new-life-btn:disabled{cursor:wait; opacity:.6;}
 
-/* ---- the rail: every game, photographed ---- */
-#title .mode-strip-label{
-  margin:6px 0 10px; padding:0; border:0;
-  display:flex; align-items:center; gap:14px;
-}
-#title .mode-strip-label::after{content:""; flex:1; height:1px; background:var(--hub-line);}
-/* THE RAIL IS ONE ROW, HOWEVER MANY GAMES. It was repeat(8, 1fr) for eight
-   games; the ninth (The Isles) wrapped Bomb Survivor onto an orphan second
-   row on every desktop. Columns are now generated per tile, so a tenth game
-   costs no CSS edit; past what fits, the row scrolls sideways with snap. */
+/* ---- THE LIBRARY: every game, photographed ----
+   --cols columns; the first tile fills the cells that thirteen leaves over,
+   so there is never a hole. With another number of games change the spans of
+   :first-child here and in the three blocks below. */
 #title .mode-select{
-  display:grid; grid-auto-flow:column; grid-auto-columns:minmax(118px,1fr); gap:clamp(8px,.9vw,14px);
-  width:100%; margin:0; overflow-x:auto; overflow-y:hidden; scrollbar-width:none;
-  scroll-snap-type:x proximity; padding:4px 2px 8px;
+  --tile:calc((100vw - 2 * var(--pad) - (var(--cols) - 1) * var(--gap)) / var(--cols));
+  display:grid; grid-template-columns:repeat(var(--cols),minmax(0,1fr)); grid-auto-rows:min(calc(var(--tile) * .62), 15vh); gap:var(--gap);
+  width:100%; margin:0; padding:0;
 }
-#title .mode-select::-webkit-scrollbar{display:none;}
-#title .mode-select > .mode-btn{scroll-snap-align:start;}
+#title .mode-btn:first-child{grid-column:span 2;}
 #title .mode-btn{
-  position:relative; display:block; min-width:0; min-height:0; margin:0; padding:0;
-  aspect-ratio:16 / 10; overflow:hidden; cursor:pointer; text-align:left;
+  position:relative; container-type:inline-size; min-width:0; min-height:0; margin:0; padding:8px 10px 9px; overflow:hidden; cursor:pointer; text-align:left;
+  display:flex; flex-direction:column; justify-content:flex-end; align-items:flex-start; gap:3px;
   border:0; border-radius:10px; background:#141a22; color:#fff; font-family:var(--hub-text);
-  box-shadow:0 0 0 1px rgba(255,255,255,.10), 0 10px 24px -14px rgba(0,0,0,.9);
+  box-shadow:0 0 0 1px rgba(255,255,255,.12);
   transition:transform .14s ease, box-shadow .14s ease;
   -webkit-tap-highlight-color:transparent; touch-action:manipulation;
 }
 #title .mode-btn .mode-art{
-  position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:block;
-  filter:saturate(.9) brightness(.78); transition:filter .18s ease, transform .4s ease;
+  position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:center 42%; display:block;
+  opacity:.9; transition:opacity .18s ease, transform .4s ease;
 }
 #title .mode-btn::after{
   content:""; position:absolute; inset:0; pointer-events:none;
-  background:linear-gradient(0deg, rgba(4,6,9,.92) 0%, rgba(4,6,9,.5) 34%, rgba(4,6,9,0) 64%);
+  background:linear-gradient(0deg, rgba(4,6,9,.95) 0%, rgba(4,6,9,.62) 36%, rgba(4,6,9,0) 72%);
 }
-#title .mode-btn span{position:absolute; left:10px; right:10px; z-index:1;}
-#title .mode-btn span{
-  bottom:clamp(9px,1vw,13px); font:600 clamp(13px,1.15vw,17px)/1.05 var(--hub-display);
-  letter-spacing:.05em; text-transform:uppercase; text-shadow:0 1px 8px rgba(0,0,0,.8);
+#title .mode-btn > span, #title .mode-btn > small{position:relative; z-index:1; max-width:100%;}
+#title .mode-btn > span{
+  font:600 clamp(13px,1.15vw,18px)/1.08 var(--hub-display); letter-spacing:.04em; text-transform:uppercase; text-wrap:balance;
+  text-shadow:0 1px 6px rgba(0,0,0,.8);
 }
-#title .mode-btn:hover{transform:translateY(-3px); box-shadow:0 0 0 1px rgba(255,255,255,.28), 0 16px 30px -14px rgba(0,0,0,.9);}
-#title .mode-btn:hover .mode-art{filter:saturate(1) brightness(.95); transform:scale(1.04);}
-#title .mode-btn.active{box-shadow:0 0 0 2px var(--accent), 0 16px 34px -14px var(--accent-glow);}
-#title .mode-btn.active .mode-art{filter:saturate(1.05) brightness(1);}
-#title .mode-btn:active{transform:translateY(0) scale(.98);}
-#title .mode-btn:focus-visible{outline:2px solid #fff; outline-offset:3px;}
-/* a tile that opens its own page wears a small out-arrow */
-#title .mode-launch::before{
-  content:""; position:absolute; top:8px; right:8px; z-index:1; width:22px; height:22px; border-radius:6px;
-  background:rgba(6,8,12,.62) center / 12px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 2h6v6M10 2 2.5 9.5'/%3E%3C/svg%3E");
+#title .mode-btn:first-child > span{font-size:clamp(18px,1.7vw,26px);}
+#title .mode-counts{
+  display:flex; gap:9px; white-space:nowrap; font:600 11.5px/13px var(--hub-text); font-variant-numeric:tabular-nums; color:rgba(232,237,245,.86);
 }
-/* the last game you played (systems/title_hub.js) */
+#title .mode-counts b{display:inline-flex; align-items:center; gap:4px; font-weight:600;}
+#title .mode-counts svg{height:8px; width:auto; fill:currentColor; opacity:.8;}
+#title .mode-counts[hidden], #title .mode-live[hidden]{display:none;}
+#title .mode-live{
+  position:absolute; z-index:1; top:7px; right:7px; padding:0 8px 0 7px; border-radius:999px; background:rgba(5,8,12,.78);
+  font:700 12px/21px var(--hub-text); font-variant-numeric:tabular-nums; color:#fff;
+}
+#title .mode-live::before{width:7px; height:7px; margin-right:5px; vertical-align:0;}
+@media (hover:hover){
+  #title .mode-btn:hover{transform:translateY(-2px); box-shadow:0 0 0 1px rgba(255,255,255,.4);}
+  #title .mode-btn:hover .mode-art{opacity:1; transform:scale(1.04);}
+}
+#title .mode-btn.active{box-shadow:0 0 0 3px var(--accent), 0 10px 30px -10px var(--accent-glow);}
+#title .mode-btn.active .mode-art{opacity:1;}
+#title .mode-btn:active{transform:scale(.98);}
+@media (prefers-reduced-motion:reduce){ #title .mode-btn, #title .mode-btn .mode-art{transition:none;} #title .mode-btn:hover, #title .mode-btn:hover .mode-art{transform:none;} }
 
 /* ============================================================
    RESPONSIVE
 ============================================================ */
-/* tablets in portrait, small laptops: the rail wraps to two rows of four */
 @media (max-width:1099px){
-  #title .mode-select{grid-auto-columns:minmax(150px,22vw);}
   #title .origin-select{grid-template-columns:repeat(3,minmax(0,1fr));}
 }
-/* one column: phones in portrait and narrow tablets. The rail becomes a
-   swipeable strip of big tiles instead of eight postage stamps. */
-@media (max-width:759px){
+/* tablets upright */
+@media (orientation:portrait) and (min-width:600px) and (max-width:1100px){
+  #title .card-box{--pad:28px; --gap:10px; --cols:4;}
+  #title .mode-select{grid-auto-rows:min(calc(var(--tile) * .6), 12vh);}
+  #title .mode-btn:first-child{grid-area:span 2 / span 2;}
+  #title .mode-btn > span{font-size:16px;}
+  #title .mode-btn:first-child > span{font-size:28px;}
+  #title .mode-counts{font-size:12.5px;}
+  #title .mode-btn:first-child .mode-counts{font-size:14px;}
+}
+/* one column: phones upright and narrow windows. PLAY comes right under the
+   name and the options, then the games, and graphics last. */
+@media (max-width:599px){
   #title .card-box{
-    grid-template-columns:minmax(0,1fr);
-    grid-template-rows:auto auto auto auto;
-    grid-template-areas:"hero" "actions" "label" "rail";
-    padding:max(20px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
-    align-content:start;
+    --pad:16px; --gap:7px; --cols:3;
+    display:flex; flex-direction:column; align-items:stretch; gap:10px;
+    padding:max(18px, env(safe-area-inset-top)) var(--pad) max(18px, env(safe-area-inset-bottom));
   }
+  #title .card-box > *{flex:0 0 auto;}
+  #title .title-actions{display:contents;}
+  #title #playBtn{order:1; padding-block:16px;}
+  #title #netDoor, #title .life-actions, #title #portalHome{order:2;}
+  #title .mode-select{order:3; margin-top:4px;}
+  #title .quality-preset{order:4; margin-top:8px;}
   #title::after{
-    background:
-      linear-gradient(180deg, rgba(6,8,12,.55) 0%, rgba(6,8,12,.86) 38%, rgba(6,8,12,.96) 70%, rgba(6,8,12,.98) 100%);
+    background:linear-gradient(180deg, rgba(7,9,13,.40) 0%, rgba(7,9,13,.24) 14%, rgba(7,9,13,.78) 40%, #07090d 62%);
   }
-  #title .hub-hero{align-self:start; padding-top:4px;}
-  #title .logo{font-size:clamp(40px,12vw,64px);}
-  #title .title-actions{padding-bottom:8px;}
-  #title .mode-select{
-    display:flex; gap:10px; overflow-x:auto; scroll-snap-type:x mandatory;
-    margin:0 -16px; padding:2px 16px 6px; scrollbar-width:none;
-  }
-  #title .mode-select::-webkit-scrollbar{display:none;}
-  /* a scroller contributes 0 to its grid row, so the row collapses unless the
-     strip states its own height: tile width x 10/16 plus the padding */
-  #title .mode-select{min-height:calc(min(46vw,220px) * .625 + 8px);}
-  #title .mode-btn{flex:0 0 min(46vw,220px); height:calc(min(46vw,220px) * .625); scroll-snap-align:start;}
-  #title .mode-btn span{font-size:15px;}
-  #title .controls .keys{grid-template-columns:1fr;}
-}
-/* a 667pt phone carries the twelve stories six rows deep; tighten the rhythm
-   (not the 40px+ targets) so PLAY lands above the fold */
-@media (orientation:portrait) and (max-height:740px) and (max-width:759px){
-  #title .logo{font-size:clamp(36px,10.5vw,52px);}
+  #title{--hero-at:center top;}
+  #title::before, #title .hub-ghost{bottom:auto; height:62vh;}
+  /* what is left over goes above the name, where the picture is: the games
+     stay at the foot of the glass and do not move when another one is chosen */
+  #title .hub-hero{flex:1 0 auto; align-self:stretch; padding:0; display:flex; flex-direction:column; justify-content:flex-end;}
+  #title .logo{font-size:clamp(40px,13vw,64px);}
+  #title .hub-counts{margin-top:8px; font-size:15px;}
   #title .origin-label, #title .gg-map-label{margin:12px 0 7px;}
-  #title .origin-select{gap:6px;}
-  #title .origin-btn{min-height:40px; padding:6px 12px;}
-  #title .controls{margin-top:6px;}
-  #title .title-actions{gap:8px;}
-  #title .quality-btn{min-height:40px;}
+  #title .mode-select{grid-auto-rows:calc(var(--tile) * .64);}
+  #title .mode-btn:first-child{grid-column:span 3;}
+  #title .mode-btn{padding:6px 7px 7px; border-radius:9px;}
+  #title .mode-btn > span{font-size:13px; letter-spacing:.03em;}
+  #title .mode-btn:first-child > span{font-size:22px;}
+  #title .mode-counts{gap:7px; font-size:11px;}
+  #title .mode-btn:first-child .mode-counts{font-size:13px;}
+  #title .mode-live{top:5px; right:5px;}
+  #title .controls .keys{grid-template-columns:1fr;}
+  /* the careers are two rows to push sideways: three and a bit across, so the
+     cut one says that there are more */
+  #title .origin-select{
+    grid-template-columns:none; grid-template-rows:repeat(2,46px); grid-auto-flow:column; grid-auto-columns:calc((100vw - 32px) / 3.3); gap:6px;
+    width:auto; margin:0 -16px; padding:0 16px; overflow-x:auto; scrollbar-width:none; scroll-padding:0 16px;
+  }
+  #title .origin-select::-webkit-scrollbar{display:none;}
+  #title .origin-btn{align-items:center; text-align:center; padding:4px 6px;}
+  #title .origin-btn b{font-size:13px;}
 }
-@media (max-width:420px){
-  #title .origin-select{grid-template-columns:repeat(2,minmax(0,1fr));}
-}
-/* phones on their side: two columns, everything smaller, the card scrolls to
-   the rail. PLAY rides at the top of its column, where the thumb is. */
+/* phones on their side: the name, PLAY and the options left, the games right.
+   The games hold still while a long left side is pushed. */
 @media (orientation:landscape) and (max-height:560px){
   #title .card-box{
-    grid-template-columns:minmax(0,1fr) minmax(210px,280px);
-    grid-template-rows:auto auto auto;
-    grid-template-areas:"hero actions" "label label" "rail rail";
-    padding:max(14px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) 12px max(20px, env(safe-area-inset-left));
-    column-gap:24px;
+    --pad:16px; --gap:7px; --cols:4;
+    grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);
+    grid-template-rows:auto minmax(0,1fr);
+    grid-template-areas:"hero rail" "actions rail";
+    padding-block:max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-bottom)); column-gap:18px;
   }
-  #title .hub-hero{align-self:start; padding:0 0 8px;}
-  #title .title-actions{align-self:start; gap:8px; padding:4px 0 0;}
-  #title .logo{font-size:clamp(34px,10vh,52px);}
-  #title .origin-label, #title .gg-map-label{margin:10px 0 6px;}
-  #title .origin-btn{min-height:40px; padding:6px 10px;}
-  #title #playBtn{padding-block:12px; font-size:22px;}
-  #title .mode-select{grid-auto-columns:minmax(128px,1fr); min-height:92px;}
-  #title .mode-btn{height:80px; aspect-ratio:auto;}
+  #title .hub-hero{align-self:start; padding:0 0 10px;}
+  #title .title-actions{align-self:start; gap:8px; padding:0;}
+  #title .title-actions > *{order:2;}
+  #title .title-actions > #playBtn{order:1; padding-block:12px; font-size:22px;}
+  #title .title-actions > .quality-preset{order:3;}
+  #title .logo{font-size:clamp(34px,11.5vh,52px);}
+  #title .hub-counts{margin-top:6px; font-size:14px;}
+  #title .origin-label, #title .gg-map-label{margin:8px 0 6px;}
+  #title .origin-select{grid-template-columns:none; grid-template-rows:repeat(2,42px); grid-auto-flow:column; grid-auto-columns:minmax(31%,max-content); gap:6px; overflow-x:auto; scrollbar-width:none;}
+  #title .origin-select::-webkit-scrollbar{display:none;}
+  #title .origin-btn{min-height:42px; padding:4px 8px; align-items:center; text-align:center;}
+  #title .origin-btn b{font-size:13px;}
+  #title .mode-select{position:sticky; top:0; align-self:start; grid-auto-rows:min(calc((100vh - 28px - 3 * var(--gap)) / 4), 84px);}
+  #title .mode-btn:first-child{grid-area:span 2 / span 2;}
+  #title .mode-btn{padding:5px 7px 6px;}
+  #title .mode-btn > span{font-size:12.5px; letter-spacing:.03em;}
+  #title .mode-btn:first-child > span{font-size:20px;}
+  #title .mode-counts{font-size:10.5px;}
+  #title .mode-live{top:5px; right:5px;}
 }
+
+/* (after the sizes above, which it corrects) a tile too narrow for both numbers as they are */
+@container (max-width:92px){ #title .mode-counts{gap:5px; font-size:10px; letter-spacing:-.02em;} #title .mode-counts b{gap:3px;} }
+@container (max-width:76px){ #title .mode-counts b + b{display:none;} }        /* (the smallest phone on its side: one number fits) */
 
 /* ============================================================
    THE WAY BACK: pause card + Main Menu (systems/title_hub.js)
@@ -410,7 +483,7 @@ body.mode-archipelago #title .new-life-btn{
 /* "Esc resumes" names a key a touchscreen does not have */
 body.touch #pause .smallnote{display:none;}
 
-/* THE PAUSE BUTTON (systems/title_hub.js #5): touch only, TOP LEFT, the same
+/* THE PAUSE BUTTON (systems/title_hub.js #2): touch only, TOP LEFT, the same
    spot in every game on this page. Two bars, no word. Every mode's top-left
    HUD starts under it (top:64) or right of it (left:70). */
 #hudPauseBtn{display:none;}
@@ -451,27 +524,17 @@ body.escape-outro #hud{opacity:0; transition:opacity .6s ease;}
 @keyframes escEndIn{from{opacity:0;} to{opacity:1;}}
 
 /* ============================================================
-   THE TITLE UNDER A THUMB (tools/glass.mjs "title"). PLAY stood 57 px below
-   the glass of an iPhone SE, and with the Pilot chosen 42 to 208 px below it
-   on every phone: twelve stories six rows deep, a list of aircraft, and a
-   disclosure of keyboard keys. Upright the stories stand three in a row, the
-   aircraft and the boats are one strip to push sideways like the games below,
-   and a list of keys is not shown where there is no keyboard.
+   THE TITLE UNDER A THUMB (tools/glass.mjs "title"). A list of keys is not
+   shown where there is no keyboard, and nothing pressed is under 44 px high.
 ============================================================ */
 body.touch #title .controls:not(:has(.keys-touch)){display:none;}
 body.touch #title .controls summary{min-height:44px;}
 body.touch #title .new-life-btn{min-height:44px; justify-content:center;}
 body.touch #title .origin-plane-btn{min-height:44px;}
-@media (orientation:portrait) and (max-width:560px){
-  body.touch #title .origin-select{grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px;}
-  body.touch #title .origin-btn{align-items:center; text-align:center; min-height:46px; padding:4px;}
-  body.touch #title .origin-btn b{font-size:13px;}
-  body.touch #title .origin-plane-select{flex-wrap:nowrap; overflow-x:auto; margin:0 -16px; padding:0 16px; scrollbar-width:none;}
-  body.touch #title .origin-plane-select::-webkit-scrollbar{display:none;}
-  body.touch #title .origin-plane-btn{flex:0 0 auto;}
-}
-@media (orientation:portrait) and (max-width:560px) and (max-height:600px){      /* (iPhone SE with the browser's bars) */
-  body.touch #title .card-box{padding-top:12px;}
+@media (max-width:599px){
+  #title .origin-plane-select{flex-wrap:nowrap; overflow-x:auto; margin:0 -16px; padding:0 16px; scrollbar-width:none;}
+  #title .origin-plane-select::-webkit-scrollbar{display:none;}
+  #title .origin-plane-btn{flex:0 0 auto;}
 }
 /* the pause card on a phone's side: a fourth button (city/origins.js: another of your lives) stands beside Settings */
 @media (max-height:480px){
@@ -541,9 +604,6 @@ body.mode-city.frontier-boot{--accent:#ffba77;--accent-ink:#2e180c;--accent-soft
   #lookEditor section{display:grid;grid-template-columns:33% minmax(0,1fr);}
   #lookEditor aside{height:auto;flex-direction:column;align-items:stretch;}
 }
-body.mode-city #title #playBtn:disabled{cursor:progress;filter:saturate(.6);}
-body.mode-city #title #playBtn:disabled::before{display:none;}
-
 /* The loader uses no bitmaps. Mobile releases can discard the title art
    during world construction without decoding another image. */
 #bootload.boot-city,#bootload.boot-frontier{

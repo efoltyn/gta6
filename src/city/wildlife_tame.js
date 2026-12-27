@@ -133,7 +133,8 @@
     return (a.species && a.species.scale) || 1;
   }
 
-  function groundY(x, z) { return (CBZ.floorAt ? CBZ.floorAt(x, z) : 0) || 0; }
+  // (with the slabs and steps laid on it, as a person's feet find it)
+  function groundY(x, z) { return (CBZ.groundAt ? CBZ.groundAt(x, z) : CBZ.floorAt ? CBZ.floorAt(x, z) : 0) || 0; }
   function footY(a, x, z) { const y = groundY(x, z); return a && CBZ.wade ? CBZ.wade(a, x, z, y) : y; }
   function animals() { return CBZ.cityWildlife || []; }
   function note(msg, sec, o) { if (CBZ.city && CBZ.city.note) CBZ.city.note(msg, sec, o); }
@@ -1670,6 +1671,13 @@
         else if (fast) considerBiteTarget(c, "ram", mouth, best.d, best);
       }
     }
+    // NOTHING ALIVE IN REACH: meat that is dead already (modes/shark_scent.js's whale)
+    const dead = !best.target && CBZ.marineCarrion;
+    if (dead) for (let i = 0; i < dead.length; i++) {
+      const c = dead[i]; if (!c || !c.group || !c._carrion || !(c._carrion.food > 0)) continue;
+      const d = biteDistance(c, mouth);
+      if (d <= best.d && inBiteFront(mouth, biteV)) { best.target = c; best.kind = "carrion"; best.d = d; }
+    }
     return best;
   }
 
@@ -1814,7 +1822,7 @@
   }
 
   function damageBiteTarget(a, target, kind) {
-    if (!target || target.dead) return false;
+    if (!target || (target.dead && kind !== "carrion")) return false;
     if (g.mode === "city" && CBZ.net?.noSim?.() && (kind !== "animal" || !CBZ.animalCare.personal(target))) return false;
     // LIVE SIZE, not the species constant — the same correction liveScale()
     // exists for. Everything below (the knockback, the splash, the shake, the
@@ -1857,7 +1865,7 @@
        only an animal-on-animal fight is contested.
 
        ?cfg_BITE_ANGLES=0 puts the flat bite back. */
-    const contest = (typeof CBZ.biteContest === "function")
+    const contest = (kind !== "carrion" && typeof CBZ.biteContest === "function")
       ? CBZ.biteContest(a, target, { point: biteV, style: "lunge" }) : null;
     // THE ANSWER WON. Something turned into your charge, bit first, and the
     // thing it bit was you: the swing plays out and bills nothing.
@@ -1880,9 +1888,11 @@
     const biteSev = Math.min(1, 0.5 + scale * 0.3);
     if (kind === "animal") {
       if (!CBZ.cityWildlifeHit) return false;
-      CBZ.cityWildlifeHit(target,
+      const got = CBZ.cityWildlifeHit(target,
         { head: false, point: biteV, dir: _biteDir, from: a.pos },
         { damage: damage, by: a, cause: "eaten by a " + String(sp.name || sp.id).toLowerCase() });
+      // the teeth slid off a shell: the way comes off the shark, and there is nothing in its mouth
+      if (got && got.guarded) { if (got.guarded === 1) { if (ride.water) ride.water.v *= 0.55; if (CBZ.shake) { try { CBZ.shake(0.10); } catch (e) {} } } return false; }
       // A KILL BIGGER THAN YOU IS NOT A CHOMP. See THE CLAMP above; a snack
       // is unaffected because aboveWeight() measures both bodies.
       if (target.dead || target.hp <= 0) beginClamp(a, target);
@@ -1938,10 +1948,14 @@
       // Ensure the bitten swimmer holds a full character rig so dismemberment
       // always severs cleanly instead of hitting a 2-mesh proxy.
       if (!target.char && CBZ.ensureSurvivorBotRig) { try { CBZ.ensureSurvivorBotRig(target); } catch (e) {} }
-      const lethal = (target.hp == null ? 100 : target.hp) - damage * 5 <= 0;
+      // Shark Sim: somebody who saw it coming and is turned to it gets a foot
+      // to its snout in first (world/coast_people.js)
+      const dealt = CBZ.coastBite ? CBZ.coastBite(target, a, damage) : damage;
+      const fended = dealt < damage;
+      const lethal = (target.hp == null ? 100 : target.hp) - dealt * 5 <= 0;
       biteHumanWound(a, target, lethal);
-      CBZ.surv.hurt(target, damage * 5, {
-        fromX: a.pos.x, fromZ: a.pos.z, force: 5 + scale * 2, fling: 2 + scale,
+      CBZ.surv.hurt(target, dealt * 5, {
+        fromX: a.pos.x, fromZ: a.pos.z, force: fended ? 0 : 5 + scale * 2, fling: fended ? 0 : 2 + scale,
         cause: "eaten by a " + String(sp.name || sp.id).toLowerCase(),
         /* WHAT THE DEATH IS ALLOWED TO KNOW. systems/trauma.js hands these
            straight through to gore.js: the real contact point (so the death
@@ -1962,6 +1976,7 @@
         if (CBZ.doHitstop) { try { CBZ.doHitstop(0.032); } catch (e) {} }
       }
       humanBiteBlood(target, !!target.dead, biteSev);
+      if (CBZ.coastBitten) CBZ.coastBitten(target);
     } else if (kind === "ship") {
       const shipDamage = Math.max(145, Math.round(damage * 2.5));
       biteNormal.set(-Math.cos(ride.head), 0, -Math.sin(ride.head));
@@ -1994,6 +2009,10 @@
       target.v = Math.max(0, (target.v || 0) * 0.35);
       if (CBZ.doHitstop) { try { CBZ.doHitstop(0.045); } catch (e) {} }
       AQUATIC_AUDIT.shipBites++;
+    } else if (kind === "carrion") {
+      // a mouthful out of a carcass: whoever laid it down owns what is left of it
+      target._carrion.bite(a, { point: _biteAt, dir: _biteDir, jaw: jawR });
+      if (ride.water) ride.water.v *= 0.25;                       // the teeth are in, and it is thirty tonnes
     } else if (kind === "ram") {
       /* THE SHOULDER-CHECK. No bite lands — the swing plays out and the hull
          takes the moment. This is what a shark too small to bite a boat does
@@ -2007,7 +2026,7 @@
     AQUATIC_AUDIT.lastCollider = biteHullActive ? "marine-hull-obb" : "full-body-box";
     // Ships keep their structural physics owner. Bodies get one brief anchor
     // from this exact contacted surface to the mouth's authored lower seat.
-    if (kind !== "ship" && kind !== "ram" && ride.clampT <= 0) beginBiteGrip(a, target, kind);
+    if (kind !== "ship" && kind !== "ram" && kind !== "carrion" && ride.clampT <= 0) beginBiteGrip(a, target, kind);
     if (CBZ.waterRippleAt) CBZ.waterRippleAt(biteV.x, biteV.z, Math.min(2.6, 0.7 + scale * 0.7));
     if (CBZ.sfx) { try { CBZ.sfx("hit", { volume: Math.min(1.2, 0.55 + scale * 0.18) }); } catch (e) {} }
     /* ---- ONE MOUTHFUL, ONE SMALL JOLT ----------------------------------
@@ -2374,7 +2393,7 @@
   function engulfable(a, t, kind) {
     if (CBZ.CONFIG.BITE_ENGULF === false) return false;
     if (!t || !t.group || !t.group.parent) return false;
-    if (kind === "ram") return false;
+    if (kind === "ram" || kind === "carrion") return false;
     /* A HULL USED TO BE EXEMPT FROM THE MOUTH FULL STOP. That was correct
        while every boat was a 6 m runabout and "engulf" meant a fish; it is
        wrong for a 4 m kayak in front of a megalodon. world/sea_craft.js owns
@@ -3221,6 +3240,8 @@
       const accel = wantSpeed > W.v ? 3.8 + R.cruise * 0.42 : 2.6 + R.cruise * 0.25;
       const dv = Math.max(-accel * fdt, Math.min(accel * fdt, wantSpeed - W.v));
       W.v = Math.max(0, W.v + dv);
+      // a kick on the snout, a hook and chain, a line with a barrel on it
+      if (a._dragT > 0) { a._dragT -= fdt; W.v *= Math.exp(-(a._dragK || 0) * fdt); }
     }
     P.sprint = sprint; P.speed = W.v;
 

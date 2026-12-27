@@ -29,6 +29,8 @@
                                   can()        the hands are free right now
                                   downSet(t, set) -> the verbs over a man on the
                                                ground (null = the usual two)
+                                  load()       what a weight on you leaves of
+                                               the walk (1 = nothing on you)
 
    THE TRANSITIONS (once each, never per frame): the player's hold on somebody
    becoming "held" / "carried", ending as "dropped", or turning into "thrown",
@@ -164,6 +166,8 @@
      into the walk speed). A man dragged by the collar is a slow walk and no
      run; a man over your shoulder is a heavy walk. Nothing in hand: 1. */
   function loadScale() {
+    const h = game(), own = h && h.load ? h.load() : 1;          // (a game's own weight on you: somebody's arm over your shoulder)
+    if (own < 1) return own;
     const v = VB(), pa = me();
     if (!v || !pa || !v.holding(pa)) return 1;
     const S = v.sessionOf(pa);

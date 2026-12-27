@@ -850,7 +850,7 @@
     rubber.matrixAutoUpdate = false; rubber.updateMatrix();
 
     // live marks: strips that continue while a wheel keeps sliding
-    const strips = []; for (let i = 0; i < 24; i++) strips.push({ x: 0, z: 0, t: -9, s: 0, L: [0, 0, 0], R: [0, 0, 0], v: 0 });
+    const strips = []; for (let i = 0; i < 48; i++) strips.push({ x: 0, z: 0, t: -9, s: 0, L: [0, 0, 0], R: [0, 0, 0], v: 0 });
     let ring = 0, dirtyLo = Infinity, dirtyHi = -1, now = 0;
     const NR = {}, cL = [0, 0, 0], cR = [0, 0, 0];
     function corners(x, z, yaw, w, hint, outL, outR) {

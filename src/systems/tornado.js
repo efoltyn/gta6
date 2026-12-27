@@ -162,7 +162,6 @@
     buildingHits: 0, buildingCollapses: 0,
     scarSections: 0, suctionMarks: 0,
     shelterSaves: 0, pathMeters: 0,
-    hailStones: 0,
     maxDebrisHeight: 0, maxCarHeight: 0, maxThrow: 0,
   };
   // the tick's cost, and the worst frame of each stage (what a phone pays)
@@ -1835,86 +1834,21 @@
   }
 
   /* ============================================================
-     HAIL — the forward flank, around the camera.
+     HAIL — the forward flank. How hard it falls where the camera is; the
+     stones themselves are every storm's (systems/hail.js).
      ============================================================ */
-  let hail = null;
-  function hailPool() {
-    if (hail) return hail;
-    const root = arenaRoot();
-    if (!root) return null;
-    const cap = qi(70, 240);
-    const mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ color: 0xe8eef2 }), cap);
-    mesh.count = 0; mesh.frustumCulled = false; mesh.name = "tw-hail";
-    if (mesh.instanceMatrix.setUsage) mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    root.add(mesh);
-    hail = { mesh, cap, p: new Float32Array(cap * 3), v: new Float32Array(cap * 3), r: new Float32Array(cap), st: new Uint8Array(cap), life: new Float32Array(cap), ptr: 0, hi: 0, acc: 0, sndT: 0, landed: 0 };
-    return hail;
-  }
-  function stepHail(dt) {
-    const t = live[0];
-    const c = camPos();
-    if (!hail && (!t || !c)) return;
-    const Hp = hailPool();
-    if (!Hp) return;
-    let rate = 0, size = 0.012;
-    if (t && c && t.ffdX != null && t.k > 0.2) {
-      const zoneR = (t.mesh ? t.mesh.ffdR : 80) * 1.6;
-      const d = Math.hypot(c.x - t.ffdX, c.z - t.ffdZ);
-      const inside = Math.max(0, Math.min(1, 1.25 - d / zoneR));
-      rate = inside * q(40, 130) * Math.min(1, t.age / 4);
-      size = 0.008 + 0.006 * t.ef;                    // radius: 1.6 cm (EF0) .. 4.6 cm (EF5)
-    }
-    Hp.acc += rate * dt;
-    while (Hp.acc >= 1 && c) {
-      Hp.acc -= 1;
-      const i = Hp.ptr; Hp.ptr = (Hp.ptr + 1) % Hp.cap;
-      const x = c.x + (Math.random() - 0.5) * 50, z = c.z + (Math.random() - 0.5) * 50;
-      const gy = t ? t.gfn(x, z) : floorAt(x, z);
-      Hp.p[i * 3] = x; Hp.p[i * 3 + 1] = Math.max(c.y, gy) + 18 + Math.random() * 14; Hp.p[i * 3 + 2] = z;
-      const sz = size * (0.6 + Math.random() * 0.8);
-      const vt = 9 * Math.sqrt(sz * 200);             // terminal fall speed ~ sqrt(diameter)
-      Hp.v[i * 3] = t ? (t.x - x) * 0.02 : 0; Hp.v[i * 3 + 1] = -vt; Hp.v[i * 3 + 2] = t ? (t.z - z) * 0.02 : 0;
-      Hp.r[i] = sz; Hp.st[i] = 1; Hp.life[i] = 0;
-      if (i + 1 > Hp.hi) { Hp.hi = i + 1; Hp.mesh.count = Hp.hi; }
-      stats.hailStones++;
-    }
-    let landed = 0, any = false;
-    for (let i = 0; i < Hp.hi; i++) {
-      const st = Hp.st[i];
-      if (!st) continue;
-      any = true;
-      const ix = i * 3;
-      if (st === 3) {                                  // lying, melting
-        Hp.life[i] += dt;
-        if (Hp.life[i] > 5) { Hp.st[i] = 0; _m4.makeScale(0, 0, 0); Hp.mesh.setMatrixAt(i, _m4); }
-        continue;
-      }
-      Hp.v[ix + 1] -= (st === 2 ? G : 0) * dt;
-      Hp.p[ix] += Hp.v[ix] * dt; Hp.p[ix + 1] += Hp.v[ix + 1] * dt; Hp.p[ix + 2] += Hp.v[ix + 2] * dt;
-      const gy = t ? t.gfn(Hp.p[ix], Hp.p[ix + 2]) : floorAt(Hp.p[ix], Hp.p[ix + 2]);
-      if (Hp.p[ix + 1] <= gy + Hp.r[i]) {
-        Hp.p[ix + 1] = gy + Hp.r[i];
-        if (st === 1) { Hp.st[i] = 2; Hp.v[ix + 1] = -Hp.v[ix + 1] * 0.3; Hp.v[ix] = (Math.random() - 0.5) * 2; Hp.v[ix + 2] = (Math.random() - 0.5) * 2; landed++; }
-        else { Hp.st[i] = 3; Hp.life[i] = 0; }
-      }
-      _p3.set(Hp.p[ix], Hp.p[ix + 1], Hp.p[ix + 2]);
-      _s3.setScalar(Hp.r[i]);
-      _m4.compose(_p3, _q4.identity(), _s3);
-      Hp.mesh.setMatrixAt(i, _m4);
-    }
-    if (any) Hp.mesh.instanceMatrix.needsUpdate = true;
-    else if (rate <= 0) { Hp.hi = 0; Hp.mesh.count = 0; }
-    // the rattle of it on the ground and the roofs
-    Hp.landed += landed;
-    Hp.sndT += dt;
-    if (Hp.sndT > 0.14) {
-      if (Hp.landed > 0 && CBZ.sfx) { try { CBZ.sfx("hail", { volume: Math.min(1, 0.2 + Hp.landed * 0.06) }); } catch (e) {} }
-      Hp.sndT = 0; Hp.landed = 0;
-    }
-  }
-  function clearHail() {
-    if (!hail) return;
-    hail.st.fill(0); hail.hi = 0; hail.mesh.count = 0; hail.acc = 0;
+  const HAIL = { k: 0, kz: 0, r: 0, wx: 0, wz: 0, ground: null, zone: null, cause: "beaten down by the hail" }, HZ = { x: 0, z: 0, r: 0 };
+  function stepHail() {
+    const t = live[0], c = camPos();
+    if (!t || !c || t.ffdX == null || !(t.k > 0.2) || !CBZ.hail) return;
+    const zoneR = (t.mesh ? t.mesh.ffdR : 80) * 1.6, d = Math.hypot(c.x - t.ffdX, c.z - t.ffdZ), up = Math.min(1, t.age / 4), isle = CBZ.game && CBZ.game.mode === "survival";
+    HAIL.k = Math.max(0, Math.min(1, 1.25 - d / zoneR)) * up;
+    HAIL.r = 0.008 + 0.006 * t.ef;                      // 1.6 cm across (EF0) .. 7.6 cm (EF5)
+    HAIL.wx = (t.x - c.x) * 0.02; HAIL.wz = (t.z - c.z) * 0.02;
+    HAIL.ground = isle ? null : t.gfn;                  // (the island's roofs and cars are the hail's own business)
+    HAIL.zone = isle && t.ef >= 2 ? HZ : null; HAIL.kz = HAIL.zone ? up * 0.7 : 0;
+    HZ.x = t.ffdX; HZ.z = t.ffdZ; HZ.r = zoneR * 0.7;
+    CBZ.hail.fall(HAIL);
   }
 
   /* ============================================================
@@ -2020,7 +1954,7 @@
     // the pools are built on the spawn frame (already the heavy one), not
     // mid-storm the first time a hailstone or a scar needs one; the wind
     // starts acting on every loose piece in the debris sim
-    scarMesh(); hailPool(); mediumOn(true);
+    scarMesh(); mediumOn(true);
     try {
       if (CBZ.sfx) { CBZ.sfx("wind"); CBZ.sfx("rumble", { delay: 0.4 }); }
       if (inCity()) T.siren(true);
@@ -2432,7 +2366,7 @@
   function tick(dt) {
     if (!CBZ.CONFIG.TORNADO_CITY) { if (live.length) T.clear(); return; }
     director();
-    if (!live.length && !flyers.length && !hinges.length && !parked.length && !(hail && hail.hi)) return;
+    if (!live.length && !flyers.length && !hinges.length && !parked.length) return;
     const t0 = performance.now();
     const d = dt > 0.25 ? 0.25 : dt;
     for (let i = live.length - 1; i >= 0; i--) {
@@ -2458,7 +2392,7 @@
     _pt0 = performance.now();
     stepFlyers(d); lap("flyers");
     stepHinges(d); lap("debris");
-    stepHail(d); lap("hail");
+    stepHail(); lap("hail");
     const ms = performance.now() - t0;
     perf.frames++; perf.ms += ms; perf.last = ms;
     if (ms > perf.max) perf.max = ms;
@@ -2502,7 +2436,7 @@
       if (r.flung === true && r.group && r.collider) r.flung = false;
     });
     touched.clear();
-    clearDebris(); clearHail(); clearScar();
+    clearDebris(); if (CBZ.hail) CBZ.hail.clear(); clearScar();
     T.siren(false);
     for (const k in stats) stats[k] = 0;
     perf.frames = perf.ms = perf.max = perf.last = 0; perf.sec = {};
@@ -2511,7 +2445,7 @@
   if (CBZ.onUpdate) CBZ.onUpdate(0.03, function () {
     const orig = CBZ.cityGlassReset;
     if (typeof orig !== "function" || orig._tornadoResetWrapped) return;
-    const wrapped = function () { try { T.clear(); mediumOn(false); flyers.length = 0; parked.length = 0; clearScar(); clearDebris(); clearHail(); } catch (e) {} return orig.apply(this, arguments); };
+    const wrapped = function () { try { T.clear(); mediumOn(false); flyers.length = 0; parked.length = 0; clearScar(); clearDebris(); if (CBZ.hail) CBZ.hail.clear(); } catch (e) {} return orig.apply(this, arguments); };
     for (const k in orig) if (k.endsWith("Wrapped")) wrapped[k] = orig[k];
     wrapped._tornadoResetWrapped = true;
     CBZ.cityGlassReset = wrapped;

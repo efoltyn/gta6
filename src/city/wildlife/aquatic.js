@@ -2941,6 +2941,11 @@
     });
   };
   CBZ.buildHarborSeal = function () { return marineBuild(SEAL_SPEC); };
+  /* THE SAME WORKSHOP FOR A BODY WRITTEN ELSEWHERE (city/wildlife/reef_animals.js):
+     a spec in, a skinned animal out; and the one paint every swimmer here wears. */
+  CBZ.marineBuild = marineBuild;
+  CBZ.marinePaint = paintKit;
+  CBZ.harborSealSpec = SEAL_SPEC;
 
   /* ONE GEOMETRY PER SPECIES, for instanced crowds (games/ocean.js draws a
      bait ball as one InstancedMesh): the species' far body in its rest pose,
