@@ -2094,8 +2094,8 @@
      neck's; the head and the eyes carry what they are in bodyFx, and the eyes their colours. */
   function headParts(c) {
     const form = c.build === "f" ? "f" : "m", id = faceIdOf(c, form, {}, c.skin, c.hair), K = FC.solve(FC.midOf(id)), at = { position: new THREE.Vector3(), scale: new THREE.Vector3(1, 1, 1) }; FC.eyesAt(at, K);
-    const st = beardHas(c.beard) ? beardStyle(c.beard) : null, shade = headShade({ shade: c.age >= 55 ? 4 : c.beard === "stubble" ? 1 : 0, grown: form === "m" ? beardGrown(c.beard, c.hair) : 0, top: scalpTop(c.hairStyle, c.hair) });
-    return { id, form, cut: cutOn(c.hairStyle || "short", coilyHair(c.hairStyle, c.skin, c.heritage)), head: headGeometry(id, 2, shade, 0), eyes: crowdEyes(lumOf(c.eye != null ? c.eye : defaultEye(c.skin, c.hair, c)) > 0.33), eyesAt: at, beard: st && crowdBeard(st, id, form, 1), beardHex: beardTone(c.hair, c.age >= 55 ? 1 : 0), eyeY: K.eye[1] / K.U[1], sx: HEAD_SX, sz: HEAD_SZ };
+    const coily = coilyHair(c.hairStyle, c.skin, c.heritage), st = beardHas(c.beard) ? beardStyle(c.beard, coily) : null, shade = headShade({ shade: c.age >= 55 ? 4 : c.beard === "stubble" ? 1 : 0, grown: form === "m" ? beardGrown(c.beard, c.hair) : 0, top: scalpTop(c.hairStyle, c.hair) });
+    return { id, form, cut: cutOn(c.hairStyle || "short", coily), head: headGeometry(id, 2, shade, 0), eyes: crowdEyes(lumOf(c.eye != null ? c.eye : defaultEye(c.skin, c.hair, c)) > 0.33), eyesAt: at, beard: st && crowdBeard(st, id, form, 1), beardHex: beardTone(c.hair, c.age >= 55 ? 1 : 0), eyeY: K.eye[1] / K.U[1], sx: HEAD_SX, sz: HEAD_SZ };
   }
   /* The tier. near: a head with eyes in it; far: the light one, face at rest.
      Only ever called on a CHANGE. */
@@ -2237,7 +2237,7 @@
     }
   }
   // (a "+" after it: the hair is coily; a few days of it is no coil yet)
-  function beardStyle(style) { const st = String(style).replace("+", ""); return (BEARDS[st] || st === "longstache" ? st : "moustache") + (st === style || st === "stubble" ? "" : "+"); }
+  function beardStyle(style, coily) { const st = String(style).replace("+", ""); return (BEARDS[st] || st === "longstache" ? st : "moustache") + ((coily || st !== style) && st !== "stubble" ? "+" : ""); }
   /* (tier as a head's: 0 near, with its middle one along; 2 for a crowd's middle head, the corners that one draws and no
      others; 1 far, the growth and the lip alone: a closed shape that needs none of the hair's shader) */
   function beardGeometry(style, form, tier) {
@@ -6534,7 +6534,7 @@
        laid on the skull in the hair's own material (see beardGeometry), over a
        shade painted into the skin; stubble is the shade alone. */
     const beardParts = [];
-    const kin = kinOf(c, skinHex, hairHex), coily = coilyHair(hairStyleFor(c, P), skinHex, kin), beardId = beardHas(c.beard) ? beardStyle(c.beard) + (coily ? "+" : "") : null;
+    const kin = kinOf(c, skinHex, hairHex), coily = coilyHair(hairStyleFor(c, P), skinHex, kin), beardId = beardHas(c.beard) ? beardStyle(c.beard, coily) : null;
     if (beardId) {
       const bd = new THREE.Mesh(later ? crowdBeard(beardId, faceId, form, 2) : E.beard(beardId), cmat(beardTone(hairHex, elder), { hair: true }));
       bd.castShadow = false; bd.name = "beard"; bd.visible = !(later && beardNear(beardId));
@@ -12519,7 +12519,7 @@
     // beard (one on a man who had none is one part more)
     const want = g && g.beard && R.form === "m" ? g.beard : null;
     const beardHex = g && g.beardHex != null ? g.beardHex : hex != null ? hex : was.hairMat && was.hairMat.color ? was.hairMat.color.getHex() : 0x4a3526;
-    R.beard = beardHas(want) ? beardStyle(want) + (R.coily ? "+" : "") : want ? null : was.beard;
+    R.beard = beardHas(want) ? beardStyle(want, R.coily) : want ? null : was.beard;
     if (R.beard && !bd) { const b = new THREE.Mesh(beardGeometry(R.beard, R.form), null); b.castShadow = false; b.name = "beard"; (rig.neck.getObjectByName("face") || rig.neck).add(b); s.beard.push(b); if (rig.detail) rig.detail.push(b); }
     if (s.beard[0]) { s.beard[0].visible = !!R.beard; s.beard[0].material = beardHas(want) || !was.beardMat ? cmat(beardHex, { hair: true }) : was.beardMat; }
     if (rig._hw && CBZ.headwear) CBZ.headwear.setHidden(rig, "groom", false);      // (under the hat he has on: the new hair is not pressed yet)
