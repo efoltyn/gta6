@@ -1214,7 +1214,7 @@
     const key = c.copRank;
     vacancy[key] = (key === "chief") ? 150 : 60;       // seconds without a holder
     if (key === "chief" && CBZ.city && CBZ.city.big) CBZ.city.big("THE CHIEF IS DOWN. NO STAND-DOWN ORDER");
-    else if (CBZ.cityFeed) CBZ.cityFeed("MPD command post vacant: " + (c.name || "an officer") + " is down.", "#ff9e6b");
+    else if (CBZ.cityFeed) CBZ.cityFeed("MPD command post vacant: " + (CBZ.cityBadgeName && CBZ.cityBadgeName(c) || c.name || "an officer") + " is down.", "#ff9e6b");
   }
 
   // spawn a cop at a specific spot (used by the car-biz police RAID in empire.js)
@@ -1919,8 +1919,8 @@
       else { p.dead = true; p.deadT = 0; }
       // the ONE sanctioned death popup is the killfeed — cityHurtCop predates
       // the kill bus and never logs deaths itself, so the line is ours to file.
-      if (CBZ.cityLogDeath) CBZ.cityLogDeath(p.name || "Officer", "helicopter crash", { by: "You" });
-      else if (CBZ.cityKillFeed) CBZ.cityKillFeed("You", p.name || "Officer", "helicopter crash");
+      if (CBZ.cityLogDeath) CBZ.cityLogDeath(CBZ.cityBadgeName && CBZ.cityBadgeName(p) || p.name || "Officer", "helicopter crash", { by: "You" });
+      else if (CBZ.cityKillFeed) CBZ.cityKillFeed("You", CBZ.cityBadgeName && CBZ.cityBadgeName(p) || p.name || "Officer", "helicopter crash");
     }
   }
   // ballistic wreck ride-down: carries forward momentum into a burning
@@ -2745,7 +2745,7 @@
       const byPlayer = imp ? imp.byPlayer !== false : true;
       if (att && att !== CBZ.city.playerActor) { if (att.kind !== "cop" && CBZ.cityNpcOffense) CBZ.cityNpcOffense(att, 140, "cop-killer"); }
       else if (byPlayer) {
-        g._cityKillDetail = { cop: true, armed: true, victim: cop.name || "officer" };
+        g._cityKillDetail = { cop: true, armed: true, victim: CBZ.cityBadgeName && CBZ.cityBadgeName(cop) || cop.name || "officer" };
         CBZ.city && CBZ.city.addKill();
         CBZ.city && CBZ.city.addRespect(8);
         // A DEAD OFFICER CALLS NOTHING IN. The killing is charged the way every

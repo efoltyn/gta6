@@ -42,7 +42,7 @@
   // wildlife, ocean sharks/megalodon, K9/guard/stray/pet dogs, vendors, VIPs,
   // remote players, and self — so nothing ever falls through to "a stranger"
   // or "[object Object]".
-  const ROLE_NOUN_RE = /^(soldier|agent|aide|guard|sentinel guard|security guard|bodyguard|gunsmith|pawnbroker|clerk|recruiter|bartender|banker|jeweler|shopkeeper|mechanic|dealer|doctor|medic|nurse|pilot|driver|officer|cop|sniper|counter-sniper|hitman|assassin|thug|bouncer|mercenary|militia|inmate)$/i;
+  const ROLE_NOUN_RE = /^(soldier|agent|aide|guard|security guard|bodyguard|gunsmith|pawnbroker|clerk|recruiter|bartender|banker|jeweler|shopkeeper|mechanic|dealer|doctor|medic|nurse|pilot|driver|officer|cop|sniper|counter-sniper|hitman|assassin|thug|bouncer|mercenary|militia|inmate)$/i;
   const BATTLE_ROLE = {
     rifleman: "soldier",
     mg: "heavy gunner",
@@ -157,7 +157,7 @@
     if (a.swat || a.kind === "cop") {
       if (a.sniper) return isBy ? "a SWAT sniper" : "SWAT Sniper";
       if (a.swat) return isBy ? "a SWAT officer" : "SWAT Officer";
-      if (a._tagName) return a._tagName;
+      { const nm = CBZ.cityBadgeName ? CBZ.cityBadgeName(a) : ""; if (nm) return nm; }      // "Officer Walsh", "Police Chief Ruiz"
       if (a.copRank && a.copRank !== "patrol") {
         if (a.copRank === "chief") return isBy ? "the Police Chief" : "Police Chief";
         const rk = "Police " + capWord(a.copRank);
@@ -192,6 +192,7 @@
     if (a._protRole === "counter-sniper" || a.job === "counter-sniper") {
       return isBy ? "a counter-sniper" : "Counter-Sniper";
     }
+    if (a.kind === "security" && CBZ.cityBadgeName) { const nm = CBZ.cityBadgeName(a); if (nm) return nm; }
     if (!a.nameKnown && (a.nameKnown === false || a.kind === "security" || a.archetype === "security" || securityJobLabel(a.job, isBy))) {
       const secLbl = securityJobLabel(a.job, isBy);
       if (secLbl) return secLbl;
