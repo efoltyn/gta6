@@ -237,7 +237,7 @@
   const wantsMove = () => { const k = CBZ.keys || {}; return !!(k.w || k.a || k.s || k.d || k[" "]); };
   function bodyFree() {
     const p = P();
-    return !!(p && p.pos && !p.dead && !(p.ko > 0) && !p.driving && !p._doorArc && !p._traversal && !p._swim && !(p.stun > 0) && !CBZ.crawling &&
+    return !!(p && p.pos && !p.dead && !(p.ko > 0) && !p.driving && !p._doorArc && !p._traversal && !p._swim && !(p.stun > 0.2) && !CBZ.crawling &&
       !(CBZ.verbs && CBZ.verbs.playerHeld && CBZ.verbs.playerHeld()) && !(CBZ.cuffedPlayer && CBZ.cuffedPlayer.on && CBZ.cuffedPlayer.on()) &&
       !(CBZ.moves && CBZ.moves.busy && CBZ.moves.busy(p)));
   }
@@ -314,8 +314,8 @@
     const p = P(), ch = CBZ.playerChar;
     if (!live()) { if (!inEscape() || g.state === "idle") finish(false, true); return; }
     J.t += dt; J.pht += dt;
-    // hit, held, cuffed, dead: hands off it
-    if (p.dead || p.ko > 0 || p.stun > 0 || p.hp < J.hp - 0.5 || (CBZ.verbs && CBZ.verbs.playerHeld && CBZ.verbs.playerHeld())) { finish(false, p.dead || p.ko > 0); return; }
+    // hit, held, cuffed, dead: hands off it (entities/moves_posture.js holds a 0.15 stun on a body it is moving: not a blow)
+    if (p.dead || p.ko > 0 || p.stun > 0.2 || p.hp < J.hp - 0.5 || (CBZ.verbs && CBZ.verbs.playerHeld && CBZ.verbs.playerHeld())) { finish(false, p.dead || p.ko > 0); return; }
     J.hp = Math.max(p.hp, J.hp - 0.2 * dt);
     if (J.ph === "go") {
       if (J.posture === "prone") {
@@ -385,6 +385,13 @@
   W.pocket = () => S.pocket;
   const mortarMat = () => (S.patched ? CBZ.cmat(0xc0c2bf) : CBZ.cmat(0x3a3b3c));
 
+  function tint(geo, all, front) {
+    const n = geo.attributes.position.count, c = new Float32Array(n * 3), N = geo.attributes.normal;
+    for (let i = 0; i < n; i++) { _col.setHex(front != null && N.getZ(i) > 0.5 ? front : all); c[i * 3] = _col.r; c[i * 3 + 1] = _col.g; c[i * 3 + 2] = _col.b; }
+    geo.setAttribute("color", new THREE.BufferAttribute(c, 3));
+    return geo;
+  }
+  function take(b) { b.held = true; b.inn.visible = false; b.m.visible = true; }
   function buildHole() {
     const h = CBZ.cellBackHole;
     for (const k in toolMesh) delete toolMesh[k];
@@ -397,11 +404,19 @@
     // the opening is masonry until it is a hole, and nobody but a crawling man goes through it then
     if (CBZ.colliders) { CBZ.colliders.push({ minX: h.x0, maxX: h.x1, minZ: z0, maxZ: z1, y0: h.y0, y1: h.y1, noClimb: true }); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
     const dyn = (m) => { m.userData.dynamic = true; m.castShadow = false; m.receiveShadow = true; if (m.parent !== root) root.add(m); return m; };
-    const wallMat = (x, y, z, bw, bh, bd) => dyn(CBZ.addBox(x, y, z, bw, bh, bd, WALL, { cast: false }));
+    // IN THE WALL it is the wall: core/batch.js's own output by name and make
+    // (white, the paint in the vertices), so core/gfx.js and the block courses
+    // of world/prisonlook.js (0.4 x 0.2 from the world's origin, which is what
+    // the hole is cut to) treat it as the masonry either side of it.
+    const inMat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true }), outMat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
+    const wallMat = (x, y, z, bw, bh, bd) => { const m = new THREE.Mesh(tint(new THREE.BoxGeometry(bw, bh, bd), WALL), inMat); m.position.set(x, y, z); m.name = "batch-wall"; return dyn(m); };
     blocks = [];
     const put = (x0, x1, row) => {
-      const m = wallMat((x0 + x1) / 2, h.y0 + ch * (row + 0.5), z1 - BD / 2, x1 - x0 - 0.0015, ch - 0.0015, BD);
-      blocks.push({ m: m, x0: x0, x1: x1, y0: h.y0 + ch * row, y1: h.y0 + ch * (row + 1), hx: m.position.x, hy: m.position.y, hz: m.position.z, w: x1 - x0, k: 0 });
+      const inn = wallMat((x0 + x1) / 2, h.y0 + ch * (row + 0.5), z1 - BD / 2, x1 - x0 - 0.001, ch - 0.001, BD);
+      // OUT OF IT it is one block: painted on the face that was in the room, bare on the rest
+      const m = dyn(new THREE.Mesh(tint(new THREE.BoxGeometry(x1 - x0 - 0.012, ch - 0.012, BD), 0x96989a, 0x5f727f), outMat));
+      m.position.copy(inn.position); m.visible = false;
+      blocks.push({ m: m, inn: inn, x0: x0, x1: x1, y0: h.y0 + ch * row, y1: h.y0 + ch * (row + 1), hx: m.position.x, hy: m.position.y, hz: m.position.z, w: x1 - x0, k: 0 });
     };
     put(h.x0, cx, 0); put(cx, h.x1, 0);
     put(h.x0, h.x0 + w / 4, 1); put(h.x0 + w / 4, h.x1 - w / 4, 1); put(h.x1 - w / 4, h.x1, 1);
@@ -440,7 +455,7 @@
     chunks = new THREE.Group(); chunks.userData.dynamic = true; root.add(chunks);
     for (let i = 0; i < 9; i++) {
       const r = 0.07 + 0.09 * hash(i, 1, 621), geo = new THREE.DodecahedronGeometry(r, 0); geo.scale(1.25, 0.7, 1);
-      const m = new THREE.Mesh(geo, i % 3 ? CBZ.cmat(0x8c8a83) : outer.material); m.userData.dynamic = true; m.castShadow = true; m.receiveShadow = true;
+      const m = new THREE.Mesh(geo, CBZ.cmat(i % 3 ? 0x8c8a83 : WALL)); m.userData.dynamic = true; m.castShadow = true; m.receiveShadow = true;
       m.userData.rest = { x: cx + (hash(i, 2, 622) - 0.5) * 1.1, y: 0.06 + r * 0.5, z: z0 - 0.18 - hash(i, 3, 623) * 0.65, a: hash(i, 4, 624) * 6 };
       chunks.add(m);
     }
@@ -496,7 +511,7 @@
         jointMesh.setMatrixAt(i * JN + s, _m.compose(_p, _q, _s));
         jointMesh.setColorAt(i * JN + s, _col.setHex(dark));
       }
-      if (!b.held) { if (seated) { b.m.position.set(b.hx, b.hy, b.hz - (S.out[i] ? 0.004 : 0)); b.m.rotation.y = 0; } else { b.m.position.set(b.slot.x, b.slot.y, b.slot.z); b.m.rotation.y = b.slot.r; } }
+      if (!b.held) { b.inn.visible = seated; b.m.visible = !seated; b.inn.position.z = b.hz - (S.out[i] ? 0.004 : 0); if (seated) { b.m.position.set(b.hx, b.hy, b.hz - (S.out[i] ? 0.004 : 0)); b.m.rotation.y = 0; } else { b.m.position.set(b.slot.x, b.slot.y, b.slot.z); b.m.rotation.y = b.slot.r; } }
     }
     jointMesh.instanceMatrix.needsUpdate = true;
     if (jointMesh.instanceColor) jointMesh.instanceColor.needsUpdate = true;
@@ -550,7 +565,7 @@
           const b = blocks[bi], sl = b.slot;
           // hands on both ends of it, rock it, draw it, set it down
           const T1 = 0.35, T2 = 1.25, T3 = 1.75, T4 = 2.55, u = mt;
-          b.held = true;
+          take(b);
           const rock = u > T1 && u < T2 ? Math.sin((u - T1) * 11) * 0.05 * (0.5 + (u - T1)) : 0;
           const draw1 = ease((u - T1) / (T3 - T1)), carry = ease((u - T3) / (T4 - T3));
           const zo = b.hz + 0.03 * ease((u - T1) / (T2 - T1)) + (BD + 0.12) * ease((u - T2) / (T3 - T2));
@@ -681,7 +696,7 @@
     if (at >= list.length) { for (const i of list) blocks[i].held = false; S.up = put; draw(); return true; }
     for (let k = 0; k < list.length; k++) {
       const b = blocks[list[k]], sl = b.slot;
-      b.held = true;
+      take(b);
       let v = k < at ? 1 : k > at ? 0 : u;                                  // 0 where it started .. 1 where it goes
       const p = put ? 1 - v : v, lift = Math.sin(clamp(v, 0, 1) * Math.PI);  // p: 0 in the wall .. 1 on the stack
       const slide = ease(clamp(p / 0.35, 0, 1)), carry = ease(clamp((p - 0.25) / 0.75, 0, 1)), zo = b.hz - 0.004 + (BD + 0.10) * slide;
@@ -903,7 +918,7 @@
     S.patched++;
     const pk = S.pocket, pt = S.patched;
     resetWall(false); S.pocket = pk; S.patched = pt; S.joint[3] = 0;
-    for (const b of blocks) if (b.m.material && CBZ.cmat) b.m.material = CBZ.cmat(0xa7acae);     // new block, new mortar
+    for (const b of blocks) { tint(b.inn.geometry, 0xc4c8c6); tint(b.m.geometry, 0xb4b6b5); }     // new block, new mortar, no paint
   }
 
   /* ==========================================================

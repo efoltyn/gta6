@@ -124,9 +124,9 @@
     if (!D.set()) return null;
     const th = CBZ.stash && CBZ.stash.thoroughness ? CBZ.stash.thoroughness(gd) : 0.4;
     const SC = CBZ.prisonSchedule, dark = !!(SC && SC.is && SC.is("blackout"));
-    // told to stand up, a dummy does not; the evening count is taken standing too
-    const standing = kind !== "night" && !dark && !(SC && SC.is && (SC.is("night") || SC.is("secure")));
-    const hard = standing ? 1 : th * (dark ? 0.86 : 1) + 0.07 * S.looks + (SC && SC.searching && SC.searching() ? 0.3 : 0);
+    // at the morning count every man is told to stand up, and a dummy does not;
+    // the count at nine is taken with the lights still on
+    const hard = kind === "wake" ? 1 : th * (dark ? 0.86 : 1) + (kind === "secure" ? 0.2 : 0) + 0.07 * S.looks + (SC && SC.searching && SC.searching() ? 0.3 : 0);
     S.looks++;
     S.last = { hard: +hard.toFixed(2), q: D.quality() };
     if (hard <= D.quality()) return "asleep";
@@ -210,6 +210,7 @@
   }
   function clear() { S.made = 0; S.head = false; S.burnt = false; S.looks = 0; S.fall = -1; S.hit = false; if (G) G.visible = false; if (head) head.visible = false; }
   D.clear = clear;
+  D._force = function (withHead) { S.made = 1; if (G) { G.visible = true; draw(1); } if (withHead) { makeHead(); S.head = true; placeHead(1); } };
   let mode = "";
   CBZ.prisonDummyGo = function () {
     const W = CBZ.prisonWork; if (!W || W.busy() || !G) return;
