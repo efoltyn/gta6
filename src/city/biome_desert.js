@@ -1563,6 +1563,14 @@
         const a = run[0] === _desertRoadMin ? _desertRoadMin : run[0];
         city.roads.push({ x: (a + run[1]) / 2, z: HWY_Z, vertical: false, len: run[1] - a,
           district: "highway", w: SPINE_W, lanesPerDir: 1, laneW: 3.6, rural: true, owner: "desert" });
+        /* THE DECK ITSELF, with the rest of the world's: it streams by its own chunks. (A phone laid it with the desert's
+           details, when somebody came near: long after the roads it meets had been finished without it, square ends and all.)
+           West of the town the road is the plan's Saltlands Highway, which comes in on a diagonal (city/highwaynet.js). */
+        CBZ.buildHighway(root, {
+          path: [{ x: a, z: HWY_Z }, { x: run[1], z: HWY_Z }],
+          width: SPINE_W, lanesPerDir: 1, median: false, laneW: 3.6, theme: "asphalt",
+          guardrail: false, elevated: false, registerRoads: false, heightAt: CBZ.terrainHeight,
+        });
       }
       /* MAIN STREET BEFORE THE TOWN IS BUILT. Dry Gulch writes its own street into the
          network when it is built, and a phone builds it when somebody comes near: until
@@ -1822,29 +1830,6 @@
     } // DESERT_PROP_SCATTER
 
     // (8: the buttes are ground, built with the erg: see THE BUTTES, EACH ITS OWN GROUND)
-
-    // =====================================================================
-    //  9) THE DESERT HIGHWAY EAST OF TOWN — the SPINE the motel and the
-    //     Overseas Highway hang off, from Dry Gulch's last street out to the
-    //     basin's far rim, laid by the shared highway kit. West of the town
-    //     the road is the plan's Saltlands Highway (city/highwaynet.js), which
-    //     comes in on a diagonal now. (The plane-and-dashes road this file
-    //     drew when the kit was absent, and the telephone poles it strung
-    //     along the old ruled line across the whole basin, are gone: the kit
-    //     is always there, and no road follows that line any more.)
-    // =====================================================================
-    const spineRuns = HAS_TOWN ? [[TOWN_SPINE_MAX, MAXX - 4]] : [[TOWN_SPINE_MIN, MAXX - 4]];
-    if (CBZ.buildHighway) {
-      for (const run of spineRuns) {
-        if (run[1] - run[0] < 1) continue;
-        CBZ.buildHighway(root, {
-          path: [{ x: run[0], z: HWY_Z }, { x: run[1], z: HWY_Z }],
-          width: SPINE_W, lanesPerDir: 1, median: false, laneW: 3.6, theme: "asphalt",
-          guardrail: false, elevated: false, rng: rng, registerRoads: false,
-          heightAt: CBZ.terrainHeight,
-        });
-      }
-    }
 
     // =====================================================================
     // 11) LANDMARKS — the WHY anchors. Built with cityMakeBuilding so the
