@@ -162,10 +162,10 @@
     // it goes up what others go round, and stands on its outer wheels when asked to hurry through a bend
     massiv:     { class: "suv", dyn: "rover", wb: 2.96, accel: 1.22, top: 1.10, turn: 0.86, grip: 0.98, brake: 1.02, drift: 1.05, roll: 1.05 },
     // three tons of boat: it surges, it does not dart; the nose lifts first and the rest follows
-    spinnaker:  { class: "sedan", dyn: "yacht", wb: 3.62, accel: 1.02, top: 1.16, turn: 0.76, grip: 1.00, brake: 1.04, drift: 0.95, roll: 1.05 },
+    spinnaker:  { class: "sedan", dyn: "yacht", wb: 3.62, accel: 1.06, top: 0.99, turn: 0.76, grip: 1.06, brake: 1.04, drift: 0.95, roll: 1.05 },
     // eleven hundred kilos, three hundred horses, tyres as wide as a hand and drums: it is balanced on the throttle
-    schwinge:   { class: "sports", dyn: "mille", wb: 2.38, accel: 1.06, top: 1.26, turn: 1.10, grip: 0.84, brake: 0.84, drift: 1.48, roll: 0.80 },
-    menhir:     { class: "suv", dyn: "lounge", wb: 3.30, accel: 1.18, top: 1.18, turn: 0.82, grip: 1.02, brake: 1.06, drift: 0.90, roll: 0.95 },
+    schwinge:   { class: "sports", dyn: "mille", wb: 2.38, accel: 1.08, top: 1.10, turn: 1.10, grip: 0.84, brake: 0.84, drift: 1.48, roll: 0.80 },
+    menhir:     { class: "suv", dyn: "lounge", wb: 3.30, accel: 1.20, top: 1.28, turn: 0.82, grip: 1.02, brake: 1.06, drift: 0.90, roll: 0.95 },
     // the front wheels pull, and there is not much to pull with: it goes where one points it and takes its time
     vista:      { class: "compact", accel: 0.87, top: 1.10, turn: 1.0, grip: 1.0, brake: 1.0, drift: 1.0, roll: 0.80 },
     // two tons and a half: it gathers itself, then nothing passes it; it leans before it turns

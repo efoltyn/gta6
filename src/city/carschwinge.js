@@ -219,7 +219,7 @@
       const at = (a, q, h) => V(o[0] + Math.sin(a) * q, o[1] + Math.cos(a) * q, o[2] - (h || 0.004)), A = (t) => 2.36 - t * 4.712, sub5 = r > 0.05 && !thin ? 5 : 2;
       for (let i = 0; i <= m * sub5; i++) { const a = A(i / (m * sub5)), big = i % sub5 === 0; B.bar(name === "rpm" && i / (m * sub5) > 0.78 ? C.redInk : C.ink, at(a, r * (big ? 0.76 : 0.85)), at(a, r * 0.94), big ? r * 0.040 : r * 0.018, 0.001, AFT); }
       if (r > 0.05 && !thin) for (let i = 0; i <= m; i++) { const c = at(A(i / m), r * 0.62); B.bar(C.ink, add(c, [0.0042, 0, 0]), add(c, [-0.0042, 0, 0]), 0.0085, 0.001, AFT); B.bar(C.dial, add(c, [0.0022, 0, -0.0004]), add(c, [-0.0022, 0, -0.0004]), 0.0040, 0.001, AFT); }      // (numerals, as big as one can read them)
-      const h = new Bench(), g = new THREE.Group(); h.tri(C.ink, V(-r * 0.045, 0, 0), V(r * 0.045, 0, 0), V(0, r * 0.86, 0), AFT); h.tri(C.ink, V(-r * 0.045, 0, 0), V(r * 0.045, 0, 0), V(0, -r * 0.24, 0), AFT); h.lathe(C.dark, V(0, 0, 0), AFT, [[r * 0.11, 0], [r * 0.09, 0.005], [0, 0.006]], thin ? 7 : 12); h.hang(g); g.name = "hand_" + name; g.position.set(o[0], o[1], o[2] - 0.0065); G.add(g);
+      const h = new Bench(), g = new THREE.Group(); h.tri(C.ink, V(-r * 0.045, 0, 0), V(r * 0.045, 0, 0), V(0, r * 0.86, 0), AFT); h.tri(C.ink, V(-r * 0.045, 0, 0), V(r * 0.045, 0, 0), V(0, -r * 0.24, 0), AFT); h.lathe(C.ink, V(0, 0, 0), AFT, [[r * 0.11, 0], [r * 0.09, 0.005], [0, 0.006]], thin ? 7 : 12); h.hang(g); g.name = "hand_" + name; g.position.set(o[0], o[1], o[2] - 0.0065); G.add(g);
     }
     // switches with a round end, a key, a horn-pull, the starter
     for (let i = 0; i < 5; i++) { const o = V(-0.215 - i * 0.036, yd - 0.072, z); if (o[0] < -hw + 0.03) break; B.lathe(C.bright, o, AFT, [[0.010, 0], [0.009, 0.006], [0.0035, 0.007], [0.0055, 0.024], [0, 0.028]], thin ? 6 : 10); } B.lathe(C.redInk, V(-0.222, yd - 0.030, z), AFT, [[0.013, 0], [0.013, 0.008], [0, 0.010]], thin ? 8 : 14); B.lathe(C.bright, V(-0.262, yd - 0.030, z), AFT, [[0.014, 0], [0.012, 0.010], [0, 0.011]], thin ? 8 : 14); B.bar(C.bright, V(-0.262, yd - 0.030, z - 0.010), V(-0.262, yd - 0.030, z - 0.036), 0.004, 0.018, UP);
@@ -265,14 +265,14 @@
     for (const s of [1, -1]) {                                                  // two cam covers, ribbed; the wings on the front one
       E.box("M", 0x9ea3a7, s * 0.062 - 0.040, s * 0.062 + 0.040, 0.305, 0.352, -half + 0.01, half - 0.01, PH ? 0 : 0.016);
       for (let k = -1; k <= 1; k++) E.relief("M", 0xd4d8da, s * 0.062 + k * 0.019 - 0.004, s * 0.062 + k * 0.019 + 0.004, 0.352, 0.358, -half + 0.04, half - 0.04);
-      for (let i = 0; i < (PH ? 4 : 9); i++) { const z = lerp(-half + 0.03, half - 0.03, i / (PH ? 3 : 8)); E.cyl("M", 0xd8dadb, [s * 0.108, 0.300, z], [s * 0.108, 0.318, z], 0.008, 0.008, 6, 2); }
+      if (!PH) for (let i = 0; i < 9; i++) { const z = lerp(-half + 0.03, half - 0.03, i / 8); E.cyl("M", 0xd8dadb, [s * 0.108, 0.300, z], [s * 0.108, 0.318, z], 0.008, 0.008, 6, 2); }
     }
     for (let i = 0; i < 8; i++) {                                               // eight plugs in the valley and their leads
-      const z = -half + 0.062 + i * 0.125; E.cyl("M", 0xc9a24a, [0, 0.300, z], [0, 0.332, z], 0.010, 0.010, PH ? 4 : 6, 2); E.tube("D", 0xb0301c, [[0, 0.332, z], [0.012, 0.385, z + 0.02], [0, 0.372, z < 0 ? z + 0.12 : z - 0.12]], 0.0045, PH ? 3 : 4, PH ? 1 : 3);
+      const z = -half + 0.062 + i * 0.125; if (!PH) E.cyl("M", 0xc9a24a, [0, 0.300, z], [0, 0.332, z], 0.010, 0.010, 6, 2); E.tube("D", 0xb0301c, [[0, 0.332, z], [0.012, 0.385, z + 0.02], [0, 0.372, z < 0 ? z + 0.12 : z - 0.12]], 0.0045, PH ? 3 : 4, PH ? 1 : 3);
       // out on the right: two families of four, front ones left and rear ones right of the car
-      E.tube("M", 0xb9a891, [[-0.105, 0.205, z], [-0.190, 0.190, z - 0.01], [-0.215, 0.090, z - 0.035], [-0.170, -0.02, lerp(z, i < 4 ? -0.20 : 0.24, 0.55)]], 0.022, PH ? 5 : 8, PH ? 2 : 4);
+      E.tube("M", 0xb9a891, [[-0.105, 0.205, z], [-0.190, 0.190, z - 0.01], [-0.215, 0.090, z - 0.035], [-0.170, -0.02, lerp(z, i < 4 ? -0.20 : 0.24, 0.55)]], 0.022, PH ? 5 : 8, PH ? 1 : 4);
       // in on the left: a trumpet that bends over to the drum
-      E.tube("M", 0xc7cbce, [[0.105, 0.215, z], [0.180, 0.245, z], [0.232, 0.330, z], [0.225, 0.390, z]], 0.024, PH ? 5 : 9, PH ? 2 : 4); if (!PH) E.cyl("D", 0x17181a, [0.140, 0.226, z], [0.156, 0.232, z], 0.028, 0.028, 9, 0);
+      E.tube("M", 0xc7cbce, [[0.105, 0.215, z], [0.180, 0.245, z], [0.232, 0.330, z], [0.225, 0.390, z]], 0.024, PH ? 5 : 9, PH ? 1 : 4); if (!PH) E.cyl("D", 0x17181a, [0.140, 0.226, z], [0.156, 0.232, z], 0.028, 0.028, 9, 0);
     }
     E.pop();
     { const x = 0.045, y = 0.560; E.cyl("M", 0xb4b8bb, [x, y, -half + 0.03], [x, y, half - 0.06], 0.066, 0.066, PH ? 7 : 16, 3); if (!PH) for (const z of [-0.36, -0.12, 0.12, 0.34]) E.cyl("M", 0xd9dcde, [x, y, z - 0.010], [x, y, z + 0.010], 0.0695, 0.0695, 16, 0); E.cyl("D", 0x141517, [x, y, half - 0.06], [x, y - 0.03, half + 0.06], 0.050, 0.060, PH ? 6 : 12, 2); }

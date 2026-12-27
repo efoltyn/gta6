@@ -10377,12 +10377,13 @@
   }
   function showroomFloorBody(b, kind, door, baseY, startIdx) {
     const cars = (CBZ.cityEcon && Array.isArray(CBZ.cityEcon.CARS) && CBZ.cityEcon.CARS.length) ? CBZ.cityEcon.CARS : null;
-    // The center pad at Premium Autos in Gang City. Claim one exotic per
-    // dealer, including cars already queued before the world is populated.
-    // Westhaven has its own lineup out front (frontier/carlots.js).
-    const featured = cars && kind === "carlot" && !CBZ.FRONTIER && !baseY && !startIdx &&
-      cars.find(m => m.single && m.body === "coupe" && m.value >= 1000000 &&
-        CBZ.cityEcon.free(m) && !indoorCarQueue.some(r => r && r.model === m));
+    // LIMITED EDITIONS on a dealer's ground floor in Gang City (Westhaven has its
+    // own lineup out front, frontier/carlots.js). Nobody stands on two floors: one
+    // that is queued already counts as sold. The first pad: the next coupe from a
+    // million up. The second: the dearest one left. The third, where there is room
+    // for more than three: the newest one under a million.
+    const left = cars && kind === "carlot" && !CBZ.FRONTIER && !baseY && !startIdx ? (ok) => cars.filter((m) => m.single && ok(m) && CBZ.cityEcon.free(m) && !indoorCarQueue.some((r) => r && r.model === m)) : null;
+    const limited = (pad) => !left ? null : pad === 0 ? left((m) => m.body === "coupe" && m.value >= 1e6)[0] : pad === 1 ? left((m) => m.value >= 1e6).sort((a, b) => b.value - a.value)[0] : pad === 2 && MAXPF > 3 ? left((m) => m.value < 1e6).pop() : null;
     const W = b.w, D = b.d, Y = baseY || 0;
     const inx = door.nx, inz = door.nz;
     const yaw = Math.atan2(-inx, -inz);             // "face the glass front" base yaw
@@ -10424,7 +10425,7 @@
         if (b.clearFloorPoint && !b.clearFloorPoint(lx, lz, 1.8)) continue;
         b.lbox(lx, Y + 0.16, lz, 3.6, 0.04, 3.6, PADC, { cast: false });
         b.lbox(lx, Y + 0.185, lz, 3.7, 0.015, 3.7, 0x6a7078, { cast: false });
-        const use = (!placed && featured) || (stock && stock.length ? stock[idx % stock.length] : null) || pickCarModel(0xe88a3c);
+        const use = limited(placed) || (stock && stock.length ? stock[idx % stock.length] : null) || pickCarModel(0xe88a3c);
         const rec = queueIndoorCar(b, { kind: kind, model: use, color: use && use.color, lx: lx, ly: Y + 0.18, lz: lz, ang: DP.front + sp.a, floorY: Y });
         if (rec && b.group) { let L = SHOWCARS.get(b.group); if (!L) SHOWCARS.set(b.group, L = []); L.push(rec); }
         idx++; placed++;
@@ -10444,7 +10445,7 @@
         // Alternate angle gently (~20 deg) so every nose aims cleanly toward the bay/glass
         const model = cars ? cars[idx % cars.length] : pickCarModel(kind === "chop" ? 0x8a1f24 : 0xe88a3c);
         const ang = yaw + ((r + c) & 1 ? 0.34 : -0.34);
-        const use = (!placed && featured) || model || pickCarModel(0xe88a3c);
+        const use = limited(placed) || model || pickCarModel(0xe88a3c);
         // Queue a REAL drivable vehicle (materialized by vehicles.js into CBZ.cityCars)
         // instead of baking static un-takable scenery geometry into the shell.
         const rec = queueIndoorCar(b, {
