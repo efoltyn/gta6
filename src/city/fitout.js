@@ -1004,7 +1004,7 @@
       if (!o.glow && !o.glass) shade(x - rx, x + rx, y - hh, y + hh, z - rz, z + rz, yaw ? 0.75 : 1);
       if (bk.full && o.faces == null && Math.min(w, h, d) > 0.007 && Math.abs(Math.sin(2 * yaw)) < 0.002) bk.full.push(x - rx, x + rx, y - hh, y + hh, z - rz, z + rz);
       part(function () {
-      const c = paint(color == null ? 0xffffff : color);
+      const c = paint(pic || color == null ? 0xffffff : color);      // (a picture has its own light)
       const sc = bk.tex ? (o.uv || TEX_SCALE[key] || 2) : 1;
       const mask = o.faces == null ? 63 & ~hidden(y, hh) : o.faces;
       for (let f = 0; f < 6; f++) {
@@ -1614,7 +1614,7 @@
         if (inCore(lx - w / 2, lx + w / 2, lz - d / 2, lz + d / 2)) return true;
         const key = lit ? "glow" : o.glass ? "glass" : o.mat === "grain" && !FK.timber(color) ? "paint" : (o.mat || "flat"), bk = bucket(key);
         part(function () { FK.emit(bk, G, lx, ly, lz, o.turn || 0, paint(color), TEX_SCALE[key] || 1, o); }, G.idx.length / 3, w, h, d);
-      } else box(lx, ly, lz, w, h, d, color, lit ? { glow: true } : null);
+      } else box(lx, ly, lz, w, h, d, color, lit ? { glow: true, screen: o.screen } : null);
       // THE KIT'S COLLIDERS. This dropped o.solid on the floor, so every
       // fit-out sofa, bed, desk and chair was a picture you walked through.
       // The kit hands its own band (a seat is solid floor-to-cushion, its
