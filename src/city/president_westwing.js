@@ -319,7 +319,7 @@
       A.quit = false; if (LEAVER === A) LEAVER = null; QUIET = (CBZ.now || 0) + 720000;
       if (r === "stay" && A.faith + 0.012 * me().approval + 0.2 * (1 - A.hot) > 0.62) { A.faith = 0.42; yield* CC.sayS(A, "Until the end of the month. Not a day more."); let ok = 0; CC.take(A.p, at, deskYaw() + Math.PI, "folder:manila", { touch: function () { if (L) CC.free(L); L = null; }, end: function () { ok = 1; } }); yield [function () { return ok; }, 3]; return; }
       yield* CC.sayS(A, r === "stay" ? "I can't, sir. I'm sorry." : "Thank you, sir. Good luck."); const m = L; CC.run(function* () { yield 90; }, { off: function () { if (m) CC.free(m); } });
-      if (PG.news) PG.news("White House " + A.title.toLowerCase() + " " + A.name + " quits", { cat: String(me().capital || "Washington").toUpperCase() }); try { CBZ.politics && CBZ.politics.event && CBZ.politics.event("staff-quit", {}); } catch (e) {}
+      if (PG.news) PG.news("President's " + A.title.toLowerCase() + " " + A.name + " quits", { cat: String(me().capital || "Washington").toUpperCase() }); try { CBZ.politics && CBZ.politics.event && CBZ.politics.event("staff-quit", {}); } catch (e) {}
       yield* pack(A);
     } finally { if (CC.live(A) && CC.holding(A.p) !== "box") CC.drop(A.p); A.busy = null; A.quit = false; if (LEAVER === A) LEAVER = null; }
   }

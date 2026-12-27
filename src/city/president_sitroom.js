@@ -152,7 +152,7 @@
       if (!here() || !CC.fit(L)) { c.brief = false; return; } if (i === (F.length > 1 ? 1 : 0)) { CC.turn(L, Math.atan2(R.c.x - L.p.pos.x, R.c.z - L.p.pos.z)); CC.point(L.p, R.wall, Math.max(1.2, CC.talkT(F[i]) - 0.8), { arm: side(L, R.wall) }); } else CC.turn(L, CBZ.player.pos);
       yield* CC.sayS(L, F[i], 0.35);
     }
-    const Q = choice(c), G = general(); if (!Q) return; const spk = G && !G.dead ? G : L.p; if (G) { try { G.group.rotation.y = Math.atan2(CBZ.player.pos.x - G.pos.x, CBZ.player.pos.z - G.pos.z); } catch (e) {} }
+    const Q = choice(c), G = general(); if (!Q) return; const spk = G && !G.dead ? G : CC.fit(L) ? L.p : null; if (!spk) { c.brief = false; return; } if (G) { try { G.group.rotation.y = Math.atan2(CBZ.player.pos.x - G.pos.x, CBZ.player.pos.z - G.pos.z); } catch (e) {} }
     CC.say(spk, Q.say); yield CC.talkT(Q.say) + 0.2; yield [function () { return !CC.busy(); }, 15]; if (!here()) { c.brief = false; return; }
     c.asking = true; const opts = [{ id: "a", dir: "left", label: Q.a.label }, { id: "b", dir: "right", label: Q.b.label }]; if (Q.d) opts.push({ id: "d", dir: "down", label: Q.d.label });
     const r = yield* CC.askS(spk.name || "General", "Your orders, sir?", opts, spk, here, 75); c.asking = false;
@@ -161,7 +161,7 @@
     if (!res.ok) { CC.say(spk, res.why === "refused" ? "No, sir. Not that. Not from me." : res.why === "have" ? "That's already done, sir." : X.no || "It can't be done today, sir."); yield 2.4; return; }
     CC.say(spk, res.pending ? X.wait || X.yes : X.yes); if (PS && PS.nudge) { try { const hawk = (me().cab.general || {}).hawk || 0.5; PS.nudge("general", (r === "a") === (hawk > 0.5) ? 2 : -2); } catch (e) {} } yield 1.4;
     // it goes out: a hand to the telephone, the runner on his feet
-    const T = c.all.find(function (A) { return A.props && CC.fit(A) && A.st === "sit"; }); if (T && pickUp(T)) { yield 1.1; CC.say(T, X.act.type === "peace" ? "Get me their foreign ministry." : X.act.type === "posture" ? "This is the White House. Orders for the front." : "Put me through to the duty desk."); yield 3.4; hangUp(T); } clutter(c);
+    const T = c.all.find(function (A) { return A.props && CC.fit(A) && A.st === "sit"; }); if (T && pickUp(T)) { yield 1.1; CC.say(T, X.act.type === "peace" ? "Get me their foreign ministry." : X.act.type === "posture" ? "This is the President's office. Orders for the front." : "Put me through to the duty desk."); yield 3.4; hangUp(T); } clutter(c);
   }
   const side = function (A, q) { const f = CC.fwd(A.p), dx = q.x - A.p.pos.x, dz = q.z - A.p.pos.z; return dx * f.z - dz * f.x > 0 ? "l" : "r"; };
 
