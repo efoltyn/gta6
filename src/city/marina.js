@@ -1479,56 +1479,53 @@
         solid(hx, hz, 8, 6, null, HMK ? Y + 2 * 3.1 - 0.06 : 0, Y + 6.9);
       }
     }
-    // -- chandlery: a low shed with a roller door + a rack of fenders --
-    {
-      const sx = QX - 12, sz = quayAt(0.4615);
-      if (!K) {
-        const shed = new THREE.Mesh(new THREE.BoxGeometry(10, 4.2, 7), m(0xb7c0c6));
-        shed.position.set(sx, QUAY_TOP + 2.1, sz); shed.castShadow = true; shed.receiveShadow = true; root.add(shed);
-        const door = new THREE.Mesh(new THREE.BoxGeometry(0.12, 3.0, 3.4), m(0x50575c));
-        door.position.set(sx + 5.05, QUAY_TOP + 1.5, sz); root.add(door);
-      } else {
-        /* A STEEL-CLAD SHED: trapezoidal sheet walls on a concrete upstand, a
-           pitched roof with its ridge and barge boards, a roller door, down,
-           with its box and guides, gutters and downpipes (it was a grey box, a
-           dark box for a door and a slab for an eave). */
-        const Y = QUAY_TOP, W = 10, D = 7, EH = 4.0, RH = 1.3;
-        const clad = [], roofG = [], trim = [], upst = [];
-        upst.push(K.put(K.boxM(W, 0.3, D, 1), sx, Y + 0.15, sz));
-        // long walls (ribs vertical), gable walls up to the ridge
-        clad.push(K.put(K.boxM(W, EH - 0.3, D - 0.02, 1), sx, Y + 0.3 + (EH - 0.3) / 2, sz));
-        for (const sg of [-1, 1]) {
-          const gg = new THREE.BufferGeometry();
-          const gx = sx + sg * W / 2, y0 = Y + EH;
-          const v = new Float32Array([gx, y0, sz - D / 2, gx, y0, sz + D / 2, gx, y0 + RH, sz]);
-          gg.setAttribute("position", new THREE.BufferAttribute(v, 3));
-          gg.setAttribute("uv", new THREE.BufferAttribute(new Float32Array([0, 0, D, 0, D / 2, RH]), 2));
-          if (sg < 0) gg.setIndex([0, 1, 2]); else gg.setIndex([1, 0, 2]);
-          gg.computeVertexNormals();
-          clad.push(gg);
-        }
-        // roof: two slopes with a 0.4 m overhang
-        const slope = Math.atan2(RH, D / 2), sl = Math.hypot(RH, D / 2) + 0.4;
-        for (const sg of [-1, 1]) {
-          const r = K.boxM(W + 0.6, 0.08, sl, 1, true);
-          r.rotateX(sg * slope);
-          r.translate(sx, Y + EH + RH / 2 - 0.05, sz + sg * (D / 4 + 0.1));
-          roofG.push(r);
-          trim.push(K.put(new THREE.BoxGeometry(W + 0.6, 0.12, 0.14), sx, Y + EH - 0.12, sz + sg * (D / 2 + 0.3)));   // gutter
-          trim.push(K.put(new THREE.CylinderGeometry(0.05, 0.05, EH - 0.2, 6), sx + sg * (W / 2 - 0.3), Y + (EH - 0.2) / 2, sz + sg * (D / 2 + 0.3)));
-        }
-        trim.push(K.put(new THREE.BoxGeometry(W + 0.7, 0.14, 0.3), sx, Y + EH + RH + 0.02, sz));                     // ridge
-        // roller door on the quay face (+x): curtain, box, guides
-        const ddz = sz - 0.8;
-        roofG.push(K.put(K.boxM(0.06, 3.0, 3.4, 1, true), sx + W / 2 + 0.03, Y + 0.3 + 1.5, ddz));
-        trim.push(K.put(new THREE.BoxGeometry(0.45, 0.45, 3.7), sx + W / 2 + 0.2, Y + 3.55, ddz));
-        for (const sg of [-1, 1]) trim.push(K.put(new THREE.BoxGeometry(0.1, 3.0, 0.1), sx + W / 2 + 0.06, Y + 1.8, ddz + sg * 1.75));
-        K.addMerged(root, upst, concMat, {});
-        K.addMerged(root, clad, K.corrugatedMat(0x8fa3ad), { cast: true });
-        K.addMerged(root, roofG, K.corrugatedMat(0xb9bec2), { cast: true });
-        K.addMerged(root, trim, cmat(0x4d555c), { cast: true });
+    /* -- THE CHANDLERY: a steel shed you walk into. Trapezoidal sheet on a concrete upstand, a pitched roof with its ridge, gutters and
+       downpipes, the roller door on the quay face (+x) up in its box; the shop is world/propmodels_works.js "chandlery". -- */
+    if (K) {
+      const sx = QX - 12, sz = quayAt(0.4615), Y = QUAY_TOP, W = 10, D = 7, EH = 4.0, RH = 1.3, T = 0.14, DH = 3.1;
+      const clad = [], roofG = [], trim = [], upst = [], dz0 = sz - 2.5, dz1 = sz + 0.9;      // (the door bay, from dz0 to dz1)
+      // the walls: [x, z, w, d], and the piece over the door
+      for (const q of [[sx, sz - D / 2 + T / 2, W, T], [sx, sz + D / 2 - T / 2, W, T], [sx - W / 2 + T / 2, sz, T, D - T * 2],
+        [sx + W / 2 - T / 2, (sz - D / 2 + T + dz0) / 2, T, dz0 - (sz - D / 2 + T)], [sx + W / 2 - T / 2, (sz + D / 2 - T + dz1) / 2, T, sz + D / 2 - T - dz1]]) {
+        upst.push(K.put(K.boxM(q[2] + 0.02, 0.3, q[3] + 0.02, 1), q[0], Y + 0.15, q[1]));
+        clad.push(K.put(K.boxM(q[2], EH - 0.3, q[3], 1), q[0], Y + 0.3 + (EH - 0.3) / 2, q[1]));
+        solid(q[0], q[1], q[2], q[3], null, 0, Y + EH);
       }
-      solid(sx, sz, 10, 7, null, 0, QUAY_TOP + 5.3);
+      clad.push(K.put(K.boxM(T, EH - DH, dz1 - dz0, 1), sx + W / 2 - T / 2, Y + (EH + DH) / 2, (dz0 + dz1) / 2));
+      solid(sx + W / 2 - T / 2, (dz0 + dz1) / 2, T, dz1 - dz0, null, Y + DH, Y + EH);
+      upst.push(K.put(K.boxM(W - T, 0.02, D - T * 2, 1), sx + T / 2, Y + 0.01, sz));                                     // the floor
+      // the gables, seen from both sides
+      for (const sg of [-1, 1]) for (const inn of [0, 1]) {
+        const gg = new THREE.BufferGeometry(), gx = sx + sg * (W / 2 - inn * T), y0 = Y + EH;
+        gg.setAttribute("position", new THREE.BufferAttribute(new Float32Array([gx, y0, sz - D / 2, gx, y0, sz + D / 2, gx, y0 + RH, sz]), 3));
+        gg.setAttribute("uv", new THREE.BufferAttribute(new Float32Array([0, 0, D, 0, D / 2, RH]), 2));
+        gg.setIndex((sg < 0) !== !!inn ? [0, 1, 2] : [1, 0, 2]); gg.computeVertexNormals(); clad.push(gg);
+      }
+      // roof: two slopes with a 0.4 m overhang
+      const slope = Math.atan2(RH, D / 2), sl = Math.hypot(RH, D / 2) + 0.4;
+      for (const sg of [-1, 1]) {
+        const r = K.boxM(W + 0.6, 0.08, sl, 1, true);
+        r.rotateX(sg * slope); r.translate(sx, Y + EH + RH / 2 - 0.05, sz + sg * (D / 4 + 0.1)); roofG.push(r);
+        trim.push(K.put(new THREE.BoxGeometry(W + 0.6, 0.12, 0.14), sx, Y + EH - 0.12, sz + sg * (D / 2 + 0.3)));   // gutter
+        trim.push(K.put(new THREE.CylinderGeometry(0.05, 0.05, EH - 0.2, 6), sx + sg * (W / 2 - 0.3), Y + (EH - 0.2) / 2, sz + sg * (D / 2 + 0.3)));
+      }
+      trim.push(K.put(new THREE.BoxGeometry(W + 0.7, 0.14, 0.3), sx, Y + EH + RH + 0.02, sz));                     // ridge
+      // the roller door, up: its box, its guides, the last of the curtain and the bar along its foot
+      const ddz = (dz0 + dz1) / 2;
+      roofG.push(K.put(K.boxM(0.05, 0.3, dz1 - dz0, 1, true), sx + W / 2 + 0.06, Y + DH + 0.05, ddz));
+      trim.push(K.put(new THREE.BoxGeometry(0.45, 0.45, 3.7), sx + W / 2 + 0.2, Y + DH + 0.4, ddz));
+      trim.push(K.put(new THREE.BoxGeometry(0.08, 0.08, dz1 - dz0), sx + W / 2 + 0.06, Y + DH - 0.12, ddz));
+      for (const sg of [-1, 1]) trim.push(K.put(new THREE.BoxGeometry(0.1, DH, 0.1), sx + W / 2 + 0.06, Y + DH / 2, ddz + sg * 1.75));
+      K.addMerged(root, upst, concMat, {});
+      K.addMerged(root, clad, K.corrugatedMat(0x8fa3ad), { cast: true });
+      K.addMerged(root, roofG, K.corrugatedMat(0xb9bec2), { cast: true });
+      K.addMerged(root, trim, cmat(0x4d555c), { cast: true });
+      // the shop, for as far as one can see into it
+      const shop = new THREE.LOD(), stock = new THREE.Mesh(CBZ.propModel("chandlery"), CBZ.propMaterial()); shop.name = stock.name = "chandlery"; stock.receiveShadow = true;
+      shop.position.set(sx, Y + 0.02, sz); shop.addLevel(stock, 0); shop.addLevel(new THREE.Object3D(), 70); root.add(shop); shop.updateMatrixWorld(true);
+      // reels, shelves, counter, drawers, the crate of buoys, the barrel of oars, the anchor
+      for (const q of [[1.15, -2.97, 5.3, 0.6, 2.05], [-0.2, 3.06, 6.7, 0.5, 2.1], [-2.2, -0.9, 0.76, 3.1, 0.99], [-4.62, -1.1, 0.4, 3.6, 2.05], [4.05, 2.15, 1.0, 1.0, 0.7], [-4.35, 2.55, 0.7, 0.7, 2.0], [2.75, 2.35, 0.7, 0.6, 0.7]]) solid(sx + q[0], sz + q[1], q[2], q[3], null, Y, Y + q[4]);
+      crewSpots.push({ x: sx - 3.2, z: sz - 0.9, face: Math.PI / 2, job: "shopkeeper", id: "chandler", wealth: 0.4, outfit: 0x24415e, pose: "table" });
     }
     // -- yacht club terrace: a raised, usable deck left deliberately open --
     {
