@@ -2085,7 +2085,8 @@
     if (!G || G.far || G.w < 0.999 || !G.moving || G.lat > 0.12 || G.back > 0.12 || Math.abs(G.yawRate) > 0.6 || Math.abs(G.grad || 0) > 0.04 || (ch.group && Math.abs(ch.group.rotation.x) > 0.02)) { W.run = 0; return false; }
     if (++W.run > SETTLED && (T.own == null || T.own === ch.gait.own)) {     // (a man getting into his stride is not walking it yet; and one man's poses, not three men's)
       const c = frac((ch.phase || 0) / TAU) * PH, i = Math.round(c) % PH;
-      if (!T.at[i] && Math.abs(c - Math.round(c)) < 0.17) { T.at[i] = keep(ch, W, G); T.own = ch.gait.own; T.n++; }
+      // (a stride in step with the frames never comes near some points of it: the longer he goes, the less exact it has to be)
+      if (!T.at[i] && Math.abs(c - Math.round(c)) < 0.17 + 0.0015 * (W.run - SETTLED)) { T.at[i] = keep(ch, W, G); T.own = ch.gait.own; T.n++; }
       T.fc = T.fc ? T.fc + (G.M.fc * (sp * DV) / speed - T.fc) * 0.05 : G.M.fc * (sp * DV) / speed;
     }
     return false;

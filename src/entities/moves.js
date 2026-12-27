@@ -116,7 +116,8 @@
       vx: 0, vz: 0, yaw: null, gs: 0, speed: 0, gait: "idle", arrived: false,
       lx: null, lz: null,            // position at the previous step (achieved-speed probe)
       ax: 0, az: 0,                  // low-passed avoidance push
-      avA: 0, avD: 0, avV: null, slip: 0, tailT: 0,   // the way round people, held (avoid)
+      avA: 0, avD: 0, avV: null, slip: 0, tailT: 0, slim: false,   // the way round people, held (avoid)
+      wx: 0, wz: 0, ex: null, ez: 0,   // how hard a wall holds him off (m/s, away from it), and where he left himself
       restT: 0, setT: 0,             // how long he has stood; how long he has been setting off
       kx: 0, kz: 0, at: -1e9,        // what somebody else has sent him off at (push); when he was last stepped
       offT: 0,                       // how long he stays where a push has put him before he goes back to his place
@@ -132,7 +133,7 @@
   // forget motion (teleport, spawn, seat, death): the next step starts from rest
   function reset(m, pos) {
     if (!m) return;
-    m.vx = m.vz = 0; m.speed = 0; m.gs = 0; m.arrived = false; m.ax = m.az = 0; m.avA = m.avD = 0; m.avV = null; m.slip = m.tailT = 0; m.setT = 0; m.kx = m.kz = m.offT = 0;
+    m.vx = m.vz = 0; m.speed = 0; m.gs = 0; m.arrived = false; m.ax = m.az = 0; m.avA = m.avD = 0; m.avV = null; m.slip = m.tailT = 0; m.slim = false; m.wx = m.wz = 0; m.ex = null; m.setT = 0; m.kx = m.kz = m.offT = 0;
     m.stuckT = 0; m.stuckN = 0; m.goodT = 0; m.detourT = 0; m.fhx = null; m.fhz = null;
     m.lx = pos ? pos.x : null; m.lz = pos ? pos.z : null;
   }
@@ -150,11 +151,14 @@
      walking now, and the one that leaves him nearest his goal. He sees people 7 m ahead,
      so what he does about them is a few degrees, early. Level, he keeps right; what he
      has chosen he holds, and he slows only when no way is clear for half a second.
+     Where there is no way past for a man with square shoulders he turns one and goes
+     where a turned man can (SLIM: a passage, a door with a crowd in it); and what a
+     wall takes off a heading is not there to be walked.
      _av: a     how far off his heading (rad, + to his right)
           v     the most speed that is clear that way (m/s)
           x, z  away from whoever is inside his reach already
           slip  somebody is about to pass at his shoulder: how close (0..1), + on his right */
-  const SEE = 7, FAN = 6, FAN_A = [0, 0.10, 0.21, 0.36, 0.58, 0.88, 1.25], TAU_B = 0.55, NB = 12;
+  const SEE = 7, FAN = 6, FAN_A = [0, 0.10, 0.21, 0.36, 0.58, 0.88, 1.25], TAU_B = 0.55, NB = 12, SLIM = 0.82;
   const _av = { a: 0, v: Infinity, x: 0, z: 0, slip: 0 };
   const _nx = new Float64Array(NB), _nz = new Float64Array(NB), _nvx = new Float64Array(NB), _nvz = new Float64Array(NB), _nr = new Float64Array(NB);
   function avoid(m, pos, hx, hz, want, nbrs, nbrN, getPos, radius, dist, dt) {
@@ -175,7 +179,8 @@
       let ovx = om ? om.vx : 0, ovz = om ? om.vz : 0;
       if (!om) { if (o.vel) { ovx = o.vel.x || 0; ovz = o.vel.z || 0; } else if (o._velX || o._velZ) { ovx = o._velX || 0; ovz = o._velZ || 0; } }     // (you: systems/physics.js)
       if (d < 2) tight++;
-      if (d < R + 0.06) { const k = (R + 0.06 - d) / R * 2.4; _av.x -= rx / d * k; _av.z -= rz / d * k; }
+      const near = m.slim ? R * SLIM + 0.03 : R + 0.06;
+      if (d < near) { const k = (near - d) / R * 2.4; _av.x -= rx / d * k; _av.z -= rz / d * k; }
       // (whoever is behind his shoulder is that one's business)
       if (ahead < -0.2 * d) continue;
       // PASSING AT HIS SHOULDER: how near, how soon, going by the way they both walk
@@ -192,34 +197,43 @@
     if (!n) return _av;
     // how far the way is clear along each heading; the nearest to the goal it leaves him
     const H = clamp(dist, 1.2, SEE), v = Math.max(want, 0.3), room = tight > 3 ? 0 : tight > 1 ? 0.07 : 0.15, was = m.avA || 0;
-    let best = Infinity, bestA = 0, bestF = H;
+    const wall = Math.sqrt(m.wx * m.wx + m.wz * m.wz), nx = wall > 0.12 ? m.wx / wall : 0, nz = wall > 0.12 ? m.wz / wall : 0, SQUEEZE = m.slim ? 0.04 : 0.10;
+    let best = Infinity, bestA = 0, bestF = H, slim = false;
     for (let s = -FAN; s <= FAN; s++) {
-      const a = s < 0 ? -FAN_A[-s] : FAN_A[s], c = Math.cos(a), q = Math.sin(a), ux = (hx * c + rgx * q) * v, uz = (hz * c + rgz * q) * v;
-      let f = H;
+      const a = s < 0 ? -FAN_A[-s] : FAN_A[s], c = Math.cos(a), q = Math.sin(a); let ux = (hx * c + rgx * q) * v, uz = (hz * c + rgz * q) * v;
+      const into = ux * nx + uz * nz; if (into < 0) { ux -= into * nx; uz -= into * nz; }          // (along the wall is what is left of it)
+      let f = H, g = H;                                     // clear for a man with his shoulders square; with one turned
       for (let i = 0; i < n; i++) {
         const wx = _nvx[i] - ux, wz = _nvz[i] - uz, b = _nx[i] * wx + _nz[i] * wz;
         if (b >= 0) continue;                             // going apart
-        const w2 = wx * wx + wz * wz, R = _nr[i] + room, cc = _nx[i] * _nx[i] + _nz[i] * _nz[i] - R * R;
-        if (cc <= 0) { f = 0; break; }
-        const D = b * b - w2 * cc;
-        if (D <= 0) continue;
-        const go = v * (-b - Math.sqrt(D)) / w2;
-        if (go < f) f = go;
+        const w2 = wx * wx + wz * wz, n2 = _nx[i] * _nx[i] + _nz[i] * _nz[i], R = _nr[i] + room, T = _nr[i] * (n2 > 2.2 ? SLIM + 0.05 : SLIM - 0.06), cc = n2 - R * R;      // (planned with a hand to spare)
+        const D = b * b - w2 * cc; if (cc > 0 && D <= 0) continue;
+        const go = cc <= 0 ? 0 : v * (-b - Math.sqrt(D)) / w2; if (go < f) f = go;
+        const ct = n2 - T * T, E = b * b - w2 * ct; if (ct > 0 && E <= 0) continue;
+        const gt = ct <= 0 ? 0 : v * (-b - Math.sqrt(E)) / w2; if (gt < g) g = gt;
+        if (!(g > 0)) break;
       }
-      const cost = (H * H + f * f - 2 * H * f * c) / (H * H) + (s < 0 ? 0.04 : 0) + 0.05 * Math.abs(a - was);
-      if (cost < best) { best = cost; bestA = a; bestF = f; }
+      let cf, cg;
+      if (into < 0) {                                       // how near it brings him, and how briskly
+        const u2 = ux * ux + uz * uz, on = ux * hx + uz * hz, t = on > 0 ? H * on / Math.max(1e-6, u2) : 0, tf = Math.min(t, f / v), tg = Math.min(t, g / v), slow = 1 + 0.06 * (1 - Math.sqrt(u2) / v);
+        cf = slow + (tf * tf * u2 - 2 * H * tf * on) / (H * H); cg = slow + (tg * tg * u2 - 2 * H * tg * on) / (H * H);
+      } else { cf = (H * H + f * f - 2 * H * f * c) / (H * H); cg = (H * H + g * g - 2 * H * g * c) / (H * H); }
+      const own = (s < 0 ? 0.04 : 0) + 0.05 * Math.abs(a - was); cf += own; cg += own + SQUEEZE;
+      if (cf < best) { best = cf; bestA = a; bestF = f; slim = false; }
+      if (cg < best) { best = cg; bestA = a; bestF = g; slim = true; }
     }
+    m.slim = slim;
     if (bestF < H) _av.v = bestF / TAU_B;
     // BEHIND SOMEBODY WHO GOES THE SAME WAY: at his pace, a step off his heels (in a press,
     // half of one). Who has tried to get past for a second and is still there stays there a while
-    const heel = tight > 3 ? 0.74 : 0.98, tail = m.tailT < 0;
+    const heel = tight > 3 ? 0.60 : 0.98, tail = m.tailT < 0, wide = slim ? 0.62 : 0.8;
     let behind = false, lim = Infinity;
     if (tail) bestA = 0;
     const c = Math.cos(bestA), q = Math.sin(bestA), ux = hx * c + rgx * q, uz = hz * c + rgz * q;
     for (let i = 0; i < n; i++) {
       const al = _nx[i] * ux + _nz[i] * uz, on = _nx[i] * hx + _nz[i] * hz;
       if (on > 0 && on < 1.25 && Math.abs(_nx[i] * hz - _nz[i] * hx) < _nr[i] * 0.9 && _nvx[i] * hx + _nvz[i] * hz > 0.15) behind = true;
-      if (al <= 0 || al > 2.2 || Math.abs(_nx[i] * uz - _nz[i] * ux) > _nr[i] * (tail ? 1 : 0.8)) continue;
+      if (al <= 0 || al > 2.2 || Math.abs(_nx[i] * uz - _nz[i] * ux) > _nr[i] * (tail && !slim ? 1 : wide)) continue;
       const his = _nvx[i] * ux + _nvz[i] * uz;
       if (his > 0.15) lim = Math.min(lim, his + (al - heel) * 1.3);
     }
@@ -278,6 +292,11 @@
     // measured start-to-start, so the probe sees our own step AND whatever the
     // wall resolver / a shove did to it after we wrote it
     m.lx = pos.x; m.lz = pos.z;
+    // (what was done to him since he stepped, held a while: a wall he walks along is felt only when he leans on it)
+    if (m.ex != null && lod === 0) {
+      const px = (pos.x - m.ex) / dt, pz = (pos.z - m.ez) / dt, on = px * px + pz * pz > 0.01 && px * px + pz * pz < 36, k = 1 - Math.exp(-(on ? 12 : 1.6) * dt);
+      m.wx += ((on ? px : 0) - m.wx) * k; m.wz += ((on ? pz : 0) - m.wz) * k;
+    }
 
     const vffX = o.vffX || 0, vffZ = o.vffZ || 0;
     const vff = Math.hypot(vffX, vffZ);
@@ -466,7 +485,7 @@
     // from this side (he resolves his half on his own step), and the velocity
     // component driving into him is dropped. Positional, so it cannot ring.
     if (lod === 0 && o.nbrs) {
-      const nN = o.nbrN != null ? o.nbrN : o.nbrs.length, HARD = radius * 2 * 0.82;
+      const nN = o.nbrN != null ? o.nbrN : o.nbrs.length, HARD = radius * 2 * (m.slim ? 0.74 : 0.82);
       for (let i = 0; i < nN; i++) {
         const q = o.nbrs[i];
         if (!q || q._mv === m) continue;
@@ -480,7 +499,7 @@
         if (into < 0) { m.vx -= nx * into; m.vz -= nz * into; }
       }
     }
-    m.speed = Math.hypot(m.vx, m.vz);
+    m.speed = Math.hypot(m.vx, m.vz); m.ex = pos.x; m.ez = pos.z;
 
     // ---- stuck recovery ---------------------------------------------------
     const trying = !m.arrived && wantG > 0.3 && dist > stop + 0.5 && m.speed > wantG * 0.5;

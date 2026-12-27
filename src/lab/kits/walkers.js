@@ -14,6 +14,8 @@
                              standing crowd (crowd), a man's back (back)
                    meet      two people walk at each other, `off` m off line
                    gostop    three people start, walk, stop, turn about
+                   passage   two people meet between two walls `wide` m apart (1.3)
+                   door      `n` people (14) come out of one door and go their ways
                    stairs    up a flight and down the other side, and a ramp
                    stand     ten people stand about
                    yard      what men with nothing to do do with their bodies: knee
@@ -123,6 +125,11 @@ CBZ.lab.kit("walkers", {
       W.touchMs = (W.touchMs || 0) + performance.now() - t0; W.touchN = (W.touchN || 0) + 1;
     });
     const go = function (a, x, z, v) { a.target.set(x, 0, z); a.want = v; };
+    const wall = function (x0, x1, z0, z1, top, color, from) {
+      const y0 = from || 0, m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, top - y0, z1 - z0), new THREE.MeshLambertMaterial({ color: color }));
+      m.position.set((x0 + x1) / 2, (top + y0) / 2, (z0 + z1) / 2); m.castShadow = m.receiveShadow = true; W.scene.add(m);
+      CBZ.colliders.push({ minX: x0, maxX: x1, minZ: z0, maxZ: z1, y0: y0, y1: top, ref: m }); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+    };
 
     /* ---- the scenes ------------------------------------------------------- */
     const rig = CBZ.playerChar && CBZ.playerChar.group;
@@ -146,6 +153,18 @@ CBZ.lab.kit("walkers", {
     } else if (S === "meet") {
       const a = person(cast[+P.a || 0], -7, 0, YAW, { leg: true }), b = person(cast[+P.b || 4], 7, +P.off || 0.1, -YAW, { leg: true });
       go(a, 40, 0, pace(0)); go(b, -40, +P.off || 0.1, pace(4));
+    } else if (S === "passage") {
+      const half = (+P.wide || 1.3) / 2; for (const k of [-1, 1]) wall(-4.5, 4.5, k > 0 ? half : -half - 0.25, k > 0 ? half + 0.25 : -half, 2.5, 0xa79a86);
+      const a = person(cast[+P.a || 0], -6.6, 0.04, YAW, { leg: true }), b = person(cast[P.b != null ? +P.b : 4], 6.4, -0.04, -YAW, { leg: true, phase: 1.3 });
+      go(a, 40, 0, pace(0)); go(b, -40, 0, pace(4));
+    } else if (S === "door") {
+      const n = +P.n || 14, gap = 0.62;
+      wall(-0.12, 0.12, -7, -gap, 3, 0x9c8570); wall(-0.12, 0.12, gap, 7, 3, 0x9c8570); wall(-0.12, 0.12, -gap, gap, 3, 0x9c8570, 2.15);
+      for (let i = 0; i < n; i++) {
+        const r = 1.1 + 0.62 * Math.floor(i / 3), w = ((i % 3) - 1) * 0.8 + (rnd() - 0.5) * 0.2, to = [[3.2, -14], [14, -2.5], [3.0, 14], [14, 2.5], [4.2, 14]][i % 5], v = pace((rnd() * 10) | 0);
+        const a = person(cast[(i * 3 + 1) % cast.length], -r - rnd() * 0.15, w, YAW, { phase: rnd() * 6.28, leg: true });
+        a.plan = function (b) { if (W.t() < 0.4 + i * 0.05) return; if (b.pos.x < 0.45) go(b, 1.1, Math.max(-0.2, Math.min(0.2, b.pos.z)), v); else go(b, to[0], to[1], v); };
+      }
     } else if (S === "gostop") {
       [0, 1, 4].forEach(function (k, j) {
         const a = person(cast[k % cast.length], -3, (j - 1) * 1.6, YAW, { phase: j }), v = pace(k);
