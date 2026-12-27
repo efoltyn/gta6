@@ -552,6 +552,7 @@
       if(F.borderStands)add("borders",F.borderStands);
       for(const b of legacy)if(b.bootKey==="lm:precinct_site.js")add("precinct",b.fn);
     }
+    if(level>=2&&F.coursesStand)add("race courses",F.coursesStand);                                         // (racing.js)
     if(level>=2&&F.airfieldsStand)add("airports",F.airfieldsStand);                                      // (airports.js)
     if(level>=3)add("estates",F.estates);
     if(level>=4){
