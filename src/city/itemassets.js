@@ -1813,16 +1813,6 @@
       bx(tag, M(0x3a3e44), 0.034, 0.004, 0.004, 0, 0.004, 0);
       bx(tag, M(0x3a3e44), 0.026, 0.004, 0.004, -0.004, -0.008, 0);
     },
-    // MOVED here out of city/inventory.js's makeBackpack — the container a
-    // corpse's belongings still spill into.
-    backpack: function (g) {
-      const cloth = M(0x354553), cloth2 = M(0x1f2b35), leather = M(0x241a14);
-      bx(g, cloth, 0.56, 0.66, 0.28, 0, 0.36, 0);
-      bx(g, cloth2, 0.50, 0.23, 0.06, 0, 0.58, -0.17, -0.18, 0, 0);
-      bx(g, cloth2, 0.38, 0.22, 0.09, 0, 0.22, -0.19);
-      bx(g, leather, 0.07, 0.54, 0.05, -0.20, 0.37, 0.17, 0, 0, -0.10);
-      bx(g, leather, 0.07, 0.54, 0.05, 0.20, 0.37, 0.17, 0, 0, 0.10);
-    },
     // A SAFE (the home safe; city/office_kit.js's office safe passes its
     // size): the one safe model above, door shut. opts { w, h, d, grade }.
     safe: function (g, C, name, row, opts) {
