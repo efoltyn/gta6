@@ -211,11 +211,11 @@
       E.bounds(-45, 45, -45, 45, { key: "cast", col: W[1], h: 2.6, cap: 0x9b978e, piers: false, gate: { x: 14, w: 5.4 }, open: "B" }); E.gate(14, -45, 5.4, { key: "concrete", col: W[1], h: 2.5, pw: 1.4, ph: 3, cap: 0x9b978e, style: "steel", leaf: 0x2f3437, top: "none" });
       { const g = E.cottage({ x: 22, z: -40, w: 6.4, d: 5, h: 2.9, f: "L", desk: true, wall: W, frame: DK, glass: "pane", inner: 0xd8d5cc }); E.flat({ x0: g.x0, x1: g.x1, z0: g.z0, z1: g.z1, y: 2.9, h: 0.28, ov: [1.6, 0.4, 0.4, 0.4], col: SL, under: TK }); }
       { const g = E.garage({ x: -19, z: -20.8, f: "R", n: 4, d: 7.6, h: 3.1, wall: W, doorCol: 0x3a4044, inner: 0xd8d5cc, lintel: 0x8d8a82 }); E.flat({ x0: g.x0, x1: g.x1, z0: g.z0, z1: g.z1, y: 3.1, h: 0.34, ov: [0.3, 2, 0.3, 0.3], col: SL, under: TK }); }
-      E.helipad(33, -25, 8); E.strip("gravel", 0xa9a59b, [[24, -25], [14, -25]], 1.2); E.tennis(-34, 26.5, { col: 0x3a5f86, out: 0x51606a }); 
+      E.helipad(33, -25, 8); E.strip("gravel", 0xa9a59b, [[24, -25], [14, -25]], 1.2); E.tennis(-35.6, -25.4, { col: 0x3a5f86, out: 0x51606a }); 
       { const g = E.cottage({ x: 36, z: 4, w: 7, d: 9, h: 2.9, f: "L", wall: ["boards", 0x8a6a4a], frame: DK, glass: "pane", quilt: 0x8b9196 }); E.flat({ x0: g.x0, x1: g.x1, z0: g.z0, z1: g.z1, y: 2.9, h: 0.28, ov: [1.6, 0.4, 0.5, 0.5], col: SL, under: TK }); E.strip("gravel", 0xa9a59b, [[27.6, 4], [32.4, 4]], 0.9); }
       { const g = E.poolhouse({ x: 35.6, z: 29, w: 5.6, d: 10, h: 2.9, f: "L", wall: W, cloth: 0x8b9196, wood: TK, post: { square: true, trim: false, r: 0.07, col: DK } }); E.flat({ x0: g.x0, x1: g.x1, z0: g.z0, z1: g.z1, y: 2.9, h: 0.3, ov: [1.8, 0.3, 0.6, 0.6], col: SL, under: TK }); }
       E.rail(-22, 44.6, 45, 44.6, 0.05, { kind: "glass", col: 0x9aa0a4 }); E.jetty(-23.5, 44.6, "B", 18, 2.4, 0.6, { col: 0x9a8a74 });
-      for (const [x, z] of [[-40, -38], [-34, -34], [-41, -28], [-30, -41], [-37, -14], [-42, -6], [40, -40], [42, -10], [26, -8], [30, -12], [-33, 2], [42, 16], [28, 40]]) E.tree("pine", x, z, 12); for (const [x, z, r] of [[-30, -6, 1.2], [-32, -8.4, 0.8], [27, 34, 0.9], [-9, 27.6, 0.8], [18, -14, 0.9], [19.4, -15.4, 0.6]]) E.boulder(x, z, r, 0x7d7a74);
+      for (const [x, z] of [[-40, 38], [-34, 34], [-41, 27], [-31, 40], [-37, 21], [-42, -4], [40, -40], [42, -10], [26, -8], [30, -12], [-33, 2], [42, 16], [28, 40]]) E.tree("pine", x, z, 12); for (const [x, z, r] of [[-30, -3.4, 1.2], [-32, -4.6, 0.8], [27, 34, 0.9], [-9, 27.6, 0.8], [18, -14, 0.9], [19.4, -15.4, 0.6]]) E.boulder(x, z, r, 0x7d7a74);
       E.bed(-28, -9, -3.2, -1.9, [0x7d8a5a, 0x9aa06a, 0xb8a86a], { h: 0.7 }); E.bed(7.6, 22.6, 0.4, 1.8, [0x7d8a5a, 0x9aa06a, 0xb8a86a], { h: 0.7 }); E.bed(-46, -26, 12, 13.2, [0x5a7a3a, 0x7d8a5a], { h: 0.8 });
     },
   });

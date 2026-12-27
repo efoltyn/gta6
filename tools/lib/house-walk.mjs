@@ -3,7 +3,8 @@
    walkHouse(CBZ, [{ name, b, plan }], { from: [x, z], margin }) floods the
    ground, the stairs and every storey of one house (all its blocks) from a
    point outside its front door, with a body 0.38 m round and 1.7 m tall on the
-   game's own colliders and platforms (a step up of 0.42 m, doors open), and
+   game's own colliders and platforms (a step up of 0.42 m, doors open, loose chairs
+   shoved aside as systems/pushables.js does), and
    says what it could not get to: a room, a part of a room of more than 1.2 m2,
    a doorway one cannot go through from one side to the other.
 
@@ -30,7 +31,7 @@ export function walkHouse(C, blocks, o) {
   for (const d of (C.cityDoorsGet && C.cityDoorsGet()) || []) for (const k of ["col", "col2", "collider"]) if (d && d[k]) open.add(d[k]);
   const [X0, X1, Z0, Z1] = box, nx = Math.ceil((X1 - X0) / S), nz = Math.ceil((Z1 - Z0) / S), BX = Math.ceil(X1 - X0) + 1, BZ = Math.ceil(Z1 - Z0) + 1;
   const bins = (list, pad) => { const G = Array.from({ length: BX * BZ }, () => []); for (const c of list) for (let i = Math.max(0, Math.floor(c.minX - pad - X0)); i <= Math.min(BX - 1, Math.floor(c.maxX + pad - X0)); i++) for (let j = Math.max(0, Math.floor(c.minZ - pad - Z0)); j <= Math.min(BZ - 1, Math.floor(c.maxZ + pad - Z0)); j++) G[i * BZ + j].push(c); return G; };
-  const solid = bins(C.colliders.filter((c) => !c.door && !open.has(c)), R + 0.05), plats = bins(C.platforms, 0);
+  const solid = bins(C.colliders.filter((c) => !c.door && !c.pushProp && !open.has(c)), R + 0.05), plats = bins(C.platforms, 0);
   // the floor under (x, z) for feet at y, or null
   const floor = (x, z, y) => {
     let best = y - DROP <= 0 && y + STEP >= 0 ? 0 : null;
