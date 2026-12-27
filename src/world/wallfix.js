@@ -11,7 +11,7 @@
          o      { w, h, d: stretch along x, y, z (a hood's width, a pipe's length), tint: paint, for the kinds that take one }
      CBZ.wallFix.fit(group, kind, x, y, z, nx, nz, o, into, ox, oz)
          the same, and what is made of several kinds:
-         "pipe"     a whole downpipe from y up to o.y1: leader box, lengths, brackets, shoe (o.bare: from a gutter, no box)
+         "pipe"     a whole downpipe from y up to o.y1: leader box, lengths, brackets, shoe (o.eave: from a gutter that far out from the wall, no box)
          "shutter"  a shut roller door standing on y, o.w wide and o.h tall: slats, guides, bottom bar
          into: a list its box [x0,x1,y0,y1,z0,z1] is added to, less ox, oz (what else hangs there keeps clear of it)
      CBZ.wallFix.flush()                                 makes pools of what was hung since
@@ -153,6 +153,20 @@
       p.add(new THREE.CylinderGeometry(0.1414 * 1.02, 0.062, 0.13, 4, 1, true, Math.PI / 4).scale(1.47, 1, 1), PAINT, 0, -0.168, Z);
       p.box(0.306, 0.014, 0.21, PAINT_D, 0, -0.104, Z);
       bend(p, [[0, -0.21, Z], [0, -0.25, Z], [0, -0.31, 0.1], [0, -0.36, 0.078], [0, -0.41, 0.078]], 0.0405, 10, 8, PAINT);
+      return p.done();
+    },
+    // a house's eaves gutter, one metre of it (w: its length), its origin on the fascia at its own foot: open above, an ogee in front, a rolled lip, ends stopped
+    gutter: function () {
+      const p = DKp(), face = [[0, 0.13], [0, 0], [0.074, 0], [0.079, 0.04], [0.096, 0.056], [0.11, 0.078], [0.112, 0.118], [0.119, 0.122], [0.119, 0.13]];
+      along(p, face.concat([[0.107, 0.13], [0.106, 0.082], [0.091, 0.062], [0.072, 0.046], [0.068, 0.005], [0.004, 0.005], [0.004, 0.13]]), 1, 0, PAINT);
+      for (const e of [-1, 1]) along(p, face, 0.0008, 0, PAINT_D, e * 0.4995);
+      return p.done();
+    },
+    // from that gutter's outlet, half a metre out under the eave, back to the wall: two elbows in 0.55 m of fall (d: metres out / 0.5); its origin on the wall, level with the gutter's foot
+    pipeNeck: function () {
+      const p = DKp(), r = 0.0385, Q = [[0, 0.012, 0.5], [0, -0.05, 0.5], [0, -0.1, 0.47], [0, -0.37, 0.108], [0, -0.42, 0.078], [0, -0.56, 0.078]];
+      bend(p, Q, r, 12, 16, PAINT);
+      p.lathe([[r, -0.045], [0.0445, -0.042], [0.0445, 0.002], [r, 0.004]], 12, PAINT_D, 0, 0, 0.5); p.lathe([[r, -0.56], [0.0445, -0.555], [0.0445, -0.505], [r, -0.5]], 12, PAINT_D, 0, 0, 0.078);
       return p.done();
     },
     pipeRun: function () {
@@ -466,6 +480,8 @@
     barn: { err: 0.03, reach: 0.4, r: 0.6, parts: [{ tube: [0.15, 0.1], at: [0, -0.1, 0.53] }, L(PAINT, 0.025, 0.025, 0.5, 0.12, 0.25)] },
     hood: { err: 0.03, reach: 0.7, r: 0.8, parts: [{ box: [1, 0.02, 0.64], at: [0, 0.08, 0.31], turn: [0.237, 0, 0] }, L(PAINT, 1, 0.055, 0.02, -0.018, 0.62)] },
     pipeHead: { err: 0.03, reach: 0.3, r: 0.4, parts: [L(PAINT, 0.3, 0.19, 0.21, -0.02, 0.125), L(PAINT, 0.13, 0.12, 0.11, -0.17, 0.12), L(PAINT, 0.07, 0.2, 0.07, -0.31, 0.09)] },
+    gutter: { err: 0.02, reach: 1, r: 0.8, parts: [L(PAINT, 1, 0.13, 0.112, 0.065, 0.056)] },
+    pipeNeck: { err: 0.03, reach: 0.6, r: 0.7, y: -0.25, parts: [{ box: [0.07, 0.07, 0.55], at: [0, -0.235, 0.289], turn: [-0.66, 0, 0], hex: PAINT }] },
     pipeRun: { err: 0.012, reach: 1, r: 1, y: 0.5, parts: [{ tube: [0.0385, 1], at: [0, 0.5, 0.078] }] },
     pipeFoot: { err: 0.03, reach: 0.3, r: 0.6, parts: [L(PAINT, 0.07, 0.24, 0.07, 0.28, 0.085), L(PAINT, 0.07, 0.07, 0.16, 0.13, 0.15), L(0x8f8b82, 0.32, 0.05, 0.62, 0.025, 0.36)] },
     meter: { err: 0.03, reach: 0.4, r: 1.9, parts: [L(0x9ca1a3, 0.3, 0.47, 0.12, -0.03, 0.06), { box: [0.2, 0.32, 0.1], at: [0.31, -0.02, 0.054], hex: 0x868b8e }, L(0x2f3639, 0.17, 0.17, 0.1, 0.055, 0.17), { tube: [0.0265, 1.55], at: [0, 0.98, 0.055], hex: STEEL }, L(STEEL, 0.035, 1.3, 0.035, -0.9, 0.05)] },
@@ -495,7 +511,7 @@
     signArm: { err: 0.03, reach: 0.6, r: 1.2, parts: [L(BLACK, 0.033, 0.033, 1, 0, 0.5), { box: [0.014, 0.014, 0.88], at: [0, 0.216, 0.395], turn: [0.486, 0, 0], hex: BLACK }] },
   };
   // how far each is worth sending (metres): the long ones make a wall's lines, the rest are a hand's size
-  const SEEN = { hood: 130, pipeRun: 150, pipeHead: 130, pipeFoot: 80, meter: 110, rollBox: 170, slats: 90, guide: 130, foot: 90, bollard: 130, signArm: 110, barn: 110, rtu: 220, fan: 130, flue: 220 };
+  const SEEN = { hood: 130, gutter: 130, pipeNeck: 130, pipeRun: 150, pipeHead: 130, pipeFoot: 80, meter: 110, rollBox: 170, slats: 90, guide: 130, foot: 90, bollard: 130, signArm: 110, barn: 110, rtu: 220, fan: 130, flue: 220 };
 
   const far = function (kind) { const f = FAR[kind]; return typeof f === "function" ? (FAR[kind] = f()) : f; };
 
@@ -538,8 +554,8 @@
   }
   const HEAD_FOOT = 0.41, FOOT_TOP = 0.4;
   function pipe(group, x, y0, z, nx, nz, o) {
-    const t = { tint: o.tint == null ? 0x8d9296 : o.tint }, top = o.bare ? o.y1 : o.y1 - HEAD_FOOT, a = y0 + FOOT_TOP, L = top - a;
-    if (!o.bare) hang(group, "pipeHead", x, o.y1, z, nx, nz, t);
+    const t = { tint: o.tint == null ? 0x8d9296 : o.tint }, top = o.y1 - (o.eave ? 0.55 : HEAD_FOOT), a = y0 + FOOT_TOP, L = top - a;
+    if (o.eave) hang(group, "pipeNeck", x, o.y1, z, nx, nz, { d: o.eave / 0.5, tint: t.tint }); else hang(group, "pipeHead", x, o.y1, z, nx, nz, t);
     hang(group, "pipeFoot", x, y0, z, nx, nz, t);
     if (L < 0.05) return;
     const n = Math.max(1, Math.round(L / 2.4)), h = L / n;
@@ -552,7 +568,7 @@
     hang(group, "foot", x + nx * 0.004, y, z + nz * 0.004, nx, nz, { w: w - 0.14, tint: t.tint });
   }
   // what is made of several, and what else hangs there told of it: [half width, down, up, out]
-  const ROOM = { lantern: [0.11, 0.14, 0.25, 0.22], sconce: [0.07, 0.14, 0.14, 0.15], wallpack: [0.18, 0.11, 0.3, 0.17], bulkhead: [0.09, 0.09, 0.28, 0.19], barn: [0.2, 0.18, 0.22, 0.72], hood: [0.5, 0.22, 0.2, 0.63], rollBox: [0.52, 0, 0.36, 0.35], meter: [0.44, 1.6, 1.86, 0.24], signArm: [0.05, 0.05, 0.47, 1.04], bollard: [0.16, 0, 1.05, 0.16] };
+  const ROOM = { gutter: [0.5, 0, 0.13, 0.12], lantern: [0.11, 0.14, 0.25, 0.22], sconce: [0.07, 0.14, 0.14, 0.15], wallpack: [0.18, 0.11, 0.3, 0.17], bulkhead: [0.09, 0.09, 0.28, 0.19], barn: [0.2, 0.18, 0.22, 0.72], hood: [0.5, 0.22, 0.2, 0.63], rollBox: [0.52, 0, 0.36, 0.35], meter: [0.44, 1.6, 1.86, 0.24], signArm: [0.05, 0.05, 0.47, 1.04], bollard: [0.16, 0, 1.05, 0.16] };
   function fit(group, kind, x, y, z, nx, nz, o, into, ox, oz) {
     o = o || {};
     if (kind === "pipe") pipe(group, x, y, z, nx, nz, o); else if (kind === "shutter") shutter(group, x, y, z, nx, nz, o); else hang(group, kind, x, y, z, nx, nz, o);
