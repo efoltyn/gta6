@@ -103,14 +103,14 @@ function look(q) {
   const after = trisOf(W, g, g, loose); lids.forEach((o) => (o.visible = true));
   let n = 0, open = 0, road = 0, parts = 0;
   for (let i = 0; i < 11; i++) for (let j = 0; j < 9; j++) {
-    const x = hx * 0.86 * (i / 5 - 1), z = z0 + (z1 - z0) * (0.08 + 0.80 * j / 8), o = [x + 0.0013, 4, z + 0.0017], skin = ray(o, [0, -1, 0], whole); if (!skin) continue;
+    const x = hx * 0.86 * (i / 5 - 1), z = z0 + (z1 - z0) * (0.08 + 0.80 * j / 8), o = [x + 0.0013, 4, z + 0.0017], skin = ray(o, [0, -1, 0], whole); if (!skin || spec && 4 - skin.t > spec.y + 0.45) continue;      // (a tractor's sun visor hangs over the back of its hood)
     const h = ray(o, [0, -1, 0], after); n++;
     if (!h) { road++; continue; }
     if (4 - h.t < 4 - skin.t - 0.05) { open++; if (/^bay_[MD]$/.test(h.T.o.name)) parts++; }
   }
   ok(open / n > 0.85, who, "empty: under the popped hood is the car's own closed skin (" + (100 * open / n).toFixed(0) + " % of the hole is open)");
   ok(parts / n > 0.30, who, "empty: only " + (100 * parts / n).toFixed(0) + " % of what is seen is an engine or its parts");
-  ok(road === 0 || q.style === "semi" && road / n < 0.3, who, "the road shows through the bay at " + road + " of " + n + " points");
+  ok(road === 0 || EB && EB.frameFor(car, "front").bare && road / n < 0.3, who, "the road shows through the bay at " + road + " of " + n + " points");
   if (!EB) { W.scrap(car); return who.padEnd(17) + " no bay"; }
   const F = EB.frameFor(car, "front"), up = F.tilt ? "bent" : "up";
   ok(state === up, who, "after a 14 m/s wall the hood is " + state + ", not " + up);
