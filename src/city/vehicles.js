@@ -10141,6 +10141,7 @@
     opts = opts || {};
     const maxDist = opts.maxDist != null ? opts.maxDist : 16;
     const x = car.pos.x, z = car.pos.z;
+    if (joinBend(car)) return true;
     let r = CBZ.roadSegmentAt ? CBZ.roadSegmentAt(x, z, 3.0) : null;
     if (r && CBZ.roadOpen && !CBZ.roadOpen(r)) r = null;
     if (!r && CBZ.roadsNear) {
@@ -10307,16 +10308,18 @@
       if (!r || !(r.len > 14)) continue;
       if (CBZ.roadOpen && !CBZ.roadOpen(r)) continue;
       const v = !!r.vertical;
-      const half = r.len * 0.5 - 5;
-      if (half <= 2) continue;
-      const baseAlong = Math.max(-half, Math.min(half, v ? (z - r.z) : (x - r.x)));
+      if (!(r.len * 0.5 - 5 > 2)) continue;
+      // (only where the deck lies: past the start of a bend the record runs on over grass)
+      const mid = v ? r.z : r.x, lo = Math.max(-r.len * 0.5, r.deckLo != null ? r.deckLo - mid : -1e9) + 5, hi = Math.min(r.len * 0.5, r.deckHi != null ? r.deckHi - mid : 1e9) - 5;
+      if (hi < lo) continue;
+      const baseAlong = Math.max(lo, Math.min(hi, v ? (z - r.z) : (x - r.x)));
       const dir = (v ? fz : fx) >= 0 ? 1 : -1;
       const lane = laneOffset(r, dir, 0);
       // Sample nearby stations along the road (dense enough to align with park gates & driveways)
       const offs = [0, -8, 8, -16, 16, -24, 24, -36, 36, -48, 48];
       for (let k = 0; k < offs.length; k++) {
         const al = baseAlong + offs[k];
-        if (al < -half || al > half) continue;
+        if (al < lo || al > hi) continue;
         const px = v ? r.x + lane : r.x + al;
         const pz = v ? r.z + al : r.z + lane;
         if (vehicleBlockedAt(px, pz, bodyR * 0.85, car)) continue;
@@ -10338,6 +10341,8 @@
     const vd = vehicleDims(car);
     const bodyR = Math.max(1.25, (+vd.width || 2.0) * 0.62);
     const avoidSeg = function (si, sg) {
+      // (the streets of a drawn town are closed to strange traffic, their records lie beside the bend; the line they are driven on does not)
+      if (sg && sg.line && sg.line.kind === "street") return false;
       return !!(CBZ.roadOpen && sg && sg.r && !CBZ.roadOpen(sg.r));
     };
 
@@ -10706,7 +10711,9 @@
     const bk = bodyKind(car);
     const roadTop = rd.topV || Math.max(12, car.baseV || 14);
     const offTop = rd.offRoadTopV || 8.5;
-    const maxSpd = onRoad ? roadTop : offTop;
+    // on the curve of a highway or in a town's street: a road, though no open record lies under it (city/roadrules.js roadLines)
+    const onLine = !onRoad && rd.route && rd.route.kind === "road" && CBZ.roadLineAt ? CBZ.roadLineAt(car.pos.x, car.pos.z, 1) : null;
+    const maxSpd = onRoad ? roadTop : onLine ? (onLine.kind === "street" && !rd.capTop ? Math.min(roadTop, 13) : roadTop) : offTop;
 
     // ---- Choose lookahead aim point & target speed ----
     let aimX = rd.goalX, aimZ = rd.goalZ;
@@ -10750,7 +10757,7 @@
       const P = rd.route.P;
       const sNew = RG.projectS(P, car.pos.x, car.pos.z, Math.max(0, (rd.s || 0) - 6), Math.min(P.len, (rd.s || 0) + 26));
       rd.s = Math.max(rd.s || 0, sNew);
-      if (rd.laid || rd.heed) { RG.pathAt(P, rd.s, _ab); rd._off = Math.hypot(_ab.x - car.pos.x, _ab.z - car.pos.z) - Math.abs(rd.passLat || 0); }
+      if (rd.laid || rd.heed || onLine) { RG.pathAt(P, rd.s, _ab); rd._off = Math.hypot(_ab.x - car.pos.x, _ab.z - car.pos.z) - Math.abs(rd.passLat || 0); }
       const rem = P.len - rd.s;
       // (in peace he looks less far down his line and takes a bend as the traffic does: at ten metres he cut every
       // left turn over the oncoming lane, and every right one over the car parked at the corner)
@@ -10858,7 +10865,7 @@
     const rawH = Math.atan2(aimX - car.pos.x, aimZ - car.pos.z);
     const dh = wrapRad(rawH - (car.heading || 0));
     // (a street no strange traffic goes down, `noTraffic`, is not open: he who was sent along it is on his road all the same)
-    const onRoadTrack = !!((onRoad || (rd.laid && rd._off < 3.4)) && !directPursuit && rd.route && rd.route.kind === "road");
+    const onRoadTrack = !!((onRoad || ((rd.laid || onLine) && rd._off < 3.4)) && !directPursuit && rd.route && rd.route.kind === "road");
     const drawn = onRoadTrack && !onRoad;          // (a line drawn by hand may cut a corner close by a house: he goes round that)
     const probeLen = Math.max(5.5, Math.min(12.5, 5.5 + Math.abs(car.v || 0) * 0.6));
     const feel = feelObstacles(car, probeLen, targetCar, (rd.revT || 0) > 0 || !!rd._about, onRoadTrack && !rd._about && !drawn, dh);
@@ -12163,13 +12170,18 @@
 
       // ---- mid-turn: arc smoothly through the intersection (no snap) ----
       if (c.turning) {
-        let tv = Math.min(c.baseV, c.turning.vMax ? c.turning.vMax * Math.sqrt(c._mul || 1) : cornerV(c));   // ease off to corner (a slip ramp carries its own)
+        const TP = c.turning;
+        let tv = Math.min(c.baseV, TP.vMax ? TP.vMax * Math.sqrt(c._mul || 1) : cornerV(c));   // ease off to corner (a slip ramp carries its own)
+        if (TP.vs) { const v1 = TP.vs[TP.seg + 1]; tv = Math.min(tv, Math.sqrt((v1 * v1 + 3 * Math.max(0, TP.cum[TP.seg + 1] - TP.t * TP.len)) * (c._mul || 1))); }
         // yield mid-arc: don't sweep the turn into a car crossing the box
         const blk = carAhead(c);
-        if (blk && blk.gap < 5) tv = Math.min(tv, Math.max(0.8, blk.v * 0.5));
+        // (a long curve is a road: he follows the one before him, and stops behind him)
+        const queue = blk && TP.poly && blk.car && Math.cos((blk.car.heading || 0) - c.heading) > 0.5;
+        if (queue) tv = Math.min(tv, blk.v + Math.sqrt(6 * Math.max(0, blk.gap - 2)));
+        else if (blk && blk.gap < 5) tv = Math.min(tv, Math.max(0.8, blk.v * 0.5));
         const inWay = CBZ.road ? CBZ.road.way(c) : null; if (inWay) tv = Math.min(tv, inWay.cap);
         c.v += Math.max(-(2 + 8 * (c._mul || 1)) * dt, Math.min(6 * dt, tv - c.v));
-        c.v = Math.max(inWay ? 0 : 0.8, c.v);
+        c.v = Math.max(inWay || queue ? 0 : 0.8, c.v);
         const T0 = c.turning; if (CBZ.road) { CBZ.road.skirt(c, dt); if (T0.offX != null) { c.pos.x -= T0.offX; c.pos.z -= T0.offZ; } }
         advanceTurn(c, dt);
         if (T0.off) { const os = Math.sin(c.heading), ok = Math.cos(c.heading); T0.offX = ok * T0.off; T0.offZ = -os * T0.off; c.pos.x += T0.offX; c.pos.z += T0.offZ; }
@@ -12239,7 +12251,7 @@
       const useIdm = IDM_ON();
       let idmA = 1e9;                    // most restrictive hazard so far
       // a tight bend of the road ahead (highwaynet.js says how fast each can be taken): slower before it, not in it
-      if (r.district === "highway" && CBZ.highwayBendFor) { const e = CBZ.highwayBendFor(r, c.dirSign), d = e && e.v < 28 ? (e.along - (r.vertical ? c.pos.z : c.pos.x)) * c.dirSign : -1; if (d > 0 && d < 150) target = Math.min(target, Math.sqrt(e.v * e.v + 4 * d)); }
+      if (r.district === "highway" && CBZ.roadBendFor) { const e = CBZ.roadBendFor(r, c.dirSign), d = e && e.v < 28 ? (e.along - (r.vertical ? c.pos.z : c.pos.x)) * c.dirSign : -1; if (d > 0 && d < 300) target = Math.min(target, Math.sqrt(e.v * e.v + 4 * d)); }
       let idmDesired = target;           // v0 for the free-road term (a panicked driver floors it)
 
       // red-light stop (calm drivers; the reckless gamble on it). HIGHWAY +
@@ -12641,16 +12653,17 @@
       // approaching the end of the road: commit to turning off at the next
       // intersection; if there is none left, U-TURN at the dead end (swing into
       // the opposite lane and head back) — never teleport-wrap across the map.
-      const lim = r.len / 2 - 2;
+      // (round while there is asphalt under his whole swing, not at the last metre: city/roadrules.js roadEndRoom)
       const along = moveAxisZ ? (c.pos.z - r.z) * c.dirSign : (c.pos.x - r.x) * c.dirSign;
+      const lim = r.len / 2 - (r.len / 2 - along < 50 && CBZ.roadEndRoom ? CBZ.roadEndRoom(r, c.dirSign) : 2);
       // ...unless the street simply CARRIES ON: a record laid end to end with
       // this one on the same line (the metro splits every arterial where it
       // bridges a freeway). Then there is nothing to turn off for — the car
       // drives across the seam onto the next record, same lane index.
       const cont = (lim - along < 26 && CBZ.roadContinuation) ? CBZ.roadContinuation(r, c.dirSign) : null;
       // (nor where it bends: the curve begins two metres on, and is taken above)
-      const bends = !cont && r.district === "highway" && CBZ.highwayBendFor ? CBZ.highwayBendFor(r, c.dirSign) : null;
-      const curve = !!bends && (bends.along - (moveAxisZ ? c.pos.z : c.pos.x)) * c.dirSign > -30;
+      const bends = !cont && lim - along < 26 && r.district === "highway" && CBZ.roadBendFor ? CBZ.roadBendFor(r, c.dirSign) : null;
+      const curve = !!bends && (bends.along - (moveAxisZ ? c.pos.z : c.pos.x)) * c.dirSign > (bends.own ? -12 : -30);
       if (lim - along < 26 && !cont && !curve) c._mustTurn = true;
       if (curve && along > lim) c._mustTurn = false;
       else if (along > lim && cont) {
@@ -12896,12 +12909,27 @@
     c.turnCD = 3 + rng() * 3;
   }
 
+  /* BRAKED OR KNOCKED ALONG BY SOMETHING ELSE in the middle of a long curve
+     (he rolled to a stop, a bumper shoved him): he goes on from where he now
+     is. He was put back to where the curve had last had him, twelve metres. */
+  function findOnTurn(c, T) {
+    const P = T.poly, C = T.cum, d0 = T.t * T.len; let bd = 1e9, bs = d0, bo = 0, bk = T.seg;
+    for (let k = 0; k + 1 < P.length; k++) {
+      if (C[k + 1] < d0 - 15 || C[k] > d0 + 60) continue;
+      const a = P[k], L = Math.max(1e-6, C[k + 1] - C[k]), tx = (P[k + 1].x - a.x) / L, tz = (P[k + 1].z - a.z) / L, dx = c.pos.x - a.x, dz = c.pos.z - a.z;
+      const s = Math.max(0, Math.min(L, dx * tx + dz * tz)), d = Math.hypot(dx - tx * s, dz - tz * s);
+      if (d < bd) { bd = d; bs = C[k] + s; bk = k; bo = dx * tz - dz * tx; }
+    }
+    if (bd > 8) return;
+    T.t = bs / T.len; T.seg = bk; T.off = (T.off || 0) + bo;                 // (and eases back onto his line: roadsense.js skirt)
+  }
   // advance the in-progress turn arc by this frame's distance
   function advanceTurn(c, dt) {
     const T = c.turning;
     // (even along the curve: by its share of the two legs he went at one and a half times his speed on the
     // long one and at half of it on the short, and lost what he had gone past its end)
     let over = 0;
+    if (T.poly && T.lx != null && Math.abs(c.pos.x - T.lx) + Math.abs(c.pos.z - T.lz) > 0.3) findOnTurn(c, T);
     if (T.poly) { T.t += (c.v * dt) / Math.max(0.5, T.len); over = (T.t - 1) * T.len; }
     else for (let k = 0; k < 2; k++) {
       const u = 1 - T.t, bx = 2 * u * (T.P1.x - T.P0.x) + 2 * T.t * (T.P2.x - T.P1.x), bz = 2 * u * (T.P1.z - T.P0.z) + 2 * T.t * (T.P2.z - T.P1.z), L = Math.max(0.5, Math.hypot(bx, bz));
@@ -12920,7 +12948,7 @@
       while (T.seg < P.length - 2 && C[T.seg + 1] < d) T.seg++;
       const a = P[T.seg], b = P[T.seg + 1], L = Math.max(1e-6, C[T.seg + 1] - C[T.seg]);
       const u = Math.min(1, Math.max(0, (d - C[T.seg]) / L));
-      c.pos.x = a.x + (b.x - a.x) * u; c.pos.z = a.z + (b.z - a.z) * u;
+      c.pos.x = T.lx = a.x + (b.x - a.x) * u; c.pos.z = T.lz = a.z + (b.z - a.z) * u;
       // nose eases toward the segment heading (2 m stations on a 30 m radius
       // are 3.8 degrees apart: a raw per-segment heading would tick)
       const want = Math.atan2(b.x - a.x, b.z - a.z);
@@ -13003,34 +13031,66 @@
      offset by its lane, onto the next leg (same lane index). Always taken:
      there is no other road to stay on. */
   function takeBend(c, r, moveAxisZ) {
-    const e = CBZ.highwayBendFor ? CBZ.highwayBendFor(r, c.dirSign) : null;
+    const e = CBZ.roadBendFor ? CBZ.roadBendFor(r, c.dirSign) : null;
     if (!e) return false;
     const carAlong = moveAxisZ ? c.pos.z : c.pos.x;
     const d = (e.along - carAlong) * c.dirSign;
-    if (d > 0 || d < -60) return false;
-    const P = e.pts, n = P.length;
+    if (d > 0 || d < (e.own ? -25 : -60)) return false;
     // the car's lateral offset, measured on the left normal of its travel
     const tx0 = moveAxisZ ? 0 : c.dirSign, tz0 = moveAxisZ ? c.dirSign : 0;
     const latX = moveAxisZ ? c.pos.x - r.x : 0, latZ = moveAxisZ ? 0 : c.pos.z - r.z;
-    const off = latX * -tz0 + latZ * tx0;
-    const poly = [{ x: c.pos.x, z: c.pos.z }];
-    for (let k = 1; k < n - 1; k++) {
+    bendTurn(c, e, latX * -tz0 + latZ * tx0, 0);
+    return true;
+  }
+  // from the car, past the point k0 of the curve, `off` to the right of its middle (from `at`, where he is, over
+  // forty metres), onto the road it leads to
+  function bendTurn(c, e, off, k0, at) {
+    const P = e.pts, n = P.length, poly = [{ x: c.pos.x, z: c.pos.z }], vs = e.vs ? [e.vs[k0]] : null;
+    // from the highway's lane to the street's and back, on an S along the highway
+    const ease = function (a, b, v) { const w = !!e.exit.vertical; for (let i = 1; i < 8; i++) { const u = i / 8, s = u * u * (3 - 2 * u); poly.push({ x: a.x + (b.x - a.x) * (w ? s : u), z: a.z + (b.z - a.z) * (w ? u : s) }); vs.push(v); } };
+    if (e.own) { off = 0; ease(poly[0], P[k0 + 1], e.vs[k0]); }
+    for (let k = k0 + 1; k < n - 1; k++) {
       const a = P[k - 1], b = P[k + 1], L = Math.hypot(b.x - a.x, b.z - a.z) || 1;
-      const tx = (b.x - a.x) / L, tz = (b.z - a.z) / L;
-      poly.push({ x: P[k].x - tz * off, z: P[k].z + tx * off });
+      const tx = (b.x - a.x) / L, tz = (b.z - a.z) / L, u = at == null ? 1 : Math.min(1, Math.hypot(P[k].x - c.pos.x, P[k].z - c.pos.z) / 40), o = u < 1 ? at + (off - at) * u * u * (3 - 2 * u) : off;
+      poly.push({ x: P[k].x - tz * o, z: P[k].z + tx * o }); if (vs) vs.push(e.vs[k]);
     }
     const X = e.exit, vert = !!X.vertical, idx = c.laneIdx != null ? c.laneIdx : 0;
     const lane = laneOffset(X, e.exitDir, idx);
     const outAlong = e.exitAlong + e.exitDir * 4;
     const endP = vert ? { x: X.x + lane, z: outAlong } : { x: outAlong, z: X.z + lane };
-    poly.push(endP);
+    if (e.own) ease(poly[poly.length - 1], endP, e.vs[n - 1]);
+    poly.push(endP); if (vs) vs.push(e.vs[n - 1]);
     const cum = [0];
     for (let k = 1; k < poly.length; k++) cum.push(cum[k - 1] + Math.hypot(poly[k].x - poly[k - 1].x, poly[k].z - poly[k - 1].z));
     c.turning = { poly: poly, cum: cum, seg: 0, len: cum[cum.length - 1], t: 0, P2: endP,
       road: X, vertical: vert, dirSign: e.exitDir, lane: lane, laneIdx: idx,
       endH: vert ? (e.exitDir > 0 ? 0 : Math.PI) : (e.exitDir > 0 ? Math.PI / 2 : -Math.PI / 2),
-      vMax: e.v || 31 };                                  // a 750 m sweep is taken at cruise, a corner of forty metres at 25 mph
+      vMax: e.vs ? 0 : e.v || 31, vs: vs };                // a 750 m sweep is taken at cruise, a corner of forty metres at 25 mph
     c._mustTurn = false;
+  }
+  /* SOMEBODY LET GO OF A CAR IN THE MIDDLE OF A BEND (a chase that ended, a
+     route driven to its end): no lane record lies under him there, and he was
+     sent across the grass to the nearest one. He drives on round the curve. */
+  function joinBend(c) {
+    const l = CBZ.roadLineAt && CBZ.roadBendFor ? CBZ.roadLineAt(c.pos.x, c.pos.z, 0) : null; if (!l || l.kind !== "highway") return false;
+    const h = c.heading || 0, fx = Math.sin(h), fz = Math.cos(h); let best = null, bd = l.half, bk = 0, bo = 0;
+    for (const r of l.open) {
+      if (r.noTraffic) continue;
+      for (let dir = -1; dir < 2; dir += 2) {
+        const e = CBZ.roadBendFor(r, dir); if (!e || e.own) continue;
+        for (let k = 0; k + 1 < e.pts.length; k++) {
+          const a = e.pts[k], b = e.pts[k + 1], L = Math.hypot(b.x - a.x, b.z - a.z); if (!(L > 0.01)) continue;
+          const tx = (b.x - a.x) / L, tz = (b.z - a.z) / L, u = (c.pos.x - a.x) * tx + (c.pos.z - a.z) * tz, o = (c.pos.z - a.z) * tx - (c.pos.x - a.x) * tz;
+          if (u < -2 || u > L + 2 || Math.abs(o) >= bd || tx * fx + tz * fz < 0.3) continue;
+          bd = Math.abs(o); best = e; bk = k; bo = o;
+        }
+      }
+    }
+    if (!best || bk + 2 >= best.pts.length) return false;
+    // the lane he is nearest to, on the right-hand side of the way he goes
+    const X = best.exit, per = lanesPerDir(X); let li = 0; for (let i = 1; i < per; i++) if (Math.abs(Math.abs(laneOffset(X, best.exitDir, i)) - bo) < Math.abs(Math.abs(laneOffset(X, best.exitDir, li)) - bo)) li = i;
+    c.laneIdx = li; c.road = X; c.vertical = !!X.vertical; c.dirSign = best.exitDir; c.lane = laneOffset(X, best.exitDir, li); c._intActive = false;
+    bendTurn(c, best, Math.abs(c.lane), bk, bo);
     return true;
   }
   function trySlip(c, r, moveAxisZ) {
