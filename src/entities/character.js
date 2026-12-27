@@ -2959,15 +2959,16 @@
       hairLock(Y, pts, O);
     }
   }
-  // tufts that stand on a head of coils and curls, seen where its outline is: n of them over a comb, h how high
+  // tufts that stand on a head of coils and curls, seen where its outline is: n of them over a comb, h how high; toward its rim as low as it is
+  const rimOf = (C, line) => (d) => C.up((hairY(d) - line(Math.abs(Math.atan2(d[0], d[2])))) * HM[1] - 0.006);
   function hairTufts(Y, C, dice, n, o) {
     for (let i = 0; i < n; i++) {
       const y = 1 - (i + 0.5) / n * 1.5, q = Math.sqrt(Math.max(0, 1 - y * y)), a = i * 2.39996 + dice(-0.2, 0.2), d = [Math.sin(a) * q, y, Math.cos(a) * q], e = o.edge(d);
-      if (e > 0.02) hairTuft(Y, dice, hairOver(d, (C.T(d, Math.atan2(d[0], d[2])) * o.at + (o.lump ? o.lump(d) : 0)) * e), hairOut(d), o, i);
+      if (e > 0.02) hairTuft(Y, dice, hairOver(d, (C.T(d, Math.atan2(d[0], d[2])) * o.at + (o.lump ? o.lump(d) : 0)) * e), hairOut(d), o, i, 0.35 + 0.65 * e);
     }
   }
-  function hairTuft(Y, dice, p0, out, o, i) {
-    const p1 = v3add(p0, out, o.h * dice(0.7, 1.25)), f = dice(0, 3.14), s0 = v3unit(v3x(out, [Math.cos(f), 0.2, Math.sin(f)])), base = Y.P.length / 3, w = o.w * dice(0.8, 1.2) / 2, u = dice(0, 1), v = dice(0, 1), k = o.scale || 1;
+  function hairTuft(Y, dice, p0, out, o, i, e) {
+    const p1 = v3add(p0, out, o.h * (e || 1) * dice(0.7, 1.25)), f = dice(0, 3.14), s0 = v3unit(v3x(out, [Math.cos(f), 0.2, Math.sin(f)])), base = Y.P.length / 3, w = o.w * dice(0.8, 1.2) / 2, u = dice(0, 1), v = dice(0, 1), k = o.scale || 1;
     for (const [p, t, g] of [[p0, o.thin, 0], [p1, 0.93, 1]]) for (const x of [-1, 1]) Y.put(v3add(p, s0, x * w * (g ? 1.15 : 0.9)), v3unit(v3add(out, s0, x * 0.4)), u + x * w / 0.30 * k, v + g * o.h / 0.30 * k, g ? 0 : 0.3, t, out, o.kind || COIL);
     Y.quad(base, base + 1, base + 2, base + 3); if (i & 1) Y.quadM(base, base + 1, base + 2, base + 3);
   }
@@ -3132,15 +3133,15 @@
     balding: (Y, far) => horseshoeCut(Y, far),
     // round, picked out: coils in every direction, light in its edge
     afro: function (Y, far) {
-      const dice = hairDice(31), tex = curlLump(170, 0.165, 0.0050), oy = HAIR_CY - 0.385, oz = 0.060, rx = 0.395, ry = 0.340, rz = 0.385;
+      const dice = hairDice(31), tex = curlLump(170, 0.165, 0.0050), oy = HAIR_CY - 0.405, oz = 0.030, rx = 0.405, ry = 0.345, rz = 0.400;
       const T = (d) => { const a = (d[0] / rx) ** 2 + (d[1] / ry) ** 2 + (d[2] / rz) ** 2, b = 2 * (oy * d[1] / (ry * ry) + oz * d[2] / (rz * rz)), c = (oy / ry) ** 2 + (oz / rz) ** 2 - 1; return Math.max(0.009, ((-b + Math.sqrt(Math.max(0, b * b - 4 * a * c))) / (2 * a) - skinR(d)) * 0.335); };
-      const C = cutComb(far, 36, { root: poleAt([0, 0.60, -0.04]), line: "f", rise: 0.045, T });
+      const C = cutComb(far, 36, { root: poleAt([0, 0.60, -0.04]), line: "f", rise: 0.036, T });
       if (far) return hairCap(Y, C, { far, lie: 1, deep: 0.20, kind: COIL });
       const round = (d) => tex(d);
       hairCap(Y, C, { lie: 0.86, deep: 0.45, kind: COIL, feather: () => 0.010, lump: round });
       hairCap(Y, C, { lie: 0.93, deep: 0.12, kind: COIL, feather: () => 0.016, thin: () => 0.38, lump: round });
       hairCap(Y, C, { lie: 1.0, deep: 0, kind: COIL, feather: () => 0.022, thin: () => 0.66, lump: round, mid: null });
-      hairTufts(Y, C, dice, 330, { edge: (d) => C.up(0.1) * sm01((hairY(d) - hairKeys(HAIRLINES.f, Math.abs(Math.atan2(d[0], d[2]))) - 0.02) / 0.05), at: 0.97, lump: round, h: 0.011, w: 0.026, thin: 0.45 });
+      hairTufts(Y, C, dice, 520, { edge: rimOf(C, (aa) => hairEdge("f", aa)), at: 0.97, lump: round, h: 0.010, w: 0.019, thin: 0.42, scale: 1.5 });
     },
     // loose curls, a finger wide each
     curly: function (Y, far) {
@@ -3149,7 +3150,12 @@
       hairCap(Y, C, { lie: 0.72, deep: 0.62, kind: COIL, scale: 0.46, feather: () => 0.010, lump: tex });
       hairCap(Y, C, { lie: 0.86, deep: 0.25, kind: COIL, scale: 0.40, feather: () => 0.016, thin: () => 0.42, lump: tex });
       hairCap(Y, C, { lie: 1.0, deep: 0, kind: COIL, scale: 0.44, feather: () => 0.022, thin: () => 0.68, lump: tex, mid: null });
-      hairTufts(Y, C, dice, 300, { edge: (d) => C.up(0.1) * sm01((hairY(d) - hairEdge("f", Math.abs(Math.atan2(d[0], d[2]))) - 0.004) / 0.05), at: 0.95, lump: tex, h: 0.013, w: 0.026, thin: 0.42, scale: 0.44 });
+      hairTufts(Y, C, dice, 300, { edge: rimOf(C, (aa) => hairEdge("f", aa)), at: 0.95, lump: tex, h: 0.013, w: 0.026, thin: 0.42, scale: 0.44 });
+      // (a few fall over the line of it, onto the forehead)
+      for (let i = 0; i < 18; i++) {
+        const a = lerpN(-1.05, 1.05, (i + dice(0, 1)) / 18), l = hairEdge("f", Math.abs(a)), y0 = l + dice(0.030, 0.060), y1 = l - dice(-0.010, 0.026), w = dice(-0.10, 0.10);
+        curl(Y, (s) => { const d = hairlineDir(a + w * s, lerpN(y0, y1, s)); return [hairOver(d, lerpN(0.018, 0.004, sm01(s))), hairOut(d)]; }, { out: 0, r: dice(0.0030, 0.0050), turns: dice(1.0, 1.9), w: dice(0.005, 0.008), ph: dice(0, 6.28), u: dice(0, 1), deep: 0.30, thinTip: 0.70 });
+      }
     },
     // rows plaited tight to the skin from the brow to the nape, bare skin between
     cornrows: function (Y, far) {
