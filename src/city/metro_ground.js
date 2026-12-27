@@ -81,6 +81,14 @@
   const RINGS = [0, GUT, 0.9];
 
   // surface kinds (the `gk` attribute the ground shader reads)
+  // the grounds of the houses that stand in a field (city/buildings.js sets them out there), cut to it
+  function estates(f) {
+    const L = CBZ.city && CBZ.city.arena && CBZ.city.arena.lots, out = [], M = 13; if (!L) return out;
+    for (const l of L) if (l.outskirtsId && l.kind === "home" && l.cx > f.x0 && l.cx < f.x1 && l.cz > f.z0 && l.cz < f.z1) {
+      const w = (l.w || 30) / 2 + M, d = (l.d || 30) / 2 + M; out.push({ x0: Math.max(f.x0, l.cx - w), x1: Math.min(f.x1, l.cx + w), z0: Math.max(f.z0, l.cz - d), z1: Math.min(f.z1, l.cz + d) });
+    }
+    return out;
+  }
   const GK = { lawn: 0, paving: 1, dirt: 2, crop: 3, ballast: 4, concrete: 5, metal: 6, lens: 7, soundwall: 8, rubber: 9 };
   // floor kinds (kindAt)
   const FK = { none: 0, road: 1, walk: 2, lot: 3, lawn: 4, padRoad: 5, elev: 6, rail: 7, field: 8, excl: 9 };
@@ -2668,6 +2676,10 @@
       const c = COL.crops[(f.crop | 0) % 4];
       GR.N(0, 1, 0).K(GK.crop, f.dir === "z" ? 0 : 1).C(c);
       GR.q(GR.v(f.x0, Y.field, f.z0), GR.v(f.x1, Y.field, f.z0), GR.v(f.x1, Y.field, f.z1), GR.v(f.x0, Y.field, f.z1));
+      for (const r of estates(f)) {                     // a house out here has its own mown grounds, not corn to its doorstep
+        G1.N(0, 1, 0).K(GK.lawn, 255).C(COL.lawnPark); const yl = Y.field + 0.022;
+        G1.q(G1.v(r.x0, yl, r.z0), G1.v(r.x1, yl, r.z0), G1.v(r.x1, yl, r.z1), G1.v(r.x0, yl, r.z1));
+      }
     }
     function ballfield(f) {
       // lawn over the whole rect, the skinned infield, mound, foul lines
@@ -3354,6 +3366,7 @@
     for (const b of P.fields || []) ops.push(function () {
       const c = b.ballfield ? FM.park : FM.crops[(b.crop | 0) % FM.crops.length];
       rect(b.x0, b.z0, b.x1, b.z1, 128, function (x, z) { return vary(c, 0.95 + 0.1 * hsh(Math.floor(x / 30), Math.floor(z / 30), 915)); });
+      if (!b.ballfield) for (const r of estates(b)) rect(r.x0, r.z0, r.x1, r.z1, 128, flat(FM.park, 917));
     });
     // lots that do not fill a block (yards in industrial blocks are the
     // block's own asphalt already)
