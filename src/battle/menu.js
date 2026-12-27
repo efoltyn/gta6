@@ -6,7 +6,7 @@
    CBZ.npcwar.onBoot(), in file order, once the armoury is in. */
 
 /* set in onBoot below (they need THREE / the raised world) */
-let mapsEl, gFeat, gMain, gDet, gMore, moreIds, muEl, callBtns, streak;
+let mapsEl, gFeat, gMain, gDet, gMore, moreIds, muEl;
 
 CBZ.npcwar.onBoot(function () {
   /* ============================================================ MENU
@@ -68,15 +68,18 @@ CBZ.npcwar.onBoot(function () {
 // fires as by that rifle ("L85A3" on the carbine row for the UK)
 function fillGuns(sel, cur, nation) {
   let h = "";
-  const R = nation && CBZ.countries ? CBZ.countries.rifle(nation) : null;
-  GUN_ORDER.forEach(function (id) {
+  const R = nation && CBZ.countries ? CBZ.countries.rifle(nation) : null, old = nation && CBZ.countries && CBZ.countries.ancient(nation);
+  if (!old && cur === "gladius") cur = R ? R.gun : "ak47";
+  // (an ancient army: what it carried, or nothing)
+  if (old) h += "<option value=\"" + old.sword + "\"" + (cur !== "fists" ? " selected" : "") + ">GLADIUS AND PILA</option>";
+  else GUN_ORDER.forEach(function (id) {
     const w = CBZ.weaponById && CBZ.weaponById(id);
     if (!w) return;
     const label = R && R.gun === id ? R.name : w.label;
     h += "<option value=\"" + id + "\"" + (cur === id ? " selected" : "") + ">" + label + "</option>";
   });
-  h += "<option value=\"mixed\"" + (cur === "mixed" ? " selected" : "") + ">MIXED RIFLES</option>";
-  h += "<option value=\"everything\"" + (cur === "everything" ? " selected" : "") + ">EVERYTHING</option>";
+  if (!old) h += "<option value=\"mixed\"" + (cur === "mixed" ? " selected" : "") + ">MIXED RIFLES</option>";
+  if (!old) h += "<option value=\"everything\"" + (cur === "everything" ? " selected" : "") + ">EVERYTHING</option>";
   h += "<option value=\"fists\"" + (cur === "fists" ? " selected" : "") + ">FISTS (UNARMED)</option>";
   sel.innerHTML = h;
 }
@@ -436,10 +439,6 @@ function sumUp() {
   });
 }
 CBZ.npcwar.onBoot(function () {
-  // the record of calls made on the end card (scoring.js) is kept; the war room no longer asks for one
-  streak = (function () {
-    try { return JSON.parse(localStorage.getItem("cbz-npcwar-streak") || "null"); } catch (e) { return null; }
-  })();
   sumUp();
 });
 
@@ -453,7 +452,7 @@ function readMenu() {
       map: SET.map, redN: SET.redN, blueN: SET.blueN,
       redU: SET.redU, blueU: SET.blueU,
       redW: SET.redW, blueW: SET.blueW, redT: SET.redT, blueT: SET.blueT,
-      redS: SET.redS, blueS: SET.blueS, call: SET.call,
+      redS: SET.redS, blueS: SET.blueS, light: SET.light,
       nationA: SET.nationA, nationB: SET.nationB, bo: SET.bo,
     }));
   } catch (e) {}
@@ -477,7 +476,7 @@ function packsFor() {
   // milModels.bomber (the B-52H unit) returns a {group, footprint} record,
   // and airbase.js is the layer that hands back a seated THREE.Group — the
   // exact reason studio.model asks it first.
-  if (SET.redS !== "none" || SET.blueS !== "none") p.push("military", "airbase", "air", "ordnance");
+  if (/bomber|nuke/.test(SET.redS + SET.blueS)) p.push("military", "airbase", "air", "ordnance");
   if (SET.redS === "nuke" || SET.blueS === "nuke") p.push("nukefx");
   /* EVERY WAR BLEEDS. The blood (systems/gore.js) used to load for animals only
      and a rifle war's dead lay on clean ground; now a man who is shot stains it
@@ -511,19 +510,28 @@ CBZ.npcwar.onBoot(function () {
       CBZ.studio.prefetch(packsFor());
     });
   });
+  // the hour and the weather it is fought in (src/battle/conditions.js)
+  LIGHTS.forEach(function (l) {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = l.label; b.dataset.light = l.id;
+    b.className = l.id === SET.light ? "on" : "";
+    b.addEventListener("click", function () {
+      SET.light = l.id;
+      el("hours").querySelectorAll("button").forEach(function (x) { x.classList.toggle("on", x === b); });
+      if (l.id === "storm") CBZ.studio.prefetch(["weather"]);
+    });
+    el("hours").appendChild(b);
+  });
   el("start").addEventListener("click", function () {
     readMenu();
-    const need = packsFor();
+    const need = packsFor(), go = function () { withUnits(function () { LOADS.step("ground"); LOADS.painted(function () { begin(false); }); }); };
+    LOADS.load("npcwar", { slot: "npcwar.start", steps: [["files", 900], ["ground", 2500], ["frames", 4500]] }).step("files");
     if (need.length) {
       filesIn = 0;
       const groundPlan = CBZ.studio.plan(need);
       TOTAL_FILES = Math.max(1, groundPlan.files.length);
-      el("boottrack").classList.remove("done");
-      bar("BUILDING THE GROUND");
-      CBZ.studio.need(need).then(function () { withUnits(function () { begin(false); }); });
-    } else withUnits(function () { begin(false); });
+      CBZ.studio.need(need).then(go, LOADS.fail);
+    } else go();
   });
   el("boottrack").classList.add("done");
   el("menu").classList.add("ready");
-  bootst("READY");
 });

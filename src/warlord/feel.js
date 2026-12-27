@@ -581,7 +581,6 @@
     if (grainDebt > 3) grainDebt = 3;    // never bank a backlog into a burst
   }
 
-  const _grainPan = [];
   function grain() {
     const c = audioCtx();
     if (!c || !grainBuf || muted) return;
@@ -634,7 +633,7 @@
      fxBudget (battle.js:920) and the "before" side has to be the shipped
      before, cap included — otherwise the naive number is one this game never
      actually produces. */
-  let loadJob = null, loadFired = 0;
+  let loadJob = null;
   F.load = function (o) {
     o = o || {};
     const n = Math.max(0, o.rifles | 0);
@@ -678,7 +677,7 @@
                      : Math.hypot(along, J.stand + back);
       thisFrame++;
       if (d > J.cut) continue;             // battle.js does not request these
-      J.fired++; loadFired++;
+      J.fired++;
       // THE REAL CALL. Not F.shot() — the wrapper, so ?mixer=old is genuinely
       // the shipped path and not a second opinion about it.
       _lo.dist = d;
@@ -1359,7 +1358,6 @@
       moraleMine: MOR.mine, moraleThem: MOR.them, waver: MOR.waver, routing: MOR.routing,
       shake: shakeSpent,
       load: loadJob ? loadJob.n : 0, loadRate: loadJob ? loadJob.rate : 0,
-      loadFired: loadFired,
       music: MUSIC_ON ? MUS.state : "off",
       reuse: {
         audio: !!(CBZ.__feelRawSfx || CBZ.sfx), hush: !!CBZ.audioHush,
@@ -1373,7 +1371,7 @@
 
   F.reset = function () {
     M.reqAll = M.reqNear = M.reqFar = M.voices = M.grains = M.folded = M.nodes = 0;
-    M.peakVoiceHz = M.peakReqHz = 0; loadFired = 0;
+    M.peakVoiceHz = M.peakReqHz = 0;
     rateHz = 0; M.voiceHz = 0; M.grainHz = 0; M.nodeHz = 0;
     return true;
   };
@@ -1381,7 +1379,7 @@
   /* ============================================================ THE FRAME */
   let phaseNow = "boot";
   let inBattle = false;
-  let vAcc = 0, gAcc = 0, nAcc = 0, hzT = 0, lastVoices = 0, lastGrains = 0, lastNodes = 0;
+  let gAcc = 0, nAcc = 0, hzT = 0, lastVoices = 0, lastGrains = 0, lastNodes = 0;
 
   function frame(dt) {
     if (OFF) return;

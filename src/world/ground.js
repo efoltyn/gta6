@@ -61,7 +61,7 @@
   base.position.set((FX0 + FX1) / 2, -0.02, (FZ0 + FZ1) / 2);
   base.receiveShadow = true;
   base.userData.dynamic = true;            // (one mesh, never merged: a jail that stands in another country has its land)
-  CBZ.prisonField = base;
+  CBZ.prisonLand = base;
   scene.add(base);
 
   // yard grass — worn exercise-yard turf (was: a 4 m checker)
@@ -77,6 +77,8 @@
   yard.rotation.x = -Math.PI / 2;
   yard.position.set(0, 0, 22);
   yard.receiveShadow = true;
+  yard.material.userData.prKind = 5;       // turf: worn where men walk (world/prisonlook.js)
+  yard.userData.dynamic = true;            // (one mesh of its own material: nothing to merge it with)
   scene.add(yard);
 
   // ============================================================

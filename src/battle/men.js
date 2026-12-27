@@ -52,6 +52,8 @@ function shade(hex, k) {
 CBZ.npcwar.onBoot(function () {
 });
 function uniformFor(teamId, trId, i) {
+  const LG = CBZ.warLegion, old = LG && LG.of(teamId);
+  if (old) return LG.uniform(old, teamId, trId, i);
   const U = UNIFORM[teamId];
   // three fades of the same cloth: quantised so the material cache stays small
   const k = [0.9, 1, 1.09][(i * 7 + 3) % 3];
@@ -106,7 +108,8 @@ function liftCamo(ch, K) {
   }
 }
 function kitUp(man, teamId, trId, wid, i) {
-  const ch = man.char, K = CBZ.combatKit;
+  const ch = man.char, K = CBZ.combatKit, LG = CBZ.warLegion;
+  if (ch && LG && LG.of(teamId)) { LG.dress(man, teamId, i); return; }      // (src/battle/legion.js: iron and a shield, not this kit)
   if (!ch || !K) return;
   const nation = nationOf(teamId);
   const role = K.roleFor({ tier: trId, wid: wid, i: i, nation: nation });
@@ -121,8 +124,9 @@ function makeMan(teamId, i) {
   const T = TEAMS[teamId];
   const tr = trainingOf(trainAt(teamId, i));
   const wid = pickGun(gunChoiceAt(teamId, i), i);
-  const fists = wid === "fists";
-  const w = fists ? null : (CBZ.weaponById(wid) || CBZ.weaponById("ak47"));
+  // (a sword is fought with by the infantry core; where there is none, in the open sea, he has his hands)
+  const steel = wid === "gladius" && MASS.on, fists = wid === "fists" || wid === "gladius" && !steel, gun = !fists && !steel;
+  const w = gun ? (CBZ.weaponById(wid) || CBZ.weaponById("ak47")) : null;
   const group = STUDIO.cast(tr.role, { uniform: uniformFor(teamId, tr.id, i), variant: i * 2 + (teamId === "red" ? 0 : 1) });
   if (!group) return null;
   const at = HOST.spawnAt(teamId, i);
@@ -136,7 +140,7 @@ function makeMan(teamId, i) {
     target: V(),                            // combat_iq's posture() steers this
     yaw: group.rotation.y, speed: 0,
     hp: bench ? 1e9 : tr.hp, maxHp: bench ? 1e9 : tr.hp,
-    armed: !fists, weapon: fists ? null : GUN_NAME[wid], wid: wid, weaponLook: fists ? null : lookOf(teamId, wid),
+    armed: gun, weapon: gun ? GUN_NAME[wid] : null, wid: fists ? "fists" : wid, weaponLook: gun ? lookOf(teamId, wid) : null, steel: steel,
     /* AND NOBODY THROWS A HOOK WHILE TREADING WATER. A punch delivers a
        fixed impulse THROUGH THE GROUND — that is what bracing is — and a
        swimmer has no ground to push against. Without this a bare-handed
@@ -187,7 +191,7 @@ function makeMan(teamId, i) {
   else if (tr.id === "elite") man.kind = "soldier";
   else if (tr.id === "pro") man.kind = "guard";
   else if (tr.id === "thug") man.aggr = 0.92;
-  if (!fists && CBZ.syncActorWeapon) CBZ.syncActorWeapon(man);
+  if (gun && CBZ.syncActorWeapon) CBZ.syncActorWeapon(man);
   if (HOST.water) { man.swimD = cruiseDepth(man); man.pos.y = HOST.bodyY(man, at.x, at.z); }
   // CREW: a man the roster put in a vehicle's seat rides inside it, off the
   // field, until he gets out (src/battle/vehicles.js)

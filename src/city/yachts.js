@@ -2708,6 +2708,13 @@
      island_airport.js uses for civil aircraft — so it boards and flies on the
      existing air system. This file writes no flight model.
      ========================================================================== */
+  /* (the airframe is a tenth of a second and more to cut, the first of its kind: a piece a frame, and she is on her pad when it is
+     whole. Her pilot is made when somebody takes the controls, playeraircraft.js ensurePilot: nobody sees him before.) */
+  function helideckSoon(g) {
+    const AF = CBZ.airframes, L = CBZ.farStand && CBZ.farStand.later;
+    if (!L || !AF || !AF.templateSteps || CBZ.cardUp || !g.pads || !g.pads.length) { fitHelideck(g); return; }
+    L((function* () { yield* AF.templateSteps("heli-vip"); yield; if (g.car && !g.car.dead && g.car.group && g.car.group.parent) fitHelideck(g); })());
+  }
   function fitHelideck(g) {
     if (C.YACHT_HELIDECK === false || C.YACHT_HELI_PARKED === false) return;
     if (!g || !g.pads || !g.pads.length) return;
@@ -2717,7 +2724,7 @@
     // forward pad is left clear, which is what a forward pad is FOR.
     const pad = g.pads.length > 1 ? g.pads[1] : g.pads[0];
     let grp = null;
-    try { grp = AB.vip({ name: "Yacht Helicopter" }); } catch (e) { grp = null; }
+    try { grp = AB.vip({ name: "Yacht Helicopter", pilot: false }); } catch (e) { grp = null; }
     if (!grp) return;
     grp.position.set(pad.x, pad.y + ((grp.userData && +grp.userData.belly) || 1.2), pad.z);   // on its skids (the measured belly)
     grp.rotation.y = Math.PI;
@@ -2792,7 +2799,7 @@
       if (!a.car || a.car.dead || a.car._garageTried) continue;
       a.car._garageTried = true;
       const gg = fitGarage(a.car);
-      if (gg) fitHelideck(gg);
+      if (gg) helideckSoon(gg);
       break;                                 // 1 yacht garage/helideck per 0.5 s tick — no 45 ms burst
     }
   });

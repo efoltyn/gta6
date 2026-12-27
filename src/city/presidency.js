@@ -2396,7 +2396,8 @@
   /* HE IS ON HIS WAY UP TO THE PRESIDENT, OR STANDS BEFORE HIS DESK (city/president_office.js): then he is not at this table as well, and he does not begin
      with what he would have said at it. The General was sent for, walked in, and asked for a state of emergency over the head of his own visit: the two
      questions put each other out, he said "Think it over, sir" and went. (page, r71 guest) */
-  function visiting(role) { const T = CBZ.presidentMeet; let v = null; try { v = T && T.expected ? T.expected(role) : null; } catch (e) { v = null; } return !!v && v.state !== "due"; }
+  // (or sits at the cabinet's table, city/president_cabinet.js)
+  function visiting(role) { if (CBZ.presCabinet && CBZ.presCabinet.holds(role)) return true; const T = CBZ.presidentMeet; let v = null; try { v = T && T.expected ? T.expected(role) : null; } catch (e) { v = null; } return !!v && v.state !== "due"; }
   function postOfficer(role) {
     const at = officerAt(role);
     const c = cabinet()[role];
@@ -2602,6 +2603,7 @@
   function speakUp() {
     const P = CBZ.player;
     if (CONV || !seat() || !P || !P.pos || !onRoomFloor()) return;
+    if (CBZ.presSitroom && CBZ.presSitroom.on()) return;       // (the watch has the floor)
     if (OFF.spokeAt != null && OFF.clock - OFF.spokeAt < 20) return;
     const UI = CBZ.campaignUI;
     if (UI && UI.replies && UI.replies()) return;            // somebody is already waiting on an answer
@@ -3106,6 +3108,8 @@
   function paintBoardNow() {
     const b = ROOM.board;
     if (!b) return;
+    // (the President game: the wall shows the world that game is played in; city/president_sitroom.js)
+    if (CBZ.presSitroom && CBZ.presSitroom.paint(b)) return;
     const h = seat();
     const rec = h ? h.rec : countryRecAny();
     const T = status();
@@ -5024,6 +5028,8 @@
     lockdown: lockdownRead,
     cabinet: cabinet,
     vacateCabinet: vacateCabinet, fillCabinet: fillCabinet,
+    // his chair here is empty for an hour: he is wanted in the Cabinet Room (true: nobody saw him go)
+    lendOfficer: function (role) { releaseOfficer(role, true); return !OFF.peds[role]; },
     roomDoor: function () { return ROOM.doorPt ? { x: ROOM.doorPt.x, z: ROOM.doorPt.z } : null; },
     // THE SITUATION ROOM, for a scene staged in it (city/coup.js): built on
     // demand; its floor, its rect, its table frame, the door outside

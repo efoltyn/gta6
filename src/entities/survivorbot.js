@@ -119,6 +119,7 @@
     let slot = shelf && shelf.pop();
     if (!slot) {
       const ch = makeCharacter(b._spec);
+      if (b._spec.fit && CBZ.survWear) CBZ.survWear.dress(ch, b._spec.fit);       // his own clothes (entities/survivorwear.js)
       if (ch.bakeLight) ch.bakeLight(true);
       const meshes = [];
       ch.group.traverse(function (o) { if (o.isMesh) { o.castShadow = false; meshes.push(o); } });
@@ -138,9 +139,10 @@
     const slot = b._rigSlot;
     if (!slot) return;
     const ch = slot.ch;
+    if (b.life && CBZ.survLife) CBZ.survLife.clean(b);
     if (ch.group.parent) ch.group.parent.remove(ch.group);
     b._rigSlot = null;
-    if (b.dead || b.hp < 100 || b._phys || ch._treated || ch.fall || b._bf || closet.size > 160) { disposeRigChar(ch); return; }
+    if (b.dead || b.hp < 100 || b._phys || ch._treated || ch._aidOn || ch.fall || b._bf || closet.size > 160) { disposeRigChar(ch); return; }
     setRigShadow(slot, false);
     ch.swimming = false; ch.sitting = false; ch.seatRef = null; ch.airPose = null; ch.hitReact = null;
     ch.lean = 0; ch.sway = 0; ch.headYaw = 0; ch._faceActor = null;
@@ -369,6 +371,16 @@
       reactivity: r(),
       inventory: { medkit: r() < 0.12, lighter: r() < 0.18 },
     };
+    if (!swim && CBZ.survWear) {
+      // real garments, dealt by his own hash (no draw of the match's stream). The flat colours are the same
+      // cloth, for the shoulders and the gore; whoever is dressed as a pensioner is one.
+      const h = hmix(hidOf(b), 23), id = CBZ.survWear.pick(h, fem, SKIN.indexOf(skin)), rec = CBZ.survWear.rec(id);
+      if (rec) {
+        const c = rec.colors;
+        spec.fit = id; spec.torso = spec.arms = b.outfit = c.torso; spec.collar = c.collar; spec.legs = c.legs; spec.shoes = c.shoes;
+        if (CBZ.survWear.old(id)) spec.hair = hmix(hidOf(b), 27) < 0.6 ? 0xb9b1a6 : 0x8d8780;
+      }
+    }
     wearRig(b, root);
     return b;
   }
@@ -557,6 +569,7 @@
       const b = makeBot(p.x, p.z, rr, arena.root);
       CBZ.bots.push(b);
     }
+    if (CBZ.survLife && survOn()) CBZ.survLife.begin(CBZ.bots);               // who came with whom (entities/survivorlife.js)
     crowdReset();
     for (let i = 0; i < CBZ.bots.length; i++) joinBrain(CBZ.bots[i]);
     // one spare body of every build among them practises the walks (gait.js practise)
@@ -635,9 +648,29 @@
     if (b._survBrain && BR) { BR.unregister(b); b._survBrain = false; }
     shelve(b);
   }
+  // one of them, gone from the world for good and not among the dead: he walked
+  // home off the beach (world/coast_people.js), or left with the boat he was in
+  // (world/isles_sea.js, modes/surv_evac.js)
+  CBZ.dropSurvivorBot = function (b) {
+    const i = CBZ.bots.indexOf(b); if (i < 0) return false;
+    dropBot(b); CBZ.bots.splice(i, 1);
+    if (b.group && b.group.parent) b.group.parent.remove(b.group);
+    return true;
+  };
+  // the same person in other clothes (systems/surv_crew.js: turnout gear, ambulance blues)
+  CBZ.redressSurvivorBot = function (b, spec, dress) {
+    const root = b.group && b.group.parent, life = b.life;
+    shelve(b); b.life = life;                          // (his clothes go back in the closet, not him)
+    b._key = null; b._spec = Object.assign({}, b._spec, spec);
+    const slot = wearRig(b, root);
+    if (dress && !slot.dressed) { slot.dressed = true; try { dress(slot.ch); } catch (e) {} }
+    return b;
+  };
+  CBZ.survNearestThreat = nearestThreat;
   CBZ.clearSurvivorBots = function () {
     for (const b of CBZ.bots) dropBot(b);
     CBZ.bots.length = 0;
+    if (CBZ.survLife) CBZ.survLife.reset();
   };
 
   /* HOW FAR OUT YOU HAVE TO SWIM BEFORE YOU ARE SWIMMING. Walked outward along
@@ -1155,17 +1188,8 @@
       const dx = o.pos.x - b.pos.x, dz = o.pos.z - b.pos.z, d2 = dx * dx + dz * dz;
       if (d2 < bd) { bd = d2; lead = o; }
     }
-    if (!lead) return false;
-    const lp = lead.plan;
-    const p = makePlan(b, lp.kind, 0, lp.s);
-    if (!p) return false;
-    if (!lp.s) {                                              // same hill / clearing, own patch of it
-      const g = lp.wps[lp.wps.length - 1];
-      const j = hmix(hidOf(b), 17) * 6.283;
-      p.wps[p.wps.length - 1] = { x: g.x + Math.cos(j) * 2.5, z: g.z + Math.sin(j) * 2.5 };
-    }
-    p.herd = true;
-    b.plan = p;
+    if (!lead || !copyPlan(b, lead, 2.5)) return false;
+    b.plan.herd = true;
     return true;
   }
 
@@ -1246,6 +1270,27 @@
     return followPlan(b, urg);
   }
 
+  /* going where somebody else is going: the same shelter (his own spot in it), or his own patch of the same hill */
+  function copyPlan(b, lead, spread) {
+    const lp = lead.plan;
+    if (!lp || lp.exit || lp.ep !== advEp) return false;
+    dropPlan(b);
+    const p = makePlan(b, lp.kind, 0, lp.s);
+    if (!p) return false;
+    if (!lp.s) {
+      const g = lp.wps[lp.wps.length - 1], j = hmix(hidOf(b), 17) * 6.283;
+      p.wps[p.wps.length - 1] = { x: g.x + Math.cos(j) * (spread || 1.4), z: g.z + Math.sin(j) * (spread || 1.4) };
+    }
+    b.plan = p; b._planned = true; b._seenEp = advEp; b._mode = lead._mode || 0; b._reactT = Math.min(b._reactT || simT, simT);
+    return true;
+  }
+  /* WHAT entities/survivorlife.js THINKS WITH: the match's clock, the hashes, the card, the ground. */
+  CBZ.survBrain = {
+    hmix: hmix, hidOf: hidOf, skillOf: skillOf, simT: () => simT, adv: () => adv, ep: () => advEp,
+    shelters: () => shelters, shelterAt: shelterAt, copyPlan: copyPlan, broken: (b) => !!(BR && b._survBrain && BR.morale.broken(b)),
+    standY: standY, easeFeet: easeFeet, waterDepth: waterDepth, bedAt: bedAt, seaAt: seaAt,
+  };
+
   /* THE BRAIN AS NUMBERS: what the crowd is doing about the current card.
      `shelters` lists [spots, cap, occupants] per building; `under` is how many
      living bodies are standing under a slab right now. */
@@ -1266,6 +1311,9 @@
   // ---- the lean brain: decide target + state ----
   function think(b) {
     if (b.dead) return;
+    // Shark Sim: the people on this beach know what they saw (world/coast_people.js)
+    const coast = !!(CBZ.beachDay && CBZ.beachDay.on);
+    if (coast && CBZ.beachDay.think(b)) return;
     let fx = 0, fz = 0, urgent = 0;
 
     /* A SHARK IN THE WATER WITH YOU OUTRANKS EVERY OTHER REASON TO MOVE, and
@@ -1281,7 +1329,7 @@
        (No brnd() is drawn on this path, exactly like the disaster branch below
        — the wander stream's DRAW COUNT is match state and only the wander
        branch may spend from it.) */
-    if (b.wet) {
+    if (b.wet && !coast) {
       const foe = nearestThreat(b.pos.x, b.pos.z);
       if (foe) { b.panicT = PANIC_HOLD; b.foe = foe; }   // move() bleeds it back down
       if (b.panicT > 0) {
@@ -1306,9 +1354,12 @@
       }
     } else if (b.panicT > 0) { b.panicT = 0; b.foe = null; }
 
+    // HIS PEOPLE, HIS BODY, WHAT HE IS IN THE MIDDLE OF (entities/survivorlife.js)
+    if (CBZ.survLife && survOn() && CBZ.survLife.think(b)) return;
+
     // THE NERVES (see "THE CROWD HAS NERVES"): a body that saw somebody die,
     // or whose nerve the crowd's losses have broken, runs or freezes first
-    if (panicThink(b)) return;
+    if (!coast && panicThink(b)) return;
 
     // the survivor brain goes to the right KIND of place (see above); when it
     // has no plan (a panicker, a tornado, a sinkhole) the gradient below runs
@@ -1474,11 +1525,15 @@
   // ---- locomotion (every frame; only for living, non-busy bots) ----
   function move(b, dt, animate, simD2) {
     const m = MV.motor(b);
+    // sat, knelt, crawling, holding on to a tree, under somebody's arm: not walking
+    const life = b.life && CBZ.survLife ? CBZ.survLife : null;
+    if (life && life.own(b, dt, animate)) { MV.reset(m, b.pos); return; }
     // fleeing reads urgency: a bot brushing a threat jogs (~1.55×), one caught
     // outside the closing zone or under a strike marker SPRINTS (~2.15×). A
     // body with a shark behind it is at the top of that scale by definition.
     const running = b.state === "flee" || b.state === "panic";
-    const spd = running ? b.baseSpeed * (1.55 + 0.6 * (b.urg || 0)) : (b.state === "move" ? b.baseSpeed * 1.25 : b.baseSpeed);
+    // (a job in hand has its own pace: systems/surv_crew.js. A bad leg slows that too)
+    const spd = (b._errand ? b._errand.speed : running ? b.baseSpeed * (1.55 + 0.6 * (b.urg || 0)) : (b.state === "move" ? b.baseSpeed * 1.25 : b.baseSpeed)) * (life ? life.pace(b) : 1);
     if (botTraverse(b, dt, spd)) { MV.reset(m, b.pos); return; }
     const dx = b.target.x - b.pos.x, dz = b.target.z - b.pos.z;
     const dist = Math.hypot(dx, dz);
@@ -1515,7 +1570,7 @@
     // what animChar reads. At depth 0 this is exactly 1.0 and nothing changed.
     // swim.js's own grading: sub = depth/BODY_H, and control is fully aquatic
     // at SWIM_BLEND (0.5) of a body height.
-    const step = depth > 0.02 ? spd * (1 - WADE_SLOW * Math.min(1, depth / (BODY_H * 0.5))) : spd;
+    const step = (depth > 0.02 ? spd * (1 - WADE_SLOW * Math.min(1, depth / (BODY_H * 0.5))) : spd) * (b._snowDrag || 1);   // (deep snow: systems/blizzard.js)
     // CBZ.moves carries the walk: speeds up and brakes into the spot (no
     // full-speed-then-dead-stop at half a metre), turns at a human rate, keeps
     // right past the people coming the other way. The rig reads the MEASURED
@@ -1529,6 +1584,8 @@
     // the stare: a body waiting to react, at its spot, turns to face the thing coming
     O.face = (dist <= 0.5 && b.state === "look" && b._lookX != null)
       ? Math.atan2(b._lookX - b.pos.x, b._lookZ - b.pos.z) : null;
+    if (b._errand) { if (dist <= 0.5) O.face = b._errand.face; }
+    else if (life && b.life.face != null && dist <= 0.6) O.face = b.life.face;       // turned to whoever he is with
     MV.step(m, b.pos, b.group.rotation.y, b.target.x, b.target.z, O, dt);
     b.group.rotation.y = m.yaw;
     b.speed = m.gs;
@@ -1555,6 +1612,7 @@
     if (CBZ.bodyNet) CBZ.bodyNet.settle(b);
     if (CBZ.collide) CBZ.collide(b.pos, BOT_RADIUS, b.pos.y + 0.42, b.pos.y + 1.7);
     b.pos.y = CBZ.surv ? easeFeet(b.pos.y, standY(b), dt) : 0;
+    if (life && animate) life.dress(b);
     if (animate && b.char) {
       // (small on the screen: a walk somebody else has just worked out will do, gait.js share)
       if (CBZ.gait && CBZ.gait.share) {
@@ -1564,6 +1622,8 @@
         CBZ.gait.share(b.char, m.gs, Math.min(b._poseDt, 0.1), px < (b._flat ? SHARE_FLAT : SHARE_ANY));
       }
       else animChar(b.char, m.gs, Math.min(b._poseDt, 0.1));
+      if (life) CBZ.bodyPose.finish(b.char, b._poseDt);                                // the back and the hands of what he is doing over the walk
+      if (life && b.life.glance) life.look(b, b._poseDt);
     }
   }
 
@@ -1617,7 +1677,7 @@
       const c = Math.cos(MV.wrap(wantYaw - b.group.rotation.y));
       gate = c > 0.9 ? 1 : Math.max(0.2, (c + 0.3) / 1.2);
     }
-    const want = dist > 0.8 ? (panic ? PANIC_SPEED : SWIM_SPEED) * gate : 0;
+    const want = dist > 0.8 ? (panic ? PANIC_SPEED : SWIM_SPEED) * gate * (b._swimK || 1) : 0;
     b.speed = damp(b.speed, want, panic ? 3.4 : 1.9, dt);
     // the stroke goes through the one mover (systems/bodymove.js): a pier,
     // a hull, a sea wall stop it on their face
@@ -1716,6 +1776,7 @@
         // the frame he went down, whoever saw it feels it (any cause: the
         // disaster, the shark, a thrown car)
         if (b._survBrain && !b._mourned) { b._mourned = true; witnessDeath(b); }
+        if (b.life && !b.life.gone && CBZ.survLife) CBZ.survLife.died(b);
         if (b.tag) b.tag.visible = false;
         b.deadT = (b.deadT || 0) + dt;
         const cdx0 = b.pos.x - camx, cdz0 = b.pos.z - camz, cd2 = cdx0 * cdx0 + cdz0 * cdz0;
@@ -1762,13 +1823,14 @@
       const dist2 = dx * dx + dz * dz;
       if (b.tag) b.tag.visible = false;                  // identity stays in interaction UI, not over the head
       if (b._rigSlot) setRigShadow(b._rigSlot, shD2 > 0 && dist2 < shD2 && shadowSeen(b));
-      if (CBZ.body && CBZ.body.busy(b)) { if (b._mv) MV.reset(b._mv, b.pos); continue; }   // thrown / knocked down / held → body owns it
+      if (CBZ.body && CBZ.body.busy(b)) { if (b.life && CBZ.survLife) CBZ.survLife.knocked(b); if (b._mv) MV.reset(b._mv, b.pos); continue; }   // thrown / knocked down / held → body owns it
       /* ABOARD A BOAT. world/sea_craft.js owns this body's position and pose
          while it is sitting in a hull — a wander leg here walks it off the
          deck and a swim leg drops it over the side, both of which this file
          did to every crewman on its first frame. The craft releases the flag
          when the man goes in the water (or is eaten). */
-      if (b._aboard) { if (b._mv) MV.reset(b._mv, b.pos); continue; }
+      // (_coastOwn: on a towel, a board or in somebody's arms, coast_people.js)
+      if (b._aboard || b._coastOwn) { if (b._mv) MV.reset(b._mv, b.pos); continue; }
       // posing is a VIEW decision (which screen he is on, how tall on it); the
       // time between poses is banked, so a far runner's legs keep his speed
       b._poseDt += dt;
@@ -1789,7 +1851,9 @@
       if (b._survBrain) BR.memory.tick(b, dt);         // the rattle wears off, the rally window runs
       const sdx = b.pos.x - px, sdz = b.pos.z - pz;
       const stride = (sdx * sdx + sdz * sdz) < ANIM_DIST2 ? 3 : 7;
-      if ((frame + b.slice) % stride === 0) think(b);
+      // a job in hand (systems/surv_crew.js go): the errand says where, his own legs take him
+      if (b._errand) { b.state = "errand"; b.pause = 0.5; b.target.set(b._errand.wx, 0, b._errand.wz); }
+      else if ((frame + b.slice) % stride === 0) think(b);
       move(b, dt, near, sdx * sdx + sdz * sdz);
       if (near) { b._poseN = 0; b._poseDt = 0; }
       b._poseHeld = !near;                              // pedinstance.js: only his place changed
@@ -1870,7 +1934,8 @@
       // would shove it back off the car it is crossing.
       // ..and a seated crewman is not a pedestrian: the separation pass would
       // shove him out of his own seat and then clamp him onto the seabed.
-      if (!b.dead && !b._aboard && !b._traversal && !(CBZ.body && CBZ.body.busy(b))) sepList.push(b);
+      // (_held: somebody has hold of him, or he has hold of a tree: entities/survivorlife.js)
+      if (!b.dead && !b._aboard && !b._coastOwn && !b._traversal && !b._held && !(CBZ.body && CBZ.body.busy(b))) sepList.push(b);
     }
     /* A RIDER HAS NO BODY. While the player is mounted, CBZ.player.pos is a
        SEAT the mount republishes every tick — there is no person standing in

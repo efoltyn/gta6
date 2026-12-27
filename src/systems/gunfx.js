@@ -743,6 +743,7 @@
       if (opts.brass !== false && !mine) ejectFor(from, _rdDir, sp);
     }
     if (len < 0.05) return null;
+    if (!mine && CBZ.ggRounds && CBZ.game && CBZ.game.mode === "gungame") CBZ.ggRounds.bot(from, to, opts);
     const r = RD[rdHead]; rdHead = (rdHead + 1) % RD_CAP;
     if (!r.on) rdLive++;
     r.on = true; r.ox = from.x; r.oy = from.y; r.oz = from.z;

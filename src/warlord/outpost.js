@@ -342,10 +342,12 @@
     const T = W.tier(tierId);
     // the premium for a better tier is on TOP of his wage-derived hire price:
     // a camp knows what a veteran is worth to you.
-    return Math.max(5, Math.round(T.hire * o.markup * (1 + 0.14 * W.tierIndex(tierId)) / 5) * 5);
+    return Math.max(5, Math.round(T.hire * o.markup * tide(o) * (1 + 0.14 * W.tierIndex(tierId)) / 5) * 5);
   }
 
-  function buyPrice(o, id) { return Math.max(5, Math.round(W.gunPrice(id) * o.markup / 5) * 5); }
+  // a hungry place is a dear one, and so is one that does not like you (oasis.js)
+  function tide(o) { return W.oasis && W.oasis.tide ? W.oasis.tide(o) : 1; }
+  function buyPrice(o, id) { return Math.max(5, Math.round(W.gunPrice(id) * o.markup * tide(o) / 5) * 5); }
   function sellPrice(o, id) {
     const K = KINDS[o.kind] || KINDS.depot;
     /* A SCARCE MARKET BIDS UP BOTH SIDES — the interior charges more AND pays
@@ -372,6 +374,7 @@
      nothing to keep in step with the price list. Men are not guns: they walk
      in every morning, so the camp pool has no roll. */
   function restock(o) {
+    if (W.oasis && W.oasis.supplied && !W.oasis.supplied(o)) return;      // nothing on the road, nothing on the shelf
     if (o.kind === "camp") {
       for (const t in o.pool) {
         const cap = capPool(o, t);
@@ -765,8 +768,8 @@
     const hit = w.explosive
       ? "BLAST R" + (w.blastRadius || w.blast || 10) + "M"
       : "DMG " + (w.damage || 0) + (w.pellets > 1 ? "×" + w.pellets : "");
-    return "×" + fight.toFixed(2) + " IN A FIGHT  ·  " + hit + "  ·  " + (w.range || 0) + "M" +
-      (w.nonlethal ? "  ·  NON-LETHAL" : "");
+    return "×" + fight.toFixed(2) + " IN A FIGHT, " + hit + ", " + (w.range || 0) + "M" +
+      (w.nonlethal ? ", NON-LETHAL" : "");
   }
 
   function cartCount() {
@@ -1043,6 +1046,8 @@
       opts.push({ label: "SELL", kind: TAB === "sell" ? "hot" : "",
                   on: function () { TAB = "sell"; rail(o); } });
     }
+    const extra = W.outpost.extra;
+    for (let i = 0; i < extra.length; i++) { const L = extra[i](o); if (L) for (let k = 0; k < L.length; k++) opts.push(L[k]); }
     opts.push({ label: "RIDE ON", on: close });
     ctx.verbs({ title: o.name, sub: K.tag, body: shell(o), options: opts });
     wire(G.document.getElementById("vBody"), o);
@@ -1132,5 +1137,6 @@
     statLine: statLine,
     clearHud: clearHud,
     current: function () { return CUR; },
+    extra: [],             // fn(outpost) -> [verb, ...]: what else a place can do for you
   });
 })();

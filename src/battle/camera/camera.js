@@ -238,14 +238,14 @@ function camApply(dt) {
    on the ground looking UP at a helicopter is not an orbit; the orbit's arm
    never goes below the horizon). */
 function eyeShot() {
-  return cam.mode === "fp" || (cam.mode === "auto" && cam.shot === "tripod" && !!cam.tri) ||
+  return cam.mode === "fp" || (cam.mode === "auto" && (cam.shot === "tripod" ? !!cam.tri : cam.shot === "story" && !!STORY.cur)) ||
     (cam.mode === "you" && typeof SH !== "undefined" && SH.on);        // YOU with a rifle (player.js)
 }
 /* FIRST PERSON is not an orbit with a short arm: the eye IS the position and
    the glass looks where the unit looks. No occlusion pass (the eye is inside
    the thing that would block it); the ground still holds it up. */
 function eyeFloor(x, z) {
-  const eye = cam.mode === "fp" && cam.followM && !cam.followM.vehicle && !cam.followM.beast;
+  const eye = (cam.mode === "fp" && cam.followM && !cam.followM.vehicle && !cam.followM.beast) || (cam.mode === "auto" && cam.shot === "story" && !MAP.water);
   return eye ? MAP.groundAt(x, z) + 0.14 : MAP.camFloor(x, z) + 0.25;
 }
 function camApplyFp(dt) {
@@ -547,6 +547,7 @@ function directorCut(force, round, wing) {
   const subj = round ? null : wing || bestSubject();
   cam.tired = null;
   cam.cuts++;
+  cam.cutT = simT;
   cam.anchor = null;
   cam.tri = null;
   cam.round = round || null;
@@ -670,6 +671,7 @@ function camRoundScan() {
     if (r.t > 0.4) break;                                 // the list is in launch order
     if (_rndSeen.has(r)) continue;
     _rndSeen.add(r);
+    if (r.shell) continue;                                // (a mortar bomb goes up out of the picture: story.js films where it comes down)
     camRound(r, r.bomb ? "bomb" : "rocket", r.by);
   }
   // a guided round lives on its launcher; the launcher just went into the fire ring
@@ -767,6 +769,7 @@ function frameDirector(dt) {
   const m = cam.followM;
   const shot = cam.shot;
   if (shot === "round" && cam.round) { frameRound(dt); return; }
+  if (shot === "story" && STORY.cur) { frameStory(dt); return; }      // (camera/story.js)
   if (shot === "wing" && m) { frameWing(m, dt); return; }
   if (shot === "tripod" && m && cam.tri) { frameTripod(m, dt); return; }
   if ((shot === "hero" || shot === "charge") && m) {
@@ -862,7 +865,7 @@ function stepDirector(dt) {
     // something much bigger elsewhere earns an early cut (never mid death beat)
     const held = simT - (cam.cutAt - 6);
     // (a ride is seen through to what the round did)
-    if (held > 2.5 && cam.holdT <= 0 && cam.shot !== "round") {
+    if (held > 2.5 && cam.holdT <= 0 && cam.shot !== "round" && cam.shot !== "story") {
       const now = subj && !subj.dead ? interestOf(subj) : 0;
       const best = bestSubject();
       if (best && best !== subj && cam.score > now * 2 + 4) cut = true;
@@ -870,7 +873,9 @@ function stepDirector(dt) {
   }
   camRoundScan();
   // one ride in hand (or promised) at a time: the rest of a stick falls unfilmed
-  const rd = cam.pend ? (CAMRND.o = null, null) : roundWanted();
+  const st = storyWanted(cut);
+  if (st) { CAMRND.o = null; storyCut(st); slowmoWatch(); return; }
+  const rd = cam.pend || (cam.shot === "story" && !cut) ? (CAMRND.o = null, null) : roundWanted();
   if (rd) {
     /* THE AIRCRAFT FIRST, THEN WHAT IT DROPPED. A round off an aircraft is
        not ridden from the instant it leaves: the lens is on (or cuts to) the
@@ -946,7 +951,6 @@ function camBoom(at, o) {
   const mf = o && o.mun && CBZ.munitionTable ? CBZ.munitionTable.fx(o.mun) : null;
   const pw = (mf && mf.power) || (o && o.power) || 1, rad = (mf && mf.R) || (o && o.radius) || 5;
   camEvent("boom", at.x, at.z, 4 + pw * 3 + rad * 0.3, null);
-  const d = Math.sqrt(camDist2(at));
   // the kick is the pressure wave's, and it lands when sound would (camera/feel.js)
   feelBoom(at, pw, rad);
   if (SLOWMO_ON && cam.mode === "auto" && pw >= 1.3 && Math.hypot(at.x - cam.focus.x, at.z - cam.focus.z) < 45) camSlow(0.32, 0.8, 7);

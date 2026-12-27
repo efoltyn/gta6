@@ -84,6 +84,10 @@
   // his feet in front (the grab's own reach and cone), or a man already down
   const _T = { set: null };
   function target() {
+    // somebody who needs a hand comes before anybody you could hit (entities/survivorlife.js YOUR HANDS)
+    const M = CBZ.survLife && CBZ.survLife.mine ? CBZ.survLife.mine() : null;
+    if (M === false) { tgt = null; off = NO_OFF; return null; }
+    if (M) { tgt = M.t; off = NO_OFF; _T.set = M.set; return _T; }
     const H = CBZ.handVerbs;
     const r = H ? (H.held() || H.near()) : null;
     if (!r) { tgt = null; off = NO_OFF; return null; }

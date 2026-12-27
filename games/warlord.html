@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <script src="../src/core/nozoom.js?v=nz1121"></script>
-<script src="../src/core/phoneprompts.js?v=pp1217b" data-art="../assets/keyart/warlord.jpg"></script>
+<script src="../src/core/phoneprompts.js?v=real1227b" data-art="../assets/keyart/warlord.jpg"></script>
 <!-- Add to Home Screen opens with no browser chrome (and the swipe card in
      core/phoneprompts.js never shows there). No app title tag: iOS falls back
      to <title>, which each portal page sets to its own game. -->
@@ -79,16 +79,6 @@
     -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
   canvas{display:block}
   button{font:inherit;color:inherit}
-
-  /* ---- boot ---- */
-  #boot{position:fixed;inset:0;z-index:var(--z-boot);display:flex;flex-direction:column;
-    align-items:center;justify-content:center;gap:16px;
-    background:radial-gradient(120% 90% at 50% 30%,#2a1d0e,#120e09 70%)}
-  #boot h1{margin:0;font-size:clamp(28px,9vw,60px);letter-spacing:-.02em;line-height:.92;text-align:center}
-  #boot h1 em{font-style:normal;color:var(--hot)}
-  #bootbarwrap{width:min(420px,72vw);height:4px;border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden}
-  #bootbar{height:100%;width:0;background:var(--hot);transition:width .18s linear}
-  #bootst{font-size:11px;letter-spacing:.22em;opacity:.55}
 
   /* ============================================================ THE LADDER
      Every fixed layer in this game, in one place, in order. It is written
@@ -622,16 +612,10 @@
 /* a voice on the phone: smaller, cooler, by the hand */
 #speech .say.phone{ color:#dff3ff; font-weight:500; font-style:italic; max-width:min(40vw, 260px); }
 body.full-map-open #speech, body.sim-view #speech{ display:none !important; }
-/* the page has its own MAIN MENU: the site's button for the same door lay on the title */
-#portalHome{display:none}
 </style>
 </head>
 <body>
-<div id="boot">
-  <h1>DESERT <em>WARLORD</em></h1>
-  <div id="bootbarwrap"><div id="bootbar"></div></div>
-  <div id="bootst">OPENING THE STUDIO</div>
-</div>
+<script src="../src/core/loadscreen.js?v=real1227" data-game="warlord" data-steps="files 5000, world 3500, frames 4000"></script>
 <div id="hud"></div>
 <div id="wlSpeed">
   <input id="wlSpeedR" type="range" min="0" max="8" step="1" value="2" aria-label="GAME SPEED">
@@ -642,14 +626,14 @@ body.full-map-open #speech, body.sim-view #speech{ display:none !important; }
 <div id="verbs"></div>
 <div id="toasts"></div>
 
-<script src="../src/core/stage.js?v=r41h"></script>
-<script src="../src/core/studio.js?v=real1227b"></script>
+<script src="../src/core/stage.js?v=real1227e"></script>
+<script src="../src/core/studio.js?v=real1227c"></script>
 <script>
 "use strict";
 (function () {
 const el = function (id) { return document.getElementById(id); };
-const bootst = function (t) { const n = el("bootst"); if (n) n.textContent = t; };
 const CBZ = window.CBZ = window.CBZ || {};
+const LOADS = CBZ.loadScreen;            // (core/loadscreen.js)
 const Q = new URLSearchParams(location.search);
 
 /* ============================================================ LOAD
@@ -700,6 +684,7 @@ CBZ.ragdollDriven = true;
 
 const NEED = ["caps", "speech", "people", "verbs", "ragdoll", "fx", "damage", "sound", "batch", "meshcol"];
 const ARMOURY = [
+  "entities/moves_posture.js", // sitting on the ground and going down on one knee, solved from the body's own legs
   "weapons/weapon-data.js",
   "weapons/weapon-scale.js",
   "systems/fphands.js",        // the one first-person hand (the gun kit closes it on every grip)
@@ -731,13 +716,26 @@ const WARLORD = [
   "warlord/mounts.js",     // horses, camels, technicals — campaign speed AND cavalry
   "warlord/territory.js",  // who owns what, and the map that shows it
   "warlord/campaign.js",   // riding it, and the parties that ride it too
+  "warlord/cast.js",       // men with errands: walk there, sit, eat, hammer, carry
+  "warlord/air.js",        // dust you can read from miles off, the storm wall, stars, false water
+  "warlord/march.js",      // water, heat, scouts, baggage, the men who fall behind
+  "warlord/camp.js",       // the halt for the night: tents, fires, the watch, the hurt
   "warlord/army.js",       // the roster, the encounter, the aftermath
   "warlord/gunplay.js",    // the engine's own shooting, mounted — not a fork
   "warlord/deaths.js",     // how a man falls — the four beats, and who gets the camera
+  "warlord/fieldsound.js",             // a shout, a horse, a board struck: the noises of a field
+  "warlord/line.js",       // orders shouted down the line, the hurt, the ones who give up, the field afterward
+  "warlord/cavalry.js",    // the men on horses, in the fight
   "warlord/battle.js",     // the actual war
   "warlord/outpost.js",    // depots and camps
   "warlord/loadout.js",    // who carries what
   "warlord/events.js",     // everything else that can happen, and the endgame
+  "warlord/captains.js",   // your officers: temper, promises, quarrels, leaving, graves
+  "warlord/oasis.js",      // the four places lived in: work, stores, a headman, caravans, raiders
+  "warlord/finds.js",      // what the sand kept: caches, old fields, wrecks, a cistern
+  "warlord/envoys.js",     // rival warlords as people: riders, ransoms, bargains, insults
+  "warlord/road.js",       // the people you meet between places, and what an answer to them looks like
+  "warlord/ending.js",     // the day there is nobody left to fight
   "warlord/feel.js",       // sound, impact, and the mixer that makes 300 rifles a war
   "warlord/warnet.js",     // TRANSPORT: sockets, host election, snapshot/apply
   "warlord/match.js",      // the rival warlords: who they are, their columns, the handshake
@@ -748,10 +746,19 @@ const WARLORD = [
   "warlord/war/maps/island.js",        // the desert island, baked from desert.js
   "warlord/war/maps/mediterranean.js", // 218 BC
   "warlord/war/sim.js",                // the war, as things standing on a map
+  "warlord/war/age.js",                // bread, snow, elephants, sieges, ships, loyalty, the Senate
   "warlord/war/ai.js",                 // every other side, playing the same loop
+  "warlord/war/tableau.js",            // ships, elephants, carts, camps, siege works, the triumph
   "warlord/war/view.js",               // the painted relief map
   "warlord/war/ui.js",                 // menu, clock, HUD, orders, diplomacy
-  "warlord/war/bridge.js",             // a map battle, fought for real in battle.js
+  "warlord/war/anc_kit.js",            // 218 BC: what a soldier carries and every pose he holds it in
+  "warlord/war/anc_beasts.js",         // the horses and the elephants, a herd in one draw
+  "warlord/war/anc_siege.js",          // a town wall and the fight for it
+  "warlord/war/anc_walls.js",          // its stones, its gate, the roofs behind
+  "warlord/war/anc_field.js",          // the ground they fight on
+  "warlord/war/anc_sim.js",            // the fight itself: lines, shields, horses, fear
+  "warlord/war/anc_battle.js",         // what you see and hear of it, and you in it
+  "warlord/war/bridge.js",             // a map battle, fought for real: battle.js, or the field of 218 BC
 ];
 /* THE ORDER HERE IS EXECUTION ORDER, NOT DEPENDENCY ORDER, and the difference
    matters. These files only DECLARE themselves — W.module() registers a name
@@ -767,15 +774,8 @@ const WARLORD = [
 const PLAN = CBZ.studio.plan(NEED);
 let TOTAL = PLAN.files.length + ARMOURY.length + WARLORD.length;
 let got = 0;
-function bar(label) {
-  const b = el("bootbar");
-  if (b) b.style.width = Math.round(got / Math.max(1, TOTAL) * 100) + "%";
-  if (label) bootst(label + "  " + got + "/" + TOTAL);
-}
-CBZ.studio.onProgress(function (p) {
-  got++;
-  bar(p.file.replace(/^.*\//, "").replace(/\.js$/, "").toUpperCase());
-});
+function bar() { LOADS.progress(got / Math.max(1, TOTAL)); }
+CBZ.studio.onProgress(function () { got++; bar(); });
 
 /* ORDERED EXECUTION, PARALLEL DOWNLOAD — battle.html's own trick, and it is
    the difference between a 31-round-trip boot and a one-round-trip boot on a
@@ -784,7 +784,7 @@ CBZ.studio.onProgress(function (p) {
    these files calls addLandmass, so no file depends on being alone in flight.
    An optional file that 404s must not take the page with it — a missing
    warnet.js should cost you multiplayer, not the game. */
-function loadBatch(list, label, optional) {
+function loadBatch(list, optional) {
   return new Promise(function (resolve) {
     let left = list.length;
     if (!left) return resolve();
@@ -792,7 +792,7 @@ function loadBatch(list, label, optional) {
       const s = document.createElement("script");
       s.src = CBZ.studio.root + rel;
       s.async = false;
-      const tick = function () { got++; bar(label); if (--left === 0) resolve(); };
+      const tick = function () { got++; bar(); if (--left === 0) resolve(); };
       s.onload = tick;
       s.onerror = function () {
         console.warn("[warlord] failed:", rel);
@@ -804,20 +804,20 @@ function loadBatch(list, label, optional) {
   });
 }
 
-bootst("OPENING THE STUDIO");
 CBZ.studio.warm(ARMOURY.concat(WARLORD));
 CBZ.studio.prefetch(NEED);
 
 CBZ.studio.need(NEED)
-  .then(function () { bootst("OPENING THE ARMOURY"); return loadBatch(ARMOURY, "ARMOURY"); })
-  .then(function () { bootst("RAISING THE ISLAND"); return loadBatch(WARLORD, "WARLORD", true); })
-  .then(start);
+  .then(function () { return loadBatch(ARMOURY); })
+  .then(function () { return loadBatch(WARLORD, true); })
+  .then(function () { LOADS.step("world"); LOADS.painted(start); })
+  .catch(function (e) { LOADS.fail(); throw e; });
 
 /* ============================================================ START */
 function start() {
   const THREE = window.THREE;
   const W = CBZ.warlord;
-  if (!W) { bootst("warlord/core.js did not load"); return; }
+  if (!W) { LOADS.fail(); return; }
 
   /* ---- the names the shared combat brain asks this page for ----
      Colliders and the disc resolve (CBZ.queryCollidersNear / collide /
@@ -1252,9 +1252,8 @@ function start() {
   console.log("[warlord] modules:", booted.join(", "));
   if (Q.get("audit") === "1") console.log("[warlord] audit", W.audit());
 
-  const b = el("boot");
-  if (b) b.style.display = "none";
   CBZ.micro.start();
+  LOADS.ready();
 
   /* ============================================================ MENU */
   function menu() {
@@ -1333,5 +1332,6 @@ function start() {
 }
 })();
 </script>
+<script src="../src/core/playcounts.js?v=real1227"></script>
 </body>
 </html>

@@ -534,9 +534,11 @@
       if (!inmateOf(a)) continue;
       if (a._propLie) lying++;
       else if (a._propSeat) seated++;
+      if (a._ward || a._borne) continue;      // the infirmary has him (systems/prisonmedics.js)
 
       // ---- a transition owns the body; a brain state outranks the furniture
       if (inTransition(a)) continue;
+      if (a._sm) { if (a._propBed || a._propSeat || a._propLie) getUp(a); continue; }      // (he is in something of the officer's shift: prisonshift_men.js)
       /* A MAN WHO GOT UP FOR A REASON DOES NOT SIT STRAIGHT BACK DOWN. The
          decision half of "sitting on the bed is glitchy": anything that made
          him busy for a moment (a flinch, a two-second flee) stood him up, and
@@ -547,6 +549,9 @@
         if (a._propBed || a._propSeat) { getUp(a); if (CBZ.prisonBrain) CBZ.prisonBrain.stoodUp(a, 20); }
         continue;
       }
+
+      // a letter to finish, his face to wash: bed after (systems/prisoncell.js)
+      if (a._life && a._life.indoors) continue;
 
       if (bedTime) {
         if (a._propSeat) { getUp(a); continue; }
@@ -568,13 +573,22 @@
         continue;
       }
 
+      // eating, at the bones, on the phone: systems/prisonlife.js has him, his
+      // stool included
+      if (a._life) continue;
+
       // ---- every other block: nobody stays in bed --------------------------
+      // (but one of them will not get up for a klaxon: the officer on the count
+      // raps his bars, systems/prisonshift.js)
+      if (a._sleepIn && a._propLie) { a.pause = Math.max(a.pause || 0, 2.5); continue; }
       if (a._propBed || a._propLie) {
         if (acted < MAX_ACT) { getUp(a); acted++; }
         continue;
       }
       if (id === "wake" || id === "count") { if (a._propSeat) getUp(a); continue; }
 
+      // he has had his: he does not sit back down in front of nothing
+      if (messTime && CBZ.prisonLife && CBZ.prisonLife.ate(a)) { if (a._propSeat) getUp(a); continue; }
       if ((messTime || sitTime) && !a._propSeat && acted < MAX_ACT && !(CBZ.prisonBrain && !CBZ.prisonBrain.mayRest(a))) {
         // A THIRD of the block sits down, not all of it: a room where every
         // single body is seated at once reads as a screenshot. The share is a

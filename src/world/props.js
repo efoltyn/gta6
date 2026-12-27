@@ -86,15 +86,14 @@
     K.stat(new THREE.BoxGeometry(0.05, 0.05, 0.95), frame, x, 0.395, z, { cast: false });
     // the bar on its stands at the head of the bench
     for (const s of [-1, 1]) {
-      K.tube(x + s * 0.5, 0, z - 0.95, x + s * 0.5, 1.26, z - 0.95, 0.03, frame, { cast: false });
-      K.stat(new THREE.BoxGeometry(0.1, 0.03, 0.4), frame, x + s * 0.5, 0.015, z - 0.95, { cast: false });
-      K.stat(new THREE.BoxGeometry(0.06, 0.1, 0.1), frame, x + s * 0.5, 1.2, z - 0.9, { cast: false });   // J-cup
+      K.tube(x + s * 0.5, 0, z - 0.66, x + s * 0.5, 1.26, z - 0.66, 0.03, frame, { cast: false });
+      K.stat(new THREE.BoxGeometry(0.1, 0.03, 0.4), frame, x + s * 0.5, 0.015, z - 0.66, { cast: false });
+      K.stat(new THREE.BoxGeometry(0.06, 0.05, 0.12), frame, x + s * 0.5, 1.16, z - 0.6, { cast: false });   // J-cup, under the bar
+      K.stat(new THREE.BoxGeometry(0.06, 0.09, 0.015), frame, x + s * 0.5, 1.205, z - 0.545, { cast: false });
     }
-    K.stat(new THREE.CylinderGeometry(0.014, 0.014, 2.0, 8), bar, x, 1.265, z - 0.9, { rz: Math.PI / 2, cast: false });
-    for (const s of [-1, 1]) {
-      K.stat(new THREE.CylinderGeometry(0.225, 0.225, 0.05, 20), iron, x + s * 0.78, 1.265, z - 0.9, { rz: Math.PI / 2, cast: false });
-      K.stat(new THREE.CylinderGeometry(0.19, 0.19, 0.04, 20), iron, x + s * 0.72, 1.265, z - 0.9, { rz: Math.PI / 2, cast: false });
-    }
+    const IRON = CBZ.prisonIron = CBZ.prisonIron || [];
+    IRON.push({ kind: "bench", x: x, hz: z - 0.6, hy: 1.2, pad: 0.52, end: z + 0.6, parts: K.barbell(x, 1.2, z - 0.6) });
+    for (const s of [-1, 1]) CBZ.colliders.push({ minX: x + s * 0.74 - 0.06, maxX: x + s * 0.74 + 0.06, minZ: z - 0.82, maxZ: z - 0.38, y0: 0.97, y1: 1.43, noBreach: true });   // its plates
     // 2. the dumbbell rack: an A-frame of tube, two sloped rails, pairs of
     // round dumbbells heaviest at the bottom, sitting ON the rails. Still
     // solid (an unseen box).
@@ -108,8 +107,17 @@
     for (const t of [0, 1]) K.stat(new THREE.BoxGeometry(1.8, 0.04, 0.2), frame, rx, 0.45 + t * 0.3, rz + 0.12 - t * 0.14, { rx: 0.35, cast: false });
     for (let i = -2; i <= 2; i++) for (const t of [0, 1]) {
       const dx = rx + i * 0.34, r = t ? 0.06 : 0.08, dy = 0.47 + t * 0.3 + r, dz = rz + 0.12 - t * 0.14;
+      // the middle pair of the top rail is the pair that gets used: heavier, and loose
+      if (t && !i) continue;
       K.stat(new THREE.CylinderGeometry(0.016, 0.016, 0.3, 6), bar, dx, dy, dz, { rz: Math.PI / 2, cast: false });
       for (const s of [-1, 1]) K.stat(new THREE.CylinderGeometry(r, r, 0.07, 14), iron, dx + s * 0.11, dy, dz, { rz: Math.PI / 2, cast: false });
+    }
+    if (THREE.BufferGeometryUtils) {
+      const at = [-0.16, 0.16].map((o) => [rx + o, 0.835, rz - 0.02]), g = THREE.BufferGeometryUtils.mergeGeometries([
+        new THREE.CylinderGeometry(0.016, 0.016, 0.16, 10).rotateZ(Math.PI / 2),
+        new THREE.CylinderGeometry(0.066, 0.066, 0.07, 16).rotateZ(Math.PI / 2).translate(0.098, 0, 0), new THREE.CylinderGeometry(0.066, 0.066, 0.07, 16).rotateZ(Math.PI / 2).translate(-0.098, 0, 0)]);
+      const parts = at.map((q) => { const m = new THREE.Mesh(g, iron); m.position.set(q[0], q[1], q[2]); m.castShadow = true; m.userData.dynamic = m.userData.mover = true; ROOT.add(m); return m; });
+      IRON.push({ kind: "bells", x: rx, z: rz, at: at, parts: parts });
     }
     // 3. pull-up station: two galvanised posts in poured footings, the bar
     // clamped between them. (Was two 3.6 m brown boxes skinned as concrete.)
@@ -123,6 +131,7 @@
       K.stat(new THREE.BoxGeometry(0.13, 0.09, 0.13), frame, px, 2.4, pz + s * 0.9, { cast: false });              // bar clamp
     }
     K.stat(new THREE.CylinderGeometry(0.018, 0.018, 1.8, 8), bar, px, 2.4, pz, { rx: Math.PI / 2, cast: false });
+    IRON.push({ kind: "bar", x: px, z: pz, y: 2.4, yaw: Math.PI / 2, at: [0] });
   })(-22, 32);
 
   /* ---- THE CELL HOUSE LIGHTING PANEL, in the utility chase -------------

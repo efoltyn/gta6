@@ -85,7 +85,7 @@
   // CUFFED (CBZ.arrest.playerCuffed): every verb pinned on a thing is a hand
   // verb (a door handle, a lift button, a grille, a car door), so none of
   // them is offered and none fires. The pills simply are not there.
-  function cuffedNow() { return !!(CBZ.cuffedPlayer && CBZ.cuffedPlayer.on()); }
+  function cuffedNow() { return !!(CBZ.cuffedPlayer && CBZ.cuffedPlayer.on() && !CBZ.cuffedPlayer.chains); }   // (chained in front his hands still reach)
   function fireAct(act) {
     if (cuffedNow()) return;
     if (String(act).charAt(0) === "@") {
@@ -290,6 +290,7 @@
     // `dock`: on touch this group sits in the dock by the thumb instead.
     p.box = typeof opts.box === "function" ? opts.box : null;
     p.dock = !!opts.dock;
+    p.always = !!opts.always;
     // `glass`: { left, bottom } in CSS px: a fixed place on the screen, the rows stacked up from it. At the wheel of a
     // car on a phone (city/roadsense.js: the driver at your window) the answers stand by the left thumb, over HORN
     p.glass = opts.glass || null;
@@ -374,20 +375,26 @@
     });
     return best;
   }
-  const isDock = function (p) { return p.dock; };
-  const notDock = function (p) { return !p.dock; };
+  /* `always`: a thing ON YOU, not in front of you (the radio on an officer's
+     shoulder, systems/prisonshift.js). It is never the best pill and never
+     hides one: it stands under whatever is shown, with a key of its own. */
+  const isDock = function (p) { return p.dock && !p.always; };
+  const notDock = function (p) { return !p.dock && !p.always; };
+  const notOnYou = function (p) { return !p.always; };
   function arbitrate() {
     let best, dockBest = null;
     if (onTouch()) {
       dockBest = pick(isDock);
       best = pick(notDock) || dockBest;
-    } else best = pick(null);
+    } else best = pick(notOnYou);
+    let onYou = null;
     pills.forEach(function (p) {
-      const show = p === best || p === dockBest || !!(best && best.group && p.group === best.group) ||
+      if (p.always) onYou = p;
+      const show = p.always || p === best || p === dockBest || !!(best && best.group && p.group === best.group) ||
         !!(dockBest && dockBest.group && p.group === dockBest.group);
       if (p.shown !== show) { p.shown = show; p.wrap.style.display = show ? "" : "none"; }
     });
-    return best;
+    return best || onYou;
   }
 
   // A BOUND pill's key, on a keyboard. Capture phase on window, so it runs
@@ -1122,6 +1129,7 @@
   function doorPoint(s) { return dsafe(function () { return s.at(); }, null); }
   function doorIsOpen(s) { return dsafe(function () { return !!s.isOpen(); }, false); }
   function doorGone(s) { return dsafe(function () { return !!(s.permanent && s.permanent()); }, true); }
+  function gameT() { return (CBZ.game && CBZ.game.elapsed) || 0; }
   function doorCred(s) { return dsafe(function () { return !!s.canUse(); }, false); }
   function doorD2(s) {
     const p = doorPoint(s);
@@ -1148,9 +1156,13 @@
     // leaf to, a cell that is not yours, a seg door, a sally gate.
     if (want && !doorCred(s)) { doorDeny(s); return "denied"; } // the open path's own keys
     const spot = doorTouchSpot(s);                      // the leaf's face as it stood when the hand went to it
-    dsafe(function () { return s.set(want); }, false);
+    dsafe(function () { return s.set(want, "player"); }, false);
     if (doorIsOpen(s) !== want) return "refused";
     s._latch = !want;                                   // shutting it LATCHES it shut
+    // ...and an officer stood beside it does not card it open again in your
+    // face: the readers wait a few seconds after a door is shut on purpose
+    // (systems/bodydoors.js openerNear). One who walks INTO it still opens it.
+    s._shutBy = want ? 0 : gameT() + 4;
     handOnDoor(s, spot);
     // the block notices a door opened off the clock (systems/prisondoorwatch.js)
     if (CBZ.prisonDoorWatch && CBZ.prisonDoorWatch.acted) dsafe(function () { return CBZ.prisonDoorWatch.acted(s, want); }, null);
@@ -1308,6 +1320,98 @@
     if (!v) return null;
     return doorAct(t.s, !doorIsOpen(t.s));
   };
+  /* WHERE A DOOR IS, FOR A FINGER. The nearest slab of it on the floor plan
+     (a 2.4 m pair is as near as its near jamb, not its middle), and which
+     door's OPENING a ray goes through. A door that stands open is a hole with
+     its leaves folded out of the way: a tap on the doorway used to go through
+     it and land on a man or another door forty metres down the yard, so a door
+     you had opened could not be shut again. The opening is the door. Only the
+     one you are stood at (within `reach`), never one between you and the
+     camera behind your back. -> { s, t } with t the ray's own length. */
+  CBZ.prisonDoorDist = function (id) {
+    const s = doorById(id), P = player && player.pos;
+    if (!s || !P) return Infinity;
+    const b = doorBoxes(s);
+    let d = Infinity;
+    for (let i = 0; i < b.length; i++) d = Math.min(d, slabDist(b[i], P.x, P.z));
+    return d < Infinity ? d : Math.sqrt(doorD2(s));
+  };
+  const _rayAt = { x: 0, y: 0, z: 0 };
+  function rayBox(r, x0, y0, z0, x1, y1, z1) {
+    const o = r.origin, d = r.direction;
+    let a = 0, b = Infinity;
+    for (let k = 0; k < 3; k++) {
+      const oo = k === 0 ? o.x : k === 1 ? o.y : o.z, dd = k === 0 ? d.x : k === 1 ? d.y : d.z;
+      const lo = k === 0 ? x0 : k === 1 ? y0 : z0, hi = k === 0 ? x1 : k === 1 ? y1 : z1;
+      if (Math.abs(dd) < 1e-9) { if (oo < lo || oo > hi) return -1; continue; }
+      let p = (lo - oo) / dd, q = (hi - oo) / dd;
+      if (p > q) { const w = p; p = q; q = w; }
+      if (p > a) a = p;
+      if (q < b) b = q;
+      if (a > b) return -1;
+    }
+    return a;
+  }
+  CBZ.prisonDoorwayHit = function (ray, reach) {
+    const P = player && player.pos;
+    if (!P || !ray) return null;
+    reach = reach || 3.2;
+    let s = null, best = Infinity;
+    for (let i = 0; i < doorSpecs.length; i++) {
+      const q = doorSpecs[i];
+      if (doorGone(q)) continue;
+      const b = doorBoxes(q);
+      for (let j = 0; j < b.length; j++) {
+        const c = b[j];
+        if (slabDist(c, P.x, P.z) > reach) continue;
+        const fy = doorFloor(q, c);
+        if (Math.abs(fy - (P.y || 0)) > 1.2) continue;
+        const y1 = Math.min(fy + 3.2, c.y1 != null ? c.y1 : fy + 2.4);
+        const t = rayBox(ray, c.minX, fy, c.minZ, c.maxX, y1, c.maxZ);
+        if (t < 0 || t >= best) continue;
+        // on the far side of you from the lens, or you are standing in it
+        _rayAt.x = ray.origin.x + ray.direction.x * t - P.x;
+        _rayAt.z = ray.origin.z + ray.direction.z * t - P.z;
+        if (slabDist(c, P.x, P.z) > 0.35 && _rayAt.x * ray.direction.x + _rayAt.z * ray.direction.z < 0) continue;
+        best = t; s = q;
+      }
+    }
+    return s ? { s: s, t: best } : null;
+  };
+
+  /* ONE WAY TO ASK A DOOR ANYTHING, for everybody who is not the player's own
+     hand: the schedule, an officer on a round, a man on his way to work.
+       isOpen(id)          it stands open (or is a hole)
+       canPass(id, who)    may this body go through it now, opening it himself
+                           if he must (no `who`: the player)
+       open / close(id, who)  who opens it if he may; without a `who` it is
+                           the control room's release, which asks nobody.
+                           -> true when the door ends up as asked
+     The leaf, the steel, the sound and the sight line all follow from the
+     door's own body (world/corridorkit.js hang, world/cellblock.js runLeaf). */
+  function mayPass(s, who) {
+    if (doorGone(s) || doorIsOpen(s)) return true;
+    if (!who || who === player) return doorCred(s);
+    const B = CBZ.bodyDoors;
+    return !!(B && B.prisonMay && B.prisonMay(s, who));
+  }
+  function moveFor(id, want, who) {
+    const s = doorById(id);
+    if (!s) return false;
+    if (doorGone(s)) return want;
+    if (doorIsOpen(s) === want) return true;
+    if (who === player) { const r = doorAct(s, want); return r === "opened" || r === "closed"; }
+    if (want && who && !mayPass(s, who)) return false;
+    dsafe(function () { return s.npcSet ? s.npcSet(want) : s.set(want); }, false);
+    return doorIsOpen(s) === want;
+  }
+  CBZ.prisonDoors = {
+    get: doorById,
+    isOpen: function (id) { const s = doorById(id); return !!s && (doorGone(s) || doorIsOpen(s)); },
+    canPass: function (id, who) { const s = doorById(id); return !s || mayPass(s, who); },
+    open: function (id, who) { return moveFor(id, true, who); },
+    close: function (id, who) { return moveFor(id, false, who); },
+  };
   // what the leaf in front of you says right now (the census reads this)
   CBZ.prisonDoorTarget = function () {
     const t = doorTarget(true);
@@ -1316,7 +1420,7 @@
     return { id: t.s.id, d: t.d, at: t.at, verb: v ? v.verb : null, sub: v ? v.sub || "" : "" };
   };
   /* THE RATCHET. `doors` is every declared leaf; `closeable` is the number
-     that expose the verb RIGHT NOW (open, not blown, credential in hand) and
+     that expose the verb RIGHT NOW (open, not blown: closing takes no key) and
      is the number the owner asked to stop being zero. `latched` may only be
      non-zero while the player is stood at a door he shut himself. */
   CBZ.prisonDoorAudit = function () {
@@ -1329,7 +1433,7 @@
       if (g2) gone++;
       if (c) cred++;
       if (l) latched++;
-      if (o && !g2 && c) closeable++;
+      if (o && !g2) closeable++;                        // closing asks for no key (doorAct)
       // -1 = the spec declares no collider; otherwise 1 when the leaf is
       // solid right now. A closed door must read 1, an open one 0.
       let col = -1;
@@ -1469,10 +1573,10 @@
         escape_routes.js's hatch lid: vent.cover). At a closed grille the verb
         over it is "Unscrew" if you carry a flat blade (a shiv, a razor, a
         hacksaw blade, a pick, a hatchet: BLADES) or "Pry" with bare hands.
-        The work is TIMED and it is the play: 2.6 s of quiet screw turns, or
-        6.5 s of wrenching sheet steel that anyone standing within 7 m hears.
-        Seen or heard with your hands on it = a report and heat, the same
-        currency the culvert saw spends (systems/escapeplan.js). The panel
+        The work is the play: he kneels and turns four screws out one at a
+        time, or wrenches the sheet off, which anyone near hears and comes to
+        look at. A screw that is out stays out. Seen with your hands on it = a
+        report and heat, as at the culvert saw (systems/escapeplan.js). The panel
         is then set down against the wall, the lid slid aside, for the rest
         of the run.
      2. AN OPEN GRILLE OFFERS "Crawl" (or "Climb in" at a floor hatch), with
@@ -1517,40 +1621,32 @@
   }
 
   // ---- 1. taking the grille off -------------------------------------------
-  const VW = { vent: null, t: 0, need: 0, tool: null, tick: 0 };
+  // The hands, the tool, the four screws one after another (or the sheet
+  // wrenched off bare handed) are systems/prisonwork.js's rig. This file says
+  // when, what being seen at it costs, and what an open grille then is.
+  const VW = { vent: null, tool: null };
   function ventWorkStart(v) {
-    if (!v || !v.cover || v.cover.open || VW.vent || CBZ.crawling) return;
+    const R = CBZ.prisonWork;
+    if (!v || !v.cover || v.cover.open || VW.vent || CBZ.crawling || !R || R.busy()) return;
     if (ventD2(v) >= VENT_REACH2) return;
-    VW.vent = v; VW.t = 0; VW.tick = 0;
-    VW.tool = ventTool();
-    VW.need = VW.tool ? 2.6 : 6.5;
-    player.crouch = true;                     // down on a knee at the grille
-  }
-  function ventWorkTick(dt) {
-    const v = VW.vent;
-    if (!v) return;
-    if (!v.cover || v.cover.open || player.dead || CBZ.crawling || ventD2(v) >= VENT_REACH2) { VW.vent = null; return; }
-    const at = ventPoint(v);
-    // caught with your hands on it: seen, or (prying) heard
-    if (guardOnYou(VW.tool ? 0 : 7)) {
-      VW.vent = null;
-      if (CBZ.reportCrime) { try { CBZ.reportCrime(25, { type: "steal" }); } catch (e) {} }
-      if (CBZ.addHeat) CBZ.addHeat(18);
-      return;
-    }
-    VW.t += dt;
-    if ((VW.tick -= dt) <= 0) {
-      VW.tick = VW.tool ? 0.55 : 0.7;
-      if (CBZ.worldSfx) {
-        if (VW.tool) CBZ.worldSfx("switch", at.x, at.z, { y: at.y, ref: 2.5, volume: 0.16, gap: 0.2 });
-        else CBZ.worldSfx("shell", at.x, at.z, { y: at.y, ref: 7, volume: 0.5, gap: 0.2 });
-      }
-      if (!VW.tool && CBZ.shake) { try { CBZ.shake(0.04); } catch (e) {} }
-    }
-    if (VW.t < VW.need) return;
-    VW.vent = null;
-    v.cover.set(true);
-    if (CBZ.worldSfx) CBZ.worldSfx("shell", at.x, at.z, { y: 0.2, ref: 6, volume: 0.6, gap: 0.2 });
+    const tool = ventTool();
+    const ok = R.start(R.grille(v, tool, {
+      // caught with your hands on it
+      seen: function () {
+        if (!guardOnYou(0)) return false;
+        if (CBZ.reportCrime) { try { CBZ.reportCrime(25, { type: "steal" }); } catch (e) {} }
+        if (CBZ.addHeat) CBZ.addHeat(18);
+        return true;
+      },
+      onEnd: function (done) {
+        VW.vent = null;
+        if (!done || v.cover.open) return;
+        const at = ventPoint(v);
+        v.cover.set(true);
+        if (CBZ.worldSfx) CBZ.worldSfx("shell", at.x, at.z, { y: 0.2, ref: tool ? 3 : 7, volume: tool ? 0.3 : 0.6, gap: 0.2 });
+      },
+    }));
+    if (ok) { VW.vent = v; VW.tool = tool; }
   }
   // a new run puts every grille back on (g.elapsed restarts at resetGame)
   let ventRunE = 0;
@@ -1558,7 +1654,7 @@
     const e = g.elapsed || 0;
     if (e + 1e-6 < ventRunE) {
       const vs = CBZ.vents || [];
-      for (let i = 0; i < vs.length; i++) if (vs[i].cover && vs[i].cover.open) vs[i].cover.set(false);
+      for (let i = 0; i < vs.length; i++) { vs[i].screws = vs[i].bent = 0; if (vs[i].cover && vs[i].cover.open) vs[i].cover.set(false); }
       VW.vent = null;
     }
     ventRunE = e;
@@ -1623,6 +1719,7 @@
     const dist = Math.hypot(b.x - a.x, b.z - a.z);
     CR.ductT = Math.max(2.4, Math.min(4.2, dist / 4));
     CBZ.crawling = true;
+    if (CBZ.prisonPartner) CBZ.prisonPartner.follow(vent);          // whoever is with you, if he has the nerve
     VW.vent = null;
     player._doorArc = true; player._doorArcOwner = "vent";
     CR.fp = !!(CBZ.fpsActive && CBZ.fpsActive());
@@ -1706,6 +1803,8 @@
     pose(x, y, z, CR.yaw, CRAWL_V, true, dt);
     lensBehind(x, y, z, m, smooth(0.45, 1, u));
     if (CR.t % 0.6 < dt && CBZ.sfx) CBZ.sfx("cloth", { volume: 0.25 });
+    // a hole through one wall has no duct in it: his head is already out the other side
+    if (u >= 1 && CR.from.through) { CR.ph = "out"; CR.t = 0; return; }
     if (u >= 1) { CR.ph = "duct"; CR.t = 0; CR.s = 1.8; if (CBZ.ventDuct) CBZ.ventDuct.show(true); }
   }
   function lensBehind(x, y, z, m, k) {
@@ -1728,19 +1827,22 @@
     const l = pc.parts && pc.parts[side], k = pc.low && pc.low[side]; if (!l || !k || !(w > 0)) return;
     l.rotation.x += (rx - l.rotation.x) * w; l.rotation.z += (0 - l.rotation.z) * w; k.rotation.x += (kn - k.rotation.x) * w;
   }
-  function shaft(m, f, v, ox, oz, dt) {
+  function shaft(m, f, v, ox, oz, dt, who) {                    // (who: a man going down it after you, systems/prisonpartner.js)
     const r = (m.size || 1.4) * 0.5, press = smooth(0, 0.45, v), knee = smooth(0.42, 0.66, v), up = smooth(0.68, 1, v);
     const d = (r - 0.36) + 0.20 * knee + (0.36 + 0.45 - 0.20) * up, y = f - 1.95 + 0.33 * smooth(0, 0.25, v) + 0.88 * press + 0.30 * knee + 0.44 * up;
-    CR.yaw = yawTo(ox, oz);
-    pose(m.x + ox * d, y, m.z + oz * d, CR.yaw, 0, false, dt, true);
-    const pc = CBZ.playerChar, A = CBZ.charArmTo; if (!pc || !pc.parts || !pc.body) return;
+    const yaw = yawTo(ox, oz), pc = who ? who.char : CBZ.playerChar, A = CBZ.charArmTo;
+    if (who) {
+      who.group.position.set(m.x + ox * d, y, m.z + oz * d); who.group.rotation.y = yaw;
+      if (CBZ.animChar) CBZ.animChar(pc, 0, dt);
+    } else { CR.yaw = yaw; pose(m.x + ox * d, y, m.z + oz * d, yaw, 0, false, dt, true); }
+    if (!pc || !pc.parts || !pc.body) return;
     const hold = smooth(0.0, 0.08, v) * (1 - smooth(0.76, 0.90, v)), lean = 0.12 + 0.34 * press + 0.42 * knee, legs = 1 - smooth(0.84, 1, v);
     pc.body.rotation.x += (lean * (1 - up) - pc.body.rotation.x) * legs; if (CBZ.lockCharacterHips) CBZ.lockCharacterHips(pc);
     // one knee comes up onto the edge, then that foot; the other leg hangs, and follows
     shaftLeg(pc, "ll", -0.12 - 1.55 * knee + 0.95 * up, 0.25 + 1.75 * knee - 1.05 * up, legs);
     shaftLeg(pc, "rl", 0.10 - 0.05 * press - 0.55 * up, 0.35 + 0.25 * knee + 0.45 * up, legs);
     if (hold > 0.01 && A) {
-      const sy = Math.sin(CR.yaw), cy = Math.cos(CR.yaw), q = r + 0.07;
+      const sy = Math.sin(yaw), cy = Math.cos(yaw), q = r + 0.07;
       const at = function (s) { return _ch.set(m.x + ox * q + cy * 0.25 * s, f + 0.06, m.z + oz * q - sy * 0.25 * s); };
       pc.group.updateMatrixWorld(true);
       try { A(pc, at(1), "l", hold); A(pc, at(-1), "r", hold); } catch (e) {}
@@ -1844,9 +1946,11 @@
   CBZ.prisonSabotagePower = sabotagePower;
   CBZ.prisonVentCrawl = function () { crawlVent(armedVent); };
   CBZ.prisonVentWork = function () { ventWorkStart(armedVent); };
+  CBZ.prisonCrawl = crawlVent;             // (the hole in your wall: systems/prisonwork.js)
+  CBZ.prisonCrawlKit = { shaft: shaft, landAt: landAt, HEAD: HEAD, V: CRAWL_V };
   CBZ.prisonVentState = function () {
     return { crawling: CR.on, phase: CR.ph, from: CR.from && CR.from.name, to: CR.to && CR.to.name,
-      work: VW.vent ? { vent: VW.vent.name, t: +VW.t.toFixed(2), need: VW.need, tool: VW.tool } : null };
+      work: VW.vent ? { vent: VW.vent.name, screws: +(VW.vent.screws || 0).toFixed(2), bent: +(VW.vent.bent || 0).toFixed(2), tool: VW.tool } : null };
   };
 
   /* ---- THE READER ANSWERS FOR THE DOOR -------------------------------------
@@ -1963,20 +2067,8 @@
         readerLamp("lock", 0);
       }
     }
-    // THE LEAF TRAVELS BOTH WAYS NOW. It used to only ever rise (the `t < 1`
-    // ramp), because CBZ.closeDoor teleported it back to closedY — which is
-    // right for a lockdown SLAM and for the run reset, and wrong for a hand
-    // on the door. closeDoor(true) leaves t alone and this ramp lowers it at
-    // the same 1.6 rate it raises. Same authored pocket, one direction added.
-    {
-      const want = door.open ? 1 : 0;
-      if (door.t !== want) {
-        const step = dt * 1.6;
-        door.t = want > door.t ? Math.min(want, door.t + step) : Math.max(want, door.t - step);
-        if (door.drive) door.drive(door.t);
-        else door.mesh.position.y = door.closedY + door.t * (door.travel || 8);
-      }
-    }
+    // the pair swings, stops on a body, and lands (world/corridorkit.js hang)
+    door.move(dt);
 
     // ---- breaker box power sabotage ----
     const breaker = CBZ.breaker;
@@ -2077,7 +2169,6 @@
 
     // ---- vents: take the grille off, then crawl (see THE VENTS above) ----
     ventRunWatch();
-    ventWorkTick(dt);
     crawlTick(dt);
     if (CBZ.vents && !CBZ.crawling) {
       for (const vent of CBZ.vents) {
@@ -2089,10 +2180,10 @@
         armedVentT = 0.25;
         if (vent.cover && !vent.cover.open) {
           // screwed on. The verb is what your hands can do to it.
-          const working = VW.vent === vent;
-          const tool = working ? VW.tool : ventTool();
+          if (CBZ.prisonWork && CBZ.prisonWork.busy()) continue;
+          const tool = ventTool();
           const reach = CBZ.prisonPrompt("vent", "@prisonVentWork", tool ? "Unscrew" : "Pry",
-            { at: ventPoint(vent), d2: vd2, prog: working ? VW.t / VW.need : 0 });
+            { at: ventPoint(vent), d2: vd2 });
           if (reach && CBZ.keys && CBZ.keys["e"]) ventWorkStart(vent);
         } else {
           const floor = vent.mouth && vent.mouth.kind === "floor";
@@ -2103,6 +2194,9 @@
       }
     }
     if (armedVentT > 0 && (armedVentT -= dt) <= 0) armedVent = null;
+
+    // an officer has him by the arm (systems/prisonstory.js): no door is his to try, and going out of the gate is not getting out
+    if (g.mode === "escape" && CBZ.prisonStory && CBZ.prisonStory.custody()) return;
 
     // ---- open / shut the door in front of you (every registered door, one implementation) ----
     doorVerbPrompt();

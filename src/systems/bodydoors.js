@@ -502,7 +502,8 @@
     isOpen: function (s) { return !!(s.isOpen() || (s.permanent && s.permanent())); },
     // a body's hand, not the player's: specs whose set() books the player
     // (corridorkit's port alarm) hand an `npcSet`
-    set: function (s, v) { return s.npcSet ? s.npcSet(v) : s.set(v); },
+    // (an officer turns the key in it first: systems/officers.js)
+    set: function (s, v, how, a) { if (v && a && CBZ.officerAtDoor && isOfficer(a) && !CBZ.officerAtDoor(s, a)) return false; return s.npcSet ? s.npcSet(v) : s.set(v); },
     may: prisonMay,
     bodies: function () { return [CBZ.guards, CBZ.npcs]; },
   };
@@ -512,13 +513,16 @@
      Officers within R; an inmate only for a door with no lock, and closer. */
   function openerNear(s, x, z, R) {
     if (!s) return null;
+    // shut on purpose a moment ago (systems/interactions.js doorAct): the
+    // reader does not fire for a man who only happens to be standing there
+    if (s._shutBy && CBZ.game && CBZ.game.elapsed < s._shutBy && s._shutBy - CBZ.game.elapsed <= 4) return null;
     R = R || 2.4;
     const G = CBZ.guards || [];
     for (let i = 0; i < G.length; i++) {
       const g = G[i], p = posOf(g);
       if (!p) continue;
       const dx = p.x - x, dz = p.z - z;
-      if (dx * dx + dz * dz <= R * R && prisonMay(s, g)) return g;
+      if (dx * dx + dz * dz <= R * R && prisonMay(s, g) && !(CBZ.officerAtDoor && !CBZ.officerAtDoor(s, g, true))) return g;
     }
     const k = specKeys(s);
     if (s.keyed || (k && k.length)) return null;

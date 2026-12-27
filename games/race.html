@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <script src="../src/core/nozoom.js?v=nz1121"></script>
-<script src="../src/core/phoneprompts.js?v=pp1217b" data-art="../assets/portal/bullring.jpg" data-sideways></script>
+<script src="../src/core/phoneprompts.js?v=real1227b" data-art="../assets/keyart/race.jpg" data-sideways></script>
 <!-- Add to Home Screen opens with no browser chrome (and the swipe card in
      core/phoneprompts.js never shows there). No app title tag: iOS falls back
      to <title>, which each portal page sets to its own game. -->
@@ -26,7 +26,7 @@
   the Bullring and gets into a car); this page is the bench for the modules.
 ============================================================ -->
 <link rel="stylesheet" href="../css/fonts.css">
-<link rel="stylesheet" href="../css/race_hud.css?v=rh1226">
+<link rel="stylesheet" href="../css/race_hud.css?v=real1227b">
 <style>
   :root{color-scheme:dark;--disp:Oswald,"Arial Narrow",Impact,sans-serif;--red:#ff3b30;--amber:#ffb020;--ink:#07080b}
   *{box-sizing:border-box}
@@ -35,7 +35,6 @@
   #stage canvas{display:block}
   button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 
-  #boot{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font:500 14px var(--disp);letter-spacing:.3em;opacity:.6}
 
   /* the one card before the race */
   #card{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;
@@ -86,25 +85,68 @@
   .pedal::after{content:"";position:absolute;left:18%;right:18%;top:18%;bottom:18%;border-radius:8px;
     background:repeating-linear-gradient(0deg,rgba(255,255,255,.22) 0 4px,transparent 4px 10px)}
 
+  /* what is left in the tank, under the revs: a pump, and how far down it is */
+  #fuel{display:flex;align-items:center;justify-content:flex-end;gap:6px;margin-top:7px}
+  #fuel svg{width:13px;height:13px;fill:none;stroke:#fff;stroke-width:2.2;stroke-linejoin:round;opacity:.65}
+  #fuel div{width:101px;height:4px;background:rgba(255,255,255,.12);border-radius:2px;overflow:hidden}
+  #hFuel{height:100%;background:#dfe6ee;transform-origin:0 50%}
+  #fuel .low{box-shadow:0 0 0 1.5px var(--amber)}#fuel .low #hFuel{background:var(--amber)}
+  body.touch #fuel{justify-content:center}
+  @media (orientation:portrait){body.touch #fuel{justify-content:flex-end}}
+
+  /* the six nights of the season, on the front card */
+  #nights{display:flex;gap:9px;margin-top:18px;height:10px}
+  #nights i{width:10px;height:10px;border-radius:50%;border:2px solid rgba(255,255,255,.35)}
+  #nights .now{border-color:var(--red);box-shadow:0 0 0 3px rgba(255,59,48,.28)}
+  #nights .ran{background:rgba(255,255,255,.35);border-color:transparent}
+  #nights .p1{background:#ffc62e;border-color:#ffc62e}#nights .p2{background:#ccd6e2;border-color:#ccd6e2}#nights .p3{background:#e28d49;border-color:#e28d49}
+
+  /* the rest of a race you are out of, in the dark behind the running order */
+  #dim{position:fixed;inset:0;z-index:5;background:#07080b;opacity:0;pointer-events:none;transition:opacity .5s}
+  #dim.on{opacity:1}
+  #skip{position:fixed;z-index:31;right:calc(18px + env(safe-area-inset-right,0px));bottom:calc(18px + env(safe-area-inset-bottom,0px));display:none}
+  #skip.show{display:block}
+
   /* pause and results */
+  #pauseNote{margin:0 0 6px;font:500 17px var(--disp);color:#c9d2dd}
   .sheet{position:fixed;inset:0;z-index:30;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(7,8,11,.72)}
   .sheet.show{display:flex}
   .sheet .in{width:min(560px,100%);text-align:center}
   .btn{display:inline-block;margin:10px 6px 0;padding:14px 34px;border-radius:999px;background:var(--red);font:700 18px var(--disp);letter-spacing:.16em}
-  #board{position:fixed;z-index:30;left:0;right:0;bottom:calc(16px + env(safe-area-inset-bottom,0px));display:none;text-align:center}
+  /* the money and what to do with it: at the right hand, clear of the table and of the car behind it */
+  #board{position:fixed;z-index:30;right:calc(22px + env(safe-area-inset-right,0px));bottom:calc(20px + env(safe-area-inset-bottom,0px));width:min(340px,88vw);display:none}
   #board.show{display:block}
-  @media (max-height:480px){#board{left:auto;right:calc(14px + env(safe-area-inset-right,0px))}#board .btn{padding:12px 16px;font-size:15px;letter-spacing:.06em}}
-  /* the portal's back link (injected by the release build) never sits over a race */
-  body.racing #portalHome{display:none!important}
+  #purse{border-radius:12px 12px 0 0;overflow:hidden;background:#0d1117e8}
+  #purse div{display:flex;align-items:baseline;justify-content:space-between;gap:14px;padding:8px 16px;font:500 16px/1.25 var(--disp);color:#c9d2dd}
+  #purse b{font-weight:700;color:#fff;font-variant-numeric:tabular-nums}
+  #purse .won b{color:#6fe39a}#purse .lost{opacity:.5}
+  #purse .cash{border-top:2px solid #ffc62e;font-size:20px;color:#fff}#purse .cash b{color:#ffc62e}
+  #next{padding:9px 16px 11px;background:#0d1117e8;border-radius:0 0 12px 12px;font:500 14px/1.35 var(--disp);color:#aeb9c7}
+  #next:empty,#purse:empty{display:none}
+  #board .row{display:flex;gap:8px;margin-top:8px}
+  #board .btn{flex:1;margin:0;padding:12px 8px;border-radius:10px;background:#232b36;font-size:15px;letter-spacing:.05em;white-space:nowrap}
+  #board #again{padding:15px 8px;background:var(--red);font-size:18px;letter-spacing:.12em}
+  #board .btn:disabled{opacity:.4;cursor:default}
+  #board [hidden]{display:none}
+  @media (max-height:480px){#board{right:calc(12px + env(safe-area-inset-right,0px));bottom:calc(10px + env(safe-area-inset-bottom,0px));width:min(290px,42vw)}
+    #purse div{padding:4px 12px;font-size:14px}#purse .cash{font-size:16px}#next{padding:5px 12px 6px;font-size:12px}#board .row{margin-top:6px;gap:6px}#board .btn{padding:9px 6px;font-size:13px}#board #again{padding:11px 6px;font-size:15px}}
+  @media (orientation:portrait) and (max-width:600px){#board{left:0;right:0;margin:0 auto;bottom:calc(14px + env(safe-area-inset-bottom,0px))}#next{padding:6px 16px 8px}#purse div{padding:5px 16px}}
+  /* the way out: on the title card and in the pause */
+  .home{color:#fff;text-decoration:none;font:700 13px/1 var(--disp);letter-spacing:.16em;padding:15px 18px;border-radius:999px;background:rgba(8,10,14,.5);border:1px solid rgba(255,255,255,.22)}
+  .home:hover,.home:focus-visible{background:rgba(255,255,255,.14)}
+  #card .home{position:absolute;left:calc(14px + env(safe-area-inset-left,0px));top:calc(12px + env(safe-area-inset-top,0px))}
+  #pause .home{display:inline-block;margin-top:14px}
 </style>
 </head>
 <body>
-<div id="boot">LOADING</div>
+<script src="../src/core/loadscreen.js?v=real1227" data-game="race" data-steps="page 2500, frames 3500"></script>
 <div id="stage"></div>
 
-<div id="card"><h1>BULL<em>RING</em></h1><button id="go" type="button">RACE</button></div>
+<div id="card"><h1>BULL<em>RING</em></h1><button id="go" type="button">RACE</button><div id="nights" aria-hidden="true"></div><a class="home" href="../index.html">MAIN MENU</a></div>
+<div id="dim"></div>
 
-<div class="hud" id="speedo"><div><b id="hSpd">0</b><i id="hGear">1</i></div><span>MPH</span><div id="rpmBar"><div id="hRpm"></div></div></div>
+<div class="hud" id="speedo"><div><b id="hSpd">0</b><i id="hGear">1</i></div><span>MPH</span><div id="rpmBar"><div id="hRpm"></div></div>
+  <div id="fuel"><svg viewBox="0 0 24 24"><path d="M4 21V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16M3 21h13M4 11h11M15 13h2a2 2 0 0 1 2 2v2a1.5 1.5 0 0 0 3 0V9l-4-4"/></svg><div><div id="hFuel"></div></div></div></div>
 
 <button class="corner" id="pauseBtn" type="button" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
 <button class="corner" id="camBtn" type="button" aria-label="Camera"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
@@ -113,19 +155,40 @@
 <button class="pedal tc" id="brk" type="button" aria-label="Brake"></button>
 <button class="pedal tc" id="gas" type="button" aria-label="Throttle"></button>
 
-<div class="sheet" id="pause"><div class="in"><button class="btn" id="resume" type="button">RESUME</button></div></div>
-<div id="board"><button class="btn" id="again" type="button">RACE AGAIN</button></div>
+<div class="sheet" id="pause"><div class="in"><p id="pauseNote"></p><button class="btn" id="resume" type="button">RESUME</button><br><a class="home" href="../index.html">MAIN MENU</a></div></div>
+<button class="btn" id="skip" type="button">SKIP</button>
+<div id="board">
+  <div id="purse"></div><div id="next"></div>
+  <div class="row"><button class="btn" id="fix" type="button" hidden></button><button class="btn" id="hire" type="button" hidden></button></div>
+  <div class="row"><button class="btn" id="chart" type="button" hidden>POINTS</button><button class="btn" id="qual" type="button" hidden>QUALIFY</button></div>
+  <div class="row"><button class="btn" id="again" type="button">RACE AGAIN</button></div>
+</div>
 
 <script src="../src/vendor/three.r187.js?v=perf1224t"></script>
 <script src="../src/race/race_core.js?v=l3drace1205"></script>
-<script src="../src/race/race_physics.js?v=ric0929+freedom1226"></script>
-<script src="../src/race/race_ai.js?v=sn1222+freedom1226"></script>
-<script src="../src/race/race_session.js?v=cm1222+freedom1226"></script>
-<script src="../src/race/race_car.js?v=r187a"></script>
-<script src="../src/race/race_track.js?v=l3drace1205"></script>
-<script src="../src/race/race_venue.js?v=real1227+freedom1226"></script>
-<script src="../src/race/race_audio.js?v=ric0929"></script>
-<script src="../src/ui/race_hud.js?v=rh1226"></script>
-<script src="../src/race/race_game.js?v=rh1226"></script>
+<script src="../src/race/race_physics.js?v=real1227e+freedom1226"></script>
+<script src="../src/race/race_ai.js?v=real1227e+freedom1226"></script>
+<script src="../src/race/race_wear.js?v=real1227"></script>
+<script src="../src/race/race_men.js?v=real1227"></script>
+<script src="../src/race/race_session.js?v=real1227e+freedom1226"></script>
+<script src="../src/race/race_cabin.js?v=real1227"></script>
+<script src="../src/race/race_car.js?v=real1227e"></script>
+<script src="../src/race/race_track.js?v=real1227e"></script>
+<script src="../src/race/race_scars.js?v=real1227"></script>
+<script src="../src/race/race_venue.js?v=real1227e+freedom1226"></script>
+<script src="../src/race/race_audio.js?v=real1227e"></script>
+<!-- race night: brought in once the first frame is up (race_game.js), but for race control and the season -->
+<script src="../src/core/stage.js?v=r41h"></script>
+<script src="../src/core/studio.js?v=real1227c"></script>
+<script src="../src/race/race_officials.js?v=real1227"></script>
+<script src="../src/race/race_weekend.js?v=real1227"></script>
+<script src="../src/race/race_people.js?v=real1227"></script>
+<script src="../src/race/race_pit.js?v=real1227"></script>
+<script src="../src/race/race_safety.js?v=real1227"></script>
+<script src="../src/race/race_radio.js?v=real1227"></script>
+<script src="../src/race/race_show.js?v=real1227"></script>
+<script src="../src/ui/race_hud.js?v=real1227e"></script>
+<script src="../src/race/race_game.js?v=real1227e"></script>
+<script src="../src/core/playcounts.js?v=real1227"></script>
 </body>
 </html>

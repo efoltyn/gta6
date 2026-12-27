@@ -1110,14 +1110,18 @@
   /* THE SAME DRESSING WITH PAUSES (for bodies made in a menu): the shoes, the hat, the
      cloth and the hair are cut one after the other and kept, and then he is dressed in
      them as anybody is. */
+  function* begunAgain(ch, fn) {
+    let n = 0;                                          // (_dressN: it is still the same dressing)
+    yield* CBZ.charParts(function () { n = ch._dressN; fn(); }, function () { ch._dressN = n; });
+  }
   CBZ.cityDressSteps = function* (ch, c, rec) {
     const HW = CBZ.headwear;
     if (CBZ.footwear) CBZ.footwear.restyle(ch, rec || null, c);
     yield;
     if (rec && (rec.cop || rec.cap) && HW && HW.steps) { yield* HW.steps(ch, rec.hat || HW.kindFor((rec.id || "") + " " + (rec.who || "")) || "peaked:police"); yield; }
-    if (rec && !rec.composite && CBZ.cityApplyClothes) { CBZ.cityApplyClothes(ch, rec); yield; }
-    if (rec && rec.groom && CBZ.charGroom) { CBZ.charGroom(ch, rec.groom); yield; }
-    CBZ.cityRecolorRig(ch, c, rec);
+    if (rec && !rec.composite && CBZ.cityApplyClothes) { if (CBZ.cityClothesTex) { CBZ.cityClothesTex(rec, ch); yield; } yield* begunAgain(ch, function () { CBZ.cityApplyClothes(ch, rec); }); yield; }
+    if (rec && rec.groom && CBZ.charGroom) { if (CBZ.charGroomAhead) yield* CBZ.charGroomAhead(ch, rec.groom); CBZ.charGroom(ch, rec.groom); yield; }
+    yield* begunAgain(ch, function () { CBZ.cityRecolorRig(ch, c, rec); });
   };
   /* THE HATS OF WORK, made behind the loading card (config.js CBZ.beforePlay): those who
      are out when you arrive have theirs, but the first man to put on his hard hat, or
@@ -1143,7 +1147,7 @@
   CBZ.cityHatsAhead = aheadSteps;
   if (CBZ.onUpdate) CBZ.onUpdate(34.86, function () {
     if (aheadOf || CBZ.cardUp || !CBZ.inPieces || !(CBZ.economyMode && CBZ.economyMode())) return;
-    aheadOf = true; CBZ.inPieces(aheadSteps(), { name: "hats ahead" });
+    aheadOf = true; CBZ.inPieces(aheadSteps(), { name: "hats ahead", later: 2 });
   });
 
   /* A DRESS REHEARSAL. Bodies, coats, hats and cuts of hair are cut once and then shared,
@@ -4139,7 +4143,25 @@
     return out;
   };
   let _outfitAcc = 0, _dripWrapDone = false, _castRecastDone = false, _castDealDone = false;
+  /* THE ISLES SELL CLOTHES AND KEEP THEM ON YOU (config.js ECONOMY_MODES):
+     what you wear is laid over whatever another game painted on the rig, and
+     again when something paints it off. Its own people dress themselves. */
+  let _isleKey;
+  function isleTick(dt) {
+    ensureSaveWraps();
+    hydrateFitFromLedger();
+    const w = worn(), ch = CBZ.playerChar;
+    if (_appliedId !== w.id || !ch || ch._clothesKey !== _isleKey) { applyPlayer(); _isleKey = ch ? ch._clothesKey : null; }
+    if (!((g.cityOutfitChanging || 0) > 0)) return;
+    if (CBZ.player && CBZ.player.dead) { cancelSwap(); return; }
+    g.cityOutfitChanging -= dt;
+    if (g.cityOutfitChanging > 0) return;
+    g.cityOutfitChanging = 0;
+    if (_heldMenu) { CBZ.cityMenuOpen = false; _heldMenu = false; }
+    finishSwap();
+  }
   CBZ.onThird(34.8, function (dt) {
+    if (g.mode !== "city" && CBZ.economyMode && CBZ.economyMode()) { isleTick(dt); return; }
     if (g.mode !== "city") {
       // (who comes into Frontier's jail as a visitor or by a hole in its wall is in his own there: frontier/jail.js)
       if (_appliedId !== null && !(CBZ.jailHost && CBZ.jailHost.guest && CBZ.jailHost.guest())) {

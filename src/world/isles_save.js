@@ -21,7 +21,8 @@
        shark{loans,repaid},                           CBZ.loanShark
        lodging{key,until,wake} | null,                CBZ.islandLodging
        hot{name:[{age,where}]},                       g.cityHot
-       dead{"<island>:<lot>:<job>:<x>,<z>": day} }    g.isleDead
+       dead{"<island>:<lot>:<job>:<x>,<z>": day},     g.isleDead
+       boxes["<x>,<z>"] }                             g.isleBoxes (world/isles_wild.js)
    Plain data, keyed by island id and lot id, never a mesh or an index. A
    slice of another version is ignored (the wallet still loads); a field that
    does not read right is dropped on its own; nothing here throws into the
@@ -175,6 +176,8 @@
     s.hot = hotOut();
     s.dead = deadOut();
     s.sold = soldOut();
+    s.boxes = Object.keys(g.isleBoxes || {});
+    s.life = CBZ.islesLife ? CBZ.islesLife.snapshot() : null;       // your boat, what you owe, who remembers you, the markets
     return s;
   }
 
@@ -250,6 +253,8 @@
       for (const k in src) if (isFinite(+src[k])) D[k] = +src[k];
       g.isleSold = D;
     });
+    step("boxes", function () { const D = {}; for (const k of Array.isArray(s.boxes) ? s.boxes : []) if (str(k)) D[k] = 1; g.isleBoxes = D; });
+    step("life", function () { if (CBZ.islesLife) CBZ.islesLife.restore(s.life || null); });
   }
   // the first start of The Isles on this page: the wallet and the slice
   function load() {
@@ -314,7 +319,7 @@
     const inv = g.cityInv || {};
     let items = 0;
     for (const n in inv) items += inv[n] | 0;
-    parts.push(items, (CBZ.weaponInventory || []).length, (g.cityLoans || []).length);
+    parts.push(Object.keys(g.isleBoxes || {}).length, items, (CBZ.weaponInventory || []).length, (g.cityLoans || []).length, CBZ.islesLife ? CBZ.islesLife.sig() : "");
     return parts.join("|");
   }
   // the venue you are standing in (a building with a use), or null

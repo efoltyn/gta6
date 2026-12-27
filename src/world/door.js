@@ -98,34 +98,6 @@
   // leafCollider), not the wall's depth to the sky
   const collider = CK.leafCollider(inner, -DC, DC, 0, DH, slabs[0] || pivots[0]);
   const outCollider = CK.leafCollider(outer, -DC, DC, 0, DH, slabs[2] || pivots[2]);
-  collider.door = true; outCollider.door = true;
-  let _colIn = false;
-  function colSet(on) {
-    on = !!on;
-    if (on === _colIn) return;
-    _colIn = on;
-    for (const c of [collider, outCollider]) {
-      if (on) {
-        if (CBZ.colliderAdd) CBZ.colliderAdd(c);
-        else { const i = CBZ.colliders.indexOf(c); if (i < 0) { CBZ.colliders.push(c); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); } }
-      } else {
-        if (CBZ.colliderRemove) CBZ.colliderRemove(c);
-        else { const i = CBZ.colliders.indexOf(c); if (i >= 0) { CBZ.colliders.splice(i, 1); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); } }
-      }
-    }
-  }
-  colSet(true);
-  if (CBZ.losBlockers) for (const s of slabs) CBZ.losBlockers.push(s);
-  function losTo(on) {
-    const L = CBZ.losBlockers;
-    if (!L) return;
-    for (const s of slabs) {
-      const i = L.indexOf(s);
-      if (on && i < 0) L.push(s);
-      else if (!on && i >= 0) L.splice(i, 1);
-    }
-  }
-
   const door = {
     mesh: slabs[0] || pivots[0], pivots: pivots, slabs: slabs,
     reader: rIn.body, readerLight: rIn.led,
@@ -136,6 +108,7 @@
     // travel stay for old callers that still read them: a swing has no lift.
     closedY: 0, travel: 0,
     drive: function (t) { inner.set(t); outer.set(t); },
+    x: 0, z: WZ,
     readerPos: rIn.readerPos,
     // the read pad's face and the way it faces: where a card is held to it
     // (systems/interactions.js, CBZ.verbs.touch)
@@ -144,32 +117,36 @@
     // the port's two faces, for anything that asks where the doorway is
     inner: { x: 0, z: WZ }, outer: { x: 0, z: VZ1 },
   };
+  // both pairs hang on the one body every swinging door has (corridorkit.js
+  // hang): steel, sight and shots go in and out with the leaves. The step is
+  // systems/interactions.js's (door.move, the frame's one owner of it).
+  CK.hang(door, { cols: [collider, outCollider], slabs: slabs, pose: door.drive,
+    at: function () { const P = CBZ.player && CBZ.player.pos; return { x: 0, z: P && P.z > (WZ + VZ1) / 2 ? VZ1 : WZ }; } });
   CBZ.door = door;
 
-  /* closeDoor(soft) — with `soft`, the colliders, the reader lamp and the
-     open flag change on this frame but the leaves are left where they are
-     for systems/interactions.js's ramp to swing shut at the authored 1.6
-     rate. Callers that pass nothing (systems/lockdown.js's slam,
-     systems/state.js's reset, the storyboards) snap the pair shut — a
-     lockdown SHOULD slam and a reset must not animate behind the fade. */
-  CBZ.closeDoor = function (soft) {
+  /* closeDoor(soft) — with `soft` the pair swings home under its own weight
+     (door.move) and is steel again once it is back across the opening.
+     Callers that pass nothing (systems/lockdown.js's slam, systems/state.js's
+     reset, the storyboards) put it there now: a lockdown SHOULD slam and a
+     reset must not animate behind the fade. */
+  CBZ.closeDoor = function (soft, byHand) {
     if (door.blown) return;
+    const was = door.open;
     door.open = false;
-    if (!soft) { door.t = 0; door.drive(0); }
     door.readerLight.material.color.setHex(0xff3b3b);
     door.readerLight.material.emissive.setHex(0xff0000);
-    colSet(true);
-    losTo(true);
+    if (!soft) { door.snap(false); return; }
+    if (!was) return;
+    door.shutHard = !!byHand;
+    door.go(false, false);
   };
 
   CBZ.openDoor = function () {
     if (door.open) return;
     door.open = true;
-    colSet(false);
-    losTo(false);
     door.readerLight.material.color.setHex(0x39ff88);     // reader turns green
     door.readerLight.material.emissive.setHex(0x14c258);
-    if (CBZ.sfx) CBZ.sfx("door_open");
+    door.go(true, false);                                 // the leaves clear the opening as they swing
   };
 
   /* ---- A SECOND WAY THROUGH (systems/breach.js) ---------------------------
@@ -193,7 +170,7 @@
         for (const p of pivots) p.visible = false;
         CBZ.openDoor();
         door.blown = true;
-        losTo(false);
+        door.solid(false);
         if (CBZ.addHeat) CBZ.addHeat(60);           // every screw in the block heard that
         if (CBZ.guards) for (const gd of CBZ.guards) { gd.alert = 1; gd.hunt = Math.max(gd.hunt || 0, 6); }
         if (CBZ.jailTell) CBZ.jailTell.hint("THE DOOR IS GONE", 2.4);
@@ -231,10 +208,9 @@
     permanent: function () { return !!door.blown; },
     // the stolen card, or the officer's own keys (CBZ.prisonStaffKey)
     canUse: function () { return !!(CBZ.game && (CBZ.game.hasKey || (CBZ.prisonStaffKey && CBZ.prisonStaffKey()))); },
-    set: function (v) {
+    set: function (v, by) {
       if (v) { CBZ.openDoor(); return !!door.open; }
-      CBZ.closeDoor(true);
-      if (CBZ.worldSfx) CBZ.worldSfx("door_close", 0, WZ, { ref: 12 });
+      CBZ.closeDoor(true, by === "player");
       return !door.open;
     },
   });

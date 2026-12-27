@@ -1131,6 +1131,7 @@
   if (!CBZ.markCollidersDirty) CBZ.markCollidersDirty = micro.markCollidersDirty;
   if (!CBZ.colliderAdd) CBZ.colliderAdd = micro.addCollider;
   if (!CBZ.colliderRemove) CBZ.colliderRemove = function (c) { return micro.removeCollider(c) > 0; };
+  if (!CBZ.colliderRemoveMany) CBZ.colliderRemoveMany = function (list) { let n = 0; for (const c of Array.from(list)) n += micro.removeCollider(c); return n; };
   if (!CBZ.colliderShrunk) CBZ.colliderShrunk = function (c) { micro.moveCollider(c); };
 
   /* ---- WALK SURFACES ------------------------------------------------------

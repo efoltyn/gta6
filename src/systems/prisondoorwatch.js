@@ -73,7 +73,9 @@
      one function (feature-detected, so load order never matters). ---- */
   CBZ.prisonStaffKey = function () {
     const g = G();
-    return !!(g.mode === "escape" && g.role === "cop" && !g.copKeysPulled);
+    // on a shift they are the ones off the hook in the staff room (systems/prisonshift.js)
+    const J = CBZ.prisonShift;
+    return !!(g.mode === "escape" && g.role === "cop" && !g.copKeysPulled && !(J && J.hasKeys && !J.hasKeys()));
   };
 
   /* ==========================================================
@@ -109,11 +111,14 @@
     const k = kindOf(s);
     if (k === "cell") {
       if (!sealed) return null;
+      // the one he was sent to, or the one nobody answered in on his count
+      if (role === "cop" && CBZ.prisonShift && CBZ.prisonShift.permits && CBZ.prisonShift.permits(cellOf(s))) return null;
       return lock ? "lockdown" : night ? "night" : "count";
     }
     if (k === "gate") {
       // an inmate badging the checkpoint off the count is a man with a card
       if (role !== "cop" && !(S && S.counting && S.counting())) return "staff";
+      if (role === "cop" && CBZ.prisonShift && CBZ.prisonShift.hunting && CBZ.prisonShift.hunting()) return null;      // there is a man out there and he is going after him
       if (lock) return "lockdown";
       if (night) return "night";
       if (sealed && !(S && S.counting && S.counting())) return "count";
@@ -324,6 +329,9 @@
       // the officer is standing at the reader: the file's approach-open must
       // not throw it straight back open (the same latch his own close sets)
       s._latch = true;
+      // a row somebody threw open on its lever is not shut one key at a time:
+      // he racks the rest of it from here
+      if (c && c._rackOpen && CBZ.cellblock && CBZ.cellblock.rackRow) safe(function () { return CBZ.cellblock.rackRow(c, true); }, 0);
     }
     return ok;
   }

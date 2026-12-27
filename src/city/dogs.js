@@ -192,17 +192,23 @@
     if (d && onSpawn) onSpawn(d);
     return d;
   }
+  let _waking = null;
   function wakePendingDogs(P) {
-    if (!_pendingDogs.length || !P) return;
+    if (!(_pendingDogs.length || _waking) || !P) return;
     const r2 = DOG_WAKE_R * DOG_WAKE_R;
-    // Wake at most 1 deferred dog per tick so approaching a gang block never hitches
+    // One at a time, and his body is cut before he stands there (units/kit/canid.js ahead): nobody waits for it
+    if (_waking) {
+      if (!_waking.job.done) return;
+      const it = _waking; _waking = null; const d = makeDog(it.spec); if (d && it.onSpawn) it.onSpawn(d);
+      return;
+    }
     for (let i = _pendingDogs.length - 1; i >= 0; i--) {
       const it = _pendingDogs[i], s = it.spec;
       const dx = s.x - P.x, dz = s.z - P.z;
       if (dx * dx + dz * dz < r2) {
         _pendingDogs.splice(i, 1);
-        const d = makeDog(s);
-        if (d && it.onSpawn) it.onSpawn(d);
+        const role = s.role || "stray"; if (!s.breed) s.breed = pickBreed(role); if (s.seed == null) s.seed = (rng() * 1e9) | 0;
+        _waking = { spec: s, onSpawn: it.onSpawn, job: CBZ.inPieces ? CBZ.inPieces(DM.ahead(s.breed, s.seed, s.coat, role === "guard" ? 0x1b1a19 : null), { name: "a dog" }) : { done: true } };
         break;
       }
     }
@@ -995,7 +1001,7 @@
     if (!guest && !gangDogsDone && clock > 3) { try { spawnGangDogs(); } catch (e) { gangDogsDone = true; } }
     if (!guest && g.mode === "city") k9Manager(dt);
     const P = CBZ.player && CBZ.player.pos;
-    if (_pendingDogs.length && P && (_dgFrame & 15) === 0) wakePendingDogs(P);
+    if ((_pendingDogs.length || _waking) && P && (_dgFrame & 15) === 0) wakePendingDogs(P);
     // drawn to the eye's fog (core/sight.js), measured from the eye
     const SG = CBZ.sight ? CBZ.sight() : null;
     const fe = Math.min(220, (SG ? SG.reach : ((CBZ.scene && CBZ.scene.fog && CBZ.scene.fog.far) || CBZ.cityFogFar || 760)) + 30);

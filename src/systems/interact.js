@@ -268,32 +268,15 @@
       if (!S) free();
       return { ok: true, msg: "" };
     } },
-    search:   { label: "Search",    fn: (a) => {
-      if (PD()) PD().cancel(a);
-      a._copSearched = (a._copSearched | 0) + 1;      // the warden's "toss that man", done
-      const justified = a.intimidMode === "scared" || a.copMarked > 0 || a.huntPlayer > 0 || a.aiState === "fight";
-      if (a.intimidMode && CBZ.intimidateRelease) CBZ.intimidateRelease(a);
-      const found = (justified ? 2 : 1) + Math.floor(CBZ.econ.rng() * (justified ? 6 : 4));
-      if (a.copMarked > 0) a.copMarked = 0;
-      // THE PAT-DOWN (CBZ.verbs.frisk): hands up, turned to the wall
-      const loot = function () {
-        CBZ.econ.addCigs(found);
-        if (CBZ.addComplaint) {
-          if (justified) CBZ.addComplaint(-3);
-          else if (CBZ.econ.rng() < 0.25) CBZ.addComplaint(6);
-        }
-        CBZ.sfx("coin");
-      };
-      const V = CBZ.verbs;
-      const S = V && V.frisk ? V.frisk(V.playerActor(), a, { far: true, onOutcome: loot }) : null;
-      if (!S) loot();
-      return { ok: true, msg: justified ? "Alright, it's yours." : "That's mine, man." };
-    } },
+    // what is really in his pockets, and what you do about it (systems/prisonshift_men.js)
+    search:   { label: "Search",    fn: (a) => (CBZ.prisonShiftMen ? CBZ.prisonShiftMen.search(a) : { ok: false, msg: "" }) },
     // ---- held at gunpoint (systems/intimidate.js owns the state)
     rob:      { label: "Rob",       fn: (a) => { if (CBZ.prisonRobTarget) CBZ.prisonRobTarget(a); return { ok: true, msg: "" }; } },
     restrain: { label: "Tie",       fn: (a) => { if (CBZ.prisonRestrainTarget) CBZ.prisonRestrainTarget(a); return { ok: true, msg: "" }; } },
     release:  { label: "Release",   fn: (a) => { if (CBZ.intimidateRelease) CBZ.intimidateRelease(a); return { ok: true, msg: "" }; } },
   };
+  // systems/prisonshift_men.js adds the officer's own words to the same table
+  CBZ.prisonVerbTable = VERB;
   // the order is said over YOUR head (you are the officer giving it); his
   // answer is his (command.js speaks it), and his body carries it out
   function orderCon(a, order) {
@@ -434,15 +417,19 @@
     if (dem && dem.kind === "robbed" && (CBZ.game.cigs || 0) > 0) return ["pay", "grab", "threaten"];
     // A COP: toss him, cuff him (only a man who gave up or is down), and the
     // orders a uniform gives: steel out is "Drop it", trouble is "Back off"
-    if (CBZ.game.role === "cop" && !staff(a)) {
+    if (CBZ.game.role === "cop") {
+      const J = CBZ.prisonShiftMen;
+      // the people you work with (systems/prisonshift_men.js): never his pockets
+      if (staff(a)) return (J && J.staff(a)) || [];
+      const say = function (base) { return (J && J.verbs && J.verbs(a, base)) || base; };
       // a man in your cuffs: toss him, or let him up
-      if (a.cuffed) return ["search", "uncuff"];
+      if (a.cuffed) return say(["search", "uncuff"]);
       const out = cuffOk(a) ? ["search", "detain"] : ["search"];
       if (a._shankOut) out.unshift("odrop");
       else if (a.aiState === "fight" || (a.huntPlayer || 0) > 0 || (a.playerGrudge || 0) >= 6) out.push("oback");
       // out of his own cell: the order back to it (world/cellblock.js walks him), once he has backed off
       else if (outOfCell(a)) out.push("ocell");
-      return out;
+      return say(out);
     }
     // THE MAN WHO REPORTED YOU, once you know it: lean on him, pay him, or take hold of him
     const knowsRat = CBZ.playerKnowsSnitch ? CBZ.playerKnowsSnitch(a) : (a.reportedPlayerT || 0) > 0;
@@ -516,6 +503,7 @@
       const authored = CBZ.cityCampaignPrisonSub(a, v);
       if (authored != null) return authored;
     }
+    if (VERB[v] && VERB[v].sub) return VERB[v].sub(a);
     switch (v) {
       case "payoff": return (CBZ.econ.payoffCost ? CBZ.econ.payoffCost(a) : 6) + "";
       case "pay": {

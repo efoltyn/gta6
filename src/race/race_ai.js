@@ -41,6 +41,11 @@
    ahead earns its gaps. Only established friends and rivals care who
    the player is.
 
+   ON THE RACE PAGE the same men have a memory and a temper: opts.men
+   (race_men.js, the paddock) takes the decisions over from here. The plan,
+   the hands on the wheel (follow) and the way out of a spin (recover) are
+   this file's for both.
+
    FIELD: ai.field(n, seed) → [{skill, aggression, seed}] spreading 9
    cars over ~1.0-1.5 s a lap (measured in tools/race-check-physics.mjs).
 ============================================================ */
@@ -65,7 +70,6 @@
   let PLAN = null;
 
   function buildPlan() {
-    const spec = physics.SPEC;
     const M = Math.round(L / SP), ds = L / M;
     const cx = new Float64Array(M), cz = new Float64Array(M), nx = new Float64Array(M), nz = new Float64Array(M);
     const bank = new Float64Array(M), U = new Float64Array(M);
@@ -93,6 +97,16 @@
         }
       }
     }
+    const G0 = { M, ds, cx, cz, nx, nz, bank };
+    PLAN = Object.assign(G0, speeds(G0, U), { U });
+    return PLAN;
+  }
+
+  /* speeds(g, U) → how fast that path can be driven round the lap: curvature,
+     cornering limit, then the engine and the brakes. t is its lap time at the
+     limit, so two paths can be compared. */
+  function speeds(g, U) {
+    const spec = physics.SPEC, { M, cx, cz, nx, nz, bank } = g;
     // curvature of the line + its own length per sample
     const K = new Float64Array(M), SEG = new Float64Array(M);
     for (let i = 0; i < M; i++) {
@@ -140,6 +154,11 @@
     }
     // forward (engine) and backward (brakes) passes, twice round the loop
     const V = Float64Array.from(VLIM);
+    const VB = Float64Array.from(VLIM);                 // brakes alone: the most this spot allows if the next corner is to be made
+    for (let i0 = 2 * M - 1; i0 >= 0; i0--) {
+      const i = i0 % M, j = (i + 1) % M, v = VB[j], lu = latUse(j, v);
+      VB[i] = Math.min(VB[i], Math.sqrt(v * v + 2 * physics.brakeDecel(v) * Math.sqrt(1 - lu * lu) * 0.8 * SEG[i]));
+    }
     for (let lapPass = 0; lapPass < 3; lapPass++) {
       for (let i0 = 0; i0 < M; i0++) {
         const i = i0, j = (i + 1) % M, v = V[i];
@@ -156,8 +175,26 @@
         V[i] = Math.min(V[i], Math.sqrt(v * v + 2 * a * SEG[i]));
       }
     }
-    PLAN = { M, ds, U, K: K2, V, VLIM, bank };
-    return PLAN;
+    let t = 0; for (let i = 0; i < M; i++) t += SEG[i] / Math.max(5, V[i]);
+    return { K: K2, V, VB, VLIM, t };
+  }
+
+  /* THE LANES (the race page's men, race_men.js): the same sums for a car that
+     holds one height on the banking all the way round, so a man on the outside
+     knows how fast the outside goes. Built the first time anybody asks. */
+  const LANES = [-7.4, -4.4, -1.4, 1.8, 5.0, 7.4];
+  function lanes() {
+    const P = PLAN || buildPlan();
+    if (!P.lanes) P.lanes = LANES.map((u) => Object.assign({ u }, speeds(P, new Float64Array(P.M).fill(u))));
+    return P.lanes;
+  }
+  // the most a car may do at s if it is to make the next corner: on the line (w = 0), at height u (w = 1), or between
+  function mayDo(s, u, w) {
+    const Q = lanes(), a = w < 1 ? sample(PLAN.VB, s) : 0;
+    if (w <= 0) return a;
+    let i = 0; while (i < Q.length - 2 && u > Q[i + 1].u) i++;
+    const f = clamp((u - Q[i].u) / (Q[i + 1].u - Q[i].u), 0, 1);
+    return a * (1 - w) + (sample(Q[i].VB, s) * (1 - f) + sample(Q[i + 1].VB, s) * f) * w;
   }
 
   function sample(arr, s) {
@@ -228,9 +265,11 @@
       patience:profile ? profile.patience : .5,
       cruise: 1,            // the game sets ~0.7 after the flag: a cool-down lap that stays out of the way
       yellow: 0,            // the caution's pace cap (race_session), 0 = green
+      name: opts.name || "", men: opts.men || null,
       drive(c, cars, dt) { return driveOne(this, c || this.car, cars || [], dt); },
     };
     if (profile) drv.launch=profile.reaction+(1-skill)*.075+(drv.rand()-.5)*.055;
+    if (drv.men) drv.men.join(drv);
     return drv;
   }
 
@@ -257,6 +296,7 @@
     const cosE = fwdx * fr.tx + fwdz * fr.tz;
     const sinE = -(fwdx * fr.nx + fwdz * fr.nz);
     const headErr = Math.atan2(sinE, cosE);
+    if (d.men) return d.men.drive(d, car, cars, dt, v, fr, headErr);
 
     // ---- recovery -------------------------------------------------------
     if (d.state === "race") {
@@ -398,18 +438,34 @@
     if (d.friend && d.last && him && himGap < -4 && himGap > -25) laneT = Math.max(laneT == null ? car.u : laneT, car.u + 2.5);     // up, out of his way
     if (d.passSide) d.tactic=d.passSide<0?"inside":"outside";
     if (shove) { d.tactic="bump"; laneT = shove.u + (shove.u > car.u ? 1.6 : -1.6); d.w = 1; }
-    const rate = shove ? 7 : 2.2 + d.aggression * 1.3;                // m/s the lane may move
+    steerLane(d, car, laneT, shove ? 7 : 2.2 + d.aggression * 1.3, dt);
+    const A = d.aim || (d.aim = {});
+    A.uMin = uMin; A.uMax = uMax; A.flinch = flinch; A.roomUp = roomUp; A.vCap = vCap; A.vt = lineV(car.s + Math.max(v, 0) * 0.15) * pace;
+    return follow(d, car, v, fr, headErr, A);
+  }
+
+  /* move the lane he is aiming at toward laneT (null: back onto the line), at `rate` m/s.
+     wT: how much of a lane it is. 1 is one height all the way round; between 0 and 1
+     is the line squeezed toward that lane, which is what two cars side by side drive:
+     each still goes high, low, high, inside his own half of the track. */
+  function steerLane(d, car, laneT, rate, dt, wT) {
     // the blend weight moves no faster than the lane rate in metres: a lane 6 m off the
     // line fades in over ~2 s, never as a 5 m step that would snap the car sideways
     const wRate = (r) => dt * Math.min(r, rate / Math.max(0.5, Math.abs(d.laneU - lineU(car.s))));
     if (laneT != null) {
       d.laneU += clamp(laneT - d.laneU, -rate * dt, rate * dt);
-      d.w = Math.min(1, d.w + wRate(2.5));
+      if (wT == null) d.w = Math.min(1, d.w + wRate(2.5));
+      else d.w += clamp(wT - d.w, -wRate(1.2), wRate(2.5));
     } else {
       d.laneU += clamp(car.u - d.laneU, -rate * dt, rate * dt);       // a free lane follows me: no snap when the weight fades
       d.w = Math.max(0, d.w - wRate(0.7));
     }
+  }
 
+  /* THE HANDS AND THE FEET. A: { uMin, uMax the room he has, flinch, roomUp a car
+     over him, vCap the most he may do for the car ahead, vt what he wants to do } */
+  function follow(d, car, v, fr, headErr, A) {
+    const inp = d.input, { uMin, uMax, flinch, roomUp, vCap } = A;
     // ---- steer: path-following (feed-forward curvature + Stanley heading/cross-track) ----
     /* Pure pursuit overshoots the swing from the bottom groove up to the wall
        on exit (it aims at a point, arrives pointing outward). This follows the
@@ -418,7 +474,7 @@
        through atan(k e / v), plus yaw-rate feedback, which is also what
        counter-steers a stepping rear. */
     const sp = car.spec;
-    const pathU = plannedU;
+    const pathU = (s) => softClamp(lineU(s) * (1 - d.w) + d.laneU * d.w, uMin, uMax);
     const uP = pathU(car.s);
     const slope = (pathU(car.s + 3) - pathU(car.s - 3)) / 6;          // du/ds, + = heading outward (right)
     const kFF = sample(PLAN.K, car.s + Math.max(v, 0) * 0.12);
@@ -446,12 +502,14 @@
     steer += (d.rand() - 0.5) * 0.02 * (1 - d.skill);
 
     // ---- speed --------------------------------------------------------------
-    let vt = lineV(car.s + Math.max(v, 0) * 0.15) * pace;
+    let vt = A.vt;
     // running wide of where I meant to be: lift until the nose comes back
     // a car alongside on my outside: if I am drifting up toward it, lift until I can hold my lane
-    if (roomUp && car.u > uMax - 0.6) vt = Math.min(vt, v - 1 - 2 * (car.u - (uMax - 0.6)));
-    const wideErr = car.u - pathU(car.s);
-    if (wideErr > 0.8) vt -= (wideErr - 0.8) * 2.5;
+    // (d.men: a man racing somebody lifts for it, he does not stand on the brake because he is a yard off his line)
+    const wideErr = car.u - pathU(car.s), over = car.u - (uMax - (d.men ? 0.35 : 0.6));
+    if (roomUp && over > 0) vt = Math.min(vt, d.men ? v + 0.3 - 1.6 * over : v - 1 - 2 * over);
+    if (d.men) { if (wideErr > 1.3) vt -= Math.min(2.5, (wideErr - 1.3) * 0.9); }
+    else if (wideErr > 0.8) vt -= (wideErr - 0.8) * 2.5;
     // the wall: a car that is drifting up into it lifts
     const wallGap = D.WALL_U - 1.0 - car.u;                        // m between my flank and the wall face
     if (wallGap < 0.9) vt -= (0.9 - wallGap) * 4;
@@ -585,6 +643,7 @@
     plan() { return PLAN || buildPlan(); },
     lineU(s) { if (!PLAN) buildPlan(); return lineU(s); },
     lineV(s) { if (!PLAN) buildPlan(); return lineV(s); },
+    lanes, mayDo, follow, steerLane, recover, softClamp, ROOM, PACE_MAX,
   };
 
   if (typeof module !== "undefined" && module.exports) module.exports = ai;

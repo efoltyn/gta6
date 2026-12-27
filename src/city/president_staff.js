@@ -662,12 +662,13 @@
     rp._iOnly = true;             // at work: the President takes a question, he does not mug the press
     CBZ.interactions.registerFor(rp, { id: "pv-reporter-ask", offer: true, slot: "e", prio: 30, campaignSafe: true, forceYes: true,
       label: "Take question",
-      canShow: function () { return !!seat() && !rp.dead && !noPress() && PRESS.asked[rp._sid || rp.name || "r"] !== day(); },
+      canShow: function () { return !!seat() && !rp.dead && !noPress() && !(CBZ.presPresser && CBZ.presPresser.on()) && PRESS.asked[rp._sid || rp.name || "r"] !== day(); },
       onSelect: function () { askQuestion(rp); } });
   }
   function tickPress() {
     const P = CBZ.player, L = CBZ.cityPeds;
     if (!P || !P.pos || !L || !seat() || noPress()) return;
+    if (CBZ.presPresser && CBZ.presPresser.on()) return;              // (a briefing is on: hands, one at a time; city/president_presser.js)
     let near = null, nd = 6;
     for (let i = 0; i < L.length; i++) {
       const q = L[i];
@@ -1151,6 +1152,9 @@
   }
   // his visit is over: he walks back to where his day has him
   function takeBack(role, p) {
+    // (the Chief, back from the cabinet's table: he is the office's again, where he stands)
+    if (role === "chief" && p && !p.dead && !W.chief) { W.chief = p; BACK.chief = 0; return true; }
+    if (role === "press" && p && !p.dead && !W.press) { W.press = p; BACK.press = 0; return true; }
     if (role !== "vp" || !p || p !== W.vp || p.dead) return false;
     VP.lent = false; VP.at = null; VP.tryAt = CLOCK + 0.4;
     return true;

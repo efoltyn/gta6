@@ -198,7 +198,7 @@
     for(let i=1;i<N;i++){const f=FORMS[form(i)],q=row(i);if(q.over==null&&Q.yours(i))move(i,f.mood*.6);
       // the others change as well, seldom: whoever is hated long enough goes, and somebody in uniform comes, or a vote
       if(q.over==null&&!Q.yours(i)&&day()-(q.formDay||-30)>25&&H(i,day(),0x5c3)<.004+(liked(i)<30?.02:0)){const to=decree(i)?"republic":H(i,day(),0x5c4)<.7?"junta":"crown";set(i,to,to==="republic"?"The people of "+short(i)+" have thrown out their "+title(i,"m").toLowerCase()+".":to==="junta"?"Soldiers hold "+short(i)+". Parliament is closed.":short(i)+" crowns a king.");}}}
-  F.state={FORMS,BORN,form,decree,title,may,change,odds,hold,setHold,ask,lobby,menu,liked,day:daily,name:i=>{const q=row(i);return q.over!=null&&q.st==="annexed"?"The Province of "+short(i):FORMS[q.form]&&q.form!==BORN[i]?FORMS[q.form].name(short(i)):"";},
+  F.state={FORMS,BORN,form,decree,title,may,change,odds,hold,setHold,ask,lobby,menu,liked,seize:set,day:daily,name:i=>{const q=row(i);return q.over!=null&&q.st==="annexed"?"The Province of "+short(i):FORMS[q.form]&&q.form!==BORN[i]?FORMS[q.form].name(short(i)):"";},
     // what flies there when it is not the old one: flags.js setRegime
     regime:i=>{const f=row(i).form;return!FORMS[f]||f===BORN[i]?null:{crown:"monarchy",junta:"junta",commune:"communism",company:"dictatorship"}[f]||null;}};
   if(Q.flags)safe(()=>Q.flags());

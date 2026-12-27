@@ -43,7 +43,6 @@
    average left", which on this machine is a different picture every run.
    army.js grew two drive-only verbs for this and nothing in the game calls
    them: showFreeze() cuts the chain, showAdvance(sec) becomes the only clock.
-   Same seam and same argument as battle.js's execute()/shotAudit().
 */
 
 const subjects = [

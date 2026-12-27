@@ -1064,12 +1064,7 @@
     }
     if (t.gnd && CBZ.metroGround.disposeTile) { try { CBZ.metroGround.disposeTile(M.plan, t.gnd); } catch (e) {} }
     if (t.cols && t.cols.length) {
-      const gone = new Set(t.cols);
-      const cols = CBZ.colliders;
-      let w = 0;
-      for (let i = 0; i < cols.length; i++) if (!gone.has(cols[i])) cols[w++] = cols[i];
-      cols.length = w;
-      if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+      CBZ.colliderRemoveMany(t.cols);
     }
     t.cols = null; t.built = false; t.gndBuilt = false; t.fabBuilt = false;
     _audit.tileDrops++;

@@ -315,7 +315,7 @@
   function gunStat(wid) {
     if (W.outpost && W.outpost.statLine) return W.outpost.statLine(wid);
     const w = W.gun(wid);
-    return w ? ("DMG " + w.damage + "  ·  " + (w.range || 0) + "M") : "bare hands";
+    return w ? ("DMG " + w.damage + ", " + (w.range || 0) + "M") : "bare hands";
   }
   function gunName(wid) { return (!wid || wid === "fists") ? "BARE HANDS" : W.gunLabel(wid); }
 
@@ -414,7 +414,7 @@
     return '<div class="wl-lbl">YOURSELF</div><div class="wl-card">' +
       '<div class="wl-la-row">' +
         '<div class="wl-la-txt"><div class="wl-la-nm">' + y.name + '</div>' +
-        '<div class="wl-la-st">' + gunName(y.wid) + '  ·  ' + W.armour(y.armour).label + '</div>' +
+        '<div class="wl-la-st">' + gunName(y.wid) + ', ' + W.armour(y.armour).label + '</div>' +
         '</div><div class="wl-la-act">' +
           '<button class="wl-btn" data-pick="you">GUN</button>' +
           '<button class="wl-btn" data-apick="you">ARMOUR</button>' +
@@ -501,12 +501,12 @@
       const hurt = g.men.filter(function (s) { return s.wounded; }).length;
       // army.js's stacks already carry the gun and armour; the fallback's do not
       const kit = g.wid != null
-        ? gunName(g.wid) + ' · ' + W.armour(g.armour).label
+        ? gunName(g.wid) + ', ' + W.armour(g.armour).label
         : armed + ' ARMED';
       h += '<button class="wl-la-grp' + (open ? " on" : "") + '" data-tier="' + k + '">' +
         '<span>' + g.men.length + ' × ' + (g.label || W.tier(g.tier).label) +
           '<br><span class="n" style="letter-spacing:.1em">' + kit + '</span></span>' +
-        '<span class="n">' + (hurt ? hurt + ' HURT · ' : '') +
+        '<span class="n">' + (hurt ? hurt + ' HURT, ' : '') +
           'POWER ' + Math.round(W.power(g.men)) + (open ? '  ▾' : '  ▸') + '</span></button>';
       if (!open) continue;
       h += '<div class="wl-card">';
@@ -515,8 +515,8 @@
         const s = men[k];
         h += '<div class="wl-la-row">' +
           '<div class="wl-la-txt"><div class="wl-la-nm">' + s.name + (s.wounded ? ' <span class="wl-la-w">WOUNDED</span>' : '') + '</div>' +
-          '<div class="wl-la-st">' + gunName(s.wid) + '  ·  ' + W.armour(s.armour).label +
-            '  ·  ' + (s.kills || 0) + ' KILLS  ·  ' + (s.battles || 0) + ' BATTLES  ·  PW ' + Math.round(W.soldierPower(s)) + '</div>' +
+          '<div class="wl-la-st">' + gunName(s.wid) + ', ' + W.armour(s.armour).label +
+            ', ' + (s.kills || 0) + ' KILLS, ' + (s.battles || 0) + ' BATTLES, PW ' + Math.round(W.soldierPower(s)) + '</div>' +
           '</div><div class="wl-la-act"><button class="wl-btn" data-pick="' + s.id + '">KIT</button></div>' +
           '</div>' +
           (PICK === String(s.id) ? pickerFor(s, String(s.id)) : "");

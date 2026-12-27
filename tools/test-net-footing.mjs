@@ -55,7 +55,7 @@ lowest = Infinity;
 ch.phase = 0;
 // Populate the cache with real straight strides until this runner uses it.
 let frames = 0;
-while (!ch._walk?.on && ++frames <= 450) frame(21);
+while (!ch._walk?.on && ++frames <= 450) { frame(21); C.gait.practiseStep(3); }   // (core/loop.js does it after the step: CBZ.inPieces)
 assert.ok(ch._walk?.on, "no shared stride was exercised");
 frame(19);
 assert.equal(ch._walk.on, false, "remote kept a borrowed stride inside 20 m");
@@ -88,12 +88,21 @@ function pedestrian(distance, v = speed, flags = 0) {
   receive({n:t, pd:[[nid, 0, pz, 0, v, flags, 100, 0]]});
   update(dt);
 }
-const clock = net.clock;
+// He is made between the pictures, a piece at a time (the loop is held here, so this does it). Until he
+// is whole he is nowhere; then he stands where the last word had him, not where he was when it began.
+const clock = net.clock, inPieces = C.inPieces, jobs = [];
+let pieces = 0;
+C.inPieces = (it, opts) => { const J = inPieces(it, opts); J.piece = () => { pieces++; const q = it.next(); if (q.done) { J.done = true; J.value = q.value; } }; jobs.push(J); return J; };
 try {
   net.clock = (...args) => ({...clock(...args), time});
   pedestrian(13);
-} finally { net.clock = clock; }
+  assert.equal(C.netPuppetByNid(nid), null, "a body was made whole in one picture");
+  assert.equal(jobs.length, 1, "one body at a time");
+  while (!C.netPuppetByNid(nid) && pieces < 400) { if (!jobs[0].done) jobs[0].piece(); pedestrian(13); }
+} finally { net.clock = clock; C.inPieces = inPieces; }
 const ped = C.netPuppetByNid(nid);
+assert.ok(ped, "he never came");
+assert.ok(Math.abs(ped.group.position.z - pz) < 0.3, `he came in ${(ped.group.position.z - pz).toFixed(2)} m from where he is`);
 ped.ch.phase = 0;
 for (const action of ["close", "stop", "fire"]) {
   let wait = 0;
@@ -105,4 +114,4 @@ for (const action of ["close", "stop", "fire"]) {
 }
 assert.deepEqual(errors, []);
 const mm = y => Math.round(y * 100000) / 100 || 0;
-print({frontier, framesToBorrow:frames, spawnShoeMm:mm(spawnY), lowestRunMm:mm(lowest)});
+print({frontier, piecesToMakeHim:pieces, framesToBorrow:frames, spawnShoeMm:mm(spawnY), lowestRunMm:mm(lowest)});

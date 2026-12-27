@@ -5400,7 +5400,11 @@
   }
   const lapWide = (S) => (ax) => 1 - 0.5 * sm01((ax - 0.55 * S.W) / (0.35 * S.W));
   const torsoKey = (spec, lod, paint) => spec.key + "|" + (lod >= 2 ? 2 : 1) + "|" + (paint ? paint.key : "-");
-  function torsoBake(spec, lod, paint) { const g = TORSO_GEO[torsoKey(spec, lod, paint)]; if (g) return g; const it = torsoSteps(spec, lod, paint); let r; do r = it.next(); while (!r.done); return r.value; }
+  function torsoBake(spec, lod, paint) {
+    const g = TORSO_GEO[torsoKey(spec, lod, paint)]; if (g) return g;
+    // (a coat is 12 to 30 ms: whoever dresses him in pieces has it cut a few rings at a time, and begins again: ASK, CBZ.charTry)
+    if (ASK) { const s = Object.assign({}, spec), f = function () { torsoBake(s, lod, paint); }; f.steps = function () { return torsoSteps(s, lod, paint); }; wantFirst(f); }
+    const it = torsoSteps(spec, lod, paint); let r; do r = it.next(); while (!r.done); return r.value; }
   /* CUT A FEW RINGS AT A TIME, for whoever can wait a frame or two: a coat is 12 to 20 ms in one piece.
      Three milliseconds a frame for everybody together. -> true when it lies ready */
   const BAKES = new Map();
@@ -11632,6 +11636,10 @@
     // layer on purpose (CBZ.meleePoses.react, entities/meleeposes.js), so
     // nothing above pulls a man who is going down back upright.
     if (CBZ.meleePoses) CBZ.meleePoses.react(ch, dt, moving, J);
+    // a held pose that has the whole of him, not his arms alone (over a rail,
+    // a crate up off the ground: world/isles_goods.js trunk): his back and his
+    // hips written after everything above that would stand him up again
+    if (posing && poseFn.whole && !(ch.fall && ch.fall.on)) poseFn.whole(ch, dt, speed);
     // LAST inside the base animator: KO, stagger, punch and surrender all get
     // their final Euler before the shared socket is solved.
     lockCharacterHips(ch);
@@ -12837,6 +12845,16 @@
        stoop    rad he is bent forward  limp   {side, sev} an old one
        lip      a painted mouth (the stage)
      null puts back what he was built with (a pooled body is somebody else now). */
+  // ..and what that takes, cut a piece at a time beforehand (city/outfits.js cityDressSteps): the first man with a week's
+  // beard had his hair, his head and the beard cut in one step, 40 ms on a phone
+  CBZ.charGroomAhead = function* (rig, g) {
+    const s = rig && rig.skinSlots, R = rig && rig.faceRest;
+    if (!g || !s || !R || !R.v2 || rig.child || R.form === "c" || R.form === "t") return;
+    if (g.hair && HAIR_STYLES[g.hair]) for (const m of s.hair || []) if (m && m.isMesh && m.userData.hairS != null) for (const far of [false, true]) { hairGeometry(g.hair, m.userData.hairS, far, m.userData.hairYoke); yield; }
+    const want = g.beard && R.form === "m" ? g.beard : null;
+    if (beardHas(want)) { beardGeometry(want, R.form); yield; }
+    if (rig.head && rig.head.geometry && rig.head.geometry._shared) { headGeometry(R.form, R.nose, R.near ? (R.mid ? 2 : 0) : 1, headShade(Object.assign({}, R, { shade: g.life ? g.life : want === "stubble" ? 1 : R.shade, grown: want ? beardGrown(want, g.beardHex != null ? g.beardHex : g.hairHex != null ? g.hairHex : 0x4a3526) : R.grown }))); yield; }
+  };
   CBZ.charGroom = function (rig, g) {
     const s = rig && rig.skinSlots, R = rig && rig.faceRest, F = rig && rig.face;
     if (!s || !R || !R.v2 || !F || rig.child || R.form === "c" || R.form === "t") return false;
@@ -12892,6 +12910,20 @@
     const ch = makeCharacter(c);
     if (ch) { ch.personId = ++personN; RIGS.add(weak(ch)); }
     return ch;
+  };
+  // -> null, all of fn is done; or a function that cuts the first thing that was missing for it (call it, or go through its .steps(),
+  // and begin again: fn must be something that can be done over, as dressing somebody is)
+  CBZ.charTry = function (fn) {
+    const A = ASK = { f: null }; try { fn(); } catch (e) { if (e !== A) throw e; } finally { ASK = null; }
+    return A.f;
+  };
+  // fn done over until nothing is missing for it, with a pause after each piece of what was (again: called after each try that was given up)
+  CBZ.charParts = function* (fn, again) {
+    for (let i = 0; i < 30; i++) {
+      const f = CBZ.charTry(fn); if (!f) return;
+      if (again) again(); yield; if (f.steps) yield* f.steps(); else f(); yield;
+    }
+    fn();
   };
   // -> the body, or a function that cuts the first thing missing for it (call it, ask again)
   CBZ.characterTry = function (c) {

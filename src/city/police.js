@@ -39,8 +39,13 @@
   function copAnim(c, camx, camz) {
     if (!c || !c.pos) return false;
     const dx = c.pos.x - camx, dz = c.pos.z - camz, d2 = dx * dx + dz * dz;
+    c._camD2 = d2;
     if (c._outN > 8 && d2 > 20 * 20 && !c.sees) return false;             // (out of the picture for eight steps: peds.js hiddenPose)
     return d2 < ANIM_D2 || (!!(c.group && c.group.visible !== false) && d2 < COP_VIS_ANIM_D2);
+  }
+  // (far off a plain walk is borrowed, as everybody's is: entities/gait.js share. Whoever holds a gun up or fights has his own.)
+  function walkPose(c, speed, dt) {
+    if (CBZ.gait && CBZ.gait.share) CBZ.gait.share(c.char, speed, dt, c._camD2 > 484); else animChar(c.char, speed, dt);
   }
   /* THE WORLD THE FORCE POLICES. Gang City's arena, or the island in force
      presented as a town (world/island_town.js): the same department, its
@@ -561,7 +566,7 @@
     c.group.rotation.y = m.yaw;
     c.speed = m.speed;
     finalizeMove(c);
-    if (near) animChar(c.char, m.gs, dt);
+    if (near) walkPose(c, m.gs, dt);
   }
 
   // beats walk in TWOS: a mate-less ambient cop claims the nearest free single.
@@ -5160,7 +5165,7 @@
     c.group.rotation.y = m.yaw;
     c.speed = m.speed;
     finalizeMove(c);
-    if (near) animChar(c.char, m.gs, dt);
+    if (near) walkPose(c, m.gs, dt);
   }
   // the leg out of a station's hall: straight down the door's axis on the
   // motor alone. The brain's walk and the city's context kernel steered him
@@ -5173,7 +5178,7 @@
     c.group.rotation.y = m.yaw;
     c.speed = m.speed;
     finalizeMove(c);
-    if (near) animChar(c.char, m.gs, dt);
+    if (near) walkPose(c, m.gs, dt);
   }
   // stop: the motor brakes him (a few tenths of a second, never a freeze in a
   // frame) holding the heading rawFace has been turning him to

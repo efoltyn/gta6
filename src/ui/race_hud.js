@@ -11,6 +11,8 @@
      update({ time, lap, left, place, last, best, ahead, behind, note, tone, racers:{ key:{x,z,heading,place,out} } })
         every frame; place 0: not shown (yet). heading: forward is (cos h, sin h) in x, z. left: metres to go, shown when there is one lap.
         ahead, behind: the gap to that racer, seconds or words ("12 m")
+        laps: how many there are now (a race can be made longer)
+     radio(who, text, urgent)   what came over the radio, till radio(null). who: "spotter" | "chief"
      lights(n, green)   n of five red lamps, then green      say(text, tone, seconds)   one word across the road
      finish({ place, time, rows:[{ key, place, label, time, best, you }], note, hold })
         the place, then the table. Call again as others come home. hold: seconds the table stays (9), 0 till stop()
@@ -251,11 +253,11 @@
     root.innerHTML = '<div class="rh-clock"><p class="rh-time"><i>TIME</i><b></b></p><p class="rh-lap"><i></i><b></b></p><p class="rh-last"></p><p class="rh-note"></p></div>' +
       '<div class="rh-place"><canvas></canvas></div><div class="rh-order"></div><canvas class="rh-map"></canvas>' +
       '<div class="rh-call"><div class="rh-lamps"><i></i><i></i><i></i><i></i><i></i></div><strong></strong></div>' +
-      '<div class="rh-home"><canvas></canvas><b></b></div><div class="rh-table"><h3><span></span><b></b></h3><ol></ol><p></p></div>';
+      '<div class="rh-radio"><i></i><span></span></div><div class="rh-home"><canvas></canvas><b></b></div><div class="rh-table"><h3><span></span><b></b></h3><ol></ol><p></p></div>';
     document.body.appendChild(root);
     const q = (s) => root.querySelector(s);
     ui = { root, time: q(".rh-time b"), lap: q(".rh-lap"), last: q(".rh-last"), note: q(".rh-note"), place: q(".rh-place canvas"), order: q(".rh-order"), map: q(".rh-map"),
-      lamps: q(".rh-lamps"), word: q(".rh-call strong"), home: q(".rh-home"), table: q(".rh-table") };
+      lamps: q(".rh-lamps"), word: q(".rh-call strong"), radio: q(".rh-radio"), home: q(".rh-home"), table: q(".rh-table") };
     window.addEventListener("resize", () => { if (R) R.stale = true; });
     if (document.fonts) document.fonts.load("700 40px Oswald").then(() => { if (R) R.stale = true; }, () => {});
   }
@@ -283,7 +285,7 @@
   function stop() {
     if (!R) return;
     R.timers.forEach(clearTimeout); R = null;
-    ui.root.className = ""; document.body.classList.remove("race-on"); lights(0, false);
+    ui.root.className = ""; document.body.classList.remove("race-on"); lights(0, false); radio(null);
   }
   const later = (s, fn) => { const id = setTimeout(fn, s * 1000); R.timers.push(id); return id; };
 
@@ -301,7 +303,7 @@
     drawMap(u.racers);
   }
   function text(u) {
-    digits(ui.time, clock(u.time || 0, R.digits));
+    digits(ui.time, clock(u.time || 0, R.digits)); if (u.laps) R.laps = u.laps;
     if (R.laps > 1) {
       const lap = clamp(u.lap || 1, 1, R.laps);
       pairs(ui.lap, "LAP", lap + "<small>/" + R.laps + "</small>");
@@ -359,6 +361,10 @@
     R.word = later(secs || 2.2, () => ui.word.classList.remove("on"));
   }
 
+  function radio(who, s, urgent) {
+    if (!ui) return; const e = ui.radio, on = !!(R && who); if (on) { write(e.children[1], s); e.className = "rh-radio on " + who + (urgent ? " now" : ""); } else e.classList.remove("on");
+  }
+
   function finish(f) {
     if (!R) return;
     const first = !R.end; f = R.end = Object.assign(R.end || {}, f);
@@ -396,5 +402,5 @@
     if (!R) return; const P = CBZ.cityCharPanel;
     if (R.mode !== CBZ.game.mode) stop(); else ui.root.classList.toggle("quiet", !!(P && P.hudHidden && P.hudHidden()));
   });
-  CBZ.raceHud = { start, update, lights, say, finish, stop, on: () => (R ? R.id || true : false), face, fit, clock, toGo, ordinal };
+  CBZ.raceHud = { start, update, lights, say, radio, finish, stop, on: () => (R ? R.id || true : false), face, fit, clock, toGo, ordinal };
 })();

@@ -450,7 +450,7 @@
     const c = (o && o.cord) || [0.1, -0.2], lo = Math.min(-0.42, c[1] - 0.14);
     H.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(0, -0.18, 0.06), V(0.004, -0.27, 0.075), V(c[0] * 0.45, lo, 0.07), V(c[0], c[1] - 0.08, 0.045), V(c[0], c[1], 0.012), V(c[0], c[1] + 0.012, 0)]), CBZ.isMobileDevice ? 14 : 26, 0.006, 6, false));
     const g = THREE.BufferGeometryUtils.mergeBufferGeometries(H, false); for (const e of H) e.dispose();
-    stat(g, steel, x, y, z, { ry: ry || 0, cast: false }); stat(receiver(), skin("steel", 0x1c1e22, 0.6), x, y, z, { ry: ry || 0, cast: false });
+    stat(g, steel, x, y, z, { ry: ry || 0, cast: false }); if (!(o && o.bare)) stat(receiver(), skin("steel", 0x1c1e22, 0.6), x, y, z, { ry: ry || 0, cast: false });
   }
   // eight boxes on the edges of an octagon of circumradius R (flats on the axes)
   function octRing(R, y, h, t, mat, x, z, o) {
@@ -881,15 +881,6 @@
   CBZ.TOWER_DECK = TOWER_DECK;
   CBZ.guardTower = guardTower;
   CBZ.prisonTowers = towerRecs;   // entities/towerwatch.js posts an officer on each manned one
-  // the tower whose catwalk (x, z, y) is on, or null (towerwatch.js, capture.js)
-  CBZ.prisonTowerAt = function (x, z, y, pad) {
-    for (let i = 0; i < towerRecs.length; i++) {
-      const T = towerRecs[i];
-      if (y != null && (y < T.floor - 0.6 || y > T.floor + 3)) continue;
-      if (Math.hypot(x - T.x, z - T.z) < T.deckR + (pad || 0)) return T;
-    }
-    return null;
-  };
 
   /* ==========================================================
      6. CHAIN-LINK FENCE.
@@ -910,7 +901,6 @@
     const coil = skin("galv", 0xd8dde3);
     const gates = (run.gates || []).slice().sort((a, b) => a.at - b.at);
     const solid = run.solid !== false;
-    fenceRuns.push({ x0, z0, x1, z1, len });
 
     // the pieces between gates
     const segs = [];
@@ -921,6 +911,8 @@
       cur = Math.max(cur, b);
     }
     if (cur < len - 0.05) segs.push([cur, len]);
+    // (what systems/prisonwire.js cuts: where the mesh is, post to post, and whether it is a fence at all)
+    fenceRuns.push({ x0, z0, x1, z1, len, ux, uz, h, segs, solid: solid && !run.noCollide });
 
     for (const s of segs) {
       const a = s[0], b = s[1], L = b - a;
@@ -991,7 +983,7 @@
       if (g.open) {
         leaf(a, L / 2 - 0.05, 1.75 * (g.side || 1));
         leaf(b, L / 2 - 0.05, Math.PI - 1.75 * (g.side || 1));
-      } else {
+      } else if (!g.bare) {                  // (bare: whoever asked hangs a leaf of his own)
         leaf(a, L - 0.05, 0);
         if (solid && !run.noCollide) {
           const ax = x0 + ux * a, az = z0 + uz * a, bx = x0 + ux * b, bz = z0 + uz * b;
@@ -1040,7 +1032,6 @@
     root().add(m);
     return m;
   }
-  CBZ.prisonSign = signPlate;
 
   /* ==========================================================
      7. FLOODLIGHT MAST. 18 m, four heads on a crossarm, on the flood
@@ -1091,7 +1082,7 @@
         `program` names what the patch is for; the audit sums it.
      ========================================================== */
   const programs = [];
-  if (CBZ.onPrisonDown) CBZ.onPrisonDown(function () { programs.length = fenceRuns.length = towerRecs.length = 0; for (const k of Array.from(MATS.keys())) if (/^lit:/.test(k)) MATS.delete(k); });          // (the jail is taken down: core/prisonlazy.js)
+  if (CBZ.onPrisonDown) CBZ.onPrisonDown(function () { if (CBZ.prisonPlumbing) CBZ.prisonPlumbing.length = 0; programs.length = fenceRuns.length = towerRecs.length = 0; for (const k of Array.from(MATS.keys())) if (/^lit:/.test(k)) MATS.delete(k); });          // (the jail is taken down: core/prisonlazy.js)
   // THE ONE GROUND-LAYER RULE, shared by every flat patch in the prison
   // (world/ground.js's base/yard/walkway, world/southblock.js's apron, path
   // and court, and ground() below). Lower patch => pushed further back, so
@@ -1135,6 +1126,7 @@
     m.rotation.x = -Math.PI / 2; m.position.set(x, y, z);
     m.receiveShadow = true;
     m.userData.ground = kind;
+    if (kind === "turf") { mat.userData.prKind = 5; m.userData.dynamic = true; }      // worn where men walk (world/prisonlook.js)
     root().add(m);
     if (o.program) programs.push({ id: o.program, x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, m2: w * d });
     return m;
@@ -1149,7 +1141,6 @@
     c.setRGB((c.r * 0.7 + g * 0.3) * 0.84, (c.g * 0.7 + g * 0.3) * 0.84, (c.b * 0.7 + g * 0.3) * 0.84);
     return addBox(x, y != null ? y : 0.023, z, w, 0.004, d, c.getHex(), { cast: false });
   }
-  CBZ.prisonPaint = paint;
   function program(id, x0, x1, z0, z1) { programs.push({ id, x0, x1, z0, z1, m2: (x1 - x0) * (z1 - z0) }); }
 
   /* ==========================================================
@@ -1223,6 +1214,28 @@
     }
     return NET_CORD;
   }
+  /* THE LOADED BAR: shaft, sleeves, collars, two plates a side. Two meshes,
+     the iron and the steel, that somebody is going to lift (systems/
+     prisonsport.js), so nothing may bake or freeze them. */
+  const BAR = {};
+  function barbell(x, y, z) {
+    if (!BAR.plates) {
+      const steel = [], iron = [], cyl = (list, r, len, cx, seg) => list.push(new THREE.CylinderGeometry(r, r, len, seg || 12).rotateZ(Math.PI / 2).translate(cx, 0, 0));
+      cyl(steel, 0.014, 1.31, 0);
+      for (const s of [-1, 1]) {
+        cyl(steel, 0.032, 0.03, s * 0.67);               // the inner collar
+        cyl(steel, 0.025, 0.41, s * 0.89);               // the sleeve
+        cyl(steel, 0.04, 0.03, s * 0.81);                // spring collar
+        cyl(iron, 0.225, 0.045, s * 0.715, 26);          // two 20 kg plates
+        cyl(iron, 0.225, 0.045, s * 0.765, 26);
+        cyl(iron, 0.085, 0.052, s * 0.767, 16);          // the hub, proud of the face
+      }
+      BAR.steel = THREE.BufferGeometryUtils.mergeGeometries(steel); BAR.plates = THREE.BufferGeometryUtils.mergeGeometries(iron);
+    }
+    const mk = (g, m) => { const me = new THREE.Mesh(g, m); me.position.set(x, y, z); me.castShadow = me.receiveShadow = true; me.userData.dynamic = me.userData.mover = true; root().add(me); return me; };
+    return [mk(BAR.plates, skin("steel", 0x1c1e22, 0.7)), mk(BAR.steel, skin("galv", 0xb4bcc4))];
+  }
+
   function hoop(px, pz, fx, fz, o) {
     o = o || {};
     const ry = Math.atan2(fx, fz);                // local +z = into the court
@@ -1267,13 +1280,16 @@
     rbox(px, pz, ry, 0, rimY - 0.005, boardZ + 0.09, 0.14, 0.02, 0.15, orange, { cast: false });
     rtube(px, pz, ry, [0, rimY - 0.14, boardZ + 0.03], [0, rimY - 0.01, boardZ + 0.16], 0.012, orange, { cast: false });
     stat(new THREE.TorusGeometry(0.2335, 0.009, 6, 28), orange, px + rz * sn, rimY, pz + rz * c, { rx: Math.PI / 2, cast: false });
-    // the net
-    for (const pts of netStrands()) {
-      const tg = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 6, 0.005, 3, false);
-      stat(tg, cord, px + rz * sn, rimY - 0.01, pz + rz * c, { cast: false });
-    }
-    stat(new THREE.TorusGeometry(0.13, 0.006, 4, 16), cord, px + rz * sn, rimY - 0.43, pz + rz * c, { rx: Math.PI / 2, cast: false });
-    return { x: px, z: pz };
+    // the net: one piece hung from the ring, so it can kick when a ball drops
+    // through it (o.live: the court somebody plays on)
+    const hx = px + rz * sn, hz = pz + rz * c, cords = netStrands().map((pts) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 6, 0.005, 3, false));
+    cords.push(new THREE.TorusGeometry(0.13, 0.006, 4, 16).rotateX(Math.PI / 2).translate(0, -0.42, 0));
+    let net = null;
+    if (o.live) {
+      net = new THREE.Mesh(THREE.BufferGeometryUtils.mergeGeometries(cords), cord);
+      net.position.set(hx, rimY - 0.01, hz); net.receiveShadow = true; net.userData.dynamic = net.userData.mover = true; root().add(net);
+    } else for (const g of cords) stat(g, cord, hx, rimY - 0.01, hz, { cast: false });
+    return { x: hx, y: rimY, z: hz, board: { x: px + sn * (boardZ + 0.0175), z: pz + c * (boardZ + 0.0175) }, net: net };
   }
 
   /* THE CANOPY. A mono-pitch steel shed roof on square posts: eave beams
@@ -1647,7 +1663,9 @@
     ry = ry || 0;
     const bin = skin("steel", o.tone != null ? o.tone : 0x2f6b3a), lid = skin("steel", 0x17191c, 0.75);
     const dark = skin("steel", 0x3a4048), rubber = skin("steel", 0x1c1e22, 0.7), hole = skin("steel", 0x0c0d0f, 0.9);
-    const P = (g, m, oo) => place(g, m, x, z, ry, oo || { cast: false });
+    // o.into(geo, mat, part): hand the pieces over instead of standing them
+    // (a bin that is picked up; part "lid0" / "lid1" are its two lids)
+    const P = o.into ? (g, m, oo, part) => o.into(g, m, part) : (g, m, oo) => place(g, m, x, z, ry, oo || { cast: false });
     P(profileGeo([[-0.62, 0.16], [-0.82, 1.3], [0.78, 1.36], [0.72, 0.16]], 2.0, 0.03), bin, {});
     // the lip round the opening
     P(lbox(0, 1.31, -0.84, 2.04, 0.07, 0.06), bin);
@@ -1658,8 +1676,8 @@
     for (const s of [-1, 1]) {
       const g = profileGeo([[-0.9, 0], [-0.9, 0.03], [-0.84, 0.07], [0.8, 0.075], [0.84, 0.04], [0.84, 0]], 0.96, 0.012);
       g.rotateX(-slope); g.translate(s * 0.5, 1.365, 0);
-      P(g, lid, {});
-      P(lbox(s * 0.5, 1.425, -0.5, 0.5, 0.02, 0.05), lid);                 // the moulded grip
+      P(g, lid, {}, s < 0 ? "lid0" : "lid1");
+      P(lbox(s * 0.5, 1.425, -0.5, 0.5, 0.02, 0.05), lid, null, s < 0 ? "lid0" : "lid1");                 // the moulded grip
     }
     const hb = new THREE.CylinderGeometry(0.025, 0.025, 2.0, 8); hb.rotateZ(Math.PI / 2); hb.translate(0, 1.42, 0.83); P(hb, dark);
     // pressed ribs up the sloped front
@@ -1677,7 +1695,7 @@
       for (const k of [-1, 1]) P(lbox(s * 0.8 + k * 0.035, 0.08, t * 0.5, 0.01, 0.1, 0.08), dark);
       P(lwheel(s * 0.8, t * 0.5, 0.06, 0.05), rubber);
     }
-    return footprint(x, z, ry, 1.1, 0.9);
+    return o.into ? null : footprint(x, z, ry, 1.1, 0.9);
   }
 
   /* ==========================================================
@@ -1725,7 +1743,16 @@
      chase with the basin and push-button tap on top, the bowl with its
      rolled rim cantilevered off the front, no seat. (x, z) is the wall-face
      point it stands against; `face` is the unit direction into the room. */
+  /* EVERY FITTING WITH WATER IN IT (world/prisonworks.js runs them). A record:
+     x, z the unit, y its floor, out {x,z} into the room; bowl {x,y,z,r} the
+     pan at its water line, spout {x,y,z} + basinY where the stream lands,
+     head {x,y,z} a rose, btn / flushBtn where the finger goes, cell its cell,
+     valve true = a tap that stays on until it is shut. */
+  if (!CBZ.prisonPlumbing) CBZ.prisonPlumbing = [];
   function combi(x, z, fx, fz) {
+    const W = function (d, y, lat) { return { x: x + fx * d + fz * (lat || 0), y: y, z: z + fz * d - fx * (lat || 0) }; };
+    CBZ.prisonPlumbing.push({ x: x + fx * 0.2, z: z + fz * 0.2, y: 0, out: { x: fx, z: fz }, bowl: Object.assign(W(0.44, 0.402), { r: 0.165 }), spout: W(0.12, 1.17), basinY: 1.15,
+      btn: W(0.10, 1.24), flushBtn: W(0.275, 0.92, 0.18), cell: null });
     const ss = skin("steel", 0xc9ced3, 0.28), dark = skin("steel", 0x6b7480, 0.4);
     const ry = Math.atan2(fx, fz);
     rbox(x, z, ry, 0, 0.56, 0.13, 0.62, 1.12, 0.26, ss, { uv: 1 });              // the chase
@@ -1775,8 +1802,8 @@
   };
 
   CBZ.prisonKit = {
-    skin, skinBox, worldUV, stat, picture, monitor, handset, receiver, octRing, post, coilRun, fence, floodMast, ground, paint, program, sign: signPlate, toneUp,
-    tube, rbox, rtube, picnicTable, hoop, canopy, drum, pallet,
+    skin, skinBox, worldUV, stat, picture, monitor, handset, receiver, octRing, post, coilRun, fence, fenceRuns, floodMast, ground, paint, program, sign: signPlate, toneUp,
+    tube, rbox, rtube, picnicTable, hoop, barbell, canopy, drum, pallet,
     courtHalf, bleacher, profileGeo, vehicle, dumpster, workbench, combi,
     TOWER_DECK, TILE,
     // roombuild.js's roomShell skins its walls with this when a caller does not

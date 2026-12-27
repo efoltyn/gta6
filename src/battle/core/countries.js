@@ -218,7 +218,7 @@
     /* ---- ANCIENT ARMIES. They do not carry rifles: `era: "ancient"` hands
        their men to the infantry core's LINE OF BATTLE (close order, the
        throwing spear, the sword and the shield; src/battle/core/infantry.js)
-       and their kit to entities/ancientkit.js. `ancient` is what each man
+       and their bodies and kit to src/battle/legion.js. `ancient` is what each man
        carries: his sword, how many throwing spears, his shield, his body
        armour and helmet (systems/armour.js classes, so a rifle round is
        resolved against the real thing). */
