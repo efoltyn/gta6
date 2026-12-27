@@ -399,7 +399,7 @@ function count(g, a) {
   const T = el("tally"), row = function (n, of, t) { return "<div><b>" + n + (of != null ? "<i> / " + of + "</i>" : "") + "</b><span>" + t + "</span></div>"; };
   T.innerHTML = row(g.standing, g.houses, "Houses standing") + row(g.yours, null, "Houses you bombed") + row(g.theirs, null, "Houses they bombed") + row(g.alive, g.people, "Neighbors alive")
     + row(a ? a.crew : 0, a ? a.of : 5, "Your crew") + row(g.down, g.of, "Raiders down");
-  const o = el("over"); o.style.display = "flex"; void o.offsetWidth; o.classList.add("on");
+  G.hud.el.style.display = "none"; const o = el("over"); o.style.display = "flex"; void o.offsetWidth; o.classList.add("on");
 }
 el("again").addEventListener("click", function () { location.reload(); });
 

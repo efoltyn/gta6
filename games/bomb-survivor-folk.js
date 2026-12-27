@@ -115,7 +115,7 @@
     };
     F.leave = function () { if (!cel) return; cel.g.visible = false; const H = F.under; F.under = null; if (H) for (const a of H.inside) { a.group.visible = false; a.hidden = true; } };
     function seatDown(a, i) {
-      const n = i % 12, s = n % 2 ? 1 : -1, z = 2.5 - (n >> 1) * 1.5 - (n % 2) * 0.45; a.hidden = false; a.group.visible = true; const ch = a.char; ch.pose = null; ch.crouch = false; ch.pronePose = false; a.cel = i;
+      const n = i % 22, s = n % 2 ? 1 : -1, z = 2.6 - (n >> 1) * 0.9 - (n % 2) * 0.4; a.hidden = false; a.group.visible = true; const ch = a.char; ch.pose = null; ch.crouch = false; ch.pronePose = false; a.cel = i;
       if (a.lying) { a.pos.set(CEL.x + 1.35, CEL.y + 0.49, CEL.z + 5.35); a.yaw = 0; a.group.rotation.set(-Math.PI / 2, 0, 0, "YXZ"); a.group.position.set(CEL.x + 1.35, CEL.y + 0.62, CEL.z + 5.2); ch.sitting = false; return; }
       a.pos.set(CEL.x + s * (CEL.w / 2 - 0.42), CEL.y, CEL.z + z); a.yaw = -s * Math.PI / 2; ch.sitting = true; ch.seatRef = { cushion: 0.45, floorBelow: 0, kind: "bench" }; a.sp = 0;
     }

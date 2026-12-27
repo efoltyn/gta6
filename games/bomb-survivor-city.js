@@ -29,7 +29,7 @@
     const THREE = G.THREE, CBZ = G.CBZ, clamp = G.clamp, fx = G.fx, K = G.plane, micro = CBZ.micro;
     const T = G.rects.town, LOTS = G.LOTS, groundAt = G.groundAt, rnd = CBZ.seedStream ? CBZ.seedStream("bs-city") : G.rnd;
     const paint = K.paint, merge = K.merge, box = K.box, cyl = K.cyl;
-    const C = { works: [], guns: [], lights: [], craters: [], duds: [], fires: [], mains: [], roster: [], bombs: 0, flash: 0, wind: { x: 5.5, z: -2.5 }, log: { you: { houses: 0, works: 0, guns: 0, bombs: 0 }, all: { houses: 0 } } };
+    const C = { works: [], guns: [], lights: [], craters: [], duds: [], fires: [], mains: [], roster: [], bombs: 0, flash: 0, clock: 0, wind: { x: 5.5, z: -2.5 }, log: { you: { houses: 0, works: 0, guns: 0, bombs: 0 }, all: { houses: 0 } } };
     const HEAR = [];
     C.on = function (fn) { HEAR.push(fn); return fn; };
     const matV = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -47,7 +47,7 @@
     }
     function isDown(L) { if (!L.down && L.rec && L.rec._down) fell(L, null); return L.down; }
     function fell(L, by) {
-      if (L.down) return; L.down = true; L.fell = by || L.lastBy || null; C.log.all.houses++;
+      if (L.down) return; L.down = true; L.downT = C.clock; L.fell = by || L.lastBy || null; C.log.all.houses++;
       if (L.fell === "you") C.log.you.houses++;
       for (const f of HEAR2) f(L);
     }
@@ -488,6 +488,7 @@
 
     let slow = 0;
     C.step = function (dt) {
+      C.clock += dt;
       stepBombs(dt); stepShells(dt); stepLights(dt); stepWorks(dt); stepMains(dt); stepFires(dt); stepCaves(dt);
       if ((slow -= dt) <= 0) { slow = 0.5; for (const L of LOTS) if (!L.down && L.rec && L.rec._down) isDown(L); }
       for (const g of C.guns) { g.recoil[0] = Math.max(0, g.recoil[0] - dt * 7); g.recoil[1] = Math.max(0, g.recoil[1] - dt * 7); if (g.ok) C.pose(g); }

@@ -324,7 +324,8 @@
       dawnT = 0; F.allOut(); S.muffle(0); S.drone(0, 1); show("", false, ""); ctl.show(false); G.hud.prompt(null); G.hud.danger(0); G.hud.health(1); for (const l of C.lights) l.on = false; me.flatOn = false; me.dig = null; me.reach = null; me.kn = 0; if (!me.dead) { me.char.pronePose = false; me.char.kneelB = 0; }
       for (const f of C.fires) { f.fuel = Math.min(f.fuel, 26); f.size *= 0.6; }
       // in the street, looking at the nearest house that is not there any more
-      let L = null, bd = 1e9; for (const q of G.LOTS) if (C.isDown(q)) { const d = Math.hypot(q.door.x - me.pos.x, q.door.z - me.pos.z); if (d < bd) { bd = d; L = q; } }
+      let L = null, bd = 1e9; for (const q of G.LOTS) if (C.isDown(q)) { const d = Math.hypot(q.door.x - me.pos.x, q.door.z - me.pos.z) + (C.clock - q.downT < 20 ? 400 : 0);      // (not one that is still coming down)
+        if (d < bd) { bd = d; L = q; } }
       if (L && !me.dead) { me.pos.set(L.door.x + L.door.nx * 7, 0, L.door.z + L.door.nz * 7); me.pos.y = G.groundAt(me.pos.x, me.pos.z); me.yaw = Math.atan2(-L.door.nx, -L.door.nz); }
       const s = Math.sin(me.yaw), c = Math.cos(me.yaw); crane = { x: me.pos.x, z: me.pos.z, lx: me.pos.x + s * 6, lz: me.pos.z + c * 6, a: me.yaw + Math.PI - 0.5, y: 1.9, da: 0 };
       // behind you, on whichever side there is no wall; and away from the middle of town as it goes up
