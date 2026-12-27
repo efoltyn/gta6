@@ -15,7 +15,7 @@
        --view   front threeq side threeqback back threeql (comma list = rows)
        --frame  body | figure | chest | face | hips | arm | play
        --fit    gym | swim | tee | long | <a wardrobe id: suit, police, ...>
-       --pose   rest | aim | up | run | arms | flex | walk
+       --pose   rest | aim | up | run | arms | flex | walk | stride | sit | squat | idle | gait:<m/s>:<s>
        --lod 2  the far tier;  --lod 3  the middle one (light body, real face on fewer lines);  --clay  one grey material (shape only)
        --size WxH (per page row, default 1280x800);  --ss 2 supersampling
 
@@ -58,7 +58,7 @@ const read = (f) => readFileSync(new URL(f, ROOT), "utf8");
 
 // ---- the world: the rig, and the wardrobe on it ----------------------------
 const FILES = ["src/vendor/three.r187.js", "src/config.js", "src/world/materials.js", "src/systems/fphands.js",
-  "src/entities/tattoo.js", "src/entities/footwear.js", "src/entities/character.js", "src/entities/headwear.js", "src/entities/heritage.js",
+  "src/entities/tattoo.js", "src/entities/footwear.js", "src/entities/character.js", "src/entities/gait.js", "src/entities/headwear.js", "src/entities/heritage.js",
   "src/city/clothes.js", "src/city/outfits.js", "src/entities/dutykit.js", "src/entities/wornkit.js", "src/city/armor.js", "src/systems/prisonoutfits.js"];
 export function loadPeople(extra) {
   const ctx = vm.createContext({ console, Math, setTimeout, clearTimeout, performance });
@@ -100,13 +100,18 @@ export function dress(CBZ, ch, fit) {
   if (!rec) throw new Error("no outfit " + fit);
   CBZ.cityRecolorRig(ch, rec.colors, rec);
 }
-export function pose(ch, name) {
+export function pose(ch, name, CBZ) {
+  // the game's own standing, walking and running: idle | gait:<m/s>:<how long he has been at it, s>
+  if (name === "idle" || /^gait:/.test(name)) { const [, v, t] = name.split(":"); for (let i = 0, n = Math.round((+t || 2) * 60); i < n; i++) CBZ.animChar(ch, +v || 0, 1 / 60); return; }
   const p = ch.parts, L = p.la, R = p.ra, lo = (q, x) => { q.userData.low.rotation.x = x; };
   if (name === "aim") { L.rotation.set(-1.45, 0, -0.35); lo(L, -0.25); R.rotation.set(-1.35, 0, 0.18); lo(R, -0.35); }
   else if (name === "up") { L.rotation.set(-2.9, 0, 0.25); R.rotation.set(-2.9, 0, -0.25); lo(L, -0.2); lo(R, -0.2); }
   else if (name === "run") { L.rotation.x = 0.85; lo(L, -1.5); R.rotation.x = -0.75; lo(R, -1.6); p.ll.rotation.x = -0.9; lo(p.ll, 1.1); p.rl.rotation.x = 0.45; lo(p.rl, 0.5); }
   else if (name === "walk") { L.rotation.x = 0.34; lo(L, -0.25); R.rotation.x = -0.38; lo(R, -0.35); p.ll.rotation.x = -0.45; lo(p.ll, 0.15); p.rl.rotation.x = 0.36; lo(p.rl, 0.2); }
   else if (name === "arms") { L.rotation.z = 1.25; R.rotation.x = -1.35; R.rotation.z = -0.12; }
+  else if (name === "sit") { for (const s of [1, -1]) { const l = s > 0 ? p.rl : p.ll, a = s > 0 ? R : L; l.rotation.x = -1.5; l.rotation.z -= s * 0.02; lo(l, 1.5); a.rotation.x = -0.55; lo(a, -0.75); } }
+  else if (name === "squat") { for (const s of [1, -1]) { const l = s > 0 ? p.rl : p.ll, a = s > 0 ? R : L; l.rotation.x = -1.75; l.rotation.z += s * 0.22; lo(l, 2.05); a.rotation.x = -1.35; lo(a, -0.3); } ch.body.rotation.x = 0.42; ch.model.position.y -= 0.40; }
+  else if (name === "stride") { p.ll.rotation.x = -0.62; lo(p.ll, 0.35); p.rl.rotation.x = 0.42; lo(p.rl, 0.35); L.rotation.x = 0.5; lo(L, -0.35); R.rotation.x = -0.5; lo(R, -0.45); }
   else if (name === "flex") { L.rotation.z = 1.45; lo(L, -1.9); R.rotation.x = -0.5; lo(R, -1.5); }
 }
 
@@ -279,7 +284,7 @@ export function page(P, o) {
   const people = o.who.map((s, i) => {
     const ch = CBZ.makeCharacter(typeof s === "string" ? lookFor(s, i, fit) : s);
     dress(CBZ, ch, fit);
-    if (o.pose) pose(ch, o.pose);
+    if (o.pose) pose(ch, o.pose, P.CBZ);
     if (o.lod === 2) { ch.setHandLod(2); CBZ.human.faceLod(ch, false); }
     if (o.lod === 3) { ch.setHandLod(2); CBZ.human.faceMid(ch, true); }
     if (o.each) o.each(ch, i);
