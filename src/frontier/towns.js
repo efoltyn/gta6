@@ -653,8 +653,145 @@
         k = e;
       }
     }
+    fronts(i, T, lots, dead);
     const xs = [], zs = []; for (const r of taken) if (!r.plot) { xs.push(r.x0, r.x1); zs.push(r.z0, r.z1); } for (const s of streets) if (!s.highway) for (const p of s.line) { xs.push(p[0]); zs.push(p[1]); }
     return { id: i, def: T, lanes, records, lots, dead, misses, square: null, rect: { minX: Math.min(...xs) - 4, maxX: Math.max(...xs) + 4, minZ: Math.min(...zs) - 4, maxZ: Math.max(...zs) + 4 } };
+  }
+
+  /* WHAT EACH TOWN'S SHOPS ARE BUILT OF. A town is a short list of buildings, `n`
+     how many of them out of all; fronts() below deals them along each side of each
+     street, so that no shop has its neighbour's colour, height or line.
+       s style (city/facades), m its material, v its variant, st storeys, c the
+       shell's colours, u the upper wall's, t trims, r roofs, a accents, i iron shop
+       fronts, k cornices, f window frames, shape parapets, form "gable" (a pitched
+       roof behind a false front), w how many have a covered walk, wk its kinds,
+       wd how deep, awn canvas over the windows
+     and for the town: sign [board, letters, lettering], gap metres each side of a
+     shell (1.2 m more lies between two lots), snow, set how far back the plain ones
+     stand. */
+  const SIGNS = {
+    west: [[0xe6d9b8, 0x5a2a1a, "slab"], [0x4a2a1c, 0xe8d8a8, "slab"], [0x2f4a44, 0xeadcb0, "serif"], [0x8e3a26, 0xf0e2be, "slab"], [0xd2b063, 0x3a2416, "serif"]],
+    trade: [[0x23302a, 0xe6d6a4, "serif"], [0x3a1f1a, 0xe9dcc0, "serif"], [0x1f2a3a, 0xe4d8bc, "serif"], [0xe9e2cf, 0x2a2a28, "serif"], [0x5a1f1c, 0xecd9a0, "slab"]],
+    sea: [[0xe9e7dc, 0x1f3f5a, "slab"], [0x1f3f5a, 0xf0ead8, "slab"], [0x8f3428, 0xf2e8d2, "plain"], [0x2f5f58, 0xefe8d0, "plain"], [0xd9b85a, 0x23282c, "slab"]],
+    hill: [[0x4a2e1c, 0xefdfb4, "serif"], [0x2c4636, 0xefe2bc, "serif"], [0x7a2a22, 0xf2e6c8, "slab"], [0xe2d5b4, 0x4a2a1a, "serif"], [0x2f3f5a, 0xefe4c4, "serif"]],
+    sun: [[0xe8ddc2, 0x7a3a22, "script"], [0x2f6a72, 0xf0e6cc, "serif"], [0x7a3522, 0xf0e2c0, "slab"], [0xcf9f45, 0x3f2416, "script"], [0x3a4f6a, 0xf0e6cc, "serif"]],
+    resort: [[0xf2f0ea, 0x23292e, "thin"], [0x23292e, 0xf2f0ea, "thin"], [0x2f7f86, 0xffffff, "plain"], [0xcf6a4a, 0xffffff, "plain"], [0xe8c25a, 0x2a2a2a, "plain"]],
+  };
+  const LOOK = {
+    // Juniper: the capital's stone and pressed brick, arcades round the Capitol
+    0: { over: true, gap: 0.15, set: [0.45, 0.8], sign: SIGNS.trade, of: [
+      { n: 5, s: "mainstreet", m: "stone", st: [2, 3, 3], c: [0xb0a68e, 0x9f9786, 0xbcae92, 0xa89a80], shape: ["balustrade", "pediment", "flat"], w: 0.5, wk: ["arcade"], wd: [2.1, 2.4], awn: false },
+      { n: 4, s: "mainstreet", m: "brick", st: [2, 3], c: [0x74352a, 0x864a36, 0x6a3c30], k: [0xb8ae98, 0x3c4640], i: [0x2c4438, 0x2a2f33, 0x4a2420], w: 0.2, wk: ["arcade"], wd: [2.1] },
+      { n: 2, s: "mainstreet", m: "painted", st: [2, 3], c: [0xc4b68e, 0xa9b0a4, 0xbf9f7c], i: [0x2a2f33, 0x2c4438] }] },
+    // Salt Flats: whitewash and bleached boards on the salt road
+    1: { gap: 0.8, set: [0.8, 1.3], sign: SIGNS.sun, of: [
+      { n: 5, s: "pueblo", v: ["territorial", "pueblo"], st: [1, 1, 2], c: [0xd2c6ac, 0xc9b592, 0xdcd3bf, 0xb99a72], t: [0x2f7078, 0x6b4a2e, 0x35608a], w: 0.65, wd: [1.8, 2.2] },
+      { n: 4, s: "mainstreet", m: "timber", st: [1, 1, 2], c: [0x948a78, 0xa8a090, 0x7e7466, 0xb8a888], t: [0x6a6054, 0x8a8070], r: [0x8a6a54, 0x9a958c], form: "gable", shape: ["square", "stepped"], w: 0.8, wd: [1.8, 2.3] }] },
+    // Pinecrest: logs, dark stain, river stone, green and rust iron roofs
+    2: { gap: 0.8, set: [0.8, 1.2], snow: 0.6, sign: SIGNS.hill, of: [
+      { n: 5, s: "alpine", v: ["log"], st: [1, 2], c: [0x7d776c, 0x8a7f70, 0x6f6c66], u: [0x6a4226, 0x7c5230, 0x593823], r: [0x3f5448, 0x5c4232, 0x4a4844], w: 0.75, wd: [1.8, 2.2] },
+      { n: 4, s: "alpine", v: ["lodge"], st: [2, 2, 3], c: [0x7d776c, 0x8f8676], u: [0x44302a, 0x2f4036, 0x6e2f26], t: [0xb8a47e, 0x2a201a], r: [0x3c4a44, 0x4a4844], w: 0.35, wd: [1.8, 2.1] },
+      { n: 2, s: "mainstreet", m: "timber", st: [1, 2], c: [0x74382a, 0x4c5f50, 0x8a6a42], t: [0xd8ceb4], r: [0x4a4844, 0x5c4232], form: "gable", shape: ["gable", "square"], w: 0.8, wd: [1.8, 2.1] }] },
+    // Westhaven: a county town in red brick, tin cornices, canvas, adverts on the ends
+    3: { gap: 0.15, set: [0.45, 0.75], sign: SIGNS.trade, of: [
+      { n: 6, s: "mainstreet", m: "brick", st: [1, 2, 2, 3], c: [0x7f3a28, 0x6c3426, 0x95513a, 0xa07a54, 0x5e3a30], k: [0xc9c0a8, 0x3a463e, 0x5a2a22], i: [0x2c4438, 0x7a2e24, 0x2a2f33], shape: ["flat", "stepped", "pediment", "panel"] },
+      { n: 3, s: "mainstreet", m: "painted", st: [1, 2], c: [0xc8bb92, 0x7f9382, 0xa9b4b8, 0xb98a78], i: [0x3a2a24, 0x2f4a5a] },
+      { n: 1, s: "mainstreet", m: "timber", st: [1, 2], c: [0xd0c9b8, 0x8a3c2c], form: "gable", w: 1, wd: [1.8], r: [0x7a7d7e] }] },
+    // Cape Harbor: grey cedar and white boards, nets and tar
+    4: { gap: 0.75, set: [0.7, 1.2], sign: SIGNS.sea, of: [
+      { n: 5, s: "harbour", v: ["shingle"], st: [1, 2, 2], c: [0x7e7a70, 0x8d877a, 0x6f7272], t: [0xe2e0d6, 0xe2e0d6, 0x2f4a5c], r: [0x55595c, 0x6a5a50, 0x7c8488], ridge: ["along", "in"], w: 0.6, wd: [1.7, 2.1] },
+      { n: 3, s: "harbour", v: ["shingle"], st: [2, 1], c: [0xd6d3c6, 0xb8c4c0, 0xc9b88a, 0x8f3a2e], t: [0xeeece2, 0x3a4a52], r: [0x55595c, 0x7c8488], ridge: ["in", "along"], w: 0.4, wd: [1.7] },
+      { n: 2, s: "harbour", v: ["tin"], st: [1, 2], c: [0x7f8a8c, 0x5a6f72], t: [0x3c4448], r: [0x7a5240, 0x868c8e], a: [0x2f5f7a, 0x8f3a2e] }] },
+    // Lantern Key: painted boards, louvres, galleries on both floors
+    5: { gap: 0.75, set: [0.8, 1.2], sign: SIGNS.sea, of: [
+      { n: 7, s: "harbour", v: ["gallery"], st: [2, 1, 2], c: [0xe0b9a4, 0xb9d3c6, 0xe6d79a, 0xa9c8d4, 0xe8e2d2, 0xd7a7a4, 0xc6d3a0], a: [0x2f7f86, 0x2f5a7a, 0x3f7a55, 0xc9634a], r: [0xa8b0b2, 0x9aa8a4, 0xb5665a], form: ["hip", "gable"], w: 1, wd: [1.7, 2.1] },
+      { n: 2, s: "mainstreet", m: "painted", st: [1, 2], c: [0xe8d3b4, 0x9fcac8, 0xe3a890], t: [0xf0ece0], shape: ["mission", "stepped", "flat"], w: 0.5, wd: [1.8], wk: ["gallery"], r: [0xa8b0b2] }] },
+    // Coldwater: granite and dark brick under steep iron roofs
+    6: { gap: 0.6, set: [0.6, 1.1], snow: 0.7, sign: SIGNS.trade, of: [
+      { n: 4, s: "mainstreet", m: "stone", st: [2, 1, 3], c: [0x7c7d7c, 0x6e6c68, 0x8a8880], shape: ["pediment", "flat"], f: [0xd8d4c8, 0x2f3a33], awn: false },
+      { n: 4, s: "mainstreet", m: "brick", st: [2, 1, 2], c: [0x5a3029, 0x4c3a34, 0x6c4636], k: [0x9aa09c, 0x2f3836], shape: ["stepped", "gable", "flat"], form: "gable", r: [0x4c5558, 0x5a4238], i: [0x23282b, 0x2c4438] },
+      { n: 3, s: "alpine", v: ["lodge"], st: [2, 1], c: [0x6e6c68, 0x7c7d7c], u: [0x5a6468, 0x4a5a4c, 0x6a5a48], t: [0xcfcabc], r: [0x4c5558, 0x3f4a48], w: 0.6, wd: [1.8] }] },
+    // Mesa Verde: earth, roof beams, turquoise frames, a portal down the street
+    7: { gap: 0.5, set: [0.7, 1.4], sign: SIGNS.sun, of: [
+      { n: 8, s: "pueblo", v: ["pueblo", "pueblo", "mission"], st: [1, 2, 1], c: [0xa9764c, 0xb98a5e, 0x9c6844, 0xc49a6c, 0xad8260], t: [0x2f7f86, 0x3a5a8a, 0x2f7f86, 0x7a3a22], w: 0.75, wd: [2.0, 2.4] },
+      { n: 2, s: "pueblo", v: ["territorial"], st: [2, 1], c: [0xc49a6c, 0xb98a5e], t: [0xe8e0cc], w: 0.5, wd: [2.0] }] },
+    // Red Bluff: the bluff's own sandstone, and boards bought by the wagon
+    8: { gap: 0.45, set: [0.6, 1.1], sign: SIGNS.west, of: [
+      { n: 5, s: "mainstreet", m: "stone", st: [2, 1, 2], c: [0x93492f, 0xa25a3a, 0x844030, 0xaf6d4a], t: [0xc99a74, 0xb8845c], shape: ["pediment", "flat", "stepped"], w: 0.5, wd: [1.9, 2.2], r: [0x7a5a48] },
+      { n: 5, s: "mainstreet", m: "timber", st: [1, 2, 1], c: [0x8a6a48, 0x6a4a34, 0xa88a5c, 0x7c4434, 0x6e7468], t: [0xc8b48c, 0x4a3426], r: [0x7a4a38, 0x6e6a64], form: "gable", shape: ["square", "stepped", "gable", "crest"], w: 0.9, wk: ["shed", "shed", "gallery"], wd: [1.9, 2.3] }] },
+    // Iron Pass: company brick black with soot, clapboard false fronts, rust
+    9: { gap: 0.45, set: [0.5, 1.0], sign: SIGNS.west, of: [
+      { n: 5, s: "mainstreet", m: "timber", st: [1, 2, 1], c: [0x6f7068, 0x5f4a3a, 0x7c6a4c, 0x4f5c5a, 0x8a7f6c], t: [0xb4aa92, 0x3a3029], r: [0x6e4634, 0x5c5a56, 0x7c5a44], form: "gable", shape: ["square", "crest", "stepped"], w: 0.75, wd: [1.8, 2.1] },
+      { n: 4, s: "mainstreet", m: "brick", st: [2, 2, 3, 1], c: [0x4e2e26, 0x5c382c, 0x463430], k: [0x2f3230, 0x5a4a3c], f: [0x2a2f33, 0x4a5a52], i: [0x23282b, 0x3a3029], shape: ["flat", "stepped", "panel"] },
+      { n: 2, s: "harbour", v: ["tin"], st: [1, 2], c: [0x6c6a64, 0x7a6456], t: [0x33383a], r: [0x7c4a34, 0x5c5a56], a: [0x6a4a2a, 0x4a5a52] }] },
+    // Marigold: gold money, painted fronts with bracketed cornices, iron galleries
+    10: { gap: 0.3, set: [0.5, 0.9], sign: SIGNS.west, of: [
+      { n: 7, s: "mainstreet", m: "painted", st: [2, 2, 3, 1], c: [0xc9963e, 0x7f8f7a, 0xa8574a, 0xd8c48e, 0x6f8494, 0xb8735a, 0x8d6a82], t: [0xe6dcc0], k: [0xe2d4a8, 0x5a2a22, 0x2f4a44], shape: ["pediment", "stepped", "crest", "flat"], w: 0.6, wk: ["gallery", "flat", "shed"], wd: [1.9, 2.2], r: [0x8a5a44, 0x7a7d7a] },
+      { n: 3, s: "mainstreet", m: "timber", st: [1, 2], c: [0xd2bf94, 0x8a3f30, 0x74867a], t: [0xe6dcc0, 0x5a3a2a], r: [0x8a5a44], form: "gable", shape: ["gable", "crest"], w: 0.9, wd: [1.9, 2.3] }] },
+    // Copper Bend: what is left when the copper is gone: silver boards, rust
+    11: { gap: 0.9, set: [0.8, 1.4], sign: SIGNS.west, of: [
+      { n: 6, s: "mainstreet", m: "timber", st: [1, 1, 2], c: [0x8f877a, 0x7a7064, 0x9c8c74, 0x6c6258], t: [0x5c5248, 0x7a6c5a], r: [0x7c4630, 0x8a5a40], form: "gable", shape: ["square", "stepped", "crest"], w: 0.75, wd: [1.8, 2.2] },
+      { n: 3, s: "harbour", v: ["tin"], st: [1], c: [0x8a6a54, 0x7f7f78], t: [0x4a3a30], r: [0x7c4630, 0x6a4030], a: [0x4f7f70, 0x5a4636] }] },
+    // Southport: iron sheds, hoists, brick warehouses gone to shops
+    12: { gap: 0.6, set: [0.6, 1.1], sign: SIGNS.sea, of: [
+      { n: 5, s: "harbour", v: ["tin"], st: [1, 2, 2], c: [0x5f7a80, 0x7f8a88, 0x8a5a44, 0x4f625a, 0x9a9484], t: [0x33393c, 0x2f4a5c], r: [0x7c4c38, 0x868c8e, 0x5c6264], a: [0xc9963a, 0x8f3a2e, 0x2f5f7a], w: 0.35, wd: [1.8] },
+      { n: 4, s: "mainstreet", m: "brick", st: [2, 3, 2], c: [0x6c3a2c, 0x7d4a38, 0x8d6a52], k: [0x3a4448, 0x6b6357], f: [0x23292e, 0x3f5a58], i: [0x2f4a5c, 0x23282b], shape: ["stepped", "flat", "panel"] },
+      { n: 2, s: "mainstreet", m: "painted", st: [1, 2], c: [0x8fa6a4, 0xc7c0aa, 0x5f7f8c], i: [0x23292e], w: 0.4, wd: [1.8], r: [0x868c8e] }] },
+    // Orchard Row: white boards, green trim, a porch to sit on, one red barn
+    13: { gap: 0.9, set: [0.9, 1.3], sign: SIGNS.hill, of: [
+      { n: 5, s: "harbour", v: ["shingle"], st: [1, 2], c: [0xd8d5c8, 0xcfd2be, 0xd9cda4], t: [0x3f5f48, 0xeceadf, 0x4a3a2e], r: [0x5c6a60, 0x6e5a4c, 0x7e8486], ridge: ["in", "along"], w: 1, wd: [2.0, 2.3] },
+      { n: 3, s: "mainstreet", m: "timber", st: [1, 2], c: [0x8a3226, 0xd8d5c8], t: [0xe6e2d4], r: [0x7e8486, 0x5c6a60], form: "gable", shape: ["gable", "stepped"], w: 1, wd: [2.0] }] },
+    // Rivergate: river trade, tall brick lofts with iron fronts, painted stone on the square
+    14: { gap: 0.15, set: [0.45, 0.8], sign: SIGNS.trade, of: [
+      { n: 6, s: "mainstreet", m: "brick", st: [2, 3, 3, 1], c: [0x6a3428, 0x7f4632, 0x8f6446, 0x573a32, 0x9a5a40], k: [0x2f3a36, 0xb8ae98, 0x4f4b44], f: [0x23292e, 0x2f3a33, 0xd8d2c2], i: [0x23282b, 0x2c4438, 0x5a2a22], shape: ["flat", "stepped", "pediment", "panel"] },
+      { n: 3, s: "mainstreet", m: "painted", st: [2, 3, 2], c: [0xb8ac8e, 0x7d8f94, 0xa88a72, 0x98a58c], i: [0x2a2f33, 0x5a2a22], w: 0.25, wk: ["flat"], wd: [1.9], r: [0x3a4448] },
+      { n: 2, s: "mainstreet", m: "stone", st: [3, 2], c: [0xa59a84, 0x918a7c], shape: ["balustrade", "flat"], w: 0.4, wk: ["arcade"], wd: [2.2], awn: false }] },
+    // Timberline: a ski village: limewash below, honey boards above, cut balconies
+    15: { gap: 0.8, set: [0.9, 1.2], snow: 1, sign: SIGNS.hill, of: [
+      { n: 8, s: "alpine", v: ["chalet"], st: [2, 2, 3, 1], c: [0xcfc6b2, 0xd8d2c4, 0xbfb49c, 0xc9b48e], u: [0x8a5a30, 0x9a6a3a, 0x6e4628, 0x7c5434], t: [0xa06c3a, 0x7a4e2c, 0x5a3a22], a: [0x8e2f26, 0x2f5a44, 0x2c4a6a, 0xa86a2a], r: [0x4a4844], w: 0.15, wd: [1.9] },
+      { n: 2, s: "alpine", v: ["log"], st: [1, 2], c: [0x7d776c], u: [0x7c5230, 0x593823], r: [0x4a4844], w: 0.7, wd: [1.9] }] },
+    // Port Dawn: poured concrete, glass, one bright colour to a building
+    16: { gap: 0.5, set: [1.1, 1.5], sign: SIGNS.resort, of: [
+      { n: 9, s: "seafront", v: ["frame", "fins", "screen", "band"], st: [2, 3, 2, 1], c: [0xdedbd0, 0xc9b99a, 0xb9c3c2, 0xd2a78c, 0xa9a69c, 0xe2d6b8], a: [0xcf6a4a, 0x2f7f86, 0xdca83e, 0x2f5f7a, 0x5f7a5a, 0x9c5a7a], w: 0.45, wd: [1.8, 2.2] },
+      { n: 2, s: "mainstreet", m: "painted", st: [2, 1], c: [0xd9b49a, 0x9fc0bc, 0xdcd0ae], t: [0xece8dc], shape: ["mission", "flat"], w: 0.4, wk: ["arcade"], wd: [2.0] }] },
+  };
+  /* THE FRONTS OF A TOWN, dealt after its lots are cut and before anybody asks
+     what stands on them: lot.front { wall, w, d, reach, roof } is the shell
+     city/towngen.js raises there (the lot's own middle, its depth less a yard
+     before and behind), and the grammar's spec goes on the pick's opts.dress.
+     A bank keeps the room its vault needs, a sheriff and a planned trade the
+     storeys they were written with. */
+  const PLAIN = { security: 1, bank: 1, guns: 1, pawn: 1, jewelry: 1, hospital: 1, casino: 1, gym: 1, lodging: 1 };
+  function fronts(i, T, lots, dead) {
+    const K = LOOK[i]; if (!K) return;
+    const last = new Map(), sum = K.of.reduce((a, q) => a + q.n, 0);
+    for (const l of lots.concat(dead)) {
+      const p = l.pick, o = (p && p.opts) || {};
+      if (p ? p.lotKind !== "shop" || p.shopKind === "gas" || p.shopKind === "casino" || p.shopKind === "hospital" || o.showroom || o.garageGround || p.civic || (p.storeys || 1) > 3 || (o.dress && !K.over) : l.hulk && l.hulk !== "shop") continue;
+      const h = (k) => C.hash01 ? C.hash01(l.cx + k * 1.31, l.cz - k * 2.17, 0xf3) : 0.5, side = l.street + "|" + l.door.nx + "|" + l.door.nz, was = last.get(side) || [];
+      // (what the two before it on this side have is dealt again only when there is nothing else)
+      const one = (list, k, key) => { const free = list.filter((v) => !was.some((w, j) => w[key] === v && (j === 0 || list.length > 2))), q = free.length ? free : list; return q[Math.min(q.length - 1, Math.floor(h(k) * q.length))]; };
+      let r = h(1) * sum, Q = K.of[0]; for (const q of K.of) { r -= q.n; if (r < 0) { Q = q; break; } }
+      if (was[0] && was[1] && was[0].Q === Q && was[1].Q === Q && K.of.length > 1) Q = K.of[(K.of.indexOf(Q) + 1) % K.of.length];
+      const across = l.door.nx ? l.d : l.w, deep = l.door.nx ? l.w : l.d, kind = p ? p.shopKind : null, m = { Q };
+      m.st = !p ? 1 : PLAIN[kind] ? p.storeys || 1 : one(Q.st, 2, "st");
+      m.c = one(Q.c, 3, "c"); m.lift = one([0, 0.35, 0.7, 1], 4, "lift"); m.fh = m.st > 2 ? 3.2 : one([3.2, 3.35, 3.5], 5, "fh"); m.sg = one(K.sign, 6, "sg"); m.set = one(K.set, 7, "set");
+      const D = { style: Q.s, front: true, sign: { bg: m.sg[0], fg: m.sg[1], face: m.sg[2] }, lift: m.lift };
+      if (Q.m) D.material = Q.m; if (Q.awn === false) D.awn = false;
+      for (const [k, key] of [["v", "variant"], ["u", "upper"], ["t", "trim"], ["r", "roof"], ["a", "accent"], ["i", "iron"], ["k", "corn"], ["f", "frame"], ["shape", "shape"], ["ridge", "ridge"]]) if (Q[k]) D[key] = m[k] = one(Array.isArray(Q[k]) ? Q[k] : [Q[k]], 10 + key.length + key.charCodeAt(0), k);
+      if (Q.form) D.form = Array.isArray(Q.form) ? one(Q.form, 40, "form") : Q.form;
+      if (K.snow && h(41) < K.snow) D.snow = true;
+      // the walk: as deep as leaves ten metres of shop
+      let walk = 0; if (Q.w && kind !== "bank" && h(42) < Q.w) { walk = Math.min(Q.wd[Math.floor(h(43) * Q.wd.length)], (deep - 10) / 2 - 0.2); if (walk < 1.45) walk = 0; }
+      if (walk) { D.walk = { d: +walk.toFixed(2) }; if (Q.wk) { const k = Q.wk[Math.floor(h(44) * Q.wk.length)]; D.walk.kind = k === "gallery" && m.st < 2 ? "shed" : k; } }
+      const gap = K.gap, set = kind === "bank" ? 0.75 : walk ? walk + 0.2 : Math.min(m.set, (deep - 10) / 2); D.side = gap + 0.4;
+      if (Q.s === "alpine" && !walk) D.reach = set + 0.5;
+      const pitched = Q.s === "alpine" || Q.s === "harbour" || D.form === "gable", w = Math.max(8, across - 2 * gap), d = Math.max(8, deep - 2 * Math.max(0.3, set));
+      l.front = { wall: m.c, w: l.door.nx ? d : w, d: l.door.nx ? w : d, reach: Math.max(set, D.reach || 0, 1), roof: D.form === "hip" || (Q.s === "harbour" && Q.v[0] === "gallery" && D.form !== "gable") ? "hip" : pitched ? "gable" : "flat", walk, st: m.st, fh: m.fh, dress: D };
+      const opts = Object.assign({}, p ? p.opts : { retail: true, stairs: false }, { dress: D, fh: m.fh }); if (pitched || Q.s === "seafront" || Q.s === "pueblo") opts.openRoof = false;
+      if (p) { p.opts = opts; p.storeys = m.st; } else l.front.opts = opts;
+      m.w = walk; last.set(side, [m].concat(was).slice(0, 2));
+    }
   }
 
   const made = {};

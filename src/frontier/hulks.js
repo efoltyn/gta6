@@ -34,6 +34,7 @@
     if(kind==="warehouse")return{kind,storeys:2,fh:4.3,color:WARE[Math.floor(h(2)*3)],prog:"storage",opts:Object.assign({fh:4.3},flats)};
     if(kind==="block")return{kind,storeys:3+Math.floor(h(1)*3),fh:3.2,color:BLOCK[Math.floor(h(2)*6)],prog:"empty",opts:flats};
     if(kind==="tenement")return{kind,storeys:3+(h(1)<.45?1:0),fh:3.2,color:BRICKS[Math.floor(h(2)*5)],prog:"empty",opts:flats};
+    if(l.front)return{kind:"shop",storeys:1,fh:l.front.fh,color:l.front.wall,prog:"empty",opts:Object.assign({reach:l.front.reach},l.front.opts),front:l.front};
     const desert=biome==="desert",pal=desert?DESERT:COLD;
     return{kind:"shop",storeys:1,fh:3.2,color:pal[Math.floor(h(3)*3)],prog:"empty",opts:{retail:true,stairs:false,dress:desert?{style:"mainstreet",flavor:"desert"}:{style:"brick"}}};
   };
@@ -93,11 +94,11 @@
   F.derelicts=(A,town,lay)=>{
     let n=0;
     for(const l of lay.dead){
-      const p=F.derelictPlan(l,lay.def.biome),w=l.w-1,d=l.d-1,dn=l.door.nx,dz=l.door.nz;
+      const p=F.derelictPlan(l,lay.def.biome),w=p.front?p.front.w:l.w-1,d=p.front?p.front.d:l.d-1,dn=l.door.nx,dz=l.door.nz;
       // the lot as a record, like a crew house: what far systems and the far copy read before the shell stands
       const bd={name:{warehouse:"Warehouse",block:"Walk-up block",tenement:"Tenement",shop:"Empty shop"}[p.kind],sign:p.color,w,d,side:l.doorSide,storeys:p.storeys,shop:false,derelict:true,
         door:{x:l.door.x+dn*1.6,z:l.door.z+dz*1.6,nx:dn,nz:dz},
-        far:{storeys:p.storeys,color:C.cityGradeHex?C.cityGradeHex(p.color):p.color,facade:"office",masonry:true,isHouse:false,roof:"flat",style:null,fh:p.fh}};
+        far:{storeys:p.storeys,color:C.cityGradeHex?C.cityGradeHex(p.color):p.color,facade:"office",masonry:true,isHouse:false,roof:p.front?p.front.roof:"flat",style:null,fh:p.fh}};
       const lot={cx:l.cx,cz:l.cz,w:l.w,d:l.d,kind:"vacant",district:"frontier"+town.id,town:town.name,grid:false,building:bd};
       l.lot=lot;A.lots.push(lot);n++;
       const raise=()=>{
