@@ -849,8 +849,8 @@
     CBZ.fitoutDraw("tv", function (B, x, z, yaw) { FP.drawTV(B, x, z, yaw, 1.6); });
     CBZ.fitoutDraw("plant", function (B, x, z) { plant(B, x, z, B.fy, true, x + z); });
     CBZ.fitoutDraw("rug", function (B, x, z, yaw) {
-      const sw = Math.abs(Math.sin(yaw || 0)) > 0.7;
-      B.box(x, B.fy + 0.006, z, sw ? 1.7 : 2.4, 0.012, sw ? 2.4 : 1.7, RUG[(H(x, z, 0x2A6) * RUG.length) | 0], { faces: 4 });
+      const sw = Math.abs(Math.sin(yaw || 0)) > 0.7, h = H(x, z, 0x2A6);
+      FP.rug(B, x, z, sw ? 1.7 : 2.4, sw ? 2.4 : 1.7, ["lattice", "persian", "bordered", "kilim"][(h * 4) | 0], RUG[(h * 97 % 1 * RUG.length) | 0]);
     });
   }
   /* the parts a home is made of, for the other planners of homes

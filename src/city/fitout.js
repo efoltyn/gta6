@@ -587,11 +587,11 @@
     sh.uniforms.uFitLit = FIT_LIT;
     sh.uniforms.uFitDark = FIT_DARK; sh.uniforms.uFitDarkY = FIT_DARK_Y;
     sh.vertexShader = sh.vertexShader
-      .replace("void main() {", FIT_ON_HEAD + "varying vec3 vFitW;\nattribute vec4 fitL;\nvarying vec4 vFitL;\nvoid main() {\n#ifdef FIT_LOOSE\n\tvFitL = vec4(0.31, 0.34, 0.45, 0.0);\n#else\n\tvFitL = fitL;\n#endif\n")
+      .replace("void main() {", FIT_ON_HEAD + "varying vec3 vFitW;\nattribute vec4 fitL;\nvarying vec4 vFitL;\nvoid main() {\n#ifdef FIT_LOOSE\n\tvFitL = vec4(0.28, 0.32, 0.45, 0.0);\n#else\n\tvFitL = fitL;\n#endif\n")
       .replace("#include <project_vertex>", "#include <project_vertex>\n\tvFitW = (modelMatrix * vec4(transformed, 1.0)).xyz;" + FIT_ON);
     sh.fragmentShader = "#define CBZ_SELF_LIT\n" + sh.fragmentShader      // (its share of the room's light is uFitLit: core/renderer.js cbzRoom)
       .replace("void main() {", FIT_NOISE + "uniform float uFitLit;\nvarying float vFitOn;\nvarying vec3 vFitW;\nvarying vec4 vFitL;\nvoid main() {")
-      .replace("#include <color_fragment>", "#include <color_fragment>\n\tdiffuseColor.rgb *= fitMottle(vFitW);")
+      .replace("#include <color_fragment>", "#include <color_fragment>\n\tdiffuseColor.rgb *= fitMottle(vFitW);\n#ifdef FIT_LOOSE\n\tdiffuseColor.rgb *= 0.76;\n#endif\n")
       // (and the sky's blue and the ground's brown, which the open street is lit by, are nearly out of it: a room's light has been round its own walls)
       // fitL (city/roomshade.js): day, lamp, warmth of this corner; w = 1, or no such attribute: evenly lit, as baked into its colour
       .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += diffuseColor.rgb * uFitLit * vFitOn * (vFitL.w > 0.5 ? vec3(1.0) : vFitL.y * 2.0 * mix(vec3(1.0), vec3(1.08, 0.86, 0.60), vFitL.z));")
@@ -604,7 +604,7 @@
     if (LOOSE_MAT) return LOOSE_MAT;
     LOOSE_MAT = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
     LOOSE_MAT.onBeforeCompile = fitShader;
-    LOOSE_MAT.name = "fitout:loose"; LOOSE_MAT.defines = Object.assign({}, LOOSE_MAT.defines, { FIT_LOOSE: "" });      // (they move about: lit as the middle of a room is, not by the street's whole sky)
+    LOOSE_MAT.name = "fitout:loose"; LOOSE_MAT.defines = Object.assign({}, LOOSE_MAT.defines, { FIT_LOOSE: "" });      // (they move about: lit as the middle of a room is, not by the street's whole sky; and as dark as the cloth and timber they are cut from, whose textures they go without)
     LOOSE_MAT._shared = true;
     if (CBZ.softEdge) CBZ.softEdge(LOOSE_MAT);              // (its pools thin out at their end, core/sight.js: put on at the first of them it was another program than the one asked for ahead)
     return LOOSE_MAT;
