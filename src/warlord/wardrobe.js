@@ -819,6 +819,7 @@
     put(s.torso, c.torso); put(s.collar, c.collar != null ? c.collar : c.torso);
     put(s.arms, c.arms != null ? c.arms : c.torso); put(s.armsLower, c.arms != null ? c.arms : c.torso);
     put(s.shoes, c.shoes != null ? c.shoes : 0x2b2b2b);
+    if (CBZ.humanDressed) CBZ.humanDressed(rig);
   }
   /* Which hats outfits.js owns and which this file owns. Its ladder is the
      army's ladder (a rag, a shemagh, a ball cap, a beret, a helmet) and there

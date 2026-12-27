@@ -85,14 +85,13 @@
       arms: pal.arms, shoes: pal.shoes,
     };
     const fem = opts.build === "f";
-    const look = CBZ.heritageRoll ? CBZ.heritageRoll(opts.heritage || null, "cast|" + role + "|" + v) : null;
+    const look = CBZ.heritageRoll ? CBZ.heritageRoll(opts.heritage || null, "cast|" + role + "|" + v, { build: fem ? "f" : "m" }) : null;
     if (look) {
       body.skin = look.skin; body.hair = look.hair;
       if (look.eye != null) body.eye = look.eye;
-      body.nose = look.nose; body.lips = look.lips; body.eyeShape = look.eyeShape;
-      if (!fem && look.beard && opts.beard !== false) body.beard = look.beard;
-      // the roll's hair texture for men; a woman keeps the body's own default
-      if (!fem) { body.hairStyle = look.hairStyle; if (look.bald) body.bald = true; }
+      body.heritage = look.heritage; body.face = look.face; body.years = look.years;
+      if (look.beard && opts.beard !== false) body.beard = look.beard;
+      body.hairStyle = look.hairStyle; if (look.bald) body.bald = true;
     } else {
       body.skin = 0xc9a07a; body.hair = 0x2a1f18;       // heritage.js not loaded: one plain person
     }

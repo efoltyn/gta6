@@ -128,8 +128,9 @@
     g.position.copy(b.pos); g.rotation.set(0, b.group.rotation.y, 0); g.visible = true;
     b._rigSlot = slot; b.char = slot.ch; b.group = g; b.pos = g.position;
     if (root && g.parent !== root) root.add(g);
-    // the same person every match has the same stride: nobody marches in step
+    // the same person every match has the same stride and his own walk: nobody marches in step
     slot.ch.phase = b.reactivity * 6.283;
+    if (CBZ.walkStyle) CBZ.walkStyle.know(slot.ch, { seed: b.reactivity * 997 });
     return slot;
   }
   /* A rig goes back in the closet only as it was made. A body that fell, was
@@ -327,7 +328,7 @@
   // half the island is women: it was a hundred men, thirty of them called Mia
   const WOMEN = new Set(["Mia", "Ava", "Zoe", "Ivy", "Ada", "Cleo", "Yuki", "Nina", "Wren", "Iris", "Vera", "Luna", "Ona", "Lux", "Esme", "Faye",
     "Indira", "Pia", "Suki", "Mara", "Tess", "Anya", "Lena", "Quinn", "Dahlia", "Noor", "Vivi", "Saoirse", "Wynn", "Sol"]);
-  const HAIR_F = ["long", "long", "pony", "bob", "bun"], BEARD = ["stubble", "stubble", "full", "goatee"];
+  const BEARD = ["stubble", "stubble", "full", "goatee"];
 
   // ---- survivor NAMES (so the lobby reads like 100 real players, not props) ----
   const FIRST = [
@@ -349,7 +350,7 @@
     const spec = swim || {
       legs: pick(PANTS, r()), torso: outfit, collar: outfit, arms: outfit,
       skin: skin, hair: pick(HAIR, r()), shoes: 0x2b2b2b, build: fem ? "f" : "m",
-      hairStyle: fem ? pick(HAIR_F, r()) : undefined, beard: !fem && r() < 0.3 ? pick(BEARD, r()) : undefined,
+      hairStyle: fem ? CBZ.hairPick({ skin: skin, fem: true, roll: (r() * 1e9) | 0 }) : undefined, beard: !fem && r() < 0.3 ? pick(BEARD, r()) : undefined,
     };
     const gy = CBZ.surv ? CBZ.surv.floorAt(x, z) : 0;
     const at = new THREE.Group();                    // where he stands until his own rig carries it (wearRig, below)
@@ -559,8 +560,12 @@
     }
     crowdReset();
     for (let i = 0; i < CBZ.bots.length; i++) joinBrain(CBZ.bots[i]);
-    // one spare body of every build among them practises the walks (gait.js practise)
-    if (CBZ.gait && CBZ.gait.practise) for (let i = 0; i < CBZ.bots.length; i++) if (CBZ.gait.shareKey(CBZ.bots[i].char)) CBZ.gait.practise(makeCharacter(CBZ.bots[i]._spec));
+    // spare bodies practise the walks most of them have (gait.js practise; the rest are learnt from the crowd)
+    if (CBZ.gait && CBZ.gait.practise) {
+      const many = new Map();
+      for (const b of CBZ.bots) { const k = CBZ.gait.shareKey(b.char); if (k) { const m = many.get(k); if (m) m.n++; else many.set(k, { n: 1, b }); } }
+      for (const m of [...many.values()].sort((p, q) => q.n - p.n).slice(0, 4)) CBZ.gait.practise(makeCharacter(m.b._spec), m.b.char.gait);
+    }
     CBZ.crowdReady(350);
     woundsReady();
   };
@@ -1846,7 +1851,12 @@
   function prepare() {
     if (!CBZ.gait || !CBZ.gait.practise) return;
     _titleT++;
-    if (_titleT === 41 || _titleT === 42) { CBZ.gait.practise(makeCharacter({ build: _titleT === 41 ? "m" : "f", torso: 0x445566, arms: 0x445566, legs: 0x223344, shoes: 0x2b2b2b, skin: 0xc08a5a, hair: 0x221a14 })); return; }
+    if (_titleT === 41 || _titleT === 42) {
+      // (the plain walk of each build: it stands in for every other until that one is known)
+      const ch = makeCharacter({ build: _titleT === 41 ? "m" : "f", torso: 0x445566, arms: 0x445566, legs: 0x223344, shoes: 0x2b2b2b, skin: 0xc08a5a, hair: 0x221a14 });
+      if (CBZ.walkStyle) CBZ.walkStyle.know(ch, { style: "easy", seed: 1 });
+      CBZ.gait.practise(ch); return;
+    }
     // the falls first: the first blast has nobody to borrow one from
     if (rehearseFall()) return;
     if (!CBZ.gait.practiseStep(24)) _titleT = -1;

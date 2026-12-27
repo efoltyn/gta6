@@ -189,8 +189,33 @@
       seaMat.color.copy(seaNight).lerp(seaDay, k);
       if (CBZ.duskness) seaMat.color.lerp(seaDusk, CBZ.duskness * 0.5);
       // the shader sea lights itself from the scene's key light and sky
+      if (coast) {
+        const eye = CBZ.camera.position;
+        if (CBZ.shoreCurrent() !== coast) CBZ.shoreUse(coast);
+        coast.tick(eye.x, eye.z, CBZ.deviceClass === "phone" ? 1.2 : 1.6);
+        if (coast.strip) coast.strip.tick(eye.x, eye.z);
+      }
       if (seaMat2 && CBZ.waterDriveCommonUniforms) CBZ.waterDriveCommonUniforms(seaUniforms);
     });
+    /* THE SHORE (world/water_shore.js): waves, wet sand and the beach itself,
+       in a field that follows the eye along two hundred kilometres of coast.
+       What the drawn sea and the swimmer ask is the same signed distance. */
+    let coast = null;
+    function shoreLay(city, shoreAt) {
+      const T = city.mapTerrain, B = city.shore && city.shore.beach, wf = CBZ.waterField;
+      const band = function (v, a, b, w) { const t = Math.max(0, Math.min(1, Math.min(v - a, b - v) / w)); return t * t * (3 - 2 * t); };
+      coast = CBZ.cityShore = CBZ.shoreFollow({
+        signed: wf && wf.coastAt ? wf.coastAt : shoreAt, raw: shoreAt, seaY: SEA_Y, inland: T.inlandWaterAt, solid: CBZ.shoreStoneAt,
+        // the town beach looks on a channel the open sea does not reach, and has waves because it is a beach
+        open: B ? function (x, z, e) { return Math.max(e, 0.55 * band(x, B.x0 - 14, B.x1 + 14, 26) * band(z, city.minZ - 72, city.minZ + 4, 20)); } : null,
+        breaker: 1.05, runup: 4.2, slope: 0.07,
+      });
+      // (a country with a height field of its own has its own sand)
+      if (!T.heightAt && CBZ.shoreStrip) CBZ.shoreStrip({
+        parent: root, field: coast, sand: CBZ.SEA_SAND,
+        ready: function (m) { return CBZ.terrainFogScale ? CBZ.terrainFogScale(m, 0.08) : m; },
+      });
+    }
 
     // ---- roads: the drivable centre-line records every system reads ----
     // (traffic, props, roadrules junctions, approach, minimap...). The
@@ -720,7 +745,10 @@
     function groundHeightAt(x, z) {
       const real = realGround(x, z);
       const s = streetY(x, z);
-      return Math.max(0, real, s == null ? 0 : s);
+      const y = Math.max(0, real, s == null ? 0 : s);
+      if (y > 0 || s != null || !CBZ.shoreFloorAt) return y;
+      const b = CBZ.shoreFloorAt(x, z);      // the beach goes on down into the water (world/water_shore.js)
+      return b === null ? 0 : b;
     }
     // top of the DRAWN ground — what a decal (blood, scorch, tyre smear)
     // seats on. With the street and the floor now the same surface this is
@@ -1044,8 +1072,9 @@
         ? city.mapTerrain.shoreAt : null;
 
       // ---- the baked shore field (world/water_spec.js reads it, GPU and CPU)
-      // R: smooth land ramp centred 1.5 m inland over a 9 m band; the sea
-      //    discards R > 0.5, and the ramp makes that cut follow the coast.
+      // R: land ramp centred 1.5 m inland, wider than two of its squares: the
+      //    sea and the country cut on R = 0.5, and the line between two
+      //    squares lies where the coast does and not halfway.
       // G: 1 - depth/2.4 m and B: depth/30 m, the water column from
       //    city/waterfield.js's bathymetry law (min(1.1 d, 1.1 + 0.075 d) at
       //    d metres offshore). Waves shoal on it, the body colour reads it.
@@ -1068,13 +1097,14 @@
         const MS = CBZ.deviceClass === "phone" ? 384 : 640;
         const mask = new Uint8Array(MS * MS * 4);
         const sgn = new Float32Array(MS * MS);
+        const RAMP = CBZ.citySeaRamp = 2.2 * Math.max((mb.maxX - mb.minX) / MS, (mb.maxZ - mb.minZ) / MS);
         for (let mz = 0; mz < MS; mz++) {
           const wz = mb.minZ + (mb.maxZ - mb.minZ) * (mz + 0.5) / MS;
           for (let mx = 0; mx < MS; mx++) {
             const wx = mb.minX + (mb.maxX - mb.minX) * (mx + 0.5) / MS;
             const signed = +shoreAt(wx, wz);
             sgn[mz * MS + mx] = signed;
-            const land = Math.max(0, Math.min(1, 0.5 + (signed - 1.5) / 9));
+            const land = Math.max(0, Math.min(1, 0.5 + (signed - 1.5) / RAMP));
             const d = signed < 0 ? -signed : 0;
             const depth = d > 0 ? Math.min(1.1 * d, 1.1 + 0.075 * d, 62) : 0;
             const q = (mz * MS + mx) * 4;
@@ -1141,7 +1171,7 @@
         const _gl2Sea = CBZ.deviceClass === "phone" || (!(CBZ.renderer && CBZ.renderer.isWebGPURenderer) && (CBZ.renderer && CBZ.renderer.capabilities ? !!CBZ.renderer.capabilities.isWebGL2 : typeof WebGL2RenderingContext !== "undefined"));
         if (_gl2Sea && CBZ.waterSeaPick) {
           const N = MS >> 1, cw = (mb.maxX - mb.minX) / N, cd = (mb.maxZ - mb.minZ) / N, W = new Uint8Array(N * N), L = [];
-          for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { let w = 0; for (let b = Math.max(0, j * 2 - 1); !w && b <= Math.min(MS - 1, j * 2 + 2); b++) for (let a = Math.max(0, i * 2 - 1); a <= Math.min(MS - 1, i * 2 + 2); a++) if (sgn[b * MS + a] < 1.6) { w = 1; break; } W[j * N + i] = w; }
+          for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { let w = 0; for (let b = Math.max(0, j * 2 - 1); !w && b <= Math.min(MS - 1, j * 2 + 2); b++) for (let a = Math.max(0, i * 2 - 1); a <= Math.min(MS - 1, i * 2 + 2); a++) if (sgn[b * MS + a] < 15) { w = 1; break; } W[j * N + i] = w; }
           for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
             let edge = !i || !j || i === N - 1 || j === N - 1;
             if (!edge && W[j * N + i]) for (let b = -1; b < 2; b++) for (let a = -1; a < 2; a++) if (!W[(j + b) * N + i + a]) edge = true;
@@ -1195,6 +1225,7 @@
       sea.userData.surfaceOwner = "world-water";
       sea.userData.unifiedSurface = true;
       if (seaPick) sea.userData.packSelf = seaPick;
+      if (shoreAt && CBZ.shoreFollow) shoreLay(city, shoreAt);
       /* THE BED OF THE SEA, WHERE ONE CAN SEE IT. With the offshore range gone the backdrop tiles (world/terrain_overhaul.js)
          are nothing but the bed, 1.8 m under the water and deeper. Over land their own shader throws them away; through the
          water one sees sixty metres from the eye and no farther (world/water_spec.js CLARITY_FAR: past it the sheet is opaque).
@@ -1206,7 +1237,7 @@
         if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
         Object.defineProperty(o.userData, "packReach", { enumerable: true, get: function () { const c = CBZ.camera; return c && (c.position.y > SEA_Y + 1.6 || !seaWet(c.position.x, c.position.z)) ? 360 : 1e9; } });
       });
-      if (CBZ.landPick) try { root.traverse(function (o) { if (o.isGroup && o.name === "continent-underlay" && !o.userData.packOne) { o.userData.packOne = true; CBZ.landPick(o); } }); } catch (e) { console.error("[land pick]", e); }
+      if (CBZ.landPick) try { root.traverse(function (o) { if (o.isGroup && /^continent-(underlay|coast)$/.test(o.name) && !o.userData.packOne) { o.userData.packOne = true; CBZ.landPick(o); } }); } catch (e) { console.error("[land pick]", e); }
       root.add(sea);
       CBZ.citySea = sea;
       CBZ.citySeaMaterial = seaMat2;

@@ -75,7 +75,7 @@ const isHeli = (n) => /apache|black hawk|heli/i.test(n);
 
 // ---- 1. the air start -------------------------------------------------------
 ctx.CBZ = { FRONTIER: true, CITY: {}, CONFIG: {}, steps: fn => fn };
-run(src("src/frontier/world.js"), "world.js");
+run(src("src/world/mountain_carve.js"), "mountain_carve.js"); run(src("src/frontier/world.js"), "world.js");
 const F = ctx.CBZ.frontier, AS = ctx.CBZ.CITY.airStart;
 {
   ok(AS && Number.isFinite(AS.x) && Number.isFinite(AS.z) && Number.isFinite(AS.heading), "world.js declares CBZ.CITY.airStart {x, z, heading}");

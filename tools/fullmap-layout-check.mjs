@@ -99,6 +99,7 @@ ctx3.window = ctx3; ctx3.self = ctx3; ctx3.globalThis = ctx3; ctx3.location = { 
 vm.runInContext(src("src/vendor/three.r187.js"), ctx3, { filename: "three.r187.js" });
 vm.runInContext("window.CBZ = { FRONTIER: true, CITY: {}, CONFIG: {}, steps(gen){return Object.assign(()=>{}, {steps:gen});} };", ctx3);
 vm.runInContext(src("src/world/mountain_detail.js"), ctx3, { filename: "mountain_detail.js" });
+vm.runInContext(src("src/world/mountain_carve.js"), ctx3, { filename: "mountain_carve.js" });
 vm.runInContext(src("src/frontier/world.js"), ctx3, { filename: "frontier/world.js" });
 const F = ctx3.CBZ.frontier;
 {
