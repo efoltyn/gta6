@@ -881,8 +881,8 @@
       }
       // its outside is the house's own carpentry: the same boards on the same foundation, a gable whose end faces the street
       const HP = CBZ.HOUSE_PARTS, F = CBZ.FACADE_F;
-      let dressed = false;
-      if (HP && F) {
+      let dressed = !!p.estate;      // (an estate's garage walls and roof are the house's: city/estates.js grounds)
+      if (HP && F && !dressed) {
         const C = W(G.t, (gFront + gBack) / 2), last = [], grade = CBZ.cityGradeHex || function (h) { return h; };
         const side = alongX ? (nz > 0 ? 1 : 0) : (nx > 0 ? 3 : 2), sg = side === 1 || side === 2 ? 1 : -1;          // sg: which way a face's own t runs against the lot's
         const gctx = {
@@ -1026,14 +1026,14 @@
           const t = dC + sd*(driveHalf-.12);
           bx(A.mason,t-.08,t+.08,y0+.045,y0+.055,gFront+.05,halfA-.1,COL.capstone,{ drop:59 });
           const treeT = doorT + sd*Math.min(7,p.hw*.37);
-          if (p.front >= 6 && p.hw >= 13 && Math.abs(treeT)<halfT-1.25 && Math.abs(treeT-dC)>driveHalf+1.2) {
+          if (!p.estate && p.front >= 6 && p.hw >= 13 && Math.abs(treeT)<halfT-1.25 && Math.abs(treeT-dC)>driveHalf+1.2) {
             const a = (halfA+hA1+3)/2;
             bx(A.soil,treeT-1.03,treeT+1.03,y0-.02,y0+.035,a-.88,a+.88,COL.mulch,{});
             cypress(treeT,a,3.45+hs*.8);
           }
         }
       } else if (h01(p.cx, p.cz, 0x7d6) < 0.6 && Math.abs(doorT - dEdge) > 1.2) walk(doorT + Math.sign(dEdge - doorT) * 0.62, hA1 + 1.0, dEdge, hA1 + 1.0, 1.0, COL.concrete);
-      if (tier === "rich") {
+      if (tier === "rich" && !p.estate) {
         // low lanterns either side of the walk
         for (const aa of [hA1 + 1.4, (hA1 + halfA) / 2, halfA - 1.2]) for (const sd of [-1, 1]) {
           const q = W(doorT + sd * 1.0, aa);
@@ -1046,7 +1046,7 @@
 
     // ---- UNDER THE WINDOWS: a planted bed along the house front ----------------------
     {
-      const bands = [[hT0 + 0.3, doorT - 1.25], [doorT + 1.25, hT1 - 0.3]];
+      const bands = p.estate ? [] : [[hT0 + 0.3, doorT - 1.25], [doorT + 1.25, hT1 - 0.3]];      // (an estate's own garden: city/estates.js grounds)
       let bi = 0;
       for (const bd of bands) {
         bi++;
