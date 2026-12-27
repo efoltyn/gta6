@@ -7436,7 +7436,10 @@
   function within(L) { return loopAt(L.x.map((x) => L.cx + (x - L.cx) * 0.88), L.y.map((y) => L.cy + (y - L.cy) * 0.4 - 0.008), L.z.map((z) => L.cz + (z - L.cz) * 0.88)); }
   function loopAround(r) { const x = [], y = [], z = []; for (let i = 0; i < 16; i++) { x.push(Math.cos(i / 16 * TAU) * r); y.push(0); z.push(Math.sin(i / 16 * TAU) * r); } return loopAt(x, y, z); }
   // one joint, two holders: whatever poses the part that is gone poses what is left of it
-  function rideJoint(stub, part) { for (const k of ["position", "rotation", "quaternion"]) Object.defineProperty(stub, k, { configurable: true, enumerable: true, value: part[k] }); }
+  function rideJoint(stub, part) {
+    for (const k of ["position", "rotation", "quaternion", "scale"]) Object.defineProperty(stub, k, { configurable: true, enumerable: true, value: part[k] });
+    stub.updateMatrix = function () { part.updateMatrix(); this.matrix.copy(part.matrix); this.matrixWorldNeedsUpdate = true; };
+  }
   function holdsOwn(actor, ch) { for (let i = 0; i < severed.length; i++) if (severed[i].actor === actor && severed[i].ch === ch) return severed[i]; return null; }
   // the record of what this body has lost, made (and an old far one given back) when there is none -> null: no room
   function severRecord(actor, ch) {

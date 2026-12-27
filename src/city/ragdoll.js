@@ -2188,7 +2188,7 @@
      until it is out. -> did it touch */
   function onBody(s, p, q, i, dep, nx, ny, nz, w, hh) {
     const bit = 1 << i;
-    if (s.inNew && dep > 0.012) { s.inIt |= bit; return false; }
+    if (s.inNew && dep > 0.012) s.inIt |= bit;
     if (s.inIt & bit) { s.inOut &= ~bit; return false; }
     const x = i * 3, y = x + 1, z = x + 2, vx = p[x] - q[x], vy = p[y] - q[y], vz = p[z] - q[z], vn = vx * nx + vy * ny + vz * nz;
     const push = Math.min(0.05, dep, (vn < 0 ? -vn : 0) + Math.min(0.8 * hh, 0.25 * Math.max(0, dep - 0.03))) * w;

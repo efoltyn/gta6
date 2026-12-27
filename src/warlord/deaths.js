@@ -418,7 +418,7 @@
 
     /* THE ROUND'S ENERGY, on battle.js's own scale (it is what
        manDeathPhysics fed cityRagdoll, so the plank and the body now agree
-       about how hard he was hit): a shotgun is 15, a rifle lands 5..13 off
+       about how hard he was hit): a shotgun is 13, a rifle lands 5..13 off
        weapon-data's own damage column, an unattributed death is 7. */
     const w = (by && by.wid && CBZ.weaponById) ? CBZ.weaponById(by.wid) : null;
     let energy = 7;
@@ -427,8 +427,8 @@
     const f = m.fall = {
       t: 0,
       /* THE STAGGER WINDOW IS city/ragdoll.js:350's, to the coefficient. A
-         pistol (energy 5) gives 0.29 s on his feet; a shotgun (15) gives
-         0.17; nothing gives less than 0.12. The whole point of reusing the
+         pistol (energy 5) gives 0.29 s on his feet; a shotgun (13) gives
+         0.20; nothing gives less than 0.12. The whole point of reusing the
          formula rather than picking one: a man who gets a verlet body and the
          man beside him who did not are hit for the same length of time. */
       struck: OLD ? 0 : clamp(0.34 - (energy - 1) * 0.012, 0.12, 0.34),

@@ -19,7 +19,7 @@ CBZ.lab.kit("deaths", {
   files: ["src/entities/character.js", "src/entities/gait.js", "src/entities/heritage.js", "src/entities/meleeposes.js", "src/entities/moves.js",
     "src/entities/footwear.js", "src/entities/headwear.js", "src/entities/eyewear.js", "src/entities/dutykit.js", "src/systems/facial.js", "src/systems/fphands.js", "src/city/clothes.js", "src/city/outfits.js",
     "src/systems/verbs_strike.js", "src/systems/bodyfall.js", "src/city/ragdoll.js", "src/systems/grapple.js", "src/systems/vitals.js", "src/systems/trauma.js",
-    "src/systems/wounds.js", "src/systems/gore.js", "src/systems/bodygore.js", "src/systems/reactions.js", "src/systems/gunfx.js", "src/systems/impactbus.js", "src/city/crashfx.js", "src/systems/childsafe.js"],
+    "src/systems/wounds.js", "src/systems/gore.js", "src/systems/bodygore.js", "src/systems/reactions.js", "src/systems/gunfx.js", "src/systems/impactbus.js", "src/systems/volfx.js", "src/city/crashfx.js", "src/systems/childsafe.js"],
   symbols: ["human", "animChar", "cityOutfitCatalog", "cityApplyClothes", "body", "bodyFall", "cityRagdoll", "vitals", "gore", "bodyWound"],
   params: { how: "torso", run: 0, from: 0, ground: "flat", who: "m-average-2-street-34~short^stubble" },
   duration: 6,
@@ -93,6 +93,7 @@ CBZ.lab.kit("deaths", {
       if (CBZ.detonate) CBZ.detonate(x, 0.12, z, "grenade", { byPlayer: true }); else CBZ.cityExplosion(x, z, { power: 1, radius: 7, y: 0.12, byPlayer: true, ordnance: "grenade" }); return; }
     if (how === "fall") { a.pos.y = +P.h || 14; const ok = CBZ.ragdollThrow(a, { vx: 0.5, vy: 0, vz: 0.6, wx: 0.9 * W.rnd(1, 7), wz: 0.7 * W.rnd(2, 7), loose: 1 }); W.event("fall", "thrown " + ok); return; }
     const blade = function (part, dy, zone, slash) { const p = joint(part, dy); p.x -= dir.x * 0.13; p.z -= dir.z * 0.13;
+      if (CBZ.verbs && CBZ.verbs.noteHole) CBZ.verbs.noteHole(a, zone, p);
       CBZ.vitals.wound(a, { kind: slash ? "slash" : "stab", point: p, zone: zone, dirX: dir.x, dirZ: dir.z, fromX: a.pos.x - dir.x, fromZ: a.pos.z - dir.z }); CBZ.bodyWound(a, p, { melee: "blade", bladeMm: 34, slash: !!slash, dir: dir }); CBZ.gore.spray(p, 0.5, dir, { exit: false, melee: "blade" }); return p; };
     if (how === "sever" || how === "behead") { const keys = how === "behead" ? ["head"] : String(P.keys || "la,rl_low").split(","), p = joint(ch.neck, how === "behead" ? 0.05 : -0.2);
       K.die(W, { fromX: a.pos.x - dir.x, fromZ: a.pos.z - dir.z, dir: dir, force: 5, melee: "blade", point: p, byPlayer: true }, "stabbed"); for (const k of keys) CBZ.goreSever(a, k, { dir: dir }); return; }
