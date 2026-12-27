@@ -80,6 +80,15 @@
         const u0 = P.u(x0, z0), v0 = P.v(x0, z0), u1 = P.u(x1, z1), v1 = P.v(x1, z1);
         return B.beam(F.x(u0, v0), B.fy + y0, F.z(u0, v0), F.x(u1, v1), B.fy + y1, F.z(u1, v1), t, (o && o.w) || t, col, o);
       },
+      // a body through its sections, lying along the piece's own x: [[x, y, z, half height, half depth], ...]; o.up: stood along y instead, [[y, x, z, half x, half z], ...]
+      body: function (list, col, o) {
+        const at = function (x, y, z) { const cu = P.u(x, z), cv = P.v(x, z); return [F.x(cu, cv), B.fy + y, F.z(cu, cv)]; }, O = at(0, 0, 0), X = at(1, 0, 0), Z = at(0, 0, 1), up = o && o.up;
+        const vec = function (E, k) { return [(E[0] - O[0]) * k, 0, (E[2] - O[2]) * k]; };
+        return B.loft(list.map(function (r) { return up ? { c: at(r[1], r[0], r[2]), a: vec(X, Math.max(5e-4, r[3])), b: vec(Z, Math.max(5e-4, r[4])) } : { c: at(r[0], r[1], r[2]), a: [0, Math.max(5e-4, r[3]), 0], b: vec(Z, Math.max(5e-4, r[4])) }; }), (o && o.seg) || 8, col, o);
+      },
+      ball: function (x, y, z, r, col, o) { const L = [], n = (o && o.seg) || 8, m = Math.max(3, n >> 1); for (let i = 0; i <= m; i++) { const t = Math.PI * i / m; L.push([y - r * Math.cos(t), x, z, r * Math.sin(t), r * Math.sin(t)]); } return P.body(L, col, Object.assign({}, o || {}, { up: true, seg: n })); },
+      // a sheet hanging in folds along [x, z] points of the piece
+      drape: function (pts, y0, y1, col, o) { return B.drape(pts.map(function (q) { const cu = P.u(q[0], q[1]), cv = P.v(q[0], q[1]); return [F.x(cu, cv), F.z(cu, cv)]; }), B.fy + y0, B.fy + y1, col, o); },
       // a collider over the local rect x0..x1, z0..z1, from the floor to h
       solid: function (x0, x1, z0, z1, h) {
         const ua = P.u(x0, z0), ub = P.u(x1, z1), va = P.v(x0, z0), vb = P.v(x1, z1);

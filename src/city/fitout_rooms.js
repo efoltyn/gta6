@@ -46,8 +46,9 @@
       ["lodge", /LODGE|\bSKI\b|FROZEN|CHAIR|TODDY|CROSSCUT/]],
   };
   // a trade the book names by another word
-  const ALIAS = { fish: "fishmonger", bookshop: "books", newsstand: "news", grocery: "grocer", fruit: "produce", optics: "optician", coffee: "cafe", taco: "taqueria",
-    tacos: "taqueria", seafood: "chowder", ramen: "noodle", phone: "phones", mercantile: "general", farm: "feed", ship: "chandlery", meat: "butcher" };
+  const ALIAS = { greengrocer: "produce", seafood: "chowder", chippy: "chowder", noodles: "noodle", tacos: "taqueria", steakhouse: "bistro", kitchen: "bistro", fondue: "bistro", automat: "diner",
+    drivein: "diner", sundries: "grocer", gifts: "dutyfree", lamps: "general", lumber: "feed", implements: "feed", aero: "parts", carparts: "parts", dive: "chandlery", surf: "dutyfree",
+    western: "general", workwear: "general", boots: "general", surplus: "general", hatter: "general", cloth: "general", chemist: "pharmacy", law: "sheriff", club: "cocktail" };
   function nameOf(lot, name) { const b = lot && lot.building; return String(name || (b && (b.name || (b.shop && (b.shop.name || b.shop.sign)))) || (lot && lot.name) || "").toUpperCase(); }
   function formOf(lot, kind, name) {
     let id = null;
@@ -462,7 +463,8 @@
   }
   function shift(P, dx, dz) {
     dz = dz || 0; return { box: function (x, y, z, w, h, d, c, o) { return P.box(x + dx, y, z + dz, w, h, d, c, o); }, cyl: function (x, y, z, r, h, c, o) { return P.cyl(x + dx, y, z + dz, r, h, c, o); }, rod: function (x, y, z, l, r, a, c, s) { return P.rod(x + dx, y, z + dz, l, r, a, c, s); },
-      bar: function (x0, y0, z0, x1, y1, z1, t, c, o) { return P.bar(x0 + dx, y0, z0 + dz, x1 + dx, y1, z1 + dz, t, c, o); }, sheet: function (x, y, z, w, h, i, u, o) { return P.sheet(x + dx, y, z + dz, w, h, i, u, o); },
+      bar: function (x0, y0, z0, x1, y1, z1, t, c, o) { return P.bar(x0 + dx, y0, z0 + dz, x1 + dx, y1, z1 + dz, t, c, o); }, sheet: function (x, y, z, w, h, i, u, o) { return P.sheet(x + dx, y, z + dz, w, h, i, u, o); }, ball: function (x, y, z, r, c, o) { return P.ball(x + dx, y, z + dz, r, c, o); },
+      body: function (L, c, o) { return P.body(L.map(function (r) { return o && o.up ? [r[0], r[1] + dx, r[2] + dz, r[3], r[4]] : [r[0] + dx, r[1], r[2] + dz, r[3], r[4]]; }), c, o); }, drape: function (p, a, b, c, o) { return P.drape(p.map(function (q) { return [q[0] + dx, q[1] + dz]; }), a, b, c, o); },
       solid: function (x0, x1, z0, z1, h) { return P.solid(x0 + dx, x1 + dx, z0 + dz, z1 + dz, h); }, u: function (x, z) { return P.u(x + dx, z + dz); }, v: function (x, z) { return P.v(x + dx, z + dz); } };
   }
 
@@ -483,10 +485,12 @@
   function caseLamp(B, F, P, x, y, z, c) { B.lamp(F.x(P.u(x, z), P.v(x, z)), F.z(P.u(x, z), P.v(x, z)), B.fy + y, { r: 1.7, i: 0.5, color: c || 0xfff0d0 }); }
   // a whole fish lying on its side, nose to -x
   function fish(P, x, y, z, L, c) {
-    const h = L * 0.13, W = 0xdfe3e0; P.bar(x - L * 0.36, y + h * 0.5, z, x - L * 0.5, y + h * 0.42, z, h * 0.7, c, { w: L * 0.13 });
-    P.box(x - L * 0.12, y, z, L * 0.5, h, L * 0.25, c); P.box(x - L * 0.12, y + h * 0.1, z + L * 0.105, L * 0.48, h * 0.94, L * 0.07, W); P.bar(x + L * 0.12, y + h * 0.5, z, x + L * 0.36, y + h * 0.42, z, h * 0.8, c, { w: L * 0.14 });
-    for (const e of [-1, 1]) P.bar(x + L * 0.35, y + h * 0.4, z, x + L * 0.5, y + h * 0.4, z + e * L * 0.11, h * 0.2, c, { w: L * 0.08 });
-    P.bar(x - L * 0.2, y + h * 0.6, z - L * 0.12, x + L * 0.08, y + h * 0.6, z - L * 0.17, h * 0.2, c, { w: L * 0.06 }); P.box(x - L * 0.4, y + h * 0.86, z + L * 0.0, L * 0.04, h * 0.1, L * 0.04, 0x101010); P.box(x - L * 0.29, y + h, z, L * 0.015, 0.002, L * 0.2, 0x3a3436);
+    const h = L * 0.07, W = 0xe4e8e4, seg = phone() ? 6 : 9, X = function (t) { return x - L / 2 + t * L; };
+    P.body([[X(0), y + h * 0.95, z, 0.002, 0.004], [X(0.06), y + h, z, h * 0.5, L * 0.05], [X(0.18), y + h, z, h * 0.92, L * 0.098], [X(0.34), y + h, z, h, L * 0.125], [X(0.54), y + h * 0.95, z, h * 0.86, L * 0.1], [X(0.74), y + h * 0.8, z, h * 0.5, L * 0.052], [X(0.86), y + h * 0.7, z, h * 0.28, L * 0.03]], c, { seg: seg });
+    P.body([[X(0.1), y + h * 0.9, z + L * 0.03, h * 0.5, L * 0.04], [X(0.3), y + h * 0.86, z + L * 0.055, h * 0.9, L * 0.08], [X(0.56), y + h * 0.84, z + L * 0.042, h * 0.74, L * 0.064], [X(0.72), y + h * 0.76, z + L * 0.02, h * 0.4, L * 0.034]], W, { seg: seg });      // the pale belly, to you
+    for (const e of [-1, 1]) P.bar(X(0.84), y + h * 0.7, z, X(1), y + h * 0.7, z + e * L * 0.085, 0.004, c, { w: L * 0.07 });
+    P.bar(X(0.34), y + h, z - L * 0.115, X(0.62), y + h * 0.8, z - L * 0.125, 0.004, c, { w: L * 0.06 }); P.bar(X(0.27), y + h * 1.7, z + L * 0.02, X(0.4), y + h * 1.82, z + L * 0.045, 0.004, c, { w: L * 0.05 });
+    P.cyl(X(0.09), y + h * 1.52, z + L * 0.012, L * 0.016, 0.004, 0xf0e8c8, { seg: 7 }); P.cyl(X(0.09), y + h * 1.52 + 0.004, z + L * 0.012, L * 0.009, 0.002, 0x101010, { seg: 6 });
   }
   const CASES = {
     bakery: function (B, F, P, L, C) {

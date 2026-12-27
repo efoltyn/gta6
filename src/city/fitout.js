@@ -1119,6 +1119,53 @@
       });
       return true;
     }
+    /* A BODY DRAWN THROUGH ITS SECTIONS (building-local): rings [{ c, a, b }], centre and two half-axes [x, y, z], skinned end to
+       end with a rounded surface. A fish, a ball, a loaf: what no box and no turned leg is. */
+    function loft(rings, seg, color, o) {
+      o = o || {}; const bk = bucket(o.glow ? "glow" : o.glass ? "glass" : (o.mat || "flat")), n = Math.max(4, seg || 8);
+      later.push(function () {
+        const c = paint(color), sc = bk.tex ? (o.uv || TEX_SCALE[bk.key] || 2) : 1, base = bk.pos.length / 3, m = rings.length;
+        const len = function (p) { return Math.hypot(p[0], p[1], p[2]) || 1e-5; };
+        for (let k = 0; k < m; k++) {
+          const R = rings[k], p = rings[Math.max(0, k - 1)], q = rings[Math.min(m - 1, k + 1)], ax = [q.c[0] - p.c[0], q.c[1] - p.c[1], q.c[2] - p.c[2]], al = len(ax);
+          const la = len(R.a), lb = len(R.b), ga = (len(q.a) - len(p.a)) / al, gb = (len(q.b) - len(p.b)) / al;      // (how the section swells: the surface leans the other way)
+          for (let i = 0; i <= n; i++) {
+            const t = i / n * 2 * Math.PI, ca = Math.cos(t), sa = Math.sin(t), g = ga * ca * ca + gb * sa * sa, N = [0, 0, 0];
+            for (let j = 0; j < 3; j++) N[j] = R.a[j] / la * ca * lb + R.b[j] / lb * sa * la;
+            const nl = len(N); for (let j = 0; j < 3; j++) N[j] = N[j] / nl - ax[j] / al * g;
+            const l2 = len(N);
+            bk.pos.push(R.c[0] + R.a[0] * ca + R.b[0] * sa, R.c[1] + R.a[1] * ca + R.b[1] * sa, R.c[2] + R.a[2] * ca + R.b[2] * sa);
+            bk.nor.push(N[0] / l2, N[1] / l2, N[2] / l2); bk.col.push(c[0], c[1], c[2]);
+            if (bk.tex) bk.uv.push(k * al / 2 / sc, (la + lb) / 2 * t / sc);
+          }
+        }
+        // (which way the skin winds: by the middle section's own hand)
+        const R0 = rings[0], R1 = rings[m - 1], M = rings[m >> 1];
+        const w = (M.a[1] * M.b[2] - M.a[2] * M.b[1]) * (R1.c[0] - R0.c[0]) + (M.a[2] * M.b[0] - M.a[0] * M.b[2]) * (R1.c[1] - R0.c[1]) + (M.a[0] * M.b[1] - M.a[1] * M.b[0]) * (R1.c[2] - R0.c[2]) >= 0;
+        for (let k = 0; k + 1 < m; k++) for (let i = 0; i < n; i++) {
+          const a = base + k * (n + 1) + i, b2 = a + 1, e = a + n + 1, f = e + 1;
+          if (w) bk.idx.push(a, b2, f, a, f, e); else bk.idx.push(a, f, b2, a, e, f);
+        }
+      });
+      return true;
+    }
+    // A HANGING SHEET: pts [[x, z], ...] its line on the floor plan, y0 to y1, seen from both sides (a curtain in its folds, a flag)
+    function drape(pts, y0, y1, color, o) {
+      const bk = bucket((o && o.mat) || "flat");
+      later.push(function () {
+        const c = paint(color), sc = bk.tex ? TEX_SCALE[bk.key] || 2 : 1;
+        for (const s of [1, -1]) {
+          const base = bk.pos.length / 3; let run = 0;
+          for (let i = 0; i < pts.length; i++) {
+            const p = pts[Math.max(0, i - 1)], q = pts[Math.min(pts.length - 1, i + 1)], dx = q[0] - p[0], dz = q[1] - p[1], l = Math.hypot(dx, dz) || 1;
+            if (i) run += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+            for (const y of [y0, y1]) { bk.pos.push(pts[i][0] + s * dz / l * 0.002, y, pts[i][1] - s * dx / l * 0.002); bk.nor.push(s * dz / l, 0, -s * dx / l); bk.col.push(c[0], c[1], c[2]); if (bk.tex) bk.uv.push(run / sc, y / sc); }
+          }
+          for (let i = 0; i + 1 < pts.length; i++) { const a = base + i * 2; if (s > 0) bk.idx.push(a, a + 3, a + 1, a, a + 2, a + 3); else bk.idx.push(a, a + 1, a + 3, a, a + 3, a + 2); }
+        }
+      });
+      return true;
+    }
     function solid(x0, x1, z0, z1, ya, yb) {
       if (inCore(Math.min(x0, x1), Math.max(x0, x1), Math.min(z0, z1), Math.max(z0, z1))) return;
       const c = { minX: ox + Math.min(x0, x1), maxX: ox + Math.max(x0, x1), minZ: oz + Math.min(z0, z1),
@@ -1556,7 +1603,7 @@
     const B = {
       site: site, b: b, floor: floor, lot: site.lot, k: floor.k, y0: y0, fy: fy, ceil: ceil, FH: FH,
       ox: ox, oz: oz, rect: floor.rect, info: floor.info || {},
-      box: box, beam: beam, plane: plane, wall: wall, skin: skin,
+      box: box, beam: beam, loft: loft, drape: drape, plane: plane, wall: wall, skin: skin,
       // a mesh the caller made (a venue's painted boards), freed with the floor; a screen of any size (S.big: metres it is watched from)
       own: function (m) { if (m) { FG.add(m); extra.push(m); } return m; },
       screen: function (S) { screens.push(S); }, light: light, lamp: lamp, furn: furn, solid: solid, loose: loose,
