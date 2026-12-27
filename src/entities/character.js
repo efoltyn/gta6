@@ -11207,8 +11207,8 @@
         ch.neck.rotation.z = damp(ch.neck.rotation.z, -0.02 + Math.sin(huT * 1.15 + seed) * 0.018, 9, dt);
         ch._huNeck = true;
       } else {
-        ch.neck.rotation.x = damp(ch.neck.rotation.x, (GA.look || 0) * (0.4 + 0.6 * wkK) * (1 - runK) + (GB ? GB.look : 0) - (ch.lean + (GB ? GB.jx : 0)) * 0.7 + (moving ? Math.sin(ch.phase * 2) * 0.02 * (1 - 0.6 * wkK) : 0), 9, dt);
-        ch.neck.rotation.z = damp(ch.neck.rotation.z, -(ch.sway + (GB ? GB.jz : 0)) * 0.85, 14, dt);
+        ch.neck.rotation.x = damp(ch.neck.rotation.x, (GA.look || 0) * (0.4 + 0.6 * wkK) * (1 - runK) + (GB ? GB.look : 0) - (ch.lean + (GB ? GB.jx * (1 - 1.5 * (GA.reel || 0)) : 0)) * 0.7 + (moving ? Math.sin(ch.phase * 2) * 0.02 * (1 - 0.6 * wkK) : 0), 9, dt);
+        ch.neck.rotation.z = damp(ch.neck.rotation.z, -(ch.sway + (GB ? GB.jz * (1 - 1.9 * (GA.reel || 0)) : 0)) * 0.85, GA.reel ? 4 : 14, dt);      // (a drunk's goes over after it)
         // (the shoulders turn under it: taken off again before the next step reads the neck)
         const hs = 0.88 * ch._hsT + 0.6 * (ch._jyD || 0);
         if (hs > 0.0005 || hs < -0.0005) { ch._hsY = -hs * (1 - Math.min(1, ch._mK || 0)); ch.neck.rotation.y += ch._hsY; }

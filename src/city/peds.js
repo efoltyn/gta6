@@ -3215,13 +3215,15 @@
      fight, a run to a policeman are multiples of it, and other files scale it. Strolled at, it had a whole town on the march.
      A walk is the man's own (entities/gait.js walkStyle: his years, his weight, his shoes, his trade), near 1.3 m/s, a little
      quicker for whoever is quick on his feet. */
-  const _wf = { age: 0, tough: 0, tired: 0, posh: 0, hurry: 0, soldier: 0, style: null, seed: 0 };
+  const _wf = { age: 0, tough: 0, tired: 0, posh: 0, hurry: 0, drunk: 0, soldier: 0, style: null, seed: 0 };
   const TOUGH = { thug: 1, gangster: 1, mobster: 1, made: 1, security: 1, militant: 1 }, OFFICE = { professional: 1, exec: 1, official: 1, office: 1 }, TOIL = { worker: 1, laborer: 1 };
   function strollOf(ped) {
     const ch = ped.char, WS = CBZ.walkStyle, b = ped.baseSpeed || 1.5;
     if (!WS || !ch || !ch.parts) return b;
+    if (ped.drunk && !(ped.drunk > CBZ.now)) { ped.drunk = 0; ch._wsWho = null; }
     if (ch._wsWho !== ped) {
       const h = roleHash(ped, 0x3A1C), t = ped.archetype;
+      _wf.drunk = ped.drunk || ped.vagrant && h > 0.72 ? 1 : 0;
       _wf.age = ped.ageYears || 0; _wf.seed = h * 1000;
       _wf.soldier = ped.milRank || t === "military" || t === "soldier" ? 1 : 0;
       _wf.tough = ped.gang || TOUGH[t] ? 0.4 + h * 0.6 : ped.aggr > 0.8 ? 0.6 : 0;
@@ -3233,6 +3235,8 @@
     return WS.stroll(ch, b);
   }
   CBZ.cityStroll = strollOf;
+  // he has had too many, for so many seconds: his walk has it (ped.drunk: until when)
+  CBZ.cityPedDrunk = function (ped, s) { if (!ped || !ped.char || ped.char.child) return; ped.drunk = (CBZ.now || 0) + s * 1000; ped.char._wsWho = null; };
   // the pace a record walks at: only a body that was walking an errand
   const REC_WALK = { walk: 1, wander: 1 };
   function recPace(p) {
@@ -5932,7 +5936,7 @@
     else if (phase === "evening") prefer = ["bar", "casino", "food", "gym"][(rng() * 4) | 0];
     if (prefer) {
       const l = lotNear(A.shopLots, ped, 260, (q, d) => q.kind === prefer && openDoor(q, d));
-      if (l) return { x: l.building.door.x, z: l.building.door.z, enter: true };
+      if (l) return { x: l.building.door.x, z: l.building.door.z, enter: true, bar: prefer === "bar" };
     }
     return null;
   }
@@ -8930,7 +8934,10 @@
           // sees the doorway: in view he just stands at it and walks on.
           // It used to blink him out on the step and back in where he stood.
           if (ped.finalGoal && ped.finalGoal.home && inForNight(ped)) { if (!CBZ.leave || CBZ.leave.unseen(ped.pos)) ped.enterT = 20 + rng() * 20; }
-          else if (ped.finalGoal && ped.finalGoal.enter && rng() < 0.5 && (!CBZ.leave || CBZ.leave.unseen(ped.pos))) { ped.enterT = 3 + rng() * 5; }
+          else if (ped.finalGoal && ped.finalGoal.enter && rng() < 0.5 && (!CBZ.leave || CBZ.leave.unseen(ped.pos))) {
+            ped.enterT = 3 + rng() * 5;
+            if (ped.finalGoal.bar && /evening|night/.test(dayPhase()) && roleHash(ped, 0x51D) < 0.45) CBZ.cityPedDrunk(ped, 150 + rng() * 150);
+          }
           if (st !== "flee") ped.pause = Math.max(ped.pause, 0.4 + rng() * 1.5);
         }
       }

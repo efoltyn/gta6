@@ -163,7 +163,11 @@ CBZ.lab.kit("walkers", {
       for (let i = 0; i < n; i++) {
         const r = 1.1 + 0.62 * Math.floor(i / 3), w = ((i % 3) - 1) * 0.8 + (rnd() - 0.5) * 0.2, to = [[3.2, -14], [14, -2.5], [3.0, 14], [14, 2.5], [4.2, 14]][i % 5], v = pace((rnd() * 10) | 0);
         const a = person(cast[(i * 3 + 1) % cast.length], -r - rnd() * 0.15, w, YAW, { phase: rnd() * 6.28, leg: true });
-        a.plan = function (b) { if (W.t() < 0.4 + i * 0.05) return; if (b.pos.x < 0.45) go(b, 1.1, Math.max(-0.2, Math.min(0.2, b.pos.z)), v); else go(b, to[0], to[1], v); };
+        a.plan = function (b) {
+          if (W.t() < 0.4 + i * 0.05) return;
+          if (b.pos.x < -0.42 && Math.abs(b.pos.z) > 0.28) go(b, -0.4, Math.max(-0.12, Math.min(0.12, b.pos.z)), v);     // (to the opening first, then through it)
+          else if (b.pos.x < 0.45) go(b, 1.1, Math.max(-0.2, Math.min(0.2, b.pos.z)), v); else go(b, to[0], to[1], v);
+        };
       }
     } else if (S === "gostop") {
       [0, 1, 4].forEach(function (k, j) {

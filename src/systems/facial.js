@@ -298,6 +298,7 @@
     const st = stateOf(rig, now);
     const a = rig._faceActor || null;
     let mood = moodOf(rig, a, now);
+    if (mood === "n" && rig.gait && rig.gait.reel) mood = "worn";              // (his eyes half shut: entities/gait.js, a drunk)
     const speaking = isSpeaking(rig, now), part = speaking ? saying(rig, now) : null, since = _since;
     if (part && (mood === "n" || mood === "smile" || mood === "hard" || mood === "worn") && SAY_MOOD[part.kind]) mood = SAY_MOOD[part.kind];
     const M = MOODS[mood] || MOODS.n;

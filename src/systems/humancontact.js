@@ -1108,7 +1108,7 @@
     if ((_fs2.x * dx + _fs2.z * dz) / d < (run > 1 ? 0.2 : -0.1)) return;          // it is behind him
     if (v > 3.2 && t < 0.26 && T) {
       const side = (dx * _fs2.z - dz * _fs2.x) / d;
-      T.brace(ch, clamp((v - 2.6) / 2.2, 0.35, 1), Math.abs(side) > 0.45 ? Math.sign(side) : 0);
+      const you = isPlayer(a); T.brace(ch, clamp((v - 2.6) / 2.2, 0.35, 1), Math.abs(side) > 0.45 ? Math.sign(side) : 0, you ? null : by, run > 0.9 ? null : a, you ? 0 : reactionLevel(a));
     }
     if (isPlayer(a) || run > 0.9 || (a._bcSaw != null && clock - a._bcSaw < 1.6)) return;
     a._bcSaw = clock;                                            // (he makes up his mind once)

@@ -325,17 +325,26 @@
     G.jzv = clamp((G.jzv || 0) - side, -7, 7); G.jxv = clamp((G.jxv || 0) + fore, -7, 7); G.jyv = clamp((G.jyv || 0) + turn, -9, 9);
     G.jOn = true;
   }
+  // A DRUNK HAS NO UPRIGHT: his trunk wanders off it, slowly and never twice the same, and his way goes after it
+  // (entities/moves.js). -1..1, + his head toward -X; the walk's own `reel`
+  let _reelT = 0;
+  function reelOf(ch) {
+    const R = ch.gait && ch.gait.reel; if (!R) return 0;
+    _reelT = clock + (ch._wsR || 0) * 40; return R * (0.62 * Math.sin(_reelT * 1.55) + 0.38 * Math.sin(_reelT * 2.63 + 1.3));
+  }
   function balance(ch, G, dt) {
     // (a start and a stop as the root did them: a walk's 3 m/s2 is ~7 degrees)
     // (a shoulder turned to slip by somebody: entities/moves.js says how close and which side.
     // Most turn the near one back and their chest to him, many women the near one forward)
     let sp = ch._slip ? -ch._slip * 0.62 * (ch.profile && ch.profile.fem && (ch._wsR || 0) > 0.35 ? -1 : 1) * (1 - G.aimK) * (1 - (ch._cb || 0)) : 0; ch._slip = 0;
     const tc = ch._jos; if (tc && tc.on) sp += tc.twist;       // (round to who it was: entities/jostle.js)
-    const sl = Math.abs(G.acL) + Math.abs(G.acS) > 0.35 || sp !== 0;
+    const rl = ch.gait && ch.gait.reel ? reelOf(ch) * (1 - G.aimK) : 0;
+    const sl = Math.abs(G.acL) + Math.abs(G.acS) > 0.35 || sp !== 0 || rl !== 0;
     if (!G.jOn && !sl) return;
     G.jOn = true;
     const W2 = SWAY_W * SWAY_W, D = 2 * SWAY_Z * SWAY_W, n = dt > 0.024 ? 3 : 1, h = Math.min(dt, 0.08) / n;
-    const tx = clamp(G.acL * (G.acL > 0 ? 0.045 : 0.036), -0.14, 0.16), tz = clamp(-G.acS * 0.022, -0.09, 0.09);
+    const tx = clamp(G.acL * (G.acL > 0 ? 0.045 : 0.036), -0.14, 0.16) + (rl ? 0.05 * ch.gait.reel + 0.10 * Math.sin(_reelT * 1.13 + 2) : 0), tz = clamp(-G.acS * 0.022, -0.09, 0.09) + 0.17 * rl;
+    if (rl) sp -= 0.22 * rl;
     for (let i = 0; i < n; i++) {
       G.jxv += ((tx - G.jx) * W2 - G.jxv * D) * h; G.jx += G.jxv * h;
       G.jzv += ((tz - G.jz) * W2 - G.jzv * D) * h; G.jz += G.jzv * h;
@@ -474,7 +483,7 @@
     else if (run > 1e-4) {
       const kk = Math.exp(-run / 0.70); G.gR = (G.gR || 0) * kk + y - G.py; G.gN = (G.gN || 0) * kk + run;
       const gr = Math.abs(G.gR) / Math.max(G.gN, 0.45);
-      G.stair = G.sees || (G.stair ? gr > 0.22 : gr > 0.36);
+      G.stair = G.sees || !G.slope && (G.stair ? gr > 0.22 : gr > 0.36);
     }
     // (the hill his body leans to: a stair's is the mean of its treads)
     G.hill = damp(G.hill || 0, G.stair ? clamp(G.gR / Math.max(G.gN, 0.45), -0.7, 0.7) : G.grad, 5, dt);
@@ -789,13 +798,15 @@
      leaves the ground: two treads, one behind the other, in the metre ahead. */
   function seesStair(ch, G) {
     const v = Math.hypot(G.vx, G.vz), g = ch.group; if (v < 0.25 || G.back > 0.5 || G.M.wRun > 0.4 || G.tread) return false;
-    const hx = G.vx / v, hz = G.vz / v, y0 = g.position.y; let last = null, n = 0, way = 0;
+    const hx = G.vx / v, hz = G.vz / v, y0 = g.position.y; let last = null, n = 0, way = 0, flat = 0, lo = 9, hi = -9; G.slope = false;
     for (let d = 0.10; d < 1.0; d += 0.11) {
       const q = groundY(g.position.x + hx * d, g.position.z + hz * d, (last != null ? last : y0) + 0.6); if (q == null) return false;
-      if (last != null) { const s = q - last; if (Math.abs(s) > 0.30) return false; if (Math.abs(s) > 0.07) { if (way && (s > 0) !== (way > 0)) return false; way = s; n++; } }
+      if (last != null) { const s = q - last; if (Math.abs(s) > 0.30) return false; if (s < lo) lo = s; if (s > hi) hi = s; if (Math.abs(s) < 0.02) flat++; if (Math.abs(s) > 0.07) { if (way && (s > 0) !== (way > 0)) return false; way = s; n++; } }
       last = q;
     }
-    return n >= 2;
+    // (a stair lies level between its rises; a hillside goes on rising)
+    G.slope = !flat && lo * hi > 0 && hi - lo < 0.045;
+    return n >= 2 && flat > 0;
   }
   // the landing: contact under the predicted hip, half a stance ahead of it
   function swingTarget(ch, G, g, i, F, tRem) {
@@ -2030,7 +2041,7 @@
   }
   function unchanged(ch, W) {
     if (ch.crouch || ch._cb > 0.01) return false;             // stable crouches also pass the flag-change test below
-    if (ch.limp || ch.stoop) return false;                   // (a man bent by years outside, or lame: his walk is not lent and he borrows none)
+    if (ch.limp || ch.stoop || ch.gait && ch.gait.reel) return false;      // (a man bent by years outside, lame or drunk: his walk is not lent and he borrows none)
     if (ch._ease) return false;                              // (being blended out of something: his own until that is over)
     for (let i = 0; i < PLAIN.length; i++) if (ch[PLAIN[i]] !== W.was[i]) return false;
     for (let i = 0; i < BUSY.length; i++) { const r = ch[BUSY[i]]; if (r && r.on) return false; }
@@ -2162,7 +2173,7 @@
   CBZ.gait = {
     shareKey, practise, practiseStep,
     share, sharePlain: PLAIN, shareBusy: BUSY, shareWalks: WALKS,
-    mix, pre, phaseDelta, body, post, settlePose, strideFloor, jolt, loadK, loadMul, footPitch, contacts, reset, geo, legIK, ankleFrom,
+    mix, pre, phaseDelta, body, post, settlePose, strideFloor, jolt, reelOf, loadK, loadMul, footPitch, contacts, reset, geo, legIK, ankleFrom,
     LEG_LIMITS, legInRange, TD, SIDE,
   };
 })();

@@ -158,7 +158,7 @@
           v     the most speed that is clear that way (m/s)
           x, z  away from whoever is inside his reach already
           slip  somebody is about to pass at his shoulder: how close (0..1), + on his right */
-  const SEE = 7, FAN = 6, FAN_A = [0, 0.10, 0.21, 0.36, 0.58, 0.88, 1.25], TAU_B = 0.55, NB = 12, SLIM = 0.82;
+  const SEE = 7, FAN = 6, FAN_A = [0, 0.10, 0.21, 0.36, 0.58, 0.88, 1.25], TAU_B = 0.55, NB = 12, SLIM = 0.85;
   const _av = { a: 0, v: Infinity, x: 0, z: 0, slip: 0 };
   const _nx = new Float64Array(NB), _nz = new Float64Array(NB), _nvx = new Float64Array(NB), _nvz = new Float64Array(NB), _nr = new Float64Array(NB);
   function avoid(m, pos, hx, hz, want, nbrs, nbrN, getPos, radius, dist, dt) {
@@ -197,7 +197,7 @@
     if (!n) return _av;
     // how far the way is clear along each heading; the nearest to the goal it leaves him
     const H = clamp(dist, 1.2, SEE), v = Math.max(want, 0.3), room = tight > 3 ? 0 : tight > 1 ? 0.07 : 0.15, was = m.avA || 0;
-    const wall = Math.sqrt(m.wx * m.wx + m.wz * m.wz), nx = wall > 0.12 ? m.wx / wall : 0, nz = wall > 0.12 ? m.wz / wall : 0, SQUEEZE = m.slim ? 0.04 : 0.10;
+    const wall = Math.sqrt(m.wx * m.wx + m.wz * m.wz), nx = wall > 0.12 ? m.wx / wall : 0, nz = wall > 0.12 ? m.wz / wall : 0, SQUEEZE = m.slim ? 0.05 : 0.14;
     let best = Infinity, bestA = 0, bestF = H, slim = false;
     for (let s = -FAN; s <= FAN; s++) {
       const a = s < 0 ? -FAN_A[-s] : FAN_A[s], c = Math.cos(a), q = Math.sin(a); let ux = (hx * c + rgx * q) * v, uz = (hz * c + rgz * q) * v;
@@ -206,7 +206,7 @@
       for (let i = 0; i < n; i++) {
         const wx = _nvx[i] - ux, wz = _nvz[i] - uz, b = _nx[i] * wx + _nz[i] * wz;
         if (b >= 0) continue;                             // going apart
-        const w2 = wx * wx + wz * wz, n2 = _nx[i] * _nx[i] + _nz[i] * _nz[i], R = _nr[i] + room, T = _nr[i] * (n2 > 2.2 ? SLIM + 0.05 : SLIM - 0.06), cc = n2 - R * R;      // (planned with a hand to spare)
+        const w2 = wx * wx + wz * wz, n2 = _nx[i] * _nx[i] + _nz[i] * _nz[i], R = _nr[i] + room, T = _nr[i] * (n2 > 2.2 ? SLIM + 0.04 : SLIM - 0.05), cc = n2 - R * R;      // (planned with a hand to spare)
         const D = b * b - w2 * cc; if (cc > 0 && D <= 0) continue;
         const go = cc <= 0 ? 0 : v * (-b - Math.sqrt(D)) / w2; if (go < f) f = go;
         const ct = n2 - T * T, E = b * b - w2 * ct; if (ct > 0 && E <= 0) continue;
@@ -365,6 +365,12 @@
         const nx = hx * c - hz * s, nz = hx * s + hz * c;
         hx = nx; hz = nz;
       }
+      // (a drunk goes where he is falling: entities/gait.js reelOf)
+      const dk = lod === 0 && m.actor && m.actor.char;
+      if (dk && dk.gait && dk.gait.reel && want > 0.3 && want < 2.2 && dist > 1.2 && CBZ.gait) {
+        const r = CBZ.gait.reelOf(dk), a = 0.5 * r, c = Math.cos(a), q = Math.sin(a), nx = hx * c - hz * q, nz = hz * c + hx * q;
+        hx = nx; hz = nz; want *= 1 - 0.3 * Math.abs(r);
+      }
       wx = hx * want; wz = hz * want;
       // feed-forward (formations): his velocity plus our correction
       if (vff > 0) {
@@ -485,7 +491,7 @@
     // from this side (he resolves his half on his own step), and the velocity
     // component driving into him is dropped. Positional, so it cannot ring.
     if (lod === 0 && o.nbrs) {
-      const nN = o.nbrN != null ? o.nbrN : o.nbrs.length, HARD = radius * 2 * (m.slim ? 0.74 : 0.82);
+      const nN = o.nbrN != null ? o.nbrN : o.nbrs.length, HARD = radius * 2 * (m.slim ? 0.80 : 0.82);
       for (let i = 0; i < nN; i++) {
         const q = o.nbrs[i];
         if (!q || q._mv === m) continue;
