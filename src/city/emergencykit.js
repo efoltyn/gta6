@@ -1026,7 +1026,7 @@
       addSkinDecal(dg, pm.geometry, band, { axis: "x", sign: d.side, u0: d.side > 0 ? zf : zb, u1: d.side > 0 ? zb : zf, v0: bY0, v1: bY1 });
       doorDecal(dg, D.word("MEDIC 7", "#c8102e"), 0.12, 0.88, 0.78, 1.04);
     });
-    flatDecal(root, D.wide("AMBULANCE", "#c8102e", null, true), 1.6, 0.25, 0, 2.47, mf + 0.003, "+z");
+    flatDecal(root, D.wide("AMBULANCE", "#c8102e", null, true), 1.44, 0.225, 0, 2.325, mf + 0.003, "+z");
     flatDecal(root, D.unit("7", "#111215"), 0.8, 0.4, 0, A.mTop + 0.002, -1.4, "+y");
     // the hood: AMBULANCE mirrored, to read in the mirror of the car ahead
     const bodyM = zoneMesh(root, "body");
