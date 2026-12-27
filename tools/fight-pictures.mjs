@@ -2,12 +2,12 @@
 /* tools/fight-pictures.mjs: people fighting, as filmstrips: one picture a subject, a few moments of one motion.
 
      node tools/fight-pictures.mjs                        every subject of this checkout -> artifacts/visual-comparisons/fights/<subject>-after.jpg
-     node tools/fight-pictures.mjs --only knife,crowd     some of them
+     node tools/fight-pictures.mjs --only knife,crowd-on-one     some of them
      node tools/fight-pictures.mjs --root <checkout> --tag before      the same seed, camera and moments in another checkout
      --out <dir>    --at 1:0.1:24   (24 moments a tenth apart from 1.0 s on, six in a row: to choose from)
 
-   fistfight knife crowd gangs shot bat machete: the "fight" bench (src/lab/kits/fight.js), a minute each on one core.
-   president police landing: the real Gang City, one boot for the three (five minutes and more on one core). */
+   fistfight knife crowd-on-one two-gangs police-terrorists shot bat machete: the "fight" bench (src/lab/kits/fight.js), a minute each on one core.
+   police-street president landing: the real Gang City, one boot for the three (five minutes and more on one core). */
 import path from "node:path"; import { existsSync, copyFileSync, mkdirSync, writeFileSync } from "node:fs"; import { fileURLToPath } from "node:url";
 const HERE = path.dirname(path.dirname(fileURLToPath(import.meta.url))), argv = process.argv.slice(2), opt = (k, d) => { const i = argv.indexOf("--" + k); return i >= 0 && argv[i + 1] != null ? argv[i + 1] : d; };
 const ROOT = path.resolve(opt("root", HERE)), OUT = path.resolve(opt("out", path.join(HERE, "artifacts/visual-comparisons/fights"))), TAG = opt("tag", "after"), ONLY = opt("only", "").split(",").filter(Boolean), AT = opt("at", "").split(":").map(Number);
@@ -17,8 +17,9 @@ const from = (a, d, n) => Array.from({ length: n }, (_, i) => +(a + i * d).toFix
 const BENCH = {
   fistfight: { p: "red=1&blue=1&seed=2&track=all", t: [1.0, 1.4, 1.5, 1.7, 1.9, 2.4], cam: ["side:1.25:1.1"], size: [440, 560] },
   knife: { p: "red=1&blue=1&rw=knife&bhp=260&seed=2&track=all", t: [1.4, 2.6, 3.0, 3.4, 3.8, 4.2], cam: ["side:1.6:1.0"], size: [440, 560] },
-  crowd: { p: "red=6&blue=1&bhp=420&seed=4&track=b0&mercy=5", t: [1.4, 3.0, 4.2, 5.4, 7.0, 9.8], cam: ["orbit:35:20:1.25"], size: [620, 480], cols: 3 },
-  gangs: { p: "red=5&blue=5&seed=3&rw=fists/bat/fists/knife/fists&bw=fists/crowbar/fists/machete/fists&hp=180&track=all", t: [1.0, 2.2, 3.4, 5.0, 7.0, 8.6], cam: ["orbit:35:20:1.35"], size: [760, 480], cols: 3 },
+  "crowd-on-one": { p: "red=6&blue=1&bhp=420&seed=4&track=b0&mercy=5", t: [1.4, 3.0, 4.2, 5.4, 7.0, 9.8], cam: ["orbit:35:20:1.25"], size: [620, 480], cols: 3 },
+  "two-gangs": { p: "red=5&blue=5&seed=3&rw=fists/bat/fists/knife/fists&bw=fists/crowbar/fists/machete/fists&hp=180&track=all", t: [1.0, 2.2, 3.4, 5.0, 7.0, 8.6], cam: ["orbit:35:20:1.35"], size: [760, 480], cols: 3 },
+  "police-terrorists": { p: "red=4&blue=4&rw=AR-15/Shotgun/AR-15/AR-15&bw=AK-47&rl=police&rt=swat&bl=hoodie&map=street&gap=15&seed=5&rhp=300&bhp=300", t: [1.0, 2.6, 4.2, 5.8, 7.4, 9.0], cam: ["orbit:-108:9:0.62"], size: [760, 440], cols: 3 },
   shot: { p: "red=1&blue=1&gap=6&track=b0&do=0.3:b0:shot-gut:1", t: [0.36, 0.6, 0.84, 1.08, 1.32, 1.56], cam: ["orbit:-65:8:0.75"], size: [440, 560] },
   bat: { p: "red=1&blue=1&rw=bat&gap=1.45&seed=3&track=all&hp=900&do=0.5:r0:guard,0.5:b0:guard,1.2:r0:bat", t: [0.35, 1.1, 1.34, 1.42, 1.5, 1.78], cam: ["side:0.85:1.12", "orbit:-160:8:0.95"], size: [440, 500] },
   machete: { p: "red=1&blue=1&rw=machete&gap=1.3&seed=3&track=all&hp=900&do=0.5:r0:guard,0.5:b0:guard,1.2:r0:slash", t: [0.35, 1.1, 1.32, 1.4, 1.46, 1.6], cam: ["side:0.85:1.12", "orbit:-160:8:0.95"], size: [440, 500] },
@@ -26,15 +27,17 @@ const BENCH = {
 
 // ---- what runs in the page of the real city ----
 const SET = () => {
-  const C = CBZ, T = THREE, P = C.player, nap = () => new Promise((r) => setTimeout(r, 0)); window.requestAnimationFrame = () => 0;
+  const C = CBZ, T = THREE, P = C.player, nap = () => new Promise((r) => setTimeout(r, 0)); C.loopHold = true;
   const F = window.__F = { cam: null, t: 0, on: null, nap, cast: new Set(), cars: new Set(), props: [], M: null };
   const put = () => { const q = F.cam, c = C.camera; if (!q) return; if (q.fov && c.fov !== q.fov) { c.fov = q.fov; c.updateProjectionMatrix(); } c.position.fromArray(q.eye); c.lookAt(q.at[0], q.at[1], q.at[2]); c.updateMatrixWorld(true); if (C.playerChar) C.playerChar.group.visible = false; };
   C.onAlways(95.2, put); C.onAlways(9999, put);
   F.step = (dt = 1 / 30) => { C.hitstop = 0; C.slowmo = 0; P.hp = P.maxHp || 100; if (F.on) F.on(dt); C.stepSim(dt); F.t += dt; };
-  F.shot = () => { const cv = C.renderer.domElement; for (const k of Array.from(document.body.children)) if (k !== cv && !k.contains(cv)) k.style.visibility = "hidden"; put(); (C.renderFrame ? C.renderFrame() : C.renderer.render(C.scene, C.camera)); return cv.toDataURL("image/jpeg", 0.92); };
+  // (the whole city is not drawn for a picture of one street: a software renderer builds every material it meets, half a second each)
+  F.near = (R) => { const e = C.camera.getWorldPosition(new T.Vector3()), v = new T.Vector3(); C.scene.updateMatrixWorld(true); C.scene.traverse((o) => { if (!o.isMesh || !o.visible || !o.geometry || o.isInstancedMesh || o.isSkinnedMesh) return; if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); const b = o.geometry.boundingSphere, r = b.radius * o.matrixWorld.getMaxScaleOnAxis(); if (r < 200 && v.copy(b.center).applyMatrix4(o.matrixWorld).distanceTo(e) - r > R) o.visible = false; }); };
+  F.shot = () => { if (!F.thin) { F.thin = 1; put(); F.near(120); } const cv = C.renderer.domElement; for (const k of Array.from(document.body.children)) if (k !== cv && !k.contains(cv)) k.style.visibility = "hidden"; put(); (C.renderFrame ? C.renderFrame() : C.renderer.render(C.scene, C.camera)); return cv.toDataURL("image/jpeg", 0.92); };
   F.stay = (x, y, z) => { P.pos.set(x, y, z); P.vy = 0; if (P.vel && P.vel.set) P.vel.set(0, 0, 0); if (C.playerChar) C.playerChar.group.position.copy(P.pos); };
   // the last scene's people and things off the set
-  F.strike = () => { for (const a of F.cast) { a.group.visible = false; a.pos.x += 900; a.pos.z += 900; a.group.position.set(a.pos.x, 0, a.pos.z); a.controlled = true; a.rage = null; } F.cast.clear(); for (const v of F.cars) { v.pos.x += 900; if (v.group) v.group.position.x += 900; } F.cars.clear(); for (const p of F.props) { C.scene.remove(p.m); const i = C.colliders.indexOf(p.c), j = (C.losBlockers || []).indexOf(p.m); if (i >= 0) C.colliders.splice(i, 1); if (j >= 0) C.losBlockers.splice(j, 1); } F.props.length = 0; if (C.rebuildColliderGrid) C.rebuildColliderGrid(); F.on = null; F.t = 0; };
+  F.strike = () => { for (const a of F.cast) { a.group.visible = false; a.pos.x += 900; a.pos.z += 900; a.group.position.set(a.pos.x, 0, a.pos.z); a.controlled = true; a.rage = null; } F.cast.clear(); F.thin = 0; for (const v of F.cars) { v.pos.x += 900; if (v.group) v.group.position.x += 900; } F.cars.clear(); for (const p of F.props) { C.scene.remove(p.m); const i = C.colliders.indexOf(p.c), j = (C.losBlockers || []).indexOf(p.m); if (i >= 0) C.colliders.splice(i, 1); if (j >= 0) C.losBlockers.splice(j, 1); } F.props.length = 0; if (C.rebuildColliderGrid) C.rebuildColliderGrid(); F.on = null; F.t = 0; };
   /* A STRETCH OF OPEN STREET near the player: no box in it, open sky, dry, outdoors. at(s, o): s metres along it, o across */
   F.street = () => {
     if (F.M) return F.M;
@@ -69,7 +72,7 @@ const SET = () => {
 };
 const CITY = {
   // five of the police by their cars, five men with rifles down the street, barriers between; the one officer out in the open is hit
-  police: { t: [2.6, 4.0, 5.4, 6.8, 8.2, 10.4], size: [760, 440], cols: 3, set: async (C, F) => {
+  "police-street": { t: [2.6, 4.0, 5.4, 6.8, 8.2, 10.4], size: [760, 440], cols: 3, set: async (C, F) => {
     const M = F.street(), L = M.len / 2, cruiser = C.cityCruiserModel ? C.cityCruiserModel() : undefined; F.clear();
     F.car(-L + 2.6, -2.6, Math.PI / 2 - 0.12, cruiser); F.car(-L + 1.6, 3.4, Math.PI / 2 + 0.2, cruiser); F.car(L - 3.2, -3.4, Math.PI / 2 + 0.1); F.car(L - 1.6, 2.6, -Math.PI / 2 + 0.15);
     F.box(-4.4, 1.2, 3.4, 0.5, 0.95); F.box(1.2, -3.0, 3.4, 0.5, 0.95); F.box(5.4, 2.4, 3.2, 0.5, 0.95); await F.nap();
@@ -141,14 +144,14 @@ if (city.length) {
   const { launch, sleep } = await import(path.join(ROOT, "tools/lib/cdp.mjs")), rig = await launch({ rafBudget: 0, window: "760,440" });
   for (const s of ["SIGTERM", "SIGINT"]) process.on(s, async () => { await rig.close().catch(() => {}); process.exit(3); });
   try {
-    await rig.send("Emulation.setDeviceMetricsOverride", { width: 760, height: 440, deviceScaleFactor: 1, mobile: false }); await rig.open("index.html", "seed=90210&mode=city&cfg_PAUSE_ON_HIDDEN=0");
+    await rig.send("Emulation.setDeviceMetricsOverride", { width: 760, height: 440, deviceScaleFactor: 1, mobile: false }); await rig.open("index.html", "seed=90210&mode=city&cfg_PAUSE_ON_HIDDEN=0&cfg_RENDER_FRAMES=0");        // (nothing is drawn but the pictures: the world alone steps many times faster)
     if (!(await rig.wait("window.CBZ && CBZ.bootComplete && document.getElementById('playBtn')", 6e5, 400))) throw new Error("never booted");
     await rig.evl("(()=>{const m=document.querySelector('.mode-btn[data-mode=\"city\"]'); if(m) m.click(); document.getElementById('playBtn').click(); return 1})()");
     if (!(await rig.wait("(()=>{ if(CBZ.game.state==='playing' && CBZ.city && CBZ.city.arena && CBZ.city.playerActor) return true; const b=document.getElementById('playBtn'); if(b && CBZ.game.state!=='playing') b.click(); return false })()", 6e5, 900))) throw new Error("never playing");
     await sleep(2500); await rig.evl(`(${SET})()`); say("the city is up");
     for (const n of city) try {
       const e = CITY[n], t = moments(e), url = []; await rig.evl(`__F.strike(); (${e.set})(CBZ, __F).then((c) => { __F.look1 = c; __F.t = 0; return 1; })`, true); say(n, "is on the set");
-      for (const x of t) url.push(await rig.evl(`(() => { while (__F.t < ${x} - 1e-4) { __F.cam = __F.look1(); __F.step(); } __F.cam = __F.look1(); return __F.shot(); })()`));
+      for (const x of t) { url.push(await rig.evl(`(() => { while (__F.t < ${x} - 1e-4) { __F.cam = __F.look1(); __F.step(); } __F.cam = __F.look1(); return __F.shot(); })()`)); say("  " + x + " s,", await rig.evl("CBZ.renderer.info.programs.length"), "programs"); }
       say(save(n, await rig.evl(`(${STRIP})(${JSON.stringify(url)},${cols(e, 1)})`, true)), (await rig.evl("__F.said || ''")) || "", rig.errors.slice(0, 2).join(" ; ").slice(0, 300)); rig.clearErrors();
     } catch (x) { bad++; say(n, "FAILED", String(x && x.message || x).slice(0, 600)); }
   } catch (x) { bad++; say("the city FAILED", String(x && x.message || x).slice(0, 600)); }
