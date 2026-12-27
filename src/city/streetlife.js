@@ -2478,16 +2478,19 @@
     return !!(ped.rage || ped._recKeep || ped.controlled || ped.companion || ped.recruited || ped.restraint || ped.inCar || ped.enterT > 0 ||
       ped._clubLine || ped._clubGoingIn || (ped.poseCower || 0) > 0 || ped.surrender || (ped.alarmed || 0) > 3.5 || ped.vendor);
   }
-  function paintRig(ped, look) {
+  // who: his key where he is somebody (city/residents.js): his face is his own and not that of the day's clothes
+  const faceSeed = (k) => { let h = 2166136261; for (let i = 0; i < k.length; i++) h = Math.imul(h ^ k.charCodeAt(i), 16777619); return h | 0; };
+  function paintRig(ped, look, who) {
     const ch = ped.char; if (!ch) return;
     const C = CBZ.crowdGPU, L = C && C.lookOf ? C.lookOf(look) : null;
     if (!L) return;
     if (ch._clothesKey != null && CBZ.cityApplyClothes) { try { CBZ.cityApplyClothes(ch, null); } catch (e) {} }
     if (ch._bandana && CBZ.cityAttachBandana) { try { CBZ.cityAttachBandana(ch, null); } catch (e) {} }
+    if (ch._groom0) { if (ch._groomed && CBZ.charGroom) CBZ.charGroom(ch, null); ch._groom0 = null; }      // (the last man's own hair and face are not his)
     // his skin: painted AND recorded (ch.skinTone), or the first hit snaps
     // the face back to the pooled rig's placeholder tan (CBZ.charSetSkin)
     if (CBZ.charSetSkin) CBZ.charSetSkin(ch, L.skin);
-    if (CBZ.human && CBZ.human.faceAs) CBZ.human.faceAs(ch, { skin: L.skin, hair: L.hair, heritage: L.heritage || undefined, years: { elder: 1, old: 2 }[C.greyed(L.hair)] | 0, bodySeed: look * 40503 });       // (and a face that goes with it)
+    if (CBZ.human && CBZ.human.faceAs) CBZ.human.faceAs(ch, { skin: L.skin, hair: L.hair, heritage: L.heritage || undefined, years: { elder: 1, old: 2 }[C.greyed(L.hair)] | 0, bodySeed: who ? faceSeed(String(who)) : look * 40503 });       // (and a face that goes with it)
     ped.skin = L.skin;
     C.dressRig(ch, look);
     if (CBZ.cityLookShape && !ch.child) CBZ.cityLookShape(ch, L);
@@ -2517,7 +2520,7 @@
     if (CBZ.moves && CBZ.moves.motor) {
       try { const mv = CBZ.moves.motor(ped); CBZ.moves.reset(mv, ped.pos); mv.vx = S.vx[r]; mv.vz = S.vz[r]; mv.speed = sp; mv.gs = sp; mv.yaw = S.yaw[r]; } catch (e) {}
     }
-    paintRig(ped, S.look[r]);
+    paintRig(ped, S.look[r], mRes[r]);
     // (who he is, for every file that asks it of where he was born: the pool is all born on one spot)
     ped._roleSeedX = r + seedOf(r) * 100; ped._roleSeedZ = (S.look[r] | 0) * 1.7;
     if (ped.char) { ped._way = ped.char.standWay = waitOf(r); ped.char.standSide = -1; if (CBZ.stands) CBZ.stands.clear(ped.char, sp > 0.25 ? 0 : -1); }

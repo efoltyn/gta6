@@ -207,7 +207,7 @@
       yield* wait(S, 2.2, (t) => hang(L.x, top + (L.y - top) * ease(t), L.z)); if (C) C.visible = false;
     } else if (m && !far(S) && within(m, c0, 3.4)) {                      // (you came back halfway: he takes hold only of what he stands at)
       const away = 0.75; take(S, m, o, M, kind);
-      const dx = L.x - S.bay.x, dz = L.z - S.bay.z, d = Math.hypot(dx, dz) || 1, tx = L.x - dx / d * away, tz = L.z - dz / d * away; yield* walk(S, tx, tz); face(m, L.x, L.z); letGo(S); pose(m, "tend"); from = _v.copy(M.c).multiply(o.scale).applyQuaternion(o.quaternion).add(o.position).clone(); const q2 = o.quaternion.clone();
+      const dx = L.x - S.bay.x, dz = L.z - S.bay.z, d = Math.hypot(dx, dz) || 1, tx = L.x - dx / d * away, tz = L.z - dz / d * away; yield* walk(S, tx, tz); face(m, L.x, L.z); setDown(S); pose(m, "tend"); from = _v.copy(M.c).multiply(o.scale).applyQuaternion(o.quaternion).add(o.position).clone(); const q2 = o.quaternion.clone();
       yield* wait(S, 0.7, (k) => place(o, M, from.x + (L.x - from.x) * k, from.y + (L.y - from.y) * k, from.z + (L.z - from.z) * k, _q.copy(q2).slerp(q1, ease(k)))); pose(m);
     }
     place(o, M, L.x, L.y, L.z, q1); o.updateMatrixWorld(true); sfx("thud", { volume: 0.4 }); return L.i;
@@ -221,7 +221,7 @@
     if (C(m.char, o, { how: how, keep: true, scale: z, hold: { kg: Math.min(24, kg || { wheel: 19, door: 22, hood: 16, bump: 8 }[kind] || 5), box: [s.x, s.y, s.z], mid: [M.c.x, M.c.y, M.c.z], disc: kind === "wheel" ? 1 : 0 } })) S.carry = { o: o, m: m };
   }
   // out of his arms, lying in the air where they had it
-  function letGo(S) { const c = S.carry; S.carry = null; if (c && CBZ.carry.has(c.m.char, c.o)) { CBZ.carry.drop(c.m.char, c.o); if (c.o.parent !== world()) world().attach(c.o); } }
+  function setDown(S) { const c = S.carry; S.carry = null; if (c && CBZ.carry.has(c.m.char, c.o)) { CBZ.carry.drop(c.m.char, c.o); if (c.o.parent !== world()) world().attach(c.o); } }
   let chainG = null, chainM = null;
   function hoist(S) {
     if (S.chain && S.chain.parent) return S.chain;
@@ -309,7 +309,7 @@
       for (const q of f.steps(c, J.tier)) {
         if (S.halt || !S.car) break; const m = manOf(S), s = spotOf(S, q.at); let o = null, M = null; yield* walk(S, bench.x, bench.z); try { o = q.piece ? q.piece() : null; } catch (e) { o = null; }
         if (o) { M = measure(o); world().add(o); S.loose = o; place(o, M, bench.x, S.bay.y + 0.8, bench.z, o.quaternion.clone()); if (m && !far(S) && within(m, bench, 3)) take(S, m, o, M, "piece", 6); }
-        yield* walk(S, s.sx, s.sz); letGo(S); if (!S.car) { if (o && o.parent) o.parent.remove(o); return; }
+        yield* walk(S, s.sx, s.sz); setDown(S); if (!S.car) { if (o && o.parent) o.parent.remove(o); return; }
         q.put(); const g = c._plateG && o && c._plateG[o.userData.plate]; if (o) { if (g) yield* seatIt(S, o, M, g); if (o.parent) o.parent.remove(o); drop3(o); }
         yield* labour(S, q.at, q.sec, f.how || "wrench");
       }
@@ -323,7 +323,7 @@
     const s = spotOf(S, f.at || f.place), m = manOf(S);
     if (o) { S.loose = o; M = measure(o); if (!o.parent) { world().add(o); place(o, M, bench.x, S.bay.y + 0.6, bench.z, o.quaternion.clone()); }
       if (m && !far(S) && within(m, bench, 3)) take(S, m, o, M, "piece", f.kg); }
-    yield* walk(S, s.sx, s.sz); letGo(S);
+    yield* walk(S, s.sx, s.sz); setDown(S);
     if (o) { const c0 = _v.copy(M.c).multiply(o.scale).applyQuaternion(o.quaternion).add(o.position).clone(), y = S.bay.y + S.h + s.y; yield* wait(S, 0.8, (t) => place(o, M, c0.x + (s.x - c0.x) * t, c0.y + (y - c0.y) * t, c0.z + (s.z - c0.z) * t, o.quaternion)); if (o.parent) o.parent.remove(o); if (!it) drop3(o); }
     if (!S.car) return;
     if (it && f.back) f.back(c, it.stuff); else f.put(c, J.tier);
@@ -390,7 +390,7 @@
   }
   function stop(S) { if (S.job) S.halt = true; }
   // the piece that was on its way when a job was broken off: it does not hang in the air
-  function litter(S) { const o = S.loose; S.loose = null; letGo(S); if (o && o.parent && !S.floor.some((p) => p.obj === o)) o.parent.remove(o); if (S.chain) S.chain.visible = false; }
+  function litter(S) { const o = S.loose; S.loose = null; setDown(S); if (o && o.parent && !S.floor.some((p) => p.obj === o)) o.parent.remove(o); if (S.chain) S.chain.visible = false; }
   function endJob(S) { const m = manOf(S); litter(S); if (S.chain) S.chain.visible = false; S.run = null; S.job = null; S.halt = false; pose(m); if (m && CBZ.cityErrand && m.controlled) homeward(S, m); if (S.car && S.h <= 0.05) S.car._cineLocked = false; }
   // back behind his counter, and then he is the keeper again
   function homeward(S, m) { const v = S.lot.building.vendorSpot; if (!v) { atPost(m, null); return; } S.home = { m: m, x: v.x, z: v.z, t: 0, face: v.face, way: round(S, m.pos, v.x, v.z) }; const q = S.home.way[0]; send(m, q.x, q.z); }
