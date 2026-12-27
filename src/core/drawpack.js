@@ -278,8 +278,13 @@
 
   /* A PIECE OF A HOUSE GOES WITH ITS HOUSE. Sills, cornices and rails of forty houses are one merged mesh with the benches of the
      street between them (core/batch.js), and it was drawn as far as the benches: over the far copy of a house that had long
-     gone (core/farcull.js), another house's worth of trim. Each piece knows its house now (null: the street's). */
+     gone (core/farcull.js), another house's worth of trim. Each piece knows its house now (null: the street's).
+     THE FAR COPY ITSELF IS NOBODY'S. A piece finds its house by where it stands, and the copy (city/metro.js) stands where the
+     house does: every house whose copy had taken over had that copy struck out as its own leftovers. From a plane downtown lost
+     two houses in three between 1300 m and 500 m, and Frontier's mansions were rows of columns. What is a far form (the HLOD's
+     tiles, whatever core/sight.js fades as "far") is asked for no owner. */
   const NOBODY = [];
+  const farForm = (o) => { const m = o.material, u = o.userData; return !!(u && (u.metroFar || u.farForm) || m && m.userData && m.userData._cbzSightFade === "far"); };
   function owners(C) {
     const Q = CBZ.occ; if (!Q || !Q.house) return (C.own = NOBODY); let any = false; const L = new Array(C.n).fill(null);
     for (let i = 0; i < C.n; i++) { const o = i * 5; if (C.b[o + 3] < 60 && (L[i] = Q.house(C.b[o], C.b[o + 1], C.b[o + 2], 1.3))) any = true; }
@@ -400,6 +405,7 @@
     }
     // (the index lives here now, not on the GPU, and shows itself only as before)
     if (!X._cbzGO) keepIndex(X, J.P, J.x);
+    if (farForm(o)) C.own = NOBODY;
     rec.C = C; rec.D = J.D; rec.runs = runs; rec.of = of; rec.T = J.x.constructor; rec.attr = X; rec.ver = X.version; rec.pos = J.P; rec.pv = J.pv; rec.k = -1; rec.epoch = -1;
     rec.src = X._cbzPkIndex ? null : J.x;
     rec.W = copyM(rec.wBuf || (rec.wBuf = new Float64Array(16)), o.matrixWorld.elements);

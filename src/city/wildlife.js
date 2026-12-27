@@ -927,7 +927,8 @@
     return gp;
   }
 
-  function groundY(x, z) { return (CBZ.floorAt ? CBZ.floorAt(x, z) : 0) || 0; }
+  // (with the slabs and steps laid on it, as a person's feet find it)
+  function groundY(x, z) { return (CBZ.groundAt ? CBZ.groundAt(x, z) : CBZ.floorAt ? CBZ.floorAt(x, z) : 0) || 0; }
   function footY(a, x, z) { const y = groundY(x, z); return CBZ.wade ? CBZ.wade(a, x, z, y) : y; }      // (on the ground, on the bed, or afloat: city/wade.js)
 
   // BEHAVIOR CLASSES + classify() live in city/wildlife_rig.js (shared with

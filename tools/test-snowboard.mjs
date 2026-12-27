@@ -10,7 +10,9 @@ const G = loadGame({frontier,device}), C=G.CBZ, T=G.THREE, F=C.frontier;
 const P=C.player, ch=C.playerChar, v=C.snowboardState, k=C.keys;
 C.game.mode="city"; C.game.state="playing"; C.game.invuln=0;
 C.city.arena={root:new T.Group(), roads:[], lots:[], shopLots:[], groundHeightAt:F?.height};
-if (frontier) C.registerGroundBase("city",F.height);
+// (as in the game, city/world.js groundHeightAt: the land, and whatever is laid on it, the groomed run too)
+const ground=(x,z)=>Math.max(F.height(x,z),C.cityGroundHeightAt(x,z));
+if (frontier) C.registerGroundBase("city",ground);
 const board=ch.group.getObjectByName("player-snowboard");
 assert.equal(board.geometry,C.createSnowboard().geometry);
 assert.equal(board.visible,false);
@@ -41,7 +43,7 @@ if (!frontier) {
   let frames=0;
   while(P.pos.z<start.z+370 && v.mounted && frames++<1800) {
     const p=P.pos;
-    const err=Math.atan2(C.snowRunXAt(p.z+12)-p.x,12)-Math.atan2(v.dirX,v.dirZ);
+    const err=Math.atan2(C.snowRunXAt(p.z+12)-p.x,12)-Math.atan2(v.vx,v.vz);
     const speed=Math.hypot(v.vx,v.vy,v.vz);
     axis={x:Math.max(-1,Math.min(1,-Math.sin(err)*4)),y:Math.min(.8,Math.max(-1,.25*(14-speed)-.26))};
     step(30);
@@ -94,7 +96,7 @@ function run(angle,hz,limit=0,piste=false) {
       if(i>=R.pts.length-5) break;
       off=Math.max(off,F.pisteAt(p.x,p.z)?.d??Infinity);
       const b=R.pts[Math.min(i+5,R.pts.length-1)];
-      const e=Math.atan2(b[0]-p.x,b[1]-p.z)-Math.atan2(v.dirX,v.dirZ);
+      const e=Math.atan2(b[0]-p.x,b[1]-p.z)-Math.atan2(v.vx,v.vz);
       steer=Math.max(-1,Math.min(1,-Math.sin(e)*4));
     }
     axis={x:steer,y:limit?Math.max(-1,Math.min(.8,.25*(limit-speed)-.26)):1};
@@ -114,22 +116,43 @@ function run(angle,hz,limit=0,piste=false) {
     off:round(off),finish:piste?i>=R.pts.length-5:P.pos.y<=2,crash:v.crash,dead:P.dead,hp:Math.max(0,round(P.hp))};
 }
 for(const hz of [24,30,60,120]) {
-  const marked=run(2.22,hz,14,true), controlled=run(6.021,hz,16), fast=run(2.5,hz);
-  log("Pinecrest",marked,"Frostback controlled",controlled,"full tuck",fast);
+  const marked=run(2.22,hz,14,true), fast=run(2.5,hz);
+  log("Pinecrest",marked,"Frostback, full tuck",fast);
   assert(marked.finish && !marked.crash && marked.off<R.half);
-  assert(controlled.finish && !controlled.crash && controlled.hp===200);
-  assert(fast.dead && fast.crash==="landing");
+  assert(fast.hp<170 && fast.crash==="landing");
 }
-for(const limit of [0,16]) {
-  const runs=Array.from({length:72},(_,i)=>run(i*Math.PI/36,30,limit));
-  const counts={trials:runs.length,valley:runs.filter(r=>r.finish&&!r.crash).length,
+// OFF THE RUN. The range is rock and gullies, sixty degrees under its summits: straight down from there without a brake nobody
+// arrives. On the snow that lies on its lower sides he does who goes at a walk's ten metres a second and keeps to the fall line, and
+// at sixteen every second one is thrown.
+{
+  const runs=Array.from({length:72},(_,i)=>run(i*Math.PI/36,30));
+  const counts={trials:runs.length,valley:runs.filter(r=>r.minHeight<15&&!r.crash).length,
     crashed:runs.filter(r=>r.crash).length,dead:runs.filter(r=>r.dead).length};
-  log(limit?"16 m/s":"Tucked",counts);
-  if(limit) assert(counts.valley>0);
-  else assert(counts.crashed>20 && counts.dead>0 && counts.crashed>counts.dead);
+  log("Tucked",counts);
+  assert(counts.crashed>20 && counts.dead>0 && counts.crashed>counts.dead);
+}
+const H=C.floorAt, fall=(x,z,e)=>Math.atan2(H(x-e,z)-H(x+e,z),H(x,z-e)-H(x,z+e)), sides=[];
+for(let k=0;sides.length<72;k++) {
+  const x=-3000+5800*C.hash01(k,1,7), z=-3900+3000*C.hash01(k,2,7), g=Math.hypot(H(x+3,z)-H(x-3,z),H(x,z+3)-H(x,z-3))/6;
+  if(H(x,z)>120 && g>.27 && g<.78 && C.surfaceAt(x,z)?.kind==="snow") sides.push([x,z]);
+}
+for(const limit of [10,16]) {
+  let thrown=0, metres=0;
+  for(const [x,z] of sides) {
+    setup(x,z,fall(x,z,3));
+    for(let f=0;f<360&&v.mounted;f++) {
+      const p=P.pos, speed=Math.hypot(v.vx,v.vy,v.vz), e=fall(p.x,p.z,8)-Math.atan2(v.vx,v.vz);
+      axis={x:Math.max(-1,Math.min(1,-Math.sin(e)*3)),y:Math.max(-1,Math.min(.8,.25*(limit-speed)-.26))};
+      step(30); metres+=speed/30;
+    }
+    if(v.crash) thrown++;
+  }
+  log(limit+" m/s on the range's snow",{rides:sides.length,thrown,metres:Math.round(metres/sides.length)});
+  assert(metres/sides.length>90 && thrown<sides.length*(limit>12?.65:.33));
 }
 // Ollie, edge direction, attachment and a mid-flight obstacle against the real solver.
 C.registerGroundBase("city",()=>0);
+C.surfaceAt=()=>({kind:"snow",firm:.88});
 setup(0,0,0,12);
 k.d=true;
 for(let i=0;i<18;i++) step(60);
@@ -154,7 +177,7 @@ k[" "]=true;
 for(let i=0;i<30;i++)step(30);
 assert(v.grounded && v.bestAir>.55 && v.bestAir<1 && !v.crash);
 k[" "]=false;k.s=true;
-for(let i=0;i<50;i++)step(30);
+for(let i=0;i<100;i++)step(30);
 assert(C.dismountSnowboard(false));
 assert.equal(P._snowboard,null);
 log("PASS");

@@ -617,6 +617,7 @@ const details = {};
   load("src/city/countries.js");
   load("src/city/minicities.js");
   load("src/city/biome_desert.js");
+  load("src/world/mountain_carve.js"); load("src/city/snow_range.js");
   load("src/city/biome_snow.js");
   load("src/city/metroplan.js");
   load("src/city/metro_fabric.js");

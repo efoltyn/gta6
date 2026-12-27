@@ -72,6 +72,7 @@
 
     const root = new THREE.Group();
     CBZ.scene.add(root);
+    if (CBZ.slice && CBZ.slice.stream) CBZ.slice.root = root;      // (what a parcel stands during this build: core/citystream.js, bootTops)
 
     /* THE STREETS AND PARCELS COME FROM THE PLAN (city/downtown_plan.js).
        This was a loop: N+1 lines every 52 m both ways, one 30 m parcel in the

@@ -30,7 +30,7 @@
     if(!ok||g.mode!=="city")return 0;
     const t=C.now||0;if(R&&Math.abs(t-Rt)<500)return R;Rt=t;
     const cam=C.camera,V=C.sight&&C.sight(),k=(window.innerHeight||800)/(2*Math.tan((cam&&cam.fov||60)*Math.PI/360));
-    R=Math.max(0,Math.min(1.75*k/6,V?V.far*.94:300,300));if(V&&V.airborne)R=V.y<R?Math.sqrt(R*R-V.y*V.y):0;      /* (low over a street they are there too: it is the way through the air that counts) */const B=C.pedLOD&&C.pedLOD.vis||60;if(R<B+16)R=0;return R;
+    R=Math.max(0,Math.min(1.75*k/6,V?V.far*.94:300,300));if(V&&V.airborne)R=V.y<R?Math.sqrt(R*R-V.y*V.y):0;      /* (low over a street they are there too: it is the way through the air that counts) */const B=C.pedVis?C.pedVis():C.pedLOD&&C.pedLOD.vis||60;if(R<B+16)R=0;return R;
   }
   const hexOf=m=>{const q=m&&m.material,c=q&&!Array.isArray(q)&&!q.map&&q.color;return c&&c.getHex?c.getHex():null;};
   // what he has on, in the crowd's words: his outfit's record, else what he was made with; a coat over the shirt
@@ -61,7 +61,9 @@
       if(p._farLong&&!p._gunHidden)code+=p._weaponProp&&p._weaponProp.visible?128:64;}
     return code;
   }
-  function eligible(p){return p&&(!OWN||p._stands)&&p.pos&&!p.dead&&!p.isPlayer&&!p.inCar&&!p._parked&&!p.culled&&!(p.enterT>0)&&!p._npcAttached&&!((p._occupyY||0)>2.5)&&!(p._streetRow>=0);}
+  // (_asRow and dead: a bomb took him where nobody could see him fall. He has no body, and lies there as one of these: peds.js dieAsRow)
+  const fell=p=>p._asRow===true&&p.dead===true;
+  function eligible(p){return p&&fell(p)||p&&(!OWN||p._stands)&&p.pos&&!p.dead&&!p.isPlayer&&!p.inCar&&!p._parked&&!p.culled&&!(p.enterT>0)&&!p._npcAttached&&!((p._occupyY||0)>2.5)&&!(p._streetRow>=0);}
   // (minted while one plays, he waits till nobody can see him begin: peds.js asks that for the roster, and here for the records)
   function born(p,x,z,far){
     if(!p._spawnHidden)return true;if(!p._dormant)return false;const t=C.now||0;if(t-(p._farTry||-1e9)<300)return false;p._farTry=t;
@@ -94,6 +96,7 @@
     const see=(p,x,z,body)=>{const dx=x-ex,dz=z-ez,d2=dx*dx+dz*dz;if(d2>off2||n>=CAP*3||!eligible(p))return;const out=body||d2>far2;if(out?false:real>=CAP||!born(p,x,z,far))return;if(!out)real++;p._farOut=out;want[n++]=p;};
     for(let i=0;i<P.length;i++){const p=P[i];if(!p.group)continue;if(p.group.visible===false)see(p,p.pos.x,p.pos.z,false);else{p._farBody=stamp+1;see(p,p.pos.x,p.pos.z,!takes(p));}}
     for(let i=0;i<S.length;i++){const p=S[i];if(p){C.cityPersonXZ?C.cityPersonXZ(p,_xz):(_xz.x=p.pos.x,_xz.z=p.pos.z);see(p,_xz.x,_xz.z,false);if(p._spawnHidden)born(p,_xz.x,_xz.z,far);}}
+    if(C.cityFellUnseen)for(const p of C.cityFellUnseen)see(p,p.pos.x,p.pos.z,false);
     const now=CG.now?CG.now():0,t=C.now||0,st=stamp+1;L.begin();
     for(let i=0;i<n;i++){
       const p=want[i];let x=p.pos.x,z=p.pos.z,y=p.pos.y||0;if(p._dormant&&C.cityPersonXZ){C.cityPersonXZ(p,_xz);if((x!==_xz.x||z!==_xz.z||p._farWalked)&&C.cityGroundHeightAt){p._farWalked=true;y=C.cityGroundHeightAt(_xz.x,_xz.z);}x=_xz.x;z=_xz.z;}else p._farWalked=false;
@@ -109,7 +112,7 @@
       f.h+=wrap((f.m?Math.atan2(vx,vz):p._dormant&&p._farWalked?f.h:h)-f.h)*Math.min(1,d*7);
       const lk=lookOf(p),w=f.m===1&&CG.walkOf?CG.walkOf(lk,p.char&&p.char._ws):null;
       const rate=f.m?sp*(f.m===2?runR:w?w.radPerM/TAU:walkR):idleR;f.ph=(f.ph+rate*d)%1;
-      const sit=!f.m&&(p._propSeat||p.char&&p.char.sitting),lie=p._propBed||p._propLie||p.ko>0;
+      const sit=!f.m&&(p._propSeat||p.char&&p.char.sitting),lie=p._propBed||p._propLie||p.ko>0||fell(p);
       L.add(f.x,f.y,f.z,f.h,lk,lie?"down":sit?"sit":f.m===2?"run":f.m?w?w.index:"walk":"idle",f.ph-now*rate,rate,p._farSize||1,vx,vz,gearOf(p),0,p._farKey||(p._farKey=++seq),p._farOut?2:1);if(p._farOut)continue;if(p._farN!==stamp)p._farFrom=t;p._farN=st;
     }
     stamp=st;shown=real;cut++;L.commit(null);

@@ -9068,6 +9068,7 @@
     // you, off your feet: the walls and the floor keep you as they keep everybody (bodyfall.js tick)
     if (ch === CBZ.playerChar && ch.fall && ch.fall.on && CBZ.bodyFall && CBZ.bodyFall.mine) CBZ.bodyFall.mine(ch, dt);
     if (ch.fall?.on && !ch.fall.dead) CBZ.gait?.settlePose?.(ch);
+    else if (ch._gOn) CBZ.gait?.strideFloor?.(ch, false);
     if (ch._mounts) slingPose(ch);     // after every pose branch: see "A SLING GIVES"
     if (ch._carry || ch._carryLook) CBZ.carry.frame(ch, dt);
     syncPubProp(ch);

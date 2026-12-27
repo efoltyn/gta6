@@ -13,6 +13,24 @@
     const yaw=C.cam?.yaw??0;
     return kick&&-Math.sin(yaw)*dx-Math.cos(yaw)*dz>.54*Math.sqrt(d);
   }
+  // Target the panel directly in front of the player. The old centre ray
+  // pulled the body along the wall on approach, then kicked it sideways
+  // when the player backed up to make room for the first swing.
+  function onLeaf(d,p,x,z){
+    let tx,tz;
+    if(d.dirX!=null&&d.dirZ!=null){tx=d.dirX;tz=d.dirZ;}
+    else if(d.runX!=null){tx=d.runX?1:0;tz=d.runX?0:1;}
+    else if(d.inx!=null&&d.inz!=null){tx=-d.inz;tz=d.inx;}
+    else return {x,z}; // The hatch or gate owner already supplied a point.
+    const len=Math.hypot(tx,tz);
+    if(!len)return {x,z};
+    tx/=len;tz/=len;
+    const dx=p.pos.x-x,dz=p.pos.z-z;
+    const half=Math.max(0,(d.w||1)*.5-.09);
+    const along=Math.max(-half,Math.min(half,dx*tx+dz*tz));
+    const side=dx*tz-dz*tx>0?-1:1;
+    return {x:x+tx*along,z:z+tz*along,nx:tz*side,nz:-tx*side};
+  }
   // Wear belongs to one lock. Deduct effort only when the boot lands.
   function contact(d,x,z,kick,permitted,resistance,open,impact){
     const p=C.player;
@@ -22,7 +40,7 @@
     const power=C.careerBuild?.stats().strength||1;
     const load=(d._doorWear||0)+power;
     const gives=permitted||kick&&load+.0001>=resistance;
-    const began=C.doorAttempt?.({x,z},kick,gives,()=>{
+    const began=C.doorAttempt?.(onLeaf(d,p,x,z),kick,gives,()=>{
       if(!ready(p)||Math.hypot(p.pos.x-x,p.pos.z-z)>1.85||d.demolished||d.open===true)return;
       if(kick&&!permitted){
         d._doorWear=gives?0:load;

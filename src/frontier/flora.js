@@ -5,7 +5,6 @@
    holds from the road and from a plane, and it costs fewer triangles than the paper did.
 
      F.flora[kind] = { geo(), map() }   kind: fir | firSnow | oak | oakGold | lime | apple | cypress | juniper
-     F.saguaro()                        the cactus of the dry country, a solid
    trees.js plants them (F.grow), keeps the far forms, and lets them fall.                                                     */
 (function(C){
   "use strict";
@@ -92,16 +91,6 @@
     apple:round(1,[[.56,.36,.24],[.42,.33,.08]],{seed:9,c:[.112,.152,.060],n:26,rx:.36,ry:.225,y:.635,R:.12,egg:.2,stem:.22,girth:.050,fruit:[.44,.045,.025]}),
     juniper:round(1,[[.44,.38,.32],[.22,.40,.10]],{seed:88,c:[.076,.098,.058],n:42,rx:.36,ry:.37,y:.47,R:.11,egg:.6,stem:.12,girth:.05,fork:4,leaf:.8}),
     cypress:{geo:()=>cards(3,.24,[[.30,.085,.16],[.62,.065,.16]],{mid:.4}),map:()=>leafMap(23,{w:.24,c:[.048,.086,.043],n:54,rx:.072,ry:.45,y:.52,R:.036,egg:.75,stem:.06,girth:.028,fork:0,leaf:.7})}
-  };
-  // ---------------------------------------------------------------- a saguaro: a ribbed column, two or three arms that turn up
-  F.saguaro=()=>{
-    const T=[],r=seeded(4),N=8;const tube=(pts,R)=>{let prev=null;pts.forEach((p,k)=>{const end=k===pts.length-1,q=pts[min(k+1,pts.length-1)],o=pts[max(0,k-1)],d=[q[0]-o[0],q[1]-o[1],q[2]-o[2]],l=hypot(...d),t=d.map(v=>v/l),u=abs(t[1])>.8?[1,0,0]:[0,1,0],a=[t[1]*u[2]-t[2]*u[1],t[2]*u[0]-t[0]*u[2],t[0]*u[1]-t[1]*u[0]],al=hypot(...a),A=a.map(v=>v/al),B=[t[1]*A[2]-t[2]*A[1],t[2]*A[0]-t[0]*A[2],t[0]*A[1]-t[1]*A[0]],Rk=R*(end?.35:k===pts.length-2?.86:1);
-      const ring=[];for(let i=0;i<N*2;i++){const w=i/(N*2)*2*PI,q2=Rk*(i&1?.80:1.06);ring.push([p[0]+(A[0]*cos(w)+B[0]*sin(w))*q2,p[1]+(A[1]*cos(w)+B[1]*sin(w))*q2,p[2]+(A[2]*cos(w)+B[2]*sin(w))*q2,i&1]);}
-      if(prev)for(let i=0;i<N*2;i++){const j=(i+1)%(N*2),c=(v,k2)=>{const g=v[3]?.50:1,h=.86+.2*r()*k2;return[v[0],v[1],v[2],.120*g*h,.150*g*h,.078*g*h];};T.push(c(prev[i],1),c(prev[j],1),c(ring[i],1),c(prev[j],1),c(ring[j],1),c(ring[i],1));}prev=ring;});};
-    tube([[0,-.02,0],[0,.35,0],[.005,.7,0],[0,.95,.004],[0,1,.004]],.050);
-    tube([[.03,.40,0],[.13,.41,.01],[.175,.46,.012],[.18,.62,.012],[.178,.72,.01],[.178,.75,.01]],.036);
-    tube([[-.03,.52,0],[-.11,.53,-.02],[-.15,.58,-.025],[-.152,.76,-.025],[-.15,.85,-.02],[-.15,.88,-.02]],.034);
-    const g=new THREE.BufferGeometry(),n=T.length,P=new Float32Array(n*3),K=new Float32Array(n*3);T.forEach((v,i)=>{P.set(v.slice(0,3),i*3);K.set(v.slice(3),i*3);});g.setAttribute("position",new THREE.BufferAttribute(P,3));g.setAttribute("color",new THREE.BufferAttribute(K,3));g.computeVertexNormals();return g;
   };
   for(const k in X){const o=X[k],g=o.geo,m=o.map;let G=null,M=null;o.geo=()=>G||(G=g(),G._shared=true,G);o.map=()=>M||(M=m());}
 })(window.CBZ);

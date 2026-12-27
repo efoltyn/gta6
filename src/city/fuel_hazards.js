@@ -114,9 +114,12 @@
      from two sizes of noise (one picture each, made while the game is warmed up). o: seed, rgb of the thick and of the
      thin, how dark each, run (0 round .. 1 a tongue towards +v), film (the colours oil has where it is thin). */
   CBZ.wetPatch = function (o) {
-    const S = CBZ.isMobileDevice ? 128 : 192, c = document.createElement("canvas"); c.width = c.height = S; const x = c.getContext("2d"), I = x.createImageData(S, S), D = I.data;
-    const h = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7 + o.seed * 17.3) * 43758.5453; return s - Math.floor(s); }, n = (a, b) => { const i = Math.floor(a), j = Math.floor(b), f = a - i, g = b - j, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g); return (h(i, j) * (1 - u) + h(i + 1, j) * u) * (1 - v) + (h(i, j + 1) * (1 - u) + h(i + 1, j + 1) * u) * v; }, ss = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
-    for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+    /* PAINTED WHEN IT IS FIRST NEEDED, TWELVE ROWS AT A TIME (the first car that leaked stood the picture still for a tenth of a
+       second), and the noise's corners are worked out once each: 9,000 sines for the picture, it was 885,000. */
+    const S = CBZ.isMobileDevice ? 128 : 192, paint = function* (x) {
+    const I = x.createImageData(S, S), D = I.data, H = new Float64Array(128 * 128).fill(-1);
+    const h = (a, b) => { const k = (a + 64) * 128 + b + 64; if (H[k] >= 0) return H[k]; const s = Math.sin(a * 127.1 + b * 311.7 + o.seed * 17.3) * 43758.5453; return H[k] = s - Math.floor(s); }, n = (a, b) => { const i = Math.floor(a), j = Math.floor(b), f = a - i, g = b - j, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g); return (h(i, j) * (1 - u) + h(i + 1, j) * u) * (1 - v) + (h(i, j + 1) * (1 - u) + h(i + 1, j + 1) * u) * v; }, ss = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+    for (let j = 0; j < S; j++) { if (j % 12 === 11) yield; for (let i = 0; i < S; i++) {
       const u = (i + 0.5) / S * 2 - 1, v = (j + 0.5) / S * 2 - 1, big = n(u * 2.6 + 5, v * 2.1 + 9), mid = n(u * 7 + 3, v * 5 + 1), fine = n(u * 26, v * 26), run = o.run || 0;
       // (wide by the source, then in streaks: across it the noise is narrow, along it long)
       const q = Math.hypot(u * (1 + run * 0.7 * ss(-0.2, 1, v)), (v + run * 0.10) * (1 - run * 0.18)), tongue = run * ss(-0.1, 0.9, v) * (n(u * 9 + 2, v * 1.1) - 0.42) * 0.9;
@@ -126,8 +129,11 @@
       const k = (j * S + i) * 4, A = o.thin[3] + (o.thick[3] - o.thin[3]) * t; let r = o.thin[0] + (o.thick[0] - o.thin[0]) * t, g = o.thin[1] + (o.thick[1] - o.thin[1]) * t, b = o.thin[2] + (o.thick[2] - o.thin[2]) * t;
       if (o.film) { const w = ss(0.015, 0.05, d) * (1 - ss(0.08, 0.17, d)) * ss(0.42, 0.62, big * 0.5 + mid * 0.5) * o.film, p = d * 62 + mid * 4; r += w * (120 + 110 * Math.sin(p)); g += w * (95 + 95 * Math.sin(p + 2.1)); b += w * (120 + 115 * Math.sin(p + 4.2)); }
       D[k] = Math.max(0, Math.min(255, r)); D[k + 1] = Math.max(0, Math.min(255, g)); D[k + 2] = Math.max(0, Math.min(255, b)); D[k + 3] = Math.round(255 * a * A);
-    }
-    x.putImageData(I, 0, 0); const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; return tx;
+    } }
+    x.putImageData(I, 0, 0); };
+    let tx; if (CBZ.lazyCanvasTexture) tx = CBZ.lazyCanvasTexture(S, S, paint, { name: "wet-patch-" + o.seed });
+    else { const c = document.createElement("canvas"); c.width = c.height = S; const it = paint(c.getContext("2d")); while (!it.next().done) {} tx = new THREE.CanvasTexture(c); }
+    tx.colorSpace = THREE.SRGBColorSpace; return tx;
   };
   let _petrolMat = null;
   // PETROL IS NEARLY INVISIBLE: the road under it is wet and darker, and only its edge has a breath of colour

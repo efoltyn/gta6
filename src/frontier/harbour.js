@@ -153,7 +153,7 @@
     for(let i=0;i+1<rim.length;i++){
       if(tired()){yield;tired(true);}
       const [ax,az]=rim[i],[cx,cz]=rim[i+1],L=Math.hypot(cx-ax,cz-az),ry=Math.atan2(-(cz-az),cx-ax),mx=(ax+cx)/2,mz=(az+cz)/2,T=thing(mx,mz,ry,0);
-      T.box("stone",0,.09,0,L+.05,.3,1.25);T.box("stoneB",0,-1.75,.5,L+.05,3.4,.35);                       // (+z is the water: the street goes round it clockwise)
+      T.box("stone",0,.09,0,L+.05,.3,1.25);T.box("stoneB",0,-1.75,.5,L+.05,3.4,.35);K.plat(mx-L/2,mx+L/2,mz-.625,mz+.625,.24,ry);                       // (+z is the water: the street goes round it clockwise)
       run+=L;if(i%4===1){T.cyl("iron",0,.45,.1,.15,.5,12);T.cyl("iron",0,.7,.1,.22,.09,12);}
       if(i%6===3){for(const s of [-.2,.2])T.box("iron",s,-1.1,.72,.05,2.7,.05);for(let k=0;k<7;k++)T.box("iron",0,-.05-k*.36,.72,.4,.04,.04);}
       if(i%3===0)T.ring("tyre",.3,-.42,.78,.36,.13,0,0);
