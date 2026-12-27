@@ -29,7 +29,7 @@ const PAGES = [
   { q: { things: "suitpull", act: "walk", floor: 300 }, size: [480, 640], sheets: { "suitcase-pulled": one("suitpull", "right b34 hand", 1.1) } },
   { q: { things: "umbrella,brolly" }, size: [480, 640], sheets: { umbrella: one("umbrella", "f34 right handl", 1.6) } },
   { q: { things: "guitarcase,guitar" }, size: [480, 640], sheets: { "guitar-case": one("guitarcase", "f34 right hand"), "guitar-played": one("guitar", "f34 left handl", 2.4) } },
-  { q: { things: "carton,briefcase", act: "take", away: 0.62, gap: 6 }, size: [420, 560], sheets: { "pick-up": film("carton", "left", [0.8, 1.27, 1.9]), "set-down": film("carton", "left", [2.6, 2.95, 3.8]), "pick-up-a-case": film("briefcase", "low", [0.75, 1.1, 1.9]) } },
+  { q: { things: "carton,briefcase", act: "take", away: 0.62, gap: 6 }, size: [420, 560], sheets: { "pick-up": film("carton", "left", [0.8, 1.27, 1.9]), "set-down": film("carton", "left", [2.78, 3.14, 3.8]), "pick-up-a-case": film("briefcase", "low", [0.75, 1.1, 1.9]) } },
   { q: { things: "parceloop,carton", act: "give", gap: 6 }, size: [560, 560], sheets: { giving: film("parceloop", "two", [0.15, 1.1, 1.58, 2.8]), "giving-a-box": film("carton", "two", [0.15, 0.62, 1.1, 2.4]) } },
   { q: { things: "mbag5,duffel", act: "off", side: "r", now: 1 }, size: [300, 450], sheets: { "bag-coming-off": [...film("mbag5", "right", [0.15, 0.35, 0.48, 0.6, 0.72, 0.84, 1.2]), ...film("mbag5", "b34", [0.15, 0.35, 0.48, 0.6, 0.72, 0.84, 1.2])] }, cols: 7 },
   { q: { things: OBJ, floor: 200 }, size: [520, 420], sheets: { objects: OBJ.split(",").map((m) => [m, "obj35", 0.05]) }, cols: 4 },
