@@ -4413,7 +4413,9 @@
         // a person who's strapped and gets hit draws and returns fire (self-defence),
         // even a normally-meek civilian. Only the UNARMED + non-bold flee.
         const B = (CBZ.CITY && CBZ.CITY.aggro) || {};
-        if (!a.rage) {
+        // (one of your own does not: city/ownblow.js)
+        if (CBZ.ownBlow && CBZ.ownBlow(a, { gun: true })) { /* his */ }
+        else if (!a.rage) {
           if (a.armed || a.aggr >= (B.bold || 0.5)) { a.rage = CBZ.city.playerActor; a.state = "fight"; a.alarmed = Math.max(a.alarmed || 0, 6); }
           else { a.state = "flee"; a.alarmed = Math.max(a.alarmed || 0, 6); }
         }
