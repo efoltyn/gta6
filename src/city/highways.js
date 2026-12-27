@@ -762,14 +762,16 @@
     function gone(sq) { for (const e of ENDS) if (e.join && sq > e.s0 && sq < e.s1) return true; return false; }
     // a crossing that a join has made one road of leaves no box behind; nor does the road this one ends on: it runs up to the
     // mouth there as it is (it lay bare and shoulderless for thirty-six metres before it)
-    const opens = [st[0], st[st.length - 1]].filter(function (p, i) {
+    const opens = [st[0], st[st.length - 1]].map(function (p, i) {
       const k = i ? 1 : -1;
-      return !S.isDirt && !inEnd(p.s) && CBZ.roadJoins && CBZ.roadJoins.mouth && CBZ.roadJoins.mouth(rec, { end: i, x: p.x, z: p.z, dx: p.tx * k, dz: p.tz * k, L: totalS * 0.45 }, city);
+      return { s: p.s, how: !S.isDirt && !inEnd(p.s) && CBZ.roadJoins && CBZ.roadJoins.mouth && CBZ.roadJoins.mouth(rec, { end: i, x: p.x, z: p.z, dx: p.tx * k, dz: p.tz * k, L: totalS * 0.45 }, city) };
     });
     gaps = gaps.filter(function (g) {
       if (g.s == null) return true;
       const s = Math.max(0, Math.min(totalS, g.s));
-      return !gone(s) && !opens.some(function (p) { return Math.abs(p.s - s) < 3; });
+      const o = opens.find(function (e) { return e.how && Math.abs(e.s - s) < 3; });
+      if (o && o.how === "lanes") g.side = true;             // (rails and edge lines still open there)
+      return !gone(s) && !(o && o.how !== "lanes");
     });
     // what the interchange pass attached to this record, as it stood when the
     // highway was built: a chunk built later (city streaming) must draw the

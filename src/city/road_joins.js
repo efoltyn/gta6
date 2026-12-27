@@ -370,7 +370,8 @@
   // will this end get a mouth onto the side of another road (find, below)? Then the deck runs up to it as it is
   function mouth(rec, e, city) {
     const E = Object.assign({ rec: rec, len: e.L }, e), side = besideDeck(E, (CBZ.cityHighways && CBZ.cityHighways()) || []);
-    if (side) return rec.spec.lanesPerDir < 2 && !nearCut(rec, E) && !nearCut(side.rec, E);
+    // (a wide road gets no mouth laid, but one that stops at the other's edge keeps its own lanes up to it: "lanes")
+    if (side) return !nearCut(rec, E) && !nearCut(side.rec, E) && (rec.spec.lanesPerDir < 2 || (Math.hypot(E.x - side.x, E.z - side.z) > side.rec.half - 3 && "lanes"));
     const st = streetAt(E, city || world, frontierHeads());
     return !!(st && st.side);
   }
