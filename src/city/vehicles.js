@@ -9500,7 +9500,9 @@
     // the rest limp: as fast as the motor, the tyres and what is dragging let them
     if (c.ai) { if (c._v0 == null) c._v0 = c.baseV || 9; const k = Hu.top * Math.min(Hu.gripF, Hu.gripR) / (1 + Hu.drag * 0.5); if (k < 0.97) { c.baseV = Math.max(1.6, Math.min(c.baseV || 9, c._v0 * k)); c.reckless = false; } }
     const r = c.road; if (!c.ai || !r || c._routeDrive || c.npcDriver && c.roadRageTarget) return;
-    // facing the other way: he goes the way he faces, and steers back into the lane as he rolls
+    /* facing the other way: he goes the way he faces, and steers back into the lane as he rolls. (Not on a highway: the lanes of that
+       way are on the far side of the middle. Whoever was spun round there stood askew against it for good, and all of them behind him) */
+    if (r.district === "highway" && CBZ.roadLanesPerDir && CBZ.roadLanesPerDir(r) > 1) return;
     const lane = () => (r.vertical ? (c.dirSign > 0 ? 0 : Math.PI) : c.dirSign > 0 ? Math.PI / 2 : -Math.PI / 2);
     let off = wrapPi(c.heading - lane());
     if (Math.abs(off) > Math.PI / 2 && !(r.oneWay)) { c.dirSign *= -1; c.lane = -c.lane; c._mustTurn = false; off = wrapPi(c.heading - lane()); }
@@ -12715,7 +12717,7 @@
          read off that push: whoever stood beside his line slid across the road on the spot, and every
          nose jumped, by 7 to 55 degrees in one frame, as a turn ended or a lane changed.) */
       const tight = !!(c._round || kerb), laneH = moveAxisZ ? (c.dirSign > 0 ? 0 : Math.PI) : (c.dirSign > 0 ? Math.PI / 2 : -Math.PI / 2), side = moveAxisZ ? c.dirSign : -c.dirSign;
-      let nose = wrapPi(c.heading - laneH); if (nose > 1.5) nose = 1.5; else if (nose < -1.5) nose = -1.5;
+      let nose = wrapPi(c.heading - laneH); if (Math.abs(nose) > 1.5) nose = Math.sign(nose) * Math.max(1.5, Math.abs(nose) - 1.6 * dt);      // (spun right round: he comes about, in a second and not at a stroke)
       const skew = tight || Math.abs(nose) > 0.5; if (skew && !tight && c.v > 3.5) c.v = Math.max(3.5, c.v - 6 * dt);        // (still across the road after a knock: slowly, till he is straight)
       const wide = !tight && Math.abs(latWant - latNow) > 4.6; if (wide && c.v > 6) c.v = Math.max(6, c.v - 5 * dt);           // (thrown off his road: slowly, and straight back across to it)
       const pull = wide ? 6 * Math.sign(latWant - latNow) : Math.max(-2.6, Math.min(2.6, (latWant - latNow) * (tight ? 2.2 : 1.25))), most_ = tight || wide ? 0.95 : c.reckless ? 0.36 : 0.3;
