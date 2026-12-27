@@ -132,8 +132,7 @@
         // a coach light each side
         for (const sg of [-1, 1]) {
           const t = sg < 0 ? gt0 - 0.4 : gt1 + 0.4;
-          H.fb(df, t - 0.06, t + 0.06, 1.75, 2.05, SK, SK + 0.04, 0x2a2a2a);
-          H.lamp(df, t, 1.85, SK + 0.12, 0.07, 0xffd79a);
+          H.fix(df, "lantern", t, 1.9, SK);
         }
       }
 

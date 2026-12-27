@@ -184,6 +184,11 @@
       const x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x), z0 = Math.min(a.z, b.z), z1 = Math.max(a.z, b.z);
       try { ctx.solid((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, x1 - x0, y1 - y0, z1 - z0); } catch (e) {}
     };
+    // a fitting of world/wallfix.js: o out from the wall's plane to the surface it is bolted to
+    H.fix = function (f, kind, t, y, o, q) {
+      if (!ctx.fix) return;
+      const p = H.pt(f, t, o); ctx.fix(kind, p.x, y, p.z, f.horiz ? 0 : f.out, f.horiz ? f.out : 0, q);
+    };
     H.lamp = function (f, t, y, o, r, col) {
       if (!ctx.lamp) return;
       const p = H.pt(f, t, o);
@@ -875,9 +880,7 @@
       }
       if (o.lamp) {
         const side = o.lamp.side || 1, t = side * (hw + cw + 0.32), y = Math.min(H.doorH + 0.05, 2.1);
-        H.fb(f, t - 0.07, t + 0.07, y - 0.16, y + 0.16, sk - 0.01, sk + 0.03, 0x24272b);
-        H.fb(f, t - 0.025, t + 0.025, y - 0.03, y + 0.03, sk + 0.03, sk + 0.13, 0x24272b);
-        H.lamp(f, t, y - 0.06, sk + 0.17, 0.075, o.lamp.col || 0xffd79a);
+        H.fix(f, o.lamp.kind || "lantern", t, y, sk);
       }
       if (o.step) {
         const S = o.step, sw = S.w || H.doorW + 0.7, sd = S.d || 0.4;

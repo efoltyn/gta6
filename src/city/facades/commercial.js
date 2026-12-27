@@ -43,17 +43,14 @@
   const CBZ = window.CBZ;
   if (!CBZ || !CBZ.registerFacade) return;
 
-  // a closed roller shutter on face f centred at t: curtain, slats, guides,
-  // hood box, two yellow bollards. Drawn standing on the wall (the wall is
-  // solid behind it: a shut door is flat, which is exactly what it is).
+  // a closed roller shutter on face f centred at t, between two bollards. Drawn standing on the wall (the wall is solid
+  // behind it: a shut door is flat, which is exactly what it is); the sheet behind its slats is what a far eye sees.
   function shutter(ctx, F, f, t, W, H) {
-    const SH = 0x8a9097, SL = 0x6c727a, HOOD = 0x5c6168;
-    F.box(ctx, f, t, H / 2 + 0.05, W, H - 0.1, 0.06, SH);
-    const n = Math.max(6, Math.round(H / 0.24));
-    for (let i = 1; i < n; i++) F.box(ctx, f, t, 0.05 + (H - 0.1) * i / n, W - 0.04, 0.025, 0.08, SL);
-    for (const sg of [-1, 1]) F.box(ctx, f, t + sg * (W / 2 + 0.06), H / 2, 0.12, H, 0.12, HOOD);
-    F.box(ctx, f, t, H + 0.22, W + 0.4, 0.44, 0.4, HOOD);
-    for (const sg of [-1, 1]) F.box(ctx, f, t + sg * (W / 2 + 0.45), 0.5, 0.18, 1.0, 0.18, 0xe0b81e, 0.25);
+    const SH = 0x969ca2, HOOD = 0x70767c;
+    F.box(ctx, f, t, H / 2 + 0.05, W, H - 0.1, 0.05, SH);
+    F.fix(ctx, "shutter", f, t, 0, 0.05, { w: W + 0.02, h: H, tint: SH });
+    F.fix(ctx, "rollBox", f, t, H, 0, { w: W + 0.4, tint: HOOD, out: 0.4 });
+    for (const sg of [-1, 1]) F.fix(ctx, "bollard", f, t + sg * (W / 2 + 0.45), 0, 0.34, { out: 0.43 });
   }
 
   // a packaged rooftop unit on its curb: casing, condenser fan grilles
@@ -221,12 +218,13 @@
         const holes = [];
         // the service door: the second bay from the front on a side flank, a
         // personnel door on the back (the roller takes the other end)
-        const doorT = back ? f.span * 0.24 : (bays[1] || bays[0]).t;
+        const bayAt = (t) => bays.reduce((a, b) => (Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a));
+        const doorT = back ? bayAt(f.span * 0.24).t : (bays[1] || bays[0]).t, roll = back && f.span > 8 ? bayAt(-f.span * 0.2) : null;
         for (let k = 0; k < ST; k++) {
           const S0 = k * FH + Math.max(1.6, FH * 0.5), S1 = k * FH + FH - 0.46;
           if (S1 - S0 < 0.5) continue;
           for (const bb of bays) {
-            if (back && Math.abs(bb.t - (-f.span * 0.2)) < bb.w * 0.6) continue;   // over the roller
+            if (roll && bb === roll) continue;   // over the roller
             const half = Math.max(0.6, (bb.w - PIER_W) / 2 - 0.3);
             if (k === 0 && Math.abs(bb.t - doorT) < 0.01) {
               // over the door the band steps up: a short light either side
@@ -249,17 +247,15 @@
           F.rib(ctx, f, t, 0, parTop - 0.05, PIER_W, PIER_P, PIER);
           F.box(ctx, f, t, rTop - 0.1, PIER_W + 0.1, 0.2, PIER_P + 0.05, F.shade(block, 0.85));
         }
-        // the steel service door: frame, leaf, kick plate, a hood and a lamp
+        // the steel service door: frame, leaf, kick plate, a lamp over it
         {
           const DW = 1.0, DH = 2.15;
           F.box(ctx, f, doorT, DH / 2 + 0.05, DW + 0.16, DH + 0.1, SKIN + 0.04, 0x2e3236);      // frame
           F.box(ctx, f, doorT, DH / 2 + 0.04, DW - 0.04, DH - 0.02, SKIN + 0.055, 0x56606a);    // leaf
           F.box(ctx, f, doorT, 0.2, DW - 0.1, 0.25, SKIN + 0.065, 0x8a9097);                   // kick plate
           F.box(ctx, f, doorT + DW * 0.36, 1.05, 0.05, 0.22, SKIN + 0.09, 0xb8bcc0);             // handle
-          F.box(ctx, f, doorT, DH + 0.24, DW + 0.5, 0.08, 0.5, 0x3a3d40);                       // hood
           F.box(ctx, f, doorT, 0.06, DW + 0.5, 0.12, 0.55, F.shade(block, 0.8));                // the step
-          F.box(ctx, f, doorT, DH + 0.45, 0.3, 0.18, 0.2, 0x2e3236);                         // the lamp
-          F.box(ctx, f, doorT, DH + 0.38, 0.22, 0.04, 0.18, 0xfff0c8);
+          F.fix(ctx, "wallpack", f, doorT, DH + 0.36, SKIN, { out: 0.5 });
         }
         // coursing: a bed joint every 0.4 m between the piers (block reads as block)
         for (let y = 0.4; !ctx.lite && y < parTop - 0.15; y += 0.4) {
@@ -268,7 +264,7 @@
           for (const c of cuts) { if (c[0] - a > 0.1) F.box(ctx, f, (a + c[0]) / 2, y, c[0] - a, 0.02, SKIN + 0.008, JOINT); a = c[1]; }
           if (f.span / 2 - a > 0.1) F.box(ctx, f, (a + f.span / 2) / 2, y, f.span / 2 - a, 0.02, SKIN + 0.008, JOINT);
         }
-        if (back && f.span > 8) shutter(ctx, F, f, -f.span * 0.2, Math.min(3.6, f.span * 0.3), Math.min(FH - 0.3, 3.2));
+        if (roll) shutter(ctx, F, f, roll.t, Math.min(3.6, roll.w - PIER_W - 1.1), Math.min(FH - 0.3, 3.2));
         // the painted name band along the top of a side flank, between
         // the end piers, white lined, in the trade's colour
         if (signed(f)) {
@@ -300,9 +296,8 @@
       for (const f of F.faces(ctx)) F.box(ctx, f, 0, parTop + 0.05, f.span + 0.3, 0.1, 0.36, F.shade(block, 0.78), -0.18);
       for (const f of F.flanks(ctx)) {
         for (const sg of [-1, 1]) {
-          const t = sg * (f.span / 2 - 0.35);
-          F.rib(ctx, f, t, 0.1, rTop + 0.2, 0.11, SKIN + 0.12, 0x5d6266);
-          F.box(ctx, f, t, rTop + 0.28, 0.32, 0.22, SKIN + 0.3, 0x5d6266);     // the hopper head
+          const t = sg * (f.span / 2 - 1.02);              // in the corner beside the end pier
+          F.fix(ctx, "pipe", f, t, 0, SKIN + 0.01, { y1: rTop + 0.02, tint: 0x7d8286, out: 0.35 });
         }
       }
       // ---- 4. THE ROOF: a roof light down the middle, a fan, the stack ------

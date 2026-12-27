@@ -710,26 +710,18 @@
           ctx.plat(Math.min(p0.x, p1.x), Math.max(p0.x, p1.x), Math.min(p0.z, p1.z), Math.max(p0.z, p1.z), ST0);
         }
         // the hood: a sheet-metal canopy on two brackets
-        const HY = DH + 0.26, HOOD = pick(0x3b43, [IRON, 0x4a4f55]);
-        B(f, td - DW / 2 - 0.32, td + DW / 2 + 0.32, HY, HY + 0.08, 0, 0.48, HOOD);
-        B(f, td - DW / 2 - 0.34, td + DW / 2 + 0.34, HY - 0.08, HY + 0.1, 0.42, 0.48, HOOD);
-        for (const sg of [-1, 1]) B(f, td + sg * (DW / 2 + 0.22) - 0.02, td + sg * (DW / 2 + 0.22) + 0.02, HY - 0.3, HY, PSK, 0.42, HOOD);
-        // the lamp over it: a wall-pack and its lens
-        const LY = HY + 0.42;
-        B(f, td - 0.14, td + 0.14, LY - 0.1, LY + 0.12, PSK, PSK + 0.15, IRON);
-        if (ctx.lamp) { const p = at(f, td, PSK + 0.13); ctx.lamp(p.x, LY - 0.11, p.z, 0.07, 0xffd79a); }
+        const HY = DH + 0.2, HOOD = pick(0x3b43, [0x4b5a50, 0x5a5f64, 0x6b4a3c]);
+        F.fix(ctx, "hood", f, td, HY, PSK, { w: DW + 0.64, d: 0.61, tint: HOOD, out: 0.48 });
+        F.fix(ctx, "wallpack", f, td + dSide * (DW / 2 + 0.66), 2.28, PSK, { out: 0.3 });
 
         // ---- the roof's water: scupper, hopper head, downpipe, shoe ----
-        const PIPE = pick(0x3b44, [STEEL, 0x3a463e, 0x4a3426, IRON]);
+        const PIPE = pick(0x3b44, [0x8d9296, 0x5c6a60, 0x6a4c38, 0x4a4e52]), PN = ST >= 2 ? 0.27 : PSK + 0.06;      // (clear of the band under the parapet, or of the plinth)
         for (const tp of pipes) {
           if (kind === "adobe") {
             if (!lite) B(f, tp - 0.11, tp + 0.11, rTop + 0.06, rTop + 0.24, 0, 0.55, WOOD);     // a canal
             continue;
           }
-          B(f, tp - 0.13, tp + 0.13, rTop + 0.04, rTop + 0.2, PSK, PSK + 0.14, PIPE);       // the scupper
-          B(f, tp - 0.17, tp + 0.17, rTop - 0.46, rTop + 0.02, PSK + 0.02, PSK + 0.3, PIPE); // hopper head
-          B(f, tp - 0.055, tp + 0.055, 0.2, rTop - 0.46, PSK + 0.06, PSK + 0.17, PIPE);     // the pipe
-          B(f, tp - 0.07, tp + 0.07, 0.02, 0.2, PSK + 0.06, PSK + 0.3, PIPE);               // the shoe
+          F.fix(ctx, "pipe", f, tp, 0, PN, { y1: rTop - 0.02, tint: PIPE, out: 0.48 });
         }
 
         // ---- the back parapet ----
