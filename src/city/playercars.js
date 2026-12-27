@@ -1690,6 +1690,7 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
      The renderer asks __cbzFar for every mesh whose geometry carries _cbzFar (vendor/three.r187.js projectObject). A whole
      piece ({ up: how many parents to the car's body }) is drawn inside CABIN_FAR, the light room ({ lite, up }) whenever
      the whole one is not. Distances are those of a lens of sixty degrees: through a scope the car is as near as it looks.
+     ({ out, in }: metres of its own, from where it stands: a boat's wheel, the set cardash.js lays over a dash.)
      What stands in an instanced pool is not judged here (its object sits at the origin): carinstances.js takes one or
      the other when it takes the car, by the same rule (CBZ.cabinFar.whole). */
   const CABIN_FAR = CBZ.deviceClass === "phone" ? { out: 14, in: 11 } : { out: 26, in: 22 };
@@ -1697,7 +1698,8 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
   CBZ.cabinFar = CABIN_FAR;
   self.__cbzFar = function (o, cam) {
     if (o.isInstancedMesh) return false;
-    const f = o.geometry._cbzFar; let v = o; for (let i = 0; i < f.up && v.parent; i++) v = v.parent;
+    const f = o.geometry._cbzFar; if (f.out) { const a = o.matrixWorld.elements, b = cam.matrixWorld.elements, x = a[12] - b[12], y = a[13] - b[13], z = a[14] - b[14], r = o._farOut ? f.in : f.out; return (o._farOut = x * x + y * y + z * z > r * r); }
+    let v = o; for (let i = 0; i < f.up && v.parent; i++) v = v.parent;
     const e = v.matrixWorld.elements, c = cam.matrixWorld.elements, dx = e[12] - c[12], dy = e[13] - c[13], dz = e[14] - c[14], u = v.userData;
     const near = v._cabNear = !!u._cabinBuilt && CABIN_FAR.whole(dx * dx + dy * dy + dz * dz, v._cabNear === true, cam);
     return f.lite ? near : !near;
@@ -3183,7 +3185,7 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
       beltY: belt, roofY: 2.90,
       floorY: floor + 0.28, rows: 1, seatLayout: "cab2",
       doorSpans: [[DZ0, DZ1]], doors: [1, -1].map((s) => ({ id: s > 0 ? "FL" : "FR", side: s, row: 0, z0: DZ0, z1: DZ1 })),
-    });
+    }, { style: "semi" });        // (named: a tanker is built while other bodies are, and took the dash of whichever car that was)
   }
   /* THE TRACTOR, rebuilt (2026-10-31, Opus 5.5). A 4x2 long-nose day cab of
      the Peterbilt 389 / Kenworth W900 school, at real metric scale:

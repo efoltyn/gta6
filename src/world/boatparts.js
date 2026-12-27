@@ -104,7 +104,7 @@
       { const q = at(0.5, 0.002); b.push(0, q[0], q[1], a); b.box(D, w - 0.07, 0.31, 0.014, 0, 0, 0, { r: 0.006 }); b.pop(); } b.box(D, w - 0.03, 0.045, o.d - 0.2, 0, h + 0.018, 0.18 + (o.d - 0.2) / 2, { r: 0.018 }); b.limb(D, [-w / 2 + 0.05, h + 0.025, 0.17], [w / 2 - 0.05, h + 0.025, 0.17], 0.036, 0.036, 10);
       const m = Math.max(1, Math.round(w / 0.62)), pw = (w - 0.1) / m; for (let i = 0; i < m; i++) { const x = -w / 2 + 0.05 + pw * (i + 0.5), ph = h - 0.31 - 0.13 - 0.07, py = 0.165 + ph / 2; b.box("hole", pw - 0.05, ph, 0.005, x, py, -0.001, { r: 0 }); b.box(F, pw - 0.064, ph - 0.014, 0.014, x, py, -0.004, { r: 0.004 }); b.cyl("chrome", 0.017, 0.012, x + (i % 2 ? -1 : 1) * (pw / 2 - 0.075), py + ph * 0.3, -0.014, "z", { seg: 12 }); }
       for (const x of wheels) {
-        const c = at(0.3, 0.17); f.wheel(x, c[0], c[1], o.r || 0.185, a - PI / 2, [x, at(0.3, 0)[0], at(0.3, 0)[1]]); for (const s of [-1, 1]) f.dial(x + s * 0.07, at(0.83, 0.014)[0], at(0.83, 0.014)[1], 0.038, a, s < 0 ? "fuel" : "rpm");
+        const c = at(0.3, 0.17); f.wheel(x, c[0], c[1], o.r || 0.185, a - PI / 2, [x, at(0.3, 0)[0], at(0.3, 0)[1]]); for (const s of [-1, 1]) f.dial(x + s * ((o.r || 0.185) + 0.062), at(0.85, 0.014)[0], at(0.85, 0.014)[1], 0.038, a, s < 0 ? "fuel" : "rpm");      // (beside the rim: over it the wheel hid them)
         const q = at(0.2, 0.014); if (w > 1.2) f.switches(x - 0.36, q[0], q[1], 5, a); if (o.levers !== 0) f.levers(x + 0.31, h + 0.075, 0.25, o.levers || 2); b.rod("chrome", [x - 0.24, 0.24, -0.1], [x + 0.24, 0.24, -0.1], 0.014, 0.014, 8); for (const s of [-1, 1]) b.rod("chrome", [x + s * 0.2, 0.24, -0.1], [x + s * 0.2, 0.24, 0], 0.01, 0.01, 6);
         f.compass(x, h + 0.036, 0.27, 0.05);
       }

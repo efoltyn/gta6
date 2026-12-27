@@ -522,8 +522,7 @@
     // procedural clones instead of turning every Captain trawler black.
     root.userData.marineLivery = true;
     root.userData.marineRooms = (body.userData.marineRooms || []).slice();
-    if (body.userData.helmGlass) root.userData.helmGlass = body.userData.helmGlass;
-    if (body.userData.helmCards) root.userData.helmCards = body.userData.helmCards;
+    for (const k of ["helmGlass", "helmDials", "helmCards"]) if (body.userData[k]) root.userData[k] = body.userData[k];
     root.userData.marineFixtureCount = body.userData.marineFixtureCount || 0;
     root.userData.marineRigAudit = Object.assign({ anchors: 0, segments: 0, gaps: 0 }, body.userData.marineRigAudit || {});
     const prop = body.getObjectByName("boat_prop");
