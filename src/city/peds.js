@@ -5442,7 +5442,11 @@
       if (Math.abs((tgt.pos.y || 0) - (att.pos.y || 0)) > 2.2) return;
       const wRow = att.weapon && CBZ.weaponById ? CBZ.weaponById(att.weapon) : null;
       const wSpec = wRow && wRow.melee ? { kind: wRow.id, blade: wRow.woundKind === "blade", sever: !!wRow.sever } : null;
-      const beat = IQ && IQ.melee ? IQ.melee(att, tgt, dt || 0.016, { reach: wSpec && wRow.range ? Math.min(2.6, wRow.range) : 1.85, weapon: wSpec, onLand: pedLandFor(att), quit: true }) : null;
+      const beat = IQ && IQ.melee ? IQ.melee(att, tgt, dt || 0.016, { reach: wSpec && wRow.range ? Math.min(2.6, wRow.range) : 1.85, weapon: wSpec, onLand: pedLandFor(att), quit: true, mercy: true }) : null;
+      if (beat === "won") {                                // the man is out: he stands there a while and goes his way (systems/melee.js)
+        IQ.meleeReset(att); if (att.mem === tgt) att.mem = null;
+        att.rage = null; att.state = "idle"; att.pause = 3 + rng() * 2.5; att.attackCD = 1; return;
+      }
       if (beat && beat !== "swing") { att.attackCD = 0; return; }
       att.attackCD = 0.5 + rng() * 0.4;
       npcSwing(att, tgt, 11 + rng() * 6);
