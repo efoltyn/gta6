@@ -16,7 +16,7 @@
 (function(C){
   "use strict";
   const F=C&&C.frontier,THREE=window.THREE,L=C&&C.loads;if(!F||!F.trade||!THREE||!L)return;
-  const G=F.GOODS,T=F.trade,g=C.game||{},hyp=Math.hypot,H=(a,b,s)=>C.hash01?C.hash01(a,b,s):.5,phone=C.deviceClass==="phone"||!!C.isMobileDevice,NEAR=phone?64:120;
+  const G=F.GOODS,T=F.trade,g=C.game||{},hyp=Math.hypot,H=(a,b,s)=>C.hash01?C.hash01(a,b,s):.5,phone=C.deviceClass==="phone"||!!C.isMobileDevice,NEAR=phone?160:320;
   const hour=()=>C.citySunHour?C.citySunHour():C.cityHour?C.cityHour():12,late=()=>{const h=hour();return h>=21||h<6.5;},sky=()=>C.dayTime?C.dayTime():(C.dayCount?C.dayCount():0),note=(t,s)=>{if(C.city&&C.city.note)C.city.note(t,s||3);},$=n=>"$"+Math.round(n).toLocaleString("en-US"),sfx=n=>{if(C.sfx)try{C.sfx(n);}catch(e){}};
   const P=()=>C.player,me=()=>C.player&&C.player.pos,say=(p,t,s)=>!!(p&&!p.dead&&F.speak(p,t,s||3.4));
 

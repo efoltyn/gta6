@@ -507,7 +507,7 @@
       im.userData.glassPool = true;              // the pane pools' lifecycle (distance sweep, audits)
       im.userData.packFar = 1;
       // Keep window frames, mullions, sills, lintels, canopies & stoops across street blocks.
-      im.userData.drawDist = CBZ.isMobileDevice ? 85 : 160;
+      im.userData.drawDist = CBZ.isMobileDevice ? 115 : 230;
       root.add(im); glassPools.push(im); give(im, owner);
     });
   }

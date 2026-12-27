@@ -376,7 +376,7 @@
     note(h.name + " is dead. " + (h.age > 0 ? h.age + " years old." : ""), 5); keep();
   }
 
-  const NEAR = 190, FAR = 270; let slow = 0;
+  const NEAR = 320, FAR = 400; let slow = 0;
   if (CBZ.onUpdate) CBZ.onUpdate(54.3, function (dt) {
     if (g.mode !== "city" || !CBZ.player || !CBZ.player.pos) return;
     slow -= dt; const now = slow <= 0; if (now) { slow = .5; for (const a of CBZ.cityWildlife || []) if (a.tamed && !a.stableId && !a._stableTrial && !a.dead && a.species && a.species.id === "horse" && !a.remote) claim(a); }

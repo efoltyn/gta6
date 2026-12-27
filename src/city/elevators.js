@@ -2119,7 +2119,7 @@
         else {
           const dx = Math.max(0, Math.abs(px - b.ox) - (b.w || 20) * 0.5);
           const dz = Math.max(0, Math.abs(pz - b.oz) - (b.d || 20) * 0.5);
-          want = (dx * dx + dz * dz) < 28 * 28;
+          const R = CBZ.roomVeil ? CBZ.roomVeil.far : 40; want = (dx * dx + dz * dz) < R * R;      // (behind the painted window: city/interiorlight.js)
         }
       }
       if (want !== el._liftVis) {

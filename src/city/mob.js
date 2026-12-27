@@ -158,9 +158,6 @@
   function emit(evt, d) { const p = CBZ.presidency; if (p && p.emit) { try { p.emit(evt, d); } catch (e) {} } }
   function say(ped, text, color, secs) { if (ped && !ped.dead && text && CBZ.citySay) { try { CBZ.citySay(ped, text, color || "#f0e6d0", secs || 2.4); } catch (e) {} } }
   function PP() { return CBZ.presidentPublic && CBZ.presidentPublic.props ? CBZ.presidentPublic.props : null; }
-  // the placard's measures (president_public.js giveSign owns them)
-  const PLACARD_DEF = { stickBot: -0.25, stickLen: 1.35, stickW: 0.03, boardW: 0.72, boardH: 0.50, boardT: 0.012, boardY: 0.84, boardZ: 0.026, gripY: 1.23, gripZ: 0.34 };
-  function placard() { const p = PP(); return (p && p.placard) || PLACARD_DEF; }
   function arenaRoot() { const A = CBZ.city && CBZ.city.arena; return (A && A.root) || CBZ.scene || null; }
   function inCity() { return !g.mode || g.mode === "city"; }
   // SECURED GROUND IS A WALL (city/perimeter.js): a crowd stands on the public
@@ -413,7 +410,6 @@
   const GAS = [];
   const STATS = { formed: 0, peakAgents: 0, peakRigs: 0, breaches: 0, gasFired: 0, thrown: 0, linesBroken: 0, stepMs: 0, drawMs: 0, drawn: 0, realized: 0, struck: 0 };
   function mobById(id) { for (let i = 0; i < MOBS.length; i++) if (MOBS[i] && MOBS[i].id === id) return MOBS[i]; return null; }
-  function mobSlot(m) { return MOBS.indexOf(m); }
   function liveAgents() { return agentsN; }
 
   const CHANT_OF = {
@@ -1479,7 +1475,6 @@
   let stepN = 0;
   function simStep(dt) {
     stepN++;
-    const P = player();
     indexLines();
     for (let mi = 0; mi < MOBS.length; mi++) {
       const m = MOBS[mi];
@@ -2882,7 +2877,7 @@
      Whoever stands within bodyR() of a player (mine or another's, near2) is a whole person, made nearest first, further off
      than one can be seen; and goes back to being a number when nobody is near any more. Who is hurt, down, in a fight or
      has an order against him stays longer. */
-  const VERB_R = 14, HIT_KEEP = 12, STAY = 35;
+  const HIT_KEEP = 12, STAY = 35;
   let rigAcc = 0;
   function bodyR() { return Math.max(CBZ.pedVis ? CBZ.pedVis() : 100, NET.see ? NET.see() : 0) + 60; }
   function lying(p) {

@@ -309,8 +309,8 @@
      at their stations from: a margin past the band, so by the time you can
      see the counter the clerk has always been behind it. Read it live: the
      quality tier moves the band (45 m on a phone, 115 m at the top tier).
-     `far` (Frontier; else 0): past his body he is drawn as the crowd is, out
-     to there (city/far_people.js), so nobody is minted nearer in plain view. */
+     `far` (Frontier; else 0): how far the few people of open country are
+     drawn, whole, so nobody is minted nearer in plain view. */
   CBZ.pedDrawBand = function () {
     const vis = Math.sqrt(VIS_D2), preVis = vis + 8, hide = preVis + 18, far = farR();
     return { vis: vis, preVis: preVis, hide: hide, held: Math.max(hide * 1.342, 200, far + 6), post: Math.max(vis + 60, far && far + 10 + ringV()), far: far };
@@ -319,7 +319,15 @@
      one sees and the edge where he may be put there were six metres, so whoever drove up at fifteen metres a second was through it between
      two looks, and the town before him stayed without its people until he turned round. On foot it is as it was. */
   function ringV() { const P = CBZ.player, c = P && P.driving && P._vehicle; return c ? Math.min(40, Math.abs(c.v || 0) * 1.1) : 0; }
-  function farR() { return CBZ.farPeople ? CBZ.farPeople.reach() : 0; }
+  /* WHO STANDS DOWN THE STREET. A town in Frontier has thirty people and no crowd, and in Gang City some are put somewhere to
+     stand there (flowers before a gate, a man at a door: p._stands): these few are drawn, whole, until they are three and a half
+     points tall, or the haze has them. */
+  let _stR = 0, _stT = -1e9;
+  function standR() {
+    const t = CBZ.now || 0; if (_stR && Math.abs(t - _stT) < 500) return _stR; _stT = t;
+    const V = CBZ.sight && CBZ.sight(); return (_stR = Math.max(Math.sqrt(VIS_D2) + 8, Math.min(300, V ? V.far * 0.94 : 300, CBZ.sightTo ? CBZ.sightTo(1.75, 3.5) : 150)));
+  }
+  function farR() { return CBZ.FRONTIER ? standR() : 0; }
   // flip castShadow across a rig's meshes — only called when a ped crosses the
   // shadow distance threshold (a handful per second), never every frame.
   function setRigShadow(ch, on) {
@@ -3757,6 +3765,7 @@
     p._asRow = true;
     let r; try { r = kill(p, imp, cause); } finally { if (!p.dead) p._asRow = false; }
     if (!p.dead) return r;                                       // (something held its hand over him: a bunker)
+    if (CBZ.farPeople) CBZ.farPeople.lookOf(p);                  // (what he had on)
     if (p._dormant) CBZ.cityDormDrop(p);
     else { const i = CBZ.cityPeds.indexOf(p); if (i >= 0) CBZ.cityPeds.splice(i, 1); _corpseDrop(p); _coverDrop(p); }
     p.culled = p.collected = true; p._rigRel = p._rigReady = null; p.char = null;
@@ -9591,12 +9600,14 @@
     // (below). It used to be held like one minted at arm's length, so a clerk
     // posted while you drove at his shop stayed invisible until you turned away.
     // (where he is drawn past the band too, that is past the far one)
-    const visR = Math.sqrt(VIS_D2), bornR = Math.max(visR + 8, farR()), bornFarD2 = bornR * bornR, FP = CBZ.farPeople || null, standR = Math.max(bornR, FP && FP.stands ? FP.stands() : 0), standD2 = standR * standR;      // (who is drawn from further off, was born in view further off)
+    const visR = Math.sqrt(VIS_D2), bornR = Math.max(visR + 8, farR()), bornFarD2 = bornR * bornR, stR = Math.max(bornR, standR()), standD2 = stR * stR;      // (who is drawn from further off, was born in view further off)
     // ...and a body that comes INTO the band while you look at it fades in
     // (pedinstance.js CBZ.rigFadeIn) rather than staying undrawn until you
     // look away. Only out at the band's edge: closer than this, a body you can
     // see and that is not drawn is a spawner's bug, and is still held.
-    const fadeR = Math.max(24, visR * 0.6), fadeD2 = fadeR * fadeR;
+    // (a phone has no fade to spare. He is seven pixels tall out there and is simply there; it kept him back until one looked away, and
+    // whoever drove straight at somebody had him before the bumper out of nowhere)
+    const fadeR = Math.max(24, visR * 0.6), fadeD2 = fadeR * fadeR, plain = CBZ.deviceClass === "phone";
     for (let i = 0; i < _pendingSpawnReveal.length; i++) {
       const p = _pendingSpawnReveal[i];
       if (!p || !p.group || !p.pos || p.dead || p.culled || !p._spawnHidden || p._tailorJ && !dressed(p)) continue;
@@ -9616,7 +9627,7 @@
       if (ok) {
         p._spawnHidden = false; p._hidT = 0;
         if (CBZ.npcRevealStats) CBZ.npcRevealStats.revealed++;
-        const pr = Math.sqrt(VIS_D2) + 8;
+        const pr = p._stands ? stR : bornR;
         if (p.enterT <= 0 && d2 < pr * pr) p.group.visible = true;
       } else if (CBZ.npcRevealSafe && (p._allowForcedReveal || (p.controlled && !p._lodOk && (p._occupyY || 0) > 0.2))) {
         if (CBZ.npcRevealSafe(p, dt)) {
@@ -9631,12 +9642,10 @@
       if (!p || !p.group || !p.pos || p.dead || p.culled || p._spawnHidden || p.enterT > 0 || p.group.visible !== false) continue;
       const dx = p.pos.x - cx, dy = (p.pos.y || 0) - cy, dz = p.pos.z - cz;
       const d2 = dx * dx + dy * dy + dz * dz;
-      // (he stands there already, as the crowd is drawn: his body takes over in plain view)
-      if (FP && FP.ready(p)) { p.group.visible = true; continue; }
       const occFast = d2 > 40 * 40 && CBZ.isSphereOccluded && CBZ.isSphereOccluded(p.pos.x, (p.pos.y || 0) + 1.05, p.pos.z, 1.35);
       if (occFast || !CBZ.npcTransitionSafe || CBZ.npcTransitionSafe(p.pos.x, p.pos.z, { minDistance: 0, maxDistance: 1e9, y: (p.pos.y || 0) + 1.05, occlusion: d2 > 40 * 40 })) {
         p.group.visible = true;
-      } else if (d2 >= fadeD2 && CBZ.rigFadeIn && CBZ.rigFadeIn(p)) {
+      } else if (d2 >= fadeD2 && (plain || CBZ.rigFadeIn && CBZ.rigFadeIn(p))) {
         p.group.visible = true;
       }
     }
@@ -9706,7 +9715,7 @@
     // guaranteeing no invisible ped ever flips visible inside un-occluded POV.
     const preVisR = visR + 8, preVisD2 = preVisR * preVisR;
     const hideR = preVisR + 18, hideD2 = hideR * hideR;
-    const farBand = farR(), farBandD2 = farBand * farBand;
+    const allStand = !!CBZ.FRONTIER, stR = standR(), standD2 = stR * stR, standHideD2 = (stR + 18) * (stR + 18);
     const leanMinD2 = Math.max(130 * 130, hideD2 + 9 * 9);
     const fogFar = CBZ.sight ? (CBZ.sight().far || 500) : (+CBZ.cityFogFar || 500);
     const fogHideD2 = Math.max(hideD2, Math.min(fogFar * 0.88, 360) * Math.min(fogFar * 0.88, 360));
@@ -10138,9 +10147,8 @@
         vis = false;
         if (p._spawnHidden && !farBelowAir && p.enterT <= 0) _pendingSpawnReveal.push(p);
       } else if (wasVis) {
-        vis = renderImportant || d2 < hideD2;
+        vis = renderImportant || d2 < (allStand || p._stands ? standHideD2 : hideD2);
         if (vis) p._seenT = 0;
-        else if (d2 < farBandD2 && p.enterT <= 0 && !p.dead) { p._seenT = 0; vis = d2 < hideD2 * 2 && CBZ.farPeople.take && !CBZ.farPeople.take(p); }                 // (drawn as the crowd is, once that has come in over him: city/far_people.js)
         else if (p.enterT <= 0 && d2 < Math.max(hideD2 * 1.8, 200 * 200)) {
           if ((p._seenT = (p._seenT || 0) - dt) <= 0) {
             p._seenT = 0.25;
@@ -10153,12 +10161,12 @@
           vis = p._seenK !== false;
         }
         else if (p.enterT <= 0 && !p.dead && p._seenK !== false && CBZ.rigFadeOut) vis = CBZ.rigFadeOut(p);      // (watched to the very end: he dissolves)
-      } else if (p.enterT <= 0 && (renderImportant || d2 < preVisD2)) {
+      } else if (p.enterT <= 0 && (renderImportant || d2 < (allStand || p._stands ? standD2 : preVisD2))) {
         // Currently invisible: NEVER flip false -> true at order 34 against
         // last frame's stale camera. Queue for post-camera flush (always 95.5)
         // so the visibility decision always tests THIS frame's final POV.
         if (g.state !== "playing" || d2 >= fogHideD2) {
-          vis = renderImportant || d2 < VIS_D2;
+          vis = renderImportant || d2 < (allStand || p._stands ? standD2 : VIS_D2);
         } else if ((p._revT = (p._revT == null ? ((i & 7) * 0.025) : p._revT) - dt) <= 0) {
           p._revT = 0.2;
           _pendingVisReveal.push(p);

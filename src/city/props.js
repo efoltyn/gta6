@@ -3980,7 +3980,7 @@
         const tinyClutter = kind === "grate" || kind === "meter" || kind === "hydrant" || kind === "bin";
         KERB_SETS[kind] = HW.chunked("kerb-" + kind, Kd.whole, VC, ITEMS[kind], {
           cast: !tinyClutter,
-          maxDist: CBZ.isMobileDevice ? { px: 0.9 } : (tinyClutter ? 95 : "sight"), plain: Kd.plain
+          maxDist: CBZ.isMobileDevice ? { px: 0.9 } : (tinyClutter ? { px: 0.35 } : "sight"), plain: Kd.plain
         }).addTo(root);
         KERB_STATS.drawSets += KERB_SETS[kind].meshes.length;
       }

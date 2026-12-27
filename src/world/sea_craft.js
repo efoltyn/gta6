@@ -2355,7 +2355,7 @@
     _fixLodT = 0;
     const cam = CBZ.camera && CBZ.camera.position;
     if (!cam) return;
-    const R2 = 120 * 120;
+    const R2 = 200 * 200;
     for (let i = 0; i < boats.length; i++) {
       const c = boats[i], grp = c && c.group;
       if (!grp || !c.pos) continue;

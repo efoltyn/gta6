@@ -275,6 +275,14 @@
     return size * k;
   };
 
+  /* ---- HOW FAR A THING OF THAT SIZE HAS TO BE DRAWN: until it is two and a half points tall in the picture (not of the
+     drawing buffer: a phone's is smaller than its screen, and the eye is no worse for it). A fixed distance for everything
+     was a barrier, a garage door and a cart coming out of nowhere fifty metres off. */
+  CBZ.sightTo = function (size, px) {
+    const w = window.innerWidth || 800, h = window.innerHeight || 800;
+    return size * (CBZ.isMobileDevice ? Math.min(w, h) : h) / 1.1547 / (px || 2.5);
+  };
+
   /* ---- could the camera see a thing there right now? --------------------
      For anything that is about to appear, vanish or be moved (a recycled
      car, a despawned group): inside the eye's reach AND on a padded screen

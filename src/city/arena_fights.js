@@ -2643,7 +2643,7 @@ CBZ.onUpdate(40,function(dt){
 "use strict";
 var CBZ=window.CBZ, THREE=window.THREE;
 if(!CBZ||!THREE||typeof CBZ.addLandmass!=="function"||typeof CBZ.onUpdate!=="function")return;
-var BUILD_R=CBZ.isMobileDevice?26:60, FREE_R=CBZ.isMobileDevice?50:110;
+var BUILD_R=CBZ.isMobileDevice?42:60, FREE_R=CBZ.isMobileDevice?66:110;
 var CLUBS=[];
 function frameOf(lot){
   var b=lot.building, ox=b.ox!=null?b.ox:lot.cx, oz=b.oz!=null?b.oz:lot.cz;

@@ -205,14 +205,14 @@
   let slow = 0, of = null;
   function look(P) {
     const root = rootOf(); if (of !== root) { of = root; for (const k of Array.from(LOTS.keys())) drop(k); PLAN.clear(); }
-    for (const l of lots()) { const k = levelOf(l), id = keyOf(l), d = Math.hypot(l.cx - P.x, l.cz - P.z), H = LOTS.get(id); if (k && own(l)) listed(l, k); if (H && (H.k !== k || d > 230)) drop(id); else if (H) weed(H); else if (k && d < 170) { stand(l, k); return; } }
+    for (const l of lots()) { const k = levelOf(l), id = keyOf(l), d = Math.hypot(l.cx - P.x, l.cz - P.z), H = LOTS.get(id); if (k && own(l)) listed(l, k); if (H && (H.k !== k || d > 540)) drop(id); else if (H) weed(H); else if (k && d < 480) { stand(l, k); return; } }
     // (a house you no longer own: his horses wait for him outside it)
     for (const h of S.owned()) if (String(h.where).startsWith("home:")) { const p = h.where.slice(5).split(",").map(Number); if (!S.places().some((q) => q.id === h.where) && Math.hypot(p[0] - P.x, p[1] - P.z) < 170 && ready > 8) { h.where = "out"; h.at = { x: p[0] + 4, z: p[1] + 4 }; const a = A(), l = a && a.lots && a.lots.find((q) => keyOf(q) === "home:" + p.join(",")), f = l && CBZ.cityLotFront && CBZ.cityLotFront(l); if (f) h.at = { x: f.x + f.ox * 6, z: f.z + f.oz * 6 }; S.keep(); } }
   }
   let ready = 0;
   if (CBZ.onUpdate) CBZ.onUpdate(54.5, function (dt) {
     if (g.mode !== "city" || !CBZ.player || !CBZ.player.pos || !CBZ.outskirts || !CBZ.horses) return; const P = CBZ.player.pos; ready += dt; slow -= dt; if (slow <= 0 && ready > 1) { slow = .6; look(P); }
-    for (const H of LOTS.values()) { const d = Math.hypot(H.cx - P.x, H.cz - P.z); if (d < 95) { fill(H); live(H, dt, P); } else if (d > 120 && H.horses.length) { empty(H); H.sig = ""; } }
+    for (const H of LOTS.values()) { const d = Math.hypot(H.cx - P.x, H.cz - P.z); if (d < 230) { fill(H); live(H, dt, P); } else if (d > 270 && H.horses.length) { empty(H); H.sig = ""; } }
   });
   if (CBZ.onReset) CBZ.onReset(() => { for (const k of Array.from(LOTS.keys())) drop(k); PLAN.clear(); ready = 0; });
 
