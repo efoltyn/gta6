@@ -1585,7 +1585,7 @@
   const BUILT = {
     M: null, arena: null, P: null, prep: null, group: null, mat: null, recs: [], grid: new Map(),
     tex: null, data: null, W: 256, H: 0, mapU: { value: null }, sizeU: { value: null }, dirty: false,
-    shellsSeen: 0, lotsN: -1, reach: 1400, ramp: new Set(), covered: new WeakMap(), byKey: new Map(),
+    linked: new WeakMap(), lotsN: -1, reach: 1400, ramp: new Set(), covered: new WeakMap(), byKey: new Map(),
     evicted: [],
     src: { shells: 0, plans: 0, replay: 0, lots: 0, late: 0 }, tries: 0,
   };
@@ -1625,7 +1625,7 @@
     BUILT.M = BUILT.arena = BUILT.P = BUILT.prep = BUILT.group = BUILT.tex = BUILT.data = null;
     BUILT.recs = []; BUILT.grid.clear(); BUILT.ramp.clear(); BUILT.covered = new WeakMap(); BUILT.byKey.clear();
     if (!keepEvicted) BUILT.evicted.length = 0;
-    BUILT.shellsSeen = 0; BUILT.lotsN = -1; BUILT.H = 0; BUILT.tries = 0;
+    BUILT.linked = new WeakMap(); BUILT.lotsN = -1; BUILT.H = 0; BUILT.tries = 0;
     BUILT.src = { shells: 0, plans: 0, replay: 0, lots: 0, late: 0 };
   }
   function bgk(ix, iz) { return ix + "," + iz; }
@@ -1900,7 +1900,7 @@
       const b = shells[i];
       if (b && b.group && !b.park && !ownFar(b)) roofKnown(b, builtPut(shellRec(b, lotOf.get(b.group)), "shells"));
     }
-    BUILT.shellsSeen = shells.length;
+    for (const b of shells) if (b && b.group) BUILT.linked.set(b, b.group);
     // the plans of this world's towns whose builder may not have run
     const bare = [];                                 // plots a town's plan leaves empty
     for (const fn of builtPlans(A)) {
@@ -2047,10 +2047,13 @@
   function linkNewShells(root) {
     if (!root || !BUILT.M) return;
     const shells = (root.userData && root.userData.shells) || [];
-    if (BUILT.shellsSeen > shells.length) BUILT.shellsSeen = shells.length;
-    for (let i = BUILT.shellsSeen; i < shells.length; i++) {
-      const b = shells[i];
-      if (!b || !b.group || b.park || ownFar(b) || !Number.isFinite(b.ox) || !Number.isFinite(b.oz)) continue;
+    /* (Each shell is known by itself. They were counted: a town put away and raised again between two looks left the count as
+       it was, so nobody saw that its houses were new ones, and their far copies stood before them: the sheriff's door
+       at Coyote Wells was bricked up for whoever came back to it.) */
+    for (const b of shells) {
+      if (!b || !b.group || BUILT.linked.get(b) === b.group) continue;
+      BUILT.linked.set(b, b.group);
+      if (b.park || ownFar(b) || !Number.isFinite(b.ox) || !Number.isFinite(b.oz)) continue;
       const bw = +b.w || 4, bd = +b.d || 4;
       let rec = builtFind(b.ox, b.oz);
       if (rec && rec.held) continue;                 // a station's spot: no far copy
@@ -2074,7 +2077,6 @@
         builtLate(b);
       }
     }
-    BUILT.shellsSeen = shells.length;
   }
   /* A cut shell (city/collapse.js) draws itself: its copy is away while it does,
      and stands again where the cut has been given back or put away. It was gone

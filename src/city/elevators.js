@@ -2919,9 +2919,9 @@
   // one (a few platforms, ~20 colliders a storey, ~6 merged meshes). One per
   // scan, nearest first, within CORE_R of the footprint. Built cores stay.
   const CORE_R = 14, CORE_TICK = 0.25, CORE_CELL = 48;
-  let coreScanT = 0, coreGrid = null, coreGridOf = null, coreGridN = -1;
+  let coreScanT = 0, coreGrid = null, coreGridOf = null, coreGridN = -1, coreGridLast = null;
   function coreGridBuild(shells) {
-    coreGrid = new Map(); coreGridOf = shells; coreGridN = shells.length;
+    coreGrid = new Map(); coreGridOf = shells; coreGridN = shells.length; coreGridLast = shells[shells.length - 1];
     for (const b of shells) {
       if (!b || !b.stairPlan) continue;
       const key = Math.floor(b.ox / CORE_CELL) + "," + Math.floor(b.oz / CORE_CELL);
@@ -2946,7 +2946,8 @@
        at all above 30 m, and that was the one you stand on: put down on a roof by a
        helicopter, or beginning on the fiftieth floor, there was no lift and no stair. */
     const up = CBZ.isMobileDevice && P.pos.y > 30;
-    if (coreGridOf !== shells || coreGridN !== shells.length) coreGridBuild(shells);
+    if (coreGridOf !== shells || coreGridN !== shells.length || coreGridLast !== shells[shells.length - 1])      // (a town raised again: as many houses, other houses)
+      coreGridBuild(shells);
     const px = P.pos.x, pz = P.pos.z;
     try { if (!liftJob) lazyLift(A, px, pz, up ? 1 : LIFT_R); } catch (e) { console.warn("[elevator, lazy]", e); }
     const gx = Math.floor(px / CORE_CELL), gz = Math.floor(pz / CORE_CELL);
