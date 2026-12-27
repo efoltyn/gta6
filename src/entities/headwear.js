@@ -64,180 +64,20 @@
   const wrapA = (a) => { a = (a + PI) % TAU; if (a < 0) a += TAU; return a - PI; };
 
   /* ---- THE HEAD WE FIT -------------------------------------------------
-     Neck frame at k = 1 (the adult 0.60 skull): the skull spans y 0..0.60,
-     centred on x = z = 0, face toward +z. character.js exports its live
-     HEAD_FORMS + jawMul through CBZ.human; this fallback is a copy for pages
-     that load this file first. HC is the skull centre every ray starts at. */
-  const FORMS_FALLBACK = {
-    m: { jaw: 0.60, brow: 0.026, round: 0.150, neck: [0.176, 0.194], nose: 1.00, ear: 1.00, chin: 0.012 },
-    f: { jaw: 0.50, brow: 0.012, round: 0.170, neck: [0.160, 0.177], nose: 0.84, ear: 0.88, chin: 0.004 },
-    c: { jaw: 0.72, brow: 0.004, round: 0.195, neck: [0.165, 0.180], nose: 0.70, ear: 0.95, chin: 0.000 },
-  };
-  function formOf(form) {
-    const T = (CBZ.human && CBZ.human.headForms) || FORMS_FALLBACK;
-    return T[form] || T.m || FORMS_FALLBACK.m;
-  }
-  function jawMul(F, u, z) {
-    const front = cl01((z + 0.05) / 0.30);
-    const jw = lerp(1 - (1 - F.jaw) * 0.55, F.jaw, front);
-    return lerp(jw, 1, sm01(u / 0.32));
-  }
-  const HC = [0, 0.30, 0];
+     entities/faces.js has the skin of every head. Its scalp, ears and neck are a FORM's (m f t c), the same on everybody;
+     the face is a person's own. So a form has two heads here:
+       "+m"  the widest: everybody's goes into it. A cap, a brim, a shell is cut on it, one size for all
+       "m"   its mean one. What touches a face (a mask, a chin strap, the edge of a hijab) is cut on it and then carried
+             onto each wearer's own (onFace)
+     The neck frame at k = 1: y from the chin (0) to the crown (0.60), x = z = 0 the axis, the face toward +z. HC is where
+     every ray starts. */
+  const FC = CBZ.faces, HC = [0, 0.30, 0], formOf = (f) => (f === "f" || f === "c" || f === "t" ? f : "m");
   const HA = 0.005;          // compressed hair under a hat (3.5 mm at HUMAN_SCALE)
-  const CLOTH = 0.0045;      // soft cloth thickness
-  const O_SOFT = HA + CLOTH; // a soft crown's outer surface off the scalp
   // where the compressed hair is allowed to reach under a hat: well inside the
   // crown's inner face, so tessellation and oblique rays never let it through
   const HA_HAIR = 0.0025;
   // hair stays this far inside a hat's real inner surface (2.5 mm at HUMAN_SCALE)
   const HAIR_M = 0.0035;
-
-  function boxSdf(qx, qy, qz, bx, by, bz, r) {
-    const dx = Math.abs(qx) - bx, dy = Math.abs(qy) - by, dz = Math.abs(qz) - bz;
-    const ox = Math.max(dx, 0), oy = Math.max(dy, 0), oz = Math.max(dz, 0);
-    return Math.sqrt(ox * ox + oy * oy + oz * oz) + Math.min(Math.max(dx, dy, dz), 0) - r;
-  }
-  // character.js headGeometry's sculpt, inverted point-wise (base lift, jaw
-  // taper, chin, forehead lean), then the rounded-box skull it started from.
-  // (character.js publishes the skull itself since 2026-12-21, HEAD_ROWS; the
-  // box below stands in on a page without it)
-  function skullSdf(F, x, y, z) {
-    if (F.sdf) return F.sdf(x, y, z);
-    let u = y;
-    const back = cl01(-z / 0.30), B = back * back;
-    if (u < 0.24 && B > 0) u = (u - 0.12 * B) / (1 - 0.5 * B);
-    const xx = x / jawMul(F, u, z);
-    let zz = z;
-    if (zz > 0.1 && u < 0.12) zz -= F.chin * (1 - u / 0.12);
-    if (zz > 0) zz += F.brow * sm01((u - 0.40) / 0.20) * cl01(zz / 0.30);
-    const b = 0.30 - F.round;
-    return boxSdf(xx, u - 0.30, zz, b, b, b, F.round);
-  }
-  // the ears: character.js earGeometry / EAR_SPEC — an ear plane (a up, b to
-  // the face, w out) at x0 0.290, centre y 0.305 z -0.035, tilted back 0.20
-  // rad and swung out 0.35 rad about its front edge (b = 0.040*ear). Undo
-  // both turns, then a rounded slab round the ear's relief (w 0..0.035*ear)
-  function earSdf(F, x, y, z) {
-    const s = F.ear || 1, ca = 0.9394, sa = 0.3429, cb = 0.9801, sb = 0.1987;
-    const E = CBZ.human && CBZ.human.earSpot && F.sdf ? CBZ.human.earSpot(F) : null, ex = E ? E.x0 : 0.290, ey = E ? E.yc : 0.305;      // (each head's ears stand where its side is)
-    const w2 = Math.abs(x) - ex, db2 = z + 0.035 - 0.040 * s;
-    const db = db2 * ca - w2 * sa, w = db2 * sa + w2 * ca;
-    const b1 = db + 0.040 * s, a1 = y - ey;
-    const b = b1 * cb + a1 * sb, a = a1 * cb - b1 * sb;
-    const r = 0.012;
-    return boxSdf(w - 0.0175 * s, a, b, 0.0192 * s - r, 0.076 * s - r, 0.0540 * s - r, r);
-  }
-  function neckSdf(F, x, y, z) {
-    // (character.js NECK_RINGS: the column runs 0.28 under the pivot now)
-    const r = lerp(F.neck[1], F.neck[0], cl01((y + 0.22) / 0.38));
-    const zz = (z + 0.025) / 0.95;
-    return Math.max(Math.sqrt(x * x + zz * zz) - r, y - 0.16, -0.28 - y);
-  }
-  // the nose, as a bounding wedge, for the things that pass in front of it
-  function noseSdf(F, x, y, z) {
-    return boxSdf(x, y - 0.29, z - 0.335, 0.05 * F.nose + 0.01, 0.085, 0.05, 0.02);
-  }
-  function smin(a, b, k) { const h = cl01(0.5 + 0.5 * (b - a) / k); return lerp(b, a, h) - k * h * (1 - h); }
-
-  /* A head context: the sdf this hat fits against, ray casts from HC, the
-     surface normal, band elevations, horizontal cross-section radii. */
-  function Head(form, o) {
-    o = o || {};
-    const F = formOf(form);
-    const ears = !!o.ears, neck = !!o.neck, nose = !!o.nose;
-    const dist = sdf;
-    function sdf(x, y, z) {
-      let d = skullSdf(F, x, y, z);
-      if (ears) d = smin(d, earSdf(F, x, y, z), 0.03);
-      if (neck) d = Math.min(d, neckSdf(F, x, y, z));
-      if (nose) d = smin(d, noseSdf(F, x, y, z), 0.02);
-      return d;
-    }
-    // (on a skull alone the level's slope is the distance's, and asks a quarter of the questions)
-    function normal(p) {
-      const e = 0.0015, sdf = F.lev && !ears && !neck && !nose ? F.lev : dist;
-      const nx = sdf(p[0] + e, p[1], p[2]) - sdf(p[0] - e, p[1], p[2]);
-      const ny = sdf(p[0], p[1] + e, p[2]) - sdf(p[0], p[1] - e, p[2]);
-      const nz = sdf(p[0], p[1], p[2] + e) - sdf(p[0], p[1], p[2] - e);
-      const l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
-      return [nx / l, ny / l, nz / l];
-    }
-    // distance from `o3` along unit `d` to the surface (o3 inside)
-    /* INSIDE OR NOT is all a cast asks, and the skull's own level says that by itself:
-       the distance is four of those. What is joined to a skull (ears, a neck, a nose) only
-       makes it bigger, so inside the skull is inside. A hat's thousands of casts, thirty
-       halvings each, were 22 ms in the step somebody put it on (phone profile, 2026-12-22). */
-    const lev = F.lev, bare = !ears && !neck && !nose, earsOnly = ears && !neck && !nose;
-    function cast(o3, d, maxT) {
-      let lo = 0, hi = maxT || 0.9;
-      /* (six halvings say WHERE it leaves the head, to a centimetre and a half; from there
-         the level's own slope walks onto the skin in a handful of steps, where halving
-         alone took two dozen more. The answer is the same to a thousandth of a millimetre.) */
-      let gl = 0, gh = 0, side = 0, was = -1; const near = bare ? 6 : 8;          // (between an ear and the skull there are two ways out)
-      for (let i = 0; i < 30; i++) {
-        let m = (lo + hi) * 0.5;
-        if (i >= near && gl < 0 && gh > 0) {
-          m = lo + (hi - lo) * gl / (gl - gh);
-          const e = (hi - lo) * 1e-3; if (m < lo + e) m = lo + e; else if (m > hi - e) m = hi - e;
-        }
-        const x = o3[0] + d[0] * m, y = o3[1] + d[1] * m, z = o3[2] + d[2] * m;
-        let g = lev ? lev(x, y, z) : sdf(x, y, z);
-        // (the level climbs some three times as fast as the distance. With no ear within reach, the way out is the skull's alone)
-        if (lev && !bare) g = g < 0 || earsOnly && earSdf(F, x, y, z) > 0.06 + g * 0.5 ? g * 0.3 : sdf(x, y, z);
-        if (g < 0) { if (i > near && side < 0) gh *= 0.5; side = -1; lo = m; gl = g; } else { if (i > near && side > 0) gl *= 0.5; side = 1; hi = m; gh = g; }
-        if (i > near && (hi - lo < 1e-7 || Math.abs(m - was) < 1e-7)) return m;
-        was = m;
-      }
-      return hi;
-    }
-    function dirAE(a, e) { const ce = Math.cos(e); return [Math.sin(a) * ce, Math.sin(e), Math.cos(a) * ce]; }
-    function hitAE(a, e) {
-      const d = dirAE(a, e), t = cast(HC, d);
-      return [HC[0] + d[0] * t, HC[1] + d[1] * t, HC[2] + d[2] * t];
-    }
-    function hitDir(d) { return cast(HC, d); }
-    // elevation (from HC) of the surface point at azimuth a whose height is y
-    /* (HC stands on the axis: the point at that height lies on one level ray from it, and its
-       elevation is the two sides of a triangle. It was felt for by halving the ANGLE, twenty-six
-       casts of fifteen questions each for every point of every rim: two thirds of what a hat cost,
-       the 30 to 45 ms in the step somebody was given one. Asked back once whether it is there.) */
-    const bandOf = new Map();                              // (a helmet's rails ask for one angle six times)
-    function bandE(a, y) {
-      const k = a * 1e3 + y; let e = bandOf.get(k); if (e === undefined) bandOf.set(k, e = bandFor(a, y)); return e;
-    }
-    function bandFor(a, y) {
-      let direct = null;
-      if (y < 0.585 && y > 0.02) {
-        const r = cast([0, y, 0], [Math.sin(a), 0, Math.cos(a)], 0.8), e = Math.atan2(y - HC[1], r);
-        if (r > 0.01 && Math.abs(hitAE(a, e)[1] - y) < 2e-6) direct = e;
-      }
-      const w = Math.abs(Math.atan2(Math.sin(a), Math.cos(a))), byEar = ears && w > 1.15 && w < 2.35;       // (round an ear the outline passes a height twice: the halving says which)
-      if (direct != null && !byEar) return direct;
-      let lo = -1.45, hi = 1.5;
-      for (let i = 0; i < 26; i++) {
-        const m = (lo + hi) * 0.5;
-        if (hitAE(a, m)[1] < y) lo = m; else hi = m;
-        if (i === 9 && direct != null && direct > lo && direct < hi) return direct;
-      }
-      return (lo + hi) * 0.5;
-    }
-    // horizontal cross-section: distance from the vertical axis at height y
-    function ring(a, y) {
-      const d = [Math.sin(a), 0, Math.cos(a)];
-      if (sdf(0, y, 0) >= 0) return 0;
-      return cast([0, y, 0], d, 0.8);
-    }
-    // project an aim point onto the surface (ray from HC through it), + off
-    function project(aim, off) {
-      let d = [aim[0] - HC[0], aim[1] - HC[1], aim[2] - HC[2]];
-      const l = Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) || 1;
-      d = [d[0] / l, d[1] / l, d[2] / l];
-      const t = cast(HC, d), p = [HC[0] + d[0] * t, HC[1] + d[1] * t, HC[2] + d[2] * t];
-      const n = normal(p);
-      return { p: [p[0] + n[0] * off, p[1] + n[1] * off, p[2] + n[2] * off], n: n };
-    }
-    return { F, form, sdf, normal, cast, dirAE, hitAE, hitDir, bandE, ring, project };
-  }
 
   /* A band line: keys [[a, y], ...] for a in [0, PI] (front to back),
      mirrored left/right, Catmull-Rom through the keys. */
@@ -409,64 +249,43 @@
     const p = g.attributes.position.array;
     return { pos: p, ix: g.index ? g.index.array : null };
   }
-  const BODY = Object.create(null), FACE_AT = Object.create(null);
-  /* The BODY map for a head form. Built from character.js's own geometry
-     (CBZ.human.geometry) laid out exactly as makeCharacter lays it out in the
-     neck frame (head at +0.30, brows and lips where faceAt has them), falling back to the analytic head when the body
-     file is not loaded (a props-only page). */
-  const BROW_Z = 0.303, BROW_RAISE = 0.013;
-  // BODY_PTS: the same body as points (xyz, hat frame) for the exact pass below
-  const BODY_PTS = new WeakMap(), BODY_RAW = new WeakMap();
-  function bodyMap(form, beardGeo) { const it = bodyMapSteps(form, beardGeo); let r; do r = it.next(); while (!r.done); return r.value; }
-  function* bodyMapSteps(form, beardGeo) {
-    const bkey = form + (beardGeo ? "|" + beardGeo.uuid : "");
+  const BODY = Object.create(null), BODY_PTS = new WeakMap(), BODY_RAW = new WeakMap();      // BODY_PTS: the same body as points (xyz), for the exact pass below
+  /* The BODY map of a head ("m", "+m", ...): the skin faces.js draws near, in the middle and far off (a coarse one cuts corners
+     that a fine one goes round), ears and neck and all, in the neck frame. beard: a style, what the wearer has on it. */
+  function bodyMap(head, beard) { const it = bodyMapSteps(head, beard); let r; do r = it.next(); while (!r.done); return r.value; }
+  function* bodyMapSteps(head, beard) {
+    const bkey = head + (beard ? "|" + beard : ""), f = head[head.length - 1];
     if (BODY[bkey]) return BODY[bkey];
     const pts = [];
-    const ras = (M, pos, ix, ox, oy, oz) => {
-      sphRaster(M, pos, ix, true, ox, oy, oz);
-      for (let i = 0; i < pos.length; i += 3) pts.push(pos[i] + (ox || 0), pos[i + 1] + (oy || 0), pos[i + 2] + (oz || 0));
-    };
-    if (beardGeo) {
+    if (beard) {
       // the wearer's beard on top of the bare head: a chin cup rides ON it
-      const base = yield* bodyMapSteps(form), M = Float32Array.from(base), a = geoArrays(beardGeo);
-      const bp = BODY_RAW.get(base);
-      if (bp) for (let i = 0; i < bp.length; i++) pts.push(bp[i]);
-      ras(M, a.pos, a.ix);
+      const base = yield* bodyMapSteps(head), M = Float32Array.from(base), a = geoArrays(CBZ.human.geometry.beard(beard, f)), bp = BODY_RAW.get(base);
+      for (let i = 0; i < bp.length; i++) pts.push(bp[i]);
+      sphRaster(M, a.pos, a.ix, true); for (let i = 0; i < a.pos.length; i++) pts.push(a.pos[i]);
       yield; BODY_RAW.set(M, pts); BODY_PTS.set(M, yield* outerPts(M, pts));
       return (BODY[bkey] = M);
     }
-    const M = new Float32Array(SA * SE);
-    const G = CBZ.human && CBZ.human.geometry;
-    if (G && G.head) {
-      for (const far of [false, true]) for (let n = 0; n < 3; n++) {
-        const a = geoArrays(G.head(form, n, far));
-        yield;
-        // (in slices: a cell keeps the farthest, whatever the order)
-        if (a.ix) { for (let i = 0; i < a.ix.length; i += 1200) { sphRaster(M, a.pos, a.ix.subarray(i, i + 1200), true, 0, 0.30, 0); yield; } for (let i = 0; i < a.pos.length; i += 3) pts.push(a.pos[i], a.pos[i + 1] + 0.30, a.pos[i + 2]); }
-        else ras(M, a.pos, a.ix, 0, 0.30, 0);
-        yield;
-      }
-      if (G.brow) for (const ex of ["n", "a", "f"]) for (const dy of [0, BROW_RAISE]) {
-        yield;
-        try { const a = geoArrays(G.brow(form, ex)); ras(M, a.pos, a.ix, 0, faceAt(form).brow + dy, BROW_Z); } catch (e) { /* older body file */ }
-      }
-      if (G.lip) for (const w of ["U", "L"]) {
-        yield;
-        try {
-          const g = G.lip(w, "n"), p = g.attributes.position.array, q = new Float32Array(p.length);
-          // the fullest lips any face wears (f form x heritage 'lips')
-          for (let i = 0; i < p.length; i += 3) { q[i] = p[i]; q[i + 1] = p[i + 1] * 1.4; q[i + 2] = p[i + 2]; }
-          ras(M, q, g.index ? g.index.array : null, 0, faceAt(form).mouth, 0);
-        } catch (e) { /* older body file */ }
-      }
+    const M = new Float32Array(SA * SE), P = head.length > 1 ? FC.widest(f) : FC.FORM[f], U = FC.D.unit[f];
+    for (const g of [0, 1, 2]) {
+      const L = FC.layout(g), F = FC.whole(P, L, null); for (let i = 0; i < F.length; i++) F[i] /= U[i % 3];
+      // (in slices: a cell keeps the farthest, whatever the order)
+      for (let i = 0; i < L.tri.length; i += 2400) { sphRaster(M, F, L.tri.subarray(i, i + 2400), true); yield; }
+      for (let i = 0; i < F.length; i++) pts.push(F[i]);
     }
-    else {
-      // no body file on this page (props only): the analytic head the hats were built on
-      const H = Head(form, { ears: true, neck: true, nose: true });
-      for (let k = 0; k < SA * SE; k++) M[k] = H.cast(HC, [SDIR[k * 3], SDIR[k * 3 + 1], SDIR[k * 3 + 2]], 0.9);
-    }
+    // (an open eye is a hole in the skin: there the head's own solid says where it would be)
+    const T = FC.solid(head).face; for (let k = 0; k < SA * SE; k++) if (!M[k]) M[k] = reach(T, SDIR[k * 3], SDIR[k * 3 + 1], SDIR[k * 3 + 2]);
     yield; BODY_RAW.set(M, pts); BODY_PTS.set(M, yield* outerPts(M, pts));
     return (BODY[bkey] = M);
+  }
+  // from HC along a unit direction to the skin of a solid (faces.js), in head units: its level is nearly straight along a ray
+  function reach(T, dx, dy, dz) {
+    let a = 0, ga = -1, b = 0.36, gb = FC.level(T, HC[0] + dx * b, HC[1] + dy * b, HC[2] + dz * b), t = b;
+    for (let i = 0; i < 10; i++) {
+      t = b - gb * (b - a) / (gb - ga || 1e-9); if (!(t > 0.02)) t = 0.02; else if (t > 0.9) t = 0.9;
+      const g = FC.level(T, HC[0] + dx * t, HC[1] + dy * t, HC[2] + dz * t);
+      if (Math.abs(t - b) < 1e-6) break; a = b; ga = gb; b = t; gb = g;
+    }
+    return t;
   }
   /* THE EXACT PASS, after the map passes: every real body VERTEX (an ear's
      corner, a brow's tip, the nose) against the hat's actual triangles, binned
@@ -492,8 +311,8 @@
     }
     return Float32Array.from(out);
   }
-  function* exactSteps(P, form, margin, beardGeo) {
-    const M = bodyMap(form, beardGeo), pts = BODY_PTS.get(M), C0 = coarseOf(M);
+  function* exactSteps(P, M, margin) {
+    const pts = BODY_PTS.get(M), C0 = coarseOf(M);
     if (!pts || !pts.length) return;
     const roles = Object.keys(P.map);
     const key = (x, y, z) => (Math.round(x * 2e4) + 50000) * 1e10 + (Math.round(y * 2e4) + 50000) * 1e5 + (Math.round(z * 2e4) + 50000);
@@ -600,8 +419,8 @@
      own rays from HC by the deficit. Vertices at the same spot in different
      grids (a crown and its lip, a brim and its edge roll) get the same push,
      so no seam opens. A few passes, re-checking only what moved. */
-  function clearHead(P, form, margin, beardGeo) {
-    const M = bodyMap(form, beardGeo), C = coarseOf(M);
+  function clearHead(P, M, margin) {
+    const C = coarseOf(M);
     const roles = Object.keys(P.map);
     const key = (x, y, z) => (Math.round(x * 2e4) + 50000) * 1e10 + (Math.round(y * 2e4) + 50000) * 1e5 + (Math.round(z * 2e4) + 50000);
     const coarseAt = (x, y, z) => {
@@ -688,38 +507,6 @@
     }
     return M;
   }
-  /* G[j][i] (rows j, cols i). closedU wraps i. hint(i, j, p) -> the way the
-     face should look; checked on a middle quad and the grid flipped to it.
-     skip(i, j) -> true leaves quad (i, j) out. */
-  function addGrid(part, G, closedU, hint, skip) {
-    const rows = G.length, cols = G[0].length;
-    if (rows < 2 || cols < 2) return;
-    const base = part.p.length / 3;
-    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
-      const v = G[j][i];
-      part.p.push(v[0], v[1], v[2]);
-      part.uv.push(i / (closedU ? cols : cols - 1), j / (rows - 1));
-    }
-    const qi = closedU ? cols : cols - 1;
-    let flip = false;
-    if (hint) {
-      let vote = 0;
-      for (const jj of [0, (rows - 1) >> 1, rows - 2]) for (const ii of [0, qi >> 1, qi - 1]) {
-        const a = G[jj][ii], b = G[jj][(ii + 1) % cols], d = G[jj + 1][ii], c = G[jj + 1][(ii + 1) % cols];
-        let n = V.cross(V.sub(b, a), V.sub(d, a));
-        if (V.len(n) < 1e-10) n = V.cross(V.sub(c, b), V.sub(d, b));
-        if (V.len(n) < 1e-10) n = V.cross(V.sub(b, a), V.sub(c, a));
-        vote += V.dot(n, hint(ii, jj, a)) < 0 ? -1 : 1;
-      }
-      flip = vote < 0;
-    }
-    for (let j = 0; j < rows - 1; j++) for (let i = 0; i < qi; i++) {
-      if (skip && skip(i, j)) continue;               // a hole (a helmet's eye port)
-      const i2 = (i + 1) % cols;
-      const a = base + j * cols + i, b = base + j * cols + i2, c = base + (j + 1) * cols + i2, d = base + (j + 1) * cols + i;
-      if (flip) part.ix.push(a, c, b, a, d, c); else part.ix.push(a, b, c, a, c, d);
-    }
-  }
   // a part's corners as a shape. shade, how light each is, waits in userData for whoever colours it (baked)
   function toGeometry(part) {
     const g = new THREE.BufferGeometry(), n = part.p.length / 3, by = (v) => Math.max(0, Math.min(255, Math.round(v * 255)));
@@ -746,85 +533,6 @@
     return g;
   }
 
-  /* A thick slab from a mid-surface grid M[j][i]: top (facing `up`), bottom,
-     a rolled outer edge (the last row) and, if open, the two side edges.
-     roles: {top, bottom, edge}. th = thickness (number or fn(i, j)). */
-  function slab(P, M, closedU, th, upHint, roles, o) {
-    o = o || {};
-    const rows = M.length, cols = M[0].length;
-    const N = [];
-    for (let j = 0; j < rows; j++) {
-      const row = [];
-      for (let i = 0; i < cols; i++) {
-        const iP = closedU ? (i + 1) % cols : Math.min(cols - 1, i + 1), iM = closedU ? (i - 1 + cols) % cols : Math.max(0, i - 1);
-        const jP = Math.min(rows - 1, j + 1), jM = Math.max(0, j - 1);
-        const du = V.sub(M[j][iP], M[j][iM]), dv = V.sub(M[jP][i], M[jM][i]);
-        let n = V.norm(V.cross(du, dv));
-        const h = upHint(i, j, M[j][i]);
-        if (V.dot(n, h) < 0) n = V.mul(n, -1);
-        row.push(n);
-      }
-      N.push(row);
-    }
-    const T = (i, j) => (typeof th === "function" ? th(i, j) : th) * 0.5;
-    const top = M.map((r, j) => r.map((p, i) => V.add(p, V.mul(N[j][i], T(i, j)))));
-    const bot = M.map((r, j) => r.map((p, i) => V.sub(p, V.mul(N[j][i], T(i, j)))));
-    addGrid(P(roles.top), top, closedU, (i, j) => N[j][i]);
-    addGrid(P(roles.bottom || roles.top), bot, closedU, (i, j) => V.mul(N[j][i], -1));
-    // the rolled outer edge: top -> proud middle -> bottom
-    const edgeRow = (j, outSign) => {
-      const G = [[], [], []];
-      for (let i = 0; i < cols; i++) {
-        const jn = outSign > 0 ? Math.max(0, j - 1) : Math.min(rows - 1, j + 1);
-        let out = V.norm(V.sub(M[j][i], M[jn][i]));
-        // keep it perpendicular to the normal
-        out = V.norm(V.sub(out, V.mul(N[j][i], V.dot(out, N[j][i]))));
-        G[0].push(top[j][i]);
-        G[1].push(V.add(M[j][i], V.mul(out, T(i, j) * 0.9)));
-        G[2].push(bot[j][i]);
-      }
-      return G;
-    };
-    const eo = edgeRow(rows - 1, 1);
-    addGrid(P(roles.edge || roles.top), eo, closedU, (i) => V.sub(eo[1][i], V.lerp(eo[0][i], eo[2][i], 0.5)));
-    if (o.innerEdge) {
-      const ei = edgeRow(0, -1);
-      addGrid(P(roles.edge || roles.top), ei, closedU, (i) => V.sub(ei[1][i], V.lerp(ei[0][i], ei[2][i], 0.5)));
-    }
-    if (!closedU) {
-      for (const side of [0, cols - 1]) {
-        const G = [[], [], []];
-        const sn = side === 0 ? 1 : cols - 2;
-        for (let j = 0; j < rows; j++) {
-          let out = V.norm(V.sub(M[j][side], M[j][sn]));
-          out = V.norm(V.sub(out, V.mul(N[j][side], V.dot(out, N[j][side]))));
-          G[0].push(top[j][side]); G[1].push(V.add(M[j][side], V.mul(out, T(side, j) * 0.9))); G[2].push(bot[j][side]);
-        }
-        // transpose so rows are the 3 layers along j
-        addGrid(P(roles.edge || roles.top), G, false, (i2, j2) => V.sub(G[1][i2], V.lerp(G[0][i2], G[2][i2], 0.5)));
-      }
-    }
-    return N;
-  }
-
-  /* ---- A BRIM ----------------------------------------------------------
-     Mid-surface from an inner loop (the band) out to an outer rim. For a
-     closed brim cols = seg round the head; for a bill, an arc. */
-  function brim(P, inner, outerFn, rows, closedU, th, roles, yFn) {
-    const M = [];
-    for (let j = 0; j < rows; j++) {
-      const v = j / (rows - 1), row = [];
-      for (let i = 0; i < inner.length; i++) {
-        const o = outerFn(i, v);
-        const p = V.lerp(inner[i], o, v);
-        if (yFn) p[1] = yFn(i, v, inner[i], o);
-        row.push(p);
-      }
-      M.push(row);
-    }
-    return slab(P, M, closedU, th, () => [0, 1, 0], roles);
-  }
-
   /* ---- THE KIT, IN MILLIMETRES -----------------------------------------
      A hat is cut on a head of 232 mm, chin to crown: x across, y up from under
      the chin, z to the face. The neck frame's three axes are not equally long
@@ -833,10 +541,12 @@
      end, and what is round here is round when worn. */
   const UY = 0.6 / 232, PROP = { c: [0.80, 0.94] }, PROP0 = [0.74, 0.87], MID = 116;
   const SKULLS = Object.create(null);
-  function skullOf(form) {
-    if (SKULLS[form]) return SKULLS[form];
-    const F = formOf(form), as = PROP[form] || PROP0, ux = UY / as[0], uz = UY / as[1];
-    const L = F.lev ? (x, y, z) => F.lev(x * ux, y * UY, z * uz) : (x, y, z) => skullSdf(F, x * ux, y * UY, z * uz);
+  // own: the form's mean head, for what lies on a face; else its widest
+  function skullOf(form, own) {
+    form = formOf(form); const id = (own ? "" : "+") + form;
+    if (SKULLS[id]) return SKULLS[id];
+    const as = PROP[form] || PROP0, ux = UY / as[0], uz = UY / as[1], T = FC.solid(id).face;
+    const L = (x, y, z) => FC.level(T, x * ux, y * UY, z * uz);
     // how far from (x, y, z), inside, along a unit direction the skin is
     function out(x, y, z, dx, dy, dz) {
       let lo = 0, hi = 50, gl = L(x, y, z);
@@ -862,8 +572,15 @@
     function rho(a, y) {
       if (y >= top - 0.05) return 0;
       const k = Math.round(a * 1e4) * 1e5 + Math.round(y * 100); let r = ringOf.get(k);
-      if (r === undefined) { if (ringOf.size > 6000) ringOf.clear(); ringOf.set(k, r = out(0, y, 0, Math.sin(a), 0, Math.cos(a))); }
+      if (r === undefined) { if (ringOf.size > 6000) ringOf.clear(); ringOf.set(k, r = L(0, y, 0) < 0 ? out(0, y, 0, Math.sin(a), 0, Math.cos(a)) : from(a, y)); }
       return r;
+    }
+    // (under the mouth the axis runs through the throat, which is not in it: the chin is met from outside)
+    function from(a, y) {
+      const x = Math.sin(a), z = Math.cos(a); let t = 140; while (t > 12 && L(x * t, y, z * t) >= 0) t -= 6;
+      if (t <= 12) return 0;
+      let lo = t, hi = t + 6; for (let i = 0; i < 11; i++) { const m = (lo + hi) / 2; if (L(x * m, y, z * m) < 0) lo = m; else hi = m; }
+      return (lo + hi) / 2;
     }
     const skin = (a, y) => { const r = rho(a, y); return [Math.sin(a) * r, y, Math.cos(a) * r]; };
     // the skin seen from the middle of the head, and how far out a point stands
@@ -875,16 +592,23 @@
     }
     // off the skin at (a, y) by k mm, along the skin's own slope
     function off(a, y, k) { const p = skin(a, y), q = n(p); return [p[0] + q[0] * k, p[1] + q[1] * k, p[2] + q[2] * k]; }
-    const E = CBZ.human && CBZ.human.earSpot && F.sdf ? CBZ.human.earSpot(F) : { x0: 0.29, yc: 0.305, zc: -0.035, H: 0.152, W: 0.108 }, ek = F.ear || 1;
-    const ear = { x: E.x0 / ux, y: E.yc / UY, z: E.zc / uz, h: (E.H || 0.15) * ek / UY, w: (E.W || 0.10) * ek / uz };
-    ear.top = ear.y + ear.h / 2; ear.bot = ear.y - ear.h / 2; ear.a = Math.atan2(ear.x, ear.z);
-    const Y = faceAt(form);
+    // the ear, off the skin itself: its top and its lobe, its front and back edge, its middle, where it meets the head (x) and how far out it stands
+    const E = CBZ.human.earSpot(CBZ.human.headForms[form]), Y = CBZ.charHeadSurface(form), U = FC.D.unit[form], FP = FC.FORM[form], lip = FP[FC.D.seam[1][0] * 3 + 1] / U[1];
+    const ear = { x: E.x0 / ux, out: 0, top: -1e9, bot: 1e9, front: -1e9, back: 1e9, z: E.zc / uz };
+    for (let v = 0; v < FC.N; v++) if (FC.KIND[v] === 3) { const y = FP[v * 3 + 1] / U[1] / UY; ear.top = Math.max(ear.top, y); ear.bot = Math.min(ear.bot, y); ear.out = Math.max(ear.out, FP[v * 3] / U[0] / ux); const z = FP[v * 3 + 2] / U[2] / uz; ear.front = Math.max(ear.front, z); ear.back = Math.min(ear.back, z); }
+    ear.y = (ear.top + ear.bot) / 2; ear.h = ear.top - ear.bot; ear.a = Math.atan2(ear.x, ear.z);
+    // the neck, round enough: half its width, half its depth, how far back its middle is. nape(a): how far from the axis its skin is on that side
+    const neck = { x: 0, z: 0, d: 0 }; { let lo = 1e9, hi = -1e9; for (let v = 0; v < FC.N; v++) { const y = FP[v * 3 + 1] / U[1] / UY; if (FC.KIND[v] !== 2 || y > -24 || y < -60) continue; const z = FP[v * 3 + 2] / U[2] / uz; neck.x = Math.max(neck.x, FP[v * 3] / U[0] / ux); lo = Math.min(lo, z); hi = Math.max(hi, z); } neck.z = (lo + hi) / 2; neck.d = (hi - lo) / 2; }
+    const nape = (a) => { const x = Math.sin(a) / neck.x, z = Math.cos(a) / neck.d, c = -neck.z / neck.d, A = x * x + z * z, B = z * c; return (-B + Math.sqrt(Math.max(0, B * B - A * (c * c - 1)))) / A; };
+    // jaw(a): where the chin or the jaw turns under. all(a, y): the skin at any height: head, the underside of the jaw, the neck
+    const edges = new Map(), jaw = (a) => { const k = Math.round(Math.abs(wrapA(a)) * 200); let y = edges.get(k); if (y === undefined) { const b = k / 200, r = rho(b, 48) * 0.80; y = 46; while (y > -10 && rho(b, y - 1) > r) y--; edges.set(k, y); } return y; };
+    const all = (a, y) => { const e = jaw(a), r = nape(a), z = r * Math.cos(a), top = -2 + 67 * cl01((43 - z) / 119); return Math.max(y >= e ? rho(a, y) : rho(a, e) - (e - y) * 2, y < top ? r : 0); };
     /* CLOTH DRAWN OVER A HEAD does not go into its hollows: it goes from the brow to the nose to the lip, and from ear to
        cheek. The far side of everything on the head (bodyMap), each hollow bridged and the whole of it ironed */
     let over = null;
     function drapeMap() {
       if (over) return over;
-      const M = bodyMap(form), A = new Float32Array(SA * SE), W = new Float32Array(SA * SE), R1 = 3;
+      const M = bodyMap(id), A = new Float32Array(SA * SE), W = new Float32Array(SA * SE), R1 = 3;
       const pass = (src, dst, f) => { for (let j = 0; j < SE; j++) { const e = (j + 0.5) / SE * PI - PI / 2, st = Math.max(1, Math.min(6, Math.round(1 / Math.max(0.17, Math.cos(e))))); for (let i = 0; i < SA; i++) dst[j * SA + i] = f(src, i, j, st); } };
       const mean = (s, i, j, st) => { let m = 0, w = 0; for (let b = -R1; b <= R1; b++) { const jj = Math.max(0, Math.min(SE - 1, j + b)); for (let a = -R1; a <= R1; a++) { const k = Math.exp(-(a * a + b * b) / 5); m += k * s[jj * SA + (((i + a * st) % SA) + SA) % SA]; w += k; } } return m / w; };
       // (a line across every hollow no wider than a span of cells: up and down, and round)
@@ -903,17 +627,11 @@
     }
     // out as far as that cloth, if it is further in
     function over_(p, k) { const q = drape(p, k), a = p[0] * p[0] + (p[1] - MID) * (p[1] - MID) + p[2] * p[2], b = q[0] * q[0] + (q[1] - MID) * (q[1] - MID) + q[2] * q[2]; return a >= b ? p : q; }
-    const S = { form, F, ux, uz, L, out, n, rho, skin, hit, clear, off, drape, over: over_, cloth: drapeMap, ear, top, brow: Y.brow / UY, eye: Y.eye / UY, mouth: Y.mouth / UY };
+    const S = { form, id, T, ux, uz, L, out, n, rho, skin, jaw, nape, all, neck, hit, clear, off, drape, over: over_, cloth: drapeMap, ear, top, brow: Y.brow.restY / UY, eye: Y.eye.y / UY, mouth: lip / UY };
     S.front = rho(0, S.brow + 20); S.back = rho(PI, S.ear.y);
-    return (SKULLS[form] = S);
+    if (!own) Object.defineProperty(S, "own", { get: () => skullOf(form, true) }); else S.own = S;
+    return (SKULLS[id] = S);
   }
-  // where the face is laid out on this form (character.js): the middle of the brows, the eyes, the mouth, in the neck frame
-  function faceAt(form) {
-    let brow = 0.38, eye = 0.302, R = FACE_AT[form];
-    try { const Q = CBZ.charHeadSurface && CBZ.charHeadSurface(form, 1); if (Q) { brow = Q.brow.restY; eye = Q.eye.y; } } catch (e) { /* a page without bodies */ }
-    return { brow: brow, eye: eye, mouth: R ? R.mouth : form === "c" ? 0.118 : 0.124 };
-  }
-
   /* THREE POINTS HOLD A HAT: how far over the brows it sits, over the ears, and how far under or over their tops at the
      back. The line through them is a plane, bent only as much as the ears ask. */
   function seat(S, front, side, back) {
@@ -1643,7 +1361,7 @@
     sheet(P("main"), S, G, OUTM, { fab: FAB.print, rep: 20, wrap: true, pole: true, sh: (i, j, p) => (lod ? 1 : [0.94, 1, 1.02, 0.86, 0.95][j] || 1) * (0.98 + 0.05 * noise3(p[0] / 20, p[1] / 20, p[2] / 20)), sm: lod ? null : (i, j, p, q) => (j < 5 ? [q.m - 1.5, q.l, 1.4, -9] : null) });
     hem(P("under"), S, G[0], 1.6, { fab: FAB.cotton }, 6);
     knotted(P, S, PI, kn, { lod: lod, off: 4 });
-    if (v === "mask") faceRag(P, S, lod);
+    if (v === "mask") faceRag(P, S.own, lod);
     return { P, cover: { band: (a) => B(a) * UY, hideBeard: v === "mask" } };
   }
   /* TIED OVER THE NOSE AND MOUTH: a cloth folded to a point, from the bridge of the nose and under the eyes round to the ears,
@@ -1882,7 +1600,7 @@
       cord(P("main"), S, pts, nr, (t) => (t > 0.86 ? 2.7 : 1.7), 5, { fab: FAB.cotton, sh: (i) => (i > 5 ? 0.5 : 1.18) });
       eyelet(P("main"), S, V.add(e, [0, 0, 3.4]), [s * 0.3, 0.1, 1], 5, { fab: FAB.cotton });
     }
-    if (v === "mask") faceRag(P, S, lod);
+    if (v === "mask") faceRag(P, S.own, lod);
     return { P, cover: { band: () => -0.6, room: (a, y) => 0.010 + 0.022 * sm01((y - 0.36) / 0.1), hideBeard: v === "mask", hood: true } };
   }
 
@@ -1897,7 +1615,11 @@
     const my = (a) => { const w = Math.abs(wrapA(a)); return lerp(o.slot.mid, o.back != null ? o.back : o.slot.mid, sm01((w - sa) / (PI - sa))); };
     const top = (a) => my(a) + (o.slot.top - o.slot.mid) * open(a), bot = (a) => my(a) - (o.slot.mid - o.slot.bot) * open(a);
     const C = crownOf(S, { B: top, over: true, gap: o.gap, rise: o.rise, z: -5, min: o.gap + 0.5, n: 2.1, bump: o.bump });
-    const G = [], D = Q(lod, o.down || 12, o.downFar || 6), U = Q(lod, 11, 6), at = (a, y) => { const r = Math.max(46, S.rho(a, Math.max(30, y))); return S.drape([Math.sin(a) * r, y, Math.cos(a) * r], o.gap + 0.4); };
+    const G = [], D = Q(lod, o.down || 12, o.downFar || 6), U = Q(lod, 11, 6), at = (a, y) => {
+      // (a face it is drawn over, the underside of a jaw and a neck it lies on)
+      const r = Math.max(24, S.all(a, y)), q = [Math.sin(a) * r, y, Math.cos(a) * r], h = 1 + (o.gap + 0.4) / r, d = [q[0] * h, y, q[2] * h];
+      return y < 10 ? d : y > 30 ? S.drape(q, o.gap + 0.4) : V.lerp(d, S.drape(q, o.gap + 0.4), (y - 10) / 20);
+    };
     for (let j = 0; j <= D; j++) G.push(new Array(cols.length));
     // (from the hole down: o.hang(a, y, r, up) says how far out it is there, up the point over it as [r, y])
     cols.forEach((a, i) => { let up = null; for (let j = D; j >= 0; j--) { const y = lerp(o.low, bot(a), Math.pow(j / D, 0.85)), p = at(a, y); let r = Math.hypot(p[0], p[2]); if (o.hang) r = o.hang(a, y, r, up); if (o.fold) r += o.fold(a, y); up = [r, y]; G[j][i] = [Math.sin(a) * r, o.hang ? y : p[1], Math.cos(a) * r]; } });
@@ -1913,9 +1635,9 @@
     return { G, cols, top, bot };
   }
   function buildBalaclava(lod, form) {
-    const S = skullOf(form), P = parts();
+    const S = skullOf(form, true), P = parts();
     maskShell(P, S, lod, {
-      slot: { mid: S.eye + 3, top: S.brow + 4, bot: S.eye - 18, a: 0.70, pow: 0.42 }, back: S.eye - 4, low: -56, gap: 1.6, rise: 4, fab: FAB.fine,
+      slot: { mid: S.eye + 3, top: S.brow + 4, bot: S.eye - 18, a: 0.70, pow: 0.42 }, back: S.eye - 4, low: -64, gap: 1.6, rise: 4, fab: FAB.fine,
       fold: (a, y) => (lod ? 0 : 1.6 * Math.sin(y / 4.4 + 0.7 * Math.sin(a * 2)) * sm01((26 - y) / 26)),
       bump: (a, t, p) => (lod ? 0 : 0.8 * noise3(p[0] / 24, p[1] / 15, p[2] / 24) * (1 - t)),
       sh: (i, j, p) => 0.95 + 0.07 * noise3(p[0] / 28, p[1] / 20, p[2] / 28),
@@ -1925,7 +1647,7 @@
   /* A SCARF ROUND HEAD AND NECK, the face left free from the hairline to under the chin: smooth over the head, a pin's worth of
      folds under the jaw, and the cloth crossed on the breast */
   function buildHijab(lod, form) {
-    const S = skullOf(form), P = parts();
+    const S = skullOf(form, true), P = parts();
     maskShell(P, S, lod, {
       slot: { mid: 76, top: S.brow + 41, bot: -10, a: 0.88, pow: 0.5 }, back: 90, low: -112, down: 20, downFar: 9, gap: 3.0, rise: 9, fab: FAB.cotton, edge: 1.6,
       /* (it comes off the ears and the back of the head nearly straight down, goes in under the chin, and lies out over the
@@ -1943,7 +1665,7 @@
   }
   // A HEADSCARF: a square folded to a point, tied behind under the hair, its corner down the back of the neck
   function buildKerchief(lod, form) {
-    const S = skullOf(form), P = parts(), B = seat(S, 41, 3, -46), kn = B(PI) + 12;
+    const S = skullOf(form, true), P = parts(), B = seat(S, 41, 3, -46), kn = B(PI) + 12;
     const C = crownOf(S, { B: B, over: true, gap: 2.2, rise: 9, z: -12, min: 3.2, n: 2.1, bump: (a, t, p) => {
       const w = Math.abs(wrapA(a - PI)), d = Math.atan2(p[1] - kn, w * 90); return (lod ? 0 : 1.7 * Math.sin(d * 12 + 1) * Math.exp(-w * 0.9) * sm01(1.1 - t) + 1.0 * noise3(p[0] / 24, p[1] / 17, p[2] / 24)) + 7 * Math.max(0, -Math.cos(a)) * Math.sin(PI * cl01(t * 1.2)); } });
     const cols = turns(Q(lod, 36, 20)), n = Q(lod, 11, 6), G = []; for (let j = 0; j <= n; j++) G.push(cols.map((a) => C.at(a, Math.pow(j / n, 1.1))));
@@ -2007,7 +1729,7 @@
     [[0, 217, -84], [34, 206, -87], [57, 167, -95], [60, 112, -101], [56, 52, -99], [56, -4, -99], [62, -56, -110], [68, -106, -120]],
     [[0, 200, -101], [0, 184, -107], [0, 150, -115], [0, 100, -115], [0, 46, -107], [0, -6, -105], [0, -58, -118], [0, -110, -130]]];
   function buildShemagh(lod, form, v) {
-    const S = skullOf(form), P = parts(), agal = v === "agal", veil = v === "veil", R = lod ? [1, 0.86, 0.70, 0.52, 0.34, 0.17, 0.06, 0] : [1, 0.98, 0.93, 0.87, 0.80, 0.73, 0.66, 0.59, 0.52, 0.45, 0.38, 0.31, 0.24, 0.17, 0.10, 0.045, 0], C = Q(lod, 40, 20), wind = !agal, dy = S.brow + 22 - 171;
+    const S = skullOf(form, v === "veil"), P = parts(), agal = v === "agal", veil = v === "veil", R = lod ? [1, 0.86, 0.70, 0.52, 0.34, 0.17, 0.06, 0] : [1, 0.98, 0.93, 0.87, 0.80, 0.73, 0.66, 0.59, 0.52, 0.45, 0.38, 0.31, 0.24, 0.17, 0.10, 0.045, 0], C = Q(lod, 40, 20), wind = !agal, dy = S.brow + 22 - 171;
     const B = seat(S, 31, 34, 34), n = Q(lod, 44, 24);
     hung(P, S, DRAPE_NET, R, C, {
       th: 1.6, fab: FAB.print, roles: { top: "main", under: "inside", edge: "main" },
@@ -2101,28 +1823,34 @@
     sheet(P(o && o.role || "under"), S, G, (i, j, p) => (j > 1 ? [-p[0], -20, -p[2]] : [0, -1, 0]), { fab: FAB.cotton, wrap: true, sh: (i, j) => [0.9, 0.6, 0.34, 0.16][j] });
   }
   // where the jaw ends on the side a: under this there is only the neck
-  function jawEdge(S, a) { const r = S.rho(a, 48); let y = 46; while (y > 12 && S.rho(a, y - 1) > r * 0.80) y--; return y; }
   /* A CHIN STRAP: webbing from the shell in front of the ear (and behind it) to a buckle under the ear's lobe, and along the jaw
      to a cup on the chin. H its shell; o.fa, o.ra the two places on its edge; o.single: only the one in front; o.bare: a strap
      under the chin and no cup */
   function chinstrap(P, S, H, lod, o) {
-    const n = Q(lod, 9, 4), aJ = S.ear.a - 0.12, yJ = S.ear.bot - 8, aC = 0.56, w0 = o.w || 17, yC = jawEdge(S, aC) + w0 / 2 + 4;
+    S = S.own; const n = Q(lod, 9, 4), w0 = o.w || 16, aC = 0.37, yC = S.jaw(aC) + w0 / 2 + 4, E = S.ear, zF = E.front + w0 / 2 + 1.5, yJ = E.bot - 19;
+    // where the skin is z mm forward of the ears' line, at that height
+    const round_ = (z, y) => { let a = 1.5; for (let i = 0; i < 5; i++) a = Math.acos(Math.max(-1, Math.min(1, z / (S.rho(a, y) || 60)))); return a; };
+    const aJ = round_(zF - 5, yJ);
     const web = (pts, nr, w) => {
       const m = pts.length - 1, G = []; for (const [u, d] of [[-1, 0], [-1, 1.3], [0, 1.8], [1, 1.3], [1, 0]]) G.push(pts.map((p, i) => { const T = V.norm(V.sub(pts[Math.min(m, i + 1)], pts[Math.max(0, i - 1)])), X = V.norm(V.cross(T, nr[i])); return [p[0] + X[0] * u * w / 2 + nr[i][0] * d, p[1] + X[1] * u * w / 2 + nr[i][1] * d, p[2] + X[2] * u * w / 2 + nr[i][2] * d]; }));
       sheet(P("strap"), S, G, (i) => nr[i], { fab: FAB.web, sm: lod ? null : (i, j, p, q) => [Math.min(q.m, q.M - q.m), q.l, 2.4, -40], sh: (i, j) => (j === 0 || j === 4 ? 0.7 : 0.98) });
     };
-    const hung_ = (A, B, w) => { const pts = [], nr = []; for (let i = 0; i <= n; i++) { const p = S.clear(V.lerp(A, B, i / n), 2.2); pts.push(p); nr.push(V.norm([p[0], (p[1] - 60) * 0.2, p[2] * 0.5])); } web(pts, nr, w); };
+    // webbing hung through these points, on the skin where it would go in
+    const hung_ = (K, w, keep) => { const pts = [], nr = []; for (let i = 0; i <= n; i++) { let p = [0, 1, 2].map((x) => spline(K, i / n, x)); if (keep) p = keep(p); p = S.clear(p, 2.2); pts.push(p); nr.push(V.norm([p[0], (p[1] - 60) * 0.2, p[2] * 0.5])); } web(pts, nr, w); };
     for (const s of [-1, 1]) {
       const J = S.off(s * aJ, yJ, 2.2), nJ = S.n(S.skin(s * aJ, yJ)), pts = [], nr = [], m = Q(lod, 10, 5);
-      hung_(H.at(s * o.fa, H.up(s * o.fa, 12), -7), J, w0); if (!o.single) hung_(H.at(s * o.ra, H.up(s * o.ra, 14), -7), J, w0);
-      for (let i = 0; i <= m; i++) { const t = i / m, a = lerp(aJ, aC, t), y = Math.max(lerp(yJ, yC, Math.pow(t, 0.8)), jawEdge(S, a) + w0 / 2 + 2), q = S.skin(s * a, y), d = S.n(q); pts.push(V.add(q, V.mul(d, 1.6))); nr.push(V.norm([d[0], d[1] * 0.4, d[2]])); }
+      // down in front of the ear; and up again behind it, from under the lobe
+      const A = H.at(s * o.fa, H.up(s * o.fa, 12), -7); hung_([A, V.lerp(A, J, 0.5), J], w0, (p) => (p[1] > E.bot - 8 && p[2] < zF ? [p[0], p[1], zF] : p));
+      if (!o.single) { const at = (z, y, k) => { const a = round_(z, y); return S.off(s * a, y, k); }; hung_([J, at(E.z + 6, E.bot - w0 / 2 - 5, 2.4), at(E.back - w0 / 2 + 2, E.bot + 8, 2.8), H.at(s * o.ra, H.up(s * o.ra, 14), -7)], w0); }
+      for (let i = 0; i <= m; i++) { const t = i / m, a = lerp(aJ, aC, t), y = Math.max(lerp(yJ, yC, Math.pow(t, 0.8)), S.jaw(a) + w0 / 2 + 2), q = S.skin(s * a, y), d = S.n(q); pts.push(V.add(q, V.mul(d, 1.6))); nr.push(V.norm([d[0], d[1] * 0.4, d[2]])); }
       web(pts, nr, w0);
-      if (!lod) { plate(P("hard"), S, V.add(J, V.mul(nJ, 1.0)), nJ, [0, 1, 0], box2(w0 + 5, w0 + 6, 3), 3.6, 1.4, { fab: FAB.plain }); plate(P("hard"), S, V.add(pts[3], V.mul(nr[3], 1.0)), nr[3], V.norm(V.cross(V.sub(pts[4], pts[2]), nr[3])), box2(11, w0 + 5, 2.5), 3.0, 1.2, { fab: FAB.plain, sh: 1.3 }); }
+      // (its buckles are of the strap: they lie on his jaw with it)
+      if (!lod) { plate(P("strap"), S, V.add(J, V.mul(nJ, 1.0)), nJ, [0, 1, 0], box2(w0 + 5, w0 + 6, 3), 3.6, 1.4, { fab: FAB.shell, sh: 0.74 }); plate(P("strap"), S, V.add(pts[3], V.mul(nr[3], 1.0)), nr[3], V.norm(V.cross(V.sub(pts[4], pts[2]), nr[3])), box2(11, w0 + 5, 2.5), 3.0, 1.2, { fab: FAB.shell, sh: 0.95 }); }
     }
     // the cup: on the point of the chin, under the lip, and a little way in under the jaw
-    const y0 = jawEdge(S, 0), C = Q(lod, 12, 6), G = [[], [], [], [], []];
+    const y0 = S.jaw(0), C = Q(lod, 12, 6), G = [[], [], [], [], []];
     for (let i = 0; i <= C; i++) {
-      const u = i / C * 2 - 1, e = Math.pow(Math.abs(u), 1.5), a = u * (aC + 0.06), hi = lerp(S.mouth - 10, yC + w0 / 2 - 1, e), lo = Math.max(lerp(y0 + 1, yC - w0 / 2 + 1, e), jawEdge(S, a) + 0.5), thick = lerp(5, 2.4, e);
+      const u = i / C * 2 - 1, e = Math.pow(Math.abs(u), 1.5), a = u * (aC + 0.05), hi = lerp(S.mouth - 17, yC + w0 / 2 - 1, e), lo = Math.max(lerp(y0 + 1, yC - w0 / 2 + 1, e), S.jaw(a) + 0.5), thick = lerp(4.4, 2.2, e);
       [[0, 0.8], [0.14, thick * 0.86], [0.55, thick], [1, thick * 0.9]].forEach(([v, d], j) => { const q = S.skin(a, lerp(hi, lo, v)), z = S.n(q); G[j].push(V.add(q, V.mul(V.norm([z[0], z[1] * 0.25, z[2]]), d))); });
       const p = G[3][i], k = 1 - 0.13 * (1 - e); G[4].push([p[0] * k, p[1] - 4.5 * (1 - e) - 0.4, p[2] * k]);
     }
@@ -2385,42 +2113,48 @@
   (CBZ.heldShelves = CBZ.heldShelves || []).push(CACHE);        // (core/heldpack.js: what waits here unread is packed)
   // the kinds whose chinstrap runs under the jaw: built per beard, so the cup sits on it
   const STRAPPED = { ballistic: 1, pasgt: 1, b6b47: 1, riot: 1, jockey: 1 };
-  function geometry(kind, form, variant, lod, beardGeo) { const it = geometrySteps(kind, form, variant, lod, beardGeo); let r; do r = it.next(); while (!r.done); return r.value; }
+  /* WHAT LIES ON A FACE and not on a scalp: these parts are cut on the form's mean head, and carried onto the face of whoever
+     wears them (onFace). "*": the whole of it */
+  const FACED = { balaclava: "*", hijab: "*", kerchief: "*", "bandana:mask": ["accent"], "hood:mask": ["accent"], "shemagh:veil": "*" };
+  const facedOf = (k, variant) => FACED[k + ":" + variant] || FACED[k] || (STRAPPED[k] ? ["strap"] : null);
+  // beard: the style the wearer has on his chin, or nothing (a rig's faceRest.beard)
+  function geometry(kind, form, variant, lod, beard) { const it = geometrySteps(kind, form, variant, lod, beard); let r; do r = it.next(); while (!r.done); return r.value; }
   // (the same with pauses, for whoever makes them beforehand: the head's map, the hat, its fitting)
-  function keyOf(k, form, variant, lod, beardGeo) { return k + "|" + (form === "f" || form === "c" || form === "t" ? form : "m") + "|" + (variant || "") + "|" + (lod ? 1 : 0) + (STRAPPED[k] && beardGeo && beardGeo.attributes ? "|" + beardGeo.uuid : ""); }
-  function* geometrySteps(kind, form, variant, lod, beardGeo) {
+  function keyOf(k, form, variant, lod, beard) { return k + "|" + formOf(form) + "|" + (variant || "") + "|" + (lod ? 1 : 0) + (STRAPPED[k] && beard ? "|" + beard : ""); }
+  const only = (P, f) => { const map = {}; for (const r in P.map) if (f(r)) map[r] = P.map[r]; return { map: map }; };
+  function* geometrySteps(kind, form, variant, lod, beard) {
     const k = canon(kind);
     if (!k) return null;
-    const f = form === "f" || form === "c" || form === "t" ? form : "m";
-    const bg = STRAPPED[k] && beardGeo && beardGeo.attributes ? beardGeo : null;
-    const key = keyOf(k, form, variant, lod, beardGeo);
+    const f = formOf(form), key = keyOf(k, f, variant, lod, beard);
     let c = CACHE[key];
     if (c) return c;
     /* UNDER A BEARD ONLY THE STRAP LIES ELSEWHERE. The shell, its rails and its rim came out the same to
        the last bit, cut again for every cut of beard: he has the bare chin's helmet, and a strap of his own. */
-    if (bg) {
-      const bare = yield* geometrySteps(k, form, variant, lod); if (!bare) return null;
+    if (STRAPPED[k] && beard) {
+      const bare = yield* geometrySteps(k, f, variant, lod); if (!bare) return null;
       if (!bare.strap) return (CACHE[key] = bare);
-      yield* bodyMapSteps(f, bg);
+      const M = yield* bodyMapSteps(f, beard); coarseOf(M);
       yield;
       const Q1 = parts(), st = Q1("strap"); for (const q in bare.strap) st[q] = bare.strap[q].slice();
-      clearHead(Q1, f, CLEAR_M, bg);
+      clearHead(Q1, M, CLEAR_M);
       yield;
-      yield* exactSteps(Q1, f, CLEAR_M * 0.5, bg);
+      yield* exactSteps(Q1, M, CLEAR_M * 0.5);
       if (CACHE[key]) return CACHE[key];
       const geos = {}; for (const role of ROLE_ORDER) if (role === "strap") geos.strap = toGeometry(st); else if (bare.geos[role]) geos[role] = bare.geos[role];
-      return (CACHE[key] = { kind: k, geos: geos, cover: bare.cover, base: bare });
+      return (CACHE[key] = { kind: k, form: f, faced: bare.faced, geos: geos, cover: bare.cover, base: bare });
     }
-    coarseOf(yield* bodyMapSteps(f, bg));
+    const faced = facedOf(k, variant || ""), wide = faced === "*" ? null : yield* bodyMapSteps("+" + f), own = faced ? yield* bodyMapSteps(f) : null;
     yield;
     let out = BUILDERS[k](lod ? 1 : 0, f, variant || "");
     if (typeof out.next === "function") out = yield* out;          // (the big ones pause inside)
     yield;
     const cut = STRAPPED[k] && out.P.map.strap, strap = cut && cut.p.length ? Object.fromEntries(Object.entries(cut).map((e) => [e[0], e[1].slice()])) : null;      // (as it was cut, for whoever has a beard)
-    // off the REAL head: skull, ears, nose, neck, brows (raised too), lips
-    clearHead(out.P, f, CLEAR_M, bg);
-    yield;
-    yield* exactSteps(out.P, f, CLEAR_M * 0.5, bg);
+    // off the real head, each part off the one it was cut on
+    for (const [M, P] of [[wide, wide && only(out.P, (r) => !faced || !faced.includes(r))], [own, own && only(out.P, (r) => faced === "*" || faced.includes(r))]]) {
+      if (!M) continue;
+      clearHead(P, M, CLEAR_M); yield;
+      yield* exactSteps(P, M, CLEAR_M * 0.5);
+    }
     if (CACHE[key]) return CACHE[key];                 // (somebody could not wait for it)
     const geos = {};
     // a stable role order so a hat's meshes always come out the same way round
@@ -2429,7 +2163,7 @@
       const part = P(role);
       if (part.p.length) geos[role] = toGeometry(part);
     }
-    c = CACHE[key] = { kind: k, geos: geos, cover: out.cover, strap: strap };
+    c = CACHE[key] = { kind: k, form: f, faced: faced, geos: geos, cover: out.cover, strap: strap };
     // the hair under it is pulled in under THIS geometry (lazily: a prop hat never needs it)
     // (tails: whether hanging tails show, i.e. over short hair; see fitHair)
     out.cover.shell = function (tails) {
@@ -2635,25 +2369,50 @@
     return (B[key] = g);
   }
   const matOf = (kind, d, o, far) => (d.how === "hard" ? hardOf(kind, d.role, o) : clothMat(d.how === "own" ? roleHex(kind, "main", o) : 0xffffff, far, kind));
-  function makeMeshes(group, entry, opts, lod) {
-    const meshes = [];
-    for (const d of drawList(entry, lod)) {
-      const m = new THREE.Mesh(baked(entry, d, opts, lod), matOf(entry.kind, d, opts, lod));
-      m.name = "hat-" + d.role; m.castShadow = d.role === "main"; m.receiveShadow = false;
-      m.userData.hatRole = d.role; m.userData.clothingPart = "headwear";
-      if (SEE_THROUGH[d.role]) { m.renderOrder = 2; m.castShadow = false; }   // glass after the head it shows
-      group.add(m); meshes.push(m);
-    }
-    return meshes;
+  /* ONTO HIS OWN FACE. A hat is cut for everybody of a form. Near enough to have a face of his own (character.js faceDress), he
+     wears it as it sits on him: its band goes in to his brow and his temples, and what lies on a face lies on his and moves
+     with his jaw. In a crowd only what lies on a face is laid on the crowd's. */
+  const RIGID = { ballistic: 1, pasgt: 1, b6b47: 1, riot: 1, moto: 1, race: 1, hardhat: 1, firehat: 1, jockey: 1 };
+  function onFace(rig, entry, d, g) {
+    const R = rig && rig.faceRest, faced = entry.faced && (entry.faced === "*" || d.roles.some((r) => entry.faced.includes(r)));
+    if (!R || R.id == null || !R.v2 || (!faced && RIGID[entry.kind])) return g;
+    const own = R.near && !R.mid ? rig.head && rig.head.geometry && rig.head.geometry._cbzFace : null, base = faced ? entry.form : "+" + entry.form;
+    if (own) return own.get("hat" + g.uuid, () => FC.carry(g, base, R.id, !!faced, faced ? 0 : 34));      // (it goes when his face does)
+    if (!faced) return g;
+    const id = R.near ? FC.midOf(R.id) : FC.farOf(R.id), M = g.userData.crowd || (g.userData.crowd = Object.create(null));
+    return M[id] || (M[id] = Object.assign(FC.carry(g, base, id, false), { _shared: true, name: g.name }));
   }
-  // the same meshes in another colour, or cut for the other distance
-  function redress(L, entry, lod, group) {
+  function dressed(rig, m, entry, d, o, lod) {
+    const g = onFace(rig, entry, d, baked(entry, d, o, lod));
+    if (m.geometry !== g) { m.geometry = g; m.morphTargetInfluences = undefined; m.updateMorphTargets(); }
+    m.material = matOf(entry.kind, d, o, lod);
+  }
+  function hatMesh(rig, entry, d, o, lod) {
+    const m = new THREE.Mesh(onFace(rig, entry, d, baked(entry, d, o, lod)), matOf(entry.kind, d, o, lod));
+    m.name = "hat-" + d.role; m.castShadow = d.role === "main"; m.receiveShadow = false;
+    m.userData.hatRole = d.role; m.userData.clothingPart = "headwear";
+    if (SEE_THROUGH[d.role]) { m.renderOrder = 2; m.castShadow = false; }   // glass after the head it shows
+    return m;
+  }
+  function makeMeshes(group, entry, opts, lod, rig) {
+    return drawList(entry, lod).map((d) => { const m = hatMesh(rig, entry, d, opts, lod); group.add(m); return m; });
+  }
+  // the same meshes in another colour, cut for the other distance, or on another face
+  function redress(rig, L, entry, lod) {
     const D = drawList(entry, lod);
-    for (const m of L.meshes) { const d = D.find((q) => q.role === m.userData.hatRole); if (d) { m.geometry = baked(entry, d, L, lod); m.material = matOf(entry.kind, d, L, lod); } m.visible = !!d; }
-    for (const d of D) if (!L.meshes.some((m) => m.userData.hatRole === d.role)) {
-      const m = new THREE.Mesh(baked(entry, d, L, lod), matOf(entry.kind, d, L, lod)); m.name = "hat-" + d.role; m.castShadow = d.role === "main"; m.userData.hatRole = d.role; m.userData.clothingPart = "headwear"; if (SEE_THROUGH[d.role]) { m.renderOrder = 2; m.castShadow = false; }
-      group.add(m); L.meshes.push(m);
-    }
+    for (const m of L.meshes) { const d = D.find((q) => q.role === m.userData.hatRole); if (d) dressed(rig, m, entry, d, L, lod); m.visible = !!d; }
+    for (const d of D) if (!L.meshes.some((m) => m.userData.hatRole === d.role)) { const m = hatMesh(rig, entry, d, L, lod); L.group.add(m); L.meshes.push(m); }
+  }
+  // character.js faceDress: he has another head on now, his own or a crowd's
+  function faceDress(rig) {
+    const st = rig && rig._hw; if (!st) return;
+    for (const o in st.layers) { const L = st.layers[o], entry = geometry(L.kind, rig.headForm || "m", L.variant, st.lod, L.beard); if (entry) redress(rig, L, entry, st.lod); }
+    faceMoves(rig);
+  }
+  // what of it moves with his mouth: character.js facePose sets these with his beard's
+  function faceMoves(rig) {
+    const st = rig._hw, L = st && st.active, W = L && L.meshes.filter((m) => m.morphTargetInfluences && m.morphTargetInfluences.length === FC.CARRY.length);
+    rig.faceHang = W && W.length ? W : null;
   }
 
   /* ---- HAIR UNDER THE HAT ---------------------------------------------- */
@@ -2666,8 +2425,8 @@
     let perForm = byCover.get(cover);
     if (!perForm) byCover.set(cover, perForm = Object.create(null));
     if (perForm[ck]) return perForm[ck];
-    const H = Head(form);
-    const shell = cover.shell ? cover.shell(tails) : null, body = shell ? bodyMap(form) : null, ironed = shell ? skullOf(form).cloth() : null;
+    const T = FC.solid(form).face;
+    const shell = cover.shell ? cover.shell(tails) : null, body = shell ? bodyMap(form) : null, ironed = shell ? skullOf(form, true).cloth() : null;
     const out = geo.clone();
     // a hat holds the hair still: no follow morphs on the compressed copy
     // (character.js hairFollowSync then keeps every influence at 0)
@@ -2688,7 +2447,7 @@
         more = w > 0 ? (1 - w) * (1 - w) * 0.6 : 9;
       } else { const q = cover.band(a) - y; more = flare(q); below = sm01((q - 0.012) / 0.040); }
       if (more < 0.5) {
-        const R = H.hitDir(d);
+        const R = reach(T, d[0], d[1], d[2]);
         let allowed = R + (cover.room ? cover.room(a, y) : HA_HAIR) + more;
         // (pulled in along its ray it lands lower, where there may be less room: a strap under a cap's opening)
         if (r > allowed && cover.room) allowed = Math.min(allowed, R + cover.room(a, HC[1] + d[1] * allowed) + more);
@@ -2823,13 +2582,11 @@
       const L = st.layers[o];
       L.group.visible = L === best && !hidden;
     }
+    faceMoves(rig);
     fitHair(rig);
   }
-  // the beard a rig wears (character.js skinSlots.beard: one merged mesh)
-  function beardOf(rig) {
-    const b = rig && rig.skinSlots && rig.skinSlots.beard;
-    return b && b[0] && b[0].geometry && b[0].geometry.attributes ? b[0].geometry : null;
-  }
+  // the style of beard a rig wears (character.js faceRest.beard)
+  const beardOf = (rig) => (rig && rig.faceRest && rig.faceRest.beard) || null;
   function wear(rig, kind, opts) {
     if (!rig) return null;
     opts = opts || {};
@@ -2849,25 +2606,23 @@
       prev.seq = ++SEQ;
       if (prev.color !== opts.color || prev.accent !== opts.accent || prev.metal !== opts.metal) {
         prev.color = opts.color; prev.accent = opts.accent; prev.metal = opts.metal;
-        const was = geometry(k, rig.headForm || "m", variant, st.lod, prev.beard); if (was) redress(prev, was, st.lod, prev.group);
+        const was = geometry(k, rig.headForm || "m", variant, st.lod, prev.beard); if (was) redress(rig, prev, was, st.lod);
       }
       resolve(rig);
       return prev.group;
     }
     if (prev) detachLayer(prev);
-    const form = rig.headForm || "m";
-    if (rig.faceRest && !FACE_AT[form]) FACE_AT[form] = { mouth: rig.faceRest.mouthY };
-    const beardGeo = beardOf(rig);
-    const entry = geometry(k, form, variant, st.lod, beardGeo);
+    const form = rig.headForm || "m", beard = beardOf(rig);
+    const entry = geometry(k, form, variant, st.lod, beard);
     if (!entry) return null;
     const hs = (rig.profile && rig.profile.headSize) || 0.6;
     const group = new THREE.Group();
     group.name = "headwear-" + k;
     group.scale.setScalar(hs / 0.6);
     group.userData.headwear = k;
-    const meshes = makeMeshes(group, entry, opts, st.lod);
+    const meshes = makeMeshes(group, entry, opts, st.lod, rig);
     host.add(group);
-    st.layers[owner] = { owner, kind: k, variant, key, group, meshes, cover: entry.cover, beard: beardGeo, prio: PRIO[owner] != null ? PRIO[owner] : 2,
+    st.layers[owner] = { owner, kind: k, variant, key, group, meshes, cover: entry.cover, beard: beard, prio: PRIO[owner] != null ? PRIO[owner] : 2,
       color: opts.color, accent: opts.accent, metal: opts.metal, seq: ++SEQ };
     syncCapSlot(rig);
     resolve(rig);
@@ -2908,8 +2663,9 @@
     for (const o in st.layers) {
       const L = st.layers[o], entry = geometry(L.kind, form, L.variant, lod, L.beard);
       if (!entry) continue;
-      redress(L, entry, lod, L.group);
+      redress(rig, L, entry, lod);
     }
+    faceMoves(rig);
     fitHair(rig);
   }
   function worn(rig) { const st = rig && rig._hw; return st && st.active ? st.active.kind : null; }
@@ -2988,9 +2744,9 @@
         if (e && e.cover && e.cover.shell && !e.cover.hide) { e.cover.shell(false); yield; }
       }
     },
-    setHidden, setLod, lodReady, worn, build, kindFor, parseKind, canon,
+    setHidden, setLod, faceDress, lodReady, worn, build, kindFor, parseKind, canon,
     geometry, compressHair, fitHair,
     // for tools/headwear-check.mjs
-    _fit: { Head, skullSdf, earSdf, HC, HA, O_SOFT, formOf },
+    _fit: { HC, skull: skullOf, body: bodyMap },
   };
 })();
