@@ -2504,7 +2504,7 @@
     l.geometry.dispose();
     l.geometry = new THREE.SphereGeometry(0.13, 16, 10);
     l.scale.set(1, 1.15, 1);
-    cages.push({ x: x, z: z, hung: onChord });
+    cages.push({ x: x, z: z, hung: onChord, mesh: l, k: 1 });      // k: what a failing one is giving (world/prisonworks.js)
     return l;
   }
   const ceilingLamp = cageLamp(0, -30);

@@ -634,7 +634,7 @@
   const hall = [], night = [];
   function collectLamps() {
     const cages = CBZ.cellblockCages || [];
-    for (const c of cages) hall.push({ x: c.x, y: 7.3, z: c.z });
+    for (const c of cages) hall.push({ x: c.x, y: 7.3, z: c.z, c: c });
     for (const s of [[0, -12], [0, -20], [0, -28], [0, -36], [-9.5, -30], [9.5, -30]]) night.push({ x: s[0], y: 8.2, z: s[1] });
     lampsBuilt = hall.length > 0;
   }
@@ -660,7 +660,7 @@
     if (level > 0) {
       for (const h of hall) {
         if (n >= MAX_LAMPS) break;
-        U.prLamp.value[n].set(h.x, h.y, h.z, TUNE.hall * level);
+        U.prLamp.value[n].set(h.x, h.y, h.z, TUNE.hall * level * (h.c.k == null ? 1 : h.c.k));
         U.prLampCol.value[n].copy(HALL_COL);
         n++;
       }

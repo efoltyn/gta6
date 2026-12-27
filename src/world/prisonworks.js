@@ -585,6 +585,45 @@
     for (const w of wash) H.add({ kind: "washer", x: -39.8, y: 1, z: w.z, vol: 0.42, ref: 5, level: function () { return w.lv; }, rateOf: function () { return 0.7 + Math.min(1.5, w.w / 9); } });
     for (const b of fires) H.add({ kind: "boiler", x: b.x + 1.6, y: 1.9, z: 70, vol: 0.62, ref: 8, level: function () { return b.k; } });
     for (const k of KETTLES) H.add({ kind: "boil", x: k[0], y: 1.1, z: k[1], vol: 0.34, ref: 3.5, level: cooking });
+    // the hood over the range, and the cold store's compressor
+    for (const x of [69, 81]) H.add({ kind: "fan", x: x, y: 3, z: 66, vol: 0.34, ref: 6, rate: 1.15, level: cooking });
+    H.add({ kind: "fridge", x: 64, y: 2.8, z: 88.6, vol: 0.34, ref: 5, level: function () { return powered && T.value % 71 < 46 ? 1 : 0; } });
+    failing(H);
+  }
+  /* A FITTING THAT IS FAILING. Lit and buzzing, then every half minute it loses
+     its arc, stutters and strikes again. One of the hall's cage lamps (its pool
+     on the floor goes with it) and a tube each in the laundry and the kitchen. */
+  const h1 = function (n) { const v = Math.sin(n * 91.7 + 3.1) * 43758.5; return v - Math.floor(v); };
+  function sick(off) {
+    const t = T.value + off, c = t % 29;
+    if (c < 1.9) return h1(Math.floor(t * 16)) > 0.45 + 0.2 * Math.sin(t * 3) ? 1 : 0.07;
+    if (c > 12 && c < 12.3) return h1(Math.floor(t * 21)) > 0.5 ? 0.92 : 0.2;
+    return 0.95 + 0.05 * Math.sin(t * 43);
+  }
+  const BAD = [];
+  function failing(H) {
+    BAD.length = 0;
+    const cages = CBZ.cellblockCages || [];
+    let cage = null;
+    for (const c of cages) if (c.x > 5 && (!cage || c.z > cage.z)) cage = c;            // the east gallery's end pair
+    if (cage) BAD.push({ cage: cage, x: cage.x, y: 7.5, z: cage.z, off: 5, was: 1 });
+    const F = (CBZ.prisonLights && CBZ.prisonLights.fixtures) || [];
+    for (const at of [[-34, 99], [80, 84]]) {
+      let best = null, bd = 100;
+      for (let i = 0; i < F.length; i++) { const f = F[i]; if (!f.mesh || f.pool || f.kind === "flood" || f.kind === "perimeter") continue; const d = (f.x - at[0]) * (f.x - at[0]) + (f.z - at[1]) * (f.z - at[1]); if (d < bd) { bd = d; best = f; } }
+      if (best) { const b = { rec: best, x: best.x, y: 4, z: best.z, off: at[0], was: 1 }; best.sick = function () { return b.k == null ? 1 : b.k; }; BAD.push(b); }
+    }
+    for (const b of BAD) H.add({ kind: "buzz", x: b.x, y: b.y, z: b.z, vol: 0.16, ref: 4.5, level: function () { return lampOn(b) ? (b.k < 0.5 ? 1 : 0.6) : 0; } });
+  }
+  function lampOn(b) { return b.rec ? b.rec.level > 0.02 : !!(b.cage.mesh && b.cage.mesh.material.emissive && b.cage.mesh.material.emissive.getHex()); }
+  function flicker() {
+    for (let i = 0; i < BAD.length; i++) {
+      const b = BAD[i];
+      b.k = sick(b.off);
+      if (b.cage) { b.cage.k = b.k; const m = b.cage.mesh && b.cage.mesh.material; if (m && m.emissiveIntensity != null && lampOn(b)) m.emissiveIntensity = 0.9 * b.k; }
+      if (b.was < 0.5 && b.k > 0.5 && lampOn(b) && CBZ.worldSfx) CBZ.worldSfx("switch", b.x, b.z, { y: b.y, ref: 4, volume: 0.14, gap: 0.12, pitch: 1.5 });
+      b.was = b.k;
+    }
   }
   const cooking = function () { return powered && (blk === "mess" || blk === "supper" || (blk === "yard" && hr > 9.5) || (blk === "work" && hr > 15) || (blk === "wake" && hr > 5.7)) ? 1 : 0; };
   function machines(dt) {
@@ -597,6 +636,7 @@
       layMachines();
     }
     const p = CBZ.player.pos, t = T.value;
+    flicker();
     // fans: run down when the power goes, and take a while about it
     fanW += ((powered ? 7 : 0) - fanW) * Math.min(1, dt * (powered ? 0.7 : 0.22));
     const nearF = Math.abs(p.x) < 60 && p.z < 20 && p.z > -80;
@@ -675,7 +715,7 @@
   if (CBZ.onPrisonDown) CBZ.onPrisonDown(function () {
     busy.clear(); mine = null; want = null;
     for (const k in P) P[k].length = 0;
-    M.fans = M.loads = M.flame = null; M.ready = false;
+    M.fans = M.loads = M.flame = null; M.ready = false; BAD.length = 0;
   });
 
   CBZ.prisonWater = {
