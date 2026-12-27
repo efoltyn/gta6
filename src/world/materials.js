@@ -166,7 +166,7 @@
     "float cbzNoise( vec3 p ) { vec3 q = p + 1.3 * sin( p.yzx * 1.31 + vec3( 1.7, 4.1, 2.3 ) ); return 0.5 + 0.1667 * ( sin( q.x * 2.3 ) + sin( q.y * 2.7 + 1.3 ) + sin( q.z * 2.1 + 2.9 ) ); }\n" +
     // fine: how many metres of it a dot of the screen covers. What is smaller than that is not there
     // cbzGrain: six waves that cross every way, -1..1, p in radians: no direction, no repeat an eye finds
-    "#ifndef CBZ_HAIR\nfloat cbzGrain( vec3 p ) { vec3 s = sin( vec3( dot( p, vec3( 0.82, 0.41, -0.40 ) ), dot( p, vec3( -0.35, 0.77, 0.53 ) ), dot( p, vec3( 0.44, -0.56, 0.70 ) ) ) + vec3( 0.3, 1.9, 4.1 ) ) + sin( vec3( dot( p, vec3( 0.14, 1.07, -0.33 ) ), dot( p, vec3( -0.65, -0.07, 0.64 ) ), dot( p, vec3( 0.68, 0.53, 0.64 ) ) ) + vec3( 2.2, 5.1, 0.7 ) ); return ( s.x + s.y + s.z ) * 0.36; }\n" +
+    "#ifndef CBZ_HAIR\nfloat cbzGrain( vec3 p ) { p += 2.1 * sin( p.yzx * 0.31 + vec3( 0.0, 2.1, 4.2 ) ) + 1.3 * sin( p.zxy * 0.73 + vec3( 1.0, 3.7, 5.3 ) ); vec3 s = sin( vec3( dot( p, vec3( 0.82, 0.41, -0.40 ) ), dot( p, vec3( -0.35, 0.77, 0.53 ) ), dot( p, vec3( 0.44, -0.56, 0.70 ) ) ) + vec3( 0.3, 1.9, 4.1 ) ) + sin( vec3( dot( p, vec3( 0.14, 1.07, -0.33 ) ), dot( p, vec3( -0.65, -0.07, 0.64 ) ), dot( p, vec3( 0.68, 0.53, 0.64 ) ) ) + vec3( 2.2, 5.1, 0.7 ) ); return ( s.x + s.y + s.z ) * 0.36; }\n" +
     "vec3 cbzSkin( vec3 c, float near, float fine ) {\n" +
     "\tfloat fair = smoothstep( 0.24, 0.74, dot( c, vec3( 0.30, 0.59, 0.11 ) ) ), bl = max( 0.0, vBodyFx.y ), ha = 0.72 * smoothstep( 0.22, 0.62, - vBodyFx.y ) + 0.40 * max( 0.0, - vBodyFx.y ) * ( 1.0 - smoothstep( 0.22, 0.62, - vBodyFx.y ) ), dry = max( 0.0, 4.0 - vBodyFx.w ), lip = smoothstep( 0.455, 0.545, vBodyFx.z );\n" +
     // (a fair skin in the sun is not white: what is picked for it is its colour in shade)
@@ -241,7 +241,7 @@
   const HAIR_LIGHT = "\n#ifdef CBZ_HAIR\nfloat cbzLobe( vec3 t, vec3 h, float e ) { float d = dot( normalize( t ), h ); return smoothstep( - 1.0, 0.0, d ) * pow( max( 0.0, 1.0 - d * d ), e ); }\n" +
     "void RE_Direct_Hair( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in LambertMaterial material, inout ReflectedLight reflectedLight ) {\n" +
     "\tvec3 L = directLight.direction, H = normalize( L + geometryViewDir ); float nl = dot( geometryNormal, L ), open = 1.0 - 0.8 * vBodyFx.x, j = ( cbzH.a - 0.5 ) * 0.34;\n" +
-    "\tvec3 lit = material.diffuseColor * saturate( ( nl + 0.28 ) / 1.28 );\n" +
+    "\tvec3 lit = ( material.diffuseColor + 0.013 * open * ( 0.4 + 1.2 * cbzH.g ) * max( cbzCrop, step( vHairT.w, 0.5 ) ) ) * saturate( ( nl + 0.28 ) / 1.28 );\n" +
     "\tif ( vHairT.w > 0.5 ) { float on = saturate( nl * 1.4 + 0.30 ) * open * ( 0.35 + 1.3 * cbzH.g ) * ( 1.0 - 0.6 * cbzCrop );\n" +
     "\t\tlit += on * ( vec3( 0.045 ) * cbzLobe( cbzHT + geometryNormal * ( j - 0.10 ), H, 70.0 ) + ( material.diffuseColor * ( 0.95 - 0.5 * dot( material.diffuseColor, vec3( 0.333 ) ) ) + 0.012 ) * cbzLobe( cbzHT + geometryNormal * ( j + 0.16 ), H, 13.0 ) );\n" +
     "\t} else lit += ( vec3( 0.022 ) + material.diffuseColor * 0.35 ) * open * pow( saturate( dot( geometryNormal, H ) ), 9.0 ) * cbzH.g;\n" +
@@ -262,6 +262,8 @@
     // gloss, across the strands, as bright as the sky is
     "\t\t#ifdef CBZ_HAIR\n" +
     "\t\tfloat back = dot( normalize( vNormal ), cV ); k *= 0.4;\n" +
+    // (cropped hair and coils throw light every way: black ones are grey by day, not a hole)
+    "\t\toutgoingLight += reflectedLight.indirectDiffuse / max( diffuseColor.rgb, vec3( 0.004 ) ) * 0.018 * max( cbzCrop, step( vHairT.w, 0.5 ) ) * ( 1.0 - 0.8 * vBodyFx.x ) * ( 0.4 + 1.2 * cbzH.g );\n" +
     "\t\tif ( vHairT.w > 0.5 ) { vec3 cU = normalize( cV + ( viewMatrix * vec4( 0.0, 1.1, 0.0, 0.0 ) ).xyz ); float d = dot( normalize( cbzHT + normal * ( ( cbzH.a - 0.5 ) * 0.34 + 0.05 ) ), cU );\n" +
     "\t\t\toutgoingLight += reflectedLight.indirectDiffuse / max( diffuseColor.rgb, vec3( 0.004 ) ) * ( vec3( 0.040 ) + 0.40 * diffuseColor.rgb ) * pow( max( 0.0, 1.0 - d * d ), 16.0 ) * ( 1.0 - 0.9 * vBodyFx.x ) * ( 0.3 + 1.4 * cbzH.g ) * ( 1.0 - 0.6 * cbzCrop ); }\n" +
     "\t\toutgoingLight *= mix( 0.42, 1.0, smoothstep( - 0.35, 0.05, back ) );\n" +

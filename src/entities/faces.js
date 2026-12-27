@@ -280,7 +280,7 @@
       const x = M0[v * 3], y = M0[v * 3 + 1], z = M0[v * 3 + 2], u = y / U[1], ux = x / U[0], uz = z / U[2], k = KIND[v], front = sm((z - 30) / 25), e = B.eyeD[v]; let shut = B.shut[v], blood = B.blood[v], hair = 0, shine = B.shine[v], dry = 0, lip = B.lip[v] - (far && !k ? 0.16 : 0);
       if (K.fem) { blood *= 1.18; shine *= 0.8; } if (K.kid) { blood *= 1.25; shine *= 0.6; }
       if (hooks.scalp && k !== 1 && y > 40) hair = 0.70 * hooks.scalp(f, ux, u, uz, k === 3);
-      if (stub && hooks.grown && k !== 1 && k !== 3) { const thr = y < 0 ? sm((y + 42) / 34) * sm((z - 0) / 30) * 0.7 : hooks.grown(f, ux, u, uz) * front; hair = Math.max(hair, stub * thr * (1 - sm((lip - 0.40) / 0.12))); }
+      if (stub && hooks.grown && k !== 1 && k !== 3) { const thr = hooks.grown(f, ux, u, uz); hair = Math.max(hair, stub * thr * (1 - sm((lip - 0.40) / 0.12))); }
       if (B.edge[v]) { shut = Math.max(shut, 0.40 * B.edge[v]); blood = Math.max(blood, 0.45 * B.edge[v]); }
       if (K.fem && e < 17 && y > ey - 3) { const q = (1 - sm((e - 6.5) / 5)) * sm((y - ey + 2) / 4); shut = Math.max(shut, (K.paint ? 0.80 : 0.52) * q); blood = lerp(blood, 0.10, q); }          // (lashes, and what is drawn along them)
       if (lined) { dry += lined * front * (0.95 * sm((y - 148) / 14) * (1 - sm((y - 196) / 14)) + 0.9 * g2(x, y, ex + 24, ey - 1, 11, 13) + 0.8 * g2(x, y, ex, ey - 17, 19, 9) + 0.35 * g2(x, y, 40, 60, 24, 26)) + (y < 0 ? lined * 0.7 * front : 0); blood *= 1 + 0.35 * lined; }

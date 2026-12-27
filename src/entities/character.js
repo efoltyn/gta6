@@ -1835,12 +1835,17 @@
   // (a straight slope across the line, half on it: the shader makes the edge)
   // (ear: a corner of the ear's own, or of the skin it stands on)
   FC.hooks.scalp = (f, x, u, z, ear) => ((f === "m" || f === "f") && !(ear && skullG(HEAD_FORMS[f], x, u, z, 0) > 0.05) ? cl01(0.5 + (u - scalpEdge(f, Math.abs(Math.atan2(x, z)), earBox(HEAD_FORMS[f]))) / 0.085) : 0);
-  /* Where the skin of a man's face grows hair: from the sideburn down in front of the ear, along a line that sinks over the cheek to the
-     corner of the mouth, everything under that to the throat; the lip over the mouth; thin on both sides of the tuft under it. Straight
-     slopes over the edges, half on the line, like the scalp's (by the angle round from the front, head units). */
-  const CHEEK = [[0, 0.150], [0.55, 0.150], [0.80, 0.170], [1.00, 0.203], [1.12, 0.240], [1.21, 0.300], [1.30, 0.420], [2.2, 0.420]];
+  /* WHERE A MAN'S FACE GROWS HAIR, by the angle round from the front about a line through the middle of the head
+     (JAW_C): up to CHEEK, which sinks from the sideburn over the cheek to the corner of the mouth; down to THROAT, an
+     angle under the horizon; back to the ear and on under its lobe; and the lip under the nose. The shade of it on the
+     skin (straight slopes over the edges, half on the line, like the scalp's) and the beards are cut to the same lines. */
+  const JAW_C = [0, 0.22, 0.02];
+  const CHEEK = [[0, 0.150], [0.50, 0.150], [0.62, 0.153], [0.80, 0.168], [0.96, 0.194], [1.08, 0.230], [1.18, 0.284], [1.27, 0.360], [1.32, 0.420], [2.2, 0.420]];
+  const THROAT = [[0, -1.23], [0.35, -1.22], [0.65, -1.17], [0.92, -1.08], [1.20, -0.94], [1.42, -0.80], [1.60, -0.62], [1.74, -0.48]];
+  const jawBack = (u) => lerp1(1.74, 1.45, sm01((u - 0.165) / 0.030));
   FC.hooks.grown = function (f, ax, u, z) {
-    const ap = Math.atan2(ax, z - 0.02), cheek = 0.5 + Math.min((hairKeys(CHEEK, ap) - u) / 0.075, (lerp1(1.74, 1.50, sm01((u - 0.150) / 0.040)) - ap) * 0.24 / 0.060), lip = 0.5 + Math.min(0.188 - u, u - 0.126, (0.112 - ax) * 0.8) / 0.040;
+    const r = Math.hypot(ax, z - JAW_C[2]), ap = Math.atan2(ax, z - JAW_C[2]), low = (Math.atan2(u - JAW_C[1], r) - hairKeys(THROAT, ap)) * 9;
+    const cheek = 0.5 + Math.min((hairKeys(CHEEK, ap) - u) / 0.075, (jawBack(u) - ap) * 4, low), lip = 0.5 + Math.min(0.177 - 0.5 * Math.max(0, ax - 0.056) - u, u - 0.126, (0.130 - ax) * 0.8) / 0.040;
     return cl01(Math.max(cheek * (1 - 0.45 * gss(ax - 0.052, 0.024) * gss(u - 0.072, 0.014)), 0.92 * Math.min(1, lip)));
   };
   function headGeometry(id, tier, shade, look) {
@@ -1971,79 +1976,100 @@
      The skin under it lies in its shade (skullGeometry `grown`). Under the lower lip
      the hair stays thinner than the lip stands out, so a mouth that opens opens in
      front of it. */
-  const BEARD_PHI = [0, 0.07, 0.14, 0.22, 0.30, 0.37, 0.44, 0.51, 0.59, 0.67, 0.76, 0.85, 0.94, 1.03, 1.12, 1.20, 1.28, 1.37, 1.46];
-  const BEARD_ROWS = [0, 0.09, 0.19, 0.29, 0.39, 0.49, 0.60, 0.71, 0.82, 0.92, 1];
-  //   top   the upper border by |phi|: under the lip, round the corner of the mouth, the cheek line, the sideburn
+  const BEARD_PHI = [0, 0.07, 0.14, 0.21, 0.27, 0.33, 0.39, 0.46, 0.54, 0.63, 0.73, 0.84, 0.95, 1.06, 1.16, 1.25, 1.33, 1.40, 1.46, 1.54, 1.63, 1.72];
+  const BEARD_ROWS = [0, 0.08, 0.18, 0.29, 0.40, 0.51, 0.62, 0.73, 0.83, 0.915, 0.965, 1];
+  // under the lower lip and round the corner of the mouth, by |phi|; past that a beard has a cheek line of its own
+  const UNDER_LIP = [[0, 0.0715], [0.07, 0.0725], [0.14, 0.0770], [0.20, 0.0855], [0.25, 0.0945], [0.29, 0.1025], [0.33, 0.1110]];
+  const beardTop = (lift, side) => UNDER_LIP.concat([[0.38, 0.136], [0.44, 0.152]], CHEEK.filter((k) => k[0] > 0.45 && k[0] < 1.26).map((k) => [k[0], k[1] + lift]), [[1.31, side], [1.40, side], [1.46, side - 0.03], [1.50, 0.196], [1.60, 0.172], [1.74, 0.150]]);
+  //   top, low  its borders by |phi|: a height, and an angle under the horizon; soft how wide it fades out on the cheek (metres)
   //   thin  how sparse the growth is; long how long its locks are, by |phi| (metres); n how many
   //   out   how much they stand out of the skin before they fall; wild: never cut, never combed
   const BEARDS = {
-    full: { top: [[0, 0.095], [0.09, 0.092], [0.17, 0.079], [0.28, 0.084], [0.37, 0.112], [0.45, 0.138], [0.60, 0.150], [0.80, 0.166], [1.00, 0.194], [1.15, 0.240], [1.27, 0.300], [1.46, 0.345]],
-            thin: 0.05, long: [[0, 0.034], [0.45, 0.030], [0.9, 0.020], [1.2, 0.011], [1.46, 0.006]], n: 170, out: 0.50, lip: "round" },
-    boxed: { top: [[0, 0.095], [0.09, 0.092], [0.17, 0.077], [0.28, 0.082], [0.37, 0.108], [0.45, 0.130], [0.60, 0.138], [0.80, 0.150], [1.00, 0.176], [1.15, 0.228], [1.27, 0.296], [1.46, 0.340]],
-             thin: 0.08, long: [[0, 0.015], [0.6, 0.012], [1.1, 0.008], [1.46, 0.005]], n: 140, out: 0.42, lip: "round" },
-    goatee: { phi: 0.60, top: [[0, 0.095], [0.09, 0.092], [0.17, 0.077], [0.28, 0.082], [0.36, 0.106], [0.44, 0.122], [0.60, 0.110]],
-              thin: 0.06, long: [[0, 0.024], [0.32, 0.018], [0.60, 0.008]], n: 90, out: 0.45, lip: "round" },
+    full: { top: beardTop(0.012, 0.345), low: THROAT, soft: 0.020, thin: 0.04, long: [[0, 0.032], [0.45, 0.028], [0.9, 0.019], [1.2, 0.011], [1.46, 0.007], [1.72, 0.008]], n: 230, out: 0.48, lip: "round" },
+    boxed: { top: beardTop(0.004, 0.335), low: [[0, -1.13], [0.35, -1.12], [0.65, -1.05], [0.92, -0.95], [1.20, -0.83], [1.42, -0.70], [1.60, -0.54], [1.74, -0.42]], soft: 0.009, thin: 0.05, long: [[0, 0.014], [0.6, 0.011], [1.1, 0.008], [1.72, 0.005]], n: 190, out: 0.40, lip: "round" },
+    goatee: { phi: 0.58, top: UNDER_LIP.concat([[0.38, 0.124], [0.46, 0.122], [0.58, 0.104]]), low: [[0, -0.98], [0.30, -0.94], [0.58, -0.74]], soft: 0.006, thin: 0.05, long: [[0, 0.022], [0.32, 0.017], [0.58, 0.008]], n: 120, out: 0.42, lip: "round" },
     // (high on the cheeks, no line to it anywhere, hanging in locks)
-    matted: { top: [[0, 0.096], [0.09, 0.094], [0.17, 0.088], [0.28, 0.094], [0.37, 0.120], [0.45, 0.150], [0.60, 0.176], [0.80, 0.196], [1.00, 0.222], [1.15, 0.262], [1.27, 0.312], [1.46, 0.350]],
-              thin: 0.05, long: [[0, 0.110], [0.30, 0.100], [0.60, 0.078], [0.95, 0.046], [1.25, 0.018], [1.46, 0.008]], n: 190, out: 0.55, lip: "wild", wild: 1 },
+    matted: { top: beardTop(0.045, 0.350), low: THROAT, soft: 0.030, thin: 0.05, long: [[0, 0.110], [0.30, 0.100], [0.60, 0.078], [0.95, 0.046], [1.25, 0.018], [1.72, 0.010]], n: 210, out: 0.55, lip: "wild", wild: 1 },
   };
-  BEARDS.stubble = { top: BEARDS.full.top, thin: 0.60, lip: "bare" };
-  //   along the strip from the middle: [x, y, half its height]; th how thick
+  BEARDS.stubble = { top: BEARDS.full.top, low: THROAT, soft: 0.024, thin: 0.60, lip: "bare" };
+  //   along the strip from the middle: [x, y, half its height], from under the nose to the edge of the lip; th how thick
   const MOUSTACHES = {
-    plain: { at: [[0, 0.1510, 0.0150], [0.034, 0.1505, 0.0165], [0.064, 0.1430, 0.0155], [0.090, 0.1290, 0.0115], [0.106, 0.1130, 0.0050]], th: 0.0130, n: 30 },
-    round: { at: [[0, 0.1510, 0.0145], [0.036, 0.1500, 0.0165], [0.072, 0.1420, 0.0170], [0.104, 0.1210, 0.0175], [0.116, 0.0960, 0.0180], [0.116, 0.0720, 0.0140]], th: 0.0130, n: 34 },
+    plain: { at: [[0, 0.1640, 0.0190], [0.034, 0.1645, 0.0200], [0.064, 0.1510, 0.0200], [0.088, 0.1330, 0.0165], [0.106, 0.1165, 0.0070]], th: 0.0130, n: 36 },
+    round: { at: [[0, 0.1640, 0.0190], [0.034, 0.1645, 0.0205], [0.066, 0.1515, 0.0215], [0.095, 0.1320, 0.0215], [0.112, 0.1040, 0.0210], [0.113, 0.0780, 0.0170]], th: 0.0125, n: 40 },
     // (down past the corners to the jaw: the Frontier's)
-    long: { at: [[0, 0.1500, 0.0160], [0.036, 0.1490, 0.0185], [0.072, 0.1400, 0.0190], [0.104, 0.1200, 0.0175], [0.119, 0.0920, 0.0150], [0.121, 0.0660, 0.0110], [0.119, 0.0480, 0.0060]], th: 0.0190, n: 44 },
-    wild: { at: [[0, 0.1470, 0.0190], [0.036, 0.1450, 0.0215], [0.074, 0.1350, 0.0215], [0.106, 0.1130, 0.0210], [0.120, 0.0880, 0.0220], [0.120, 0.0600, 0.0170]], th: 0.0200, n: 44 },
-    bare: { at: [[0, 0.1510, 0.0145], [0.036, 0.1500, 0.0165], [0.072, 0.1420, 0.0170], [0.104, 0.1210, 0.0175], [0.116, 0.0960, 0.0180], [0.116, 0.0720, 0.0140]], th: 0, n: 0 },
+    long: { at: [[0, 0.1625, 0.0200], [0.036, 0.1625, 0.0215], [0.072, 0.1480, 0.0225], [0.102, 0.1250, 0.0195], [0.117, 0.0940, 0.0160], [0.120, 0.0660, 0.0120], [0.118, 0.0460, 0.0060]], th: 0.0185, n: 50 },
+    wild: { at: [[0, 0.1590, 0.0230], [0.036, 0.1580, 0.0250], [0.074, 0.1440, 0.0250], [0.104, 0.1180, 0.0240], [0.118, 0.0880, 0.0230], [0.119, 0.0600, 0.0170]], th: 0.0200, n: 50 },
   };
-  /* the skin it grows on: columns fan round the jaw from a point inside the head,
-     each from the throat (s 0) up to its border (s 1). at(phi, s) [place, normal] in metres */
-  function beardSkin(F, S, seed) {
-    const C = [0, 0.22, 0.02], NK = 48, hit = { p: [0, 0, 0], n: [0, 0, 0] }, rN = F.neck[1] * 0.925, W = S.phi || 1.46, d = [0, 0, 0];
-    const half = BEARD_PHI.filter((p) => p < W - 0.03).concat([W]), PH = half.slice(1).reverse().map((p) => -p).concat(half);
-    const cols = PH.map((phi) => {
-      const top = hairKeys(S.top, Math.abs(phi)) + 0.005 * vnoise(phi * 7, seed), P = [], N = [], L = [0];
-      for (let k = 0; k < NK; k++) {
-        const th = -1.52 + 2.3 * k / (NK - 1), ct = Math.cos(th); d[0] = Math.sin(phi) * ct; d[1] = Math.sin(th); d[2] = Math.cos(phi) * ct; skullHit(F, C, d, hit);
-        const p = hit.p, up = p[1] > top; let q = [p[0] * HM[0], p[1] * HM[1], p[2] * HM[2]]; if (!P.length && (up || Math.hypot(p[0], (p[2] + 0.024) / 0.94) - rN < 0.004)) continue;
-        if (up) { const a = P[P.length - 1]; q = v3mix(a, q, (top * HM[1] - a[1]) / (q[1] - a[1])); }
-        P.push(q); N.push(hairUnit(hit.n[0] / HM[0], hit.n[1] / HM[1], hit.n[2] / HM[2])); if (P.length > 1) L.push(L[L.length - 1] + v3len(q, P[P.length - 2]));
-        if (up) break;
-      }
-      return { P, N, L, tot: L[L.length - 1] || 1e-6 };
-    });
-    const on = (c, s) => { const w = cl01(s) * c.tot, m = c.P.length - 1; let k = 1; while (k < m && c.L[k] < w) k++; k = Math.min(k, m); const j = Math.max(0, k - 1), f = k === j ? 0 : cl01((w - c.L[j]) / (c.L[k] - c.L[j] || 1e-6)); return [v3mix(c.P[j], c.P[k], f), v3mix(c.N[j], c.N[k], f)]; };
-    return { PH, W, cols, on, at: (phi, s) => { let i = 0; while (i < PH.length - 2 && PH[i + 1] < phi) i++; const f = cl01((phi - PH[i]) / (PH[i + 1] - PH[i])), a = on(cols[i], s), b = on(cols[i + 1], s); return [v3mix(a[0], b[0], f), v3unit(v3mix(a[1], b[1], f)), lerpN(cols[i].tot, cols[i + 1].tot, f)]; } };
+  MOUSTACHES.bare = { at: MOUSTACHES.round.at, th: 0, n: 0 };
+  /* the skin a beard lies on: the outline of the form's mean head cut by a plane at each angle round, from the throat (s 0)
+     up to the border (s 1), read off the measured mesh. at(phi, s) [place, normal] in metres, and how long the way is */
+  const JAW_A0 = -1.34, JAW_A1 = 0.62, JAW_N = 44, JAW_CUTS = Object.create(null); let _jawTri = null;
+  function jawCut(form, phi) {
+    const key = form + phi; if (JAW_CUTS[key]) return JAW_CUTS[key];
+    const T = _jawTri || (_jawTri = new Uint16Array(FC.bytes(FD.tri[0]).buffer)), P = FC.FORM[form], U = FD.unit[form], n = JAW_CUTS[form] || (JAW_CUTS[form] = FC.normals(P, T, FC.N)), s = Math.sin(phi), c = Math.cos(phi), on = [0, 1, 2].map(() => [0, 0, 0, 0, 0]), E = [], out = [];
+    const X = (v) => P[v * 3] / U[0], Z = (v) => P[v * 3 + 2] / U[2] - JAW_C[2], off = (v) => X(v) * c - Z(v) * s;
+    for (let t = 0; t < T.length; t += 3) {
+      if (P[T[t] * 3 + 1] > 160) continue; const d = [off(T[t]), off(T[t + 1]), off(T[t + 2])]; if ((d[0] < 0) === (d[1] < 0) && (d[1] < 0) === (d[2] < 0)) continue; if (FC.KIND[T[t]] === 1 || FC.KIND[T[t]] === 3) continue; let k = 0;
+      for (let e = 0; e < 3; e++) { const i = e, j = (e + 1) % 3; if ((d[i] < 0) === (d[j] < 0)) continue; const f = d[i] / (d[i] - d[j]), a = T[t + i], b = T[t + j], q = on[k++], N3 = (o) => { const la = Math.hypot(n[a * 3], n[a * 3 + 1], n[a * 3 + 2]) || 1, lb = Math.hypot(n[b * 3], n[b * 3 + 1], n[b * 3 + 2]) || 1; return lerpN(n[a * 3 + o] / la, n[b * 3 + o] / lb, f); };
+        q[0] = lerpN(X(a), X(b), f) * s + lerpN(Z(a), Z(b), f) * c; q[1] = lerpN(P[a * 3 + 1], P[b * 3 + 1], f) / U[1] - JAW_C[1]; q[2] = N3(0); q[3] = N3(1); q[4] = N3(2); }
+      if (k === 2 && on[0][0] > 0.01 && on[1][0] > 0.01) E.push([on[0].slice(), on[1].slice()]);
+    }
+    for (let k = 0; k < JAW_N; k++) {
+      const th = lerpN(JAW_A0, JAW_A1, k / (JAW_N - 1)), ct = Math.cos(th), st = Math.sin(th); let far = 0, hit = null;
+      for (const [a, b] of E) { const da = a[0] * st - a[1] * ct, db = b[0] * st - b[1] * ct; if ((da < 0) === (db < 0)) continue; const f = da / (da - db), r = lerpN(a[0], b[0], f) * ct + lerpN(a[1], b[1], f) * st; if (r > far) { far = r; hit = [f, a, b]; } }
+      if (!hit) { out.push(out[k - 1] || null); continue; } const [f, a, b] = hit, r = far * ct;
+      out.push({ th, u: JAW_C[1] + far * st, p: [r * s * HM[0], (JAW_C[1] + far * st) * HM[1], (JAW_C[2] + r * c) * HM[2]], n: v3unit([lerpN(a[2], b[2], f), lerpN(a[3], b[3], f), lerpN(a[4], b[4], f)]) });
+    }
+    return (JAW_CUTS[key] = out);
   }
-  // how much of it grows at (phi, s): it comes up over a centimetre and more at every border
-  const beardEdge = (K, S, phi, s, tot) => Math.min(sm01((1 - s) * tot / 0.013), sm01(s * tot / 0.016), S.phi ? sm01((K.W - Math.abs(phi)) / 0.12) : 0.25 + 0.75 * sm01((K.W - Math.abs(phi)) / 0.14));
-  function beardGrowth(Y, K, S, far) {
+  function beardSkin(F, S, seed) {
+    const W = S.phi || 1.72, half = BEARD_PHI.filter((p) => p < W - 0.03).concat([W]), PH = half.slice(1).reverse().map((p) => -p).concat(half);
+    const col = (phi) => {
+      const ap = Math.abs(phi), top = hairKeys(S.top, ap) + (ap > 0.4 && !S.phi ? 0.005 * vnoise(phi * 7, seed) : 0), low = hairKeys(S.low, ap), Q = jawCut(F.id, ap || 1e-4), P = [], N = [], L = [0], sg = phi < 0 ? -1 : 1;
+      const add = (a, b, f) => { const p = b ? v3mix(a.p, b.p, f) : a.p.slice(), n = b ? v3unit(v3mix(a.n, b.n, f)) : a.n.slice(); if (!ap) { p[0] = 0; n[0] = 0; } p[0] *= sg; n[0] *= sg; P.push(p); N.push(n); if (P.length > 1) L.push(L[L.length - 1] + v3len(p, P[P.length - 2])); };
+      for (let k = 0; k < JAW_N; k++) { const a = Q[k], was = Q[k - 1]; if (!a || a.th < low) continue; if (!P.length && was) add(was, a, cl01((low - was.th) / (a.th - was.th || 1))); if (a.u > top) { if (was && P.length) add(was, a, cl01((top - was.u) / (a.u - was.u || 1))); break; } add(a); }
+      if (P.length < 2) { P.push(P[0] ? P[0].slice() : [0, 0, 0]); N.push(N[0] ? N[0].slice() : [0, 0, 1]); L.push(1e-6); }
+      return { P, N, L, tot: L[L.length - 1] || 1e-6 };
+    }, cols = PH.map(col);
+    const on = (c, s) => { const w = cl01(s) * c.tot, m = c.P.length - 1; let k = 1; while (k < m && c.L[k] < w) k++; const j = k - 1, f = cl01((w - c.L[j]) / (c.L[k] - c.L[j] || 1e-6)); return [v3mix(c.P[j], c.P[k], f), v3mix(c.N[j], c.N[k], f)]; };
+    return { PH, W, cols, on, half: (i) => col((PH[i] + PH[i + 1]) / 2), at: (phi, s) => { let i = 0; while (i < PH.length - 2 && PH[i + 1] < phi) i++; const f = cl01((phi - PH[i]) / (PH[i + 1] - PH[i])), a = on(cols[i], s), b = on(cols[i + 1], s); return [v3mix(a[0], b[0], f), v3unit(v3mix(a[1], b[1], f)), lerpN(cols[i].tot, cols[i + 1].tot, f)]; } };
+  }
+  /* how much of it grows at (phi, s), p the place: hard against the lip, out into the cheek hair by hair, up into the
+     sideburn over three centimetres; thin on both sides of the tuft under the lip */
+  function beardEdge(K, S, phi, s, tot, p) {
+    const ap = Math.abs(phi), w = lerpN(lerpN(0.0035, S.soft, sm01((ap - 0.34) / 0.12)), S.phi ? S.soft : 0.034, sm01((ap - 1.12) / 0.16)), u = p[1] / HM[1];
+    const g = Math.min(sm01((1 - s) * tot / w), sm01(s * tot / (S.phi ? 0.008 : 0.018)), sm01((S.phi ? K.W - ap : jawBack(u) - ap) * 0.075 / (S.phi ? 0.007 : 0.009)));
+    return g * (1 - (S.wild ? 0.2 : 0.5) * gss(Math.abs(p[0]) / HM[0] - 0.052, 0.022) * gss(u - 0.068, 0.013));
+  }
+  function beardGrowth(Y, K, S, far, coil) {
     // (far it ends where it is half grown, and is closed as far as that)
-    const rows = far ? [0.09, 0.29, 0.49, 0.71, 0.93] : BEARD_ROWS, R = rows.length, base = Y.P.length / 3, C = far ? K.cols.map((c, i) => i).filter((i) => Math.abs(K.PH[i]) < K.W - 0.05 && !(i & 1)) : K.cols.map((c, i) => i); let u = 0, way = 1;
+    const rows = far ? [0.09, 0.29, 0.49, 0.71, 0.95] : BEARD_ROWS, R = rows.length, base = Y.P.length / 3, C = far ? K.cols.map((c, i) => i).filter((i) => Math.abs(K.PH[i]) < (S.phi ? K.W - 0.05 : 1.44) && !(i & 1)) : K.cols.map((c, i) => i); let u = 0, way = 1;
+    // (between two corners the jaw is rounder than the net: they are lifted by what that takes)
+    const G = C.map((at) => rows.map((s) => K.on(K.cols[at], s))), up = new Float32Array(C.length * R), sag = (m, a, b, i, k) => { const h = v3dot(v3add(m, v3mix(a[0], b[0], 0.5), -1), a[1]); if (h > up[i]) up[i] = h; if (h > up[k]) up[k] = h; };
+    for (let i = 0; i < C.length; i++) for (let j = 0; j + 1 < R; j++) sag(K.on(K.cols[C[i]], (rows[j] + rows[j + 1]) / 2)[0], G[i][j], G[i][j + 1], i * R + j, i * R + j + 1);
+    if (!far) for (let i = 0; i + 1 < C.length; i++) { const m = K.half(i); for (let j = 0; j < R; j++) sag(K.on(m, rows[j])[0], G[i][j], G[i + 1][j], i * R + j, i * R + R + j); }
     C.forEach((at, i) => {
-      const phi = K.PH[at], c = K.cols[at], ap = Math.abs(phi), G = rows.map((s) => K.on(c, s)), long = S.long ? lerpKnots(S.long, ap) : 0;
-      if (i) { const w = v3len(G[R >> 1][0], K.on(K.cols[C[i - 1]], rows[R >> 1])[0]) / 0.06; if (u + way * w > 1.5 || u + way * w < -0.5) way = -way; u += way * w; }
+      const phi = K.PH[at], c = K.cols[at], ap = Math.abs(phi), Q = G[i], long = S.long ? lerpKnots(S.long, ap) : 0;
+      if (i) { const w = v3len(Q[R >> 1][0], G[i - 1][R >> 1][0]) / 0.06; if (u + way * w > 1.5 || u + way * w < -0.5) way = -way; u += way * w; }
       for (let j = 0; j < R; j++) {
-        const s = rows[j], [p, n] = G[j], g = beardEdge(K, S, phi, s, c.tot);
-        // (between two corners the jaw is rounder than the net: lifted by what that takes)
-        let dip = 0; for (const k of [j - 1, j + 1]) if (k >= 0 && k < R) { const m = K.on(c, (s + rows[k]) / 2)[0], h = v3dot(v3add(m, v3mix(p, G[k][0], 0.5), -1), n); if (h > dip) dip = h; }
-        Y.put(v3add(p, n, 0.0005 + 1.2 * dip + Math.min(0.011, 0.26 * long) * g * (1 - 0.8 * sm01((s - 0.62) / 0.3))), n, u, s * c.tot / 0.25, S.long ? 0.22 * g : 0, far && S.long ? 0 : 1 - (1 - S.thin) * Math.pow(g, 0.8), v3add(G[Math.max(0, j - 1)][0], G[Math.min(R - 1, j + 1)][0], -1), CROPPED);
+        const s = rows[j], [p, n] = Q[j], g = beardEdge(K, S, phi, s, c.tot, p);
+        const lie = Math.min(coil ? 0.008 : 0.011, 0.26 * long) * g * (1 - 0.8 * sm01((s - 0.62) / 0.3)) + (coil && !far ? 0.0012 * g * (0.5 + 0.5 * vnoise(phi * 9 + s * 5, 7 + j)) : 0);
+        Y.put(v3add(p, n, 0.0006 + 1.1 * up[i * R + j] + lie), n, coil ? 0.5 + phi * 0.36 : u, coil ? s * c.tot / 0.20 : s * c.tot / 0.25, S.long ? 0.22 * g : 0, far && S.long ? 0 : 1 - (1 - S.thin) * Math.pow(g, 0.8), v3add(Q[Math.max(0, j - 1)][0], Q[Math.min(R - 1, j + 1)][0], -1), coil ? COIL : CROPPED);
       }
     });
     hairMesh(Y, base, C.length, R, far ? null : [1, 2]);
   }
-  function beardLocks(Y, K, S, dice) {
+  function beardLocks(Y, K, S, dice, coil) {
     for (let i = 0; i < S.n; i++) {                                  // (two irrational steps: spread evenly, in no rows)
-      const phi = (((i * 0.7548777 + 0.31) % 1) * 2 - 1) * K.W * 0.97, s = 0.05 + 0.94 * ((i * 0.5698403 + 0.17) % 1), ap = Math.abs(phi), [p0, n, tot] = K.at(phi, s), g = beardEdge(K, S, phi, s, tot); if (g < 0.12) continue;
-      const lip = 1 - sm01((ap - 0.20) / 0.16), long = Math.min(lerpKnots(S.long, ap) * dice(0.72, 1.2) * lerpN(1, 0.40, sm01((s - 0.55) / 0.4)) * lerpN(0.40, 1, sm01(s / 0.36)) * (0.55 + 0.45 * g), lip && s > 0.7 ? lerpN(1, 0.007, lip) : 1);
-      const down = v3unit(v3add(K.at(phi, s - 0.10)[0], K.at(phi, s + 0.02)[0], -1)), out = S.out * lerpN(1, 0.6, lip), d0 = v3unit(v3add(v3add([0, 0, 0], n, out), down, 1 - out)), fall = v3unit([-0.12 * Math.sin(phi) + dice(-0.12, 0.12), -1, 0.10 + 1.6 * Math.max(0, long - 0.03) + dice(-0.06, 0.06)]), d1 = v3unit(v3mix(down, fall, s < 0.45 ? 1 : 0.55));
-      const k = S.wild ? 6 : 4, o = { w: S.wild ? dice(0.007, 0.012) : dice(0.007, 0.012), thin: 0.08 + 0.45 * (1 - g), root: 0.16, deep: 0.28, deepTip: S.wild ? dice(0.05, 0.35) : dice(0, 0.2), tip: 0.4, thinTip: 0.92, u: dice(0, 1), v0: dice(0, 0.4), roll: dice(-0.5, 0.5), edge: i & 1 ? [0.75, 0.35] : [0.35, 0.75] }, pts = [], wv = S.wild ? 0.004 : 0.0008, ph = dice(0, 6.28);
+      const phi = (((i * 0.7548777 + 0.31) % 1) * 2 - 1) * K.W * 0.98, s = 0.04 + 0.95 * ((i * 0.5698403 + 0.17) % 1), ap = Math.abs(phi), [p0, n, tot] = K.at(phi, s), g = beardEdge(K, S, phi, s, tot, p0); if (g < 0.10) continue;
+      const lip = 1 - sm01((ap - 0.26) / 0.14), long = Math.min(lerpKnots(S.long, ap) * dice(0.7, 1.2) * lerpN(1, 0.45, sm01((s - 0.55) / 0.4)) * lerpN(S.wild ? 0.40 : 0.24, 1, sm01(s / 0.40)) * (0.5 + 0.5 * g) * (coil ? 0.55 : 1), lip && s > 0.7 ? lerpN(1, 0.007, lip) : 1);
+      const down = v3unit(v3add(K.at(phi, s - 0.10)[0], K.at(phi, s + 0.02)[0], -1)), out = S.out * lerpN(1, 0.6, lip) * (coil ? 1.5 : 1), d0 = v3unit(v3add(v3add([0, 0, 0], n, out), down, 1 - out)), fall = v3unit([-0.12 * Math.sin(phi) + dice(-0.14, 0.14), -1, 0.10 + 1.6 * Math.max(0, long - 0.03) + dice(-0.08, 0.08)]), d1 = v3unit(v3mix(down, fall, s < 0.45 ? 1 : 0.55));
+      const k = S.wild ? 6 : 4, o = { w: S.wild ? dice(0.007, 0.012) : coil ? dice(0.009, 0.014) : dice(0.005, 0.010), kind: coil ? COIL : STRAND, fine: coil ? 1.5 : 1.8, thin: 0.08 + 0.45 * (1 - g), root: 0.16, deep: 0.28, deepTip: S.wild ? dice(0.05, 0.35) : dice(0.05, 0.25), tip: 0.4, thinTip: coil ? 0.7 : 0.85, u: dice(0, 1), v0: dice(0, 0.4), roll: coil ? dice(-1.2, 1.2) : dice(-0.5, 0.5), edge: coil ? [0.55, 0.55] : i & 1 ? [0.75, 0.35] : [0.35, 0.75] }, pts = [], wv = S.wild ? 0.004 : 0.0010, ph = dice(0, 6.28);
       let p = v3add(p0, n, 0.0004); for (let q = 0; q <= k; q++) { const t = v3unit(v3mix(d0, d1, sm01(q / k * 1.3))); if (q) p = v3add(p, t, long / k); const side = v3unit(v3x(n, t)); pts.push(lockAt(o, v3add(p, side, wv * Math.sin(ph + q * 1.4) * (q / k)), n, q / k)); }
       hairLock(Y, pts, o);
     }
   }
-  function beardLip(Y, F, M, thin, dice, far) {
+  function beardLip(Y, F, M, thin, dice, far, coil) {
     const fk = F.id, K = M.at, L = [0]; let len = 0; for (let i = 1; i < K.length; i++) L.push(len += Math.hypot(K[i][0] - K[i - 1][0], K[i][1] - K[i - 1][1]));
     const at = (a) => { const q = a * len, o = [0, 0, 0]; let i = 1; while (i < K.length - 1 && L[i] < q) i++; const f = (q - L[i - 1]) / (L[i] - L[i - 1]), p0 = K[Math.max(0, i - 2)], p1 = K[i - 1], p2 = K[i], p3 = K[Math.min(K.length - 1, i + 1)];
       for (let k = 0; k < 3; k++) { const m1 = i > 1 ? (p2[k] - p0[k]) / 2 : k ? 0 : p2[k] - p1[k], m2 = i < K.length - 1 ? (p3[k] - p1[k]) / 2 : p2[k] - p1[k], f2 = f * f, f3 = f2 * f; o[k] = (2 * f3 - 3 * f2 + 1) * p1[k] + (f3 - 2 * f2 + f) * m1 + (3 * f2 - 2 * f3) * p2[k] + (f3 - f2) * m2; } return o; };
@@ -2051,25 +2077,26 @@
     // along the strip (a, 0 the middle .. 1 its end) and across it (v, 1 under the nose .. -1 at the lip), h thick over the skin
     const spot = (sg, a, v, h) => { const c = at(a), c0 = at(Math.max(0, a - 0.02)), c1 = at(Math.min(1, a + 0.02)), tx = c1[0] - c0[0], ty = c1[1] - c0[1], tl = Math.hypot(tx, ty) || 1, x = Math.max(0, c[0] - ty / tl * c[2] * v), y = c[1] + tx / tl * c[2] * v, [z, n] = skin(sg * x, y); return [[(sg * x + n[0] * h) * HM[0], (y + n[1] * h * 0.4) * HM[1], (z + n[2] * h) * HM[2]], hairUnit(n[0] / HM[0], n[1] / HM[1], n[2] / HM[2])]; };
     const NT = far ? 5 : 8, NV = far ? 2 : 4, R = NV + 1, base = Y.P.length / 3, G = []; for (let i = -NT; i <= NT; i++) for (let j = 0; j < R; j++) { const v = 1 - 2 * j / NV, a = Math.abs(i) / NT; G.push(spot(i < 0 ? -1 : 1, Math.min(1, a + 0.06 * (1 - v) * sm01(a / 0.25) * (1 - a)) * (far ? 0.92 : 1), v * (far ? 0.8 : 1), 0.0022 + M.th * 0.42 * Math.sin(Math.PI * cl01(0.12 + 0.76 * j / NV)) * (1 - 0.72 * sm01((a - 0.42) / 0.40)))); }
-    for (let i = 0; i <= 2 * NT; i++) for (let j = 0; j < R; j++) { const k = i * R + j, a = Math.abs(i - NT) / NT, e = far ? (M.n ? 0 : 0.4) : Math.max([0.90, 0.12, 0, 0.25, 0.92][j], sm01((a - 0.72) / 0.28), 0.35 * (1 - sm01(a / 0.10))), t = v3add(G[i * R + Math.min(NV, j + 1)][0], G[i * R + Math.max(0, j - 1)][0], -1), o = G[(i < NT ? Math.max(0, i - 1) : Math.min(2 * NT, i + 1)) * R + j][0]; Y.put(G[k][0], G[k][1], i * 0.10 - 0.3, j * 0.035, M.n ? 0.2 : 0, 1 - (1 - thin) * (1 - e), v3add(t, v3add(o, G[k][0], -1), 0.5), CROPPED); }
+    for (let i = 0; i <= 2 * NT; i++) for (let j = 0; j < R; j++) { const k = i * R + j, a = Math.abs(i - NT) / NT, e = far ? (M.n ? 0 : 0.4) : Math.max([0.94, 0.22, 0, 0.12, 0.80][j], sm01((a - 0.72) / 0.28), 0.30 * (1 - sm01(a / 0.10))), t = v3add(G[i * R + Math.min(NV, j + 1)][0], G[i * R + Math.max(0, j - 1)][0], -1), o = G[(i < NT ? Math.max(0, i - 1) : Math.min(2 * NT, i + 1)) * R + j][0]; Y.put(G[k][0], G[k][1], coil ? 0.5 + (i - NT) * 0.028 : i * 0.10 - 0.3, coil ? j * 0.040 : j * 0.035, M.n ? 0.3 : 0, 1 - (1 - thin) * (1 - e), v3add(t, v3add(o, G[k][0], -1), 0.5), coil ? COIL : CROPPED); }
     hairMesh(Y, base, 2 * NT + 1, R, far ? null : [2, 2]); if (far) return;
     for (let i = 0; i < 2 * M.n; i++) {
-      const sg = i & 1 ? 1 : -1, a0 = 0.02 + 0.90 * Math.pow(((i >> 1) + dice(0, 1)) / M.n, 0.9), v0 = dice(-0.1, 0.95), run = lerpN(0.16, 0.10, a0) * dice(0.8, 1.4) * (len < 0.13 ? 1.4 : 1), v1 = Math.max(-1.12, v0 - dice(0.9, 1.7)), pts = [], o = { w: dice(0.0035, 0.0065), thin: 0.12, root: 0.2, deep: 0.28, deepTip: dice(0, 0.2), tip: 0.35, thinTip: 0.9, u: dice(0, 1), v0: dice(0, 0.4), roll: dice(-0.5, 0.5), edge: [0.6, 0.6] };
+      const sg = i & 1 ? 1 : -1, a0 = 0.02 + 0.90 * Math.pow(((i >> 1) + dice(0, 1)) / M.n, 0.9), v0 = dice(-0.1, 0.95), run = lerpN(0.16, 0.10, a0) * dice(0.8, 1.4) * (len < 0.13 ? 1.4 : 1), v1 = Math.max(-1.02, v0 - dice(0.9, 1.7)), pts = [], o = { w: dice(0.0035, 0.0065), kind: coil ? COIL : STRAND, fine: coil ? 1.5 : 1.8, thin: 0.12, root: 0.2, deep: 0.28, deepTip: dice(0.05, 0.25), tip: 0.35, thinTip: 0.85, u: dice(0, 1), v0: dice(0, 0.4), roll: dice(-0.5, 0.5), edge: [0.6, 0.6] };
       const th = M.th * (0.55 + 0.45 * sm01(a0 / 0.12)) * (1 - 0.68 * sm01((a0 - 0.42) / 0.4)) * dice(0.7, 1.15);
       for (let q = 0; q <= 4; q++) { const s = q / 4, [p, n] = spot(sg, Math.min(1, a0 + run * s), lerpN(v0, v1, Math.pow(s, 1.2)), 0.001 + th * sm01(s * 2.2) * (1 - 0.35 * s)); pts.push(lockAt(o, p, n, s)); }
       hairLock(Y, pts, o);
     }
   }
-  function beardStyle(style) { return BEARDS[style] || style === "longstache" ? style : "moustache"; }
+  // (a "+" after it: the hair is coily)
+  function beardStyle(style) { const st = String(style).replace("+", ""); return (BEARDS[st] || st === "longstache" ? st : "moustache") + (st === style ? "" : "+"); }
   /* (tier as a head's: 0 near, with its middle one along; 2 for a crowd's middle head, the corners that one draws and no
      others; 1 far, the growth and the lip alone: a closed shape that needs none of the hair's shader) */
   function beardGeometry(style, form, tier) {
-    const fk = HEAD_FORMS[form] ? form : "m", st = beardStyle(style);
+    const fk = HEAD_FORMS[form] ? form : "m", st = beardStyle(style), name = st.replace("+", ""), coil = name !== st;
     if (tier === 2) return shared("beard|" + st + "|" + fk + "|mid", function () { const g = beardGeometry(st, fk, 0); return g._midIx ? hairOnly(g, g._midIx) : g; });
     return shared("beard|" + st + "|" + fk + (tier ? "|far" : ""), function () {
-      const F = HEAD_FORMS[fk], S = BEARDS[st], seed = st.length * 7 + fk.charCodeAt(0); hairUnits(F); const Y = hairYarn(), dice = hairDice(seed), far = !!tier;
-      if (S) { const K = beardSkin(F, S, seed); beardGrowth(Y, K, S, far); if (S.n && !far) beardLocks(Y, K, S, dice); }
-      beardLip(Y, F, MOUSTACHES[S ? S.lip : st === "longstache" ? "long" : "plain"], S ? S.thin : 0.06, dice, far);
+      const F = HEAD_FORMS[fk], S = BEARDS[name], seed = name.length * 7 + fk.charCodeAt(0); hairUnits(F); const Y = hairYarn(), dice = hairDice(seed), far = !!tier;
+      if (S) { const K = beardSkin(F, S, seed); beardGrowth(Y, K, S, far, coil); if (S.n && !far) beardLocks(Y, K, S, dice, coil); }
+      beardLip(Y, F, MOUSTACHES[S ? S.lip : name === "longstache" ? "long" : "plain"], S ? S.thin : 0.06, dice, far, coil);
       return Y.geo();
     });
   }
@@ -2079,6 +2106,7 @@
     const R = rig.faceRest, m = rig.skinSlots && rig.skinSlots.beard && rig.skinSlots.beard[0]; if (!m || !R || !R.beard || !m.geometry || !m.geometry._shared) return;
     let g = R.near && !R.mid ? nearFace(R.id).beard(R.beard) : crowdBeard(R.beard, R.id, R.form, R.near ? 2 : 1); if (rig._hairMid && g._cbzMid) g = g._cbzMid;
     if (m.geometry !== g) { m.geometry = g; m.updateMorphTargets(); if (!g.morphAttributes.position) m.morphTargetInfluences = undefined; }
+    if (beardNear(R.beard)) m.visible = !!R.near && !R.mid && !rig._hairMid;
   }
   /* A beard is not quite the colour of the hair over it: warmer where hair is
      brown or fair, and it goes grey first (old: 0 .. 1) */
@@ -2087,7 +2115,9 @@
   }
   // what a beard style is made of: the mesh (none for stubble) and the shade it lays on the skin under it
   // (grey and fair hair shows hardly any)
-  const beardHas = (style) => !!style && style !== "stubble";
+  const beardHas = (style) => !!style, beardNear = (style) => /^stubble/.test(style || "");
+  // whose hair is coily: it says so itself, or his family's is and it is cut short
+  const coilyHair = (styleId, skinHex, her) => /^(afro|curly|locs|braids|cornrows)$/.test(styleId) || (her ? her === "black" || her === "caribbean" : lumOf(skinHex) < 0.40);
   const beardGrown = (style, hex) => (style && !/^(goatee|moustache|longstache)$/.test(style) && lumOf(hex) < 0.52 ? (style === "stubble" ? 1 : 2) : 0);
   const headShade = (R) => (R.shade | 0) + 8 * (R.grown | 0);
   /* ==== THE ANKLE ===========================================================
@@ -2464,9 +2494,9 @@
   /* A LOCK along pts, [{p, n, w, deep, thin}] in metres. o: round how far its
      normal turns to its edges, edge how thin the two of them are, roll (radians:
      0 lies on the head, PI / 2 stands on edge), u where on the map it is cut
-     from, kind; mid: a third corner across, raised by `bulge` of its breadth */
+     from, kind, fine how many times finer than there; mid: a third corner across, raised by `bulge` of its breadth */
   function hairLock(Y, pts, o) {
-    const fine = hairFine(pts); pts = fine.out; const n = pts.length, base = Y.P.length / 3, wide = o.mid ? 3 : 2, kind = o.kind || STRAND, un = kind === COIL ? 0.30 : 0.06, uv = kind === COIL ? 0.30 : 0.25, edge = o.edge || [0.5, 0.5], rnd = o.round == null ? 0.4 : o.round; let v = o.v0 || 0;
+    const fine = hairFine(pts); pts = fine.out; const n = pts.length, base = Y.P.length / 3, wide = o.mid ? 3 : 2, kind = o.kind || STRAND, un = (kind === COIL ? 0.30 : 0.06) / (o.fine || 1), uv = (kind === COIL ? 0.30 : 0.25) / (o.fine || 1), edge = o.edge || [0.5, 0.5], rnd = o.round == null ? 0.4 : o.round; let v = o.v0 || 0;
     for (let i = 0; i < n; i++) {
       const q = pts[i], a = pts[Math.max(0, i - 1)].p, b = pts[Math.min(n - 1, i + 1)].p, t = v3unit(v3add(b, a, -1)); if (i) v += v3len(q.p, pts[i - 1].p) / uv;
       const m = v3unit(v3add(q.n, t, -v3dot(q.n, t) * 0.8)); let s = v3unit(v3x(m, t)); if (o.roll) { const c = Math.cos(o.roll), k = Math.sin(o.roll); s = [s[0] * c + m[0] * k, s[1] * c + m[1] * k, s[2] * c + m[2] * k]; }
@@ -5766,9 +5796,10 @@
        laid on the skull in the hair's own material (see beardGeometry), over a
        shade painted into the skin; stubble is the shade alone. */
     const beardParts = [];
-    if (beardHas(c.beard)) {
-      const bd = new THREE.Mesh(later ? crowdBeard(c.beard, faceId, form, 2) : E.beard(beardStyle(c.beard)), cmat(beardTone(hairHex, elder), { hair: true }));
-      bd.castShadow = false; bd.name = "beard";
+    const coily = coilyHair(hairStyleFor(c, P), skinHex, c.heritage), beardId = beardHas(c.beard) ? beardStyle(c.beard) + (coily ? "+" : "") : null;
+    if (beardId) {
+      const bd = new THREE.Mesh(later ? crowdBeard(beardId, faceId, form, 2) : E.beard(beardId), cmat(beardTone(hairHex, elder), { hair: true }));
+      bd.castShadow = false; bd.name = "beard"; bd.visible = !(later && beardNear(beardId));
       face.add(bd); beardParts.push(bd);
     }
     body.add(neck);
@@ -5960,7 +5991,7 @@
       // id: his face (faces.js); K: its shape; eye*: a ball's middle in faceNodes.near's
       // frame, mouthY and lipZ the middle of the lips in `face`'s (y up from the chin)
       faceRest: { v2: true, id: faceId, K, eyeX: K.eye[0] / K.U[0], eyeY: K.eye[1] / K.U[1] - 0.30, eyeZ: K.eye[2] / K.U[2], mouthY: 45 / K.U[1], lipZ: (FC.M0[0 + FD.seam[0][0] * 3 + 2] + 4) / K.U[2] + FC.teethZ(K),
-                  form: form, shade: jawShade, grown: grown, beard: beardHas(c.beard) ? beardStyle(c.beard) : null, look: 0, near: true, mid: later },
+                  form: form, shade: jawShade, grown: grown, beard: beardId, coily: coily, look: 0, near: true, mid: later },
       headForm: form,
       detail: [le, re, farEyes, brow, lashes].concat(hairParts, beardParts, capParts, body.userData.stripes || [], badgeParts),
       phase: Math.random() * 6.28,  // desync gaits between actors
@@ -12010,7 +12041,7 @@
     // beard (one on a man who had none is one part more)
     const want = g && g.beard && R.form === "m" ? g.beard : null;
     const beardHex = g && g.beardHex != null ? g.beardHex : hex != null ? hex : was.hairMat && was.hairMat.color ? was.hairMat.color.getHex() : 0x4a3526;
-    R.beard = beardHas(want) ? beardStyle(want) : want ? null : was.beard;
+    R.beard = beardHas(want) ? beardStyle(want) + (R.coily ? "+" : "") : want ? null : was.beard;
     if (R.beard && !bd) { const b = new THREE.Mesh(beardGeometry(R.beard, R.form), null); b.castShadow = false; b.name = "beard"; (rig.neck.getObjectByName("face") || rig.neck).add(b); s.beard.push(b); if (rig.detail) rig.detail.push(b); }
     if (s.beard[0]) { s.beard[0].visible = !!R.beard; s.beard[0].material = beardHas(want) || !was.beardMat ? cmat(beardHex, { hair: true }) : was.beardMat; }
     if (rig._hw && CBZ.headwear) CBZ.headwear.setHidden(rig, "groom", false);      // (under the hat he has on: the new hair is not pressed yet)
