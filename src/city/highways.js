@@ -362,6 +362,13 @@
   // ============================================================
   //  CBZ.buildHighway — record now, geometry in the late pass.
   // ============================================================
+  // a freed deck: its floor, its chunks and its joins go with it
+  function forget(rec) {
+    if (rec.surf) surfDrop(rec.surf);
+    let w = 0; for (const k of _hwyDetailChunks) if (!(CBZ.streamFreed && CBZ.streamFreed(k.detail[0]))) _hwyDetailChunks[w++] = k;
+    _hwyDetailChunks.length = w;
+    if (CBZ.roadJoins && CBZ.roadJoins.forget) CBZ.roadJoins.forget(rec);
+  }
   CBZ.buildHighway = function (root, opts) {
     opts = opts || {};
     const cityRoads = opts.cityRoads || (CBZ.city && CBZ.city.roads) || null;
@@ -381,8 +388,16 @@
     // single-lane approaches keep the footprint their caller sized
     const shoulder = isDirt ? 0 : (lanesPerDir >= 2 ? SHOULDER_OUT : Math.max(1.2, width / 2 - trav));
     const half = isDirt ? width / 2 : trav + shoulder;
+    /* THE SAME ROAD AGAIN: the streamer frees a district and runs its builder anew. The new deck takes the old record's
+       place; it stood beside it, and the old one still held the road's joins: the freeway to the speedway came back
+       with a square corner and every other join of it missing. */
+    let slot = _highways.findIndex(function (r) {
+      const P = r.spec.path;
+      return P.length === path.length && Math.abs(r.half - half) < 0.01 && P.every(function (q, i) { return Math.hypot(q.x - path[i].x, q.z - path[i].z) < 0.5; });
+    });
+    if (slot < 0) slot = _highways.length; else forget(_highways[slot]);
     // tiny deterministic depth layer: separate builders meet at one elevation
-    const deckY = 0.085 + ((_highways.length % 7) * 0.0008);
+    const deckY = 0.085 + ((slot % 7) * 0.0008);
     const heightAt = typeof opts.heightAt === "function" ? opts.heightAt : null;
     function gradeAt(x, z) { return (heightAt ? heightAt(x, z) : 0) + deckY; }
 
@@ -439,7 +454,7 @@
         // deck depth order (road_look.js layer), same cycle as deckY. It
         // starts at 0.5, not 0: without an offset a deck seen from the air
         // lost to the ground's own road bed 8 cm under it.
-        layer: 0.5 + (_highways.length % 7) * 0.4,
+        layer: 0.5 + (slot % 7) * 0.4,
         bank: smooth && !heightAt && !isDirt && opts.bank !== false,
         // a free end that is a turning circle; a deck that is a BRIDGE where
         // it has water on both sides (city/roadbridges.js)
@@ -453,7 +468,7 @@
       // median barrier must clear (piers)
       cuts: [], barrierGaps: [], built: false,
     };
-    _highways.push(rec);
+    _highways[slot] = rec;
     // before the late pass: queue; after it (a runtime road) or with no world
     // pipeline (tools): build at once against whatever world exists
     if (CBZ.addLandmass && !_lateDone) _pending.push(rec);
@@ -475,14 +490,16 @@
   // ============================================================
   const SURF_CELL = 32, SF = 13;
   let _sf = new Float64Array(SF * 8192), _sfN = 0;
+  let _sfFree = [], _sfLog = null;
   const _sfGrid = new Map();
   function sfKey(ix, iz) { return (ix + 4096) * 8192 + (iz + 4096); }   // a small int out to 131 km
   function surfTri(a, b, c) {
     const ax = a[0], az = a[2], bx = b[0], bz = b[2], cx = c[0], cz = c[2];
     const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
     if (!(Math.abs(d) > 1e-9)) return;                 // no plan area: a vertical face
-    if ((_sfN + 1) * SF > _sf.length) { const g = new Float64Array(Math.ceil(_sf.length * 1.5 / SF) * SF); g.set(_sf); _sf = g; }
-    const o = _sfN * SF, F = _sf;
+    const id = _sfFree.length ? _sfFree.pop() : _sfN++;
+    if ((id + 1) * SF > _sf.length) { const g = new Float64Array(Math.ceil(_sf.length * 1.5 / SF) * SF); g.set(_sf); _sf = g; }
+    const o = id * SF, F = _sf;
     const minX = Math.min(ax, bx, cx), maxX = Math.max(ax, bx, cx), minZ = Math.min(az, bz, cz), maxZ = Math.max(az, bz, cz);
     F[o] = minX; F[o + 1] = maxX; F[o + 2] = minZ; F[o + 3] = maxZ;
     F[o + 4] = cx; F[o + 5] = cz;
@@ -494,9 +511,19 @@
       const key = sfKey(ix, iz);
       let bk = _sfGrid.get(key);
       if (!bk) { bk = []; _sfGrid.set(key, bk); }
-      bk.push(_sfN);
+      bk.push(id);
     }
-    _sfN++;
+    if (_sfLog) _sfLog.push(id);
+  }
+  // (what one road laid, by its numbers: they are used again)
+  function surfDrop(ids) {
+    const gone = new Set(ids), F = _sf, keys = new Set();
+    for (const id of ids) {
+      const o = id * SF, i1 = Math.floor(F[o + 1] / SURF_CELL), k1 = Math.floor(F[o + 3] / SURF_CELL);
+      for (let ix = Math.floor(F[o] / SURF_CELL); ix <= i1; ix++) for (let iz = Math.floor(F[o + 2] / SURF_CELL); iz <= k1; iz++) keys.add(sfKey(ix, iz));
+      _sfFree.push(id);
+    }
+    for (const key of keys) { const bk = _sfGrid.get(key); if (bk) _sfGrid.set(key, bk.filter(function (id) { return !gone.has(id); })); }
   }
   function surfQuad(a, b, c, d) { surfTri(a, b, c); surfTri(a, c, d); }
   function surfHeight(x, z) {
@@ -517,7 +544,7 @@
     }
     return best;
   }
-  function surfReset() { _sfN = 0; _sfGrid.clear(); }
+  function surfReset() { _sfN = 0; _sfFree = []; _sfGrid.clear(); }
 
   // ============================================================
   //  THE LATE PASS
@@ -734,6 +761,10 @@
 
   function buildNow(rec, city) {
     if (rec.built) return;
+    const was = _sfLog; _sfLog = rec.surf = [];
+    try { buildDeck(rec, city); } finally { _sfLog = was; }
+  }
+  function buildDeck(rec, city) {
     rec.built = true;
     const S = rec.spec, M = mats();
     const st = stationize(trimToKit(S.path), STEP);
