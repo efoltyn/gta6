@@ -1274,7 +1274,7 @@
   // the asphalt shader's dry roughness floor 0.72: a broad sheen, not a
   // mirror. 0.35 was 5-19 % and, through the aggregate normals, read as
   // mottled blue gravel. WET 2.23 is the rain look, unchanged.
-  const DRY_ENV = 0.18, WET_ENV = 2.23, DRY_RELIEF = 0.42;
+  const DRY_ENV = 0.18, WET_ENV = 2.23, DRY_RELIEF = 0.3;
 
   const roadMats = [];         // WeakRef<Material> — every material this factory produced
   const ASPH_WET = { value: 0 }; // shared wet factor for desktop Tier 3-4 puddle pooling
@@ -1673,12 +1673,16 @@
           // smoothly down to 0.05 so rain puddles pool realistically on Tiers 3-4.
           "#include <roughnessmap_fragment>\nroughnessFactor = clamp(max(roughnessFactor * asRough, roughnessFactor - mix(0.20, 0.27, uAsphWet)), 0.04, 1.0);");
       }
+      // AND IT DOES NOT MIRROR A LOW SUN EITHER. Seen flat, every surface of the light model becomes a full mirror (F90 = 1): the
+      // sunlit half of a street was white. The stones of a dry road stand in one another's shade at that angle; three tenths of
+      // it is the glare a real one has. (`roughness`: the material's own, 0.92 dry and 0.32 in the rain, on every device.)
+      fs = fs.replace("#include <lights_physical_fragment>", "#include <lights_physical_fragment>\nmaterial.specularF90 *= mix(1.0, 0.3, smoothstep(0.4, 0.85, roughness));");
       sh.fragmentShader = fs;
     };
     const prevKey = material.customProgramCacheKey;
     material.customProgramCacheKey = function () {
       const base = prevKey ? prevKey.call(this) : "";
-      return base + "|asph:" + material._asphaltQ + ":" + [o.scale, o.crack, o.patch, o.tone, o.ox, o.oz,
+      return base + "|asph2:" + material._asphaltQ + ":" + [o.scale, o.crack, o.patch, o.tone, o.ox, o.oz,
         lanes ? 1 : 0, o.laneW, o.nLanes, o.median, o.gutter].join(",");
     };
     material.needsUpdate = true;
