@@ -403,7 +403,7 @@
 
   /* ---- KEPT TRUE ---------------------------------------------------------------- */
   const offices = [];                                     // { b, x, z, grp, tokens, model }
-  function slot(rec) { return { rec: rec, f: null, sig: "", owned: false, img: null, had: false, asked: false, news: false }; }
+  function slot(rec) { return { rec: rec, f: null, sig: "", owned: false, img: null, had: false, asked: false, again: 0, news: false }; }
   let clock = 0, tickT = 0, priceT = 0, upT = 0;
   function openBook() {
     const A = CBZ.city && CBZ.city.arena; if (!A) return false;
@@ -426,7 +426,10 @@
       S.f = f; S.owned = owned;
       if (sig !== S.sig || S.news) { S.sig = sig; S.news = false; paint(S); if (S.img) { S.had = true; if (CBZ.isMobileDevice) S.img = null; } }
     }
-    if (!S.asked && CBZ.homePhoto) { S.asked = true; Print.due++; CBZ.homePhoto.get(S.rec.lot, function (img) { Print.due--; if (img) { S.img = img; S.news = true; } }); }
+    if (!S.asked && clock > S.again && CBZ.homePhoto) {
+      S.asked = true; Print.due++;
+      CBZ.homePhoto.get(S.rec.lot, function (img) { Print.due--; if (img) { S.img = img; S.news = true; } else { S.asked = false; S.again = clock + 20; } });
+    }
   }
   function paintTop(S) {
     paintFeature(S); paintScreen(0, S);

@@ -134,8 +134,12 @@
     const R = CBZ.renderer, b = lot.building, k = key(lot);
     if (!R || !R.readRenderTargetPixels || !b || !(b.w > 0 && b.d > 0)) return null;
     const ready = link.get(k); if (ready && !ready()) return "wait";
-    const live = !!(b.group && b.group.parent && near(lot)), m = live ? null : model(lot);
-    if (!live && !m && !b.group) return null;
+    const live = !!(b.group && b.group.parent && near(lot));
+    let m = live ? null : model(lot), lent = false;
+    if (!live && !m) {
+      if (!b.group) return "wait";                                             // its builder is busy with another tile
+      if (!b.group.parent) { m = b.group; lent = true; }                        // built, and streamed out
+    }
     const V = view(lot, W / H), cam = new THREE.PerspectiveCamera(V.fov, W / H, 0.2, V.dist * 10);
     cam.position.set(V.cam[0], V.cam[1], V.cam[2]); cam.lookAt(V.look[0], V.look[1], V.look[2]); cam.updateMatrixWorld();
     // the world's own scene is cut off just before the lot, so that nothing across the street stands in the picture
@@ -149,7 +153,7 @@
     try {
       if (m && !ready && CBZ.shaderAskScene) { link.set(k, CBZ.shaderAskScene(scene, cam, target)); return "wait"; }
       link.delete(k);
-      if (!m) b.group.visible = true;
+      if (b.group && (lent || !m)) b.group.visible = true;
       R.autoClear = true; R.setRenderTarget(target); R.render(scene, cam);
       const px = new Uint8Array(W * H * 4);
       R.readRenderTargetPixels(target, 0, 0, W, H, px);
@@ -159,9 +163,9 @@
       for (let i = 3; i < img.data.length; i += 4) img.data[i] = 255;
       c.putImageData(img, 0, 0);
     } finally {
-      if (b.group && !m) b.group.visible = vis;
+      if (b.group && (lent || !m)) b.group.visible = vis;
       R.autoClear = auto; R.setRenderTarget(was); target.dispose();
-      if (m) { drop(m); scene.remove(m); scene.traverse(function (o) { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); }
+      if (m) { if (!lent) drop(m); scene.remove(m); scene.traverse(function (o) { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); }
     }
     return out;
   }
