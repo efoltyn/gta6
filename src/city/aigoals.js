@@ -230,12 +230,12 @@
   function dayIndex() { return CBZ.paceDay ? (CBZ.paceDay() | 0) : 0; }
 
   // nearest shop lot of the given kinds WITH a usable door (bounded scan)
-  function lotNear(A, x, z, kinds, maxd) {
+  function lotNear(A, x, z, kinds, maxd, fits) {
     const ls = A.shopLots; if (!ls) return null;
     let best = null, bd = maxd * maxd;
     for (let i = 0; i < ls.length; i++) {
       const l = ls[i];
-      if (kinds.indexOf(l.kind) < 0) continue;
+      if (kinds.indexOf(l.kind) < 0 || fits && !fits(l)) continue;
       const d = l.building && l.building.door; if (!d) continue;
       const dd = (d.x - x) * (d.x - x) + (d.z - z) * (d.z - z);
       if (dd < bd) { bd = dd; best = l; }
@@ -275,7 +275,7 @@
     // THOSE towers first (then the bank/cityhall halls as fallbacks) and, on
     // arrival, CLAIM A DESK and SIT for the shift — "working a job = on the street",
     // same schedule/goal/nav, a destination that ends in a chair. (C5)
-    "office worker":       { class: "service", office: true, lots: ["office", "bank", "cityhall", "realtor", "security"], hours: [9, 17], pay: 16 },
+    "office worker":       { class: "service", office: true, lots: ["office", "bank", "cityhall", "realtor"], hours: [9, 17], pay: 16 },
     "accountant":          { class: "service", office: true, lots: ["office", "bank", "cityhall"], hours: [9, 17], pay: 20 },
     "bartender":           { class: "service", lots: ["bar", "casino"], hours: [17, 2], pay: 14 },
     "line cook":           { class: "service", lots: ["food"], hours: [7, 21], pay: 11 },
@@ -341,6 +341,12 @@
   CBZ.cityJobKinds = JOB_KINDS;   // schedule.js derives timetables from the same vocabulary
   // the NEAREST plausible workplace, picked ONCE and cached. Re-validated
   // against the live arena so a recycled body / new run can't keep a stale lot.
+  // (a "security" shell is a guard firm or a sheriff's office: one hires guards, the other has deputies; nobody cooks in a bakery's shop or a fishmonger's)
+  const FITS = {
+    "security guard": (l) => !(CBZ.cityLawOffice && CBZ.cityLawOffice(l)), "private security": (l) => !(CBZ.cityLawOffice && CBZ.cityLawOffice(l)),
+    "sheriff's deputy": (l) => l.kind !== "security" || !!(CBZ.cityLawOffice && CBZ.cityLawOffice(l)),
+    "line cook": (l) => !(CBZ.shopTrade && (CBZ.shopTrade(l) || {}).bag),
+  };
   function jobLot(ped, A) {
     if (ped.gang || ped.vendor || ped.vagrant) return null;   // posted / on turf / no job
     if (CITY_JOBS[ped.job] && CITY_JOBS[ped.job].anchor) return null;  // anchor job → no shopLot
@@ -348,7 +354,7 @@
     if (!kinds || !kinds.length) return null;
     if (ped._jobLot && A.shopLots && A.shopLots.indexOf(ped._jobLot) >= 0 &&
         ped._jobLot.building && ped._jobLot.building.door) return ped._jobLot;
-    ped._jobLot = lotNear(A, ped.pos.x, ped.pos.z, kinds, WALK);
+    ped._jobLot = lotNear(A, ped.pos.x, ped.pos.z, kinds, WALK, FITS[ped.job]);
     return ped._jobLot;
   }
   // is this ped a DESK worker (a job flagged office:true in the table)? A desk

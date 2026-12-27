@@ -3605,8 +3605,12 @@
       guns:     ["RANGE OPEN", "rights. ammo. respect.", 0x1c2414, 0xff5a2c, { tag: "GUNS" }],
       pawn:     ["WE BUY GOLD", "we buy hot junk", 0x2a1c0d, 0xc89a5a, { tag: "CASH" }],
     };
-    function shopBoard(x, z, yaw, kind, y) {
-      const ad = SHOP_BOARD_AD[kind];
+    // (the trade chalks up its own two lines, in its kind's colours: city/trades.js)
+    const boardOf = function (lot, kind) {
+      const ad = SHOP_BOARD_AD[kind], T = CBZ.shopTrade ? CBZ.shopTrade(lot) : null;
+      return ad && T ? T.board ? [T.board[0], T.board[1], ad[2], ad[3]] : null : ad;
+    };
+    function shopBoard(x, z, yaw, ad, y) {
       if (!ad) return false;
       aFrameSign(x, z, yaw, ad, y);
       return true;
@@ -4308,7 +4312,7 @@
           return (reg === 1 || reg === 2) && !insideBuilding(p.x, p.z) && !nearDoor(p.x, p.z, 1.6) && clearAt(p.x, p.z, r);
         };
         const k = D.kind;
-        if ((k === "food" || k === "bar") && room >= 2.2) {
+        if ((k === "food" && !(CBZ.shopTrade && (CBZ.shopTrade(D.lot) || {}).bag) || k === "bar") && room >= 2.2) {
           const p = at(1.05, 2.9);
           if (padOK(p, 1.0) && patioSet(p.x, p.z, yawTo(D.ex, D.ez), st.heightAt(p.x, p.z))) { claim(p.x, p.z, 1.1); KERB_STATS.patio++; }
         } else if (k === "hardware" && room >= 1.6) {
@@ -4319,10 +4323,11 @@
           if (spotOK(kx, kz, 1.2, 1.6)) { bikeRack(kx, kz, yawTo(tx, tz), st.heightAt(kx, kz)); claim(kx, kz, 1.3); KERB_STATS.bikerack++; }
         }
         // an A-frame board on the OTHER side of the door, standing cleanly on the sidewalk
-        if (SHOP_BOARD_AD[k] && room >= 0.85 && hsh(D.x, D.z, 0x73) < 0.82) {
+        const chalk = boardOf(D.lot, k);
+        if (chalk && room >= 0.85 && hsh(D.x, D.z, 0x73) < 0.82) {
           for (const alongM of [-1.85, 1.85, -2.4, 2.4]) {
             const p = at(Math.min(0.6, Math.max(0.28, room * 0.4)), alongM);
-            if (padOK(p, 0.36)) { shopBoard(p.x, p.z, yawTo(D.ex, D.ez), k, st.heightAt(p.x, p.z)); claim(p.x, p.z, 0.42); KERB_STATS.aframe++; break; }
+            if (padOK(p, 0.36)) { shopBoard(p.x, p.z, yawTo(D.ex, D.ez), chalk, st.heightAt(p.x, p.z)); claim(p.x, p.z, 0.42); KERB_STATS.aframe++; break; }
           }
         }
       }

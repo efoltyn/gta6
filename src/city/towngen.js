@@ -58,7 +58,7 @@
   // and the security trade's front office: a firm that sells its kit, a
   // sheriff's office with its cells, an authority's office (city/shopplans.js)
   const PLANNED_TRADES = { guns: 1, pawn: 1, clothing: 1, jewelry: 1, security: 1 };
-  function secVariant(name) { const n = String(name || ""); return /sheriff|marshal|police|constable/i.test(n) ? "sheriff" : /security/i.test(n) ? "firm" : "office"; }
+  function secVariant(name) { const n = String(name || ""); return (CBZ.LAW_SIGN || /sheriff|marshal|police|constable/i).test(n) ? "sheriff" : /security/i.test(n) ? "firm" : "office"; }
   const CBZ = window.CBZ;
   if (!CBZ || !window.THREE) return;
   const THREE = window.THREE;
@@ -1446,6 +1446,8 @@
           const ins = (lt.door.nx ? w : d) / 2 - 1.6;
           bb.vendorSpot = { x: lt.cx - lt.door.nx * ins, z: lt.cz - lt.door.nz * ins, face: Math.atan2(lt.door.nx, lt.door.nz) };
           bb.shop = { kind: sk, name: pick.name || "Shop", sign: color };
+          // (nobody buys a sheriff's office or the port authority: city/zillow.js)
+          const office = CBZ.shopTradeOf && CBZ.shopTradeOf(sk, pick.name); if (office && office.desk) lotRec.private = true;
           // trade-specific flags shops.js / careers feature-detect on the building
           if (sk === "gas") bb.gas = true;
           if (sk === "carlot") bb.carlot = true;

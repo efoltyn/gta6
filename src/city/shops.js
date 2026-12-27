@@ -380,6 +380,7 @@
         if (!l || !l.building || l.demolished) continue;
         const k = typeof l.town === "string" && l.town || "city:" + tillDistrict(l), q = T.get(k) || { lit: false, b: null, r: 9 }; T.set(k, q);
         if (l.town && l.kind === "gas" || has(HOURS_OF, l.building.name) && HOURS_OF[l.building.name] === null) { q.lit = true; continue; }
+        const t = CBZ.shopTrade ? CBZ.shopTrade(l) : null; if (t && t.bag && t.id !== "grocer") continue;      // (no fishmonger sells all night)
         const r = (l.kind === "food" ? 0 : l.kind === "pharmacy" || l.kind === "store" ? 1 : 9) + h01(l, SALT.owl);
         if (r < q.r) { q.r = r; q.b = l; }
       }
@@ -391,6 +392,7 @@
   function hoursOf(kind, name, lot) {
     if (name && has(HOURS_OF, name)) return HOURS_OF[name];
     if (name && LAW.test(name)) return null;
+    const t = CBZ.shopTradeOf ? CBZ.shopTradeOf(kind, name) : null; if (t && t.hours !== undefined) return t.hours;
     if (lot && allNight(lot)) return null;
     return has(HOURS, kind) ? HOURS[kind] : undefined;
   }
@@ -1746,7 +1748,8 @@
         Frames: { Squares: ["Sunglasses","Honey Squares","Onyx Squares"], "Cat eye": ["Rose Cat Eyes","Ivory Cat Eyes"], Ovals: ["Retro Frames","Silver Ovals","Ruby Ovals"] },
         Wire: { Aviators: ["Aviators","Sunset Aviators","Chrome Aviators"], Pilots: ["Designer Shades","Titanium Pilots","Rose Gold Pilots"], Fine: ["Tea Octagons","Smoke Octagons","Gold Aviators"] },
         Sport: { Goggles: ["Ski Goggles","Aurora Goggles","Glacier Goggles"], Wraps: ["Sport Wraps","Ice Wraps"], Racing: ["Carbon Wraps","Flare Wraps"] },
-      }, Accessories: { Belts: ["Leather belt", "Tooled belt, silver buckle"], Bandanas: ["Red bandana", "Navy bandana"], "": ["Earrings"] } } },
+      }, Accessories: { Belts: ["Leather belt", "Tooled belt, silver buckle"], Bandanas: ["Red bandana", "Navy bandana"],
+        Jewelry: { Rings: ["Diamond Ring", "Diamond Pinky"], Watches: ["Rolex", "Iced Watch"], Other: { Chains: ["Gold Chain", "Iced Chain"], "": ["Earrings", "Diamond Grill"] } } } } },
     Arms: {
       Guns: { Pistols: { "": ["Pistol", "Kestrel"], Heavy: ["Revolver", "Desert Eagle"] }, "Big guns": { "Machine guns": ["SMG", "Uzi", "LMG"], Rifles: { "": ["Rifle", "Tempest"], Best: ["AK-47", "Ranger", "Sniper"] }, "": ["Shotgun"] },
         Explosives: { Charges: ["C4 Charge", "Proximity Mine", "Car Bomb"], Grenades: { "": ["Grenade"], Smoke: { "": ["Smoke Grenade"], "Red or green": ["Red Smoke", "Green Smoke"], "Violet or yellow": ["Violet Smoke", "Yellow Smoke"] } },
