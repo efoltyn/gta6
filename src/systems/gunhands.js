@@ -129,11 +129,12 @@
      firing hand brings the gun for the work (body space, at torso scale 1;
      the player's right is -X), work = which way the muzzle points meanwhile
      (body space; systems/holsterprops.js turns the gun onto it). First
-     person: fp = [dx, dy, dz, yaw, roll] the viewmodel comes by for the work
-     (in toward the chest, turned and canted toward the off hand; fpsmode
-     eases it in with the reload envelope, RL.fpWork). A shotgun
-     re-arms fps.reloading per shell, so its whole row set runs again for
-     each shell. */
+     person: fp = [part, x, y, z, pitch, yaw, roll]: the part being worked
+     comes up to x y z before the eye (camera space, hand metres) with the gun
+     turned to the off hand (fpsmode's applyWork eases it in and out); fpShort
+     the same for a handgun; fpCharge: how far it is pushed out again while the
+     handle is drawn. A shotgun re-arms fps.reloading per shell, so its
+     whole row set runs again for each shell. */
   const RECIPES = {
     // box magazine: rifles, SMGs, pistols (the empty drops free, a fresh one
     // comes up from the pouch, the handle or slide is run)
@@ -152,7 +153,8 @@
       eject: 0.18, grab: 0.50, seat: 0.82, charge: [0.87, 0.93], carry: "l", fresh: "mag",
       // Keep the pistol base clear of the chest during insertion and the
       // rear charging handle clear of the shoulder during the rack.
-      at: [0.00, 1.53, 0.70], atCharge: [0.05, 1.46, 0.85], work: [0.50, -0.30, 0.81], fp: [-0.14, 0, 0.10, 0.30, 0.30],
+      at: [0.00, 1.53, 0.70], atCharge: [0.05, 1.46, 0.85], work: [0.50, -0.30, 0.81],
+      fp: ["well", 0.02, -0.20, -0.43, 0.30, 0.14, -0.42], fpShort: ["well", 0.05, -0.21, -0.43, 0.50, 0.18, -0.38], fpCharge: 0.13,
     },
     // pump gun: one shell at a time up into the loading port under the
     // receiver; the pump racks when the last one is in (fpsmode pumpT)
@@ -165,7 +167,7 @@
         [0.84, 1.00, "port", "support", 0.05],
       ],
       grab: 0.34, seat: 0.82, carry: "l", fresh: "shell",
-      at: [-0.08, 1.54, 0.58], work: [0.42, -0.22, 0.88], fp: [-0.06, 0, 0.04, 0.15, 0.35],
+      at: [-0.08, 1.54, 0.58], work: [0.42, -0.22, 0.88], fp: ["port", 0.03, -0.19, -0.43, 0.24, 0.12, -0.62],
     },
     // revolver / revolving drum: swing it out, dump the empties, speedloader
     // into the chambers, swing it shut
@@ -181,7 +183,8 @@
         [0.92, 1.00, "cyl", "support", 0.04],
       ],
       eject: 0.24, grab: 0.50, seat: 0.82, open: [0.12, 0.20, 0.84, 0.90], carry: "l", fresh: "loader",
-      at: [-0.18, 1.50, 0.71], work: [0.45, -0.12, 0.88], fp: [-0.10, 0.02, 0.08, 0.25, 0.45],
+      at: [-0.18, 1.50, 0.71], work: [0.45, -0.12, 0.88],
+      fp: ["cyl", 0.02, -0.18, -0.45, 0.24, 0.12, -0.30], fpShort: ["cyl", 0.04, -0.15, -0.43, 0.42, 0.16, -0.30],
     },
     // belt-fed: cover up, empty box off, full box on, belt laid in, cover down
     belt: {
@@ -200,7 +203,7 @@
         [0.95, 1.00, "latch", "support", 0.04],
       ],
       eject: 0.36, grab: 0.58, seat: 0.82, cover: [0.10, 0.20, 0.90, 0.95], carry: "l", fresh: "box",
-      at: [-0.06, 1.40, 0.82], work: [0.40, -0.18, 0.90], fp: [-0.06, 0, 0.04, 0.12, 0.15],
+      at: [-0.06, 1.40, 0.82], work: [0.40, -0.18, 0.90], fp: ["tray", 0.04, -0.19, -0.44, 0.14, 0.10, -0.16],
     },
     // a rocket goes in the FRONT of the tube
     rocket: {
@@ -212,7 +215,7 @@
         [0.86, 1.00, "round", "support", 0.06],
       ],
       grab: 0.36, seat: 0.84, carry: "l", fresh: "spare",
-      at: [-0.22, 1.40, 0.40], work: [0.82, -0.30, 0.49], fp: [-0.30, -0.04, 0.30, 1.25, 0.10],
+      at: [-0.22, 1.40, 0.40], work: [0.82, -0.30, 0.49], fp: ["round", -0.05, -0.17, -0.46, 0.10, 1.15, 0.10],
     },
     // BOLT ACTION (the M24): the support hand keeps the rifle; the FIRING
     // hand leaves the grip, lifts the bolt and draws it back, thumbs the
@@ -231,7 +234,7 @@
         [0.94, 1.00, "bolt", "grip", 0.03],
       ],
       grab: 0.45, seat: 0.78, bolt: [0.08, 0.13, 0.13, 0.20, 0.86, 0.91, 0.91, 0.94], carry: "r", fresh: "clip",
-      at: [-0.08, 1.46, 0.84], work: [0.25, -0.25, 0.93], fp: [0, 0, 0.04, 0, -0.20],
+      at: [-0.08, 1.46, 0.84], work: [0.25, -0.25, 0.93], fp: ["port", 0.06, -0.17, -0.40, 0.10, 0.06, -0.16],
     },
   };
   // between shots (CBZ.fpsBoltCycle, 0..1): up, back, forward, down
@@ -245,6 +248,39 @@
       bolt: [0.18, 0.30, 0.30, 0.48, 0.48, 0.64, 0.64, 0.74],
     },
   };
+  /* HOW A HAND LIES AT EACH OF THEM, in the gun's own frame (bore -Z, up +Y,
+     the shooter's right +X): the way its fingers point, the way its back faces,
+     the finger pose. The left hand takes a rifle's magazine from its near side
+     with the fingers round the front of it, a pistol's under the baseplate; it
+     draws a slide or a handle between thumb and forefinger from behind. */
+  const LIE = {
+    l: {
+      well: [[0.15, 0.22, -0.96], [-0.97, -0.12, -0.18], "hold22"], wellShort: [[0.62, 0.42, -0.66], [-0.05, -0.86, -0.50], "relaxed"],
+      charge: [[0.56, 0.28, -0.78], [-0.62, 0.72, -0.30], "card"], chargeShort: [[0.56, 0.12, -0.82], [-0.52, 0.80, -0.26], "card"],
+      port: [[0.50, 0.42, -0.76], [-0.40, -0.76, -0.50], "card"],
+      cyl: [[0.80, 0.48, -0.36], [0.30, -0.84, -0.45], "relaxed"], cylFace: [[0.34, -0.12, -0.93], [-0.50, 0.82, -0.28], "card"],
+      latch: [[0.58, 0.32, -0.75], [-0.52, 0.80, -0.30], "card"], tray: [[0.84, -0.40, -0.36], [0.38, 0.92, -0.10], "card"],
+      box: [[0.24, 0.10, -0.97], [-0.96, 0.18, -0.22], "relaxed"], round: [[0.80, 0.34, -0.50], [0.24, -0.94, -0.24], "relaxed"],
+    },
+    r: {
+      bolt: [[-0.62, 0.02, -0.78], [0.42, 0.84, -0.32], "card"],
+      port: [[-0.42, -0.62, -0.66], [0.44, 0.50, -0.75], "card"],
+    },
+  };
+  LIE.l.below = LIE.l.well; LIE.l.belowShort = LIE.l.wellShort; LIE.l.portBelow = LIE.l.port; LIE.l.cylBack = LIE.l.cylFace; LIE.l.boxBelow = LIE.l.box; LIE.l.roundOut = LIE.l.round;
+  LIE.r.portAbove = LIE.r.port;
+  const _lx = new THREE.Vector3(), _ly = new THREE.Vector3(), _lz = new THREE.Vector3(), _lm = new THREE.Matrix4();
+  // lie("l" | "r", key, handgun) -> { q: the hand's frame in the gun's, pose }, or null where the hold itself says
+  function lie(side, key, handgun) {
+    const T = LIE[side], L = (handgun && T[key + "Short"]) || T[key];
+    if (!L) return null;
+    if (!L.q) {
+      _lz.fromArray(L[0]).normalize().negate(); _ly.fromArray(L[1]);
+      _ly.addScaledVector(_lz, -_ly.dot(_lz)).normalize(); _lx.crossVectors(_ly, _lz);
+      L.q = new THREE.Quaternion().setFromRotationMatrix(_lm.makeBasis(_lx, _ly, _lz)); L.pose = L[2];
+    }
+    return L;
+  }
   // a mag-fed gun whose magazine is not tagged still reloads (the old
   // points), and an unknown style is a magazine
   function styleOf(model) {
@@ -721,14 +757,14 @@
     styleOf: styleOf,
     recipe: function (model) { return model ? RECIPES[styleOf(model)] : null; },
     cycle: function (model) { return model ? CYCLES[styleOf(model)] || null : null; },
-    rig: rig, point: point, seg: seg, pose: pose, ejectObject: ejectObject,
-    // the viewmodel's reload offset at progress p: [dx, dy, dz, yaw, roll]
-    // scaled by the same 12% ease the third-person envelope uses
-    fpWork: function (model, p, out) {
-      const r = RECIPES[styleOf(model)], f = r && r.fp;
-      const w = p >= 0 ? smooth(clamp01(Math.min(p / 0.12, (1 - p) / 0.12))) : 0;
-      for (let i = 0; i < 5; i++) out[i] = f ? f[i] * w : 0;
-      return out;
+    rig: rig, point: point, seg: seg, lie: lie, pose: pose, ejectObject: ejectObject,
+    // where first person works this gun: { p: the part (model space, at home), at, turn: [pitch, yaw, roll], rec }
+    fpWork: function (model, handgun) {
+      const R = rig(model);
+      if (R.work !== undefined) return R.work;
+      const rec = RECIPES[R.style], f = (handgun && rec.fpShort) || rec.fp;
+      const d = f && (R.pts[f[0]] || R.pts.support);
+      return (R.work = d && d.p ? { p: d.p, at: f.slice(1, 4), turn: f.slice(4), rec: rec } : null);
     },
     // the pump's stroke at rack phase t (0..1): back and home (shotgun.js contract)
     rackAt: function (t) { return Math.sin(clamp01(t) * Math.PI) * 0.14; },
@@ -797,10 +833,11 @@
   };
   /* Published for systems/holsterprops.js, which owns the drawn gun's world
      orientation: a gun being reloaded is not a gun being aimed. */
+  const RP_OUT = { active: false, p: 0, weight: 0, cant: 0, dip: 0, style: null, work: null };
   CBZ.gunReloadPose = function () {
-    return R.active
-      ? { active: true, p: R.p, weight: R.w, cant: R.cant, dip: R.dip, style: R.style, work: R.work }
-      : { active: false, p: 0, weight: 0, cant: 0, dip: 0, style: null, work: null };
+    const o = RP_OUT, on = R.active;
+    o.active = !!on; o.p = on ? R.p : 0; o.weight = on ? R.w : 0; o.cant = on ? R.cant : 0; o.dip = on ? R.dip : 0; o.style = on ? R.style : null; o.work = on ? R.work : null;
+    return o;
   };
 
   function reloadRow() {
