@@ -1823,7 +1823,10 @@
     function blendSmooth(v) { return v * v * (3 - 2 * v); }
     const DESERT_TINT = typeof CBZ.desertPlateTint === "function" ? CBZ.desertPlateTint : null;
     const cx0 = (minX + maxX) / 2, cz0 = (minZ + maxZ) / 2;
-    const GROUND_Y = -0.06;                                   // interior land level
+    // the land's own level: drawn a finger under where one stands (at six centimetres feet
+    // hung over the grass). Whatever lies on it wins by the plate's push back in depth, and
+    // the beach comes up to the same level (TOP in world/water_shore.js).
+    const GROUND_Y = -0.01;
     /* THE COAST IS CUT BY THE PIXEL, not by the corner (CBZ.shoreLand,
        world/water_shore.js): a cell here is fifty metres. The plate keeps the
        country's own level out past the waterline and ends exactly on it; the
@@ -2175,19 +2178,13 @@
     const plateMat = air(skin());
     // the cells the coast runs through, in a program that knows where it runs
     const coastMat = COAST && CBZ.shoreLand ? air(CBZ.shoreLand(skin(), { sand: CBZ.SEA_SAND })) : plateMat;
-    // Drawn a finger under where one stands: at the six centimetres its vertices keep, feet
-    // hung over the grass. Whatever lies on it wins by the plate's own push back in depth.
-    // (the shore fades back to its old height: at the water a raised bed would come up through the swell)
-    const plateY = 0;
-    { const p = geo.attributes.position, up = -0.01 - GROUND_Y;
-      for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y > SUBMERGED_Y) p.setY(i, y + up * Math.min(1, (y - SUBMERGED_Y) / (GROUND_Y - SUBMERGED_Y))); } }
     // TIER-1 CHUNKED TERRAIN: split the single 457k-tri continent-underlay into
     // a 6x6 spatial tile grid of index-only sub-meshes SHARING the exact same
     // vertex buffers (position/normal/color — ZERO extra vertex VRAM, ZERO seams).
     // At street level walking/driving, ~75-85% of behind-camera & out-of-frustum
     // continent triangles cull immediately instead of rasterizing 458k tris/frame.
     const plate = new THREE.Group(), shore = new THREE.Group();
-    plate.position.set(cx0, plateY, cz0); shore.position.copy(plate.position);
+    plate.position.set(cx0, 0, cz0); shore.position.copy(plate.position);
     const tileIndexGeos = [];
     const underlayMesh = function (g, m, name, to) {
       const tm = new THREE.Mesh(g, m);

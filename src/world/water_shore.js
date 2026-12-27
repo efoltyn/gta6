@@ -52,7 +52,7 @@
   const D0 = 32, D1 = 95;         // the train grows out of the swell between these distances
   const GAMMA = 0.85;             // a wave breaks this tall over the depth
   const SWX = 0.6, SWZ = 0.8;     // where the swell is going (water_spec.js SWELL_DIR)
-  const TOP = 0.42, BERM = 0.16, BANK = 1.1;   // a coast with no height field: the land's level over the sea, how round the brow is, a bank's slope
+  const TOP = 0.47, BERM = 0.16, BANK = 1.1;   // a coast with no height field: the land's level over the sea (city/continent.js GROUND_Y less SEA_Y), how round the brow is, a bank's slope
   const IN1 = 12, IN0 = 1.2;      // how far inland the strip of a beach begins, and of a bank
 
   function gn(v) { const s = String(+(+v).toFixed(7)); return /[.e]/.test(s) ? s : s + ".0"; }
@@ -366,7 +366,7 @@
     if (F.d < -9 || F.d > 24) return null;
     const h = beachY(F.d, F.e0);
     if (h < -1.5) return null;
-    return Math.min(0, f.seaY + h + (F.d < 0 ? 0.06 * Math.min(1, h / TOP) : 0));
+    return Math.min(0, f.seaY + h + (F.d < 0 ? 0.01 * Math.min(1, h / TOP) : 0));
   };
   // metres of still water over that sand; NaN where no strip lies
   CBZ.shoreDepthAt = function (x, z) {
