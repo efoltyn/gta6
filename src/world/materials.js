@@ -204,7 +204,7 @@
     "\t}\n" +
     "\tif ( ha > 0.0 ) { float w = 1.0 - smoothstep( 0.35, 1.2, fine * 1500.0 ), d = w > 0.0 ? mix( 0.5, smoothstep( -0.25, 0.55, cbzGrain( vBodyP * 3900.0 ) ), w * near ) : 0.5; \n" +
     // (its colour: black and grey, brown, red or fair, out of the head's own record)
-    "\t\tfloat t = 3.0 * clamp( ( lz - 0.302 ) / 0.14, 0.0, 1.0 ); vec3 root = t < 1.0 ? mix( vec3( 0.44, 0.45, 0.50 ), vec3( 0.54, 0.46, 0.43 ), t ) : t < 2.0 ? mix( vec3( 0.54, 0.46, 0.43 ), vec3( 0.76, 0.53, 0.40 ), t - 1.0 ) : mix( vec3( 0.76, 0.53, 0.40 ), vec3( 0.88, 0.76, 0.58 ), t - 2.0 );\n" +
+    "\t\tfloat t = 3.0 * clamp( ( lz - 0.302 ) / 0.14, 0.0, 1.0 ); vec3 root = t < 1.0 ? mix( vec3( 0.44, 0.45, 0.50 ), vec3( 0.58, 0.53, 0.49 ), t ) : t < 2.0 ? mix( vec3( 0.58, 0.53, 0.49 ), vec3( 0.88, 0.76, 0.62 ), t - 1.0 ) : mix( vec3( 0.88, 0.76, 0.62 ), vec3( 0.88, 0.90, 0.78 ), t - 2.0 );\n" +
     "\t\tc = mix( c, c * root, min( 1.0, ha * ( 0.40 + 1.2 * d ) ) ); }\n" +
     "\tc *= mix( vec3( 1.0 ), mix( vec3( 1.01, 0.90, 0.88 ), vec3( 1.05, 0.79, 0.76 ), fair ), bl * ( 1.0 - lip ) );\n" +
     // lips are thin skin, redder the more blood is in them: a fair one's red, a dark one's browner and only a little lighter underneath; over a half of blood they are painted
@@ -224,23 +224,24 @@
     "\tif ( str > 0.0 ) cbzH = cbzStrands( vHairUv, dx, dy, vec2( 1.0 ), 0.0, lv, px );\n" +
     "\tfloat nap = 1.0 - smoothstep( 0.20, 0.28, kind );\n" +
     "\tif ( cbzH.r < 1.0 - str ) { cbzH = kind > 0.5 ? cbzStrands( vHairUv, dx, dy, vec2( 1.5, 5.0 ), 2.0, lv, px ) : cbzStrands( vHairUv, dx, dy, vec2( 3.0, 6.0 ) * ( 1.0 + nap * ( 1.0 + step( 0.5, fair ) ) ), 1.0, lv, px ); cbzCrop = 1.0; }\n" +
-    "\tcbzHFar = smoothstep( 1.0, 6.0, lv ) + 0.4 * smoothstep( 20.0, 60.0, px );\n" +
+    "\tcbzHFar = smoothstep( 1.0, 6.0, lv ) + 0.4 * smoothstep( 20.0, 60.0, px ); float shorn = cbzCrop * max( nap, step( 0.5, kind ) );\n" +
     // it grows thin: the lowest hairs go first, and whole ones (cropped, the skin shows through fair hair more than through
     // dark; and looking along it one looks through many)
-    "\tfloat thin = mix( pow( vBodyFx.y, 1.0 / clamp( cbzNV * 1.5, 0.33, 1.0 ) ), vBodyFx.y, smoothstep( 0.86, 0.94, vBodyFx.y ) ), w = max( fwidth( cbzH.r ), 0.04 ); thin += 0.30 * fair * cbzCrop * ( 1.0 - 0.7 * nap ) * step( 0.008, thin ) * ( 1.0 - thin );\n" +
+    "\tfloat thin = mix( pow( vBodyFx.y, 1.0 / clamp( cbzNV * 1.5, 0.33, 1.0 ) ), vBodyFx.y, smoothstep( 0.86, 0.94, vBodyFx.y ) ), w = max( fwidth( cbzH.r ), 0.04 ); thin = mix( thin + 0.30 * fair * cbzCrop * step( 0.008, thin ) * ( 1.0 - thin ), thin * mix( 1.0, thin, 0.45 * fair ), nap );\n" +
     "\tif ( thin > 0.008 ) { cbzHA = clamp( ( cbzH.r - thin * ( 1.0 + w ) ) / w + 1.0, 0.0, 1.0 );\n" +
     // (cropped hair finer than the screen is a shade on the skin, and so is a day's growth of coils; a dot has four samples
     // and so five shades of it, and the hairs' own order goes over the steps between them)
-    "\t\t#ifdef ALPHA_TO_COVERAGE\n\t\tcbzHA = saturate( mix( cbzHA, 1.0 - thin + ( cbzH.r - 0.5 ) * ( 0.5 - 0.3 * nap * fair ), 0.85 * cbzCrop * ( kind > 0.5 ? smoothstep( 0.2, 2.2, lv ) : max( smoothstep( 1.0, 2.6, lv ), nap * max( fair, smoothstep( 0.30, 0.70, thin ) ) ) ) ) );\n\t\tif ( cbzHA < 0.10 ) discard;\n" +
+    "\t\t#ifdef ALPHA_TO_COVERAGE\n\t\tcbzHA = saturate( mix( cbzHA, 1.0 - thin + ( cbzH.r - 0.5 ) * ( 0.5 - 0.3 * nap * fair ), 0.85 * cbzCrop * ( kind > 0.5 ? max( smoothstep( 0.2, 2.2, lv ), fair ) : max( smoothstep( 1.0, 2.6, lv ), nap * mix( smoothstep( 0.30, 0.70, thin ), 1.0 - smoothstep( 0.35, 0.60, thin ), fair ) ) ) ) );\n\t\tif ( cbzHA < 0.10 ) discard;\n" +
     "\t\t#else\n\t\tif ( cbzHA < 0.5 ) discard;\n\t\t#endif\n\t}\n" +
     // (light goes through many hairs before it comes out again, and is the more their colour for it: brown in the sun is no khaki)
     "\tvec3 hue = c / max( max( c.r, max( c.g, c.b ) ), 0.004 ); \n\tfloat sat = 1.0 - min( hue.r, min( hue.g, hue.b ) ); c *= pow( hue, vec3( ( 0.24 - 0.18 * smoothstep( 0.52, 0.70, sat ) ) * ( 1.0 - 0.6 * fair ) ) ) * 1.04;\n" +
-    "\tc *= mix( vec3( 1.0 ), vec3( 1.05, 1.0, 0.90 ), fair * cbzCrop * smoothstep( 0.10, 0.32, sat ) );\n" +
+    // (and cut close there are few to go through: fair hair is sand then, whatever it is grown)
+    "\tc = mix( c, dot( c, vec3( 0.30, 0.59, 0.11 ) ) * mix( 1.45, 0.95, smoothstep( 0.35, 0.65, lum ) ) * vec3( 1.50, 1.18, 0.86 ), 0.55 * shorn * fair * smoothstep( 0.10, 0.32, sat ) );\n" +
     // (grey hair is white hairs among dark ones)
     "\tfloat grey = fair * ( 1.0 - smoothstep( 0.10, 0.32, sat ) ) * ( 1.0 - 0.6 * cbzHFar );\n" +
-    "\tc *= 1.0 - grey * ( 0.10 + 0.34 * smoothstep( 0.50, 0.85, mix( cbzH.a, 1.0 - cbzH.g, cbzCrop ) ) );\n" +
+    "\tc *= 1.0 - grey * ( 1.0 - 0.6 * nap ) * ( 0.10 + 0.34 * smoothstep( 0.50, 0.85, mix( cbzH.a, 1.0 - cbzH.g, cbzCrop ) ) );\n" +
     "\tvec2 lp = vHairUv * ( kind > 0.5 ? vec2( 17.0, 3.0 ) : vec2( 70.0 ) ); float lock = cbzNoise( vec3( lp, 2.0 ) ) + 0.6 * cbzNoise( vec3( lp * 2.4 + 5.0, 7.0 ) ) - 0.8;\n" +
-    "\tc *= ( 1.0 + ( cbzH.g - 0.5 ) * mix( 1.4, 0.62 - 0.25 * nap, fair ) * ( 1.0 - 0.45 * cbzHFar ) ) * ( 1.0 + ( 0.34 - 0.26 * max( nap, step( 0.5, kind ) * cbzCrop ) ) * lock ) * ( 1.0 + mix( 0.30, 0.16, fair ) * ( 1.0 - cbzCrop ) * ( cbzH.a - 0.5 ) );\n" +
+    "\tc *= ( 1.0 + ( cbzH.g - 0.5 ) * mix( 1.4, 0.62 - 0.25 * nap, fair ) * ( 1.0 - 0.45 * cbzHFar ) ) * ( 1.0 + ( 0.34 - 0.26 * shorn ) * lock ) * ( 1.0 + mix( 0.30, 0.16, fair ) * ( 1.0 - cbzCrop ) * ( cbzH.a - 0.5 ) );\n" +
     // (deep in fair hair it is brown, never black: the light still comes through)
     "\tc = pow( max( c, vec3( 0.0 ) ), vec3( 1.0 + 0.45 * vBodyFx.x ) ) * ( vec3( 1.0 ) - vBodyFx.x * mix( vec3( 0.62 ), vec3( 0.36, 0.42, 0.44 ), fair ) );\n\treturn c;\n" +
     "\t#else\n" +
