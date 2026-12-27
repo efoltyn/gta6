@@ -580,7 +580,7 @@
       // the safe, in the back corner opposite the door, its door to the partition
       const IV = CBZ.islandVenue;
       if (IV && IV.safe) {
-        try { out.safe = IV.safe(P0.b, { k: 0, lx: left ? P0.x1 - 0.62 : P0.x0 + 0.62, lz: P0.z1 - 0.5, yaw: Math.PI, grade: o.safeGrade || "floor", of: o.safeOf, name: o.safeName || "safe" }); }
+        try { out.safe = IV.safe(P0.b, { k: 0, lx: left ? P0.x1 - 0.62 : P0.x0 + 0.62, lz: P0.z1 - 0.5, yaw: Math.PI, grade: o.safeGrade || "floor", of: o.safeOf, stones: o.safeStones, name: o.safeName || "safe" }); }
         catch (e) { console.error("[shop safe]", e); }
       }
       // steel shelving along the back wall, loaded with what a back room holds

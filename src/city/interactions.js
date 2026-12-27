@@ -384,8 +384,9 @@
      on the layer `kind`: E is the best one, Q / a tap shows them all. */
   function registerFixtures(spec) {
     const kind = spec.kind || spec.id;
-    const reach = spec.reach || function () { return 3; };
-    const dot = spec.dot || function () { return 0.55; };
+    // (each a number for all of them, or asked of the one)
+    const each = function (v, d) { return typeof v === "function" ? v : function () { return v != null ? v : d; }; };
+    const reach = each(spec.reach, 3), dot = each(spec.dot, 0.55);
     registerSource({
       id: spec.id, kind: kind, layers: [kind], prio: spec.prio || 8, driving: spec.driving != null ? spec.driving : false,
       islands: !!spec.islands, fixture: true, thumb: spec.thumb, near: spec.near, after: spec.after, look: spec.look, rides: spec.rides, only: spec.only,

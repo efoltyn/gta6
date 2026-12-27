@@ -3668,6 +3668,8 @@
     // once (sf.bricks). Now the carcass and the door are one baked mesh each
     // over geometry shared by every safe of the grade, and the cash merges.
     mergeByMat(cash);
+    const tray = spec.stones > 0 ? stoneTray({ x: spec.lx, z: spec.lz }, w, t, SP.zc, h * 0.52) : null;
+    if (tray) grp.add(tray);
     spec.parent.add(grp);
     // where it is in the world
     const c = toW(spec.lx, spec.lz);
@@ -3683,7 +3685,9 @@
       hp0: G.hp, hp: G.hp, sev: G.sev,
       open: false, opening: 0, swing: 0, openT: 0,
       group: grp, pivot: pivot, bricks: bricks.length ? [cash] : [], col: null, _breachReg: null,
+      stones: spec.stones | 0, tray: tray,
     };
+    if (tray) tray.visible = stonesIn(sf) > 0;
     if (G.solid) {
       // its footprint in the world (a quarter-turn building, so a box stays a box)
       let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
@@ -3741,6 +3745,43 @@
     }
     return best;
   };
+  /* LOOSE STONES (city/jewelry.js stonesOf): folded papers on a velvet tray, some of them open. They are goods, not money, so they
+     are no part of the till's balance: a count by the safe's id, which outlives the model, and the trade brings new ones in
+     over a week. */
+  const STONES = new Map(), STONE_ITEM = "Loose Diamonds";
+  function stonesIn(sf) {
+    if (!(sf && sf.stones > 0)) return 0;
+    const t = paceNow(), q = STONES.get(sf.id) || { n: sf.stones, t: t };
+    STONES.set(sf.id, q);
+    const more = Math.floor((t - q.t) * sf.stones / 7);
+    if (more > 0) { q.n = Math.min(sf.stones, q.n + more); q.t = t; }
+    return q.n;
+  }
+  function stoneTray(sf, w, t, zc, y) {
+    const G = new THREE.Group(), L = (c, o) => new THREE.MeshLambertMaterial(Object.assign({ color: c }, o || {}));
+    const velvet = L(0x15151c), paper = L(0xe9e6da), ice = L(0xf4fbff, { emissive: 0x86a9b8, flatShading: true });
+    const W = Math.min(0.5, w - 2 * t - 0.06), D = 0.3, put = (g, m, x, yy, z, ry) => { const q = new THREE.Mesh(g, m); q.position.set(x, yy, z); if (ry) q.rotation.y = ry; G.add(q); return q; };
+    put(new THREE.BoxGeometry(W, 0.03, D), velvet, 0, 0.015, 0);
+    for (const s of [-1, 1]) { put(new THREE.BoxGeometry(W, 0.03, 0.012), velvet, 0, 0.045, s * (D / 2 - 0.006)); put(new THREE.BoxGeometry(0.012, 0.03, D), velvet, s * (W / 2 - 0.006), 0.045, 0); }
+    const h = (a, b) => CBZ.hash01 ? CBZ.hash01(a + sf.x, b + sf.z, 0xd1b) : 0.5;
+    for (let i = 0; i < 10; i++) {
+      const x = ((i % 5) - 2) * W * 0.185, z = (i < 5 ? -1 : 1) * D * 0.23, open = i % 3 === 0;
+      put(new THREE.BoxGeometry(open ? 0.075 : 0.07, 0.004, open ? 0.09 : 0.042), paper, x, 0.034, z, (h(i, 1) - 0.5) * 0.3);
+      if (open) for (let k = 0; k < 7; k++) put(new THREE.OctahedronGeometry(0.0055 + h(i, k) * 0.0035, 0), ice, x + (h(i + k, 3) - 0.5) * 0.05, 0.043, z + (h(i, k + 9) - 0.5) * 0.06, h(k, i) * 3);
+    }
+    mergeByMat(G); G.position.set(0, y, zc); G.name = "safe-stones"; return G;
+  }
+  function takeStones(sf) {
+    const n = stonesIn(sf), E = CBZ.cityEcon; if (!(n > 0) || !E || !E.add) return false;
+    STONES.get(sf.id).n = 0; STONES.get(sf.id).t = paceNow(); E.add(STONE_ITEM, n);
+    if (sf.tray) sf.tray.visible = false;
+    if (CBZ.sfx) CBZ.sfx("coin");
+    if (CBZ.cityCrime) { try { CBZ.cityCrime(sf.sev + 40, { x: sf.x, z: sf.z, type: "burglary" }); } catch (e) {} }
+    if (CBZ.city && CBZ.city.note) CBZ.city.note(n + " papers of diamonds", 2.4);
+    if (CBZ.cityHudDirty) CBZ.cityHudDirty();
+    return true;
+  }
+  CBZ.citySafeStones = stonesIn; CBZ.citySafeTakeStones = takeStones;
   // the man who knows the combination, with his hands up beside it
   function safeInsider(sf) {
     // a store's safe: its own keeper, hands up beside it (city/keepers.js
@@ -3813,6 +3854,7 @@
       if (Math.abs(sf.x - px) < 60 && Math.abs(sf.z - pz) < 60) continue;
       sf.open = false; sf.swing = 0; sf.hp = sf.hp0;
       if (sf.pivot) sf.pivot.rotation.y = 0;
+      if (sf.tray) sf.tray.visible = stonesIn(sf) > 0;
       for (let k = 0; k < sf.bricks.length; k++) if (sf.bricks[k]) sf.bricks[k].visible = true;
     }
   }
@@ -3856,6 +3898,9 @@
           label: function (sf) { return "Take $" + safeHolds(sf).toLocaleString("en-US"); },
           canShow: function (sf) { const r = safeRoute(sf); return (r === "open" || r === "hand" || r === "key") && safeHolds(sf) > 0; },
           onSelect: function (sf) { safeOpen(sf, safeRoute(sf) === "key" ? "key" : "hand"); } },
+        { id: "safe-stones", slot: "q", prio: 7, bad: true, label: "Take diamonds",
+          canShow: function (sf) { return stonesIn(sf) > 0 && !!safeRoute(sf) && safeRoute(sf) !== "insider"; },
+          onSelect: function (sf) { if (!sf.open) safeOpen(sf, safeRoute(sf) === "key" ? "key" : "hand"); takeStones(sf); } },
         { id: "safe-insider", slot: "e", prio: 8, bad: true,
           label: "Open it",
           canShow: function (sf) { return !sf.open && safeRoute(sf) === "insider"; },
@@ -3910,7 +3955,7 @@
     let sf = null;
     try {
       sf = CBZ.citySafe({ parent: P, lx: st.lx, ly: st.ly, lz: st.lz, yaw: st.yaw || 0, toWorld: toW, gy: wy - st.ly, floorY: wy,
-        grade: st.grade || "floor", of: 0, refillDays: 3, name: nm, venue: null,
+        grade: st.grade || "floor", of: 0, refillDays: 3, name: nm, venue: null, stones: lot.kind === "jewelry" && CBZ.cityJewelStones ? CBZ.cityJewelStones(lot) : 0,
         id: "storesafe:" + Math.round(lot.cx || 0) + "," + Math.round(lot.cz || 0) });
     } catch (e) { console.error("[store safe]", e); sf = null; }
     if (!sf) return null;

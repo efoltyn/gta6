@@ -555,6 +555,7 @@
   function offWalk(p) { const O = PO(); if (O && O.walkCancel) { try { O.walkCancel(p); } catch (e) {} } }
   function able(p) { return !!(p && !p.dead && !(p.ko > 0) && !p.surrendered && !p.restraint && !p.cuffed && p.pos); }
   function enlist(p, b) {
+    if (H.arms > 0 && !H.army && !p.weapon) { H.arms--; p.armed = true; p.weapon = H.arms % 5 === 4 ? "LMG" : H.arms % 2 ? "AK-47" : "Rifle"; p.ammo = 240; p._holstered = false; if (CBZ.syncActorWeapon) { try { CBZ.syncActorWeapon(p); } catch (e) {} } }
     p._stormer = true; p._stormIn = false; p.aggr = 0.98; p.fear = 0; p.path = null; p.rage = null; p._order = null; p._st = { b: b, t: 0, bd: 1e9, side: Math.random() };
     if (p._pubProp && CBZ.dropHeldProp) { try { CBZ.dropHeldProp(p, null); } catch (e) {} }
     if (CBZ.cityNpcOffense && !p._stormOffense) { p._stormOffense = true; try { CBZ.cityNpcOffense(p, 90, "storming the Executive Mansion"); } catch (e) {} }
@@ -1307,7 +1308,7 @@
     const h0 = houseOf(him.player ? P().pos : him.a.pos); D.sort(function (a, b) { return (b.name === h0 ? 1 : 0) - (a.name === h0 ? 1 : 0); });
     Object.assign(H, { on: true, t: 0, army: !!o.army, source: o.source || null, mob: o.mob, gate: o.gate, him: him, what: o.what || "you", blood: o.blood || 0, line: o.line || null, ended: o.ended || null, mean: (o.blood || 0) >= 0.6 ? "kill" : "take",
       will: Math.min(1.1, 0.3 + (o.anger || 0.8) * 0.6 + (o.blood || 0) * 0.2), doors: D, bands: [], bandN: 0, sent: 0, max: phone() ? 3 : 5, phase: "in", told: {}, last: null, heard: null, hold: null, inT: 0, goneT: 0, emptyT: 0, scan: 0, waveT: 0, blockT: 0, guards: null, block: [], down: new Set(),
-      fresh: 0, few: 0, killed: 0, hisKills: 0, lastFell: null, armed: false, finds: 0, onHim: 0, heldAt: null, truce: false, did: {}, spared: false, saidT: 0, heard: !!o.heard, anger: o.anger || 0.9, known: 0, spot: null, again: 0, taken: 0, searched: 0, done1: false, charge: false, after: null, how: null, outT: 0, overT: 0, sayT: 0, planT: 0, seenBy: null });
+      fresh: 0, few: 0, killed: 0, hisKills: 0, lastFell: null, armed: (o.arms | 0) > 0, arms: o.arms | 0, finds: 0, onHim: 0, heldAt: null, truce: false, did: {}, spared: false, saidT: 0, heard: !!o.heard, anger: o.anger || 0.9, known: 0, spot: null, again: 0, taken: 0, searched: 0, done1: false, charge: false, after: null, how: null, outT: 0, overT: 0, sayT: 0, planT: 0, seenBy: null });
     const L = rooms(); for (let i = 0; i < L.length; i++) { L[i].done = false; L[i].by = null; L[i].tries = 0; }
     ST.log = []; ST.t = 0; note((H.army ? "the army" : "the crowd") + " is in: " + H.mean + ", blood " + H.blood.toFixed(2) + ", nerve " + H.will.toFixed(2));
     return true;

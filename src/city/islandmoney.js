@@ -416,7 +416,7 @@
     const sf = CBZ.citySafe({
       parent: b.group, lx: spot.lx, ly: ly, lz: spot.lz, yaw: spot.yaw,
       toWorld: F.toWorld, gy: b.gy, floorY: F.y, grade: grade, of: o.of || 2000, refillDays: o.refillDays || (grade === "box" ? 4 : 3),
-      name: o.name || "safe", venue: o.venue || b.use || null,
+      stones: o.stones || 0, name: o.name || "safe", venue: o.venue || b.use || null,
     });
     if (!sf) return null;
     if (spot.r) claim(b, k, spot.r);
