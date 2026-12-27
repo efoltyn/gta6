@@ -1165,9 +1165,10 @@
             const sadX = sstep(xBack - 0.08 * K, xBack + 0.06 * K, x) * (1 - sstep(xSh + 0.02 * K, xSh + 0.1 * K, x));
             c = mixHex(base, back, backK * (0.35 + 0.65 * sadX));
             if (C.cape != null && x > xWith - 0.1 * K) c = mixHex(c, C.cape, backK * sstep(xWith - 0.1 * K, xWith + 0.02 * K, x) * 0.8);
-            c = mixHex(c, under, sstep(0.2, 0.62, down));
+            // (the haunch keeps its colour outside: pale only between the legs)
+            const seat = sstep(D.hip.x + 0.14 * K, D.hip.x + 0.04 * K, x), gap = sstep(0.075 * K, 0.03 * K, Math.abs(z));
+            c = mixHex(c, under, sstep(0.2, 0.62, down) * lerp(1, gap, seat));
             if (x > xSh - 0.03 * K && C.bib != null) c = mixHex(c, C.bib, sstep(-0.1, -0.55, up) * sstep(xSh - 0.03 * K, xSh + 0.06 * K, x));
-            if (x < D.hip.x + 0.06 * K && down > 0.2) c = mixHex(c, under, 0.7);
           } else {
             c = mixHex(base, back, backK * 0.6);
             c = mixHex(c, under, sstep(0.3, 0.8, down));
@@ -1263,7 +1264,7 @@
             c = mixHex(c, back, sstep(yTop, yTop + 0.11 * K, y) * (front ? 0.6 : outer ? 1 : 0.3));
           } else if (pat === "agouti" || pat === "fox") {
             c = mixHex(base, c, sstep(front ? D.elb.y + 0.06 * K : D.stf.y + 0.04 * K, front ? D.elb.y - 0.06 * K : D.hock.y + 0.04 * K, y));
-            if (!front && C.pants != null && ca < -0.3 && y > D.hock.y) c = mixHex(c, C.pants, 0.6);
+            if (!front && C.pants != null && y > D.hock.y) c = mixHex(c, C.pants, 0.6 * sstep(-0.1, -0.6, ca) * sstep(D.hip.y - 0.02 * K, D.stf.y + 0.04 * K, y));
           } else if (pat === "points") {
             c = mixHex(base, C.tan, sstep(front ? D.elb.y : D.stf.y, front ? D.wri.y + 0.05 * K : D.hock.y + 0.05 * K, y));
           } else {
