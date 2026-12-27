@@ -1092,6 +1092,7 @@
     m.rotation.x = -Math.PI / 2; m.position.set(x, y, z);
     m.receiveShadow = true;
     m.userData.ground = kind;
+    if (kind === "turf") { mat.userData.prKind = 5; m.userData.dynamic = true; }      // worn where men walk (world/prisonlook.js)
     root().add(m);
     if (o.program) programs.push({ id: o.program, x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, m2: w * d });
     return m;

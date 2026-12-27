@@ -2442,6 +2442,33 @@
     for (const x of [-13.2, 13.2]) { rod(x, -26 - 1.4); rod(x, -26 + 1.4); }
     mergedMesh(g, 0x4a525c, false);
   })();
+  /* ROOF LIGHTS. Two long glazed panels to a bay, either side of the spine
+     strips: a plastered reveal down from the lid, steel glazing bars, wired
+     glass. The sky shows in them and the sun comes through them on to the
+     floor (world/prisonlook.js works both out from these same numbers:
+     |x| 1.3..4.7, bay centres 7.5 m apart, bars every 0.85 / 1.15 m). The
+     glass is one mesh with its own material because it follows the sky. */
+  const ROOF_LIGHTS = { x: 3.0, hx: 1.7, z: [-33.75, -26.25, -18.75, -11.25], hz: 2.3, y: 8.93 };
+  (function roofLights() {
+    const R = ROOF_LIGHTS, glass = [], bars = [];
+    for (const z of R.z) for (const s of [-1, 1]) {
+      const x = s * R.x;
+      pushBox(glass, x, R.y, z, 2 * R.hx, 0.012, 2 * R.hz);
+      for (const e of [-1, 1]) {
+        pushBox(bars, x + e * (R.hx + 0.05), R.y - 0.05, z, 0.10, 0.16, 2 * R.hz + 0.2);        // the reveal, four sides
+        pushBox(bars, x, R.y - 0.05, z + e * (R.hz + 0.05), 2 * R.hx, 0.16, 0.10);
+      }
+      for (let i = -1; i <= 1; i++) pushBox(bars, x + i * 0.85, R.y - 0.03, z, 0.045, 0.06, 2 * R.hz);
+      for (let i = -1; i <= 1; i++) pushBox(bars, x, R.y - 0.03, z + i * 1.15, 2 * R.hx, 0.06, 0.045);
+    }
+    mergedMesh(bars, 0x5d666f, false);
+    const g = THREE.BufferGeometryUtils.mergeBufferGeometries(glass, false);
+    for (const q of glass) q.dispose();
+    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xc8d4dc }));
+    m.name = "wing-roof-lights"; m.userData.dynamic = true; m.castShadow = false; m.receiveShadow = false;
+    root.add(m);
+    CBZ.wingRoofLights = m;
+  })();
   function cageLamp(x, z) {
     const zc = TRUSS_Z.reduce((a, b) => (Math.abs(b - z) < Math.abs(a - z) ? b : a), TRUSS_Z[0]);
     const onChord = Math.abs(zc - z) < 0.2;

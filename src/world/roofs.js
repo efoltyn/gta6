@@ -278,6 +278,27 @@
     if (rec && rec.id === room.id) rec.lights = room.made;
   }
 
+  /* THE WING'S ROOF LIGHTS FROM OUTSIDE. Eight glazed panels light the hall
+     (world/cellblock.js ROOF_LIGHTS, the same numbers): on the deck each is a
+     concrete curb with a low pitched lantern on it, two slopes of wired glass
+     on steel bars and a lead ridge, seen from every tower and from the air. */
+  if (KIT) (function lanterns() {
+    const curb = KIT.skin("concrete", C_KERB), bar = KIT.skin("galv", 0x8e959c), glass = KIT.skin("steel", 0x2c3a44, 0.16);
+    const Y = WH + T, HX = 1.7, HZ = 2.3, RISE = 0.62, CH = 0.28, sl = Math.hypot(HX, RISE), ang = Math.atan2(RISE, HX), NC = { cast: false };
+    for (const z of [-33.75, -26.25, -18.75, -11.25]) for (const sx of [-3, 3]) {
+      for (const e of [-1, 1]) {
+        KIT.stat(new THREE.BoxGeometry(0.16, CH, 2 * HZ + 0.32), curb, sx + e * (HX + 0.08), Y + CH / 2, z, NC);
+        KIT.stat(new THREE.BoxGeometry(2 * HX, CH, 0.16), curb, sx, Y + CH / 2, z + e * (HZ + 0.08), NC);
+        const mx = sx + e * HX / 2, my = Y + CH + RISE / 2;
+        KIT.stat(new THREE.BoxGeometry(sl + 0.06, 0.02, 2 * HZ), glass, mx, my, z, { rz: -e * ang, cast: false });
+        for (let i = 0; i <= 4; i++) KIT.stat(new THREE.BoxGeometry(sl + 0.08, 0.045, 0.045), bar, mx, my + 0.02, z - HZ + i * HZ / 2, { rz: -e * ang, cast: false });
+        const tri = new THREE.Shape(); tri.moveTo(-HX, 0); tri.lineTo(HX, 0); tri.lineTo(0, RISE); tri.closePath();
+        KIT.stat(new THREE.ExtrudeGeometry(tri, { depth: 0.04, bevelEnabled: false }), bar, sx, Y + CH, z + e * HZ - 0.02, NC);   // gable end
+      }
+      KIT.stat(new THREE.BoxGeometry(0.2, 0.05, 2 * HZ + 0.1), bar, sx, Y + CH + RISE + 0.02, z, NC);                              // the ridge
+    }
+  })();
+
   /* ==========================================================
      3. THE ONE THING A LID REALLY DOES TAKE AWAY.
         The cell wing is 33 x 37 m of ceiling and its only fittings are the
