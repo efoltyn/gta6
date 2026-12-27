@@ -504,38 +504,35 @@
   // Deck hardware placed at "roughly the right offset" is how a cleat ends up
   // hanging in the air beside a hull that got 4 cm narrower. Read the sheer.
   function outline(stations) {
-    const stbd = [], port = [], keel = [], zs = [], hbs = [], sy = [], ky = [];
+    const stbd = [], port = [], keel = [], zs = [], zt = [], zk = [], hbs = [], sy = [], ky = []; let wide = 0;
     for (const st of stations) {
       if (!st || !Array.isArray(st.pts) || !st.pts.length) continue;
       const last = st.pts[st.pts.length - 1];
-      let hb = 0;
-      for (const p of st.pts) hb = Math.max(hb, Math.abs(p[1]));
+      for (const p of st.pts) wide = Math.max(wide, Math.abs(p[1]));
       const zTop = st.z + num(last[2], 0), zKeel = st.z + num(st.pts[0][2], 0);
       stbd.push([Math.abs(last[1]), last[0], zTop]);
       port.push([-Math.abs(last[1]), last[0], zTop]);
       keel.push([0, st.pts[0][0], zKeel]);
-      zs.push(st.z); hbs.push(hb); sy.push(last[0]); ky.push(st.pts[0][0]);
+      zs.push(st.z); hbs.push(Math.abs(last[1])); sy.push(last[0]); ky.push(st.pts[0][0]);
+      // where the station's deck edge and its keel really are: a raked stem carries the one well ahead of the other, and
+      // tumblehome brings the edge in from the widest beam below it
+      zt.push(zt.length ? Math.max(zt[zt.length - 1] + EPS, zTop) : zTop); zk.push(zk.length ? Math.max(zk[zk.length - 1] + EPS, zKeel) : zKeel);
     }
-    function interp(arr, z) {
-      if (!zs.length) return 0;
-      if (z <= zs[0]) return arr[0];
-      if (z >= zs[zs.length - 1]) return arr[arr.length - 1];
-      for (let i = 0; i < zs.length - 1; i++) {
-        if (z <= zs[i + 1]) {
-          const f = (z - zs[i]) / Math.max(EPS, zs[i + 1] - zs[i]);
-          return arr[i] + (arr[i + 1] - arr[i]) * f;
-        }
-      }
-      return arr[arr.length - 1];
+    function interp(arr, at, z) {
+      const n = at.length; if (!n) return 0;
+      if (z <= at[0]) return arr[0];
+      for (let i = 0; i < n - 1; i++) if (z <= at[i + 1]) return arr[i] + (arr[i + 1] - arr[i]) * (z - at[i]) / Math.max(EPS, at[i + 1] - at[i]);
+      return arr[n - 1];
     }
     return {
       sheer: stbd.concat(port.slice().reverse()),
       sheerStarboard: stbd, sheerPort: port, keel: keel,
       z0: zs.length ? zs[0] : 0, z1: zs.length ? zs[zs.length - 1] : 0,
-      halfBeamAt: function (z) { return interp(hbs, z); },
-      sheerYAt: function (z) { return interp(sy, z); },
-      keelYAt: function (z) { return interp(ky, z); },
-      maxHalfBeam: hbs.length ? Math.max.apply(null, hbs) : 0,
+      deckZ0: zt.length ? zt[0] : 0, deckZ1: zt.length ? zt[zt.length - 1] : 0,
+      halfBeamAt: function (z) { return interp(hbs, zt, z); },
+      sheerYAt: function (z) { return interp(sy, zt, z); },
+      keelYAt: function (z) { return interp(ky, zk, z); },
+      maxHalfBeam: wide,
     };
   }
 

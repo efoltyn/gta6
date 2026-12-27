@@ -1444,7 +1444,9 @@
         // so the topsides stay closed forward and the whaleback has something
         // to sit on instead of floating a metre above the sheer.
         yield;
-        K.bulwark(b, out, side, -8.4, 9.5, 1.05, 0.16, hull, hull, rust, 0.7);
+        K.bulwark(b, out, side, out.deckZ0 + 0.05, out.deckZ1, 1.05, 0.16, hull, hull, rust, 0.7);
+        // across the stern, either side of the ladder
+        { const tz = out.deckZ0 + 0.13, ty = sheerAt(tz), e = hbAt(tz) - 0.04; K.addBox(b, e - 0.66, 1.05, 0.14, side * (e + 0.66) / 2, ty + 0.50, tz, hull); K.addBox(b, e - 0.64, 0.05, 0.20, side * (e + 0.66) / 2, ty + 1.05, tz, rust); }
         // FREEING PORTS: the slots a boarding sea drains back out through, cut
         // in the bottom of the bulwark where they actually are.
         [-6.6, -5.0, -3.4, -1.8, -0.2].forEach(function (z) {
@@ -1459,13 +1461,15 @@
     // THE WORK DECK, laid to the bulwark line: the old 4.82 m slab ran past
     // the hull's own half-beam at the transom, where she has tucked in to 2.26.
     if (out && K.sheet) {
-      const wp = [], wm = [], wsb = [];
-      for (let i = 0; i <= 12; i++) {
-        const z = -8.55 + (8.85 * i) / 12;
-        const y = SHEER, x = Math.max(0.2, hbAt(z) - 0.20);
-        wp.push([x, y, z]); wm.push([0, y, z]); wsb.push([-x, y, z]);
+      // edge to edge from the stern to under the whaleback, its margin turned up to the sheer; the ladder's well stays open
+      const row = function (z, xs) { const e = hbAt(z) - 0.10; return xs.map(function (x) { return x > 1 ? [e, sheerAt(z) + 0.03, z] : x < -1 ? [-e, sheerAt(z) + 0.03, z] : [x * (e - 0.12), SHEER, z]; }); };
+      const lay = function (z0, z1, n, xs) { const cols = xs.map(function () { return []; }); for (let i = 0; i <= n; i++) { const z = z0 + (z1 - z0) * i / n; row(z, xs).forEach(function (q, k) { cols[k].push(q); }); } return cols; };
+      K.sheet(b, lay(-8.55, 5.0, 14, [2, 1, 0, -1, -2]), teak, {});
+      const zs = [out.deckZ0 + 0.10, -9.4, -8.55];
+      for (const side of [1, -1]) {
+        const o = zs.map(function (z) { return [side * (hbAt(z) - 0.10), sheerAt(z) + 0.03, z]; }), m = zs.map(function (z) { return [side * (hbAt(z) - 0.22), SHEER, z]; }), w = zs.map(function (z) { return [side * 0.60, SHEER, z]; });
+        K.sheet(b, side > 0 ? [o, m, w] : [w, m, o], teak, {});
       }
-      K.sheet(b, [wp, wm, wsb], teak, {});
     } else {
       K.addBox(b, W * 0.86, 0.14, 9.0, 0, SHEER, -4.2, teak);
     }
@@ -1481,23 +1485,23 @@
       for (let a = 0; a <= ARC; a++) {
         const row = [], f = a / ARC, ang = f * Math.PI;
         for (let i = 0; i <= 12; i++) {
-          const z = 4.9 + (4.6 * i) / 12;
+          const z = 4.4 + (out.deckZ1 - 4.42) * i / 12;
           const hb = Math.max(0.02, hbAt(z) - 0.02), y = sheerAt(z) + 1.05;
-          row.push([Math.cos(ang) * hb, y + Math.sin(ang) * Math.min(0.85, hb * 0.55), z]);
+          row.push([Math.cos(ang) * hb, y + Math.sin(ang) * hb * 0.20, z]);
         }
         rows.push(row);
       }
-      K.sheet(b, rows, house, { flip: true });
+      K.sheet(b, rows, house, {});
       // the break of the whaleback: the athwartships face where it meets the
       // open work deck, so it is a covered forecastle and not a floating shell
       const face = [], base = [];
       for (let a = 0; a <= ARC; a++) {
-        const ang = (a / ARC) * Math.PI, hb = Math.max(0.06, hbAt(4.9) - 0.03), y = sheerAt(4.9) + 1.05;
-        face.push([Math.cos(ang) * hb, y + Math.sin(ang) * Math.min(0.85, hb * 0.55), 4.9]);
-        base.push([Math.cos(ang) * hb, y, 4.9]);
+        const ang = (a / ARC) * Math.PI, hb = Math.max(0.06, hbAt(4.4) - 0.03), y = sheerAt(4.4) + 1.05;
+        face.push([Math.cos(ang) * hb, y + Math.sin(ang) * hb * 0.20, 4.4]);
+        base.push([Math.cos(ang) * hb, SHEER, 4.4]);
       }
       K.sheet(b, [base, face], house, {});
-      K.addFixtureBox(b, "whaleback-hatch", 0.62, 0.10, 0.62, 0, sheerAt(6.3) + 1.55, 6.3, rust);
+      K.addFixtureBox(b, "whaleback-hatch", 0.62, 0.10, 0.62, 0, sheerAt(6.3) + 1.04 + hbAt(6.3) * 0.20, 6.3, rust);
     }
     yield;
     // The aft face stands 2.4 m above the water. A landing at swimmer
@@ -1512,11 +1516,11 @@
       K.addBox(b, 0.06, 0.92, 0.06, sx, SHEER + 0.47, -8.52, rust);
     }
     // wheelhouse forward, raised on a whaleback
-    K.addCabinShell(b, { width: W * 0.74, z0: 1.25, z1: 4.65, y0: SHEER + 0.08, y1: SHEER + 2.90,
+    K.addCabinShell(b, { width: W * 0.74, z0: 1.25, z1: 4.20, y0: SHEER + 0.08, y1: SHEER + 2.90,
       doorW: 1.08, body: house, liner: liner, glass: glass });
-    K.addBox(b, W * 0.82, 0.16, 3.75, 0, SHEER + 2.96, 3.02, house);                  // roof overhang
-    K.addBox(b, W * 0.71, 0.14, 3.40, 0, SHEER + 0.17, 2.95, teak);                    // wheelhouse sole
-    K.addBox(b, W * 0.58, 0.05, 2.0, 0, SHEER + 2.70, 3.0, liner);                   // headliner
+    K.addBox(b, W * 0.82, 0.16, 3.35, 0, SHEER + 2.96, 2.80, house);                  // roof overhang
+    K.addBox(b, W * 0.71, 0.14, 2.90, 0, SHEER + 0.17, 2.72, teak);                    // wheelhouse sole
+    K.addBox(b, W * 0.58, 0.05, 2.0, 0, SHEER + 2.70, 2.75, liner);                   // headliner
     { const f = K.fittings(b); f.helm({ y: SHEER + 0.24, z: 3.76, w: 3.15, d: 0.6, h: 0.95, wheels: [-0.48], n: 4, mon: true, F: [0xcfc9b8, "satin"] }); f.fixture(6); }
     K.addSeat(b, -0.48, SHEER + 0.24, 3.05, 0, pad, chrome);
     K.addCabinet(b, -1.66, SHEER + 0.22, 2.05, 0.42, 0.92, 1.2, liner);
@@ -1524,12 +1528,12 @@
     // GANTRY over the stern ramp + net drum + outriggers. Every spar begins at
     // a deck/roof socket and ends at the cross member or boom tip.
     for (const side of [1, -1]) {
-      K.addTubeBetween(b, [side * (hw - 0.52), SHEER + 0.08, -7.25], [side * (hw - 0.72), SHEER + 4.55, -7.40], 0.13, rust, 8);
+      K.addTubeBetween(b, [side * 1.72, SHEER + 0.02, -8.00], [side * 1.60, SHEER + 4.55, -8.15], 0.13, rust, 8);
       K.addTubeBetween(b, [side * 1.55, SHEER + 2.78, 2.05], [side * 4.15, SHEER + 6.25, -0.85], 0.09, rust, 8);
       K.addTubeBetween(b, [side * 1.55, SHEER + 2.78, 2.05], [side * 1.95, SHEER + 4.55, -0.35], 0.045, chrome, 8);
       yield;
     }
-    K.addTubeBetween(b, [-(hw - 0.72), SHEER + 4.55, -7.40], [(hw - 0.72), SHEER + 4.55, -7.40], 0.15, rust, 8);
+    K.addTubeBetween(b, [-1.72, SHEER + 4.55, -8.15], [1.72, SHEER + 4.55, -8.15], 0.15, rust, 8);
     // Two independent net drums leave a central route from the stern
     // ladder. Bearing blocks carry each axle down to the working deck.
     for (const side of [-1, 1]) {
@@ -1543,7 +1547,7 @@
     yield;
     // deck floods on the gantry, and the masthead
     [0.8, -0.8].forEach(function (s) {
-      K.addBox(b, 0.26, 0.20, 0.16, s * W * 0.3, SHEER + 4.35, -7.2, M.navWhite());
+      K.addBox(b, 0.26, 0.20, 0.16, s * 1.2, SHEER + 4.33, -8.02, M.navWhite());
     });
     K.addTubeBetween(b, [0, SHEER + 2.88, 3.40], [0, SHEER + 6.40, 3.40], 0.075, grey, 8);
     K.addTubeBetween(b, [-0.82, SHEER + 5.25, 3.40], [0.82, SHEER + 5.25, 3.40], 0.065, grey, 8);
@@ -1553,7 +1557,7 @@
       K.addFixtureBox(b, "fish-tote", 1.05, 0.62, 1.15, x, SHEER + 0.38, -3.0, rust);
       K.addFixtureBox(b, "net-bin", 1.10, 0.74, 1.30, x, SHEER + 0.44, -5.1, dark);
     });
-    K.addFixtureCyl(b, "warp-coil", 0.46, 0.26, -1.85, SHEER + 0.25, -8.05, dark, 10);
+    K.addFixtureCyl(b, "warp-coil", 0.40, 0.26, -1.20, SHEER + 0.13, -9.3, dark, 10);
     // ONE big slow screw in the aperture between the bar keel and a hung
     // rudder, on a shaft out of the deadwood (it floated in the sea before).
     yield;
@@ -1570,17 +1574,20 @@
       // right before the door: the skipper who gave the mate the wheel, and whoever walked aft from the chart table, went
       // through his own deck into the sea
       { x: 0, z: 0.98, w: 4.4, d: 1.9, top: SHEER + 0.08 },
-      { x: 0, z: 2.95, w: 3.98, d: 3.40, top: SHEER + 0.24 },
+      { x: 0, z: 2.72, w: 3.98, d: 2.90, top: SHEER + 0.24 },
+      // either side of the ladder's well, and the side decks past the wheelhouse
+      { x: 1.18, z: -9.3, w: 1.1, d: 1.5, top: SHEER + 0.08 }, { x: -1.18, z: -9.3, w: 1.1, d: 1.5, top: SHEER + 0.08 },
+      { x: 2.36, z: 2.6, w: 0.46, d: 1.5, top: SHEER + 0.08 }, { x: -2.36, z: 2.6, w: 0.46, d: 1.5, top: SHEER + 0.08 },
     ];
     K_stairDecks(decks, 0, 1.20, -10.60, 1, 0.47, SHEER + 0.08, 6);
     return {
       decks: decks,
       walls: [
-        { x: 2.07, z: 3.1, w: 0.12, d: 3.6, y0: SHEER + 0.24, y1: SHEER + 2.9 },
-        { x: -2.07, z: 3.1, w: 0.12, d: 3.6, y0: SHEER + 0.24, y1: SHEER + 2.9 },
+        { x: 2.07, z: 2.79, w: 0.12, d: 3.0, y0: SHEER + 0.24, y1: SHEER + 2.9 },
+        { x: -2.07, z: 2.79, w: 0.12, d: 3.0, y0: SHEER + 0.24, y1: SHEER + 2.9 },
         { x: 1.36, z: 1.34, w: 1.36, d: 0.12, y0: SHEER + 0.24, y1: SHEER + 2.9 },
         { x: -1.36, z: 1.34, w: 1.36, d: 0.12, y0: SHEER + 0.24, y1: SHEER + 2.9 },
-        { x: 0, z: 4.76, w: 4.04, d: 0.12, y0: SHEER + 0.24, y1: SHEER + 2.9 },
+        { x: 0, z: 4.25, w: 4.04, d: 0.12, y0: SHEER + 0.24, y1: SHEER + 2.9 },
         { x: 2.72, z: -2.2, w: 0.16, d: 12.0, y0: SHEER + 0.08, y1: SHEER + 1.0 },
         { x: -2.72, z: -2.2, w: 0.16, d: 12.0, y0: SHEER + 0.08, y1: SHEER + 1.0 },
       ],
@@ -1630,8 +1637,8 @@
       if (K.loftHull) {
         K.loftHull(b, st, hull, {
           rings: 11, chine: "auto", transom: "flat",
-          deck: true, deckCamber: 0.09, deckCols: 9,
-          cockpit: { z0: -6.25, z1: -4.70, halfW: 1.55 },
+          deck: true, deckCamber: 0.05, deckCols: 9,
+          cockpit: { z0: -6.60, z1: -1.64, halfW: 1.60 },
           paint: SF_PAINT,
         });
       }
@@ -1656,16 +1663,21 @@
     }
     K.addBox(b, Math.max(2.2, hbAt(-6.2) * 1.55), 0.14, 0.9, 0, 0.28, -6.6, teak);   // swim platform
     K.addStairs(b, 1.15, 0.7, -6.15, 1, 0.35, SHEER + 0.06, 4, teak);
-    K.addSlab(b, W * 0.80, 0.12, 4.2, 0, SHEER, -3.6, teak,
+    const tz = out ? out.deckZ0 + 0.06 : -6.2;
+    K.addSlab(b, W * 0.80, 0.12, -1.5 - tz, 0, SHEER, (tz - 1.5) / 2, teak,
       { x0: 0.78, x1: 1.52, z0: -6.15, z1: -5.07 });
-    // FIGHTING CHAIR on a pedestal — the whole point of the boat
-    K.addCyl(b, 0.28, 0.55, 0, SHEER + 0.28, -3.4, grey, 10);
-    K.addBox(b, 0.62, 0.16, 0.62, 0, SHEER + 0.60, -3.4, pad);
-    K.addBox(b, 0.62, 0.72, 0.14, 0, SHEER + 1.02, -3.72, pad);
-    K.addBox(b, 0.10, 0.55, 0.10, 0, SHEER + 0.90, -2.95, chrome);                   // rod gimbal
-    // transom fish door, live well, rocket launcher rod holders
-    K.addBox(b, 0.08, 0.68, 0.70, 0.66, SHEER + 0.34, -5.38, navy);
-    K.addBox(b, 0.9, 0.5, 0.6, -1.2, SHEER + 0.25, -5.3, grey);
+    // FIGHTING CHAIR, facing the wake: its gimbal between the knees, a footrest to brace on
+    K.addSeat(b, 0, SHEER + 0.06, -3.4, Math.PI, pad, chrome);
+    K.addCyl(b, 0.05, 0.16, 0, SHEER + 0.62, -3.80, chrome, 10);
+    for (const sx of [-0.2, 0.2]) K.addTubeBetween(b, [sx, SHEER + 0.42, -3.6], [sx, SHEER + 0.28, -4.16], 0.022, chrome, 6);
+    K.addBox(b, 0.56, 0.26, 0.04, 0, SHEER + 0.28, -4.18, teak, 0);
+    // the coaming round the cockpit, open at the ladder; the live well on its transom, rod holders along its cap
+    if (out && K.bulwark) for (const side of [1, -1]) {
+      K.bulwark(b, out, side, tz, -1.75, 0.58, 0.15, hull, liner, hull, 0.6);
+      for (const z of [-5.2, -4.0, -2.8]) K.addCyl(b, 0.035, 0.20, side * (hbAt(z) - 0.10), sheerAt(z) + 0.66, z, chrome, 8).rotation.x = -0.35;
+    }
+    { const e = hbAt(tz) - 0.10, y = sheerAt(tz) + 0.27; K.addBox(b, e + 0.74, 0.60, 0.14, (0.74 - e) / 2, y, tz + 0.08, hull); K.addBox(b, e - 1.56, 0.60, 0.14, (e + 1.56) / 2, y, tz + 0.08, hull); }
+    K.addBox(b, 0.96, 0.46, 0.46, -0.80, SHEER + 0.29, tz + 0.38, liner); K.addBox(b, 1.00, 0.05, 0.50, -0.80, SHEER + 0.54, tz + 0.38, hull); K.addBox(b, 0.18, 0.02, 0.05, -0.80, SHEER + 0.575, tz + 0.58, chrome);
     // saloon + raised helm
     K.addCabinShell(b, { width: W * 0.66, z0: -1.60, z1: 2.60, y0: SHEER, y1: SHEER + 2.13,
       doorW: 1.02, body: hull, liner: liner, glass: glass });

@@ -290,6 +290,19 @@
     addBox(root, Math.min(w * 0.8, 0.47), 0.045, Math.min(0.44, d * 0.8), x, y + 0.022, z, frame);
     return markFixture(root, leg, "table");
   }
+  // A WET BAR standing on a deck at y, w across: panelled doors front and back over a toe kick, an oiled top that overhangs,
+  // a sink with its tap at one end and a glazed bottle fridge at the other
+  function wetBar(root, x, y, z, w, d) {
+    const L = M.liner(), T = M.teak(), C = M.chrome(), D = M.dark(), n = Math.max(2, Math.round(w / 0.55)), p = w / n;
+    addBox(root, w - 0.10, 0.08, d - 0.12, x, y + 0.04, z, D); addBox(root, w, 0.82, d, x, y + 0.49, z, L);
+    addBox(root, w + 0.08, 0.045, d + 0.10, x, y + 0.925, z, T);
+    for (const s of [-1, 1]) for (let i = 0; i < n; i++) {
+      const px = x - w / 2 + p * (i + 0.5), cold = s < 0 && i === n - 1;
+      addBox(root, p - 0.05, 0.72, 0.022, px, y + 0.49, z + s * (d / 2 + 0.008), cold ? D : T); addBox(root, 0.03, cold ? 0.5 : 0.14, 0.022, px + p * 0.36, y + (cold ? 0.49 : 0.70), z + s * (d / 2 + 0.03), C);
+    }
+    const sx = x - w / 2 + 0.34; addBox(root, 0.38, 0.012, 0.28, sx, y + 0.953, z, C); addBox(root, 0.30, 0.008, 0.20, sx, y + 0.963, z, D);
+    addTubeBetween(root, [sx, y + 0.95, z + 0.17], [sx, y + 1.16, z + 0.17], 0.014, C, 6); addTubeBetween(root, [sx, y + 1.16, z + 0.17], [sx, y + 1.14, z + 0.04], 0.012, C, 6);
+  }
   function addCabinet(root, x, y, z, w, h, d, material) {
     const cabinet = addFixtureBox(root, "cabinet", w, h, d, x, y + h * 0.5, z, material);
     const side = x < 0 ? 1 : -1, face = x + side * w * 0.5;
@@ -1471,10 +1484,13 @@
     return m;
   }
   function ribbon(root, lower, upper, material, o) { return sheet(root, [lower, upper], material, o); }
+  // nothing that follows the deck edge runs on past the stem or the transom
+  function onDeck(out, z) { return out.deckZ1 > out.deckZ0 ? Math.min(out.deckZ1 - 0.04, Math.max(out.deckZ0 + 0.04, z)) : z; }
   // A BULWARK: the outboard plate, the inboard liner and the capping, all
   // following the sheer. Two ribbons wound opposite ways is what makes it
   // solid from the deck AND from the water without a double-sided material.
   function bulwark(root, out, side, z0, z1, h, thick, outMat, inMat, capMat, step) {
+    z0 = onDeck(out, z0); z1 = onDeck(out, z1);
     const lowO = [], upO = [], lowI = [], upI = [];
     const n = Math.max(3, Math.round(Math.abs(z1 - z0) / Math.max(0.2, step || 0.8)));
     for (let i = 0; i <= n; i++) {
@@ -1486,7 +1502,8 @@
     }
     ribbon(root, lowO, upO, outMat, { flip: side < 0 });
     ribbon(root, lowI, upI, inMat || outMat, { flip: side > 0 });
-    ribbon(root, upI, upO, capMat || outMat, { flip: side < 0 });
+    ribbon(root, upI, upO, capMat || outMat, { flip: side > 0 });
+    for (const e of [0, n]) ribbon(root, [lowI[e], lowO[e]], [upI[e], upO[e]], outMat, { flip: (side < 0) !== (e > 0) });
     return { top: upO };
   }
   // A rail that FOLLOWS the sheer. addRail() draws a straight run at one
@@ -1496,6 +1513,7 @@
     const L = LOFT();
     const h = o.height == null ? 0.92 : o.height;
     const inset = o.inset == null ? 0.10 : o.inset;
+    z0 = onDeck(out, z0); z1 = onDeck(out, z1);
     const n = Math.max(2, Math.round(Math.abs(z1 - z0) / (o.spacing || 1.7)));
     const top = [], mid = [];
     for (let i = 0; i <= n; i++) {
@@ -2276,7 +2294,7 @@
     if (HL) {
       st = HL.stationsFromLines({
         loa: len, beam: w, draft: -KEEL, freeboard: SHEER,
-        sheerBow: 0.55, sheerStern: 0.06,
+        sheerBow: 0.55, sheerStern: 0.01,
         deadrise: 18, deadriseBow: 52, flareBow: 16, tumblehome: 0,
         transomRake: 6, midBody0: 0.15, midBody1: 0.70, transomBeamFrac: 0.97,
         // entryPow is a TAPER RATE, not a "fineness" dial: above 1 the plan
@@ -2300,7 +2318,7 @@
       // instead of leaving the hull an open trough seen from the flybridge.
       loftHull(b, st, hull, {
         rings: 11, chine: "auto", transom: "flat",
-        deck: true, deckCamber: 0.10, deckCols: 9,
+        deck: true, deckCamber: 0.05, deckCols: 9,
         paint: CR_PAINT,
       });
       out = HL.outline(st);
@@ -2343,8 +2361,8 @@
     addBox(b, platW, 0.14, 1.82, 0, 0.24, -7.91, teak);
     // the fillet that ties it to the raked transom instead of leaving a step
     addBox(b, platW * 0.94, 0.42, 0.28, 0, 0.42, -7.02, hull);
-    addBox(b, 0.34, 0.60, 0.14, -1.20, -0.05, -8.76, chrome);                 // ladder into the water
-    addBox(b, 0.34, 0.60, 0.14, -1.20, -0.55, -8.76, chrome);
+    for (const s of [-1, 1]) addTubeBetween(b, [-1.20 + s * 0.17, 0.30, -8.80], [-1.20 + s * 0.17, -0.85, -8.84], 0.02, chrome, 6);     // ladder into the water
+    for (const y of [-0.05, -0.32, -0.59, -0.82]) addBox(b, 0.34, 0.03, 0.07, -1.20, y, -8.82, chrome);
     // TRANSOM STEPS, platform -> cockpit. Without these the swim platform is a
     // DEAD END: 1.04m in one go is past physics.js's 0.45m STEP_UP, so anyone
     // who climbed aboard from the water could never get into the boat.
@@ -2352,10 +2370,10 @@
     addStairs(b, 1.20, 0.74, -7.98, 1, 0.31, 1.49, 3, teak, true);
     addBox(b, 0.74, 0.08, 0.54, 1.20, 1.45, -6.63, teak);
     // COCKPIT: teak sole aft with an L-settee and a wet bar against the saloon.
-    addBox(b, 3.6, 0.10, 4.4, 0, SHEER, -4.4, teak);
+    addBox(b, 3.6, 0.10, 4.6, 0, SHEER + 0.03, -4.5, teak);
     addBox(b, 2.3, 0.42, 0.55, -0.52, SHEER + 0.26, -6.29, pad);                 // transom settee
     addBox(b, 0.55, 0.42, 2.0, -1.45, SHEER + 0.26, -5.02, pad);              // side settee
-    addBox(b, 1.2, 0.85, 0.5, -1.0, SHEER + 0.47, -2.5, dark);              // wet bar
+    wetBar(b, -1.0, SHEER + 0.08, -2.5, 1.2, 0.5);
     // SALOON / superstructure. Half-width 1.40 so the side decks (1.40..2.10)
     // stay clear — that gap IS the circulation loop.
     const SUP = 3.60;
@@ -2403,14 +2421,14 @@
     (function () {
       const fwd = [], mid = [], cl = [];
       for (let i = 0; i <= 10; i++) {
-        const z = 3.1 + (3.5 * i) / 10;
+        const z = 3.1 + ((out ? out.deckZ1 - 0.12 : 6.4) - 3.1) * i / 10;
         const y = sheerAt(z) + 0.04, x = Math.max(0.05, hbAt(z) - 0.08);
         fwd.push([x, y, z]); mid.push([0, y + 0.03, z]); cl.push([-x, y, z]);
       }
       sheet(b, [fwd, mid, cl], teak, {});
     })();
     addBox(b, 1.9, 0.16, 1.7, 0, sheerAt(4.4) + 0.16, 4.4, pad);            // sunpad
-    addBox(b, 0.40, 0.24, 0.40, 0, sheerAt(6.1) + 0.20, 6.1, chrome);       // windlass
+    addBox(b, 0.40, 0.24, 0.40, 0, sheerAt(5.7) + 0.17, 5.7, chrome);       // windlass
     // EXTERNAL LADDER to the flybridge, on the starboard side aft of the saloon
     // (it was drawn at z -2.05..0.11 — BESIDE the saloon, through its side
     // wall, climbing to a spot behind the flybridge's own rail: a dead end.
@@ -2609,7 +2627,7 @@
       addRail(b, side * 3.35, -16.0, -11.6, Y.MAIN + 0.07, chrome, 1.7);
       yield;
     }
-    addBox(b, 3.0, 0.95, 0.60, 0, Y.MAIN + 0.55, -11.5, dark);       // bar
+    wetBar(b, 0, Y.MAIN + 0.07, -11.5, 3.0, 0.60);
 
     yield;
     // ---- MAIN DECK: alfresco dining cockpit, then the saloon behind sliding
@@ -2725,7 +2743,7 @@
       addBox(b, 0.18, 0.50, 2.04, side * 1.11, Y.SUN + 0.49, 1.2, liner);
     }
     addBox(b, 2.04, 0.06, 2.04, 0, Y.SUN + 0.62, 1.2, cabinGlass());
-    addBox(b, 2.6, 0.95, 0.60, 0, Y.SUN + 0.48, 3.6, dark);          // bar
+    wetBar(b, 0, Y.SUN + 0.02, 3.6, 2.6, 0.60);
     for (const side of [1, -1]) {
       addRail(b, side * 2.30, -5.6, 4.4, Y.SUN + 0.08, chrome, 1.8);
       yield;
@@ -2760,7 +2778,7 @@
     const SHEER = 1.30;
     const decks = [
       { x: 0, z: -7.91, w: 3.0, d: 1.82, top: 0.24 + 0.07 },        // swim platform
-      { x: 0, z: -4.4, w: 3.6, d: 4.4, top: SHEER + 0.05 },       // cockpit sole
+      { x: 0, z: -4.4, w: 3.6, d: 4.4, top: SHEER + 0.08 },       // cockpit sole
       // the side decks are a ribbon on the sheer now, so their sole is the
       // sheer + 0.06 rather than a hand-typed SHEER + 0.20
       { x: 1.70, z: 1.4, w: 0.66, d: 7.2, top: SHEER + 0.09 },    // side deck port
