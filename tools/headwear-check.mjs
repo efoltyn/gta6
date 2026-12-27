@@ -240,8 +240,8 @@ for (const kind of KINDS) {
         if (lod) continue;
         const cov = entry.cover;
         // 3. contact round the band, against the REAL head
-        if (cov && (cov.rim || cov.band) && !NO_CONTACT[kind]) {
-          const cband = cov.rim || cov.band, RH = realHead(form, entry.faced === "*");
+        if (cov && cov.band && !NO_CONTACT[kind]) {
+          const cband = cov.band, RH = realHead(form, entry.faced === "*");
           const bins = new Array(16).fill(Infinity);
           for (const role in entry.geos) {
             if (role === "strap" || role === "clear" || role === "tail") continue;
@@ -371,7 +371,7 @@ for (const build of ["m", "f"]) {
       for (let i = 0; i < hp.count; i += 2) {
         const v = [hp.getX(i) / k, hp.getY(i) / k, hp.getZ(i) / k];
         const a = Math.atan2(v[0], v[2]);
-        if (v[1] < (cov.rim || cov.band)(a) + 0.02) continue;
+        if (v[1] < cov.band(a) + 0.02) continue;
         const d = [v[0] - FIT.HC[0], v[1] - FIT.HC[1], v[2] - FIT.HC[2]], r = Math.hypot(d[0], d[1], d[2]);
         const hd = hatDist(ms, norm(d));
         n++;
@@ -507,7 +507,7 @@ for (const kind of ["moto", "race"].filter((k) => KINDS.includes(k))) for (const
       let worst = 0, at = ""; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(M); const [r, on] = along(kind, form, [v.x, v.y, v.z]); if (r < 0.12 && v.y > 0) continue; let t = Infinity; for (const h of on(X)) if (h < t) t = h; if (r - t > worst) { worst = r - t; at = [v.x, v.y, v.z].map((q) => q.toFixed(3)).join(","); } }
       check(worst * MM < SEEN[tier], tag + ": the face stays inside it (" + (worst * MM).toFixed(1) + " mm out at " + at + ")");
       if (tier || NO_CONTACT[kind] || kind === "plume") continue;
-      const cov = rig._hw.active.cover, band = cov.rim || cov.band, bins = new Array(16).fill(Infinity); if (!band) continue;
+      const cov = rig._hw.active.cover, band = cov.band, bins = new Array(16).fill(Infinity); if (!band) continue;
       for (const m of grp.children) { if (!m.isMesh || !m.visible || /strap|clear|tail/.test(m.userData.hatRole)) continue; for (const q of verts(m.geometry)) { const a = Math.atan2(q[0], q[2]); if (Math.abs(q[1] - band(a)) > 0.03) continue; const dv = [q[0] - HCx, q[1] - HCy, q[2] - HCz], hs = H.hits(norm(dv)); if (!hs.length) continue; const b = Math.floor(((a + Math.PI) / (2 * Math.PI)) * 16) % 16, d = Math.hypot(...dv) - Math.max(...hs); if (d < bins[b]) bins[b] = d; } }
       const off = bins.map((g, i) => { const deg = Math.round((i + 0.5) * 22.5 - 180); return isFinite(g) && g * MM > loose(deg, kind) ? (g * MM).toFixed(1) + " mm at " + deg : ""; }).filter(Boolean); check(!off.length, tag + ": its band touches him all round (" + off.join(", ") + ")");
     }
