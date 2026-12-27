@@ -925,7 +925,7 @@
       line: true, gauge: "none", vent: "none", mid: "tablet", con: "tray", wheel: "two", rim: hideOf(0x2a2b2d), door: hideOf(0xb4b6b7), doorTop: hideOf(0x3b3d41), doorMid: hideOf(0x8d9093), carpet: clothOf(0x36383b), head: clothOf(0x6e7073), belt: clothOf(0x232427) },
     // the watch: black, grey, wiped down once a shift
     interceptor: { chair: "soft", fill: "plain", hide: clothOf(0x2a2b2e), insert: clothOf(0x3c3e42), back: stuff(0x1d1e20), thread: stuff(0x55585e, THREAD), top: stuff(0x1f2022), low: stuff(0x2e2f33), band: stuff(0x3a3c40),
-      gauge: "pod", vent: "box", mid: "radio", con: "tunnel", wheel: "four", rim: hideOf(0x1b1c1e), door: stuff(0x2c2d31), doorTop: stuff(0x1f2022), carpet: stuff(0x1c1d1f), head: clothOf(0x9a9994), belt: clothOf(0x1a1b1d), duty: true, rearVinyl: hideOf(0x2b2d31) },
+      gauge: "pod", vent: "box", mid: "radio", con: "tunnel", wheel: "four", rim: hideOf(0x1b1c1e), door: stuff(0x2c2d31), doorTop: stuff(0x1f2022), carpet: stuff(0x1c1d1f), head: clothOf(0x9a9994), belt: clothOf(0x1a1b1d), duty: true, cage: true, rearVinyl: hideOf(0x2b2d31) },
     // a truck's cab: grey vinyl, a tall square dash
     semi: { chair: "lounge", fill: "quilt", hide: hideOf(0x5a2b24), insert: hideOf(0x6a332a), back: stuff(0x2c2a2a), thread: stuff(0xc09a78, THREAD), top: hideOf(0x292626), low: hideOf(0x57504a), band: stuff(0x6f4425, WOOD),
       gauge: "twin", vent: "round", mid: "radio", con: "tray", wheel: "four", rim: stuff(0x6f4425, WOOD), door: hideOf(0x57504a), doorTop: hideOf(0x292626), carpet: stuff(0x262424), head: hideOf(0xa79b8b), belt: clothOf(0x1c1c1d) },
@@ -1333,12 +1333,17 @@
       if (A.q) for (const e of [-0.052, 0.052]) A.tube([[e, bh - 0.02, -0.022], [e, hy - 0.05, -0.014]], 0.0055, R.metal, { M: bf, n: 5, cap: null });
     } else if (shell && A.q) A.pillow(w * 0.40, 0.085, 0.035, 0.6, R.insert, at(0, bh * 1.19, D + 0.012));
     if (shell && A.q) for (const e of [1, -1]) A.pillow(0.075, 0.034, 0.02, 0.7, stuff(0x0b0b0c), at(e * w * 0.17, bh * 0.93, D + 0.004, 0, 0, e * 0.35), 10, 4);     // where a harness goes through
+    if (shell && R.harness) {   // four straps to a turning lock
+      const at2 = (t) => { let i = 1; while (i < bk.length - 1 && bk[i][0] < t) i++; const a = bk[i - 1], b = bk[i], k = (t - a[0]) / (b[0] - a[0]); return D + a[1] + (b[1] - a[1]) * k; }, T = A.pick([0.93, 0.5, 0.16], [0.93, 0.66, 0.4, 0.15], [0.93, 0.78, 0.6, 0.42, 0.26, 0.14]);
+      for (const e of [1, -1]) { A.strap(T.map((t) => [e * w * (0.075 + 0.095 * (t - 0.14) / 0.79), bh * t, at2(t) + 0.007]), 0.042, R.harness, { M: bf, side: [1, 0, 0] }); A.strap([[s.x + e * w * 0.05, cy + 0.045, s.z - 0.115], [s.x + e * w * 0.26, cy + 0.022, s.z - 0.09], [s.x + e * w * 0.40, cy + 0.062, s.z - 0.10], [s.x + e * w * 0.49, cy + 0.02, s.z - 0.12]], 0.042, R.harness, { side: [0, 0, 1] }); }
+      if (A.q) A.tube([[0, bh * 0.13, at2(0.13) + 0.004], [0, bh * 0.13, at2(0.13) + 0.024]], 0.028, R.metal, { M: bf, n: A.pick(6, 8, 14), side: [1, 0, 0] });
+    }
     // what it stands on
     A.box(w * 0.62, Math.max(0.03, foot - floorY + 0.02), 0.36, s.x, (foot + floorY) / 2 + 0.005, s.z, stuff(0x18191b));
     if (A.q) for (const e of [1, -1]) A.box(0.035, 0.022, 0.50, s.x + e * w * 0.34, floorY + 0.012, s.z + 0.01, stuff(0x6a6d72, METAL));
     if (A.q > 1 && s.side) {      // on its outer side: what moves it
       const X = s.x + s.side * hw * 0.99; A.pillow(0.022, 0.05, 0.34, 0.3, stuff(0x1d1e20), mtx(X, cy - 0.085, s.z)); A.pillow(0.014, 0.012, 0.075, 0.5, R.metal, mtx(X + s.side * 0.014, cy - 0.075, s.z + 0.06), 8, 4); A.pillow(0.014, 0.034, 0.014, 0.5, R.metal, mtx(X + s.side * 0.014, cy - 0.072, s.z - 0.01, 0.2), 8, 4);
-      if (s.row === 0) A.sweep([[-w * 0.30, bh * 0.12, -0.108], [0, bh * 0.10, -0.128], [w * 0.30, bh * 0.12, -0.108]], [[0, -0.01], [0.012, 0], [0.012, bh * 0.36], [0, bh * 0.36]], R.back, { M: bf, side: [0, 0, -1], cap: R.back });      // the pocket behind it
+      if (s.row === 0 && !R.own) A.sweep([[-w * 0.30, bh * 0.12, -0.108], [0, bh * 0.10, -0.128], [w * 0.30, bh * 0.12, -0.108]], [[0, -0.01], [0.012, 0], [0.012, bh * 0.36], [0, bh * 0.36]], R.back, { M: bf, side: [0, 0, -1], cap: R.back });      // the pocket behind it
     }
   }
   // A BENCH: one cushion and one back for all who sit on it, a place pressed into them for each
@@ -1591,14 +1596,14 @@
      the whole one is not. Distances are those of a lens of sixty degrees: through a scope the car is as near as it looks.
      What stands in an instanced pool is not judged here (its object sits at the origin): carinstances.js takes one or
      the other when it takes the car, by the same rule (CBZ.cabinFar.whole). */
-  const CABIN_FAR = { out: 26, in: 22 };
-  CABIN_FAR.whole = function (d2, was, cam) { const e = cam && cam.projectionMatrix.elements, k = e && e[15] === 0 ? Math.max(1, e[5] / 1.7321) : 1, r = (was ? CABIN_FAR.out : CABIN_FAR.in) * k; return d2 < r * r; };
+  const CABIN_FAR = CBZ.deviceClass === "phone" ? { out: 14, in: 11 } : { out: 26, in: 22 };
+  CABIN_FAR.whole = function (d2, was, cam) { if (CABIN_FAR.force != null) return CABIN_FAR.force; const e = cam && cam.projectionMatrix.elements, k = e && e[15] === 0 ? Math.max(1, e[5] / 1.7321) : 1, r = (was ? CABIN_FAR.out : CABIN_FAR.in) * k; return d2 < r * r; };
   CBZ.cabinFar = CABIN_FAR;
   self.__cbzFar = function (o, cam) {
     if (o.isInstancedMesh) return false;
     const f = o.geometry._cbzFar; let v = o; for (let i = 0; i < f.up && v.parent; i++) v = v.parent;
     const e = v.matrixWorld.elements, c = cam.matrixWorld.elements, dx = e[12] - c[12], dy = e[13] - c[13], dz = e[14] - c[14], u = v.userData;
-    const near = v._cabNear = !!u._cabinBuilt && (CABIN_FAR.force != null ? CABIN_FAR.force : CABIN_FAR.whole(dx * dx + dy * dy + dz * dz, v._cabNear === true, cam));
+    const near = v._cabNear = !!u._cabinBuilt && CABIN_FAR.whole(dx * dx + dy * dy + dz * dz, v._cabNear === true, cam);
     return f.lite ? near : !near;
   };
   function plainCabinOpts(o) {
@@ -1680,7 +1685,7 @@
       for (const g of segs) cardOf(A, R, s, g[0], g[1], floorY, beltY - 0.012, () => halfW - 0.055, { bare: g[1] - g[0] < 0.5, a0: 0.12, a1: 0.7, row: 1 });
       if (q) for (const d of spans) A.box(0.060, 0.010, d[1] - d[0] - 0.05, s * (halfW - 0.085), floorY + 0.008, (d[0] + d[1]) / 2, R.metal);       // the sill one steps over
       // the post a door shuts on, and its rubber: without it daylight stood in the gap
-      for (const d of spans) for (const e of [-1, 1]) { const z = (e < 0 ? d[0] : d[1]) + e * 0.026; if (z > zR + 0.05 && z < zF - 0.05) A.box(0.012, beltY - floorY + 0.01, 0.068, s * (halfW - 0.080), (beltY + floorY) / 2, z, R.doorTop); }
+      for (const d of spans) for (const e of [-1, 1]) { const z = (e < 0 ? d[0] : d[1]) + e * 0.010; if (z > zR + 0.05 && z < zF - 0.05) A.box(0.012, beltY - floorY + 0.01, 0.092, s * (halfW - 0.080), (beltY + floorY) / 2, z, R.doorTop); }
     }
     const fwH = Math.max(0.12, T - 0.05 - floorY); A.box(cabW - 0.12, fwH, 0.07, 0, floorY + fwH / 2, zF - 0.05, R.carpet);
     // a tailgate car's room runs on to the tail (carbody.js cutLid's box is its cargo floor): no wall across it, or the open gate looks at a bulkhead
@@ -1734,7 +1739,14 @@
     if (!benchFront) { F.conW = Math.max(0.15, Math.min(0.25, Math.abs(front[0].x - front[front.length - 1].x) - front[0].w - 0.02)); F.conTop = cushionY + (R.own ? 0.07 : R.con === "bridge" ? 0.10 : 0.075); console_(A, R, F); }
     else {
       if (q) { const x = wheelX - 0.05, y = wheelY - 0.03, z = wheelZ + 0.10; A.tube([[x, y, z], [x - 0.09, y - 0.02, z - 0.04], [x - 0.155, y - 0.045, z - 0.075]], 0.006, R.metal, { n: 6 }); A.pillow(0.024, 0.024, 0.045, 0.7, R.rim, mtx(x - 0.165, y - 0.049, z - 0.080, 0.4), 8, 5); }        // a bench cab shifts on the column
-      A.box(0.34, 0.20, 0.12, 0, T - 0.24, fz + 0.05, R.low); if (q) for (const e of [-0.09, 0, 0.09]) A.tube([[e, T - 0.20, fz - 0.008], [e, T - 0.20, fz - 0.030]], 0.017, stuff(0x1c1d1f), { n: A.pick(4, 8, 14) });
+      if (R.mid !== "tablet") {      // what hangs under the middle of the dash: the heat, a shelf
+        const y = T - 0.075 - F.bandH - (R.mid === "stack" ? 0.150 : 0.045), zz = fz + 0.010; A.sweep([[0, y, zz + 0.012], [0, y - 0.018, zz - 0.012], [0, y - 0.085, zz - 0.010], [0, y - 0.115, zz + 0.030], [0, y - 0.150, zz + 0.090]], [[-0.150, -0.10], [-0.150, -0.012], [-0.138, 0], [0.138, 0], [0.150, -0.012], [0.150, -0.10]], R.top, { side: [-1, 0, 0], cap: R.top });
+        if (q) for (const e of [-0.085, 0, 0.085]) { A.tube([[e, y - 0.052, zz - 0.010], [e, y - 0.052, zz - 0.030]], 0.0165, stuff(0x1c1d1f), { n: A.pick(4, 8, 14) }); A.ring(0.021, 0.0022, R.metal, mtx(e, y - 0.052, zz - 0.013, 0, Math.PI, 0)); }
+      }
+    }
+    if (R.cage && Lay.rows > 1) {      // between who drives and who is driven: a frame, bars, a sheet of steel below
+      const z = seats[0].z - 0.40, xb = halfW - 0.13, xt = roofW / 2 - 0.10, y0 = cushionY + 0.24, y1 = roofY - 0.075, ym = lerpN(y0, y1, 0.36), xm = lerpN(xb, xt, 0.36), bar = stuff(0x202225, GLOSS);
+      A.box(xb * 2, ym - y0, 0.012, 0, (y0 + ym) / 2, z, stuff(0x2a2c2f)); for (const [y, x] of [[ym, xm], [y1, xt]]) A.tube([[-x, y, z], [x, y, z]], 0.011, bar); for (const s of [1, -1]) A.tube([[s * xm, ym, z], [s * xt, y1, z]], 0.011, bar); const n = A.pick(6, 9, 13); for (let k = 1; k < n; k++) { const t = k / n * 2 - 1; A.tube([[t * xm, ym, z], [t * xt, y1, z]], 0.0045, bar, { n: 4, cap: null }); }
     }
     if (R.duty) {      // who drives for a living has a box to talk to, and a screen on a stalk
       const w = 0.21, h = 0.107, M = mtx(-0.02, T - 0.055, fz - 0.115, -0.18, -0.35, 0); A.pillow(w + 0.02, h + 0.02, 0.022, 0.18, stuff(0x17181a), M, A.pick(8, 14, 18), A.pick(3, 4, 5)); pic.push([w, h, ATLAS.box, M.clone().multiply(mtx(0, 0, -0.0125))]); if (q) { A.pillow(w + 0.02, 0.014, 0.13, 0.2, stuff(0x1d1e20), mtx(-0.03, T - 0.125, fz - 0.185, 0.05, -0.35, 0), 14, 4); A.tube([[0, T - 0.13, fz - 0.10], [0, T - 0.22, fz - 0.05], [0, cushionY, fz - 0.10]], 0.012, stuff(0x232427), { n: 6 }); }
@@ -1781,7 +1793,7 @@
   }
   CBZ.ensureCabin = ensureCabin;
   if (CBZ.onUpdate && CBZ.isMobileDevice) {
-    const NEAR = 26, GONE = 40; let sweepT = 0, soonT = 0; const near = [];
+    const NEAR = CABIN_FAR.out + 5, GONE = NEAR + 12; let sweepT = 0, soonT = 0; const near = [];
     CBZ.onUpdate(42.5, function (dt) {
       const P = CBZ.player;
       if (P && P.driving && P._vehicle) ensureCabin(P._vehicle);

@@ -148,10 +148,13 @@
   // what of the sky lies on a pane: as bright as the day is, dark with the night
   let glint = null; function glintMat() { if (!glint) { glint = new THREE.MeshLambertMaterial({ color: 0xf4f8ff, transparent: true, opacity: 0.34, depthWrite: false }); glint.name = "hero-glint"; glint._shared = glint._lampGlass = true; } return glint; }
   /* SOFT THINGS IN A ROOM: hide, wool, thread, cloth. One material for all of them, the
-     colour in the points, and a little light of their own in that colour (a roofed room
-     has none but what its glass lets in). dye(hex) is what a Bench takes for a material. */
+     colour in the points, and the lift of a roofed room in that colour, which goes with the day. dye(hex) is what a Bench takes for a material. */
   let cloth = null; function dye(hex, glow) {
-    if (!cloth) { cloth = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x606060, vertexColors: true }); cloth.name = "hero-soft"; cloth._shared = true; cloth.userData.glowByColor = true; cloth.onBeforeCompile = function (sh) { sh.fragmentShader = sh.fragmentShader.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n\ttotalEmissiveRadiance *= vColor.rgb;"); }; cloth.customProgramCacheKey = () => "hero-soft"; }
+    // (lit exactly as the hide of the cabin it lies in: playercars.js cabinHook)
+    if (!cloth) {
+      cloth = new THREE.MeshLambertMaterial({ color: 0x383838, emissive: 0x42444a, vertexColors: true }); cloth.name = "hero-soft"; cloth._shared = true; cloth.userData.glowByColor = true; cloth.customProgramCacheKey = () => "hero-soft2";
+      cloth.onBeforeCompile = function (sh) { sh.uniforms.cabDay = CBZ.cabinDay || { value: 1 }; sh.fragmentShader = "uniform float cabDay;\n" + sh.fragmentShader.replace("#include <color_fragment>", "\tvec3 cabA = vec3( 0.05 );\n#ifdef USE_COLOR\n\tcabA = vColor.rgb * ( vColor.rgb * 0.88 + 0.12 );\n#endif\n\tdiffuseColor.rgb *= cabA;").replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n\ttotalEmissiveRadiance *= cabA * cabDay;"); };
+    }
     const k = glow || 1; return { of: cloth, dye: [(hex >> 16) / 255 * k, (hex >> 8 & 255) / 255 * k, (hex & 255) / 255 * k] };
   }
   /* A CAR IN TWO MATERIALS. What a car of its own wears besides paint, glass and light is
@@ -177,9 +180,9 @@
   function flat(name, color) { const m = new THREE.MeshLambertMaterial({ color: color }); m.name = name; m._shared = true; return m; }
 
   /* ---- THERE WHILE SOMEBODY IS NEAR. A cockpit and an engine under glass are worth
-     their triangles to whoever stands beside the car, and to nobody else: four times
-     a second, in at ten metres, out at thirteen. */
-  const NEAR = 10, FAR = 13, engines = new Map(), pits = new Map();
+     their triangles where they can be told from none: four times a second, by the rule
+     that hangs the car's whole cabin in place of its light one (playercars.js). */
+  const near = (d, was) => CBZ.cabinFar.whole(d * d, was, CBZ.camera), engines = new Map(), pits = new Map();
   function engineFor(H, style, stage) {
     const key = style + stage; if (engines.has(key)) return engines.get(key); const E = CBZ.engineBay, m = E && E.motor ? E.motor(H.engine.kind, stage) : null; if (m) { H.engine.fit(m, m.userData.size); m.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.userData.engineBay = true; } }); } engines.set(key, m); return m;
   }
@@ -189,10 +192,10 @@
     alive.length = 0; const L = CBZ.cityCars || []; for (let i = 0; i < L.length; i++) {
       const c = L[i], g = c && c.group, style = g && g.userData && g.userData.carStyle, H = style && HERO[style]; if (!H || !(H.pit || H.engine)) continue; const v = g.userData.carVisual || g, dx = c.pos.x - cam.x, dy = (c.pos.y || 0) - cam.y, dz = c.pos.z - cam.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz), F = c._hero || (c._hero = { on: null, stage: -1, well: null });
       if (F.root !== v) { F.root = v; if (H.mine) H.mine(c, v); F.well = null; F.on = null; F.pit = null; if (H.well) v.traverse((o) => { if (o.name === H.well) F.well = o; }); }
-      const I = v.userData && v.userData.cabinInfo, sit = !!(H.pit && I) && !c._husk && (c.player || d < (F.pit ? FAR : NEAR)); // (on foot beside it: its cabin a piece at a time, and the rest of it when that stands. It was 16 ms in the step he came within ten metres)
+      const I = v.userData && v.userData.cabinInfo, sit = !!(H.pit && I) && !c._husk && (c.player || near(d, !!F.pit)); // (on foot beside it: its cabin a piece at a time, and the rest of it when that stands. It was 16 ms in the step he came within ten metres)
       if (sit && !F.pit && !c.player && CBZ.isMobileDevice && CBZ.ensureCabin && !(v.userData && v.userData._cabinBuilt)) { CBZ.ensureCabin(c, true); if (!v.userData._cabinBuilt) { F.wait = true; } else F.wait = false; } else F.wait = false;
       if (F.wait) { /* next time */ } else if (sit && !F.pit) { if (CBZ.isMobileDevice && CBZ.ensureCabin) CBZ.ensureCabin(c); F.pit = pitFor(H, style, I, H.who && H.who(c)).clone(); v.add(F.pit); if (H.near) H.near(F.pit, c, v); } else if (!sit && F.pit) { v.remove(F.pit); F.pit = null; } if (F.pit && H.live) H.live(F.pit, c); if (F.pit && H.sway) alive.push(c);
-      if (!H.engine) continue; const E = CBZ.engineBay, open = !!(E && E.get && E.get(c, "rear")), P_ = c._parts, gone = !!(P_ && P_.motor), show = !open && !gone && !c._husk && d < (F.on ? FAR : NEAR), st = show && E && E.stageOf ? E.stageOf(c) : -1;
+      if (!H.engine) continue; const E = CBZ.engineBay, open = !!(E && E.get && E.get(c, "rear")), P_ = c._parts, gone = !!(P_ && P_.motor), show = !open && !gone && !c._husk && near(d, !!F.on), st = show && E && E.stageOf ? E.stageOf(c) : -1;
       if (F.well) F.well.visible = !open; if (show && (!F.on || F.stage !== st)) { if (F.on) v.remove(F.on); const m = engineFor(H, style, st); F.on = m ? m.clone() : null; F.stage = st; if (F.on) { F.on.name = "hero_engine"; F.on.userData.engineBay = true; v.add(F.on); } } else if (!show && F.on) { v.remove(F.on); F.on = null; F.stage = -1; }
     }
   }

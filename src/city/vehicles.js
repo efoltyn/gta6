@@ -5995,7 +5995,7 @@
     vis.traverse(function (o) {
       if (!o || !o.isMesh || !o.visible || !o.geometry) return;
       if (o.userData && (o.userData._cbzCarGlassTeeth || o.userData._cbzBroken || o.userData.goreDecal || o.userData.decal)) return;
-      if (o.name === "cabin_screens" || o.name === "cabin_room") return;
+      if (o.name === "cabin_screens" || o.name === "cabin_room" || o.name === "cabin_lite") return;
       const m = o.material;
       if (!m || Array.isArray(m) || m._lampGlass) return;
       if ((o.userData && o.userData.carGlass) || m.transmission > 0 || (m.transparent && m.opacity < 0.92 && !m._bodyPaint && !m._playerCarOwned)) {

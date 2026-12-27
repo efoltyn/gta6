@@ -207,7 +207,8 @@
 
   CBZ.carHero.vista = {
     // hard grey plastic, cloth with a blue thread in it
-    cabin: { radio: true, tone: { struct: [0.62, 0.62, 0.62], door: [0.58, 0.58, 0.59], dash: [0.42, 0.42, 0.43], carpet: [0.40, 0.39, 0.38], head: [1.10, 1.06, 0.98], leather: [0.34, 0.34, 0.34], trim: [0.78, 0.78, 0.80], belt: [0.40, 0.40, 0.42] }, seat: [0.66, 0.68, 0.74], insert: [0.46, 0.54, 0.74] },
+    cabin: { chair: "soft", fill: "pleat", hide: [0x55575d, "cloth"], insert: [0x445a86, "cloth"], back: [0x3a3b3e, "plastic"], thread: [0x7f95c4, "thread"], top: [0x3d3e41, "plastic"], low: [0x6a6b6d, "plastic"], band: [0x55565a, "plastic"],
+      gauge: "quiet", vent: "box", mid: "radio", con: "tunnel", wheel: "four", rim: [0x2b2c2e, "plastic"], door: [0x6a6b6d, "plastic"], doorTop: [0x3d3e41, "plastic"], doorMid: [0x445a86, "cloth"], carpet: [0x2f2f30, "cloth"], head: [0xb7b3aa, "cloth"], belt: [0x232427, "cloth"], badge: { sides: 14, tone: [0xb8bcc2, "metal"] } },
     door: ["door_open", "car_door_tin"], plateY: 0.800, livery: livery, who: who, mine: mine, near: near, live: live, sway: sway, pit: room,
     spec: function (S) { S.sweep = sweep; S.openNose = true; S.hoodXk = 0.88; S.hoodLip = 0.09; S.lidCut = { y: 0.672, x: 0.496 }; },
     dress: function (root, S, loft, M) {

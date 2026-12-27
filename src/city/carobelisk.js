@@ -150,7 +150,8 @@
   CBZ.carHero.obelisk = {
     pit: (I) => room(I, mats()), live: live, voice: "hush", door: ["door_open", "car_door_soft"], plateY: 0.432, handles: true,
     // ivory hide with oxblood under it and between
-    cabin: { tone: { struct: [0.44, 0.13, 0.13], door: [1.22, 1.06, 0.80], frame: [0.30, 0.28, 0.30], dash: [0.36, 0.11, 0.11], carpet: [0.46, 0.13, 0.13], belt: [0.46, 0.14, 0.14], head: [0.30, 0.28, 0.32], leather: [0.42, 0.13, 0.13], trim: [1.7, 1.65, 1.6] }, seat: [1.62, 1.40, 1.04], insert: [1.48, 1.27, 0.93], seam: [0.60, 0.12, 0.12], badge: { tone: [1.7, 1.7, 1.75], sides: 4 }, radio: true, rim: [0.40, 0.12, 0.12] },
+    cabin: { chair: "lounge", fill: "plain", hide: [0xeae0c8, "hide"], insert: [0xe3d7bc, "hide"], back: [0x5b1c1f, "hide"], thread: [0x7a1f24, "thread"], pipe: [0x6b1c21, "hide"], top: [0x541a1d, "hide"], low: [0xdccfb2, "hide"], band: [0x4a2a1c, "wood"],
+      gauge: "quiet", vent: "none", mid: "radio", con: "tunnel", wheel: "thin", rim: [0x541a1d, "hide"], door: [0xe0d4b9, "hide"], doorTop: [0x541a1d, "hide"], doorMid: [0x4a2a1c, "wood"], carpet: [0x571a1d, "cloth"], head: [0x262430, "cloth"], belt: [0x571a1d, "cloth"], badge: { sides: 4, tone: [0xd3d6da, "metal"] } },
     spec: function (S, b) { S.sculpt = sculpt; S.sweep = sweep; S.soft = true; S.openNose = true; S.beltIn = 0.010; S.hoodXk = 0.80; S.hoodLip = 0.10; S.lidCut = { y: 0.572, x: 0.610 }; for (const d of S.doors) if (d.row === 1) d.coach = true; S.deckKeys = [[-2.55, 1.068]]; S.extraStations = [S.sideGlassR, S.zCowl - 0.3]; },
     dress: function (root, S, loft, M) {
       const C = mats(M.trim), sec = loft.section, B = new Bench(); nose(B, S, sec, M, C); tail(B, S, sec, M, C); wallLines(B, S, sec, M, C); B.hang(root);

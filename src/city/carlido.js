@@ -121,8 +121,6 @@
     { const q = I.seatLayout.seats[0], cz = q.z + 0.26, y = q.cushionY + 0.088, w = 0.060, l = 0.075; B.quad(C.bright, V(-w, y, cz - l), V(w, y, cz - l), V(w, y, cz + l), V(-w, y, cz + l), up); for (const s of [1, -1]) { B.bar(C.bright, V(s * w, y - 0.004, cz - l), V(s * w, y - 0.004, cz + l), 0.004, 0.010, up); } for (const x of [-0.034, 0, 0.034]) B.bar(C.deep, V(x, y + 0.0015, cz - l * 0.72), V(x, y + 0.0015, cz + l * 0.72), 0.012, 0.001, up); B.bar(C.deep, V(-0.034, y + 0.0015, cz), V(0.034, y + 0.0015, cz), 0.012, 0.001, up); const a = V(0, y - 0.01, cz + 0.01), b = V(0.004, y + 0.150, cz - 0.030); B.tube(C.bright, a, b, 0.0055, 0.0045, 8); const S0 = [], m = thin ? 5 : 8; for (let i = 0; i <= m; i++) { const t = i / m * 3.14159, L = []; for (let j = 0; j <= m * 2; j++) { const v = j / (m * 2) * 6.28319; L.push(V(b[0] + Math.sin(t) * Math.cos(v) * 0.024, b[1] + 0.015 + Math.cos(t) * 0.024, b[2] + Math.sin(t) * Math.sin(v) * 0.024)); } S0.push(L); } B.skin(C.bright, S0, V(b[0], b[1] + 0.015, b[2]));
       // the brake for the hand, beside it
       B.tube(C.bright, V(-0.090, y - 0.04, cz - 0.10), V(-0.086, y + 0.055, cz + 0.05), 0.008, 0.008, 8); B.tube(C.dark, V(-0.0885, y + 0.0, cz - 0.037), V(-0.086, y + 0.055, cz + 0.05), 0.012, 0.012, 8); }
-    // white piping on every edge of the seats, pleats down their middle
-    for (const q of I.seatLayout.seats) { const T = 0.2, h = 0.40, at = (u, y, d) => V(q.x + u, q.cushionY + y * Math.cos(T) + d * Math.sin(T), q.z - 0.22 - y * Math.sin(T) + d * Math.cos(T)); for (const s of [1, -1]) { B.bar(C.pipe, at(s * 0.112, 0.05, 0.070), at(s * 0.108, h, 0.062), 0.006, 0.006, me); B.bar(C.pipe, V(q.x + s * 0.112, q.cushionY + 0.018, q.z - 0.14), V(q.x + s * 0.112, q.cushionY + 0.014, q.z + 0.21), 0.006, 0.006, up); } if (!thin) for (const u of [-0.066, -0.022, 0.022, 0.066]) { B.bar(C.seamc, at(u, 0.05, 0.0625), at(u, h, 0.0555), 0.004, 0.002, [0, 0, 1]); B.bar(C.seamc, V(q.x + u, q.cushionY + 0.019, q.z - 0.14), V(q.x + u, q.cushionY + 0.015, q.z + 0.21), 0.004, 0.002, up); } }
     B.hang(G); return G;
   }
   const HAND = (t) => -(2.36 - clamp(t, 0, 1) * 4.71) * -1;
@@ -133,13 +131,14 @@
 
   let set = null, slim = null;
   function mats(trim) {
-    if (!set) set = { deep: K.matte(0x040506), rib: K.matte(0x1c2025), dark: K.matte(0x0b0c0e), hide: K.matte(0x2f140a), cloth: K.matte(0x14100d), bright: K.metal(0xd2d7dc), silver: K.lacquer(0xaab2b8), steel: K.metal(0xa9aeb3), alloy: K.metal(0xb4b9be), gold: K.metal(0xc0913a), red: K.lacquer(0x9c0f0d), amber: K.lacquer(0xc05a08), dial: K.dye(0x050505), white: K.dye(0xf2efe4), pipe: K.dye(0xd9cdb4), seamc: K.dye(0x32150a), lens: K.lens(), glint: K.glint() };
+    if (!set) set = { deep: K.matte(0x040506), rib: K.matte(0x1c2025), dark: K.matte(0x0b0c0e), hide: K.matte(0x2f140a), cloth: K.matte(0x14100d), bright: K.metal(0xd2d7dc), silver: K.lacquer(0xaab2b8), steel: K.metal(0xa9aeb3), alloy: K.metal(0xb4b9be), gold: K.metal(0xc0913a), red: K.lacquer(0x9c0f0d), amber: K.lacquer(0xc05a08), dial: K.dye(0x050505), white: K.dye(0xf2efe4), lens: K.lens(), glint: K.glint() };
     if (thin && !slim) slim = Object.assign({}, set, { lens: null, glint: null }); if (thin && trim) slim.deep = slim.dark = slim.rib = trim; return thin ? slim : set;
   }
   CBZ.carHero.lido = {
     pit: (I) => cockpit(I, mats()), live: live, voice: "spyder", plateY: 0.402, handles: !thin,
     // hide the colour of a good cigar, a rim of mahogany, no screen, no heads on the seats
-    cabin: { tone: { struct: [0.50, 0.26, 0.16], door: [0.92, 0.44, 0.24], dash: [0.36, 0.20, 0.14], carpet: [0.52, 0.17, 0.13], leather: [0.50, 0.26, 0.16], trim: [2.0, 2.0, 2.05], chrome: [2.9, 2.9, 3.0] }, seat: [1.38, 0.66, 0.34], insert: [1.26, 0.58, 0.29], seam: [2.0, 1.8, 1.4], badge: { tone: [1.9, 1.5, 0.3], sides: 16 }, radio: true, rim: [0.92, 0.34, 0.12], spokes: [2.6, 2.6, 2.7], low: 0.42, gate: true },
+    cabin: { chair: "flat", short: 0.42, fill: "pleat", hide: [0x9c5326, "hide"], insert: [0x8f4a20, "hide"], back: [0x8a4720, "hide"], thread: [0xe9d9b8, "thread"], pipe: [0xe9d9b8, "hide"], top: [0x43261a, "hide"], low: [0x7f421e, "hide"], band: [0xc3c6c9, "metal"],
+      gauge: "quiet", vent: "none", mid: "radio", gate: true, con: "tunnel", wheel: "wood", rim: [0x7c3818, "wood"], spokes: [0xd6d9dc, "metal"], door: [0x94501f, "hide"], doorTop: [0x43261a, "hide"], carpet: [0x5c2219, "cloth"], badge: { sides: 16, tone: [0xe2b43a, "gloss"] } },
     spec: function (S, b) {
       S.open = true; S.sculpt = sculpt; S.sweep = sweep; S.soft = S.round = true; S.openNose = true; S.hoodXk = 0.74; S.hoodLip = 0.40; S.lidCut = { y: 0.475, x: 0.285 }; S.trackHalf = 0.828 - 0.03 - b.WW / 2; S.wipers = true; S.sillPaint = true;
       S.hoodKeys = [[1.30, 0.826], [1.72, 0.752], [2.00, 0.650]]; S.beltKeys = [[-0.05, 0.812], [-0.45, 0.798], [-0.85, 0.842]]; S.deckKeys = [[-1.20, 0.868], [-1.70, 0.800]]; S.yNose = 0.545; S.yTail = 0.665; S.yDeck = 0.862;
