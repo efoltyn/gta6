@@ -6162,7 +6162,7 @@
     /* A STONE WITH SLANTED SIDES (facade kit F.plate, F.mould, F.taper): what lies between two loops of as many corners,
        [x, y, z] each, convex: a voussoir, a gable, a weathering, a cyma, a spire. `what`: { kind: a word of core/wallskin.js,
        base: the first loop is seen too, sides: which of its sides are (0 none, 2 every other one; else all) }. Merged with the slanted members, per colour and kind. */
-    const loftList = [];
+    const loftList = [], putList = [];            // (putList: whole shapes, [geometry in the building's frame, colour])
     function loft(a, b, col, what) { if (a && b && a.length === b.length && a.length > 2) loftList.push([a, b, col, what || null]); }
     function loftGeometry(a, b, base, sides) {
       const n = a.length, P = [], N = [], I = [], c = [0, 0, 0];
@@ -6197,7 +6197,7 @@
     }
     const _bU = new THREE.Vector3(), _bV = new THREE.Vector3(), _bN = new THREE.Vector3(), _bM = new THREE.Matrix4();
     function flushBeams() {
-      if (!beamList.length && !loftList.length) return;
+      if (!beamList.length && !loftList.length && !putList.length) return;
       const BGU = THREE.BufferGeometryUtils;
       const byCol = new Map();
       for (const r of beamList) {
@@ -6218,7 +6218,12 @@
         let arr = byCol.get(key); if (!arr) { arr = []; byCol.set(key, arr); }
         arr.push(loftGeometry(r[0], r[1], !!(r[3] && r[3].base), r[3] ? r[3].sides : 1));
       }
-      beamList.length = loftList.length = 0;
+      for (const r of putList) {
+        const g = r[0]; if (!g.index) { const I = []; for (let i = 0; i < g.attributes.position.count; i++) I.push(i); g.setIndex(I); }
+        const key = r[1] * 16; let arr = byCol.get(key); if (!arr) { arr = []; byCol.set(key, arr); }
+        arr.push(g);
+      }
+      beamList.length = loftList.length = putList.length = 0;
       byCol.forEach(function (geos, key) {
         const matD = skinMat(Math.floor(key / 16), key % 16);
         const geo = (BGU && BGU.mergeBufferGeometries && geos.length > 1) ? BGU.mergeBufferGeometries(geos) : null;
@@ -6943,6 +6948,8 @@
     const dressedKit = kitDressedDef;
     surf = surfacesOf(dressedKit, [frontHex, color], bareWall, kitFaced);
     if (surf) wallOpt.skin = surf.wall;
+    // between the bars of a metal front its own metal shows, not the paint of a shell nobody sees (the rooms keep that: _cbzWallIn)
+    const shellHex = surf && surf.wall === CBZ.wallSkin.KIND.metal && frontHex != null ? shadeHex(frontHex, 0.8) : color;
 
     if (late()) { yield; pace(true); }
     // ---- 2. THE OPENINGS ------------------------------------------------------
@@ -7288,9 +7295,10 @@
     const doorHole = (!opts.garageGround && !opts.showroom) ? { s: doorSide, k: 0, t0: -DOORW / 2, t1: DOORW / 2, y0: 0, y1: doorTop, door: true } : null;
     function wallPiece(f, a0, a1, y0, y1) {
       const n = f.out * (f.halfN - WT / 2);
-      const m = f.horiz ? lbox((a0 + a1) / 2, (y0 + y1) / 2, n, a1 - a0, y1 - y0, WT, color, wallOpt)
-        : lbox(n, (y0 + y1) / 2, (a0 + a1) / 2, WT, y1 - y0, a1 - a0, color, wallOpt);
+      const m = f.horiz ? lbox((a0 + a1) / 2, (y0 + y1) / 2, n, a1 - a0, y1 - y0, WT, shellHex, wallOpt)
+        : lbox(n, (y0 + y1) / 2, (a0 + a1) / 2, WT, y1 - y0, a1 - a0, shellHex, wallOpt);
       m._cbzWallOut = f.s;                         // (core/batch.js: the side towards the room is plaster)
+      if (shellHex !== color) m._cbzWallIn = gradeHex(color);
       const nlo = f.out > 0 ? f.halfN - WT : -f.halfN, nhi = nlo + WT;
       wallBoxes.push(f.horiz ? [a0, a1, y0, y1, nlo, nhi] : [nlo, nhi, y0, y1, a0, a1]);
     }
@@ -7390,6 +7398,10 @@
         if (CBZ.cityInteriorGlow) CBZ.cityInteriorGlow(bgroup, ox + x, y, oz + z, ww, hh, nrm, o);
       },
       lamp: function (x, y, z, bw, bh, bd, col) { lbox(x, y, z, bw, bh, bd, col, { mat: doorLampMat(col, 1.25), cast: false }); },
+      rod: function (p, q, thick, col) { beam(p[0], p[1], p[2], q[0], q[1], q[2], thick, thick, q[0] === p[0] ? 1 : 0, q[0] === p[0] ? 0 : 1, col); },
+      loft: loft,
+      put: function (geo, col, x, y, z) { geo.translate(x, y, z); putList.push([geo, col]); },
+      solid: function (x0, x1, z0, z1, y0, y1) { const c = { minX: ox + x0, maxX: ox + x1, minZ: oz + z0, maxZ: oz + z1, y0: y0, y1: y1, ref: null, noBreach: true }; CBZ.colliders.push(c); cols.push(c); },
       number: function (x, y, z, nrm, text, hh) { numWant.push([x, y, z, nrm, String(text), hh || 0.18]); },      // (hung when the front is finished: hangNumbers)
       plat: function (x0, x1, z0, z1, top) {
         const p = { minX: ox + x0, maxX: ox + x1, minZ: oz + z0, maxZ: oz + z1, top: top };
@@ -7518,7 +7530,7 @@
         doorKind === "derelict" ? "house" : doorKind, {
           number: doorKind === "derelict" ? null : houseNo,
           frameCol: doorKind === "derelict" ? 0x2b2824 : (doorKind === "office" || doorKind === "shop" ? 0x24282d : shadeHex(color, 0.45)),
-          numberOver: doorKind === "shop",
+          numberOver: doorKind === "shop", canopyCol: kitWinFrame != null && skinLum(kitWinFrame) < 0.35 ? kitWinFrame : undefined,
           stoneCol: WPAL.stone, cheekCol: shadeHex(color, 0.92),
           light: doorKind !== "derelict" && doorKind !== "shop",
           // a grammar that built its own doorcase and stoop keeps them
@@ -7528,6 +7540,8 @@
           // (a deep portal has it on its pier, not in the shade behind that)
           numberAt: kitDressedDef && kitDressedDef.portal && storeys >= 2 && doorKind !== "shop" ? kitDressedDef.portal : null,
           canopy: opts.nameOver || kitDressedDef && kitDressedDef.canopy === false ? false : undefined,         // the host letters the wall over this door
+          planters: (doorKind === "lobby" || doorKind === "office") && !opts.nameOver && !(kitDressedDef && (kitDressedDef.canopy === false || kitDressedDef.portal)) && !kitDoorDrawn &&
+            (f.horiz ? w : d) > 9 && !(opts.reach != null && opts.reach < 1.2) && h01b(0x5e1) < 0.6,
         });
     }
     for (const roller of rollers) {
@@ -7594,7 +7608,7 @@
     // colour (it was one fixed grey band on every building in the city), with
     // a metal coping that oversails both faces, and on the roof side the
     // membrane turned up the wall as base flashing with its termination bar.
-    const PARC = shadeHex(color, 0.94), FLASHC = 0x4d4a45, TBAR = 0x7c8084;
+    const PARC = shadeHex(shellHex, 0.94), FLASHC = 0x4d4a45, TBAR = 0x7c8084;
     // The +-z runs are FULL building width: they used to span only the slab,
     // which left a WT x WT notch out of the parapet at all four corners.
     lbox(0, rTop + pp / 2, d / 2 - WT / 2, w, pp, WT, PARC, { los: true, skin: wallOpt.skin });

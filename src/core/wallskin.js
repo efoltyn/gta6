@@ -89,7 +89,7 @@
     "  int k = int( vWkK + 0.5 ); float dist = length( vViewPosition );\n" +
     // floodlights: from below, a pool each three metres
     "  if ( k > 7 ) { k -= 8; if ( wkNight > 0.0 ) { vec3 fn = normalize( vWkN ); float s = dot( vWkP.xz, vec2( fn.z, - fn.x ) ), pool = 0.5 + 0.5 * cos( s * 2.1 );\n" +
-    "    wkGlow = ( base * 0.95 + 0.03 ) * vec3( 1.0, 0.80, 0.54 ) * wkNight * ( 0.55 + 0.45 * pool ) * ( fn.y > 0.5 ? 0.12 : fn.y < -0.5 ? 1.2 : 1.0 ) * ( 1.0 - 0.8 * smoothstep( 250.0, 420.0, dist ) ); } }\n" +
+    "    wkGlow = ( base * 0.72 + 0.03 ) * vec3( 1.0, 0.80, 0.54 ) * wkNight * ( 0.55 + 0.45 * pool ) * ( fn.y > 0.5 ? 0.12 : fn.y < -0.5 ? 1.2 : 1.0 ) * ( 1.0 - 0.8 * smoothstep( 250.0, 420.0, dist ) ); } }\n" +
     "  if ( k == 0 ) return base;\n" +
     "  vec3 n = normalize( vWkN );\n" +
     "  bool flatOne = abs( n.y ) > 0.6;\n" +
