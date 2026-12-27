@@ -398,23 +398,25 @@
       g.strokeStyle = "rgba(8,8,9,0.7)"; g.lineWidth = 3;
       for (let i = 0; i < 9; i++) { let x = R() * W, y = R() * H; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 8; k++) { x += R() * 40; y += (R() - 0.5) * 26; g.lineTo(x, y); } g.stroke(); }
     }
-    // the rubbered-in groove: a dark band with streaks along s
-    const gu0 = concrete ? -7.2 : -6.0, gu1 = concrete ? 0.5 : 2.0;
-    const gy0 = py(gu1), gy1 = py(gu0);
-    const grd = g.createLinearGradient(0, gy0 - 30, 0, gy1 + 30);
-    const dk = concrete ? "30,30,30" : "6,6,7";
-    grd.addColorStop(0, "rgba(" + dk + ",0)"); grd.addColorStop(0.2, "rgba(" + dk + "," + (concrete ? 0.55 : 0.45) + ")");
-    grd.addColorStop(0.75, "rgba(" + dk + "," + (concrete ? 0.62 : 0.5) + ")"); grd.addColorStop(1, "rgba(" + dk + ",0)");
-    g.fillStyle = grd; g.fillRect(0, gy0 - 30, W, gy1 - gy0 + 60);
-    for (let i = 0; i < 180; i++) {
-      const y = gy0 + R() * (gy1 - gy0); g.fillStyle = "rgba(" + dk + "," + (0.15 + R() * 0.3).toFixed(2) + ")";
-      g.fillRect(0, y, W, 1 + R() * 3);
+    /* the rubbered-in groove, laid on a texel row at a time so it comes and
+       goes smoothly across the track, and above it the dust and crumbs that
+       have been thrown out of it: a haze with specks a texel big (a texel is
+       1.6 cm along and 3.7 up; anything bigger reads as a tile) */
+    const gu0 = concrete ? -7.2 : -6.0, gu1 = concrete ? 0.5 : 2.0, dk = concrete ? "30,30,30" : "6,6,7";
+    const S = (x) => { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); };
+    let wander = 0;
+    for (let y = 0; y < H; y++) {
+      const u = D.INNER + (H - y - 0.5) / H * span; wander += (R() - 0.5) * 0.03 - wander * 0.08;
+      const groove = S((u - gu0 + 1.2) / 2.6) * S((gu1 + 1.6 - u) / 3.4) * (concrete ? 0.76 : 0.62) * (1 + wander);
+      if (groove > 0.004) { g.fillStyle = "rgba(" + dk + "," + groove.toFixed(3) + ")"; g.fillRect(0, y, W, 1); }
+      const haze = 0.13 * S((u - gu1) / 1.8) * S((8.6 - u) / 3.5); if (haze > 0.004) { g.fillStyle = "rgba(12,12,12," + haze.toFixed(3) + ")"; g.fillRect(0, y, W, 1); }
     }
-    // marbles: rubber crumbs above the groove
-    for (let i = 0; i < 5000; i++) {
-      const u = gu1 + 0.6 + Math.pow(R(), 0.8) * 5.5, y = py(u);
-      g.fillStyle = "rgba(12,12,12," + (0.4 + R() * 0.5).toFixed(2) + ")";
-      const s = 1.5 + R() * 2.5; g.fillRect(R() * W, y, s, s);
+    for (let i = 0; i < 90; i++) {                                          // single passes, long and faint
+      const y = py(gu0 + R() * (gu1 - gu0)), x = R() * W, l = (0.3 + R() * 0.6) * W; g.fillStyle = "rgba(" + dk + "," + (0.04 + R() * 0.08).toFixed(3) + ")";
+      g.fillRect(x, y, l, 1); g.fillRect(x - W, y, l, 1);
+    }
+    for (let i = 0; i < 11000; i++) {
+      g.fillStyle = "rgba(12,12,12," + (0.12 + R() * 0.33).toFixed(2) + ")"; g.fillRect((R() * W) | 0, py(gu1 + 0.8 + Math.pow(R(), 1.25) * 6.6) | 0, 1, 1);
     }
     // the shoulder (past the white line) is dirtier
     g.fillStyle = concrete ? "rgba(70,68,62,0.35)" : "rgba(50,48,44,0.3)"; g.fillRect(0, 0, W, py(D.HALF_W));
@@ -470,9 +472,9 @@
     // the sign atlas's eight sponsor boards and its four wide ones (their grounds: the lettering is a few per cent of a board)
     sponsors: [[0.606, 0.072, 0.092], [0.032, 0.021, 0.006], [0.056, 0.097, 0.321], [0.868, 0.154, 0.015], [0.933, 0.94, 0.936], [0.971, 0.611, 0.001], [0.024, 0.039, 0.052], [0.032, 0.171, 0.105]],
     sponsorsWide: [[0.292, 0.005, 0.016], [0.45, 0.103, 0.149], [1, 0.822, 0.5], [0.012, 0.084, 0.052]],
-    concrete: [[-9, -8, 0.395, 0.336, 0.239], [-8, -7, 0.184, 0.184, 0.175], [-7, 0, 0.049, 0.049, 0.047], [0, 1, 0.119, 0.119, 0.114],
-      [1, 8, 0.261, 0.261, 0.247], [8, 9, 0.388, 0.386, 0.362], [9, 10, 0.198, 0.196, 0.181]],
-    asphalt: [[-9, -8, 0.163, 0.105, 0.024], [-8, -6, 0.022, 0.023, 0.025], [-6, 2, 0.006, 0.006, 0.006],
+    concrete: [[-9, -8, 0.398, 0.339, 0.242], [-8, -7, 0.208, 0.208, 0.198], [-7, 0, 0.052, 0.052, 0.051], [0, 1, 0.148, 0.148, 0.141],
+      [1, 8, 0.242, 0.242, 0.229], [8, 9, 0.387, 0.385, 0.361], [9, 10, 0.198, 0.196, 0.180]],
+    asphalt: [[-9, -8, 0.163, 0.105, 0.024], [-8, -6, 0.022, 0.023, 0.025], [-6, 2, 0.008, 0.008, 0.009],
       [2, 8, 0.020, 0.021, 0.023], [8, 9, 0.141, 0.139, 0.132], [9, 10, 0.026, 0.026, 0.026]],
   };
   /* the markings atlas: white, yellow, red, black, grey seam + a checker band */
@@ -805,13 +807,13 @@
     const tPos = new Float32Array(NQ * 12), tUV = new Float32Array(NQ * 8), tFade = new Float32Array(NQ * 12);
     const tIdx = []; for (let q = 0; q < NQ; q++) { const b = q * 4; tIdx.push(b, b + 1, b + 2, b, b + 2, b + 3); }
     for (let q = PERM; q < NQ; q++) for (let k = 0; k < 4; k++) tFade[(q * 4 + k) * 3] = -1e6;   // unborn: faded out
-    function putQuad(q, L0, R0, L1, R1, v0, v1, birth, str, perm) {
+    function putQuad(q, L0, R0, L1, R1, v0, v1, birth, str, perm, str0) {          // str0: how dark its near end is, if not the same
       const P = [L0, R0, R1, L1], UVs = [0, v0, 1, v0, 1, v1, 0, v1];
       for (let k = 0; k < 4; k++) {
         const o = (q * 4 + k);
         tPos[o * 3] = P[k][0]; tPos[o * 3 + 1] = P[k][1]; tPos[o * 3 + 2] = P[k][2];
         tUV[o * 2] = UVs[k * 2]; tUV[o * 2 + 1] = UVs[k * 2 + 1];
-        tFade[o * 3] = birth; tFade[o * 3 + 1] = str; tFade[o * 3 + 2] = perm;
+        tFade[o * 3] = birth; tFade[o * 3 + 1] = k < 2 && str0 != null ? str0 : str; tFade[o * 3 + 2] = perm;
       }
     }
     // baked: dark arcs through the turns, a little below the groove centre, drifting up on exit
@@ -850,7 +852,7 @@
     rubber.matrixAutoUpdate = false; rubber.updateMatrix();
 
     // live marks: strips that continue while a wheel keeps sliding
-    const strips = []; for (let i = 0; i < 48; i++) strips.push({ x: 0, z: 0, t: -9, s: 0, L: [0, 0, 0], R: [0, 0, 0], v: 0 });
+    const strips = []; for (let i = 0; i < 48; i++) strips.push({ x: 0, z: 0, t: -9, s: 0, L: [0, 0, 0], R: [0, 0, 0], v: 0, a: 0 });
     let ring = 0, dirtyLo = Infinity, dirtyHi = -1, now = 0;
     const NR = {}, cL = [0, 0, 0], cR = [0, 0, 0];
     function corners(x, z, yaw, w, hint, outL, outR) {
@@ -864,10 +866,19 @@
       outR[0] = x - lx; outR[2] = z - lz; outR[1] = yOf(NR.u - du);
       return NR.s;
     }
-    function skid(x, y, z, yaw, width, strength) {
+    /* key: whose wheel it is, if the caller knows (race_scars.js). Its strip is
+       then its own, joined up however far it went since the last frame, and
+       dark only as far as it was sliding at each end. Without one the nearest
+       strip within 1.8 m is taken to be the same wheel. */
+    const keyed = {};
+    function skid(x, y, z, yaw, width, strength, key) {
       width = width || 0.3; strength = strength == null ? 1 : strength;
-      let best = null, bd = 3.24;
-      for (const st of strips) {
+      let best = null, bd = 3.24, mine = null;
+      if (key != null) {
+        mine = keyed[key] || (keyed[key] = { x: 0, z: 0, t: -9, s: 0, L: [0, 0, 0], R: [0, 0, 0], v: 0, a: 0 });
+        const d = (x - mine.x) * (x - mine.x) + (z - mine.z) * (z - mine.z);
+        if (now - mine.t < 0.35 && d < 64) { if (d < 0.0004) return; best = mine; bd = d; }
+      } else for (const st of strips) {
         if (now - st.t > 0.35) continue;
         const d = (x - st.x) * (x - st.x) + (z - st.z) * (z - st.z);
         if (d < bd && d > 0.0004) { bd = d; best = st; }
@@ -876,20 +887,20 @@
         const s = corners(x, z, yaw, width, best.s, cL, cR);
         const len = Math.sqrt(bd), v1 = best.v + len / 1.2;
         const q = PERM + ring; ring = (ring + 1) % RING;
-        putQuad(q, best.L, best.R, cL, cR, best.v, v1, now, strength, 0);
+        putQuad(q, best.L, best.R, cL, cR, best.v, v1, now, strength, 0, mine ? best.a : strength); best.a = strength;
         dirtyLo = Math.min(dirtyLo, q); dirtyHi = Math.max(dirtyHi, q);
         best.x = x; best.z = z; best.t = now; best.s = s; best.v = v1;
         best.L[0] = cL[0]; best.L[1] = cL[1]; best.L[2] = cL[2]; best.R[0] = cR[0]; best.R[1] = cR[1]; best.R[2] = cR[2];
       } else {
         // start a strip: the oldest slot
-        let o = strips[0]; for (const st of strips) if (st.t < o.t) o = st;
+        let o = mine || strips[0]; if (!mine) for (const st of strips) if (st.t < o.t) o = st;
         const fx = Math.sin(yaw) * 0.25, fz = Math.cos(yaw) * 0.25;
         const s = corners(x - fx, z - fz, yaw, width, null, o.L, o.R);
         o.x = x - fx; o.z = z - fz; o.t = now; o.s = s; o.v = 0;
         // lay the first short piece at once
         const s2 = corners(x, z, yaw, width, s, cL, cR);
         const q = PERM + ring; ring = (ring + 1) % RING;
-        putQuad(q, o.L, o.R, cL, cR, 0, 0.4, now, strength, 0);
+        putQuad(q, o.L, o.R, cL, cR, 0, 0.4, now, strength, 0, mine ? 0 : strength); o.a = strength;
         dirtyLo = Math.min(dirtyLo, q); dirtyHi = Math.max(dirtyHi, q);
         o.x = x; o.z = z; o.s = s2; o.v = 0.4;
         o.L[0] = cL[0]; o.L[1] = cL[1]; o.L[2] = cL[2]; o.R[0] = cR[0]; o.R[1] = cR[1]; o.R[2] = cR[2];
