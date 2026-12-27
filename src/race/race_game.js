@@ -422,6 +422,6 @@
   SES.layGrid();                                  // the cars stand on the grid under the opening sweep
   if (Q.get("go") === "1" || AUTO) setTimeout(begin, 50);
   window.__raceReady = true;
-  const b = $("boot"); if (b) b.remove();
   requestAnimationFrame(frame);
+  if (window.CBZ && CBZ.loadScreen) CBZ.loadScreen.ready();
 })();

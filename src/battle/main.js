@@ -6,17 +6,15 @@
    CBZ.npcwar.onBoot(), in file order, once the armoury is in. */
 
 const WARM = Q.get("warm") !== "0";           // the revert switch for the load
-bootst("OPENING THE STUDIO");
 if (WARM) {
   CBZ.studio.warm(ARMOURY);                   // in the air before the studio starts
   CBZ.studio.prefetch(NEED);
 }
 CBZ.studio.need(NEED).then(function () {
-  bootst("OPENING THE ARMOURY");
   return WARM ? loadArmoury() : loadArmourySerial();
 }).then(function () {
   CBZ.npcwar.runBoot();
 }).catch(function (e) {
-  bootst("LOAD FAILED " + (e && e.message ? e.message : e));
+  LOADS.fail({ game: "npcwar" });
   console.error(e);
 });

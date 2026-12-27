@@ -75,7 +75,6 @@
     padding:22px;border-radius:18px;background:#4fbf6a;color:#07130b;font:800 21px/1 inherit;
     letter-spacing:.14em;box-shadow:0 6px 0 #2f8a4a}
   #gate button:active{transform:translateY(3px);box-shadow:0 3px 0 #2f8a4a}
-  #gate .st{margin-top:18px;font-size:11px;letter-spacing:.18em;opacity:.4;min-height:15px}
   #streak{position:fixed;left:50%;bottom:calc(120px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);
     z-index:41;font-size:15px;font-weight:800;letter-spacing:.22em;color:#ffc46a;opacity:0;transition:opacity .3s;pointer-events:none;
     text-shadow:0 2px 6px rgba(0,0,0,.8)}
@@ -158,6 +157,7 @@ body.full-map-open #speech, body.sim-view #speech{ display:none !important; }
 </head>
 <body>
 
+<script src="../src/core/loadscreen.js?v=real1227" data-game="bombsurvivor" data-steps="files 5000, sea 700, island 2500, town 3500, airport 2500, people 2000, frames 2000"></script>
 <div id="gate"><div class="in">
   <h1>BOMB <em>SURVIVOR</em></h1>
   <p>BOMB THE CITY. THEN SURVIVE IT.</p>
@@ -167,7 +167,6 @@ body.full-map-open #speech, body.sim-view #speech{ display:none !important; }
     <li><b>3</b>A red ring on the ground is where a bomb will land. Get out of it, or get under a roof.</li>
   </ol>
   <button id="go" data-boot-entry>PLAY</button>
-  <div class="st" id="st"></div>
   <a class="menu" href="../index.html">MAIN MENU</a>
 </div></div>
 <a class="menu" id="pauseMenu" href="../index.html">MAIN MENU</a>
@@ -208,10 +207,11 @@ const NEEDS = [
 ];
 if (WANT_AIRPORT) NEEDS.push("airport");
 
+const LOADS = window.CBZ.loadScreen, FILES = CBZ.studio.plan(NEEDS).files.length; let filesIn = 0;
+CBZ.studio.onProgress(function () { LOADS.progress(++filesIn / FILES); });
 CBZ.studio.need(NEEDS).then(function () {
 const CBZ = window.CBZ, THREE = window.THREE;
 const el = function (id) { return document.getElementById(id); };
-const st = function (t) { const n = el("st"); if (n) n.textContent = t; };
 
 // ============================================================ THE RULES
 const SQUAD         = 4;        // per side: you and three
@@ -266,7 +266,7 @@ const stats = {};
 function statsFor(team) { return stats[team] || (stats[team] = { runnerKill: 0, gunKill: 0, building: 0, civilian: 0, bomberDown: 0, manned: 0 }); }
 
 // ============================================================ BOOT
-st("RAISING THE STRAIT");
+LOADS.step("sea");
 CBZ.micro.boot({
   fov: 70, far: 15000, exposure: 0.92,
   sky: { top: 0x5f8fbf, bottom: 0xe2d2bd, fogNear: 1400, fogFar: 7800, radius: 11000 },
@@ -311,10 +311,10 @@ CBZ.studio.join({
   route: "bomb survivor units + hurt()",
 });
 
-st("THE MILITARY ISLAND");
+LOADS.step("island");
 base = CBZ.studio.raise("militaryisland");
 
-st("DOWNTOWN");
+LOADS.step("town");
 town = CBZ.studio.town({
   at: TOWN_AT, seed: WORLD_SEED, name: "Talloran",
   cols: 6, rows: 6, blockW: 42, blockD: 42, roadW: 14, density: 0.95,
@@ -333,9 +333,9 @@ if (town && town.rect) {
 const APRON_HOLE = town && town.rect ? { minX: town.rect.minX - 3, maxX: town.rect.maxX + 3,
   minZ: town.rect.minZ - 3, maxZ: town.rect.maxZ + 3 } : null;
 
-if (WANT_AIRPORT) { st("HALLORAN FIELD"); port = CBZ.studio.raise("airport"); }
+if (WANT_AIRPORT) { LOADS.step("airport"); port = CBZ.studio.raise("airport"); }
 
-st("SETTLING THE MAP");
+LOADS.step("people");
 CBZ.studio.settle(CBZ.scene);
 
 CBZ.ordnance.init({ scene: CBZ.scene, groundAt: groundAt });
@@ -1607,7 +1607,7 @@ setInterval(function () {
 }, 250);
 
 for (let i = 0; i < guns.length; i++) refreshGunLook(guns[i]);
-st("READY");
+LOADS.ready();
 el("go").addEventListener("click", function () {
   el("gate").style.display = "none";
   started = true;
@@ -1632,7 +1632,7 @@ window.__bomb = {
     };
   },
 };
-});
+}).catch(function (e) { LOADS.fail(); throw e; });
 })();
 </script>
 </body>

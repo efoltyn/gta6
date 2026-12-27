@@ -117,6 +117,7 @@
 </style>
 </head>
 <body>
+<script src="../src/core/loadscreen.js?v=real1227" data-game="ocean" data-steps="page 2500, frames 1500"></script>
 <div id="game"></div>
 <div id="uw"></div>
 <div id="danger"></div>
@@ -2165,6 +2166,7 @@ drawSonar(true);
 loop();
 if (/[?&]boot=1/.test(location.search)) startGame();
 window.__ocean.ready = true;
+CBZ.loadScreen.ready();
 })();
 </script>
 </body>

@@ -80,16 +80,6 @@
   canvas{display:block}
   button{font:inherit;color:inherit}
 
-  /* ---- boot ---- */
-  #boot{position:fixed;inset:0;z-index:var(--z-boot);display:flex;flex-direction:column;
-    align-items:center;justify-content:center;gap:16px;
-    background:radial-gradient(120% 90% at 50% 30%,#2a1d0e,#120e09 70%)}
-  #boot h1{margin:0;font-size:clamp(28px,9vw,60px);letter-spacing:-.02em;line-height:.92;text-align:center}
-  #boot h1 em{font-style:normal;color:var(--hot)}
-  #bootbarwrap{width:min(420px,72vw);height:4px;border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden}
-  #bootbar{height:100%;width:0;background:var(--hot);transition:width .18s linear}
-  #bootst{font-size:11px;letter-spacing:.22em;opacity:.55}
-
   /* ============================================================ THE LADDER
      Every fixed layer in this game, in one place, in order. It is written
      down because it was not: the layers were numbered independently in six
@@ -627,11 +617,7 @@ body.full-map-open #speech, body.sim-view #speech{ display:none !important; }
 </style>
 </head>
 <body>
-<div id="boot">
-  <h1>DESERT <em>WARLORD</em></h1>
-  <div id="bootbarwrap"><div id="bootbar"></div></div>
-  <div id="bootst">OPENING THE STUDIO</div>
-</div>
+<script src="../src/core/loadscreen.js?v=real1227" data-game="warlord" data-steps="files 5000, world 3500, frames 1500"></script>
 <div id="hud"></div>
 <div id="wlSpeed">
   <input id="wlSpeedR" type="range" min="0" max="8" step="1" value="2" aria-label="GAME SPEED">
@@ -648,8 +634,8 @@ body.full-map-open #speech, body.sim-view #speech{ display:none !important; }
 "use strict";
 (function () {
 const el = function (id) { return document.getElementById(id); };
-const bootst = function (t) { const n = el("bootst"); if (n) n.textContent = t; };
 const CBZ = window.CBZ = window.CBZ || {};
+const LOADS = CBZ.loadScreen;            // (core/loadscreen.js)
 const Q = new URLSearchParams(location.search);
 
 /* ============================================================ LOAD
@@ -767,15 +753,8 @@ const WARLORD = [
 const PLAN = CBZ.studio.plan(NEED);
 let TOTAL = PLAN.files.length + ARMOURY.length + WARLORD.length;
 let got = 0;
-function bar(label) {
-  const b = el("bootbar");
-  if (b) b.style.width = Math.round(got / Math.max(1, TOTAL) * 100) + "%";
-  if (label) bootst(label + "  " + got + "/" + TOTAL);
-}
-CBZ.studio.onProgress(function (p) {
-  got++;
-  bar(p.file.replace(/^.*\//, "").replace(/\.js$/, "").toUpperCase());
-});
+function bar() { LOADS.progress(got / Math.max(1, TOTAL)); }
+CBZ.studio.onProgress(function () { got++; bar(); });
 
 /* ORDERED EXECUTION, PARALLEL DOWNLOAD — battle.html's own trick, and it is
    the difference between a 31-round-trip boot and a one-round-trip boot on a
@@ -784,7 +763,7 @@ CBZ.studio.onProgress(function (p) {
    these files calls addLandmass, so no file depends on being alone in flight.
    An optional file that 404s must not take the page with it — a missing
    warnet.js should cost you multiplayer, not the game. */
-function loadBatch(list, label, optional) {
+function loadBatch(list, optional) {
   return new Promise(function (resolve) {
     let left = list.length;
     if (!left) return resolve();
@@ -792,7 +771,7 @@ function loadBatch(list, label, optional) {
       const s = document.createElement("script");
       s.src = CBZ.studio.root + rel;
       s.async = false;
-      const tick = function () { got++; bar(label); if (--left === 0) resolve(); };
+      const tick = function () { got++; bar(); if (--left === 0) resolve(); };
       s.onload = tick;
       s.onerror = function () {
         console.warn("[warlord] failed:", rel);
@@ -804,20 +783,20 @@ function loadBatch(list, label, optional) {
   });
 }
 
-bootst("OPENING THE STUDIO");
 CBZ.studio.warm(ARMOURY.concat(WARLORD));
 CBZ.studio.prefetch(NEED);
 
 CBZ.studio.need(NEED)
-  .then(function () { bootst("OPENING THE ARMOURY"); return loadBatch(ARMOURY, "ARMOURY"); })
-  .then(function () { bootst("RAISING THE ISLAND"); return loadBatch(WARLORD, "WARLORD", true); })
-  .then(start);
+  .then(function () { return loadBatch(ARMOURY); })
+  .then(function () { return loadBatch(WARLORD, true); })
+  .then(function () { LOADS.step("world"); LOADS.painted(start); })
+  .catch(function (e) { LOADS.fail(); throw e; });
 
 /* ============================================================ START */
 function start() {
   const THREE = window.THREE;
   const W = CBZ.warlord;
-  if (!W) { bootst("warlord/core.js did not load"); return; }
+  if (!W) { LOADS.fail(); return; }
 
   /* ---- the names the shared combat brain asks this page for ----
      Colliders and the disc resolve (CBZ.queryCollidersNear / collide /
@@ -1252,9 +1231,8 @@ function start() {
   console.log("[warlord] modules:", booted.join(", "));
   if (Q.get("audit") === "1") console.log("[warlord] audit", W.audit());
 
-  const b = el("boot");
-  if (b) b.style.display = "none";
   CBZ.micro.start();
+  LOADS.ready();
 
   /* ============================================================ MENU */
   function menu() {

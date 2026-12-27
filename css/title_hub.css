@@ -544,31 +544,6 @@ body.mode-city.frontier-boot{--accent:#ffba77;--accent-ink:#2e180c;--accent-soft
 body.mode-city #title #playBtn:disabled{cursor:progress;filter:saturate(.6);}
 body.mode-city #title #playBtn:disabled::before{display:none;}
 
-/* The loader uses no bitmaps. Mobile releases can discard the title art
-   during world construction without decoding another image. */
-#bootload.boot-city,#bootload.boot-frontier{
-  overflow:hidden;isolation:isolate;font-family:system-ui,sans-serif;
-  gap:clamp(6px,2.4vh,22px);padding:0;
-  background:radial-gradient(ellipse at 70% 79%,#9e444b 0%,transparent 55%),linear-gradient(#091328 10%,#27375c 60%,#ff7747);
-}
-#bootload.boot-frontier{background:radial-gradient(circle at 80% 75%,#ffd592 0 5%,transparent 5.2%),linear-gradient(#081825 6%,#364b57 58%,#f19f5c);}
-#bootload.boot-city::before,#bootload.boot-frontier::before{
-  content:"";position:absolute;z-index:-1;inset:66% 0 0;
-  background:linear-gradient(to top,#090e19,transparent),repeating-linear-gradient(to right,transparent 0 5px,#0b1120 5px 15px),
-    repeating-linear-gradient(#584035 0 4px,#0b1120 4px 14px);
-  clip-path:polygon(0 7%,7% 7%,7% 39%,10% 39%,10% 25%,15% 25%,15% 64%,21% 64%,21% 53%,25% 53%,25% 70%,31% 70%,31% 58%,36% 58%,36% 76%,42% 76%,42% 68%,48% 68%,48% 73%,55% 73%,55% 65%,61% 65%,61% 78%,66% 78%,66% 50%,72% 50%,72% 65%,78% 65%,78% 29%,84% 29%,84% 46%,89% 46%,89% 15%,95% 15%,95% 33%,100% 33%,100% 100%,0 100%);
-}
-#bootload.boot-frontier::before{
-  background:linear-gradient(#253a40,#08141f);
-  clip-path:polygon(0 12%,4% 30%,10% 19%,22% 52%,26% 49%,40% 76%,53% 67%,58% 74%,70% 52%,76% 60%,87% 25%,91% 36%,100% 0,100% 100%,0 100%);
-}
-#bootload.boot-city strong,#bootload.boot-frontier strong{
-  font:700 clamp(32px,min(11vw,11vh),92px)/1 Oswald,system-ui,sans-serif;text-transform:uppercase;letter-spacing:.09em;
-}
-#bootload.boot-city h2,#bootload.boot-frontier h2{font:600 clamp(15px,3vw,20px)/1.25 system-ui,sans-serif;text-shadow:0 1px 8px #101c2c;}
-#bootload.boot-city .meter,#bootload.boot-frontier .meter{max-width:90vw;}
-@media (prefers-reduced-motion:reduce){#bootload .shine i{animation:none!important;}}
-
 #careerBuild{padding-bottom:14px;border-bottom:1px solid #ffffff24;}
 #careerBuild output,#careerBuild b{float:right;color:#fff;font-variant-numeric:tabular-nums;}
 #careerBuild input{display:block;width:100%;height:34px;accent-color:var(--accent);cursor:pointer;touch-action:pan-y;}

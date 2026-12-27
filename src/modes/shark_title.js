@@ -232,7 +232,7 @@
      a banner. Five screens before a fin moved.
 
      Now: index.html marks a shark page before its first paint and puts up
-     #sharkBoot (the sea, the wordmark, a moving line). The moment the engine
+     the loading screen (core/loadscreen.js). The moment the engine
      has parsed, this starts the match itself (no PLAY, no meter card), holds
      the boot screen until the live frames are cheap, then fades it off a
      shot that is already the game: the lens starts low beside the shark at
@@ -241,21 +241,20 @@
      the first input. The title card above is still the Main Menu the death
      card goes back to; it is just no longer in the way on launch.
 
-     Gated on #sharkBoot, i.e. on a page index.html marked as a shark page
+     Gated on html.boot-sharksim, i.e. on a page index.html marked as a shark page
      (START_MODE or ?mode=sharksim). The hub page never auto-starts.
      The camera move is staged HERE at onAlways(60), after camera.js (50):
      it blends from a hero pose into whatever the chase camera decided this
      frame, so it lands on it exactly and never edits the chase code. */
   const launch = { started: false, bootGone: false, live: 0, cheap: 0, last: 0, t: -1, introT: 0, intro: null, cam: null };
   const HERO_SECS = 2.6;
-  function bootEl() { return document.getElementById("sharkBoot"); }
-  function hideBoot() {
+  const LS = CBZ.loadScreen;
+  function marked() { return document.documentElement.classList.contains("boot-sharksim"); }
+  // the line fills; then, as the screen goes, on with it
+  function hideBoot(then) {
     launch.bootGone = true;
-    const b = bootEl();
     document.documentElement.classList.remove("boot-sharksim");
-    if (!b) return;
-    b.classList.add("gone");
-    setTimeout(function () { if (b.parentNode) b.parentNode.removeChild(b); }, 900);
+    if (LS) LS.done(then); else if (then) then();
   }
   function buildIntro() {
     if (launch.intro) return launch.intro;
@@ -320,7 +319,7 @@
 
   function launchTick(dt) {
     const g = CBZ.game;
-    if (!g || !bootEl() && !launch.started) return;
+    if (!g || !marked() && !launch.started) return;
     const now = performance.now();
     const fdt = launch.last ? (now - launch.last) / 1000 : 0.016;
     launch.last = now;
@@ -329,7 +328,8 @@
       launch.started = true;
       const m = CBZ.modes && CBZ.modes.sharksim;
       if (m && m.build && !(CBZ.surv && CBZ.surv.built)) { try { m.build(); } catch (e) {} }
-      try { CBZ.startRun(); } catch (e) { console.error("[shark launch]", e); }
+      try { CBZ.startRun(); if (CBZ.bootStep) CBZ.bootStep("boot:frames"); }
+      catch (e) { console.error("[shark launch]", e); launch.bootGone = true; document.documentElement.classList.remove("boot-sharksim"); if (LS) LS.fail({ back: function () { LS.hide(); CBZ.setState("title"); } }); }
       return;
     }
     if (!launch.bootGone) {
@@ -342,10 +342,11 @@
       // frames in a row are cheap, and on a device that never gets there
       // (software GL, a loaded laptop) stop waiting after a few drawn frames
       if (launch.cheap >= 3 || (launch.live >= 4 && launch.liveT > 5)) {
-        hideBoot();
-        buildIntro().classList.add("on");
-        launch.introT = 6.5;
-        launch.t = 0;
+        hideBoot(function () {
+          buildIntro().classList.add("on");
+          launch.introT = 6.5;
+          launch.t = 0;
+        });
       }
       return;
     }

@@ -513,17 +513,15 @@ CBZ.npcwar.onBoot(function () {
   });
   el("start").addEventListener("click", function () {
     readMenu();
-    const need = packsFor();
+    const need = packsFor(), go = function () { withUnits(function () { LOADS.step("ground"); LOADS.painted(function () { begin(false); }); }); };
+    LOADS.load("npcwar", { slot: "npcwar.start", steps: [["files", 900], ["ground", 2500], ["frames", 2500]] }).step("files");
     if (need.length) {
       filesIn = 0;
       const groundPlan = CBZ.studio.plan(need);
       TOTAL_FILES = Math.max(1, groundPlan.files.length);
-      el("boottrack").classList.remove("done");
-      bar("BUILDING THE GROUND");
-      CBZ.studio.need(need).then(function () { withUnits(function () { begin(false); }); });
-    } else withUnits(function () { begin(false); });
+      CBZ.studio.need(need).then(go, LOADS.fail);
+    } else go();
   });
   el("boottrack").classList.add("done");
   el("menu").classList.add("ready");
-  bootst("READY");
 });
