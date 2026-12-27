@@ -553,7 +553,7 @@
   /* A CHANDELIER on its rod: a turned stem, S-curved arms, a candle on each,
      drops on the grand one (o.grand). */
   function chandelier(f, top, dy, metal, o) {
-    const g = !!o.grand, R = o.r || (g ? 0.55 : 0.42), n = o.n || (LOW ? 6 : g ? 10 : 6), y = top - dy - 0.42, col = metal;
+    const g = !!o.grand, R = o.wide ? o.wide / 2 : g ? 0.55 : 0.42, n = o.n || (LOW ? 6 : g ? 10 : 6), y = top - dy - 0.42, col = metal;
     f.post(0, top - dy / 2, 0, 0.012, dy, col); f.stand({ lathe: "balus", seg: 12 }, 0, y, 0, 0.12, 0.46, 0.12, col); f.put({ lathe: "finial", seg: 10 }, 0, y - 0.05, 0, 0.08, 0.1, 0.08, col); f.stand({ lathe: "disc", seg: 12 }, 0, y + 0.44, 0, 0.13, 0.025, 0.13, col);
     const arm = function (a, r, y0, r0) {
       const c = Math.cos(a), s = Math.sin(a), p = function (q, h) { return [c * q, h, s * q]; }; f.tube([p(r0, y0 + 0.05), p(r * 0.3, y0 - 0.05), p(r * 0.62, y0 - 0.075), p(r * 0.9, y0 - 0.02), p(r, y0 + 0.055)], 0.0085, col, { seg: 5, open: true });

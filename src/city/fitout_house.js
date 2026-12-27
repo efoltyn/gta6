@@ -652,7 +652,8 @@
     const fireplace = function (r, w, a, o) {
       o = o || {}; const f = wp(r, w), V = FP.fireplace(f, a, plan.tier, { wall: r._fin && r._fin.up === "fabric" ? paintOf(r) : paintOf(r), rect: loc(r), seed: salt, crown: T.crown ? TRIM : null, style: o.style, w: o.w });
       const g = f.at(a, V.deep + 0.1, 0, V.shelf), top = ceil - fy, hgt = Math.min(1.0, top - V.shelf - 0.45), q = wp(r, w).at(a, V.deep - 0.004);
-      if (CL === 2 ? coin(r, 61, 0.5) : coin(r, 61, 0.35)) FP.mirror(q, 0, V.shelf + 0.1 + hgt / 2, Math.min(1.25, hgt * 1.3), hgt, { frame: CL === 2 ? "gilt" : "wood" }); else FP.picture(q, 0, V.shelf + 0.12 + hgt / 2, Math.min(1.3, hgt * 1.35), hgt, { cell: pick(CL === 2 ? ["oak", "sea", "hills"] : ["hills", "sea", "peaks"], 62), frame: look.frame });
+      if (o.over) o.over(q.at(0, 0, 0, V.shelf + 0.1 + hgt / 2), hgt);      // (the caller's own picture, `hgt` the height there is for it)
+      else if (CL === 2 ? coin(r, 61, 0.5) : coin(r, 61, 0.35)) FP.mirror(q, 0, V.shelf + 0.1 + hgt / 2, Math.min(1.25, hgt * 1.3), hgt, { frame: CL === 2 ? "gilt" : "wood" }); else FP.picture(q, 0, V.shelf + 0.12 + hgt / 2, Math.min(1.3, hgt * 1.35), hgt, { cell: pick(CL === 2 ? ["oak", "sea", "hills"] : ["hills", "sea", "peaks"], 62), frame: look.frame });
       for (const e of [-1, 1]) TH.candle(g, e * V.w * 0.4, 0, 0, 0.3); TH.clock(g, 0, 0, 0, look.wood); TH.photo(g, V.w * 0.22, 0, 0, salt); TH.vase(g, -V.w * 0.22, 0, 0, salt + 3, { h: 0.17 });
       const b0 = at(r, w, a - V.w / 2 - 0.06, 0), b1 = at(r, w, a + V.w / 2 + 0.06, V.deep + 0.42);
       if (!o.free) r._keep.push({ d0: Math.min(b0.d, b1.d), d1: Math.max(b0.d, b1.d), t0: Math.min(b0.t, b1.t), t1: Math.max(b0.t, b1.t) });
@@ -688,14 +689,26 @@
       r._keep.push(R);
       return true;
     };
-    const sittingPair = function (r, d, t, col) {
-      if (!island(r,d,t,1.32,3.45)) return;
-      rug(d,t,2.18,3.84,col,CL === 2 ? "persian" : null);
-      const m = F.P(d,t);
-      B.furn("coffee",m.x,m.z,F.yaw(0,1),{ len:.86, deep:.5, tone:TC }); onTable(fp(d, t, 0, 1, fy + 0.4), 0.86, salt + 11);
-      for (const e of [-1,1]) {
-        const p = F.P(d,t+e*1.24);
-        B.furn("armchair",p.x,p.z,F.yaw(0,-e),{ style: "wing", tone:{ cloth:look.second, wood:look.wood, pillow: look.accent } });
+    const sittingPair = function (r, d, t, col, alongD) {
+      if (!island(r, d, t, alongD ? 3.45 : 1.32, alongD ? 1.32 : 3.45)) return false;
+      const a = alongD ? 1 : 0, b = 1 - a; rug(d, t, alongD ? 3.84 : 2.18, alongD ? 2.18 : 3.84, col, CL === 2 ? "persian" : null);
+      const m = F.P(d, t);
+      B.furn("coffee", m.x, m.z, F.yaw(a, b), { len: 0.86, deep: 0.5, tone: TC }); onTable(fp(d, t, a, b, fy + 0.4), 0.86, salt + 11);
+      for (const e of [-1, 1]) {
+        const p = F.P(d + a * e * 1.24, t + b * e * 1.24);
+        B.furn("armchair", p.x, p.z, F.yaw(-a * e, -b * e), { style: "wing", tone: { cloth: look.second, wood: look.wood, pillow: look.accent } });
+      }
+      return true;
+    };
+    // a large room with an empty half to it: a pair of chairs there, the nearest place to its middle with 0.7 m left all round
+    const fillOut = function (r) {
+      if (!CL || !/^(bed|living|great|study|landing)$/.test(r.type)) return;
+      const dc = (r.d0 + r.d1) / 2, tc = (r.t0 + r.t1) / 2, spots = [];
+      for (let i = -9; i <= 9; i++) for (let j = -9; j <= 9; j++) spots.push([i * 0.5, j * 0.5]);
+      spots.sort(function (p, q) { return p[0] * p[0] + p[1] * p[1] - q[0] * q[0] - q[1] * q[1]; });
+      for (const q of spots) for (const a of [0, 1]) {
+        const d = dc + q[0], t = tc + q[1], hd = a ? 2.45 : 1.4, ht = a ? 1.4 : 2.45;
+        if (free(r, { d0: d - hd, d1: d + hd, t0: t - ht, t1: t + ht }) && sittingPair(r, d, t, null, !!a)) { floorLamp(r, d + (a ? 1.5 : 0.95), t + (a ? 0.95 : 1.5), { r: 3, i: 0.4 }); return; }
       }
     };
     // what is on a low table says who lives here: f stands on its top, `len` long
@@ -858,6 +871,19 @@
       const K = kitchenRun(r, inner, r.d0 + 0.08, end), body = K && K.body != null ? K.body : 0xe6e2da;
       const wd = r.t1 - r.t0;
       { const m = at(r, inner, r.d0 + (end - r.d0) * 0.42, 0.98), l = 1.1; if (W_isD(inner)) mat(m.d, m.t, 0.5, l, look.rug); else mat(m.d, m.t, l, 0.5, look.rug); }
+      const isle = function () {
+        if (!(estate ? wd >= 6 && r.d1 - r.d0 >= 4.8 : wd >= 4.7)) return;
+        // a work island across from the fitted run, with stools on
+        // its dry side. The end aisles stay open to the dining room.
+        const e = outer === "hi" ? 1 : -1, d = (r.d0+r.d1)/2;
+        const t = inFrom(r,inner,Math.min(3.35, Math.max(2.3, wd*.38))), len = Math.min(3.1,r.d1-r.d0-2.25);
+        if (len >= 1.3 && island(r,d,t+e*.33,len,1.9)) {
+          FP.islandUnit(fp(d, t, 0, e), len, { tier: plan.tier, body: body, top: K && K.top, seed: salt });
+          for (const s of len > 2.4 ? [-1,0,1] : [-1,1]) { const p = F.P(d+s*len*(len > 2.4 ? .3 : .24),t+e*.99); B.furn("stool",p.x,p.z,F.yaw(0,-e),{ tone: TC }); }
+          for (const s of len > 2.2 ? [-1, 1] : [0]) lightAt(r, d + s * len * 0.25, t, { kind: "pendant", over: true, r: 3.2, i: 0.42 });
+        }
+      };
+      if (CL === 2) isle();                                   // (it has a dining room as well: the island is the kitchen's middle, the table takes the window)
       if (wd >= 3.1) {
         // Leave enough floor behind a pulled-out chair at the window.
         const tt = inFrom(r,outer,Math.min(wd >= 5.6 ? 2.12 : 1.45, (wd - 0.7) / 2));
@@ -871,17 +897,7 @@
         }
         if (tb) { atTable(tb); lightAt(r, tb.d, tb.t, { kind: CL ? "pendant" : "bulb", over: true, r: 3.8, i: 0.6 }); const f = pp({ x: tb.x, z: tb.z, yaw: tb.along ? F.yaw(0, 1) : F.yaw(1, 0) }, fy + 0.74); TH.bowl(f, 0, 0, 0, salt); if (CL) TH.vase(f, 0.24, 0, 0.06, salt + 2, { h: 0.15 }); TH.mug(f, -0.22, 0, 0.24, salt + 1); if (CL === 0) f.stand({ lathe: "bottle", seg: 8 }, 0.24, 0, 0.05, 0.06, 0.2, 0.06, 0xa8322a); }
       }
-      if (CL && (estate ? wd >= 6 && r.d1 - r.d0 >= 4.8 : wd >= 4.7)) {
-        // a work island across from the fitted run, with stools on
-        // its dry side. The end aisles stay open to the dining room.
-        const e = outer === "hi" ? 1 : -1, d = (r.d0+r.d1)/2;
-        const t = inFrom(r,inner,Math.min(3.35, Math.max(2.3, wd*.38))), len = Math.min(3.1,r.d1-r.d0-2.25);
-        if (len >= 1.3 && island(r,d,t+e*.33,len,1.9)) {
-          FP.islandUnit(fp(d, t, 0, e), len, { tier: plan.tier, body: body, top: K && K.top, seed: salt });
-          for (const s of len > 2.4 ? [-1,0,1] : [-1,1]) { const p = F.P(d+s*len*(len > 2.4 ? .3 : .24),t+e*.99); B.furn("stool",p.x,p.z,F.yaw(0,-e),{ tone: TC }); }
-          for (const s of len > 2.2 ? [-1, 1] : [0]) lightAt(r, d + s * len * 0.25, t, { kind: "pendant", over: true, r: 3.2, i: 0.42 });
-        }
-      }
+      if (CL === 1) isle();
       // a tall larder where there is wall for it, a bin by the back door
       const cb = put(r, outer, r.d1 - 0.6, 0.9, 0.5, 0.6, { noWin: true });
       if (cb && plan.tier !== "poor") kit("wardrobe", cb, { len: 0.9, h: 2.05, deep: 0.5, tone: { wood: body } });
@@ -1651,7 +1667,7 @@
         else if (r.type === "great") R_great(r);
         else if (r.type === "studio") { R_great(r); R_bed(r, bedIdx++); }
         if (r.also && OWN[r.also]) OWN[r.also](r, KITBAG);
-        bareWalls(r); curtainsIn(r);       // (and what this one house adds to an ordinary room)
+        fillOut(r); bareWalls(r); curtainsIn(r);       // (and what this one house adds to an ordinary room)
       } catch (e) { if (window.console) console.warn("[house] room " + r.type + " failed", e); }
     }
 

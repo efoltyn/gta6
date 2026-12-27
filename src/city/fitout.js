@@ -206,7 +206,7 @@
                       // the finishes of a house of state (interior_programs.js THE FINISH):
                       //   marble   one 1.2 m tile = four 60 cm slabs, veined, 1 mm joints
                       //   stone    the same, unjointed: worktops, mantels, sills
-                      //   parquet  one 1.2 m tile of oak herringbone, 7 x 40 cm blocks
+                      //   parquet  one 1.2 m tile of oak herringbone, 8.5 x 42 cm blocks
                       //   veneer   1.6 m of quarter-cut walnut/oak: panelling, doors, desks
                       //   paint    0.8 m of eggshell on joinery (casings, skirtings, mouldings)
                       //   fabric   0.6 m of silk damask / linen weave (curtains, upholstery)
@@ -435,24 +435,19 @@
       x.fillStyle = "rgba(70,68,64,0.45)"; for (let k = 0; k < 2; k++) { x.fillRect(k * q, 0, 1, n); x.fillRect(0, k * q, n, 1); }
       x.fillStyle = "rgba(255,255,255,0.35)"; for (let k = 0; k < 2; k++) { x.fillRect(k * q + 1, 0, 1, n); x.fillRect(0, k * q + 1, n, 1); }
     },
-    parquet: function (x, n) {                       // oak herringbone, 70 x 400 mm blocks, 1.2 m tile
-      x.fillStyle = "#6e4f33"; x.fillRect(0, 0, n, n);
-      const r = rnd(311), bw = n / 17.14, bl = bw * 5.71;        // 7 cm x 40 cm on a 1.2 m tile
-      // the herringbone as rows of chevrons: blocks at +-45 deg, stepped
-      for (let row = -4; row < 26; row++) for (let col = -3; col < 6; col++) {
-        for (let side = 0; side < 2; side++) {
-          const t = 0.86 + r() * 0.26, warm = (r() - 0.5) * 14;
-          const cx0 = col * bl * 1.414 + (side ? bl * 0.707 : 0), cy0 = row * bw * 1.414;
-          x.setTransform(1, 0, 0, 1, 0, 0);
-          x.translate(cx0, cy0); x.rotate(side ? -Math.PI / 4 : Math.PI / 4);
-          x.fillStyle = rgb(150 * t + warm, 110 * t + warm * 0.4, 72 * t - warm * 0.3);
-          x.fillRect(0, 0, bl, bw);
-          for (let g = 0; g < 5; g++) {
-            const al = 0.04 + r() * 0.08;
-            x.fillStyle = r() < 0.6 ? "rgba(60,36,18," + al.toFixed(3) + ")" : "rgba(255,230,190," + (al * 0.6).toFixed(3) + ")";
-            x.fillRect(0, 1 + r() * (bw - 2), bl, 0.7 + r());
-          }
-          x.fillStyle = "rgba(30,18,8,0.55)"; x.fillRect(0, 0, bl, 1); x.fillRect(0, 0, 1, bw);
+    parquet: function (x, n) {                       // oak herringbone, 85 x 424 mm blocks: two bays and ten courses to a 1.2 m tile
+      x.fillStyle = "#3f2a18"; x.fillRect(0, 0, n, n);
+      const W = n * Math.SQRT2 / 20, L = W * 5, s = W / Math.SQRT2;
+      for (let bay = -1; bay < 4; bay++) for (let c = -6; c < 16; c++) for (let up = 0; up < 2; up++) {
+        const r = rnd(311 + ((bay + 2) % 2) * 400 + ((c + 20) % 10) * 37 + up * 1009); r(); r();       // (a block that runs over the tile's edge is the same block on the other side)
+        // the block lies one way or the other, its end on the next one's side
+        x.setTransform(1, 0, 0, 1, bay * 10 * s + (up ? 9 * s : 0), (2 * c - (up ? 9 : 0)) * s); x.rotate(Math.PI / 4);
+        const w = up ? W : L, h = up ? L : W, t = 0.9 + r() * 0.2, warm = (r() - 0.5) * 12;
+        x.fillStyle = rgb(158 * t + warm, 116 * t + warm * 0.4, 76 * t - warm * 0.3); x.fillRect(0.4, 0.4, w - 0.8, h - 0.8);
+        for (let g = 0; g < 6; g++) {
+          const al = 0.04 + r() * 0.07, a = 1 + r() * (W - 3), b = 0.6 + r();
+          x.fillStyle = r() < 0.6 ? "rgba(60,36,18," + al.toFixed(3) + ")" : "rgba(255,230,190," + (al * 0.6).toFixed(3) + ")";
+          if (up) x.fillRect(a, 0.4, b, h - 0.8); else x.fillRect(0.4, a, w - 0.8, b);
         }
       }
       x.setTransform(1, 0, 0, 1, 0, 0);
@@ -514,7 +509,7 @@
       x.fillStyle = "#cdcac4"; x.fillRect(0, 0, n, n);
       const r = rnd(351);
       for (let i = 0; i < 9; i++) {                   // abrash: wide soft bands, seamless
-        const y = r() * n, h = n * (0.06 + r() * 0.14), a = 0.03 + r() * 0.05;
+        const y = r() * n, h = n * (0.06 + r() * 0.14), a = 0.01 + r() * 0.018;
         x.fillStyle = (r() < 0.5 ? "rgba(0,0,0," : "rgba(255,255,255,") + a.toFixed(3) + ")";
         wrapFill(x, n, 0, y, n, h);
       }
@@ -592,7 +587,7 @@
     sh.uniforms.uFitLit = FIT_LIT;
     sh.uniforms.uFitDark = FIT_DARK; sh.uniforms.uFitDarkY = FIT_DARK_Y;
     sh.vertexShader = sh.vertexShader
-      .replace("void main() {", FIT_ON_HEAD + "varying vec3 vFitW;\nattribute vec4 fitL;\nvarying vec4 vFitL;\nvoid main() {\n\tvFitL = fitL;")
+      .replace("void main() {", FIT_ON_HEAD + "varying vec3 vFitW;\nattribute vec4 fitL;\nvarying vec4 vFitL;\nvoid main() {\n#ifdef FIT_LOOSE\n\tvFitL = vec4(0.31, 0.34, 0.45, 0.0);\n#else\n\tvFitL = fitL;\n#endif\n")
       .replace("#include <project_vertex>", "#include <project_vertex>\n\tvFitW = (modelMatrix * vec4(transformed, 1.0)).xyz;" + FIT_ON);
     sh.fragmentShader = "#define CBZ_SELF_LIT\n" + sh.fragmentShader      // (its share of the room's light is uFitLit: core/renderer.js cbzRoom)
       .replace("void main() {", FIT_NOISE + "uniform float uFitLit;\nvarying float vFitOn;\nvarying vec3 vFitW;\nvarying vec4 vFitL;\nvoid main() {")
@@ -609,7 +604,7 @@
     if (LOOSE_MAT) return LOOSE_MAT;
     LOOSE_MAT = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
     LOOSE_MAT.onBeforeCompile = fitShader;
-    LOOSE_MAT.name = "fitout:loose";
+    LOOSE_MAT.name = "fitout:loose"; LOOSE_MAT.defines = Object.assign({}, LOOSE_MAT.defines, { FIT_LOOSE: "" });      // (they move about: lit as the middle of a room is, not by the street's whole sky)
     LOOSE_MAT._shared = true;
     if (CBZ.softEdge) CBZ.softEdge(LOOSE_MAT);              // (its pools thin out at their end, core/sight.js: put on at the first of them it was another program than the one asked for ahead)
     return LOOSE_MAT;
