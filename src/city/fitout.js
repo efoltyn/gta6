@@ -692,16 +692,19 @@
     "\t\tfloat fitK = uFitGloss * pow(1.0 - clamp(abs(fitV.y), 0.0, 1.0), 3.5) * smoothstep(0.92, 0.99, abs(fitN3.y));\n" +
     "\t\tfloat fitE = dot(outgoingLight, vec3(0.3333)) / max(dot(diffuseColor.rgb, vec3(0.3333)), 0.10);\n" +
     "\t\toutgoingLight = mix(outgoingLight, vec3(0.80, 0.79, 0.76) * min(fitE, 1.3), fitK);\n\t}\n";
+  // what faces down is lit by the world's ground light, which is the green of a lawn (core/lights.js): indoors it is the room's own floor, no colour of its own
+  const FIT_CEIL =
+    "\toutgoingLight = mix(outgoingLight, diffuseColor.rgb * (dot(outgoingLight, vec3(0.3333)) / max(dot(diffuseColor.rgb, vec3(0.3333)), 0.001)), vFitDown * 0.9);\n";
   function fitShader(sh) {
     sh.uniforms.uFitLit = FIT_LIT;
     sh.uniforms.uFitDark = FIT_DARK; sh.uniforms.uFitDarkY = FIT_DARK_Y;
     sh.vertexShader = sh.vertexShader
-      .replace("void main() {", FIT_ON_HEAD + "varying vec3 vFitW;\nvoid main() {")
-      .replace("#include <project_vertex>", "#include <project_vertex>\n\tvFitW = (modelMatrix * vec4(transformed, 1.0)).xyz;" + FIT_ON);
+      .replace("void main() {", FIT_ON_HEAD + "varying vec3 vFitW;\nvarying float vFitDown;\nvoid main() {")
+      .replace("#include <project_vertex>", "#include <project_vertex>\n\tvFitW = (modelMatrix * vec4(transformed, 1.0)).xyz;\n\tvFitDown = smoothstep(0.5, 0.9, -normal.y);" + FIT_ON);
     sh.uniforms.uFitGloss = { value: GLOSS[String(this && this.name || "").slice(7)] || 0 };
     sh.fragmentShader = "#define CBZ_SELF_LIT\n" + sh.fragmentShader      // (its share of the room's light is uFitLit: core/renderer.js cbzRoom)
-      .replace("void main() {", FIT_NOISE + "uniform float uFitLit;\nuniform float uFitGloss;\nvarying float vFitOn;\nvarying vec3 vFitW;\nvoid main() {")
-      .replace("#include <opaque_fragment>", FIT_SHEEN + "#include <opaque_fragment>")
+      .replace("void main() {", FIT_NOISE + "uniform float uFitLit;\nuniform float uFitGloss;\nvarying float vFitOn;\nvarying vec3 vFitW;\nvarying float vFitDown;\nvoid main() {")
+      .replace("#include <opaque_fragment>", FIT_SHEEN + FIT_CEIL + "#include <opaque_fragment>")
       .replace("#include <color_fragment>", "#include <color_fragment>\n\tdiffuseColor.rgb *= fitMottle(vFitW);")
       .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += diffuseColor.rgb * uFitLit * vFitOn;");
   }
@@ -1407,7 +1410,7 @@
       } else if (kind === "globe") {                   // the schoolhouse globe: canopy, stem, brass fitter, opal glass
         const dy = o.drop || 0.45, m = o.shade == null ? 0x9a7a44 : o.shade, cy = { shape: "cyl", seg: 12 }, g = function (t) { return { glow: true, shape: "cyl", seg: 12, taper: t, faces: 15 }; };
         box(x, ceil - 0.02, z, 0.12, 0.03, 0.12, m, cy); box(x, ceil - dy / 2, z, 0.016, dy, 0.016, m, { shape: "cyl", seg: 6 }); box(x, ceil - dy - 0.025, z, 0.1, 0.05, 0.1, m, cy);
-        box(x, ceil - dy - 0.075, z, 0.13, 0.05, 0.13, 0xfff0d2, g(2.05)); box(x, ceil - dy - 0.14, z, 0.267, 0.08, 0.267, 0xfff4dc, g(1)); box(x, ceil - dy - 0.21, z, 0.267, 0.06, 0.267, 0xffeec8, g(0.5));
+        for (const q of [[0.066, 0.032, 0.21, 0xffecc8, 1.5], [0.098, 0.032, 0.262, 0xfff0d2, 1.25], [0.139, 0.05, 0.286, 0xfff4dc, 1.09], [0.189, 0.05, 0.286, 0xfff2d6, 0.92], [0.23, 0.032, 0.262, 0xffeec8, 0.8], [0.262, 0.032, 0.21, 0xffe8ba, 0.6]]) box(x, ceil - dy - q[0], z, q[2], q[1], q[2], q[3], g(q[4]));
       } else if (kind === "cone") {                    // an enamelled reflector on a stem, white inside
         const dy = o.drop || 0.5, sh = o.shade == null ? 0x2b2e33 : o.shade;
         box(x, ceil - 0.015, z, 0.11, 0.03, 0.11, sh, { shape: "cyl", seg: 12 }); box(x, ceil - dy / 2, z, 0.016, dy, 0.016, 0x1d1d1f, { shape: "cyl", seg: 6 });
@@ -1627,7 +1630,7 @@
        tag, a stencil). Centre (x, y, z) building-local ON the wall's face, w
        along the wall, h up it, (nx, nz) the way the wall faces (axis-aligned);
        it stands 4 mm off the face. UV 0..1 over it. */
-    B.decalWall = function (id, x, y, z, w, h, nx, nz, cell) {
+    B.decalWall = function (id, x, y, z, w, h, nx, nz, cell, uvr) {       // uvr [u0, v0, u1, v1]: one sheet of a painted page
       if (!DECALS[id]) return false;
       const bk = bucket("decal:" + id);
       later.push(function () {
@@ -1642,7 +1645,7 @@
         bk.pos.push(x + nx * 0.004 - tx * lu, y + lv, z + nz * 0.004 - tz * lu);
         bk.nor.push(nx, 0, nz);
         bk.col.push(c[0], c[1], c[2]);
-        bk.uv.push(i / nu, j / nv);
+        bk.uv.push(uvr ? uvr[0] + (uvr[2] - uvr[0]) * i / nu : i / nu, uvr ? uvr[1] + (uvr[3] - uvr[1]) * j / nv : j / nv);
       }
       for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
         const a = base + j * (nu + 1) + i, b2 = a + 1, c2 = a + nu + 1, d2 = c2 + 1;
@@ -1717,7 +1720,7 @@
       if (long()) { yield; t0 = performance.now(); }
       const occ = shadeGrid(BODIES, IN, fy, ceil);
       if (long()) { yield; t0 = performance.now(); }
-      const meshes = [], lit = binLights(lights), amb = floor.info && floor.info.amb != null ? floor.info.amb : AMB, small = !!CBZ.isMobileDevice;
+      const meshes = [], lit = binLights(lights), amb = floor.info && floor.info.amb != null ? floor.info.amb : AMB_OF[floor.prog] || AMB, small = !!CBZ.isMobileDevice;
       for (const key in buckets) {
         const bk = buckets[key];
         if (!bk.idx.length) continue;
@@ -1800,7 +1803,7 @@
   // surface normal, confined to the fixture's room rect so light does not walk
   // through a wall). What stands near a corner takes its share of the sky off it
   // (shadeGrid).
-  const AMB = 0.62;
+  const AMB = 0.62, AMB_OF = { shop: 0.5 };        // (a shop is lit by its lamps: the floor between two of them is darker than the one under)
   // Lights are binned into a 2 m grid once per floor (each light into every
   // cell its radius touches), so a vertex tests the handful of fixtures that
   // can reach it instead of every lamp on the storey.
@@ -1895,7 +1898,7 @@
     lo = blur(lo, Math.max(1, Math.round(0.1 / R)), 1); hi = blur(hi, Math.max(1, Math.round(0.3 / R)), 0.7);
     const px = new Uint8Array(n * 2);
     for (let i = 0; i < nx; i++) for (let l = 0; l < nz; l++) {
-      const o = i * nz + l, a = 1 - (1 - 0.5 * Math.min(1, lo[o])) * (1 - 0.5 * Math.min(1, hi[o]));
+      const o = i * nz + l, a = 1 - (1 - 0.66 * Math.min(1, lo[o])) * (1 - 0.62 * Math.min(1, hi[o]));
       px[(l * nx + i) * 2 + 1] = Math.min(255, a * 255 + ((i * 7 + l * 13) & 3) * 0.33);
     }
     lo = hi = tmp = null;

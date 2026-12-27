@@ -9054,26 +9054,7 @@
         //  the whole "dining room" of a 23 m hall. city/fitout_trades.js lays
         //  out the diner for real: booths down both walls, tables in the
         //  middle, the kitchen line behind the counter, the restrooms.)
-        // a glowing back-lit MENU BOARD above the counter (diner classic)
-        // THREE LIGHTBOX PANELS HUNG ON THE BACK WALL behind the counter, each
-        // a dark frame, a warm backlit face, a photo of the food and the price
-        // lines as dark bars (no invented words). It was one 0.9 m slab of
-        // orange glow standing free 1.4 m in front of the back wall, over the
-        // clerk's head, its width flipping with the door side.
-        // (2026-12-05: hung ABOVE the kitchen hood, whose canopy runs 2.02 to
-        //  2.55 off the back wall; at 2.35 the hood hid them. A low storey
-        //  keeps the old height.)
-        {
-          const FOOD = [0xb5572a, 0xd9a441, 0x8e3b24];
-          const my = (FHl - 0.25 - 0.45 >= 2.6 + 0.4) ? Math.min(3.15, FHl - 0.7) : 2.35, dy = my - 2.35;
-          for (let i = -1; i <= 1; i++) {
-            const la = i * 1.3;
-            backWallBox(la, 2.35 + dy, 1.2, 0.78, 0.05, 0x1c1e22);                                               // frame
-            backWallBox(la, 2.35 + dy, 1.12, 0.7, 0.056, 0xfff0d6, { emissive: 0xfff0d6, ei: 0.55, cast: false });  // lit face
-            backWallBox(la - 0.28, 2.43 + dy, 0.44, 0.34, 0.06, FOOD[i + 1], { emissive: FOOD[i + 1], ei: 0.35, cast: false });   // the photo
-            for (let r = 0; r < 4; r++) backWallBox(la + 0.26, 2.58 + dy - r * 0.13, 0.44, 0.035, 0.06, 0x2a2018);             // price lines
-          }
-        }
+        // (the diner's lit boards went the same way: city/fitout_rooms.js lightbox. A chowder house and a corner store are "food" too.)
         break;
       }
       // (bank, cityhall, courthouse, federal, cityannex, postoffice, dmv,

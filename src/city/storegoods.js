@@ -527,7 +527,8 @@
     if (!FX && typeof b.clearFloorPoint !== "function") return null;
     const F = frameOf(b);
     if (!F || (!FX && F.Ti < 3.2)) return null;
-    const prof = PROFILE[kind] || DEFAULT_PROFILE;
+    const RM = CBZ.fitoutRooms;                                   // (a corner store and a cafe are both "food": the room's own form shelves it)
+    const prof = (RM && RM.goodsProfile && RM.goodsProfile(lot, kind)) || PROFILE[kind] || DEFAULT_PROFILE;
     const K = counterOf(b, F);
     const FY = ((b.floorTops && b.floorTops[0] != null) ? b.floorTops[0] : 0.14) + 0.06;
 

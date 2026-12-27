@@ -1350,6 +1350,9 @@
   // trades that get a stockroom when the room is not already back-walled
   // the trades with a TV on over the counter (planShop)
   const TV_KINDS = { food: 1, bar: 1, barber: 1, gym: 1, hospital: 1, gas: 1, pawn: 1, security: 1, drugs: 1, store: 1, liquor: 1 };
+  // (a chalkboard, a wall of bread or a clock hangs where the set would)
+  const NO_TV = { cafe: 1, bistro: 1, gelato: 1, bakery: 1, butcher: 1, fishmonger: 1, books: 1, noodle: 1, produce: 1, grocer: 1, camera: 1, cocktail: 1 };
+  const PASS = { diner: 1, grill: 1, chowder: 1, tavern: 1, taqueria: 1 };          // a hot kitchen's pass shelf on its counter
   const STOCK_KINDS = { store: 1, gas: 1, electronics: 1, pharmacy: 1, hardware: 1, security: 1, gym: 1, drugs: 1,
     hospital: 1, barber: 1, eyewear: 1, paintball: 1 };
   // the trades that keep buildings.js's back-of-house partition (and so get no
@@ -1624,7 +1627,7 @@
 
     // ---- THE STOCKROOM: a back corner beside the counter ----
     const extraRooms = [];
-    if (STOCK_KINDS[kind] && !backWalled && !planned && K) {
+    if ((STOCK_KINDS[kind] || (RM && RM.retail(form))) && !backWalled && !planned && K) {
       const SRd = 2.2 + 0.8 * B.h(3, 7, 0x5c);
       const pref = kind === "drugs" || kind === "gym" ? [-1, 1] : kind === "hospital" ? [1, -1]
         : (B.h(2, 2, 0x5d) < 0.5 ? [-1, 1] : [1, -1]);
@@ -1659,7 +1662,7 @@
     // a bar): a pair against a side wall at its back end, else the back wall.
     // (Before 2026-12-05 none of them had a toilet anywhere.) ----
     const townBar = kind === "bar" && !!I.town;
-    if ((kind === "food" || kind === "gym" || townBar) && !backWalled) {
+    if ((kind === "food" || kind === "gym" || townBar) && !backWalled && !(RM && RM.retail(form))) {
       const wc = sideRestrooms(B, occ, S, inx, inz);
       if (wc) for (let i = 0; i < wc.length; i++) extraRooms.push(wc[i]);
     }
@@ -1742,27 +1745,21 @@
           }
         }
       }
-      if (kind === "food" && CBZ.fitoutTrades) CBZ.fitoutTrades.dinerPass(B, F, { cIn: cIn, cLat: cLat, hIn: hIn, hLat: hLat }, top);
-      if (kind === "food") {                                                           // tip jar by the till
+      if (kind === "food" && PASS[form] && CBZ.fitoutTrades) CBZ.fitoutTrades.dinerPass(B, F, { cIn: cIn, cLat: cLat, hIn: hIn, hLat: hLat }, top);
+      if (kind === "food" && !(RM && RM.retail(form))) {                               // tip jar by the till
         const tj = Math.max(cLat - hLat + 0.12, Math.min(cLat + hLat - 0.12, regLat - 0.38));
         if (Math.abs(tj - crLat) > 0.15) F.box(B, tj, cIn - hIn + 0.14, top, 0.12, 0.16, 0.12, 0xcfe4ec);
-      }
-      // the lit menu board for the food trades when the eager one never landed
-      if (kind === "food" && !ept(hi2 - 1.8, 0, 0.6)) {
-        const bw = Math.min(2.6, hLat * 2);
-        F.box(B, cLat, Bi - 0.03, y + 2.0, bw + 0.1, 0.8, 0.05, 0x1c1e22);
-        F.box(B, cLat, Bi - 0.06, y + 2.04, bw, 0.72, 0.01, 0xfff0d6, { glow: true });
-        for (let i = 1; i < 3; i++) F.box(B, cLat - bw / 2 + bw * i / 3, Bi - 0.065, y + 2.04, 0.03, 0.72, 0.01, 0x2a2018);
       }
     }
     // ---- THE TV over the counter: the game's one set on a ceiling drop,
     // facing the customers (and the door), on NEWS ONE. A diner, a bar, a
     // barber, a gym, a waiting room, a gas station: the places a TV is on.
     // (not in front of a security firm's monitoring wall: city/shopplans.js)
-    if (K && TV_KINDS[kind] && !(planned && kind === "security") && B.tv && B.ceil - y >= 2.7) {
+    if (K && TV_KINDS[kind] && !NO_TV[form] && !(planned && kind === "security") && B.tv && B.ceil - y >= 2.7) {
       const side = B.h(6, 2, 0x7b) < 0.5 ? -1 : 1;
       const tw = Math.min(1.0, Math.max(0.7, hLat * 0.6));
-      const la = cLat + side * Math.min(hLat * (kind === "bar" || kind === "casino" ? 0.3 : 0.55), Math.max(0, hLat - tw / 2));
+      const over = kind === "food" && Math.abs(cLat + side * (hLat + 0.4)) < Ti - 0.8;       // (the menu hangs over the middle of a food counter: the set goes past its end)
+      const la = over ? cLat + side * (hLat + 0.4) : cLat + side * Math.min(hLat * (kind === "bar" || kind === "casino" ? 0.3 : 0.55), Math.max(0, hLat - tw / 2));
       const vd = cIn - hIn + 0.05;
       const tx2 = F.x(la, vd), tz2 = F.z(la, vd);
       const sh = tw * 9 / 16;
@@ -1820,7 +1817,8 @@
     // (city/fitout_trades.js: the diner's kitchen line and dining room, the
     //  gym's machines, a town bar's back bar and room)
     const TR = CBZ.fitoutTrades;
-    if (TR && (kind === "food" || kind === "gym" || townBar)) {
+    const ROOM = RM && !planned && RM.room(form);
+    if (TR && (ROOM || kind === "food" || kind === "gym" || townBar)) {
       const KK = K ? { cIn: cIn, cLat: cLat, hIn: hIn, hLat: hLat } : null;
       const ctx = {
         K: KK, Bi: Bi, Ti: Ti, wt: wt, top: cTop + 0.04, drop: pendantDrop(B, 2.0),
@@ -1834,19 +1832,23 @@
       };
       // the kitchen stands in the staff band behind the counter, which the
       // ledger holds for the clerk: it checks the floor and the rooms only
+      ctx.S = LK && LK.seat; ctx.look = LK; ctx.form = form; ctx.shelves = [];
+      // is a side wall taken there: by city/storegoods.js's bays, or a case this room stood
+      ctx.shelf = function (s, v0, v1) { for (const r of SGR) if (r.wall && v1 > r.d0 && v0 < r.d1 && Math.sign(latOf((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2)) === s) return true; for (const q of ctx.shelves) if (q[0] === s && v1 > q[1] && v0 < q[2]) return true; return false; };
       ctx.freeStaff = function (R) { return rectFree(B, null, R, 0.04) && !inAnyRect(extraRooms, R); };
-      if (kind === "food" && KK) TR.dinerKitchen(B, F, ctx);
-      if (kind === "food") TR.dinerRoom(B, F, ctx);
+      if (ROOM) ROOM(B, F, ctx);
+      else if (kind === "food") { if (KK) TR.dinerKitchen(B, F, ctx); TR.dinerRoom(B, F, ctx); }
+      if (RM) RM.notices(B, F, ctx, latOf(door.x, door.z), kind);
       if (kind === "gym") TR.gymFloor(B, F, ctx);
       if (townBar) TR.barRoom(B, F, ctx);
     }
     if(!planned && (kind==="barber" || kind==="eyewear" || (kind==="bar"&&!townBar))) shopGroups(B,F,occ,kind,Ti,Bi);
     // (the bar is the Velvet Club: its back bar and dance floor are club.js's)
-    if (kind === "hardware") shopPegboard(B, F, S, Ti, wt, inSg);
+    if (kind === "hardware" && !ROOM) shopPegboard(B, F, S, Ti, wt, inSg);
     if (kind === "barber") shopBarberMirrors(B, F, ept, halfTan, Ti, inSg, halfIn);
     if (kind === "gym") { shopGymMirror(B, F, Ti, wt, Bi, inSg); shopGymMats(B, F, ept, along, halfIn); }
     if (kind === "hospital") shopWaiting(B, F, S, Ti, wt, occ);
-    if (!planned && SEATED_RETAIL[kind] && !b.gunstore && !b.jewelry) {
+    if (!planned && SEATED_RETAIL[kind] && !ROOM && !b.gunstore && !b.jewelry) {
       waitingNook(B, F, occ, wt, Ti, B.h(1, 3, 0x79) < 0.5 ? 0x53433b : accent);
     }
     if (kind === "firestation") shopBayStripes(B, F, ept, along, halfIn, wt);
