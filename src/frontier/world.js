@@ -329,9 +329,10 @@
     if(RANGE||!C.mtnCarve)return RANGE;
     const r=yield* C.mtnCarve({x0:RX,z0:RZ,w:RW,d:RD,salt:31,tilt:beds,snow:snowLies,lift(x,z,o){
       const line=z+2380+310*sin(x/770)+180*cos(x/350),env=smooth((1-abs(line)/1150)*1.6)*smooth((x+3170)/700)*smooth((2780-x)/700);
-      const reach=env>0&&coast(x,z)>60?farOff(x,z):0,near=smooth((reach-45)*(F.valleyAt&&reach>45?F.valleyAt(x,z):1)/420),q=horn(x,z);
-      o.up=reach>45?env*(.06+.94*near)*(.5+C.mtnGrain(x,z,520,5))*(1.0+1.7*q):0;if(o.up<.004)o.up=0;
-      o.hard=(.56+.52*C.mtnGrain(x,z,120,7)+.50*C.mtnGrain(x,z,330,8))*(.90+.36*q)*(1-.5*broken(x,z));o.near=near;o.bed=beds(x,z);o.line=190*(C.mtnGrain(x,z,410,6)-.42);
+      const reach=env>0&&coast(x,z)>60?farOff(x,z):0,wall=F.valleyAt&&reach>45?F.valleyAt(x,z)-1:0,near=smooth((reach-45)*(1+2*wall)/420),q=horn(x,z);
+      o.up=reach>45?env*(.06+.94*near)*(.5+C.mtnGrain(x,z,520,5))*(1.0+1.7*q+wall):0;if(o.up<.004)o.up=0;
+      o.hard=(.56+.52*C.mtnGrain(x,z,120,7)+.50*C.mtnGrain(x,z,330,8))*(.90+.36*q)*(1-.5*broken(x,z));o.near=near;o.bed=beds(x,z);
+      o.line=190*(C.mtnGrain(x,z,410,6)-.42)-260*wall;                                                       // (behind a valley town the rock begins at its back doors)
     }});
     return RANGE||(RANGE=r);
   };

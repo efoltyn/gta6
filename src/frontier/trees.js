@@ -108,7 +108,7 @@ vHillSun=1.0;
 #endif`);
     sh.fragmentShader="varying float vHillSun;\n"+sh.fragmentShader.replace("#include <aomap_fragment>","#include <aomap_fragment>\nreflectedLight.directDiffuse*=vHillSun;");
   };
-  // the flat firs turn about their stem to the eye, and lean back a little under one who looks down on them
+  // the flat trees turn about their stem to the eye, and lean back a little under one who looks down on them
   const turned=sh=>{
     sh.vertexShader="attribute float aFlat;\n"+sh.vertexShader.replace("#include <beginnormal_vertex>",`#include <beginnormal_vertex>
 vec3 flatAt=position;
@@ -119,6 +119,16 @@ if(aFlat>0.5){
 }
 #endif`).replace("#include <begin_vertex>","#include <begin_vertex>\ntransformed=flatAt;");
   };
+  /* a crown is round for the light: what one sees of any card is turned to the eye as well, so no card's edge shows where two cross.
+     Its roofs are for whoever looks down on it, or up into it: from the side one would see the facets of a tent */
+  const round=sh=>{sh.vertexShader=sh.vertexShader.replace("#include <beginnormal_vertex>",`#include <beginnormal_vertex>
+#if defined(USE_INSTANCING) && defined(USE_MAP)
+vec3 toEye=cameraPosition-(modelMatrix*vec4(instanceMatrix[3].xyz,1.0)).xyz; toEye.y-=0.6*instanceMatrix[1].y; float lookDown=abs(toEye.y)/(length(toEye)+0.001);
+if(uv.y<=0.667)objectNormal=normalize(objectNormal+0.55*normalize(vec3(toEye.x,0.001,toEye.z)*mat3(instanceMatrix)));
+#endif`).replace("#include <begin_vertex>",`#include <begin_vertex>
+#if defined(USE_INSTANCING) && defined(USE_MAP)
+if(uv.y>0.667)transformed.xz*=smoothstep(0.10,0.42,lookDown);
+#endif`);};
   const whole=sh=>{sh.fragmentShader=sh.fragmentShader.replace("#include <normal_fragment_begin>",THREE.ShaderChunk.normal_fragment_begin.replace(/gl_FrontFacing\s*\?\s*1\.0\s*:\s*-\s*1\.0/,"1.0"));};
   /* EVERY TREE STANDS FROM THE START. A tree over three metres is drawn twice: whole within SWAP of the eye, and from there on,
      to the end of the air, in sixteen triangles, the same trees in the same places, many hundreds to a draw; they pass into
@@ -159,7 +169,7 @@ if(aFlat>0.5){
   // (what stands high stands in the mountain's air: land.js. It moves no corner, so what is out of view is still left out)
   // (a kind that is painted has a material of its own; the solids share one)
   const nearOf=k=>{const t=FL[k]?k:"";if(own[t])return own[t];const m=new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true,side:THREE.DoubleSide,name:"frontier-trees-near"+t});if(t){m.map=FL[k].map();m.alphaTest=.45;}leaf(m,false,t);C.sightFade&&C.sightFade(m,"near",{anchor:"instance",swap:SWAP});return own[t]=m;};
-  const leaf=(m,seen,card,flat)=>{F.highAir?.(m,sh=>{card&&whole(sh);shaded(sh);flat&&turned(sh);},(seen?"frontier-trees-3":"frontier-wood-3")+(card?"c":"")+(flat?"f":""),seen);m.userData.cbzInstanceBounded=true;return m;};
+  const leaf=(m,seen,card,flat)=>{F.highAir?.(m,sh=>{if(card){whole(sh);round(sh);}shaded(sh);flat&&turned(sh);},(seen?"frontier-trees-5":"frontier-wood-5")+(card?"c":"")+(flat?"f":""),seen);m.userData.cbzInstanceBounded=true;return m;};
   function lay(root,kind,geo,MAT,points,CELL,name){
     const cells=new Map(),out=[];for(const p of points){const k=Math.floor(p.x/CELL)+","+Math.floor(p.z/CELL);let a=cells.get(k);if(!a)cells.set(k,a=[]);a.push(p);}
     const q=new THREE.Object3D(),c=new THREE.Color(),wide=LOW[kind]?1:1.08;

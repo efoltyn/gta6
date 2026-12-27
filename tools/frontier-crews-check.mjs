@@ -42,7 +42,7 @@ function world(opt = {}) {
   C.cityMakePed = (x, z, rng, o) => Object.assign({ pos: { x, y: 0, z }, target: { set() {} }, group: new sb.THREE.Group(), hp: o.hp || 100, name: "x" }, o);
   C.cityDespawnPed = (p) => { const k = C.cityPeds.indexOf(p); if (k >= 0) C.cityPeds.splice(k, 1); p._gone = true; };
   load("src/city/gangs.js");
-  load("src/frontier/world.js"); load("src/frontier/places.js"); load("src/frontier/life.js");
+  load("src/world/mountain_carve.js"); load("src/frontier/world.js"); load("src/frontier/places.js"); load("src/frontier/life.js");
   if (opt.gangCity) C.CITY.crewBenchM = undefined;
   const F = C.frontier;
   F.places.forEach(([n, x, z], k) => F.towns.push({ id: k, x, z, name: n }));

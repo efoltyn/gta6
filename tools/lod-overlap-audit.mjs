@@ -997,7 +997,7 @@ const details = {};
       CBZ._cityGroundHeightProviders = CBZ._cityGroundHeightProviders || [];
       CBZ.CITY = CBZ.CITY || {};
       CBZ.FRONTIER = true;
-      load("src/frontier/world.js");
+      load("src/world/mountain_carve.js"); load("src/frontier/world.js");
       const F = CBZ.frontier;
       if (!F || typeof F.prepare !== "function") F9.push({ world: "Frontier", reason: "src/frontier/world.js did not load" });
       else {

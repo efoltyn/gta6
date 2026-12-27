@@ -69,11 +69,12 @@
     P.top();const Y=H+W/2,az=W/(o.rx*2.35);for(const k of [.48,1])for(let i=0;i<30;i++){const a=r()*2*PI,q=sqrt(r())*o.rx*.94,R=o.R*1.1;for(let m=0;m<64;m++){const b=r()*2*PI,e=Math.pow(r(),.6)*R,x=cos(a)*q+cos(b)*e,z=sin(a)*q+sin(b)*e;put(W/2+x*az,Y+z*az,az,az,r()*PI,L0*(.8+.5*r()),k*(.80+.42*r())*(1.08-.35*q/o.rx));}}
     return P.tex("frontier tree "+seed);
   }
-  /* the cards: `n` upright ones `w` wide, roofs [[y, r, rise]] of the picture from above. Lit as one round thing */
+  /* the cards: `n` upright ones `w` wide, roofs [[y, r, rise]] of the picture from above. Lit as one round thing: a normal leads
+     out from the stem, and trees.js (round) turns what is before the stem to the eye */
   function cards(n,w,roofs,o){
     const P=[],U=[],N=[],K=[],I=[],v1=H/(H+W),e=.5/W;const nrm=(x,y,z)=>{const l=hypot(x,y,z)||1;N.push(x/l,y/l,z/l);},mid=o&&o.mid||.5;
     for(let k=0;k<n;k++){const a=k/n*PI+.35,c=cos(a),s=sin(a),b=P.length/3,rows=[0,.5,1];
-      for(const t of rows)for(const u of [-1,1]){P.push(c*u*w/2,t,s*u*w/2);U.push(u<0?e:1-e,t*v1*.998);const y=t-mid+.28;nrm(c*u*.62-s*.35,y*1.15,s*u*.62+c*.35);const g=.80+.24*t;K.push(g,g,g);}
+      for(const t of rows)for(const u of [-1,1]){P.push(c*u*w/2,t,s*u*w/2);U.push(u<0?e:1-e,t*v1*.998);const y=t-mid+.28;nrm(c*u*.80,y*1.15,s*u*.80);const g=.80+.24*t;K.push(g,g,g);}
       for(const j of [0,2])I.push(b+j,b+j+1,b+j+3,b+j,b+j+3,b+j+2);}
     roofs.forEach(([y,r,rise],q)=>{const b=P.length/3,t0=q*.7;P.push(0,y+rise,0);U.push(.5,(H+W/2)/(H+W));nrm(0,1,0);const g0=.84+.22*y;K.push(g0,g0,g0);
       for(let i=0;i<4;i++){const a=t0+i*PI/2,c=cos(a),s=sin(a);P.push(c*r*1.414,y,s*r*1.414);U.push([e,1-e,1-e,e][i],[H+1,H+1,H+W-1,H+W-1][i]/(H+W));nrm(c,.95,s);K.push(g0,g0,g0);}
