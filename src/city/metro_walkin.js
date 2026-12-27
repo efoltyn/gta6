@@ -411,7 +411,7 @@
     const prog = programOf(vb);
     const opts = { fh: fh, dress: dressFor(P, vb, storeys) };
     const paint = P.doorPaint && P.doorPaint[i];
-    if (paint) opts.doorPaint = [nearHex(paint[0]), nearHex(paint[1])];
+    if (paint && paint[2]) opts.doorWood = paint[0]; else if (paint) opts.doorPaint = [nearHex(paint[0]), nearHex(paint[1])];
     if (vb.roof === "flat") opts.openRoof = true;
     else if (vb.roof === "mansard") opts.openRoof = false;
     if (vb.shop || vb.type === "strip" || vb.type === "mall" || prog === "shop" || prog === "cornershop") opts.retail = true;
