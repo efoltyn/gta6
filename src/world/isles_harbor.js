@@ -12,6 +12,8 @@
                    with the catch. One hands the crates up onto the quay, the
                    other carries them to the stall; carry some and you are
                    paid. Then the nets, then the bar.
+   THE FREIGHT     (the islands that do not fish) in at nine with what the
+                   island has to send for, unloaded the same way, gone at one.
    AMOS            built the davit your boat is lowered in with, planes his
                    boards when nobody needs him, wants paying for his timber.
    CUSTOMS         walks the quay by day and looks into boats. Rum with no
@@ -42,9 +44,9 @@
   /* ---- WHO IS WHO, island by island ---------------------------------------- */
   const CAST = {
     "port-royal": { trader: ["Marisol", "f"], customs: ["Officer Bell", "m"], keeper: ["Tobias", "m"], skipper: ["Elias", "m"], hand: ["Dario", "m"], night: ["Quint", "m"] },
-    "highgate":   { trader: ["Celeste", "f"], customs: ["Officer Pryce", "f"], keeper: ["Ansel", "m"], night: ["Vance", "m"] },
-    "palm-cay":   { trader: ["Winston", "m"], customs: ["Officer Dunn", "m"], keeper: ["Hattie", "f"], night: ["Lyle", "m"] },
-    "ironworks":  { trader: ["Bruno", "m"], customs: ["Officer Sato", "m"], keeper: ["Orrin", "m"], night: ["Moss", "m"] },
+    "highgate":   { trader: ["Celeste", "f"], customs: ["Officer Pryce", "f"], keeper: ["Ansel", "m"], carrier: ["Ruben", "m"], mate: ["Ike", "m"], night: ["Vance", "m"] },
+    "palm-cay":   { trader: ["Winston", "m"], customs: ["Officer Dunn", "m"], keeper: ["Hattie", "f"], carrier: ["Delphine", "f"], mate: ["Cole", "m"], night: ["Lyle", "m"] },
+    "ironworks":  { trader: ["Bruno", "m"], customs: ["Officer Sato", "m"], keeper: ["Orrin", "m"], carrier: ["Harlan", "m"], mate: ["Pete", "m"], night: ["Moss", "m"] },
     "saint-anne": { trader: ["Odette", "f"], customs: ["Officer Reyes", "f"], keeper: ["Cyril", "m"], skipper: ["Mateo", "m"], hand: ["Joss", "m"], night: ["Silas", "m"] },
   };
   const PLACE = { "port-royal": "Port Royal", "highgate": "Highgate", "palm-cay": "Palm Cay", "ironworks": "Ironworks", "saint-anne": "Saint Anne" };
@@ -97,13 +99,13 @@
   Stack.prototype.clear = function () { for (let i = 0; i < this.items.length; i++) { if (this.items[i] && this.items[i] !== true) G.remove(this.items[i]); this.items[i] = null; } };
 
   /* ---- THE QUAY, dressed ----------------------------------------------------- */
-  let Q = null;            // what stands on the island in force
+  let Q = null, marketDay = -1;            // what stands on the island in force, and the day it was last stocked for
   const C = { wood: 0x7a5c3b, pale: 0xb99663, iron: 0x3a4147, rope: 0xb7a27a, net: 0x3d6b62 };
   function place(A) {
     const q = L.quay(A); if (!q) return;
     const top = q.top, X = function (v) { return q.x0 + v; }, Z = function (v) { return q.z1 + v; };
     const grp = new THREE.Group(); grp.name = "isle-harbor"; grp.userData.dynamic = true; A.root.add(grp);
-    Q = { A: A, id: A.id, q: q, top: top, X: X, Z: Z, grp: grp, cast: CAST[A.id] || {}, cols: [], stock: {}, tarps: [], shut: false, jobs: [], t: 0 };
+    Q = { A: A, id: A.id, q: q, top: top, X: X, Z: Z, grp: grp, cast: CAST[A.id] || {}, cols: [], stock: {}, tarps: [], shut: false, jobs: [], over: [], t: 0 };
     const P = [], hour = L.hour();
     /* the stall: four posts, a striped awning, a table with the scale on it */
     const sx = X(89), sz = Z(-7.8);
@@ -154,14 +156,14 @@
     /* what there is to sell this morning */
     const xs = [83.4, 80.9]; MAKES[A.id].forEach(function (k, i) {
       const st = Q.stock[k] = new Stack({ kind: k, x: X(xs[i]), y: top + 0.13, z: Z(-8.5), cols: 3, high: k === "cement" ? 5 : k === "fuel" ? 2 : 3, use: buyIt });
-      st.fill(k === "fish" ? 4 : 6 + ((hash(Math.floor(L.days()), i, 17) * 3) | 0));
+      st.fill(k === "fish" ? 3 : 6 + ((hash(Math.floor(L.days()), i, 17) * 3) | 0));
       Q.tarps.push(tarp(st));
     });
     if (Q.cast.skipper) { const st = Q.stock.pot = new Stack({ kind: "pot", x: X(77.6), y: top + 0.13, z: Z(-8.5), cols: 3, high: 1, use: buyIt }); st.fill(3); Q.tarps.push(tarp(st)); }
-    Q.bought = new Stack({ kind: "rum", w: 0.60, x: X(94.6), y: top + 0.13, z: Z(-8.5), cols: 3, high: 3 }); Q.tarps.push(tarp(Q.bought));
+    Q.bought = new Stack({ kind: "rum", w: 0.60, x: X(94.6), y: top + 0.13, z: Z(-8.5), cols: 3, high: 3, use: shelved }); Q.tarps.push(tarp(Q.bought));
     Q.table = [null, null, null];
     Q.shut = !(hour >= 6.8 && hour < 19.2); for (const t of Q.tarps) { t.k = Q.shut ? 1 : 0; cover(t); }
-    if (Q.cast.skipper) fleet(hour);
+    marketDay = Math.floor(L.days()); fleet(hour);
   }
   // canvas of the awning: two slopes in stripes with a scalloped front
   function awning(x, y, z) {
@@ -215,6 +217,8 @@
   }
   // nobody at the stall: whoever wants to, takes
   function takeIt(it) { return { label: "Take", before: function () { it.own = "mine"; it.use = null; stolen(it, "trader:" + Q.id); return true; } }; }
+  // what she has bought is not for sale
+  function shelved(it) { return minding() ? null : takeIt(it); }
   // she does not deal with somebody who owes her, or whom she cannot stand
   function refuses(t) { const n = L.debt(t.id); if (n) L.say(t, "First the $" + n + ".", { act: "refuse" }); else if ((L.mem(t.id).like || 0) <= -6) L.say(t, "Not to you.", { act: "refuse" }); else return false; return true; }
   /* Somebody who sees it shouts it, and from then on you owe for it. Not seen,
@@ -232,7 +236,7 @@
     if (!Q || it.kind === "board") return null;
     const S2 = Q.stall, out = [];
     if (it.own === "job") {                                                           // a crate you said you would carry
-      const st = Q.stock[it.kind], s = st && st.free(); if (s && Math.hypot(st.x - px, st.z - pz) < 3.4) { s.label = "Put with the rest"; s.reach = 2.6; s.done = function (q) { q.job = false; q.own = "stall"; st.set(s.i, q); paidHand(); }; out.push(s); }
+      const st = pile(it), s = st.free(); if (s && Math.hypot(st.x - px, st.z - pz) < 3.4) { s.label = "Put with the rest"; s.reach = 2.6; s.done = function (q) { q.job = false; q.own = "stall"; st.set(s.i, q); if (!fishes()) shove(Q.id, q.kind, -0.04); paidHand(); }; out.push(s); }
       return out;
     }
     if (it.kind !== "dark" && !makes(Q.id, it.kind) && minding() && Math.hypot(S2.tx - px, S2.tz - pz) < 3.6) {
@@ -267,7 +271,7 @@
           if (it) { yield* L.walk(p, it.x, Q.stall.tz - 0.92, { stop: 0.14, face: 0 });
             if (it.paid) { yield* L.pose(p, "table", 0.7, 0); if (it.kind === "pot") shove(Q.id, "lobster", -0.03 * (it.q & 7)); else shove(Q.id, it.kind, -0.075); L.earn(it.paid); it.paid = 0; const m = L.mem(p.id); m.n = (m.n | 0) + 1; L.like(p.id, 0.25); if (m.n === 1 || m.n % 5 === 0) L.say(p, m.n === 1 ? "Good. We were out." : "You keep us going.", { act: "thanks" }); }
             if (it.kind === "pot") { yield* intoTub(p, it); continue; }
-            const s = Q.bought.free(); if (s && (yield* L.lift(p, it, { stay: true }))) { Q.bought.items[s.i] = true; yield* L.path(p, [[Q.stall.tx + 2.45, Q.stall.tz - 0.95], [s.x, s.z + 0.62]]); const ok = yield* L.put(p, s); Q.bought.items[s.i] = null; if (ok) Q.bought.set(s.i, it); it.use = function () { return minding() ? null : takeIt(it); }; }
+            const s = Q.bought.free(); if (s && (yield* L.lift(p, it, { stay: true }))) { Q.bought.items[s.i] = true; yield* L.path(p, [[Q.stall.tx + 2.45, Q.stall.tz - 0.95], [s.x, s.z + 0.62]]); const ok = yield* L.put(p, s); Q.bought.items[s.i] = null; if (ok) Q.bought.set(s.i, it); }
             yield* L.path(p, [[Q.stall.tx + 2.45, Q.stall.tz - 0.95], [post.x, post.z]], {}); continue;
           }
           if (p.sold) { p.sold = false; yield* L.pose(p, "deal", 1.0, 0); }
@@ -330,9 +334,21 @@
     for (let k = 0; k < 1;) { k = Math.min(1, k + (yield) / 1.1); t.k = to ? ease(k) : 1 - ease(k); cover(t); L.order(p.ped, p.ped.pos.x, p.ped.pos.z, 0, 0.6, Math.PI); } p.ped.char.pose = null;
   }
 
-  /* ---- THE FISHING BOAT --------------------------------------------------------- */
-  const TRIP = { out: 5.0, home: 10.45, net: 12.2, bar: 16.6, bed: 22 };
-  let F = null;
+  /* ---- THE BOAT THAT COMES AND GOES ------------------------------------------------
+     Where they fish she is the fishermen's: out before light, home at mid
+     morning with the catch. Everywhere else a freight boat is in from nine till
+     one, with what that island does not make. Either way one of them hands the
+     crates up onto the stone and the other carries them to the stall, and so
+     can you. */
+  const TRIPS = { fish: { out: 5.0, home: 10.45, net: 12.2, bar: 16.6, bed: 22 }, freight: { out: 13.4, home: 9.0, net: 11.6 } };
+  let F = null, TRIP = TRIPS.fish;
+  function fishes() { return !!(Q && Q.cast.skipper); }
+  function away(h) { return TRIP.out < TRIP.home ? h >= TRIP.out && h < TRIP.home : h >= TRIP.out || h < TRIP.home; }
+  function due(h) { return h >= TRIP.home && h < TRIP.net; }
+  function bossId() { return (fishes() ? "skipper:" : "carrier:") + Q.id; }
+  function crew() { return [L.person(bossId()), L.person((fishes() ? "hand:" : "mate:") + Q.id)]; }
+  // where a crate of its kind stands at the stall
+  function pile(it) { return Q.stock[it.kind] || Q.bought; }
   const HULL = { key: "skiff", loa: 5.5, beam: 1.9 };
   const HOMEX = 65.6, BERTH = [72, 1.92], WAY = [[73, 2.4], [77.5, 7], [77, 17], [69, 28], [54, 34], [30, 40], [-6, 52], [-60, 98], [-190, 235], [-400, 500]];
   function makeBoat(x, z, h) {
@@ -351,7 +367,7 @@
     o = o || {}; let i = 0;
     while (i < pts.length) {
       const dt = yield, p = pts[i], dx = p[0] - b.x, dz = p[1] - b.z, d = Math.hypot(dx, dz); let left = d; for (let k = i; k < pts.length - 1; k++) left += Math.hypot(pts[k + 1][0] - pts[k][0], pts[k + 1][1] - pts[k][1]);
-      if (d < (i === pts.length - 1 ? 0.9 : Math.max(2.2, b.v * 0.7))) { i++; continue; }
+      if (d < (i === pts.length - 1 && o.stop !== false ? 0.9 : Math.max(2.2, b.v * 0.7))) { i++; continue; }
       const e = wrap(Math.atan2(dx, dz) - b.h), yr = clamp(e * 1.8, -1, 1) * (0.55 + Math.min(0.5, b.v * 0.12)); b.yr += (yr - b.yr) * (1 - Math.exp(-3 * dt)); b.h = wrap(b.h + b.yr * dt);
       const want = Math.min(v, o.stop === false ? v : Math.sqrt(Math.max(0.2, 1.4 * left)) + 0.35) * Math.max(0.25, Math.cos(clamp(e, -1.3, 1.3))); b.v += clamp(want - b.v, -2.6 * dt, 1.7 * dt); b.x += Math.sin(b.h) * b.v * dt; b.z += Math.cos(b.h) * b.v * dt;
     }
@@ -359,31 +375,59 @@
   function* moor(b, x, z, h, secs) { const x0 = b.x, z0 = b.z, h0 = b.h, dh = wrap(h - h0); for (let t = 0; t < 1;) { t = Math.min(1, t + (yield) / secs); const u = ease(t); b.x = x0 + (x - x0) * u; b.z = z0 + (z - z0) * u; b.h = h0 + dh * u; b.v *= 0.9; b.yr = 0; } b.v = 0; }
   const world = function (p) { return [Q.X(p[0]), Q.Z(p[1])]; };
   function fleet(h) {
-    F = { state: h >= TRIP.out && h < TRIP.home ? "out" : "berth", b: null, it: null, day: Math.floor(L.days()), land: null };
-    if (F.state === "berth") { F.b = makeBoat(Q.X(BERTH[0]), Q.Z(BERTH[1]), Math.PI / 2); if (h >= TRIP.home && h < TRIP.net) { const n = Math.ceil(6 * (1 - (h - TRIP.home) / (TRIP.net - TRIP.home))); catchAboard(n); if (n) F.state = "unload"; } }
+    TRIP = fishes() ? TRIPS.fish : TRIPS.freight; F = { state: away(h) ? "out" : "berth", b: null, it: null, land: null, go: false };
+    if (F.state !== "berth") return;
+    F.b = makeBoat(Q.X(BERTH[0]), Q.Z(BERTH[1]), Math.PI / 2); if (!F.b) { F.state = "lost"; return; }
+    if (due(h)) { load(Math.ceil(6 * (1 - (h - TRIP.home) / (TRIP.net - TRIP.home)))); if (F.b.items.length) F.state = "unload"; }
   }
-  // the catch on her deck, two high amidships
-  function catchAboard(n) { const b = F.b; for (let i = 0; i < n; i++) { const c = i % 2, r = (i >> 1), z = r === 1 ? -0.52 : 0.76, y = 0.145 + (r === 2 ? 0.27 : 0); const it = G.item("fish", { x: c ? 0.31 : -0.31, y: y, z: r === 1 ? -0.52 : z, on: b.group, own: "job", use: function () { return null; } }); if (r === 1 && !c) it.obj.position.x = 0.36; it.job = true; b.items.push(it); } }
-  function seat(p, x, y, z, yaw, sit) { const q = p.ped; if (!q || !F || !F.b || !CBZ.npcLife) return; if (q._npcAttached) CBZ.npcLife.detach(q, { parent: Q.A.root }); q.moveOrder = null; q._noTurn = sit; CBZ.npcLife.attach(q, F.b.group, sit ? { x: x, y: y, z: z, yaw: yaw, cushionH: 0.30, floorBelow: 0 } : { x: x, y: y, z: z, yaw: yaw, pose: "stand", state: "idle" }); }
-  function crew() { return [L.person("skipper:" + Q.id), L.person("hand:" + Q.id)]; }
-  function fleetTick(dt) {
-    if (!F) return; const h = L.hour(), b = F.b;
-    if (F.state === "out" && h >= TRIP.home && h < TRIP.net) {
-      const at = world(WAY[WAY.length - 1]), nx = world(WAY[WAY.length - 2]); F.b = makeBoat(at[0], at[1], Math.atan2(nx[0] - at[0], nx[1] - at[1])); if (!F.b) { F = null; return; }
-      ride(F.b, 0.016); const c = crew(); let n = 0;
-      for (let i = 0; i < 2; i++) { const p = c[i]; if (!p || (g.isleDead || {})["folk:" + p.id] != null) continue; if (p.ped) L.letGone(p); if (!L.body(p, F.b.x, F.b.z, 0)) continue; L.show(p); p.held = true; n++; if (i === 0) seat(p, 0.10, 0.145, -1.42, 0, true); else seat(p, 0.0, 0.145, 0.10, 0, true); }
-      if (!n) { F.b.group.parent.remove(F.b.group); F.b = null; F.state = "lost"; return; }
-      catchAboard(6); F.state = "in"; F.it = (function* () {
-        const pts = WAY.slice(0, -1).reverse().map(world); pts.splice(pts.length - 3, 3); pts.push([Q.X(67), Q.Z(23)], [Q.X(66.6), Q.Z(13)], [Q.X(68.2), Q.Z(6)]);
-        yield* sail(F.b, pts, 8.5); yield* moor(F.b, Q.X(BERTH[0]), Q.Z(BERTH[1]), Math.PI / 2, 4.6); snd("thud", F.b.x, F.b.z); F.state = "unload";
-      })();
+  // what is in her: the catch, or two of the things this island has to send for (never the one it is out of: that is yours to bring)
+  function cargo() {
+    if (fishes()) return ["fish", "fish"];
+    const day = Math.floor(L.days()), sh = shortOf(Q.id), K = KINDS.filter(function (k) { return !makes(Q.id, k) && k !== sh; }), i = Math.floor(hash(day, 7, 44) * K.length) % K.length, a = K[i], b = K[(i + 1 + Math.floor(hash(day, 8, 45) * (K.length - 1))) % K.length];
+    return G.GOODS[a].h > 0.4 ? [b, a] : [a, b];
+  }
+  // n crates on her deck, in the places a skiff has for them: two abreast and one aft of them, then a second row (drums do not go two high)
+  function load(n) {
+    const b = F.b, S = L.boat.slots, K = cargo();
+    for (let i = 0; i < S.length && b.items.length < n; i++) {
+      const s = S[i], k = K[s.x > 0.34 ? 1 : 0], h = G.GOODS[k].h; if (s.over != null && h > 0.4) continue;
+      const it = G.item(k, { x: s.x, y: s.over != null ? S[s.over].y + h : s.y, z: s.z, on: b.group, own: "job", use: function () { return null; } }); it.job = true; b.items.push(it);
     }
-    if (F.state === "berth" && h >= TRIP.out && h < TRIP.home && F.b && F.go) { F.state = "leaving"; F.go = false; F.it = (function* () { yield* sail(F.b, WAY.map(world), 8, { stop: false }); for (const p of crew()) if (p) { p.held = false; if (p.ped) L.letGone(p); } for (const it of F.b.items) G.remove(it); F.b.group.parent.remove(F.b.group); F.b = null; F.state = "out"; })(); }
-    // nobody came down to take her out: she stays
-    if (F.state === "berth" && h >= TRIP.out && h < TRIP.home && F.b && !near(F.b.x, F.b.z, 150)) { for (const it of F.b.items) G.remove(it); F.b.group.parent.remove(F.b.group); F.b = null; F.state = "out"; }
-    if (F.it) { const r = F.it.next(dt); if (r.done) F.it = null; }
+  }
+  function scuttle() { const b = F.b; F.b = null; F.it = null; F.go = false; if (!b) return; for (const p of crew()) if (p && p.held) { p.held = p.in = false; if (p.ped) L.letGone(p); } for (const it of b.items) G.remove(it); if (b.group.parent) b.group.parent.remove(b.group); }
+  function seat(p, x, y, z, yaw, sit) { const q = p.ped; if (!q || !F || !F.b || !CBZ.npcLife) return; if (q._npcAttached) CBZ.npcLife.detach(q, { parent: Q.A.root }); q.moveOrder = null; q._noTurn = sit; CBZ.npcLife.attach(q, F.b.group, sit ? { x: x, y: y, z: z, yaw: yaw, cushionH: 0.30, floorBelow: 0 } : { x: x, y: y, z: z, yaw: yaw, pose: "stand", state: "idle" }); }
+  function fleetTick(dt) {
+    if (!F) return; const h = L.hour();
+    if (F.state === "lost" && !due(h)) F.state = "out";
+    if (F.state === "out" && due(h)) arrive();
+    if (F.state === "berth" && F.b && away(h)) {
+      if (F.go) { F.go = false; F.state = "leaving"; F.it = goOut(0); }
+      else if (!near(F.b.x, F.b.z, 150)) { scuttle(); F.state = "out"; }                       // (nobody came down to take her out, and nobody saw that)
+    }
+    if (F.it) { const it = F.it, r = it.next(dt); if (r.done && F.it === it) F.it = null; }
     if (F.b) ride(F.b, dt);
   }
+  function arrive() {
+    const at = world(WAY[WAY.length - 1]), nx = world(WAY[WAY.length - 2]); F.b = makeBoat(at[0], at[1], Math.atan2(nx[0] - at[0], nx[1] - at[1])); F.state = "lost"; if (!F.b) return;
+    ride(F.b, 0.016); let n = 0;
+    crew().forEach(function (p, i) { if (!p || L.dead(p)) return; if (p.ped) L.letGone(p); if (!L.body(p, F.b.x, F.b.z, 0)) return; L.show(p); p.held = true; n++; if (i) seat(p, 0.0, 0.145, 0.10, 0, true); else seat(p, 0.10, 0.145, -1.42, 0, true); });
+    if (!n) { scuttle(); return; }
+    load(6); F.state = "in"; F.it = comeIn();
+  }
+  // somebody else's boat lying where she goes
+  function taken() { const x = Q.X(BERTH[0]), z = Q.Z(BERTH[1]); for (const c of CBZ.cityCars || []) if (c && c.pos && !c.dead && Math.abs(c.pos.x - x) < 5.6 && Math.abs(c.pos.z - z) < 2.6 && CBZ.isMarineHull && CBZ.isMarineHull(c)) return true; return false; }
+  function* comeIn() {
+    const b = F.b; yield* sail(b, WAY.slice(3, -1).reverse().map(world), 8.5, { stop: false });
+    if (taken()) {
+      // she lies off with her engine turning until you have moved, and he tells you so
+      yield* sail(b, [[Q.X(68), Q.Z(23)], [Q.X(67), Q.Z(15)]], 5); let t = 0, n = 0;
+      while (taken() && due(L.hour())) { const dt = yield, p = crew()[0]; b.v *= Math.exp(-dt); b.yr = 0; if ((t -= dt) <= 0) { t = 11; if (p && p.ped && near(b.x, b.z, 45) && n < 4) L.say(p, n++ ? "I have crates here. Move her!" : "That is my berth!", { act: "stop", ear: 50 }); } }
+      if (taken()) { F.state = "leaving"; yield* goOut(3); return; }
+      yield* sail(b, [[Q.X(68.2), Q.Z(6)]], 3);
+    } else yield* sail(b, [[Q.X(67), Q.Z(23)], [Q.X(66.6), Q.Z(13)], [Q.X(68.2), Q.Z(6)]], 8.5);
+    yield* moor(b, Q.X(BERTH[0]), Q.Z(BERTH[1]), Math.PI / 2, 4.6); snd("thud", b.x, b.z); F.state = "unload";
+  }
+  function* goOut(from) { yield* sail(F.b, WAY.slice(from).map(world), 8, { stop: false }); scuttle(); F.state = "out"; }
   // over her rail and the coping, up or down (isles_moves.js); then he is the quay's, or hers
   function step(p, b, x, up, lx, lz, yaw) { return M.over(p, { boat: b.group, rail: HULL.beam / 2, deck: 0.145, gunwale: 0.64, x: x, edge: Q.Z(0.6), top: Q.top, grp: Q.grp, root: Q.A.root, up: up, lx: lx, lz: lz, yaw: yaw }); }
   function* ashore(p, x, b) { return yield* step(p, b || F.b, x, true); }
@@ -392,10 +436,52 @@
     if (!(yield* step(p, b, x, false, lx, lz, b.h))) return false;
     return yield* M.into(p, b.group, sit ? { x: lx, y: 0.145, z: lz, yaw: 0, cushionH: 0.30, floorBelow: 0 } : { x: lx, y: 0.145, z: lz, yaw: 0, pose: "stand", state: "idle" }, 0.6);
   }
-  function paidHand() { const s = L.person("skipper:" + Q.id); L.earn(9); if (!s) return; const n = (L.knows(s.id, "carried") | 0) + 1; L.knows(s.id, "carried", n); L.like(s.id, 0.6); if (s.ped) L.say(s, n === 1 ? "Obliged. Nine a crate." : n === 6 ? "You work. I will remember it." : "Good.", { act: "thanks" }); }
+  function paidHand() { const s = L.person(bossId()); L.earn(9); if (!s) return; const n = (L.knows(s.id, "carried") | 0) + 1; L.knows(s.id, "carried", n); L.like(s.id, 0.6); if (s.ped) L.say(s, n === 1 ? "Obliged. Nine a crate." : n === 6 ? "You work. I will remember it." : "Good.", { act: "thanks" }); }
   function landUse(it) { return { label: "Carry", after: function () { it.own = "job"; it.job = true; it.t0 = Q.t; it.use = function (q) { return { label: "Carry" }; }; Q.jobs.push(it); } }; }
 
   const LANDX = 72.2;
+  // his way from the stone to a place at the stall: the bought pile is on the far side of her table, so round the front of it
+  function wayTo(s) { const end = [s.x, s.z + 0.62]; return s.x > Q.X(88) ? [[Q.X(80), Q.Z(-4.4)], [Q.X(92.9), Q.Z(-4.6)], end] : [[Q.X(78), Q.Z(-5.6)], end]; }
+  /* UP ON THE STONE: whatever is handed up he carries to where its kind
+     stands. When there is no more room there, it goes on the ground beside. */
+  function* landing(p) {
+    if (p.ped._npcAttached) { yield* L.wait(p, 0.6); yield* ashore(p, Q.X(70.2)); }
+    p.held = p.in = false;
+    for (;;) {
+      const c = F.land && !F.land.gone ? F.land : null, it = c && !c.held ? c : null;
+      if (!it && !(F.b && F.b.items.length) && !(c && !c.held.player)) break;
+      if (!it) { yield* L.walk(p, Q.X(LANDX - 1.5), Q.Z(-1.25), { stop: 0.3 }); yield* L.wait(p, 0.5, 0.7); continue; }
+      yield* L.walk(p, it.x, Q.Z(-0.46), { stop: 0.14, face: 0 }); if (F.land !== it || it.held) continue;
+      if (!(yield* L.lift(p, it, { stay: true, onGrip: function () { F.land = null; } }))) continue;
+      const st = pile(it), s = st.free() || { x: Q.X(96.7 + Q.over.length * 0.7), y: Q.top, z: Q.Z(-8.5), yaw: Math.PI, i: -1 }, way = wayTo(s); if (s.i >= 0) st.items[s.i] = true;
+      yield* L.path(p, way); const ok = yield* L.put(p, s); if (s.i >= 0) st.items[s.i] = null;
+      if (ok) { it.job = false; it.own = "stall"; if (s.i >= 0) st.set(s.i, it); else { it.use = shelved; Q.over.push(it); } if (!fishes()) shove(Q.id, it.kind, -0.04); }
+      yield* L.path(p, way.slice(0, -1).reverse().concat([[Q.X(LANDX), Q.Z(-1.6)]]));
+    }
+    if (F.b && !F.b.items.length) F.state = "berth";
+  }
+  /* DOWN IN HER: a crate off the deck, across to her rail with it, and up onto
+     the stone, and the next one when that is gone. False if he was put off it. */
+  function* handing(p) {
+    const b = F.b;
+    if (!p.ped._npcAttached && b.items.length) yield* aboard(p, 0.10, 0.12, false); else if (p.ped._npcAttached) yield* M.into(p, b.group, { x: 0.10, y: 0.145, z: 0.12, yaw: 0, pose: "stand", state: "idle" }, 0.7);
+    p.held = !!p.ped._npcAttached;
+    while (b.items.length) {
+      if (F.land && !F.land.gone) { yield* L.wait(p, 0.3); continue; }
+      const it = b.items[b.items.length - 1], at = it.obj.position, z = at.z > 0.12 ? 0.14 : 0.10; yield* M.shift(p, at.x * 0.55, z, Math.atan2(at.x * 0.45, at.z - z));
+      if (!p.ped._npcAttached) return false;
+      b.items.pop(); if (!(yield* L.lift(p, it, { stay: true }))) { G.remove(it); continue; }
+      yield* M.shift(p, 0.62, 0.16, Math.PI / 2); const x = Q.X(LANDX), z1 = Q.Z(0.36);
+      if (yield* L.put(p, { x: x, y: Q.top + 0.22, z: z1, yaw: 0 })) { F.land = it; it.own = "stall"; it.use = landUse; it.off = function () { if (F && F.land === it) F.land = null; }; snd("thud", x, z1, 0.5); }
+    }
+    if (p.ped._npcAttached) yield* ashore(p, Q.X(73.4)); p.held = p.in = false; return true;
+  }
+  function sailing(h) { return h >= TRIP.out - 0.4 && h < TRIP.out + 0.3 && F.state === "berth" && !!F.b; }
+  // both of them down into her and sat; the one at the engine goes when the other is in
+  function* takeOut(p, i) {
+    if (!(yield* (i ? aboard(p, 0, 0.10, true) : aboard(p, 0.10, -1.42, true)))) return;
+    p.held = p.in = true; while (F.state === "berth") { const m = crew()[1]; if (!i && L.hour() >= TRIP.out && (!m || !m.ped || m.in)) F.go = true; yield; }
+  }
   function netting(p, x) { return function* () { const nx = Q.X(x); yield* L.walk(p, nx, Q.Z(-3.8), { stop: 0.25 }); yield* mend(p, nx); }; }
   function* mend(p, nx) {
     const q = p.ped, z = Q.Z(-4.40); yield* L.walk(p, nx, z + 0.42, { stop: 0.15, face: Math.PI, give: true });
@@ -410,6 +496,7 @@
   }
   function crewAt(h, i) {
     if (!Q || !F || F.state === "in" || F.state === "leaving" || F.state === "out" || F.state === "lost") return null;
+    if (!fishes()) return away(h) ? null : { x: Q.X(due(h) ? 70 + i * 3 : 65.4 + i * 1.5), z: Q.Z(-2.4), yaw: due(h) ? 0 : i ? -1.3 : 1.3 };
     if (h >= TRIP.out - 0.35 && h < TRIP.out) return { x: Q.X(66 + i * 1.6), z: Q.Z(-3), yaw: 0 };
     if (h >= TRIP.home && h < TRIP.net) return { x: Q.X(70 + i * 3), z: Q.Z(-2.4), yaw: 0 };
     if (h >= TRIP.net && h < TRIP.bar) return { x: Q.X(i ? 102.5 : 99.1), z: Q.Z(-3.9), yaw: Math.PI };
@@ -420,21 +507,8 @@
     return { id: "skipper:" + id, isle: id, name: who[0], gender: who[1], job: "fisherman", outfit: "fisherman", at: function (h) { return crewAt(h, 0); }, get from() { return { x: Q.X(4), z: Q.q.z0 + 3 }; }, onUpset: function (p) { up(p); p.held = false; },
       day: function* (p, h) {
         if (F.state === "in" || F.state === "leaving") { yield; return; }
-        if (h >= TRIP.out - 0.4 && h < TRIP.out + 0.3 && F.state === "berth" && F.b) { yield* aboard(p, 0.10, -1.42, true); p.held = true; p.in = true; while (F.state === "berth") { const m = L.person("hand:" + Q.id); if (L.hour() >= TRIP.out && (!m || !m.ped || m.in)) F.go = true; yield; } return; }
-        if (F.state === "unload") {
-          if (p.ped._npcAttached) { yield* L.wait(p, 0.6); yield* ashore(p, Q.X(70.2)); }
-          p.held = false; p.in = false;
-          for (;;) {
-            const st = Q.stock.fish, it = F.land && !F.land.held && !F.land.gone ? F.land : null;
-            if (!it && !(F.b && F.b.items.length) && !(F.land && !F.land.gone && F.land.held && F.land.held.player !== true)) break;
-            if (!it || !st || !st.free()) { yield* L.walk(p, Q.X(LANDX - 1.5), Q.Z(-1.25), { stop: 0.3 }); yield* L.wait(p, 0.5, 0.7); if (st && !st.free() && it) break; continue; }
-            yield* L.walk(p, it.x, Q.Z(-0.46), { stop: 0.14, face: 0 }); if (F.land !== it || it.held) continue;
-            if (!(yield* L.lift(p, it, { stay: true, onGrip: function () { F.land = null; } }))) continue;
-            const s = st.free(); if (!s) { G.drop(p.ped); break; } st.items[s.i] = true; yield* L.path(p, [[Q.X(78), Q.Z(-5.6)], [s.x, s.z + 0.62]]); if (yield* L.put(p, s)) { st.items[s.i] = null; it.job = false; it.own = "stall"; st.set(s.i, it); } else st.items[s.i] = null;
-            yield* L.path(p, [[Q.X(78), Q.Z(-5.4)], [Q.X(LANDX), Q.Z(-1.6)]]);
-          }
-          F.done = (F.done | 0) | 1; if (F.b && !F.b.items.length) F.state = "berth";
-        }
+        if (sailing(h)) { yield* takeOut(p, 0); return; }
+        if (F.state === "unload") yield* landing(p);
         const now = L.hour(); if (now >= TRIP.home && now < TRIP.bar) { yield* mend(p, Q.X(99.1)); return; }
         if (now >= TRIP.bar && now < TRIP.bed) { yield* evening(p, 0); return; }
         yield* L.wait(p, 2);
@@ -454,21 +528,38 @@
     return { id: "hand:" + id, isle: id, name: who[0], gender: who[1], job: "fisherman", outfit: "coveralls", at: function (h) { return crewAt(h, 1); }, get from() { return { x: Q.X(4), z: Q.q.z0 + 3 }; }, onUpset: function (p) { up(p); p.held = false; },
       day: function* (p, h) {
         if (F.state === "in" || F.state === "leaving") { yield; return; }
-        if (h >= TRIP.out - 0.4 && h < TRIP.out + 0.3 && F.state === "berth" && F.b) { yield* aboard(p, 0, 0.10, true); p.held = true; p.in = true; while (F.state === "berth") yield; return; }
-        if (F.state === "unload" && F.b) {
-          if (!p.ped._npcAttached && F.b.items.length) yield* aboard(p, 0.10, 0.12, false); else if (p.ped._npcAttached) yield* M.into(p, F.b.group, { x: 0.10, y: 0.145, z: 0.12, yaw: 0, pose: "stand", state: "idle" }, 0.7); p.held = !!p.ped._npcAttached;
-          while (F.b.items.length) {
-            if (F.land && !F.land.gone) { yield* L.wait(p, 0.3); continue; }
-            const it = F.b.items[F.b.items.length - 1], g0 = it.obj.position, fw = g0.z > 0.12; yield* M.shift(p, g0.x * 0.55, fw ? 0.14 : 0.10, fw ? Math.atan2(g0.x * 0.45, g0.z - 0.14) : Math.atan2(g0.x * 0.45, g0.z - 0.10)); if (!p.ped._npcAttached) return; F.b.items.pop(); if (!(yield* L.lift(p, it, { stay: true }))) { G.remove(it); continue; } yield* M.shift(p, 0.62, 0.16, Math.PI / 2);
-            const lx = Q.X(LANDX), spot = { x: lx, y: Q.top + 0.22, z: Q.Z(0.36), yaw: 0 }; if (yield* L.put(p, spot)) { F.land = it; it.own = "stall"; it.use = landUse; it.off = function () { if (F && F.land === it) F.land = null; }; snd("thud", lx, spot.z, 0.5); }
-          }
-          if (p.ped._npcAttached) yield* ashore(p, Q.X(73.4)); p.held = false; p.in = false;
-        }
+        if (sailing(h)) { yield* takeOut(p, 1); return; }
+        if (F.state === "unload" && F.b && !(yield* handing(p))) return;
         const now = L.hour(); if (now >= TRIP.home && now < TRIP.bar) { yield* mend(p, Q.X(102.5)); return; }
         if (now >= TRIP.bar && now < TRIP.bed) { yield* evening(p, 1.5); return; }
         yield* L.wait(p, 2);
       },
       greet: function (p, m) { if (m.like <= -3) return null; return F && F.state === "unload" ? "Mind your back." : (L.knows("skipper:" + Q.id, "carried") | 0) > 3 ? "You can have my job." : "My hands smell of this in my sleep."; } };
+  }
+
+  /* The two who bring the freight. He goes round all the islands, so he knows
+     who is out of what; between the last crate and one o'clock he settles with
+     the trader, and then they have a bottle by the boat. */
+  function news() { for (const id in PLACE) { const k = id !== Q.id && shortOf(id); if (k) return PLACE[id] + " is out of " + G.GOODS[k].name.toLowerCase() + ". They pay double."; } return null; }
+  function freightDef(id, who, i) {
+    return { id: (i ? "mate:" : "carrier:") + id, isle: id, name: who[0], gender: who[1], job: i ? "deckhand" : "freight skipper", outfit: "coveralls", at: function (h) { return crewAt(h, i); }, get from() { return { x: Q.X(66), z: Q.q.z0 + 3 }; }, onUpset: function (p) { up(p); p.held = false; },
+      day: function* (p, h) {
+        if (F.state === "in" || F.state === "leaving") { yield; return; }
+        if (sailing(h)) { yield* takeOut(p, i); return; }
+        if (F.state === "unload" && F.b) {
+          if (i) { if (!(yield* handing(p))) return; }
+          else { yield* landing(p); const t = trader(); if (t && t.ped && minding()) { yield* L.walk(p, Q.stall.tx - 0.3, Q.stall.tz + 0.95, { stop: 0.25, face: Math.PI }); yield* L.pose(p, "table", 1.4, Math.PI); t.sold = true; yield* L.pose(p, "deal", 1.0, Math.PI); } }
+        }
+        yield* L.walk(p, Q.X(65.4 + i * 1.5), Q.Z(-2.4), { stop: 0.3 }); M.drink(p.ped.char, L.root(), 8 + i * 3);
+        while (F.state === "berth" && !away(L.hour()) && !sailing(L.hour())) yield* L.wait(p, 1.5, (i ? -1.3 : 1.3) + 0.3 * Math.sin(Q.t * 0.08 + i * 2));
+        M.drink(p.ped.char, null); yield;
+      },
+      greet: function (p, m) {
+        const sh = shortLine(p), c = L.knows("carrier:" + id, "carried") | 0; if (sh) return sh;
+        if (m.like <= -3) return "Hands off my freight.";
+        if (F && F.state === "unload") return i ? "Mind your back." : c ? "Back again? Grab a crate." : "Nine a crate, boat to stall.";
+        return i ? (c > 3 ? "You can have my job." : "Up, across, down. All day.") : news() || "Everybody has everything. Bad week for me.";
+      } };
   }
 
   /* ---- AMOS ---------------------------------------------------------------------- */
@@ -582,7 +673,7 @@
   }
   function door(open) { const Lt = Q.light; if (!Lt.leaf) { const f = Lt.face, r = 1.60, g2 = new THREE.Group(), m = new THREE.Mesh(G.merge([G.box(0.90, 2.06, 0.05, 0x24404a, 0.45, 0, 0), G.ball(0.04, 0xb8a060, 0.80, -0.05, 0.05)]), G.material()); m.geometry._shared = false; g2.add(m); g2.position.set(Lt.x + Math.sin(f) * (r + 0.07) - Math.cos(f) * 0.45, Lt.y + 1.85, Lt.z + Math.cos(f) * (r + 0.07) + Math.sin(f) * 0.45); g2.rotation.y = f; g2.userData.dynamic = true; Q.grp.add(g2); Lt.leaf = g2; Lt.open = 0; } Lt.want = open ? 1 : 0; snd("door_open", Lt.x, Lt.z); }
   function lampTick(dt) {
-    const Lt = Q.light; if (!Lt) return; const h = L.hour(), K = L.person("keeper:" + Q.id), D = (g.isleDead || {})["folk:keeper:" + Q.id], dead = D != null && L.days() - D < 7;
+    const Lt = Q.light; if (!Lt) return; const h = L.hour(), K = L.person("keeper:" + Q.id), dead = !!K && L.dead(K);
     if (Lt.leaf) { const d = Lt.want - Lt.open; if (d) { Lt.open = clamp(Lt.open + Math.sign(d) * dt * 1.6, 0, 1); Lt.leaf.rotation.y = Lt.face - 1.75 * ease(Lt.open); } }
     if (h >= DAWN && h < DUSK) Lt.lit = false;
     // his lamp: dark until he has climbed to it, and all night if there is nobody to
@@ -640,14 +731,19 @@
   const teo = { id: "teo", isle: L.HOME, name: "Teo", gender: "m", job: "fisherman", outfit: "coveralls", at: function () { return null; }, get from() { return { x: Q.X(66), z: Q.q.z0 + 3 }; }, day: function* (p) { if (p.ped._npcAttached || !p.home) { yield; return; } yield* L.wait(p, 6); yield* L.home(p); p.home = false; }, greet: function (p) { return p.home ? "Two nights. I counted every star." : null; } };
 
   /* ---- EVERYBODY IN HIS PLACE ------------------------------------------------------------------ */
-  for (const id in CAST) { const c = CAST[id]; L.folk(traderDef(id, c.trader)); L.folk(customsDef(id, c.customs)); L.folk(keeperDef(id, c.keeper)); L.folk(nightDef(id, c.night)); if (c.skipper) { L.folk(skipperDef(id, c.skipper)); L.folk(handDef(id, c.hand)); } }
+  for (const id in CAST) { const c = CAST[id]; L.folk(traderDef(id, c.trader)); L.folk(customsDef(id, c.customs)); L.folk(keeperDef(id, c.keeper)); L.folk(nightDef(id, c.night)); if (c.skipper) { L.folk(skipperDef(id, c.skipper)); L.folk(handDef(id, c.hand)); } else { L.folk(freightDef(id, c.carrier, 0)); L.folk(freightDef(id, c.mate, 1)); } }
   L.folk(amos); L.folk(rosa); L.folk(teo);
 
   function jobsTick() {
     // a crate you said you would carry, carried off somewhere else
-    for (let i = Q.jobs.length - 1; i >= 0; i--) { const it = Q.jobs[i]; if (it.gone || it.own === "stall") { Q.jobs.splice(i, 1); continue; } G.settle(it); const far = it.on || Math.hypot(it.x - Q.X(78), it.z - Q.Z(-5)) > 46; if (far) { Q.jobs.splice(i, 1); it.job = false; it.own = "mine"; it.use = it.on ? it.use : null; stolen(it, "skipper:" + Q.id); } else if (it.own === "job-left") it.own = "job"; }
+    for (let i = Q.jobs.length - 1; i >= 0; i--) { const it = Q.jobs[i]; if (it.gone || it.own === "stall") { Q.jobs.splice(i, 1); continue; } G.settle(it); const far = it.on || Math.hypot(it.x - Q.X(78), it.z - Q.Z(-5)) > 46; if (far) { Q.jobs.splice(i, 1); it.job = false; it.own = "mine"; it.use = it.on ? it.use : null; stolen(it, bossId()); } else if (it.own === "job-left") it.own = "job"; }
   }
-  let slow = 0, marketDay = -1;
+  // what is left of the fish goes, and enough of it is kept to open with; what she makes she makes more of; what she bought has gone up into the town
+  function restock() {
+    for (const k in Q.stock) { const st = Q.stock[k], n = k === "fish" || k === "pot" ? 3 : 5; while (st.count() > n) { const it = st.top(); if (!it) break; if (it.off) { const f = it.off; it.off = null; f(it); } G.remove(it); } while (st.count() < n && st.free()) st.fill(1); }
+    Q.bought.clear(); for (const it of Q.over) if (!it.held && it.own === "stall") G.remove(it); Q.over.length = 0; emptyTub(); for (const t of Q.tarps) cover(t);
+  }
+  let slow = 0;
   CBZ.onUpdate(46.73, function (dt) {
     if (!Q || !L.arena() || L.arena() !== Q.A || g.state !== "playing") return;
     dt = Math.min(dt || 0, 0.1); Q.t += dt;
@@ -655,9 +751,8 @@
     for (const id of ["rosa", "keeper:" + Q.id]) { const p = L.person(id); if (p && p.pt) pointing(p, dt); }
     if ((slow -= dt) > 0) return; slow = 0.8;
     if (Q.board && near(Q.board.position.x, Q.board.position.z, 40)) write(); jobsTick();
-    // overnight, and while you are away from it, the stall is stocked and cleared
-    const d = Math.floor(L.days()); if (marketDay !== d && !near(Q.stall.x, Q.stall.z, 40)) { marketDay = d; for (const k in Q.stock) { const st = Q.stock[k]; while (st.count() < 5 && st.free()) st.fill(1); } Q.bought.clear(); emptyTub(); }
-    if (Q.bought.count() > 6 && !near(Q.stall.x, Q.stall.z, 30)) Q.bought.clear();
+    // overnight, under the tarps or while you are away from it, the stall is stocked and cleared
+    const d = Math.floor(L.days()); if (marketDay !== d && (!near(Q.stall.x, Q.stall.z, 40) || (Q.shut && Q.tarps.every(function (t) { return t.k > 0.98; })))) { marketDay = d; restock(); }
     // nobody came to lift the tarp or draw it
     const h = L.hour(), open = h >= OPEN[0] && h < OPEN[1]; if (Q.shut === open && !near(Q.stall.x, Q.stall.z, 60)) { Q.shut = !open; for (const t of Q.tarps) { t.k = open ? 0 : 1; cover(t); } }
     if (Q.night && !Q.night.p.ped) { Q.night.pile.clear(); Q.night = null; }
@@ -669,5 +764,5 @@
   }
   L.onIsle(place, gone);
 
-  CBZ.islesHarbor = { price: price, short: shortOf, where: function () { return Q; }, boat: function () { return F; }, lost: function () { return T; }, startLost: function () { lostStart(L.state()); }, WORTH: WORTH, MAKES: MAKES, TRIP: TRIP };
+  CBZ.islesHarbor = { price: price, short: shortOf, where: function () { return Q; }, boat: function () { return F; }, lost: function () { return T; }, startLost: function () { lostStart(L.state()); }, WORTH: WORTH, MAKES: MAKES, get TRIP() { return TRIP; } };
 })();

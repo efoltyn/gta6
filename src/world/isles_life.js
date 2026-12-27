@@ -688,7 +688,7 @@
 
   CBZ.islesLife = {
     HOME: HOME, BOARDS: BOARDS, state: function () { return S; }, start: start, dress: dressMe, folk: folk, person: person, persons: function () { return FOLK; }, walk: walk, path: path, home: home, wait: wait, pose: pose, lift: lift, put: put, say: say, order: order,
-    mem: mem, like: like, knows: knows, debt: debt, hour: hour, days: days, near: near, unseen: unseen, pay: pay, earn: earn, save: save, arena: arena, sfx: sfx, hammer: hammer, hears: hearsYou, release: release, letGone: letGone, body: body, show: show, root: root, quay: quayOf, harbour: harbourOf, site: site,
+    mem: mem, like: like, knows: knows, debt: debt, dead: isDead, hour: hour, days: days, near: near, unseen: unseen, pay: pay, earn: earn, save: save, arena: arena, sfx: sfx, hammer: hammer, hears: hearsYou, release: release, letGone: letGone, body: body, show: show, root: root, quay: quayOf, harbour: harbourOf, site: site,
     boat: { get car() { return B.car; }, get model() { return B.model; }, get job() { return B.job; }, nailing: function () { return !!B.nail; }, items: B.items, hull: hullOf, slots: SLOTS, crankSpot: crankSpot, takeCrank: takeCrank, leaveCrank: leaveCrank, keepDeck: keepDeck, stackDeck: stackDeck, raw: B, davitPose: davitPose, seize: seize, lost: lostHer },
     onIsle: function (a, b) { if (a) { COMING.push(a); if (live) a(live); } if (b) GOING.push(b); },
     snapshot: snapshot, restore: restore,
