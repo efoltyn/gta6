@@ -2078,6 +2078,7 @@
     W[AT.jaw] = open / JAW_OPEN; W[AT.pucker] = E[AT.pucker] += (cl01(p.round || 0) - E[AT.pucker]) * k;
     for (const m of [rig.head, f.brow, f.lashes]) { const I = m && m.morphTargetInfluences; if (I && I.length === NDO + 3) for (let i = 3; i < NDO + 3; i++) I[i] = W[i]; }
     const bd = rig.skinSlots && rig.skinSlots.beard && rig.skinSlots.beard[0], B = bd && bd.morphTargetInfluences; if (B && B.length === FC.CARRY.length) for (let i = 0; i < B.length; i++) B[i] = W[CARRY0 + i];
+    if (rig.faceHang) for (const m of rig.faceHang) { const I = m.morphTargetInfluences; if (I) for (let i = 0; i < I.length; i++) I[i] = W[CARRY0 + i]; }      // (a mask, a chin strap: headwear.js)
     if (M) {
       const jaw = W[AT.jaw], up = jaw > 0.03 || W[AT.snarl] > 0.12 || W[AT.grimace] > 0.12 || W[AT.fear] > 0.2 || W[AT.smile] > 0.45, low = jaw > 0.03 || W[AT.snarl] > 0.3 || W[AT.grimace] > 0.12 || W[AT.fear] > 0.3;
       if (M.teethUp.visible !== up || M.teethLow.visible !== low) { M.teethUp.visible = up; M.teethLow.visible = low; rig._tierN = (rig._tierN | 0) + 1; }      // (pedinstance.js: walk him, his parts changed)
@@ -2100,6 +2101,7 @@
     if (t === 0) { const E = nearFace(R.id); fit(f.brow, E.brow()); fit(f.lashes, E.lash()); }
     beardFit(rig);
     if (t === 0) facePose(rig, REST_POSE);
+    if (rig._hw && CBZ.headwear) CBZ.headwear.faceDress(rig);
     rig._tierN = (rig._tierN | 0) + 1;             // (pedinstance.js: his parts changed, walk him)
   }
   /* ANOTHER MAN IN THE SAME BODY. A street has a few dozen bodies and lends one to
