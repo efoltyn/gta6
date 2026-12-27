@@ -373,24 +373,14 @@
     const mine = held ? look(held) : null;
     if (tpKind && (tpKind !== mine || !show)) {
       const old = PROPS.tp[tpKind];
-      if (old) old.visible = false;
-      // the body's phone hold lets go: the hand back on its forearm, chin up
-      if (tpKind === "phone" && ch && CBZ.human && CBZ.human.phoneHold) { try { CBZ.human.phoneHold.release(ch, "r"); } catch (e) {} }
+      if (old && tpKind !== "phone") old.visible = false;                 // (the phone goes into his pocket with the hand)
       tpKind = null;
     }
     if (!show) return;
     const prop = tpProp(held);
     if (!prop) return;
-    // THE PHONE IS HELD BY THE BODY (entities/character.js THE PHONE HOLD):
-    // the elbow at the side, the forearm up, the glass to the eyes, the chin
-    // down — the handset seated in the palm (the hand mesh's own frame, so it
-    // turns with the hand), not on the fixed wrist socket.
-    if (held === "phone" && CBZ.human && CBZ.human.phoneHold && ch.parts && ch.parts.ra && ch.parts.ra.userData.cap) {
-      if (prop.parent !== ch.parts.ra.userData.cap) CBZ.human.phoneSeat(ch, prop, { arm: "r" });
-      prop.visible = true; tpKind = mine;
-      try { CBZ.human.phoneHold(ch, "read", { arm: "r" }); } catch (e) {}
-      return;
-    }
+    // the phone: read, his for as long as it is asked for (entities/carry.js)
+    if (held === "phone") { if (CBZ.carry) CBZ.carry.phone(ch, "read", { prop, keep: true }); tpKind = mine; return; }
     if (prop.parent !== sock) {
       sock.add(prop);
       // the socket's frame is the hand's; the same seat numbers as the FP hand

@@ -3,6 +3,7 @@
    things  a comma list of the ids below (a person holding it), worn_<kind> (on him), m_<model> for a thing on its own
    act     stand | walk | run (the bodies really move) | take: it lies before him (away, yaw, on = how high), he
            takes it up at `up` and sets it down at `down` s
+   from, till   when he has the telephone out (phoneear, phoneread, phonefilm, phonewide, phonelamp)
    eyes    with take: the first of them is the player, in first person (W.eyes(i, pitch) looks out of a man's head)
    gap     metres between them; phys, outfit: whose hands
    probe   for each: the handle's middle to the middle of the closed fist (cm), how plumb it hangs (deg), the nearest it
@@ -25,6 +26,9 @@
     tray: C("waiter", "tray", null, null, { side: "r" }), meal: C("street", "tray", { fill: "meal" }), beer: C("denim_jacket", "beer", null, null, { side: "r" }), wine: C("blouse", "wine", null, null, { s: "f" }), mug: C("coveralls", "mug", null, null, { side: "r" }), coffee: C("exec_navy", "coffeecup", null, null, { side: "r" }), can: C("street", "sodacan", null, null, { side: "r" }),
     suitcase: C("street", "suitcase", null, null, { side: "r" }), suitpull: C("blouse", "suitcase", { h: 0.72, up: 1, hex: 0x8a2f2f }, "pull", { s: "f", side: "r" }), shopping: C("sundress", "paperbag", { brand: 1 }, null, { s: "f", side: "r" }), plastic: C("street", "plasticbag"), grocer: C("street", "paperbag", { grocer: 1 }, null, { s: "f" }), gascan: C("coveralls", "gascan"), toolbox: C("coveralls", "toolbox"),
     backpack: C("street", "backpack"), clipboard: C("exec_navy", "clipboard"), bullhorn: C("denim_jacket", "bullhorn", null, null, { side: "r" }), rod: C("fisherman", "fishrod", null, null, { side: "r" }), card: C("street", "keycard", null, null, { side: "r" }), torch: C("police", "flashlight", null, null, { side: "r" }), medkit: C("ems", "medkit"),
+    // (asked for on every step: a telephone; a pose with a thing in it)
+    phoneear: { o: "street", s: "f", ask: ["ear"] }, phonecall: { o: "exec_navy", ask: ["ear"] }, phoneread: { o: "street", ask: ["read"] }, phonefilm: { o: "denim_jacket", ask: ["film"] }, phonewide: { o: "blouse", s: "f", ask: ["film", { both: true }] }, phonelamp: { o: "street", ask: ["lamp"] },
+    smoke: { o: "denim_jacket", pose: "smoke" },
   };
   // things other files make: car parts, a drum (box: its size, x y z; hold: as the caller gives it)
   const ink = (h) => (CBZ.cmat ? CBZ.cmat(h) : new THREE.MeshLambertMaterial({ color: h }));
@@ -79,19 +83,20 @@
         ch.group.position.set(x, 0, 0); W.scene.add(ch.group); CBZ.human.dress(ch, P.outfit || t.o); CBZ.animChar(ch, 0, 1 / 60);
         let obj = null, err = null, H = null;
         try {
-          if (t.worn) CBZ.wornKit.wear(ch, t.worn, t.worn === "handbag" ? 0x5a2f2a : 0x38424e);
+          if (t.pose) { ch._pubPh = 0; CBZ.setCharPose(ch, t.pose); } else if (t.ask) { /* (below) */ }
+          else if (t.worn) CBZ.wornKit.wear(ch, t.worn, t.worn === "handbag" ? 0x5a2f2a : 0x38424e);
           else { obj = t.make ? t.make() : CBZ.itemAssetBaked(null, null, null, Object.assign({ kind: t.kind }, t.opts)); const t0 = performance.now(), o = { how: P.how || t.how || undefined, side: P.side || t.side || undefined, hold: t.hold, now: P.now !== 0 };
             if (P.act === "take") { const b = new THREE.Box3().setFromObject(obj), y = (+P.on || 0) - b.min.y; obj.position.set(x + (+P.dx || 0), y, P.away != null ? +P.away : 0.85); obj.rotation.y = P.yaw != null ? +P.yaw : 0.35; W.scene.add(obj); W.takes.push({ r: W.rigs.length, ch, obj, o, y: +P.on || 0 }); if (+P.on > 0.1) { const m = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.05, 0.6), new THREE.MeshLambertMaterial({ color: 0x6b5a48 })); m.position.set(x, +P.on - 0.025, obj.position.z + 0.10); W.scene.add(m); } }
             else H = CBZ.carry(ch, obj, o); if (H && P.open) CBZ.carry.open(ch, obj, 1); W.ms = (W.ms || 0) + performance.now() - t0; if (!H && P.act !== "take") err = "not held"; }
         } catch (e) { err = String(e && e.stack || e); }
-        W.rigs.push({ id, ch, obj, H, err });
+        W.rigs.push({ id, ch, obj, H, err, ask: t.ask || null });
       });
       const v = P.act === "walk" ? 1.35 : P.act === "run" ? 4.4 : 0; W.speed = v;
       W.eyes = (i, pitch) => eyes(W.rigs[i], pitch || 0); W.eyesOff = (i) => eyesOff(W.rigs[i]);
       const V = CBZ.verbs, t1 = +P.up || 0.2, t2 = +P.down || 2.4; let t = 0;
       W.every((dt) => {
         t += dt;
-        for (const r of W.rigs) if (r.ch) { const s = v * CBZ.carry.slow(r.ch); r.ch.group.position.z += s * dt; CBZ.animChar(r.ch, s, dt); }
+        for (const r of W.rigs) if (r.ch) { const s = v * CBZ.carry.slow(r.ch), q = r.ask; if (q && t >= (+P.from || 0) && !(t >= +P.till)) { r.obj = CBZ.carry.phone(r.ch, P.how || q[0], Object.assign({ side: P.side }, q[1])); r.H = r.ch._phone && r.ch._phone.H; if (!r.obj) r.err = "no phone"; } r.ch.group.position.z += s * dt; CBZ.animChar(r.ch, s, dt); }
         if (!W.takes.length) return;
         // taken up from where it lies, held, set down again there
         for (const q of W.takes) { const a = q.a || (q.a = P.eyes ? (CBZ.player = { isPlayer: true, pos: q.ch.group.position, speed: 0 }) : { ch: q.ch, pos: q.ch.group.position }); if (P.eyes) { CBZ.playerChar = q.ch; CBZ.fpsActive = () => true; }

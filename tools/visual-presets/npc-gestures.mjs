@@ -47,7 +47,7 @@
 
    Deployed-side absence: NONE of the coordinated names (CBZ.CONFIG
    .CITY_NPC_TELLS, CBZ.CONFIG.CITY_GESTURE_LEGIBILITY, CBZ.charPoses
-   .tellWary/tellPockets/tellSwagger, CBZ.cityTellsAudit, ped._phoneProp)
+   .tellWary/tellPockets/tellSwagger, CBZ.cityTellsAudit, ped.char._phone)
    exist on the deployed build. Every one of them is reached through a guard
    and a missing one degrades to "the ped just stands there" — which IS the
    before-side evidence — never to a failed beat. */
@@ -67,7 +67,7 @@ const subjects = [
     // camera too. (On the deployed build there is no turn, the same tripod
     // catches him square-on with an empty fist at his ear — which is the point.)
     cam: { az: 2.94, dist: 3.7 },
-    expect: { kind: "prop", field: "_phoneProp" } },
+    expect: { kind: "prop", field: "_phone" } },
 
   { id: "point-out", label: "“That's the one”", gesture: "point", dist: 8, secs: 0.35,
     focus: "posePoint = 1.4 — the accusatory point a grudge witness throws when they reach an officer. The arm has to come up far enough to read as an accusation, not a stretch.",
@@ -471,7 +471,7 @@ async function stageGestures(input) {
   if (expect.kind === "idle") {
     poseApplied = (!(ch && ch.pose) && ped.state === "idle") ? 1 : 0;
   } else if (expect.kind === "prop") {
-    const prop = ped[expect.field];
+    const prop = ch && ch[expect.field];
     poseApplied = prop ? ((prop.visible === false) ? 0 : 1) : 0;
   } else if (expect.kind === "arm") {
     poseApplied = armX <= (expect.below != null ? expect.below : -1.0) ? 1 : 0;

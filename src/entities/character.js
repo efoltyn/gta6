@@ -6256,7 +6256,7 @@
     this._ikPose = this._inkFam = this._inkFrom = this._inkSeed = this._inkSeed2 = this._jew = this._jewKey = this._jewLocked = this._kneelSol =
     this._lieAim = this._lnK = this._lnN = this._lnPose = this._lnV = this._mHand = this._mHold = this._mKLandE = this._mLandD = this._mountGo =
     this._mountHalfW = this._mountOn = this._mountR = this._mountTop = this._mounts = this._people = this._peopleBrowY = this._peopleHeadBox =
-    this._phoneHold = this._pubHype = this._pubPh = this._pubProp = this._reached = this._sAct = this._sArmHurt = this._sBlind = this._sCrawlK =
+    this._phone = this._pubHype = this._pubPh = this._pubProp = this._reached = this._sAct = this._sArmHurt = this._sBlind = this._sCrawlK =
     this._sDL = this._sLegsGone = this._sNeckY = this._sTorsoHurt = this._saluting = this._stick = this._stickHead = this._stickHint = this._stickJ =
     this._swimHat = this._swims = this._treated = this._vp = this._walk = this.airPose = this.beardStyle = this.blockAt = this.blockHitT =
     this.blockK = this.clean = this.dodgeDir = this.dodgeDur = this.dodgeKind = this.fightPh = this.freezeT = this.gHit = this.gaitDir =
@@ -7998,140 +7998,6 @@
       if (fore) fore.rotation.y = 0;
     }
   };
-  /* ---- THE PHONE HOLD — one body, every game -----------------------------
-     The phone used to be held three different wrong ways: the player's
-     third-person hold aimed charArmTo at a point by the chest (the upper arm
-     ended up horizontal across the chest, see THE ARMS HAVE A RANGE), a
-     ped's call was a hand-typed Euler (-0.55, -0.55, -0.35 / elbow -2.35)
-     that put the hand 47 cm out from the ear, beside the head, at chin
-     height, and the gawker's film pose another. Now the BODY knows how a
-     phone is held, from its own measures, and everyone asks it:
-       "ear"   upper arm down and forward, the elbow down and out in front of
-               the shoulder, the palm on the cheek, the phone up the side of
-               the face to the ear; the head leans into it.
-       "read"  the elbow at the side, the forearm up and in, the phone in
-               front of the chest with its glass to the eyes; chin down.
-       "film"  the phone up at eye height out in front, the other hand
-               steadying it.
-     Each places the WRIST CREASE and says where the forearm comes from
-     (charArmTo.wrist: exact, elbow on the reach circle, clear of the body),
-     then turns the hand so the palm faces the cheek / the eyes, untwists the
-     forearm loft to it, and holds the result to the arm's range.
-       CBZ.human.phoneHold(rig, mode, {arm: "r"|"l", k})  -> residual or null
-       CBZ.human.phoneHold.release(rig, arm)
-       CBZ.human.phoneSeat(rig, prop, {arm, scale})  the handset in that palm
-     The handset's convention (city/phone.js, city/peds.js): long axis +Y,
-     glass +Z. Seated: long axis up the hand toward the wrist, glass out of
-     the palm, back in the cupped fingers (fpHands "hold034"). */
-  const PHONE_POSE = "hold034";
-  const _phS = new THREE.Vector3(), _phE = new THREE.Vector3(), _phW = new THREE.Vector3(), _phF = new THREE.Vector3();
-  const _phN = new THREE.Vector3(), _phV = new THREE.Vector3(), _phX = new THREE.Vector3(), _phY = new THREE.Vector3(), _phZ = new THREE.Vector3();
-  const _phM = new THREE.Matrix4(), _phQ = new THREE.Quaternion(), _phBQ = new THREE.Quaternion(), _phLQ = new THREE.Quaternion();
-  const _phFW = new THREE.Vector3(), _phWW = new THREE.Vector3();
-  // a point in the NECK frame, in the body frame
-  function neckToBody(ch, x, y, z, out) {
-    out.set(x, y, z);
-    ch.neck.localToWorld(out);
-    return ch.body.worldToLocal(out);
-  }
-  function phoneHold(ch, mode, opts) {
-    opts = opts || {};
-    const arm = opts.arm === "l" ? "l" : "r";
-    const part = ch && ch.parts && ch.parts[arm === "l" ? "la" : "ra"];
-    const low = part && part.userData && part.userData.low, hand = part && part.userData && part.userData.cap;
-    if (!ch || !ch.body || !ch.neck || !part || !low || !hand || !hand.userData.fit || !ch.profile) return null;
-    if (mode !== "ear" && mode !== "read" && mode !== "film") return null;
-    const k = armWeight(opts.k);
-    if (k <= 0) return null;
-    const P = ch.profile, sg = part.position.x >= 0 ? 1 : -1;
-    const l1 = -low.position.y, l2 = -hand.userData.fit.wristY;
-    const hk = P.headSize / 0.60;
-    ch.body.updateWorldMatrix(true, false);
-    ch.neck.updateWorldMatrix(false, false);
-    _phS.set(part.position.x, part.position.y, part.userData._armRestZ || 0);
-    // the eyes and (ear) the lobe on this arm's side, body frame
-    { const E = eyeSpec(ch.headForm); neckToBody(ch, 0, E.y * hk, E.front * hk, _phE); }
-    if (mode === "ear") {
-      const H = CBZ.charHeadLandmarks ? CBZ.charHeadLandmarks(ch) : null;
-      const lb = H ? H.lobe : [0.27 * hk, 0.30 * hk, -0.02 * hk];
-      neckToBody(ch, Math.abs(lb[0]) * sg, lb[1], lb[2], _phV);
-      // the wrist under the jaw corner, a hand's thickness off the cheek: the
-      // handset runs from there up the face to the ear
-      _phW.set(_phV.x + sg * 0.06 * hk, _phV.y - 0.27 * hk, _phV.z + 0.13 * hk);
-      _phF.set(-sg * 0.12, 1, -0.10).normalize();              // fingers: up the side of the head
-      _phN.set(-sg, 0, 0.30).normalize();                      // palm: on the cheek
-      _phV.set(sg * 0.55, -1, 0.55).normalize();               // the forearm comes up from down, out and in front
-    } else if (mode === "read") {
-      // the elbow at the side, a little forward; the forearm up and in
-      _phV.set(sg * 0.12, -1, 0.42).normalize();
-      _phX.copy(_phS).addScaledVector(_phV, l1);                // the elbow
-      _phF.set(-sg * 0.36, 0.45, 0.82).normalize();             // forearm, elbow -> wrist
-      _phW.copy(_phX).addScaledVector(_phF, l2);
-      _phV.copy(_phF).negate();                                 // wrist -> elbow
-      // the glass to the eyes (the chin comes down to meet it: tiltX below)
-      _phN.copy(_phE).sub(_phW); _phN.y -= 0.10 * hk; _phN.normalize();
-      _phF.x -= sg * 0.20;                                      // the hand turns in across the body
-    } else {
-      // film: the phone up at the eyes, out in front; the other hand steadies it
-      const sup = !!opts.support;
-      _phW.set(_phE.x + sg * (sup ? 0.16 : 0.24) * hk, _phE.y - 0.32 * hk, _phE.z + 0.20 * hk);
-      _phV.set(sg * 0.55, -1, -0.30).normalize();
-      _phF.set(-sg * (sup ? 0.6 : 0.10), 1, 0.15).normalize();
-      _phN.copy(_phE).sub(_phW).normalize();
-    }
-    // the hand frame (body frame): Z_h = -fingers, Y_h = -palm normal
-    _phY.copy(_phN).negate();
-    _phZ.copy(_phF).negate();
-    _phZ.addScaledVector(_phY, -_phZ.dot(_phY)).normalize();
-    _phX.crossVectors(_phY, _phZ);
-    _phM.makeBasis(_phX, _phY, _phZ);
-    _phQ.setFromRotationMatrix(_phM);                           // hand, in the body frame
-    // the wrist and the forearm, world, then the arm
-    _phWW.copy(_phW); ch.body.localToWorld(_phWW);
-    ch.body.getWorldQuaternion(_phBQ);
-    _phFW.copy(_phV).applyQuaternion(_phBQ);
-    if (ch.setHandPose) ch.setHandPose(arm, PHONE_POSE); else setBodyHandPose(ch, arm, PHONE_POSE);
-    const res = charArmTo.wrist(ch, _phWW, arm, _phFW, k);
-    if (res == null) return null;
-    // the hand, in the elbow frame
-    low.updateWorldMatrix(true, false);
-    low.getWorldQuaternion(_phLQ);
-    _phLQ.invert().multiply(_phBQ).multiply(_phQ);
-    hand.position.set(0, hand.userData.fit.wristY, 0);
-    if (k >= 1) hand.quaternion.copy(_phLQ); else hand.quaternion.slerp(_phLQ, k);
-    clampArm(ch, arm);                                          // storage in range too
-    wristTwist(ch, arm);
-    const nu = ch.neck.userData;
-    if (!opts.support) {
-      nu.tiltX = mode === "read" ? 0.30 * k : (mode === "film" ? -0.04 * k : 0.04 * k);
-      nu.tiltZ = mode === "ear" ? -sg * 0.10 * k : 0;
-    }
-    ch._phoneHold = mode;
-    return res;
-  }
-  phoneHold.release = function (ch, arm) {
-    if (!ch) return;
-    if (ch.neck && ch.neck.userData) { ch.neck.userData.tiltX = 0; ch.neck.userData.tiltZ = 0; }
-    charArmTo.contactRelease(ch, arm || "r", "relaxed");
-    ch._phoneHold = null;
-  };
-  const _psC = new THREE.Vector3(), _psX = new THREE.Vector3(), _psY = new THREE.Vector3(), _psZ = new THREE.Vector3(), _psM = new THREE.Matrix4();
-  function phoneSeat(ch, prop, opts) {
-    opts = opts || {};
-    const part = ch && ch.parts && ch.parts[opts.arm === "l" ? "la" : "ra"];
-    const hand = part && part.userData && part.userData.cap;
-    if (!hand || !prop) return false;
-    if (prop.parent !== hand) hand.add(prop);
-    const H = CBZ.fpHands;
-    if (H && H.gripCentre) H.gripCentre(PHONE_POSE, _psC); else _psC.set(0, -0.05, -0.04);
-    if (hand.userData.side < 0) _psC.x = -_psC.x;
-    prop.position.set(_psC.x, _psC.y - 0.012, _psC.z + 0.02);
-    _psX.set(1, 0, 0); _psY.set(0, 0, 1); _psZ.set(0, -1, 0);       // long axis up the hand, glass out of the palm
-    _psM.makeBasis(_psX, _psY, _psZ);
-    prop.quaternion.setFromRotationMatrix(_psM);
-    prop.scale.setScalar(opts.scale > 0 ? opts.scale : 1);
-    return true;
-  }
   /* How far a PALM can get from its shoulder, world metres: the two bones to
      the wrist crease (what charArmTo.wrist solves) plus the crease-to-palm
      offset of a planted hand. charArmTo.span is the socket's reach, which
@@ -13187,8 +13053,6 @@
     armAngles: armAngles,
     armInRange: armInRange,
     // THE PHONE HOLD: ear / read / film, and the handset in the palm
-    phoneHold: phoneHold,
-    phoneSeat: phoneSeat,
     // the skull entities/headwear.js fits every hat to (read live, not copied)
     headForms: HEAD_FORMS,             // (each with sdf(x, u, z), its skull as a distance)
     earSpot: earSpot,                  // (form record) -> where that head's ears are

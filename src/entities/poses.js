@@ -50,6 +50,11 @@
     if (ra) { ra.rotation.x = damp(ra.rotation.x, rx, 12, dt); ra.rotation.z = damp(ra.rotation.z, rz, 12, dt); }
     elbow(J.la, el, dt, 12); elbow(J.ra, er, dt, 12);
   }
+  // a telephone, in his own hand (entities/carry.js); dt >= 1 is the crowd's bake: the arms of it alone
+  function telephone(ch, dt, how) {
+    const C = CBZ.carry; if (!C) return crowdArms(ch, dt, -0.05, 0.08, -0.55, -0.42, -0.15, -2.35);
+    if (dt >= 1) C.still(ch, how, "r"); else C.phone(ch, how);
+  }
   // rhythmic body weight shift for dance/groove poses: bob (negative = knee dip),
   // lateral hip/torso sway, forward lean, slight shoulder yaw, and subtle head nod.
   // Works for both live rigs (animChar calls lockCharacterHips at the end) and
@@ -361,16 +366,8 @@
         pr.quaternion.copy(_plB.invert().multiply(_plA));
       }
     },
-    // FILMING: a phone held up in front of the face, screen to the eyes,
-    // the other arm easy (a fight in the street, a crowd's ring round it)
-    film(ch, dt) {
-      const m = M(ch), J = ch.low || {};
-      const la = ch.parts && ch.parts.la;
-      if (la) { la.rotation.x = damp(la.rotation.x, -0.1, 10, dt); la.rotation.z = damp(la.rotation.z, 0.08, 10, dt); }
-      elbow(J.la, -0.3, dt, 10);
-      if (!m || !ch.body) { const ra = ch.parts && ch.parts.ra; if (ra) { ra.rotation.x = damp(ra.rotation.x, -1.45, 12, dt); ra.rotation.z = damp(ra.rotation.z, -0.2, 12, dt); } elbow(J.ra, -1.1, dt, 12); return; }
-      gripPole(ch, "r", sideOf(ch, "r") * 0.08, m.sh + 0.16, 0.44, 12, dt);
-    },
+    // FILMING (a fight in the street, a crowd's ring round it)
+    film(ch, dt) { telephone(ch, dt, "film"); },
     // ---- THE STREET'S ARMS (city/streetlife.js). People on a pavement talk
     // with their hands, hold a phone to the ear, smoke outside the office.
     // Rows here for the same reason as the crowd's: crowdgpu.js BAKES them, so
@@ -392,22 +389,15 @@
       if (ra) { ra.rotation.x = damp(ra.rotation.x, -0.62, 12, dt); ra.rotation.z = damp(ra.rotation.z, -0.16, 12, dt); }
       elbow(J.ra, -1.2, dt, 12);
     },
-    // a phone held to the right ear, the left arm easy
     // the right fist up beside the shoulder, its back to whoever it is meant for
     finger(ch, dt) {
       const ra = ch.parts && ch.parts.ra, J = ch.low || {};
       if (ra) { ra.rotation.x = damp(ra.rotation.x, -1.42, 13, dt); ra.rotation.y = damp(ra.rotation.y, 0, 13, dt); ra.rotation.z = damp(ra.rotation.z, -0.34, 13, dt); }
       elbow(J.ra, -1.72, dt, 13);
     },
-    phone(ch, dt) {
-      crowdArms(ch, dt, -0.05, 0.08, -0.55, -0.42, -0.15, -2.35);
-    },
-    // walking on the phone: the right hand stays at the ear, the left swings
-    phoneWalk(ch, dt) {
-      const ra = ch.parts && ch.parts.ra, J = ch.low || {};
-      if (ra) { ra.rotation.x = damp(ra.rotation.x, -0.55, 12, dt); ra.rotation.z = damp(ra.rotation.z, -0.42, 12, dt); }
-      elbow(J.ra, -2.35, dt, 12);
-    },
+    // on the telephone, standing or on his way
+    phone(ch, dt) { telephone(ch, dt, "ear"); },
+    phoneWalk(ch, dt) { telephone(ch, dt, "ear"); },
     // DEAF: something went off beside him. Both hands flat on the ears, elbows
     // out, walking or standing (city/peds.js cityDeafen)
     ears(ch, dt) {
