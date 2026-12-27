@@ -64,7 +64,8 @@
   //  black TAIL, tall legs, dark hooves.
   // ============================================================
   S({
-    id: "horse", name: "Horse", biome: "farmland", rarity: "uncommon",
+    id: "horse", name: "Horse", biome: "desert",      // (mustangs: the dry open range, never a ploughed field)
+    rarity: "uncommon",
     hp: 120, fur: "Horsehide", furValue: 90, herd: [4, 9], packs: 2,
     spd: 3.4, danger: 0, spook: 24, scale: 1.1, color: 0x6e4326,
     build: function (ctx) { return CBZ.beastBodies ? CBZ.beastBodies.build("horse", ctx) : null; },

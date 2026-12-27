@@ -225,6 +225,7 @@
         c.fillStyle = PEN_INK; c.textAlign = "left"; vf = 40; c.font = "400 " + vf + "px " + PEN;
         while (vf > 20 && c.measureText(v).width > innerW - kw - 16) { vf -= 2; c.font = "400 " + vf + "px " + PEN; }
         c.fillText(v, lx + kw, cy + rowH / 2 - 9);
+        if (ln.ghost) { c.globalAlpha = .26; c.fillText(ln.ghost, lx + kw + 12, cy + rowH / 2 - 9); c.globalAlpha = 1; }      // (what it is called if you write nothing)
         if (ln.caret) c.fillRect(lx + kw + c.measureText(v).width + 5, cy + rowH / 2 - 30, 3, 38);
       } else {
       c.font = (ln.big ? "700 " : "600 ") + vf + "px " + MONO;

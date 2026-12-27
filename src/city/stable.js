@@ -331,8 +331,8 @@
 
   /* A WILD ONE YOU CAUGHT YOURSELF is yours like any other: it goes in the book as it stands */
   function claim(a) {
-    const x = a.home ? a.home.x : a.pos.x, z = a.home ? a.home.z : a.pos.z, look = a.group.userData.beast || {};
-    const h = add(roll({ breed: "mustang", seed: mix(Math.round(x * 8), Math.round(z * 8)), coat: look.coat, name: a.petName, wild: 1 }), "caught");
+    const x = a.home ? a.home.x : a.pos.x, z = a.home ? a.home.z : a.pos.z, look = (a.group.userData.beast || {}).look || {};
+    const h = add(roll({ breed: "mustang", seed: mix(Math.round(x * 8), Math.round(z * 8)), coat: look.coat, sex: look.sex, name: a.petName, wild: 1 }), "caught"); if (look.marks) h.marks = look.marks;
     h.wild = .3; h.state.bond = .2; h.where = "out"; h.at = { x: a.pos.x, z: a.pos.z };
     adoptActor(h, a); h._unnamed = 2; return h;
   }
