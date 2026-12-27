@@ -4508,7 +4508,7 @@
         if (cam && (cam.x - gx) * (cam.x - gx) + (cam.z - gz) * (cam.z - gz) > 140 * 140) continue;
         const co = Math.cos(g.rotation.y), si = Math.sin(g.rotation.y);
         if (D.hold > 0) D.hold -= dt;
-        let near = 9, nside = 0;
+        let near = 9, nside = 0, mine = false;
         for (let k = 0; k < A.length; k++) {
           const p = A[k], wx = p.x - gx, wz = p.z - gz;
           if (wx * wx + wz * wz > 900 || Math.abs(p.y - gy) > 2.6) continue;
@@ -4516,12 +4516,15 @@
           if (Math.abs(lx) > D.w / 2 + 0.2) continue;
           const d = Math.abs(lz);
           if (k === 0 && pl && p === pl.pos && d < 2.4) { D.pd = d; D.ps = lz < 0 ? 1 : -1; D.pAt = CBZ.now; }
-          if (d < near) { near = d; nside = lz < 0 ? 1 : -1; }           // outside shoves it in, inside shoves it out
+          if (d < near) { near = d; nside = lz < 0 ? 1 : -1; mine = !!pl && p === pl.pos; }           // outside shoves it in, inside shoves it out
         }
         // somebody is ON the door: it goes the way they are going, never back at them
         if (near < 1.0 && !(D.hold > 0)) {
           const push = nside * 1.5;
-          D.t = nside > 0 ? Math.max(D.t || 0, push) : Math.min(D.t || 0, push);
+          if (nside < 0 && D.jam > 0) {                                  // snow banked on the step (systems/blizzard.js): it gives a hand's width, and has to be worked
+            if (!mine) D.jam -= dt;
+            D.t = -0.10 - 0.16 * (1 - D.jam / (D.jam0 || 1));
+          } else D.t = nside > 0 ? Math.max(D.t || 0, push) : Math.min(D.t || 0, push);
         }
         const target = D.t || 0;
         let moving = false;
@@ -6415,7 +6418,7 @@
     // every tree DRAWS as an instance (world/instance_proxy.js): ~330 trees
     // were ~660 draw calls; the meshes stay the trees the fire, the wave and
     // the storm act on, and drop out of the instance the moment they do
-    const treeProxy = CBZ.instanceProxy ? CBZ.instanceProxy(root, { name: "island-trees",
+    const treeProxy = CBZ.instanceProxy ? CBZ.instanceProxy(root, { name: "island-trees", dress: CBZ.weatherLeafCoat || null,
       modeOn: function () { return !!(CBZ.game && CBZ.islandModeOn && CBZ.islandModeOn(CBZ.game.mode)); } }) : null;
     function proxyTree(rec, palm) {
       if (!treeProxy) return;

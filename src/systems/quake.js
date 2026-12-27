@@ -1176,6 +1176,7 @@
     const rec = {
       pole: P, x: x, z: z, gy: gy, fx: fx, fz: fz, len: wireLen,
       wire: wire, spark: spark, fall: 0, t: 0,
+      live: o.liveFor > 0 ? +o.liveFor : Infinity,      // (a storm's line: until the breaker trips)
     };
     if (P) {
       P.down = true;
@@ -1210,6 +1211,7 @@
           if (CBZ.shake) CBZ.shake(0.14);
         }
       }
+      if (L.t > L.live) { L.spark.visible = false; continue; }      // dead: a cable on the ground
       // ARC. Irregular on purpose.
       const f = Math.max(0, Math.sin(L.t * 11.3) * Math.sin(L.t * 3.1) + 0.35 * Math.sin(L.t * 27.7));
       L.spark.material.opacity = 0.15 + 0.85 * Math.max(0, f);
@@ -2936,7 +2938,7 @@
         out.push({ kind: "fire", x: f.x, y: f.y, z: f.z, r: 3.4, nx: f.nx || 0, nz: f.nz || 1 });
       }
       for (let i = 0; i < lines.length; i++) {
-        const L = lines[i];
+        const L = lines[i]; if (L.t > L.live) continue;
         out.push({
           kind: "line", x: L.x + L.fx * L.len * 0.5, z: L.z + L.fz * L.len * 0.5, r: 1.25,
           nx: L.fx, nz: L.fz, tipX: L.x + L.fx * L.len, tipZ: L.z + L.fz * L.len, baseX: L.x, baseZ: L.z,

@@ -1579,7 +1579,7 @@
        go white progressively while the blizzard blows and melt back after it.
        The def asserts the coverage it wants; it paints nothing itself. ------ */
     blizzard: {
-      name: "BLIZZARD", emoji: "", warnSecs: 5, activeSecs: 17, gap: 6, cause: "frozen solid in the blizzard", tint: 0xdbe6f0,
+      name: "BLIZZARD", emoji: "", warnSecs: 5, activeSecs: 24, gap: 6, cause: "frozen solid in the blizzard", tint: 0xdbe6f0,
       // VISIBILITY CLOSES IN. The horizon walks toward you over five seconds
       // and the first flakes start crossing the light. Nothing has to say
       // "whiteout" — you can measure it by how much island you can still see,
@@ -1598,6 +1598,7 @@
         // the earliest honest warning a blizzard gives
         weather({ rain: 0, snow: 0.2 + k * 0.7, wind: 5 + k * 9, windDir: { x: ctx.st.wx, z: ctx.st.wz },
           fog: k * 0.8, fogColor: 0xdbe6f0, cover: 0.10 * k });
+        if (CBZ.blizzard && CBZ.CONFIG.BLIZZARD_V2 !== false) CBZ.blizzard.warn(dt, k);
         // the fog wall closing: 380 m of visibility down to 120 m before it hits
         ctx.env.fogFar = 640 - 430 * k; ctx.env.fogNear = 110 - 80 * k;
         ctx.env.fog = lerpHex(ctx.env.fog, 0xbcc8d3, 0.9 * k); ctx.env.deckDark = 0.35 * (1 - k); ctx.env.gS = -0.2 * k;

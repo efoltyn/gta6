@@ -1515,7 +1515,7 @@
     // what animChar reads. At depth 0 this is exactly 1.0 and nothing changed.
     // swim.js's own grading: sub = depth/BODY_H, and control is fully aquatic
     // at SWIM_BLEND (0.5) of a body height.
-    const step = depth > 0.02 ? spd * (1 - WADE_SLOW * Math.min(1, depth / (BODY_H * 0.5))) : spd;
+    const step = (depth > 0.02 ? spd * (1 - WADE_SLOW * Math.min(1, depth / (BODY_H * 0.5))) : spd) * (b._snowDrag || 1);   // (deep snow: systems/blizzard.js)
     // CBZ.moves carries the walk: speeds up and brakes into the spot (no
     // full-speed-then-dead-stop at half a metre), turns at a human rate, keeps
     // right past the people coming the other way. The rig reads the MEASURED
