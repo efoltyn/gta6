@@ -155,6 +155,7 @@
                   extra: prev ? (prev.extra || []).concat([{ prog: prev.prog, info: prev.info, rect: prev.rect }]) : [] };
     s.floors[k] = rec;
     if (k === 0 && prog === "shop") shopLook(b, rec.info);
+    else if (k === 0 && info && info.house && /inn|flop|bunk/.test(info.house.use)) shopLook(b, { kind: "lodging" });   // (a boarding house behind a shop front: its hall, not a grocer's shelves)
     return rec;
   };
   // what its windows show from afar (city/interiorlight.js shopColor: shelves, glass cases, a bar, a desk and chairs, a hall)
