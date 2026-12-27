@@ -104,7 +104,7 @@
     const plan0 = !lift && CBZ.civicRoomPlan ? CBZ.civicRoomPlan(b, r.kind) : null;
     lot.building = Object.assign({}, b, { shop: shop, name: D.name, sign: D.sign, side: side, door: door, venue: r.kind, trade: "venue-" + r.kind, keeperWear: D.wear || null });
     // the lift's slot first where there is one: the plan is drawn round it
-    if (lift) { try { CBZ.cityLiftPick(lot.building, D.lift ? liftAt(b, D.lift) : null); } catch (e) { console.warn("[venue lift]", r.kind, e); } lot.building.liftFirst = true; }
+    if (lift) { try { CBZ.cityLiftPick(lot.building, D.lift ? liftAt(b, D.lift) : null); } catch (e) { console.warn("[venue lift]", r.kind, e); } }
     const plan = plan0 || (CBZ.civicRoomPlan ? CBZ.civicRoomPlan(lift ? lot.building : b, r.kind) : null);
     if (!plan) console.warn("[venue] no plan fits", r.kind, w, d);
     if (plan) {

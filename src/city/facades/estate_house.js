@@ -224,12 +224,12 @@
 
     /* THE PORTICO: columns before a face. q: a, w, n columns (or at [...]), d deep, y1 (the entablature's foot), order, r, col, ent (the
        entablature's height), ped (a pediment's pitch) | balus (a balustrade over it), deck height, floor lay/col, steps "front" | "wide" | null,
-       antae, pair (doubled columns), ceil */
+       antae, pair (doubled columns), ceil, bare (it stands on a terrace of its host's), flutes */
     H.portico = function (q) {
       const a = q.a || 0, w = q.w, d = q.d, r = q.r, col = q.col, dk = q.deck != null ? q.deck : 0.14, a0 = a - w / 2, a1 = a + w / 2, y1 = q.y1, eh = q.ent || 0.7, F = [[a0, 0], [a0, d], [a1, d], [a1, 0]], fl = q.floor || ["slab", 0xcfc6b2], cz = d - r * 1.5, lx = r * 1.5;
-      S.box(a0, a1, -0.25, dk - 0.06, 0, d, q.baseLay || "ashlar", q.baseCol != null ? q.baseCol : sh(col, 0.9), "btk"); S.box(a0 - 0.05, a1 + 0.05, dk - 0.06, dk, 0, d + 0.05, fl[0], fl[1], "bk"); H.plat(a0 - 0.05, a1 + 0.05, 0, d + 0.05, dk);
-      if (dk > 0.2) { H.solid(a0, a0 + 0.1, -0.2, dk - 0.02, 0, d); H.solid(a1 - 0.1, a1, -0.2, dk - 0.02, 0, d); }
-      const at = q.at || Array.from({ length: q.n || 4 }, (_, i) => a0 + lx + (w - 2 * lx) * i / ((q.n || 4) - 1)), put = function (x, c) { S.column(x, c, dk, y1 - dk, r, col, { order: q.order, seg: q.seg }); H.solid(x - r, x + r, dk, y1, c - r, c + r); };
+      if (!q.bare) { S.box(a0, a1, -0.25, dk - 0.06, 0, d, q.baseLay || "ashlar", q.baseCol != null ? q.baseCol : sh(col, 0.9), "btk"); S.box(a0 - 0.05, a1 + 0.05, dk - 0.06, dk, 0, d + 0.05, fl[0], fl[1], "bk"); H.plat(a0 - 0.05, a1 + 0.05, 0, d + 0.05, dk); }
+      if (dk > 0.2 && !q.bare) { H.solid(a0, a0 + 0.1, -0.2, dk - 0.02, 0, d); H.solid(a1 - 0.1, a1, -0.2, dk - 0.02, 0, d); }
+      const at = q.at || Array.from({ length: q.n || 4 }, (_, i) => a0 + lx + (w - 2 * lx) * i / ((q.n || 4) - 1)), put = function (x, c) { S.column(x, c, dk, y1 - dk, r, col, { order: q.order, seg: q.seg, flutes: q.flutes }); H.solid(x - r, x + r, dk, y1, c - r, c + r); };
       for (const x of at) { if (q.pair) { put(x - r * 1.45, cz); put(x + r * 1.45, cz); } else put(x, cz); }
       if (q.sides) for (const s of [0, 1]) for (let i = 1; i < q.sides; i++) put(s ? at[at.length - 1] : at[0], cz * i / q.sides);
       if (q.antae !== false) for (const x of [at[0], at[at.length - 1]]) S.pilaster(x, r * 2, dk, y1, SK, 0.12, col);
@@ -283,7 +283,7 @@
             if (g[1] - g[0] < 0.25) continue; const rh = 0.92, pt = q.rail === "iron" ? post.col || 0x1d1f21 : tr;
             if (q.rail === "iron") S.railing([[g[0], 0], [g[1], 0]], y0, rh, pt, { scroll: true });
             else if (q.rail === "x") { S.box(g[0], g[1], y0 + rh - 0.07, y0 + rh, -0.045, 0.045, "plain", tr); S.box(g[0], g[1], y0 + 0.08, y0 + 0.15, -0.03, 0.03, "plain", tr); const z = Math.max(1, Math.round((g[1] - g[0]) / 1.1)); for (let j = 0; j < z; j++) { const u0 = g[0] + (g[1] - g[0]) * j / z, u1 = g[0] + (g[1] - g[0]) * (j + 1) / z; S.beam([u0, y0 + 0.13, 0.008], [u1, y0 + rh - 0.06, 0.008], 0.03, 0.05, "plain", tr); S.beam([u0, y0 + rh - 0.06, -0.008], [u1, y0 + 0.13, -0.008], 0.03, 0.05, "plain", tr); S.box(u1 - 0.03, u1 + 0.03, y0 + 0.1, y0 + rh - 0.06, -0.025, 0.025, "plain", tr, "bt"); } }
-            else { S.box(g[0], g[1], y0 + rh - 0.07, y0 + rh, -0.05, 0.05, "plain", tr); S.box(g[0], g[1], y0 + 0.08, y0 + 0.14, -0.035, 0.035, "plain", tr); const z = Math.max(1, Math.round((g[1] - g[0]) / (S.low ? 0.24 : 0.15))); for (let j = 0; j < z; j++) { const u = g[0] + (g[1] - g[0]) * (j + 0.5) / z; if (q.rail === "turned" && !S.low) S.lathe(u, 0, y0 + 0.13, [[0.018, 0], [0.018, 0.1], [0.03, 0.2], [0.034, 0.3], [0.018, 0.5], [0.018, 0.62], [0.026, 0.66], [0.018, 0.72]], 6, "plain", tr); else S.box(u - 0.016, u + 0.016, y0 + 0.13, y0 + rh - 0.06, -0.016, 0.016, "plain", tr, "bt"); } }
+            else { S.box(g[0], g[1], y0 + rh - 0.07, y0 + rh, -0.05, 0.05, "plain", tr); S.box(g[0], g[1], y0 + 0.08, y0 + 0.14, -0.035, 0.035, "plain", tr); const z = Math.max(1, Math.round((g[1] - g[0]) / (S.low ? 0.24 : 0.15))); for (let j = 0; j < z; j++) { const u = g[0] + (g[1] - g[0]) * (j + 0.5) / z; if (q.rail === "turned" && !S.low) S.lathe(u, 0, y0 + 0.13, [[0.02, 0], [0.034, 0.27], [0.018, 0.56], [0.026, 0.65], [0.018, 0.72]], 5, "plain", tr); else S.box(u - 0.016, u + 0.016, y0 + 0.13, y0 + rh - 0.06, -0.016, 0.016, "plain", tr, "bt"); } }
             H.solid(g[0], g[1], y0, y0 + rh, -0.05, 0.05);
           }
         });
@@ -354,7 +354,7 @@
       }
     };
 
-    /* THE FRONT DOOR'S FRAME. q.kind: "fan" (fanlight and sidelights), "aedicule" (pilasters or columns and a pediment), "plain", "stone" (a deep moulded
+    /* THE FRONT DOOR'S FRAME, asked for beside H.paint and not within it: its lights are cut through the wall H.paint draws. q.kind: "fan" (fanlight and sidelights), "aedicule" (pilasters or columns and a pediment), "plain", "stone" (a deep moulded
        arch), q.col, depth, ped "gable" | "arch" | "flat", side (sidelights), fan (rise of the fanlight), order */
     H.doorcase = function (q) {
       const col = q.col, c = q.c != null ? q.c : SK, w = DW + 0.06, y1 = DH + 0.06, sd = q.side ? (q.sideW || 0.42) : 0, in0 = c - SK + 0.004, gl = c - Math.min(0.045, SK - 0.02), fr = q.frame != null ? q.frame : col, tot = w + (sd ? sd + 0.16 : 0), fan = q.fan || 0;
@@ -380,6 +380,7 @@
           S.box(-R - 0.01, -DW - 0.03, 0, y, c - 0.02, c + 0.03, "plain", sh(col, 0.95), "kb"); S.box(DW + 0.03, R + 0.01, 0, y, c - 0.02, c + 0.03, "plain", sh(col, 0.95), "kb"); S.box(-R, R, DH + 0.02, y + 0.001, c - 0.02, c + 0.03, "plain", sh(col, 0.95), "k");
           S.rake(J, c - 0.01, [[0, 0], [0, 0.08], [0.08, 0.14], [0.10, 0.14], [0.12, 0.2], [0.22, 0.2], [0.24, 0.26], [0.34, 0.26], [0.36, 0.2], [0.36, 0]], q.lay || "plain", col); H.topDoor = y + rise + 0.36;
         } else { S.rake([[-tot, 0], [-tot, yt], [tot, yt], [tot, 0]], c - 0.01, P.archi(q.w || 0.2, 0.1), "plain", col); if (q.ped) { const y = yt + (q.w || 0.2) + 0.1, L = tot + (q.w || 0.2) + 0.05; S.box(-L, L, y - 0.1, y, c - 0.01, c + 0.07, "plain", col, "k"); S.sweep([[-L, c - 0.02], [-L, c + 0.07], [L, c + 0.07], [L, c - 0.02]], y, P.cornice(0.16, 0.2), "plain", col, { open: true }); if (q.ped === "gable") { const hw = L + 0.2; S.panel([[-hw + 0.1, y + 0.18], [hw - 0.1, y + 0.18], [0, y + 0.18 + hw * 0.4]], c + 0.09, "plain", sh(col, 0.95)); S.rake([[-hw, y + 0.18], [0, y + 0.18 + hw * 0.42], [hw, y + 0.18]], c - 0.01, [[-0.02, 0], [-0.02, 0.16], [0.05, 0.2], [0.1, 0.27], [0.13, 0.27], [0.13, 0]], "plain", col); } } H.topDoor = yt + 0.5; }
+        if (sd && ctx.fine) ctx.fine.number = { t: tot + (q.kind === "aedicule" ? (q.pw || 0.34) + 0.34 : 0.62), n: c + 0.035 };      // (the house's number goes on the wall past the lights, not on their glass)
         if (q.lamps) for (const s of [-1, 1]) { const x = s * (tot + (q.kind === "aedicule" ? (q.pw || 0.34) + 0.34 : 0.62)), y = 1.95; S.box(x - 0.02, x + 0.02, y + 0.1, y + 0.16, c, c + 0.16, "plain", 0x1d1d1f, "k"); S.lathe(x, c + 0.18, y - 0.2, [[0.03, 0], [0.07, 0.05], [0.09, 0.27], [0.12, 0.29], [0.03, 0.38], [0.015, 0.44]], 6, "plain", 0x1d1d1f, { flat: true }); H.lamp(x, y - 0.02, c + 0.18, 0.075); }
       });
       return H;

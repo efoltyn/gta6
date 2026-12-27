@@ -1320,14 +1320,14 @@
   function lampRow(root, pts) {
     if (!pts.length) return;
     const G = lampGeos();
-    repeat(root, G.iron, 0x24282c, pts, function () { return 0; });
-    repeat(root, G.glass, M.lampHead, pts, function () { return 0; }, null, { emissive: M.lampHead, ei: 0.85 });
+    repeat(root, G.iron, 0x24282c, pts);
+    repeat(root, G.glass, M.lampHead, pts, null, null, { emissive: M.lampHead, ei: 0.85 });
     // SOLID. Every OTHER standing object this kit makes — the flagpole, the
     // watchtower legs, the comms tower, the floodlight masts — takes a col();
     // the lamp standards lining the ceremonial approaches never did, so the
     // avenue you drove up was the one thing on the estate you could drive
     // through. city/towngen.js already collides its own town lamp posts.
-    for (let i = 0; i < pts.length; i++) { col(pts[i].x, pts[i].z, 0.52, 0.52, 0, 4.4); ESTATE_LAMPS.push({ x: pts[i].x, y: (pts[i].y || 0) + 4.59, z: pts[i].z, wide: 13 }); }
+    for (let i = 0; i < pts.length; i++) { const y = pts[i].y || 0; col(pts[i].x, pts[i].z, 0.52, 0.52, y, y + 4.4); ESTATE_LAMPS.push({ x: pts[i].x, y: (pts[i].y || 0) + 4.59, z: pts[i].z, wide: 13 }); }
   }
 
   /* ====================================================================
@@ -2014,17 +2014,10 @@
   }
 
   /* THE ORDERS' SHAPES, lathed once and shared.
-     A baluster is unit tall (instanced with sy = its height): a square-read
-     foot, a pear belly, a neck and a cap. A column is built for its radius
+     A column is built for its radius
      and height (base mouldings do not stretch with the shaft): a moulded
      base, a shaft with entasis, an astragal, an echinus and a square
      abacus, so its top is exactly `H` above its foot. */
-  let _balG = null;
-  function balusterGeo() {
-    if (_balG) return _balG;
-    return (_balG = lathe([[0, 0], [0.078, 0], [0.078, 0.07], [0.056, 0.11], [0.05, 0.16], [0.078, 0.34], [0.07, 0.5],
-      [0.042, 0.66], [0.036, 0.74], [0.05, 0.8], [0.062, 0.86], [0.062, 0.92], [0.078, 0.95], [0.078, 1.0], [0, 1.0]], 10));
-  }
   const _colGeos = {};
   function columnGeo(R, H, ionic) {
     const k = R.toFixed(3) + ":" + H.toFixed(3) + ":" + (ionic ? 1 : 0);
@@ -2048,22 +2041,6 @@
     }
     return (_colGeos[k] = mergeGeos(parts));
   }
-  // a unit PEDIMENT prism (span 1 along x, rise 1, depth 1 along z, base at
-  // y 0) and a unit SEGMENTAL one: instanced over a window with sx/sy/sz
-  let _pedG = null;
-  function pedimentGeos() {
-    if (_pedG) return _pedG;
-    const tri = new THREE.Shape();
-    tri.moveTo(-0.5, 0); tri.lineTo(0.5, 0); tri.lineTo(0, 1); tri.lineTo(-0.5, 0);
-    const seg = new THREE.Shape();
-    seg.moveTo(-0.5, 0); seg.lineTo(0.5, 0);
-    for (let i = 1; i < 12; i++) { const a = i / 12 * Math.PI; seg.lineTo(0.5 * Math.cos(a), Math.sin(a)); }
-    seg.lineTo(-0.5, 0);
-    const ex = function (s) { const g = new THREE.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false, curveSegments: 12 }); g.translate(0, 0, -0.5); g.computeVertexNormals(); return g; };
-    return (_pedG = { tri: ex(tri), seg: ex(seg) });
-  }
-
-
   // A BOLLARD LINE IS A VEHICLE BARRIER OR IT IS DECORATION. The Capitol and
   // City Hall both declare in their own comments that bollards ARE their
   // protection ("a public building is protected by BOLLARDS, not by a wall"),
@@ -2310,8 +2287,7 @@
       // Executive Mansion shipped as a Tudor manor with a dome through its
       // roof and a pagoda for a West Wing. A caller may still pass its own
       // `dress` (the Freeport's shed does) and that wins.
-      // keepPlanes: houseDress resolves its dressing against the shell's planes
-      const base = spec ? { facade: "civic", civic: spec, district: "core", dress: false, keepPlanes: true } : { facade: "office", district: "core", dress: false, keepPlanes: true };
+      const base = spec ? { facade: "civic", civic: spec, district: "core", dress: false } : { facade: "office", district: "core", dress: false };
       b = yield* CBZ.cityMakeBuilding.steps(root, x, z, w, d, storeys, hex, side,
         bopts ? Object.assign(base, bopts) : base);
     } catch (e) { b = null; }
@@ -2362,11 +2338,10 @@
        the forecourt    granite setts with a darker border, round a kerbed
                         lawn island and its fountain: the carriage ring the
                         motorcade actually drives
-       the house        the civic shell at a real storey height, dressed from
-                        its own built record (houseDress: rusticated base,
-                        window pediments, balustrade, slate roof, chimneys,
-                        porticoes, lights), its wings, a covered colonnade
-                        from the office wing to the court
+       the house        a shell at a real storey height in the grammar its
+                        `dress` names (city/facades/executive.js, or any
+                        other), its wings, a covered colonnade from the
+                        office wing to the court
        the grounds      clipped lawns (mown stripes), flank walks to a rear
                         terrace, a central walk to a rondel and basin, two
                         parterres of box hedge, beds and topiary
@@ -2560,22 +2535,45 @@
     repeat(root, bg(0.8, ph, 0.8), M.stoneD, piers, function () { return ph / 2; });
     repeat(root, PG.cap, M.stone, piers, function () { return ph; });
     for (let i = 0; i < piers.length; i++) col(piers[i].x, piers[i].z, 0.8, 0.8, 0, ph);
-    // THE GATE PIERS: rusticated, capped, a lantern on each
+    // THE GATE PIERS, a lantern on each: cut stone, drawn by gateStone below
+    repeat(root, lampGeos().glass, M.lampHead, gatePts, function () { return h + 1.42 - 4.34; }, null, { emissive: M.lampHead, ei: 0.85 });
     for (const gp of gatePts) {
-      const H = h + 1.0;
-      box(root, gp.x, H / 2, gp.z, 1.3, H, 1.3, M.stone);
-      for (let k = 1; k <= 4; k++) box(root, gp.x, k * (H / 5), gp.z, 1.36, 0.06, 1.36, M.stoneD, { cast: false });
-      box(root, gp.x, H + 0.1, gp.z, 1.6, 0.2, 1.6, M.stoneD);
-      box(root, gp.x, H + 0.3, gp.z, 0.6, 0.2, 0.6, M.stone);
-      const lg = lampGeos();
-      const lan = { x: gp.x, z: gp.z };
-      // just the lantern and its cap off the standard, sat on the pier
-      repeat(root, lg.glass, M.lampHead, [lan], function () { return H + 0.4 - 4.34; }, null, { emissive: M.lampHead, ei: 0.85 });
-      box(root, gp.x, H + 0.96, gp.z, 0.56, 0.12, 0.56, EST.iron, { cast: false });       // the lantern cap
-      ESTATE_LAMPS.push({ x: gp.x, y: H + 0.65, z: gp.z, wide: 12 });
-      col(gp.x, gp.z, 1.3, 1.3, 0, H);
+      F.stone.push({ kind: "pier", x: gp.x, z: gp.z, h: h + 1.0 });
+      ESTATE_LAMPS.push({ x: gp.x, y: h + 1.65, z: gp.z, wide: 12 });
+      col(gp.x, gp.z, 1.3, 1.3, 0, h + 1.0);
     }
     return gatePts;
+  }
+  // what the great-house kit (city/facades/estate_kit.js) draws outside a house, in the world's own axes: one mesh
+  function kitWork(root, name, fn) {
+    const EK = CBZ.greatHouse; if (!EK || !EK.sheet) return null;
+    const S = EK.sheet({ ground: 0 }); S.low = EK.lite; fn(S, EK);
+    const m = S.mesh(name); if (m) root.add(m);
+    return m;
+  }
+  // the cut stone and slate of the gate: its piers, the lodges' roofs, the blocking course of the booth
+  function gateStone(root, list, name) {
+    if (list.length) kitWork(root, name, function (S, EK) {
+    const P = EK.prof, st = 0xe4dfd2, dk = 0xc9c3b4, CL = { closed: true };
+    const ring = function (r, q) { return [[-r, q || r], [r, q || r], [r, -(q || r)], [-r, -(q || r)]]; };
+    const hip = function (y, r, y2, r2, lay, hex) { const a = ring(r), b = ring(r2); for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; S.poly([[a[j][0], y, a[j][1]], [a[i][0], y, a[i][1]], [b[i][0], y2, b[i][1]], [b[j][0], y2, b[j][1]]].reverse(), lay, hex); } };
+    for (const o of list) S.at(o.x, o.y || 0, o.z, 1, 0, 0, 1, function () {
+      if (o.kind === "pier") {
+        const r = 0.6, H = o.h;
+        S.box(-r, r, 0, H, -r, r, "slab", st, "bt"); S.sweep(ring(r), 0, P.base(0.62, 0.12), "ashlar", dk, CL);
+        for (let i = 0; i < 4; i++) S.turn(0, 0, i * Math.PI / 2, function () { S.rake([[-0.38, 0.95], [-0.38, H - 0.95], [0.38, H - 0.95], [0.38, 0.95]], r, [[0, 0], [0, 0.05], [0.05, 0.05], [0.09, 0]], "plain", dk, CL); });
+        S.sweep(ring(r), H - 0.62, P.string(0.08, 0.04), "plain", st, CL); S.sweep(ring(r), H - 0.32, P.cornice(0.32, 0.24), "plain", st, CL);
+        hip(H - 0.01, r + 0.22, H + 0.16, 0.42, "plain", st); S.box(-0.42, 0.42, H + 0.12, H + 0.3, -0.42, 0.42, "plain", st, "b"); S.lathe(0, 0, H + 0.3, [[0.26, 0], [0.2, 0.05], [0.1, 0.1]], 8, "plain", EST.iron);
+        S.lantern(0, H + 0.36, 0, 0.62, EST.iron, { glass: false });
+      } else if (o.kind === "lodge") {
+        const r = o.w / 2; S.sweep(ring(r), -0.1, P.cornice(0.2, 0.2), "plain", st, CL); hip(0.09, r + 0.21, 1.15, 0.16, "slate", 0x484d54); for (let i = 0; i < 4; i++) { const c = ring(1)[i], e = r + 0.2; S.rod([c[0] * e, 0.1, c[1] * e], [c[0] * 0.15, 1.16, c[1] * 0.15], 0.045, 5, "plain", 0x6a7076); }
+        S.box(-0.2, 0.2, 1.08, 1.24, -0.2, 0.2, "plain", st, "b"); S.lathe(0, 0, 1.24, [[0.12, 0], [0.06, 0.08], [0.17, 0.22], [0.17, 0.32], [0.1, 0.42], [0, 0.46]], 8, "plain", st);
+      } else {
+        const r = o.w / 2, q = o.d / 2; S.sweep(ring(r - 0.02, q - 0.02), -0.12, P.cornice(0.22, 0.2), "plain", st, CL);
+        for (const c of ring(r - 0.16, q - 0.16)) { S.box(c[0] - 0.17, c[0] + 0.17, 0, 0.3, c[1] - 0.17, c[1] + 0.17, "plain", st, "b"); S.lathe(c[0], c[1], 0.3, [[0.1, 0], [0.06, 0.05], [0.15, 0.17], [0.15, 0.25], [0.08, 0.34], [0, 0.37]], 8, "plain", st); }
+      }
+    });
+    });
   }
   // chain-link and masonry keep the existing kit (perimeter()); this picks
   function estatePerimeter(F, T) {
@@ -2704,6 +2702,9 @@
       for (const q of [[-47, 4], [47, 4], [-48, -24], [48, -24]]) tp.push(q);
       return tp;
     },
+    compound: function () { return [[-13, -22], [-13, -40], [-6, -54], [14, -56], [34, -54], [42, -38], [42, -20], [40, -4], [-34, -9], [-52, -9], [-52, 9], [-34, -32], [-54, -34], [64, -30], [64, 2]]; },
+    finca: function () { return [[-26, -44], [44, -44], [8, -56], [-12, -60], [30, -60], [66, -20], [66, 6], [-70, -30], [-70, -56]]; },
+    cliffhouse: function () { return [[-72, -10], [-72, -28], [-72, -46], [-72, -64], [-44, -58], [-22, -62], [0, -58], [36, -62], [56, -50], [70, -34], [40, -34], [70, -62]]; },
   };
   // the car parks of a site: [u, v, w, d, the mouth in its kerb] from its middle
   const SITE_PARKS = {
@@ -2827,134 +2828,15 @@
     for (const q of L) ESTATE_LAMPS.push({ x: q.x, y: 2.6, z: q.z, wide: 7 });
   }
 
-  /* ---- THE HOUSE, DRESSED -------------------------------------------------
-     OWNER (President mode, iPad): "that building is so low quality ... all
-     the buildings in the presidential mode just need to be redone, inside
-     and out." From outside the Mansion was a marble office block: a 26 m
-     GLASS SHOPFRONT either side of the door (buildings.js glazes the whole
-     door storey of any shell as a storefront), ten colossal columns on a
-     pitch of their own standing across half the windows, a Capitol dome
-     on a house, a plain parapet, no roof, no chimneys, and a back with
-     nothing on it at all.
-
-     houseDress() dresses a civic() shell FROM ITS OWN BUILT RECORD — the
-     window panes it glazed (b.windows), the order it stood (b.civicOrder),
-     its door, storey height and parapet — so no number here can drift from
-     the building it hangs on:
-       clad       the door storey becomes a RUSTICATED BASE: coursed stone
-                  0.27 m proud of the shell, punched with windows on the
-                  bays of the storey above (the shell's glass is now the
-                  back of a deep reveal), a doorcase with pilasters, an
-                  entablature, a segmental pediment, a lit fanlight, two
-                  wall lanterns. Solid, cut round the column shafts (they
-                  carry their own bodies).
-       windows    keystones on the ground storey, alternating triangular
-                  and segmental pediments with balustered aprons on the
-                  principal floor.
-       balustrade the parapet as a balustrade: a plinth on the cornice,
-                  turned balusters (one instanced draw), dados on every
-                  other pier of the bay rhythm, capped.
-       roof       a hipped slate roof over the plate, inset 5.3 m so the
-                  roof walk (and the counter-sniper stands on it) stays
-                  clear, eaves cornice, lead ridge, solid.
-       chimneys   stone stacks with bands, oversailing caps and pots.
-       portico    a PROJECTING pedimented portico on the perron: free-
-                  standing columns on an even ~4.8 m rhythm, entablature
-                  returned to the wall, a coffered ceiling, a slate-roofed
-                  pediment with the seal in its tympanum, a hanging
-                  lantern, uplights at the column feet.
-       south      the garden front's bowed portico: columns on a half
-                  ring, a curved entablature, a balustraded roof, and a
-                  balcony on the principal floor inside it.
-     Everything is merged per material into the shell's own group (it is
-     part of the building: demolition and the batcher treat it as such). */
   function shadeX(hex, f) {
     const r = Math.max(0, Math.min(255, (((hex >> 16) & 255) * f) | 0));
     const g = Math.max(0, Math.min(255, (((hex >> 8) & 255) * f) | 0));
     const b = Math.max(0, Math.min(255, ((hex & 255) * f) | 0));
     return (r << 16) | (g << 8) | b;
   }
-  // a shell's face frame: s 0..3 = -z, +z, -x, +x; t runs along the face
-  // (+x on the z faces, +z on the x faces), n is the distance out from the
-  // shell centre
-  function shellFaces(w, d) {
-    return [0, 1, 2, 3].map(function (s) {
-      const horiz = s < 2;
-      return { s: s, horiz: horiz, out: (s === 0 || s === 2) ? -1 : 1, span: horiz ? w : d, halfN: (horiz ? d : w) / 2 };
-    });
-  }
-  function facePt(f, t, n) { return f.horiz ? { x: t, z: f.out * n } : { x: f.out * n, z: t }; }
-  function faceBoxK(kit, key, f, t, y, n, L, h, dn) {
-    const q = facePt(f, t, n);
-    kit.box(key, q.x, y, q.z, f.horiz ? L : dn, h, f.horiz ? dn : L);
-  }
-  // a box whose long (along-t) axis is tilted up toward +t by `ang`
-  function faceSlant(kit, key, f, t, y, n, L, h, dn, ang) {
-    const q = facePt(f, t, n);
-    if (f.horiz) kit.box(key, q.x, y, q.z, L, h, dn, 0, ang, 0);
-    else kit.box(key, q.x, y, q.z, dn, h, L, 0, 0, -ang);
-  }
-  // re-seat a geometry authored in (x = t, y = n out from `n0`, z = up) onto
-  // face f at height y0 — winding flipped where the map is a mirror
-  function seatOnFace(g, f, n0, y0, mirror) {
-    if (g.index) g = g.toNonIndexed();
-    const P = g.attributes.position;
-    for (let i = 0; i < P.count; i++) {
-      const t = P.getX(i), nn = P.getY(i), up = P.getZ(i);
-      const q = facePt(f, t, n0 + nn);
-      P.setXYZ(i, q.x, y0 + up, q.z);
-    }
-    const det = (f.horiz ? -f.out : f.out) * (mirror ? -1 : 1);
-    if (det < 0) {
-      for (let i = 0; i < P.count; i += 3) {
-        const x = P.getX(i + 1), y = P.getY(i + 1), z = P.getZ(i + 1);
-        P.setXYZ(i + 1, P.getX(i + 2), P.getY(i + 2), P.getZ(i + 2));
-        P.setXYZ(i + 2, x, y, z);
-      }
-    }
-    P.needsUpdate = true;
-    g.computeVertexNormals();
-    return g;
-  }
-  function halfRing(r0, r1, h, seg) {
-    const sh = new THREE.Shape();
-    sh.absarc(0, 0, r1, 0, Math.PI, false);
-    sh.absarc(0, 0, r0, Math.PI, 0, true);
-    return new THREE.ExtrudeGeometry(sh, { depth: h, bevelEnabled: false, curveSegments: seg || 28 });
-  }
-  function halfDisc(r, h) {
-    const sh = new THREE.Shape();
-    sh.moveTo(r, 0); sh.absarc(0, 0, r, 0, Math.PI, false); sh.lineTo(r, 0);
-    return new THREE.ExtrudeGeometry(sh, { depth: h, bevelEnabled: false, curveSegments: 28 });
-  }
-  // the glazed openings of a shell, per face and storey, merged from its
-  // panes (a mullioned opening is several panes; a storefront band is one)
-  function shellOpenings(b) {
-    const WT = b.wt || 0.4, out = [[], [], [], []];
-    for (const r of (b.windows || [])) {
-      const lx = r.x - b.ox, lz = r.z - b.oz;
-      let s = -1, t = 0, hw = 0;
-      if (r.hd < 0.1 && Math.abs(Math.abs(lz) - (b.d / 2 - WT / 2)) < 0.4) { s = lz < 0 ? 0 : 1; t = lx; hw = r.hw; }
-      else if (r.hw < 0.1 && Math.abs(Math.abs(lx) - (b.w / 2 - WT / 2)) < 0.4) { s = lx < 0 ? 2 : 3; t = lz; hw = r.hd; }
-      if (s < 0) continue;
-      const k = Math.max(0, Math.floor(r.y / b.FH));
-      (out[s][k] = out[s][k] || []).push({ t0: t - hw, t1: t + hw, y0: r.y - r.hh, y1: r.y + r.hh });
-    }
-    for (const F of out) for (const k in F) {
-      const L = F[k].sort(function (a, c) { return a.t0 - c.t0; }), M2 = [];
-      for (const o of L) {
-        const p = M2[M2.length - 1];
-        if (p && o.t0 <= p.t1 + 0.12) { p.t1 = Math.max(p.t1, o.t1); p.y0 = Math.min(p.y0, o.y0); p.y1 = Math.max(p.y1, o.y1); }
-        else M2.push({ t0: o.t0, t1: o.t1, y0: o.y0, y1: o.y1 });
-      }
-      F[k] = M2;
-    }
-    return out;
-  }
-
   /* A SLATE HIP ROOF on a plan of half-extents hx x hz centred at (cx, cz),
      its eaves at `base`: the two long slopes, the two hips and a lead ridge,
-     into `kit` (the house's roof and the motor pool's). Returns its rise and
+     into `kit` (the motor pool's roof). Returns its rise and
      ridge height. */
   function hipRoof(kit, cx, cz, hx, hz, base, pitch) {
     const along = hx >= hz, a = along ? hx : hz, c = along ? hz : hx;
@@ -2992,444 +2874,6 @@
     // the lead ridge
     if (a - c > 0.1) kit.box(0x3b3f45, cx, top + 0.05, cz, along ? 2 * (a - c) + 0.3 : 0.3, 0.14, along ? 0.3 : 2 * (a - c) + 0.3);
     return { rise: rise, top: top };
-  }
-
-  function* houseDress(sh, D, o) {
-    const b = sh && sh.b;
-    if (!b || !b.group || !D) return null;
-    o = o || {};
-    const G = b.group, ox = b.ox, oz = b.oz, w = b.w, d = b.d, FH = b.FH;
-    const rTop = b.h, pp = b.parapetH || 0.8;
-    const ord = b.civicOrder || null;
-    const ld = b.localDoor || { x: 0, z: d / 2, nx: 0, nz: -1 };
-    const doorS = ld.nz < -0.5 ? 1 : ld.nz > 0.5 ? 0 : ld.nx < -0.5 ? 3 : 2;
-    const FACE = shellFaces(w, d), fD = FACE[doorS];
-    const WALL = b.wallColor || M.marble, TRIM = shadeX(WALL, 1.03), RUST = shadeX(WALL, 0.97);
-    const SHADOW = shadeX(WALL, 0.42), COLC = shadeX(WALL, 1.05), SOFFIT = shadeX(WALL, 0.86);
-    const kit = new Kit();
-    const fb = function (key, f, t, y, n, L, h, dn) { faceBoxK(kit, key, f, t, y, n, L, h, dn); };
-    const fc = function (f, t, n, L, dn, y0, y1) { const q = facePt(f, t, n); return col(ox + q.x, oz + q.z, f.horiz ? L : dn, f.horiz ? dn : L, y0, y1); };
-    const OPEN = shellOpenings(b);
-    const info = { clad: false, portico: null, south: null, roofTop: rTop };
-    const lamps = [];                                   // {f, t, y, n}: wall lanterns
-    const ups = [];                                     // {x, z, y}: uplights (shell-local)
-    const deck = o.deck != null ? o.deck : (ord ? ord.deck : 0);
-
-    yield;
-    // ---- the rusticated base on the door storey --------------------------
-    const band = OPEN[doorS][0] || [];
-    const bandW = band.reduce(function (a, q) { return a + q.t1 - q.t0; }, 0);
-    const clad = D.clad !== false && bandW > fD.span * 0.4;
-    if (clad) {
-      info.clad = true;
-      const hN = fD.halfN, TH = 0.2, RU = 0.07, y1c = FH - 0.24;
-      // what hangs on this front must stand clear of the base: its face is
-      // `out` proud of the shell wall, up to `top`
-      info.base = { out: TH + RU, top: y1c };
-      const dt = fD.horiz ? ld.x : ld.z;
-      const doorO = { t0: dt - 1.1, t1: dt + 1.1, y0: 0, y1: 3.05, door: true };
-      // The entrance changes this storey's bays. Copying the floor above
-      // put a stone wall over the two lights beside the Mansion doors.
-      const wins = band.filter(q => q.t1 <= doorO.t0 || q.t0 >= doorO.t1);
-      const transom = band.some(q => q.t0 < dt && q.t1 > dt);
-      const holes = wins.concat([doorO]).sort(function (a, c) { return a.t0 - c.t0; });
-      const colT = (ord && ord.face === doorS) ? ord.cols.slice().sort(function (a, c) { return a - c; }) : [];
-      const colHalf = ord ? ord.R * 1.25 : 0;
-      // bodies already standing against this base: the order's shafts, and
-      // the cheek walls of a civic terrace (buildings_civic.js stands them
-      // at +-(span/2 - 0.55), 0.55 wide) — the cladding is cut round both
-      const cuts = colT.map(function (t) { return [t - colHalf, t + colHalf]; });
-      if (o.terrace) for (const sg of [-1, 1]) { const t = sg * (fD.span / 2 - 0.55); cuts.push([t - 0.28, t + 0.28]); }
-      cuts.sort(function (p, q) { return p[0] - q[0]; });
-      const courses = [];
-      for (let y = deck + 0.04; y < y1c - 0.12; y += 0.52) courses.push([y, Math.min(y + 0.44, y1c)]);
-      const piece = function (t0, t1, ya, yb) {
-        if (t1 - t0 < 0.02 || yb - ya < 0.02) return;
-        fb(WALL, fD, (t0 + t1) / 2, (ya + yb) / 2, hN + TH / 2, t1 - t0, yb - ya, TH);
-        for (const c of courses) {
-          const a = Math.max(ya, c[0]), e = Math.min(yb, c[1]);
-          if (e - a > 0.05) fb(RUST, fD, (t0 + t1) / 2, (a + e) / 2, hN + TH + RU / 2, t1 - t0, e - a, RU);
-        }
-      };
-      const solidRun = function (t0, t1, ya, yb) {
-        let a = t0;
-        for (const cu of cuts) {
-          if (cu[1] <= a || cu[0] >= t1) continue;
-          if (cu[0] > a + 0.02) fc(fD, (a + cu[0]) / 2, hN + (TH + RU) / 2, cu[0] - a, TH + RU, ya, yb);
-          a = Math.max(a, cu[1]);
-        }
-        if (t1 > a + 0.02) fc(fD, (a + t1) / 2, hN + (TH + RU) / 2, t1 - a, TH + RU, ya, yb);
-      };
-      // Carry the shell sill out to the cladding face. A separate low
-      // blocker here would make the traversal probe hit a second wall.
-      const front = (fD.horiz ? oz : ox) + fD.out * hN;
-      const faceField = fD.horiz ? (fD.out > 0 ? "maxZ" : "minZ") : (fD.out > 0 ? "maxX" : "minX");
-      for (const c of b.colliders || []) {
-        if (Math.abs(c[faceField] - front) > 0.01 || c.y0 > 0.1 || !(c.y1 > 0.5)) continue;
-        const lo = fD.horiz ? c.minX - ox : c.minZ - oz, hi = fD.horiz ? c.maxX - ox : c.maxZ - oz;
-        if (wins.some(q => (q.t0 + q.t1) / 2 > lo && (q.t0 + q.t1) / 2 < hi && Math.abs(q.y0 - c.y1) < 0.15))
-          c[faceField] = front + fD.out * (TH + RU);
-      }
-      CBZ.markCollidersDirty?.();
-      let a = -fD.span / 2;
-      for (const hO of holes) {
-        piece(a, hO.t0, 0, y1c); solidRun(a, hO.t0, 0, y1c);
-        piece(hO.t0, hO.t1, 0, hO.y0);
-        piece(hO.t0, hO.t1, hO.y1, y1c);
-        a = hO.t1;
-        if (hO.door) continue;
-        const tc = (hO.t0 + hO.t1) / 2, ww = hO.t1 - hO.t0;
-        fb(TRIM, fD, tc, hO.y0 - 0.07, hN + 0.21, ww + 0.36, 0.14, 0.42);            // the sill
-        for (let v = -2; v <= 2; v++) {                                                // a flat arch of five voussoirs
-          const vw = (ww + 0.2) / 5;
-          fb(v === 0 ? TRIM : RUST, fD, tc + v * vw, hO.y1 + 0.24 + (v === 0 ? 0.04 : 0), hN + TH + (v === 0 ? 0.1 : 0.05), vw - 0.04, v === 0 ? 0.56 : 0.44, v === 0 ? 0.2 : 0.1);
-        }
-      }
-      piece(a, fD.span / 2, 0, y1c); solidRun(a, fD.span / 2, 0, y1c);
-      // THE DOORCASE: pilasters, capitals, an entablature, a segmental
-      // pediment; a transom bar and a lit fanlight over the leaf; the
-      // shell's glass either side of the leaf reads as sidelights
-      // Where the order already stands a column either side of the door
-      // (an odd bay count puts two piers there), those shafts ARE the
-      // doorcase's supports: the entablature and pediment span between them.
-      const nO = hN + TH + RU;
-      let near = Infinity;
-      for (const ct of colT) near = Math.min(near, Math.abs(ct - dt));
-      const framed = near - colHalf < 2.0;
-      const half = framed ? near - colHalf - 0.02 : 1.7;
-      if (!framed) for (const sg of [-1, 1]) {
-        fb(TRIM, fD, dt + sg * 1.36, 3.2 / 2, nO + 0.1, 0.46, 3.2, 0.2);
-        fb(COLC, fD, dt + sg * 1.36, 3.27, nO + 0.12, 0.56, 0.14, 0.24);
-        fc(fD, dt + sg * 1.36, nO + 0.1, 0.46, 0.2, 0, 3.2);
-      }
-      fb(TRIM, fD, dt, 3.52, nO + 0.16, 2 * half, 0.36, 0.32);
-      fb(COLC, fD, dt, 3.75, nO + 0.2, 2 * half + 0.3, 0.1, 0.4);
-      info.doorPed = { f: fD, t: dt, y: 3.8, n: nO + 0.2, span: 2 * half + 0.2, rise: 0.36, dep: 0.36 };
-      fb(TRIM, fD, dt, 2.36, hN + 0.06, 2.2, 0.08, 0.12);
-      if (!transom) fb("lit:" + 0xffdfa6 + ":0.5", fD, dt, 2.72, hN + 0.03, 2.0, 0.62, 0.04);
-      { const qf = facePt(fD, dt, nO + 0.9); ESTATE_LAMPS.push({ x: ox + qf.x, y: (G.position.y || 0) + 2.72, z: oz + qf.z, wide: 7 }); }       // the hall's light through it, onto the step
-      if (!framed) for (const sg of [-1, 1]) lamps.push({ f: fD, t: dt + sg * 1.36, y: 2.55, n: nO + 0.2 });
-    }
-
-    yield;
-    // ---- window dressings --------------------------------------------------
-    const PG = pedimentGeos(), triI = [], segI = [];
-    const pedAt = function (f, t, y, n, span, rise, dep, segm) {
-      const q = facePt(f, t, n);
-      (segm ? segI : triI).push({ x: q.x, y: y, z: q.z, ry: f.horiz ? 0 : Math.PI / 2, sx: span, sy: rise, sz: dep });
-    };
-    if (D.windows !== false) {
-      for (const f of FACE) {
-        const L = OPEN[f.s];
-        for (const k in L) {
-          const kk = +k;
-          if (clad && f.s === doorS && kk === 0) continue;
-          const ops = L[k], c = (ops.length - 1) / 2;
-          for (let i = 0; i < ops.length; i++) {
-            const q = ops[i], tc = (q.t0 + q.t1) / 2, ww = q.t1 - q.t0, hN = f.halfN;
-            if (ww > 4.5) continue;                                   // a band, not a window
-            if (kk === 0) {
-              fb(TRIM, f, tc, q.y1 + 0.3, hN + 0.12, 0.38, 0.58, 0.24);           // keystone
-            } else if (kk === 1) {
-              if (q.y1 + 0.72 > (kk + 1) * FH - 0.12) continue;
-              fb(TRIM, f, tc, q.y1 + 0.35, hN + 0.15, ww + 0.8, 0.1, 0.3);         // the pediment's bed moulding
-              pedAt(f, tc, q.y1 + 0.4, hN + 0.15, ww + 0.7, Math.floor(Math.abs(i - c)) % 2 ? 0.24 : 0.3, 0.28, Math.floor(Math.abs(i - c)) % 2 === 1);
-              fb(TRIM, f, tc, q.y0 - 0.74, hN + 0.03, ww - 0.1, 0.36, 0.06);       // the apron
-              fb(RUST, f, tc, q.y0 - 0.74, hN + 0.07, ww - 0.44, 0.2, 0.03);
-            } else if (q.y1 + 0.55 < rTop - 0.7) {
-              fb(TRIM, f, tc, q.y1 + 0.42, hN + 0.14, ww + 0.62, 0.12, 0.28);      // a cornice hood
-            }
-          }
-        }
-      }
-    }
-    if (info.doorPed) { const p = info.doorPed; pedAt(p.f, p.t, p.y, p.n, p.span, p.rise, p.dep, true); }
-
-    // the portico's column line, solved here because the balustrade has to
-    // stop either side of its pediment
-    const R0 = ord ? Math.max(ord.R, ord.orderH / 18) : 0.5;
-    let POUT = 0, PGAP = 0;
-    if (D.portico && ord && ord.face === doorS) {
-      const want = Math.min(fD.span * 0.225, D.portico.half || 12);
-      POUT = want;
-      if (ord.cols.length) { let best = Infinity; for (const t of ord.cols) { const e = Math.abs(Math.abs(t) - want); if (e < best) { best = e; POUT = Math.abs(t); } } }
-      PGAP = POUT + R0 * 1.3 + 0.55 + 0.3;                    // the pediment's half span + a dado
-    }
-
-    yield;
-    // ---- the balustrade on the parapet --------------------------------------
-    const bals = [];
-    if (D.balustrade) {
-      const yb0 = rTop + 0.08, yb1 = rTop + pp;
-      for (const f of FACE) {
-        const hN = f.halfN, span = f.span;
-        const st = [-span / 2 + 0.32, span / 2 - 0.32];
-        const gap = (f.s === doorS && PGAP > 0) ? PGAP : 0;
-        if (gap) st.push(-gap, gap);
-        const B = CBZ.civicBays ? CBZ.civicBays(span) : null;
-        if (B) for (let i = 0; i <= B.nBay; i++) {
-          if (Math.round(Math.abs(i - B.nBay / 2) * 2) % 4 !== (B.nBay % 2 ? 1 : 0)) continue;
-          if (Math.abs(B.piers[i]) < span / 2 - 1.4 && Math.abs(B.piers[i]) > gap + 1.2) st.push(B.piers[i]);
-        }
-        st.sort(function (a, c) { return a - c; });
-        fb(TRIM, f, 0, rTop, hN + 0.15, span + 0.3, 0.16, 0.3);                       // plinth on the cornice
-        if (!gap) fb(SHADOW, f, 0, (yb0 + yb1) / 2, hN + 0.012, span - 0.2, yb1 - yb0, 0.024);   // the shadow behind the balusters
-        else for (const sg of [-1, 1]) { const a0 = gap, a1 = span / 2 - 0.1; fb(SHADOW, f, sg * (a0 + a1) / 2, (yb0 + yb1) / 2, hN + 0.012, a1 - a0, yb1 - yb0, 0.024); }
-        for (const t of st) {
-          fb(TRIM, f, t, (yb0 + yb1) / 2, hN + 0.17, 0.5, yb1 - yb0, 0.34);
-          fb(COLC, f, t, yb1 + 0.18, hN + 0.19, 0.6, 0.12, 0.38);
-        }
-        for (let j = 0; j + 1 < st.length; j++) {
-          if (gap && st[j] === -gap) continue;                    // behind the pediment
-          const a0 = st[j] + 0.33, a1 = st[j + 1] - 0.33, len = a1 - a0;
-          const nb = Math.max(1, Math.floor(len / 0.27));
-          for (let i = 0; i < nb; i++) {
-            const q = facePt(f, a0 + (i + 0.5) * len / nb, hN + 0.15);
-            bals.push({ x: q.x, y: yb0, z: q.z, sy: yb1 - yb0 });
-          }
-        }
-      }
-    }
-
-    yield;
-    // ---- the roof and its chimneys -------------------------------------------
-    let roofBase = rTop, roofTop = rTop;
-    const RW = w - 2 * (D.roofInset || 5.3), RD = d - 2 * (D.roofInset || 5.3);
-    if (D.roof === "hip" && RW > 4 && RD > 4) {
-      const e1 = rTop + 0.6;
-      kit.box(WALL, 0, (rTop + e1) / 2, 0, RW, e1 - rTop, RD);                       // the attic the roof sits on
-      kit.box(TRIM, 0, e1 + 0.09, 0, RW + 0.6, 0.18, RD + 0.6);                     // eaves cornice
-      const base = e1 + 0.18;
-      const hr = hipRoof(kit, 0, 0, RW / 2 + 0.2, RD / 2 + 0.2, base, D.pitch || 0.36);
-      const rise = hr.rise, top = hr.top;
-      col(ox, oz, RW, RD, rTop, base + rise * 0.55);
-      roofBase = base + rise * 0.55; roofTop = top;
-      info.roofTop = top;
-    }
-    const nCh = D.chimneys | 0;
-    if (nCh > 0) {
-      const hip = D.roof === "hip" && RW > 4 && RD > 4;
-      const cx0 = hip ? Math.max(1.5, RW / 2 * 0.56) : w / 2 - 4.2, cz0 = hip ? RD / 4 : d / 2 - 3.2;
-      const topC = hip ? roofTop + 1.3 : rTop + 2.4;
-      const baseC = hip ? rTop + 0.6 : rTop;
-      const slots = nCh >= 4 ? [[-1, -1], [1, -1], [-1, 1], [1, 1]] : [[-1, -1], [1, 1]];
-      for (let i = 0; i < Math.min(nCh, slots.length); i++) {
-        const x = slots[i][0] * cx0, z = slots[i][1] * cz0 * (hip ? 1 : 0.2);
-        const SW = 2.6, SD = 1.0;
-        kit.box(WALL, x, (baseC + topC) / 2, z, SW, topC - baseC, SD);
-        kit.box(TRIM, x, topC - 0.62, z, SW + 0.14, 0.14, SD + 0.14);
-        kit.box(TRIM, x, topC + 0.08, z, SW + 0.3, 0.16, SD + 0.3);
-        for (const p of [-0.75, 0, 0.75]) kit.geo(0x9a5c43, chimneyPotGeo(), x + p, topC + 0.16, z);
-        col(ox + x, oz + z, SW, SD, hip ? roofBase : rTop, topC + 0.16);
-      }
-    }
-
-    yield;
-    // ---- the portico ---------------------------------------------------------
-    if (POUT > 0) {
-      const f = fD, hN = f.halfN, PO = D.portico, outer = POUT;
-      const m = Math.max(1, Math.round((outer + 2) / 4)), n = 2 * m;
-      const step = 2 * outer / (n - 1);
-      const R = R0, capTop = ord.entY, base = ord.deck;
-      const depth = Math.min(PO.depth || 7, (o.deckDepth || 99) - R * 1.3 - 0.1);
-      const nF = hN + depth;
-      const cg = columnGeo(R, capTop - base, !!D.ionic);
-      const colI = [];
-      const put = function (t, nn) {
-        const q = facePt(f, t, nn);
-        colI.push({ x: q.x, y: base, z: q.z });
-        fc(f, t, nn, R * 2.4, R * 2.4, 0, capTop);
-      };
-      for (let i = 0; i < n; i++) put(-outer + i * step, nF);
-      if (depth > 4.2) for (const sg of [-1, 1]) put(sg * outer, hN + depth * 0.45);
-      instances(G, cg, cm(COLC), colI);
-      // uplights at the column feet, on the deck beside each plinth (the
-      // deck ends a hand's width in front of the plinths)
-      for (let i = 0; i < n; i++) { const t = -outer + i * step, q = facePt(f, t + (t < 0 ? 1 : -1) * (R * 1.25 + 0.25), nF + R * 0.6); ups.push({ x: q.x, z: q.z, y: base }); }
-      // the entablature, returned along both flanks to the wall
-      const EW = outer + R * 1.3 + 0.3;                       // = PGAP - 0.55 (the balustrade's stop)
-      const beam = function (key, yC, h, dep, extra) {
-        fb(key, f, 0, yC, nF, 2 * (EW + extra), h, dep);
-        for (const sg of [-1, 1]) {
-          const len = nF - hN + dep / 2, q = facePt(f, sg * (outer + (extra > 0 ? extra * 0.5 : 0)), hN + len / 2);
-          kit.box(key, q.x, yC, q.z, f.horiz ? dep : len, h, f.horiz ? len : dep);
-        }
-      };
-      beam(TRIM, capTop + 0.18, 0.26, R * 2.3, 0);
-      beam(RUST, capTop + 0.56, 0.46, R * 2.1, 0);
-      beam(COLC, capTop + 0.94, 0.24, R * 2.3 + 0.5, 0.25);
-      if (ord.deck != null && D.ionic !== true) {                        // doric triglyphs on the front frieze
-        const tn = Math.max(4, Math.round(2 * EW / 1.2));
-        for (let i = 0; i <= tn; i++) fb(COLC, f, -EW + 0.2 + i * (2 * EW - 0.4) / tn, capTop + 0.56, nF + R * 1.05 + 0.02, 0.26, 0.46, 0.06);
-      }
-      // the coffered ceiling, at the architrave soffit
-      const cy = capTop + 0.05;
-      fb(SOFFIT, f, 0, cy + 0.42, (hN + nF) / 2, 2 * outer - R * 2, 0.16, depth - R * 1.2);
-      const nr = Math.max(2, Math.round(depth / 2.4));
-      for (let i = 1; i < nr; i++) fb(TRIM, f, 0, cy + 0.2, hN + i * (depth / nr), 2 * outer - R * 2, 0.3, 0.22);
-      for (let i = 1; i < n - 1; i++) {
-        const t = -outer + i * step, q = facePt(f, t, (hN + nF) / 2);
-        kit.box(TRIM, q.x, cy + 0.2, q.z, f.horiz ? 0.22 : depth - R * 1.2, 0.3, f.horiz ? depth - R * 1.2 : 0.22);
-      }
-      // THE PEDIMENT: a gable over the portico, slate on its slopes, a
-      // recessed tympanum with the seal, raking cornices
-      const yb = capTop + 1.06, PW = EW + 0.25, rise = PW * Math.tan(13.5 * Math.PI / 180);
-      // the tympanum stands 0.45 behind the raking cornice, whose face is
-      // flush with the horizontal cornice's (both R*1.15 + 0.25 out)
-      const n1 = nF + R * 1.15 + 0.25, n0 = hN - 0.02;
-      const gl = new THREE.Shape();
-      gl.moveTo(-PW, 0); gl.lineTo(PW, 0); gl.lineTo(0, rise); gl.lineTo(-PW, 0);
-      // the gable mass, extruded from the wall to the tympanum
-      const gm = new THREE.ExtrudeGeometry(gl, { depth: n1 - 0.45 - n0, bevelEnabled: false });
-      // ExtrudeGeometry: shape in x/y, depth along +z → remap (x=t, y=up, z=n)
-      const P2 = gm.attributes.position;
-      for (let i = 0; i < P2.count; i++) { const tx = P2.getX(i), up = P2.getY(i), nn = P2.getZ(i); P2.setXYZ(i, tx, nn, up); }
-      kit.add(TRIM, seatOnFace(gm, f, n0, yb, true));          // the y/z swap above is a mirror
-      const slopeL = Math.hypot(PW, rise) + 0.35, ang = Math.atan2(rise, PW);
-      for (const sg of [-1, 1]) {
-        // raking cornice on the front, and the slate slope over the gable
-        faceSlant(kit, COLC, f, sg * PW / 2, yb + rise / 2 + 0.12, n1 - 0.25, slopeL, 0.26, 0.5, -sg * ang);
-        const t0 = sg > 0 ? 0 : -PW - 0.2, t1 = sg > 0 ? PW + 0.2 : 0;
-        const yA = function (t) { return yb + rise * (1 - Math.abs(t) / PW) + 0.03; };
-        const q = new THREE.BufferGeometry();
-        const cN = [n0, n1 + 0.1];
-        const vs = [[t0, cN[0], yA(t0)], [t1, cN[0], yA(t1)], [t1, cN[1], yA(t1)], [t0, cN[0], yA(t0)], [t1, cN[1], yA(t1)], [t0, cN[1], yA(t0)]];
-        const pa = [], ua = [];
-        for (const v of vs) { pa.push(v[0], v[1], v[2] - yb); ua.push(v[0] / 2.4, (v[1] + (yA(v[0]) - yb) * 1.2) / 2.4); }
-        q.setAttribute("position", new THREE.Float32BufferAttribute(pa, 3));
-        q.setAttribute("uv", new THREE.Float32BufferAttribute(ua, 2));
-        let g2 = seatOnFace(q, f, 0, yb);
-        // both slopes must face up: flip where they do not
-        g2.computeVertexNormals();
-        if (g2.attributes.normal.getY(0) < 0) {
-          const PP = g2.attributes.position, UU = g2.attributes.uv;
-          for (let i = 0; i < PP.count; i += 3) {
-            const x = PP.getX(i + 1), y = PP.getY(i + 1), z = PP.getZ(i + 1), u = UU.getX(i + 1), v = UU.getY(i + 1);
-            PP.setXYZ(i + 1, PP.getX(i + 2), PP.getY(i + 2), PP.getZ(i + 2)); UU.setXY(i + 1, UU.getX(i + 2), UU.getY(i + 2));
-            PP.setXYZ(i + 2, x, y, z); UU.setXY(i + 2, u, v);
-          }
-          g2.computeVertexNormals();
-        }
-        kit.add("slate~uv", g2);
-      }
-      // the seal in the tympanum
-      if (CBZ.civicSealTex) {
-        try {
-          const sr = Math.min(1.15, rise * 0.34);
-          const sm = new THREE.Mesh(new THREE.PlaneGeometry(sr * 2, sr * 2), new THREE.MeshBasicMaterial({ map: CBZ.civicSealTex(D.seal || "mansion"), transparent: true }));
-          const q = facePt(f, 0, n1 - 0.43);
-          sm.position.set(q.x, yb + rise * 0.4, q.z);
-          sm.rotation.y = f.horiz ? (f.out > 0 ? 0 : Math.PI) : (f.out > 0 ? Math.PI / 2 : -Math.PI / 2);
-          sm.renderOrder = 2; G.add(sm);
-        } catch (e) { /* headless */ }
-      }
-      // the hanging lantern, on the door axis, clear of the balcony below
-      {
-        const q = facePt(f, 0, hN + Math.max(4.6, depth * 0.72)), yl = Math.max(FH + 3.0, 7.2);
-        kit.box(0x24282c, q.x, (yl + 0.9 + cy) / 2, q.z, 0.05, cy - yl - 0.9, 0.05);
-        kit.box(0x24282c, q.x, yl + 0.86, q.z, 0.5, 0.1, 0.5);
-        kit.box("lit:" + 0xffe0a8 + ":0.85", q.x, yl + 0.45, q.z, 0.4, 0.7, 0.4);
-        ESTATE_LAMPS.push({ x: ox + q.x, y: (G.position.y || 0) + yl + 0.05, z: oz + q.z, wide: 11 });
-        kit.box(0x24282c, q.x, yl + 0.05, q.z, 0.46, 0.1, 0.46);
-      }
-      info.portico = { cols: n, outer: outer, depth: depth, top: yb + rise, R: R };
-    }
-    // uplights at the feet of the engaged order
-    if (ord && ord.face === doorS && D.uplights !== false) {
-      for (const t of ord.cols) { const q = facePt(fD, t, ord.colN + ord.R * 1.25 + 0.3); ups.push({ x: q.x, z: q.z, y: ord.deck }); }
-    }
-
-    yield;
-    // ---- the garden front's bowed portico, with its balcony -------------------
-    if (D.south && ord) {
-      const f = FACE[doorS ^ 1], hN = f.halfN, S = D.south;
-      const r = S.r || 5.6, nC = S.n || 6, R = R0 * 0.92, base = YS, capTop = ord.entY;
-      const cg = columnGeo(R, capTop - base, !!D.ionic), colI = [];
-      for (let i = 0; i < nC; i++) {
-        const th = (i + 0.5) / nC * Math.PI, t = -r * Math.cos(th), nn = hN + r * Math.sin(th);
-        const q = facePt(f, t, nn);
-        colI.push({ x: q.x, y: base, z: q.z });
-        fc(f, t, nn, R * 2.0, R * 2.0, 0, capTop);          // the shaft on its base (an AABB on a ring)
-        const u2 = facePt(f, t * (r + R * 1.25 + 0.3) / r, hN + (nn - hN) * (r + R * 1.25 + 0.3) / r);
-        ups.push({ x: u2.x, z: u2.z, y: base });
-      }
-      instances(G, cg, cm(COLC), colI);
-      const rIn = r - R * 1.2, rOut = r + R * 1.2;
-      yield;
-      kit.add(TRIM, seatOnFace(halfRing(rIn, rOut, 0.78, 32), f, hN, capTop + 0.05));
-      yield;
-      kit.add(COLC, seatOnFace(halfRing(rIn - 0.1, rOut + 0.35, 0.24, 32), f, hN, capTop + 0.83));
-      kit.add(SOFFIT, seatOnFace(halfDisc(rIn, 0.2), f, hN, capTop + 0.63));
-      kit.add(TRIM, seatOnFace(halfDisc(rOut + 0.2, 0.16), f, hN, capTop + 1.07));
-      yield;
-      // a balustrade round the roof of the bow
-      const rb = rOut - 0.05, yr = capTop + 1.23, bh = 0.72;
-      const na = Math.max(8, Math.floor(Math.PI * rb / 0.28));
-      for (let i = 0; i < na; i++) {
-        const th = (i + 0.5) / na * Math.PI, q = facePt(f, -rb * Math.cos(th), hN + rb * Math.sin(th));
-        bals.push({ x: q.x, y: yr, z: q.z, sy: bh });
-      }
-      kit.add(COLC, seatOnFace(halfRing(rb - 0.16, rb + 0.16, 0.1, 32), f, hN, yr + bh));
-      // THE BALCONY, on the principal floor inside the columns
-      const fl = Array.isArray(b.floorTops) ? b.floorTops[1] : null;
-      if (fl != null && fl < capTop - 3) {
-        const top = fl + 0.15, rd = rIn - 0.15;
-        kit.add(TRIM, seatOnFace(halfDisc(rd, 0.3), f, hN, top - 0.3));
-        kit.add(RUST, seatOnFace(halfRing(rd - 0.02, rd + 0.12, 0.16, 32), f, hN, top - 0.46));
-        yield;
-        const rr = rd - 0.25, nb2 = Math.max(8, Math.floor(Math.PI * rr / 0.26));
-        for (let i = 0; i < nb2; i++) {
-          const th = (i + 0.5) / nb2 * Math.PI, q = facePt(f, -rr * Math.cos(th), hN + rr * Math.sin(th));
-          bals.push({ x: q.x, y: top, z: q.z, sy: 0.86 });
-        }
-        kit.add(COLC, seatOnFace(halfRing(rr - 0.14, rr + 0.14, 0.1, 32), f, hN, top + 0.86));
-        // its rail holds you (an arc of short bodies) and its floor carries
-        // you: strips inscribed inside the rail, so the walk never overhangs
-        const segs = 20;
-        for (let i = 0; i < segs; i++) {
-          const a0 = i / segs * Math.PI, a1 = (i + 1) / segs * Math.PI;
-          const p0 = facePt(f, -rr * Math.cos(a0), hN + rr * Math.sin(a0)), p1 = facePt(f, -rr * Math.cos(a1), hN + rr * Math.sin(a1));
-          const cxr = (p0.x + p1.x) / 2, czr = (p0.z + p1.z) / 2;
-          const ew = Math.max(0.12, Math.abs(p1.x - p0.x)), ed = Math.max(0.12, Math.abs(p1.z - p0.z));
-          col(ox + cxr, oz + czr, ew, ed, top, top + 0.96);
-        }
-        const strips = 4, ri = rr - 0.2;
-        for (let j = 0; j < strips; j++) {
-          const n0 = j * ri / strips, n1 = (j + 1) * ri / strips, half = Math.sqrt(Math.max(0, ri * ri - n1 * n1));
-          if (half < 0.3) continue;
-          const q = facePt(f, 0, hN + (n0 + n1) / 2);
-          plat(ox + q.x, oz + q.z, f.horiz ? 2 * half : n1 - n0, f.horiz ? n1 - n0 : 2 * half, top);
-        }
-        info.southBalcony = { top: top, r: rr };
-      }
-      info.south = { r: r, cols: nC };
-    }
-
-    yield;
-    // ---- the lights: uplights and wall lanterns --------------------------------
-    for (const u of ups) {
-      kit.box(0x26292d, u.x, u.y + 0.06, u.z, 0.3, 0.12, 0.3);
-      kit.box("lit:" + 0xffe6b8 + ":0.9", u.x, u.y + 0.125, u.z, 0.2, 0.012, 0.2);
-    }
-    for (const L of lamps) {
-      const q = facePt(L.f, L.t, L.n + 0.14), qb = facePt(L.f, L.t, L.n + 0.06);
-      kit.box(0x24282c, qb.x, L.y - 0.1, qb.z, L.f.horiz ? 0.08 : 0.14, 0.08, L.f.horiz ? 0.14 : 0.08);
-      kit.box(0x24282c, q.x, L.y + 0.33, q.z, 0.3, 0.08, 0.3);
-      kit.box("lit:" + 0xffdfa0 + ":0.85", q.x, L.y + 0.08, q.z, 0.24, 0.42, 0.24);
-      { const qo = facePt(L.f, L.t, L.n + 0.4); ESTATE_LAMPS.push({ x: ox + qo.x, y: (G.position.y || 0) + L.y + 0.08, z: oz + qo.z, wide: 7 }); }
-      kit.box(0x24282c, q.x, L.y - 0.16, q.z, 0.28, 0.08, 0.28);
-    }
-
-    if (triI.length) instances(G, PG.tri, cm(TRIM), triI);
-    if (segI.length) instances(G, PG.seg, cm(TRIM), segI);
-    if (bals.length) instances(G, balusterGeo(), cm(TRIM), bals, false);
-    yield;
-    yield* kit.flushSteps(G, "house", b.fixedPlanes || null);   // the shell's walls, slabs and parapet: planes the dressing may not share
-    return info;
-  }
-  let _potG = null;
-  function chimneyPotGeo() {
-    return _potG || (_potG = lathe([[0, 0], [0.16, 0], [0.16, 0.06], [0.13, 0.1], [0.14, 0.42], [0.17, 0.46], [0.17, 0.52], [0.11, 0.52], [0.11, 0.2], [0, 0.2]], 10));
   }
 
   /* ---- THE MOTOR POOL -------------------------------------------------------
@@ -3619,6 +3063,7 @@
     if (n.x && n.z) n.z = 0;
     // big enough to stand a man at a desk in: 2.6 m square, 2.9 m to the roof
     lodge(F.root, q.x, q.z, 2.6, 2.6, 2.9, M.stone, n.x || n.z ? n : { x: 0, z: 1 });
+    F.stone.push({ kind: "lodge", x: q.x, z: q.z, y: 3.16, w: 2.6 });
   }
 
   /* ====================================================================
@@ -3673,15 +3118,18 @@
     const H = spec.house;
     const hp = F.p(H.u || 0, H.v);
     const front = F.sideOf(0, 1);
-    // THE HOUSE'S DRESS (houseDress, below): tier 4+ gets the rusticated
-    // base, the window dressings and the balustrade unless it says otherwise.
-    // A balustrade tells the civic grammar to keep its parapet piers off it.
-    const HD = H.dress !== undefined ? H.dress : ((spec.tier || 3) >= 4 ? { clad: true, balustrade: true } : { windows: true, clad: false });
-    const civSpec = H.civic ? Object.assign({}, H.civic, HD && HD.balustrade ? { balustrade: true } : {}) : null;
-    const main = yield* civic(root, hp.x, hp.z, F.swap ? H.d : H.w, F.swap ? H.w : H.d, H.storeys, H.hex || M.marble, front,
-      civSpec, H.name || "Residence", H.fh ? { fh: H.fh } : null);
-    const facadeV = H.v + H.d / 2;
     const perronD = H.perron == null ? 9 : H.perron;
+    // what a house or a wing is minted with: its storey height and its outside, which stands on the terrace the kit lays before it
+    const mint = function (Q, deck, depth) { return Object.assign({ houseNumber: false }, Q.fh ? { fh: Q.fh } : null, Q.dress ? { openRoof: false, dress: Object.assign({ deck: deck, depth: depth }, Q.dress) } : null); };
+    // the lights its front declares (CBZ.cityMakeBuilding civicOrder.lights: along the face, up, out of the centre, reach)
+    const light = function (sh) {
+      const o = sh && sh.b && sh.b.civicOrder; if (!o || !o.lights) return;
+      for (const l of o.lights) ESTATE_LAMPS.push({ x: sh.b.ox + (o.horiz ? l[0] : o.out * l[2]), y: (sh.b.group && sh.b.group.position.y || 0) + l[1], z: sh.b.oz + (o.horiz ? o.out * l[2] : l[0]), wide: l[3] });
+    };
+    const main = yield* civic(root, hp.x, hp.z, F.swap ? H.d : H.w, F.swap ? H.w : H.d, H.storeys, H.hex || M.marble, front,
+      H.civic || null, H.name || "Residence", mint(H, PERRON_TOP, perronD > 0 ? perronD - PERRON_FLIGHT : 6));
+    light(main);
+    const facadeV = H.v + H.d / 2;
     if (perronD > 0) {
       const fp = F.p(H.u || 0, facadeV);
       const axis = F.swap ? "x" : undefined, dir = (F.s === 1 || F.s === 3) ? 1 : -1;
@@ -3694,11 +3142,7 @@
       });
     }
     layout.house = { u: H.u || 0, v: H.v, w: H.w, d: H.d, facadeV: facadeV, facade: F.p(H.u || 0, facadeV), perronD: perronD };
-    // THE HOUSE, DRESSED from its own built record (rusticated base, window
-    // pediments, balustrade, roof, chimneys, porticoes, lights)
-    try {
-      layout.houseDress = HD ? yield* houseDress(main, HD, { deck: PERRON_TOP, deckDepth: perronD > 0 ? perronD - PERRON_FLIGHT : 0 }) : null;
-    } catch (e) { console.error("[govcomplex] house dress", e); }
+    { const o = main && main.b && main.b.civicOrder; layout.houseDress = o && o.base ? { base: o.base } : null; }      // (how far its foot stands out: what is hung on the front clears it)
 
     yield;
     // ---- THE WINGS -------------------------------------------------------
@@ -3708,32 +3152,19 @@
       const toHouse = Math.sign((H.u || 0) - W.u) || 1;
       const side = W.face === "front" ? front : F.sideOf(toHouse, 0);
       let b = null;
-      // a wing that is the house's own (W.houseStone) is cut from the house's
-      // stone: the same ashlar colourway, not one hashed from where it stands
-      const wbo = Object.assign({}, W.fh ? { fh: W.fh } : null,
-        W.houseStone && CBZ.masonryPick ? { masonry: CBZ.masonryPick("ashlar", hp.x, hp.z, 0xb21c) } : null);
-      if (W.civic) b = yield* civic(root, wp.x, wp.z, F.swap ? W.d : W.w, F.swap ? W.w : W.d, W.storeys, W.hex || M.stone, side,
-        W.dress && W.dress.balustrade ? Object.assign({}, W.civic, { balustrade: true }) : W.civic, W.name || null, Object.keys(wbo).length ? wbo : null);
+      if (W.dress || W.civic) { b = yield* civic(root, wp.x, wp.z, F.swap ? W.d : W.w, F.swap ? W.w : W.d, W.storeys, W.hex || M.stone, side, W.civic || null, W.name || null, mint(W, 0.14)); light(b); }
       else {
         const raw = yield* block(root, wp.x, wp.z, F.swap ? W.d : W.w, F.swap ? W.w : W.d, W.storeys, W.hex || M.stoneD, side, Object.assign({ facade: "office" }, W.opts || {}, W.fh ? { fh: W.fh } : {}));
         b = raw ? { b: raw } : null;
       }
       wings.push(b);
-      // the wing's own face: its base, windows and balustrade (a civic wing
-      // stands its door on the civic order's 2.5 m terrace and steps)
-      const terr = !!(W.civic && !W.civic.externalPerron);
-      if (b && W.dress) {
-        try { (layout.wingDress = layout.wingDress || []).push(yield* houseDress(b, W.dress, { deck: terr ? 0.30 : 0, deckDepth: terr ? 1.6 : 0, terrace: terr })); }
-        catch (e) { console.error("[govcomplex] wing dress", e); }
-      }
       // the covered walk from the wing's door to the house flank path. It
-      // starts past the foot of the wing's entrance steps: its first pair of
-      // columns used to stand ON the terrace and through the order's plinths
+      // starts past the foot of the wing's porch
       if (W.colonnade && b) {
         const doorU = W.u + toHouse * W.w / 2, cv = W.v;
         const nearU = (H.u || 0) - toHouse * (H.w / 2 + 2.0);
         const flankOutU = (H.u || 0) - toHouse * (H.w / 2 + 4.0);
-        colonnade(F, [doorU + toHouse * (terr ? 2.95 : 0.6), cv], [nearU, cv], 3.6);
+        colonnade(F, [doorU + toHouse * (W.dress || W.civic ? 2.95 : 0.6), cv], [nearU, cv], 3.6);
         if ((toHouse > 0 && flankOutU > doorU) || (toHouse < 0 && doorU > flankOutU)) {
           hard("sett", Math.min(doorU, flankOutU), cv - 1.8, Math.max(doorU, flankOutU), cv + 1.8, YS);
         }
@@ -3936,6 +3367,7 @@
 
     yield;
     // ---- THE PERIMETER, THE GATE, THE LODGES -----------------------------------
+    F.stone = [];
     estatePerimeter(F, T);
     if (T.perimeter === "railing") estateGateLeaves(F, T.gateW, T.h);
     const gq = F.p(0, hv - 6);
@@ -3946,9 +3378,11 @@
       gatehouse(root, gq.x, gq.z, !F.swap, M.stone, { noArms: !!spec.checkpoint || gw < 23.5, booth: boothOff, gateHalf: gw / 2 });
       // where gatehouse() actually stood the booth, so a consumer never re-derives it
       layout.gatehouse = { x: F.swap ? gq.x : gq.x - boothOff, z: F.swap ? gq.z - boothOff : gq.z, roofY: 3.26 };
+      F.stone.push({ kind: "booth", x: layout.gatehouse.x, z: layout.gatehouse.z, y: 3.26, w: 3.58, d: 3.38 });
     }
     const lodgeAt = [[hu - 4, -hv + 4], [-hu + 4, -hv + 4], [hu - 4, hv - 5], [-hu + 4, hv - 5]];
     for (let i = 0; i < Math.min(T.lodges | 0, 4); i++) sentry(F, lodgeAt[i][0], lodgeAt[i][1], 0, Math.sign(lodgeAt[i][1]) * -1);
+    gateStone(root, F.stone, "estate-gate");
     layout.lodges = lodgeAt.slice(0, Math.min(T.lodges | 0, 4)).map(function (q) { return F.p(q[0], q[1]); });
 
     yield;
@@ -4317,7 +3751,7 @@
       L.order = {
         deck: o.deck, entY: o.entY, archUnder: o.archUnder, corniceTop: o.corniceTop, R: o.R,
         colZ: b.oz + o.out * o.colN, colsX: cols.map(function (t) { return b.ox + t; }),
-        midsDX: mids,                                         // offsets from the centre line
+        midsDX: o.hang || mids,                               // where cloth hangs: offsets from the centre line
         doorHead: o.doorHead,
       };
     } else L.order = null;
@@ -4811,28 +4245,12 @@
      not told, the tier decides. */
   const MANSION_ESTATE = {
     tier: 5, name: "execmansion", checkpoint: true,
-    // A real head-of-state house: 56 x 34 m on plan (the White House is
-    // 51 x 26), THREE storeys at 4.5 m (state rooms, the family floor, the
-    // private floor) under a colossal doric order: 13.5 m to the roof
-    // instead of the 6.4 m dollhouse two 3.2 m office storeys made. A HOUSE,
-    // not a capitol: no dome. It is roofed in slate behind a balustrade, with
-    // chimneys, a projecting pedimented portico on the carriage front and a
-    // bowed portico with a balcony on the garden front (houseDress).
-    house: {
-      v: -34, w: 56, d: 34, storeys: 3, fh: 4.5, hex: M.marble, name: "Executive Mansion", perron: 9,
-      civic: { kind: "mansion", crown: "none", order: "doric", stone: true, monumental: true, externalPerron: true, balustrade: true, seal: false },
-      dress: { clad: true, balustrade: true, roof: "hip", chimneys: 4, portico: { depth: 7, half: 12 }, south: { r: 5.6, n: 6 }, seal: "mansion" },
-    },
-    // the office wing, its door on the house side, a colonnade to the court:
-    // a low stone block with its own rusticated entrance front
-    wings: [{
-      // (in the house's marble under the house's slate hip and chimneys, the
-      // house's seal-less order: it was a grey federal office with a flat
-      // roof and a seal, a separate building that happened to be close)
-      u: -58, v: -30, w: 34, d: 22, storeys: 2, fh: 4.2, hex: M.marble, name: "West Wing", colonnade: true, houseStone: true,
-      civic: { kind: "mansion", crown: "none", order: "pilaster", stone: true, monumental: true, balustrade: true, seal: false },
-      dress: { clad: true, balustrade: true, roof: "hip", chimneys: 2 },
-    }],
+    // 56 x 34 m on plan (the White House is 51 x 26), three storeys at 4.5 m:
+    // the state rooms, the family floor, the private floor. Its outside is
+    // city/facades/executive.js.
+    house: { v: -34, w: 56, d: 34, storeys: 3, fh: 4.5, hex: M.marble, name: "Executive Mansion", perron: 9, dress: { style: "executive", design: "mansion" } },
+    // the office wing, its door on the house side, a colonnade to the court
+    wings: [{ u: -58, v: -30, w: 34, d: 22, storeys: 2, fh: 4.2, hex: M.marble, name: "West Wing", colonnade: true, dress: { style: "executive", design: "wing" } }],
     // the motorcade's garage: four drive-in bays on the east side of the
     // court, doors toward the house, an apron to the carriage ring
     // (the house's marble and slate hip: a carriage house, not a flat box)
@@ -4853,9 +4271,7 @@
   const GOVERNOR_ESTATE = {
     tier: 4, name: "governor",
     house: {
-      v: -26, w: 42, d: 28, storeys: 2, fh: 4.2, hex: M.stone, name: "Governor's Residence", perron: 7,
-      civic: { kind: "cityannex", crown: "clock", order: "pilaster", stone: true, monumental: true, externalPerron: true, balustrade: true, seal: false },
-      dress: { clad: true, balustrade: true, chimneys: 2, portico: { depth: 5.2, half: 10 }, ionic: true, seal: "cityannex" },
+      v: -26, w: 42, d: 28, storeys: 2, fh: 4.2, hex: M.brick, name: "Governor's Residence", perron: 7, dress: { style: "executive", design: "governor" },
     },
     // the garage: three drive-in bays, doors toward the house (it was a
     // one-storey shell with the downtown flagship's glass parking deck on it)
@@ -6086,10 +5502,27 @@
         const R = c.rect, root = c.root, cx = c.cx, cz = c.cz;
         civicGround(c);
         pad(root, R, M.gravel, "compound", "gravel");
-        perimeter(root, R, { style: "wall", h: 3.6, thick: 0.6, hex: M.concreteD, gate: 2, gateW: 16 });
-        gatehouse(root, R.minX + 6, cz, false, M.concreteD, { gateHalf: 8 });
-        const main = yield* civic(root, cx + 14, cz - 28, 34, 24, 2, M.brick, 1, null, "The House");
+        perimeter(root, R, { style: "wall", h: 3.6, thick: 0.6, hex: M.brick, gate: 2, gateW: 16 });
+        gatehouse(root, R.minX + 6, cz, false, M.brick, { gateHalf: 8 });
+        const F = estateFrame(c, 1); F.eg = _curEG;
+        // THE HOUSE: a brick Tudor pile behind a wall, bought with cash and kept like a bishop's; a court to turn the cars in before it
+        const main = yield* civic(root, cx + 14, cz - 28, 34, 24, 2, M.brick, 1, null, "The House",
+          { fh: 3.6, houseNumber: false, openRoof: false, dress: { style: "manor", walls: "brick" } });
         c.main = main;
+        slab(root, cx + 14, cz - 37, 72, 50, M.lawn, YG);
+        slab(root, cx - 12.5, cz - 8.2, 19, 7.6, M.lawn, YG); slab(root, cx + 40.5, cz - 2, 19, 20, M.lawn, YG);
+        slab(root, cx + 14, cz - 14, 5, 4, M.paving, YS);
+        slab(root, cx + 14, cz - 2, 34, 20, M.stoneD, YS);
+        fountain(root, cx + 14, cz - 2);
+        kerbRect(F, -3, -12, 31, 8, [{ edge: "s", c: 14, w: 5.2 }, { edge: "w", c: 0, w: 8.4 }], ["n"]);
+        // (the hedge that keeps the lorries out of the drawing room's view)
+        hedgeRuns(F, [{ u0: -3, v0: 8.6, u1: 9.4, v1: 8.6, h: 1.9, w: 1.0 }, { u0: 18.6, v0: 8.6, u1: 31, v1: 8.6, h: 1.9, w: 1.0 },
+          { u0: -20, v0: -12.4, u1: -3.8, v1: -12.4, h: 0.9, w: 0.7 }, { u0: 31.8, v0: -12.4, u1: 48, v1: -12.4, h: 0.9, w: 0.7 },
+          { u0: -20, v0: -12.8, u1: -20, v1: -58, h: 1.7, w: 0.9 }, { u0: 48, v0: -12.8, u1: 48, v1: -58, h: 1.7, w: 0.9 }], 0);
+        topiary(F, [[10, -14], [18, -14], [-1, -14], [29, -14]]);
+        urns(F, [[10.4, -11], [17.6, -11]]);
+        lampRow(root, [F.p(-1.4, -10.4), F.p(29.4, -10.4), F.p(-1.4, 6.4), F.p(29.4, 6.4)]);
+        trees(F, SITE_TREES.compound(), true, { site: "compound" });
         yield;
         // the yard: a shed big enough to hide a truck in, open hardstanding and
         // floodlights. Primitive container boxes do not substitute for detail.
@@ -6099,13 +5532,8 @@
         yield* block(root, cx - 30, cz + 28, 36, 22, 1, M.concreteD, 3, { facade: "office", showroom: true, fh: 5.0, dress: { style: "garage", accent: M.steelD } });
         slab(root, cx + 18, cz + 24, 48, 32, M.asphalt, YG);
         yield;
-        // internal asphalt drive: west gate -> house front -> service hardstanding
-        {
-          const jx = cx + 10;
-          slab(root, (R.minX + jx) / 2, cz, jx - R.minX, 8, M.asphalt, YG);
-          slab(root, cx + 14, cz - 4, 8, 24, M.asphalt, YG);
-          slab(root, cx + 22, cz - 12, 8, 8, M.asphalt, YG);
-        }
+        // the drive: west gate -> the court, which opens on the service hardstanding
+        slab(root, (R.minX + cx - 3) / 2, cz, cx - 3 - R.minX, 8, M.asphalt, YG);
         for (const p of [[R.minX + 14, R.minZ + 14], [R.maxX - 14, R.minZ + 14], [R.minX + 14, R.maxZ - 14], [R.maxX - 14, R.maxZ - 14]]) {
           floodMast(root, p[0], p[1], 9.0);
         }
@@ -6136,18 +5564,11 @@
         perimeter(root, R, { style: "wall", h: 3.0, thick: 0.55, hex: M.adobe, gate: 2, gateW: 16 });
         gatehouse(root, R.minX + 6, cz, false, M.adobe, { gateHalf: 8 });
         yield;
-        // the hacienda: a main house with two wings round a walled courtyard
-        const main = yield* civic(root, cx + 8, cz - 34, 44, 26, 2, M.adobe, 1, null, "La Casa Grande");
+        const F = estateFrame(c, 1); F.eg = _curEG;
+        // THE HACIENDA: an arcaded house of white stucco and clay tile, two adobe wings and a wall with a belfry gate, round a court
+        const main = yield* civic(root, cx + 8, cz - 31, 44, 20, 2, M.adobe, 1, null, "La Casa Grande",
+          { fh: 3.6, houseNumber: false, openRoof: false, dress: { style: "spanish", stucco: 0xe4d6bb, roof: M.tileRoof, dado: 0xa9573a, towerSide: 1 } });
         c.main = main;
-        const wallTop = main && main.b ? main.b.storeys * main.b.FH : 6.4;
-        const roofH = (main && main.b && main.b.parapetH ? main.b.parapetH : 0.7) + 0.35;
-        // a tiled roof, hipped, on its eaves (it was one flat slab of clay the size of the house)
-        box(root, cx + 8, wallTop + roofH - 0.1, cz - 34, 46.6, 0.2, 28.6, M.timber, { cast: false });
-        if (CBZ.civicShapes) {
-          const rf = new THREE.Mesh(CBZ.civicShapes.hipped(47.4, 29.4, 22, 0.5, wallTop + roofH, wallTop + roofH + 4.6), cm(M.tileRoof));
-          rf.position.set(cx + 8, 0, cz - 34); rf.castShadow = true; rf.matrixAutoUpdate = false; rf.updateMatrix(); root.add(rf);
-          box(root, cx + 8, wallTop + roofH + 4.62, cz - 34, 22.4, 0.24, 0.7, shadeX(M.tileRoof, 0.86), { cast: false });
-        }
         yield;
         // (adobe: thick rounded stucco, vigas, a portal on log posts; the
         // default brick walk-up made the courtyard two tenements)
@@ -6164,6 +5585,35 @@
           slab(root, cx + 8, cz + 16.5, 8, 5, M.asphalt, YG);
         }
         CBZ.cityPools.add(root,"courtyard",cx+8,YM,cz-2,14,14,2.4,true);
+        yield;
+        const cypress = [[-1.2, 17.6], [17.2, 17.6], [-6, 17.6], [22, 17.6], [-17, -23], [33.6, -23], [-17, -38], [33.6, -38]], pots = [[-2.6, -12], [18.6, -12], [-2.6, 8], [18.6, 8], [3.2, 12.4], [12.8, 12.4]];
+        kitWork(root, "finca-court", function (S, EK) {
+          const st = 0xe4d6bb, tile = M.tileRoof, wood = 0x4e3524, P = EK.prof;
+          const cap = function (a0, a1, w, y) { for (const e of [0, 1]) S.turn((a0 + a1) / 2, 0, e * Math.PI, function () { const h = (a1 - a0) / 2; S.poly([[-h, y, w], [h, y, w], [h, y + 0.34, 0], [-h, y + 0.34, 0]], "tile", tile); S.poly([[-h, y - 0.06, w - 0.12], [h, y - 0.06, w - 0.12], [h, y, w], [-h, y, w]], "plain", wood); }); S.cap([a0, y + 0.32, 0], [a1, y + 0.32, 0], 0.1, tile, "tile"); };
+          S.at(cx + 8, 0, cz + 14.4, 1, 0, 0, 1, function () {
+            for (const w of [[-28, -5], [5, 28]]) { S.box(w[0], w[1], -0.1, 2.5, -0.25, 0.25, "stucco", st, "b"); S.box(w[0], w[1], -0.1, 0.5, -0.29, 0.29, "stucco", 0xa9573a, "b"); cap(w[0], w[1], 0.48, 2.5); }
+            // the gate: a round arch eight metres wide, three bells over it
+            const hs = [{ t0: -4, t1: 4, y0: -1, y1: 5.1, arch: 1.9 }], bells = [-1.5, 0, 1.5].map(function (a, i) { return { t0: a - 0.48, t1: a + 0.48, y0: 6.5, y1: i === 1 ? 8.1 : 7.7, arch: 0.48 }; });
+            for (const e of [0, 1]) S.turn(0, 0, e * Math.PI, function () {
+              S.wall(-5.4, 5.4, -0.1, 6.0, hs, 0.45, "stucco", st, { rev: 0.45 }); S.wall(-2.4, 2.4, 6.0, 8.5, bells, 0.3, "stucco", st, { rev: 0.3 });
+              S.rake([[-4, 0]].concat(EK.arc(0, 3.2, 4, Math.PI, 0, 20, 1.9), [[4, 0]]), 0.45, P.archi(0.4, 0.08), "plain", 0xcdb894); for (const s of [-1, 1]) S.box(Math.min(s * 4, s * 5.45), Math.max(s * 4, s * 5.45), -0.1, 0.6, 0.45, 0.5, "stucco", 0xa9573a, "kb");
+            });
+            for (const s of [-1, 1]) { S.box(s < 0 ? -5.4 : 5.39, s < 0 ? -5.39 : 5.4, -0.1, 6.0, -0.45, 0.45, "stucco", st, "tbfk"); S.box(s < 0 ? -2.4 : 2.39, s < 0 ? -2.39 : 2.4, 6.0, 8.5, -0.3, 0.3, "stucco", st, "tbfk"); cap(s < 0 ? -5.6 : 2.4, s < 0 ? -2.4 : 5.6, 0.7, 6.0); }
+            cap(-2.7, 2.7, 0.55, 8.5); S.box(-0.035, 0.035, 8.8, 9.7, -0.035, 0.035, "plain", 0x1e1f22, "b"); S.box(-0.24, 0.24, 9.32, 9.39, -0.03, 0.03, "plain", 0x1e1f22);
+            for (const b of bells) { const a = (b.t0 + b.t1) / 2, y = b.y1 - 0.92; S.box(b.t0, b.t1, y + 0.55, y + 0.63, -0.05, 0.05, "wood", wood); S.lathe(a, 0, y, [[0.27, 0], [0.25, 0.05], [0.17, 0.2], [0.14, 0.42], [0.05, 0.52], [0.03, 0.56]], 10, "plain", 0x8a6a34); }
+          });
+          S.at(cx, 0, cz, 1, 0, 0, 1, function () {
+            cypress.forEach(function (p, i) { S.cypress(p[0], p[1], 0.04, 6.2 + (i % 3) * 0.7, 0x3c5230, i + 3); });
+            pots.forEach(function (p, i) { S.lathe(p[0], p[1], YS, [[0.3, 0], [0.42, 0.25], [0.46, 0.5], [0.4, 0.62], [0.47, 0.66], [0.47, 0.74], [0.4, 0.74], [0.38, 0.66], [0, 0.66]], 12, "plain", 0xb0623f); S.rosette(p[0], p[1], YS + 0.64, 0.8, 15, 0.9, 0x71865c, i + 1); });
+            // the terrace beside the pool: benches of tiled masonry
+            for (const s of [-1, 1]) { const x = 8 + s * 14.6; S.box(x - 0.28, x + 0.28, YS, 0.5, -7, 3, "stucco", st, "b"); S.box(x - 0.31, x + 0.31, 0.5, 0.56, -7.05, 3.05, "flags", 0xb5795a, "b"); for (let i = 0; i < 5; i++) S.bloom(x + s * 0.9, 0.55, -6 + i * 2, 0.55, 0.5, 0x4c6b3a, 0xb0386a, i * 7 + 2); }
+          });
+        });
+        for (const w of [[-8.5, 23], [24.5, 23]]) col(cx + w[0], cz + 14.4, w[1], 0.5, 0, 2.8);
+        for (const e of [-1, 1]) { col(cx + 8 + e * 4.7, cz + 14.4, 1.4, 0.9, 0, 8.5); col(cx + 8 + e * 14.6, cz - 2, 0.6, 10, 0, 0.55); }
+        for (const p of cypress) col(cx + p[0], cz + p[1], 0.5, 0.5, 0, 4);
+        for (const p of pots) col(cx + p[0], cz + p[1], 0.9, 0.9, 0, 0.8);
+        trees(F, SITE_TREES.finca(), true, { site: "finca" });
         yield;
         // the airstrip, along the southern boundary
         slab(root, cx, cz + 74, 190, 22, M.asphalt, YG);           // z +63..+85
@@ -6210,11 +5660,13 @@
         // can walk down, stepping away from the house toward the view, shifted
         // slightly east so the west-side access drive passes completely clear.
         // Heights 1.8 / 1.2 / 0.6 — never zero, never negative.
+        const F = estateFrame(c, 1), TER = [];
         for (let i = 0; i < 3; i++) {
           const w = 100 - i * 16, d = 34, hgt = 1.8 - i * 0.6;
           const z0 = cz + 4 + i * 22;                              // z +4 / +26 / +48
-          box(root, cx + 5, hgt / 2, z0, w, hgt, d, M.stone, { cast: false });
+          TER.push({ a0: 5 - w / 2, a1: 5 + w / 2, c0: 4 + i * 22 - d / 2, c1: 4 + i * 22 + d / 2, y: hgt });
           plat(cx + 5, z0, w, d, hgt);
+          col(cx + 5, z0, w, d, 0, hgt - 0.05);
         }
         yield;
         // Central 8 m-wide stone stair steps (0.15 m rises) connecting ground -> 0.6 -> 1.2 -> 1.8
@@ -6230,6 +5682,8 @@
             plat(cx, sz, 8, Math.abs(flt.dz), top);
           }
         }
+        // and one from the motor court up to the pool
+        for (let i = 0; i < 12; i++) { const top = (i + 1) * 0.15, sz = cz - 13 - (11.5 - i) * 0.4; box(root, cx + 27, top / 2, sz, 6, top, 0.4, M.stone, { cast: false }); plat(cx + 27, sz, 6, 0.4, top); }
         yield;
         // West-side concrete access drive (7 m wide at x = cx - 58):
         // south gate apron -> round terrace west ends -> desertmod garage & house motor court
@@ -6238,7 +5692,9 @@
         slab(root, cx - 58, cz + 23.25, 7, 87.5, M.concrete, YG);
         slab(root, cx - 18.25, cz - 17, 72.5, 7, M.concrete, YG);
         slab(root, cx - 29, cz - 28.25, 14, 15.5, M.concrete, YG);
-        const main = yield* civic(root, cx, cz - 32, 46, 22, 2, M.glassSteel, 1, null, "The Cliff House");
+        // THE HOUSE: fieldstone piers, bands of glass between them and balconies thrown out over the terraces, under one low copper roof
+        const main = yield* civic(root, cx, cz - 32, 46, 22, 2, M.glassSteel, 1, null, "The Cliff House",
+          { fh: 3.6, houseNumber: false, openRoof: false, dress: { style: "terracevilla", design: "prairie" } });
         c.main = main;
         yield;
         // the garage in the house's own modern grammar (a deep fascia, glass,
@@ -6248,7 +5704,32 @@
         // the infinity pool, cut into the TOP terrace (whose deck is at 1.8)
         // and finished with a marble lip at the terrace edge
         CBZ.cityPools.add(root,"infinity",cx,1.84,cz+2,34,12,2.6);
-        box(root, cx, 1.9, cz + 9.2, 34, 0.2, 0.5, M.marble, { cast: false });
+        const beds = [[-46, 1.8, -12.4, -20, -11.6], [31, 1.8, -12.4, 54, -11.6], [-36, 1.2, 40.4, -8, 41.2], [18, 1.2, 40.4, 46, 41.2], [-28, 0.6, 62.4, -8, 63.2], [18, 0.6, 62.4, 38, 63.2]];
+        kitWork(root, "cliff-terraces", function (S, EK) {
+          const rock = 0xa8977c, cop = 0xcfc6b2, wood = 0x7a5534, P = EK.prof;
+          S.at(cx, 0, cz, 1, 0, 0, 1, function () {
+            TER.forEach(function (t, i) {
+              const n = TER[i - 1], c0 = n ? n.c1 : t.c0;                                          // (what the terrace above does not stand on)
+              S.box(t.a0, t.a1, -0.1, t.y - 0.1, t.c0, t.c1, "rubble", rock, "tb"); S.box(t.a0 - 0.08, t.a1 + 0.08, t.y - 0.1, t.y - 0.012, t.c0 - 0.08, t.c1 + 0.08, "plain", cop, "b");
+              S.poly([[t.a0, t.y, t.c1], [t.a1, t.y, t.c1], [t.a1, t.y, c0], [t.a0, t.y, c0]], "flags", 0xc4bba8);
+            });
+            for (const b of beds) { S.box(b[0], b[3], b[1], b[1] + 0.42, b[2], b[4], "rubble", rock, "b"); S.box(b[0] - 0.04, b[3] + 0.04, b[1] + 0.42, b[1] + 0.48, b[2] - 0.04, b[4] + 0.04, "plain", cop, "b"); S.hedge(b[0] + 0.12, b[3] - 0.12, b[2] + 0.12, b[4] - 0.12, b[1] + 0.46, 0.42, 0x5a7044); }
+            // the pool's lip, the loungers along it, a pergola over a long table
+            S.box(-17.3, 17.3, 1.78, 2.0, 8.9, 9.5, "plain", 0xe6e3d8, "b");
+            for (let i = 0; i < 6; i++) { const x = -14 + i * 4.6; S.box(x - 0.34, x + 0.34, 2.08, 2.16, -7.6, -6.2, "plain", 0xf0ece2); S.beam([x, 2.1, -7.6], [x, 2.62, -8.3], 0.68, 0.08, "plain", 0xf0ece2); for (const u of [-0.28, 0.28]) for (const v of [-7.5, -6.3]) S.box(x + u - 0.03, x + u + 0.03, 1.8, 2.08, v - 0.03, v + 0.03, "wood", wood, "tb"); }
+            for (const x of [26, 31, 36, 41]) for (const z of [-3, 3]) S.box(x - 0.14, x + 0.14, 1.8, 4.4, z - 0.14, z + 0.14, "wood", wood, "tb", { rot: true });
+            for (const z of [-3, 3]) S.box(25.2, 41.8, 4.4, 4.66, z - 0.1, z + 0.1, "wood", wood); for (let i = 0; i < 25; i++) { const x = 25.5 + i * 0.665; S.box(x - 0.04, x + 0.04, 4.66, 4.84, -3.7, 3.7, "wood", wood, "b"); }
+            S.box(29, 38, 2.5, 2.57, -0.55, 0.55, "wood", 0x9a7048); for (const x of [30, 33.5, 37]) S.box(x - 0.08, x + 0.08, 1.8, 2.5, -0.4, 0.4, "wood", wood, "tb"); for (const z of [-1.1, 1.1]) { S.box(29.3, 37.7, 2.2, 2.27, z - 0.19, z + 0.19, "wood", 0x9a7048); for (const x of [30, 37]) S.box(x - 0.05, x + 0.05, 1.8, 2.2, z - 0.15, z + 0.15, "wood", wood, "tb"); }
+          });
+        });
+        for (const b of beds) col(cx + (b[0] + b[3]) / 2, cz + (b[2] + b[4]) / 2, b[3] - b[0], 0.8, b[1], b[1] + 0.86);
+        for (const x of [26, 31, 36, 41]) for (const z of [-3, 3]) col(cx + x, cz + z, 0.28, 0.28, 1.8, 4.4);
+        col(cx + 33.5, cz, 9, 1.1, 1.8, 2.57);
+        for (let i = 0; i < 6; i++) col(cx - 14 + i * 4.6, cz - 7.1, 0.7, 2.2, 1.8, 2.3);
+        slab(root, cx - 22, cz + 31, 28, 14, M.lawn, 1.2 + 0.02); slab(root, cx + 27, cz + 31, 38, 14, M.lawn, 1.2 + 0.02);
+        slab(root, cx - 18, cz + 53, 20, 14, M.lawn, 0.6 + 0.02); slab(root, cx + 23, cz + 53, 28, 14, M.lawn, 0.6 + 0.02);
+        for (const g of [[-70.5, -38, 17, 70], [53, -45, 52, 56], [-23, -61.5, 100, 27]]) slab(root, cx + g[0], cz + g[1], g[2], g[3], M.lawn, YG);
+        trees(F, SITE_TREES.cliffhouse(), true, { site: "cliffhouse" });
         helipad(root, cx + 58, cz + 44, 11);
         yield;
         // a low glass/steel screen rather than a wall: the security here is
@@ -6256,7 +5737,7 @@
         perimeter(root, R, { style: "fence", h: 2.4, hex: 0x7f8c94, gate: 1, gateW: 16, glass: true });
         gatehouse(root, cx, R.maxZ - 6, true, M.stoneD, { gateHalf: 8 });
         const lamps = [];
-        for (let i = 0; i < 4; i++) { lamps.push({ x: cx - 14, z: cz + 30 + i * 10 }); lamps.push({ x: cx + 14, z: cz + 30 + i * 10 }); }
+        for (const q of [[30, 1.2], [38, 1.2], [50, 0.6], [60, 0.6]]) for (const u of [-14, 14]) lamps.push({ x: cx + u, y: q[1], z: cz + q[0] });
         lampRow(root, lamps);
         return { gate: { x: cx, z: R.maxZ }, seat: main };
       },

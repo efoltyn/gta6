@@ -3215,7 +3215,7 @@
       const lx = 360 + DX, lz = -1250 + DZ, w = 22, d = 16, storeys = 2;
       let b = null;
       if (CBZ.cityMakeBuilding) {
-        b = CBZ.cityMakeBuilding(root, lx, lz, w, d, storeys, COL.timber, 0, { stairs: true });
+        b = CBZ.cityMakeBuilding(root, lx, lz, w, d, storeys, COL.timber, 0, { stairs: true, house: true, houseNumber: false, dress: { style: "chalet", design: "lodge" } });
         // Upstairs are the guest rooms; the ground floor is the lodge itself
         // (below). It used to be stamped with the same flats as upstairs:
         // bedrooms and kitchenettes off a corridor, no lobby, no hearth.

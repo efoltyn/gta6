@@ -83,8 +83,8 @@
     const st = pl(sw), mo = pl(b.stairPlan && b.stairPlan.mouth);
     let lf = null;
     for (const r of (b.shaftRects || [])) if (r !== sw) { lf = pl(r); break; }
-    // a slot picked before the plan (city/venues.js) and not built yet is in nobody's list but the lift's own
-    if (!lf && b.liftFirst && CBZ.cityLiftRect) lf = pl(CBZ.cityLiftRect(b));
+    // a lift whose place is chosen but which is not built yet (it often goes up after the rooms) is in nobody's list but its own
+    if (!lf && CBZ.cityLiftRect) lf = pl(CBZ.cityLiftRect(b));
     const s = hand || (st && (st.u0 + st.u1) < 0 ? -1 : 1);
     const flip = function (q) { return q ? { a0: min(s * q.u0, s * q.u1), a1: max(s * q.u0, s * q.u1), v0: q.v0, v1: q.v1 } : null; };
     return {
