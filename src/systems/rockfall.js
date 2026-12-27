@@ -48,7 +48,7 @@
     const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: !!(geo.attributes && geo.attributes.color), flatShading: true });
     mesh = new THREE.InstancedMesh(geo, mat, N);
     const z = new THREE.Matrix4().makeScale(0, 0, 0), c = new THREE.Color();
-    for (let i = 0; i < N; i++) { mesh.setMatrixAt(i, z); const k = 0.52 + 0.3 * ((i * 37) % 11) / 11; mesh.setColorAt(i, c.setRGB(k, k * 0.95, k * 0.88)); }
+    for (let i = 0; i < N; i++) { mesh.setMatrixAt(i, z); const k = 0.40 + 0.24 * ((i * 37) % 11) / 11; mesh.setColorAt(i, c.setRGB(k, k * 0.95, k * 0.88)); }
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.frustumCulled = false; mesh.castShadow = true; mesh.receiveShadow = true; mesh.visible = false;
     mesh.name = "rockfall"; mesh.userData.dynamic = true; CBZ.scene.add(mesh);
     S = [];
@@ -205,7 +205,7 @@
       }
       const sp = Math.hypot(b.vx, b.vy, b.vz);
       // rolling: it gives two sevenths of the slope to its spin, soft ground holds it back, and at speed the bumps throw it
-      const hold = (big ? 1.25 : 2.6) + (b.ny > 0.985 ? 1.6 : 0) + sp * 0.03; if (sp > 0) { const k = Math.max(0, 1 - hold * dt / Math.max(0.35, sp)); b.vx *= k; b.vy *= k; b.vz *= k; }
+      const hold = (big ? 1.25 : 2.6) + (b.ny > 0.985 ? 4.4 : b.ny > 0.96 ? 1.8 : 0) + sp * 0.05; if (sp > 0) { const k = Math.max(0, 1 - hold * dt / Math.max(0.35, sp)); b.vx *= k; b.vy *= k; b.vz *= k; }
       if (sp > 5.5 && R() < dt * 3.4) { const k = 0.7 + R() * sp * 0.17; b.vx += b.nx * k + (R() - 0.5) * 1.2; b.vy += b.ny * k; b.vz += b.nz * k + (R() - 0.5) * 1.2; }
       if (big && sp > 3 && (b.dust -= dt) <= 0 && CBZ.gpuParticles) { b.dust = PHONE ? 0.22 : 0.09; CBZ.gpuParticles.emit("dust", { x: b.x, y: y + 0.3, z: b.z, n: 1, r: b.r * 0.8, vx: b.vx * 0.2, vz: b.vz * 0.2, vy: 0.7, size: 0.8 * b.r, grow: 2.6, life: 2.3, color: 0x82786a, op: 0.35, ground: y }); }
       if (sp < 0.45 && b.ny > 0.9) { b.still += dt; if (b.still > 0.5) { rest(b); } } else b.still = 0;
