@@ -6695,6 +6695,7 @@
     // the look this body was built from (entities/people.js builds the same
     // person as a real skinned body from it: skin, hair, beard, heritage, age)
     rig.look = c;
+    if (!later) facePose(rig, REST_POSE);      // (his lids at rest from the first picture on, not only once systems/facial.js has seen him)
     rig.handFit = handFit;
     rig.setHandPose = function (side, pose) { setBodyHandPose(rig, side, pose); };
     // one distance LOD for the whole body: the hands (fphands body LODs) and
