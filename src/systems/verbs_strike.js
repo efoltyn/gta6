@@ -476,7 +476,7 @@
         ch.punchKind = kind; ch.punchArm = S.arm; ch.punchDur = S.dur; ch.punchT = S.dur;
         ch.punchLandP = -1; ch.punchAim = null; ch.punchLevel = S.level;
       }
-      if (typeof ch.setHandPose === "function" && !kick) ch.setHandPose(kind === "shove" ? "both" : S.arm, kind === "shove" ? "open" : S.weapon ? "grip" : "fist");
+      if (typeof ch.setHandPose === "function" && !kick) ch.setHandPose(kind === "shove" ? "both" : S.arm, kind === "shove" ? "open" : S.weapon ? CBZ.carry && CBZ.carry.wielding(ch) || "grip" : "fist");
       if (!kick) { ch.knifeOut = isShiv(S.weapon) ? 1 : 0; ch.armedR = S.weapon ? 1 : 0; }
     }
     // ---- square up, and step in if he is out of reach ----
@@ -1433,6 +1433,7 @@
     const yaw = B.yaw(), c = Math.cos(yaw), s = Math.sin(yaw);
     const dx = dir ? dir.x : -Math.sin(yaw), dz = dir ? dir.z : -Math.cos(yaw);
     hr.lx = dx * c - dz * s; hr.lz = dx * s + dz * c;
+    if (ch._carry && power > 0.35 && !o.still && CBZ.carry) CBZ.carry.spill(ch, { x: dx * power * 1.6, z: dz * power * 1.6 });
     const was = hr.on ? hr.kind : null, wasT = hr.t;
     hr.t = 0; hr.on = true; hr.amt = (0.5 + 0.7 * power) * (o.still ? 0.4 : 1);
     const k = kindOf(o.kind);
@@ -1777,6 +1778,7 @@
     const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
     R.load = Math.max(0, R.load - (clock - R.loadT) * SHOT_DECAY) + body;
     R.loadT = clock;
+    if (ch._carry && CBZ.carry) CBZ.carry.spill(ch, { x: dx * Math.min(2, E), z: dz * Math.min(2, E) });
     const noKo = !koMode();
     const f = ch.fall;
     const kk = E > 1.6 ? 1.6 : E;

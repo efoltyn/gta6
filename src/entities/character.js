@@ -6153,7 +6153,7 @@
     this.slidePose = this.sockets = this.stanceZ = this.standSide = this.standWay = this.stature = this.stoop = this.surrender = this.sway =
     this.torsoBackZ = this.torsoFrontZ = this.torsoShape = this.traversePose = this.typing = this.winded = this._armTuck = this._bpId = this._ffOf =
     this._ffQ = this._ragDim = this._lookWear = this._lookWR = this.working = this._ease = this._tellK = this.driveSteer = this._say = this._slingAt =
-    this._temper = this._adsNeck = this._armorArmBase = this._bandana = this._cig = this._cigA = this._clothesIso = this._drag = this._gDip =
+    this._temper = this._adsNeck = this._armorArmBase = this._bandana = this._cig = this._clothesIso = this._drag = this._gDip =
     this._gunPoseK = this._gunRestY = this._hat = this._hg = this._hgK = this._hgS = this._hoodMesh = this._huHands = this._huNeck = this._huT =
     this._ikPose = this._inkFam = this._inkFrom = this._inkSeed = this._inkSeed2 = this._jew = this._jewKey = this._jewLocked = this._kneelSol =
     this._lieAim = this._lnK = this._lnN = this._lnPose = this._lnV = this._mHand = this._mHold = this._mKLandE = this._mLandD = this._mountGo =
@@ -6162,7 +6162,7 @@
     this._sDL = this._sLegsGone = this._sNeckY = this._sTorsoHurt = this._saluting = this._stick = this._stickHead = this._stickHint = this._stickJ =
     this._swimHat = this._swims = this._treated = this._vp = this._walk = this.airPose = this.beardStyle = this.blockAt = this.blockHitT =
     this.blockK = this.clean = this.dodgeDir = this.dodgeDur = this.dodgeKind = this.fightPh = this.freezeT = this.gHit = this.gaitDir =
-    this._carry = this._carryHome = this._carryM = this._carryLook = this.loadLean = this.loadTip = this.heritage = this.ink = this.koT = this.leanAt = this.leanTilt = this.legGone = this.legHurt = this.mount = this.reachAmt =
+    this._wornLoad = this._carry = this._carryHome = this._carryM = this._carryLook = this.loadLean = this.loadTip = this.heritage = this.ink = this.koT = this.leanAt = this.leanTilt = this.legGone = this.legHurt = this.mount = this.reachAmt =
     this.reachArm = this.reachDur = this.reachHigh = this.reachKind = this.reachSide = this.reachT = this.reachTarget = this.selfDrawn =
     this.soldier = this.staggerT = this.taserT = this.windup = this.yardCar = this._blow = this._inkBy =
     this._ws = this._wsR = this._wsWho = this._hsY = this._hsT = this._jyD = this._turnTo = this._slip = this.loadKg = this.loadSide = this.loadFore = this._jos = undefined;
@@ -9037,7 +9037,7 @@
     if (CBZ.gait) CBZ.gait.post(ch, dt);
     // a held pose that closed a hand ON something (poses.js gripPole: the
     // flag) lets go the frame the pose stops driving IK
-    if ((ch._cig || ch._cigA) && (ch.pose !== "smoke" || ch.handsUp || ch.cuffed || ch._ab !== "locomotion") && CBZ.cigOut) CBZ.cigOut(ch);
+    if (ch._cig && (ch.pose !== "smoke" || ch.handsUp || ch.cuffed || ch._ab !== "locomotion") && CBZ.cigOut) CBZ.cigOut(ch);
     if (ch._ikPose && !ch._ikUsed) { charArmTo.contactRelease(ch, "both"); ch._ikPose = null; }
     else if (ch._ikPose && ch._ikPose !== ch.pose) {
       const pf = ch.pose && CBZ.charPoses && CBZ.charPoses[ch.pose];
@@ -9159,7 +9159,7 @@
   }
   function swingArm(ch, sd, J, GA, cb, ease) {
     const A = _aw, dt = _abDt, arm = sd > 0 ? ch.parts.la : ch.parts.ra, low = sd > 0 ? J.la : J.ra, mv = A.mv, wRun = A.wRun;
-    const held = A.load > 0 ? A.load * (ch.loadSide ? ch.loadSide === sd ? 1 : -0.7 : 0) : 0, still = held > 0 ? 1 - 0.9 * Math.min(1, held * 2.5) : 1;
+    const held = A.load > 0 ? A.load * (ch.loadSide ? ch.loadSide === sd ? 1 : -0.7 : 0) : 0, still = held > 0 ? 1 - 0.9 * Math.min(1, held * 2.5) : ch._wornLoad && ch._wornLoad.side === sd ? 0.4 : 1;
     const own = (sd > 0 ? GA.armL == null ? 1 : GA.armL : GA.armR == null ? 1 : GA.armR) * still;
     const sweep = A.sweep * sd, amp = (sweep < 0 ? 0.58 + 0.20 * A.sprint : 0.50 + 0.18 * A.sprint) * wRun * GA.armAmp * A.dir;
     const raw = sweep * amp * still + (sd * A.swA * A.amp + 0.13 * A.pace * A.walk) * own;

@@ -163,9 +163,11 @@
   function oc(g, mat, r, x, y, z) { return put(g, gOct(r), mat, x, y, z); }
   // A TUBE along a smooth path (a charger cable, a rope's tail, a wire). The
   // points are [x,y,z] triples; the key names the path so it is built once.
+  // (the same name on another size of the thing is another shape: the points are in the key)
+  const byPts = function (pts) { let s = ""; for (const p of pts) for (const v of p) s += "," + Math.round(v * 1e4); return s; };
   function gTube(key, pts, r, seg) {
     seg = sg(seg || 32, 8); const rs = sg(6, 4);
-    return G("u" + key + "," + r + "," + seg + "," + rs, function () {
+    return G("u" + key + "," + r + "," + seg + "," + rs + byPts(pts), function () {
       const v = pts.map(function (p) { return new THREE.Vector3(p[0], p[1], p[2]); });
       return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(v), seg, r, rs, false);
     });
@@ -184,7 +186,7 @@
   }
   function wb(g, mat, key, pts, w, t, across, out, seg) {
     seg = sg(seg || 18, 8);
-    return put(g, G("w" + key + "," + w + "," + seg, function () {
+    return put(g, G("w" + key + "," + w + "," + seg + byPts(pts), function () {
       const c = new THREE.CatmullRomCurve3(pts.map(function (p) { return new THREE.Vector3(p[0], p[1], p[2]); }));
       const pos = [], idx = [], P = new THREE.Vector3(), T = new THREE.Vector3(), B = new THREE.Vector3(), N = new THREE.Vector3(), O = out ? new THREE.Vector3(out[0], out[1], out[2]) : null;
       for (let i = 0; i <= seg; i++) {
@@ -203,7 +205,7 @@
   // A FLAT OUTLINE lying on XZ, base at y=0, extruded h up: [x, z] pairs. The
   // one shape a toothed blade or a SIM card's clipped corner needs.
   function gFlat(key, pts, h) {
-    return G("f" + key + "," + h, function () {
+    return G("f" + key + "," + h + byPts(pts), function () {
       const s = new THREE.Shape();
       s.moveTo(pts[0][0], -pts[0][1]);
       for (let i = 1; i < pts.length; i++) s.lineTo(pts[i][0], -pts[i][1]);
@@ -218,7 +220,7 @@
   // segment count is the caller's to keep honest (12-16 reads as round).
   function gLathe(key, pts, seg) {
     seg = sg(seg || 14, 6);
-    return G("l" + key + "," + (seg || 14), function () {
+    return G("l" + key + "," + (seg || 14) + byPts(pts), function () {
       return new THREE.LatheGeometry(pts.map(function (p) { return new THREE.Vector2(Math.max(0.0001, p[0]), p[1]); }), seg || 14);
     });
   }
@@ -1266,65 +1268,8 @@
       const b = new THREE.Box3().setFromObject(model);
       if (isFinite(b.min.y)) model.position.y = -b.min.y;
     },
-    // MOVED here out of city/inventory.js. The four silhouettes a melee name
-    // can mean; the name picks one, and nothing else in the game has to know.
-    melee: function (g, C, name) {
-      const n = String(name || "").toLowerCase();
-      const steel = M(STEEL), edge = M(lt(STEEL, 0.42)), grip = M(LEATH), wood = M(0x7a4d2a);
-      // A knife and a pick TAPER TO A POINT, so they are cones with the apex at
-      // +Z. An AXE DOES THE OPPOSITE — the bit flares OUT toward the edge — so a
-      // cone would draw a spike on a stick. It is three boxes instead, and that
-      // difference is the whole reason this branch is not one shape with three
-      // tints.
-      if (/hatchet|\baxe\b/.test(n)) {
-        cy(g, wood, 0.014, 0.017, 0.400, 0, 0.020, -0.040, LZ);
-        bx(g, steel, 0.028, 0.072, 0.060, 0, 0.030, 0.168);     // eye + poll
-        bx(g, steel, 0.017, 0.116, 0.072, 0, 0.030, 0.228);     // the flaring bit
-        bx(g, edge, 0.006, 0.128, 0.018, 0, 0.030, 0.268);      // the edge itself
-        bx(g, grip, 0.017, 0.020, 0.090, 0, 0.020, -0.200);
-      } else if (/pickaxe|\bpick\b/.test(n)) {
-        cy(g, wood, 0.015, 0.018, 0.430, 0, 0.026, -0.030, LZ);
-        cn(g, steel, 0.022, 0.170, 0.086, 0.040, 0.150, 0, 0, LX);
-        cn(g, steel, 0.022, 0.170, -0.086, 0.040, 0.150, 0, 0, -LX);
-        bx(g, steel, 0.030, 0.036, 0.034, 0, 0.040, 0.150);
-        bx(g, grip, 0.018, 0.021, 0.100, 0, 0.026, -0.190);
-      } else if (/katana|sword/.test(n)) {
-        const isKat = /katana/.test(n);
-        bx(g, steel, isKat ? 0.024 : 0.036, 0.008, isKat ? 0.72 : 0.68, 0, 0.014, 0.24);
-        bx(g, edge, 0.006, 0.009, isKat ? 0.70 : 0.66, isKat ? 0.012 : 0, 0.014, 0.24);
-        cn(g, edge, isKat ? 0.014 : 0.020, 0.08, 0, 0.014, isKat ? 0.63 : 0.61, LZ, 0, 0).scale.set(0.7, 1, 0.22);
-        if (isKat) cy(g, M(BRASS), 0.034, 0.034, 0.010, 0, 0.014, -0.125, LZ);
-        else bx(g, M(BRASS), 0.14, 0.016, 0.018, 0, 0.014, -0.105);
-        bx(g, grip, 0.026, 0.024, isKat ? 0.22 : 0.17, 0, 0.014, isKat ? -0.24 : -0.20);
-        cy(g, M(BRASS), 0.018, 0.018, 0.022, 0, 0.014, isKat ? -0.355 : -0.295, LZ);
-      } else if (/machete/.test(n)) {
-        bx(g, steel, 0.044, 0.007, 0.42, 0, 0.012, 0.14);
-        bx(g, edge, 0.008, 0.008, 0.40, 0.022, 0.012, 0.14);
-        bx(g, grip, 0.028, 0.024, 0.14, 0, 0.012, -0.14);
-      } else if (/shovel|spade/.test(n)) {
-        cy(g, grip, 0.012, 0.014, 0.62, 0, 0.016, -0.10, LZ);
-        bx(g, grip, 0.085, 0.020, 0.022, 0, 0.016, -0.42);
-        bx(g, steel, 0.135, 0.010, 0.17, 0, 0.018, 0.29, -0.08, 0, 0);
-        bx(g, edge, 0.085, 0.008, 0.07, 0, 0.012, 0.40, -0.12, 0, 0);
-      } else if (/crowbar/.test(n)) {
-        cy(g, M(RED), 0.012, 0.012, 0.56, 0, 0.018, 0, LZ);
-        bx(g, steel, 0.028, 0.012, 0.08, 0.026, 0.018, 0.29, 0, 0.45, 0);
-        bx(g, steel, 0.026, 0.012, 0.07, -0.016, 0.018, -0.29, 0, -0.35, 0);
-      } else if (/baton/.test(n)) {
-        cy(g, M(DARK), 0.017, 0.017, 0.48, 0, 0.018, 0.02, LZ);
-        cy(g, grip, 0.019, 0.019, 0.13, 0, 0.018, -0.22, LZ);
-        bx(g, M(DARK), 0.11, 0.022, 0.022, 0.055, 0.018, -0.12);
-      } else if (/knife|shiv|blade|cleaver|razor|hacksaw/.test(n)) {
-        bx(g, steel, 0.030, 0.007, 0.185, 0, 0.010, 0.075, 0, 0, 0.03);
-        cn(g, edge, 0.021, 0.055, 0, 0.010, 0.192, LZ, 0, 0).scale.set(0.72, 1, 0.17);
-        bx(g, grip, 0.026, 0.024, 0.098, 0, 0.010, -0.055);
-        bx(g, M(DARK), 0.040, 0.012, 0.012, 0, 0.010, -0.002);   // guard
-      } else {
-        cy(g, /bat/.test(n) ? wood : steel, 0.034, 0.017, 0.640, 0, 0.034, 0.050, LZ);
-        cy(g, grip, 0.021, 0.021, 0.150, 0, 0.034, -0.320, LZ);
-        cy(g, M(DARK), 0.023, 0.023, 0.014, 0, 0.034, -0.398, LZ);
-      }
-    },
+    // what is swung lies here as it is held: weapons/appearances/handtools.js
+    melee: function (g, C, name) { const T = CBZ.handTools; if (T) g.add(T.lying(T.of(name))); },
     // AN AMMO CAN: the olive steel .50-cal can, the hinged lid with its
     // latch, the folding handle, the yellow stencil. 28 x 18 x 10 cm.
     ammo: function (g) {
@@ -1416,12 +1361,7 @@
       to(g, s, 0.027, 0.011, 0, 0.008, -0.108, LZ, 0, 0);     // ring end
       bx(g, C.mDS, 0.024, 0.015, 0.060, 0, 0.008, -0.020);    // grip wrap
     },
-    crowbar: function (g, C) {
-      cy(g, C.mA, 0.011, 0.011, 0.480, 0, 0.014, -0.040, LZ);
-      cy(g, C.mA, 0.011, 0.011, 0.110, 0, 0.045, 0.230, LZ - 0.85);
-      bx(g, C.mL, 0.030, 0.009, 0.040, 0, 0.078, 0.272, -0.85, 0, 0);   // chisel claw
-      bx(g, C.mL, 0.026, 0.009, 0.048, 0, 0.014, -0.294, 0.16, 0, 0);   // flattened heel
-    },
+    crowbar: function (g) { if (CBZ.handTools) g.add(CBZ.handTools.lying("crowbar")); },
     pick: function (g, C) {                                   // a lockpick fold
       bx(g, M(LEATH), 0.076, 0.011, 0.112, 0, 0.006, 0);
       bx(g, M(dk(LEATH, 0.72)), 0.078, 0.004, 0.030, 0, 0.013, -0.040);
@@ -1458,10 +1398,10 @@
     },
     // A KEYCARD: a CR80 card (85.6 x 54 mm, rounded corners) face-up, the
     // issuer's colour stripe across the top, a head-and-shoulders PHOTO, two
-    // printed lines, the gold contact chip — clipped to a badge reel and a
-    // lanyard lying in a loose loop. Every one of those is a thing a real
-    // access card has; together they are what make it read as "somebody's
-    // pass" and not "a white tile".
+    // printed lines, the gold contact chip — clipped to a badge reel with a
+    // short wrist cord. Every one of those is a thing a real access card has;
+    // together they are what make it read as "somebody's pass" and not "a
+    // white tile".
     keycard: function (g, C) {
       const white = M(0xf1f1ec), stripe = C.mD, stripeD = C.mF;
       const skin = M(0xc49a74), hair = M(0x2e241e), shirt = M(0x3d4a5c), photoBg = M(0xb9c4cf);
@@ -1480,11 +1420,11 @@
       bx(g, chipD, 0.0110, 0.0002, 0.0008, 0.0125, T + 0.0005, -0.0110);
       bx(g, chipD, 0.0008, 0.0002, 0.0090, 0.0125, T + 0.0005, -0.0110);
       bx(g, M(0x6b7078), 0.010, 0.0004, 0.0025, 0, T + 0.0002, 0.0395);   // the slot punched for the clip
-      // badge-reel strap + clip, then the lanyard in a loose loop on the ground
+      // badge-reel strap + clip, and the cord that goes round a wrist
       bx(g, M(0x8e969e), 0.007, 0.0012, 0.018, 0, 0.0006, 0.0500);
       bx(g, M(STEEL), 0.012, 0.0030, 0.014, 0, 0.0015, 0.0620);
-      const loop = to(g, stripeD, 0.034, 0.0022, 0, 0.0022, 0.100, LZ, 0, 0);
-      loop.scale.set(1, 1.35, 1);                                          // an oval, the way a dropped lanyard lies
+      const loop = to(g, stripeD, 0.0095, 0.0014, 0, 0.0014, 0.0850, LZ, 0, 0);
+      loop.scale.set(1, 2.0, 1);
     },
     // MOVED here out of city/inventory.js's buildChestMesh — SAME dimensions
     // and SAME palette, so a placed chest is byte-identical to the one that
@@ -2473,19 +2413,7 @@
       bx(g, steel, 0.0070, 0.0024, 0.0040, 0.0045, 0.0026, 0.0225);            // the bit
       bx(g, steelD, 0.0090, 0.0012, 0.0022, 0, 0.0026, -0.006);                // the collar
     },
-    // A CORRECTIONS BATON: the 21" expandable, racked open: the knurled
-    // foam grip, the three telescoped steel sections and the ball tip.
-    baton: function (g) {
-      const grip = S(0x24272c), knurl = S(0x3a3f46), steel = S(0x2f343b), collar = S(0x8e98a4);
-      cy(g, grip, 0.0150, 0.0150, 0.180, 0, 0.015, -0.170, LZ, 0, 0, 14);
-      for (let i = 0; i < 7; i++) cy(g, knurl, 0.0154, 0.0154, 0.006, 0, 0.015, -0.240 + i * 0.022, LZ, 0, 0, 14);
-      cy(g, collar, 0.0158, 0.0158, 0.010, 0, 0.015, -0.255, LZ, 0, 0, 14);   // end cap
-      cy(g, steel, 0.0105, 0.0105, 0.170, 0, 0.015, 0.0, LZ, 0, 0, 12);
-      cy(g, collar, 0.0118, 0.0118, 0.006, 0, 0.015, -0.080, LZ, 0, 0, 12);
-      cy(g, steel, 0.0080, 0.0080, 0.170, 0, 0.015, 0.165, LZ, 0, 0, 12);
-      cy(g, collar, 0.0092, 0.0092, 0.006, 0, 0.015, 0.085, LZ, 0, 0, 12);
-      sh(g, collar, 0.0110, 0, 0.015, 0.252);
-    },
+    baton: function (g) { if (CBZ.handTools) g.add(CBZ.handTools.lying("baton")); },
     // THE SHANK: weapons/appearances/shank.js, the exact blade a man draws
     // and stabs with (systems/actorweapons.js owns it) — never the shop knife.
     shank: function (g, C) { BUILD.gun(g, C, "Shiv", { gun: "Shiv" }); },

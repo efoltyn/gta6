@@ -109,8 +109,6 @@
   const strap = (g, m, key, pts, w, t, face) => put(g, gStrap(key, pts, w, t, face), m, 0, 0, 0);
   // a run of stitches: four thin lines round a panel on the face looking along x (s: which side)
   function stitch(g, m, x, y, z, h, l) { const t = 0.0012, e = 0.0016; for (const q of [-1, 1]) { bx(g, m, t, e, l, x, y + q * h / 2, z); bx(g, m, t, h, e, x, y, z + q * l / 2); } }
-  // a buckle on webbing that runs up and down, on the face looking along x
-  function buckle(g, m, x, y, z, w, s) { bx(g, m, 0.008, 0.022, w * 1.25, x, y, z); bx(g, m, 0.010, 0.006, w * 0.8, x + 0.001 * (s || 1), y - 0.017, z); }
 
   /* ---------------------------------------------------------------- THE PRINT SHEET
      Paper, labels and lit glass: one canvas, one material, the lit parts of it
@@ -239,7 +237,8 @@
   // ================================================================ SOFT BAGS
   /* A HOLDALL. One body of canvas along Z that is as full as what is in it: full it is a barrel, empty its top falls in
      between the two bands of webbing. The bands go right round and become the handles: together in one fist (`up`), or fallen
-     open at its sides. opts { hex, trim, fill 0..1, up, L, W, H, e (how square), bare, face(g, rings) } */
+     open at its sides. opts { hex, trim, fill 0..1, up, L, W, H, e (how square), bare, face(g, rings) }
+     `sling`: on somebody, by a strap from the ring at each end (the strap is drawn round him, entities/wornkit.js); no handles, no end loops */
   function holdall(g, o) {
     const fill = o.fill == null ? 0.8 : clamp(o.fill, 0, 1), up = !!o.up, L = o.L || 0.60, W = o.W || 0.30, H0 = o.H || 0.285, H = H0 * (0.60 + 0.40 * fill), hex = o.hex != null ? o.hex : 0x2c3646, trim = o.trim != null ? o.trim : 0x17191d, e = o.e || 2.7, bz = o.bz || L * 0.19, bare = !!o.bare;
     const Z = [-1, -0.985, -0.93, -0.80, -0.62, -0.38, -0.19, 0, 0.19, 0.38, 0.62, 0.80, 0.93, 0.985, 1], sagK = 1 - fill, R = Z.map(function (t) {
@@ -256,6 +255,7 @@
     const gy = H + (o.rise || 0.125), key = "hd" + [L, W, H, e, fill, up, bz];
     for (const s of [-1, 1]) {
       const q = at(s * bz), pts = []; for (let i = 0; i <= 12; i++) pts.push(onRing(q, (-0.30 - i / 12 * 0.40 * 2 + 0.05) * Math.PI + 0.55 * Math.PI, 0.003 + am * 0.7)); strap(g, web, key + "b" + s, pts, 0.036, 0.0035, (i, p) => [p[0] / q.a[0], (p[1] - q.c[1]) / q.b[1], 0]);
+      if (o.sling) continue;
       for (const z of [-1, 1]) { const m = onRing(q, 0.20 * Math.PI, 0.004); if (z === 1) bx(g, webL, 0.004, 0.034, 0.036, s * m[0], m[1] - 0.010, s * bz, 0, 0, 0); }
       const A = onRing(at(-bz), s > 0 ? 0.13 * Math.PI : 0.87 * Math.PI, 0.005), B = [A[0], A[1], bz];
       const h = up ? smooth([A, [mix(A[0], s * 0.02, 0.45), mix(A[1], gy, 0.42), -bz * 0.86], [s * 0.012, gy - 0.026, -bz * 0.58], [s * 0.006, gy, -bz * 0.26], [s * 0.006, gy, bz * 0.26], [s * 0.012, gy - 0.026, bz * 0.58], [mix(B[0], s * 0.02, 0.45), mix(B[1], gy, 0.42), bz * 0.86], B], 18)
@@ -267,12 +267,12 @@
     const zip = []; for (let i = 0; i <= 14; i++) { const z = (-0.40 + 0.80 * i / 14) * L, q = at(z); zip.push([0, q.c[1] + q.b[1] + 0.0025 + wave(z * 34, Math.PI / 2 * 3.2, 1.3) * am, z]); } strap(g, S(0x101114), key + "z", zip, 0.026, 0.002, [0, 1, 0]); strap(g, S(0x6d7278), key + "t", zip.map((p) => [p[0], p[1] + 0.0014, p[2]]), 0.0055, 0.0016, [0, 1, 0]);
     const zp = zip[zip.length - 1]; bx(g, steel, 0.009, 0.006, 0.015, zp[0], zp[1] + 0.003, zp[2]); bx(g, steel, 0.006, 0.002, 0.026, zp[0] + 0.004, zp[1] + 0.005, zp[2] + 0.018, 0.3, 0.3, 0);
     for (const s of [-1, 1]) {                                          // the ends: a loop to grab, a ring for the shoulder strap
-      const q = R[s < 0 ? 1 : Z.length - 2], cyy = q.c[1], zz = s * (L / 2 + 0.002); strap(g, web, key + "e" + s, smooth([[-0.052, cyy, zz], [-0.030, cyy + 0.004, zz + s * 0.020], [0.030, cyy + 0.004, zz + s * 0.020], [0.052, cyy, zz]], 8), 0.024, 0.0035, [0, 0, s]);
+      const q = R[s < 0 ? 1 : Z.length - 2], cyy = q.c[1], zz = s * (L / 2 + 0.002); if (!o.sling) strap(g, web, key + "e" + s, smooth([[-0.052, cyy, zz], [-0.030, cyy + 0.004, zz + s * 0.020], [0.030, cyy + 0.004, zz + s * 0.020], [0.052, cyy, zz]], 8), 0.024, 0.0035, [0, 0, s]);
       const yy = q.c[1] + q.b[1] * 0.86; K.to(g, steel, 0.013, 0.0026, 0, yy, zz + s * 0.010, 0, 0, 0); bx(g, web, 0.022, 0.026, 0.004, 0, yy - 0.014, zz + s * 0.002);
-      if (!bare && !up && s > 0) { const w = W / 2; strap(g, web, key + "s", smooth([[0, yy, -zz], [w * 0.7, H * 0.86, -L * 0.40], [w + 0.03, H * 0.50, -L * 0.28], [w + 0.055, 0.012, -L * 0.10], [w + 0.085, 0.004, L * 0.06], [w + 0.040, 0.030, L * 0.26], [w * 0.8, H * 0.80, L * 0.40], [0, yy, zz]], 22), 0.034, 0.0035, [0.35, 1, 0]); }
+      if (!bare && !up && !o.sling && s > 0) { const w = W / 2; strap(g, web, key + "s", smooth([[0, yy, -zz], [w * 0.7, H * 0.86, -L * 0.40], [w + 0.03, H * 0.50, -L * 0.28], [w + 0.055, 0.012, -L * 0.10], [w + 0.085, 0.004, L * 0.06], [w + 0.040, 0.030, L * 0.26], [w * 0.8, H * 0.80, L * 0.40], [0, yy, zz]], 22), 0.034, 0.0035, [0.35, 1, 0]); }
     }
     if (o.face) o.face(sew);
-    hold(g, { kg: o.kg != null ? o.kg : Math.round(3 + 11 * fill), how: "hang", grip: [0, gy, 0], r: 0.0155, up: [0, 1, 0], long: [0, 0, 1], box: [W * 1.04, H, L], soft: 1, rings: L });
+    hold(g, { kg: o.kg != null ? o.kg : Math.round(3 + 11 * fill), how: "hang", grip: [0, gy, 0], r: 0.0155, up: [0, 1, 0], long: [0, 0, 1], box: [W * 1.04, H, L], soft: 1, rings: L, ring: [ringAt(R, 2, L / 2 - 0.006).c[1] + ringAt(R, 2, L / 2 - 0.006).b[1] * 0.86, L / 2 + 0.012] });
   }
   build("duffel", function (g, C, name, row, o) {
     const p = Object.assign({}, o), hex = p.hex != null ? p.hex : 0x2c3646; p.hex = hex;
@@ -283,7 +283,7 @@
   build("medbag", function (g, C, name, row, o) {
     const p = Object.assign({ hex: 0xc4311f, trim: 0x2a2c30, L: 0.46, W: 0.25, H: 0.27, e: 4.6, fill: 0.95, bz: 0.085, kg: 7 }, o || {});
     p.face = function (sew) {
-      const w = S(0xf2f3f0), bright = S(0xdfe6e2), P = Math.PI; for (const s of [-1, 1]) { const A = (v) => s > 0 ? v * P : P - v * P; sew(S(dk(p.hex, 0.72)), "pk" + s, 0, A(0.13), A(-0.15), 0.128, 0.006); sew(w, "cv" + s, 0, A(0.095), A(-0.095), 0.030, 0.003, 0.0045); sew(w, "ch" + s, 0, A(0.032), A(-0.032), 0.090, 0.003, 0.0045); for (const z of [-0.155, 0.155]) sew(bright, "rf" + s + z, z, A(-0.12), A(-0.17), 0.080, 0.002); }
+      const w = S(0xf2f3f0), bright = S(0xdfe6e2), P = Math.PI; for (const s of [-1, 1]) { const A = (v) => s > 0 ? v * P : P - v * P; sew(S(dk(p.hex, 0.72)), "pk" + s, 0, A(0.13), A(-0.15), 0.128, 0.006); sew(w, "cv" + s, 0, A(0.095), A(-0.095), 0.030, 0.003, 0.0045); sew(w, "ch" + s, 0, A(0.032), A(-0.032), 0.090, 0.003, 0.0045); for (const z of [-0.337 * p.L, 0.337 * p.L]) sew(bright, "rf" + s + z, z, A(-0.12), A(-0.17), 0.080, 0.002); }
     };
     holdall(g, p);
   });
@@ -343,20 +343,37 @@
   build("backpack", (g, C, name, row, o) => pack(g, o));
 
   /* A HANDBAG: stiff leather, a flap with a turn-lock, piping round its edges, two rolled handles that come together in the
-     hand, a tag on a loop. opts { hex, up } (`up`: the handles as a hand holds them) */
+     hand, a tag on a loop. opts { hex, up } (`up`: the handles as a hand holds them; `sling`: none, a ring at each end) */
   build("handbag", function (g, C, name, row, o) {
     o = o || {}; const hex = o.hex != null ? o.hex : 0x8a4f2a, W = 0.29, H = 0.215, D = 0.125, dark = dk(hex, 0.62), lea = S(dark), gold = S(0xd2ab4e), up = o.up !== false, am = 0.0016;
     const R = [0, 0.03, 0.10, 0.45, 0.80, 0.95, 1].map((t, i) => ({ c: [0, t * H, 0], a: [D / 2 * [0.90, 0.99, 1.02, 1.01, 0.90, 0.80, 0.66][i], 0, 0], b: [0, 0, W / 2 * [0.96, 1, 1.01, 0.99, 0.95, 0.92, 0.86][i]], e: 5.5 })), key = "hbag" + hex, face = (y) => { let i = 0; while (i + 2 < R.length && R[i + 1].c[1] < y) i++; return mix(R[i].a[0], R[i + 1].a[0], clamp((y - R[i].c[1]) / (R[i + 1].c[1] - R[i].c[1]), 0, 1)); };
     put(g, gLoft(key, R, 22, { move(p, i, a) { const k = wave(p[1] * 20, a * 3, 0.4) * am; p[0] += Math.cos(a) * k; }, paint(p, i, a) { return i < 2 ? dark : wave(p[1] * 20, a * 3, 0.4) < -0.4 ? dk(hex, 0.93) : hex; } }), vc(), 0, 0, 0);
     // the flap: over the top, down the front to the lock
     const F = [[-0.030, H + 0.003], [0.020, H + 0.004], [face(H * 0.93) + 0.002, H * 0.945], [face(H * 0.75) + 0.0045, H * 0.75], [face(H * 0.55) + 0.0055, H * 0.55]].map((p) => [p[0], p[1], 0]); strap(g, S(lt(hex, 0.04)), key + "f", F, W * 0.86, 0.0045, (i) => [[0, 1, 0], [0.2, 1, 0], [0.8, 0.6, 0], [1, 0.2, 0], [1, 0.1, 0]][i]);
-    const fx = face(H * 0.55) + 0.0080; bx(g, lea, 0.003, 0.004, W * 0.86, fx, H * 0.552, 0); bx(g, gold, 0.004, 0.026, 0.034, fx + 0.001, H * 0.60, 0); cy(g, gold, 0.0062, 0.0062, 0.010, fx + 0.006, H * 0.60, 0, 0, 0, LZ, 10); for (const s of [-1, 1]) { tb(g, lea, key + "p" + s, R.slice(1, 6).map((r) => onRing(r, s > 0 ? 0.30 * Math.PI : -0.30 * Math.PI, 0.001)), 0.0024, 10); for (const x of [-1, 1]) cy(g, gold, 0.005, 0.006, 0.008, x * D * 0.34, 0.001, s * W * 0.40, 0, 0, 0, 8); }
-    const gy = H + 0.128; for (const s of [-1, 1]) {
+    const fx = face(H * 0.55) + 0.0080; bx(g, lea, 0.003, 0.004, W * 0.86, fx, H * 0.552, 0); bx(g, gold, 0.004, 0.026, 0.034, fx + 0.001, H * 0.60, 0); cy(g, gold, 0.0062, 0.0062, 0.010, fx + 0.006, H * 0.60, 0, 0, 0, LZ, 10); for (const s of [-1, 1]) { tb(g, lea, key + "p" + s, R.slice(1, 6).map((r) => onRing(r, s > 0 ? 0.30 * Math.PI : -0.30 * Math.PI, 0.001)), 0.0024, 10); if (!o.sling) for (const x of [-1, 1]) cy(g, gold, 0.005, 0.006, 0.008, x * D * 0.34, 0.001, s * W * 0.40, 0, 0, 0, 8); else { K.to(g, gold, 0.011, 0.0022, 0, H * 0.90, s * (W * 0.46 + 0.010), 0, 0, 0); bx(g, lea, 0.020, 0.030, 0.004, 0, H * 0.84, s * W * 0.466); } }
+    const gy = H + 0.128; if (!o.sling) for (const s of [-1, 1]) {
       const x0 = s * face(H * 0.86), z0 = 0.068; for (const q of [-1, 1]) { K.to(g, gold, 0.0095, 0.0022, x0 + s * 0.003, H * 0.895, q * z0, 0, LZ, 0); bx(g, lea, 0.004, 0.040, 0.020, x0 + s * 0.001, H * 0.83, q * z0); }
       tb(g, lea, key + "h" + s + up, up ? [[x0 + s * 0.003, H * 0.93, -z0], [x0 * 0.75, H + 0.055, -z0 * 0.96], [s * 0.012, gy - 0.020, -0.050], [s * 0.0055, gy, -0.022], [s * 0.0055, gy, 0.022], [s * 0.012, gy - 0.020, 0.050], [x0 * 0.75, H + 0.055, z0 * 0.96], [x0 + s * 0.003, H * 0.93, z0]] : [[x0 + s * 0.003, H * 0.93, -z0], [x0 + s * 0.022, H + 0.030, -z0 * 0.96], [x0 + s * 0.048, H * 0.92, -0.034], [x0 + s * 0.052, H * 0.84, 0], [x0 + s * 0.048, H * 0.92, 0.034], [x0 + s * 0.022, H + 0.030, z0 * 0.96], [x0 + s * 0.003, H * 0.93, z0]], 0.0056, 18);
     }
     bx(g, S(dk(hex, 0.8)), 0.003, 0.050, 0.026, face(H * 0.7) + 0.008, H * 0.76, 0.080, 0.12, 0, 0);
-    hold(g, { kg: 1.8, how: "hang", grip: [0, gy, 0], r: 0.0105, up: [0, 1, 0], long: [0, 0, 1], box: [D, H, W], light: 1 });
+    hold(g, { kg: 1.8, how: "hang", grip: [0, gy, 0], r: 0.0105, up: [0, 1, 0], long: [0, 0, 1], box: [D, H, W], light: 1, ring: [H * 0.90, W * 0.46 + 0.010] });
+  });
+
+  /* A SATCHEL, leather, for letters and books: a deep flap over its front, held by two straps with a buckle each, a short
+     handle on top, a ring at each end for the strap it hangs from. opts { hex, L, h, d } */
+  build("satchel", function (g, C, name, row, o) {
+    o = o || {}; const hex = o.hex != null ? o.hex : 0x7a5230, L = o.L || 0.33, H = o.h || 0.25, D = o.d || 0.095, dark = dk(hex, 0.62), lea = S(dark), brass = S(0xb9964a), am = 0.0030, key = "satchel" + [hex, L, H, D];
+    const R = [0, 0.03, 0.14, 0.50, 0.86, 0.97, 1].map((t, i) => ({ c: [0, t * H, 0], a: [D / 2 * [0.84, 0.97, 1.05, 1.06, 0.94, 0.86, 0.74][i], 0, 0], b: [0, 0, L / 2 * [0.96, 0.99, 1.005, 1, 0.98, 0.96, 0.92][i]], e: 5 })), face = (y) => { let i = 0; while (i + 2 < R.length && R[i + 1].c[1] < y) i++; return mix(R[i].a[0], R[i + 1].a[0], clamp((y - R[i].c[1]) / (R[i + 1].c[1] - R[i].c[1]), 0, 1)); };
+    put(g, gLoft(key, R, 20, { move(p, i, a) { if (!i || i > 4) return; const k = wave(p[1] * 22, a * 3, 1.9) * am; p[0] += Math.cos(a) * k; p[2] += Math.sin(a) * k * 0.6; }, paint(p, i, a) { return i < 2 ? dark : wave(p[1] * 22, a * 3, 1.9) < -0.35 ? dk(hex, 0.88) : dk(hex, 0.96); } }), vc(), 0, 0, 0);
+    const F = [[-D * 0.44, H * 0.90], [-D * 0.36, H + 0.004], [0, H + 0.0075], [D * 0.36, H + 0.005], [face(H * 0.90) + 0.0055, H * 0.90], [face(H * 0.66) + 0.0050, H * 0.66], [face(H * 0.42) + 0.0045, H * 0.42], [face(H * 0.26) + 0.0050, H * 0.26]].map((p) => [p[0], p[1], 0]), N = [[-1, 0.5, 0], [-0.6, 1, 0], [0, 1, 0], [0.6, 1, 0], [1, 0.35, 0], [1, 0, 0], [1, 0, 0], [1, 0, 0]];
+    strap(g, S(lt(hex, 0.05)), key + "f", F, L * 0.965, 0.0045, (i) => N[i]); bx(g, lea, 0.0052, 0.007, L * 0.968, F[7][0] + 0.0002, F[7][1] + 0.002, 0);
+    for (const s of [-1, 1]) {
+      bx(g, lea, 0.0050, H * 0.62, 0.006, F[6][0] + 0.0003, H * 0.58, s * L * 0.480);
+      const z = s * L * 0.27, x = F[6][0] + 0.0036; strap(g, lea, key + "b" + s, [[F[4][0] + 0.0036, H * 0.86, z], [F[5][0] + 0.0036, H * 0.64, z], [x, H * 0.42, z], [F[7][0] + 0.0040, H * 0.27, z], [face(H * 0.14) + 0.0030, H * 0.15, z]], 0.026, 0.0030, [1, 0, 0]); K.to(g, brass, 0.0145, 0.0022, x + 0.0030, H * 0.36, z, 0, LZ, 0); bx(g, brass, 0.0030, 0.0030, 0.016, x + 0.0042, H * 0.36, z);
+      K.to(g, brass, 0.0135, 0.0025, 0, H * 0.905, s * (L * 0.48 + 0.012), 0, 0, 0); bx(g, lea, 0.028, H * 0.42, 0.0042, 0, H * 0.70, s * L * 0.488);
+    }
+    const gy = H + 0.036; tb(g, lea, key + "g", [[0, H + 0.004, -0.060], [0, gy - 0.010, -0.052], [0, gy, -0.030], [0, gy, 0.030], [0, gy - 0.010, 0.052], [0, H + 0.004, 0.060]], 0.0062, 12);
+    hold(g, { kg: 3.5, how: "hang", grip: [0, gy, 0], r: 0.0062, up: [0, 1, 0], long: [0, 0, 1], box: [D, H, L], soft: 1, ring: [H * 0.905, L * 0.48 + 0.012] });
   });
 
   // ================================================================ BOXES AND PAPER
@@ -388,15 +405,16 @@
     hold(g, { kg: o.kg != null ? o.kg : Math.round(w * d * h * 150), how: Math.max(w, d) < 0.31 ? "under" : "arms", box: [d, h, w], edge: 0.004 });
   });
   /* A WOODEN CRATE of slats on four posts, no two boards quite alike, a gap at each end to put a hand in. opts { w (Z), d (X),
-     h, seed, fill: "apples" | "bottles" | "none", kg } */
+     h, seed, hex (painted), fill: "apples" | "bottles" | "lid" (nailed down) | "none", kg } */
   build("crate", function (g, C, name, row, o) {
-    o = o || {}; const w = o.w || 0.56, d = o.d || 0.40, h = o.h || 0.30, sd = o.seed || 1, rnd = (i) => { const q = Math.sin(i * 9.17 + sd * 51.7) * 9651.13; return q - Math.floor(q); }, WOOD = [0xb98f5a, 0xc59c66, 0xa97f4c, 0xb28652], nail = S(0x4c4740), t = 0.012; let k = 0;
+    o = o || {}; const w = o.w || 0.56, d = o.d || 0.40, h = o.h || 0.30, sd = o.seed || 1, rnd = (i) => { const q = Math.sin(i * 9.17 + sd * 51.7) * 9651.13; return q - Math.floor(q); }, WOOD = o.hex != null ? [o.hex, lt(o.hex, 0.05), dk(o.hex, 0.93), lt(o.hex, 0.025)] : [0xb98f5a, 0xc59c66, 0xa97f4c, 0xb28652], nail = S(0x4c4740), t = 0.012; let k = 0;
     const board = (a, b, c, x, y, z) => { const i = k++; bx(g, S(dk(WOOD[(i * 5 + sd) % 4], 0.90 + 0.14 * rnd(i))), a, b, c, x, y, z, (rnd(i + 40) - 0.5) * 0.010, 0, (rnd(i + 80) - 0.5) * 0.010); };
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) board(0.030, h - 0.006, 0.030, sx * (d / 2 - t - 0.015), h / 2, sz * (w / 2 - t - 0.015));
     const n = 3, sh = (h - 0.030) / n - 0.018;
     for (let i = 0; i < n; i++) { const y = 0.012 + sh / 2 + i * (h - 0.018 - sh) / (n - 1); for (const s of [-1, 1]) { board(t, sh, w - 0.002 * i, s * (d / 2 - t / 2), y, 0); board(d - 2 * t - 0.002, sh, t, 0, y - (i === n - 1 ? 0 : 0), s * (w / 2 - t / 2 - 0.001)); if (sg(12) >= 10) for (const q of [-1, 1]) for (const v of [-1, 1]) bx(g, nail, 0.002, 0.005, 0.005, s * (d / 2 + 0.0005), y + v * sh * 0.26, q * (w / 2 - 0.028)); } }
     for (let i = 0; i < 4; i++) board((d - 0.034) / 4 - 0.006, 0.010, w - 2 * t, -d / 2 + 0.017 + (d - 0.034) * (i + 0.5) / 4, 0.010, 0);
     if (o.fill === "bottles") { for (let i = 0; i < 5; i++) for (let j = 0; j < 3; j++) { const x = (j - 1) * 0.112, z = (i - 2) * 0.100; la(g, S((i + j) % 2 ? 0x2f4a2a : 0x4a3216), "cbottle", [[0.0001, 0.02], [0.034, 0.02], [0.034, 0.19], [0.015, 0.245], [0.014, 0.315], [0.0001, 0.315]], x, 0, z, 9); cy(g, S(0xb9a26a), 0.0155, 0.0155, 0.022, x, 0.312, z, 0, 0, 0, 8); } }
+    else if (o.fill === "lid") { for (let i = 0; i < 4; i++) board(d / 4 - 0.004, 0.012, w + 0.006, -d / 2 + d * (i + 0.5) / 4, h + 0.003, 0); for (const s of [-1, 1]) bx(g, S(0x3a3d3a), d + 0.006, 0.010, 0.026, 0, h + 0.012, s * w * 0.30); }
     else if (o.fill !== "none") { bx(g, S(0x4a3a26), d - 0.04, 0.01, w - 0.04, 0, h - 0.075, 0); for (let i = 0; i < 24; i++) { const a = i % 6, b = (i / 6) | 0, r = 0.036 + 0.006 * rnd(i); put(g, G("apple" + r.toFixed(3), () => new THREE.SphereGeometry(r, sg(7, 5), sg(5, 4))), S([0xb3352a, 0x9c2620, 0xc4472f, 0x8fa63c, 0xb82f28][(i * 7 + sd) % 5]), (b - 1.5) * 0.088 + (rnd(i + 9) - 0.5) * 0.02, h - 0.040 + rnd(i + 5) * 0.022, (a - 2.5) * 0.084 + (rnd(i + 3) - 0.5) * 0.02); } }
     hold(g, { kg: o.kg != null ? o.kg : 13, how: "arms", box: [d, h, w], edge: 0 });
   });
@@ -406,7 +424,7 @@
     o = o || {}; const w = o.w || 0.29, d = o.d || 0.17, h = o.h || 0.135, paper = 0xa9824f, pd = S(dk(paper, 0.80)), str = S(0xe3d8bd);
     soft(g, S(paper), d, h, w, 0.006, 0, h / 2, 0);
     for (const s of [-1, 1]) { const z = s * (w / 2 + 0.0004), T = G("fold" + d + "," + h, () => { const q = new THREE.BufferGeometry(), a = d / 2 - 0.006, b = h / 2 - 0.004; q.setAttribute("position", new THREE.Float32BufferAttribute([-a, b, 0, a, b, 0, 0, -b * 0.30, 0.0024, -a, -b, 0, 0, b * 0.10, 0.0012, a, -b, 0], 3)); q.setIndex([0, 2, 1, 3, 5, 4]); q.computeVertexNormals(); return q; }); put(g, T, S(lt(paper, 0.07)), 0, h / 2, z, 0, s < 0 ? Math.PI : 0, 0); bx(g, pd, d * 0.9, 0.0008, 0.001, 0, h * 0.40, z + s * 0.0016, 0, 0, 0); }
-    const e = 0.0016; for (const [a, b] of [[1, 0], [0, 1]]) { const X = a ? 0.004 : d + 2 * e, Z = a ? w + 2 * e : 0.004; bx(g, str, X, 0.0028, Z, 0, h + e * 0.5, 0); bx(g, str, X, 0.0028, Z, 0, -e * 0.2, 0); for (const s of [-1, 1]) bx(g, str, a ? 0.004 : 0.0028, h, a ? 0.0028 : 0.004, a ? 0 : s * (d / 2 + e * 0.5), h / 2, a ? s * (w / 2 + e * 0.5) : 0); }
+    const e = 0.0016; for (const a of [1, 0]) { const X = a ? 0.004 : d + 2 * e, Z = a ? w + 2 * e : 0.004; bx(g, str, X, 0.0028, Z, 0, h + e * 0.5, 0); bx(g, str, X, 0.0028, Z, 0, -e * 0.2, 0); for (const s of [-1, 1]) bx(g, str, a ? 0.004 : 0.0028, h, a ? 0.0028 : 0.004, a ? 0 : s * (d / 2 + e * 0.5), h / 2, a ? s * (w / 2 + e * 0.5) : 0); }
     if (o.loop) tb(g, str, "ploop", [[0, h, -0.045], [0, h + 0.038, -0.034], [0, h + 0.062, -0.014], [0, h + 0.062, 0.014], [0, h + 0.038, 0.034], [0, h, 0.045]], 0.0024, 12);
     else for (const s of [-1, 1]) { tb(g, str, "bow" + s, [[0, h + 0.002, 0], [s * 0.018, h + 0.013, s * 0.010], [s * 0.032, h + 0.004, s * 0.020], [s * 0.016, h + 0.003, s * 0.020], [0, h + 0.003, 0]], 0.0016, 10); tb(g, str, "tail" + s, [[0, h + 0.002, 0], [s * 0.012, h + 0.004, -s * 0.016], [s * 0.030, h + 0.002, -s * 0.030]], 0.0014, 6); }
     cy(g, str, 0.0045, 0.0045, 0.005, 0, h + 0.003, 0, 0, 0, 0, 6); sheet(g, "label", 0.082, 0.060, d / 2 + 0.0020, h * 0.46, w * 0.24, 0, LZ, -0.04);
@@ -523,6 +541,14 @@
     g.userData.tip = [0, P[12][1], P[12][2]]; hold(g, { kg: 0.5, how: "rod", grip: [0, -0.050, 0], r: 0.0120, box: [0.06, 2.5, 0.2], tip: g.userData.tip });
   });
 
+  /* A ROD REST let into the ground: a post, and the tube at its top a rod's butt stands in, leaning out by 0.5. The rod's
+     own origin there: userData.rod { p, tilt }. */
+  build("rodrest", function (g) {
+    const st = S(0x59616a), dk1 = S(0x23272c), a = 0.5, c = Math.cos(a), s = Math.sin(a), y = 0.60;
+    cy(g, st, 0.017, 0.019, y, 0, y / 2, 0, 0, 0, 0, 8); cy(g, dk1, 0.045, 0.052, 0.014, 0, 0.007, 0, 0, 0, 0, 10); cy(g, st, 0.026, 0.026, 0.26, 0, y + 0.06 * c, 0.030 + 0.06 * s, a, 0, 0, 10); cy(g, dk1, 0.0285, 0.0285, 0.018, 0, y + 0.185 * c, 0.030 + 0.185 * s, a, 0, 0, 10); cy(g, dk1, 0.0285, 0.0285, 0.018, 0, y - 0.065 * c, 0.030 - 0.065 * s, a, 0, 0, 10);
+    const d = -0.06 + 0.352; g.userData.rod = { p: [0, y + d * c, 0.030 + d * s], tilt: a };
+  });
+
   /* HOW THE REST IS HELD: the kinds modelled in city/itemassets.js, whose models have no word for it themselves. What is not
      here goes by its size: a big thing in the arms, a middling one under the arm, a small one in the fist or the fingertips. */
   const HELD = {
@@ -538,7 +564,7 @@
     coffeecup: { kg: 0.4, how: "cup", grip: [0, 0.060, 0], r: 0.040, box: [0.093, 0.131, 0.093], top: 0.131 },
     sodacan: { kg: 0.35, how: "cup", grip: [0, 0.060, 0], r: 0.033, box: [0.066, 0.123, 0.066], top: 0.122 }, energycan: { kg: 0.3, how: "cup", grip: [0, 0.080, 0], r: 0.027, box: [0.054, 0.165, 0.054], top: 0.165 },
     drill: { kg: 1.6, how: "hang", grip: [0, 0.125, -0.020], r: 0.023, up: [0, 0, 1], long: [0, 1, 0], box: [0.08, 0.25, 0.22] },
-    flashlight: { kg: 0.4, how: "torch" }, keycard: { kg: 0.01, how: "card" }, key: { kg: 0.05, how: "card" }, newspaper: { kg: 0.2, how: "under" },
+    flashlight: { kg: 0.4, how: "torch" }, keycard: { kg: 0.01, how: "card", grip: [0, 0.0006, 0.034], box: [0.054, 0.003, 0.086], away: 1 }, key: { kg: 0.05, how: "card" }, newspaper: { kg: 0.2, how: "under" },
   };
   CBZ.itemHold = function (kind, box) {
     const k = HELD[kind]; if (k && k.box) return k; if (!box) return k || null;

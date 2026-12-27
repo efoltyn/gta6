@@ -1852,6 +1852,7 @@
     s.hk = sm && sm.hipY > 0 ? sm.hipY : HIP_Y * ((grp.userData && grp.userData.humanScale) || 0.7) / 0.7;
     s.k = cl(s.hk / HIP_Y, 0.35, 1.5);
     if (!seedFromRig(s, ch, grp)) return false;
+    if (ch._carry && CBZ.carry) CBZ.carry.spill(ch, vel ? { x: vel.vx, z: vel.vz } : null);
     turn(s.r, TRK, 0, 0, 1);
     { const fl = Math.hypot(O[0], O[2]); if (fl > 0.2) { s.fwx = O[0] / fl; s.fwz = O[2] / fl; } else { const ry = grp.rotation.y || 0; s.fwx = Math.sin(ry); s.fwz = Math.cos(ry); } }
     // a body already down in its collapse (systems/bodyfall.js) hands over

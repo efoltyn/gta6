@@ -703,6 +703,7 @@
     // the body's real hand closes on it: a blade in a fist; a gun's own grip
     // in a hand sized and oriented on it (aimHandProp -> CBZ.gunHold.fire)
     const melee = !!(hand.prop.userData && hand.prop.userData.weaponMelee);
+    if (melee && !drawingBlocked && CBZ.carry && CBZ.carry.wield(ch, hand.prop)) return;
     if (ch.setHandPose && (drawingBlocked || melee || !CBZ.gunHold)) {
       ch.setHandPose("r", drawingBlocked ? "relaxed" : melee ? "grip" : "pistol");
     }
@@ -737,8 +738,7 @@
   function aimHandProp() {
     const hand = mounts.hand;
     const ch = CBZ.playerChar;
-    if (!hand.prop || !hand.prop.parent || !ch || !ch.body) return;
-    if (hand.prop.userData.weaponMelee && CBZ.seatInFist && CBZ.seatInFist(ch, hand.prop)) return;      // a handle goes where the fist goes
+    if (!hand.prop || !hand.prop.parent || !ch || !ch.body || ch._wield && ch._wield.prop === hand.prop) return;
     const socket = hand.prop.parent;
     const rl = reloadPose();
     const presenting = (CBZ.tpPresenting && CBZ.tpPresenting()) || !!rl;

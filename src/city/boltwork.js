@@ -654,7 +654,7 @@
       const L = q.copy(n).multiplyScalar(Math.cos(a)).addScaledVector(R, Math.sin(a)); L.y += 0.10; L.normalize();
       stand(seam + 0.10 + 0.12 * push, 0.62 + 0.05 * push, 0.34);
       look.copy(pt);
-      if (m) { _p.copy(pt).addScaledVector(L, 0.318 + back); _p.y -= 0.014; m.visible = J.near; toolAt(m, _p, L, UP); }
+      if (m) { _p.copy(pt).addScaledVector(L, back - m.geometry.boundingBox.min.z); _p.y -= 0.014; m.visible = J.near; toolAt(m, _p, L, UP); }
       const e = 0.50 + back, i0 = 0.30 + back, bx = R.x * 0.75 + n.x * 0.35, bz = R.z * 0.75 + n.z * 0.35;
       J.r.to(pt.x + L.x * e, pt.y + L.y * e, pt.z + L.z * e, -bx * 0.2, 0.95, -bz * 0.2, R.x * 0.9 - n.x * 0.2, -0.2, R.z * 0.9 - n.z * 0.2, "grip");
       J.l.to(pt.x + L.x * i0, pt.y + L.y * i0, pt.z + L.z * i0, -bx * 0.2, 0.95, -bz * 0.2, R.x * 0.9 - n.x * 0.2, -0.2, R.z * 0.9 - n.z * 0.2, "grip");
