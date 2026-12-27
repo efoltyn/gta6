@@ -13,6 +13,7 @@
 import { farGround } from "./lib/far-ground.mjs";
 import fs from "node:fs";
 import vm from "node:vm";
+import { isKit } from "./lib/far-needs.mjs";
 import { fileURLToPath } from "node:url";
 import { canvas, triangles, seen } from "./lib/far-shape.mjs";
 import { rest } from "./lib/far-over.mjs";
@@ -34,7 +35,7 @@ C.cmat = C.mat = C.lambert = (c) => new THREE.MeshLambertMaterial({ color: typeo
 const listed = [...page.matchAll(/<script src="(src\/[^"?]+)/g)].map((m) => m[1]), want = new Set(["src/core/seed.js", "src/world/mountain_detail.js", "src/world/fuel_station.js", "src/world/propkit.js", ...page.match(/src\/world\/propmodels\w*\.js/g), "src/systems/meshcollider.js", "src/systems/stairs.js", ...(GC ? ["src/core/rng.js", "src/core/rectgrid.js", "src/world/worldplan.js", "src/systems/airports.js"] : []),
   ...("airport_kit outskirts_kit citytemplates townplan furniture interior_programs facade_openings buildings facade_kit house_plan house_yard fitout fitout_plans fitout_house towngen townkit pools compoundkit roof_house buildings_civic govcomplex militantcamp militants props railstock" + (GC ? " rng assets placement cityground houselot shopplans lodging settlements streetkit villagekit minicities countries biome_desert biome_farmland biome_forest farm_town_works island_airport airport_capeharbor airframes airside lowport_harbour kingsport_docks" : "")).split(" ").map((f) => "src/city/" + f + ".js"),
   ..."world land trees towns first_hour capital estate_south estate_west vane renner places street harbour hulks border resort carlots oil airstrip ski sawmill prison port dress yards thrift sites sites_farm sites_civic sites_road sites_high sites_shore".split(" ").map((f) => "src/frontier/" + f + ".js")]);
-for (const f of [...new Set(listed)]) if (want.has(f) && !(GC && /^src\/frontier/.test(f)) || /^src\/city\/facades\//.test(f)) load(f);
+for (const f of [...new Set(listed)]) if (want.has(f) && !(GC && /^src\/frontier/.test(f)) || isKit(f)) load(f);
 const F = C.frontier || {}; C.floorAt = GC ? () => 0 : (x, z) => F.height(x, z);
 const root = new THREE.Group(), A = { root, lots: [], shopLots: [], homeLots: [], abandonedLots: [], elevatorLots: [], fireEscapeLots: [], roads: [], regions: [], waterBodies: [], _authoredSurfaceBounds: [], center: { x: 0, z: -700 }, minX: -156, maxX: 156, minZ: -804, maxZ: -596 }, jobs = [];
 C.city = { arena: A }; if (!GC) { F.motels = F.motelSites(); F.crewLots = F.crewSites(); } F.townGround = null; C.slice = null;

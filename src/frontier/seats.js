@@ -87,7 +87,7 @@
   if(!window.THREE)return;
   // ================================================================ the parcel
   /* WHAT GROWS THERE, and what stands round it. tree: F.grow's kind; pier: the gate posts; edge: how the other three sides are closed */
-  const PLANT={agave:{tree:"saguaro",pier:0xb58e64,edge:"adobe"},fir:{tree:"fir",pier:0x7d776c,edge:"stone"},hydrangea:{tree:"oak",pier:0xd9d4c6,edge:"hedge"},palm:{tree:"palm",pier:0xe2dac6,edge:"hedge"},box:{tree:"lime",pier:0x7a4536,edge:"hedge"},
+  const PLANT={agave:{tree:"juniper",pier:0xb58e64,edge:"adobe"},fir:{tree:"fir",pier:0x7d776c,edge:"stone"},hydrangea:{tree:"oak",pier:0xd9d4c6,edge:"hedge"},palm:{tree:"palm",pier:0xe2dac6,edge:"hedge"},box:{tree:"lime",pier:0x7a4536,edge:"hedge"},
     sunflower:{tree:"oakGold",pier:0xe0d6bd,edge:"hedge"},magnolia:{tree:"oak",pier:0x7d4a3a,edge:"hedge"},apple:{tree:"apple",pier:0x84503f,edge:"hedge"},cypress:{tree:"cypress",pier:0xcdb994,edge:"hedge"}};
   function green(A,s,k,K){
     F.greenery(A,s,TOWN[s.i][2],{b0:[0,2.9,3.6,5.4][k],b1:[0,5.8,9.8,16.4][k],z0:FRONT+3.75,z1:FRONT+3.75+(k===1?1.3:1.9),solid:(...q)=>K.solid(...q),round:k>1?[HW-1.6,-HD+1.4,HD-1]:null,
@@ -120,7 +120,7 @@
     });
     const g=S.mesh("estate-grounds");if(g){g.position.set(s.x,0,s.z);g.updateMatrix();A.root.add(g);}
     // and the trees of that country, down both sides
-    if(F.grow){const L=[];for(const [i,[x,z]] of o.trees.entries()){const w=W(s,x+(H(i,64)-.5)*1.6,z+(H(i,65)-.5)*2);L.push({x:w.x,z:w.z,y:0,h:({palm:8,cypress:7.5,saguaro:4.2,apple:4.4}[T.tree]||8.5)*(.85+.3*H(i,66)),tint:.95});}F.grow(A.root,T.tree,L,{far:false});}
+    if(F.grow){const L=[];for(const [i,[x,z]] of o.trees.entries()){const w=W(s,x+(H(i,64)-.5)*1.6,z+(H(i,65)-.5)*2);L.push({x:w.x,z:w.z,y:0,h:({palm:8,cypress:7.5,juniper:4.2,apple:4.4}[T.tree]||8.5)*(.85+.3*H(i,66)),tint:.95});}F.grow(A.root,T.tree,L,{far:false});}
   };
   function yard(A,s,k,q){
     const O=C.outskirts;if(!O||!O.Frame||!O.mats||!F.finishPaint)return;const T=O.mats(),K=new O.Frame(A.root,s.x,0,s.z,s.ry),box=(m,x,y,z,w,h,d,ry)=>K.box(m,x,y,z,w,h,d,ry||0,0,0),M={stone:T.conc(0xb9b2a3),stoneB:T.conc(0x9a9488),iron:T.paint(0x20242a),brick:T.paint(PLANT[TOWN[s.i][2]].pier),cap:T.conc(0xcfc8b8),lamp:T.glow(0xffe6b8,1.2),water:T.paint(0x2f5662),brass:T.paint(0x9a7d3a)};

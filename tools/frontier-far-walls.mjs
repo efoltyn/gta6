@@ -8,6 +8,7 @@
 //     node tools/frontier-far-walls.mjs
 import fs from "node:fs";
 import vm from "node:vm";
+import { isKit } from "./lib/far-needs.mjs";
 import { fileURLToPath } from "node:url";
 const R = fileURLToPath(new URL("../", import.meta.url)), page = fs.readFileSync(R + "index.html", "utf8");
 globalThis.window = globalThis; globalThis.self = globalThis; globalThis.addEventListener = () => {};
@@ -23,7 +24,7 @@ for (const k of ["onUpdate", "onUpdateSorted", "onAlways", "onThirdDriving", "ad
 C.cmat = C.mat = C.lambert = (c) => new THREE.MeshLambertMaterial({ color: typeof c === "number" ? c : 0xffffff }); C.rng = C.rand = () => 0.5;
 const listed = [...page.matchAll(/<script src="(src\/[^"?]+)/g)].map((m) => m[1]), want = new Set(["src/core/seed.js", "src/world/mountain_detail.js", ..."airport_kit outskirts_kit citytemplates townplan furniture estates interior_programs facade_openings buildings facade_kit house_plan house_yard fitout fitout_plans fitout_house towngen".split(" ").map((f) => "src/city/" + f + ".js"),
   ..."world land trees towns first_hour capital estate_south estate_west vane renner places street border dress prison life".split(" ").map((f) => "src/frontier/" + f + ".js")]);
-for (const f of [...new Set(listed)]) if (want.has(f) || /^src\/city\/facades\//.test(f)) load(f);
+for (const f of [...new Set(listed)]) if (want.has(f) || isKit(f)) load(f);
 delete C.farWalls;
 const F = C.frontier, A = { root: new THREE.Group(), lots: [], shopLots: [], homeLots: [], abandonedLots: [], elevatorLots: [], fireEscapeLots: [], roads: [] }, jobs = [];
 C.city = { arena: A }; F.motels = F.motelSites(); F.crewLots = F.crewSites(); F.townExtras = F.townGround = null;

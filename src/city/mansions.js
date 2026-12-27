@@ -1185,7 +1185,7 @@
      the far trees of world/far_stand.js. In Frontier its own flora stands (frontier/trees.js), near and far. */
   const WOOD = { oak: ["broad", 0x6f8c4c, 11], lime: ["broad", 0x7f9c58, 10], plane: ["broad", 0x7a9656, 12], maple: ["broad", 0xb5482c, 5], cherry: ["broad", 0xe7a9b8, 5], olive: ["broad", 0x9aa588, 4.5], apple: ["broad", 0x7d9a56, 4.5], birch: ["broad", 0x8aa25a, 9],
     fir: ["fir", 0x6d8f5c, 13], pine: ["fir", 0x7d9a5e, 12], cedar: ["fir", 0x6f8f6c, 14], palm: ["palm", 0x2a5214, 9], cypress: ["cypress", 0x3a5233, 8] };
-  const FRONT = { oak: "oak", lime: "lime", plane: "lime", olive: "apple", apple: "apple", fir: "fir", pine: "fir", cedar: "fir", firSnow: "firSnow", palm: "palm", cypress: "cypress", juniper: "juniper", saguaro: "saguaro", sage: "sage", oakGold: "oakGold" };
+  const FRONT = { oak: "oak", lime: "lime", plane: "lime", olive: "apple", apple: "apple", fir: "fir", pine: "fir", cedar: "fir", firSnow: "firSnow", palm: "palm", cypress: "cypress", juniper: "juniper", sage: "sage", oakGold: "oakGold" };
   let KIT = null;
   function woodKit() {
     if (KIT) return KIT;
