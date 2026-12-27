@@ -15,7 +15,7 @@
   const V3 = THREE.Vector3, QT = THREE.Quaternion, M4 = THREE.Matrix4;
   const cl = (x, a, b) => (x < a ? a : x > b ? b : x), sm = (k) => k * k * (3 - 2 * k), lerp = (a, b, t) => a + (b - a) * t;
   const step = (a, b, x) => sm(cl((x - a) / (b - a), 0, 1)), damp = (a, b, r, dt) => a + (b - a) * (1 - Math.exp(-r * dt));
-  const FORE = RS.FORE, KINDS = RS.KINDS, LIVE = RS.live = [], LYING = RS.lying = [];
+  const FORE = RS.FORE, LIVE = RS.live = [], LYING = RS.lying = [];
 
   // ---- how he has it -----------------------------------------------------------------
   //                fl    ab    yaw    pitch  roll
@@ -31,8 +31,8 @@
     shieldDrop:   { wind: [0.92, 0.10, 0.00, -0.22, 0.00], out: [-0.10, 0.06, 0.00, -0.44, 0.00], pz: 0.02 },
   };
   RS.isBlow = (k) => !!BLOWS[k];
-  const _P = new Float64Array(5), _E = new V3(), _W = new V3(), _S = new V3(), _u = new V3(), _f = new V3(), _n = new V3(), _x = new V3(), _z = new V3(), _y = new V3(), _g = new V3(), _g0 = new V3();
-  const _q = new QT(), _q2 = new QT(), _q3 = new QT(), _h = new QT(), _m = new M4(), _m2 = new M4(), _e = new THREE.Euler(0, 0, 0, "YXZ"), X = new V3(1, 0, 0);
+  const _P = new Float64Array(5), _u = new V3(), _f = new V3(), _n = new V3(), _x = new V3(), _z = new V3(), _y = new V3(), _g = new V3(), _g0 = new V3();
+  const _q2 = new QT(), _q3 = new QT(), _m = new M4(), _m2 = new M4(), _e = new THREE.Euler(0, 0, 0, "YXZ"), X = new V3(1, 0, 0);
   let POSE = null; const _pt = new V3();
   const poseOf = (B) => { const F = CBZ.fpHands, p = F.hookPose(0.0160 / B.hand); if (p !== POSE) { POSE = p; F.contactOf(p, _pt); } return p; };
   /* arm + shield for the five numbers. S: his left shoulder (metres, body frame), l1 l2 his bones there, hand its size.
@@ -359,7 +359,6 @@
   // out of the hands of somebody who was only drawn (a crowd's far officer): upright at x y z, let go of
   RS.fall = function (obj, root, x, y, z, yaw, v) { obj.removeFromParent(); root.add(obj); obj.position.set(x, y, z); obj.quaternion.setFromAxisAngle(Yax, yaw || 0); obj.scale.setScalar(1); return fall(obj, v, null); };
   // set down against a wall that is right before it
-  const _c1 = new V3();
   function leanAt(p, yaw) { const C = CBZ.colliders; if (!C || !C.length) return null; const x = Math.sin(yaw), z = Math.cos(yaw), far = 0.55; for (const c of C) { if (c.y1 != null && c.y1 < p.y + 0.3) continue; for (let d = 0.1; d <= far; d += 0.09) { const px = p.x + x * d, pz = p.z + z * d; if (px > c.minX && px < c.maxX && pz > c.minZ && pz < c.maxZ && (c.y0 == null || c.y0 < p.y)) return { d }; } } return null; }
   /* lying: the middle of the sheet and how it is turned, on its face (the bar up, to be taken hold of), or tipped against a wall */
   const _qy = new QT(), _qx = new QT(), Yax = new V3(0, 1, 0);

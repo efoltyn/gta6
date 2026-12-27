@@ -36,10 +36,9 @@
   "use strict";
   const CBZ = window.CBZ, THREE = window.THREE;
   if (!CBZ || !THREE || CBZ.riotShield) return;
-  const V3 = THREE.Vector3, QT = THREE.Quaternion, M4 = THREE.Matrix4;
+  const V3 = THREE.Vector3, M4 = THREE.Matrix4;
   const cl = (x, a, b) => (x < a ? a : x > b ? b : x), sm = (k) => k * k * (3 - 2 * k), lerp = (a, b, t) => a + (b - a) * t;
   const step = (a, b, x) => sm(cl((x - a) / (b - a), 0, 1));
-  const damp = (a, b, r, dt) => a + (b - a) * (1 - Math.exp(-r * dt));
   function dice(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = Math.imul(a ^ (a >>> 15), a | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
   // ---- the two of them ---------------------------------------------------------------
@@ -104,7 +103,7 @@
     return { g, idx, face, wall };
   }
   const RUBBER = 0x07080a, STEEL = 0x1a1c1f, FOAM = 0x0b0b0c, WEB = 0x0f1012, GRIPC = 0x08090a, BOLT = 0x2c2f33;   // (as light: colour management is off, 0x14 is a mid grey in the sun)
-  const _c = new THREE.Color(), _m = new M4(), _m2 = new M4(), _e = new THREE.Euler();
+  const _c = new THREE.Color(), _m2 = new M4(), _e = new THREE.Euler();
   // solid parts in one colour each, in one mesh
   function Parts() {
     const pos = [], nor = [], col = [], idx = [];
@@ -329,7 +328,7 @@
     P.needsUpdate = Nn.needsUpdate = U.needsUpdate = true; g.setDrawRange(0, Math.min(S.n, CAP) * (N - 1) * (N - 1) * 6);
   }
 
-  const RS = CBZ.riotShield = { KINDS, FORE, model, rec: recOf, lib, mark, lod, reshape, shaped, pieceGeo, pieceAt, at, matOf, step, armFrame,
+  CBZ.riotShield = { KINDS, FORE, model, rec: recOf, lib, mark, lod, reshape, shaped, pieceGeo, pieceAt, at, matOf, step, armFrame,
     of: () => null, held: () => null };       // (nobody has one until entities/shieldarm.js is there)
 
 })();
