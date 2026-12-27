@@ -22,7 +22,8 @@
             lift(x, z, out)    out.up 0..1, out.hard (1: rock as it is), out.near (0 beside a mouth, 1 far from any), out.bed
                                (metres: which bed crops out here), out.line (metres: how much higher than elsewhere rock begins)
             snow(x, z, h, gx, gz, flow)    how deep the snow lies there, 0..1 (what is under it is smooth)
-            salt, cells [40,20,10], turns [..] and the numbers in STOCK below that a range wants otherwise }                    */
+            salt, cells [40,20,10], turns [..] and the numbers in STOCK below that a range wants otherwise
+            bake, of    keep the result (core/bakecache.js) under this name; a pattern for the scripts that shape the lift }      */
 (function () {
   "use strict";
   const CBZ = (window.CBZ = window.CBZ || {});
@@ -158,26 +159,39 @@
       to(x, z, o) { o.x = x + W * ((noise(x, z, WC, salt + 1) - 0.5) * 2 + (noise(x, z, WD, salt + 2) - 0.5) * 0.7); o.z = z + W * ((noise(x, z, WC, salt + 3) - 0.5) * 2 + (noise(x, z, WD, salt + 4) - 0.5) * 0.7); },
       back(px, pz, o) { let x = px, z = pz; for (let q = 0; q < 3; q++) { bend.to(x, z, o); x += px - o.x; z += pz - o.z; } o.x = x; o.z = z; },
     };
-    let G = null, scree = null;
+    let G = null, scree = null, key = null;
     for (let L = 0; L < P.cells.length; L++) {
       const last = L === P.cells.length - 1; G = yield* fill(P, L, G, bend);
+      if (!L && (key = keyOf(P, G))) {
+        const got = CBZ.bakeGet(P.bake, key), c = P.cells[P.cells.length - 1], nx = floor(P.w / c) + 1, nz = floor(P.d / c) + 1;
+        if (got && got.z && got.z.length === nx * nz) return field(P, { s: c, nx, nz, N: nx * nz, x0: P.x0, z0: P.z0, z: got.z }, got.scree, got.flow, bend, key);
+      }
       for (let n = 0; n < P.turns[L]; n++) { route(G); wear(P, G, last ? P.step * P.late : P.step); if (last || !(n & 7)) yield; }
       if (P.ice && G.s === P.ice.cell) { route(G); hollow(P, G); yield; }
       if (last && P.blunt) { blunt(P, G); yield; }
       if (last && P.stones) { route(G); scree = stones(P, G); yield; }
     }
-    return field(P, G, scree || new Float32Array(G.N), bend);
+    const flow = new Uint8Array(G.N), lies = new Uint8Array(G.N);
+    for (let k = 0; k < G.N; k++) { flow[k] = 255 * sm((Math.log(G.area[k] / (G.s * G.s)) - 1.6) / 4.2); if (scree) lies[k] = 255 * scree[k]; }
+    if (key) CBZ.bakePut(P.bake, key, { z: G.z, scree: lies, flow });
+    return field(P, { s: G.s, nx: G.nx, nz: G.nz, N: G.N, x0: P.x0, z0: P.z0, z: G.z }, lies, flow, bend, key);
   };
+  // what the coarsest grid was told of the place, the numbers, and the versions of the scripts
+  function keyOf(P, G) {
+    if (!P.bake || !CBZ.bakeGet || !CBZ.bakeSig || !CBZ.bakeHashArr || typeof document === "undefined") return null;
+    let v = ""; for (const t of document.getElementsByTagName("script")) { const s = t.getAttribute("src") || ""; if (/\/mountain_carve\.js/.test(s) || (P.of && P.of.test(s))) v += s; }
+    const n = {}; for (const k in P) if (typeof P[k] !== "function" && k !== "of") n[k] = P[k];
+    return CBZ.bakeSig("carve|" + v + "|" + CBZ.bakeHash(n) + "|" + ["up", "hard", "near", "bed", "line"].map((k) => CBZ.bakeHashArr(G[k])).join());
+  }
 
   // what is asked of it afterwards, at any point
-  function field(P, G, scree, bend) {
-    const { nx, nz, N, s, x0, z0, z } = G, salt = P.salt | 0, flow = new Float32Array(N), gx = new Float32Array(N), gz = new Float32Array(N), rock = new Float32Array(N);
+  function field(P, G, scree, flow, bend, key) {
+    const { nx, nz, N, s, x0, z0, z } = G, salt = P.salt | 0, gx = new Float32Array(N), gz = new Float32Array(N), rock = new Float32Array(N);
     const soft = new Float32Array(N); for (let j = 1; j < nz - 1; j++) for (let k = j * nx + 1; k < j * nx + nx - 1; k++) soft[k] = (z[k] * 4 + (z[k - 1] + z[k + 1] + z[k - nx] + z[k + nx]) * 2 + z[k - nx - 1] + z[k - nx + 1] + z[k + nx - 1] + z[k + nx + 1]) / 16;
     for (let j = 1; j < nz - 1; j++) for (let k = j * nx + 1; k < j * nx + nx - 1; k++) {
       const a = (gx[k] = (soft[k + 1] - soft[k - 1]) / (2 * s)), b = (gz[k] = (soft[k + nx] - soft[k - nx]) / (2 * s)), sl = hypot(a, b);
-      rock[k] = sm((sl - 0.62) / 0.36) * sm((z[k] - P.rock[0] * 0.8) / 50) * (1 - scree[k]); flow[k] = sm((Math.log(G.area[k] / (s * s)) - 1.6) / 4.2);
+      rock[k] = sm((sl - 0.62) / 0.36) * sm((z[k] - P.rock[0] * 0.8) / 50) * (1 - scree[k] / 255);
     }
-    for (const k of ["up", "hard", "near", "bed", "line", "jx", "jz", "to", "far", "area", "order", "when", "from", "next", "level"]) G[k] = null;
     const line = (A, k, f, g) => (A[k] * (1 - f) + A[k + 1] * f) * (1 - g) + (A[k + nx] * (1 - f) + A[k + nx + 1] * f) * g;
     const cub = (a, b, c, d, t) => b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
     /* RIBS: every cell has a wave whose crests run down the slope as it lies there; a point has the mean of the nine around it.
@@ -193,13 +207,13 @@
       return S ? H / S : 0;
     }
     const p = { x: 0, z: 0 }, [bedT, bedK] = P.ledge;
-    const R = { x0, z0, w: P.w, d: P.d, s, nx, nz, z,
+    const R = { x0, z0, w: P.w, d: P.d, s, nx, nz, z, key,
       at(x, y, o) {
         bend.to(x, y, p); const X = p.x - x0, Y = p.z - z0, u = X / s, v = Y / s, i = floor(u), j = floor(v); o.h = o.rock = o.scree = o.flow = o.snow = 0; if (i < 1 || j < 1 || i > nx - 3 || j > nz - 3) return o;
         const f = u - i, g = v - j, k = j * nx + i, a = k - nx, c = k + nx, d = c + nx;
         if (z[k] + z[k + 1] + z[c] + z[c + 1] === 0) return o;
         let h = cub(cub(z[a - 1], z[a], z[a + 1], z[a + 2], f), cub(z[k - 1], z[k], z[k + 1], z[k + 2], f), cub(z[c - 1], z[c], z[c + 1], z[c + 2], f), cub(z[d - 1], z[d], z[d + 1], z[d + 2], f), g); if (h <= 0) return o;
-        const rk = line(rock, k, f, g), lies = line(scree, k, f, g), fl = line(flow, k, f, g), deep = P.snow ? P.snow(x, y, h, line(gx, k, f, g), line(gz, k, f, g), fl) : 0;
+        const rk = line(rock, k, f, g), lies = line(scree, k, f, g) / 255, fl = line(flow, k, f, g) / 255, deep = P.snow ? P.snow(x, y, h, line(gx, k, f, g), line(gz, k, f, g), fl) : 0;
         const low = sm((h - 14) / 50) * (1 - lies * 0.7), much = (rk + (1 - rk) * low * 0.16) * (1 - deep * 0.8); o.scree = lies * (1 - deep); o.flow = fl; o.snow = deep;
         if (much > 0.004) {
           const bold = 0.35 + 1.25 * noise(x, y, 150, salt + 77); for (const q of RIBS) h += much * bold * q.tall * ribs(q, X, Y);

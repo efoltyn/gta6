@@ -327,7 +327,7 @@
   let RANGE=null;
   F.rangeSteps=function*(){
     if(RANGE||!C.mtnCarve)return RANGE;
-    const r=yield* C.mtnCarve({x0:RX,z0:RZ,w:RW,d:RD,salt:31,tilt:beds,snow:snowLies,lift(x,z,o){
+    const r=yield* C.mtnCarve({x0:RX,z0:RZ,w:RW,d:RD,salt:31,bake:"frontier-range",of:/\/frontier\/(world|towns|places|mesas|estate_\w+)\.js/,tilt:beds,snow:snowLies,lift(x,z,o){
       const line=z+2380+310*sin(x/770)+180*cos(x/350),env=smooth((1-abs(line)/1150)*1.6)*smooth((x+3170)/700)*smooth((2780-x)/700);
       const reach=env>0&&coast(x,z)>60?farOff(x,z):0,wall=F.valleyAt&&reach>45?F.valleyAt(x,z)-1:0,near=smooth((reach-45)*(1+2*wall)/420),q=horn(x,z);
       o.up=reach>45?env*(.06+.94*near)*(.5+C.mtnGrain(x,z,520,5))*(1.0+1.7*q+wall):0;if(o.up<.004)o.up=0;
@@ -482,7 +482,14 @@
   const PARCEL=400,FINE=5,FN=PARCEL/FINE,PX=RW/PARCEL,PZ=RD/PARCEL,NX=PX*FN+1,NZ=PZ*FN+1,HX=NX+1>>1,HZ=NZ+1>>1,DONE=new Uint8Array(PX*PZ);
   const G5=F.rangeField={x0:RX,z0:RZ,w:RW,d:RD,parcel:PARCEL,fine:FINE,nx:NX,nz:NZ,hx:HX,hz:HZ,px:PX,pz:PZ,h:null,snow:null,scree:null,flow:null,rugged};
   const plain=(p,r)=>p<0||r<0||p>=PX||r>=PZ||!C.mtnCarve||F.range().high(RX+(p+.5)*PARCEL,RZ+(r+.5)*PARCEL,PARCEL/2+45)<.3;
-  function rugged(p,r){const n=r*PX+p;if(!DONE[n])DONE[n]=plain(p,r)?1:(survey(p,r),2);return DONE[n]===2;}
+  // (kept from one visit to the next with the range it was made of: core/bakecache.js)
+  let kept=0;const keep=()=>{
+    const R=F.range();if(!R||!R.key)return;
+    if(!kept){kept=1;const q=[R.key];for(const i of F.skiTowns||[]){const S=F.skiRun(i);q.push(C.bakeHash([S.pts,S.y,S.half]));}R.fine=q.join("|");
+      const got=C.bakeGet("frontier-survey",R.fine);if(got&&got.h&&got.h.length===NX*NZ&&got.done.length===DONE.length){kept=2;for(const k of ["h","snow","scree","flow"])G5[k]=got[k];DONE.set(got.done);}}
+    else if(kept===1&&DONE.every(v=>v)){kept=2;C.bakePut("frontier-survey",R.fine,{h:G5.h,snow:G5.snow,scree:G5.scree,flow:G5.flow,done:DONE});}
+  };
+  function rugged(p,r){const n=r*PX+p;if(!kept&&C.mtnCarve)keep();if(!DONE[n])DONE[n]=plain(p,r)?1:(survey(p,r),2);return DONE[n]===2;}
   function survey(p,r){
     if(!G5.h){G5.h=new Float32Array(NX*NZ);G5.snow=new Uint8Array(NX*NZ);G5.scree=new Uint8Array(HX*HZ);G5.flow=new Uint8Array(HX*HZ);}
     const R=F.range(),x0=RX+p*PARCEL,z0=RZ+r*PARCEL,n=PARCEL/step,q=step/FINE,m=n+1,L=new Float32Array(m*m),K=new Float32Array(m*m),N=new Float32Array(m*m),H=G5.h;let cut=false;
@@ -604,7 +611,7 @@
       g.setIndex(ix);g.computeVertexNormals();
       const mesh=new THREE.Mesh(g,under?wet:mat);mesh.receiveShadow=true;mesh.userData.terrain=true;mesh.name="Frontier land";A.root.add(mesh);
     }}
-    yield;deep(A,wet,have);
+    yield;deep(A,wet,have);if(drawn){for(let r=0;r<PZ;r++)for(let p=0;p<PX;p++)rugged(p,r);keep();}
     // (the ground of the range between its trees and under its snow: the lowland's own at the foot, then grass, heath, stony ground)
     if(drawn)yield* F.rangeLand(A,{map:tex},(c,x,z,y)=>{
       const n=noise(x,z,185)*.62+noise(x,z,54)*.28+seed(floor(x/step),floor(z/step))*.1;paint(c,x,z,min(y,18),n,0,0,0,.8,true);
