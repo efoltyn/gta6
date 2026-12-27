@@ -85,12 +85,12 @@
      no head, then the number alone on that colour. */
   function disc(r, d, mine) {
     const c = document.createElement("canvas"), x = sheet(c, d, d), m = d / 2, ring = mine ? d * 0.085 : Math.max(1.5, d * 0.075), f = r.pic;
-    const col = r.color || "#8a94a3", ink = dark(col) ? "#fff" : INK;
+    const col = typeof r.color === "number" ? "#" + r.color.toString(16).padStart(6, "0") : r.color || "#8a94a3", ink = dark(col) ? "#fff" : INK;
     x.fillStyle = "rgba(6,8,12,.85)"; round(x, m, m, m); x.fill();
     x.fillStyle = mine ? "#ffc62e" : f ? col : "#f4f6f9"; round(x, m, m, m - 1); x.fill();
     if (mine) { x.fillStyle = INK; round(x, m, m, m - ring); x.fill(); }
     x.save(); round(x, m, m, m - 1 - ring - (mine ? 0.6 : 0)); x.clip();
-    x.fillStyle = f ? "#5d6b7c" : col; x.fillRect(0, 0, d, d);
+    x.fillStyle = !f ? col : r.beast ? "#d5e0ea" : "#5d6b7c"; x.fillRect(0, 0, d, d);
     if (f) { const s = Math.min(f.width, f.height), q = d - 2 - ring; x.imageSmoothingQuality = "high"; x.drawImage(f, (f.width - s) / 2, (f.height - s) / 2, s, s, m - q / 2, m - q / 2 - d * 0.02, q, q); }
     x.restore();
     if (r.num == null && f) return c;
@@ -113,13 +113,13 @@
     const F = ASK[0], beast = !!(F.spec && F.spec.beast),            // (an animal's picture is his head already)
       p = CBZ.cityMugshotSoon ? CBZ.cityMugshotSoon(F.spec, beast ? { w: 132, h: 132, clear: true } : { w: 256, h: 256, frame: "bust", clear: true }) : false;
     if (p === null) return;
-    ASK.shift(); F.spec = null; F.pic = null; if (!p) return; if (beast) { F.pic = p; return; }
+    ASK.shift(); F.spec = null; F.pic = null; if (!p) return; if (beast) { F.pic = p; F.beast = true; return; }
     F.pic = document.createElement("canvas"); F.pic.width = F.pic.height = 132;      // the head out of the head and shoulders
     F.pic.getContext("2d").drawImage(p, 70, 25, 108, 108, 0, 0, 132, 132);
   }
   // a photograph that has come since: his discs are drawn anew
   function pictures() {
-    for (const r of R.racers) if (r.face && r.face.pic) { r.pic = r.face.pic; r.face = r.disc = r.small = null; }
+    for (const r of R.racers) if (r.face && r.face.pic) { r.pic = r.face.pic; r.beast = r.face.beast; r.face = r.disc = r.small = null; }
   }
 
   // ---------------------------------------------------------------- the map

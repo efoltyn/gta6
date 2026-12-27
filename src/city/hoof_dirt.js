@@ -16,7 +16,7 @@
 (function () {
   "use strict";
   const CBZ = window.CBZ, THREE = window.THREE; if (!CBZ || !THREE || !THREE.InstancedBufferGeometry || !CBZ.scene) return;
-  const N = 900, G = 9.8, R = Math.random;
+  const N = 900, R = Math.random, lin = (c, k) => Math.pow(((c >> k) & 255) / 255, 2.1);
   //           how many   how big   colours                       dust
   const KIND = {
     track: { n: 9, s: .058, c: [0x3b2a1d, 0x4b3625, 0x2f2118], dust: .5, dc: 0x8d7355 },
@@ -51,7 +51,7 @@
       const i = at; at = (at + 1) % N; const back = .4 + R() * 4.2 * f, up = 1.4 + R() * R() * 5.4 * f + R() * 1.2, side = (R() - .5) * 2.8, c = K.c[(R() * 3) | 0], e = .8 + .4 * R(), j = i * 4;
       A.iFrom.array[j] = x + (R() - .5) * .14; A.iFrom.array[j + 1] = y + .04; A.iFrom.array[j + 2] = z + (R() - .5) * .14; A.iFrom.array[j + 3] = now + R() * .03;
       A.iVel.array[j] = -fx * back - fz * side; A.iVel.array[j + 1] = up; A.iVel.array[j + 2] = -fz * back + fx * side; A.iVel.array[j + 3] = K.s * big * (.45 + 1.1 * R() * R());
-      A.iCol.array[i * 3] = ((c >> 16) & 255) / 255 * e; A.iCol.array[i * 3 + 1] = ((c >> 8) & 255) / 255 * e; A.iCol.array[i * 3 + 2] = (c & 255) / 255 * e;
+      A.iCol.array[i * 3] = lin(c, 16) * e; A.iCol.array[i * 3 + 1] = lin(c, 8) * e; A.iCol.array[i * 3 + 2] = lin(c, 0) * e;
     }
     if (n) { A.iFrom.needsUpdate = A.iVel.needsUpdate = A.iCol.needsUpdate = true; last = now; mesh.visible = true; }
     const wet = CBZ.weatherWet ? +CBZ.weatherWet() || 0 : 0;
