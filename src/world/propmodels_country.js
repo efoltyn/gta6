@@ -22,19 +22,20 @@
   const TIMBER = 0x5b4937, BOARD = 0x86704f, RUST = 0x7d4a2c, BLACK = 0x1b1c1e, STEEL = 0x6d7276;
 
   // ---------------------------------------------------------------- wood
-  // a length of trunk along z about (x, y, z): bark, two sawn faces with the heart in them
-  function log(b, x, y, z, len, r, i, bark) {
+  // a length of trunk along z about (x, y, z): bark, two sawn faces with the heart in them. core: buried in a pile, only its ends are seen
+  const log = CBZ.propLog = function (b, x, y, z, len, r, i, bark, core) {
     const h = bark || mix(0x5d4736, 0x77604a, R(i, 2)), s = 8, tw = R(i, 3) * TAU;
-    b.at(x, y, z, HP, tw, 0); b.lathe([[r * 0.98, -len / 2], [r * (0.96 + 0.08 * R(i, 5)), len * (R(i, 6) - 0.5) * 0.5], [r * 0.95, len / 2]], s, h, 0, 0, 0, 0, 0, 0, CL);
+    b.at(x, y, z, HP, tw, 0); if (!core) b.lathe([[r * 0.98, -len / 2], [r * (0.96 + 0.08 * R(i, 5)), len * (R(i, 6) - 0.5) * 0.5], [r * 0.95, len / 2]], s, h, 0, 0, 0, 0, 0, 0, CL);
     for (const e of [-1, 1]) b.lathe([[r * 0.97, 0], [r * 0.93, 0.008], [0, 0.008]], s, function (a, c, d) { const q = Math.hypot(a, d); return q > r * 0.95 ? dim(h, 0.8) : q > r * 0.5 ? 0xc4a272 : 0x9c7347; }, 0, e * len / 2, 0, e < 0 ? PI : 0, 0, 0, CL);
     b.back();
-  }
-  /* A RICK OF SAWLOGS, 4.6 m long, between four stakes on two bearers. */
+  };
+  /* A RICK OF SAWLOGS between stakes on two bearers. o: { l how long the logs, w how many on the ground, rows, r half a log's thickness, snow } */
   X.logs = function (b, o) {
-    for (const z of [-1.5, 1.5]) b.box(3.3, 0.14, 0.18, TIMBER, 0, 0.07, z); let n = 0;
-    for (let j = 0; j < 4; j++) for (let i = 0; i < 6 - j; i++) { const r = 0.205 + R(n, 7) * 0.03; log(b, (i - (5 - j) / 2) * 0.468, 0.365 + j * 0.398, (R(n, 8) - 0.5) * 0.3, 4.45 + R(n, 9) * 0.3, r, n++); }
-    for (const s of [-1, 1]) for (const q of [-1.5, 1.5]) { b.rod(s * 1.47, 0, q, s * 1.60, 1.55, q, 0.05, 7, 0x4e3d2e, CL); }
-    if (o.snow) for (let i = 0; i < 3; i++) b.blob(12, 6, function (x, y, z) { return [x * 0.27, Math.max(-0.02, y) * 0.13, z * 2.15 * (0.95 + 0.05 * sin(x * 9))]; }, 0xe4eaee, (i - 1) * 0.468, 1.78, 0, 0, 0, 0, CL);
+    const l = o.l || 4.6, w = o.w || 6, J = o.rows || 4, r0 = o.r || 0.218, p = r0 * 2.15, up = r0 * 1.83, zs = l * 0.33, hw = w * p / 2, top = 0.14 + r0 + (J - 1) * up; let n = 0;
+    for (const z of [-zs, zs]) b.box(hw * 2 + 0.5, 0.14, 0.18, TIMBER, 0, 0.07, z);
+    for (let j = 0; j < J; j++) for (let i = 0; i < w - j; i++) { const r = r0 * (0.94 + R(n, 7) * 0.14); log(b, (i - (w - 1 - j) / 2) * p, 0.14 + r0 + j * up, (R(n, 8) - 0.5) * 0.3, l * (0.97 + R(n, 9) * 0.065), r, n++, 0, i > 0 && i < w - 1 - j && j < J - 1); }
+    for (const s of [-1, 1]) for (const q of [-zs, zs]) b.rod(s * (hw + 0.07), 0, q, s * (hw + 0.20), top * 1.12, q, 0.05 + r0 * 0.05, 7, 0x4e3d2e, CL);
+    if (o.snow) for (let i = 0; i < w - J + 1; i++) b.blob(12, 6, function (x, y, z) { return [x * r0 * 1.24, Math.max(-0.02, y) * r0 * 0.6, z * l * 0.467 * (0.95 + 0.05 * sin(x * 9))]; }, 0xe4eaee, (i - (w - J) / 2) * p, top + r0 * 0.93, 0, 0, 0, 0, CL);
   };
   /* SPLIT WOOD in a row: a billet is a wedge of a round, bark on its back. o: { l long, h high } */
   X.woodstack = function (b, o) {
@@ -242,14 +243,14 @@
 
   // ---------------------------------------------------------------- the water's edge
   const NET = 0x3c6a5b, NET2 = 0x7a6a45;
-  /* LOBSTER POTS, stacked: a slatted base, three hoops, netting drawn over them with its knots, the door on its cord. */
+  /* LOBSTER POTS, stacked (o.few: three of them and a buoy): a slatted base, three hoops, netting drawn over them with its knots, the door on its cord. */
   const pot = function (b, x, y, z, ry, s) {
     b.at(x, y, z, 0, ry, 0); for (const q of [-0.21, 0, 0.21]) b.box(0.70, 0.022, 0.05, plank(0x7a6a4e, s++), 0, 0.011, q); for (const p of [-0.32, 0, 0.32]) b.box(0.045, 0.022, 0.50, plank(0x7a6a4e, s++), p, 0.033, 0); for (const p of [-0.33, 0, 0.33]) b.tube([[p, 0.04, -0.235], [p, 0.18, -0.235]].concat(arc(p, 0.18, 0, 0.235, PI, 0, 6, "zy").slice(1, -1), [[p, 0.18, 0.235], [p, 0.04, 0.235]]), 0.013, 5, 0x5e4c36, CL);
     const skin = [[-0.228, 0.05], [-0.228, 0.18]].concat(arc(0, 0.18, 0, 0.228, PI, 0, 6).slice(1, -1).map(function (p) { return [p[0], p[1]]; }), [[0.228, 0.18], [0.228, 0.05]]), D = 0x26443b;
     for (let i = 0; i < 6; i++) { const p = -0.27 + i * 0.108; b.tube(skin.map(function (q) { return [p, q[1], q[0]]; }), 0.0035, 3, NET, { caps: false, clean: true }); } skin.forEach(function (q, i) { if (i) b.rod(-0.33, q[1], q[0], 0.33, q[1], q[0], i % 2 ? 0.0035 : 0.008, 3, i % 2 ? NET : 0x6b5a40, CL); }); for (const p of [-0.335, 0.335]) b.slab(skin.map(function (q) { return [q[0] * 0.98, q[1]]; }), 0.004, D, p * 0.985, 0, 0, 0, -HP, 0, CL); b.lathe([[0.10, 0], [0.06, 0.10]], 8, 0x4b7568, 0.33, 0.20, 0, 0, 0, HP, { clean: true });
     b.back();
   };
-  X.pots = function (b, o) { let s = o.n || 0; for (let j = 0; j < 3; j++) for (let i = 0; i < 4 - j; i++) pot(b, (i - (3 - j) / 2) * 0.76, j * 0.435, (R(i, j + s) - 0.5) * 0.06, (R(i, j + s + 5) - 0.5) * 0.12, i + j * 7); for (let i = 0; i < 5; i++) X.buoy(b.at(1.72 + (i % 3) * 0.10, 0.10 + (i > 2 ? 0.16 : 0), -0.25 + (i % 3) * 0.24 + (i > 2 ? 0.12 : 0), HP, 0.5 + i * 0.6, 0), { n: i }), b.back(); b.at(-1.75, 0, 0.1); coil(b, 0.24, 5, 0x9c8a5e); b.back(); };
+  X.pots = function (b, o) { let s = o.n || 0; if (o.few) { for (let i = 0; i < 3; i++) pot(b, i > 1 ? 0.02 : i * 0.8 - 0.4, i > 1 ? 0.435 : 0, 0, (R(i, s) - 0.5) * 0.12, i * 7 + s); b.at(0.3, 0.55, 0.30, 1.2, 0.4, 0); X.buoy(b, { n: s }); b.back(); return; } for (let j = 0; j < 3; j++) for (let i = 0; i < 4 - j; i++) pot(b, (i - (3 - j) / 2) * 0.76, j * 0.435, (R(i, j + s) - 0.5) * 0.06, (R(i, j + s + 5) - 0.5) * 0.12, i + j * 7); for (let i = 0; i < 5; i++) X.buoy(b.at(1.72 + (i % 3) * 0.10, 0.10 + (i > 2 ? 0.16 : 0), -0.25 + (i % 3) * 0.24 + (i > 2 ? 0.12 : 0), HP, 0.5 + i * 0.6, 0), { n: i }), b.back(); b.at(-1.75, 0, 0.1); coil(b, 0.24, 5, 0x9c8a5e); b.back(); };
   // a pot buoy: a foam bullet painted in its owner's bands on a stick, along y about its middle
   X.buoy = function (b, o) { const c = [[0xc85a28, 0xe4e0d2], [0xe0b43a, 0x2f5a8a], [0xe4e0d2, 0xa83a31]][(o.n || 0) % 3]; b.lathe([[0.02, -0.17], [0.075, -0.15], [0.09, -0.08], [0.09, 0.08], [0.06, 0.14], [0.02, 0.17]], 9, function (x, y) { return y > 0.0 ? c[0] : c[1]; }, 0, 0, 0, 0, 0, 0, CL); b.rod(0, -0.24, 0, 0, 0.36, 0, 0.012, 5, 0x8a7350, CL); };
   // rope laid down in a coil

@@ -192,7 +192,7 @@
       let br=null;if(K.bk.berm||K.bk.bermB)for(const it=F.streetSkinSteps("trodden");;){const q=it.next();if(q.done){br=q.value;break;}if(tired()){yield;tired(true);}}                // (the trodden snow's picture: only where the plough threw some up)
       const own=Object.assign({},F.harbourPaints?.(L),F.streetPaints?.(L),F.kerbPaints?.(L)),snowy=hex=>new THREE.MeshLambertMaterial({color:hex,map:br.map});
       yield* F.finishPaintSteps(K,{...own,pole:L.paint(0x4a3d30),pin:L.paint(0x8f979a),can:L.paint(0x747b7e),wire:L.paint(0x16171a),tinM:L.paint(0x9aa0a2),redM:L.paint(0x9a2f24),...(br?{berm:snowy(0xf0f2f5),bermB:snowy(0xc9c4bb)}:{}),
-        brick:L.paint(0x7a4030),brickDk:L.paint(0x4d2d24),rust:L.paint(0x6e4430),steel:L.paint(0x4c4744),slag:L.paint(0x171615),conc:L.conc(0x7d766b)},{wire:false,ember:false,snow:false,berm:false,bermB:false,paper:false,paperB:false},tired);
+        brick:L.paint(0x7a4030),brickDk:L.paint(0x4d2d24),rust:L.paint(0x6e4430),steel:L.paint(0x4c4744),slag:L.paint(0x171615),conc:L.conc(0x7d766b),...(K.bk.chain?{chain:F.chain()}:{})},{wire:false,chain:false,ember:false,snow:false,berm:false,bermB:false,paper:false,paperB:false},tired);
     };
     const whole=()=>{const it=raise();while(!it.next().done);};
     // the snow the plough threw up: long low banks along both edges of a street,
