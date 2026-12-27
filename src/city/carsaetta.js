@@ -14,7 +14,7 @@
 (function () {
   "use strict";
   const CBZ = window.CBZ, THREE = window.THREE, K = CBZ && CBZ.carBench, A = CBZ && CBZ.carAtelier; if (!K || !A || !THREE || !CBZ.carBody) return;
-  const { P, lerp, clamp, ease, V, sub, add, cross, unit, mixV, Bench, comb, flip, orderRing, seam, pocket } = K, flow = CBZ.carBody.mono;
+  const { P, lerp, clamp, ease, V, sub, add, cross, unit, mixV, Bench, comb, flip, orderRing, seam } = K, thin = K.phone, flow = CBZ.carBody.mono;
   // tail -2.37, rear axle -1.43 (arch -1.82 .. -1.04), door -0.47 .. 0.85, front axle 1.29 (arch 0.90 .. 1.68), nose 2.37
   const xSill = flow([[-2.37, 0.80], [-2.10, 0.92], [-1.43, 0.995], [-1.00, 0.985], [-0.62, 0.925], [0.0, 0.880], [0.50, 0.895], [0.90, 0.955], [1.29, 0.985], [1.80, 0.940], [2.10, 0.850], [2.37, 0.640]]);
   const xLow = flow([[-2.37, 0.83], [-2.10, 0.950], [-1.43, 1.012], [-1.00, 1.000], [-0.66, 0.915], [-0.25, 0.835], [0.20, 0.835], [0.60, 0.905], [0.90, 0.965], [1.29, 0.995], [1.80, 0.945], [2.10, 0.855], [2.37, 0.645]]);
@@ -35,12 +35,15 @@
     if (z > 1.66) p[P.R][1] = lerp(p[P.R][1], p[P.Lip][1] + 0.040, ease((z - 1.66) / 0.10) * free);
     const top = q.ye + rise(z); p[P.S][1] = top; p[P.F][1] = Math.max(yLow(z), p[P.R][1] + 0.02); p[P.M][1] = clamp(yHip(z), p[P.F][1] + 0.02, top - 0.03);
     if (q.a > 0) { const b = p[P.Lip][1], k = q.a, t = [0.016, 0.032, 0.048, 0.064]; p[P.R][1] = lerp(p[P.R][1], b + t[0], k); for (let i = 1; i < 4; i++) p[P.R + i][1] = Math.max(p[P.R + i][1], b + t[i]); }
+    // behind the rear wheel its foot rises to the edge of the tail, and is cut off level with it
+    if (z < -1.90) { const e = ease((-1.90 - z) / 0.42) * free; for (let i = P.C0; i <= P.Lip; i++) p[i][1] = lerp(p[i][1], p[P.R][1] - 0.010, e); }
     const g0 = xSho(z) - xIn(z), k = g0 / Math.max(0.2, p[P.G0][0]); p[P.G0][0] = g0;
     // the drop: it narrows from the driver's shoulder to the tail
     const nar = q.g > 0 ? 1 - 0.13 * clamp((0.1 - z) / 1.7, 0, 1) * q.g : 1; for (let i = P.G0b; i <= P.R2; i++) p[i][0] *= k * nar; p[P.G0b][0] = g0 - 0.008;
     // the hood: down off the wings into the valley
     if (z > 0.95 && flat > 0) { const v = vale(z) * flat, X = [[0.86, 0.10], [0.66, 0.55], [0.36, 0.95], [0, 1.0]], lamp = ease((z - 1.55) / 0.2); for (let i = 0; i < 4; i++) { const o = p[P.G1 + i]; o[0] = lerp(o[0], g0 * X[i][0], flat); o[1] = q.ye + (0.012 + 0.02 * (1 - X[i][0] * X[i][0])) * flat - v * X[i][1] + (o[1] - q.ye) * q.g; } p[P.G0b][0] = lerp(p[P.G0b][0], g0 - lerp(0.012, 0.085, lamp), flat); p[P.G0b][1] = lerp(p[P.G0b][1], q.ye + 0.010 - v * 0.04, flat); if (p[P.G1][0] > p[P.G0b][0] - 0.02) p[P.G1][0] = p[P.G0b][0] - 0.02; }
   }
+  const steps = (a, b, n) => { const L = []; for (let i = 0; i <= n; i++) L.push(lerp(a, b, i / n)); return L; };
   const LAMP = { b0: 7, b1: 8, z0: 1.735, z1: 2.13 }, SLOT = { b0: 5, b1: 6, z0: -0.86, z1: -0.53 }, PANE = { b0: 11, b1: 12, z0: -2.03, z1: -0.97 }, NOSTRIL = { b0: 12, b1: 12, z0: 1.775, z1: 1.955 };
 
   /* ---- THE NOSE. A beak a hand thick, and under it one dark mouth from wheel to wheel;
@@ -61,8 +64,8 @@
       // the end of the mouth, round the corner to the arch: a carbon cheek
       const zs = [zN, 2.24, 2.08, 1.92, 1.76, 1.69], e = zs.map((z) => { const o = sec(z).pts; return [V(s * o[P.R][0], o[P.R][1], z + sweep(o[P.R][0], z)), V(s * (o[P.Lip][0] + 0.02), o[P.C0][1] - 0.012, z + sweep(o[P.Lip][0], z))]; }); for (let i = 0; i + 1 < zs.length; i++) B.quad(C.carbon, e[i][0], e[i + 1][0], e[i + 1][1], e[i][1], [s, 0, 0.3]);
     }
-    // the splitter, and a line of red along its edge
-    { const xs = [0, 0.16, 0.32, 0.48, w + 0.020], yS = yb - 0.022, F = xs.map((x) => [x, f(x) + 0.050]), R = xs.map((x) => [x, f(x) - 0.20]), v = (e, y, s) => V(s * e[0], y, e[1]); for (const s of [1, -1]) for (let i = 0; i < 4; i++) { B.quad(C.carbon, v(F[i], yS, s), v(F[i + 1], yS, s), v(R[i + 1], yS, s), v(R[i], yS, s), [0, 1, 0]); B.quad(C.carbon, v(F[i], yS - 0.013, s), v(F[i + 1], yS - 0.013, s), v(R[i + 1], yS - 0.013, s), v(R[i], yS - 0.013, s), [0, -1, 0]); B.quad(C.accent, v(F[i], yS, s), v(F[i + 1], yS, s), v(F[i + 1], yS - 0.013, s), v(F[i], yS - 0.013, s), front); } }
+    // the splitter, a thread of gold in its edge
+    A.lip(B, S, sec, C.carbon, C.accent, { mid: 0.058, side: 0.046, wide: 0.014, up: 0.020, thick: 0.014 });
     // what went in at the mouth comes out on the hood: a slot as wide as two hands, a fin of paint down its middle
     { const q = (z, k, s) => { const o = sec(z).pts, a = o[P.R2], c = o[P.RC], x = lerp(a[0], c[0], k); return V(s * x, lerp(a[1], c[1], k), z + sweep(x, z)); }, H = NOSTRIL, dn = (e, d) => V(e[0] * 0.94, e[1] - d, e[2]); for (const s of [1, -1]) { const a = q(H.z1, 0, s), b = q(H.z1, 1, s), c = q(H.z0, 1, s), d = q(H.z0, 0, s), c1 = dn(c, 0.095), d1 = dn(d, 0.085); B.quad(C.dark, a, b, c1, d1, [0, 1, -0.3]); B.quad(C.deep, d, c, c1, d1, front); B.tri(C.dark, a, d, d1, [-s, 0, 0]); B.bar(C.carbon, a, d, 0.010, 0.008, [0, 1, 0]); B.bar(C.carbon, d, c, 0.012, 0.010, [0, 1, 0]); } const a = q(H.z1, 1, 1), c = q(H.z0, 1, 1); for (const s of [1, -1]) B.tri(M.paint, add(a, [s * 0.006, -0.002, 0]), add(c, [s * 0.014, 0.004, 0]), add(c, [s * 0.010, -0.09, 0]), [s, 0, 0]); B.tri(M.paint, a, add(c, [0.014, 0.004, 0]), add(c, [-0.014, 0.004, 0]), [0, 1, 0]); }
     // the badge on the beak: an arrow, not a shield
@@ -71,9 +74,11 @@
   /* ---- A LAMP: three arrowheads of light one behind the other, flying outward, and under
      them two eyes on a black rail. */
   function lamp(B, S, sec, M, C, s) {
-    const L = pocket(B, S, sec, s, LAMP, 0.075, { wall: C.dark, floor: C.deep, lens: C.lens, glint: C.glint, rim: C.carbon }), { at, out } = L;
-    for (let i = 0; i < 3; i++) { const u = 0.115 - i * 0.082, w = 0.050, tip = at(u + 0.040, -0.012, -0.026), a = at(u - 0.022, 0.040, -0.034), b = at(u - 0.022, -0.052, -0.034); for (const e of [a, b]) { B.bar(C.carbon, add(tip, out, -0.012), add(e, out, -0.012), 0.022, 0.014, out); B.bar(M.front, tip, e, i ? 0.0085 : 0.0125, 0.007, out); } }
-    for (const [u, v] of [[-0.105, 0.012], [-0.020, 0.018]]) { const o = at(u, v, -0.052), look = unit([s * 0.05, 0.10, 1]); B.lathe(C.bright, o, look, [[0.022, -0.02], [0.030, 0.012], [0.026, 0.016]], 12); B.disc(M.front, add(o, look, 0.006), look, 0.025, 12, 0.014); }
+    const L = A.line([[2.122, 0.10], [2.128, 0.42], [2.096, 0.80], [2.030, 0.96], [1.900, 0.90], [1.780, 0.70], [1.744, 0.50], [1.780, 0.36], [1.920, 0.16], [2.050, 0.05]], thin ? 10 : 34, true), H = A.port(B, S, sec, s, LAMP, L, M.paint, { wall: C.dark, floor: C.deep, lens: C.lens, rim: C.carbon, w: 0.010 }, 0.080);
+    const look = unit([s * 0.08, 0.14, 1]); for (const [z, v, r] of [[2.040, 0.42, 0.0370], [1.948, 0.46, 0.0330]]) A.cup(B, { bright: C.bright, dark: C.dark, lit: M.front }, H.on(z, v, -0.036), look, r, 0.042, 20);
+    // the arrowheads: thin as a pencil, bent with the wing, each on a shelf of its own
+    for (let i = 0; i < 3; i++) { const z = 2.098 - i * 0.086, d = -0.016 - i * 0.002, T = [[z - 0.036 - i * 0.010, 0.86 - i * 0.075], [z - 0.004, 0.62], [z + 0.012, 0.40 + i * 0.045], [z - 0.002, 0.24 + i * 0.05], [z - 0.024, 0.12 + i * 0.075]].map((q) => H.on(q[0], q[1], d)), o = { n: 12, k: 5, up: H.out }; if (!thin) A.rod(B, C.carbon, T.map((q) => add(q, H.out, -0.010)), [0.022, 0.012], o); A.rod(B, M.front, T, (t) => (i ? 0.0085 : 0.0115) * (0.55 + 0.45 * Math.sin(Math.PI * t)), o); }
+    if (C.glint) { const q = (z, v) => H.on(z, v, 0.0025); B.quad(C.glint, q(1.99, 0.12), q(2.02, 0.10), q(1.93, 0.86), q(1.90, 0.84), H.out); }
   }
   /* ---- THE SIDE. Where the door ends the hip begins as a blade, and behind the blade the
      air goes in; a thumb of carbon splits it. Under the door a skirt that ends in a fin. */
@@ -82,9 +87,9 @@
     for (let i = 0; i < 2; i++) { B.quad(C.dark, F[i], F[i + 1], R[i + 1], R[i], side); B.quad(C.carbon, f[i], f[i + 1], F[i + 1], F[i], [0, 0, -1]); B.quad(C.deep, r[i], r[i + 1], R[i + 1], R[i], [0, 0, 1]); B.bar(M.paint, add(r[i], [s * 0.002, 0, 0]), add(r[i + 1], [s * 0.002, 0, 0]), 0.022, 0.016, side); } B.quad(C.carbon, f[0], F[0], R[0], r[0], [0, 1, 0]); B.quad(C.dark, f[2], F[2], R[2], r[2], [0, -1, 0]);
     comb(B, C.rib, [r[0], r[1], r[2], R[2], R[1], R[0]].map((p) => [p[0], p[1]]), K.phone ? 0.060 : 0.018, 0.004, (p) => V(p[0], p[1], H.z0 + 0.03), 0, [0, 0, 1]);
     { const a = inn(mixV(f[0], f[2], 0.52), 0.030, -0.02), b = inn(mixV(r[0], r[2], 0.50), 0.045, 0.02); B.bar(C.carbon, a, b, 0.090, 0.010, [0, 1, 0]); B.bar(C.accent, add(a, [s * 0.046, 0.006, 0]), add(b, [s * 0.046, 0.006, 0]), 0.004, 0.004, [0, 1, 0]); }
-    // the skirt
-    const g = [0.86, 0.45, 0.0, -0.45, -0.80, -1.00]; for (let i = 0; i + 1 < g.length; i++) { const a = q(g[i], P.R), b = q(g[i + 1], P.R), o = (k) => 0.018 + 0.030 * ease((-g[k] + 0.2) / 1.2), y = p0(sec, g[i]), y1 = p0(sec, g[i + 1]), A = [V(a[0] + s * o(i), y + 0.012, a[2]), V(a[0] - s * 0.05, y + 0.012, a[2]), V(a[0] + s * o(i), y - 0.006, a[2])], E = [V(b[0] + s * o(i + 1), y1 + 0.012, b[2]), V(b[0] - s * 0.05, y1 + 0.012, b[2]), V(b[0] + s * o(i + 1), y1 - 0.006, b[2])]; B.quad(C.carbon, A[0], A[1], E[1], E[0], [0, 1, 0]); B.quad(C.carbon, A[0], A[2], E[2], E[0], side); }
-    { const a = q(-0.99, P.R), y = p0(sec, -0.99); B.bar(C.carbon, V(a[0] + s * 0.030, y + 0.040, -0.86), V(a[0] + s * 0.045, y + 0.075, -1.01), 0.008, 0.10, side); }
+    // the skirt: a shelf that comes out toward the rear wheel, and its last foot turned up
+    { const R = steps(0.86, -1.00, thin ? 4 : 12).map((z) => { const a = q(z, P.R), y = p0(sec, z), o = 0.018 + 0.034 * ease((0.2 - z) / 1.1), u = 0.050 * Math.pow(Math.max(0, (-0.62 - z) / 0.38), 2); return [V(a[0] - s * 0.050, y - 0.004, z), V(a[0] + s * (o - 0.006), y - 0.004 + u, z), V(a[0] + s * o, y + 0.004 + u, z), V(a[0] + s * (o - 0.008), y + 0.012 + u, z), V(a[0] - s * 0.004, y + 0.046, z)]; }); B.skin(C.carbon, R, (e) => [s * 0.6, 0.9, 0]); if (!thin) B.skin(C.carbon, R.map((r) => r.slice(0, 2)), () => [0, -1, 0]); if (!thin) A.rod(B, C.accent, R.map((r) => r[2]), 0.0055, { raw: true, k: 5 }); }
+    for (const d of S.doors) if (d.side === s) for (const z of [d.z0, d.z1]) A.jamb(B, S, sec, s, z, C.deep);
   }
   const p0 = (sec, z) => sec(z).pts[P.C0][1];
 
@@ -99,17 +104,20 @@
       const L = m(hol).map((q) => at(q[0], q[1])), I = m(hol).map((q) => V(q[0] * 0.96, lerp(y0 + 0.25, q[1], 0.95), f(q[0]) + 0.17)); for (let i = 0; i < L.length; i++) { const j = (i + 1) % L.length; if (Math.abs(L[i][0]) < 1e-6 && Math.abs(L[j][0]) < 1e-6) continue; B.quad(C.dark, L[i], L[j], I[j], I[i], sub(V(s * 0.35, y0 + 0.25, zT + 0.08), mixV(L[i], I[j], 0.5))); B.bar(C.carbon, add(L[i], back, 0.002), add(L[j], back, 0.002), 0.012, 0.008, back); }
       B.poly(C.deep, m(hol).map((q) => [q[0] * 0.96, lerp(y0 + 0.25, q[1], 0.95)]), null, (q) => V(q[0], q[1], f(q[0]) + 0.17), back); comb(B, C.rib, m(hol).map((q) => [q[0] * 0.97, lerp(y0 + 0.25, q[1], 0.96)]), K.phone ? 0.082 : 0.024, 0.005, (q) => V(q[0], q[1], f(q[0]) + 0.075), 0, back);
       // the arrow
-      const A = [[w - 0.050, yt - 0.078], [0.46, yt - 0.088], [0.18, yt - 0.108], [0, yt - 0.142]]; for (let i = 0; i < 3; i++) { const a = at(s * A[i][0], A[i][1], 0.014), b = at(s * A[i + 1][0], A[i + 1][1], 0.014); B.bar(C.carbon, add(a, back, -0.016), add(b, back, -0.016), 0.044, 0.030, back); B.bar(M.tail, a, b, 0.016, 0.012, back); }
-      B.bar(M.tail, at(s * (w - 0.050), yt - 0.083, 0.012), at(s * (w - 0.060), y0 + 0.185, 0.012), 0.010, 0.010, back);
-      // fins under it
-      for (let i = 0; i < 3; i++) { const x = s * (0.17 + i * 0.20); B.bar(C.carbon, V(x, y0 - 0.035, zT + 0.20), V(x * 1.03, y0 - 0.060, zT - 0.060), 0.009, 0.125, [0, 1, 0]); }
+      const Q = [[0, yt - 0.144], [0.06, yt - 0.133], [0.18, yt - 0.108], [0.46, yt - 0.088], [w - 0.110, yt - 0.079], [w - 0.062, yt - 0.096], [w - 0.058, yt - 0.150], [w - 0.070, y0 + 0.180]], lay = (d) => Q.map((q) => at(s * q[0], q[1], d)); if (!thin) A.rod(B, C.carbon, lay(-0.004), [0.048, 0.030], { n: 40, k: 6, square: 3, up: back, caps: false }); A.rod(B, M.tail, lay(0.013), (t) => [lerp(0.021, 0.0095, t), 0.013], { n: 40, k: 6, square: 2.6, up: back });
+      // fins under it, from the shadow of the axle out into the light
+      for (let i = 0; i < 3; i++) { const x = s * (0.17 + i * 0.20), z = f(x), o = [s * (0.012 + i * 0.012), 0, 0], L2 = [[z + 0.24, y0 - 0.060], [z - 0.020, y0 - 0.078], [z - 0.052, y0 - 0.062], [z - 0.040, y0 + 0.004], [z + 0.10, y0 + 0.004]]; for (const n of [1, -1]) B.poly(C.carbon, L2, null, (q) => V(x + n * 0.0045 - o[0] * (q[1] - y0) / 0.07, q[1], q[0]), [n, 0, 0]); if (!thin) for (let k = 0; k < 3; k++) { const e = (q) => V(x - o[0] * (q[1] - y0) / 0.07, q[1], q[0]); B.bar(C.carbon, e(L2[k]), e(L2[k + 1]), 0.009, 0.002, [1, 0, 0]); } }
     }
-    { const y = p[P.C0][1] + 0.055, L = [[w - 0.05, zT + 0.24], [w - 0.09, zT + 0.02], [0.30, zT - 0.07]], F = L.concat(flip(L)); B.poly(C.dark, F, null, (q) => V(q[0], y0 + 0.004 - 0.2 * Math.max(0, q[1] - zT), q[1]), [0, -1, 0]); for (let i = 0; i + 1 < F.length; i++) B.bar(C.carbon, V(F[i][0], y0 + 0.004 - 0.2 * Math.max(0, F[i][1] - zT), F[i][1]), V(F[i + 1][0], y0 + 0.004 - 0.2 * Math.max(0, F[i + 1][1] - zT), F[i + 1][1]), 0.030, 0.016, [0, 1, 0]); void y; }
+    { const X = steps(-(w - 0.055), w - 0.055, thin ? 6 : 16), R = X.map((x) => { const z = f(x), k = Math.pow(Math.abs(x) / w, 4), e = 0.030 - 0.046 * k; return [V(x, y0 - 0.044, z + 0.26), V(x, y0 - 0.004, z - e + 0.006), V(x, y0 + 0.004, z - e), V(x, y0 + 0.016, z - e + 0.004), V(x, y0 + 0.020, z + 0.05)]; }); B.skin(C.carbon, R, (q) => [0, q[1] > y0 + 0.006 ? 1 : -1, -0.6]); }
     // three pipes, steel gone blue and gold with the heat
     const py = y0 + 0.232; for (const [x, r] of [[0, 0.066], [0.142, 0.050], [-0.142, 0.050]]) { const o = V(x, py - (x ? 0.012 : 0), zT - 0.030), n = K.phone ? 10 : 20; B.lathe(C.blue, o, back, [[r * 0.98, -0.16], [r, -0.05]], n); B.lathe(C.heat, o, back, [[r, -0.05], [r * 1.01, -0.012]], n); B.lathe(C.steel, o, back, [[r * 1.01, -0.012], [r * 1.02, 0.012], [r * 0.90, 0.014]], n); B.lathe(C.steel, o, back, [[r * 0.90, 0.014], [r * 0.86, -0.06]], n, true); B.lathe(C.deep, o, back, [[r * 0.86, -0.06], [0, -0.10]], n, false); }
     // the blade: it stands on two swans' necks a hand over the deck, the third lamp in its edge
-    { const y = sec(-2.2).pts[P.RC][1] + 0.060, W = [[-2.12, 0.004], [-2.20, 0.020], [-2.32, 0.030], [-2.385, 0.046]], X = [-0.70, -0.35, 0, 0.35, 0.70], bend = (x) => 0.10 * Math.pow(Math.abs(x) / 0.7, 2); for (let k = 0; k < 4; k++) for (let i = 0; i < 3; i++) for (const n of [1, -1]) { const q = (x, e) => V(x, y + e[1] - (n < 0 ? 0.016 : 0) - 0.012 * Math.abs(x), e[0] + bend(x)); B.quad(n > 0 ? M.paint : C.carbon, q(X[k], W[i]), q(X[k + 1], W[i]), q(X[k + 1], W[i + 1]), q(X[k], W[i + 1]), [0, n, 0]); } for (let k = 0; k < 4; k++) { const e = (x, i, d) => V(x, y + W[i][1] - 0.012 * Math.abs(x) - 0.008, W[i][0] + bend(x) + d); B.bar(C.carbon, e(X[k], 3, -0.001), e(X[k + 1], 3, -0.001), 0.018, 0.006, back); B.bar(M.paint, e(X[k], 0, 0.001), e(X[k + 1], 0, 0.001), 0.018, 0.006, [0, 0, 1]); } B.bar(M.tail, V(-0.17, y + 0.038, -2.392), V(0.17, y + 0.038, -2.392), 0.008, 0.006, back);
-      for (const s of [1, -1]) { B.bar(C.carbon, V(s * 0.715, y - 0.022, -2.03), V(s * 0.715, y + 0.010, -2.30), 0.010, 0.060, [0, 1, 0]); const d = sec(-2.13).pts[P.G1]; B.bar(C.carbon, V(s * 0.34, d[1] - 0.03, -2.10), V(s * 0.34, y + 0.012, -2.20), 0.016, 0.060, [0, 0, 1]); } }
+    { const y = sec(-2.2).pts[P.RC][1] + 0.086, X = thin ? [-0.74, 0, 0.74] : [-0.74, -0.62, -0.42, -0.2, 0, 0.2, 0.42, 0.62, 0.74], lead = (x) => V(x, y - 0.016 * Math.pow(Math.abs(x) / 0.74, 2), -2.105 + 0.085 * Math.pow(Math.abs(x) / 0.74, 2)); A.foil(B, M.paint, C.carbon, X.map((x) => ({ o: lead(x), c: 0.265 - 0.045 * Math.pow(Math.abs(x) / 0.74, 2), t: 0.115, a: 0.13, camber: 0.012 })), 7);
+      A.rod(B, M.tail, steps(-0.19, 0.19, thin ? 1 : 6).map((x) => { const o = lead(x), c = 0.265 - 0.045 * Math.pow(Math.abs(x) / 0.74, 2); return add(o, [0, c * Math.sin(0.13) + 0.007, -c * Math.cos(0.13) - 0.002]); }), [0.0075, 0.007], { raw: true, k: 5, up: back });
+      for (const s of [1, -1]) {
+        // an end plate cut like a fin; the neck comes out of the deck, over, and holds it from above
+        const o = lead(0.74), E = K.round([[0.030, -0.048], [-0.200, -0.030], [-0.262, 0.052], [-0.215, 0.070], [0.012, 0.030]], 0.022, thin ? 1 : 4); for (const n of [1, -1]) B.poly(C.carbon, E, null, (q) => V(s * (0.7435 + n * 0.0042), o[1] + q[1], o[2] + q[0]), [n, 0, 0]); if (!thin) A.rod(B, C.accent, E.map((q) => V(s * 0.7435, o[1] + q[1], o[2] + q[0])), [0.0085, 0.003], { closed: true, raw: true, k: 4, up: [1, 0, 0] });
+        const d = sec(-2.02).pts[P.G1], N = [V(s * 0.330, d[1] - 0.030, -1.985), V(s * 0.330, d[1] + 0.055, -2.020), V(s * 0.330, y + 0.052, -2.095), V(s * 0.330, y + 0.058, -2.175), V(s * 0.330, y + 0.028, -2.235)]; A.rod(B, C.carbon, N, (t) => [0.075 - 0.030 * t, 0.012], { n: 18, k: 6, square: 3, up: [1, 0, 0] }); } }
   }
 
   /* ---- THE PANE. One sheet of glass from the brow of the roof to the tail, a spine of
@@ -123,7 +131,7 @@
       // light on it: two long bands
       if (C.glint) for (const [k0, k1] of [[0.42, 0.72], [0.30, 0.36]]) B.quad(C.glint, q(-1.05, k0 + 0.3, s, 0.008), q(-1.05, k1 + 0.3, s, 0.008), q(-1.95, k1 - 0.1, s, 0.008), q(-1.95, k0 - 0.1, s, 0.008), up); }
     // the spine: the air box over the seats, then the fin
-    { const R = [[0.13, 0.115, 0.012], [0.02, 0.135, 0.068], [-0.25, 0.120, 0.075], [-0.62, 0.080, 0.066], [-1.00, 0.030, 0.062], [-1.50, 0.012, 0.080], [-2.02, 0.007, 0.115]], y = (z) => sec(z).pts[P.RC][1] - 0.004, ring = (e) => { const o = y(e[0]), L = []; for (const [x, h] of [[1, 0], [0.92, 0.55], [0.60, 0.92], [0, 1], [-0.60, 0.92], [-0.92, 0.55], [-1, 0]]) L.push(V(x * e[1], o + h * e[2], e[0])); return L; }; B.skin(C.carbon, R.slice(1).map(ring), (e) => [e[0] * 6, 0.5, 0]);
+    { const R = [[0.13, 0.115, 0.012], [0.02, 0.135, 0.068], [-0.25, 0.120, 0.075], [-0.62, 0.080, 0.066], [-1.00, 0.030, 0.062], [-1.50, 0.012, 0.074], [-1.80, 0.008, 0.088], [-1.97, 0.006, 0.070], [-2.05, 0.004, 0.010]], y = (z) => sec(z).pts[P.RC][1] - 0.004, ring = (e) => { const o = y(e[0]), L = []; for (const [x, h] of [[1, 0], [0.92, 0.55], [0.60, 0.92], [0, 1], [-0.60, 0.92], [-0.92, 0.55], [-1, 0]]) L.push(V(x * e[1], o + h * e[2], e[0])); return L; }; B.skin(C.carbon, R.slice(1).map(ring), (e) => [e[0] * 6, 0.5, 0]);
       const a = ring(R[1]), b = a.map((e, i) => V(e[0] * 0.84, y(0.02) + (e[1] - y(0.02)) * 0.80 + 0.004, 0.022)), c = b.map((e) => V(e[0] * 0.7, e[1] - 0.004, -0.10)); for (let i = 0; i < 6; i++) { B.quad(C.accent, a[i], a[i + 1], b[i + 1], b[i], [0, 0, 1]); B.quad(C.dark, b[i], b[i + 1], c[i + 1], c[i], sub(V(0, y(0) + 0.02, -0.03), mixV(b[i], c[i + 1], 0.5))); } B.poly(C.deep, c.map((e) => [e[0], e[1]]), null, (e) => V(e[0], e[1], -0.10), [0, 0, 1]); }
   }
   function well(B, S, sec, C) {
@@ -133,8 +141,8 @@
     if (!K.phone) for (const s of [1, -1]) B.tube(C.gold, V(s * 0.30, sec(-1.05).pts[P.R1][1] - 0.10, -1.03), V(-s * 0.26, sec(-1.95).pts[P.R1][1] - 0.075, -1.93), 0.011, 0.011, 6);
   }
   function mirrors(B, S, sec, M, C) {
-    // on an arm like a leaf of a fern, a pod no bigger than a hand
-    const z = 0.70, p = sec(z).pts; for (const s of [1, -1]) { const x = p[P.S][0], y = p[P.G0][1], a = V(s * (x - 0.03), y - 0.006, z + 0.02), b = V(s * (x + 0.095), y + 0.075, z - 0.005); B.bar(C.carbon, a, b, 0.050, 0.010, [0, 1, 0]); const o = V(s * (x + 0.150), y + 0.098, z), R = [[0.085, 0.10], [0.055, 0.70], [0.010, 0.96], [-0.045, 1.0], [-0.060, 0.92]].map(([d, k]) => { const L = []; for (let j = 0; j <= 10; j++) { const t = j / 10 * 6.2832; L.push(V(o[0] + Math.cos(t) * 0.092 * k, o[1] + Math.sin(t) * 0.044 * k * (Math.sin(t) > 0 ? 1 : 0.75), o[2] + d)); } return L; }); B.skin(M.paint, R, o); const g = R[4]; for (let j = 0; j < 10; j++) B.tri(C.bright, V(o[0], o[1], o[2] - 0.056), g[j], g[j + 1], [0, 0, -1]); }
+    // on an arm like a leaf of a fern, a pod no bigger than a hand, its nose to the wind
+    const z = 0.70, p = sec(z).pts, x = p[P.S][0], y = p[P.G0][1]; for (const s of [1, -1]) A.mirror(B, { shell: M.paint, arm: C.carbon, glass: C.bright, edge: C.deep, lamp: C.accent }, { s: s, foot: V(s * (x - 0.030), y - 0.006, z + 0.030), at: V(s * (x + 0.158), y + 0.104, z - 0.030), w: 0.100, h: 0.046, d: 0.135, e: 0.72, taper: 0.18, yaw: 0.20, arm: 0.062 });
   }
   function seams(B, S, sec, M, C) {
     for (const s of [1, -1]) { seam(B, S, sec, M, C, s, [[1.70, P.R + 0.4], [1.705, P.F], [1.71, P.M], [1.72, P.S]]); seam(B, S, sec, M, C, s, [[-1.86, P.R + 0.3], [-1.89, P.F], [-1.95, P.M], [-2.06, P.S]]);
@@ -180,10 +188,10 @@
     // saddle hide over a black tub, sewn in gold
     cabin: { tone: { struct: [0.34, 0.34, 0.36], door: [0.62, 0.36, 0.19], dash: [0.28, 0.28, 0.30], carpet: [0.30, 0.29, 0.30], head: [0.55, 0.54, 0.53], leather: [0.24, 0.235, 0.235], trim: [1.25, 1.15, 0.95] }, radio: true, seat: [1.32, 0.72, 0.36], insert: [1.10, 0.58, 0.28], seam: [1.9, 1.35, 0.5], badge: { tone: [1.9, 1.35, 0.4], sides: 3 } },
     spec: function (S, b) {
-      S.sculpt = sculpt; S.sweep = sweep; S.soft = true; S.openNose = S.openTail2 = true; S.hoodXk = 0.60; S.hoodLip = 0.62; S.engineLip = 0.35; S.trackHalf = 0.985 - 0.02 - b.WW / 2;
+      S.sculpt = sculpt; S.sweep = sweep; S.soft = S.sillPaint = S.openNose = S.openTail2 = true; S.hoodXk = 0.60; S.hoodLip = 0.62; S.engineLip = 0.35; S.trackHalf = 0.985 - 0.02 - b.WW / 2;
       S.hoodKeys = [[1.29, 0.822], [1.70, 0.672], [2.10, 0.470]]; S.beltKeys = [[0.30, 0.752], [-0.50, 0.785], [-1.30, 0.812]]; S.deckKeys = [];
       for (const d of S.doors) d.up = { y: 0.62, z: -0.12, a: 0.98, r: 0.42 };
-      S.holes = [LAMP, SLOT, PANE, NOSTRIL]; S.extraStations = K.phone ? [-0.66, -0.10, 2.24] : [-1.9, -1.0, -0.72, -0.62, -0.30, 0.10, 0.45, 1.80, 1.95, 2.24];
+      S.holes = [LAMP, SLOT, PANE, NOSTRIL]; S.extraStations = K.phone ? [-0.66, -0.10, 2.24] : [-1.9, -1.0, -0.72, -0.62, -0.30, 0.10, 0.45, 1.80, 1.95, 2.24].concat(A.arches(S));
     },
     dress: function (root, S, loft, M) {
       const C = mats(M.trim, M.glass), B = new Bench(), sec = loft.section;
