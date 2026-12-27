@@ -167,7 +167,7 @@
       if (go && ammo > 0.65 && ratio > 0.75 && PW.weakest && once(S, c, "push", 80)) { const q = PW.weakest(S, c); if (q != null) act({ type: "push", p: q }); }
       if (PW.weakest && !(c.draft > 1) && (PW.occupiedShare(S, c) > 0.04 || c.div < (c.memo.div0 || (c.memo.div0 = +c.div.toFixed(2))) * 0.75) && once(S, c, "draft", 220)) act({ type: "draft", v: (c.draft || 0) + 1 });
       if (c.planes >= 6 && once(S, c, "strike" + e, 12 + Math.floor((1 - L.aggr) * 20))) {
-        const tg = PW.bestTarget(S, e);
+        const tg = PW.bestTarget(S, e, c.id);
         if (tg) act({ type: "strike", t: e, p: tg.p, what: tg.what });
       }
       const occ = PW.occupiedShare(S, c);
@@ -220,7 +220,7 @@
         if (!o.alive || o.id === c.id || !(o.crisis || o.yld > 10)) continue;
         if (o.gdp > c.gdp * 0.6 || S.rel[c.id][o.id] < -10 || c.war.indexOf(o.id) >= 0) continue;
         if (o.loans.some(function (l) { return l.from === c.id; })) continue;
-        act({ type: "bailout", t: o.id, amt: Math.round(o.gdp * 0.12), strings: L.aggr > 0.6 ? "bases" : L.prot > 0.5 ? "trade" : "alliance" });
+        act({ type: "bailout", t: o.id, amt: PW.loanSize(c, o), strings: L.aggr > 0.6 ? "bases" : L.prot > 0.5 ? "trade" : "alliance" });
         break;
       }
     }

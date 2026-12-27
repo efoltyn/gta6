@@ -487,7 +487,7 @@
     if (c.leg && !c.matters.some(function (m) { return m.kind === "bill"; }) && !(memo.m_bill != null && S.day - memo.m_bill < 55)) ask(S, c, "bill", "treasury", billFor(S, c), [O("Sign", { type: "bill", sign: 1 }), O("Veto", { type: "bill", sign: 0 })], 40, { gap: 55 });
     // the bond market
     if (c.yld - Math.max(0, Math.min(c.infl, c.inflHab || 0) - 3) > 7 || c.crisis) ask(S, c, "yields", "treasury", { y: +c.yld.toFixed(1), crisis: c.crisis > 0, debt: +(PW.debtRatio(c) * 100).toFixed(0) },
-      [O("Cut welfare 2%", { type: "budget", k: "welfare", v: +Math.max(0, law.welfare - 2).toFixed(2) }), O("Raise taxes 3%", { type: "tax", v: Math.min(60, c.tax + 3) })].concat(c.crisis ? [O("Default", { type: "default" })] : []), 30, { gap: 75, pri: 2 });
+      wayOut(S, c).concat(c.crisis ? [O("Default", { type: "default" })] : []), 30, { gap: 75, pri: 2 });
     // the central bank wants to move
     const taylor = 1 + c.infl + 0.5 * (c.infl - 2) + 50 * c.gap;
     if (Math.abs(taylor - c.rate) > 2.5 && c.rateHold <= 0) {
@@ -514,7 +514,7 @@
     }
     // at war: the General picks a target worth hitting
     if (c.war.length && c.planes >= 4 && !(memo.m_target != null && S.day - memo.m_target < 50)) {
-      const e = c.war[0], tgt = PW.bestTarget(S, e);
+      const e = c.war[0], tgt = PW.bestTarget(S, e, c.id);
       if (tgt) ask(S, c, "target", "general", { t: e, p: tgt.p, what: tgt.what }, [O("Strike it", { type: "strike", t: e, p: tgt.p, what: tgt.what }), O("Hold planes", NOOP)], 15, { gap: 50 });
     }
     // the street
@@ -523,7 +523,7 @@
     if (c.yld < 6 && !c.crisis && S.day % 10 === 0 && !(memo.m_bailoutAsk != null && S.day - memo.m_bailoutAsk < 170)) for (const o of S.c) {
       if (o.id === c.id || !o.alive || o.human != null || !o.crisis || o.gdp > c.gdp * 0.7 || c.war.indexOf(o.id) >= 0 || S.rel[c.id][o.id] < -35) continue;
       if (o.loans.some(function (l) { return l.from === c.id; })) continue;
-      const amt = Math.max(1, Math.round(o.gdp * 0.12));
+      const amt = PW.loanSize(c, o);
       ask(S, c, "bailoutAsk", "leader:" + o.id, { t: o.id, amt: amt, y: +o.yld.toFixed(1) }, [O("Lend for an alliance", { type: "bailout", t: o.id, amt: amt, strings: "alliance" }), O("Refuse", NOOP)], 25, { gap: 170 });
       break;
     }
@@ -531,6 +531,18 @@
     if (c.cab.general.loyalty < 28 && c.cab.general.ambition > 0.5) ask(S, c, "warning", "security", { name: c.cab.general.name }, [O("Fire the General", { type: "fire", role: "general" }), O("Ignore it", NOOP)], 25, { gap: 150, pri: 2 });
   }
 
+  // what the Treasury Secretary brings when the lenders look away: the cut and the tax that save the most and would pass
+  function wayOut(S, c) {
+    const best = function (L) {
+      let b = null; for (const q of L) { const now = lawOf(c, q.k); if (q.k !== "tax" && now - q.d < 0.2) continue; const s = Math.abs(q.d) * (q.k === "tax" ? 0.8 : 1) * clamp((whip(S, c, q.k, +(now - q.d).toFixed(2)) - 38) / 14, 0.05, 1); if (!b || s > b.s) b = { q: q, s: s, v: +(now - q.d).toFixed(2) }; }
+      return b;
+    };
+    const cut = best([{ k: "welfare", d: 2 }, { k: "welfare", d: 1 }, { k: "infra", d: 0.5 }, { k: "industry", d: 0.5 }].concat(c.war.length ? [] : [{ k: "military", d: 0.5 }, { k: "military", d: 1 }])), tax = best([{ k: "tax", d: -3 }, { k: "tax", d: -2 }, { k: "tax", d: -1 }]);
+    const W = { welfare: "Cut welfare ", infra: "Cut roads ", industry: "Cut subsidies ", military: "Cut the army " }, out = [];
+    if (cut) out.push({ label: W[cut.q.k] + cut.q.d + "%", act: { type: "budget", k: cut.q.k, v: cut.v } });
+    out.push({ label: "Raise taxes " + -tax.q.d + "%", act: { type: "tax", v: Math.min(60, tax.v) } });
+    return out;
+  }
   function countryDay(S, c) {
     if (c.votedTax == null) c.votedTax = c.tax;
     peopleSay(S, c); hollerDay(c);

@@ -340,7 +340,7 @@
     const L = T.leader, near = PW.reach(S, T.id, c.id) > 0, r = odds(S, T.id, c.id);
     let together = r; for (const a of T.allies) if (S.c[a].alive && a !== c.id && S.rel[a][T.id] > 40) together += 0.35 * odds(S, a, c.id);
     if (near && (together > 1.1 || (L.aggr > 0.6 && together > 0.55))) { X.startWar(S, T.id, c.id, "strike"); return; }
-    if (T.planes >= 4 && (near || T.planes > 60) && r > 0.12) { const tg = PW.bestTarget(S, c.id); if (tg) { X.airStrike(S, T, c.id, tg.p, tg.what, true); return; } }
+    if (T.planes >= 4 && (near || T.planes > 60) && r > 0.12) { const tg = PW.bestTarget(S, c.id, T.id); if (tg) { X.airStrike(S, T, c.id, tg.p, tg.what, true); return; } }
     // a weak man with a strait has a strait
     if (PW.closeLane && L.aggr + L.mad > 0.6 && PW.closeLane(S, T)) return;
     // he swallows it, and does not forget
@@ -410,7 +410,7 @@
         convene(S, w, c); return { ok: true };
       },
       hitBack: function (S, c, T) {
-        const tg = T ? PW.bestTarget(S, T.id) : null; if (!tg) return { ok: false, why: "where" };
+        const tg = T ? PW.bestTarget(S, T.id, c.id) : null; if (!tg) return { ok: false, why: "where" };
         X.airStrike(S, c, T.id, tg.p, tg.what, true); feel(S, c, { flag: 5 }); return { ok: true };
       },
       appeal: function (S, c, T) {

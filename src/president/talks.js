@@ -229,7 +229,7 @@
     if (S.rel[a.id][b.id] < 0) add({ k: "nonagg" });
     for (const e of b.war) if (S.rel[a.id][e] > 30) { add({ k: "stopArms", u: e }); break; }
     if (S.rel[a.id][b.id] > 20 && b.gdp > a.gdp * 3 && X.milBn(b) > 25) add({ k: "base" });
-    if (a.yld < 9) add({ k: "cash", amt: round(Math.min(b.gdp * 0.008, a.gdp * 0.004)) });
+    if (a.yld < 9) add({ k: "cash", amt: round(Math.min(b.gdp * 0.008, a.gdp * 0.002)) });
     return out;
   }
   /* What has to stand next to his wish for the other side to sign: me puts to
@@ -275,21 +275,21 @@
       switch (t.k) {
         case "deal": X.accept(S, A, B, "deal"); break;
         case "tariff0": delete by.tariffs[to.id]; break;
-        case "lift": by.sanctions = by.sanctions.filter(function (x) { return x !== to.id; }); delete by.embargo[to.id]; rel(S, by.id, to.id, 10); logEv(S, by.id, "unsanction", { t: to.id }); break;
+        case "lift": by.sanctions = by.sanctions.filter(function (x) { return x !== to.id; }); delete by.embargo[to.id]; rel(S, by.id, to.id, 10); logEv(S, by.id, "unsanction", { t: to.id, in: 1 }); break;
         case "supply": P.push({ k: "supply", g: t.g, from: by.id, to: to.id, by: by.id, day: S.day, until: S.day + 730 }); break;
         case "loan": X.bailout(S, by, to, t.amt, "none"); break;
         case "cash": by.debt += t.amt; to.debt = Math.max(0, to.debt - t.amt); break;
-        case "arms": PW.sendArms(S, by, to, t.amt, true); for (const e of to.war) rel(S, e, by.id, -10); logEv(S, by.id, "armed", { t: to.id, u: to.war.length ? to.war[0] : -1, amt: +(+t.amt).toFixed(1) }); break;
+        case "arms": PW.sendArms(S, by, to, t.amt, true); for (const e of to.war) rel(S, e, by.id, -10); logEv(S, by.id, "armed", { t: to.id, u: to.war.length ? to.war[0] : -1, amt: +(+t.amt).toFixed(1), in: 1 }); break;
         case "base": (to.bases || (to.bases = [])).push(by.id); if (!has(by.allies, to.id)) by.allies.push(to.id); if (!has(to.allies, by.id)) to.allies.push(by.id);
-          feel(S, by, { flag: -7, young: -3 }); logEv(S, by.id, "base", { t: to.id }); PW.later(S, by, 300 + rnd(S) * 200, "base", { t: to.id, who: by.leader.name }); break;
+          feel(S, by, { flag: -7, young: -3 }); logEv(S, by.id, "base", { t: to.id, in: 1 }); PW.later(S, by, 300 + rnd(S) * 200, "base", { t: to.id, who: by.leader.name }); break;
         case "pact": X.accept(S, A, B, "alliance"); break;
         case "nonagg": P.push({ k: "nonagg", by: A.id, to: B.id, day: S.day, until: S.day + 1100 }); break;
-        case "freeze": by.nukeProg = 0; P.push({ k: "freeze", by: by.id, to: to.id, day: S.day, until: S.day + 1100 }); logEv(S, by.id, "freeze", { t: to.id }); break;
-        case "cede": { const p = S.p[t.p | 0]; if (p.owner === to.id) X.setCtl(S, p, to.id); else X.transfer(S, p.id, to.id); feel(S, by, { flag: -14 }); feel(S, to, { flag: 9 }); logEv(S, by.id, "ceded", { t: to.id, p: p.id }); X.checkAlive(S); break; }
+        case "freeze": by.nukeProg = 0; P.push({ k: "freeze", by: by.id, to: to.id, day: S.day, until: S.day + 1100 }); logEv(S, by.id, "freeze", { t: to.id, in: 1 }); break;
+        case "cede": { const p = S.p[t.p | 0]; if (p.owner === to.id) X.setCtl(S, p, to.id); else X.transfer(S, p.id, to.id); feel(S, by, { flag: -14 }); feel(S, to, { flag: 9 }); logEv(S, by.id, "ceded", { t: to.id, p: p.id, in: 1 }); X.checkAlive(S); break; }
         case "gate": to.held = 1; P.push({ k: "gate", by: by.id, to: to.id, day: S.day, until: S.day + 730 }); break;
         case "stopArms": P.push({ k: "stopArms", by: by.id, to: to.id, u: t.u | 0, day: S.day, until: S.day + 730 }); trustAdd(S, t.u | 0, by.id, -25); rel(S, t.u | 0, by.id, -20); break;
         case "border": P.push({ k: "border", by: A.id, to: B.id, day: S.day, until: 1e9 }); logEv(S, A.id, "border", { t: B.id }); break;
-        case "quit": { const u = S.c[t.u | 0]; by.allies = by.allies.filter(function (x) { return x !== u.id; }); u.allies = u.allies.filter(function (x) { return x !== by.id; }); rel(S, by.id, u.id, -30); trustAdd(S, u.id, by.id, -30); logEv(S, by.id, "abandon", { t: u.id }); break; }
+        case "quit": { const u = S.c[t.u | 0]; by.allies = by.allies.filter(function (x) { return x !== u.id; }); u.allies = u.allies.filter(function (x) { return x !== by.id; }); rel(S, by.id, u.id, -30); trustAdd(S, u.id, by.id, -30); logEv(S, by.id, "abandon", { t: u.id, in: 1 }); break; }
         case "pump": by.quota = 0; P.push({ k: "pump", by: by.id, to: to.id, day: S.day, until: S.day + 365 }); break;
       }
       done.push(t);
@@ -343,6 +343,9 @@
     return ask(S, o, "package", "leader:" + c.id, { t: c.id, terms: P.terms, why: why, n: n || 1 },
       [{ label: "Agree", act: { type: "sign", t: c.id, terms: P.terms } }, { label: "Turn it down", act: { type: "turnDown", t: c.id, terms: P.terms, why: why, n: n || 1 } }], 20, { gap: n > 1 ? 0 : 24, pri: n > 1 ? 2 : 1, lapse: 1 });
   }
+  // which trouble a term is the answer to
+  const FOR = { lift: "relief", tariff0: "market", deal: "market", loan: "money", cash: "money", pact: "safety", arms: "safety", base: "safety", quit: "safety", nonagg: "safety", stopArms: "safety", supply: "energy", cede: "land", border: "land", gate: "people", freeze: "bomb", pump: "energy" };
+  function serves(m, t) { return t.k === "supply" ? m.g === t.g || (m.g === "fuel" && t.g === "oil") : FOR[t.k] === m.k; }
   function bargain(S, c) {
     if (c.lord >= 0) return;
     const A = aims(S, c).slice(0, 3); if (!A.length) return;
@@ -352,8 +355,10 @@
     const hu = S.c.filter(function (o) { return human(o) && has(L, o); });
     const o = hu.length && rnd(S) < 0.6 ? hu[0] : L[Math.floor(rnd(S) * L.length) % L.length];
     const P = build(S, c, o, true); if (!P.length) return;
-    P.sort(function (a, b) { return Math.min(b.his, b.mine) - Math.min(a.his, a.mine); });
-    if (human(o)) pitch(S, c, o, P[0], m.k, 1);
+    // the paper that answers what is wrong today, before the one that is merely good business
+    const fit = function (q) { return Math.min(q.his, q.mine) + (serves(m, q.terms[0]) ? 6 : 0); };
+    P.sort(function (a, b) { return fit(b) - fit(a); });
+    if (human(o)) pitch(S, c, o, P[0], serves(m, P[0].terms[0]) ? m.k : FOR[P[0].terms[0].k] || "table", 1);
     else sign(S, c, o, P[0].terms);
   }
   PW.ECHO = PW.ECHO || {};
@@ -585,8 +590,9 @@
     if (S.day % 3 === 0) for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) {
       if (!C[a].alive || !C[b].alive) continue;
       const near = PW.neighbours(S, a, b), r = S.rel[a][b];
-      // far away, only countries already at odds have them (Tonga does not seize Mali's ships)
-      const p = (near ? 0.0035 : r < -20 ? 0.0012 : 0.00006) * (r < 0 ? 1.8 : 1);
+      // far away, only countries already at odds have them, and only where one of them has ships and spies to have them with
+      if (!near && (r >= -20 || Math.max(C[a].gdp, C[b].gdp) < 400)) continue;
+      const p = (near ? (r > 30 ? 0.0012 : 0.0035) : 0.0007) * (r < 0 ? 1.8 : 1);
       if (rnd(S) >= p || has(C[a].war, b) || (has(C[a].allies, b) && rnd(S) < 0.7)) continue;
       rel(S, a, b, -(8 + rnd(S) * 18));
       const kind = Math.floor(rnd(S) * 4);

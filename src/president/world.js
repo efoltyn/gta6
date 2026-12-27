@@ -1070,7 +1070,7 @@
     if (c.out && c.leader.original === false && c.human == null) { /* an AI successor falling: just replace */ }
     const was = c.leader;
     S.fallen.push({ c: c.id, name: was.name, why: why, day: S.day, original: !!was.original });
-    logEv(S, c.id, "fall", { why: why, name: was.name });
+    logEv(S, c.id, "fall", { why: why, name: was.name, orig: was.original ? 1 : 0 });
     if (c.human != null && was.original) { c.out = why; c.humanLost = S.day; }
     hook("fallen", S, c, why);
     c.leader = { name: personName(function () { return rnd(S); }, c.pool), title: c.leader.title, since: S.day, original: false, aggr: rnd(S), mad: rnd(S) * rnd(S), auth: c.regime === "autocracy" ? 0.5 + rnd(S) * 0.5 : rnd(S) * 0.5, prot: rnd(S) };
@@ -1431,6 +1431,8 @@
   }
   /* A bailout: the lender borrows it on its own bond market, the borrower
      swaps market debt for a cheap official loan, and the strings are real. */
+  // what one government can put up for another: what the other needs, or what its own lenders would let it
+  function loanSize(L, B) { const v = Math.min(B.gdp * 0.12, L.gdp * 0.02); return v >= 10 ? Math.round(v) : +v.toFixed(v >= 1 ? 1 : 2); }
   function bailout(S, L, B, amt, strings) {
     L.debt += amt;
     B.debt = Math.max(0, B.debt - amt);
@@ -1449,7 +1451,7 @@
       if (B.deals.indexOf(L.id) < 0) B.deals.push(L.id);
       delete B.tariffs[L.id];
     }
-    logEv(S, L.id, "bailout", { t: B.id, amt: Math.round(amt), strings: strings || "none" });
+    logEv(S, L.id, "bailout", { t: B.id, amt: +(+amt).toFixed(2), strings: strings || "none" });
     return { ok: true };
   }
   function biggestCity(S, cid) {
@@ -1543,9 +1545,19 @@
     for (let g = 0; g < NG; g++) { const v = S.flow ? S.flow[g][c.id][from] * S.P[g] : 0; if (v > bv) { bv = v; best = GOODS[g].id; } }
     return best;
   }
-  function bestTarget(S, e) {
+  // how far one province is from the nearest one somebody holds, km
+  function kmFrom(S, by, pk) {
+    const M = geo(S), g = M.provs[pk], E = earthData(), st = E.step * 111;
+    const kx = Math.cos((E.latN - g.ly * E.step) * Math.PI / 180); let b = 1e9;
+    for (const k of idx(S).ctl[by] || []) { const q = M.provs[k], dx = (q.lx - g.lx) * kx, dy = q.ly - g.ly, d = dx * dx + dy * dy; if (d < b) b = d; }
+    return Math.sqrt(b) * st;
+  }
+  // what is worth bombing in e, for by: the wells and the works that are worth most, and that his planes can come back from
+  function bestTarget(S, e, by) {
     let best = null, bv = 0;
+    const far = by == null || blueWater(S, S.c[by]);
     for (const pk of idx(S).ctl[e] || []) {
+      if (!far && kmFrom(S, by, pk) > 1600) continue;
       const p = S.p[pk];
       let raw = 0; for (const k in p.fac) raw += p.fac[k] * S.yield[GI[k]] * S.P[GI[k]];
       raw *= 1 - p.dmg.raw;
@@ -1762,10 +1774,10 @@
       case "bailout": {
         // lend a government money, with strings; it comes off your own bonds
         if (!T) return { ok: false, why: "target" };
-        const amt = clamp(+a.amt || T.gdp * 0.1, 1, Math.max(c.gdp, T.gdp) * 0.6);
+        const amt = +clamp(+a.amt || loanSize(c, T), T.gdp * 0.01, Math.max(c.gdp, T.gdp) * 0.6).toFixed(2);
         const strings = a.strings === "alliance" || a.strings === "bases" || a.strings === "trade" ? a.strings : "none";
         if (T.human != null && !T.out) {
-          addMatter(S, T, "bailoutOffer", "leader:" + c.id, { t: c.id, amt: Math.round(amt), strings: strings }, [
+          addMatter(S, T, "bailoutOffer", "leader:" + c.id, { t: c.id, amt: amt, strings: strings }, [
             { label: "Take the money", act: { type: "acceptBailout", t: c.id, amt: amt, strings: strings } },
             { label: "Refuse", act: { type: "refuseOffer", t: c.id, kind: "bailout" } },
           ], 20);
@@ -2035,7 +2047,7 @@
     _: { clamp: clamp, fin: fin, rnd: rnd, rel: rel, logEv: logEv, addMatter: addMatter, startWar: startWar, makePeace: makePeace, callToArms: callToArms, capitulate: capitulate,
       fall: fall, newMinister: newMinister, obey: obey, setCtl: setCtl, transfer: transfer, personName: personName, hashStr: hashStr, blueWater: blueWater, landingFor: landingFor,
       milBn: milBn, checkAlive: checkAlive, bailout: bailout, accept: accept, sourceOf: sourceOf, worldReacts: worldReacts, plotFound: plotFound, airStrike: airStrike, coupAttempt: coupAttempt, doDefault: doDefault, toTake: toTake, divTarget: divTarget, pick: pick, goodsIndex: goodsIndex, spendPct: spendPct },
-    create: create, geo: geo, step: step, apply: apply, clone: clone, view: view, date: date,
+    loanSize: loanSize, create: create, geo: geo, step: step, apply: apply, clone: clone, view: view, date: date,
     tradeFlow: tradeFlow, worldPrice: worldPrice, front: front, checksum: checksum,
     GOODS: GOODS, GI: GI, RAW: RAW, MADE: MADE, BUDGET: BUDGET, ADMIN: ADMIN, ROLES: ROLES, ROLE_TITLE: ROLE_TITLE,
     reach: reach, neighbours: neighbours, strength: strength, occupiedShare: occupiedShare, bestTarget: bestTarget, realm: realm, idx: idx,
