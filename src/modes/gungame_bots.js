@@ -48,6 +48,14 @@
   const pick = (a) => a[(rand() * a.length) | 0];
   const YOU = gg.playerTarget;
 
+  // The distance each gun is fought at: closes to the far edge of its band,
+  // backs off from the near one..
+  const BAND = {
+    sidearm: [7, 16], smg: [4, 12], shotgun: [2.5, 7], carbine: [12, 28], ak47: [11, 26],
+    lmg: [12, 30], sniper: [24, 70], deagle: [6, 16], fists: [0.9, 1.4],
+  };
+  const bandOfGun = (b) => BAND[C.rungAt(b.rung).id] || BAND.carbine;
+
   /* ==== 1. THE PEOPLE =======================================================
      hab, 0..1 unless said:
        react  s from noticing you to moving the gun     hand  aim error (1 = most people)
@@ -193,11 +201,10 @@
   const _z3 = () => new THREE.Vector3();
   function dress(b) {
     const ch = b.char;
-    if (b.who.kit && CBZ.cityArmorDressPed) { try { CBZ.cityArmorDressPed(b, b.who.kit); } catch (e) { /* no armour file */ } b._armor = 0; }
+    if (b.who.kit && CBZ.cityArmorDressPed) { try { CBZ.cityArmorDressPed(b, b.who.kit); } catch (e) { /* no armour file */ } }
     if (b.who.eyes && CBZ.eyewear && ch.neck) { try { const m = CBZ.eyewear.make(ch, b.who.eyes); if (m) ch.neck.add(m); } catch (e) { /* no eyewear file */ } }
     ch.soldier = { carry: null, stance: "stand", cover: null };
   }
-  const JQ = 28;                                   // the arm snapshot: six joints + the prop
   function make(i, x, z) {
     const who = cast[i % cast.length];
     const ch = CBZ.makeCharacter(who.look);
@@ -215,7 +222,7 @@
       lk: { x: 0, z: 0, vx: 0, vz: 0, t: -99 }, snd: { x: 0, z: 0, t: -99, d: 0, kind: "" },
       A: { yaw: 0, pitch: 0, vy: 0, vp: 0, lwy: 0, lwp: 0, ay: 0, ap: 0, st: 1, sd: 1, wait: 0, ty: 0, tp: 0, ky: 0, kp: 0, fy: 0, fp: 0, err: 9, px: 0, py: 0, pz: 0, vx: 0, vz: 0, pd: 10 },
       H: new Float32Array(32 * 4), hi: 0, hn: 0, hc: 0,
-      J0: new Float32Array(JQ + 10), JF: new Float32Array(JQ + 10), jKey: "", jT: 9, jD: 0.2,
+      J0: new Float32Array(26), JF: new Float32Array(26), jKey: "", jT: 9, jD: 0.2,
       cv: { x: 0, z: 0, low: false, px: 0, pz: 0, side: 1, peek: false, tx: 0, tz: 0, why: "", ph: "go", t: 0, n: 0, wait: 0, fresh: 0 },
       nx: 0, ny: 0, beat: null, hop: null, slide: null, bolt: -1, pump: -1, w: null, mag: 0,
       mood: 0, owe: null, draw: null, down: 0, _mv: null,
@@ -249,13 +256,13 @@
   }
   function reset(b) {
     BR.memory.forget(b);
-    b.foe = null; b.foeSeen = false; b.lostT = 99; b.react = 0; b.track = 0; b.hurtBy = null; b.hurtT = 99; b.percT = -1; b.glance = null;
+    b.foe = null; b.foeSeen = false; b.lostT = 99; b.react = 0; b.track = 0; b.hurtBy = null; b.hurtT = 99; b.glance = null;
     b.earT = BR.now(); b.lk.t = -99; b.snd.t = -99; b.hn = 0;
     b.plan = "roam"; b.lost = null; b.gx = null; b.gz = 0; b.pace = "run"; b.path = null; b.pathI = 0; b.repathT = 0; b.via = null; b.stuckT = 0;
-    b.stance = "stand"; b.lx = null; b.lz = 0; b.gun = "low"; b.up = false; b.rattle = 0; b.fled = false; b.covNext = 0; b.footT = 0; b.holdT = 0; b.scan = 0; b.post = null;
-    b.chkT = 3 + rand() * 8; b.chkK = 0; b.faceOver = null; b.side = rand() < 0.5 ? 1 : -1; b.strideD = 0; b.thinkT = rand() * 0.12; b.percAcc = 0;
-    upright(b); b.beat = null; b.rl = null; b.upT = 0; b.armsUp = false; b.hush = 0; b.down = 0; b.fend = 0; b.fendN = -1; b.cornerD = 99; b.snd.t0 = -99; b.scanT = 0; b.alertT = 0; b.roamT = 0; b.sndT = 0; b.earLook = 0; b.beatWait = 0; b.wayYaw = null; b.fireCD = 0.4 + rand() * 0.4; b.burst = 0; b.trig = 0; b.swapT = 0.3; b.track = 0; b.meleeCD = 0; b.shotsAt = 0; b.moveKind = "run";
-    b.crouch = false; b._hitH = 1; b.nx = 0; b.ny = 0; b.jKey = ""; b.jT = 9; b.sprinting = false; b.want = "low";
+    b.stance = "stand"; b.lx = null; b.lz = 0; b.gun = "low"; b.rattle = 0; b.fled = false; b.covNext = 0; b.footT = 0; b.holdT = 0; b.post = null;
+    b.chkT = 3 + rand() * 8; b.chkK = 0; b.side = rand() < 0.5 ? 1 : -1; b.strideD = 0; b.thinkT = rand() * 0.12; b.percAcc = 0;
+    upright(b); b.beat = null; b.rl = null; b.upT = 0; b.armsUp = false; b.hush = 0; b.down = 0; b.fendN = -1; b.cornerD = 99; b.snd.t0 = -99; b.scanT = 0; b.alertT = 0; b.roamT = 0; b.sndT = 0; b.earLook = 0; b.beatWait = 0; b.wayYaw = null; b.fireCD = 0.4 + rand() * 0.4; b.burst = 0; b.trig = 0; b.swapT = 0.3; b.track = 0; b.meleeCD = 0; b.shotsAt = 0;
+    b.crouch = false; b._hitH = 1; b.nx = 0; b.ny = 0; b.jKey = ""; b.jT = 9; b.sprinting = false;
     const A = b.A; A.yaw = b.group.rotation.y; A.pitch = 0; A.vy = A.vp = A.ky = A.kp = A.fy = A.fp = A.ty = A.tp = 0; A.st = A.sd = 1; A.wait = 0; A.lwy = A.yaw; A.lwp = 0; A.err = 9;
     if (b.char) { b.char.fightStance = false; if (b.char.soldier) { b.char.soldier.carry = null; b.char.soldier.stance = "stand"; b.char.soldier.cover = null; } }
   }
@@ -579,7 +586,7 @@
   }
   // his feet while they are shooting at each other
   function feet(b, d, back) {
-    const foe = b.foe, S = b.sty, P = C.playOf(C.rungAt(b.rung)), lo = P.band[0], hi = P.band[1];
+    const foe = b.foe, S = b.sty, P = bandOfGun(b), lo = P[0], hi = P[1];
     if (b.footT > 0) return;
     const ux = (foe.pos.x - b.pos.x) / (d || 1), uz = (foe.pos.z - b.pos.z) / (d || 1), sx = -uz, sz = ux;
     b.stance = "stand";
@@ -598,7 +605,7 @@
       b.pace = "strafe"; return;
     }
     // at his range. Some plant their feet; most never stop moving
-    const plant = P.still ? 0.85 : clamp01(0.75 * S.pull - 0.55 * S.hop + (d > 14 ? 0.2 : -0.1) - b.rattle * 0.5 + 0.6 * (b.w && b.w.hold ? b.w.hold.heavy || 0 : 0));
+    const plant = b.w && b.w.id === "sniper" ? 0.85 : clamp01(0.75 * S.pull - 0.55 * S.hop + (d > 14 ? 0.2 : -0.1) - b.rattle * 0.5 + 0.6 * (b.w && b.w.hold ? b.w.hold.heavy || 0 : 0));
     if (rand() < plant && !b.moved) {
       halt(b); b.stance = d > 9 && rand() < 0.35 + 0.4 * S.pull ? "crouch" : "stand";
       b.footT = 0.6 + rand() * (0.6 + S.pull); b.moved = true; return;
@@ -627,7 +634,7 @@
     // HE HAS NOT SEEN ME. A patient man does not shoot at the edge of his
     // range at a back: he walks closer, gun on it, until it is a sure thing or
     // the other man starts to turn
-    if (S.pull + S.flank > 0.9 && b.hurtT > 2 && !b.rl && b.mag > 0 && b.rattle < 0.3 && d > C.playOf(C.rungAt(b.rung)).band[1] * 0.8 && d < 45 && turned(foe, b) < 0 && !(foe._ggBot && foe.foe === b && foe.foeSeen)) {
+    if (S.pull + S.flank > 0.9 && b.hurtT > 2 && !b.rl && b.mag > 0 && b.rattle < 0.3 && d > bandOfGun(b)[1] * 0.8 && d < 45 && turned(foe, b) < 0 && !(foe._ggBot && foe.foe === b && foe.foeSeen)) {
       if (!(b.sneakT > 0)) b.sneakT = clock + 2.5 + 3 * S.pull;
       if (clock < b.sneakT) { b.hush = clock + 0.25; go(b, foe.pos.x, foe.pos.z, "walk"); b.stance = "stand"; return; }
     } else if (b.sneakT > 0 && clock > b.sneakT + 8) b.sneakT = 0;
@@ -917,7 +924,7 @@
     if (!w || b.rl || b.mag <= 0 || b.swapT > 0 || b.fireCD > 0 || clock < b.hush || b.upT < (RISE[w.id] || 0.22) || (near && !b.armsUp) || b.rollT > 0 || b._traversal) { if (b.mag <= 0) b.burst = 0; b.trig = 0; return; }
     if (hidden(foe) && !foe.dead) { b.burst = 0; return; }
     // too far for this gun: a careful man saves it, a frightened one does not
-    const far = C.playOf(C.rungAt(b.rung)).band[1] * (1.5 + 1.8 * (1 - S.pull) + (S.nerve < 0.3 ? 1 : 0));
+    const far = bandOfGun(b)[1] * (1.5 + 1.8 * (1 - S.pull) + (S.nerve < 0.3 ? 1 : 0));
     if (d > Math.min((w.range || 80) * 1.1, 110, Math.max(14, far))) { b.burst = 0; return; }
     const A = b.A;
     // he keeps shooting at the corner for a beat after the man has gone round it
@@ -982,7 +989,7 @@
     }
     if (CBZ.gunVoice) CBZ.gunVoice(b.weapon, Math.hypot(_mz.x - CBZ.player.pos.x, _mz.z - CBZ.player.pos.z));
     noise(b, b.pos.x, b.pos.z, 66, "gunshot");
-    b.mag--; b.shotT = 0; b.kick = Math.min(1.4, (b.kick || 0) + (w.recoil || 0.2) * 1.5);
+    b.mag--; b.kick = Math.min(1.4, (b.kick || 0) + (w.recoil || 0.2) * 1.5);
     // it climbs, and he hauls it down as well as he can
     const c = (w.climb || 0.015) * (0.55 + 0.35 * S.hand) * (b.stance === "crouch" ? 0.75 : 1);
     A.kp += c * (0.8 + rand() * 0.4); A.ky += (rand() - 0.5) * 2 * (w.sideKick || 0.02) * 0.5 * S.hand;

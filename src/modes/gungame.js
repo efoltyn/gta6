@@ -21,17 +21,9 @@
      NAV    a 1 m walk grid rasterised from CBZ.colliders over the zone (plus
             sea and slope on the island), the main connected region only, A*
             with string-pulling, budgeted per frame.
-     SIGHT  a view cone + range + line of sight against the same colliders
-            (and CBZ.losBlockers before a shot). Bots HEAR gunfire and go to it.
-            A bot that is shot turns on its shooter.
-     AIM    a reaction delay on a new target, aim that settles the longer a bot
-            tracks, worse against a moving/crouching target, falloff by the
-            weapon's real effective range, and misses that visibly crack past
-            you. Each bot has its own skill.
-     PLAY   each rung is played to its gun: shotguns and SMGs push in, rifles
-            hold mid range and strafe, the sniper holds still, fists sprint and
-            weave. Low on health, a bot breaks line of sight. Everyone hunts
-            the leader a little harder, which keeps the race close.
+     THEM   the opponents themselves (who they are, what they see and hear,
+            what they decide, their aim, their rounds, their bodies) are
+            modes/gungame_bots.js, called through gg.ai.
 
    IT BORROWS THE GEOMETRY, NEVER THE GAME. The prison's own simulation
    (detection, breakout props, killstreak cards) is gated to mode "escape" at
@@ -87,22 +79,6 @@
   function rungNeed(i) {
     return i >= ladder().length - 1 ? 1 : Math.max(1, CBZ.CONFIG.GUNGAME_KILLS_PER_RUNG | 0);
   }
-
-  // How each gun is PLAYED by a bot. band = the distance window it tries to
-  // hold; still = plants its feet to shoot (the sniper). Anything unlisted
-  // plays like a rifle.
-  const PLAY = {
-    sidearm: { band: [7, 16] },
-    smg: { band: [4, 12] },
-    shotgun: { band: [2.5, 7] },
-    carbine: { band: [12, 28] },
-    ak47: { band: [11, 26] },
-    lmg: { band: [12, 30] },
-    sniper: { band: [24, 70], still: true },
-    deagle: { band: [6, 16] },
-    fists: { band: [0.9, 1.4] },
-  };
-  function playOf(r) { return PLAY[r && r.id] || PLAY.carbine; }
 
   // ---- MAPS -----------------------------------------------------------------
   // Borrowed worlds. `zone` is the play area inside the borrowed world; `phase`
@@ -1319,7 +1295,7 @@
 
   // ---- what gungame_bots.js stands on (this map, its walk grid, its walls, the funnel) ----
   gg.core = {
-    rungAt, playOf, mapFloor, clampZone, cellOf, cellX, cellZ, snapCell, navLine, findPath,
+    rungAt, mapFloor, clampZone, cellOf, cellX, cellZ, snapCell, navLine, findPath,
     segBlocked, eyeY, chestY, hurt, floored, respawnBot,
   };
 
