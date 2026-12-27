@@ -2885,6 +2885,8 @@
     for (let i = 0; i < roster.length; i++) {
       const p = roster[i];
       if (!p || p._spawnHidden || p._parked || inDoorMove(p)) continue;
+      // (his own group and the street's lanes keep them apart; past fifty metres nobody sees a shoulder brush)
+      if (p._street && plPos && p.pos && !p.rage && p.state !== "fight" && (p.pos.x - plPos.x) * (p.pos.x - plPos.x) + (p.pos.z - plPos.z) * (p.pos.z - plPos.z) > 2500) continue;
       // Between regular sweeps only resolve the few rows within reach.
       if (between || p._mob) {
         const close = p.pos && plPos && Math.abs(p.pos.x - plPos.x) < 2.5 && Math.abs(p.pos.z - plPos.z) < 2.5;

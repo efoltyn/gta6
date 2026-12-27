@@ -617,9 +617,19 @@
     return out;
   }
 
+  /* SAND AND SNOW GIVE. The floor a foot is asked down to is the ground less what he goes into it where he is (city/groundgrip.js
+     sink: a finger's breadth on a packed dune, five or six on a fresh slip face and in powder): the shoe is cut by the ground, the
+     hips come down with it, and the print lies round it. One number a body, asked every half metre he goes and eased. */
+  let _sink = 0;
+  function sinkOf(ch, G, dt) {
+    const p = ch.group.position, R = CBZ.ground, g = CBZ.game; if (!R || !R.sink || !g || g.mode !== "city" || G.tread) return (G.sunk = 0);
+    if (!(abs2(p.x - G.skx, p.z - G.skz) < 0.25)) { G.skx = p.x; G.skz = p.z; G.sinkTo = R.sink(p.x, p.z, p.y); }
+    return (G.sunk = damp(G.sunk || 0, G.sinkTo || 0, 9, dt));
+  }
+  function abs2(a, b) { return a * a + b * b; }
   function groundY(x, z, fromY) {
     const M = CBZ.moves;
-    if (M && M.ground) { const y = M.ground(x, z, fromY); if (y != null) return y; }
+    if (M && M.ground) { const y = M.ground(x, z, fromY); if (y != null) return y - _sink; }
     return null;
   }
 
@@ -1175,7 +1185,7 @@
     if (CBZ.game?.mode !== "city") return;
     const g = geo(ch);
     if (!g) return;
-    const rootY = ch.group.position.y;
+    const rootY = ch.group.position.y; _sink = 0;
     for (let li = 0; li < 2; li++) {
       const leg = li ? ch.parts.rl : ch.parts.ll, low = leg.userData.low, foot = leg.userData.foot;
       if (!low || !foot) continue;
@@ -1210,6 +1220,41 @@
       fix.after = foot.rotation.x;
       fix.active = true;
     }
+  }
+
+  // The cheap stride and a blend between two strides have no planted
+  // ankle. Measure the lowest edge of the rotated soles in model space.
+  // Only the vertical row of each rotation is needed, even on a turn.
+  // No ground queries or world-matrix walks for a distant crowd.
+  let soleQ;
+  function soleY(leg, g) {
+    const low = leg.userData.low, foot = leg.userData.foot;
+    if (!low || !foot) return Infinity;
+    const q = soleQ || (soleQ = new W.THREE.Quaternion());
+    q.copy(leg.quaternion);
+    let y = leg.position.y - g.T * (1 - 2 * (q.x*q.x + q.z*q.z));
+    q.multiply(low.quaternion);
+    y -= g.S * (1 - 2 * (q.x*q.x + q.z*q.z));
+    q.multiply(foot.quaternion);
+    const x = 2 * (q.x*q.y + q.w*q.z), z = 2 * (q.y*q.z - q.w*q.x);
+    return y - g.ha * (1 - 2 * (q.x*q.x + q.z*q.z))
+      - Math.abs(x) * g.W * 0.46 + z * (z > 0 ? -0.29 : 0.68) * g.D;
+  }
+  function strideFloor(ch, borrowed) {
+    const G = ch._gv;
+    if (!G || !ch._gOn || ch._ab !== "locomotion" || ch.kickT > 0 || ch._sKeepLegs || ch._mountK > 0 ||
+        ch.fall?.on || ch.legGone || ch._mStep?.on || ch.footStep?.on) return;
+    if (!borrowed && (!(ch._abSpd > 0.2) || G.carried || G.stair || Math.abs(G.grad) > 0.04 ||
+        (G.w >= 0.999 && !ch._ease && ch._abSpd < 2.2))) return;
+    const g = geo(ch);
+    if (!g) return;
+    const L = ch.parts.ll, R = ch.parts.rl;
+    const lift = -Math.min(soleY(L, g), soleY(R, g)) - ch.model.position.y / g.s;
+    if (!(lift > 0.002)) return;
+    // Move the pelvis with both hips. Pre/reset remove this frame's lift
+    // before the next step, so it can never change the physical root.
+    ch.body.position.y += lift; L.position.y += lift; R.position.y += lift;
+    G.shy += lift;
   }
 
   // (made once, not for every body in every step: each closure here cost a box for all it looks at)
@@ -1249,7 +1294,7 @@
          foot's centimetres are under a pixel, so a far body walks the cheap
          sine legs at the same cadence (blended, with hysteresis: no pop). */
       const cam = CBZ.camera && CBZ.camera.position;
-      if (G.tread) {
+      if (G.tread || spare[0]?.ch === ch) {  // the stride library always needs the full solve
         G.far = false;
       } else if (cam && want > 0) {
         const dx = grp.position.x - cam.x, dz = grp.position.z - cam.z, d2 = dx * dx + dz * dz;
@@ -1264,7 +1309,7 @@
     if (want === 0 && G.w < 0.02) G.w = 0;
     const W0 = G.w;
     if (W0 <= 0) {
-      G.init = false; G.ry = null; ch._gFootW = 0; ch._gFeetNow = false;
+      G.init = false; G.ry = null; G.drop = 0; ch._gFootW = 0; ch._gFeetNow = false;
       for (const k of LEGS) {
         const leg = ch.parts[k];
         if (leg && leg.rotation.order !== "XYZ") { leg.rotation.y = 0; leg.rotation.order = "XYZ"; }
@@ -1276,6 +1321,7 @@
     const mel = ch.kickT > 0 || (ch.footStep && ch.footStep.on) || ch._mountK > 0 || (ch._mStep && ch._mStep.on);
     if (mel) G.adopt = true;
     else if (G.adopt) { G.adopt = false; G.init = false; }
+    _sink = sinkOf(ch, G, dt);
     if (!G.init) plantInit(ch, G, g);
     const M = G.M, yaw = grp.rotation.y;
     const c = frac((ch.phase || 0) / TAU);
@@ -1543,7 +1589,7 @@
       const leg = i ? ch.parts.rl : ch.parts.ll;
       _hip[i].x = leg.position.x + shW; _hip[i].y = leg.position.y; _hip[i].z = leg.position.z;
     }
-    let low0 = (G.tread || G.carried ? (G.ry = null, 0) : risen(G, grp.position.y, dt)) / g.s * W0;
+    let low0 = ((G.tread || G.carried ? (G.ry = null, 0) : risen(G, grp.position.y, dt)) + _sink) / g.s * W0;
     if (ch._gDip > 0 || G.dip > 0) {                 // (a blow has his knees give: systems/reactions.js kneesGive)
       const d = ch._gDip > 0 ? (g.T + g.S) * (1 - Math.cos(0.5 * Math.min(1.6, ch._gDip + 0.15))) : 0;
       G.dip = damp(G.dip || 0, d, d > (G.dip || 0) ? 26 : 14, dt); if (!d && G.dip < 0.001) G.dip = 0;
@@ -1643,8 +1689,8 @@
       }
       if (dn > 0) need = Math.max(need, dn);
     }
-    // (on the level no foot is worth a squat: past that it comes away, on its toe)
-    const level = !G.stair && Math.abs(G.grad) < 0.12 && Math.abs(G.feet[0].y - grp.position.y) < 0.06 && Math.abs(G.feet[1].y - grp.position.y) < 0.06;
+    // (on the level no foot is worth a squat, walking or running: past that it comes away, on its toe. Level is as deep as he goes into sand or snow)
+    const lay = grp.position.y - _sink, level = !G.stair && Math.abs(G.grad) < 0.12 && Math.abs(G.feet[0].y - lay) < 0.06 && Math.abs(G.feet[1].y - lay) < 0.06;
     need = Math.min(need, g.hipY * (level && moving ? 0.06 : 0.45));
     // (he is let down, never dropped: 0.8 m/s, as a man going down on a bent knee)
     if (need > G.drop) G.drop = dt > 0 ? Math.min(need, G.drop + 0.8 * dt / g.s) : need; else G.drop = damp(G.drop, need, 16, dt);
@@ -1801,7 +1847,16 @@
     Q.w.multiply(Q.t);
     foot.quaternion.copy(Q.p.invert().multiply(Q.w));
   }
+  /* WHAT THE FOOT LEAVES IN THE GROUND (systems/ground_marks.js), at the very
+     place it came down: x, y, z the middle of the sole. */
+  function mark(ch, g, i, x, y, z, yaw, v) {
+    const M = CBZ.marks, foot = (i ? ch.parts.rl : ch.parts.ll).userData.foot;
+    if (!M || y < -100) return;                                    // (the bodies walks are practised on stand far below)
+    M.print(foot && foot.userData.style === "bare" ? "bare" : "shoe", x, y, z, yaw, 0.95 * g.D * g.s,
+      1 + 0.3 * clamp01((v - 3) / 3), ch === CBZ.playerChar ? 0 : 1, -SIDE[i]);
+  }
   function touchdown(ch, G, g, F, i) {
+    const step = !F.idle || G.moving;                              // (else he only sorts his feet out)
     // the swing's own last target is the contact (no pop)
     F.sw = false; F.u = 0; F.idle = false; F.over = false;
     if (F.bp) { F.bp = false; if (CBZ.bodyParts) CBZ.bodyParts.count("feet"); }
@@ -1812,6 +1867,8 @@
     const gy = G.tread ? null : groundY(F.x, F.z, ry + 0.6);
     if (gy != null && Math.abs(gy - ry) < 0.7 && (!F.tyOk || gy > F.y)) F.y = gy;
     F.py0 = ry;
+    if (step) { G.steps = (G.steps | 0) + 1; G.stepSide = SIDE[i]; }
+    if (!G.tread) { const c = (g.tf - g.hb) / 2 * g.s; mark(ch, g, i, F.x + Math.sin(F.yaw) * c, F.y, F.z + Math.cos(F.yaw) * c, F.yaw, G.v); }
   }
   // the foot pitch for ankleSolve: { psi (world, + toes down), w } or null
   const _fp = { psi: 0, w: 0 };
@@ -1972,6 +2029,7 @@
       ok: false, on: false, run: 0, from: null, left: 0, sp: -1, T: null, P: null, of: null });
   }
   function unchanged(ch, W) {
+    if (ch.crouch || ch._cb > 0.01) return false;             // stable crouches also pass the flag-change test below
     if (ch.limp || ch.stoop) return false;                   // (a man bent by years outside, or lame: his walk is not lent and he borrows none)
     if (ch._ease) return false;                              // (being blended out of something: his own until that is over)
     for (let i = 0; i < PLAIN.length; i++) if (ch[PLAIN[i]] !== W.was[i]) return false;
@@ -1998,10 +2056,16 @@
           ch._hsY = ch._jyD = 0;
         }
         W.of = L; W.ofSp = sp;
+        const was = frac((ch.phase || 0) / TAU), is = frac(phase / TAU), g = ch.group && ch._gG;
+        if (g) for (let k = 0; k < 2; k++) if (is >= was ? was < TD[k] && is >= TD[k] : was < TD[k] || is >= TD[k]) {      // (his feet are lent, what they leave is his)
+          const p = ch.group.position, yaw = ch.group.rotation.y, sx = Math.sin(yaw), cx = Math.cos(yaw), o = SIDE[k] * 0.10, f = 0.24 * g.s / 0.7;
+          mark(ch, g, k, p.x + sx * f + cx * o, p.y, p.z + cx * f - sx * o, yaw, speed);
+        }
         ch.phase = phase; ch.breath += dt; ch._animAt = CBZ.now;
         if (!ch._lodExt && ch._autoLod) ch._autoLod();
         W.left = Math.max(0, W.left - dt);
         lend(ch, W, A, B, c - Math.floor(c), W.left / TAKE_T);
+        strideFloor(ch, true);
         if (ch._skirtMesh && CBZ.skirtFollow) CBZ.skirtFollow(ch, dt);
         if (ch._wornKit && CBZ.wornKit && CBZ.wornKit.follow) CBZ.wornKit.follow(ch, dt);
         return true;
@@ -2018,7 +2082,7 @@
     if (!W.ok || !T || !unchanged(ch, W)) { W.ok = W.ok && unchanged(ch, W); W.run = 0; return false; }
     // worth keeping: a settled stride, straight ahead, on the level
     const G = ch._gv;
-    if (!G || !G.moving || G.lat > 0.12 || G.back > 0.12 || Math.abs(G.yawRate) > 0.6 || Math.abs(G.grad || 0) > 0.04 || (ch.group && Math.abs(ch.group.rotation.x) > 0.02)) { W.run = 0; return false; }
+    if (!G || G.far || G.w < 0.999 || !G.moving || G.lat > 0.12 || G.back > 0.12 || Math.abs(G.yawRate) > 0.6 || Math.abs(G.grad || 0) > 0.04 || (ch.group && Math.abs(ch.group.rotation.x) > 0.02)) { W.run = 0; return false; }
     if (++W.run > SETTLED && (T.own == null || T.own === ch.gait.own)) {     // (a man getting into his stride is not walking it yet; and one man's poses, not three men's)
       const c = frac((ch.phase || 0) / TAU) * PH, i = Math.round(c) % PH;
       if (!T.at[i] && Math.abs(c - Math.round(c)) < 0.17) { T.at[i] = keep(ch, W, G); T.own = ch.gait.own; T.n++; }
@@ -2097,7 +2161,7 @@
   CBZ.gait = {
     shareKey, practise, practiseStep,
     share, sharePlain: PLAIN, shareBusy: BUSY, shareWalks: WALKS,
-    mix, pre, phaseDelta, body, post, settlePose, jolt, loadK, loadMul, footPitch, contacts, reset, geo, legIK, ankleFrom,
+    mix, pre, phaseDelta, body, post, settlePose, strideFloor, jolt, loadK, loadMul, footPitch, contacts, reset, geo, legIK, ankleFrom,
     LEG_LIMITS, legInRange, TD, SIDE,
   };
 })();

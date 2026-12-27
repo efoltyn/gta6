@@ -2635,6 +2635,19 @@
     craft._soft = (craft._soft || 0) + dt; craft.airspeed = Math.max(0, craft.airspeed - 5.5 * dt); craft.roll = Math.sin(craft._soft * 19) * 0.02; if (CBZ.shake && (craft._softS = (craft._softS || 0) - dt) <= 0) { craft._softS = 0.12; CBZ.shake(0.28); if (CBZ.cityDustKick) { try { CBZ.cityDustKick(craft.pos.x, craft.pos.y - (craft.groundOffset || 0) + 0.2, craft.pos.z, 1.1); } catch (e) {} } }
     return craft._soft > 0.7 && craft.airspeed > 24;
   }
+  /* and her wheels leave three ruts there (systems/ground_marks.js), down to where she stops */
+  function gearRuts(craft) {
+    const M = CBZ.marks, G = CBZ.ground, p = craft.pos; if (!M || !G || craft.kind === "heli" || craft.slide) return;
+    const R = craft._ruts || (craft._ruts = { p: [-1, -1, -1], x: 1e9, z: 1e9, lx: p.x, lz: p.z, soft: false, yaw: 0 }), mx = p.x - R.lx, mz = p.z - R.lz, m = Math.hypot(mx, mz);
+    if (m < 0.05) return; R.lx = p.x; R.lz = p.z; if (m > 6) return; R.yaw = Math.atan2(mx, mz);
+    if ((p.x - R.x) * (p.x - R.x) + (p.z - R.z) * (p.z - R.z) > 6) { R.x = p.x; R.z = p.z; const k = G.lying(G.at(p.x, p.z, p.y - (craft.groundOffset || 0))); R.soft = k !== "asphalt" && k !== "setts" && k !== "grass" && craft._roof == null; }
+    if (!R.soft) { for (let i = 0; i < 3; i++) M.lift(R.p[i]); return; }
+    const d = airframeDims(craft), big = d.length > 12, half = Math.max(0.9, d.length * 0.085), nose = d.length * 0.34, s = Math.sin(R.yaw), k = Math.cos(R.yaw);
+    for (let i = 0; i < 3; i++) {
+      const lx = i ? (i === 1 ? half : -half) : 0, lz = i ? -0.05 * d.length : nose; if (R.p[i] < 0 && (R.p[i] = M.slot(0)) < 0) continue;
+      if (M.line(R.p[i], "tyre", p.x + k * lx + s * lz, NaN, p.z - s * lx + k * lz, R.yaw, big && i ? 0.6 : 0.24, big ? 2 : 1, 0, 0) == null) R.p[i] = -1;
+    }
+  }
   // a wing that comes down before the wheels do
   function tipLow(craft) { if (craft.kind === "heli") return 0; const d = airframeDims(craft); return Math.max(0, Math.sin(Math.abs(craft.roll || 0)) * d.span * 0.48 - d.height * (d.length < 10 ? 0.75 : 0.37)); }
   function resolveAirframeImpact(craft, from, attempted, impact) {
@@ -3348,6 +3361,7 @@
       if (craft.vy < 0) craft.vy = 0;
       craft.onGround = true;
     }
+    if (craft.onGround) gearRuts(craft);
     if (craft.onGround && rolling(craft, dt) && bellyOk(craft, 1) && bellyLand(craft, 2)) return;
     // a house in the way is made ready for it, unseen (city/structural.js airAhead; without it, the cut alone)
     if (!craft.onGround && craft.speed > 28 && (craft._aheadT = (craft._aheadT || 0) - dt) <= 0 && craft.pos.y - gy < 420) { craft._aheadT = 0.1; lookAhead(craft); }

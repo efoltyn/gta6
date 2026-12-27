@@ -441,6 +441,7 @@
   // ---------------------------------------------------------------- events: the count
   const EVENTS = [];
   const EV_JOIN_R = 180, EV_JOIN_T = 25;
+  const wheels = function (c) { return CBZ.cityCarCause ? CBZ.cityCarCause(c, "car crash") : "car crash"; };      // (a wreck a bomb threw kills for the bomb)
   function familyOf(cause) {
     const c = String(cause || "");
     if (/nuclear/.test(c)) return "nuke";
@@ -1335,11 +1336,11 @@
                   moveWorld(G, rr, (F.fx * 0.7 + lx * side * 0.7) * th, (F.fz * 0.7 + lz * side * 0.7) * th);
                   const to = sp >= 5 && h01(rr, salt, 9) < 0.12 ? DEAD : HURT;
                   if (!ev.car) ev.car = carWords(c);
-                  if (casualty(rr, to, "car crash", ev)) { knocked++; if (to === DEAD) goreAt(rr, false); }
+                  if (casualty(rr, to, wheels(c), ev)) { knocked++; if (to === DEAD) goreAt(rr, false); }
                 }
               } else if (sp > 1.2) {
                 // a hurt man on the ground under a moving car
-                if (sp >= 3 && casualty(rr, DEAD, "car crash", ev)) knocked++;
+                if (sp >= 3 && casualty(rr, DEAD, wheels(c), ev)) knocked++;
                 else moveWorld(G, rr, lx * side * 0.5, lz * side * 0.5);
               }
             } else if (look && lf === ALIVE && a > 0 && a < F.hl + look && Math.abs(s) < F.hw + 1.0) {

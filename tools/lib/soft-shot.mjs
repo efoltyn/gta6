@@ -10,7 +10,7 @@
    sign's words and a floor's grain are missing, a mapped surface shows its
    tint). Two things ARE drawn pixel by pixel: a map that is a THREE.DataTexture
    (its bytes are read), and a material whose shader has a twin in JS,
-   material.userData.soft(rgb, wx, wy, wz, nx, ny, nz), which works on the linear
+   material.userData.soft(rgba, wx, wy, wz, nx, ny, nz), which works on the linear
    colour as its GLSL does. Judge a LOOK in the real page; use this to lay a room or a street out.
 
      import { shoot, keepArrays } from "./lib/soft-shot.mjs";
@@ -69,7 +69,7 @@ export function shoot(G, o) {
         const qx = x + 0.5, qy = y + 0.5, w0 = ((x1 - qx) * (y2 - qy) - (x2 - qx) * (y1 - qy)) / ar, w1 = ((x2 - qx) * (y0 - qy) - (x0 - qx) * (y2 - qy)) / ar, w2 = 1 - w0 - w1; if (w0 < 0 || w1 < 0 || w2 < 0) continue;
         const iz = w0 * Z[0] + w1 * Z[i] + w2 * Z[i + 1], d = 1 / iz, k = y * W + x; if (d > zb[k] * (1 - bias) + 0.0006 * d) continue;
         const B = [w0 * Z[0] * d, w1 * Z[i] * d, w2 * Z[i + 1] * d]; for (let c = 3; c < 15; c++) q[c] = P[T[0]][c] * B[0] + P[T[1]][c] * B[1] + P[T[2]][c] * B[2];
-        const nl = Math.hypot(q[6], q[7], q[8]) || 1; RGB[0] = q[9]; RGB[1] = q[10]; RGB[2] = q[11]; let al = (a == null ? 1 : a) * q[12];
+        const nl = Math.hypot(q[6], q[7], q[8]) || 1; RGB[0] = q[9]; RGB[1] = q[10]; RGB[2] = q[11]; RGB[3] = q[12]; let al = (a == null ? 1 : a) * q[12];
         if (m.map && m.map.image && m.map.image.data) { texel(m.map, q[13], q[14], TX); RGB[0] *= TX[0]; RGB[1] *= TX[1]; RGB[2] *= TX[2]; al *= TX[3]; } if (m.transparent && al < 0.01) continue; if (!m.transparent) al = 1;
         if (m.userData && m.userData.soft) m.userData.soft(RGB, q[3], q[4], q[5], q[6] / nl, q[7] / nl, q[8] / nl, d);
         const L = 0.42 + 0.18 * (q[7] / nl) + 0.6 * Math.max(0, (q[6] * sun.x + q[7] * sun.y + q[8] * sun.z) / nl); if (who) who[k] = seen.length - 1; if (al > 0.98) zb[k] = d;

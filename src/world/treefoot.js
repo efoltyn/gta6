@@ -202,7 +202,8 @@
       qY.setFromAxisAngle(UP, hash(Math.round(x * 4), Math.round(z * 4), 91) * 6.2832);
       q.copy(qT).multiply(qY);
       // the disc's rim must not dip under a convex ground: lift with the radius
-      pos.set(x, y + lift + Math.min(0.06, r * 0.008), z);
+      // (level ground has nothing to clear: 6 cm up there, the shade lay over one's shoes)
+      pos.set(x, nrm.y > 0.9998 ? y + Math.min(lift, 0.014) : y + lift + Math.min(0.06, r * 0.008), z);
       scl.set(r, 1, r);
       m4.compose(pos, q, scl); aoM.setMatrixAt(i, m4);
       if (muM && mr > 0) { pos.y -= 0.004; scl.set(mr, 1, mr); m4.compose(pos, q, scl); muM.setMatrixAt(mi++, m4); }
