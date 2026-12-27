@@ -6561,7 +6561,7 @@
     const doorTop = transomDoor ? DOORH + 0.5 : DOORH;
     const leafTop = DOORH - 0.02;
     const DOORHALF = DOORW / 2 + 0.75;            // the piers either side carry the lantern and the number
-    const houseNo = opts.houseNumber != null ? opts.houseNumber : FO.houseNumber(ox, oz, doorSide);
+    const houseNo = opts.houseNumber === false ? null : opts.houseNumber != null ? opts.houseNumber : FO.houseNumber(ox, oz, doorSide);
     /* A FIRE HOUSE'S FRONT IS ITS ENGINE DOORS (opts.apparatus { w, h }). It
        was a shop's front: one 4.8 m roll-up hole between two panes of shop
        glass, on a 3.2 m storey a fire engine does not fit under. Now: an
@@ -7635,7 +7635,7 @@
           step: !kitDoorDrawn || doorKind === "townhouse",   // a townhouse always gets its stoop
           lampSide: (h01b(0x1a3) < 0.5 ? 1 : -1),
           // (a deep portal has it on its pier, not in the shade behind that)
-          numberAt: kitDressedDef && kitDressedDef.portal && storeys >= 2 && doorKind !== "shop" ? kitDressedDef.portal : null,
+          numberAt: fine && fine.number || kitDressedDef && kitDressedDef.portal && storeys >= 2 && doorKind !== "shop" ? kitDressedDef.portal : null,
           canopy: opts.nameOver || kitDressedDef && kitDressedDef.canopy === false ? false : undefined,         // the host letters the wall over this door
           planters: (doorKind === "lobby" || doorKind === "office") && !opts.nameOver && !(kitDressedDef && (kitDressedDef.canopy === false || kitDressedDef.portal)) &&
             !(opts.reach != null && opts.reach < 1.2) && h01b(0x5e1) < 0.6 ? troughAt(f) : 0,

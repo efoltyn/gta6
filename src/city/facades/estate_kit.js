@@ -598,7 +598,7 @@
   SP.column = function (a, c, y, h, r, col, o) {
     o = o || {}; const seg = Math.min(o.seg || 20, PHONE ? 12 : r > 0.34 ? 18 : r > 0.17 && !this.low ? 14 : 12), k = o.order || "tuscan", lay = o.lay || "plain", q = r * 1.36, cy = y + h, top = r * 0.84;
     this.box(a - q, a + q, y, y + r * 0.42, c - q, c + q, lay, col, "b");
-    const ch = k === "corinthian" ? r * 2.3 : k === "ionic" ? r * 0.95 : r * 1.0, fl = (k === "ionic" || k === "corinthian" || k === "doric") && !this.low && r > 0.17;
+    const ch = k === "corinthian" ? r * 2.3 : k === "ionic" ? r * 0.95 : r * 1.0, fl = (k === "ionic" || k === "corinthian" || k === "doric") && o.flutes !== false && !this.low && r > 0.17;
     this.lathe(a, c, y + r * 0.42, PHONE ? [[r * 1.32, 0], [r * 1.18, r * 0.46], [r * 1.02, r * 0.56]] : [[r * 1.3, 0], [r * 1.33, r * 0.14], [r * 1.12, r * 0.30], [r * 1.16, r * 0.46], [r * 1.02, r * 0.56]], seg, lay, col);
     const s0 = r * 0.98, s1 = h - ch - r * 0.42, sh = PHONE ? [[r, s0], [top, s1]] : [[r, s0], [r * 0.965, s0 + (s1 - s0) * 0.52], [top, s1]];
     if (!fl) this.lathe(a, c, y, sh, seg, lay, col);
@@ -620,8 +620,9 @@
     } else this.lathe(a, c, ct, [[top, 0], [top, ch * 0.34], [top * 1.36, ch * 0.80]], seg, lay, col);
     if (k === "ionic") for (const s of [-1, 1]) for (const e of [-1, 1]) {
       const vr = r * 0.46, va = a + s * r * 1.02, vb = cy - r * 0.42 - vr * 0.75;
-      this.rod([va, vb, c + e * r * 0.98 - e * 0.001], [va, vb, c + e * r * 0.2], vr, 10, lay, col);
-      this.at2(e, () => { this.panel(EK.arc(va, vb, vr, 0, 6.2832 * 9 / 10, 9), c * e + r * 0.98, lay, col); this.panel(EK.arc(va, vb, vr * 0.5, 0, 6.2832 * 5 / 6, 5), c * e + r * 0.98 + 0.012, lay, EK.shade(col, 0.82)); });
+      const big = r > 0.34 && !PHONE, vn = big ? 14 : 10, disc = (q, k, d, f) => this.panel(EK.arc(va, vb, vr * q, 0, 6.2832 * (k - 1) / k, k - 1), c * e + r * 0.98 + d, lay, f ? EK.shade(col, f) : col);
+      this.rod([va, vb, c + e * r * 0.98 - e * 0.001], [va, vb, c + e * r * 0.2], vr, vn, lay, col);
+      this.at2(e, () => { disc(1, vn, 0); if (big) { disc(0.8, 12, 0.006, 0.76); disc(0.62, 10, 0.016); disc(0.44, 8, 0.02, 0.76); disc(0.24, 6, 0.04); } else disc(0.5, 6, 0.012, 0.82); });
     }
     const ab = r * (k === "corinthian" ? 1.42 : 1.36); this.box(a - ab, a + ab, cy - r * 0.42 + r * 0.14, cy, c - ab, c + ab, lay, col, "t");
     return this;
@@ -669,6 +670,13 @@
     this.lathe(a, c, y + h * 0.1, [[0.15, 0], [0.07, 0.14], [0.27, 0.34], [0.33, 0.52], [0.27, 0.72], [0.38, 0.86], [0.30, 0.86], [0, 0.78]].map((p) => [p[0] * h, p[1] * h]), 12, "plain", col);
     if (plant != null) this.blob(a, y + h * 1.12, c, h * 0.42, h * 0.38, plant, 3);
     return this;
+  };
+  // a six-sided iron lantern, s its scale (1: 0.76 across, 1.4 high), its floor at y; o.glass false: the cage alone
+  SP.lantern = function (a, y, c, s, dk, o) {
+    const F = { flat: true }, g = (p) => p.map((q) => [q[0] * s, q[1] * s]);
+    this.lathe(a, c, y, g([[0.05, 0], [0.30, 0.06], [0.36, 0.14]]), 6, "plain", dk, F); if (!o || o.glass !== false) this.lathe(a, c, y + 0.14 * s, g([[0.31, 0], [0.38, 0.72]]), 6, "glassw", 0xffe9b8, F);
+    for (let i = 0; i < 6; i++) { const t = i / 6 * 6.2832, x = Math.cos(t) * s, z = Math.sin(t) * s; this.beam([a + x * 0.33, y + 0.14 * s, c + z * 0.33], [a + x * 0.40, y + 0.86 * s, c + z * 0.40], 0.035 * s, 0.035 * s, "plain", dk); }
+    return this.lathe(a, c, y + 0.86 * s, g([[0.46, 0], [0.44, 0.06], [0.2, 0.3], [0.08, 0.42], [0.05, 0.5]]), 6, "plain", dk, F);
   };
   // an anthemion of nothing fancier than a turned finial
   SP.finial = function (a, c, y, h, col) { return this.lathe(a, c, y, [[0.10, 0], [0.05, 0.10], [0.05, 0.2], [0.16, 0.38], [0.04, 0.6], [0.02, 0.8], [0, 1]].map((p) => [p[0] * h, p[1] * h]), 8, "plain", col); };
