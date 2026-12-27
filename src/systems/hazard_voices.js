@@ -92,7 +92,7 @@
       return 0.75;
     },
     alarm: function (C, out, t, o) {
-      const dur = 2, v = (o.v | 0) % 3, g = C.createGain(); g.gain.value = 0.0001; g.connect(out);
+      const dur = o.dur || 2, v = (o.v | 0) % 3, g = C.createGain(); g.gain.value = 0.0001; g.connect(out);
       const body = filt(C, g, "bandpass", v === 0 ? 900 : 1900, 0.7);
       if (v === 0) {                                     // the horn, on and off
         for (let i = 0; i < 4; i++) { const at = t + i * 0.5; g.gain.setValueAtTime(0.0001, at); g.gain.linearRampToValueAtTime(0.5, at + 0.015); g.gain.setValueAtTime(0.5, at + 0.26); g.gain.linearRampToValueAtTime(0.0001, at + 0.3); }
