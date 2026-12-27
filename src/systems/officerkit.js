@@ -11,6 +11,8 @@
      read    a clipboard held up and read off (the roll call)
      spray   the can up at arm's length, a jet of it, and back on the belt
      show    a thing held up between you and the man it came off
+     pass    a hand put low between two bodies: one lets go, one closes (the
+             giver names opts.item, the taker does not; opts.meet is the point)
 
      CBZ.officerKit.act(actor, kind, opts) -> handle or null
         opts.secs    how long the working part lasts
@@ -43,6 +45,7 @@
     read:  { up: 0.5, work: 6, down: 0.5, hands: "l", prop: "board" },
     spray: { up: 0.22, work: 0.75, down: 0.4, hands: "r", prop: "can" },
     show:  { up: 0.3, work: 1.6, down: 0.4, hands: "r", prop: "item" },
+    pass:  { up: 0.42, work: 0.5, down: 0.5, hands: "r", prop: "item" },
   };
   const acts = [];
 
@@ -166,7 +169,7 @@
     const h = { a: a, k: kind, K: K, o: opts, t: 0, up: K.up, work: opts.secs > 0 ? opts.secs : K.work, down: K.down,
       worked: false, done: false, w: 0, ph: 0, ch: rigOf(a), props: null, fpProps: null, seed: (CBZ.now || 0) % 7 };
     acts.push(h);
-    if (kind === "write" || kind === "read") sfxAt(a, "paper", 0.5); else if (kind !== "show") sfxAt(a, "cloth", 0.4);
+    if (kind === "write" || kind === "read") sfxAt(a, "paper", 0.5); else if (kind !== "show" && kind !== "pass") sfxAt(a, "cloth", 0.4);
     return h;
   }
   function sfxAt(a, name, vol) {
@@ -230,7 +233,7 @@
       seat(m, cap, kind, side === "l" ? -1 : 1);
       h.props.push(m);
     };
-    put(K.prop, K.hands[0]);
+    if (K.prop !== "item" || h.o.item) put(K.prop, K.hands[0]);
     if (K.prop2) put(K.prop2, "r");
   }
   function poseTP(h) {
@@ -261,6 +264,15 @@
     } else if (h.k === "show") {
       arm(ch, bodyPoint(h, 0.37, -0.13, 1.27 + 0.01 * wob, _p), "r", w, "card");
       tilt(ch, 0.12 * w, 0);
+    } else if (h.k === "pass") {
+      // low, at the belt, on the side away from the officers; the giver's hand
+      // opens half way through and his comes back empty
+      const m = h.o.meet, give = !!h.o.item;
+      if (m) _p.set(m.x, (posOf(h.a).y || 0) + 0.93, m.z); else bodyPoint(h, 0.34, -0.04, 0.93, _p);
+      arm(ch, _p, "r", w, give && h.ph > 0.5 ? "open" : "card");
+      if (give && h.ph > 0.55 && h.props && h.props.length) { hideProps(h.props); h.props.length = 0; }
+      // neither of them looks at it
+      if (ch.neck && ch.neck.userData) { ch.neck.userData.tiltX = -0.04 * w; ch._okTilt = true; }
     }
   }
   function fpNow() { return !!(CBZ.fpsActive && CBZ.fpsActive()); }
@@ -268,7 +280,7 @@
     for (let i = 0; i < acts.length; i++) {
       const h = acts[i];
       if (!h.ch || (h.a === CBZ.player && fpNow())) { hideProps(h.props); h.props = null; continue; }
-      if (h.w > 0.35) wearProps(h); else if (h.t > h.up) { hideProps(h.props); h.props = []; }
+      if (h.w > 0.35 && h.ph < 1) wearProps(h); else if (h.t > h.up + h.work && h.w <= 0.35) { hideProps(h.props); h.props = []; }
       poseTP(h);
     }
   });
