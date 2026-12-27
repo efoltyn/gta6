@@ -153,22 +153,16 @@
   const BX = 76, GZ = 110, OFF = 0.70;
   let calls = [];                                                  // phones that are off the hook: { m, A, rest }
   function handset(f) { const V = CBZ.prisonVisitPhones; return V && V.sets[f > 0 ? 1 : 0] || null; }
-  function lift(A, f) { const m = handset(f); if (m) { calls.push({ m: m, A: A }); A.ch.sitPose = "custPhone"; S.sfx("click", { x: BX, z: GZ }, { ref: 3, volume: 0.6 }); } }
-  function hang() { for (const c of calls) { c.m.g.position.copy(c.m.at); c.m.g.quaternion.identity(); c.m.cord.visible = false; if (CBZ.human && CBZ.human.phoneHold) CBZ.human.phoneHold.release(c.A.ch, "r"); if (c.A.ch.sitPose === "custPhone") c.A.ch.sitPose = "custTable"; } if (calls.length) S.sfx("click", { x: BX, z: GZ }, { ref: 3, volume: 0.8 }); calls = []; }
-  const _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _d = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0), _e = new THREE.Vector3(), _z = new THREE.Vector3(), _x = new THREE.Vector3(), _m = new THREE.Matrix4();
-  // the earpiece is at his ear and the rest of it runs down through his fist, its cord back to the cradle
-  CBZ.onUpdate(41.62, function (dt) {
-    for (let i = 0; i < calls.length; i++) {
-      const c = calls[i], ch = c.A.ch; if (!ch || !ch.neck || !CBZ.charGripAt || !CBZ.charGripAt(ch, "r", _p)) continue;
-      const lobe = c.lobe || (c.lobe = CBZ.charHeadLandmarks ? CBZ.charHeadLandmarks(ch).lobe : [0.27, 0.30, -0.02]), side = ch.parts.ra.position.x >= 0 ? 1 : -1, G = c.m.g;
-      ch.neck.updateWorldMatrix(true, false);
-      _e.set(Math.abs(lobe[0]) * side, lobe[1], lobe[2]); ch.neck.localToWorld(_e); _z.set(0, lobe[1], lobe[2]); ch.neck.localToWorld(_z).sub(_e).normalize();   // (_z: in toward the head)
-      _d.copy(_e).sub(_p); _d.addScaledVector(_z, -_d.dot(_z)).normalize();                                                                                      // (_d: up the handset, palm to ear)
-      _x.crossVectors(_d, _z); _m.makeBasis(_x, _d, _z); _q.setFromRotationMatrix(_m); _e.addScaledVector(_d, -0.080).addScaledVector(_z, -0.034);
-      c.k = Math.min(1, (c.k || 0) + dt / 0.55); const u = c.k * c.k * (3 - 2 * c.k);
-      G.position.lerpVectors(c.m.at, u < 1 ? _p.lerp(_e, u) : _e, Math.min(1, u * 1.25)); G.quaternion.identity().slerp(_q, u);
-      const w = c.m.cord; w.visible = true; _e.set(0, -0.105, 0).applyQuaternion(G.quaternion).add(G.position); _p.copy(_e).sub(c.m.at); const L = Math.max(0.02, _p.length());
-      w.position.copy(c.m.at).addScaledVector(_p, 0.5); w.quaternion.setFromUnitVectors(_up, _p.multiplyScalar(1 / L)); w.scale.set(1, L, 1);
+  function lift(A, f) { const m = handset(f); if (m) { m.g.userData.hold = CBZ.carry && CBZ.carry.receiver(0.032, 0.21, 0.024, 0.0195); calls.push({ m: m, A: A, root: m.g.parent }); A.ch.sitPose = "custPhone"; S.sfx("click", { x: BX, z: GZ }, { ref: 3, volume: 0.6 }); } }
+  function hang() { for (const c of calls) { if (CBZ.carry) CBZ.carry.drop(c.A.ch, c.m.g, { leave: true }); (c.root || CBZ.prisonRoot || CBZ.scene).add(c.m.g); c.m.g.scale.setScalar(1); c.m.g.position.copy(c.m.at); c.m.g.quaternion.identity(); c.m.cord.visible = false; if (c.A.ch.sitPose === "custPhone") c.A.ch.sitPose = "custTable"; } if (calls.length) S.sfx("click", { x: BX, z: GZ }, { ref: 3, volume: 0.8 }); calls = []; }
+  const _p = new THREE.Vector3(), _e = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
+  // each has the receiver at his ear for as long as he is asked to (entities/carry.js), and its cord goes back to the cradle
+  CBZ.onUpdate(41.62, function () {
+    for (const c of calls) {
+      const ch = c.A.ch, G = c.m.g, w = c.m.cord; if (!ch || !ch.neck || !CBZ.carry) continue;
+      CBZ.carry.phone(ch, "ear", { prop: G, side: "r" }); if (!w.parent) continue;
+      G.updateWorldMatrix(true, false); G.localToWorld(_e.set(0, -0.105, 0)); w.parent.worldToLocal(_e); _p.copy(_e).sub(c.m.at); const L = Math.max(0.02, _p.length());
+      w.visible = true; w.position.copy(c.m.at).addScaledVector(_p, 0.5); w.quaternion.setFromUnitVectors(_up, _p.multiplyScalar(1 / L)); w.scale.set(1, L, 1);
     }
   });
   function greeting(rec) {

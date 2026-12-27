@@ -827,21 +827,20 @@
   };
   /* THE BAG. (Taken "off a corner" there was nothing on that corner, and nothing in his hand afterwards.) One of them, for the one job he
      has: it lies there until he takes it, it is in his left hand while he walks, and it stays where he leaves it. */
-  let BAG = null, bagAt = null, bagIn = null;
-  function bagMesh() {
-    if (BAG || !CBZ.handCarry || !CBZ.itemCarried) return BAG;
-    BAG = CBZ.itemCarried("moneybag", { state: "closed", canvas: 0x2c3138, scale: 0.68 }); if (BAG) BAG.name = "job-bag"; return BAG;
-  }
-  function bagOut() { if (bagIn) CBZ.handCarry(bagIn, null); bagIn = null; if (BAG && BAG.parent) BAG.parent.remove(BAG); }
+  let BAG = null, bagAt = null;
+  function bagMesh() { return BAG || (BAG = CBZ.carry ? CBZ.carry.model("duffel", { hex: 0x2c3138, trim: 0x1a1d21, up: 1, L: 0.50, kg: 6 }) : null); }
+  function bagOut() { const C = CBZ.carry, ch = BAG && C.who(BAG); if (ch) C.drop(ch, BAG, { leave: true }); if (BAG && BAG.parent) BAG.parent.remove(BAG); }
   // "hand" | a place | null: gone
   function bagTo(at) {
-    if (!at && !bagAt) return; if (!bagMesh()) return; bagOut(); bagAt = at; if (!at || at === "hand") return;
-    const A = CBZ.city && CBZ.city.arena, y = at.y != null ? at.y : CBZ.groundAt ? CBZ.groundAt(at.x, at.z, 2.5) : 0; if (!A || !A.root) return; BAG.scale.setScalar(1); BAG.position.set(at.x, (isFinite(y) ? y : 0) + BAG.userData.foot, at.z); BAG.rotation.set(0, 0.7, 0); A.root.add(BAG);
+    if (!at && !bagAt) return; if (!bagMesh()) return; const P = CBZ.player, A = CBZ.city && CBZ.city.arena, V = CBZ.verbs, was = bagAt; bagAt = at;
+    // (it is picked up where it lies; the last job's still lies at that job's door, and this one he is simply given)
+    if (at === "hand") { if (BAG.parent && V && V.pickup && P && !P.driving && Math.hypot(BAG.position.x - P.pos.x, BAG.position.z - P.pos.z) < 3) V.pickup(P, BAG, { carry: { how: "hang", side: "l", keep: true } }); else bagOut(); return; }
+    if (!at || !A || !A.root) { bagOut(); return; }
+    const y = at.y != null ? at.y : CBZ.groundAt ? CBZ.groundAt(at.x, at.z, 2.5) : 0, q = { x: at.x, y: isFinite(y) ? y : 0, z: at.z, yaw: 0.7, root: A.root };
+    if (was === "hand" && CBZ.carry.who(BAG) && V && V.putDown) { q.x = P.pos.x + (at.x - P.pos.x) * Math.min(1, 0.7 / Math.max(0.01, Math.hypot(at.x - P.pos.x, at.z - P.pos.z))); q.z = P.pos.z + (at.z - P.pos.z) * Math.min(1, 0.7 / Math.max(0.01, Math.hypot(at.x - P.pos.x, at.z - P.pos.z))); V.putDown(P, BAG, q, { carry: true }); }
+    else { bagOut(); CBZ.carry.put(BAG, A.root, q.x, q.y, q.z, q.yaw); }
   }
-  function bagHand() {                                    // (both hands are needed for a gun, a wheel or a fight)
-    if (bagAt !== "hand" || !BAG) return; const p = CBZ.player, ch = CBZ.playerChar, busy = !ch || p.driving || p.dead || (p._fighting || 0) > 0 || !!(CBZ.cityHasGun && CBZ.cityHasGun());
-    if (busy ? bagIn : bagIn !== ch) { bagOut(); if (!busy && CBZ.handCarry(ch, BAG, "l")) bagIn = ch; }
-  }
+  function bagHand() { if (bagAt === "hand" && BAG && !(CBZ.verbs && CBZ.verbs.pickupOf && CBZ.verbs.pickupOf(CBZ.player))) CBZ.carry.player(BAG, { how: "hang", side: "l" }); }
   // what is by his thumb at each end of it
   const lies = (q, r, y) => { const P = CBZ.player; return !P.driving && !P.dead && Math.hypot(P.pos.x - q.x, P.pos.z - q.z) < r && (y == null || Math.abs(P.pos.y - y) < 2.5); };
   (CBZ.dockWords = CBZ.dockWords || []).push(function () {
@@ -1103,7 +1102,7 @@
      that turned a pimp's recruit into a "worker" who paid you every six
      seconds from wherever he happened to be.) */
   CBZ.cityRecruit = function (ped) {
-    if (!ped || ped.dead || ped.vendor || ped.recruited || !CBZ.cityPlayerGangEnlist) return false;
+    if (!ped || ped.dead || ped.child || ped.vendor || ped.recruited || !CBZ.cityPlayerGangEnlist) return false;
     if (ped.gang && ped.gang !== "player" && CBZ.cityGangById) {
       const from = CBZ.cityGangById(ped.gang);
       if (from && from.members) { const i = from.members.indexOf(ped); if (i >= 0) from.members.splice(i, 1); }

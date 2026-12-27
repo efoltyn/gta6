@@ -38,7 +38,7 @@
     function add(o){
       if(!o.visible)return;
       if(o.isMesh&&!o.isInstancedMesh&&o.geometry&&o.material){
-        const m=new T.Mesh(o.geometry,o.material);
+        const m=new T.Mesh(o.geometry._fleshOf||o.geometry,o.material);
         m.matrixAutoUpdate=false;m.matrix.multiplyMatrices(offset,o.matrixWorld);
         m.renderOrder=o.renderOrder;m._posePart=o;group.add(m);
       }

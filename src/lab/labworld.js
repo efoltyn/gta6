@@ -42,8 +42,9 @@
      probe()                  the kit's verdict { ok, summary, data }
      capture(cam, w, h, mime) one frame as a dataURL (cams below)
      cams                     3q | side | front | back | top | wide | close |
-                              follow:<name> | orbit:<yaw>:<pitch>[:distMul] |
-                              at:<x,y,z>:<lx,ly,lz>
+                              follow:<name> | orbit:<yaw>:<pitch>[:distMul] | play (the game's own) |
+                              at:<x,y,z>:<lx,ly,lz>[:<lens, degrees>]
+                              kit:<name> (the kit's own: cams: { name(W, camera) })
 ============================================================ */
 (function () {
   "use strict";
@@ -293,8 +294,10 @@
     const c = CBZ.camera;
     cam = String(cam || "3q");
     let m;
-    if ((m = /^at:([-\d.]+),([-\d.]+),([-\d.]+):([-\d.]+),([-\d.]+),([-\d.]+)$/.exec(cam))) {
-      c.position.set(+m[1], +m[2], +m[3]); c.lookAt(+m[4], +m[5], +m[6]);
+    if (cam === "play") return true;                         // the game's own camera, where its update left it
+    if ((m = /^kit:([\w-]+)$/.exec(cam)) && L.kit && L.kit.cams && L.kit.cams[m[1]]) { L.kit.cams[m[1]](W, c); c.updateProjectionMatrix(); c.updateMatrixWorld(true); return true; }
+    if ((m = /^at:([-\d.]+),([-\d.]+),([-\d.]+):([-\d.]+),([-\d.]+),([-\d.]+)(?::([\d.]+))?$/.exec(cam))) {
+      c.position.set(+m[1], +m[2], +m[3]); c.lookAt(+m[4], +m[5], +m[6]); if (m[7]) c.fov = +m[7];
     } else if ((m = /^kit:(.+)$/.exec(cam)) && L.kit && L.kit.cam && (m = L.kit.cam(W, m[1]))) {      // (a cam only the kit can place: a corner of a room)
       if (m.fov) { c.fov = m.fov; c.updateProjectionMatrix(); }
       c.position.set(m.pos[0], m.pos[1], m.pos[2]); c.lookAt(m.look[0], m.look[1], m.look[2]);
@@ -318,14 +321,18 @@
     c.updateMatrixWorld(true);
     return true;
   };
+  // the game's camera, aimed and with that lens; what lens the game itself had is left alone
+  function through(cam, w, h) {
+    const c = CBZ.camera, lens = c.fov;
+    L.aim(cam); c.aspect = w / h; c.updateProjectionMatrix(); c.fov = lens;
+    return c;
+  }
   L.capture = function (cam, w, h, mime) {
     const renderer = ensureRenderer();
     if (!renderer) return { error: "no WebGL renderer" };
     w = w || 640; h = h || 400;
     renderer.setSize(w, h, false);
-    CBZ.camera.aspect = w / h; CBZ.camera.updateProjectionMatrix();
-    L.aim(cam);
-    try { renderer.render(CBZ.scene, CBZ.camera); } catch (e) { return { error: "render: " + e.message }; }
+    try { renderer.render(CBZ.scene, through(cam, w, h)); } catch (e) { return { error: "render: " + e.message }; }
     return { url: canvas.toDataURL(mime || "image/png", 0.86) };
   };
 
@@ -480,9 +487,7 @@
         const r = ensureRenderer();
         if (r) {
           r.setSize(innerWidth, innerHeight, false);
-          CBZ.camera.aspect = innerWidth / Math.max(1, innerHeight); CBZ.camera.updateProjectionMatrix();
-          L.aim(params.cam || "3q");
-          try { r.render(CBZ.scene, CBZ.camera); } catch (e) {}
+          try { r.render(CBZ.scene, through(params.cam || "3q", innerWidth, Math.max(1, innerHeight))); } catch (e) {}
         }
         requestAnimationFrame(frame);
       })(performance.now());

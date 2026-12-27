@@ -99,6 +99,8 @@
     Shovel:            { value: 30, tag: "tools",     rarity: "common" },
     Ladder:            { value: 90, tag: "tools",     rarity: "uncommon" },
     Snowboard:         { value: 320, tag: "tools",    rarity: "uncommon" },
+    "Riot Shield":     { value: 480, tag: "tools",    rarity: "uncommon" },
+    "Ballistic Shield": { value: 3400, tag: "tools",  rarity: "rare" },
     Wingsuit:          { value: 2400, tag: "tools",   rarity: "rare" },
     Parachute:         { value: 600, tag: "tools",    rarity: "rare" },
     "Scout Drone":     { value: 900, tag: "tools",    rarity: "rare" },

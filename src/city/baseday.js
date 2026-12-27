@@ -95,7 +95,7 @@
     kitOn(t);
     if (t._propBed || t._propLie) { if (CBZ.propWake) { try { CBZ.propWake(t); } catch (e) {} } }
     else if (t._propSeat) { if (CBZ.propStand) { try { CBZ.propStand(t); } catch (e) {} } else if (CBZ.propSeatRelease) CBZ.propSeatRelease(t); }
-    t.finalGoal = null; t.path = null; t.moveOrder = null; t.poseAimBack = false; if (t._crate) t._crate.visible = false; t._load = false; t._in = false; if (t._brush) t._brush.visible = false;
+    t.finalGoal = null; t.path = null; t.moveOrder = null; t.poseAimBack = false; crate(t, false); t._load = false; t._in = false; if (t._brush) t._brush.visible = false;
   }
   function put(t, x, z, y) { t.pos.x = x; t.pos.z = z; t.pos.y = y || 0; if (t.group && t.group.position !== t.pos) t.group.position.set(x, y || 0, z); if (t.target && t.target.set) t.target.set(x, 0, z); if (t._mv && CBZ.moves && CBZ.moves.reset) { try { CBZ.moves.reset(t._mv, t.pos); } catch (e) {} } }
   // (city/pednav.js leads him round what is in the way by the same target: set back to the goal every frame he stood between the two, walking on the spot)
@@ -204,10 +204,11 @@
     } catch (err) {}
     return true;
   }
+  // a crate off the stack, in both his arms (entities/carry.js)
   function crate(t, on) {
-    const TH = window.THREE; if (!TH || !t.group) return;
-    if (!D.box) { D.box = { g: new TH.BoxGeometry(0.52, 0.34, 0.38), m: CBZ.cmat ? CBZ.cmat(0x6b6a45) : new TH.MeshLambertMaterial({ color: 0x6b6a45 }) }; }
-    if (!t._crate) { t._crate = new TH.Mesh(D.box.g, D.box.m); t._crate.position.set(0, 1.08, 0.42); t._crate.castShadow = true; t.group.add(t._crate); } t._crate.visible = on;
+    const C = CBZ.carry, ch = t.char; if (!C || !ch) return; if (t._crate && C.who(t._crate) !== ch) t._crate = null;      // (he let it fall)
+    if (on) { if (!t._crate && (t._crate = C.model("crate", { w: 0.52, d: 0.38, h: 0.30, hex: 0x5b5d3c, fill: "lid", kg: 16 }))) C(ch, t._crate, { how: "arms" }); }
+    else if (t._crate) { C.drop(ch, t._crate, { leave: true }); if (t._crate.parent) t._crate.parent.remove(t._crate); t._crate = null; }
   }
   function brush(t) { const TH = window.THREE; if (!D.brush) { const s = new TH.CylinderGeometry(0.016, 0.016, 1.7, 6); s.translate(0, 0.35, 0.1); D.brush = { s: s, h: new TH.BoxGeometry(0.3, 0.09, 0.1).translate(0, 1.2, 0.14), m: CBZ.cmat(0x8a6c45), b: CBZ.cmat(0x2f3a45) }; } const g = t._brush = new TH.Group(); g.add(new TH.Mesh(D.brush.s, D.brush.m), new TH.Mesh(D.brush.h, D.brush.b)); g.position.set(0, 1.12, 0.38); t.group.add(g); }
   // a round every two or three seconds, down his own lane; heard, and nobody is frightened of it
@@ -236,7 +237,6 @@
         else if (U.q.act === "wash" && U.there) {      // both hands on the long brush, up and down the side of her
           const s = Math.sin(D.now * 3.1 + U.i); if (!t._brush) brush(t); t._brush.visible = true; t._brush.rotation.x = -0.32 - 0.2 * s; t._brush.position.y = 1.12 + 0.16 * s; ra.rotation.x = -1.15 - 0.35 * s; la.rotation.x = -0.75 - 0.3 * s; ra.rotation.z = 0.2; la.rotation.z = -0.25; bend(-0.75 + 0.25 * s, -0.95 + 0.2 * s);
         }
-        else if (t._load && t._crate && t._crate.visible) { ra.rotation.x = la.rotation.x = -0.27; ra.rotation.z = -0.08; la.rotation.z = 0.08; bend(-1.19, -1.19); }
         else if (U.q.act === "eat" && t._propSeat && t._kitOff) {
           // forearms on the table; every few seconds the right hand goes to his mouth and down again
           const k = eatHand(D.now, U.i); ra.rotation.x = -0.27 - 0.73 * k; ra.rotation.z = 0.12 + 0.24 * k; la.rotation.x = -0.27; la.rotation.z = -0.12; bend(-1.44 - 0.86 * k, -1.44);

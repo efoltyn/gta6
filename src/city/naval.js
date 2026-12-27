@@ -152,13 +152,12 @@
     return b;
   }
   function soldier(q,side,n) {
-    const p=side==="shore"?here(q.r,(n%2?1:-1)*(4+n),19+n%3*4):q.lander.pos;
+    const p=side==="shore"?here(q.r,BAGS[n%3][0]+(n<3?-.55:.65),BAGS[n%3][1]+.85):q.lander.pos;
     const o={job:"soldier",kind:"civilian",armed:true,weapon:side==="shore"?"Rifle":"AK-47",hp:110};
     const a=C.npcLife?.spawnCity("militarySoldier",{x:p.x,z:p.z,parent:q.root,rng:Math.random},o);
     if(!a)return null;
     a._navalMission=true;a._navalSide=side;a._stands=true;
     a.organization=side==="shore"?"coastGuard":"marines";
-    a._navalPost=here(q.r,(n%2?1:-1)*(3+n*.85),side==="shore"?19+n%3*3:17+n%3*2);
     // Stagger the first reactions so eleven soldiers do not draw and
     // build their weapons on the frame the ramp empties.
     a.attackCD=.06+(2*n+(side==="shore"?1:0))*.054;
@@ -188,6 +187,7 @@
     else if(n===2)ok=q.guard=vessel(q,"patrol",-22,-42,"shore");
     else if(n<=7)ok=soldier(q,"shore",n-3);
     else if(n<=13)ok=soldier(q,"landing",n-8);
+    else if(n===14)ok=works(q);
     else{
       if(!q.prepared)return;
       const t=q.tank=C.citySpawnMilitaryUnit?.("m1_abrams",q.lander.pos.x,q.lander.pos.z,q.r.h,{hot:true,y:1});
@@ -318,47 +318,196 @@
     d.tip.getWorldPosition(gunPos);
     if(shoot(gunPos,t,p,key(b)==="landing"?4:7,false,b)) b._navalFire=1.25;
   }
-  function advance(a,t,dt) {
-    if(!living(a)||a.ko>0||a._npcAttached||a._ragActive||a.restraint)return;
-    const p=a.pos,post=a._navalPost;
-    const l=dist(p,post);
-    let stride=0;
-    if(l>.35) {
-      const speed=Math.min(l/dt,2.45);
-      const dx=(post.x-p.x)/l,dz=(post.z-p.z)/l;
-      const x=p.x+dx*speed*dt,z=p.z+dz*speed*dt;
-      if(!water(x,z) && (!C.clearLineOfFire || C.clearLineOfFire(p.x,p.y+.7,p.z,x,p.y+.7,z))){
-        p.x=x;p.z=z;p.y=floor(x,z);stride=speed;
-      }
+  /* ---- THE BEACH -----------------------------------------------------------
+     The craft grounds short, where a man is in it to the thigh. They go in off
+     the ramp either side of the tank and wade with their rifles held up, throw
+     themselves flat where the sand begins, crawl up out of the wash, and after
+     that nobody moves alone and nobody moves with everybody: some run, bent
+     low, for the next thing to be behind (the steel by the water, the tank, the
+     bags at the top) while the rest keep the other side's heads down. */
+  const GROUND=-19.5, WADE=.92, seaY=()=>C.SEA_Y??-.48;
+  const wet=(x,z)=>water(x,z)?Math.min(WADE,(C.citySeaBedDepthAt||C.citySeaBedDepth)?.(x,z)??WADE):0;
+  const footing=(x,z)=>water(x,z)?seaY()-wet(x,z):floor(x,z);
+  const STEEL=[[-5.4,3.4],[5.2,4.2],[-8.4,6.6],[8.2,7.2]], BAGS=[[-6.4,20.6],[.6,22.4],[7.2,20.2]], BAG_H=.96, STEEL_H=1.08;
+  const roll=(n,k)=>{const x=sin(n*12.9898+k*78.233)*43758.5453;return x-Math.floor(x);};
+  let worksMat=null;
+  function works(q) {
+    q.solid=[];
+    if(!C.kerbBake || !C.orientedCollider) return true;
+    const B=C.kerbBake(), clean={clean:true};
+    const solid=(u,v,hw,hd,h)=>{
+      const p=here(q.r,u,v),y=floor(p.x,p.z),c=C.orientedCollider(p.x,p.z,hw,hd,q.r.h,y,y+h);
+      if(C.colliderAdd)C.colliderAdd(c);else C.colliders.push(c);
+      q.solid.push(c);
+      return y;
+    };
+    for(const [u,v] of STEEL){                            // three beams through one another, standing on their ends
+      const y=solid(u,v,.5,.5,STEEL_H);
+      for(let i=0;i<3;i++)for(const s of [0,1])B.box(s?.17:.035,1.95,s?.035:.17,s?0x5d4334:0x6b4e3b,u,y+.56,v,0,u+i*2.0944,-.9553,clean);
     }
-    a.speed=stride;
+    for(const [u,v] of BAGS){
+      const y=solid(u,v,1.35,.26,BAG_H);
+      for(let k=0;k<5;k++)for(let i=0;i<6-(k&1);i++)
+        B.sph(.27,6,4,[0xb09a6c,0xa18a5c,0xbda777][(i*7+k*3)%3],u+(i-2.5+(k&1)*.5)*.48,y+.11+k*.185,v+((i*5+k)%3-1)*.02,1.02,.42,.74);
+    }
+    worksMat||=new T.MeshStandardMaterial({vertexColors:true,roughness:.92,metalness:.05});
+    const m=q.works=new T.Mesh(B.geo(),worksMat);
+    m.name="landing-works";m.position.set(q.r.x,0,q.r.z);m.rotation.y=q.r.h;m.castShadow=m.receiveShadow=true;
+    q.root.add(m);
+    return true;
+  }
+  function clearWorks(q) {
+    for(const c of q.solid||[])C.colliderRemove?.(c);
+    if(q.works){q.works.removeFromParent();q.works.geometry.dispose();}
+    q.solid=[];q.works=null;
+  }
+  // where he is on the beach: u along the water, v up from it
+  const at={u:0,v:0};
+  function where(r,p) {const x=p.x-r.x,z=p.z-r.z;at.u=x*cos(r.h)-z*sin(r.h);at.v=x*sin(r.h)+z*cos(r.h);return at;}
+  // his legs for this frame, toward (u,v): he gets under way, slows into it, and goes up and down with what he stands on
+  function go(q,a,u,v,speed,dt) {
+    const m=a._nv,p=a.pos,r=q.r,x=r.x+cos(r.h)*u+sin(r.h)*v-p.x,z=r.z-sin(r.h)*u+cos(r.h)*v-p.z,l=hyp(x,z);
+    const want=l>.12?Math.min(speed,Math.sqrt(l*9)):0;
+    m.s+=Math.max(-9*dt,Math.min(6*dt,want-m.s));
+    if(want===0&&m.s<.25)m.s=0;
+    if(m.s>0&&l>.001){
+      const d=Math.min(l,m.s*dt);p.x+=x/l*d;p.z+=z/l*d;
+      C.collideSlide?.(p,.3,p.y,p.y+1.7);
+    }
+    const dy=footing(p.x,p.z)-p.y;
+    p.y+=Math.max(-2.6*dt,Math.min(2.2*dt,dy));
+    a.speed=m.s;
     if(a.group.position!==p)a.group.position.copy(p);
-    const at=t?.pos||post;
-    if(t||stride) {
-      const diff=Math.atan2(at.x-p.x,at.z-p.z)-a.group.rotation.y;
-      a.group.rotation.y+=Math.max(-7*dt,Math.min(7*dt,Math.atan2(sin(diff),cos(diff))));
+    return l<.4;
+  }
+  function turnTo(a,x,z,rate,dt) {
+    const d=Math.atan2(x-a.pos.x,z-a.pos.z)-a.group.rotation.y;
+    a.group.rotation.y+=Math.max(-rate*dt,Math.min(rate*dt,Math.atan2(sin(d),cos(d))));
+  }
+  function able(a) {const h=a._phys;return living(a)&&!(a.ko>0)&&!a._npcAttached&&!a._ragActive&&!a.restraint&&!(a.char?.fall?.on)&&!(h&&(h.down>0||h.air||h.heldBy));}
+  const manOf=(n,over)=>({n,over,k:"",t:0,s:0,u:0,su:0,sv:0,crawl:0,up:true,ut:0,step:0,fired:0,pace:.93+roll(n,1)*.15,D:{stance:"stand",duck:0,cover:null,wade:0,over:false,down:false},C:{low:true,side:1,peek:1,h:BAG_H}});
+  function shootAt(a,foe,dt) {
+    a.attackCD=Math.max(0,(a.attackCD||0)-dt);
+    if(!foe)return;
+    a.rage=foe;
+    C.cityNpcAttack?.(a,foe,dt);
+    const m=a._nv;
+    if(a._iqFiredT===m.fired)return;
+    m.fired=a._iqFiredT;
+    // what misses a man in the water comes up out of it beside him
+    const p=foe.pos;
+    if(water(p.x,p.z))C.waterSplashAt?.(p.x+(Math.random()-.5)*2.4,C.citySeaHeightAt?.(p.x,p.z,g.elapsed)??seaY(),p.z+(Math.random()-.5)*2.4,.32);
+  }
+  // up over it to shoot, down behind it again
+  function turns(m,dt,up,down) {
+    if((m.ut-=dt)<=0){m.up=!m.up;m.ut=(m.up?up:down)*(.75+Math.random()*.6);}
+    m.C.peek=m.up?1:0;m.D.cover=m.C;m.D.down=!m.up;
+    return m.up;
+  }
+  const spot={u:0,v:0,k:"flat",h:1};
+  // the next thing up the beach for him to get behind, not one that has its two men already; else a dash and flat again
+  function nextSpot(q,a,u,v) {
+    const m=a._nv;let best=1e9;
+    const consider=(su,sv,k,h,room)=>{
+      const far=hyp(su-u,sv-v);
+      if(sv<v+1.8||far>11)return;
+      let n=0;for(const b of q.team)if(b!==a&&b._nv&&living(b)&&b._nv.k!=="wade"&&hyp(b._nv.su-su,b._nv.sv-sv)<1.0)n++;
+      if(n>=room)return;
+      const score=far+n*2+roll(m.n,sv)*2.5;
+      if(score<best){best=score;spot.u=su;spot.v=sv;spot.k=k;spot.h=h;}
+    };
+    for(const [su,sv] of STEEL)for(const e of [-.42,.42])consider(su+e,sv-1.05,"behind",STEEL_H,1);
+    const t=q.tank;
+    if(living(t)&&!t._heldBy){where(q.r,t.pos);const tu=at.u,tv=at.v;for(const e of [-1.2,0,1.2])consider(tu+e,tv-5.1,"tank",3,1);}
+    if(!q.beach.some(able))for(const [su,sv] of BAGS)for(const e of [-.7,.7])consider(su+e,sv-.85,"behind",BAG_H,1);
+    if(best<1e9)return;
+    const on=Math.min(19,v+5.5+roll(m.n,v)*2.5);
+    spot.u=u*.85+(roll(m.n,on)-.5)*3;spot.v=on;spot.k="flat";spot.h=0;
+  }
+  function mayRun(q,a) {
+    let n=0,run=0;
+    for(const b of q.team)if(able(b)&&b._nv&&b._nv.k!=="wade"){n++;if(b!==a&&b._nv.k==="rush")run++;}
+    return run<Math.max(1,n>>1);
+  }
+  function marine(q,a,foe,dt) {
+    const m=a._nv,D=m.D,p=a.pos,ch=a.char;
+    where(q.r,p);
+    const u=at.u,v=at.v,d=water(p.x,p.z)?Math.max(0,(C.citySeaHeightAt?.(p.x,p.z,g.elapsed)??seaY())-p.y):0;
+    let gu=u,gv=v,sp=0,fire=false,ahead=false;
+    m.t-=dt;
+    D.cover=null;D.down=false;D.duck=0;D.over=m.over;D.wade=Math.min(1,d/.88);
+    if(m.k==="wade"){
+      D.stance="stand";D.down=true;gu=m.u;gv=1.9;sp=(2.9-1.75*D.wade)*m.pace;ahead=true;
+      const st=Math.floor((ch?.phase||0)/Math.PI);
+      if(d>.25&&st!==m.step){m.step=st;C.waterSplashAt?.(p.x,p.y+d,p.z,.16);}
+      if(v>1.3){m.k="flat";m.t=1.5+roll(m.n,3)*2.4;m.crawl=1.4+roll(m.n,4)*2;m.su=u;m.sv=v;if(ch)C.soldier?.dive?.(ch);}
+    }else if(m.k==="flat"){
+      D.stance="prone";
+      if(m.crawl>0){gu=u*.9+m.u*.1;gv=v+1.5;sp=.85;m.crawl-=m.s*dt;ahead=true;}
+      else fire=true;
+      if(m.t<=0&&m.crawl<=0){
+        if(v>17.5){m.k="hold";m.t=2;}
+        else if(mayRun(q,a)){nextSpot(q,a,u,v);m.k="rush";m.to=spot.k;m.C.h=spot.h;m.su=spot.u;m.sv=spot.v;m.t=5;}
+      }
+    }else if(m.k==="rush"){
+      D.stance="rush";D.down=true;D.duck=.25;gu=m.su;gv=m.sv;sp=4.7*m.pace;ahead=true;
+      if(hyp(gu-u,gv-v)<(m.to==="flat"?.9:.45)||m.t<=0){
+        m.k=m.to;m.up=false;m.ut=.35+Math.random()*.5;m.t=2.2+Math.random()*2.6;m.crawl=0;
+        if(m.k==="flat"&&ch)C.soldier?.dive?.(ch);
+      }
+    }else if(m.k==="behind"){
+      D.stance="stand";m.C.low=true;gu=m.su;gv=m.sv;sp=.8;
+      fire=turns(m,dt,1.9,1.1);
+      if(m.t<=0){if(v>17.5)m.t=3;else if(mayRun(q,a)){nextSpot(q,a,u,v);m.k="rush";m.to=spot.k;m.C.h=spot.h;m.su=spot.u;m.sv=spot.v;m.t=5;}}
+    }else if(m.k==="tank"){
+      // it is as wide as three men: the two outside ones lean out round it, whoever is between them keeps down
+      const side=m.su<-.5?-1:m.su>.5?1:0,t=q.tank;
+      if(living(t)){where(q.r,t.pos);gv=at.v-5.1;gu=at.u+side*1.35;sp=1.6;}
+      m.C.low=false;m.C.h=9;m.C.side=-side||1;D.stance=side?"stand":"kneel";
+      fire=turns(m,dt,2.1,1.2)&&!!side;if(!side){D.cover=null;D.duck=.6;D.down=true;}
+      if(m.t<=0){if(v>17.5)m.k="hold";else if(mayRun(q,a)){nextSpot(q,a,u,v);if(spot.k!=="tank"){m.k="rush";m.to=spot.k;m.C.h=spot.h;m.su=spot.u;m.sv=spot.v;m.t=5;}else m.t=1;}}
+    }else{
+      D.stance=m.n%2?"kneel":"prone";fire=true;
+      if(m.t<=0&&hyp(u,v-21)>7){m.su=(roll(m.n,9)-.5)*9;m.sv=19.5+roll(m.n,8)*3;m.k="rush";m.to="hold";m.t=5;}
     }
-    if(t) {
-      a.rage=t;
-      a.attackCD=Math.max(0,(a.attackCD||0)-dt);
-      C.cityNpcAttack?.(a,t,dt);
+    go(q,a,gu,gv,sp,dt);
+    if(ahead&&m.s>.2)turnTo(a,p.x+(here(q.r,gu,gv).x-p.x),p.z+(here(q.r,gu,gv).z-p.z),D.stance==="prone"?1.6:5,dt);
+    else if(foe)turnTo(a,foe.pos.x,foe.pos.z,D.stance==="prone"?1.8:4,dt);
+    if(fire)shootAt(a,foe,dt);else a.attackCD=Math.max(.12,(a.attackCD||0)-dt);
+    C.combatIQ?.drill?.(a,D);
+  }
+  // the men at the bags: up over them in turns; the last of them do not stay for it
+  function holder(q,a,foe,dt) {
+    const m=a._nv,D=m.D,b=BAGS[m.n%3],p=a.pos;
+    where(q.r,p);
+    D.duck=0;D.down=false;D.cover=null;D.stance="stand";
+    if(m.k==="run"){D.stance="rush";D.down=true;go(q,a,m.su,60,5.2*m.pace,dt);const w=here(q.r,m.su,60);turnTo(a,w.x,w.z,6,dt);C.combatIQ?.drill?.(a,D);return;}
+    const there=go(q,a,b[0]+(m.n<3?-.55:.65),b[1]+.85,3.6,dt);
+    let fire=false;
+    if(there){m.C.low=true;m.C.h=BAG_H;fire=turns(m,dt,2.0,1.3);}else {D.stance="rush";D.down=true;}
+    if(foe)turnTo(a,foe.pos.x,foe.pos.z,4,dt);
+    if(fire)shootAt(a,foe,dt);else a.attackCD=Math.max(.12,(a.attackCD||0)-dt);
+    if((m.t-=dt)<=0){
+      m.t=1;
+      const mine=q.beach.filter(able).length,theirs=q.team.filter(c=>able(c)&&c._nv&&hyp(c.pos.x-p.x,c.pos.z-p.z)<13).length;
+      if(theirs>mine&&(mine<2||a.hp<45)&&Math.random()<.45){m.k="run";m.su=(at.u>0?1:-1)*(6+Math.random()*8);a._navalOut=true;}
     }
+    C.combatIQ?.drill?.(a,D);
   }
   function nearest(a,list) {
     let best=null,d=45;
-    for(const b of list)if(living(b)&&!(b.ko>0) && dist(a.pos,b.pos)<d){best=b;d=dist(a.pos,b.pos);}
+    for(const b of list)if(living(b)&&!(b.ko>0) && !b._npcAttached && !b._navalOut && dist(a.pos,b.pos)<d){best=b;d=dist(a.pos,b.pos);}
     return best;
+  }
+  function men(q,dt) {
+    for(const a of q.team)if(a._nv&&able(a))marine(q,a,nearest(a,q.beach),dt);
+    for(const a of q.beach)if(able(a)){a._nv||=manOf(q.beach.indexOf(a),false);holder(q,a,nearest(a,q.team),dt);}
   }
   function onLand(q,dt) {
     let ashore=0,guard=0;
-    for(const a of q.team)if(living(a)&&!a._npcAttached) {
-      advance(a,nearest(a,q.beach),dt);
-      if(!(a.ko>0)&&dist(a.pos,q.objective)<11)ashore++;
-    }
-    for(const a of q.beach)if(living(a)){
-      advance(a,nearest(a,q.team),dt);
-      if(!(a.ko>0)&&dist(a.pos,q.objective)<13)guard++;
-    }
+    men(q,dt);
+    for(const a of q.team)if(living(a)&&!a._npcAttached&&!(a.ko>0)&&dist(a.pos,q.objective)<11)ashore++;
+    for(const a of q.beach)if(living(a)&&!a._navalOut&&!(a.ko>0)&&dist(a.pos,q.objective)<13)guard++;
     const t=q.tank;
     if(living(t)&&!t._heldBy){
       const mark=nearest(t,q.beach);
@@ -395,9 +544,10 @@
   }
   function clear(q){
     if(!q)return;
+    clearWorks(q);
     for(const a of q.team.concat(q.beach)){
       if(a._npcAttached)C.npcLife?.detach?.(a,{state:"walk"});
-      a._navalMission=false;
+      a._navalMission=false;a._nv=null;a._navalOut=false;C.combatIQ?.drill?.(a,null);
       if(!a.dead && a.group?.parent)C.cityDespawnPed?.(a);
     }
     const t=q.tank;
@@ -437,23 +587,31 @@
     returnFire(q,l,q.guard,dt);
     returnFire(q,q.guard,living(l)?l:q.escort,dt);
     if(q.phase==="crossing"){
-      steer(q,l,-14,dt,9);
-      if(Math.abs(l._navalStation.v+14)<.08 && Math.abs(l.v)<.5){
+      steer(q,l,GROUND,dt,9);
+      if(Math.abs(l._navalStation.v-GROUND)<.08 && Math.abs(l.v)<.5){
         l.v=l.vx=l.vz=0;
         q.phase="ramp";q.t=0;
-        C.landingCraft.ramp(l,true);
+        C.landingCraft.ready(l);
+        C.landingCraft.ramp(l,true,footing);
       }
       if(q.t>48)return end(q,"shore");
     }else if(q.phase==="ramp"){
-      if(C.landingCraft.unload(l,cargo=>{
+      men(q,dt);
+      if(C.landingCraft.storm(l,{bed:footing,to:5.5-GROUND,off:a=>{
+        // off the end of the ramp and into it, spreading out as he goes
+        const n=q.team.indexOf(a),m=a._nv=manOf(n,n%3===1);
+        where(q.r,a.pos);m.k="wade";m.s=2.4;m.u=(at.u>0?1:-1)*(3.6+(n>>1)*1.7+roll(n,2)*1.2);
+        C.waterSplashAt?.(a.pos.x,C.citySeaHeightAt?.(a.pos.x,a.pos.z,g.elapsed)??seaY(),a.pos.z,.7);
+      },done:cargo=>{
         if(q!==op || q.phase!=="unload")return;
         if(!cargo||!cargo.soldiers.length)return end(q,"shore");
         q.phase="land";q.t=0;q.support=1.5;q.landed=true;
         note(q.defend?"Keep the beach clear.":"Hold the beach for nine seconds.");
-      })){q.phase="unload";q.t=0;}
+      }})){q.phase="unload";q.t=0;}
       else if(q.t>6)return end(q,"shore");
     }else if(q.phase==="unload"){
-      if(q.t>10)return end(q,"shore");
+      men(q,dt);
+      if(q.t>24)return end(q,"shore");
     }else if(q.phase==="land")onLand(q,dt);
   }
   function step(dt) {

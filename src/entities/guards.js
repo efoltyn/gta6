@@ -98,22 +98,29 @@
   // guards call out their state changes ("STOP RIGHT THERE!") near the player.
 
   let guardNo = 0;
+  /* THE TORCH IN HIS FIST (systems/playerflashlight.js torchHold: one grip and one arm for anybody with
+     a light): held up beside the jaw with the lens ahead and down, or where the arm swings when he is
+     running a man down. */
   function addFlashlight(ch) {
-    // ONE MODEL at every scale: weapons/flashlight.js also feeds the physical
-    // death drop and the inventory thumbnail.  Its +Z is the light direction;
-    // rotate that axis onto the hand socket's -Y (down the forearm), so the
-    // reflector sits beyond the fingers and the parented beam leaves the lens.
-    const group = CBZ.buildFlashlight ? CBZ.buildFlashlight() : new THREE.Group();
-    group.position.set(0.01, -0.025, 0.025);
-    group.rotation.x = Math.PI / 2;
-    // the model is life-size now (weapons/flashlight.js); the rig socket draws
-    // at ~0.7x, so undo that or a guard carries a pen light
-    group.scale.setScalar(1 / 0.70);
+    const group = CBZ.buildFlashlight ? CBZ.buildFlashlight() : new THREE.Group(), cap = ch.parts.ra.userData.cap, H = group.userData.handle;
     const lens = group.userData.lens || null;
     const lensMat = group.userData.lensMat || (lens && lens.material) || CBZ.mat(0xe8f6ff, { emissive: 0x000000, ei: 0 });
     group.visible = false;
-    ch.sockets.rightHand.add(group);
-    return { group, lens, lensMat };
+    (cap || ch.sockets.rightHand).add(group);
+    if (cap && H && CBZ.fpHands && CBZ.fpHands.torchMount) CBZ.fpHands.torchMount(1, H, group.position, group.quaternion);
+    return { group, lens, lensMat, held: false, k: 0 };
+  }
+  const TORCH_ARM2 = 55 * 55;                                // (prisonnight.js draws no beam farther off)
+  const _tC = new THREE.Vector3(), _tD = new THREE.Vector3(), _tE = new THREE.Vector3();
+  function holdTorch(g, on, present, dt) {
+    const F = g.flashlight, T = CBZ.torchHold, ch = g.char; if (!F || !ch) return;
+    F.group.visible = on;
+    if (!on) { if (F.held) { F.held = false; F.k = 0; if (T) T.release(ch, 1); } return; }
+    F.k += ((present ? 1 : 0) - F.k) * (dt == null ? 1 : 1 - Math.exp(-10 * dt));
+    const p = ch.group.position, c = CBZ.camera && CBZ.camera.position, yaw = ch.group.rotation.y;
+    if (c && (c.x - p.x) * (c.x - p.x) + (c.z - p.z) * (c.z - p.z) > TORCH_ARM2) return;
+    _tD.set(Math.sin(yaw) * 0.963, -0.27, Math.cos(yaw) * 0.963);
+    if (T && T.carry(ch, 1, yaw, _tC, _tE)) F.held = !!T.hand(ch, 1, _tC, _tD, _tE, F.k, F.group);
   }
 
   function makeGuard(waypoints, speed, viewDist, half, opts) {
@@ -128,13 +135,15 @@
     // An officer's badge, belt, radio, torch and cuff case are NOT built here
     // (that was a gold cube on the wrong side of the chest): they ride the
     // corrections record as entities/dutykit.js's one merged kit.
-    const ch = makeCharacter(warden ? {
-      legs: 0x24272e, torso: 0x2c2f36, collar: 0xf1f2ec, arms: 0x2c2f36,
-      skin: 0xdcae84, shoes: 0x0c0d10, belt: 0x16171b,
+    // a CO has a surname on his shirt; inmates use it ("Officer #3" was a spreadsheet row)
+    const surname = CBZ.badgeNames[guardNo % CBZ.badgeNames.length], name = warden ? "Warden Pike" : "Officer " + surname; if (!warden) guardNo++;
+    // and he is of the people whose name it is (entities/heritage.js somebody): the shift was one man, thirty times over
+    const who = CBZ.somebody ? CBZ.somebody("keeper|" + name, warden ? { fem: false, heritage: "white", age: [58, 58], duty: true } : { name: surname, fem: 16, age: [23, 58], duty: true }) : { skin: 0xba8b6f, hair: 0x2a2018 };
+    const ch = makeCharacter(Object.assign(warden ? {
+      legs: 0x24272e, torso: 0x2c2f36, collar: 0xf1f2ec, arms: 0x2c2f36, shoes: 0x0c0d10, belt: 0x16171b,
     } : {
-      legs: 0x202936, torso: 0x34475d, collar: 0xaab7c2, arms: 0x34475d,
-      skin: 0xe7b58c, cap: 0x202b3b, capKind: "peaked:police", shoes: 0x111419,
-    });
+      legs: 0x202936, torso: 0x34475d, collar: 0xaab7c2, arms: 0x34475d, cap: 0x202b3b, capKind: "peaked:police", shoes: 0x111419,
+    }, who));
     ch.group.userData.dynamic = true;
     (CBZ.prisonRoot || CBZ.scene).add(ch.group);
 
@@ -143,11 +152,9 @@
     ch.group.add(wedge);
     const flashlight = addFlashlight(ch);
 
-    // a CO has a surname on his shirt; inmates use it ("Officer #3" was a spreadsheet row)
-    const name = warden ? "Warden Pike" : "Officer " + CBZ.badgeNames[guardNo++ % CBZ.badgeNames.length];
     const id = guardNo || 0;
     const g = {
-      char: ch, group: ch.group, pos: ch.group.position, name, wedge, flashlight,
+      char: ch, group: ch.group, pos: ch.group.position, name, gender: who.build || "m", wedge, flashlight,
       waypoints: waypoints.map((p) => new THREE.Vector3(p[0], 0, p[1])),
       start: new THREE.Vector3(waypoints[0][0], 0, waypoints[0][1]),
       wi: 0, speed, viewDist, half, alert: 0, dead: false, ko: 0,
@@ -167,9 +174,15 @@
     // the derivation would read as a yard patrol)
     if (opts.post) { g.post = opts.post; g.rank = opts.rank != null ? opts.rank : 1; }
     g.group.position.copy(g.start);
+    // how he goes and stands (entities/gait.js, poses.js): boots and a loaded belt, no two of them alike
+    if (CBZ.walkStyle) CBZ.walkStyle.know(ch, { seed: id * 13 + 5, posh: warden ? 0.9 : 0, style: warden ? null : [null, "boots", "tough", null, "march", "boots", null][id % 7] });
+    ch.standWay = warden ? "back" : "belt";
     CBZ.guards.push(g);
     return g;
   }
+  // on his round he walks: his own pace, `k` times it when the clock is on him. (A hunt runs: g.speed.)
+  function roundPace(g, k) { const WS = CBZ.walkStyle; return WS && g.char ? Math.min(g.speed, WS.stroll(g.char, g.speed) * (k || 1)) : g.speed; }
+  CBZ.guardPace = roundPace;
 
   // indoor patrol guarding the cell-block exit
   makeGuard([[0, -13], [0, -39]], 3.0, 12, 0.62);
@@ -388,20 +401,14 @@
     const black = !!(on && SB && SB.enabled && SB.enabled() && SB.is("blackout"));
     if (g.wedge) g.wedge.visible = on && !black;
     if (g.flashlight) {
-      g.flashlight.group.visible = on;
       g.flashlight.lensMat.emissive.setHex(on ? 0xcff6ff : 0x000000);
       g.flashlight.lensMat.emissiveIntensity = on ? 1.6 : 0;
+      holdTorch(g, on, present, dt);
     }
     if (!on && g.wedge && g.wedge.material) {
       g.wedge.material.opacity = 0;
     }
-    if (present && g.char && g.char.parts && g.char.parts.ra) {
-      const r = g.char.parts.ra.rotation;
-      const k = dt == null ? 1 : (1 - Math.exp(-14 * dt));
-      r.x += (-1.05 - r.x) * k;
-      r.y += (0.02 - r.y) * k;
-      r.z += (-0.12 - r.z) * k;
-    }
+    if (g.char && g.kind !== "warden") g.char.standWay = present ? "easy" : "belt";      // (the arm with the torch in it is not on his belt)
     if (!on) return;
     const m = g.wedge.material;
     if (g.hunt > 0) {
@@ -795,6 +802,7 @@
       if (VT.busy(g)) { stand(g, dt); return Math.hypot(tx - p.x, tz - p.z); }
       sp *= VT.speedMul(g);
     }
+    if (g.char && g.char.loadKg > 2 && CBZ.gait) sp *= CBZ.gait.loadMul(g.char);
     // the ground's navigator knows nothing above it: up a tower he walks straight
     if (navOn() && !(p.y > 1.2)) { NAV_OPTS.speed = sp; CBZ.navGrid.step(g, p, T, dt, NAV_OPTS); }
     if ((g._navWait || 0) > 0) {                    // a shut door on his route: he stands at it
@@ -816,7 +824,7 @@
     O.accel = sp > 3 ? 5.2 : 0;
     O.lod = guardLod(g);
     O.nbrs = null; O.nbrN = 0;
-    if (O.lod === 0 && CBZ.jailNbrs) { O.nbrN = CBZ.jailNbrs(p, _gNbrs); O.nbrs = _gNbrs; }
+    if (O.lod === 0 && CBZ.jailNbrs) { O.nbrN = CBZ.jailNbrs(p, _gNbrs, sp < 2.3 && !(g.hunt > 0)); O.nbrs = _gNbrs; }
     const x0 = p.x, z0 = p.z;
     M.step(m, p, g.group.rotation.y, T.x, T.z, O, dt);
     g.group.rotation.y = m.yaw;
@@ -1521,7 +1529,7 @@
     if (!wps || !wps.length) { noteState(g, "patrol"); stand(g, dt); updateFlashlight(g, dt); return true; }
     if (g.wi >= wps.length || g.wi < 0) g.wi = 0;
     const wp = wps[g.wi];
-    const d = walkTo(g, wp.x, wp.z, g.speed, dt, 0.3, !g._returning && patrolCorner(g, wps));
+    const d = walkTo(g, wp.x, wp.z, roundPace(g), dt, 0.3, !g._returning && patrolCorner(g, wps));
     if (g._returning) {
       noteState(g, "return");
       if (d < 1.0) g._returning = false;

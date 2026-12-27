@@ -1574,9 +1574,11 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
   const quadGeo = (w, h) => shapeCached("cabq|" + kf([w, h]), () => new THREE.PlaneGeometry(w, h).rotateY(Math.PI));
 
   // ---- THE WHEEL, in its own frame: the driver looks along +z at it
+  // how thick the rim is: his hands close on it (carCabinHands)
+  const rimTube = (R) => R.wheel === "wood" || R.wheel === "thin" ? 0.0135 : 0.0175;
   function steeringWheel(A, R, r) {
     if (typeof R.wheel === "function") { R.wheel(A, r, R, { mtx: mtx, stuff: (hex, name) => stuff(hex, KINDS_OF_STUFF[name]) }); return; }
-    const kind = R.wheel, thin = kind === "wood" || kind === "thin", t = thin ? 0.0135 : 0.0175, flat = kind === "sport" ? 0.80 : 9, n = A.pick(10, 18, 28), k = A.pick(3, 5, 7), sec = [], hub = stuff(0x1a1b1d);
+    const kind = R.wheel, thin = kind === "wood" || kind === "thin", t = rimTube(R), flat = kind === "sport" ? 0.80 : 9, n = A.pick(10, 18, 28), k = A.pick(3, 5, 7), sec = [], hub = stuff(0x1a1b1d);
     for (let i = 0; i < k; i++) { const a = k === 7 ? (i < 4 ? i : i - 7) * 0.99 : i / k * Math.PI * 2; sec.push([Math.cos(a) * t, Math.sin(a) * t * (thin ? 1 : 1.10)]); }      // (the seam's own side is a narrow one)
     const pt = (a) => { const y = Math.sin(a) * r, m = -flat * r; return [Math.cos(a) * r, y < m ? m + (y - m) * 0.25 : y, 0]; }, path = []; for (let j = 0; j < n; j++) path.push(pt(j / n * Math.PI * 2));
     const seamAt = Math.floor(k / 2);      // (the inside of the rim, where the hide is sewn)
@@ -1775,7 +1777,7 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
       floorY: D.floorY, roofY: D.roofY, beltY: D.beltY,
       zRear: D.zR, zFront: D.zF, rows: Lay.rows, kind: Lay.kind, zRoofRear: D.zTR,
       cushionY: D.cushionY, seatX: D.seatX, seatZ: D.seatZ, rearSeatZ: rear ? rear.z : null,
-      wheel: { x: D.wheelX, y: D.wheelY, z: D.wheelZ, r: D.wheelR, rake: RAKE },
+      wheel: { x: D.wheelX, y: D.wheelY, z: D.wheelZ, r: D.wheelR, tube: rimTube(R), rake: RAKE },
       steerName: "cabin_steer", cluster: { dials: gaugesOf(R, D).dials }, dash: dashOf(style, R, D),
       dashFaceZ: D.dashFaceZ, dashTopY: D.dashTopY,
       eye: { x: driver.eye.x, y: driver.eye.y, z: driver.eye.z },
@@ -2016,89 +2018,79 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
     const steer = new THREE.Group(), spin = new THREE.Group(), m = new THREE.Mesh(_lorryWheel, cabinMat()); m.castShadow = false; m.userData.noSeal = true; spin.scale.setScalar(W.r / 0.2);
     steer.name = "cabin_steer"; steer.position.set(W.x, W.y, W.z); steer.rotation.x = Number.isFinite(W.rake) ? W.rake : RAKE; spin.name = "cabin_steer_spin"; spin.add(m); steer.add(spin); return steer;
   };
-  /* THE DRIVER'S HANDS. They used to be a rounded box on the rim with a
-     forearm box parented to the SPINNING wheel group, so the whole arm turned
-     with the rim like a clock hand — at full lock the right elbow stood up in
-     the windscreen. Now: fphands' real hands closed round the rim (they DO
-     turn with it), and two arms that do NOT — each is solved every tick from
-     the driver's shoulder to the wrist with the elbow down and out on its own
-     side, so the forearms follow the hands round the wheel and never cross.
-     Returns the hands group (goes on the spin group); `userData.arms` goes on
-     the steer group; `userData.tick(spin, shoulders)` poses the arms. */
-  const WHEEL_POSE = { wrap: 0.021, thumb: [[-0.34, -0.66, -0.67], [-0.12, -0.96, -0.24], [0.18, -0.62, -0.76]], cup: 0.005, name: "rim" };
-  /* WHAT THE DRIVER WEARS. The cabin arms used to borrow the RIG's own
-     materials (skinSlots.armsLower / arms / hands). A worn garment there is
-     clothes.js's painted ATLAS material — a canvas laid out for the body's
-     limb UVs — so on fphands' forearm chart, the upper-arm tube, the elbow
-     ball and the UV-less cuff it sampled four unrelated corners of the
-     atlas: white and grey patches that broke apart at the elbow. And
-     "sleeved" was an atlas's white vs the skin, decided once at build. Now
-     the car is what every other first-person arm already is (fpsmode,
-     cockpit, the pickup lens): its own flat materials, coloured every tick
-     from fphands.dressOf off the live body (gloves, heritage skin, a change
-     of clothes at the wheel all come through), sleeved by the same rule. */
-  const DRIVER_MATS = { skin: null, fore: null, upper: null, hex: [-1, -1, -1], sleeved: false };
-  function driverMats() {
-    if (!DRIVER_MATS.skin) ["skin", "fore", "upper"].forEach(function (k) {
-      const m = new THREE.MeshLambertMaterial({ color: 0xd6a57e });
-      m._shared = true;                     // one set for every car: never disposed
-      DRIVER_MATS[k] = m;
+  /* THE DRIVER'S HANDS: fphands' own, closed on the arc of the rim, the wrist
+     behind it and below, in line with the forearm. They go with the rim for the
+     first part of a turn, then it runs through them (no wrist follows a wheel
+     round a half turn), and each rolls round the tube as far as its arm asks.
+     Every tick an arm is solved from the driver's shoulder to each wrist, the
+     elbow down and out on its own side: they never cross. The hands group goes
+     on the spin group, `userData.arms` on the steer group (it does not turn);
+     `userData.tick(spin, shoulders)` poses both. */
+  // (his hands and arms wear what his body wears: fphands.js)
+  let CABIN_SKIN = null;
+  const RIM_TUBE = 0.024, RIM_AT = 0.22, RIM_UP = 1.15, RIM_DOWN = 0.44, RIM_SLOPE = 0.5, RIM_ROLL = [-0.6, 0.8];
+  // the right hand on nine o'clock of a rim of radius R, seen from the driver's seat's front (-X is his right); the left is
+  // its mirror. A rim of one size is solved once for every car that has it.
+  const RIM_HELD = new Map();
+  function rimGrasp(FPH, R, tube, k) {
+    const key = [R.toFixed(3), tube, k.toFixed(3)].join("/");
+    let G = RIM_HELD.get(key);
+    if (G) return G;
+    const V = function (a, b, c) { return new THREE.Vector3(a, b, c); }, caps = [], n = 6, half = 0.07 / R;
+    const arc = function (i) { const a = -half + 2 * half * i / n; return [-R * Math.cos(a), R * Math.sin(a), 0]; };
+    for (let i = 0; i < n; i++) caps.push([arc(i), arc(i + 1), tube]);
+    G = FPH.grasp({
+      side: 1, k: k, name: "rim:" + key, prism: { o: V(-R, 0, 0), axis: V(0, 1, 0), u: V(1, 0, 0), hw: tube, hh: tube, rc: tube, hl: 0.004 }, caps: caps,
+      n: V(-1, 0, 0.35), heading: V(0, Math.sin(RIM_SLOPE), Math.cos(RIM_SLOPE)), at: V(-R, 0, 0), thumb: "along", lay: V(1, 0.6, 0),
     });
-    return DRIVER_MATS;
+    RIM_HELD.set(key, G);
+    return G;
   }
-  function dressDriverArms() {
-    const FPH = CBZ.fpHands, M = driverMats();
-    const d = FPH && FPH.dressOf ? FPH.dressOf(CBZ.playerChar, { skin: 0xd6a57e, sleeve: 0x46503c }) : null;
-    if (!d) return M;
-    const want = [d.hand, d.fore, d.upper];
-    ["skin", "fore", "upper"].forEach(function (k, i) {
-      if (M.hex[i] !== want[i]) { M.hex[i] = want[i]; M[k].color.setHex(want[i]); }
-    });
-    M.sleeved = !!d.sleeved;
-    return M;
-  }
-  CBZ.carCabinHands = function (rimR) {
+  CBZ.carCabinHands = function (rimR, rimTube) {
     const FPH = CBZ.fpHands;
     const g = new THREE.Group();
     g.name = "cabin_hands";
     const arms = new THREE.Group();
     arms.name = "cabin_arms";
     g.userData.arms = arms;
-    if (!FPH) return g;
-    const R = rimR || 0.18, K = 1.08, TH = 0.22;
-    const MT = dressDriverArms(), skin = MT.skin;
-    const rig = [];
-    [-1, 1].forEach(function (x) {
+    if (!FPH || !FPH.grasp) return g;
+    if (!CABIN_SKIN) { CABIN_SKIN = CBZ.lookMat(new THREE.MeshLambertMaterial({ color: 0xd2a68c })); CABIN_SKIN._shared = true; }
+    const R = rimR || 0.18, handK = FPH.bodyHandK(), G = rimGrasp(FPH, R, rimTube || RIM_TUBE, handK);
+    const rig = [-1, 1].map(function (x) {
       // x = car-local side; the driver's RIGHT is -X, so the right hand is on -X
-      const side = x < 0 ? 1 : -1;
-      const c = Math.cos(TH), s = Math.sin(TH);
-      const radial = new THREE.Vector3(x * c, s, 0);
-      const tangentUp = new THREE.Vector3(-x * s, c, 0);
-      // back of the hand OUTWARD and a touch forward: the fingers then run forward
-      // over the rim from the outside and the wrist sits behind it, toward the driver
-      const dorsal = radial.clone().add(new THREE.Vector3(0, 0.05, 0.2));
-      const hand = FPH.attachGrip(g, {
-        side: side, pose: WHEEL_POSE, scale: K,
-        center: new THREE.Vector3(x * R * c, R * s, 0), axis: tangentUp, dorsal: dorsal,
-      }, skin);
-      hand.castShadow = false;
-      const arm = FPH.makeArm({ fore: MT.fore, upper: MT.upper }, side);
-      arms.add(arm);
-      rig.push({ x: x, side: side, hand: hand, arm: arm });
+      const side = -x, hand = FPH.makeHand(side, G.pose, CABIN_SKIN), arm = FPH.makeArm(CABIN_SKIN, side);
+      hand.scale.setScalar(handK);
+      g.add(hand); arms.add(arm);
+      return { x: x, side: side, hand: hand, arm: arm, roll: 0, p: new THREE.Vector3(G.p.x * side, G.p.y, G.p.z), q: new THREE.Quaternion(G.q.x, G.q.y * side, G.q.z * side, G.q.w) };
     });
-    const W = new THREE.Vector3(), E = new THREE.Vector3(), Q = new THREE.Quaternion();
-    const Sa = [0, 0, 0], Wa = [0, 0, 0], pole = [0, -1, -0.3];
+    const W = new THREE.Vector3(), E = new THREE.Vector3(), Q = new THREE.Quaternion(), T = new THREE.Vector3(), A = new THREE.Vector3(), B = new THREE.Vector3(), O = new THREE.Vector3(), qa = new THREE.Quaternion(), qr = new THREE.Quaternion();
+    const UP = new THREE.Vector3(0, 1, 0), FWD = new THREE.Vector3(0, 0, 1), Sa = [0, 0, 0], Wa = [0, 0, 0], pole = [0, -1, -0.3], bones = [0, 0];
+    const feed = function (w) { return w > 0 ? RIM_UP * Math.tanh(w / RIM_UP) : RIM_DOWN * Math.tanh(w / RIM_DOWN); };
     g.userData.tick = function (spin, shoulders) {
-      const sleeved = dressDriverArms().sleeved;
+      const turn = spin.rotation.z;
+      g.quaternion.copy(spin.quaternion).invert();
       for (let i = 0; i < rig.length; i++) {
-        const r = rig[i], S = shoulders[r.x < 0 ? 0 : 1];
-        W.copy(r.hand.position).applyQuaternion(spin.quaternion);
-        Q.copy(spin.quaternion).multiply(r.hand.quaternion);
-        Sa[0] = S.x; Sa[1] = S.y; Sa[2] = S.z; Wa[0] = W.x; Wa[1] = W.y; Wa[2] = W.z;
-        pole[0] = r.x * 0.8;
-        const e = FPH.math.solveElbow(Sa, Wa, pole, 0.29, 0.27);
-        E.set(e[0], e[1], e[2]);
-        FPH.poseArm(r.arm, W, E, S, Q, K, sleeved);
+        const r = rig[i], S = shoulders[r.x < 0 ? 0 : 1], a = RIM_AT + feed(r.x * turn);
+        FPH.bodyArmLens(1, undefined, r.side, bones);
+        qa.setFromAxisAngle(FWD, r.x * a);
+        O.set(r.x * R, 0, 0); T.copy(UP).applyQuaternion(qa);
+        Sa[0] = S.x; Sa[1] = S.y; Sa[2] = S.z; pole[0] = r.x * 0.8;
+        for (let n = 0; ; n++) {
+          qr.setFromAxisAngle(UP, r.roll);
+          W.copy(r.p).sub(O).applyQuaternion(qr).add(O).applyQuaternion(qa);
+          Q.copy(qa).multiply(qr).multiply(r.q);
+          Wa[0] = W.x; Wa[1] = W.y; Wa[2] = W.z;
+          const e = FPH.math.solveElbow(Sa, Wa, pole, bones[0], bones[1]);
+          E.set(e[0], e[1], e[2]);
+          if (n === 3) break;
+          // the hand's own line and its forearm's, seen down the rim
+          A.set(0, 0, 1).applyQuaternion(Q); A.addScaledVector(T, -A.dot(T));
+          B.subVectors(E, W); B.addScaledVector(T, -B.dot(T));
+          r.roll = Math.max(RIM_ROLL[0], Math.min(RIM_ROLL[1], r.roll + Math.atan2(A.cross(B).dot(T), A.set(0, 0, 1).applyQuaternion(Q).addScaledVector(T, -A.dot(T)).dot(B))));
+        }
+        r.hand.position.copy(W); r.hand.quaternion.copy(Q);
+        FPH.wearBody(r.hand);
+        FPH.poseArm(r.arm, W, E, S, Q, 1);
       }
     };
     return g;

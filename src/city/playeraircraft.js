@@ -942,6 +942,20 @@
     return true;
   }
 
+  /* SOMEBODY FLEW IT HOME. You jumped, the crew kept it in the air and it is out of sight by now (city/bailout.js): it
+     stands where you took it from, and can be taken again. One that has no such place is gone. */
+  CBZ.airHome = function (craft) {
+    if (!craft || craft.destroyed || _aircraftFlying() === craft) return false;
+    if (craft.externalGroup && craft.sourceRec && craft.home) {
+      craft.pos.x = craft.home.x; craft.pos.z = craft.home.z; craft.heading = craft.home.h; craft._roof = null;
+      if (craft.group.position !== craft.pos) craft.group.position.set(craft.pos.x, craft.pos.y, craft.pos.z);
+      const ud = craft.group.userData; if (ud.setGear) ud.setGear(1); if (ud.setBay) ud.setBay(0);
+      if (parkExternalCraft(craft)) { craft.group.position.set(craft.pos.x, craft.pos.y, craft.pos.z); return true; }
+    }
+    if (stolenAir === craft) stolenAir = null; else if (jet === craft) jet = null;
+    craft.destroyed = true; disposeGroup(craft.group); return true;
+  };
+
   // ---- STEAL A FLYABLE FROM A PARKED PROP — the entry militaryvehicles.js calls
   // when you commandeer a base jet/bomber/helicopter or an airport airliner/
   // private jet. BOTH paths now attach the flight state to the EXACT parked
@@ -965,6 +979,7 @@
     const craft = craftFromProp(rec);
     if (!craft) return null;
     stolenAir = craft;
+    craft.home = { x: craft.pos.x, z: craft.pos.z, h: craft.heading || 0 };      // where it stood: who flies it home knows the way
     // ---- THE SEAT YOU ARE TAKING HAS SOMEBODY IN IT -----------------------
     // OWNER BUG (2026-07-27): "instead of throwing the pilot out and sitting in
     // the seat..." — the crew were never displaced at all. The player was handed
@@ -1323,6 +1338,7 @@
   if (CBZ.CONFIG && CBZ.CONFIG.AIR_PILOT_VISIBLE == null) CBZ.CONFIG.AIR_PILOT_VISIBLE = true;
   function pilotOn() { return !CBZ.CONFIG || CBZ.CONFIG.AIR_PILOT_VISIBLE !== false; }
   const pilotRigs = [];                 // every live cosmetic pilot, ticked below
+  let flew = 0;                         // (which of them: who he is)
 
   // WHERE A BODY SITS IN THIS AIRFRAME, in the canonical cockpit frame
   // (+Z nose). Everything is read off the cockpit spec; the fallbacks are the
@@ -1377,18 +1393,19 @@
   CBZ.airPilotNode = pilotNode;
 
   // A FLIGHT SUIT IS A COSTUME (Rome test). Colours only — the rig underneath
-  // is the game's one human. The headgear is entities/headwear.js's (capKind):
+  // is the game's one human, and who he is entities/heritage.js says, each
+  // aeroplane its own (four skins were typed in here). The headgear is entities/headwear.js's (capKind):
   // a jet or bomber crew's closed shell with a dark visor (the full-face
   // "moto" lid, stripes toned down, is the closest cut in the library — no
   // flight helmet with an oxygen mask exists yet), the helicopter crew's aircrew helmet
   // (the ballistic shell), an airline captain's peaked cap. A light-aircraft
   // pilot flies bareheaded (the old `cap: 0` meant exactly that).
   const SUIT = {
-    fighter:  { legs: 0x3c4436, torso: 0x46503c, collar: 0x323a2c, arms: 0x46503c, skin: 0xe8c39a, hair: 0x2a2018, shoes: 0x22242a, cap: 0x1b2028, capKind: "moto", capAccent: 0x2a3038 },
-    heli:     { legs: 0x33383f, torso: 0x3c434c, collar: 0x2a2f36, arms: 0x3c434c, skin: 0xd9a877, hair: 0x1d1a16, shoes: 0x22242a, cap: 0x1b2028, capKind: "ballistic" },
-    airliner: { legs: 0x1b2130, torso: 0xe9edf2, collar: 0x1b2130, arms: 0xe9edf2, skin: 0xe8c39a, hair: 0x33291f, shoes: 0x14161a, cap: 0x151c2e, capKind: "peaked:captain" },
-    bomber:   { legs: 0x2c3128, torso: 0x343a2e, collar: 0x22261e, arms: 0x343a2e, skin: 0xc99a6d, hair: 0x201a14, shoes: 0x22242a, cap: 0x1b2028, capKind: "moto", capAccent: 0x2a3038 },
-    prop:     { legs: 0x3a4152, torso: 0xd8d3c4, collar: 0x3a4152, arms: 0xd8d3c4, skin: 0xe8c39a, hair: 0x54402a, shoes: 0x2b2b2b },
+    fighter:  { legs: 0x3c4436, torso: 0x46503c, collar: 0x323a2c, arms: 0x46503c, shoes: 0x22242a, cap: 0x1b2028, capKind: "moto", capAccent: 0x2a3038 },
+    heli:     { legs: 0x33383f, torso: 0x3c434c, collar: 0x2a2f36, arms: 0x3c434c, shoes: 0x22242a, cap: 0x1b2028, capKind: "ballistic" },
+    airliner: { legs: 0x1b2130, torso: 0xe9edf2, collar: 0x1b2130, arms: 0xe9edf2, shoes: 0x14161a, cap: 0x151c2e, capKind: "peaked:captain" },
+    bomber:   { legs: 0x2c3128, torso: 0x343a2e, collar: 0x22261e, arms: 0x343a2e, shoes: 0x22242a, cap: 0x1b2028, capKind: "moto", capAccent: 0x2a3038 },
+    prop:     { legs: 0x3a4152, torso: 0xd8d3c4, collar: 0x3a4152, arms: 0xd8d3c4, shoes: 0x2b2b2b },
   };
 
   // SETTLE THE POSE NOW, NOT OVER THE NEXT THIRD OF A SECOND. character.js's
@@ -1482,7 +1499,10 @@
     const node = pilotNode(craft);
     if (!node) return null;
     let ch = null;
-    try { ch = CBZ.makeCharacter(Object.assign({}, SUIT[seat.cls] || SUIT.fighter)); } catch (e) { ch = null; }
+    // you sit there as yourself: your clothes used to go on a stranger's body
+    const me = opts.player && CBZ.playerChar && CBZ.playerChar.look;
+    const who = me ? Object.assign({}, me, { cap: null, capKind: null, badge: null }) : CBZ.somebody ? CBZ.somebody("pilot|" + seat.cls + "|" + (CBZ.WORLD_SEED | 0) + "|" + flew++, { fem: 9, age: seat.cls === "fighter" ? [26, 42] : [27, 60], duty: true }) : { skin: 0xba8b6f, hair: 0x2a2018 };
+    try { ch = CBZ.makeCharacter(Object.assign({}, who, SUIT[seat.cls] || SUIT.fighter)); } catch (e) { ch = null; }
     if (!ch || !ch.group) return null;
     ch.sitting = true;
     // the shared chair solve: sink the model until the hips are ON the cushion
@@ -1526,10 +1546,16 @@
     // (see eyeFromPilot) — this tag is that refusal.
     ch.group.userData.charRig = true;
     node.add(ch.group);
-    const rig = { ch: ch, craft: craft, group: ch.group };
+    const rig = { ch: ch, craft: craft, group: ch.group, me: me ? faceOfMine() : null };
     pilotRigs.push(rig);
     craft.group.userData.pilotRig = rig;
     return rig;
+  }
+
+  // which face, build and hair the player has now: his body in the seat is made again when he has changed them
+  function faceOfMine() {
+    const ch = CBZ.playerChar, L = ch && ch.look; if (!L) return null;
+    return [L.build, L.skin, L.hair, L.hairStyle, L.beard, L.eye, L.heritage, L.face, L.physique, L.stature, ch.faceRest ? ch.faceRest.id : ""].join("|");
   }
 
   // THE PLAYER'S OWN CLOTHES. cityRecolorRig is the same paint path the
@@ -1558,10 +1584,19 @@
     // he is the one in the seat; the flight shows and hides him
     if (ud.pilot && ud.pilot.userData && ud.pilot.userData.crewFigure) return null;
     if (ud.pilotRig) {
-      // the body was built with the airframe; boarding is what puts YOUR
-      // clothes on it
-      if (opts.player) dressAsPlayer(ud.pilotRig);
-      return ud.pilotRig;
+      if (!opts.player) return ud.pilotRig;
+      // the body was built with the airframe, and it is somebody else's: he
+      // gets out, and you sit there with your own face and in your clothes
+      const was = ud.pilotRig;
+      if (was.me === faceOfMine() || !faceOfMine()) { dressAsPlayer(was); return was; }
+      const seen = was.group.visible, i = pilotRigs.indexOf(was);
+      if (i >= 0) pilotRigs.splice(i, 1);
+      if (was.group.parent) was.group.parent.remove(was.group);
+      if (ud.pilot === was.group) ud.pilot = null;
+      ud.pilotRig = null;
+      const mine = buildPilotRig(craft, opts);
+      if (mine) { ud.pilot = mine.group; mine.group.visible = seen; dressAsPlayer(mine); }
+      return mine;
     }
     const rig = buildPilotRig(craft, opts);
     if (!rig) return null;

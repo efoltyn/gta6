@@ -2584,11 +2584,11 @@
   };
   function tend(M, slow) {
     const pl = CBZ.player, d = pl && pl.pos ? Math.hypot(pl.pos.x - M.x, pl.pos.z - M.z) : Infinity;
-    if (M.inside) M.inside.visible = d < 85 && Math.abs((pl.pos.y || 0) - M.gy) < 85;
+    if (M.inside) M.inside.visible = d < (CBZ.sightTo ? CBZ.sightTo(1.5, 3) : 160);
     if (!slow) return;
     if (d <= 200) lodgers(M);
-    // (the cars in the bays stood there from two hundred metres on: in open country, Frontier, from where the haze closes)
-    const S = CBZ.FRONTIER && CBZ.sight ? CBZ.sight() : null, from = S ? S.far + 60 : 200, late = !!(S && M._tended && d < S.far - 40);
+    // (the cars in the bays stand there from where the haze closes)
+    const S = CBZ.sight ? CBZ.sight() : null, from = S ? S.far + 60 : 200, late = !!(S && M._tended && d < S.far - 40);
     if (d > from) return;
     M._tended = true;
     if (late && !CBZ.sightMayStand(M.x, M.z, 18)) return;

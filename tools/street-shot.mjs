@@ -281,23 +281,15 @@ const info = await evl(`(() => {
     // camera sat at y=560, outside the live flight envelope, and photographed
     // the back of the dome instead of the world it was meant to audit.
     window.__cam = mountain
-      // Oblique southeast view shows the pad's near and side slopes together;
-      // a head-on centre view collapsed its 315u depth into a thin silhouette.
-      ? [350, 55, -1050, 350, 72, -1590]
+      // from above the meadow at the foot of the run, to the summit
+      ? (function () { const M = CBZ.mercy, top = M.summits[0]; return [M.run.x(M.run.z1) + 60, 55, M.run.z1 + 420, top.x, 90, top.z]; })()
       : [650, 205, -180, 0, 6, -760];
     const underlay = CBZ.scene.getObjectByName("continent-underlay");
-    const massif = CBZ.scene.getObjectByName("mount-mercy-ground");
-    const massifColour = massif && massif.geometry && massif.geometry.attributes && massif.geometry.attributes.color;
-    let massifMin = 1, massifMax = 0;
-    if (massifColour) for (let i = 0; i < massifColour.array.length; i++) {
-      massifMin = Math.min(massifMin, massifColour.array[i]);
-      massifMax = Math.max(massifMax, massifColour.array[i]);
-    }
+    const massif = CBZ.scene.getObjectByName("Mercy Range");
     const massifMaterial = massif && massif.material ? {
       type: massif.material.type, transparent: !!massif.material.transparent,
       opacity: +massif.material.opacity, depthWrite: !!massif.material.depthWrite,
       depthTest: !!massif.material.depthTest,
-      colourMin: +massifMin.toFixed(3), colourMax: +massifMax.toFixed(3),
     } : null;
     const terrainMeshes = [], visiblePoints = [], wetInstances = [], groundlessLandInstances = [];
     const shoreAt = CBZ.city && CBZ.city.arena && CBZ.city.arena.mapTerrain &&

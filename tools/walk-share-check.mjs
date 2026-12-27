@@ -30,7 +30,8 @@ CBZ.playerChar = null;
 }
 
 const scene = new THREE.Scene(), DT = 1 / 60;
-const man = (build = "m") => { const a = v.actor({ build, x: 0, z: 0, yaw: 0, bot: true }); scene.add(a.group); a.char._lodExt = true; return a; };
+// (everybody here walks the same walk: how much two walks differ is not what is asked)
+const man = (build = "m", style = "easy") => { const a = v.actor({ build, x: 0, z: 0, yaw: 0, bot: true }); scene.add(a.group); a.char._lodExt = true; if (CBZ.walkStyle) CBZ.walkStyle.know(a.char, { style, seed: 1 }); return a; };
 const V = new THREE.Vector3();
 const joints = (ch) => { ch.group.updateMatrixWorld(true); const S = ch.sockets, o = ch.group.position; return [ch.head, ch.low.la, ch.low.ra, S.leftHand, S.rightHand, ch.low.ll, ch.low.rl, ch.parts.ll.userData.foot, ch.parts.rl.userData.foot].map((n) => { V.setFromMatrixPosition(n.matrixWorld); return [V.x - o.x, V.y - o.y, V.z - o.z]; }); };
 const gap = (A, B) => Math.max(...A.map((p, i) => Math.hypot(p[0] - B[i][0], p[1] - B[i][1], p[2] - B[i][2])));

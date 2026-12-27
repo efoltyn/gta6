@@ -61,7 +61,7 @@
       [0.102, -0.162], [0.084, -0.140], [0.076, -0.080], [-0.030, -0.072], [-0.050, -0.042],
     ], 0.068, ss, { bevel: 0.004,
       holes: [[[0.244, -0.070], [0.252, -0.146], [0.110, -0.146], [0.096, -0.126], [0.092, -0.070]]] });
-    K.pull(g, "de.trigger", 0.142, -0.096, -0.062, 0.014, mat.black, 0.0014);
+    K.pull(g, "de.trigger", 0.128, -0.096, -0.062, 0.014, mat.black, 0.0014);
     // big raked GRIP in black rubber + mag baseplate
     const R = 18 * Math.PI / 180;
     // (0.250 was a 10.4 cm grip: 3.7 cm of it bare under a life-size hand's
@@ -83,7 +83,7 @@
       K.tube(g, 0.0232, 0.0232, 0.004, 18, K.fin("edge"), 0, BORE, -0.6060);
     }
     // the firing hand on the grip
-    K.hand(g, { at: [-0.062, -0.012], rake: R, gripW: 0.086, gripD: 0.142, trigger: [-0.096, -0.126] });
+    K.hand(g, { at: [-0.062, -0.012], rake: R, gripW: 0.086, gripD: 0.142, trigger: [-0.096, -0.112] });
 
     g.userData.muzzle = new THREE.Vector3(0, BORE, -0.609);
     // WHERE THE HANDS GO — see systems/gunhands.js.
@@ -100,7 +100,7 @@
     K.anchors(g, {
       k: 2.4,
       grip: { pos: down(0.100), rake: R },
-      trigger: [0, -0.098, -0.136],
+      trigger: [0, -0.098, -0.122],
       support: { pos: [-0.043, down(0.100)[1], down(0.100)[2]], kind: "cup", len: 0 },
       mag: { pos: down(0.112), well: down(0.181), rake: R },
       stock: null,

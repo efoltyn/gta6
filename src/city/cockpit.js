@@ -900,37 +900,17 @@
   //  side (they never cross), within the wrist's limit off the hand's line.
   //  Which hand goes where follows the costume: a lever takes the hand on
   //  its side, the stick or yoke the other; a yoke with no lever to hold
-  //  (the light single's plunger) takes both. Cost: two shared hand
-  //  geometries and two arms, three module-shared Lambert materials, no
-  //  lights. The hands are the pilot's, not the airframe: tagged seeThrough
-  //  so cockpitSightAudit keeps measuring structure.
+  //  (the light single's plunger) takes both. The hands and arms are his
+  //  body's (fphands.js), not the airframe's: tagged seeThrough so
+  //  cockpitSightAudit keeps measuring structure.
   // ============================================================
-  const HAND_MATS = { skin: null, fore: null, upper: null, hex: [-1, -1, -1] };
-  function handMats() {
-    if (!HAND_MATS.skin) {
-      ["skin", "fore", "upper"].forEach(function (k) {
-        const m = new THREE.MeshLambertMaterial({ color: 0xd6a57e });
-        m._cockpitShared = true;              // one set for every cockpit: never disposed
-        HAND_MATS[k] = m;
-      });
-    }
-    return HAND_MATS;
-  }
-  function dressHands(rec) {
-    const FPH = CBZ.fpHands, M = handMats();
-    const d = FPH.dressOf(CBZ.playerChar, { skin: 0xd6a57e, sleeve: 0x46503c });
-    const want = [d.hand, d.fore, d.upper];
-    ["skin", "fore", "upper"].forEach(function (k, i) {
-      if (M.hex[i] !== want[i]) { M.hex[i] = want[i]; M[k].color.setHex(want[i]); }
-    });
-    rec.handsSleeved = !!d.sleeved;
-  }
+  let HAND_SKIN = null;
   const _hv = new THREE.Vector3();
   function buildHands(rec) {
     const FPH = CBZ.fpHands, p = rec.parts, grips = p.handGrips;
     rec.hands = null;
     if (!FPH || !FPH.graspHand || !grips || !grips.length) return;
-    const M = handMats();
+    if (!HAND_SKIN) { HAND_SKIN = CBZ.lookMat(new THREE.MeshLambertMaterial({ color: 0xd2a68c })); HAND_SKIN._cockpitShared = true; }
     const k = +rec.spec.scale > 0 ? +rec.spec.scale : 1;   // the controls are drawn at the cockpit's scale
     // who holds what: +X is the pilot's LEFT
     const lever = grips.filter(function (g) { return g.part === "lever"; })[0] || null;
@@ -979,20 +959,18 @@
           side: w.side, k: k, name: "cockpit:" + rec.spec.id + ":" + g.part + ":" + w.side,
           prism: { o: o, axis: axis, u: u, hw: g.hw, hh: g.hh, rc: g.rc, hl: g.hl },
           n: n, heading: heading, at: at, thumbAim: thumbAim,
-        }, M.skin);
+        }, HAND_SKIN);
       } catch (e) { hand = null; }
       if (!hand) return;
       hand.castShadow = false;
       hand.userData.seeThrough = true;
-      const arm = FPH.makeArm({ fore: M.fore, upper: M.upper });
-      arm.userData.side = w.side;              // entities/watch.js: the watch goes on the LEFT arm
-      arm.traverse(function (o2) { if (o2.isMesh) { o2.userData.seeThrough = true; o2.castShadow = false; } });
+      const arm = FPH.makeArm(HAND_SKIN, w.side);
+      arm.userData.seeThrough = true;
       rec.root.add(arm);
       hands.push({ hand: hand, arm: arm, side: w.side });
     });
     rec.hands = hands.length ? hands : null;
     rec.handK = k;
-    if (rec.hands) dressHands(rec);
   }
   // every frame the seat is seen: each arm from its shoulder to its wrist
   const _hW = new THREE.Vector3(), _hE = new THREE.Vector3(), _hS = new THREE.Vector3(), _hQ = new THREE.Quaternion();
@@ -1000,7 +978,6 @@
   function poseHands(rec) {
     const FPH = CBZ.fpHands;
     if (!rec.hands || !FPH) return;
-    dressHands(rec);
     const eye = rec.spec.eye, k = rec.handK;
     for (let i = 0; i < rec.hands.length; i++) {
       const h = rec.hands[i], hand = h.hand;
@@ -1023,7 +1000,8 @@
       _hC[0] = _hF.x; _hC[1] = _hF.y; _hC[2] = _hF.z;
       e = FPH.math.clampFore(_hB, e, _hC, 0.75, 0.265 * k);
       _hE.set(e[0], e[1], e[2]);
-      FPH.poseArm(h.arm, _hW, _hE, _hS, _hQ, k, rec.handsSleeved);
+      FPH.wearBody(hand);
+      FPH.poseArm(h.arm, _hW, _hE, _hS, _hQ, k);
     }
   }
   // the same two functions, for tools/fp-hands-check.mjs (plain node, no aircraft)
@@ -1405,8 +1383,8 @@
     root.updateWorldMatrix(true, true);
     root.traverse(function (o) {
       if (!o.isMesh || !o.geometry) return;
-      const ud = o.userData || {};
-      if (ud.glass || ud.seeThrough) return;
+      if (o.userData.glass) return;
+      for (let p = o; p && p !== root; p = p.parent) if (p.userData.seeThrough) return;
       const m = o.material;
       const arr = Array.isArray(m) ? m : [m];
       for (let i = 0; i < arr.length; i++) {

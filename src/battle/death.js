@@ -145,7 +145,7 @@ function manDeathPhysics(m, imp) {
      14 and over is a launch. A bullet does not move a man: an M4 round carries
      4 N s and he weighs 80 kg, so what a rifle does to a body is let go of it.
      It gets the push that reads as a hit (5 a pistol, 8 a rifle, 10 a machine
-     gun), never the launch; only a shotgun inside six metres shoves him back.
+     gun), never the launch, a shotgun inside six metres included.
      A blast, a hull, a charging animal throw by the speed they gave him. */
   const cause = imp && imp.cause;
   const w = (by && by.wid) ? CBZ.weaponById(by.wid) : null;
@@ -153,11 +153,12 @@ function manDeathPhysics(m, imp) {
   if (cause === "wounds" || (imp && imp.core && !by && !(imp.J > 0))) energy = 1.5;      // he bled out: he sags
   else if (by && by.beast) energy = 9;                    // teeth: a maul, not a round
   else if (by && by.fists) energy = 4;                    // a fist drops you where you stand
-  else if (w && w.pellets) energy = by.pos && Math.hypot(m.pos.x - by.pos.x, m.pos.z - by.pos.z) < 6 ? 15 : 8;
+  else if (w && w.pellets) energy = by.pos && Math.hypot(m.pos.x - by.pos.x, m.pos.z - by.pos.z) < 6 ? 13 : 8;
   else if (w) energy = Math.max(5, Math.min(10, (w.damage || 20) * 0.3));
   if (lying) energy = Math.min(energy, 3);                // on the ground already: he goes slack
   const dv = deathDv(m, imp);
-  if (dv > 1) energy = Math.max(energy, Math.min(34, dv / 0.12));
+  // (a blast's speed is the solver's own throw, city/ragdoll.js kick: 20 is 1.5 m/s of him, 34 is 8.8)
+  if (dv > 1) energy = cause === "bomb" ? 20 + 14 * Math.min(1, Math.max(0, (dv - 1.5) / 7.3)) : Math.max(energy, Math.min(34, dv / 0.12));
   if (CBZ.cityRagdoll) {
     try {
       if (CBZ.cityRagdoll(m, _kpt, _kdir, energy)) {
@@ -166,7 +167,7 @@ function manDeathPhysics(m, imp) {
         // the run he died in goes into the fall with him
         const vx = imp && imp.vx != null ? imp.vx : m._vx || 0, vz = imp && imp.vz != null ? imp.vz : m._vz || 0;
         if (CBZ.ragdollVelocity && !lying && Math.hypot(vx, vz) > 0.8 && !(m._mv || m.vel)) CBZ.ragdollVelocity(m, vx, 0, vz);
-        manDeathGore(m, _kdir, energy);
+        manDeathGore(m, _kdir, energy, imp);
         return "ragdoll";
       }
     } catch (e) {}
@@ -177,11 +178,11 @@ function manDeathPhysics(m, imp) {
   if (CBZ.bodyFall && CBZ.bodyFall.start) {
     let R = null;
     try { R = CBZ.bodyFall.start(m, { alreadyLying: !!lying, dirX: dx, dirZ: dz, force: energy, vx: (imp && imp.vx) || m._vx || 0, vz: (imp && imp.vz) || m._vz || 0, dead: true, hold: true, zone: zone, cause: cause }); } catch (e) { R = null; }
-    if (R) { m.bodyfall = true; m.dieT = 0; manDeathGore(m, _kdir, energy); return "fall"; }
+    if (R) { m.bodyfall = true; m.dieT = 0; manDeathGore(m, _kdir, energy, imp); return "fall"; }
   }
-  if (lying) { m.dieT = 0; manDeathGore(m, _kdir, energy); return "still"; }      // he dies as he lies
+  if (lying) { m.dieT = 0; manDeathGore(m, _kdir, energy, imp); return "still"; }      // he dies as he lies
   m.dieT = 0.0001;
-  manDeathGore(m, _kdir, energy);
+  manDeathGore(m, _kdir, energy, imp);
   return "topple";
 }
 
@@ -253,7 +254,11 @@ function diedUnseen(m, r) {
   _kdir.x = Math.sin(m.yaw); _kdir.y = -0.3; _kdir.z = Math.cos(m.yaw);
   try { CBZ.goreCorpseShot(m, _kpt, _kdir, { ml: 420 + 900 * h }); } catch (e) { if (PROBE) console.error("[gore]", e); }
 }
-function manDeathGore(m, dir, energy) {
+function manDeathGore(m, dir, energy, imp) {
+  // what a charge does to him is the same in every game: what it takes off, the soot, the holes, the blood along it (systems/gore.js)
+  if (imp && imp.cause === "bomb" && imp.blastR > 0 && CBZ.gore) {
+    try { CBZ.gore(m.pos.x, m.pos.y + 1, m.pos.z, { dir: dir, amount: 1.5, explosion: true, cause: "explosion", actor: m, imp: imp, lens: false }); return; } catch (e) { console.error("[gore]", e); }
+  }
   if (typeof CBZ.goreImpact !== "function") return;
   const sev = Math.max(0.4, Math.min(1.8, energy * 0.09));
   _gore.dir = dir;

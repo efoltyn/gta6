@@ -41,9 +41,9 @@
 
   const GOLD = 0xc9a227;
   const FELT = 0x1d5e3a;
-  const BUILD_R = CBZ.isMobileDevice ? 28 : 70;
-  const FREE_R = CBZ.isMobileDevice ? 55 : 120;
-  const LAYOUT_R = CBZ.isMobileDevice ? 28 : 55;
+  const BUILD_R = CBZ.isMobileDevice ? 42 : 70;
+  const FREE_R = CBZ.isMobileDevice ? 70 : 120;
+  const LAYOUT_R = CBZ.isMobileDevice ? 42 : 55;
   const VERT_BUILD_R = 22;
   const VERT_FREE_R = 36;
 

@@ -41,7 +41,7 @@
     "Port Dawn":   [.82,2.85,[ 4, 5, 6, 8,12,19,25,21],.85],
     "Saltlands":   [.77,2.00,[ 3, 4, 7,15,28,23,13, 7],.86]
   };
-  const tones=[0xeebd98,0xf0c39a,0xe8b58c,0xd8a177,0xc08a5a,0x8a5a3a,0x6b4a32,0x5a3c28];
+  const tones=[0xe5bfad,0xe8c4b4,0xdfb7a3,0xd0a389,0xba8b6f,0x845c45,0x6b4937,0x583d2e];
   const profiles=new Map();
   for(const [name,[pair,street,weights,dark]] of Object.entries(PEOPLE)){
     profiles.set(name,{pair,street,

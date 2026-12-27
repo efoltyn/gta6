@@ -2319,6 +2319,9 @@
     if (!isTraversalRoadCar(car) || !car.pos || car.player || (car.dead && !car._husk)) return null;
     const speed = Math.max(Math.abs(car.v || 0), Math.hypot(car.vx || 0, car.vz || 0));
     if (speed > TRAV_CAR_SPEED) return null;
+    // (over the same car once: back over it he goes on foot, round it)
+    // (and not two of them over it one behind the other)
+    if (opts.npc && (actor._overCar === car && (CBZ.now || 0) - actor._overAt < 20000 || (CBZ.now || 0) - (car._overAt || -1e9) < 6000)) return null;
     const dims = carDimsOf(car);
     if (!dims || !(dims.width > 0) || !(dims.length > 0) || !(dims.height > 0)) return null;
     const ap = travPos(actor);
@@ -2642,6 +2645,8 @@
   }
 
   function buildTraversal(actor, rig, dirX, dirZ, opts, hit) {
+    // nobody crosses a thing to get to where he would then have to turn back from
+    if (opts.goal > 0 && !hit.landOnTop && hit.endT > opts.goal - 0.3) return travNo("short-of-it");
     const p = travPos(actor), height = rigHeight(rig, opts), radius = opts.radius || actor.radius || 0.5;
     const endX = hit.endX != null ? hit.endX : p.x + dirX * hit.endT;
     const endZ = hit.endZ != null ? hit.endZ : p.z + dirZ * hit.endT;
@@ -2872,6 +2877,7 @@
     const s = probeTraversal(actor, rig, dirX, dirZ, opts);
     if (!s) return null;
     actor._traversal = s;
+    if (s.car && opts.npc) { actor._overCar = s.car; actor._overAt = s.car._overAt = CBZ.now || 0; }
     if (s.styleIndex >= 0) actor._traverseStyle = s.styleIndex;
     actor._traverseSurface = null;
     actor.vy = 0;
@@ -4350,8 +4356,8 @@
        { vx, vy, vz (a speed = thrown), dir {x, z} (the blow), force, run {x, z}
        (the way you were going), fall (bodyfall's style / variant / rate /
        round), cause, wash (the water has him) }.
-       It is the collapse everybody else has, start and tick (bodyfall.js):
-       your own run carries you, a wall stops you, you lie along a slope. */
+       It is the death everybody else has: on your own legs for as long as they
+       last (bodyfall.js dies), or the keyed collapse where that is refused. */
     const D = player._death;
     if (!D && _deadMe) { if (CBZ.bodyFall) CBZ.bodyFall.clear(_deadMe); _deadMe = null; }
     if (D && CBZ.game.mode !== "escape") {
@@ -4369,8 +4375,10 @@
         if (A && CBZ.bodyFall) {
           A._deathSeed = null;                                 // (you die more than once: no two the same)
           playerChar.group.position.copy(player.pos);
-          if (CBZ.bodyFall.start(A, Object.assign({ dirX: d.x, dirZ: d.z, force: D.force != null ? D.force : 2, vx: D.run ? D.run.x : 0, vz: D.run ? D.run.z : 0,
-            dead: true, hold: true, cause: D.cause }, D.fall))) _deadMe = A;
+          const f = Object.assign({ dirX: d.x, dirZ: d.z, force: D.force != null ? D.force : 2, vx: D.run ? D.run.x : 0, vz: D.run ? D.run.z : 0,
+            dead: true, hold: true, cause: D.cause }, D.fall);
+          if (CBZ.bodyFall.dies(A, f)) return;
+          if (CBZ.bodyFall.start(A, f)) _deadMe = A;
         }
       }
       playerChar.group.scale.y += (1 - playerChar.group.scale.y) * (1 - Math.pow(0.001, dt));
@@ -4536,7 +4544,7 @@
     const cuffedMove = CPm ? CPm.on() : !!playerChar.cuffed;
     const cuffScale = CPm ? CPm.moveScale(cuffedMove, player.sprint) : (cuffedMove ? 0.7 : 1);
     const woundScale = (player._moveScale != null ? player._moveScale : 1) * (player._rideScale || 1) * cuffScale * loadScale *
-      (CBZ.vitals ? CBZ.vitals.speedMul(player) : 1) * (player._smoke > 0.1 ? 1 - 0.38 * Math.min(1, player._smoke) : 1) * (player._snowDrag || 1);            // (_snowDrag: over the knees in a drift, systems/blizzard.js) groggy, bled, a shot leg, wrapping a wound (systems/vitals.js)
+      (CBZ.vitals ? CBZ.vitals.speedMul(player) : 1) * (CBZ.gait && CBZ.playerChar ? CBZ.gait.loadMul(CBZ.playerChar) : 1) * (player._smoke > 0.1 ? 1 - 0.38 * Math.min(1, player._smoke) : 1) * (player._snowDrag || 1);            // (_snowDrag: over the knees in a drift, systems/blizzard.js) groggy, bled, a shot leg, wrapping a wound (systems/vitals.js)
     const moveSpeed = (player.prone ? T.walkSpeed * PRONE_SPEED
       : player.crouch ? T.crouchSpeed
       : (player.sprint ? baseSprintSpeed() : cruiseSpeed())) * footSpeed() * woundScale * hitSlow;

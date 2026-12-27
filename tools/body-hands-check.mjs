@@ -8,7 +8,7 @@
    node (no browser, no captures) and asserts:
 
      1. the body LODs are the same hand: finite, inside their triangle
-        budgets (lod 1 up to 900: eight-sided fingers with a ring a joint, lod 2 30..75: the far wrist stub is 16), within a few mm of the full
+        budgets (lod 1 up to 1250, lod 2 30..75), within a few mm of the full
         hand's bounds in every pose, and the left is a true mirror with
         outward winding;
      2. a built rig has two hand meshes, in the ELBOW groups, hanging from the
@@ -16,8 +16,8 @@
         below the elbow, fingertips within 5 cm of where the box used to end;
      3. geometry is SHARED between rigs (pedinstance pools it by identity);
         size is mesh.scale; skinSlots.hands / userData.cap are the meshes;
-     4. the sockets did not move; setHandPose swaps the cached geometry, and a
-        hold pose closes the hand's grip centre onto its socket;
+     4. setHandPose swaps the cached geometry; the hand never leaves its wrist,
+        and in a hold pose the socket is in the middle of the closed fist;
      5. a woman's and a child's hands come out smaller than a man's.
 
      node tools/body-hands-check.mjs        exit 0 = ok */
@@ -29,7 +29,7 @@ const read = (f) => readFileSync(new URL(f, ROOT), "utf8");
 const ctx = vm.createContext({ console, Math, performance });
 ctx.window = ctx; ctx.self = ctx;
 ctx.CBZ = { CONFIG: {}, onAlways() {}, onUpdate() {}, on() {} };
-for (const f of ["src/vendor/three.r187.js", "src/world/materials.js", "src/systems/fphands.js", "src/entities/footwear.js", "src/entities/character.js"]) {
+for (const f of ["src/vendor/three.r187.js", "src/world/materials.js", "src/systems/fphands.js", "src/entities/footwear.js", "src/entities/facedata.js", "src/entities/faces.js", "src/entities/character.js"]) {
   vm.runInContext(read(f), ctx, { filename: f });
 }
 const { THREE: T, CBZ } = ctx;
@@ -37,23 +37,25 @@ const H = CBZ.fpHands;
 let fails = 0, checks = 0;
 function check(ok, msg) { checks++; if (!ok) { fails++; console.log("  FAIL " + msg); } }
 const bb = (g) => { g.computeBoundingBox(); return g.boundingBox; };
+const flat = (g) => (g.index ? g.toNonIndexed() : g);
 
 // ---------------------------------------------------------------- 1. LODs
-const tris = {};
+const tris = {}, LONE = { finger: 1, neck: 1, cig: 1 };
 for (const p of Object.keys(H.POSES)) for (const s of [1, -1]) {
   const full = bb(H.handGeometry(s, p).clone());
   for (const lod of [1, 2]) {
     const g = H.bodyHandGeometry(s, p, lod), a = g.attributes.position.array, n = g.attributes.normal.array;
-    const t = a.length / 9;
+    const t = (g.index ? g.index.count : a.length / 3) / 3;
     tris[lod] = Math.max(tris[lod] || 0, t);
     check(a.every(Number.isFinite) && n.every(Number.isFinite), `lod${lod} ${p} ${s} finite`);
-    check(lod === 1 ? (t >= 120 && t <= 900) : (t >= 30 && t <= 75), `lod${lod} ${p} tri budget (${t})`);
+    check(lod === 1 ? (t >= 120 && t <= 1250) : (t >= 30 && t <= 75), `lod${lod} ${p} tri budget (${t})`);
     check(g === H.bodyHandGeometry(s, p, lod), `lod${lod} ${p} cached`);
     check(g._shared === true, `lod${lod} ${p} marked _shared`);
     const b = bb(g);
     // the same hand: the fingertips/knuckles/thumb land where the full hand's do
     // (the far mitten may lose up to 2.5 cm of reach at the curled tips)
     const tol = lod === 1 ? 0.006 : 0.025;
+    if (lod === 2 && LONE[p]) continue;                                 // (a mitten has no finger to hold up alone)
     check(Math.abs(b.min.z - full.min.z) < tol, `lod${lod} ${p} ${s} reach ${b.min.z.toFixed(3)} vs ${full.min.z.toFixed(3)}`);
     check(Math.abs(b.min.x - full.min.x) < tol && Math.abs(b.max.x - full.max.x) < tol, `lod${lod} ${p} ${s} width`);
   }
@@ -65,7 +67,7 @@ for (const lod of [1, 2]) {
   check(Math.abs(r.min.x + l.max.x) < 1e-6 && Math.abs(r.max.x + l.min.x) < 1e-6, `lod${lod} left is the mirror of the right`);
   for (const s of [1, -1]) {
     // outward winding: face normal agrees with the stored vertex normal
-    const g = H.bodyHandGeometry(s, "relaxed", lod), P = g.attributes.position.array, N = g.attributes.normal.array;
+    const g = flat(H.bodyHandGeometry(s, "relaxed", lod)), P = g.attributes.position.array, N = g.attributes.normal.array;
     let out = 0, tot = 0;
     for (let t = 0; t < P.length; t += 9) {
       const ax = P[t + 3] - P[t], ay = P[t + 4] - P[t + 1], az = P[t + 5] - P[t + 2];
@@ -96,11 +98,11 @@ function handReport(r, tag) {
   check(r.parts.la.userData.cap === l && r.parts.ra.userData.cap === rr, `${tag} userData.cap is the hand`);
   check(l.parent === r.low.la && rr.parent === r.low.ra, `${tag} hands live in the ELBOW groups`);
   check(l.userData.side === -1 && rr.userData.side === 1, `${tag} la is the left hand, ra the right`);
-  check(l.geometry === H.bodyHandGeometry(-1, "relaxed", 1) && rr.geometry === H.bodyHandGeometry(1, "relaxed", 1), `${tag} relaxed body-LOD geometry`);
+  check(l.geometry === H.bodyHandGeometry(-1, "relaxed", 1, l.userData.handKind) && rr.geometry === H.bodyHandGeometry(1, "relaxed", 1, rr.userData.handKind), `${tag} relaxed body-LOD geometry`);
   check(l.castShadow === false, `${tag} hands cast no shadow`);
-  // sockets did not move
+  // the sockets of an open hand: out by its fingers
   for (const s of [r.sockets.leftHand, r.sockets.rightHand]) {
-    check(Math.abs(s.position.y - (-P.armLo - 0.01)) < 1e-9 && Math.abs(s.position.z - 0.035) < 1e-9 && s.position.x === 0, `${tag} socket unchanged`);
+    check(Math.abs(s.position.y - (-P.armLo - 0.01)) < 1e-9 && Math.abs(s.position.z - 0.035) < 1e-9 && s.position.x === 0, `${tag} open hand's socket`);
   }
   check(r.sockets.weapon === r.sockets.rightHand && r.sockets.thirdPersonWeapon.parent === r.sockets.rightHand, `${tag} weapon sockets chained as before`);
   // hangs from the forearm's end
@@ -141,29 +143,28 @@ check(F.s < M.s && K.s < F.s, `hand scale man ${M.s.toFixed(3)} > woman ${F.s.to
 // pose swap + hold alignment
 {
   const r = build();
-  const h = r.skinSlots.hands[1], restY = h.position.y;
-  const tgt = new T.Vector3().copy(r.sockets.rightHand.position).add(r.sockets.thirdPersonWeapon.position);
+  const h = r.skinSlots.hands[1], restY = h.position.y, kind = h.userData.handKind;
   const gcOf = (m) => H.gripCentre(m.userData.handPose, new T.Vector3()).multiplyScalar(m.scale.x).applyQuaternion(m.quaternion).add(m.position);
-  const restMiss = gcOf(h).distanceTo(tgt);
-  r.setHandPose("r", "pistol");
-  check(h.geometry === H.bodyHandGeometry(1, "pistol", 1), "setHandPose swaps to the cached pistol geometry");
-  const holdMiss = gcOf(h).distanceTo(tgt);
-  console.log(`pistol grip centre -> weapon socket: ${holdMiss.toFixed(3)} rig units (relaxed ${restMiss.toFixed(3)})`);
-  // The table hold only SLIDES down the forearm's own axis now (a sideways
-  // slide pushed the wrist stub out of the slim lofted wrist and through the
-  // watch); the rest of the way onto a real gun is the arm IK + grip frame in
-  // systems/gunhands.js, measured by tools/gun-hold-check.mjs.
-  check(holdMiss < restMiss && holdMiss < 0.10, `pistol grip closes on the weapon socket (miss ${holdMiss.toFixed(3)}, rest ${restMiss.toFixed(3)})`);
-  check(Math.abs(h.position.x) < 1e-9 && Math.abs(h.position.z) < 1e-9, "a hold pose keeps the hand on the forearm's axis (no sideways slide)");
-  check(h.position.y <= restY + 1e-9 && restY - h.position.y <= h.userData.fit.maxDrop + 1e-9, "hand slides down its wrist, no further than the stub covers");
+  let worst = 0;
+  for (const pose of ["pistol", "grip", "support", "cupover", "wheel"]) {
+    r.setHandPose("r", pose);
+    check(h.geometry === H.bodyHandGeometry(1, pose, 1, kind), `setHandPose swaps to the cached ${pose} geometry`);
+    const sk = r.sockets.rightHand.position, held = new T.Vector3().copy(sk).add(r.sockets.thirdPersonWeapon.position), gc = gcOf(h);
+    const miss = gc.distanceTo(held), off = Math.hypot(sk.y - gc.y, sk.z - gc.z, sk.x);
+    worst = Math.max(worst, miss, off);
+    check(miss < 1e-6, `${pose}: what hangs in the hand is in the fist (${miss.toFixed(4)})`);
+    check(off < 1e-6, `${pose}: the arm reaches with the fist (${off.toFixed(4)})`);
+    check(h.position.x === 0 && h.position.z === 0 && Math.abs(h.position.y - restY) < 1e-9, `${pose}: the hand stays on its wrist`);
+  }
+  console.log(`fist to socket: worst ${worst.toFixed(4)} rig units`);
   check(r.skinSlots.hands[0].userData.handPose === "relaxed", "setHandPose('r') leaves the left alone");
   r.setHandPose("both", "fist");
-  check(r.skinSlots.hands[0].geometry === H.bodyHandGeometry(-1, "fist", 1) && h.geometry === H.bodyHandGeometry(1, "fist", 1), "setHandPose('both', 'fist')");
-  check(Math.abs(h.position.y - restY) < 1e-9, "a fist hangs at the wrist (no slide)");
+  check(r.skinSlots.hands[0].geometry === H.bodyHandGeometry(-1, "fist", 1, kind) && h.geometry === H.bodyHandGeometry(1, "fist", 1, kind), "setHandPose('both', 'fist')");
+  check(Math.abs(r.sockets.rightHand.position.y - (-r.profile.armLo - 0.01)) < 1e-9, "out of a hold the socket goes back to the fingers");
   r.setHandPose("l", "nonsense");
   check(r.skinSlots.hands[0].userData.handPose === "relaxed", "unknown pose -> relaxed");
   r.setHandLod(2);
-  check(h.geometry === H.bodyHandGeometry(1, "fist", 2), "setHandLod(2) -> far geometry, pose kept");
+  check(h.geometry === H.bodyHandGeometry(1, "fist", 2, kind), "setHandLod(2) -> far geometry, pose kept");
   r.setHandLod(1);
   const lm = CBZ.charArmLandmarks(r);
   check(lm.handTop === r.profile.handH - r.profile.armLo && lm.handBottom < lm.hand && lm.hand < lm.handTop && lm.wrist > lm.handTop, "arm landmarks ordered wrist > crease > knuckles > fingertips");

@@ -110,6 +110,15 @@
     if (P.rl) { a[RL_RX] = P.rl.rotation.x; a[RL_RY] = P.rl.rotation.y; a[RL_RZ] = P.rl.rotation.z; }
     if (L.rl) a[RL_K] = L.rl.rotation.x;
   }
+  // a leg that reaches the floor stands on a flat foot (the gait turned that foot for the leg it had posed itself: the toes were 5 cm under)
+  function flatFoot(ch, leg, drop, k) {
+    const foot = leg && leg.userData.foot, low = leg && leg.userData.low;
+    if (!foot || !low) return;
+    const a = leg.rotation.x, shin = a + low.rotation.x, Q = legLen(ch);
+    const over = leg.position.y - drop / scaleOf(ch) - (Q.T * Math.cos(a) + Q.S * Math.cos(shin)) * Math.cos(leg.rotation.z) - Q.ha;
+    k *= clamp01((0.13 - over) / 0.07);
+    foot.rotation.x += (-shin - foot.rotation.x) * k; foot.rotation.z += (-leg.rotation.z - foot.rotation.z) * k;
+  }
   const _base = new Float32Array(NCH);
   // out = base + (cur - base) * w[group]
   function writeRig(ch, s) {
@@ -142,6 +151,7 @@
       if (P.rl) { P.rl.rotation.set(o[RL_RX], o[RL_RY], o[RL_RZ]); P.rl.scale.y = 1; }
       if (L.rl) { L.rl.rotation.x = Math.max(0, o[RL_K]); L.rl.rotation.y = 0; L.rl.rotation.z = 0; }
     }
+    if (w[3] > 0.0005) { flatFoot(ch, P.ll, o[DROP], w[3]); flatFoot(ch, P.rl, o[DROP], w[3]); }
     // HIP DROP: a model translation, delta-tracked so it is refunded exactly
     // when the layer lets go (the same bookkeeping animChar's koLift uses).
     const want = w[3] > 0.0005 ? o[DROP] * w[3] : 0;
@@ -161,10 +171,16 @@
      three.js XYZ (Rz applied first to the limb, then Rx), the same closed
      form charArmTo uses for the shoulder. */
   const _leg = { rx: 0, rz: 0, k: 0 };
+  // the leg as it is drawn: the thigh, the shin to the ankle, the ankle over the sole of a flat foot
+  const _len = { T: 0, S: 0, ha: 0 };
+  function legLen(ch) {
+    const g = CBZ.gait && CBZ.gait.geo ? CBZ.gait.geo(ch) : null, P = ch.profile;
+    _len.T = g ? g.T : Math.max(0.12, (P ? P.legUp : 0.48) - 0.02); _len.S = g ? g.S : Math.max(0.12, P ? P.legLo : 0.47); _len.ha = g ? g.ha : 0.02;
+    return _len;
+  }
+  // (fx, fy, fz): the ankle from the hip
   function legSolve(ch, fx, fy, fz) {
-    const P = ch.profile;
-    const L1 = Math.max(0.12, (P ? P.legUp : 0.48) - 0.02);
-    const L2 = Math.max(0.12, P ? P.legLo : 0.47);
+    const Q = legLen(ch), L1 = Q.T, L2 = Q.S;
     let d = Math.hypot(fx, fy, fz);
     const maxR = (L1 + L2) * 0.9995, minR = Math.abs(L1 - L2) + 0.08;
     if (d > maxR) { const k = maxR / d; fx *= k; fy *= k; fz *= k; d = maxR; }
@@ -181,16 +197,18 @@
   /* STANCE: both feet planted on the ground under a hip DROP (metres).
      lz/rz = how far each ANATOMICAL foot sits forward (+) or back (-) of its
      hip, lw/rw = how far outward, all in metres. */
+  let _dip = 0;                                     // (how much lower a struggle has him: set, below)
   function stance(ch, T, drop, lz, lw, rzz, rw) {
+    drop += _dip;
     const P = ch.profile;
     const s = scaleOf(ch);
-    const hipY = ch.hipY || ((P ? P.legUp + P.legLo : 0.95));
-    const fy = -(hipY - 0.02) + drop / s;
+    // (from where the gait has that hip: it breathes and shifts its weight, and the feet stay on the floor under it)
+    const hipY = ch.hipY || ((P ? P.legUp + P.legLo : 0.95)), up = drop / s + legLen(ch).ha, Q = ch.parts || {};
     // anatomical LEFT = parts.rl at +X (outward = +X)
-    let r = legSolve(ch, lw / s, fy, lz / s);
+    let r = legSolve(ch, lw / s, up - (Q.rl ? Q.rl.position.y : hipY), lz / s);
     T[RL_RX] = r.rx; T[RL_RY] = 0; T[RL_RZ] = r.rz; T[RL_K] = r.k;
     // anatomical RIGHT = parts.ll at -X (outward = -X)
-    r = legSolve(ch, -rw / s, fy, rzz / s);
+    r = legSolve(ch, -rw / s, up - (Q.ll ? Q.ll.position.y : hipY), rzz / s);
     T[LL_RX] = r.rx; T[LL_RY] = 0; T[LL_RZ] = r.rz; T[LL_K] = r.k;
     T[DROP] = drop;
   }
@@ -252,7 +270,7 @@
     const kk = Math.acos(Math.max(-1, Math.min(1, -dy0 * Math.sin(sa) - dz0 * Math.cos(sa))));
     let r;
     // the planted foot: out and back of its hip (a lunge), flat on the floor
-    const fyP = -(hipY - 0.02) + drop / s;
+    const fyP = legLen(ch).ha - hipY + drop / s;
     r = legSolve(ch, -side * KNEEL.plantOut / s, fyP, KNEEL.plantFwd / s);
     if (side > 0) {
       T[RL_RX] = kx; T[RL_RY] = 0; T[RL_RZ] = kz; T[RL_K] = kk;
@@ -806,11 +824,12 @@
     const fn = POSES[name];
     if (!fn) return 0;
     const s = state(ch);
+    _dip = p.strain > 0 ? 0.035 * p.strain : 0;
     const mask = fn(ch, s.tgt, p);
     // THE FIGHT INSIDE A HOLD (verbs.js struggle): the grabber's brace clamps
     // down (hips lower, weight back); the held man wrenches his shoulders and
     // twists against it. Additive on whatever the pose is.
-    if (p.strain > 0) { s.tgt[DROP] += 0.035 * p.strain; s.tgt[B_RX] -= 0.07 * p.strain; }
+    if (p.strain > 0) s.tgt[B_RX] -= 0.07 * p.strain;
     if (p.writhe > 0) {
       const w = p.writhe, ph = Math.sin((p.t || 0) * 23);
       s.tgt[B_RY] += 0.28 * w * ph; s.tgt[B_RZ] += 0.10 * w * ph; s.tgt[B_RX] -= 0.12 * w;

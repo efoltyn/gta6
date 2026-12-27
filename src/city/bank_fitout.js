@@ -314,8 +314,8 @@
     k.box(x + w * 0.28, y + 0.037, z + 0.2, 0.088, 0.039, 0.007, tab, "solid");
   };
 
-  // ---- THE CASH CART: a caged trolley on four castors ---------------------
-  // deck at `deckY`, a middle shelf, wire sides, a push bar on the +X end.
+  // ---- THE CASH CART: a trolley on four castors ----------------------------
+  // deck at `deckY`, a middle shelf, two wire ends, a push bar on the +X end.
   // The caller loads it (the bricks are city/itemassets.js's).
   K.cashCart = function (k, L, Wd) {
     L = L || 0.9; Wd = Wd || 0.6;
@@ -329,19 +329,21 @@
     }
     k.box(0, y0, 0, L, 0.035, Wd, 0x6d7681, "metal");                                       // deck
     k.box(0, y0 + 0.5, 0, L - 0.04, 0.025, Wd - 0.04, 0x6d7681, "metal");                  // shelf
+    // open along both long sides, which is where it is loaded and emptied from:
+    // a lip on each board, and a strap across the top hooked back to its post
     for (const sz of [-1, 1]) {
-      k.box(0, y0 + H, sz * (Wd / 2 - 0.015), L, 0.03, 0.03, STEEL, "metal");
-      k.box(0, y0 + 0.27, sz * (Wd / 2 - 0.015), L, 0.012, 0.012, STEEL, "metal");
-      k.box(0, y0 + 0.77, sz * (Wd / 2 - 0.015), L, 0.012, 0.012, STEEL, "metal");
-      for (let i = 1; i < 7; i++) k.box(-L / 2 + i * L / 7, y0 + H / 2, sz * (Wd / 2 - 0.015), 0.008, H, 0.008, STEEL, "metal");
+      k.box(0, y0 + 0.03, sz * (Wd / 2 - 0.006), L - 0.06, 0.03, 0.008, STEEL, "metal");
+      k.box(0, y0 + 0.516, sz * (Wd / 2 - 0.022), L - 0.06, 0.022, 0.008, STEEL, "metal");
+      k.box(L / 2 - 0.034, y0 + 0.86, sz * (Wd / 2 - 0.006), 0.01, 0.22, 0.03, 0x1a1b1e, "solid");
     }
     k.box(-L / 2 + 0.015, y0 + H, 0, 0.03, 0.03, Wd, STEEL, "metal");
     for (let i = 1; i < 5; i++) k.box(-L / 2 + 0.015, y0 + H / 2, -Wd / 2 + i * Wd / 5, 0.008, H, 0.008, STEEL, "metal");
     k.box(-L / 2 + 0.015, y0 + 0.27, 0, 0.012, 0.012, Wd, STEEL, "metal");
     k.box(-L / 2 + 0.015, y0 + 0.77, 0, 0.012, 0.012, Wd, STEEL, "metal");
-    // the gate end: two hinged halves standing open a hand
     k.box(L / 2 - 0.015, y0 + H, 0, 0.03, 0.03, Wd, STEEL, "metal");
-    for (const sz of [-1, 1]) k.box(L / 2 + 0.07, y0 + 0.5, sz * (Wd / 2 - 0.02), 0.16, 0.012, 0.012, STEEL, "metal", 0, sz * 0.5, 0);
+    for (let i = 1; i < 5; i++) k.box(L / 2 - 0.015, y0 + H / 2, -Wd / 2 + i * Wd / 5, 0.008, H, 0.008, STEEL, "metal");
+    k.box(L / 2 - 0.015, y0 + 0.27, 0, 0.012, 0.012, Wd, STEEL, "metal");
+    k.box(L / 2 - 0.015, y0 + 0.77, 0, 0.012, 0.012, Wd, STEEL, "metal");
     // the push bar
     for (const sz of [-1, 1]) k.box(L / 2 + 0.09, y0 + H - 0.06, sz * (Wd / 2 - 0.05), 0.2, 0.025, 0.025, STEEL, "metal");
     k.cyl(L / 2 + 0.19, y0 + H - 0.06, 0, 0.018, 0.018, Wd - 0.06, 0x1a1b1e, "gloss", Math.PI / 2, 0, 0, 8);
@@ -353,29 +355,30 @@
   // (z = 0, doors facing +Z). Three sizes of box, small at the top: each door
   // has its hinge edge, a number plate and the two keyholes (yours and the
   // bank's). Returns the height it stands to.
-  K.depositWall = function (k, len, maxH) {
-    const DEEP = 0.5, COLW = 0.27, FACE = 0xb4bac1, EDGE = 0x767d85;
-    const cols = Math.max(2, Math.floor((len - 0.06) / COLW));
-    const W = cols * COLW;
-    const TIERS = [[0.3, 2], [0.2, 2], [0.13, 4], [0.09, 5]];
+  // where each door is, for whoever forces one (city/boxwork.js): its middle, w, h
+  K.depositPlan = function (len, maxH) {
+    const COLW = 0.27, cols = Math.max(2, Math.floor((len - 0.06) / COLW)), boxes = [];
     let y = 0.1;
+    for (const t of [[0.3, 2], [0.2, 2], [0.13, 4], [0.09, 5]]) for (let i = 0; i < t[1]; i++) {
+      if (y + t[0] > (maxH || 2.2) - 0.04) break;
+      for (let c = 0; c < cols; c++) boxes.push({ x: (c + 0.5 - cols / 2) * COLW, y: y + t[0] / 2, w: COLW, h: t[0] });
+      y += t[0];
+    }
+    return { deep: 0.5, w: cols * COLW, top: y, boxes: boxes };
+  };
+  K.depositWall = function (k, len, maxH) {
+    const P = K.depositPlan(len, maxH), DEEP = P.deep, COLW = 0.27, FACE = 0xb4bac1, EDGE = 0x767d85, W = P.w, top = P.top;
     k.box(0, 0.05, DEEP / 2 - 0.02, W + 0.06, 0.1, DEEP - 0.04, DARK, "gloss");
-    const rows = [];
-    for (const t of TIERS) for (let i = 0; i < t[1]; i++) { if (y + t[0] > (maxH || 2.2) - 0.04) break; rows.push([y, t[0]]); y += t[0]; }
-    const top = y;
     k.box(0, (0.1 + top) / 2, DEEP / 2 - 0.006, W + 0.04, top - 0.1, DEEP - 0.012, EDGE, "solid");
     k.box(0, top + 0.02, DEEP / 2, W + 0.08, 0.04, DEEP + 0.02, STEELD, "metal");
     for (const sx of [-1, 1]) k.box(sx * (W / 2 + 0.03), (0.1 + top) / 2, DEEP / 2, 0.03, top - 0.1, DEEP + 0.01, STEELD, "metal");
-    for (const r of rows) {
-      const cy = r[0] + r[1] / 2, h = r[1];
-      for (let c = 0; c < cols; c++) {
-        const x = -W / 2 + (c + 0.5) * COLW;
-        k.box(x, cy, DEEP + 0.004, COLW - 0.016, h - 0.014, 0.012, FACE, "metal");
-        k.box(x - COLW / 2 + 0.014, cy, DEEP + 0.012, 0.008, h - 0.03, 0.006, EDGE, "solid");          // hinge edge
-        k.box(x + 0.01, cy + Math.min(0.03, h * 0.22), DEEP + 0.012, 0.07, Math.min(0.022, h * 0.2), 0.004, 0x23262b, "solid");   // number plate
-        k.box(x + COLW / 2 - 0.05, cy - Math.min(0.02, h * 0.16), DEEP + 0.013, 0.016, 0.016, 0.006, BRASS, "metal");
-        k.box(x + COLW / 2 - 0.085, cy - Math.min(0.02, h * 0.16), DEEP + 0.013, 0.016, 0.016, 0.006, CHROME, "metal");
-      }
+    for (const b of P.boxes) {
+      const x = b.x, cy = b.y, h = b.h;
+      k.box(x, cy, DEEP + 0.004, COLW - 0.016, h - 0.014, 0.012, FACE, "metal");
+      k.box(x - COLW / 2 + 0.014, cy, DEEP + 0.012, 0.008, h - 0.03, 0.006, EDGE, "solid");          // hinge edge
+      k.box(x + 0.01, cy + Math.min(0.03, h * 0.22), DEEP + 0.012, 0.07, Math.min(0.022, h * 0.2), 0.004, 0x23262b, "solid");   // number plate
+      k.box(x + COLW / 2 - 0.05, cy - Math.min(0.02, h * 0.16), DEEP + 0.013, 0.016, 0.016, 0.006, BRASS, "metal");
+      k.box(x + COLW / 2 - 0.085, cy - Math.min(0.02, h * 0.16), DEEP + 0.013, 0.016, 0.016, 0.006, CHROME, "metal");
     }
     return top + 0.04;
   };

@@ -219,8 +219,8 @@
   function afar(S, s) {
     if (!S.afar || !CBZ.itemAssetBakeGroup || !CBZ.itemAssetVCMat) return;
     let geo = FARGEO.get(s.name); if (geo === undefined) { try { geo = CBZ.itemAssetBakeGroup(s.model) || null; } catch (e) { geo = null; } FARGEO.set(s.name, geo); }
-    if (!geo || geo.userData.paper) return;
-    const m = s.far = new THREE.Mesh(geo, CBZ.itemAssetVCMat()); s.model.updateMatrix(); m.matrixAutoUpdate = false; m.matrix.copy(s.model.matrix); m.matrixWorldNeedsUpdate = true; m.name = "from afar"; S.afar.add(m);
+    if (!geo) return;
+    const m = s.far = new THREE.Mesh(geo, geo.userData.paper ? geo.userData.paper() : CBZ.itemAssetVCMat()); s.model.updateMatrix(); m.matrixAutoUpdate = false; m.matrix.copy(s.model.matrix); m.matrixWorldNeedsUpdate = true; m.name = "from afar"; S.afar.add(m);
   }
   function lookFrom(S) {
     if (!S.afar) return;

@@ -248,6 +248,7 @@
       seenT: CLOCK, hid: false,
       knock: !!o.knock,                // its people may be knocked off their feet (the owner leaves a row alone while S.kd says so)
       dodge: !!o.dodge,                // the owner steps its people out of a car's way itself (reads S.dodgeT)
+      whole: !!o.whole,                // nobody in it is ever drawn from here: whoever is near enough to be seen has a whole body, his owner's (S.hide: it stands for him)
       moving: !!o.moving, beat: !!o.beat, cutDt: o.cutDt || (o.own ? 0.1 : 0.25),
       rows: [], layer: null, dirty: true, lastCut: -1e9, cutX: 1e9, cutZ: 1e9, m: null,
       released: false, dead: 0, hurt: 0, k: 0, gone: false, shown: true,
@@ -869,7 +870,6 @@
   function lethalR(R, charge) { return 1.1 + 2.1 * Math.cbrt(charge > 0 ? charge : Math.pow(R / 9.5, 3)); }
   function blast(x, z, R, power, o) {
     o = o || {};
-    if (R > 0 && live > 0 && CBZ.crowdRest && CBZ.crowdRest.wake && !/nuclear/.test(o.cause || "")) CBZ.crowdRest.wake(x, z, Math.min(60, (1.1 + 0.221 * R) * 3.4));      // (those who only stand behind, city/crowd_rest.js: they are people now)
     if (!(R > 0) || live <= 0) return { dead: 0, hurt: 0 };
     const cause = o.cause || "explosion";
     if (/nuclear/.test(cause) && !o.force) return { dead: 0, hurt: 0 };   // nuke() owns the bomb
@@ -1398,8 +1398,6 @@
     const R2 = r * r, pk = o.pk == null ? 1 : o.pk, salt = SEQ++, cause = o.cause || "crushed";
     const ev = { byPlayer: !!o.byPlayer, by: o.by || null, fromX: x, fromZ: z, x: x, z: z };
     let dead = 0;
-    // (those who only stand behind a great crowd too: a street of them stood shoulder to shoulder in the fire)
-    if (CBZ.crowdRest && CBZ.crowdRest.wake) CBZ.crowdRest.wake(x, z, Math.min(45, Math.max(r + 8, r * 2.6)));
     liveRows(function (rr) {
       const dx = S.wx[rr] - x, dz = S.wz[rr] - z;
       if (dx * dx + dz * dz > R2) return;
@@ -1450,7 +1448,7 @@
   /* near(x, z, R, out): who of the crowd is within R m of a place, in the shape a walker's motor goes round
      (CBZ.moves: {pos, _mv}). The records are used again at the next call. A resident walked straight through
      whoever was not a body of his own kind. */
-  const NEAR = []; for (let i = 0; i < 6; i++) NEAR.push({ pos: { x: 0, z: 0 }, _mv: { vx: 0, vz: 0, radius: 0.28 } });
+  const NEAR = [], NEAR_D = new Float64Array(9); for (let i = 0; i < 8; i++) NEAR.push({ pos: { x: 0, z: 0 }, _mv: { vx: 0, vz: 0, radius: 0.28 } });
   function near(x, z, R, out) {
     out.length = 0; if (live <= 0) return out;
     ensureHash();
@@ -1459,11 +1457,13 @@
       for (let r = head[cellKey(cx, cz)]; r >= 0; r = nxt[r]) {
         if (stamp[r] === q) continue; stamp[r] = q; if (S.life[r] !== ALIVE || S.hide[r]) continue;
         const a = Math.min(0.3, Math.max(0, now - S.posT[r])), px = S.wx[r] + S.vx[r] * a, pz = S.wz[r] + S.vz[r] * a;
-        if ((px - x) * (px - x) + (pz - z) * (pz - z) > R * R) continue;
-        const N = NEAR[out.length]; N.pos.x = px; N.pos.z = pz; N._mv.vx = S.vx[r]; N._mv.vz = S.vz[r]; out.push(N);
-        if (out.length === NEAR.length) return out;
+        const d = (px - x) * (px - x) + (pz - z) * (pz - z); if (d > R * R) continue;
+        let k = out.length; if (k === NEAR.length) { if (d >= NEAR_D[k - 1]) continue; k--; } else out.push(null);
+        const N = NEAR[k]; for (; k > 0 && NEAR_D[k - 1] > d; k--) { NEAR[k] = NEAR[k - 1]; NEAR_D[k] = NEAR_D[k - 1]; }
+        NEAR[k] = N; NEAR_D[k] = d; N.pos.x = px; N.pos.z = pz; N._mv.vx = S.vx[r]; N._mv.vz = S.vz[r];
       }
     }
+    for (let i = 0; i < out.length; i++) out[i] = NEAR[i];
     return out;
   }
 
@@ -1803,7 +1803,7 @@
     const n = GROUPS.length;
     for (let j = 0; j < n; j++) {
       const G = GROUPS[(rr0 + j) % n];
-      if (!G || G.frame || G.gone || !G.shown) continue;
+      if (!G || G.frame || G.gone || G.whole || !G.shown) continue;
       if (!G.rows.length) {
         if (G.dirty || G._hadDrawn) { G.dirty = false; G._hadDrawn = false; if (G.layer) G.layer.clear(); }
         continue;

@@ -5,7 +5,7 @@
    getting small under your boots. At the top you take your board out (city/snowboard.js,
    which rides whatever ground there is) and go; who has none takes one off the rack there
    (city/board_rack.js: it is somebody's). The run is cut into the mountain by
-   towns.js (`ski`, F.skiRun); this file grooms it, gates it and lights it.
+   towns.js (`ski`, F.skiRun), its snow is the land's own (world/land_skin.js run); this file gates it and lights it.
 
      F.skiHill(A, town, i)     builds it (dress.js), posts its people
      F.lift                    the state of the ride (checks read it)              */
@@ -28,7 +28,6 @@
   const lift=F.lift={state:"none",hill:null,chair:-1,s:0};
   // chair k at time t: which side of the cable it is on, how far along, and where
   function chair(H,k,t){const W=H.W,loop=2*W.L;let s=(k*loop/H.n+t*V)%loop;const up=s<W.L,d=up?s:loop-s,p=W.at(d),o=up?1.75:-1.75;return{up,d,x:p.x-W.u[1]*o,y:p.y-HANG,z:p.z+W.u[0]*o,ry:Math.atan2(W.u[0],W.u[1])+(up?0:Math.PI)};}
-  F.runGround=i=>{const R=F.skiRun(i),L=C.snowLook;return L?L.runGeometry({name:"ski"+i,pts:R.pts,half:R.half,cols:L.columns(R.half,10),land:F.height,smooth:2.6,round:32}):null;};
   F.skiHill=(A,town,i)=>{
     const O=C.outskirts;if(!O?.Frame||!F.finishPaint)return;
     const W=F.liftLine(i),R=F.skiRun(i),L=O.mats(),K=new O.Frame(A.root,0,0,0,0),D=F.layoutOf(i).def.ski,ry=Math.atan2(W.u[0],W.u[1]);
@@ -52,9 +51,9 @@
     }
     // ---- the run: marker poles down both edges, gates, nets on the outside of its bends, guns, the finish
     const n=R.pts.length,off=(k,o)=>{const a=R.pts[Math.max(0,k-1)],b=R.pts[Math.min(n-1,k+1)],l=Math.hypot(b[0]-a[0],b[1]-a[1])||1;return[R.pts[k][0]-(b[1]-a[1])/l*o,R.pts[k][1]+(b[0]-a[0])/l*o];};
-    const G=F.runGround(i),top=(x,z)=>G?Math.max(F.height(x,z),G.at(x,z)):F.height(x,z);
-    let last=-99;for(let k=2;k<n-2;k++)if(R.cum[k]-last>=17){last=R.cum[k];for(const s of [-1,1]){const p=off(k,s*(R.half-1)),y=top(p[0],p[1]);K.rod("orange",p[0],y-.3,p[1],p[0],y+1.7,p[1],.035,6);K.cyl("orange",p[0],y+1.6,p[1],.17,.17,.05,10,Math.PI/2);}}
-    last=20;let gate=0;for(let k=6;k<n-10;k++)if(R.cum[k]-last>=27){last=R.cum[k];gate++;const o=gate%2?4.4:-4.4,c=gate%2?"red":"blue";for(const w of [0,gate%2?2.2:-2.2]){const p=off(k,o+w),y=top(p[0],p[1]);K.rod(c,p[0],y-.3,p[1],p[0],y+1.8,p[1],.03,6);}const a=off(k,o),b=off(k,o+(gate%2?2.2:-2.2)),y=top(...off(k,o+1.1));K.box(c,(a[0]+b[0])/2,y+1.25,(a[1]+b[1])/2,2.1,.75,.025,Math.atan2(-(b[1]-a[1]),b[0]-a[0]));}
+    C.snowLook?.groom("ski"+i,R);                                                                       // (whoever stands on it knows it by that)
+    let last=-99;for(let k=2;k<n-2;k++)if(R.cum[k]-last>=17){last=R.cum[k];for(const s of [-1,1]){const p=off(k,s*(R.half-1)),y=F.height(p[0],p[1]);K.rod("orange",p[0],y-.3,p[1],p[0],y+1.7,p[1],.035,6);K.cyl("orange",p[0],y+1.6,p[1],.17,.17,.05,10,Math.PI/2);}}
+    last=20;let gate=0;for(let k=6;k<n-10;k++)if(R.cum[k]-last>=27){last=R.cum[k];gate++;const o=gate%2?4.4:-4.4,c=gate%2?"red":"blue";for(const w of [0,gate%2?2.2:-2.2]){const p=off(k,o+w),y=F.height(p[0],p[1]);K.rod(c,p[0],y-.3,p[1],p[0],y+1.8,p[1],.03,6);}const a=off(k,o),b=off(k,o+(gate%2?2.2:-2.2)),y=F.height(...off(k,o+1.1));K.box(c,(a[0]+b[0])/2,y+1.25,(a[1]+b[1])/2,2.1,.75,.025,Math.atan2(-(b[1]-a[1]),b[0]-a[0]));}
     for(let k=4;k<n-6;k++){const a=R.pts[k-3],b=R.pts[k],c=R.pts[Math.min(n-1,k+3)],turn=(b[0]-a[0])*(c[1]-b[1])-(b[1]-a[1])*(c[0]-b[0]);if(Math.abs(turn)<16)continue;const s=turn>0?-1:1,p=off(k,s*(R.half+1.4)),e=off(k+1,s*(R.half+1.4)),y=F.height(p[0],p[1]),z=F.height(e[0],e[1]);K.bar("red",p[0],y+1.55,p[1],e[0],z+1.55,e[1],.05,.09);K.bar("orange",p[0],y+.85,p[1],e[0],z+.85,e[1],.02,.9);if(k%2)K.rod("steel",p[0],y-.4,p[1],p[0],y+1.8,p[1],.04,6);}
     for(const t of [.22,.5,.78]){const k=Math.floor(n*t),p=off(k,R.half+4),y=F.height(p[0],p[1]);K.rod("yellow",p[0],y-.5,p[1],p[0],y+3.4,p[1],.1,8);const f=off(k,2),a=Math.atan2(f[0]-p[0],f[1]-p[1]);K.cyl("yellow",p[0]+Math.sin(a)*.5,y+3.7,p[1]+Math.cos(a)*.5,.42,.36,1.3,14);K.box("dark",p[0],y+1.1,p[1],.7,.9,.5);F.lightAt?.(A,...[off(k,3)].flatMap(e=>[e[0],y+4.4,e[1]]),0);}
     {const k=n-5,a=off(k,-8),b=off(k,8),y=F.height(...R.pts[k]);for(const p of [a,b]){K.rod("wood",p[0],y-.5,p[1],p[0],y+4.6,p[1],.16,8);K.solid(p[0]-.2,p[0]+.2,p[1]-.2,p[1]+.2,y-.5,y+4.6);}const r=Math.atan2(-(b[1]-a[1]),b[0]-a[0]);K.box("red",(a[0]+b[0])/2,y+4.2,(a[1]+b[1])/2,16.4,1.0,.1,r);for(let j=0;j<16;j++)K.box(j%2?"snow":"dark",a[0]+(b[0]-a[0])*(j+.5)/16,y+3.55,a[1]+(b[1]-a[1])*(j+.5)/16,1.0,.28,.12,r);F.lightAt?.(A,R.pts[k][0],y+4.6,R.pts[k][1],0);}
@@ -78,10 +77,6 @@
       }
     }
     F.finishPaint(K,M,{lamp:false});
-    // ---- the snow of the run: world/snow_look.js. The strip is the ground there: whoever stands on it stands on its own triangles
-    {if(G){
-      C.registerCityGroundHeight?.((x,z)=>Math.max(0,G.at(x,z)),{name:"ski run "+i,minX:G.minX,maxX:G.maxX,minZ:G.minZ,maxZ:G.maxZ});
-      const s=new THREE.Mesh(G.geo,C.snowLook.strip({half:R.half,wrap:(m,own,key)=>F.highAir?F.highAir(m,own,key):Object.assign(m,{onBeforeCompile:own,customProgramCacheKey:()=>key})}));s.name="ski run";s.receiveShadow=true;s.matrixAutoUpdate=false;A.root.add(s);}}
     // ---- the chairs, one draw
     const c=new O.Frame(new THREE.Group(),0,0,0,0);c.box("steel",0,1.62,-.18,.09,1.9,.09);c.box("steel",0,.66,-.2,1.9,.08,.08);for(const s of [-1,1]){c.box("steel",s*.92,.34,-.16,.07,.7,.07);c.box("steel",s*.92,.24,.1,.06,.06,.6);}c.box("woodB",0,0,.06,1.9,.09,.52);c.box("woodB",0,.38,-.22,1.9,.52,.07);c.box("steel",0,.42,.46,1.9,.05,.05);c.box("steel",0,-.52,.5,1.5,.05,.05);for(const s of [-1,1])c.box("steel",s*.5,-.05,.48,.04,.95,.04);c.box("dark",0,2.55,-.18,.3,.16,.4);
     const cn=Math.max(8,Math.round(2*W.L/GAP)),im=new THREE.InstancedMesh(F.finishPaint(c,M,{}).children[0].geometry,F.vcMat?F.vcMat(false):(F._vcMat||(F._vcMat=new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true}))),cn);im.name="lift chairs";im.castShadow=false;im.frustumCulled=false;im.userData.dynamic=true;A.root.add(im);

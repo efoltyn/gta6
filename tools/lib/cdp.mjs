@@ -71,7 +71,7 @@ export function plainSocket(wsUrl, on) {
     }
   });
   c.on("error", (e) => end(String(e && e.message || e))); c.on("close", () => end("the browser's end of the socket is gone"));
-  return { send: (t) => frame(1, Buffer.from(t, "utf8")), close: () => { if (!over) { frame(8, Buffer.alloc(0)); end("closed here"); } } };
+  return { send: (t) => frame(1, Buffer.from(t, "utf8")), close: (why) => { if (!over) { frame(8, Buffer.alloc(0)); end(why || "closed here"); } } };
 }
 
 function socket(wsUrl, sink) {
@@ -86,6 +86,8 @@ function socket(wsUrl, sink) {
   function hear(text) {
     const m = JSON.parse(text);
     if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); return; }
+    // (a page whose process the kernel took answers nobody, and the browser lives on: without this the caller waits for ever)
+    if (m.method === "Inspector.targetCrashed") return ws.close("the page crashed (out of memory?)");
     if (m.method === "Runtime.exceptionThrown") {
       const d = m.params.exceptionDetails;
       sink.errors.push(`${(d.url || "?").split("/").pop()}:${d.lineNumber} ` +
@@ -147,6 +149,7 @@ export async function launch(opts = {}) {
   const sink = { errors: [], netErrors: [] };
   const s = socket(page.webSocketDebuggerUrl, sink);
   await s.ready;
+  await s.send("Inspector.enable");
   await s.send("Runtime.enable");
   await s.send("Page.enable");
   await s.send("Log.enable");
@@ -183,7 +186,7 @@ export async function launch(opts = {}) {
       const r = await s.send("Runtime.evaluate", {
         expression, returnByValue: true, awaitPromise: !!awaitPromise,
       });
-      if (r.error && r.error.closed) throw new Error(r.error.message);
+      if (r.error && r.error.closed) throw Object.assign(new Error(r.error.message), { closed: true });
       if (r.result && r.result.exceptionDetails) {
         const d = r.result.exceptionDetails;
         throw new Error((d.exception && d.exception.description) || d.text || "eval threw");
@@ -196,7 +199,7 @@ export async function launch(opts = {}) {
       const until = Date.now() + ms;
       while (Date.now() < until) {
         try { if (await rig.evl(`(()=>{try{return !!(${expr})}catch(e){return false}})()`)) return true; }
-        catch (_) {}
+        catch (e) { if (e.closed) return false; }
         await sleep(every);
       }
       return false;

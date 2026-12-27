@@ -36,6 +36,8 @@
 
   // ---- THE SENSE
   const lies = R.lies = (p) => !!(p.dead || (p.ko || 0) > 0 || p._needsMedic);
+  // (the men on her own deck are not in a craft's way)
+  const aboard = (p, c) => { let o = p._npcAttached && p._npcAttached.parent; for (let i = 0; o && i < 8; i++, o = o.parent) if (o === c.group) return true; return false; };
   const there = (p) => !!(p && p.pos && !p.inCar && !p._cbzSeat && !p._inTrunk && !p.collected && !p.culled && !p._carried);
   const pool = [], _rsRem = []; let poolAt = -1, poolTick = -2, _rsFrame = 0, _rsRemAt = -1, _rsRemN = 0;
   // everybody on foot, refreshed every 2nd frame, in the order of x: a car looks only at those abreast of its way
@@ -98,7 +100,7 @@
     // (the slice of the street its way runs through)
     const x0 = c.pos.x + Math.min(0, fx * (len + h.l)) - 3, x1 = c.pos.x + Math.max(0, fx * (len + h.l)) + 3; let lo = 0, hi = L.length; while (lo < hi) { const m = (lo + hi) >> 1; if (L[m].pos.x < x0) lo = m + 1; else hi = m; }
     let best = 1e9, who = null, down = false, wl = 0; for (let i = lo; i < L.length && L[i].pos.x <= x1; i++) { const p = L[i]; if (!there(p)) continue; const dx = p.pos.x - c.pos.x, dz = p.pos.z - c.pos.z, a = dx * fx + dz * fz - h.l; if (a < -h.l || a > len || a >= best) continue; const dn = lies(p); if (Math.abs(dx * fz - dz * fx) > h.w + (dn ? (c._round && c._round.p === p ? 0.55 : 0.75) : 0.60)) continue;          // (already steering by him: his real breadth)
-      if (Math.abs((p.pos.y || 0) - y) > 2.6 || p === c.npcDriver || (c._routeDrive && p === c._routeDrive.target)) continue; best = a; who = p; down = dn; wl = Math.abs(dx * fz - dz * fx); }
+      if (Math.abs((p.pos.y || 0) - y) > 2.6 || p === c.npcDriver || (c._routeDrive && p === c._routeDrive.target) || aboard(p, c)) continue; best = a; who = p; down = dn; wl = Math.abs(dx * fz - dz * fx); }
     let crowd = false; if (CBZ.crowds && CBZ.crowds.ahead) { const a = CBZ.crowds.ahead(c.pos.x + fx * (h.l - 1), c.pos.z + fz * (h.l - 1), fx, fz, Math.min(best, len) + 1, h.w + 0.6) - 1; if (a < best) { best = a; who = null; down = false; crowd = true; } }
     if (best > len) return null; const mul = c._mul || 1, gap = down ? GAP.down : GAP.up; W.d = Math.max(0, best); W.p = who; W.down = down; W.crowd = crowd; W.gap = gap; W.cap = Math.sqrt(2 * BRAKE * mul * Math.max(0, W.d - gap)); if (W.cap < 0.35) W.cap = 0;
     // (going round him he creeps, or he would never get the nose out)
@@ -496,6 +498,24 @@
     p._viaC = ok ? hit : null; p._viaQ = bq; return ok ? _via : null;
   }
   R.detour = via;
+  /* WHOEVER HE WANTS IS ON A STANDING CAR, OR IN IT. His way ends at its side, the side he is on: nobody walks into it, and
+     nobody jumps over it to get at somebody who is on top. (They did: over the bonnet, and there he was behind them, and
+     back again, a dozen of them, for as long as he stood up there.) -> the place beside it, or null */
+  const _by = { x: 0, z: 0, car: null };
+  R.offCar = function (p, x, z) {
+    const G = CBZ.carGrid; if (!G) return null; const cell = G.bucket(G.cellIndex(x), G.cellIndex(z)); if (!cell) return null;
+    for (let i = 0; i < cell.length; i++) {
+      const c = cell[i]; if (!c || !c.pos || c === p.inCar || Math.abs(c.v || 0) > 1.2 || Math.abs((c.pos.y || 0) - (p.pos.y || 0)) > 2) continue;
+      const h = half(c), s = Math.sin(c.heading || 0), k = Math.cos(c.heading || 0), gx = x - c.pos.x, gz = z - c.pos.z;
+      if (Math.abs(gx * s + gz * k) > h.l + 0.1 || Math.abs(gx * k - gz * s) > h.w + 0.1) continue;
+      const px = p.pos.x - c.pos.x, pz = p.pos.z - c.pos.z, a = px * s + pz * k, l = px * k - pz * s, L = h.l + 0.55, W = h.w + 0.55;
+      if (a * a + l * l > 196) return null;
+      let qa = clamp(a, -L, L), ql = clamp(l, -W, W);
+      if (Math.abs(a) < L && Math.abs(l) < W) { if (L - Math.abs(a) < W - Math.abs(l)) qa = a < 0 ? -L : L; else ql = l < 0 ? -W : W; }
+      _by.x = c.pos.x + s * qa + k * ql; _by.z = c.pos.z + k * qa - s * ql; _by.car = c; return _by;
+    }
+    return null;
+  };
   // where a line enters a car (0..1), or 2
   function cut(c, x, z, dx, dz, m) {
     const h = half(c), s = Math.sin(c.heading || 0), k = Math.cos(c.heading || 0);

@@ -21,7 +21,7 @@
   const CBZ = window.CBZ, S = CBZ && CBZ.stable;
   if (!S) return;
   const g = CBZ.game, THREE = window.THREE, DEALERS = new Map(), PHONE = CBZ.deviceClass === "phone";
-  const NEAR = PHONE ? 90 : 150, FAR = NEAR + 50;
+  const NEAR = PHONE ? 220 : 380, FAR = NEAR + 50;
   const usd = (n) => "$" + Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
   const note = (s, t) => { if (s && CBZ.city && CBZ.city.note) CBZ.city.note(s, t || 3); };
   const text = (s) => { let h = 0; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x5bd1e995) ^ (h >>> 13); return h | 0; };

@@ -155,11 +155,11 @@
       : (ch ? !!wornKind : !!(rec && (rec.cop || rec.cap)));
     return {
       rec: rec,
-      skin: spec.skin != null ? spec.skin : (ch && ch.skinTone != null ? ch.skinTone : 0xcf9a72),
+      skin: spec.skin != null ? spec.skin : (ch && ch.skinTone != null ? ch.skinTone : 0xc99b80),
       hair: spec.hair != null ? spec.hair : hexOf(hm, 0x4a3526),
       hairStyle: spec.hairStyle || (hm && hm.userData ? hm.userData.hairStyle : null) || null,
       // his own face and growth, as he was made (entities/character.js): the nose, the lips, the eyes, the beard
-      own: (ch && ch.look) || own || null,
+      own: ch && ch.look ? Object.assign({}, ch.look, ch.faceRest ? { faceId: ch.faceRest.id } : null) : own || spec.own || null,
       build: spec.build || ((p && p.gender === "f") ? "f" : "m"),
       age: spec.age !== undefined ? spec.age : (p ? p.ageYears : null),
       cap: cap, capColor: capHex, capKind: wornKind || (rec && rec.hat) || undefined,
@@ -176,7 +176,7 @@
   }
   function bodySigOf(L) {
     const o = L.own || {};
-    return [L.build, o.nose, o.lips, o.eye, o.eyeShape, o.beard, o.bodySeed, o.physique, o.stature, L.age == null ? "-" : Math.round(L.age), L.skin, L.hair, L.hairStyle || "-",
+    return [L.build, o.faceId, o.heritage, o.face, o.eye, o.beard, o.bodySeed, o.physique, o.stature, L.age == null ? "-" : Math.round(L.age), L.skin, L.hair, L.hairStyle || "-",
       L.cap ? L.capColor + (L.capKind || "") : "-", L.shortSleeve ? 1 : 0].join("|");
   }
   function lookSig(L, w, h) {
@@ -200,6 +200,7 @@
     // (a job hat from peds.js) is photographed in the same hat kind
     if (L.cap) { c.cap = L.capColor; c.capKind = L.capKind; }
     const rig = CBZ.makeCharacter(c);
+    if (CBZ.human && CBZ.human.faceMid) CBZ.human.faceMid(rig, false);      // (made among many he has a crowd's head: a photograph is of his own)
     rig.group.position.set(0, 0, 0);
     return rig;
   }

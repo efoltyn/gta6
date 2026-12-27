@@ -1637,11 +1637,11 @@
   let _riderMoves = new Uint8Array(128);
   function riders(rig, ch) {
     const N = rig.q, Q = rig.qr, J = rig.joints || (rig.joints = jointsOf(ch)), face = ch.faceRest && ch.faceRest.near && !ch.faceRest.mid;
-    const n = N.length;
+    const n = N.length, grip = (ch._carry || ch._carryHome) && CBZ.carry && CBZ.carry.joints ? CBZ.carry.joints(ch) : null;      // (the wrists of whoever holds something, and the thing)
     _riderAt.clear();
     if (_riderMoves.length < n) _riderMoves = new Uint8Array(Math.max(n, _riderMoves.length * 2));
     const at = _riderAt, moves = _riderMoves;
-    for (let i = 0; i < n; i++) { at.set(N[i], i); moves[i] = J.has(N[i]) || face || (N[i].isMesh && !Q[i]) ? 1 : 0; }
+    for (let i = 0; i < n; i++) { at.set(N[i], i); moves[i] = J.has(N[i]) || face || (N[i].isMesh && !Q[i]) || (grip && grip.has(N[i])) ? 1 : 0; }
     // (a plain group with a joint hanging in it is on the way to that joint)
     for (let i = n - 1; i >= 0; i--) if (moves[i]) { const p = at.get(N[i].parent); if (p !== undefined) moves[p] = 1; }
     const M = rig.mv || (rig.mv = []), P = rig.rd || (rig.rd = []), B = rig.rb || (rig.rb = []);
@@ -1935,7 +1935,7 @@
       try {
         let rec = null;
         for (let seed = 1; seed < 90 && CBZ.cityOutfitFor; seed++) { const r = CBZ.cityOutfitFor({ sex: w[0], build: w[0], band: "adult", age: 34, seed: seed, archetype: w[1] }); if (r && (!rec || w[2](r))) rec = r; if (r && w[2](r)) break; }
-        const ch = CBZ.makeCharacter({ build: w[0], skin: 0xc68642, hair: 0x2a1d16, torso: 0x8a939c, collar: 0x8a939c, arms: 0x8a939c, legs: 0x2a3446, shoes: 0x2b2b2b });
+        const ch = CBZ.makeCharacter({ build: w[0], skin: 0xba8b6f, hair: 0x2a1d16, torso: 0x8a939c, collar: 0x8a939c, arms: 0x8a939c, legs: 0x2a3446, shoes: 0x2b2b2b });
         yield all.length;
         if (rec && CBZ.cityDressSteps) yield* CBZ.cityDressSteps(ch, rec.colors, rec);
         else if (rec && CBZ.cityRecolorRig) CBZ.cityRecolorRig(ch, rec.colors, rec);
@@ -2529,7 +2529,7 @@
     const _cam = lens || CBZ.camera;
     // At cruising altitude (1.7 m peds are <1 px), skip pedinst scans/uploads
     // and hide the instanced ped root so zero ped pools submit during flight.
-    const _highAir = !!((P && P._aircraft && P.pos && P.pos.y > 160) || (_cam && _cam.position && _cam.position.y > 220)) &&
+    const _highAir = !!((P && P._aircraft && P.pos && P.pos.y > 160) || (_cam && _cam.position && _cam.position.y > 220 && !(CBZ.sight && CBZ.sight().onHill))) &&
       !(CBZ.cityCabinAboard && CBZ.cityCabinAboard()) &&      // (in the cabin of an airliner they sit beside him)
       !(CBZ.bots && CBZ.bots.length);             // a spectator over the island still has people under him
     if (_highAir) {

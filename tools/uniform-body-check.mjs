@@ -54,7 +54,7 @@ const VERBOSE = process.argv.includes("--verbose");
 const t0 = Date.now();
 
 const FILES = ["src/vendor/three.r187.js", "src/config.js", "src/core/matrixskip.js", "src/world/materials.js", "src/systems/fphands.js",
-  "src/entities/tattoo.js", "src/entities/footwear.js", "src/entities/character.js", "src/entities/headwear.js", "src/entities/heritage.js",
+  "src/entities/tattoo.js", "src/entities/footwear.js", "src/entities/facedata.js", "src/entities/faces.js", "src/entities/character.js", "src/entities/headwear.js", "src/entities/heritage.js",
   "src/city/clothes.js", "src/city/outfits.js", "src/entities/dutykit.js", "src/entities/pedinstance.js", "src/city/armor.js", "src/systems/prisonoutfits.js"];
 
 // The roles, as the game posts them (job strings are the load-bearing part:

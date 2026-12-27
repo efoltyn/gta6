@@ -1,5 +1,5 @@
 // Compare actual triangle surfaces around a tee, including the flats between
-// vertices. Measure knee, wrist and trouser relief in the same posed rig.
+// vertices, and trousers and shorts at every bend of the joints.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -7,7 +7,7 @@ import vm from 'node:vm';
 const ctx = vm.createContext({ console, Math, performance });
 ctx.window = ctx.self = ctx;
 ctx.CBZ = { CONFIG: {}, onAlways() {}, onUpdate() {}, on() {} };
-for (const f of ['vendor/three.r187', 'world/materials', 'systems/fphands', 'entities/footwear', 'entities/character']) {
+for (const f of ['vendor/three.r187', 'world/materials', 'systems/fphands', 'entities/footwear', 'entities/facedata', 'entities/faces', 'entities/character']) {
   const path = new URL('../src/' + f + '.js', import.meta.url);
   vm.runInContext(readFileSync(f.endsWith('character') && process.argv[2] || path, 'utf8'), ctx, {filename:f});
 }
@@ -45,8 +45,8 @@ for (const lod of [1, 2]) {
   if (!process.argv[2]) assert(exposed === 0 && max < 20);
 }
 
-// Protrusion from the local taper at each fold, in rendered millimetres.
-// Pose each joint while measuring in world space so a detached section fails.
+// The cloth has no gap at any bend: measured in world space, so a section that came off fails too. Shorts end over the
+// knee, an open edge that stands off the thigh.
 const r = CBZ.makeCharacter(colors), shorts = CBZ.makeCharacter({...colors, shins:skin});
 for (const deg of [0, 45, 90, 135]) {
   for (const rig of [r, shorts]) {
@@ -54,14 +54,11 @@ for (const deg of [0, 45, 90, 135]) {
     rig.parts.la.userData.low.rotation.x = -deg * Math.PI / 180;
     rig.group.updateMatrixWorld(true);
   }
-  const relief = (mesh,a,t0,t,t1) => radius(mesh,t,a) -
-    ((t1-t)*radius(mesh,t0,a) + (t-t0)*radius(mesh,t1,a))/(t1-t0);
-  const folds = {
-    cuff: relief(r.parts.la.userData.lower,Math.PI/2,0.48,0.76,0.9),
-    ankle: relief(r.parts.ll.userData.lower,0,0.5,0.84,0.99),
-    knee: relief(r.parts.ll.userData.lower,Math.PI,0.01,0.14,0.40),
-    shorts: relief(shorts.parts.ll.userData.main,Math.PI/2,0.66,0.86,0.929),
-  };
-  console.log(deg, folds);
-  if (!process.argv[2]) for (const mm of Object.values(folds)) assert(mm > 0.5 && mm < 12);
+  const arm = r.parts.la.userData, leg = r.parts.ll.userData, thigh = shorts.parts.ll.userData.main;
+  for (let j = 0; j < 24; j++) {
+    const a = j * Math.PI / 12;
+    for (const t of [0.2, 0.5, 0.8]) for (const m of [arm.main, arm.lower, leg.main, leg.lower]) assert(radius(m, t, a) > 20);
+    assert(radius(thigh, 0.82, a) - radius(thigh.userData.bare, 0.82, a) > 2, 'the shorts lie in the thigh');
+  }
 }
+console.log('no gap at any bend; the shorts stand off the thigh');

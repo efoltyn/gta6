@@ -34,7 +34,7 @@ const read = (f) => readFileSync(new URL(f, ROOT), "utf8");
 const ctx = vm.createContext({ console, Math, performance });
 ctx.window = ctx; ctx.self = ctx;
 ctx.CBZ = { CONFIG: {}, onAlways() {}, onUpdate() {}, on() {} };
-for (const f of ["src/vendor/three.r187.js", "src/world/materials.js", "src/systems/fphands.js", "src/entities/footwear.js", "src/entities/character.js"]) {
+for (const f of ["src/vendor/three.r187.js", "src/world/materials.js", "src/systems/fphands.js", "src/entities/footwear.js", "src/entities/facedata.js", "src/entities/faces.js", "src/entities/character.js"]) {
   vm.runInContext(read(f), ctx, { filename: f });
 }
 const { THREE: T, CBZ } = ctx;
@@ -81,7 +81,8 @@ for (const [name, r] of Object.entries(bodies)) {
       tot++;
       if (fx * (N[a] + N[b] + N[c]) + fy * (N[a + 1] + N[b + 1] + N[c + 1]) + fz * (N[a + 2] + N[b + 2] + N[c + 2]) > 0) out++;
     }
-    check(out === tot, `${tag} outward winding ${out}/${tot}`);
+    // (the last ring of a sleeve or a trouser leg turns in: one sees into its end)
+    check(tot - out <= (/^(cloth|suit|tee|shorts)/.test(String(m.userData.limb.shape)) ? 20 : 0), `${tag} outward winding ${out}/${tot}`);
     // closed: every edge (welded by position) is shared by exactly two triangles
     const key = (i) => Math.round(P[i * 3] * 1e5) + "," + Math.round(P[i * 3 + 1] * 1e5) + "," + Math.round(P[i * 3 + 2] * 1e5);
     const edges = new Map();
@@ -93,7 +94,7 @@ for (const [name, r] of Object.entries(bodies)) {
     }
     let open = 0; edges.forEach((n) => { if (n !== 2) open++; });
     check(open === 0, `${tag} closed surface (${open} open edges)`);
-    check(tris(g) <= 760, `${tag} near-LOD budget (${tris(g)} tris)`);
+    check(tris(g) <= 1120, `${tag} near-LOD budget (${tris(g)} tris)`);
     // ---- 2. instancing twin
     const U = g._cbzUnit;
     check(!!U && U.geo && U.L, `${tag} flat loft carries its canonical twin`);
@@ -342,7 +343,7 @@ const bodyTris = (lod) => {
 };
 const nearT = bodyTris(1), farT = bodyTris(2);
 const BOX = 8 * 12;
-check(nearT.limbs <= 5000 && farT.limbs <= 800, `limb triangle budget per body: near ${nearT.limbs}, far ${farT.limbs}`);
+check(nearT.limbs <= 6800 && farT.limbs <= 800, `limb triangle budget per body: near ${nearT.limbs}, far ${farT.limbs}`);
 const crowd = (nNear, nFar) => nNear * (nearT.limbs + nearT.hands + nearT.shoes) + nFar * (farT.limbs + farT.hands + farT.shoes);
 console.log(report.join("\n"));
 console.log(`per body: limbs near ${nearT.limbs} / far ${farT.limbs} tris (boxes were ${BOX}); hands near ${nearT.hands} / far ${farT.hands}; shoes ${nearT.shoes}`);

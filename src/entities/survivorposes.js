@@ -328,7 +328,7 @@
       if (s > 0) hand(HR, KNEER, 0.10, 0.06, 0.18, -0.6, 0.4, -0.8); else hand(HL, KNEEL, -0.10, 0.06, 0.18, 0.6, 0.4, -0.8);
       T.rate = 5;
     },
-    // sat with a phone at the ear, the other arm round the knees (CBZ.human.phoneHold has that hand)
+    // sat with a phone at the ear, the other arm round the knees (entities/carry.js has that hand)
     phone(ch, o) {
       const br = Math.sin(o.t * 1.5 + o.seed * 6);
       leg(ch, 0.62, 0.13); T.tl = _t; T.kl = _k; leg(ch, 0.70, 0.13); T.tr = _t; T.kr = _k; T.al = T.ar = 0.08;
@@ -469,10 +469,11 @@
   const holdUp = (s) => [function (ch, dt) { if (!(s > 0 ? ch._svL : ch._svR)) arm1(ch, s > 0 ? "l" : "r", -0.5, 0, 0.5 * s, -0.6, 12, dt); if (!(s > 0 ? ch._svR : ch._svL)) arm1(ch, s > 0 ? "r" : "l", -1.30, 0, 0.30 * s, -1.80, 10, dt); }, function (ch, dt, v, o) { o.f = 0.18; o.s = -0.09 * s; o.n = 0.04; o.y = 0.30 * s; o.l = toL; o.r = toR; }];
   row("svHoldL", ...holdUp(1)); row("svHoldR", ...holdUp(-1));
   // FILMING IT: the phone up in front of the eyes, following the thing
-  function filmR(ch, dt) { const H = CBZ.human && CBZ.human.phoneHold; if (!H || H(ch, "film", { arm: "r", k: Math.min(1, dt * 9) }) == null) arm1(ch, "r", -1.55, 0, 0.10, -0.55, 8, dt); }
+  const has = (ch) => !!(ch._carry && CBZ.carry && CBZ.carry.busy(ch, "r"));            // (the phone itself: entities/carry.js)
+  function filmR(ch, dt) { if (!has(ch)) arm1(ch, "r", -1.55, 0, 0.10, -0.55, 8, dt); }
   row("svFilm", function (ch, dt) { arm1(ch, "l", -0.95 + wave(ch, 0.8, 0.05), 0, -0.10, -1.45, 6, dt); }, function (ch, dt, v, o) { o.f = -0.02; o.s = wave(ch, 0.6, 0.03); o.n = -0.04; o.r = filmR; }, { carry: false });
   // "I'M ALRIGHT": a phone at the ear, a hand over the other one
-  function earR(ch, dt) { const H = CBZ.human && CBZ.human.phoneHold; if (!H || H(ch, "ear", { arm: "r", k: Math.min(1, dt * 9) }) == null) arm1(ch, "r", -0.55, -0.55, -0.35, -2.35, 8, dt); }
+  function earR(ch, dt) { if (!has(ch)) arm1(ch, "r", -0.55, -0.55, -0.35, -2.35, 8, dt); }
   row("svTell", function (ch, dt) { arm1(ch, "l", -0.42, 0.62, 0.02, -1.55 + wave(ch, 1.7, 0.10), 7, dt); }, function (ch, dt, v, o) { o.f = 0.10; o.n = 0.20 + wave(ch, 1.3, 0.05); o.y = -0.10 + wave(ch, 0.5, 0.15); o.r = earR; });
   /* HOLDING ON TO EACH OTHER: both arms round (ch._svL / _svR on the other's back),
      the head down on the shoulder, and rocking. */

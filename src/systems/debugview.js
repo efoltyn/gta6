@@ -302,7 +302,7 @@
     ["c", "handsUp", "ch.handsUp"], ["c", "surrender", "ch.surrender"], ["c", "aimingPose", "aimingPose"],
     ["c", "carryPose", "carryPose"], ["c", "crouch", "crouch"], ["c", "koPose", "koPose"], ["c", "koT", "koT"],
     ["c", "reachT", "reachT"], ["c", "punchT", "punchT"], ["c", "punchKind", "punch"], ["c", "_huT", "handsUpT"],
-    ["c", "kneelB", "kneel"], ["c", "legGone", "legGone"], ["c", "legHurt", "legHurt"], ["c", "handCarry", "handCarry"],
+    ["c", "kneelB", "kneel"], ["c", "legGone", "legGone"], ["c", "legHurt", "legHurt"], ["c", "_carry", "carries"],
     ["c", "mount", "mount"], ["c", "cuffed", "ch.cuffed"],
   ];
   function flagLine(R) {

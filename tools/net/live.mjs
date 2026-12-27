@@ -102,7 +102,7 @@ async function garbage(page, secs = 10) {
   (function walk(q, path) { const k = q.callFrame.functionName + " " + q.callFrame.url.replace(/^.*?\/src\//, "").replace(/\?.*/, "") + ":" + (q.callFrame.lineNumber + 1), first = !path.has(k); if (first) path.add(k);
     let t = q.selfSize; total += t; own.set(k, (own.get(k) || 0) + t); for (const c of q.children) t += walk(c, path); if (first) { path.delete(k); all.set(k, (all.get(k) || 0) + t); } return t; })(R.head, new Set());
   const top = (m, c) => [...m].sort((x, y) => y[1] - x[1]).slice(0, c).map(([k, t]) => (t / n / 1024).toFixed(1).padStart(8) + " KB  " + k).join("\n");
-  return n + " pictures, " + (total / secs / 1048576).toFixed(1) + " MB a second, " + (total / n / 1024).toFixed(0) + " KB a picture\nITSELF\n" + top(own, 45) + "\nWITH ALL IT CALLS\n" + top(all, 60) + "\n";
+  return n + " pictures, " + (total / secs / 1048576).toFixed(1) + " MB a second, " + (total / n / 1024).toFixed(0) + " KB a picture\nITSELF\n" + top(own, 160) + "\nWITH ALL IT CALLS\n" + top(all, 60) + "\n";
 }
 async function profile(page, secs = 6, under, hitches) {
   const C = await page.context().newCDPSession(page); await C.send("Profiler.enable"); await C.send("Profiler.setSamplingInterval", { interval: 200 });
@@ -124,12 +124,12 @@ async function profile(page, secs = 6, under, hitches) {
   }
   if (under) {                                                       // what one function calls, and what those call
     const tree = { t: 0, c: new Map() };
-    R.samples.forEach((id, i) => { const path = []; for (let q = N.get(id); q; q = N.get(up.get(q.id))) path.unshift(key(q)); const k = path.findIndex((x) => x.startsWith(under)); if (k < 0) return;
+    R.samples.forEach((id, i) => { const path = []; for (let q = N.get(id); q; q = N.get(up.get(q.id))) path.unshift(key(q)); const k = path.findIndex((x) => x.startsWith(under) || x.endsWith("/" + under)); if (k < 0) return;
       let at = tree; const t = R.timeDeltas[i] / 1000 / n; at.t += t; for (const x of path.slice(k + 1)) { if (!at.c.has(x)) at.c.set(x, { t: 0, c: new Map() }); at = at.c.get(x); at.t += t; } });
     const show = (T, d) => [...T.c].sort((x, y) => y[1].t - x[1].t).filter(([, q]) => q.t > 0.04).map(([x, q]) => "  ".repeat(d) + q.t.toFixed(2) + " " + x + "\n" + (d < 7 ? show(q, d + 1) : "")).join("");
     return n + " pictures; " + under + " " + tree.t.toFixed(2) + "\n" + show(tree, 1);
   }
-  return n + " pictures\n--- own\n" + top(own, 45) + "\n--- with all it called\n" + top(all, 70) + "\n";
+  return n + " pictures\n--- own\n" + top(own, 160) + "\n--- with all it called\n" + top(all, 400) + "\n";
 }
 
 http.createServer(async (q, s) => {

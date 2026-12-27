@@ -96,7 +96,7 @@
   }
   // (inside the house and not only on its plot: next door is a bedroom)
   const within = function (l, q) { const b = l.building || {}, a = +b.frameYaw || 0, c = Math.cos(a), s = Math.sin(a), dx = q.x - (Number.isFinite(b.ox) ? b.ox : l.cx), dz = q.z - (Number.isFinite(b.oz) ? b.oz : l.cz); return Math.abs(dx * c - dz * s) < (b.w || l.w || 24) / 2 && Math.abs(dx * s + dz * c) < (b.d || l.d || l.w || 24) / 2; }, hidden = function (q) { return !CBZ.leave || CBZ.leave.unseen({ x: q.x, y: q.y, z: q.z }); };
-  function person(o, q) { const s = o.pic || {}; return safe(function () { return CBZ.cityPostNpc(q.x, q.z, { src: "hospital", job: "resident", archetype: "resident", kind: "civilian", gender: o.g, name: o.n, floorY: q.y, rng: seeded(o.s), skin: s.skin, hair: s.hair, hairStyle: s.hairStyle, aggr: 0.1, wealth: 0.35 }); }, null); }
+  function person(o, q) { const s = o.pic || {}; return safe(function () { return CBZ.cityPostNpc(q.x, q.z, { src: "hospital", job: "resident", archetype: "resident", kind: "civilian", gender: o.g, name: o.n, floorY: q.y, rng: seeded(o.s), skin: s.skin, hair: s.hair, hairStyle: s.hairStyle, savedFace: s.own ? Object.assign({}, s.own, { hair: s.hair, hairStyle: s.hairStyle }) : undefined, aggr: 0.1, wealth: 0.35 }); }, null); }
   const lies = function (c) { return !!WARD && WARD.at.some(function (q) { return q.c === c; }); };
   // what one has on in here, and how one lies: on the back, the arms on the blanket (a dress came through the cloth, and an arm bent for the side stood up in the air)
   const FIT = { id: "pyjamas", name: "Hospital Pyjamas", tier: "civ", who: "the ward", price: 0, drip: 0, colors: { torso: 0xcfdfe4, arms: 0xcfdfe4, legs: 0xcfdfe4, collar: 0xa9c3cc, shoes: 0xe8e4dc } };
@@ -128,7 +128,7 @@
     const b = q.b, s = { x: b.x - b.hx * 1.5, y: b.y, z: b.z - b.hz * 1.5 }; if (!hidden(s)) return; const k = safe(function () { return CBZ.citySpawnCop(s.x, s.z, false); }, null); if (!k || !k.pos) return;
     k.pos.x = s.x; k.pos.y = s.y; k.pos.z = s.z; if (k.group && k.group.position !== k.pos) k.group.position.set(s.x, s.y, s.z); if (CBZ.cityPostStand) k._post = safe(function () { return CBZ.cityPostStand(k, { x: s.x, z: s.z, fx: b.hx, fz: b.hz, relaxed: true, kind: "watch", tag: "hospital", job: "police officer" }); }, k._post); notebook(k); k._ward = q.c; WARD.cop = k;
   }
-  function notebook(k) { if (!CBZ.itemCarried || !CBZ.handCarry || !k.char) return; safe(function () { const F = CBZ.itemCarried("notebook"); if (F) CBZ.handCarry(k.char, F, "l"); }, 0); }
+  function notebook(k) { const C = CBZ.carry; if (C && k.char) safe(function () { const o = C.model("notebook"); if (o) C(k.char, o); }, 0); }
   // nobody else plans for them: who lies there is the bed's (_bedfast), who sits or stands beside him stays
   function keep(p) { p.controlled = true; p.path = null; p.finalGoal = null; p.moveOrder = null; p.pause = 0; }
   function free(p) { if (!p) return; p._bedfast = false; p.controlled = false; }

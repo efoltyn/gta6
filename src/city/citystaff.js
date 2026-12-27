@@ -385,6 +385,7 @@
     ped._venueStaff = p.venue; p.came = false;
     if (p.job) ped.job = p.job;               // TRUTHFUL job: the Lv.N pill reads it
     if (p.pose && CBZ.setCharPose && ped.char) { try { CBZ.setCharPose(ped.char, p.pose); } catch (e) {} }
+    if (p.job === "waiter" && ped.char && CBZ.carry) CBZ.carry(ped.char, CBZ.carry.model("tray"), { side: "r", now: true });
 
     // (b) put them IN the furniture / the machine they work.
     let placed = true;
@@ -418,7 +419,7 @@
     // (it also stood down whenever you drove faster than 14 m/s, so every
     // desk on the road into a town was still empty when you pulled up, and
     // then the camera faced them: the ghost town)
-    if (_pl && _pl._aircraft && _pl.pos && _pl.pos.y > 40) return;
+    if (_pl && CBZ.aloft(40)) return;
     const P = playerPos();
     if (!P) return;
     const roster = CBZ.cityPeds;

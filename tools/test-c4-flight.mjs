@@ -172,18 +172,19 @@ for (const phone of [true, false]) {
   // The held prop leaves the hand on the release frame. The throw
   // animation keeps the hand open without showing a duplicate charge.
   for (const fp of [true, false]) {
-    reset(); const rightHand = new T.Group(), arm = [], pose = [{}];
-    C.fps = {active:fp}; C.playerChar = { group:new T.Group(), sockets:{rightHand} };
+    reset(); const arm = [], hand = {};
+    C.fps = {active:fp}; C.playerChar = { group:new T.Group(), body:new T.Group() };
+    C.carry = Object.assign((ch,obj) => { hand.obj = obj; return hand; }, { has:(ch,o) => hand.obj === o, of:() => null, busy:() => false, toward:() => true, drop:() => { hand.obj = null; } });
     C.charArmTo = (ch,p) => arm.push(p.clone());
-    const animate = dt => { step(dt); if (fp) H.fpHold(null,pose,rightHand); };
-    H.select("c4"); H.use(true); H.use(false); animate(.03);
-    assert.equal(rightHand.children[0].visible,true);
-    animate(.13);
-    assert.equal(rightHand.children[0].visible,false);
-    assert.equal(spent,1);
-    if (fp) assert.equal(pose[0].curl,"relaxed");
+    H.select("c4"); H.use(true); H.use(false); step(.03); const held = hand.obj;
+    assert.equal(held.visible,true);
+    step(.13);
+    assert.equal(held.visible,false);
+    assert.equal(spent,1); assert.equal(hand.pose,"relaxed");
+    if (fp) assert.ok(hand.move && !arm.length);
     else assert.ok(arm.length >= 2 && arm[1].distanceTo(arm[0]) > .1);
-    C.playerChar = C.charArmTo = null;
+    H.clear(); step(.01); assert.equal(hand.obj,null);
+    C.playerChar = C.charArmTo = C.carry = null;
   }
   // A remote pulse does not interrupt the flight until the blast frame.
   reset(); C.cityC4Throw(); step(.1);

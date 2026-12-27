@@ -140,10 +140,10 @@
 
     // POLYMER TRIGGER GROUP: housing + the big wrap-around guard + grip
     K.prof(g, "mp5.tgroup", [
-      [-0.020, 0.030], [0.236, 0.030], [0.240, -0.020], [0.226, -0.030], [0.214, -0.108],
-      [0.196, -0.118], [0.104, -0.118], [0.080, -0.040], [-0.020, -0.030],
-    ], 0.058, poly, { bevel: 0.004, holes: [[[0.200, -0.036], [0.188, -0.104], [0.114, -0.104], [0.100, -0.040]]] });
-    K.prof(g, "mp5.trig", K.trigger(0.141, -0.058, -0.030), 0.010, mat.black, { bevel: 0.001 });
+      [-0.020, 0.030], [0.236, 0.030], [0.240, -0.020], [0.226, -0.030], [0.218, -0.078],
+      [0.200, -0.088], [0.100, -0.088], [0.080, -0.040], [-0.020, -0.030],
+    ], 0.058, poly, { bevel: 0.004, holes: [[[0.202, -0.034], [0.194, -0.076], [0.108, -0.076], [0.098, -0.036]]] });
+    K.prof(g, "mp5.trig", K.trigger(0.124, -0.050, -0.030), 0.010, mat.black, { bevel: 0.001 });
     const R = 16 * Math.PI / 180;
     K.prof(g, "mp5.grip", K.grip(0.090, -0.034, 0.076, 0.170, R, { grooves: 3, swellB: 0.004 }), 0.054, poly, { bevel: 0.005 });
 
@@ -172,7 +172,7 @@
       K.prof(g, "mp5.stockRibs", [[[-0.060, 0.0700], [-0.296, 0.0660], [-0.296, 0.0600], [-0.060, 0.0640]], [[-0.150, 0.0040], [-0.296, -0.0800], [-0.296, -0.0720], [-0.160, 0.0060]]], 0.0580, poly, { bevel: 0.0014 });
     }
     // the firing hand on the grip
-    K.hand(g, { at: [-0.040, -0.050], rake: R, gripW: 0.054, gripD: 0.076, trigger: [-0.058, -0.140] });
+    K.hand(g, { long: true, at: [-0.040, -0.050], rake: R, gripW: 0.054, gripD: 0.076, trigger: [-0.054, -0.123] });
 
     g.userData.muzzle = new THREE.Vector3(0, BORE, -0.783);
     // WHERE THE HANDS GO — see systems/gunhands.js for the contract.
@@ -190,7 +190,7 @@
     K.anchors(g, {
       k: 1.64,
       grip: { pos: K.gripCentre(0.090, -0.034, 0.076, R, 0.070), rake: R },
-      trigger: [0, -0.058, -0.142],
+      trigger: [0, -0.054, -0.125],
       support: { pos: [0, 0.025, -0.510], kind: "guard", len: 0.20 },
       mag: { pos: [0, mm[1], -mm[0]], well: [0, -0.040, -0.312], rake: -ma },
       stock: [0, -0.012, 0.332],

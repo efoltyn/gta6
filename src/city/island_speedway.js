@@ -1085,7 +1085,7 @@
       if (!mayBuild(P, d, alt)) {
         // a build in hand waits (a lift, a rooftop, a step back over the ring's edge); it is
         // given up, and its arrays with it, only for a flight or well outside the ring
-        if (STAD.job && (P._aircraft || d > buildR() + 150)) { STAD.job.return(); STAD.job = null; }
+        if (STAD.job && (P._aircraft || CBZ.aloft(40) || d > buildR() + 150)) { STAD.job.return(); STAD.job = null; }
       } else if (!(performance.now() - STAD.failedAt < 10000)) {
         if (!STAD.job) STAD.job = stadiumSteps();
         const busy = !inside && !CBZ.cardUp && CBZ.net && CBZ.net.active && CBZ.frameWorkMs > 24;
@@ -1126,7 +1126,7 @@
     if (!STAD.group) return;
     if (STAD.group.visible !== show) STAD.group.visible = show;
     if (!show) return;
-    if (P._aircraft && d > 350) return;
+    if ((P._aircraft || CBZ.aloft(40)) && d > 350) return;
     const rs = CBZ.speedwayRaceState ? CBZ.speedwayRaceState() : null;
     STAD.venue.update(dt, { excite: rs ? rs.excite : 0.05, flag: rs ? rs.flag : "green", leaderNumber: rs ? rs.leader : 0, board:rs?.board, trigger:rs?.trigger, focusS:rs?.focusS, camera: CBZ.camera });
     if (STAD.track.update) STAD.track.update(dt, CBZ.camera);

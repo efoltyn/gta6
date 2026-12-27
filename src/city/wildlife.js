@@ -4432,7 +4432,7 @@
         const ed2 = edx * edx + edy * edy + edz * edz;
         const underwater = !!(sp.aquatic && grp.position.y < -0.25);
         // (past it, in Frontier's open country, it is drawn standing still: src/frontier/far_forms.js herd)
-        const vr0 = visR * (SZ(a) >= 1.3 ? 1.6 : 1);
+        const vr0 = Math.max(visR * (SZ(a) >= 1.3 ? 1.6 : 1), CBZ.sightTo ? Math.min(220, CBZ.sightTo(SZ(a))) : 0);
         const vr = underwater ? Math.min(vr0, 220) : vr0, vo = vr * 1.25;
         /* APPEAR AND GO ONLY UNSEEN (GTA). An animal is real inside vr. It
            shows the moment it is inside vr, and already inside vo while the
@@ -4982,7 +4982,7 @@
         const pl = CBZ.player;
         const cam = CBZ.camera && CBZ.camera.position;
         const isGuest = !!(CBZ.net && CBZ.net.guest && CBZ.net.guest());
-        const flyingHigh = !!(pl && pl._aircraft && pl.pos && pl.pos.y > 110 && (!cam || cam.y > 110));
+        const flyingHigh = CBZ.aloft(110) && (!cam || cam.y > 110);
         let waited = false;
         if (!flyingHigh && pl && pl.pos) {
           const px = pl.pos.x, py = pl.pos.y || 0, pz = pl.pos.z;

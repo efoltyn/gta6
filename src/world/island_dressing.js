@@ -53,7 +53,7 @@
    API
      CBZ.islandDressing.build(ctx) -> {
        fences[], benches[], bins[], bales[], barns[], plaza, lot, carParks[], fields[],
-       rocks[], signs[], flammable[], meshes{}, lensMaterial, draws, stats }
+       rocks[], signs[], flammable[], beds[] ([x, z, half, half]: planted, under the windows), meshes{}, lensMaterial, draws, stats }
      ctx (from world/disaster_arena.js, one hook line before `arena = {`):
        root, cx, cz, R, plan (world/island_plan.js), ROADW, groundHeightAt (terrain), surfaceHeightAt
        (walkable), onRoad, placed, fragile, roadSegs, h01, trees, rocks
@@ -463,7 +463,7 @@
     const out = {
       fences: [], benches: [], bins: [], bales: [], barns: [], pier: null, plaza: null, lot: null, carParks: [],
       fields: [], rocks: [], hydrants: [], mailboxes: [], flammable: [], colliders: [], platforms: [], signs: [],
-      meshes: {}, draws: 0, stats: {},
+      meshes: {}, draws: 0, stats: {}, beds: [],
     };
 
     // ---- colliders near the island (for clearance tests) ----------------
@@ -1277,7 +1277,7 @@
           if (dr && m[0] > dr.x0 - 0.5 && m[0] < dr.x1 + 0.5 && m[1] > dr.z0 - 0.5 && m[1] < dr.z1 + 0.5) continue;
           const gy = gh(m[0], m[1]);
           const ex = alongX ? w : 0.85, ez = alongX ? 0.85 : w;
-          box(A.soil, m[0], gy - 0.02, m[1], ex, 0.08, ez, 0, COL.mulch, {});
+          box(A.soil, m[0], gy - 0.02, m[1], ex, 0.08, ez, 0, COL.mulch, {}); out.beds.push([m[0], m[1], ex / 2, ez / 2]);
           yield 0;
           yield* shrubs(m[0], m[1], ex * 0.5, ez * 0.5, Math.max(1, Math.round(w / 0.9)), 0x3e1 + ((Math.abs(b.x * 13) | 0) % 911), undefined, true);
         }

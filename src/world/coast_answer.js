@@ -552,7 +552,7 @@
     const rel = wrap(Math.atan2(dx, dz) - rec.heading - (seat.yaw || 0)), free = Math.abs(rel) < 2.5;
     b._lookYaw = (b._lookYaw || 0) + clamp(wrap((see && free ? rel : 0) - (b._lookYaw || 0)), -2.6 * dt, 2.6 * dt);
     if (CBZ.actorReadyPose) CBZ.actorReadyPose(b, dt);
-    if (b.char.body) b.char.body.rotation.x += ((see ? clamp(Math.atan2(1.6, d), 0, 0.5) : 0.1) - b.char.body.rotation.x) * 0.5;
+    if (b.char.body) { b.char.body.rotation.x += ((see ? clamp(Math.atan2(1.6, d), 0, 0.5) : 0.1) - b.char.body.rotation.x) * 0.5; CBZ.lockCharacterHips(b.char); }
     if (b._kickT > 0) { b._kickT -= dt; const k = Math.max(0, b._kickT) / 0.18; if (b.char.body) b.char.body.rotation.x -= 0.13 * k; }     // it comes back into the shoulder
     b._poseHeld = false;
     T.fireT -= dt;

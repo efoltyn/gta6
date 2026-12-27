@@ -390,9 +390,10 @@
     // its posts left the plates in mid-air. Bound the entire assembly
     // (including crossing street blades) for drawpack's thin-part test.
     const sign = this.name === "sign-post";
-    const drawDist = sign ? 0 : (CBZ.isMobileDevice ? 240 : 380);
+    // (a line's poles stand as far off as its wires hang)
+    this.geo.computeBoundingBox();
+    const tall = this.geo.boundingBox.max.y - this.geo.boundingBox.min.y, drawDist = sign ? 0 : Math.max(CBZ.isMobileDevice ? 240 : 380, CBZ.sightTo ? CBZ.sightTo(tall) : 0);
     if (sign) {
-      this.geo.computeBoundingBox();
       const box = this.geo.boundingBox;
       box.min.x = box.min.z = -1.25;
       box.max.x = box.max.z = 1.25;
@@ -499,7 +500,7 @@
     // meaningless for them.
     im.userData.worldDetail = this.name;
     im.userData.dynamic = true;
-    im.userData.drawDist = sign ? 0 : (CBZ.isMobileDevice ? 260 : 420);
+    im.userData.drawDist = drawDist;
     for (let i = 0; i < n; i++) {
       const it = this.items[i];
       _e.set(it.rx, it.ry, it.rz);

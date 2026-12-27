@@ -24,7 +24,7 @@ function Chainable() {}
  "crossVectors", "multiplyScalar", "setFromUnitVectors", "lerp", "clone", "copyFrom"].forEach((m) => { Chainable.prototype[m] = function () { return this; }; });
 const Ctor = function () { return new Chainable(); };
 Ctor.prototype = Chainable.prototype;
-global.THREE = { Vector3: Ctor, Quaternion: Ctor, Euler: Ctor, Object3D: Ctor, Group: Ctor, Mesh: Ctor, Color: Ctor, MeshBasicMaterial: Ctor, BoxGeometry: Ctor };
+global.THREE = { Vector3: Ctor, Matrix4: Ctor, Frustum: Ctor, Quaternion: Ctor, Euler: Ctor, Object3D: Ctor, Group: Ctor, Mesh: Ctor, Color: Ctor, MeshBasicMaterial: Ctor, BoxGeometry: Ctor };
 global.document = { addEventListener: () => {}, createElement: () => ({ getContext: () => ({}) }) };
 global.addEventListener = () => {};
 global.requestAnimationFrame = () => 0;

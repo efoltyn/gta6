@@ -1179,7 +1179,7 @@
           at: [dl.x, dl.z], face: YAW_T, post: "pinned", pose: "deal",
           dialogue: DEALER_LINES[n],
         }, function () {
-          const dealer = ctx.rig({ shirt: 0xe8dcc0, pants: 0x14100c, skin: n ? 0x8a5c34 : 0xc2905c, vest: 0x1c6e46 }).at(dl.x, dl.z, YAW_T).deal();
+          const dealer = ctx.rig({ shirt: 0xe8dcc0, pants: 0x14100c, skin: n ? 0x865d46 : 0xdfb7a3, vest: 0x1c6e46 }).at(dl.x, dl.z, YAW_T).deal();
           g.add(dealer.g); ctx.idle(dealer, n * 1.7); return dealer;
         }, "dealer" + n);
         ctx.light(p.x, ff + 2.6, p.z, 0xffd9a0, 0.8, 7);
@@ -1225,7 +1225,7 @@
         at: [cr.x, cr.z], face: YAW_T, post: "pinned", pose: "deal",
         dialogue: CROUPIER_LINES,
       }, function () {
-        const croup = ctx.rig({ shirt: 0xe8dcc0, pants: 0x14100c, skin: 0xd9a066, vest: 0x6e1524 }).at(cr.x, cr.z, YAW_T).deal();
+        const croup = ctx.rig({ shirt: 0xe8dcc0, pants: 0x14100c, skin: 0xcfa288, vest: 0x6e1524 }).at(cr.x, cr.z, YAW_T).deal();
         g.add(croup.g); ctx.idle(croup, 2.4); return croup;
       }, "croupier");
       const pb = L(0.2, 0);
@@ -1236,7 +1236,7 @@
         at: [pb.x, pb.z], face: yawTo(-1, 0),
         dialogue: PITBOSS_LINES,
       }, function () {
-        const boss = ctx.rig({ shirt: 0x14100c, pants: 0x14100c, skin: 0xd9a066, vest: 0x211a12, hair: 0x777c82 }).at(pb.x, pb.z, yawTo(-1, 0)).fold();
+        const boss = ctx.rig({ shirt: 0x14100c, pants: 0x14100c, skin: 0xcfa288, vest: 0x211a12, hair: 0x777c82 }).at(pb.x, pb.z, yawTo(-1, 0)).fold();
         g.add(boss.g); ctx.idle(boss, 4.1); return boss;
       }, "pitboss");
       STATIONS.push({ kind: "rl", x: O.x + p.x, y: ff, z: O.z + p.z, yaw: YAW_T, cast: "croupier", wheel: V.rl });
@@ -1477,7 +1477,7 @@
       at: [cashierP.x, cashierP.z], face: yawTo(-1, 0), post: "pinned", pose: "stand",
       dialogue: CASHIER_LINES,
     }, function () {
-      const cashier = ctx.rig({ shirt: 0xe8dcc0, pants: 0x22262c, skin: 0xd9a066, vest: 0x6e1524 }).at(cashierP.x, cashierP.z, yawTo(-1, 0));
+      const cashier = ctx.rig({ shirt: 0xe8dcc0, pants: 0x22262c, skin: 0x6b4937, vest: 0x6e1524 }).at(cashierP.x, cashierP.z, yawTo(-1, 0));
       g.add(cashier.g); ctx.idle(cashier, 1.1); return cashier;
     }, "cashier");
     {
@@ -1489,7 +1489,7 @@
         at: [gp.x, gp.z], face: yawTo(-1, 0), post: "pinned", pose: "foldarms",
         dialogue: GUARD_LINES,
       }, function () {
-        const guard = ctx.rig({ shirt: 0x2c3038, pants: 0x14100c, skin: 0x704c28, cap: 0x2c3038 }).at(gp.x, gp.z, yawTo(-1, 0)).fold();
+        const guard = ctx.rig({ shirt: 0x2c3038, pants: 0x14100c, skin: 0x6f4c38, cap: 0x2c3038 }).at(gp.x, gp.z, yawTo(-1, 0)).fold();
         g.add(guard.g); ctx.idle(guard, 3.3); return guard;
       });
     }
@@ -1548,7 +1548,7 @@
         role: "shark", name: "The Shark", post: "pinned", pose: "sit",
         at: [cx, cz], face: syaw,
       }, function () {
-        const shark = ctx.rig({ shirt: 0x39424e, pants: 0x14100c, skin: 0xb87c4c, hair: 0x555a60, shades: true }).at(cx, cz, syaw).sit();
+        const shark = ctx.rig({ shirt: 0x39424e, pants: 0x14100c, skin: 0xae7f63, hair: 0x555a60, shades: true }).at(cx, cz, syaw).sit();
         shark.g.position.y -= 0.28; g.add(shark.g); ctx.idle(shark, 5.2); return shark;
       }, "shark");
       ctx.zone({

@@ -14,15 +14,11 @@
    could be half a turn away from where the man was facing: a sideways plank
    pirouetting on its planted feet.
 
-   Now the prison's dead fall in the ONE fall every human uses
-   (systems/bodyfall.js): the knees give, the hips drop, he goes over
-   backward or onto his face along the blow, turning at most ~29 degrees,
-   carrying the killer's shove as real root momentum that slides against
-   the colliders (not the 1.1 m position write ai.js's kill() used to
-   teleport him with), then lies ON the lino, tilted to any step under
-   him, with every extremity (head, hands, elbows, knees, feet) resolved
-   out of the walls, and freezes. This file keeps only what is the prison's
-   own: a man killed in a chair or a bunk leaves the prop first.
+   Now the prison's dead fall the way every human does: on his own legs for
+   as long as they last and limp after that (bodyfall.js dies, city/ragdoll.js),
+   or, too far off or one too many, in the keyed collapse (bodyfall.js start).
+   This file keeps only what is the prison's own: a man killed in a chair or a
+   bunk leaves the prop first.
 
      place(a, killer, opts)  at the moment of death
      tick(a, dt)             every frame while dead; true while it owns him
@@ -58,7 +54,7 @@
     const bled = opts.cause === "bled out";
     const dirX = opts.dirX != null ? opts.dirX : (sh ? sh.dirX : undefined);
     const dirZ = opts.dirZ != null ? opts.dirZ : (sh ? sh.dirZ : undefined);
-    CBZ.bodyFall.start(a, {
+    const f = {
       fromX: kg && !bled ? kg.x : null, fromZ: kg && !bled ? kg.z : null,
       dirX, dirZ,
       // a killing blow or round shoves him; an unwitnessed death just folds
@@ -66,12 +62,15 @@
       zone: sh ? sh.zone : null, cal: sh ? sh.cal : 0, wkey: sh ? sh.wkey : "", dist: sh ? sh.dist : null,
       point: sh ? sh.point : null, cause: opts.cause || "",
       dead: true, hold: true,
-    });
+    };
+    if (!held && CBZ.bodyFall.dies(a, f)) return;
+    CBZ.bodyFall.start(a, f);
     if ((bled || (!kg && !(dirX || dirZ))) && a._bf) { a._bf.vx = 0; a._bf.vz = 0; }
   }
 
   function tick(a, dt) {
     if (!a || !a.group || !CBZ.bodyFall) return false;
+    if (a._ragSlot != null) return true;                     // (the body solver has him: city/ragdoll.js)
     // a death that never crossed place() (a mover finding `dead` already set)
     if (!CBZ.bodyFall.active(a)) place(a, null);
     return CBZ.bodyFall.tick(a, dt) || CBZ.bodyFall.active(a);
@@ -80,7 +79,10 @@
   function clear(a) {
     if (!a) return;
     if (CBZ.bodyFall) CBZ.bodyFall.clear(a);
+    if (CBZ.ragdollDrop) CBZ.ragdollDrop(a);
+    if (a._phys) { a._phys.down = 0; a._phys.air = false; }      // (the solver laid him down for good: people stepped over him while he stood there)
     if (a.group) { a.group.rotation.x = 0; a.group.rotation.z = 0; }
+    if (a.char && a.char.neck) a.char.neck.rotation.set(0, 0, 0);      // (no pose of the living turns a head back: he walked off looking over his shoulder)
   }
 
   CBZ.prisonCorpsePlace = place;

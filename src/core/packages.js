@@ -146,7 +146,7 @@
   function rig(o) {
     o = o || {};
     const g = new THREE.Group();
-    const skin = o.skin || 0xd9a066, shirt = o.shirt || 0x3a4a52, pants = o.pants || 0x22262c, hair = o.hair || 0x241a10;
+    const skin = o.skin || 0xcfa288, shirt = o.shirt || 0x3a4a52, pants = o.pants || 0x22262c, hair = o.hair || 0x241a10;
     const legL = new THREE.Group(); legL.position.set(-0.12, 0.74, 0); g.add(legL);
     const legR = new THREE.Group(); legR.position.set(0.12, 0.74, 0); g.add(legR);
     box(legL, 0, -0.37, 0, 0.17, 0.74, 0.2, mat(pants)); box(legR, 0, -0.37, 0, 0.17, 0.74, 0.2, mat(pants));
@@ -769,7 +769,7 @@
       CBZ.onUpdate(CBZ.PRIO.after(CBZ.PRIO.GAMEPLAY, 50), function (dt) {
         if (CBZ.game && CBZ.game.mode === "escape") return;
         const P = CBZ.player;
-        const flying = !!(P && P._aircraft && P.pos && P.pos.y > 40);
+        const flying = !!(CBZ.aloft && CBZ.aloft(40));
         CBZ.games._ticks++;
         animT += dt;
         if (!flying || (CBZ.games._ticks & 3) === 0) {

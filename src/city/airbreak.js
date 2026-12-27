@@ -65,7 +65,7 @@
   }
   function flat(pos, nor, col, cs) { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.BufferAttribute(nor, 3)); g.setAttribute("color", new THREE.BufferAttribute(col, cs)); return g; }
   (CBZ.warmSets || (CBZ.warmSets = [])).push({ id: "airbreak", order: 46, make: function () {
-    mats(); const a = new Float32Array(9), b = new Float32Array(12); return [new THREE.Mesh(flat(a, a.slice(), a.slice(), 3), CUT), new THREE.Mesh(flat(a.slice(), a.slice(), b, 4), MARK)];
+    mats(); const a = new Float32Array(9), b = new Float32Array(12), w = new THREE.BufferGeometry(); w.setAttribute("position", new THREE.BufferAttribute(a.slice(), 3)); w.setAttribute("normal", new THREE.BufferAttribute(a.slice(), 3)); w.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(6), 2)); return [new THREE.Mesh(flat(a, a.slice(), a.slice(), 3), CUT), new THREE.Mesh(flat(a.slice(), a.slice(), b, 4), MARK), new THREE.Mesh(w, wound0())];
   } });
   const SOOT = new Map();
   function sooty(m, k) {                                   // k 0 clean .. 1 burnt out, in quarters
@@ -84,10 +84,12 @@
     let R = REC.get(grp); if (R) return R; if (!grp || !grp.traverse) return null;
     const AF = CBZ.airframes, rig = AF && AF.rig ? AF.rig(grp) : null, ud = grp.userData || {}, d = ud.aircraftDims || {};
     if (rig) yaw = rig.noseX ? -Math.PI / 2 : 0; else if (yaw == null) yaw = ud.craft && ud.craft.modelYawOffset || 0;
-    R = { grp: grp, rig: rig, yaw: yaw, list: [], fx: [], off: [], eng: [], box: [], segs: [[], [], [], []], cut: null, ready: false, gone: 0, going: 0, hurt: 0, holes: null, nh: 0, wait: [], site: null, tris: 0, own: [] };
+    R = { grp: grp, rig: rig, yaw: yaw, list: [], fx: [], off: [], eng: [], box: [], segs: [[], [], [], []], cut: null, ready: false, gone: 0, going: 0, hurt: 0, nh: 0, wait: [], site: null, tris: 0, own: [] };
     R.F = new THREE.Matrix4().makeRotationY(yaw); R.Fi = R.F.clone().invert(); REC.set(grp, R);
     const men = new Set(); (CBZ.cityPeds || []).forEach(function (p) { if (p && p._npcAttached && p.group) men.add(p.group); });
     if (ud.pilot) men.add(ud.pilot); if (ud.pilotRig && ud.pilotRig.group) men.add(ud.pilotRig.group); if (ud.pilotBox) men.add(ud.pilotBox); if (ud._crewNode) men.add(ud._crewNode); if (CBZ.playerChar && CBZ.playerChar.group) men.add(CBZ.playerChar.group);
+    // (a hull that leans inside its group, the B-2's, is measured straight: what it is banked by now is not its shape)
+    const lean = ud.rig && ud.rig.lean && ud.rig.lean.isObject3D ? ud.rig.lean : null, lz = lean ? lean.rotation.z : 0; if (lean) lean.rotation.z = 0; R.lean = lean;
     grp.updateMatrixWorld(true); const inv = new THREE.Matrix4().copy(grp.matrixWorld).invert(), heli = /heli|AH-|UH-/i.test((rig && rig.id || "") + (d.family || "")) || !!ud.rotorcraft || ud.craft && ud.craft.kind === "heli";
     R.heli = heli; const eng = [];
     (function walk(o, sec, vis) {
@@ -100,6 +102,7 @@
       }
       for (let i = 0; i < o.children.length; i++) walk(o.children[i], sec, vis);
     })(grp, -1, true);
+    if (lean) { lean.rotation.z = lz; grp.updateMatrixWorld(true); }
     let x1 = 0.5, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9; for (const q of R.list) { if (q.sec >= 0) continue; x1 = Math.max(x1, q.b.max.x, -q.b.min.x); y0 = Math.min(y0, q.b.min.y); y1 = Math.max(y1, q.b.max.y); z0 = Math.min(z0, q.b.min.z); z1 = Math.max(z1, q.b.max.z); }
     if (z0 > z1) { z0 = -4; z1 = 4; y0 = 0; y1 = 2; }
     const L = z1 - z0, S = x1 * 2, f = clamp(d.fuselage || d.bodyW || S * 0.16, 1.1, heli ? 2.8 : 12), wing = !heli && f > 0.35 * L;
@@ -107,9 +110,10 @@
     R.zt = wing ? -1e9 : z0 + (heli ? 0.38 : 0.27) * L; R.zt2 = z0 + 0.16 * L; R.tx = heli ? 1e9 : 0.33 * S; R.zn = wing || heli ? 1e9 : z1 - 0.24 * L; R.xc = heli ? 1e9 : wing ? S * 0.21 : f / 2 + 0.34 * (S - f) / 2;
     // the engines: pairs of fans in one pod are one; one on each side comes off by itself
     for (const e of eng) { const p = R.eng.find(function (q) { return Math.hypot(q.x - e.x, q.y - e.y) < 2.6; }); if (p) { p.x = (p.x + e.x) / 2; p.nodes.push(e.node); } else R.eng.push({ x: e.x, y: e.y, z: e.z, r: e.prop ? f * 0.24 : e.r * 1.35, prop: e.prop, nodes: [e.node] }); }
+    if (!R.eng.length && ud.exhausts) for (const e of ud.exhausts) { const p = V(e.x, e.y, e.z).applyMatrix4(R.F); R.eng.push({ x: p.x, y: p.y, z: p.z, r: e.r, nodes: [], slot: true }); }
     if (!R.eng.length) { if (heli) R.eng.push({ x: 0.5, y: y1 * 0.72 + y0 * 0.28, z: -0.6, r: 0.4, nodes: [] }, { x: -0.5, y: y1 * 0.72 + y0 * 0.28, z: -0.6, r: 0.4, nodes: [] }); else R.eng.push({ x: 0, y: (y0 + y1) * 0.42, z: z0 + 0.12 * L, r: f * 0.3, nodes: [] }); }
     R.eng.sort(function (a, b) { return b.x - a.x; });
-    R.pods = !heli && R.eng.length === 2 && R.eng[0].x > f * 0.5 && R.eng[1].x < -f * 0.5 ? R.eng.map(function (e) { return { x: e.x, y: e.y, r: e.r * (e.prop ? 1.5 : 1.12), z1: e.z + e.r * 1.6, z0: e.z - e.r * (e.prop ? 6 : 4.6) }; }) : [];
+    R.pods = !heli && !wing && R.eng.length === 2 && R.eng[0].x > f * 0.5 && R.eng[1].x < -f * 0.5 ? R.eng.map(function (e) { return { x: e.x, y: e.y, r: e.r * (e.prop ? 1.5 : 1.12), z1: e.z + e.r * 1.6, z0: e.z - e.r * (e.prop ? 6 : 4.6) }; }) : [];
     return R;
   }
   function jag(R, a, b) { return R.jag * (0.62 * Math.sin(a * 7.3 / R.f + b * 5.1) + 0.38 * Math.sin(a * 21 / R.f - b * 13.7)); }
@@ -240,7 +244,7 @@
     const small = clamp(R.L * 0.012, 0.12, 0.45), F = { P: P, b: b, c: c, C: new THREE.Matrix4().makeTranslation(-c.x, -c.y, -c.z), mask: mask, dark: dark || 0, own: [], solo: [], bin: [] };
     for (const q of R.list) {
       if (q.used) continue; if (q.solo) { if (mask >> Math.max(0, q.sec) & 1) (Math.max(q.b.max.x - q.b.min.x, q.b.max.y - q.b.min.y, q.b.max.z - q.b.min.z) < small ? F.bin : F.solo).push(q); continue; }
-      const g = geo(q, mask); if (!g) continue; const M = new THREE.Mesh(g, dark ? soot(q.o.material, dark) : q.o.material); if (g._abIndex) F.own.push(g); M.matrixAutoUpdate = false; M.matrix.multiplyMatrices(F.C, q.FM); M.castShadow = q.tris > 60; P.add(M); yield;
+      const g = geo(q, mask); if (!g) continue; const M = new THREE.Mesh(g, dark ? soot(q.o.material, dark) : q.o.material); if (g._abIndex) F.own.push(g); M.matrixAutoUpdate = false; M.matrix.multiplyMatrices(F.C, q.FM); M.castShadow = q.tris > 60; M._abOf = q; P.add(M); yield;
     }
     for (let k = 0; k < 4; k++) { const s = SEAM[k], out = mask >> s[0] & 1, inn = mask & 1; if (out === inn || !R.box[s[0]]) continue; const M = yield* rim(R, k, out ? s[1] : -s[1], c.x, c.y, c.z); if (M) P.add(M); yield; } return F;
   }
@@ -248,6 +252,8 @@
   function mount(R, F, W) {
     const P = F.P, b = F.b, A = root(); for (const q of F.bin) { if (q.used) continue; q.used = true; if (q.o.parent) q.o.parent.remove(q.o); }
     for (const q of F.solo) { if (q.used) continue; const M = q.o; q.used = true; if (M.parent) M.parent.remove(M); if (F.dark) M.material = soot(M.material, F.dark); M.visible = true; M.matrixAutoUpdate = false; M.matrix.multiplyMatrices(F.C, q.FM); M.matrixWorldNeedsUpdate = true; M.castShadow = q.tris > 60; P.add(M); }
+    // (the marks on what is cut go with their side of the cut)
+    for (const M of P.children.slice()) { const q = M._abOf; if (!q || !q.mk) continue; const g = marks(split(R, q, F.mask, false)); if (g) { (R.peel || (R.peel = [])).push(g); hang(R, g, M); } }
     if (!A || !P.children.length) { unform(F); return null; } _m2.multiplyMatrices(W, _m.makeTranslation(F.c.x, F.c.y, F.c.z)).decompose(P.position, P.quaternion, P.scale); A.add(P);
     return body({ g: P, R: R, mask: F.mask, own: F.own, h: V((b[3] - b[0]) / 2, (b[4] - b[1]) / 2, (b[5] - b[2]) / 2).multiply(P.scale), c: F.c, dark: F.dark });
   }
@@ -263,7 +269,7 @@
     const i = pieces.indexOf(p); if (i >= 0) pieces.splice(i, 1); if (p.g.parent) p.g.parent.remove(p.g); solid(p, false); if (p.tr) safe(function () { CBZ.airWound.close(p.tr); }); p.own.forEach(drop); p.g.children.forEach(function (m) { if (m.name === "torn" || m.isInstancedMesh && m.geometry && !m.geometry._shared) m.geometry.dispose(); });
     p.dead = true; stats.freed++; const R = p.R; if (p.site) { const k = p.site.pieces.indexOf(p); if (k >= 0) p.site.pieces.splice(k, 1); } if (R && !p.loose) { R.refs--; release(R); }
   }
-  function release(R) { if (R.refs > 0 || !R.over) return; if (R.idx) { R.idx.forEach(drop); R.idx = null; } R.own.forEach(function (g) { g.dispose(); }); R.own = []; for (const q of R.list) { const g = q.g; if (g && !g._shared && !q.ext) g.dispose(); q.parts = null; } if (R.holes) { R.holes.geometry.dispose(); R.holes = null; } }
+  function release(R) { if (R.refs > 0 || !R.over) return; if (R.idx) { R.idx.forEach(drop); R.idx = null; } R.own.forEach(function (g) { g.dispose(); }); R.own = []; for (const q of R.list) { const g = q.g; if (g && !g._shared && !q.ext) g.dispose(); q.parts = null; } for (const q of R.list) if (q.mk && q.mk.m) q.mk.m.geometry.dispose(); if (R.peel) { R.peel.forEach(function (g) { g.dispose(); }); R.peel = null; } }
 
   // walls to walk into: boxes along the longest side that lies down
   function solid(p, on) {
@@ -365,7 +371,7 @@
     R.fx.forEach(function (o) { const u = o.userData || {}; if (u.mk === "strobe" || u.mk === "beacon" || u.navLight) o.visible = false; });
     freeze(R); R.gone |= mask; const p = mount(R, F, worldOf(R)), I = R.idx || (R.idx = []); if (p) { R.refs = (R.refs || 0) + 1; thrown(R, p, sec, vel); if (sec !== ROT && sec !== TROT) p.burn = 0.8; }
     for (const w of swap) { const q = w[0], old = q.o.geometry; if (old && old._abIndex) { const i = I.indexOf(old); if (i >= 0) I.splice(i, 1); } if (w[1]) { q.o.geometry = w[1]; I.push(w[1]); } else if (q.o.parent) q.o.parent.remove(q.o); drop(old); }
-    T.matrixAutoUpdate = false; T.matrix.copy(R.Fi); R.grp.add(T); (R.stubs || (R.stubs = [])).push(T); if (R.holes) for (let i = 0; i < R.nh; i++) if (mask >> R.holeSec[i] & 1) blank(R, i);
+    T.matrixAutoUpdate = false; T.matrix.copy(R.Fi); R.grp.add(T); (R.stubs || (R.stubs = [])).push(T); for (const q of R.list) if (q.mk && !q.used && !q.solo) { q.mk.L = split(R, q, mask, true); redo(R, q); }
     if (p) { const P = p.g.position; sparks(P.x, P.y, P.z, 26); noise("crash", P); if (CBZ.cityCrashSmoke) safe(function () { CBZ.cityCrashSmoke(P.x, P.y, P.z, { count: 3, scale: 1.4, flame: true }); }); }
   }
   function crumb(R, near, vel) {                            // a flap, a door, a panel: a small part of its own
@@ -375,30 +381,103 @@
   }
 
   // ---------------------------------------------------------------- holes and soot on the skin
-  const HV = 108;
-  function holeMesh(R) {
-    if (R.holes) return; mats(); const n = CAP.holes * HV, g = flat(new Float32Array(n * 3), new Float32Array(n * 3), new Float32Array(n * 4), 4); g.boundingSphere = new THREE.Sphere(V(0, 0, 0), R.L + R.S); R.holes = new THREE.Mesh(g, MARK); R.holes.name = "aircraft-holes"; R.holes.frustumCulled = false; R.holes.matrixAutoUpdate = false; R.holes.matrix.copy(R.Fi); R.holes.renderOrder = 2; R.holeSec = []; R.grp.add(R.holes);
+  /* A MARK IS PAINT, AND PAINT IS ON SOMETHING. It was a flat star of its own hung on the machine: at the edge of a wing half
+     of it stood out into the air, and a B-2 that banked (its hull leans inside the group) turned away from under all of them.
+     Now it is the skin itself a second time: the triangles round the hit, cut to the picture's square, with the picture laid
+     over them. It ends where the metal ends, goes round what is round, and hangs on the very part it is on: a flap that
+     moves takes its hole along, and so does a wing that goes. */
+  const MT = PHONE ? 130 : 280, FORE = 2, AFT = 4, HALF = 3;      // triangles in one; the square, in hole radii: ahead, behind, to each side
+  let WOUND = null, painted = false;
+  function wound0() {
+    if (WOUND) return WOUND; const c = document.createElement("canvas"); c.width = c.height = 4; const t = new THREE.CanvasTexture(c); t.anisotropy = 4; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter;
+    WOUND = new THREE.MeshLambertMaterial({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }); WOUND._shared = true; WOUND.name = "airbreak-wound"; return WOUND;
   }
-  function blank(R, i) { const a = R.holes.geometry.attributes.position; a.array.fill(0, i * HV * 3, (i + 1) * HV * 3); a.needsUpdate = true; }
-  function hole(R, at, dir, size) {                         // at: about there (flight frame); dir: from where it came
-    let best = null, bs = -1e9; const big = R.list.filter(function (q) { return q.o.parent && !q.used && q.tris > 40 && !q.o.isInstancedMesh && q.sec !== ROT && q.sec !== TROT && q.g.attributes.normal && q.g.attributes.position.array && q.g.attributes.position.array.length; }); if (!big.length) return null; const NM = new THREE.Matrix3();
-    let tot = 0; for (const q of big) tot += Math.sqrt(q.tris);
-    for (const q of big) { NM.getNormalMatrix(q.FM); const A = q.g.attributes, n = Math.max(4, Math.round(150 * Math.sqrt(q.tris) / tot)); for (let i = 0; i < n; i++) { const k = rnd() * A.position.count | 0; _v.fromBufferAttribute(A.position, k).applyMatrix4(q.FM); _u.fromBufferAttribute(A.normal, k).applyMatrix3(NM).normalize(); if (R.gone >> secAt(R, _v.x, _v.y, _v.z) & 1) continue; const s = (_u.x * dir.x + _u.y * dir.y + _u.z * dir.z) * R.f * 1.2 - Math.hypot(_v.x - at.x, _v.y - at.y, _v.z - at.z); if (s > bs) { bs = s; best = best || { p: V(), n: V() }; best.p.copy(_v); best.n.copy(_u); } } }
-    if (!best) return null; holeMesh(R); const slot = R.nh < CAP.holes ? R.nh++ : rnd() * CAP.holes | 0, G = R.holes.geometry, P = G.attributes.position.array, N = G.attributes.normal.array, C = G.attributes.color.array, n = best.n, p = best.p; R.holeSec[slot] = secAt(R, p.x, p.y, p.z);
-    const aft = V(0, 0, -1).addScaledVector(n, n.z); if (aft.lengthSq() < 0.05) aft.set(0, 1, 0).addScaledVector(n, -n.y); aft.normalize(); const side = V().crossVectors(n, aft), round = Math.abs(p.x) < R.f * 0.6 && Math.abs(n.y) < 0.98 ? 1 / R.f : 0; let k = slot * HV;
-    const put = function (a, b, h, r, g, bl, al) { const o = -round * b * b * (Math.abs(n.z) < 0.7 ? 1 : 0) * 0.9 + h; P[k * 3] = p.x + aft.x * a + side.x * b + n.x * o; P[k * 3 + 1] = p.y + aft.y * a + side.y * b + n.y * o; P[k * 3 + 2] = p.z + aft.z * a + side.z * b + n.z * o; N[k * 3] = n.x; N[k * 3 + 1] = n.y; N[k * 3 + 2] = n.z; C[k * 4] = r; C[k * 4 + 1] = g; C[k * 4 + 2] = bl; C[k * 4 + 3] = al; k++; };
-    const nk = 12, rr = []; for (let i = 0; i < nk; i++) rr.push(size * (0.62 + rnd() * 0.55)); const an = function (i) { return (i % nk) / nk * 6.2832; };
-    for (let i = 0; i < nk; i++) { const a = an(i), b = an(i + 1), ra = rr[i], rb = rr[(i + 1) % nk], sa = size * (2.1 + 2.4 * Math.max(0, Math.cos(a))), sb = size * (2.1 + 2.4 * Math.max(0, Math.cos(b)));      // soot, drawn out aft by the air
-      put(0, 0, 0.012, 0.012, 0.011, 0.01, 0.9); put(Math.cos(a) * sa, Math.sin(a) * sa * 0.72, 0.012, 0.03, 0.028, 0.026, 0); put(Math.cos(b) * sb, Math.sin(b) * sb * 0.72, 0.012, 0.03, 0.028, 0.026, 0);
-      put(0, 0, 0.022, 0.004, 0.004, 0.005, 1); put(Math.cos(a) * ra, Math.sin(a) * ra, 0.022, 0.01, 0.01, 0.011, 1); put(Math.cos(b) * rb, Math.sin(b) * rb, 0.022, 0.01, 0.01, 0.011, 1);
-      const m = (a + (i === nk - 1 ? 6.2832 : b)) / 2, rm = Math.max(ra, rb) * (1.12 + rnd() * 0.3); put(Math.cos(a) * ra, Math.sin(a) * ra, 0.024, 0.2, 0.2, 0.21, 1); put(Math.cos(m) * rm, Math.sin(m) * rm, 0.03 + size * 0.16 * rnd(), 0.62, 0.62, 0.64, 1); put(Math.cos(b) * rb, Math.sin(b) * rb, 0.024, 0.2, 0.2, 0.21, 1); }
-    for (const q of ["position", "normal", "color"]) { const a = G.attributes[q]; a.needsUpdate = true; } return p;
+  // four of them, painted at the first hit there is. Aft is to the right
+  function paint() {
+    if (painted) return; painted = true; wound0(); let k = 90210; const r = function () { k = (Math.imul(k, 1103515245) + 12345) & 0x7fffffff; return k / 0x7fffffff; }, N = PHONE ? 256 : 512, c = document.createElement("canvas"), g = c.getContext("2d"); c.width = c.height = N * 2;
+    for (let cell = 0; cell < 4; cell++) {
+      const u = N / (FORE + AFT) * 0.985, X = (cell & 1) * N + N * FORE / (FORE + AFT), Y = (cell >> 1) * N + N / 2; g.save(); g.beginPath(); g.rect((cell & 1) * N + 2, (cell >> 1) * N + 2, N - 4, N - 4); g.clip(); g.translate(X, Y); g.scale(u, u); g.lineJoin = "round";
+      const smear = function (x, y, l, w, a, v) { g.save(); g.translate(x, y); g.scale(l, w); const q = g.createRadialGradient(0, 0, 0, 0, 0, 1); q.addColorStop(0, "rgba(" + v + "," + a + ")"); q.addColorStop(0.45, "rgba(" + v + "," + a * 0.55 + ")"); q.addColorStop(1, "rgba(" + v + ",0)"); g.fillStyle = q; g.fillRect(-1, -1, 2, 2); g.restore(); };
+      const poly = function (P, f) { g.beginPath(); P.forEach(function (p, i) { i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]); }); g.closePath(); g.fillStyle = f; g.fill(); };
+      // the hole: torn, not cut. A rough round with bites out of it and two or three long rips
+      const n = 34, ph = r() * 6, H = [], rip = [r() * n | 0, r() * n | 0, r() * n | 0]; for (let i = 0; i < n; i++) { const a = i / n * 6.2832 + (r() - 0.5) * 0.1, near = Math.min.apply(null, rip.map(function (k) { const d = Math.abs(k - i); return Math.min(d, n - d); })), q = (0.62 + r() * 0.2 + (near === 0 ? 0.52 : near === 1 ? 0.16 : 0)) * (1 + 0.14 * Math.sin(a * 2 + ph) + 0.09 * Math.sin(a * 5 + ph * 2)); H.push([Math.cos(a) * q, Math.sin(a) * q, a, q]); }
+      const line = function () { g.beginPath(); H.forEach(function (p, i) { i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]); }); g.closePath(); };
+      // the paint is off round it: dull metal and the green under the paint
+      for (let i = 0; i < 40; i++) { const a = r() * 6.2832, d = 0.85 + r() * r() * 1.15, z = 0.03 + r() * 0.1, x = Math.cos(a) * d, y = Math.sin(a) * d, P = []; for (let j = 0; j < 6; j++) { const b = a + j / 6 * 6.2832, q = z * (0.5 + r() * 0.8) * (j % 3 ? 0.6 : 1.7); P.push([x + Math.cos(b) * q, y + Math.sin(b) * q]); } const v = 84 + r() * 50 | 0; poly(P, r() < 0.7 ? "rgba(" + v + "," + (v + 2) + "," + (v + 5) + ",0.85)" : "rgba(82,86,54,0.8)"); }
+      // soot: burnt in black round the hole, then dragged aft by the air, a broad smear with threads in it
+      smear(0.05, 0, 1.55, 1.45, 0.95, "9,8,8"); smear(0.2, 0, 1.95, 1.8, 0.8, "14,13,12"); smear(1.1, 0.05, 2.7, 1.15, 0.78, "13,12,11"); smear(1.7, -0.05, 2.2, 0.7, 0.55, "13,12,11");
+      for (let i = 0; i < 46; i++) { const y = (r() + r() - 1) * 1.2, l = 0.8 + r() * 1.05 * (1 - Math.abs(y) * 0.3), x0 = 0.2 + r() * 0.35; smear(x0 + l, y * (1.02 + r() * 0.25), l, 0.04 + r() * 0.12, 0.3 + r() * 0.45, r() < 0.8 ? "8,8,7" : "44,40,36"); }
+      for (let i = 0; i < 60; i++) { const a = r() * 6.2832, d = 1.1 + r() * 0.8; smear(Math.cos(a) * d + 0.15, Math.sin(a) * d, 0.12 + r() * 0.3, 0.08 + r() * 0.2, 0.25 + r() * 0.3, "11,10,10"); }
+      // cracks, and what the warhead's splinters did
+      g.strokeStyle = "rgba(4,4,5,0.9)"; for (let i = 0; i < 7; i++) { const a = r() * 6.2832; let x = Math.cos(a) * 0.75, y = Math.sin(a) * 0.75, b = a; g.lineWidth = 0.018 + r() * 0.024; g.beginPath(); g.moveTo(x, y); for (let j = 0; j < 5; j++) { b = a + (r() - 0.5) * 1.3; x += Math.cos(b) * (0.1 + r() * 0.16); y += Math.sin(b) * (0.1 + r() * 0.16); g.lineTo(x, y); } g.stroke(); }
+      for (let i = 0; i < 24; i++) { const a = r() * 6.2832, d = 1.15 + r() * 1.5, x = Math.max(-1.75, Math.min(3.2, Math.cos(a) * d)), y = Math.sin(a) * d, z = 0.022 + r() * r() * r() * 0.12; smear(x + z * 3, y, z * 6, z * 1.8, 0.7, "10,9,9"); smear(x, y, z * 2.6, z * 2.4, 0.6, "12,11,10"); g.beginPath(); g.ellipse(x, y, z * 1.3, z * 1.12, a, 0, 6.2832); g.fillStyle = "rgba(122,124,130,0.75)"; g.fill(); g.beginPath(); g.ellipse(x, y, z, z * 0.85, a, 0, 6.2832); g.fillStyle = "rgb(4,4,5)"; g.fill(); }
+      // the rim: tongues of the skin bent up and over, scorched, a dull light on the ones that face it
+      for (let i = 0; i < n; i++) { if (r() < 0.3) continue; const w = r() < 0.4 ? 2 : 1, p = H[i], q = H[(i + w) % n], a = Math.atan2(p[1] + q[1], p[0] + q[0]), d = Math.max(p[3], q[3]) * (1.04 + r() * r() * 0.42), k = a + (r() - 0.5) * 0.35, t = [Math.cos(k) * d, Math.sin(k) * d], l = Math.max(0, -Math.sin(a) * 0.8 - Math.cos(a) * 0.6), v = 38 + 104 * l + r() * 18 | 0; poly([[p[0] * 0.98, p[1] * 0.98], [q[0] * 0.98, q[1] * 0.98], t], "rgb(" + v + "," + v + "," + (v + 3) + ")"); g.strokeStyle = "rgba(168,170,176," + (0.12 + 0.6 * l) + ")"; g.lineWidth = 0.02; g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(t[0], t[1]); g.lineTo(q[0], q[1]); g.stroke(); }
+      // through it: dark, a rib and two stringers in there, hardly lit
+      line(); g.fillStyle = "rgb(4,4,5)"; g.fill(); g.save(); line(); g.clip(); g.rotate((r() - 0.5) * 0.35); for (const q of [[-0.4 + r() * 0.25, 0.08, 1], [0.1 + r() * 0.25, 0.055, 0], [-0.3 - r() * 0.2, 0.055, 0]]) { g.fillStyle = "rgb(27,28,29)"; if (q[2]) g.fillRect(q[0], -1.5, q[1], 3); else g.fillRect(-1.5, q[0], 3, q[1]); } smear(0.2, 0.2, 1.1, 1.0, 0.75, "3,3,3"); g.restore();
+      g.strokeStyle = "rgba(2,2,3,0.8)"; g.lineWidth = 0.07; line(); g.stroke();
+      for (let i = 0; i < 16; i++) { const a = r() * 6.2832, d = 0.75 + r() * 0.6; smear(Math.cos(a) * d + 0.1, Math.sin(a) * d, 0.2 + r() * 0.3, 0.12 + r() * 0.2, 0.35 + r() * 0.25, "9,8,8"); }      // (and some of the soot is on the rim)
+      g.restore();
+    }
+    const t = WOUND.map; t.dispose(); t.image = c; t.needsUpdate = true;
+  }
+  const skinOf = function (q) { const A = q.g.attributes; return q.o.parent && !q.used && q.tris > 40 && !q.o.isInstancedMesh && q.sec !== ROT && q.sec !== TROT && A.normal && A.position.array && A.position.array.length && !(q.g.index && !(q.g.index.array && q.g.index.array.length)); };
+  const corner = function (q, i) { return q.g.index ? q.g.index.array[i] : i; };
+  // is there more of the machine close over this point (a bomb in its bay, a seat): a mark there is never seen
+  function buried(R, p, n) {
+    const a = V().copy(p).addScaledVector(n, 0.07), b = V().copy(p).addScaledVector(n, 1.7), box = new THREE.Box3().setFromPoints([a, b]).expandByScalar(0.02), I = new THREE.Matrix4(), ray = new THREE.Ray(), A = V(), B = V(), C = V(), H = V();
+    for (const q of R.list) {
+      if (!skinOf(q) && !(q.o.parent && q.tris <= 40 && q.g.attributes.position.array && q.g.attributes.position.array.length) || !q.b.intersectsBox(box)) continue; I.copy(q.FM).invert(); const l = V().copy(a).applyMatrix4(I), m = V().copy(b).applyMatrix4(I), len = l.distanceTo(m), P = q.g.attributes.position, N = q.g.index ? q.g.index.count : P.count; if (!(len > 0)) continue; ray.origin.copy(l); ray.direction.copy(m).sub(l).divideScalar(len);
+      const x0 = Math.min(l.x, m.x), x1 = Math.max(l.x, m.x), y0 = Math.min(l.y, m.y), y1 = Math.max(l.y, m.y), z0 = Math.min(l.z, m.z), z1 = Math.max(l.z, m.z);
+      for (let i = 0; i + 2 < N; i += 3) { const j = corner(q, i), k = corner(q, i + 1), w = corner(q, i + 2), ax = P.getX(j), bx = P.getX(k), cx = P.getX(w); if (Math.min(ax, bx, cx) > x1 || Math.max(ax, bx, cx) < x0) continue; const az = P.getZ(j), bz = P.getZ(k), cz = P.getZ(w); if (Math.min(az, bz, cz) > z1 || Math.max(az, bz, cz) < z0) continue; const ay = P.getY(j), by = P.getY(k), cy = P.getY(w); if (Math.min(ay, by, cy) > y1 || Math.max(ay, by, cy) < y0) continue; A.set(ax, ay, az); B.set(bx, by, bz); C.set(cx, cy, cz); if (ray.intersectTriangle(A, B, C, false, H) && H.distanceTo(l) < len) return true; }
+    }
+    return false;
+  }
+  // thirteen points in and round the hole: how much of it would be on metal
+  const SPOT = [[0, 0]]; for (let i = 0; i < 12; i++) SPOT.push([Math.cos(i * 1.0472 + (i > 5 ? 0.52 : 0)) * (i > 5 ? 1.3 : 0.75), Math.sin(i * 1.0472 + (i > 5 ? 0.52 : 0)) * (i > 5 ? 1.3 : 0.75)]);
+  // the skin under a mark at p (n: out of the metal there), cut to its square: [{ q, pos, nor, uv }], and how many of the thirteen it holds
+  function lay(R, p, n, size) {
+    const aft = V(0, 0, -1).addScaledVector(n, n.z); if (aft.lengthSq() < 0.05) aft.set(0, 1, 0).addScaledVector(n, -n.y); aft.normalize(); const side = V().crossVectors(n, aft), rad = size * 5.05, I = new THREE.Matrix4(), NM = new THREE.Matrix3(), box = new THREE.Box3(V(p.x - rad, p.y - rad, p.z - rad), V(p.x + rad, p.y + rad, p.z + rad)), parts = [], on = new Uint8Array(13), cell = rnd() * 4 | 0, flip = rnd() < 0.5 ? -1 : 1, lo = -Math.max(0.4, size * 1.9), hi = Math.max(0.25, size * 0.6), c = V(); let tris = 0;
+    for (const q of R.list) {
+      if (!skinOf(q) || !q.b.intersectsBox(box)) continue; const e = q.FM.elements, k = Math.cbrt(Math.abs(q.FM.determinant())) || 1, r = rad / k, A = q.g.attributes, P = A.position, Q = A.normal, D = q.g.drawRange, all = q.g.index ? q.g.index.count : P.count, from = D && D.start || 0, to = Math.min(all, D && isFinite(D.count) ? from + D.count : all), pos = [], nor = [], uv = []; I.copy(q.FM).invert(); NM.getNormalMatrix(q.FM); c.copy(p).applyMatrix4(I); const lift = 0.006 / k;
+      for (let i = from; i + 2 < to && tris < MT; i += 3) {
+        const v = [corner(q, i), corner(q, i + 1), corner(q, i + 2)], x0 = P.getX(v[0]), x1 = P.getX(v[1]), x2 = P.getX(v[2]); if (Math.min(x0, x1, x2) > c.x + r || Math.max(x0, x1, x2) < c.x - r) continue; const z0 = P.getZ(v[0]), z1 = P.getZ(v[1]), z2 = P.getZ(v[2]); if (Math.min(z0, z1, z2) > c.z + r || Math.max(z0, z1, z2) < c.z - r) continue; const y0 = P.getY(v[0]), y1 = P.getY(v[1]), y2 = P.getY(v[2]); if (Math.min(y0, y1, y2) > c.y + r || Math.max(y0, y1, y2) < c.y - r) continue;
+        let face = 0, L = []; for (let j = 0; j < 3; j++) { const x = P.getX(v[j]), y = P.getY(v[j]), z = P.getZ(v[j]), nx = Q.getX(v[j]), ny = Q.getY(v[j]), nz = Q.getZ(v[j]); _u.set(nx, ny, nz).applyMatrix3(NM).normalize(); face += _u.dot(n) / 3; _v.set(e[0] * x + e[4] * y + e[8] * z + e[12] - p.x, e[1] * x + e[5] * y + e[9] * z + e[13] - p.y, e[2] * x + e[6] * y + e[10] * z + e[14] - p.z); L.push([_v.dot(aft) / size, _v.dot(side) / size, _v.dot(n), x, y, z, nx, ny, nz]); }
+        if (face < 0.22) continue; const F = L; for (let j = 0; j < 13; j++) if (!on[j]) { const s = SPOT[j]; let a = 0; for (let t = 0; t < 3; t++) { const g = F[t], h = F[(t + 1) % 3]; a += (h[0] - g[0]) * (s[1] - g[1]) - (h[1] - g[1]) * (s[0] - g[0]) >= 0 ? 1 : -1; } if (Math.abs(a) === 3 && (F[0][2] + F[1][2] + F[2][2]) / 3 > lo) on[j] = 1; }
+        for (let w = 0; w < 4 && L.length; w++) { const ax = w >> 1, lim = w === 0 ? -FORE : w === 1 ? AFT : HALF, sg = w === 0 ? 1 : w === 1 ? -1 : w === 2 ? 1 : -1, d = function (g) { return w === 0 ? g[0] - lim : w === 1 ? lim - g[0] : lim + sg * g[ax]; }, O = []; for (let j = 0; j < L.length; j++) { const g = L[j], h = L[(j + 1) % L.length], dg = d(g), dh = d(h); if (dg >= 0) O.push(g); if (dg >= 0 !== dh >= 0) { const t = dg / (dg - dh); O.push(g.map(function (y, m) { return y + (h[m] - y) * t; })); } } L = O; }
+        if (L.length < 3) continue; let z = 0; for (const g of L) z += g[2] / L.length; if (z < lo || z > hi) continue;
+        for (let j = 1; j + 1 < L.length && tris < MT; j++) { tris++; for (const g of [L[0], L[j], L[j + 1]]) { const m = Math.hypot(g[6], g[7], g[8]) || 1; pos.push(g[3] + g[6] / m * lift, g[4] + g[7] / m * lift, g[5] + g[8] / m * lift); nor.push(g[6] / m, g[7] / m, g[8] / m); uv.push(((cell & 1) + 0.004 + (g[0] + FORE) / (FORE + AFT) * 0.992) / 2, 1 - ((cell >> 1) + 0.004 + (g[1] * flip + HALF) / (HALF * 2) * 0.992) / 2); } }
+      }
+      if (pos.length) parts.push({ q: q, pos: pos, nor: nor, uv: uv });
+    }
+    let cover = 0; for (let j = 0; j < 13; j++) cover += on[j]; return { parts: parts, cover: cover, p: p };
+  }
+  // all the marks on one mesh are one mesh, its child
+  function marks(L) { let n = 0, o = 0; for (const m of L) n += m.pos.length; if (!n) return null; const g = new THREE.BufferGeometry(), P = new Float32Array(n), N = new Float32Array(n), U = new Float32Array(n / 3 * 2); for (const m of L) { P.set(m.pos, o); N.set(m.nor, o); U.set(m.uv, o / 3 * 2); o += m.pos.length; } g.setAttribute("position", new THREE.BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.BufferAttribute(N, 3)); g.setAttribute("uv", new THREE.BufferAttribute(U, 2)); g.computeBoundingSphere(); return g; }
+  function hang(R, g, on) { const M = new THREE.Mesh(g, WOUND); M.name = "aircraft-mark"; M.userData.noHit = true; M.raycast = function () {}; M.renderOrder = 2; M.castShadow = false; M.matrixAutoUpdate = false; M.matrixWorld.copy(on.matrixWorld); M.matrixWorldNeedsUpdate = true; on.add(M); return M; }
+  function redo(R, q) { const K = q.mk; if (K.m) { if (K.m.parent) K.m.parent.remove(K.m); K.m.geometry.dispose(); K.m = null; } const g = marks(K.L); if (g) K.m = hang(R, g, q.o); }
+  function wipe(R) { for (const q of R.list) if (q.mk) { q.mk.L.length = 0; redo(R, q); q.mk = null; } R.nh = 0; }
+  // which triangles of a mesh's marks lie wholly on these sections (or, all the others: wholly off them)
+  function split(R, q, mask, off) {
+    const e = q.FM.elements, sec = function (x, y, z) { const X = e[0] * x + e[4] * y + e[8] * z + e[12], Y = e[1] * x + e[5] * y + e[9] * z + e[13], Z = e[2] * x + e[6] * y + e[10] * z + e[14], s = secAt(R, X, Y, Z); if (s === EL || s === ER) return s; if (R.zt + jag(R, X, Y) - Z > 0 && (Math.abs(X) < R.tx || Z < R.zt2)) return TAIL; if (X - R.xc - jag(R, Z, Y) > 0) return WL; if (-X - R.xc - jag(R, Z, Y) > 0) return WR; return Z - R.zn - jag(R, X, Y) > 0 ? NOSE : MID; };
+    return q.mk.L.map(function (m) { const o = { id: m.id, pos: [], nor: [], uv: [] }; for (let i = 0; i < m.pos.length; i += 9) { let n = 0; for (let j = 0; j < 9; j += 3) n += mask >> sec(m.pos[i + j], m.pos[i + j + 1], m.pos[i + j + 2]) & 1; if (n !== (off ? 0 : 3)) continue; for (let j = 0; j < 9; j++) { o.pos.push(m.pos[i + j]); o.nor.push(m.nor[i + j]); } for (let j = 0; j < 6; j++) o.uv.push(m.uv[i / 3 * 2 + j]); } return o; }).filter(function (m) { return m.pos.length; });
+  }
+  function hole(R, at, dir, size, exact) {                  // at: about there (flight frame); dir: from where it came
+    const big = R.list.filter(skinOf); if (!big.length) return null; const NM = new THREE.Matrix3(), L = [], w = R.f * (exact ? 0.1 : 0.4); let tot = 0; for (const q of big) tot += Math.sqrt(q.tris);
+    for (const q of big) { NM.getNormalMatrix(q.FM); const A = q.g.attributes, n = Math.max(4, Math.round(190 * Math.sqrt(q.tris) / tot)); for (let i = 0; i < n; i++) {
+      const k = (rnd() * q.tris | 0) * 3; let a = 0.2 + rnd() * 0.6, b = (1 - a) * (0.2 + rnd() * 0.6); const c = 1 - a - b, p = V(), m = V(); for (const j of [[corner(q, k), a], [corner(q, k + 1), b], [corner(q, k + 2), c]]) { p.addScaledVector(_v.fromBufferAttribute(A.position, j[0]), j[1]); m.addScaledVector(_u.fromBufferAttribute(A.normal, j[0]), j[1]); } p.applyMatrix4(q.FM); m.applyMatrix3(NM).normalize(); if (!isFinite(p.x + m.x) || R.gone >> secAt(R, p.x, p.y, p.z) & 1) continue;
+      // (from the side is from the side: a sharp edge that faces the shot squarely is no better a place than the flank)
+      L.push({ p: p, n: m, s: Math.min(0.35, m.dot(dir)) * w - p.distanceTo(at) }); } }
+    if (!L.length) return null; L.sort(function (a, b) { return b.s - a.s; }); let best = null, bs = -1; const tried = [];
+    for (let i = 0; i < L.length && tried.length < 9; i++) { const c = L[i]; if (tried.some(function (t) { return t.distanceTo(c.p) < size * 0.7; })) continue; tried.push(c.p); const m = lay(R, c.p, c.n, size); if (!m.parts.length) continue; const s = buried(R, c.p, c.n) ? 0 : m.cover; if (s > bs) { bs = s; best = m; } if (s >= 12) break; }
+    if (!best) return null; paint(); let id = R.nh; if (R.nh < CAP.holes) R.nh++; else { id = rnd() * CAP.holes | 0; for (const q of R.list) if (q.mk && q.mk.L.some(function (m) { return m.id === id; })) { q.mk.L = q.mk.L.filter(function (m) { return m.id !== id; }); redo(R, q); } }
+    for (const m of best.parts) { m.id = id; const q = m.q; delete m.q; (q.mk || (q.mk = { L: [], m: null })).L.push(m); redo(R, q); } return best.p.clone();
   }
   function hit(grp, o) {
     const R = prep(grp, o.yaw); if (!R || R.site) return null; const frac = o.frac || 0.05; R.hurt += frac; R.grp.updateMatrixWorld(); const inv = _m2.copy(R.grp.matrixWorld).invert(), at = V(), dir = V(0, -0.3, -1);
     if (o.fromX != null) { dir.set(o.fromX, R.grp.position.y - 4, o.fromZ).applyMatrix4(inv).applyMatrix4(R.F).normalize(); } if (o.x != null) at.set(o.x, o.y, o.z).applyMatrix4(inv).applyMatrix4(R.F); else at.set(dir.x * R.f * 0.6 + sr() * R.f, (R.y0 + R.y1) * 0.45, R.z0 + R.L * (0.2 + 0.6 * rnd()));
     if (o.part) { const e = o.part === "engineL" ? R.eng[0] : o.part === "engineR" ? R.eng[R.eng.length - 1] : null; if (e) at.set(e.x, e.y, e.z - e.r); else if (o.part === "wingL" || o.part === "wingR") at.set((o.part === "wingL" ? 1 : -1) * R.S * (0.16 + 0.22 * rnd()), (R.y0 + R.y1) * 0.45, (R.z0 + R.z1) / 2 + sr() * R.L * 0.08); else if (o.part === "tail" || o.part === "trotor") at.set(sr() * 0.5, R.y1 * 0.7, R.z0 + R.L * 0.1); }
-    if (o.x != null && o.fromX == null) dir.copy(at).setZ(0).normalize(); const size = clamp((0.09 + frac * 1.5) * Math.sqrt(R.f / 2), 0.1, 0.95), p = hole(R, at, dir, size); if (frac > 0.16) { hole(R, at, dir, size * 0.5); if (rnd() < 0.4 + frac) crumb(R, p || at, o.vel); } if (p) { p.applyMatrix4(R.Fi).applyMatrix4(R.grp.matrixWorld); sparks(p.x, p.y, p.z, frac > 0.16 ? 16 : 6); } return p;
+    if (o.x != null && o.fromX == null) dir.copy(at).setZ(0).normalize(); const size = clamp((0.09 + frac * 1.5) * Math.sqrt(R.f / 2), 0.1, 0.95), p = hole(R, at, dir, size, o.x != null); if (frac > 0.16) { hole(R, at, dir, size * 0.5, o.x != null); if (rnd() < 0.4 + frac) crumb(R, p || at, o.vel); } if (p) { R.last = p.clone(); onto(R, p); sparks(p.x, p.y, p.z, frac > 0.16 ? 16 : 6); } return p;
   }
 
   // ---------------------------------------------------------------- the machine you sit in: what the damage does to it
@@ -408,7 +487,7 @@
     const r = rnd(), k = frac * 2.3; let part; if (R.heli) part = r < 0.34 ? "engine" : r < 0.34 + 0.34 * aft + 0.08 ? "trotor" : "body"; else part = r < 0.42 ? "engine" : r < 0.74 ? "wing" : r < 0.74 + aft * 0.2 ? "tail" : "body";
     if (part === "engine") { const i = W.eng.length > 1 ? side ? W.eng.length - 1 : 0 : 0; W.eng[i] = Math.max(0, W.eng[i] - k); if (W.eng[i] < 0.4 && W.eng[i] > 0 && !W.fire) W.fire = i + 1; part = i ? "engineR" : "engineL"; } else if (part === "wing") { W.wing[side] = Math.max(0, W.wing[side] - k); if (frac > 0.05) W.fuel = Math.max(W.fuel, side + 1); part = side ? "wingR" : "wingL"; } else if (part === "tail") W.tail = Math.max(0, W.tail - k); else if (part === "trotor") W.tr = Math.max(0, W.tr - k * 1.1);
     { const low = craft.hp / craft.maxHp; if (low < 0.5) { let b = 0; for (let i = 1; i < W.eng.length; i++) if (W.eng[i] < W.eng[b]) b = i; if (W.eng[b] > low + 0.2) W.eng[b] = low + 0.2; } }      // (hurt all over is an engine hurt too)
-    W.jolt = Math.min(1, W.jolt + frac * 3); const p = hit(craft.group, { frac: frac, fromX: fx, fromZ: fz, part: part, yaw: craft.modelYawOffset, vel: { x: craft.vx, y: craft.vy, z: craft.vz } }), vel = { x: craft.vx || 0, y: craft.vy || 0, z: craft.vz || 0 };
+    W.jolt = Math.min(1, W.jolt + frac * 3); const p = hit(craft.group, { frac: frac, fromX: fx, fromZ: fz, part: part, yaw: craft.modelYawOffset, vel: { x: craft.vx, y: craft.vy, z: craft.vz } }); if (p && (part === "wingL" || part === "wingR")) (W.leak || (W.leak = []))[part === "wingL" ? 0 : 1] = R.last; const vel = { x: craft.vx || 0, y: craft.vy || 0, z: craft.vz || 0 };
     // heavy: something goes for good
     if (!craft.onGround && !craft.lost) { if (R.heli) { if (W.tr <= 0 && !W.noTail) { W.noTail = true; if (frac > 0.3 || craft.hp <= 0) { shed(craft.group, "tail", vel, craft.modelYawOffset); craft.lost = { kind: "boom", s: 1, t: 0 }; } else shed(craft.group, "trotor", vel, craft.modelYawOffset); } } else for (let i = 0; i < 2; i++) { if (W.wing[i] <= 0 && (frac > 0.3 || craft.hp <= 0)) { shed(craft.group, i ? "wingR" : "wingL", vel, craft.modelYawOffset); craft.lost = { kind: "wing", s: i ? 1 : -1, t: 0 }; break; } } }
     return { part: part, at: p };
@@ -416,7 +495,9 @@
   // it comes apart: he was at the end of it and was hit again
   function breakUp(craft) { const R = prep(craft.group, craft.modelYawOffset); if (!R || craft.lost || craft.onGround) return false; const v = { x: craft.vx || 0, y: craft.vy || 0, z: craft.vz || 0 }, W = craft.wnd; if (R.heli) { shed(craft.group, "tail", v, craft.modelYawOffset); craft.lost = { kind: "boom", s: 1, t: 0 }; } else { const i = W && W.wing[1] < W.wing[0] ? 1 : 0; if (!R.flying && rnd() < 0.3) { shed(craft.group, "tail", v, craft.modelYawOffset); craft.lost = { kind: "tail", s: i ? 1 : -1, t: 0 }; } else { shed(craft.group, i ? "wingR" : "wingL", v, craft.modelYawOffset); craft.lost = { kind: "wing", s: i ? 1 : -1, t: 0 }; } } return true; }
   const OK = { thrust: 1, yaw: 0, roll: 0, auth: 1, shake: 0, spin: 0, alarm: 0, word: "" }, EF = Object.assign({}, OK);
-  function enginePos(R, i, out) { const e = R.eng[i]; return out.set(e.x, e.y + e.r * 0.4, e.z - e.r * 1.5).applyMatrix4(R.Fi).applyMatrix4(R.grp.matrixWorld); }
+  function enginePos(R, i, out) { const e = R.eng[i]; return onto(R, e.slot ? out.set(e.x, e.y, e.z) : out.set(e.x, e.y + e.r * 0.4, e.z - e.r * 1.5)); }
+  // from the flight frame to the world, on the hull as it is banked now
+  function onto(R, v) { return v.applyMatrix4(R.Fi).applyMatrix4(R.lean ? R.lean.matrixWorld : R.grp.matrixWorld); }
   function effects(craft, dt) {
     const W = craft.wnd; if (!W) return OK; if (craft.hp <= 0 && !W.over) { W.over = true; W.fire = W.fire || 1; for (let i = 0; i < W.eng.length; i++) W.eng[i] = 0; } const R = REC.get(craft.group), n = W.eng.length, thr = craft.kind === "heli" ? 1 : craft.thr || 0; if (!R) return OK; if (craft.hp >= craft.maxHp) { heal(craft); return OK; }
     let sum = 0, asym = 0; for (let i = 0; i < n; i++) { const p = W.eng[i] <= 0 ? 0 : 0.35 + 0.65 * Math.min(1, W.eng[i] / 0.75); sum += p; asym += (1 - p) * (R.eng[i].x > 0.3 ? 1 : R.eng[i].x < -0.3 ? -1 : 0); }
@@ -429,12 +510,12 @@
     if (E.shake > 0.12 && CBZ.shake && (W.sh = (W.sh || 0) - dt) <= 0 && !craft.onGround) { W.sh = 0.14; safe(function () { CBZ.shake(0.05 + E.shake * 0.12); }); }
     // smoke where the engine is, a white thread of fuel off the wing
     const A = CBZ.airWound, sp = Math.hypot(craft.vx || 0, craft.vy || 0, craft.vz || 0); for (let i = 0; i < n; i++) { const T = W.tubes[i] || (W.tubes[i] = {}); if (W.eng[i] > 0.72 || craft.onGround && !W.fire) { if (T.tube) A.close(T); continue; } const k = W.fire === i + 1 ? 1 : W.eng[i] < 0.4 ? 0.6 : 0.2; enginePos(R, i, _v); if (A && A.trail && sp > 24) A.trail(T, _v.x, _v.y, _v.z, k, dt); else if (CBZ.cityCrashSmoke && (T.pf = (T.pf || 0) - dt) <= 0) { if (T.tube) A.close(T); T.pf = 0.3 - 0.14 * k; safe(function () { CBZ.cityCrashSmoke(_v.x, _v.y, _v.z, { count: 1, scale: 0.5 + k * 0.6, shade: 0.4 - k * 0.32, flame: k === 1 }); }); } }
-    if (W.fuel && sp > 24 && A && A.fuel) { _v.set((W.fuel === 1 ? 1 : -1) * R.S * 0.3, (R.y0 + R.y1) * 0.45, (R.z0 + R.z1) / 2 - R.L * 0.08).applyMatrix4(R.Fi).applyMatrix4(R.grp.matrixWorld); A.fuel(W.ft || (W.ft = {}), _v.x, _v.y, _v.z); W.spill = (W.spill || 0) + dt; if (W.spill > 70) { W.fuel = 0; A.close(W.ft); } }
+    if (W.fuel && sp > 24 && A && A.fuel) { { const l = W.leak && W.leak[W.fuel - 1]; if (l) _v.copy(l); else _v.set((W.fuel === 1 ? 1 : -1) * R.S * 0.3, (R.y0 + R.y1) * 0.45, (R.z0 + R.z1) / 2 - R.L * 0.08); onto(R, _v); } A.fuel(W.ft || (W.ft = {}), _v.x, _v.y, _v.z); W.spill = (W.spill || 0) + dt; if (W.spill > 70) { W.fuel = 0; A.close(W.ft); } }
     return E;
   }
   // a dead propeller runs down and stands (after whoever turns them has turned them)
   function stopped(craft, dt) { const W = craft.wnd, R = W && REC.get(craft.group); if (!R || R.heli) return; for (let i = 0; i < W.eng.length && i < R.eng.length; i++) if (W.eng[i] <= 0) { const e = R.eng[i]; e.run = e.run == null ? 1 : Math.max(0, e.run - dt * 0.35); for (const q of e.nodes) { if (q._abq == null) q._abq = q.rotation.z; q._abq += 14 * e.run * dt; q.rotation.z = q._abq; } if (R.rig && R.rig.blur) for (const b of R.rig.blur) if (b.name === "af:blur:" + i) b.visible = false; } else for (const q of R.eng[i].nodes) q._abq = null; }
-  function heal(craft) { const W = craft.wnd; if (!W) return; const A = CBZ.airWound; if (A && A.close) { W.tubes.forEach(A.close); if (W.ft) A.close(W.ft); } craft.wnd = null; const R = REC.get(craft.group); if (R && R.holes) { R.nh = 0; R.holes.geometry.attributes.position.array.fill(0); R.holes.geometry.attributes.position.needsUpdate = true; } }
+  function heal(craft) { const W = craft.wnd; if (!W) return; const A = CBZ.airWound; if (A && A.close) { W.tubes.forEach(A.close); if (W.ft) A.close(W.ft); } craft.wnd = null; const R = REC.get(craft.group); if (R) wipe(R); }
   // a wing, the tail, the boom is off and he still sits in it
   function lostStep(craft, dt) {
     const L = craft.lost; L.t += dt; const k = Math.exp(-(L.kind === "boom" ? 0.35 : 0.14) * dt); craft.vx *= k; craft.vz *= k; craft.vy = Math.max(L.kind === "boom" ? -26 : -130, (craft.vy || 0) * k - (L.kind === "boom" ? 7.5 : 9.8) * dt); const h = Math.hypot(craft.vx, craft.vz);
@@ -453,9 +534,9 @@
     const S = R.site = { R: R, kind: kind, x: o.x, y: o.y, z: o.z, t: 0, pieces: [], byPlayer: !!o.byPlayer, fires: 0, scraps: null, fur: null, scorch: null, group: new THREE.Group(), smoke: kind === "ditch" ? 0 : kind === "belly" ? 45 : kind === "water" ? 4 : PHONE ? 200 : 420, sm: 0, v: Math.hypot(o.vx || 0, o.vy || 0, o.vz || 0) }; R.over = true; R.refs = R.refs || 0;
     S.group.name = "aircraft-crash"; S.group.userData.dynamic = true; A.add(S.group); sites.push(S); stats.crashes++; stats.kinds[kind] = (stats.kinds[kind] || 0) + 1; prune();
     // all of it in one body of ours now: whoever flew it may let go of the group in this very step
-    for (const q of R.fx) if (q.parent) q.parent.remove(q); if (R.holes && R.holes.parent) R.holes.parent.remove(R.holes); const G = new THREE.Group(), cy = (R.y0 + R.y1) / 2, cz = (R.z0 + R.z1) / 2, C = new THREE.Matrix4().makeTranslation(0, -cy, -cz); G.name = "aircraft-piece"; G.userData.dynamic = true;
+    for (const q of R.fx) if (q.parent) q.parent.remove(q); const G = new THREE.Group(), cy = (R.y0 + R.y1) / 2, cz = (R.z0 + R.z1) / 2, C = new THREE.Matrix4().makeTranslation(0, -cy, -cz); G.name = "aircraft-piece"; G.userData.dynamic = true;
     const dark = { belly: 0, ditch: 0, water: 0.25, parked: 0.5, burst: 0.5, flat: 0.25, wall: 0.6, steep: 0.75 }[kind] || 0; for (const q of R.list) { if (q.used || !q.o.parent) { q.used = true; continue; } const m = q.o; m.parent.remove(m); m.matrixAutoUpdate = false; m.matrix.multiplyMatrices(C, q.FM); m.matrixWorldNeedsUpdate = true; m.visible = true; G.add(m); }
-    if (R.stubs) for (const T of R.stubs) { if (T.parent) T.parent.remove(T); T.children.slice().forEach(function (m) { m.matrixAutoUpdate = false; m.matrix.copy(C); G.add(m); }); } if (R.holes) { R.holes.matrix.copy(C); G.add(R.holes); }
+    if (R.stubs) for (const T of R.stubs) { if (T.parent) T.parent.remove(T); T.children.slice().forEach(function (m) { m.matrixAutoUpdate = false; m.matrix.copy(C); G.add(m); }); }
     new THREE.Matrix4().multiplyMatrices(W, _m.makeTranslation(0, cy, cz)).decompose(G.position, G.quaternion, G.scale); A.add(G); const p = S.whole = body({ g: G, R: R, mask: 511 & ~R.gone, own: [], h: V(Math.min(R.f, R.S * 0.3), Math.max(0.5, (R.y1 - R.y0) / 2 * 0.62), R.L / 2).multiply(G.scale), c: V(0, cy, cz), dark: 0 }); R.refs++; p.site = S; S.pieces.push(p); p.belly = kind === "belly" || kind === "ditch"; if (p.belly) p.h.x = Math.max(p.h.x, R.S * 0.22);
     if (kind === "wall") { const h = Math.hypot(o.vx || 0, o.vz || 0) || 1, small = R.heli || R.L < 13, thr = o.through > 4 ? o.through : 26; S.enter = { x: o.x, z: o.z, dx: (o.vx || -(o.nx || 0)) / (o.vx || o.vz ? h : 1), dz: (o.vz || -(o.nz || 0)) / (o.vx || o.vz ? h : 1), dy: clamp((o.vy || 0) / Math.max(20, S.v), -0.6, 0.3), v0: S.v, v: S.v, s: 0, step: -1, stop: small ? 6 : 12, lam: small ? R.L * (R.heli ? 0.16 : 0.24) : (R.L + thr) * 0.95, through: thr, shut: !!o.shut, house: !!o.house }; p.enter = S.v > 12; }
     const keep = { belly: 1, ditch: 0.8, water: 0.3, parked: 0, burst: 0.9, flat: 0.62, wall: 0, steep: 0.12 }[kind]; p.v.set((o.vx || 0) * keep, kind === "burst" ? o.vy || 0 : kind === "flat" ? Math.min(5, -(o.vy || 0) * 0.12) : 0, (o.vz || 0) * keep); if (kind === "flat") p.w.set(sr() * 0.5, sr() * 0.9, sr() * 0.5); if (kind === "belly") p.w.set(0, sr() * 0.25, 0); if (o.tear) { _v.set(0, -o.tear * 0.9, -o.tear * 1.5).applyQuaternion(G.quaternion); p.w.copy(_v); p.v.y += 2.5; }
@@ -485,7 +566,7 @@
       if (k === "steep" && m & (1 | b(NOSE))) { c.g.scale.z *= 0.52; c.g.scale.x *= 1.12; c.h.z *= 0.52; c.sunk = c.h.y * 0.35; }
     });
     G.children.slice().forEach(function (m) { if (m.name === "torn") m.geometry.dispose(); }); free(p); S.whole = null;
-    if (!S.main || S.main.dead) S.main = S.pieces[0] || null; if (k === "wall") S.main = null; if (R.idx) { R.idx.forEach(drop); R.idx = null; } if (R.holes) { R.holes.geometry.dispose(); R.holes = null; }
+    if (!S.main || S.main.dead) S.main = S.pieces[0] || null; if (k === "wall") S.main = null; if (R.idx) { R.idx.forEach(drop); R.idx = null; }
   }
 
   // ---------------------------------------------------------------- what lies round it
@@ -538,7 +619,7 @@
       }
       if (S.freed) return; if (!o) continue; const G = new THREE.BufferGeometry(), cut = function (a, z) { return a.length > v * z * 1.15 ? a.slice(0, v * z) : a.subarray(0, v * z); }; G.setAttribute("position", new THREE.BufferAttribute(cut(P, 4), 4, true)); G.setAttribute("normal", new THREE.BufferAttribute(cut(Q, 4), 4, true)); if (K) G.setAttribute("color", new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(cut(K, 4), 4), 3, 0, true)); if (U) G.setAttribute("uv", new THREE.BufferAttribute(cut(U, 2), 2));
       G.setIndex(new THREE.BufferAttribute(o < T.n ? ix.slice(0, o) : ix, 1)); box.min.divideScalar(size); box.max.divideScalar(size); G.boundingBox = box; G.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); yield; if (S.freed) { G.dispose(); return; }
-      const M = new THREE.Mesh(G, T.mat); M.name = "aircraft-wreck"; M.position.copy(O); M.scale.setScalar(size); M.castShadow = T.cast && !T.mat.transparent; M.receiveShadow = true; M.renderOrder = T.order; S.group.add(M); for (const J of T.L) { if (J.m.parent) J.m.parent.remove(J.m); if (J.m.name === "torn") J.m.geometry.dispose(); } yield "frame"; if (S.freed) return;
+      const M = new THREE.Mesh(G, T.mat); M.name = "aircraft-wreck"; M.position.copy(O); M.scale.setScalar(size); M.castShadow = T.cast && !T.mat.transparent; M.receiveShadow = true; M.renderOrder = T.order; S.group.add(M); for (const J of T.L) { if (J.m.parent) J.m.parent.remove(J.m); if (J.m.name === "torn" || J.m.name === "aircraft-mark") J.m.geometry.dispose(); } yield "frame"; if (S.freed) return;
     }
     S.packed = sets.size; if (left) return; for (const p of S.pieces) { p.own.forEach(drop); p.own = []; if (!p.loose) { p.loose = true; S.R.refs--; } } release(S.R);
   }

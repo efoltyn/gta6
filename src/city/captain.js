@@ -728,7 +728,13 @@
       if (rec) { rec.mesh.visible = true; if (fishRods.indexOf(rec) < 0) fishRods.push(rec); }
     } else {
       p._captFishing = false;
-      for (const r of fishRods) if (r.ped === p && r.mesh) r.mesh.visible = false;
+      // (out of his hands, not only out of sight: his arms would go on holding it)
+      for (let i = fishRods.length - 1; i >= 0; i--) {
+        const r = fishRods[i]; if (r.ped !== p) continue;
+        fishRods.splice(i, 1); if (!r.mesh) continue;
+        if (CBZ.carry) CBZ.carry.drop(p.char, r.mesh, { leave: true });
+        if (r.mesh.parent) r.mesh.parent.remove(r.mesh);
+      }
       const R = roster();
       const st = p._captStation || R[R.length - 1].st;
       stationPed(p, st, !!p._captSit);

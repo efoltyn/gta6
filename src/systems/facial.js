@@ -1,17 +1,16 @@
 /* ============================================================
    systems/facial.js — EVERY HUMAN FACE ALIVE, AND CHEAP.
 
-   The face itself (sockets, eyeballs, lids, lashes, lips, teeth, the far
-   eye line) is built by entities/character.js and posed ONLY through
-   CBZ.human.facePose(rig, pose) / CBZ.human.faceLod(rig, near). This file
-   decides WHAT the face does:
+   The face itself is made by entities/faces.js, worn by entities/character.js
+   and posed ONLY through CBZ.human.facePose(rig, pose) / faceLod(rig, near) /
+   faceMid(rig, mid). This file decides WHAT the face does:
 
      • TIER — every rig makeCharacter builds registers here
        (CBZ.faceRegister), and is judged by ONE number: how many pixels tall
        his head is on the screen that draws him (rigHeadPx, below). While a
-       head is NEAR_PX or taller it is the real one: sockets, eyeballs, lids,
-       lips. Only under that, where a whole eye is one pixel, does it drop to
-       the FAR tier (light skull, a flat eye line). A lens, a big screen or a
+       head is MID_ON or taller it is his OWN, with eyes, brows, lashes and a
+       mouth that move; down to NEAR_PX a crowd's head with a crowd's eyes; under
+       that, where a whole eye is one pixel, the FAR one with nothing on it. A lens, a big screen or a
        photograph asks for more pixels and so gets more real heads; a distance
        in metres (it was 16-19) knew nothing about any of them, and put blank
        eyes on people a zoomed camera had at arm's length.
@@ -27,7 +26,10 @@
        feeds animChar's damp), small micro-saccades keep a stare alive, the
        lids follow the eye up and down.
      • EXPRESSION — a mood read off the actor and the rig:
-         dead / knocked out   eyes shut, jaw slack
+         dead                 the jaw dropped; four in ten with their eyes shut, the rest half open or staring at nothing
+         knocked out          eyes shut, jaw slack
+         wounded and awake    it comes in waves: teeth clenched and eyes shut on it, then he pants and looks at the hole
+         thrown, alive        a scream
          asleep               eyes shut, mouth closed
          hit / falling        a grimace: eyes squeezed, teeth clenched, brows down
          afraid / fleeing     eyes wide, brows up, lips pulled back, mouth open
@@ -56,7 +58,8 @@
   const HEAD_M = 0.24;                              // chin to crown, as drawn
   const NEAR_PX = 7.5, FAR_PX = 6.2;                 // the real head from this tall; the light one under that (hysteresis)
   // the real head on fewer lines (character.js faceMid), as big as he is to the eye
-  const MID_ON = CBZ.deviceClass === "phone" ? 20 : 16, MID_OFF = MID_ON + 3;
+  const MID_ON = CBZ.deviceClass === "phone" ? 26 : 27, MID_OFF = MID_ON + 4;
+  const HAIR_ON = 52, HAIR_OFF = 58;                // under this tall his hair and beard are the middle tier's (character.js hairTier)
   const LIVE_PX = 14;                               // blinks and gaze every frame from this tall
   const TRACK_DIST = 8;                             // the player is "noticed" inside this
   const SPEAK_RATE = 14;                            // characters per second of a spoken line
@@ -114,15 +117,33 @@
   };
 
   // ---- the mood ---------------------------------------------------------------
+  /* HOW MUCH IT HURTS HIM, 0..1: the holes he still bleeds from (systems/vitals.js), a leg that will not carry him, a
+     man on the ground and awake. (He held his open belly with the face of a man who waits for a bus.) */
+  let _pain = 0;
+  function painOf(rig, V) {
+    if (V.critical) return 1;
+    const H = rig._hurt; let k = H && H.on ? Math.max(H.gut, H.chest, 0.75 * Math.max(H.armL, H.armR), 0.6 * H.flinch) : 0;
+    const B = V.bleeds; if (B) for (let i = 0; i < B.length; i++) { const b = B[i]; if (!(b.band >= 0.5) && !b.closed && (b.zone === "legL" || b.zone === "legR")) k = Math.max(k, Math.min(0.8, 0.35 + b.rate * 60)); }
+    return k > 1 ? 1 : k;
+  }
   function moodOf(rig, a, now) {
     const ov = rig._faceOv;
     if (ov && now < ov.until) return ov.mood;
+    _pain = 0;
     if (a) {
       if (a.dead || a.health === 0) return "dead";
+      const V = CBZ.vitals && CBZ.vitals.peek ? CBZ.vitals.peek(a) : null;
+      if (V && !V.dead) {
+        if (V.koT > 0 || V.collapsed) return "out";
+        if (a._ragSlot != null && !(CBZ.ragdollStill && CBZ.ragdollStill(a))) return "scream";
+        _pain = painOf(rig, V); if (V.critical) return "pain";                 // (down and awake: he has a.ko too, and is not out)
+      }
       if (a.ko > 0 || a.knockedOut || a.ragdoll === true || a.unconscious) return "out";
       if (a.asleep || a._propLie || a.sleeping) return "sleep";
     }
-    if ((rig.fall && rig.fall.on) || (rig.hitReact && rig.hitReact.on)) return "hurt";
+    if (rig.hitReact && rig.hitReact.on) return "hurt";
+    if (rig.fall && rig.fall.on) { if (!(rig.fall.t > 1.1)) return "hurt"; _pain = Math.max(_pain, 0.6); }      // (the blow of the ground, and then what it did)
+    if (_pain > 0.12) return "pain";
     if (a) {
       if (a.state === "flee" || a.aiState === "flee" || a.state === "surrender" || a.mood === "flee" ||
           a.panic > 0 || a.fear > 4 || a.fleeT > 0 || a.cowering) return "fear";
@@ -145,6 +166,8 @@
     angry: { lidU: 0.17,  lidL: 0.13,  closed: 0, brow: "a", browY: -0.010, mouth: "n",       open: 0,     blink: 1.6, look: true },
     fear:  { lidU: -0.22, lidL: -0.04, closed: 0, brow: "f", browY: 0.013,  mouth: "fear",    open: 0.012, blink: 2.0, look: true },
     hurt:  { lidU: 0.30,  lidL: 0.20,  closed: 0.7, brow: "a", browY: -0.009, mouth: "grimace", open: 0.007, blink: 9, look: false },
+    pain:  { lidU: 0.10,  lidL: 0.10,  closed: 0, brow: "f", browY: 0.008,  mouth: "n",       open: 0.006, blink: 1.3, look: true },
+    scream: { lidU: -0.20, lidL: 0.02, closed: 0, brow: "f", browY: 0.012,  mouth: "fear",    open: 0.044, blink: 3, look: false },
     dead:  { lidU: 0,     lidL: 0,     closed: 1, brow: "n", browY: -0.002, mouth: "n",       open: 0.014, blink: 99, look: false },
     out:   { lidU: 0,     lidL: 0,     closed: 1, brow: "n", browY: -0.003, mouth: "n",       open: 0.022, blink: 99, look: false },
     sleep: { lidU: 0,     lidL: 0,     closed: 1, brow: "n", browY: 0,      mouth: "n",       open: 0.003, blink: 99, look: false },
@@ -176,12 +199,14 @@
   // ---- speech ---------------------------------------------------------------------
   // how open the mouth is on the character being spoken right now (0..1), or -1
   // when the line has been said
+  let _round = 0;
   function speechOpen(say, now) {
     const t = (now - say.t0) / 1000;
     if (t < 0) return 0;
     const f = t * (say.rate || SPEAK_RATE), i = f | 0, txt = say.text;
     if (i >= txt.length) return -1;
     const k = txt.charCodeAt(i) | 32;
+    _round = k === 111 ? 0.75 : k === 117 || k === 119 ? 1 : k === 114 ? 0.35 : 0;      // (o, u and w are said with the lips drawn together)
     let v;
     if (k === 97) v = 1;                                   // a
     else if (k === 111) v = 0.85;                          // o
@@ -207,9 +232,10 @@
       lidU: 0, lidL: 0, closed: 0, browY: 0, open: 0,
       yaw: 0, pitch: 0, verge: 0, sYaw: 0, sPitch: 0, nextSacc: now + Math.random() * 1500,
       tgt: new THREE.Vector3(), hasTgt: false, nextPick: 0, look: 0, lastMood: "n",
-      idleYaw: 0, idlePitch: 0,
+      idleYaw: 0, idlePitch: 0, sawAt: 0,
       addYaw: 0, addPitch: 0, gx: 0, gy: 0, gz: 0,      // (what the look adds to the neck, and what the words do)
       murmur: Math.random() * 6.28, murOn: false, murT: now + Math.random() * 3000,
+      seed: Math.random(), end: null,                   // (his own time between two pangs; and the face he died with)
       pose: { blink: 0, lidU: 0, lidL: 0, yaw: 0, pitch: 0, verge: 0, open: 0, mouth: "n", brow: "n", browY: 0 },
     };
     return s;
@@ -227,6 +253,7 @@
   // WHAT HE SAYS SHOWS IN HIS FACE, unless he is in the middle of something worse
   const SAY_MOOD = { offer: "smile", greet: "smile", thanks: "smile", threaten: "angry", grieve: "grief", stop: "stern", refuse: "stern" };
 
+  function bumpedBy(rig) { const T = rig._jos; return !!(T && T.on && T.look > 0 && T.t > T.lookAt && T.by); }
   // what is this person looking at? writes st.tgt, returns true, or false for "nothing"
   function pickTarget(rig, a, st, mood, now) {
     // a face on camera plays to its lens: eye contact, whatever else is near
@@ -236,6 +263,8 @@
       st.tgt.set(e[12], e[13], e[14]);
       return true;
     }
+    // whoever has just knocked into him, before anybody (entities/jostle.js)
+    if (bumpedBy(rig) && headPoint(rig._jos.by, st.tgt)) return true;
     // the fight / the threat
     if (a && (mood === "angry" || mood === "fear")) {
       const foe = a.rage || a.foe || a.attacker || a.threat || a.mem;
@@ -263,6 +292,12 @@
       }
       if (best && headPoint(best, st.tgt)) return true;
     }
+    // somebody knocked about, or off his feet, near him (entities/jostle.js)
+    const J = CBZ.jostle && CBZ.jostle.seen;
+    if (J && J.who && now - J.at < 1300 + 1700 * J.k && J.who !== rig && J.who !== a && !(rig._facePlayer && J.who === CBZ.player)) {
+      const p = J.who === CBZ.player ? CBZ.player.pos : J.who.group.position, r = 5 + 6 * J.k;
+      if ((p.x - mx) * (p.x - mx) + (p.z - mz) * (p.z - mz) < r * r && headPoint(J.who, st.tgt)) return true;
+    }
     // (he looks at you as you come, and as you pass, and does not look away)
     if (rig.faceRest && rig.faceRest.tic === "stare" && CBZ.player && CBZ.player.pos && !rig._facePlayer) { const X = CBZ.player.pos, q = (X.x - mx) * (X.x - mx) + (X.z - mz) * (X.z - mz); if (q < 196 && q > 0.01 && headPoint(CBZ.player, st.tgt)) return true; }
     // the player, when he is near and in front (or is the one being talked to)
@@ -282,30 +317,34 @@
     return false;
   }
 
-  // the lids wear the head's own material (character.js); if anything swaps
-  // the head's material object (a re-skin, gore), the lids follow it
-  function syncLidTone(rig) {
-    const f = rig.face, h = rig.head;
-    if (!f || !f.lidUp || !h || !h.material) return;
-    if (f.lidUp.material !== h.material) { f.lidUp.material = h.material; f.lidLow.material = h.material; }
-  }
-
   function updateRig(rig, dt, now) {
     const H = HU();
     const st = stateOf(rig, now);
     const a = rig._faceActor || null;
     let mood = moodOf(rig, a, now);
+    if (mood === "n" && rig.gait && rig.gait.reel) mood = "worn";              // (his eyes half shut: entities/gait.js, a drunk)
     const speaking = isSpeaking(rig, now), part = speaking ? saying(rig, now) : null, since = _since;
     if (part && (mood === "n" || mood === "smile" || mood === "hard" || mood === "worn") && SAY_MOOD[part.kind]) mood = SAY_MOOD[part.kind];
     const M = MOODS[mood] || MOODS.n;
     if (mood !== st.lastMood) { st.lastMood = mood; st.nextPick = 0; }
-    if ((frame + (rig._faceIx | 0)) % 30 === 0) syncLidTone(rig);
+    // the pang: up in a fifth of a second, held, let go; between two of them he breathes through his mouth
+    let pang = 0, pant = 0;
+    if (mood === "pain") {
+      const P = 2100 + 1500 * st.seed, u = ((now + st.seed * 7919) % P) / 1000;
+      pang = Math.max(0, Math.min(1, u < 0.2 ? u / 0.2 : 1 - (u - 0.55) / 0.7)) * (0.35 + 0.65 * _pain);
+      pant = 0.5 + 0.5 * Math.sin(now * 0.0085 + st.seed * 6.28);
+    }
+    // the face he died with
+    let end = null;
+    if (mood === "dead") { end = st.end; if (!end) { const u = Math.random(), v = Math.random(); end = st.end = { closed: u < 0.4 ? 1 : u < 0.75 ? 0.40 + 0.28 * v : 0.06 + 0.16 * v, open: 0.018 + 0.034 * Math.random(), yaw: (Math.random() - 0.5) * 0.4, pitch: (Math.random() - 0.35) * 0.3 }; } }
+    else st.end = null;
 
     // ---- lids: mood + blink ----
-    st.lidU = damp(st.lidU, M.lidU, 9, dt);
-    st.lidL = damp(st.lidL, M.lidL, 9, dt);
+    st.lidU = damp(st.lidU, M.lidU + 0.24 * pang, 9, dt);
+    st.lidL = damp(st.lidL, M.lidL + 0.16 * pang, 9, dt);
     // dying eyes drift shut; a knockout snaps them; waking opens them slowly
-    st.closed = damp(st.closed, M.closed, M.closed > st.closed ? (mood === "dead" ? 2.5 : 9) : 4, dt);
+    const shut = end ? end.closed : M.closed + 0.92 * pang;
+    st.closed = damp(st.closed, shut, shut > st.closed ? (end ? 2.5 : 9) : 4, dt);
     let blink = 0;
     if (M.blink < 50) {
       if (st.blinkT < 0 && now >= st.nextBlink) { st.blinkT = 0; st.blinkDur = 0.17 + Math.random() * 0.08; }
@@ -324,34 +363,41 @@
     }
 
     // ---- gaze ----
-    if (M.look) {
-      if (now >= st.nextPick) {
-        const had = st.hasTgt;
-        st.hasTgt = pickTarget(rig, a, st, mood, now);
+    const bump = bumpedBy(rig);                             // (he looks right round at him, and goes on looking as he goes)
+    const J = CBZ.jostle && CBZ.jostle.seen;                // (a man goes down over there: heads come round, not all at once)
+    if (J && J.at !== st.sawAt) { st.sawAt = J.at; if (now - J.at < 600) st.nextPick = Math.min(st.nextPick, now + 110 + Math.random() * 380); }
+    if (M.look || bump) {
+      if (now >= st.nextPick || bump) {
+        const had = st.hasTgt, down = mood === "pain" && !bump && Math.random() < 0.65;      // (his eyes keep going back to what was done to him)
+        st.hasTgt = !down && pickTarget(rig, a, st, mood, now);
         st.nextPick = now + (mood === "fear" ? 180 : 300) + Math.random() * 500;
-        if (!st.hasTgt && (had || Math.random() < 0.3)) {
+        if (down) { st.idleYaw = (Math.random() - 0.5) * 0.25; st.idlePitch = -0.26 - 0.08 * Math.random(); st.nextPick = now + 600 + Math.random() * 1500; }
+        else if (!st.hasTgt && (had || Math.random() < 0.3)) {
           st.idleYaw = (Math.random() - 0.5) * 0.7;
           st.idlePitch = (Math.random() - 0.6) * 0.25;
           st.nextPick = now + 900 + Math.random() * 2400;
         }
       }
     } else st.hasTgt = false;
+    if (rig.glance) { st.hasTgt = false; st.idleYaw = rig.glance > 0 ? 0.42 : -0.42; st.idlePitch = 0; st.nextPick = now; }      // (in a fight, his eyes off the man for a second: systems/melee.js lookRound)
     let wantYaw = st.hasTgt ? 0 : (M.look ? st.idleYaw : 0), wantPitch = st.hasTgt ? 0 : (M.look ? st.idlePitch : 0), wantVerge = 0.012;
     const near = rig.faceNodes.near;
     if (st.hasTgt && near.matrixWorld) {
       _m.copy(near.matrixWorld).invert();
       _v.copy(st.tgt).applyMatrix4(_m);
       const R = rig.faceRest;
-      const dx = _v.x, dy = _v.y - R.eyeY, dz = _v.z - R.eyeZ;
+      const U = R.K.U, dx = _v.x * U[0], dy = (_v.y - R.eyeY) * U[1], dz = (_v.z - R.eyeZ) * U[2];      // (the head is drawn narrower than it is high: true lengths)
       const hz = Math.sqrt(dx * dx + dz * dz) || 1e-4;
-      if (dz > 0.05) {
+      if (dz > 18) {
         wantYaw = Math.atan2(dx, dz);
         wantPitch = Math.atan2(dy, hz);
-        wantVerge = Math.min(0.12, Math.atan2(R.eyeX, Math.sqrt(dx * dx + dy * dy + dz * dz)));
-      } else st.hasTgt = false;                             // it went behind him
+        wantVerge = Math.min(0.12, Math.atan2(R.K.eye[0] * 0.00108, Math.sqrt(dx * dx + dy * dy + dz * dz)));      // (his eyes are in the head's millimetres)
+      } else if (bump) wantYaw = dx > 0 ? 0.5 : -0.5;
+      else st.hasTgt = false;                               // it went behind him
     }
+    if (end) { wantYaw = end.yaw; wantPitch = end.pitch; st.sYaw = st.sPitch = 0; }
     // micro-saccades: a live stare is never perfectly still
-    if (now >= st.nextSacc) {
+    else if (now >= st.nextSacc) {
       const k = mood === "fear" ? 2.2 : 1;
       st.sYaw = (Math.random() - 0.5) * 0.07 * k; st.sPitch = (Math.random() - 0.5) * 0.045 * k;
       st.nextSacc = now + (mood === "fear" ? 250 : 600) + Math.random() * 1900;
@@ -364,10 +410,11 @@
     st.verge = damp(st.verge, wantVerge, 8, dt);
 
     // ---- mouth ----
-    let open = M.open;
-    let shape = M.mouth;
+    let open = end ? end.open : M.open, round = 0;
+    let shape = M.mouth, brow = M.brow;
+    if (mood === "pain") { if (pang > 0.35) { shape = "grimace"; brow = "a"; open = 0.004; } else { shape = _pain > 0.6 ? "fear" : "n"; open = 0.004 + 0.014 * pant * (0.4 + 0.6 * _pain); } }
     if (speaking && mood !== "dead" && mood !== "out" && mood !== "sleep") {
-      const so = speechOpen(rig._say, now);
+      const so = speechOpen(rig._say, now); round = so > 0 ? _round : 0;
       if (so >= 0) {
         open = so > 0.02 ? Math.max(open * 0.5, 0.003 + so * (rig._say.loud ? 0.036 : 0.027)) : 0;
         if (mood === "angry") shape = so > 0.4 && rig._say.loud ? "snarl" : "n";
@@ -387,15 +434,16 @@
       if (st.ticOn && tic === "mutter") { st.murmur += dt * 13; open = 0.002 + 0.015 * Math.max(0, Math.sin(st.murmur) * Math.cos(st.murmur * 0.37 + 0.6)); shape = "n"; }      // (to nobody)
     }
     if (mood === "angry" && (rig.punchT > 0 || rig.kickT > 0)) { shape = "snarl"; open = Math.max(open, 0.006); }
+    if (rig.tauntT > 0 && !speaking) { shape = "snarl"; open = Math.max(open, 0.004 + 0.032 * Math.max(0, Math.sin(now * 0.017 + (rig.phase || 0)) * Math.cos(now * 0.0047))); }      // (what a man shouts with his hands out)
     st.open = damp(st.open, open, speaking ? 45 : 12, dt);
-    st.browY = damp(st.browY, M.browY + (speaking ? 0.002 * Math.sin(now * 0.004) + (part && part.kind === "ask" ? 0.008 : 0) : 0), 8, dt);
+    st.browY = damp(st.browY, (pang > 0.35 ? -0.012 : M.browY) + (speaking ? 0.002 * Math.sin(now * 0.004) + (part && part.kind === "ask" ? 0.008 : 0) : 0), 8, dt);
 
     const p = st.pose;
     p.blink = Math.max(st.closed, blink);
     p.lidU = st.lidU; p.lidL = st.lidL;
     p.yaw = st.yaw; p.pitch = st.pitch; p.verge = st.verge;
     p.open = st.open < 0.002 ? 0 : st.open;
-    p.mouth = shape; p.brow = M.brow; p.browY = st.browY;
+    p.mouth = shape; p.brow = brow; p.browY = st.browY; p.round = round; p.dt = dt; p.still = M.blink > 50;
     H.facePose(rig, p);
 
     // ---- the head follows the eyes (additive neck offset, never the player's own) ----
@@ -407,8 +455,8 @@
       neck.rotation.y -= st.addYaw + st.gy;
       neck.rotation.z -= st.gz;
       st.gx = st.gy = st.gz = 0;
-      if (you && (rig.aimingPose || rig.carryPose || rig.riding || rig.swimming || rig.skydiving || (rig.fall && rig.fall.on) || !(CBZ.speech && CBZ.speech.speakers && CBZ.speech.speakers().length))) st.hasTgt = false;
-      st.look = damp(st.look, st.hasTgt ? 1 : 0, 5, dt);
+      if (you && (rig.aimingPose || rig.carryPose || rig.riding || rig.swimming || rig.skydiving || (rig.fall && rig.fall.on) || !bump && !(CBZ.speech && CBZ.speech.speakers && CBZ.speech.speakers().length))) st.hasTgt = false;
+      st.look = damp(st.look, st.hasTgt ? 1 : 0, bump ? 10 : 5, dt);
       let yawOff = 0, pitchOff = 0;
       if (st.look > 0.002 && neck.parent && neck.parent.matrixWorld) {
         _m.copy(neck.parent.matrixWorld).invert();
@@ -416,12 +464,12 @@
         const dx = _v.x - neck.position.x, dz = _v.z - neck.position.z;
         const dy = _v.y - (neck.position.y + (rig.profile ? rig.profile.headSize * 0.55 * (rig.profile.headK || 1) : 0.33));   // the eye line, as the head is drawn
         const hz = Math.sqrt(dx * dx + dz * dz) || 1e-4;
-        if (dz > -0.2) {
-          yawOff = Math.max(-0.6, Math.min(0.6, Math.atan2(dx, dz) * 0.7)) * st.look;
+        if (dz > -0.2 || bump) {
+          yawOff = (bump ? Math.max(-1.15, Math.min(1.15, Math.atan2(dx, dz))) : Math.max(-0.6, Math.min(0.6, Math.atan2(dx, dz) * 0.7))) * st.look;
           pitchOff = Math.max(-0.24, Math.min(0.24, -Math.atan2(dy, hz) * 0.55)) * st.look;
         }
       }
-      st.addYaw = damp(st.addYaw, yawOff, 6, dt);
+      st.addYaw = damp(st.addYaw, yawOff, bump ? 11 : 6, dt);
       st.addPitch = damp(st.addPitch, pitchOff, 6, dt);
       if (part && M.look) {
         const u = since, k = part.kind, env = (a0, len) => { const q = (u - a0) / len; return q > 0 && q < 1 ? Math.sin(q * Math.PI) : 0; };
@@ -474,7 +522,7 @@
     if (!CBZ.programTicket || !rig.head || !HU().geometry) return true;
     if (nearAsk === undefined) {
       const R = rig.faceRest, o = Object.create(rig.head);
-      o.geometry = HU().geometry.head(R.form, R.nose, 0, (R.shade | 0) + 8 * (R.grown | 0));
+      o.geometry = HU().geometry.head(R.id, null, 0, HU().headShade(R)); o.morphTargetInfluences = undefined; o.updateMorphTargets();
       nearAsk = CBZ.programTicket(o);
     }
     if (!CBZ.programLinked(nearAsk)) return false;
@@ -498,8 +546,9 @@
       if (d < 3 || (dx * fx + dy * fy + dz * fz) / d > cosEdge - 1.6 / d) px = ortho ? k : k / Math.max(0.3, d);
       if (rig._pxAt !== stamp) { rig._pxAt = stamp; rig._px = px; } else if (px > rig._px) rig._px = px;
       const R = rig.faceRest;
-      if (px >= NEAR_PX && !R.near) { if (!R.mid && HU().faceMid && !nearHeadReady(rig)) HU().faceMid(rig, true); HU().faceLod(rig, true); promoted = true; }
-      if (R.mid && px * eyeK > (rig.inCrowd ? 33 : MID_OFF) && HU().faceMid && nearHeadReady(rig)) { HU().faceMid(rig, false); promoted = true; }
+      if (px >= NEAR_PX && !R.near) { if (!R.mid && HU().faceMid && !(nearHeadReady(rig) && HU().faceSoon(rig))) HU().faceMid(rig, true); HU().faceLod(rig, true); promoted = true; }
+      if (R.mid && px * eyeK > (rig.inCrowd ? 44 : MID_OFF) && HU().faceMid && nearHeadReady(rig) && HU().faceSoon(rig)) { HU().faceMid(rig, false); promoted = true; }
+      if (rig._hairMid && px * eyeK > HAIR_OFF) { HU().hairTier(rig, false); promoted = true; }
     }
     return promoted;
   }
@@ -562,14 +611,23 @@
       }
       rig._faceOrphan = 0;
       rig._faceIx = i;
+      /* HIS OWN HEAD IS A MEGABYTE (every thing it does is laid out whole), and a town is made of people nobody looks at: a hundred
+         and forty of them kept theirs for good. Who has not been in a picture for a few seconds wears the crowd's; his own is asked
+         for again as he comes into one (measure), and is mostly still there (character.js NEAR_KEEP). */
+      if (R.near && !R.mid && !rig.faceCamera && H.faceMid) {
+        if (g.visible && rig._pxAt != null && rig._px > 0) rig._outAt = 0;
+        else if (!rig._outAt) rig._outAt = frame;
+        else if (frame - rig._outAt > 150) { rig._outAt = 0; H.faceMid(rig, true); }
+      }
       if (!g.visible) continue;
       // (what the last picture made of him; an unmeasured face waits for its first measure rather than running full-rate at px=99)
       const px = rig._pxAt != null ? rig._px : (rig.faceCamera ? 99 : 0);
       if ((rig._tierAt == null || ((i + frame) & 7) === 0) && rig._autoLod && !rig._lodExt && rig._pxAt != null) rig._autoLod(true);
+      if (!rig._hairMid && px > 0 && px * eyeK < HAIR_ON && H.hairTier && !rig.faceCamera) H.hairTier(rig, true);
       if (R.near) {
         if (px > 0 && px < FAR_PX) { releaseNeck(rig); H.faceLod(rig, false); continue; }
         // (one of a crowd packed round you: the middle head from seven metres, city/mob.js)
-        if (!R.mid && px > 0 && px * eyeK < (rig.inCrowd ? 28 : MID_ON) && H.faceMid && !rig.faceCamera) H.faceMid(rig, true);
+        if (!R.mid && px > 0 && px * eyeK < (rig.inCrowd ? 38 : MID_ON) && H.faceMid && !rig.faceCamera) H.faceMid(rig, true);
       } else continue;                                      // a light head is promoted by the camera that sees it (measure)
       if (px <= 0 && !rig.faceCamera) continue;             // on nobody's screen: he keeps the face he had
       // (a blink is a tenth of a second and a few pixels: how often a face is worked out goes by its size too)

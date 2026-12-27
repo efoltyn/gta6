@@ -303,6 +303,12 @@
     const incoming = hit;
     const thru = CBZ.cityVehicleArmorHit ? CBZ.cityVehicleArmorHit(dmg, fromX, fromZ, reason, hit) : null;
     if (thru != null) { if (!(thru > 0) || P.dead) return; dmg = thru; headshot = false; hit = { kind: "blast" }; }
+    // WHAT HE HOLDS UP: a riot shield, his fists, the wall between them (city/combat.js)
+    else if (dmg > 0 && CBZ.cityGuardHurt) {
+      const left = CBZ.cityGuardHurt(dmg, fromX, fromZ, reason, headshot, attacker, hit);
+      if (!(left > 0)) { if (fromX != null && CBZ.eyes && CBZ.eyes.hitFrom) CBZ.eyes.hitFrom(fromX, fromZ, 0.2); return; }
+      if (left < dmg) { dmg = left; headshot = false; }
+    }
     // WHERE IT CAME FROM: a wedge on the rim pointing at the shooter (eyes.js),
     // on foot, at the wheel or at the stick alike. Nothing takes your camera.
     if (fromX != null && fromZ != null && dmg > 0 && CBZ.eyes && CBZ.eyes.hitFrom) {
@@ -650,21 +656,6 @@
     if (document.exitPointerLock) { try { document.exitPointerLock(); } catch (e) {} }
   }
 
-  // ---- does YOUR fatal headshot take the head OFF? ----
-  // Same strict rule gore.js applies to NPCs: ordinary bullets keep the body
-  // intact; only a shotgun blast inside muzzle distance can sever. The
-  // killer's gun is read off the live attacker actor (cityHurtPlayer parks it
-  // on g._cityKillerActor before the kill lands).
-  function headPopsPlayer(imp) {
-    const k = ("" + ((g._cityKillerActor && g._cityKillerActor.weapon) || (imp && imp.wkey) || "")).toLowerCase();
-    if (k.indexOf("shotgun") >= 0) {
-      if (!imp || imp.fromX == null) return false;
-      const P = CBZ.player;
-      return Math.hypot(P.pos.x - imp.fromX, P.pos.z - imp.fromZ) <= 5.5;
-    }
-    return false;
-  }
-
   // ---- are we under a ROOF (inside a building)? ----
   // Building floor/roof slabs are registered as CBZ.platforms (with `top`) AND
   // as CBZ.losBlockers meshes. Cheap test first: any platform whose footprint
@@ -840,36 +831,21 @@
     if (CBZ.doHitstop && splatDeath) CBZ.doHitstop(0.2);
     let gdir = imp && imp.dir ? { x: imp.dir.x || 0, z: imp.dir.z || 0 }
       : (imp && imp.fromX != null ? { x: P.pos.x - imp.fromX, z: P.pos.z - imp.fromZ } : null);
-    // REAL DISMEMBERMENT: the corpse the death cam orbits is genuinely MISSING
-    // what came off — but ONLY ordnance that actually removes heads pops YOURS
-    // (headPopsPlayer: face-range shotgun only; every ordinary bullet keeps the
-    // head attached and uses wounds + ragdoll force). A blast
-    // tears 1-2 limbs. respawn() hands the rig back whole via goreRestoreBody.
-    let popped = false;
-    if (CBZ.goreSever && CBZ.city && CBZ.city.playerActor && !splatDeath) {
-      const pa = CBZ.city.playerActor;
-      if (imp && imp.headshot) {
-        if (headPopsPlayer(imp)) { CBZ.goreSever(pa, "head", { dir: gdir }); popped = true; }
-      } else if (isExplosionCause(reason)) {
-        const LIMBS = ["ll", "rl", "la", "ra"];
-        const n = 1 + (Math.random() < 0.45 ? 1 : 0);
-        for (let i = 0; i < n; i++) CBZ.goreSever(pa, LIMBS[(Math.random() * 4) | 0], { dir: gdir, boom: true });
-      }
-    }
     if (splatDeath && CBZ.cityImpactSplat) {
       // the gory landing splat (blood pool + crimson sheet + gibs + bone-crunch),
       // seated right where the body hits. cityImpactSplat itself calls CBZ.gore.
       CBZ.cityImpactSplat(P.pos.x, P.pos.y + 0.6, P.pos.z, { player: true, speed: P._fellSpeed || 24, dir: gdir, vel: fv });
     } else if (CBZ.gore) {
-      // the burst scales with the killing force too; a fatal headshot pops
-      // (skull frags + instant wall paint), a fatal run-over drags a smear.
+      // what the round or the blast does to your body it does there, as to
+      // anybody's (respawn hands the rig back whole: goreRestoreBody). The
+      // burst scales with the killing force; a run-over drags a smear.
       const ranOver = ("" + (reason || "")).toLowerCase().indexOf("run over") >= 0;
       const isBoom = isExplosionCause(reason);
       CBZ.gore(P.pos.x, P.pos.y + 1.0, P.pos.z, {
         dir: gdir, amount: Math.min(2, 1.05 + fK * 0.35), player: true,
         actor: (CBZ.city && CBZ.city.playerActor) || (CBZ.playerActor ? CBZ.playerActor() : null),
         imp: imp || null, cause: reason || "",
-        head: !isBoom && !!(imp && imp.headshot), explosion: isBoom, pop: popped,
+        head: !isBoom && !!(imp && imp.headshot), explosion: isBoom,
         smear: ranOver, smearLen: ranOver ? 3 + fK * 2.5 : 0,
       });
     }

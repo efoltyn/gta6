@@ -46,10 +46,8 @@
    cloth: the strap wraps the real wrist inside the sleeve (hidden), and the
    head sits at the hem, sunk under the fabric's surface, so the lower part
    of the dial peeks out past the cuff and nothing floats over the fabric.
-   First person: every FP arm with a player body IS the body's arm
-   (fphands poseBodyArm mirrors the rig's arm, this watch included). With no
-   body, fpHands.poseArm is wrapped, so the stand-in arm carries the PLAYER's
-   watch on its left forearm, riding the pose it was just given.
+   First person: the arm down the lens is the body's arm (fphands poseArm),
+   this watch included.
 
    COST. Geometry is shared (head per style, strap per style x wrist fit),
    materials are shared, a watch is two meshes (strap + head) using material
@@ -870,9 +868,8 @@
   /* THE WRIST UNDER A SLEEVE: the strap cinches the REAL wrist (the hand's
      own, fphands WRIST, a little tighter), never the cloth: it may grow
      toward the sleeve's inside (cu, cw: its half-extents over the strap)
-     only while clearance + strap + buckle still fit inside it. One rule for
-     the body (rigPlacement) and the first-person arms (fpPlace). `sec0`:
-     the bare forearm section, the fallback with no fphands loaded. */
+     only while clearance + strap + buckle still fit inside it. `sec0`: the
+     bare forearm section, the fallback with no fphands loaded. */
   function wristUnderSleeve(cu, cw, hs, sec0) {
     const WR = CBZ.fpHands && CBZ.fpHands.WRIST;
     const room = (CLEAR + 0.0090) * hs;               // clearance + strap + buckle
@@ -1106,10 +1103,11 @@
     if (r.rig === CBZ.playerChar && !r.rig.child) return PLAYER_DEFAULT[r.tier] || "field";
     return null;
   }
-  // where a rig lives: "world" (CBZ.scene), "studio" (another scene: a portrait), or null
+  // where a rig lives: "world" (CBZ.scene), "studio" (another scene: a portrait), or null. (Your own hidden body
+  // still lives: first person draws its arms)
   function placeOf(rig) {
     let o = rig.group, top = null;
-    for (let i = 0; o && i < 24; i++) { if (o.visible === false) return null; top = o; o = o.parent; }
+    for (let i = 0; o && i < 24; i++) { if (o.visible === false && !(o === rig.group && rig === CBZ.playerChar)) return null; top = o; o = o.parent; }
     if (!top || top === rig.group) return null;
     if (CBZ.scene && top === CBZ.scene) return "world";
     return top.isScene ? "studio" : null;
@@ -1171,6 +1169,7 @@
       _twq.setFromAxisAngle(_twY, tw);
       r.inst.position.copy(r.place.pos).applyQuaternion(_twq);
       r.inst.quaternion.copy(r.place.quat).premultiply(_twq);
+      r.inst.userData.foreTwist = tw;           // (fphands relMatrix: your own arm is drawn without the twist)
     }
     r.place_anchor = r.place.anchor;
     setNear(r.inst, near);
@@ -1203,119 +1202,6 @@
     if (r && r.overMark === mark) { r.over = null; r.overMark = null; sync(r, camPos()); }
   }
 
-  /* ------------------------------------------------------------ first person
-     Every FP arm is laid by fpHands.poseArm; wrapping it puts the player's
-     watch on the LEFT forearm, in the frame poseArm just wrote. Fore frame:
-     +Z wrist->elbow, +Y the back of the hand; the watch frame maps X = -Xf,
-     Y = Zf, Z = Yf (a proper rotation). */
-  const FP_BASIS = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(
-    new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0)));
-  const _fq = new THREE.Quaternion(), _fp = new THREE.Vector3();
-  /* The FP head under a sleeve: sunk until nothing of it up the arm from the
-     cuff's lip stands outside the cuff's outer band (fphands foreHalf + the
-     band's 3.5 mm), by bisection; cached per shape. Inst frame -> fore frame:
-     x = -xf, y = zf, z = yf (FP_BASIS). */
-  const _fpSink = new Map();
-  function fpCuffSink(style, b, kk, lf, zAlong, cx, cy, drop) {
-    const H = CBZ.fpHands;
-    if (!H || !H.math || !H.math.foreHalf) return 0;
-    const key = style + "|" + q4(kk) + "|" + q4(lf / kk) + "|" + q4(b / kk);
-    if (_fpSink.has(key)) return _fpSink.get(key);
-    const pos = headGeometry(style).attributes.position, band = 0.0035;
-    const out = function (sink) {
-      for (let i = 0; i < pos.count; i++) {
-        const x = pos.getX(i) * kk, y = pos.getY(i) * kk - drop, z = pos.getZ(i) * kk + b + CLEAR * kk - sink;
-        const xf = cx - x, zf = zAlong + y, yf = cy + z;
-        if (zf <= 0.003 * kk) continue;
-        const s = H.math.foreHalf(zf / lf);
-        if (Math.hypot(xf / ((s.rx + band) * kk), yf / ((s.ry + band) * kk)) > 1) return true;
-      }
-      return false;
-    };
-    let sink = 0;
-    if (out(0)) {
-      let lo = 0, hi = 0.04 * kk;
-      for (let k = 0; k < 14; k++) { const m = (lo + hi) / 2; if (out(m)) lo = m; else hi = m; }
-      sink = hi;
-    }
-    _fpSink.set(key, sink);
-    return sink;
-  }
-  function fpPlace(arm, wrist, elbow, shoulder, handQ, k, sleeved) {
-    const P = arm && arm.userData && arm.userData.parts;
-    if (!P || !P.fore) return;
-    let st = arm.userData.ww;
-    // the LEFT arm: an arm that says which it is (the cockpit's, whose frame
-    // has the pilot's left at +X) is believed; else the viewmodel's rule,
-    // shoulder on -X
-    const lx = shoulder ? shoulder.x : (elbow.x - wrist.x);
-    const left = arm && arm.userData && arm.userData.side != null ? arm.userData.side < 0 : lx < 0;
-    const style = left ? styleOf(recOf(CBZ.playerChar)) : null;
-    // an arm drawn as the BODY's own arm (fphands poseBodyArm) already wears
-    // the body's watch, mirrored off the rig's wrist: no second one here
-    if (!style || arm.visible === false || arm.userData.bodyOn) { if (st && st.inst) st.inst.visible = false; return; }
-    if (!st) st = arm.userData.ww = { inst: null, key: "" };
-    const lf = Math.max(1e-4, P.fore.scale.z);
-    const kk = k || 1;
-    let a, b, zAlong, cx = 0, cy = 0, drop = 0, sink = 0;
-    const R0 = 0.0215 + 0.0045;
-    if (sleeved) {
-      // under the cuff: the forearm drawn here IS the sleeve, so the strap
-      // wraps the real wrist INSIDE it, 3 cm up (under the cuff, which covers
-      // 0..5.9 cm) — it used to wrap the sleeve's own surface, and with the
-      // strap's 3.4 mm + the bracelet's raised row it stood ~2 mm proud of
-      // the cuff all the way round: a watch clipped through the shirt. The
-      // head drops to the cuff's lip and sinks under it, so the dial peeks
-      // out past the cuff onto the hand's wrist.
-      zAlong = 0.030 * kk;
-      const sec = sliceSection(P.fore.geometry, null, 2, zAlong / lf);
-      const wr = wristUnderSleeve(sec.hu * kk, sec.hw * kk, kk, null);
-      a = wr.a; b = wr.b; cx = sec.cu * kk; cy = sec.cw * kk;
-      drop = 0.030 * kk;
-      sink = fpCuffSink(style, b, kk, lf, zAlong, cx, cy, drop);
-    } else {
-      zAlong = R0;
-      const sec = sliceSection(P.fore.geometry, null, 2, zAlong * kk / lf);
-      a = sec.hu * kk; b = sec.hw * kk; cx = sec.cu * kk; cy = sec.cw * kk;
-      zAlong *= kk;
-    }
-    const fitR = makeFit(a, b, 0.7, kk);          // the head at the hand's scale
-    const key = style + "|" + fitR.key;
-    if (!st.inst || st.key !== key) {
-      if (st.inst) { if (st.inst.userData.ww.near) setNear(st.inst, false); arm.remove(st.inst); strapGive(st.inst); }
-      const fore = P.fore;
-      const inst = buildInstance(style, fitR, !!(fore.material && fore.material.transparent));
-      inst.renderOrder = fore.renderOrder || 0;
-      inst.traverse(function (o) { o.renderOrder = inst.renderOrder; o.frustumCulled = false; });
-      arm.add(inst);
-      st.inst = inst; st.key = key;
-      setNear(inst, true);
-    }
-    const inst = st.inst;
-    inst.visible = true;
-    seatHead(inst, fitR, drop, sink);
-    // fore frame: x across, y dorsal, z along; the section centre is (cx, cy)
-    _fp.set(-0 + cx, cy, zAlong).applyQuaternion(P.fore.quaternion).add(P.fore.position);
-    inst.position.copy(_fp);
-    _fq.copy(P.fore.quaternion).multiply(FP_BASIS);
-    inst.quaternion.copy(_fq);
-    tickInstance(inst, clockNow());
-  }
-  function wrapPoseArm() {
-    const H = CBZ.fpHands;
-    if (!H || typeof H.poseArm !== "function") return false;
-    if (H.poseArm._ww) return true;
-    const orig = H.poseArm;
-    const w = function (arm, wrist, elbow, shoulder, handQ, k, sleeved) {
-      const ret = orig.apply(this, arguments);
-      try { fpPlace(arm, wrist, elbow, shoulder, handQ, k, sleeved); } catch (e) { /* a watch never breaks an arm */ }
-      return ret;
-    };
-    w._ww = true; w._wwOrig = orig;
-    H.poseArm = w;
-    return true;
-  }
-
   /* ------------------------------------------------------------ the wardrobe seam
      city/outfits.js's recolorRig IS the dressing (CBZ.human.dress delegates to
      it); wrap it lazily, as armor.js / pelts.js already do, so the role watch
@@ -1342,10 +1228,9 @@
     const e = c.matrixWorld.elements;
     return _cam.set(e[12], e[13], e[14]);
   }
-  let _wrappedArm = false, _wrappedDress = false;
+  let _wrappedDress = false;
   function update(dt) {
     _frame++;
-    if (!_wrappedArm) _wrappedArm = wrapPoseArm();
     if (!_wrappedDress) _wrappedDress = wrapRecolor();
     tickLume(dt || 0.016);
     const cam = camPos();
@@ -1393,7 +1278,6 @@
   }
   if (typeof CBZ.onUpdate === "function") CBZ.onUpdate(36.2, update);
   else if (typeof CBZ.onAlways === "function") CBZ.onAlways(36.2, update);
-  wrapPoseArm();
   wrapRecolor();
 
   /* ------------------------------------------------------------ a display piece
@@ -1440,6 +1324,6 @@
     // fit {a, b, s}, pos, quat (X 12 o'clock, Y to the elbow, Z dorsal), sleeve }
     wristPlace: function (rig, right) { try { return rigPlacement(rig, !!right); } catch (e) { return null; } },
     count: function () { return mounted.size; },
-    _test: { sliceSection, makeFit, rigPlacement, buildInstance, setNear, tickInstance, headGeometry, strapGeometry, loopPath, fpPlace, sync, recOf, lcdLayout, setLcd, SEG, gameHours, update },
+    _test: { sliceSection, makeFit, rigPlacement, buildInstance, setNear, tickInstance, headGeometry, strapGeometry, loopPath, sync, recOf, lcdLayout, setLcd, SEG, gameHours, update },
   };
 })();

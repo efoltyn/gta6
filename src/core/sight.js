@@ -53,8 +53,10 @@
    A system asks:
      CBZ.sight()                     -> { far, horizon, near, detail, reach,
                                           horizonReach, build, camFar,
-                                          airborne, x, y, z (eye), px, pz
-                                          (player), eyeOff }
+                                          airborne (in the air, or so high on a
+                                          mountain that the haze lies below:
+                                          then onHill too), x, y, z (eye),
+                                          px, pz (player), eyeOff }
      CBZ.sightSees(x, z, r)          could a thing of radius r at x,z still be
                                      a pixel short of full fog (within reach)?
      CBZ.sightNeedsDetail(x, z, r)   ... inside detail?
@@ -143,7 +145,7 @@
     return +v > 1 ? +v : AIR_HORIZON;
   }
 
-  const S = { far: 1000, horizon: 1000, near: 160, detail: 1036, reach: 1400, horizonReach: 1400, build: 1400, camFar: 1400, airborne: false, x: 0, y: 0, z: 0, px: 0, pz: 0, eyeOff: 0 };
+  const S = { far: 1000, horizon: 1000, near: 160, detail: 1036, reach: 1400, horizonReach: 1400, build: 1400, camFar: 1400, airborne: false, onHill: false, x: 0, y: 0, z: 0, px: 0, pz: 0, eyeOff: 0 };
   let _airSince = 0;
 
   /* THE AIR OPENS, IT DOES NOT JUMP. "In the air" is a yes or a no (24 m over the ground), and
@@ -170,6 +172,14 @@
      same step, the same eye in the same place with the same lens and the same settings,
      the answer stands. */
   let _st = -1, _fov = 0, _asp = 0, _fog = 0, _cull = 0, _view = 0, _lx = NaN, _ly = NaN, _lz = NaN, _py = NaN, _lm = 0;
+  /* IS HE UP IN THE AIR, over `y` metres: in an aircraft, falling out of one, or under a canopy. Whatever is not
+     worth building for somebody up there asks THIS, not "is he in an aircraft": he was no longer in one the moment
+     he jumped, at 900 m, and fifteen things at once took him for a man standing in the street (rooms, shop fittings,
+     the near streets, the people's ways) on top of everything he saw from up there: a phone does not hold both. */
+  CBZ.aloft = function (y) {
+    const P = CBZ.player, p = P && P.pos;
+    return !!(p && (p.y || 0) > (y || 24) && (P._aircraft || CBZ.sight().airborne));
+  };
   CBZ.sight = function () {
     const cam = CBZ.camera, P = CBZ.player, pos = P && P.pos;
     const ex = cam ? cam.position.x : (pos ? pos.x : 0);
@@ -205,7 +215,12 @@
        "falling", he had no aircraft any more, and the sea went white to the horizon in the very moment of the crash
        (film air_two_liner, 2026-12-24). In the air is whoever was in the air and has not come down on anything. */
     const still = S.airborne && !!(pos && pos.y > 24 && (!P.grounded || P.dead) && !inLift && !inOriginIntro && pos.y - (CBZ.surfaceTopAt ? Math.max(CBZ.floorAt ? +CBZ.floorAt(pos.x, pos.z) || 0 : 0, +CBZ.surfaceTopAt(pos.x, pos.z, pos.y + 1, 0) || 0) : 0) > 6);
-    S.airborne = !!(pos && ((pos.y > 24 && (P._aircraft || chuting || falling)) || lifted || still));
+    // On a mountain he stands over the valley's haze as surely as in a plane (Frontier's range: src/frontier/world.js F.height).
+    const F = CBZ.frontier, hill = S.airborne ? 70 : 90;
+    const summit = !!(pos && F && F.height && pos.y > hill && !inLift && F.height(pos.x, pos.z) > hill - 25);
+    const flies = !!(pos && ((pos.y > 24 && (P._aircraft || chuting || falling)) || lifted || still));
+    S.airborne = flies || summit;
+    S.onHill = summit && !flies;            // (his haze is the plane's; what is beside him is not)
     const g = groundFar();
     const eyeY = Math.max(ey, pos ? pos.y : 0);
     const isPhone = CBZ.deviceClass === "phone";
@@ -273,6 +288,14 @@
     const cam = CBZ.camera, cv = CBZ.renderer && CBZ.renderer.domElement;
     if (cam && cam.isPerspectiveCamera && cv && cv.height > 0) k = cv.height / (2 * Math.tan((cam.fov || 60) * Math.PI / 360));
     return size * k;
+  };
+
+  /* ---- HOW FAR A THING OF THAT SIZE HAS TO BE DRAWN: until it is two and a half points tall in the picture (not of the
+     drawing buffer: a phone's is smaller than its screen, and the eye is no worse for it). A fixed distance for everything
+     was a barrier, a garage door and a cart coming out of nowhere fifty metres off. */
+  CBZ.sightTo = function (size, px) {
+    const w = window.innerWidth || 800, h = window.innerHeight || 800;
+    return size * (CBZ.isMobileDevice ? Math.min(w, h) : h) / 1.1547 / (px || 2.5);
   };
 
   /* ---- could the camera see a thing there right now? --------------------

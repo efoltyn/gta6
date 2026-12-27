@@ -155,12 +155,10 @@
   };
   for (const k in SPEC) pose(k, SPEC[k][0], SPEC[k][1], SPEC[k][2], SPEC[k][3]);
 
-  /* ON THE TELEPHONE: the body's own hold (entities/character.js phoneHold), eased up to
-     the ear, the other hand on the table before him if he sits at one. */
+  /* ON THE TELEPHONE: the receiver at his ear (entities/carry.js phone), the other hand on the table before him if he sits at one. */
   CBZ.charPoses.presPhone = Object.assign(function (ch, dt) {
-    const H = CBZ.human; if (!H || !H.phoneHold) return; const fresh = CBZ.now - (ch._pcAt || 0) > 300; ch._pcAt = CBZ.now; ch._pcK = fresh ? 0 : Math.min(1, (ch._pcK || 0) + dt * 1.9);
     if (ch.sitting && ch.parts.la) { const r = ch.parts.la.rotation, J = ch.low && ch.low.la; r.x = damp(r.x, ch._tblY != null ? -0.92 : -0.55, 7, dt); r.y = damp(r.y, 0.30, 7, dt); r.z = damp(r.z, 0.04, 7, dt); if (J) J.rotation.x = damp(J.rotation.x, ch._tblY != null ? -0.78 : -0.9, 7, dt); }
-    H.phoneHold(ch, "ear", { arm: "r", k: smooth(ch._pcK) });
+    if (CBZ.carry && ch._ph && ch._ph.base === "handset") CBZ.carry.phone(ch, "ear", { prop: ch._ph.mesh, side: "r" });
   }, { oneArm: "r", twist: true });
   /* RAKING: both hands on the shaft, the pull made with the back. The stroke is the
      body's; the rake is where the hands are (tickHold), its head on the grass. */
@@ -199,7 +197,6 @@
     ch.body.add(mesh); mesh.position.set(a[0], a[1], a[2]); mesh.rotation.set(a[3], a[4], a[5]); mesh.scale.setScalar(u);
     return true;
   }
-  const handS = function (ch) { const c = ch.parts && ch.parts.ra && ch.parts.ra.userData.cap; return c && c.userData.fit && c.userData.fit.s || 1; };
   const chOf = function (p) { return p && (p.char || p.ch) || null; };
   // he takes it up (kind, or "kind:look"), or puts on another way of holding the same thing
   function carry(p, kind) {
@@ -207,7 +204,7 @@
     const pr = String(kind).split(":"), H = HELD[pr[0]] || HELD.folder, base = H.of || pr[0], C = ch._ph;
     let mesh = C && C.base === base ? C.mesh : null;
     if (!mesh) { drop(p); mesh = thing(base, pr[1]); }
-    if (H.ear) { const HU = CBZ.human; if (!HU || !HU.phoneSeat || !HU.phoneSeat(ch, mesh, { arm: "r", scale: 1 / (ws(ch) * handS(ch)) })) { free(mesh); return null; } }
+    if (H.ear) { if (!CBZ.carry) { free(mesh); return null; } mesh.userData.hold = CBZ.carry.receiver(0.032, 0.21, 0.022, 0.0135); mesh.scale.setScalar(1); }
     else if (!seatOn(ch, mesh, H)) { free(mesh); return null; }
     ch._ph = { mesh: mesh, base: base, kind: pr[0], pose: H.pose, look: pr[1] || null };
     if (H.pose) { if (ch.sitting && p._propSeat) ch.sitPose = H.pose; else ch.pose = H.pose; }
@@ -217,7 +214,7 @@
   function drop(p, keep) {
     const ch = chOf(p), C = ch && ch._ph; if (!C) return null;
     ch._ph = null; if (C.pose && ch.pose === C.pose) ch.pose = null; if (C.pose && ch.sitPose === C.pose) ch.sitPose = ch._tblY != null ? "presTable" : "presLap";
-    if (C.base === "handset" && CBZ.human && CBZ.human.phoneHold && CBZ.human.phoneHold.release) { try { CBZ.human.phoneHold.release(ch, "r"); } catch (e) {} }
+    if (C.base === "handset" && CBZ.carry) CBZ.carry.drop(ch, C.mesh, { leave: true });
     const i = HOLD.indexOf(p); if (i >= 0) HOLD.splice(i, 1);
     if (keep) return C.mesh;
     free(C.mesh); return null;

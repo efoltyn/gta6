@@ -77,6 +77,8 @@
   function lightOf(p) {
     if (p._inDark) return p.armed ? "gun" : onDuty(p) ? "torch" : "phone";       // (nobody goes down there without one: city/prestunnel.js)
     if (onDuty(p)) return p.armed ? "gun" : "torch";
+    // (his phone is at his ear or filming, or both his hands are full: no light)
+    const T = p.char && p.char._phone; if (T ? T.how !== "lamp" : CBZ.carry && CBZ.carry.hands(p.char) === 2) return null;
     if (p.armed || p.vagrant || p.child || p.reportState === "phone" || p.state === "film") return null;
     return hash(p, 0x70ac) < CIV_SHARE ? "phone" : null;
   }
@@ -106,7 +108,7 @@
       cone.renderOrder = 3; pool.renderOrder = 2; flare.renderOrder = 4;
       for (const m of [cone, pool, flare]) { m.visible = false; m.frustumCulled = false; m.userData.mover = true; m.raycast = function () {}; CBZ.scene.add(m); }
       const S = {
-        who: null, kind: null, k: 0, out: 0, cone: cone, pool: pool, flare: flare, torch: null, phone: null,
+        who: null, kind: null, k: 0, out: 0, cone: cone, pool: pool, flare: flare, torch: null,
         yaw: 0, pitch: -0.25, look: 0, rest: 0, met: 0, cast: 0, len: 10, side: 1,
         dx: 0, dy: 0, dz: 1, hit: { hit: false, wall: false, t: 0, x: 0, y: 0, z: 0, nx: 0, ny: 1, nz: 0 },
         beam: { on: false, ox: 0, oy: 0, oz: 0, x: 0, y: 0, z: 0, wall: false, reach: 20, cos: 0.93 },
@@ -121,11 +123,9 @@
     const p = S.who, ch = p && p.char;
     if (ch) {
       if (S.kind === "torch" && CBZ.torchHold) CBZ.torchHold.release(ch, S.side);
-      if (S.kind === "phone" && ch._phoneHold === "film" && CBZ.human && CBZ.human.phoneHold) { try { CBZ.human.phoneHold.release(ch, "r"); } catch (e) {} }
     }
     if (p) p._nightLight = null;
     if (S.torch) { S.torch.visible = false; if (S.torch.parent) S.torch.parent.remove(S.torch); }
-    if (S.phone) { S.phone.visible = false; if (S.phone.parent) S.phone.parent.remove(S.phone); }
     S.cone.visible = S.pool.visible = S.flare.visible = false;
     S.beam.on = false;
     S.who = null; S.kind = null; S.k = 0; S.cast = 0;
@@ -263,15 +263,10 @@
       } else S.torch.visible = false;
       return;
     }
-    const H = CBZ.human;
-    if (S.kind === "phone" && H && H.phoneHold && H.phoneSeat && !run) {
-      if (!S.phone && CBZ.phoneBuildProp) { try { S.phone = CBZ.phoneBuildProp(); } catch (e) { S.phone = null; } }
-      if (S.phone && H.phoneHold(ch, "film", { arm: "r", k: S.k }) != null) {
-        H.phoneSeat(ch, S.phone, { arm: "r" });
-        S.phone.visible = true;
-        S.phone.updateWorldMatrix(true, false);
-        _o.set(0, 0.05, -0.01).applyMatrix4(S.phone.matrixWorld).addScaledVector(_d, 0.1);
-      }
+    if (S.kind === "phone" && CBZ.carry) {
+      const o = CBZ.carry.phone(ch, "lamp");
+      // (its light is the little one beside its lenses)
+      if (o) { o.updateWorldMatrix(true, false); _o.set(0.0075, 0.064, -0.009).applyMatrix4(o.matrixWorld).addScaledVector(_d, 0.03); }
     }
   }
   function show(S, p, cam, dt, i) {

@@ -54,13 +54,8 @@
     { x0: -110.5, x1: -47.2, z0: -98.6, z1: -13.2 },
     { x0: -73.5, x1: -33.2, z0: -106.4, z1: 24.2 },
   ];
-  const SKIN = [
-    0xffe0c4, 0xf6cdaa, 0xf0c39a,   // pale
-    0xe6b98e, 0xd8a177, 0xc99a6a,   // tan
-    0xb5825a, 0xa8744a, 0x8a5a3a,   // brown
-    0x6f4a30, 0x573b26,             // dark
-  ];
-  const HAIR = [0x2a2018, 0x4a3526, 0x121315, 0xb9b1a6, 0x7a4a2e, 0x222222, 0xdedede, 0x3a1f12];
+  // who he is (entities/heritage.js): one man of the yard's peoples, skin and hair of one people
+  const lookOf = (u, v) => CBZ.townFolk ? CBZ.townFolk(u, v, true) : { skin: 0xba8b6f, hair: 0x2a2018 };
   // what is in his pockets, under the names systems/economy.js knows them by
   const ITEM_NAMES = [null, "Gold Chain", "Luxury Watch", "Gold Tooth", "Cash Roll", "Shiv", "Brass Knuckles", "Pruno Hooch", "Lighter", "Stolen Wallet"];
   const FIRST = ["Vince", "Mack", "Tank", "Slim", "Rico", "Bones", "Duke", "Cole", "Knox", "Ray",
@@ -73,12 +68,12 @@
   const S = {
     total: total, zones: ZONES, clock: 0,
     // where he is, where he was a step ago, where he is going
-    posX: f32(), posZ: f32(), prevX: f32(), prevZ: f32(), velX: f32(), velZ: f32(), goalX: f32(), goalZ: f32(),
+    posX: f32(), posZ: f32(), prevX: f32(), prevZ: f32(), goalX: f32(), goalZ: f32(),
     heading: f32(), phase: f32(), speed: f32(), zone: u8(),
     // who he is
-    faction: new Int8Array(total), nerve: u8(), greed: u8(), reactivity: u8(), skin: u32(), hair: u32(), item: u8(), cigs: u8(),
+    faction: new Int8Array(total), nerve: u8(), greed: u8(), reactivity: u8(), skin: u32(), hair: u32(), heritage: [], item: u8(), cigs: u8(),
     // what has been done to him
-    grudge: u8(), panic: f32(), downT: f32(), contactCD: f32(), avoidX: f32(), avoidZ: f32(), brainT: f32(), dead: u8(),
+    grudge: u8(), panic: f32(), downT: f32(), avoidX: f32(), avoidZ: f32(), brainT: f32(), dead: u8(),
     // what he is doing (ACTIVITY), with whom, for how much longer
     activity: u8(), activityT: f32(), partner: new Int32Array(total), strikeT: f32(),
     // 1 = lying in his own bunk; the furniture has his body
@@ -132,7 +127,7 @@
     S.zone[id] = zone; S.parked[id] = 0; S.trip[id] = 0;
     S.posX[id] = S.prevX[id] = S.goalX[id] = x; S.posZ[id] = S.prevZ[id] = S.goalZ[id] = z;
     if (heading != null) S.heading[id] = heading;
-    S.velX[id] = S.velZ[id] = S.avoidX[id] = S.avoidZ[id] = 0;
+    S.avoidX[id] = S.avoidZ[id] = 0;
     S.activity[id] = 1; S.activityT[id] = 0; S.partner[id] = -1; S.strikeT[id] = 0;
   };
   const pt = { x: 0, z: 0 };
@@ -142,7 +137,7 @@
     S.speed[id] = 1.05 + rnd(id) * 0.5;
     S.faction[id] = rnd(id) < 0.46 ? -1 : (rnd(id) < 0.5 ? 0 : 1);
     S.nerve[id] = (rnd(id) * 101) | 0; S.greed[id] = (rnd(id) * 101) | 0; S.reactivity[id] = (rnd(id) * 256) | 0;
-    S.skin[id] = SKIN[(rnd(id) * SKIN.length) | 0]; S.hair[id] = HAIR[(rnd(id) * HAIR.length) | 0];
+    { const u = rnd(id), T = lookOf(u, rnd(id)); S.skin[id] = T.skin; S.hair[id] = T.hair; S.heritage[id] = T.heritage; }
     pockets(id);
     S.randomPoint(id, 0, pt); S.place(id, 0, pt.x, pt.z, 0);   // (systems/unitb.js puts him where his day has got to)
   }
@@ -154,7 +149,7 @@
   // a new run: the killed are back, and every pocket is dealt again
   S.respawnAll = function () {
     for (let id = 0; id < total; id++) {
-      S.dead[id] = S.grudge[id] = S.downT[id] = S.contactCD[id] = S.panic[id] = 0;
+      S.dead[id] = S.grudge[id] = S.downT[id] = S.panic[id] = 0;
       S.activity[id] = S.activityT[id] = S.strikeT[id] = 0; S.partner[id] = -1;
       S.parked[id] = S.trip[id] = S.posed[id] = 0;
       pockets(id);

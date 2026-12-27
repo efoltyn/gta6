@@ -68,7 +68,7 @@
   function comes(B, d) {
     const id = N.L[N.i], D = WHO[id], w = w0(), me = P().pos; if (!D || !w) { N.i++; return; } if ((N.gap -= d) > 0) return;
     const q = K.spot({ x: me.x, y: me.y || 0, z: me.z }, 17, 36, N.i * 2.3 + (B.nights | 0) * 1.1); if (!q) { N.gap = 1.5; return; }
-    const p = K.person(q, { k: "guest", seed: "guest:" + id + ":" + (B.nights | 0) + ":" + N.i, name: D.name, gender: D.g, age: D.age, outfit: D.wears, aggr: D.tough ? 0.8 : 0.15, hp: D.tough ? 140 : 100, wealth: 0.5 }); if (!p) { N.gap = 1.5; return; } K.keys(p); N.cur = { id: id, D: D, p: p, ph: "come", t: 0, step: 0, used: {}, go: 0 };
+    const p = K.person(q, { k: "guest", seed: "guest:" + id + ":" + (B.nights | 0) + ":" + N.i, name: D.name, gender: D.g, age: D.age, outfit: D.wears, aggr: D.tough ? 0.8 : 0.15, hp: D.tough ? 140 : 100, wealth: 0.5 }); if (p && id === "drunk" && CBZ.cityPedDrunk) CBZ.cityPedDrunk(p, 900); if (!p) { N.gap = 1.5; return; } K.keys(p); N.cur = { id: id, D: D, p: p, ph: "come", t: 0, step: 0, used: {}, go: 0 };
   }
   function next(B, wait) { const id = N.cur && N.cur.id; N.cur = null; N.i++; N.gap = wait || 7; B.n = N.i; if (N.i >= N.L.length) { if (B.coat && id !== "back") { B.coat = 0; N.L.push("back"); N.gap = 14; } else { N.done = 1; B.due = 1; B.day = day(); B.nights = (B.nights | 0) + 1; post("That's the last of them. Come in, I'll pay you."); } K.save(); } }
   function guest(B, d) {

@@ -762,7 +762,7 @@
     ctx.solid(-14.78, -11.82, -10.02, -11.34);
     V.duffel = duffelModel();
     V.duffel.userData.mover = true;              // it leaves the shelf on a shoulder (see staticfreeze note at the gate)
-    V.duffel.position.set(-11, 0.68, -15); g.add(V.duffel);
+    shelve();
     // clerk desk facing the gate + the NAMEPLATE (swaps PYE/MERCER — READ IT)
     if (k) {
       k.frame(-5.4, 0, -13, -Math.PI / 2);                                             // faces -x (the gate)
@@ -1078,24 +1078,8 @@
     c.rotation.x = Math.PI / 2; c.position.z = 0.0055; m.add(c);
     return m;
   }
-  function duffelModel() {
-    // a 70 cm sports holdall: tube body, end caps, two carry handles, a zip
-    const grp = new THREE.Group();
-    const body = C.mat(0x1f6f6a), dark = C.mat(0x14302e), webbing = C.mat(0x1a1c20);
-    const b = C.cyl(grp, 0, 0.16, 0, 0.16, 0.16, 0.68, body, 14); b.rotation.z = Math.PI / 2; b.scale.set(1, 1, 0.92);
-    for (const e of [-1, 1]) { const cap = C.cyl(grp, e * 0.345, 0.16, 0, 0.162, 0.162, 0.02, dark, 14); cap.rotation.z = Math.PI / 2; }
-    C.box(grp, 0, 0.318, 0, 0.6, 0.006, 0.02, webbing);                                   // the zip
-    for (const e of [-1, 1]) {
-      C.box(grp, e * 0.14, 0.16, 0.0, 0.035, 0.33, 0.33, webbing);                      // webbing bands
-      const h = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.008, 6, 12, Math.PI), webbing);
-      h.position.set(e * 0.14, 0.32, e * 0.03); h.rotation.y = Math.PI / 2; grp.add(h);
-    }
-    // it rides people's shoulders: entities/pedinstance.js pools every mesh
-    // it finds under a rig (and hides the original on layer 30). The bag
-    // draws itself.
-    grp.traverse(function (o) { if (o.isMesh) o.userData.pedInstSkip = true; });
-    return grp;
-  }
+  // E-3312: the city's own holdall (city/carryitems.js), carried as anybody carries one (entities/carry.js)
+  function duffelModel() { return CBZ.carry.model("duffel", { hex: 0x1f6f6a, trim: 0x14302e, fill: 0.7 }); }
   /* ONE SHEET FOR EVERYTHING PRINTED: the signs (lit, they are read across a hall) and the papers on the walls (in the room's
      light) are cells of one texture, two draws for the station. add(): the middle of the face, metres, the way it looks, its
      cell in pixels, and who paints it. */
@@ -1796,42 +1780,42 @@
   function queueStaff() {
     const at = (k) => POSTS[k].slice(0, 2), chair = { cushion: 0.51 };
     // uniformed officers — city/outfits.js CAT.precinct: the patrol uniform and duty belt, NO cop flag.
-    qNPC("KOWALCZYK", { role: "sergeant", name: "Sgt. Kowalczyk", outfit: "precinct", skin: 0xdca87e,
+    qNPC("KOWALCZYK", { role: "sergeant", name: "Sgt. Kowalczyk", outfit: "precinct", skin: 0xe5bfad,
       at: at("KOWALCZYK"), face: POSTS.KOWALCZYK[2], post: "pinned", pose: "stand",
       dialogue: ["Visiting hours. Sit or don't.", "Name? Take a number.", "Third double this week. Don't test me."], sayColor: "#dfe7ff" });
-    qNPC("BRISCO", { role: "officer", name: "Ofc. Brisco", outfit: "precinct", skin: 0x9a6a48,
+    qNPC("BRISCO", { role: "officer", name: "Ofc. Brisco", outfit: "precinct", skin: 0x845c45,
       at: at("BRISCO"), face: POSTS.BRISCO[2], post: "pinned", pose: "stand",
       dialogue: ["Move it along, friend.", "That your face on the board?", "Coffee machine ate my dollar again."] });
-    qNPC("DASILVA", { role: "clerk", name: "Clerk da Silva", outfit: 0x5a6478, skin: 0xd8a882,
+    qNPC("DASILVA", { role: "clerk", name: "Clerk da Silva", outfit: 0x5a6478, skin: 0xcc9e84,
       at: at("DASILVA"), face: POSTS.DASILVA[2], post: "pinned", pose: "stand",
       dialogue: ["Cash only.", "No hoods at my window, sir.", "Next."] });
-    qNPC("PYE", { role: "clerk", name: "Ofc. Pye", outfit: "precinct", skin: 0xe8c098,
+    qNPC("PYE", { role: "clerk", name: "Ofc. Pye", outfit: "precinct", skin: 0xe8c4b4,
       at: at("CAGE"), face: POSTS.CAGE[2], post: "pinned", pose: "stand",
       dialogue: ["Rookie on the cage. Lucky me.", "Pal, I just work here.", "Six months in. Still get lost down here."] });
-    qNPC("MERCER", { role: "sergeant", name: "Sgt. Mercer", outfit: "precinct", skin: 0xba8a66,
+    qNPC("MERCER", { role: "sergeant", name: "Sgt. Mercer", outfit: "precinct", skin: 0xba8b6f,
       at: at("MERCER_DESK"), face: POSTS.MERCER_DESK[2], post: "pinned", pose: "sit", seatRef: chair,
       dialogue: ["Twenty-two years. I know a real star from a laminate.", "Son, I've seen every trick twice.", "Eighteen months to my pension."] });
     // detectives — CAT.detective: shirt and tie, shield on the belt (still kind:"staff", not cops).
-    qNPC("REYES", { role: "detective", name: "Det. Reyes", outfit: "detective", skin: 0xc08a5e,
+    qNPC("REYES", { role: "detective", name: "Det. Reyes", outfit: "detective", skin: 0xba8b6f,
       at: at("REYES_DESK"), face: POSTS.REYES_DESK[2], post: "pinned", pose: "sit", seatRef: chair,
       dialogue: ["That desk bites. Walk on.", "Case files are need-to-know."] });
-    qNPC("VOSS", { role: "detective", name: "Det. Voss", outfit: "detective", skin: 0xe0b090,
+    qNPC("VOSS", { role: "detective", name: "Det. Voss", outfit: "detective", skin: 0xe5bfad,
       at: at("VOSS_DESK"), face: POSTS.VOSS_DESK[2], post: "pinned", pose: "sit", seatRef: chair,
       dialogue: ["Your boy in there won't stop talking. Good.", "Every word's another charge."] });
     // LOU the bondsman — loud shirt, a civilian fixer (never a cop).
-    qNPC("LOU", { role: "bondsman", name: "Lou", outfit: 0xa04a68, skin: 0xe0b088,
+    qNPC("LOU", { role: "bondsman", name: "Lou", outfit: 0xa04a68, skin: 0xdfb7a3,
       at: [18.5, 4.4], face: 0, post: "pinned", pose: "stand",
       dialogue: ["Everything's for sale in here. Especially mercy.",
         "The vig keeps me sentimental.", "I bonded out his father too."] });
     // THE BOY — Lt. Decker, crew teal, a civilian in custody (driven manually).
-    qNPC("DECKER", { role: "detainee", name: "Lt. Decker", outfit: 0x1f6f6a, skin: 0xc89878,
+    qNPC("DECKER", { role: "detainee", name: "Lt. Decker", outfit: 0x1f6f6a, skin: 0xdfb7a3,
       at: HOLD.slice(0, 2), face: HOLD[2], post: "pinned", pose: "sit", seatRef: { cushion: 0.48 },
       dialogue: ["Kid. Get me out before they move me downtown.",
         "I didn't say nothing. Yet.", "Ma thinks I'm at work.",
         "Voss keeps smiling at me. I hate that."], sayColor: "#ffe9b8" });
     // THE WHEELMAN — Tino, the same crew teal as the boy (you can see whose car
     // it is). The job is his to tell and the ending is his to drive.
-    qNPC("TINO", { role: "driver", name: "Tino", outfit: 0x1f6f6a, skin: 0xb07a52,
+    qNPC("TINO", { role: "driver", name: "Tino", outfit: 0x1f6f6a, skin: 0xba8b6f,
       at: TINO.slice(0, 2), face: TINO[2], post: "pinned", pose: "stand",
       dialogue: ["Engine's warm. So is the block.", "I drive. I don't go inside.", "Decker owes me forty bucks. Bring him out."], sayColor: "#ffe9b8" });
   }
@@ -1939,54 +1923,26 @@
   }
   // a thing in the room leaves it in your hand: taken() on the grab frame,
   // after() once the hand is back
-  function take(obj, pose, keep, taken, after) {
+  function take(obj, pose, keep, taken, after, carry) {
     const Vb = CBZ.verbs;
     let P0 = null, a = false, b = false;
     const onTaken = function () { if (a) return; a = true; if (taken) taken(); };
     const onDone = function () { if (b) return; b = true; onTaken(); if (after) after(); };
-    if (obj && Vb && Vb.pickup) { try { P0 = Vb.pickup(CBZ.player, obj, { pose: pose, keep: !!keep, onTaken: onTaken, onDone: onDone }); } catch (e) { P0 = null; } }
+    if (obj && Vb && Vb.pickup) { try { P0 = Vb.pickup(CBZ.player, obj, { pose: pose, keep: !!keep, carry: carry, onTaken: onTaken, onDone: onDone }); } catch (e) { P0 = null; } }
     if (!P0) onDone();
   }
   function paper(spec) { const K = CBZ.cityPaper; if (K && K.show) { try { return K.show(spec); } catch (e) {} } return false; }
   const INK = "#24407a";
 
-  // ON A SHOULDER. The bag you signed out is the bag on your shoulder, then
-  // on the wheelman's: never a row in an inventory. Solved off the arm pivot
-  // in the rig's own frame (the recipe is city/inventory.js mountOnBody's:
-  // everything under a rig's model is in its 0.70 space, not metres). The
-  // LEFT shoulder: a cash duffel from city/inventory.js rides the right.
-  const _mv = new THREE.Vector3(), _mp = new THREE.Vector3(), _mq = new THREE.Quaternion(), _ms = new THREE.Vector3();
-  function shoulder(ch, mesh) {
-    const host = ch && (ch.body || ch.group);
-    if (!host || !mesh) return false;
-    host.add(mesh);
-    if (ch.group) ch.group.updateMatrixWorld(true); else host.updateMatrixWorld(true);
-    host.matrixWorld.decompose(_mp, _mq, _ms);
-    const declared = (ch.group && ch.group.userData && ch.group.userData.humanScale) || 0;
-    const hs = declared > 0.01 ? declared : (Math.abs(_ms.x) > 1e-4 ? _ms.x : 1);
-    mesh.scale.setScalar(1 / hs);
-    const sh = ch.parts && ch.parts.la;
-    if (sh) {
-      sh.getWorldPosition(_mv); host.worldToLocal(_mv);
-      const side = _mv.x >= 0 ? 1 : -1;
-      mesh.position.set(_mv.x + side * 0.02 / hs, _mv.y - 0.52 / hs, _mv.z - 0.24 / hs);
-    } else mesh.position.set(-0.26 / hs, 0.8 / hs, -0.24 / hs);
-    mesh.rotation.set(0, 0, 1.25);          // the long axis hangs down the back
-    mesh.visible = true;
-    return true;
-  }
-  function under(obj, top) { for (let n = obj; n; n = n.parent) if (n === top) return true; return false; }
-  function bagOnPlayer() { const ch = CBZ.playerChar; return !!(V && V.duffel && ch && ch.group && under(V.duffel, ch.group)); }
-  function shelve() {                        // the bag back on its shelf in the cage
-    const d = V.duffel; if (!d) return;
-    if (CBZ.pedInstanceReveal) CBZ.pedInstanceReveal(d);
-    V.g.add(d); d.position.set(-11, 0.68, -15); d.rotation.set(0, 0, 0); d.scale.setScalar(1); d.visible = true;
-  }
+  // THE BAG YOU SIGNED OUT is the bag on your shoulder, then on the wheelman's:
+  // never a row in an inventory. With a bag on his back already he has it by its handles.
+  const slung = (ch) => ({ how: ch && ch._carry && ch._carry.some((H) => H.kind === "sling" && H.obj !== V.duffel) ? "hang" : "sling", keep: true });
+  function shoulder(ch, how) { return !!(ch && V.duffel && CBZ.carry(ch, V.duffel, how ? { how: how, keep: true } : slung(ch))); }
+  function bagOnPlayer() { const ch = CBZ.playerChar; return !!(V && V.duffel && ch && CBZ.carry.who(V.duffel) === ch); }
+  function shelve() { if (V.duffel) CBZ.carry.put(V.duffel, V.g, -11, 0.68, -15, Math.PI / 2); }      // back on its shelf in the cage
   function dropBag() {                       // made with the bag on you: it is on the floor where you stood
-    const d = V.duffel, P = CBZ.player; if (!d || !P || !bagOnPlayer()) return;
-    if (CBZ.pedInstanceReveal) CBZ.pedInstanceReveal(d);
-    V.g.add(d); d.scale.setScalar(1); d.rotation.set(0, 0.7, 0);
-    d.position.set(P.pos.x - V.origin.x + 0.45, (P.pos.y || 0) + 0.02, P.pos.z - V.origin.z + 0.3); d.visible = true;
+    const P = CBZ.player; if (!P || !bagOnPlayer()) return;
+    CBZ.carry.put(V.duffel, V.g, P.pos.x - V.origin.x + 0.45, (P.pos.y || 0) + 0.02, P.pos.z - V.origin.z + 0.3, 0.7);
   }
   function colliderOn(c, on) {
     const L = CBZ.colliders; if (!c || !L) return;
@@ -2192,15 +2148,15 @@
     const F = S.fetch; if (!F || F.dir !== 0 || F.taking) return;
     F.taking = true;
     const run = S;
-    take(V.duffel, "grip", false, function () {
+    take(V.duffel, null, false, function () {
       if (S !== run) return;
       S.inv.duffel = true; S.stashLoc = "hand";
     }, function () {
       if (S !== run) return;
       fetchOver();
-      shoulder(CBZ.playerChar, V.duffel);
+      if (!bagOnPlayer()) shoulder(CBZ.playerChar);
       custodyPaper();
-    });
+    }, slung(CBZ.playerChar));
   }
   // the form he had you sign: the cage's own log, your line the last on it
   function custodyPaper() {
@@ -2229,10 +2185,10 @@
   function grabDuffel() {
     if (!S.cageOpen || S.stashLoc !== "cage" || S.fetch) return;
     const run = S;
-    take(V.duffel, "grip", false, function () {
+    take(V.duffel, null, false, function () {
       if (S !== run || S.stashLoc !== "cage") return;
       S.inv.duffel = true; S.stashLoc = "hand";
-    }, function () { if (S === run && S.inv.duffel) shoulder(CBZ.playerChar, V.duffel); });
+    }, function () { if (S === run && S.inv.duffel && !bagOnPlayer()) shoulder(CBZ.playerChar); }, slung(CBZ.playerChar));
   }
 
   /* ---- the things lying about: the badge, the file, the card, the steak ---- */
@@ -2418,7 +2374,7 @@
     endRun(kind, lines.join(" "));
     tell("TINO", lines);
     if (boy) sayLater("DECKER", "Drive, Tino. Drive.", 4.4);
-    if (stash && V.wheel && V.wheel.ped && V.wheel.ped.char) shoulder(V.wheel.ped.char, V.duffel);   // the bag is his now
+    if (stash && V.wheel && V.wheel.ped && V.wheel.ped.char) shoulder(V.wheel.ped.char);   // the bag is his now
     carLeaves(boy, lines.length > 1 ? 6.2 : 3.2);
   }
   function endRun(kind, why) {
@@ -2483,7 +2439,7 @@
     if (!L.seated) {
       L.seated = true;
       const w = V.wheel && V.wheel.ped;
-      if (V.duffel && w && under(V.duffel, w.group)) { V.g.add(V.duffel); V.duffel.visible = false; }   // in the car with him
+      if (V.duffel && w && w.char && CBZ.carry.who(V.duffel) === w.char) { shelve(); V.duffel.visible = false; }   // in the car with him
       castOff("TINO"); if (L.boy) castOff("DECKER");
       if (CBZ.sfx) CBZ.sfx("door_close");
     }
@@ -2843,15 +2799,15 @@
     if (!there) return;
     if (F.dir > 0) {
       if (F.leg < F.path.length - 1) { F.leg++; return; }
-      // at the shelf: the bag comes off it onto his shoulder
+      // at the shelf: he has it off there by its handles
       F.dir = -1; F.leg--; F.hold = 0.8;
       h.at(cur[0], cur[1], Math.atan2(-11 - cur[0], -15 - cur[1]));
-      if (h.ped.char) shoulder(h.ped.char, V.duffel);
+      if (h.ped.char) shoulder(h.ped.char, "hang");
       return;
     }
     if (F.leg > 0) { F.leg--; return; }
-    // out front with it
-    F.dir = 0; V.gateHeld = false;
+    // out front with it, held out to you
+    F.dir = 0; V.gateHeld = false; if (h.ped.char) CBZ.carry.as(h.ped.char, V.duffel, "present");
     const P = CBZ.player, o = V.origin;
     h.at(cur[0], cur[1], Math.atan2(P.pos.x - o.x - cur[0], P.pos.z - o.z - cur[1]));
     say(name, name === "MERCER" ? "E-3312. Sign for it, then it's yours." : "Transfer to the DA run, right? Sign here.");

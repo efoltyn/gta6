@@ -18,6 +18,7 @@ function walk(forget) {
   const random = Math.random; Math.random = () => 0.5; C.now = 1000; asked = 0; const out = [];
   try {
     const ch = C.makeCharacter({ build: "m", skin: 0xaa7755, torso: 0x233973, arms: 0x233973, legs: 0x333333, shoes: 0x111111 }); root.add(ch.group); ch.phase = 0;
+    if (C.walkStyle) C.walkStyle.know(ch, { style: "easy", seed: 1 });      // (the same walker twice: no two people are dealt quite the same walk)
     for (let i = 0; i < 3000; i++) {
       const v = 1.2 + 2.5 * (i > 1500 ? 1 : 0), t = i / 60;
       C.now += 1000 / 60; ch.group.position.z = (ch.group.position.z || 0) + v / 60; ch.group.position.x = 0.3 * Math.sin(t * 0.7); ch.group.rotation.y = Math.atan2(0.21 * Math.cos(t * 0.7), v);

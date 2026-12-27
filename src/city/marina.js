@@ -1522,7 +1522,7 @@
       K.addMerged(root, trim, cmat(0x4d555c), { cast: true });
       // the shop, for as far as one can see into it
       const shop = new THREE.LOD(), stock = new THREE.Mesh(CBZ.propModel("chandlery"), CBZ.propMaterial()); shop.name = stock.name = "chandlery"; stock.receiveShadow = true;
-      shop.position.set(sx, Y + 0.02, sz); shop.addLevel(stock, 0); shop.addLevel(new THREE.Object3D(), 70); root.add(shop); shop.updateMatrixWorld(true);
+      shop.position.set(sx, Y + 0.02, sz); shop.addLevel(stock, 0); shop.addLevel(new THREE.Object3D(), CBZ.sightTo ? CBZ.sightTo(2.1) : 300); root.add(shop); shop.updateMatrixWorld(true);
       // reels, shelves, counter, drawers, the crate of buoys, the barrel of oars, the anchor
       for (const q of [[1.15, -2.97, 5.3, 0.6, 2.05], [-0.2, 3.06, 6.7, 0.5, 2.1], [-2.2, -0.9, 0.76, 3.1, 0.99], [-4.62, -1.1, 0.4, 3.6, 2.05], [4.05, 2.15, 1.0, 1.0, 0.7], [-4.35, 2.55, 0.7, 0.7, 2.0], [2.75, 2.35, 0.7, 0.6, 0.7]]) solid(sx + q[0], sz + q[1], q[2], q[3], null, Y, Y + q[4]);
       crewSpots.push({ x: sx - 3.2, z: sz - 0.9, face: Math.PI / 2, job: "shopkeeper", id: "chandler", wealth: 0.4, outfit: 0x24415e, pose: "table" });

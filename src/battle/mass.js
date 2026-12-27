@@ -965,7 +965,7 @@ function massEvents(E, n) {
       if (m && m.puppet) m.routed = true;
       if (C.anc[a] && CBZ.warLegion) CBZ.warLegion.runs(a);
     } else if (ty === EV.throw) { if (CBZ.warLegion) CBZ.warLegion.threw(a); }
-    else if (ty === EV.shield) { if (CBZ.warLegion) CBZ.warLegion.shieldGone(a); }
+    else if (ty === EV.shield) { if (!C.anc[a]) massSheet(a, v); else if (CBZ.warLegion) CBZ.warLegion.shieldGone(a); }
     else if (ty === EV.swing || ty === EV.strike) massBlow(ty === EV.swing, a, b, v);
   }
   MASS.stats.ms.events += performance.now() - t0;
@@ -1479,12 +1479,14 @@ function puppetSync(m, dt) {
   m.routed = C.life[r] === 2;
   m.hp = C.hp[r];
   m.mag = C.mag[r]; m.reloadT = C.reloadT[r];
+  // the rattle on him, 0..1: at 1 his head stays down (the core's supp; its men's pinAt is 0.55 to 2.2)
+  m.supK = Math.max(0, Math.min(1, C.supp[r] / 1.3 - 0.15));
   // what he is fighting from: the rig ducks behind it, comes up over it, leans round it (ai/squad.js soldierRig)
   const k = m.downed || over ? 0 : C.cvk[r];
   m.inCover = !!k && mv !== MV.rush && mv !== MV.run;
   if (m.inCover) {
     const P = m.post || (m.post = {});
-    P.low = k === 1; P.x = C.cvx[r]; P.z = C.cvz[r]; P.px = k === 2 ? C.cpx[r] : null; P.pz = C.cpz[r];
+    P.low = k === 1; P.h = k === 1 && C.cvl[r] > 0 ? C.cvl[r] : undefined; P.x = C.cvx[r]; P.z = C.cvz[r]; P.px = k === 2 ? C.cpx[r] : null; P.pz = C.cpz[r];
   }
   m.up = !k || C.up[r] === 1;
   m.blind = !!k && !m.up && simT - C.flashT[r] < 0.8;
@@ -1756,6 +1758,14 @@ function massArm(m, r) {
   m.mag = m.magSize = w.magSize || w.mag || 30;
   if (m._weaponProp) { if (m._weaponProp.parent) m._weaponProp.parent.remove(m._weaponProp); m._weaponProp = null; m._weaponPropId = null; }
   if (m.armed && CBZ.syncActorWeapon) CBZ.syncActorWeapon(m);
+  if (m.char && m.char._rsh && CBZ.riotShield) CBZ.riotShield.sling(m, m.wid !== "sidearm");
+}
+/* THE BALLISTIC SHIELD ON A ROW'S ARM (core/infantry.js G.shd: what it can still take). v: 2 a pistol's round on it, 3 a rifle's, 4 it broke */
+function massSheet(r, v) {
+  const m = STORE.ref[r], RS = CBZ.riotShield, H = RS && m && m.char && RS.of(m); if (!H) return;
+  if (v >= 4) { RS.shatter(H.S); return; } if (v < 2) { RS.drop(m); return; }
+  const S = H.S, q = S.rnd ? S.rnd() : 0.5, k = S.rnd ? S.rnd() : 0.4, at = STORE.cols.heading[r]; _evV.set(-Math.sin(at), 0, -Math.cos(at));
+  RS.hit(H, { s: (q - 0.5) * 0.44, y: (k - 0.5) * 0.7, round: v >= 3 ? "556" : "9mm", dmg: Math.max(0, S.hp - Math.max(1, STORE.cols.shd[r] / 2)), dir: _evV });
 }
 function massMakeObj(r) {
   const C = STORE.cols, team = C.side[r] ? "blue" : "red", i = C.spawnI[r];
@@ -1769,6 +1779,7 @@ function massMakeObj(r) {
   if (L) { const k = L.indexOf(m); if (k >= 0) L.splice(k, 1); }
   m.puppet = true;
   massArm(m, r);
+  if (!C.shd[r] && m.char && m.char._rsh && CBZ.riotShield) CBZ.riotShield.clear(m);
   return m;
 }
 function massPromote(q) {

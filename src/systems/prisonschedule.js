@@ -1476,7 +1476,7 @@
     }
     const c = w.cell;
     if (D.ph === "walk") {
-      const d = W(gd, w.x, w.z, (gd.speed || 2.4) * (D.again ? 1 : 0.85), dt, c ? 0.12 : 0.4, !c);
+      const d = W(gd, w.x, w.z, CBZ.guardPace ? CBZ.guardPace(gd, D.again ? 1.35 : 1.2) : (gd.speed || 2.4) * (D.again ? 1 : 0.85), dt, c ? 0.12 : 0.4, !c);
       if (S) S.peek = false;
       if (D.dark && OB) OB.stop(gd, "torch");
       if (d < D.best - 0.15) { D.best = d; D.stall = 0; } else D.stall += dt;

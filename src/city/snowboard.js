@@ -617,8 +617,7 @@
     const G = CBZ.ground, k = G ? G.lying(G.at(p.x,p.z,p.y)) : null;
     return (k === "sand" || k === "snow" || k === "packed" || k === "ice") && !G.built?.(p.x,p.z,p.y);
   }
-  let wait = 0, idle = 0, carried = false;
-  function stow() { if (carried) { carried = false; board.visible = false; } }
+  let wait = 0, idle = 0;                          // (under his arm: systems/helditems.js, entities/carry.js)
   function follow(dt) {
     if (voice?.told && performance.now()-voice.told > 250) { voice.told = 0; hush(); }      // (a menu stops the ride and not the clock of the sound)
     const city = CBZ.game.mode === "city" && CBZ.game.state !== "menu";
@@ -635,27 +634,17 @@
       return;
     }
     idle = 0;
-    if (!city || !out() || P.dead || P.driving || P._aircraft || P._mountedAnimal || P.swimming) { stow(); wait = Math.max(wait,.25); return; }
+    if (!city || !out() || P.dead || P.driving || P._aircraft || P._mountedAnimal || P.swimming) { wait = Math.max(wait,.25); return; }
     if (P._ragSlot != null || CBZ.body?.busy?.(CBZ.city?.playerActor)) wait = .7;           // (thrown off: on his feet first)
     else wait = Math.max(0,wait-dt);
     if (!wait && CBZ.game.state === "playing" && P.grounded && Math.abs(P.pos.y-floorAt(P.pos.x,P.pos.z)) < .4 && runs()) {
       const sp = Math.min(4,Math.abs(P.speed || 0)), yaw = ch.group.rotation.y;
       board.position.set(0,0,0); board.rotation.set(0,0,0);
-      if (mount(sp > .5 ? {speed:sp,dirX:Math.sin(yaw),dirZ:Math.cos(yaw)} : {speed:0})) { carried = false; return; }
+      if (mount(sp > .5 ? {speed:sp,dirX:Math.sin(yaw),dirZ:Math.cos(yaw)} : {speed:0})) return;
       wait = .3;
     }
-    // under his arm on its edge, the bindings out
-    carried = board.visible = true;
-    board.position.set(-.33,.90,.06); board.rotation.set(.10,0,Math.PI/2);
   }
   CBZ.onAlways?.(10.7,follow);
-  const grab = new THREE.Vector3();
-  CBZ.onAlways?.(51.95,() => {                                                             // (after his walk has posed him)
-    if (!carried || !board.visible || ch.sitting || CBZ.fps?.active || !CBZ.charArmTo) return;
-    const yaw = ch.group.rotation.y, bx = Math.sin(yaw), bz = Math.cos(yaw), p = P.pos;
-    grab.set(p.x-bz*.38+bx*.10,p.y+.77,p.z+bx*.38+bz*.10);
-    CBZ.charArmTo.rest?.(ch,"r",0); CBZ.charArmTo(ch,grab,"r",1); ch.setHandPose?.("r","grip");
-  });
   if (CBZ.addLandmass) CBZ.addLandmass(function (city) {
     const root = city && city.root; if (!root || CBZ.FRONTIER) return;
     const rack = new THREE.Group(); rack.name = "mount-mercy-board-rental";

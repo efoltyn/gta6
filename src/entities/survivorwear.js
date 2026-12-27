@@ -81,7 +81,7 @@
       wornHex: V.worn ? (V.wornHex != null ? V.wornHex : V.torso) : undefined, cap: !!V.hat, hat: V.hat, capColor: V.hatHex, leg: V.leg, ink: "", colors: c };
   }
   function pool(fem, skinI) {
-    const key = (fem ? "f" : "m") + skinI;
+    skinI %= 7; const key = (fem ? "f" : "m") + skinI;
     if (POOLS[key]) return POOLS[key];
     const L = fem ? F : M, out = [];
     for (let i = 0; i < L.length; i++) {
@@ -141,5 +141,7 @@
       return true;
     } catch (e) { return false; }                      // (the flat colours he was made in stand)
   }
-  CBZ.survWear = { pick: pick, rec: rec, dress: dress, old: old, rows: { m: M.length, f: F.length } };
+  // it shows his own skin: he is of the ramp's tone nearest to his, so that a picture is one of a few
+  function bare(id) { const V = (id[0] === "f" ? F : M)[+id.slice(1)]; return !!(V && BARE(V)); }
+  CBZ.survWear = { bare: bare, pick: pick, rec: rec, dress: dress, old: old, rows: { m: M.length, f: F.length } };
 })();

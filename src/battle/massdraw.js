@@ -61,7 +61,7 @@ CBZ.massDraw = (function () {
       const N = 18;
       const good = G.addClip({ id: F.id, n: N, period: F.dur, once: true, imp: 4, impOf: "down", pose: function (ch, t) {
         if (t <= 0) {
-          ch.fall = null; ch.soldier = { carry: "low", stance: F.stance, cover: null };
+          ch.fall = null; ch.soldier = { carry: "low", stance: F.stance, cover: null, arms: F.stance === "crouch" };
           for (let i = 0; i < 40; i++) CBZ.animChar(ch, 0, 1 / 30);      // into the posture he is shot in
           M.startFall(ch, { variant: F.variant, side: 1, ko: true, hold: true, seed: 2.1 });
           CBZ.animChar(ch, 0, 1e-4);
@@ -71,7 +71,7 @@ CBZ.massDraw = (function () {
            last frame's root offset back out before the fall writes this one's.
            Stepping the layer by itself sank him a little more every frame, and
            he ended a metre under the ground) */
-        ch.soldier.stance = "stand";             // (his knees are not holding him any more: the crouch's own drop lets go)
+        ch.soldier.stance = "stand"; ch.soldier.arms = false;             // (his knees are not holding him any more: the crouch's own drop lets go)
         const h = M.fallTimes(F.variant, "", 1).fall * 1.02 / (N - 1) / 3;
         for (let i = 0; i < 3; i++) CBZ.animChar(ch, 0, h);
         ch.group.position.y = F.variant === "back" ? 0.035 * Math.sin(Math.PI * t) : 0;       // (half way over backward his heels and seat went through the ground)
@@ -160,13 +160,13 @@ CBZ.massDraw = (function () {
       // (the camouflage tile is drawn as it is written: its mean must not be decoded either, or the army is black from forty metres. 0.8: folds and pouches)
       U = { torso: shade(cl.shirt, lf * 0.8), arms: shade(cl.sleeve, lf * 0.8), legs: shade(cl.pants, lf * 0.8), shoes: K.lin(cl.shoes) };
     }
-    let skin = 0xc9a07a, hair = 0x2a1f18;
+    let skin = 0xc9a07a, hair = 0x2a1f18, cut = null, her = null;
     const v = i * 2 + (team === "red" ? 0 : 1);
-    if (CBZ.heritageRoll) { try { const h = CBZ.heritageRoll(null, "cast|" + tr.role + "|" + v); if (h) { skin = h.skin; hair = h.hair; } } catch (e) {} }
-    const key = skin + "|" + hair + "|" + U.torso + "|" + U.legs + "|" + U.arms + "|" + U.shoes;
+    if (CBZ.heritageRoll) { try { const h = CBZ.heritageRoll(null, "cast|" + tr.role + "|" + v); if (h) { skin = h.skin; hair = h.hair; cut = h.hairStyle; her = h.heritage; } } catch (e) {} }
+    const key = skin + "|" + hair + "|" + cut + "|" + her + "|" + U.torso + "|" + U.legs + "|" + U.arms + "|" + U.shoes;
     let lk = cache.get(key);
     if (lk == null) {
-      lk = G.look({ build: "m", skin: skin, hair: hair, shirt: U.torso, sleeve: U.shortSleeve ? skin : U.arms != null ? U.arms : U.torso,
+      lk = G.look({ build: "m", skin: skin, hair: hair, hairStyle: cut, heritage: her, shirt: U.torso, sleeve: U.shortSleeve ? skin : U.arms != null ? U.arms : U.torso,
         pants: U.legs != null ? U.legs : 0x3a4152, shoes: U.shoes != null ? U.shoes : 0x2a2622 });
       cache.set(key, lk);
     }

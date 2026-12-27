@@ -2287,7 +2287,6 @@ CBZ.arenaVenue = {
       if (crowdCap <= 0) return;
       var SHIRTS = [0x24394e,0x20342f,0x40424c,0xdcd2c2,0x614044,0x232733,0x252328,0xcacdd4,0x454338];
       var CLUB = [0x181b24,0x2c3344,0x591d32,0xe4dcca,0x25272e];
-      var SKINS = [0xe8c39a, 0xd9a97c, 0xb5794c, 0x8a5a34, 0x5f3a20, 0xf0d4b4];
       var order = [], i, s;
       for (i = 0; i < seatRecords.length; i++) {
         if ((i & 1023) === 1023) yield;
@@ -2322,12 +2321,11 @@ CBZ.arenaVenue = {
       // seat keeps one person (deterministic look); a share of the good seats
       // cheer in their seats when the house is full.
       var PANTS = [0x2a3446, 0x3b3f47, 0x1f2226, 0x4a4036, 0x5a6270, 0x2d3a52];
-      var HAIRS = [0x2a1d16, 0x3a2a1f, 0x6d4b2b, 0x1a1a1a, 0x9a7a4a, 0xb8b0a0];
       var G = CBZ.crowdGPU;
       for (i = 0; i < order.length; i++) {
         if ((i & 255) === 255) yield;
         var o = order[i]; s = o.s;
-        var skin = hpick(SKINS, s.x, s.z, 0x5e), shirt = hpick(SHIRTS, s.x, s.z, 0x5d);
+        var folk = CBZ.townFolk ? CBZ.townFolk(h01(s.x, s.z, 0x5e), h01(s.x, s.z, 0x68)) : { skin: 0xba8b6f, hair: 0x2a2018 }, skin = folk.skin, shirt = hpick(SHIRTS, s.x, s.z, 0x5d);
         var corner = s.x < CX ? 0xbb3340 : 0x325b96;
         var supporter = h01(s.x,s.z,0x6e)<0.30;
         var hat = s.row>=0 && h01(s.x,s.z,0x6f)<0.21;
@@ -2336,7 +2334,7 @@ CBZ.arenaVenue = {
         seated.push({
           x: s.x, y: o.y, z: s.z, yaw: s.yaw + o.lean * 0.5,
           look: G ? G.look({ civilian:true, hatted:hat, build: h01(s.x, s.z, 0x66) < 0.42 ? "f" : "m", skin: skin, shirt: shirt,
-            pants: hpick(PANTS, s.x, s.z, 0x67), hair: hpick(HAIRS, s.x, s.z, 0x68),
+            pants: hpick(PANTS, s.x, s.z, 0x67), hair: folk.hair,
             shoes: h01(s.x, s.z, 0x69) < 0.3 ? 0xd8d8d8 : 0x2b2b2b,
             sleeve: h01(s.x, s.z, 0x6a) < 0.45 ? skin : shirt }) : -1,
           gear:hat && G && G.gearCode ? G.gearCode({hatKind:1,hat:supporter?corner:0x262832}):0,

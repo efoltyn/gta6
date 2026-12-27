@@ -595,6 +595,21 @@
       "OBBBO.......",
       ".OOO........",
     ],
+    // a riot shield: the sheet, its light, its dark rim, the slot he looks through
+    shield: [
+      "..OOOOOOOO..",
+      ".OBABBBBBBO.",
+      ".OBABBBBBBO.",
+      ".OBCCCCCCBO.",
+      ".OBCCCCCCBO.",
+      ".OBABBBBBBO.",
+      ".OBABBBBBBO.",
+      ".OBABBBBBBO.",
+      ".OBABBBBBBO.",
+      ".OBABBBBBBO.",
+      ".OBABBBBBBO.",
+      "..OOOOOOOO..",
+    ],
     quad: [
       "OOOO....OOOO",
       "CBBC....CBBC",
@@ -1066,6 +1081,7 @@
     armor:     [0x3d4552, 0x8e99a6, 0x22272f],
     tool:      [0xa9b3bd, 0x59616b, 0x40464e],
     board:     [0x111e2b, 0xf15324, 0xd1eee8],
+    shield:    [0x9fb8bd, 0xe6f2f2, 0x24282b],
     quad:      [0x4a5058, 0x9aa3ab, 0x1b1e22],
     wingsuit:  [0x2c3a4a, 0xe2561f, 0xd8c0a4],
     chute:     [0xe2561f, 0xf1ede2, 0xa9b0b6],
@@ -1366,7 +1382,7 @@
   // drug is by name too: weed, crystal, a gram bag and a kilo brick are four
   // different objects of one tone, and keying them by tone photographed the
   // first one asked for and handed that picture to all four.
-  const BY_NAME = { glasses: 1, mine: 1, gun: 1, melee: 1, tool: 1, pick: 1, crowbar: 1, shovel: 1, ladder: 1, board: 1, quad: 1, wingsuit: 1, chute: 1, drug: 1,
+  const BY_NAME = { glasses: 1, mine: 1, gun: 1, melee: 1, tool: 1, pick: 1, crowbar: 1, shovel: 1, ladder: 1, board: 1, shield: 1, quad: 1, wingsuit: 1, chute: 1, drug: 1,
     hat: 1, boots: 1, belt: 1, chaps: 1, waistcoat: 1, bandana: 1, westshirt: 1, grill: 1 };
   function renderKey(kind, name, row) {
     // A suit's cloth colour alone cannot distinguish a double-breasted
@@ -1617,7 +1633,7 @@
     if (/crowbar|prybar|pry bar/.test(n)) return "crowbar";
     if (/drone/.test(n)) return "quad";
     if (/wingsuit/.test(n)) return "wingsuit"; if (/parachute/.test(n)) return "chute";
-    if (/snowboard/.test(n)) return "board";
+    if (/snowboard/.test(n)) return "board"; if (/(riot|ballistic) shield/.test(n)) return "shield";
     if (/shovel|spade/.test(n)) return "shovel";
     if (/ladder/.test(n)) return "ladder";
     if (/^chest$|foot ?locker|stash box/.test(n)) return "chest";

@@ -366,7 +366,7 @@
     local(0.93, DECK + 1.12, -0.10, _v); C.reach(dh.char, _v, "l", 1); if (dh.char.setHandPose) dh.char.setHandPose("l", "grip");
     const r = E.giving; E.giving = null; B.gv = clamp((B.gv || 0) + (r ? dt : -dt) * 3, 0, 1);
     if (r && r.st === "plank") {
-      const ch = isMe(r) ? CBZ.playerChar : r.b.char, p = r.b.pos, k = smooth(B.gv); dh.char.body.rotation.x += 0.22 * k; dh.char.group.updateMatrixWorld(true);
+      const ch = isMe(r) ? CBZ.playerChar : r.b.char, p = r.b.pos, k = smooth(B.gv); dh.char.body.rotation.x += 0.22 * k; if (CBZ.lockCharacterHips) CBZ.lockCharacterHips(dh.char); dh.char.group.updateMatrixWorld(true);
       _w.set((dh.pos.x + p.x) / 2, Math.max(p.y, dh.pos.y) + 1.02, (dh.pos.z + p.z) / 2);
       C.reach(dh.char, _w, "r", k); if (ch && !(isMe(r) && CBZ.fps && CBZ.fps.active)) C.reach(ch, _w, "l", k);
       if (dh.char.setHandPose) dh.char.setHandPose("r", "grip"); if (ch && ch.setHandPose) ch.setHandPose("l", "grip");
@@ -378,7 +378,7 @@
       if (q.k === 6) { local(-1.51, DECK + 0.92, -1.84, _v); C.reach(ch, _v, "l", 1); local(-0.90, DECK + 1.2, -1.02, _v); C.reach(ch, _v, "r", 0.0); }
       else if (q.k === 7) { local(-0.52, DECK + 0.98, -3.98, _v); if (_v.distanceTo(ch.group.position) < 2) C.reach(ch, _v, "l", 0.0); }
       else if (B.v > 5) { const s = Math.sign(PLACE[q.k].x); local(PLACE[q.k].x + (q.k < 4 ? s * 0.12 : 0), DECK + 0.46, PLACE[q.k].z + (q.k < 4 ? 0.30 : 0.05), _v); C.reach(ch, _v, s < 0 ? "l" : "r", 0.9); }
-      if (ch.body && Math.abs(B.v) > 4 && !me) ch.body.rotation.x += 0.07;
+      if (ch.body && Math.abs(B.v) > 4 && !me) { ch.body.rotation.x += 0.07; if (CBZ.lockCharacterHips) CBZ.lockCharacterHips(ch); }
     }
     // lines: thrown, over the bollard, tight; and in again
     const k = E.st === "dock" ? smooth(E.t / 0.9) : E.st === "load" ? 1 : E.st === "cast" ? 1 - smooth((E.t - 0.9) / 0.8) : 0;

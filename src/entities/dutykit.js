@@ -488,7 +488,8 @@
     if (K.mic && !plate && ch.torsoFrontZ) {
       // (the camera on the row of buttons, under the tie's knot or over the tie: it was clipped over half the badge)
       const yM = colTop - (K.badge && K.badge.shape ? 0.375 : 0.33) * P.torsoH, xM = 0;
-      const F = onChest(chestFrame(xM, yM), 0.045 * m, 0.058 * m); F.o = add(F.o, F.n, 0.012 * m);
+      const F = onChest(chestFrame(xM, yM), 0.045 * m, 0.058 * m); F.o = add(F.o, F.n, 0.0085 * m);
+      box(B, F, 0, 0.002 * m, -0.006 * m, 0.036 * m, 0.046 * m, 0.013 * m, tone(RADIO, -0.25));      // the magnet that holds it, down to the shirt
       box(B, F, 0, 0, 0.011 * m, 0.042 * m, 0.056 * m, 0.022 * m, RADIO);
       box(B, F, 0, 0.012 * m, 0.0225 * m, 0.03 * m, 0.022 * m, 0.002 * m, tone(RADIO, 0.18));
       box(B, F, 0, 0.034 * m, 0.006 * m, 0.012 * m, 0.014 * m, 0.012 * m, RADIO);   // the clip over the strap
@@ -511,27 +512,27 @@
       const R = S.at(y), b = z >= (R.zc || 0) ? R.zf : R.zb, q = Math.abs(z - (R.zc || 0)) / b;
       return q >= 1 ? 0 : R.a * Math.pow(1 - Math.pow(q, R.n), 1 / R.n);
     };
-    const topY = (x, z) => {
+    const topY = S.topAt || function (x, z) {
       let lo = S.shoulderY - 0.02, hi = S.yN;
       if (width(lo, z) < x) return lo;
       for (let k = 0; k < 24; k++) { const mid = (lo + hi) / 2; if (width(mid, z) > x) lo = mid; else hi = mid; }
       return (lo + hi) / 2;
     };
-    const hw = 0.024 * m, th = 0.003 * m, x0 = collarHalf * 0.92, x1 = S.AX - 0.72 * S.R, M = 6;
+    const hw = 0.024 * m, th = 0.003 * m, x0 = collarHalf * 0.92, x1 = S.AX - (S.topAt ? 0.36 : 0.72) * S.R, M = 6;
     if (!(x1 > x0 + 0.02)) return;
     for (const side of [1, -1]) {
       const grid = [], base = [];
       for (let i = 0; i <= M; i++) {
         const x = x0 + (x1 - x0) * i / M;
-        const zc = S.at(topY(x, 0)).zc || 0;
+        const zc = S.topAt ? S.full(topY(x, 0)).zc - 0.006 * m : S.at(topY(x, 0)).zc || 0;
         const rowT = [], rowB = [];
         for (const zo of [-hw, 0, hw]) {
           const z = zc + zo, y = topY(x, z), e = 0.01;
           const hx = (topY(x + e, z) - topY(x - e, z)) / (2 * e), hz = (topY(x, z + e) - topY(x, z - e)) / (2 * e);
           const n = norm([-hx * side, 1, -hz]);
           const p = [x * side, y, z];
-          rowB.push([add(p, n, clr * 0.5), n]);
-          rowT.push([add(p, n, clr + th), n]);
+          rowB.push([add(p, n, S.topAt ? -0.002 * m : clr * 0.5), n]);
+          rowT.push([add(p, n, S.topAt ? 0.0036 * m : clr + th), n]);
         }
         grid.push(rowT); base.push(rowB);
       }
@@ -582,7 +583,7 @@
     if (!mesh) {
       mesh = new THREE.Mesh(g, material());
       mesh.name = "duty-kit";
-      mesh.castShadow = false; mesh.receiveShadow = false;
+      mesh.castShadow = false; mesh.receiveShadow = true;
     } else mesh.geometry = g;
     mesh.userData.kind = kind; mesh.userData.shirt = shirt; mesh.userData.opts = opts; mesh.userData.torchOut = false;
     if (mesh.parent !== ch.body) ch.body.add(mesh);

@@ -1418,7 +1418,7 @@
       });
       try {
         S.rig = CBZ.movingPlatform(function (o) { o.x = cx; o.y = 0; o.z = cz; o.yaw = 0; return o; },
-          { id: P.id + "-overpasses", yaw: false, tilt: false, riders: true, onLeave: "none", decks: decks });
+          { id: P.id + "-overpasses", yaw: false, tilt: false, riders: true, fixed: true, onLeave: "none", decks: decks });
       } catch (e) { S.rig = null; }
     }
 

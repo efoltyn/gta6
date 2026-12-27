@@ -1231,7 +1231,7 @@
      grips), "bench" (a rifleman sitting sideways on a troop bench, rifle
      upright between his knees). Origin at the hips. */
   const FIG = {};
-  const SKIN = [0x8d5a3b, 0xc79a78, 0x5e3a26, 0xb98a68];
+  const SKIN = [0x865d45, 0xc8997e, 0x583c2e, 0xb98a6d];
   function figure(kind, schemeId, skinI) {
     const it = figureSteps(kind, schemeId, skinI); let r; do r = it.next(); while (!r.done); return r.value;
   }

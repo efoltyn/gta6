@@ -182,7 +182,7 @@
   function wind() { let w = null; try { w = CBZ.weatherWind && CBZ.weatherWind(); } catch (e) {} const v = w && isFinite(w.speed) ? min(14, +w.speed) / (hypot(w.x, w.z) || 1) : 0; _w.x = v ? w.x * v : 0; _w.z = v ? w.z * v : 0; return _w; }
 
   /* ================= THE PILOTLESS MACHINE ================= */
-  const ghosts = [];
+  const ghosts = [], _away = THREE ? new THREE.Vector3() : null;
 
   function crewAboard(craft) {
     if (CBZ.CONFIG.BAILOUT_TAKEOVER === false) return false;
@@ -224,10 +224,13 @@
       if (c.pos.y - (c.belly || 1.2) <= gy + 0.4) { impact(c, gy); return false; } return G.t < 90;
     }
     if (G.recovered) {
-      // Levels out over a couple of seconds and flies on. It is somebody
-      // else's aeroplane now; the ordinary traffic systems can keep it.
+      // Levels out over a couple of seconds, climbs away and flies home: once
+      // it is far off or nobody looks it stands where it was taken from. (It
+      // was let go of after forty seconds and hung in the sky for good.)
       G.roll += (0 - G.roll) * Math.min(1, dt * 1.6);
-      G.pitch += (0.04 - G.pitch) * Math.min(1, dt * 1.4);
+      // (whoever has it looks where it goes: a mountain, a tower ahead, and it climbs)
+      if (!(G.look > 0)) { G.look = 0.4; let top = gy; for (const m of [250, 600, 1100]) { const x = c.pos.x + Math.sin(c.heading) * m, z = c.pos.z + Math.cos(c.heading) * m; top = Math.max(top, terrainFloorAt(x, z), CBZ.surfaceTopAt ? CBZ.surfaceTopAt(x, z) : -1e9); } G.up = c.pos.y < top + 160 ? 0.36 : 0.05; } G.look -= dt;
+      G.pitch += (G.up - G.pitch) * Math.min(1, dt * 1.4);
       const sp = Math.max(28, c.speed || 40);
       c.pos.x += Math.sin(c.heading) * sp * dt;
       c.pos.z += Math.cos(c.heading) * sp * dt;
@@ -237,7 +240,11 @@
       // other: it used to have no floor at all, so a jet abandoned in a dive
       // over the bay went down through the sea and climbed back out of it
       if (c.pos.y - (c.belly || 1.2) <= gy + 0.4) { impact(c, gy); return false; }
-      return G.t < 40;            // hand it back to the world after a while
+      if (G.t < 25) return true;
+      const C = CBZ.camera, d = C ? hypot(c.pos.x - C.position.x, c.pos.y - C.position.y, c.pos.z - C.position.z) : 1e9;
+      if (d < 2600 && G.t < 240) { if (d < 500 || !C) return true; C.getWorldDirection(_away); if (((c.pos.x - C.position.x) * _away.x + (c.pos.y - C.position.y) * _away.y + (c.pos.z - C.position.z) * _away.z) / d > 0.3) return true; }
+      const H = c.home; if (H && C && hypot(H.x - C.position.x, H.z - C.position.z) < 260 && G.t < 240) return true;      // (not onto its stand in front of him)
+      if (CBZ.airHome) CBZ.airHome(c); return false;
     }
 
     if (G.heli) {

@@ -521,7 +521,7 @@
     signArm: { err: 0.03, reach: 0.6, r: 1.2, parts: [L(BLACK, 0.033, 0.033, 1, 0, 0.5), { box: [0.014, 0.014, 0.88], at: [0, 0.216, 0.395], turn: [0.486, 0, 0], hex: BLACK }] },
   };
   // how far each is worth sending (metres): the long ones make a wall's lines, the rest are a hand's size
-  const SEEN = { hood: 130, pipeRun: 150, pipeHead: 130, pipeFoot: 80, meter: 110, rollBox: 170, slats: 90, guide: 130, foot: 90, bollard: 130, signArm: 110, barn: 110, rtu: 220, fan: 130, flue: 220 };
+  const SEEN = { hood: 180, pipeRun: 150, pipeHead: 130, pipeFoot: 80, meter: 130, rollBox: 300, slats: 300, guide: 300, foot: 160, bollard: 200, signArm: 130, barn: 110, rtu: 300, fan: 160, flue: 420 };
 
   const far = function (kind) { const f = FAR[kind]; return typeof f === "function" ? (FAR[kind] = f()) : f; };
 

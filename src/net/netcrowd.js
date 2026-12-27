@@ -19,6 +19,7 @@
 (function () {
   "use strict";
   const CBZ = window.CBZ, net = CBZ && CBZ.net, NET = CBZ && CBZ.mobNet; if (!net || !NET) return;
+  NET.see = function () { return net.guestsSee ? net.guestsSee() : 0; };      // (how far the furthest-sighted guest is shown people: they are whole that far)
   const live = function () { return net.active && CBZ.game.mode === "city"; }, talk = function () { return live() && net.isHost() && net.players.size > 0; };
 
   // ---- the host tells ----

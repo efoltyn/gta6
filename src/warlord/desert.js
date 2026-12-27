@@ -43,17 +43,13 @@
    bottom and palms round it — published as `W.desert.oases[]` so the
    campaign can point bands at them and draw them on the map.
 
-   THE MESH IS A GEOMETRY CLIPMAP, seven levels, recentred on the camera.
-   A single 14 km mesh at 8 m resolution is 3 million quads and is not
-   shippable; this is the standard answer and it costs SEVEN draw calls for
-   the whole planet. Each level is the same 64x64 grid at twice the cell
-   size of the one inside it (8 m … 512 m), snapped to its own cell so
-   vertices land on a fixed lattice and cannot swim as you ride. Levels
-   1-6 have their middle cut out — with a one-cell OVERLAP, never a gap,
-   because the levels snap to different lattices and a hole sized exactly
-   right is a hole sized wrong half the time. The overlap band z-fights on
-   paper; polygonOffset pushes the coarser level behind and it does not.
-   Rebuilds are budgeted to ONE level per frame.
+   THE MESH IS A GEOMETRY CLIPMAP, nine levels, recentred on the camera, one
+   draw each. Each level is the same 80x80 grid at twice the cell size of the
+   one inside it (2.5 m … 640 m), snapped to its own cell so vertices land on
+   a fixed lattice and cannot swim as you ride. All but the finest have their
+   middle cut out, with an OVERLAP, never a gap, because the levels snap to
+   different lattices; the coarser one lies a little lower there. A level
+   scrolls: moving on by a cell costs one row of heights.
 
    WHY NOT systems/chunks.js OR core/farcull.js. Both were read first, as
    the house rules demand. chunks.js is a 16 m registry for PLAYER-PLACED
@@ -62,7 +58,7 @@
    farcull.js hides top-level city GROUPS past a radius; a clipmap has no
    groups to hide because there is exactly one mesh per level and it is
    always on screen. Neither fits. The far island stays visible as
-   silhouette because level 6 reaches 16 km from the camera, which is
+   silhouette because the last level reaches 25 km from the camera, which is
    further than the island is wide.
 
    PUBLISHED SURFACE
@@ -194,11 +190,8 @@
     if (k > m) { m = k; _pv.top = "rock"; }
     if (s > m) { m = s; _pv.top = "salt"; }
     if (g > m) { m = g; _pv.top = "gravel"; }
-    // weight falls off linearly over BLEND below the winner, then normalised
-    const wd = m - d < BLEND ? 1 - (m - d) / BLEND : 0;
-    const wk = m - k < BLEND ? 1 - (m - k) / BLEND : 0;
-    const ws = m - s < BLEND ? 1 - (m - s) / BLEND : 0;
-    const wg = m - g < BLEND ? 1 - (m - g) / BLEND : 0;
+    // weight falls off softly over BLEND below the winner (no crease where it begins), then normalised
+    const wd = sm(1 - (m - d) / BLEND), wk = sm(1 - (m - k) / BLEND), ws = sm(1 - (m - s) / BLEND), wg = sm(1 - (m - g) / BLEND);
     const t = wd + wk + ws + wg;
     _pv.w[0] = wd / t; _pv.w[1] = wk / t; _pv.w[2] = ws / t; _pv.w[3] = wg / t;
     return _pv;
@@ -206,41 +199,16 @@
 
   /* ============================================================ THE LAWS */
 
-  /* ERG. A transverse dune field with a prevailing wind that rotates slowly
-     across the island. The profile is the part that matters: `t < 0.74` is
-     the long windward ramp and the remaining quarter is the slip face, so
-     the crest sits three-quarters of the way along and the lee side falls
-     off steeply. A symmetric sine reads as fabric; this reads as sand. */
-  function ergAt(x, z) {
-    /* SPACING IS 130-390 m, NOT 70-265, and the reason is aliasing as much as
-       geography. Real transverse dunes stand 100-500 m apart; more to the
-       point, the SLIP FACE is under a third of the spacing, so at 70 m
-       spacing the sharp lee edge is 18 m wide — narrower than the second LOD
-       ring's 20 m cell. The grid alternately caught and missed each crest and
-       every ridge on the horizon photographed as a hard triangular sawtooth.
-       At 130 m minimum the narrowest slip face is 42 m, two cells, and the
-       skyline is a skyline. */
-    const amp = 8 + 32 * vn(x, z, 2600, S(701));
-    const wave = 130 + 260 * vn(x, z, 3100, S(709));
-    const ang = (vn(x, z, 4200, S(713)) - 0.5) * 1.7 + 0.7;
-    let u = (x * Math.cos(ang) + z * Math.sin(ang)) / wave;
-    u += (vn(x, z, 430, S(719)) - 0.5) * 0.95;      // crests meander, never rule-straight
-    const t = u - Math.floor(u);
-    const p = t < 0.68 ? t / 0.68 : 1 - (t - 0.68) / 0.32;
-    const crest = p * p * (3 - 2 * p);
-    /* RIPPLES. From the air a 200 m dune is a smooth hill and reads as
-       grassland-with-no-grass; the thing that says SAND is the metre-scale
-       corrugation running across the back of it. One sine, no hash, angled
-       off the same wind — costs nothing and it is the single change that
-       made the ground stop looking like a bedsheet. */
-    /* 52 m, not 24, and 0.38 m, not 0.85: at 24 m the ripple is shorter than
-       the LOD cell from about 700 m out, and point-sampling it aliased into a
-       hard sawtooth along every dune crest on the horizon. Long enough that
-       the second LOD ring still resolves it, shallow enough that the rings
-       that cannot are wrong by less than half a metre. */
-    const rip = Math.sin((x * Math.cos(ang + 0.42) + z * Math.sin(ang + 0.42)) / 52) * 0.38;
-    // the erg itself undulates under the dunes — a dune field is not a table
-    return 3.5 + crest * amp + rip * (0.45 + crest * 0.55) + (vn(x, z, 1500, S(731)) - 0.5) * 15;
+  /* ERG: the game's one dune (world/dunes.js), laid out anew for each seed. How
+     much dune there is goes into a ridge's height and not onto the finished
+     ground: a dune pressed flat has no slip face. `coarse` is the cell of the
+     ring that asks, 0 for the ground itself: a crest is as sharp as that ring can
+     draw it, and there are no little dunes where one would be a single triangle. */
+  const _du = { d: 0, c: 0, lee: 0, nx: 0, nz: 0, up: 0, big: 0 };
+  let coarse = 0, DX = 0, DZ = 0;
+  function ergAt(x, z, w) {
+    const y = CBZ.dunes.height(x + DX, z + DZ, w * (0.25 + 0.85 * vn(x, z, 2600, S(701))), coarse < 30 ? w : 0, _du), r = Math.max(CELL0, coarse) * 0.9, k = r - Math.abs(_du.d);
+    return k > 0 ? y - Math.min(_du.c * 0.35, 0.2 * k * k / r) : y;
   }
 
   /* ROCK. mask is a NARROW smoothstep band (0.500→0.585) which is what
@@ -259,8 +227,9 @@
        A heightfield cannot draw a vertical cliff; pretending otherwise just
        draws the aliasing instead. */
     const mask = smr(vn(x, z, 700, S(801)), 0.470, 0.620);
-    const tier = Math.floor(vn(x, z, 1900, S(809)) * 2.999);
-    const top = 30 + tier * 20;
+    // three levels of tableland, a scree slope from one to the next
+    const tv = vn(x, z, 1900, S(809)) * 2.999, tier = Math.floor(tv);
+    const top = 30 + (tier + (tier < 2 ? smr(tv - tier, 0.88, 1.0) : 0)) * 20;
     const floor = 5 + (vn(x, z, 900, S(813)) - 0.5) * 9;
     // buttes: a second, much tighter mask standing on the plateau
     const butte = smr(vn(x, z, 300, S(811)), 0.618, 0.702) * 20 * mask;
@@ -286,6 +255,9 @@
      (|n - 0.5| small), which meanders like a wash and costs two lookups. */
   function wadiAt(x, z) {
     let cut = 0;
+    // (a noise's contours run along its lattice: a riverbed does not)
+    const dx = (vn(x, z, 390, S(1013)) - 0.5) * 210, dz = (vn(x, z, 410, S(1019)) - 0.5) * 210;
+    x += dx; z += dz;
     const a = Math.abs(vn(x, z, 1700, S(1001)) - 0.5);
     if (a < 0.042) { const k = 1 - a / 0.042; cut += k * k * (3 - 2 * k) * 27; }
     const b = Math.abs(vn(x, z, 620, S(1009)) - 0.5);
@@ -308,25 +280,29 @@
   function baseHeight(x, z) {          // everything except the oasis bowls
     const coast = coastAt(x, z);
     if (coast <= 0) return seabed(-coast);
-    let y;
+    let y, dune = 0;
     if (FLAG_PLAIN) {
       y = 4 + (vn(x, z, 240, S(701)) - 0.5) * 26;   // the "before": one octave, nothing else
     } else {
       const P = provinceAt(x, z, coast);
       y = 0;
-      if (P.w[0] > 0.001) y += P.w[0] * ergAt(x, z);
+      if (P.w[0] > 0.001) y += P.w[0] * (3.5 + (vn(x, z, 1500, S(731)) - 0.5) * 15);
       if (P.w[1] > 0.001) y += P.w[1] * rockAt(x, z);
       if (P.w[2] > 0.001) y += P.w[2] * saltAt(x, z);
       if (P.w[3] > 0.001) y += P.w[3] * gravelAt(x, z);
       const cut = wadiAt(x, z);
       if (cut > 0) y = Math.max(2.4, y - cut);
+      dune = P.w[0] * (1 - sm(cut / 9));
     }
     /* THE BEACH. Below 150 m inland the shore profile takes over and the
        land walks down to the waterline at about 1:20. The first draft
        blended over 40 m and every coast on the island was a 20 m cliff
        into blue — from the air it read as a cut-out, not an island. */
     const t = sm(coast / 150);
-    return lerp(coast * 0.05, Math.max(2.0, y), t);
+    y = lerp(coast * 0.05, Math.max(2.0, y), t);
+    // the dunes stand on that; none on the beach and none in a riverbed
+    dune *= t;
+    return dune > 0.01 ? y + ergAt(x, z, dune) : y;
   }
   /* THE SHELF DROPS FAST, and that is a depth-buffer decision as much as a
      geographical one. The first draft ran the bottom out at 1:22 for 300 m
@@ -345,6 +321,7 @@
   function ensureInit() {
     if (inited) return;
     inited = true;
+    DX = (h2(1, 0, S(709)) - 0.5) * 60000; DZ = (h2(0, 1, S(709)) - 0.5) * 60000;
     oases = [];
     const rnd = (W.rngFrom ? W.rngFrom(SEED ^ 0x5eed) : Math.random);
     for (let guard = 0; guard < 4000 && oases.length < 7; guard++) {
@@ -434,7 +411,8 @@
   /* Assigned late, after makeLevel's scope exists. The rendered surface —
      see the block above renderHeightAt for why this is a different question
      from heightAt and must never replace it. */
-  D.renderHeightAt = function (x, z) { return renderHeightAt(x, z); };
+  D.renderHeightAt = function (x, z, lv) { return renderHeightAt(x, z, lv); };
+  D.drawnAt = function (x, z) { return drawnAt(x, z); };
   D.biomeAt = biomeAt;
   D.coastAt = coastAt;
   /* HOW MUCH SAND IS UNDER THIS POINT, 0..1. biomeAt answers with the ARGMAX
@@ -487,193 +465,103 @@
   };
 
   /* ============================================================ COLOUR
-     SAND IS NOT ONE BEIGE. Colour is biome × slope × height, per vertex:
-     dune crests bleach and troughs hold shadow, mesa walls are iron-red and
-     their caps are pale, the pan is white with dark polygon cracks, the
-     wadi floor is silt, the shore has a wet band above the waterline. Slope
-     is the term doing the most work — a face steep enough that sand cannot
-     sit on it goes to rock everywhere on the island, which is what makes
-     dunes look like dunes and mesas look like stone. */
-  /* THESE ARE LINEAR ALBEDOS, and the first draft's were not — they were the
-     numbers you would type into a paint program (0.9, 0.79, 0.55 for sand).
-     r128 feeds vertex colours to the shader as LINEAR and converts once at
-     output, so an sRGB-looking value is roughly twice the reflectance it
-     looks like. Under a 1.1 sun plus a 0.6 hemisphere that put the ground
-     over 1.0 everywhere and the whole island photographed as white paper —
-     the first strategic screenshot is unusable and it is entirely this.
-     Dry sand really is about 0.40 linear; these are measured-ish albedos. */
-  const C_SAND_LO = [0.34, 0.25, 0.14], C_SAND_HI = [0.52, 0.42, 0.26];
-  const C_ROCK_LO = [0.16, 0.10, 0.07], C_ROCK_HI = [0.31, 0.20, 0.13];
-  const C_CAP = [0.28, 0.25, 0.21];
-  const C_SALT = [0.60, 0.59, 0.55], C_CRACK = [0.32, 0.29, 0.24];
-  const C_GRAVEL = [0.26, 0.22, 0.16];
-  const C_SILT = [0.20, 0.17, 0.11];
-  const C_WET = [0.20, 0.16, 0.12], C_BEACH = [0.52, 0.45, 0.31];
+     Two layers: loose sand, one colour everywhere, and what the ground is
+     where no sand lies on it (stone, salt, gravel, silt, scrub). A vertex
+     carries the second colour, how much sand covers it and how light that
+     sand lies; the shader lets the two fray into each other.
+     Linear albedos: dry sand is about 0.4. */
+  const C_ROCK_LO = [0.150, 0.098, 0.068], C_ROCK_HI = [0.265, 0.180, 0.120];
+  const C_CAP = [0.280, 0.222, 0.165];
+  // rock salt; where brine stands under it; and with the dust of the land round the pan (all read by their blue against their red: sandLook.bare)
+  const C_SALT = [0.705, 0.700, 0.684], C_BRINE = [0.615, 0.578, 0.570], C_DUSTY = [0.530, 0.482, 0.420];
+  const C_GRAVEL = [0.255, 0.190, 0.130];
+  const C_SILT = [0.275, 0.212, 0.142];
   /* olive scrub, not lawn: an oasis margin is date palm litter, reeds and
      salt-burnt grass, and the old 0.19 green photographed as a golf course */
   const C_GREEN = [0.085, 0.13, 0.045], C_REED = [0.16, 0.17, 0.07];
-  const C_SEABED = [0.10, 0.14, 0.11];
-  /* One tonal patch every 260 m, at +/-2.5% of albedo. See the break-up term
-     at the end of colourAt for why both numbers are what they are. */
-  const TONE_WAVE = 260, TONE_AMP = 0.025;
-  const _c = [0, 0, 0];
+  const _c = [0, 0, 0], _oc = [0, 0, 0];
   function mix3(a, b, t, out) {
     out[0] = a[0] + (b[0] - a[0]) * t;
     out[1] = a[1] + (b[1] - a[1]) * t;
     out[2] = a[2] + (b[2] - a[2]) * t;
     return out;
   }
-  /* HOW MUCH LOOSE SAND the shader should ripple here, 0..1 — written by
-     colourAt beside the colour and read by the callers that build a mesh.
-     Salt, rock, wet beach and oasis scrub do not carry wind ripples. */
+  // the ground without its sand -> out; _sandW: how much sand lies on it
   let _sandW = 1;
-  D.sandWeightLast = function () { return _sandW; };
-  const _oc = [0, 0, 0];
-  function colourAt(x, z, y, slope, out, cell) {
+  function groundAt(x, z, y, slope, out) {
     const coast = coastAt(x, z);
-    _sandW = 0;
-    if (y < SEA_Y - 0.2) return mix3(C_SEABED, C_WET, smr(y, -22, 0), out);
-    if (coast < 130) {
-      // the wet band is the two metres above the waterline, and it is the
-      // single cheapest thing that makes a coast read as a coast
-      mix3(C_WET, C_BEACH, smr(y, 0.2, 3.2), out);
-      _sandW = smr(y, 1.2, 4.0) * 0.8;
-      if (coast > 70) { mix3(out, C_SAND_LO, smr(coast, 70, 130), out); _sandW = Math.max(_sandW, smr(coast, 70, 130)); }
-      return out;
-    }
-    /* THE OASIS IS A WEIGHT, NOT A LABEL. It used to be a hard radius test
-       that switched the whole vertex to "oasis", and on a 10 m (or 40 m)
-       lattice that drew the green as a saw-toothed disc. Now the scrub fades
-       over the outer third of the bowl and whatever biome is under it shows
-       through the margin. */
-    let ow = 0;
-    if (!FLAG_PLAIN) {
-      for (let i = 0; i < oases.length; i++) {
-        const d = Math.hypot(x - oases[i].x, z - oases[i].z);
-        const r = oases[i].r;
-        if (d < r * 1.7) ow = Math.max(ow, 1 - smr(d, r * 0.85, r * 1.6));
-      }
-    }
-    let b = FLAG_PLAIN ? "dune" : null;
-    if (!b) {
-      const cut = wadiAt(x, z);
-      b = cut > 6 ? "wadi" : provinceAt(x, z, coast).top;
-    }
     _sandW = 1;
-    if (b === "salt") {
-      _sandW = 0;
-      // polygon cracks: a high-frequency iso-contour, painted not modelled
-      /* 62 m polygons. Real salt polygons are under three metres across and
-         at 10 m per vertex that is not a thing this mesh can hold — the
-         first version asked for 22 m ones and the pan photographed as blank
-         white paper, because the contour fell between vertices nearly
-         everywhere. Draw the cracks at a size the grid can actually carry. */
-      const cr = Math.abs(vn(x, z, 62, S(1201)) - 0.5);
-      mix3(C_SALT, C_CRACK, cr < 0.075 ? 1 - cr / 0.075 : 0, out);
-    } else if (b === "rock") {
-      _sandW = 0.15;
-      mix3(C_ROCK_LO, C_ROCK_HI, vn(x, z, 60, S(1211)), out);
-      mix3(out, C_CAP, clamp(1 - slope * 5.5, 0, 1) * smr(y, 26, 34), out);
-    } else if (b === "gravel") {
-      const gv = vn(x, z, 130, S(1221));
-      mix3(C_GRAVEL, C_SAND_LO, gv, out);
-      _sandW = 0.25 + gv * 0.55;
-    } else if (b === "wadi") {
-      const sw = smr(slope, 0.08, 0.5);
-      mix3(C_SILT, C_SAND_LO, sw, out);
-      _sandW = 0.3 + sw * 0.6;
-    } else {
-      // dune: crests bleach, troughs hold the shadow of the last one
-      mix3(C_SAND_LO, C_SAND_HI, smr(y, 4, 30), out);
+    out[0] = C_ROCK_LO[0]; out[1] = C_ROCK_LO[1]; out[2] = C_ROCK_LO[2];
+    if (coast < 40 || FLAG_PLAIN) return out;      // the beach and the bed of the sea
+    let r = 0, g = 0, b = 0, w = 0, bare = 0;
+    const cut = wadiAt(x, z), P = provinceAt(x, z, coast), dry = smr(cut, 3, 8);
+    if (P.w[0] > 0.001) { w += P.w[0]; r += C_GRAVEL[0] * P.w[0]; g += C_GRAVEL[1] * P.w[0]; b += C_GRAVEL[2] * P.w[0]; }
+    if (P.w[1] > 0.001) {
+      mix3(C_ROCK_LO, C_ROCK_HI, vn(x, z, 60, S(1211)), _oc);
+      mix3(_oc, C_CAP, clamp(1 - slope * 5.5, 0, 1) * smr(y, 26, 34), _oc);
+      // sand drifts over the low flat ground between the outcrops
+      w += P.w[1] * (0.12 + 0.75 * (1 - smr(slope, 0.05, 0.22)) * (1 - smr(y, 12, 24)));
+      r += _oc[0] * P.w[1]; g += _oc[1] * P.w[1]; b += _oc[2] * P.w[1]; bare = P.w[1];
     }
-    if (ow > 0) {
-      // scrub on the bowl floor and the lower bank, reeds at the waterline,
-      // sand coming back up the rim
-      const up = smr(y - oasisFloorNear(x, z), 2.5, 11);
-      mix3(C_REED, C_GREEN, smr(y - oasisFloorNear(x, z), 1.2, 3.0), _oc);
-      mix3(_oc, out, up, _oc);
-      mix3(out, _oc, ow, out);
-      _sandW *= 1 - ow * (1 - up);
+    if (P.w[2] > 0.001) {
+      // where the brine stands near the top the crust is damp, grey with some pink in it
+      mix3(C_SALT, C_BRINE, 0.8 * smr(vn(x, z, 210, S(1201)) * 0.65 + vn(x, z, 62, S(1203)) * 0.35, 0.50, 0.80), _oc);
+      mix3(_oc, C_DUSTY, 0.8 * (1 - smr(P.salt - Math.max(P.dune, P.rock, P.gravel), -0.02, 0.09)), _oc);
+      mix3(_oc, C_GRAVEL, smr(slope, 0.05, 0.16), _oc);              // brine lies level
+      r += _oc[0] * P.w[2]; g += _oc[1] * P.w[2]; b += _oc[2] * P.w[2];
     }
-    // sand cannot sit on a face this steep — anywhere on the island
-    if (slope > 0.34) { mix3(out, C_ROCK_LO, smr(slope, 0.34, 0.85) * 0.78, out); _sandW *= 1 - smr(slope, 0.34, 0.7); }
-    /* ---- TONAL BREAK-UP, AND WHY IT IS NOT A PER-VERTEX HASH ANY MORE -----
-       OWNER (2026-09-01): "the sand varies in colour a little too much idk why
-       it looks weird."
-
-       This line used to be
-           const g = 0.93 + h2(Math.round(x), Math.round(z), S(1301)) * 0.14;
-       — a white-noise HASH, +/-7% of the albedo, evaluated at whatever point
-       the caller happened to be sampling. Three things were wrong with it and
-       the third is the one nobody could see in a screenshot.
-
-       IT WAS THE WRONG FREQUENCY. The old comment called it "one cheap
-       per-vertex break-up so a cell does not read as a tile", which wants
-       GRAIN — but a value carried on vertices 10 m apart and interpolated
-       across the triangles between them is not grain, it is a soft blotch ten
-       metres wide. That is exactly the frequency the eye reads as blotchy.
-
-       IT DREW THE MESH IT WAS HIDING. White noise interpolated over a triangle
-       grid puts a tone extremum on every vertex, so the term meant to break
-       the grid up was the thing making the grid legible.
-
-       AND IT WAS NOT ATTACHED TO THE WORLD — the real answer to "idk why".
-       colourAt has four callers and they sample at four different spacings:
-       the clipmap's seven levels at 10/20/40...640 m, the arena mesh at its
-       own cell, the minimap at metres-per-pixel, and the battle skirt at a
-       single point. A hash asked at 10 m spacing and at 40 m spacing returns
-       UNRELATED values for the same piece of ground, so one patch of desert
-       had a different tone for every level that might draw it. Measured over a
-       640 m patch (tools/warlord-sand-tone.mjs): the same ground moved up to
-       12.99% in tone, mean 2.64%, purely by changing which ring drew it. Ride
-       toward a dune and it changes colour under you; stand at a ring seam and
-       two tones meet along it. That is the weirdness, and it is invisible in
-       any single frame, which is why it survived.
-
-       So the break-up is now a function of WORLD POSITION ONLY, at a
-       wavelength coarse enough that every level which applies it can actually
-       sample it, faded out before a level gets too coarse to carry it (a
-       lattice sampled coarser than about half its wavelength is noise again —
-       Nyquist, not taste). Same ground, same tone, whoever is drawing it:
-       worst drift 0.73%, mean 0.13%. And the amplitude comes down from +/-7%
-       to +/-2.5%, because he is right that it was too much: on flat sand a 14%
-       albedo swing is a stain, not a variation. The fine break-up the surface
-       actually reads is the curvature term at the call site, which is tied to
-       the shape of the ground instead of to a random number. */
-    const g = 1 + (vn(x, z, TONE_WAVE, S(1301)) - 0.5) * 2 *
-      (TONE_AMP * clamp((TONE_WAVE * 0.5 - (cell || 0)) / (TONE_WAVE * 0.25), 0, 1));
-    out[0] *= g; out[1] *= g; out[2] *= g;
+    if (P.w[3] > 0.001) {
+      w += P.w[3] * (0.22 + 0.62 * vn(x, z, 130, S(1221)));
+      r += C_GRAVEL[0] * P.w[3]; g += C_GRAVEL[1] * P.w[3]; b += C_GRAVEL[2] * P.w[3];
+    }
+    out[0] = r; out[1] = g; out[2] = b;
+    if (dry > 0) { mix3(out, C_SILT, dry, out); w = lerp(w, 0.3 + 0.55 * smr(slope, 0.08, 0.5), dry); }
+    // stone shows where the ground is too steep for sand; a dune never is
+    const st = smr(slope, 0.42, 0.75) * Math.max(bare, dry, P.w[3], P.w[2]) + smr(slope, 0.80, 1.1);
+    if (st > 0) { mix3(out, C_ROCK_LO, Math.min(1, st) * 0.78, out); w *= 1 - Math.min(1, st); }
+    /* THE OASIS IS A WEIGHT, NOT A LABEL: the scrub fades over the outer
+       third of the bowl and whatever is under it shows through the margin. */
+    for (let i = 0; i < oases.length; i++) {
+      const d = Math.hypot(x - oases[i].x, z - oases[i].z), R = oases[i].r;
+      if (d > R * 1.6) continue;
+      const ow = 1 - smr(d, R * 0.85, R * 1.6), up = smr(y - oases[i].floorY, 2.5, 11);
+      mix3(C_REED, C_GREEN, smr(y - oases[i].floorY, 1.2, 3.0), _oc);
+      mix3(out, _oc, ow * (1 - up), out);
+      w *= 1 - ow * (1 - up);
+    }
+    _sandW = lerp(w, 1, 1 - smr(coast, 40, 130));
     return out;
   }
-  function oasisFloorNear(x, z) {
-    let best = 0, bd = 1e9;
-    for (let i = 0; i < oases.length; i++) {
-      const d = Math.hypot(x - oases[i].x, z - oases[i].z);
-      if (d < bd) { bd = d; best = oases[i].floorY; }
-    }
-    return best;
+  // the game's one sand here (world/sand_look.js), without its ripples and grains: for the map, the skirt and the prints
+  const _lay = { level: 0 };
+  function sandTint(x, y, z, slope, out) {
+    const l = 1 / Math.sqrt(1 + slope * slope);
+    _lay.level = (1 - smr(slope, 0.03, 0.13)) * (1 - smr(y, 3, 11));
+    return CBZ.sandLook.soft(out, x, y, z, slope * l, l, 0, 100, 1, _lay);
   }
-
+  D.sandTint = sandTint;
+  function colourAt(x, z, y, slope, out) {
+    groundAt(x, z, y, slope, out);
+    mix3(out, sandTint(x, y, z, slope, _oc), _sandW, out);
+    if (y < SEA_Y - 0.2) mix3(C_SEABED, out, smr(y, -9, 0) * 0.6, out);
+    return out;
+  }
+  const C_SEABED = [0.10, 0.14, 0.11];
   /* ============================================================ THE MESH
-     Seven clipmap levels. Every level is the SAME 64x64 grid; only the cell
-     size differs, so one buffer layout serves all of them and a rebuild is
-     a rewrite of position.y + colour, never an allocation. */
+     Nine clipmap levels, each the SAME 80x80 grid at twice the cell of the one
+     inside it: 2.5 m under your feet out to 100 m, 640 m at the horizon. Heights
+     and colours scroll with the camera, so moving on a cell costs one row. */
   const RING = 40;              // quads from centre to edge, per level
-  const N = RING * 2;           // 64 quads across
-  const VN = N + 1;             // 65 vertices across
-  /* 10 m x 40 quads = the finest ring reaches 400 m, and that number is the
-     one the pictures argued about: at 8 m x 32 the level 0/1 seam landed 256 m
-     out — right on the dune crest in front of you — and the resolution jump
-     read as a serrated edge along the skyline. 400 m puts the first seam past
-     the dune you are looking at, for 6 561 vertices a rebuild instead of
-     4 225 (2.9 ms, once every 10 m of riding). */
-  const CELL0 = 10;             // metres per quad, finest level
-  const LEVELS = FLAG_FLATLOD ? 1 : 7;
+  const N = RING * 2;
+  const VN = N + 1;
+  const CELL0 = 2.5;            // metres per quad, finest level
+  const LEVELS = FLAG_FLATLOD ? 1 : 9;
+  const MARGIN = 4, HB = VN + MARGIN * 2;     // heights kept past the edge, for slopes and hollows
+  // a coarse ring lies this much under the finer one it overlaps (metres)
+  const DROP = [0, 0.06, 0.18, 0.45, 0.9, 1.35, 1.8, 2.25, 2.7];
 
   let root = null, levels = [], water = null, oasisWater = null;
   let built = false, visible = false;
-  const heightBuf = new Float32Array(VN * VN);
-  const dirtyQueue = [];
 
   /* ============================================================ THE SURFACE
      YOU CAN SEE — as opposed to the surface the maths believes in.
@@ -701,274 +589,271 @@
      the finest ring.
 
      THREE THINGS MAKE IT CHEAP AND EXACT:
-       · Level 0's lattice is global. cx = round(camX/cell)*cell and cell is
-         10, so every level-0 vertex sits on a multiple of 10 no matter where
-         the camera is — the snap cancels and this needs no camera state.
-       · Level 0's bias is -0.45 * 0 = 0. The vertex-lowering that separates
-         the coarse rings does not apply on the ring you walk on, so there is
-         nothing to add back.
-       · The winding is fixed: idx.push(a, c, b, b, c, d) with a=(k,j),
-         b=(k+1,j), c=(k,j+1), d=(k+1,j+1). The diagonal is c-b, so u+v<=1 is
-         the a,c,b triangle and u+v>1 is the b,c,d one.
+       · Level 0's lattice is global: every vertex sits on a multiple of CELL0
+         no matter where the camera is, so this needs no camera state.
+       · Level 0 is not dropped (DROP[0] is 0).
+       · A quad is cut along whichever diagonal its ends differ less in height
+         (quadCut), which is a function of the four heights alone. A brink
+         running slantwise over the grid stays a line instead of a saw.
 
-     LIMIT, stated rather than hidden: level 0 reaches RING*CELL0 = 400 m from
-     the camera. Past that the ground is drawn by a coarser ring with a bigger
-     chord AND a non-zero bias, and this function is wrong. Everything that
-     needs it — your boots, your column, a battle line — is inside 400 m, and
-     a man 400 m away is four pixels tall. Callers wanting the analytic truth
-     (pathing, the map, spawn placement) must keep using heightAt: this is a
-     RENDERING answer and it must never become the sim's. */
-  function renderHeightAt(x, z) {
-    const cell = CELL0;
+     Level 0 reaches RING*CELL0 = 100 m from the camera (its rim goes over into the
+     next, see settle); past that the ground is drawn by ring `lv`, twice as coarse
+     and twice as far each time and let down a little: drawnAt(x, z) asks the ring
+     that is under the point now. Callers wanting the analytic truth (pathing, the map,
+     spawn placement) must keep using heightAt: this is a RENDERING answer and it
+     must never become the sim's. */
+  // quads with corners a (x, z), b (+x), c (+z), d (+x +z): true = the cut runs a-d
+  function quadCut(a, b, c, d) { return Math.abs(a - d) < Math.abs(b - c); }
+  D.quadCut = quadCut;
+  function renderHeightAt(x, z, lv) {
+    if (lv) return ringHeightAt(x, z, CELL0 * (1 << lv)) - DROP[lv];
+    return ringHeightAt(x, z, CELL0);
+  }
+  // the drawn ground, off the rings as they lie; the curve itself past the third (a man is four pixels there)
+  function drawnAt(x, z) {
+    for (let i = 0; i < levels.length && i < 3; i++) {
+      const L = levels[i], u = (x - L.cx) / L.cell + RING, v = (z - L.cz) / L.cell + RING;
+      if (!(u >= 0 && v >= 0 && u < N && v < N)) continue;
+      const a = Math.floor(u), b = Math.floor(v), P = L.geo.attributes.position.array, o = (b * VN + a) * 3 + 1;
+      return inQuad(P[o], P[o + 3], P[o + VN * 3], P[o + VN * 3 + 3], u - a, v - b);
+    }
+    return heightAt(x, z);
+  }
+  function inQuad(ya, yb, yc, yd, u, v) {
+    if (quadCut(ya, yb, yc, yd)) return u > v ? ya + (yb - ya) * u + (yd - yb) * v : ya + (yc - ya) * v + (yd - yc) * u;
+    if (u + v <= 1) return ya + (yb - ya) * u + (yc - ya) * v;
+    return yd + (yc - yd) * (1 - u) + (yb - yd) * (1 - v);
+  }
+  function ringHeightAt(x, z, cell) {
     const gx = Math.floor(x / cell) * cell;
     const gz = Math.floor(z / cell) * cell;
     const u = (x - gx) / cell, v = (z - gz) / cell;
-    const ya = heightAt(gx, gz);
-    const yb = heightAt(gx + cell, gz);
-    const yc = heightAt(gx, gz + cell);
-    if (u + v <= 1) return ya + (yb - ya) * u + (yc - ya) * v;
-    const yd = heightAt(gx + cell, gz + cell);
-    return yd + (yc - yd) * (1 - u) + (yb - yd) * (1 - v);
+    coarse = cell;
+    const ya = heightAt(gx, gz), yb = heightAt(gx + cell, gz), yc = heightAt(gx, gz + cell), yd = heightAt(gx + cell, gz + cell);
+    coarse = 0;
+    return inQuad(ya, yb, yc, yd, u, v);
   }
 
-  /* ============================================================ THE SAND SHADER
-     The island used to be a per-VERTEX Lambert: lighting evaluated at vertices
-     10 m apart (640 m on the far rings) and smeared across the triangles, so
-     the sun could never draw anything smaller than a quad and the whole erg
-     photographed as smooth brown modelling clay. Two changes, one material:
-
-       - PER-PIXEL lighting (Phong with a near-zero specular: dry sand is
-         almost Lambertian, but a hair of sheen at grazing angles is what the
-         eye reads as grains catching the sun).
-       - a WORLD-SPACE SURFACE the mesh cannot carry: wind ripples (a 0.85 m
-         asymmetric band, warped so it never ruled-lines, plus a 7.5 m set on
-         top), perturbing the NORMAL rather than the colour, so they light
-         and shadow with the sun and swing as the day turns; and a grain
-         term in the albedo. All of it fades with distance and with fwidth
-         so the far rings do not shimmer, and all of it is weighted by the
-         per-vertex `sandW` colourAt writes: salt, rock, wet beach and oasis
-         scrub stay smooth.
-
-     The NO SCATTER block below said it: texture on the sand belongs in the
-     SURFACE, not in objects. This is that. */
+  /* ============================================================ THE GROUND'S MATERIAL
+     The game's one sand over whatever ground is under it (world/sand_look.js:
+     stones, cracked mud, the crust of a pan, the beds in a cliff), and its beach
+     where the sea is near (world/water_shore.js). */
   let sandMat = null;
   function sandMaterial() {
     if (sandMat) return sandMat;
-    const m = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 7, specular: 0x0b0906 });
+    const m = new THREE.MeshLambertMaterial({ vertexColors: true }), look = CBZ.sandLook, bare = look.bare();
+    m.name = "warlord-ground";
     m.onBeforeCompile = function (sh) {
-      sh.uniforms.uWind = { value: new THREE.Vector2(0.83, 0.55) };
+      Object.assign(sh.uniforms, look.uniforms, bare.uniforms);
       sh.vertexShader = sh.vertexShader
-        .replace("#include <common>", "#include <common>\nattribute float sandW;\nvarying float vSand;\nvarying vec3 vWP;")
-        .replace("#include <project_vertex>", "#include <project_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvSand = sandW;");
+        .replace("#include <common>", "#include <common>\nattribute vec2 sandW;\nvarying vec2 vSand;\nvarying vec3 vWP;\nvarying float vUp;")
+        .replace("#include <project_vertex>", "#include <project_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vSand = sandW; vUp = objectNormal.y;");
       sh.fragmentShader = sh.fragmentShader
-        .replace("#include <common>", [
-          "#include <common>",
-          "uniform vec2 uWind;",
-          "varying float vSand;",
-          "varying vec3 vWP;",
-          "float wlH(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }",
-          "float wlN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);",
-          "  return mix(mix(wlH(i), wlH(i+vec2(1.0,0.0)), f.x), mix(wlH(i+vec2(0.0,1.0)), wlH(i+vec2(1.0,1.0)), f.x), f.y); }",
+        .replace("#include <common>", "#include <common>\nvarying vec2 vSand;\nvarying vec3 vWP;\nvarying float vUp;\n" + look.decl + bare.glsl + "\nfloat wlK = 1.0; vec3 wlTilt = vec3(0.0);")
+        .replace("#include <alphamap_fragment>", [
+          "wlK = smoothstep(0.32, 0.68, vSand.x + (cbzFray(vWP.xz) * 0.7 + cbzSdN(vWP.xz * 0.06) * 0.3 - 0.5) * 0.62);",
+          "vec3 wlX = dFdx(vWP), wlY = dFdy(vWP);",
+          "if (wlK < 1.0) wlTilt = cbzBare(diffuseColor.rgb, vWP, vUp, wlX, wlY) * (1.0 - wlK);",
+          "#include <alphamap_fragment>",
         ].join("\n"))
-        .replace("#include <color_fragment>", [
-          "#include <color_fragment>",
-          "float wlD = length(vViewPosition);",
-          "float wlFine = 1.0 - smoothstep(18.0, 90.0, wlD);",
-          "float wlMid = 1.0 - smoothstep(150.0, 900.0, wlD);",
-          "float wlG = wlN(vWP.xz * 2.7) * 0.6 + wlN(vWP.xz * 0.61) * 0.4;",
-          "float wlS = wlN(vWP.xz * 0.031 + 7.0) * 0.6 + wlN(vWP.xz * 0.0071) * 0.4;",
-          "diffuseColor.rgb *= 1.0 + (wlG - 0.5) * 0.12 * wlFine + (wlS - 0.5) * 0.16 * wlMid * (0.35 + 0.65 * vSand);",
-        ].join("\n"))
-        .replace("#include <normal_fragment_maps>", [
-          "#include <normal_fragment_maps>",
-          "{",
-          "  vec2 wp = vWP.xz;",
-          "  vec2 wd = normalize(uWind + (vec2(wlN(wp * 0.004), wlN(wp * 0.004 + 3.1)) - 0.5) * 0.9);",
-          "  float warp = wlN(wp * 0.045) * 5.0 + wlN(wp * 0.19) * 1.3;",
-          "  float ph1 = dot(wp, wd) * 7.39 + warp * 6.2832;",
-          "  float ph2 = dot(wp, wd) * 0.83 + warp * 2.1;",
-          "  float aa1 = clamp(1.6 - fwidth(ph1) * 0.9, 0.0, 1.0);",
-          "  float aa2 = clamp(1.6 - fwidth(ph2) * 0.9, 0.0, 1.0);",
-          "  float c1 = cos(ph1); float t1 = c1 * (1.0 + 0.55 * c1) - 0.27;",
-          "  float c2 = cos(ph2); float t2 = c2 * (1.0 + 0.45 * c2) - 0.2;",
-          "  float amp = vSand * (t1 * 0.30 * aa1 * wlFine + t2 * 0.16 * aa2 * wlMid);",
-          "  vec3 tw = vec3(wd.x, 0.0, wd.y) * amp;",
-          "  normal = normalize(normal - (viewMatrix * vec4(tw, 0.0)).xyz);",
-          "}",
-        ].join("\n"));
+        .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = normalize(normal - (viewMatrix * vec4(wlTilt, 0.0)).xyz);");
     };
-    m.customProgramCacheKey = function () { return "wl-sand-1"; };
-    sandMat = m;
-    return m;
+    m.customProgramCacheKey = function () { return "wl-ground-3"; };
+    CBZ.shoreGround(m, { coast: [34, 95], sand: CBZ.SEA_SAND, tread: 0.12, ripple: 0.8 });
+    look.dress(m, { weight: "wlK * (1.0 - shK)", tone: "vSand.y", hor: true });
+    return (sandMat = CBZ.waterCausticMaterial(m) || m);
   }
   D.sandMaterial = function () { return THREE ? sandMaterial() : null; };
 
   function makeLevel(i) {
-    const cell = CELL0 * Math.pow(2, FLAG_FLATLOD ? 6 : i);
-    const span = cell * N;
+    const cell = CELL0 * Math.pow(2, FLAG_FLATLOD ? 8 : i);
     const geo = new THREE.BufferGeometry();
     const pos = new Float32Array(VN * VN * 3);
-    const col = new Float32Array(VN * VN * 3);
     for (let j = 0; j < VN; j++) for (let k = 0; k < VN; k++) {
       const o = (j * VN + k) * 3;
       pos[o] = (k - RING) * cell;
       pos[o + 2] = (j - RING) * cell;
     }
-    /* THE HOLE, WITH AN OVERLAP. Level i-1 covers ±RING*cell/2 around ITS
-       centre, and the two centres snap to different lattices so they can
-       disagree by one of this level's cells. A hole cut at exactly
-       RING/2 is therefore a hole cut one cell too big half the time — a
-       ring of sky through the ground, which is precisely how the first
-       draft looked. Two cells of deliberate overlap; the coarse level is
-       polygon-offset behind so the band does not z-fight. */
-    const hole = i === 0 ? -1 : (RING / 2 - 2);
-    const idx = [];
+    /* THE HOLE, WITH AN OVERLAP. The level inside covers half of this one
+       round ITS centre, and the two centres snap to different lattices, so a
+       hole of exactly half would be one cell too big half the time. */
+    const hole = i === 0 ? -1 : (RING / 2 - 2), quads = [];
     for (let j = 0; j < N; j++) for (let k = 0; k < N; k++) {
-      if (hole > 0) {
-        const dj = Math.abs(j - RING + 0.5), dk = Math.abs(k - RING + 0.5);
-        if (dj < hole && dk < hole) continue;
-      }
-      const a = j * VN + k, b = a + 1, c = a + VN, d = c + 1;
-      idx.push(a, c, b, b, c, d);
+      if (hole > 0 && Math.abs(j - RING + 0.5) < hole && Math.abs(k - RING + 0.5) < hole) continue;
+      quads.push(j * VN + k);
     }
-    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
-    geo.setAttribute("sandW", new THREE.BufferAttribute(new Float32Array(VN * VN), 1));
-    geo.setIndex(idx.length > 65535 ? new THREE.Uint32BufferAttribute(idx, 1)
-                                    : new THREE.Uint16BufferAttribute(idx, 1));
-    /* NO polygonOffset. Two drafts used it to keep the coarse ring behind the
-       fine one in the two-cell overlap band, and the second draft's
-       screenshot is why it is gone: polygon offset is SLOPE-SCALED, and a
-       coarse terrain triangle seen at a grazing angle six kilometres away
-       has an enormous depth slope, so a factor of 12 pushed the far half of
-       the island tens of metres behind the sea plane. The horizon rendered
-       as a comb of blue and sand stripes across the whole screen.
-
-       A WORLD-SPACE DROP instead: level i sits 0.45·i metres lower than the
-       one inside it. View-independent, so it cannot blow up at a grazing
-       angle; 2.7 m on the coarsest level, which is invisible at the eight
-       kilometres that level is ever seen from; and it slopes the far
-       coastline slightly UNDER the water, which is the right direction for
-       a shoreline nothing out there can resolve anyway. */
-    const mat = sandMaterial();
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.receiveShadow = i < 2;          // shadows only where you can see them
+    const attr = function (n) { const a = new THREE.BufferAttribute(new Float32Array(VN * VN * n), n); a.setUsage(THREE.DynamicDrawUsage); a._cbzKeep = true; return a; };
+    const pa = new THREE.BufferAttribute(pos, 3); pa.setUsage(THREE.DynamicDrawUsage); pa._cbzKeep = true;
+    geo.setAttribute("position", pa);
+    geo.setAttribute("normal", attr(3));
+    geo.setAttribute("color", attr(3));
+    geo.setAttribute("sandW", attr(2));
+    geo.setAttribute("aHor", attr(2));
+    const ix = new THREE.BufferAttribute(new Uint16Array(quads.length * 6), 1);
+    ix.setUsage(THREE.DynamicDrawUsage); ix._cbzKeep = true;
+    geo.setIndex(ix);
+    const mesh = new THREE.Mesh(geo, sandMaterial());
+    mesh.receiveShadow = cell < 20;      // shadows only where you can see them
     mesh.frustumCulled = false;          // it is centred on the camera; culling it is never right
     mesh.userData.terrain = true;
     mesh.renderOrder = -10 + i;
-    return { i: i, cell: cell, span: span, bias: -0.45 * i, mesh: mesh, geo: geo, cx: NaN, cz: NaN, dirty: true };
+    return { i: i, cell: cell, drop: FLAG_FLATLOD ? 0 : DROP[i], again: true, mesh: mesh, geo: geo, quads: Uint16Array.from(quads), cx: NaN, cz: NaN,
+      h: new Float32Array(HB * HB), nor: new Float32Array(VN * VN * 3), hor: new Float32Array(VN * VN * 2) };   // its own land, before the rim
   }
 
+  // move a W x W picture of n numbers a square by (dk, dj) squares
+  function scroll(a, W, n, dk, dj) {
+    const k0 = Math.max(0, -dk), k1 = Math.min(W, W - dk);
+    for (let c = 0; c < W; c++) {
+      const j = dj >= 0 ? c : W - 1 - c, from = j + dj;
+      if (from < 0 || from >= W) continue;
+      a.copyWithin((j * W + k0) * n, (from * W + k0 + dk) * n, (from * W + k1 + dk) * n);
+    }
+  }
+
+  /* HOW HIGH THE LAND STANDS to the east and to the west of a point, as a tangent: a low
+     sun goes behind it there (sandLook cbzDuneShade). Read off the rings' own heights,
+     the finest that reaches a place; only once all of them stand round the camera. */
+  const LOOKS = [16, 26, 40, 60, 88, 126, 180, 256, 340];
+  function ringY(i, x, z) {
+    for (; i < levels.length; i++) {
+      const L = levels[i], u = (x - L.cx) / L.cell + RING + MARGIN, v = (z - L.cz) / L.cell + RING + MARGIN;
+      if (!(u >= 0 && v >= 0 && u < HB - 1 && v < HB - 1)) continue;
+      const a = Math.floor(u), b = Math.floor(v), o = b * HB + a, h = L.h, p = u - a, q = v - b;
+      return (h[o] * (1 - p) + h[o + 1] * p) * (1 - q) + (h[o + HB] * (1 - p) + h[o + HB + 1] * p) * q;
+    }
+    return -1e9;
+  }
+  function horizonRow(L, j, k0, k1) {
+    const hor = L.hor, wz = L.cz + (j - RING) * L.cell;
+    for (let k = k0; k < k1; k++) {
+      const x = L.cx + (k - RING) * L.cell, y = L.h[(j + MARGIN) * HB + k + MARGIN], o = (j * VN + k) * 2;
+      for (let s = 0; s < 2; s++) {
+        let t = 0;
+        for (let n = 0; n < LOOKS.length; n++) if (LOOKS[n] >= L.cell) { const q = (ringY(L.i, s ? x - LOOKS[n] : x + LOOKS[n], wz) - y) / LOOKS[n]; if (q > t) t = q; }
+        hor[o + s] = t;
+      }
+    }
+  }
+  function horizons(L) {
+    for (let j = 0; j < VN; j++) horizonRow(L, j, 0, VN);
+    L.again = false; settle(L);
+  }
+
+  /* A RING AS IT IS DRAWN: its own land, let down by its drop, and toward the rim more
+     and more that of the ring outside it, which it meets there without a step in the
+     crests, the light or the long shadows. */
+  const RIM = 28;                                  // quads from the centre
+  // (the drop fades out toward the sea: a wadi's floor is two metres above it)
+  function down(y, drop) { return y - drop * (y > 9 ? 1 : y > 0 ? y / 9 : 0); }
+  function settle(L) {
+    const A = L.geo.attributes, pos = A.position.array, nor = A.normal.array, hor = A.aHor.array, h = L.h, up = levels[L.i + 1];
+    nor.set(L.nor); hor.set(L.hor);
+    // where this ring's middle lies on the next one's lattice, in its quads
+    const uk = up ? (L.cx - up.cx) / up.cell : NaN, uj = up ? (L.cz - up.cz) / up.cell : NaN, rim = Math.abs(uk) < 16 && Math.abs(uj) < 16;
+    for (let j = 0; j < VN; j++) for (let k = 0; k < VN; k++) {
+      const t = j * VN + k, o = t * 3 + 1;
+      pos[o] = down(h[(j + MARGIN) * HB + k + MARGIN], L.drop);
+      const m = Math.max(Math.abs(k - RING), Math.abs(j - RING));
+      if (!rim || m <= RIM) continue;
+      const w = sm((m - RIM) / (RING - 1 - RIM)), v = 1 - w;
+      const x = (k - RING) / 2 + uk + RING, z = (j - RING) / 2 + uj + RING, a = Math.floor(x), b = Math.floor(z), p = x > a ? 1 : 0, q = z > b ? 1 : 0;
+      // (its corners, edges' middles and centres are all this lattice has of the next one's quads)
+      const g = (b + MARGIN) * HB + a + MARGIN, H = up.h, f = b * VN + a;
+      let e1 = 0, e2 = p + q * VN;                   // the two of its corners this one lies between
+      let y = (H[g] + H[g + p + q * HB]) / 2;
+      if (p && q && !quadCut(H[g], H[g + 1], H[g + HB], H[g + HB + 1])) { y = (H[g + 1] + H[g + HB]) / 2; e1 = 1; e2 = VN; }
+      pos[o] = pos[o] * v + (down(y, up.drop) - (m === RING ? 0.02 : 0)) * w;
+      e1 += f; e2 += f;
+      for (let c = 0; c < 3; c++) nor[t * 3 + c] = nor[t * 3 + c] * v + (up.nor[e1 * 3 + c] + up.nor[e2 * 3 + c]) * 0.5 * w;
+      for (let c = 0; c < 2; c++) hor[t * 2 + c] = hor[t * 2 + c] * v + (up.hor[e1 * 2 + c] + up.hor[e2 * 2 + c]) * 0.5 * w;
+    }
+    A.position.needsUpdate = A.normal.needsUpdate = A.aHor.needsUpdate = true;
+    const Q = L.quads, I = L.geo.index.array;
+    for (let i = 0, w = 0; i < Q.length; i++) {
+      const a = Q[i], b = a + 1, c = a + VN, d = c + 1;
+      if (quadCut(pos[a * 3 + 1], pos[b * 3 + 1], pos[c * 3 + 1], pos[d * 3 + 1])) { I[w++] = a; I[w++] = c; I[w++] = d; I[w++] = a; I[w++] = d; I[w++] = b; }
+      else { I[w++] = a; I[w++] = c; I[w++] = b; I[w++] = b; I[w++] = c; I[w++] = d; }
+    }
+    L.geo.index.needsUpdate = true;
+  }
+
+  // centre a level on the camera; returns how many heights that took
   function fillLevel(L, camX, camZ) {
-    const cell = L.cell;
-    const cx = Math.round(camX / cell) * cell;
-    const cz = Math.round(camZ / cell) * cell;
+    const cell = L.cell, cx = Math.round(camX / cell) * cell, cz = Math.round(camZ / cell) * cell;
+    let dk = Math.round((cx - L.cx) / cell), dj = Math.round((cz - L.cz) / cell);
+    const all = !(Math.abs(dk) < VN - 8 && Math.abs(dj) < VN - 8);
     L.cx = cx; L.cz = cz;
-    const pos = L.geo.attributes.position.array;
-    const col = L.geo.attributes.color.array;
-    const swA = L.geo.attributes.sandW.array;
-    // pass 1: heights. Every vertex, hole included — the hole vertices cost
-    // 25% more heightAt and buy correct slopes at the hole's edge, which is
-    // where a wrong normal is most visible.
-    for (let j = 0; j < VN; j++) {
-      const wz = cz + (j - RING) * cell;
-      for (let k = 0; k < VN; k++) {
-        heightBuf[j * VN + k] = heightAt(cx + (k - RING) * cell, wz);
+    const A = L.geo.attributes, nor = L.nor, col = A.color.array, sw = A.sandW.array, h = L.h;
+    if (!all) { scroll(h, HB, 1, dk, dj); scroll(nor, VN, 3, dk, dj); scroll(col, VN, 3, dk, dj); scroll(sw, VN, 2, dk, dj); scroll(L.hor, VN, 2, dk, dj); } else { dk = dj = 0; L.again = true; }
+    let n = 0;
+    coarse = cell;
+    for (let j = 0; j < HB; j++) {
+      const old = !all && j + dj >= 0 && j + dj < HB, wz = cz + (j - RING - MARGIN) * cell;
+      for (let k = 0; k < HB; k++) {
+        if (old && k + dk >= 0 && k + dk < HB) continue;
+        h[j * HB + k] = heightAt(cx + (k - RING - MARGIN) * cell, wz); n++;
       }
     }
-    // pass 2: y + colour. Slope comes from the grid neighbours, not from two
-    // more heightAt calls — the finite difference is already in the buffer
-    // and asking the function again would triple the cost of a rebuild.
-    const inv = 1 / (2 * cell);
+    coarse = 0;
+    const e = Math.max(1, Math.min(MARGIN, Math.round(10 / cell))), inv = 1 / (2 * cell);
     for (let j = 0; j < VN; j++) {
-      const wz = cz + (j - RING) * cell;
+      const old = !all && j + dj >= 0 && j + dj < VN, wz = cz + (j - RING) * cell;
       for (let k = 0; k < VN; k++) {
-        const t = j * VN + k, o = t * 3;
-        const y = heightBuf[t];
-        /* THE LEVEL BIAS FADES OUT AT THE WATERLINE. Flat -0.45·i sank the
-           wadi floors (which bottom out at ~2 m) below the sea plane on the
-           coarse rings and the island grew blue rivers. Scaled by height, it
-           is full strength up on the terrain where the levels overlap and
-           zero where a metre matters. */
-        pos[o + 1] = y + L.bias * (y > 9 ? 1 : y > 0 ? y / 9 : 0);
-        const xl = heightBuf[t - (k > 0 ? 1 : 0)], xr = heightBuf[t + (k < N ? 1 : 0)];
-        const zl = heightBuf[t - (j > 0 ? VN : 0)], zr = heightBuf[t + (j < N ? VN : 0)];
-        const slope = Math.hypot((xr - xl) * inv, (zr - zl) * inv);
-        colourAt(cx + (k - RING) * cell, wz, y, slope, _c, cell);
-        swA[t] = _sandW;
-        /* CURVATURE SHADING — the cheapest ambient occlusion there is, and
-           the single biggest thing between "rolling cream hills" and "an
-           erg". A Lambert sun tells you which way a face points and nothing
-           at all about whether it is in a hollow, so a dune trough lit
-           head-on photographed exactly as bright as the crest above it and
-           the whole desert flattened into paper. This compares the vertex to
-           the mean of its four neighbours — already in the buffer, so it is
-           four adds — and darkens hollows, brightens crests. Clamped hard
-           because the same term at the foot of a mesa would paint a black
-           halo round it. */
-        const curv = ((xl + xr + zl + zr) * 0.25 - y) / cell;
-        const ao = 1 - clamp(curv * 4.6, -0.20, 0.38);
+        if (old && k + dk >= 0 && k + dk < VN) continue;
+        const t = j * VN + k, o = t * 3, q = (j + MARGIN) * HB + k + MARGIN, y = h[q];
+        const gx = (h[q + 1] - h[q - 1]) * inv, gz = (h[q + HB] - h[q - HB]) * inv, l = 1 / Math.sqrt(1 + gx * gx + gz * gz);
+        nor[o] = -gx * l; nor[o + 1] = l; nor[o + 2] = -gz * l;
+        groundAt(cx + (k - RING) * cell, wz, y, Math.hypot(gx, gz), _c);
+        // a hollow sees less of the sky than a crest does
+        const hol = ((h[q + e] + h[q - e] + h[q + e * HB] + h[q - e * HB]) * 0.25 - y) / (cell * e), ao = 1 - clamp(hol * 0.9, -0.05, 0.16);
         col[o] = _c[0] * ao; col[o + 1] = _c[1] * ao; col[o + 2] = _c[2] * ao;
+        sw[t * 2] = _sandW; sw[t * 2 + 1] = ao;
       }
+      if (!L.again) { if (!old) horizonRow(L, j, 0, VN); else if (dk > 0) horizonRow(L, j, VN - dk, VN); else if (dk < 0) horizonRow(L, j, 0, -dk); }
     }
-    L.geo.attributes.position.needsUpdate = true;
-    L.geo.attributes.color.needsUpdate = true;
-    L.geo.attributes.sandW.needsUpdate = true;
-    L.geo.computeVertexNormals();
+    A.color.needsUpdate = A.sandW.needsUpdate = true;
+    settle(L);
     L.mesh.position.set(cx, 0, cz);
-    L.dirty = false;
+    return n;
   }
 
-  /* ============================================================ WATER */
+  /* ============================================================ WATER
+     The game's one sea (world/water_spec.js) with its surf and swash
+     (world/water_shore.js), over this island's own bed. */
+  let shore = null;
   function makeWater() {
-    const g = new THREE.PlaneGeometry(BOUNDS * 6, BOUNDS * 6);
-    g.rotateX(-Math.PI / 2);
-    /* Phong, not Lambert, for exactly one reason: the sun glint. A desert
-       island photographs as a hot sky over dead-flat blue without it, and
-       one specular highlight is the whole difference between "water" and
-       "a blue plane". */
-    /* THE SEA IS TRANSLUCENT, and that is the whole difference between
-       "water" and "a blue plane". r128 draws opaque first, so the SEABED is
-       already in the buffer when this blends over it: the sand shelf shows
-       through in the shallows and goes dark as the bottom falls away, which
-       is the depth gradient that makes a coast read. depthWrite off (the
-       plane must not occlude what it is tinting) with the depth TEST still
-       on, so the island above the waterline still occludes it correctly —
-       the same trick games/battle.html's ocean uses, for the same reason.
-       Phong rather than Lambert for one specular highlight: a desert island
-       under a hot sky with no glint on the water looks like a map.
-
-       THE BASE COLOUR IS DARKER THAN IT LOOKS IT SHOULD BE. ACES plus the
-       sRGB output transform lifts mid-tones hard, and 0x0d3247 — already a
-       dark navy on paper — photographed as a bright tropical cyan against
-       this sand. Judge a water colour from the screenshot, never from the
-       hex. */
-    const m = new THREE.MeshPhongMaterial({
-      color: 0x07202e, shininess: 88, specular: 0x3f7288,
-      transparent: true, opacity: 0.80, depthWrite: false,
-    });
-    const mesh = new THREE.Mesh(g, m);
+    CBZ.SEA_Y = SEA_Y;
+    const chart = CBZ.shoreChart({ signed: coastAt, depth: function (d) { return -seabed(d); }, bounds: { minX: -BOUNDS, maxX: BOUNDS, minZ: -BOUNDS, maxZ: BOUNDS } });
+    const U = CBZ.waterCommonUniforms();
+    U.uSeaY.value = SEA_Y; U.fixedSeaY = true;
+    CBZ.waterPageSeaY(SEA_Y);
+    const mat = CBZ.waterSeaMaterial({ kind: "city", uniforms: U, fieldTex: chart.tex, fieldBounds: chart.bounds, name: "CBZ Ocean Water" });
+    CBZ.waterSelfDrive(mat);
+    if (CBZ.waterCausticUniforms && CBZ.waterCausticUniforms.uCauSeaY) CBZ.waterCausticUniforms.uCauSeaY.value = SEA_Y;
+    const mesh = new THREE.Mesh(CBZ.waterBuildSeaGeometry(), mat);
+    mesh.name = "world-sea";
     mesh.position.y = SEA_Y;
-    mesh.receiveShadow = false;
+    mesh.frustumCulled = false;                  // the shader centres it on the camera
     mesh.matrixAutoUpdate = false;
     mesh.updateMatrix();
-    mesh.renderOrder = 6;
+    mesh.renderOrder = -1;
+    mesh.userData.waterSurface = true;
+    shore = CBZ.shoreFollow({ signed: coastAt, raw: coastAt, seaY: SEA_Y, slope: 0.078, breaker: 1.15, runup: 4.6 });
     return mesh;
   }
   function makeOasisWater() {
     const grp = new THREE.Group();
-    const mat = new THREE.MeshPhongMaterial({ color: 0x14424c, shininess: 92, specular: 0x7fb4bd,
-      transparent: true, opacity: 0.84, depthWrite: false });
     for (let i = 0; i < oases.length; i++) {
-      const o = oases[i];
-      const g = new THREE.CircleGeometry(o.r * 0.62, 22);
+      const o = oases[i], g = new THREE.CircleGeometry(o.r * 1.1, 40);
       g.rotateX(-Math.PI / 2);
-      const m = new THREE.Mesh(g, mat);
+      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial());
       m.position.set(o.x, o.waterY, o.z);
-      m.renderOrder = 6;
-      m.matrixAutoUpdate = false; m.updateMatrix();
+      m.matrixAutoUpdate = false; m.updateMatrix(); m.updateMatrixWorld(true);
+      CBZ.waterAdoptSea(m, { seaY: o.waterY, renderOrder: -1, horizonFuse: false, pond: true, name: "Oasis Water" });
       grp.add(m);
     }
+    CBZ.waterPageSeaY(SEA_Y);
     return grp;
   }
 
@@ -1232,6 +1117,9 @@
     // feet is a man standing in the sky.
     const c = opts.at || { x: 0, z: 0 };
     for (let i = 0; i < levels.length; i++) fillLevel(levels[i], c.x, c.z);
+    for (let i = levels.length - 1; i >= 0; i--) horizons(levels[i]);      // (a ring's rim asks the one outside it)
+    shore.fill(c.x, c.z);
+    CBZ.shoreUse(shore);
     mapCache = {};
     return root;
   };
@@ -1252,27 +1140,25 @@
       if (o.geometry) o.geometry.dispose();
       if (o.material) { if (Array.isArray(o.material)) o.material.forEach(function (m) { m.dispose(); }); else o.material.dispose(); }
     });
-    root = null; levels = []; water = null; oasisWater = null;
+    if (shore) shore.dispose();
+    root = null; levels = []; water = null; oasisWater = null; shore = null; sandMat = null;
     built = false; visible = false;
-    dirtyQueue.length = 0;
   };
 
   /* ============================================================ FOLLOW
-     Called by the campaign every frame with the camera position. At most
-     ONE level is rebuilt per frame: a rebuild is 4 225 heightAt calls
-     (~1.5 ms measured on this laptop) and doing three in one frame is a
-     visible hitch at exactly the moment you are riding fastest. The finest
-     level is rebuilt first because it is the one under your feet. */
+     Called by the campaign every frame with the camera position. The finest
+     rings first, and so many heights a frame at most (a row is 89 or two): a
+     jump across the island fills its rings one frame after another. */
   D.follow = function (camX, camZ) {
     if (!built || !visible) return;
-    for (let i = 0; i < levels.length; i++) {
-      const L = levels[i];
-      const half = L.cell * 0.5;
-      if (Math.abs(camX - L.cx) > half || Math.abs(camZ - L.cz) > half) { L.dirty = true; }
+    let n = 0;
+    for (let i = 0; i < levels.length && n < 1200; i++) {
+      const L = levels[i], half = L.cell * 0.5;
+      if (Math.abs(camX - L.cx) > half || Math.abs(camZ - L.cz) > half) n += fillLevel(L, camX, camZ);
     }
-    for (let i = 0; i < levels.length; i++) {
-      if (levels[i].dirty) { fillLevel(levels[i], camX, camZ); break; }
-    }
+    // (after a jump: one ring's long shadows a frame, once the land that throws them is there)
+    if (!n) for (let i = levels.length - 1; i >= 0; i--) if (levels[i].again) { horizons(levels[i]); break; }
+    shore.tick(camX, camZ, 1.2);
   };
 
   /* ============================================================ THE MAP
@@ -1311,7 +1197,7 @@
         const xl = hs[t - (k > 0 ? 1 : 0)], xr = hs[t + (k < size - 1 ? 1 : 0)];
         const zl = hs[t - (j > 0 ? size : 0)], zr = hs[t + (j < size - 1 ? size : 0)];
         const slope = Math.hypot((xr - xl) / (2 * step), (zr - zl) / (2 * step));
-        colourAt(x, z, y, slope, _c, step);
+        colourAt(x, z, y, slope, _c);
         // hillshade from a north-west sun, the cartographic convention
         const sh = clamp(0.72 + ((xl - xr) + (zl - zr)) / (step * 2.2), 0.35, 1.5);
         px[o] = clamp(_c[0] * sh * 255, 0, 255);
@@ -1483,25 +1369,27 @@
           if (y < lo) lo = y;
         }
         const cell = span / seg;
-        const cbuf = new Float32Array(nv * 3);
-        const sbuf = new Float32Array(nv);
-        for (let j = 0; j < side; j++) {
-          for (let k = 0; k < side; k++) {
-            const i = j * side + k, oi = i * 3;
-            const xl = hbuf[i - (k > 0 ? 1 : 0)], xr = hbuf[i + (k < seg ? 1 : 0)];
-            const zl = hbuf[i - (j > 0 ? side : 0)], zr = hbuf[i + (j < seg ? side : 0)];
-            const slope = Math.hypot((xr - xl) / (2 * cell), (zr - zl) / (2 * cell));
-            colourAt(wx + pos.getX(i), wz + pos.getZ(i), hbuf[i], slope, _c, cell);
-            sbuf[i] = _sandW;
-            // same curvature term the island uses, so the arena and the
-            // campaign are visibly the same desert and not two deserts
-            const curv = ((xl + xr + zl + zr) * 0.25 - hbuf[i]) / cell;
-            const ao = 1 - clamp(curv * 4.6, -0.20, 0.38);
-            cbuf[oi] = _c[0] * ao; cbuf[oi + 1] = _c[1] * ao; cbuf[oi + 2] = _c[2] * ao;
-          }
+        const cbuf = new Float32Array(nv * 3), sbuf = new Float32Array(nv * 2), tbuf = new Float32Array(nv * 2);
+        for (let j = 0; j < side; j++) for (let k = 0; k < side; k++) {
+          const i = j * side + k, oi = i * 3;
+          const xl = hbuf[i - (k > 0 ? 1 : 0)], xr = hbuf[i + (k < seg ? 1 : 0)];
+          const zl = hbuf[i - (j > 0 ? side : 0)], zr = hbuf[i + (j < seg ? side : 0)];
+          groundAt(wx + pos.getX(i), wz + pos.getZ(i), hbuf[i], Math.hypot((xr - xl) / (2 * cell), (zr - zl) / (2 * cell)), _c);
+          // the same hollows the island has
+          const at = function (a, b) { return hbuf[Math.max(0, Math.min(seg, b)) * side + Math.max(0, Math.min(seg, a))]; };
+          const hol = ((at(k - 4, j) + at(k + 4, j) + at(k, j - 4) + at(k, j + 4)) * 0.25 - hbuf[i]) / (cell * 4), ao = 1 - clamp(hol * 0.9, -0.05, 0.16);
+          cbuf[oi] = _c[0] * ao; cbuf[oi + 1] = _c[1] * ao; cbuf[oi + 2] = _c[2] * ao;
+          sbuf[i * 2] = _sandW; sbuf[i * 2 + 1] = ao;
+          for (let s = 0; s < 2; s++) for (let n = 0; n < LOOKS.length; n++) { const q = k + Math.round(LOOKS[n] / cell) * (s ? -1 : 1); if (q >= 0 && q <= seg) tbuf[i * 2 + s] = Math.max(tbuf[i * 2 + s], (hbuf[j * side + q] - hbuf[i]) / LOOKS[n]); }
+        }
+        const I = g.index.array;
+        for (let j = 0, w = 0; j < seg; j++) for (let k = 0; k < seg; k++) {
+          const a = j * side + k, b = a + 1, c = a + side, d = c + 1, q = quadCut(hbuf[a], hbuf[b], hbuf[c], hbuf[d]);
+          I[w++] = a; I[w++] = c; I[w++] = q ? d : b; I[w++] = q ? a : b; I[w++] = q ? d : c; I[w++] = q ? b : d;
         }
         g.setAttribute("color", new THREE.BufferAttribute(cbuf, 3));
-        g.setAttribute("sandW", new THREE.BufferAttribute(sbuf, 1));
+        g.setAttribute("sandW", new THREE.BufferAttribute(sbuf, 2));
+        g.setAttribute("aHor", new THREE.BufferAttribute(tbuf, 2));
         g.computeVertexNormals();
         const gm = new THREE.Mesh(g, sandMaterial());
         gm.position.set(wx, 0, wz);
@@ -1509,6 +1397,8 @@
         gm.userData.terrain = true;
         CBZ.scene.add(gm);
         raised.meshes.push(gm);
+        // a fight on the beach has the sea beside it
+        if (lo < 0.6 && water) { CBZ.scene.add(water); raised.sea = true; }
 
         /* THE SKIRT. The campaign island is HIDDEN while a battle owns the
            screen, so past the patch there is nothing but sky dome. One flat
@@ -1518,10 +1408,10 @@
            standing on a floating tile. */
         const sk = new THREE.PlaneGeometry(9000, 9000);
         sk.rotateX(-Math.PI / 2);
-        colourAt(wx, wz, base, 0.02, _c, 1e9);
+        colourAt(wx, wz, base, 0.02, _c);
         const skm = new THREE.Mesh(sk, new THREE.MeshLambertMaterial({
           color: new THREE.Color(_c[0] * 0.92, _c[1] * 0.92, _c[2] * 0.92) }));
-        skm.position.set(wx, lo - 0.6, wz);
+        skm.position.set(wx, lo - 0.6 - (raised.sea ? 6 : 0), wz);
         skm.receiveShadow = false;
         skm.matrixAutoUpdate = false; skm.updateMatrix();
         skm.userData.terrain = true;
@@ -1597,12 +1487,13 @@
           if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
           if (M.rebuildColliderGrid) M.rebuildColliderGrid();
         }
+        if (raised.sea && root) root.add(water);
         for (let i = 0; i < raised.meshes.length; i++) {
           const m = raised.meshes[i];
           if (m.parent) m.parent.remove(m);
           m.traverse(function (o) {
             if (o.geometry) o.geometry.dispose();
-            if (o.material && !o.material._shared) {
+            if (o.material && !o.material._shared && o.material !== sandMat) {
               if (Array.isArray(o.material)) o.material.forEach(function (x) { x.dispose(); });
               else o.material.dispose();
             }

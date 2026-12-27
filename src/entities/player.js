@@ -25,21 +25,31 @@
   // The title editor, portrait and multiplayer all use the same compact record.
   // Indices are part of saved data and the wire format. Append choices at the end.
   const LOOK_KEY = CBZ.FRONTIER ? "cbz.frontier.look.v1" : "cbz.city.look.v1";
+  const FACES = CBZ.faces ? CBZ.faces.HER : [], FACE_OF = [9,5,10,15,20,25,30,35,40,45,50,55];      // (the first is the one everybody starts with)
+  // an old save: a face that goes with his skin; hooded eyes were Asian, a broad nose on brown skin of the south
+  const rootsOf = (skin,eyes,nose) => {
+    const L = (.3*(skin>>16&255)+.59*(skin>>8&255)+.11*(skin&255))/255;
+    return L<.36 ? "black" : eyes===2 ? (L>.66?"eastasian":"seasian") : L<.5 ? (nose===2?"black":"southasian") : L<.64 ? (nose===2?"centralam":nose?"latino":"mideast") : "white";
+  };
   const options = [
     ["m", "f"],
-    [0xffe0c5,0xf7d2b3,0xf0c39a,0xe4ac83,0xd39a73,0xc8875f,0xad704d,0x995e40,0x804935,0x6a4232,0x553326,0x3c261f],
-    ["short","buzz","crop","curly","afro","locs","bob","bun","pony","long","pigtail"],
+    [0xf2d8cc,0xedccbe,0xe8c4b4,0xd9af98,0xca9d82,0xbb8c6f,0xa27459,0x8d634a,0x734f3b,0x644534,0x4e362a,0x39271f],
+    ["short","buzz","crop","curly","afro","locs","bob","bun","pony","long","pigtail",
+     "fade","swept","slick","messy","cornrows","receding","balding","straight","waves","curls","braids","pixie","ponylow","lowbun"],
     [0x171516,0x4a3526,0x805132,0xb3643e,0xe6bf80,0xaaa5a2,0xf4edd8,0x613884,0x286675,0xd95586],
     [null,"stubble","moustache","goatee","boxed","full","longstache"],
     [0x2a1a10,0x4a2c18,0x6b5028,0x4d6a3a,0x4a6f9a,0x6f7c86,0x7a5220],
-    [0,1,2], [0,1,2],
+    // whose face, and which of them (entities/faces.js). 0..2 are what an old save calls the shape
+    // of his eyes and of his nose: his skin says the rest. The heritages and nine more faces follow
+    [0,1,2,...FACES], [0,1,2,3,4,5,6,7,8,9,10,11],
     ["average","slim","athletic","muscular","stocky","big","heavy","obese"]
   ];
   function lookOptions(v) {
     if (!Array.isArray(v) || v.length !== options.length) return null;
     for (let i=0; i<options.length; i++) if (!Number.isInteger(v[i]) || v[i]<0 || v[i]>=options[i].length) return null;
-    const [build,skin,hairStyle,hair,beard,eye,eyeShape,nose,physique] = options.map((row,i)=>row[v[i]]);
-    return {build,skin,hairStyle,hair,beard:build==="m"?beard:null,eye,eyeShape,nose,physique,stature:1};
+    const [build,skin,hairStyle,hair,beard,eye,roots,which,physique] = options.map((row,i)=>row[v[i]]);
+    const heritage = typeof roots === "string" ? roots : rootsOf(skin,roots,which);
+    return {build,skin,hairStyle,hair,beard:build==="m"?beard:null,eye,heritage,face:FACE_OF[which],physique,stature:1};
   }
   function savedLook() {
     try {
@@ -66,9 +76,9 @@
     legs: 0xff7a1a, torso: 0xff7a1a, collar: 0xff9747, arms: 0xff7a1a,
     // a fair skin, as authored: every body material shows its hex on screen
     // through the look curve (world/materials.js)
-    skin: 0xf0c39a, hair: 0x4a3526, shoes: 0x2b2b2b,
-    stripes: 0xc85c00, belt: 0x6b4a2a,
-    build: playerBuild, longHair: playerBuild === "f",
+    skin: 0xdfb7a3, hair: 0x4a3526, shoes: 0x2b2b2b, heritage: "white", face: FACE_OF[0],
+    stripes: 0xc85c00, belt: 0x6b4a2a, ownEyes: true,      // (spectacles are bought, not dealt: entities/eyewear.js)
+    build: playerBuild, hairStyle: playerBuild === "f" ? "long" : "short",
     ...lookOptions(selected),
     stature: measurements?.height || 1, physique: measurements?.physique || "average",
   });
@@ -113,6 +123,7 @@
     paint(s.arms, cop ? 0x263a67 : 0xff7a1a);
     paint(s.armsLower, cop ? 0x263a67 : 0xff7a1a);
     paint(s.shoes, cop ? 0x101010 : 0x2b2b2b);
+    if (CBZ.humanDressed) CBZ.humanDressed(playerChar);
     paint(s.stripes, 0xc85c00, !cop);
     // the officer's peaked cap, fitted on the head with the hair under it. The
     // jail role owns the whole look, so a city fit's role hat (outfits.js,

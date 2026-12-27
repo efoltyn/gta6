@@ -731,12 +731,6 @@
     // further keeps its emissive glow. Pinned per boot, so no recompiles.
     if (CBZ.CONFIG.LIGHT_BUDGET_POINT == null) CBZ.CONFIG.LIGHT_BUDGET_POINT = CBZ.deviceClass === "phone" ? 3 : 4;
     if (CBZ.CONFIG.LIGHT_BUDGET_SPOT == null) CBZ.CONFIG.LIGHT_BUDGET_SPOT = CBZ.deviceClass === "phone" ? 1 : 2;
-    // Mountain mesh resolution (world/mountain_detail.js set 1.45 before the
-    // device was known). 0.85 is ~2.9x fewer vertices: the two Mount Mercy
-    // meshes (city/biome_snow.js greaterRangeGround + ground) were 1.6 s of
-    // a 1x-CPU phone boot and 9.3 s at 4x, nearly all of it the per-vertex
-    // concavity/snow pass. The terrain's SHAPE (physics, placement) comes from
-    // the height oracle, not the mesh, so only the facet size changes.
     // Gang crews per held block (city/gangs.js reads CBZ.CITY.gangPerTurf when
     // it seeds the rosters): [2, 4] fielded ~105 armed bodies round the
     // downtown spawn on the phone profile, the largest owned group the phone
@@ -744,8 +738,6 @@
     if (Array.isArray(CBZ.CITY && CBZ.CITY.gangPerTurf) && CBZ.CITY.gangPerTurf[0] === 2 && CBZ.CITY.gangPerTurf[1] === 4) {
       CBZ.CITY.gangPerTurf = CBZ.deviceClass === "phone" ? [1, 3] : [2, 3];
     }
-    // (a ?cfg_MOUNT_MESH_DENSITY= override arrives as a string and is kept)
-    if (CBZ.CONFIG._mountDensityDefault && CBZ.CONFIG.MOUNT_MESH_DENSITY === 1.45) CBZ.CONFIG.MOUNT_MESH_DENSITY = 0.85;
   }
   /* THE PHONE POPULATION POOL (Gang City on a phone; ?cfg_PHONE_POP_POOL=0 is
      the persistent population and full-rate world as before). The ambient
@@ -1403,6 +1395,8 @@
     const stats = CBZ.npcSpawnGuardStats;
     stats.checked++;
     if (d2 < minDistance * minDistance) { stats.blocked++; return false; }
+    // (a host casts the street for everybody in the room: what a guest is looking at is seen too, net/networld.js)
+    if (!opts.own && CBZ.netSees && CBZ.netSees(x, z, minDistance, opts.y == null ? null : opts.y - 1.05)) { stats.blocked++; return false; }
     if (d2 > maxDistance * maxDistance) { stats.allowed++; return true; }
 
     const camera = CBZ.camera;
@@ -1519,7 +1513,7 @@
     if (!a || !a.pos) return true;
     a._hidT = (a._hidT || 0) + (dt || 0);
     const y = (a.pos.y || 0) + 1.05;
-    if (CBZ.npcTransitionSafe(a.pos.x, a.pos.z, { minDistance: 0, maxDistance: 1e9, y: y, occlusion: true })) {
+    if (CBZ.npcTransitionSafe(a.pos.x, a.pos.z, { minDistance: 0, maxDistance: 1e9, y: y, occlusion: true, own: true })) {
       CBZ.npcRevealStats.revealed++;
       return true;
     }
@@ -2175,9 +2169,6 @@
   //
   //   WATER_*    src/world/water_spec.js — WATER_V2 (master), _RADIAL_MESH,
   //              _SHORE_FX, _LAKE_TINT, _UNDERWATER, _BUOYANCY, _WAKE_FX
-  //   MOUNT_*    src/world/mountain_detail.js — _EROSION_V4, _STRATA_V1,
-  //              _SNOW_ASPECT_V1, _ROCKS_V1, _MESH_DENSITY, _ADAPTIVE_GRID,
-  //              _HEIGHT_CACHE
   //   TERRAIN_*  src/world/terrain_overhaul.js — _RIVER_BANKS, _STRATA,
   //              _SMOOTH_SHADE, _TILE_SEG, _RING_AMP
   //   SPEEDWAY_* src/city/island_speedway.js — _BANK, _BANK_WALKABLE,

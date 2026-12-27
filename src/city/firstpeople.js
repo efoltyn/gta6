@@ -277,14 +277,10 @@
   }
   /* THE THING ITSELF: a paper parcel on a string. He holds it, you carry it, it stands on the step */
   let BOX = null, HELD = null;                                            // the mesh; whose hand it is in
-  function parcel() {
-    if (BOX || !CBZ.handCarry || !CBZ.itemCarried) return BOX;
-    BOX = CBZ.itemCarried("wrapped"); if (BOX) BOX.name = "errand-parcel"; return BOX;
-  }
-  function carry(ch) { if (HELD === ch) return; if (HELD) CBZ.handCarry(HELD, null); HELD = null; if (!parcel()) return; if (!ch) { if (BOX.parent) BOX.parent.remove(BOX); return; } if (CBZ.handCarry(ch, BOX, "l")) HELD = ch; }
-  function putDown(q) { if (!BOX) return; const A = CBZ.city && CBZ.city.arena; carry(null); if (!A || !A.root) return; BOX.scale.setScalar(1); BOX.position.set(q.x, floor(q.x, q.z) + BOX.userData.foot, q.z); BOX.rotation.set(0, 0.4, 0); A.root.add(BOX); }
-  // (both hands are needed for a gun, a wheel or a fight)
-  function hands() { const p = P(), ch = CBZ.playerChar; if (!onIt() || M.live.stageId() !== "there") return; const busy = p.driving || p.dead || (p._fighting || 0) > 0 || !!(CBZ.cityHasGun && CBZ.cityHasGun()); if (busy) { if (HELD === ch) carry(null); } else if (HELD !== ch) carry(ch); }
+  function parcel() { return BOX || (BOX = CBZ.carry ? CBZ.carry.model("parcel", { loop: 1 }) : null); }
+  function carry(ch) { if (HELD === ch) return; const C = CBZ.carry; if (!parcel()) return; if (HELD) C.drop(HELD, BOX, { leave: true }); HELD = null; if (!ch) { if (BOX.parent) BOX.parent.remove(BOX); return; } if (C(ch, BOX, { keep: true })) HELD = ch; }
+  function putDown(q) { if (!BOX) return; const A = CBZ.city && CBZ.city.arena; carry(null); if (A && A.root) CBZ.carry.put(BOX, A.root, q.x, floor(q.x, q.z), q.z, 0.4); }
+  function hands() { if (!onIt() || M.live.stageId() !== "there" || !parcel() || CBZ.carry.giving(BOX)) return; const ch = CBZ.playerChar; if (HELD && HELD !== ch) carry(null); HELD = CBZ.carry.player(BOX) ? ch : null; }
   // (he paid what the man owed: every parcel is worth twenty more to him, city/workoff.js)
   const pays = function (m) { return PAYS[Math.min(m.n, PAYS.length - 1)] + (m.paid ? 20 : 0); }, spoken = function (n) { return n < 100 ? num(n) : n === 110 ? "a hundred and ten" : String(n); };
   /* WHAT HE KNOWS BESIDE HIS OWN PARCELS. Any counter pays a man who carries: that is for whoever needs a room tonight. A
@@ -305,7 +301,8 @@
     M.live = CBZ.mission.start({ id: "errand", title: "For " + who, giver: who, announce: false, reward: n, stages: [
       { id: "there", text: "To the door of " + to.name, goal: "reach", at: { x: to.x, z: to.z }, label: to.name, radius: 3.4, onDone: function () { putDown(to); if (CBZ.sfx) safe(function () { CBZ.sfx("pickup"); }, 0); } },
       { id: "back", text: "Back to " + who, goal: "reach", at: { x: m.x, z: m.z }, label: who, radius: 4.5, onDone: function () { m.n++; m.all++; M.to = null; M.quiet = LIVED + 8; save(); say(M.p, m.n >= PAYS.length ? lastWord(m) : "That was quick. " + spoken(n).replace(/^./, function (c) { return c.toUpperCase(); }) + "."); } }] });
-    say(M.p, "Leave it at the door. Then come back to me."); carry(CBZ.playerChar || null); M.age = 0;
+    say(M.p, "Leave it at the door. Then come back to me."); M.age = 0; const me = CBZ.playerChar || null;
+    if (me && HELD && HELD === M.p.char) CBZ.carry.give(M.p, CBZ.player, BOX, { keep: true, onTaken: function (H) { HELD = H ? me : null; } }); else carry(me);
   }
   const ERRAND = { low: function () { return !(CBZ.workoff && CBZ.workoff.vic(M.p)); }, who: function () { return M.p && !onIt() && free() && level(M.p) && hyp(M.p.pos, P().pos) < 5 ? M.p : null; }, name: function () { return M.p ? first(M.p.name) : ""; }, set: function () {
     const X = CBZ.workoff && CBZ.workoff.vic(M.p); if (X) return X;                                 // (somebody has sent him to this man: city/workoff.js)

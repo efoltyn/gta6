@@ -357,9 +357,9 @@
     pivot.position.set(0, 0.05, -0.02);
     g.add(pivot);
     const lever = mesh(THREE, D.lever, M.det, pivot, 0, -0.05, -0.004);
-    pivot.rotation.x = 0.42;           // open (sprung out)
+    pivot.rotation.x = 0.30;           // open (sprung out)
     g.userData.lever = pivot;
-    g.userData.leverOpen = 0.42;
+    g.userData.leverOpen = 0.30;
     g.userData.leverShut = 0.02;
     // the fist closes on the body's middle; the fingers press the lever's
     // outer (-Z) face, measured where the sprung-open lever actually is;

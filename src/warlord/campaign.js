@@ -792,10 +792,10 @@
      spans 1.35 rad over 1080 px ≈ 800 px/rad. A 1.75 m man at 150 m subtends
      0.0117 rad — 9 px tall, with limbs one pixel wide. That is the range at
      which a rig stops buying anything a box silhouette cannot buy. It is also
-     comfortably inside desert.renderHeightAt's stated 400 m validity limit,
-     which matters more than it looks: the rig is seated on the DRAWN ground
-     by sand.plant and the impostor has to stand on that same surface or the
-     swap is a vertical jump of up to 1.6 m on a dune face.
+     where desert.drawnAt still answers for the ring under him, which matters
+     more than it looks: the rig is seated on the DRAWN ground by sand.plant and
+     the impostor has to stand on that same surface or the swap is a vertical
+     jump on a dune face.
 
      THE POOL IS 48 AND IT IS RECYCLED, NEVER REBUILT. Measured on this box:
      one W.outfits.cast is 19.3 ms and one W.outfits.dress onto an existing
@@ -826,7 +826,7 @@
        · the impostor is cut from CBZ.charProfile() — the same table the rig
          is built from — times CBZ.HUMAN_SCALE, so the proportions cannot
          drift apart when somebody edits the body.
-       · both stand on renderHeightAt inside 400 m (see above).
+       · both stand on desert.drawnAt (see above).
        · both take their colours from W.outfits.marks / the same fit record.
        · 150 m in, 178 m out. A man walking the boundary would otherwise
          flicker between forms every time the camera breathed.
@@ -837,7 +837,7 @@
      box man and no cone any more; without vertex float textures the men past
      the band are simply not drawn. */
   const MEN_CAP = 980;
-  let GAIT_W = 0, GAIT_R = 0;   // the baked stride (rad of gait phase per metre), read once
+  let GAIT_R = 0;   // the baked stride (rad of gait phase per metre), read once
   const RIG_POOL = 48;          // see above: battle.js's own measured budget
   const NEAR_IN = 150;          // m from the camera — acquire a rig
   const NEAR_OUT = 178;         // m — release it. The gap is the hysteresis.
@@ -847,13 +847,6 @@
                                 // are 4 of the rig's 25.1 draw calls and they
                                 // are sub-pixel at 26 m.
   const ANIM_EVERY_1 = 45, ANIM_EVERY_2 = 95;   // gait update rate by range
-  /* RENDER HEIGHT IS ONLY VALID TO 400 m — desert.js says so at the top of
-     renderHeightAt, and past it the ground is drawn by a coarser ring with a
-     bias this function does not model. Inside it, use it for everybody so the
-     rigs and the impostors stand on one surface; outside it, the analytic
-     height, where a man is four pixels and nobody can see the difference. */
-  const DRAWN_GROUND_R2 = 400 * 400;
-
   /* THE SIZE LIE MOVED FROM THE CAMERA TO THE MAN, and that is a correctness
      fix, not a tweak. Men are drawn bigger than life as the view pulls back —
      Total War and Bannerlord both do it — because a life-sized man at 520 m
@@ -907,7 +900,7 @@
   /* THE SKIN every instanced man wears: the mean of studio.js's six cast
      tones, RAW (character.js sets skin unconverted; outfits.js converts cloth
      only), so the instanced face matches the rigs beside it. */
-  const MAN_SKIN = 0x996f50;
+  const MAN_SKIN = 0x9a6e53;
 
   function buildMen() {
     // the men past the rig band: the real human, one group of the one crowd
@@ -1370,7 +1363,7 @@
            like when they share one. */
         const bob = Math.sin(micro.elapsed * 1.9 + W.hash01(k, i, 311) * TAU) * 0.03;
         const s = folkMan(o, k, f.role);
-        pushMan("f" + o.id + ":" + k, x, z, manGroundY(x, z, d2), yaw + f.yaw, bob, ms,
+        pushMan("f" + o.id + ":" + k, x, z, manGroundY(x, z), yaw + f.yaw, bob, ms,
                 markOf(s, null), s, null, 0);
         drawn++;
       }
@@ -2159,17 +2152,8 @@
     return M && M.isMounted && M.isMounted(s) ? s.mount : null;
   }
 
-  /* THE GROUND A MAN STANDS ON, and it is two different questions at two
-     ranges. Inside 400 m the DRAWN surface is what matters, because that is
-     where the rigs are and sand.plant seats them on it — an impostor on the
-     analytic height beside a rig on the drawn one is a swap that jumps up to
-     1.6 m on a dune face. Past 400 m renderHeightAt is not merely expensive
-     (measured 1.18 µs against heightAt's 0.36) but WRONG: desert.js says in
-     so many words that level 0 of the clipmap only reaches that far. */
-  function manGroundY(x, z, d2) {
-    const D = W.desert;
-    return (d2 < DRAWN_GROUND_R2 && D.renderHeightAt) ? D.renderHeightAt(x, z) : D.heightAt(x, z);
-  }
+  // the ground a man stands on is the one that is drawn, whichever ring that is
+  function manGroundY(x, z) { return W.desert.drawnAt(x, z); }
 
   /* CACHED, AND THE MEASUREMENT IS WORTH WRITING DOWN BECAUSE IT IS LOPSIDED.
      W.outfits.marks() costs 19 ms the FIRST time it is asked about a given man
@@ -2698,7 +2682,7 @@
       const x = c.x + nx * lat + c.tx * lon, z = c.z + nz * lat + c.tz * lon;
       const dx = x - cam.x, dz = z - cam.z;
       const ms = manScale(Math.sqrt(dx * dx + dz * dz));
-      const y = manGroundY(x, z, dx * dx + dz * dz);
+      const y = manGroundY(x, z);
       const bob = Math.sin(t * 5.2 + i * 1.7) * 0.055;
       /* AND HE FACES THE WAY THE TRAIL GOES, not the way YOU are facing. The
          old line was `S.you.yaw + jitter` for all sixty: turn the head of the
@@ -2757,7 +2741,7 @@
         const f = formPos(bv, k, b.x, b.z, b.yaw, size, bspread, t);
         const x = f.x, z = f.z;
         const dx = x - cam.x, dz = z - cam.z, d2 = dx * dx + dz * dz;
-        const y = manGroundY(x, z, d2);
+        const y = manGroundY(x, z);
         const bob = Math.sin(micro.elapsed * 4.6 + k * 2.1 + i) * 0.05;
         /* THE BAND'S OWN ROSTER, not one flat hex for all fourteen. core
            builds `men` up front precisely because the battle puts THOSE men
@@ -2814,7 +2798,7 @@
         const x = f.x, z = f.z;
         const dx = x - cam.x, dz = z - cam.z, d2 = dx * dx + dz * dz;
         const s = peerMan(pid, k);
-        pushMan("p" + pid + ":" + k, x, z, manGroundY(x, z, d2), f.yaw, 0, manScale(Math.sqrt(d2)),
+        pushMan("p" + pid + ":" + k, x, z, manGroundY(x, z), f.yaw, 0, manScale(Math.sqrt(d2)),
                 markOf(s, pb), s, pb, pspd);
       }
       if (bn < BANNER_CAP) bn = party(bn, q.x, q.z, size, q.colour, yaw);
@@ -2839,7 +2823,7 @@
          running on the baked gait at his own speed (rate-driven, so the GPU
          keeps his legs going between frames), standing idle otherwise. The
          origin is at his feet, the same seat the rig takes from sand.plant. */
-      if (!GAIT_W) { const G = CBZ.crowdGPU, w = G.clip("walk"), r = G.clip("run"); GAIT_W = (w && w.radPerM) || 4.4; GAIT_R = (r && r.radPerM) || 2.3; }
+      if (!GAIT_R) { const r = CBZ.crowdGPU.clip("run"); GAIT_R = (r && r.radPerM) || 2.3; }
       menLayer.begin();
       for (let i = 0; i < menDrawN; i++) {
         const m = menDraw[i];
@@ -2848,7 +2832,7 @@
         if (act) { menLayer.put(m.x, m.y + (act.y || 0) * m.ms, m.z, m.yaw, m.look, act.id, act.ph, act.rate, m.ms); n++; continue; }
         const sp = m.spd || 0, ph = ((i * 0.6180339887) + (m.s ? m.s.id * 0.37 : 0)) % 1;
         if (sp > 2.4) menLayer.put(m.x, m.y, m.z, m.yaw, m.look, "run", ph, sp * GAIT_R / TAU, m.ms);
-        else if (sp > 0.3) menLayer.put(m.x, m.y, m.z, m.yaw, m.look, "walk", ph, sp * GAIT_W / TAU, m.ms);
+        else if (sp > 0.3) { const g = CBZ.crowdGPU.walkOf(m.look); menLayer.put(m.x, m.y, m.z, m.yaw, m.look, g.index, ph, sp * g.radPerM / TAU, m.ms); }
         else menLayer.put(m.x, m.y, m.z, m.yaw, m.look, "idle", ph, 0.25, m.ms);
         n++;
       }
@@ -2897,7 +2881,7 @@
       const c = M.column(kind, host, 260);
       if (!c) return;
       const dx = x - cam.x, dz = z - cam.z, d2 = dx * dx + dz * dz, r = gait(key, x, z, dt);
-      const y = d2 < DRAWN_GROUND_R2 && D.renderHeightAt ? D.renderHeightAt(x, z) : D.heightAt(x, z);
+      const y = D.renderHeightAt ? D.renderHeightAt(x, z) : D.heightAt(x, z);
       c.place(x, y + (lift || 0), z, yaw, r.v, r.ph, tint, fall, manScale(Math.sqrt(d2)));
     };
     if (S.you.mount && !C.youFoot) one("you", S.you.mount + ":bare", S.you.x, S.you.z, S.you.yaw, 0, 0, 0);

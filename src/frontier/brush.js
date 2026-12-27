@@ -1,6 +1,6 @@
 /* THE BRUSH OF THE OPEN COUNTRY, ROUND WHOEVER STANDS IN IT.
 
-   From a plane or a rise the country is dotted with brush, and that is paint: the land's own material (land.js LAND_GLSL) puts a
+   From a plane or a rise the country is dotted with brush, and that is paint: the land's own material (world/land_skin.js GROUND) puts a
    dark dot wherever two grains of its noise are high at once. Paint is flat, and at a man's feet a dot was a stain. So near the
    eye a real bush stands on every one of them: the same two grains are asked here, in the same places. The paint thins out as
    the bushes come and stays under each as its shade.
@@ -11,7 +11,7 @@
      Bushes are worked out once in pieces of country CHUNK metres square, nearest first and only a slice of a millisecond a frame, and
      keep their place in the pool (one instanced mesh a kind) till their piece is left behind: nothing is copied again as one
      drives, only the row that came is written. No shadow, nothing to walk into.
-     F.brushAt(x, z)   0, or how sure the paint is of a bush there: change it with LAND_GLSL                                     */
+     F.brushAt(x, z)   0, or how sure the paint is of a bush there: change it with GROUND                                     */
 (function(C){
   "use strict";
   const F=C&&C.frontier;if(!F||!F.landSample||!C.onAlways||typeof THREE==="undefined")return;
@@ -19,7 +19,7 @@
   const S=F.landSample,H=(x,z,s)=>C.hash01?C.hash01(x,z,s):.5,sm=(a,b,v)=>{v=max(0,min(1,(v-a)/(b-a)));return v*v*(3-2*v);};
   F.brushReach=REACH;
   F.brushAt=(x,z)=>{
-    const dry=F.climate(x,z).e;if(dry>1820)return 0;                                            // (nothing on the sand. LAND_GLSL lets its dots go from 1650 to 1950)
+    const dry=F.climate(x,z).e;if(dry>1820)return 0;                                            // (nothing on the sand. GROUND lets its dots go from 1650 to 1950)
     const thick=1-sm(.30,.62,S(0,(x+z*.4)/211,(z-x*.4)/211)*.6+S(0,x/57+.13,z/57+.13)*.4),sand=sm(1500,1900,dry),th=.66-.13*thick*(1-.55*sand);
     const b=S(2,(x*.6-z*.8)/143,(z*.6+x*.8)/143)*.5+S(2,(x*.92+z*.39)/107+.3,(z*.92-x*.39)/107+.3)*.5;return b>th?b-th+.01:0;
   };
@@ -57,7 +57,7 @@
 #ifdef USE_INSTANCING
 transformed*=1.0-smoothstep(${(REACH*.5).toFixed(1)},${REACH.toFixed(1)},distance((modelMatrix*instanceMatrix*vec4(0.0,0.0,0.0,1.0)).xyz,uEye));
 #endif`);
-        sh.fragmentShader=sh.fragmentShader.replace("#include <normal_fragment_begin>",THREE.ShaderChunk.normal_fragment_begin.replace(/gl_FrontFacing\s*\?\s*1\.0\s*:\s*-\s*1\.0/,"1.0"));},"frontier-brush-4",true);   // (a card's back is lit as its front: it is one round bush)
+        sh.fragmentShader=sh.fragmentShader.replace("#include <normal_fragment_begin>",THREE.ShaderChunk.normal_fragment_begin.replace(/gl_FrontFacing\s*\?\s*1\.0\s*:\s*-\s*1\.0/,"1.0"));F.inHillShade?.(sh);},"frontier-brush-5",true);   // (a card's back is lit as its front: it is one round bush)
      mat.userData.cbzInstanceBounded=true;
       const m=new THREE.InstancedMesh(g,mat,MOST);m.count=0;m.frustumCulled=false;m.castShadow=false;m.receiveShadow=true;m.name="Frontier brush";m.userData.dynamic=m.userData.noBatch=true;m.raycast=()=>{};m.setColorAt(0,col.setRGB(1,1,1));m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);m.instanceColor.setUsage(THREE.DynamicDrawUsage);root.add(m);return m;});
   }
@@ -73,9 +73,9 @@ transformed*=1.0-smoothstep(${(REACH*.5).toFixed(1)},${REACH.toFixed(1)},distanc
       const x=x0+a+STEP*.5,z=z0+b+STEP*.5,k=F.brushAt(x,z);if(!k)continue;
       const u=H(x,z,0x7b1),v=H(z,x,0x7b2),X=x+(u-.5)*1.5,Z=z+(v-.5)*1.5;
       if(F.coast(X,Z)<30||F.roadGap(X,Z)<19||F.clearance(X,Z)<8)continue;const y=F.height(X,Z);if(y>90||abs(F.height(X+3,Z)-y)>1.9||abs(F.height(X,Z+3)-y)>1.9)continue;
-      if(F.reservedAt&&F.reservedAt(X,Z,3)||(F.cuts||[]).some(c=>c(X,Z))||put(X,Z,.9)||G.some(l=>abs(X-l.cx)<l.parcel.w/2+1&&abs(Z-l.cz)<l.parcel.d/2+1))continue;
-      const cl=F.climate(X,Z),sand=sm(1350,1750,cl.e+(u-.5)*300),cold=1-sm(-2150,-1750,cl.s),kind=u*7%1<sand*.86?1:v*5%1<.26+.4*cold?2:0;
-      L.push([X,y,Z,(.55+min(1,k*9)*.55+.4*v)*(kind===2?.8:1),kind,.78+.42*(u*13%1),u*6.28]);
+      if(F.reservedAt&&F.reservedAt(X,Z,3)||(F.cuts||[]).some(c=>c(X,Z))||put(X,Z,.9)||G.some(l=>abs(X-l.cx)<l.parcel.w/2+1&&abs(Z-l.cz)<l.parcel.d/2+1))continue;const run=F.pisteAt&&F.pisteAt(X,Z);if(run&&run.k>.4)continue;
+      const cl=F.climate(X,Z),sand=sm(1350,1750,cl.e+(u-.5)*300),cold=1-sm(-2150,-1750,cl.s),kind=u*7%1<sand*.86?1:v*5%1<.26+.4*cold?2:cold>.4?1:0;if(u*11%1<cold*.6)continue;
+      L.push([X,y,Z,(.55+min(1,k*9)*.55+.4*v)*(kind===2?.8:1)*(1-.3*cold),kind,(.78+.42*(u*13%1))*(1-.35*cold),u*6.28]);
     }
     return L;
   }

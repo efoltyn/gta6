@@ -1217,7 +1217,7 @@
         if (job.part === "gnd") {
           if (t.gndBuilt) continue;
           const P0 = CBZ.player;
-          if (P0 && P0._aircraft && P0.pos && P0.pos.y > 90) continue;
+          if (CBZ.aloft(90)) continue;
           buildPart(job.M, t, "gnd");
           showTile(t, _cx, _cz);
           return;                                  // atomic: it had this frame
@@ -1362,7 +1362,7 @@
     const cam = CBZ.camera, P = CBZ.player;
     const x = cam ? cam.position.x : (P ? P.x : 0), z = cam ? cam.position.z : (P ? P.z : 0);
     const alt = cam ? cam.position.y : 2;
-    const air = _PHONE_METRO ? !!(P && P._aircraft && alt > 120) : !!(alt > 120 && (!CBZ.sight || CBZ.sight().airborne));
+    const air = alt > 120 && (_PHONE_METRO ? CBZ.aloft(24) : CBZ.sight().airborne);
     _cx = x; _cz = z;
     // Camera horizontal forward vector so ahead tiles & facade cells always build first
     let fwdX = 0, fwdZ = 0;

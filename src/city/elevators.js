@@ -2099,7 +2099,7 @@
   function liftsSeen(P) {
     _liftVisT = 0.25;
     const px = P.pos.x, pz = P.pos.z;
-    const flying = !!(P._aircraft && P.pos.y > 45);
+    const flying = CBZ.aloft(45);
     for (let ei = 0; ei < elevators.length; ei++) {
       const el = elevators[ei], lm = el._liftMeshes, b = el.b;
       // (does its house still stand: asked here, four times a second, for the loops below
@@ -2119,7 +2119,7 @@
         else {
           const dx = Math.max(0, Math.abs(px - b.ox) - (b.w || 20) * 0.5);
           const dz = Math.max(0, Math.abs(pz - b.oz) - (b.d || 20) * 0.5);
-          want = (dx * dx + dz * dz) < 28 * 28;
+          const R = CBZ.roomVeil ? CBZ.roomVeil.far : 40; want = (dx * dx + dz * dz) < R * R;      // (behind the painted window: city/interiorlight.js)
         }
       }
       if (want !== el._liftVis) {
@@ -2818,7 +2818,7 @@
           if (!cam && !P) return;
           const px = P ? P.x : cam.x, pz = P ? P.z : cam.z;
           const cx = cam ? cam.x : px, cz = cam ? cam.z : pz;
-          const highAir = !!(CBZ.player && CBZ.player._aircraft && (cam ? cam.y : 0) > 45);
+          const highAir = (cam ? cam.y : 0) > 45 && CBZ.aloft(24);
           let w = 0;
           for (let i = 0; i < list.length; i++) {
             const e = list[i];

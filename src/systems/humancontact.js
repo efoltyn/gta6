@@ -7,50 +7,43 @@
    into and knocking over. It's like those colliders are missing. I really
    like physics and I really want real physics in this game."
 
-   What was here before was a positional de-overlap with a speed gate on top:
-   below 6.2 m/s a body was a wall that let you through 12% at a time, above
-   it the city rolled an 8% "frail" dice and the prison did nothing at all.
-   Nobody's weight, nobody's facing, nobody's own motion mattered, and a man
-   walking into your back felt the same as one walking into your chest.
+   Per pair of people:
 
-   NOW, per pair of people in contact:
-
-   1. SOLID. Every standing person is a vertical capsule (radius r, band
-      feet+0.25 .. 1.7 m). Overlap is split by MASS (the lighter man gives
-      more), a standing man is planted (his feet add friction: x3 effective
-      mass against a positional push), and the correction is SOFT between two
-      NPCs (a fraction of the overlap per pass past a 2 cm slop) so a queue or
-      a crowd settles instead of buzzing. Two people meeting head-on slide off
-      each other's shoulders (a tangential give) instead of pushing forever.
+   1. SOLID, and as wide as a body is (gapOf): shoulder to shoulder 50 cm,
+      chest to chest 41, by the size of each; two who are fighting keep the
+      wider ring their blows are measured for. Overlap is split by MASS (the
+      lighter man gives more), a standing man is planted (x3 against a
+      positional push), and the correction is SOFT between two NPCs, so a
+      queue or a crowd settles instead of buzzing.
       NO PASS-THROUGH AT ANY SPEED: every body's position is stamped after
-      each pass and the relative motion since then is swept (CCD); a pair that
-      swapped sides inside one step is put back on the side it came from.
+      each pass and the relative motion since then is swept (CCD).
 
-   2. MOMENTUM. Velocity is measured (displacement since the last stamp, so
-      whatever moved a body - its mover, a verb, a shove - counts). At first
-      contact the closing speed vc along the contact normal makes an impulse
-      J = mu * vc (mu = mA*mB/(mA+mB), perfectly inelastic: bodies do not
-      bounce). Each body's velocity change is J/m. What that change DOES is
-      scaled by where it arrived and how he stood:
+   2. MOMENTUM. Velocity is measured (displacement since the last stamp). At
+      first contact the closing speed vc along the contact normal makes an
+      impulse J = mu * vc (mu = mA*mB/(mA+mB), perfectly inelastic). Each
+      body's velocity really changes by J/m: whoever walks on his own legs
+      catches it with them (CBZ.moves.push, the player's own velocity), the
+      rest are slid (kick). What it does to HIM is scaled by where it came
+      from and how he stood:
         angle   pushed into his face (he saw it, leans in) 0.8, from the side
                 1.15, from behind 1.4
         stance  guard up 0.8, crouched 0.75, running himself 1.1, cuffed
                 1.35, frail 1.4, weak from blood loss up to 1.6, carrying a
-                man 1.2, the charger himself 0.85 (he chose it, shoulder set)
+                man 1.2, the charger himself 0.72 (he chose it, shoulder set)
       and the result is a TIER:
         none    < 0.45 m/s   leaning on each other
-        brush   < 1.25       shoulder brush: he sidesteps and turns
-        shove   < 2.2        a stagger step along the push, a little spin
-        stumble >= 2.2       two steps to catch it, and a CHANCE TO GO DOWN
-                             rising to certain at 3.4 (bodyfall / the rig's
-                             own keyed fall through CBZ.verbs.knockdown)
-      Walking (2 m/s) into a standing man's chest = brush; into his back =
-      shove. Sprinting (6.4) head-on into an equal braced man = he stumbles
-      and sometimes goes down, you stagger; into his side or back = he goes
-      down. Into a 140 kg man and you are the one likely on the floor.
-      Carrying a man and knocked hard = you drop him.
-      The victim's BRAIN hears it: grudge, fight / flee / curse per temper,
-      the city's read.js line, a short line over the head elsewhere (rare).
+        brush   < 1.25       a shoulder: a step, a look
+        shove   < 2.2        steps along the push
+        stumble >= 2.2       more of them, and a CHANCE TO GO DOWN rising to
+                             certain at 3.4 (bodyfall / the rig's own keyed
+                             fall through CBZ.verbs.knockdown)
+      How it LOOKS goes by the push itself and is entities/jostle.js's: the
+      trunk thrown and twisted, the arms out, the head round to who it was, a
+      hand. The victim's BRAIN hears it (react).
+
+   2b. SEEN COMING (foresee). Whoever is about to be run into and has his face
+      to it gives a step to the side he is already on and turns his shoulder,
+      or stands his ground, by temper; at a run both get their arms up.
 
    3. THE SAME MATH for the deliberate verbs (CBZ.bodyImpact.verbPower: the
       shove and the tackle take their power from it), for cars at walking
@@ -80,8 +73,9 @@
      car(victim, car, vmag, dirX, dirZ) -> {tier, e, dv}
      apply(a, tier, o)        act out a tier on any body (o: nx,nz,dv,e,spin,
                               source,mode)
+     gap(A, B)                how near these two are when they touch
    CBZ.humanContact: resolve(list, dt, opts), react, knockdown, inventoryOf,
-     reactionLevel, resolveAmbientPlayer, stats
+     reactionLevel, stats
 ============================================================ */
 (function () {
   "use strict";
@@ -116,6 +110,30 @@
   function posOf(a) { return a.pos || (a.group && a.group.position); }
   function radiusOf(a) { return a.r != null ? a.r : (a.radius != null ? a.radius : PERSON_R); }
   function isPlayer(a) { return !!(a && !a._remote && (a._p || a.isPlayer)); }
+  function rigFor(a) { return a._remote ? (a._remote.ch || a._remote.char || null) : isPlayer(a) ? CBZ.playerChar || null : a.char || a.ch || null; }
+  /* HOW NEAR TWO PEOPLE ARE WHEN THEY TOUCH. A body is wider than it is deep, and
+     somebody big is more of both. (Two barrels, 36 and 55 cm round, kept a forearm's
+     length of air between you and whoever you ran into.) Behind your own eyes nobody
+     comes closer than a face may. */
+  const HALF_W = 0.25, HALF_D = 0.205;
+  const EYE_ROOM = 0.14;
+  let eyes = 0;                              // m more of you, in first person
+  function halfOf(a, nx, nz) {
+    const g = isPlayer(a) ? CBZ.playerChar && CBZ.playerChar.group : a._remote ? a._remote.group : a.group || (a.char && a.char.group);
+    const k = a._bcK || (a._bcK = Math.cbrt(massOf(a) / REF_MASS));
+    if (!g) return 0.23 * k;
+    const yaw = g.rotation.y, c = nx * Math.cos(yaw) - nz * Math.sin(yaw);        // how much of it lies across him
+    return k * Math.sqrt(HALF_D * HALF_D + (HALF_W * HALF_W - HALF_D * HALF_D) * c * c) + (isPlayer(a) ? eyes : 0);
+  }
+  // (guard: 0..1, how much of the fighting ring is up; it comes up in half a second, not in a frame)
+  function gapOf(A, B, nx, nz, m) {
+    const near = halfOf(A, nx, nz) + halfOf(B, nx, nz), g = Math.max(A._bcGuard || 0, B._bcGuard || 0);
+    if (!(g > 0)) return near;
+    let ring = radiusOf(A) + radiusOf(B);
+    const he = isPlayer(A) ? B : isPlayer(B) ? A : null;
+    if (he && (m === "escape" || m === "city" || m === "archipelago") && fightingYou(he)) ring += FIGHT_GAP;
+    return near + Math.max(0, ring - near) * g;
+  }
   function rng() { return (BI.rng || Math.random)(); }
   function mode() { return (CBZ.game && CBZ.game.mode) || ""; }
   function realPlayerActor(m) {
@@ -188,7 +206,7 @@
       m = REF_MASS * s * s * s;
     }
     if (!(m > 0) || !isFinite(m)) m = REF_MASS;
-    try { a._bcMass = m; } catch (e) { /* frozen adapter */ }
+    try { a._bcMass = m; a._bcK = 0; } catch (e) { /* frozen adapter */ }
     return m;
   }
 
@@ -295,10 +313,12 @@
   });
 
   /* ============================================================
-     SLIDES: the root motion of a push on a body that has no feet to step
-     with (the player, a rig-less body). Integrated every frame, not at the
-     resolve's rate, and slid against the world.
+     SLIDES: the root motion of a push on a body nobody is walking just now
+     (the player, a body at its post). Integrated every frame, not at the
+     resolve's rate, and slid against the world; his feet stop him at CATCH
+     m/s2 and a little more the faster he goes (the gait steps under it).
      ============================================================ */
+  const CATCH = 3;
   const kicks = [];
   const _kickO = { posture: "stand", radius: 0.3, clearRadius: 0.4, out: { hit: false, nx: 0, nz: 0, c: null, pushed: false, landed: false, y: 0, floor: 0 } };
   function kick(a, vx, vz) {
@@ -327,9 +347,9 @@
         const sw = CBZ.bodyMove(k.p, k.vx * dt, 0, k.vz * dt, _kickO);
         if (sw.hit || sw.pushed) { const vn = k.vx * sw.nx + k.vz * sw.nz; if (vn < 0) { k.vx -= vn * sw.nx; k.vz -= vn * sw.nz; } }
       } else { k.p.x += k.vx * dt; k.p.z += k.vz * dt; }
-      const dec = Math.exp(-9 * dt);
-      k.vx *= dec; k.vz *= dec;
-      if (k.vx * k.vx + k.vz * k.vz < 0.01) kicks.splice(i, 1);
+      const v = Math.hypot(k.vx, k.vz), left = Math.max(0, v - (CATCH + v) * dt);
+      if (left < 0.05) { kicks.splice(i, 1); continue; }
+      k.vx *= left / v; k.vz *= left / v;
     }
   }
   if (CBZ.onUpdate) CBZ.onUpdate(11.5, function (dt) { if (kicks.length) stepKicks(dt); });
@@ -344,6 +364,23 @@
     if (!S || rng() >= chance) return;
     try { CBZ.verbs.release(S, "drop"); } catch (e) { /* not ours */ }
   }
+  /* HE IS SENT OFF at (vx, vz) more than he was going: on his own legs where something
+     walks him (entities/moves.js), else slid. A man in a chair is not. */
+  function seated(a) { const c = a.char || a.ch; return !!(c && (c.sitting || c.lying || c.seatRef)) || !!(a._pz && a._pz.state && a._pz.state !== "stand" && a._pz.state !== "crouch"); }
+  function send(a, vx, vz) {
+    const M = CBZ.moves;
+    if (!(a._mv && M && M.push && M.push(a._mv, vx, vz))) kick(a, vx, vz);
+  }
+  // ..and it shows on him (entities/jostle.js)
+  const _feel = { nx: 0, nz: 0, dv: 0, vt: 0, by: null, did: false, temper: 0.35, actor: null, still: false, you: false };
+  function feel(a, o) {
+    const ch = rigFor(a), T = CBZ.jostle;
+    if (!ch || !T) return;
+    const f = _feel;
+    f.nx = o.nx || 0; f.nz = o.nz || 0; f.dv = o.dv || 0; f.vt = o.vt || 0; f.by = o.source || null; f.did = !!o.did;
+    f.you = isPlayer(a); f.temper = f.you ? 0.35 : reactionLevel(a); f.actor = f.you || a._remote ? null : a; f.still = speedOf(a) < 0.4;
+    T.hit(ch, f);
+  }
   function apply(a, tier, o) {
     if (!a || tier <= NONE) return;
     o = o || {};
@@ -354,26 +391,12 @@
     if (a._remote) { applyRemote(a._remote, tier, o); return; }
     if (isPlayer(a)) { applyPlayer(tier, o, m); return; }
     const ch = a.char || a.ch;
-    if (tier === BRUSH) {
-      // a shoulder brush: he gives a half step off the line and turns a touch
-      const side = o.side || 1;
-      const sx = -nz * side * 0.7 + nx * 0.3, sz = nx * side * 0.7 + nz * 0.3;
-      if (!(V && V.step && ch && !(ch.footStep && ch.footStep.on) && V.step(a, sx, sz, 0.14 + 0.08 * clamp(dv, 0, 1), 0.3))) kick(a, sx * 0.9, sz * 0.9);
-      if (a.group && o.spin) a.group.rotation.y += o.spin * 0.5;
-      return;
-    }
-    if (tier === SHOVE || tier === STUMBLE) {
-      const stumble = tier === STUMBLE;
-      const power = stumble ? 0.85 : clamp(0.35 + 0.3 * (o.e - T_SHOVE) / (T_STUMBLE - T_SHOVE), 0.35, 0.65);
-      const reach = clamp(dv / 1.6, 0.6, 1.6);
-      let done = false;
-      if (ch && intoWall(a, posOf(a), nx, nz, Math.max(dv, 0.9), (0.16 + 0.34 * power) * reach * (stumble ? 1.55 : 1), false, m)) done = true;
-      else if (V && V.react && ch) {
-        try { done = !!V.react(a, { reaction: "stagger", zone: "body", dir: _dir, power, stagger: true, heavy: stumble, mass: reach }); } catch (e) { done = false; }
-      }
-      if (!done) kick(a, nx * dv * 0.9, nz * dv * 0.9);
-      if (a.group && o.spin) a.group.rotation.y += o.spin;
-      if (stumble) dropHeld(a, 0.5);
+    if (tier < DOWN) {
+      feel(a, o);
+      if (seated(a)) return;
+      if (tier >= SHOVE && ch && intoWall(a, posOf(a), nx, nz, Math.max(dv, 0.9), dv * dv / (2 * CATCH), false, m)) { /* the wall has him */ }
+      else send(a, nx * dv, nz * dv);
+      if (tier === STUMBLE) dropHeld(a, 0.5);
       return;
     }
     // DOWN
@@ -386,6 +409,7 @@
     else if (V && V.knockdown && ch) {
       try { done = !!V.knockdown(a, { dir: _dir, power: clamp(o.e / 4.5, 0.5, 1), travel: after.travel, dur: 1.0 + clamp(o.e - T_DOWN, 0, 2) * 0.5, ko: false, noKo: !koMode(m) }); } catch (e) { done = false; }
     }
+    if (ch && CBZ.jostle) { CBZ.jostle.finish(ch); CBZ.jostle.saw(ch, 1); }
     if (!done) {
       if (CBZ.body && CBZ.body.knockdown && a.group) CBZ.body.knockdown(a, { dir: _dir, force: 3 + dv * 1.5, t: 1.2 });
       else if (m === "escape" && CBZ.knockback && a.group) { a.ko = Math.max(a.ko || 0, 2.2); CBZ.knockback(a, (posOf(a).x - nx), (posOf(a).z - nz), 0.6 + dv * 0.2); }
@@ -418,13 +442,14 @@
     const P = CBZ.player;
     if (P && !(P.hitT > secs)) P.hitT = secs;
   }
-  // what is left of your own motion after the impact that the slowed legs do
-  // not already carry: you keep going INTO him, you do not bounce back off him
-  function carry(o, nx, nz, k) {
-    const P = CBZ.player;
-    let vx = o.vx, vz = o.vz;
-    if (vx == null || vz == null) { vx = nx * (o.dv || 0); vz = nz * (o.dv || 0); }
-    kick({ pos: P.pos, r: P.radius || 0.55 }, vx * k, vz * k);
+  /* YOUR OWN MOTION TAKES THE IMPACT: what of the push goes against the way you were
+     going comes off your run (systems/physics.js keeps it in _velX, _velZ), what is
+     left over sends you. */
+  function sendYou(nx, nz, dv) {
+    const P = CBZ.player, vx = P._velX || 0, vz = P._velZ || 0, into = -(vx * nx + vz * nz);
+    let rest = dv;
+    if (into > 0) { const k = Math.min(into, dv); P._velX = vx + nx * k; P._velZ = vz + nz * k; rest -= k; }
+    if (rest > 0.05) kick({ _p: true, pos: P.pos, r: P.radius || 0.38 }, nx * rest, nz * rest);
   }
   /* ============================================================
      THE WALL BEHIND HIM. A push used to know nothing about what stood behind
@@ -542,33 +567,24 @@
       if (alreadyDown) return;
       if ((P._kdGrace || 0) > 0 || (o.source && (o.e || 0) < T_DOWN + 0.6)) tier = STUMBLE;
     }
-    // The running controller already supplies the forward velocity. Adding
-    // it back as carry on every brush with a rank accelerates the runner
-    // through the next row, which then causes an even larger impact.
-    if (m === "city" && o.source && marcher(o.source) && tier < DOWN &&
-        (PV.x * nx + PV.z * nz) < 0) {
-      if (tier >= SHOVE) {
-        breakStride(tier === STUMBLE ? .19 : .09);
-        if (CBZ.shake && tier === STUMBLE) CBZ.shake(.035);
-      }
-      return;
-    }
-    if (tier === BRUSH) {
-      kick({ pos: P.pos, r: P.radius || 0.55 }, nx * dv * 0.5, nz * dv * 0.5);
-      if (dv > 0.7) breakStride(0.12);
-      return;
-    }
-    if (tier === SHOVE || tier === STUMBLE) {
+    if (tier < DOWN) {
       if (alreadyDown) return;
-      const stumble = tier === STUMBLE;
-      breakStride(stumble ? 0.45 : 0.25);
-      // (only a push that is actually moving you its own way can put a wall behind you)
+      // A RANK GIVES WAY TO A RUNNER: your shoulder goes from one to the next, your legs run on
+      if (m === "city" && o.source && marcher(o.source) && PV.x * nx + PV.z * nz < 0) {
+        const all = o.dv; o.dv = all * 0.4; feel(pa, o); o.dv = all;
+        if (tier >= SHOVE) breakStride(tier === STUMBLE ? .19 : .09);
+        if (CBZ.shake && tier === STUMBLE) CBZ.shake(.035);
+        return;
+      }
+      feel(pa, o);
       const pvx = o.vx != null ? o.vx : nx * dv, pvz = o.vz != null ? o.vz : nz * dv;
-      if (pvx * nx + pvz * nz > 0.6 && intoWall(pa, P.pos, nx, nz, Math.hypot(pvx, pvz), stumble ? 0.9 : 0.5, false, m)) { if (stumble) dropHeld(pa, 0.4); return; }
-      carry(o, nx, nz, stumble ? 0.75 : 0.6);
-      if (CBZ.verbs && CBZ.verbs.react) { try { _dir.x = nx; _dir.z = nz; CBZ.verbs.react(pa, { reaction: "stagger", zone: "body", dir: _dir, power: stumble ? 0.75 : 0.45 }); } catch (e) { /* no rig */ } }
-      if (CBZ.shake) CBZ.shake(stumble ? 0.12 : 0.05);
-      if (stumble) dropHeld(pa, 0.4);
+      // (only a push that is actually moving you its own way can put a wall behind you)
+      if (tier >= SHOVE && pvx * nx + pvz * nz > 0.6 && intoWall(pa, P.pos, nx, nz, Math.hypot(pvx, pvz), 0.5 + 0.2 * dv, false, m)) { if (tier === STUMBLE) dropHeld(pa, 0.4); return; }
+      sendYou(nx, nz, dv);
+      // a run that has met a man is a few stumbling steps before it is a run again
+      if (dv > 1) breakStride(clamp(0.16 * dv, 0.16, 0.6));
+      if (CBZ.shake && dv > 0.9) CBZ.shake(clamp(0.045 * dv, 0.03, 0.16));
+      if (tier === STUMBLE) dropHeld(pa, 0.4);
       return;
     }
     downs++;
@@ -586,6 +602,7 @@
     else if (m === "escape" && CBZ.verbs && CBZ.verbs.knockdown) {
       try { done = !!CBZ.verbs.knockdown(pa, { dir: _dir, power: clamp((o.e || 0) / 4.5, 0.5, 1), travel: after.travel, dur: 0.65 + clamp((o.e || 0) - T_DOWN, 0, 1.5) * 0.25, ko: false }); } catch (e) { done = false; }
     }
+    if (CBZ.jostle) CBZ.jostle.saw(CBZ.player, 1);
     if (!done) {
       if (CBZ.body && CBZ.body.knockdown) CBZ.body.knockdown(pa, { dir: _dir, force: 3 + dv * 1.4, t: 0.9 + clamp((o.e || 0) - T_DOWN, 0, 1.5) * 0.25 });
       else kick({ pos: P.pos, r: P.radius || 0.55 }, nx * dv, nz * dv);
@@ -594,14 +611,13 @@
     if (CBZ.sfx) { try { CBZ.sfx("hit"); } catch (e) { /* no audio */ } }
   }
   // what a remote player's avatar does on THIS screen (his own client moves him)
+  const _re = { _remote: null };
   function applyRemote(R, tier, o) {
     const V = CBZ.verbs, ch = R && R.ch;
-    if (!V || !ch || tier <= BRUSH) return;
+    if (!ch) return;
+    if (tier < DOWN) { _re._remote = R; feel(_re, o); return; }
     _dir.x = o.nx || 0; _dir.z = o.nz || 0;
-    try {
-      if (tier === DOWN) V.knockdown(ch, { dir: _dir, power: 0.8, dur: 1.2, ko: false, noKo: true });
-      else V.react(ch, { reaction: "stagger", zone: "body", dir: _dir, power: tier === STUMBLE ? 0.85 : 0.5 });
-    } catch (e) { /* puppet without a rig */ }
+    if (V) try { V.knockdown(ch, { dir: _dir, power: 0.8, dur: 1.2, ko: false, noKo: true }); } catch (e) { /* puppet without a rig */ }
   }
 
   /* ============================================================
@@ -804,6 +820,7 @@
       if (CBZ.provokeGang && a.gang >= 0) CBZ.provokeGang(a, 4 + nerve * 4);
     } else if (nerve >= 0.35) {
       a.aiState = "flee"; a.fleeT = Math.max(a.fleeT || 0, 1.8 + severity * 2);
+      if (a._crowd && a._id >= 0 && CBZ.ambient) CBZ.ambient.panic[a._id] = Math.max(CBZ.ambient.panic[a._id], 0.5);
     }
   }
 
@@ -859,7 +876,7 @@
      THE PAIR
      ============================================================ */
   function fightingYou(a) {
-    return !!(a && !isPlayer(a) && ((a.huntPlayer || 0) > 0 || (a.char && a.char.fightStance)));
+    return !!(a && !isPlayer(a) && ((a.huntPlayer || 0) > 0 || (a.char && a.char.fightStance && !a._work)));
   }
   /* HANDS ON EACH OTHER. The man being held, carried, dragged or walked is
      placed by the verb that holds him: he is not a collider (the verb puts
@@ -869,7 +886,7 @@
   function sessionOf(a) {
     const V = CBZ.verbs;
     if (!V || !V.sessionOf) return null;
-    try { const p = isPlayer(a) ? realPlayerActor() : a; return V.sessionOf(p) || (V.tieOf && V.tieOf(p)) || null; } catch (e) { return null; }
+    try { const p = isPlayer(a) ? realPlayerActor() : a; return V.sessionOf(p) || (V.tieOf && V.tieOf(p)) || (V.holdOf && V.holdOf(p)) || null; } catch (e) { return null; }
   }
   function heldTarget(a, S) {
     if (!S) return false;
@@ -974,23 +991,30 @@
     _q.rollA = rng(); _q.rollB = rng();
     solve(_q, _o);
     markPair(A, B);
-    if (_o.tierA === NONE && _o.tierB === NONE) return;
+    // how fast they went past each other, along (-nz, nx), and which of them ran into the other
+    const vt = (vBx - vAx) * -nz + (vBz - vAz) * nx, didA = intoA > intoB + 0.3, didB = intoB > intoA + 0.3;
+    if (_o.tierA === NONE && _o.tierB === NONE) {
+      if (_o.dvA > 0.2 || _o.dvB > 0.2) {
+        _ev.source = B; _ev.nx = -nx; _ev.nz = -nz; _ev.dv = _o.dvA; _ev.vt = vt; _ev.did = didA; feel(A, _ev);
+        _ev.source = A; _ev.nx = nx; _ev.nz = nz; _ev.dv = _o.dvB; _ev.did = didB; feel(B, _ev);
+      }
+      return;
+    }
     impacts++;
     if (_o.tierA >= STUMBLE || _o.tierB >= STUMBLE) hardHits++;
-    // brushes: each gives to his own right, so they pass
     const eo = _ev;
-    eo.mode = m;
-    eo.nx = -nx; eo.nz = -nz; eo.dv = _o.dvA; eo.e = _o.eA; eo.spin = _o.spinA; eo.side = 1; eo.source = B;
+    eo.mode = m; eo.vt = vt;
+    eo.nx = -nx; eo.nz = -nz; eo.dv = _o.dvA; eo.e = _o.eA; eo.spin = _o.spinA; eo.source = B; eo.did = didA;
     const tA = _o.tierA, tB = _o.tierB;
     const dvB = _o.dvB, eB = _o.eB, spinB = _o.spinB;
     // what each body is still doing the instant after: its own velocity plus
     // the change the impact made (the runner is slower, the man he hit is moving)
     eo.vx = vAx - nx * _o.dvA; eo.vz = vAz - nz * _o.dvA;
-    apply(A, tA, eo);
-    eo.nx = nx; eo.nz = nz; eo.dv = dvB; eo.e = eB; eo.spin = spinB; eo.side = 1; eo.source = A;
+    if (tA > NONE) apply(A, tA, eo); else feel(A, eo);
+    eo.nx = nx; eo.nz = nz; eo.dv = dvB; eo.e = eB; eo.spin = spinB; eo.source = A; eo.did = didB;
     eo.vx = vBx + nx * dvB; eo.vz = vBz + nz * dvB;
-    apply(B, tB, eo);
-    eo.vx = eo.vz = undefined;
+    if (tB > NONE) apply(B, tB, eo); else feel(B, eo);
+    eo.vx = eo.vz = undefined; eo.vt = 0; eo.did = false;
     if (remote && CBZ.net && CBZ.net.sendEv) {
       const R = remote._remote, rTier = remote === A ? tA : tB, lTier = remote === A ? tB : tA;
       const rn = remote === A ? -1 : 1;
@@ -1000,7 +1024,7 @@
     social(A, B, tB, eB, m);
     social(B, A, tA, _o.eA, m);
   }
-  const _ev = {};
+  const _ev = { mode: "", nx: 0, nz: 0, dv: 0, e: 0, spin: 0, source: null, vt: 0, did: false, vx: undefined, vz: undefined };
   const KIND = [null, "bump", "shoved", "shoved", "run-over"];
   function social(src, victim, tier, e, m) {
     if (tier <= NONE || isPlayer(victim) || victim._remote || victim.dead) return;
@@ -1039,28 +1063,67 @@
     return speedOf(a) < 0.3 ? PLANT : 1;
   }
   /* LEANING ON A MAN. Walking into somebody and keeping the stick forward is
-     not an impact (nothing closes fast), so nothing happened: he stood there
-     and you ground against him. Half a second of your weight on him and he
-     gives the half step a shoulder brush gets, and hears about it. */
+     not an impact (nothing closes fast): a quarter of a second of your weight on
+     him and he sways with it, turns his shoulder and gives the step that lets you
+     by, to the side he is already on, and hears about it. */
   let passDt = 0;
   function press(H, nx, nz, m) {
     const P = CBZ.player;
-    if (!P || H._bcGoing || H._remote) return;
-    const into = PV.x * nx + PV.z * nz;
-    if (!(into > 0.5) && !((P.speed || 0) > 0.5)) return;
+    if (!P || H._bcGoing || H._remote || seated(H)) return;
+    const wx = P.moveX || PV.x, wz = P.moveZ || PV.z, w = Math.hypot(wx, wz);
+    if (!(wx * nx + wz * nz > 0.4)) return;
     if (H._bcPressAt == null || clock - H._bcPressAt > 0.3) H._bcPress = 0;
     H._bcPressAt = clock;
     H._bcPress = (H._bcPress || 0) + passDt;
-    if (H._bcPress < 0.3) return;
-    H._bcPress = 0;
-    _ev.mode = m; _ev.nx = nx; _ev.nz = nz; _ev.dv = 0.6; _ev.e = T_BRUSH; _ev.spin = 0; _ev.source = playerOf(m);
-    _ev.side = (H._contactIndex & 1) ? 1 : -1; _ev.vx = _ev.vz = undefined;
+    if (H._bcPress < 0.24) return;
+    H._bcPress = -0.35;
+    // (aside of the way you are going, not of the line between you: that line turns with him)
+    const ux = wx / w, uz = wz / w, off = nx * -uz + nz * ux, side = Math.abs(off) > 0.08 ? Math.sign(off) : (H._contactIndex & 1) ? 1 : -1;
+    _ev.mode = m; _ev.nx = -uz * side * 0.86 + ux * 0.5; _ev.nz = ux * side * 0.86 + uz * 0.5; _ev.dv = 1.25; _ev.e = T_BRUSH; _ev.spin = 0;
+    _ev.vt = -side * 1.6; _ev.did = false; _ev.source = playerOf(m); _ev.vx = _ev.vz = undefined;
     apply(H, BRUSH, _ev);
+    _ev.vt = 0;
     social(_ev.source, H, BRUSH, T_BRUSH, m);
+  }
+  /* SEEN COMING. (A, B) nearer than a couple of steps and closing: whoever has his face
+     to it does something about it before it happens. */
+  const _fs2 = { x: 0, z: 0 };
+  function foresee(A, B, dx, dz) {
+    const vx = (A._bcVx || 0) - (B._bcVx || 0), vz = (A._bcVz || 0) - (B._bcVz || 0), v2 = vx * vx + vz * vz;
+    if (v2 < 2.2) return;                                       // (slower than 1.5 m/s there is all the time in the world)
+    const v = Math.sqrt(v2), along = (dx * vx + dz * vz) / v, t = (along - 0.45) / v;
+    if (!(t > 0.02 && t < (v > 3.2 ? 0.36 : 0.7))) return;
+    const miss = (dx * vz - dz * vx) / v;                       // how wide of him the other goes past, signed
+    if (Math.abs(miss) > 0.62) return;
+    ready(A, B, dx, dz, -vx / v, -vz / v, v, t, miss);
+    ready(B, A, -dx, -dz, vx / v, vz / v, v, t, miss);
+  }
+  // (ux, uz): the way the other is coming at him
+  function ready(a, by, dx, dz, ux, uz, v, t, miss) {
+    if (a._remote || a._bcGoing || a._bcSess) return;
+    const ch = rigFor(a), T = CBZ.jostle;
+    if (!ch) return;
+    const run = speedOf(a), d = Math.hypot(dx, dz) || 1;
+    facingOf(a, _fs2);
+    if ((_fs2.x * dx + _fs2.z * dz) / d < (run > 1 ? 0.2 : -0.1)) return;          // it is behind him
+    if (v > 3.2 && t < 0.26 && T) {
+      const side = (dx * _fs2.z - dz * _fs2.x) / d;
+      const you = isPlayer(a); T.brace(ch, clamp((v - 2.6) / 2.2, 0.35, 1), Math.abs(side) > 0.45 ? Math.sign(side) : 0, you ? null : by, run > 0.9 ? null : a, you ? 0 : reactionLevel(a));
+    }
+    if (isPlayer(a) || run > 0.9 || (a._bcSaw != null && clock - a._bcSaw < 1.6)) return;
+    a._bcSaw = clock;                                            // (he makes up his mind once)
+    const temper = reactionLevel(a);
+    if (rng() > (temper > 0.7 ? 0.4 : 0.92) || seated(a) || fightingYou(a) || a._bcGuard > 0 || a._post || a.controlled || ch.cuffed || ch.surrender || ch.handsUp) return;
+    // aside, off the line to the side he is on already, the near shoulder out of the way
+    const side = Math.abs(miss) > 0.05 ? Math.sign(miss) : rng() < 0.5 ? 1 : -1, sx = uz * side, sz = -ux * side;
+    // (a stroller is let by, brushing past; a man at a run is on him before the foot is down)
+    const go = v > 3.2 ? 0.75 : clamp((0.47 - Math.abs(miss)) / Math.max(t, 0.25) + 1.5 * t, 0.5, 1.6);
+    send(a, sx * go, sz * go);
+    if (T) T.aside(ch, sx, sz, by, t + 0.35);
   }
   function playerOf(m) { for (let i = 0; i < _live.length; i++) if (isPlayer(_live[i])) return _live[i]; return cityPlayer; }
   /* where the pair touches and how they are pushed apart */
-  const TIGHT_MIN = 0.46, TIGHT_EASE = 0.6;
+  const TIGHT_MIN = 0.44, TIGHT_EASE = 0.6, WIDEST = 0.62;
   function tightT(a) {
     const ch = (isPlayer(a) && !a._remote) ? CBZ.playerChar : (a.char || a.ch);
     if (ch && (ch.punchT > 0 || ch.kickT > 0)) a._bcTight = clock;
@@ -1073,68 +1136,86 @@
     return a._mob && a.kind !== "cop" && !a._mobShield && !a._stormer &&
       !a._bcSess && !a.restraint && !a.rage && a.state !== "fight" && !fightingYou(a);
   }
+  // a rank going by you on the march, or two of its own
+  function passingBy(A, B, m) { return m === "city" && (isPlayer(A) ? marcher(B) : isPlayer(B) && marcher(A)); }
+  /* HOW NEAR THESE TWO MAY COME, along (nx, nz) between them.
+     IN A BLOW THE PARTS DECIDE, NOT THE RING. The fighting ring is 72 cm
+     across two men (88 for the player in a fight); a knee is thrown from
+     52, an uppercut from 74. The lunge put the striker inside the ring
+     and the ring put him back out, every frame: he was shoved off the
+     man he was hitting and the close blows could not reach. While either
+     man of a pair is mid-blow (and for a moment after, easing back) it
+     shrinks to the trunks' own depth and the part pass keeps what
+     is actually solid apart. */
+  function pairGap(A, B, nx, nz, m) {
+    let min = gapOf(A, B, nx, nz, m);
+    if (passingBy(A, B, m)) min = Math.min(min,.615);
+    else if (m === "city" && A._mob && A._mob === B._mob && marcher(A) && marcher(B)) min = Math.min(min,.57);
+    if (min > TIGHT_MIN) {
+      const tg = Math.min(tightT(A), tightT(B));
+      if (tg < TIGHT_EASE) min = TIGHT_MIN + (min - TIGHT_MIN) * smooth01(tg / TIGHT_EASE);
+    }
+    return min;
+  }
   function separatePair(A, B, m, relax) {
     const ap = posOf(A), bp = posOf(B); if (!ap || !bp) return;
     let dx = bp.x - ap.x, dz = bp.z - ap.z;
-    let min = radiusOf(A) + radiusOf(B);
-    const pa = isPlayer(A), pb = isPlayer(B);
-    const passing = m === "city" && (pa ? marcher(B) : pb && marcher(A));
-    if (passing) min = Math.min(min,.615);
-    else if (m === "city" && A._mob && A._mob === B._mob && marcher(A) && marcher(B)) min = Math.min(min,.57);
-    if ((m === "escape" || m === "city" || m === "archipelago") && (pa ? fightingYou(B) : (pb && fightingYou(A)))) min += FIGHT_GAP;
-    /* IN A BLOW THE PARTS DECIDE, NOT THE BARREL. The root capsule is 72 cm
-       across two men (88 for the player in a fight); a knee is thrown from
-       52, an uppercut from 74. The lunge put the striker inside the barrel
-       and the barrel put him back out, every frame: he was shoved off the
-       man he was hitting and the close blows could not reach. While either
-       man of a pair is mid-blow (and for a moment after, easing back) the
-       barrel shrinks to the trunks' own depth and the part pass keeps what
-       is actually solid apart. */
-    const tg = Math.min(tightT(A), tightT(B)), inFight = tg < TIGHT_EASE;
-    if (inFight) min = TIGHT_MIN + Math.max(0, min - TIGHT_MIN) * smooth01(tg / TIGHT_EASE);
     const d2 = dx * dx + dz * dz;
+    if (relax && d2 > 1.2) return;
+    const dl = Math.sqrt(d2), pa = isPlayer(A), pb = isPlayer(B);
+    const passing = passingBy(A, B, m), inFight = Math.min(tightT(A), tightT(B)) < TIGHT_EASE;
+    let min = dl > 1e-4 ? pairGap(A, B, dx / dl, dz / dl, m) : pairGap(A, B, 1, 0, m);
     let nx = 0, nz = 0, overlap = 0, found = false;
     // where they stood at the end of the last pass: already touching then =
     // a sustained contact (leaning, a press, a queue), not a new impact
     const stamped = !relax && A._bcFresh && B._bcFresh && A._bcX != null && B._bcX != null;
     const r0x = stamped ? B._bcX - A._bcX : 0, r0z = stamped ? B._bcZ - A._bcZ : 0;
-    const r02 = r0x * r0x + r0z * r0z;
+    const r02 = r0x * r0x + r0z * r0z, r0 = Math.sqrt(r02);
     /* "Already touching" used to be a 5 cm band outside the contact distance.
        A sprint closes 10.7 cm a frame, so about half of all run-ins put the
        frame before contact inside that band, were read as a lean, and never
        became an impact at all: you bulldozed a standing man like a sled. A
        pair is touching when the last pass left them IN contact (it leaves a
-       pair at exactly `min`, or a soft pair inside it). */
-    const touching = stamped && (r02 < (min + 0.004) * (min + 0.004) || inContact(A, B));
+       pair at exactly the gap it has that way round, or a soft pair inside it). */
+    const gap0 = stamped && r0 < 1.2 && r0 > 1e-4 ? pairGap(A, B, r0x / r0, r0z / r0, m) : min;
+    const touching = stamped && (inContact(A, B) || r0 < gap0 + 0.004);
     if (stamped && !touching) {
       /* SWEPT (CCD): the relative path r0 -> r1 since the last stamp. The
-         first moment it reaches min is the real contact, and the normal
+         first moment it reaches the gap is the real contact, and the normal
          THERE is the honest one: a fast pair that ends a step overlapped,
          swapped or clean through each other is put back on the side it came
-         from, and a graze on the way past still counts as a hit. */
+         from, and a graze on the way past still counts as a hit. (The gap goes
+         by the way round they meet: chest on is nearer than shoulder on. So the
+         moment is looked for again with the gap it had there.) */
       const ex = dx - r0x, ez = dz - r0z, L2 = ex * ex + ez * ez;
       if (L2 > 1e-10) {
         const b2 = r0x * ex + r0z * ez;
-        const disc = b2 * b2 - L2 * (r02 - min * min);
-        if (disc >= 0) {
-          const t = (-b2 - Math.sqrt(disc)) / L2;
-          if (t >= 0 && t <= 1) {
-            const cx = r0x + ex * t, cz = r0z + ez * t, cl = Math.hypot(cx, cz) || min;
-            nx = cx / cl; nz = cz / cl;
-            const sN = dx * nx + dz * nz;
-            if (sN >= min) { impact(A, B, nx, nz, m); return; }   // a graze on the way past
-            if (d2 >= min * min || dx * r0x + dz * r0z < 0) crossings++;
-            overlap = min - sN;
-            found = true;
-          }
+        let gap = r0 > WIDEST && gap0 < WIDEST ? WIDEST : gap0;
+        for (let k = 0; k < 3; k++) {
+          const disc = b2 * b2 - L2 * (r02 - gap * gap);
+          const t = disc >= 0 ? (-b2 - Math.sqrt(disc)) / L2 : clamp(-b2 / L2, 0, 1);
+          if (!(t >= 0 && t <= 1)) { found = false; break; }
+          const cx = r0x + ex * t, cz = r0z + ez * t, cl = Math.hypot(cx, cz);
+          if (cl > 1e-4) { nx = cx / cl; nz = cz / cl; } else { nx = r0x / r0; nz = r0z / r0; }
+          const here = pairGap(A, B, nx, nz, m);
+          found = cl <= here + 0.012;
+          gap = here;
+          if (found || disc < 0) break;
+        }
+        if (found) {
+          min = gap;
+          const sN = dx * nx + dz * nz;
+          if (sN >= min) { impact(A, B, nx, nz, m); return; }   // a graze on the way past
+          if (d2 >= min * min || dx * r0x + dz * r0z < 0) crossings++;
+          overlap = min - sN;
         }
       }
       if (!found && d2 >= min * min) return;
     } else if (stamped && r0x * dx + r0z * dz < 0 && r02 > 1e-8) {
       // they were touching and are now on each other's far side (a burst
       // of speed through a man already leaned on): back to the near side
-      const r0 = Math.sqrt(r02);
       nx = r0x / r0; nz = r0z / r0;
+      min = pairGap(A, B, nx, nz, m);
       overlap = min - (dx * nx + dz * nz);
       crossings++;
       found = true;
@@ -1816,10 +1897,11 @@
     if (moved) { const dx = out.x - x, dz = out.z - z, d = Math.hypot(dx, dz), lim = 0.45 * sc; if (d > lim) { out.x = x + dx / d * lim; out.z = z + dz / d * lim; } }
     return moved;
   }
-  // the top of whatever body lies over (x, z): world y, or -1e9 for bare floor
+  // the top of whatever body lies over (x, z): world y, or -1e9 for bare floor. (A limb that stands up is gone round, not over.)
   // pad: how far beyond a part's own radius still counts as over it (7 cm: a sole's width; a caller
   // asking for a standing SHIN's clearance passes more)
-  function topAt(ch, x, z, pad) {
+  // lid: a limb that is wholly above this height (world y) is beside his head or his knee, not under his foot
+  function topAt(ch, x, z, pad, lid) {
     let top = -1e9;
     if (!ch || !(ch._bpNf >= bpFrame - 1) || !ch._bpNn) return top;
     for (let n = 0; n < ch._bpNn; n++) {
@@ -1829,13 +1911,14 @@
       if (!P.ok || x < P.x0 || x > P.x1 || z < P.z0 || z > P.z1) continue;
       const f = P.f;
       for (let i = 0, q = 0; i < NP; i++, q += ST) {
-        const ax = f[q], az = f[q + 2], ex = f[q + 3] - ax, ez = f[q + 5] - az, l2 = ex * ex + ez * ez;
+        const ax = f[q], az = f[q + 2], ex = f[q + 3] - ax, ez = f[q + 5] - az, l2 = ex * ex + ez * ez, ey = f[q + 4] - f[q + 1];
+        if (ey * ey > l2 + 0.004) continue;
         let t = l2 > 1e-10 ? ((x - ax) * ex + (z - az) * ez) / l2 : 0;
         t = t < 0 ? 0 : t > 1 ? 1 : t;
         const dx = x - (ax + ex * t), dz = z - (az + ez * t), rr = f[q + 6] + (pad > 0 ? pad : 0.07);
         if (dx * dx + dz * dz > rr * rr) continue;
-        const y = f[q + 1] + (f[q + 4] - f[q + 1]) * t + f[q + 6];
-        if (y > top) top = y;
+        const y = f[q + 1] + ey * t + f[q + 6];
+        if (y > top && !(lid != null && y - 2 * f[q + 6] > lid)) top = y;
       }
     }
     return top;
@@ -2289,6 +2372,7 @@
     }
   }
   let rigSeq = 0;
+  function armsOut(ch) { const j = ch._jos; return !!(j && j.on && (j.brace > 0.12 || (j.flail > 0 && j.t < j.flailT))); }
   function partPass() {
     if (!pairN) return;
     AU.frames++;
@@ -2326,6 +2410,7 @@
            he is a man on his feet next to a man on the floor like any
            other: his feet are placed clear of the limbs and his root is
            kept off them, and nothing of the lying man is moved for him.) */
+        let casualWalk = false;
         const over = mounted(A, B) && (chA.mount || !!(chA._mStep && chA._mStep.on));
         const ride = dB && !dA && over;
         /* ONE MAN GIVES WAY, THEN THE OTHER, THEN THE ROOTS. It used to take
@@ -2379,15 +2464,15 @@
             if (!did) break;
           }
         } else {
-        let casualWalk = false;
         if (!dA && !dB) {
           const sA = chA.punchT > 0 || chA.kickT > 0, sB = chB.punchT > 0 || chB.kickT > 0;
           const idA = chA._bpId || (chA._bpId = ++rigSeq), idB = chB._bpId || (chB._bpId = ++rigSeq);
           if (sA !== sB ? sB : idB < idA) { X = B; chX = chB; PX = PB; Y = A; chY = chA; PY = PA; }
-          // Casual sidewalk pass between two non-fighting standing bodies: let root
-          // separation part them rather than snapping a walker's swinging arm into a
-          // 1-frame IK contortion on a 3 mm brush. Keep full limb IK for all combat,
-          // strikes, guard stances, holds, mounts, and downed bodies.
+          /* TWO PEOPLE ON THE STREET MEET WITH THEIR BODIES, NOT WITH THEIR ARMS. A swinging
+             forearm neither holds a man off at arm's length nor is wrenched round him: the
+             arm that is in the way is drawn in (entities/jostle.js) and the trunks and the
+             shoulders do the touching. Arms that are out on purpose (he braces, he flails)
+             are laid on the other man, not through him. */
           casualWalk = !sA && !sB && !chA.fightStance && !chB.fightStance &&
             !chA.verbHold && !chB.verbHold && !chA.mount && !chB.mount &&
             !(chA._mK > 0.05) && !(chB._mK > 0.05);
@@ -2401,11 +2486,13 @@
           if (!xBodyFall) {
             for (let it = 0; it < 4; it++) {
               let did = false;
-              const li0 = (grip || casualWalk) ? 2 : 0;
+              const li0 = grip || (casualWalk && !armsOut(chX)) ? 2 : 0;
               for (let li = li0; li < 4; li++) if (fixLimb(X, chX, PX, li, PY, it, xFlat)) did = true;
               if (!did) break;
             }
           }
+          if (casualWalk && !grip && CBZ.jostle && !armsOut(chX))
+            for (let k = 0; k < 2; k++) if (deepest(PX, M_LIMB[k], PY, M_ALL, _d, 0.004)) CBZ.jostle.tuck(chX, k, _d.depth);
           const t = X; X = Y; Y = t;
           const tc = chX; chX = chY; chY = tc;
           const tp = PX; PX = PY; PY = tp;
@@ -2413,7 +2500,7 @@
         }
         if (!grip && !over && !A._bcSkip && !B._bcSkip) {
           rootStage(A, B, PA, PB, chA, chB, false, dA, dB);
-          if (deepest(PA, mm, PB, mm, _d, 0) && _d.depth > 0.008) rootStage(A, B, PA, PB, chA, chB, true, dA, dB);
+          if (!casualWalk && deepest(PA, mm, PB, mm, _d, 0) && _d.depth > 0.008) rootStage(A, B, PA, PB, chA, chB, true, dA, dB);
         }
         let left = 0;
         if (deepest(PA, mm, PB, mm, _d, 0)) { left = _d.depth; seen(left, A, B, PART[_d.i], PART[_d.j]); }
@@ -2598,25 +2685,30 @@
   /* ============================================================
      THE PASS
      ============================================================ */
-  const _live = [];
+  const _live = [], _grid = [], _ones = [];      // (_grid: whoever may be touched, _live: whose touching is asked for)
+  function nearOne(p) { for (let i = 0; i < _ones.length; i++) { const q = _ones[i]; if ((q.x - p.x) * (q.x - p.x) + (q.z - p.z) * (q.z - p.z) < 81) return true; } return false; }
   function resolve(list, dt, opts) {
     opts = opts || {};
     const m = opts.mode || CBZ.game.mode;
     clock += Math.max(0, dt || 0);
     passDt = Math.max(0, dt || 0);
     bpClamp = opts.clamp || null;
+    eyes = CBZ.fpsActive && CBZ.fpsActive() ? EYE_ROOM : 0;
     hookNet();
     let grid = grids[m];
     if (!grid) grid = grids[m] = CBZ.makeGrid(opts.cell || CELL);
     // standing bodies only: a man on the floor is stepped over (below), a man
     // in somebody's hands belongs to the verb that holds him
-    _live.length = 0;
+    _live.length = _grid.length = _ones.length = 0; for (let i = 0; i < list.length; i++) if (isPlayer(list[i]) || list[i]._remote) { const p = posOf(list[i]); if (p) _ones.push(p); }
     for (let i = 0; i < list.length; i++) {
       const a = list[i], p = posOf(a);
       if (!p) continue;
       a._bcSkip = false;
       if (!a._remote && lying(a)) { a._bcDown = true; a._bcGoing = false; continue; }
       a._bcDown = false;
+      // one of a crowd, out of any player's reach: the crowd keeps its own people a shoulder apart (city/mob.js), and two hundred of
+      // them pressed together were three thousand pairs a frame, three times over. Whoever else walks into him is still stopped by him
+      if (a._mob && m === "city" && !nearOne(p) && marcher(a)) { a._bcGoing = false; a._bcSess = null; measure(a, p); a._bcX0 = p.x; a._bcZ0 = p.z; a._contactIndex = 1e9; _grid.push(a); continue; }
       a._bcGoing = !a._remote && going(a);
       const S = a._remote ? null : sessionOf(a);
       a._bcSess = S;
@@ -2628,11 +2720,13 @@
         continue;
       }
       measure(a, p);
+      const rig = rigFor(a), up = !!(rig && rig.fightStance) || (a.huntPlayer || 0) > 0;
+      if (up || a._bcGuard > 0) a._bcGuard = clamp((a._bcGuard || 0) + (up ? 2.4 : -2.4) * passDt, 0, 1);
       a._bcX0 = p.x; a._bcZ0 = p.z;     // where this pass found him (the city clamp skips the unmoved)
       a._contactIndex = _live.length;
-      _live.push(a);
+      _live.push(a); _grid.push(a);
     }
-    grid.rebuild(_live, posOf);
+    grid.rebuild(_grid, posOf);
     for (let i = 0; i < _live.length; i++) {
       const A = _live[i], ap = posOf(A);
       const gx = grid.cellIndex(ap.x), gz = grid.cellIndex(ap.z);
@@ -2648,6 +2742,7 @@
           const ndx = bq.x - ap.x, ndz = bq.z - ap.z, nd2 = ndx * ndx + ndz * ndz;
           if (nd2 < NEAR * NEAR) notePair(A, B, nd2);
           if (A._bcSess && A._bcSess === B._bcSess) continue;
+          if (nd2 < 16) foresee(A, B, ndx, ndz);
           separatePair(A, B, m, false);
         }
       }
@@ -2687,10 +2782,10 @@
           if (P._bcSess && P._bcSess === H._bcSess) continue;
           const hp = posOf(H);
           if (Math.abs((hp.y || 0) - (pp.y || 0)) > Y_BAND) continue;
-          let min = radiusOf(P) + radiusOf(H);
-          if (m === "city" && marcher(H)) min = Math.min(min,.615);
-          if ((m === "escape" || m === "city" || m === "archipelago") && fightingYou(H)) min += FIGHT_GAP;
           let dx = hp.x - pp.x, dz = hp.z - pp.z, d = Math.hypot(dx, dz);
+          if (d > 1.3) continue;
+          let min = d > 1e-4 ? gapOf(P, H, dx / d, dz / d, m) : gapOf(P, H, 1, 0, m);
+          if (m === "city" && marcher(H)) min = Math.min(min,.615);
           if (d >= min) continue;
           if (d < 1e-4) { dx = 1; dz = 0; d = 1; }
           if (H._remote) {                                   // his side is his: I give it all
@@ -2720,58 +2815,6 @@
     if (opts.downed !== false) stepOver(list, m, dt, opts.clamp || null);
     selectPairs();
     for (let i = 0; i < list.length; i++) { const a = list[i], p = posOf(a); if (p) stamp(a, p); }
-  }
-
-  /* ============================================================
-     THE PRISON'S TYPED-ARRAY CROWD vs YOU (entities/crowd.js calls this per
-     agent): the same pair model on the struct of arrays.
-     ============================================================ */
-  const crowdA = { _p: true, isPlayer: true, pos: null, r: 0.55 };
-  function resolveAmbientPlayer(S, id, dt) {
-    const P = CBZ.player;
-    if (!S || S.dead[id] || S.downT[id] > 0 || P.dead || P._traversal) return;
-    const dx = S.posX[id] - P.pos.x, dz = S.posZ[id] - P.pos.z;
-    const min = (P.radius || 0.55) + PERSON_R, d2 = dx * dx + dz * dz;
-    if (d2 >= min * min) return;
-    const d = Math.sqrt(d2) || 1, nx = d2 > 1e-8 ? dx / d : 1, nz = d2 > 1e-8 ? dz / d : 0;
-    const overlap = min - Math.min(d, min);
-    if (S.contactCD[id] <= 0) {
-      const vBx = S.velX[id] || 0, vBz = S.velZ[id] || 0;
-      const vc = (PV.x - vBx) * nx + (PV.z - vBz) * nz;
-      if (vc > V_CLOSE_MIN) {
-        const hd = S.heading ? S.heading[id] : 0;
-        crowdA.pos = P.pos;
-        _q.mA = massOf(crowdA); _q.mB = 74;
-        _q.vAx = PV.x; _q.vAz = PV.z; _q.vBx = vBx; _q.vBz = vBz; _q.nx = nx; _q.nz = nz;
-        facingOf(crowdA, _fa);
-        _q.fAx = _fa.x; _q.fAz = _fa.z; _q.fBx = Math.sin(hd || 0); _q.fBz = Math.cos(hd || 0);
-        _q.stabA = stability(crowdA, "A", Math.hypot(PV.x, PV.z)); _q.stabB = 1;
-        _q.rollA = rng(); _q.rollB = rng();
-        solve(_q, _o);
-        S.contactCD[id] = PAIR_CD;
-        const tB = _o.tierB;
-        if (tB >= SHOVE) {
-          S.velX[id] += nx * _o.dvB * (tB >= STUMBLE ? 1.4 : 1); S.velZ[id] += nz * _o.dvB * (tB >= STUMBLE ? 1.4 : 1);
-          S.posX[id] += nx * (overlap + 0.08 * _o.dvB); S.posZ[id] += nz * (overlap + 0.08 * _o.dvB);
-          if (tB === DOWN) { S.downT[id] = 2.2 + Math.random() * 0.8; downs++; }
-          S.grudge[id] = Math.min(255, (S.grudge[id] + (tB === DOWN ? 36 : 14) + (S.reactivity[id] / 255) * (tB === DOWN ? 84 : 40)) | 0);
-          S.panic[id] = Math.max(S.panic[id], tB === DOWN ? 0.9 : 0.35);
-          hardHits++;
-        }
-        if (_o.tierA > NONE) { _ev.mode = CBZ.game.mode; _ev.nx = -nx; _ev.nz = -nz; _ev.dv = _o.dvA; _ev.e = _o.eA; _ev.spin = _o.spinA; _ev.side = 1; _ev.source = null; applyPlayer(_o.tierA, _ev, _ev.mode); }
-        if (_o.tierB > NONE || _o.tierA > NONE) impacts++;
-      }
-    }
-    // positional: you give most of it, he is planted
-    const mv = Math.sqrt(dx * dx + dz * dz) < min ? min - Math.sqrt(dx * dx + dz * dz) : 0;
-    if (mv > 0) {
-      // (the player's give goes through the one mover: never into a wall)
-      if (CBZ.bodyMove) CBZ.bodyMove(P, -nx * mv * 0.75, 0, -nz * mv * 0.75, null);
-      else { P.pos.x -= nx * mv * 0.75; P.pos.z -= nz * mv * 0.75; }
-      S.posX[id] += nx * mv * 0.25; S.posZ[id] += nz * mv * 0.25;
-      P.speed = Math.min(P.speed || 0, 1.5);
-      blocks++;
-    }
   }
 
   /* ============================================================
@@ -2896,7 +2939,7 @@
     CBZ.net.onEv("bump", function (msg) {
       if (!msg || CBZ.game.mode !== "city" || CBZ.player.dead) return;
       const t = msg.tier | 0, at = msg.at | 0;
-      _ev.mode = "city"; _ev.nx = +msg.nx || 0; _ev.nz = +msg.nz || 0; _ev.dv = +msg.dv || 0; _ev.e = +msg.ev || 0; _ev.spin = 0; _ev.side = 1; _ev.source = null;
+      _ev.mode = "city"; _ev.nx = +msg.nx || 0; _ev.nz = +msg.nz || 0; _ev.dv = +msg.dv || 0; _ev.e = +msg.ev || 0; _ev.spin = 0; _ev.vt = 0; _ev.source = null;
       if (t > NONE) applyPlayer(Math.min(DOWN, t), _ev, "city");
       const R = CBZ.netRemoteActor ? CBZ.netRemoteActor(msg.id) : null;
       if (R && at > BRUSH) { _ev.nx = -_ev.nx; _ev.nz = -_ev.nz; applyRemote(R, Math.min(DOWN, at), _ev); }
@@ -2910,6 +2953,8 @@
     solve, tierOf, pDown, angleFactor, massOf, stability, verbPower, car, apply,
     playerVel: PV,
     intoWall,
+    // how near these two are when they touch, the way they stand now (m between their roots)
+    gap(A, B) { const a = posOf(A), b = posOf(B), x = b.x - a.x, z = b.z - a.z, d = Math.hypot(x, z); return d > 1e-4 ? gapOf(A, B, x / d, z / d, mode()) : gapOf(A, B, 1, 0, mode()); },
     rng: null,
   };
   CBZ.humanContact = {
@@ -2918,7 +2963,6 @@
     knockdown,
     inventoryOf,
     reactionLevel,
-    resolveAmbientPlayer,
     stepKicks,
     stats() { return { hardHits, blocks, impacts, downs, crossings, stepOvers }; },
   };

@@ -20,6 +20,7 @@
      definePopulation(id, { root, entries })
      removePopulation(id)
      populateAircraftCabins()
+     work(actor, seed, dt)  rest(actor)
 
    Attachments retain a WORLD position on actor.pos for combat/interaction,
    while the actual character group stays parented in plane-local space. That
@@ -821,7 +822,42 @@
   define("hitman", { actor: { kind: "civilian", archetype: "hitman", job: "contract killer", aggr: 0.94, armed: true, weapon: "Pistol", ammo: 45 }, life: { initialState: "walk", incident: "hit" } });
   define("jailInmate", { actor: { kind: "inmate", role: "inmate" }, life: { initialState: "idle", routine: true } });
 
+  /* TIME ON HIS HANDS. What a man does with his body where he stands, in a yard with
+     nothing else to do: knee bends, stretching (entities/poses.js), or boxing the air with
+     the real blows (systems/verbs_strike.js). work() every frame he is at it, before
+     animChar; rest() when he is not. The same man (seed) always does the same. */
+  const WORKS = ["squats", "shadow", "stretch", "squats", "stretch"];
+  const AIR = [["jab"], ["jab", "cross"], ["jab", "jab", "cross"], ["cross", "hook"], ["jab", "cross", "hook"], ["body", "hook"]];
+  const _air = { kind: "jab", lunge: false, power: 0.45, aimErr: 0.05 };
+  function work(a, seed, dt) {
+    const ch = a && a.char;
+    if (!ch) return;
+    if (!a._work) {
+      if (ch.pose) return;
+      const h = Math.sin((seed + 1) * 12.9898) * 43758.5453;
+      a._work = WORKS[Math.floor((h - Math.floor(h)) * WORKS.length)]; a._workN = 0; a._workC = seed % 97; a._workT = 0.8;
+    }
+    if (a._work !== "shadow") { ch.pose = a._work; return; }
+    ch.fightStance = true;
+    const V = CBZ.verbs, C = AIR[a._workC % AIR.length];
+    if ((a._workT -= dt) > 0 || !V || !V.strike) return;
+    _air.kind = C[a._workN];
+    if (!V.strike(a, null, _air)) return;
+    if (++a._workN < C.length) { a._workT = 0.3; return; }
+    a._workN = 0; a._workC++;
+    const p = Math.sin(a._workC * 7.77) * 0.5 + 0.5;
+    a._workT = 0.8 + p * 1.5;
+  }
+  function rest(a) {
+    const ch = a && a._work && a.char;
+    if (!ch) return;
+    if (a._work === "shadow") { ch.fightStance = false; if (CBZ.verbs && CBZ.verbs.cancelStrike) CBZ.verbs.cancelStrike(a); }
+    else if (ch.pose === a._work) ch.pose = null;
+    a._work = null;
+  }
+
   const api = CBZ.npcLife = {
+    work: work, rest: rest,
     profiles: profiles,
     define: define,
     resolve: resolve,

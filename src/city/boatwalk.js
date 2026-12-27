@@ -303,6 +303,13 @@
     const y=ground(p.x,p.z,p.y);
     return Math.abs(p.y-y)<1.7 ? y : NaN;
   }
+  // dry ground, or the bottom where men are to go in up to the thigh (storm)
+  function under(s,x,z) {
+    const y=shore(s,x,z);
+    if(Number.isFinite(y) || !s.bed) return y;
+    const p=world(s,x,F,z);
+    return s.bed(p.x,p.z);
+  }
   function onDeck(b,r) {
     const s=active.get(b);
     if(!s || !r.pos) return false;
@@ -323,7 +330,7 @@
       b._deckRig=rig;
     }
     const rig=b._deckRig, gate=rig.wall("landing_gate");
-    const s={b,group,rig,job:null};
+    const s={b,group,rig,job:null,bed:null};
     const h=C.vehicleHold(b,{
       id:"landing-"+group.id,label:"Landing craft",sharedRig:rig,manual:true,
       floor:{x:0,z:3.15,w:5.8,d:17.3,top:F},roof:5.8,
@@ -349,7 +356,7 @@
     H.onRamp=t=>{
       if(gate) gate.off=t>.98;
       if(t<.85 && H.rampWant) {
-        const y=shore(s,0,16.1);
+        const y=under(s,0,16.1);
         const dy=Number.isFinite(y)?world(s,0,F,16.1).y-y:F;
         H.ramp.openRx=Math.asin(Math.max(-.38,Math.min(.38,dy/LEN)));
       }
@@ -374,9 +381,10 @@
     const tank=s.H.vehicles[0]?.rec||null;
     return {open:s.h.open,busy:!!s.job,tank,soldiers,count:soldiers.length};
   }
-  function ramp(b,open=true) {
+  function ramp(b,open=true,bed=null) {
     const s=setup(b);
     if(!s) return false;
+    s.bed=bed;
     return !!s.H.rampWant===!!open || (open?s.h.openRamp():s.h.closeRamp());
   }
   function load(b,tank,actors=[]) {
@@ -430,8 +438,70 @@
     if(z<=Z) return F;
     const r=s.H.ramp.openRx,d=LEN*Math.cos(r);
     if(z<=Z+d) return F-(z-Z)*Math.tan(r);
-    const y=shore(s,x,z);
+    const y=under(s,x,z);
     return Number.isFinite(y)?F+y-world(s,x,F,z).y:F-LEN*Math.sin(r);
+  }
+  /* UNDER FIRE nobody waits for dry sand. ready: they are on their feet at the
+     ramp before it drops. storm: they run off either side of the tank, the
+     front rank first, each his own man the moment he is past the end of the
+     ramp (o.off); the tank goes down it between them and on to o.to metres
+     ahead of the hull's middle. o.bed(x,z): how high the bottom is. */
+  function ready(b) {
+    const info=status(b);
+    if(!info) return;
+    for(const a of info.soldiers) {
+      const h=a._npcAttached.anchor;
+      h.pose="stand"; h.state="walk"; h.yaw=0;
+      if(a.char) {if(C.rigEase)C.rigEase(a.char,a.group);a.char.sitting=false;a.char.seatRef=null;}
+      a.group.rotation.y=0;
+    }
+  }
+  function storm(b,o) {
+    const info=status(b),s=active.get(b);
+    if(!info?.open || s.job || !stopped(b) || !info.count) return false;
+    ready(b);
+    s.bed=o.bed||null;
+    const ent=s.H.vehicles[0],front=Math.max(...info.soldiers.map(a=>a._landingSeat>>1));
+    s.job={storm:true,time:0,done:o.done,off:o.off,to:o.to||21.5,ent,tank:info.tank,soldiers:info.soldiers,from:ent?.local.p.clone(),rot:ent?.local.q.clone(),z:ent?ent.local.p.z:0,v:0};
+    for(const a of info.soldiers) {const n=a._landingSeat;a._offT=.15+(front-(n>>1))*.62+(n%2)*.26+((n*7)%5)*.05;}
+    b._landingBusy=true;
+    if(info.tank) info.tank._landingBusy=true;
+    return true;
+  }
+  function stormOff(s,dt) {
+    const j=s.job,t=j.time+=dt,end=Z+LEN*Math.cos(s.H.ramp.openRx);
+    let aboard=0;
+    for(const a of j.soldiers) {
+      if(a.dead || a._npcAttached?.parent!==s.group) continue;
+      const anchor=a._npcAttached.anchor,sign=a._landingSeat%2?1:-1,go=t-a._offT;
+      if(go>0) {
+        const v=Math.min(3.7,1.2+go*5);
+        anchor.z+=v*dt; anchor.walkSpeed=v;
+        anchor.x+=(sign*(2.5+clamp((anchor.z-Z)/3)*.45)-anchor.x)*Math.min(1,dt*4);
+      } else anchor.walkSpeed=0;
+      anchor.y=height(s,anchor.x,anchor.z);
+      a.group.position.set(anchor.x,anchor.y,anchor.z);
+      a.group.rotation.y=0;
+      if(anchor.z<end) {aboard++;continue;}
+      a.group.updateWorldMatrix(true,false);
+      C.npcLife.detach(a,{state:"walk"});
+      delete a._landingSeat; delete a._offT;
+      const i=s.H.actors.indexOf(a); if(i>=0) s.H.actors.splice(i,1);
+      a.group.rotation.set(0,s.b.heading||0,0);
+      j.off?.(a);
+    }
+    let rolling=false;
+    if(j.ent && j.tank._heldBy===s.H) {
+      const e=j.ent;
+      if(t>1.1) j.v=Math.min(3.0,j.v+dt*1.3,Math.sqrt(Math.max(0,j.to-j.z)*2.6)+.05);
+      j.z=Math.min(j.to,j.z+j.v*dt); rolling=j.z<j.to-.03;
+      const x=j.from.x*(1-clamp(t/3)),z=j.z,dy=height(s,x,z+2)-height(s,x,z-2);
+      e.local.p.set(x,(height(s,x,z-2)+height(s,x,z+2))*.5,z);
+      e.local.q.copy(j.rot).slerp(straight,clamp(t/1.5));
+      e.local.q.multiply(pointQuat.setFromAxisAngle(X,-Math.atan2(dy,4)));
+      if(e.box){e.box.x=x;e.box.z=z;}
+    }
+    if(!aboard && !rolling || t>22) finish(s,false);
   }
   function finish(s,lost) {
     const j=s.job, tank=j?.tank || s.H.vehicles[0]?.rec;
@@ -443,7 +513,7 @@
       if(tank.group?.parent && !tank.destroyed) {
         tank.group.rotation.set(0,s.b.heading||0,0);
         tank.heading=s.b.heading||0;
-        if(!lost) tank.pos.y=shore(s,0,21.5);
+        if(!lost) tank.pos.y=under(s,0,j?.to||21.5);
         if(!Number.isFinite(tank.pos.y)) tank.pos.y=0;
         tank._parkAfterHold?.(tank);
       }
@@ -552,7 +622,7 @@
     if(t>=5.1) finish(s,false);
   }
   const X=new T.Vector3(1,0,0),pointQuat=new T.Quaternion();
-  C.landingCraft={load,unload,ramp,status,onDeck};
+  C.landingCraft={load,unload,ramp,ready,storm,status,onDeck};
   function cargoAction(s) {
     if(!s || !s.h.open || s.b._navalMission || s.job || !stopped(s.b)) return null;
     if(s.H.vehicles.length || s.H.actors.length) {
@@ -595,6 +665,7 @@
         continue;
       }
       if(s.job?.boarding) moveAboard(s,dt);
+      else if(s.job?.storm) stormOff(s,dt);
       else if(s.job) rollOff(s,dt);
       else if(!stopped(b) && s.H.rampWant) s.h.closeRamp();
     }

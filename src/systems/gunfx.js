@@ -427,6 +427,7 @@
 
   CBZ.muzzleFlash = function (pos, opts) {
     opts = opts || {};
+    if (CBZ.gunHold) CBZ.gunHold.shotFrom(pos, opts.shooter);
     const s = takeFlash();
     s.position.set(pos.x, pos.y, pos.z);
     const base = opts.scale || 1;
@@ -665,6 +666,7 @@
   CBZ.tracer = function (from, to, opts) {
     opts = opts || {};
     if (!from || !to) return null;
+    if (CBZ.gunHold) CBZ.gunHold.shotFrom(from, opts.shooter);              // (his finger, and the kick through his arms)
     if (!opts.suppressed && CBZ.cityHearRound) CBZ.cityHearRound(from, opts);      // (every gun in the city, whoever holds it: city/law.js)
     // ---- is this round travelling AT the player? Closest approach of the
     // shot segment to the player's chest line (inc 0..1). It drives the
@@ -683,6 +685,7 @@
       const tInc = closestApproachInc(from, to, ta.x, (ta.y || 0) + 1.4, ta.z);
       if (tInc >= SUPPRESS_THRESH) noteSuppressed(opts.targetActor, tInc);
     }
+    if (!opts.flight && CBZ.combatIQ && CBZ.combatIQ.roundPast) CBZ.combatIQ.roundPast(from, to, mine ? P : opts.shooter);
 
     // ---- THE CITY REACTS to the round itself (props.js: lamps shatter,
     // hydrants geyser; cityevents.js: a gunshot is a wide sharp scare;

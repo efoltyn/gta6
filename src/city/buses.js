@@ -287,7 +287,7 @@
     D.done(root);
     const seats = S.seats(), d = seats[0];
     root.userData.cabinInfo = { baseY: S.belt, peakY: S.head - S.belt, cx: -0.4, w: S.hw * 2 - 0.12, floorY: S.floor, roofY: S.ceil, beltY: S.belt, zRear: -S.L / 2 + 0.3, zFront: S.L / 2 - 0.3, rows: S.rows, kind: S.kind, zRoofRear: -S.L / 2 + 0.3, cushionY: d.cushionY, seatX: d.x, seatZ: d.z, rearSeatZ: seats[1].z,
-      wheel: { x: d.x, y: S.wheel.y, z: S.wheel.z, r: S.wheel.r, rake: S.wheel.rake }, steerName: "cabin_steer", cluster: { dials: [] }, board: S.board, dashFaceZ: S.dash.z, dashTopY: S.dash.y, eye: { x: d.x, y: d.eye.y, z: d.eye.z }, doorX: S.hw, windowTopY: S.head - 0.06,
+      wheel: { x: d.x, y: S.wheel.y, z: S.wheel.z, r: S.wheel.r, tube: 0.016, rake: S.wheel.rake }, steerName: "cabin_steer", cluster: { dials: [] }, board: S.board, dashFaceZ: S.dash.z, dashTopY: S.dash.y, eye: { x: d.x, y: d.eye.y, z: d.eye.z }, doorX: S.hw, windowTopY: S.head - 0.06,
       seatLayout: { kind: S.kind, rows: S.rows, seats: seats, doors: [{ id: "FR", side: -1, row: 0, z0: S.doors[0].z0, z1: S.doors[0].z1, virtual: true }] }, dressed: true };
     if (CBZ.carDash) CBZ.carDash.fit(root, root.userData.cabinInfo);                              // the hooded board before him: its dials are real (city/cardash.js)
     root.userData._cabinBuilt = true; root.userData.loftBody = true;

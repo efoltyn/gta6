@@ -279,7 +279,7 @@
       case "wrapup": { const q = Math.sin(u * Math.PI); _l.x -= rx * 0.24 * (1 - q * 0.5); _l.z -= rz * 0.24 * (1 - q * 0.5); _r.x += rx * 0.24 * (1 - q * 0.5); _r.z += rz * 0.24 * (1 - q * 0.5); _l.y += 0.1 + 0.2 * q; _r.y += 0.1 + 0.2 * q; break; }
       case "rub": { const s = 0.09 * Math.sin(t * 9); _l.x -= rx * (0.15 - s); _l.z -= rz * (0.15 - s); _r.x += rx * (0.15 + s); _r.z += rz * (0.15 + s); _l.y += 0.09; _r.y += 0.09; break; }
     }
-    ch.body.rotation.x += (lean - ch.body.rotation.x) * w;
+    ch.body.rotation.x += (lean - ch.body.rotation.x) * w; if (CBZ.lockCharacterHips) CBZ.lockCharacterHips(ch);
     if (ch.neck) ch.neck.rotation.x = look;
     ch.group.updateMatrixWorld(true);
     k = w; C.reach(ch, _l, "l", k); C.reach(ch, _r, "r", k);
@@ -412,7 +412,7 @@
     if (!V || !V.contactPoint) return;
     if (!V.contactPoint(CBZ.playerChar, "upperArmL", _l) || !V.contactPoint(CBZ.playerChar, "upperArmL", _r)) return;
     const s = Math.sin(fst.t * 5.2); _l.y -= 0.06; _r.y += 0.05 + 0.04 * s; _r.x += 0.04 * Math.cos(fst.t * 5.2);
-    ch.body.rotation.x += 0.12 * w; ch.group.updateMatrixWorld(true);
+    ch.body.rotation.x += 0.12 * w; if (CBZ.lockCharacterHips) CBZ.lockCharacterHips(ch); ch.group.updateMatrixWorld(true);
     C.reach(ch, _l, "l", w); C.reach(ch, _r, "r", w);
   }
 

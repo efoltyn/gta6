@@ -2,7 +2,7 @@
 /* warlord-bake-island: THE DESERT ISLAND AS A WAR MAP, baked from the game's
    own terrain so the strategic map and the ground you ride are one island.
 
-   Loads core.js + desert.js in Node (they are pure maths until build()),
+   Loads core.js + desert.js in Node (they are pure maths until build()), and the dunes they stand on,
    seeds 1337, samples heightAt/biomeAt/slopeAt per tile, reproduces
    campaign.js's outpost placement (its own seeded stream) and
    territory.js's region anchors (a pure function of the island), and writes
@@ -22,6 +22,8 @@ const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] :
 const SEED = +opt("--seed", 1337);
 const GRID = +opt("--grid", 220);
 
+globalThis.window = globalThis;
+require(join(ROOT, "src/world/dunes.js"));          // the shape of its dunes
 require(join(ROOT, "src/warlord/core.js"));
 require(join(ROOT, "src/warlord/desert.js"));
 const W = globalThis.CBZ.warlord;

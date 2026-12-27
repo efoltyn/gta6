@@ -55,7 +55,7 @@ async function load() {
     cmat: (c) => new T.MeshLambertMaterial({ color: c == null ? 0x888888 : c }), mat: (c) => new T.MeshLambertMaterial({ color: c == null ? 0x888888 : c }),
     boxGeom: (w, h, d) => new T.BoxGeometry(w, h, d), sfx() {}, shake() {}, doHitstop() {} };
   ctx.CBZ.player = { pos: new T.Vector3(0, 0, -30), dead: false };
-  for (const f of ["src/systems/fphands.js", "src/entities/footwear.js", "src/entities/character.js", "src/entities/poses.js", "src/entities/meleeposes.js", "src/systems/verbs_strike.js"]) vm.runInContext(read(f), ctx, { filename: f });
+  for (const f of ["src/systems/fphands.js", "src/entities/footwear.js", "src/entities/facedata.js", "src/entities/faces.js", "src/entities/character.js", "src/entities/poses.js", "src/entities/meleeposes.js", "src/systems/verbs_strike.js"]) vm.runInContext(read(f), ctx, { filename: f });
   updaters.sort((a, b) => a.order - b.order);
   const CBZ = ctx.CBZ, actors = [], speeds = new Map(), errors = [];
   return {
@@ -82,6 +82,8 @@ function pair(dist, o = {}) {
   W.clearActors();
   const A = W.actor({ x: 0, z: 0, yaw: 0, name: "A" });
   const B = W.actor({ x: 0, z: dist, yaw: Math.PI, name: "B" });
+  // (a rig's own phase, breath, walk and chin are rolled when it is made: the same two men every time)
+  for (const a of [A, B]) { a.char.phase = 0; a.char.breath = 0; a.char._wsR = 0.3; a._chinRoll = 0.5; }
   V.guard(A, true); V.guard(B, true);
   if (o.bGuard === false) V.guard(B, false);
   for (let i = 0; i < 40; i++) W.frame(DT);
@@ -129,6 +131,19 @@ function lowestSkin(ch) {
   return lo;
 }
 
+// how far a point is from the nearest vertex you see of a part of him (m)
+function toSkin(root, p) {
+  let b = 9;
+  root.updateWorldMatrix(true, true);
+  (function walk(o) {
+    if (!o.visible) return;
+    const q = o.isMesh && o.geometry && o.geometry.attributes.position;
+    if (q) for (let i = 0; i < q.count; i++) b = Math.min(b, _lv.fromBufferAttribute(q, i).applyMatrix4(o.matrixWorld).distanceTo(p));
+    for (const c of o.children) walk(c);
+  })(root);
+  return b;
+}
+
 // ================================================================ STRIKES
 const HEAD = ["jab", "cross", "hook", "upper", "overhand", "elbow", "headbutt"];
 const BODY = ["body", "bodyStraight", "stab", "knee", "kick", "roundKick", "lowKick"];
@@ -145,7 +160,9 @@ for (const kind of HEAD.concat(BODY)) {
   const kick = /kick|knee/i.test(kind);
   const rec = { kind, landed: false, zone: null, tContact: null, pContact: null, surf: null, hipTurn: 0, flat: null, lowY: null, guardBack: null, done: false, feet: 9, dmgMul: null };
   const guardArm = kick ? null : MP.armFor(ch, kind);
-  const g0 = guardArm ? wrist(ch, guardArm, v3()) : null;
+  // (the guard is where his hand is from his head: the man himself sways)
+  const byJaw = () => wrist(ch, guardArm, v3()).sub(ch.head.getWorldPosition(v3()));
+  const g0 = guardArm ? byJaw() : null;
   const by0 = ch.body.rotation.y;
   let t = 0, yMin = 9, yMax = -9, hMin = 9e9, hMax = -9e9, pathN = 0;
   const w = v3();
@@ -156,6 +173,7 @@ for (const kind of HEAD.concat(BODY)) {
       MP.zones(bch, Z);
       const zc = res.zone === "jaw" ? Z.jaw : res.zone === "head" ? Z.head : res.zone === "liver" ? Z.liver : res.zone === "body" ? Z.belly : null;
       if (zc) rec.surf = res.point.distanceTo(zc.c) - zc.r;
+      if (zc === Z.jaw || zc === Z.head) rec.surf = Math.min(rec.surf, toSkin(bch.neck, res.point));      // (the head is not a ball: a cheekbone is not the jaw's)
       if (res.zone === "body" && rec.surf != null && rec.surf > 0.05) {
         // a body shot may meet the side of the chest before the belly sphere
         rec.surf = Math.min(rec.surf, 0.05);
@@ -175,7 +193,7 @@ for (const kind of HEAD.concat(BODY)) {
     }
   });
   rec.done = !(ch.punchT > 0) && !(ch.kickT > 0) && !V.strikeOf(A);
-  if (g0) { const g1 = wrist(ch, guardArm, v3()); rec.guardBack = g1.distanceTo(g0); }
+  if (g0) rec.guardBack = byJaw().distanceTo(g0);
   if (pathN) rec.flat = (yMax - yMin) / Math.max(0.01, Math.hypot(yMax - yMin, hMax - hMin));
   info[kind] = rec;
   // out of range: the same blow at reach + 0.45 without a step must miss
@@ -376,6 +394,7 @@ function bout(seed) {
   // a rig's gait/breath phase is Math.random (character.js): pin it so the
   // bout is a function of the seed alone (a man dropped by a liver shot now
   // gets up and fights on, and the rest of the bout must replay too)
+  // (and who they are: each person walks in his own way)
   for (const a of [A, B]) { a.char.phase = 0; a.char.breath = 0; }
   const FA = V.fighter(A, { seed, skill: 0.7, aggression: 0.7 }), FB = V.fighter(B, { seed: seed + 1, skill: 0.4, aggression: 0.6 });
   const log = [];

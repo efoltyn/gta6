@@ -143,7 +143,7 @@
     cyl(opt, 0.032, 0.002, glass, 0, WY, -0.141, Math.PI / 2);
     K.opticAnchors(opt, { type: "scope", mag: 4, rear: [0, WY, 0.121], front: [0, WY, -0.140], lensR: 0.022, eyeRelief: 0.038, k: 1.8 });
 
-    K.hand(g, { at: [-0.036, -0.037], rake: R, gripW: 0.052, gripD: 0.072, trigger: [-0.068, -0.128] });
+    K.hand(g, { long: true, at: [-0.036, -0.037], rake: R, gripW: 0.052, gripD: 0.072, trigger: [-0.068, -0.128] });
     g.userData.muzzle = new THREE.Vector3(0, BORE, -0.900);
     g.userData.grips = {
       support: new THREE.Vector3(0, -0.040, -0.400),
@@ -218,7 +218,7 @@
     box(opt, 0.046, 0.046, 0.002, glass, 0, WY, -0.030);
     K.opticAnchors(opt, { type: "reddot", mag: 1, rear: [0, WY, 0.035], front: [0, WY, -0.035], lensR: 0.024, k: 1.8 });
 
-    K.hand(g, { at: [-0.042, -0.037], rake: R, gripW: 0.054, gripD: 0.072, trigger: [-0.074, -0.112] });
+    K.hand(g, { long: true, at: [-0.042, -0.037], rake: R, gripW: 0.054, gripD: 0.072, trigger: [-0.074, -0.112] });
     g.userData.muzzle = new THREE.Vector3(0, BORE, -0.828);
     g.userData.grips = {
       support: new THREE.Vector3(0, -0.044, -0.420),
@@ -283,7 +283,7 @@
     const bore = cyl(g, 0.009, 0.008, mat.bore || mat.black, 0, BORE, -0.820, Math.PI / 2);
     bore.userData.weaponBore = true;
 
-    K.hand(g, { at: [-0.040, -0.037], rake: R, gripW: 0.052, gripD: 0.072, trigger: [-0.072, -0.114] });
+    K.hand(g, { long: true, at: [-0.040, -0.037], rake: R, gripW: 0.052, gripD: 0.072, trigger: [-0.072, -0.114] });
     g.userData.muzzle = new THREE.Vector3(0, BORE, -0.822);
     g.userData.grips = {
       support: new THREE.Vector3(0, -0.044, -0.360),

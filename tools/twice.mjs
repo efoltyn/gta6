@@ -23,6 +23,8 @@ for (const f of files) {
   const walk = (x) => {
     if (!x || typeof x !== "object") return; if (Array.isArray(x)) { x.forEach(walk); return; }
     if (x.type === "Program" || x.type === "BlockStatement") { const S = seen(); for (const s0 of x.body) { const s = s0.type === "ExportNamedDeclaration" && s0.declaration ? s0.declaration : s0; if (s.type !== "FunctionDeclaration") continue; const k = s.id.name, l = s.loc.start.line; if (S[k]) tell(f, "function " + k, S[k], l); S[k] = l; } }
+    // (R.beside = function ... twice in one block: the way round a man in the road was gone, and every car that wanted it threw. Not told: who takes the old one down first)
+    if (x.type === "Program" || x.type === "BlockStatement") { const S = seen(); for (const s of x.body) { const e = s.type === "ExpressionStatement" && s.expression, l = e && e.type === "AssignmentExpression" && e.operator === "=" && e.left; if (!l || l.type !== "MemberExpression" || l.computed || l.object.type !== "Identifier" || !/Function/.test(e.right.type)) continue; const k = l.object.name + "." + l.property.name; if (S[k] && !new RegExp("[=(,:]\\s*" + k.replace(/[.$]/g, "\\$&") + "\\s*[;,)|&]").test(t)) tell(f, k, S[k], s.loc.start.line); S[k] = s.loc.start.line; } }
     if (x.type === "ObjectExpression" || x.type === "ClassBody") { const S = seen(); for (const p of x.properties || x.body) { if (!p.value || p.computed || p.kind === "get" || p.kind === "set" || !/Function/.test(p.value.type)) continue; const k = (p.static ? "static " : "") + (p.key.name || p.key.value), l = p.loc.start.line; if (S[k]) tell(f, "key " + k, S[k], l); S[k] = l; } }
     for (const k in x) if (k !== "loc" && k !== "type") walk(x[k]);
   };

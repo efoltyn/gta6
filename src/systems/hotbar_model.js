@@ -16,6 +16,8 @@
      gun         every firearm you own, one cell each, in carry order
      melee       the bat / knife / hatchet on your belt (city): select = in
                  your hand, select again = put away
+     shield      a riot shield (systems/shieldhand.js): select = on his arm
+                 beside the pistol, select again = on his back, held = set down
      board       the snowboard (city): select = out, and on snow or sand he
                  is on it (city/snowboard.js); select again = put away
      throwable   a grenade / a demolition charge: selecting one puts it IN
@@ -42,9 +44,9 @@
 (function (root) {
   "use strict";
 
-  const KINDS = ["gun", "melee", "board", "throwable", "detonator", "bandage", "flashlight", "phone", "keycard", "key"];
+  const KINDS = ["gun", "melee", "shield", "board", "throwable", "detonator", "bandage", "flashlight", "phone", "keycard", "key"];
   // selectable cells answer a digit / a tap; passive cells only show.
-  const SELECTABLE = { gun: 1, melee: 1, board: 1, throwable: 1, detonator: 1, bandage: 1, flashlight: 1, phone: 1 };
+  const SELECTABLE = { gun: 1, melee: 1, shield: 1, board: 1, throwable: 1, detonator: 1, bandage: 1, flashlight: 1, phone: 1 };
   const DOOR_KEYS = ["Gun-Room Key", "Gate Key", "Corridor Key", "Cell Key"];
   // the games whose belt (cards, door keys) rides the bar
   const BELT_MODES = { escape: 1, city: 1, archipelago: 1 };
@@ -52,6 +54,7 @@
   /* s = {
        mode, guns:[id...], held:id|null, holstered:bool,
        melee:{name, active}|null           the city belt weapon
+       shields:[{name, active}]            the riot shields he owns
        board:{name, active}|null           the snowboard he owns
        items:[{kind:"throwable"|"detonator", item, held, count, active}]
          (systems/helditem_model.js cells(): the held things you carry)
@@ -76,6 +79,8 @@
     }
     const ml = s.melee;
     if (ml && ml.name) out.push({ kind: "melee", name: String(ml.name), active: !!ml.active, selectable: true });
+    const sh = Array.isArray(s.shields) ? s.shields : [];
+    for (let i = 0; i < sh.length; i++) if (sh[i] && sh[i].name) out.push({ kind: "shield", name: String(sh[i].name), active: !!sh[i].active, selectable: true });
     const bo = s.board;
     if (bo && bo.name) out.push({ kind: "board", name: String(bo.name), active: !!bo.active, selectable: true });
     const items = Array.isArray(s.items) ? s.items : [];

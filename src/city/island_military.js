@@ -780,9 +780,8 @@
       }
       if (FLEET.state === "ready") { fleetSleep(dt); return; }
       if (FLEET.state !== "building") return;
-      const P2 = CBZ.player;
       const headAir = !!(FLEET.airUrgent && FLEET.queue.length && isAirStand(FLEET.queue[0]));
-      const highAir = !!(P2 && P2._aircraft && P2.pos && P2.pos.y > 260);
+      const highAir = CBZ.aloft(260);
       if (fleetWaits()) return;
       // between frames when the page can (see fleetIdle). A page without
       // idle callbacks, or a page too busy to have finished in 1.5 s (a jet

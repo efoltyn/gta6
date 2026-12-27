@@ -409,7 +409,7 @@
       const a = q.a.map((v) => typeof v === "string" && T[v] ? T[v] : v && typeof v === "object" ? Object.assign({}, v, v.F && { F: T[v.F] }, v.pillow && { pillow: T[v.pillow] }) : v);
       of(q.z).push((c) => c.at(q.x, y, q.z, q.yaw, () => c[q.kind].apply(null, a))); K.markFixture(b, null);
     }
-    C.forEach((L, i) => CBZ.cabin.rooms(b, K.M, 0, y + 1, z0 + part * (i + 0.5), CBZ.deviceClass === "phone" ? 28 : 48, function* (c) { for (const draw of L) { draw(c); yield; } })); yield;
+    C.forEach((L, i) => CBZ.cabin.rooms(b, K.M, 0, y + 1, z0 + part * (i + 0.5), CBZ.deviceClass === "phone" ? 60 : 110, function* (c) { for (const draw of L) { draw(c); yield; } })); yield;
   }
 
   const buildYacht = CBZ.steps(function* (S, art) {

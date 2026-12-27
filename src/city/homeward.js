@@ -208,7 +208,7 @@
 
   function dress(p, k) {
     const q = RS.parse(k); if (!q || q.i >= 10 || !p.char || p._leased || !CBZ.paintPerson || !CBZ.streetLife || !CBZ.streetLife.lookOf) return; if (RS.met(k)) p.nameKnown = true;
-    const look = CBZ.streetLife.lookOf(k); if (look != null) try { CBZ.paintPerson(p, look); } catch (e) {}
+    const look = CBZ.streetLife.lookOf(k); if (look != null) try { CBZ.paintPerson(p, look, k); } catch (e) {}
   }
   CBZ.homeward = { enter: enter, left: left, bring: bring, dress: dress, rec: rec, list: function () { return L.map(function (r) { return { name: r.p.name, key: r.k, ph: r.ph, t: +r.t.toFixed(1), post: r.post && r.post.id }; }); } };
 })();

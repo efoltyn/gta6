@@ -456,7 +456,7 @@
     if (!pole && CBZ.charArmTo) {
       const sock = ch.sockets && (arm === "l" ? ch.sockets.leftHand : ch.sockets.rightHand);
       const ud = part.userData, old = ud._armRestZ;
-      ud._armRestZ = part.position.z;
+      ud._armRestZ = ud.pushMax && ud.pushFrom != null ? ud.pushFrom : part.position.z;      // (from where the shoulder sat, not from where the last solve left it)
       _ht.copy(point);
       let r = null;
       const iters = k >= 0.999 ? 3 : 1;
@@ -508,7 +508,7 @@
     // out of reach: lead with the shoulder (protraction, capped as charArmTo does)
     const dMax = Math.sqrt(L1 * L1 + Fn2 + 2 * L1 * R) * 0.998;
     if (d > dMax && _sW.z > 0) {
-      const push = Math.min(0.24, d - dMax);
+      const u = part.userData, push = Math.max(0, Math.min(u.pushMax ? u.pushMax - (u.pushFrom != null ? part.position.z - u.pushFrom : 0) : 0.24, d - dMax));
       part.position.z += push * kk;
       _sW.copy(_sT).sub(part.position); d = _sW.length();
     }
@@ -723,12 +723,7 @@
     const f = ch && ch.fall;
     if (!f || !f.on) return;
     f.on = false; f.phase = ""; f.hold = false;
-    const m = ch.model;
-    if (m) {
-      m.position.y -= ch._mMy || 0; m.position.z -= ch._mMz || 0; m.position.x -= ch._mMx || 0;
-      m.rotation.y -= ch._mMr || 0;
-    }
-    ch._mMy = ch._mMz = ch._mMx = ch._mMr = 0;
+    if (CBZ.meleePoses) CBZ.meleePoses.letModel(ch);
   }
   function disown(a, tok) {
     const p = a && a._phys;
@@ -818,7 +813,9 @@
     if (typeof V.knockdown === "function" && V.knockdown !== ownKnock && B.ch) {
       try {
         if (lying) rootToHips(B);
-        V.knockdown(a, { dir: dir, dur: dur, variant: lying ? "back" : undefined });
+        // (thrown, tackled, set down: he has had the wind knocked out of him, he is not out cold.
+        // Long counts are: choked out, dropped from a height)
+        V.knockdown(a, { dir: dir, dur: dur, variant: lying ? "back" : undefined, ko: dur >= 2.2 });
         const f = B.ch.fall, MP = CBZ.meleePoses;
         if (lying && f && f.on && MP && MP.fallTimes) { f.t = MP.fallTimes(f.variant || "back").fall; f.phase = "down"; }
         // (and he is posed lying NOW: this frame is drawn, and between the hands that let go of him and the fall
@@ -2255,6 +2252,7 @@
       if (ph && ph.air) return null;
     }
     if (tf) { const i = flights.indexOf(tf); if (i >= 0) endFlight(tf, i); }
+    if (CBZ.ragdollLay) CBZ.ragdollLay(t);               // (a dead man the solver still held tore back to where he was shot when he was let go of)
 
     const S = {
       verb, def, a, t, A, T, opts, from,
@@ -2345,6 +2343,8 @@
       S.x0.set = true;
       if (!S.ownT) S.ownT = own(S.t, S);
       if (S.wasDown && S.T.ch && !S.ground) endFall(S.T.ch);
+      // a riot shield: torn off the arm of whoever is taken hold of; whoever takes hold has his on his back
+      const RS = CBZ.riotShield; if (RS && STRUGGLE_VERBS[S.verb]) { if (S.T.ch && RS.held(S.T.ch)) RS.drop(S.T.ch, { speed: 1.5 }); if (S.A.ch && RS.held(S.A.ch)) RS.sling(S.A.ch, true); }
       if (S.T.ch) S.T.ch.verbHold = { verb: S.verb, role: "t", k: 0, phase: ph };
       if (S.A.ch) S.A.ch.verbHold = { verb: S.verb, role: "a", k: 0, phase: ph };
     }
