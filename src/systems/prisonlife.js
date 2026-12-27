@@ -175,8 +175,7 @@
   }
   function reach(n, x, z) {
     const N = CBZ.prisonNav;
-    if (!N || !N.ready || !N.ready() || !N.plan) return true;
-    return !!N.plan(n.group.position, { x: x, z: z });
+    return !N || !N.canReach || N.canReach(n, x, z);
   }
 
   /* ---- A POOL of one small thing: one draw however many are out ----------- */

@@ -50,6 +50,7 @@
       behavior: opts.behavior || null,    // TEMPERAMENT (random if absent)
       forceNeutral: !!opts.forceNeutral,  // stay unaffiliated (a "loner")
       region: opts.region,            // [minX,maxX,minZ,maxZ] wander box
+      unit: opts.unit || null,        // the housing unit he lives in, when it is not the wing or the dorm
       target: new THREE.Vector3(opts.pos[0], 0, opts.pos[1]),
       pause: 0, speed: opts.speed || 2.2, bribed: 0,
       data: opts.data,
@@ -78,9 +79,11 @@
     let x = n.group.position.x, z = n.group.position.z;
     // Random destinations inside walls make actors scrape in place. Reject
     // blocked samples up front; if a region is cramped, keep the current spot.
+    const N = CBZ.prisonNav;
     for (let i = 0; i < 8; i++) {
       const nx = r[0] + econ.rng() * (r[1] - r[0]);
       const nz = r[2] + econ.rng() * (r[3] - r[2]);
+      if (N && N.canReach && !N.canReach(n, nx, nz)) continue;      // the far side of a door that is not his to open
       if (targetClear(nx, nz) && !(i < 6 && CBZ.cityDreadAt && CBZ.cityDreadAt(nx, nz, null))) { x = nx; z = nz; break; }      // (nor where a charge went off: city/law.js)
     }
     n.target.set(x, 0, z);
@@ -164,6 +167,7 @@
     }
     const L = n._lvl;                  // a stair route's corner (systems/navgrid.js)
     if (L && L.pts && L.i < L.pts.length - 1) return true;
+    if (n._life && n._life.leg) return true;      // in a file on the move (systems/prisonmove.js)
     const S = n._nav;
     if (S && S.pts && S.gx != null && CBZ.prisonNav && CBZ.prisonNav.owns(n)) {
       return Math.hypot(t.x - S.gx, t.z - S.gz) > 0.3;
@@ -759,17 +763,23 @@
     // without a grille in the way: the two yards, or Housing Unit B and the
     // corridor pocket outside it (world/corridors.js). The ring's rooms are
     // the AMBIENT crowd's (entities/ambientstate.js), which travels by portal.
-    const ZONES = [[-28, 28, -6, 50], [-42, 42, 56, 124],
-      [-42, -29, -105, -79],        // Housing Unit B
-      [-41.5, -38.5, -70, -48],     // the west spine's north pocket
-      [-41, -27, -73.5, -70.5]];    // the north spine, west end
+    // (Unit B's men used to be strewn over the unit and two stretches of corridor
+    // outside it, each with a 14 m patch that ran through walls and a locked
+    // door: nobody lives in a corridor. The whole unit is their patch, and the
+    // yard call takes them down that corridor together: systems/prisonmove.js.)
+    const ZONES = [[-28, 28, -6, 50], [-42, 42, 56, 124], [-41, -30, -106, -78.5]];
     for (let i = 0; i < count; i++) {
-      // 55% in the two old yards, the rest spread over the ring's rooms and corridors
-      const z = rr() < 0.55 ? ZONES[rr() < 0.42 ? 0 : 1] : ZONES[2 + ((rr() * (ZONES.length - 2)) | 0)];
-      const x = z[0] + rr() * (z[1] - z[0]);
-      const zz = z[2] + rr() * (z[3] - z[2]);
+      // 55% in the two old yards, the rest in Housing Unit B
+      const z = rr() < 0.55 ? ZONES[rr() < 0.42 ? 0 : 1] : ZONES[2], inB = z === ZONES[2];
+      let x = 0, zz = 0;
+      // stood on floor, not in a wall or a table (each man used to take the one roll he got)
+      for (let k = 0; k < 14; k++) {
+        x = z[0] + rr() * (z[1] - z[0]);
+        zz = z[2] + rr() * (z[3] - z[2]);
+        if (targetClear(x, zz, 0.6)) break;
+      }
       makeNpc({
-        pos: [x, zz], region: [x - 7, x + 7, zz - 7, zz + 7], role: "inmate",
+        pos: [x, zz], region: inB ? ZONES[2].slice() : [x - 7, x + 7, zz - 7, zz + 7], unit: inB ? "B" : null, role: "inmate",
         speed: 1.5 + rr() * 1.6, forceNeutral: rr() < 0.72, behavior: BEH[(rr() * BEH.length) | 0],
         tagText: "Inmate", tagColor: "#cfe9ff",
         skin: crowdLook(rr),

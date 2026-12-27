@@ -390,8 +390,9 @@
   }
   function reachable(n, x, z) {
     const N = CBZ.prisonNav;
-    if (!N || !N.ready || !N.ready() || !N.plan) return true;     // no grid: let the mover try
-    return !!N.plan(n.group.position, { x, z });
+    // (a plan always comes back with SOMETHING: the walk to the door that stops him.
+    // It read as a way, and men behind a corridor door were sent to chow at it.)
+    return !N || !N.canReach || N.canReach(n, x, z);
   }
   function rnd() { return CBZ.econ && CBZ.econ.rng ? CBZ.econ.rng() : Math.random(); }
   function setTarget(n, x, z) { if (n.target && n.target.set) n.target.set(x, 0, z); }
@@ -475,6 +476,7 @@
     if (rnd() < 0.5) {
       const Y = CARS[car].yard;
       const a = rnd() * Math.PI * 2, r = 1 + rnd() * (Y.r - 1);
+      if (!reachable(n, Y.x, Y.z)) return false;
       setTarget(n, Y.x + Math.cos(a) * r, Y.z + Math.sin(a) * r);
       return true;
     }

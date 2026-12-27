@@ -4056,7 +4056,7 @@
             if (want > 0 && rng() < 0.3) emote(n, "!");
           }
           const pal = findPal(n);
-          if (pal && rng() < 0.45) { n.aiState = "socialize"; n.social = pal; break; }
+          if (pal && rng() < 0.45 && !(CBZ.prisonNav && CBZ.prisonNav.canReach && !CBZ.prisonNav.canReach(n, pal.group.position.x, pal.group.position.z))) { n.aiState = "socialize"; n.social = pal; break; }
           // (a run for it is not rolled here: a way out has to come open,
           // and then it is his own call, considerRun below)
           // HIS CAR'S ROUTINE: his car's end of the table at chow, its spot on
