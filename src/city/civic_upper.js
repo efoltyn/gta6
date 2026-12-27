@@ -150,6 +150,7 @@
   }
   // A LIBRARY STACK (back at f = 0): a carcass, five shelves of volumes, a card of what is on them at the end
   function bookStack(L, len, seed) {
+    L = K.backed(L);
     const Hh = 2.1, D = 0.3;
     L.box(0, D / 2, 0, len, 0.1, D, C.walnut); L.box(0, D / 2, Hh - 0.05, len + 0.04, 0.05, D + 0.02, C.walnut);
     for (const sr of [-1, 1]) L.box(sr * (len / 2 - 0.02), D / 2, 0.1, 0.04, Hh - 0.15, D, C.walnut);
@@ -778,7 +779,7 @@
     const F = Q.F, Ti = Q.Ti, list = spansOf(rooms, a0, a1), WT = { tint: lk.wall };
     const gaps = [];
     for (let i = 0; i < list.length; i++) {
-      const R = list[i], wd = R.a1 - R.a0, big = wd > 9;
+      const R = list[i], wd = R.a1 - R.a0, big = wd > 9 && !R.o.single;                     // (o.single: a classroom has one door, however wide)
       R.ac = (R.a0 + R.a1) / 2;
       // the door: near the stair's end of a small room, a pair in the middle of a big one
       R.doorA = big ? R.ac : (R.kind === "security" ? R.a0 + 1.3 : R.a1 - 0.95);
@@ -843,7 +844,8 @@
   // the rooms and the pieces, for the ground plans in city/downtown_rooms.js
   CR.upperKit = { ROOMS: ROOMS, roomCtx: roomCtx, LOOK: LOOK, lines: lines, whiteboard: whiteboard, pinboard: pinboard, coatStand: coatStand,
     kitchenette: kitchenette, stackRow: stackRow, bookStack: bookStack, wcPan: wcPan, basin: basin, rack: rack, hamper: hamper,
-    flagStand: flagStand, plate: plate, floorIn: floorIn, inner: inner, firePole: firePole };
+    flagStand: flagStand, plate: plate, floorIn: floorIn, inner: inner, firePole: firePole,
+    FLOORS: FLOORS, band: band, floor: { ok: ok, build: build } };                      // (a venue adds its rows to FLOORS: city/venue_college.js)
 
   /* ==========================================================================
      WHAT STANDS AT WORLD BUILD (city/buildings.js, as it declares the storey)

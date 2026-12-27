@@ -692,7 +692,7 @@
      o: { over, inset, minW } */
   function rectsAround(a0, a1, y0, y1, hs) {
     const FO = CBZ.facadeOpenings;
-    if (FO && FO.solidRects) return FO.solidRects(a0, a1, y0, y1, hs);
+    if (FO && FO.solidRects) return FO.solidRects(a0, a1, y0, y1, hs, 0.003);
     return [[a0, a1, y0, y1]];
   }
   F.cladAround = function (ctx, f, y0, y1, holes, proj, col, o) {
