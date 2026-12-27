@@ -100,7 +100,7 @@
   // (combat, gunpoint stand-off, hunts, approaches) — importance LOD.
   function important(n) {
     const s = n.aiState;
-    return !!(n.intimidMode || n.huntPlayer > 0 ||
+    return !!(n.intimidMode || n.huntPlayer > 0 || n._sm ||      // (_sm: in something of the officer's shift, prisonshift_men.js)
       s === "fight" || s === "demandPlayer" || s === "snitch" ||
       s === "tailPlayer" || s === "interceptThreat" || s === "diversion");
   }

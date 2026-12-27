@@ -922,6 +922,7 @@
       try { CBZ.guardHear(player.pos.x, player.pos.z, NOISE_R[meta.type], { type: meta.type, player: true }); } catch (e) {}
     }
     if (copCrime) {
+      if (meta.type === "gunfire" && CBZ.prisonShiftMen) CBZ.prisonShiftMen.shot();
       if (!trySnitch(amount, true, meta)) CBZ.addComplaint(amount * 0.05);
       return;
     }

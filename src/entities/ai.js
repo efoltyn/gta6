@@ -3165,6 +3165,8 @@
     victim.dead = true;
     victim.ko = 0;
     victim.hp = 0;
+    // an officer killed a man: what he was doing is read before it is wiped below
+    if (CBZ.game.role === "cop" && CBZ.prisonShiftMen && killer && (killer === CBZ.player || (CBZ.playerChar && killer.group === CBZ.playerChar.group))) CBZ.prisonShiftMen.killed(victim);
     // CINEMATIC death — blood + flying gibs at the body. Player kills get a
     // beefier burst + a hit cue; NPC-vs-NPC brawls just spray (no sound spam).
     if (CBZ.gore && victim.group && !opts.noGore) {
@@ -4338,6 +4340,7 @@
   function playerReported(n, amount, reportMeta, g) {
     reportMeta = reportMeta || {};
     if (CBZ.playerInCustody && CBZ.playerInCustody()) return;      // in custody: no sighting to file
+    if (reportMeta.copCrime && CBZ.prisonShiftMen) CBZ.prisonShiftMen.complaint(n, g);
     const spot = n.reportedPlayerLastKnown || reportMeta.lastKnown || null;
     const where = spot ? nearestLandmark(spot.x, spot.z) : null;
     if (CBZ.recordWitnessReport) {

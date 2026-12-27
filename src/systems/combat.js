@@ -504,6 +504,7 @@
     const inPen = CBZ.game.mode === "escape" && CBZ.game.role !== "cop";
     const nowT = CBZ.game.elapsed || 0;
     const selfDefense = !guardish && (((actor.huntPlayer || 0) > 0) || (nowT - (actor._lawHitPlayerT || -1e9)) < 10);
+    if (CBZ.game.role === "cop" && CBZ.prisonShiftMen) CBZ.prisonShiftMen.force(actor, blade, selfDefense);     // the officer's own hands, and who saw them
     CBZ.reportCrime(7, { type: "melee", actorRole: CBZ.game.role, selfDefense: selfDefense && !blade });
     if (inPen) {
       if (guardish) {

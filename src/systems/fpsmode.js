@@ -4448,6 +4448,7 @@
     // the islands' street people, police and animals take a round the city's way
     if (econWorld()) return cityGunHit(a, hit, w, shotDir);
     const guardish = a.kind === "guard" || a.kind === "warden";
+    if (CBZ.game.role === "cop" && CBZ.prisonShiftMen) CBZ.prisonShiftMen.force(a, !w.nonlethal, false);      // an officer's round or his taser: did he have cause
     if (a.hp == null) a.hp = maxHpOf(a);
     if (shotDir) hit.dir = shotDir;     // the bleed and the fall read the round's own line
     // (e) same shared per-class falloff evaluator as cityGunHit above.

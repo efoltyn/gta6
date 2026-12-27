@@ -537,6 +537,7 @@
 
       // ---- a transition owns the body; a brain state outranks the furniture
       if (inTransition(a)) continue;
+      if (a._sm) { if (a._propBed || a._propSeat || a._propLie) getUp(a); continue; }      // (he is in something of the officer's shift: prisonshift_men.js)
       /* A MAN WHO GOT UP FOR A REASON DOES NOT SIT STRAIGHT BACK DOWN. The
          decision half of "sitting on the bed is glitchy": anything that made
          him busy for a moment (a flinch, a two-second flee) stood him up, and
@@ -569,6 +570,9 @@
       }
 
       // ---- every other block: nobody stays in bed --------------------------
+      // (but one of them will not get up for a klaxon: the officer on the count
+      // raps his bars, systems/prisonshift.js)
+      if (a._sleepIn && a._propLie) { a.pause = Math.max(a.pause || 0, 2.5); continue; }
       if (a._propBed || a._propLie) {
         if (acted < MAX_ACT) { getUp(a); acted++; }
         continue;
