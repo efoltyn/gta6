@@ -1330,7 +1330,7 @@
   function volumes(L, r0, r1, y, f, clear, rnd, fine, law) {
     const few = CBZ.deviceClass === "phone", N = law ? 5 : CLOTHS.length, P = L.P, row = [], PB = CBZ.fitoutRooms && CBZ.fitoutRooms.printedBooks, mid = (r0 + r1) / 2;
     // (a phone's, and the boards out of the eye's level, are printed: city/fitout_rooms.js)
-    if (PB && (few || y < 0.6 || y > 1.6) && PB(r1 - r0, y, clear, Math.floor(rnd() * 97), function (x, ym, w, h, uv) { L.sheet(mid + x, f, ym, w, h, "spines", uv); })) return;
+    if (PB && L.sheet && (few || y < 0.6 || y > 1.6) && PB(r1 - r0, y, clear, Math.floor(rnd() * 97), function (x, ym, w, h, uv) { L.sheet(mid + x, f, ym, w, h, "spines", uv); })) return;
     // (only the faces somebody can see: the spine, the top below eye height, a side where the next one is shorter)
     const side = function (r, g) { const x = P.X(L.a(r, g), L.v(r, g)) - P.X(L.a(0, 0), L.v(0, 0)), z = P.Z(L.a(r, g), L.v(r, g)) - P.Z(L.a(0, 0), L.v(0, 0)); return Math.abs(x) > 0.5 ? (x > 0 ? 1 : 2) : z > 0 ? 16 : 32; };
     const FR = side(0, 1), RT = side(1, 0), LT = side(-1, 0), TOP = y < 1.5 ? 4 : 0;
