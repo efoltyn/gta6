@@ -1189,7 +1189,8 @@
       if (!q || Math.abs(q.ndcX) > CARD_SLIVER || Math.abs(q.ndcY) > CARD_SLIVER) { cardVisible(false); cardAudit = null; return; }
     }
     if (!cardW) { cardW = panel.offsetWidth || 180; cardH = panel.offsetHeight || 60; }
-    const at = CBZ.wordPlace ? CBZ.wordPlace() : null, x = at ? at.x : 0, y = at ? at.y : 0;
+    const at = CBZ.wordPlace ? CBZ.wordPlace() : null, y = at ? at.y : 0, sheet = CBZ.cityPaper ? CBZ.cityPaper.edge() : null;
+    let x = at ? at.x : 0; if (sheet != null) x = Math.round(Math.max(8, Math.min(x, sheet - cardW - 14)));      // (beside the sheet in your hands, never over what is written on it)
     cardAudit = { card: { l: x, t: y, r: x + cardW, b: y + cardH } };
     cardVisible(true);
     if (x !== cardX || y !== cardY) { cardX = x; cardY = y; panel.style.transform = "translate3d(" + x + "px," + y + "px,0)"; }

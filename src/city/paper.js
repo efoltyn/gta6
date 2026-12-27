@@ -135,7 +135,7 @@
     const hit = function (x0, y0, x1, y1, fn) { if (typeof fn === "function") hits.push({ x0: X0 + x0 * s, y0: Y0 + y0 * s, x1: X0 + x1 * s, y1: Y0 + y1 * s, fn: fn }); };
 
     c.save();
-    c.translate(X0, Y0); c.scale(s, s);
+    leftX = X0; c.translate(X0, Y0); c.scale(s, s);
     if (hand) { c.translate(w / 2, h / 2); c.rotate(-0.025); c.translate(-w / 2, -h / 2); }
     c.save();
     c.shadowColor = "rgba(0,0,0,.45)"; c.shadowBlur = 26; c.shadowOffsetY = 10;
@@ -294,6 +294,8 @@
     try { q.fn(); } catch (e) { console.error("[paper tap]", e); } return true;
   }
 
+  // the sheet's left side on the screen, px (the held plane is .9 of the window high and stands in its middle)
+  let leftX = 0; function edge() { return isUp() ? innerWidth / 2 + (leftX - CW / 2) * innerHeight * .0009 : null; }
   function isUp(key) {
     const H = CBZ.hmHold;
     return !!(cur && H && H.isOpen && H.isOpen() && H.canvas() === cv && (key == null || cur.key === key));
@@ -348,7 +350,7 @@
   }
 
   CBZ.cityPaper = {
-    show: show, isUp: isUp, down: down, money: money,
+    show: show, isUp: isUp, down: down, money: money, edge: edge,
     key: function () { return isUp() ? cur.key : null; },
     // where the sheet's own tap targets are, in canvas pixels (1500 x 1000)
     targets: function () { return hits.map(function (r) { return { x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2 }; }); },
