@@ -214,7 +214,8 @@
       // + General Store + boarding house, edges thin out to plain shacks.
       prefabs: {
         civic: [
-          { name: "SHERIFF", storeys: 1, color: 0x8a6b44, w: 6, opts: { retail: true }, lotKind: "shop" },
+          { name: "SHERIFF", storeys: 1, color: 0x8a6b44, w: 6, lotKind: "shop",
+            opts: { retail: false, storefront: false, dress: { style: "lawoffice", mat: "clap", form: "front", body: 0x9c7d58, trim: 0x5d432c, roof: 0x7a6a58, laps: "seam" } } },
           { name: "BANK", storeys: 2, color: 0xb7a279, opts: { retail: true }, lotKind: "shop" },
         ],
         commercial: [

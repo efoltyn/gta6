@@ -5830,6 +5830,7 @@
   const HOUSE_STYLES = { terracevilla: 1, manor: 1, ranch: 1, techhouse: 1, plantation: 1, greekrev: 1, spanish: 1, romanvilla: 1, machiya: 1, desertmod: 1, adobe: 1, metrohouse: 1, trailer: 1 };
   function shellDoorKind(opts, dressDef, storeys, FACADE) {
     if (opts.garageGround) return "deck";          // the drive-in bays on every face are its entrances
+    if (dressDef && dressDef.door) return dressDef.door;   // the grammar says what its entrance is
     if (opts.showroom || opts.retail || opts.storefront) return "shop";
     if (opts.district === "industrial" || opts.industrial) return "service";
     if (dressDef && TOWNHOUSE_STYLES[dressDef.id] && storeys <= 4) return "townhouse";
@@ -6425,6 +6426,10 @@
     // ---- WHAT KIND OF STREET DOOR -------------------------------------------
     const dressDef = DRESS && DRESS.style && CBZ.facadeDef ? CBZ.facadeDef(DRESS.style) : null;
     const doorKind = shellDoorKind(opts, dressDef, storeys, FACADE);
+    // a way out the back: the caller's (opts.backDoor), or the grammar's own
+    const BACK = opts.garageGround || opts.showroom ? null
+      : opts.backDoor !== undefined ? opts.backDoor
+      : dressDef && dressDef.backDoor ? dressDef.backDoor(w, d, WT, doorSide, ox, oz) : null;
     // the hole: a transom light over the leaf where the storey has the height
     const DOOR_SILL = 0.13;                       // threshold top (the slab's top is 0.14)
     const transomDoor = (doorKind === "townhouse" || doorKind === "lobby" || doorKind === "office") && FH >= 3.0;
@@ -6518,6 +6523,10 @@
         // the shell's real doorway, so the kit's door carve cuts the hole the
         // door module frames (a transom door is taller)
         doorW: DOORW, doorH: doorTop,
+        // the real door in the back wall, where one is fixed: face s, centre t,
+        // w x h. A grammar hangs its hood and its step on this one, or on none
+        backDoor: BACK && BACK.lat != null && BACK.lat0 === BACK.lat1
+          ? { s: doorSide ^ 1, t: BACK.lat * (doorSide < 2 ? -localDoor.nz : localDoor.nx), w: DOORW, h: DOORH } : null,
         /* A BODY FOR A DRESSING. dbox trim is merged into one deco mesh per
            colour, so a facade that draws something you would walk into — a
            column order on the front walk, cheek walls, a fire escape's hanging
@@ -7078,8 +7087,8 @@
     // place of a ground-floor window, so it stands in a bay of the wall
     // instead of being cut across a pier; the windows give way round it.
     let backDoor = null;
-    if (opts.backDoor && opts.backDoor.lat != null && !opts.garageGround && !opts.showroom) {
-      const bs = doorSide ^ 1, f = FACES[bs], sp = faceSpan(f), BD = opts.backDoor;
+    if (BACK && BACK.lat != null) {
+      const bs = doorSide ^ 1, f = FACES[bs], sp = faceSpan(f), BD = BACK;
       const kk = f.horiz ? -localDoor.nz : localDoor.nx;        // lateral -> this face's own t (both are +-1)
       const half = DOORW / 2;
       let t = BD.lat * kk;
@@ -7138,8 +7147,8 @@
       // { lat, lat0, lat1 } along the street door's tangent) is not built in
       // front of: the rig, foot to far landing, keeps 0.3 m off its whole span
       let keepOff = null;
-      if (opts.backDoor && opts.backDoor.lat != null && (doorSide ^ 1) === fs) {
-        const BD = opts.backDoor, kk = localDoor.nx || 1;
+      if (BACK && BACK.lat != null && (doorSide ^ 1) === fs) {
+        const BD = BACK, kk = localDoor.nx || 1;
         const ta = Math.min((BD.lat0 != null ? BD.lat0 : BD.lat) * kk, (BD.lat1 != null ? BD.lat1 : BD.lat) * kk);
         const tb = Math.max((BD.lat0 != null ? BD.lat0 : BD.lat) * kk, (BD.lat1 != null ? BD.lat1 : BD.lat) * kk);
         keepOff = [ta - DOORW / 2 - 0.3, tb + DOORW / 2 + 0.3];
@@ -7373,7 +7382,7 @@
       // the man posted inside it or a passer-by in the yard
       if (dr) { dr.back = true; dr.home = true; doorRecs.push(dr); }
       FO.door(E, f, { t: backDoor.t, w: DOORW, y: DOOR_SILL, top: DOORH, leafTop: leafTop, leafW: DOORW - 0.16, recess: FO.DOOR.LEAF_RECESS, depth: WT * 0.5 },
-        "house", { number: null, frameCol: 0x2b2824, stoneCol: WPAL.stone, light: true, lampSide: 1 });
+        BACK.kind || "house", { number: null, frameCol: 0x2b2824, stoneCol: WPAL.stone, light: true, lampSide: 1 });
       backDoor.x = ld.x; backDoor.z = ld.z; backDoor.nx = ld.nx; backDoor.nz = ld.nz;
     }
     // Panel each solid stall riser directly below the real shop pane. The

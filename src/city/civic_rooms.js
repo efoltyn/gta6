@@ -202,21 +202,26 @@
   CBZ.civicRoomEager = function (b, kind) {
     const Q = planOf(b, kind);
     if (!Q) return false;
-    if (b._civicFlags || !Q.flags || !CBZ.flags || !CBZ.flags.staff || !b.group || !window.THREE) return true;
+    if (Q.flags) standFlags(b, Q.F, Q.flags);
+    return true;
+  };
+  // the flags of a public room, on their staffs ([{a, v, kind: "city" | null}]
+  // in the plan's own terms): the game's own flags, so they are the nation's
+  function standFlags(b, F, list) {
+    if (b._civicFlags || !CBZ.flags || !CBZ.flags.staff || !b.group || !window.THREE) return;
     b._civicFlags = true;
-    const F = Q.F, y = ((Array.isArray(b.floorTops) && b.floorTops[0] != null) ? b.floorTops[0] : 0.14) + 0.012;
+    const y = ((Array.isArray(b.floorTops) && b.floorTops[0] != null) ? b.floorTops[0] : 0.14) + 0.012;
     const root = new window.THREE.Group();
     root.name = "civic-flags";
     b.group.add(root);
     if (CBZ.interiorTrackFixture) CBZ.interiorTrackFixture("civicflags:" + Math.round(b.ox || 0) + ":" + Math.round(b.oz || 0), b, root, null);
-    for (const f of Q.flags) {
+    for (const f of list) {
       const lx = F.X(f.a, f.v), lz = F.Z(f.a, f.v), wx = (b.ox || 0) + lx, wz = (b.oz || 0) + lz;
       let id = CBZ.flags.nationAt ? CBZ.flags.nationAt(wx, wz) : "republic";
       if (f.kind === "city") { try { const c = CBZ.polity && CBZ.polity.of ? CBZ.polity.of(wx, wz) : null; if (c && c.id) id = "city:" + c.id; } catch (e) {} }
       try { CBZ.flags.staff(root, { x: lx, y: y, z: lz, flyX: -F.inx, flyZ: -F.inz, id: id }); } catch (e) {}
     }
-    return true;
-  };
+  }
   // the storey over a hospital is its ward (a plate the ground plan fits);
   // the storeys over the other public buildings are city/civic_upper.js's.
   // Returns the fit-out program to declare for storey k of n, or null.
@@ -1140,12 +1145,46 @@
     L.cyl(0.85, 0.2, 0.77, 0.09, 0.2, 0xdfe9ee, { seg: 10 }); L.cyl(0.68, 0.24, 0.77, 0.06, 0.09, 0xeef4f6, { seg: 8 });
     L.solid(-1.1, -0.48, 1.1, 0.48, 0, 0.76);
   }
-  // a run of bars across a room (from r0 to r1 at depth f) with a real swinging barred cell door
-  function cellBars(L, r0, r1, f, doorR) {
-    const P = L.P, B = P.B, H = min(P.H - 0.04, 2.6), len = r1 - r0, rc = (r0 + r1) / 2;
+  /* A DOOR LEAF BUILT OF BOXES, one mesh: [w, h, d, x, y, z, colour] in a
+     leaf's own frame (x from the hinge, y up from the floor), and its panes
+     [w, h, d, x, y, z] in one more. For a unit door's `leaf`. */
+  let leafMat = null, paneMat = null;
+  const LEAVES = new Map();
+  function leafOf(boxes, panes) {
+    const THREE = window.THREE, key = JSON.stringify([boxes, panes || 0]);
+    let q = LEAVES.get(key);
+    if (!q) {
+      const merge = function (list) {
+        const pos = [], nor = [], col = [], idx = [], c = new THREE.Color();
+        for (const b of list) {
+          const g = new THREE.BoxGeometry(b[0], b[1], b[2]), n = pos.length / 3, P = g.attributes.position.array, N = g.attributes.normal.array;
+          c.setHex(b[6] == null ? 0xffffff : b[6]);
+          for (let i = 0; i < P.length; i += 3) { pos.push(P[i] + b[3], P[i + 1] + b[4], P[i + 2] + b[5]); nor.push(N[i], N[i + 1], N[i + 2]); col.push(c.r, c.g, c.b); }
+          for (const k of g.index.array) idx.push(k + n);
+          g.dispose();
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
+        return g;
+      };
+      LEAVES.set(key, q = { solid: merge(boxes), pane: panes && panes.length ? merge(panes) : null });
+    }
+    if (!leafMat) { leafMat = new THREE.MeshLambertMaterial({ vertexColors: true }); paneMat = new THREE.MeshLambertMaterial({ color: 0xc4d8da, transparent: true, opacity: 0.3, depthWrite: false }); }
+    const G = new THREE.Group(), m = new THREE.Mesh(q.solid, leafMat);
+    m.castShadow = true; m.receiveShadow = true; G.add(m);
+    if (q.pane) G.add(new THREE.Mesh(q.pane, paneMat));
+    return G;
+  }
+  /* a run of bars across a room (from r0 to r1 at depth f) with a real
+     swinging barred door. o: label, id, head (the bars stop under a lintel
+     there; without it they are closed in to the ceiling), swing (1: into the
+     room behind them, +f; it opens toward -f without) */
+  function cellBars(L, r0, r1, f, doorR, o) {
+    o = o || {};
+    const P = L.P, B = P.B, H = o.head || min(P.H - 0.04, 2.6), len = r1 - r0, rc = (r0 + r1) / 2;
     const dw = 0.96, d0 = doorR - dw / 2, d1 = doorR + dw / 2;
     L.box(rc, f, H - 0.04, len, 0.07, 0.07, 0x4a525e);                                                          // continuous top rail
-    L.box(rc, f, H, len, P.H - H, 0.1, C.wall);                                                                 // closed in over the bars
+    if (!o.head) L.box(rc, f, H, len, P.H - H, 0.1, C.wall);                                                    // closed in over the bars
     const segBars = function (a, b) {
       if (b - a < 0.04) return;
       const m = (a + b) / 2, l = b - a;
@@ -1163,41 +1202,29 @@
     }
     for (const e of [-0.48, 0.48]) L.box(doorR + e, f, 0.04, 0.07, H - 0.08, 0.09, 0x3a424e);                   // the door's jambs
     if (B && B.unitDoor && window.THREE) {
-      const THREE = window.THREE;
       const a0 = L.a(doorR, f), v0 = L.v(doorR, f);
       const aR = L.a(doorR + 1, f), vR = L.v(doorR + 1, f);
-      const aOut = L.a(doorR, f - 1), vOut = L.v(doorR, f - 1);
+      const sw = o.swing || -1, aOut = L.a(doorR, f + sw), vOut = L.v(doorR, f + sw);
       const w0x = B.ox + P.X(a0, v0), w0z = B.oz + P.Z(a0, v0);
       let ux = P.X(aR, vR) - P.X(a0, v0), uz = P.Z(aR, vR) - P.Z(a0, v0);
       const uL = Math.hypot(ux, uz) || 1; ux /= uL; uz /= uL;
       const ox2 = P.X(aOut, vOut) - P.X(a0, v0), oz2 = P.Z(aOut, vOut) - P.Z(a0, v0);
-      const nx = -uz, nz = ux;
-      const swingSide = (ox2 * nx + oz2 * nz) >= 0 ? 1 : -1;
+      const swingSide = (ox2 * -uz + oz2 * ux) >= 0 ? 1 : -1;
       const hw = (Math.abs(ux) * dw + Math.abs(uz) * 0.14) / 2;
       const hd = (Math.abs(uz) * dw + Math.abs(ux) * 0.14) / 2;
       const col = { minX: w0x - hw, maxX: w0x + hw, minZ: w0z - hd, maxZ: w0z + hd, y0: P.fy, y1: P.fy + H, door: true };
       B.unitDoor({
-        id: "court-cell:" + Math.round(w0x * 10) + ":" + Math.round(w0z * 10) + ":" + Math.round(P.fy * 10),
-        label: "Holding Cell",
+        id: (o.id || "court-cell") + ":" + Math.round(w0x * 10) + ":" + Math.round(w0z * 10) + ":" + Math.round(P.fy * 10),
+        label: o.label || "Holding Cell",
         x: w0x, z: w0z, floorY: P.fy, col: col,
         dirX: ux, dirZ: uz, runX: Math.abs(ux) > 0.5,
         w: dw, h: H - 0.08, hex: 0x4a525e, hinge: -1, side: swingSide,
         free: function () { return !!(CBZ.game && CBZ.game.career === "cop"); },
         leaf: function (Lw, Hh) {
-          const grp = new THREE.Group();
-          const mS = new THREE.MeshLambertMaterial({ color: 0x3a424e });
-          const mB = new THREE.MeshLambertMaterial({ color: 0x5a626e });
-          const mL = new THREE.MeshLambertMaterial({ color: 0x2a2d33 });
-          const addB = function (w, h, d, x, yy, z, m) {
-            const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
-            mesh.position.set(x, yy, z); grp.add(mesh);
-          };
-          addB(0.05, Hh, 0.05, 0.025, Hh / 2, 0, mS);
-          addB(0.05, Hh, 0.05, Lw - 0.025, Hh / 2, 0, mS);
-          for (const yy of [0.04, 0.9, 1.8, Hh - 0.03]) addB(Lw, 0.05, 0.04, Lw / 2, yy, 0, mS);
-          for (let bx = 0.12; bx < Lw - 0.08; bx += 0.12) addB(0.024, Hh - 0.08, 0.024, bx, Hh / 2, 0, mB);
-          addB(0.14, 0.22, 0.08, Lw - 0.1, 1.05, 0, mL);
-          return grp;
+          const l = [[0.05, Hh, 0.05, 0.025, Hh / 2, 0, 0x3a424e], [0.05, Hh, 0.05, Lw - 0.025, Hh / 2, 0, 0x3a424e], [0.14, 0.22, 0.08, Lw - 0.1, 1.05, 0, 0x2a2d33]];
+          for (const yy of [0.04, 0.9, 1.8, Hh - 0.03]) l.push([Lw, 0.05, 0.04, Lw / 2, yy, 0, 0x3a424e]);
+          for (let bx = 0.12; bx < Lw - 0.08; bx += 0.12) l.push([0.024, Hh - 0.08, 0.024, bx, Hh / 2, 0, 0x5a626e]);
+          return leafOf(l);
         },
       });
     } else {
@@ -1606,12 +1633,13 @@
     shellOf: shellOf,
     // the drawing kit and the props, for the files that add plans
     kit: {
+      standFlags: standFlags,
       T: T, C: C, frame: frame, Pl: Pl, finish: finish, shade: shade, column: column, spans: spans, liftLobby: liftLobby,
       castor: castor, casework: casework, shelving: shelving, fileCab: fileCab, serviceDesk: serviceDesk, seatRow: seatRow,
       queuePost: queuePost, queueLine: queueLine, screening: screening, wallClock: wallClock, writingDesk: writingDesk, bin: bin,
       doubleDoors: doubleDoors, pew: pew, balustrade: balustrade, highChair: highChair, judgeBench: judgeBench, seal: seal,
       juryBox: juryBox, witnessStand: witnessStand, counselTable: counselTable, bookcase: bookcase, counterWall: counterWall,
-      numberBoard: numberBoard, ticketKiosk: ticketKiosk, sortingFrame: sortingFrame, locker: locker, curtain: curtain,
+      numberBoard: numberBoard, ticketKiosk: ticketKiosk, sortingFrame: sortingFrame, locker: locker, curtain: curtain, cellBars: cellBars, leafOf: leafOf,
     },
   };
 })();

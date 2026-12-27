@@ -9,6 +9,7 @@
      door     0 -z | 1 +z (default) | 2 -x | 3 +x
      setback  the street's build line (default 1.5)
      retail   1 = a storefront ground storey
+     dress    k:v,k:v  the rest of the facade's spec (mat:brick,form:gable)
      fit      0 = size the shell from the parcel alone, no fence (the pre-43abc8af
               build): the spill probe must then FAIL a deep grammar
 
@@ -30,7 +31,10 @@ CBZ.lab.kit("building", {
     const m = /^(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)$/.exec(String(P.lot || "30x30"));
     const lot = m ? [+m[1], +m[2]] : [30, 30];
     const street = W.add("street", { name: "street", lot: lot, road: P.road, footway: P.footway });
+    const dress = {};
+    for (const q of String(P.dress || "").split(",")) { const i = q.indexOf(":"); if (i > 0) dress[q.slice(0, i)] = isFinite(+q.slice(i + 1)) ? +q.slice(i + 1) : q.slice(i + 1); }
     W.add("building", {
+      dress: dress,
       name: "building", street: street, style: P.style && P.style !== "none" ? P.style : null,
       storeys: P.storeys, doorSide: P.door != null ? +P.door : 1, setback: P.setback, retail: P.retail === "1", fit: P.fit !== "0",
       // color=8a3b26 — the street's wall colour (buildings.js STREET_STYLE.walls)
