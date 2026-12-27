@@ -425,29 +425,14 @@
      read here rather than re-guessed, so a bag sits ON a board.
      ============================================================ */
   const SHELF_Y = [0.44, 1.06, 1.68, 2.30];
-  function bagMesh(rec) {
-    let m = null;
-    // baked: one draw call a duffel (city/itemassets.js CBZ.itemAssetBaked)
-    const mk = CBZ.itemAssetBaked || (CBZ.itemAsset && function (k, n, r, o) { return CBZ.itemAsset(n, r, o); });
-    if (mk) {
-      try {
-        m = mk(null, null, null, {
-          kind: "moneybag",
-          canvas: rec.dyed ? 0x7a2a26 : 0x2f3a2c,
-          dyed: !!rec.dyed,
-          flash: 0xc9a227,
-        });
-      } catch (e) { m = null; }
-    }
-    if (!m) {
-      m = new THREE.Group();
-      const b = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.30, 0.72), cmat(rec.dyed ? 0x7a2a26 : 0x2f3a2c));
-      b.position.y = 0.16; m.add(b);
-    }
-    const k = Math.max(0.86, Math.min(1.30, 0.86 + 0.26 * Math.log10(Math.max(1, rec.a) / 50000 + 1)));
-    m.scale.setScalar(k);
-    m.userData.transient = true;
-    return m;
+  function bagMesh(rec) { return CBZ.cashBags && CBZ.cashBags.mesh ? CBZ.cashBags.mesh(rec.a, { zipped: true, dyed: !!rec.dyed }) : null; }
+  // where bag i goes: along a board, the lowest first; what the boards do not hold lies on the floor
+  function placeOf(L, i) {
+    const v = L.v, nx = v.inx, nz = v.inz, tx = -nz, tz = nx;
+    const perShelf = Math.max(2, Math.floor((v.rw - 1.2) / 0.86)), shelf = Math.floor(i / perShelf), col = i % perShelf, up = shelf < SHELF_Y.length;
+    const lat = (perShelf > 1 ? (col / (perShelf - 1) - 0.5) : 0) * (v.rw - 1.3);
+    const deep = up ? v.rd - 0.72 : (v.rd * 0.45 - col * 0.05);           // just in front of the back rack
+    return { x: v.x + nx * deep + tx * lat, y: v.y + (up ? SHELF_Y[shelf] : 0.10) + 0.09, z: v.z + nz * deep + tz * lat, rot: Math.atan2(tx, tz) + ((i % 2) ? 0.11 : -0.08), dx: -nx, dz: -nz };
   }
   function seatBags(propId) {
     const L = LIVE[propId]; const r = recOf(propId);
@@ -455,19 +440,10 @@
     for (let i = 0; i < L.meshes.length; i++) if (L.meshes[i].parent) L.meshes[i].parent.remove(L.meshes[i]);
     L.meshes.length = 0;
     if (!r || !r.bags.length) return;
-    const v = L.v;
-    const nx = v.inx, nz = v.inz, tx = -nz, tz = nx;
-    const backD = v.rd - 0.72;                       // just in front of the back rack
-    const perShelf = Math.max(2, Math.floor((v.rw - 1.2) / 0.86));
     for (let i = 0; i < r.bags.length; i++) {
-      const shelf = Math.floor(i / perShelf);
-      const col = i % perShelf;
-      const y = shelf < SHELF_Y.length ? SHELF_Y[shelf] : 0.10;    // overflow lies on the floor
-      const lat = (perShelf > 1 ? (col / (perShelf - 1) - 0.5) : 0) * (v.rw - 1.3);
-      const deep = shelf < SHELF_Y.length ? backD : (v.rd * 0.45 - col * 0.05);
-      const m = bagMesh(r.bags[i]);
-      m.position.set(v.x + nx * deep + tx * lat, v.y + y + 0.09, v.z + nz * deep + tz * lat);
-      m.rotation.y = Math.atan2(tx, tz) + ((i % 2) ? 0.11 : -0.08);
+      const m = bagMesh(r.bags[i]), K = placeOf(L, i); if (!m) continue;
+      m.position.set(K.x, K.y, K.z);
+      m.rotation.y = K.rot;
       L.grp.add(m);
       L.meshes.push(m);
     }
@@ -527,24 +503,16 @@
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
     return true;
   }
-  // take a duffel BACK OFF the shelf and onto your shoulder — the same
-  // physicalisation the bank's door performs, one bag at a time.
+  // the last one, off its board and onto your back, by hand
   function pull(propId) {
-    const r = recOf(propId); if (!r || !r.bags.length) { note("Nothing on the shelves.", 1.6); return false; }
-    const L = LIVE[propId];
-    const CB = CBZ.cashBags;
-    if (!L || !CB || !CB.payout) return false;
-    if (CB.carried()) { note("Both hands are full already.", 1.6); return false; }
-    const b = r.bags.pop();
-    const v = L.v;
-    const out = CB.payout(v.rx, v.y, v.rz, b.a | 0, { src: "propvault:" + propId, srcName: tierOf(r).name, spread: 0.4, cap: 1 });
-    if (out && out.bags && out.bags[0]) {
-      if (b.dyed && CB.dye) { try { CB.dye(out.bags[0]); } catch (e) {} }
-      CB.pickup(out.bags[0]);
-    }
+    const r = recOf(propId), L = LIVE[propId], CB = CBZ.cashBags, MW = CBZ.moneyWork;
+    if (!r || !r.bags.length) { note("Nothing on the shelves.", 1.6); return false; }
+    if (!L || !CB || !MW || CB.full()) return false;
+    const b = r.bags[r.bags.length - 1];
+    if (!MW.offShelf(b, placeOf(L, r.bags.length - 1), { src: "propvault:" + propId, srcName: tierOf(r).name })) return false;
+    r.bags.pop();
     seatBags(propId);
     persist();
-    note("Off the shelf · " + money(b.a), 1.8);
     return true;
   }
   /* WIRE IT OUT. Same shape as cashstore.bankIt: the money leaves the shelves
@@ -649,6 +617,7 @@
     has: function (propId) { return !!recOf(propId); },
     at: at, near: nearVault,
     put: put, pull: pull, bank: bankIt,
+    place: function (propId) { const L = LIVE[propId], r = recOf(propId); return L && L.v && r ? placeOf(L, r.bags.length) : null; },      // the next free one
     room: function (propId) { const L = LIVE[propId]; return L ? L.v : null; },
     site: function (propId) { const L = LIVE[propId]; return L ? L.site : null; },
     list: function () {

@@ -7494,7 +7494,7 @@
     // protraction, as charArmTo
     const rest = part.userData._armRestZ != null ? part.userData._armRestZ : 0;
     let push = Math.hypot(_awT.x - part.position.x, _awT.y - part.position.y, _awT.z - rest) - (l1 + l2) * 0.985;
-    push = Math.max(0, Math.min(0.24, push));
+    push = Math.max(0, Math.min(part.userData.pushMax || 0.24, push));
     part.position.z += (rest + push - part.position.z) * blend;
     // direction and (reachable) distance shoulder -> wrist
     _awD.subVectors(_awT, part.position);
@@ -9537,16 +9537,18 @@
         leg(KL.xb * eb, yb); al = KL.a; kl = KL.k;
         // lower than that (behind something): the knee stays on the ground and the hips go back over the heel
         let back = 0;
-        if (!ch.kneelBoth && hipH - T * Math.cos(al) < KL.ky) {
+        const both = Math.min(1, +ch.kneelBoth || 0);
+        if (both < 0.5 && hipH - T * Math.cos(al) < KL.ky) {
           const q = Math.acos(Math.max(-1, Math.min(1, (KL.ky - yb) / S)));
           al = Math.acos(Math.max(-0.2, Math.min(1, (hipH - KL.ky) / T))); kl = al + q;
           back = Math.max(0, T * Math.sin(al) - S * Math.sin(q) - KL.xb * eb);
         }
         if (ch.model && (back > 0 || KL.back > 0)) ch.model.position.z = -back * gg.s;
         KL.back = back;
-        if (ch.kneelBoth) leg(KL.xb * ef, gg.ha + (KL.toe - gg.ha) * ef + 0.18 * Math.sin(Math.PI * ef));        // (the other knee comes down beside it)
         // (the front foot comes in half of that way: a boot's shaft does not give enough to stay flat out there)
-        else leg(KL.xf * ef + 0.5 * back, gg.ha + 0.18 * Math.sin(Math.PI * ef) + 0.05 * Math.sin(Math.PI * Math.min(1, back / 0.36)));
+        const xf = KL.xf * ef + 0.5 * back, yf = gg.ha + 0.18 * Math.sin(Math.PI * ef) + 0.05 * Math.sin(Math.PI * Math.min(1, back / 0.36));
+        // (on both knees: that foot goes back beside the other one)
+        leg(xf + (KL.xb * ef - xf) * both, yf + (KL.toe - gg.ha) * ef * both + (0.18 * Math.sin(Math.PI * ef) - (yf - gg.ha)) * both + 0.10 * Math.sin(Math.PI * both));
         ar = KL.a; kr = KL.k;
       }
       if (ch.parts.ll) { ch.parts.ll.rotation.x = -al; ch.parts.ll.rotation.z = 0.04 * kb; ch.parts.ll.rotation.y = 0; ch.parts.ll.scale.y = 1; }
