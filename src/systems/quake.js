@@ -2589,6 +2589,7 @@
       }
       if (!r) continue;
       if (CBZ.body && CBZ.body.busy && CBZ.body.busy(a)) { a._qkX = null; continue; }   // on the ground
+      if (CBZ.survLife && CBZ.survLife.occupied(a)) { a._qkX = null; continue; }        // hurt, caught, or carrying somebody
       const spd = 4.2 * (1 - Math.min(0.7, strong * 1.6));
       if (r.kind === "cover") { duckUnder(a, r.anchor, dt, 10); continue; }
       if (late) { if (r.kind !== "done") { standUp(a); r.kind = "done"; } continue; }

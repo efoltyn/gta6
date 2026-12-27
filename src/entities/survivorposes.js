@@ -46,7 +46,7 @@
   const T = { bx: 0, by: 0, bz: 0, nx: 0, ny: 0, nz: 0, tl: 0, tr: 0, kl: 0, kr: 0, al: 0, ar: 0, yl: 0, yr: 0, rate: 8 };
   // where the hand at +x (HL) and the one at -x (HR) are, when they are on something. f: the frame
   const HL = { f: 0, x: 0, y: 0, z: 0, ex: 0, ey: 0, ez: 0 }, HR = { f: 0, x: 0, y: 0, z: 0, ex: 0, ey: 0, ez: 0 };
-  const NONE = 0, BODY = 1, HEAD = 2, KNEEL = 3, KNEER = 4, FLOOR = 5, THIGHL = 6, THIGHR = 7;      // (KNEEL / THIGHL: the leg at -x)
+  const NONE = 0, BODY = 1, HEAD = 2, KNEEL = 3, KNEER = 4, FLOOR = 5, THIGHL = 6, THIGHR = 7, ELSE = 9;      // (KNEEL / THIGHL: the leg at -x; ELSE: that arm is somebody else's work)
   function hand(H, f, x, y, z, ex, ey, ez) { H.f = f; H.x = x; H.y = y; H.z = z; H.ex = ex || 0; H.ey = ey || 0; H.ez = ez || 0; }
   function blank() {
     T.bx = T.by = T.bz = T.nx = T.ny = T.nz = 0;
@@ -109,6 +109,7 @@
   // ---- the hand on the thing ----
   const _p = new THREE.Vector3(), _e = new THREE.Vector3(), _q = new THREE.Quaternion();
   function touch(ch, H, side, k) {
+    if (H.f === ELSE) return;
     const J = ch.low || {}, P = ch.parts;
     const n = H.f === BODY ? ch.body : H.f === HEAD ? ch.head : H.f === KNEEL ? J.ll : H.f === KNEER ? J.rl : H.f === THIGHL ? P.ll : H.f === THIGHR ? P.rl : ch.group;
     if (!n) return;
@@ -297,7 +298,7 @@
       const br = Math.sin(o.t * 1.5 + o.seed * 6);
       leg(ch, 0.62, 0.13); T.tl = _t; T.kl = _k; leg(ch, 0.70, 0.13); T.tr = _t; T.kr = _k; T.al = T.ar = 0.08;
       T.bx = 0.36 + br * 0.02; T.nx = 0.30 + br * 0.03; T.ny = -0.12 + Math.sin(o.t * 0.5 + o.seed) * 0.15;
-      hand(HL, KNEER, -0.04, -0.10, 0.20, 0.8, 0.2, -0.7);
+      hand(HL, KNEER, -0.04, -0.10, 0.20, 0.8, 0.2, -0.7); HR.f = ELSE;
       T.rate = 5;
     },
     /* DRAGGED: on his back, pulled along by the wrists (o.lh, o.rh: where they
@@ -453,6 +454,8 @@
   row("svBlown", function () {}, function (ch, dt, v, o) { const q = wave(ch, 5.6, 1); o.f = 0.86 + q * 0.035; o.n = -0.18 + q * 0.06 + Math.max(0, wave(ch, 0.5, 0.35)); o.l = kneeL; o.r = kneeR; }, { carry: false });
   // GOING BACKWARDS, somebody by the wrists (ch._svL / _svR), all his weight in it
   row("svDrag", function (ch, dt) { if (!ch._svL) both(ch, dt, 10, -0.75, 0, 0.04, -0.12, -0.75, 0, -0.04, -0.12); }, function (ch, dt, v, o) { const q = Math.abs(Math.sin(ch.phase || 0)); o.f = 0.66 - 0.14 * q; o.n = -0.10; o.y = wave(ch, 0.9, 0.5); o.l = toL; o.r = toR; });
+  // BENT TO SOMETHING on the ground and putting his back into it (ch._svL / _svR: where the hands are)
+  row("svHeave", function (ch, dt) { if (!ch._svL) both(ch, dt, 10, -0.95, 0, 0.05, -0.25, -0.95, 0, -0.05, -0.25); }, function (ch, dt, v, o) { const q = wave(ch, 5.4, 1); o.f = 0.96 - 0.10 * q; o.n = -0.22; o.l = toL; o.r = toR; });
   // AN OLD MAN'S WALK: a hand to the small of the back
   const backR = onto(HR, "r", BODY, -0.20, 1.40, -0.20, -1, 0.35, 0.2);
   row("svOld", function (ch, dt, v) { if (!(v > 0.2)) arm1(ch, "l", -0.16, 0, 0.10, -0.42, 7, dt); }, function (ch, dt, v, o) { o.f = 0.26; o.n = -0.14; o.r = backR; }, { oneArm: "r" });

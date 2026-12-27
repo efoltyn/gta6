@@ -24,17 +24,29 @@
    flood: a tree or a pole on the way past, held until the arms give out; and
    somebody on the edge who reaches down.
 
+   WHAT IT TAKES. Everybody has his own wind: a pensioner is blown after a
+   short run and stops with his hands on his knees, a fit man is not. A runner
+   on his last breath, on shaking ground, or on bad luck catches his foot.
+
+   WHO KNOWS. The ones who know what to do say it: stop, point, call it out.
+   Whoever is still stood there staring hears them, and half of them follow.
+
    THE HURT. A bad knock leaves a limp. Worse, and he sits down where he is and
    holds it. Whoever belongs to him, or has the nerve, kneels, binds it, and
-   walks him out with an arm over the shoulder. Who was under a building when
+   walks him out with an arm over the shoulder; where it is too bad to stop he
+   takes him by the wrists and drags him clear first. Who was under a building when
    it came down can be caught by the legs at the edge of it, and is dug out by
    whoever hears.
 
    A DOOR LETS TWO THROUGH AT A TIME. Six and more at one are a press: slow,
    forearms up, and sometimes somebody goes down in it.
 
-   AFTERWARDS people sit down, hold their heads, call names, and lay something
-   over the dead.
+   AFTERWARDS people sit down, hold their heads, call names, ring home, and lay
+   something over the dead. Somebody sits down by whoever is crying.
+
+   AND YOU CAN. The same things with your hands (mine(), below): get him up and
+   walk him out on your shoulder, lift the slab, pull him out of the water,
+   cover him. systems/survival_interact.js puts them on the card.
 
    EVERY NUMBER HERE IS THE MATCH'S. Which client you are on may not change who
    lives, so everything that decides anything reads the sim clock and hashes
@@ -54,15 +66,15 @@
   const vec = () => new THREE.Vector3();
 
   // ---- what is going on, read once a frame for everybody -------------------
-  const C = { T: 0, adv: null, id: null, phase: null, live: false, ep: 0, endT: -99, calm: false, wind: false, smoke: false, scanT: 0, seq: 0 };
+  const C = { shake: 0, T: 0, adv: null, id: null, phase: null, live: false, ep: 0, endT: -99, calm: false, wind: false, smoke: false, scanT: 0, seq: 0 };
   const CALM = 40;                                        // s after a disaster that people are still in it
-  const needs = [], bonds = [], traps = [], sheets = [], sinking = [];
+  const needs = [], sads = [], bonds = [], traps = [], sheets = [], sinking = [];
   let doors = null;                                       // people at each door right now
-  const N = { bonds: 0, filmed: 0, pointed: 0, ignored: 0, covered: 0, clung: 0, crawled: 0, gave: 0, hauled: 0, tended: 0, walked: 0, trapped: 0, freed: 0, trampled: 0, hugs: 0, sat: 0, sheets: 0, wentBack: 0, called: 0, grieved: 0 };
+  const N = { bonds: 0, filmed: 0, pointed: 0, ignored: 0, covered: 0, clung: 0, crawled: 0, gave: 0, hauled: 0, tended: 0, walked: 0, trapped: 0, freed: 0, trampled: 0, hugs: 0, sat: 0, sheets: 0, wentBack: 0, called: 0, grieved: 0, blown: 0, stumbled: 0, fell: 0, led: 0, heeded: 0, shielded: 0, dragged: 0, comforted: 0, rang: 0, gawked: 0, yours: 0 };
 
   function threat(b) { return C.live && CBZ.disasters.threatAt ? CBZ.disasters.threatAt(b.pos.x, b.pos.z) : 0; }
   const busy = (b) => !!(CBZ.body && CBZ.body.busy(b));
-  const up = (b) => !!b && !b.dead && !busy(b);
+  const up = (b) => !!b && !b.dead && (b.isMe || !busy(b));
 
   // ---- what they say: a few words, near you, never two at once --------------
   let saidAt = -9;
@@ -91,6 +103,17 @@
     dead: ["No. No.", "Wake up.", "Please."],
     after: ["Is everybody alright?", "Is anyone hurt?", "Is it over?"],
     press: ["Stop pushing!", "Let me in!", "Move!"],
+    drag: ["I've got you. Come on.", "Stay with me.", "Nearly there."],
+    home: ["I'm alright. I'm alright.", "I'm okay. Are you okay?", "It's me. I'm fine."],
+    comfort: ["It's alright.", "I'm here.", "It's over now."],
+    lost: ["Has anybody seen her?", "Has anybody seen him?"],
+    thanks: ["Thank you.", "Thank God you came.", "I thought nobody was coming."],
+  };
+  // what somebody who knows calls out, by the kind of place that is the answer
+  const LEAD = {
+    indoors: ["Get inside!", "Everybody inside!", "Get under a roof!"], indoors_far: ["Get inside, away from it!", "Not here! Further!"],
+    high: ["Get up high!", "Up the hill!", "Get off the beach!"], open: ["Outside! Get out in the open!", "Get away from the walls!"],
+    clear: ["This way! It's clear!", "Get to the road!"], away: ["Move! This way!", "Go! Go!"],
   };
 
   // ============================================================
@@ -114,7 +137,8 @@
     a.k = k; a.t = 0; a.pose = a.pose || ACT[k].pose; a.kk = a.kk || 0;
     if (L.go) dropGo(L);
     L.act = a; L.pose = null;
-    b._held = !!ACT[k].held;
+    // (out of the crowd's elbow-room pass: whoever came to help him pushed him along in front of himself for ever)
+    b._held = !!ACT[k].held || k === "sit" && !a.hide;
     b.target.set(b.pos.x, 0, b.pos.z);
     return a;
   }
@@ -125,6 +149,8 @@
     const D = ACT[a.k];
     L.act = null; b._held = false;
     if (D.end) D.end(b, L, a);
+    if (b.isMe) return;                                    // (you get up by yourself)
+    if (L.phone) phoneAway(b);
     if (!now && !D.stands && a.k !== "rise") { L.act = { k: "rise", t: 0, pose: "rise", kk: 0, dur: 0.55 + 0.5 * L.seed + (L.limp > 0.2 ? 0.5 : 0) }; b.target.set(b.pos.x, 0, b.pos.z); }
     else { BP.release(b.char); if (b.char && D.stands) b.char.pose = null; L.offT = C.T; }
   }
@@ -135,9 +161,19 @@
     // drop, cover, hold on: as long as the ground says, and a breath longer
     cover: {
       pose: "cover",
-      step(b, L, a) {
+      step(b, L, a, dt) {
         const q = CBZ.quake && CBZ.quake.motionState ? CBZ.quake.motionState() : null;
         a.kk = q && q.on ? clamp(q.pga01 * 1.6, 0.15, 1.3) : 0.1;
+        /* under a table he has it by the leg, or it walks off without him; beside
+           somebody of his the near arm goes over them */
+        const y = b.group.rotation.y, T = b._quakeDuck, m = a.mate;
+        a.lh = a.rh = null; a.pose = "cover";
+        if (T && T.x != null) { a.pose = "coverHold"; a.lh = (a.v || (a.v = vec())).set(T.x + Math.cos(y) * 0.40 + Math.sin(y) * 0.28, b.pos.y + 0.46, T.z - Math.sin(y) * 0.40 + Math.cos(y) * 0.28); }
+        else if (m && up(m) && dist(m.pos, b.pos) < 1.25) {
+          const dx = m.pos.x - b.pos.x, dz = m.pos.z - b.pos.z, d = Math.hypot(dx, dz) || 1, s = dx * Math.cos(y) - dz * Math.sin(y) > 0;
+          if (d > 0.62) put(b, b.pos.x + dx / d * 0.3, b.pos.z + dz / d * 0.3, dt, 2);
+          a[s ? "lh" : "rh"] = (a.v || (a.v = vec())).set(m.pos.x + dx / d * 0.06 + Math.sin(m.group.rotation.y) * 0.24, m.pos.y + 0.50, m.pos.z + dz / d * 0.06 + Math.cos(m.group.rotation.y) * 0.24);
+        }
         if (b._quakeDuck || b._qkBrace) a.till = C.T + 0.8 + 2.4 * L.seed;
         else if (C.T > a.till) stop(b);
       },
@@ -150,7 +186,7 @@
       think(b, L, a) {
         if (a.hide) return false;                          // the brain goes on asking whether this shelter will do
         if (a.pose === "hurt") {
-          if (a.by && (!up(a.by) || a.by.life.go == null && !(a.by.life.act && a.by.life.act.who === b))) a.by = null;
+          if (a.by && (!up(a.by) || !a.by.life.then && a.by.life.go == null && !(a.by.life.act && a.by.life.act.who === b))) a.by = null;      // (then: he is getting up to take him)
           if (C.T > a.sayT) { a.sayT = C.T + 5 + 4 * L.seed; say(b, of(SAY.hurt, hmix(L.hid, C.seq))); }
           if (!a.by && threat(b) > 0.5 && a.t > 1.5) { stop(b); return true; }
         } else if (C.adv && a.t > 0.8 + 3 * L.seed && (C.phase !== "brief" || a.t > 4)) { stop(b); return true; }
@@ -159,7 +195,7 @@
       },
       step(b, L, a, dt) {
         if (a.hide && (b.state !== "hide" || !C.adv)) { stop(b); return; }
-        a.kk = damp(a.kk, a.pose === "knees" ? clamp((b._blzCold || 0) * 1.4, 0, 1) : a.sob ? 1 : 0, 2, dt);
+        a.kk = damp(a.kk, a.pose === "knees" ? clamp((b._blzCold || 0) * 1.4, 0, 1) : a.sob ? (a.arm && up(a.arm) ? 0.35 : 1) : 0, 2, dt);
         if (a.near && up(a.near)) faceTo(b, a.near.pos.x * 0.35 + b.pos.x * 0.65 + Math.sin(a.yaw) * 2, a.near.pos.z * 0.35 + b.pos.z * 0.65 + Math.cos(a.yaw) * 2, dt, 1.2);
       },
     },
@@ -167,7 +203,7 @@
     /* UNDER THE SMOKE: the brain still says where; on hands and knees is how. */
     crawl: {
       pose: "crawl",
-      think(b, L, a) { return C.T < a.lookT ? false : (a.lookT = C.T + 0.5, a.thick = smokeAt(b, 1.35), false); },
+      think(b, L, a) { if (C.T >= a.lookT) { a.lookT = C.T + 0.5; a.thick = smokeAt(b, 1.35); } hack(b, L, C.T, a.thick); return false; },
       step(b, L, a, dt) {
         if (a.t > 1.6 && a.thick < 0.16) { stop(b); return; }
         const dx = b.target.x - b.pos.x, dz = b.target.z - b.pos.z, d = Math.hypot(dx, dz), want = d > 0.7 ? 0.95 - 0.35 * L.limp : 0;
@@ -194,6 +230,7 @@
       step(b, L, a, dt) {
         const deep = depthAt(b);
         let fx, fz, pull;
+        if (!a.water && deep > 0.95) { a.water = true; a.flow = 0.7; const w = windAt(b); a.fx = w.x; a.fz = w.z; a.sayT = C.T + 1; }      // (the sea has come up round the tree)
         if (a.water) {
           fx = a.fx || 0; fz = a.fz || 1; pull = clamp((a.flow || 0) / 3.2, 0, 1);
           a.grip -= dt * (0.55 + pull * 0.9);
@@ -231,7 +268,10 @@
         a.u = clamp((a.t - T0) / T1, 0, 1);
         const e = a.u * a.u * (3 - 2 * a.u), h = a.by.pos, dx = b.pos.x - h.x, dz = b.pos.z - h.z, d = Math.hypot(dx, dz) || 1;
         if (a.u < 1) {
-          const to = 1.35 - 0.55 * e; put(b, h.x + dx / d * to, h.z + dz / d * to, dt, 4);
+          // in over the edge to the ground beside whoever has him, not the last of the water in front
+          if (a.sd == null) { a.nx = dx / d; a.nz = dz / d; a.sd = L.seed < 0.5 ? 1 : -1; }
+          const to = 1.35 * (1 - e) - 0.12 * e, by = 0.58 * e * a.sd;
+          put(b, h.x + a.nx * to + a.nz * by, h.z + a.nz * to - a.nx * by, dt, 5 + 5 * e);
           const sea = S.seaAt(b.pos.x, b.pos.z), y0 = sea - 1.25, y1 = Math.max(S.bedAt(b.pos.x, b.pos.z), h.y - 0.05);
           b.pos.y = damp(b.pos.y, y0 + (y1 - y0) * e, 8, dt); b.swim = e < 0.7;
           a.pose = e < 0.55 ? "clingWater" : "crawl"; a.kk = 0.6; a.speed = 0;
@@ -259,7 +299,10 @@
           if (a.t > a.need) {
             N.tended++; w.hp = Math.min(100, w.hp + (b.inventory && b.inventory.medkit ? 34 : 14)); w.life.hp = w.hp; w.life.limp = Math.max(0.35, w.life.limp - 0.2);
             say(b, of(SAY.lift, hmix(L.hid, C.seq)), true);
-            const w2 = w; stop(b); L.then = function () { if (up(w2) && w2.life.act && w2.life.act.pose === "hurt") carry(b, w2); };
+            const w2 = w;
+            // already under a roof with it going on outside: he is sat back against the wall, and stays there
+            if (C.adv && S.shelterAt(w.pos.x, w.pos.z)) { start(w, "sit", { pose: "spent", till: C.T + 12 + 8 * w.life.seed }); stop(b); return true; }
+            stop(b); L.then = function () { if (up(w2) && w2.life.act && w2.life.act.pose === "hurt") carry(b, w2); };
           }
           return true;
         }
@@ -300,13 +343,114 @@
         const h = a.by, H = h && h.life;
         if (!up(h) || !H || H.sup !== b) { stop(b, true); start(b, "sit", { pose: "hurt", till: C.T + 14, sayT: C.T + 1 }); return; }
         const y = h.group.rotation.y, s = a.side, lx = Math.cos(y) * s, lz = -Math.sin(y) * s;
-        put(b, h.pos.x + lx * 0.40 - Math.sin(y) * 0.05, h.pos.z + lz * 0.40 - Math.cos(y) * 0.05, dt, 11);
+        const x0 = b.pos.x, z0 = b.pos.z;
+        put(b, h.pos.x + lx * 0.40 - Math.sin(y) * 0.05, h.pos.z + lz * 0.40 - Math.cos(y) * 0.05, dt, Math.min(11, 2.5 + a.t * 9));
+        // as fast as somebody goes on one leg and no faster: run, and you have left him
+        const mx = b.pos.x - x0, mz = b.pos.z - z0, m = Math.hypot(mx, mz), most = 3.0 * dt;
+        if (m > most) { b.pos.x = x0 + mx / m * most; b.pos.z = z0 + mz / m * most; }
+        if (!h.isMe && a.t > 1.5 && dist(b.pos, h.pos) > 1.5) { start(b, "sit", { pose: "hurt", till: C.T + 14, sayT: C.T + 1, by: null }); return; }
         b.group.rotation.y = CBZ.lerpAngle ? CBZ.lerpAngle(b.group.rotation.y, y, 1 - Math.exp(-7 * dt)) : y;
         a.speed = h.speed || 0; a.row = s > 0 ? "svLeanR" : "svLeanL";
         const p = s > 0 ? "_svR" : "_svL", ch = b.char;
         if (ch) (ch[p] || (ch[p] = vec())).set(h.pos.x - lx * 0.17 + Math.sin(y) * 0.10, h.pos.y + 1.34, h.pos.z - lz * 0.17 + Math.cos(y) * 0.10);
       },
       end(b, L, a) { if (a.by && a.by.life && a.by.life.sup === b) a.by.life.sup = null; clearHands(b.char); },
+    },
+
+    /* TOO BAD TO STOP HERE: he has him by the wrists and goes backwards with
+       him, out from under it, a haul and a breath, a haul and a breath. */
+    drag: {
+      pose: null, stands: true,
+      think(b, L, a) {
+        const o = a.who, v = o && o.life && o.life.act;
+        if (!up(o) || !v || v.k !== "dragged" || v.by !== b) { stop(b, true); return true; }
+        const th = threat(b);
+        if (C.T > a.dirT) { a.dirT = C.T + 0.8; heading(b, a); }
+        if (th > 0.92 && !L.bond && a.t > 1.5) { stop(b, true); return true; }          // (he lets go of him and runs)
+        if (a.t > 1.2 && (th < 0.24 || a.gone > 13 || a.stuck > 1)) {
+          start(o, "sit", { pose: "hurt", till: C.T + 20, sayT: C.T + 4, by: b });
+          start(b, "beside", { who: o, tend: true, need: 1.8 + 1.4 * L.seed });
+        }
+        return true;
+      },
+      step(b, L, a, dt) {
+        const haul = 0.35 + 0.65 * Math.max(0, Math.sin(a.t * 4.6)), want = (0.75 + 0.75 * L.fit) * haul * (a.t < 0.7 ? 0 : 1);
+        a.speed = damp(a.speed || 0, want, 7, dt);
+        const x0 = b.pos.x, z0 = b.pos.z;
+        b.pos.x += a.dx * a.speed * dt; b.pos.z += a.dz * a.speed * dt;
+        if (CBZ.bodyNet) CBZ.bodyNet.settle(b);
+        if (CBZ.collide) CBZ.collide(b.pos, 0.32, b.pos.y + 0.42, b.pos.y + 1.7);
+        const got = Math.hypot(b.pos.x - x0, b.pos.z - z0); a.gone += got;
+        a.stuck = a.t > 0.8 && want > 0.4 && got < want * dt * 0.25 ? a.stuck + dt : Math.max(0, a.stuck - dt);
+        const o = a.who; if (o) faceTo(b, o.pos.x, o.pos.z, dt, 4);
+        a.row = "svDrag"; grip(b, o, b.char, "_svL", "_svR");
+      },
+      end(b, L, a) { clearHands(b.char); },
+    },
+    dragged: {
+      pose: "dragged", held: true,
+      think() { return true; },
+      step(b, L, a, dt) {
+        const h = a.by, H = h && h.life && h.life.act;
+        if (!up(h) || !H || H.k !== "drag" || H.who !== b) { start(b, "sit", { pose: "hurt", till: C.T + 16, sayT: C.T + 0.5, by: null }); return; }
+        const dx = b.pos.x - h.pos.x, dz = b.pos.z - h.pos.z, d = Math.hypot(dx, dz) || 1;
+        put(b, h.pos.x + dx / d * 1.36, h.pos.z + dz / d * 1.36, dt, 9);
+        faceTo(b, b.pos.x + dx, b.pos.z + dz, dt, 5);                                   // the heels are what trails
+        a.speed = H.speed || 0; a.kk = 0.5;
+        a.lh = a.lh || vec(); a.rh = a.rh || vec(); grip(h, b, a, "lh", "rh");
+      },
+    },
+
+    /* SAT DOWN BY SOMEBODY who is crying, an arm round them. a.side: which side
+       of him they are on. */
+    comfort: {
+      pose: "comfort", held: true,
+      think(b, L, a) {
+        const v = a.who && a.who.life && a.who.life.act;
+        if (!up(a.who) || !v || v.k !== "sit" || threat(b) > 0.4 || C.T > a.till) { stop(b); return true; }
+        if (!a.said && a.t > 1.4) { a.said = true; say(b, of(SAY.comfort, L.seed)); }
+        return true;
+      },
+      step(b, L, a, dt) {
+        const o = a.who, y = o.group.rotation.y, lx = Math.cos(y), lz = -Math.sin(y), s = a.side;       // (o is at b's own s side: b sits at -s of him)
+        put(b, o.pos.x - lx * s * 0.46, o.pos.z - lz * s * 0.46, dt, 4);
+        b.group.rotation.y = CBZ.lerpAngle ? CBZ.lerpAngle(b.group.rotation.y, y, 1 - Math.exp(-5 * dt)) : y;
+        const h = a.v || (a.v = vec()); h.set(o.pos.x + lx * s * 0.16 + Math.sin(y) * 0.12, o.pos.y + 0.60, o.pos.z + lz * s * 0.16 + Math.cos(y) * 0.12);
+        if (a.t > 0.5) { a.lh = s > 0 ? h : null; a.rh = s > 0 ? null : h; }
+      },
+      end(b, L, a) { const v = a.who && a.who.life && a.who.life.act; if (v && v.arm === b) v.arm = null; },
+    },
+
+    // out of breath: stopped, the hands on the knees, till it comes back
+    blown: {
+      pose: null, stands: true,
+      think(b, L, a) { if (threat(b) > 0.42 || C.T > a.till || b._scare && C.T - b._scare.t < 1) stop(b, true); return true; },
+      step(b, L, a, dt) { a.row = "svBlown"; a.speed = 0; L.air = Math.min(1, L.air + dt * (0.09 + 0.10 * L.fit)); if (C.T > (a.brT || 0)) { a.brT = C.T + 0.62; a.in = !a.in; if (heard(b, 5) && CBZ.breath) CBZ.breath(0.45, a.in); } },
+    },
+
+    /* THIS WAY: stopped, the arm out at it, calling. Whoever is near and still
+       staring has heard; the ones with no idea of their own go with him. */
+    rally: {
+      pose: null, stands: true,
+      think(b, L, a) {
+        if (!C.adv || C.T > a.till || threat(b) > 0.55) { stop(b, true); return true; }
+        if (a.t > 0.5 && !a.done) { a.done = true; heed(b, L); }
+        return true;
+      },
+      step(b, L, a, dt) {
+        a.row = "svLead"; a.speed = 0; faceTo(b, a.x, a.z, dt, 5);
+        const ch = b.char; if (!ch) return;
+        const dx = a.x - b.pos.x, dz = a.z - b.pos.z, d = Math.hypot(dx, dz) || 1, q = Math.max(0, Math.sin(a.t * 5.2));      // out at it, and beckons
+        (ch._svR || (ch._svR = vec())).set(b.pos.x + dx / d * (3 - 2.2 * q), b.pos.y + 1.62 + 0.25 * q, b.pos.z + dz / d * (3 - 2.2 * q));
+      },
+      end(b) { clearHands(b.char); },
+    },
+
+    // it is over, and somebody at home does not know it
+    tell: {
+      pose: null, stands: true,
+      think(b, L, a) { if (threat(b) > 0.35 || C.adv && a.t > 3 || C.T > a.till) stop(b, true); else if (a.t > 1.6 && C.T > (a.sayT || 0)) { a.sayT = C.T + 5.5; say(b, of(SAY.home, hmix(L.hid, C.seq))); } return true; },
+      step(b, L, a, dt) { a.row = "svTell"; a.speed = 0; a.yaw = a.yaw == null ? b.group.rotation.y : a.yaw; const y = a.yaw + Math.sin(a.t * 0.45 + L.seed * 6) * 0.7; faceTo(b, b.pos.x + Math.sin(y), b.pos.z + Math.cos(y), dt, 1.1); },
     },
 
     // holding on to each other
@@ -326,6 +470,33 @@
     },
   };
   function clearHands(ch) { if (ch) { ch._svL = ch._svR = null; } }
+  // the wrists of the one on the ground, in the hands of the one who drags him: one place for both of them
+  function grip(h, o, into, l, r) {
+    if (!into || !o) return;
+    const dx = o.pos.x - h.pos.x, dz = o.pos.z - h.pos.z, d = Math.hypot(dx, dz) || 1, nx = dx / d, nz = dz / d, y = h.pos.y + 0.56;
+    (into[l] || (into[l] = vec())).set(h.pos.x + nx * 0.50 + nz * 0.10, y, h.pos.z + nz * 0.50 - nx * 0.10);
+    (into[r] || (into[r] = vec())).set(h.pos.x + nx * 0.50 - nz * 0.10, y, h.pos.z + nz * 0.50 + nx * 0.10);
+  }
+  // away from it: where the danger falls off, else to his own way out
+  function heading(b, a) {
+    const f = CBZ.disasters.fleeVector ? CBZ.disasters.fleeVector(b.pos.x, b.pos.z) : null;
+    let x = f ? f.x : 0, z = f ? f.z : 0;
+    if (Math.hypot(x, z) < 0.05) { const w = b.plan && b.plan.wps && b.plan.wps[b.plan.wi]; if (w) { x = w.x - b.pos.x; z = w.z - b.pos.z; } else { x = -Math.sin(b.group.rotation.y); z = -Math.cos(b.group.rotation.y); } }
+    const m = Math.hypot(x, z) || 1; a.dx = x / m; a.dz = z / m;
+  }
+  // who he is with changes what he does: everybody in earshot of somebody who knows
+  function heed(b, L) {
+    const bots = CBZ.bots;
+    for (let i = 0; i < bots.length; i++) {
+      const o = bots[i], M = o.life;
+      if (o === b || o.dead || !M || M.act || M.sup || dist(o.pos, b.pos) > 12 || !up(o)) continue;
+      const stood = o._seenEp !== C.ep || C.T < (o._reactT || 0) || C.T < M.ignT;
+      if (!stood && !(o._mode === 2 || !o.plan && C.adv.kind !== "away")) continue;       // (he has made his own mind up)
+      M.ignT = 0; M.gawkT = 0; if (o._seenEp === C.ep) o._reactT = Math.min(o._reactT, C.T + 0.25 + 1.1 * M.seed);
+      N.heeded++;
+      if (!(M.bond && leadOf(M.bond) !== o) && b.plan && !b.plan.exit && hmix(M.hid, C.ep * 19 + 3) < 0.35 + 0.5 * (1 - S.skillOf(o))) S.copyPlan(o, b, 3.2);
+    }
+  }
   function heard(b, r) { const p = CBZ.player && CBZ.player.pos; return !!p && Math.hypot(b.pos.x - p.x, b.pos.z - p.z) < r; }
   const depthAt = (b) => Math.max(0, S.waterDepth(b.pos.x, b.pos.z) - (b._lift || 0));
 
@@ -384,8 +555,12 @@
     const hid = S.hidOf(b);
     b.life = { hid: hid, seed: hmix(hid, 51), act: null, go: null, then: null, pose: null, pace: 1, face: null, glance: null, bond: null, side: 1, ep: -1, kind: null, ignT: 0, exT: 0, hp: b.hp, limp: 0, limpSide: 1, thinkT: 0, knockT: -99, wasBusy: false, sup: null,
       clingT: 0, lowT: 0, hideT: 0, callT: 0, lastOut: 0, role: -1, planOf: null, fallT: -99, apart: false, metT: -99, saw: false, gone: false, stash: null, phone: null };
-    if (b.char) b.char._svP = b.life.seed * 6.283;
-    return b.life;
+    const L = b.life, sp = b._spec, W = CBZ.survWear;
+    L.old = !!(sp && sp.fit && W && W.old && W.old(sp.fit));
+    L.fit = L.old ? 0.05 + 0.25 * hmix(hid, 67) : 0.30 + 0.70 * hmix(hid, 67);
+    L.air = 1; L.stumT = 0; L.stumAt = -1; L.rallyEp = L.blownEp = 0; L.gawkT = 0; L.coughT = 0; L.guard = null;
+    if (b.char) b.char._svP = L.seed * 6.283;
+    return L;
   }
   function tie(kind, m) {
     const a = m[0];
@@ -435,13 +610,16 @@
     if (L.wasBusy) { L.wasBusy = false; L.upT = T; }
     if (lost > 11 && b.hp < 66) { L.limp = Math.max(L.limp, clamp((74 - b.hp) / 62, 0.25, 0.9)); L.limpSide = hmix(L.hid, 83) < 0.5 ? -1 : 1; }
     else if (L.limp > 0) L.limp = Math.max(0, L.limp - 0.012 * (T - L.thinkT));
+    // his wind: a run spends it, by how fit he is, and anything slower gives it back
+    const went = clamp(T - L.thinkT, 0, 0.5), v = b.speed || 0;
+    L.air = clamp(L.air + (v > 3 ? -(0.020 + 0.052 * (1 - L.fit)) * v / 4.5 : 0.05 + 0.07 * L.fit) * went, 0, 1);
     L.thinkT = T;
 
     const a = L.act;
     if (a) { const D = ACT[a.k]; const held = D.think ? D.think(b, L, a) : true; if (held && L.act) { b.state = "act"; b.urg = 0; b.pause = 0; b.target.set(b.pos.x, 0, b.pos.z); } return held; }
     if (L.then) { const f = L.then; L.then = null; f(); if (L.act) return true; }
 
-    L.pose = null; L.pace = 1; L.face = null; L.glance = null;
+    L.pose = null; L.pace = 1; L.face = null; L.glance = null; L.guard = null;
     if (L.sup) return leading(b, L);
 
     // DOWN AND NOT GETTING FAR: who comes up out of a bad knock on his last legs sits down again
@@ -450,10 +628,18 @@
     if (conditions(b, L, T)) return true;
     const scared = b._scare && T - b._scare.t < b._scare.hold || S.broken(b);
     if (scared) { dropGo(L); return false; }
+    // nothing left in him: stops where it will let him
+    if (L.air < (b.state === "hide" ? 0.55 : 0.10) && !b.swim && !L.go && L.blownEp !== C.ep + (b.state === "hide" ? 0.5 : 0) && threat(b) < 0.3) { L.blownEp = C.ep + (b.state === "hide" ? 0.5 : 0); N.blown++; start(b, "blown", { till: T + 2.6 + 3.2 * (1 - L.fit) }); return true; }
     if (errand(b, L, T)) return true;
     if (C.adv && reaction(b, L, T)) return true;
+    if (C.adv && rally(b, L, T)) return true;
     if (L.bond && together(b, L, T)) return true;
     if (help(b, L, T)) return true;
+    // a look over the shoulder at what is behind him
+    if (C.live && !L.pose && !L.glance && v > 2.5 && hmix(L.hid, Math.floor(T / 2.2) * 3 + 8) < 0.34) {
+      const f = CBZ.disasters.fleeVector ? CBZ.disasters.fleeVector(b.pos.x, b.pos.z) : null;
+      if (f && (f.x || f.z)) { const q = L.back || (L.back = { pos: { x: 0, z: 0 } }); q.pos.x = b.pos.x - f.x * 14; q.pos.z = b.pos.z - f.z * 14; L.glance = q; }
+    }
     if (!C.adv) return C.calm ? after(b, L, T) : false;
     if (b.state === "hide") hiding(b, L, T);
     return false;
@@ -461,7 +647,23 @@
 
   // ---- what the disaster does to a body on its feet ---------------------------
   function conditions(b, L, T) {
-    if (b._quakeDuck || b._qkBrace) { N.covered++; start(b, "cover", { till: T + 2 }); return true; }
+    if (b._quakeDuck || b._qkBrace) { const m = L.bond && leadOf(L.bond) === b ? mateOf(b) : null; N.covered++; start(b, "cover", { till: T + 2, mate: m && dist(m.pos, b.pos) < 2 ? m : null }); return true; }
+    // his foot catches: he has it back in three steps, or he has not
+    if (T < L.stumT) { L.pose = "svStumble"; L.pace *= 0.6; return false; }
+    if ((b.speed || 0) > 3.3 && !b.wet && !b.swim) {
+      const slot = Math.floor(T / 2);
+      if (slot !== L.stumAt) {
+        L.stumAt = slot;
+        const r = hmix(L.hid, slot * 7 + 11), p = 0.010 + 0.045 * (1 - L.air) + 0.16 * C.shake + (L.old ? 0.03 : 0) + 0.05 * L.limp;
+        if (r < p * 0.28 && T - L.fallT > 14 && CBZ.body) {
+          const y = b.group.rotation.y; L.fallT = T; N.fell++;
+          CBZ.body.knockdown(b, { dir: { x: Math.sin(y), z: Math.cos(y) }, force: 1.5, t: 1.1 });
+          if (b.hp > 22) CBZ.surv.hurt(b, 2 + 5 * hmix(L.hid, slot), { cause: "a bad fall", fromX: b.pos.x - Math.sin(y), fromZ: b.pos.z - Math.cos(y) });
+          return true;
+        }
+        if (r < p) { L.stumT = T + 0.9; N.stumbled++; L.pose = "svStumble"; return false; }
+      }
+    }
     // a door is two people wide
     const s = b.plan && b.plan.s;
     if (doors && s && b.state !== "hide" && C.adv) {
@@ -484,13 +686,17 @@
       }
     }
     if (b.swim) return catching(b, L, T);
+    // up his thighs: the arms come up out of it
+    if (b.wet) { const d = depthAt(b); if (d > 0.42) { L.pose = "svWade"; if (b.char) b.char._svK = clamp((d - 0.35) / 0.65, 0, 1); return false; } }
+    // the ground goes from side to side under him
+    if (C.shake > 0.14) { L.pose = "svBalance"; L.pace *= 1 - 0.45 * Math.min(1, C.shake); if (b.char) b.char._svK = clamp(C.shake * 1.5, 0.2, 1); if (threat(b) < 0.42) return false; }
     if (!C.adv && !C.wind && !C.smoke && !C.cold) return false;
     const inside = S.shelterAt(b.pos.x, b.pos.z);
     // SMOKE, wherever it is
     if (C.smoke) {
       const k = smokeAt(b, 1.45);
       if (k > 0.42 && T - (L.offT || -9) > 1.2 && !b.wet) { N.crawled++; start(b, "crawl", { thick: k, lookT: T + 0.5 }); return false; }
-      if (k > 0.10) { L.pose = "svSleeve"; L.pace *= 0.86; b.char && (b.char._fit = clamp(k * 1.6, 0, 1)); return false; }
+      if (k > 0.10) { L.pose = "svSleeve"; L.pace *= 0.86; if (b.char) b.char._svK = clamp(k * 1.6, 0, 1); hack(b, L, T, k); return false; }
     }
     if (inside) return false;
     if (C.wind) {
@@ -517,9 +723,22 @@
     if (C.cold && (b._blzExp == null || b._blzExp > 0.35)) { L.pose = "svCold"; L.pace *= 0.86; if (b.char) b.char._svK = clamp(0.35 + (b._blzCold || 0), 0, 1); return false; }
     if (C.live && FALLS[C.id]) {
       if (T > (L.duckAt || 0)) { L.duckAt = T + 0.5; L.duck = threat(b) > 0.42; }
-      if (L.duck) L.pose = "svDuck";
+      if (L.duck) {
+        // the one with the cooler head has his arm over the other one's
+        const m = L.bond && leadOf(L.bond) === b ? mateOf(b) : null;
+        if (m && dist(m.pos, b.pos) < 1.35 && up(m) && !m.life.act && !m.swim) { if (L.pose !== "shield") N.shielded++; L.pose = "shield"; L.guard = m; } else L.pose = "svDuck";
+      }
     }
     return false;
+  }
+  // the cough, where you can hear it
+  let hackAt = -9;
+  function hack(b, L, T, k) {
+    if (T < L.coughT) return;
+    L.coughT = T + 1.6 + 4 * hmix(L.hid, Math.floor(T)) * (1.3 - clamp(k, 0, 1));
+    const p = CBZ.player && CBZ.player.pos; if (!p || !CBZ.cough || T - hackAt < 0.5) return;
+    const d = Math.hypot(b.pos.x - p.x, b.pos.z - p.z); if (d > 24) return;
+    hackAt = T; CBZ.cough(clamp(k, 0.2, 1), !!(b._spec && b._spec.build === "f"), d);
   }
   const FALLS = { meteor: 1, volcano: 1, quake: 1, storm: 0, hail: 1 };
 
@@ -653,7 +872,7 @@
   function seek(b, L, mate, d, T) {
     const u = (T * 0.16 + L.seed) % 1;
     if (T > L.callT && d < 90) { L.callT = T + 4 + 2 * L.seed; N.called++; say(b, first(mate) + "!", true); }
-    if (u < 0.34 && d > 7) { stand(b); L.pose = "svCall"; L.face = b.group.rotation.y + Math.sin(T * 0.8 + L.seed * 6) * 0.5; return true; }
+    if (u < 0.34 && d > 7) { stand(b); L.pose = u < 0.16 ? "svSearch" : "svCall"; L.face = b.group.rotation.y + Math.sin(T * 0.8 + L.seed * 6) * 0.5; return true; }
     walkTo(b, mate.pos.x, mate.pos.z, d < 25); if (d >= 25) b.state = "move";
     return true;
   }
@@ -663,6 +882,25 @@
       const p = lieOf(o); start(b, "beside", { who: o, grief: true, ax: p.x, az: p.z, till: C.T + 12 + 10 * L.seed });
       L.cover = o;
     } });
+  }
+
+  // ============================================================
+  //  WHO KNOWS
+  // ============================================================
+  function rally(b, L, T) {
+    if (L.rallyEp === C.ep || b._seenEp !== C.ep || T < (b._reactT || 0) || b.swim || b.state === "hide") return false;
+    const away = C.adv.kind === "away";
+    if (!away && !(b.plan && !b.plan.exit)) return false;                       // (he is only just working it out)
+    L.rallyEp = C.ep;
+    if (b._mode !== 0 || S.skillOf(b) < 0.6 || hmix(L.hid, C.ep * 13 + 2) > 0.62 || threat(b) > 0.4) return false;
+    // somebody to say it to
+    let n = 0; const bots = CBZ.bots;
+    for (let i = 0; i < bots.length && n < 2; i++) { const o = bots[i]; if (o !== b && !o.dead && dist(o.pos, b.pos) < 12) n++; }
+    if (n < 2) return false;
+    const w = b.plan && b.plan.wps && b.plan.wps[b.plan.wps.length - 1], h = {}; if (!w) heading(b, h);
+    N.led++; say(b, of(LEAD[C.adv.kind] || LEAD.away, hmix(L.hid, C.ep)), true);
+    start(b, "rally", { x: w ? w.x : b.pos.x + h.dx * 10, z: w ? w.z : b.pos.z + h.dz * 10, till: T + 1.9 + 0.9 * L.seed });
+    return true;
   }
 
   // ============================================================
@@ -680,10 +918,12 @@
       if (threat(b) > 0.35) L.ignT = 0;
       else { if (b.state !== "wander" && b.state !== "move") { stand(b); b.state = "wander"; } if (!L.saidT && T > L.ignT - 2) { L.saidT = T; say(b, of(SAY.ignore, L.seed)); } return true; }
     }
-    if (b._seenEp !== C.ep || T >= b._reactT || b.state !== "look") return false;
+    if (b._seenEp !== C.ep || T >= b._reactT || b.state !== "look" && !(T < L.gawkT)) return false;
     // he is stood staring at it (survivorbot.js THE STARE)
     if (L.kind === "film") {
-      if (!L.exT) { L.exT = T; b._reactT += 3 + 5 * L.seed; N.filmed++; }
+      if (!L.exT) { L.exT = T; b._reactT += 3 + 5 * L.seed; N.filmed++; if (L.seed > 0.45 && b._lookX != null) { L.gawkT = T + 2 + 3 * L.seed; N.gawked++; } }
+      // ..and some of them go up to it for a better one
+      if (T < L.gawkT) { const x = b._lookX - b.pos.x, z = b._lookZ - b.pos.z, m = Math.hypot(x, z) || 1; if (threat(b) < 0.25 && m > 8) { const lx = b._lookX, lz = b._lookZ; walkTo(b, b.pos.x + x / m * 6, b.pos.z + z / m * 6, false); b._lookX = lx; b._lookZ = lz; return true; } L.gawkT = 0; }
       L.pose = "svFilm";
     } else if (L.kind === "point") {
       if (!L.exT) { L.exT = T; N.pointed++; }
@@ -714,7 +954,15 @@
     if (a.k === "sit") {
       a.by = b;
       return go(b, { who: o, r: 0.95, run: dist(b.pos, o.pos) > 4, shy: mine ? 0.9 : 0.6, till: C.T + 14, gone: () => o.dead || !o.life.act || o.life.act !== a, fail() { if (a.by === b) a.by = null; },
-        then() { if (o.dead || o.life.act !== a) return; start(b, "beside", { who: o, tend: true, need: 1.8 + 1.4 * L.seed }); say(b, of(SAY.tend, hmix(L.hid, C.seq)), true); } });
+        then() {
+          if (o.dead || o.life.act !== a) return;
+          // not here: clear of it first
+          if (C.live && depthOf(o.pos.x, o.pos.z) < 0.25 && (threat(o) > 0.34 || smokeAt(o, 0.8) > 0.35)) {
+            N.dragged++; const d = { who: o, gone: 0, stuck: 0, dirT: 0, dx: 0, dz: 1 }; heading(b, d);
+            start(o, "dragged", { by: b }); start(b, "drag", d); say(b, of(SAY.drag, hmix(L.hid, C.seq)), true); return;
+          }
+          start(b, "beside", { who: o, tend: true, need: 1.8 + 1.4 * L.seed }); say(b, of(SAY.tend, hmix(L.hid, C.seq)), true);
+        } });
     }
     if (a.k === "pinned") {
       const t = a.trap, i = t.men.length; t.men.push(b);
@@ -740,7 +988,23 @@
       start(o, "hauled", { by: b, u: 0, hand: vec() }); o.life.act.hand.copy(o.pos); o.life.act.hand.y += 1.2;
     } });
   }
+  // ---- somebody crying, and an arm to put round them ----
+  const sad = (o) => { const a = o.life && o.life.act; return !!a && !o.dead && a.k === "sit" && a.pose === "head" && !a.arm; };
+  function sitBy(b, o) {
+    const L = b.life, a = o.life.act, y = o.group.rotation.y, s = (b.pos.x - o.pos.x) * Math.cos(y) - (b.pos.z - o.pos.z) * Math.sin(y) >= 0 ? -1 : 1;
+    a.arm = b; a.till = Math.max(a.till, C.T + 12);
+    return go(b, { x: o.pos.x - Math.cos(y) * s * 0.55, z: o.pos.z + Math.sin(y) * s * 0.55, r: 0.55, shy: 0.4, till: C.T + 14, fail() { if (a.arm === b) a.arm = null; }, then() {
+      if (o.dead || o.life.act !== a) return;
+      N.comforted++; start(b, "comfort", { who: o, side: s, till: C.T + 9 + 7 * L.seed });
+    } });
+  }
   function help(b, L, T) {
+    if (!C.adv && sads.length && T > (L.sitT || 0) && !b.swim && b.hp > 40) {
+      L.sitT = T + 1.1;
+      let o = null, bd = L.bond ? 40 : 11;
+      for (let i = 0; i < sads.length; i++) { const q = sads[i], mine = L.bond && L.bond.m.indexOf(q) >= 0, d = dist(q.pos, b.pos); if (q !== b && sad(q) && d < (mine ? 40 : 11) && (mine || hmix(L.hid, C.ep * 7 + 31) < 0.30) && d < bd) { bd = d; o = q; } }
+      if (o) return sitBy(b, o);
+    }
     if (!needs.length || T < (L.helpT || 0) || b.hp < 45 || b.wet || L.limp > 0.4) return false;
     L.helpT = T + 0.7;
     // the nerve for it: his own, and it costs more the worse it is here
@@ -851,7 +1115,7 @@
         const men = t.men.slice(); for (const m of men) if (m.life && m.life.act && m.life.act.k === "dig") stop(m);
         const L = b.life; b._held = false; L.act = null; b.hp = Math.max(b.hp, 24); L.hp = b.hp;
         start(b, "sit", { pose: "hurt", till: C.T + 20, sayT: C.T + 3, by: null });
-        const m = men.find((q) => up(q) && !q.life.sup);
+        const m = men.find((q) => !q.isMe && up(q) && !q.life.sup); if (men.indexOf(ME) >= 0) say(b, of(SAY.thanks, b.life.seed), true);
         if (m) m.life.then = function () { if (needsHelp(b)) offer(m, b, true); };
       }
     }
@@ -920,15 +1184,147 @@
       if (r < 0.30) { N.sat++; start(b, "sit", { pose: "spent", till: T + 8 + 9 * L.seed }); return true; }
       if (r < 0.46) { L.dazeT = T + 6 + 10 * L.seed; if (r > 0.40) say(b, of(SAY.after, L.seed)); }
       else if (r < 0.56) { L.stareT = T + 4 + 5 * L.seed; }
+      else if (r < 0.70) { N.rang++; if (L.seed < 0.35) start(b, "sit", { pose: "phone", till: T + 7 + 9 * L.seed }); else start(b, "tell", { till: T + 6 + 7 * L.seed }); return true; }
     }
     if (T < (L.stareT || 0)) { stand(b); L.pose = "gasp"; return true; }
-    if (T < (L.dazeT || 0)) { L.pace *= 0.42; }
+    if (T < (L.dazeT || 0)) { L.pace *= 0.42; if (hmix(L.hid, Math.floor(T / 4) + 90) < 0.3) L.pose = "svSearch"; }
     return false;
   }
   function coverHim(b, o, T) {
     const at = lieOf(o), L = b.life, side = (b.pos.x - at.x) * at.nx + (b.pos.z - at.z) * at.nz >= 0 ? 1 : -1;
     o._sheetBy = b;
     return go(b, { x: at.x + at.nx * 0.66 * side, z: at.z + at.nz * 0.66 * side, r: 0.6, shy: 0.4, till: T + 16, fail() { o._sheetBy = null; }, then() { if (o._sheet || o.culled) return; const p = lieOf(o); start(b, "drape", { who: o, ax: p.x, az: p.z }); } });
+  }
+
+  // ============================================================
+  //  YOUR HANDS. The same acts with you in them: ME stands in for the helper
+  //  in everything above (by / sup / men), and systems/survival_interact.js
+  //  puts whatever mine() answers on the card or the thumb dock.
+  // ============================================================
+  const ME = {
+    isMe: true, name: "", hp: 100, wet: false, char: null, inventory: null,
+    get pos() { return CBZ.player.pos; }, get group() { return CBZ.playerChar.group; }, get speed() { return CBZ.player.speed || 0; }, get dead() { return !!CBZ.player.dead; },
+    life: { act: null, sup: null, supSide: 1, go: null, then: null, bond: null, seed: 0.5, fit: 0.6, hid: 0, limp: 0 },
+  };
+  const VERB = {
+    up: [{ id: "helpUp", label: "Help up", fn: () => myHelp(mp.o) }],
+    lift: [{ id: "lift", label: "Lift", fn: () => myLift(mp.o) }],
+    pull: [{ id: "pullOut", label: "Pull out", fn: () => myPull(mp.o) }],
+    cover: [{ id: "cover", label: "Cover", fn: () => myCover(mp.o) }],
+    go: [{ id: "letGo", label: "Let go", fn: () => myLetGo() }],
+    quit: [{ id: "stopLift", label: "Stop", fn: () => stop(ME) }],
+  };
+  const mp = { o: null, set: null, at: -9 }, _mine = { t: null, set: null };
+  // who is in front of you that something can be done for; null = nobody, false = your hands are in the middle of it
+  function mine() {
+    const L = ME.life, P = CBZ.player;
+    if (!on() || !P || P.dead || !CBZ.playerChar) return null;
+    if (L.sup) { _mine.t = L.sup; _mine.set = VERB.go; return _mine; }
+    if (L.act) { if (L.act.k !== "dig") return false; _mine.t = L.act.trap.b; _mine.set = VERB.quit; return _mine; }
+    const V = CBZ.verbs, pa = CBZ.surv && CBZ.surv.playerActor;
+    if (V && V.holding && pa && V.holding(pa)) return null;
+    if (C.T - mp.at > 0.15 || C.T < mp.at) { mp.at = C.T; myPick(P.pos); }
+    if (!mp.o) return null;
+    _mine.t = mp.o; _mine.set = mp.set; return _mine;
+  }
+  function myPick(p) {
+    mp.o = null; mp.set = null;
+    if (busy(CBZ.surv.playerActor)) return;
+    const yaw = CBZ.cam ? CBZ.cam.yaw : 0, fx = -Math.sin(yaw), fz = -Math.cos(yaw), swim = depthOf(p.x, p.z) > 1.1;
+    let best = 1e9;
+    const see = (o, x, z, reach, set) => {
+      const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz); if (d > reach || Math.abs((o.pos.y || 0) - p.y) > 2.2) return;
+      const dot = d > 0.3 ? (dx * fx + dz * fz) / d : 1; if (dot < 0.35) return;
+      const w = d * (1.7 - 0.7 * dot); if (w < best) { best = w; mp.o = o; mp.set = set; }
+    };
+    if (swim) return;
+    for (let i = 0; i < CBZ.bots.length; i++) {
+      const o = CBZ.bots[i], dx = o.pos.x - p.x, dz = o.pos.z - p.z; if (dx * dx + dz * dz > 25) continue;
+      const a = o.life && o.life.act;
+      if (o.dead) { if (!o.culled && !o._sheet && !o._sheetBy && (o.deadT || 0) > 2.5 && depthOf(o.pos.x, o.pos.z) < 0.1) { const at = lieOf(o); see(o, at.x, at.z, 1.9, VERB.cover); } }
+      else if (!a) continue;
+      else if (a.k === "sit" && a.pose === "hurt" && !(a.by && a.by.life.act)) see(o, o.pos.x, o.pos.z, 2.0, VERB.up);
+      else if (a.k === "pinned") see(o, a.trap.sx, a.trap.sz, 2.3, VERB.lift);
+      else if (a.k === "cling" && a.water) see(o, o.pos.x, o.pos.z, 3.1, VERB.pull);
+    }
+  }
+  function myHelp(o) {
+    const a = o && o.life && o.life.act; if (!a || a.k !== "sit" || o.dead || ME.life.sup) return;
+    const L = ME.life, y = ME.group.rotation.y;
+    if (a.by && a.by.life.go) dropGo(a.by.life);
+    if (!o.life.helped) { o.life.helped = true; o.hp = Math.min(100, o.hp + 12); o.life.hp = o.hp; }
+    L.sup = o; L.supT = C.T; L.supFar = 0; L.supSide = (o.pos.x - ME.pos.x) * Math.cos(y) - (o.pos.z - ME.pos.z) * Math.sin(y) >= 0 ? 1 : -1;
+    stop(o, true); start(o, "carried", { by: ME, side: L.supSide }); N.yours++;
+    say(o, of(SAY.thanks, o.life.seed), true);
+  }
+  function myLetGo() {
+    const L = ME.life, o = L.sup; if (!o) return;
+    L.sup = null;
+    if (!up(o) || !o.life.act || o.life.act.k !== "carried") return;
+    // under a roof he sits down in it; out in it he goes on by himself, as well as he can
+    if (C.adv && !S.shelterAt(o.pos.x, o.pos.z)) stop(o, true);
+    else start(o, "sit", { pose: C.adv ? "knees" : "spent", till: C.T + 14 + 8 * o.life.seed, yaw: o.group.rotation.y });
+  }
+  function myLift(o) {
+    const a = o && o.life && o.life.act; if (!a || a.k !== "pinned" || a.trap.done) return;
+    ME.life.act = { k: "dig", trap: a.trap, t: 0 }; if (a.trap.men.indexOf(ME) < 0) a.trap.men.push(ME); N.yours++;
+  }
+  function myPull(o) {
+    const a = o && o.life && o.life.act; if (!a || a.k !== "cling" || !a.water) return;
+    if (a.by && a.by.life.go) dropGo(a.by.life);
+    ME.life.act = { k: "haul", who: o, t: 0 }; N.yours++;
+    start(o, "hauled", { by: ME, u: 0, hand: vec() }); const h = o.life.act.hand; h.copy(o.pos); h.y += 1.2;
+  }
+  function myCover(o) {
+    if (!o || !o.dead || o.culled || o._sheet || o._sheetBy) return;
+    o._sheetBy = ME; N.yours++; ME.life.act = { k: "drape", who: o, t: 0, sheet: null };
+  }
+  function mineOff() {
+    const ch = CBZ.playerChar; ME.life.act = ME.life.sup = null; mp.o = mp.set = null; mp.at = -9;
+    if (ch && ch._svMine) { ch._svMine = false; if (BP.rows.indexOf(ch.pose) >= 0) ch.pose = null; ch._svLk = 0; clearHands(ch); }
+  }
+  // your legs: half the pace with somebody on your shoulder, and no run (systems/handverbs.js loadScale)
+  const HANDS = { load: () => (on() && ME.life.sup ? 0.5 : 1) };
+  function mineTick(dt) {
+    const L = ME.life, ch = CBZ.playerChar, H = CBZ.handVerbs;
+    if (H && H.games && !H.games.survival) H.games.survival = HANDS;
+    if (!ch || !CBZ.player) return;
+    if ((L.sup || L.act) && (ME.dead || busy(CBZ.surv.playerActor))) { if (L.sup) myLetGo(); if (L.act) { const a = L.act; if (a.k === "drape" && !a.sheet) a.who._sheetBy = null; stop(ME); } }
+    let row = null; const p = ME.pos;
+    if (L.sup) {
+      const o = L.sup, a = o.life && o.life.act;
+      if (o.dead || !a || a.k !== "carried" || a.by !== ME) L.sup = null;
+      else {
+        // you are off without him: his arm comes off your shoulder
+        L.supFar = C.T - L.supT > 1.2 && dist(o.pos, p) > 1.25 || depthOf(p.x, p.z) > 1.1 ? L.supFar + dt : 0;
+        if (L.supFar > 0.5) myLetGo(); else { hands(ME, L, ch); row = L.supSide > 0 ? "svHoldL" : "svHoldR"; }
+      }
+    } else if (L.act) {
+      const a = L.act; a.t += dt;
+      if (a.k === "dig") {
+        const t = a.trap;
+        if (t.done || Math.hypot(t.sx - p.x, t.sz - p.z) > 2.5) stop(ME);
+        else { if (a.t > 0.35) t.work += dt * 1.3; row = "svHeave"; both2(ch, t.sx, t.y + 0.36 + Math.sin(C.T * 5.4) * 0.03, t.sz, p, 0.55); }
+      } else if (a.k === "haul") {
+        const v = a.who.life && a.who.life.act;
+        if (!v || v.k !== "hauled" || dist(a.who.pos, p) > 3.4) stop(ME);
+        else { row = "svHeave"; both2(ch, v.hand.x, v.hand.y, v.hand.z, p, 0); }
+      } else if (a.k === "drape") {
+        const at = lieOf(a.who), d = Math.hypot(at.x - p.x, at.z - p.z);
+        if (d > 2.7 || a.t > 1.9) { if (!a.sheet) a.who._sheetBy = null; else unroll(a.sheet, clamp((a.t - 0.3) / 1.4, 0, 1)); stop(ME); }
+        else { if (a.t > 0.3 && !a.sheet) a.sheet = lay(a.who, L.seed); if (a.sheet) unroll(a.sheet, clamp((a.t - 0.3) / 1.4, 0, 1)); row = "svHeave"; both2(ch, at.x, at.y + 0.34, at.z, p, 0.25); }
+      }
+    }
+    // your own body, seen from outside; behind your eyes nothing changes
+    if (row && !(CBZ.fps && CBZ.fps.active) && !ch.riding && (!ch.pose || ch._svMine)) { ch.pose = row; ch._svMine = true; ch._svP = 0; }
+    else if (ch._svMine) { if (BP.rows.indexOf(ch.pose) >= 0) ch.pose = null; ch._svMine = false; clearHands(ch); }
+    if (ch._svMine || ch._svLk > 0.01) BP.finish(ch, dt);
+  }
+  // both hands on a thing at x y z, on the side of it that is toward p
+  function both2(ch, x, y, z, p, r) {
+    const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz) || 1, nx = dx / d, nz = dz / d;
+    (ch._svL || (ch._svL = vec())).set(x + nx * r - nz * 0.17, y, z + nz * r + nx * 0.17);
+    (ch._svR || (ch._svR = vec())).set(x + nx * r + nz * 0.17, y, z + nz * r - nx * 0.17);
   }
 
   // ============================================================
@@ -954,15 +1350,16 @@
       const d = Math.min(b._poseDt, 0.1);
       if (ch.legHurt) { L.stash = ch.legHurt; ch.legHurt = null; }
       ch._svP = L.seed * 6.283;
-      if (D.stands) { BP.release(ch); ch.pose = a.row; if (L.stash && a.k === "carried") { ch.legHurt = L.stash; L.stash = null; } CBZ.animChar(ch, b.speed, d); }
+      if (D.stands) { BP.release(ch); ch.pose = a.row; if (L.stash && a.k === "carried") { ch.legHurt = L.stash; L.stash = null; } CBZ.animChar(ch, b.speed, d); BP.finish(ch, d); if (a.row === "svTell") phoneUp(b, L, ch); }
       else {
-        O.speed = b.speed; O.seed = L.seed; O.t = a.t; O.k = a.kk; O.side = L.limpSide || 1; O.look = 0; O.phase = a.phase || 0; O.rate = 0; O.lift = 0; O.lh = a.lh || null; O.rh = a.rh || null;
+        O.speed = b.speed; O.seed = L.seed; O.t = a.t; O.k = a.kk; O.side = a.k === "comfort" ? a.side : L.limpSide || 1; O.look = 0; O.phase = a.phase || 0; O.rate = 0; O.lift = 0; O.lh = a.lh || null; O.rh = a.rh || null;
         BP(ch, a.pose, d, O);
+        if (a.pose === "phone") { phoneUp(b, L, ch); const H = CBZ.human && CBZ.human.phoneHold; if (H) H(ch, "ear", { arm: "r", k: Math.min(1, d * 9) }); }
       }
     }
     return true;
   }
-  function pace(b) { const L = b.life; return (L.pace || 1) * (1 - 0.48 * L.limp); }
+  function pace(b) { const L = b.life; return (L.pace || 1) * (1 - 0.48 * L.limp) * (L.old ? 0.82 : 1) * (0.72 + 0.28 * clamp(L.air / 0.25, 0, 1)); }
 
   /* Just before the walk is animated: what the arms are doing over it, and
      whose hand is in his. */
@@ -976,11 +1373,22 @@
       const y = b.group.rotation.y, s = Math.sin(y), c = Math.cos(y);
       ch._svK = L.windK; ch._svWf = L.wx * s + L.wz * c; ch._svWs = L.wx * c - L.wz * s; ch._svP = L.seed * 6.283;
     }
+    else if (want === "svStumble") ch._svU = clamp(1 - (L.stumT - C.T) / 0.9, 0, 1);
+    else if (want === "shield") want = overHim(b, L, ch);
     if (L.sup) hands(b, L, ch);
-    else if (!want && L.bond && L.bond.kind !== "friends" && !b.swim) want = inHand(b, L, ch);
+    else if ((!want || want === "svWade") && L.bond && L.bond.kind !== "friends" && !b.swim) want = inHand(b, L, ch) || want;
+    if (!want && L.old && !b.swim && b.state !== "flee") want = "svOld";
     if (want) { ch.pose = L.posed = want; } else if (L.posed) { if (ch.pose === L.posed) ch.pose = null; L.posed = null; }
-    if (want !== "svFilm" && L.phone) phoneAway(L);
+    if (want !== "svFilm" && L.phone) phoneAway(b);
     if (want === "svFilm") phoneUp(b, L, ch);
+  }
+  // his arm over the head of whoever he is with: the far shoulder of them
+  function overHim(b, L, ch) {
+    const o = L.guard; if (!o || o.dead) return "svDuck";
+    const dx = o.pos.x - b.pos.x, dz = o.pos.z - b.pos.z, d = Math.hypot(dx, dz) || 1, y = b.group.rotation.y, s = dx * Math.cos(y) - dz * Math.sin(y);
+    if (d > 1.6) return "svDuck";
+    (ch[s > 0 ? "_svL" : "_svR"] || (ch[s > 0 ? "_svL" : "_svR"] = vec())).set(o.pos.x + dx / d * 0.10 + Math.sin(y) * 0.14, o.pos.y + 1.22, o.pos.z + dz / d * 0.10 + Math.cos(y) * 0.14);
+    return s > 0 ? "svShieldL" : "svShieldR";
   }
   // hand in hand: both hands go to the one point between them
   function inHand(b, L, ch) {
@@ -993,7 +1401,7 @@
     if (Math.abs(side) < 0.35 || Math.abs(back) < 0.35) { L.hand = false; return null; }
     L.hand = true;
     const run = (b.speed || 0) > 3 ? 0.16 : 0, p = side > 0 ? "_svL" : "_svR";
-    (ch[p] || (ch[p] = vec())).set((b.pos.x + o.pos.x) / 2, (b.pos.y + o.pos.y) / 2 + 0.80 + run, (b.pos.z + o.pos.z) / 2);
+    (ch[p] || (ch[p] = vec())).set((b.pos.x + o.pos.x) / 2, (b.pos.y + o.pos.y) / 2 + (L.old || o.life.old ? 0.92 : 0.80) + run, (b.pos.z + o.pos.z) / 2);
     return side > 0 ? "svHandL" : "svHandR";
   }
   function hands(b, L, ch) {
@@ -1025,7 +1433,7 @@
     }
     p.visible = true; L.phone = p; CBZ.human.phoneSeat(ch, p, { arm: "r" });
   }
-  function phoneAway(L) { const p = L.phone; L.phone = null; if (p && p.parent) p.parent.remove(p); }
+  function phoneAway(b) { const L = b.life, p = L.phone; L.phone = null; if (p && p.parent) p.parent.remove(p); if (b.char && CBZ.human && CBZ.human.phoneHold && CBZ.human.phoneHold.release) CBZ.human.phoneHold.release(b.char, "r"); }
 
   // ---- struck down, or dead: nothing of what he was doing is left on him -------
   function knocked(b) {
@@ -1033,13 +1441,13 @@
     if (!L.wasBusy) { L.wasBusy = true; L.knockT = C.T; }
     if (L.go) dropGo(L);
     L.then = null; L.sup = null; L.pose = null;
-    if (L.phone) phoneAway(L);
+    if (L.phone) phoneAway(b);
     if (L.act) {
       if (L.act.k === "pinned" && !b.dead) { if (b._phys) { b._phys.down = 0; b._phys.air = false; b._phys.kx = b._phys.kz = 0; } if (CBZ.bodyFall && CBZ.bodyFall.clear) CBZ.bodyFall.clear(b); return; }
       stop(b, true); if (L.act) stop(b, true);
     }
     const ch = b.char;
-    if (ch) { ch.pose = null; clearHands(ch); if (ch._seatSunk) sinking.push(b); }
+    if (ch) { ch.pose = null; ch._svLk = 0; clearHands(ch); if (ch._seatSunk) sinking.push(b); }
   }
   function died(b) { const L = b.life; if (!L || L.gone) return; knocked(b); L.gone = true; if (L.stash && b.char) { b.char.legHurt = null; L.stash = null; } }
   // the seat comes back up under him while the fall has the rest
@@ -1054,19 +1462,20 @@
 
   function clean(b) {
     const L = b.life, ch = b.char;
-    if (L && L.phone) phoneAway(L);
+    if (L && L.phone) phoneAway(b);
     if (ch) {
       if (L && L.act || BP.on(ch)) BP.wipe(ch);
-      ch.pose = null; clearHands(ch); ch._svK = ch._svWf = ch._svWs = undefined; if (ch.legHurt && ch.legHurt._sv) ch.legHurt = null; if (ch._fit) ch._fit = 0;
+      ch.pose = null; clearHands(ch); ch._svK = ch._svWf = ch._svWs = undefined; if (ch.legHurt && ch.legHurt._sv) ch.legHurt = null; ch._svLk = 0;
       if (ch.model) ch.model.position.y = 0; ch._seatSunk = 0;
     }
     b.life = null; b._held = false; b._qkBrace = false;
   }
   function reset() {
     for (const t of traps) drop(t.mesh); for (const s of sheets) drop(s.m);
-    traps.length = sheets.length = needs.length = bonds.length = sinking.length = 0; doors = null;
+    traps.length = sheets.length = needs.length = sads.length = bonds.length = sinking.length = 0; doors = null;
     C.endT = -99; C.calm = false; C.ep = 0; C.adv = null; C.live = false; C.T = 0; C.scanT = 0; C.seq = 0; saidAt = -9;
     for (const k in N) N[k] = 0;
+    mineOff();
   }
 
   // ---- once a frame, before the crowd thinks (survivorbot.js @23) ----------------
@@ -1076,21 +1485,23 @@
     if (C.adv && !a) C.endT = C.T;
     C.adv = a; C.id = a ? a.id : null; C.phase = a ? a.phase : null; C.live = !!a && a.phase !== "brief"; C.ep = S.ep();
     C.calm = !a && C.T - C.endT < CALM && C.T > 5;
+    const q = C.id === "quake" && CBZ.quake && CBZ.quake.motionState ? CBZ.quake.motionState() : null; C.shake = q && q.on ? clamp(q.pga01 || 0, 0, 1) : 0;
     const w = CBZ.weatherWind ? CBZ.weatherWind().speed : 0;
     C.wind = C.live && (C.id === "hurricane" || C.id === "tornado" || C.id === "storm") || w > 12;
     C.cold = C.live && C.id === "blizzard";
     const A = CBZ.smokeAir; C.smoke = !!(A && A.list && A.list.length);
     if (traps.length) tickTraps(dt);
     if (sinking.length) tickSinking(dt);
+    mineTick(dt);
     if (C.T < C.scanT) return;
     C.scanT = C.T + 0.25;
-    needs.length = 0;
+    needs.length = sads.length = 0;
     const sh = S.shelters(), bots = CBZ.bots;
     if (sh && (!doors || doors.length !== sh.length)) doors = new Uint8Array(sh.length);
     if (doors) doors.fill(0);
     for (let i = 0; i < bots.length; i++) {
       const b = bots[i]; if (b.dead || !b.life) continue;
-      if (needsHelp(b)) needs.push(b);
+      if (needsHelp(b)) needs.push(b); else if (sad(b)) sads.push(b);
       const s = doors && C.adv && b.plan && !b.plan.exit && b.plan.s;
       if (s && b.state !== "hide" && Math.abs(b.pos.x - s.out.x) < 3.2 && Math.abs(b.pos.z - s.out.z) < 3.2) doors[s.i]++;
     }
@@ -1103,6 +1514,9 @@
     water: water, spared: spared,
     // whoever this file poses (systems/quake.js asks before it folds him by hand)
     poses: (a) => !!(a && a.life && on()),
+    // in the middle of something the ground does not get to walk him out of (systems/quake.js crowdTick)
+    occupied: (a) => !!(a && a.life && on() && (a.life.sup || a.life.act && a.life.act.k !== "cover")),
+    mine: mine, me: () => ME,
     trap: trap, start: start, stop: stop, tie: tie, carry: carry, lay: lay, unroll: unroll, takeHold: takeHold, state: C, bonds: bonds, traps: traps,
     /* AS NUMBERS: what they have done this match, and what they are doing now */
     audit: function () {

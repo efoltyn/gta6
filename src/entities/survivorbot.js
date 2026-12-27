@@ -1598,6 +1598,7 @@
         CBZ.gait.share(b.char, m.gs, Math.min(b._poseDt, 0.1), px < (b._flat ? SHARE_FLAT : SHARE_ANY));
       }
       else animChar(b.char, m.gs, Math.min(b._poseDt, 0.1));
+      if (life) CBZ.bodyPose.finish(b.char, b._poseDt);                                // the back and the hands of what he is doing over the walk
       if (life && b.life.glance) life.look(b, b._poseDt);
     }
   }
