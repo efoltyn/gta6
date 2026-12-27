@@ -3322,6 +3322,7 @@
         });
         const trkMesh = new THREE.Mesh(trkGeo, trkMat);
         trkMesh.name = "snow-cabin-track";
+        if (CBZ.registerCityGroundHeight) CBZ.registerCityGroundHeight(function (x, z) { return snowTerrainHeightAt(x, z) + 0.08; }, { name: "cabin track", minX: cx - 2.75, maxX: cx + 2.75, minZ: tz0, maxZ: tz1 });
         trkMesh.receiveShadow = true;
         root.add(trkMesh);
         if (city.roads) {
@@ -3415,6 +3416,8 @@
       const sz0 = -1680 + DZ, sz1 = -1295 + DZ;     // summit to resort valley
       const run = skiStrip(false);
       run.userData.mountMercySkiRun = true;
+      // (the strip is drawn 14 cm over the mountain: ridden and walked there)
+      if (CBZ.registerCityGroundHeight) CBZ.registerCityGroundHeight(function (x, z) { return Math.abs(x - snowRunXAt(z)) < 13 ? mountainHeightAt(x, z) + 0.14 : 0; }, { name: "Mount Mercy run", minX: 470 + DX - 26, maxX: 470 + DX + 26, minZ: sz0, maxZ: sz1 });
       root.add(run);
       // slalom gate poles (instanced — alternating sides)
       const gates = 9;

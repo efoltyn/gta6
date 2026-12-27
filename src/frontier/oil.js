@@ -37,7 +37,7 @@
     const live=inst(A,tank,T.length,"oil tanks",true),dead=inst(A,burnt,T.length,"burnt tanks",true),list=C.fuelTanks||(C.fuelTanks=[]);
     for(let i=list.length-1;i>=0;i--)if(list[i].A&&list[i].A!==A)list.splice(i,1);                       // (a world that is gone)
     T.forEach(([x,z],i)=>{
-      live.setMatrixAt(i,m4.makeRotationY(i*1.3).setPosition(X+x,0,Z+z));dead.setMatrixAt(i,GONE);const r=P.tankR*.72;K.solid(x-P.tankR*.94,x+P.tankR*.94,z-r*.5,z+r*.5,0,P.tankH);K.solid(x-r*.5,x+r*.5,z-P.tankR*.94,z+P.tankR*.94,0,P.tankH);K.solid(x-r,x+r,z-r,z+r,0,P.tankH);
+      live.setMatrixAt(i,m4.makeRotationY(i*1.3).setPosition(X+x,0,Z+z));K.round(x,z,P.tankR+.12,.24);dead.setMatrixAt(i,GONE);const r=P.tankR*.72;K.solid(x-P.tankR*.94,x+P.tankR*.94,z-r*.5,z+r*.5,0,P.tankH);K.solid(x-r*.5,x+r*.5,z-P.tankR*.94,z+P.tankR*.94,0,P.tankH);K.solid(x-r,x+r,z-r,z+r,0,P.tankH);
       list.push({A,x:X+x,y:0,z:Z+z,r:P.tankR,h:P.tankH,hp:150,scale:1.3,leak:true,kind:"tank",blow(){live.setMatrixAt(i,GONE);dead.setMatrixAt(i,m4.makeRotationY(i*2.1).setPosition(X+x,0,Z+z));live.instanceMatrix.needsUpdate=dead.instanceMatrix.needsUpdate=true;}});
       // a pipe from every tank to the rack line
       K.cyl("steel",(x+(-39))/2,.55,z+P.tankR+.9,.16,.16,Math.abs(x+39),8,0,Math.PI/2);
@@ -67,7 +67,7 @@
     const base=inst(A,one(O,L,mats,k=>{k.box("conc",0,.15,0,2.4,.3,7.6);for(const s of [-1,1]){k.bar("green",s*.95,.3,-.9,s*.12,4.4,.2,.2,.2);k.bar("green",s*.95,.3,1.4,s*.12,4.4,.2,.2,.2);}k.box("green",0,1.2,-2.5,1.1,1.5,1.5);k.box("dark",0,.9,-3.6,.9,1,.8);k.cyl("rust",0,.6,3.1,.16,.2,1.3,10);k.box("rust",0,1.0,3.1,.7,.12,.12);k.cyl("steel",0,.3,4.3,.1,.1,2.4,8,Math.PI/2);for(let i=0;i<4;i++)k.box("yellow",i<2?(i?1.5:-1.5):0,.95,i<2?-2.6:(i===2?-4.3:-.7),i<2?.05:3,.05,i<2?3.6:.05);}),N,"pump frames",true);
     const beam=inst(A,one(O,L,mats,k=>{k.box("green",0,0,0,.34,.42,6.4);for(let i=0;i<7;i++){const a=-.62+i*.21;k.box("green",0,Math.sin(a)*1.15-.35,2.35+Math.cos(a)*1.0,.42,.34,.3,0,-a);}k.box("green",0,-.35,3.0,.38,1.9,.5);k.box("dark",0,0,-3.1,.5,.3,.5);k.cyl("steel",0,-2.1,3.38,.022,.022,2.6,5);k.box("dark",0,-3.3,3.38,.3,.1,.2);}),N,"pump beams",true);
     const crank=inst(A,one(O,L,mats,k=>{for(const s of [-1,1]){k.box("dark",s*.75,.1,0,.16,1.9,.4);k.box("yellow",s*.78,.85,0,.26,.95,1.25);k.bar("steel",s*.75,-.75,0,s*.55,2.2,-.3,.09,.09);}k.cyl("steel",0,0,0,.12,.12,1.6,10,0,Math.PI/2);}),N,"pump weights",true);
-    J.forEach(([x,z,r],i)=>{base.setMatrixAt(i,m4.makeRotationY(r).setPosition(x,0,z));K.solid(x-X-1.5,x-X+1.5,z-Z-1.5,z-Z+1.5,0,4);
+    J.forEach(([x,z,r],i)=>{base.setMatrixAt(i,m4.makeRotationY(r).setPosition(x,0,z));K.plat(x-X-1.2,x-X+1.2,z-Z-3.8,z-Z+3.8,.3,r);K.solid(x-X-1.5,x-X+1.5,z-Z-1.5,z-Z+1.5,0,4);
       list.push({A,x,y:0,z,r:1.7,h:5.2,hp:70,scale:.62,leak:true,kind:"jack",blow(){W.off[i]=1;W.tip[i]=.55+.3*Math.sin(i*2.1);}}); });
     // ---- the fire at the top of the stack
     // (one fire from the ladder to the highway, the drawn flame every other fire out here is: it was three cones

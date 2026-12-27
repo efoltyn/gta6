@@ -712,6 +712,12 @@
       ground.userData.nonRectSurface = true;
       ground.matrixAutoUpdate = false; ground.updateMatrix();
       root.add(ground);
+      if (CBZ.registerCityGroundHeight) {
+        const gz = CZ + SITE_DZ, had = (CBZ._cityGroundHeightProviders || []).some(function (r) { return r.meta && r.meta.name === "speedway grounds"; });
+        if (!had) CBZ.registerCityGroundHeight(function (x, z) {
+          return Math.pow(Math.abs(x - CX) / SITE_HX, SITE_POW) + Math.pow(Math.abs(z - gz) / SITE_HZ, SITE_POW) < 1 ? 0.04 : 0;
+        }, { name: "speedway grounds", minX: CX - SITE_HX, maxX: CX + SITE_HX, minZ: gz - SITE_HZ, maxZ: gz + SITE_HZ });
+      }
 
       yield;
       buildWalls(); yield;
