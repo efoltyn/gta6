@@ -2229,6 +2229,7 @@
         // ONE AABB for the whole rail (not one per post): it is a single
         // waist-high fence, and y1 = 1.09 is the bar's real top.
         solid(rx, rz, yaw90 ? 0.36 : 3.2, yaw90 ? 3.2 : 0.36, ry + 1.09);
+        (CBZ.townRails || (CBZ.townRails = new Map())).set(Math.round(rx) + "," + Math.round(rz), { x0: rx - (yaw90 ? 0.3 : 1.7), x1: rx + (yaw90 ? 0.3 : 1.7), z0: rz - (yaw90 ? 1.7 : 0.3), z1: rz + (yaw90 ? 1.7 : 0.3) });      // (frontier/dress.js sets nothing down on it)
       }
       railIM.count = placed;
       railIM.instanceMatrix.needsUpdate = true; railIM.matrixAutoUpdate = false; railIM.castShadow = true; root.add(railIM);
