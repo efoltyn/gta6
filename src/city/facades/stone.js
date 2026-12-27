@@ -50,6 +50,7 @@
     label: "Ashlar Bank",
     // WHAT IT IS MADE OF (city/collapse.js MATERIALS) — an ashlar bank is exactly what it says.
     structure: "stone",
+    skin: { field: "ashlar", trim: "stone" },
     crownsRoof: true,
     window: "civic",
     build: function (ctx, F, spec) {

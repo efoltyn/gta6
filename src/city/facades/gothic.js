@@ -56,6 +56,7 @@
     label: "Gothic Revival",
     // WHAT IT IS MADE OF (city/collapse.js MATERIALS) — unreinforced masonry with buttresses.
     structure: "masonry",
+    skin: { field: "ashlar", trim: "stone" },
     crownsRoof: true,
     window: "lancet",
     build: function (ctx, F, spec) {

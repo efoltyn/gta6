@@ -60,6 +60,7 @@
     label: "Cathedral of Commerce",
     // WHAT IT IS MADE OF (city/collapse.js MATERIALS) — a steel frame in terracotta fancy dress.
     structure: "steel",
+    skin: { field: "ashlar", trim: "stone" },
     crownsRoof: true,
     minStoreys: 18,
     window: "sash",

@@ -68,6 +68,7 @@
   CBZ.registerFacade("postmodern", {
     label: "Broken Pediment",
     structure: "concrete",
+    skin: { field: "ashlar", trim: "stone" },
     crownsRoof: true,
     minStoreys: 14,
     window: "deco",

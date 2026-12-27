@@ -73,6 +73,7 @@
     label: "Grand Mosque",
     // WHAT IT IS MADE OF (city/collapse.js MATERIALS) — cut stone piers carrying masonry domes.
     structure: "stone",
+    skin: { field: "ashlar", trim: "stone" },
     crownsRoof: true,
     window: "lancet",
     build: function (ctx, F, spec) {

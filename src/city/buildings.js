@@ -2706,7 +2706,7 @@
      words, skin: { field, trim } beside its structure: the field is the wall between the windows, the trim what is laid on it.
      Which of the two a box is goes by its colour (the field's own, in any shade), what is dark or gilt is metal, and which way
      its joints run by its shape: a pier is laid in drums, a course is butted end to end, a block too small for a joint has none. */
-  const FIELD_OF = { brick: "brick", masonry: "ashlar", stone: "ashlar", concrete: "concrete", steel: "metal", glassbox: "metal" };
+  const FIELD_OF = { brick: "brick", stone: "ashlar", concrete: "concrete", steel: "metal", glassbox: "metal" };
   function surfacesOf(def, refs, bare) {
     const WS = CBZ.wallSkin; if (!WS) return null;
     const K = WS.KIND, say = def && def.skin || null, house = !!(def && def.ownDoor);

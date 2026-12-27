@@ -151,6 +151,8 @@
       // Omitted → collapse.js infers from storeys/plan/masonry, which is a
       // defensible default and a worse answer than yours.
       structure: def.structure || null,
+      // what its walls and its trim are faced with, where that is not what it stands on (buildings.js surfacesOf)
+      skin: def.skin || null,
       // WHICH WINDOW the host glazes this grammar's openings with: a key of
       // city/facade_openings.js FO.STYLES ("sash", "loft", "deco", "civic",
       // "lancet", "deep", "curtain", "ribbon", "steel", ...) or a function
