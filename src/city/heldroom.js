@@ -14,7 +14,6 @@
               to keep him. Whoever works there only shakes and looks down the
               barrel (city/keepers.js is his brain).
      CBZ.heldRoom.of(ped)     what he is doing: {act, at, ...} | null
-     CBZ.heldRoom.release(ped) let go of him at once
 
    What a man does is his own (position-hashed when he is first seen); his body
    at it is a CBZ.verbs.work job, so whatever hurts him, grabs him or orders him
