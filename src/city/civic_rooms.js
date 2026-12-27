@@ -1723,7 +1723,7 @@
       T: T, C: C, frame: frame, Pl: Pl, finish: finish, shade: shade, column: column, spans: spans, liftLobby: liftLobby,
       backed: backed, castor: castor, casework: casework, shelving: shelving, fileCab: fileCab, serviceDesk: serviceDesk, seatRow: seatRow,
       queuePost: queuePost, queueLine: queueLine, screening: screening, wallClock: wallClock, writingDesk: writingDesk, bin: bin,
-      doubleDoors: doubleDoors, pew: pew, balustrade: balustrade, highChair: highChair, judgeBench: judgeBench, seal: seal,
+      doubleDoors: doubleDoors, pew: pew, wheelchair: wheelchair, balustrade: balustrade, highChair: highChair, judgeBench: judgeBench, seal: seal,
       juryBox: juryBox, witnessStand: witnessStand, counselTable: counselTable, bookcase: bookcase, volumes: volumes, counterWall: counterWall,
       numberBoard: numberBoard, ticketKiosk: ticketKiosk, sortingFrame: sortingFrame, locker: locker, curtain: curtain, cellBars: cellBars, leafOf: leafOf,
     },

@@ -1367,7 +1367,7 @@
     }
   }
   const SEATED_RETAIL = { store: 1, hardware: 1, eyewear: 1, electronics: 1, transit: 1,
-    gas: 1, security: 1, pharmacy: 1, pawn: 1, realtor: 1, postoffice: 1, dmv: 1 };
+    gas: 1, security: 1, pharmacy: 1, pawn: 1, postoffice: 1, dmv: 1 };
   function waitingNook(B, F, occ, wt, Ti, fabric) {
     // Reserve a clear 1.2 m approach in front of both seats. A narrow
     // storefront can take a single chair, or leave the bay clear.

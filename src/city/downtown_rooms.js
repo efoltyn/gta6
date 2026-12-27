@@ -587,7 +587,7 @@
     // (the racks stand in rows end-on to that wall, back to back, an aisle
     //  between: never along the windows)
     { const rl = min(3.2, Ti - ab - bw / 2 - 1.4), ra = gs * (Ti - 0.6 - rl / 2);
-      if (rl > 1.8) for (let i = 0, v = w0 + 2.2; i < 3 && v < VB - 3.4; i++, v += 2.6) {
+      if (rl > 1.8) for (let i = 0, v = w0 + 2.6; i < 2 && v < VB - 3.4; i++, v += 3.4) {            // (sixteen sets or so: two engines' crews on two shifts)
         gearRack(P.at(ra, v - 0.27, 0, -1), rl, 3 + i * 9); gearRack(P.at(ra, v + 0.27, 0, 1), rl, 7 + i * 9);
       } }
     { const v0 = w0 + 1.4, v1 = (L && Q.liftSide === os) ? L.v0 - 0.5 : VB - 3.0;
