@@ -1064,7 +1064,7 @@
     // walked off from his counter, or he is gone: your piece comes back with you
     if (S.offer && (!inside || P.dead || !S.till || !S.till.open() || Math.hypot(P.pos.x - S.sellDesk.x, P.pos.z - S.sellDesk.z) > 5)) cancelOffer(S, true);
   }
-  SF().part(STORES);
+  SF().part(STORES, dress, function () { townScanT = 0; townStores(0, true); });
   CBZ.onUpdate(39, function (dt) {
     // persistence wrap+hydrate run EVERY frame, regardless of mode: the ledger
     // can be swapped (load/respawn/MP-adopt) while we're outside the city too.

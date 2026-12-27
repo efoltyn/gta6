@@ -2096,7 +2096,40 @@
     { id: "lift-call", act: "@cityLiftCall", was: "CALL THE LIFT card (zone-lift), hidden in campaigns and beaten to [E] by the ride router", now: "Call, over the call button" }
   );
 
+  function liftsSeen(P) {
+    _liftVisT = 0.25;
+    const px = P.pos.x, pz = P.pos.z;
+    const flying = !!(P._aircraft && P.pos.y > 45);
+    for (let ei = 0; ei < elevators.length; ei++) {
+      const el = elevators[ei], lm = el._liftMeshes, b = el.b;
+      // (does its house still stand: asked here, four times a second, for the loops below
+      // as well, which asked it of every lift three times a step)
+      el._down = !!(b && CBZ.isBuildingDown && CBZ.isBuildingDown(el.lot, b));
+      if (!lm || !b) continue;
+      if (el._down) {
+        if (el._liftVis !== false) {
+          el._liftVis = false;
+          for (let k = 0; k < lm.length; k++) if (lm[k]) lm[k].visible = false;
+        }
+        continue;
+      }
+      let want = false;
+      if (!flying) {
+        if ((el.m && el.m.st !== "idle") || el.rider) want = true;
+        else {
+          const dx = Math.max(0, Math.abs(px - b.ox) - (b.w || 20) * 0.5);
+          const dz = Math.max(0, Math.abs(pz - b.oz) - (b.d || 20) * 0.5);
+          want = (dx * dx + dz * dz) < 28 * 28;
+        }
+      }
+      if (want !== el._liftVis) {
+        el._liftVis = want;
+        for (let k = 0; k < lm.length; k++) if (lm[k]) lm[k].visible = want;
+      }
+    }
+  }
   let _liftVisT = 0;
+  (CBZ.atCut = CBZ.atCut || []).push(function () { if (built && CBZ.player && CBZ.player.pos) liftsSeen(CBZ.player); });
   CBZ.onUpdate(36.6, function (dt) {
     if (g.mode !== "city") {
       // mode exit mid-cycle: if the player was sealed in a ride, put them
@@ -2120,38 +2153,7 @@
     // Proximity visibility gate for indoor elevator shafts/alcoves/doors:
     // the rooftop masonry penthouse (lift-penthouse) stays visible on the skyline,
     // while indoor cab rooms & buttons hide past 42 m outside the building edge.
-    if (P && P.pos && (_liftVisT -= dt) <= 0) {
-      _liftVisT = 0.25;
-      const px = P.pos.x, pz = P.pos.z;
-      const flying = !!(P._aircraft && P.pos.y > 45);
-      for (let ei = 0; ei < elevators.length; ei++) {
-        const el = elevators[ei], lm = el._liftMeshes, b = el.b;
-        // (does its house still stand: asked here, four times a second, for the loops below
-        // as well, which asked it of every lift three times a step)
-        el._down = !!(b && CBZ.isBuildingDown && CBZ.isBuildingDown(el.lot, b));
-        if (!lm || !b) continue;
-        if (el._down) {
-          if (el._liftVis !== false) {
-            el._liftVis = false;
-            for (let k = 0; k < lm.length; k++) if (lm[k]) lm[k].visible = false;
-          }
-          continue;
-        }
-        let want = false;
-        if (!flying) {
-          if ((el.m && el.m.st !== "idle") || el.rider) want = true;
-          else {
-            const dx = Math.max(0, Math.abs(px - b.ox) - (b.w || 20) * 0.5);
-            const dz = Math.max(0, Math.abs(pz - b.oz) - (b.d || 20) * 0.5);
-            want = (dx * dx + dz * dz) < 28 * 28;
-          }
-        }
-        if (want !== el._liftVis) {
-          el._liftVis = want;
-          for (let k = 0; k < lm.length; k++) if (lm[k]) lm[k].visible = want;
-        }
-      }
-    }
+    if (P && P.pos && (_liftVisT -= dt) <= 0) liftsSeen(P);
     // door animation + collider gate (cheap: only moves while a target differs)
     for (const el of elevators) {
       if (el._down) continue;
@@ -2804,7 +2806,9 @@
       if (!CBZ._stairCoreCullArmed && CBZ.onUpdate) {
         CBZ._stairCoreCullArmed = true;
         let _scT = 0;
-        CBZ.onUpdate(42.2, function (dt) {
+        (CBZ.atCut = CBZ.atCut || []).push(function () { _scT = 0; coresSeen(0); });
+        CBZ.onUpdate(42.2, coresSeen);
+        function coresSeen(dt) {
           _scT -= dt || 0.016;
           if (_scT > 0) return;
           _scT = 0.2;
@@ -2829,7 +2833,7 @@
             if (e.m.visible !== near) e.m.visible = near;
           }
           list.length = w;
-        });
+        }
       }
     }
     if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();

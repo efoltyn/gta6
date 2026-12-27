@@ -2870,7 +2870,7 @@
   // config.js's one visibility contract: past the band's edge always; inside
   // it only off the padded screen or behind a wall (glass does not hide him)
   function vendorPlaceSafe(x, z) { return !CBZ.npcMintSafe || CBZ.npcMintSafe(x, z, 0); }
-  function postVendor(lot) {
+  function postVendor(lot, now) {                       // (now: he was set down in the shop this moment, and the man stands there already)
     const b = lot.building, vs = b && b.vendorSpot; if (!vs) return null;
     // the Ammu-Nation gunsmith (and the security firm, and the law) keep a gun behind the
     // counter — of course. Robbing/downing them drops it for the taking. A
@@ -2886,7 +2886,7 @@
       rigSeed: ((Math.imul(Math.round(vs.x * 8), 73856093) ^ Math.imul(Math.round(vs.z * 8), 19349663)) + (lot._keeperNo | 0) * 7919) >>> 0,
       vendor: lot, kind: "vendor", wealth: 0.7, cash: 80 + ((vrng() * 200) | 0),
       aggr: packsHeat ? 0.55 : 0.3, outfit: b.keeperWear || undefined,
-      archetype: "merchant", job: CBZ.shopKeeper ? CBZ.shopKeeper(lot).toLowerCase() : "clerk",
+      archetype: "merchant", job: CBZ.shopKeeper ? CBZ.shopKeeper(lot).toLowerCase() : "clerk", allowVisibleSpawn: !!now,
       armed: packsHeat, weapon: packsHeat ? (lot.kind === "guns" ? "Carbine" : "Pistol") : null,
     });
     if (packsHeat) { ped.nerve = 0.85; ped.ammo = 40; }
@@ -4054,11 +4054,29 @@
     }
   });
   // (a shop's glass is not cleared before its keeper stands behind his counter, if he is in at this hour: city/fitout.js)
-  if (CBZ.roomPart) CBZ.roomPart(function (b, lot0, k) {
-    const A = pedArena(), P = CBZ.player; if (k || !b || !CBZ.CONFIG.LAZY_VENDORS || !A || !A.shopLots || !P || P.dead) return false;
+  function unkept(b, lot0, k) {                         // -> the shop on this floor whose keeper is in at this hour and not there yet
+    const A = pedArena(), P = CBZ.player; if (k || !b || !CBZ.CONFIG.LAZY_VENDORS || !A || !A.shopLots || !P || P.dead) return null;
     const lot = lot0 && lot0.building === b ? lot0 : A.shopLots.find(function (l) { return l && l.building && (l.building === b || l.building.group && l.building.group === b.group); }), h = lot && lot.building;
-    if (!h || !h.vendorSpot || h.vendor || isVendorHostDown(lot, h) || CBZ.shopNight && CBZ.shopNight.busy(lot)) return false;
-    return !!(CBZ.cityShopOpenNow ? CBZ.cityShopOpenNow(lot) : true);
+    if (!h || !h.vendorSpot || h.vendor || isVendorHostDown(lot, h) || CBZ.shopNight && CBZ.shopNight.busy(lot)) return null;
+    return (CBZ.cityShopOpenNow ? CBZ.cityShopOpenNow(lot) : true) ? lot : null;
+  }
+  // (he was posted when the player was far off or looked another way, and is not drawn yet: the pass that shows him waits until nobody
+  // looks. Whoever is set down before him never saw the place without him)
+  CBZ.pedShown = function (p) {
+    if (!p || p.dead || p.culled || !p.group || p.enterT > 0) return false;
+    if (p._tailorJ && !p._tailorJ.done) p._tailorJ.finish();
+    if (p._spawnHidden) { p._spawnHidden = false; p._hidT = 0; if (CBZ.npcRevealStats) CBZ.npcRevealStats.revealed++; }
+    return (p.group.visible = true);
+  };
+  if (CBZ.roomPart) CBZ.roomPart(function (b, lot0, k) { return !!unkept(b, lot0, k); }, function (p, b, lot0, k) {
+    if (!b) {                                           // (a house nobody fits out, a car park: the lot he stands on)
+      const A = pedArena(); lot0 = A && A.shopLots && A.shopLots.find(function (l) { const h = l && l.building; return h && Math.abs(p.x - (h.ox != null ? h.ox : l.cx)) < (h.w || 16) / 2 && Math.abs(p.z - (h.oz != null ? h.oz : l.cz)) < (h.d || 16) / 2; });
+      b = lot0 && lot0.building;
+      let o = b && b.group; while (o && o.parent) o = o.parent; if (!o || !o.isScene) return;       // (its shell is not up yet: he would stand on bare ground, and in the counter after)
+    }
+    if (!b || k) return;
+    if (b.vendor) { const v = b.vendor; if (Math.abs((v.pos.y || 0) - (p.y || 0)) < 2.5) CBZ.pedShown(v); return; }
+    const lot = unkept(b, lot0, k); if (lot) postVendor(lot, true);
   });
   (CBZ.onThird || CBZ.onUpdate)(35.4, function () {
     if (!CBZ.CONFIG.LAZY_VENDORS) return;

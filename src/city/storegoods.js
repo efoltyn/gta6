@@ -1420,7 +1420,20 @@
     S.live = want;
   });
   // (its glass is cleared when the goods are on the shelves: city/fitout.js)
-  if (CBZ.roomPart) CBZ.roomPart(dueAt);
+  if (CBZ.roomPart) CBZ.roomPart(dueAt, function (at, b, lot, k) {
+    if (k > 0) return;
+    for (const l of LATE.slice()) {                                 // (a phone plans them one after another: this one is next)
+      const h = l.building || {};
+      if (b ? h === b || h.group && h.group === b.group : Math.abs(at.x - (h.ox != null ? h.ox : l.cx)) < (h.w || 16) / 2 && Math.abs(at.z - (h.oz != null ? h.oz : l.cz)) < (h.d || 16) / 2) planOwed(l);
+    }
+    for (let i = 0; i < PLANS.length; i++) {
+      const p = PLANS[i], h = p.lot && p.lot.building || {}; if (p.built || isPlanDown(p)) continue;
+      if (b ? h !== b && (!h.group || h.group !== b.group) : Math.abs(at.x - p.cx) > (h.w || 16) / 2 || Math.abs(at.z - p.cz) > (h.d || 16) / 2) continue;
+      p.off = 0; if (!S.refreshed) refreshWorld(p);
+      if (work && work.plan === p && !work.J.done) { work.J.finish(); work = null; } else buildPlan(p);
+      if (p.built && p.group) { p.group.visible = true; if (S.live.indexOf(p) < 0) S.live.push(p); }
+    }
+  });
   function dueAt(b) {
     for (let i = 0; i < PLANS.length; i++) {
       const p = PLANS[i], h = p.lot && p.lot.building; if (!h || h !== b && h.group !== b.group || p.built || isPlanDown(p)) continue;

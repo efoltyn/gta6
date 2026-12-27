@@ -531,6 +531,7 @@
     const slice = Math.max(64, Math.ceil(kids.length / 4));
     // measure the viewer BEFORE anything reads hysBand() this tick
     trackViewer(P, now, kids.length, slice);
+    if (cutNow) { _jumped = true; _spd = 0; }
     const sweepN = _jumped ? kids.length : slice;
     const RB = R0 ? swapR(SG, R0) : 0;
     if (!R0) {                      // OFF (high tiers / flag) — restore and idle
@@ -553,7 +554,7 @@
     // computes spheres for every merged tile/shell) — measuring them free of
     // the budget keeps ~1k merged meshes from sitting unculled for ~30s after
     // a build/tier change while the budget crawls to them.
-    let freshMeasures = _jumped ? 128 : 32;
+    let freshMeasures = cutNow ? 2000 : _jumped ? 128 : 32;
     const plGrp = CBZ.player && CBZ.player.group;
     for (let n = 0; n < sweepN; n++) {
       cursor = (cursor + 1) % kids.length;
@@ -609,6 +610,18 @@
     }
   }
   CBZ.onAlways(3.6, sweep);
+  /* A CUT IS LOOKED ROUND AT ONCE. He is set down somewhere (city/fitout.js says so) and what was put away there, when it
+     was far, is put back before that very picture: the sweep comes four times a second, takes a quarter of the city a time
+     when the way was under four hundred metres, and runs before the lens has gone after him. He stood in a diner without
+     its walls, the beds of the floor above hanging in the air, for a quarter of a second to a whole one (27 Dec 2026).
+     (94.55: the lens is where it will be, and the depths of what stands before it are not yet taken, core/viewscope.js.) */
+  let cutNow = false;
+  const atCut = CBZ.atCut = CBZ.atCut || [];          // (and who else looks round only a few times a second: lifts, rooms)
+  CBZ.farcullCut = function () { cutNow = true; };
+  CBZ.onAlways(94.55, function () {
+    if (!cutNow) return;
+    try { lastSweepAt = 0; sweep(); for (const f of atCut) try { f(); } catch (e) { console.error("[at a cut]", e); } } finally { cutNow = false; }
+  });
   /* (from the menu, round where he will stand, after all the others there: what is past
      the fog is neither linked nor drawn beforehand. Primed again in play: he may begin
      elsewhere, and what is measured is measured.) */
@@ -1283,7 +1296,9 @@
       });
       reachHidden.clear();
     }
-    CBZ.onAlways(3.61, function () {
+    CBZ.onAlways(3.61, reachPass);
+    atCut.push(function () { reachT = -1e9; reachPass(); });
+    function reachPass() {
       const g = CBZ.game, root = CBZ.city && CBZ.city.arena && CBZ.city.arena.root;
       const now = performance.now();
       const rootChanged = root !== reachRoot;
@@ -1304,7 +1319,7 @@
       // held back), not a pool's.
       const reach = CBZ.sight().reach;
       const kids = root.children;
-      let cands = 0, freshBudget = 16;
+      let cands = 0, freshBudget = cutNow ? 1000 : 16;
       const cx = cam.position.x, cy = cam.position.y, cz = cam.position.z;
       const hold = function (o, b, lim) {
         cands++;
@@ -1357,7 +1372,7 @@
         hold(o, b, lim);
       }
       reachStat.cands = cands; reachStat.reach = reach; reachStat.camY = cam.position.y;
-    });
+    }
     CBZ.fogReachAudit = function () { return { hidden: reachHidden.size, candidates: reachStat.cands, reach: Math.round(reachStat.reach), camY: Math.round(reachStat.camY) }; };
   }
 })();

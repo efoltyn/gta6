@@ -1917,6 +1917,13 @@
     carCeilCap = 1e9; carRoofK = 0; _carCamAudit.roofK = 0; _carCamAudit.ceilY = null; _carCamAudit.clipped = false;
     if (Math.hypot(player.pos.x - prev.x, player.pos.y - prev.y, player.pos.z - prev.z) > 4.0) roomT = 0;
     vel.set((player.pos.x - prev.x) / Math.max(dt, 1e-4), 0, (player.pos.z - prev.z) / Math.max(dt, 1e-4));
+    // SET DOWN SOMEWHERE ELSE (out of hospital, a cell, into a mission): the lens is there too. It came after him from the
+    // old place, over the roofs, for the better part of ten pictures, and his nine hundred metres in one step were a speed.
+    // (a seat that goes ten metres a step, and thirty in a slow one, is a way and not a cut)
+    const went = Math.abs(player.pos.x - prev.x) + Math.abs(player.pos.z - prev.z);
+    const setDown = went > 25 && !(wentLast > 2 && went < wentLast * 12) && !player._aircraft && !player.driving;
+    wentLast = setDown ? 0 : went;
+    if (setDown) vel.set(0, 0, 0);
     prev.copy(player.pos);
     const spd = Math.hypot(vel.x, vel.z);
 
@@ -2480,7 +2487,7 @@
     // V2 boom a slight breath; default stays the decisive 0.02s.
     const breathe = TP && CBZ.CONFIG.CAM_TP_V2 && CBZ.CONFIG.CAM_TP_BREATHE;
     const posS = TP ? (CBZ.CONFIG.CAM_TP_V2 ? (breathe ? 0.07 : 0.02) : (tpPresent ? 0.07 : TP.DAMP_POS)) : 0.085;
-    if (maulCut) {
+    if (maulCut || setDown) {
       camera.position.set(dx, dy, dz);
       look.set(ltx, lty, ltz);
       camV.x.v = camV.y.v = camV.z.v = lookV.x.v = lookV.y.v = lookV.z.v = 0;
@@ -2687,7 +2694,7 @@
   }
   // A connected swipe can end without a sustained seize. Show that impact
   // briefly too. Never change viewHold (the player's requested view).
-  let maulTime = 0, maulCut = false, mauling = false;
+  let maulTime = 0, maulCut = false, mauling = false, wentLast = 0;
   CBZ.cameraMaulHit = function () { maulTime = 0.65; };
   function handsDrive(dt) {
     const attacked = CBZ.game?.mode === "city" && CBZ.game.state === "playing" &&
