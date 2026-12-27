@@ -1582,8 +1582,8 @@
     sheet(P("main"), S, G, OUTM, { fab: FAB.felt, wrap: true, pole: true, sh: (i, j, p) => (j ? 0.97 : 0.8) + 0.05 * noise3(p[0] / 22, p[1] / 22, p[2] / 22) });
     // its edge
     const h = plain ? 7 : 11, lo = A.map((a) => S.off(a, B(a), 2.0)), hi = A.map((a) => S.off(a, B(a) + h, 2.4)), lean = lo.map((p, i) => V.norm(V.sub(hi[i], p))), nr = lo.map((p, i) => { const o = [p[0], 0, p[2]]; return V.norm(V.sub(o, V.mul(lean[i], V.dot(o, lean[i])))); });
-    strip(P(plain ? "main" : "trim"), S, lo.map((p, i) => V.lerp(p, hi[i], 0.5)), nr, (i) => lean[i], h, 2.6, { fab: plain ? FAB.felt : FAB.leather, sh: plain ? 0.9 : 1.1 }, true);
-    hem(P(plain || far ? "under" : "trim"), S, A.map((a) => S.off(a, B(a), 4.0)), 2, { fab: plain ? FAB.cotton : FAB.leather }, 7);
+    strip(P(plain ? "main" : "trim"), S, lo.map((p, i) => V.lerp(p, hi[i], 0.5)), nr, (i) => lean[i], (k) => { const i = Math.round(k * n); return V.len(V.sub(hi[i], lo[i])); }, 2.6, { fab: plain ? FAB.felt : FAB.leather, sh: plain ? 0.9 : 1.1 }, true);
+    hem(P(plain || far ? "under" : "trim"), S, lo.map((p, i) => V.add(p, V.mul(nr[i], 2.0))), 2, { fab: plain ? FAB.cotton : FAB.leather }, 7);
     if (!plain) {
       const a = 0.40, i = Math.round(a / TAU * n), j = Q(lod, 4, 2), p = V.mul(V.add(G[j][i], G[j + 1][i]), 0.5), e = V.sub(G[j + 1][i], G[j][i]), s = V.sub(G[j][i + 1], G[j][i - 1]), q = V.norm(V.cross(s, e)), z = V.dot(q, V.sub(p, MIDP)) < 0 ? V.mul(q, -1) : q;
       capBadge(P("metal"), S, lod, V.add(p, V.mul(z, 0.8)), z, "crest", 0.82);
@@ -2697,17 +2697,17 @@
       if (r < 1e-6) continue;
       const d = [dx / r, dy / r, dz / r];
       // it lies between `base` and `top`, and what lay over it still does: hair is many layers, and none of them comes out of the hat
-      let base = 0, top = Infinity, more, below = 0, lid = 9; let by = sm01((Math.abs(d[0]) * e[0] + d[1] * e[1] + d[2] * e[2] - 0.84) / 0.10);
+      let base = 0, top = Infinity, more, below = 0, lid = 9, least = 0.003; let by = sm01((Math.abs(d[0]) * e[0] + d[1] * e[1] + d[2] * e[2] - 0.84) / 0.10);
       if (cover.slice) {
         const y0 = cover.slice[0](a), y1 = cover.slice[1](a), w = y < y0 ? sm01((y - (y0 - BL * 0.6)) / (BL * 0.6)) : (y > y1 ? 1 - sm01((y - y1) / (BL * 0.6)) : 1);
         more = w > 0 ? (1 - w) * (1 - w) * 0.6 : 9;
-      } else { const q = cover.band(a) - y; more = flare(q); by *= sm01((q + 0.002) / 0.006); if (shell && q > -0.004 && q < 0.13) lid = (hemAt(a) - 0.003 + (q < 0.02 ? 0.12 * Math.max(0, q) : 0.34 * q - 0.0044)) / Math.max(0.3, Math.hypot(d[0], d[2])); below = Math.max(sm01((q - 0.012) / 0.040), by); }
+      } else { const q = cover.band(a) - y; more = flare(q); least += 0.09 * Math.max(0, q - 0.02); by *= sm01((q + 0.002) / 0.006); if (shell && q > -0.004 && q < 0.13) lid = (hemAt(a) - 0.003 + (q < 0.02 ? 0.12 * Math.max(0, q) : 0.34 * q - 0.0044)) / Math.max(0.3, Math.hypot(d[0], d[2])); below = Math.max(sm01((q - 0.012) / 0.040), by); }
       if (more < 0.5) {
         base = skinAt(T, d[0], d[1], d[2]);
         top = base + (cover.room ? cover.room(a, y) : HA_HAIR) + more;
         // (pulled in along its ray it lands lower, where there may be less room: a strap under a cap's opening)
         if (r > top && cover.room) top = Math.min(top, base + cover.room(a, HC[1] + d[1] * top) + more);
-        top = Math.max(base + 0.003, Math.min(top, lid));
+        top = Math.max(base + least, Math.min(top, lid));
         // (never in under what is on the head: over an ear, and a finger below the band, not into the hollow behind the ear either)
         if (r > top && body) {
           let skin = sphCell(body, x, y, z), floor = skin + 0.0018;
@@ -2722,6 +2722,8 @@
         if (s < Infinity && Math.min(r, top) > s - HAIR_M) {
           // (over its edge it stays in it, even where an ear stands out further than the hat does)
           const b = sphGet(body, x, y, z, true); top = b > s && cover.band && y > cover.band(a) + 0.002 ? Math.min(s - 0.0006, Math.max(s - HAIR_M, (base || skinAt(T, d[0], d[1], d[2])) + 0.0030)) : Math.max(s - HAIR_M, Math.min(b + 0.0005, (s + b) * 0.5)); base = Math.min(base || b, top - 0.001);
+          // (at its edge not deeper than the skin, which would show under the band: a hat stands farther off that than this on any face)
+          if (cover.band && y < cover.band(a) + 0.02) { const q = skinAt(T, d[0], d[1], d[2]); if (top < q + 0.0022) { top = q + 0.0022; base = q + 0.0010; } }
         }
       }
       if (!(top < Infinity) || r <= base) continue;
@@ -2735,16 +2737,28 @@
     const T = FC.solid(wide ? "+" + form : form).face, WIDE = wide ? null : FC.solid("+" + form).face, shell = cover.shell ? cover.shell(tails) : null, n = pos.count, P = new Float32Array(n * 3), up = new Float32Array(n), low = new Uint8Array(n);
     for (let i = 0; i < n; i++) { const x = P[i * 3] = pos.getX(i) / k - HC[0], y = P[i * 3 + 1] = pos.getY(i) / k - HC[1], z = P[i * 3 + 2] = pos.getZ(i) / k - HC[2], r = Math.sqrt(x * x + y * y + z * z); low[i] = r - skinAt(T, x / r, y / r, z / r) < 0.012 ? 1 : 0; }
     const see = (a, b, c, u, v, w) => {
-      const x = P[a * 3] * u + P[b * 3] * v + P[c * 3] * w, y = P[a * 3 + 1] * u + P[b * 3 + 1] * v + P[c * 3 + 1] * w, z = P[a * 3 + 2] * u + P[b * 3 + 2] * v + P[c * 3 + 2] * w, r = Math.sqrt(x * x + y * y + z * z), q = skinAt(T, x / r, y / r, z / r) + 0.0014 - r;
+      const x = P[a * 3] * u + P[b * 3] * v + P[c * 3] * w, y = P[a * 3 + 1] * u + P[b * 3 + 1] * v + P[c * 3 + 1] * w, z = P[a * 3 + 2] * u + P[b * 3 + 2] * v + P[c * 3 + 2] * w, r = Math.sqrt(x * x + y * y + z * z), q = skinAt(T, x / r, y / r, z / r) + 0.0026 - r;
       if (q > 0 && q < 0.03) { if (q > up[a]) up[a] = q; if (q > up[b]) up[b] = q; if (q > up[c]) up[c] = q; }
     };
     for (const I of [g.index.array, g._cbzMid.index.array]) for (let t = 0; t < I.length; t += 3) {
       const a = I[t], b = I[t + 1], c = I[t + 2]; if (low[a] + low[b] + low[c] < 2) continue;
       if (a < b) see(a, b, b, 0.5, 0.5, 0); if (b < c) see(b, c, c, 0.5, 0.5, 0); if (c < a) see(c, a, a, 0.5, 0.5, 0); see(a, b, c, 1 / 3, 1 / 3, 1 / 3);      // (every edge once: its other triangle runs along it the other way)
     }
-    for (let i = 0; i < n; i++) if (up[i] > 0) {
+    // (nor out through the hat between two corners, where it goes in again over its band: down with the one that stands higher)
+    const down = new Float32Array(n), high = (i) => { const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], r = Math.sqrt(x * x + y * y + z * z); return r - skinAt(T, x / r, y / r, z / r); };
+    if (shell && cover.band) for (let t = 0, I = g.index.array; t < I.length; t += 3) for (let e = 0; e < 3; e++) {
+      const a = I[t + e], b = I[t + (e + 1) % 3]; if (a > b || (P[a * 3 + 1] - P[b * 3 + 1]) ** 2 < 4e-4) continue;
+      for (const f of [0.25, 0.5, 0.75]) {
+        const x = lerp(P[a * 3], P[b * 3], f), y = lerp(P[a * 3 + 1], P[b * 3 + 1], f), z = lerp(P[a * 3 + 2], P[b * 3 + 2], f), r = Math.sqrt(x * x + y * y + z * z);
+        if (!(r > sphGet(shell, x + HC[0], y + HC[1], z + HC[2], false) - 0.018) || y + HC[1] < cover.band(Math.atan2(x, z)) + 0.012) continue;
+        const s = lidOver(shell, WIDE, T, x + HC[0], y + HC[1], z + HC[2], [x / r, y / r, z / r]); if (!(r > s - 0.0012)) continue;
+        const A = high(a) > high(b), i = A ? a : b, q = (r - s + 0.0012) / (A ? 1 - f : f); if (q > down[i]) down[i] = q;
+      }
+    }
+    for (let i = 0; i < n; i++) if (up[i] > 0 || down[i] > 0) {
       const o = i * 3, r = Math.sqrt(P[o] * P[o] + P[o + 1] * P[o + 1] + P[o + 2] * P[o + 2]), d = [P[o] / r, P[o + 1] / r, P[o + 2] / r]; let to = r + up[i];
-      if (shell) { const s = lidOver(shell, WIDE, T, P[o] + HC[0], P[o + 1] + HC[1], P[o + 2] + HC[2], d); if (s < Infinity) to = Math.max(r, Math.min(to, s - 0.0004 - 0.0031 * sm01((P[o + 2] + HC[2] - 0.02) / 0.08))); }
+      if (down[i] > 0) { const q = Math.max(Math.min(r, skinAt(T, d[0], d[1], d[2]) + 0.0026), r - down[i]); pos.setXYZ(i, (HC[0] + d[0] * q) * k, (HC[1] + d[1] * q) * k, (HC[2] + d[2] * q) * k); continue; }
+      if (shell) { const s = lidOver(shell, WIDE, T, P[o] + HC[0], P[o + 1] + HC[1], P[o + 2] + HC[2], d); if (s < Infinity) to = Math.max(r, Math.min(to, Math.max(s - 0.0004 - 0.0031 * sm01((P[o + 2] + HC[2] - 0.02) / 0.08), skinAt(T, d[0], d[1], d[2]) + 0.0030))); }
       pos.setXYZ(i, (HC[0] + d[0] * to) * k, (HC[1] + d[1] * to) * k, (HC[2] + d[2] * to) * k);
     }
   }
