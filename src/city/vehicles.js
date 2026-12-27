@@ -2052,16 +2052,8 @@
     _occCol.r = Math.min(1, _occCol.r); _occCol.g = Math.min(1, _occCol.g); _occCol.b = Math.min(1, _occCol.b);
     return _occCol.getHex();
   }
-  // a pair of glasses as one shape, its frame's and its lenses' colours in its corners (entities/eyewear.js's own cut)
-  function occSpecs(style, form) {
-    const E = CBZ.eyewear, st = E && E.STYLES && E.STYLES[style]; if (!st) return null;
-    return occPrim("specs|" + style + "|" + form, () => {
-      const g = E.geometry(st.shape, form, 1); if (!g) return new THREE.BufferGeometry();
-      const M = E.materials(style), own = g.attributes.color, C = new Float32Array(g.attributes.position.count * 3), I = g.index;
-      for (const q of g.groups) { const m = M[q.materialIndex] || M[0], c = m.color; for (let k = q.start; k < q.start + q.count; k++) { const v = I ? I.getX(k) : k, f = m.vertexColors && own; C[v * 3] = c.r * (f ? own.getX(v) : 1); C[v * 3 + 1] = c.g * (f ? own.getY(v) : 1); C[v * 3 + 2] = c.b * (f ? own.getZ(v) : 1); } }
-      const o = new THREE.BufferGeometry(); o.setAttribute("position", g.attributes.position); o.setAttribute("normal", g.attributes.normal); o.setAttribute("color", new THREE.BufferAttribute(C, 3)); o.setIndex(I); return o;
-    });
-  }
+  // a pair of glasses as one shape, its colours in its corners: the one a crowd wears (entities/eyewear.js)
+  function occSpecs(style, form) { const E = CBZ.eyewear; return E && E.STYLES[style] ? E.geometry(style, form, true) : null; }
   function occMat4(px, py, pz, rx, ry, rz, sx, sy, sz) {
     _occE.set(rx || 0, ry || 0, rz || 0, "YXZ");
     _occQ.setFromEuler(_occE);
