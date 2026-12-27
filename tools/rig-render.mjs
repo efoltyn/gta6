@@ -47,6 +47,7 @@ const read = (f) => readFileSync(new URL(f, ROOT), "utf8");
     for (const q of hit) this._plot(q % W, (q / W) | 0);
     this.fillStyle = save;
   };
+  C.rotate = C.rotate || function () {};      // (a print's turned motifs are drawn unturned)
   const lin = C.createLinearGradient;
   C.createRadialGradient = function (x0, y0, r0, x1, y1, r1) {
     const c = this._p(x1, y1), s = Math.abs(this._tx[0]), g = lin.call(this, 0, 0, 1, 0), at = g.at.bind(g);

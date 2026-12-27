@@ -271,7 +271,7 @@
     [0.30, 0.16, 0.24, 30, 0.30, 0.008, 0.036, 1], [0.34, 0.20, 0.26, 0, 0.10, 0.008, 0.024], [0.36, 0.20, 0.26, 40, 0.26, -0.008, -0.018, -1],
     [0.88, 0.16, 0.08, 180, 0.20, 0.018, 0.012], [0.90, 0.10, 0.07, 140, 0.22, -0.026, -0.016],
     [0.955, 0.030, 0.034, 82, 0.34, 0.075, 0, -1], [0.975, 0.030, 0.034, 98, 0.32, 0.068, 0, 1]];
-  const HEAD_M = [[0, 6.81, 6.81, 6.81]], HEAD_F = [[0, 4.755, 4.755, 4.755]];
+  const HEAD_M = [[0, 6.36, 6.81, 6.81]], HEAD_F = [[0, 4.46, 4.755, 4.755]];      // (the shoulder is widest a hand under its point)
   const SEAT_M = [[0, 8.90, 8.95, 8.95, 2.1], [0.12, 9.03, 9.32, 9.40, 2.15], [0.23, 8.95, 9.60, 8.95, 2.15]], SEAT_F = [[0, 9.20, 8.55, 10.20, 2.1], [0.07, 9.38, 8.55, 10.60, 2.12], [0.17, 9.34, 8.70, 10.32, 2.12]];
   const GROWN = {
     armUp: {
@@ -406,6 +406,15 @@
      Normals are the loft SURFACE's own (central differences on the whole
      segment), so two pieces cut from one arm meet with one shading, and the
      muscles shade at more than the mesh's own resolution. */
+  /* THE SHOULDER FALLS. An arm's round top stood as high outside its pivot as inside, and a broad
+     man's shoulders were a shelf from the neck to the arm. Everything over the pivot is pulled down by
+     this much of its height, more the further out: the trapezius slopes and the deltoid rounds off.
+     xi: how far out from the pivot, in arm half-widths; a: the arm's half-width over its length. The
+     arm, the trunk and a jacket's sleeve head all go through it, so what lay on what still does. */
+  function shoulderFall(xi, a) {
+    return 1 - 0.08 * sm01((xi + 1.2) / 0.7) - 0.46 * sm01((xi + 0.45) / 1.75) - Math.max(-0.06, Math.min(0.13, 1.75 * (a - 0.235))) * sm01((xi + 1.0) / 0.8);
+  }
+  const ARM_HANG = { M: 0.115, F: 0.155 };       // (the arm hangs that far out from upright: armOutZ)
   // skin: bare skin or cloth, for the light on it (world/materials.js); a grown limb's shape says the same, a child's need not
   function limbCanon(kind, variant, lod, aq, cut, side, skin) {
     const key = "C|" + kind + "|" + variant + "|" + lod + "|" + aq + (cut ? "|" + cut.join(",") : "") + (side ? "|" + side : "") + (skin ? "|skin" : "");
@@ -415,12 +424,13 @@
     const t0 = cut ? cut[0] : 0, t1 = cut ? cut[1] : sh.rows[sh.rows.length - 1][0], sc = cut ? cut[2] : 1;      // (shorts end above the joint)
     const ts = [t0].concat(limbTs(sh, lod).filter((t) => t > t0 + 0.015 && t < t1 - 0.015), [t1]);
     const n = lod >= 2 ? 2 : sh.grown ? (/^bare/.test(variant) ? 6 : 5) : (sh.smooth ? 4 : 5);     // segments per quadrant
-    const nd = lod >= 2 ? 1 : 2, nt = sh.grown && kind === "armUp" && lod < 2 && !(cut && cut[0] > 0) ? 4 : nd;      // dome rings between the end section and the apex (nt: the top's; a shoulder is seen)
+    const nd = lod >= 2 ? 1 : 2, nt = sh.grown && kind === "armUp" && lod < 2 && !(cut && cut[0] > 0) ? 6 : nd;      // dome rings between the end section and the apex (nt: the top's; a shoulder is seen)
     const a = aq / 100;
     const domeH = (row, k) => k * Math.max(row[0], row[1]) * a;
     const r0 = sh.at(t0), rN = sh.at(t1);
     // a cut end is closed by a near-flat cap (the other piece covers it)
     const topK = t0 > 0 ? 0.03 : sh.top, botK = cut && t1 < 1 ? 0.03 : sh.bot, open = sh.open && lod < 2;
+    const hang = sh.grown && kind === "armUp" && side && !(t0 > 0) ? ARM_HANG[/^[a-z]+F/.test(variant) ? "F" : "M"] : 0, hc = Math.cos(hang), hs = Math.sin(hang);
     // the surface: p = 0..1 down the segment, < 0 up the top dome (-1 = its
     // apex), > 1 down the bottom one (2)
     const surf = function (p, al, o3) {
@@ -435,6 +445,9 @@
       o3[0] = (R[0] * sx + m * Math.sin(al)) * c * sc;
       o3[1] = p < 0 ? -t0 + domeH(r0, topK) * Math.sin(th) : p > 1 ? -t1 - domeH(rN, botK) * Math.sin(th) : -t;
       o3[2] = R[2] + (R[1] * cx + m * Math.cos(al)) * c * sc;
+      if (hang && p < 0.2) {
+        const x = o3[0] * side * a, y = o3[1], u = x * hc - y * hs, v = (y * hc + x * hs); if (v > 0) { const w = v * shoulderFall(u / a, a); o3[0] = side * (u * hc + w * hs) / a; o3[1] = w * hc - u * hs; }
+      }
       return o3;
     };
     const ps = [];
@@ -645,7 +658,7 @@
     // (a painted leg is a trouser's: shorts are a flat colour over a bare shin)
     let shp = spec.shape ? (lod >= 2 ? spec.shape.replace(/\+\d/, "") : spec.shape) : spec.variant;
     if (paint) shp = shp.replace(paint.short ? /^shorts/ : /^(shorts|tee)/, "cloth");
-    const side = lod < 2 && spec.side && /^bare/.test(shp) ? spec.side : 0;      // (cloth, and anything far, is the same on either side)
+    const side = spec.side && (spec.kind === "armUp" || (lod < 2 && /^bare/.test(shp))) ? spec.side : 0;      // (but for the shoulder, cloth and anything far is the same on either side)
     const skin = !paint && !!spec.skin;
     const key = "B|" + spec.kind + "|" + shp + "|" + lod + "|" + aq + "|" +
       [spec.w, spec.d, spec.len, spec.y0, spec.boxH].map((x) => x.toFixed(4)).join(",") + "|" + (paint ? paint.key : "-") + (cut ? "|" + cut.join(",") : "") + (side ? "|" + side : "") + (skin ? "|skin" : "");
@@ -4234,7 +4247,7 @@
     S.topAt = (x, z) => {
       let lo = S.shoulderY, hi = S.yN + 0.02; const mid = S.full(S.slope(0.5)).zc, sd = z >= mid ? 1 : -1;
       for (let i = 0; i < 16; i++) { const y = (lo + hi) / 2, r = ringOf(S, x, y, sd); if (Math.abs(x) < r.a && sd * (chestZ(S, r, x, r.y, sd, 0.5) - z) > 0) lo = y; else hi = y; }
-      return (lo + hi) / 2;
+      return S.shoulderY + ((lo + hi) / 2 - S.shoulderY) * fallAt(S, x);
     };
     return S;
   }
@@ -4411,7 +4424,7 @@
   function armAt(S, y, ax, sd, sk) {
     const P = S.P, len = P.armUp - LIMB_TUCK, dy = y - S.shoulderY, bare = sk > 0.7, id = bare ? "armB" : "armC", sh = S[id] || (S[id] = limbShape("armUp", (bare ? "bare" : "tee") + (S.fem ? "F" : "M") + "+" + limbDef(P)));
     const t = dy < 0 ? -dy / len : 0, r = sh.at(t), T = S.R; let c = 1;
-    if (dy > 0) { const h = dy / (S.ballH || (S.ballH = limbAspect({ kind: "armUp", shape: "M", w: 2 * T, len }, 1) / 100 * r[0] * len)); if (h >= 1) return null; c = Math.sqrt(1 - h * h); }
+    if (dy > 0) { const h = dy / (S.ballH || (S.ballH = armK(S) * Math.max(r[0], r[1]) * len)); if (h >= 1) return null; c = Math.sqrt(1 - h * h); }
     const dx = ax - S.AX - (dy < 0 ? -dy * (P.armOutZ || 0) : 0), rx = r[0] * T * c, e = Math.abs(dx) / rx; if (e >= 1) return null;
     const z = r[1] * T * c * Math.sqrt(1 - e * e);
     return z + sd * r[2] * T * c + sh.mus(t, Math.atan2(dx, sd * z), 1) * T * c * z / Math.hypot(z, dx);
@@ -5636,6 +5649,7 @@
         N.setXYZ(i, a / m, b / m, c / m);
       }
     }
+    if (!S.kid && part !== "pelvis") shoulderSlope(S, g, oy, part !== "chest" || skinK === 1 ? 0 : (sleeveless(skinK) ? 0.0050 : 0.0014) * S.vs);
     if (part === "pelvis" && lod === 1 && hipsFollow()) (S.kid ? pelvisFollowMorphs : hipSkin)(g, S, oy);
     {
       const bareSkin = !!spec.skinny && !paint, cloth = !bareSkin && part !== "collar", R = S.R;
@@ -5676,6 +5690,18 @@
     if (lod >= 2) kin(g, part + (!paint && (spec.skinny || spec.bare) ? " skin" : "") + (paint ? "|" + paint.key : ""), KIN_TOL * 1.2);
     if (TORSO_GEO[key]) return TORSO_GEO[key];                     // (somebody could not wait for it)
     return (TORSO_GEO[key] = g);
+  }
+  // over the shoulders' level a grown trunk, and what is worn on it, falls outward as the arm does
+  const armK = (S) => S.armK || (S.armK = limbAspect({ kind: "armUp", shape: "M", w: 2 * S.R, len: S.P.armUp - LIMB_TUCK }, 1) / 100);
+  const fallAt = (S, x) => shoulderFall((Math.abs(x) - S.AX) / S.R, armK(S));
+  // (proud: over the arm's round top a shirt lies on it and not in it)
+  function shoulderSlope(S, g, oy, proud) {
+    const P = g.attributes.position, N = g.attributes.normal, y0 = S.shoulderY - oy, e = 0.004;
+    for (let i = 0; i < P.count; i++) {
+      const dy = P.getY(i) - y0, x = P.getX(i); if (dy <= 0 || Math.abs(x) < S.AX - 1.2 * S.R) continue;
+      const k = fallAt(S, x), dk = (fallAt(S, x + e) - fallAt(S, x - e)) / (2 * e), ny = N.getY(i) / k, nx = N.getX(i) - dy * dk * ny, nz = N.getZ(i), l = Math.hypot(nx, ny, nz) || 1;
+      P.setY(i, y0 + dy * k + proud * sm01((Math.abs(x) - S.AX) / S.R + 1.1) * sm01(dy / (0.6 * S.R))); N.setXYZ(i, nx / l, ny / l, nz / l);
+    }
   }
   /* THE HIPS GO WITH THE LEGS. A grown body's are skinned to them: each point follows
      each thigh by a share w, all of it under the leg line (there it lies inside the
@@ -5977,7 +6003,7 @@
         const sx = Math.sin(al), cz = Math.cos(al);
         let r = rho(Math.max(dy, -0.999 * A.down), sx, cz);
         if (w > 0) r = r + (rHem - r) * w;
-        const bx = r * sx, by = dy, bz = r * cz;       // body orientation, about the pivot
+        const bx = r * sx, by = dy > 0 && !S.kid ? dy * fallAt(S, S.AX + side * r * sx) : dy, bz = r * cz;       // body orientation, about the pivot
         keep.push(side * bx >= edge - 1e-6 ? 1 : 0);
         P.push(c * bx - sn * by, sn * bx + c * by, bz);
         const uv = fixed ? fixed : (paint ? paint.fn(CAP_FACE[f], k / nq, 0.93) : [0, 0]);
