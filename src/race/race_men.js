@@ -129,11 +129,44 @@
       const m = d.m; if (m.hitT < 2.4 && m.hitBy >= 0) { feel(d.car.id, m.hitBy, -(0.42 + 0.5 * d.temper)); m.lostT = 0; }
     };
 
-    P.drive = drive;
+    P.drive = drive; P.pits = true;
     world.touch = P.touch;
     return P;
 
     // ======================================================================
+    /* HOW OFTEN HE COMES IN is the car's business (car.needs()); this is the
+       driving: down onto the apron into three, under the wall, to his own stall
+       (his number on the grid), and away when the car is ready. race_session's
+       service() does the work while he stands on the brake. P.pits=false hands
+       this to somebody else. */
+    function box(d, car, cars, dt, v, fr, headErr, A) {
+      const m = d.m, inp = d.input, p = m.pit, sd = core.ds(0, car.s), at = PIT.boxS(car.id % PIT.boxes), to = at - sd;
+      p.t += dt; d.tactic = "pit"; inp.hold = false;
+      A.uMin = PIT.u - PIT.w / 2 + 1.2; A.uMax = D.WALL_U - 2; A.flinch = 0; A.roomUp = false; A.vCap = 1e9;
+      let lane = PIT.fastU, vt = PIT.speed, rate = 9;
+      if (p.go) { if (sd > PIT.s1 + 8 || sd < PIT.s0 - 20) { lane = D.INNER - 4; vt = sd > 205 && sd < 380 ? 42 : 26; rate = 5; } if (sd > 210 || sd < -200 || p.t > 60) { m.pit = null; d.laneU = car.u; d.w = 1; } }
+      else if (sd < -172 || sd > 200) { const q = Math.max(0, sd > 200 ? 90 : -308 - sd); lane = q > 45 ? D.INNER + 1.4 : D.INNER - 3.3; vt = sd > -308 && sd < -215 ? 30 : q ? Math.sqrt(30 * 30 + 2 * 5.5 * q) : 24; rate = 4.5; }
+      else if (sd > PIT.s0 - 12 && to < 46) { if (to < 17) lane = PIT.boxU; vt = Math.min(PIT.speed, Math.sqrt(Math.max(0, 2 * 5 * (to - 0.3)))); rate = 5 + v * 0.35; }
+      if (!p.go && Math.abs(to) < 2.6 && Math.abs(car.u - PIT.boxU) < 2.4 && (v < 5 || to < 0.4)) {
+        inp.throttle = 0; inp.brake = 1; inp.hold = true; inp.steer = 0;
+        if (car.pit && car.pit.done || p.t > 90) p.go = 1;
+        return inp;
+      }
+      if (!p.go && sd > PIT.s0 && to < -3 && sd < 200) p.go = 1;                                       // slid through it: round again
+      // whoever is in front of him on pit road
+      for (let i = 0; i < cars.length; i++) { const o = cars[i]; if (o === car) continue; const g = core.ds(car.s, o.s); if (g > 0 && g < 30 && Math.abs(o.u - car.u) < 2.6 && Math.abs(o.u - (Math.abs(lane - car.u) < 3 ? lane : car.u)) < 2.6) vt = Math.min(vt, Math.sqrt(Math.max(0, Math.max(0, o.speed) ** 2 + 14 * (g - 6.2)))); }
+      d.laneU += clamp(lane - d.laneU, -rate * dt, rate * dt); d.w = Math.min(1, d.w + dt * 3);
+      if (Math.abs(lane - d.laneU) < 1 && Math.abs(d.laneU - car.u) > 6) d.laneU = car.u + sgn(lane - car.u) * 6;
+      A.vt = vt; AI.follow(d, car, v, fr, headErr, A); if (car.u > PIT.wallU) { inp.brake = Math.min(inp.brake, car.u < D.INNER ? 0.42 : 0.6); if (Math.abs(car.latSpeed) > 2.5) inp.brake *= 0.4; } return inp;
+    }
+    function wantsBox(d, car) {
+      const m = d.m, n = d.wants, w = P.world, left = w.laps - car.lapS / L; if (!n || left < 1.3 || car.finished || d.cruise < 1) return false;
+      if (n.flat) return true;
+      if (n.fuelLaps < left + 0.15) { if (n.fuelLaps < 2.1 || (d.yellow > 0 && n.fuelLaps < left * 0.8 && left > 4)) return true; }
+      if (left > 3 && (n.tires > 0.86 + 0.06 * d.care || (d.yellow > 0 && n.tires > 0.42 && left > 6))) return true;
+      return n.body > 0.55 && left > 3 && !m.bodied && (m.bodied = 1);
+    }
+
     function drive(d, car, cars, dt, v, fr, headErr) {
       const m = d.m, inp = d.input, A = d.aim || (d.aim = { uMin: 0, uMax: 0, flinch: 0, roomUp: false, vCap: 0, vt: 0 });
       m.t += dt; m.hitT += dt; m.lostT += dt; m.coolT -= dt;
@@ -153,6 +186,8 @@
       const think = m.sense <= 0; if (think) { m.sense = 0.1; sense(d, car, cars, v); }
       mistakes(d, car, dt);
       const green = !(d.yellow > 0) && d.cruise >= 1;
+      if (P.pits && !m.pit && think && car.lap >= 1) { const sd = core.ds(0, car.s); if ((sd > 370 || sd < -350) && wantsBox(d, car)) { m.pit = { t: 0, go: 0 }; m.pass = m.shove = null; } }
+      if (m.pit) { eyes(d, car, null, null, null, 0, headErr, v, dt); return box(d, car, cars, dt, v, fr, headErr, A); }
 
       // ---- the ground he has: neighbours, the car ahead, the man behind ------
       let uMin = D.INNER + 1.1, uMax = D.WALL_U - 2.0, vCap = Infinity, flinch = 0, roomUp = false;
@@ -389,7 +424,7 @@
       if (d.mistake) { d.mistakeT -= dt; if (d.mistakeT <= 0) d.mistake = null; return; }
       if (d.yellow || car.lapS < 120) return;
       const f = 1 + 3.2 * m.press + 1.5 * car.real.fatigue + (m.lostT < 40 ? d.temper * 1.5 : 0);
-      if (d.rand() < dt * f * (0.0035 + 0.026 * (1 - d.skill) * (1 - d.skill))) {
+      if (d.rand() < dt * f * (0.0055 + 0.034 * (1 - d.skill) * (1 - d.skill))) {
         const r = d.rand();
         d.mistake = r < 0.34 ? "late" : r < 0.55 ? "lift" : r < 0.8 ? "wide" : "wiggle";
         d.mistakeT = d.mistake === "late" ? 2.2 : d.mistake === "wide" ? 1.5 : d.mistake === "lift" ? 0.5 : 0.8;
@@ -456,11 +491,11 @@
         const g = core.ds(car.s, o.s); if (g < 3.5 || g > 12) continue;
         const q = P.like(car.id, o.id), line = Math.abs(o.u - car.u);
         // the hot ones do it now; the others remember until it matters
-        if (q < -0.5 + 0.12 * (1 - d.temper) - (late ? -0.1 : 0) && line < 4 && d.rand() < 0.10 * (0.25 + d.temper) && d.clean < 0.8) {
+        if (q < -0.42 + 0.14 * d.temper + (late ? 0.08 : 0) && line < 3.4 && d.rand() < 0.10 * (0.25 + d.temper) && d.clean < 0.8) {
           m.shove = o; m.bump = 0; m.shoveT = 2.4; m.shoves++; m.coolT = 14; m.pass = null; feel(car.id, o.id, 0.45); return;
         }
         // stuck behind a slower man who will not move, coming to the corner: the bumper
-        if (g < 7.5 && line < 1.2 && m.stuck > 2.5 + 6 * d.patience && q < 0.25 && !corner && d.clean + 0.25 * d.rand() < 0.75 && AI.mayDo(car.s + 45, car.u, 1) < 60 && d.rand() < 0.25 * d.nerve * (d.last ? 2 : 1)) {
+        if (g < 7.5 && line < 1.2 && m.stuck > 1.6 + 4 * d.patience && q < 0.25 && d.clean + 0.25 * d.rand() < 0.8 && AI.mayDo(car.s + 45, car.u, 1) < 60 && d.rand() < 0.3 * d.nerve * (d.last ? 2 : 1)) {
           m.shove = o; m.bump = 1; m.shoveT = 1.1; m.shoves++; m.coolT = 9; m.stuck = 0; return;
         }
       }

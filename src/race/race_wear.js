@@ -45,7 +45,7 @@
      car.damage       front rear left right engine aero, 0..1
      car.parts        splitter frontCover spoiler rearCover: 0 on, 1 hanging, 2 gone
      car.motor        { water, health, cyl, blown }
-     car.out          "" | "engine" | "crash" : it is not coming back
+     car.out          "" | "engine" | "crash" | "fuel" : it is not coming back round by itself
      car.changeTires(which)   "all" | "right" | "left" | [indexes]
      car.addFuel(l)           → litres that went in
      car.repair(zone, amount) zone "front"|"rear"|"left"|"right"|"all", 0..1:
@@ -274,11 +274,12 @@
       t.dirt += clamp(dirt - t.dirt, -dt * 0.35, dt * 4) ; if (t.dirt < 0) t.dirt = 0;
     }
     // ---- fuel, motor
+    if (car.fuel <= 0 && !car.out) car.out = "fuel";
     if (car.fuel > 0) car.fuel = Math.max(0, car.fuel - (this.joules || 0) * 1.05e-7 * w.burn - dt * 0.0006 * w.burn);
     this.joules = 0;
     if (!M.blown) {
-      const air = clamp(v / 45, 0.08, 1.15) * (1 - 0.30 * car.draft) * (1 - 0.72 * car.damage.front) * (1 - 0.4 * M.grille);
-      const heat = 0.35 + 0.85 * car.throttle * clamp(car.rpm / 9000, 0.2, 1);
+      const air = clamp(v / 45, 0.24, 1.15) * (1 - 0.30 * car.draft) * (1 - 0.72 * car.damage.front) * (1 - 0.4 * M.grille);
+      const heat = car.fuel <= 0 ? 0 : 0.10 + 0.25 * Math.min(1, v / 30) + 0.85 * car.throttle * clamp(car.rpm / 9000, 0.2, 1) * this.power;
       M.water += dt * (heat * 1.9 - (M.water - AIR) * air * 0.0235);
       M.water = Math.max(AIR, M.water);
       if (M.water > 122) M.health = Math.max(0, M.health - dt * (M.water - 122) * 0.0011);
@@ -339,7 +340,7 @@
           const I = which === "right" ? [1, 3] : which === "left" ? [0, 2] : Array.isArray(which) ? which : [0, 1, 2, 3];
           for (const i of I) { const t = car.wheels[i]; const rub = t.rub; newTire(t, AIR + 10); t.rub = rub * 0.35; }
         };
-        car.addFuel = (l) => { const n = clamp(l, 0, TANK - car.fuel); car.fuel += n; return n; };
+        car.addFuel = (l) => { const n = clamp(l, 0, TANK - car.fuel); car.fuel += n; if (n > 1 && car.out === "fuel") car.out = ""; return n; };
         car.repair = (zone, amount) => {
           const a = clamp(amount == null ? 0.5 : amount, 0, 1), Z = zone === "all" || !zone ? ["front", "rear", "left", "right"] : [zone], Dm = car.damage, P = car.parts;
           for (const z of Z) {

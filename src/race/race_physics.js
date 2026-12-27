@@ -245,7 +245,8 @@
       driveF = -Math.min(900, 45 * ratio * sp.eff / sp.rWheel * (car.rpm / 6000)); // engine braking
     }
     if (reverse) { driveF = -driveF; if (vf < -8) driveF = 0; }
-    if (real) { if (driveF > 0 || reverse) { driveF *= real.power; real.joules = (real.joules || 0) + Math.abs(driveF * vf) * h; } }
+    if (real) { if (driveF > 0 || reverse) { driveF *= real.power; if (real.power === 0 && Math.abs(vf) < 3.5) driveF = Math.sign(driveF) * 2600;       // dead: the starter will still walk her along in first
+ real.joules = (real.joules || 0) + Math.abs(driveF * vf) * h; } }
     // auto-shift
     if (!reverse && car._shiftT <= 0) {
       if (car.rpm > sp.shiftUp && car.gear < sp.gears.length) {

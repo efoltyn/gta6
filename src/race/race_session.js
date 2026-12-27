@@ -281,7 +281,8 @@
       if(!car.pit) car.pit={stall:i,seconds:4,done:false};
       car.pit.seconds-=dt;
       if(car.pit.seconds<=0) {
-        for(const w of car.wheels){w.temp=65;w.wear=0;}
+        if(car.real){car.changeTires("all");car.addFuel(Infinity);if(car.needs().body>.2||car.out)car.repair("all",.75);}
+        else for(const w of car.wheels){w.temp=65;w.wear=0;}
         car.pit.done=true;
         car.pit.seconds=0;
         if(car.isPlayer) on.flash("GO", "green");
