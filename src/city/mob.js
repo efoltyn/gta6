@@ -328,6 +328,7 @@
   }
 
   // ---------------------------------------------------------------- dress
+  const aher = [];                                // whose people he is of (entities/heritage.js): his face and the cut of his hair
   const FOLK = (u, v) => (CBZ.townFolk ? CBZ.townFolk(u, v) : { skin: 0xba8b6f, hair: 0x2a2018 });       // (entities/heritage.js)
   const PANTS = [0x2a3446, 0x3b3f47, 0x1f2226, 0x4a4036, 0x5a6270, 0x2d3a52, 0x334463, 0x6d6654, 0x23262c, 0x3a4a63, 0x514a42, 0x1b1d22];
   /* WHAT PEOPLE REALLY HAVE ON IN THE STREET: dark and washed out, grey, navy, black, olive, brown, now and then something
@@ -357,7 +358,7 @@
     for (let j = 0; j < G.length; j++) { acc += Math.max(0.01, +G[j].share || 1) / tot; if (r <= acc) { gi = j; break; } gi = j; }
     const grp = G[gi];
     const col = hexOf(grp.color, hexOf(mob.color, 0x6e2b33));
-    const who = FOLK(h01(k, mob.seed, 12), h01(k, mob.seed, 13)); askin[i] = who.skin; ahair[i] = who.hair;
+    const who = FOLK(h01(k, mob.seed, 12), h01(k, mob.seed, 13)); askin[i] = who.skin; ahair[i] = who.hair; aher[i] = who.heritage || null;
     apants[i] = PANTS[(h01(k, mob.seed, 14) * PANTS.length) | 0];
     const w = h01(k, mob.seed, 15);
     // (their colour in three washes: nobody bought them all in one shop)
@@ -381,7 +382,7 @@
     return gi;
   }
   function dressOfficer(i, kind) {
-    askin[i] = FOLK(h01(i, 7, 21), 0.5).skin;
+    { const who = FOLK(h01(i, 7, 21), 0.5); askin[i] = who.skin; aher[i] = who.heritage || null; }
     if (kind === "army" || kind === "guard") { ashirt[i] = 0x4b5236; apants[i] = 0x434a31; ahair[i] = 0x3b4229; }
     else { ashirt[i] = 0x1b2436; apants[i] = 0x161c28; ahair[i] = 0x10141c; }
     ahat[i] = 0; S.gear[i] = 0; S.scale[i] = 0.97 + 0.06 * h01(i, 7, 38); S.girth[i] = 1.04; abody[i] = 0; ashoes[i] = 0x141414; asleeve[i] = ashirt[i];
@@ -404,7 +405,7 @@
   // colours the full rig is painted with when this agent is promoted
   function lookOf(i) {
     const G = CBZ.crowdGPU;
-    S.look[i] = G ? G.look({ civilian: !aside[i], hatted: !!ahat[i], build: abody[i] ? "f" : "m", skin: askin[i], shirt: ashirt[i], pants: apants[i], hair: ahair[i], shoes: ashoes[i], sleeve: asleeve[i] }) : -1;
+    S.look[i] = G ? G.look({ civilian: !aside[i], hatted: !!ahat[i], build: abody[i] ? "f" : "m", skin: askin[i], shirt: ashirt[i], pants: apants[i], hair: ahair[i], shoes: ashoes[i], sleeve: asleeve[i], heritage: aher[i] }) : -1;
   }
 
   // ---------------------------------------------------------------- mobs
