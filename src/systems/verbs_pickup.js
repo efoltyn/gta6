@@ -426,7 +426,17 @@
       const down = !!(target.dead || target.ko > 0);
       pt = _tf.set(p.x, (p.y || 0) + (down ? 0.2 : 0.9), p.z);
     }
-    return start(actor, { x: pt.x, y: pt.y, z: pt.z, kind: opts.kind || "cash" }, opts, false);
+    if (opts.search && tch && V.contactPoint && actor?.pos) {
+      opts.at = opts.at || "pocketR";
+      const left = V.contactPoint(tch, "pocketL", new THREE.Vector3());
+      const p = actor.pos;
+      const cost = q => Math.hypot(q.x - p.x, q.z - p.z) - 0.7 * (q.y - p.y);
+      if (left && cost(left) < cost(pt)) { pt = left; opts.at = "pocketL"; }
+      opts.search = tch;
+    }
+    const take = start(actor, { x: pt.x, y: pt.y, z: pt.z, kind: opts.kind || "cash" }, opts, false);
+    if (take && !take.done && opts.search === tch && tch && !target.dead) tch._searchTake = take;
+    return take;
   };
   function sameActor(P, B) {
     if (P.B && P.B.isPlayer && B.isPlayer) return true;
@@ -999,6 +1009,11 @@
       P.wroteModel = false;
       setHand(ch, P.hand, P.handPose0 || "relaxed");
     }
+    if (P.opts.search?._searchTake === P) {
+      const body = P.opts.search;
+      body._searchTake = null;
+      if (P.rise && body.fall === P.rise && body.fall.on) CBZ.meleePoses?.getUp(body);
+    }
     if (ch && ch.pickupHand === P.hand) ch.pickupHand = null;
     P.done = true;
     P.cancelled = !!cut;
@@ -1017,6 +1032,12 @@
       P.t += dt;
       const was = P.phase;
       P.phase = phaseOf(P);
+      // Track the hip as a ragdoll settles without replanning the step.
+      const searched = P.opts.search;
+      if (searched?.body && !P.grabbed && V.contactPoint) {
+        const at = V.contactPoint(searched, P.opts.at, _tf);
+        if (at) P.point.lerp(at, 1 - Math.exp(-20 * dt));
+      }
       if (!P.fp) poseBody(P, false);
       if (P.put) {
         if (!P.fp) seatPutTP(P);

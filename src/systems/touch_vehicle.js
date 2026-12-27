@@ -56,8 +56,8 @@
               player could BOARD A TANK AND NEVER GET OUT: no EXIT, no FIRE,
               no dial, and the on-foot cluster is hidden by body.tveh-on the
               whole time. Now a real context.
-              FIRE  = tap → CBZ.cityArmorFire() (tank or map-targeted Patriot;
-                      an unarmed truck has no dead button)
+              FIRE  = tap → CBZ.cityArmorFire() on directly aimed guns and HIMARS
+              TARGET = the strike map for Patriot and HIMARS
      NO EXIT PILL IN ANY CONTEXT. The way out of every seat (car, passenger
               seat, boat, cockpit, armor, saddle, chair, bed) is ONE button,
               #tExit, in ONE place, owned by systems/seat_exit.js. This layer
@@ -430,7 +430,9 @@
       const isLauncher = fm === "patriot" || fm === "mlrs";
       const homPill = (isCannon && CBZ.lockonHomingSet) ? pill("tvHoming", CBZ.lockonHomingOn && CBZ.lockonHomingOn() ? "HOMING" : "MANUAL", "tv-sm") : "";
       const mapPill = (isLauncher && CBZ.fullMap && CBZ.fullMap.open) ? pill("tvTarget", "TARGET", "tv-sm tv-go") : "";
-      html = isArmedArmor() ? (homPill + mapPill + FIRE_BTN) : "";
+      // Patriot requires a mark. A second trigger here only reopened Target.
+      const direct = fm === "patriot" && mapPill && CBZ.fullMap.pick ? "" : FIRE_BTN;
+      html = isArmedArmor() ? (homPill + mapPill + direct) : "";
     } else if (next === "heli" || next === "wing") {
       // THE FLIGHT DECK. Order here is irrelevant: refreshDeck() places every
       // one of these by the rect touchLayout.flightDeck computes for it.
@@ -1103,7 +1105,7 @@
       const read = CBZ.speedRead ? CBZ.speedRead(rec && rec.v)
         : { n: Math.round(Math.abs((rec && rec.v) || 0) * 2.2369), unit: "MPH" };
       const H = CBZ.cityArmorHealth ? CBZ.cityArmorHealth() : null, bad = H && H.says ? H.says + (H.fuse > 0 ? " " + Math.ceil(H.fuse) : "") : "";
-      const sub = bad || (rec && rec.kind === "tank" ? "TANK" : rec && rec.kind === "patriot" ? "PATRIOT" : "ARMOR"), hk = hpKey();
+      const sub = bad || (rec?.kind === "tank" ? "TANK" : rec?.kind === "patriot" ? "PATRIOT" : rec?.kind === "mlrs" ? "HIMARS" : "ARMOR"), hk = hpKey();
       if (read.n !== lastSpeed || sub !== lastSub || hk !== lastHp) {
         lastSpeed = read.n; lastSub = sub; lastHp = hk;
         drawDial(read.n, read.unit === "KM/H" ? 120 : 75, read.unit, sub, !!bad);

@@ -4808,6 +4808,24 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
       contact(s,clothPoint);
       clothPoint.applyMatrix4(clothInverse).toArray(p,k);
     }
+    // A coat seam above the swinging tails can catch the edge of a desk.
+    // Only project the fitted part while furniture is in contact range.
+    if (low && s.nTops) {
+      if (!own.upper) {
+        const tails = new Set(low);
+        own.upper = [];
+        for (let i = 0; i < count; i++) if (!tails.has(i)) own.upper.push(i*3);
+      }
+      for (const k of own.upper) {
+        clothPoint.fromArray(q,k).applyMatrix4(clothWorld);
+        contact(s,clothPoint);
+        clothPoint.applyMatrix4(clothInverse).toArray(p,k);
+      }
+      own.fittedContact = true;
+    } else if (own.fittedContact) {
+      for (const k of own.upper) { p[k]=q[k]; p[k+1]=q[k+1]; p[k+2]=q[k+2]; }
+      own.fittedContact = false;
+    }
     own.dropAge = s.age;
     own.g.attributes.position.needsUpdate = true;
     own.g.computeVertexNormals();

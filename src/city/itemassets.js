@@ -2063,6 +2063,8 @@
       }
     },
     glasses: function (g, C, name) {
+      const pair = CBZ.eyewear?.display?.(name, LOD < 1);
+      if (pair) { g.add(pair); return; }
       const n = String(name || "").toLowerCase();
       const frame = C.sA, lens = /retro|clear|frames/.test(n) ? S(0x6a7480) : S(0x101418), metal = S(0xc9a44a);
       const avi = /aviator/.test(n);

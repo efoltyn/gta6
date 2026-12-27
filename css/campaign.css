@@ -626,7 +626,7 @@ body.campaign-active.mode-city #cityWasted > * { display: none !important; }
 
 /* Hide every top-level city instrument except the crosshair and the
    top-right column (the stars, below). */
-body.campaign-active.mode-city #cityHud #cHud > :not(#cCross):not(#cTopRight) {
+body.campaign-active.mode-city #cityHud #cHud > :not(#cTopRight) {
   display: none !important;
 }
 /* WANTED_STARS_V2 (wanted.js stamps body.wanted-stars-v2): the wanted-star

@@ -945,6 +945,17 @@
   function deliverNew(spec, opts) {
     opts = opts || {};
     const me = here(); if (!me || !inCity()) return { ok: false, msg: "Delivery only in the city." };
+    // A motorcycle has no cabin for the courier's car boarding job.
+    // Reserve a clear, unseen bay before charging. A failed search leaves
+    // the money with the buyer and no bike stranded in a traffic lane.
+    const bike = CBZ.cityEcon?.carByName?.(spec.name)?.body === "motorcycle";
+    if (bike && opts.dest !== "home") {
+      const s = kerbSpot(me.x,me.z,{unseen:true,min:25,reach:220,halfW:.52,halfL:1.2});
+      if (!s) return {ok:false,msg:"No free space nearby."};
+      const c = spawnCar(spec,s.x,s.z,s.heading);
+      if (!c) return {ok:false,msg:"No delivery available."};
+      return {ok:true,msg:spec.name + " is parked nearby.",gps:s};
+    }
     const e = { id: ++seq, kind: "car", who: "courier", from: "Carvana", label: spec.name, spec: spec, src: null,
       dest: "kerb", phase: "away", t: 0, eta: 8, car: null, body: null, driver: null, spot: null };
     if (opts.dest === "home") {
@@ -954,7 +965,7 @@
       drives.forEach(function (d) { if (d.free > 0 && (!best || Math.hypot(d.stands[0].x - me.x, d.stands[0].z - me.z) < Math.hypot(best.stands[0].x - me.x, best.stands[0].z - me.z))) best = d; });
       if (!best) return { ok: false, msg: "No free space on your drive." };
       const stand = best.stands[best.used] || best.stands[0];
-      if (Math.hypot(stand.x - me.x, stand.z - me.z) > 260) {
+      if (bike || Math.hypot(stand.x - me.x, stand.z - me.z) > 260) {
         // you are nowhere near: it is on the drive when you get home
         if (!H.keepOnDrive(best.lot, spec)) return { ok: false, msg: "No free space on your drive." };
         return { ok: true, msg: spec.name + " is on your drive at home.", gps: stand };

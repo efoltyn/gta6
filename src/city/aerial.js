@@ -45,7 +45,7 @@
   function title(s) { s = String(s || ""); return s === s.toUpperCase() ? s.toLowerCase().replace(/\b[a-z]/g, function (q) { return q.toUpperCase(); }) : s; }
   function places() {
     const out = [], f = F();
-    if (f) for (const p of f.places) out.push({ name: p[0], x: p[1], z: p[2] });
+    if (f) f.places.forEach((p,i) => out.push({ name: f.name?.(i) || p[0], x: p[1], z: p[2] }));
     const Z = safe(function () { return CBZ.cityZones(); }, null) || [];
     for (const z of Z) if (z && z.name && isFinite(z.cx)) out.push({ name: title(z.name), x: z.cx, z: z.cz });
     for (const s of CBZ.settlements || []) if (s && s.name && isFinite(s.cx != null ? s.cx : s.x)) out.push({ name: title(s.name), x: s.cx != null ? s.cx : s.x, z: s.cz != null ? s.cz : s.z });
@@ -66,9 +66,61 @@
   }
   function nameAt(x, z) {
     const f = F();
-    if (f) { let b = null, d = 520; for (const p of f.places) { const q = Math.hypot(p[1] - x, p[2] - z); if (q < d) { d = q; b = p[0]; } } if (b) return b; }
+    if (f) {
+      let b = -1, d = 520;
+      for (let i=0; i<f.places.length; i++) {
+        const p=f.places[i], q=Math.hypot(p[1]-x,p[2]-z);
+        if (q < d) { d=q; b=i; }
+      }
+      if (b >= 0) return f.name?.(b) || f.places[b][0];
+    }
     const zn = safe(function () { return CBZ.cityZoneAt(x, z); }, null);
     return zn && zn.name ? title(zn.name) : null;
+  }
+
+  // Match the map's orientation. Distances are from the named landmark
+  // or town centre, independent of the viewer's position and heading.
+  const directions = ["north","northeast","east","southeast","south","southwest","west","northwest"];
+  function landmarks() {
+    const gov = F()?.government;
+    if (!gov) return [];
+    const out = [];
+    if (gov.execmansion) out.push({name:"White House",x:gov.execmansion[0],z:gov.execmansion[1]});
+    if (gov.capitol) out.push({name:"Capitol",x:gov.capitol[0],z:gov.capitol[1]});
+    return out;
+  }
+  function locate(x, z) {
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return "";
+    const f=F();
+    let nearest="", distance=Infinity, dx=0, dz=0;
+    function consider(name, cx, cz) {
+      const d=Math.hypot(x-cx,z-cz);
+      if (name && d < distance) { distance=d; nearest=name; dx=x-cx; dz=z-cz; }
+    }
+    if (f) {
+      const land=f.reservedAt?.(x,z);
+      if (land && (land.kind === "airport" || land.kind === "estate") && land.name) return land.name;
+      for (const p of landmarks()) {
+        if (Math.hypot(x-p.x,z-p.z) < 450) consider(p.name,p.x,p.z);
+      }
+      if (distance <= 85) return nearest;
+      const town=nameAt(x,z);
+      if (town && distance > 260) return town;
+      f.places.forEach((p,i) => consider(f.name?.(i) || p[0],p[1],p[2]));
+    } else {
+      const area=CBZ.city?.arena;
+      if (area && x >= area.minX && x <= area.maxX && z >= area.minZ && z <= area.maxZ) {
+        const district=nameAt(x,z);
+        if (district) return district;
+      }
+      const reg=CBZ.cityAnyRegion?.(area,x,z,0);
+      if (reg?.name && !reg.underlay && !reg.link && !reg.road) return title(reg.name);
+      for (const p of places()) consider(p.name,p.x,p.z);
+    }
+    if (!nearest || distance < 90) return nearest;
+    const dir=directions[(Math.round(Math.atan2(dx,-dz)*4/Math.PI)+8)%8];
+    const range=distance < 975 ? Math.round(distance/50)*50+" m" : (distance/1000).toFixed(1)+" km";
+    return range+" "+dir+" of "+(nearest==="White House" || nearest==="Capitol" ? "the " : "")+nearest;
   }
 
   // ---------------------------------------------------------------- colour
@@ -292,7 +344,7 @@
   }
 
   CBZ.aerial = {
-    paint: paint, strokes: strokes, read: read, road: road, find: find, within: within, name: nameAt, places: places, light: hourLight,
+    paint: paint, strokes: strokes, read: read, road: road, find: find, within: within, name: nameAt, locate, landmarks, places: places, light: hourLight,
     spot: function (x, z, y) { return V.Q && pt(x, lie(V.Q, x, z) + (y || 0), z) ? [P[0], P[1], P[2], V.k / P[2]] : null; },
     forget: function () { KEPT.clear(); },
   };

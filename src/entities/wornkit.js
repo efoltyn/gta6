@@ -1037,6 +1037,11 @@ workfront: { tint: true, build(M, B) {
     if (o.geometry !== W.g) { o.geometry = W.g; o.userData.pedInstSkip = true; }
     // Drop lighting belonged to the folded coat, including its upper seams.
     if (W.dropAge != null) {
+      if (W.fittedContact) {
+        W.g.attributes.position.array.set(base.attributes.position.array);
+        W.g.attributes.position.needsUpdate = true;
+        W.fittedContact = false;
+      }
       W.g.attributes.normal.array.set(base.attributes.normal.array);
       W.g.attributes.normal.needsUpdate = true;
       W.dropAge = null;

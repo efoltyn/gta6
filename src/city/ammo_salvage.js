@@ -48,9 +48,14 @@
     return d2;
   }
   function takeInHand(d, done) {
-    if (!C.verbs?.pickup) { done(); return; }
-    C.verbs.pickup(C.player, d.mesh || {x:d.x, y:d.y, z:d.z, kind:"gun"},
-      {pose:"grip", keep:true, onTaken:done});
+    const V = C.verbs, w = gun(d.weapon);
+    const spare = w && C.hasWeapon(w.id);
+    // A pocket search can already be at contact. Starting another take in
+    // its callback cuts the reach short and brings a second gun into view.
+    if (!V?.pickup || V.pickupOf?.(C.player)?.taken) { done(); return; }
+    V.pickup(C.player, d.mesh || {x:d.x, y:d.y, z:d.z, kind:"gun"},
+      spare ? {pose:"grip", copy:false, dur:0.46, onTaken:done}
+            : {pose:"grip", keep:true, onTaken:done});
   }
 
   // The host samples the newest received positions, not the delayed rigs.
@@ -163,6 +168,7 @@
     if (m.op !== "take" || !Number.isSafeInteger(m.a) || rounds(m.w, m.a) !== m.a) return;
     paid.add(m.k); mirrors.delete(m.k);
     const item = d || {x:m.x, y:m.y, z:m.z};
+    item.weapon = m.w;
     takeInHand(item, function () {
       discard(item);
       if (item.collected || !paid.has(m.k) || !net.guest() || net.hostId !== m.id) return;

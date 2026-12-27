@@ -1585,9 +1585,11 @@
     };
     const Vb = CBZ.verbs;
     if (!CBZ.player.driving && Vb && Vb.takeFrom) {
-      if (Vb.pickupOf && Vb.pickupOf(CBZ.player)) { doLoot(); return; }
-      const started = Vb.takeFrom(CBZ.player, p, { at: "pocketR", kind: "cash", key: p, onTaken: doLoot });
-      if (!started) doLoot();
+      if (Vb.pickupOf?.(CBZ.player)) return;
+      // The body may be face down or turned away. Reach for the nearer
+      // accessible pocket and let the hand come clear before the rise.
+      if (!p.dead && p.char?.fall?.phase === "getup") return;
+      Vb.takeFrom(CBZ.player, p, { at:"pocketR", kind:"cash", key:p, search:true, onTaken:doLoot });
     } else {
       doLoot();
     }
@@ -2023,7 +2025,7 @@
       const loot = function () { const dl = CBZ.cityLootCorpse(c); if (dl) surfaceLoot(dl); };
       const prop = c._invLootProp;
       if (prop && prop.parent) Vb.pickup(CBZ.player, prop, { pose: "card", key: c, onTaken: loot });
-      else if (Vb.takeFrom) Vb.takeFrom(CBZ.player, c, { at: "pocketR", kind: "cash", key: c, onTaken: loot });
+      else if (Vb.takeFrom) Vb.takeFrom(CBZ.player, c, { at: "pocketR", kind: "cash", key: c, search:true, onTaken: loot });
       else loot();
       return;
     }

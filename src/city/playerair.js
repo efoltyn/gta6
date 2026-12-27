@@ -327,12 +327,19 @@
   }
 
   // ============================================================ AIRSTRIKE =====
-  function strikeTarget() {
-    const wp = (CBZ.fullMap && CBZ.fullMap.waypoint) ? CBZ.fullMap.waypoint() : null;
-    if (wp && wp.x != null) return { x: wp.x, z: wp.z, label: wp.label || "waypoint" };
-    const P = player(); if (!P) return null;
-    const y = (CBZ.cam && CBZ.cam.yaw) || 0;
-    return { x: P.pos.x - Math.sin(y) * 34, z: P.pos.z - Math.cos(y) * 34, label: "your sights" };
+  // The hangar's private flight uses the same map as national orders.
+  // Only the confirmed flight can charge the player or start rearming.
+  function pickPrivateStrike() {
+    const W = CBZ.warroom;
+    return !!CBZ.fullMap?.pick({
+      title:"F-35 AIRSTRIKE", confirm:"Send", tone:"strike", coordinates:true,
+      rings:W?.rings("strike"),
+      labelAt:(x,z) => CBZ.aerial?.locate?.(x,z) || "",
+      validateAt:() => !canStrike() || player()?.dead ? "Jet unavailable" : strikeCD > 0 ? "Jet rearming" :
+        (g.cash || 0) + (g.cityBank || 0) < STRIKE_COST ? "Need " + money(STRIKE_COST) : "",
+      reviewAt:(x,z) => [money(STRIKE_COST), W?.reviewStrike?.(null,x,z,"private")].filter(Boolean).join(" · "),
+      onPick:(x,z,label) => CBZ.cityCallAirstrike({x,z,label}),
+    });
   }
 
   /* ==========================================================================
@@ -711,8 +718,10 @@
     if (CBZ.strategicRelease) {
       try { b = CBZ.strategicRelease(f.kind, _relP, f.rv, { by: f.by, byPlayer: f.byPlayer, stateAct: f.stateAct, age: ago }); } catch (e) { b = null; }
     }
-    if (b && b.sol) f.impacts.push({ at: f.t - ago + (b.sol.t > 0 ? b.sol.t : a.tf), x: b.sol.x, z: b.sol.z, kind: f.kind });
-    else f.impacts.push({ at: f.t - ago + a.tf, x: a.x, z: a.z, kind: f.kind, fallback: true });
+    // Flight time and ballistic time can diverge during a hitch or hitstop.
+    // A guided round can also change course after it leaves the rack.
+    if (b && b.sol) f.impacts.push({ store:b, kind:f.kind });
+    else if (!CBZ.strategicRelease) f.impacts.push({ at: f.t - ago + a.tf, x: a.x, z: a.z, kind: f.kind, fallback: true });
     f.released++;
     jt.lastRel = f.t;
     // one release noise per beat: a B-52 rippling 27 in a second is a stick, not 27 whooshes
@@ -821,10 +830,18 @@
     }
     for (let i = f.impacts.length - 1; i >= 0; i--) {
       const im = f.impacts[i];
-      if (f.t < im.at) continue;
+      if (im.store) {
+        if (im.store.abandoned) { f.impacts.splice(i, 1); continue; }
+        if (!im.store.landed) continue;
+        im.x = im.store.sol.x; im.z = im.store.sol.z;
+        im.at = f.t;
+        im.store = null;
+      } else {
+        if (f.t < im.at) continue;
+        fallbackBlast(f, im);
+      }
       f.impacts.splice(i, 1);
       f.hits++;
-      if (im.fallback) fallbackBlast(f, im);
       if (f.onImpact) { try { f.onImpact(im, f, f.hits); } catch (e) {} }
     }
     // THE AEROPLANES ARE THE ALERT: a repeating engine roar keyed to the lead's
@@ -840,19 +857,12 @@
       CBZ.sfx("rumble", { dist: d, volume: f.af.heavy ? 1.0 : 0.9, force: true, ghost: true });
       if (d < 55) CBZ.sfx("wind", { dist: d, volume: 1.0, force: true, ghost: true });  // close pass: the air itself tears
     }
-    return (allOut && !f.impacts.length && f.released >= f.total) || f.t > f.life;
+    return !f.impacts.length && ((allOut && f.released >= f.total) || f.t > f.life);
   }
   function updateFlights(dt) {
     for (let i = flights.length - 1; i >= 0; i--) {
       const f = flights[i];
       if (!tickFlight(f, dt)) continue;
-      // anything still in the air when the clock runs out lands now, so no
-      // caller is left waiting on an impact that never reports
-      while (f.impacts.length) {
-        const im = f.impacts.shift(); f.hits++;
-        if (im.fallback) fallbackBlast(f, im);
-        if (f.onImpact) { try { f.onImpact(im, f, f.hits); } catch (e) {} }
-      }
       f.finished = true;
       despawnFlight(f);
       if (f.onDone) { try { f.onDone(f); } catch (e) {} }
@@ -914,8 +924,8 @@
       return false;
     }
     if (strikeCD > 0) { note("Jet rearming · " + Math.ceil(strikeCD) + "s.", 2); return false; }
-    tgt = tgt || strikeTarget();
-    if (!tgt) { note("No target, set a waypoint [M] or aim at the ground.", 2.6); return false; }
+    if (!tgt) return pickPrivateStrike();
+    if (!Number.isFinite(tgt.x) || !Number.isFinite(tgt.z) || player()?.dead) return false;
     if (((g.cash || 0) + (g.cityBank || 0)) < STRIKE_COST) { note("An airstrike costs " + money(STRIKE_COST) + ".", 2.6); return false; }
     // your F-35: one jet, its two 2,000 lb JDAMs walked across the mark
     const f = strikeFlight({ x: tgt.x, z: tgt.z, jets: 1, bombs: 2, alt: 70, byPlayer: true, label: tgt.label || "" });

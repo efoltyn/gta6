@@ -35,7 +35,7 @@
   function sayOf(s) { if (s.say) return say(s.say); const sub = s.sub && s.sub !== s.h ? s.sub : ""; return say(s.h) + "." + (sub ? " " + say(sub) + "." : ""); }
   function ago(s) { if (s == null || s.t == null) return ""; const a = News().age(s); return a < 90 ? "Just now" : a < 3600 ? Math.round(a / 60) + " minutes ago" : "Earlier today"; }
   function whereWhen(p, a) { return p && a ? p + ", " + a.charAt(0).toLowerCase() + a.slice(1) : p || a; }
-  function placeName(s) { return s.place || s.at && Air() && Air().name(s.at.x, s.at.z) || News().world.here() || News().world.home().name || ""; }
+  function placeName(s) { return s.place || (s.at ? Air()?.locate(s.at.x,s.at.z) : "") || ""; }
   /* THE PERSON IN IT: given (a ped, a name, a look), or the one its words name,
      when he is somebody who lives here */
   function whoOf(s) {
@@ -51,12 +51,76 @@
     try { Object.defineProperty(s, "_who", { value: r, enumerable: false, writable: true }); } catch (e) {}
     return r;
   }
-  const FIRE = { fire: 1, strike: 1, war: 1, nuke: 1, collapse: 1 };
-  function smokeOf(s) { return s && s.at && FIRE[s.look] && News().age(s) < 420 ? [{ x: s.at.x, z: s.at.z, k: s.look === "nuke" ? 4 : s.look === "fire" ? 1.3 : 1.8 }] : []; }
-  const near_ = function (s, r) { return r || (s.at.about ? 170 : 105); };
+  const near_ = (s, r) => r || (s.at.about || s.look === "nuke" ? 210 : 125);
+  // No invented fire or camera pass. The newsroom has either a picture
+  // or the actual street plan, with a scale and the reported location.
   function* overPlace(c, x, y, w, h, s, e, r) {
+    if (s.photo && K.cover(c, s.photo, x, y, w, h)) return true;
     if (!Air() || !s.at) return false;
-    try { yield* Air().strokes(c, x, y, w, h, { x: s.at.x, z: s.at.z, r: near_(s, r), az: 0.5 + e.t * 0.045, h: near_(s, r) * 0.86, t: e.t, smoke: smokeOf(s), ir: false }); return true; } catch (q) { return false; }
+    const a = s.at;
+    let radius = near_(s, r);
+    let q;
+    try { q = yield* Air().read(a.x, a.z, radius); } catch (err) { return false; }
+    if (!q) return false;
+    // Outside a developed area, pull back to the surrounding roads.
+    const inFrame = (x,z) => Math.abs(x - a.x) < radius * 0.9 && Math.abs(z - a.z) < radius * 0.4;
+    if (!q.boxes.some(b => inFrame(b.x,b.z)) && !q.roads.some(d => inFrame(d[0],d[1]))) {
+      radius *= 4;
+      q = yield* Air().read(a.x, a.z, radius);
+    }
+    const scale = w / (2 * radius);
+    c.save();
+    try {
+      c.beginPath(); c.rect(x, y, w, h); c.clip();
+      c.fillStyle = "#203848"; c.fillRect(x, y, w, h);
+      c.translate(x + w / 2, y + h * 0.39); c.scale(scale, scale); c.translate(-a.x, -a.z);
+      const cell = 2 * q.R / q.n;
+      for (const d of q.cells) {
+        const k = d.j * (q.n + 1) + d.i;
+        const grade = ((q.hs[k+1] - q.hs[k]) + (q.hs[k+q.n+1] - q.hs[k])) / cell;
+        const shade = Math.round(Math.max(-18, Math.min(32, grade * 45)));
+        c.fillStyle = d.w ? "#115679" : "rgb(" + (32+shade) + "," + (56+shade) + "," + (72+shade) + ")";
+        c.fillRect(q.x - q.R + d.i * cell, q.z - q.R + d.j * cell, cell + 0.5, cell + 0.5);
+      }
+      c.lineCap = "round";
+      for (const road of q.roads) {
+        c.strokeStyle = road[5] ? "#c5b384" : "#758a96";
+        c.lineWidth = Math.max(1 / scale, road[4] * 0.72);
+        c.beginPath(); c.moveTo(road[0],road[1]); c.lineTo(road[2],road[3]); c.stroke();
+      }
+      for (const b of q.boxes) {
+        c.save(); c.transform(b.k, -b.s, b.s, b.k, b.x, b.z);
+        c.fillStyle = b.h >= 14 ? "#7993a1" : "#466476"; c.fillRect(-b.w/2,-b.d/2,b.w,b.d); c.restore();
+      }
+      if (!a.about) {
+        c.translate(a.x, a.z);
+        c.fillStyle = "rgba(241,79,51,.22)"; c.strokeStyle = "#ff8463"; c.lineWidth = 1.6 / scale;
+        c.beginPath(); c.arc(0,0,radius * 0.12,0,2*Math.PI); c.fill(); c.stroke();
+        c.fillStyle = "#fff"; c.beginPath(); c.arc(0,0,4/scale,0,2*Math.PI); c.fill();
+      }
+    } finally { c.restore(); }
+    if (w > 400) {
+      const m = radius >= 800 ? 200 : radius >= 400 ? 100 : radius >= 200 ? 50 : 25;
+      K.font(c,700,15);
+      for (const city of Air().places()) {
+        const dx = (city.x - a.x) * scale, dy = (city.z - a.z) * scale;
+        if (Math.abs(dx) < w * 0.37 && dy > -h * 0.25 && dy < h * 0.20 && Math.hypot(dx,dy) > 50)
+          K.words(c, city.name,x+w/2+dx,y+h*0.39+dy,"#fff","center");
+      }
+      for (const site of Air().landmarks()) {
+        const u=x+w/2+(site.x-a.x)*scale, v=y+h*.39+(site.z-a.z)*scale;
+        if (u<x+12 || u>x+w-12 || v<y+55 || v>y+h*.63) continue;
+        const right = u > x+w/2;
+        const tw = c.measureText(site.name).width + 14;
+        const left = right ? u-tw-8 : u+8;
+        c.fillStyle = "rgba(8,18,42,.92)"; c.fillRect(left,v-11,tw,22);
+        c.fillStyle = "#f8eac1"; c.fillRect(u-3,v-3,6,6);
+        K.words(c,site.name,left+7,v+1,"#f8eac1");
+      }
+      c.fillStyle = "#fff"; c.fillRect(x+w-24-m*scale,y+36,m*scale,2);
+      K.font(c, 700, 14); K.words(c, m + " m", x+w-24,y+25,"#fff","right");
+    }
+    return true;
   }
 
   /* ========================================================================
@@ -70,7 +134,7 @@
     if (s !== ND.s) {
       ND.s = s; ND.at = e.t; ND.n++; ND.shot = "anchor"; ND.shotAt = e.t; ND.plan = "anchor";
       const P = CBZ.player && CBZ.player.pos, near = s.at && P && hyp(s.at.x - P.x, s.at.z - P.z) < 170;
-      if (near && !s.ambient && fieldOK() && e.t - ND.fieldAt > 24) ND.plan = "field"; else if (s.at && !s.ambient) ND.plan = "air";
+      if (near && s.kind !== "breaking" && !s.photo && s.look === "politics" && !s.tag && !s.ambient && fieldOK() && e.t - ND.fieldAt > 24) ND.plan = "field"; else if (s.at && !s.ambient) ND.plan = "air";
       if (S && S.say) S.say(sayOf(s)); if (S && S.framing) S.framing(News().breaking() ? "close" : ND.n % 3 ? "desk" : "close");
     }
     const T = e.t - ND.at;
@@ -94,14 +158,14 @@
   function crawlNow() {
     const out = [], cur = ND.s && ND.s.h, L = News().stories();
     for (let i = L.length - 1; i >= 0 && out.length < 9; i--) if (L[i].h !== cur) out.push(L[i].h + (L[i].sub ? ". " + L[i].sub : ""));
-    for (const q of News().around()) if (/^(WAR|STREETS)$/.test(q.cat) && q.h !== cur && out.length < 12) out.push(q.h + (q.sub ? ". " + q.sub : ""));   // (wars and gang wars still running; nothing as filler)
+    for (const q of News().around()) if (q.h !== cur && out.length < 12 && !out.includes(q.h)) out.push(q.h);
     return out.length ? out : ["News One, every hour of the day"];
   }
-  const BAR = { x: 96, y: 331, w: 482, h: 29 };
+  const BAR = { x: 96, y: 331, w: 452, h: 29 };
   function bottom(c, e, own) {
     c.fillStyle = NAVY; c.fillRect(0, BAR.y, W, BAR.h); if (!own) c.clearRect(BAR.x, BAR.y, BAR.w, BAR.h);
     c.fillStyle = RED; c.fillRect(0, BAR.y, BAR.x, BAR.h); K.font(c, 800, 18); K.words(c, "NEWS ONE", 13, BAR.y + 15.5);
-    c.fillStyle = "#e9edf4"; c.fillRect(BAR.x + BAR.w, BAR.y, W - BAR.x - BAR.w, BAR.h); K.font(c, 700, 18); K.words(c, K.clock(e.hour), (W + BAR.x + BAR.w) / 2, BAR.y + 15.5, INK, "center");
+    c.fillStyle = "#e9edf4"; c.fillRect(BAR.x + BAR.w, BAR.y, W - BAR.x - BAR.w, BAR.h); K.font(c, 700, 16); K.words(c, K.clock(e.hour), (W + BAR.x + BAR.w) / 2, BAR.y + 15.5, INK, "center");
     if (own) ND.crawl.draw(c, BAR.x + 8, BAR.y, BAR.w - 8, BAR.h);
   }
   /* The strip is longer than its window by as much again: when its first sentence has gone
@@ -128,8 +192,18 @@
     const sub = o.sub || say(s.sub || "") || whereWhen(placeName(s), ago(s)); const u = K.fit(c, sub, w - 34, 600, 17, 13); c.save(); c.beginPath(); c.rect(x, y + 38, w * p2, 24); c.clip(); K.words(c, u.s, x + 18, y + 50.5, "#dce6f7"); c.restore();
     c.restore();
   }
-  // (live is what is going on; what is over is a picture of where it was)
-  function live(c, s, on) { const n = placeName(s), now = on || News().age(s) < 240; K.font(c, 800, 16); const w1 = now ? 48 : 78, w2 = n ? c.measureText(n).width + 22 : 0, x = 22, y = 20; c.fillStyle = now ? RED : "#3b4a68"; c.fillRect(x, y, w1, 25); K.words(c, now ? "LIVE" : "EARLIER", x + w1 / 2, y + 13, "#fff", "center"); if (n) { c.fillStyle = "rgba(8,18,42,.86)"; c.fillRect(x + w1, y, w2, 25); K.words(c, n, x + w1 + 11, y + 13); } }
+  function sourceLabel(c, s, field) {
+    const n = s.place && (s.sub?.startsWith(s.place) || s.h?.endsWith(s.place)) ? "" : placeName(s);
+    const tag = field ? REPORTER : s.photo ? (s.photoHour != null ? "RECORDED  " + K.clock(s.photoHour) : "FILE") : "MAP";
+    K.font(c,800,16);
+    const w1 = c.measureText(tag).width + 22, x = 22, y = 20;
+    c.fillStyle = "#164481"; c.fillRect(x,y,w1,25);
+    K.words(c,tag,x+11,y+13,"#fff");
+    if (n) {
+      c.fillStyle = "rgba(8,18,42,.86)"; c.fillRect(x+w1,y,c.measureText(n).width+22,25);
+      K.words(c,n,x+w1+11,y+13);
+    }
+  }
   // what he says, for whoever sits near enough to read it
   function caption(c, text, since, y, x0, w0) {
     const L = []; K.font(c, 600, 17, K.TEXT); const words = K.wrap(c, text, (w0 || 440) - 20, 12); for (let i = 0; i < words.length; i += 2) L.push(words.slice(i, i + 2));
@@ -155,10 +229,10 @@
     blue(); const id = s.flag || null; K.flag(c, id, x + w * 0.16, y + h * 0.12, w * 0.68, h * 0.62); return s.place || null;
   }
   function* overAnchor(c, e) { const s = ND.s; if (!e.flat) { inkStrip(e); yield; } yield* beside(c, s, e, 338, 30, 276, 178); third(c, s, e); yield; bottom(c, e, e.flat); if (e.watch) caption(c, sayOf(s), e.t - ND.at, 232, 168, 290); }
-  function* overField(c, e) { const s = ND.s; if (!e.flat) { inkStrip(e); yield; } live(c, s, true); third(c, s, e, { live: true, sub: REPORTER + (placeName(s) ? ", " + placeName(s) : "") }); yield; bottom(c, e, e.flat); if (e.watch) caption(c, fromThere(s), e.t - ND.shotAt, 232, 236, 400); }
+  function* overField(c, e) { const s = ND.s; if (!e.flat) { inkStrip(e); yield; } sourceLabel(c, s, true); third(c, s, e, { live: true, sub: REPORTER + (placeName(s) ? ", " + placeName(s) : "") }); yield; bottom(c, e, e.flat); if (e.watch) caption(c, fromThere(s), e.t - ND.shotAt, 232, 236, 400); }
   // what lies behind him: the street he stands in, from a little over the heads
-  function* there(c, s, e) { try { const R = Air().road(yield* Air().read(s.at.x, s.at.z, 46), s.at.x, s.at.z), at = R || s.at; yield* Air().strokes(c, 0, 0, W, H, { x: at.x, z: at.z, r: 34, az: R ? R.az + (ND.n & 1 ? Math.PI : 0) + 0.06 : 0.5 + ND.n * 1.3, h: 9, dist: 48, t: e.t, smoke: smokeOf(s) }); } catch (q) { c.fillStyle = "#26303c"; c.fillRect(0, 0, W, H); } }
-  function* overAir(c, e) { if (!e.flat) { inkStrip(e); yield; } live(c, ND.s); third(c, ND.s, e, { live: true }); yield; bottom(c, e, e.flat); }
+  function* there(c, s, e) { try { const R = Air().road(yield* Air().read(s.at.x, s.at.z, 46), s.at.x, s.at.z), at = R || s.at; yield* Air().strokes(c, 0, 0, W, H, { x: at.x, z: at.z, r: 34, az: R ? R.az + (ND.n & 1 ? Math.PI : 0) + 0.06 : 0.5 + ND.n * 1.3, h: 9, dist: 48, t: e.t }); } catch (q) { c.fillStyle = "#26303c"; c.fillRect(0, 0, W, H); } }
+  function* overAir(c, e) { if (!e.flat) { inkStrip(e); yield; } sourceLabel(c, ND.s); third(c, ND.s, e, { live: true }); yield; bottom(c, e, e.flat); }
   // the anchor is not there (the studio is being built, or this machine has none): the news in pictures
   function* flatNews(c, e) {
     const s = direct(e); e.flat = true; yield;
@@ -168,7 +242,7 @@
       if (f) { c.fillStyle = "rgba(255,255,255,.06)"; c.fillRect(0, 0, 300, H); c.drawImage(f, 24, 8, 232, 232 * f.height / f.width); K.font(c, 800, 34); K.wrap(c, p.name, 300, 2).forEach(function (l, i) { K.words(c, l, 300, 100 + i * 38); }); }
       else if (s.look === "market") chart(c, 60, 40, W - 120, 190); else if (s.look === "turf" && board(c, 60, 30, W - 120, 200)) { /* drawn */ } else if (s.look === "weather") sky(c, 0, 0, W, 330, e); else { c.save(); c.globalAlpha = 0.9; K.flag(c, s.flag || null, 180, 26, 280, 186); c.restore(); }
     }
-    yield; if (s.t != null && s.at) live(c, s); third(c, s, e); yield; ND.crawl.feed(crawlOf(e.t)); ND.crawl.step(e.dt); ND.crawl.gone = 0; if (ND.strip) ND.strip.done = false; bottom(c, e, true);
+    yield; if (s.t != null && s.at) sourceLabel(c, s); third(c, s, e); yield; ND.crawl.feed(crawlOf(e.t)); ND.crawl.step(e.dt); ND.crawl.gone = 0; if (ND.strip) ND.strip.done = false; bottom(c, e, true);
   }
   // ---- small true pictures: the exchange, the districts, the polls, the sky
   const MK = { L: [], at: -9 };
@@ -294,10 +368,10 @@
     const P = CBZ.player, p = P && P.pos, wv = g.mode === "city" ? g.wanted | 0 : 0;
     if (wv >= 2 && p && !P.dead) {
       const last = g.cityLastKnown, lost = last && isFinite(last.x) && hyp(last.x - p.x, last.z - p.z) > 60, v = !lost && P.driving && P._vehicle, q = lost ? last : p;
-      return { id: lost ? "lost" : "chase", x: q.x, z: q.z, r: lost ? 120 : v ? 74 : 56, hot: 1, h: lost ? "They have lost him" : v ? "Police chase" : "They are after a man on foot", sub: lost ? "Seen last here, " + (Air().name(q.x, q.z) || "outside the towns") : v ? "A " + hue(typeof v.color === "number" ? v.color : 0x202020) + " car, going " + way(v.group ? v.group.rotation.y : v.heading || 0) : (Air().name(q.x, q.z) || "Open country"), mark: lost ? null : { x: q.x, z: q.z }, speed: v ? Math.abs(v.v || 0) : null, beam: { x: q.x, z: q.z } };
+      return { id: lost ? "lost" : "chase", x: q.x, z: q.z, r: lost ? 120 : v ? 74 : 56, hot: 1, h: lost ? "They have lost him" : v ? "Police chase" : "They are after a man on foot", sub: lost ? ["Last seen", Air().locate(q.x, q.z)].filter(Boolean).join(" · ") : v ? "A " + hue(typeof v.color === "number" ? v.color : 0x202020) + " car, going " + way(v.group ? v.group.rotation.y : v.heading || 0) : Air().locate(q.x, q.z), mark: lost ? null : { x: q.x, z: q.z }, speed: v ? Math.abs(v.v || 0) : null, beam: { x: q.x, z: q.z } };
     }
-    const F = CBZ.wildfire, f = F && F.serving && safe(function () { return F.serving() || F.live && F.live(); }, false) && F.seedPos ? F.seedPos() : null; if (f) return { id: "fire", x: f.x, z: f.z, r: 120, hot: 1, h: "Fire", sub: Air().name(f.x, f.z) || "Open country", smoke: [{ x: f.x, z: f.z, k: 1.6 }] };
-    const L = News().stories(); for (let i = L.length - 1; i >= 0; i--) { const s = L[i]; if (s.at && !s.at.about && News().age(s) < 420) return { id: "s" + s.t, x: s.at.x, z: s.at.z, r: 105, hot: News().age(s) < 120, h: say(s.h), sub: ago(s) + (placeName(s) ? ", " + placeName(s) : ""), smoke: smokeOf(s) }; }
+    const F = CBZ.wildfire, f = F && F.serving && safe(function () { return F.serving() || F.live && F.live(); }, false) && F.seedPos ? F.seedPos() : null; if (f) return { id: "fire", x: f.x, z: f.z, r: 120, hot: 1, h: "Fire", sub: Air().locate(f.x, f.z), smoke: [{ x: f.x, z: f.z, k: 1.6 }] };
+    const L = News().stories(); for (let i = L.length - 1; i >= 0; i--) { const s = L[i]; if (s.at && !s.at.about && News().age(s) < 420) return { id: "s" + s.t, x: s.at.x, z: s.at.z, r: 105, hot: News().age(s) < 120, h: say(s.h), sub: ago(s) + (placeName(s) ? ", " + placeName(s) : "") }; }
     const T = Air().places(); if (!T.length) return p ? { id: "here", x: p.x, z: p.z, r: 130, h: "From the air", sub: "" } : null; const i = Math.floor(e.t / 26) % T.length, q = T[(i * 5) % T.length]; let n = 0; for (const v of CBZ.cityCars || []) { const c = v && (v.pos || v.group && v.group.position); if (c && !v.dead && Math.abs(c.x - q.x) < 170 && Math.abs(c.z - q.z) < 170) n++; }
     return { id: "t" + q.name, x: q.x, z: q.z, r: 150, h: q.name + " from the air", sub: n > 14 ? "A lot of cars about" : n > 3 ? "A few cars about" : e.hour < 6 || e.hour > 21 ? "Hardly anybody about" : "Quiet on the roads" };
   }
@@ -313,7 +387,7 @@
     yield;
     // what the camera writes on its own picture
     K.font(c, 500, 12.5, K.MONO); const deg = Math.round(((az + Math.PI) * 57.3) % 360), ft = Math.round((180 + hgt * 1.6) * 3.28 / 10) * 10; c.save(); c.shadowColor = "rgba(0,0,0,.9)"; c.shadowBlur = 3; K.words(c, "HDG " + ("00" + deg).slice(-3), W - 22, 58, mono, "right"); K.words(c, "ALT " + ft + " FT", W - 22, 75, mono, "right"); K.words(c, (ir ? "HEAT" : "TV") + "  x" + (150 / r * 4).toFixed(1), W - 22, 92, mono, "right"); if (s.speed != null) K.words(c, "TGT " + Math.round(s.speed * 2.237) + " MPH", W - 22, 109, mono, "right"); c.restore();
-    c.fillStyle = "#f2b705"; c.fillRect(22, 20, 92, 27); K.font(c, 800, 19); K.words(c, "EAGLE 3", 32, 34.5, "#14161a"); c.fillStyle = s.hot && Math.floor(e.t * 1.5) % 2 ? "#e01b22" : "#b3151b"; c.fillRect(114, 20, 50, 27); K.words(c, "LIVE", 139, 34.5, "#fff", "center"); K.font(c, 700, 17); K.words(c, K.clock(e.hour), W - 22, 34.5, "#fff", "right");
+    c.fillStyle = "#f2b705"; c.fillRect(22, 20, 92, 27); K.font(c, 800, 19); K.words(c, "EAGLE 3", 32, 34.5, "#14161a"); c.fillStyle = s.hot && Math.floor(e.t * 1.5) % 2 ? "#e01b22" : "#b3151b"; c.fillRect(114, 20, 50, 27); K.words(c, "MAP", 139, 34.5, "#fff", "center"); K.font(c, 700, 17); K.words(c, K.clock(e.hour), W - 22, 34.5, "#fff", "right");
     const p = K.ease((e.t - EG.at) / 0.5), gr = c.createLinearGradient(0, H - 110, 0, H); gr.addColorStop(0, "rgba(0,0,0,0)"); gr.addColorStop(1, "rgba(0,0,0,.78)"); c.fillStyle = gr; c.fillRect(0, H - 110, W, 110); c.save(); c.globalAlpha = p; c.fillStyle = "#f2b705"; c.fillRect(22, H - 74, 5, 50); const q = K.fit(c, s.h, W - 90, 800, 29, 18); K.words(c, q.s, 40, H - 60 + (1 - p) * 10); const u = K.fit(c, s.sub, W - 90, 600, 18, 13); K.words(c, u.s, 40, H - 33 + (1 - p) * 10, "#e2e5ea"); c.restore();
     // a frame of static when it goes from heat to colour
     if (EG.ir !== ir) { EG.ir = ir; c.fillStyle = "rgba(255,255,255,.55)"; for (let i = 0; i < 26; i++) c.fillRect(0, (i * 53 + (e.t * 1000 | 0)) % H, W, 2); }
@@ -331,7 +405,7 @@
     if (g.mode === "city" && P && (wv > 0 || price > 0)) {
       const you = CBZ.city && CBZ.city.playerActor || P, id = CBZ.officials && safe(function () { return CBZ.officials.identityOf("player"); }, null), masked = !!g.cityMasked, q = g.cityLastKnown && isFinite(g.cityLastKnown.x) ? g.cityLastKnown : P.pos;
       const wears = !masked && CBZ.cityMugshotWearing ? safe(function () { return CBZ.cityMugshotWearing({ ped: you, rig: CBZ.playerChar }); }, null) : null;
-      out.push({ k: "you" + masked + wv, wanted: 1, name: masked ? "Name not known" : id && id.name && id.name !== "You" ? id.name : "Name not known", spec: { ped: you, rig: CBZ.playerChar }, masked: masked, id: "you", rows: [["For", say(g.cityCrimeLabel || "Questioning").toLowerCase().replace(/^./, function (z) { return z.toUpperCase(); })], ["Seen last", Air().name(q.x, q.z) || "Outside the towns"], wears ? ["Wears", wears] : null, g.cityCopKills > 0 ? ["Officers dead", String(g.cityCopKills)] : g.cityMurders > 0 ? ["Dead", String(g.cityMurders)] : null], price: price, warn: wv >= 3 ? "Do not go near him" : "Call if you see him" });
+      out.push({ k: "you" + masked + wv, wanted: 1, name: masked ? "Name not known" : id && id.name && id.name !== "You" ? id.name : "Name not known", spec: { ped: you, rig: CBZ.playerChar }, masked: masked, id: "you", rows: [["For", say(g.cityCrimeLabel || "Questioning").toLowerCase().replace(/^./, function (z) { return z.toUpperCase(); })], Air().locate(q.x, q.z) ? ["Last seen", Air().locate(q.x, q.z)] : null, wears ? ["Wears", wears] : null, g.cityCopKills > 0 ? ["Officers dead", String(g.cityCopKills)] : g.cityMurders > 0 ? ["Dead", String(g.cityMurders)] : null], price: price, warn: wv >= 3 ? "Do not go near him" : "Call if you see him" });
     }
     // what nobody has been caught for
     const L = News().stories(); for (let i = L.length - 1; i >= 0 && out.length < 5; i--) { const s = L[i]; if (s.look !== "police" || !s.at || /arrest|army joins|opens fire|police kill/i.test(s.h) || News().age(s) > 1500) continue; out.push({ k: "c" + s.t, open: 1, s: s }); }

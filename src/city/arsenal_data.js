@@ -57,12 +57,13 @@
     //                       bomber takes off from its own pad)
     payloads: {
       strike: { name: "airstrike", carriers: ["jet"], flight: "jets", aircraft: 2, each: 3, kind: "bomb", mun: "mk84" },
+      bomber: { name: "bomber strike", carriers: ["heavy", "b2"], flight: "bomber", aircraft: 1, each: 4, kind: "bomb", mun: "mk84" },
       nuke:   { name: "nuclear strike", carriers: ["heavy", "b2"], flight: "bomber", aircraft: 1, each: 1, kind: "nuke", store: "warhead", mun: "b61" },
       bunker: { name: "bunker strike", carriers: ["b2"], flight: "bomber", aircraft: 1, each: 2, kind: "buster", store: "mop", mun: "gbu57" },
     },
     // ---- the one line a General says when an order cannot fly. Short.
     lines: {
-      noCarrier: { strike: "We have no jets left, sir.", nuke: "We don't have a bomber, sir.", bunker: "Only a B-2 can carry that, sir." },
+      noCarrier: { bomber: "We have no bombers, sir.", strike: "We have no jets left, sir.", nuke: "We don't have a bomber, sir.", bunker: "Only a B-2 can carry that, sir." },
       noStore:   { nuke: "We have no warheads, sir.", bunker: "We have no bunker busters, sir." },
       busy: "Every bomber we have is in the air, sir.",
       broke: "The treasury can't cover that, sir.",

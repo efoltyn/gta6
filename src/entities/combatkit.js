@@ -971,6 +971,7 @@
     if (K.armBase != null) { ch.armOutZ = K.armBase; ch.armWear = 0; }
     if (K.hands) gloves(ch, null);
     ch._combatKit = null;
+    if (K.eyewear) CBZ.eyewear?.sync?.(ch);
   }
   function wear(ch, spec) { const it = wearSteps(ch, spec); let r; do r = it.next(); while (!r.done); return r.value; }
   /* THE SAME, A PIECE AT A TIME (core/loop.js CBZ.inPieces), for whoever is dressed where nobody can see him yet; and what a
@@ -1103,7 +1104,7 @@
     if (L.eyepro && CBZ.eyewear && ch.neck) {
       try {
         const ew = CBZ.eyewear.make(ch, "eyepro");
-        if (ew) { ch.neck.add(ew); K.eyewear = ew; }
+        if (ew) { ch.neck.add(ew); K.eyewear = ew; CBZ.eyewear.sync?.(ch); }
       } catch (e) {}
     }
     yield 0; if (ch._combatKit !== K) return ch._combatKit;

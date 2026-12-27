@@ -399,11 +399,15 @@
   function succeed(info, sid, victimName, selfInflicted) {
     const rec = info.rec;
     const title = titleFor(rec);
+    const cause = info.cause || info.ped?._presCause || (selfInflicted && CBZ.player?._deathCause) || "";
+    const killed = /nuke|nuclear/.test(cause) ? "killed in nuclear blast" :
+      /explosion|airstrike|bunker-buster|bomb|blast/.test(cause) ? "killed in blast" : "assassinated";
+    const subject = title + (victimName && victimName !== "Someone" ? " " + victimName : "");
 
     // (a) worldstate: the EXISTING "assassination" path (scandal/emergencyPowers
     // already applied there — see header, worldstate.js:265-271) + max heat.
     if (CBZ.cityEvent) {
-      try { CBZ.cityEvent("assassination", { label: title + " " + victimName + " assassinated", heat: 40 }, { silent: true }); }
+      try { CBZ.cityEvent("assassination", { label: subject + " " + killed, heat: 40 }, { silent: true }); }
       catch (e) {}
     }
 
@@ -428,7 +432,7 @@
     }
 
     // (c) headline
-    if (CBZ.city && CBZ.city.big) CBZ.city.big("" + title + " " + victimName + " ASSASSINATED");
+    if (CBZ.city && CBZ.city.big) CBZ.city.big(subject + " " + killed.toUpperCase());
 
     // (d) max heat — same call shape worldstate.js's own crimeHeat routes
     // through. Skipped when the victim IS the player: a corpse does not get
@@ -445,7 +449,7 @@
     // contracts.js's protective-detail contract and city/candidacy.js's own
     // run-sweeper both hang off this, so a player officeholder's death
     // resolves every downstream system exactly like an NPC's.
-    for (let i = 0; i < officialDeathSubs.length; i++) { try { officialDeathSubs[i](rec, sid, info.ped || null); } catch (e) {} }
+    for (let i = 0; i < officialDeathSubs.length; i++) { try { officialDeathSubs[i](rec, sid, info.ped || null, { cause, name:victimName, reported:!!CBZ.cityEvent }); } catch (e) {} }
 
     // if this was the mayor's own physical body, let the presence tick's
     // "principal.dead" branch handle the mourn/despawn — nothing more to do here.
@@ -457,11 +461,12 @@
     const P = CBZ.player, PA = CBZ.city && CBZ.city.playerActor, a = imp.attacker || imp.by;
     return imp.byPlayer === true || (!!a && (a === P || a === PA || a.isPlayer === true));
   }
-  function handleOfficialDeath(ped, sid, imp) {
+  function handleOfficialDeath(ped, sid, imp, cause) {
     const info = officeOf(sid);
     if (!info) return;
     info.ped = ped || null;
     info.byPlayer = byPlayerImp(imp);
+    info.cause = cause || imp?.cause;
     succeed(info, sid, (ped && ped.name) || nameOf(sid), false);
   }
 
@@ -472,7 +477,7 @@
       const wasDead = !ped || ped.dead;
       const ret = orig.apply(this, arguments);
       if (sid && !wasDead && ped && ped.dead) {
-        try { handleOfficialDeath(ped, sid, imp); } catch (e) {}
+        try { handleOfficialDeath(ped, sid, imp, cause); } catch (e) {}
       }
       return ret;
     };
@@ -849,6 +854,7 @@
       const info = sid ? officeOf(sid) : null;
       if (!info) return false;
       info.ped = opts.ped || null;
+      info.cause = opts.cause;
       succeed(info, sid, opts.name || nameOf(sid), !!opts.stateAct);
       return true;
     },

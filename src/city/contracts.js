@@ -288,7 +288,12 @@
   }
 
   // --- a real aircraft on the real apron ------------------------------------
-  function anyMilitaryAircraft() {
+  // Town motor pools mark nation, warroom bombers mark owner and the
+  // original Fort Brandt vehicles predate both fields.
+  function issuedHere(r, country) {
+    return !country || (!r.owned && (r.nation || r.owner || "republic") === country);
+  }
+  function anyMilitaryAircraft(country) {
     const list = CBZ.cityMilitaryVehicles || [];
     for (let i = 0; i < list.length; i++) {
       const r = list[i];
@@ -297,7 +302,7 @@
       // on a shot-down airframe (:248). Binding a hijack to a hull an AI pilot
       // is about to fly out of the world makes an unwinnable contract, so the
       // ground binder's `!r.taken` filter applies here too.
-      if (!r || r.destroyed || r.dead || r.taken) continue;
+      if (!r || r.destroyed || r.dead || r.taken || !issuedHere(r, country)) continue;
       const k = String(r.kind || r.type || "").toLowerCase();
       // militaryvehicles.js's own kinds are "heli" and "plane"
       // (playeraircraft.js:949 branches on exactly those). Anything else in
@@ -316,9 +321,10 @@
   // world query, never an assumption: no bomber, no bomber contract.
   function theB2() {
     const list = CBZ.cityMilitaryVehicles || [];
+    const country = F()?.militaryCountry?.();
     for (let i = 0; i < list.length; i++) {
       const r = list[i];
-      if (r && r.b2 && !r.destroyed && !r.dead && !r.taken) return r;
+      if (r && r.b2 && !r.destroyed && !r.dead && !r.taken && issuedHere(r, country)) return r;
     }
     return null;
   }
@@ -330,9 +336,10 @@
   // the other direction, so this filter is just as strict.
   function anyMilitaryGround() {
     const list = CBZ.cityMilitaryVehicles || [];
+    const country = F()?.militaryCountry?.();
     for (let i = 0; i < list.length; i++) {
       const r = list[i];
-      if (!r || r.destroyed || r.dead || r.taken) continue;
+      if (!r || r.destroyed || r.dead || r.taken || !issuedHere(r, country)) continue;
       const k = String(r.kind || r.type || "").toLowerCase();
       if (k === "tank" || k === "ground" || /truck|apc/.test(k)) return r;
     }
@@ -413,6 +420,16 @@
 
   // --- posts inside the base, for the entry-level sweep ----------------------
   function basePosts() {
+    const country = F()?.militaryCountry?.();
+    const fr = CBZ.frontier?.on && CBZ.frontier;
+    if (fr && country && (country !== "republic" || !CBZ._militaryBase?.center)) {
+      if (country === "kesh") return fr.adarPosts || null;
+      const i = fr.realm?.index(country), b = fr.bases?.[i];
+      if (!b?.size || fr.realm.head(i) !== i) return null;
+      // The two ends of the cross road and the back end of the main
+      // lane exist even at the smallest post. at() handles mirrored plots.
+      return [b.at(13, 23), b.at(45, 23), b.at(28, 33)];
+    }
     const B = CBZ._militaryBase; if (!B || !B.center) return null;
     const cx = B.center.x, cz = B.center.z;
     const rx = Math.max(20, (B.maxX - B.minX) * 0.32), rz = Math.max(20, (B.maxZ - B.minZ) * 0.32);
@@ -479,7 +496,7 @@
             { id: "take", goal: "steal", vehicle: rig, at: rig,
               text: "Get behind " + name, label: "MOTOR POOL" },
             { id: "park", goal: "reach", at: [to.x, to.z], radius: 14,
-              text: "Park it on the north line", label: "PARK",
+              text: "Park at the marked post", label: "PARK",
               // it must arrive UNDER YOU, not on foot beside it
               needs: function () { return !!(CBZ.cityArmorActive && CBZ.cityArmorActive()); } },
           ],
@@ -494,7 +511,7 @@
       title: "Airframe ferry",
       giver: "GARRISON OPS",
       pay: 3000,
-      available: function () { return !!anyMilitaryAircraft(); },
+      available: function () { return !!anyMilitaryAircraft(F()?.militaryCountry?.()); },
       build: function () { return hijackDef(ARMY, 3000, "It's yours on paper today. Get it up and out."); },
     },
 
@@ -556,7 +573,7 @@
         return {
           title: "Carpet run",
           brief: "The bomber is fuelled. Command wants " + NEED + " structures on the deck. Payload is your call.",
-          locationName: "Fort Brandt apron",
+          locationName: b2.owner && b2.owner !== "republic" ? F().militaryName(b2.owner) : "Fort Brandt apron",
           reward: { cash: 9000, respect: 18, notoriety: 120 },
           color: 0xff8b3d,
           limit: 1200,
@@ -881,9 +898,9 @@
   }
 
   function hijackDef(faction, cash, line) {
-    const craft = anyMilitaryAircraft(); if (!craft) return null;
+    const craft = anyMilitaryAircraft(faction === ARMY && F()?.militaryCountry?.()); if (!craft) return null;
     const B = CBZ._militaryBase;
-    const apron = (B && B.center) ? [B.center.x, B.center.z] : null;
+    const apron = faction === ARMY && craft.pos ? [craft.pos.x, craft.pos.z] : B?.center ? [B.center.x, B.center.z] : null;
     const stages = [];
     if (apron) {
       stages.push({ id: "apron", goal: "reach", at: apron, radius: 60,
@@ -891,7 +908,7 @@
     }
     stages.push({ id: "take", goal: "steal", vehicle: craft, at: craft,
       text: "Take the aircraft", label: "AIRFRAME",
-      onEnter: function () { push(faction === CELL ? "UNKNOWN" : "BUREAU", line, 1); } });
+      onEnter: function () { push(faction === CELL ? "UNKNOWN" : faction === ARMY ? "GARRISON OPS" : "BUREAU", line, 1); } });
     stages.push({
       id: "fly", goal: "custom", text: "Get it off the ground and away", label: "AWAY",
       color: 0x7ec8ff,
@@ -1243,9 +1260,15 @@
       const member = f.isMember(id);
       const rk = member ? f.rankName(id, f.rank(id)) : null;
       const nx = member ? f.nextRank(id, f.rank(id)) : null;
-      html += "<div style='margin:10px 0 4px;font-size:13px;color:#ffd166;font-weight:700'>" + esc(d.name) +
+      html += "<div style='margin:10px 0 4px;font-size:13px;color:#ffd166;font-weight:700'>" + esc(f.serviceName?.(id) || d.name) +
         (rk ? " <span style='color:#8a93a3;font-weight:400'>· " + esc(rk) +
           (nx ? " → " + esc(nx.pip) : " · top") + "</span>" : "") + "</div>";
+      if (id === ARMY && nx) {
+        const c = f.membership(id).credits;
+        const orders = Math.max(0, nx.need.orders - c.orders), minutes = Math.max(0, Math.ceil((nx.need.served - c.served) / 60));
+        const left = [orders && (orders + (orders === 1 ? " order" : " orders")), minutes && (minutes + " min")].filter(Boolean);
+        html += "<div style='font-size:13px;color:#bfc8d6'>" + (left.length ? left.join(" · ") + " to go" : "Report in with your unit") + "</div>";
+      }
       // The Cause's channel is a PLACE, so the board says where it is — this is
       // the only outfit whose "come back for more work" instruction is an
       // address rather than a desk you are already standing at.

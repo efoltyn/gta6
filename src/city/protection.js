@@ -3277,6 +3277,29 @@
     }
     return !!(PDET._ride && PDET._ride.on && clock - PDET._ride.t < 1.6 && PDET.memberPedRefs.length);
   }
+  // A wound hands the feet to the hit solver. Interrupt the route once,
+  // including a wall post, then leave its steps and the fight AI alone.
+  // The timeout covers distant rigs whose animation clock is asleep.
+  CBZ.cityGuardShot = function (q) {
+    if (!q?._protUnit || q.dead || q.inCar || q._cbzSeat) return;
+    stopTravel(q); release(q); unpostIndoor(q);
+    q._protInbound = null; q._faceT = 0; q.chatT = 0;
+    q.path = null; q.speed = 0; q._boardRun = false;
+    setTarget(q, q.pos.x, q.pos.z);
+    if (q._mv) CBZ.moves?.reset?.(q._mv, q.pos);
+    q._guardHitAt = CBZ.now;
+  };
+  function reeling(q) {
+    if (q._guardHitAt == null) return false;
+    const age = CBZ.now - q._guardHitAt;
+    return age >= 0 && (age < 260 || (age < 1450 && (q.char?.footStep?.on || q.char?.hitReact?.on)));
+  }
+  CBZ.cityGuardReeling = reeling;
+  function offPost(q) {
+    return q.ko > 0 || q._bf?.on || q.char?.fall?.on || q._ragSlot != null ||
+      reeling(q) || (q.state === "fight" && !q.rage?.dead && isPlayerBody(q.rage) && q._guardHitAt != null);
+  }
+  CBZ.cityGuardOffPost = offPost;
   const _form = [];
   function driveDetailAroundPlayer(det, ps, dt, isPres) {
     const down = isPres && CBZ.presTunnel ? CBZ.presTunnel.standIn() : null;       // (he has gone down behind the cupboard: they stand before it; prestunnel.js)
@@ -3313,6 +3336,7 @@
       keepFaith(q, isPres);
       const leader = q._protRole === "shift-leader";
       const ki = leader ? -1 : k++;
+      if (offPost(q)) continue;
       if (q._secCar && q._secCar.st === "in") continue;             // THE TEAM CAR has him
       if (CBZ.boardingHolds && CBZ.boardingHolds(q)) {
         // he rode with you: out he gets when you do
@@ -3529,6 +3553,7 @@
         // the President took him off his post (city/orders.js Follow): that
         // file walks him until Stand down, then the post brain has him again
         if (u.ped._order) { stopTravel(u.ped); continue; }
+        if (offPost(u.ped)) continue;
         if (u.ped._ladder || u.ped === OUT.sent) continue;                          // (he is talking to somebody: city/ladder.js)
         if (handsOn(u.ped)) { still(u.ped); u.inbound = false; continue; }
         if (u.mate) { mateStep(u, dt); continue; }

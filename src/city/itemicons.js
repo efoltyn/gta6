@@ -1330,7 +1330,7 @@
   // drug is by name too: weed, crystal, a gram bag and a kilo brick are four
   // different objects of one tone, and keying them by tone photographed the
   // first one asked for and handed that picture to all four.
-  const BY_NAME = { mine: 1, gun: 1, melee: 1, tool: 1, pick: 1, crowbar: 1, shovel: 1, ladder: 1, quad: 1, wingsuit: 1, chute: 1, drug: 1 };
+  const BY_NAME = { glasses: 1, mine: 1, gun: 1, melee: 1, tool: 1, pick: 1, crowbar: 1, shovel: 1, ladder: 1, quad: 1, wingsuit: 1, chute: 1, drug: 1 };
   function renderKey(kind, name, row) {
     // A suit's cloth colour alone cannot distinguish a double-breasted
     // jacket from a two-piece or a tux in the same navy.
@@ -1661,6 +1661,10 @@
     }
     row = rowFor(name, row);
     const kind = kindOf(name, row);
+    if (kind === "glasses" && (!rendersOn() || roomPhotos())) {
+      const card = CBZ.eyewear?.icon?.(name);
+      if (card) return card;
+    }
     if (rendersOn()) {
       const src = photo(kind, name, row);
       if (src) return src;
@@ -1712,7 +1716,7 @@
       const src = CBZ.itemIcon(name, row);
       // `px` re-arms nearest-neighbour scaling ONLY for the sprite degrade — a
       // photographed icon smoothed is right, a 12x12 sprite smoothed is mush.
-      const px = src && src.lastIndexOf("data:image/svg", 0) === 0 ? " px" : "";
+      const px = kind !== "glasses" && src && src.lastIndexOf("data:image/svg", 0) === 0 ? " px" : "";
       const gf = kind === "gun" ? " gunFace" : "";
       html = htmlCache[hk] = src
         ? "<img class='itemIcn" + gf + px + " " + (cls || "") + rc + "' src='" + src + "' alt='' draggable='false'>"

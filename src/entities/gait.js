@@ -1665,7 +1665,7 @@
      small = false: his own walk, always (and what it finds is kept).
      Returns true when the pose was borrowed. */
   const PH = 28, DV = 0.3, TAKE_T = 0.25, WALKS = new Map();
-  const PLAIN = ["pose", "sitting", "seatRef", "surrender", "handsUp", "cuffed", "aimingPose", "aimLong", "aimHands", "adsK", "carryPose", "reachKind", "reachT", "typing",
+  const PLAIN = ["pose", "sitting", "leanAt", "_lnK", "_wt", "seatRef", "surrender", "handsUp", "cuffed", "aimingPose", "aimLong", "aimHands", "adsK", "carryPose", "reachKind", "reachT", "typing",
     "pronePose", "lying", "airPose", "landPose", "slidePose", "skydiving", "riding", "mount", "driveSteer", "traversePose", "punchT", "kickT", "blockT", "blockHitT", "dodgeT",
     "staggerT", "freezeT", "koT", "koPose", "taserT", "swimming", "legGone", "legHurt", "kneelB", "crouch", "handCarry", "verbHold", "postureSink", "stanceZ", "armWear", "gait",
     "gaitDir", "_verbWalk", "_mountGo", "_mStep", "_mOwn", "_traverseRecover", "_proneFast", "limp", "stoop"];

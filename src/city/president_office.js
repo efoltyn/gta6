@@ -3437,8 +3437,9 @@
     });
     on("assassinated", function (e) {
       e = e || {};
-      const v = e.victim && e.victim.name ? e.victim.name : "The President";
-      news(v + " assassinated", { kind: "breaking", cat: "NATION", sub: e.successor && e.successor.name ? e.successor.name + " takes the oath" : "" });
+      if (e.reported) return;
+      const v = e.victim?.name && e.victim.name !== "Someone" ? e.victim.name : "The President";
+      news(v + (e.reason && e.reason !== "assassination" ? " killed in " + e.reason : " assassinated"), { kind: "breaking", cat: "NATION", sub: e.successor && e.successor.name ? e.successor.name + " takes the oath" : "" });
     });
     on("lockdown", function (e) { if (e && e.active) news("The capital is in lockdown", { kind: "breaking", cat: "SECURITY", sub: e.reason ? clean(e.reason) : "" }); });
     // whoever is on his way to you, or sits there: he gets up and goes

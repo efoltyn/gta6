@@ -980,8 +980,19 @@ body.full-map-open #speech, body.sim-view #speech{ display:none !important; }
   #fullMap:has(#fullMapDiplomacy:not([hidden])) #fullMapTitle{font-size:12px;letter-spacing:1px}
 }
 
+#fullMapCoords:not([hidden]) { display:flex; gap:6px; align-items:center; }
+#fullMapCoords, #fullMapTargets {
+  flex:0 1 auto; min-width:0; max-width:100%; box-sizing:border-box; padding:4px 6px;
+  border-radius:13px; border:1px solid #567083; background:#0b1925f5; color:#fff;
+  font:600 16px Fredoka,system-ui,sans-serif; color-scheme:dark;
+}
+#fullMapTargets { width:20em; height:44px; }
+#fullMapCoords label { display:flex; min-width:0; gap:4px; align-items:center; color:#a0d8ed; }
+#fullMapCoords input { min-width:0; width:5.5em; height:36px; font:inherit; font-variant-numeric:tabular-nums; background:#24394a; color:white; border:0; border-radius:8px; padding:0 4px; }
+#fullMapCoords button { border:0; padding:0 10px; height:36px; background:#a8dfef; color:#0d2338; font:inherit; border-radius:8px; cursor:pointer; }
+#fullMap.fullmap-picking .fullmap-foot { align-items:center; }
 #fullMap.fullmap-picking :is(#fullMapPlaceHint, #fullMapKeyBtn, .fullmap-legend) { display:none; }
-@media(max-width:600px) {
+@media(max-width:800px) {
   #fullMap.fullmap-picking .fullmap-foot { flex-wrap:wrap; justify-content:center; }
   #fullMap.fullmap-picking #fullMapReadout { flex-basis:100%; text-align:center; line-height:1.25; }
   #fullMap.fullmap-picking .fullmap-actions { margin-inline:auto; }

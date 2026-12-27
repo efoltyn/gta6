@@ -1098,6 +1098,29 @@
        outcome(S)  what happens when the world gets its say */
   const DEF = {};
 
+  // One hand stays planted through the whole blow. Time contact in seconds
+  // and solve it once even when a slow frame spans the whole impact beat.
+  const GRIP_HIT = 0.215;
+  function punchHold(a, onLand) {
+    const S = sessionOf(a);
+    if (!S || S.a !== norm(a) || S.verb !== "grab" || S.phase !== "hold" || S.tFree ||
+        S.gripHit || S.T.dead() || S.A.dead() || S.t.ko > 0 ||
+        (S.t.restraint && S.t.restraint.state !== "grappled")) return false;
+    S.gripHit = { t:0, contact:false, landed:false, load:0, drive:0, recoil:0, onLand };
+    return true;
+  }
+  function windGrip(S, dt) {
+    const b = S.gripHit;
+    if (S.phase !== "hold" || S.tFree) { S.gripHit = null; return; }
+    b.contact = !b.landed && b.t < GRIP_HIT && b.t + dt >= GRIP_HIT;
+    b.t += dt;
+    const t = b.contact ? GRIP_HIT : b.t;
+    b.load = smooth(t / 0.12) * (1 - smooth((t - 0.12) / 0.095)) + 0.52 * smooth((t - GRIP_HIT) / 0.10) * (1 - smooth((t - 0.32) / 0.18));
+    b.drive = smooth((t - 0.10) / 0.115) * (1 - smooth((t - GRIP_HIT) / 0.15));
+    b.recoil = b.landed ? smooth((t - GRIP_HIT) / 0.065) * (1 - smooth((t - 0.29) / 0.25)) : 0;
+    if (t > 0.55) S.gripHit = null;
+  }
+
   DEF.grab = {
     face: "face", hold: true, speed: 2.6, close: 1.0,
     work: (S) => S.A.depth + S.T.depth + 0.34 * S.A.arm,
@@ -1106,8 +1129,14 @@
     poseT: () => "t.collared",
     hands(S) {
       S.handsA[0] = "collarR"; S.handsA[1] = "collarL"; S.kA[0] = S.kA[1] = kIn(S);
-      // a collared man goes for the wrists that have him
       S.handsT[0] = "wristR"; S.handsT[1] = "wristL"; S.kT[0] = S.kT[1] = kGrip(S);
+      const b = S.gripHit;
+      if (b) {
+        // Release the striking wrist. His other hand still pulls at the grip.
+        S.handsA2[1] = "jaw"; S.mixA[1] = b.drive;
+        if (b.t < 0.43) S.gA[1] = "fist";
+        S.kT[0] *= 1 - smooth(b.t / 0.08) * (1 - smooth((b.t - 0.42) / 0.13));
+      }
     },
     place(S, o) {
       o.lz = S.work - (S.phase === "drive" ? 0.05 * Math.sin(PI * S.k) : 0);
@@ -1870,6 +1899,7 @@
     endTargetHold(S);
     // The grab pose is shared. At release, the thrower's strength sets launch speed.
     const power = S.power * (S.A.isPlayer && S.verb === "throw" && CBZ.game.mode === "city" && CBZ.careerBuild ? CBZ.careerBuild.stats().strength : 1);
+    if (S.verb === "throw" && S.A.isPlayer && mode() === "city") CBZ.cityThrowStart?.(S.t, ctx.kind);
     const BIw = CBZ.bodyImpact;
     if (S.verb === "shove" && ctx.kind === "wall" && !grappleSteps(S.t) && BIw && BIw.intoWall &&
         BIw.intoWall(S.t, S.T.pos, S.dir.x, S.dir.z, 1.5 + 4 * power, power < 0.75 ? 0.8 : 0.7 + 0.9 * power, power >= 0.75)) {
@@ -2532,6 +2562,7 @@
     struggle(S, dt);
     if (S.done) return;
     if (S.butt) { stepButt(S, dt); if (S.done) return; }
+    if (S.gripHit) windGrip(S, dt);
 
     const vp = VP();
     if (S.aLock && S.phase !== "approach" && S.phase !== "align") {
@@ -2623,6 +2654,13 @@
       contactPoint(T.ch, name, S.pA[h], true);
       // a grip sliding from one point to another (the ground cuff's left hand)
       if (S.mixA[h] > 0 && S.handsA2[h]) { contactPoint(T.ch, S.handsA2[h], _V, true); S.pA[h].lerp(_V, S.mixA[h]); }
+      if (h === 1 && S.gripHit) {
+        const b = S.gripHit, yaw = A.yaw(), co = Math.cos(yaw), si = Math.sin(yaw);
+        const back = 0.24 * b.load + 0.036 * b.drive, out = 0.13 * b.load;
+        S.pA[h].x -= si * back + co * out;
+        S.pA[h].z -= co * back - si * out;
+        S.pA[h].y -= 0.055 * b.load;
+      }
       if (S.press) {
         // a pat presses IN toward his centre line
         _C.set(T.pos.x, S.pA[h].y, T.pos.z).sub(S.pA[h]);
@@ -2642,6 +2680,15 @@
         continue;
       }
       S.resA[h] = handTo(A.ch, h === 0 ? "l" : "r", S.pA[h], S.kA[h], pole);
+    }
+    if (S.gripHit?.contact) {
+      const b = S.gripHit;
+      if (handPoint(A.ch, "r", _hp) && _hp.distanceTo(S.pA[1]) < 0.12) {
+        b.landed = true;
+        b.onLand?.(S.t, S.pA[1]);
+        if (S.done) return;
+        if (T.dead() || S.t.ko > 0 || S.t.char?.fall?.on) { finish(S, true); return; }
+      }
     }
     if (S.handsT[0] || S.handsT[1]) {
       A.ch.group.updateMatrixWorld(true);
@@ -2682,6 +2729,7 @@
     _pp.moving = B === S.A ? S.aSpeed > 0.4 : S.tSpeed > 0.4;
     _pp.knee = null;
     _pp.fold = B === S.T && S.carryFold != null ? S.carryFold : null;      // (how far a carried man's trunk hangs: placeTarget, from the two bodies)
+    _pp.gripHit = S.gripHit || null;
     _pp.buttF = 0; _pp.buttS = 0;
     if (S.butt && B === S.T) { _pp.buttF = buttCock(S.butt); _pp.buttS = buttSnap(S.butt); }
     if (S.ground && B === S.A && S.gs) { _pp.knee = groundKnee(S); _pp.kneeSide = S.gs.side; _pp.twist = S.gs.twist; }
@@ -2691,7 +2739,7 @@
       _pp.k = S.phase === "contact" ? 0.3 * smooth(S.k) : S.phase === "drive" ? S.k : 1 - S.k;
     }
     if (S.verb === "carry" && B === S.T && S.phase === "release") _pp.k = 1 - S.k;
-    vp.set(B.ch, name, _pp, S.butt && B === S.T ? 26 : S.verb === "tackle" || S.verb === "shove" || S.verb === "throw" ? 16 : 11);
+    vp.set(B.ch, name, _pp, S.gripHit ? 28 : S.butt && B === S.T ? 26 : S.verb === "tackle" || S.verb === "shove" || S.verb === "throw" ? 16 : 11);
     vp.write(B.ch, dt);
   }
 
@@ -3722,6 +3770,7 @@
   V.start = start;
   V.release = release;
   V.sessionOf = sessionOf;
+  V.punchHold = punchHold;
   V.holding = holding;
   V.heldBy = heldBy;
   // a body its own game must leave alone right now: held by a verb, or in a

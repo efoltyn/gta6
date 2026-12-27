@@ -30,8 +30,7 @@
        inventory, is the one inventory of every game (2026-09-30).
      • NEXT STEP (#cObj): lit when a NEW objective line arrives, then stays
        on screen dimmed for as long as that step is the live one.
-     • RETICLE (#cCross): only with a gun out on foot when fpsmode is not
-       already drawing one.
+     • fpsmode owns the single reticle across pickup, aim and camera changes.
 
    GONE: crew count, level line, population pill, turf pay,
    kill feed, event feed, gang badge, relationship chip, melee posture bars,
@@ -47,7 +46,7 @@
   const CBZ = window.CBZ;
   const g = CBZ.game;
 
-  let root, hudEl, cashEl, deltaEl, objEl, radar, crossEl, starsEl;
+  let root, hudEl, cashEl, deltaEl, objEl, radar, starsEl;
   let dirty = true;
 
 
@@ -92,14 +91,12 @@
       "</div>" +
       "<div id='cObj' class='fade'></div>" +   // + .rest while a step is live
       "<canvas id='cRadar' width='190' height='190'></canvas>" +
-      "<div id='cCross' style='position:absolute;left:50%;top:50%;width:7px;height:7px;margin:-4px 0 0 -4px;border:2px solid rgba(232,236,242,.85);border-radius:50%;display:none'></div>" +
       "</div>";
     document.body.appendChild(root);
     hudEl = root.querySelector("#cHud");
     cashEl = root.querySelector("#cMoney"); deltaEl = root.querySelector("#cDelta");
     objEl = root.querySelector("#cObj");
     radar = root.querySelector("#cRadar");
-    crossEl = root.querySelector("#cCross");
     starsEl = root.querySelector("#cStarsWrap");
   }
 
@@ -795,17 +792,10 @@
     const cityOnly = city ? "" : "none";
     if (radar && radar._cbzDisp !== cityOnly) { radar._cbzDisp = cityOnly; radar.style.display = cityOnly; }
     if (objEl && objEl._cbzDisp !== cityOnly) { objEl._cbzDisp = cityOnly; objEl.style.display = cityOnly; }
-    if (!city) { if (crossEl && crossEl._cbzDisp !== "none") { crossEl._cbzDisp = "none"; crossEl.style.display = "none"; } return; }
+    if (!city) return;
     if (dirty) dirty = false;
     // radar + objective poll, throttled (quality slider: tier0 7Hz, Best 14Hz)
     radarAcc += 1 / 60;
     if (radarAcc >= 1 / (CBZ.qScale ? CBZ.qScale(7, 14) : 14)) { radarAcc = 0; if (!CBZ.raceHud?.on()) drawRadar(); pollObjective(); }
-    // aiming reticle when holding a firearm on foot, unless fpsmode draws its own
-    if (crossEl) {
-      const it = CBZ.cityCurrentWeapon && CBZ.cityCurrentWeapon();
-      const fpsAiming = (CBZ.weaponThirdPersonActive && CBZ.weaponThirdPersonActive()) || (CBZ.fpsActive && CBZ.fpsActive());
-      const cDisp = (it && it.gun && !fpsAiming && !P.driving && !P.dead && !CBZ.cityMenuOpen) ? "block" : "none";
-      if (crossEl._cbzDisp !== cDisp) { crossEl._cbzDisp = cDisp; crossEl.style.display = cDisp; }
-    }
   });
 })();

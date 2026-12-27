@@ -39,7 +39,7 @@
    (president_meet.js memory().orders): others read it.
 
    PUBLIC: CBZ.sentMen = { ask, answer, names, send, fetch, callOff, warn,
-             out, whereIs, heads, audit }
+             out, whereIs, target, targets, heads, audit }
    Check: node tools/sentmen-check.mjs
 ============================================================ */
 (function () {
@@ -78,7 +78,7 @@
   function surname(P) { const a = String(P.name || "").trim().split(/\s+/); return a[a.length - 1] || "the target"; }
   function emit(k, d) { const p = CBZ.presidency; if (p && p.emit) safe(function () { p.emit(k, d); }); }
   function desc(P) { return { kind: "person", _desc: 1, name: P.name, title: P.title || "", notable: P.notable, gender: P.gender, sid: P.sid || null, role: P.role || null, inst: P.role && HEADS[P.role] || null,
-    gang: P.kind === "gang" ? P.org : null, lawless: P.kind === "gang", justified: P.kind === "gang" ? 0.5 : P.wanted ? 0.6 : 0, member: P.kind === "sen" ? P.sid : null, party: P.party || null, ideology: P.ideology || "dem", witnesses: 0 }; }
+    gang: P.kind === "gang" ? P.org : null, lawless: P.kind === "gang", justified: P.kind === "ruler" && P.enemy ? 1 : P.kind === "gang" ? 0.5 : P.wanted ? 0.6 : 0, member: P.kind === "sen" ? P.sid : null, party: P.party || null, ideology: P.ideology || "dem", witnesses: 0 }; }
 
   // ================================================================
   //  WHERE HE IS
@@ -87,19 +87,22 @@
   function site(id) { const L = CBZ.govComplexes || []; for (let i = 0; i < L.length; i++) if (L[i] && L[i].id === id) { const s = L[i], q = s.gate || (isFinite(s.cx) ? { x: s.cx, z: s.cz } : null); return q ? { x: q.x, y: 0, z: q.z, inn: s.seatPoint ? { x: s.seatPoint.x, y: s.seatPoint.y || 0, z: s.seatPoint.z } : null } : null; } return null; }
   function doorOf(lot) { const d = lot && lot.building && lot.building.door; return d && isFinite(d.x) ? { x: d.x + (d.nx || 0) * 1.6, y: 0, z: d.z + (d.nz || 0) * 1.6, inn: d.nx || d.nz ? { x: d.x - d.nx * 1.8, y: 0, z: d.z - d.nz * 1.8 } : null } : lot && isFinite(lot.cx) ? { x: lot.cx, y: 0, z: lot.cz } : null; }
   // the same door every time: his address is as fixed as his name
-  function homeOf(P) {
-    const A = (CBZ.city && CBZ.city.arena) || CBZ.city || {}, L = (A.lots || []).filter(function (l) { return l && !l.demolished && l.building && l.building.home && doorOf(l); });
+  function homeOf(P, cache) {
+    const A = (CBZ.city && CBZ.city.arena) || CBZ.city || {};
+    const L = cache?.homes || (A.lots || []).filter(function (l) { return l && !l.demolished && l.building && l.building.home && doorOf(l); });
+    if (cache) cache.homes = L;
     return L.length ? Object.assign(doorOf(L[hash("home:" + (P.sid || P.name)) % L.length]), { what: "home" }) : null;
   }
-  function whereIs(P) {
+  function position(b) { return b?._dormant && CBZ.cityPersonXZ ? CBZ.cityPersonXZ(b) : b?.pos; }
+  function whereIs(P, cache) {
     if (!P) return null;
     const m = Meet(), b = P.body && !P.body.dead && !P.body._gone ? P.body : m && m.bodyOf ? safe(function () { return m.bodyOf(P); }) : null;
-    if (b && b.pos && !b.dead) return { x: b.pos.x, y: b.pos.y || 0, z: b.pos.z, body: b, what: "seen" };
+    if (b?.pos && !b.dead) { const q = position(b); return { x: q.x, y: b.pos.y || 0, z: q.z, body: b, what: "seen" }; }
     if (P.kind === "gang" && CBZ.cityGangHQ) { const q = safe(function () { return CBZ.cityGangHQ(P.org); }); if (q) return { x: q.x, y: 0, z: q.z, what: "house" }; }
     const h = hour(), work = h >= 8.5 && h < 18.5;
     if (P.kind === "gov") { const q = site("governor"); if (q) return Object.assign(q, { what: "residence" }); }
     if (work && (P.kind === "sen" || P.kind === "rival")) { const q = site("capitol"); if (q) return Object.assign(q, { what: "Capitol" }); }
-    return homeOf(P) || (function () { const q = site("cityhall"); return q ? Object.assign(q, { what: "City Hall" }) : null; })();
+    return homeOf(P, cache) || (function () { const q = site("cityhall"); return q ? Object.assign(q, { what: "City Hall" }) : null; })();
   }
   // where a service sets out from
   function baseOf(inst) {
@@ -108,8 +111,103 @@
     const s = T.site ? site(T.site) : null;
     if (s) return s;
     const st = CBZ.cityPoliceStation ? safe(function () { return CBZ.cityPoliceStation(); }) : null;
-    const base = st || CBZ.frontier?.jailAt?.();
-    return base ? { x: base.x, y: 0, z: base.z } : null;
+    const base = (Number.isFinite(st?.x) ? st : st?.kerb) || CBZ.frontier?.jailAt?.();
+    return Number.isFinite(base?.x) && Number.isFinite(base?.z) ? { x: base.x, y: 0, z: base.z } : null;
+  }
+
+  // The map and the verbal order use the same people. Frontier's ruler
+  // already has a body, even while sleeping out of draw range. Never make
+  // a second one at a random home, or substitute an office's next holder.
+  function ruler(i) {
+    const F = CBZ.frontier, Q = F?.realm, t = F?.towns?.[i], b = t?.mayor;
+    if (!i || !Q || !b?.pos || b.frontierMayor !== i || b._stale || b._gone || b.dead ||
+        Q.yours(i) || F.taken?.now?.i === i || F.under?.sheltered?.(i) || F.mayors?.[i]?.[0] !== b.name) return null;
+    const cid = Q.id(i), title = Q.head(i) === i ? "Mayor" : "Governor";
+    return { id: "ruler:" + i, kind: "ruler", org: i, sid: b._sid || null, name: b.name, gender: b.gender,
+      body: b, title: title + " of " + Q.short(i), notable: 0.9, enemy: CBZ.warroom?.enemy?.() === cid };
+  }
+  function visitor(id) {
+    const S = CBZ.stateVisit, v = S?.state?.(), b = S?.ped?.();
+    if (!v?.cid || id !== "state:" + v.cid || !["greet", "inside", "toCar"].includes(v.phase) ||
+        !b?.pos || Number.isInteger(b.frontierMayor) || b.inCar || b._cbzSeat) return null;
+    const q = S.person(v.cid);
+    return q && q.name === b.name && (!q.sid || q.sid === b._sid) ? { ...q, body: b } : null;
+  }
+  function named(id) {
+    if (typeof id !== "string") return null;
+    if (id.startsWith("ruler:")) return ruler(Number(id.slice(6)));
+    if (id.startsWith("state:")) return visitor(id);
+    if (id.startsWith("met:") && CBZ.cityDialogue?.contacts) {
+      const c = CBZ.cityDialogue.contacts().find(c => "met:" + c.id === id);
+      return c ? contact(c) : null;
+    }
+    return Meet()?.who?.(id) || null;
+  }
+  function invalidBody(b) {
+    return !!b && (b === CBZ.player || b === CBZ.city?.playerActor || b.player || b.isPlayer || b.child ||
+      b.dead || b._gone || b._stale || b._custodyExit || b.restraint || b._custody || b.arrested ||
+      b.detained || b.jailed || CBZ.custody?.holds?.(b));
+  }
+  function same(a, b) {
+    return !!a && !!b && a.id === b.id && a.name === b.name && (a.sid || null) === (b.sid || null);
+  }
+  function contact(c) {
+    if (!c?.name || c.name === "them") return null;
+    // Dialogue records created before a stable ledger id use an identity
+    // or the actor's original spawn key. Do not take a namesake instead.
+    let b = null;
+    if (!c.sid && /^(id|px):/.test(c.id)) {
+      const matches = p => !!p && p.name === c.name && (p._identityId != null ?
+        "id:" + p._identityId === c.id : p._roleSeedX != null &&
+        "px:" + Math.round(p._roleSeedX * 4) + ":" + Math.round(p._roleSeedZ * 4) === c.id);
+      b = CBZ.cityPersonsEach ? CBZ.cityPersonsEach(matches) : CBZ.cityPeds?.find(matches);
+      if (!b) return null;
+    }
+    return { id: "met:" + c.id, kind: "met", name: c.name, body: b, sid: c.sid || b?._sid, gender: c.gender || b?.gender,
+      title: c.friend ? "Friend" : c.org || "", notable: 0.1 };
+  }
+  function matchesBody(P, b) {
+    if (!b) return true;
+    // A posted officer gets a temporary pedestrian id from the scene.
+    if (P.role && (b._presOfficer || b._presStaff) === P.role) return b.name === P.name;
+    return P.sid && b._sid ? b._sid === P.sid || b._congress === P.sid : b.name === P.name;
+  }
+  function locate(P, role, cache) {
+    if (!P?.name || !P.id || P.id === role || P.role === role || P.sid === "player" || P.dead ||
+        /^(someone|somebody|you)$/i.test(P.name) || invalidBody(P.body) || onHim(P)) return null;
+    if (P.sid && (CBZ.cityLedgerEntry?.(P.sid)?.dead || invalidBody(CBZ.cityLedgerLive?.(P.sid)))) return null;
+    const boss = cache?.boss || PS()?.person?.(role);
+    if (P.sid && P.sid === boss?.sid) return null;
+    const at = whereIs(P, cache), b = at?.body;
+    if (!Number.isFinite(at?.x) || !Number.isFinite(at.z) || invalidBody(b) ||
+        (P.kind === "crowd" && !b) || !matchesBody(P, b) || b?._presOfficer === role || b?._presStaff === role) return null;
+    if (book().some(r => r.how === "killed" && (r.sid && P.sid ? r.sid === P.sid : r.id === P.id && r.name === P.name))) return null;
+    const held = cache?.held || CBZ.custody?.held?.() || [];
+    if (held.some(r => r.sid && P.sid ? r.sid === P.sid : r.name === P.name)) return null;
+    return { person: P, at };
+  }
+  function target(id, role) {
+    return typeof id === "string" && seat() ? locate(named(id), role) : null;
+  }
+  function targets(role) {
+    if (!seat() || !HEADS[role] || !baseOf(HEADS[role])) return [];
+    let roster = [...(Meet()?.people?.() || [])];
+    const seen = new Set(), list = [], cache = { held: CBZ.custody?.held?.() || [], boss: PS()?.person?.(role) };
+    const v = CBZ.stateVisit?.state?.();
+    if (v?.cid) roster.unshift(visitor("state:" + v.cid));
+    for (const town of CBZ.frontier?.towns || []) if (town?.id) roster.unshift(ruler(town.id));
+    // Meetings use only the last six. A saved contact remains a person.
+    if (CBZ.cityDialogue?.contacts) {
+      roster = roster.filter(p => p?.kind !== "met");
+      for (const c of CBZ.cityDialogue.contacts()) roster.push(contact(c));
+    }
+    for (const P of roster) {
+      const entry = locate(P, role, cache);
+      if (!entry) continue;
+      const key = entry.person.sid || entry.at.body || entry.person.id;
+      if (!seen.has(key)) { seen.add(key); list.push(entry); }
+    }
+    return list;
   }
 
   // ================================================================
@@ -133,9 +231,18 @@
     const T = desc(P), kill = verb === "kill", n = P.notable == null ? 0.3 : P.notable;
     // what it takes to say yes to this: his name on it, and whether the man had it coming
     const need = (kill ? 50 + n * 24 : 26 + n * 16) - T.justified * 30 + (P.role ? 12 : 0) + (P.role && HEADS[P.role] === inst ? 12 : 0);
-    const will = L * 0.75 + F * 0.3 + (trait === "loyal" ? 14 : trait === "able" ? -6 : 0);
+    // A federal service will consider an organised crime boss on day one.
+    // A domestic political opponent still takes personal loyalty or fear.
+    const mandate = kill && P.kind === "gang" && (inst === "cia" || inst === "fbi") ? 5 : 0;
+    const will = L * 0.75 + F * 0.3 + mandate + (trait === "loyal" ? 14 : trait === "able" ? -6 : 0);
     const out = function (ok, why, line) { return { ok: ok, why: why, line: fill(line, P), will: Math.round(will), need: Math.round(need), like: Math.round(L) }; };
-    if (will < need) return out(false, "him", (NO[kill ? "kill" : "detain"])[inst]);
+    if (will < need) {
+      if (kill && P.kind === "ruler" && !P.enemy) return out(false, "him", "We're not at war with " + CBZ.frontier.realm.short(P.org) + ", {s}.");
+      if (kill && P.kind === "state") return out(false, "him", "We invited {n} here under our protection.");
+      if (kill && P.role) return out(false, "him", "I won't turn on my own cabinet, {s}.");
+      if (kill && P.kind === "sen") return out(false, "him", "I won't have a member of Congress killed, {s}.");
+      return out(false, "him", (NO[kill ? "kill" : "detain"])[inst]);
+    }
     // he would; his people are asked next (city/politics.js knows how each service stands)
     const p = Pol() && Pol().refusalChance ? safe(function () { return Pol().refusalChance(inst, verb, T); }, 0) : 0;
     if (h01("men:" + role + ":" + P.id + ":" + verb + ":" + day()) < p * 0.5) return out(false, "men", NO.men);
@@ -148,9 +255,10 @@
   function inCell(P) { const m = Meet(); return !!(m && m.answerFor && safe(function () { return m.answerFor(P.id).why === "held"; }, false)); }
 
   // THE ORDER ITSELF, said to a man who can say no
-  function ask(role, id, verb) {
+  function ask(role, id, verb, selected) {
     const m = Meet();
-    let P = m && m.who ? safe(function () { return m.who(id); }) : null;
+    let P = verb === "kill" ? target(id, role)?.person : m && m.who ? safe(function () { return m.who(id); }) : null;
+    if (selected && !same(P, selected)) return { ok: false, line: "That person is no longer available." };
     // The short meeting list omits older contacts. Look them up by the
     // phone's stable id so an order never attaches to a replacement.
     if (typeof id==="string" && id.startsWith("met:") && verb==="detain") {
@@ -164,7 +272,7 @@
     const on = onHim(P);
     if (on) return { ok: false, line: "They're already on their way." };
     const a = answer(role, P, verb), S = PS(), who = S && S.person ? safe(function () { return S.person(role); }) : null;
-    const rec = note({ day: day(), id: P.id, name: P.name, gender: P.gender, notable: P.notable, verb: verb, to: role, toName: who && who.name || "", said: a.ok ? "yes" : "no", why: a.why, how: a.ok ? null : "refused" });
+    const rec = note({ day: day(), id: P.id, sid: P.sid || null, name: P.name, gender: P.gender, notable: P.notable, verb: verb, to: role, toName: who && who.name || "", said: a.ok ? "yes" : "no", why: a.why, how: a.ok ? null : "refused" });
     if (!a.ok) {
       // being asked is a wound: him, and his service when it was his men who said no
       if (S && S.nudge) safe(function () { S.nudge(role, verb === "kill" ? -7 : -2); });
@@ -201,6 +309,12 @@
     const q = { id: ++SEQ, P: P, verb: verb, inst: inst, role: o.role || null, rec: o.rec || null, act: o.act !== false, state: "forming", t: 0, wait: o.wait != null ? o.wait : 8 + h01("form:" + P.id + day()) * 9,
       n: T.n, x: from.x, z: from.z, from: from, to: { x: w.x, y: w.y || 0, z: w.z, what: w.what, inn: w.inn || null }, path: null, s: 0, v: 0, car: null, men: [], body: w.body || null, job: null,
       warned: false, result: null, held: null, blockT: 0, slowT: 0, hp: null, said: {} };
+    if (verb === "kill" && q.role) {
+      q.P = { ...P };
+      q.country = seat()?.id;
+      const head = o.director || PS()?.person?.(q.role);
+      q.director = head && { name: head.name, sid: head.sid };
+    }
     OUT.push(q); keep();
     emit("sent-men", { phase: "sent", id: q.id, name: P.name, verb: verb, inst: inst });
     return q;
@@ -293,6 +407,11 @@
       return q;
     }
     if (o.result || o.held || o.warned || dYou(o.to) > 150) return null;
+    if (o.verb === "kill") {
+      if (!current(o)) return null;
+      const existing = Meet()?.bodyOf?.(o.P);
+      if (existing) return (o.body = existing);
+    }
     const at = [o.to, o.to.inn].filter(function (q) { return q && unseen(q, 6); })[0];
     if (!at) return null;
     const b = o.body = bodyAt(o.P, at);
@@ -301,6 +420,36 @@
     return b;
   }
   function alive(o) { let n = 0; for (let i = 0; i < o.men.length; i++) if (o.men[i] && !o.men[i].dead) n++; return n; }
+
+  // Recheck identity at departure, arrival and resolution. A replacement
+  // can have the same title, phone number or address as the intended person.
+  function current(o) {
+    const b = o.body, P = o.P;
+    if (invalidBody(b) || !matchesBody(P, b)) return false;
+    if (!o.role) return true;
+    const boss = PS()?.person?.(o.role), person = named(P.id);
+    if (seat()?.id !== o.country || CBZ.player?.dead || !boss || !o.director ||
+        boss.name !== o.director.name || boss.sid !== o.director.sid || !same(P, person) || inCell(P)) return false;
+    if (P.sid && CBZ.cityLedgerEntry?.(P.sid)?.dead) return false;
+    if (person.body && person.body !== b) return false;
+    return !invalidBody(person.body);
+  }
+  function claim(o, b) {
+    o.claim = b._politicsOrder = { inst: o.inst, verb: "kill", day: day() };
+    CBZ.known?.claim(b);
+  }
+  function unclaim(o) {
+    const b = o.body;
+    if (!o.claim || !b || b._politicsOrder !== o.claim) return;
+    b._politicsOrder = null;
+    CBZ.known?.unclaim(b);
+    o.claim = null;
+  }
+  function lost(o) {
+    o.result = "lost";
+    tell(o, "lost", "We lost " + surname(o.P) + ".");
+    turn(o);
+  }
 
   // ---- one team, one step ---------------------------------------------------------------
   function step(o, dt) {
@@ -311,7 +460,9 @@
     // SOMEBODY WAS THERE FIRST: he is dead, or in other hands
     if ((o.state === "drive" || o.state === "forming" || o.state === "there") && !o.result && (o.lookT = (o.lookT || 0) - dt) <= 0) {
       o.lookT = 1;
-      present(o);
+      // A dead body must never be replaced by present() between ticks.
+      if (o.verb === "kill" && !(o.mine && o.body?.dead) && invalidBody(o.body)) return lost(o);
+      if (!o.mine) present(o);
       const b = o.body || (o.P.body || null);
       if (!o.job && !o.mine && b && b.dead) { o.result = "first"; tell(o, "first", "Somebody got to " + surname(o.P) + " first."); turn(o); return; }
       if (!o.job && !o.mine && b && (b.restraint || (CBZ.custody && CBZ.custody.holds && safe(function () { return CBZ.custody.holds(b); }, false)))) { o.result = "first"; tell(o, "first", surname(o.P) + " is in other hands already."); turn(o); return; }
@@ -321,6 +472,7 @@
     if (o.state === "there") return there(o, dt);
   }
   function setOut(o) {
+    if (o.verb === "kill" && !current(o)) return lost(o);
     const w = whereIs(o.P);
     if (w) { o.to = { x: w.x, y: w.y || 0, z: w.z, what: w.what, inn: w.inn || null }; o.body = w.body || null; }
     o.path = route(o.from, o.to); o.s = Math.max(0, o.path.len - LONG); o.v = o.s > 0 ? VMAX * 0.6 : 0; o.t = 0; o.state = "drive";
@@ -402,6 +554,7 @@
 
   // ---- they are there -------------------------------------------------------------------
   function arrive(o) {
+    if (o.verb === "kill" && !current(o)) return lost(o);
     o.state = "there"; o.t = 0; o.v = 0; o.work = 14 + h01("work:" + o.id + o.P.id) * 22;
     const w = whereIs(o.P); if (w && (w.body || !o.body || o.body.dead)) { o.to = { x: w.x, y: w.y || 0, z: w.z, what: w.what, inn: w.inn || null }; o.body = w.body || null; }
     if (o.car) engage(o);
@@ -410,6 +563,7 @@
   }
   // near you: out of the car, and what follows is an arrest or a killing like any other
   function engage(o) {
+    if (o.verb === "kill" && !current(o)) return lost(o);
     const kit = K();
     let b = o.body && !o.body.dead ? o.body : present(o);
     if (!b && !o.warned && dYou(o.to) > 150) b = o.body = bodyAt(o.P, o.to);
@@ -420,8 +574,9 @@
     const O2 = CBZ.cityOrders2, CU = CBZ.custody;
     unpin(b); o.outside = false;                                  // from here it is up to her (city/hunted.js)
     if (o.verb === "kill") {
-      b._politicsOrder = { inst: o.inst, verb: "kill", day: day() }; if (CBZ.known) CBZ.known.claim(b);
+      claim(o, b);
       o.mine = !!(O2 && O2.send && O2.send(out, b, { onLost: function () { if (!o.result) { o.result = "lost"; if (CBZ.known) { CBZ.known.unclaim(b); if (o.P.kind !== "gang" && CBZ.hunted && (CBZ.hunted.state(b) || {}).knows) CBZ.known.deed({ verb: "kill", how: "lost", ped: b, P: o.P, rec: o.rec, by: o.inst, inst: o.inst, tellers: [{ ped: b }] }); } tell(o, "lost", "We lost " + him(o.P) + "."); o.leaveT = 3; } } }));
+      if (!o.mine) return lost(o);
     } else {
       const c = { by: o.inst, verb: "arrest", officers: out, act: o.act, actBy: o.inst, rec: o.rec, unit: { car: o.car, driver: o.men[0] },
         onCuffed: function () { o.result = "held"; tell(o, "held", "We have " + him(o.P) + "."); },
@@ -436,6 +591,7 @@
     if (o.engaged) {
       const b = o.body;
       if (o.verb === "kill" && b && b.dead && !o.result) { o.result = "killed"; if (CBZ.known) CBZ.known.deed({ verb: "kill", how: "killed", ped: b, P: o.P, rec: o.rec, by: o.inst, inst: o.inst, act: true }); tell(o, "killed", "It's done."); o.leaveT = 5; }
+      if (o.verb === "kill" && !o.result && !o.men.some(p => p && !p.dead && !p.inCar && p._order?.target === b)) return lost(o);
       if (o.verb === "detain" && b && b.dead && o.result !== "held") { o.result = "died"; tell(o, "died", surname(o.P) + " is dead. It went wrong."); o.leaveT = 5; }
       if (o.gave && (o.result === "held" || o.job && o.job.done)) { over(o, o.result === "held" ? "held" : o.result || "lost", true); return; }
       if (o.leaveT != null && (o.leaveT -= dt) <= 0) { turn(o); }
@@ -453,6 +609,8 @@
     const P = o.P, b = o.body;
     let p = 0.9 + (o.n - 3) * 0.04 + (o.inst === "army" ? 0.04 : 0);
     if (P.kind === "gang") p -= 0.35;
+    if (P.kind === "ruler") p -= Math.min(0.5, (CBZ.frontier?.rulerDead?.men?.(P.org) || 0) * 0.08);
+    if (P.kind === "state") p -= Math.min(0.5, (CBZ.stateVisit?.state?.()?.guard || 0) * 0.08);
     if ((P.notable || 0) >= 0.7) p -= 0.12;
     if (b && b.armed) p -= 0.1;
     if (o.warned) p -= 0.55;
@@ -460,15 +618,29 @@
   }
   function resolve(o) {
     const P = o.P, r = h01("there:" + P.id + ":" + o.verb + ":" + day() + ":" + o.inst), p = chance(o), b = o.body && !o.body.dead ? o.body : null, kill = o.verb === "kill";
+    // A shadow team may never settle a scene in view by rolling dice.
+    // If a target drove away the car cannot hit them from the old address.
+    if (kill) {
+      const targetPos = position(b) || o.to;
+      if (!current(o) || dYou(o) < NEAR || dYou(targetPos) < NEAR ||
+          hyp(targetPos.x, targetPos.z, o.x, o.z) > 100) return lost(o);
+    }
     if (r >= p) {
       // men at the door, or an empty house
       if (P.kind === "gang" && !o.warned && r > p + (1 - p) * 0.7) { over(o, "silent"); return; }
       o.result = "nobody"; tell(o, "lost", o.warned ? he(P) + "'s gone. Somebody told " + him(P) + "." : he(P) + " wasn't there."); turn(o); return;
     }
     if (kill) {
+      if (b) {
+        claim(o, b);
+        if (CBZ.cityPersonWake) safe(function () { CBZ.cityPersonWake(b, true); });
+        if (CBZ.cityKillPed) safe(function () { CBZ.cityKillPed(b, { byPlayer: false, fromX: b.pos.x + 2, fromZ: b.pos.z + 2, force: 4 }, "shot"); });
+        if (!b.dead) return lost(o);
+      } else {
+        if (Pol() && !CBZ.known) safe(function () { Pol().act("kill", { target: desc(P), by: o.inst, blame: true }); });
+        DEAD.push({ P: P, at: o.to, day: day() });
+      }
       o.result = "killed";
-      if (b) { b._politicsOrder = { inst: o.inst, verb: "kill", day: day() }; if (CBZ.known) CBZ.known.claim(b); if (CBZ.cityPersonWake) safe(function () { CBZ.cityPersonWake(b, true); }); if (CBZ.cityKillPed) safe(function () { CBZ.cityKillPed(b, { fromX: b.pos.x + 2, fromZ: b.pos.z + 2, force: 4 }, "shot"); }); }
-      else { if (Pol() && !CBZ.known) safe(function () { Pol().act("kill", { target: desc(P), by: o.inst, blame: true }); }); DEAD.push({ P: P, at: o.to, day: day() }); }
       if (CBZ.known) CBZ.known.deed({ verb: "kill", how: "killed", ped: b, P: P, desc: desc(P), rec: o.rec, by: o.inst, inst: o.inst, act: true, unseenTown: true });
       tell(o, "killed", "It's done.");
     } else {
@@ -487,6 +659,7 @@
   }
   // back the way they came, or to the cells with him
   function turn(o) {
+    unclaim(o);
     const f = o.held && CBZ.custody && CBZ.custody.facility ? safe(function () { return CBZ.custody.facility(o.inst); }) : null, to = f && f.x != null ? { x: f.outX != null ? f.outX : f.x, z: f.outZ != null ? f.outZ : f.z } : o.from;
     const here = { x: o.x, z: o.z };
     o.outside = false; unpin(o.body);
@@ -516,6 +689,7 @@
   }
   function over(o, how, handed) {
     if (o.over) return;
+    unclaim(o);
     o.over = how; o.outside = false; unpin(o.body);
     if (how === "silent") tell(o, "silent", "Nobody's answering on their radio.");
     if (o.rec && !o.rec.how) o.rec.how = word(how);
@@ -526,11 +700,11 @@
   }
 
   // CALL IT OFF, by the man you gave it to. Not once he is in cuffs or dead.
-  function callOff(role) {
+  function callOff(role, id) {
     let n = 0;
     for (let i = OUT.length - 1; i >= 0; i--) {
       const o = OUT[i];
-      if ((role && o.role !== role) || o.state === "back" || o.result) continue;
+      if ((role && o.role !== role) || (id != null && o.id !== id) || o.state === "back" || o.result || (o.mine && o.body?.dead)) continue;
       n++; o.result = "calledoff";
       if (o.job && CBZ.custody && CBZ.custody.cancel) safe(function () { CBZ.custody.cancel(o.body); });
       if (o.state === "forming") over(o, "calledoff"); else turn(o);
@@ -543,7 +717,7 @@
   // ---- the save: who is on the road, and where to ------------------------------------------
   function keep() {
     const m = Meet(), M = m && m.memory ? m.memory() : null; if (!M) return;
-    saved = M.sent = OUT.filter(function (o) { return o.P.kind !== "ped"; }).map(function (o) { return { pid: o.P.id, P: Object.assign({}, o.P, { body: null }), verb: o.verb, inst: o.inst, role: o.role, state: o.state, x: Math.round(o.x), z: Math.round(o.z), held: !!o.held, result: o.result }; });
+    saved = M.sent = OUT.filter(function (o) { return o.P.kind !== "ped"; }).map(function (o) { return { pid: o.P.id, P: Object.assign({}, o.P, { body: null }), verb: o.verb, inst: o.inst, role: o.role, director: o.director, country: o.country, state: o.state, x: Math.round(o.x), z: Math.round(o.z), held: !!o.held, result: o.result }; });
   }
   function restore() {
     const m = Meet(), M = m && m.memory && seat() ? m.memory() : null;
@@ -551,8 +725,15 @@
     const L = Array.isArray(M.sent) ? M.sent : []; saved = M.sent;
     for (let i = OUT.length - 1; i >= 0; i--) { unmake(OUT[i]); OUT.splice(i, 1); }
     L.forEach(function (d) {
-      if (!d || !d.P || d.state === "back" && !d.held) return;
-      const o = send(d.P, d.verb, d.inst, { role: d.role, wait: 1, from: { x: d.x, y: 0, z: d.z } });
+      if (!d || !d.P || d.state === "back" && !d.held || d.verb === "kill" && d.result) return;
+      let P = d.P, rec = null;
+      if (d.verb === "kill" && d.role) {
+        const live = target(P.id, d.role)?.person;
+        if (!same(P, live) || (d.country && d.country !== seat()?.id)) return;
+        P = live;
+        rec = book().find(r => r.id === P.id && r.to === d.role && r.verb === d.verb && !r.how);
+      }
+      const o = send(P, d.verb, d.inst, { role: d.role, director: d.director, rec, wait: 1, from: { x: d.x, y: 0, z: d.z } });
       if (o && d.held) { o.held = { body: null }; o.result = "held"; turn(o); }
     });
     saved = M.sent;
@@ -565,7 +746,7 @@
       if (d > 130 || d < 20 || !unseen(q.at, 20)) continue;
       const b = bodyAt(q.P, q.at); if (!b) continue;
       DEAD.splice(i, 1); b._politicsCounted = "kill"; b._sentDead = true;
-      if (CBZ.cityKillPed) safe(function () { CBZ.cityKillPed(b, { fromX: b.pos.x + 1.5, fromZ: b.pos.z + 1, force: 2 }, "shot"); });
+      if (CBZ.cityKillPed) safe(function () { CBZ.cityKillPed(b, { byPlayer: false, fromX: b.pos.x + 1.5, fromZ: b.pos.z + 1, force: 2 }, "shot"); });
     }
   }
   let slow = 0;
@@ -590,7 +771,7 @@
   }
 
   CBZ.sentMen = {
-    ask: ask, answer: function (role, id, verb) { const m = Meet(); return answer(role, m && m.who ? m.who(id) : null, verb); }, names: names, send: send, fetch: fetch, callOff: callOff, warn: warn, whereIs: whereIs,
+    ask: ask, target, targets, answer: function (role, id, verb) { return answer(role, named(id), verb); }, names: names, send: send, fetch: fetch, callOff: callOff, warn: warn, whereIs: whereIs,
     heads: function () { return Object.assign({}, HEADS); }, chance: chance, book: book,
     out: function (role) { return OUT.filter(function (o) { return !role || o.role === role; }).map(function (o) { return { id: o.id, pid: o.P.id, name: o.P.name, verb: o.verb, inst: o.inst, role: o.role, state: o.state, result: o.result, x: o.x, z: o.z, left: o.path ? Math.round((o.state === "back" ? Math.min(o.path.len, LONG) : o.path.len) - o.s) : null, len: o.path ? Math.round(o.path.len) : null, v: +(o.v || 0).toFixed(1), body: o.body && !o.body.dead ? { x: Math.round(o.body.pos.x), z: Math.round(o.body.pos.z) } : null, men: o.men.length || o.n, real: !!o.car, warned: o.warned }; }); },
     audit: function () { return { out: this.out(), dead: DEAD.length, orders: book().length }; },

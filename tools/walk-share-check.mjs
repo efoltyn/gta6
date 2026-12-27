@@ -20,6 +20,7 @@ CBZ.playerChar = null;
   const HARMLESS = {
     parts: 1, body: 1, neck: 1, model: 1, group: 1, low: 1, sockets: 1, profile: 1, metric: 1, feet: 1, skinSlots: 1, rig: 1,             // what he is made of
     lean: 1, sway: 1, bob: 1, breath: 1, phase: 1, headYaw: 1, gait: 1, armOutZ: 1,                    // the walk's own state, or in the key
+    sitPose: 1, standWay: 1,    // sitPose requires sitting, standWay is idle-only and gait excludes its blend _wt
     seatBlend: 1, seatLean: 1, reachSide: 1, reachArm: 1, reachAmt: 1, reachHigh: 1, reachTarget: 1, reachDur: 1, punchKind: 1, aimRecoil: 1, aimRecoilSide: 1, limpSpeedMul: 1,      // only read with a flag that is on the list
   };
   const read = new Set([...body.matchAll(/\bch\.([a-zA-Z]\w*)/g)].map((m) => m[1]));

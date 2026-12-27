@@ -4433,7 +4433,15 @@
       if (c._stagDt) { dt = Math.min(0.15, dt + c._stagDt); c._stagDt = 0; }
       // ---- ON THE PAVEMENT (a lunge that missed, a blow that dropped him):
       // STRIKE's fall has the rig and gets him up in its own time
-      if (c.ko > 0) { c.speed = 0; if (_near) animChar(c.char, 0, dt); continue; }
+      // A cop uses the same KO clock as civilians. The fall solver already
+      // animates a grounded rig and must never be advanced twice in a frame.
+      const rising = c.char?.fall?.on && c.char.fall.phase === "getup";
+      if (c.ko > 0 || rising) {
+        c.ko = Math.max(c.char?._searchTake ? 0.05 : 0, (c.ko || 0) - dt);
+        c.speed = 0; c.sees = false;
+        if ((rising || _near) && !CBZ.body?.busy?.(c)) animChar(c.char, 0, dt);
+        continue;
+      }
       // wrapping his own wound once it is quiet (systems/vitals.js)
       if (c._vt && CBZ.vitals && CBZ.vitals.busy(c)) { c.speed = 0; c.sees = false; if (_near) animChar(c.char, 0, dt); continue; }
       if (CBZ.body && CBZ.body.busy && CBZ.body.busy(c)) { c.sees = false; continue; }

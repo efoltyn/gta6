@@ -45,9 +45,17 @@ const DEG = 180 / Math.PI;
 if (!V.shot) { console.log("CBZ.verbs.shot is missing"); process.exit(1); }
 
 function run(n, fn) { for (let i = 0; i < n; i++) { W.frame(DT); if (fn) fn(i); } }
+// Motion controllers drop detached pooled actors. Leave the test rigs
+// in the scene for the duration of the hit, exactly as in a live game.
+const scene = new THREE.Scene();
+function attached(opts) {
+  const a = W.actor(opts);
+  scene.add(a.group);
+  return a;
+}
 function man(yaw) {
-  W.clearActors();
-  const a = W.actor({ x: 0, z: 0, yaw: yaw || 0, name: "target" });
+  W.clearActors(); scene.clear();
+  const a = attached({ x: 0, z: 0, yaw: yaw || 0, name: "target" });
   run(30);
   return a;
 }
@@ -215,7 +223,8 @@ let runRow = {};
 {
   const a = man(0), ch = a.char;
   W.setSpeed(a, 5.5);
-  run(30);
+  // Gait velocity is sampled from actual travel between frames.
+  for (let i = 0; i < 30; i++) { a.pos.z += 5.5 * DT; run(1); }
   const p0 = a.pos.clone();
   const pt = zones(a).belly.c.clone();
   V.shot(a, { point: pt, dir: { x: 1, z: 0 }, cal: 0.9 });
@@ -232,9 +241,9 @@ let runRow = {};
 let fistRow = {};
 {
   const pair = (bGuard) => {
-    W.clearActors();
-    const A = W.actor({ x: 0, z: 0, yaw: 0, name: "A" });
-    const B = W.actor({ x: 0, z: 1.2, yaw: Math.PI, name: "B" });
+    W.clearActors(); scene.clear();
+    const A = attached({ x: 0, z: 0, yaw: 0, name: "A" });
+    const B = attached({ x: 0, z: bGuard ? 1.2 : 0.97, yaw: Math.PI, name: "B" });
     V.guard(A, true); if (bGuard) V.guard(B, true);
     run(40);
     return { A, B };
@@ -251,7 +260,9 @@ let fistRow = {};
     check(fistRow.blockBack > 0.03, "fists: a blocked blow pushes the blocker back along it (" + f2(fistRow.blockBack) + " m)");
   }
   {
-    const { A, B } = pair(true);
+    // The stance itself now guards the jaw. Test the clean jab against
+    // a lowered guard, after testing the blocked cross above.
+    const { A, B } = pair(false);
     const z0 = B.pos.z;
     let landed = false;
     V.strike(A, B, { kind: "jab", lunge: false, rng: () => 0.99, onLand(r) { landed = r.landed; } });
@@ -265,8 +276,8 @@ let fistRow = {};
 // ================================================================ KNOCKDOWN ALONG THE BLOW, KO CLOCK = GET-UP
 const kdRows = [];
 for (const [name, dz, want] of [["pushed back", 1, "back"], ["hit from behind", -1, "face"]]) {
-  W.clearActors();
-  const B = W.actor({ x: 0, z: 0, yaw: Math.PI, name: "B" });      // faces -z; +z is behind him
+  W.clearActors(); scene.clear();
+  const B = attached({ x: 0, z: 0, yaw: Math.PI, name: "B" });      // faces -z; +z is behind him
   run(20);
   const z0 = B.pos.z, gy0 = B.char.group.rotation.y;
   V.knockdown(B, { dir: { x: 0, z: dz }, ko: true, power: 0.8, dur: 0.5 });

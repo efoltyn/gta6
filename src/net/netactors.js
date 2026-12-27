@@ -694,7 +694,24 @@
       if (R.carVis) {
         attach(R.carVis);
         R.carVis.position.set(c.x, c.y, c.z);
-        R.carVis.rotation.y = c.h;
+        const bike = R.carVis.userData.carVisual;
+        if (bike?.userData.leanRider) {
+          bike.userData.leanRider.visible = true;
+          const d = c.h - R.carVis.rotation.y;
+          const dy = Math.atan2(Math.sin(d),Math.cos(d));
+          const lean = -Math.atan2(dy*(c.v || 0),9.81*Math.max(dt,.001));
+          bike.rotation.z += (Math.max(-.78,Math.min(.78,lean))-bike.rotation.z)*(1-Math.exp(-7*dt));
+          // The snapshot already carries height. Read the local slope
+          // under each tyre to orient the remote body without extra bytes.
+          const h = CBZ.cityCarGroundY;
+          if (h && CBZ.camera.position.distanceToSquared(R.carVis.position) < 120*120) {
+            const sx = .71*Math.sin(c.h), sz = .71*Math.cos(c.h);
+            const f = h(c.x+sx,c.z+sz), b = h(c.x-sx,c.z-sz);
+            const pitch = Math.abs(c.y-(f+b)*.5)<.65 ? Math.atan2(b-f,1.42) : 0;
+            const a = R.carVis.rotation.x;
+            R.carVis.rotation.set(a+(pitch-a)*(1-Math.exp(-15*dt)),c.h,0,"YXZ");
+          } else R.carVis.rotation.set(0,c.h,0,"YXZ");
+        } else R.carVis.rotation.y = c.h;
         R.at = R.carVis.position;
         if (CBZ.carInstances) {
           let cp = R._carProxy;

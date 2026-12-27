@@ -601,21 +601,18 @@
      to the right of someone facing it; y = up from the floor; f = out of its
      front): boxes, turned profiles and rods into ONE vertex-coloured mesh for
      the whole room, with the civic rooms' cast seal (CBZ.govRooms.seal) in
-     it. Every lit face (the pictures on the screens, the phones' and the
-     reader's displays, the standby lamps) is a quad of ONE unlit mesh on ONE
-     painted atlas. The flags are the flag kit's own (CBZ.flags.staff). */
+     it. Console panels, phones and lamps share a texture atlas. The
+     broadcast screens use the same channels as the other TVs in town. */
   const ATLAS_W = 1024, ATLAS_H = 512;
-  // the atlas, [x, y, w, h] in pixels: six 16:9 pictures, the two small
+  // the atlas, [x, y, w, h] in pixels: four 16:9 pictures, the two small
   // displays, four lamp colours
   const SCR = {
-    map: [4, 4, 336, 189], news: [344, 4, 336, 189], aerial: [684, 4, 336, 189],
+    map: [4, 4, 336, 189],
     vtc: [4, 198, 336, 189], data: [344, 198, 336, 189], log: [684, 198, 336, 189],
     phone: [8, 400, 120, 60], reader: [144, 400, 80, 56],
     ledG: [240, 404, 12, 12], ledR: [260, 404, 12, 12], ledA: [280, 404, 12, 12], ledB: [300, 404, 12, 12],
   };
-  // what the screens show: a world map with its contacts and tracks, a news
-  // channel, a drone's camera, a video call, readiness charts, a signals log.
-  // Seeded: the same pictures every time.
+  // Static instrument panels for the consoles and small displays.
   function paintScreens(cc) {
     let sd = 90731;
     const rnd = function () { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; };
@@ -654,36 +651,6 @@
       oval(px, py, 3, 3); cc.beginPath(); cc.arc(px, py, 7, 0, Math.PI * 2); cc.stroke();
     }
     fill(x, y, w, 16, "#0d2b4a"); text("GLOBAL SITUATION", x + 6, y + 12, 11, "#9cc9ff", true); text("1432Z", x + w - 44, y + 12, 11, "#9cc9ff", true);
-    // THE NEWS: the anchor at the desk, the city behind, the lower third
-    r = SCR.news; x = r[0]; y = r[1]; w = r[2]; h = r[3];
-    const grad = cc.createLinearGradient(x, y, x + w, y + h); grad.addColorStop(0, "#123a78"); grad.addColorStop(1, "#06142e");
-    cc.fillStyle = grad; cc.fillRect(x, y, w, h);
-    cc.fillStyle = "rgba(140,190,250,0.16)";
-    for (let k = 0; k < 13; k++) { const bw = 9 + rnd() * 14, bh = 24 + rnd() * 62; cc.fillRect(x + 160 + k * 13, y + 128 - bh, bw, bh); }
-    cc.fillStyle = "#1a2132"; dome(x + 92, y + h - 40, 64, 48);
-    fill(x + 87, y + h - 92, 10, 14, "#b98a6e");
-    cc.fillStyle = "#eef0f4"; cc.beginPath(); cc.moveTo(x + 80, y + h - 86); cc.lineTo(x + 104, y + h - 86); cc.lineTo(x + 92, y + h - 64); cc.closePath(); cc.fill();
-    cc.fillStyle = "#c6957a"; oval(x + 92, y + h - 108, 16, 21);
-    cc.fillStyle = "#3a2a20"; dome(x + 92, y + h - 116, 17, 14);
-    fill(x, y + h - 52, w, 22, "#c0161f"); text("BREAKING NEWS", x + 8, y + h - 36, 13, "#ffffff", true);
-    fill(x, y + h - 30, w, 18, "#f2f2f2"); text("TROOPS MASS ON THE NORTHERN BORDER", x + 8, y + h - 17, 11, "#14171c", true);
-    fill(x, y + h - 12, w, 12, "#0a0c10"); text("MARKETS FALL 3%  |  CABINET MEETS AT NOON  |  STORM WARNING", x + 6, y + h - 3, 9, "#b8c0cc");
-    fill(x + 8, y + 8, 36, 15, "#c0161f"); text("LIVE", x + 13, y + 20, 11, "#ffffff", true);
-    // THE DRONE: fields and roofs from 18,000 ft, the road, the reticle
-    r = SCR.aerial; x = r[0]; y = r[1]; w = r[2]; h = r[3];
-    fill(x, y, w, h, "#2b302b");
-    for (let k = 0; k < 46; k++) { const v = 36 + (rnd() * 44 | 0); fill(x + rnd() * (w - 30), y + rnd() * (h - 20), 12 + rnd() * 40, 8 + rnd() * 28, "rgb(" + v + "," + (v + 6) + "," + v + ")"); }
-    cc.strokeStyle = "#8d9289"; cc.lineWidth = 4; line(x, y + h * 0.64, x + w, y + h * 0.46);
-    cc.lineWidth = 3; line(x + w * 0.36, y, x + w * 0.47, y + h);
-    fill(x + w * 0.52, y + h * 0.26, 26, 18, "#c4c8bf"); fill(x + w * 0.57, y + h * 0.33, 14, 22, "#b4b8af");
-    for (let k = 0; k < 6; k++) { const u = 0.08 + 0.84 * rnd(); fill(x + w * u, y + h * (0.64 - 0.18 * u) - 1, 4, 2, "#eef0ea"); }
-    cc.strokeStyle = "#ffffff"; cc.lineWidth = 1.5;
-    { const mx = x + w / 2, my = y + h / 2;
-      line(mx - 42, my, mx - 12, my); line(mx + 12, my, mx + 42, my); line(mx, my - 32, mx, my - 10); line(mx, my + 10, mx, my + 32);
-      cc.strokeRect(mx - 20, my - 15, 40, 30); }
-    text("ALT 18450", x + 6, y + 14, 10, "#ffffff"); text("HDG 274", x + 6, y + 26, 10, "#ffffff"); text("IR WHT", x + w - 48, y + 14, 10, "#ffffff");
-    text("38.8977N 077.0365W", x + w - 130, y + h - 8, 10, "#ffffff");
-    cc.fillStyle = "#ff3030"; oval(x + 12, y + h - 12, 4, 4); text("REC", x + 20, y + h - 8, 10, "#ffffff");
     // THE CALL: four principals, each in his own office
     r = SCR.vtc; x = r[0]; y = r[1]; w = r[2]; h = r[3];
     fill(x, y, w, h, "#0b0d10");
@@ -1457,7 +1424,15 @@
       srDisplay(P, LIT, 0, 1.85, bw + 0.3, 1.9, 0.04, 0.118, 0.15, null);
       for (const e of [-1, 1]) {
         const lat = e * (bw / 2 + 1.25);
-        srDisplay(P, LIT, lat, 1.85, 1.9, 1.15, 0.07, 0.045, 0.028, e < 0 ? "news" : "aerial");
+        srDisplay(P, LIT, lat, 1.85, 1.9, 1.15, 0.07, 0.045, 0.028, null);
+        // Same tuned sets as the rest of the city. The TV scheduler shares
+        // their pictures and sleeps both when nobody is in the room.
+        const glass = CBZ.tv?.screen?.(1.844, 1.094, { ch:e < 0 ? "news" : "eagle" });
+        if (glass) {
+          glass.position.set(farF.wx(lat, 0.117), Y + 1.85, farF.wz(lat, 0.117));
+          glass.rotation.y = farF.yaw;
+          grp.add(glass);
+        }
         for (const k of [-0.5, 0.5]) { srClock(P, lat + k, 3.12, 0.03); if (CBZ.clock && CBZ.clock.hang) CBZ.clock.hang({ x: farF.wx(lat + k, 0.03), y: Y + 3.12, z: farF.wz(lat + k, 0.03), yaw: farF.yaw, r: 0.174, d1: 0.026, d2: 0.029, lh: 0.085, lm: 0.135, wh: 0.011, wm: 0.007, th: 0.002 }); }
       }
       GR.seal(null, { p: function () { return { x: farF.wx(0, 0.03), z: farF.wz(0, 0.03) }; }, y: Y, h: { b: KIT } }, 0, 0, 3.35, 0.42, null, farF.yaw);
@@ -1479,7 +1454,7 @@
     // ---- THE WATCH FLOOR along one long wall: a console run of three
     // positions, each with its own task chair (loose, like the table's)
     const watchF = alongX ? frameAt(tcx, fz0, 0, 1) : frameAt(fx0, tcz, 1, 0);
-    if (draw) srWatchFloor(watchF.pen(), LIT, 3, 1.8, ["map", "log", "aerial", "data", "vtc", "map"]);
+    if (draw) srWatchFloor(watchF.pen(), LIT, 3, 1.8, ["map", "log", "map", "data", "vtc", "map"]);
     solidRect(watchF, -2.7, 2.7, 0.07, 0.915, 0.76);
     let stationSeats = 0;
     for (let i = 0; i < 3 && CBZ.furnish && CBZ.furnish.taskChair; i++) {
@@ -1945,6 +1920,8 @@
       ["polwar.js makePeace -> endWar (reparations, armistice, approval)"]),
     strike: warButton("strike", "Order an airstrike", "canStrike",
       ["arsenal_data.js payloads.strike: strike jets (polwar mil.planes)", "playerair.js cityStrikeFlight: real jets from your air station", "strategic.js strategicRelease -> impactbus detonate -> structural.js", "polwar.js strikeOn (losses, front, fatigue)"]),
+    bomber: warButton("bomb", "Order a bomber strike", "canBomb",
+      ["A parked B-52 or B-2 takes off with conventional bombs."]),
     nuke: warButton("nuke", "Order a nuclear strike", "canNuke",
       ["arsenal_data.js payloads.nuke: a B-52 or a B-2 on its pad + mil.warheads", "strategic.js strategicSortie: the bomber takes off from its own pad", "nukefx.js + impactbus nuke row", "polwar.js nuclearStrike (surrender or retaliation)"]),
     bunker: warButton("bunkerStrike", "Strike a bunker", "canBunker",
@@ -2017,8 +1994,8 @@
     emitEvent("order", { key: key, ok: !!out.ok, why: out.why || "" });
     return out;
   }
-  const ACT_KEY = { taxup: "taxUp", taxdown: "taxDown" };
-  const WAR_KEYS = { war: 1, peace: 1, strike: 1, nuke: 1, bunker: 1 };
+  const ACT_KEY = { bomber:"strike", taxup: "taxUp", taxdown: "taxDown" };
+  const WAR_KEYS = { bomber:1, war: 1, peace: 1, strike: 1, nuke: 1, bunker: 1 };
 
   // ---- the room's verbs are its phones and its map ------------------------
   // The sitting head of state never sees a prompt at the door: the leaf slides
@@ -2045,13 +2022,6 @@
       const dx = pt.x - px, dz = pt.z - pz;
       return dx * dx + dz * dz < r * r ? { x: pt.x, y: (ROOM.floorY || 0) + 0.95, z: pt.z, kind: kind } : null;
     };
-    // the target board first; the order (and its answer) once a spot is chosen
-    const pickStrike = function (key, role) {
-      const W = CBZ.warroom;
-      const r = W && W.pick ? W.pick(key, { onPick: function (tg) { warAnswer(pressButton(key, { target: tg }), role); } })
-        : pressButton(key);
-      if (!r || !r.ok || !r.picking) warAnswer(r, role);
-    };
     /* THE ARMY IS COMMANDED FROM THE MAP (city/frontline.js order): attack, hold,
        withdraw, each once there are men out there to obey it. The General at the
        table says what it means; the wall and the blocks show it. */
@@ -2064,21 +2034,20 @@
         fn: function () { const w = war(); if (!w) return; warAnswer(CBZ.frontline.order(w.id, CBZ.warroom.nation(), what), "general"); warMapDirty = true; paintBoard(); },
       };
     };
-    const markMap = function () { if (CBZ.fullMap && CBZ.fullMap.open) { try { CBZ.fullMap.open(); } catch (e) {} } };
-    /* THE WAR MAP SPEAKS IN THREE WORDS (owner, 2026-12-23: one word leads to the next): Strike / Front / Orders.
-         Strike -> Airstrike, Bomb (a known bunker: the one by the mark, the enemy leader's, the cell's once the Bureau has them;
-                  no B-2 or no MOPs and the General says so in one line), Mark (the point on the full map)
-         Front  -> where it is today and what they are doing there (only while there is a war), then Fly there
-                  (a Black Hawk to the nearest pad, and down behind our own line: city/frontvisit.js)
-         Orders -> Attack, Hold, Withdraw, each once there are men out there to obey it (city/frontline.js) */
+    // The table and the General use the same boards as a phone call.
     const strikes = [
-      { id: "pres-map-strike", label: "Airstrike", show: function () { return true; }, fn: function () { pickStrike("strike", "general"); } },
-      { id: "pres-map-bunker", label: "Bomb", show: function () { return !!(CBZ.warroom && CBZ.warroom.bunkerTarget()); }, fn: function () { warAnswer(pressButton("bunker"), "general"); } },
-      { id: "pres-map-mark", label: "Mark", show: function () { return !!(CBZ.fullMap && CBZ.fullMap.open); }, fn: markMap },
+      { id:"pres-map-strike", label:"Airstrike", show:() => true,
+        next:() => [
+          { id:"pres-map-jets", label:"F-35", fn:() => pickStrike("strike","general") },
+          { id:"pres-map-bomber", label:"Bomber", fn:() => pickStrike("bomber","general") },
+        ] },
+      { id:"pres-map-bunker", label:"Bunker strike", show:() => !!CBZ.warroom?.bunkerChoices().length, fn:() => pickStrike("bunker","general") },
+      { id:"pres-map-person", label:"Assassinate", show:() => !!attemptDirector(), fn:() => attemptOrder(attemptDirector()) },
+      { id:"pres-map-recall", label:"Call off", show:() => !!CBZ.presidentAttempt?.status(), fn:() => attemptOrder(CBZ.presidentAttempt?.status()?.role, true) },
     ];
     const orders = [tell("attack", "Attack"), tell("hold", "Hold"), tell("withdraw", "Withdraw")];
     const fly = { id: "pres-map-fly", label: "Fly there", show: function () { return !!(CBZ.frontVisit && CBZ.warroom && CBZ.warroom.enemy() && CBZ.frontVisit.state().phase == null); }, fn: function () { warAnswer(CBZ.frontVisit.call(), "general"); } };
-    const setOf = function (L) { return L.filter(function (w) { return w.show(); }).map(function (w) { return { id: w.id, label: w.label, fn: w.fn }; }); };
+    const setOf = function (L) { return L.filter(function (w) { return w.show(); }).map(function (w) { return { id:w.id, label:w.label, fn:w.fn, next:w.next }; }); };
     CBZ.interactions.registerZone({
       id: "pres-war-phone", kind: "preswarphone", radius: 1.6, prio: 14, thumb: true,
       find: function (px, pz) { return thing(ROOM.redPhones && ROOM.redPhones[0], 1.6, px, pz, "preswarphone"); },
@@ -2106,9 +2075,11 @@
       find: function (px, pz) { return thing(ROOM.mapPt, 1.7, px, pz, "preswarmap"); },
       options: [{
         id: "pres-map-strike-w", slot: "e", prio: 20, campaignSafe: true,
-        label: function () { return setOf(strikes).length > 1 ? "Strike" : "Airstrike"; },
-        onSelect: function () { if (setOf(strikes).length === 1) pickStrike("strike", "general"); },
-        next: function () { const L = setOf(strikes); return L.length > 1 ? L : null; },
+        label: "Strike", onSelect: function () {},
+        next: function () {
+          const rows = setOf(strikes);
+          return rows.length === 1 ? rows[0].next() : rows;
+        },
       }, {
         // THE FRONT (city/frontline.js): marked on your map, wherever it is today. Only while there is a war to go to.
         id: "pres-map-front", slot: "f", prio: 19, campaignSafe: true, label: "Front",
@@ -2128,6 +2099,25 @@
         CBZ.interactions.describe("preswarmap", function () { return { label: "", note: "" }; });
       } catch (e) {}
     }
+  }
+  function pickStrike(key, role, decided) {
+    const r = CBZ.warroom?.pick(key, { onPick(tg) {
+      const result = pressButton(key, { target:tg });
+      warAnswer(result, role);
+      decided?.(result);
+    } });
+    if (!r?.picking) warAnswer(r, role);
+  }
+  function attemptDirector() {
+    const A = CBZ.presidentAttempt;
+    if (!A || A.status()) return null;
+    return A.available("cia") ? "cia" : A.available("bureau") ? "bureau" : null;
+  }
+  function attemptOrder(role, callOff) {
+    const A = CBZ.presidentAttempt;
+    if (!role || !A) return;
+    const r = callOff ? A.cancel(role) : A.pick(role);
+    if (!r?.picking) warAnswer(r, role);
   }
   // the answer to a war order: the officer at the table says it over his
   // head if he is standing there, otherwise the voice on the line does
@@ -2275,11 +2265,11 @@
         const t = WR.target();
         const bk = WR.bunkerTarget();
         if (bk && bk.owner === WR.enemy() && gateOk("bunker")) return {
-          line: "Their leader is in his bunker" + sir + ". The B-2 can put two bunker busters in one hole.",
+          line: "We have a fix on their bunker" + sir + ". Shall I send the B-2?",
           key: "bunker", yes: "Strike", no: "Wait", ok: "The B-2 is rolling.", nope: "He'll stay down there.",
         };
         if (t && gateOk("strike")) return {
-          line: "I have a package on " + (t.label || "their capital") + sir + ". Two jets, six bombs. Say go.",
+          line: "The jets are ready" + sir + ". Where do you want them?",
           key: "strike", yes: "Strike", no: "Wait", ok: "Wheels up.", nope: "Holding.",
         };
       } else if (WR && gateOk("war")) {
@@ -2449,6 +2439,28 @@
         });
         // the wheel's Dismiss (city/president_staff.js: two lines, he walks)
         if (CBZ.presidentStaff && CBZ.presidentStaff.wire) CBZ.presidentStaff.wire(p, role);
+        const present = () => on() && !!seat() && !CONV && !p.dead && !p.ko && OFF.peds[role] === p && !visiting(role);
+        if (role === "bureau" || role === "cia") {
+          CBZ.interactions.registerFor(p, {
+            id:"pres-attempt-" + role, prio:24, campaignSafe:true,
+            label:() => CBZ.presidentAttempt?.status(role) ? "Call off" : "Assassinate",
+            canShow:() => present() && !!(CBZ.presidentAttempt?.available(role) || CBZ.presidentAttempt?.status(role)),
+            onSelect:() => attemptOrder(role, !!CBZ.presidentAttempt?.status(role)),
+          });
+        }
+        if (role === "general") {
+          CBZ.interactions.registerFor(p, {
+            id:"pres-strike", prio:24, campaignSafe:true, label:"Strike",
+            canShow:() => present() && !!CBZ.warroom?.pick,
+            onSelect:() => {},
+            next:() => {
+              const options = [{ id:"pres-airstrike", label:"Airstrike", fn:() => pickStrike("strike",role) }];
+              if (CBZ.warroom.hasMeans("bomber")) options.push({ id:"pres-bomber", label:"Bomber strike", fn:() => pickStrike("bomber",role) });
+              if (CBZ.warroom.bunkerChoices().length) options.push({ id:"pres-bunker-strike", label:"Bunker strike", fn:() => pickStrike("bunker",role) });
+              return options;
+            },
+          });
+        }
         // PROCUREMENT IS THE GENERAL'S (city/warroom.js, prices and days in
         // city/arsenal_data.js): his wheel is one verb per thing you can buy,
         // and he answers in one line. Talk stays his E.
@@ -2511,6 +2523,10 @@
       const live = CONV && CONV.role === role;
       CONV = null;
       if (!live || (choice !== "yes" && choice !== "no")) return;
+      if (choice === "yes" && (pr.key === "strike" || pr.key === "bunker" || pr.key === "nuke")) {
+        pickStrike(pr.key, role, r => remember(choice, r));
+        return;
+      }
       let r = { ok: false, why: "" };
       if (choice === "yes") {
         r = pressButton(pr.key, { quiet: true }) || r;
@@ -2521,6 +2537,9 @@
         // "decision" below and it costs this officer's loyalty
         sayPed(ped, pr.nope || "Understood.");
       }
+      remember(choice, r);
+    }
+    function remember(choice, r) {
       const PM = CBZ.politics;
       if (PM && typeof PM.act === "function") {
         try { PM.act("decision", { target: ped, by: "president", ideology: null, institution: role === "general" ? "Army" : role === "police" ? "Police" : role === "bureau" ? "FBI" : null, topic: pr.key, choice: choice, order: choice === "yes" ? pr.key : null, who: role }); } catch (e) {}
@@ -3159,19 +3178,27 @@
     if (!us || (p.attacker !== us && p.nation !== us)) return;
     const S = st(), L = S.strikes || (S.strikes = []);
     const nuke = evt === "nuke-launched" || evt === "nuke";
-    const hit = evt === "airstrike" || evt === "nuke";
+    const hit = evt === "airstrike" || evt === "nuke" || evt === "bunker-impact";
     for (let i = L.length - 1; i >= 0; i--) {
       const q = L[i];
-      if (!q.hit && !!q.nuke === nuke && Math.abs(q.x - p.x) < 6 && Math.abs(q.z - p.z) < 6) { if (hit) q.hit = true; return; }
+      if (q.hit || !!q.nuke !== nuke) continue;
+      if (q.sortie ? q.sortie !== p.sortie : Math.abs(q.x - p.x) >= 6 || Math.abs(q.z - p.z) >= 6) continue;
+      if (hit) { q.hit = true; q.x = Math.round(p.x); q.z = Math.round(p.z); }
+      return;
     }
-    L.push({ x: Math.round(p.x), z: Math.round(p.z), side: p.attacker === us ? "us" : "them", nuke: nuke, hit: hit, day: day() });
+    L.push({ sortie:p.sortie, x: Math.round(p.x), z: Math.round(p.z), side: p.attacker === us ? "us" : "them", nuke: nuke, hit: hit, day: day() });
     while (L.length > 12) L.shift();
   }
   onEvent("*", function (p, evt) {
-    if (evt === "airstrike-ordered" || evt === "airstrike" || evt === "nuke-launched" || evt === "nuke" || evt === "bunker-strike-ordered") {
+    if ((evt === "sortie-lost" || evt === "sortie-cancelled") && p?.sortie) {
+      const S = st();
+      if (S.strikes) S.strikes = S.strikes.filter(q => q.hit || q.sortie !== p.sortie);
+      warMapDirty = true;
+    }
+    if (evt === "airstrike-ordered" || evt === "airstrike" || evt === "nuke-launched" || evt === "nuke" || evt === "bunker-strike-ordered" || evt === "bunker-impact") {
       try { logStrike(evt, p); } catch (e) {}
     }
-    if (WARMAP_EVENTS[evt]) warMapDirty = true;
+    if (WARMAP_EVENTS[evt] || evt === "bunker-impact") warMapDirty = true;
   });
   // THE BOARD THE SHEET IS MOUNTED ON, and what lies on it. P: a pen at the
   // map's centre, f toward the head of the table (the President reads it
@@ -4537,8 +4564,8 @@
   }
   function nameOfSid(sid) {
     if (!sid) return null;
-    if (CBZ.officials && CBZ.officials.identityOf) { try { const id = CBZ.officials.identityOf(sid); if (id && id.name) return id.name; } catch (e) {} }
-    if (CBZ.cityLedgerEntry) { try { const e = CBZ.cityLedgerEntry(sid); if (e && e.name) return e.name; } catch (e) {} }
+    if (CBZ.officials && CBZ.officials.identityOf) { try { const id = CBZ.officials.identityOf(sid); if (id && id.name && id.name !== "Someone") return id.name; } catch (e) {} }
+    if (CBZ.cityLedgerEntry) { try { const e = CBZ.cityLedgerEntry(sid); if (e && e.name && e.name !== "Someone") return e.name; } catch (e) {} }
     return null;
   }
   function titleOfRec(rec) {
@@ -4650,17 +4677,18 @@
     if (sid) return { kind: sid === PLAYER_SID_ ? "player" : "npc", name: nameOfSid(sid) || "the Vice President", sid: sid, how: "deputy" };
     return { kind: "vacant", name: null, sid: null, how: "vacuum" };
   }
-  function fireAssassinated(rec, sid, ped) {
+  function fireAssassinated(rec, sid, ped, death) {
     if (!sid || SEAM.fired[sid]) return;
     SEAM.fired[sid] = true;
     const wasPlayer = sid === PLAYER_SID_;
     const P = CBZ.player;
     const body = wasPlayer ? P : ped;
     const at = body && body.pos ? { x: body.pos.x, z: body.pos.z } : null;
-    const cause = wasPlayer ? ((P && P._deathCause) || "killed") : ((ped && ped._presCause) || "killed");
+    const cause = death?.cause || (wasPlayer ? P?._deathCause : ped?._presCause) || "killed";
+    const reason = /nuclear|nuke/.test(cause) ? "nuclear blast" : /explosion|airstrike|blast|bomb|buster/.test(cause) ? "explosion" : "assassination";
     let pname = null;
     if (wasPlayer && CBZ.cityPlayerName) { try { pname = CBZ.cityPlayerName(); } catch (e) {} }
-    const victim = { kind: wasPlayer ? "player" : "npc", name: wasPlayer ? (pname || (P && P.name) || "The President") : (nameOfSid(sid) || (ped && ped.name) || "The President"), sid: sid };
+    const victim = { kind: wasPlayer ? "player" : "npc", name: wasPlayer ? (pname || (P && P.name) || "The President") : ((death?.name && death.name !== "Someone" && death.name) || nameOfSid(sid) || (ped && ped.name) || "The President"), sid: sid };
     const successor = resolveSuccession(rec);
     // A NATIONAL EMERGENCY, in the fields that already mean one:
     // emergencyPowers (regimes.js's ladder reads it), and a rally round the
@@ -4668,18 +4696,17 @@
     const pol = politics();
     if (pol) pol.emergencyPowers = clamp((pol.emergencyPowers || 0) + 25, 0, 100);
     if (rec && successor.sid) shock(rec.id, 6);
-    setLockdown(true, "assassination");
+    setLockdown(true, reason);
     SEAM.lastSid = successor.sid;
     SEAM.lastPed = null;
-    const payload = { victim: victim, cause: cause, at: at, successor: successor, day: day(), byPlayer: !!(ped && ped._presByPlayer) };
+    const payload = { victim, cause, reason, reported:!!death?.reported, at, successor, day: day(), byPlayer: !!(ped && ped._presByPlayer) };
     emitEvent("assassinated", payload);
     emitEvent("succession", { successor: successor, day: day() });
-    emitEvent("emergency", { level: (pol && pol.emergencyPowers) || 0, reason: "assassination" });
+    emitEvent("emergency", { level: (pol && pol.emergencyPowers) || 0, reason });
     for (let i = 0; i < SEAM.subs.length; i++) { try { SEAM.subs[i](payload); } catch (e) {} }
     const who = victim.name, storm = !!(CBZ.presStorm && CBZ.presStorm.crowdOn && CBZ.presStorm.crowdOn()) && (CBZ.presStorm.army && CBZ.presStorm.army() ? "army" : "crowd") || (wasPlayer && CBZ.presRun && CBZ.presRun.on() ? "run" : false);
-    onAir(who + " is dead", { kind: "breaking" });
+    // The official death notice or the office correspondent carries the story once.
     if (successor.how === "junta") onAir("The army has taken the capital. " + successor.name + " speaks for the nation.", { kind: "breaking" });
-    else if (successor.sid) onAir(successor.name + " sworn in", { kind: "breaking" });
     // THE PLAYER'S OWN DEATH IN OFFICE is the end of the story he was in. It
     // gets the one full-screen beat the phone keeps for endings, dressed as
     // what it is in the world: tomorrow's front page. The world goes on
@@ -4754,7 +4781,7 @@
     if (sid !== SEAM.lastSid) return;
     const pr = presRec();
     if (pr && rec.id !== pr.id && rec.id !== st().lastSeatId) return;
-    fireAssassinated(rec, sid, arguments[2] || null);
+    fireAssassinated(rec, sid, arguments[2] || null, arguments[3]);
   });
   function tickSeam(dt) {
     wrapKillCause();

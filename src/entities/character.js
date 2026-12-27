@@ -11235,8 +11235,12 @@
       const fwdAmp = (0.36 * walkPace * (1 - wRun) + (0.58 + 0.20 * sprintK) * wRun) * GA.armAmp * dirScale;
       const bwdAmp = (0.26 * walkPace * (1 - wRun) + (0.50 + 0.18 * sprintK) * wRun) * GA.armAmp * dirScale;
       // Contralateral to gait: sinP < 0 = la forward, ra backward.
-      const rawL = sinP < 0 ? sinP * fwdAmp : sinP * bwdAmp;
-      const rawR = -sinP < 0 ? -sinP * fwdAmp : -sinP * bwdAmp;
+      // Reverse the counter-swing when backing up. Shoulders lead the
+      // hands by a little at a walk, then drive straight through at a run.
+      const walk = (1 - wRun) * (1 - 0.8 * aimK) * (1 - 0.65 * cb);
+      const sweep = (sinP + 0.14 * cosP * walk) * (1 - 2 * backK0);
+      const rawL = sweep < 0 ? sweep * fwdAmp : sweep * bwdAmp;
+      const rawR = -sweep < 0 ? -sweep * fwdAmp : -sweep * bwdAmp;
       const gd = GA.guard || 0;
       const brL = Math.sin(ch.breath * 1.9);
       const brR = Math.sin(ch.breath * 1.9 + 0.7);
@@ -11272,8 +11276,9 @@
       const elbBase = idleElb * (1 - mv) + (walkElb * (1 - wRun) + runElb * wRun) * mv;
       const foldL = mv * (Math.max(0, -rawL) * (0.38 + 0.14 * wRun) - Math.max(0, rawL) * 0.14 * wRun) + (1 - mv) * brL * 0.016;
       const foldR = mv * (Math.max(0, -rawR) * (0.38 + 0.14 * wRun) - Math.max(0, rawR) * 0.14 * wRun) + (1 - mv) * brR * 0.014;
-      setElbow(J.la, -(elbBase + foldL + gd * 0.55), armRate * armR);
-      setElbow(J.ra, -(elbBase + foldR + gd * 0.55), armRate * armR);
+      const lag = 0.085 * cosP * walk * mv * walkPace * dirScale * (1 - 2 * backK0);
+      setElbow(J.la, -(elbBase + foldL + gd * 0.55 + lag), armRate * armR);
+      setElbow(J.ra, -(elbBase + foldR + gd * 0.55 - lag), armRate * armR);
     }
     /* A CASE IN THE HAND (CBZ.handCarry, below animChar). The arm that holds
        a loaded case by its handle hangs STRAIGHT: the elbow locks, the swing
@@ -11344,7 +11349,7 @@
       if (ch._prevYaw !== undefined && dt > 0.0001) {
         let dy = yaw - ch._prevYaw;
         if (dy > Math.PI) dy -= Math.PI * 2; else if (dy < -Math.PI) dy += Math.PI * 2;
-        const yawRate = Math.max(-6, Math.min(6, dy / dt));
+        const yawRate = Math.max(-6, Math.min(6, ch._gv?.yawRate ?? dy / dt));
         turnBank = moving ? -yawRate * 0.045 * (0.4 + 0.6 * norm) * (1 - 0.8 * aimK) : 0;
       }
       ch._prevYaw = yaw;
@@ -11372,10 +11377,10 @@
     // shoulders counter-rotate the stride (right shoulder leads the left
     // foot): subtle at a walk, athletic twist at a sprint.
     const yTurn = !moving && GT && ch._gv ? Math.max(-0.16, Math.min(0.16, ch._gv.yawRate * 0.05)) : 0;
-    const yGait = (moving ? sinP * (0.04 + 0.03 * norm + 0.05 * run2) * GA.yaw * (1 - aimK) : 0) + yTurn;
+    const yGait = (moving ? sinP * (1 - 2 * backK) * (0.04 + 0.03 * norm + 0.05 * run2) * GA.yaw * (1 - aimK) : 0) + yTurn;
     // the pelvis's own turn, relative to the chest: the hip of the leading leg
     // forward (see animChar). Not under a fight stance, a crouch or a raised gun.
-    if (moving) ch._pelvT = -sinP * (0.07 + 0.07 * norm + 0.09 * run2) * GA.yaw * (1 - aimK) * (1 - cb) * (1 - Math.min(1, ch._mK || 0));
+    if (moving) ch._pelvT = -sinP * (1 - 2 * backK) * (0.07 + 0.07 * norm + 0.09 * run2) * GA.yaw * (1 - aimK) * (1 - cb) * (1 - Math.min(1, ch._mK || 0));
 
     // ---- LIMP: the body dips toward the hurt leg as it bears weight ----
     if (sev > 0.02 && moving && !legGone) {

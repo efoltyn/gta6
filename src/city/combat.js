@@ -485,6 +485,18 @@
 
   // ---- the connect: damage and consequences for a blow that met a body ----
   // tier: "light" | "heavy" | "finisher".
+  CBZ.cityGripPunch = function (a) {
+    const v = CBZ.verbs;
+    if (!v?.punchHold || g.state !== "playing" || P.dead || P.driving || CBZ.cityHasGun() || g.cityMeleeWeapon) return false;
+    const scale = 0.55 + 0.45 * Math.min(1, stam() / 30);
+    const started = v.punchHold(a, function (target, point) {
+      const dx = target.pos.x - P.pos.x, dz = target.pos.z - P.pos.z, len = Math.hypot(dx,dz) || 1;
+      landCity({ target, point, kind:"hook", zone:"jaw", dmgMul:1.1, power:0.55 * scale,
+        landed:true, dir:{ x:dx/len, z:dz/len } }, Math.round(9 * scale), "light", "hook");
+    });
+    if (started) { markFighting(); spend(6); }
+    return started;
+  };
   function landCity(res, dmg, tier, kind) {
     const t = res.target;
     if (!t || t.dead || P.dead || g.mode !== "city") { res.reaction = "none"; return; }
@@ -1603,6 +1615,9 @@
         if (fireCD <= 0) cuffKick();
       }
       return;
+    }
+    if (e.button === 0 && !g.cityMeleeWeapon && !CBZ.cityHasGun() && CBZ.grapple?.holding()) {
+      e.preventDefault(); CBZ.grapple.punch(); return;
     }
     if (CBZ.cityHasGun()) return;            // a gun is out → the engine gun system owns the mouse
     if (e.button === 0) {

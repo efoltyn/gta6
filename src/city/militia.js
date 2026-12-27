@@ -525,6 +525,8 @@
   //                                  Defence HQ principal, the Chief of the
   //                                  General Staff. Kill him and private
   //                                  armies stop being broken up.
+  //                airstrike         Conventional orders for the army in which
+  //                                  you earned the commission (warroom.js).
   //
   //  REACHABILITY. The old General was drawn at 0.3% PER BODY off the seeded
   //  stream, so a seed whose garrison never rolled r() > 0.997 had no general
@@ -534,9 +536,8 @@
   //  moment it has bodies; and level.js derives the rung of the Defence HQ
   //  officeholder from the power tier he was already declared at.
   //
-  //  `locked` on General is factions.js's own vocabulary for "never granted by
-  //  merit" — the same rule that makes gangs.js's Boss a succession, not a
-  //  grind. You do not get four stars for running errands.
+  //  General stays locked to automatic promotions. When both service and
+  //  orders qualify, report in with your own unit for the commission.
   // ============================================================
   const ARMY_LADDER = [
     { key: "recruit",    pip: "Recruit",    lvl: 12 },
@@ -544,9 +545,9 @@
     { key: "corporal",   pip: "Corporal",   lvl: 20 },
     { key: "sergeant",   pip: "Sergeant",   lvl: 27, grants: ["enlist", "vouch", "post"] },
     { key: "lieutenant", pip: "Lieutenant", lvl: 36, grants: ["standto"],
-      unlock: "Guard authority: the perimeter may go weapons-up on your word." },
-    { key: "general",    pip: "General",    lvl: 85, locked: true, grants: ["crackdown", "vouch"],
-      unlock: "Command authority: an unsanctioned militia can be ordered disarmed." },
+      unlock: "Report in with your unit for promotion to General." },
+    { key: "general",    pip: "General",    lvl: 85, locked: true, grants: ["crackdown", "vouch", "airstrike"],
+      unlock: "Call Command to order airstrikes." },
   ];
   // ARMY_ENLIST — the player-facing half of this file: the declared Garrison
   // faction and its recruiting post. Off -> no declare(), no zone, no enlist
@@ -595,23 +596,46 @@
         },
       },
       lore: "A standing garrison. Enlist, take orders, get paid on the first of every day.",
-      onJoin: function () {
+      onJoin: function (f) {
+        // The army slot is shared by every country. A new enlistment
+        // cannot inherit the service record of a previous commission.
+        const service = f.membership(ARMY_ID);
+        service.credits.served = service.credits.orders = 0;
         const own = g.cityOutfitsOwned || (g.cityOutfitsOwned = {});
         own.soldier = true;
         CBZ.cityWearOutfit?.("soldier", { silent: true });
       },
       onLeave: function () {
+        CBZ.mission?.liveFor?.(ARMY_ID)?.retire?.("discharged");
         CBZ.warVolunteer?.discharge?.();
         CBZ.city?.note?.("Discharged from active service.", 2.4, { from: "GARRISON OPS", app: "missions" });
       },
     });
   }
 
+  // A uniform, a volunteer tour or crossing a border confers no authority.
+  // Frontier stores sovereign towns as city records. Losing independence
+  // suspends command without transferring it to the occupying army.
+  function servingCountry() {
+    if (!armyOn() || !CBZ.player || CBZ.player.dead || g.busted) return null;
+    const id = CBZ.factions?.militaryCountry?.();
+    const country = id && CBZ.polity?.get?.(id);
+    if (!country) return null;
+    const realm = CBZ.frontier?.on && CBZ.frontier.realm;
+    const i = realm ? realm.index(id) : -1;
+    if (i >= 0) return i < realm.N && realm.id(i) === id && realm.head(i) === i ? id : null;
+    return country.kind === "country" ? id : null;
+  }
+  CBZ.armyStrikeCountry = function (key) {
+    if (key !== "strike" && key !== "bunker" && key !== "bomber") return null;
+    return CBZ.factions?.can?.("player", ARMY_ID, "airstrike") ? servingCountry() : null;
+  };
+
   // A sentry can swear you in under the flag on his sleeve, including an
   // occupying force. The recruiting desk at Fort Brandt represents only it.
   CBZ.cityArmyPost = function (person) {
     const f = CBZ.factions;
-    if (!f || !armyOn()) return false;
+    if (!f || !armyOn() || person?.dead || person?.ko > 0) return false;
     const id = person ? f.militaryCountry(person) : "republic";
     if (!id) return false;
     const message = text => {
@@ -628,6 +652,13 @@
       if (!can.ok) return message(can.why);
       if (!f.join(ARMY_ID, "enlisted", { org:"army:" + id })) return false;
       message("You're with us. Report to any of our soldiers for orders.");
+      return true;
+    }
+    const service = f.membership(ARMY_ID), next = f.nextRank(ARMY_ID, service.rank);
+    if (next?.key === "general" && service.credits.served >= next.need.served &&
+        service.credits.orders >= next.need.orders && servingCountry() === id &&
+        f.promote(ARMY_ID, next.key)) {
+      CBZ.cityWorldMarkDirty?.();
       return true;
     }
     if (front?.war?.() && !front.country() && front.sign()) return true;

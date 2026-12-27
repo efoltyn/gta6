@@ -709,7 +709,7 @@
     lastMemb[id] = !!memb(id);
     applyFork(id);
     if (f.onJoin) { try { f.onJoin(api, f); } catch (e) {} }
-    const name = id === "army" ? militaryName(militaryCountry()) + " Army" : f.name;
+    const name = serviceName(id);
     big("JOINED · " + String(name).toUpperCase());
     fnote(f, "You're a " + rankName(id, playerRank(id)) + " in the " + name + ".", 3.2);
     CBZ.cityWorldMarkDirty?.();
@@ -735,9 +735,10 @@
   // so walking back in is not a free re-join.
   function expel(id, why) {
     const f = DEFS[id]; if (!f || !memb(id)) return false;
+    const name = serviceName(id);
     leave(id, "expelled");
     const r = own(id, true); r.standing = -1;
-    big("EXPELLED · " + String(f.name).toUpperCase());
+    big("EXPELLED · " + String(name).toUpperCase());
     fnote(f, why || "They cut you loose.", 3);
     return true;
   }
@@ -820,7 +821,7 @@
     if (nx.weapon && CBZ.cityGiveWeapon) { try { CBZ.cityGiveWeapon(nx.weapon); } catch (e) {} }
     if (f.onRankUp) { try { f.onRankUp(api, nx, f); } catch (e) {} }
     big("⬆ " + String(nx.pip).toUpperCase() + " · " + f.short);
-    fnote(f, f.name + " bumped you to " + nx.pip + "."
+    fnote(f, serviceName(id) + " bumped you to " + nx.pip + "."
       + (nx.weapon ? " Issued: " + nx.weapon + "." : "")
       + (nx.unlock ? " " + nx.unlock : ""), 3.2);
     if (CBZ.city && CBZ.city.addRespect) CBZ.city.addRespect(6);
@@ -960,6 +961,10 @@
   function militaryName(country) {
     const r = CBZ.polity?.get?.(country);
     return r?.name || (country === "republic" ? "Republic" : country);
+  }
+  function serviceName(id) {
+    const country = id === "army" && militaryCountry();
+    return country ? militaryName(country) + " Army" : DEFS[id]?.name || id;
   }
   function outfitOf(p) {
     if (!p || isPlayer(p)) return null;
@@ -1295,7 +1300,7 @@
 
     // membership
     membership: memb,
-    militaryCountry, militaryName, outfitOf, inOutfit, ownCasualty,
+    militaryCountry, militaryName, serviceName, outfitOf, inOutfit, ownCasualty,
     isMember: function (id) { return !!memb(id); },
     rank: playerRank,
     tier: playerTier,

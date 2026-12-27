@@ -4124,7 +4124,7 @@
     function reg(x0, x1, z0, z1) {
       if (!(x1 > x0 && z1 > z0)) return;
       CBZ.registerCityRegion(city, {
-        name: "The Backcountry", subtitle: "Open Country", biome: "wilds", kind: "rect",
+        name: "The Backcountry", subtitle: "", biome: "wilds", kind: "rect",
         minX: x0, maxX: x1, minZ: z0, maxZ: z1, pad: 0, underlay: true,
       });
     }

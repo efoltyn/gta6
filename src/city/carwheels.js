@@ -291,7 +291,39 @@
     return { h: h, yF: yF, t: t, yR: Math.max(-0.55 * h, yF - t - 0.045), T: 0.024 };
   }
 
+  // Motorcycle tyres have a curved crown and spokes on BOTH faces.
+  // Each hub, rim, spoke and off-road lug shares its tyre's single draw.
+  function bikeWheel(R, W, trail) {
+    const acc = new Acc(), half = W * .5, rim = R*(trail ? .72 : .66);
+    const outer = R - (trail ? .014 : 0), gold = rgb(0xb58739);
+    const crown = [];
+    for (let i=0;i<=10;i++) {
+      const t = i*Math.PI/10;
+      crown.push(pt(rim+(outer-rim)*Math.sin(t),-half*Math.cos(t),
+        i<2 || i>7 ? COL.side : COL.tread,i<2 || i>7 ? CH.side : CH.tread));
+    }
+    lathe(acc,crown,36);
+    const h = .71 * half, w = trail ? .006 : .033;
+    lathe(acc,[pt(rim-.018,-h,COL.hat,CH.satin,true),pt(rim+.005,-h,trail ? gold : COL.alloyDk,CH.alloy,true),
+      pt(rim+.005,h,trail ? gold : COL.alloyDk,CH.alloy,true),pt(rim-.018,h,COL.hat,CH.satin,true),pt(rim-.018,-h,COL.hat,CH.satin,true)],36);
+    lathe(acc,[pt(0,-h,COL.hat,CH.hat),pt(.055,-h,COL.alloyDk,CH.satin,true),pt(.055,h,COL.hat,CH.hat,true),pt(0,h,COL.hat,CH.hat)],16);
+    for (let side of [-1,1]) {
+      const n = trail ? 16 : 5;
+      for(let i=0;i<n;i++){
+        const a=(i+(side===1 ? .5:0))*2*Math.PI/n;
+        spoke(acc,{r0:.05,r1:rim-.012,a0:a,a1:a+(trail?(i%2 ? .21:-.21):.2),
+          yf0:side*h*.82+w*.32,yf1:side*h*.42+w*.32,w0:w,w1:w,t:w*.64},trail?COL.lip:COL.alloyDk,CH.alloy);
+      }
+      if (trail) for (let i=0;i<32;i++) {
+        const a=(i+(side===1 ? .5:0))*Math.PI/16;
+        spoke(acc,{r0:outer-.018,r1:R,a0:a,a1:a,yf0:side>0?half*.67:0,yf1:side>0?half*.58:0,
+          w0:.048,w1:.037,t:half*.62,caps:true},COL.shoulder,CH.shoulder);
+      }
+    }
+    return acc.geometry(R,W);
+  }
   function buildWheel(R, W, style, rf) {
+    if (style === "knobby" || style === "moto") return bikeWheel(R,W,style === "knobby");
     const S = STYLE[style] ? style : "sport5";
     const st = STYLE[S];
     const acc = new Acc();
