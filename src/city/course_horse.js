@@ -537,10 +537,11 @@
   function setGate(C) {
     if (!C.gateG) return;
     const g = C.gate, O = C.oval, k = K.smooth(g.off), s = g.s - 9 * k; O.local(s, W * k * 0.965, q1); C.gateG.position.set(q1.x, q1.y, q1.z); C.gateG.rotation.y = -(q1.heading + k * PI / 2); C.gateG.updateMatrixWorld(true);
-    for (const c of g.cols || []) { const i = CBZ.colliders.indexOf(c); if (i >= 0) CBZ.colliders.splice(i, 1); const j = C.site.cols.indexOf(c); if (j >= 0) C.site.cols.splice(j, 1); } g.cols = [];
+    // (its walls are set when it stands and taken up when it is drawn off, not in every picture of the way: course_dog.js setTraps)
+    const at = k === 0 ? g.s : k === 1 ? g.s + 1e5 : -1; if (g.cols && g.colAt === at) return; g.colAt = at;
+    for (const c of g.cols || []) { CBZ.colliderRemove(c); const j = C.site.cols.indexOf(c); if (j >= 0) C.site.cols.splice(j, 1); } g.cols = [];
     if (k === 0) for (let i = 0; i <= STALLS; i++) { const a = {}, b2 = {}; O.local(g.s - 0.1, GD0 + i * LANE, a); O.local(g.s - 3, GD0 + i * LANE, b2); g.cols.push(C.site.fence(a.x, a.z, b2.x, b2.z, 0.16, 0, 1.7)); }
     else if (k === 1) { const a = {}, b2 = {}; O.local(g.s - 9 - GD0, W - 2.4, a); O.local(g.s - 9 - GD0 - STALLS * LANE, W - 2.4, b2); g.cols.push(C.site.fence(a.x, a.z, b2.x, b2.z, 3.2, 0, 3)); }
-    CBZ.markCollidersDirty?.();
   }
 
   // ================================================================== the board, and the screens in the hall
@@ -721,7 +722,7 @@
 
   function* far(C, F) { yield* ground(C, F); yield* rails(C, F); yield* stand(C, F); yield* roofs(C, F); yield* rear(C, F); yield* infield(C, F); yield* paddock(C, F); yield* barns(C, F); yield* yard(C, F); yield* startGate(C, F); yield* machines(C, F); }
   function* near(C, G2) { C.staff.length = 0; C.standing = C.standing.filter(p => !(p[0] > HALL.x0 && p[0] < HALL.x1 && p[2] > HALL.z0 && p[2] < HALL.z1)); C.site.near = C.site.cols.length; yield* hall(C, G2); yield* tickets(C, G2); yield* residents(C, G2); }
-  function dropped(C) { C.torn = null; for (const o of C.home || []) o?.H?.dispose(); C.home = null; C.bronze?.dispose(); C.bronze = null; const S = C.site, L2 = new Set(S.cols.splice(S.near)); for (let i = CBZ.colliders.length - 1; i >= 0; i--) if (L2.has(CBZ.colliders[i])) CBZ.colliders.splice(i, 1); CBZ.markCollidersDirty?.(); if (C.gate) { C.gate.cols = (C.gate.cols || []).filter(c => S.cols.includes(c)); setGate(C); } }
+  function dropped(C) { C.torn = null; for (const o of C.home || []) o?.H?.dispose(); C.home = null; C.bronze?.dispose(); C.bronze = null; const S = C.site, L2 = new Set(S.cols.splice(S.near)); for (let i = CBZ.colliders.length - 1; i >= 0; i--) if (L2.has(CBZ.colliders[i])) CBZ.colliders.splice(i, 1); CBZ.markCollidersDirty?.(); if (C.gate) { C.gate.cols = (C.gate.cols || []).filter(c => S.cols.includes(c)); C.gate.colAt = null; setGate(C); } }
 
   const m = f => Math.round(f * FUR), SPEC = K.HORSE = {
     id: "horse", name: NAME, subtitle: "Horse racing", kind: "racepark", laneW: LANE, dirt: "dirt", mown: 1.5, crowd: 3000, rect: RECT, door: [MID, 80], flood: [0.95, 0.93, 0.86], glow: field, spill: { reach: 24, floor: 0.05, spot: [-30, 96, 26, 0.3] }, lampHex: 0xfff4df, lampSize: 1.7,

@@ -231,7 +231,10 @@
   function setTraps(C) {
     if (!C.front) return;
     const g = C.gate, O = C.oval, k = K.smooth(g.off); O.local(g.s, -k * (D0 + TRAPS * LANE + 1.6), q1); C.trapG.position.set(q1.x, q1.y, q1.z); C.trapG.rotation.y = -q1.heading; C.front.rotation.z = K.smooth(g.open) * 1.9; C.trapG.updateMatrixWorld(true);
-    for (const c of g.cols || []) for (const L2 of [CBZ.colliders, C.site.cols]) { const i = L2.indexOf(c); if (i >= 0) L2.splice(i, 1); } g.cols = []; if (g.off === 0 || g.off === 1) { const a = {}, e = {}, o = -k * (D0 + TRAPS * LANE + 1.6); O.local(g.s - 1, D0 + o, a); O.local(g.s - 1, D0 + TRAPS * LANE + o, e); g.cols.push(C.site.fence(a.x, a.z, e.x, e.z, 1.9, 0, 1.15)); } CBZ.markCollidersDirty?.();
+    // (their wall stands where they stand, and is gone while they roll: taken up once and set once. It was taken up in every picture of the
+    // roll and of the lids going up, and each time all the walls of the world were filed anew, a hundred and twenty pictures a race)
+    const at = g.off === 0 ? g.s : g.off === 1 ? g.s + 1e5 : -1; if (g.cols && g.colAt === at) return; g.colAt = at;
+    for (const c of g.cols || []) { CBZ.colliderRemove(c); const i = C.site.cols.indexOf(c); if (i >= 0) C.site.cols.splice(i, 1); } g.cols = []; if (at >= 0) { const a = {}, e = {}, o = -k * (D0 + TRAPS * LANE + 1.6); O.local(g.s - 1, D0 + o, a); O.local(g.s - 1, D0 + TRAPS * LANE + o, e); g.cols.push(C.site.fence(a.x, a.z, e.x, e.z, 1.9, 0, 1.15)); }
   }
 
   // ================================================================== what is on the board
@@ -278,7 +281,7 @@
     // ---- two who are not running (tonight's six have the other kennels: city/derby.js)
     if (CBZ.horses) { C.home = []; for (let i = 0; i < 2; i++) { const st = C.stalls[6 + i], H = CBZ.horses.make({ breed: "greyhound", coat: ["brindle", "black", "fawn", "blue", "white"][i], seed: 300 + i }); if (!H) break; const w = S.w(st[0], st[1]), h = S.heading(st[2] + (hash(i, 4) - 0.5) * 1.2); S.root.add(H.group); H.group.userData.dynamic = true; H.drive(0.016, { x: w[0], y: 0.08, z: w[1], heading: h, ground: () => 0.08 }); C.home.push({ H, x: w[0], z: w[1], h }); yield; } }
   }
-  function dropped(C) { for (const o of C.home || []) o.H.dispose(); C.home = null; const S = C.site, L2 = new Set(S.cols.splice(S.near)); for (let i = CBZ.colliders.length - 1; i >= 0; i--) if (L2.has(CBZ.colliders[i])) CBZ.colliders.splice(i, 1); CBZ.markCollidersDirty?.(); if (C.gate) { C.gate.cols = []; setTraps(C); } }
+  function dropped(C) { for (const o of C.home || []) o.H.dispose(); C.home = null; const S = C.site, L2 = new Set(S.cols.splice(S.near)); for (let i = CBZ.colliders.length - 1; i >= 0; i--) if (L2.has(CBZ.colliders[i])) CBZ.colliders.splice(i, 1); CBZ.markCollidersDirty?.(); if (C.gate) { C.gate.cols = null; setTraps(C); } }
 
   function tick(C, dt, d) {
     const g = C.gate; if (!g || !C.front) return; if (g.want) { g.t += dt; let moved = false; if (g.open < 1) { g.open = Math.min(1, g.open + dt / 0.2); moved = true; } if (g.t > 5 && g.off < 1) { g.off = Math.min(1, g.off + dt / 7); moved = true; } if (moved) setTraps(C); }
