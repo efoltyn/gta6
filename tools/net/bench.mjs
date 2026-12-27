@@ -85,7 +85,7 @@ function run(netName, rigs, who, secs) {
     me.free = free;
     const C = me.C = { game: { mode: "title", state: "playing" }, player: { pos: { x: 0, y: 0, z: 0 }, hp: 200, speed: 0 }, city: { arena: { root: { add(o) { o.parent = this; }, remove() {} } } }, camera: null, deviceClass: rig.hz ? "desktop" : "", CONFIG: {}, CITY: {},
       onAlways: (o, f) => ticks.set(o, f), onUpdate: (o, f) => ticks.set(o, f), cityPeds: [], cityCops: [], cityCars: [], gait: null,
-      makeCharacter: () => { const T = env.THREE, g = new T.Group(); return { group: g, parts: {}, low: {} }; }, cityBuildAmbientCarVisual: () => new env.THREE.Group(), playerChar: null };
+      makeCharacter: () => { const T = env.THREE, g = new T.Group(); return { group: g, parts: {}, low: {} }; }, cityBuildAmbientCarVisual: () => new env.THREE.Group(), cityMaterializeCar: (c) => { c._deferred = false; }, cityShedCar: (c) => { c._deferred = true; }, carMoverVis: () => {}, playerChar: null };
     class Peer {
       constructor(pid) { this.id = pid; this.h = {}; brokers.set(pid, { me, peer: this }); free(() => this.emit("open")); }
       on(k, f) { (this.h[k] = this.h[k] || []).push(f); } emit(k, v) { for (const f of this.h[k] || []) f(v); } reconnect() {} destroy() {}
