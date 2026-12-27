@@ -2713,7 +2713,8 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
     dressCabin(root, {
       cabW: xG0 * 2, zR: cabRear + lined, zF: cabFront,
       zTR: S.zRoofR + lined, zTF: S.zRoofF, roofW: (xRail - 0.05) * 2,
-      beltY: midCab.yEdge, roofY: S.open ? midCab.yEdge + 0.52 : S.yRoof - S.roofCrown - 0.02,      // (an open car: the sky is where a head needs it)
+      beltY: midCab.yEdge, roofY: S.open ? midCab.yEdge + 0.52 : S.yRoof - S.roofCrown - (S.zRoofF - S.zRoofR < 0.3 ? 0.075 : 0.02),      // (a roof that is only a ridge falls away over the heads)
+           // (an open car: the sky is where a head needs it)
       floorY: S.floorY, rows: b.rows, doorSpans: spans, seatLayout: b.seats || undefined, hull: hullOf(S, B.section, spans, cabRear),
       doors: S.doors.map((d) => ({ id: d.id, side: d.side, row: d.row, z0: d.z0, z1: d.z1 })),
       // a tailgate opens onto the cargo floor (no back wall to the room)
