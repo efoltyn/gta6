@@ -442,7 +442,6 @@ CBZ.massDraw = (function () {
   };
   // (a row; none: rows were taken off the field, or freed and given out again)
   D.died = function (r) { if (r == null && D.on) { D.inDead.fill(0); if (ST) ST.born.fill(0); } D.deadDirty = true; };
-  D.gone = function () {};
   /* THE HAND-OFF. The rig takes the instance's stride (promotion), or the
      instance takes the rig's (demotion), so the legs do not jump. */
   D.handoff = function (r, m, promote) {

@@ -949,7 +949,6 @@ function massEvents(E, n) {
       if (MASS.park.has(a)) { const pk = MASS.park.get(a); MASS.park.delete(a); massDropObj(pk); }
       const m = STORE.ref[a];
       if (m && m.puppet) { m.fled = true; m.group.visible = false; }
-      if (CBZ.massDraw) CBZ.massDraw.gone(a);
     } else if (ty === EV.gun) {
       // the gunner is down and his mate has the gun: his own rifle stays where the gun was
       const ua = C.unit[a]; C.unit[a] = C.unit[b]; C.unit[b] = ua;

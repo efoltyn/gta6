@@ -290,7 +290,7 @@
   function carried(ch, k, F, far) {
     const M = mats(), mk = function (g, m, to) { const o = new THREE.Mesh(g, m); o.castShadow = !far; o.name = "legion-held"; to.add(o); return o; };
     const L = { k: k, sh: mk(scutum(k, far), far ? M.plain : M.board[k], ch.group), sw: mk(gladius(), M.iron, ch.group), pi: mk(pilum(), M.iron, ch.group), pb: null, sb: null, far: !!far,
-      v: new Float32Array(10), h: new Float32Array(6), fresh: true, out: 0, tT: -99, sT: -99, sk: 0, jT: -99, jk: 0, lay: 0 };
+      v: new Float32Array(10), h: new Float32Array(6), fresh: true, out: 0, tT: -99, sT: -99, sk: 0, jT: -99, jk: 0, lay: 0, lost: false };
     L.pb = mk(pilum(), M.iron, L.sh); L.pb.position.set(0.10, 0.02, -0.055); L.pb.rotation.set(-Math.PI / 2, 0, 0);
     if (!far && F) { const o = L.sb = mk(gladius(), M.iron, ch.body), s = 1 / UNIT; o.scale.setScalar(s); o.position.set(F.hang[0], F.hang[1] + 0.072 * s, F.hang[2]); o.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new V3(0, 0, 1), new V3(-1, 0, 0), new V3(0, -1, 0))); }
     return L;
@@ -305,19 +305,21 @@
     if (m.steel) { m._leg = carried(ch, side(team), k.F, false); show(m._leg, false, 0, 0); }
   };
   function show(L, shield, pil, sword) {
-    L.sh.visible = shield; L.pi.visible = pil === 1 || pil === 3; L.pb.visible = pil === 2 || pil === 3; L.sw.visible = sword === 1; if (L.sb) L.sb.visible = sword === 0;
+    L.sh.visible = shield; L.pi.visible = pil === 1 || pil === 3; L.pb.visible = pil === 2 || pil === 3; L.sw.visible = sword === 1; if (L.sb) L.sb.visible = sword === 0 && !L.lost;
   }
 
   /* THE SKIRT GOES WITH HIS THIGHS (acting.js, after everything that moves him): each corner between where the belt has it
      and where the thigh under it does. In front it is pushed out by a leg coming forward and hangs when one goes back;
      behind, the other way about. */
-  const _bi = new THREE.Matrix4(), _lm = [new THREE.Matrix4(), new THREE.Matrix4()];
+  const _bi = new THREE.Matrix4(), _lm = [new THREE.Matrix4(), new THREE.Matrix4()], _now = new Float32Array(12);
+  function joints(o, i) { const q = o.quaternion; _now[i] = q.x; _now[i + 1] = q.y; _now[i + 2] = q.z; _now[i + 3] = o.position.z; }
   function drape(ch, k, soft) {
     const P = ch.parts, R = K.of(ch); if (!R) return;
-    const b = ch.body, l = P[R.lf], r = P[R.rt], T = k.last, now = [l.quaternion.x, l.quaternion.y, l.quaternion.z, l.position.z, r.quaternion.x, r.quaternion.y, r.quaternion.z, r.position.z, b.quaternion.x, b.quaternion.y, b.quaternion.z, l.position.y];
-    let d = 0; for (let i = 0; i < 12; i++) d += Math.abs(now[i] - T[i]);
-    if (d < 0.012) return;
-    for (let i = 0; i < 12; i++) T[i] = now[i];
+    const b = ch.body, l = P[R.lf], r = P[R.rt], T = k.last;
+    joints(l, 0); joints(r, 4); joints(b, 8);
+    let d = 0; for (let i = 0; i < 12; i++) d += Math.abs(_now[i] - T[i]);
+    if (d < 0.012) return;                                  // (he is standing still, or lying there)
+    T.set(_now);
     b.updateMatrix(); l.updateMatrix(); r.updateMatrix(); _bi.copy(b.matrix).invert(); _lm[0].multiplyMatrices(_bi, l.matrix); _lm[1].multiplyMatrices(_bi, r.matrix);
     const w = k.F.wool, A = w.rest, O = k.wool.geometry.attributes.position.array, E = _lm[0].elements, D = _lm[1].elements, hx = Math.abs(l.position.x), hy = R.hipM;
     for (let i = 0, j = 0; i < w.n; i++, j += 3) {
@@ -420,7 +422,7 @@
   /* ONE OF THE BATTLE'S (acting.js, his turn in the frame): what the core says of row r now */
   LG.pose = function (m, ch, R, C, r, anim, dt, now) {
     const L = m._leg, S = S_, tg = C.tgt[r];
-    if (m._snap || L.lay) { L.fresh = true; L.lay = 0; put(ch, L); }
+    if (L.lay) { L.fresh = true; L.lay = 0; L.lost = false; put(ch, L); }
     if (gone_[r] && C.shd[r]) gone_[r] = 0;                // (patched up and on his feet: he has picked his own up again)
     S.stc = C.stc[r]; S.spd = m.speed; S.pil = C.pil[r]; S.shd = C.shd[r]; S.t = now; S.side = C.bsx[r] < 0 ? -1 : 1;
     S.thr = S.pil > 0 && C.thrT[r] > now - 0.06 ? Math.max(0, C.thrT[r] - now) : 9;
@@ -465,7 +467,7 @@
   function drop(r, what) {
     const C = STORE.cols, m = row(r), L = m && m._leg, h = C.heading[r], left = what === "shield" ? 0.45 : -0.40, j = hash(r, 35) - 0.5, q = hash(r, 36) - 0.5;
     const x = C.x[r] + Math.cos(h) * left + Math.sin(h) * (0.25 + j * 0.5), z = C.z[r] - Math.sin(h) * left + Math.cos(h) * (0.25 + j * 0.5), y = HOST.groundAt(x, z), a = h + q * 5;
-    const nx = -(HOST.groundAt(x + 0.3, z) - y) / 0.3, nz = -(HOST.groundAt(x, z + 0.3) - y) / 0.3, o = { sw: what !== "shield", k: C.side[r] ? 1 : 0, p: new V3(x, y + (what === "shield" ? 0.165 : 0.03), z), q: new THREE.Quaternion(), p0: null, q0: null, t: 0 };
+    const nx = -(HOST.groundAt(x + 0.3, z) - y) / 0.3, nz = -(HOST.groundAt(x, z + 0.3) - y) / 0.3, o = { sw: what !== "shield", k: C.side[r] ? 1 : 0, p: new V3(x, y + (what === "shield" ? 0.165 : 0.03), z), q: new THREE.Quaternion(), p0: null, q0: null, t: 0, at: null, n: 0 };
     // (a shield falls on its hollow side, a sword on its flat)
     D0.set(nx, 1, nz).normalize(); P0.set(Math.sin(a), 0, Math.cos(a)); P1.crossVectors(D0, P0).normalize(); P0.crossVectors(P1, D0);
     if (o.sw) o.q.setFromRotationMatrix(GI.makeBasis(P1, D0, P0)); else o.q.setFromRotationMatrix(GI.makeBasis(P0, P1, D0));
@@ -473,6 +475,7 @@
     if (held && held.visible) { held.updateWorldMatrix(true, false); o.p0 = new V3(); o.q0 = new THREE.Quaternion(); held.matrixWorld.decompose(o.p0, o.q0, P1); FALLING.push(o); }
     if (LIE.length < 4000) LIE.push(o);
     cut = true;
+    if (L && o.sw) L.lost = true;
     if (L && !o.sw) { L.sh.visible = false; K.snd(m, "door_close", 0.4); }
   }
 
@@ -488,15 +491,19 @@
   }
   // a spear with its point there, going that way
   function spear(o, n, x, y, z, dx, dy, dz) { D0.set(dx, dy, dz).normalize(); _q.setFromUnitVectors(ZZ, D0); _p.set(x - D0.x * TIP, y - D0.y * TIP, z - D0.z * TIP); o.setMatrixAt(n, _m.compose(_p, _q, _one)); }
+  // where it is now: at rest, or on its way down, turning over and faster as it goes
+  function lying(o) {
+    if (o.p0) { const u = Math.min(1, o.t / 0.42); _p.set(lerp(o.p0.x, o.p.x, u), lerp(o.p0.y, o.p.y, u * u), lerp(o.p0.z, o.p.z, u)); _q.copy(o.q0).slerp(o.q, ss(0, 0.95, u)); _m.compose(_p, _q, _one); }
+    else _m.compose(o.p, o.q, _one);
+    o.at.setMatrixAt(o.n, _m);
+  }
   function lay(all) {
     const F = field(), c = CBZ.camera.position, I = MASS.I, near = function (x, z) { return (x - c.x) * (x - c.x) + (z - c.z) * (z - c.z) < NEAR * NEAR; };
-    let n = [0, 0, 0];
+    const n = [0, 0, 0];
     for (let i = 0; i < LIE.length; i++) {
-      const o = LIE[i], k = o.sw ? 2 : o.k, to = o.sw ? F.sword : F.shield[k];
+      const o = LIE[i], k = o.sw ? 2 : o.k; o.at = null;
       if (n[k] >= 700 || !near(o.p.x, o.p.z)) continue;
-      // on its way down: turning over, and faster as it goes
-      if (o.p0) { const u = Math.min(1, o.t / 0.42); _p.set(lerp(o.p0.x, o.p.x, u), lerp(o.p0.y, o.p.y, u * u), lerp(o.p0.z, o.p.z, u)); _q.copy(o.q0).slerp(o.q, ss(0, 0.95, u)); to.setMatrixAt(n[k]++, _m.compose(_p, _q, _one)); }
-      else to.setMatrixAt(n[k]++, _m.compose(o.p, o.q, _one));
+      o.at = o.sw ? F.sword : F.shield[k]; o.n = n[k]++; lying(o);
     }
     F.shield[0].count = n[0]; F.shield[1].count = n[1]; F.sword.count = n[2];
     F.shield[0].instanceMatrix.needsUpdate = F.shield[1].instanceMatrix.needsUpdate = F.sword.instanceMatrix.needsUpdate = true;
@@ -522,10 +529,10 @@
       spear(F.fly, n++, x, B[q + 1] + B[q + 4] * age - 4.9 * age * age, z, B[q + 3], B[q + 4] - 9.8 * age, B[q + 5]);
     }
     if (n || F.fly.count) { F.fly.count = n; F.fly.instanceMatrix.needsUpdate = true; }
-    for (let i = FALLING.length - 1; i >= 0; i--) { const o = FALLING[i]; o.t += dt; if (o.t >= 0.42) { o.p0 = o.q0 = null; FALLING.splice(i, 1); } cut = true; }
     cutT -= dt;
     const moved = Math.hypot(c.x - cutX, c.z - cutZ) > 12, all = moved || cutN !== I.nStuck && cutT <= 0;
     if (cut || all) { cut = false; lay(all); if (all) { cutX = c.x; cutZ = c.z; cutN = I.nStuck; cutT = 0.12; } }
+    for (let i = FALLING.length - 1; i >= 0; i--) { const o = FALLING[i]; o.t += dt; if (o.t >= 0.42) { o.p0 = o.q0 = null; FALLING.splice(i, 1); } if (o.at) { lying(o); o.at.instanceMatrix.needsUpdate = true; } }
     orders(I);
   };
   /* THE CENTURION. What the century is told, by the man in its front rank who tells it: when it changes. */
