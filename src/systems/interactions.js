@@ -85,7 +85,7 @@
   // CUFFED (CBZ.arrest.playerCuffed): every verb pinned on a thing is a hand
   // verb (a door handle, a lift button, a grille, a car door), so none of
   // them is offered and none fires. The pills simply are not there.
-  function cuffedNow() { return !!(CBZ.cuffedPlayer && CBZ.cuffedPlayer.on()); }
+  function cuffedNow() { return !!(CBZ.cuffedPlayer && CBZ.cuffedPlayer.on() && !CBZ.cuffedPlayer.chains); }   // (chained in front his hands still reach)
   function fireAct(act) {
     if (cuffedNow()) return;
     if (String(act).charAt(0) === "@") {
@@ -2110,6 +2110,9 @@
       }
     }
     if (armedVentT > 0 && (armedVentT -= dt) <= 0) armedVent = null;
+
+    // an officer has him by the arm (systems/prisonstory.js): no door is his to try, and going out of the gate is not getting out
+    if (g.mode === "escape" && CBZ.prisonStory && CBZ.prisonStory.custody()) return;
 
     // ---- open / shut the door in front of you (every registered door, one implementation) ----
     doorVerbPrompt();

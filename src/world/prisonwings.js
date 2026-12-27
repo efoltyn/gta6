@@ -1543,22 +1543,43 @@
     for (const s of [-1, 1]) {
       stat(new THREE.BoxGeometry(0.05, 1.55, 0.9), boothFrame, x + s * 1.66, 1.535, z, { cast: false });
       // the handsets, on the side screens at ear height, one each side of the glass
-      for (const f of [-1, 1]) stat(new THREE.BoxGeometry(0.05, 0.2, 0.07), phone, x + s * 1.6, 1.35, z + f * 0.3, { cast: false });
+      // (the third stall's two are real ones that come off the hook: systems/prisonboard.js)
+      for (const f of [-1, 1]) if (i !== 2 || s !== f) stat(new THREE.BoxGeometry(0.05, 0.2, 0.07), phone, x + s * 1.6, 1.35, z + f * 0.3, { cast: false });
     }
-    // bolted pedestal stools, one each side
+    // bolted pedestal stools, one each side, as near as a man needs to be to put his hand on the glass
+    // (they were bolted a metre off the counter, out of reach of it and of the phone)
     for (const f of [-1, 1]) {
-      const sz = z + f * 1.6;
+      const sz = z + f * 0.70;
       stat(new THREE.CylinderGeometry(0.2, 0.2, 0.06, 16), stoolSeat, x, 0.43, sz, {});
       stat(new THREE.CylinderGeometry(0.035, 0.05, 0.4, 8), stoolPost, x, 0.2, sz, { cast: false });
       stat(new THREE.CylinderGeometry(0.16, 0.18, 0.02, 12), stoolPost, x, 0.01, sz, { cast: false });
     }
-    if (CBZ.roomSeatAnchor) {
+    // (the third stall is kept for whoever has a visitor: nobody is found sitting in it)
+    if (CBZ.roomSeatAnchor && i !== 2) {
       try {
-        CBZ.roomSeatAnchor(x, 0, 108.4, Math.PI, "stool", null, { cushion: 0.46, floorBelow: 0 });
-        CBZ.roomSeatAnchor(x, 0, 111.6, 0, "stool", null, { cushion: 0.46, floorBelow: 0 });
+        CBZ.roomSeatAnchor(x, 0, z - 0.70, 0, "stool", null, { cushion: 0.46, floorBelow: 0 });
+        CBZ.roomSeatAnchor(x, 0, z + 0.70, Math.PI, "stool", null, { cushion: 0.46, floorBelow: 0 });
       } catch (e) {}
     }
   }
+  /* THE THIRD STALL'S TWO PHONES come off the hook: a cradle on the counter at
+     your right hand, a handset in it, a cord. systems/prisonboard.js puts them
+     in the hands of the two people talking. */
+  (function phones() {
+    if (!CK || !CK.Paint) return;
+    const x = 66 + 2 * 5, z = 110, sets = [];
+    for (const f of [-1, 1]) {
+      const at = new THREE.Vector3(x + f * 0.55, 0.905, z + f * 0.29);
+      stat(new THREE.BoxGeometry(0.1, 0.2, 0.05), boothFrame, at.x, 0.86, at.z - f * 0.045, { cast: false });
+      stat(new THREE.BoxGeometry(0.04, 0.05, 0.05), phone, at.x, 0.785, at.z, { cast: false });
+      const g = new THREE.Group(), p = new CK.Paint(); g.userData.dynamic = g.userData.mover = true;
+      p.box(0, 0, 0, 0.032, 0.17, 0.024, 0x1c1e22); for (const s of [-1, 1]) { p.box(0, s * 0.082, 0.012, 0.046, 0.05, 0.036, 0x1c1e22); p.box(0, s * 0.082, 0.0305, 0.034, 0.034, 0.002, 0x3a4048); }
+      p.mesh(g, true); g.position.copy(at); (CBZ.prisonRoot || CBZ.scene).add(g);
+      const cord = new THREE.Mesh(new THREE.BoxGeometry(0.007, 1, 0.007), phone); cord.userData.dynamic = true; cord.visible = false; (CBZ.prisonRoot || CBZ.scene).add(cord);
+      sets.push({ g: g, at: at, cord: cord });
+    }
+    CBZ.prisonVisitPhones = { x: x, z: z, sets: sets };
+  })();
   const PROP_DOOR = { a0: 101.5, a1: 104.5, fixed: 116 };
   cage({ x0: 96, x1: 110, z0: 104, z1: 116, side: "W", open: "S", h: 2.9, gap: PROP_DOOR });
   // this cage opens SOUTH, so its back wall is z=104 and the rack faces -z.

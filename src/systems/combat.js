@@ -237,6 +237,7 @@
     // already on top of him: every press is the next blow on him
     const onHim = CBZ.player._gnpOn && floored(CBZ.player._gnpOn) && !CBZ.player._gnpOn.escaped ? CBZ.player._gnpOn : null;
     const low = onHim || (actor ? (floored(actor) && actor.group && !actor.escaped ? actor : null) : floorTarget());
+    if (CBZ.prisonStory && CBZ.prisonStory.custody()) return { ok: false, msg: "" };      // (an officer has him by the arm)
     if (low) return groundBlow(low, !!(opts && opts.blade) && shankOn(), opts && opts.floorKick);
     const hasTarget = punchable(actor);
     if (actor && !hasTarget) return { ok: false, msg: "" };

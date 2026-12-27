@@ -410,7 +410,9 @@
     // GUN GAME: the player landed the final rung's kill — the shared win card
     // shows the ladder result (gungame.js owns the fill).
     if (g.mode === "gungame") { if (CBZ.gungameFillResult) CBZ.gungameFillResult(true); return; }
-    if (g.mode === "escape" && g.cityWorld && CBZ.cityEvent) {
+    // paroled, or his time done: he went out by the front gate, and nobody is looking for him
+    letOut = reason === "parole" || reason === "served";
+    if (g.mode === "escape" && g.cityWorld && CBZ.cityEvent && !letOut) {
       CBZ.cityEvent("jail-escape", { respect: 4, panic: 2 }, { noWanted: true });
     }
     // THE END LINE is written BEFORE the escape is banked, so "a new best"
@@ -420,13 +422,13 @@
     // straight back into the open city as an ESCAPED CONVICT (3 star floor, harder
     // cops: wanted.js/mode.js read g.escapedConvict).
     ensureStreetsBtn(g.mode === "escape" && !!g.cityWorld);
-    if (CBZ.recordWin) CBZ.recordWin();
+    if (CBZ.recordWin && reason !== "parole") CBZ.recordWin();        // (let out is not an escape: no time to beat)
   }
 
   // lazily create (once) the "BACK TO THE STREETS" button on the prison's end
   // screen, right after Play Again, and show/hide it per call. Same look
   // (.btn) and same debounced wiring (bindButton) as the other buttons.
-  let streetsBtn = null;
+  let streetsBtn = null, letOut = false;
   function ensureStreetsBtn(show) {
     if (!streetsBtn) {
       const again = document.getElementById("escEndAgain");
@@ -438,13 +440,13 @@
       streetsBtn.textContent = "Back to the Streets";
       again.parentNode.insertBefore(streetsBtn, again.nextSibling);
       bindButton("backToStreetsBtn", function () {
-        g.escapedConvict = true;
-        g._breakoutJumpsuit = true;                 // out in the orange (city/mode.js)
+        g.escapedConvict = !letOut;
+        g._breakoutJumpsuit = !letOut;              // out in the orange (city/mode.js)
         // YOU BROKE OUT — you did not walk out. The sentence dies with the wall
         // you went over, and your property stays in the precinct evidence
         // locker (city/wanted.js): only serving it or making bail opens that.
         g.jailSentence = 0; g._jailSentenceIn = 0; g._jailBailIn = 0;
-        if (CBZ.arrestCount) CBZ.arrestCount("escapes");
+        if (CBZ.arrestCount && !letOut) CBZ.arrestCount("escapes");
         // Human-facing button: the switch to CITY builds the world and the
         // start populates it — one presented operation, one meter, so this
         // path can never freeze the result screen with nothing on it.
@@ -707,7 +709,9 @@
     // ready, three lights, the horn), and stands you facing the way out. The
     // reveal took those three seconds over from outside your head, and turns the
     // look right round as it ends: the match began nose to the wall behind you.
-    if (!plainCitySandbox && !arrestIntake && g.mode !== "gungame") CBZ.startIntro(introOpts);
+    // THE PRISON'S OWN OPENING (systems/prisonstory.js): a man's first run comes in on the bus
+    const broughtIn = g.mode === "escape" && !arrestIntake && !!(CBZ.prisonStory && CBZ.prisonStory.begin());
+    if (!plainCitySandbox && !arrestIntake && !broughtIn && g.mode !== "gungame") CBZ.startIntro(introOpts);
     CBZ.requestLock();
   });
   CBZ.startRun = startRun;

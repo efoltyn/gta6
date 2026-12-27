@@ -672,6 +672,7 @@
     if (cur >= TOP) return false;                  // nowhere left to send you
     const dest = TIERS[cur + 1];
     g._tierCarry = packProperty(dest);
+    g._storyCarry = CBZ.prisonStory && CBZ.prisonStory.rec || null;      // his file goes in the van with him (systems/prisonstory.js)
     g.securityTier = cur + 1;
     g._tierArrive = true;                          // consumed by the next reset
     transfers++;
@@ -780,7 +781,7 @@
      Every OTHER exit keeps the tier — losing is not a pardon. */
   if (CBZ.jailBoost && CBZ.jailBoost.onStateExit) {
     CBZ.jailBoost.onStateExit(function (s) {
-      if (s === "won" && on()) { g.securityTier = 0; g._tierCarry = null; g._tierArrive = false; }
+      if (s === "won" && on()) { g.securityTier = 0; g._tierCarry = null; g._tierArrive = false; g._storyCarry = null; }
     }, ["won"]);
   }
 
