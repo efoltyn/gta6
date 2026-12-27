@@ -1934,7 +1934,7 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
     if (q) {
       const W = cabinAcc({ floorY: -0.7, roofY: 0.55, dashTopY: 9, dashFaceZ: 9, cushionY: -9, glow: [[0, 0.10, 0.12, 0.40]] }, q); W.bend *= 0.45; steeringWheel(W, R, wheelR); E.wheel = bakeCabin(W); E.wheel._cbzFar = { up: 3 };
     }
-    E.room = room;
+    E.room = room; E.idle = CBZ.now || 0;      // (built ahead of the player: nobody has asked for it yet)
   }
 
   // ---- WHO HAS THE WHOLE OF IT. A desk: every body, once for its kind. A phone: the cars near him, and gives it back.
@@ -1945,7 +1945,7 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
     u._cabinBuilt = false; const E = u._cabinSpec && cabCache.get(u._cabinSpec.key + "|1"); if (E && --E.refs <= 0) { E.refs = 0; E.idle = CBZ.now || 0; }
   }
   // (the shapes of a kind go when no car near him has worn them for a while: the next one of the kind is likely round the corner)
-  function sweepRooms() { const now = CBZ.now || 0; cabCache.forEach(function (E, k) { if (!/\|1$/.test(k) || E.refs || E.job || !E.room || now - (E.idle || 0) < 12) return; for (const g of [E.room, E.wheel]) if (g) { try { g.dispose(); } catch (e) {} } cabCache.delete(k); }); }
+  function sweepRooms() { const now = CBZ.now || 0; cabCache.forEach(function (E, k) { if (!/\|1$/.test(k) || E.refs || E.job || !E.room || now - (E.idle || 0) < 12000) return; for (const g of [E.room, E.wheel]) if (g) { try { g.dispose(); } catch (e) {} } cabCache.delete(k); }); }
   const visOf = (c) => (c.isObject3D ? c : c._playerCarVisual || (c.group && c.group.userData && c.group.userData.carVisual));
   // soon: it may take some frames. true: it stands, or will
   function ensureCabin(carOrVis, soon) {
@@ -2722,7 +2722,7 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
       if (CBZ.carBody.upperY(sc, sc.xG0 * 0.55) > dashTop + 0.01) break;
     }
     // (under an upright tailgate the lining of the last pillar stands in from the glass)
-    const lined = Math.max(0, 0.10 - (S.zRoofR - S.zDeck) * 0.2);
+    const lined = S.bed ? 0 : Math.max(0, 0.10 - (S.zRoofR - S.zDeck) * 0.2);      // (a pickup keeps its rear bench)
     dressCabin(root, {
       cabW: xG0 * 2, zR: cabRear + lined, zF: cabFront,
       zTR: S.zRoofR + lined, zTF: S.zRoofF, roofW: (xRail - 0.05) * 2,

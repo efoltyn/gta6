@@ -171,7 +171,7 @@
     const lamp = function (r, f, y) { B.whole(function () { L.cyl(r, f, y, 0.15, 0.018, BRASS, { seg: 12 }); L.cyl(r, f, y + 0.018, 0.028, 0.26, BRASS, { seg: 6 }); L.cyl(r, f, y + 0.07, 0.05, 0.03, BRASS, { seg: 8 }); L.cyl(r, f, y + 0.25, 0.27, 0.2, 0xffe6bc, { seg: 14, glow: true }); }); L.light(r, f, { kind: "none", y: B.fy + y + 0.4, r: 2.4, i: 0.42, color: 0xffdca8 }); };
     // THE BATHROOM beside the door: tiled to over a man's head, the bath along the outer side with its tap by the corridor
     const bd0 = BATH, bw = min(2.5, W - 1.7), br = by * (h - bw / 2), be = by * (h - bw), wallR = function (f, r0, r1, gaps) { const a = L.a(r0, 0), b = L.a(r1, 0); P.wallA(L.v(0, f), min(a, b), max(a, b), gaps, { tint: 0xe9dfc8 }); };
-    wallR(bd0 + T / 2, be, by * h, null); { const a = L.a(be, 0), va = L.v(0, 0), vb = L.v(0, bd0 + T / 2); P.wallV(a, min(va, vb), max(va, vb), [{ c: L.v(0, 1.35), w: 0.8, leaf: { hinge: 1, side: (L.a(br, 0) > a ? 1 : -1), color: 0xe9e2d2 } }], { tint: 0xe9dfc8 }); }
+    wallR(bd0 + T / 2, be, by * h, null); { const a = L.a(be, 0), va = L.v(0, 0), vb = L.v(0, bd0 + T / 2); P.wallV(a, min(va, vb), max(va, vb), [{ c: L.v(0, 1.35), w: 0.8, leaf: { hinge: -q.dir, side: (L.a(br, 0) > a ? 1 : -1), color: 0xe9e2d2 } }], { tint: 0xe9dfc8 }); }
     { const a0 = L.a(be - by * -T / 2, 0), a1 = L.a(by * h, 0), va = L.v(0, 0), vb = L.v(0, bd0), TL = { mat: "tile" }, th = 0.012, hi = 2.1, cap = 0x2f4a4a;
       P.box((a0 + a1) / 2, (va + vb) / 2, 0.004, Math.abs(a1 - a0), 0.012, Math.abs(vb - va), 0xdfe4e2, TL);
       const rm = (be + by * T / 2 + by * h) / 2, rw = Math.abs(by * h - be) - T / 2;
