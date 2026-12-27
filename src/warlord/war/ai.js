@@ -60,12 +60,15 @@
         const tt = S.nearestTownOf(G, f, a.tile);
         if (tt >= 0) { S.order(G, a, { kind: "move", to: M.towns[tt].tile }); continue; }
       }
-      // somebody marching on one of our towns that we can beat: meet him
+      const aim = age ? age.aim(G, f, a) : -1;           // what this general was sent for
+      // somebody marching on one of our towns that we can beat: meet him. A man
+      // with his own war to get to, or a wall in front of him, does not go far.
+      const reach = a.order.kind === "siege" || (aim >= 0 && a.name) ? 5 : 14;
       let threat = null, td = 1e9;
       for (const b of G.armies) {
         if (b.dead || b.naval || b.home >= 0 || !S.hostile(G, f, b.owner) || b.free) continue;
         const d = Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y));
-        if (d > (a.order.kind === "siege" ? 5 : 14) || d >= td) continue;
+        if (d > reach || d >= td) continue;
         const o = G.owner[b.tile];
         if (o !== f && !(b.order.kind === "move" && G.owner[b.order.to] === f)) continue;
         if (S.strength(G, b) * 1.2 < my) { threat = b; td = d; }
@@ -95,7 +98,6 @@
       if (a.order.kind === "chase") continue;
 
       // pick the next town: the best three, in case there is no road to the first
-      const aim = age ? age.aim(G, f, a) : -1;           // what this general was sent for
       const pick = [], dry = !!age && age.dry(G, f);
       for (let t = 0; t < M.towns.length; t++) {
         if (!takeable(G, f, t)) continue;

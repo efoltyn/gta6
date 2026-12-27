@@ -415,6 +415,19 @@
     if (C.length) G.events.push({ type: "consuls", owner: f, names: L.slice(0, C.length) });
   }
 
+  /* What you came for. Rome came for Carthage and the silver of Spain. The day
+     those towns are all yours the war you were sent to win is won, whatever
+     else is still burning, and you may go home or go on. */
+  AGE.goal = function (G) {
+    const A = G.age, L = A && G.player && A.D.triumph && A.D.triumph[G.factions[G.player].id]; if (!L) return [];
+    return L.map(function (id) { return A.ix[id]; }).filter(function (t) { return t != null; });
+  };
+  function triumph(G) {
+    const A = G.age; if (A.won || !G.player) return;
+    const L = AGE.goal(G); if (!L.length || !L.every(function (t) { return G.townOwner[t] === G.player; })) return;
+    A.won = G.day; G.events.push({ type: "triumph", owner: G.player });
+  }
+
   /* ================================================================ ONE DAY */
   AGE.day = function (G) {
     const A = G.age, d = G.date(), was = A.month; A.month = d.month - 1; A.dom = d.day;
@@ -423,6 +436,6 @@
       if (a.dead || !field(a)) continue;
       passes(G, a); if (a.eles) amok(G, a); sea(G, a);
     }
-    sit(G); swing(G); yards(G); consuls(G); court(G);
+    sit(G); swing(G); yards(G); consuls(G); court(G); triumph(G);
   };
 })();

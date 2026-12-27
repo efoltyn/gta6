@@ -35,6 +35,7 @@
   const menuCache = {};
 
   function S() { return WAR.sim; }
+  function AGE() { return WAR.age; }
   function Vw() { return WAR.view; }
   function el(tag, cls, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
   function fmt(n) { return Math.round(n || 0).toLocaleString("en-US"); }
@@ -166,6 +167,10 @@
   #wuEnd.on{display:flex}
   #wuEnd .box{width:min(520px,calc(100% - 28px));padding:26px 24px}
   #wuEnd h2{margin:0 0 4px;font:800 clamp(30px,6vw,46px)/1 "Cinzel",Georgia,serif;letter-spacing:.08em}
+  .wu-paper{margin:2px 0 12px;padding:12px 14px;border-radius:3px;background:linear-gradient(100deg,#e6d6ac,#d8c492);color:#2b1c0c;font:600 18px/1.3 "Cormorant Garamond",Georgia,serif;box-shadow:inset 0 0 18px rgba(90,55,15,.35)}
+  .wu-story{margin:0 0 16px;max-height:38vh;overflow:auto;font:500 15px/1.35 "Cormorant Garamond",Georgia,serif}
+  .wu-story div{display:flex;gap:12px;padding:4px 0;border-top:1px solid rgba(255,255,255,.08)}
+  .wu-story i{flex:0 0 116px;font:700 10px/1.9 ui-sans-serif,system-ui,sans-serif;letter-spacing:.08em;opacity:.55}
   #wuEnd h2.win{color:#ffd166}#wuEnd h2.lose{color:#e05a4a}
   #wuEnd p{margin:0 0 16px;font:italic 500 17px/1.3 "Cormorant Garamond",Georgia,serif;opacity:.8}
   `;
@@ -258,9 +263,17 @@
       const st = S().stats(G, P), goal = (M.win && M.win.share) || 0.7;
       kv.innerHTML = '<dt>TOWNS</dt><dd>' + st.towns + ' OF ' + M.towns.length + '</dd>' +
         '<dt>LAND</dt><dd>' + pct(st.share) + ' OF ' + Math.round(goal * 100) + '%</dd>' +
-        '<dt>MEN</dt><dd>' + fmt(st.soldiers + st.garrisons) + '</dd>';
+        '<dt>MEN</dt><dd>' + fmt(st.soldiers + st.garrisons) + '</dd>' + (G.age ? homeRows() : '');
     }
     root.querySelector("#wuPause").classList.add("on");
+  }
+  // what you were sent for, what you have promised, and how they feel about you at home
+  function homeRows() {
+    const c = G.age.court, o = c && c.order, L = AGE().goal(G), n = Math.round(G.age.ships[P]);
+    return (n ? '<dt>WARSHIPS</dt><dd>' + n + '</dd>' : '') +
+      (L.length ? '<dt>TO WIN</dt><dd>' + L.map(function (t) { return (G.townOwner[t] === P ? '<s>' : '') + esc(M.towns[t].name) + (G.townOwner[t] === P ? '</s>' : ''); }).join(", ") + '</dd>' : '') +
+      (o && o.st === "sworn" ? '<dt>YOU PROMISED</dt><dd>' + orderText(o) + '</dd>' : '') +
+      (c ? '<dt>' + c.name + '</dt><dd>' + (c.trust > 74 ? "TRUSTS YOU" : c.trust > 45 ? "IS WATCHING" : c.trust > 25 ? "IS LOSING PATIENCE" : "WANTS YOUR COMMAND") + '</dd>' : '');
   }
   function closePause() {
     if (!root || !pauseOpen) return;
@@ -315,9 +328,9 @@
   UI.feed = feed;
 
   /* ================================================================ CARDS
-     One card at a time. A battle outranks an offer outranks a question
-     outranks information. */
-  const RANK = { battle: 4, offer: 3, confirm: 2, info: 1 };
+     One card at a time. A battle outranks an offer or an order from home
+     outranks a question outranks information. */
+  const RANK = { battle: 4, order: 3, offer: 3, confirm: 2, info: 1 };
   function showCard(spec) {
     if (card && RANK[card.kind] > RANK[spec.kind]) return false;
     closeCard(true);
@@ -344,7 +357,7 @@
     const v = card.verbs[i];
     if (!v || v.disabled) return;
     const c = card;
-    closeCard(true);
+    if (!v.keep) closeCard(true);
     if (v.on) v.on(c);
   }
   function closeCard(silent) {
@@ -369,16 +382,32 @@
     const here = M.townAt[a.tile] - 1;
     const canRaise = here >= 0 && G.townOwner[here] === P && !a.battle ? S().raisable(G, here) : 0;
     const near = G.armies.filter(function (b) { return b !== a && b.owner === P && !b.free && b.home < 0 && !b.battle && Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y)) <= 1.6; });
+    const hold = function () { S().order(G, sel, { kind: "hold" }); Vw().select(sel); paintRail(); };
+    const siege = a.order.kind === "siege" ? a.order.town : -1;
     return [
-      { label: "HOLD", key: "1  H", on: function () { S().order(G, sel, { kind: "hold" }); Vw().select(sel); paintRail(); } },
-      { label: canRaise ? "RAISE " + fmt(canRaise) : "RAISE", key: "2  R", disabled: !canRaise, note: canRaise ? "" : (here >= 0 && G.townOwner[here] === P ? "NONE SPARE" : "IN YOUR TOWN"),
+      siege >= 0
+        ? { label: "STORM IT", kind: "hot", disabled: !!a.battle, note: fmt(G.garrison[siege]) + " INSIDE", on: function () { if (S().storm(G, a.id)) { drainEvents(); Vw().dayTick(); hudDirty = true; } paintRail(); } }
+        : { label: "HOLD", code: "KeyH", on: hold },
+      siege >= 0 ? { label: "MARCH OFF", code: "KeyH", disabled: !!a.battle, on: hold } :
+      { label: canRaise ? "RAISE " + fmt(canRaise) : "RAISE", code: "KeyR", disabled: !canRaise, note: canRaise ? "" : (here >= 0 && G.townOwner[here] === P ? "NONE SPARE" : "IN YOUR TOWN"),
         on: function () { const n = S().raise(G, a.id); if (n) feed("<b>" + fmt(n) + "</b> men join from the garrison of " + esc(M.towns[here].name), "good", a.tile); paintRail(); hudDirty = true; } },
-      { label: "SPLIT", key: "3", disabled: a.men < 100 || !!a.battle, note: a.men >= 100 ? fmt(Math.floor(a.men / 2)) : "",
+      { label: "SPLIT", disabled: a.men < 100 || !!a.battle, note: a.men >= 100 ? fmt(Math.floor(a.men / 2)) : "",
         on: function () { const b = S().split(G, a.id, Math.floor(a.men / 2)); if (b) { Vw().dayTick(); select(sel.concat([b.id])); } } },
-      { label: "MERGE", key: "4", disabled: !near.length, note: near.length ? "+" + fmt(near.reduce(function (s, b) { return s + b.men; }, 0)) : "NONE NEAR",
+      { label: "MERGE", disabled: !near.length, note: near.length ? "+" + fmt(near.reduce(function (s, b) { return s + b.men; }, 0)) : "NONE NEAR",
         on: function () { S().merge(G, [a.id].concat(near.map(function (b) { return b.id; }))); Vw().dayTick(); select([a.id]); } },
-      { label: "CLEAR", key: "5  ESC", on: function () { select([]); } },
+      { label: "CLEAR", on: function () { select([]); } },
     ];
+  }
+  // what the carts and the animals say, when they have anything to say
+  function loads(L) {
+    if (!G.age) return "";
+    let e = 0, food = 99; for (const a of L) { e += a.eles || 0; if (a.food != null) food = Math.min(food, a.food); }
+    return (e ? '<span>' + e + (e === 1 ? ' ELEPHANT' : ' ELEPHANTS') + '</span>' : '') +
+      (food < 19.5 && food > 0 ? '<span' + (food < 6 ? ' class="cut"' : '') + '>FOOD ' + Math.ceil(food) + (Math.ceil(food) === 1 ? ' DAY' : ' DAYS') + '</span>' : '');
+  }
+  function siegeLine(t) {
+    const s = AGE().siegeAt(G, t); if (!s) return "";
+    return '<span>DAY ' + (G.day - s.day0 + 1) + ' BEFORE ' + esc(M.towns[t].name).toUpperCase() + '</span>';
   }
   let hintDone = false;
   function paintRail() {
@@ -394,7 +423,8 @@
     root.querySelector("#wuRailHead").innerHTML =
       '<b>' + esc(L.length > 1 ? L.length + " ARMIES" : armyName(a)).toUpperCase() + '</b>' +
       '<span>' + fmt(men) + ' MEN</span>' +
-      (a.supplied ? '' : '<span class="cut">CUT OFF</span>');
+      loads(L) + (a.supplied ? '' : '<span class="cut">' + (G.age ? "STARVING" : "CUT OFF") + '</span>') +
+      (a.order.kind === "siege" ? siegeLine(a.order.town) : '');
     const vb = root.querySelector("#wuRailVerbs");
     const verbs = railVerbs();
     vb.innerHTML = "";
@@ -431,19 +461,30 @@
     const T = M.towns[t], d = S().townDefence(G, t), o = G.townOwner[t];
     const mine = selArmies().reduce(function (s, a) { return s + a.men; }, 0);
     const path = sel.length ? S().path(G, sel[0], T.tile) : null;
+    const shut = !!(G.age && G.age.great[t] && d.garrison >= 60 && d.garrison * 2.4 < mine);   // they will not come out for this many
     Vw().preview(path);
     showCard({
       kind: "confirm",
       title: esc(String(T.name).toUpperCase()),
       sub: '<span class="wu-sw" style="background:' + fCss(o) + '"></span>' + esc(fName(o)).toUpperCase(),
-      body: '<div class="wu-vs"><div><small>YOU</small>' + fmt(mine) + '</div><em>AGAINST</em><div style="text-align:right"><small>GARRISON</small>' + fmt(d.garrison) + '</div></div>' +
-            '',
+      body: '<div class="wu-vs"><div><small>YOU</small>' + fmt(mine) + '</div><em>AGAINST</em><div style="text-align:right"><small>GARRISON</small>' + fmt(d.garrison) + '</div></div>',
       verbs: [
-        { label: "MARCH", kind: "hot", disabled: !path, note: path ? "" : "NO ROAD", on: function () { orderMove(T.tile); } },
+        { label: shut ? "BESIEGE" : "MARCH", kind: "hot", disabled: !path, note: path ? "" : "NO ROAD", on: function () { orderMove(T.tile); } },
         { label: "CANCEL", on: function () { Vw().preview(null); } },
       ],
       onClose: function () { Vw().preview(null); },
     });
+  }
+  // the state of a town that is worth knowing: shut in, hungry, listening to somebody else
+  function townState(t) {
+    if (!G.age) return "";
+    const s = AGE().siegeAt(G, t), l = G.age.loyal[t], o = G.townOwner[t]; let h = "";
+    if (s) {
+      h += '<dt>OUTSIDE</dt><dd>' + esc(fName(s.by)) + ', DAY ' + (G.day - s.day0 + 1) + '</dd>';
+      h += '<dt>FOOD INSIDE</dt><dd' + (G.age.stock[t] < 10 ? ' style="color:#ff9d8f"' : '') + '>' + (s.open ? "COMES BY SEA" : G.age.stock[t] < 1 ? "NONE" : Math.ceil(G.age.stock[t]) + " DAYS") + '</dd>';
+    }
+    if (o && l < 0.42) h += '<dt>LOYALTY</dt><dd style="color:#ff9d8f">' + (l < 0.24 ? "READY TO TURN" : "WAVERING") + '</dd>';
+    return h;
   }
   function townCard(t) {
     const T = M.towns[t], o = G.townOwner[t], d = S().townDefence(G, t);
@@ -451,7 +492,7 @@
       const r = S().raisable(G, t);
       showCard({
         kind: "info", title: esc(String(T.name).toUpperCase()), sub: T.capital ? "YOUR CAPITAL" : "YOUR TOWN",
-        body: '<dl class="wu-kv"><dt>GARRISON</dt><dd>' + fmt(d.garrison) + '</dd></dl>',
+        body: '<dl class="wu-kv"><dt>GARRISON</dt><dd>' + fmt(d.garrison) + '</dd>' + townState(t) + '</dl>',
         verbs: [
           { label: r >= 50 ? "LEVY " + fmt(r) : "LEVY", kind: "hot", disabled: r < 50, note: r < 50 ? "NONE SPARE" : "",
             on: function () { const a = S().levy(G, t); if (a) { Vw().dayTick(); select([a.id]); feed("<b>" + fmt(a.men) + "</b> men stand up at " + esc(T.name), "good", T.tile); hudDirty = true; } } },
@@ -464,7 +505,7 @@
     showCard({
       kind: "info", title: esc(String(T.name).toUpperCase()),
       sub: '<span class="wu-sw" style="background:' + fCss(o) + '"></span>' + esc(fName(o)).toUpperCase() + (o ? "  " + relText(o) : ""),
-      body: '<dl class="wu-kv"><dt>GARRISON</dt><dd>' + fmt(d.garrison) + (d.out ? " (MARCHED OUT)" : "") + '</dd></dl>',
+      body: '<dl class="wu-kv"><dt>GARRISON</dt><dd>' + fmt(d.garrison) + (d.out ? " (MARCHED OUT)" : "") + '</dd>' + townState(t) + '</dl>',
       verbs: verbs.concat([{ label: "CLOSE", on: function () {} }]),
       onOpen: function () { if (o) Vw().hiFaction(o); },
       onClose: function () { Vw().hiFaction(-1); },
@@ -486,13 +527,18 @@
     }
     return [];
   }
+  function ageOf(f) {
+    if (!G.age) return "";
+    const n = Math.round(G.age.ships[f]), t = AGE().aim(G, f, null);
+    return (n ? '<dt>WARSHIPS</dt><dd>' + n + '</dd>' : '') + (t >= 0 && S().relation(G, P, f) !== "ally" ? '<dt>WANTS</dt><dd>' + esc(M.towns[t].name) + '</dd>' : '');
+  }
   function factionCard(f) {
     const F = G.factions[f];
     if (!F || f === P) return;
     const st = S().stats(G, f);
     showCard({
       kind: "info", title: esc(F.name).toUpperCase(), sub: '<span class="wu-sw" style="background:' + F.css + '"></span>' + relText(f),
-      body: '<dl class="wu-kv"><dt>TOWNS</dt><dd>' + st.towns + '</dd><dt>MEN</dt><dd>' + fmt(st.soldiers + st.garrisons) + '</dd></dl>',
+      body: '<dl class="wu-kv"><dt>TOWNS</dt><dd>' + st.towns + '</dd><dt>MEN</dt><dd>' + fmt(st.soldiers + st.garrisons) + '</dd>' + ageOf(f) + '</dl>',
       verbs: diploVerbs(f).concat([{ label: "CLOSE", on: function () {} }]),
       onOpen: function () { Vw().hiFaction(f); },
       onClose: function () { Vw().hiFaction(-1); },
@@ -505,7 +551,9 @@
       kind: "info", title: esc(armyName(a)).toUpperCase(),
       sub: '<span class="wu-sw" style="background:' + (a.rogue ? "#8c8374" : fCss(o)) + '"></span>' + (a.rogue ? "WARBAND" : a.free ? "FREE TOWN" : esc(fName(o)).toUpperCase() + "  " + relText(o)),
       body: '<dl class="wu-kv"><dt>MEN</dt><dd>' + fmt(a.men) + '</dd>' +
-            (a.supplied ? '' : '<dt>SUPPLY</dt><dd style="color:#ff9d8f">CUT OFF</dd>') + '</dl>',
+            (a.eles ? '<dt>ELEPHANTS</dt><dd>' + a.eles + '</dd>' : '') +
+            (a.order.kind === "siege" ? '<dt>BESIEGING</dt><dd>' + esc(M.towns[a.order.town].name) + '</dd>' : '') +
+            (a.supplied ? '' : '<dt>SUPPLY</dt><dd style="color:#ff9d8f">' + (G.age ? "STARVING" : "CUT OFF") + '</dd>') + '</dl>',
       verbs: verbs.concat([{ label: "CLOSE", on: function () {} }]),
     });
   }
@@ -539,7 +587,7 @@
     if (a) { armyCard(a); return; }
     if (p.battle) { const b = p.battle; feed("<b>BATTLE</b> at " + esc(M.towns[nearestTown(b.tile)].name), "hot", b.tile); return; }
     if (p.tile >= 0 && G.owner[p.tile] && G.owner[p.tile] !== P) { factionCard(G.owner[p.tile]); return; }
-    closeCard();
+    if (card && card.kind !== "order") closeCard();
   }
   function onHover(ev) {
     if (!live || bridging || !sel.length || (card && card.kind === "confirm")) return;
@@ -565,13 +613,85 @@
     Vw().onEvents(ev);
     handleEvents(ev);
   }
+  /* THE STORY OF THIS WAR, kept as it happens and read back at the end. */
+  let story = [];
+  function log(weight, text) { story.push({ i: story.length, w: weight, d: dateStr(), t: text }); if (story.length > 400) { story.sort(function (a, b) { return b.w - a.w; }); story.length = 200; story.sort(function (a, b) { return a.i - b.i; }); } }
+  const place = function (tile) { return M.towns[nearestTown(tile)].name; };
+  const cap1 = function (s) { return s.charAt(0).toUpperCase() + s.slice(1); };
+  function named(id, f) { const a = S().army(G, id); return cap1(a ? armyName(a) : fName(f) + "'s army"); }
+  // everything age.js can do to a war, said once, and only if it is any business of yours
+  const TOLD = {
+    pass: function (e) {
+      const own = e.owner === P, a = S().army(G, e.army);
+      if (!own && !(a && a.name && a.men > 15000 && S().hostile(G, P, e.owner))) return;
+      const n = named(e.army, e.owner);
+      feed("<b>" + esc(n).toUpperCase() + " IS OVER THE MOUNTAINS.</b> " + fmt(e.men) + " froze or fell" + (e.eles ? ", " + e.left + " elephants left" : ""), own ? "" : "bad", e.tile);
+      if (e.men > 1500) log(e.men / 4000 + 3, n + " crosses the mountains near " + place(e.tile) + ". " + fmt(e.men) + " do not come down");
+    },
+    siege: function (e) {
+      const T = M.towns[e.town], n = named(e.army, e.by);
+      if (e.owner === P) feed("<b>" + esc(n).toUpperCase() + " SHUTS IN " + esc(T.name).toUpperCase() + "</b>", "bad", T.tile);
+      if (e.by === P || e.owner === P) log(2.5, n + " sits down before " + T.name);
+    },
+    lifted: function (e) { const T = M.towns[e.town]; if (e.owner === P) { feed("<b>" + esc(T.name).toUpperCase() + " IS FREE.</b> They have gone from the walls", "good", T.tile); log(3, T.name + " holds out for " + e.days + " days and they march away"); } },
+    hunger: function (e) { const T = M.towns[e.town]; if (e.by === P) feed("<b>" + esc(T.name).toUpperCase() + " IS OUT OF BREAD</b>", "good", T.tile); else if (e.owner === P) feed("<b>" + esc(T.name).toUpperCase() + " IS STARVING.</b> It cannot last the month", "bad", T.tile); },
+    fever: function (e) { const T = M.towns[e.town]; if (e.by === P) feed("<b>FEVER IN THE TRENCHES</b> before " + esc(T.name) + ", " + fmt(e.men) + " dead", "bad", T.tile); },
+    sortie: function (e) { const T = M.towns[e.town]; if (e.by === P) feed("<b>THEY CAME OUT OF " + esc(T.name).toUpperCase() + " BEFORE DAWN</b> and burned your works. " + fmt(e.men) + " dead", "bad", T.tile); },
+    starved: function (e) { const T = M.towns[e.town]; if (e.by === P || e.owner === P) { feed("<b>" + esc(T.name).toUpperCase() + " OPENS ITS GATES.</b> There was nothing left to eat", e.by === P ? "good" : "bad", T.tile); log(5, T.name + " starves for " + e.days + " days and opens its gates to " + fName(e.by)); } },
+    key: function (e) { const T = M.towns[e.town]; if (e.by === P || e.owner === P) { feed("<b>SOMEBODY OPENED A GATE AT " + esc(T.name).toUpperCase() + "</b> in the night", e.by === P ? "good" : "bad", T.tile); log(5, "A gate is left open at " + T.name + ", and " + fName(e.by) + " is inside by morning"); } },
+    defect: function (e) {
+      const T = M.towns[e.town];
+      if (e.owner === P) feed("<b>" + esc(T.name).toUpperCase() + " GOES OVER TO " + esc(fName(e.to)).toUpperCase() + "</b>", "bad", T.tile);
+      else if (e.to === P) feed("<b>" + esc(T.name).toUpperCase() + " OPENS ITS GATES TO YOU</b>", "good", T.tile);
+      if (e.owner === P || e.to === P) log(4, T.name + " leaves " + fName(e.owner) + " and goes over to " + fName(e.to));
+    },
+    elephants: function (e) { if (e.owner === P) feed("<b>ELEPHANTS.</b> Your men have never seen one", "bad", e.tile); else if (e.by === P) feed("<b>THEY HAVE NEVER SEEN AN ELEPHANT</b>", "good", e.tile); },
+    amok: function (e) { if (e.owner === P) feed("<b>" + e.n + (e.n === 1 ? " ELEPHANT TURNS" : " ELEPHANTS TURN") + "</b> and " + (e.n === 1 ? "goes" : "go") + " through your own line. " + fmt(e.men) + " dead", "bad", e.tile); },
+    sea: function (e) {
+      if (e.a !== P && e.b !== P) return;
+      const won = e.winner === P, foe = fName(e.a === P ? e.b : e.a);
+      feed("<b>" + (won ? "THE SEA IS YOURS" : e.a === P ? "YOUR FLEET IS BEATEN" : "THEY GOT PAST YOUR SHIPS") + "</b> off " + esc(place(e.tile)) + (e.men ? ". " + fmt(e.men) + " men drown" + (e.a === P ? ", the rest turn back" : "") : ""), won ? "good" : "bad", e.tile);
+      log(3 + e.men / 5000, (won ? "Your ships beat " : "Your ships lose to ") + foe + " off " + place(e.tile) + (e.men ? ", and " + fmt(e.men) + " men drown" : ""));
+    },
+    storm: function (e) { if (e.owner === P) { feed("<b>A STORM AT SEA</b> takes " + fmt(e.men) + " men", "bad", e.tile); log(2 + e.men / 4000, "A winter storm drowns " + fmt(e.men) + " men off " + place(e.tile)); } },
+    kept: function (e) { feed("<b>" + G.age.court.name + " IS PLEASED.</b>" + (e.men ? " " + fmt(e.men) + " new men wait at " + esc(M.towns[e.town].name) : ""), "good", e.men ? M.towns[e.town].tile : -1); },
+    late: function () { feed("<b>" + G.age.court.name + " ASKED FOR ONE THING</b> and did not get it", "bad"); },
+    recall: function (e) { feed("<b>" + esc(e.old || "Your general").toUpperCase() + " IS CALLED HOME.</b> " + esc(e.name) + " has the army, and the men do not know him", "bad", e.tile); log(4, (e.old || "The general") + " is called home. " + e.name + " takes the army"); },
+    consuls: function (e) { if (e.owner === P) { feed("<b>NEW CONSULS.</b> " + e.names.map(esc).join(" and ") + (e.names.length > 1 ? " take" : " takes") + " the field", "", -1); } },
+    triumph: function () { triumphPage(); },
+  };
+  const orderPlace = function (o) { if (o.k !== "beat") return M.towns[o.town].tile; const a = S().army(G, o.army); return a ? a.tile : -1; };
+  function orderText(o) {
+    const T = o.town != null ? esc(M.towns[o.town].name) : "", when = function (n) { const d = dateIn(n); return d.day + " " + MONTHS[d.month - 1].charAt(0) + MONTHS[d.month - 1].slice(1).toLowerCase(); };
+    const what = o.k === "take" ? "Take " + T : o.k === "back" ? "Win back " + T : o.k === "relieve" ? "Relieve " + T : "Beat " + esc(o.who || fName(o.owner) + "'s army") + " in the field";
+    return what + " by " + when(o.st === "sworn" ? o.by - G.day : o.days);
+  }
+  function dateIn(n) { const day = G.day; G.day = day + n; const d = G.date(); G.day = day; return d; }
+  /* The rider has reached the general. The paper stays in his hand until he
+     answers or they stop waiting for him, so it is read off the sim, not queued. */
+  function orderCard() {
+    const c = G.age && G.age.court, o = c && c.order; if (!o || o.st !== "read" || o.put) { if (card && card.kind === "order") closeCard(true); return; }
+    if (card && RANK[card.kind] >= RANK.order) return;
+    showCard({
+      kind: "order", title: c.name,
+      body: '<div class="wu-paper">' + orderText(o) + '. ' + fmt(o.men) + ' men when it is done.</div>',
+      verbs: [
+        { label: "TELL THEM YES", kind: "hot", on: function () { AGE().answer(G, true); Vw().dayTick(); } },
+        { label: "TELL THEM NO", kind: "bad", on: function () { AGE().answer(G, false); drainEvents(); paintRail(); } },
+        { label: "WHERE", keep: true, on: function () { const t = orderPlace(o); if (t >= 0) Vw().focus(t); } },
+      ],
+      onClose: function (silent) { if (!silent) o.put = 1; },              // put away unanswered: they will take that as a no
+    });
+  }
   function handleEvents(list) {
     for (const e of list) {
+      if (TOLD[e.type]) TOLD[e.type](e);
       switch (e.type) {
         case "town": {
           const T = M.towns[e.town];
           if (e.to === P) feed("<b>" + esc(T.name).toUpperCase() + " IS YOURS.</b> " + fmt(G.townPop[e.town]) + " people", "good", T.tile);
           else if (e.from === P) feed("<b>" + esc(T.name).toUpperCase() + " IS LOST</b> to " + esc(fName(e.to)), "bad", T.tile);
+          if ((e.to === P || e.from === P) && (T.capital || G.townPop[e.town] > 40000)) log(T.capital ? 7 : 2, T.name + (e.to === P ? " falls to you" : " falls to " + fName(e.to)));
           hudDirty = true;
           break;
         }
@@ -595,6 +715,7 @@
               const mine = e.att === P ? e.attLoss : e.defLoss, theirs = e.att === P ? e.defLoss : e.attLoss;
               const tn = M.towns[nearestTown(e.tile)].name;
               feed("<b>" + (won ? "VICTORY" : e.winner ? "DEFEAT" : "BATTLE BROKEN OFF") + " AT " + esc(tn).toUpperCase() + ".</b> you lost " + fmt(mine) + ", they lost " + fmt(theirs), won ? "good" : "bad", e.tile);
+              if (mine + theirs > 6000) log(1 + (mine + theirs) / 9000, (won ? "Victory" : e.winner ? "Defeat" : "A drawn battle") + " at " + tn + ". You lose " + fmt(mine) + ", they lose " + fmt(theirs));
               if (card && card.kind === "battle" && card.battle === e.id) closeCard(true);
               hudDirty = true;
             }
@@ -630,6 +751,24 @@
       onOpen: function () { Vw().hiFaction(f); },
       onClose: function () { Vw().hiFaction(-1); },
     });
+  }
+  // battles, sieges, crossings, betrayals: the ones that mattered, in the order they came
+  function storyHtml(n) {
+    const L = story.slice().sort(function (a, b) { return b.w - a.w; }).slice(0, n).sort(function (a, b) { return a.i - b.i; });
+    return L.length ? '<div class="wu-story">' + L.map(function (s) { return '<div><i>' + s.d + '</i>' + esc(s.t) + '</div>'; }).join("") + '</div>' : "";
+  }
+  /* THE END OF THE WAR YOU WERE SENT TO WIN. */
+  function triumphPage() {
+    if (!endEl) return;
+    paused = true; paintClock();
+    const L = AGE().goal(G).map(function (t) { return M.towns[t].name; }), F = G.factions[P], cap = M.factions[P - 1].capital;
+    if (cap >= 0) Vw().focus(M.towns[cap].tile);
+    endEl.innerHTML = '<div class="box wu-panel"><h2 class="win">THE WAR IS WON</h2>' +
+      '<p>' + esc(L.length > 1 ? L.slice(0, -1).join(", ") + " and " + L[L.length - 1] : L[0]) + (L.length > 1 ? " belong" : " belongs") + ' to ' + esc(F.name) + '.</p>' + storyHtml(8) +
+      '<div class="wu-verbs"><button class="wu-v hot" id="wuHome">GO HOME</button><button class="wu-v" id="wuOn">KEEP FIGHTING</button></div></div>';
+    endEl.classList.add("on");
+    endEl.querySelector("#wuOn").onclick = function () { endEl.classList.remove("on"); setPaused(false); };
+    endEl.querySelector("#wuHome").onclick = function () { UI.stop(); UI.menu(); };
   }
   function battleCard(e) {
     const b = S().battleById(G, e.id);
@@ -691,6 +830,7 @@
     if (pendingBattles.length && (!card || RANK[card.kind] < RANK.battle)) {
       while (pendingBattles.length) { const e = pendingBattles.shift(); if (battleCard(e)) break; }
     }
+    if (G.age) orderCard();
     if (card && card.timeout) {
       cardTimer += dt;
       if (cardTimer >= card.timeout) closeCard();
@@ -725,9 +865,9 @@
   function rail2(code) {
     const rail = root && root.querySelector("#wuRail");
     if (!rail || !rail._verbs) return false;
-    if (code === "KeyH") { rail._verbs[0].on(); return true; }
-    if (code === "KeyR" && !rail._verbs[1].disabled) { rail._verbs[1].on(); return true; }
-    return false;
+    const v = rail._verbs.find(function (q) { return q.code === code && !q.disabled; });
+    if (v) v.on();
+    return !!v;
   }
 
   /* ================================================================ START / STOP */
@@ -763,7 +903,7 @@
     G = S().create(M, { player: fi, seed: seed });
     P = fi;
     startOpts = { map: mapId, faction: M.factions[fi - 1].id, seed: seed };
-    sel = []; card = null; pendingBattles = []; acc = 0; frac = 0; bridging = false; paused = false;
+    sel = []; card = null; pendingBattles = []; story = []; acc = 0; frac = 0; bridging = false; paused = false;
     speed = parseInt(q.get("warspeed") || "", 10) || 1;
     if (speed < 1 || speed >= SPEEDS.length) speed = 1;
     if (q.get("warpause") === "1") paused = true;
@@ -817,7 +957,7 @@
       '<h2 class="' + (won ? "win" : "lose") + '">' + (won ? "VICTORY" : "DEFEAT") + '</h2>' +
       '<p>' + (won ? esc(F.name) + " holds the map after " + (G.day) + " days."
                    : winner && winner.i !== P ? esc(winner.name) + " holds the map. " + esc(F.name) + " did not." : esc(F.name) + " has no towns left.") + '</p>' +
-      '<dl class="wu-kv"><dt>TOWNS HELD</dt><dd>' + st.towns + ' OF ' + M.towns.length + '</dd></dl>' +
+      '<dl class="wu-kv"><dt>TOWNS HELD</dt><dd>' + st.towns + ' OF ' + M.towns.length + '</dd></dl>' + storyHtml(8) +
       '<div class="wu-verbs"><button class="wu-v hot" id="wuAgain">PLAY AGAIN</button><button class="wu-v" id="wuMenuB">MENU</button></div></div>';
     endEl.classList.add("on");
     endEl.querySelector("#wuAgain").onclick = function () { const o = Object.assign({}, startOpts, { seed: 0 }); UI.stop(); UI.start(o); };
@@ -943,7 +1083,8 @@
         const md = Mm.factions[f - 1];
         if (!md || !md.playable) continue;
         const st = S().stats(Gm, f);
-        rows.push({ f: f, id: md.id, name: md.name, css: md.css, st: st });
+        const D = Mm.data && Mm.data.age, goal = ((D && D.triumph && D.triumph[md.id]) || []).map(function (id) { const T = Mm.towns.find(function (q) { return q.id === id; }); return T && T.name; }).filter(Boolean);
+        rows.push({ f: f, id: md.id, name: md.name, css: md.css, st: st, goal: goal });
       }
       rows.sort(function (a, b) { return b.st.people - a.st.people; });
       box.innerHTML = "";
@@ -951,7 +1092,7 @@
         const b = el("button", "wm-fac");
         b.dataset.id = r.id;
         b.innerHTML = '<i style="background:' + r.css + '"></i><div><b>' + esc(r.name) + '</b><span>' +
-          r.st.towns + ' TOWNS</span></div>';
+          r.st.towns + ' TOWNS' + (r.goal.length ? '. TAKE ' + r.goal.map(esc).join(", ").toUpperCase() : '') + '</span></div>';
         b.onclick = function () { chooseFaction(r.id, r.name); };
         box.appendChild(b);
       });

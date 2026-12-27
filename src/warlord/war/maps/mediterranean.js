@@ -805,6 +805,10 @@
         aetolia: { name: "THE LEAGUE", spare: ["Scopas", "Ariston", "Agetas"] },
         achaea: { name: "THE LEAGUE", spare: ["Timoxenus", "Philopoemen", "Lycortas"] },
       },
+      // the towns that end your war when they are all yours
+      triumph: { rome: ["carthago", "carthago_nova"], carthage: ["roma", "capua"], syracuse: ["agrigentum", "lilybaeum", "panormus"], massalia: ["genua", "emporion", "taurasia"], cisalpine: ["roma"], celtiberi: ["carthago_nova", "gades"],
+        numidia: ["carthago"], macedon: ["thermon", "apollonia", "athenai"], aetolia: ["pella"], achaea: ["thermon", "sparta"], illyria: ["apollonia", "epidamnus", "corcyra"], egypt: ["ptolemais", "antiochia"], seleucid: ["gaza", "alexandria"],
+        pergamon: ["sardis", "ephesus", "smyrna"], rhodes: ["phoenice", "gortyn", "kydonia"] },
       stubborn: { rome: 2, carthage: 5, macedon: 4, egypt: 6, seleucid: 6 },
       // the fasti
       consuls: { 217: ["C. Flaminius", "Cn. Servilius Geminus"], 216: ["C. Terentius Varro", "L. Aemilius Paullus"], 215: ["Q. Fabius Maximus", "Ti. Sempronius Gracchus"], 214: ["Q. Fabius Maximus", "M. Claudius Marcellus"],
