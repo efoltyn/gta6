@@ -458,7 +458,7 @@
         .map(function (q) { return { a0: q.a0, a1: q.a1, y0: q.y0, y1: q.y1 }; });
       if (w === "front" && k === 0 && lo < 0.8 && hi > -0.8) holes.push({ a0: -0.82, a1: 0.82, y0: -1, y1: doorTop });
       const wayOut = plan.wins.filter(function (q) { return q.out && q.wall === w && q.k === k && q.a1 > lo && q.a0 < hi; })[0];      // (the back door)
-      const rects = FO && FO.solidRects ? FO.solidRects(lo, hi, fy, ceil, holes) : [[lo, hi, fy, ceil]];
+      const rects = FO && FO.solidRects ? FO.solidRects(lo, hi, fy, ceil, holes, 0.003) : [[lo, hi, fy, ceil]];
       const fb = bit(W.dd, W.dt);
       for (const q of rects) rw(r, w, (q[0] + q[1]) / 2, (q[2] + q[3]) / 2, 0.012, q[1] - q[0], q[3] - q[2], 0.01, wet ? 0xffffff : paint, { mat: wet ? "subway" : "plaster", faces: fb });
       // skirting, broken at the street door

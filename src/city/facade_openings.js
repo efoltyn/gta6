@@ -84,7 +84,9 @@
      [[a0, a1, y0, y1]]. The wall is built from these, so every opening has
      real reveal faces and nothing has to be laid over it. (Lifted from
      world/disaster_arena.js, which now calls this one.) */
-  FO.solidRects = function (a0, a1, y0, y1, hs) {
+  // lap: how far a piece runs under the solid piece over or under it, never into an opening
+  // (pieces that only touch let what is behind them through as a dotted hairline)
+  FO.solidRects = function (a0, a1, y0, y1, hs, lap) {
     const mine = hs.filter(function (h) { return h.a1 > a0 + 0.01 && h.a0 < a1 - 0.01 && h.y1 > y0 + 0.01 && h.y0 < y1 - 0.01; });
     if (!mine.length) return [[a0, a1, y0, y1]];
     const clampA = function (v) { return Math.max(a0, Math.min(a1, v)); };
@@ -123,7 +125,8 @@
       open = next;
     }
     open.forEach(function (r) { rects.push([r.i0, r.i1, r.j0, Y.length - 2]); });
-    return rects.map(function (r) { return [X[r[0]], X[r[1] + 1], Y[r[2]], Y[r[3] + 1]]; });
+    const solidRow = function (r, j) { if (!lap || j < 0 || j > Y.length - 2) return 0; for (let i = r[0]; i <= r[1]; i++) if (!solidCell(i, j)) return 0; return lap; };
+    return rects.map(function (r) { return [X[r[0]], X[r[1] + 1], Y[r[2]] - solidRow(r, r[2] - 1), Y[r[3] + 1] + solidRow(r, r[3] + 1)]; });
   };
 
   // ---- STYLES ---------------------------------------------------------------
