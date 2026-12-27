@@ -363,7 +363,7 @@ body.touch #pickupFeed{ gap:5px; max-width:min(330px,46vw); }
 /* firearm reticle — shared by first- and third-person gun presentation */
 #crosshair{
   position:absolute; left:50%; top:50%; width:16px; height:16px; transform:translate(-50%,-50%);
-  display:none; pointer-events:none; border:0; box-sizing:border-box;
+  display:none; pointer-events:none; border:0; box-sizing:border-box; will-change:transform;
   color:rgba(255,255,255,.92);
   /* A pin-point centre with four short floating ticks.  Width/height still
      communicate the live weapon cone, but the marks no longer stretch into

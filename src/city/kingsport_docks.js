@@ -602,9 +602,6 @@
     // ---- the fence along the dock road, and the gate at the east end with
     //      its gatehouse and barrier (the lorries come in off the arterial)
     const GX0 = X1 - 34, GX1 = X1 - 18, FZ = APRON_Z + 1.2;
-    /* (Two lanes rebuilt this gate at once. The gate plaza below won; the
-       base-and-docks lane's walk-in gate cabin, written against the same old
-       white box, was dropped at the merge.) */
     /* THE TRUCK GATE. It was a 3 m white box beside the opening with a dark
        rectangle for a window, a slab for a roof and one bar lying across
        16 m. A terminal gate is a check-in plaza: an inbound and an outbound
@@ -612,14 +609,16 @@
        columns, a glazed booth on the island facing each lane, and a lift
        barrier per lane on its own post with a counterweight. */
     {
-      const GL = { conc: 0x55534d, kerb: 0x6d6a63, steel: 0x3a3d40, deck: 0x8a8c8e, glass: 0x1d3442, frame: 0x22262a,
+      const GL = { conc: 0x55534d, kerb: 0x6d6a63, steel: 0x3a3d40, deck: 0x8a8c8e, frame: 0x22262a,
         red: 0x8a1a12, white: 0xb8b8b2, yellow: 0xa8780c, paint: 0x9a9a94 };
       const gx = (GX0 + GX1) / 2, zc = FZ + 9, ZL = 16;                     // the plaza runs 16 m in from the fence
       // the island between the lanes: a kerbed concrete strip with yellow nose ends
       box(GL.kerb, gx, QUAY_Y + 0.09, zc, 2.2, 0.18, ZL - 2);
       box(GL.yellow, gx, QUAY_Y + 0.1, zc - ZL / 2 + 0.6, 2.25, 0.2, 0.5);
       box(GL.yellow, gx, QUAY_Y + 0.1, zc + ZL / 2 - 0.6, 2.25, 0.2, 0.5);
-      solid(gx - 1.1, zc - ZL / 2 + 1, gx + 1.1, zc + ZL / 2 - 1, 0.18);
+      // This kerb is a step you can land on when leaving the booth.
+      (CBZ.platforms ||= []).push({minX: gx - 1.1, minZ: zc - ZL / 2 + 1,
+        maxX: gx + 1.1, maxZ: zc + ZL / 2 - 1, top: QUAY_Y + 0.18});
       // lane lines and stop bars (trimmed clear of edge lines, polygonOffset decal)
       {
         const gatePaint = [];
@@ -659,17 +658,37 @@
       // yard end, an overhanging roof
       const BW = 1.8, BL = 3.0, by = QUAY_Y + 0.18;
       box(GL.conc, gx, by + 0.1, zc, BW + 0.2, 0.2, BL + 0.2);
-      box(GL.white, gx, by + 0.2 + 0.5, zc, BW, 1.0, BL);
-      box(GL.glass, gx, by + 1.2 + 0.6, zc, BW - 0.06, 1.2, BL - 0.06);
-      for (const ox of [-BW / 2 + 0.04, BW / 2 - 0.04]) for (const oz of [-BL / 2 + 0.04, BL / 2 - 0.04]) box(GL.frame, gx + ox, by + 1.8, zc + oz, 0.08, 1.2, 0.08);
+      // Side counters clear a folder, the open rear doorway clears a
+      // person. The roof stands high enough to vault over the counter.
+      const floor = by + 0.2, sill = floor + 0.82, head = floor + 2.78;
+      const wall = (x, z, w, d, lo, hi, color) => {
+        box(color, x, (lo + hi) / 2, z, w, hi - lo, d);
+        solid(x - w / 2, z - d / 2, x + w / 2, z + d / 2, hi, lo);
+      };
+      const pane = (x, z, w, yaw) => {
+        if (CBZ.addBreakableGlass) CBZ.addBreakableGlass(root, {
+          world: true, x, y: (sill + head) / 2, z, w, h: head - sill, d: 0.05, yaw, maxBayW: 0,
+        });
+      };
       for (const sg of [-1, 1]) {
-        box(GL.frame, gx + sg * (BW / 2 + 0.005), by + 1.2, zc + sg * 0.5, 0.02, 0.05, 1.1);   // the window sill to the lane
-        box(GL.steel, gx + sg * (BW / 2 + 0.12), by + 1.15, zc + sg * 0.5, 0.25, 0.04, 0.9);    // the paper shelf
+        const x = gx + sg * (BW / 2 - 0.06);
+        wall(x, zc, 0.12, BL, floor, sill, GL.white);
+        pane(x, zc, BL - 0.24, Math.PI / 2);
+        wall(x, zc - BL / 2 + 0.06, 0.12, 0.12, sill, head, GL.frame);
+        wall(gx + sg * 0.72, zc + BL / 2 - 0.06, 0.36, 0.12, floor, head, GL.frame);
+        box(GL.steel, x + sg * 0.12, sill, zc + sg * 0.5, 0.25, 0.04, 0.9);
       }
-      box(GL.frame, gx, by + 1.05, zc + BL / 2 + 0.01, 0.8, 2.05, 0.04);                       // the door
-      box(GL.white, gx, by + 2.4 + 0.1, zc, BW, 0.2, BL);
-      box(GL.steel, gx, by + 2.65, zc, BW + 0.6, 0.12, BL + 0.6);
-      solid(gx - BW / 2, zc - BL / 2, gx + BW / 2, zc + BL / 2, 2.8);
+      wall(gx, zc - BL / 2 + 0.06, BW - 0.24, 0.12, floor, sill, GL.white);
+      pane(gx, zc - BL / 2 + 0.06, BW - 0.24, 0);
+      wall(gx, zc + BL / 2 - 0.06, 1.08, 0.12, floor + 2.18, head, GL.white);
+      wall(gx, zc, BW + 0.6, BL + 0.6, head, head + 0.14, GL.steel);
+      box(GL.frame, gx, sill - 0.08, zc - 1.18, 1.46, 0.08, 0.5);
+      box(GL.steel, gx - 0.39, sill + 0.1, zc - 1.18, 0.38, 0.28, 0.08);
+      for (const top of [floor, head + 0.14]) {
+        const pad = top === floor ? 0.1 : 0.3;
+        (CBZ.platforms ||= []).push({ minX: gx - BW / 2 - pad, maxX: gx + BW / 2 + pad,
+          minZ: zc - BL / 2 - pad, maxZ: zc + BL / 2 + pad, top });
+      }
       // the barriers: a post with a counterweight on the island, the arm out
       // across its lane in red and white bands, resting on a fork post
       for (const [z, sg] of [[zc - 3.6, -1], [zc + 3.6, 1]]) {

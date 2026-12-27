@@ -509,24 +509,26 @@
       //              defends/retaliates hardest
       //   set      — scrappy big bench, lighter weapons, more bodies than guns
       //   brawlers — a melee mob: machetes/bats over guns, tanky, roams + brawls
-      { id: "saints",    name: "Crimson Row",         color: 0xc0392b, accent: 0x6e1c1c, nation: "east",    ethnicity: "black",  type: "street"    }, // red
-      { id: "reapers",   name: "Blue Reapers",       color: 0x2f6bd6, accent: 0x1a3a6e, nation: "west",    ethnicity: "black",  type: "street"    }, // blue
+      // Founding blocks from downtown_plan.js and the city districts.
+      // Preserve crew IDs across territory changes, saves and network rooms.
+      { id: "saints",    name: "Market Street Bloods",         color: 0xc0392b, accent: 0x6e1c1c, nation: "east",    ethnicity: "black",  type: "street"    }, // red
+      { id: "reapers",   name: "Court Street Crips",       color: 0x2f6bd6, accent: 0x1a3a6e, nation: "west",    ethnicity: "black",  type: "street"    }, // blue
       { id: "kings",     name: "Corona Dorada",      color: 0xe0b020, accent: 0x6e5210, nation: "east",    ethnicity: "latino", type: "cartel"    }, // gold
-      { id: "stones",    name: "Greenstone Boys",    color: 0x2f9e4f, accent: 0x123d22, nation: "east",    ethnicity: "black",  type: "set"       }, // green
-      { id: "disciples", name: "Ashgrove Disciples", color: 0x3a4150, accent: 0x141820, nation: "west",    ethnicity: "black",  type: "syndicate" }, // charcoal
-      { id: "vipers",    name: "Los Víboras",        color: 0x16a8a0, accent: 0x0c3b39, nation: "neutral", ethnicity: "latino", type: "brawlers"  }, // teal (Caribbean machete crew)
+      { id: "stones",    name: "Southside Stones",    color: 0x2f9e4f, accent: 0x123d22, nation: "east",    ethnicity: "black",  type: "set"       }, // green
+      { id: "disciples", name: "Central Avenue Disciples", color: 0x3a4150, accent: 0x141820, nation: "west",    ethnicity: "black",  type: "syndicate" }, // charcoal
+      { id: "vipers",    name: "Víboras del Muelle",        color: 0x16a8a0, accent: 0x0c3b39, nation: "neutral", ethnicity: "latino", type: "brawlers"  }, // teal (Caribbean machete crew)
       // ---- 2nd wave: the underworld's four tiers filled out (street / cartel /
       //      mafia / biker+prison). NATION drives turf.js alliances:
-      //        east    → Crimson Row, Corona Dorada, Greenstone Boys, + Goldhand Lords
-      //        west    → Blue Reapers, Ashgrove Disciples, + Bahía Sur
-      //        north   → Cañon Norte ride their OWN bloc, sworn enemies of Bahía Sur
-      //        neutral → Arenal Cartel, the Carrozza Family, Iron Saints MC, Los Víboras
+      //        east    → Market Street Bloods, Corona Dorada, Southside Stones, + East Quay Lords
+      //        west    → Court Street Crips, Central Avenue Disciples, + Bahía Sur
+      //        north   → Cañón Norte ride their OWN bloc, sworn enemies of Bahía Sur
+      //        neutral → Arenal Cartel, the Carrozza Family, Iron Saints MC, Víboras del Muelle
       //                  (organized crime — they deal with everyone, ally no bloc)
       //        brand   → the Ironwood Brotherhood rides its OWN bloc → allies with NOBODY
       //      ORGANIZED-crime crews lean SMALL-BENCH (cartel/syndicate crewMul<1.1) for perf.
-      { id: "lords",     name: "Goldhand Lords",     color: 0xdaa520, accent: 0x141414, nation: "east",     ethnicity: "black",  type: "set"       }, // gold/black (east bloc; a deeper goldenrod than the Corona's brighter gold)
+      { id: "lords",     name: "East Quay Lords",     color: 0xdaa520, accent: 0x141414, nation: "east",     ethnicity: "black",  type: "set"       }, // gold/black (east bloc; a deeper goldenrod than the Corona's brighter gold)
       { id: "surenos",   name: "Bahía Sur",          color: 0x1d3f8f, accent: 0x0c1d44, nation: "west",     ethnicity: "latino", type: "street"    }, // navy (west bloc)
-      { id: "nortenos",  name: "Cañon Norte",        color: 0xa62128, accent: 0x4d1013, nation: "north",    ethnicity: "latino", type: "street"    }, // deep red (own north bloc, arch-rival of Bahía Sur; darker than the Row's brighter red)
+      { id: "nortenos",  name: "Cañón Norte",        color: 0xa62128, accent: 0x4d1013, nation: "north",    ethnicity: "latino", type: "street"    }, // deep red (own north bloc, arch-rival of Bahía Sur; darker than the Row's brighter red)
       { id: "cartel",    name: "Arenal Cartel",      color: 0xc8a060, accent: 0x6b5026, nation: "neutral",  ethnicity: "latino", type: "cartel",    supplier: true }, // desert tan — the wholesale product SUPPLIER
       { id: "cosa",      name: "Carrozza Family",    color: 0x7a2233, accent: 0x2a1016, nation: "neutral",  ethnicity: "mixed",  type: "syndicate", extortsBiz: true }, // wine/charcoal — protection + laundering, business district
       { id: "angels",    name: "Iron Saints MC",     color: 0x5a6068, accent: 0xd2691e, nation: "neutral",  ethnicity: "mixed",  type: "brawlers"  }, // gunmetal w/ orange accent — bikers, highways/industrial

@@ -212,7 +212,6 @@
     p.organization = "military"; p.organizationLoyalty = 100;
     p.milRank = officer ? 4 : 1;
     p._fireSquad = S; p._fireSpawned = true;
-    if (officer && p.name) p.name = "Capt. " + String(p.name).split(" ").pop();
     return p;
   }
   function military(p) { return !!(p && (p.organization === "military" || p.job === "soldier")); }

@@ -282,33 +282,57 @@
     //      with pitched roof, corner pilasters, framed windows, and quay awning
     {
       const cu = uR - 15, cv = -14, CW = 12, CD = 8, CH = 4.4;
-      fbox(C.wall, cu, Y + CH / 2, cv, CD, CH, CW);
-      fbox(C.iron, cu, Y + 0.25, cv, CD + 0.12, 0.5, CW + 0.12);                          // stone plinth base
+      // Keep the exact heading of the quay. A world-aligned envelope
+      // across the door blocked the whole shop on oblique coastlines.
+      const piece = (u, v, sv, su, lo, hi, color = C.wall) => {
+        fbox(color, cu + u, Y + (lo + hi) / 2, cv + v, sv, hi - lo, su);
+        const p = at(cu + u, cv + v);
+        if (CBZ.orientedCollider) CBZ.colliders.push(CBZ.orientedCollider(p.x, p.z, sv / 2, su / 2, ROT, Y + lo, Y + hi));
+        else fsolid(cu + u, cv + v, sv, su, Y + hi, Y + lo);
+      };
+      const pane = (u, v, w, turn) => {
+        const p = at(cu + u, cv + v);
+        if (CBZ.addBreakableGlass) CBZ.addBreakableGlass(root, {
+          world: true, x: p.x, z: p.z, y: Y + 1.8, w, h: 2, d: 0.06, yaw: ROT + turn,
+        });
+      };
+      piece(-5.9, 0, CD, 0.2, 0, CH);
+      piece(0, 3.9, 0.2, CW, 0, CH);
+      piece(5.9, 0, CD, 0.2, 2.8, CH);
+      piece(5.9, 0, 1.6, 0.2, 2.32, 2.8);
+      for (const sign of [-1, 1]) {
+        piece(5.9, sign * 2.4, 3.2, 0.2, 0, 0.8);
+        piece(5.9, sign * 1.1, 0.6, 0.2, 0.8, 2.8);
+        piece(5.9, sign * 3.6, 0.8, 0.2, 0.8, 2.8);
+        pane(5.9, sign * 2.3, 1.8, 0);
+        fbox(C.white, cu + 6, Y + 0.78, cv + sign * 2.3, 1.96, 0.08, 0.34);
+        fbox(C.white, cu + 6, Y + 1.18, cv + sign * 0.8, 0.1, 2.36, 0.16);
+      }
+      piece(0, -3.9, 0.2, CW, 0, 0.8);
+      piece(0, -3.9, 0.2, CW, 2.8, CH);
+      piece(-5.2, -3.9, 0.2, 1.6, 0.8, 2.8);
+      piece(-2.6, -3.9, 0.2, 0.4, 0.8, 2.8);
+      piece(2.6, -3.9, 0.2, 6.8, 0.8, 2.8);
+      for (const su of [-3.6, -1.6]) {
+        pane(su, -3.9, 1.6, Math.PI / 2);
+        fbox(C.white, cu + su, Y + 0.78, cv - 4, 0.34, 0.08, 1.72);
+      }
+      // Open shop floor with a timber counter, shelves and packed stock.
+      piece(-1.35, 1.85, 0.8, 4.5, 0, 0.89, C.timber);
+      piece(-5.25, 0, 5.6, 0.7, 0, 1.9, C.timber);
+      for (const h of [0.55, 1.18, 1.81]) for (let i = -2; i <= 2; i++)
+        fbox(i % 2 ? C.box : C.net, cu - 4.8, Y + h, cv + i * 1.04, 0.9, 0.42, 0.3);
       // corner pilasters
       for (const su of [-CW / 2, CW / 2]) for (const sv of [-CD / 2, CD / 2]) {
         fbox(C.white, cu + su, Y + CH / 2, cv + sv, 0.32, CH, 0.32);
       }
       // pitched roof (two sloped eaves + ridge fascia)
-      fbox(C.roof, cu, Y + CH + 0.14, cv, CD + 0.9, 0.28, CW + 0.9);
+      piece(0, 0, CD + 0.9, CW + 0.9, CH, CH + 0.28, C.roof);
       fbox(C.roof, cu, Y + CH + 0.62, cv, CD * 0.62, 0.72, CW + 0.4);
       fbox(C.iron, cu, Y + CH + 1.04, cv, 0.36, 0.18, CW + 0.6);
-      // door + framed storefront windows facing the road (+u)
-      fbox(C.iron, cu + CW / 2 + 0.04, Y + 1.15, cv, 1.32, 2.3, 0.12);
-      fbox(C.timber, cu + CW / 2 + 0.08, Y + 1.12, cv, 1.1, 2.1, 0.08);
-      for (const sv of [-2.3, 2.3]) {
-        fbox(C.white, cu + CW / 2 + 0.04, Y + 1.85, cv + sv, 2.0, 1.48, 0.12);          // window frame
-        fbox(0x203542, cu + CW / 2 + 0.09, Y + 1.85, cv + sv, 1.76, 1.24, 0.08);        // glazed pane
-        fbox(C.white, cu + CW / 2 + 0.12, Y + 1.85, cv + sv, 0.08, 1.24, 0.08);         // vertical mullion
-        fbox(C.white, cu + CW / 2 + 0.14, Y + 1.10, cv + sv, 2.15, 0.14, 0.22);         // sill
-      }
-      fbox(C.white, cu + CW / 2 + 0.12, Y + 3.05, cv, CD - 0.8, 0.52, 0.14);            // fascia sign board
-      fbox(C.iron, cu + CW / 2 + 0.14, Y + 3.34, cv, CD - 0.6, 0.08, 0.22);
-      // the side the town sees was a bare wall: the store's plank doors, two windows
-      { const bv = cv - CD / 2;
-        fbox(C.white, cu + 1.6, Y + 1.5, bv - 0.04, 0.12, 3.0, 3.2); for (const sg of [-1, 1]) { fbox(C.timber, cu + 1.6 + sg * 0.72, Y + 1.4, bv - 0.09, 0.08, 2.7, 1.38); fbox(C.iron, cu + 1.6 + sg * 0.72, Y + 0.8, bv - 0.14, 0.04, 0.1, 1.2); fbox(C.iron, cu + 1.6 + sg * 0.72, Y + 2.1, bv - 0.14, 0.04, 0.1, 1.2); }
-        for (const su of [-3.6, -1.6]) { fbox(C.white, cu + su, Y + 1.95, bv - 0.04, 0.12, 1.3, 1.2); fbox(0x203542, cu + su, Y + 1.95, bv - 0.09, 0.08, 1.08, 0.98); fbox(C.white, cu + su, Y + 1.95, bv - 0.12, 0.08, 1.08, 0.07); fbox(C.white, cu + su, Y + 1.26, bv - 0.14, 0.2, 0.12, 1.4); } }
+      fbox(C.white, cu + 6.08, Y + 3.05, cv, CD - 0.8, 0.52, 0.14);
+      fbox(C.iron, cu + 6.14, Y + 3.34, cv, CD - 0.6, 0.08, 0.22);
       { const p = at(cu + CW / 2 + 0.26, cv); board("SKERRY & SONS, CHANDLERS", p.x, Y + 3.03, p.z, tx, tz, 5.6, 0.48); }
-      fsolid(cu, cv, CD, CW, Y + CH);
     }
     // ---- what lies about on the quay: crate stacks, nets, pots, lamps
     {

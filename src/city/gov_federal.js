@@ -169,7 +169,7 @@
       const p0 = at(a), p1 = at(b), ax = Math.abs(p1.x - p0.x) > Math.abs(p1.z - p0.z);
       const doors = ops.map(function (op) { const q = at(op.c); return { c: ax ? q.x : q.z, w: op.w }; });
       try {
-        CBZ.officeKit.glassPartition(PF.h.b.lbox, ax ? "x" : "z", ax ? p0.z : p0.x, ax ? p0.x : p0.z, ax ? p1.x : p1.z, PF.y, PF.ceil, doors);
+        CBZ.officeKit.glassPartition(PF.h.b.lbox, ax ? "x" : "z", ax ? p0.z : p0.x, ax ? p0.x : p0.z, ax ? p1.x : p1.z, PF.y, PF.ceil, doors, { building: PF.h.b });
         for (const op of ops) { const q = at(op.c); doorKeep(PF, q.x, q.z, ax, op.w); AUD.openings++; }
         AUD.walls++;
         return;

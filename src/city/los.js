@@ -16,11 +16,8 @@
      people outside shot you through solid walls. The reverse pass (target →
      muzzle) sees that same wall's target-side face as a FRONT face and
      catches it.
-   • OPEN WINDOWS ARE HOLES: a wall hit whose point sits inside a SHATTERED
-     pane's rect (CBZ.cityShotHole, buildings.js) doesn't block — the frame
-     is open air, so NPCs naturally fire through windows someone already
-     broke. Intact glass never registers (panes aren't blockers; the solid
-     wall behind them is), so an unbroken window still protects.
+   • Open windows are cut into the wall geometry. Glass is handled when
+     the gun fires. A separate wall behind a window remains cover.
 
    MARGIN SCALES WITH WALL THICKNESS (refinement, NOT a redesign): both
    passes exempt the SAME flat 0.45-unit zone hugging the TARGET end of the
@@ -86,16 +83,11 @@
     return Math.max(MARGIN_MIN, Math.min(MARGIN_MAX, t + MARGIN_PAD));
   }
 
-  // does this sorted hit list actually BLOCK, or is every hit an open
-  // (shattered) window hole the ray may pass through?
-  // (only what lies between `near` and `far` along the ray)
+  // Only what lies between near and far along the ray.
   function blockedBy(hits, near, far) {
-    const all = !CBZ.cityShotHole || (CBZ.game && CBZ.game.mode !== "city"), hole = CBZ.cityShotHole;
     for (let i = 0; i < hits.length; i++) {
-      const h = hits[i], n = h.face && h.face.normal;   // walls are axis-aligned: object-space normal == world
-      if (h.distance < near || h.distance > far) continue;
-      if (all) return true;
-      if (!hole(h.point.x, h.point.y, h.point.z, n ? n.x : 0, n ? n.z : 0)) return true;
+      const d = hits[i].distance;
+      if (d >= near && d <= far) return true;
     }
     return false;
   }

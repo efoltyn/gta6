@@ -48,7 +48,6 @@
       const set = H.pick(0x9a01, SETS);
       const body = H.tint(set[0], 0.06), trim = set[1], shin = H.tint(set[2], 0.04), door = set[3], roof = set[4];
       const bodyD = HP.shade(body, 0.84), shinD = HP.shade(shin, 0.86), trimD = HP.shade(trim, 0.9);
-      const glass = F.glass(ctx, 0x1d252d);
       const SK = 0.05;
 
       H.publish({ body: body, trim: trim, roof: roof, flat: false });
@@ -61,9 +60,6 @@
       const towerOn = !H.noDoor && S >= 8 && !ctx.grid;
       const tC = sT * (S / 2 - 0.35 * rT);                         // tower centre along the door face
       const tp = H.pt(df, tC, 0.35 * rT);                           // ... in local coords
-      const sideS = df.horiz ? (sT > 0 ? 3 : 2) : (sT > 0 ? 1 : 0);
-      const sideF = H.face(sideS);
-      const tSide = sideF.horiz ? tp.x : tp.z;
       const bayW = S / 2 - 2.35;
       const bayOn = !H.noDoor && bayW >= 2.0;
       const tB = -sT * (1.85 + bayW / 2);                           // bay centre
@@ -79,12 +75,24 @@
         for (let k = 0; k < ST; k++) {
           const row = H.row(f, k, { per: 2.8, w: 0.85, sill: 0.75, head: 2.45, margin: 1.0,
             skip: function (t, w) {
-              if (towerOn && f.s === df.s && Math.abs(t - tC) < rT * 1.05 + w / 2 + 0.2) return true;
-              if (towerOn && f.s === sideS && Math.abs(t - tSide) < rT * 1.05 + w / 2 + 0.2) return true;
               if (bayOn && f.s === df.s && k < 2 && Math.abs(t - tB) < bayW / 2 + w / 2 + 0.15) return true;
               return false;
             } });
           for (const op of row) holes.push(op);
+        }
+      }
+
+      // Cut the three bays in the wall itself. The trim below projects
+      // from the wall, but the glass belongs to the shared window builder.
+      const bayCuts = [];
+      if (bayOn) {
+        const edges = [-.5, -.28, .28, .5].map(t => tB + t * bayW);
+        for (let k=0; k<Math.min(2,ST); k++) for (let j=0; j<3; j++) {
+          const width = edges[j+1] - edges[j] - .26;
+          if (width < .45) continue;
+          const op = H.win(df,k,(edges[j]+edges[j+1])/2,width,.8,2.4);
+          holes.push(op);
+          bayCuts.push(op);
         }
       }
 
@@ -123,10 +131,10 @@
       gables.push({ f: oppF, tc: oppF.span * 0.12 * H.sign(0x9a03), w: HP.clamp(oppF.span * 0.42, 3.0, 5.5) });
       for (const g of gables) {
         const cg = H.crossGable(g.f, g.tc, g.w, g.f.halfN * 0.85, Object.assign({ base: base, core: shin, coreAlt: HP.shade(shin, 1.1), coreProj: 0.11 }, roofO, { pitch: 1.1 }));
-        // the gable's attic window and the collar band across its foot
+        // louvered attic vent and the collar band across its foot
         const yA = base + 0.55, hA = Math.min(1.1, (g.w / 2) * 1.1 - 1.0);
         if (hA > 0.5) {
-          H.fb(g.f, g.tc - 0.4, g.tc + 0.4, yA, yA + hA, 0.11, 0.15, glass);
+          for (let y = yA; y < yA+hA-.04; y += .12) H.fb(g.f, g.tc-.4, g.tc+.4, y, y+.065, .11, .18, trimD);
           H.fb(g.f, g.tc - 0.52, g.tc - 0.4, yA - 0.05, yA + hA + 0.05, 0.11, 0.17, trim);
           H.fb(g.f, g.tc + 0.4, g.tc + 0.52, yA - 0.05, yA + hA + 0.05, 0.11, 0.17, trim);
           H.fb(g.f, g.tc - 0.55, g.tc + 0.55, yA + hA + 0.05, yA + hA + 0.15, 0.11, 0.19, trim);
@@ -138,62 +146,27 @@
 
       // ---- THE BAY WINDOW under the front gable -----------------------------------
       if (bayOn) {
-        const yTop = Math.min(2, ST) * FH - 0.25;
-        const facets = [
-          { t0: tB - bayW * 0.28, t1: tB + bayW * 0.28, d: 0.75 },
-          { t0: tB - bayW / 2, t1: tB - bayW * 0.28, d: 0.42 },
-          { t0: tB + bayW * 0.28, t1: tB + bayW / 2, d: 0.42 },
-        ];
-        for (const fc of facets) {
-          H.fb(df, fc.t0, fc.t1, 0.3, yTop, 0.06, fc.d, body);
-          H.fb(df, fc.t0 - 0.02, fc.t1 + 0.02, 0.3, 0.75, 0.06, fc.d + 0.03, bodyD);
-          for (let k = 0; k < Math.min(2, ST); k++) {
-            const y0 = k * FH + 0.8, y1 = k * FH + 2.4;
-            if (y1 > yTop - 0.15) break;
-            const iw = (fc.t1 - fc.t0) - 0.26;
-            if (iw < 0.3) continue;
-            H.fb(df, fc.t0 + 0.13, fc.t1 - 0.13, y0, y1, fc.d, fc.d + 0.02, glass);
-            H.fb(df, fc.t0 + 0.02, fc.t0 + 0.13, y0 - 0.05, y1 + 0.05, fc.d, fc.d + 0.04, trim);
-            H.fb(df, fc.t1 - 0.13, fc.t1 - 0.02, y0 - 0.05, y1 + 0.05, fc.d, fc.d + 0.04, trim);
-            H.fb(df, fc.t0, fc.t1, y1 + 0.05, y1 + 0.17, fc.d, fc.d + 0.05, trim);
-            H.fb(df, fc.t0, fc.t1, y0 - 0.12, y0 - 0.04, fc.d, fc.d + 0.07, trim);
-          }
-          H.fb(df, fc.t0 - 0.05, fc.t1 + 0.05, yTop, yTop + 0.16, 0.06, fc.d + 0.12, trim);
+        for (const op of bayCuts) {
+          const depth = Math.abs((op.t0+op.t1)/2-tB) < .1 ? .33 : .22;
+          H.fb(df,op.t0-.085,op.t0,op.y0-.08,op.y1+.08,SK,depth,trim);
+          H.fb(df,op.t1,op.t1+.085,op.y0-.08,op.y1+.08,SK,depth,trim);
+          H.fb(df,op.t0-.1,op.t1+.1,op.y0-.105,op.y0,SK,depth+.04,trimD);
+          H.fb(df,op.t0-.1,op.t1+.1,op.y1,op.y1+.135,SK,depth+.04,trim);
         }
       }
 
       // ---- THE CORNER TOWER: an octagonal drum, a candle-snuffer cone -------------
       if (towerOn) {
         const tTop = base + 0.9;
-        ctx.column(tp.x, 0.3, tp.z, rT, yBelt - 0.3, body, 12);
-        if (belt > 0) ctx.column(tp.x, yBelt, tp.z, rT * 1.004, tTop - yBelt, shin, 12);
-        ctx.column(tp.x, -0.2, tp.z, rT * 1.05, 0.62, HP.mix(0x8a5a46, body, 0.2), 12);
-        for (let k = 1; k < ST; k++) ctx.column(tp.x, k * FH - 0.12, tp.z, rT * 1.05, 0.24, trim, 12);
+        // The turret is supported at the eaves. A full-height solid drum
+        // here used to seal corner windows on two adjacent faces.
+        ctx.column(tp.x, base - .28, tp.z, rT, tTop - base, shin, 12);
+        ctx.column(tp.x, base - .36, tp.z, rT*1.07, .16, trimD, 12);
         ctx.column(tp.x, tTop - 0.32, tp.z, rT * 1.09, 0.36, trim, 12);
         ctx.column(tp.x, tTop + 0.04, tp.z, rT * 1.16, 0.12, trimD, 12);
         if (ctx.cone) ctx.cone(tp.x, tTop + 0.16, tp.z, rT * 1.18, rT * 2.7, roof);
         if (ctx.ball) ctx.ball(tp.x, tTop + 0.16 + rT * 2.7 + 0.12, tp.z, 0.14, 0x3a3a38);
-        // its windows: on the two street-facing quarters, every storey and one more
-        const dirs = [];
-        const nD = df.horiz ? { x: 0, z: df.out } : { x: df.out, z: 0 };
-        const nS = sideF.horiz ? { x: 0, z: sideF.out } : { x: sideF.out, z: 0 };
-        dirs.push(nD, nS);
-        for (let k = 0; k <= ST; k++) {
-          const y0 = k * FH + 0.85, y1 = Math.min(k * FH + 2.35, tTop - 0.45);
-          if (y1 - y0 < 0.6) break;
-          for (const n of dirs) {
-            const gx = tp.x + n.x * (rT - 0.02), gz = tp.z + n.z * (rT - 0.02);
-            const along = n.x === 0;
-            const bw = 0.62;
-            H.ab(gx - (along ? bw / 2 : 0.05), gx + (along ? bw / 2 : 0.05), y0, y1, gz - (along ? 0.05 : bw / 2), gz + (along ? 0.05 : bw / 2), glass);
-            const tx = tp.x + n.x * (rT + 0.02), tz = tp.z + n.z * (rT + 0.02);
-            H.ab(tx - (along ? 0.42 : 0.05), tx + (along ? 0.42 : 0.05), y1, y1 + 0.12, tz - (along ? 0.05 : 0.42), tz + (along ? 0.05 : 0.42), trim);
-            H.ab(tx - (along ? 0.42 : 0.06), tx + (along ? 0.42 : 0.06), y0 - 0.1, y0, tz - (along ? 0.06 : 0.42), tz + (along ? 0.06 : 0.42), trim);
-          }
-        }
-        // the scan's blocker (the drum is a round mesh it cannot see) and a body
-        H.ab(tp.x - rT * 0.6, tp.x + rT * 0.6, 0.3, rTop - 0.2, tp.z - rT * 0.6, tp.z + rT * 0.6, body);
-        if (ctx.solid) try { ctx.solid(tp.x, (tTop + 0.3) / 2, tp.z, rT * 1.5, tTop - 0.3, rT * 1.5); } catch (e) {}
+
       }
 
       // ---- THE PORCH: turned posts, sawn brackets, a spindle frieze -------------

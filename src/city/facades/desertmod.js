@@ -118,11 +118,11 @@
         H.skinAll(roofY - fT, roofY - fT + 0.02, [], white, SK);
       }
 
-      // ---- THE BREEZE-BLOCK SCREEN in front of the glass on the far side of the door ------------
+      // ---- THE BREEZE-BLOCK SCREEN shades the stone garden below the clerestory ------------
       if (screenOn) {
-        const a = sS > 0 ? -S / 2 + 0.6 : H.DOOR_CLEAR + 0.4, b = sS > 0 ? -H.DOOR_CLEAR - 0.4 : S / 2 - 0.6;
+        const a = stoneT0 + .55, b = stoneT1 - .55;
         if (b - a > 1.6) {
-          const o0 = 1.0, o1 = 1.2, y1 = Math.min(2.4, FH - 0.6), cell = 0.3;
+          const o0 = 1.0, o1 = 1.2, y1 = Math.min(1.8, FH - 0.6), cell = 0.3;
           H.fb(df, a, b, -0.3, 0.1, o0 - 0.05, o1 + 0.05, whiteD);
           for (let t = a; t <= b + 0.001; t += cell) H.fb(df, t - 0.03, t + 0.03, 0.1, y1, o0, o1, white);
           for (let y = 0.1 + cell; y <= y1 + 0.001; y += cell) H.fb(df, a - 0.03, b + 0.03, y - 0.03, y + 0.03, o0, o1, white);

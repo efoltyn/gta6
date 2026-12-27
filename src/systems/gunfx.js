@@ -690,7 +690,7 @@
     if (CBZ.game && CBZ.game.mode === "city" && opts.muzzle !== false) {
       if (!opts.flight && CBZ.cityShootProp) CBZ.cityShootProp(from, to);
       if (CBZ.cityPostEvent) CBZ.cityPostEvent({ type: "gunshot", pos: from, radius: opts.suppressed ? 10 : 40, intensity: opts.suppressed ? 0.3 : 0.9 });
-      if (!mine && !opts.flight && CBZ.cityShatterRay) {
+      if (!mine && !opts.flight && !opts.glassResolved && CBZ.cityShatterRay) {
         const cam = CBZ.camera && CBZ.camera.position;
         if (!cam || (from.x - cam.x) * (from.x - cam.x) + (from.z - cam.z) * (from.z - cam.z) < 85 * 85) {
           const gdx = to.x - from.x, gdy = to.y - from.y, gdz = to.z - from.z;
@@ -818,7 +818,6 @@
         const h = hs[i];
         if (h.distance >= best) continue;
         const n = h.face && h.face.normal;
-        if (CBZ.cityShotHole && CBZ.cityShotHole(h.point.x, h.point.y, h.point.z, n ? n.x : 0, n ? n.z : 0)) continue;
         best = h.distance; r.obj = h.object || null;
         r.nx = n ? n.x : -r.dx; r.ny = n ? n.y : 0; r.nz = n ? n.z : -r.dz;
       }
@@ -2023,7 +2022,7 @@
     // so a sniped hydrant still pops. opts.noProp opts out.
     if (!routingProps && !opts.noProp && CBZ.cityShootProp && CBZ.game && CBZ.game.mode === "city" && cam) {
       routingProps = true;
-      try { CBZ.cityShootProp(cam.position, pos); } finally { routingProps = false; }
+      try { CBZ.cityShootProp(cam.position, pos, !opts.car && !opts.mm); } finally { routingProps = false; }
     }
     const d = opts.dist != null ? opts.dist
       : (cam ? Math.hypot(pos.x - cam.position.x, pos.y - cam.position.y, pos.z - cam.position.z) : 0);

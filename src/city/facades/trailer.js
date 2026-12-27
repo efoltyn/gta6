@@ -188,7 +188,10 @@
         H.fb(e0, -0.3, 0.3, 1.2, 1.55, SK + 0.55, SK + 0.57, 0x6a6a66);
         H.fb(e0, -0.32, 0.32, 1.06, 1.12, SK, SK + 0.5, ALU);
         // two propane cylinders on a slab, their valve caps, the pipe to the wall
-        const tt = HP.clamp(e1.span * 0.18, 0, e1.span / 2 - 1.0);
+        const gap = HP.spans(-e1.span/2+.08, e1.span/2-.08, holes
+          .filter(h => h.s === e1.s).map(h => [h.t0-.06,h.t1+.06]))
+          .sort((a,b) => (b[1]-b[0])-(a[1]-a[0]))[0];
+        const tt = gap ? (gap[0]+gap[1])/2 : 0;
         H.fb(e1, tt - 0.55, tt + 0.55, -0.3, 0.08, SK + 0.3, SK + 0.85, 0xa8a59c);
         for (const s of [-0.24, 0.24]) {
           H.columnF(e1, tt + s, SK + 0.58, 0.08, 0.19, 1.08, 0xe8e6de, 14);

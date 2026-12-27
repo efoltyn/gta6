@@ -1965,8 +1965,8 @@
       const y = r.y, H = h.fh - 0.2;
       const fx = cx0 + sx * MW, fz = cz0 + sz * MD;                   // the two glass walls' lines
       // the long glass wall (along x at z = fz) with the door near its inner end
-      KIT.glassPartition(h.b.lbox, "x", fz, cx0, fx, y, H, [{ c: fx - sx * 1.0, w: 0.95 }]);
-      KIT.glassPartition(h.b.lbox, "z", fx, cz0, fz, y, H, null);
+      KIT.glassPartition(h.b.lbox, "x", fz, cx0, fx, y, H, [{ c: fx - sx * 1.0, w: 0.95 }], { building: h.b });
+      KIT.glassPartition(h.b.lbox, "z", fx, cz0, fz, y, H, null, { building: h.b });
       const F = CBZ.furnish;
       if (F && F.desk) {
         const fo = { box: h.b.lbox, ox: h.ox, oz: h.oz, tone: "exec" };

@@ -5069,9 +5069,26 @@
     const q = faceXZ(f, t, (p0 + p1) / 2), dep = p1 - p0;
     return box(root, q.x, (y0 + y1) / 2, q.z, f.ax === "x" ? len : dep, y1 - y0, f.ax === "x" ? dep : len, hex, o);
   }
-  function faceCol(f, t, len, p0, p1, y0, y1) {
-    const q = faceXZ(f, t, (p0 + p1) / 2), dep = p1 - p0;
-    return col(q.x, q.z, f.ax === "x" ? len : dep, f.ax === "x" ? dep : len, y0, y1);
+  // The granite and the window share a single sill. Two overlapping
+  // low walls made the player hit the second one halfway through a vault.
+  // Size each course from the actual shell. Its door splits the run.
+  function fedPlinth(root, b, f) {
+    const alongX = f.ax === "x", normal = alongX ? f.nz : f.nx;
+    const face = alongX ? f.cz : f.cx;
+    const field = alongX ? (normal > 0 ? "maxZ" : "minZ") : (normal > 0 ? "maxX" : "minX");
+    for (const c of b.colliders || []) {
+      if (c.pane || Math.abs(c[field] - face) > 0.01 || c.y0 > 0.1 || c.y1 < 0.5 || c.y1 > 1.2) continue;
+      const a = alongX ? c.minX - f.cx : c.minZ - f.cz;
+      const z = alongX ? c.maxX - f.cx : c.maxZ - f.cz;
+      if (z - a < 0.5) continue;   // a return from another face
+      // Bring the cap just up to the bottom rail on a low curtain wall.
+      const top = Math.max(0.60, c.y1), t = (a + z) / 2;
+      onFace(root, f, t, z - a, 0, top - 0.08, -0.04, 0.24, FEDM.granite, { cast: false });
+      onFace(root, f, t, z - a, top - 0.08, top, -0.04, 0.30, FEDM.precastD, { cast: false });
+      c[field] = face + normal * 0.30;
+      c.y1 = top;
+    }
+    CBZ.markCollidersDirty?.();
   }
   function isDoorFace(f, S) { return f.nx === -S.n.x && f.nz === -S.n.z; }
   function doorAlong(f, S) { return f.ax === "x" ? S.door.x - f.cx : S.door.z - f.cz; }
@@ -5080,20 +5097,12 @@
     o = o || {};
     const b = S.b, FH = b.FH, ST = b.storeys, rTop = ST * FH, pp = b.parapetH || 0.8;
     const gap = o.gap == null ? 12 : o.gap, pitch = o.pitch || 3.0;
-    const BASE = 0.95, BELT0 = FH - 0.45, BELT1 = FH + 0.45;
+    const BELT0 = FH - 0.45, BELT1 = FH + 0.45;
     const TOP = rTop + pp + 0.2;
     const finX = [], finZ = [];
     for (const f of faces4(b)) {
       const door = isDoorFace(f, S), dt = door ? doorAlong(f, S) : 0, half = f.span / 2;
-      // THE BASE COURSE: granite to 0.95 m with a weathered cap, split at the door
-      const segs = door ? [[-half, dt - gap / 2], [dt + gap / 2, half]] : [[-half, half]];
-      for (const s of segs) {
-        if (s[1] - s[0] < 0.3) continue;
-        const t = (s[0] + s[1]) / 2, len = s[1] - s[0];
-        onFace(root, f, t, len, 0, BASE, -0.04, 0.24, FEDM.granite, { cast: false });
-        onFace(root, f, t, len, BASE, BASE + 0.08, -0.04, 0.30, FEDM.precastD, { cast: false });
-        faceCol(f, t, len, -0.04, 0.30, 0, BASE + 0.08);
-      }
+      fedPlinth(root, b, f);
       // THE BELT COURSE at the first floor, a BAND at every floor line above
       onFace(root, f, 0, f.span, BELT0, BELT1, -0.04, 0.62, FEDM.precast);
       for (let k = 2; k < ST; k++) onFace(root, f, 0, f.span, k * FH - 0.28, k * FH + 0.22, -0.04, 0.34, FEDM.precast, { cast: false });
@@ -5946,16 +5955,13 @@
         // its stylobate's deck is where garrison.js posts the approach sentry
         const main = yield* civic(root, cx, cz - 158.05, 60, 24.1, 4, M.stone, 0,
           { kind: "federal", crown: "flat", order: "pilaster", stone: true, monumental: true, externalPerron: true },
-          "Joint Command Annex", { fh: 4.2 });
+          "Joint Command Annex", { fh: 4.2, party: [1] });  // +Z shares the ring wall
         c.main = main;
         if (main) {
           perron(root, cx, cz - 170.1, 30, 5.2, M.stone, -1);              // z -170.1..-175.3
           fedRoof(root, main, { mast: 12, penthouse: 16 });
           // granite base course along the two flanks the portico does not own
-          for (const s of [-1, 1]) {
-            box(root, cx + s * 30.12, 0.475, cz - 158.05, 0.32, 0.95, 24.1, FEDM.granite, { cast: false });
-            col(cx + s * 30.12, cz - 158.05, 0.28, 24.1, 0, 0.95);
-          }
+          for (const f of faces4(main.b)) if (f.nx) fedPlinth(root, main.b, f);
         }
         yield;
         // the forecourt from the gate to the stylobate, the flags either side
@@ -6445,7 +6451,7 @@
         // ---- THE SHED. One call to the same shell factory the Capitol is
         // made of: real walls, a real roof, real colliders, floor plates and
         // the batch merge. Its door is on the GATE side, so you drive in and
-        // the roller shutters are facing you.
+        // the raised transfer bays are facing you.
         const main = yield* civic(root, BCX, BCZ, BW, BD, 2, M.steel, GZ > 0 ? 1 : 0, null, "Freeport Warehouse",
           { district: "industrial" });
         yield;
@@ -6455,32 +6461,57 @@
         if (main && main.b && CBZ.civicShapes) {
           const y0 = main.b.h, MW = 9, MD = BD - 7, top = y0 + (main.b.parapetH || 0.7) + 1.3;
           box(root, BCX, y0 + 0.3, BCZ, MW + 0.3, 0.7, MD + 0.3, M.steelD, { cast: false });
-          box(root, BCX, (y0 + 0.6 + top) / 2, BCZ, MW, top - y0 - 0.6, MD, 0x5f7480, { cast: false });
-          for (let i = 0; i <= 10; i++) box(root, BCX, (y0 + 0.6 + top) / 2, BCZ - MD / 2 + i * MD / 10, MW + 0.12, top - y0 - 0.6, 0.14, M.steelD, { cast: false });
+          col(BCX, BCZ, MW + 0.3, MD + 0.3, y0, y0 + 0.65);
+          const mid = (y0 + 0.65 + top) / 2, rise = top - y0 - 0.65;
+          // A glazed ridge, with real openings between the uprights on
+          // both sides. Its end panels close the gables.
+          for (const side of [-1, 1]) {
+            const ex = BCX + side * MW / 2, ez = BCZ + side * MD / 2;
+            box(root, BCX, mid, ez, MW, rise, 0.14, M.steelD, { cast: false });
+            col(BCX, ez, MW, 0.14, y0 + 0.65, top);
+            for (let i = 0; i <= 10; i++) {
+              const post = BCZ - MD / 2 + i * MD / 10;
+              box(root, ex, mid, post, 0.14, rise, 0.14, M.steelD, { cast: false });
+              col(ex, post, 0.14, 0.14, y0 + 0.65, top);
+              if (i < 10 && CBZ.addBreakableGlass) CBZ.addBreakableGlass(root, {
+                world: true, x: ex, y: mid, z: post + MD / 20, w: 0.04, h: rise, d: MD / 10 - 0.14,
+                role: "warehouse-monitor", maxBayW: 0,
+              });
+            }
+          }
           const rm = new THREE.Mesh(CBZ.civicShapes.hipped(MW + 1, MD + 1, 0.3, MD + 0.6, top, top + 1.5), cm(M.steelD));
           rm.position.set(BCX, 0, BCZ); rm.matrixAutoUpdate = false; rm.updateMatrix(); root.add(rm);
         }
 
-        // ---- THE LOADING DOCK. A truck-height deck against the shed's own
-        // front face, with three roller doors, rubber bumpers and a stair
-        // down to the yard at its east end. You back a bed up to it.
-        const DOCK_Z = BFZ + GZ * (DOCK_D / 2 - 0.2);
-        box(root, DOCK_X, DOCK_H / 2, DOCK_Z, DOCK_W, DOCK_H, DOCK_D, M.concreteD);
-        plat(DOCK_X, DOCK_Z, DOCK_W, DOCK_D, DOCK_H);
-        col(DOCK_X, DOCK_Z, DOCK_W, DOCK_D, 0, DOCK_H);
-        for (let i = 0; i < 3; i++) {
-          const dx = DOCK_X - DOCK_W / 2 + 4.6 + i * 9.4;
-          // the roller shutter, recessed into the facade
-          box(root, dx, 2.4, BFZ + GZ * 0.12, 4.2, 4.4, 0.22, M.blankD, { cast: false });
-          box(root, dx, 4.72, BFZ + GZ * 0.18, 4.6, 0.3, 0.3, M.warn, { cast: false });
-          // bumpers either side of the opening
-          box(root, dx - 2.5, DOCK_H + 0.5, BFZ + GZ * 0.3, 0.4, 0.7, 0.3, M.dark, { cast: false });
-          box(root, dx + 2.5, DOCK_H + 0.5, BFZ + GZ * 0.3, 0.4, 0.7, 0.3, M.dark, { cast: false });
+        // ---- THE LOADING DOCK. Keep a cart aisle between the raised
+        // platform and the shed. The old dock buried the window sills and
+        // three painted roller doors covered the glass on two storeys.
+        const AISLE = 2.6, depth = DOCK_D - AISLE, lip = BFZ + GZ * DOCK_D;
+        const DOCK_Z = lip - GZ * depth / 2;
+        box(root, DOCK_X, DOCK_H / 2, DOCK_Z, DOCK_W, DOCK_H, depth, M.concreteD);
+        plat(DOCK_X, DOCK_Z, DOCK_W, depth, DOCK_H);
+        col(DOCK_X, DOCK_Z, DOCK_W, depth, 0, DOCK_H);
+        // A freestanding canopy with open drive-up bays. The rubber truck
+        // bumpers now sit at the receiving edge, below the deck.
+        const roof = DOCK_H + 4.3;
+        box(root, DOCK_X, roof, DOCK_Z, DOCK_W + 0.6, 0.22, depth + 0.6, M.steelD);
+        plat(DOCK_X, DOCK_Z, DOCK_W + 0.6, depth + 0.6, roof + 0.11);
+        col(DOCK_X, DOCK_Z, DOCK_W + 0.6, depth + 0.6, roof - 0.11, roof + 0.11);
+        for (let i = 0; i <= 3; i++) {
+          const dx = DOCK_X - DOCK_W / 2 + 0.3 + i * (DOCK_W - 0.6) / 3;
+          for (const side of [-1, 1]) {
+            const pz = DOCK_Z + side * (depth / 2 - 0.35);
+            box(root, dx, (DOCK_H + roof) / 2, pz, 0.24, roof - DOCK_H, 0.24, M.steel);
+            col(dx, pz, 0.24, 0.24, DOCK_H, roof);
+            box(root, dx, DOCK_H + 0.45, pz, 0.26, 0.9, 0.26, M.warn, { cast: false });
+          }
+          if (i < 3) for (const sign of [-1, 1])
+            box(root, dx + (DOCK_W - 0.6) / 6 + sign * 1.3, DOCK_H - 0.36, lip + GZ * 0.13, 0.4, 0.66, 0.28, M.dark, { cast: false });
         }
         yield;
         // the flight's height is DOCK_H, not a second number that agrees with
         // it by luck: one author, two consumers (the deck and its stair).
-        steps(root, DOCK_X + DOCK_W / 2 + 3.0, DOCK_Z, DOCK_D - 2, 6.0, DOCK_H, M.concreteD, 1, "x", DOCK_H);
+        steps(root, DOCK_X + DOCK_W / 2 + 3.0, DOCK_Z, depth - 2, 6.0, DOCK_H, M.concreteD, 1, "x", DOCK_H);
         yield;
         // the yellow safety line along the dock lip (flush Tier 3)
         slab(root, DOCK_X, BFZ + GZ * (DOCK_D - 0.6), DOCK_W, 0.5, M.warn, DOCK_H + 0.012);

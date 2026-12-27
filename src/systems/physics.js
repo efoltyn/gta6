@@ -1958,8 +1958,7 @@
       if (!band) continue;
       if (band.y1 <= floorY + 0.02) continue;            // entirely below the sill: not overhead
       if (band.y0 >= ceil) continue;                     // already have a lower ceiling
-      const hitRect = rayRect(ap.x, ap.z, dirX, dirZ,
-        c.minX - radius, c.maxX + radius, c.minZ - radius, c.maxZ + radius, 64);
+      const hitRect = traversalRay(c, ap, dirX, dirZ, radius);
       if (!hitRect) continue;
       if (hitRect.exit <= t0 + 0.02 || hitRect.enter >= t1 - 0.02) continue;   // not over this stretch
       if (band.y0 <= floorY + 0.02) {
@@ -1997,6 +1996,23 @@
     }
     if (hi < 0 || lo > maxT) return null;
     return { enter: Math.max(0, lo), exit: hi };
+  }
+
+  // A diagonal wall's broadphase bounds fill the entire corner of the
+  // street. Measure reach, wall depth, headroom and exit space in its axes.
+  function traversalRay(c, ap, dx, dz, pad) {
+    if (!c.yaw) return rayRect(ap.x, ap.z, dx, dz, c.minX-pad, c.maxX+pad, c.minZ-pad, c.maxZ+pad, 64);
+    oriTrig(c);
+    const co = c._co, si = c._si, x = ap.x - c.cx, z = ap.z - c.cz;
+    return rayRect(x*co-z*si, x*si+z*co, dx*co-dz*si, dx*si+dz*co,
+      -c.hw-pad, c.hw+pad, -c.hd-pad, c.hd+pad, 64);
+  }
+
+  function traversalTouches(c, x, z, radius) {
+    if (!c.yaw) return circleTouchesRect(x,z,radius,c.minX,c.maxX,c.minZ,c.maxZ);
+    oriTrig(c);
+    x -= c.cx; z -= c.cz;
+    return circleTouchesRect(x*c._co-z*c._si, x*c._si+z*c._co, radius, -c.hw,c.hw,-c.hd,c.hd);
   }
 
   function circleTouchesRect(x, z, radius, minX, maxX, minZ, maxZ) {
@@ -2102,26 +2118,25 @@
     const feet = ap.y || 0;
     // A suspended rail/awning is not a ledge. The solid face has to begin at
     // (or just below) this body's feet so there is something to plant against.
-    if (band.y0 > feet + 0.38 || band.y1 <= feet + TRAV_MIN_RISE) return travNo("not-a-face");
+    const low = band.y1 <= feet + TRAV_MIN_RISE;
+    if (band.y0 > feet + 0.38 || band.y1 <= feet + .08 || (low && !parkourV2())) return travNo("not-a-face");
     // READ THE BAND OUT NOW. colliderVerticalBand hands back the SHARED
     // travDerivedBand for any legacy heightless collider, and ceilingOver
     // below calls it again for every box overhead — so a `band.y1` read after
     // that point is whichever wall was scanned last, not this obstacle.
     // (Found the honest way: the first draft kept the reference and a window
     // header silently became the sill's own top.)
-    const bandY0 = band.y0, bandY1 = band.y1, bandAuthored = band.authored;
-    const rise = bandY1 - feet;
+    const bandY0 = band.y0, bandAuthored = band.authored, baseTop = band.y1;
+    let bandY1 = band.y1;
+    let rise = bandY1 - feet;
     const maxRise = height + Math.max(0.48, Math.min(0.72, height * 0.34));
     // (c.foot: how high its foot of masonry is. One foot up on that and the hands are that much higher: the
     // railing round the mansion, 3.4 m, which nobody could get over)
     if (rise > maxRise + (c.foot || 0)) return travNo("above-reach");        // hands cannot reach the top
 
-    const expanded = rayRect(
-      ap.x, ap.z, dirX, dirZ,
-      c.minX - radius, c.maxX + radius, c.minZ - radius, c.maxZ + radius, 64);
+    const expanded = traversalRay(c, ap, dirX, dirZ, radius);
     if (!expanded || expanded.enter > reach) return travNo("out-of-reach");
-    const raw = rayRect(ap.x, ap.z, dirX, dirZ,
-      c.minX, c.maxX, c.minZ, c.maxZ, 64);
+    const raw = traversalRay(c, ap, dirX, dirZ, 0);
     if (!raw || raw.exit <= TRAV_EPS) return travNo("not-in-line");
     const span = Math.max(0.04, raw.exit - raw.enter);
     // NPC base speeds are deliberately human-scale and much lower than the
@@ -2160,18 +2175,33 @@
        Neither of them can tell a garden wall from a window sill, because the
        difference is not in the sill at all: it is whether there is sky above
        it. So ask, and let the answer choose between the two plans. */
-    const top = bandY1;
+    let top = bandY1;
     const v2 = parkourV2();
     // FLAG OFF: never look up at all, and refuse a too-wide obstacle exactly
     // where the shipped file refused it. That is the whole old behaviour.
     if (!v2 && !overOK) return travNo("span-too-wide");
     let ceilY = v2 ? ceilingOver(ap, dirX, dirZ, raw.enter, raw.exit, top, radius, c) : Infinity;
+    // A facade with staggered windows can have several horizontal masonry
+    // courses below one opening. Follow only contiguous, flush courses on
+    // this shell. A second wall, a pane or a freestanding prop is still solid.
+    if (v2 && ceilY === top && c.ref?.parent?.userData?.bld) {
+      while (ceilY === top) {
+        const step = ceilingOver.ref;
+        if (!step || step.isGlass || step.ref?.parent !== c.ref.parent ||
+            Math.abs(step.y0 - top) > .005 || !(step.y1 > top && step.y1 <= feet + TRAV_GAP_SILL)) break;
+        const face = traversalRay(step, ap, dirX, dirZ, 0);
+        if (!face || Math.abs(face.enter-raw.enter) > .005 || Math.abs(face.exit-raw.exit) > .005) break;
+        top = bandY1 = step.y1;
+        rise = top - feet;
+        ceilY = ceilingOver(ap, dirX, dirZ, raw.enter, raw.exit, top, radius, c);
+      }
+    }
     // A narrow jamb can touch the standing shoulders while leaving enough
     // room for a tucked dive. Recheck with the same radius as the sweep.
     // Require a real header here so the retry cannot turn an open corner
     // into a vault. Intact glass and any wall across the gap still block it.
     let narrow = false;
-    if (ceilY === top && opts.through !== false && rise <= TRAV_GAP_SILL && span <= TRAV_GAP_DEPTH) {
+    if (ceilY - top < TRAV_GAP_MIN && opts.through !== false && rise <= TRAV_GAP_SILL && span <= TRAV_GAP_DEPTH) {
       const tuckedY = ceilingOver(ap, dirX, dirZ, raw.enter, raw.exit, top, radius * TRAV_GAP_TUCK, c);
       if (tuckedY < Infinity && tuckedY - top >= TRAV_GAP_MIN) {
         ceilY = tuckedY;
@@ -2180,7 +2210,12 @@
     }
     const headroom = ceilY - top;
     const needOver = landOnTop ? height + 0.10 : TRAV_TOP_CLEAR + height * TRAV_FOLD;
-    if (v2 && (narrow || !overOK || headroom < needOver)) {
+    // Low shop sills are normally a step. With a header or transom above,
+    // a standing body can snag its head, so use the duck-through move.
+    // Even a low remaining lip on the display side of a window needs
+    // an explicit step when the thin wall can't serve as a stair tread.
+    if (low && (ceilY === Infinity || (headroom >= height + .1 && !stepless(c)))) return travNo("not-a-face");
+    if (v2 && (low || narrow || (bandY1 !== baseTop && headroom < height + .1) || !overOK || headroom < needOver)) {
       /* ---- PLAN B: THROUGH IT ------------------------------------------
          Either there is no way over the top at all, or the ceiling will not
          let a body be carried over one. If what is left between the top and
@@ -2464,7 +2499,7 @@
       const c = travClearQuery[i];
       if (c === cand.collider) continue;
       if (c.y0 != null && (head <= c.y0 || feet >= c.y1)) continue;
-      if (circleTouchesRect(x, z, radius, c.minX, c.maxX, c.minZ, c.maxZ)) return false;
+      if (traversalTouches(c, x, z, radius)) return false;
     }
     const cars = traversalCars();
     if (cars && cars.length) {
@@ -2757,8 +2792,7 @@
         if (thru && c === hit.ceilRef) continue;           // the aperture's own header
         const head = travPoint.y + sweepH;
         if (c.y0 != null && (head <= c.y0 || travPoint.y >= c.y1)) continue;
-        if (circleTouchesRect(travPoint.x, travPoint.z, sweepR,
-          c.minX, c.maxX, c.minZ, c.maxZ)) {
+        if (traversalTouches(c, travPoint.x, travPoint.z, sweepR)) {
           return travNo(thru ? "gap-path-blocked" : "path-blocked");   // second wall / low ceiling
         }
       }

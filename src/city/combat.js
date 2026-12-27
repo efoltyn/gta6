@@ -791,6 +791,7 @@
     if (CBZ.digSwing && CBZ.digSwing()) return;                           // a spade at the foot of a wall (frontier/breach.js)
     if (CBZ.resourceHarvestSwing && CBZ.resourceHarvestSwing()) return;   // B7: tree/rock/scrap node
     const L2 = lookDir();
+    if (CBZ.cityPunchProp && CBZ.cityPunchProp(P.pos.x, P.pos.y || 0, P.pos.z, L2.x, L2.z, 1.7, !!heavy || weaponFeel().name !== "fists")) return;   // a parking meter (props.js)
     let hitGlass = null;
     if (CBZ.cityShatterRay) {
       // first punch spider-cracks a window, the next blows it out; a heavy goes straight through
@@ -1175,16 +1176,7 @@
       _spreadRC.ray.direction.set(nx, ny, nz);
       _spreadRC.near = 0; _spreadRC.far = dist;
       const hits = CBZ.losRaycast(_spreadRC, CBZ.losBlockers);
-      // first SOLID hit clips the streak — a shattered-pane hole passes the
-      // round through, exactly like los.js's blockedBy (breach/shoot-through).
-      if (hits) for (let i = 0; i < hits.length; i++) {
-        const h = hits[i];
-        if (h.distance >= dist) break;
-        const n = h.face && h.face.normal;
-        if (CBZ.cityShotHole && CBZ.cityShotHole(h.point.x, h.point.y, h.point.z, n ? n.x : 0, n ? n.z : 0)) continue;
-        end = h.distance * 0.98;
-        break;
-      }
+      if (hits && hits.length && hits[0].distance < dist) end = hits[0].distance * 0.98;
     }
     _jitTo.x = from.x + nx * end; _jitTo.y = from.y + ny * end; _jitTo.z = from.z + nz * end;
     return _jitTo;

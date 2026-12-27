@@ -23,16 +23,16 @@
 
 <!-- styles, split by concern -->
 <link rel="stylesheet" href="css/base.css">
-<link rel="stylesheet" href="css/hud.css?v=map2+nukerocket1213+trunkped1214+fix1214+front1221+map1224+career1226+freedom1226+command1226">
+<link rel="stylesheet" href="css/hud.css?v=respawn1227+nukerocket1213+trunkped1214+fix1214+front1221+map1224+career1226+freedom1226+command1226">
 <link rel="stylesheet" href="css/survival_hud.css?v=pace1015">
 <link rel="stylesheet" href="css/screens.css?v=answers1224">
 <link rel="stylesheet" href="css/shark_title.css?v=thumb1222b+frboot">
-<link rel="stylesheet" href="css/mobile.css?v=answers1224+thumb1222b+frboot+front1221">
+<link rel="stylesheet" href="css/mobile.css?v=meter1227+thumb1222b+frboot+front1221">
 <link rel="stylesheet" href="css/inventory.css?v=haskbd1014">
 <link rel="stylesheet" href="css/city.css?v=one1224">
 <link rel="stylesheet" href="css/race_hud.css?v=rh1226">
 <link rel="stylesheet" href="css/campaign.css?v=horse1227+street1226+motion1226">
-<link rel="stylesheet" href="css/interact_touch.css?v=answers1224">
+<link rel="stylesheet" href="css/interact_touch.css?v=meter1227">
 <link rel="stylesheet" href="css/title_hub.css?v=thumb1222b+frboot+stories1226+career1226+freedom1226b">
 <link rel="stylesheet" href="css/gunsmith.css?v=range1226">
 </head>
@@ -1158,7 +1158,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- how a prison run ends: the run out past the wall, the fade, one line (after state.js and save.js) -->
 <script src="src/systems/escapeend.js?v=end1"></script>
 <script src="src/systems/runstats.js?v=end1"></script>
-<script src="src/systems/touch.js?v=horse1227+sea1224d+motion1226"></script>
+<script src="src/systems/touch.js?v=meter1227+sea1224d+motion1226"></script>
 <script src="src/systems/touch_vehicle.js?v=war1226a+freedom1226+command1226"></script>
 <!-- THE WAY OUT of any seat (car, boat, cockpit, armor, saddle, chair, bed):
      CBZ.seatState/seatExit, the key pinned on the door, the one touch EXIT. -->
@@ -1169,9 +1169,9 @@ document.body.appendChild(b);}}catch(e){}})();
      per-frame poll joins the updater sort; feeds the same CBZ.keys/CBZ.cam
      the keyboard + touch layers use. -->
 <script src="src/systems/gamepad.js?v=one1224"></script>
-<script src="src/systems/fpsmode.js?v=war1226a+ride2+acoustic1225+career1226+range1226+shops1226+motion1226"></script>
+<script src="src/systems/fpsmode.js?v=respawn1227+ride2+acoustic1225+career1226+range1226+shops1226+motion1226"></script>
 <script src="src/systems/surfacehit.js?v=main1225+mem1220b+mem1220j"></script>
-<script src="src/systems/gunfx.js?v=mis1224+range1226"></script>
+<script src="src/systems/gunfx.js?v=meter1227+range1226"></script>
 <script src="src/systems/intimidate.js?v=big1225+jail4"></script>
 
 <!-- 4c. SURVIVAL — natural-disaster battle royale (a second game mode).
@@ -1691,7 +1691,7 @@ document.body.appendChild(b);}}catch(e){}})();
      pools. Pure builders, no placement; props.js (next) places them. -->
 <script src="src/city/street_hardware.js?v=smoke1224c+career1226"></script>
 <script src="src/city/trolley.js?v=trolley1222q"></script>
-<script src="src/city/props.js?v=build1+brk2+tsn6+sign1226+career1226"></script>
+<script src="src/city/props.js?v=meter1227+brk2+tsn6+sign1226+career1226"></script>
 <script src="src/city/streetprops_kit.js?v=l3d1205+l3d3h+sign1226+career1226"></script>
 <!-- props-with-purpose: seat/bed anchor registry + sit/sleep poses + the
      wanted-poster interact hook. Revert: CBZ.CONFIG.PROPS_PURPOSE = false. -->
@@ -2071,7 +2071,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- AIMING DOWN THE SIGHTS: the gun's sight solved onto the eye in first
      person, reticles at infinity on red-dot glass, a real scope (magnified
      second camera in the ocular), sway + breath, the 3P cheek weld. -->
-<script src="src/systems/sights.js?v=perf1224h+range1226"></script>
+<script src="src/systems/sights.js?v=meter1227+range1226"></script>
 <!-- missile lock-on squares + homing hand-off. After fpsmode/weapons (whose
      fire paths it feeds). Revert: CBZ.CONFIG.WEAPON_LOCKON = false. -->
 <script src="src/systems/lockon.js?v=dog1222e"></script>
@@ -2165,13 +2165,13 @@ document.body.appendChild(b);}}catch(e){}})();
      prop rummage (interact.js), all of which are already loaded here.
      CBZ.cityJobs (aigoals.js, below) is only ever read at RUN time.
      Revert with ?cfg_ROLE_VERBS=0 / ?cfg_OBJECT_VERBS=0. -->
-<script src="src/city/roleverbs.js?v=r49c+corpse1213"></script>
+<script src="src/city/roleverbs.js?v=meter1227+corpse1213"></script>
 <script src="src/city/restrain.js?v=board1223+fix1214+range1226+shops1226+motion1226"></script>
 <!-- the trunk: a lid that opens, a body that rides in it (restrain.js's stow puts him there) -->
 <script src="src/city/cartrunk.js?v=fixes63"></script>
 <script src="src/city/carthings.js?v=r27a"></script>
 <script src="src/city/custody.js?v=main1225+gangvans1208+jail4+career1226"></script>
-<script src="src/city/combat.js?v=war1226a+floors1209+glass1213+fix1214+acoustic1225+career1226+range1226+motion1226"></script>
+<script src="src/city/combat.js?v=meter1227+floors1209+glass1213+fix1214+acoustic1225+career1226+range1226+motion1226"></script>
 <!-- B7 — RESOURCES: harvest nodes (needs CBZ.assets/placement/CBZ.CITY
      already loaded, and CBZ.cityEcon's Wood/Stone/Scrap/Hatchet/Pickaxe
      entries above). Loads right after city/combat.js, whose lightAttack/
@@ -2186,7 +2186,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/helditems.js?v=smoke1224a"></script>
 <script src="src/city/armored.js?v=fw31"></script>
 <script src="src/city/kill_replay.js?v=career1226+dispatch1226"></script>
-<script src="src/city/death.js?v=spikes3+r26a+fall1208+corpse1213+blood1225a&frontier1220+sl1+career1226+dispatch1226+shops1226+raids1226"></script>
+<script src="src/city/death.js?v=respawn1227+r26a+fall1208+corpse1213+blood1225a&frontier1220+sl1+career1226+dispatch1226+shops1226+raids1226"></script>
 <script src="src/city/camera.js?v=deathcam1009"></script>
 <script src="src/city/ragdoll.js?v=people1+corpse1213+mem1220e+career1226+motion1226"></script>
 <script src="src/city/carstrike.js?v=people1+chop1222"></script>
