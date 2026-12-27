@@ -14,8 +14,11 @@
            ra, ba      aggression 0..1 (default .7)
            gap         metres between the sides at the start (default 2.4)
            hp          each man's gauge (default 100), bhp for blue alone
+           mercy       seconds a man who is out cold is still fair game (default 0)
            tired       0..1: they start this winded
            rl, bl      what a side wears (an outfit id: police, soldier, hoodie ...)
+           wall        metres behind blue: a brick wall to be backed up against
+           track       r0, b0 ...: the orbit cameras stay on that man
            bend        pitch:turn:side[:hips] rad: every trunk held there
            do          a list of  t:who:what  orders instead of the fighters:
                        what = a blow (jab cross hook upper body overhand elbow
@@ -80,6 +83,12 @@ CBZ.lab.kit("fight", {
         W.men.push(a);
       }
     });
+    if (+P.wall > 0) {
+      const x = 1.2 + +P.wall, m = new THREE.Mesh(new THREE.BoxGeometry(0.3, 2.6, 12), new THREE.MeshLambertMaterial({ color: 0x8a5a48 }));
+      m.position.set(x + 0.15, 1.3, 0); m.receiveShadow = m.castShadow = true; W.scene.add(m);
+      if (CBZ.colliders) { CBZ.colliders.push({ minX: x, maxX: x + 0.3, minZ: -6, maxZ: 6, y0: 0, y1: 2.6 }); if (CBZ.rebuildColliderGrid) CBZ.rebuildColliderGrid(); }
+      W.wallX = x;
+    }
     CBZ.npcs = W.men;                       // the roster the shared systems sweep
     W.alive = function (m) { return !m.out && !m.dead; };
     W.nearest = function (m) {
@@ -98,8 +107,10 @@ CBZ.lab.kit("fight", {
       const dmg = (3 + 7 * (res.force || res.power || 0.5)) * (res.dmgMul == null ? 1 : res.dmgMul) * (res.weapon && res.weapon.blade ? 2 : 1);
       t.hp -= dmg;
       W.event(res.attacker.name, res.kind + " -> " + t.name + " " + res.zone + " " + (res.force || 0).toFixed(2) + (res.blocked ? " (guard)" : ""));
-      if (res.ko) { t.out = "ko"; return; }
-      if (t.hp <= 0) { t.out = "stoppage"; res.reaction = "knockdown"; res.ko = true; }
+      if (res.ko || t.hp <= 0) {
+        if (!res.ko && !V.body(t).down()) { res.reaction = "knockdown"; res.ko = true; }
+        if (!t.going) { t.going = res.ko ? "ko" : "stoppage"; t.goAt = CBZ.lab.t + (+P.mercy || 0); t.hp = 1e9; if (t.F) t.F.leave(); }
+      }
     };
     const O = { perform: true, quit: false, onLand: W.onLand };
     // order 21: before the bodies are drawn, as a page's own npc brain runs
@@ -114,7 +125,7 @@ CBZ.lab.kit("fight", {
             const act = m.F.tick(dt, e, O);
             if (act && act.type === "strike") W.thrown++;
             const d = Math.hypot(e.pos.x - m.pos.x, e.pos.z - m.pos.z), g = m.F.goal;
-            if (g.on && !V.strikeOf(m) && (d > 2.3 || Math.hypot(g.x - m.pos.x, g.z - m.pos.z) > 0.6)) {
+            if (g.on && !V.strikeOf(m) && !(V.engaged && V.engaged(m)) && (d > 2.3 || Math.hypot(g.x - m.pos.x, g.z - m.pos.z) > 0.6)) {
               const gx = g.x - m.pos.x, gz = g.z - m.pos.z, gl = Math.hypot(gx, gz);
               if (gl > 0.3 && !(ch.footStep && ch.footStep.on)) {
                 m._v = Math.min(gl > 3 ? 3.2 : 1.3, (m._v || 0) + 5 * dt); spd = m._v;
@@ -132,7 +143,7 @@ CBZ.lab.kit("fight", {
       const men = W.men;
       for (let i = 0; i < men.length; i++) for (let j = i + 1; j < men.length; j++) {
         const a = men[i], c = men[j];
-        if (V.body(a).down() || V.body(c).down()) continue;
+        if (V.body(a).down() || V.body(c).down() || (V.locked && V.locked(a, c))) continue;
         const dx = c.pos.x - a.pos.x, dz = c.pos.z - a.pos.z, d = Math.hypot(dx, dz);
         if (d < 0.62 && d > 1e-4) { const q = (0.62 - d) * 0.5 / d; a.pos.x -= dx * q; a.pos.z -= dz * q; c.pos.x += dx * q; c.pos.z += dz * q; }
       }
@@ -150,10 +161,17 @@ CBZ.lab.kit("fight", {
         }
       }
     });
+    if (P.track) {
+      const on = W.men.filter(function (m) { return m.name[0] === String(P.track)[0]; })[+String(P.track).slice(1) || 0];
+      W.eye = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), new THREE.MeshBasicMaterial()); W.eye.visible = false;
+      W.eye.position.set(on.pos.x, 0.95, on.pos.z); W.scene.add(W.eye);
+      CBZ.onUpdate(95, function (dt) { const k = 1 - Math.exp(-2.2 * dt); W.eye.position.x += (on.pos.x - W.eye.position.x) * k; W.eye.position.z += (on.pos.z - W.eye.position.z) * k; });
+    }
     let kdSeen = 0;
     W.every(function () {
       let n = 0;
       for (const m of W.men) {
+        if (m.going && !m.out && CBZ.lab.t >= m.goAt) m.out = m.going; else if (m.going && !m.out) m.ko = Math.max(m.ko, 3);
         const c = m._mc || m._mcond;
         n += c && c.downs || 0;
         if (m.out && !m._counted) { m._counted = true; if (m.F) m.F.leave(); m.ko = 999; }
@@ -191,6 +209,7 @@ CBZ.lab.kit("fight", {
     });
   },
   frame: function (W) {
+    if (W.eye) return [W.eye];
     return W.men.map(function (m) { return m.group; });
   },
   probe: function (W) {
