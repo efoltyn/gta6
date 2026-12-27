@@ -1854,6 +1854,8 @@
   }
   CBZ.metroBuiltPlans = builtPlans;   // tools/lod-overlap-audit.mjs check 9
   // gather every building and lay the far plan (once per world)
+  // (a mansion brings its own far form, wings and roofs: city/mansions.js)
+  function ownFar(b) { return !!b.ownFar || b.dressStyle === "mansion"; }
   function builtBuild(A) {
     const MF = CBZ.metroFabric;
     if (!MF || !MF.prepare || !MF.fadeMaterial || !THREE) return false;
@@ -1867,7 +1869,7 @@
     // registry, and the live one is the later)
     for (let i = shells.length - 1; i >= 0; i--) {
       const b = shells[i];
-      if (b && b.group && !b.park) roofKnown(b, builtPut(shellRec(b, lotOf.get(b.group)), "shells"));
+      if (b && b.group && !b.park && !ownFar(b)) roofKnown(b, builtPut(shellRec(b, lotOf.get(b.group)), "shells"));
     }
     BUILT.shellsSeen = shells.length;
     // the plans of this world's towns whose builder may not have run
@@ -1911,7 +1913,7 @@
       // a filling station is not a shell (world/fuel_station.js): a painted
       // shell copy would stand on its forecourt for good, since no shell
       // ever arrives to dissolve it
-      if (!b || b.park || b.fuelStation) continue;
+      if (!b || b.park || b.fuelStation || ownFar(b)) continue;
       let rec;
       if (b.group) rec = builtPut(shellRec(b, lot), "lots");
       else {
@@ -2019,7 +2021,7 @@
     if (BUILT.shellsSeen > shells.length) BUILT.shellsSeen = shells.length;
     for (let i = BUILT.shellsSeen; i < shells.length; i++) {
       const b = shells[i];
-      if (!b || !b.group || b.park || !Number.isFinite(b.ox) || !Number.isFinite(b.oz)) continue;
+      if (!b || !b.group || b.park || ownFar(b) || !Number.isFinite(b.ox) || !Number.isFinite(b.oz)) continue;
       const bw = +b.w || 4, bd = +b.d || 4;
       let rec = builtFind(b.ox, b.oz);
       if (rec && rec.held) continue;                 // a station's spot: no far copy

@@ -4289,6 +4289,8 @@
       "varying vec3 vPN;",
       "#include <fog_pars_fragment>",
       "void main() {",
+      // (uPoolSize.z: 0 a rectangle, 1 round, 2 a garden pond: standing water over mud, no tiles)
+      "  bool pond = uPoolSize.z > 1.5; cbzStill = pond ? 1.0 : 0.0;",
       "  vec3 V = normalize(cameraPosition - vPW);",
       "  vec2 p = vPW.xz;",
       "  float fp = max(max(length(dFdx(p)), length(dFdy(p))), 0.002);",
@@ -4314,6 +4316,7 @@
       "    vec2 fpp = p + rt.xz / max(0.2, -rt.y) * uPoolDepth;",
       "    vec2 tg = abs(fract(fpp / 0.25) - 0.5);",
       "    vec3 floorC = mix(uPoolTile, uPoolLine, smoothstep(0.47, 0.5, max(tg.x, tg.y)) * 0.35);",
+      "    if (pond) floorC = vec3(0.30, 0.27, 0.18);",
       "    vec2 ca = fpp * 0.34 + vec2(uSeaTime * 0.04, uSeaTime * 0.022);",
       "    vec2 cb = vec2(fpp.y, -fpp.x) * 0.27 + vec2(-uSeaTime * 0.03, uSeaTime * 0.037);",
       "    float cau = min(texture(uCaustic, ca).r, texture(uCaustic, cb).r);",

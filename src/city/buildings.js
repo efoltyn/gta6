@@ -6539,7 +6539,7 @@
     const slabW = ixMax - slabMinX, slabCx = (slabMinX + ixMax) / 2, slabD = izMax - izMin, slabCz = (izMin + izMax) / 2;
     const rTop = storeys * FH;
     // FACADE MASSING: parapet height varies per building (0.55..1.05)
-    const pp = 0.55 + vhash * 0.5;
+    const pp = opts.parapet != null ? opts.parapet : 0.55 + vhash * 0.5;   // (a pitched roof of the caller's own sits lower: city/mansions.js)
     const cityRetail = !!(opts.retail && CBZ.game && CBZ.game.mode === "city");
     const FACES = FO.faces(w, d);
     const h01b = (salt) => (CBZ.hash01 ? CBZ.hash01(ox, oz, salt) : 0.42);
@@ -7355,6 +7355,26 @@
       }
     }
 
+    /* ---- WAYS THROUGH THE WALL (opts.ways: [{ s, k, t, w, h, leaf, col }]) ----
+       A house of several blocks is walked through: the hall into a wing, the salon
+       onto its terrace, a landing onto the roof of the loggia. Any face, any storey,
+       t the middle along the face; leaf "glass" | "house" hangs a pair of doors,
+       nothing leaves an open archway. They ride with the fire escape's doors. */
+    for (const q of opts.ways || []) {
+      const f = FACES[q.s], sp = faceSpan(f), W0 = q.w || DOORW, k = Math.min(storeys - 1, q.k | 0);
+      const tc = Math.max(sp[0] + W0 / 2 + 0.3, Math.min(sp[1] - W0 / 2 - 0.3, q.t));
+      const ex = { s: q.s, k: k, t0: tc - W0 / 2, t1: tc + W0 / 2, h: Math.min(FH - 0.3, q.h || DOORH), way: true, leaf: q.leaf || null, col: q.col };
+      const a0 = ex.t0 - 0.3, a1 = ex.t1 + 0.3;
+      for (let i = openings.length - 1; i >= 0; i--) {
+        const op = openings[i];
+        if (op.s !== ex.s || op.k !== k || op.t1 <= a0 || op.t0 >= a1) continue;
+        openings.splice(i, 1);
+        if (a0 - op.t0 >= 0.6) openings.push(Object.assign({}, op, { t1: a0 }));
+        if (op.t1 - a1 >= 0.6) openings.push(Object.assign({}, op, { t0: a1 }));
+      }
+      exits.push(ex);
+    }
+
     if (late()) { yield; pace(true); }
     // ---- 3. THE WALL, BUILT ROUND THE OPENINGS ---------------------------------
     const wallBoxes = [];                         // [x0,x1,y0,y1,z0,z1] for the resolver
@@ -7386,7 +7406,7 @@
         for (const op of openings) if (op.s === f.s && op.k === k) holes.push({ a0: op.t0, a1: op.t1, y0: op.y0, y1: op.y1 });
         if (doorHole && k === 0 && f.s === doorSide) holes.push({ a0: doorHole.t0, a1: doorHole.t1, y0: -1, y1: doorTop });
         // (the fire escape's doors, one a storey: opts.fireEscape above)
-        for (const ex of exits) if (ex.s === f.s && ex.k === k) holes.push({ a0: ex.t0, a1: ex.t1, y0: fy0 - 0.05, y1: fy0 + DOORH });
+        for (const ex of exits) if (ex.s === f.s && ex.k === k) holes.push({ a0: ex.t0, a1: ex.t1, y0: fy0 - (ex.way && !k ? 1 : 0.05), y1: fy0 + (ex.h || DOORH) });
         if (k === 0) for (const ro of rollers) if (ro.s === f.s && !ro.face) holes.push({ a0: ro.t0, a1: ro.t1, y0: -1, y1: ro.y1 });
         if (k === 0) for (const bb of bays) if (bb.s === f.s) holes.push({ a0: bb.t0, a1: bb.t1, y0: -1, y1: bb.y1 });
         if (k > 0) for (const bb of bays) if (bb.tall && bb.s === f.s && bb.y1 > fy0) holes.push({ a0: bb.t0, a1: bb.t1, y0: fy0 - 1, y1: bb.y1 });
@@ -7663,6 +7683,21 @@
     // rig's other end or two storeys off, out of its reach.
     for (const ex of exits) {
       const f = FACES[ex.s], fy = ex.k * FH, tc = (ex.t0 + ex.t1) / 2, W0 = ex.t1 - ex.t0;
+      if (ex.way) {
+        // the threshold, level with the floor inside; a leaf pair where it is a door
+        const top = ex.k ? fy + 0.004 : 0.144, sill = FO.at(f, tc, 0, -WT / 2, W0, 0, WT + 0.02);
+        lbox(sill[0], top - 0.06, sill[2], sill[3], 0.12, sill[5], 0xb8b2a6, { plat: true });
+        if (!ex.leaf) continue;
+        const lt = ex.h - 0.06, glass = ex.leaf === "glass";
+        FO.door(E, f, { t: tc, w: W0, y: fy + (ex.k ? 0.02 : DOOR_SILL), top: fy + ex.h, leafTop: fy + lt, leafW: W0 - 0.16, recess: FO.DOOR.LEAF_RECESS, depth: WT * 0.5 },
+          "house", { step: false, light: false, number: null, frameCol: ex.col != null ? ex.col : 0x2f3336, stoneCol: WPAL.stone, own: true });
+        const pt = FO.at(f, tc, 0, 0, 0, 0, 0), n0 = bgroup.children.length;
+        const dr = makeDoorPanel(bgroup, ox, oz, { x: pt[0], z: pt[2], nx: f.horiz ? 0 : -f.out, nz: f.horiz ? -f.out : 0 }, W0,
+          { recess: FO.DOOR.LEAF_RECESS, y0: 0.155, y1: lt, double: W0 > 1.3, glazed: glass, home: !glass, paint: ex.col });
+        if (fy) for (let i = n0; i < bgroup.children.length; i++) bgroup.children[i].position.y += fy;
+        if (dr) { if (fy && dr.col) { dr.col.y0 += fy; dr.col.y1 += fy; } if (fy) dr.doorY = fy + 1.5; doorRecs.push(dr); }
+        continue;
+      }
       FO.door(E, f, { t: tc, w: W0, y: fy + 0.02, top: fy + DOORH, leafTop: fy + DOORH - 0.04, leafW: W0 - 0.16, recess: FO.DOOR.LEAF_RECESS, depth: WT * 0.5 },
         "house", { step: false, light: false, number: null, frameCol: 0x2b2824, stoneCol: WPAL.stone });
       const pt = FO.at(f, tc, 0, 0, 0, 0, 0);
@@ -7713,10 +7748,12 @@
     const HOMELY = !!(dressedId && (HOUSE_STYLES[dressedId] || (TOWNHOUSE_STYLES[dressedId] && storeys <= 4)));
     const PITCHED = fine ? !!fine.roofed : HOMELY && roofCrowned && !openRoof && !/^(adobe|desertmod|techhouse|terracevilla)$/.test(dressedId);
     if (!PITCHED) {
-    dbox(0, rTop + pp + 0.05, d / 2 - WT / 2, w + 0.16, 0.1, WT + 0.16, TRIM);
-    dbox(w / 2 - WT / 2, rTop + pp + 0.05, slabCz, WT + 0.16, 0.1, slabD + 0.1, TRIM);
-    dbox(0, rTop + pp + 0.05, -d / 2 + WT / 2, w + 0.16, 0.1, WT + 0.16, TRIM);
-    dbox(-w / 2 + WT / 2, rTop + pp + 0.05, slabCz, WT + 0.16, 0.1, slabD + 0.1, TRIM);
+    // (opts.ownFace: the caller lays its own walls, corners, plinth and cornice over the shell: city/mansions.js)
+    const LIP = opts.ownFace ? 0.02 : 0.16;
+    dbox(0, rTop + pp + 0.05, d / 2 - WT / 2, w + LIP, 0.1, WT + LIP, TRIM);
+    dbox(w / 2 - WT / 2, rTop + pp + 0.05, slabCz, WT + LIP, 0.1, slabD + LIP - 0.06, TRIM);
+    dbox(0, rTop + pp + 0.05, -d / 2 + WT / 2, w + LIP, 0.1, WT + LIP, TRIM);
+    dbox(-w / 2 + WT / 2, rTop + pp + 0.05, slabCz, WT + LIP, 0.1, slabD + LIP - 0.06, TRIM);
     }
     // base flashing + termination bar on the four inner faces that meet the membrane
     if (!PITCHED) {
@@ -7768,7 +7805,7 @@
     // (MASONRY skips this band: its base is a real grade plinth + water table +
     // the textured veneer, all emitted by bldMasonryDress/veneerBand, and a flat
     // painted plinth on top of them would just z-fight the brick.)
-    if (!opts.garageGround && !HOMELY && !fine && !(MASONRY && CBZ.bldMasonryDress)) {
+    if (!opts.garageGround && !HOMELY && !fine && !opts.ownFace && !(MASONRY && CBZ.bldMasonryDress)) {
       for (const f of FACES) {
         if (f.s === doorSide) continue;
         if (rollers.some(function (ro) { return ro.s === f.s; })) continue;
@@ -7803,7 +7840,7 @@
     // untouched. Deterministic per lot via CBZ.hash01(ox,oz,salt) — never rng(),
     // never a shared-stream draw. Skips the bespoke flagship (garageGround).
     let crownRect = null;   // building-local footprint of the setback crown (roof plant keeps off it)
-    if ((CBZ.CONFIG ? CBZ.CONFIG.BUILDING_MASSING_V2 !== false : true) && !opts.garageGround && !fine) {
+    if ((CBZ.CONFIG ? CBZ.CONFIG.BUILDING_MASSING_V2 !== false : true) && !opts.garageGround && !fine && !opts.ownFace) {
       const h01 = (salt) => CBZ.hash01 ? CBZ.hash01(ox, oz, salt) : 0.4;
       // a projecting horizontal belt wrapping a centred rectangle at world height y.
       const beltAt = (cx0, cz0, bw, bd, y, proj, th, c) => {
@@ -7935,7 +7972,7 @@
       if (doorHole) holes.push({ s: doorSide, t0: doorHole.t0, t1: doorHole.t1, y0: 0, y1: doorTop });
       for (const ro of rollers) if (!ro.face) holes.push({ s: ro.s, t0: ro.t0, t1: ro.t1, y0: 0, y1: ro.y1 });
       // (the fire escape's doors are walked through: a grammar's sill or band across one goes)
-      for (const ex of exits) holes.push({ s: ex.s, t0: ex.t0, t1: ex.t1, y0: ex.k * FH - 0.05, y1: ex.k * FH + DOORH, reach: 0.4 });
+      for (const ex of exits) holes.push({ s: ex.s, t0: ex.t0, t1: ex.t1, y0: ex.k * FH - 0.05, y1: ex.k * FH + (ex.h || DOORH), reach: ex.way ? 0 : 0.4 });
       // THE DRIVE-IN BAYS ARE HOLES TOO. They were never in this list, so a
       // grammar's ground storey (brick's dark storefront "glass", its water
       // table and spandrel panels; stone's plinth ring and sills) was laid
@@ -8022,6 +8059,7 @@
       dressStyle: dressedId,                         // the grammar actually worn (null = bare shell)
       kitSign: kitSign,                              // the grammar's sign panel {s, y, h, w, proj} (building-local)
       fePlan: fePlan,                                // the fire escape this shell was built for (its face, landings, doors), or null
+      ways: exits.filter((e) => e.way),
       kitFlankSigns: kitFlankSigns,                  // [{s, y, h, w, proj}] name bands on side walls (building-local), or null
       openFront: !!opts.showroom,                    // (its cars stand behind clear glass from any distance: no painted room in it, city/interiorlight.js)
       shopBays: shopBays.length ? shopBays : null,   // a shop front's glazed bays on the door face, [t0, t1, y0, y1] in the face's tangent
@@ -11342,6 +11380,7 @@
       occupied.push(lot); city.lots.push(lot);
     };
     for (let i = 0; i < specs.length; i++) { yield; place(specs[i], i); }
+    if (CBZ.mansions && CBZ.mansions.city) yield* CBZ.mansions.place(city, CBZ.mansions.city);       // (houses of several blocks on their own land: city/mansion_designs.js)
   });
 
   // (a build that can stop, config.js CBZ.steps: at every parcel)
