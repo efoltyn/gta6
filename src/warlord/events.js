@@ -3365,7 +3365,6 @@
        roster. They fall in on load. */
     W.on("loaded", function () { safe(sweepJoiners); });
     W.on("campaign:ready", function () { safe(rollWeather); safe(paintChips); });
-    W.on("phase:campaign", function () { setTimeout(function () { safe(pending); }, 600); });
     /* THE WIN IS CHECKED WHEREVER A PROVINCE CHANGES HANDS, not only at dawn.
        Taking your thirty-second province in a battle at noon has to end the
        run at noon; waiting for the next dawn is a game that says nothing
