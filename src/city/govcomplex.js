@@ -6430,6 +6430,7 @@
         const main = yield* civic(root, BCX, BCZ, BW, BD, 2, M.steel, GZ > 0 ? 1 : 0, null, "Freeport Warehouse",
           { district: "industrial", dress: { style: "warehouse" } });
         yield;
+        if (main && main.b && CBZ.metroFabric && CBZ.metroFabric.shellSign) CBZ.metroFabric.shellSign({ name: "Freeport Warehouse" }, main.b, "warehouse");
         // a shallow monitor roof so the box does not read as a shoebox
         // (a plate 27 m wide hung in the air a metre and a half over the roof, out past both walls.
         // It is a monitor now: an upstand on the roof, a strip of windows, a ridge)
