@@ -542,6 +542,8 @@
   HL.movers = function () { return RECS; };
   // every gate and garage door hung now (the lab has no player to come near them)
   HL.hang = function () { for (const r of RECS) if (!r.on && (r.gate || r.doors) && attached(r)) recOn(r); };
+  // garage doors that stand elsewhere than on a house lot (city/mansions.js)
+  HL.addMover = function (rec) { rec.seq = ++RSEQ; RECS.push(rec); return rec; };
 
   let _mat = null;
   function yardMat() {

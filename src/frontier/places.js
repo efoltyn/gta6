@@ -235,6 +235,7 @@
     yield;F.capital?.(A,sign);                                                          // (capital.js)
     yield;F.westEstate?.(A);                                                           // (estate_west.js)
     yield;F.southEstate?.(A);yield;F.sitesStand?.(A);                                                          // (estate_south.js)
+    if(C.mansions&&C.mansions.frontier)yield* C.mansions.place(A,C.mansions.frontier); // (mansion_designs.js)
   });
   // Sample separate stretches of each habitat so a lucky valley cannot
   // claim the whole population. One shared herd per band, solitary bears.

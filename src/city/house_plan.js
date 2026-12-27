@@ -184,7 +184,9 @@
     const out = [];
     // THE BACK DOOR IS A HOLE IN THE WALL TOO. It is not among the openings, and nobody in here knew of
     // it: from inside Renner's house its back door was plaster, with a table before it
-    const bd = b.backDoor, ops = bd && bd.t != null ? (b.openings || []).concat([{ s: bd.s, t0: bd.t - 0.8, t1: bd.t + 0.8, y0: -1, y1: 2.27, k: 0, out: true }]) : b.openings || [];
+    const bd = b.backDoor, ops = bd && bd.t != null ? (b.openings || []).concat([{ s: bd.s, t0: bd.t - 0.8, t1: bd.t + 0.8, y0: -1, y1: 2.27, k: 0, out: true }]) : (b.openings || []).slice();
+    // (and the doorways into the next block of the house, or onto a terrace: buildings.js opts.ways)
+    for (const w of b.ways || []) ops.push({ s: w.s, t0: w.t0 - 0.02, t1: w.t1 + 0.02, y0: -1 + w.k * b.FH, y1: w.k * b.FH + w.h + 0.02, k: w.k, out: true });
     for (let i = 0; i < ops.length; i++) {
       const op = ops[i];
       if (!op || op.door || !(op.t1 > op.t0)) continue;
