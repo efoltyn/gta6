@@ -185,7 +185,7 @@
       box("wood",q.x-9,.9,z1-.7,4.4,.08,.7);for(const e of [-2,0,2])box("wood",q.x-9+e,.45,z1-.7,.1,.9,.6);box("iron",q.x-9,1.7,z1-.34,3.8,.9,.05);for(let i=0;i<9;i++)box("steel",q.x-10.6+i*.4,1.7+.1*(i%3),z1-.3,.05,.34+.08*(i%2),.03);for(const e of [0,.7])K.cyl(e?"green":"iron",q.x+14+e*.2,.55,z1-.8-e,.29,.29,.88,12);}
     // the man at the gate has a hut with a window on the drive
     {const q=P.gatehouse,x=q.x,z=q.z;F.hut(K,{x,z,w:q.w,d:q.d,h:2.87,face:"x-",at:.6,dw:1,dh:2.1,wall:"white",leaf:"wood",iron:"iron",floor:"stone",windows:[["left",0,2.6,1.25,2.25]]});
-      kit(x,z,1,0,(S,PR)=>{const a=q.d/2,c=q.w/2;S.sweep([[-a,-c],[-a,c],[a,c],[a,-c]],2.68,PR.cornice(.24,.16),"plain",DRESSED,{closed:true});S.hip(-a,a,-c,c,2.92,[[-.5,0],[c,(c+.5)*.45]],"tile",TILE,EAVE);S.finial(0,0,2.9+(c+.5)*.45,.7,DRESSED);});box("lamp",x,2.6,z-q.d/2-.12,1.2,.1,.14);F.lightAt?.(A,X+x,2.7,Z+z-q.d/2-1.4,0);}
+      kit(x,z,1,0,(S,PR)=>{const a=q.d/2,c=q.w/2;S.sweep([[-a,-c],[-a,c],[a,c],[a,-c]],2.68,PR.cornice(.24,.16),"plain",DRESSED,{closed:true});S.hip(-a,a,-c,c,2.92,[[-.5,0],[c,(c+.5)*.45]],"tile",TILE,EAVE);S.finial(0,0,2.9+(c+.5)*.45,.7,DRESSED);S.poly([[-a,2.89,-c],[a,2.89,-c],[a,2.89,c],[-a,2.89,c]],"boards",0x9a7450);});box("lamp",x,2.6,z-q.d/2-.12,1.2,.1,.14);F.lightAt?.(A,X+x,2.7,Z+z-q.d/2-1.4,0);}
     // ---- the court: gravel, a round of stone with an old tree in it
     F.patch?.(A.root,[{path:[[X+57,Z-30],[X+36,Z-30],[X+20,Z-25],[X+10,Z-14]],half:4.4},{x:X+P.court.x,z:Z+P.court.z,w:33,d:33},{path:[[X+12,Z+14],[X+18,Z+28],[X+20,Z+40]],half:6},{x:X+P.garage.x,z:Z+P.garage.z-9.6,w:P.garage.w+3,d:12},{path:[[X+18,Z+4],[X+35,Z+11]],half:1.9},{path:[[X+36,Z-28],[X+44,Z-36],[X+44,Z-41]],half:1.8}],"marl");
     {const q=P.court;K.cyl("stoneB",q.x,.26,q.z,4.1,4.2,.52,28);K.cyl("soil",q.x,.5,q.z,3.7,3.7,.08,28);K.solid(q.x-3.7,q.x+3.7,q.z-3.7,q.z+3.7,0,.52);for(let i=0;i<4;i++){const a=i*Math.PI/2+.4;box("lamp",q.x+Math.cos(a)*3.2,.62,q.z+Math.sin(a)*3.2,.16,.16,.16);}F.lightAt?.(A,X+q.x,2.4,Z+q.z+3,0);}
@@ -194,6 +194,8 @@
         const c=(x1-x0)/2+.4,a=d/2-.1;                                                             // a runs north from the salon's wall to the house's, c east along the roof
         for(const [x,z] of posts)S.column(zc-z,x+27,0,E-.3,.2,DRESSED,{order:"tuscan"});for(const s of [-1,1])S.box(s*a-(s>0?.62:0),s*a+(s>0?0:.3),E-.3,E,-c+.02,c-.02,"plain",WHITE,"t");for(const s of [-1,1])S.box(-a+.3,a-.62,E-.3,E,s>0?c-.42:-c+.02,s>0?c-.02:-c+.42,"plain",WHITE,"t");
         S.gable(-a,a,-c,c,E,a*.34,"tile",TILE,{over:0,verge:.35,vergeB:.35,trim:0x6e5038,soffit:0x8a6a4a,wallLay:"stucco",wallCol:WHITE,wallC:-.02,caps:TILE,capLay:"tile",capR:.12,board:.2});
+        // from underneath: its boards, and the two gables' inner faces
+        {const t=E+a*.34-.03;for(const s of [-1,1]){const v=[[s*a,E-.03,-c],[0,t,-c],[0,t,c],[s*a,E-.03,c]];S.poly(s<0?v:v.reverse(),"boards",0x9a7450);}const g=[[-a,E-.03],[a,E-.03],[0,t]];S.panel(g,-c+.03,"stucco",WHITE);S.at2(-1,()=>S.panel(g,-c+.03,"stucco",WHITE));}
         for(let i=0,m=9;i<=m;i++){const z=-c+.5+(2*c-1)*i/m;S.beam([-a,E+.02,z],[a,E+.02,z],.16,.2,"wood",0x6e5038);}});for(const x of [-36,-27,-18]){box("lamp",x,3.1,zc,.34,.1,.34);F.lightAt?.(A,X+x,3,Z+zc,0);}F.patch?.(A.root,[{x:X-27,z:Z+zc,w:32,d:d+1}],"terrace");}
     // ---- the terrace on the water. Keep the party guests and the night
     // watch on level ground, with a clear walk from the house to the boat.
@@ -326,7 +328,7 @@
     for(let j=0;j<4;j++)for(let i=0;i<4;i++)box(i%2?"wood":"plank",36,.13+j*.26,W.z0-.55-i*.31,2.6-.12*((i+j)%3),.24,.28,((i*7+j*3)%5-2)*.012);K.solid(34.7,37.3,W.z0-1.7,W.z0-.4,0,1.04);K.plat(34.7,37.3,W.z0-1.7,W.z0-.4,1.04);
     for(const [a,b,c] of [[35.2,.28,0],[36.6,.28,0],[35.9,.84,0],[35.2,.28,.95],[36.6,.28,.95]])box("straw",a,b,W.z0+.85+c,1.32,.54,.86);K.solid(34.5,37.3,W.z0+.4,W.z0+1.3,0,1.1);K.plat(34.5,37.3,W.z0+.4,W.z0+1.3,1.1);K.solid(34.5,37.3,W.z0+1.3,W.z0+2.25,0,.56);K.plat(34.5,37.3,W.z0+1.3,W.z0+2.25,.56);
     // ---- beds along the walls, clipped hedges either side of the way from the gate
-    for(const [x,z,w,d] of [[-12.5,-16.6,1.1,9],[-7.6,-20.6,9,1.1],[22.4,-9.6,1.1,13],[22.4,15,1.1,9],[-12.5,14.4,1.1,8],[-4,19.4,16,1.1],[-10,-52.6,14,1.4],[24,-52.6,14,1.4],[W.x1-2,-2,1.4,22]]){box("green",x,.55,z,w,1.1,d);K.solid(x-w/2,x+w/2,z-d/2,z+d/2,0,1);}
+    {const beds=[[-12.5,-16.6,1.1,9],[-7.6,-20.6,9,1.1],[22.4,-9.6,1.1,13],[22.4,15,1.1,9],[-12.5,14.4,1.1,8],[-4,19.4,16,1.1],[-10,-52.6,14,1.4],[24,-52.6,14,1.4],[W.x1-2,-2,1.4,22]];kit(0,0,0,1,S=>{for(const [x,z,w,d] of beds)S.hedge(x-w/2,x+w/2,z-d/2,z+d/2,0,1.1,0x3a5530);});for(const [x,z,w,d] of beds)K.solid(x-w/2,x+w/2,z-d/2,z+d/2,0,1);}
     F.finishPaint(K,M,{lamp:false,pane:false});
     if(C.markCollidersDirty)C.markCollidersDirty();
     // ---- what grows: cypresses by the drive and the house, a fig in the court, pines and scrub on the hill
