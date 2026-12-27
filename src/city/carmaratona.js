@@ -5,8 +5,8 @@
    than it needs; a back that falls in one line from the screen and is then cut off flat,
    because the air had stopped caring; a lip on the cut that keeps it on the road at a
    hundred and sixty. Hand-beaten aluminium: louvres punched in the hood, straps of hide to
-   hold that down, a filler one can open with a fist. The nose is cream so that the pits
-   could tell it at night. Three carburettors a bank breathe through the bulge in the hood.
+   hold that down, a filler one can open with a fist. Three carburettors a bank breathe
+   through the bulge in the hood.
 
    Inside there is what it needs to finish: cloth, a crackled dash, a gate of bare metal.
    Metres, the car's frame: +z nose, y from the road, +x left.
@@ -17,16 +17,16 @@
   const { P, lerp, ease, V, add, unit, mixV, Bench, pocket, phone } = K, flow = A.spline;
   // tail -2.23, rear axle -1.19 (arch -1.56 .. -0.82), door -0.76 .. 0.44, front axle 1.31 (arch 0.94 .. 1.68), nose 2.23
   const sculpt = A.hull({
-    sill: flow([[-2.23, 0.690], [-1.72, 0.805], [-1.19, 0.842], [-0.65, 0.798], [0.02, 0.742], [0.70, 0.768], [1.31, 0.820], [1.72, 0.758], [2.02, 0.622], [2.23, 0.470]]),
-    low: flow([[-2.23, 0.712], [-1.72, 0.832], [-1.19, 0.868], [-0.65, 0.826], [0.02, 0.772], [0.70, 0.798], [1.31, 0.846], [1.72, 0.778], [2.02, 0.628], [2.23, 0.458]]),
-    hip: flow([[-2.23, 0.706], [-1.72, 0.832], [-1.19, 0.872], [-0.65, 0.826], [0.02, 0.762], [0.70, 0.784], [1.31, 0.834], [1.72, 0.762], [2.02, 0.606], [2.23, 0.434]]),
-    sho: flow([[-2.23, 0.645], [-1.72, 0.755], [-1.19, 0.792], [-0.65, 0.768], [0.02, 0.722], [0.70, 0.728], [1.31, 0.744], [1.72, 0.668], [2.02, 0.514], [2.23, 0.348]]),
+    sill: flow([[-2.23, 0.690], [-1.72, 0.805], [-1.19, 0.842], [-0.65, 0.798], [0.02, 0.742], [0.70, 0.768], [1.31, 0.820], [1.72, 0.758], [2.02, 0.606], [2.23, 0.424]]),
+    low: flow([[-2.23, 0.712], [-1.72, 0.832], [-1.19, 0.868], [-0.65, 0.826], [0.02, 0.772], [0.70, 0.798], [1.31, 0.846], [1.72, 0.778], [2.02, 0.612], [2.23, 0.412]]),
+    hip: flow([[-2.23, 0.706], [-1.72, 0.832], [-1.19, 0.872], [-0.65, 0.826], [0.02, 0.762], [0.70, 0.784], [1.31, 0.834], [1.72, 0.762], [2.02, 0.590], [2.23, 0.390]]),
+    sho: flow([[-2.23, 0.645], [-1.72, 0.755], [-1.19, 0.792], [-0.65, 0.768], [0.02, 0.722], [0.70, 0.728], [1.31, 0.744], [1.72, 0.668], [2.02, 0.500], [2.23, 0.312]]),
     yLow: flow([[-2.23, 0.45], [-1.70, 0.46], [-1.19, 0.49], [-0.40, 0.38], [0.30, 0.36], [0.72, 0.385], [1.31, 0.46], [1.90, 0.36], [2.23, 0.33]]), yHip: flow([[-2.23, 0.63], [-1.70, 0.695], [-1.19, 0.71], [-0.40, 0.63], [0.30, 0.625], [0.72, 0.665], [1.31, 0.67], [1.90, 0.50], [2.23, 0.41]]),
     inn: flow([[-2.23, 0.060], [-1.80, 0.120], [-1.30, 0.150], [-0.75, 0.080], [-0.20, 0.042], [0.40, 0.050], [0.90, 0.100], [1.31, 0.150], [1.75, 0.146], [2.23, 0.080]]),
     rise: flow([[-2.23, -0.010], [-1.60, 0.018], [-1.10, 0.012], [-0.60, -0.020], [-0.05, -0.036], [0.45, -0.030], [0.90, 0.010], [1.31, 0.032], [1.75, 0.018], [2.23, -0.030]]),
     vale: flow([[0.45, 0.000], [0.85, 0.016], [1.31, 0.030], [1.75, 0.022], [2.23, 0.000]]), crown: (z) => 0.044 + 0.014 * ease((z - 1.7) / 0.5), tuck: 1.70, hood: 0.46, nar: 0.10, flush: -0.78,
   });
-  const sweep = (x, z) => (z > 1.72 ? -0.175 * Math.pow(Math.abs(x) / 0.48, 2) * ease((z - 1.72) / 0.51) : z < -1.96 ? 0.055 * Math.pow(Math.abs(x) / 0.69, 2.4) * ease((-1.96 - z) / 0.27) : 0);
+  const sweep = (x, z) => (z > 1.72 ? -0.230 * Math.pow(Math.abs(x) / 0.48, 2) * ease((z - 1.72) / 0.51) : z < -1.96 ? 0.055 * Math.pow(Math.abs(x) / 0.69, 2.4) * ease((-1.96 - z) / 0.27) : 0);
   const LAMP = { b0: 7, b1: 8, z0: 1.590, z1: 2.000, oval: true }, GILL = { b0: 5, b1: 5, z0: 0.600, z1: 0.800 }, GILR = { b0: 5, b1: 5, z0: -1.860, z1: -1.680 };
   const egg = (rx, ry, cy, n, e) => { const o = []; for (let i = 0; i < n; i++) { const t = i / n * 6.28319, c = Math.cos(t), s = Math.sin(t); o.push([Math.sign(c) * Math.pow(Math.abs(c), e || 0.8) * rx, cy + Math.sign(s) * Math.pow(Math.abs(s), e || 0.8) * ry]); } return o; };
   // its number, in two strokes
@@ -34,10 +34,10 @@
   const number = (C, k) => [[C.ink, A.disc(0.196 * k, phone ? 16 : 34)], [C.white, A.disc(0.188 * k, phone ? 16 : 34)], [C.ink, ONE.map((q) => [q[0] * k, q[1] * k])], [C.ink, SEVEN.map((q) => [q[0] * k, q[1] * k])]];
   function plate(B, S, sec, C, s, at, z, o, k) { const L = number(C, k); A.sign(B, S, sec, s, at, z, o, L.slice(0, 2).concat([[C.ink, L[2][1]]]), 0.006); A.sign(B, S, sec, s, at, z, o, [L[3]], 0.016); }
 
-  /* ---- THE NOSE. Cream, with one low mouth; two yellow lamps in it that look through rain. */
+  /* ---- THE NOSE. One low mouth; two yellow lamps in it that look through rain. */
   function nose(B, S, sec, M, C) {
     const E = A.end(S, sec, 1, 0.060), n = phone ? 16 : 40, O = egg(0.318, 0.078, 0.362, n, 0.78);
-    A.panel(B, C.cream, E.ring, [O.map((q) => E.of(q[0], q[1]))], (q) => E.at(q), [0, 0, 1], [0.08, 0.24]); A.mouth(B, E, O, 0.20, C, { cell: 0.0200, wire: 0.0032, sunk: 0.085, rim: C.bright, w: 0.013, k: 6 });
+    A.panel(B, M.paint, E.ring, [O.map((q) => E.of(q[0], q[1]))], (q) => E.at(q), [0, 0, 1], [0.045, 0.13]); A.mouth(B, E, O, 0.20, C, { cell: 0.0200, wire: 0.0032, sunk: 0.085, rim: C.bright, w: 0.013, k: 6 });
     for (const s of [1, -1]) {
       const o = E.on(s * 0.205, 0.362, -0.075), d = unit([s * 0.05, 0.02, 1]); B.lathe(C.bright, o, d, [[0.046, -0.050], [0.060, -0.012], [0.061, 0.014], [0.054, 0.022]], phone ? 10 : 22); B.lathe(M.front, o, d, [[0.054, 0.018], [0.036, 0.030], [0, 0.035]], phone ? 10 : 22);
       // a tube of steel under each side of it, to be lifted and dragged by
@@ -137,7 +137,7 @@
 
   let set = null, slim = null;
   function mats(trim) {
-    if (!set) set = { deep: K.matte(0x040506), rib: K.matte(0x1b1e22), dark: K.matte(0x0b0c0e), rubber: K.matte(0x101113), hide: K.matte(0x2e180c), bright: K.metal(0xcfd4d8), steel: K.metal(0x9ba0a5), gold: K.metal(0xc79a3e), mirror: K.metal(0x9fb0bf), heat: K.metal(0x8a7d72), silver: K.lacquer(0xaab2b8), cream: K.lacquer(0xe9dfc2), white: K.lacquer(0xf0eee6), ink: K.lacquer(0x0b0b0d), enamel: K.lacquer(0x7a0d10), amber: K.lacquer(0xc05a08), fire: K.lacquer(0xb0120f), inkball: K.dye(0x0b0b0d), lens: K.lens() };
+    if (!set) set = { deep: K.matte(0x040506), rib: K.matte(0x1b1e22), dark: K.matte(0x0b0c0e), rubber: K.matte(0x101113), hide: K.matte(0x2e180c), bright: K.metal(0xcfd4d8), steel: K.metal(0x9ba0a5), gold: K.metal(0xc79a3e), mirror: K.metal(0x9fb0bf), heat: K.metal(0x8a7d72), silver: K.lacquer(0xaab2b8), white: K.lacquer(0xf0eee6), ink: K.lacquer(0x0b0b0d), enamel: K.lacquer(0x7a0d10), amber: K.lacquer(0xc05a08), fire: K.lacquer(0xb0120f), inkball: K.dye(0x0b0b0d), lens: K.lens() };
     if (!phone) return set; if (!slim) slim = Object.assign({}, set, { lens: null, gold: set.bright, steel: set.bright, heat: set.bright, mirror: set.bright, fire: set.enamel }); if (trim) slim.deep = slim.rib = slim.dark = slim.rubber = trim; return slim;
   }
   // blue cloth, black crackle, bare aluminium: nothing that weighs
@@ -152,7 +152,7 @@
       S.holes = [LAMP, GILL, GILR]; S.extraStations = phone ? [-2.12, -1.0, 0.0, 1.95, 2.10] : A.arches(S).concat([-2.18, -2.12, -2.05, -1.95, -1.62, -0.65, -0.50, -0.35, -0.10, 0.05, 0.20, 0.30, 0.55, 0.70, 0.85, 1.74, 1.82, 1.90, 2.05, 2.11, 2.16, 2.20]);
     },
     dress: function (root, S, loft, M) {
-      const C = mats(M.trim), B = new Bench(), sec = loft.section; A.twoTone(root, (x, y, z) => z - 2.100 + 0.42 * x * x, C.cream);
+      const C = mats(M.trim), B = new Bench(), sec = loft.section;
       nose(B, S, sec, M, C); hood(B, S, sec, M, C); for (const s of [1, -1]) { lamp(B, S, sec, M, C, s); side(B, S, sec, M, C, s); } tail(B, S, sec, M, C); A.wipers(B, S, sec, C.dark); B.hang(root);
       for (const D of loft.doors) { const g = root.children.find((o) => o.name === "door_" + D.spec.id); if (!g) continue; const L = new Bench(); leaf(L, S, sec, M, C, D.spec, D.handle); L.hang(g, null, [g.position.x, 0, g.position.z]); }
     },

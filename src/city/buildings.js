@@ -5581,7 +5581,7 @@
     { kind: "bank",     name: "Meridian Trust",  sign: 0x5b8bff, storeys: 2 },
     { kind: "hardware", name: "Hammer & Nail Hardware", sign: 0xffd166, storeys: 1, retail: true },
     { kind: "gym",      name: "Iron Temple Gym", sign: 0x66d9c0, storeys: 1, retail: true },
-    { kind: "security", name: "Sentinel Security", sign: 0x49566b, storeys: 1 },
+    { kind: "security", name: "Bayfront Security", sign: 0x49566b, storeys: 1 },
     { kind: "hospital", name: "City Hospital",   sign: 0xe8e8ee, storeys: 2, hospital: true },
     { kind: "barber",   name: "Fresh Cuts",      sign: 0x6bb6ff, storeys: 1, retail: true },
     // SHADES — the sunglass store. Its whole stock is the glasses slot
@@ -6860,17 +6860,17 @@
         disc: function (lx, ly, lz, r, horiz, sg, faceCol, handCol, accentCol) {
           const rotY = horiz ? (sg > 0 ? 0 : Math.PI) : (sg > 0 ? Math.PI / 2 : -Math.PI / 2);
           const nx = horiz ? 0 : sg, nz = horiz ? sg : 0;
-          const brass = accentCol != null ? accentCol : 0xc5a358;
+          const brass = accentCol != null ? accentCol : 0xc5a358, LO = CBZ.deviceClass === "phone";
           // 1. Solid ivory backing cylinder sunk into wall (stays crisp past far-LOD)
           const backGeo = new THREE.CylinderGeometry(r * 1.01, r * 1.01, 0.16, 28);
           backGeo.rotateX(Math.PI / 2);
           if (rotY) backGeo.rotateY(rotY);
           addMesh(backGeo, faceCol, lx + nx * 0.04, ly, lz + nz * 0.04);
           // 2. Sculpted 3D bronze outer bezel torus + antique brass inner fillet ring
-          const bezGeo = new THREE.TorusGeometry(r * 1.045, Math.max(0.055, r * 0.072), 10, 32);
+          const bezGeo = new THREE.TorusGeometry(r * 1.045, Math.max(0.055, r * 0.072), LO ? 5 : 10, LO ? 20 : 32);
           if (rotY) bezGeo.rotateY(rotY);
           addMesh(bezGeo, handCol, lx + nx * 0.125, ly, lz + nz * 0.125);
-          const rimGeo = new THREE.TorusGeometry(r * 0.98, Math.max(0.022, r * 0.026), 8, 32);
+          const rimGeo = new THREE.TorusGeometry(r * 0.98, Math.max(0.022, r * 0.026), LO ? 4 : 8, LO ? 20 : 32);
           if (rotY) rimGeo.rotateY(rotY);
           addMesh(rimGeo, brass, lx + nx * 0.155, ly, lz + nz * 0.155);
           // 3. Textured Roman-numeral clock dial (1 shared CanvasTexture city-wide)
@@ -6910,6 +6910,13 @@
           if (f.horiz) { m.position.set(0, cy, f.out * (halfN + (out != null ? out + 0.012 : 0.38))); m.rotation.y = f.out > 0 ? 0 : Math.PI; }
           else { m.position.set(f.out * (halfN + (out != null ? out + 0.012 : 0.38)), cy, 0); m.rotation.y = f.out > 0 ? Math.PI / 2 : -Math.PI / 2; }
           m.renderOrder = 2; bgroup.add(m);
+        },
+        // words on a face: centre (t, y), n off the wall (city/shop_signs.js; o as its mesh() takes it)
+        words: function (f, t, y, w, h, n, text, o) {
+          if (!CBZ.shopSign) return;
+          const m = CBZ.shopSign.mesh(Object.assign({ text: text, w: w, h: h, back: 0 }, o)), q = f.out * (f.halfN + n);
+          m.position.set(f.horiz ? t : q, y, f.horiz ? q : t); m.rotation.y = f.horiz ? (f.out > 0 ? 0 : Math.PI) : f.out > 0 ? Math.PI / 2 : -Math.PI / 2;
+          m.userData.shopSign = true; bgroup.add(m);
         },
         // a painted panel on a wall: centre (t along the face, y), n off it, a
         // shared textured material and the part of its sheet [u0, v0, u1, v1]
@@ -7061,6 +7068,7 @@
       kitFaced = ctxC.__faced || null;
       kitWinFrame = ctxC.__winFrame != null ? ctxC.__winFrame : null;
       kitSign = ctxC.__sign || null;
+      if (opts.doorPaint) kitTint = opts.doorPaint;               // (what it wore on the street before it was raised: city/metro_walkin.js)
       kitFlankSigns = ctxC.__flankSigns || null;
       if (dressed) dressedId = dressed.id;
       ctxC.dbox = hostDbox; ctxC.lbox = hostLbox;
@@ -7728,7 +7736,7 @@
        of flats is a pair of glass leaves in dark metal, or in what its grammar says (facadeDef.leaf: "timber" a panelled pair,
        "bronze"). The steel leaf with a port and a kick plate is a service door, and hangs at the back. */
     const SHOPFRAME = framePick("storefront"), WAYIN = (doorKind === "lobby" || doorKind === "office") ? (kitDressedDef && kitDressedDef.leaf) || "glass" : "";
-    const TIMBER = [0x3e2616, 0x4c301c, 0x30201a, 0x4a3020][(h01b(0x1d4) * 4) | 0];
+    const TIMBER = opts.doorWood != null ? opts.doorWood : [0x3e2616, 0x4c301c, 0x30201a, 0x4a3020][(h01b(0x1d4) * 4) | 0];
     const DOORFRAME = MAKE ? MAKE.trim : WAYIN === "timber" ? shadeHex(TIMBER, 0.8) : WAYIN === "bronze" ? 0x6a4c2c : WAYIN ? (kitWinFrame != null && skinLum(kitWinFrame) < 0.35 ? kitWinFrame : 0x2a2e33) : doorKind === "shop" ? SHOPFRAME : doorKind === "derelict" ? 0x2b2824 : shadeHex(color, 0.45);
     // a showroom's drive-in bay: the roll-up shutter wound up tight in its head
     // (0.22 m drop, leaving >=2.53 m clear drive-through height for SUVs/trucks)
@@ -11611,17 +11619,20 @@
         // (city/facades/commercial.js), the trade's colour on its brand wall.
         const shopDress = porticoLive ? false
           : (shop.kind === "bank" || shop.kind === "security") ? ({ style: "stone" })
+          : shop.kind === "hospital" || shop.kind === "transit" ? { style: shop.kind }
           : (driveIn && shopStoreys <= 2) ? (shop.carlot ? { style: "showroom", accent: shop.sign } : shop.chop ? { style: "garage", accent: shop.sign } : false)
           : (streetDress(lot, shopStoreys, true) || false);
         // THE FIRE HOUSE stands its engines on a storey an engine fits
         // under (4.6 m) behind two engine doors (makeBuilding: apparatusBays)
         const engines = shop.kind === "firestation";
+        // (a grammar with a street floor of its own hangs its own canopy and glass: city/facades/bigbuildings.js)
+        const ownFront = !porticoLive && !!(shopDress && CBZ.facadeDef && (CBZ.facadeDef(shopDress.style) || 0).ownFront);
         const shopOpts = {
           showroom: driveIn && !engines,
           apparatus: engines ? { w: 3.7, h: 4.2 } : null, fh: engines ? 4.6 : undefined,
-          retail: !!shop.retail, facade: specialFacade, district: dk,
+          retail: !!shop.retail && !ownFront, facade: specialFacade, district: dk,
           civic: civicSpec, dress: shopDress,
-          storefront: !porticoLive, nameOver: !porticoLive, watched: !!CBZ.cctvGuards && CBZ.cctvGuards(shop.kind), houseNumber: addrNum, wallAir: CBZ.cityWallAir(city.lots, lot, lot.cx, lot.cz, w, d),
+          storefront: !porticoLive && !ownFront, nameOver: !porticoLive, watched: !!CBZ.cctvGuards && CBZ.cctvGuards(shop.kind), houseNumber: addrNum, wallAir: CBZ.cityWallAir(city.lots, lot, lot.cx, lot.cz, w, d),
         };
         standBack(shopStoreys, shopOpts);
         shopOpts.reach = setback;
@@ -11682,7 +11693,7 @@
         // hospital, the courthouse, the counter halls). The plan says where the
         // desk the clerk stands behind is; the fit-out builds it and everything
         // else, so no brown counter box and no eager dresser here.
-        const civPlan = (!gunPlan && !roomPlan && !ownPlan && CBZ.civicRoomPlan) ? CBZ.civicRoomPlan(b, shop.kind) : null;
+        const civPlan = (!gunPlan && !roomPlan && !ownPlan && CBZ.civicRoomPlanLift) ? CBZ.civicRoomPlanLift(b, shop.kind, shopStoreys) : null;
         if (civPlan) { b._civicRoom = civPlan; if (civPlan.goodsHint) b.planHints = Object.assign(b.planHints || {}, civPlan.goodsHint); }
         const planBox = (roomPlan || gunPlan || civPlan || ownPlan || {}).counterBox || null;
         if (planBox) ({ ccx, ccz, cw, cd } = planBox);
@@ -12531,7 +12542,6 @@
     }
     const plW = runW - 0.40, letters = Math.min(plW - 0.4, Math.max(4.2, plH * 7.5)), lamps = LOOK.style === "board" && reach >= 0.8 ? Math.max(2, Math.round(plW / 1.9)) : 0;
     const plate = onFront(CBZ.shopSign.mesh(Object.assign({}, LOOK, { text: name, w: plW, h: plH, letter: 0.32, maxText: letters, lamps: lamps, back: 0 })), fasC, LOOK.style === "letters" || LOOK.style === "pin" ? OUT - 0.008 : PNL + 0.012);
-    b._namePlate = plate; b._nameBlade = [];
     for (let i = 0; i < lamps; i++) {
       // a swan neck over the board: up from the cornice, out, a shade looking back at the letters
       const t = ((i + 0.5) / lamps - 0.5) * plW;
@@ -12551,7 +12561,7 @@
       onFront(bl, bY, bOut, bOff); bl.rotation.y += Math.PI / 2;
       slab(arm, 0.035, 0.035, bIn + bW + 0.03, bOff, aY, (bIn + bW + 0.03) / 2);
       for (const o of [bIn + 0.09, bIn + bW - 0.09]) slab(arm, 0.02, 0.10, 0.02, bOff, aY - 0.05, o);
-      b._nameBlade.push(bl, ...addMerged(arm, mat(0x24272c)));
+      addMerged(arm, mat(0x24272c));
     }
     addMerged(wood, mat(shadeHex(LOOK.style === "box" ? 0x232529 : LOOK.panel, 0.86)));
     addMerged(iron, mat(0x24272c));

@@ -764,6 +764,7 @@
      "residential" — the corridor and every flat off it
      ======================================================================== */
   CBZ.fitoutPlan("residential", function (B) {
+    B.home(3);
     const info = B.info || {}, units = info.units || [], C = info.corridor, fy = B.fy, ground = B.k === 0;
     if (C) {
       const along = C.alongX, c0 = C.cLo + 0.08, c1 = C.cHi - 0.08, r0 = C.runLo, r1 = C.runHi, S = FP.HALLS[(B.h(1, 2, 0x4A11) * 3) | 0], R = along ? { x0: r0, x1: r1, z0: c0, z1: c1 } : { x0: c0, x1: c1, z0: r0, z1: r1 };
@@ -847,6 +848,7 @@
     return out;
   }
   CBZ.fitoutPlan("flat", function (B) {
+    B.home(3);
     const I = CBZ.interiorShellRect(B.b), info = B.info || {}, fy = B.fy; if (!I || !B.rect) return;
     const Q = smallStorey(B.b, B.k, B.y0), H3 = FP.HALLS[(H(B.b.ox || 0, B.b.oz || 0, 0x4A11) * 3) | 0], PLAIN = { cls: 0, trim: H3.trim, paint: H3.paint };
     const glass = function (F, R, sides) { const W = {}; for (const w of sides) W[w] = { holes: FP.panes(B, F, R, w) }; return W; };

@@ -1718,7 +1718,7 @@
     addTubeBetween: addTubeBetween,
     declareRoom: declareRoom, markFixture: markFixture,
     addFixtureBox: addFixtureBox, addFixtureCyl: addFixtureCyl, addWheel: addWheel,
-    addSeat: addSeat, addTable: addTable, addCabinet: addCabinet, addScreen: addScreen,
+    addSeat: addSeat, fittings: PARTS, tone: tone, addTable: addTable, addCabinet: addCabinet, addScreen: addScreen,
     addCabinShell: addCabinShell,
     addRail: addRail, addStairs: addStairs, stairDecks: stairDecks, addSlab: addSlab,
     mergeByMaterial: mergeByMaterial, finish: finish,
@@ -2394,9 +2394,7 @@
     addTable(b, 0.55, SHEER + 0.08, -0.55, 0.51, 1.05, wood, chrome);
     addCabinet(b, -1.02, SHEER + 0.08, 0.25, 0.46, 0.88, 1.35, liner);
     addFixtureBox(b, "galley-counter", 0.52, 0.10, 1.42, -0.98, SHEER + 1.00, 0.25, wood);
-    addFixtureBox(b, "helm-console", 2.10, 0.72, 0.55, 0, SHEER + 0.48, 2.20, dark);
-    addScreen(b, -0.48, SHEER + 1.03, 1.91, 0.48, 0.27, 0, screen);
-    addScreen(b, 0.10, SHEER + 1.03, 1.91, 0.48, 0.27, 0, screen);
+    const f = PARTS(b); f.helm({ y: SHEER + 0.11, z: 1.93, w: 2.1, d: 0.55, h: 0.92, wheels: [0.62], n: 4 }); f.fixture(4);
     addSeat(b, 0.62, SHEER + 0.08, 1.25, 0, pad, chrome);
     addFixtureBox(b, "saloon-light", 0.75, 0.04, 0.28, 0, SUP - 0.25, 0.0, warm);
     // FOREDECK: the deck BETWEEN the coachroof and the stem, so it is the
@@ -2420,14 +2418,9 @@
     addStairs(b, 1.34, 0.79, -4.56, 1, SHEER + 0.05, 3.81, 6, chrome, true);
     // FLYBRIDGE: sole, helm console, twin seats, radar arch.
     addBox(b, 3.0, 0.12, 5.05, 0, 3.75, 0.075, teak);   // sole reaches the saloon aft face (the ladder head)
-    addPrism(b, 2.0, [[1.6, 0], [1.7, 0.95], [2.4, 1.0], [2.5, 0]], 3.81, dark);   // helm console
-    const fbGlass = addBox(b, 2.3, 0.60, 0.06, 0, 4.95, 2.55, cabinGlass());
-    fbGlass.rotation.x = -0.45;
-    addWheel(b, "helm-wheel", 0.20, 0, 4.66, 1.60, chrome, 3).rotation.x = Math.PI / 2;
-    [0.65, -0.65].forEach(function (x) {
-      addBox(b, 0.52, 0.16, 0.52, x, 3.97, 1.15, pad);
-      addBox(b, 0.52, 0.42, 0.12, x, 4.26, 0.90, pad);
-    });
+    f.helm({ y: 3.81, z: 1.62, w: 2.0, d: 0.86, h: 0.92, wheels: [0], n: 3 });
+    f.windscreen([[0, 4.785, 2.4], [0.7, 4.785, 2.34], [0.93, 4.785, 2.05], [0.95, 4.785, 1.84]], [0.5, 0.47, 0.38, 0.22], 0.35, { posts: [0, 0.28, 0.72, 1] });
+    for (const x of [-0.62, 0, 0.62]) f.bucket(x, 4.36, 0.98, 3.81);
     addBox(b, 2.6, 0.14, 1.4, 0, 3.90, -1.1, pad);                          // aft sunpad
     addRail(b, 1.48, -1.1, 2.4, 3.81, chrome, 1.4);    // opens at the ladder head
     addRail(b, -1.48, -1.5, 2.4, 3.81, chrome, 1.4);
@@ -2710,15 +2703,7 @@
     addCabinet(b, 1.88, Y.UPPER + 0.08, 0.74, 0.54, 0.92, 2.6, liner);
     addFixtureBox(b, "skylounge-bar", 0.65, 0.10, 2.6, 1.85, Y.UPPER + 1.08, 0.74, wood);
     // wheelhouse: raked screen, console, two helm chairs
-    addPrism(b, 3.60, [[5.2, Y.UPPER + 0.16], [5.3, Y.UPPER + 1.05], [6.6, Y.UPPER + 1.10], [6.8, Y.UPPER + 0.16]], 0, dark);
-    addWheel(b, "helm-wheel", 0.20, -0.85, Y.UPPER + 0.98, 5.19, chrome, 3).rotation.x = Math.PI / 2;
-    [-1.10, 0, 1.10].forEach(function (x) {
-      addScreen(b, x, Y.UPPER + 1.16, 5.63, 0.75, 0.29, 0, screen);
-    });
-    [0.85, -0.85].forEach(function (x) {
-      addBox(b, 0.56, 0.18, 0.56, x, Y.UPPER + 0.55, 4.9, pad);
-      addBox(b, 0.56, 0.50, 0.14, x, Y.UPPER + 0.90, 4.62, pad);
-    });
+    { const f = PARTS(b); f.helm({ y: Y.UPPER + 0.08, z: 5.3, w: 3.6, d: 1.4, h: 1.0, wheels: [-0.85], n: 4, mon: true }); for (const x of [0.85, -0.85]) f.bucket(x, Y.UPPER + 0.64, 4.8, Y.UPPER + 0.08, { w: 0.56 }); f.fixture(5); }
     addTable(b, 1.65, Y.UPPER + 0.08, 3.55, 0.90, 1.20, wood, chrome);     // chart table
     addCabinet(b, -1.92, Y.UPPER + 0.08, 3.45, 0.46, 0.88, 1.55, liner);
 
@@ -3051,14 +3036,10 @@
     addBox(b, 3.24, 0.66, 3.0, 0, DIVE.house - 0.34, 2.6, liner);
     addCabinShell(b, { width: 2.80, z0: WH0, z1: WH1, y0: WY0, y1: WY1, doorW: 1.04, body: hull, liner: liner, glass: glass });
     addBox(b, 2.76, 0.06, WH1 - WH0, 0, WY0 + 0.04, (WH0 + WH1) * 0.5, teak);
-    addWheel(b, "helm-wheel", 0.20, -0.62, DIVE.house + 0.90, 3.39, chrome, 3).rotation.x = Math.PI / 2;
     addCabinet(b, 1.02, DIVE.house, 2.10, 0.50, 0.90, 1.60, liner);
     addBox(b, 0.54, 0.05, 1.65, 1.02, DIVE.house + 0.925, 2.10, teak);
-    addScreen(b, 0.34, WY0 + 1.04, WH1 - 0.65, 0.71, 0.35, 0, screen);
-    addBox(b, 0.06, 0.22, 0.08, 0.34, WY0 + 0.85, WH1 - 0.60, dark);
     addFixtureBox(b, "task-light", 0.78, 0.05, 0.18, 0, WY1 - 0.18, 2.40, M.warm());
-    addFixtureBox(b, "helm-console", 2.4, 0.78, 0.50, 0, WY0 + 0.43, WH1 - 0.38, dark);
-    addScreen(b, -0.55, WY0 + 1.0, WH1 - 0.64, 0.46, 0.26, 0, screen);
+    { const f = PARTS(b); f.helm({ y: DIVE.house, z: WH1 - 0.63, w: 2.4, d: 0.5, h: 0.92, wheels: [-0.62], n: 5 }); f.fixture(4); }
     addSeat(b, -0.62, WY0 + 0.06, 3.1, 0, pad, chrome);
     // THE HARDTOP over the dive deck, joined to the wheelhouse roof, on posts
     const TOP = WY1 + 0.02;
@@ -3490,19 +3471,7 @@
       if(i)addBox(b,.128,1.825,.156,x,yB+1.821,BZF-.03,white).rotation.x=.129;
     }
     addBox(b,BW,.776,.575,0,yB+3.081,BZF-.089,white);
-    addFixtureBox(b,"console",10.483,.757,.695,0,yB+.384,-46.845,hatchMat);
-    addBox(b,10.57,.086,.764,0,yB+.797,-46.845,dark);
-    const screen=M.screen();
-    for(const x of [-4.194,-3.23,-1.082,1.082,3.23,4.194]){
-      addScreen(b,x,yB+.971,-46.837,.777,.296,0,screen);
-      addBox(b,.831,.07,.369,x,yB+.862,-46.956,steel);
-    }
-    for(const x of [-.28,.28]){
-      addTubeBetween(b,[x,yB+.824,-46.96],[x,yB+1.046,-46.859],.029,steel,5);
-      addBox(b,.087,.072,.166,x,yB+1.05,-46.86,dark);
-    }
-    addWheel(b,"helm-wheel",.178,0,yB+.871,-47.253,dark,4).rotation.x=1.41;
-    addCyl(b,.069,.456,0,yB+.86,-47.043,steel,8).rotation.x=1.57;
+    { const f=PARTS(b); f.helm({ y:yB, z:-47.2, w:10.48, d:.72, h:.95, wheels:[0], n:7, mon:true, F:tone(hatchMat,"satin") }); f.fixture(8); }
     addBox(b, BW, 0.8, BZF - BZA - 1.0, 0, yB + 3.1, (BZF + BZA) * 0.5 - 0.5, white);       // wall above the glass
     addBox(b, BW + 1.0, 0.25, BZF - BZA + 0.6, 0, yB + 3.55, (BZF + BZA) * 0.5, white);    // roof with its visor
     addBox(b, BW - 0.6, 3.2, 0.2, 0, yB + 1.6, BZA + 0.1, white);                            // back wall
@@ -3695,24 +3664,17 @@
     addBox(b,w+.35,.134,z1-z0+.40,0,roof-.044,mid,m.steel);
     addFixtureBox(b,"task-light",w*.62,.051,.164,0,roof-.184,helm-.9,m.warm);
     const consoleW=small?1.445:w*.786;
-    addFixtureBox(b,"helm-console",consoleW,.793,.612,0,y+.415,helm+.88,m.steel);
-    addBox(b,consoleW+.04,.053,.68,0,y+.819,helm+.88,m.dark);
-    addBox(b,consoleW,.29,.32,0,y+.948,helm+.909,m.grey);
+    { const f=PARTS(b); f.helm({ y, z:helm+.574, w:consoleW, d:.62, h:1, wheels:[0], n:large?6:small?2:4, mon:!small, F:tone(m.steel,"satin") }); f.fixture(4); }
     for(const s of [-1,1]) {
-      addScreen(b,s*(small?.26:.46),y+.98,helm+.731,small?.384:.575,.235,0,m.screen);
-      for(let i=0;i<4;i++)addBox(b,.041,.042,.066,s*(.279+.062*i),y+.866,helm+.642,i===1?m.yellow:m.steel);
       const gx=s*(w*.5-.24);
       addBox(b,.132,.093,.215,gx,roof+.065,z1-.211,s>0?M.navPort():M.navStbd());
       addTubeBetween(b,[gx,y+.806,z1+.126],[gx*.46,y+1.585,z1+.126],.016,m.dark,5);
     }
-    addCyl(b,.04,.34,0,y+.928,helm+.575,m.steel,8).rotation.x=Math.PI/2;
-    addWheel(b,"helm-wheel",.188,0,y+.928,helm+.416,m.dark,3).rotation.x=1.47;
     addBox(b,.38,.092,.38,0,y+.046,helm,m.steel);
     addSeat(b,0,y+.081,helm,0,m.pad,m.steel);
     if (large) {
       for(const side of [-1,1]) {
         for(const z of [2.50,4])addSeat(b,side*1.65,y,z,0,m.pad,m.steel);
-        addScreen(b,side*1.31,y+1.019,helm+.718,.721,.325,0,m.screen);
         addCabinet(b,side*2.26,y,-.31,.62,.93,1.38,m.steel);
         addBox(b,.54,.044,1.19,side*2.26,y+.956,-.31,m.snow);
       }

@@ -1139,9 +1139,25 @@
   function stationKit() {
     const k = CBZ.storeFixtureKit.create(); if (CBZ.deviceClass !== "phone") return k;
     const box = k.box, cyl = k.cyl, torus = k.torus;
-    k.box = function (x, y, z, w, h, d, col, kind, rx, ry, rz) { const m = Math.max(w, h, d); return m < 0.2 || w * h + h * d + w * d < 0.016 ? this : box.call(this, x, y, z, w, h, d, col, kind, rx, ry, rz); };
+    k.box = function (x, y, z, w, h, d, col, kind, rx, ry, rz) { const m = Math.max(w, h, d); return m < 0.24 || w * h + h * d + w * d < 0.022 ? this : box.call(this, x, y, z, w, h, d, col, kind, rx, ry, rz); };
     k.cyl = function (x, y, z, a, b, h, col, kind, rx, ry, rz, seg) { return Math.max(a * 2, b * 2, h) < 0.17 ? this : cyl.call(this, x, y, z, a, b, h, col, kind, rx, ry, rz, Math.max(a, b) < 0.05 ? 4 : Math.min(6, seg || 6)); };
     k.torus = function (x, y, z, r) { return r < 0.06 ? this : torus.apply(this, arguments); };
+    // nobody sees the underside of a desk, the top of a locker over his head or the four-millimetre edge of a notice
+    const build = k.build, A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
+    k.build = function (root) {
+      for (const n in this.parts) (this.parts[n] || []).forEach(function (g, at, list) {
+        const P = g.attributes.position, I = g.index, keep = [];
+        for (let i = 0, N = I ? I.count : P.count; i < N; i += 3) {
+          const a = I ? I.getX(i) : i, b = I ? I.getX(i + 1) : i + 1, c = I ? I.getX(i + 2) : i + 2;
+          A.fromBufferAttribute(P, a); B.fromBufferAttribute(P, b); C.fromBufferAttribute(P, c);
+          const lo = Math.min(A.y, B.y, C.y), hi = Math.max(A.y, B.y, C.y); B.sub(A); C.sub(A); B.cross(C); const L = B.length();
+          if (L < 0.008 || B.y < -0.9 * L && hi < 1.3 || B.y > 0.9 * L && lo > 2.1) continue;
+          keep.push(a, b, c);
+        }
+        g.setIndex(keep); if (!I) { list[at] = g.toNonIndexed(); g.dispose(); }
+      });
+      return build.call(this, root);
+    };
     return k;
   }
 

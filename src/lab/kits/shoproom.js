@@ -35,6 +35,8 @@
     let K = { ccx: 0, ccz: -(d / 2 - 2.8), cw: Math.min(w - 2, 4.5), cd: 0.8 };
     if (RP) K = { ccx: RP.counterBox.ccx, ccz: RP.counterBox.ccz, cw: RP.counterBox.cw, cd: RP.counterBox.cd };
     else if (CBZ.cityFitCounter) K = CBZ.cityFitCounter(b, 0, K.ccx, K.ccz, K.cw, K.cd);
+    // the estate agent's: its plan, then its own dresser (city/realtor_office.js), called by cityFurnishInterior
+    if (kind === "realtor" && CBZ.realtorOffice && CBZ.realtorPlan) { const q = CBZ.realtorPlan(b); if (q) K = q.counterBox; }
     const lot = { cx: ox, cz: 0, w: w, d: d, kind: kind, town: town ? "Lab" : null };
     lot.building = Object.assign({}, b, { shop: { kind: kind, name: name }, name: name, group: b.group, door: { x: ox, z: d / 2 }, vendorSpot: { x: ox + K.ccx, z: K.ccz - 1.2, face: 0 } });
     if (RP) {
@@ -46,8 +48,9 @@
     }
     const civ = CBZ.civicRoomPlan ? CBZ.civicRoomPlan(b, kind) : null;
     if (civ) b._civicRoom = lot.building._civicRoom = civ;
-    if (!civ && kind !== "bank" && kind !== "guns") b.lbox(K.ccx, 0.6, K.ccz, K.cw, 1.2, K.cd, 0x6b4a2a, { solid: true });
+    if (!civ && kind !== "bank" && kind !== "guns" && kind !== "realtor") b.lbox(K.ccx, 0.6, K.ccz, K.cw, 1.2, K.cd, 0x6b4a2a, { solid: true });
     if (CBZ.cityFurnishInterior) CBZ.cityFurnishInterior(b, kind, door);
+    for (const q of (CBZ.furnishLater || []).splice(0)) while (!q.next().done) { /* what the city furnishes in parts as one walks up, all at once */ }
     if (CBZ.storeGoodsMount && !civ) { b.counterLocal = lot.building.counterLocal = { x: K.ccx, z: K.ccz, w: K.cw, d: K.cd }; const s = CBZ.storeGoodsMount(lot); if (s && s.plan) CBZ.storeGoodsBuildNow(s.plan); }
     CBZ.fitoutDeclare(b, 0, civ ? "civicroom" : "shop", CBZ.interiorFloorRoom ? CBZ.interiorFloorRoom(b, 0) : null,
       { kind: kind, name: name, town: town, counter: { x: K.ccx, z: K.ccz, w: K.cw, d: K.cd }, door: b.localDoor, flags: { retail: true } });
@@ -59,7 +62,7 @@
       if (kind === "bank" && CBZ.cityBankDress) CBZ.cityBankDress(lot);
       const club = kind === "bar" && /VELVET/i.test(name), chop = kind === "chop";
       if (club) CBZ.game.state = "playing";
-      if (club) lot.building.club = { name: name, door: { x: ox, z: d / 2 - 1.2, nx: 0, nz: -1 }, insideSpot: { x: ox, z: d / 2 - 3.2 }, ropePost: { x: ox, z: d / 2 + 2 }, queue: [], tangent: { x: 1, z: 0 }, normal: { x: 0, z: 1 } };
+      if (club) lot.building.club = { name: name, door: { x: ox, z: d / 2 - 1.2, nx: 0, nz: -1 }, bouncerSpot: { x: ox + 1.4, z: d / 2 + 2, face: 0 }, insideSpot: { x: ox, z: d / 2 - 3.2 }, ropePost: { x: ox, z: d / 2 + 2 }, queue: [], tangent: { x: 1, z: 0 }, normal: { x: 0, z: 1 } };
       if ((RP && kind !== "security") || kind === "bank" || kind === "casino" || club || chop) {
         CBZ.city = CBZ.city || {}; CBZ.city.arena = { root: root, lots: [lot], shopLots: [lot], homeLots: [], clubLot: club ? lot : null, chopShop: chop ? lot : null }; lot.town = "Lab";
         CBZ.player = CBZ.player || {}; CBZ.player.pos = Object.assign(CBZ.player.pos || {}, { x: ox, y: 0.2, z: d / 2 - 2 }); CBZ.cityArenaLive = function () { return true; }; CBZ.now = (CBZ.now || 0) + 5000;
@@ -105,7 +108,7 @@ CBZ.lab.kit("shoproom", {
     "src/city/interior_programs.js", "src/systems/pushables.js", "src/city/screens.js", "src/city/office_kit.js", "src/city/rec_kit.js", "src/city/furniture.js", "src/city/propuse.js", "src/city/television.js",
     "src/city/fitout.js", "src/city/fitout_work.js", "src/city/fitout_trades.js", "src/city/fitout_rooms.js", "src/city/shopfloor.js", "src/city/gunstore.js", "src/city/shopplans.js",
     "src/city/civic_rooms.js", "src/city/civic_upper.js", "src/city/downtown_rooms.js",
-    "src/city/casino.js", "src/city/club.js", "src/city/modshop.js", "src/city/chopshop.js", "src/city/bank.js", "src/city/bank_fitout.js", "src/city/clothingstore.js", "src/city/jewelry.js", "src/city/pawnshop.js"],
+    "src/city/casino.js", "src/city/club.js", "src/city/modshop.js", "src/city/chopshop.js", "src/city/bank.js", "src/city/bank_fitout.js", "src/city/clothingstore.js", "src/city/jewelry.js", "src/city/pawnshop.js", "src/city/realtor_office.js", "src/city/homephoto.js"],
   depth: 1,
   duration: 0.1,
   setup: function (W, P) {

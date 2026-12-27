@@ -1291,7 +1291,7 @@
     const THREE = T(), d = new THREE.Object3D(), im = new THREE.InstancedMesh(CBZ.propModel("sandbags", { w: 2.33, n: 7, hex: 0x8f835f }), CBZ.propMaterial(), 5);
     [[-2.83, 0, 0], [-0.5, 0, Math.PI], [1.83, 0, 0], [-3, 1.5, Math.PI / 2], [-3, 3.83, -Math.PI / 2]].forEach(function (r, i) { d.position.set(cx + r[0], host.y || 0, cz + r[1]); d.rotation.y = r[2]; d.updateMatrix(); im.setMatrixAt(i, d.matrix); });
     im.instanceMatrix.needsUpdate = true; im.castShadow = true; im.receiveShadow = true;
-    K.root.add(im);
+    K.root.add(im); CBZ.propFar(im);
     const s1 = host.solid(cx - 0.5, cz, 7, 0.9, 0, 1.0, "sand"); if (s1) s1.mat = "sand";
     const s2 = host.solid(cx - 3, cz + 2.5, 0.9, 5, 0, 1.0, "sand"); if (s2) s2.mat = "sand";
     return im;

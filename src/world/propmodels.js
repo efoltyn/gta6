@@ -255,13 +255,16 @@
   // a sandbag, 0.60 by 0.34 by 0.15: filled three quarters, laid flat and beaten; one end sewn, the other gathered in to its tie and folded down
   const sandbag = function (b, C, x, y, z, ry, k) {
     const q = function (t, e) { return Math.sign(t) * Math.pow(Math.abs(t), e); }, f = 1 + 0.05 * sin(k * 3.1), s = k % 2 ? 1 : -1; b.at(x, y, z, 0, ry, 0);
-    b.blob(12, 6, function (x, y, z) { const e = Math.abs(x), n = 0.012 * sin(x * 9 + z * 7 + k) + 0.008 * sin(z * 13 + k * 2), t = Math.max(0, x * s - 0.72) / 0.28, g = 1 - 0.62 * Math.sqrt(t); return [q(x, 0.62) * 0.305 * f, (q(y, 0.75) * (0.086 - 0.024 * e * e) + n * (y > 0 ? 1 : 0.2)) * g - 0.030 * t, q(z, 0.62) * (0.176 - 0.022 * e * e) * g]; }, dim(C, 0.90 + 0.2 * Math.abs(sin(k * 12.9))), 0, 0.075, 0, 0, 0, 0, CL); b.back();
+    b.blob(10, 6, function (x, y, z) { const e = Math.abs(x), n = 0.012 * sin(x * 9 + z * 7 + k) + 0.008 * sin(z * 13 + k * 2), t = Math.max(0, x * s - 0.72) / 0.28, g = 1 - 0.62 * Math.sqrt(t); return [q(x, 0.62) * 0.305 * f, (q(y, 0.75) * (0.086 - 0.024 * e * e) + n * (y > 0 ? 1 : 0.2)) * g - 0.030 * t, q(z, 0.62) * (0.176 - 0.022 * e * e) * g]; }, dim(C, 0.90 + 0.2 * Math.abs(sin(k * 12.9))), 0, 0.075, 0, 0, 0, 0, CL); b.back();
   };
   /* A WALL OF THEM w long and n courses high (0.145 each), 0.62 thick: a course laid along it in two rows, the next laid across. */
   X.sandbags = function (b, o) {
-    const w = o.w || 2.4, n = o.n || 7, C = o.hex || 0x9a8a62; let k = o.seed || 0; b.role("main", "cloth");
+    const w = o.w || 2.4, n = o.n || 7, C = o.hex || 0x9a8a62; let k = o.seed || 0; b.role("main", "cloth"); const from = b.P.length;
     for (let j = 0; j < n; j++) { const y = j * 0.143, lean = j * 0.006; if (j % 2) { const m = Math.round(w / 0.35); for (let i = 0; i < m; i++) sandbag(b, C, -w / 2 + (i + 0.5) * w / m, y, 0, HP + 0.06 * sin(++k * 5), k); } else { const m = Math.round(w / 0.6); for (let i = 0; i < m; i++) for (const z of [-1, 1]) sandbag(b, C, -w / 2 + (i + 0.5) * w / m, y, z * (0.155 - lean), 0.05 * sin(++k * 7) + (z < 0 ? PI : 0), k); } }
+    // (the wall's inside: a dark core in place of the bags' own backs)
+    const t = n * 0.143; b.hide(from, [[-w / 2 + 0.16, -1, -0.13, w / 2 - 0.16, t - 0.05, 0.13]]); b.box(w - 0.30, t - 0.10, 0.20, dim(C, 0.55), 0, (t - 0.10) / 2, 0, 0, 0, 0, CL);
   };
+  X.sandbags.plain = function (o) { const w = o.w || 2.4, t = (o.n || 7) * 0.143, C = o.hex || 0x9a8a62; return { err: 0.07, reach: 1.0, r: Math.hypot(w, t) / 2 + 0.2, y: t / 2, parts: [{ box: [w, t * 0.5, 0.63], at: [0, t * 0.25, 0], hex: dim(C, 0.80) }, { box: [w - 0.06, t * 0.5, 0.58], at: [0, t * 0.75, 0], hex: dim(C, 0.90) }] }; };
 
   // ---------------------------------------------------------------- a street camp
   // a tarpaulin's own face: the squares it was folded in, paler along the creases

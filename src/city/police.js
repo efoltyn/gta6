@@ -947,6 +947,7 @@
     // no squad-wide same-frame retarget: each officer's first look is his own
     cop.retarget = LAW.jitter(cop, 1) * 0.6;
     if (ranksOn()) { const rk = rosterRank(); if (rk) cop.copRank = rk; }
+    if (CBZ.cityBadgeName) cop.name = CBZ.cityBadgeName(cop);      // "Officer Walsh", for whoever prints the bare name
     if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(cop);
     // BODY ARMOR (armor.js, feature-detected): SWAT wear a full plate carrier +
     // helmet; a regular beat cop sometimes wears a concealable soft vest. The API
@@ -1063,7 +1064,7 @@
       const c = makeCop(px, pz, false, false);
       if (!c) continue;
       c.copRank = spec.key;                            // the roster slot does not decide brass
-      c.name = spec.pip;                               // the killfeed says who you dropped
+      if (CBZ.cityBadgeName) c.name = CBZ.cityBadgeName(Object.assign(c, { name: "" }));      // the killfeed says who you dropped
       c._watch = true;
       // THE SHARED POST RECORD (city/garrison.js) — see the roadblock site for
       // why. The watch names NO {org, verb}: the brass ARE the authority, and

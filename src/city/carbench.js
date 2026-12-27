@@ -142,9 +142,9 @@
   }
 
   // (the city's plastic and chrome are one material each, whatever colour is asked for: this car brings its own)
-  function std(name, color, rough, metal) { const m = new THREE.MeshStandardMaterial({ color: color, roughness: rough, metalness: metal, envMapIntensity: metal > 0.5 ? 1.1 : 0.6 }); m.name = name; m._shared = true; if (CBZ.ENV) m.envMap = CBZ.ENV; else if (CBZ.pbrTwins) CBZ.pbrTwins.push(m); return m; }
+  function std(name, color, rough, metal) { const m = new THREE.MeshStandardMaterial({ color: color, roughness: rough, metalness: metal, envMapIntensity: metal > 0.5 ? 1.1 : 0.6 }); m.name = name; m._shared = true; if (CBZ.ENV) m.envMap = CBZ.ENV; else if (CBZ.pbrTwins) CBZ.pbrTwins.push(m); return CBZ.envGrade ? CBZ.envGrade(m) : m; }
   let lens = null;
-  function lensMat() { if (!lens) { lens = new THREE.MeshStandardMaterial({ color: 0xd8e4ec, transparent: true, opacity: 0.16, roughness: 0.04, metalness: 0, depthWrite: false }); if (CBZ.ENV) lens.envMap = CBZ.ENV; else if (CBZ.pbrTwins) CBZ.pbrTwins.push(lens); lens.name = "hero-lens"; lens._shared = lens._lampGlass = true; } return lens; }
+  function lensMat() { if (!lens) { lens = new THREE.MeshStandardMaterial({ color: 0xd8e4ec, transparent: true, opacity: 0.16, roughness: 0.04, metalness: 0, depthWrite: false }); if (CBZ.ENV) lens.envMap = CBZ.ENV; else if (CBZ.pbrTwins) CBZ.pbrTwins.push(lens); lens.name = "hero-lens"; lens._shared = lens._lampGlass = true; if (CBZ.envGrade) CBZ.envGrade(lens); } return lens; }
   // what of the sky lies on a pane: as bright as the day is, dark with the night
   let glint = null; function glintMat() { if (!glint) { glint = new THREE.MeshLambertMaterial({ color: 0xf4f8ff, transparent: true, opacity: 0.34, depthWrite: false }); glint.name = "hero-glint"; glint._shared = glint._lampGlass = true; } return glint; }
   /* SOFT THINGS IN A ROOM: hide, wool, thread, cloth. One material for all of them, the
