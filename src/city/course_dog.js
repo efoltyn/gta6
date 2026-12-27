@@ -28,6 +28,9 @@
   // how much of the lamps falls at a place, 0..1
   const field = (x, z) => { let v = 0.1; for (const p of POLES) if (!p.dead) { const dx = x - p.x, dz = z - p.z * 0.9 + 3.6, d = dx * dx + dz * dz; v += 1.05 * Math.exp(-d / 620) + 0.16 * Math.exp(-d / 3600); } return v; };
 
+  // the lamps are aimed at the sand: the grass gets what spills over
+  const lawn = (x, z) => { const o = Math.max(0, Math.abs(Math.hypot(x - clamp(x, XB - L, XB), z + R) - R - W / 2) - W / 2); return field(x, z) * (0.12 + 0.42 * Math.exp(-o * o / 40)); };
+
   // ================================================================== what is written on things
   function plan(C) {
     const S = C.signs, k = C.SK, add = (w, h, f) => S.add(Math.round(w * k), Math.round(h * k), (x, W2, H2) => { x.save(); x.scale(W2 / w, H2 / h); f(x, w, h); x.restore(); });
@@ -50,12 +53,12 @@
     b.dirt.sheet(NS, ND, (i, j, o) => { const s = i / NS * O.lap, d = (1 - j / ND) * (W + 0.7) - 0.35; O.local(i === NS ? 0 : s, d, q); o.x = q.x; o.z = q.z; o.y = G + Math.max(0, O.slope(s) * d); o.u = s / 8; o.v = d / 4; const v = (d < 1.6 ? 0.8 : d > 5.5 ? 0.9 : 0.97) + 0.05 * Math.sin(s * 0.21) + (hash(i, j) - 0.5) * 0.05, k = clamp(v, 0, 1) * 250; o.hex = k << 16 | k * 0.97 << 8 | k * 0.9; });
     yield;
     // the infield runs in to its middle in rings; outside, the ground runs out to the fence
-    const worn = (x, z) => { const n = Math.sin(x * 0.21 + 1.3) * Math.sin(z * 0.27) + 0.6 * Math.sin(x * 0.53 + z * 0.41), k = clamp(n * 0.62 + 0.42 + (hash(Math.round(x), Math.round(z)) - 0.5) * 0.3, 0, 1); return lerpHex(0xeee9c6, 0xe0b98c, k); };
+    const worn = (x, z) => { const n = Math.sin(x * 0.21 + 1.3) * Math.sin(z * 0.27) + 0.6 * Math.sin(x * 0.53 + z * 0.41), k = clamp(n * 0.62 + 0.42 + (hash(Math.round(x), Math.round(z)) - 0.5) * 0.3, 0, 1); return lerpHex(0xf5f3ee, 0xe9dcc9, k); };
     b.turf.sheet(NS, 5, (i, j, o) => { const s = i / NS * O.lap, k = 1 - j / 5; O.local(i === NS ? 0 : s, -0.2, q); const cx = clamp(q.x, O.xa, XB); o.x = mix(cx, q.x, k); o.z = mix(-R, q.z, k); o.y = G; o.u = o.x / 4; o.v = -o.z / 4; o.hex = worn(o.x, o.z); });
     const edge = []; for (let i = 0; i < NS; i++) { const s = i / NS * O.lap; O.local(s, W + 0.2, q); const cx = clamp(q.x, O.xa, XB), dx = q.x - cx, dz = q.z + R, t = Math.min(dx > 0.01 ? (X1 - cx) / dx : dx < -0.01 ? (X0 - cx) / dx : 1e9, dz > 0.01 ? (Z1 + R) / dz : dz < -0.01 ? (Z0 + R) / dz : 1e9); edge.push([q.x, q.z, cx + dx * t, -R + dz * t]); }
     for (const [cx, cz] of [[X0, Z0], [X1, Z0], [X1, Z1], [X0, Z1]]) { let m = 0, bd = 1e9; edge.forEach((e, i) => { const d = Math.hypot(e[2] - cx, e[3] - cz); if (d < bd) { bd = d; m = i; } }); edge[m][2] = cx; edge[m][3] = cz; }
     b.turf.sheet(NS, 8, (i, j, o) => { const e = edge[i % NS], k = 1 - j / 8; o.x = mix(e[0], e[2], k); o.z = mix(e[1], e[3], k); o.y = G + (k < 0.02 ? O.slope(i / NS * O.lap) * W : 0); o.u = o.x / 4; o.v = -o.z / 4; o.hex = worn(o.x, o.z); });
-    b.turf.glow(field); b.dirt.glow(field); yield;
+    b.turf.glow(lawn); b.dirt.glow(field); yield;
     // ---- cinders, gravel, a path of slabs with half of them cracked
     const P = b.f, patch = (cx, cz, rx, rz, y, hex, n, seed) => { const e = i => { const a = i / n * 2 * PI, k = 0.94 + 0.1 * Math.sin(a * 3 + seed) + 0.09 * Math.sin(a * 5 + seed * 2.3) + (hash(i % n, seed) - 0.5) * 0.02; return [cx + Math.cos(a) * rx * k, y, cz + Math.sin(a) * rz * k]; }; for (let i = 0; i < n; i++) P.tri([cx, y, cz], e(i + 1), e(i), hex); }; C.patch = patch;
     const grid = (x0, x1, z0, z1, y, f, st) => { const nx = Math.ceil((x1 - x0) / st), nz = Math.ceil((z1 - z0) / st); P.sheet(nx, nz, (i, j, o) => { o.x = mix(x0, x1, i / nx) + (i % nx ? (hash(i, j) - 0.5) * st * 0.3 : (hash(j, i) - 0.5) * 1.1); o.z = mix(z1, z0, j / nz) + (j % nz ? 0 : (hash(i, j) - 0.5) * 1.1); o.y = y; o.hex = f(i, j); }); };
@@ -291,7 +294,7 @@
 
   function* far(C, F) { yield* ground(C, F); yield* rails(C, F); yield* stand(C, F); yield* yard(C, F); yield* traps(C, F); }
   const lap = 2 * (L + PI * R), SPEC = K.DOG = {
-    id: "dog", name: NAME, subtitle: "Greyhound racing", kind: "dogtrack", laneW: LANE, dirt: "sand", mown: 1e6, crowd: 260, glow: field, rect: RECT, door: [9, 27], flood: [0.92, 0.8, 0.56], lampHex: 0xffe2ae, lampSize: 1.2,
+    id: "dog", name: NAME, subtitle: "Greyhound racing", kind: "dogtrack", laneW: LANE, dirt: "sand", mown: 1e6, crowd: 260, glow: field, rect: RECT, door: [9, 27], flood: [1.05, 0.72, 0.36], lampHex: 0xffc479, lampSize: 1.2,
     oval: { R, L, xb: XB, W, bank: 0.04, chute: 0 },
     distances: [["265", 265], ["480", 480], ["640", 640]].map(([id, m]) => { const n = Math.ceil(m / lap); return { id, name: m + " metres", m, gateS: Math.round((n * lap - m) * 10) / 10, laps: n }; }),
     plan, far, near, dropped, tick, tote, looks,
