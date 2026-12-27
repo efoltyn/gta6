@@ -202,17 +202,19 @@
   // chamfered front, NO back cap (it is always buried in the body) — ~50
   // triangles, a quarter of an ExtrudeGeometry's, because a face carries
   // two dozen of these and traffic carries dozens of faces
-  function slabGeo(w, h, d, r, bevel) {
-    const k = [w, h, d, r, bevel || 0].map((v) => (+v).toFixed(3)).join("|");
+  // (`hole` [w, h, r]: a frame round an opening that goes back to the wall behind it)
+  function slabGeo(w, h, d, r, bevel, hole) {
+    const k = [w, h, d, r, bevel || 0].concat(hole || []).map((v) => (+v).toFixed(3)).join("|");
     let g = shapeGeos.get(k);
     if (g) return g;
     const b = Math.min(bevel || 0, d * 0.5, Math.min(w, h) * 0.2);
     r = Math.max(0, Math.min(r, w / 2 - 1e-3, h / 2 - 1e-3));
-    const ring = (inset) => {
-      const out = [], rr = Math.max(0, r - inset), hw = w / 2 - inset, hh = h / 2 - inset;
+    const N = r > 0.03 ? 5 : 2;
+    const ring = (inset, H) => {
+      const rr = Math.max(0, (H ? H[2] : r) - inset), hw = (H ? H[0] : w) / 2 - inset, hh = (H ? H[1] : h) / 2 - inset, out = [];
       const cs = [[hw - rr, hh - rr, 0], [-(hw - rr), hh - rr, Math.PI / 2], [-(hw - rr), -(hh - rr), Math.PI], [hw - rr, -(hh - rr), Math.PI * 1.5]];
       cs.forEach(function (c) {
-        for (let i = 0; i <= 2; i++) { const a = c[2] + (Math.PI / 2) * i / 2; out.push([c[0] + Math.cos(a) * rr, c[1] + Math.sin(a) * rr]); }
+        for (let i = 0; i <= N; i++) { const a = c[2] + (Math.PI / 2) * i / N; out.push([c[0] + Math.cos(a) * rr, c[1] + Math.sin(a) * rr]); }
       });
       return out;
     };
@@ -225,7 +227,13 @@
       if (b > 0) { const a2 = [R1[i][0], R1[i][1], 0], b2 = [R1[j][0], R1[j][1], 0]; tri(a1, b1, b2); tri(a1, b2, a2); }
     }
     const F = b > 0 ? R1 : R0;
-    for (let i = 1; i + 1 < n; i++) tri([F[0][0], F[0][1], 0], [F[i][0], F[i][1], 0], [F[i + 1][0], F[i + 1][1], 0]);
+    if (hole) {
+      const I = ring(0, hole);
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n, a = [F[i][0], F[i][1], 0], b2 = [F[j][0], F[j][1], 0], c = [I[j][0], I[j][1], 0], e = [I[i][0], I[i][1], 0], cb = [c[0], c[1], -d], eb = [e[0], e[1], -d];
+        tri(a, b2, c); tri(a, c, e); tri(e, c, cb); tri(e, cb, eb);
+      }
+    } else for (let i = 1; i + 1 < n; i++) tri([F[0][0], F[0][1], 0], [F[i][0], F[i][1], 0], [F[i + 1][0], F[i + 1][1], 0]);
     g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
     g.computeVertexNormals();
@@ -727,7 +735,7 @@
       const t = Math.sin((i / 22 - 0.5) * Math.PI), k = 1 - 0.14 * Math.pow(Math.abs(t), 8), e = Math.sqrt(Math.max(0, 1 - Math.pow(Math.abs(t), 16)));
       rows.push(V.map((v) => surfPt(ctx, end, t * lim, y + (v - 0.5) * h * k, 0.002 + p * e * Math.sqrt(Math.max(0, 1 - Math.pow(Math.abs(v - 0.5) * 2, 2.6)))).p));
     }
-    addGeo(root, sheetGeo(rows, [0, 0, end]), mat);
+    addGeo(root, CBZ.carBody.sheet(rows, [0, 0, end]), mat);
   }
   // the red reflectors low in a rear bumper
   function reflectors(root, ctx, x, y, w) {
@@ -1041,7 +1049,7 @@
       const tw = ctx.tailW || (truck ? 0.17 : big ? 0.16 : 0.15);
       const tx = ctx.tailX != null ? ctx.tailX : safeX(ctx, -1, ty - tH / 2, ty + tH / 2, 0.012) - tw / 2;
       [1, -1].forEach(function (s) {
-        if (ctx.tailPost) return postLamp(root, s, ctx.tailPost);
+        if (van) return postLamp(root, s, ctx.tailPost);
         const lit = truck ? [[[0.16, 0.06], [0.16, 0.42], [0.84, 0.42], [0.84, 0.06], [0.16, 0.06]], [[0.38, 0.24], [0.62, 0.24]]]
           : [[[0.86, 0.43], [0.18, 0.43], [0.18, -0.10]], [[0.44, 0.26], [0.86, 0.26]], [[0.44, 0.10], [0.86, 0.10]]];
         tailLamp(root, ctx, { side: s, xi: tx - tw / 2, xo: tx + tw / 2, y: ty, hi: tH, ho: tH * 0.95, round: 0.12,
@@ -1052,7 +1060,8 @@
         bumperBar(root, ctx, -1, by - 0.01, 0.06, w * 0.24, railM(), 0.02);
         reflectors(root, ctx, w * 0.36, by + 0.13, 0.17);
       }
-      if (!truck) rearPlate(root, ctx);
+      if (van) { headerLamp(root, ctx.tailPost); reflectors(root, ctx, w * 0.36, by + 0.09, 0.15); }
+      else if (!truck) rearPlate(root, ctx);       // (the van's is on its door)
     },
 
     /* VOLTRA — the EV. A closed nose: slim swept lamps (a brow DRL and two
@@ -1257,30 +1266,51 @@
     const sec = (z) => { const k = Math.round(z * 1000); let q = memo.get(k); if (!q) memo.set(k, q = SH.section(z)); return q; };
     return { sec: sec, P: CBZ.carBody.P, SH: SH, at: (x, z) => { const y = up(sec(z), x); return [x, y, z + (S.sweep ? S.sweep(Math.abs(x), z, y) : 0)]; } };
   }
-  // a sheet through rows of points, smooth across all of them; `out` tells its outside
-  function sheetGeo(rows, out) {
-    const m = rows[0].length, pos = [], idx = [];
-    rows.forEach((r) => r.forEach((p) => pos.push(p[0], p[1], p[2])));
-    const a = rows[0][0], b = rows[rows.length >> 1][0], c = rows[rows.length >> 1][m >> 1], f = cross3([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]]), fl = f[0] * out[0] + f[1] * out[1] + f[2] * out[2] < 0;
-    for (let i = 0; i + 1 < rows.length; i++) for (let j = 0; j + 1 < m; j++) { const p = i * m + j, q = p + m; if (fl) idx.push(p, p + 1, q + 1, p, q + 1, q); else idx.push(p, q + 1, p + 1, p, q, q + 1); }
-    let g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
-    g = g.toNonIndexed(); g._shared = true; return g;
-  }
   // a blade: at each x a top line and an under line, front to back, closed at the ends
   function blade(root, mat, under, xs, top, bot) {
     const T = xs.map(top), U = xs.map(bot);
-    addGeo(root, sheetGeo(T, [0, 1, 0]), mat); addGeo(root, sheetGeo(U, [0, -1, 0]), under);
-    addGeo(root, sheetGeo(T.map((r, i) => [r[r.length - 1], U[i][U[i].length - 1]]), [0, 0, -1]), mat);                      // the edge at the back
-    [0, xs.length - 1].forEach((i) => addGeo(root, sheetGeo(T[i].map((p, k) => [p, U[i][Math.min(k, U[i].length - 1)]]), [i ? 1 : -1, 0, 0]), mat));
+    addGeo(root, CBZ.carBody.sheet(T, [0, 1, 0]), mat); addGeo(root, CBZ.carBody.sheet(U, [0, -1, 0]), under);
+    addGeo(root, CBZ.carBody.sheet(T.map((r, i) => [r[r.length - 1], U[i][U[i].length - 1]]), [0, 0, -1]), mat);                      // the edge at the back
+    [0, xs.length - 1].forEach((i) => addGeo(root, CBZ.carBody.sheet(T[i].map((p, k) => [p, U[i][Math.min(k, U[i].length - 1)]]), [i ? 1 : -1, 0, 0]), mat));
   }
   const across = (w, n) => { const o = []; for (let i = 0; i <= n; i++) o.push(-w + 2 * w * i / n); return o; };
-  // the tail lamp of a van: a tall stack that wraps the corner post, a dark tray behind it
+  /* THE TAIL LAMP OF A VAN: one tall unit round the corner post, drawn in (u, y): u runs along
+     the post from the door's edge, round the corner and forward along the flank. A black
+     housing, a red floor with the lit frame of the tail and brake lamp, amber and clear
+     chambers under it, one clear lens over the lot. `skin` is the post's outer x by height. */
   function postLamp(root, s, p) {
-    const x = s * (p.x0 + p.x1) / 2, w = p.x1 - p.x0, z = (p.z0 + p.z1) / 2, d = p.z1 - p.z0, H = p.y1 - p.y0;
-    const put1 = (f0, f1, mat, g) => { const m = add(root, w + g, H * (f1 - f0), d + g, x, p.y0 + H * (f0 + f1) / 2, z, mat); m.userData.noSeal = true; m.castShadow = false; };
-    put1(0, 1, blackM(), -0.006);
-    put1(0.03, 0.30, tailLens(), 0); put1(0.32, 0.44, reverseM(), 0); put1(0.46, 0.60, amber(), 0); put1(0.62, 0.97, tailLens(), 0);
-    [0.10, 0.22, 0.70, 0.80, 0.90].forEach((f) => put1(f - 0.028, f + 0.028, tail(), 0.004));
+    const R = 0.026, arc = R * Math.PI / 2;
+    const xo = (y) => { const K = p.skin; let i = 0; while (i < K.length - 2 && K[i + 1][0] < y) i++; const a = K[i], b = K[i + 1]; return a[1] + (b[1] - a[1]) * clampN((y - a[0]) / (b[0] - a[0]), 0, 1); };
+    const a = xo((p.y0 + p.y1) / 2) - R - p.x0, L = a + arc + p.side, H = p.y1 - p.y0;
+    const at = function (u, y, o) {
+      const x1 = xo(y), k = u < a ? 0 : u > a + arc ? Math.PI / 2 : (u - a) / R, sn = Math.sin(k), cs = Math.cos(k);
+      return [s * (x1 - R + sn * (R + o) - (u < a ? (a - u) * (x1 - R - p.x0) / a : 0)), y, p.z + R - cs * (R + o) + Math.max(0, u - a - arc)];
+    };
+    const span = (u0, u1) => { const o = [u0]; for (let i = 0; i <= 6; i++) { const u = a + arc * i / 6; if (u > u0 + 0.002 && u < u1 - 0.002) o.push(u); } o.push(u1); return o; };
+    const trimEnd = (u, u0, u1, c) => { const d = Math.min(u - u0, u1 - u); return d >= c ? 0 : c - Math.sqrt(Math.max(0, c * c - (c - d) * (c - d))); };      // rounded corners
+    const face = function (u0, u1, y0, y1, o, mat, edge, c) {
+      const U = span(u0, u1); if (c) { U.splice(1, 0, u0 + c * 0.3, u0 + c); U.splice(U.length - 1, 0, u1 - c, u1 - c * 0.3); }
+      const rows = U.map((u) => { const t = c ? trimEnd(u, u0, u1, c) : 0; return [at(u, y0 + t, o), at(u, (y0 + y1) / 2, o), at(u, y1 - t, o)]; });
+      addGeo(root, CBZ.carBody.sheet(rows, [s, 0, -1]), mat);
+      if (!edge) return;
+      const low = (r, k) => at(U[r], rows[r][k][1], 0);
+      [[0, -1], [2, 1]].forEach((e) => addGeo(root, CBZ.carBody.sheet(rows.map((r, i) => [r[e[0]], low(i, e[0])]), [0, e[1], 0]), edge));
+      [[0, [-s, 0, 0]], [U.length - 1, [0, 0, 1]]].forEach((e) => addGeo(root, CBZ.carBody.sheet([0, 1, 2].map((k) => [rows[e[0]][k], low(e[0], k)]), e[1]), edge));
+    };
+    const Y = (f) => p.y0 + H * f, m = 0.007, u0 = m, u1 = L - m;
+    face(0, L, p.y0, p.y1, 0.008, blackM(), blackM(), 0.018);
+    face(u0, u1, Y(0.36), Y(0.985), 0.010, tailLens(), null, 0.012);
+    face(u0 + 0.004, u1 - 0.004, Y(0.195), Y(0.34), 0.010, amber());
+    face(u0 + 0.004, u1 - 0.004, Y(0.03), Y(0.175), 0.010, reverseM());
+    const f0 = u0 + 0.012, f1 = u1 - 0.014, t = 0.011;                     // the lit frame
+    face(f0, f0 + t, Y(0.40), Y(0.95), 0.0125, tail()); face(f1 - t, f1, Y(0.40), Y(0.95), 0.0125, tail());
+    face(f0, f1, Y(0.95) - t, Y(0.95), 0.0125, tail()); face(f0, f1, Y(0.40), Y(0.40) + t, 0.0125, tail());
+    face(0.002, L - 0.002, p.y0 + 0.002, p.y1 - 0.002, 0.021, lensM(), lensM(), 0.018);
+  }
+  // the third brake lamp of a van, in the header over its doors
+  function headerLamp(root, p) {
+    const f = slab(root, 0.34, 0.034, 0.02, 0.008, blackM()), b = slab(root, 0.31, 0.018, 0.012, 0.004, tail());
+    f.position.set(0, p.hiY, p.z - 0.004); b.position.set(0, p.hiY, p.z - 0.012);
   }
   // a lip on the trailing edge of the deck, rising `h` over it
   function deckLip(root, S, mat, o) {
@@ -1306,7 +1336,7 @@
   // (the lamp in its edge is laid with the face: one mesh with the other tail lamps)
   function roofLamp(root, S) {
     const L = lipSheets(S), y = (x) => { const a = L.top(x)[3], b = L.under(x)[3]; return [[x, a[1] - 0.006, a[2] - 0.0025], [x, b[1] + 0.006, b[2] - 0.0025]]; };
-    addGeo(root, sheetGeo(across(0.17, 4).map(y), [0, 0, -1]), tail());
+    addGeo(root, CBZ.carBody.sheet(across(0.17, 4).map(y), [0, 0, -1]), tail());
   }
   // a wing: an aerofoil that bows with the tail, on two feet, with ends turned down
   function rearWing(root, S, mat, foot, o) {
@@ -1316,9 +1346,9 @@
     blade(root, mat, foot, across(w, 10), (x) => prof(x, [[0, 0], [0.10, 0.016], [0.35, 0.020], [0.7, 0.012], [1, 0.030]]), (x) => prof(x, [[0, 0], [0.10, -0.010], [0.35, -0.014], [0.7, -0.008], [1, 0.022]]));
     (o.feet || [0.55]).forEach((f) => [1, -1].forEach(function (sd) {
       const x = sd * w * f, q = at(x), a = K.at(x, zT + c * 0.42), b = K.at(x, zT - c * 0.20), t = 0.013;
-      [1, -1].forEach((e) => addGeo(root, sheetGeo([[[x + e * t, a[1] - 0.01, a[2]], [x + e * t, q.y - 0.006, zT + c * 0.18]], [[x + e * t, b[1] - 0.01, b[2]], [x + e * t, q.y - 0.006, zT - c * 0.24]]], [e, 0, 0]), foot));
-      addGeo(root, sheetGeo([[[x - t, a[1] - 0.01, a[2]], [x - t, q.y - 0.006, zT + c * 0.18]], [[x + t, a[1] - 0.01, a[2]], [x + t, q.y - 0.006, zT + c * 0.18]]], [0, 0, 1]), foot);
-      addGeo(root, sheetGeo([[[x - t, b[1] - 0.01, b[2]], [x - t, q.y - 0.006, zT - c * 0.24]], [[x + t, b[1] - 0.01, b[2]], [x + t, q.y - 0.006, zT - c * 0.24]]], [0, 0, -1]), foot);
+      [1, -1].forEach((e) => addGeo(root, CBZ.carBody.sheet([[[x + e * t, a[1] - 0.01, a[2]], [x + e * t, q.y - 0.006, zT + c * 0.18]], [[x + e * t, b[1] - 0.01, b[2]], [x + e * t, q.y - 0.006, zT - c * 0.24]]], [e, 0, 0]), foot));
+      addGeo(root, CBZ.carBody.sheet([[[x - t, a[1] - 0.01, a[2]], [x - t, q.y - 0.006, zT + c * 0.18]], [[x + t, a[1] - 0.01, a[2]], [x + t, q.y - 0.006, zT + c * 0.18]]], [0, 0, 1]), foot);
+      addGeo(root, CBZ.carBody.sheet([[[x - t, b[1] - 0.01, b[2]], [x - t, q.y - 0.006, zT - c * 0.24]], [[x + t, b[1] - 0.01, b[2]], [x + t, q.y - 0.006, zT - c * 0.24]]], [0, 0, -1]), foot);
     }));
   }
   // rails along the edges of the roof: they follow its bow, and stand on it at both ends
@@ -1327,7 +1357,7 @@
     [1, -1].forEach(function (sd) {
       const line = []; for (let i = 0; i <= n; i++) { const u = i / n, z = a + (b - a) * u, p = K.sec(z).pts, x = p[P.R1][0] + 0.002; line.push([sd * x, CBZ.carBody.upperY(K.sec(z), x) + 0.036 * Math.min(1, Math.min(u, 1 - u) * n * 0.85) + 0.002, z]); }
       const ring = [[1, 0], [0.7, 0.75], [-0.7, 0.75], [-1, 0], [-0.7, -0.75], [0.7, -0.75], [1, 0]];
-      addGeo(root, sheetGeo(line.map((p) => ring.map((q) => [p[0] + q[0] * t, p[1] + q[1] * t, p[2]])), [sd > 0 ? 1 : 1, 0.2, 0]), mat);
+      addGeo(root, CBZ.carBody.sheet(line.map((p) => ring.map((q) => [p[0] + q[0] * t, p[1] + q[1] * t, p[2]])), [sd > 0 ? 1 : 1, 0.2, 0]), mat);
       [0.36, 0.66].forEach((u) => { const i = Math.round(u * n), p = line[i], y = p[1] - 0.05; add(root, 0.018, 0.05, 0.07, p[0], y + 0.022, p[2], mat).userData.noSeal = true; });
     });
   }
@@ -1419,7 +1449,7 @@
     // the on-skin placement verbs, for liveries built outside this file
     // (city/emergencykit.js) so nothing re-derives the fascia grid
     surfZ: surfZ, topAt: topAt, put: put,
-    chrome: chrome,
+    chrome: chrome, slabGeo: slabGeo,
     rimStyleFor: function (styleOrBrand) {
       // a body that wears something other than its marque's signature wheel
       // (carwheels.js styles): the lowrider on laced wire, a work van on

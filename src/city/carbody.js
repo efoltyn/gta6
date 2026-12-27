@@ -342,7 +342,7 @@
       soft.push(lerp(S.zDeck, S.zRoofR, i / 4));
     }
     (S.doors || []).forEach((d) => { hard.push(d.z0, d.z1); });
-    (S.pillars || []).forEach((z) => { hard.push(z - 0.045, z + 0.045); });
+    (S.pillars || []).forEach((z, i) => { const h = pillarHalf(S, i); hard.push(z - h, z + h); });
     if (S.sideGlassR != null) hard.push(S.sideGlassR);
     if (S.bed) hard.push(S.bed.z0, S.bed.z1);
     (S.extraStations || []).forEach((z) => soft.push(z));
@@ -367,6 +367,9 @@
     }
     return z;
   }
+
+  // half the width of black pillar i: the B-pillar 45 mm, the rest what the body says
+  const pillarHalf = (S, i) => (i && S.pillarW ? S.pillarW / 2 : 0.045);
 
   // keep the part of a closed 2D polygon where a*x + b*y + c >= 0 (one
   // Sutherland-Hodgman pass): the tail cap is cut along the lid's edges
@@ -462,7 +465,7 @@
     const Tend = S.valance != null ? S.valance : (S.archTrim && !S.street ? 0.30 : 0);
 
     function sideGlassMat(zc) {
-      for (let i = 0; i < pillars.length; i++) if (Math.abs(zc - pillars[i]) < 0.045) return "trim";
+      for (let i = 0; i < pillars.length; i++) if (Math.abs(zc - pillars[i]) < pillarHalf(S, i)) return "trim";
       if (S.sideGlassR != null && zc < S.sideGlassR) return "paint";
       if (S.sideGlassF != null && zc > S.sideGlassF) return "paint";
       return "glass";
@@ -479,7 +482,7 @@
       if (b === 4) return (zc > SH.zN - Tend || zc < SH.zT + Tend) ? "trim" : (inArch && S.archTrim ? "trim" : "paint");
       if (b <= 7) return "paint";
       if (gg < 0.02) return "paint";
-      if (b === 8) return "trim";
+      if (b === 8) return S.sideGlassR != null && zc < S.sideGlassR ? "paint" : "trim";      // (the moulding under the side glass ends with it)
       if (b === 9) return sideGlassMat(zc);
       if (b === 10) return S.blackPillars && gmin < 0.999 ? "trim" : "paintU";
       // 11, 12: roof / windshield / backlight
@@ -865,7 +868,7 @@
       const openRx = lid.kind === "gate" ? 1.32 : 1.22;
       return {
         kind: lid.kind,
-        geos: { paint: lacc.paint.geo(), glass: lacc.glass.geo(), dark: lacc.dark.geo() },
+        geos: { paint: lacc.paint.geo(), glass: lacc.glass.geo() },      // (dark: after addDetails, which trims the gate's glass)
         hinge: { y: lid.yHinge, z: lid.zHinge }, openRx: openRx,
         cutY: yl, halfX: xg, deckHalfX: secT.xG0,
         cavity: { z0: zA, z1: zB, halfX: Math.min(xwAt(zA), xwAt(zB)), floorY: floorY, tub: tub,
@@ -1064,7 +1067,8 @@
     }
 
     // pass 6: PANEL DETAIL — shut lines, cowl, wipers, antenna (trim bucket)
-    if (S.details !== false) addDetails(S, SH, acc.trim, doors, zs, lidOut, acc.paint);
+    if (S.details !== false) addDetails(S, SH, acc.trim, doors, zs, lidOut, acc.paint, lid && lacc.dark);
+    if (lidOut) lidOut.geos.dark = lacc.dark.geo();
 
     // Assemble body glass contiguously by pane so intact cars keep 1 draw call
     // while preserving exact [vertexStart, vertexCount] slices per window pane.
@@ -1129,7 +1133,7 @@
       rear: S.rearLid === "engine" && zr - zT > 0.4 ? { z0: zr - 0.03, z1: zT + (S.engineLip || 0.12), xk: 0.82, zw: zr - 0.055 } : null,
     };
   }
-  function addDetails(S, SH, out, doors, zs, lidOut, inner) {
+  function addDetails(S, SH, out, doors, zs, lidOut, inner, onLid) {
     const sec = SH.section;
     const CUT = hoodCut(S, SH);
     const zN = SH.zN, zT = SH.zT, zF = SH.zF, zR = SH.zR, Ra = SH.Ra;
@@ -1159,7 +1163,8 @@
       return { p: [x, y, z + D(x, y)], n: unit([-(D(x + e, y) - D(x - e, y)) / (2 * e) * dz, -(D(x, y + e) - D(x, y - e)) / (2 * e) * dz, dz]) };
     };
     // a thin strip along a path of surface samples, lifted OFF along the normal
-    function strip(path, w, closed) {
+    function strip(path, w, closed, to) {
+      const out0 = to || out;
       path = path.filter(Boolean);
       const n = path.length;
       if (n < 2) return;
@@ -1181,12 +1186,12 @@
         const Nn = path[i].n, Nj = path[j].n;
         const a = L[i], b = R[i], c = R[j], d = L[j];
         const f = faceN(a, b, c);
-        if (f[0] * Nn[0] + f[1] * Nn[1] + f[2] * Nn[2] >= 0) { out.tri(a, b, c, Nn, Nn, Nj); out.tri(a, c, d, Nn, Nj, Nj); }
-        else { out.tri(a, c, b, Nn, Nj, Nn); out.tri(a, d, c, Nn, Nj, Nj); }
+        if (f[0] * Nn[0] + f[1] * Nn[1] + f[2] * Nn[2] >= 0) { out0.tri(a, b, c, Nn, Nn, Nj); out0.tri(a, c, d, Nn, Nj, Nj); }
+        else { out0.tri(a, c, b, Nn, Nj, Nn); out0.tri(a, d, c, Nn, Nj, Nj); }
       }
     }
     // a beam (box) from a to b with its height along `up` — wipers
-    function beam(a, b, up, w, hh) {
+    function beam(a, b, up, w, hh, to) {
       const t = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
       let s = [t[1] * up[2] - t[2] * up[1], t[2] * up[0] - t[0] * up[2], t[0] * up[1] - t[1] * up[0]];
       const sl = Math.hypot(s[0], s[1], s[2]) || 1; s = s.map((v) => v / sl * w / 2);
@@ -1195,7 +1200,7 @@
       for (const e of [a, b]) for (const k of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) c.push([e[0] + s[0] * k[0] + u[0] * k[1], e[1] + s[1] * k[0] + u[1] * k[1], e[2] + s[2] * k[0] + u[2] * k[1]]);
       const ctr = [(a[0] + b[0]) / 2 + u[0] / 2, (a[1] + b[1]) / 2 + u[1] / 2, (a[2] + b[2]) / 2 + u[2] / 2];
       const away = (q) => [2 * q[0] - ctr[0], 2 * q[1] - ctr[1], 2 * q[2] - ctr[2]];
-      const Q = (i, j, k, l) => { const m = [0, 1, 2].map((x) => (c[i][x] + c[k][x]) / 2); quadToward(out, c[i], c[j], c[k], c[l], away(m)); };
+      const Q = (i, j, k, l) => { const m = [0, 1, 2].map((x) => (c[i][x] + c[k][x]) / 2); quadToward(to || out, c[i], c[j], c[k], c[l], away(m)); };
       Q(3, 2, 6, 7); Q(0, 3, 7, 4); Q(1, 5, 6, 2); Q(0, 4, 5, 1); Q(0, 1, 2, 3); Q(4, 7, 6, 5);
     }
     const nSeg = (a, b, step) => Math.max(2, Math.ceil(Math.abs(b - a) / step));
@@ -1210,18 +1215,28 @@
       return a > b ? o.reverse() : o;
     };
     const glassFree = (z) => sec(z).g < 0.02;
-    // the rubber the screens sit in: down both posts and across the head and the foot of each
+    // the rubber and the black border the screens sit in: down both posts and across the head and the foot of each
     function glassTrim() {
-      const at = (z, x) => topPt(x, z), W = 0.026;
-      const pane = function (za, zb) {
-        const zl = zRange(za, zb, 0.2), edge = (z) => sec(z).pts[P.R1][0] - W * 0.3;
-        [1, -1].forEach((sd) => strip(zl.map((z) => at(z, sd * edge(z))), W));
-        [za, zb].forEach((z) => { const x = edge(z), dz = (za + zb) / 2 > z ? 0.012 : -0.012; strip(range(-x, x, 0.14).map((v) => at(z + dz, v)), W); });
+      const pane = function (za, zb, side, head, foot, to) {
+        const edge = (z) => sec(z).pts[P.R1][0], A = topPt(0, za).p, B = topPt(0, zb).p, run = Math.abs(zb - za) / Math.max(0.01, Math.hypot(zb - za, B[1] - A[1]));      // z per metre of glass
+        [1, -1].forEach((sd) => strip(zRange(za, zb, 0.2).map((z) => topPt(sd * (edge(z) + 0.005 - side / 2), z)), side, false, to));
+        [[za, zb, A[1] > B[1] ? head : foot], [zb, za, A[1] > B[1] ? foot : head]].forEach((e) => {
+          const z = e[0] + Math.sign(e[1] - e[0]) * run * e[2] / 2, x = edge(z);
+          strip(range(-x, x, 0.14).map((v) => topPt(v, z)), e[2], false, to);
+        });
       };
-      if (S.zCowl - S.zRoofF > 0.2) pane(S.zRoofF, S.zCowl);
+      if (S.zCowl - S.zRoofF > 0.2) pane(S.zRoofF, S.zCowl, 0.026, 0.026, 0.026);
       if (S.open || S.openTail || S.bed && S.bed.sails) return;
-      const zb = S.backGlassR != null ? S.backGlassR : S.zDeck;
-      if (S.zRoofR - zb > 0.2 && !(lidOut && lidOut.kind === "gate")) pane(zb, S.zRoofR);
+      const zb = S.backGlassR != null ? S.backGlassR : S.zDeck, gate = lidOut && lidOut.kind === "gate";
+      if (gate) pane(zb, S.zRoofR, 0.055, 0.045, 0.035, onLid);
+      else if (S.zRoofR - zb > 0.2) pane(zb, S.zRoofR, 0.026, 0.026, 0.026);
+      if (gate && S.rearWiper) {                      // parked along the foot of the glass, its spindle in the border
+        const n = topPt(0, (zb + S.zRoofR) / 2).n, H = topPt(0, S.zRoofR).p[1] - topPt(0, zb).p[1];
+        const on = (x, f, up) => { const q = topPt(x, lerp(zb, S.zRoofR, f)).p; return q.map((v, k) => v + n[k] * up); }, f0 = 0.02 / H, f1 = 0.085 / H;
+        beam(on(-0.018, f0, 0.002), on(0.018, f0, 0.002), n, 0.036, 0.026, onLid);
+        beam(on(0, f0, 0.016), on(0.21, f1, 0.010), n, 0.014, 0.012, onLid);
+        beam(on(0.03, f1, 0.003), on(0.40, f1 * 1.15, 0.003), n, 0.011, 0.014, onLid);
+      }
     }
 
     // -- HOOD (or front lid): two lines inboard of the fender ridges and one
@@ -1458,6 +1473,16 @@
     return out;
   }
 
-  CBZ.carBody = { mono: mono, loft: loft, loftSteps: loftSteps, faceGrid: faceGrid, faceGridSteps: faceGridSteps, lines: lines, P: P, makeShape: makeShape, upperY: upperY,
+  // a sheet through rows of points, smooth across all of them; `out` tells its outside
+  function sheetGeo(rows, out) {
+    const m = rows[0].length, pos = [], idx = [];
+    rows.forEach((r) => r.forEach((p) => pos.push(p[0], p[1], p[2])));
+    const a = rows[0][0], b = rows[rows.length >> 1][0], c = rows[rows.length >> 1][m >> 1], f = faceN(a, b, c), fl = f[0] * out[0] + f[1] * out[1] + f[2] * out[2] < 0;
+    for (let i = 0; i + 1 < rows.length; i++) for (let j = 0; j + 1 < m; j++) { const p = i * m + j, q = p + m; if (fl) idx.push(p, p + 1, q + 1, p, q + 1, q); else idx.push(p, q + 1, p + 1, p, q, q + 1); }
+    let g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+    g = g.toNonIndexed(); g._shared = true; return g;
+  }
+
+  CBZ.carBody = { mono: mono, loft: loft, loftSteps: loftSteps, faceGrid: faceGrid, faceGridSteps: faceGridSteps, lines: lines, P: P, makeShape: makeShape, upperY: upperY, sideX: sideXOf, sheet: sheetGeo,
     hoods: new Map() };       // style -> the hood of its template's loft (playercars.js makeProcedural files it)
 })();

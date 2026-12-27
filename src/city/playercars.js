@@ -2054,7 +2054,8 @@
        bulge tuck fender flare / waist
        doors      1 (coupe) or 2 per side;  bp  B-pillar z from the front axle
        sgR        side-glass rear limit (z from front axle; paint behind)
-       dp         extra black pillar strips (D-pillars), z from front axle
+       dp dpW     extra black pillar strips (C-pillars), z from front axle, and how wide
+       rwip       a wiper on the tailgate's glass
        rows       seat rows handed to the cabin (3 = six seats)
        roll hoodBow   nose roll-off of the hood edge / hood bow (m)
        fp         fender peak: hood edge rises, centre sinks, over the front wheel
@@ -2123,7 +2124,7 @@
     //    upright screen, the roof carried to a near-vertical tailgate --
     suv:         { lip: { d: 0.10, w: 0.99 }, L: 5.20, W: 2.04, FO: 1.00, WB: 3.05, R: 0.405, WW: 0.275, gap: 0.06, yB: 0.30, nL: 0.10, tL: 0.10,
                    cowl: -0.60, rf: -1.25, rr: -4.00, deck: -4.10, yN: 1.17, yC: 1.22, yD: 1.20, yT: 1.19, roof: 1.88,
-                   tum: 0.89, rcN: 0.14, rcT: 0.12, bulge: 0.03, tuck: 0.008, doors: 2, bp: -1.66, sgR: -3.76, dp: [-2.84], rows: 3,
+                   tum: 0.89, rcN: 0.14, rcT: 0.12, bulge: 0.03, tuck: 0.008, doors: 2, bp: -1.66, sgR: -3.66, dp: [-2.84], dpW: 0.15, rwip: true, rows: 3,
                    hoodC: 0.025, roofC: 0.03, winF: 0.12, winR: 0.05, eTN: 0.025, eTT: 0.01, archTrim: true, roll: 0.012, hoodBow: 0.004,
                    ends: { n: { bow: 0.12, p: 3.0, prof: [[0.38, 0.09], [0.50, 0.015], [0.62, 0], [0.74, 0.010], [0.80, 0.045], [1.06, 0.060], [1.15, 0.075], [1.21, 0.13]] }, t: { bow: 0.05, p: 3.2, prof: [[0.38, 0.07], [0.50, 0.012], [0.62, 0], [0.74, 0.012], [0.80, 0.05], [1.05, 0.065], [1.24, 0.085]] } },
                    lid: "gate", ant: true, shIn: 0.045, shD: 0.03 },
@@ -2286,7 +2287,7 @@
       // feature lines + panel detail (carbody.js addDetails)
       fenderPeak: b.fp || 0, charLine: b.cl, charY: b.cy,
       shoulderIn: b.shIn, shoulderDrop: b.shD, cowlDepth: b.cwD,
-      rearLid: b.lid || null, antenna: !!b.ant, fuelFlap: b.fuel !== false,
+      rearLid: b.lid || null, rearWiper: !!b.rwip, antenna: !!b.ant, fuelFlap: b.fuel !== false,
     };
     const H = CBZ.carHero && CBZ.carHero[style];
     if (!(H && H.spec)) {
@@ -2322,7 +2323,7 @@
       plan.push({ row: 1, z0: Math.max(trail, S.zDeck + 0.1), z1: bp });
       S.pillars = [bp];
     }
-    if (b.dp) S.pillars = (S.pillars || []).concat(b.dp.map((z) => zF + z));
+    if (b.dp) { S.pillars = (S.pillars || []).concat(b.dp.map((z) => zF + z)); S.pillarW = b.dpW || 0; }
     S.doors = [];
     plan.filter((d) => d.z1 - d.z0 > 0.45).forEach(function (d) {
       [1, -1].forEach(function (side) {
@@ -2814,29 +2815,122 @@
     const node = new THREE.Group();
     node.name = name;
     node.position.set(0, o.sillTop, o.sillZ);
-    const t = o.leafT == null ? 0.09 : o.leafT;
-    // the leaf, hanging aft of the hinge and half a thickness BELOW it, so at
-    // rotation 0 its top face is the sill plane and it is a flush deck
-    const leaf = addBox(node, o.w, t, o.len, 0, -t / 2, -o.len / 2, o.mat);
-    leaf.userData.noSeal = true;
-    // ribs across the leaf: grip when it is a ramp, strength when it is a door
-    const ribs = Math.max(3, Math.round(o.len / 0.42));
-    for (let i = 0; i < ribs; i++) {
-      const rz = -o.len * (i + 0.5) / ribs;
-      addBox(node, o.w * 0.94, 0.035, 0.06, 0, -t - 0.012, rz, o.ribMat || o.mat).userData.noSeal = true;
-    }
-    // the hardware you already saw on the shut door, now ON the door
-    if (o.trimMat) {
-      addBox(node, 0.05, 0.05, o.len * 0.9, 0, -t - 0.02, -o.len / 2, o.trimMat).userData.noSeal = true;
-      [1, -1].forEach(function (s) {
-        addBox(node, 0.05, 0.05, o.len * 0.86, s * (o.w * 0.46), -t - 0.02, -o.len / 2, o.trimMat).userData.noSeal = true;
-      });
-      // handle bar, at what is head height when the door is shut
-      addBox(node, o.w * 0.34, 0.05, 0.05, 0, -t - 0.05, -o.len * 0.72, o.trimMat).userData.noSeal = true;
-    }
+    const t = o.leafT == null ? 0.09 : o.leafT, kits = new Map();
+    // the outside of the shut leaf: x to the right as you stand behind it, y up it, z out of it
+    const face = new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, -1, 0)).setPosition(0, -t, 0);
+    const on = function (mat, geo, x, y, z, rx, ry, rz) {
+      if (!kits.has(mat)) kits.set(mat, []);
+      kits.get(mat).push((geo.index ? geo.toNonIndexed() : geo.clone()).applyMatrix4(new THREE.Matrix4().multiplyMatrices(face, mtx(x, y, z, rx, ry, rz))));
+    };
+    // its top face at rotation 0 is the sill plane: a flush deck to walk on
+    on(o.mat, new THREE.BoxGeometry(o.w, o.len, t), 0, o.len / 2, -t / 2);
+    barnDoors(on, o);
+    kits.forEach(function (list, mat) {
+      const m = new THREE.Mesh(concatGeos(list), mat);
+      m.geometry._shared = true;
+      m.castShadow = false;
+      m.userData.noSeal = true;
+      if (mat === o.glass) m.userData.carGlass = true;
+      node.add(m);
+    });
     node.rotation.x = o.closedRx;                    // shut until somebody opens it
     root.add(node);
     return node;
+  }
+  /* What that one leaf wears outside: a pair of doors. Skins either side of a shut line
+     and black hinges down both edges; then what a van's doors carry (o.glass: dark windows in
+     rubber, a pressed panel, a handle, the plate in its tray under a lamp) or a box
+     trailer's (o.rods: two lock rods a door in their keepers, a lever across each pair). */
+  function barnDoors(on, o) {
+    const pad = CBZ.carParts.slabGeo, dw = o.w / 2, H = o.len, T = o.trimMat, SK = 0.014;      // SK: the skins stand this far off the leaf
+    on(T, new THREE.BoxGeometry(0.03, H, 0.004), 0, H / 2, 0.002);
+    [1, -1].forEach(function (s) {
+      on(o.skin || o.mat, pad(dw - 0.010, H - 0.010, SK, 0.012, 0.005), s * dw / 2, H / 2, SK);
+      (o.hinges || [0.13, 0.87]).forEach(function (f) {
+        on(T, pad(0.13, 0.056, 0.008, 0.012, 0.003), s * (dw - 0.068), H * f, SK + 0.008);
+        on(T, cylGeoK(0.013, 0.013, 0.09, 10), s * (dw + 0.001), H * f, SK + 0.004);
+      });
+      if (o.rods) {
+        [0.30, 0.74].forEach(function (k) {
+          const x = s * dw * k;
+          on(o.rods, cylGeoK(0.016, 0.016, H - 0.05, 10), x, H / 2, SK + 0.034);
+          [0.03, 0.36, 0.66, 0.97].forEach((f) => on(T, pad(0.075, 0.06, 0.052, 0.01, 0.006), x, H * f, SK + 0.052));
+          on(o.rods, pad(0.34, 0.034, 0.014, 0.012, 0.004), x + (k > 0.5 ? -s : s) * 0.15, H * (k > 0.5 ? 0.46 : 0.51), SK + 0.062);
+        });
+      }
+      if (!o.glass) return;
+      const ww = dw * 0.72, wh = H * 0.33, x = s * dw * 0.5;
+      on(T, pad(ww, wh, 0.007, 0.055, 0.004), x, H * 0.755, SK + 0.007);
+      on(o.glass, pad(ww - 0.044, wh - 0.044, 0.003, 0.038, 0.001), x, H * 0.755, SK + 0.010);
+      on(o.mat, pad(ww, H * 0.37, 0.006, 0.035, 0.006), x, H * 0.315, SK + 0.006);
+      const F = SK + 0.006;
+      if (s > 0) {                                   // the handle: a bar over a dark pocket
+        on(T, pad(0.19, 0.07, 0.004, 0.03, 0.002), 0.145, H * 0.545, SK + 0.004);
+        on(o.mat, pad(0.155, 0.026, 0.016, 0.012, 0.005), 0.145, H * 0.545, SK + 0.024);
+      } else {                                       // the plate: a tray in the pressing, a hooded lamp over it
+        const y = H * 0.315;
+        on(o.mat, pad(0.63, 0.225, 0.016, 0.03, 0.007, [0.565, 0.165, 0.012]), x, y, F + 0.016);
+        on(T, pad(0.565, 0.165, 0.003, 0.004, 0), x, y, F + 0.003);
+        on(plateMat(), pad(0.52, 0.115, 0.004, 0.008, 0.001), x, y, F + 0.008);
+        on(T, pad(0.30, 0.030, 0.032, 0.010, 0.006), x, y + 0.096, F + 0.040);
+        on(plateMat(), pad(0.20, 0.006, 0.020, 0.002, 0), x, y + 0.079, F + 0.034);
+      }
+    });
+  }
+
+  /* Built sheets for the van, on its own section: `B` the loft, x0 y0 the opening its doors
+     shut. The frame carries the skin round the corner to the doors' face. */
+  function vanFrame(root, B, mat, z0, z1, o) {
+    const P = CBZ.carBody.P, sec = B.section(z0), pts = [], add = (g) => putMesh(root, g, mat), sheet = CBZ.carBody.sheet;
+    pts.push([CBZ.carBody.sideX(sec, o.y0), o.y0]);
+    for (let i = P.R; i <= P.RC; i++) if (sec.pts[i][1] > o.y0 + 0.02) pts.push([sec.pts[i][0], sec.pts[i][1]]);
+    const n = pts.map(function (p, i) { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1; return i === pts.length - 1 ? [0, 1] : [dy / l, -dx / l]; });
+    const off = (i, d) => [pts[i][0] - n[i][0] * d, pts[i][1] - n[i][1] * d], R = 0.022;
+    const inner = pts.map((p) => (p[1] < o.top - 0.02 ? [o.x, p[1]] : [Math.min(p[0], o.x), o.top]));
+    [1, -1].forEach(function (s) {
+      const v = (q, z) => [s * q[0], q[1], z];
+      add(sheet(pts.map((p, i) => [[-0.001, z0 + 0.012], [-0.001, z1 + R], [R * 0.08, z1 + R * 0.6], [R * 0.32, z1 + R * 0.24], [R * 0.75, z1 + 0.001], [R, z1]].map((e) => v(off(i, e[0]), e[1]))), [s, 0, 0]));
+      add(sheet(pts.map((p, i) => [v(off(i, R), z1), v(inner[i], z1)]), [0, 0, -1]));
+      const k = inner.findIndex((q) => q[1] === o.top), jamb = [inner[0], [o.x, o.top]], head = inner.slice(k);
+      if (head[0][0] < o.x - 0.001) head.unshift([o.x, o.top]);
+      add(sheet(jamb.map((q) => [v(q, z1), v(q, z0 + 0.01)]), [-s, 0, 0]));
+      add(sheet(head.map((q) => [v(q, z1), v(q, z0 + 0.01)]), [0, -1, 0]));
+    });
+  }
+  /* A step bumper in one piece round the tail: a riser, a flat ribbed tread, the bar's face. It
+     stays under the leaf when that lies down as a ramp (a drop of tan(openRx) a metre). */
+  function vanStep(root, mat, hw, zT, yB, yTop, D) {
+    const plan = [], sheet = CBZ.carBody.sheet, out = 0.006, rx = 0.13, rz = D + 0.03;
+    [0.30, 0.16, 0.06].forEach((z) => plan.push([hw + out * (z > 0.2 ? 0.1 : 1), zT + z]));
+    for (let i = 0; i <= 8; i++) { const a = i / 8 * Math.PI / 2, e = 0.72; plan.push([hw + out - rx + rx * Math.pow(Math.cos(a), e), zT - D + rz - rz * Math.pow(Math.sin(a), e)]); }
+    for (let i = 1; i <= 3; i++) plan.push([(hw + out - rx) * (1 - i / 3), zT - D]);
+    const path = plan.concat(plan.slice(0, -1).reverse().map((q) => [-q[0], q[1]]));
+    const at = function (q, k, y) { const bx = Math.max(-hw, Math.min(hw, q[0])), bz = Math.max(zT, q[1]); return [bx + (q[0] - bx) * k, y, bz + (q[1] - bz) * k]; };
+    const yS = yTop - 0.05;
+    [[[[0, yTop], [0.06, yS]], [0, 1, 0]], [[[0.06, yS], [0.90, yS - 0.002]], [0, 1, 0]],
+      [[[0.90, yS - 0.002], [0.97, yS - 0.007], [1, yS - 0.020], [1, yB + 0.05], [0.95, yB + 0.018], [0.8, yB], [0, yB]], [0, 0, -1]]].forEach(function (e, i) {
+      const rows = path.map((q) => e[0].map((k) => at(q, k[0], k[1])));
+      putMesh(root, sheet(i === 0 ? rows.slice(2, -2) : rows, e[1]), mat);
+    });
+    for (let i = 0; i < 4; i++) RBX(root, mat, -hw * 0.86, hw * 0.86, yS - 0.004, yS + 0.006, zT - D * (0.24 + 0.18 * i), zT - D * (0.16 + 0.18 * i), 0.003);
+  }
+  // a moulding along the flank at height y: h tall, d proud, its ends run out into the skin
+  function flankStrip(root, B, mat, s, z0, z1, y, h, d, dx, dz) {
+    const n = Math.max(2, Math.ceil((z1 - z0) / 0.3)), zs = [z0, z0 + 0.015];
+    for (let i = 1; i < n; i++) zs.push(z0 + (z1 - z0) * i / n);
+    zs.push(z1 - 0.015, z1);
+    const rows = zs.map(function (z, i) {
+      const e = i === 0 || i === zs.length - 1 ? 0 : 1, sec = B.section(z), X = (v) => CBZ.carBody.sideX(sec, v);
+      return [[-0.5, -0.002], [-0.42, d * 0.8 * e], [0, d * e], [0.42, d * 0.8 * e], [0.5, -0.002]].map((q) => [s * (X(y + q[0] * h) + q[1]) - (dx || 0), y + q[0] * h, z - (dz || 0)]);
+    });
+    return putMesh(root, CBZ.carBody.sheet(rows, [s, 0, 0]), mat);
+  }
+  // a shut line up the flank at z, lying on the skin from the sill to the rail
+  function flankSeam(root, B, mat, s, z, y0, y1, w) {
+    const P = CBZ.carBody.P, p = B.section(z).pts, ys = [y0], xs = (y) => { for (let i = P.Lip; i < P.G1; i++) if ((p[i][1] - y) * (p[i + 1][1] - y) <= 0 && p[i][1] !== p[i + 1][1]) return lerpN(p[i][0], p[i + 1][0], (y - p[i][1]) / (p[i + 1][1] - p[i][1])); return p[P.G1][0]; };
+    for (let i = P.R; i <= P.G1; i++) if (p[i][1] > y0 + 0.01 && p[i][1] < y1 - 0.01) ys.push(p[i][1]);
+    ys.push(y1);
+    putMesh(root, CBZ.carBody.sheet(ys.map((y) => [-w / 2, w / 2].map((e) => [s * (xs(y) + 0.0025), y, z + e])), [s, 0, 0]), mat);
   }
 
   /* ============================================================
@@ -3009,7 +3103,7 @@
     /* ---- 3. THE TAILGATE (the door AND the ramp; unchanged contract) ------- */
     addTailgate(root, "semi_tailgate", {
       w: S.holdW, len: S.leaf, sillZ: S.tailZ, sillTop: S.floorTop,
-      closedRx: S.closedRx, mat: deck, ribMat: chrome, trimMat: trim, leafT: 0.09,
+      closedRx: S.closedRx, mat: deck, skin: boxPaint, trimMat: trim, rods: alu, hinges: [0.08, 0.36, 0.64, 0.92], leafT: 0.09,
     });
 
     /* ---- 4. THE TRACTOR ---------------------------------------------------- */
@@ -3254,6 +3348,7 @@
     const floorTop = 0.52;
     const roofY = tail.pts[P.G1][1] - 0.02 - wallT;       // the panel's top stays under the rail
     const boxBack = zT, boxFront = holdFront;
+    const vanLeaf = Math.min(1.5, roofY - floorTop + 0.02), doorTop = floorTop + vanLeaf + 0.006, zFace = zT - 0.058;      // the doors' leaf and the frame it shuts in
     const boxD = boxFront - boxBack, boxZ = (boxFront + boxBack) / 2;
     const archTop = v.R + Ra + 0.02;
     const xIn = S.trackHalf - v.WW / 2 - 0.05;
@@ -3282,14 +3377,12 @@
       });
       pbox(holdW, wallT, boxD, 0, roofY + wallT / 2, boxZ, paint);                                 // roof lining
       pbox(holdW, roofY - floorTop + wallT * 2, wallT, 0, (floorTop + roofY) / 2, boxFront - wallT / 2, paint);  // bulkhead
-      // the rear frame: posts, header and a bumper step close the ring
-      // between the skin and the opening
-      const hw = tail.hwLow + 0.005;
-      [1, -1].forEach(function (sd) {
-        pbox(hw - holdHalf + wallT, roofY - v.yB, 0.07, sd * (holdHalf - wallT + (hw - holdHalf + wallT) / 2), (roofY + v.yB) / 2, zT + 0.035, trim);
-      });
-      pbox(hw * 2, tail.pts[P.RC][1] - roofY + 0.01, 0.07, 0, (tail.pts[P.RC][1] + roofY) / 2, zT + 0.035, trim);
-      pbox(hw * 2, floorTop - wallT - v.yB, 0.12, 0, (floorTop - wallT + v.yB) / 2, zT + 0.02, trim);
+      // black stops behind the doors, a sill, and the frame in body colour round them
+      [1, -1].forEach((sd) => pbox(wallT + 0.012, roofY - floorTop, 0.05, sd * (holdHalf + 0.006 - wallT / 2), (roofY + floorTop) / 2, zT + 0.027, trim));
+      pbox(holdHalf * 2, doorTop - roofY + 0.03, 0.05, 0, (doorTop + roofY + 0.01) / 2, zT + 0.027, trim);
+      pbox(holdHalf * 2 + 0.02, 0.075, 0.05, 0, floorTop - 0.042, zT + 0.027, trim);
+      vanFrame(root, B, paint, zT, zFace, { x: holdHalf + 0.003, y0: floorTop - 0.08, top: doorTop });
+      vanStep(root, trim, tail.hwLow, zT, v.yB, floorTop - 0.070, 0.12);
     }
     yield; _cabinStyle = "van";
     // cab
@@ -3304,20 +3397,27 @@
     });
     yield;
     addMirrors(root, B.section, lead - 0.1, trim, trim, 1.25);
-    // kerb-side (-x) sliding-door shut lines + its roller track
-    const sd0 = holdFront - 0.02, sd1 = holdFront - 1.12;
-    const flank = B.section((sd0 + sd1) / 2);
-    const fx = -(flank.pts[P.M][0] + 0.004), yLo = flank.pts[P.R][1] + 0.02, yHi = flank.pts[P.G1][1] - 0.04;
-    [sd0, sd1].forEach(function (z) { addShaped(root, 0.01, yHi - yLo, 0.012, fx, (yLo + yHi) / 2, z, trim); });
-    addShaped(root, 0.012, 0.03, sd0 - sd1 + 0.4, fx - 0.004, flank.pts[P.S][1] - 0.05, (sd0 + sd1) / 2 - 0.2, trim);
+    // the kerb-side (-x) sliding door: its shut lines, its handle, the roller track behind it
+    const sd0 = holdFront + 0.10, sd1 = Math.max(holdFront - 1.12, zR + Ra + 0.10), sSec = B.section(sd1).pts;
+    const yLo = sSec[P.R][1] + 0.03, yHi = sSec[P.G1][1] - 0.03;
+    flankSeam(root, B, trim, -1, sd1, yLo, yHi, 0.009);
+    flankStrip(root, B, trim, -1, sd1 - 1.15, sd1 - 0.03, sSec[P.S][1] - 0.035, 0.026, 0.004);
+    flankStrip(root, B, trim, -1, sd0 - 0.30, sd0 - 0.10, 0.93, 0.046, 0.003);
+    flankStrip(root, B, paint, -1, sd0 - 0.28, sd0 - 0.12, 0.93, 0.022, 0.018);
+    // rub strips at knee height, a length to a panel; the cab doors carry their own
+    [1, -1].forEach(function (s) {
+      const F = S.doors.find((d) => d.side === s), y = 0.60, h = 0.052, d = 0.013, leaf = root.getObjectByName("door_" + F.id);
+      if (leaf) flankStrip(leaf, B, trim, s, F.z0 + 0.02, F.z1 - 0.10, y, h, d, leaf.position.x, leaf.position.z);
+      if (s < 0) { flankStrip(root, B, trim, s, sd1 + 0.02, F.z0 - 0.02, y, h, d); if (sd1 - zR - Ra > 0.25) flankStrip(root, B, trim, s, zR + Ra + 0.10, sd1 - 0.02, y, h, d); }
+      else flankStrip(root, B, trim, s, zR + Ra + 0.10, F.z0 - 0.02, y, h, d);
+    });
     // three amber clearance markers on the cab roof's leading edge
     const marker = sharedMat("van-marker", 0x7a2c02, { emissive: 0xb83000, ei: 0.9 });
     [-0.3, 0, 0.3].forEach(function (f) { addShaped(root, 0.10, 0.04, 0.06, f * v.W, yRoof + 0.005, zRoofF - 0.12, marker); });
-    const vanLeaf = Math.min(1.5, roofY - floorTop + 0.06);
     if (vanHold) {
       addTailgate(root, "van_tailgate", {
         w: holdW - 0.01, len: vanLeaf, sillZ: boxBack, sillTop: floorTop,
-        closedRx: 1.552, mat: paint, ribMat: trim, trimMat: trim, leafT: 0.06,
+        closedRx: 1.552, mat: paint, trimMat: trim, glass: glass, leafT: 0.05,
       });
     }
     const rimStyle = CBZ.carParts ? CBZ.carParts.rimStyleFor("van") : "steel";
@@ -3329,11 +3429,10 @@
     grid.rz = null;                                        // (a doorway in a frame: flat)
     grid.lines = CBZ.carBody.lines(B, 32); yield;
     const ctx = loftCtx("van", S, B, Object.assign({ W: v.W, L: v.L }, v), paint, grid);
-    // the tail lamps wrap the rear posts, outside the tailgate and as far aft as it
-    // stands; the plate rides the bumper step — never the leaf, which swings away
-    ctx.tailPost = { x0: holdHalf + 0.002, x1: tail.hwLow + 0.018, z0: zT - 0.05, z1: zT + 0.055, y0: floorTop + 0.10, y1: floorTop + 0.72 };
-    ctx.rearPlateY = (floorTop - wallT + v.yB) / 2;
-    ctx.rearZ = zT - 0.04;                                 // (the step's face)
+    // the tail lamps wrap the rear posts, outside the doors (which carry the plate)
+    ctx.tailPost = { x0: holdHalf + 0.006, z: zFace, y0: floorTop + 0.13, y1: floorTop + 0.62, side: 0.085, hiY: (doorTop + tail.pts[P.RC][1]) / 2 - 0.004,
+      skin: [P.R, P.F, P.M, P.S, P.G0, P.G1].map((i) => [tail.pts[i][1], tail.pts[i][0]]) };
+    ctx.rearZ = zT - 0.12;                                 // (the step bumper's face)
     root.userData.partCtx = ctx;
     if (vanHold) {
       root.userData.holdSpec = {
