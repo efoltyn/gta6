@@ -27,9 +27,9 @@
       const win=(c,y,w,h,panes)=>({c,w:w||.9,y0:y,y1:y+(h||1.3),is:"win",panes:panes||[2,2]});
       S.walls({k:"clad",in:"cladIn",x0:E.x0,x1:E.x1,z0:E.z0,z1:E.z1,y0:.5,y1:E.eave,t:.24,corner:"white",skirt:false,trim:"trim",
         f:[win(mx,2.2,1.1,1.4),win(E.x0+1.55,8.2),win(E.x0+1.55,14.2),win(E.x0+1.55,20.4)],b:[win(E.x0+1.55,5.2),win(E.x0+1.55,11.2),win(E.x0+1.55,17.4)],l:[win(-1.8,2.2,1.1,1.4),win(2.4,2.2,1.1,1.4)],r:[{c:.6,w:1.3,y0:.5,y1:2.75,is:"open"}]});
-      S.gable({k:"roof",under:"soffit",x0:E.x0,x1:E.x1,z0:E.z0,z1:E.z1,y:E.eave,rise:4.0,axis:"z",over:.45,rake:.35,gable:"clad",gin:"cladIn",wt:.24});
+      S.gable({k:"roof",under:"soffit",x0:E.x0,x1:E.x1,z0:E.z0,z1:E.z1,y:E.eave,rise:4.0,axis:"z",over:.45,rake:.35,gable:"clad",gin:"cladIn",wt:.24,but:[[mx-2.5,mx+2.5,E.z0+.4,E.z1-.4]]});
       const c0=mx-2.6,c1=mx+2.6;
-      S.walls({k:"clad",in:"cladIn",x0:c0,x1:c1,z0:E.z0+.3,z1:E.z1-.3,y0:E.eave,y1:E.cup+1.4,t:.18,corner:"white",skirt:false,f:[win(mx-1.2,27.4,.8,1.2),win(mx+1.2,27.4,.8,1.2)],b:[win(mx,27.4,.9,1.2)],l:[win(-2.6,27.4,.9,1.2),win(.5,27.4,.9,1.2),win(3.4,27.4,.9,1.2)],r:[win(-2.6,27.4,.9,1.2),win(.5,27.4,.9,1.2),win(3.4,27.4,.9,1.2)],soft:true});
+      S.walls({k:"clad",in:"cladIn",x0:c0,x1:c1,z0:E.z0+.3,z1:E.z1-.3,y0:E.eave+4*(1-2.6/((E.x1-E.x0)/2))-.04,y1:E.cup+1.4,t:.18,corner:"white",skirt:false,f:[win(mx-1.2,27.4,.8,1.2),win(mx+1.2,27.4,.8,1.2)],b:[win(mx,27.4,.9,1.2)],l:[win(-2.6,27.4,.9,1.2),win(.5,27.4,.9,1.2),win(3.4,27.4,.9,1.2)],r:[win(-2.6,27.4,.9,1.2),win(.5,27.4,.9,1.2),win(3.4,27.4,.9,1.2)],soft:true});
       K.solid(c0,c1,E.z0+.3,E.z0+.5,25.6,29.6);K.solid(c0,c1,E.z1-.5,E.z1-.3,25.6,29.6);K.solid(c0,c0+.2,E.z0+.3,E.z1-.3,25.6,29.6);K.solid(c1-.2,c1,E.z0+.3,E.z1-.3,25.6,29.6);
       S.gable({k:"roof",under:"soffit",x0:c0,x1:c1,z0:E.z0+.3,z1:E.z1-.3,y:E.cup+1.4,rise:1.7,axis:"z",over:.35,rake:.3,gable:"clad",wt:.18});
       for(const y of [6.6,12.6,18.6])for(const z of [E.z0,E.z1])S.b("white",E.x0-.02,E.x1+.02,y,y+.14,z===E.z0?z-.035:z,z===E.z0?z:z+.035);

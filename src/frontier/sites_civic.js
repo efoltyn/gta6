@@ -24,7 +24,7 @@
       const co=(y0,y1,d)=>{S.b("stoneP",B.x0-d,B.x1+d,y0,y1,B.z0-d,B.z0);S.b("stoneP",B.x0-d,B.x1+d,y0,y1,B.z1,B.z1+d);S.b("stoneP",B.x0-d,B.x0,y0,y1,B.z0,B.z1);S.b("stoneP",B.x1,B.x1+d,y0,y1,B.z0,B.z1);};
       co(up-.42,up-.16,.08);co(B.e-.75,B.e-.35,.1);co(B.e-.12,B.e+.12,.5);for(let i=0;i<=30;i++){const x=B.x0+i;for(const z of [B.z0-.36,B.z1+.02])S.b("stoneP",x-.12,x+.12,B.e-.34,B.e-.12,z,z+.34);}for(let i=0;i<=22;i++){const z=B.z0+i;for(const x of [B.x0-.36,B.x1+.02])S.b("stoneP",x,x+.34,B.e-.34,B.e-.12,z-.12,z+.12);}
       for(const x of [B.x0,B.x1])for(const z of [B.z0,B.z1])for(let i=0;i<18;i++){const a=i%2?.7:.42,b=i%2?.42:.7,y=g+i*.5;if(y+.46>B.e-.76)break;S.b("stoneP",x===B.x0?x-.06:x-a,x===B.x0?x+a:x+.06,y+.02,y+.48,z===B.z0?z-.06:z-b,z===B.z0?z+b:z+.06);}
-      S.hip({k:"roof",under:"soffit",x0:B.x0,x1:B.x1,z0:B.z0,z1:B.z1,y:B.e+.1,rise:4.1,over:.55,t:.16});
+      S.hip({k:"roof",under:"soffit",x0:B.x0,x1:B.x1,z0:B.z0,z1:B.z1,y:B.e+.1,rise:4.1,over:.55,t:.16,but:[[W.x0+.2,W.x1-.2,W.z0-1,W.z1-.2],[W.x0,W.x1,W.z0-1,W.z0]]});
       for(const [x,z] of [[-10.6,12.4],[10.6,12.4]])S.chimney("brick",x,z,B.e,B.e+4.4,1,.8,"stoneP");
       S.tired();yield;
       // ---- the portico: seven steps, four columns, a pediment with its date
@@ -34,7 +34,7 @@
         const lx=s*4.85;K.cyl("iron",lx,2.1,pz-1.5,.05,.09,2.2,8);K.cyl("iron",lx,1.1,pz-1.5,.16,.2,.2,10);K.cyl("lamp",lx,3.42,pz-1.5,.2,.14,.42,12);K.cyl("iron",lx,3.68,pz-1.5,.04,.24,.12,12);S.lampAt(lx,3.4,pz-1.5);K.bar("iron",s*4.0,g+.92,pz-.02,s*4.0,.95,pz-2.1,.05);for(const [z,y] of [[pz,g],[pz-1,g*.5],[pz-2.05,.02]])K.bar("iron",s*4.0,y,z,s*4.0,y+.93,z,.04);}
       for(const x of [-4.9,-1.75,1.75,4.9]){S.b("stoneP",x-.56,x+.56,g,g+.2,pz+.02,pz+1.14);K.cyl("stoneP",x,g+.3,pz+.58,.45,.52,.2,18);K.cyl("stoneP",x,(g+.4+py-.55)/2,pz+.58,.36,.44,py-.95-g,18);K.cyl("stoneP",x,py-.47,pz+.58,.5,.38,.18,18);S.b("stoneP",x-.54,x+.54,py-.38,py-.2,pz+.04,pz+1.12);K.solid(x-.45,x+.45,pz+.13,pz+1.03,g,py);}
       S.b("stoneP",-5.7,5.7,py-.2,py+.62,pz-.02,B.z0-.02);S.b("stoneP",-6.05,6.05,py+.62,py+.86,pz-.38,B.z0-.02);S.b("lime",-5.2,5.2,py-.24,py-.2,pz+.2,B.z0-.05);
-      S.gable({k:"roof",under:"stoneP",x0:-5.7,x1:5.7,z0:pz-.02,z1:B.z0+1.2,y:py+.86,rise:1.75,axis:"z",over:.35,rake:.36,gable:"stoneP",ridge:false,t:.16,wt:.1});
+      S.gable({k:"roof",under:"stoneP",x0:-5.7,x1:5.7,z0:pz-.02,z1:B.z0,into:{at:1,u:B.z0},but:[[W.x0,W.x1,W.z0+.05,0]],y:py+.86,rise:1.75,axis:"z",over:.35,rake:.36,gable:"stoneP",ridge:false,t:.16,wt:.1});
       S.board(0,py+.21,pz-.03,10.4,.6,PI,(x,w,h)=>{T(x,"JUNIPER  COUNTY  COURTHOUSE",w/2,h*.54,w*.96,h*.78,"#4a443a","700 $px 'Times New Roman', Georgia, serif","rgba(255,255,255,.5)");},{clear:1});
       S.board(0,py+1.5,pz-.04,1.5,.72,PI,(x,w,h)=>{T(x,"1887",w/2,h*.55,w*.9,h*.8,"#4a443a","700 $px 'Times New Roman', Georgia, serif","rgba(255,255,255,.5)");},{clear:1});
       K.rod("iron",0,py-.2,pz+2.3,0,py-1.7,pz+2.3,.02,5);K.cyl("iron",0,py-1.72,pz+2.3,.06,.26,.14,10);K.cyl("lamp",0,py-2.0,pz+2.3,.22,.2,.5,12);K.cyl("iron",0,py-2.28,pz+2.3,.2,.08,.08,10);S.lampAt(0,py-2.2,pz+2.3);
@@ -130,7 +130,7 @@
       S.b("conc",B.x0-.1,B.x1,0,.1,B.z0-.1,B.z1+.1);S.b("conc",B.x1,W.x1+.1,0,.1,W.z0-.1,W.z1+.1);K.solid(B.x0,W.x1,W.z0,B.z1,-.2,.05);S.b("conc",B.x0+.3,B.x1-.3,0,.08,B.z0-3.2,B.z0-.1,2);
       S.walls({k:"red",in:"inb",x0:B.x0,x1:B.x1,z0:B.z0,z1:B.z1,y0:.1,y1:B.e,t,skirt:false,corner:"white",f:[bay(-8.45),bay(-2.55)],b:[win(-8.5),win(-5.5),win(-2.5)],l:[win(-3.6),win(0),win(3.6)],r:null});
       S.wall({k:"red",in:"inb",x0:B.x1,x1:B.x1,z0:B.z0+t,z1:W.z0,y0:.1,y1:B.e,t,s:-1});
-      S.gable({k:"roof",under:"soffit",snow:"snow",x0:B.x0,x1:B.x1,z0:B.z0,z1:B.z1,y:B.e,rise:5.2,axis:"z",over:.6,rake:.7,gable:"red",gin:"inb",wt:t});
+      S.gable({k:"roof",under:"soffit",snow:"snow",x0:B.x0,x1:B.x1,z0:B.z0,z1:B.z1,y:B.e,rise:5.2,axis:"z",over:.6,rake:.7,gable:"red",gin:"inb",wt:t,but:[[B.x1,W.x1,W.z0,W.z1]]});
       // the gable: a window, the company's name, the bell under its own little roof
       const mx=(B.x0+B.x1)/2;S.b("white",mx-.85,mx+.85,6.3,8.1,B.z0-.05,B.z0);S.b("glass",mx-.72,mx+.72,6.42,7.98,B.z0-.065,B.z0-.05);S.b("white",mx-.03,mx+.03,6.42,7.98,B.z0-.09,B.z0-.05);S.b("white",mx-.72,mx+.72,7.17,7.23,B.z0-.09,B.z0-.05);
       S.b("white",B.x0+1.4,B.x1-1.4,4.75,5.55,B.z0-.08,B.z0);S.board(mx,5.15,B.z0-.095,9,.72,PI,(x,w,h)=>{x.fillStyle="#ece7da";x.fillRect(0,0,w,h);T(x,"TIMBERLINE  VOLUNTEER  FIRE  CO.",w/2,h*.54,w*.95,h*.74,"#8e2f26","700 $px Rockwell, 'Roboto Slab', Georgia, serif","rgba(0,0,0,.25)");});S.board(mx,8.6,B.z0-.03,1.1,.5,PI,(x,w,h)=>T(x,"No. 1",w/2,h*.55,w*.9,h*.8,"#efe9d8"),{clear:1});
@@ -141,14 +141,14 @@
       S.wall({k:"inb",in:"inb",x0:B.x1,x1:B.x1,z0:W.z0,z1:W.z1-t,y0:.1,y1:B.e,t,s:-1,trim:"trim",holes:[{c:-2.6,w:1,y0:.1,y1:2.3,is:"open"}]});
       S.walls({k:"red",in:"inb",x0:B.x1,x1:W.x1,z0:W.z0,z1:W.z1,y0:.1,y1:W.e,t,skirt:false,corner:"white",f:[win(3),{c:5.8,w:1.05,y0:.1,y1:2.3,is:"door",hex:0x8e2f26,label:"Fire Company"},win(8.6),win(3,{y0:4.4,y1:5.6}),win(5.8,{y0:4.4,y1:5.6}),win(8.6,{y0:4.4,y1:5.6})],b:[win(3.6),win(3.6,{y0:4.4,y1:5.6}),{c:9,w:.95,y0:.1,y1:2.25,is:"door",hex:0x8e2f26,label:"Hose tower"}],l:null,r:[win(-1.4),win(3.4),win(-1.4,{y0:4.4,y1:5.6}),win(3.4,{y0:4.4,y1:5.6})]});
       S.wall({k:"red",in:"inb",x0:B.x1,x1:B.x1,z0:W.z0+t,z1:W.z1-t,y0:B.e,y1:W.e,t,s:1});
-      S.gable({k:"roof",under:"soffit",snow:"snow",x0:B.x1,x1:W.x1,z0:W.z0,z1:W.z1,y:W.e,rise:4.4,axis:"x",over:.55,rake:.5,gable:"red",gin:"inb",wt:t});
+      S.gable({k:"roof",under:"soffit",snow:"snow",x0:B.x1,x1:W.x1,z0:W.z0,z1:W.z1,y:W.e,rise:4.4,axis:"x",over:.55,rake:.5,gable:"red",gin:"inb",wt:t,but:[[R.x0,R.x1,R.z0,R.z1]]});
       S.chimney("stone",10.25,2,2.9,W.e+5,.9,.9,"conc");for(const [a,b,c,d] of [[B.x0-.06,B.x1,B.z0-.06,B.z0+.02],[B.x1,5.2,W.z0-.06,W.z0+.02],[6.4,W.x1+.06,W.z0-.06,W.z0+.02],[W.x1-.02,W.x1+.06,W.z0,W.z1]])if(a!==B.x0-.06)S.b("stone",a,b,.1,.8,c,d);S.b("stone",B.x0-.06,B.x0+.02,.1,.8,B.z0,B.z1);
       S.b("floorB",4.7,6.9,.0,.1,W.z0-1.7,W.z0-.1);S.paint("floorB",0x86694a);K.plat(4.7,6.9,W.z0-1.7,W.z0-.1,.1);for(const x of [4.8,6.8])S.post("white",x,W.z0-1.55,.1,2.5,.12,1);S.slab("roof",[[4.3,3.15,W.z0],[7.3,3.15,W.z0],[7.3,2.55,W.z0-1.95],[4.3,2.55,W.z0-1.95]],.09,"soffit");S.slab("snow",[[4.4,3.3,W.z0],[7.2,3.3,W.z0],[7.2,2.76,W.z0-1.8],[4.4,2.76,W.z0-1.8]],.13,"snow");S.lantern(7.5,2.1,W.z0-.14);S.lampAt(6.4,2.4,W.z0-1);
       // the bell on its post: anybody may ring it
       S.post("wood",1.9,-8.4,0,2.7,.2,1);S.b("wood",1.3,2.5,2.5,2.66,-8.48,-8.32);{const G=new THREE.LatheGeometry([[.3,0],[.31,.02],[.22,.12],[.17,.28],[.1,.36],[.01,.38]].map(p=>new THREE.Vector2(p[0],p[1])),16);G.translate(1.45,2.06,-8.4);K.put("bronze",G);K.rod("wood",1.45,2.05,-8.4,1.45,1.25,-8.4,.012);}
       // ---- the tower
       S.walls({k:"red",in:"inb",x0:R.x0,x1:R.x1,z0:R.z0,z1:R.z1,y0:.1,y1:R.top,t:.16,skirt:false,corner:"white",f:[win(9,{y0:10.6,y1:12.6,w:1.8,panes:[3,2]})],b:[win(9,{y0:4.2,y1:5.4}),win(9,{y0:10.6,y1:12.6,w:1.8,panes:[3,2]})],l:[win(9.5,{y0:7.4,y1:8.6}),win(9.5,{y0:10.6,y1:12.6,w:1.8,panes:[3,2]})],r:[win(9.5,{y0:7.4,y1:8.6}),win(9.5,{y0:1.3,y1:2.5}),win(9.5,{y0:10.6,y1:12.6,w:1.8,panes:[3,2]})].filter(h=>1)});
-      S.b("white",R.x0-.06,R.x1+.06,9.9,10.1,R.z0-.06,R.z1+.06);S.hip({k:"roof",under:"soffit",x0:R.x0,x1:R.x1,z0:R.z0,z1:R.z1,y:R.top,rise:2.6,over:.6,t:.12});S.hip({k:"snow",under:"snow",x0:R.x0+.6,x1:R.x1-.6,z0:R.z0+.6,z1:R.z1-.6,y:R.top+.92,rise:1.84,over:.5,t:.14});
+      for(const [a,b,c,d] of [[R.x0-.06,R.x1+.06,R.z0-.06,R.z0],[R.x0-.06,R.x1+.06,R.z1,R.z1+.06],[R.x0-.06,R.x0,R.z0,R.z1],[R.x1,R.x1+.06,R.z0,R.z1]])S.b("white",a,b,9.9,10.1,c,d);S.hip({k:"roof",under:"soffit",x0:R.x0,x1:R.x1,z0:R.z0,z1:R.z1,y:R.top,rise:2.6,over:.6,t:.12});S.hip({k:"snow",under:"snow",x0:R.x0+.6,x1:R.x1-.6,z0:R.z0+.6,z1:R.z1-.6,y:R.top+.92,rise:1.84,over:.5,t:.14});
       const hx=(R.x0+R.x1)/2,hz=(R.z0+R.z1)/2;K.cyl("iron",hx,R.top+3.0,hz,.06,.08,.9,8);for(const s of [-1,1]){K.cyl("horn",hx+s*.42,R.top+3.5,hz,s<0?.3:.12,s<0?.12:.3,.6,12,0,PI/2);}K.cyl("iron",hx,R.top+3.5,hz,.16,.16,.34,10,0,PI/2);
       S.flag(-12.4,-10.4,7.6,1.3);K.cyl("white",-12.4,3.9,-10.4,.045,.06,7.8,8);K.solid(-12.5,-12.3,-10.5,-10.3,0,7);
     },

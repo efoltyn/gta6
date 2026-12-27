@@ -235,7 +235,7 @@
       for(const [k,label,icon,note] of KNOWN){const q=D[k];if(q)L.push({x:X+(q.x||0),z:Z+(k==="strip"?D.tower?D.tower.z:(q.z0+q.z1)/2:q.z||0),label,icon,note,kind:"place"});}
       if(D.ski)L.push({x:X+D.ski.base[0],z:Z+D.ski.base[1],label:"The chair lift",icon:"lift",note:"up for twelve dollars, down for nothing",kind:"place"});});
     for(const a of F.airports||[])if(a.ap){const p=a.ap.toWorld(a.ap.plan?(a.ap.plan.x0+a.ap.plan.x1)/2:0,a.ap.kerbZ);L.push({x:p.x,z:p.z,label:a.q.name,icon:"airfield",note:"flights to "+F.airports.filter(b=>b!==a).map(b=>b.q.city).join(", "),kind:"place"});}
-    for(const q of F.courseSights?.()||[])L.push(q);
+    for(const q of F.courseSights?.()||[])L.push(q);for(const q of F.siteSights?.()||[])L.push(q);
     return sights=L;
   };
   F.destinations=()=>{

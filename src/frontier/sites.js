@@ -30,7 +30,7 @@
   const THREE=window.THREE,PHONE=C.deviceClass==="phone";
 
   /* ---- SURFACES: one grey picture a kind, laid in metres, the colour from the material. ---- */
-  const TILE={clap:[2.4,1.2],board:[1.2,2.4],brick:[1.8,1.2],stone:[3.2,1.6],rubble:[2.4,2.4],shingle:[2.4,1.2],seam:[1.8,1.8],corr:[.6,.6],plank:[1.6,3.2],tile:[1.2,1.2],adobe:[4,4],rug:[1,1],log:[3,1.5]},PIC={},SKIN={};
+  const TILE={clap:[2.4,1.2],board:[1.2,2.4],brick:[1.8,1.2],stone:[3.2,1.6],rubble:[2.4,2.4],shingle:[2.4,1.2],seam:[1.8,1.8],corr:[.6,.6],plank:[1.6,3.2],tile:[1.2,1.2],adobe:[4,4],glazed:[.8,.8],mosaic:[.6,.6],rug:[1,1],log:[3,1.5]},PIC={},SKIN={};
   const g=(x,v,a)=>{x.fillStyle="rgba("+(v>0?"255,255,255":"0,0,0")+","+(a==null?Math.abs(v):a)+")";};
   const DRAW={
     clap(x,W,h){const n=8,e=h/n;for(let j=0;j<n;j++){const cut=H(j,3,1)*W;for(const [a,b] of [[0,cut],[cut,W]]){const v=214+26*H(j,Math.round(a),5);x.fillStyle="rgb("+v+","+v+","+v+")";x.fillRect(a,j*e,b-a,e);}for(let i=0;i<9;i++){g(x,H(i,j,7)>.5?.05:-.06);x.fillRect(H(i,j,8)*W,j*e+H(i,j,9)*e,60+H(i,j,2)*90,1);}g(x,-.42);x.fillRect(0,(j+1)*e-3,W,3);g(x,.25);x.fillRect(0,j*e,W,1);g(x,-.35);x.fillRect(cut,j*e,1.5,e);}},
@@ -43,6 +43,8 @@
     corr(x,W,h){const n=8;for(let i=0;i<W;i++){const v=196+52*Math.sin(i/W*n*6.2832);x.fillStyle="rgb("+v+","+v+","+v+")";x.fillRect(i,0,1,h);}for(let k=0;k<26;k++){g(x,-.05);x.fillRect(H(k,1,61)*W,0,3,h);}},
     plank(x,W,h){const n=10,b=W/n;for(let i=0;i<n;i++){const cut=H(i,7,71)*h;for(const [a,c] of [[0,cut],[cut,h]]){const v=190+58*H(i,Math.round(a),72);x.fillStyle="rgb("+v+","+v*.98+","+v*.95+")";x.fillRect(i*b,a,b,c-a);}for(let k=0;k<8;k++){g(x,-.07);x.fillRect(i*b+H(i,k,73)*b,H(i,k,74)*h,1,h*.4);}g(x,-.5);x.fillRect(i*b,0,1.4,h);x.fillRect(i*b,cut,b,1.4);}},
     tile(x,W,h){const n=4,b=W/n;for(let j=0;j<n;j++)for(let i=0;i<n;i++){const v=((i+j)%2?238:168)+8*H(i,j,81);x.fillStyle="rgb("+v+","+v+","+v+")";x.fillRect(i*b,j*b,b,b);g(x,-.22);x.fillRect(i*b,j*b,b,1);x.fillRect(i*b,j*b,1,b);}},
+    glazed(x,W,h){x.fillStyle="#b9bdb9";x.fillRect(0,0,W,h);const n=8,m=4,e=h/n,b=W/m;for(let j=0;j<n;j++)for(let i=-1;i<m;i++){const v=238+14*H((i+m)%m+(j%2)*5,j,101),X=(i+(j%2)*.5)*b+1;x.fillStyle="rgb("+v+","+v+","+v+")";x.fillRect(X,j*e+1,b-2,e-2);g(x,.5);x.fillRect(X+1,j*e+2,b-4,1.5);}},
+    mosaic(x,W,h){x.fillStyle="#b4b8b5";x.fillRect(0,0,W,h);const n=12,b=W/n;for(let j=0;j<n;j++)for(let i=0;i<n;i++){const v=((i*5+j*7)%12?232:196)+16*H(i,j,102);x.fillStyle="rgb("+v+","+v+","+v+")";x.fillRect(i*b+.8,j*b+.8,b-1.6,b-1.6);}},
     adobe(x,W,h){x.fillStyle="#ececec";x.fillRect(0,0,W,h);for(let k=0;k<260;k++){const X=H(k,1,91)*W,Y=H(k,2,92)*h,r=5+26*H(k,3,93);for(const o of [0,-W,W])for(const p of [0,-h,h]){if(X+o<-r||X+o>W+r||Y+p<-r||Y+p>h+r)continue;const q=x.createRadialGradient(X+o,Y+p,0,X+o,Y+p,r),c=H(k,4,94)>.5?"255,255,255":"0,0,0";q.addColorStop(0,"rgba("+c+",.03)");q.addColorStop(1,"rgba("+c+",0)");x.fillStyle=q;x.fillRect(X+o-r,Y+p-r,r*2,r*2);}}},
     rug(x,W,h){x.fillStyle="#dcdcdc";x.fillRect(0,0,W,h);for(let k=0;k<2600;k++){g(x,H(k,1,96)>.5?.13:-.13);x.fillRect(H(k,2,97)*W,H(k,3,98)*h,1.6,1.6);}},
     log(x,W,h){const n=6,e=h/n;for(let j=0;j<h;j++){const t=(j%e)/e,v=120+120*Math.sin(Math.PI*Math.min(1,t*1.05));x.fillStyle="rgb("+v+","+v*.98+","+v*.94+")";x.fillRect(0,j,W,1);}for(let k=0;k<70;k++){g(x,H(k,1,99)>.5?.07:-.1);x.fillRect(H(k,2,95)*W,H(k,3,94)*h,40+90*H(k,4,93),1);}for(let j=0;j<n;j++){g(x,.3);x.fillRect(0,j*e,W,2);}}
@@ -54,6 +56,10 @@
   const skin=(kind,hex)=>SKIN[kind+hex]||(SKIN[kind+hex]=Object.assign(new THREE.MeshLambertMaterial({color:hex,map:picture(kind),name:"site-"+kind}),{_shared:true}));
 
   /* ---- THE HAND THAT BUILDS ---- */
+  // what is left of a flat shape P when the rectangles are taken out of it, in plan
+  const clip=(P,ax,v,s)=>{const o=[];for(let i=0;i<P.length;i++){const a=P[i],b=P[(i+1)%P.length],da=(a[ax]-v)*s,db=(b[ax]-v)*s;if(da>=0)o.push(a);if(da>=0!==db>=0){const t=da/(da-db);o.push([0,1,2].map(k=>a[k]+(b[k]-a[k])*t));}}return o;},
+    size=P=>{let a=0;for(let i=0;i<P.length;i++){const p=P[i],q=P[(i+1)%P.length];a+=p[0]*q[2]-q[0]*p[2];}return Math.abs(a)/2;},
+    less=(P,R)=>{let L=[P];for(const [x0,x1,z0,z1] of R)L=L.flatMap(q=>{const m=clip(clip(q,0,x0,1),0,x1,-1);return[clip(q,0,x0,-1),clip(q,0,x1,1),clip(m,2,z0,-1),clip(m,2,z1,1)].filter(w=>w.length>2&&size(w)>.002);});return L;};
   class Hand{
     constructor(A,o){const O=C.outskirts;this.A=A;this.o=o;this.L=O.mats();this.oy=o.y||0;this.K=new O.Frame(A.root,o.x,this.oy,o.z,(o.q||0)*PI/2);this.m={};this.flat={};this.B=null;this.rooms=[];}
     w(x,z){return turn(this.o,x,z);}
@@ -64,36 +70,51 @@
     // from corner to corner. on: 1 it stops a body, 2 one stands on it too, 3 stands on it only
     b(k,x0,x1,y0,y1,z0,z1,on){this.K.box(k,(x0+x1)/2,(y0+y1)/2,(z0+z1)/2,x1-x0,y1-y0,z1-z0);if(on&&on<3)this.K.solid(x0,x1,z0,z1,y0,y1);if(on>1)this.K.plat(x0,x1,z0,z1,y1);}
     ball(k,x,y,z,r,n){const G=new THREE.SphereGeometry(r,n||12,Math.max(6,(n||12)>>1));G.translate(x,y,z);this.K.put(k,G);}
+    /* a boulder that has lain there: broad, low, rounded off, no two alike, a third of it in the ground. r its half width */
+    boulder(k,x,z,r,seed){
+      const G=new THREE.IcosahedronGeometry(1,2),P=G.attributes.position,n=seed||0,v=new THREE.Vector3(),cut=[];for(let i=0;i<5;i++){const a=H(i,n,111)*6.283,e=.15+.8*H(i,n,112);cut.push([Math.cos(a)*Math.cos(e),Math.sin(e),Math.sin(a)*Math.cos(e),.62+.24*H(i,n,113)]);}
+      for(let i=0;i<P.count;i++){v.fromBufferAttribute(P,i);const w=.1*Math.sin(v.x*3.1+n)+.08*Math.sin(v.z*4.3+n*2)+.06*Math.sin(v.y*5+n*3);v.multiplyScalar(1+w);for(const [a,b,c,d] of cut){const o=v.x*a+v.y*b+v.z*c-d;if(o>0){v.x-=a*o*.86;v.y-=b*o*.86;v.z-=c*o*.86;}}P.setXYZ(i,v.x*r*(1.1+.35*H(n,1,114)),v.y*r*(.5+.2*H(n,2,114)),v.z*r);}
+      G.computeVertexNormals();G.rotateY(H(n,3,114)*6.283);G.translate(x,r*.12,z);this.K.put(k,G);this.K.solid(x-r*.85,x+r*.85,z-r*.8,z+r*.8,0,r*.5);
+    }
     post(k,x,z,y0,y1,s,on){this.b(k,x-s/2,x+s/2,y0,y1,z-s/2,z+s/2,on);}
     // a flat piece with corners P (3 or 4, [x,y,z]), its picture in metres along the first edge; faces up, or `out` ([x,y,z] it looks towards); N: a normal of its own for every corner
-    face(k,P,out,N){
-      const a=P[0],b=P[1],c=P[P.length-1],u=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],v=[c[0]-a[0],c[1]-a[1],c[2]-a[2]],l=Math.hypot(...u)||1,e=u.map(t=>t/l);
+    // a flat piece. out: which way it looks; N: a normal a corner; O: the shape it is a part of, whose grain it keeps
+    face(k,P,out,N,O){
+      const Q=O||P,a=Q[0],b=Q[1],c=Q[Q.length-1],u=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],v=[c[0]-a[0],c[1]-a[1],c[2]-a[2]],l=Math.hypot(...u)||1,e=u.map(t=>t/l);
       let n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];const q=Math.hypot(...n)||1;n=n.map(t=>t/q);const f=[n[1]*e[2]-n[2]*e[1],n[2]*e[0]-n[0]*e[2],n[0]*e[1]-n[1]*e[0]],s=out?n[0]*out[0]+n[1]*out[1]+n[2]*out[2]:n[1],flip=s<0;
       const pos=[],nor=[],uv=[],ix=[];for(const [i,p] of P.entries()){const d=[p[0]-a[0],p[1]-a[1],p[2]-a[2]];pos.push(...p);nor.push(...(N?N[i]:n.map(t=>flip?-t:t)));uv.push(d[0]*e[0]+d[1]*e[1]+d[2]*e[2]+a[0]*.37,d[0]*f[0]+d[1]*f[1]+d[2]*f[2]);}
       for(let i=1;i+1<P.length;i++)flip?ix.push(0,i+1,i):ix.push(0,i,i+1);
       const G=new THREE.BufferGeometry();G.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));G.setAttribute("normal",new THREE.Float32BufferAttribute(nor,3));G.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2));G.setIndex(ix);this.K.put(k,G);
     }
-    // a plate of that shape, t thick, its underside and its edges in another paint: a roof
-    slab(k,P,t,under){
-      this.face(k,P);const D=P.map(p=>[p[0],p[1]-t,p[2]]),m=[0,1,2].map(i=>P.reduce((s,p)=>s+p[i],0)/P.length);this.face(under,D,[0,-1,0]);
-      for(let i=0;i<P.length;i++){const a=P[i],b=P[(i+1)%P.length];this.face(under,[a,b,D[(i+1)%P.length],D[i]],[(a[0]+b[0])/2-m[0],0,(a[2]+b[2])/2-m[2]]);}
+    // a plate of that shape, t thick, its underside and its edges in another paint: a roof. but: [[x0,x1,z0,z1]], what is left out of it
+    // where something stands up through it, or where it would go on into the next building
+    slab(k,P,t,under,but){
+      for(const q of but?less(P,but):[P]){
+        this.face(k,q,null,null,P);const D=q.map(p=>[p[0],p[1]-t,p[2]]),m=[0,1,2].map(i=>q.reduce((s,p)=>s+p[i],0)/q.length);this.face(under,D,[0,-1,0],null,P);
+        for(let i=0;i<q.length;i++){const a=q[i],b=q[(i+1)%q.length];this.face(under,[a,b,D[(i+1)%q.length],D[i]],[(a[0]+b[0])/2-m[0],0,(a[2]+b[2])/2-m[2]]);}
+      }
     }
     /* A pitched roof over x0..x1, z0..z1 whose walls end at y. axis: the way its ridge runs. rise at the ridge, over the eaves,
-       rake past the gables; gable: the wall key of the two triangles (and gin their inside) */
+       rake past the gables; gable: the wall key of the two triangles (and gin their inside); but: as a slab's.
+       into: {at: -1 its low end | 1 its high end, u}: that end stops at u against a wall; with {y, p} too, against a roof whose top is
+       y high there and climbs p a metre: it runs on up that */
     gable(o){
-      const {x0,x1,z0,z1,y,rise}=o,over=o.over==null?.5:o.over,rake=o.rake==null?.4:o.rake,t=o.t||.14,X=o.axis==="x",half=(X?z1-z0:x1-x0)/2,mid=X?(z0+z1)/2:(x0+x1)/2,p=rise/half,top=y+rise+t,low=y-over*p+t,a=(X?x0:z0)-rake,b=(X?x1:z1)+rake,P=(u,h,v)=>X?[v,h,u]:[u,h,v];
-      for(const s of [-1,1]){const e=mid+s*(half+over);this.slab(o.k,[P(e,low,a),P(e,low,b),P(mid,top,b),P(mid,top,a)],t,o.under||o.k);}
-      // last winter's snow, lying as deep as it does, short of the edges
-      if(o.snow)for(const s of [-1,1]){const e=mid+s*(half+over-.25),q=over-.25,d=.2;this.slab(o.snow,[P(e,y-q*p+t+d*.7,a+.12),P(e,y-q*p+t+d*.7,b-.12),P(mid,top+d,b-.12),P(mid,top+d,a+.12)],d,o.snow);}
-      if(o.ridge!==false&&!o.snow)X?this.b(o.cap||o.under||o.k,a,b,top-.05,top+.05,mid-.14,mid+.14):this.b(o.cap||o.under||o.k,mid-.14,mid+.14,top-.05,top+.05,a,b);
-      if(o.gable)for(const [v,s] of [[X?x0:z0,-1],[X?x1:z1,1]]){const w=o.wt||.2,i=v-s*w;this.face(o.gable,[P(mid-half,y,v),P(mid+half,y,v),P(mid,y+rise,v)],X?[s,0,0]:[0,0,s]);this.face(o.gin||o.gable,[P(mid-half,y,i),P(mid+half,y,i),P(mid,y+rise,i)],X?[-s,0,0]:[0,0,-s]);}
+      const {x0,x1,z0,z1,y,rise}=o,over=o.over==null?.5:o.over,rake=o.rake==null?.4:o.rake,t=o.t||.14,X=o.axis==="x",half=(X?z1-z0:x1-x0)/2,mid=X?(z0+z1)/2:(x0+x1)/2,p=rise/half,top=y+rise+t,low=y-over*p+t,I=o.into,a=I&&I.at<0?I.u:(X?x0:z0)-rake,b=I&&I.at>0?I.u:(X?x1:z1)+rake,P=(u,h,v)=>X?[v,h,u]:[u,h,v],J=I&&I.y!=null?I:null,tip=J?(top-J.y)/J.p:0,A=(v,n)=>I&&I.at===-1?v:v+n,B=(v,n)=>I&&I.at===1?v:v-n;
+      const roof=(k,up,d,u,v0,in0)=>{                                  // the two slopes, `up` over the roof itself, d thick
+        for(const s of [-1,1]){const e=mid+s*(half+over-in0);this.slab(k,[P(e,low+in0*p+up,A(a,in0/2)),P(e,low+in0*p+up,B(b,in0/2)),P(mid,top+v0,B(b,in0/2)),P(mid,top+v0,A(a,in0/2))],d,u,o.but);
+          if(tip>0){const g=J.at>0?b:a;this.slab(k,[P(mid+s*(top-J.y)/p,J.y+up,g),P(mid,top+v0,g),P(mid,top+v0,g+J.at*tip)],d,u,o.but);}}
+      };
+      roof(o.k,0,t,o.under||o.k,0,0);if(o.snow)roof(o.snow,.14,.2,o.snow,.2,.25);                    // (last winter's, lying as deep as it does, short of the edges)
+      if(o.ridge!==false&&!o.snow){let L=[[I&&I.at<0?a-tip:a,I&&I.at>0?b+tip:b]];for(const c of o.but||[]){const [u0,u1,v0,v1]=X?[c[2],c[3],c[0],c[1]]:c;if(mid>u0&&mid<u1)L=L.flatMap(([m,n])=>[[m,Math.min(n,v0)],[Math.max(m,v1),n]]).filter(q=>q[1]-q[0]>.02);}
+        for(const [m,n] of L)X?this.b(o.cap||o.under||o.k,m,n,top-.05,top+.05,mid-.14,mid+.14):this.b(o.cap||o.under||o.k,mid-.14,mid+.14,top-.05,top+.05,m,n);}
+      if(o.gable)for(const [v,s] of [[X?x0:z0,-1],[X?x1:z1,1]]){if(I&&I.at===s)continue;const w=o.wt||.2,i=v-s*w;this.face(o.gable,[P(mid-half,y,v),P(mid+half,y,v),P(mid,y+rise,v)],X?[s,0,0]:[0,0,s]);this.face(o.gin||o.gable,[P(mid-half,y,i),P(mid+half,y,i),P(mid,y+rise,i)],X?[-s,0,0]:[0,0,-s]);}
     }
-    // a hipped roof, or a pyramid where the plan is square
+    // a hipped roof, or a pyramid where the plan is square. flat: "x0"|"x1", the end that stands against a wall instead (ridge along x)
     hip(o){
-      const {x0,x1,z0,z1,y,rise}=o,v=o.over==null?.5:o.over,t=o.t||.14,W=x1-x0,D=z1-z0,h=Math.min(W,D)/2,p=rise/h,lo=y-v*p+t,hi=y+rise+t,X=W>=D,A=[x0-v,lo,z0-v],B=[x1+v,lo,z0-v],E=[x1+v,lo,z1+v],G=[x0-v,lo,z1+v],m=[(x0+x1)/2,(z0+z1)/2],r=X?[[x0+h,hi,m[1]],[x1-h,hi,m[1]]]:[[m[0],hi,z0+h],[m[0],hi,z1-h]];
-      const same=Math.abs(W-D)<.02,u=o.under||o.k;
-      const four=X?[[A,B,r[1],r[0]],[E,G,r[0],r[1]],[B,E,r[1]],[G,A,r[0]]]:[[B,E,r[1],r[0]],[G,A,r[0],r[1]],[A,B,r[0]],[E,G,r[1]]];
-      for(const q of four)this.slab(o.k,same&&q.length===4?q.slice(0,3):q,t,u);
+      const {x0,x1,z0,z1,y,rise}=o,v=o.over==null?.5:o.over,t=o.t||.14,W=x1-x0,D=z1-z0,X=o.flat||W>=D,h=(X?D:W)/2,p=rise/h,lo=y-v*p+t,hi=y+rise+t,f0=o.flat==="x0",f1=o.flat==="x1",e0=x0-(f0?0:v),e1=x1+(f1?0:v),A=[e0,lo,z0-v],B=[e1,lo,z0-v],E=[e1,lo,z1+v],G=[e0,lo,z1+v],m=[(x0+x1)/2,(z0+z1)/2],r=X?[[f0?x0:x0+h,hi,m[1]],[f1?x1:x1-h,hi,m[1]]]:[[m[0],hi,z0+h],[m[0],hi,z1-h]];
+      const same=!o.flat&&Math.abs(W-D)<.02,u=o.under||o.k;
+      const four=X?[[A,B,r[1],r[0]],[E,G,r[0],r[1]],f1?null:[B,E,r[1]],f0?null:[G,A,r[0]]]:[[B,E,r[1],r[0]],[G,A,r[0],r[1]],[A,B,r[0]],[E,G,r[1]]];
+      for(const q of four)if(q)this.slab(o.k,same&&q.length===4?q.slice(0,3):q,t,u,o.but);
     }
     /* A WALL WITH OPENINGS, from (x0,z0) to (x1,z1) along one axis, t thick to the inside (s: +1 or -1, which side of the line that is).
        holes: {c middle along the wall, w, y0, y1, is: "win" (panes: [across, up]) | "door" | "pair" | "open" | "slit", hex, label} */
@@ -176,14 +197,23 @@
         part(y,y1);
       }
     }
+    // a band round it, r0..r1 and y0..y1, hollow; skip: the lengths (of n) it leaves out
+    band(k,x,z,r0,r1,y0,y1,n,skip){for(let j=0;j<n;j++){if(skip&&skip.includes(j))continue;const a=(j-.5)/n*2*PI,b=(j+.5)/n*2*PI,m=j/n*2*PI,P=(q,r,y)=>[x+Math.sin(q)*r,y,z+Math.cos(q)*r],o=[Math.sin(m),0,Math.cos(m)];this.face(k,[P(a,r1,y0),P(b,r1,y0),P(b,r1,y1),P(a,r1,y1)],o);this.face(k,[P(a,r0,y1),P(b,r0,y1),P(b,r1,y1),P(a,r1,y1)],[0,1,0]);this.face(k,[P(a,r0,y0),P(b,r0,y0),P(b,r1,y0),P(a,r1,y0)],[0,-1,0]);}}
     // a round floor (with a round hole of r0): strips
     disc(x,z,r,y,r0){const n=Math.max(6,Math.round(r*2.2));for(let i=0;i<n;i++){const z0=-r+2*r*i/n,z1=-r+2*r*(i+1)/n,m=Math.max(Math.abs(z0),Math.abs(z1)),e=Math.sqrt(Math.max(0,r*r-Math.min(Math.abs(z0),Math.abs(z1))**2*.6-m*m*.4)),q=r0&&m<r0?Math.sqrt(r0*r0-m*m):0;if(q){this.K.plat(x-e,x-q,z+z0,z+z1,y);this.K.plat(x+q,x+e,z+z0,z+z1,y);}else this.K.plat(x-e,x+e,z+z0,z+z1,y);}}
-    /* STEPS ROUND A POST or up the inside of a round wall: from r0 to r1, `turns` of them, beginning at angle a0 (turns, 0 = +z) */
+    // one piece of a ring, between the angles a and b: seen and stood on
+    wedge(k,x,z,r0,r1,a,b,y,t,under){
+      const P=(q,R)=>[x+Math.sin(q)*R,y,z+Math.cos(q)*R];this.slab(k,[P(a,r0),P(a,r1),P(b,r1),P(b,r0)],t,under||k);
+      const m=(a+b)/2,p=this.K.plat(0,1,0,1,y),R=(r0+r1)/2,c=this.w(x+Math.sin(m)*R,z+Math.cos(m)*R),e=this.w(x+Math.sin(m)*(R+1),z+Math.cos(m)*(R+1)),ux=e[0]-c[0],uz=e[1]-c[1],hl=(r1-r0)/2,hw=Math.max(.16,Math.abs(b-a)*r1*.53),X=Math.abs(ux)*hl+Math.abs(uz)*hw,Z=Math.abs(uz)*hl+Math.abs(ux)*hw;
+      Object.assign(p,{minX:c[0]-X,maxX:c[0]+X,minZ:c[1]-Z,maxZ:c[1]+Z,obb:{cx:c[0],cz:c[1],ux,uz,hl,hw}});return p;
+    }
+    // a round floor, or the part of it between two angles (turns)
+    fan(k,x,z,r0,r1,y,a0,a1,t,under){const n=Math.max(1,Math.round((a1-a0)*24));for(let i=0;i<n;i++)this.wedge(k,x,z,r0,r1,(a0+(a1-a0)*i/n)*2*PI,(a0+(a1-a0)*(i+1)/n)*2*PI,y,t,under);}
+    /* STEPS ROUND A POST or up the inside of a round wall: from r0 to r1 (or r1(y)), `turns` of them, beginning at angle a0 (turns, 0 = +z) */
     winder(o){
       const {x,z,r0,r1,y0,y1,k}=o,n=Math.round((y1-y0)/(o.riser||.2)),da=o.turns*2*PI/n,r=(y1-y0)/n,K=this.K,base=(o.a0||0)*2*PI,T=o.t||.06;
-      for(let i=0;i<n;i++){const a=base+da*i,b=a+da*1.12,y=y0+r*(i+1),P=(q,R,h)=>[x+Math.sin(q)*R,h,z+Math.cos(q)*R],top=[P(a,r0,y),P(a,r1,y),P(b,r1,y),P(b,r0,y)];this.slab(k,top,T,k);
-        const m=(a+b)/2,[p]=[this.K.plat(0,1,0,1,y)],R=(r0+r1)/2,c=this.w(x+Math.sin(m)*R,z+Math.cos(m)*R),e=this.w(x+Math.sin(m)*(R+1),z+Math.cos(m)*(R+1)),ux=e[0]-c[0],uz=e[1]-c[1],hl=(r1-r0)/2,hw=Math.max(.16,Math.abs(da)*r1*.6),X=Math.abs(ux)*hl+Math.abs(uz)*hw,Z=Math.abs(uz)*hl+Math.abs(ux)*hw;
-        Object.assign(p,{minX:c[0]-X,maxX:c[0]+X,minZ:c[1]-Z,maxZ:c[1]+Z,obb:{cx:c[0],cz:c[1],ux,uz,hl,hw}});
+      const far=typeof r1==="function"?r1:()=>r1;
+      for(let i=0;i<n;i++){const a=base+da*i,b=a+da*1.12,y=y0+r*(i+1),r1=far(y),P=(q,R,h)=>[x+Math.sin(q)*R,h,z+Math.cos(q)*R];this.wedge(k,x,z,r0,r1,a,b,y,T,k);
         if(o.rail){const q=o.rail==="in"?r0+.05:r1-.05,s=P(a,q,y),t=P(a+da,q,y+r);K.bar(o.railKey||k,s[0],y+.92,s[2],t[0],y+r+.92,t[2],.05);if(i%2===0)K.bar(o.railKey||k,s[0],y,s[2],s[0],y+.92,s[2],.03);}}
       return n;
     }
@@ -310,6 +340,8 @@
     drum(k,x,z,y,r,h){const K=this.K;K.cyl(k,x,y+h/2,z,r,r,h,14);for(const u of [.02,.36,.66,.98])K.cyl(k,x,y+h*u,z,r*1.035,r*1.035,.025,14);K.solid(x-r,x+r,z-r,z+r,y,y+h);}
     pendant(x,y,z,drop,k,lit){const K=this.K;K.rod(k||"iron",x,y,z,x,y-drop,z,.012,5);K.cyl(k||"iron",x,y-drop-.06,z,.05,.2,.14,12,0,0,true);K.cyl(lit||"lamp",x,y-drop-.12,z,.1,.12,.05,10);}
     lantern(x,y,z,k,lit){const K=this.K;K.box(k||"iron",x,y+.2,z,.22,.04,.22);K.box(lit||"lamp",x,y,z,.13,.26,.13);K.box(k||"iron",x,y-.16,z,.18,.04,.18);for(const a of [-1,1])for(const b of [-1,1])K.box(k||"iron",x+a*.075,y,z+b*.075,.018,.32,.018);}
+    // set down in one go, by whoever stands inside a slice already
+    stand(name){const it=this.finish(name,()=>false);let r=it.next();while(!r.done)r=it.next();return r.value;}
     *finish(name,tired){
       if(!this.m.glass)this.m.glass=this.L.glass();
       for(const k in this.K.bk)if(!this.m[k])console.error("[site] no paint for "+k+" at "+this.o.id);
