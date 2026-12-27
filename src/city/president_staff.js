@@ -1151,6 +1151,8 @@
   }
   // his visit is over: he walks back to where his day has him
   function takeBack(role, p) {
+    // (the Chief, back from the cabinet's table: he is the office's again, where he stands)
+    if (role === "chief" && p && !p.dead && !W.chief) { W.chief = p; BACK.chief = 0; return true; }
     if (role !== "vp" || !p || p !== W.vp || p.dead) return false;
     VP.lent = false; VP.at = null; VP.tryAt = CLOCK + 0.4;
     return true;

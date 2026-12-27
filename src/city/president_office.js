@@ -949,7 +949,7 @@
       f.tgt = null;
     }
     const L = ROOM.L;
-    const pile = M.folders.filter(function (f) { return f.state === "closed"; }).sort(function (a, b) { return rank(a) - rank(b); });
+    const pile = M.folders.filter(function (f) { return f.state === "closed" && !f.coming; }).sort(function (a, b) { return rank(a) - rank(b); });
     const n = pile.length;
     FOLDER_PARTS = [];
     for (let i = 0; i < n; i++) {
@@ -1439,6 +1439,8 @@
     M.folders.push(f);
     refreshBlocked(f);
     paintCover(f);
+    // somebody carries it in (city/president_westwing.js): it is on the desk when he has laid it there
+    if (CBZ.presWing && inOffice(ROOM.rec || office())) f.coming = !!CBZ.presWing.bring(f, function () { if (f.coming) { f.coming = false; if (M.folders.indexOf(f) >= 0) { refreshBlocked(f); layoutFolders(); } } });
     layoutFolders();
     return f;
   }
@@ -1453,7 +1455,7 @@
     let best = null;
     for (let i = 0; i < M.folders.length; i++) {
       const f = M.folders[i];
-      if (f.state !== "closed") continue;
+      if (f.state !== "closed" || f.coming) continue;
       if (!best || rank(f) > rank(best)) best = f;
     }
     return best;
@@ -1461,7 +1463,7 @@
   function openFolder(f) {
     if (!f || READ.f || CBZ.presBookOpen) return;     // the briefing book is open on the blotter (city/president_book.js)
     refreshBlocked(f);
-    f.state = "open";
+    f.state = "open"; f.coming = false;
     paintMemo(f);
     layoutFolders();
     if (CBZ.sfx) { try { CBZ.sfx("pickup", { vol: 0.35 }); } catch (e) {} }
@@ -1504,6 +1506,7 @@
       if (READ.f === f) endReading(false);
       paintCover(f);
       layoutFolders();
+      if (CBZ.presWing) CBZ.presWing.signed(f.m, f.state);             // (it lies there until it is fetched)
     } });
   }
   // the day's close: whatever was never signed is its own consequence
@@ -2161,6 +2164,7 @@
     AIDE.out = p;
     // (he works down the hall: he walks back to his day, he does not go home)
     if (AIDE.lent === "vp" && CBZ.presidentStaff && CBZ.presidentStaff.takeBack && CBZ.presidentStaff.takeBack("vp", p)) { AIDE.lent = null; return; }
+    if (p._presCast && CBZ.presWing && CBZ.presWing.takeBack(p)) { AIDE.lent = null; return; }      // (he has a desk down the hall)
     walkOut(p, AIDE.lent ? "presoffice:" + AIDE.lent : "presoffice:aide");
     if (AIDE.lent && CBZ.presidentStaff && CBZ.presidentStaff.wentOut) { try { CBZ.presidentStaff.wentOut(AIDE.lent); } catch (e) {} }
     AIDE.lent = null;
