@@ -25,17 +25,20 @@
    out: dark, needles on their stops (paintOff, one picture for the fleet).
 
    LOOKS. The costume of a dash by body style (BY_STYLE): twin dials for most
-   (std, sport, lux, classic, work), all glass for the electric ones (ev).
+   (std, sport, lux, classic, work), all glass for the electric ones (ev) and
+   the motorcycles (bike, in the clock box of the bike itself).
    Twin dials keep the places the hero cars build their rims round
    (cluster.dials[0] speed, [1] revs), and their needles are real needles that
    move every frame; the face behind them is repainted only when something on it
    changes. The middle of the dash is a map screen (nav) or, in a car too old
    or too plain for one, a radio with a clock (din).
 
-   PUBLIC  CBZ.carDash = { lookOf, layout, off, board(car, vis, ci), leave(),
-                           read(car), seg, audit }
+   PUBLIC  CBZ.carDash = { lookOf, layout, off, fit(vis, ci), board(car, vis, ci),
+                           leave(), read(car), seg, audit }
    playercars.js asks layout() while it builds a cabin and off() for the fleet's
-   glass; vehicles.js calls board / leave as the player gets in and out.
+   glass; vehicles.js calls board / leave as the player gets in and out. A cab
+   somebody built without a dash (a lorry, a coach, a baggage tractor) gets a
+   board and a wheel from fit(), set where its driver reads it through the rim.
    ============================================================ */
 (function () {
   "use strict";
@@ -305,20 +308,21 @@
     x.fillStyle = "#010203"; x.fillRect(0, 0, FACE.W, FACE.H); if (!s.on) return;
     const g = x.createLinearGradient(0, 0, 0, FACE.H); g.addColorStop(0, "#0d1318"); g.addColorStop(1, "#04070a"); x.fillStyle = g; x.fillRect(0, 0, FACE.W, FACE.H);
     const kmh = s.unit !== "MPH";
+    // (all of it stands where the rim leaves a hole: the corners of the glass are behind the wheel)
     // the row over it: the lever, the lamps, the time
-    ["P", "R", "N", "D"].forEach((q, i) => word(x, q, 26 + i * 20, 17, 15, s.sel === q ? "#ffffff" : "#46535d", "center", s.sel === q ? "700" : "500"));
-    lampsRow(x, s, 256, 17, 17); word(x, s.clock, 494, 17, 15, "#dfe7ec", "right", "500");
-    x.fillStyle = "#1a242c"; x.fillRect(16, 31, 480, 1);
+    ["P", "R", "N", "D"].forEach((q, i) => word(x, q, 108 + i * 18, 17, 15, s.sel === q ? "#ffffff" : "#46535d", "center", s.sel === q ? "700" : "500"));
+    lampsRow(x, s, 256, 17, 17); word(x, s.clock, 414, 17, 16, "#f4f8fa", "right", "600");
+    x.fillStyle = "#1a242c"; x.fillRect(60, 31, 392, 1);
     // how fast
     word(x, String(s.n), 256, 78, 74, "#ffffff", "center", "400"); word(x, kmh ? "km/h" : "mph", 256, 121, 13, "#8e9ca6", "center", "500");
     // what is in it, and how far that goes
     const q = clamp(s.fuel, 0, 1), col = s.empty || q < 0.06 ? "#ff4a3a" : s.low ? "#ffb020" : "#3fd77e";
-    x.strokeStyle = "#7f8d98"; x.lineWidth = 1.6; x.strokeRect(24, 52, 74, 24); x.fillStyle = "#7f8d98"; x.fillRect(99, 59, 4, 10); x.fillStyle = col; x.fillRect(27, 55, 68 * q, 18);
-    word(x, Math.round(q * 100) + "%", 24, 92, 17, "#f4f8fa", "left", "600"); word(x, Math.round(dist(s.range, kmh)) + (kmh ? " km" : " mi"), 24, 112, 14, "#a7b4bd", "left", "500");
+    x.strokeStyle = "#7f8d98"; x.lineWidth = 1.6; x.strokeRect(64, 52, 74, 24); x.fillStyle = "#7f8d98"; x.fillRect(139, 59, 4, 10); x.fillStyle = col; x.fillRect(67, 55, 68 * q, 18);
+    word(x, Math.round(q * 100) + "%", 64, 92, 17, "#f4f8fa", "left", "600"); word(x, Math.round(dist(s.range, kmh)) + (kmh ? " km" : " mi"), 64, 112, 14, "#a7b4bd", "left", "500");
     // the way it is going
     const deg = Math.round(s.hdg) % 360, car = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][Math.round(deg / 45) % 8];
-    word(x, car, 488, 62, 24, "#f4f8fa", "right", "600"); word(x, deg + "\u00b0", 488, 84, 13, "#a7b4bd", "right", "500");
-    word(x, commas(dist(s.odo, kmh)) + (kmh ? " km" : " mi"), 488, 112, 13, "#a7b4bd", "right", "500");
+    word(x, car, 448, 62, 24, "#f4f8fa", "right", "600"); word(x, deg + "\u00b0", 448, 84, 13, "#a7b4bd", "right", "500");
+    word(x, commas(dist(s.odo, kmh)) + (kmh ? " km" : " mi"), 448, 112, 13, "#a7b4bd", "right", "500");
     // what the pedal asks of it: to the right it drives, to the left it takes some back
     const X = 256, W = 150, y = 143; x.fillStyle = "#18222a"; x.fillRect(X - W, y - 3, W * 2, 7);
     if (s.power > 0) { x.fillStyle = "#f4f8fa"; x.fillRect(X, y - 3, W * s.power, 7); } else if (s.power < 0) { x.fillStyle = "#3fd77e"; x.fillRect(X + W * s.power, y - 3, -W * s.power, 7); }

@@ -142,7 +142,45 @@
   // saturated colour stays reserved for territory + threats)
   const DIST_TINT = { core: "#39404d", commercial: "#383f48", residential: "#3a443d", projects: "#454039", industrial: "#413d43" };
   const radarEdge = () => 2.5, RADAR_ST = "#aab1bb";
-  /* =====================================================    }
+  /* ============================================================
+     THE CITY MAP, PAINTED ONCE FOR EVERYBODY WHO SHOWS ONE: the radar, the
+     screen in a dash (city/cardash.js), a helm's plotter, an airliner's
+     navigation display. Land, water, regions, streets, blocks, borders and
+     the route you set on [M], turned by `yaw` about (x, z).
+       ctx  the canvas; the CALLER clips to its glass and lays the sea first
+            (CBZ.cityMapPaint.SEA)
+       view { x, z    the middle of the view in the world
+              yaw     how far the map is turned (camera yaw: heading up)
+              R       how far to look, metres (cull)
+              sc      pixels a metre
+              cx, cy  where that middle is on the canvas
+              turf    the crews' wash over their blocks
+              route   the way to the marker
+              wanted  stars: a closed bridge is red }
+     ============================================================ */
+  /* THE WATER, WHERE IT IS. The land under the map is rectangles and circles
+     (the regions), so a harbour, a channel or the open sea inside one was
+     painted as dry ground. This lays the real sea over them, read off its own
+     bed (CBZ.citySeaBedDepth): tiles of 32 x 32 cells, 8 m a cell close in and
+     coarser on a wide view, filled a few cells a paint and then kept. */
+  const WT = { map: new Map(), arena: null }, WCELLS = 300;
+  function waterOver(ctx, A, px, pz, e, sc, u, v) {
+    if (!CBZ.citySeaBedDepth) return; if (WT.arena !== A) { WT.arena = A; WT.map.clear(); }
+    const g = sc > 0.55 ? 8 : sc > 0.22 ? 16 : 32, T = g * 32; let left = WCELLS; ctx.imageSmoothingEnabled = true;
+    const i0 = Math.floor((px - e) / T), i1 = Math.floor((px + e) / T), j0 = Math.floor((pz - e) / T), j1 = Math.floor((pz + e) / T), L = [];
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) L.push([i, j, Math.hypot((i + 0.5) * T - px, (j + 0.5) * T - pz)]);
+    L.sort((a, b) => a[2] - b[2]);
+    for (const q of L) {
+      const k = g + "|" + q[0] + "|" + q[1]; let t = WT.map.get(k);
+      if (!t) { if (left <= 0) continue; if (WT.map.size > 140) WT.map.delete(WT.map.keys().next().value); t = { n: 0, wet: false, cv: null, px: new Uint8ClampedArray(34 * 34 * 4) }; WT.map.set(k, t); }
+      while (t.n < 34 * 34 && left > 0) {                      // (a cell more on every side, so two tiles meet without a line)
+        const a = t.n % 34 - 1, b = ((t.n / 34) | 0) - 1, d = CBZ.citySeaBedDepth((q[0] * 32 + a + 0.5) * g, (q[1] * 32 + b + 0.5) * g), o = t.n * 4, s = Math.max(0, 1 - d / 5);
+        t.px[o] = 20 + 16 * s; t.px[o + 1] = 43 + 34 * s; t.px[o + 2] = 56 + 38 * s; if (d > 0.05) { t.px[o + 3] = 255; t.wet = true; } t.n++; left--;
+      }
+      if (t.n < 34 * 34 || !t.wet) continue;
+      if (!t.cv) { t.cv = document.createElement("canvas"); t.cv.width = t.cv.height = 34; const c = t.cv.getContext("2d"), im = c.createImageData(34, 34); im.data.set(t.px); c.putImageData(im, 0, 0); t.px = null; }
+      ctx.drawImage(t.cv, 1, 1, 32, 32, u(q[0] * T), v(q[1] * T), T * sc + 0.5, T * sc + 0.5);
+    }
   }
   function paintMap(ctx, view) {
     const A = CBZ.city && CBZ.city.arena; if (!A) return false;
