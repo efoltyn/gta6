@@ -487,6 +487,14 @@
       SC.lights_lambert_pars_fragment = SC.lights_lambert_pars_fragment.replace("\tfloat dotNL = saturate( dot( geometryNormal, directLight.direction ) );\n", FX_DIRECT);
       SC.opaque_fragment = FX_OUT + SC.opaque_fragment;
       SC.lights_lambert_pars_fragment += HAIR_LIGHT;
+      /* SHADE FALLS ON THE WHOLE PERSON. A dot of the shadow map is 7 to 26 cm wide: on a face, a hat, a collar that is
+         blots of his own hair and brim, so those parts are drawn with receiveShadow off, and a man in the shade of a house
+         had a sunlit face, shoulders and cuffs on a dark body. A part of a person that is "off" now asks the map only about
+         what stands 0.45 m or more nearer the sun than it: roofs, walls, trees, other people. Never himself. */
+      const ONE_SUN = "defined( CBZ_LOOK ) && defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0";
+      SC.shadowmap_pars_vertex += "\n#if " + ONE_SUN + "\nuniform bool receiveShadow;\n#endif\n";
+      SC.shadowmap_vertex += "\n#if " + ONE_SUN + "\n\tif ( ! receiveShadow ) vDirectionalShadowCoord[ 0 ].z -= 0.45 * length( vec3( directionalShadowMatrix[ 0 ][ 0 ].z, directionalShadowMatrix[ 0 ][ 1 ].z, directionalShadowMatrix[ 0 ][ 2 ].z ) );\n#endif\n";
+      SC.lights_fragment_begin = "#ifdef CBZ_LOOK\n\t#define CBZ_TAKES true\n#else\n\t#define CBZ_TAKES receiveShadow\n#endif\n" + SC.lights_fragment_begin.replace("directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ]", "directLight.visible && CBZ_TAKES ) ? getShadow( directionalShadowMap[ i ]");
       hairMap();
       // The whole lit world runs it too while CBZ.setWorldLook(1) is on
       // (core/renderer.js): the disaster island. At the LAST point before

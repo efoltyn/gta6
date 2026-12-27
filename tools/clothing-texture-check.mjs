@@ -19,7 +19,7 @@ world.CBZ.lazyCanvasTexture = (w, h, paint) => {
   return new world.THREE.CanvasTexture(new FakeCanvas(w, h));
 };
 const pixels = cv => cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data;
-const skin = 0xb4735c;
+const skin = 0xb4735c, bareTone = parseInt(world.CBZ.citySkinInCloth(skin).slice(1), 16);      // (a bare panel is painted in the tone that skin has beside it, on the body)
 let total = 0, altered = 0, samples = 0, bare = 0;
 function check(id, colors = {}, style = 0) {
   const rec = { id, forcePaint: true, style, colors: { torso: 0x466a87, legs: 0x25394a, skin, ...colors } };
@@ -37,7 +37,7 @@ function check(id, colors = {}, style = 0) {
   for (let i = 0; i < a.length; i += 4) {
     const x = (i / 4) % 256, y = i >> 10;
     if (a[i + 3] !== b[i + 3]) assert.fail(desc + " changed alpha at " + x + "," + y);
-    const isSkin = (a[i] << 16 | a[i + 1] << 8 | a[i + 2]) === skin;
+    const isSkin = (a[i] << 16 | a[i + 1] << 8 | a[i + 2]) === bareTone;
     if (isSkin) bare++;
     const delta = Math.max(Math.abs(b[i] - a[i]), Math.abs(b[i + 1] - a[i + 1]), Math.abs(b[i + 2] - a[i + 2]));
     if (!delta) continue;

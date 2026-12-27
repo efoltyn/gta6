@@ -561,7 +561,10 @@
   // ---- physics events out to guests ----------------------------------------
   // A body going ragdoll on the host is broadcast so every screen sees the
   // same launch (ragdoll.js calls this); nid rides in BOTH id and nid — the
-  // relay stamps the sender into id on broadcast evs.
+  // relay stamps the sender into id on broadcast evs. How he falls is dice (his
+  // own seed), where he stood, which way he faced and where it hit him: all of
+  // it goes along, or he falls on his back here and on his face there, and
+  // nothing ever puts that right. p, d: 0 where there was no point or line.
   const _rp = [0, 0, 0], _rd = [0, 0, 0];
   function pack3(v, out) {
     if (!v) { out[0] = out[1] = out[2] = 0; return out; }
@@ -570,9 +573,10 @@
     return out;
   }
   function r2(n) { return Math.round((n || 0) * 100) / 100; }
-  CBZ.netRagEmit = function (a, p, d, imp) {
+  CBZ.netRagEmit = function (a, p, d, imp, zone) {
     if (!net.isHost() || !a || !a.nid) return;
-    net.sendEv({ e: "rag", id: a.nid, nid: a.nid, p: pack3(p, _rp), d: pack3(d, _rd), imp: r2(imp) });
+    const g0 = a.group && a.group.position;
+    net.sendEv({ e: "rag", id: a.nid, nid: a.nid, p: p ? pack3(p, _rp) : 0, d: d ? pack3(d, _rd) : 0, imp: r2(imp), sd: a._deathSeed, h: a.group ? r2(a.group.rotation.y) : null, at: g0 ? [r2(g0.x), r2(g0.y), r2(g0.z)] : 0, z: zone || 0 });
   };
 
   // every fresh wall hole on the host replicates (cityFracture lands in
@@ -739,8 +743,10 @@
     if (!P) return;
     P.dead = true;      // the rag ev outruns the snapshot row that flips the flag
     P.netRag = true;    // physics owns the body now — interp lets go
+    if (m.at && P.group) { P.group.position.set(m.at[0], m.at[1], m.at[2]); if (m.h != null) P.group.rotation.y = m.h; }
+    if (m.sd != null) P._deathSeed = m.sd;
     let ok = false;
-    if (CBZ.cityRagdollNet) try { ok = !!CBZ.cityRagdollNet(P, m.p, m.d, m.imp || 0); } catch (e) {}
+    if (CBZ.cityRagdollNet) try { ok = !!CBZ.cityRagdollNet(P, m.p, m.d, m.imp || 0, m.z); } catch (e) {}
     if (!ok && P.ch && CBZ.cityRagdoll && m.p && m.d) {
       _rv1.set(m.p[0] || 0, m.p[1] || 0, m.p[2] || 0);
       _rv2.set(m.d[0] || 0, m.d[1] || 0, m.d[2] || 0);
@@ -889,7 +895,9 @@
     const poseT0 = now;
     let fallStarts = 0, posedFar = 0;
     for (const P of pup.peds.values()) {
-      if (P.netRag) continue; // ragdoll physics owns this body now
+      // ragdoll physics owns this body now, for as long as it has a place for it (a phone has three: whoever lost his
+      // falls the plain way from there, or he stood frozen half way down)
+      if (P.netRag) { if (P._ragSlot != null) continue; P.netRag = false; P.lies = !!(CBZ.bodyFall && CBZ.bodyFall.active(P)); }
       const q = P.way.last();
       if (!q) continue;
       const qdx = q.x - cx, qdz = q.z - cz, qd2 = qdx * qdx + qdz * qdz;

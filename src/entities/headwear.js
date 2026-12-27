@@ -2610,7 +2610,7 @@
   }
   // over: below the chin it hangs over what is worn, instead of under it
   function pressBeard(g, hat, over) {
-    let W = PRESSED.get(g); if (!W) PRESSED.set(g, W = new WeakMap()); let o = W.get(hat); if (o) return o;
+    let W = PRESSED.get(g); if (!W) PRESSED.set(g, W = new WeakMap()); let o = W.get(hat); if (o) return o; if (CBZ.cutFirst) CBZ.cutFirst(() => pressBeard(g, hat, over));
     const M = lidMap(hat), P = g.attributes.position.array.slice(); let any = false;
     for (let i = 0; i < P.length; i += 3) {
       const x = P[i] - HC[0], y = P[i + 1] - HC[1], z = P[i + 2] - HC[2], r = Math.hypot(x, y, z), top = sphGet(M, P[i], P[i + 1], P[i + 2], false), base = top - 0.014, f = over ? sm01((P[i + 1] + 0.01) / 0.03) : 1; if (!(r > base) || !f) continue;
@@ -2882,6 +2882,7 @@
     const ud = m.userData;
     if (!ud.hairLods0) ud.hairLods0 = ud.hairLods || { near: m.geometry, far: m.geometry };
     const hairFn = CBZ.human && CBZ.human.geometry && CBZ.human.geometry.hair;
+    if (styleOverride === "short" && ud.hairCoils) styleOverride = "short+";
     if (styleOverride && hairFn && ud.hairS > 0) {
       try { return { near: hairFn(styleOverride, ud.hairS, false, ud.hairYoke), far: hairFn(styleOverride, ud.hairS, true, ud.hairYoke) }; } catch (e) { /* fall through */ }
     }

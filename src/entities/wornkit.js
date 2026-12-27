@@ -860,12 +860,8 @@ jabot: { tint: true, build(M, B) { const m = B.m, C = clothOf(B); if (!C.ok) ret
     peakfront: { tint: true, build(M, B) { jacketFront(M, B, 0xffffff, { w: 0.094, peak: true }); } },
     // an overcoat's: deeper, thicker, a back one could sleep under
     coatfront: { tint: true, build(M, B) { rollCollar(M, B, { hex: 0xffffff, w: 0.100, back: 0.066, wc: 0.016, wc2: 0.070, up: 0.030, to: 0.33, x1: 0.050, hi: 0.008 }); } },
-    // a work jacket's: a cord collar laid flat, a pocket with its flap on each breast, a waistband
-workfront: { tint: true, build(M, B) {
-      const m = B.m, S = B.S, C = clothOf(B); collar(M, B, { hex: 0xb9b9b9, up: 0.026, down: 0.052, pt: 0.022, gap: 0.24, slant: 0.34 }); if (!C.ok) return;
-      // (the flap of each breast pocket lies on the jacket, buttoned down)
-      for (const s of [-1, 1]) { const a = [], b = [], c = [], y = S.shoulderY - 0.150 * m; for (let k = 0; k <= 4; k++) { const x = s * 0.092 * m + (k / 4 - 0.5) * 0.094 * m, dip = 0.008 * m * (1 - Math.abs(k / 2 - 1)), z = (yy, o) => C.front(x, yy, true) + o; a.push([x, y, z(y, 0.002), dim(0xffffff, 1.03), 0, 0]); b.push([x, y - 0.034 * m - dip, z(y - 0.034 * m, 0.0065), 0xffffff, 0, 0]); c.push([x, y - 0.035 * m - dip, z(y - 0.035 * m, -0.001), dim(0xffffff, 0.45), 0, 0]); } M.sheet([a, b, c], false); }
-    } },
+    // a work jacket's: a cord collar laid flat (its pockets are sewn on: city/clothes.js pocket)
+    workfront: { tint: true, build(M, B) { collar(M, B, { hex: 0xb9b9b9, up: 0.026, down: 0.052, pt: 0.022, gap: 0.24, slant: 0.34 }); } },
     // leather through the loops, a buckle in front
     belt: { build(M, B) { const m = B.m, S = B.S; beltOf(M, B, 0x33241a, 0.019); const z = waistR(B, S.pTop - 0.012 * m, 0) + 0.016, y = S.pTop - 0.012 * m, w = 0.024 * m, h = 0.021 * m; for (const [a, b] of [[[-w, y + h, z], [w, y + h, z]], [[-w, y - h, z], [w, y - h, z]], [[-w, y - h, z], [-w, y + h, z]], [[w, y - h, z], [w, y + h, z]], [[-w, y, z + 0.003], [w * 0.7, y, z + 0.003]]]) bar(M, a, b, 0.007 * m, 0.007 * m, 0xb9a878); } },
     // ---- the crews (tint: made in white, worn in the crew's colour) ----

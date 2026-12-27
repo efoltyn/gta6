@@ -970,7 +970,7 @@
       };
       G.topAt = function (x, z) { return topAt(x - cx, z - cz); };
       _rigs.push(CBZ.movingPlatform(anchor, {
-        id: "interchange-flyover-" + G.stemId, yaw: false, tilt: false, riders: true, onLeave: "none",
+        id: "interchange-flyover-" + G.stemId, yaw: false, tilt: false, riders: true, fixed: true, onLeave: "none",
         decks: [{ x: 0, z: 0, w: (x1 - x0) + 12, d: (z1 - z0) + 12, top: 0, topAt: topAt }],
       }));
     }
@@ -1089,7 +1089,7 @@
       };
       G.topAt = function (x, z) { return topAt(x - G.X0, z - G.Z0); };
       _rigs.push(CBZ.movingPlatform(anchor, {
-        id: "overpass-" + G.id, yaw: false, tilt: false, riders: true, onLeave: "none",
+        id: "overpass-" + G.id, yaw: false, tilt: false, riders: true, fixed: true, onLeave: "none",
         decks: [{ x: 0, z: 0, w: (G.alongZ ? hw : halfSpan) * 2 + 8, d: (G.alongZ ? halfSpan : hw) * 2 + 8, top: 0, topAt: topAt }],
       }));
     }

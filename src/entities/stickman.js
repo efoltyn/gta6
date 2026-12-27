@@ -903,11 +903,6 @@
       const f = CBZ[k];
       if (typeof f === "function" && !f._stickWrapped) { const w = copyTags(f, function (ch) { if (ch && ch._stick) return null; return f.apply(this, arguments); }); w._stickWrapped = true; CBZ[k] = w; }
     }
-    if (typeof CBZ.cityArmColors === "function" && !CBZ.cityArmColors._stickWrapped) {
-      const f = CBZ.cityArmColors;
-      const w = function (ch) { if (ch && ch._stick) return { skin: STICK_HEX, sleeve: STICK_HEX }; return f.apply(this, arguments); };
-      w._stickWrapped = true; CBZ.cityArmColors = w;
-    }
     const DK = CBZ.dutyKit;
     if (DK && DK.wear && !DK._stick) { DK._stick = true; const f = DK.wear; DK.wear = function (ch) { if (ch && ch._stick) return null; return f.apply(this, arguments); }; }
     const CK = CBZ.combatKit;

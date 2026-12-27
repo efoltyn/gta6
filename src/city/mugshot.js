@@ -200,6 +200,7 @@
     // (a job hat from peds.js) is photographed in the same hat kind
     if (L.cap) { c.cap = L.capColor; c.capKind = L.capKind; }
     const rig = CBZ.makeCharacter(c);
+    if (CBZ.human && CBZ.human.faceMid) CBZ.human.faceMid(rig, false);      // (made among many he has a crowd's head: a photograph is of his own)
     rig.group.position.set(0, 0, 0);
     return rig;
   }

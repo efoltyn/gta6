@@ -671,11 +671,13 @@
   });
 
   // ---- a player goes down -----------------------------------------------------------
-  CBZ.netFell = function (p, d, imp) {     // (city/ragdoll.js: my own body has begun to fall)
+  // (city/ragdoll.js: my own body has begun to fall. The place, the heading, the seed of the fall and where it hit me go along: networld.js "rag")
+  CBZ.netFell = function (p, d, imp, zone, me) {
     if (!live() || !net.players.size) return;
-    net.sendEv({ e: "fall", p: p ? [r2(p.x), r2(p.y), r2(p.z)] : 0, d: d ? [r2(d.x), r2(d.y), r2(d.z)] : 0, f: r2(imp) });
+    const g = me && me.group;
+    net.sendEv({ e: "fall", p: p ? [r2(p.x), r2(p.y), r2(p.z)] : 0, d: d ? [r2(d.x), r2(d.y), r2(d.z)] : 0, f: r2(imp), z: zone || 0, sd: me ? me._deathSeed : null, h: g ? r2(g.rotation.y) : null, at: g ? [r2(g.position.x), r2(g.position.y), r2(g.position.z)] : 0 });
   };
-  net.onEv("fall", function (m) { const R = CBZ.netRemoteActor(m.id); if (R) R.fell = { p: m.p || null, d: m.d || null, f: Math.min(30, +m.f || 6), t: performance.now() }; });
+  net.onEv("fall", function (m) { const R = CBZ.netRemoteActor(m.id); if (R) R.fell = { p: m.p || null, d: m.d || null, f: Math.min(30, +m.f || 6), z: typeof m.z === "string" ? m.z : null, sd: +m.sd || 0, h: +m.h || 0, at: Array.isArray(m.at) && m.at.every(isFinite) ? m.at : null, t: performance.now() }; });
 
   // ---- the host's people go down --------------------------------------------------------
   const FALL = ["dirX", "dirZ", "force", "vx", "vz", "dead", "ko", "hold", "dur", "landed", "fromX", "fromZ", "zone", "cal", "wkey", "dist", "cause", "variant", "side", "style", "alreadyLying"];

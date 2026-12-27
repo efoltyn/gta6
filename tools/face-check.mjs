@@ -119,7 +119,9 @@ for (const id of IDS) for (const [form, c0] of FORMS) for (const n of [0, 1]) {
   step(1.5); check(infl(rig, "jaw") < 0.02 && !rig.mouthIn.teethLow.visible, "x and shuts when it is said");
   a.aiState = "fight"; step(1); check(infl(rig, "browA") > 0.6 && infl(rig, "squint") > 0.1, `x fighting: brows down, eyes narrow (${infl(rig, "browA").toFixed(2)}, ${infl(rig, "squint").toFixed(2)})`);
   a.aiState = "flee"; step(1); check(infl(rig, "browF") > 0.6 && infl(rig, "fear") > 0.3, `x afraid: brows up, lips drawn (${infl(rig, "browF").toFixed(2)}, ${infl(rig, "fear").toFixed(2)})`);
-  a.aiState = null; a.dead = true; step(3); check(infl(rig, "shut") > 0.95 || R.look & 1, `x dead: his eyes are shut (${infl(rig, "shut").toFixed(2)})`); a.dead = false;
+  a.aiState = null; const ends = [];      // (how a dead man's eyes stay is dice: shut, half open, staring. What they never do is blink)
+  for (let n = 0; n < 16; n++) { a.dead = true; step(3); const was = infl(rig, "shut"); step(0.6); ends.push([was, infl(rig, "shut")]); a.dead = false; step(0.4); }
+  check(ends.every((e) => Math.abs(e[0] - e[1]) < 0.02), `x dead: his eyes stay as they are (${ends.map((e) => (e[1] - e[0]).toFixed(2)).join(" ")})`); check(ends.some((e) => e[0] > 0.9) && ends.some((e) => e[0] < 0.75), `x dead: some with their eyes shut, some not (${ends.filter((e) => e[0] > 0.9).length} of 16)`);
   cam.position.set(0, 1.6, 40); step(0.5); check(!R.near && !rig.faceNodes.near.visible, "x forty metres off: the far head"); cam.position.set(0, 1.6, 4); step(0.5); check(R.near && rig.faceNodes.near.visible, "x close again: his own");
 }
 for (const [k, n] of said) if (n > 1) console.log(`  (${n}x) ${k}`);

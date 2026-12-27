@@ -351,7 +351,7 @@
       // (it hangs from the seat: slack behind the thigh, two folds that run down and round it)
       const k = cut === "suit" ? 0.55 : 1;
       // (and gathers in the hollow of the knee)
-      return k * (crotch + 0.030 * back * folds(t / 0.21 + 0.30 * s) * sm01((t - 0.16) / 0.12) * sm01((0.70 - t) / 0.30) + 0.046 * (0.16 + 0.84 * back) * folds(t / 0.128 - 0.26 * s + 0.08 * Math.sin(2 * a)) * sm01((t - 0.70) / 0.14) * sm01((1 - t) / 0.05));
+      return crotch + k * (0.030 * back * folds(t / 0.21 + 0.30 * s) * sm01((t - 0.16) / 0.12) * sm01((0.70 - t) / 0.30) + 0.046 * (0.16 + 0.84 * back) * folds(t / 0.128 - 0.26 * s + 0.08 * Math.sin(2 * a)) * sm01((t - 0.70) / 0.14) * sm01((1 - t) / 0.05));
     }
     // over the shoe: a pressed leg breaks once in front, a pair of jeans twice and all round
     if (cut === "suit") { const y = t + 0.020 * s; return 0.008 * Math.cos(2 * a + 1.9 + 5 * t) * sm01((t - 0.2) / 0.2) * sm01((0.8 - t) / 0.2) + (0.15 + 0.85 * front * front) * (0.040 * gss(y - 0.800, 0.052) - 0.074 * gss(y - 0.875, 0.030) + 0.036 * gss(y - 0.935, 0.030)) + 0.020 * back * folds(t / 0.13 - 0.16 * s) * sm01((0.22 - t) / 0.12) * sm01(t / 0.03); }
@@ -1733,6 +1733,8 @@
      begins again. Nothing of a body given up stays anywhere: it is counted and listed only when it is whole. */
   let ASK = null; const HEAVY = /^(head|hair|hairU|beard)\|/;
   function wantFirst(f) { ASK.f = f; throw ASK; }
+  // (the parts of a near face, his spectacles and what a strap does to a beard are asked for one at a time as well: faceSoon)
+  CBZ.cutFirst = function (f) { if (ASK && ASK.face) wantFirst(f); };
   function shared(key, build) {
     let g = SHAPE[key];
     if (!g && ASK && HEAVY.test(key)) wantFirst(function () { shared(key, build); });
@@ -2002,8 +2004,8 @@
   const NEAR_FACES = new Map(), NEAR_KEEP = CBZ.deviceClass === "phone" ? 14 : 40, clockMs = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
   function nearFace(id) {
     let E = NEAR_FACES.get(id); if (E) return E;
-    if (ASK) wantFirst(function () { nearFace(id).skin(0); });
-    E = { id, K: FC.solve(id), seen: clockMs(), own: {}, get(k, make) { let g = E.own[k]; if (!g) { g = E.own[k] = make(); g._shared = true; g._cbzFace = E; } return g; },
+    if (ASK && !ASK.face) wantFirst(function () { nearFace(id).skin(0); });
+    E = { id, K: FC.solve(id), seen: clockMs(), own: {}, get(k, make) { let g = E.own[k]; if (!g) { CBZ.cutFirst(function () { E.get(k, make); }); g = E.own[k] = make(); g._shared = true; g._cbzFace = E; } return g; },
       skin: (shade) => E.get("skin" + shade, () => FC.head(id, 0, shade, 0)), brow: () => E.get("brow", () => FC.brows(id)), lash: () => E.get("lash", () => FC.lashes(id)),
       beard: (style) => E.get("beard" + style, () => beardOn(style, E.K.form, 0, id, true)) };
     NEAR_FACES.set(id, E);
@@ -2141,10 +2143,16 @@
   /* ANOTHER MAN IN THE SAME BODY. A street has a few dozen bodies and lends one to
      whoever walks up (city/streetlife.js paintRig, entities/crowd.js): his skin
      and hair went over it, and the face of the last one stayed. c: a look
-     (skin, hair, and heritage, face, faceId, eye where he has them). */
+     (skin, hair, and heritage, face, faceId, eye where he has them). What KIND of
+     hair he has, tight coils or straight, is his as well: written down here, and
+     cut by charHairSoon, which whoever lends the body calls after painting it. */
   function faceAs(rig, c) {
     const R = rig && rig.faceRest, f = rig && rig.face, M = rig && rig.mouthIn, N = rig && rig.faceNodes; if (!R || !R.v2 || !f || !N) return false;
-    const skin = c.skin != null ? c.skin : rig.skinTone, hair = c.hair != null ? c.hair : 0x2a2018, id = faceIdOf(c, R.form, rig.profile, skin, hair); if (id === R.id) return false;
+    const skin = c.skin != null ? c.skin : rig.skinTone, hair = c.hair != null ? c.hair : 0x2a2018, id = faceIdOf(c, R.form, rig.profile, skin, hair), her = kinOf(c, skin, hair), coils = coilyHair("", skin, her);
+    for (const m of rig.skinSlots.hair || []) if (m && m.isMesh && m.userData.hairS != null) m.userData.hairCoils = coils;
+    R.coily = coilyHair(CBZ.charHairStyle(rig) || "", skin, her); let other = false;
+    if (R.beard) { const st = R.beard.replace("+", ""), b = beardStyle(st, R.coily), g = R.form === "m" ? beardGrown(st, hair) : 0; other = b !== R.beard || g !== (R.grown | 0); R.beard = b; R.grown = g; }
+    if (id === R.id) { if (other) faceDress(rig); return other; }
     const K = FC.solve(id), eye = c.eye != null ? c.eye : defaultEye(skin, hair, c), was = R.look;
     R.id = id; R.K = K; R.eyeX = K.eye[0] / K.U[0]; R.eyeY = K.eye[1] / K.U[1] - 0.30; R.eyeZ = K.eye[2] / K.U[2]; R.look = was;
     f.eyeL.material = f.eyeR.material = eyeMat(eye); f.brow.material = browMat(browTone(hair, skin));
@@ -2168,6 +2176,23 @@
     const R = rig && rig.faceRest;
     if (!R || !rig.faceNodes || !R.v2 || R.near === !!near) return false;
     R.near = !!near; faceDress(rig); return true;
+  }
+  /* HIS OWN FACE, WHEN IT IS THERE. Skin, brows, lashes, beard, spectacles and the beard under a chin strap are cut for one person:
+     10 to 60 ms the first time, and whoever turned round in a crowd paid for five of them in one picture. What he lacks is cut
+     between the steps, a piece at a time, and he keeps the crowd's head until all of it is there. -> may he have it now? */
+  function faceSoon(rig) {
+    const R = rig.faceRest, id = R.id; if (rig._faceNext) return false;
+    if (!R.v2 || !rig.face || !rig.faceNodes || !CBZ.inPieces || !CBZ.game || CBZ.game.state !== "playing") return true;
+    const miss = function () {
+      const A = ASK = { f: null, face: true }, near = R.near, mid = R.mid, n = rig._tierN;
+      try { R.near = true; R.mid = false; faceDress(rig); } catch (e) { if (e !== A) throw e; }
+      finally { ASK = null; R.near = near; R.mid = mid; faceDress(rig); rig._tierN = n; }
+      return A.f;
+    };
+    let f = miss(); if (!f) return true;
+    rig._faceNext = true;
+    CBZ.inPieces((function* () { try { for (let n = 0; f && n < 40 && R.id === id; n++) { yield; f(); yield; f = miss(); } } finally { rig._faceNext = false; } })(), { name: "a face", soon: true });
+    return false;
   }
   /* THE SAME MAN IN A CROWD'S HEAD: still the near tier. For a head too small to
      show the difference; systems/facial.js says which. */
@@ -4670,10 +4695,17 @@
   // which way the thigh's own surface faces there (the two are lit as one)
   const _tn = [0, 0, 0];
   function thighNormal(S, x, y, z) {
-    const ax = Math.abs(x), at = (yy) => { const t = thighAt(S, yy); return t ? Math.pow(Math.abs(ax - t.x) / t.rx, t.n) + Math.pow(Math.abs(z - t.cz) / t.rz, t.n) : 9; };
-    const e = 0.004, fy = (at(y + e) - at(y - e)) / (2 * e), t = thighAt(S, y); if (!t) return null;
-    const u = (ax - t.x) / t.rx, v = (z - t.cz) / t.rz, nx = t.n * Math.pow(Math.abs(u), t.n - 1) * Math.sign(u) / t.rx * (x < 0 ? -1 : 1), nz = t.n * Math.pow(Math.abs(v), t.n - 1) * Math.sign(v) / t.rz, l = Math.hypot(nx, fy, nz) || 1;
-    _tn[0] = nx / l; _tn[1] = fy / l; _tn[2] = nz / l; return _tn;
+    const t = thighAt(S, y), T = S.thighF, len = S.P.legUp - LIMB_TUCK; if (!t) return null;
+    // (read off the very corners the leg is lit by: its folds are finer than its rings, so its light is not what its outline says, and
+    //  hips lit by the outline were as much as 17 degrees off it where the two meet: the hem of a pair of shorts, on every pair of trousers)
+    const C = S.legCn || (S.legCn = limbCanon("legUp", S.fem ? "clothF" : "clothM", 1, limbAspect({ kind: "legUp", w: 2 * T, len }, 1), null, 0, false)), P = C.attributes.position, N = C.attributes.normal, F = C.userData.limbFace;
+    let n = 0; while (F[n + 1] === 0) n++; const RV = 4 * (n + 1), rows = P.count / RV, yl = (y - S.hipY) / len; let i = 0; while (i < rows - 2 && P.getY((i + 1) * RV) > yl) i++;
+    const ya = P.getY(i * RV), yb = P.getY((i + 1) * RV), v = cl01((ya - yl) / Math.max(1e-6, ya - yb)), X = (Math.abs(x) - t.x) * (x < 0 ? -1 : 1) / t.rx, Z = (z - t.cz) / t.rz, e = t.n / 2;
+    // (a squarer section's corners do not lie at their own angle)
+    let q = (Math.atan2(Math.sign(X) * Math.pow(Math.abs(X), e), Math.sign(Z) * Math.pow(Math.abs(Z), e)) + Math.PI / 4) / (Math.PI / 2); if (q < 0) q += 4;
+    const f = Math.min(3, Math.floor(q)), u = (q - f) * n, k = Math.min(n - 1, Math.floor(u)), a = i * RV + f * (n + 1) + k, w = u - k, b = a + RV; let nx = 0, ny = 0, nz = 0;
+    for (const [o, h] of [[a, (1 - v) * (1 - w)], [a + 1, (1 - v) * w], [b, v * (1 - w)], [b + 1, v * w]]) { nx += N.getX(o) * h; ny += N.getY(o) * h; nz += N.getZ(o) * h; }
+    nx /= T; ny /= len; nz /= T; const l = Math.hypot(nx, ny, nz) || 1; _tn[0] = nx / l; _tn[1] = ny / l; _tn[2] = nz / l; return _tn;
   }
   function pelvisFeatZ(S, y, xn, c) {
     if (!S.kid) { const sd = c < 0 ? -1 : 1, R = S.pel(y), ax = Math.abs(xn) * R.a; return sd * (hipZ(S, ax, y, sd) - section(R.a, sd > 0 ? R.zf : R.zb, R.n, ax)); }
@@ -5774,7 +5806,7 @@
       // under the leg line, and a hand's breadth over it, the hips are lit as the thigh they lie on
       const N = g.attributes.normal;
       for (let i = 0; i < nUsed; i++) {
-        const x = Pp[i * 3], y = Pp[i * 3 + 1] + oy, z = Pp[i * 3 + 2], ax = Math.abs(x), sd = z < 0 ? -1 : 1, d = (y - legLine(S, ax, sd)) / S.m, w = (1 - sm01((d - 0.6) / 3.4)) * sm01((ax / CM - 1.5) / 3);
+        const x = Pp[i * 3], y = Pp[i * 3 + 1] + oy, z = Pp[i * 3 + 2], ax = Math.abs(x), sd = z < 0 ? -1 : 1, d = (y - legLine(S, ax, sd)) / S.m, w = (1 - sm01((d - 1.3) / 3.6)) * sm01((ax / CM - 1.2) / 2.4);
         if (w <= 0 || Fc[i] > 3) continue;
         const t = thighNormal(S, x, y, z); if (!t) continue;
         const a = lerpN(N.getX(i), t[0], w), b = lerpN(N.getY(i), t[1], w), c = lerpN(N.getZ(i), t[2], w), l = Math.hypot(a, b, c) || 1; N.setXYZ(i, a / l, b / l, c / l);
@@ -7084,7 +7116,7 @@
       const cut = cutOn(styleId, coily), hairMesh = new THREE.Mesh(hairGeometry(cut, headSize, false, hairYoke), cmat(c.hair || 0x4a3526, { hair: true }));
       hairMesh.userData.hairYoke = hairYoke;    // headwear.js: pass it as hairGeometry's 4th argument
       hairMesh.castShadow = true;
-      hairMesh.userData.hairStyle = styleId; hairMesh.userData.hairCoils = coilyHair("", skinHex, kin);
+      hairMesh.userData.hairStyle = styleId; hairMesh.userData.hairCut = cut; hairMesh.userData.hairCoils = coilyHair("", skinHex, kin);
       hairMesh.userData.hairS = headSize;       // headwear.js rebuilds the style (afro -> curly) under a crown
       // the near/far pair setHairLod swaps between (headwear may replace both)
       hairMesh.userData.hairLods = { near: hairMesh.geometry, far: hairGeometry(cut, headSize, true, hairYoke) };
@@ -12926,7 +12958,7 @@
       const ud = m.userData;
       const cut = cutOn(styleId, ud.hairCoils), near = hairGeometry(cut, ud.hairS, false, ud.hairYoke), far = hairGeometry(cut, ud.hairS, true, ud.hairYoke);
       m.geometry = near;
-      ud.hairStyle = styleId;
+      ud.hairStyle = styleId; ud.hairCut = cut;
       ud.hairLods = { near: near, far: far };
       delete ud.hairLods0;                       // (entities/headwear.js's untouched pair: the old cut's)
       const follow = !!near.userData.hairFollow;
@@ -12943,7 +12975,9 @@
   // ..on somebody who is being looked at: a cut nobody has worn yet is woven between the steps, and he wears it when it is whole
   CBZ.charHairSoon = function (rig, styleId) {
     if (!rig || !HAIR_STYLES[styleId]) return;
-    const under = rig._hairNext; rig._hairNext = CBZ.charHairStyle(rig) === styleId ? null : styleId;
+    // (the cut as it is WORN: the same name in another kind of hair is another cut)
+    const m = ((rig.skinSlots && rig.skinSlots.hair) || []).find((o) => o && o.isMesh && o.userData.hairS != null), has = !m || m.userData.hairStyle === styleId && m.userData.hairCut === cutOn(styleId, m.userData.hairCoils);
+    const under = rig._hairNext; rig._hairNext = has ? null : styleId; if (has && m) scalpDress(rig);
     if (!rig._hairNext || under === styleId) return;
     const it = (function* () {
       for (let n = 0; n < 40 && rig._hairNext === styleId; n++) {
@@ -13460,7 +13494,7 @@
     // neutral pose object (read-only), faceExpressions the lip shapes.
     facePose: facePose,
     faceLod: faceLod,
-    faceMid: faceMid,
+    faceMid: faceMid, faceSoon: faceSoon,
     faceAs: faceAs,
     faceRestPose: REST_POSE,
     faceExpressions: ["n"].concat(MOUTHS),

@@ -576,7 +576,7 @@
     if (!mesh) {
       mesh = new THREE.Mesh(g, material());
       mesh.name = "duty-kit";
-      mesh.castShadow = false; mesh.receiveShadow = false;
+      mesh.castShadow = false; mesh.receiveShadow = true;
     } else mesh.geometry = g;
     mesh.userData.kind = kind; mesh.userData.shirt = shirt; mesh.userData.opts = opts; mesh.userData.torchOut = false;
     if (mesh.parent !== ch.body) ch.body.add(mesh);

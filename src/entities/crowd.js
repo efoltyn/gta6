@@ -166,6 +166,7 @@
     else { rig.skinTone = skin; CBZ.paintMesh(rig.head, skin); (rig.skinSlots.hands || []).forEach(function (m) { CBZ.paintMesh(m, skin); }); }
     (rig.skinSlots.hair || []).forEach(function (m) { CBZ.paintMesh(m, hair); });
     if (CBZ.human && CBZ.human.faceAs) CBZ.human.faceAs(rig, { skin: skin, hair: hair, bodySeed: (seed | 0) * 40503 });
+    if (CBZ.charHairSoon) CBZ.charHairSoon(rig, CBZ.charHairStyle(rig));      // (his own kind of hair in the same cut)
   }
   function assignRig(e, id) {
     const a = e.actor, rig = e.rig;
@@ -210,7 +211,8 @@
     }
     e.id = -1; a._id = -1; a.dead = true; a._solid = false; a._mv = null; a.intimidMode = null; a.poseHandsUp = false; a.poseAimBack = false;
     a.aiState = "wander"; a.foe = null;
-    wearValuable(a, a.char, 0); a.group.position.y = FAR_AWAY; a.group.visible = false;
+    wearValuable(a, a.char, 0); if (CBZ.prisonCorpseClear) CBZ.prisonCorpseClear(a);      // (the next man in this body stands up in it)
+    a.group.position.y = FAR_AWAY; a.group.visible = false;
   }
   // a dead agent's face rig is his body: held while it could be seen (5 s
   // minimum for the fall), released to the pool only under the corpse law

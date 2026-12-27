@@ -1244,23 +1244,21 @@
      fpsmode uses, on its own small viewmodel under the camera, posed by the
      same fpPickup maths. Built on first use, hidden when no take needs it.
      ============================================================ */
-  const LENS = { vm: null, hR: null, hL: null, aR: null, aL: null, T: null, mats: null };
+  const LENS = { vm: null, hR: null, hL: null, aR: null, aL: null, T: null };
   const LENS_REST = { x: 0.30, y: -0.72, z: 0.12, roll: 0.95, bend: -0.2 };
   function lensBuild() {
     const H = CBZ.fpHands, cam = CBZ.camera;
     if (LENS.vm || !H || !cam) return !!LENS.vm;
     // skin and cloth show as authored, like the body's (world/materials.js)
     const lookMat = CBZ.lookMat || function (m) { return m; };
-    const skin = lookMat(new THREE.MeshLambertMaterial({ color: 0xd2a68c }));
-    const fore = lookMat(new THREE.MeshLambertMaterial({ color: 0x3a4048 }));
-    const upper = lookMat(new THREE.MeshLambertMaterial({ color: 0x3a4048 }));
-    LENS.mats = { skin: skin, fore: fore, upper: upper };
+    // (see-through by name only: the hand AND its sleeve are drawn after the depth clear below; fphands.js bodyTwin copies the flag)
+    const skin = lookMat(new THREE.MeshLambertMaterial({ color: 0xd2a68c, transparent: true }));
     const vm = new THREE.Group();
     vm.name = "pickup_lens_vm";
     vm.position.set(0.12, -0.30, -0.66);
     LENS.hR = H.makeHand(1, "relaxed", skin); LENS.hL = H.makeHand(-1, "relaxed", skin);
     LENS.hR.scale.setScalar(1.9); LENS.hL.scale.setScalar(1.9);
-    LENS.aR = H.makeArm({ fore: fore, upper: upper }, 1); LENS.aL = H.makeArm({ fore: fore, upper: upper }, -1);
+    LENS.aR = H.makeArm(skin, 1); LENS.aL = H.makeArm(skin, -1);
     vm.add(LENS.hR, LENS.hL, LENS.aR, LENS.aL);
     vm.traverse(function (o) {
       o.renderOrder = 1000; o.frustumCulled = false;
@@ -1293,9 +1291,6 @@
     const out = V.fpPickup(LENS.vm, LENS.T, LENS.hR, LENS.hL, false);
     LENS.vm.visible = !!(out && out.hands);
     if (!LENS.vm.visible) return;
-    // the body's dress on the lens arms
-    const d = H.dressOf ? H.dressOf(CBZ.playerChar, {}) : null;
-    if (d) { LENS.mats.skin.color.setHex(d.hand); LENS.mats.fore.color.setHex(d.fore); LENS.mats.upper.color.setHex(d.upper); }
     LENS.vm.updateMatrix();
     _vmInv.copy(LENS.vm.matrix).invert();
     for (let i = 0; i < 2; i++) {
@@ -1314,7 +1309,7 @@
       _lA.subVectors(_lW, _lE);
       H.orientAlong(side, _lA, T.roll || 0, T.bend || 0, hand.quaternion);
       hand.position.copy(_lW);
-      H.poseArm(arm, _lW, _lE, _lS, hand.quaternion, 1.9, !!(d && d.sleeved));
+      H.poseArm(arm, _lW, _lE, _lS, hand.quaternion, 1.9);
     }
   }
   V.pickupLens = LENS;

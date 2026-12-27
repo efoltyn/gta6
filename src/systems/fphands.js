@@ -2058,45 +2058,11 @@
     return outPos;
   }
 
-  // ------------------------------------------------------------ dress
-  function readHex(list) {
-    if (!list) return null;
-    const a = Array.isArray(list) ? list : [list];
-    for (let i = 0; i < a.length; i++) {
-      const o = a[i];
-      const m = o && (o.material || o);
-      const mm = Array.isArray(m) ? m[0] : m;
-      if (mm && mm.color && (!mm.map || (mm.userData && mm.userData.cbzInk))) return mm.color.getHex();
-    }
-    return null;
-  }
-  /* What the arms are wearing, off the live body: hand (skin or glove),
-     forearm (bare skin for a tee), upper arm (the shirt). Heritage reaches
-     here through the rig — heritage.js paints the rig's skin, and skinTone is
-     the tone it was built with. */
-  function dressOf(ch, fallback) {
-    ch = ch === undefined ? CBZ.playerChar : ch;
-    fallback = fallback || {};
-    const s = (ch && ch.skinSlots) || null;
-    const arm = (CBZ.cityArmColors && CBZ.cityArmColors(ch)) || null;
-    const skin = (ch && ch.skinTone != null) ? ch.skinTone : (arm && arm.skin != null ? arm.skin : (fallback.skin != null ? fallback.skin : 0xd2a68c));
-    const hand = (arm && arm.skin != null) ? arm.skin : (readHex(s && s.hands) != null ? readHex(s && s.hands) : skin);
-    let fore = arm && arm.sleeve != null ? arm.sleeve : readHex(s && s.armsLower);
-    if (fore == null) fore = fallback.sleeve != null ? fallback.sleeve : skin;
-    let upper = readHex(s && s.arms);
-    if (upper == null) upper = fore;
-    const near = function (a, b) {
-      const dr = ((a >> 16) & 255) - ((b >> 16) & 255), dg = ((a >> 8) & 255) - ((b >> 8) & 255), db = (a & 255) - (b & 255);
-      return dr * dr + dg * dg + db * db < 300;
-    };
-    return { hand: hand | 0, fore: fore | 0, upper: upper | 0, skin: skin | 0, sleeved: !near(fore, skin) && !near(fore, hand), gloved: !near(hand, skin) };
-  }
-
   CBZ.fpHands = {
     version: 2,
     POSES, PALM, FINGERS, THUMB, PLANT_CONTACT, CARD_PINCH,
     handGeometry, bodyHandGeometry, makeHand, setPose, trigPoses, attachGrip, placeGrip, gripCentre, contactOf,
-    orientGrip, orientAlong, makeArm, poseArm, wearBody, dressOf, resolvePose,
+    orientGrip, orientAlong, makeArm, poseArm, wearBody, resolvePose,
     bodyArmLens, bodyHandK, bodyTwin, bodyHandMaterial, bodyArmSource, bodyShoulder,
     grasp, graspHand, closeHand, fireGraspSpec, supportGraspSpec, registerPose,
     solidsOf, solidsSdf, prismSdf, holdPose, hookPose, slabHold, HOLD_RADII, HOOK_RADII, TORCH, torchMount,

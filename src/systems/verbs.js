@@ -2252,6 +2252,7 @@
       if (ph && ph.air) return null;
     }
     if (tf) { const i = flights.indexOf(tf); if (i >= 0) endFlight(tf, i); }
+    if (CBZ.ragdollLay) CBZ.ragdollLay(t);               // (a dead man the solver still held tore back to where he was shot when he was let go of)
 
     const S = {
       verb, def, a, t, A, T, opts, from,
