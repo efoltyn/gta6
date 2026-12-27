@@ -58,7 +58,7 @@
     F.box(ctx, f, t, (y0 + y1) / 2, W, y1 - y0, 0.03, GL);
     for (const [y, h, p] of [[y0 - 0.05, 0.1, 0.16], [y1 + 0.04, 0.08, 0.12]]) F.box(ctx, f, t, y, W + 0.16, h, p, col);
     const n = Math.max(1, Math.round(W / per));
-    for (let i = 0; i <= n; i++) F.rib(ctx, f, t - W / 2 + i * W / n, y0, y1, 0.08, 0.1, col);
+    for (let i = 0; i <= n; i += ctx.lite ? n : 1) F.rib(ctx, f, t - W / 2 + i * W / n, y0, y1, 0.08, 0.1, col);
   }
   /* THE WALL OF A REAL SHELL is laid round its openings: what it leaves clear is what the host cuts and glazes. The street
      door is left out with them. (On a metro's painted wall this does nothing: F.cladAround.) */
@@ -226,7 +226,7 @@
           const t = bayAt(f, n, i - 0.5), e = Math.abs(t) > f.span / 2 - 0.1, w = e ? 1.1 : 0.62, at = e ? t - Math.sign(t) * (w / 2 - 0.24) : t;
           if (inBig(t) || !ctx.grid && front && Math.abs(t) < 1.6) continue;
           F.rib(ctx, f, at, 0, e ? top : gTop + 1.52, w, 0.24, PIER);
-          F.box(ctx, f, at, 0.32, w + 0.1, 0.64, 0.3, BASE);
+          if (!ctx.lite) F.box(ctx, f, at, 0.32, w + 0.1, 0.64, 0.3, BASE);
           F.box(ctx, f, at, (e ? top - 0.1 : gTop + 1.6), w + 0.16, 0.18, 0.32, CAP);
         }
         // each shop's lit box between two piers (a unit is two bays wide)
@@ -238,7 +238,7 @@
           const w = hi - lo, t = (lo + hi) / 2;
           if (w < 0.6 || !big && ctx.hash(0x900 + i + f.s * 64) < 0.12) continue;
           const c = tone(ctx, F, TRADE[((big ? seed : ctx.hash(0x500 + i + f.s * 64)) * TRADE.length) | 0]);
-          F.box(ctx, f, t, gTop + 0.98, w, 0.84, 0.2, c); F.box(ctx, f, t, gTop + 0.52, w + 0.06, 0.07, 0.23, DK); F.box(ctx, f, t, gTop + 1.44, w + 0.06, 0.07, 0.23, DK);
+          F.box(ctx, f, t, gTop + 0.98, w, 0.84, 0.2, c); if (!ctx.lite) F.box(ctx, f, t, gTop + 0.52, w + 0.06, 0.07, 0.23, DK); F.box(ctx, f, t, gTop + 1.44, w + 0.06, 0.07, 0.23, DK);
         }
         // the canopy hangs off the wall under the boxes
         if (shop) for (const r of runs(f.span / 2 - 0.5, bigT != null ? [[-bigW / 2, bigW / 2]] : [])) {
@@ -290,16 +290,17 @@
         for (let i = 0; i <= n; i += k) {
           const t = -f.span / 2 + i * step, e = i === 0 || i === n, at = e ? t - Math.sign(t) * (W / 2 - P * 0.5) : t;
           if (!free(t, W)) continue;
-          if (church) {                                    // a buttress in two stages, a weathered slope on each
+          if (church && ctx.lite) F.rib(ctx, f, at, 0, y1, W, P * 0.8, BODY);
+          else if (church) {                               // a buttress in two stages, a weathered slope on each
             const m = H * 0.56;
             F.rib(ctx, f, at, 0, m, W, P, BODY); F.rib(ctx, f, at, m, y1, W * 0.8, P * 0.55, BODY);
             for (let q = 0; q < 3; q++) { F.box(ctx, f, at, m + 0.06 + q * 0.12, W + 0.06, 0.12, P * (0.98 - q * 0.14), STONE); F.box(ctx, f, at, y1 + 0.06 + q * 0.12, W * 0.8 + 0.06, 0.12, P * (0.53 - q * 0.14), STONE); }
           } else {
             F.rib(ctx, f, at, brick ? 0 : FH > 4.5 ? 1.0 : FH - 0.1, y1, W, P, BODY);
-            if (!brick) { const b = FH > 4.5 ? 1.0 : FH - 0.1; F.box(ctx, f, at, b + 0.16, W + 0.2, 0.32, P + 0.1, STONE); F.box(ctx, f, at, y1 - 0.2, W + 0.12, 0.14, P + 0.07, STONE); F.box(ctx, f, at, y1 - 0.02, W + 0.26, 0.2, P + 0.13, STONE); }
+            if (!brick && !ctx.lite) { const b = FH > 4.5 ? 1.0 : FH - 0.1; F.box(ctx, f, at, b + 0.16, W + 0.2, 0.32, P + 0.1, STONE); F.box(ctx, f, at, y1 - 0.2, W + 0.12, 0.14, P + 0.07, STONE); F.box(ctx, f, at, y1 - 0.02, W + 0.26, 0.2, P + 0.13, STONE); }
           }
         }
-        for (const r of runs(f.span / 2 + 0.2, front ? [[dt - gate, dt + gate]] : [])) { F.box(ctx, f, (r[0] + r[1]) / 2 + 0.0001, 0.42, r[1] - r[0], 0.84, 0.2, PLINTH); F.box(ctx, f, (r[0] + r[1]) / 2 + 0.0001, 0.88, r[1] - r[0], 0.1, 0.26, STONE); }
+        for (const r of runs(f.span / 2 + 0.2, front ? [[dt - gate, dt + gate]] : [])) { F.box(ctx, f, (r[0] + r[1]) / 2 + 0.0001, 0.42, r[1] - r[0], 0.84, 0.2, PLINTH); if (!ctx.lite) F.box(ctx, f, (r[0] + r[1]) / 2 + 0.0001, 0.88, r[1] - r[0], 0.1, 0.26, STONE); }
         if (!ctx.grid) {                                    // a window to a bay: tall on the main floors, lancets in a church
           const holes = [], ww = church ? Math.min(1.1, step - 1.4) : Math.min(1.6, step - W - 0.7);
           for (let i = 0; i < n; i++) for (let q = 0; q < (church ? 1 : ST); q++) {

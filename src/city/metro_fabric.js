@@ -3306,7 +3306,9 @@
     lod = lod | 0;
     const hw = pt.w / 2, hd = pt.d / 2, e = 0.01, allow = pt.allow, yTop = pt.wallTop + (pt.lip || KIT_TOPLIP);
     const A = pt.anchor, d0 = KIT_LOD_R[Math.max(0, Math.min(KIT_LOD_R.length - 1, lod))];
-    let sizeMin = KIT_PX * d0, flatMin = 0.45 * sizeMin;
+    // (a phone: a works' relief is its fronts where it is under a hand deep, and nothing thinner than two fingers)
+    const lean = pt.own && CBZ.isMobileDevice, s0 = lean ? 0.1 : 0, f0 = lean ? 0.17 : 0;
+    let sizeMin = Math.max(s0, KIT_PX * d0), flatMin = Math.max(f0, 0.45 * sizeMin);
     const cuts = kitCuts(pt), sub = CBZ.FACADE_F && CBZ.FACADE_F.subtractBox;
     const out = [];
     let q = pt.boxes;
@@ -3350,8 +3352,7 @@
       const along = s < 2 ? x1 - x0 : z1 - z0, deep = s < 2 ? z1 - z0 : x1 - x0;
       if (A) {
         const dy = Math.max(y0 - A.y, 0, A.y - y1) - A.slack;
-        if (dy > d0) { sizeMin = KIT_PX * dy; flatMin = 0.45 * sizeMin; }
-        else { sizeMin = KIT_PX * d0; flatMin = 0.45 * sizeMin; }
+        sizeMin = Math.max(s0, KIT_PX * Math.max(dy, d0)); flatMin = Math.max(f0, 0.45 * sizeMin);
       }
       if (Math.min(along, y1 - y0) < sizeMin) { KSTAT.lod++; continue; }
       out.push([x0, x1, y0, y1, z0, z1, col, deep < flatMin ? s : -1]);
@@ -3562,7 +3563,7 @@
     if (!parts) return null;
     const A = KIT_ANCHOR;
     for (const pt of parts) {
-      pt.wall = b.wall; pt.lite = lod >= 2 || !!CBZ.isMobileDevice;
+      pt.wall = b.wall; pt.lite = !!pt.own && (lod >= 2 || !!CBZ.isMobileDevice);
       if (A) pt.anchor = { y: A.y - GY, slack: A.slack };
     }
     return { b: b, parts: parts, lod: lod, seed: seedOf(b), pi: 0, ph: 0, g: null, wi: 0, wb: 0, idx: null };

@@ -1381,7 +1381,7 @@
   function* dressSteps(ctx, sliced) {
     const r = resolve(ctx.dress, ctx.hash, ctx.storeys);
     if (!r) return null;
-    ctx.lite = liteTier();
+    ctx.lite = ctx.lite === true || liteTier();      // (a host may ask for the light form itself: a metro's far cells)
 
     // ---- keep-clear carve + open-roof guard + crown record ----------------
     const keep = Array.isArray(ctx.keepClear) && ctx.keepClear.length ? ctx.keepClear : null;
