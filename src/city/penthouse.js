@@ -217,50 +217,11 @@
   const BLACK = 0x121314, BRASS = 0xb99347, CHROME = 0xc9cdd1, WALNUT = 0x4a3524, OAK = 0x9a7a52, MARBLE = 0xe6e3dc, DARKM = 0x2c2d30;
   function AT(B, x, z, yaw, y0) { return CBZ.homeProps.at(B, x, z, yaw, y0); }
 
-  /* A GRAND PIANO, the keyboard at its front (+z). The case is the wing
-     shape (straight down the bass side, stepping in down the treble side to
-     the tail), its lid propped open on the stick, the iron plate and strings
-     under it, three legs on casters, the pedal lyre, 52 white keys with the
-     black ones over them, a music desk and a bench. 1.55 wide, 2.3 long. */
+  /* A GRAND PIANO (city/rec_kit.js), the keyboard at its front (+z), and the
+     bench drawn up to it. 1.55 wide, 2.3 long. */
   function grandPiano(B, x, z, yaw) {
     const f = AT(B, x, z, yaw);
-    // the wing, as four slices from the keyboard back to the tail: [z centre, depth, width]
-    const S = [[0.55, 0.6, 1.5], [-0.02, 0.56, 1.42], [-0.56, 0.52, 1.14], [-1.05, 0.46, 0.78]];
-    const bx = function (w) { return -0.75 + w / 2; };            // the bass side stays straight
-    for (const s of S) {
-      f(bx(s[2]), 0.86, s[0], s[2], 0.3, s[1], BLACK);                                        // case 0.71..1.01
-      f(bx(s[2]), 0.985, s[0], s[2] - 0.08, 0.012, s[1], 0xa98a4a, { faces: 4 });            // the plate under the lid
-    }
-    for (let i = 0; i < 9; i++) f(-0.62 + i * 0.1, 0.993, -0.3, 0.004, 0.003, 1.3 - i * 0.07, 0xd8d0b8, { faces: 4 });   // strings
-    f(-0.1, 0.995, 0.3, 1.2, 0.02, 0.05, 0x7a6a3a);                                           // the pin block's bar
-    // the lid: hinged on the bass side, up on its prop
-    for (const s of S) {
-      const a = f.P(-0.75, s[0]), e = f.P(-0.75 + s[2] * 0.84, s[0]);
-      B.beam(a.x, f.fy + 1.02, a.z, e.x, f.fy + 1.02 + s[2] * 0.55, e.z, 0.025, s[1], BLACK);
-    }
-    { const a = f.P(0.5, 0.2), e = f.P(0.42, 0.2); B.beam(a.x, f.fy + 1.0, a.z, e.x, f.fy + 1.72, e.z, 0.02, 0.02, BLACK); }   // the prop
-    // keyboard: key bed, cheeks, the fall board, the keys
-    f(0, 0.74, 0.93, 1.5, 0.06, 0.2, BLACK);
-    for (const sx of [-1, 1]) f(sx * 0.72, 0.82, 0.92, 0.06, 0.14, 0.22, BLACK);
-    f(0, 0.9, 0.845, 1.38, 0.14, 0.03, BLACK);
-    f(0, 0.785, 0.945, 1.36, 0.022, 0.15, 0xf4f1e8);                                          // the white keys
-    for (let i = 0; i < 52; i += 4) f(-0.68 + i * 0.0262, 0.797, 0.945, 0.002, 0.002, 0.15, 0x8a8a84, { faces: 4 });
-    for (let o = 0; o < 7; o++) for (const k of [0.5, 1.5, 3.5, 4.5, 5.5]) {
-      const kx = -0.66 + (o * 7 + k + 0.5) * 0.0262;
-      if (kx < 0.66) f(kx, 0.806, 0.915, 0.014, 0.018, 0.09, 0x0c0c0d);
-    }
-    f(0, 1.11, 0.74, 0.7, 0.2, 0.016, BLACK);                                                 // music desk
-    f(0, 1.02, 0.76, 0.74, 0.02, 0.06, BLACK);
-    f(0.02, 1.12, 0.752, 0.42, 0.16, 0.004, 0xf2eee0);                                        // a score on it
-    // legs, casters, the lyre and its pedals
-    for (const L of [[-0.6, 0.62], [0.6, 0.62], [-0.3, -1.1]]) {
-      f.post(L[0], 0.4, L[1], 0.11, 0.62, BLACK, { taper: 0.7 });
-      f.post(L[0], 0.74, L[1], 0.15, 0.06, BLACK);
-      f.post(L[0], 0.045, L[1], 0.07, 0.09, BRASS);
-    }
-    for (const sx of [-1, 1]) f.post(sx * 0.11, 0.42, 0.72, 0.035, 0.56, BLACK);
-    f(0, 0.14, 0.72, 0.3, 0.07, 0.1, BLACK);
-    for (let i = -1; i <= 1; i++) f(i * 0.09, 0.09, 0.82, 0.04, 0.014, 0.12, BRASS);
+    B.kit("piano", x, f.fy, z, yaw);
     f.solid(0.78, 1.2, 1.02, -0.15);
     // Share the usable bench with the room. Its seat and the contact
     // surface turn with the piano, including on diagonally aligned lots.
@@ -268,70 +229,19 @@
     B.furn("bench",p.x,p.z,yaw+PI,{ len:.86, back:false, loose:false, tone:{ wood:BLACK } });
   }
 
-  /* A POOL TABLE (9 ft: 2.84 x 1.57, bed at 0.80), long axis along its x.
-     Six turned legs, a deep frame, the slate under green cloth, cushions and
-     wooden rails with sight dots, six pockets, the balls racked, the cue
-     ball, two cues, the chalk. */
+  /* A POOL TABLE (city/rec_kit.js), 9 ft, long axis along its x. */
   function poolTable(B, x, z, yaw, cloth) {
-    cloth = cloth == null ? 0x1f6b4a : cloth;
     const f = AT(B, x, z, yaw), L = 2.84, W = 1.57;
-    for (const sx of [-1, 0, 1]) for (const sz of [-1, 1]) {
-      f.post(sx * (L / 2 - 0.2), 0.3, sz * (W / 2 - 0.16), 0.15, 0.5, WALNUT, { taper: 0.62 });
-      f.post(sx * (L / 2 - 0.2), 0.03, sz * (W / 2 - 0.16), 0.11, 0.06, BRASS);
-    }
-    f(0, 0.63, 0, L - 0.1, 0.22, W - 0.1, WALNUT);                                            // frame 0.52..0.74
-    f(0, 0.76, 0, L, 0.05, W, 0x3a2a1c);                                                      // slate edge
-    f(0, 0.79, 0, L - 0.3, 0.012, W - 0.3, cloth, { faces: 4 });                              // the bed (0.796)
-    // rails: wood outside, a cloth cushion inside, cut at the six pockets
-    const railY = 0.815;
-    for (const sz of [-1, 1]) for (const sx of [-1, 1]) {
-      f(sx * (L / 4 - 0.02), railY, sz * (W / 2 - 0.065), L / 2 - 0.26, 0.05, 0.13, WALNUT);
-      f(sx * (L / 4 - 0.02), railY - 0.004, sz * (W / 2 - 0.15), L / 2 - 0.3, 0.036, 0.05, cloth);
-      for (let i = 0; i < 3; i++) f.post(sx * (0.3 + i * 0.36), railY + 0.026, sz * (W / 2 - 0.06), 0.016, 0.003, 0xe9e2c8);
-    }
-    for (const sx of [-1, 1]) {
-      f(sx * (L / 2 - 0.065), railY, 0, 0.13, 0.05, W - 0.36, WALNUT);
-      f(sx * (L / 2 - 0.15), railY - 0.004, 0, 0.05, 0.036, W - 0.4, cloth);
-      for (let i = -1; i <= 1; i++) f.post(sx * (L / 2 - 0.06), railY + 0.026, i * 0.36, 0.016, 0.003, 0xe9e2c8);
-    }
-    for (const sx of [-1, 0, 1]) for (const sz of [-1, 1]) {
-      const px = sx * (L / 2 - 0.1), pz = sz * (W / 2 - (sx ? 0.1 : 0.07));
-      f.post(px, 0.77, pz, 0.13, 0.1, 0x0a0a0a);                                              // pocket
-      f.post(px, 0.7, pz, 0.15, 0.1, 0x3a2418);                                               // its leather
-      f.post(px, railY + 0.027, pz, 0.17, 0.006, BRASS);                                      // its trim ring...
-      f.post(px, railY + 0.029, pz, 0.125, 0.006, 0x0a0a0a);                                  // ...and the hole in it
-    }
-    // the rack at the foot, the cue ball at the head
-    const BALL = [0xe8c020, 0x2a4fb0, 0xc22a2a, 0x5a2a8a, 0xe07a20, 0x1f7a4a, 0x7a1a1a, 0x111111, 0xe8c020, 0x2a4fb0, 0xc22a2a, 0x5a2a8a, 0xe07a20, 0x1f7a4a, 0x7a1a1a];
-    let n = 0;
-    for (let r = 0; r < 5; r++) for (let c = 0; c <= r; c++)
-      f(0.55 + r * 0.05, 0.826, (c - r / 2) * 0.058, 0.057, 0.057, 0.057, BALL[n++ % 15], { shape: "oct" });
-    f(-0.7, 0.826, 0.04, 0.057, 0.057, 0.057, 0xf4f1e6, { shape: "oct" });
-    // a cue across the cloth, another leaning on the rail; chalk on the rail
-    { const a = f.P(-1.1, -0.3), e = f.P(0.25, 0.22); B.beam(a.x, f.fy + 0.812, a.z, e.x, f.fy + 0.806, e.z, 0.026, 0.026, 0xc9a56a); }
-    { const a = f.P(-1.25, -0.34), e = f.P(-1.1, -0.3); B.beam(a.x, f.fy + 0.815, a.z, e.x, f.fy + 0.812, e.z, 0.03, 0.03, 0x1a1a1a); }
-    f(0.9, railY + 0.04, W / 2 - 0.065, 0.03, 0.03, 0.03, 0x2a6fb8);
+    B.kit("pooltable", x, f.fy, z, yaw, { len: L, wide: W, cloth: cloth == null ? 0x1f6b4a : cloth, wood: WALNUT });
     f.solid(L / 2, W / 2, 0.84);
   }
-  /* A CUE RACK on the wall: a top and a bottom rail, six cues stood in it. */
-  function cueRack(B, x, z, yaw) {
-    const f = AT(B, x, z, yaw);
-    f(0, 1.7, 0.04, 0.8, 0.08, 0.08, WALNUT); f(0, 0.5, 0.06, 0.8, 0.08, 0.12, WALNUT);
-    f(0, 1.1, 0.012, 0.8, 1.3, 0.024, 0x3a2a1c);
-    for (let i = 0; i < 6; i++) {
-      f.post(-0.3 + i * 0.12, 0.85, 0.07, 0.03, 0.66, 0x1a1a1a);
-      f.post(-0.3 + i * 0.12, 1.6, 0.07, 0.022, 0.86, 0xc9a56a);
-    }
-  }
+  /* A CUE RACK on the wall. */
+  function cueRack(B, x, z, yaw) { B.kit("cuerack", x, B.fy, z, yaw, { wood: WALNUT }); }
   /* A PENDANT BAR LIGHT over a table: three green glass shades on one brass bar. */
   function barLight(B, x, z, yaw, len) {
     const f = AT(B, x, z, yaw), top = B.ceil - B.fy;
-    f(0, top - 0.02, 0, 0.3, 0.04, 0.12, BRASS);
-    for (const sx of [-1, 1]) f.post(sx * len * 0.3, top - 0.5, 0, 0.016, 0.96, BRASS);
-    f.bar(0, top - 0.98, 0, len, 0.03, BRASS);
+    B.kit("barlight", x, f.fy + top, z, yaw, { drop: 1.15, len: len, shade: 0x1f5a3e });
     for (let i = -1; i <= 1; i++) {
-      f.post(i * len * 0.36, top - 1.06, 0, 0.12, 0.14, 0x1f5a3e, { taper: 2.4 });
-      f.post(i * len * 0.36, top - 1.135, 0, 0.26, 0.006, 0xfff0c8, { glow: true });
       const p = f.P(i * len * 0.36, 0);
       B.lamp(p.x, p.z, f.fy + top - 1.2, { r: 3.4, i: 0.5 });
     }
@@ -664,7 +574,7 @@
     const furn = function (name, u, v, du, dv, o) { const p = U(u, v); return B.furn(name, p.x, p.z, Y(du, dv), o || null); };
     const plant = function (u, v, big, s) { if (K.plant) { const p = U(u, v); K.plant(B, p.x, p.z, fy, big !== false, s || 1); } };
     const rug = function (u, v, lu, lv, col) { const p = U(u, v); B.box(p.x, fy + 0.006, p.z, F.uAlongX ? lu : lv, 0.012, F.uAlongX ? lv : lu, col, { faces: 4, mat: "rug" }); };
-    const art = function (u, v, du, dv, w, h, s) { const p = U(u, v); HP.picture(B, p.x, p.z, Y(du, dv), w, h, 1.6, s); };
+    const art = function (u, v, du, dv, w, h, s) { const p = U(u, v); if (K.picture) K.picture(K.pen(B, p.x, p.z, Y(du, dv)), 0, 1.6, w, h, { cell: (w > h ? ["sea", "peaks", "blocks", "strokes"] : ["strokes", "fern", "blocks"])[(s | 0) % (w > h ? 4 : 3)], frame: "thin" }); };
     const lite = function (u, v, name, o) { const p = U(u, v); B.light(p.x, p.z, Object.assign({ rect: rr(name) }, o || {})); };
     // a prop facing (du, dv): is its own +x toward +u (or, facing along u, toward +v)?
     const hand = function (du, dv) {

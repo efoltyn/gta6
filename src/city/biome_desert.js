@@ -94,7 +94,7 @@
   const SAND_PALE = 0xdcc99f;             // sun-bleached dune crest
   const ROCK_GREY = 0x8c7d68;             // boulders
   const CACTUS    = 0x4f7a43;             // saguaro green
-  const SCRUB     = 0x9a8f6c;             // dry desert brush
+  const SCRUB     = 0xb09f98;             // dry desert brush
   const LINE_PALE = 0xc9bf8e;             // sun-faded center line
   const BONE      = 0xe9e2cf;             // bleached bone
 

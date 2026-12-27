@@ -220,7 +220,7 @@
       const lx = F.X(f.a, f.v), lz = F.Z(f.a, f.v), wx = (b.ox || 0) + lx, wz = (b.oz || 0) + lz;
       let id = CBZ.flags.nationAt ? CBZ.flags.nationAt(wx, wz) : "republic";
       if (f.kind === "city") { try { const c = CBZ.polity && CBZ.polity.of ? CBZ.polity.of(wx, wz) : null; if (c && c.id) id = "city:" + c.id; } catch (e) {} }
-      try { CBZ.flags.staff(root, { x: lx, y: y, z: lz, flyX: -F.inx, flyZ: -F.inz, id: id }); } catch (e) {}
+      try { CBZ.flags.staff(root, { x: lx, y: y, z: lz, flyX: f.fly ? F.tx * F.s * f.fly[0] + F.inx * f.fly[1] : -F.inx, flyZ: f.fly ? F.tz * F.s * f.fly[0] + F.inz * f.fly[1] : -F.inz, id: id }); } catch (e) {}
     }
   }
   // the storey over a hospital is its ward (a plate the ground plan fits);
@@ -323,6 +323,15 @@
           furn: function (name, r, f, dr, df, o) { return P.furn(name, L.a(r, f), L.v(r, f), dr * ra + df * fa, dr * rv + df * fv, o); },
           seat: function (r, f, dr, df, kind, cushion) { return P.seat(L.a(r, f), L.v(r, f), dr * ra + df * fa, dr * rv + df * fv, kind, cushion); },
           light: function (r, f, o) { return P.light(L.a(r, f), L.v(r, f), o); },
+          // a printed sheet standing f in front of the piece, its middle at height y (city/fitout_rooms.js paints the pages)
+          sheet: function (r, f, y, w, h, id, uvr) { const x = P.X(L.a(r, f), L.v(r, f)), z = P.Z(L.a(r, f), L.v(r, f)); return B.decalWall ? B.decalWall(id, x, P.fy + y, z, w, h, P.X(L.a(r, f + 1), L.v(r, f + 1)) - x, P.Z(L.a(r, f + 1), L.v(r, f + 1)) - z, 0.6, uvr) : false; },
+          sign: function (r, f, y, w, h, name) { const U = CBZ.fitoutRooms && CBZ.fitoutRooms.signUV && CBZ.fitoutRooms.signUV(name); return !!U && L.sheet(r, f, y, w, h, "signpage", U); },
+          // a round-sectioned body stood along its height: rings [y, r, f, half its width, half its depth]
+          body: function (list, col, o) {
+            const pt = function (r, f, y) { return [P.X(L.a(r, f), L.v(r, f)), P.fy + y, P.Z(L.a(r, f), L.v(r, f))]; }, O = pt(0, 0, 0), A = pt(1, 0, 0), D = pt(0, 1, 0);
+            const vec = function (E, k) { k = max(5e-4, k); return [(E[0] - O[0]) * k, 0, (E[2] - O[2]) * k]; };
+            return B.loft && B.loft(list.map(function (q) { return { c: pt(q[1], q[2], q[0]), a: vec(A, q[3]), b: vec(D, q[4]) }; }), (o && o.seg) || (CBZ.deviceClass === "phone" ? 7 : 12), col, o);
+          },
           tv: function (r, f, o) { return P.tv(L.a(r, f), L.v(r, f), fa, fv, o); },
           at: function (r, f, dr, df) { return P.at(L.a(r, f), L.v(r, f), dr * ra + df * fa, dr * rv + df * fv); },
         };
@@ -335,6 +344,10 @@
   function finish(P, a0, v0, a1, v1, mat, tint, o) {
     o = o || {};
     P.plane(a0, v0, a1, v1, mat, tint);
+    if (P.kind && !o.noCeil && !o.skip && o.ceil == null && CBZ.fitoutRooms) {                          // (the building's own ceiling and lamps: city/fitout_rooms.js)
+      const F = P.F, xa = F.X(a0, v0), xb = F.X(a1, v1), za = F.Z(a0, v0), zb = F.Z(a1, v1);
+      if (CBZ.fitoutRooms.civicCeiling(P.B, P.kind, { x0: min(xa, xb), x1: max(xa, xb), z0: min(za, zb), z1: max(za, zb) }, o)) return;
+    }
     if (!o.noCeil) P.ceiling(a0, v0, a1, v1, o.ceil);
     const W = Math.abs(a1 - a0), D = Math.abs(v1 - v0), mod = o.mod || 3.0;
     const na = max(1, Math.round(W / mod)), nv = max(1, Math.round(D / mod));
@@ -423,8 +436,7 @@
       L.box(mr, 0.05, 1.5, 0.05, 0.05, 0.1, C.grey); L.box(mr, 0.16, 1.5, 0.04, 0.04, 0.18, C.grey);   // the arm
       L.box(mr, 0.27, 1.38, 0.34, 0.28, 0.07, 0x2a2d31);
       L.box(mr, 0.308, 1.4, 0.3, 0.22, 0.004, 0x0c1620);
-      for (let i = 0; i < 3; i++) L.box(mr - 0.03, 0.311, 1.455 + i * 0.058, 0.2, 0.01, 0.002, [C.green, 0xe8c23a, 0x6fc3e8][i], { glow: true });   // traces
-      L.box(mr + 0.115, 0.311, 1.5, 0.045, 0.14, 0.002, 0xd8dde2, { glow: true });
+      if (CBZ.screens) L.box(mr, 0.311, 1.41, 0.29, 0.2, 0.002, 0x0c1620, { screen: "vitals" });
     }
   }
   /* A CUBICLE CURTAIN: the track on the ceiling and the cloth hanging from
@@ -459,7 +471,7 @@
     L.box(0, 0, 0.14, 0.66, 0.78, 0.5, C.red);
     for (let i = 0; i < 5; i++) { L.box(0, 0.255, 0.18 + i * 0.148, 0.6, 0.128, 0.012, 0xc8443c); L.box(0, 0.268, 0.235 + i * 0.148, 0.2, 0.018, 0.018, C.chrome); }
     L.box(0, 0, 0.92, 0.7, 0.03, 0.54, 0xe8e8e4);
-    L.box(-0.12, 0, 0.95, 0.34, 0.22, 0.3, 0x2a2d31); L.box(-0.12, 0.152, 1.0, 0.2, 0.12, 0.004, C.green, { glow: true });   // the defib
+    L.box(-0.12, 0, 0.95, 0.34, 0.22, 0.3, 0x2a2d31); L.box(-0.12, 0.152, 1.0, 0.2, 0.125, 0.004, C.green, { glow: true, screen: "vitals" });   // the defib
     for (const sr of [-0.24, 0.0]) L.box(sr, 0.16, 0.96, 0.07, 0.03, 0.06, 0xe8c23a);
     L.hcylF(0.36, 0, 0.5, 0.56, 0.12, 0x2f8f4f, { seg: 10 }); L.box(0.36, 0.3, 0.47, 0.05, 0.06, 0.06, C.chrome);          // oxygen
     L.box(-0.36, 0, 0.84, 0.03, 0.03, 0.4, C.chrome);                             // push handle
@@ -575,7 +587,7 @@
     for (let i = 0; i < n; i++) {
       const r = -len / 2 + (i + 0.5) * len / n;
       L.box(r, -0.02, 0.755, 0.2, 0.015, 0.16, C.dark); L.box(r, -0.02, 0.77, 0.03, 0.12, 0.03, C.dark);    // monitor foot
-      L.box(r, 0.0, 0.86, 0.5, 0.3, 0.03, C.dark); L.box(r, -0.017, 0.875, 0.46, 0.26, 0.004, C.screen, { glow: true });
+      L.box(r, 0.0, 0.86, 0.5, 0.3, 0.03, C.dark); L.box(r, -0.017, 0.875, 0.46, 0.26, 0.004, C.screen, { glow: true, screen: CBZ.screens && CBZ.screens.pick(L.a ? L.a(r, 0) : r, L.v ? L.v(r, 0) : 0, "office") });
       L.box(r, -0.24, 0.755, 0.4, 0.016, 0.13, 0x2a2d31);                         // keyboard
       L.box(r + 0.36, -0.2, 0.755, 0.06, 0.02, 0.1, 0x2a2d31);                    // mouse
     }
@@ -648,13 +660,13 @@
     // the operator's console
     const kr = xr + cs * 1.05;
     L.box(kr, 0.1, 0, 0.5, 1.0, 0.7, 0x55606e); L.box(kr, 0.1, 1.0, 0.56, 0.03, 0.76, 0x2a2d31);
-    L.box(kr, 0.2, 1.05, 0.5, 0.34, 0.05, C.dark); L.box(kr, 0.172, 1.07, 0.44, 0.3, 0.004, 0x3f8f6f, { glow: true });
+    L.box(kr, 0.2, 1.05, 0.5, 0.34, 0.05, C.dark); L.box(kr, 0.172, 1.07, 0.46, 0.29, 0.004, 0x3f8f6f, { glow: true, screen: "bag" });
     L.solid(kr - 0.25, -0.25, kr + 0.25, 0.45, 0, 1.05);
   }
   // a wall clock: a rim, a face, two hands (flat on the wall whose inner face is at f = 0)
   function wallClock(L, r, y) {
     L.hcylF(r, 0.02, y, 0.04, 0.36, 0x2a2d31, { seg: 16 }); L.hcylF(r, 0.043, y, 0.006, 0.31, 0xf4f2ea, { seg: 16 });
-    if (L.P && L.P.hang) L.P.hang(L.a(r, 0), L.v(r, 0), L.fa, L.fv, y, { r: 0.155, d1: 0.052, d2: 0.056, lh: 0.085, lm: 0.125, wh: 0.014, wm: 0.01, th: 0.003, col: 0x1c1d20 });
+    if (L.P && L.P.hang) L.P.hang(L.a(r, 0), L.v(r, 0), L.fa, L.fv, y, { r: 0.155, d1: 0.052, d2: 0.056, lh: 0.085, lm: 0.125, wh: 0.014, wm: 0.01, th: 0.003, col: 0x1c1d20, face: 0.048 });
   }
   // a standing-height writing desk: a top with a raised back, two leg frames, pens on chains, a rack of forms
   function writingDesk(L, len) {
@@ -766,7 +778,7 @@
     for (const e of [-0.64, 0.64]) L.box(sr + e, 1.3, 0, 0.05, 1.95, 0.08, C.steel);
     L.box(sr, 1.3, 1.9, 1.3, 0.05, 0.08, C.steel);
     L.box(sr, 0.75, 0, 0.9, 0.9, 0.5, 0x8a9098); L.box(sr, 0.75, 0.9, 0.96, 0.03, 0.56, 0x2a2d31);
-    L.box(sr, 0.8, 0.93, 0.5, 0.3, 0.04, C.dark); L.box(sr, 0.822, 0.945, 0.46, 0.26, 0.004, C.screen, { glow: true });
+    L.box(sr, 0.8, 0.93, 0.5, 0.3, 0.04, C.dark); L.box(sr, 0.822, 0.945, 0.46, 0.26, 0.004, C.screen, { glow: true, screen: "film" });
     L.solid(sr - 0.65, 0.5, sr + 0.65, 1.34, 0, 1.9);
   }
   // the locked drug cabinet and the pharmacy fridge (backs at f = 0)
@@ -819,7 +831,7 @@
     P.wallA(V1, -Ti, Ti, [{ c: erA, w: 1.9, h: 2.2 }, { c: CT.a + 2.9, w: 0.95, leaf: { hinge: 1, side: 1 } }], WT);
     doubleDoors(P, erA, V1, 1.9, 1);
     P.box(erA, V1 - T / 2 - 0.03, 2.3, 1.5, 0.3, 0.05, C.red, { glow: true });                   // the lit sign over the emergency doors
-    P.box(erA, V1 - T / 2 - 0.06, 2.4, 1.2, 0.09, 0.012, C.white, { glow: true });
+    P.at(erA, V1 - T / 2, 0, -1).sign(0, 0.0555, 2.45, 0.9, 0.29, "emergency");
     const reception = P.at(CT.a, CT.v, 0, -1);
     serviceDesk(reception, CT.len, { band: C.teal });
     // The open end of the public counter. Pump bottle, stacked intake
@@ -859,7 +871,7 @@
     P.furn("chair", -Ti + 2.8, V1 - 1.1, -1, 0, { tone: "clinic" });
     { const O = P.at(-Ti + 0.5, V1 - 1.6, 1, 0);                 // the observations machine on its stand
       O.cyl(0, 0, 0, 0.5, 0.04, C.grey, { seg: 5 }); O.cyl(0, 0, 0.04, 0.04, 1.0, C.chrome, { seg: 8 });
-      O.box(0, 0, 1.04, 0.3, 0.24, 0.14, 0xe8eaec); O.box(0, 0.072, 1.07, 0.24, 0.16, 0.004, 0x0c1620); O.box(0, 0.075, 1.14, 0.16, 0.012, 0.002, C.green, { glow: true });
+      O.box(0, 0, 1.04, 0.3, 0.24, 0.14, 0xe8eaec); O.box(0, 0.072, 1.07, 0.24, 0.16, 0.004, 0x0c1620); O.box(0, 0.075, 1.075, 0.23, 0.15, 0.002, C.green, { glow: true, screen: "vitals" });
       O.box(0.12, 0, 0.7, 0.14, 0.2, 0.1, 0x2a2d31); }
     // ---- THE EMERGENCY FLOOR ------------------------------------------------
     finish(P, cL, V1 + T / 2, cR, Bi, "vinyl", 0xe3ecec, { mod: 3.0 });
@@ -933,7 +945,7 @@
     for (let i = 0; i < 3; i++) L.cyl(-0.2 + i * 0.1, 0.0, 0.9, 0.03, 0.3, [0x2f8f4f, 0x2f6fb0, 0xe8e8e8][i], { seg: 8 });       // flowmeter tubes
     L.cyl(0.2, 0.12, 0.87, 0.16, 0.24, 0xe8e2c8, { seg: 12 });                                                                    // the absorber canister
     L.box(0, -0.14, 1.4, 0.44, 0.32, 0.08, C.dark); L.box(0, -0.098, 1.42, 0.4, 0.28, 0.004, 0x0c1620);
-    for (let i = 0; i < 3; i++) L.box(-0.03, -0.095, 1.5 + i * 0.07, 0.3, 0.012, 0.002, [C.green, 0xe8c23a, 0x6fc3e8][i], { glow: true });
+    if (CBZ.screens) L.box(0, -0.095, 1.43, 0.39, 0.26, 0.002, 0x0c1620, { screen: "vitals" });
     L.beam(0.2, 0.2, 0.98, 0.5, 0.75, 0.9, 0.03, 0.03, 0x9fd0e8); L.beam(0.12, 0.2, 0.98, 0.42, 0.75, 0.92, 0.03, 0.03, 0x9fd0e8);   // the hoses
     L.solid(-0.33, -0.3, 0.33, 0.3, 0, 1.4);
   }
@@ -1259,6 +1271,30 @@
     }
   }
   // a bookcase of bound volumes (back at f = 0): the carcass, its shelves, the books in runs of one binding
+  /* A SHELF OF BOOKS from r0 to r1, its boards' top at y, the spines' line at depth f: every volume its own width, height and
+     cloth, the odd one leaning into a gap, a set of one binding now and then. `fine` false: no gilt, thicker volumes. */
+  const CLOTHS = [0x6b1f24, 0x1f3a2a, 0x1b2a44, 0x4a2e22, 0x8a6a2a, 0x2a2d33, 0xa89a7c, 0x7a3a2a, 0x3a5a6a, 0x5a5a3a, 0xc8bea4, 0x40284a];
+  function volumes(L, r0, r1, y, f, clear, rnd, fine, law) {
+    const few = CBZ.deviceClass === "phone", N = law ? 5 : CLOTHS.length, P = L.P, row = [];
+    // (only the faces somebody can see: the spine, the top below eye height, a side where the next one is shorter)
+    const side = function (r, g) { const x = P.X(L.a(r, g), L.v(r, g)) - P.X(L.a(0, 0), L.v(0, 0)), z = P.Z(L.a(r, g), L.v(r, g)) - P.Z(L.a(0, 0), L.v(0, 0)); return Math.abs(x) > 0.5 ? (x > 0 ? 1 : 2) : z > 0 ? 16 : 32; };
+    const FR = side(0, 1), RT = side(1, 0), LT = side(-1, 0), TOP = y < 1.5 ? 4 : 0;
+    let u = r0, set = 0, col = 0, w = 0, hh = 0;
+    while (u < r1 - 0.03) {
+      if (set-- <= 0) { set = rnd() < (law ? 0.8 : 0.22) ? 3 + (rnd() * 6 | 0) : 0; col = CLOTHS[rnd() * N | 0]; w = (few ? 0.06 : fine ? 0.022 : 0.034) + rnd() * (few ? 0.05 : law ? 0.03 : 0.028); hh = min(clear - 0.02, (law ? 0.24 : 0.19) + rnd() * 0.09); }
+      if (u + w > r1) break;
+      if (!few && rnd() < 0.035 && u + w + 0.09 < r1) {                                                       // one leaning on the last
+        const a = 0.2, c = u + 0.02 + (w * Math.cos(a) + hh * Math.sin(a)) / 2; L.beam(c + hh * Math.sin(a) / 2, f - 0.085, y + 0.006, c - hh * Math.sin(a) / 2, f - 0.085, y + hh * Math.cos(a), w, 0.16, col);
+        u += w + hh * Math.sin(a) + 0.02; set = 0; row.push(null); continue; }
+      row.push([u + w / 2, w, hh, col, 0.15 + ((hh * 100 | 0) % 3) * 0.015]);
+      u += w; if (rnd() < (law ? 0.02 : 0.05)) { u += 0.05 + rnd() * 0.12; set = 0; row.push(null); }
+    }
+    for (let i = 0; i < row.length; i++) {
+      const q = row[i]; if (!q) continue; const a = row[i - 1], b = row[i + 1];
+      L.box(q[0], f - q[4] / 2, y, q[1] - 0.002, q[2], q[4], q[3], { faces: FR | TOP | (!a || a[2] < q[2] - 0.004 ? LT : 0) | (!b || b[2] < q[2] - 0.004 ? RT : 0) });
+      if (fine && !few && q[1] > 0.026) for (const k of law ? [0.16, 0.72, 0.86] : [0.74]) L.box(q[0], f + 0.0012, y + q[2] * k, q[1] - 0.006, law ? 0.006 : q[2] * 0.09, 0.002, law ? C.brass : 0xe2d6b4, { faces: FR });
+    }
+  }
   function bookcase(L, len, seed) {
     const Hh = 2.1, D = 0.34;
     L.box(0, D / 2, 0, len, 0.1, D, C.walnut); L.box(0, D / 2, Hh - 0.06, len + 0.06, 0.06, D + 0.04, C.walnut);
@@ -1266,20 +1302,7 @@
     L.box(0, 0.01, 0.1, len - 0.08, Hh - 0.16, 0.02, 0x4a3324);
     let sd = (seed * 7919) >>> 0;
     const rnd = function () { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; };
-    const BIND = [0x6b1f24, 0x1f3a2a, 0x1b2a44, 0x4a2e22, 0x8a6a2a];
-    for (let i = 0; i < 5; i++) {
-      const y0 = 0.1 + i * 0.39;
-      if (i) L.box(0, D / 2, y0 - 0.03, len - 0.08, 0.03, D - 0.02, C.walnut);
-      let u = -len / 2 + 0.06;
-      while (u < len / 2 - 0.12) {
-        const w = 0.2 + rnd() * 0.5, col = BIND[(rnd() * BIND.length) | 0], hh = 0.27 + rnd() * 0.06, run = min(w, len / 2 - 0.06 - u);
-        L.box(u + run / 2, D / 2 + 0.02, y0, run - 0.01, hh, 0.22, col);
-        const nb = max(1, Math.round(run / 0.05));
-        for (let k = 0; k < nb; k++) L.box(u + (k + 0.5) * run / nb, D / 2 + 0.131, y0 + hh * 0.7, 0.03, 0.02, 0.004, C.brass);      // the gilt band on each spine
-        for (let k = 1; k < nb; k++) L.box(u + k * run / nb, D / 2 + 0.131, y0 + 0.005, 0.004, hh - 0.01, 0.004, shade(col, 0.6));   // the gaps between them
-        u += run + (rnd() < 0.25 ? 0.12 : 0.0);
-      }
-    }
+    for (let i = 0; i < 5; i++) { const y0 = 0.1 + i * 0.39; if (i) L.box(0, D / 2, y0 - 0.03, len - 0.08, 0.03, D - 0.02, C.walnut); volumes(L, -len / 2 + 0.045, len / 2 - 0.045, y0, D - 0.06, 0.35, rnd, true, true); }
     L.solid(-len / 2, 0, len / 2, D, 0, Hh);
   }
   /* A COUNTER WALL: a partition along a with windows in it. Under each window
@@ -1310,7 +1333,7 @@
       if (w.shut) { L.box(0, -0.02, top + 0.16, w.w - 0.06, gh - top - 0.22, 0.01, 0xe6e2d6); for (let i = 0; i < 8; i++) L.box(0, -0.026, top + 0.2 + i * 0.1, w.w - 0.06, 0.012, 0.004, 0xc9c4b6); L.box(0, 0.2, top + 0.04, 0.26, 0.16, 0.02, 0x2a2d31); L.box(0, 0.211, top + 0.09, 0.2, 0.05, 0.002, C.red); }
       else {                                                                                                   // the clerk's side: a screen, a keyboard, a stamp rack
         L.box(-0.3, -0.26, top + 0.04, 0.18, 0.015, 0.14, C.dark); L.box(-0.3, -0.26, top + 0.055, 0.03, 0.1, 0.03, C.dark);
-        L.box(-0.3, -0.27, top + 0.13, 0.44, 0.28, 0.03, C.dark); L.box(-0.3, -0.288, top + 0.145, 0.4, 0.24, 0.004, C.screen, { glow: true });
+        L.box(-0.3, -0.27, top + 0.13, 0.44, 0.28, 0.03, C.dark); L.box(-0.3, -0.288, top + 0.145, 0.4, 0.24, 0.004, C.screen, { glow: true, screen: "till" });
         L.box(0.25, -0.24, top + 0.04, 0.36, 0.016, 0.13, 0x2a2d31); L.box(0.6, -0.2, top + 0.04, 0.16, 0.08, 0.1, 0x55606e);
       }
       L.solid(-w.w / 2, -0.38, w.w / 2, 0.48, 0, top + 0.02);
@@ -1335,8 +1358,8 @@
     // benches along the front on the other side, the directory board on the courtroom wall
     P.furn("bench", -Ti + 2.0, w0 + 0.5, 0, 1, { len: 2.4 }); P.furn("bench", -Ti + 0.5, 3.6, 1, 0, { len: 2.4 });
     { const Dn = P.at(2.2, V1 - T / 2, 0, -1);
-      Dn.box(0, 0.025, 1.0, 1.5, 1.3, 0.05, 0x2a2f37); Dn.box(0, 0.052, 2.12, 1.4, 0.14, 0.008, C.brass);
-      for (let i = 0; i < 7; i++) { Dn.box(-0.2, 0.052, 1.1 + i * 0.14, 0.9, 0.08, 0.006, 0xe8e4d8); Dn.box(0.5, 0.052, 1.1 + i * 0.14, 0.3, 0.08, 0.006, 0xc9c4b6); } }
+      Dn.box(0, 0.025, 1.0, 1.24, 1.3, 0.05, 0x5d4330); Dn.sign(0, 0.052, 2.19, 1.16, 0.18, "directory"); const R = CBZ.fitoutRooms;
+      if (R && R.hallPage && R.hallPage()) Dn.sheet(0, 0.052, 1.56, 1.16, 0.98, "hallpage", R.HUV.docket); }
     bin(P, -Ti + 0.4, 5.6);
     // ---- THE CORRIDOR to the stair, the lift and the rooms off it
     const cEnd = (Bi - Q.M.v1 > 2.2) ? Q.M.v1 + 0.9 : Bi;
@@ -1382,7 +1405,7 @@
     witnessStand(P.at(ac - 3.25, benchV - 0.2, 0, -1));
     { const Rp = P.at(ac + 0.6, benchV - 1.25, 0, -1);                                                          // the court reporter: a small desk, the machine on its tripod
       Rp.box(0, 0, 0.7, 1.3, 0.04, 0.6, C.oak); for (const sr of [-1, 1]) Rp.box(sr * 0.6, 0, 0, 0.05, 0.7, 0.54, C.walnut); Rp.box(0, 0.27, 0.2, 1.2, 0.5, 0.03, C.walnut);
-      Rp.box(0.3, 0, 0.74, 0.36, 0.26, 0.03, C.dark); Rp.box(0.3, -0.017, 0.75, 0.32, 0.22, 0.004, C.screen, { glow: true });
+      Rp.box(0.3, 0, 0.74, 0.36, 0.26, 0.03, C.dark); Rp.box(0.3, -0.017, 0.75, 0.32, 0.22, 0.004, C.screen, { glow: true, screen: "doc" });
       Rp.furn("chair", -0.2, -0.7, 0, 1, { tone: "exec" });
       Rp.cyl(-0.75, -0.5, 0, 0.4, 0.03, 0x1c1d20, { seg: 3 }); Rp.cyl(-0.75, -0.5, 0.03, 0.03, 0.62, C.chrome, { seg: 6 }); Rp.box(-0.75, -0.5, 0.65, 0.3, 0.1, 0.22, 0x2a2d31);
       Rp.solid(-0.65, -0.3, 0.65, 0.3, 0, 0.74); }
@@ -1501,7 +1524,7 @@
       for (let i = 0; i <= n; i++) Tn.box(-len / 2 + i * 0.95, 0.32, 0, 0.03, 1.3, 0.64, 0x8a9098);
       for (let i = 0; i < n; i++) {
         const r = -len / 2 + (i + 0.5) * 0.95;
-        Tn.box(r, 0.16, 0.76, 0.5, 0.34, 0.04, C.dark); Tn.box(r, 0.183, 0.775, 0.46, 0.3, 0.004, C.screen, { glow: true }); Tn.box(r, 0.42, 0.76, 0.3, 0.016, 0.12, 0x2a2d31);
+        Tn.box(r, 0.16, 0.76, 0.5, 0.34, 0.04, C.dark); Tn.box(r, 0.183, 0.775, 0.46, 0.3, 0.004, C.screen, { glow: true, screen: CBZ.screens && ["desk", "mail", "login", "doc"][i % 4] }); Tn.box(r, 0.42, 0.76, 0.3, 0.016, 0.12, 0x2a2d31);
         Tn.cyl(r, 0.95, 0, 0.36, 0.03, C.chrome, { seg: 5 }); Tn.cyl(r, 0.95, 0.03, 0.04, 0.44, C.chrome, { seg: 8 }); Tn.cyl(r, 0.95, 0.47, 0.34, 0.06, 0x2a2d31, { seg: 12 });
       }
       Tn.solid(-len / 2, 0, len / 2, 0.62, 0, 1.3);
@@ -1611,21 +1634,27 @@
   function build(B) {
     const info = B.info || {}, Q = planOf(B.b, info.kind);
     if (!Q) return;
-    const P = Pl(B, Q.F);
+    const P = Pl(B, Q.F), LK = CBZ.fitoutRooms && CBZ.fitoutRooms.civic(info.kind);
+    if (LK) { P.kind = info.kind; B.leafCol = LK.wall.casing; }
     if (Q.type === "extra") EXTRA[info.kind].build(P, Q, B);
     else if (Q.type === "hospital") hospitalGround(P, Q);
     else if (Q.type === "court") courthouse(P, Q);
     else counterHall(P, Q, info.kind);
+    if (LK) CBZ.fitoutRooms.civicWalls(B, info.kind);
   }
   function buildWard(B) {
     const Q = planOf(B.b, "hospital");
     if (!Q) return;
-    hospitalWard(Pl(B, Q.F), Q);
+    const P = Pl(B, Q.F), LK = CBZ.fitoutRooms && CBZ.fitoutRooms.civic("hospital");
+    if (LK) { P.kind = "hospital"; B.leafCol = LK.wall.casing; }
+    hospitalWard(P, Q); if (LK) CBZ.fitoutRooms.civicWalls(B, "hospital");
   }
   function buildUpper(B) {
     const info = B.info || {}, U = UPPER[info.kind], Q = U ? (planOf(B.b, info.kind) || upperShell(B.b, info.kind)) : null;
     if (!Q || !U) return;
-    U.build(Pl(B, Q.F), Q, B);
+    const P = Pl(B, Q.F), LK = CBZ.fitoutRooms && CBZ.fitoutRooms.civic(info.kind);
+    if (LK) { P.kind = info.kind; B.leafCol = LK.wall.casing; }
+    U.build(P, Q, B); if (LK) CBZ.fitoutRooms.civicWalls(B, info.kind);
   }
   if (CBZ.fitoutPlan) { CBZ.fitoutPlan("civicroom", build); CBZ.fitoutPlan("civicward", buildWard); CBZ.fitoutPlan("civicupper", buildUpper); }
   CBZ.civicRooms = {
@@ -1639,7 +1668,7 @@
       castor: castor, casework: casework, shelving: shelving, fileCab: fileCab, serviceDesk: serviceDesk, seatRow: seatRow,
       queuePost: queuePost, queueLine: queueLine, screening: screening, wallClock: wallClock, writingDesk: writingDesk, bin: bin,
       doubleDoors: doubleDoors, pew: pew, balustrade: balustrade, highChair: highChair, judgeBench: judgeBench, seal: seal,
-      juryBox: juryBox, witnessStand: witnessStand, counselTable: counselTable, bookcase: bookcase, counterWall: counterWall,
+      juryBox: juryBox, witnessStand: witnessStand, counselTable: counselTable, bookcase: bookcase, volumes: volumes, counterWall: counterWall,
       numberBoard: numberBoard, ticketKiosk: ticketKiosk, sortingFrame: sortingFrame, locker: locker, curtain: curtain, cellBars: cellBars, leafOf: leafOf,
     },
   };

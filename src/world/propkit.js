@@ -8,6 +8,7 @@
                                     is no light for it: the sky and the ground it would mirror are in its colour
                              b      the radius its edges are broken by, metres
                              clean  no dirt on its bottom quarter metre
+                             hard   a colour that is a function is asked once a triangle: flakes and stains have edges
                            box cyl sph tor put    three's own shapes
                            lathe tube rod bar slab   turned; bent along points; between two points; a flat outline cut thick
                            cloth blob             a sheet (canvas, tarp); a lump (sack, stone, snow)
@@ -18,7 +19,7 @@
      CBZ.PROP_MODELS       name => (b, o) laying that thing into b, foot on y 0, front to +z, metres
      CBZ.propModel(name, o)   its geometry, made once
      CBZ.propKind(name, o)    the same with its roles: { whole, parts: [{ geo, role, kind }], plain }
-     CBZ.propStand(root, name, o, [[x, y, z, turn, scale] ...], { cast })   so many of it, one pool
+     CBZ.propPool(root, name, o, [[x, y, z, turn, scale] ...], { cast })   so many of it, one pool
 ============================================================ */
 (function () {
   "use strict";
@@ -50,13 +51,13 @@
      quarter metre of what stands in a street has the street on it. col may be a function (x, y, z) => hex. */
   D.lay = function (p, n, m, col, o) {
     const w = this.F ? W.multiplyMatrices(this.F, m) : W.copy(m), flip = w.determinant() < 0; N3.getNormalMatrix(w); const e = w.elements, k3 = N3.elements;
-    const one = typeof col === "function" ? null : rgb(col == null ? 0xffffff : col), grime = !(o && o.clean), g = (o && o.g) || 0;
-    for (let t = 0; t + 2 < p.length / 3; t += 3) for (let q = 0; q < 3; q++) {
+    const one = typeof col === "function" ? null : rgb(col == null ? 0xffffff : col), hard = !one && o && o.hard, grime = !(o && o.clean), g = (o && o.g) || 0;
+    for (let t = 0; t + 2 < p.length / 3; t += 3) for (let q = 0, a3 = t * 3, hc = hard ? rgb(col((p[a3] + p[a3 + 3] + p[a3 + 6]) / 3, (p[a3 + 1] + p[a3 + 4] + p[a3 + 7]) / 3, (p[a3 + 2] + p[a3 + 5] + p[a3 + 8]) / 3)) : null; q < 3; q++) {
       const i = (t + (flip ? 2 - q : q)) * 3, x = p[i], y = p[i + 1], z = p[i + 2], a = n[i], b = n[i + 1], c = n[i + 2];
       const wx = e[0] * x + e[4] * y + e[8] * z + e[12], wy = e[1] * x + e[5] * y + e[9] * z + e[13], wz = e[2] * x + e[6] * y + e[10] * z + e[14];
       let u = k3[0] * a + k3[3] * b + k3[6] * c, v = k3[1] * a + k3[4] * b + k3[7] * c, r = k3[2] * a + k3[5] * b + k3[8] * c; const l = Math.hypot(u, v, r) || 1; u /= l; v /= l; r /= l;
       this.P.push(wx, wy, wz); this.N.push(u, v, r);
-      const h = one || rgb(col(x, y, z)), k = (grime ? 1 - 0.18 * Math.max(0, 1 - wy / 0.25) : 1) * (g ? mirror(g, u, v, r) : 1); this.C.push(h[0] * k, h[1] * k, h[2] * k);
+      const h = one || hc || rgb(col(x, y, z)), k = (grime ? 1 - 0.18 * Math.max(0, 1 - wy / 0.25) : 1) * (g ? mirror(g, u, v, r) : 1); this.C.push(h[0] * k, h[1] * k, h[2] * k);
     }
     return this;
   };
@@ -154,7 +155,7 @@
     const v = function (k, s) { const p = G[k], n = K[k], e = s < 0 ? -t : 0; P.push(p[0] + n[0] * e, p[1] + n[1] * e, p[2] + n[2] * e); Nn.push(n[0] * s, n[1] * s, n[2] * s); if (C2) cols.push([(k % (nu + 1)) / nu, Math.floor(k / (nu + 1)) / nv]); };
     for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = ix(i, j), b = ix(i + 1, j), c = ix(i + 1, j + 1), d = ix(i, j + 1); for (const k of [a, b, c, a, c, d]) v(k, 1); if (!o || o.back !== false) for (const k of [a, c, b, a, d, c]) v(k, -1); }
     if (!C2) return this.lay(P, Nn, M.identity(), hex, o);
-    const at = this.C.length, m = this.lay(P, Nn, M.identity(), 0xffffff, o); for (let i = 0; i < cols.length; i++) { const h = rgb(hex(cols[i][0], cols[i][1])); for (let e = 0; e < 3; e++) this.C[at + i * 3 + e] *= h[e]; } return m;
+    const at = this.C.length, m = this.lay(P, Nn, M.identity(), 0xffffff, o); for (let i = 0; i < cols.length; i++) { const j = i - i % 3, h = rgb(o && o.hard ? hex((cols[j][0] + cols[j + 1][0] + cols[j + 2][0]) / 3, (cols[j][1] + cols[j + 1][1] + cols[j + 2][1]) / 3) : hex(cols[i][0], cols[i][1])); for (let e = 0; e < 3; e++) this.C[at + i * 3 + e] *= h[e]; } return m;
   };
   /* A lump: a ball pushed about. f(x, y, z) on the unit ball => its radius there, or a point. o.facet: broken, not worn. */
   D.blob = function (ws, hs, f, hex, x, y, z, rx, ry, rz, o) {
@@ -234,7 +235,7 @@
     const p = MAKE[name].plain; if (p) q.plain = typeof p === "function" ? p(o || {}) : p; KINDS.set(k, q); return q;
   };
   // so many of one thing at [[x, y, z, turn, scale], ...]: one pool
-  CBZ.propStand = function (root, name, o, at, opt) {
+  CBZ.propPool = function (root, name, o, at, opt) {
     const g = CBZ.propModel(name, o); if (!g || !at.length) return null; const im = new THREE.InstancedMesh(g, CBZ.propMaterial(), at.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
     at.forEach(function (p, i) { im.setMatrixAt(i, m.compose(v.set(p[0], p[1], p[2]), q.setFromAxisAngle(up, p[3] || 0), s.setScalar(p[4] || 1))); });
     im.name = name; im.castShadow = !!(opt && opt.cast); im.receiveShadow = true; im.instanceMatrix.needsUpdate = true; root.add(im); return im;

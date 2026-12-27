@@ -459,16 +459,11 @@
   // walk AROUND — the parterre's paths are the 0.8 m gaps and the 9 m aisles
   // between rows, which is the whole point of a parterre. These were the
   // solidityAudit's undecided "gov:hedge" row (99 of them, 0 colliders); the
-  // decision is SOLID, noCam (a camera may look through foliage), measured
-  // per instance off the drawn InstancedMesh by systems/meshcollider.js so
-  // the box can never drift from the hedge. Park hedges stay brushable
-  // decoys — those line public walks where a chase must not snag.
+  // decision is SOLID, noCam (a camera may look through foliage). Park hedges
+  // stay brushable decoys — those line public walks where a chase must not snag.
   function hedges(root, w, h, d, pts) {
-    const im = repeat(root, bg(w - 0.24, h * 0.9, d - 0.24), EST.hedgeIn, pts, function () { return h * 0.45; }), n = Math.round(w / 1.35), bays = [];
-    for (const p of pts) for (let i = 0; i < n; i++) bays.push([p.x + ((i + 0.5) / n - 0.5) * w, 0, p.z, i & 1 ? Math.PI : 0, w / n / 1.16, h / 1.12, d / 0.80]);
-    CBZ.vegetationKit.shrubs(root, "hedge", bays);
-    if (im && CBZ.solidFromMesh) CBZ.solidFromMesh(im, { noCam: true, ref: null, tag: "gov-hedge" });
-    return im;
+    CBZ.houseSkin.garden(root, "gov:hedge", function (grow) { for (const p of pts) grow.hedge([p.x - w / 2, p.z], [p.x + w / 2, p.z], 0, h, { w: d, green: 2 }); });
+    for (const p of pts) col(p.x, p.z, w, d, 0, h).noCam = true;
   }
 
   /* ====================================================================
@@ -2397,7 +2392,7 @@
      kerb or the slab it names, and the node check in the commit measures it.
      ==================================================================== */
   const EST = {
-    iron: 0x1c1f23, gilt: 0xb99347, kerb: 0xc2beb3, hedge: 0x62794a, hedgeD: 0x566c42, hedgeIn: 0x1b260d,
+    iron: 0x1c1f23, gilt: 0xb99347, kerb: 0xc2beb3,
     urn: 0xcfc8b8, bark: 0x6b5a48,
   };
   // what a tier gets when its spec does not say
@@ -2645,36 +2640,18 @@
     run("e", v0, v1, u1 + 0.15, false);
     run("w", v0, v1, u0 - 0.15, false);
   }
-  // a clipped hedge: a box whose top edges are rounded off (an extruded
-  // rounded profile), unit size, instanced with per-run length/height/depth
-  let _hedgeG = null;
-  function hedgeGeo() {
-    if (_hedgeG) return _hedgeG;
-    const sh = new THREE.Shape(), r = 0.16;
-    sh.moveTo(-0.5, 0); sh.lineTo(0.5, 0); sh.lineTo(0.5, 1 - r);
-    sh.quadraticCurveTo(0.5, 1, 0.5 - r, 1); sh.lineTo(-0.5 + r, 1);
-    sh.quadraticCurveTo(-0.5, 1, -0.5, 1 - r); sh.lineTo(-0.5, 0);
-    const g = new THREE.ExtrudeGeometry(sh, { depth: 1, bevelEnabled: false, curveSegments: 4 });
-    g.translate(0, 0, -0.5);
-    g.rotateY(Math.PI / 2);                 // the run is local +x, the profile across z
-    g.computeVertexNormals();
-    return (_hedgeG = g);
-  }
-  // hedge runs: list of {u0, v0, u1, v1, h, w} (axis-aligned); collected, then two draws: the dark body, the leaves on it
-  function hedgeRuns(F, runs, hex) {
-    const items = [], bays = [], V = CBZ.vegetationKit;
-    for (const r of runs) {
-      const alongU = Math.abs(r.u1 - r.u0) >= Math.abs(r.v1 - r.v0);
-      const len = alongU ? Math.abs(r.u1 - r.u0) : Math.abs(r.v1 - r.v0);
-      if (len < 0.3) continue;
-      const q = F.p((r.u0 + r.u1) / 2, (r.v0 + r.v1) / 2);
-      const ry = F.rot + (alongU ? 0 : Math.PI / 2), n = Math.max(1, Math.round(len / 1.45));
-      items.push({ x: q.x, y: 0, z: q.z, ry: ry, sx: len - 0.1, sy: r.h * 0.86, sz: r.w * 0.66 });
-      for (let i = 0; i < n; i++) { const f = (i + 0.5) / n, b = F.p(r.u0 + (r.u1 - r.u0) * f, r.v0 + (r.v1 - r.v0) * f); bays.push([b.x, 0, b.z, ry + (i & 1 ? Math.PI : 0), len / n / 1.16, r.h / 1.12, r.w / 0.80]); }
-      F.col((r.u0 + r.u1) / 2, (r.v0 + r.v1) / 2, alongU ? len : r.w, alongU ? r.w : len, 0, r.h);
-    }
-    instances(F.root, hedgeGeo(), cm(EST.hedgeIn), items);
-    V.shrubs(F.root, "hedge", bays, hex);
+  // hedge runs: list of {u0, v0, u1, v1, h, w} (axis-aligned)
+  function hedgeRuns(F, runs, green) {
+    CBZ.houseSkin.garden(F.root, "est-hedge", function (grow) {
+      for (const r of runs) {
+        const alongU = Math.abs(r.u1 - r.u0) >= Math.abs(r.v1 - r.v0);
+        const len = alongU ? Math.abs(r.u1 - r.u0) : Math.abs(r.v1 - r.v0);
+        if (len < 0.3) continue;
+        const a = F.p(r.u0, r.v0), b = F.p(r.u1, r.v1);
+        grow.hedge([a.x, a.z], [b.x, b.z], 0, r.h, { w: r.w, green: green });
+        F.col((r.u0 + r.u1) / 2, (r.v0 + r.v1) / 2, alongU ? len : r.w, alongU ? r.w : len, 0, r.h);
+      }
+    });
   }
   let _urnG = null;
   function urnGeo() {
@@ -3898,8 +3875,8 @@
       for (const P of PT) far = Math.min(far, P.v - 1.3);
       if (far < backV - 7) for (const s of [-1, 1]) hard("sett", s > 0 ? flank0 : -flank1, far, s > 0 ? flank1 : -flank0, backV - 7, YS);
     }
-    hedgeRuns(F, hedgeList, EST.hedge);
-    hedgeRuns(F, lowList, EST.hedgeD);
+    hedgeRuns(F, hedgeList, 0);
+    hedgeRuns(F, lowList, 2);
     topiary(F, topi);
 
     yield;
@@ -5816,7 +5793,7 @@
           { u0: 90, v0: 10.6, u1: 138, v1: 10.6, h: 0.9, w: 0.75 },
           { u0: -64.5, v0: -20, u1: -64.5, v1: -10, h: 0.9, w: 0.75 },
           { u0: 102.5, v0: -20, u1: 102.5, v1: -10, h: 0.9, w: 0.75 },
-        ], EST.hedge);
+        ], 0);
         trees(wF, SITE_TREES.agency(), true, { site: "agency" });
         yield;
         // the antenna farm along the north fence, west of the annex: three

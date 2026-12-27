@@ -361,7 +361,7 @@
         KF.lbox(px - 0.2, fy + 1.065, zc + 0.22, 0.2, 0.014, 0.14, SCREEN);
         KF.lbox(px - 0.2, fy + 1.16, zc + 0.22, 0.03, 0.18, 0.03, SCREEN);
         KF.lbox(px - 0.2, fy + 1.33, zc + 0.2, 0.48, 0.3, 0.035, SCREEN);
-        KF.lbox(px - 0.2, fy + 1.33, zc + 0.22, 0.44, 0.26, 0.004, 0x2e5a86, { glow: true });
+        KF.lbox(px - 0.2, fy + 1.33, zc + 0.22, 0.44, 0.26, 0.004, 0x2e5a86, { glow: true, screen: "doc" });
         KF.lbox(px + 0.15, fy + 1.065, zc + 0.24, 0.4, 0.014, 0.14, 0x23262b);
         KF.lbox(px + 0.42, fy + 1.09, zc + 0.2, 0.18, 0.06, 0.2, 0x2a2c30);
       }

@@ -1543,7 +1543,7 @@
     tent(campX - 5, campZ - 3, 0xb5532e);
     tent(campX + 4, campZ + 4, 0x2e6db5);
     tent(campX - 2, campZ + 6, 0x4a7a32);
-    CBZ.propStand(root, "campfire", null, [[campX, 0, campZ, 0]], { cast: true });
+    CBZ.propPool(root, "campfire", null, [[campX, 0, campZ, 0]], { cast: true });
     if (CBZ.drumFire) CBZ.drumFire.at(root, campX, 0.08, campZ, 1.1);
     // (no caption floating 4 m over the fire: a campsite is read by its fire)
 

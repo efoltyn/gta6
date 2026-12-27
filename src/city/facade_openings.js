@@ -29,7 +29,7 @@
      E.lamp(x, y, z, w, h, d, col)        a self-lit fitting (optional)
      E.fix(kind, x, y, z, nx, nz, o)      a fitting of world/wallfix.js (optional); o.flat: this far off the wall's plane,
                                           and the host finds the surface that is really there
-     E.number(x, y, z, nrm, text, h)      a house number (optional)
+     E.number(x, y, z, nrm, text, h, {t, w, top})   a house number, and the door it belongs to (optional)
      E.plat(x0, x1, z0, z1, top)          a walk surface (optional)
 
    THE ONE RULE THAT KILLS THE FLICKER: nothing this file emits shares a
@@ -498,15 +498,9 @@
     } else if (top - leafTop > 0.004) {
       emitBox(E, f, t - W / 2, t + W / 2, leafTop - 0.03, top, s0, s1, FC);            // head stop
     }
-    // Beaded door stop on the street side, returning to the interior at
-    // the plaster line. Only the stationary jamb carries it. No member
-    // crosses the path of the moving leaf or fills a transom.
-    if (dr.depth > 0.12 && jTop > yb + 1.6) {
-      const metal = kind === "house" || kind === "townhouse" ? 0xb79863 :
-        kind === "office" || kind === "shop" ? 0x879197 : 0x645c51;
+    // the architrave round the same hole on the room's side (o.inside false: the rooms behind it case their own doors, city/fitout_house.js)
+    if (dr.depth > 0.12 && jTop > yb + 1.6 && o.inside !== false) {
       for (const s of [-1, 1]) {
-        const u = t + s * (W / 2 - cw * 0.46);
-        emitBox(E, f, u - 0.018, u + 0.018, yb, jTop, s1, -0.008, metal);
         const edge = t + s * (W / 2 + 0.042);
         emitBox(E, f, edge - 0.042, edge + 0.042, yb, top,
           -2 * dr.depth - 0.039, -2 * dr.depth + 0.006, FC);
@@ -549,7 +543,8 @@
       const cy = Math.max(top + 0.12, yb + 2.45);
       const CC = o.canopyCol != null ? o.canopyCol : 0x33373c;
       /* A steel marquee: a channel round three sides, a sheet let into it on cross ribs, a boarded soffit with the lamps in it, a
-         gutter lip in front, and two tie rods from plates on the wall down to the front corners, which is what holds it up. */
+         gutter lip in front, and what holds it up: two tie rods from plates on the wall down to the front corners, or, where
+         the wall over it ends too soon for them (o.rodTop: a window's sill), two tapered arms on its back. */
       const CD1 = shadeHex(CC, 0.7), CL = shadeHex(CC, 1.25), a = t - CW / 2, b = t + CW / 2;
       emitBox(E, f, a, b, cy - 0.06, cy + 0.14, CD - 0.07, CD, CC);                                       // the channel, its two flanges
       for (const y of [cy - 0.06, cy + 0.12]) emitBox(E, f, a - 0.012, b + 0.012, y, y + 0.02, CD - 0.07, CD + 0.018, CL);
@@ -557,8 +552,15 @@
       emitBox(E, f, a + 0.06, b - 0.06, cy + 0.05, cy + 0.075, 0, CD - 0.07, CD1);                      // the sheet, on its ribs
       for (let i = 1; i < 4; i++) { const x = a + CW * i / 4; emitBox(E, f, x - 0.022, x + 0.022, cy + 0.075, cy + 0.115, 0.02, CD - 0.08, CC); }
       emitBox(E, f, a + 0.06, b - 0.06, cy - 0.012, cy + 0.008, 0.01, CD - 0.07, shadeHex(CC, 1.7));      // the soffit
+      const hi = Math.min(cy + 1.02, o.rodTop != null ? o.rodTop : Infinity);
       for (const sg of [-1, 1]) {
-        const x = t + sg * (CW / 2 - 0.03), hi = cy + 1.02;
+        const x = t + sg * (CW / 2 - 0.03);
+        if (hi < cy + 0.5) {
+          if (!E.loft) continue;
+          const at = function (y, z, k) { const q = FO.at(f, x + k * 0.025, y, z, 0, 0, 0); return [q[0], q[1], q[2]]; }, rise = Math.max(0.10, Math.min(0.26, hi - cy - 0.14 + 0.09));
+          E.loft([at(cy + 0.13, 0, -1), at(cy + 0.13, 0, 1), at(cy + 0.14 + rise, 0, 1), at(cy + 0.14 + rise, 0, -1)], [at(cy + 0.13, CD - 0.1, -1), at(cy + 0.13, CD - 0.1, 1), at(cy + 0.18, CD - 0.1, 1), at(cy + 0.18, CD - 0.1, -1)], CD1);
+          continue;
+        }
         emitBox(E, f, x - 0.07, x + 0.07, hi - 0.09, hi + 0.09, 0, 0.022, CD1);
         emitBox(E, f, x - 0.018, x + 0.018, cy + 0.14, cy + 0.21, CD - 0.10, CD - 0.02, CD1);
         if (E.rod) E.rod(FO.at(f, x, hi, 0.03, 0, 0, 0), FO.at(f, x, cy + 0.18, CD - 0.06, 0, 0, 0), 0.026, CD1);
@@ -615,7 +617,7 @@
       const ny = yb + 1.5;                         // (at eye height: at 1.9 the awning's valance or the canopy hung before it from across the street)
       // Stand proud of facade cladding (SKIN 0.05..0.12) and trim so digits never clip inside.
       const c = FO.at(f, nt, ny, o.numberAt ? o.numberAt.n : 0.12, 0, 0, 0);
-      E.number(c[0], c[1], c[2], f.horiz ? { x: 0, z: f.out } : { x: f.out, z: 0 }, String(o.number), 0.18);
+      E.number(c[0], c[1], c[2], f.horiz ? { x: 0, z: f.out } : { x: f.out, z: 0 }, String(o.number), 0.18, { t: t, w: W, top: top });
       out.push("number");
     }
   };
@@ -901,6 +903,7 @@
             for (let i = 0; i < want; i++) {
               const tc = -half + (i + 0.5) * (span / want);
               const u0 = tc - winW / 2, u1 = tc + winW / 2;
+              if (o.shut && o.shut.some(function (q) { return q.s === f.s && u1 > q.t0 - 0.3 && u0 < q.t1 + 0.3 && fv0 < q.y1 + 0.1; })) continue;
               if (doorBand && u1 > -o.doorHalf && u0 < o.doorHalf) continue;
               if (overlapsMade(u0 - 0.25, u1 + 0.25, fv0, fv1)) continue;
               let blocked = false;

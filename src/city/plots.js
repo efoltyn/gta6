@@ -102,14 +102,17 @@
   /* THE FRONTAGE: the lot edge the building's door faces. Measured, not
      trusted: the edge the door POINT sits nearest is the street side whatever
      sign convention a builder used for the door normal. A lot with no door
-     faces +z. */
+     faces +z. A filling station's shop stands across the back of its lot, so
+     there the edge nearest its door is the wrong one (the sign stood among the
+     shelves): it faces the way its door looks. */
   function frontOf(lot, rect) {
     const b = lot.building, d = b && b.door;
     let side = lot.isLandParcel ? ([0,2,3,1][lot.side] ?? 2) : 2;  // 0 -z, 1 +x, 2 +z, 3 -x
     if (d && isFinite(d.x) && isFinite(d.z) && !(b && b.park)) {
       const dd = [Math.abs(d.z - rect.minZ), Math.abs(rect.maxX - d.x), Math.abs(rect.maxZ - d.z), Math.abs(d.x - rect.minX)];
       let best = 0; for (let i = 1; i < 4; i++) if (dd[i] < dd[best]) best = i;
-      side = best;
+      const st = stationOf(b);
+      side = st ? (Math.abs(st.door.nx) > 0.5 ? (st.door.nx > 0 ? 1 : 3) : st.door.nz > 0 ? 2 : 0) : best;
     }
     const cx = (rect.minX + rect.maxX) / 2, cz = (rect.minZ + rect.maxZ) / 2;
     if (side === 0) return { x: cx, z: rect.minZ, nx: 0, nz: -1, side: 0 };
@@ -117,6 +120,7 @@
     if (side === 2) return { x: cx, z: rect.maxZ, nx: 0, nz: 1, side: 2 };
     return { x: rect.minX, z: cz, nx: -1, nz: 0, side: 3 };
   }
+  function stationOf(b) { return b && b.stationRec && b.stationRec.door ? b.stationRec : null; }
   function listing(lot) { const z = Z(); return z && z.listingForLot ? z.listingForLot(lot) : null; }
   function nameFor(lot) {
     const rec = listing(lot);
@@ -506,7 +510,7 @@
   // property line it moves out onto the sidewalk band instead)
   function frontGap(lot, f) {
     const b = lot.building;
-    if (!b || lot.demolished || !(b.w > 0) || !(b.d > 0) || b.park) return 99;
+    if (!b || lot.demolished || !(b.w > 0) || !(b.d > 0) || b.park || stationOf(b)) return 99;
     if (f.side === 0) return (b.oz - b.d / 2) - f.z;
     if (f.side === 2) return f.z - (b.oz + b.d / 2);
     if (f.side === 1) return f.x - (b.ox + b.w / 2);
@@ -521,7 +525,9 @@
     const gap = frontGap(lot, f);
     const ins = gap > inset + 0.8 ? inset : Math.max(-1.1, gap - 0.7);
     const tx = -f.nz, tz = f.nx;                       // along the frontage
-    const along = Math.min(9, ((f.side === 0 || f.side === 2) ? (r.maxX - r.minX) : (r.maxZ - r.minZ)) * 0.3) * sideSign;
+    const wide = (f.side === 0 || f.side === 2) ? r.maxX - r.minX : r.maxZ - r.minZ;
+    // (a filling station's two drives take the frontage but its middle)
+    const along = stationOf(lot.building) ? 0 : Math.min(9, wide * 0.3) * sideSign;
     return { x: f.x - f.nx * ins + tx * along, z: f.z - f.nz * ins + tz * along, yaw: Math.atan2(f.nx, f.nz), f: f };
   }
   // a sign stands just inside the frontage, off to one side of the door so it

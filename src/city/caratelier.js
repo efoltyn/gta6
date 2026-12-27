@@ -187,10 +187,19 @@
   }
 
   // the bulkhead under the foot of the windscreen: a skin has no inside, and past the dash one would see the road through the hood
-  function bulkhead(B, S, sec, mat) {
-    const z = S.zCowl + 0.030, p = sec(z).pts, top = [P.G0, P.G0b, P.G1, P.R1, P.R2, P.RC].map((i) => [p[i][0], p[i][1] - 0.006]), y0 = top[0][1] - 0.120;
-    for (const s of [1, -1]) for (let i = 0; i + 1 < top.length; i++) { const a = top[i], b = top[i + 1]; if (Math.abs(a[0] - b[0]) > 1e-4) B.quad(mat, V(s * a[0], a[1], z), V(s * b[0], b[1], z), V(s * b[0], y0, z), V(s * a[0], y0, z), [0, 0, -1]); }
+  function bulkhead(B, S, sec, mat, deep) {
+    // (bowed, and no deeper than a hand: a wide sheet seen on its very edge comes through the wing beside it in dots)
+    const w = sec(S.zCowl).pts[P.G0][0], top = [P.G0, P.G0b, P.G1, P.R1, P.R2, P.RC].map((i) => { const z = S.zCowl + 0.042 - 0.026 * Math.pow(sec(S.zCowl).pts[i][0] / w, 2), p = sec(z).pts[i]; return [p[0] * 0.985, p[1] - 0.009, z]; }), dip = deep || 0.055;
+    for (const s of [1, -1]) for (let i = 0; i + 1 < top.length; i++) { const a = top[i], b = top[i + 1]; if (Math.abs(a[0] - b[0]) > 1e-4) B.quad(mat, V(s * a[0], a[1], a[2]), V(s * b[0], b[1], b[2]), V(s * b[0], b[1] - dip, b[2] + 0.006), V(s * a[0], a[1] - dip, a[2] + 0.006), [0, 0, -1]); }
+  }
+  // two wipers at rest on the foot of the glass, one after the other: a blade that lies on it, an arm down to its nut in the grille (S.wipers = false: not the common ones)
+  function wipers(B, S, sec, mat) {
+    const z = S.zCowl, p = sec(z - 0.05).pts, tx = (x) => { for (let i = P.G1; i < P.RC; i++) if (p[i + 1][0] <= x) return i + (p[i][0] - x) / Math.max(1e-6, p[i][0] - p[i + 1][0]); return P.RC; }, W = p[P.G1][0], on = (x, d) => { const s = x < 0 ? -1 : 1, K_ = skinAt(S, sec, s), t = tx(Math.abs(x)); return [K_.at(z - d, t), K_.out(z - d, t)]; };
+    for (const [a, b] of [[-0.90, -0.02], [0.06, 0.90]]) {
+      const L = [], m = thin ? 3 : 8; for (let i = 0; i <= m; i++) { const x = lerp(a, b, i / m) * W, q = on(x, 0.034 + 0.030 * (1 - Math.pow(x / W, 2)) * (i / m)); L.push(add(q[0], q[1], 0.006)); } rod(B, mat, L, [0.010, 0.014], { raw: true, k: 4, up: [0, 0.7, 0.7] });
+      const n = on(lerp(a, b, 0.02) * W, -0.016), h = L[Math.round(m * 0.5)], q = on(lerp(a, b, 0.26) * W, 0.020); B.lathe(mat, n[0], n[1], [[0.014, -0.004], [0.014, 0.010], [0.008, 0.014], [0, 0.014]], thin ? 6 : 10); rod(B, mat, [add(n[0], n[1], 0.010), add(q[0], q[1], 0.013), add(h, q[1], 0.008)], [0.014, 0.007], { n: 6, k: 4, up: q[1] });
+    }
   }
 
-  CBZ.carAtelier = { bulkhead: bulkhead, through: through, line: line, panel: panel, grid: grid, rod: rod, rail: rail, skinAt: skinAt, tOf: tOf, end: end, mouth: mouth, lip: lip, foil: foil, quilt: quilt, twoTone: twoTone, arches: arches, outside: outside, carbon: carbon, turned: turned, fix: fix, picture: picture };
+  CBZ.carAtelier = { bulkhead: bulkhead, wipers: wipers, through: through, line: line, panel: panel, grid: grid, rod: rod, rail: rail, skinAt: skinAt, tOf: tOf, end: end, mouth: mouth, lip: lip, foil: foil, quilt: quilt, twoTone: twoTone, arches: arches, outside: outside, carbon: carbon, turned: turned, fix: fix, picture: picture };
 })();

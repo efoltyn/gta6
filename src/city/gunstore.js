@@ -88,6 +88,9 @@
       // paper money (city/itemassets.js's note atlas: printed faces, sheet
       // edges, the strap) keeps its uv and draws through the one atlas
       else if (kind === "paper") m = new THREE.MeshLambertMaterial({ vertexColors: true, map: CBZ.moneyAtlas ? CBZ.moneyAtlas() : null });
+      // a picture off city/screens.js (its name is given for the colour): "screen" lit from inside, "print" by the room
+      else if (kind === "screen" && CBZ.screens) m = CBZ.screens.mat();
+      else if (kind === "print" && CBZ.screens) m = CBZ.screens.print();
       else m = new THREE.MeshLambertMaterial({ vertexColors: true });
       m._shared = true;
       MAT[kind] = m;
@@ -131,6 +134,8 @@
         gg.setAttribute(names[j], new THREE.BufferAttribute(out, a.itemSize));
       }
     }
+    // the paint of a part. `seen`: the hex is the colour meant (city/fitout.js TRUE_COLOUR rooms), so a wine red is not salmon
+    Kit.prototype.ink = function (color, kind) { _c.setHex(color == null ? 0xffffff : color); if (this.seen && kind !== "glow") _c.convertSRGBToLinear(); };
     Kit.prototype.put = function (geo, matrix, color, kind, own, vertexColors) {
       const gg = geo.index ? geo.toNonIndexed() : geo.clone();   // non-indexed: ANY primitive merges with any other
       if (own) geo.dispose();
@@ -141,7 +146,7 @@
       const n = gg.attributes.position.count;
       if (!gg.attributes.normal) gg.computeVertexNormals();
       if (!gg.attributes.uv) gg.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(n * 2), 2));
-      _c.setHex(color == null ? 0xffffff : color);
+      this.ink(color, kind);
       const col = new Float32Array(n * 3);
       // An already batched item carries its paint in the vertices. Its
       // white material is a tint, not the colour of the whole model.
@@ -174,7 +179,8 @@
       _p.set(x || 0, y || 0, z || 0); _s.set(1, 1, 1);
       _m.compose(_p, _q, _s); _m.premultiply(this.F); _n3.getNormalMatrix(_m);
       const N = 36, P = new Float32Array(108), M = new Float32Array(108), C = new Float32Array(108), hw = Math.fround(w / 2), hh = Math.fround(h / 2), hd = Math.fround(d / 2);
-      _c.setHex(color == null ? 0xffffff : color);
+      const pic = typeof color === "string" ? color : null;
+      this.ink(pic ? null : color, kind);
       for (let i = 0; i < N; i++) {
         const q = i * 3;
         _cv.set(UB.p[q] > 0 ? hw : -hw, UB.p[q + 1] > 0 ? hh : -hh, UB.p[q + 2] > 0 ? hd : -hd).applyMatrix4(_m); P[q] = _cv.x; P[q + 1] = _cv.y; P[q + 2] = _cv.z;
@@ -183,7 +189,8 @@
       }
       const gg = new THREE.BufferGeometry(), k = kind || "solid";
       gg.setAttribute("position", new THREE.BufferAttribute(P, 3)); gg.setAttribute("normal", new THREE.BufferAttribute(M, 3));
-      gg.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(UB.u), 2)); gg.setAttribute("color", new THREE.BufferAttribute(C, 3));
+      const U = new Float32Array(UB.u); if (pic && CBZ.screens) CBZ.screens.map(U, pic);
+      gg.setAttribute("uv", new THREE.BufferAttribute(U, 2)); gg.setAttribute("color", new THREE.BufferAttribute(C, 3));
       (this.parts[k] || (this.parts[k] = [])).push(gg);
       return this;
     };
@@ -195,6 +202,30 @@
     };
     Kit.prototype.sphere = function (x, y, z, r, color, kind, sx, sy, sz) {
       return this.push(new THREE.SphereGeometry(r, 12, 9), color, kind, x, y, z, 0, 0, 0, sx, sy, sz);
+    };
+    // a side outline [[z, y], ...] drawn out from x0 to x1, its edges eased by `ease`
+    Kit.prototype.prof = function (pts, x0, x1, color, kind, ease) {
+      const s = new THREE.Shape(), e = ease || 0;
+      pts.forEach(function (p, i) { if (i) s.lineTo(-p[0], p[1]); else s.moveTo(-p[0], p[1]); });
+      const g = new THREE.ExtrudeGeometry(s, { depth: x1 - x0 - 2 * e, bevelEnabled: e > 0, bevelThickness: e, bevelSize: e, bevelOffset: -e, bevelSegments: 1, steps: 1 });
+      g.rotateY(Math.PI / 2);
+      return this.push(g, color, kind, x0 + e, 0, 0);
+    };
+    // a plate w x h x d with rounded corners, its face to +z (r: the corner; left out, a pill). `ease` breaks its front and back edges
+    Kit.prototype.pill = function (x, y, z, w, h, d, color, kind, rx, seg, r, ry, rz, ease) {
+      const R = Math.min(w / 2, h / 2, r == null ? 9 : r), s = new THREE.Shape(), a = w / 2 - R, b = h / 2 - R, e = ease || 0;
+      s.absarc(a, b, R, 0, Math.PI / 2); s.absarc(-a, b, R, Math.PI / 2, Math.PI); s.absarc(-a, -b, R, Math.PI, Math.PI * 1.5); s.absarc(a, -b, R, Math.PI * 1.5, Math.PI * 2);
+      const g = new THREE.ExtrudeGeometry(s, { depth: d - 2 * e, bevelEnabled: e > 0, bevelThickness: e, bevelSize: e, bevelOffset: -e, bevelSegments: 1, curveSegments: seg || 4 });
+      g.translate(0, 0, e - d / 2);
+      return this.push(g, color, kind, x, y, z, rx || 0, ry || 0, rz || 0);
+    };
+    // a turned thing: [[radius, y], ...] about the upright through x, z
+    Kit.prototype.lathe = function (x, y, z, pts, color, kind, seg, rx, ry, rz) {
+      return this.push(new THREE.LatheGeometry(pts.map(function (p) { return new THREE.Vector2(Math.max(0.0004, p[0]), p[1]); }), seg || 14), color, kind, x, y, z, rx || 0, ry || 0, rz || 0);
+    };
+    // a bent rod or hose through points [[x, y, z], ...]
+    Kit.prototype.tube = function (pts, r, color, kind, seg, side) {
+      return this.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(function (p) { return new THREE.Vector3(p[0], p[1], p[2]); })), seg || 12, r, side || 6, false), color, kind);
     };
     // Bake a whole model (CBZ.itemAsset / buildActorWeapon) into the kit:
     // for static decor that is never bought off its spot one at a time.
@@ -218,7 +249,7 @@
     };
     // (in steps: some thousand corners, then a pause)
     function* packKitGeo(gg, kind) {
-      if (!gg || gg._cbzKitPacked || kind === "paper") return gg;     // paper keeps its uv
+      if (!gg || gg._cbzKitPacked || kind === "paper" || kind === "screen" || kind === "print") return gg;     // a picture keeps its uv
       const pa = gg.attributes && gg.attributes.position;
       if (!pa || !pa.count) return gg;
       const na = gg.attributes.normal, ca = gg.attributes.color;
@@ -330,7 +361,7 @@
           if (mob && CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(gg, ["normal", "color"]);
           const mesh = new THREE.Mesh(gg, kitMat(k));
           mesh.castShadow = false;
-          mesh.receiveShadow = k !== "glass" && k !== "glow";
+          mesh.receiveShadow = k !== "glass" && k !== "glow" && k !== "screen";
           if (k === "glass") mesh.renderOrder = 1;
           mesh.matrixAutoUpdate = false; mesh.updateMatrix();
           parent.add(mesh);
@@ -435,9 +466,9 @@
       kit.box(x, top + 0.01, zc, 0.2, 0.02, 0.18, 0x1c1e22, "metal");
       kit.cyl(x, top + 0.11, zc + 0.02, 0.014, 0.014, 0.18, 0x2a2d31, "metal");
       const a = 0.3, sy = top + 0.3, sz = zc + 0.03;
-      kit.box(x, sy, sz, 0.34, 0.24, 0.035, 0x1a1b1e, "gloss", a);
-      kit.box(x, sy + 0.019 * Math.sin(a), sz - 0.019 * Math.cos(a), 0.3, 0.2, 0.004, 0x2e4a66, "glow", a);
-      kit.box(x + 0.27, top + 0.055, zc, 0.14, 0.11, 0.18, 0xd6d6d2);                  // receipt printer
+      kit.pill(x, sy, sz, 0.34, 0.24, 0.035, 0x1a1b1e, "gloss", a, 2, 0.012);
+      kit.box(x, sy + 0.019 * Math.sin(a), sz - 0.019 * Math.cos(a), 0.31, 0.205, 0.004, CBZ.screens ? "till" : 0x2e4a66, CBZ.screens ? "screen" : "glow", a);
+      kit.pill(x + 0.27, top + 0.055, zc, 0.14, 0.11, 0.18, 0xd6d6d2, "gloss", 0, 2, 0.012);   // receipt printer
       kit.box(x + 0.27, top + 0.111, zc + 0.03, 0.1, 0.003, 0.012, 0x222222);           // paper slot
       kit.box(x + 0.27, top + 0.114, zc + 0.03, 0.08, 0.002, 0.03, 0xf4f2ea, "solid", -0.6);
       kit.box(x + 0.1, top - 0.1, -D / 2 - 0.033, 0.44, 0.11, 0.02, 0x2a2c30);           // cash drawer
@@ -449,7 +480,7 @@
       }
       const cx = x - 0.34, cz = D / 2 - 0.1;                                            // card reader
       kit.box(cx, top + 0.01, cz, 0.09, 0.02, 0.1, 0x1c1e22);
-      kit.box(cx, top + 0.045, cz + 0.01, 0.075, 0.03, 0.15, 0x24262a, "gloss", -0.35);
+      kit.pill(cx, top + 0.045, cz + 0.01, 0.075, 0.15, 0.03, 0x24262a, "gloss", -Math.PI / 2 - 0.35, 2, 0.012);
       kit.box(cx, top + 0.063, cz - 0.02, 0.055, 0.003, 0.04, 0x3f7fa6, "glow", -0.35);
       kit.box(cx, top + 0.071, cz + 0.035, 0.055, 0.003, 0.05, 0x8b9096, "solid", -0.35);
     }
@@ -548,7 +579,7 @@
       return m2;
     }
 
-    CBZ.storeFixtureKit = { create: function () { return new Kit(); }, coarse: coarse, yawOf, seat, counterOf, dressCounter, till, showcase, tagCard, tentCard, rng };
+    CBZ.storeFixtureKit = { create: function (o) { const k = new Kit(); k.seen = !!(o && o.seen); return k; }, coarse: coarse, yawOf, seat, counterOf, dressCounter, till, showcase, tagCard, tentCard, rng };
   })();
   const KIT = CBZ.storeFixtureKit;
   const SF = function () { return CBZ.shopFloor || null; };

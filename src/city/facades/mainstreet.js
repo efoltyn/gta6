@@ -273,6 +273,10 @@
       if (S0.frame != null) FRAME = S0.frame;
       if (S0.shape) shape = S0.shape;
       const HB = own ? CBZ.HOUSE_PARTS.begin(ctx, F) : null, pitched = own && S0.form === "gable";
+      // what the wall is made of, drawn over the boxes (facades/house_skin.js)
+      const MATW = { brick: "brick", painted: "stucco", timber: H(0x3b60) < 0.55 ? "lap" : H(0x3b60) < 0.8 ? "batten" : "plank", adobe: "adobe", stone: shape === "balustrade" || shape === "pediment" ? "block" : "stone" }[kind];
+      const face = function (f, y0, y1, holes, o) { if (HB) HB.skin(f, y0, y1, holes || [], WALL, PSK, Object.assign({ mat: MATW, cover: true, at: 0 }, o)); };
+      if (HB && S0.wear != null) HB.wear = S0.wear;
       F.windowFrame(ctx, FRAME);
       // a frame building's and an adobe's windows are casements in a plain frame
       if (kind === "adobe") for (let s = 0; s < 4; s++) F.windowStyle(ctx, s, "*", "house");
@@ -336,14 +340,20 @@
           for (const b of bays) upWin.push({ t0: b.t - ww / 2, t1: b.t + ww / 2, k: k, y0: S.sill, y1: y1 });
         }
         F.cladAround(ctx, df, Yb, rTop, upWin, PSK, WALL, { over: 0 });
+        face(df, Yb, rTop, upWin.map(function (w) { return Object.assign({ s: df.s }, w); }), { ext: 0 });
         for (const w of upWin) dressWindow(df, w.t0, w.t1, w.y0, w.y1, true);
       }
 
       // ---- the false front: one wall over the roof, with its returns -----
       const bodyLo = ST >= 2 ? rTop : Yb;
       B(df, -half - PSK, half + PSK, bodyLo, Ytop, -PIN, PSK, WALL);
+      face(df, bodyLo, Ytop, null, { ext: PSK });
+      // the shell's own wall round the shop's glass
+      if (HB) HB.skin(df, 0, Yb, [], WALL, 0.003, { mat: MATW, cover: true, at: 0, t0: inT0, t1: inT1, foot: true });
+      if (HB && kind !== "timber") for (const sg of [-1, 1]) HB.skin(df, 0.52, pierTop, [], WALL, PP, { mat: MATW, cover: true, at: 0, t0: sg < 0 ? -half - PSK - 0.02 : half - PW, t1: sg < 0 ? -half + PW : half + PSK + 0.02, foot: false, eave: false });
       for (const f of flanks) {
         BF(f, PIN, R, rTop, Ytop, -PIN, PSK, WALL);
+        const ta = tF(f, -PSK), tb = tF(f, R); face(f, rTop, Ytop, null, { t0: Math.min(ta, tb), t1: Math.max(ta, tb) });
       }
       // the coping over the front and down the returns
       B(df, -half - PSK - 0.06, half + PSK + 0.06, Ytop, Ytop + CAP, -PIN - 0.05, PSK + 0.06, COPE);
@@ -365,7 +375,7 @@
 
       // ---- the frieze: lap boards on a frame front, a name panel on masonry
       const fr0 = Yb + (ST >= 2 || kind === "timber" ? 0.38 : 0.18), fr1 = Hc ? Yc : Ytop;
-      if (kind === "timber" && !lite) {
+      if (!own && kind === "timber" && !lite) {
         // only over the roof: on a two-part front they would cross the windows
         const l0 = ST >= 2 ? rTop + 0.3 : fr0 + 0.3;
         for (let y = l0; y < fr1 - 0.15; y += 0.32) B(df, inT0, inT1, y, y + 0.03, PSK, PSK + 0.02, WD);
@@ -409,7 +419,7 @@
       const highSide = kind !== "timber" && H(0x3b35) < 0.6;
       flanks.forEach(function (f, fi) {
         const L = f.span;
-        const ghost = fi === ghostSide && L >= 11 && !(ctx.air && ctx.air(f.s) < 8);      // (an advertisement three metres from the next wall is read by nobody)
+        const ghost = fi === ghostSide && L >= 11 && rTop - 0.65 - beside(f) > 1.4 && !(ctx.air && ctx.air(f.s) < 8);      // (an advertisement three metres from the next wall is read by nobody)
         const Lg = ghost ? Math.min(L * 0.46, 7.2) : 0;
         const holes = [];
         for (let k = 0; k < ST; k++) {
@@ -421,6 +431,7 @@
           for (const w of spread(f, aLo, L - 1.0, glassFloor(L))) holes.push({ t0: w.t0, t1: w.t1, y0: y0, y1: y1 });
         }
         F.cladAround(ctx, f, 0, rTop, holes, PSK, WALL, { over: PSK });
+        face(f, 0, rTop, holes.map(function (w) { return Object.assign({ s: f.s }, w); }), { ext: PSK, eave: false });
         // the water table, and the band that caps a two-part block's wall
         B(f, -L / 2 - PSK - 0.06, L / 2 + PSK + 0.06, 0, 0.7, 0, PSK + 0.06, BASEC);
         if (ST >= 2) {
@@ -451,13 +462,14 @@
          the glass. */
       function ownFront() {
         const paint = Object.assign({ bg: 0x2a2f2c, fg: 0xe8dcc0, face: "serif" }, S0.sign), T = TRIM === WD ? WD : TRIM;
+        const iron = S0.iron != null && !walk && (S0.lay == null || S0.lay === "bays" || S0.lay === "trio");      // (its columns and beam stand where an awning would hang)
         let W = null;
-        if (walk) W = TP.walk(HB, Object.assign({ y: 2.7, kind: "shed", post: kind === "timber" ? 0.15 : 0.17, bay: 3, trim: walk.kind === "arcade" ? WALL : T, roof: walk.kind === "arcade" ? TRIM : S0.roof != null ? S0.roof : 0x7a7f82, deck: walk.kind === "arcade" ? 0xa9a396 : 0x7f6f5a, ribs: 0.75, rail: walk.kind === "gallery" || walk.kind === "flat" ? (S0.rail != null ? S0.rail : T) : null }, walk));
+        if (walk) W = TP.walk(HB, Object.assign({ y: 2.7, kind: "shed", post: kind === "timber" ? 0.15 : 0.17, bay: 3, trim: walk.kind === "arcade" ? WALL : T, roof: walk.kind === "arcade" ? TRIM : S0.roof != null ? S0.roof : 0x7a7f82, deck: walk.kind === "arcade" ? 0xa9a396 : 0x7f6f5a, mat: "seam", rail: walk.kind === "gallery" || walk.kind === "flat" ? (S0.rail != null ? S0.rail : T) : null }, walk));
         const y0 = (W ? Math.max(W.top + 0.1, Yb + 0.1) : Yb + 0.3), y1 = (Hc ? Yc : Ytop) - 0.14, room = y1 - y0;
-        if (ST === 1 && room > 0.55) { const h = Math.min(0.95, room); TP.sign(HB, { y0: y0 + (room - h) / 2 + 0.02, y1: y0 + (room + h) / 2 - 0.02, w: Math.min(span * 0.72, h * 9), at: PSK + 0.03, paint: paint, awn: W ? false : S0.awn }); }
-        else if (W) { const e = W.edge; TP.sign(HB, { y0: e + 0.08, y1: e + 0.6, w: Math.min(5.2, span * 0.6), at: W.d - 0.03, paint: paint, awn: false }); }
-        else TP.sign(HB, { y0: FH - 0.74, y1: FH - 0.18, w: Math.min(6.4, span * 0.62), at: 0.13, paint: paint, awn: S0.awn });
-        if (S0.iron != null && !walk) {
+        if (ST === 1 && room > 0.55) { const h = Math.min(0.95, room); TP.sign(HB, { y0: y0 + (room - h) / 2 + 0.02, y1: y0 + (room + h) / 2 - 0.02, w: Math.min(span * 0.72, h * 9), at: PSK + 0.03, paint: paint, awn: W || iron ? false : S0.awn }); }
+        else if (W) TP.walkSign(HB, W, { w: Math.min(5.2, span * 0.6), paint: paint, hang: H(0x3b61) < 0.5 });
+        else TP.sign(HB, { y0: FH - 0.74, y1: FH - 0.18, w: Math.min(6.4, span * 0.62), at: 0.13, paint: paint, awn: iron ? false : S0.awn });
+        if (iron) {
           // cast-iron: a slim column each side of the door and at the ends of the glass, a beam on them
           const I = S0.iron, yb = FH - 0.98;
           for (const t of [-half + 0.86, -1.32, 1.32, half - 0.86]) { B(df, t - 0.06, t + 0.06, 0.3, yb, 0.12, 0.24, I); B(df, t - 0.11, t + 0.11, 0, 0.32, 0.12, 0.29, I); B(df, t - 0.11, t + 0.11, yb - 0.2, yb, 0.12, 0.29, I); }
@@ -467,7 +479,7 @@
         for (let k = 2; k < ST; k++) B(df, inT0, inT1, k * FH + 0.2, k * FH + 0.36, PSK, PSK + 0.07, TRIM);
         if (pitched) {
           const C = half + 0.08, y = rTop + pp + 0.14, back = 0.35;
-          TP.gable(HB, { ridge: "in", pitch: Math.max(0.2, Math.min(0.5, (Ytop + 0.25 - y) / C)), front: -0.42, back: back, side: Math.min(0.45, (S0.side || 0.7) - 0.1), roof: S0.roof != null ? S0.roof : 0x7a7f82, wall: WALL, trim: T, proj: PSK, ribs: 0.75, rib: F.shade(S0.roof != null ? S0.roof : 0x7a7f82, 0.82), snow: S0.snow });
+          TP.gable(HB, { ridge: "in", pitch: Math.max(0.2, Math.min(0.5, (Ytop + 0.25 - y) / C)), front: -0.42, back: back, side: Math.min(0.45, (S0.side || 0.7) - 0.1), roof: S0.roof != null ? S0.roof : 0x7a7f82, wall: WALL, trim: T, proj: PSK, mat: H(0x3b62) < 0.5 ? "seam" : "corrugated", wmat: MATW, snow: S0.snow });
         }
       }
 
@@ -585,7 +597,7 @@
       // ---- the top of the front -------------------------------------------
       // a raised block on the front's centre line: body + coping
       function raise(hw, y0, y1, nIn) {
-        B(df, -hw, hw, y0, y1, -(nIn == null ? PIN : nIn), PSK, WALL);
+        B(df, -hw, hw, y0, y1, -(nIn == null ? PIN : nIn), PSK, WALL); face(df, y0, y1, null, { t0: -hw, t1: hw, eave: false });
         B(df, -hw - 0.06, hw + 0.06, y1, y1 + CAP, -(nIn == null ? PIN : nIn) - 0.05, PSK + 0.06, COPE);
       }
       function topShape() {
@@ -621,7 +633,7 @@
           const A = Math.min(span * 0.3, 4.2), rise = missionRise;
           for (let i = 0; i < 4; i++) {
             const u = (i + 0.5) / 4, hw = A * Math.sqrt(Math.max(0.05, 1 - u * u));
-            B(df, -hw, hw, y + i * rise / 4, y + (i + 1) * rise / 4, -PIN, PSK, WALL);
+            B(df, -hw, hw, y + i * rise / 4, y + (i + 1) * rise / 4, -PIN, PSK, WALL); face(df, y + i * rise / 4, y + (i + 1) * rise / 4, null, { t0: -hw, t1: hw, eave: false });
           }
           B(df, -A * 0.32, A * 0.32, y + rise, y + rise + 0.08, -PIN - 0.03, PSK + 0.05, COPE);
         } else if (shape === "balustrade") {
@@ -645,19 +657,21 @@
           const run = (L - R) * 0.5 / n;
           for (let i = 0; i < n; i++) {
             h = Ytop - (i + 1) * drop / (n + 1);
-            BF(f, a, a + run, rTop, h, -PIN, PSK, WALL);
+            BF(f, a, a + run, rTop, h, -PIN, PSK, WALL); { const ta = tF(f, a), tb = tF(f, a + run); face(f, rTop, h, null, { t0: Math.min(ta, tb), t1: Math.max(ta, tb), eave: false }); }
             BF(f, a, a + run + 0.06, h, h + CAP, -PIN - 0.05, PSK + 0.06, COPE);
             a += run;
           }
         }
-        BF(f, a, L + PSK, rTop, Ps, -PIN, PSK, WALL);
+        BF(f, a, L + PSK, rTop, Ps, -PIN, PSK, WALL); { const ta = tF(f, a), tb = tF(f, L + PSK); face(f, rTop, Ps, null, { t0: Math.min(ta, tb), t1: Math.max(ta, tb), eave: false }); }
         BF(f, a, L + PSK + 0.06, Ps, Ps + CAP, -PIN - 0.05, PSK + 0.06, COPE);
       }
 
+      // how high the house next door on that side stands (a town that dealt the row says it): what is painted lower is never seen
+      function beside(f) { return S0.next ? S0.next[f.out < 0 ? 0 : 1] || 0 : 0; }
       // ---- a painted wall advertisement, faded ---------------------------
       function ghostSign(f, Lg) {
         // on the top storey's wall (the only one whose windows stand back for it)
-        const y0 = ST >= 2 ? (ST - 1) * FH + 0.55 : 1.05, y1 = rTop - (ST >= 2 ? 0.45 : 0.2);
+        const y0 = Math.max(ST >= 2 ? (ST - 1) * FH + 0.55 : 1.05, beside(f) + 0.3), y1 = rTop - (ST >= 2 ? 0.45 : 0.2);
         if (y1 - y0 < 1.2) return;
         if (!ctx.wallAd) return;                   // (a host that cannot hang the words gets no board either)
         const n1 = PSK + 0.03, k = Math.min(ADS.length - 1, (H(0x3b39) * ADS.length) | 0), tm = (tF(f, 0.6) + tF(f, Lg)) / 2;
@@ -735,9 +749,10 @@
         }
         if (door) holes.push({ t0: td - DW / 2, t1: td + DW / 2, y0: 0, y1: DH });
         F.cladAround(ctx, f, 0, rTop, holes, PSK, WALL, { over: 0 });
+        face(f, 0, rTop, holes.map(function (w) { return Object.assign({ s: f.s }, w); }), { ext: 0, eave: false });
         if (door) {
-          B(f, -hb, td - DW / 2 - 0.1, 0, 0.7, 0, PSK + 0.06, BASEC);
-          B(f, td + DW / 2 + 0.1, hb, 0, 0.7, 0, PSK + 0.06, BASEC);
+          B(f, -hb, td - DW / 2 - 0.12, 0, 0.7, 0, PSK + 0.06, BASEC);
+          B(f, td + DW / 2 + 0.12, hb, 0, 0.7, 0, PSK + 0.06, BASEC);
         } else B(f, -hb, hb, 0, 0.7, 0, PSK + 0.06, BASEC);
         if (ST >= 2) {
           B(f, -hb, hb, rTop - 0.24, rTop + 0.24, 0, 0.27, BANDC);
@@ -748,9 +763,9 @@
         if (door) {
           for (const sg of [-1, 1]) B(f, td + sg * (DW / 2 + 0.05) - 0.05, td + sg * (DW / 2 + 0.05) + 0.05, 0.12, DH + 0.1, 0, PSK + 0.05, IRON);
           B(f, td - DW / 2, td + DW / 2, DH, DH + 0.1, 0, PSK + 0.05, IRON);
-          // a sheet-metal hood on two brackets, shallow (the back is an alley about 1.5 m wide with a door opposite), and a lamp by it
-          F.fix(ctx, "hood", f, td, DH + 0.2, PSK, { w: DW + 0.64, d: 0.61, tint: pick(0x3b43, [0x4b5a50, 0x5a5f64, 0x6b4a3c]), out: 0.48 });
-          F.fix(ctx, "wallpack", f, td + (td > 0 ? -1 : 1) * (DW / 2 + 0.66), 2.28, PSK, { out: 0.3 });
+          // a sheet-metal hood on two brackets, shallow (the back is an alley about 1.5 m wide with a door opposite), and the lamp under it
+          F.fix(ctx, "hood", f, td, DH + 0.42, PSK, { w: DW + 0.64, d: 0.61, tint: pick(0x3b43, [0x4b5a50, 0x5a5f64, 0x6b4a3c]), out: 0.48 });
+          F.fix(ctx, "wallpack", f, td, DH + 0.25, PSK, { out: 0.3 });
         }
 
         // ---- the roof's water: scupper, hopper head, downpipe, shoe ----
@@ -764,7 +779,7 @@
         }
 
         // ---- the back parapet ----
-        B(f, -hb + PIN, hb - PIN, rTop, Ps, -PIN, PSK, WALL);
+        B(f, -hb + PIN, hb - PIN, rTop, Ps, -PIN, PSK, WALL); face(f, rTop, Ps, null, { t0: -hb + PIN, t1: hb - PIN, eave: false });
         B(f, -hb + PIN - 0.05, hb - PIN + 0.05, Ps, Ps + CAP, -PIN - 0.05, PSK + 0.06, COPE);
       }
     },

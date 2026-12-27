@@ -305,7 +305,9 @@
     // a seat of one's own making; keep: the name crew asks for it by
     seat(x,y,z,face,kind,cushion,keep){const p=this.w(x,z),r=C.propRegisterSeat?C.propRegisterSeat(p[0],this.oy+y,p[1],face+this.K.ry,kind||"chair",null,cushion==null?null:{cushion,floorBelow:0}):null;if(keep)this.keep(keep,r);return r;}
     keep(n,rec){const T=this.o.seats||(this.o.seats={});T[n]=rec&&rec.seats?rec.seats[0]&&rec.seats[0].rec:rec;return rec;}
-    // a piece somebody else made, with colours of its own (city/railstock.js): into the one mesh
+    // a finished thing of world/propkit.js, foot at y; or lying along x or z, its middle at y
+    model(name,o,x,y,z,ry,lie){const m=C.propModel(name,o);if(!m)return;const g=m.clone();if(ry)g.rotateY(ry);if(lie||name==="barrel")g.translate(0,-o.h/2,0);if(lie==="x")g.rotateZ(PI/2);if(lie==="z")g.rotateX(PI/2);g.translate(x,y,z);g.userData.tint=g.attributes.color.array;if(!this.m.asIs)this.paint("asIs",0xffffff);this.K.put("asIs",g);}
+    // a piece somebody else made, with colours of its own (city/railstock.js): into the one mesh, seen from both sides
     tinted(G,x,y,z,ry){
       const c=G.attributes.color,q=G.attributes.position,N=G.attributes.normal,I=G.index,n=I?I.count:c.count,P=new Float32Array(n*6),M=new Float32Array(n*6),t=new Float32Array(n*6);
       for(let i=0;i<n;i++){const j=I?I.getX(i):i,r=n+(i-i%3)+2-i%3;for(const [o,s] of [[i,1],[r,-1]]){P[o*3]=q.getX(j);P[o*3+1]=q.getY(j);P[o*3+2]=q.getZ(j);M[o*3]=N.getX(j)*s;M[o*3+1]=N.getY(j)*s;M[o*3+2]=N.getZ(j)*s;t[o*3]=c.getX(j);t[o*3+1]=c.getY(j);t[o*3+2]=c.getZ(j);}}
@@ -340,7 +342,7 @@
       for(const [v,s] of [[X?x0:z0,-1],[X?x1:z1,1]])for(const [k,e] of [[o.gable,0],[o.gin||o.gable,.2]]){const d=s*(e?-1:1);this.face(k,Q.map(q=>P(mid+q[0],y+q[1],v-s*e)),X?[d,0,0]:[0,0,d]);}}
     chimney(k,x,z,y0,y1,w,d,cap){this.b(k,x-w/2,x+w/2,y0,y1,z-d/2,z+d/2,1);this.b(cap||k,x-w/2-.07,x+w/2+.07,y1,y1+.14,z-d/2-.07,z+d/2+.07);for(const s of [-1,1])this.K.cyl("pot",x,y1+.34,z+s*d*.2,.11,.13,.42,10);if(!this.m.pot)this.paint("pot",0x8d4a34);}
     // a barrel lying along x (or standing: up)
-    barrel(x,y,z,r,l,lie){const K=this.K,G=new THREE.CylinderGeometry(1,1,1,16,4),P=G.attributes.position;for(let i=0;i<P.count;i++){const v=P.getY(i),e=(1-.16*Math.pow(Math.abs(v)*2,2))*r;P.setXYZ(i,P.getX(i)*e,v*l,P.getZ(i)*e);}G.computeVertexNormals();const put=(k,g,f)=>{if(lie==="x")g.rotateZ(PI/2);if(lie==="z")g.rotateX(PI/2);g.translate(x,y,z);K.put(k,g);};put("oak",G);for(const v of [-.46,-.3,.3,.46]){const g=new THREE.CylinderGeometry(r*(1-.64*v*v)+.006,r*(1-.64*v*v)+.006,.035,16,1,true);g.translate(0,v*l,0);put("hoop",g);}}
+    barrel(x,y,z,r,l,lie){const q=1+Math.floor(H(x,z+y*3,91)*3);this.model("barrel",{r,h:l,n:q,staves:lie?12:16},x,y,z,q,lie);}
     bunk(x,y,z,q,levels){const P=this.sub(x,y,z,q),h=levels===1?.95:1.75;for(const a of [-.45,.45])for(const b of [-1,1])P.b("wood",a-.04,a+.04,0,h,b-.04,b+.04);for(let i=0;i<(levels||2);i++){const u=.32+i*.95;P.b("wood",-.46,.46,u,u+.1,-1,1,1);P.b("linen",-.42,.42,u+.1,u+.24,-.96,.96);P.b(i?"blanketB":"blanket",-.44,.44,u+.2,u+.27,-.975,.45);P.b("linen",-.32,.32,u+.24,u+.34,.58,.9);if(C.propRegisterBed){const w=this.w(P.X(0,0),P.Z(0,0)),d=this.K.dir(P.X(0,1)-P.X(0,0),P.Z(0,1)-P.Z(0,0));C.propRegisterBed(w[0],this.oy+y+u-.32,w[1],d[0],d[1],1.9,this.oy+y+u+.24,"bunk",null);}}for(const [k,c] of [["linen",0xd8d3c4],["blanket",0x6d2f2a],["blanketB",0x2f4458]])if(!this.m[k])this.paint(k,c);if(levels!==1)for(let i=0;i<4;i++)P.b("wood",.46,.5,.3+i*.36,.34+i*.36,.55,.95);}
     // what a kitchen has, along a wall: front to +z of its own
     stove(x,y,z,q){const P=this.sub(x,y,z,q);if(!this.m.cook)this.paints({cook:0x24262a,enam:0xd8d9d3,chrome:0xaeb3b7});P.b("enam",-.38,.38,.08,.9,-.32,.3,1);P.b("cook",-.38,.38,.9,.93,-.32,.3);P.b("cook",-.3,.3,.3,.66,.3,.312);P.b("chrome",-.3,.3,.71,.735,.325,.35);P.b("enam",-.38,.38,.93,1.12,-.32,-.26);for(const a of [-.19,.19])for(const b of [-.16,.14])P.cyl("chrome",a,.94,b,.1,.1,.02,12);for(let i=0;i<4;i++)P.cyl("cook",-.27+i*.18,.82,.315,.025,.025,.03,8,"z");}
@@ -381,8 +383,8 @@
     lampPost(x,z,h,k){const K=this.K;K.cyl(k||"iron",x,h/2,z,.05,.08,h,8);K.cyl(k||"iron",x,.12,z,.13,.16,.24,10);K.cyl("lamp",x,h+.2,z,.17,.12,.4,12);K.cyl(k||"iron",x,h+.46,z,.03,.22,.14,12);K.solid(x-.1,x+.1,z-.1,z+.1,0,h);this.lampAt(x,h+.2,z);}
     // things people leave about: bottles, books, jars, crates, a clock
     books(x0,x1,y,z,d,seed,along){let x=x0,i=0;const C5=["#7a2e25","#2f4a5e","#3d5a3a","#8a6a34","#5b4630","#c9bfa6","#46324f"];while(x<x1-.03){const w=.022+.035*H(i,seed,7),h=.19+.09*H(i,seed,8),k="bk"+Math.floor(H(i,seed,9)*7);if(!this.m[k])this.paint(k,parseInt(C5[+k.slice(2)].slice(1),16));if(H(i,seed,5)>.06)along?this.b(k,z-d/2,z+d/2,y,y+h,x,x+w-.003):this.b(k,x,x+w-.003,y,y+h,z-d/2,z+d/2);x+=w;i++;}}
-    crate(k,x,y,z,w,h,d,ry){const K=this.K;K.box(k,x,y+h/2,z,w-.04,h-.04,d-.04,ry);for(const a of [-1,1])for(const b of [-1,1]){const c=Math.cos(ry||0),s=Math.sin(ry||0),u=a*(w/2-.03),v=b*(d/2-.03);K.box(k+"E",x+u*c+v*s,y+h/2,z-u*s+v*c,.07,h,.07,ry);}K.box(k+"E",x,y+h-.03,z,w,.05,d,ry);K.solid(x-w/2,x+w/2,z-d/2,z+d/2,y,y+h);}
-    drum(k,x,z,y,r,h){const K=this.K;K.cyl(k,x,y+h/2,z,r,r,h,14);for(const u of [.02,.36,.66,.98])K.cyl(k,x,y+h*u,z,r*1.035,r*1.035,.025,14);K.solid(x-r,x+r,z-r,z+r,y,y+h);}
+    crate(x,y,z,w,h,d,ry){this.model("crate",{w,h,d,n:1+Math.floor(H(x,z+y*3,92)*3)},x,y,z,ry);this.K.solid(x-w/2,x+w/2,z-d/2,z+d/2,y,y+h);}
+    drum(hex,x,z,y){this.model("drum",{hex,rust:.4,n:1+Math.floor(H(x,z,93)*3)},x,y,z,H(x,z,94)*6);this.K.solid(x-.3,x+.3,z-.3,z+.3,y,y+.88);}
     pendant(x,y,z,drop,k,lit){const K=this.K;K.rod(k||"iron",x,y,z,x,y-drop,z,.012,5);K.cyl(k||"iron",x,y-drop-.06,z,.05,.2,.14,12,0,0,true);K.cyl(lit||"lamp",x,y-drop-.12,z,.1,.12,.05,10);}
     lantern(x,y,z,k,lit){const K=this.K;K.box(k||"iron",x,y+.2,z,.22,.04,.22);K.box(lit||"lamp",x,y,z,.13,.26,.13);K.box(k||"iron",x,y-.16,z,.18,.04,.18);for(const a of [-1,1])for(const b of [-1,1])K.box(k||"iron",x+a*.075,y,z+b*.075,.018,.32,.018);}
     // set down in one go, by whoever stands inside a slice already

@@ -49,6 +49,8 @@
   layer("slab", 2.4, 2.4);         // large sawn stone panels, 1.2 x 0.6
   layer("setts", 1.2, 1.2);        // granite setts
   layer("adobe", 3, 3);
+  layer("glaze", 1, 1);            // a painted window: one repeat is the whole of it, drapes and the room behind
+  layer("glassw", 1, 1);           // the same for a wall of glass
 
   function hash(x, y, s) {
     let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(s | 0, 2246822519)) | 0;
@@ -139,6 +141,19 @@
     gravel(u, v) { const V = voronoi(u, v, 48, 48, 71), id = hash(V[2], 1, 3), k = ss(0.04, 0.35, V[1] - V[0]), n = nz(u, v, 2); put((0.5 + (id - 0.5) * 0.3 + n * 0.1) * (0.62 + 0.38 * k), 0.2 + 0.7 * k * (0.6 + 0.4 * id)); warm((hash(V[2], 2, 3) - 0.5) * 0.12); },
     flags(u, v) { const c = course(u, v, 2.4, 2.4, 0.8, 0.6, 0.5, 0.55, 0.012), n = nz(u, v, 5), m = nz(u, v, 14); put((0.5 + (c.id - 0.5) * 0.16 + n * 0.1 + m * 0.05) * (0.5 + 0.5 * c.k), 0.1 + 0.6 * c.k + n * 0.3); warm((c.id2 - 0.5) * 0.09); },
     setts(u, v) { const c = course(u, v, 1.2, 1.2, 0.12, 0.1, 0.5, 0.3, 0.014), n = nz(u, v, 14); put((0.5 + (c.id - 0.5) * 0.24 + n * 0.12) * (0.5 + 0.5 * c.k), 0.05 + 0.8 * ss(0, 0.03, c.e)); warm((c.id2 - 0.5) * 0.08); },
+    glaze(u, v) {
+      const w = v > 0.42 ? 0.12 + 0.17 * ss(0.42, 1, v) : 0.12 + 0.08 * (1 - v / 0.42), e = Math.min(u, 1 - u), f = 0.5 + 0.5 * Math.sin((u + 0.012 * Math.sin(v * 9)) * 170), d = Math.abs(u - 0.5);
+      if (v > 0.93) { put(0.58 + 0.12 * f, 0.5); warm(0.05); return; }
+      if (e < w) { put((0.56 + 0.14 * f) * (0.8 + 0.2 * ss(0, 0.05, w - e)), 0.5); warm(0.06); return; }
+      let l = v < 0.16 ? 0.3 : v > 0.84 ? 0.5 : 0.4; if (d < 0.13 && v > 0.46 && v < 0.7) l = d < 0.11 && v > 0.48 && v < 0.68 ? 0.3 : 0.24; if (v < 0.36 && v > 0.1 && d < 0.2) l = 0.25;
+      put(l * (0.86 + 0.14 * ss(0, 0.05, e - w)) + 0.1 * ss(0.3, 1, v) + 0.05 * ss(0.92, 0.94, u * 0.5 + v) + nz(u, v, 2) * 0.03, 0.5); warm(0.02);
+    },
+    glassw(u, v) {
+      const e = Math.min(u, 1 - u), f = 0.5 + 0.5 * Math.sin(u * 300);
+      if (e < 0.06) { put(0.52 + 0.12 * f, 0.5); warm(0.03); return; }
+      let l = v < 0.12 ? 0.33 : v > 0.9 ? 0.52 : 0.4; if (v < 0.26 && (u > 0.14 && u < 0.4 || u > 0.62 && u < 0.72)) l = 0.24; if (u > 0.5 && u < 0.74 && v > 0.42 && v < 0.72) l = 0.32; if (Math.abs(u - 0.86) < 0.012 && v > 0.12 && v < 0.5) l = 0.26; if (Math.abs(u - 0.86) < 0.04 && v > 0.5 && v < 0.6) { l = 0.66; warm(0.12); }
+      put(l + 0.12 * ss(0.35, 1, v) + 0.04 * ss(1.1, 1.12, u * 0.6 + v) + nz(u, v, 2) * 0.04, 0.5);
+    },
     // leaves lying over one another: the highest of those that cover the place, its midrib, its rim over the dark behind
     leaf(u, v) {
       const n = 11, x = u * n, y = v * n, i0 = Math.floor(x), j0 = Math.floor(y); let top = -1, l = 0.13 + nz(u, v, 3) * 0.06, h = 0, w = 0;
@@ -324,8 +339,14 @@
   EK.ccw = ccw;
   SP._tri = function (pts, holes, map, lay, col, o) {
     const P = ccw(pts), H = (holes || []).map((h) => ccw(h).slice().reverse()), all = H.reduce((a, h) => a.concat(h), P.slice());
-    for (const t of THREE.ShapeUtils.triangulateShape(P.map(V2), H.map((h) => h.map(V2)))) this.poly([map(all[t[0]]), map(all[t[1]]), map(all[t[2]])], lay, col, o);
+    const L = LAY[lay] || LAY.plain, fit = o && o.fit, at = (p) => [((p[0] - fit[0]) / fit[2] * 0.998 + 0.001) * L.w, ((p[1] - fit[1]) / fit[3] * 0.998 + 0.001) * L.h];
+    for (const t of THREE.ShapeUtils.triangulateShape(P.map(V2), H.map((h) => h.map(V2)))) this.poly([map(all[t[0]]), map(all[t[1]]), map(all[t[2]])], lay, col, fit ? { uv: [at(all[t[0]]), at(all[t[1]]), at(all[t[2]])] } : o);
     return this;
+  };
+  // glass with a room painted behind it, for a window the shell has no hole at: the outline pts in the plane c. lay "glaze" | "glassw"
+  SP.glass = function (pts, c, lay, col) {
+    let a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9; for (const p of pts) { a0 = Math.min(a0, p[0]); a1 = Math.max(a1, p[0]); b0 = Math.min(b0, p[1]); b1 = Math.max(b1, p[1]); }
+    return this.panel(pts, c, lay || (a1 - a0 > 2.2 || a1 - a0 < 0.5 || b1 - b0 < 0.7 ? "glassw" : "glaze"), col != null ? col : 0xa6b1b4, null, { fit: [a0, b0, a1 - a0, b1 - b0] });
   };
   // skip: a string of the faces not to draw: b(ottom) t(op) l(eft -a) r(ight +a) f(ront +c) k (back -c)
   SP.box = function (a0, a1, b0, b1, c0, c1, lay, col, skip, o) {
@@ -469,7 +490,7 @@
   function clean(v) { const o = []; for (const p of v) { const l = o[o.length - 1]; if (!l || Math.hypot(l[0] - p[0], l[1] - p[1], l[2] - p[2]) > 1e-3) o.push(p); } const a = o[0], b = o[o.length - 1]; if (o.length > 1 && Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 1e-3) o.pop(); return o; }
   // the half-round ridge or hip tile from p to q
   SP.cap = function (p, q, r, col, lay) {
-    const l = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]), n = r > 0.07 && lay === "tile" && !SMALL ? Math.max(1, Math.round(l / 0.4)) : 1, m = (t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t + 0.01, p[2] + (q[2] - p[2]) * t];
+    const l = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]), n = r > 0.07 && lay === "tile" && !SMALL ? Math.max(1, Math.round(l / 0.4)) : 1, m = (t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t + (n > 1 ? -r * 0.35 : 0.01), p[2] + (q[2] - p[2]) * t];
     for (let i = 0; i < n; i++) this.rod(m(i / n), m(Math.min(1, (i + 1.12) / n)), r * (n > 1 ? 1.12 : 1), 8, "plain", n > 1 ? EK.shade(col, 0.9 + 0.2 * hash(i, p[0] * 7, 3)) : col, r * (n > 1 ? 0.9 : 1));
     return this;
   };
@@ -509,22 +530,36 @@
   SP.gable = function (a0, a1, c0, c1, y, rise, lay, col, o) {
     o = o || {}; const am = (a0 + a1) / 2, hw = (a1 - a0) / 2, pt = rise / hw, ov = o.over != null ? o.over : 0.4, vf = o.verge != null ? o.verge : 0.3, vb = o.vergeB, F = c1 + vf, B = vb == null ? c0 : c0 - vb;
     const th = o.thick || 0.13, kick = o.kick || 0, yr = y + rise, tr = o.trim != null ? o.trim : 0xe6e2d8, so = o.soffit != null ? o.soffit : tr;
+    /* an arm of a bigger house ends where the big roof takes it in. cut { p: [[height, c]...] up that roof from its eave, wall: the plane
+       under it, face: the wall }: this.cutAt gives it for the face of the moment (estate_house.js) */
+    const cut = vb == null && o.cut !== null ? o.cut || (this.cutAt ? this.cutAt() : null) : null, cp = cut && cut.p, ce = cp && cp[cp.length - 1];
+    const back = (Y, up) => { if (!cut) return B; if (Y < cp[0][0] - 1e-6 || !up && Y < cp[0][0] + 1e-6) return Math.max(B, Math.min(F, cut.wall)); for (let i = 0; i + 1 < cp.length; i++) if (Y <= cp[i + 1][0] + 1e-6) { const t = (Y - cp[i][0]) / Math.max(1e-6, cp[i + 1][0] - cp[i][0]); return Math.max(B, Math.min(F, cp[i][1] + (cp[i + 1][1] - cp[i][1]) * t)); } return B; };
+    const ys = []; if (cut) for (let i = 0; i < cp.length; i++) { ys.push(cp[i][0]); const n = cp[i + 1]; if (n && (cp[i][1] - B) * (n[1] - B) < 0) ys.push(cp[i][0] + (n[0] - cp[i][0]) * (B - cp[i][1]) / (n[1] - cp[i][1])); }
     for (const s of [-1, 1]) {
       const X = (h) => am + s * h, E = hw + ov, path = kick ? [[E, y - ov * pt * 0.45], [hw * (1 - kick), y + rise * kick], [0, yr]] : [[E, y - ov * pt], [0, yr]];
       for (let i = 0; i + 1 < path.length; i++) {
-        const p = path[i], q = path[i + 1], v = [[X(p[0]), p[1] + th, F], [X(q[0]), q[1] + th, F], [X(q[0]), q[1] + th, B], [X(p[0]), p[1] + th, B]];
-        this.poly(clean(s < 0 ? v.reverse() : v).reverse(), lay, col);
+        const p = path[i], q = path[i + 1], T = [0, 1]; for (const Y of ys) { const t = (Y - p[1] - th) / (q[1] - p[1]); if (t > 1e-3 && t < 1 - 1e-3) T.push(t); } T.sort((a, b) => a - b);
+        for (let k = 0; k + 1 < T.length; k++) {
+          const h0 = p[0] + (q[0] - p[0]) * T[k], h1 = p[0] + (q[0] - p[0]) * T[k + 1], y0 = p[1] + (q[1] - p[1]) * T[k] + th, y1 = p[1] + (q[1] - p[1]) * T[k + 1] + th, v = [[X(h0), y0, F], [X(h1), y1, F], [X(h1), y1, back(y1, false)], [X(h0), y0, back(y0, true)]];
+          this.poly(clean(s < 0 ? v.reverse() : v).reverse(), lay, col);
+        }
         for (const e of vb == null ? [[c1 - 0.02, F]] : [[c1 - 0.02, F], [B, c0 + 0.02]]) { const w = [[X(p[0]), p[1], e[0]], [X(p[0]), p[1], e[1]], [X(q[0]), q[1], e[1]], [X(q[0]), q[1], e[0]]]; this.poly(clean(s < 0 ? w.reverse() : w), "plain", EK.shade(so, 0.85)); }
       }
-      { const p = path[0], w = [[X(p[0]), p[1], B], [X(p[0]), p[1], F], [X(hw - 0.02), y, F], [X(hw - 0.02), y, B]]; this.poly(s < 0 ? w.reverse() : w, "plain", EK.shade(so, 0.85)); const e = [[X(p[0]), p[1] - 0.03, F], [X(p[0]), p[1] - 0.03, B], [X(p[0]), p[1] + th, B], [X(p[0]), p[1] + th, F]]; this.poly(s < 0 ? e.reverse() : e, "plain", tr);
+      { const p = path[0], B = back(p[1] + th, true), w = [[X(p[0]), p[1], B], [X(p[0]), p[1], F], [X(hw - 0.02), y, F], [X(hw - 0.02), y, B]]; this.poly(s < 0 ? w.reverse() : w, "plain", EK.shade(so, 0.85)); const e = [[X(p[0]), p[1] - 0.03, F], [X(p[0]), p[1] - 0.03, B], [X(p[0]), p[1] + th, B], [X(p[0]), p[1] + th, F]]; this.poly(s < 0 ? e.reverse() : e, "plain", tr);
         if (o.gutter != null) this.rod([X(p[0] + 0.05), p[1] + th - 0.06, B], [X(p[0] + 0.05), p[1] + th - 0.06, F - 0.02], 0.06, 6, "plain", o.gutter);
         if (o.tails != null) { const n = Math.max(1, Math.round((F - B) / 0.62)); for (let i = 0; i <= n; i++) { const c = B + 0.1 + (F - B - 0.2) * i / n; this.beam([X(hw - 0.05), y - 0.05, c], [X(p[0] - 0.06), p[1] - 0.05, c], 0.08, 0.1, "wood", o.tails); } } }
+    }
+    if (cut && o.wallCol != null) {
+      // its cheeks over the big roof, and the back of what stands higher than that roof's ridge
+      let yw = cp[0][0]; for (let i = 0; i + 1 < cp.length; i++) if (cp[i][1] >= cut.face && cp[i + 1][1] < cut.face) yw = cp[i][0] + (cp[i + 1][0] - cp[i][0]) * (cp[i][1] - cut.face) / (cp[i][1] - cp[i + 1][1]);
+      if (y > yw + 0.02 && c1 >= cut.face) for (const s of [-1, 1]) { const x = s < 0 ? a0 : a1, v = [[x, yw - 0.06, cut.face], [x, y, back(y, false)], [x, y, cut.face]]; this.poly(s < 0 ? v.reverse() : v, o.wallLay || "stucco", o.wallCol); }
+      if (yr > ce[0] + 0.05) { const b = hw * Math.min(1, (yr - Math.max(y, ce[0] - th)) / rise); this.at2(-1, () => this.panel([[am - b, yr - rise * b / hw], [am + b, yr - rise * b / hw], [am, yr]], -B + 0.001, o.wallLay || "stucco", o.wallCol)); }
     }
     const line = kick ? [[a0 - ov, y - ov * pt * 0.45], [am - hw * (1 - kick), y + rise * kick], [am, yr], [am + hw * (1 - kick), y + rise * kick], [a1 + ov, y - ov * pt * 0.45]] : [[a0 - ov, y - ov * pt], [am, yr], [a1 + ov, y - ov * pt]], bh = o.board || 0.24;
     const BP = o.bargeProf || [[th - bh, 0], [th - bh, 0.05], [th - 0.07, 0.05], [th - 0.05, 0.085], [th + 0.015, 0.085], [th + 0.015, -0.02]];
     if (o.trim !== false) { this.rake(line, F - 0.03, BP, "plain", tr); if (vb != null) this.turn(0, 0, 0, () => { this.at2(-1, () => this.rake(line, -B - 0.03, BP, "plain", tr)); }); }
     if (o.wallCol != null) { const q = [[a0, y], [a1, y], [am + hw * 0, yr]], top = kick ? [[a0, y], [a1, y], [am + hw * (1 - kick), y + rise * kick], [am, yr], [am - hw * (1 - kick), y + rise * kick]] : q, wc = c1 + (o.wallC || 0); this.panel(top, wc, o.wallLay || "stucco", o.wallCol, o.holes); if (vb != null) this.at2(-1, () => this.panel(top, -c0 + (o.wallC || 0), o.wallLay || "stucco", o.wallCol)); }
-    if (o.caps != null) this.cap([am, yr + th, B], [am, yr + th, F], o.capR || 0.09, o.caps, o.capLay || "plain");
+    if (o.caps != null) this.cap([am, yr + th, back(yr + th, false)], [am, yr + th, F], o.capR || 0.09, o.caps, o.capLay || "plain");
     return this;
   };
   // the same place looked at from behind: c negated (a stays, so the frame turns its hand)
@@ -632,9 +667,9 @@
   /* ---- WINDOWS that are not the shell's: a bay's, a dormer's, a wing's. In the plane c, set back in its frame; F.pane (the
      host's) paints the room behind it. o: frame, nx, ny lights, arch, sill, deep, glassCol */
   SP.sash = function (a0, a1, b0, b1, c, o) {
-    o = o || {}; const fc = o.frame != null ? o.frame : 0xf0ede4, fw = o.fw || 0.07, d = o.deep != null ? o.deep : 0.10, g = o.glass != null ? o.glass : 0x1b2329, ar = o.arch || 0, sp = b1 - ar, am = (a0 + a1) / 2, R = (a1 - a0) / 2;
+    o = o || {}; const fc = o.frame != null ? o.frame : 0xf0ede4, fw = o.fw || 0.07, d = o.deep != null ? o.deep : 0.10, ar = o.arch || 0, sp = b1 - ar, am = (a0 + a1) / 2, R = (a1 - a0) / 2;
     const head = ar ? EK.arc(am, sp, R, 0, Math.PI, PHONE ? 6 : 10, ar) : [[a1, b1], [a0, b1]], P = [[a0, b0], [a1, b0]].concat(head);
-    this.panel(P, c - d, "plain", g);
+    this.glass(P, c - d, o.pane);
     this.rake([[a0, b0], [a0, sp]].concat(ar ? head.slice().reverse().slice(1, -1) : [[a0, b1], [a1, b1]].slice(ar ? 9 : 0), [[a1, sp], [a1, b0]]).filter((p, i, A) => !i || Math.hypot(p[0] - A[i - 1][0], p[1] - A[i - 1][1]) > 1e-3), c - d, [[-fw, 0], [-fw, 0.05], [0.0, 0.06], [0, 0]], "plain", fc, { closed: true });
     const nx = o.nx || Math.max(1, Math.round((a1 - a0) / 0.5)), ny = o.ny || Math.max(1, Math.round((b1 - b0) / 0.5)), mb = 0.022;
     for (let i = 1; i < nx; i++) { const a = a0 + (a1 - a0) * i / nx, u = (a - am) / R, t = ar ? sp + ar * Math.sqrt(Math.max(0, 1 - u * u)) : b1; this.box(a - mb / 2, a + mb / 2, b0 + fw * 0.6, t - fw * 0.6, c - d + 0.001, c - d + 0.035, "plain", fc, "kbt"); }
@@ -709,7 +744,18 @@
   // a clipped or shaggy body of leaves
   SP.blob = function (a, y, c, r, ry, col, salt, o) {
     o = o || {}; const U = PHONE ? 7 : 12, V = PHONE ? 4 : 7, k = o.rough != null ? o.rough : 0.12, s0 = (salt || 0) * 13 + 7, pt = (i, j) => { const t = i / U * 6.28319, p = j / V * Math.PI - Math.PI / 2, m = 1 + k * (hash(i % U, j, s0) - 0.5) * 2 * (j && j < V ? 1 : 0), n = [Math.cos(t) * Math.cos(p), Math.sin(p), Math.sin(t) * Math.cos(p)]; return { p: [a + n[0] * r * m, y + n[1] * ry * m, c + n[2] * r * m], n: norm([n[0], n[1] * r / ry + 0.15, n[2]]), k: 0.62 + 0.42 * (j / V), uv: [t * r, p * ry] }; };
-    for (let j = 0; j < V; j++) for (let i = 0; i < U; i++) { const q = [pt(i + 1, j), pt(i, j), pt(i, j + 1), pt(i + 1, j + 1)].filter((v, x) => !(j === 0 && x === 0) && !(j === V - 1 && x === 3)); this.poly(q.map((v) => v.p), "leaf", col, { ns: q.map((v) => v.n), ks: q.map((v) => v.k), uv: q.map((v) => v.uv) }); }
+    for (let j = 0; j < V; j++) for (let i = 0; i < U; i++) { const q = [pt(i + 1, j), pt(i, j), pt(i, j + 1), pt(i + 1, j + 1)].filter((v, x) => !(j === 0 && x === 0) && !(j === V - 1 && x === 3)); this.poly(q.map((v) => v.p), o.lay || "leaf", col, { ns: q.map((v) => v.n), ks: q.map((v) => v.k), uv: q.map((v) => v.uv) }); }
+    return this;
+  };
+  // a shrub in flower: leaf col, and n round heads of radius h in flower on the upper side of it
+  SP.bloom = function (a, y, c, r, ry, col, flower, salt, n, h) {
+    this.blob(a, y, c, r, ry, col, salt, { rough: 0.32 });
+    n = n || 9; h = h || r * 0.27; if (this.low) n = Math.ceil(n * 0.6); const m = this.low ? 4 : 6, s = (salt || 0) * 7 + 3;
+    for (let i = 0; i < n; i++) {
+      const p = 0.12 + 0.95 * ((i + 0.5) / n) + 0.1 * (hash(i, s, 1) - 0.5), t = i * 2.39996 + s, N = [Math.cos(t) * Math.cos(p), Math.sin(p), Math.sin(t) * Math.cos(p)], U = [-Math.sin(t), 0, Math.cos(t)], V = [U[1] * N[2] - U[2] * N[1], U[2] * N[0] - U[0] * N[2], U[0] * N[1] - U[1] * N[0]];
+      const R = h * (0.8 + 0.45 * hash(i, s, 2)), k = EK.shade(flower, 0.84 + 0.3 * hash(i, s, 4)), o = [a + N[0] * r * 0.97, y + N[1] * ry * 0.97, c + N[2] * r * 0.97], at = (j, e, u) => { const g = j / m * 6.28319, x = Math.cos(g) * e * R, z = Math.sin(g) * e * R; return [o[0] + U[0] * x + V[0] * z + N[0] * u * R, o[1] + U[1] * x + V[1] * z + N[1] * u * R, o[2] + U[2] * x + V[2] * z + N[2] * u * R]; };
+      for (let j = 0; j < m; j++) { this.poly([at(j + 1, 1, 0), at(j, 1, 0), at(j, 0.72, 0.55), at(j + 1, 0.72, 0.55)], "plain", EK.shade(k, 0.82)); this.poly([at(j + 1, 0.72, 0.55), at(j, 0.72, 0.55), at(0, 0, 0.8)], "plain", k); }
+    }
     return this;
   };
   // a clipped hedge a0..a1 x c0..c1 to height h
@@ -725,6 +771,16 @@
     if (kind === "tiers") { this.rod([a, y, c], [a, y + h * 0.9, c], 0.04, 6, "wood", 0x5a4633); for (const q of [[0.24, 0.24], [0.55, 0.18], [0.82, 0.13]]) this.blob(a, y + h * q[0], c, h * q[1], h * q[1] * 0.75, col, s + q[0] * 9, { rough: 0.04 }); return this; }
     const P = kind === "column" ? [[r * 0.5, 0], [r * 0.62, 0.12], [r * 0.6, 0.55], [r * 0.4, 0.82], [0, 1]] : [[r * 1.02, 0], [r * 1.1, 0.06], [r * 0.62, 0.48], [r * 0.2, 0.9], [0, 1]];
     return this.lathe(a, c, y, P.map((p) => [p[0], p[1] * h]), 10, "leaf", col);
+  };
+  // a rosette of stiff blades: agave, yucca, tussock. h the length of a blade, n how many, up 0 flat .. 1 upright
+  SP.rosette = function (a, c, y, h, n, up, col, salt) {
+    const s = salt || 1; if (PHONE) n = Math.max(5, n >> 1);
+    for (let i = 0; i < n; i++) {
+      const t = i * 2.39996, e = up * (0.55 + 0.6 * i / n), L = h * (0.8 + 0.3 * hash(i, s, 3)), r = Math.cos(e) * L, u = Math.sin(e) * L, x = Math.cos(t), z = Math.sin(t), w = h * 0.11, m = [a + x * r * 0.45, y + u * 0.42, c + z * r * 0.45], q = [a + x * r, y + u, c + z * r], k = EK.shade(col, 0.82 + 0.3 * i / n);
+      const A = [a - z * w * 0.6, y, c + x * w * 0.6], B = [a + z * w * 0.6, y, c - x * w * 0.6], D = [m[0] - z * w, m[1], m[2] + x * w], E = [m[0] + z * w, m[1], m[2] - x * w];
+      for (const f of [[A, B, E, D], [D, E, q]]) { this.poly(f, "plain", k); this.poly(f.slice().reverse(), "plain", EK.shade(k, 0.8)); }
+    }
+    return this;
   };
   // a slim Italian cypress
   SP.cypress = function (a, c, y, h, col, salt) { const s = salt || 1, r = 0.5 + h * 0.045; this.rod([a, y, c], [a, y + 0.5, c], 0.09, 6, "wood", 0x5a4a3a); const P = [[0.25, 0.25], [0.75, 0.6], [1, 1.5], [0.98, h * 0.45], [0.7, h * 0.72], [0.32, h * 0.9], [0, h]]; return this.lathe(a, c, y, P.map((p, i) => [p[0] * r * (1 + (hash(i, s, 5) - 0.5) * 0.16), p[1]]), 9, "leaf", col); };

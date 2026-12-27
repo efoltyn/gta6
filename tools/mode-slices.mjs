@@ -179,7 +179,9 @@ const CITY_SHARED_CORE = new Set([
   'src/city/worldmap.js',
   'src/city/structural.js',
   'src/city/stuntjumps.js',
+  'src/city/forms.js',
   'src/city/furniture.js',
+  'src/city/roomshade.js',
   'src/city/fitout.js',
   'src/city/los.js',
 ]);
@@ -486,6 +488,7 @@ const SURVIVAL_EXTRA_DROP_CITY = new Set([
   'src/city/realtor_office.js',
   'src/city/storegoods.js',
   'src/city/dealership.js',
+  'src/city/fitout_parts.js',
   'src/city/fitout_plans.js',
   'src/city/fitout_block.js',
   'src/city/penthouse.js',

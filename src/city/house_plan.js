@@ -104,45 +104,72 @@
     return clamp(w, 0.02, 0.98);
   }
   function tierOf(w) { return w < 0.36 ? "poor" : (w < 0.64 ? "mid" : "rich"); }
-  /* THE GRAMMAR A HOUSE WEARS (city/facades/, the ones the Natural Disaster
-     island's houses wear): by who lives there. A neighbourhood is one or two
-     of its kind's grammars (its own pick, with a minority of a second), so a
-     street reads as one street. null = the facade kit's own choice. */
-  const STYLES = {
-    poor: ["ranch", "adobe", "brickhouse", "machiya"],
-    mid: ["queenanne", "ranch", "brickhouse", "desertmod", "machiya"],
-    rich: ["manor", "greekrev", "romanvilla", "techhouse", "queenanne"],
-  };
+  /* THE GRAMMAR A HOUSE WEARS (city/facades/): what its land builds, of that
+     what its people can pay for, of that what its street was built in. A
+     street has a first choice (four houses in ten), a second (one in four),
+     and the rest of the list between them, so it reads as one street and its
+     town is not one house eighty times over.
+       [the poorest that build it, the richest], wealth 0..1. */
+  const ANYWHERE = { ranch: [0, 0.72], brickhouse: [0, 0.88], adobe: [0, 0.34], machiya: [0.1, 0.55], queenanne: [0.3, 1], desertmod: [0.36, 0.86],
+    victorian: [0.45, 1], techhouse: [0.6, 1], manor: [0.6, 1], greekrev: [0.64, 1], romanvilla: [0.7, 1] };
   // a town on its own land builds what that land builds (its district key)
-  const DISTRICT_STYLES = { desert: ["adobe", "ranch", "desertmod"], snow: ["manor", "queenanne", "greekrev"], capeharbor: ["queenanne", "brickhouse", "ranch"],
-    goldspire: ["techhouse", "greekrev", "romanvilla"], neonreef: ["desertmod", "ranch", "adobe"], foundry: ["brickhouse", "ranch"], farmland: ["ranch", "queenanne"], forest: ["manor", "ranch"],
-    // the nations build their own way (city/countries.js): Kesh's capital in
-    // mud brick and flat-roofed render, Mbeya's in bungalows and mud brick
-    // (both were Greek Revival porticoes and Queen Anne turrets by wealth)
-    keshtown: ["adobe", "desertmod"], mbeyacity: ["ranch", "adobe"],
-    // (a fishing harbour's boarded and brick cottages; it was dressed by wealth)
-    lowport: ["queenanne", "brickhouse"] };
+  const LAND = {
+    desert: { adobe: [0, 1], ranch: [0, 0.8], desertmod: [0.3, 1], spanish: [0.5, 1] },
+    snow: { ranch: [0, 0.6], queenanne: [0.15, 1], manor: [0.35, 1], victorian: [0.4, 1], greekrev: [0.6, 1] },
+    capeharbor: { ranch: [0, 0.6], brickhouse: [0, 0.9], queenanne: [0.2, 1], victorian: [0.45, 1], greekrev: [0.65, 1] },
+    goldspire: { ranch: [0, 0.45], brickhouse: [0, 0.75], desertmod: [0.3, 0.9], techhouse: [0.45, 1], greekrev: [0.5, 1], romanvilla: [0.55, 1] },
+    neonreef: { ranch: [0, 0.75], adobe: [0, 0.6], desertmod: [0.2, 1], spanish: [0.4, 1], techhouse: [0.55, 1] },
+    foundry: { brickhouse: [0, 1], ranch: [0, 0.8], queenanne: [0.3, 1], victorian: [0.45, 1] },
+    farmland: { ranch: [0, 1], brickhouse: [0.15, 0.9], queenanne: [0.25, 1], greekrev: [0.65, 1] },
+    forest: { ranch: [0, 0.8], brickhouse: [0.15, 0.8], queenanne: [0.25, 1], manor: [0.35, 1] },
+    // the nations build their own way (city/countries.js): Kesh's capital in mud
+    // brick and flat-roofed render, Mbeya's in bungalows and mud brick
+    keshtown: { adobe: [0, 1], desertmod: [0.2, 1] },
+    mbeyacity: { ranch: [0, 1], adobe: [0, 0.85], desertmod: [0.5, 1] },
+    // (a fishing harbour's boarded and brick cottages)
+    lowport: { brickhouse: [0, 1], queenanne: [0.1, 1], ranch: [0, 0.55], victorian: [0.5, 1] },
+  };
+  // the least a grammar needs to be itself: storeys, metres of front
+  const NEEDS = { victorian: [2, 8], manor: [2, 10], greekrev: [1, 10], romanvilla: [1, 10.5], spanish: [1, 10], techhouse: [1, 9] };
+  // the roof it raises, for its far copy (city/metro.js); a number pair is the grammar's own draw for a hip: [salt, share], at the house's centre
+  const ROOF_OF = { adobe: "flat", desertmod: "flat", techhouse: "flat", terracevilla: "flat", hacienda: "flat", plantation: "hip", queenanne: "hip", victorian: "hip",
+    ranch: [0x7a07, 0.35], brickhouse: [0xb109, 0.3], romanvilla: "hip", georgian: "hip" };
+  function roofOf(style, x, z) { const r = ROOF_OF[style] || "gable"; return Array.isArray(r) ? (h01(x || 0, z || 0, r[0]) < r[1] ? "hip" : "gable") : r; }
+  // lot { cx, cz, town, district, and of a planned one: nx, nz (the way its door looks), d (its depth), hw (its house's front) }
   function styleFor(lot, storeys, wealth) {
     if (!CBZ.facadeDef) return null;
-    const st = Math.max(1, storeys | 0);
-    const land = lot && lot.town && DISTRICT_STYLES[String(lot.district || "")];
-    const list = (land || STYLES[tierOf(wealth)]).filter(function (id) {
-      const d = CBZ.facadeDef(id);
-      return !!d && st >= (d.minStoreys || 0) && st <= (d.maxStoreys || 99);
-    });
-    if (!list.length) return null;
+    const st = Math.max(1, storeys | 0), x = (lot && lot.cx) || 0, z = (lot && lot.cz) || 0;
     let key = "";
     if (lot && lot.town) key = String(lot.town);
     else {
       const A = CBZ.city && CBZ.city.arena;
       let d = null;
-      try { d = A && A.districtAt && lot ? A.districtAt(lot.cx, lot.cz) : null; } catch (e) { d = null; }
+      try { d = A && A.districtAt && lot ? A.districtAt(x, z) : null; } catch (e) { d = null; }
       key = d && d.name ? String(d.name) : "";
     }
     let hs = 7; for (let i = 0; i < key.length; i++) hs = (hs * 31 + key.charCodeAt(i)) >>> 0;
-    const a = hs % list.length;
-    const second = lot && h01(lot.cx, lot.cz, 0x58c) < 0.26;
-    return list[(a + (second ? 1 + ((hs >>> 5) % Math.max(1, list.length - 1)) : 0)) % list.length];
+    hs %= 9973;
+    // the street: the lot line it runs along, a block's length of it
+    const nx = (lot && lot.nx) || 0, nz = (lot && lot.nz) || 0, dep = (lot && lot.d) || 0, across = nx ? x + nx * dep / 2 : z + nz * dep / 2, along = nx ? z : x;
+    const sx = Math.round(across / 16) * 7 + (nx ? 3 : 0) + (nx + nz > 0 ? 1 : 0) + hs, sz = Math.floor(along / 130) * 5 + hs;
+    // better streets and worse ones in one town
+    const w = clamp((wealth != null ? wealth : 0.5) + (h01(sx, sz, 0x58d) - 0.5) * 0.24, 0, 1);
+    const land = (lot && lot.town && LAND[String(lot.district || "")]) || ANYWHERE;
+    const built = function (id) {
+      const d = CBZ.facadeDef(id), n = NEEDS[id];
+      return !!d && st >= (d.minStoreys || 0) && st <= (d.maxStoreys || 99) && !(n && (st < n[0] || lot && lot.hw && lot.hw < n[1]));
+    };
+    const can = Object.keys(land).filter(built);
+    if (!can.length) return null;
+    // (one step of wealth away is still somebody's house; nothing in reach at all: the nearest)
+    const off = function (id) { return Math.max(0, land[id][0] - w, w - land[id][1]); };
+    let list = can.filter(function (id) { return off(id) === 0; });
+    if (!list.length) { const m = Math.min.apply(null, can.map(off)); list = can.filter(function (id) { return off(id) === m; }); }
+    list = list.map(function (id, i) { return [h01(sx, sz, 0x590 + i) + (id === "victorian" || id === "machiya" ? -1 : 0), id]; })          // (these two never set a street: one is the dearest to draw, the other a stranger)
+      .sort(function (a, b) { return b[0] - a[0] || (a[1] < b[1] ? -1 : 1); }).map(function (q) { return q[1]; });
+    const r = h01(x, z, 0x58c);
+    if (list.length < 3) return list[r < 0.62 ? 0 : list.length - 1];
+    return r < 0.42 ? list[0] : r < 0.67 ? list[1] : list[2 + Math.min(list.length - 3, ((r - 0.67) / 0.33 * (list.length - 2)) | 0)];
   }
 
   /* ---- THE FRAME ------------------------------------------------------------
@@ -184,7 +211,9 @@
     const out = [];
     // THE BACK DOOR IS A HOLE IN THE WALL TOO. It is not among the openings, and nobody in here knew of
     // it: from inside Renner's house its back door was plaster, with a table before it
-    const bd = b.backDoor, ops = bd && bd.t != null ? (b.openings || []).concat([{ s: bd.s, t0: bd.t - 0.8, t1: bd.t + 0.8, y0: -1, y1: 2.27, k: 0, out: true }]) : b.openings || [];
+    const bd = b.backDoor, ops = bd && bd.t != null ? (b.openings || []).concat([{ s: bd.s, t0: bd.t - 0.8, t1: bd.t + 0.8, y0: -1, y1: 2.27, k: 0, out: true }]) : (b.openings || []).slice();
+    // (and the doorways into the next block of the house, or onto a terrace: buildings.js opts.ways)
+    for (const w of b.ways || []) ops.push({ s: w.s, t0: w.t0 - 0.02, t1: w.t1 + 0.02, y0: -1 + w.k * b.FH, y1: w.k * b.FH + w.h + 0.02, k: w.k, out: true });
     for (let i = 0; i < ops.length; i++) {
       const op = ops[i];
       if (!op || op.door || !(op.t1 > op.t0)) continue;
@@ -1341,7 +1370,7 @@
 
   function planOf(lot) { const b = lot && lot.building; return (b && b._house) || null; }
   CBZ.cityHouse = {
-    PW: PW, wealth: wealthOf, tier: function (lot, b) { return tierOf(wealthOf(lot, b)); }, tierOf: tierOf, styleFor: styleFor,
+    PW: PW, wealth: wealthOf, tier: function (lot, b) { return tierOf(wealthOf(lot, b)); }, tierOf: tierOf, styleFor: styleFor, roofOf: roofOf,
     frame: frameOf, windows: windowsOf, plan: make, planOf: planOf, furnish: furnish,
     // where an owned home's fixture goes: the house's own plan, or (a flat in
     // a tower) clear wall on the flat's floor. null = the caller's own guess.

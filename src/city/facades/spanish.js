@@ -31,7 +31,7 @@
       // the wing (a gable to the street) on one side, the tower on the other, the arcade between them
       const ww = grand ? W * 0.31 : Math.min(W / 2 - 1.5, 4.6), wa = -side * (W / 2 - ww / 2), wd = grand ? 2.6 : 1.3, wing = ww > 2.6, tr = 2.0, tw = grand && !one && spec.tower !== false, ta = side * (W / 2 - 1.5), tc = 0.95;
       const a0 = wing ? (wa < 0 ? wa + ww / 2 : -W / 2 + (tw ? 0 : 0.4)) : -W / 2 + 0.4, a1 = wing ? (wa > 0 ? wa - ww / 2 : W / 2 - (tw ? 0 : 0.4)) : W / 2 - 0.4, L0 = tw && side < 0 ? ta + tr * 0.86 : a0, L1 = tw && side > 0 ? ta - tr * 0.86 : a1, ld = grand ? 2.5 : 1.9;
-      H.set({ low: !grand, reach: { f: Math.max(wd + 0.9, ld + 0.8, tw ? tc + tr + 0.5 : 0), r: 0.9, l: 0.9, b: 0.9 }, rise: 3 });
+      H.set({ low: !grand, reach: { f: Math.max(wing ? wd + (one ? 0.6 : 1.4) : 0, ld + 0.8, tw ? tc + tr + 0.5 : 0), r: 0.95, l: 0.95, b: 0.95 }, rise: 3 });
       const out = (a, k) => wing && Math.abs(a - wa) < ww / 2 + 0.6 || tw && Math.abs(a - ta) < tr + 0.6;
       for (let k = 0; k < st; k++) {
         const q = { w: k ? 1.0 : 1.2, sill: k ? 0.75 : 0.42, head: Math.min(FH - 0.45, k ? 2.45 : 2.6), margin: 1.4, m: { arch: k ? 0 : 0.55, clear: 0.35 } };
@@ -47,7 +47,8 @@
           if (p.k === 0 && (p.f !== "f" || !grand)) { // a turned timber or iron grille standing off the wall
             const n = Math.round(w / 0.16), y1 = p.y1 + 0.02, y0 = p.y0 - 0.1, c = SK + 0.16; S.box(p.t0 - 0.12, p.t1 + 0.12, y0 - 0.1, y0, SK - 0.02, c + 0.04, "plain", stone, "k"); if (!S.low || p.f === "f") { for (let i = 0; i <= n; i++) { const a = p.t0 - 0.05 + (w + 0.1) * i / n, u = (a - (p.t0 + p.t1) / 2) / (w / 2 + 0.06), t = p.arch ? y1 - p.arch + p.arch * Math.sqrt(Math.max(0, 1 - u * u)) : y1; S.box(a - 0.009, a + 0.009, y0, t, c - 0.018, c, "plain", IRON, "bt"); } for (const y of [y0 + 0.06, (y0 + y1) / 2, y1 - (p.arch || 0.06)]) { S.box(p.t0 - 0.06, p.t1 + 0.06, y - 0.012, y + 0.012, c - 0.02, c + 0.004, "plain", IRON); for (const s of [p.t0 - 0.05, p.t1 + 0.05]) S.box(s - 0.01, s + 0.01, y - 0.01, y + 0.01, SK, c, "plain", IRON, "kf"); } }
           } else S.surround(p, SK, 0.1, 0.03, p.arch ? stone : sh(body, 1.03), { sill: true });
-          if (p.k && p.f !== "f" && !S.low) S.shutters(p, SK, spec.shut || 0x3e5a55, { off: 0.06, w: 0.46 });
+          if (p.k && p.f === "f") { for (let i = 1; i < 2; i++) S.box((p.t0 + p.t1) / 2 - 0.022, (p.t0 + p.t1) / 2 + 0.022, p.y0, p.y1, 0, 0.035, "wood", WOOD, "kbt", { rot: true }); for (let i = 1; i < 4; i++) { const y = p.y0 + (p.y1 - p.y0) * i / 4; S.box(p.t0, p.t1, y - 0.016, y + 0.016, 0, 0.03, "wood", WOOD, "klr"); } }
+          if (p.k && !S.low) S.shutters(p, SK, spec.shut || 0x3e5a55, { off: 0.06, w: 0.46 });
         });
         // the main range
         const rs = (D / 2) * 0.46, ry = H.gable("a", plate, rs, "tile", tile, Object.assign({ over: 0.6, verge: 0.12, wallLay: "stucco", wallCol: body, wallC: 0.001, gutter: null, bargeProf: [[-0.1, 0], [-0.1, 0.04], [0.16, 0.04], [0.16, -0.02]] }, tails));

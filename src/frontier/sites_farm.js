@@ -115,7 +115,7 @@
       S.tired();yield;
       // the shed: the hoist that tips a wagon, chains, a broom
       const d0=E.x1,d1=E.x1+6.6,gx=d0+3.35;for(const x of [d0+.6,d1-.6]){S.post("steel",x,-.9,.32,5.2,.16,1);}S.b("steel",d0+.5,d1-.5,5.05,5.3,-1,-.8);K.rod("iron",gx,5.1,-.9,gx,2.6,-.9,.02,4);K.cyl("iron",gx,2.55,-.9,.1,.1,.1,8);
-      S.pendant(gx,5.0,-3.6,.6);S.pendant(gx,5.0,5.2,.6);S.lampAt(gx,4.2,-3.6);S.light(d0+.2,d1-.22,.34,5.3,-6.2,8,[[gx,4.3,-3.6,1.2],[gx,4.3,5.2,1.2]]);S.drum("tin",d1-.7,-5.4,.32,.3,.88);S.drum("red",d1-.7,-4.6,.32,.3,.88);
+      S.pendant(gx,5.0,-3.6,.6);S.pendant(gx,5.0,5.2,.6);S.lampAt(gx,4.2,-3.6);S.light(d0+.2,d1-.22,.34,5.3,-6.2,8,[[gx,4.3,-3.6,1.2],[gx,4.3,5.2,1.2]]);S.drum(0x7f888b,d1-.7,-5.4,.32);S.drum(0x8a3a2c,d1-.7,-4.6,.32);
       // the office: a counter, a tester, the prices in chalk
       const o0=d1,p0=.4;S.floor("floor",o0+.02,o0+6.02,p0+.18,7.22,.33,.05);S.f("counter",o0+2.85,.33,3.9,PI,{len:2.5,tone:"warm"});S.f("desk",o0+4.7,.33,5.6,-PI/2,{len:1.4});S.f("shelf",o0+1.2,.33,6.9,PI,{len:1.8});S.f("bench",o0+5.6,.33,2,-PI/2,{len:1.3,back:false});
       S.b("galv",o0+1.85,o0+2.17,1.26,1.6,3.75,4.05);K.cyl("wheat",o0+2.5,1.33,3.9,.13,.09,.09,12);K.cyl("tin",o0+3.2,1.36,3.85,.07,.07,.2,10);
@@ -213,7 +213,7 @@
       // tack: saddles on their rails, bridles, a bench with an anvil at the back
       const tx=B.x1-.2;S.wall({k:"boardIn",in:"boardIn",x0:a1,x1:tx,z0:Zs[4]+.02,z1:Zs[4]+.02,y0:.05,y1:B.loft-.1,t:.08,s:1,soft:true});for(let i=0;i<3;i++){const z=17.4+i*1.15,y=1.15;S.b("wood",tx-.7,tx,y,y+.08,z-.04,z+.04);const G=new THREE.CylinderGeometry(.27,.27,.5,12,1,false,-PI/2,PI);G.rotateZ(PI/2);G.scale(1,.8,1);G.translate(tx-.4,y-.02,z);K.put("leather",G);S.b("leather",tx-.68,tx-.62,y+.18,y+.34,z-.09,z+.09);S.b("leather",tx-.2,tx-.12,y+.2,y+.4,z-.16,z+.16);for(const e of [-1,1]){S.b("leather",tx-.5,tx-.3,y-.5,y+.02,z+e*.26-.015,z+e*.26+.015);S.b("woodD",tx-.47,tx-.33,y-.6,y-.5,z+e*.26-.05,z+e*.26+.05);}}
       for(let i=0;i<5;i++){K.cyl("rope",a1+.6+i*.55,1.75,Zs[4]+.14,.16,.16,.05,14,PI/2,0,true);K.cyl("rope",a1+.6+i*.55,1.72,Zs[4]+.16,.13,.13,.05,14,PI/2,0,true);S.b("iron",a1+.57+i*.55,a1+.63+i*.55,1.9,1.94,Zs[4]+.1,Zs[4]+.2);}
-      S.b("wood",a1+.4,a1+2.6,.82,.9,23.1,23.75,1);for(const x of [a1+.5,a1+2.5])S.b("wood",x-.05,x+.05,.05,.82,23.2,23.7);S.b("iron",a1+.9,a1+1.3,.9,1.12,23.3,23.5);S.b("iron",a1+.8,a1+1.42,1.05,1.13,23.33,23.47);S.drum("tin",tx-.5,23.2,.05,.3,.8);
+      S.b("wood",a1+.4,a1+2.6,.82,.9,23.1,23.75,1);for(const x of [a1+.5,a1+2.5])S.b("wood",x-.05,x+.05,.05,.82,23.2,23.7);S.b("iron",a1+.9,a1+1.3,.9,1.12,23.3,23.5);S.b("iron",a1+.8,a1+1.42,1.05,1.13,23.33,23.47);S.drum(0x7f888b,tx-.5,23.2,.05);
       // up to the hay: steep, against the front, over the first bay on the right
       S.stair({x:B.x1-1.0,z:B.z0+.55,to:"z+",w:1,y0:.05,y1:B.loft,run:3.7,k:"wood",tread:"floor",rail:[1,0]});
       const stack=(x,z,nx,nz,ny,q)=>{for(let y=0;y<ny;y++)for(let i=0;i<nx;i++)for(let j=0;j<nz-(y>1?1:0);j++)K.box((i+j+y)%2?"hay":"hayB",x+i*1.02+.02*H(i,y,j),B.loft+.24+y*.47,z+j*.52+(y%2)*.05,.98,.45,.5,(H(i,j,y+q)-.5)*.06);K.solid(x-.5,x+nx*1.02-.5,z-.25,z+nz*.52-.25,B.loft,B.loft+ny*.47);};
@@ -279,7 +279,7 @@
       S.lantern(-11.35,2.35,W.z0-.18);S.lantern(-8.65,2.35,W.z0-.18);S.lampAt(-10,2.6,W.z0-.8);S.lantern(7.1,2.5,W.z0-.18);S.lampAt(5.2,3,W.z0-1);
       // a pergola before it, the oldest vine of the place grown over the top
       for(const x of [-15,-11.7,-8.3,-5]){S.post("wood",x,-.6,.0,2.7,.18,1);K.bar("wood",x,2.79,-.9,x,2.79,W.z0+.02,.12,.18);}for(const z of [-.6,3.4])K.bar("wood",-15.4,2.96,z,-4.6,2.96,z,.14,.16);for(let i=0;i<16;i++)S.b("wood",-15.3+i*.71,-15.24+i*.71,3.04,3.14,-1,W.z0-.05);
-      for(const x of [-13.2,-9.9,-6.7]){K.cyl("oak",x,.43,2.2,.3,.3,.86,14);K.cyl("hoop",x,.2,2.2,.315,.315,.04,14);K.cyl("hoop",x,.66,2.2,.315,.315,.04,14);K.cyl("woodL",x,.9,2.2,.48,.48,.05,18);K.solid(x-.3,x+.3,1.9,2.5,0,.92);for(const a of [0,2.1,4.2]){const X=x+Math.sin(a)*.85,Z=2.2+Math.cos(a)*.85;K.cyl("woodL",X,.62,Z,.17,.17,.05,12);for(const [u,v] of [[-.1,-.1],[.1,-.1],[0,.12]])K.bar("iron",X+u,.6,Z+v,X+u*1.7,.03,Z+v*1.7,.025);S.seat(X,0,Z,Math.atan2(x-X,2.2-Z),"stool",.65);}}
+      for(const x of [-13.2,-9.9,-6.7]){S.barrel(x,.44,2.2,.3,.88);K.cyl("woodL",x,.9,2.2,.48,.48,.05,18);K.solid(x-.3,x+.3,1.9,2.5,0,.92);for(const a of [0,2.1,4.2]){const X=x+Math.sin(a)*.85,Z=2.2+Math.cos(a)*.85;K.cyl("woodL",X,.62,Z,.17,.17,.05,12);for(const [u,v] of [[-.1,-.1],[.1,-.1],[0,.12]])K.bar("iron",X+u,.6,Z+v,X+u*1.7,.03,Z+v*1.7,.025);S.seat(X,0,Z,Math.atan2(x-X,2.2-Z),"stool",.65);}}
       S.tired();yield;
       // the crush pad: a slab, a tin roof on posts, tanks standing in a row, the press
       const p0=W.x1+.02,p1=W.x1+11,q0=8.6,q1=20.6;S.b("conc",p0,p1,0,.14,q0,q1,2);for(const x of [p0+.4,p1-.3])for(const z of [q0+.3,(q0+q1)/2,q1-.3])if(x!==p0+.4||z!==(q0+q1)/2)S.post("steelD",x,z,.14,x===p0+.4?4.7:4.15,.16,1);S.post("steelD",p0+.09,(q0+q1)/2,3.3,4.75,.16);for(const z of [q0+.3,(q0+q1)/2,q1-.3])K.bar("steelD",p0+.4,4.75,z,p1-.3,4.2,z,.14,.22);S.slab("roofM",[[p0,5.0,q0-.4],[p0,5.0,q1+.4],[p1+.5,4.35,q1+.4],[p1+.5,4.35,q0-.4]],.1,"soffit");
@@ -326,7 +326,7 @@
       for(const x of [6.4,9.6]){const z=19.0;const G=new THREE.CylinderGeometry(1.1,1.0,1.5,24);G.rotateX(PI/2);G.scale(1.15,1,1);G.translate(x,f+1.45,z);K.put("oak",G);for(const e of [-.62,-.3,.3,.62]){const g=new THREE.CylinderGeometry(1.1,1.1,.05,24,1,true);g.rotateX(PI/2);g.scale(1.15,1,1);g.translate(x,f+1.45,z+e);K.put("hoop",g);}for(const e of [-.5,.5])S.b("wood",x-1,x+1,f,f+.55,z+e-.1,z+e+.1);S.b("woodL",x-.25,x+.25,f+.5,f+1.0,z-.8,z-.75);K.cyl("brass",x,f+.62,z-.86,.03,.03,.2,8,PI/2);K.solid(x-1.27,x+1.27,z-.8,z+.8,f,f+2.6);}
       for(let x=-3;x<W.x1-1;x+=3.4){K.bar("wood",x,4.5,z0,x,4.5,z1,.2,.28);K.bar("wood",x,4.6,14.5,x,8.4,14.5,.18,.18);for(const s of [-1,1])K.bar("wood",x,4.7,14.5+s*3,x,6.5,14.5+s*2.9,.12,.12);}
       for(const x of [-1.5,4.5,10]){S.pendant(x,4.36,11.9,1.1);S.pendant(x,4.36,16.9,1.1);}S.lampAt(1.5,3.1,11.9);S.light(WS+.02,x1-.02,f+.04,6,z0+.02,z1-.02,[[-1.5,3.1,11.9,1],[4.5,3.1,11.9,1],[10,3.1,11.9,1],[-1.5,3.1,16.9,1],[4.5,3.1,16.9,1],[10,3.1,16.9,1]]);
-      S.crate("woodL",11,f+.02,12.2,.6,.4,.4,.1);S.crate("woodL",11,f+.42,12.2,.6,.4,.4,-.06);S.paint("woodLE",0x7d6242);
+      S.crate(11,f+.02,12.2,.6,.4,.4,.1);S.crate(11,f+.43,12.2,.6,.4,.4,-.06);
     },
     crew:[{id:"host",job:"wine steward",x:-8.4,z:16.2,y:.18,face:PI,in:1,archetype:"resident",hours:[9.5,19]},{id:"maker",job:"winemaker",x:2.2,z:16.4,y:.18,face:PI*.8,in:1,archetype:"resident",hours:[7,18]},{id:"cellar",job:"cellar hand",x:16.8,z:14.2,y:.14,face:0,hours:[7,17.5]},{id:"rows",job:"vineyard hand",x:-10.2,z:-18,face:PI/2,hours:[6.5,17]},{id:"rows2",job:"vineyard hand",x:12.7,z:-26,face:-PI/2,hours:[6.5,17]}]
   });
