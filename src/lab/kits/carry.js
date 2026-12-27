@@ -17,7 +17,7 @@
     cardbox: ["cardbox"], cardopen: ["cardbox", { open: 1, seed: 3 }], cardsmall: ["cardbox", { w: 0.28, d: 0.20, h: 0.16, seed: 4 }], crate: ["crate"], cratebottles: ["crate", { fill: "bottles", seed: 2 }], parcel: ["parcel"], parceloop: ["parcel", { loop: 1, w: 0.26, d: 0.12, h: 0.19 }],
     paperbag: ["paperbag"], boutique: ["paperbag", { brand: 1 }], grocer: ["paperbag", { grocer: 1 }], plasticbag: ["plasticbag"], handbag: ["handbag"], handbagdown: ["handbag", { up: false, hex: 0x23242a }], clipboard: ["clipboard"], notebook: ["notebook"], photo: ["photo"], portrait: ["portrait"],
     beer: ["beer"], wine: ["wine"], whisky: ["whisky"], mug: ["mug"], tray: ["tray"], meal: ["tray", { fill: "meal" }], phone: ["phone"], phoneback: ["phone", { hand: 1 }], bullhorn: ["bullhorn"], fishrod: ["fishrod"], pen: ["pen"],
-    gascan: ["gascan"], toolbox: ["toolbox"], coffeecup: ["coffeecup"], waterbottle: ["waterbottle"], moneybag: ["moneybag"], firstaid: ["firstaid"], medkit: ["medkit"],
+    gascan: ["gascan"], umbrella: ["umbrella", { hex: 0x6a1f26 }], toolbox: ["toolbox"], coffeecup: ["coffeecup"], waterbottle: ["waterbottle"], moneybag: ["moneybag"], firstaid: ["firstaid"], medkit: ["medkit"],
   };
   /* who holds what: his outfit, the thing's kind and options, how (else as the thing itself says) */
   const C = (o, kind, opts, how, x) => Object.assign({ o, kind, opts, how }, x);
@@ -33,6 +33,7 @@
     backpack: C("street", "backpack"), clipboard: C("exec_navy", "clipboard"), bullhorn: C("denim_jacket", "bullhorn", null, null, { side: "r" }), rod: C("fisherman", "fishrod", null, null, { side: "r" }), card: C("street", "keycard", null, null, { side: "r" }), torch: C("police", "flashlight", null, null, { side: "r" }), medkit: C("ems", "medkit"),
     // (asked for on every step: a telephone; a pose with a thing in it)
     phoneear: { o: "street", s: "f", ask: ["ear"] }, phonecall: { o: "exec_navy", ask: ["ear"] }, phoneread: { o: "street", ask: ["read"] }, phonefilm: { o: "denim_jacket", ask: ["film"] }, phonewide: { o: "blouse", s: "f", ask: ["film", { both: true }] }, phonelamp: { o: "street", ask: ["lamp"] },
+    umbrella: { o: "blouse", s: "f", ask: ["umbrella", 0x6a1f26] }, brolly: { o: "exec_navy", ask: ["umbrella", 0x1d2026] },
     smoke: { o: "denim_jacket", pose: "smoke" },
     // (a protest's: city/president_public.js makes them, the pose seats them)
     placard: { o: "street", s: "f", pose: "pubPlacard", prop: "sign" }, flag: { o: "street", pose: "pubFlag", prop: "flag" }, flaglow: { o: "street", pose: "pubFlagCarry", prop: "flag" }, horn: { o: "denim_jacket", pose: "pubBullhorn", prop: "bullhorn" },
@@ -123,7 +124,7 @@
       W.every((dt) => {
         t += dt;
         for (const r of W.rigs) if (r.ch && r.ch.arms) CBZ.syncActorWeapon(r.ch.arms);
-        for (const r of W.rigs) if (r.ch) { const s = (W.gone && P.act === "fall" ? 0 : v) * CBZ.gait.loadMul(r.ch), q = r.ask; if (q && t >= (+P.from || 0) && !(t >= +P.till)) { r.obj = CBZ.carry.phone(r.ch, P.how || q[0], Object.assign({ side: P.side }, q[1])); r.H = r.ch._phone && r.ch._phone.H; if (!r.obj) r.err = "no phone"; } r.ch.group.position.z += s * dt; CBZ.animChar(r.ch, s, dt); if (P.tip && r.H && t > (+P.from || 0.4)) CBZ.carry.sway(r.ch, r.obj, { pitch: -P.tip * Math.min(1, (t - (+P.from || 0.4)) / 0.4), y: 0.1 * P.tip }, !!P.eyes); }
+        for (const r of W.rigs) if (r.ch) { const s = (W.gone && P.act === "fall" ? 0 : v) * CBZ.gait.loadMul(r.ch), q = r.ask; if (q && t >= (+P.from || 0) && !(t >= +P.till)) { const rain = q[0] === "umbrella"; r.obj = rain ? CBZ.carry.umbrella(r.ch, q[1]) : CBZ.carry.phone(r.ch, P.how || q[0], Object.assign({ side: P.side }, q[1])); r.H = rain ? r.ch._brolly && r.ch._brolly.H : r.ch._phone && r.ch._phone.H; if (!r.obj) r.err = "no phone"; } r.ch.group.position.z += s * dt; CBZ.animChar(r.ch, s, dt); if (P.tip && r.H && t > (+P.from || 0.4)) CBZ.carry.sway(r.ch, r.obj, { pitch: -P.tip * Math.min(1, (t - (+P.from || 0.4)) / 0.4), y: 0.1 * P.tip }, !!P.eyes); }
         if (P.act === "off" && !W.gone && t >= t1) { W.gone = 1; for (const r of W.rigs) if (r.H) CBZ.carry.as(r.ch, r.obj, P.to || "hang", { side: P.side }); }
         if (falls && !W.gone && t >= t1) { W.gone = 1; for (const r of W.rigs) if (r.ch) { if (P.act === "draw") r.ch.aimingPose = true; else if (P.act === "hit") V.react({ ch: r.ch, pos: r.ch.group.position, group: r.ch.group }, { zone: "head", kind: "hook", power: 0.8, stagger: true, dir: { x: 0.3, z: -1 } }); else CBZ.meleePoses.startFall(r.ch, { variant: P.variant || "back", ko: true, hold: true }); } }
         if (W.use) { const u = W.use, a = +P.up || 0.5, b = +P.down || 1.1; if (u.n === 0 && t >= a) { u.n = 1; CBZ.heldItem.use(true); } if (u.n === 1 && t >= b) { u.n = 2; CBZ.heldItem.use(false); }

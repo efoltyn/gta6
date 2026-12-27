@@ -1026,7 +1026,7 @@
     this._home = this._leanAt = this._leanNext = this._longHair = this._memT = this._microT = this._mv = this._named = this._nav = this._noGrabT =
     this._notedT = this._on = this._prevSteerX = this._prevSteerZ = this._probeT = this._revT = this._rigSeed = this._role = this._roleSeedX =
     this._roleSeedZ = this._screamT = this._seenT = this._sfCD = this._shadowOn = this._snapAt = this._spawnHidden = this._tailorJ = this._tailorT = this._rigReady = this._stage = this._stuck =
-    this._thinkBank = this._thinkDue = this._tick = this._traversal = this._traverseProbeT = this._windup = this._work = this._wornOutfit =
+    this._thinkBank = this._thinkDue = this._tick = this._brolly = this._dry = this._traversal = this._traverseProbeT = this._windup = this._work = this._wornOutfit =
     this.affluent = this.ageYears = this.aggr = this.alarmed = this.ammo = this.approach = this.archetype = this.armed = this.attackCD = this.band =
     this.baseSpeed = this.behavior = this.bounty = this.bountyTag = this.callT = this.cash = this.char = this.chatT = this.child = this.dead =
     this.deadLoot = this.deadT = this.drugUser = this.enterT = this.erratic = this.faction = this.family = this.fear = this.finalGoal = this.gang =
@@ -9533,6 +9533,16 @@
     }
     _pendingVisReveal.length = 0;
   });
+  /* RAIN. Two in five who are out for themselves have an umbrella with them and put it up, one after another while it
+     falls and one after another down again; nobody under a roof does (entities/carry.js holds it). */
+  const CLOTHS = [0x1d2026, 0x22304a, 0x1d2026, 0x6a1f26, 0x2c4636, 0x1d2026, 0x8a7a5c]; let _wet = 0;                     // (_wet: 0 dry .. 14 it has rained for so long)
+  function brolly(p, ch) {
+    let u = p._brolly; if (u === undefined) u = p._brolly = p.child || p.vendor || p.gang || p.vagrant || p.milRank || p.kind === "cop" || p.kind === "security" || roleHash(p, 0x6b1d) > 0.42 ? 0 : 1 + roleHash(p, 0x6b1e) * 12;
+    if (!u || _wet < u || p.speed > 3 || ch.sitting) return;
+    if (p._dry === undefined || (p._tick + p.slice) % 40 === 0) p._dry = CBZ.ceilingOver ? CBZ.ceilingOver(p.pos.x, p.pos.z, p.pos.y, p.pos.y + 1.7) < p.pos.y + 14 : false;
+    if (!p._dry) CBZ.carry.umbrella(ch, CLOTHS[(u * 7 | 0) % CLOTHS.length]);
+  }
+
   CBZ.onUpdate(34, function (dtFrame) {
     _pendingVisReveal.length = 0;
     _pendingSpawnReveal.length = 0;
@@ -9553,6 +9563,7 @@
     const inPlane = !!(CBZ.player && CBZ.player._aircraft);
     const highAir = !!(CBZ.sight && CBZ.sight().airborne && camY0 > (inPlane ? 95 : 220));
     const airHideY = inPlane ? 95 : 220;
+    const sky = CBZ.weather; _wet = Math.max(0, Math.min(14, _wet + (sky && sky.intensity > 0.16 && !(sky.snow > 0.5) ? dt : -dt)));
     if (highAir) {
       // High-altitude aircraft cruise: ground pedestrians 220+ m below are <2 px.
       // Step at 1-in-4 stride with banked dt so flying never burns 8-10 ms/frame
@@ -10232,6 +10243,7 @@
               if (ch.neck) ch.neck.rotation.z = 0;           // head up, talking to the officer
             }
           } else if (p.state === "film" && ch.parts.la) CBZ.carry.phone(ch, "film", { both: roleHash(p, 0x5f11) < 0.45 });
+          if (_wet > 0 && d2 < 70 * 70) brolly(p, ch);
         }
       }
       // Unlock pedinstance.js quickWalk() (17-joint path instead of full 50-node walk)
@@ -10248,7 +10260,7 @@
           !(p.posePoint > 0) && !(p.alarmed > 0) && !(p.npcHeat > 0) && !p.rage &&
           p.state !== "fight" && p.state !== "flee" && p.state !== "film" && p.state !== "surrender" &&
           !(CBZ.body && CBZ.body.busy && CBZ.body.busy(p)) &&
-          p.char && !p.char._phone && p.char._ab === "locomotion" &&
+          p.char && !p.char._phone && !p.char._brolly && p.char._ab === "locomotion" &&
           !p.char.handsUp && !p.char.surrender && !p.char.aimingPose &&
           !p.char.legGone && !(p.char._hurt && p.char._hurt.on) &&
           !(p.char._mounts && p.char._mounts.length)) {

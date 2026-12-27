@@ -6158,7 +6158,7 @@
     this._ikPose = this._inkFam = this._inkFrom = this._inkSeed = this._inkSeed2 = this._jew = this._jewKey = this._jewLocked = this._kneelSol =
     this._lieAim = this._lnK = this._lnN = this._lnPose = this._lnV = this._mHand = this._mHold = this._mKLandE = this._mLandD = this._mountGo =
     this._mountHalfW = this._mountOn = this._mountR = this._mountTop = this._mounts = this._people = this._peopleBrowY = this._peopleHeadBox =
-    this._phone = this._pubHype = this._pubPh = this._pubProp = this._reached = this._sAct = this._sArmHurt = this._sBlind = this._sCrawlK =
+    this._phone = this._brolly = this._pubHype = this._pubPh = this._pubProp = this._reached = this._sAct = this._sArmHurt = this._sBlind = this._sCrawlK =
     this._sDL = this._sLegsGone = this._sNeckY = this._sTorsoHurt = this._saluting = this._stick = this._stickHead = this._stickHint = this._stickJ =
     this._swimHat = this._swims = this._treated = this._vp = this._walk = this.airPose = this.beardStyle = this.blockAt = this.blockHitT =
     this.blockK = this.clean = this.dodgeDir = this.dodgeDur = this.dodgeKind = this.fightPh = this.freezeT = this.gHit = this.gaitDir =

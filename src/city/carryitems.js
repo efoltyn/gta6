@@ -118,7 +118,7 @@
      takes the white square, so a baked thing with a label is still one draw. */
   const SHEET = { w: 512, h: 512 }, AREA = {
     home: [0, 0, 96, 208], chat: [98, 0, 96, 208], call: [196, 0, 96, 208], map: [294, 0, 96, 208], film: [392, 0, 96, 208],
-    label: [0, 212, 128, 96], form: [130, 212, 128, 176], notes: [260, 212, 112, 160], news: [374, 212, 136, 176], fragile: [0, 310, 128, 60], thanks: [0, 372, 128, 128], brand: [130, 392, 128, 60], wine: [260, 392, 72, 88], whisky: [336, 392, 72, 88], white: [500, 500, 10, 10],
+    label: [0, 212, 128, 96], form: [130, 212, 128, 176], notes: [260, 212, 112, 160], news: [374, 212, 136, 176], fragile: [0, 310, 128, 60], thanks: [0, 372, 128, 128], brand: [130, 392, 128, 60], wine: [260, 392, 72, 88], whisky: [336, 392, 72, 88], sitter: [412, 392, 74, 106], cafe: [130, 454, 100, 56], white: [500, 500, 10, 10],
   };
   let PRINT = null, PMAT = null;
   function print() {
@@ -142,6 +142,19 @@
     at("brand", (w, h) => { R("#ffffff", 0, 0, w, h); T("MAISON", w / 2, 32, "#17181b", "26px serif", "center"); T("M A R I N E", w / 2, 49, "#17181b", "11px serif", "center"); });
     at("wine", (w, h) => { R("#efe8d6", 0, 0, w, h); R("#7c1f2b", 0, 0, w, 14); T("Costa", w / 2, 38, "#3a1a1c", "italic 16px serif", "center"); R("#a88f5a", 18, 46, w - 36, 2); lines(16, 56, 40, 3, 7, "#6b5a4a", 1); });
     at("whisky", (w, h) => { R("#1b1712", 0, 0, w, h); x.strokeStyle = "#c9a455"; x.lineWidth = 2; x.strokeRect(4, 4, w - 8, h - 8); T("OLD", w / 2, 32, "#e8d3a0", "bold 14px serif", "center"); T("No. 9", w / 2, 52, "#e8d3a0", "bold 17px serif", "center"); T("BOURBON", w / 2, 70, "#c9a455", "9px serif", "center"); });
+    const ov = (cx, cy, rx, ry, c) => { x.save(); x.translate(cx, cy); x.scale(rx, ry); x.beginPath(); x.arc(0, 0, 1, 0, 7); x.restore(); x.fillStyle = c; x.fill(); }, poly = (c, P) => { x.fillStyle = c; x.beginPath(); P.forEach((p, i) => (i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1]))); x.closePath(); x.fill(); };
+    // a man in uniform, as the photographer had him: from the left the light, a grey cloth behind him
+    at("sitter", (w, h) => {
+      const q = x.createLinearGradient(0, 0, w, h); q.addColorStop(0, "#a9aeb0"); q.addColorStop(1, "#5d6468"); x.fillStyle = q; x.fillRect(0, 0, w, h); const c = w / 2;
+      poly("#2c3a2e", [[c - 9, 66], [c - 28, 75], [c - 35, 86], [c - 37, h], [c + 37, h], [c + 35, 86], [c + 28, 75], [c + 9, 66]]); poly("#223025", [[c + 9, 66], [c + 28, 75], [c + 35, 86], [c + 37, h], [c + 14, h]]);
+      poly("#b98a6c", [[c - 8, 52], [c - 9, 70], [c, 76], [c + 9, 70], [c + 8, 52]]); poly("#e8e4d8", [[c - 10, 66], [c, 78], [c - 6, 86], [c - 14, 72]]); poly("#d6d1c4", [[c + 10, 66], [c, 78], [c + 6, 86], [c + 14, 72]]); poly("#1b211d", [[c - 3, 77], [c + 3, 77], [c + 4, h], [c - 4, h]]);
+      poly("#38483a", [[c - 14, 72], [c - 6, 86], [c - 12, h], [c - 24, h], [c - 20, 76]]); poly("#2b392d", [[c + 14, 72], [c + 6, 86], [c + 12, h], [c + 24, h], [c + 20, 76]]); for (let i = 0; i < 6; i++) R(["#b23a30", "#d9b64a", "#3a5f9a"][i % 3], c + 14 + (i % 3) * 5, 88 + (i > 2 ? 4 : 0), 5, 3);
+      ov(c - 16.5, 41, 3, 5, "#b58365"); ov(c + 16.5, 41, 3, 5, "#94664c"); ov(c, 38, 16.5, 21, "#cf9f80"); x.save(); x.beginPath(); x.rect(c + 5, 10, 14, 54); x.clip(); ov(c, 38, 16.5, 21, "rgba(120,72,50,.35)"); x.restore();
+      ov(c, 24, 17, 12, "#35261c"); ov(c, 32, 15, 11, "#cf9f80"); R("#35261c", c - 17, 24, 3, 12); R("#35261c", c + 14, 24, 3, 12);
+      for (const s of [-1, 1]) { ov(c + s * 6.8, 37.5, 3.2, 1.7, "#efe9df"); ov(c + s * 6.8, 37.6, 1.6, 1.6, "#2d211a"); R("#3a2a1f", c + s * 6.8 - 4, 32.6, 8, 1.8); R("rgba(90,54,38,.5)", c + s * 6.8 - 3.2, 35.2, 6.4, 0.9); }
+      poly("rgba(110,66,46,.45)", [[c + 0.5, 37], [c + 3.6, 46.5], [c - 2, 47.4]]); R("#8f4f40", c - 5, 51.4, 10, 1.6); R("rgba(120,72,50,.35)", c - 4, 54, 8, 1.2); R("rgba(120,72,50,.22)", c - 10, 57, 20, 1.4);
+    });
+    at("cafe", (w, h) => { R("#b4844e", 0, 0, w, h); x.save(); x.translate(w / 2, 20); x.rotate(0.5); ov(0, 0, 7.5, 11, "#3d2414"); x.strokeStyle = "#b4844e"; x.lineWidth = 1.8; x.beginPath(); x.moveTo(1, -11); x.bezierCurveTo(-4, -4, 4, 4, -1, 11); x.stroke(); x.restore(); T("CORNER COFFEE", w / 2, 46, "#3d2414", "bold 10px sans-serif", "center"); });
     const t = new THREE.CanvasTexture(cv); if (THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t._shared = true;
     // the lit half of it: the screens as they are, everything else black
     const ev = document.createElement("canvas"); ev.width = SHEET.w / 2; ev.height = SHEET.h / 2; const ex = ev.getContext("2d"); ex.fillStyle = "#000"; ex.fillRect(0, 0, ev.width, ev.height); for (const k of ["home", "chat", "call", "map", "film"]) { const q = AREA[k]; ex.drawImage(cv, q[0], q[1], q[2], q[3], q[0] / 2, q[1] / 2, q[2] / 2, q[3] / 2); }
@@ -478,11 +491,11 @@
   // a photograph of somebody, a white border round it: lying face up. The face goes on by its own material (opts.bare leaves room)
   build("photo", function (g) { const W = 0.150, L = 0.200; bx(g, S(0xf6f3ea), W, 0.0010, L, 0, 0.0005, 0); bx(g, S(0x8b8f93), W - 0.016, 0.0003, L - 0.024, 0, 0.0011, -0.004); hold(g, { kg: 0.02, how: "show", box: [W, 0.002, L], flat: 1 }); });
   // a framed portrait, standing: a moulded wooden frame, the mount, the glass
-  build("portrait", function (g) { const W = 0.21, H = 0.27, m = S(0x4a3120), l = S(0x6d4a2f), au = S(0xb1904c); bx(g, S(0x8a6f50), 0.008, H - 0.01, W - 0.01, -0.006, H / 2, 0); for (const s of [-1, 1]) { soft(g, m, 0.020, 0.026, W, 0.005, 0.004, H / 2 + s * (H / 2 - 0.013), 0); soft(g, m, 0.020, H, 0.026, 0.005, 0.004, H / 2, s * (W / 2 - 0.013)); bx(g, au, 0.004, 0.003, W - 0.050, 0.013, H / 2 + s * (H / 2 - 0.027), 0); bx(g, au, 0.004, H - 0.050, 0.003, 0.013, H / 2, s * (W / 2 - 0.027)); } bx(g, l, 0.002, 0.004, W, 0.0145, H - 0.008, 0); bx(g, S(0xe6dfcc), 0.003, H - 0.055, W - 0.055, 0.006, H / 2, 0); bx(g, S(0x9a8f7c), 0.003, H - 0.105, W - 0.095, 0.0075, H / 2, 0); K.sh(g, S(0xc79a7a), 0.021, 0.0075, H * 0.60, 0, 0.12, 1.25, 1); soft(g, S(0x2f3a4c), 0.003, 0.050, 0.092, 0.0014, 0.0085, H * 0.36, 0); K.sh(g, S(0x2a1d14), 0.022, 0.0072, H * 0.655, 0, 0.10, 0.70, 1.05); hold(g, { kg: 0.8, how: "present", box: [0.022, H, W] }); });
+  build("portrait", function (g) { const W = 0.21, H = 0.27, m = S(0x4a3120), l = S(0x6d4a2f), au = S(0xb1904c); bx(g, S(0x8a6f50), 0.008, H - 0.01, W - 0.01, -0.006, H / 2, 0); for (const s of [-1, 1]) { soft(g, m, 0.020, 0.026, W, 0.005, 0.004, H / 2 + s * (H / 2 - 0.013), 0); soft(g, m, 0.020, H, 0.026, 0.005, 0.004, H / 2, s * (W / 2 - 0.013)); bx(g, au, 0.004, 0.003, W - 0.050, 0.013, H / 2 + s * (H / 2 - 0.027), 0); bx(g, au, 0.004, H - 0.050, 0.003, 0.013, H / 2, s * (W / 2 - 0.027)); } bx(g, l, 0.002, 0.004, W, 0.0145, H - 0.008, 0); bx(g, S(0xe6dfcc), 0.003, H - 0.055, W - 0.055, 0.006, H / 2, 0); bx(g, S(0xb9ad95), 0.0004, H - 0.100, W - 0.090, 0.0077, H / 2, 0); sheet(g, "sitter", W - 0.095, H - 0.105, 0.0081, H / 2, 0, 0, LZ, 0, 0x7d8488); hold(g, { kg: 0.8, how: "present", box: [0.022, H, W] }); });
 
   // ================================================================ GLASS, CUPS, A TRAY
   // the label round something round: a patch of a cylinder r, `turn` of a full circle wide, printed
-  function around(g, area, r, h, y, turn, tone) { if (!print()) { put(g, K.gCyl(r, r, h, 14, -turn * Math.PI, turn * TAU), S(tone), 0, y, 0); return; } const q = AREA[area], geo = G("round" + area + [r, h, turn], () => { const c = new THREE.CylinderGeometry(r, r, h, 10, 1, true, Math.PI / 2 - turn * Math.PI, turn * TAU), U = c.attributes.uv; c.setAttribute("color", new THREE.BufferAttribute(new Float32Array(U.count * 3).fill(1), 3)); for (let i = 0; i < U.count; i++) U.setXY(i, (q[0] + 0.5 + U.getX(i) * (q[2] - 1)) / SHEET.w, 1 - (q[1] + 0.5 + (1 - U.getY(i)) * (q[3] - 1)) / SHEET.h); return c; }); put(g, geo, pmat(), 0, y, 0); }
+  function around(g, area, r, h, y, turn, tone, rt) { rt = rt || r; if (!print()) { put(g, K.gCyl(rt, r, h, 14, -turn * Math.PI, turn * TAU), S(tone), 0, y, 0); return; } const q = AREA[area], geo = G("round" + area + [r, rt, h, turn], () => { const c = new THREE.CylinderGeometry(rt, r, h, 10, 1, true, Math.PI / 2 - turn * Math.PI, turn * TAU), U = c.attributes.uv; c.setAttribute("color", new THREE.BufferAttribute(new Float32Array(U.count * 3).fill(1), 3)); for (let i = 0; i < U.count; i++) U.setXY(i, (q[0] + 0.5 + U.getX(i) * (q[2] - 1)) / SHEET.w, 1 - (q[1] + 0.5 + (1 - U.getY(i)) * (q[3] - 1)) / SHEET.h); return c; }); put(g, geo, pmat(), 0, y, 0); }
   const glass = (kind, s) => build(kind, function (g) {
     const m = S(s.glass), H = s.H; la(g, m, kind, s.line, 0, 0, 0, 14); if (s.in) cy(g, S(s.in), s.r * 0.90, s.r * 0.90, 0.002, 0, H * 0.5, 0, 0, 0, 0, 12); if (s.area) around(g, s.area, s.r + 0.0008, s.lh, s.ly, 0.42, s.tone); else if (s.tone) K.bd(g, S(s.tone), s.r + 0.0008, s.lh, s.ly, 14);
     cy(g, S(s.cap), s.nr + 0.0022, s.nr + 0.0024, s.ch, 0, H - s.ch / 2 + 0.001, 0, 0, 0, 0, 12); if (s.foil) K.bd(g, S(s.foil), s.nr + 0.0014, 0.050, H - 0.052, 12);
@@ -493,6 +506,12 @@
   glass("whisky", { glass: 0x8a4c14, H: 0.262, r: 0.0400, nr: 0.0150, n: 0.034, gy: 0.095, kg: 1.2, cap: 0x17130e, ch: 0.032, area: "whisky", tone: 0x1b1712, lh: 0.092, ly: 0.088, line: [[0.0001, 0.006], [0.034, 0], [0.0400, 0.006], [0.0400, 0.158], [0.0375, 0.170], [0.0180, 0.186], [0.0155, 0.196], [0.0150, 0.236], [0.0001, 0.238]] });
   // a mug of something hot, by its ear (the ear at +Z)
   build("mug", function (g, C, name, row, o) { const hex = o && o.hex != null ? o.hex : 0xe9e6de, m = S(hex); la(g, m, "mug", [[0.0001, 0.004], [0.034, 0], [0.0385, 0.004], [0.0400, 0.092], [0.0385, 0.095], [0.0362, 0.092], [0.0350, 0.074], [0.0001, 0.074]], 0, 0, 0, 16); cy(g, S(0x2a160b), 0.0352, 0.0352, 0.002, 0, 0.0785, 0, 0, 0, 0, 14); tb(g, m, "mugear", [[0, 0.078, 0.037], [0, 0.082, 0.052], [0, 0.066, 0.066], [0, 0.042, 0.066], [0, 0.024, 0.052], [0, 0.024, 0.037]], 0.0050, 14); K.bd(g, S(0x2f5a8c), 0.0402, 0.010, 0.060, 16, 0.0396); hold(g, { kg: 0.5, how: "cup", grip: [0, 0.052, 0], r: 0.040, ear: [0, 0.052, 0.063], box: [0.08, 0.095, 0.11], top: 0.095 }); });
+  // a paper cup to take away: the rolled rim, the board sleeve round it, the lid pressed over
+  build("coffeecup", function (g) {
+    const paper = S(0xf1eee6), board = S(0xb4844e), lid = S(0x1f2125), n = 18;
+    la(g, paper, "togo", [[0.0001, 0.003], [0.0290, 0], [0.0312, 0.002], [0.0438, 0.110], [0.0458, 0.1110], [0.0458, 0.1135], [0.0440, 0.1145]], 0, 0, 0, n); la(g, board, "togosleeve", [[0.0346, 0.0335], [0.0363, 0.0340], [0.0421, 0.0840], [0.0406, 0.0845]], 0, 0, 0, n); around(g, "cafe", 0.03715, 0.040, 0.0595, 0.30, 0xb4844e, 0.04185);
+    la(g, lid, "togolid", [[0.0456, 0.1095], [0.0476, 0.1100], [0.0480, 0.1165], [0.0466, 0.1185], [0.0432, 0.1190], [0.0416, 0.1295], [0.0404, 0.1310], [0.0378, 0.1310], [0.0364, 0.1285], [0.0001, 0.1280]], 0, 0, 0, n); soft(g, S(0x08090a), 0.012, 0.0016, 0.0045, 0.0007, 0, 0.1290, 0.0310);
+  });
   // the waiter's round tray and what is on it (opts.fill "drinks"), or the oblong one of a canteen ("meal")
   build("tray", function (g, C, name, row, o) {
     const meal = o && o.fill === "meal", st = S(meal ? 0x8d8a7c : 0x2a2c30), rim = S(meal ? 0xa5a294 : 0x8f969e);
@@ -567,6 +586,38 @@
     cy(g, dark, 0.004, 0.004, 0.050, 0, -0.052, -0.030, LZ, 0, 0, 6); soft(g, dark, 0.030, 0.050, 0.034, 0.010, 0, -0.050, -0.066); cy(g, foil, 0.0215, 0.0235, 0.030, 0, -0.018, -0.068, 0, 0, 0, 14); cy(g, S(0xd9e4d2), 0.0180, 0.0180, 0.022, 0, 0.004, -0.068, 0, 0, 0, 14); cy(g, foil, 0.0225, 0.0225, 0.004, 0, 0.018, -0.068, 0, 0, 0, 14); tb(g, foil, "bail", [[-0.026, 0.004, -0.068], [-0.020, 0.018, -0.090], [0, 0.024, -0.098], [0.020, 0.018, -0.090], [0.026, 0.004, -0.068]], 0.0013, 8); cy(g, foil, 0.0030, 0.0030, 0.050, 0.030, -0.058, -0.066, 0, 0, LZ, 6); cy(g, dark, 0.0065, 0.0065, 0.026, 0.055, -0.058, -0.052, LZ, 0, 0, 8);
     const l = []; for (const i of [2, 5, 8, 10, 12]) l.push([P[i][0], P[i][1], P[i][2] - mix(0.014, 0.0035, i / 12) - 0.003]); tb(g, S(0xdfe7ea), "rodline", [[0, 0.018, -0.090]].concat(l), 0.00055, 14);
     g.userData.tip = [0, P[12][1], P[12][2]]; hold(g, { kg: 0.5, how: "rod", grip: [0, -0.050, 0], r: 0.0120, box: [0.06, 2.5, 0.2], tip: g.userData.tip });
+  });
+
+  /* AN UMBRELLA, up: eight gores drawn tight between their ribs, the edge scalloped, lighter on top than underneath; the
+     ribs, the stretchers and the runner on its shaft; a wooden crook, its straight part in the fist. opts.hex the cloth. */
+  build("umbrella", function (g, C, name, row, o) {
+    const hex = o && o.hex != null ? o.hex : 0x1d2026, N = 8, R = 0.50, D = 0.165, TOP = 0.835, K5 = sg(5, 3), rise = (t) => TOP - D * Math.pow(t, 2.2);
+    const cloth = (under) => G("brolly" + under + "," + K5, function () {
+      const P = [], I = [];
+      for (let i = 0; i < N; i++) {
+        const o0 = P.length / 3, a = i / N * TAU, st = TAU / N; P.push(0, TOP - under * 0.0016, 0);
+        for (let k = 1; k <= K5; k++) for (let j = 0; j < 3; j++) { const t = k / K5, r = R * t * (j === 1 ? Math.cos(st / 2) * (1 - 0.055 * t * t * t) : 1), b = a + j * st / 2; P.push(r * Math.cos(b), rise(t) - (j === 1 ? 0.007 * t : 0) - under * 0.0016, r * Math.sin(b)); }
+        const v = (k, j) => (k ? o0 + 1 + (k - 1) * 3 + j : o0), tri = (x, y, z) => (under ? I.push(x, y, z) : I.push(x, z, y));
+        for (let j = 0; j < 2; j++) { tri(v(0), v(1, j), v(1, j + 1)); for (let k = 1; k < K5; k++) { tri(v(k, j), v(k + 1, j), v(k + 1, j + 1)); tri(v(k, j), v(k + 1, j + 1), v(k, j + 1)); } }
+      }
+      const q = new THREE.BufferGeometry(); q.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); q.setIndex(I); q.computeVertexNormals(); return q;
+    });
+    put(g, cloth(0), S(hex), 0, 0, 0); put(g, cloth(1), S(dk(hex, 0.62)), 0, 0, 0);
+    // thin bars, three sided, from a to b
+    put(g, G("brollybars," + K5, function () {
+      const P = [], Q = [], n = new THREE.Vector3(), u = new THREE.Vector3(), w = new THREE.Vector3(), A = new THREE.Vector3(), B = new THREE.Vector3();
+      const bar = (a, b, r) => { A.set(...a); B.set(...b); n.subVectors(B, A).normalize(); u.set(0, 1, 0); if (Math.abs(n.y) > 0.9) u.set(1, 0, 0); w.crossVectors(n, u).normalize(); u.crossVectors(w, n); const at = (o, i) => { const c = Math.cos(i * TAU / 3) * r, d = Math.sin(i * TAU / 3) * r; return [o.x + u.x * c + w.x * d, o.y + u.y * c + w.y * d, o.z + u.z * c + w.z * d]; };
+        for (let i = 0; i < 3; i++) { const m = (i + 0.5) * TAU / 3, nx = [0, 1, 2].map((k) => u.getComponent(k) * Math.cos(m) + w.getComponent(k) * Math.sin(m)), p = [at(A, i), at(A, i + 1), at(B, i + 1), at(A, i), at(B, i + 1), at(B, i)]; for (const v of p) { P.push(...v); Q.push(...nx); } } };
+      for (let i = 0; i < N; i++) {
+        const c = Math.cos(i / N * TAU), s = Math.sin(i / N * TAU), on = (t, e) => [c * R * t, rise(Math.min(1, t)) - e, s * R * t], T = [0.03, 0.48, 0.78, 1.015];
+        for (let k = 0; k < 3; k++) bar(on(T[k], 0.0042), on(T[k + 1], 0.0042), 0.0017); bar([c * 0.010, 0.625, s * 0.010], on(0.48, 0.0065), 0.0016);
+      }
+      const q = new THREE.BufferGeometry(); q.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); q.setAttribute("normal", new THREE.Float32BufferAttribute(Q, 3)); q.setIndex(P.map((_, i) => i).slice(0, P.length / 3)); return q;
+    }), S(0x9aa1a8), 0, 0, 0);
+    const st = S(0xb3b9bf), bk = S(0x17191d), wood = S(0x6b3f22);
+    cy(g, st, 0.0050, 0.0050, 0.680, 0, 0.500, 0, 0, 0, 0, 7); cy(g, bk, 0.0105, 0.0105, 0.046, 0, 0.612, 0, 0, 0, 0, 8); cy(g, bk, 0.0052, 0.0150, 0.012, 0, 0.843, 0, 0, 0, 0, 8); cy(g, st, 0.0032, 0.0050, 0.052, 0, 0.874, 0, 0, 0, 0, 6);
+    cy(g, S(0xc2a25a), 0.0098, 0.0112, 0.016, 0, 0.170, 0, 0, 0, 0, 10); tb(g, wood, "crook", [[0, 0.164, 0], [0, 0.120, 0], [0, 0.072, 0], [0, 0.036, 0.004], [0, 0.012, 0.020], [0, 0.011, 0.045], [0, 0.030, 0.062], [0, 0.050, 0.064]], 0.0113, 16); K.sh(g, wood, 0.0113, 0, 0.050, 0.064, 1, 1, 1);
+    hold(g, { kg: 0.5, how: "brolly", grip: [0, 0.110, 0], r: 0.0115, top: TOP, box: [2 * R, 0.90, 2 * R] });
   });
 
   /* A ROD REST let into the ground: a post, and the tube at its top a rod's butt stands in, leaning out by 0.5. The rod's

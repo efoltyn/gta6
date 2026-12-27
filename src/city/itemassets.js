@@ -2496,17 +2496,6 @@
       bx(g, alu, 0.010, 0.0012, 0.020, 0, 0.1225, 0.006);
       cy(g, aluD, 0.003, 0.003, 0.0012, 0, 0.1226, -0.008, 0, 0, 0, 8);
     },
-    // A COFFEE: the 12 oz paper cup, the corrugated sleeve and the sip lid.
-    coffeecup: function (g) {
-      const cup = S(0xf4f1ea), sleeve = S(0xb4844e), sleeveD = S(0x8e6538), lid = S(0x26282c);
-      cy(g, cup, 0.044, 0.031, 0.112, 0, 0.056, 0, 0, 0, 0, 14);
-      bd(g, sleeve, 0.0425, 0.046, 0.060, 14, 0.0365);
-      bd(g, sleeveD, 0.0428, 0.004, 0.081, 14);
-      bd(g, cup, 0.0455, 0.004, 0.112, 14);                                  // the rolled rim
-      bd(g, lid, 0.0465, 0.008, 0.118, 14, 0.0460);
-      cy(g, lid, 0.0385, 0.0420, 0.009, 0, 0.1265, 0, 0, 0, 0, 14);
-      bx(g, S(0x111214), 0.010, 0.002, 0.004, 0, 0.1312, 0.030);          // the sip slot
-    },
     // A SANDWICH: one wedge, standing on its crust, the CUT FACE to the front
     // (+Z): bread, lettuce, ham, cheese, bread, in a card base with a label.
     sandwich: function (g) {

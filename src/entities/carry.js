@@ -18,7 +18,7 @@
               sling      across the back on a strap, a hand on the strap
               back       on the back, on two straps
               pull       on its wheels behind him
-              cup tray clip card show present horn rod phone   in front of him
+              cup tray clip card show present horn rod brolly phone   in front of him
               hand       fixed in the fist, the arm his own
               cig        between the first two fingers
               fist palm  what has a shape of its own (hold.feel): upright in one fist, or lying on one palm
@@ -52,7 +52,7 @@
   const V3 = THREE.Vector3, QT = THREE.Quaternion, M4 = THREE.Matrix4;
   const cl = (x, a, b) => (x < a ? a : x > b ? b : x), sm = (k) => k * k * (3 - 2 * k), lerp = (a, b, t) => a + (b - a) * t;
   const damp = (a, b, r, dt) => a + (b - a) * (1 - Math.exp(-r * dt));
-  const X = new V3(1, 0, 0), Y = new V3(0, 1, 0);
+  const X = new V3(1, 0, 0), Y = new V3(0, 1, 0), _box = new THREE.Box3();
   const _a = new V3(), _b = new V3(), _c = new V3(), _n = new V3(), _f = new V3(), _x = new V3(), _z = new V3(), _w = new V3(), _s = new V3();
   const _q = new QT(), _q2 = new QT(), _q3 = new QT(), _m = new M4(), _m2 = new M4(), _e = new THREE.Euler(0, 0, 0, "YXZ");
 
@@ -217,6 +217,14 @@
       const M = mouth(B), p = [M[0] + s * 0.02, M[1] - 0.105, M[2] + 0.075];
       return one(s, { p, n: [s * 0.94, 0, 0.30], f: [-s * 0.45, 0.10, 0.88], pose: hookOf(B, h.r), e: [s * 0.42, -0.78, -0.46] }, { at: h.grip, c: p, q: turn(X, -0.04) });
     },
+    /* An umbrella: its handle upright in the fist before the breast, the shaft past that side of his head and leaning
+       back, the cloth a hand's breadth over his hair. */
+    brolly(B, h, s) {
+      const E = eyes(B), N = B.ch.neck; N.updateWorldMatrix(true, true); const hair = _box.setFromObject(N).max.y - B.ch.group.matrixWorld.elements[13], back = 0.22;
+      const y = cl(hair, E[1] + 0.10, E[1] + 0.26) + 0.095 - (h.top - h.grip[1]) * Math.cos(back), p = [s * 0.170, y, Math.max(0.235, B.front(y, y + 0.05, 0.16) + 0.12)], q = mul(turn(X, -back), turn(AXES[2], s * 0.05));
+      const go = (a) => new V3().fromArray(a).applyQuaternion(q).toArray();
+      return one(s, { p, n: go([s * 0.90, 0, 0.44]), f: go([-s * 0.52, 0, 0.85]), pose: hookOf(B, h.r), e: [s * 0.40, -0.74, -0.54], give: 0.8 }, { at: h.grip, c: p, q });
+    },
     // a fishing rod, tip up and out over the water; the other hand at the reel
     rod(B, h, s) {
       const y = B.hip + 0.16, p = [s * 0.13, y, B.front(y, y + 0.08) + 0.16], tilt = 0.62, q = turn(X, tilt), up = new V3(0, 1, 0).applyQuaternion(q);
@@ -232,7 +240,7 @@
        down at the far hip; the hand of that shoulder has hold of the strap on his chest. */
     sling(B, h, s) {
       const b = h.box, i = sorted(b), L = b[i[2]], H = b[1], D = b[0] === L ? b[2] : b[0], tip = s * 0.50, y = B.hip + 0.155, z = -(B.rear(y - 0.14, y + 0.20, 0.14) + D / 2 + 0.002);
-      const q = mul(turn(AXES[2], tip), mul(turn(Y, Math.PI / 2 * -s), new QT()));
+      const q = mul(turn(AXES[2], tip), turn(Y, Math.PI / 2));
       const o = { c: [0, y, z], q, lean: Math.min(0.13, 0.03 + h.kg * 0.0055), sway: 0, strap: { s, L, H, D, tip, y, z } };
       // where the strap crosses his chest, and the way it runs there
       const t = 0.27, x0 = B.ax * 0.57, y0 = B.sh + 0.070, x1 = -B.side(-s, B.hip + 0.13) * 0.93, y1 = B.hip + 0.13, dx = x0 - x1, dy = y0 - y1, dl = Math.hypot(dx, dy), cx = s * lerp(x0, x1, t), cy = lerp(y0, y1, t);
@@ -283,7 +291,7 @@
     },
   };
   // where his eyes are, the head up and straight
-  function eyes(B) { const N = B.ch.neck, R = B.ch.faceRest || {}, P = N.position, S = N.scale; return [0, (P.y + (R.eyeY || 0.30) * S.y) * B.k, (P.z + (R.eyeZ || 0.21) * S.z) * B.k]; }
+  function eyes(B) { const N = B.ch.neck, R = B.ch.faceRest || {}, P = N.position, S = N.scale; return [0, (P.y + (0.30 + (R.eyeY || 0)) * S.y) * B.k, (P.z + (R.eyeZ || 0.21) * S.z) * B.k]; }      // (character.js counts eyeY from 0.30 up)
   // a flat thing standing at c with its face to his eyes (they are `nod` lower by then), leaning over by `roll`
   function facing(B, c, roll, nod) { const E = eyes(B), z = new V3(E[0] * 0.5 - c[0] * 0.5, E[1] - nod - c[1], E[2] + nod * 0.5 - c[2]).normalize(), x = new V3().crossVectors(Y, z).normalize(); return new QT().setFromRotationMatrix(_m.makeBasis(x, new V3().crossVectors(z, x), z)).multiply(turn(AXES[2], -roll)); }
   /* ANYTHING IN ONE HAND. Where it lies there is said here, in the right hand's own metres: its point o at c, turned by q
@@ -408,7 +416,7 @@
     if (o.wear) { o.wear(how); h = numbers(obj, o); }
     if (!H) {
       H = { ch, obj, h, how, side, kg: h.kg, keep: !!o.keep, onDrop: o.onDrop || null, on: { la: null, ra: null }, from: null, k: 1, T: 0.4, live: null, fit: null, par: null, size: sizeOf(o.scale || obj.userData.size || 1, new V3()),
-        th: 0, thv: 0, ph: 0, phv: 0, px: null, pz: 0, vx: 0, vz: 0, rx: 0, rz: 0, rl: 0, e: 0, lift: 0, head: null, lid: 0, lidTo: 0, wx: null, wz: 0, state: "", sway: 0, lean: 0, look: 0, tilt: 0, strap: null, pen: null, t: 0, own: false, bent: 0, bent0: 0, eye: null, vm: null, vmParts: null, near: null, move: null, pose: "" };
+        th: 0, thv: 0, ph: 0, phv: 0, px: null, pz: 0, vx: 0, vz: 0, rx: 0, rz: 0, rl: 0, e: 0, lift: 0, head: null, lid: 0, lidTo: 0, round: null, via: null, wx: null, wz: 0, state: "", sway: 0, lean: 0, look: 0, tilt: 0, strap: null, pen: null, t: 0, own: false, bent: 0, bent0: 0, eye: null, vm: null, vmParts: null, near: null, move: null, pose: "" };
       const list = L || (ch._carry = []); list.push(H); WHO.set(obj, ch);
     } else { H.h = h; H.how = how; H.side = side; H.kg = h.kg; sizeOf(o.scale || obj.userData.size || 1, H.size); if (o.keep != null) H.keep = !!o.keep; if (o.onDrop) H.onDrop = o.onDrop; }
     H.state = "";
@@ -421,8 +429,8 @@
   /* The thing taken into this way of holding it, from wherever it and the arms are. */
   function settle(H, how, at, grab) {
     const ch = H.ch, B = measure(ch); if (!B) return false;
-    const s = H.side === "l" ? 1 : -1, o = H.obj, h = H.h, off0 = H.obj.parent === ch.body ? VIA[H.kind] : null;
-    H.on.la = H.on.ra = null; H.live = H.fit = H.C = H.glue = H.via = H.worn = H.eye = H.up = null; H.dir = 1; H.kind = how; H.sway = H.lean = H.look = H.tilt = 0;
+    const s = H.side === "l" ? 1 : -1, o = H.obj, h = H.h, off0 = o.parent === ch.body ? VIA[H.kind] : null, worn = off0 && WORN[H.kind], hung = H.live && H.kind !== "pull" && o.parent === H.par ? H.live : null;
+    strapOff(H); H.on.la = H.on.ra = null; H.live = H.fit = H.C = H.glue = H.via = H.round = H.eye = H.up = null; H.dir = 1; H.kind = how; H.sway = H.lean = H.look = H.tilt = 0;
     let par = ch.body;
     if (LIVE[how]) {
       H.live = hangOf(B, h, s, how); par = how === "pull" ? ch.group : (H.side === "l" ? ch.sockets.leftHand : ch.sockets.rightHand) || ch.low[keyOf(H.side)];
@@ -438,9 +446,11 @@
       H.head = null; if (F.seat && H.on[keyOf(H.side)]) { par = ch.parts[keyOf(H.side)].userData.cap; H.fit = F.seat; if (F.head) H.head = { q: ch.neck.quaternion.clone(), look: 0, tilt: 0 }; }
       else if (F.inHand) { par = ch.parts[keyOf(H.side)].userData.cap; H.fit = inFist(B, h, s, "card", H.side); }
       else { // (its middle, or the point of it that is named, comes to c)
-        const q = F.q, at0 = F.at || h.mid; _a.fromArray(at0).applyQuaternion(q); H.fit = { p: new V3().fromArray(F.c).sub(_a), q }; H.C = F;
+        const q = F.q, at0 = F.at || h.mid, k = keyOf(H.side); _a.fromArray(at0).applyQuaternion(q); H.fit = { p: new V3().fromArray(F.c).sub(_a), q }; H.C = F;
+        // (out of nowhere it comes up in the hand, and is in it from then on)
+        if (RISES[how] && !at && !o.parent && H.on[k]) { par = ch.parts[k].userData.cap; H.fit = inHand(ch, B, k, H.on[k], H.fit); H.C = null; }
       }
-      strapOff(H); if (how === "clip" && h.pen !== 0 && H.on[keyOf(other(H.side))]) H.pen = penIn(B, ch, other(H.side)); if (F.strap && CBZ.wornKit && CBZ.wornKit.sling) { H.strap = CBZ.wornKit.sling(ch, F.strap, h.strapHex || 0x1d1e21); if (H.strap) { H.strap.userData.noBodyVolume = true; ch.body.add(H.strap); } }
+      if (how === "clip" && h.pen !== 0 && H.on[keyOf(other(H.side))]) H.pen = penIn(B, ch, other(H.side)); if (F.strap && CBZ.wornKit && CBZ.wornKit.sling) { H.strap = CBZ.wornKit.sling(ch, F.strap, h.strapHex || 0x1d1e21); if (H.strap) { H.strap.userData.noBodyVolume = true; ch.body.add(H.strap); } }
     }
     // from where it is
     o.updateWorldMatrix(true, false); _m.copy(o.matrixWorld); const far = !o.parent;
@@ -454,14 +464,22 @@
     // (too far to have been in his hands: it is there, it does not fly in)
     if (far || H.from.P.length() * ps > 3.2) { H.from.P = null; }
     H.T = 0.34 + Math.min(0.30, H.kg * 0.018); H.k = at ? 1 : 0;
-    const by = VIA[how] || off0; if (by && H.from.P) { if (H.P) H.via = by(B, s).multiplyScalar(2 / ps).addScaledVector(H.from.P, -0.5).addScaledVector(H.P, -0.5); else if (how !== "pull") { H.via = by(B, s).setY(B.sh * 0.72).multiplyScalar(B.u); H.worn = new M4().copy(ch.body.matrixWorld).invert().multiply(_m); } }
-    for (const k of ["la", "ra"]) { const A = H.on[k]; if (A) CBZ.charSetHandPose(ch, k === "la" ? "l" : "r", A.pose); }
+    const by = VIA[how] || off0, key = keyOf(H.side);
+    if (H.from.P && !grab && (worn ? how === "hang" || how === "neck" : WORN[how] && hung)) { H.round = roundOf(H, B, s, hung); H.T = 0.60 + Math.min(0.25, H.kg * 0.012); if (!H.on[key]) H.on[key] = { until: true, q: new QT(), e: 0, pz: 0, h: REST[key].clone(), pose: "relaxed" }; }      // (until: this arm has nothing more to do with it once it is there)
+    else if (by && H.from.P && H.P) H.via = by(B, s).multiplyScalar(2 / ps).addScaledVector(H.from.P, -0.5).addScaledVector(H.P, -0.5);
+    for (const k of ["la", "ra"]) { const A = H.on[k]; if (A && !(H.round && k === key)) CBZ.charSetHandPose(ch, k === "la" ? "l" : "r", A.pose); }
     if (H.on.la || H.on.ra) { const c = ch._stA; if (ch._stHk > 0 && CBZ.stands && c) CBZ.stands.clear(ch, 0); }
-    if (!H.live) place(H);
+    if (H.live) hangThing(ch, H, 1); else place(H);
     weigh(ch);
     return true;
   }
   function grabArm(ch, k) { const p = ch.parts[k], l = ch.low[k], c = p && p.userData.cap; return p && l ? { q: p.quaternion.clone(), e: l.rotation.x, pz: p.position.z, h: c ? c.quaternion.clone() : new QT() } : null; }
+  // the same place of a thing, told from the hand that has it there
+  const RISES = { cup: 1, horn: 1, brolly: 1 };
+  function inHand(ch, B, k, A, fit) {
+    const cap = ch.parts[k].userData.cap, was = grabArm(ch, k); poseArm(ch, k, A); cap.updateWorldMatrix(true, false);
+    _m.compose(_a.copy(fit.p).multiplyScalar(B.u), fit.q, _s.set(1, 1, 1)).premultiply(ch.body.matrixWorld).premultiply(_m2.copy(cap.matrixWorld).invert()); const p = new V3(), q = new QT(); _m.decompose(p, q, _s); p.multiplyScalar(worldScale(cap)); poseArm(ch, k, was); return { p, q };
+  }
   // fixed in the fist: its grip on the hand's own axis, its long way along it (or, a flat thing, in the pinch)
   function inFist(B, h, s, pose, side) {
     const c = pointOf(pose), mir = side === "l" ? -1 : 1, S = B.hand, G = h.grip || h.mid, q = new QT();
@@ -475,6 +493,42 @@
   }
   // what goes up on to the back or the shoulder goes round him, not through him
   const VIA = { sling: (B, s) => new V3(s * 0.52, B.sh * 0.90, 0.16), back: (B) => new V3(0.50, B.sh * 0.95, 0.10), shoulder: (B, s) => new V3(s * 0.36, B.sh + 0.10, 0.44) };
+  /* FROM THE HAND ON TO HIS BACK, OR OFF IT INTO THE HAND: round that side of him and lying along him all the way. The hand
+     has it by its handle where it is beside him: he swings it back and it goes on round, or it comes round to where his hand
+     waits for it. from, to: where its middle is about his spine (an angle from right behind him, how far out, how high) and
+     how it is turned, in his own frame. */
+  const WORN = { sling: 1, back: 1 };
+  function roundOf(H, B, s, hung) {
+    const h = H.h, L = H.live || hung, at = (c, q) => ({ a: Math.atan2(s * c.x, -c.z), r: Math.hypot(c.x, c.z), y: c.y, q });
+    _m2.copy(H.ch.body.matrixWorld).invert().multiply(_m).decompose(_a, _q, _s); const from = at(_a.multiplyScalar(B.k).add(_b.fromArray(h.mid).applyQuaternion(_q)), _q.clone()); let to;
+    if (H.live) { const R = B.arm + B.fore - L.c[2] * B.hand; to = at(_b.fromArray(h.mid).sub(_c.fromArray(L.G)).applyQuaternion(L.q0).add(_c.set(s * (B.ax + Math.sin(L.out) * R), B.sh - Math.cos(L.out) * R, 0.02)), L.q0); }
+    else to = at(_b.fromArray(H.C.c), H.fit.q);
+    const y = Math.min(from.y, to.y), wide = B.side(s, y, y + 0.25) + h.box[sorted(h.box)[0]] / 2 + 0.10;
+    return { from, to, s, off: !!H.live, bulge: Math.max(0, wide - (from.r + to.r) / 2), G: L.G, c: L.c, pose: L.pose, was: H.ch.parts[keyOf(H.side)].userData.cap.userData.handPose, hold: { p: [0, 0, 0], n: [0, 0, 0], f: [0, -1, 0], e: [0, 0.8, -0.2], c: L.c, pose: L.pose, give: 0.95 } };
+  }
+  // -> its middle (_rc) and its turn (_rq) now, and where its handle is then (_rg), metres in his own frame
+  const _rc = new V3(), _rq = new QT(), _rg = new V3();
+  function roundAt(H, k) {
+    const W = H.round, F = W.from, T = W.to, v = sm(cl(k, 0, 1)), a = lerp(F.a, T.a, v), r = lerp(F.r, T.r, v) + W.bulge * Math.sin(Math.PI * v), low = W.off ? cl((v - 0.10) / 0.90, 0, 1) : cl(v / 0.90, 0, 1);
+    _rc.set(W.s * r * Math.sin(a), lerp(F.y, T.y, low), -r * Math.cos(a)); _rq.copy(F.q).slerp(T.q, v);
+    _rg.fromArray(W.G).sub(_b.fromArray(H.h.mid)).applyQuaternion(_rq).add(_rc); return a;
+  }
+  // how much of it hangs from the hand
+  const MEET = 0.70, inHandNow = (H) => (H.round.off ? sm(cl((H.k - MEET + 0.04) / 0.10, 0, 1)) : 1 - sm(cl((H.k - 0.94 + MEET) / 0.10, 0, 1)));
+  // its place in the world (_m)
+  function roundPlace(H) {
+    const ch = H.ch, B = measure(ch), cap = ch.parts[keyOf(H.side)].userData.cap, w = cap ? inHandNow(H) : 0; roundAt(H, H.k); ch.body.updateWorldMatrix(true, false);
+    if (w > 0) { cap.updateWorldMatrix(true, false); const W = H.round; ch.body.worldToLocal(_a.set(W.c[0] * (cap.userData.side < 0 ? -1 : 1), W.c[1], W.c[2]).applyMatrix4(cap.matrixWorld)).multiplyScalar(B.k).sub(_rg); _rc.addScaledVector(_a, w * (1 - sm(cl((_a.length() - 0.10) / 0.22, 0, 1)))); }      // (a hand that is off with a gun does not take it along)
+    _rc.sub(_b.fromArray(H.h.mid).applyQuaternion(_rq)).multiplyScalar(B.u); return _m.compose(_rc, _rq, _s.copy(H.size).multiplyScalar(B.u)).premultiply(ch.body.matrixWorld);
+  }
+  // his arm meanwhile: to the handle where he meets it, with that, and on to how it is to be
+  function roundArm(H, key, A, e, pz) {
+    const ch = H.ch, W = H.round, B = measure(ch), k = H.k, a = roundAt(H, W.off ? Math.max(k, MEET) : Math.min(k, 1 - MEET)), C = W.hold, F = H.from[key], sa = W.s * Math.sin(a), ca = -Math.cos(a);
+    _rg.toArray(C.p); C.n[0] = sa * 0.95; C.n[1] = 0.12; C.n[2] = ca * 0.95; C.e[0] = W.s * 0.30; const S = solveArm(B, W.s, C, _GO[key]), w1 = W.off ? sm(cl((k - 0.20) / (MEET - 0.20), 0, 1)) : sm(cl(k / 0.15, 0, 1)), w2 = W.off ? sm(cl((k - MEET) / (1 - MEET), 0, 1)) : sm(cl((k - 0.34) / 0.50, 0, 1));
+    const O = _RA; O.q.copy(F.q); O.e = F.e; O.pz = F.pz; O.h.copy(F.h); if (S) { O.q.slerp(S.q, w1); O.e = lerp(O.e, S.e, w1); O.pz = lerp(O.pz, S.pz, w1); O.h.slerp(S.h, w1); }
+    O.q.slerp(A.q, w2); O.e = lerp(O.e, e, w2); O.pz = lerp(O.pz, pz, w2); O.h.slerp(A.h, w2); return O;
+  }
+  const _RA = armOf();
   // where it is, of the way from where he took it to how he holds it, in the frame it hangs in
   const _wq = new QT();
   function way(H, p, q) {
@@ -485,9 +539,12 @@
     q.setFromAxisAngle(X, H.bent0).multiply(F.Q).slerp(H.Q, u).premultiply(_wq.setFromAxisAngle(X, -H.bent)); return u;
   }
   function place(H) {
-    if (H.live) return; const o = H.obj, u = way(H, o.position, o.quaternion); _s.copy(H.size).multiplyScalar(1 / H.ps);
+    if (H.live) return; const o = H.obj;
+    if (H.round && H.k < 1) { roundPlace(H); o.parent.updateWorldMatrix(true, false); _m2.copy(o.parent.matrixWorld).invert().multiply(_m).decompose(o.position, o.quaternion, o.scale); if (H.strap) H.strap.visible = H.k > 0.8; return; }
+    const u = way(H, o.position, o.quaternion); _s.copy(H.size).multiplyScalar(1 / H.ps);
     if (u >= 1) o.scale.copy(_s); else o.scale.copy(H.from.S).lerp(_s, u);
     if (H.strap) H.strap.visible = u > 0.86;
+    if (H.kind === "brolly" && H.k < 1) { const w = lerp(0.14, 1, sm(cl((H.k - 0.45) / 0.55, 0, 1))); o.scale.x *= w; o.scale.z *= w; }        // (shut until his arm is up)
   }
   /* THE HANDS STAY ON IT while it goes from the one place to the other: each hold in the thing's own
      frame, where it lay (a) and as he carries it (b). */
@@ -559,7 +616,7 @@
     return n;
   };
   carry.clear = function (ch) {
-    if (!ch) return; if (ch._phone) pocket(ch, ch._phone);
+    if (!ch) return; if (ch._phone) pocket(ch, ch._phone); if (ch._brolly) pocket(ch, ch._brolly);
     while (ch._carry && ch._carry.length) { const o = ch._carry[ch._carry.length - 1].obj; off(ch._carry[ch._carry.length - 1]); if (o.parent) o.parent.remove(o); }
     ch._carryHome = null;
   };
@@ -654,7 +711,7 @@
   };
   // from how he holds it back to where it is to lie (R: aim), T seconds; it is still his until he is told to drop it
   carry.lower = function (ch, obj, R, T) {
-    const H = pick(ch, obj); if (!H || !R) return false; H.from = { P: R.P, Q: R.Q, S: R.S, la: R.la || grabArm(ch, "la"), ra: R.ra || grabArm(ch, "ra") }; H.dir = -1; H.T = T; H.k = 1; H.eye = null;
+    const H = pick(ch, obj); if (!H || !R) return false; H.from = { P: R.P, Q: R.Q, S: R.S, la: R.la || grabArm(ch, "la"), ra: R.ra || grabArm(ch, "ra") }; H.dir = -1; H.T = T; H.k = 1; H.eye = H.round = null;
     H.glue = H.C ? glueOf(H, R.G, R.G.x, R.G.q) : null; const by = VIA[H.kind]; H.via = by && H.P ? by(measure(ch), H.side === "l" ? 1 : -1).multiplyScalar(2 / H.ps).addScaledVector(R.P, -0.5).addScaledVector(H.P, -0.5) : null; return true;
   };
 
@@ -663,7 +720,7 @@
   carry.toward = function (ch, obj, G, k, lens) {
     const H = pick(ch, obj); if (!H) return false; if (!G) { H.near = null; if (H.own) { H.own = false; H.T = 0.3; } return true; }
     const i = 1 - k; H.near = { H, G, k: i, W: new M4().compose(G.x, G.q, worldS(obj)) }; if (lens) return true;              // (nobody sees his body)
-    const R = carry.aim(ch, obj, G); H.from = { P: R.P, Q: R.Q, S: R.S, la: R.la || grabArm(ch, "la"), ra: R.ra || grabArm(ch, "ra") }; H.glue = H.via = null; H.own = true; H.dir = 1; H.bent = H.bent0 = 0; H.k = i;
+    const R = carry.aim(ch, obj, G); H.from = { P: R.P, Q: R.Q, S: R.S, la: R.la || grabArm(ch, "la"), ra: R.ra || grabArm(ch, "ra") }; H.glue = H.via = H.round = null; H.own = true; H.dir = 1; H.bent = H.bent0 = 0; H.k = i;
     for (const key of ["la", "ra"]) if (R[key]) { const side = key === "la" ? "l" : "r"; if (k > 0.5) CBZ.charSetHandPose(ch, side, R[key].pose); carry.poseArm(ch, side, R[key], sm(k)); }      // (new fingers put the wrist straight)
     place(H); return true;
   };
@@ -735,7 +792,7 @@
       if (again && H.kind === "back") continue;
       if (no || st === "gone") {
         H.gone = (H.gone || 0) + dt; if (H.gone < 0.12 || !no) continue;
-        if (ch._phone && ch._phone.H === H) { pocket(ch, ch._phone); continue; }                       // (there is time for that)
+        if (H.ask) { pocket(ch, H.ask); continue; }                       // (there is time for that)
         if (!H.keep && H.kind !== "back" && H.kind !== "sling") { carry.spill(ch); return; }
         continue;
       }
@@ -748,9 +805,11 @@
   const REST = { la: turn(Y, -0.30).multiply(BASE.la), ra: turn(Y, 0.30).multiply(BASE.ra) };
   function arm(ch, H, key, A, dt, speed) {
     const part = ch.parts[key], low = ch.low[key], cap = part && part.userData.cap; if (!part || !low || part.visible === false) return;
-    const side = key === "la" ? "l" : "r", pose = H.pose || A.pose;
+    const W0 = H.round && H.k < 1 && key === keyOf(H.side) && H.from ? H.round : null, side = key === "la" ? "l" : "r";
+    const pose = W0 ? (W0.off ? (H.k > 0.34 ? A.pose : W0.was) : H.k < 0.36 ? W0.pose : A.pose) : H.pose || A.pose;
     if (cap && cap.userData.handPose !== pose && !cap.userData._planted && !(H.k < 1 && H.glue && H.glue[key])) CBZ.charSetHandPose(ch, side, pose);
     if (A.free) return;
+    if (A.until) { if (!W0) { H.on[key] = null; return; } A.q.copy(part.quaternion); A.e = low.rotation.x; A.pz = part.position.z; }
     const writes = H.pen && cap === H.pen.parent && speed < 0.3;
     let e = A.e, pz = A.pz;
     if (A.hang) {
@@ -770,6 +829,7 @@
     }
     const g = H.k < 1 && H.glue ? H.glue[key] : null, go = g ? along(ch, H, key, g) : null;
     if (go) { part.quaternion.copy(go.q); low.rotation.set(go.e, 0, 0); part.position.z = go.pz; if (cap) { if (cap.userData.handPose !== go.pose) CBZ.charSetHandPose(ch, side, go.pose); cap.quaternion.copy(go.h); CBZ.charWristTwist(ch, side); } return; }
+    if (W0 && H.from[key]) { const O = roundArm(H, key, A, e, pz); part.quaternion.copy(O.q); low.rotation.set(Math.min(0, O.e), 0, 0); part.position.z = O.pz; if (cap) { cap.quaternion.copy(O.h); CBZ.charWristTwist(ch, side); } return; }
     const F = H.from && H.from[key], u = H.k >= 1 || !F ? 1 : sm(cl(H.k * 1.15, 0, 1));
     if (u < 1) { _aq.copy(F.q).slerp(A.q, u); part.quaternion.copy(_aq); e = lerp(F.e, e, u); pz = lerp(F.pz, pz, u); } else part.quaternion.copy(A.q);
     const U = H.up && H.up.k > 0 ? H.up.A : null, ui = U ? sm(H.up.k) : 0; if (U) { part.quaternion.slerp(U.q, ui); e = lerp(e, U.e, ui); pz = lerp(pz, U.pz, ui); }
@@ -791,18 +851,26 @@
     if (!P) {
       const side = o.side || (!taken(ch, "r") && !armLost(ch, "r") ? "r" : "l"); if (taken(ch, side) || armLost(ch, side)) return null;
       const obj = o.prop || IDLE.pop() || carry.model("phone", { hand: 1, screen: lit }); if (!obj) return null; if (obj.parent) obj.parent.remove(obj);
-      P = { obj, own: !o.prop, how: "", lit: "", both: false, miss: 0, side, H: null };
+      P = { at: "_phone", obj, own: !o.prop, how: "", lit: "", both: false, miss: 0, side, H: null };
     }
     P.miss = 0;
     if (P.own && P.lit !== lit) { P.lit = lit; const m = carry.model("phone", { hand: 1, screen: lit }); if (m) { P.obj.geometry = m.geometry; P.obj.material = m.material; if (ch.group) ch.group._cbzInstancedAll = false; } }
     if (P.how !== how || P.both !== both) {
       const H = carry(ch, P.obj, { how, side: P.side, keep: !!o.keep, T: 0.46, hold: both ? Object.assign({ both: 1 }, TELL) : P.own ? TELL : null }); if (!H) { if (ch._phone === P) ch._phone = null; return null; }
-      P.H = H; P.how = how; P.both = both; ch._phone = P;
+      P.H = H; H.ask = P; P.how = how; P.both = both; ch._phone = P;
     } else if (P.H.dir < 0) { P.H.dir = 1; if (P.H.k >= 1) P.H.k = 0.999; }
     return P.obj;
   };
-  function pocket(ch, P) { const o = P.obj; ch._phone = null; if (ch._carry && ch._carry.indexOf(P.H) >= 0) off(P.H); if (o.parent) o.parent.remove(o); if (P.own && IDLE.length < 24) IDLE.push(o); }
-  function rings(ch, P) { if (!ch._carry || ch._carry.indexOf(P.H) < 0) { ch._phone = null; return; } if (++P.miss > 3 && P.H.dir > 0) { P.H.dir = -1; P.H.T = 0.34; } }
+  /* AN UMBRELLA, asked for in the same way for as long as it rains on him: up and open in a free hand (the left first);
+     nobody asks, and it is shut and gone. hex: its cloth. */
+  carry.umbrella = function (ch, hex) {
+    if (!ch || !ch.body || !ch.parts || wanted(ch)) return null; let P = ch._brolly; if (P && !(ch._carry && ch._carry.indexOf(P.H) >= 0)) P = ch._brolly = null;
+    if (P) { P.miss = 0; if (P.H.dir < 0) { P.H.dir = 1; P.H.T = 0.8; if (P.H.k >= 1) P.H.k = 0.999; } return P.obj; }
+    const side = ["l", "r"].find((s) => !taken(ch, s) && !armLost(ch, s)), obj = side && carry.model("umbrella", { hex }); if (!obj) return null;
+    const H = carry(ch, obj, { side, T: 0.8 }); if (!H) return null; H.ask = ch._brolly = { at: "_brolly", obj, own: false, miss: 0, side, H }; return obj;
+  };
+  function pocket(ch, P) { const o = P.obj; ch[P.at] = null; if (ch._carry && ch._carry.indexOf(P.H) >= 0) off(P.H); if (o.parent) o.parent.remove(o); if (P.own && IDLE.length < 24) IDLE.push(o); }
+  function rings(ch, P) { if (!ch._carry || ch._carry.indexOf(P.H) < 0) { ch[P.at] = null; return; } if (++P.miss > 3 && P.H.dir > 0) { P.H.dir = -1; P.H.T = 0.34; } }
   // he turns his head: it stays against it
   function toHead(ch, H) {
     const N = ch.neck, A = H.on[keyOf(H.side)], W = H.head, u = N.userData; if (!A || (Math.abs(W.q.dot(N.quaternion)) > 0.999995 && Math.abs((u.tiltX || 0) - W.look) + Math.abs((u.tiltZ || 0) - W.tilt) < 0.004)) return;
@@ -820,7 +888,7 @@
   const HC_L = 0.24, HC_G = 9.8, HC_DAMP = 15, HC_DRIVE = 0.45;
   carry.frame = function (ch, dt) {
     if (ch._wield) wielded(ch, ch._wield);
-    if (ch._phone) rings(ch, ch._phone);
+    if (ch._phone) rings(ch, ch._phone); if (ch._brolly) rings(ch, ch._brolly);
     const L = ch._carry || NONE;
     for (let i = 0; i < L.length; i++) {
       const H = L[i]; if (H.obj.parent !== H.par) { off(H); i--; if (!ch._carry) return; continue; }        // (somebody took it off him)
@@ -830,7 +898,7 @@
       if (H.live && H.kind !== "lap") hangThing(ch, H, dt); else if (H.k < 1 || H.fresh) place(H);
       H.fresh = H.k < 1;
       if (H.own) continue;                                                 // (a take or a set-down has the time of it: systems/verbs_pickup.js)
-      if (H.dir < 0) { H.k = Math.max(0, H.k - dt / H.T); if (H.k <= 0 && ch._phone && ch._phone.H === H) { pocket(ch, ch._phone); i--; if (!ch._carry) break; } } else if (H.k < 1) H.k = dt >= 1 ? 1 : Math.min(1, H.k + dt / H.T);
+      if (H.dir < 0) { H.k = Math.max(0, H.k - dt / H.T); if (H.k <= 0 && H.ask) { pocket(ch, H.ask); i--; if (!ch._carry) break; } } else if (H.k < 1) H.k = dt >= 1 ? 1 : Math.min(1, H.k + dt / H.T);
     }
     const W = ch._carry, nu = ch.neck && ch.neck.userData; if (!nu) return;
     if (W && (W.look || W.tilt)) { nu.tiltX = damp(nu.tiltX || 0, W.look, 7, dt); nu.tiltZ = damp(nu.tiltZ || 0, W.tilt, 7, dt); ch._carryLook = 1; }
@@ -862,15 +930,15 @@
     into(H, par, _b, _q2);
   }
   // a world place and turn, into its parent's frame; part of the way while it is still coming
+  const _rq2 = new QT();
   function into(H, par, p, q) {
     const o = H.obj, F = H.from; par.updateWorldMatrix(true, false); _m.copy(par.matrixWorld).invert(); _c.copy(p).applyMatrix4(_m);
     par.getWorldQuaternion(_q3); _q3.invert().multiply(q); const u = H.k >= 1 || !F || !F.P ? 1 : sm(cl(H.k, 0, 1));
     if (u >= 1) { o.position.copy(_c); o.quaternion.copy(_q3); o.scale.copy(H.size).multiplyScalar(1 / H.ps); return; }
-    // (off his back or his shoulder: from there, wherever this arm is by now, and round his side)
-    if (H.worn) { _m2.multiplyMatrices(H.ch.body.matrixWorld, H.worn).premultiply(_m).decompose(F.P, F.Q, F.S); _w.copy(H.via).applyMatrix4(H.ch.body.matrixWorld).applyMatrix4(_m); }
+    if (H.round) { _rq2.copy(_q3); roundPlace(H); _m2.copy(par.matrixWorld).invert().multiply(_m).decompose(o.position, o.quaternion, o.scale); const w = sm(cl((H.k - 0.62) / 0.38, 0, 1)); o.quaternion.slerp(_rq2, w); o.position.lerp(_c, w); return; }
     // (its handle stays in the fist: the rest of it swings under that)
     _s.fromArray(H.live.G).multiplyScalar(1 / H.ps); _c.add(_b.copy(_s).applyQuaternion(_q3)); _a.copy(_s).applyQuaternion(F.Q).add(F.P);
-    if (H.worn) { _w.multiplyScalar(2).addScaledVector(_a, -0.5).addScaledVector(_c, -0.5); _a.multiplyScalar((1 - u) * (1 - u)).addScaledVector(_w, 2 * u * (1 - u)).addScaledVector(_c, u * u); } else _a.lerp(_c, u);
+    _a.lerp(_c, u);
     o.quaternion.copy(F.Q).slerp(_q3, u); o.position.copy(_a).sub(_b.copy(_s).applyQuaternion(o.quaternion)); o.scale.copy(F.S).lerp(_s.copy(H.size).multiplyScalar(1 / H.ps), u);
   }
   /* ON ITS WHEELS: they stay on the ground and follow the hand, as a trailer follows. */
