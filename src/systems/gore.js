@@ -152,14 +152,7 @@
     CBZ.cityKillPed = function (ped, imp, cause) {
       killCtx = { ped, imp, cause, used: false };
       try { return orig(ped, imp, cause); }
-      finally {
-        killCtx = null;
-        // peds.js's own explosion limb-hide (it sets ped._lostLimb AFTER our
-        // gore pass ran) gets ADOPTED into the severed registry: it gains a
-        // stump cap, a matching flying part, and the guaranteed restore-on-
-        // reuse audit — instead of being a bare invisible limb.
-        adoptLostLimb(ped, imp);
-      }
+      finally { killCtx = null; }
     };
     CBZ.cityKillPed._goreTap = true;
     killTapped = true;
@@ -316,7 +309,7 @@
   // A, over the whole picture, is the fine spray behind a wound: hundreds of
   // specks too small for a drop each (sprayPrint; aCell.z at or below -10).
   const CELL_POOL = [0, 0.25, 0.25], CELL_DROP = [0.25, 0.25, 0.25], CELL_DOT = [0.5, 0.25, 0.25], CELL_DRIP = [0.75, 0.25, 0.25];
-  const CELL_SMEAR = [0, 0, 0.25], CELL_PRINT = [0.25, 0, 0.25], CELL_TREAD = [0.5, 0, 0.25];
+  const CELL_SMEAR = [0, 0, 0.25], CELL_PRINT = [0.25, 0, 0.25], CELL_TREAD = [0.5, 0, 0.25], CELL_WIPE = [0.75, 0, 0.25];
   const CELL_SPLAT = [[0, 0.5, 0.5], [0.5, 0.5, 0.5]];                   // thrown one way, thrown all round
   const CELL_SPECKS = [0, 0, 1];
   const POOL_THR = 0.42;                 // a pool's edge sits at 0.58 of its half-quad
@@ -468,6 +461,18 @@
     };
   }
 
+  /* a length of floor wiped with it: streaks along the way it went, no head and
+     no tail, each streak letting go at its own place, so that one laid over the
+     end of another goes on */
+  function fieldWipe(seed) {
+    return function (u, v) {
+      const side = 1 - Math.abs(u + (ldFbm(v * 2.2, 0, seed, 2) - 0.5) * 0.24) / (0.6 + 0.34 * ldFbm(v * 3.1, u > 0 ? 5 : 9, seed + 5, 2));
+      if (side <= 0) return 0;
+      const end = (0.97 - Math.abs(v)) / (0.1 + 0.8 * ldNoise(u * 7 + 20, v > 0 ? 3.5 : 8.5, seed + 11));
+      return Math.min(1, side * 3) * Math.max(0, Math.min(1, end)) * (0.22 + 0.78 * clamp01((ldFbm(u * 9, v * 0.55, seed + 3, 3) - 0.3) * 2.3));
+    };
+  }
+
   // a noise that repeats after n steps
   function ldTile(x, y, n, s) {
     const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy, x0 = ix % n, y0 = iy % n, x1 = (x0 + 1) % n, y1 = (y0 + 1) % n;
@@ -503,7 +508,7 @@
     const cells = [
       [CELL_POOL, fieldPool()], [CELL_SPLAT[0], fieldSplat(41, true)], [CELL_SPLAT[1], fieldSplat(57, false)],
       [CELL_DROP, fieldDrop(71)], [CELL_DOT, fieldDot(83)], [CELL_DRIP, fieldDrip(97)], [CELL_SMEAR, fieldSmear(101)],
-      [CELL_PRINT, fieldPrint()], [CELL_TREAD, fieldTread()],
+      [CELL_PRINT, fieldPrint()], [CELL_TREAD, fieldTread()], [CELL_WIPE, fieldWipe(131)],
     ];
     for (let k = 0; k < cells.length; k++) {
       const c = cells[k][0], fn = cells[k][1], C = c[2] * W, x0 = c[0] * W, y0 = c[1] * W;
@@ -2932,21 +2937,19 @@
     airCause = "spray";
     if (lod >= 0.35) airMist(x, y, z, dx * 3, 0.3, dz * 3, 0.05, 0.2, 0.22, 0.24);
   }
-  // a blast: drops out in every direction, fast, and one wide dark puff
-  function blastBlood(x, y, z, amt, lod) {
-    const n = Math.round(26 * amt * lod);
-    airMarkP = 0.4; airMarkK = 1.3; airCause = "blast";
+  // a blast: what it tears out of him goes the way the blast went, low and wide, with him
+  function blastBlood(x, y, z, amt, lod, dx, dz) {
+    const n = Math.round(30 * amt * lod), way = dx * dx + dz * dz > 0.01;
+    airMarkP = 0.5; airMarkK = 1.3; airCause = "blast";
     for (let i = 0; i < n; i++) {
-      const v = cone(0, 1, 0, 1.45);
-      const sp = 3 + Math.random() * 7;
-      airDrop(x + (Math.random() - 0.5) * 0.4, y + (Math.random() - 0.5) * 0.6, z + (Math.random() - 0.5) * 0.4,
-        v.x * sp, v.y * sp + 1.5, v.z * sp, rMM(0.4, 3.5), 0, 0, 0);
+      const v = way ? gcone(dx, 0.22, dz, 0.55) : cone(0, 1, 0, 1.45), u = Math.random(), sp = 1.5 + 9 * u * u;
+      airDrop(x + (Math.random() - 0.5) * 0.4, y - 0.55 + Math.random() * 0.9, z + (Math.random() - 0.5) * 0.4,
+        v.x * sp, v.y * sp + 0.8, v.z * sp, rMM(0.4, 4), 0, 0, 0);
     }
     airMarkP = 1; airMarkK = 1; airCause = "spray";
-    const nm = Math.max(1, Math.round(5 * lod));
-    for (let i = 0; i < nm; i++) {
-      const v = cone(0, 1, 0, 1.4), sp = 2 + Math.random() * 3;
-      airMist(x, y, z, v.x * sp, v.y * sp, v.z * sp, 0.08, 0.4 + Math.random() * 0.4, 0.3 + Math.random() * 0.15, 0.3);
+    if (lod >= 0.35) for (let i = 0; i < 4; i++) {
+      const v = way ? gcone(dx, 0.1, dz, 0.4) : cone(0, 1, 0, 1.4), sp = 3 + Math.random() * 4;
+      airMist(x + (Math.random() - 0.5) * 0.3, y - 0.6 + Math.random() * 0.9, z + (Math.random() - 0.5) * 0.3, v.x * sp, v.y * sp, v.z * sp, 0.05, 0.14 + Math.random() * 0.14, 0.14 + Math.random() * 0.14, 0.2);
     }
   }
   /* CAST-OFF. Blood on something that moves leaves it along the way it moves:
@@ -3578,9 +3581,9 @@
     if (l < 0.09 + Math.min(0.26, 0.13 * w.slid)) return;
     const x = (w.x + w.lx) / 2, z = (w.z + w.lz) / 2; w.lx = w.x; w.lz = w.z; w.slid += l;
     if (w.wipe < 0.2 || l > 1.2 || dist2Cam(x, z) > 50 * 50) return;
-    w.wipe -= 0.05 + 0.4 * l;
+    w.wipe -= 0.04 + 0.35 * l;
     const sy0 = seatY, ss0 = seatSolid; seatY = fy + 0.05; seatSolid = true;
-    try { layStain(x, z, CELL_SMEAR, 0.08 + Math.random() * 0.05 + 0.08 * Math.min(1, w.out / 300), l + 0.09, mx / l, mz / l, { growT: 0.05, grow0: 0.6, dryT: 26, thick: 0.35 + 0.4 * w.wipe, thr: 0.06 + 0.12 * (1 - w.wipe), alpha: 0.45 + 0.5 * w.wipe, broken: 0.35 }); } finally { seatY = sy0; seatSolid = ss0; }
+    try { layStain(x, z, CELL_WIPE, 0.09 + Math.random() * 0.06 + 0.1 * Math.min(1, w.out / 300), l * 1.7 + 0.1, mx / l, mz / l, { growT: 0.05, grow0: 0.6, dryT: 26, thick: 0.3 + 0.5 * w.wipe, thr: 0.08 + 0.5 * (1 - w.wipe), alpha: 0.9, broken: 0.15 }); } finally { seatY = sy0; seatSolid = ss0; }
     WOUND_AUDIT.smears++;
   }
   let _woundFrame = 0;
@@ -7003,14 +7006,14 @@
     else tubeIn(L.cx + 0.03 * R, L.cy, L.cz - 0.10 * R, 0.20 * R, o.stick * R, s + 1, BONE_C);
     if (!o.clean) for (let j = 0, m = 4 + (s % 3); j < m; j++) stripIn(L, Math.floor((j + 0.5 * ldHash(j, s, 71)) / m * L.n) % L.n, R * (o.neck ? 0.16 + 0.34 * ldHash(j, s, 73) : 0.35 + 0.65 * ldHash(j, s, 73)), R * (0.16 + 0.22 * ldHash(j, s, 79)), j % 3 === 2, s * 5 + j, o.neck);
   }
-  // a sleeve cut across: its own thickness, and the dark inside it
+  // a sleeve cut across: its own thickness and its inside, soaked; the limb in it closes it
   function closeCloth(L, c) {
-    const IN = [0, 0.005, 0.008, 0.014], UP = [0, -0.001, -0.02, -0.05], K = [0.6, 0.45, 0.16, 0.07];
+    const IN = [0, 0.005, 0.008, 0.014], UP = [0, -0.001, -0.02, -0.09], K = [0.6, 0.45, 0.2, 0.1];
     rings(L, 3, function (k, i) {
-      const w = k > 3 ? 0 : 1 - Math.min(0.8, IN[k] / L.len[i]), s = k > 3 ? 0.05 : K[k];
-      RV[0] = L.cx + (L.x[i] - L.cx) * w; RV[1] = L.cy + (L.y[i] - L.cy) * (k > 3 ? 0 : 1) + (k > 3 ? -0.05 : UP[k]); RV[2] = L.cz + (L.z[i] - L.cz) * w;
-      RV[3] = 0.10 * s + c.r * s * 0.8; RV[4] = c.g * s * 0.35; RV[5] = c.b * s * 0.35; RV[6] = picU(3, 0); RV[7] = picV(3, 0);
-    });
+      const w = 1 - Math.min(0.8, IN[k] / L.len[i]), s = K[k];
+      RV[0] = L.cx + (L.x[i] - L.cx) * w; RV[1] = L.y[i] + UP[k]; RV[2] = L.cz + (L.z[i] - L.cz) * w;
+      RV[3] = 0.16 * s + c.r * s * 0.8; RV[4] = c.g * s * 0.35; RV[5] = c.b * s * 0.35; RV[6] = picU(3, 0); RV[7] = picV(3, 0);
+    }, true);
   }
   /* A SKULL BROKEN OPEN: the torn edge of the scalp, the bone broken off in
      plates a little proud of it (two hard faces with the red spongy bone
@@ -7399,17 +7402,23 @@
   // what the cut opened, closed: one mesh, its own +y straight out of the wound (blood leaves along it)
   function capOn(node, open, K, ax, stick) {
     const q = new THREE.Quaternion().setFromUnitVectors(_UPY, ax), qi = q.clone().invert();
+    const how = (i) => ({ seed: (K.s || 1) + i, stick: i ? 0 : stick, two: K.two, neck: K.neck, clean: K.clean });
+    let flesh = 0, leg = null;
     for (const w of open) {
       const L = loopsOf(w.rim, K.G, qi);
-      if (w.cloth) { const c = w.mesh.material.color; for (let i = 0; i < L.length && i < 2; i++) if (L[i].R > 0.02) closeCloth(L[i], c); }
-      else for (let i = 0; i < L.length && i < 3; i++) if (!i || L[i].R > 0.03) closeLimb(L[i], { seed: K.s + i, stick: i ? 0 : stick, two: K.two, neck: K.neck, clean: K.clean });
+      for (let i = 0; i < L.length && i < 3; i++) {
+        if (w.cloth) { if (i < 2 && L[i].R > 0.02) { closeCloth(L[i], w.mesh.material.color); if (!leg || L[i].R > leg.R) leg = L[i]; } }
+        else if (!i || L[i].R > 0.03) { closeLimb(L[i], how(i)); flesh = Math.max(flesh, L[i].R); }
+      }
     }
-    if (!CB.I.length) closeLimb(loopAround(K.R || 0.1), { seed: K.s || 1, stick: stick, two: K.two, neck: K.neck, clean: K.clean });
+    // (a leg drawn as its trousers alone still has a leg in them)
+    if (flesh < 0.03) closeLimb(leg ? within(leg) : loopAround(K.R || 0.1), how(0));
     const m = new THREE.Mesh(cbBuild(), stumpMat());
     m.position.copy(K.G); m.quaternion.copy(q); m.castShadow = m.receiveShadow = false; m.userData.pedInstSkip = true;
     node.add(m);
     return m;
   }
+  function within(L) { return loopAt(L.x.map((x) => L.cx + (x - L.cx) * 0.88), L.y.map((y) => L.cy + (y - L.cy) * 0.4 - 0.008), L.z.map((z) => L.cz + (z - L.cz) * 0.88)); }
   function loopAround(r) { const x = [], y = [], z = []; for (let i = 0; i < 16; i++) { x.push(Math.cos(i / 16 * TAU) * r); y.push(0); z.push(Math.sin(i / 16 * TAU) * r); } return loopAt(x, y, z); }
   // one joint, two holders: whatever poses the part that is gone poses what is left of it
   function rideJoint(stub, part) { for (const k of ["position", "rotation", "quaternion"]) Object.defineProperty(stub, k, { configurable: true, enumerable: true, value: part[k] }); }
@@ -7447,9 +7456,7 @@
     const part = partOf(ch, key); if (!part) return false;
     if (key === "head" && opts.reapply && actor._cuts && actor._cuts.head && actor._cuts.head.broke) return breakHead(actor, { reapply: true });
     { const r = holdsOwn(actor, ch); if (r) for (let i = 0; i < r.items.length; i++) if (r.items[i].key === key) return false; }      // already off
-    // hidden by something that ISN'T us (LOD, etc.) → leave it alone, unless
-    // we're adopting peds.js's explosion hide into the registry.
-    if (part.visible === false && !opts.adopt) return false;
+    if (part.visible === false) return false;                 // hidden by something else (LOD)
     // grab the part's world transform BEFORE anything moves this frame
     part.updateWorldMatrix(true, true);
     // the medium this joint is in, whoever asked (a bite calls from outside any gore event)
@@ -8013,29 +8020,9 @@
     }
     if (r.actor) r.actor._cuts = null;
     r.items.length = 0;
-    if (r.actor && r.actor._lostLimb) r.actor._lostLimb = null;
     if (r.actor && r.actor._severedKeys) r.actor._severedKeys.length = 0;
     // a regrown leg can stand again — clear the can't-walk flag (character.js)
     if (hadLeg && r.ch) r.ch.legGone = 0;
-  }
-
-  // adopt peds.js's explosion limb-hide (runs inside the kill tap's finally)
-  function adoptLostLimb(ped, imp) {
-    if (!ped || !ped._lostLimb || !CBZ.scene) return;
-    const key = ped._lostLimb, ch = actorChar(ped);
-    if (!ch || !STUMPS[key]) return;
-    for (let i = 0; i < severed.length; i++) {
-      const r = severed[i];
-      if (r.actor === ped && r.ch === ch) {
-        for (let j = 0; j < r.items.length; j++) if (r.items[j].key === key) return; // already ours
-        break;
-      }
-    }
-    let dir = null;
-    if (imp && imp.fromX != null && ped.pos) dir = { x: ped.pos.x - imp.fromX, z: ped.pos.z - imp.fromZ };
-    // far kills still get the registry (restore stays guaranteed) but skip the clone
-    const far = ped.pos ? dist2Cam(ped.pos.x, ped.pos.z) > 70 * 70 : true;
-    severBody(ped, key, { adopt: true, dir, boom: true, noFly: far });
   }
 
   // public: explicit sever + point-guided anatomical sever (swords, machetes, axes, blasts)
@@ -8046,8 +8033,9 @@
   function blastParts(actor, imp, dir) {
     const ch = actorChar(actor), at = bodyPos(actor), R = Math.random; if (!ch || !at || !imp || imp.fromX == null) return 0;
     const q = Math.hypot(at.x - imp.fromX, at.z - imp.fromZ, imp.fromY != null ? Math.max(0, Math.abs(imp.fromY - at.y - 0.8) - 0.9) : 0) * 6 / Math.max(3, imp.blastR || 6);
-    const p = Math.max(0.15, Math.min(1, 1.15 - q / 3.5)), fy = imp.fromY != null ? imp.fromY : at.y + 0.15, pool = SEV_LIMBS.slice();
-    let n = q < 0.8 ? 2 + (R() < 0.55 ? 1 : 0) : q < 2 ? 1 + (R() < 0.3 ? 1 : 0) : R() < (q < 3.3 ? 0.18 : 0.04) ? 1 : 0, took = 0;
+    if (CBZ.blastMarks) { try { CBZ.blastMarks(actor, { x: imp.fromX, y: imp.fromY != null ? imp.fromY + 0.12 : at.y + 0.15, z: imp.fromZ, q: q }); } catch (e) { console.error(e); } }
+    const p = Math.max(0.15, Math.min(1, 1.15 - q / 3.5)) * (0.35 + 0.65 * (CBZ.blastHeft ? CBZ.blastHeft(imp.blastR || 6) : 0.43)), fy = imp.fromY != null ? imp.fromY : at.y + 0.15, pool = SEV_LIMBS.slice();
+    let n = q < 0.8 ? 2 + (R() < 0.55 ? 1 : 0) : q < 2.4 ? 1 + (R() < 0.3 ? 1 : 0) : R() < (q < 3.3 ? 0.25 : 0.04) ? 1 : 0, took = 0;
     while (n-- > 0 && pool.length) {
       let best = 0, bd = 1e9;
       for (let i = 0; i < pool.length; i++) { const P = partOf(ch, pool[i] + "_low") || partOf(ch, pool[i]); if (!P) continue; P.getWorldPosition(_mfV); const d = Math.hypot(_mfV.x - imp.fromX, _mfV.y - 0.15 - fy, _mfV.z - imp.fromZ) * (0.7 + 0.6 * R()); if (d < bd) { bd = d; best = i; } }
@@ -8378,7 +8366,7 @@
     const victim = ctx && ctx.ped ? ctx.ped : null;
     {
       const al = airLod(x, z) * (far ? 0.6 : 1);
-      if (boom) blastBlood(x, y + 0.35, z, amt, al);
+      if (boom) blastBlood(x, y + 0.35, z, amt, al, dx, dz);
       else if (blade) {
         // a blade kill nobody's blow already threw for: the drops off the
         // blade as it comes out of him

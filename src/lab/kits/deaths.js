@@ -43,11 +43,16 @@ CBZ.lab.kit("deaths", {
     const ch = CBZ.human.build(look); W.scene.add(ch.group); try { CBZ.human.dress(ch, f[3] || "street"); } catch (e) { W.event("dress", String(e)); }
     const a = W.man = { char: ch, group: ch.group, pos: ch.group.position, hp: 100, maxHp: 100, kind: "civilian", name: "Lab", dead: false, skin: look.skin, outfit: 0x445566, target: new THREE.Vector3(), speed: 0, _lab: true, _deathSeed: W.rnd(2, 11) * 6.283 };
     CBZ.cityPeds.push(a);
+    const K = this; if (!CBZ.cityKillPed) CBZ.cityKillPed = function (p, imp, cause) { if (p === a && !a.dead) { W.hit = true; K.die(W, imp || {}, cause); } };
+    // (nobody starts to bandage himself with whoever did it still there)
+    if (CBZ.vitals) CBZ.vitals.on("city", { safe: () => P.safe === "1" });
     const run = +P.run || 0; ch.group.rotation.y = run ? Math.PI / 2 : 0;
     W.t0 = +P.at || 0.35; ch.group.position.set(run ? -run * W.t0 : 0, P.ground === "steps" ? (CBZ.floorAt ? CBZ.floorAt(0, -1.6) : 0) : 0, P.ground === "steps" ? -1.6 : P.ground === "kerb" ? -0.55 : 0);
     a._mv = { vx: 0, vz: 0 };
     W.every(function (dt) {
-      if (W.hit || a.dead) return;
+      if (a.dead) return;
+      if (a.ko > 0) a.ko = Math.max(0, a.ko - dt);                                         // (the city's own clock, city/peds.js)
+      if (W.hit) { if (!CBZ.body.busy(a) && a._ragSlot == null && CBZ.animChar) CBZ.animChar(ch, 0, dt); return; }
       if (run) { a.pos.x += run * dt; a._mv.vx = run; a.speed = run; ch._abSpd = run; }
       if (CBZ.animChar) CBZ.animChar(ch, run, dt);
     });
@@ -96,10 +101,11 @@ CBZ.lab.kit("deaths", {
   },
   die: function (W, imp, cause) {
     const a = W.man; W.imp = imp; W.cause = cause;
+    if (!imp.dir) { const x = a.pos.x - (imp.fromX == null ? a.pos.x : imp.fromX), z = a.pos.z - (imp.fromZ == null ? a.pos.z - 1 : imp.fromZ), l = Math.hypot(x, z) || 1; imp = Object.assign({}, imp, { dir: { x: x / l, y: 0, z: z / l } }); }
     // the city's kill (city/peds.js cityKillPed)
     a.dead = true; a.hp = 0; const head = cause === "headshot", boom = cause === "explosion";
     CBZ.gore(a.pos.x, a.pos.y + 1, a.pos.z, { dir: { x: imp.dir.x, z: imp.dir.z }, amount: boom ? 1.9 : head ? 1.3 : 1, cloth: a.outfit, skin: a.skin, actor: a, imp: imp, cause: cause, head: head, explosion: boom, melee: cause === "stabbed" ? "blade" : undefined, lens: true });
-    if ((boom || (!CBZ.bodyFall.dies && imp.wkey === "shotgun" && imp.dist < 7)) && CBZ.cityRagdoll) { if (CBZ.cityRagdoll(a, imp.point || { x: a.pos.x, y: 1.25, z: a.pos.z }, imp.dir, boom ? 20 + Math.min(14, imp.force * 0.8) : 16)) return; }
+    if ((boom || (!CBZ.bodyFall.dies && imp.wkey === "shotgun" && imp.dist < 7)) && CBZ.cityRagdoll) { if (CBZ.cityRagdoll(a, imp.point || { x: a.pos.x - imp.dir.x * 0.25, y: a.pos.y + 1.25, z: a.pos.z - imp.dir.z * 0.25 }, imp.dir, boom ? 20 + Math.min(14, imp.force * 0.8) : 16)) return; }
     CBZ.body.knockdown(a, { dir: { x: imp.dir.x, z: imp.dir.z }, force: imp.force, t: 9999, fall: CBZ.bodyFall.roundOf(a, imp, cause) });
   },
   frame: function (W) { return [W.man.group]; },

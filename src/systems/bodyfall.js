@@ -1750,8 +1750,9 @@
     const f = ch && ch.fall;
     const d = ch ? ch._drag : null;
     const held = !!(CBZ.verbs && typeof CBZ.verbs.held === "function" && CBZ.verbs.held(a));
+    const R = a._bf && a._bf.on ? a._bf : null;             // (thrown here: this file still has the floor under him)
     const ok = !!(g && f && f.on && f.phase === "down" && !f.ko && (f.variant === "back" || f.variant === "face") &&
-      !a.dead && !a.isPlayer && !(a._bf && a._bf.on) && !held && !a.cuffed && !(ch && ch.cuffed));
+      !a.dead && !a.isPlayer && a._ragSlot == null && !(R && (R.dead || R.held || R.resume)) && !held && !a.cuffed && !(ch && ch.cuffed));
     const tx = to ? to.x - (g ? g.position.x : 0) : 0, tz = to ? to.z - (g ? g.position.z : 0) : 0, td = Math.hypot(tx, tz);
     if (!ok || (d && d.went >= (to ? DRAG_FAR : DRAG_MAX)) || (to && td < 0.9)) { if (d) d.on = false; a._dragT = 0; return false; }
     const D = d || (ch._drag = { on: false, t: 0, went: 0 });
@@ -1763,7 +1764,8 @@
     if (to) {
       // (his head leads: round toward the door a bit with every pull)
       off = Math.atan2(tx * hs, tz * hs) - ya; off = Math.atan2(Math.sin(off), Math.cos(off));
-      ya += Math.max(-DRAG_TURN * pull * dt, Math.min(DRAG_TURN * pull * dt, off)); g.rotation.y = ya;
+      const by = Math.max(-DRAG_TURN * pull * dt, Math.min(DRAG_TURN * pull * dt, off));
+      ya += by; g.rotation.y = ya; if (R) R.yaw0 += by;
     }
     const hx = Math.sin(ya) * hs, hz = Math.cos(ya) * hs;
     if (!to && !D.on && from && from.x != null) {
@@ -1772,6 +1774,7 @@
       if (ax * hx + az * hz < -0.2 * Math.hypot(ax, az)) return false;
     }
     D.on = true; D.t += dt; a._dragT = 0.25;
+    if (R) { R.asleep = false; R.still = 0; R.vx = R.vz = 0; if (ch._ease) ch._ease.stay = false; }
     const step = DRAG_V * pull * dt * (to ? Math.max(0.15, Math.cos(off)) : 1);
     if (step > 0) {
       if (CBZ.bodyMove) {

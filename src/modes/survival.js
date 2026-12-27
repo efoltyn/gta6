@@ -331,7 +331,7 @@
           if (CBZ.body && (opts.knockback || opts.fling)) {
             CBZ.body.hit(a, { fromX: x, fromZ: z, force: (opts.knockback || 7) * near, fling: (opts.fling || 0) * near });
           }
-          surv.hurt(a, opts.instakill ? 1e6 : dmg, { fromX: x, fromZ: z, fromY: opts.y, fling: (opts.fling || 0) * near, cause: opts.cause });
+          surv.hurt(a, opts.instakill ? 1e6 : dmg, { fromX: x, fromZ: z, fromY: opts.y != null ? opts.y : opts.fromY, blastR: opts.blastR, fling: (opts.fling || 0) * near, cause: opts.cause });
         }
       });
     },

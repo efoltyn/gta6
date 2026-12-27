@@ -976,6 +976,11 @@ function armsHit(r, u, v) {
   }
   if (dmg > 0) hurtMan(u, dmg, { by: by, headshot: head, zone: res.zone, organ: res.organ, bullet: true,
     origin: u.hostActor && !isFrag ? {x:r.ox,y:r.oy,z:r.oz} : null, at: u.hostActor ? {x:ex,y:ey,z:ez} : null });
+  // a rifle round leaves a head by a hole of its own making, a heavy one leaves little of it (systems/gore.js), by the joules it had
+  if (head && u.dead && u.char && !u.beast && CBZ.goreHead && cd2 < 45 * 45) {
+    const E = 0.0005 * (r.c.g || 4) * v * v, buck = r.c.pellets > 1 && by && by.pos && Math.hypot(by.pos.x - ex, by.pos.z - ez) < 5.5;
+    if (buck || E > 1100) { try { CBZ.goreHead(u, { dir: { x: r.dx, y: r.dy, z: r.dz }, point: { x: ex, y: ey, z: ez }, power: buck ? 0.7 : E > 6000 ? 0.85 : undefined, hole: E > 2700 ? 0.1 : 0.068 }); } catch (e) { console.error("[gore]", e); } }
+  }
   // AND HE BLEEDS. Heart and lungs in minutes for a man, seconds for the
   // round's worth of damage; the bigger the animal the longer it runs on.
   if (!u.dead && H.bleed > 0) {

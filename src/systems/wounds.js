@@ -269,6 +269,21 @@
     return g;
   }
   const G_RING = [soakGeo(), soakGeo(), soakGeo()];
+  /* SOOT, laid on like the wet cloth (what is left of the light): thickest
+     somewhere off its middle, blown into streaks and holes, gone at the edge. */
+  function sootGeo(dense) {
+    const g = soakGeo(), P = g.attributes.position.array, C = g.attributes.color.array, n = P.length / 3, ph = [];
+    for (let k = 0; k < 9; k++) ph.push(Math.random() * 6.28);
+    const ox = (Math.random() - 0.5) * 0.5, oy = (Math.random() - 0.5) * 0.5;
+    for (let i = 0; i < n; i++) {
+      const x = P[i * 3], y = P[i * 3 + 1], r = Math.min(1, Math.hypot(x, y)), a = Math.atan2(y - oy, x - ox);
+      const blot = 0.5 + 0.5 * Math.sin(x * 5.3 + ph[0]) * Math.sin(y * 4.7 + ph[1]) + 0.22 * Math.sin(x * 11 + ph[2]) * Math.sin(y * 13 + ph[3]) + 0.2 * Math.sin(a * 7 + ph[4]) * r;
+      const c = Math.max(0, Math.min(1, (1 - r * r * r) * (0.35 + 0.85 * blot) * (1.15 - 0.6 * Math.hypot(x - ox, y - oy)))) * dense;
+      C[i * 4] = 1 - c * 0.86; C[i * 4 + 1] = 1 - c * 0.88; C[i * 4 + 2] = 1 - c * 0.90;
+    }
+    return g;
+  }
+  const G_SOOT = [sootGeo(1), sootGeo(1), sootGeo(0.55)];
 
   // ---- A DISC WITH ACTUAL RINGS IN IT (the pit the comment above promised) --
   //
@@ -613,7 +628,7 @@
     part.add(m);
     if (kind !== "ring") { m.updateMatrix(); m.matrixAutoUpdate = false; }
     setIn(m, part);
-    wounds.push({ m, actor, age: 0, kind, dried: kind === "cloth" });
+    wounds.push({ m, actor, age: 0, kind, dried: kind === "cloth" || kind === "soot" });
     actor._woundN = (actor._woundN || 0) + 1;
     return m;
   }
@@ -656,7 +671,7 @@
      on a part that is not shown (or not in the scene any more) shrinks to nothing.
      A mark for which there is no room draws itself, as before. */
   const KIND = [
-    { ro: RO_RING, geos: G_RING.slice(), mat: MAT_RING, name: "wound-rings" },
+    { ro: RO_RING, geos: G_RING.concat(G_SOOT), mat: MAT_RING, name: "wound-rings" },
     { ro: RO_CLOTH, geos: [G_CLOTH_HOLE, G_CLOTH_TEAR, G_CLOTH_SLIT], mat: MAT_CLOTH, name: "wound-cloth" },
     { ro: RO_WOUND, geos: [G_WOUND, G_ENTRY, G_THROUGH, G_EXIT, G_SLIT], mat: unlit(0xffffff), name: "wound-holes" },
   ];
@@ -5985,6 +6000,72 @@
     const rin = spawnRing(actor, part, lp, ax, Math.max(rad * geo._maxR, cr * 0.8), padE, stain);
     // the two holes of one round soak together: blood leaves by both
     if (exitAt) { const rex = spawnRing(actor, part, exitAt, exitAt.ax, exitR, exitPad, stain); if (rin && rex) { rin.pair = rex; rex.pair = rin; } }
+  };
+
+  /* WHAT A BLAST LEAVES ON WHOEVER STOOD IN IT: soot over the side that faced it,
+     the cloth there torn open where it was near, and small holes from what flew.
+     o: { x, y, z the seat of it, q how far off he stood (metres from a hand
+     grenade, or as good) }. -> how many marks */
+  const _bmO = new THREE.Vector3(), _bmD = new THREE.Vector3(), _bmC = new THREE.Vector3(), _bmM = new THREE.Matrix4(), _bmW = { x: 0, y: 0, z: 0 };
+  const _bmParts = [];
+  // the skin of `part` as the seat sees it, at the height y of its own space -> SEAT
+  function facing(part, o, y, side) {
+    const g = part.geometry; if (!g.boundingBox) g.computeBoundingBox();
+    const b = g.boundingBox; b.getCenter(_bmC); _bmC.y = y; _bmC.x += side * (b.max.x - b.min.x) * 0.5;
+    _bmO.set(o.x, o.y, o.z).applyMatrix4(_bmM.copy(part.matrixWorld).invert());
+    _bmD.subVectors(_bmC, _bmO); _bmD.y *= 0.5; const l = _bmD.length(); if (!(l > 1e-4)) return null; _bmD.multiplyScalar(1 / l);
+    return localRay(g, _bmO.copy(_bmC).addScaledVector(_bmD, -1.1), _bmD, 2.2);
+  }
+  CBZ.blastMarks = function (actor, o) {
+    if (actor && actor.isPlayer && !actor.char && CBZ.playerWoundActor) actor = CBZ.playerWoundActor;
+    const ch = actor && actor.char, S = ch && ch.skinSlots, g = actor && actor.group;
+    if (!S || !o || !g || !g.parent || actor.culled || !CBZ.scene || dist2Cam(o.x, o.z) > 90 * 90 || !v2() || !realOn()) return 0;
+    const q = o.q, R = Math.random, phone = CBZ.deviceClass === "phone", L = _bmParts; if (!(q < 7.5)) return 0;
+    L.length = 0; let area = 0, made = 0;
+    g.updateWorldMatrix(true, true);
+    const add = function (m, region) {
+      if (!m || !m.isMesh || !m.geometry || !m.geometry.attributes.position || m.visible === false) return;
+      for (let u = m.parent; u && u !== g; u = u.parent) if (!u.visible) return;
+      const geo = m.geometry; if (!geo.boundingBox) geo.computeBoundingBox();
+      const b = geo.boundingBox, w = (b.max.x - b.min.x), h = b.max.y - b.min.y; if (h < 0.12) return;
+      geo.boundingBox.getCenter(_bmC).applyMatrix4(m.matrixWorld);
+      const d = Math.hypot(_bmC.x - o.x, _bmC.y - o.y, _bmC.z - o.z), a = w * h / (0.35 + d * d);
+      L.push({ m: m, region: region, w: w, h: h, y0: b.min.y, a: a, d: d }); area += a;
+    };
+    const both = function (A, l, r) { if (A) { add(A[0], l); add(A[1], r); } };
+    if (S.torso) add(S.torso[0], "torso"); if (S.pelvis) add(S.pelvis[0], "torso");
+    both(S.legs, "legL", "legR"); both(S.legsLower, "legL", "legR"); both(S.arms, "armL", "armR"); both(S.armsLower, "armL", "armR");
+    if (S.arms) { add(bareOf(S.arms[0]), "armL"); add(bareOf(S.arms[1]), "armR"); }
+    if (S.head && !actor._decapped) add(S.head[0], "head");
+    // soot
+    if (q < 4.2) for (let i = 0; i < L.length; i++) {
+      const p = L[i], near = 1 - p.d / 4.2; if (near < 0.12 || (phone && p.region !== "torso" && near < 0.4)) continue;
+      const hit = facing(p.m, o, p.y0 + p.h * (0.42 + 0.16 * R()), 0); if (!hit) continue;
+      const lp = _in.copy(hit.p), ax = faceAxis(p.m, lp), geo = near > 0.45 ? G_SOOT[(R() * 2) | 0] : G_SOOT[2], lim = !!limbYBounds(p.m), k = (0.75 + 0.35 * R()) / geo._maxR;
+      stamp(actor, p.m, lp, geo, MAT_RING, RO_RING, p.w * (lim ? 0.95 : 0.5) * k, p.h * 0.5 * k, ax, 0, 0, "soot"); made++;
+    }
+    const spot = function () {
+      let t = R() * area, i = 0; while (i < L.length - 1 && (t -= L[i].a) > 0) i++;
+      const p = L[i], hit = p && facing(p.m, o, p.y0 + p.h * (0.12 + 0.76 * R()), (R() - 0.5) * 0.8); if (!hit) return null;
+      _in.copy(hit.p); p.dx = _bmD.x; p.dz = _bmD.z; return p;
+    };
+    // the cloth torn open, raw underneath
+    for (let n = q < 1.2 ? 5 : q < 2.6 ? 3 : q < 3.6 ? 1 : 0; n > 0; n--) {
+      const p = spot(); if (!p || p.region === "head") continue;
+      const ax = faceAxis(p.m, _in), mh = faceMin(p.m, ax, _in.y), w = fitR(G_CLOTH_TEAR, 0.034 + 0.03 * R(), mh), l = fitR(G_CLOTH_TEAR, w * (1.5 + 1.2 * R()), mh), sp = (R() - 0.5) * 2.4, cloth = clothedPart(actor, p.m, p.region);
+      const lp = _bmC.copy(_in).clone();
+      stamp(actor, p.m, lp, G_EXIT, MAT_EXIT, RO_WOUND, w * 0.62, l * 0.7, ax, sp, l, "shot");
+      if (cloth) stamp(actor, p.m, lp, G_CLOTH_TEAR, MAT_CLOTH, RO_CLOTH, w, l, ax, sp, l, "cloth");
+      spawnRing(actor, p.m, lp, ax, l, l, null); made++;
+    }
+    // what flew
+    const n = Math.round((q < 1.2 ? 9 : q < 3.3 ? 11 : q < 4.6 ? 7 : 3) * (0.7 + 0.6 * R()) * (phone ? 0.5 : 1));
+    for (let i = 0; i < n; i++) {
+      const p = spot(); if (!p) continue;
+      p.m.localToWorld(_in); _bmW.x = _in.x; _bmW.y = _in.y; _bmW.z = _in.z; const r = R(); actor._woundBurst = 0;
+      CBZ.bodyWound(actor, _bmW, { part: p.m, exact: true, mm: 2.4 + 6 * r * r * r, cal: 0.15 + 0.3 * r, exit: false, dir: { x: _bmW.x - o.x, y: 0, z: _bmW.z - o.z } }); made++;
+    }
+    return made;
   };
 
   // ---- RATCHET: CBZ.woundDecalAudit() ---------------------------------------

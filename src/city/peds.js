@@ -1106,7 +1106,7 @@
       this._farDraw = this._compoundCrew = this._ccId = this._ccRole = this._ccHp = this._ccWalk = this._ccWork = this._ccTask = this._ccSlot =
       this._ccTake = this._ccPatrol = this._ccRaid = this._ccR = this._ccArc = this._sceneRole = this._sceneArmed0 = this._sceneWeapon0 =
       this._sceneWeaponSaved = this._sceneAggr0 = this._sceneRestore = this._stepBackAt = this._beltGun = this._downEl = this._tsg =
-      this._lateWrite = this._lateStamp = this._corpsePool = this._severedKeys = this._decapped = this._lostLimb = this._goreML = this._biteT =
+      this._lateWrite = this._lateStamp = this._corpsePool = this._severedKeys = this._decapped = this._goreML = this._biteT =
       this._chunkT = this._cbzKillCloud = this._vHelpT = this._vHelpSeen = this._flank = this._coverT = this._coverDir = this._doorGoal =
       this._doorCD = this._tacIdx = this._tacCoverCD = this._npcLifeDestroyed = this._aircraftCabin = this._aircraftCabinSpawned =
       this._aircraftSeat = undefined;

@@ -1683,12 +1683,12 @@
     if (boom) {
       // (a blast comes back up off the ground under a man who is lying on it)
       const flat = !standing && s.x[1] - groundUnder(s.x[0], s.x[2], s.x[1] + 0.3) < 0.4 * s.k, near = Math.min(1, (m - 20) / 14);
-      const out = 4.2 + near * 4.6, vary = 0.85 + 0.3 * rnd(s), up = (flat ? 4.0 + near * 3.6 : 3.2 + near * 3.2) * (0.85 + 0.3 * rnd(s));
-      /* WHO STANDS AT IT TURNS OVER ONCE, whoever is at the rim goes over half
-         way: so much of a turn in the time he is off the ground, over backward
-         as often as not, or his legs are taken first. */
+      const out = 1.5 + near * 7.3, vary = 0.85 + 0.3 * rnd(s), up = (flat ? 2.2 + near * 5.4 : 1.6 + near * 4.8) * (0.85 + 0.3 * rnd(s));
+      /* A hand grenade knocks a man over and little more; a rocket at his feet
+         turns him over once: so much of a turn in the time he is off the ground,
+         over backward as often as not, or his legs are taken first. */
       const air = (up + Math.sqrt(up * up + 2 * GRAV() * 0.7 * s.k)) / GRAV();
-      const tip = (rnd(s) < 0.35 ? -1 : 1) * Math.min(10.5, 6.283 * (0.28 + 0.80 * near) * (0.85 + 0.3 * rnd(s)) / air), roll = (rnd(s) - 0.5) * 3;
+      const tip = (rnd(s) < 0.35 ? -1 : 1) * Math.min(10.5, 6.283 * (0.16 + 0.90 * near * near) * (0.85 + 0.3 * rnd(s)) / air), roll = (rnd(s) - 0.5) * 3;
       heave(s, dx * out * vary, Math.max(0, dy) * out * 0.5 + up, dz * out * vary, dz * tip + dx * roll, (rnd(s) - 0.5) * 1.6, -dx * tip + dz * roll);
       flail(s, dx, dz, out * 0.55, 1);
       s.dy.on = false; s.gf = 0; wake(s);
@@ -2087,7 +2087,7 @@
      and the knockdown / KO clock already running gets him up. The two poses are
      not the same pose, so his joints ease from where they lay to where the
      keyed lie has them (CBZ.rigEase, systems/bodyfall.js). */
-  const _ho = { dirX: 0, dirZ: 0, vx: 0, vz: 0, force: 0, landed: true, dead: false, hold: true };
+  const _ho = { dirX: 0, dirZ: 0, vx: 0, vz: 0, force: 0, landed: true, dead: false, hold: true, ko: true };
   const _hoMv = { posture: "down", baseY: 0, cars: false, out: { hit: false, nx: 0, nz: 0, c: null, pushed: false, landed: false, y: 0, floor: 0 } };
   function intoWater(s) {
     const g = s.ped.group, me = s.isPlayer, t = s.ped;
@@ -2131,7 +2131,7 @@
     const ph = me ? P._phys : (CBZ.body && CBZ.body.phys ? CBZ.body.phys(t) : t._phys);
     if (ph) { ph.down = t.dead ? 9999 : Math.max(me ? 0.5 : 0.6, t.ko || 0); ph.air = false; ph.vx = ph.vy = ph.vz = 0; ph.kx = ph.kz = 0; ph.settle = 1; ph._downEl = 0; }
     if (!CBZ.bodyFall) return;
-    _ho.dirX = hx; _ho.dirZ = hz; _ho.dead = !!t.dead; _ho.vx = passed ? vx : hx * 0.01; _ho.vz = passed ? vz : hz * 0.01;
+    _ho.dirX = hx; _ho.dirZ = hz; _ho.dead = !!t.dead; _ho.ko = _ho.dead || !CBZ.vitals || CBZ.vitals.state(t) === "ko"; _ho.vx = passed ? vx : hx * 0.01; _ho.vz = passed ? vz : hz * 0.01;
     // and his new owner poses him NOW: this frame is drawn, and his joints are
     // still the ones that went with the root he no longer has
     try {
@@ -2624,6 +2624,8 @@
      record has nothing to stand up. Call it BEFORE the kill sweep so a body
      this blast killed is not thrown twice. A corpse past the ragdoll's
      camera range keeps the old nudge in its collapse. */
+  // how hard a blast that reaches R metres throws a man: a hand grenade (6) 0.43, a rocket (25) 1
+  CBZ.blastHeft = function (R) { return R > 0 ? Math.min(1, 0.22 + R * 0.0355) : 1; };
   let blastSeq = 0;
   const _bd = { x: 0, y: 0, z: 0 };
   function blastOne(t, x, z, R, power) {
@@ -2641,7 +2643,7 @@
     if (d >= R) return 0;
     if (d > 1e-3) { dx /= d; dz /= d; } else { const a = (blastSeq * 2.4) % 6.283; dx = Math.cos(a); dz = Math.sin(a); }
     const f = 1 - d / R;
-    const imp = Math.min(34, 14 + 20 * f * Math.min(1.5, Math.sqrt(Math.max(0.25, power || 1))));
+    const imp = Math.min(34, 14 + (6 + 14 * CBZ.blastHeft(R)) * f * Math.min(1.5, Math.sqrt(Math.max(0.25, power || 1))));
     _bd.x = dx; _bd.y = 0.3; _bd.z = dz;
     if (s) {
       kick(s, null, _bd, imp);
