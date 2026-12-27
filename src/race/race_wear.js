@@ -236,7 +236,7 @@
     this.drag = 1 + (P.frontCover ? 0.09 : 0) + (P.rearCover ? 0.05 : 0) + (P.splitter ? 0.02 : 0);
     this.pF = (P.splitter === 2 ? 0.72 : 1) * (P.frontCover === 2 ? 0.82 : 1) * (1 - 0.30 * car.damage.front);
     this.pR = (P.spoiler === 2 ? 0.62 : 1) * (P.rearCover === 2 ? 0.93 : 1) * (1 - 0.22 * car.damage.rear);
-    this.aF = this.pF * (1 - 0.20 * car.draft); this.aR = this.pR * (1 - (car._air || 0));
+    this.aF = this.pF * (1 - 0.11 * car.draft); this.aR = this.pR * (1 - (car._air || 0));
   };
 
   // ---- after them: what it cost ------------------------------------------------
@@ -415,7 +415,7 @@
           }
         }
       }
-      for (let i = 0; i < n; i++) { const c = cars[i]; c._air = (c._air || 0) + (c._airT - (c._air || 0)) * 0.12; c._dragMul = (1 - 0.30 * c.draft) * (1 - 0.08 * (c._bump || 0)) * (1 + c._side) * (c.real ? c.real.drag : 1); }
+      for (let i = 0; i < n; i++) { const c = cars[i]; c._air = (c._air || 0) + (c._airT - (c._air || 0)) * 0.12; c._dragMul = (1 - 0.36 * c.draft) * (1 - 0.08 * (c._bump || 0)) * (1 + c._side) * (c.real ? c.real.drag : 1); }
     }
 
     /* what is lying about: it flies, slides, is swept up by a splitter and thrown */

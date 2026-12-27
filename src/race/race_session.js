@@ -71,7 +71,7 @@
     const on = Object.assign({ lights() {}, flash() {}, finish() {}, results() {}, caution() {} }, o.on || {});
 
     const WEAR = o.real ? part("wear", "./race_wear.js") : null, MEN = o.real ? part("men", "./race_men.js") : null;
-    const world = WEAR ? o.world || WEAR.world({ laps: LAPS, seed: o.seed || 17, stint: o.stint }) : null;
+    const world = WEAR ? o.world || WEAR.world({ laps: LAPS, seed: o.seed || Date.now() % 1e6 + 1, stint: o.stint }) : null;
     const men = MEN && world ? MEN.paddock(world) : null;
     const entries = [];
     for (let i = 0; i < FIELD; i++) {
@@ -108,14 +108,21 @@
     };
     function makeDriver(e) {
       if (e.player) return AUTO ? AI.create(e.car, { skill: 0.9, aggression: 0.4, seed: 4242, men }) : null;
-      return AI.create(e.car, Object.assign({ name:e.name, seed: 1000 + e.i * 7919, men }, e.preset));
+      return AI.create(e.car, Object.assign({ name:e.name, seed: 1000 + e.i * 7919, men }, e.preset, world ? { seed: world.rand() * 1e6 | 0 } : null));
     }
 
     S.layGrid = function () {
       if (world) world.reset(LAPS);
       if (men) men.reset();
+      // the draw: nobody has qualified, so it is out of a hat (you keep your place in the middle of it)
+      let draw = null;
+      if (world && !entries.some((e) => Number.isInteger(e.gridSlot))) {
+        const hat = []; for (let i = 0; i < FIELD; i++) if (!S.me || i !== S.me.i) hat.push(i);
+        for (let i = hat.length - 1; i > 0; i--) { const k = world.rand() * (i + 1) | 0, t = hat[i]; hat[i] = hat[k]; hat[k] = t; }
+        draw = entries.map((e) => (e.player ? e.i : hat.pop()));
+      }
       for (const e of entries) {
-        const index = Number.isInteger(e.gridSlot) && e.gridSlot>=0 && e.gridSlot<FIELD ? e.gridSlot : e.i;
+        const index = Number.isInteger(e.gridSlot) && e.gridSlot>=0 && e.gridSlot<FIELD ? e.gridSlot : draw ? draw[e.i] : e.i;
         const slot = core.GRID.slot(index);
         e.startSlot=index;
         // Each car carries the last two laps of actual loop timestamps.
@@ -258,7 +265,7 @@
           (Math.abs(e.car.speed)<12 || Math.abs(e.car.yawRate)>1.2)) ||
         entries.some(e=>e.car.out && e.car.u>core.DIMS.INNER-1.5 && Math.abs(e.car.speed)<(e.player ? 6 : 14));
       if (any) S.clearT = 0; else S.clearT += dt;
-      const want = any || (S.caution && S.clearT < CAUTION_CLEAR);
+      const want = any || (S.caution && S.clearT < (world ? 9 : CAUTION_CLEAR));      // 9: long enough for the field to close up
       if (want !== S.caution) {
         S.caution = want;
         if (S.phase === "race" && S.flag !== "checker") S.flag = want ? "yellow" : S.leaderLap===LAPS-1 ? "white" : "green";
@@ -277,7 +284,7 @@
       for (const e of entries) {
         const c = e.car;
         e.stillT = Math.abs(c.speed) < 0.6 && Math.abs(c.latSpeed) < 0.6 ? e.stillT + dt : Math.min(e.stillT, 14) * (Math.abs(c.speed) > 5 ? 0 : 1);
-        if (e.player || e.finishT || e.stillT < 14 || c.u < core.DIMS.INNER - 2.6) continue;
+        if (e.player && !e.driver || e.finishT || e.stillT < 14 || c.u < core.DIMS.INNER - 2.6) continue;
         if (!c.out && e.stillT > 26) c.out = "crash";                      // his night is over: race_men.js parks him
         const f = core.frame(c.s, _rf), k = Math.min(2.2, (e.stillT - 14) * 0.6) * dt;
         c.pos.x -= f.nx * k; c.pos.z -= f.nz * k;
