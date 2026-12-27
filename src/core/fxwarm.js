@@ -123,10 +123,11 @@
       if (warmMobileKey !== key) { warmMobileKey = key; warmMobileFrames = 0; }
       // (never a line the next thing one meets has to stand behind: four with the
       // driver, and the cars' sets before what is hidden)
-      if (OPEN.length >= 4 || carsFirst()) return;
+      // (the whole world is walked for it: one picture in three)
+      if (OPEN.length >= 4 || carsFirst() || frameNo % 3) return;
       const rep = queue(sc, { depth: true, limit: Math.min(6, 4 - OPEN.length) });
       lastReport = rep;
-      if (!rep || (!rep.objects && !rep.depth) || ++warmMobileFrames > 400) {
+      if (!rep || (!rep.objects && !rep.depth) || ++warmMobileFrames > 60) {
         warmed = key; warmMobileFrames = 0;
       }
       return;
