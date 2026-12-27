@@ -54,9 +54,11 @@
     const k = (z - F.ditchZ0 - 70) / 72;                                      // dry on the crossings
     return !(z < F.ditchZ1 - 20 && k > -0.1 && Math.abs(k - Math.round(k)) * 72 < 1.7);
   }
+  // (among the bags of the trash truck he is off the ground, and he smells of nothing but trash)
+  const inTruck = () => !!(CBZ.prisonTruck && CBZ.prisonTruck.riding && CBZ.prisonTruck.riding());
   function layLine() {
     const P = CBZ.player;
-    if (P.driving) { L.car = true; return; }
+    if (P.driving || inTruck()) { L.car = true; return; }
     const x = P.pos.x, z = P.pos.z, o = (L.n - 1) * 3, wet = inWater(x, z, P.pos.y);
     if (L.n && hyp(x, z, L.d[o], L.d[o + 1]) < 1.15) return;
     crumb(x, z, L.car && L.n ? 2 : wet ? 1 : 0); L.car = false;
@@ -218,7 +220,7 @@
   }
   function windsHim(d, P) {
     const q = hyp(d.pos.x, d.pos.z, P.pos.x, P.pos.z);
-    if (q > EYES || P.pos.z < EZ) return false;
+    if (q > EYES || P.pos.z < EZ || inTruck()) return false;
     if (inWater(P.pos.x, P.pos.z, P.pos.y) && P.speed < 0.5) return q < 4;               // down in the drain and still: they go past
     if (q < NOSE * (P.prone ? 0.7 : 1)) return true;
     const mv = P.driving ? 1 : clamp(P.speed / 5, 0, 1) * (P.crouch ? 0.45 : P.prone ? 0.2 : 1);
@@ -335,7 +337,7 @@
   // at the kennel, on the ring: they lie, one gets up and looks, they mark a man going by
   function restTick(dt) {
     const P = CBZ.player, q = hyp(P.pos.x, P.pos.z, KX, KZ + 1), cop = g.role === "cop";
-    const loud = P.crouch ? 0.55 : P.speed > 4 ? 1.25 : 1, near = !cop && P.pos.z > EZ + 0.5 && q < PASS * loud && !P.driving;
+    const loud = P.crouch ? 0.55 : P.speed > 4 ? 1.25 : 1, near = !cop && P.pos.z > EZ + 0.5 && q < PASS * loud && !P.driving && !inTruck();
     T.warn = near ? T.warn + dt : Math.max(0, T.warn - dt * 0.5);
     for (const d of T.dogs) {
       d.sniff = 0; d.aggr = 0;
@@ -401,7 +403,7 @@
       const held = on && fit(T.man) && hyp(T.man.group.position.x, T.man.group.position.z, T.dogs[0].pos.x, T.dogs[0].pos.z) < 6;
       if (held) {
         fist(); const a = T.dogs[0]; _al.set(a.pos.x - _fist.x, 0, a.pos.z - _fist.z).normalize(); _n.set(_al.z, 0, -_al.x);
-        if (CBZ.verbs && CBZ.verbs.touch) CBZ.verbs.touch(T.man, { key: "lead", arm: 1, kind: "handle", point: _fist, normal: _n, axis: _al, sustain: true, step: false });
+        if (CBZ.verbs && CBZ.verbs.touch) CBZ.verbs.touch(T.man, { key: "lead", arm: "r", kind: "handle", point: _fist, normal: _n, axis: _al, sustain: true, step: false });
       }
       drawLeads(held || on);
     }

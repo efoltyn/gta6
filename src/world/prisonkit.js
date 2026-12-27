@@ -948,7 +948,7 @@
       if (g.open) {
         leaf(a, L / 2 - 0.05, 1.75 * (g.side || 1));
         leaf(b, L / 2 - 0.05, Math.PI - 1.75 * (g.side || 1));
-      } else {
+      } else if (!g.bare) {                  // (bare: whoever asked hangs a leaf of his own)
         leaf(a, L - 0.05, 0);
         if (solid && !run.noCollide) {
           const ax = x0 + ux * a, az = z0 + uz * a, bx = x0 + ux * b, bz = z0 + uz * b;
@@ -1604,7 +1604,9 @@
     ry = ry || 0;
     const bin = skin("steel", o.tone != null ? o.tone : 0x2f6b3a), lid = skin("steel", 0x17191c, 0.75);
     const dark = skin("steel", 0x3a4048), rubber = skin("steel", 0x1c1e22, 0.7), hole = skin("steel", 0x0c0d0f, 0.9);
-    const P = (g, m, oo) => place(g, m, x, z, ry, oo || { cast: false });
+    // o.into(geo, mat, part): hand the pieces over instead of standing them
+    // (a bin that is picked up; part "lid0" / "lid1" are its two lids)
+    const P = o.into ? (g, m, oo, part) => o.into(g, m, part) : (g, m, oo) => place(g, m, x, z, ry, oo || { cast: false });
     P(profileGeo([[-0.62, 0.16], [-0.82, 1.3], [0.78, 1.36], [0.72, 0.16]], 2.0, 0.03), bin, {});
     // the lip round the opening
     P(lbox(0, 1.31, -0.84, 2.04, 0.07, 0.06), bin);
@@ -1615,8 +1617,8 @@
     for (const s of [-1, 1]) {
       const g = profileGeo([[-0.9, 0], [-0.9, 0.03], [-0.84, 0.07], [0.8, 0.075], [0.84, 0.04], [0.84, 0]], 0.96, 0.012);
       g.rotateX(-slope); g.translate(s * 0.5, 1.365, 0);
-      P(g, lid, {});
-      P(lbox(s * 0.5, 1.425, -0.5, 0.5, 0.02, 0.05), lid);                 // the moulded grip
+      P(g, lid, {}, s < 0 ? "lid0" : "lid1");
+      P(lbox(s * 0.5, 1.425, -0.5, 0.5, 0.02, 0.05), lid, null, s < 0 ? "lid0" : "lid1");                 // the moulded grip
     }
     const hb = new THREE.CylinderGeometry(0.025, 0.025, 2.0, 8); hb.rotateZ(Math.PI / 2); hb.translate(0, 1.42, 0.83); P(hb, dark);
     // pressed ribs up the sloped front
@@ -1634,7 +1636,7 @@
       for (const k of [-1, 1]) P(lbox(s * 0.8 + k * 0.035, 0.08, t * 0.5, 0.01, 0.1, 0.08), dark);
       P(lwheel(s * 0.8, t * 0.5, 0.06, 0.05), rubber);
     }
-    return footprint(x, z, ry, 1.1, 0.9);
+    return o.into ? null : footprint(x, z, ry, 1.1, 0.9);
   }
 
   /* ==========================================================
