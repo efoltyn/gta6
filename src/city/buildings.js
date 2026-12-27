@@ -11754,7 +11754,7 @@
         // hospital, the courthouse, the counter halls). The plan says where the
         // desk the clerk stands behind is; the fit-out builds it and everything
         // else, so no brown counter box and no eager dresser here.
-        const civPlan = (!gunPlan && !roomPlan && !ownPlan && CBZ.civicRoomPlan) ? CBZ.civicRoomPlan(b, shop.kind) : null;
+        const civPlan = (!gunPlan && !roomPlan && !ownPlan && CBZ.civicRoomPlanLift) ? CBZ.civicRoomPlanLift(b, shop.kind, shopStoreys) : null;
         if (civPlan) { b._civicRoom = civPlan; if (civPlan.goodsHint) b.planHints = Object.assign(b.planHints || {}, civPlan.goodsHint); }
         const planBox = (roomPlan || gunPlan || civPlan || ownPlan || {}).counterBox || null;
         if (planBox) ({ ccx, ccz, cw, cd } = planBox);
