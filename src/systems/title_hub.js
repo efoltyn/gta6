@@ -189,7 +189,8 @@
       '<div class="features"><div id="careerBuild"></div></div></section><footer><button type="button" data-shuffle>Shuffle</button><button type="button" data-save>Save &amp; reload</button></footer>';
     const el=s=>dialog.querySelector(s), image=el("img"), status=el('[role="status"]');
     const names=["Body","Skin tone","Haircut","Hair color","Facial hair","Eye color","Eye shape","Nose"];
-    const labels=[["Male","Female"],null,["Short","Buzz","Crop","Curly","Afro","Locs","Bob","Bun","Ponytail","Long","Pigtails"],null,
+    const labels=[["Male","Female"],null,["Short","Buzz","Crop","Curly","Afro","Locs","Bob","Bun","Ponytail","Long","Pigtails",
+      "Fade","Swept over","Slicked back","Messy","Cornrows","Receding","Balding","Long, straight","Waves","Long curls","Braids","Pixie","Low ponytail","Low bun"],null,
       ["Clean shave","Stubble","Moustache","Goatee","Boxed","Full beard","Handlebar"],["Dark brown","Brown","Hazel","Green","Blue","Grey","Amber"],
       ["Round","Almond","Hooded"],["Narrow","Medium","Broad"]];
     const controls=[], swatches=[];

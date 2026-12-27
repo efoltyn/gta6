@@ -2217,12 +2217,53 @@
      hair's own shader (city/vehicles.js, entities/crowdgpu.js).
      HATS press a clone of this down (headwear.js compressHair); what hangs is
      attached below the crown, so it shows under a brim. */
+  // (long: it stands off the head, 2 it hangs below the neck, so a tied cloth goes over it, not on it; hat: what it is worn as under a crown)
   const HAIR_STYLES = {
     buzz: {}, short: {}, crop: {}, fade: {}, messy: {}, slick: {}, swept: {}, receding: {}, balding: {},
-    bob: {}, pixie: {}, long: {}, straight: {}, waves: {}, pony: {}, bun: {}, lowbun: {}, pigtail: {},
-    afro: {}, curly: {}, curls: {}, locs: {}, braids: {}, cornrows: {},
-    ponylow: { under: 1 },            // (a ponytail under a hat: tied at the nape, headwear.js)
+    bob: { long: 1 }, pixie: {}, long: { long: 2 }, straight: { long: 2 }, waves: { long: 2 }, pony: { long: 2, hat: "ponylow" }, ponylow: { long: 2 },
+    bun: { long: 1, hat: "lowbun" }, lowbun: { long: 1 }, pigtail: { long: 1 },
+    afro: { long: 1, hat: "curly" }, curly: {}, curls: { long: 2 }, locs: { long: 2 }, braids: { long: 2 }, cornrows: {},
   };
+  /* WHO WEARS WHAT. GROWS: how hair grows, by heritage, in parts of straight, wavy, curly, coily. WORN: the cuts it is worn in,
+     by how it grows and by whom: m and f grown, 5 past fifty, 6 past sixty-five, t in their teens, c children. LIKES: what a
+     people wears more than its hair alone would say. */
+  const GROWS = { black: [0, 0, 1, 9], caribbean: [0, 0, 1, 9], white: [5, 4, 1, 0], easteuro: [7, 3, 0, 0], latino: [5, 4, 1, 0], centralam: [7, 3, 0, 0], carlatino: [2, 3, 4, 2], mexican: [7, 3, 0, 0],
+    eastasian: [9, 1, 0, 0], seasian: [8, 2, 0, 0], filipino: [7, 3, 0, 0], native: [9, 1, 0, 0], islander: [3, 4, 3, 0], mideast: [3, 5, 2, 0], southasian: [5, 4, 1, 0], mixed: [2, 3, 4, 2] };
+  const WORN = [{
+    m: "short 5 crop 3 buzz 2.5 fade 2 swept 3 messy 2.5 slick 1.5 receding .8 long .3", m5: "short 4 receding 3.5 buzz 2.5 swept 1.5 crop 1.5 balding 1.5 slick 1", m6: "balding 4 receding 3.5 short 3 buzz 2 swept 1",
+    mt: "messy 4 crop 3 short 3 swept 2 fade 2 buzz 1", mc: "crop 4 short 4 messy 2 buzz 1.5",
+    f: "straight 4 long 3 bob 2.5 pony 3 ponylow 1.5 lowbun 1.5 bun 1 waves 1 pixie .8", f5: "bob 4 pixie 2.5 lowbun 2.5 waves 1.5 ponylow 1.5 long 1 straight 1 bun .5", f6: "bob 4 pixie 3.5 lowbun 3 curly 1 ponylow .5",
+    ft: "straight 4 long 4 pony 4 ponylow 2 waves 1.5 bob 1.5 bun 1", fc: "pigtail 3 pony 3 bob 2.5 long 1.5 ponylow 1 bun .7",
+  }, {
+    m: "short 4 messy 3.5 swept 3 crop 2 fade 2 buzz 1.5 slick 1.2 receding .8 long .5", m5: "short 4 receding 3.5 swept 2 buzz 2 balding 1.5 messy 1 slick 1", m6: "balding 4 receding 3.5 short 3 buzz 2 swept 1",
+    mt: "messy 5 short 3 swept 2 crop 2 fade 2 buzz 1", mc: "messy 4 crop 3 short 3 buzz 1",
+    f: "waves 4.5 long 3 pony 2.5 bob 1.5 lowbun 1.5 ponylow 1 bun 1 pixie .6", f5: "bob 3.5 waves 2.5 pixie 2.5 lowbun 2.5 ponylow 1 long 1 bun .5", f6: "bob 3.5 pixie 3.5 lowbun 3 curly 1.5",
+    ft: "waves 4 long 4 pony 4 ponylow 1.5 bun 1 bob 1", fc: "pigtail 3 pony 3 long 2 bob 2 ponylow 1 bun .7",
+  }, {
+    m: "curly 4 fade 3 short 1 messy 1 buzz 1.2 crop .8 afro .4", m5: "curly 2.5 receding 2.5 buzz 2.5 balding 1.5 short 1.5", m6: "balding 4 receding 2.5 buzz 2 curly 1.5",
+    mt: "curly 5 fade 3 messy 1.5 buzz 1", mc: "curly 5 crop 2 buzz 1",
+    f: "curls 5 bun 1.5 lowbun 1.5 pony 1.5 curly 1 waves 1 afro .5", f5: "curls 2.5 curly 2.5 lowbun 2 bob 1 pixie .8", f6: "curly 4 lowbun 2 pixie 1.5", ft: "curls 6 bun 2 pony 2 waves 1", fc: "curls 3 pigtail 2 bun 2 curly 1.5",
+  }, {
+    m: "fade 5 buzz 4 curly 2 locs 1.4 afro 1.2 cornrows 1.2 braids .4 receding .4", m5: "buzz 5 fade 2.5 balding 2 curly 1.5 receding 1 locs .5", m6: "buzz 4.5 balding 4 curly 1.5 receding 1",
+    mt: "fade 5 curly 2.5 buzz 2 cornrows 1.5 locs 1.2 afro 1", mc: "buzz 4 curly 3 fade 2 cornrows 1.2",
+    f: "braids 4 afro 2.2 curly 2 bun 2 curls 1.5 locs 1.2 cornrows 1 lowbun 1 bob 1 straight 1 buzz .4", f5: "curly 3 afro 2 braids 1.5 bun 1.5 lowbun 1.5 bob 1 locs .8", f6: "curly 4.5 lowbun 2 afro 1.5 bob .8",
+    ft: "braids 5 afro 2 bun 2 curls 1.5 cornrows 1.5 locs 1 straight .8", fc: "braids 3 afro 2 bun 2 curly 1.5 cornrows 1.5",
+  }];
+  const LIKES = { caribbean: { m: "locs 5 fade 3 buzz 3 cornrows 1 afro 1 curly 1", f: "braids 4 locs 3 afro 2 bun 2 curly 1.5 cornrows 1" }, native: { m: "long 2.5 straight 1.5 ponylow 3.5 braids .5 short 2 buzz 1", m5: "ponylow 3 long 2.5 short 2.5 receding .7", m6: "ponylow 3 long 2 short 3 receding 1" },
+    islander: { m: "buzz 3 fade 2.5 short 2 curly 2 lowbun .8 bun .8 crop 1" } };
+  const wornCache = Object.create(null), wornList = (str) => wornCache[str] || (wornCache[str] = str.split(" ").reduce((L, t, i) => { if (i & 1) L[L.length - 1][1] = +t; else L.push([t, 0]); return L; }, []));
+  const dealt = (list, r) => { let t = 0; for (const q of list) t += q[1]; let x = r * t; for (const q of list) if ((x -= q[1]) <= 0) return q[0]; return list[list.length - 1][0]; };
+  /* CBZ.hairPick(who): a cut for somebody. who: {heritage (or skin, a colour), fem, age, roll}, roll his own stream () -> 0..1, or
+     a whole number he is known by (asked twice, the same cut). long: true, false or 2 (HAIR_STYLES), if it has to be. */
+  function hairPick(o) {
+    let s = (o.roll | 0) >>> 0; const r = typeof o.roll === "function" ? o.roll : () => { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    const L = o.skin != null ? lumOf(o.skin) : 0.8, G = GROWS[o.heritage] || (L < 0.42 ? [0, 0, 1, 9] : L < 0.56 ? [3, 3, 3, 1] : L < 0.68 ? [6, 4, 1, 0] : [5, 4, 1, 0]);
+    const how = +dealt(G.map((w, i) => [i, w]), r()), age = o.age == null || !isFinite(o.age) ? 30 : o.age, who = (o.fem ? "f" : "m") + (age < 13 ? "c" : age < 20 ? "t" : age >= 65 ? "6" : age >= 50 ? "5" : "");
+    let list = wornList((LIKES[o.heritage] && LIKES[o.heritage][who]) || WORN[how][who]);
+    if (o.long != null) { const only = list.filter((q) => { const l = HAIR_STYLES[q[0]].long | 0; return o.long === 2 ? l === 2 : !!l === !!o.long; }); if (only.length) list = only; }
+    return dealt(list, r());
+  }
+  CBZ.hairPick = hairPick;
 
   // ---- the head the hair is fitted to (face frame, unit head) --------------
   const HAIR_CY = 0.30;
@@ -3583,23 +3624,13 @@
     if (!(rig._hairLod >= 2)) wearHair(rig, rig.skinSlots.hair); beardFit(rig);
   }
 
-  /* Pick a style. NO RNG LIVES HERE — this file has no seeded stream in scope
-     (the Math.random below is runtime-only gait desync, never appearance), and
-     appearance must stay byte-identical per seed for multiplayer. So the roll
-     stays the caller's (peds.js rolls it seeded) and this is a pure function of
-     what the caller asked for plus the body it is building.
-
-     `c.hairStyle` is the explicit control. `c.longHair` is the LEGACY boolean
-     and still works untouched (player.js, peds.js, entities/crowd.js). */
+  /* The cut of whoever is built. c.hairStyle says it; whoever says nothing wears what his kind wears (hairPick), and which of
+     it goes by the rest of his look: the same look has the same head everywhere, on every machine. c.longHair, where a
+     caller still says so, long or not. */
   function hairStyleFor(c, P) {
-    if (c.hairStyle && HAIR_STYLES[c.hairStyle] && !HAIR_STYLES[c.hairStyle].under) return c.hairStyle;
-    if (c.bald) return "buzz";
-    if (P.band === "baby") return "buzz";                  // wispy, barely there
-    // Before puberty a boy and a girl share one body — the read comes from hair
-    // and dress, exactly as it does in life.
-    if (P.child) return P.fem ? (c.longHair ? "pigtail" : "bob") : "crop";
-    if (P.fem) return c.longHair ? "long" : "bob";
-    return "short";
+    if (c.hairStyle && HAIR_STYLES[c.hairStyle]) return c.hairStyle;
+    if (c.bald || P.band === "baby") return "buzz";
+    return hairPick({ heritage: c.heritage, skin: c.skin, fem: P.fem, age: c.age, long: P.fem && c.longHair != null ? !!c.longHair : null, roll: hashN((c.skin | 0) ^ bodySalt(c), (c.hair | 0) ^ (c.torso | 0) ^ 0x51f) });
   }
 
   /* ==== TORSO — NECK, SHOULDERS, CHEST, BACK, WAIST, PELVIS =================
@@ -12051,6 +12082,21 @@
     if (done) scalpDress(rig);
     return done;
   };
+  // ..on somebody who is being looked at: a cut nobody has worn yet is woven between the steps, and he wears it when it is whole
+  CBZ.charHairSoon = function (rig, styleId) {
+    if (!rig || !HAIR_STYLES[styleId]) return;
+    const under = rig._hairNext; rig._hairNext = CBZ.charHairStyle(rig) === styleId ? null : styleId;
+    if (!rig._hairNext || under === styleId) return;
+    const it = (function* () {
+      for (let n = 0; n < 40 && rig._hairNext === styleId; n++) {
+        const A = ASK = { f: null };
+        try { CBZ.charRestyleHair(rig, styleId); rig._hairNext = null; } catch (e) { if (e !== A) throw e; } finally { ASK = null; }
+        if (rig._hairNext) { yield; A.f(); yield; } else if (rig._hw && CBZ.headwear) CBZ.headwear.setHidden(rig, "groom", false);
+      }
+    })();
+    if (it.next().done) return;
+    if (CBZ.inPieces && CBZ.game && CBZ.game.state === "playing") CBZ.inPieces(it, { name: "hair" }); else while (!it.next().done);
+  };
 
   /* WHAT A LIFE HAS DONE TO A BODY (the wardrobe's `groom`, city/outfits.js).
      A man who sleeps in the street is not a clean face in a dirty coat: the
@@ -12520,7 +12566,8 @@
     },
     regions: humanRegions,
     headAtlas: HEAD_ATLAS,
-    hairStyles: function () { return Object.keys(HAIR_STYLES).filter((k) => !HAIR_STYLES[k].under); },
+    hairStyles: () => Object.keys(HAIR_STYLES),
+    hairInfo: (id) => HAIR_STYLES[id] || {},
     // HAIR FOLLOW: sync one hair mesh's morph influences to its neck's yaw now
     // (the renderer does it in onBeforeRender; tools call it after posing)
     hairTier: hairTier, hairMid: hairMid, headShade: headShade,

@@ -483,7 +483,7 @@
     }
     if (!(t > 0)) {
       // service counters, priced off what this game already charges:
-      if (kind === "barber" && CBZ.barber) { let s = 0; const C = CBZ.barber.cuts(); for (const h of C) s += h.cost; t = s / C.length; }   // = $45.7
+      if (kind === "barber" && CBZ.barber) { let s = 0; const C = CBZ.barber.cuts(); for (const h of C) s += h.cost; t = s / C.length; }   // about $47
       else if (kind === "gym") t = 100;               // train()
       else if (kind === "hospital") t = 200;          // healFull()
       // a bar is a marked-up drink: the mark-up IS the trade (≈3× off-licence).

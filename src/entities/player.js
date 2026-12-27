@@ -28,7 +28,8 @@
   const options = [
     ["m", "f"],
     [0xffe0c5,0xf7d2b3,0xf0c39a,0xe4ac83,0xd39a73,0xc8875f,0xad704d,0x995e40,0x804935,0x6a4232,0x553326,0x3c261f],
-    ["short","buzz","crop","curly","afro","locs","bob","bun","pony","long","pigtail"],
+    ["short","buzz","crop","curly","afro","locs","bob","bun","pony","long","pigtail",
+     "fade","swept","slick","messy","cornrows","receding","balding","straight","waves","curls","braids","pixie","ponylow","lowbun"],
     [0x171516,0x4a3526,0x805132,0xb3643e,0xe6bf80,0xaaa5a2,0xf4edd8,0x613884,0x286675,0xd95586],
     [null,"stubble","moustache","goatee","boxed","full","longstache"],
     [0x2a1a10,0x4a2c18,0x6b5028,0x4d6a3a,0x4a6f9a,0x6f7c86,0x7a5220],
@@ -68,7 +69,7 @@
     // through the look curve (world/materials.js)
     skin: 0xf0c39a, hair: 0x4a3526, shoes: 0x2b2b2b,
     stripes: 0xc85c00, belt: 0x6b4a2a,
-    build: playerBuild, longHair: playerBuild === "f",
+    build: playerBuild, hairStyle: playerBuild === "f" ? "long" : "short",
     ...lookOptions(selected),
     stature: measurements?.height || 1, physique: measurements?.physique || "average",
   });

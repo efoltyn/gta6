@@ -327,7 +327,7 @@
   // half the island is women: it was a hundred men, thirty of them called Mia
   const WOMEN = new Set(["Mia", "Ava", "Zoe", "Ivy", "Ada", "Cleo", "Yuki", "Nina", "Wren", "Iris", "Vera", "Luna", "Ona", "Lux", "Esme", "Faye",
     "Indira", "Pia", "Suki", "Mara", "Tess", "Anya", "Lena", "Quinn", "Dahlia", "Noor", "Vivi", "Saoirse", "Wynn", "Sol"]);
-  const HAIR_F = ["long", "long", "pony", "bob", "bun"], BEARD = ["stubble", "stubble", "full", "goatee"];
+  const BEARD = ["stubble", "stubble", "full", "goatee"];
 
   // ---- survivor NAMES (so the lobby reads like 100 real players, not props) ----
   const FIRST = [
@@ -349,7 +349,7 @@
     const spec = swim || {
       legs: pick(PANTS, r()), torso: outfit, collar: outfit, arms: outfit,
       skin: skin, hair: pick(HAIR, r()), shoes: 0x2b2b2b, build: fem ? "f" : "m",
-      hairStyle: fem ? pick(HAIR_F, r()) : undefined, beard: !fem && r() < 0.3 ? pick(BEARD, r()) : undefined,
+      hairStyle: fem ? CBZ.hairPick({ skin: skin, fem: true, roll: (r() * 1e9) | 0 }) : undefined, beard: !fem && r() < 0.3 ? pick(BEARD, r()) : undefined,
     };
     const gy = CBZ.surv ? CBZ.surv.floorAt(x, z) : 0;
     const at = new THREE.Group();                    // where he stands until his own rig carries it (wearRig, below)

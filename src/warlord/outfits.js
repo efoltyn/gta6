@@ -990,7 +990,7 @@
      — the ones its own comments call the female cue — are simply never named
      here. See the long note at cast() for why this is a casting option rather
      than a deletion: those styles still belong to gang city and the prison. */
-  const MALE_HAIR = ["buzz", "crop"];
+  const MALE_HAIR = ["buzz", "fade", "crop", "short", "buzz", "receding"];
 
   /* ============================================================ THE FACE LINE
      OWNER, 2026-09-01: "headbands are too low on heads rn they everlap eyes".

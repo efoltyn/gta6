@@ -2771,7 +2771,7 @@
   }
   // styles that hang or stand off the scalp: a durag goes over short hair
   // only (long hair is tied away under it), and hanging tails go behind them
-  const LONG_HAIR = { bob: 1, long: 1, straight: 1, waves: 1, curls: 1, pony: 1, ponylow: 1, bun: 1, lowbun: 1, pigtail: 1, locs: 1, braids: 1, afro: 1 };
+  const styled = (id) => (CBZ.human && CBZ.human.hairInfo ? CBZ.human.hairInfo(id) : {});
   // hide / show a mesh for the hat without fighting the NPC detail LOD, which
   // re-shows its members unless they carry _cbzDetailSuppressed
   function hwHide(m, on) {
@@ -2792,9 +2792,9 @@
     const k = ((rig.profile && rig.profile.headSize) || 0.6) / 0.6;
     const far = !!(ahead !== undefined ? ahead : st && st.lod);
     // the cover of each LOD's own geometry: near hair under the near hat, far under far
-    const hides = (ud) => !!(cover && (cover.hide || (cover.hideLong && LONG_HAIR[ud.hairStyle])));
+    const hides = (ud) => !!(cover && (cover.hide || (cover.hideLong && styled(ud.hairStyle).long)));
     let longShown = false;
-    for (let i = 0; i < hair.length; i++) { const m = hair[i]; if (m && m.isMesh && !hides(m.userData) && LONG_HAIR[m.userData.hairStyle]) longShown = true; }
+    for (let i = 0; i < hair.length; i++) { const m = hair[i]; if (m && m.isMesh && !hides(m.userData) && styled(m.userData.hairStyle).long) longShown = true; }
     for (let i = 0; i < hair.length; i++) {
       const m = hair[i];
       if (!m || !m.isMesh) continue;
@@ -2803,9 +2803,8 @@
       if (ahead === undefined) hwHide(m, hide);
       if (hide) continue;
       if (!cover && !ud.hairLods0) continue;                 // never touched, nothing to undo
-      // an afro stands through any crown: under a hat the base is the curly cut
-      // (and a high ponytail stands where the crown is: under one it is tied at the nape)
-      const base = hairPair(m, cover && !cover.slice ? { afro: "curly", pony: "ponylow", bun: "lowbun" }[ud.hairStyle] : null);
+      // an afro stands through any crown, and so does what is tied up high: under a hat it is another cut
+      const base = hairPair(m, cover && !cover.slice ? styled(ud.hairStyle).hat : null);
       // Only the LOD on screen is compressed: character.js's setHairLod always
       // goes through headwear.setLod -> fitHair first, which fills the other
       // slot for real before it is ever shown (the hat's far geometry is not
