@@ -43,7 +43,7 @@
   const LIFE = { minor: 20, restricted: 45, fight: 45, contraband: 60, assault: 90, escape: 120 };
 
   const L = {
-    orders: 0, complied: 0, resisted: 0, tases: 0, tackles: 0, cuffs: 0, shu: 0,
+    orders: 0, complied: 0, resisted: 0, tases: 0, sprays: 0, batons: 0, tackles: 0, cuffs: 0, shu: 0,
     transfers: 0, downs: 0, deaths: 0, warnings: 0, breakups: 0, offenses: 0,
     byKind: { fight: 0, assault: 0, contraband: 0, restricted: 0, escape: 0, minor: 0 },
   };
@@ -243,7 +243,7 @@
   CBZ.prisonLawAudit = function () {
     const o = CBZ.prisonOffenseNow();
     return {
-      orders: L.orders, complied: L.complied, resisted: L.resisted, tases: L.tases, tackles: L.tackles,
+      orders: L.orders, complied: L.complied, resisted: L.resisted, tases: L.tases, sprays: L.sprays, batons: L.batons, tackles: L.tackles,
       cuffs: L.cuffs, shu: L.shu, transfers: L.transfers, downs: L.downs, deaths: L.deaths,
       warnings: L.warnings, breakups: L.breakups, offenses: L.offenses, byKind: Object.assign({}, L.byKind),
       offense: o ? { kind: o.kind, severity: o.severity, t: +o.t.toFixed(1), warned: o.warned, resisted: o.resisted } : null,

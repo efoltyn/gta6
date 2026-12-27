@@ -1792,12 +1792,20 @@
       gd.hunt = Math.max(gd.hunt || 0, 3);
       const swinging = swungSince(clock() - 1.2);
       if (d > ARREST.LOSE_R) { cancelArrest(true); return; }
-      if (a.taseCD <= 0 && d <= ARREST.TASE_R && (swinging || pSpd > 0.8)) { tase(); return; }
+      // (what he reaches for first is his: systems/prisonforce.js)
+      if (gd._spraying) return;
+      if (a.taseCD <= 0 && d <= ARREST.TASE_R && (swinging || pSpd > 0.8)) {
+        if (CBZ.prisonForce && CBZ.prisonForce.onYou(gd, d, swinging)) { a.taseCD = 2.6; return; }
+        tase(); return;
+      }
       if (!swinging && d <= ARREST.LUNGE_R && pSpd > 0.8 && a.tackles < 3 && !seizedBy) { tackle(); return; }
       // he went down on his knees for it (or is on the floor): compliance
       // after all. Standing there with his hands down is not: the taser.
       if (!swinging && pSpd < ARREST.COMPLY_SPD && d <= ESC.REACH + 0.6 && a.t > 0.8 && gaveUp()) { cuffs(false); return; }
-      if (!swinging && pSpd < ARREST.COMPLY_SPD && a.taseCD <= 0 && d <= ARREST.TASE_R && a.t > 1.6 && !gaveUp()) { tase(); return; }
+      if (!swinging && pSpd < ARREST.COMPLY_SPD && a.taseCD <= 0 && d <= ARREST.TASE_R && a.t > 1.6 && !gaveUp()) {
+        if (CBZ.prisonForce && CBZ.prisonForce.onYou(gd, d, false)) { a.taseCD = 3; return; }
+        tase(); return;
+      }
       return;
     }
     // "tackle": the lunge owns the hold until its onEnd
@@ -1807,6 +1815,7 @@
   // ORDER_R. Returns how close he should stand (null = his own reach).
   CBZ.tryCapture = function (gd, dt) {
     if (player.dead || g.role === "cop") return null;
+    if (gd._spraying) return Math.max(gdDist(gd), 1.2);          // (planted, the can on your face)
     if (esc || haul) return null;
     if (down) {
       // A WANTED MAN ON THE FLOOR: the screw with eyes on him goes to the

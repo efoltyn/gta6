@@ -378,7 +378,7 @@
           if (u > D.WALL_U - 0.4) { const vn = w.vx * f.nx + w.vz * f.nz; if (vn > 0) { w.vx -= f.nx * vn * 1.6; w.vz -= f.nz * vn * 1.6; w.vy = 1.5 + Math.min(6, vn * 0.4); sound("wheelHit", w.x, w.y, w.z, 1); } }
           w.vy -= G * dt; w.y += w.vy * dt; if (w.y < g) { const hit = -w.vy; w.y = g; w.vy = hit > 1 ? hit * 0.55 : 0; if (hit > 1.4) sound("wheelHit", w.x, w.y, w.z, clamp(hit / 8, 0.1, 0.7)); }
           v = Math.hypot(w.vx, w.vz); w.x += w.vx * dt; w.z += w.vz * dt; w.roll += v * dt / 0.35; if (v > 0.6) w.dir = Math.atan2(w.vx, w.vz);
-          if (v < 2.2) { w.wob = (w.wob || 0) + dt * 6; w.lie = Math.min(1, w.lie + dt * (0.25 + w.lie * 1.8)); w.dir += dt * 2.4; if (w.lie >= 1) { w.st = "flat"; w.vx = w.vz = 0; sound("wheelHit", w.x, w.y, w.z, 0.4); if (u > D.APRON_IN + 1 && O.litter) { w.h = { s: n.s, u }; O.litter(w.h); } } }
+          if (v < 2.2) { w.wob = (w.wob || 0) + dt * 6; w.lie = Math.min(1, w.lie + dt * (0.25 + w.lie * 1.8)); w.dir += dt * 2.4; if (w.lie >= 1) { w.st = "flat"; w.vx = w.vz = 0; sound("wheelHit", w.x, w.y, w.z, 0.4); if (u > D.APRON_IN + 1 && O.litter) { w.h = { s: n.s, u, x: w.x, z: w.z }; O.litter(w.h); } } }
         } else w.y = g;
       });
       loose.forEach((w, i) => {

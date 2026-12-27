@@ -290,6 +290,7 @@
     // `dock`: on touch this group sits in the dock by the thumb instead.
     p.box = typeof opts.box === "function" ? opts.box : null;
     p.dock = !!opts.dock;
+    p.always = !!opts.always;
     // `glass`: { left, bottom } in CSS px: a fixed place on the screen, the rows stacked up from it. At the wheel of a
     // car on a phone (city/roadsense.js: the driver at your window) the answers stand by the left thumb, over HORN
     p.glass = opts.glass || null;
@@ -374,20 +375,26 @@
     });
     return best;
   }
-  const isDock = function (p) { return p.dock; };
-  const notDock = function (p) { return !p.dock; };
+  /* `always`: a thing ON YOU, not in front of you (the radio on an officer's
+     shoulder, systems/prisonshift.js). It is never the best pill and never
+     hides one: it stands under whatever is shown, with a key of its own. */
+  const isDock = function (p) { return p.dock && !p.always; };
+  const notDock = function (p) { return !p.dock && !p.always; };
+  const notOnYou = function (p) { return !p.always; };
   function arbitrate() {
     let best, dockBest = null;
     if (onTouch()) {
       dockBest = pick(isDock);
       best = pick(notDock) || dockBest;
-    } else best = pick(null);
+    } else best = pick(notOnYou);
+    let onYou = null;
     pills.forEach(function (p) {
-      const show = p === best || p === dockBest || !!(best && best.group && p.group === best.group) ||
+      if (p.always) onYou = p;
+      const show = p.always || p === best || p === dockBest || !!(best && best.group && p.group === best.group) ||
         !!(dockBest && dockBest.group && p.group === dockBest.group);
       if (p.shown !== show) { p.shown = show; p.wrap.style.display = show ? "" : "none"; }
     });
-    return best;
+    return best || onYou;
   }
 
   // A BOUND pill's key, on a keyboard. Capture phase on window, so it runs

@@ -303,7 +303,7 @@ CBZ.setMode = () => {}; CBZ.setRole = () => {}; CBZ.startRun = () => {};
 CBZ.cam = { yaw: 0, pitch: 0.4 };
 CBZ.sun = { position: new V3(), color: new Color(), intensity: 1, shadow: { camera: { left: 0, right: 0, top: 0, bottom: 0, far: 0, updateProjectionMatrix() {} } } };
 CBZ.hemi = { intensity: 1 }; CBZ.sunTarget = new Group();
-CBZ.fx = { clear() {}, particleCloud() {}, groundMarker() {}, blast() {}, flash() {} };
+CBZ.fx = { clear() {}, particleCloud() {}, skylight() {}, blast() {}, flash() {} };
 CBZ.fpsActive = () => false;
 CBZ.onWeaponInventoryChanged = () => {}; CBZ.fpsResetWeapons = () => {}; CBZ.fpsAddAmmo = () => {};
 CBZ.keys = {};

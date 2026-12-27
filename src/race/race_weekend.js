@@ -11,10 +11,11 @@
 
    weekend.open({ names, numbers, sponsors, storage })
      .night          { n, of, name, laps, purse }
-     .deal(entries)  what a new night does to the field: who starts where,
-                     how hard each of them races you, the bent car
-     .finish(res)    after the flag. res: { order: [slot], me, out, laps, led,
-                     fastest, damage, hits: {slot: how hard}, wrecked: [slot] }
+     .deal(entries, men)  what a new night does to the field: who starts where,
+                     and what each of them still has against you (race_men.js
+                     keeps that while the page is open; this brings it back)
+     .finish(res)    after the flag. res: { order: [slot], out, led, best,
+                     damage, like(slot): what he thinks of you, -1..1 }
                      -> { place, purse, sponsor: {name, want, pay, won}, bill,
                           points, table, champion }
      .bill()  .fix()  .crewCost()  .hire()  .crewK()  .next()
@@ -24,10 +25,10 @@
   "use strict";
   const KEY = "cbz.bullring.season";
   const NIGHTS = [
-    { name: "Opening night", laps: 12, purse: 9000 },                      // one tank does it: nobody has to stop
-    { name: "Dollar dog night", laps: 16, purse: 10500 },
+    { name: "Opening night", laps: 12, purse: 9000 },                      // one tank does it: nobody has to stop. After this everybody does
+    { name: "Dollar dog night", laps: 18, purse: 10500 },
     { name: "The Grocery Hundred", laps: 20, purse: 12000 },
-    { name: "County fair", laps: 18, purse: 13000 },
+    { name: "County fair", laps: 22, purse: 13000 },
     { name: "Night of champions", laps: 24, purse: 16000 },
     { name: "The last one", laps: 30, purse: 26000 },
   ];
@@ -61,29 +62,37 @@
     };
     // whoever has the most against you; if nobody has, whoever is nearest in the points
     W.rival = function () {
-      let b = -1, h = 0.28; for (let i = 0; i < N; i++) if (i !== me && st.heat[i] > h) { h = st.heat[i]; b = i; }
+      let b = -1, h = 0.16; for (let i = 0; i < N; i++) if (i !== me && st.heat[i] > h) { h = st.heat[i]; b = i; }
       if (b < 0 && st.night > 0) { let d = 1e9; for (let i = 0; i < N; i++) if (i !== me) { const q = Math.abs(st.pts[i] - st.pts[me]); if (q < d) { d = q; b = i; } } }
       return b;
     };
-    W.hot = (i) => st.heat[i] > 0.4;
     W.order = () => st.pts.map((p, i) => ({ slot: i, pts: p })).sort((a, b) => b.pts - a.pts || (a.slot === me ? -1 : b.slot === me ? 1 : a.slot - b.slot));
 
     /* the grid. First night: as they came. After that the points leader starts
        fifth and the ones behind him in front, or it would be a procession. A
        lap against the clock (W.qualified) puts you where you earned it. */
-    W.deal = function (entries) {
+    W.deal = function (entries, men) {
+      if (men && !W.met) { W.met = true; for (let i = 0; i < N; i++) if (i !== me && st.heat[i]) (men.regard[i] || (men.regard[i] = {}))[me] = -st.heat[i]; }
       const lead = W.order(), first = st.night === 0 && st.season === 1; let slots = null;
       if (!first) { const L = lead.map((x) => x.slot).filter((i) => i !== me); const five = L.splice(0, 5).reverse(); slots = five.concat(L); const at = W.grid != null ? W.grid : 5; slots.splice(clamp(at, 0, N - 1), 0, me); }
       else if (W.grid != null) { slots = entries.map((e) => e.i).filter((i) => i !== me); slots.splice(clamp(W.grid, 0, N - 1), 0, me); }
       for (const e of entries) {
         e.gridSlot = slots ? slots.indexOf(e.i) : null; if (!e._preset) e._preset = e.preset;
-        // they get a little better every season; one who has something against you races you harder than the rest
-        e.preset = Object.assign({}, e._preset, { skill: clamp(e._preset.skill + 0.03 * Math.min(4, st.season - 1), 0.3, 1), aggression: clamp(e._preset.aggression + st.heat[e.i] * 0.35, 0, 1) });
+        // they get a little better every season
+        e.preset = Object.assign({}, e._preset, { skill: clamp(e._preset.skill + 0.03 * Math.min(4, st.season - 1), 0.3, 1) });
       }
       return slots;
     };
-    // (whatever he can or cannot pay, it is beaten straight enough to start)
-    W.bend = function (car) { if (car && car.damage) for (const k in PARTS) if (st.damage[k] > 0.02) car.damage[k] = Math.max(car.damage[k] || 0, Math.min(k === "engine" ? 0.34 : 0.5, st.damage[k])); };
+    /* she is as he left her: beaten straight enough to start, and no straighter.
+       The shell shows it where it is (race_wear.js dent), the motor has it in it. */
+    const AT = { front: [0.42, 2.4, 0, -1], rear: [-0.4, -2.36, 0, 1], left: [0.98, 0.25, -1, 0], right: [-0.98, 0.1, 1, 0] };
+    W.bend = function (car) {
+      for (const k in PARTS) {
+        const d = Math.min(k === "engine" ? 0.34 : 0.5, st.damage[k] || 0); if (d <= 0.02) continue; car.damage[k] = Math.max(car.damage[k], d);
+        if (k === "engine") car.motor.health = 1 - d; const a = AT[k]; if (!a) continue;
+        for (const s of [1, -0.6]) car.real.dent(a[2] ? a[0] : a[0] * s, a[2] ? a[1] + s * 0.9 : a[1], a[2], a[3], d * 0.3, true, -1, 1);
+      }
+    };
     // what the others do in a lap by themselves, for the clock to be beaten
     W.times = (entries) => entries.filter((e) => e.i !== me).map((e) => ({ slot: e.i, t: 14.12 + (1 - (e._preset || e.preset).skill) * 2.0 + (hash(e.i + 7, st.season * 40 + st.night) - 0.5) * 0.24 })).sort((a, b) => a.t - b.t);
     W.qualified = function (t, entries) { W.grid = W.times(entries).filter((x) => x.t < t).length; return W.grid; };
@@ -99,12 +108,12 @@
       const d = r.damage || {}, won = wish.id === "beat" ? r.order.indexOf(me) < r.order.indexOf(wish.foe) : wish.id === "top5" ? place <= 5 : wish.id === "podium" ? place <= 3 : wish.id === "lead" ? !!(r.led && r.led[me]) : !r.out && Math.max(d.front || 0, d.rear || 0, d.left || 0, d.right || 0) < 0.15;
       out.sponsor = { name: o.sponsors[me], want: wish.text, pay: wish.pay, won };
       for (const k in PARTS) st.damage[k] = clamp(d[k] || 0, 0, 1);
-      for (let i = 0; i < N; i++) st.heat[i] = clamp(st.heat[i] * 0.62 + (r.hits && r.hits[i] || 0) * 0.35 + (r.wrecked && r.wrecked.indexOf(i) >= 0 ? 0.6 : 0), 0, 1);
+      for (let i = 0; i < N; i++) st.heat[i] = i === me ? 0 : clamp(-0.5 * r.like(i), -0.5, 0.5);              // (slept on it, half: race_men.js does the same)
       st.cash += out.purse + (won ? wish.pay : 0); st.runs++; st.places.push(place); if (st.places.length > 40) st.places.shift(); if (place === 1) st.wins++; if (r.best > 0 && (!st.best || r.best < st.best)) st.best = r.best;
       out.bill = W.bill(); out.table = W.order(); out.last = st.night === NIGHTS.length - 1; out.champion = out.last ? out.table[0].slot : -1; if (out.champion === me) { st.titles++; st.cash += 20000; out.bonus = 20000; }
       W.grid = null; W.done = out;
       // the next night is on the calendar the moment this one is over: closing the page loses nothing
-      st.night++; if (st.night >= NIGHTS.length) { st.night = 0; st.season++; W.last = out.table; st.pts = new Array(N).fill(0); for (let i = 0; i < N; i++) st.heat[i] *= 0.4; }
+      st.night++; if (st.night >= NIGHTS.length) { st.night = 0; st.season++; W.last = out.table; st.pts = new Array(N).fill(0); }
       save(); return out;
     };
     // the bill for all of it, to the nearest fifty

@@ -77,6 +77,22 @@
        Pass it to every build(): build(THREE, {..., fx}).
      DIMS                  the car's numbers.
 
+   THE RACE PAGE'S CAR: build({real:true, paintOf(id) -> hex}). Reads what
+   race_wear.js keeps on the car and shows it:
+     hits     every knock (car.hits) bends the shell where it landed: a wall
+              flattens it to a plane, another car's corner pushes a round
+              dent, the hood buckles over a bent nose. The other fellow's
+              paint, or the wall's, stays in streaks where it rubbed
+     parts    hang by a corner, scrape, and leave; the piece on the track is
+              the same mesh, posed from car.world.debris
+     tires    a low one sits down and bulges, a flat one squashes, one that
+              has come apart is a bare rim; the corner of the car goes with it
+     body     its own springs: it shakes on the road, with the slides, and
+              rocks after a hit
+     smoke    a fender on a tire, steam, a motor letting go, a spin
+     driver   race_cabin.js, in the lite car and round the player's wheel
+   Without real:true none of it runs (Gang City).
+
    BUDGET: near car 16 meshes (player in cockpit 18), ~19k tris; far LOD
    (past ~60 m, hysteresis) 3 meshes, ~2.5k tris. Materials shared across
    the field except the per-car body material (livery atlas, <= 1024^2)
@@ -481,11 +497,16 @@
     return pts;
   }
   /* left wheel: axle along x, outer face +x. Tyre + rim + nut, vertex coloured. */
-  function wheelGeo(THREE, lo) {
+  function wheelGeo(THREE, lo, bare) {
     const acc = new Acc(THREE), kit = Kit(THREE, acc);
+    if (bare) {                                                        // the tyre is gone: two flanges ground bright on the concrete, a rag of bead left on
+      for (const x of [-0.125, 0.125]) { const f = new THREE.CylinderGeometry(0.236, 0.236, 0.014, 24, 1, false); acc.add(f, kit.mat(x, 0, 0, 0, 0, Math.PI / 2), 0xb9bcc0); f.dispose(); }
+      const rag = new THREE.TorusGeometry(0.236, 0.016, 5, 14, 2.1); acc.add(rag, kit.mat(0.10, 0, 0, 0, Math.PI / 2, 0), 0x1c1c1d); acc.add(rag, kit.mat(-0.11, 0, 0, 2.4, Math.PI / 2, 0), 0x1c1c1d); rag.dispose();
+    } else {
     const lathe = new THREE.LatheGeometry(tyreProfile(lo).map((p) => new THREE.Vector2(p[0], p[1])), lo ? 12 : 36);
     // lathe axis y -> x (rotation z by -90: y->x)
     acc.add(lathe, kit.mat(0, 0, 0, 0, 0, -Math.PI / 2), 0x2b2b2d); lathe.dispose();
+    }
     if (lo) {
       const disc = new THREE.CircleGeometry(0.232, 10);
       acc.add(disc, kit.mat(0.11, 0, 0, 0, Math.PI / 2, 0), 0x25272b); disc.dispose();
@@ -690,11 +711,12 @@
     for (let k = 0; k <= 4; k++) { const y = lerp(y0, y1, k / 4); kit.tube([xAt(y), y, z0], [xAt(y), y, z1], 0.005, c, 4); }
     kit.tube([xAt(y1), y1 + 0.005, z0], [xAt(y1), y1 + 0.005, z1], 0.011, 0x2a2c30, 6);        // latch rod
   }
-  function liteInteriorGeo(THREE, L, empty, open) {
+  function liteInteriorGeo(THREE, L, empty) {
     const acc = new Acc(THREE), kit = Kit(THREE, acc);
-    cage(kit, false); cabinShell(kit, true); if (!empty && !open) windowNet(kit);
+    cage(kit, false); cabinShell(kit, true);
+    if (empty) return acc.build();                                   // race_cabin.js brings the man, his wheel and his net
+    windowNet(kit);
     kit.box(0.25, 0.8, 0.12, 0.3, 0.3, 0.02, 0x0e0e0e, -0.35, 0, 0);                         // wheel blob
-    if (empty) return acc.build();                                                           // (he has got out: the net is down)
     // the driver: firesuit torso, arms to the wheel, helmet with visor
     const suit = L.suitHex, helm = L.helmHex;
     kit.box(EYE.x, 0.62, -0.5, 0.40, 0.46, 0.24, suit, -0.26, 0, 0);
@@ -704,20 +726,20 @@
     kit.box(EYE.x, 0.86, -0.43, 0.3, 0.07, 0.24, 0x1a1a1a);                                     // HANS
     return acc.build();
   }
-  function cockpitGeo(THREE) {
+  function cockpitGeo(THREE, glass) {                                                        // glass: the centre mirror is a real one, hung by buildCockpit
     const acc = new Acc(THREE), kit = Kit(THREE, acc);
     cage(kit, true); cabinShell(kit, false); windowNet(kit);
+    // (the panels lean back, top away from you: they are read from above)
     // dash panel housing + switch panel + column + shifter + mirrors + pedal box cover
-    kit.box(EYE.x, 0.84, 0.36, 0.36, 0.14, 0.05, 0x151618, -0.45, 0, 0);
-    kit.box(-0.08, 0.78, 0.44, 0.34, 0.2, 0.04, 0x1d1f22, -0.35, 0, 0);
+    kit.box(EYE.x, 0.84, 0.36, 0.36, 0.14, 0.05, 0x151618, 0.45, 0, 0);
+    kit.box(-0.08, 0.78, 0.44, 0.34, 0.2, 0.04, 0x1d1f22, 0.35, 0, 0);
     const sw = [0xd22b2b, 0xe3b21a, 0x2f8f3a, 0xe8e8e8, 0x2f6fd2, 0xd22b2b];
-    for (let k = 0; k < 12; k++) kit.box(-0.2 + (k % 6) * 0.045, 0.83 - Math.floor(k / 6) * 0.06, 0.415, 0.022, 0.022, 0.02, sw[k % 6], -0.35, 0, 0);
+    for (let k = 0; k < 12; k++) kit.box(-0.2 + (k % 6) * 0.045, 0.83 - Math.floor(k / 6) * 0.06, 0.43 - Math.floor(k / 6) * 0.022, 0.022, 0.022, 0.02, sw[k % 6], 0.35, 0, 0);
     kit.tube([EYE.x, 0.79, 0.14], [EYE.x, 0.66, 0.66], 0.022, 0x2a2c30, 8);
     kit.tube([0.03, 0.2, -0.08], [0.02, 0.58, -0.02], 0.012, 0x9a9da3, 6);
     kit.sphere(0.02, 0.6, -0.02, 0.028, 0.03, 0.028, 0x111111, 8);
     kit.box(0.02, 0.2, -0.08, 0.1, 0.05, 0.14, 0x202225);
-    kit.box(0.0, 1.17, 0.1, 0.34, 0.07, 0.015, 0x0b0d10, 0.2, 0, 0);                             // centre mirror
-    kit.box(0.0, 1.17, 0.108, 0.36, 0.08, 0.01, 0x2a2c30, 0.2, 0, 0);
+    if (!glass) { kit.box(0.0, 1.17, 0.1, 0.34, 0.07, 0.015, 0x0b0d10, 0.2, 0, 0); kit.box(0.0, 1.17, 0.108, 0.36, 0.08, 0.01, 0x2a2c30, 0.2, 0, 0); }          // centre mirror
     kit.box(-0.42, 1.14, 0.12, 0.2, 0.06, 0.015, 0x0b0d10, 0.2, -0.3, 0);                        // spotter mirror
     kit.box(0.30, 0.34, 0.62, 0.5, 0.18, 0.2, 0x1a1b1d, -0.5, 0, 0);                              // pedal box cover
     return acc.build();
@@ -978,6 +1000,47 @@
     ctx.textAlign = "right"; ctx.fillText(String(Math.round(rpm / 10) * 10), 246, 86);
     ctx.font = "600 12px Arial, sans-serif"; ctx.fillStyle = "#8a8f96";
     ctx.textAlign = "left"; ctx.fillText("MPH", 12, 114); ctx.textAlign = "right"; ctx.fillText("RPM", 246, 114);
+    const M = car.motor; if (!M) return;                                   // the gauges a real one has to watch
+    const f1 = Math.round(M.water * 1.8 + 32), hot = M.water > 124, warm = M.water > 114, blink = hot && ((Date.now() / 160) | 0) % 2 === 0, laps = car.fuelLaps ? car.fuelLaps() : 9;
+    if (car.wheels) for (let i = 0; i < 4; i++) {                                                         // the four of them: how much is left, and how hot
+      const w = car.wheels[i], x = i & 1 ? 161 : 74, y = i < 2 ? 66 : 94, dT = (w.temp || 80) - (i & 1 ? 94 : 70), h = 22 * clamp(1 - (w.wear || 0), 0.06, 1);
+      ctx.fillStyle = "#24272b"; ctx.fillRect(x, y, 11, 22);
+      ctx.fillStyle = w.flat ? (((Date.now() / 160) | 0) % 2 ? "#ff2a1a" : "#24272b") : dT < -24 ? "#4aa3ff" : dT < 16 ? "#27d34a" : dT < 30 ? "#ffb21a" : "#ff2a1a"; ctx.fillRect(x, w.flat ? y : y + 22 - h, 11, w.flat ? 22 : h);
+    }
+    ctx.fillStyle = blink ? "#ffffff" : hot ? "#ff2a1a" : warm ? "#ffb21a" : "#5fd37a"; ctx.textAlign = "left"; ctx.fillText("H2O " + f1, 12, 54);
+    ctx.fillStyle = laps < 2 ? "#ff2a1a" : laps < 4 ? "#ffb21a" : "#5fd37a"; ctx.textAlign = "right"; ctx.fillText("FUEL " + (car.fuel * 0.2642).toFixed(1), 246, 54);
+  }
+
+  // ---- what a race leaves on the paint (real cars only; one program for the field) -----------
+  /* scar: rgb the colour that rubbed off on it, a how much. The streaks run the
+     length of the car: that is the way everything goes past. */
+  function scarred(m, U) {
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uGrime = U;
+      sh.vertexShader = "attribute vec4 scar;\nvarying vec4 vScar;\nvarying vec3 vLoc;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvScar = scar; vLoc = position;");
+      sh.fragmentShader = "uniform float uGrime;\nvarying vec4 vScar;\nvarying vec3 vLoc;\n" +
+        "float sH(vec2 p){ p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }\n" +
+        "float sN(vec2 p){ vec2 i = floor(p), f = fract(p); f *= f * (3.0 - 2.0 * f); return mix(mix(sH(i), sH(i + vec2(1.0, 0.0)), f.x), mix(sH(i + vec2(0.0, 1.0)), sH(i + vec2(1.0, 1.0)), f.x), f.y); }\n" +
+        sh.fragmentShader.replace("#include <map_fragment>", ["#include <map_fragment>",
+          "{ float c = vLoc.y * 52.0 + vLoc.x * 19.0, l = vLoc.z * 1.7;",
+          "  float st = sN(vec2(l, c)) * 0.62 + sN(vec2(l * 5.0 + 7.0, c * 2.6)) * 0.38;",
+          "  float dirt = uGrime * (0.35 + 0.65 * sN(vLoc.zy * vec2(2.2, 5.0) + vLoc.x)) * (1.0 - smoothstep(0.25, 0.95, vLoc.y)) ;",
+          "  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.020, 0.019, 0.018), dirt);",
+          "  float k = vScar.a < 0.004 ? 0.0 : smoothstep(0.0, 0.16, vScar.a * 1.15 - st);",
+          "  diffuseColor.rgb = mix(diffuseColor.rgb, vScar.rgb * (0.7 + 0.5 * sN(vec2(l * 9.0, c * 4.0))), k * 0.92); }"].join("\n"));
+    };
+    m.customProgramCacheKey = () => "raceBodyScar";
+    return m;
+  }
+
+  /* where a loose thing (race_wear.js debris) lies: turned, tipped, and flat to the banking under it */
+  let _lie = null;
+  function lieOn(THREE, core, q, lift, pos, quat) {
+    const k = _lie || (_lie = { q: new THREE.Quaternion(), up: new THREE.Vector3(0, 1, 0), n: new THREE.Vector3(), e: new THREE.Euler(), f: {} });
+    if (q.held) { quat.setFromEuler(k.e.set(q.tip, q.yaw, 0, "YXZ")); pos.set(q.x, q.y, q.z); return; }          // in a man's hands
+    const f = core.frame(q.s, k.f), b = q.u > core.DIMS.INNER ? f.bank : 0, sb = Math.sin(b);
+    k.q.setFromUnitVectors(k.up, k.n.set(-f.nx * sb, Math.cos(b), -f.nz * sb));
+    quat.setFromEuler(k.e.set(q.tip, q.yaw, 0, "YXZ")).premultiply(k.q); pos.set(q.x, q.y, q.z).addScaledVector(k.n, lift);
   }
 
   // ---- BUILD ---------------------------------------------------------------------------------
@@ -987,6 +1050,7 @@
     const L = o.livery && typeof o.livery === "object" ? Object.assign({}, o.livery) : liveryFor(o.number != null ? o.number : 7, typeof o.livery === "number" ? o.livery : 0);
     if (o.number != null && L.number !== o.number) L.number = o.number;
     const fx = o.fx || null, redline = o.redline || REDLINE;
+    const RACE = (typeof window !== "undefined" && window.CBZ && window.CBZ.race) || {}, real = !!o.real;
     const step = lo ? 0.09 : 0.06;
 
     const group = new THREE.Group(); group.name = "raceCar" + L.number; group.rotation.order = "YXZ";
@@ -1021,6 +1085,12 @@
     const shellGeos = [shells[0], shells[1], shells[2], shells[3], farShell];
     gridNormals(G, pos, nrm); shellGeos.forEach((g) => { writeShell(g, pos, nrm); g.computeBoundingSphere(); });
 
+    const grime = { value: 0 }, scar = real ? new Uint8Array(G.NG * 4) : null;
+    if (real) {
+      scarred(bodyMat, grime);
+      shellGeos.forEach((g, k) => { if (k !== 3) g.setAttribute("scar", new THREE.BufferAttribute(new Uint8Array(g.attributes.position.count * 4), 4, true)); });
+    }
+
     const bodyMesh = new THREE.Mesh(shells[0], bodyMat);
     const glassMesh = new THREE.Mesh(shells[3], S.mats.glass); glassMesh.renderOrder = 2;
     near.add(bodyMesh, glassMesh);
@@ -1035,6 +1105,7 @@
       gs.susp = suspGeo(THREE); gs.splitter = splitterGeo(THREE); gs.spoiler = spoilerGeo(THREE);
       gs.farWheels = farWheelsGeo(THREE); gs.farTrim = farTrimGeo(THREE);
     }
+    if (real && !gs.rimL) { gs.rimL = wheelGeo(THREE, false, true); gs.rimR = mirrorX(THREE, gs.rimL); }
     const trimMesh = new THREE.Mesh(lo ? gs.trimLo : gs.trim, S.mats.trim);
     const suspMesh = new THREE.Mesh(gs.susp, S.mats.trim);
     near.add(trimMesh, suspMesh);
@@ -1067,9 +1138,12 @@
     });
 
     // interior (lite, with the driver)
-    const liteGeo = liteInteriorGeo(THREE, L);
+    const manned = real && !!RACE.cabin, wears = { suit: L.suitHex, helm: L.helmHex, trim: hexToInt(L.trim) };
+    const liteGeo = liteInteriorGeo(THREE, L, manned);
     const liteMesh = new THREE.Mesh(liteGeo, S.mats.trim);
-    near.add(liteMesh); let emptyGeo = null, openGeo = null;
+    near.add(liteMesh);
+    const man = manned ? RACE.cabin.rig(THREE, wears) : null; if (man) near.add(man.group);
+    let seated = true;                                                                       // (he can get out: he takes the steering wheel off and the net is down)
 
     // far LOD: body (glass/openings painted dark), wheels, trim
     const farBody = new THREE.Mesh(farShell, bodyMat);
@@ -1077,29 +1151,42 @@
 
     // eye + cockpit (player)
     let eye = null, cockpit = null, cockpitOn = false;
-    if (player) { eye = new THREE.Object3D(); eye.name = "driverEye"; eye.position.set(EYE.x, EYE.y, EYE.z); near.add(eye); }
+    if (player) { eye = new THREE.Object3D(); eye.name = "driverEye"; eye.position.set(EYE.x, EYE.y, EYE.z); eye.rotation.set(0, Math.PI, 0, "YXZ"); near.add(eye); }     // (a camera looks down its own -z, and the car goes +z)
+    /* THE MIRROR over the dash: who is behind you, drawn from the tail of the
+       car every other frame (reflect(), the page calls it) */
+    function mirror() {
+      const g = new THREE.Group(), hi = !lo, rt = new THREE.WebGLRenderTarget(hi ? 640 : 256, hi ? 120 : 48, { type: THREE.HalfFloatType });
+      const face = new THREE.PlaneGeometry(0.325, 0.061), uv = face.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setX(k, 1 - uv.getX(k));
+      const mat = new THREE.MeshBasicMaterial({ map: rt.texture, color: 0xdfe4ea, fog: false }), back = new THREE.BoxGeometry(0.35, 0.082, 0.014);
+      const shell = new THREE.Mesh(back, S.mats.trimPlain || (S.mats.trimPlain = new THREE.MeshLambertMaterial({ color: 0x1c1e21 }))); shell.position.z = -0.0085;
+      g.add(new THREE.Mesh(face, mat), shell); g.position.set(0, 1.165, 0.10); g.rotation.set(0.2, Math.PI - 0.27, 0, "YXZ");                                   // turned to the driver, tipped down at him
+      const cam = new THREE.PerspectiveCamera(13.5, 0.325 / 0.061, 0.3, hi ? 420 : 160); cam.position.set(0, 1.12, -2.62); cam.rotation.set(-0.035, 0, 0); near.add(cam);
+      return { grp: g, rt, cam, n: 0, dispose() { rt.dispose(); face.dispose(); mat.dispose(); back.dispose(); } };
+    }
     function buildCockpit() {
       if (cockpit) return cockpit;
       const grp = new THREE.Group();
-      const inner = new THREE.Mesh(cockpitGeo(THREE), S.mats.trim);
-      const col_ = new THREE.Group(); col_.position.set(EYE.x, 0.79, 0.12); col_.rotation.x = -0.36;
+      const inner = new THREE.Mesh(cockpitGeo(THREE, real), S.mats.trim);
+      const col_ = new THREE.Group(); col_.position.set(EYE.x, 0.79, 0.12); col_.rotation.x = 0.22;                       // square to the column: the top of the rim is the far side
       const wheel = new THREE.Mesh(steeringGeo(THREE), S.mats.trim); col_.add(wheel);
       const dc = makeCanvas(256, 128);
       let dtex = null;
       if (dc) { dtex = new THREE.CanvasTexture(dc.c); dtex.colorSpace = THREE.SRGBColorSpace; }
       const dmat = new THREE.MeshBasicMaterial({ map: dtex, color: dtex ? 0xffffff : 0x0a0b0c, toneMapped: false });
       const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.19, 0.095), dmat);
-      screen.position.set(EYE.x, 0.868, 0.335); screen.rotation.set(-0.45, Math.PI, 0, "YXZ");
+      screen.position.set(EYE.x, 0.854, 0.332); screen.rotation.set(-0.45, Math.PI, 0, "YXZ");
       grp.add(inner, col_, screen);
+      const body = manned ? RACE.cabin.rig(THREE, Object.assign({ fp: true }, wears)) : null; if (body) grp.add(body.group);
+      const glass = real ? mirror() : null; if (glass) grp.add(glass.grp);
       near.add(grp);
-      cockpit = { grp, inner, wheel, screen, dc, dtex, dmat, t: 1 };
+      cockpit = { grp, inner, wheel, screen, dc, dtex, dmat, body, glass, t: 1 };
       return cockpit;
     }
     function setCockpit(on) {
       on = !!on && player;
       if (on) buildCockpit();
       cockpitOn = on;
-      liteMesh.visible = !on;
+      liteMesh.visible = !on; if (man) man.group.visible = seated && !on;
       if (cockpit) cockpit.grp.visible = on;
     }
 
@@ -1140,7 +1227,7 @@
       else out.set(-1.0, 0.5, j * 3.2);
       return out;
     }
-    const tmpP = new THREE.Vector3();
+    const tmpP = new THREE.Vector3(), _ez = new THREE.Vector3(0, 0, 1);
 
     // ---- parts physics
     const _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3();
@@ -1197,14 +1284,209 @@
     function wy(x, y, z) { return Mw[1] * x + Mw[5] * y + Mw[9] * z + Mw[13]; }
     function wz(x, y, z) { return Mw[2] * x + Mw[6] * y + Mw[10] * z + Mw[14]; }
 
+    // ==== the race page's car (real:true) =====================================================
+    const core = RACE.core, paintOf = o.paintOf || (() => 0x888888), _c = new THREE.Color();
+    const st = { hits: 0, fix: 0, flushT: 0, t: 0, lx: 0, lz: 0, hitT: 9, h: 0, vh: 0, r: 0, vr: 0, p: 0, vp: 0, blown: false, rub: new Float32Array(4), flat: new Float32Array(4), slide: 0, drag: 0, steam: 0 };
+    const rimOn = [false, false, false, false];
+    function tint(g, hex, a) {                                     // rub colour onto grid vertex g
+      const k = g * 4, was = scar[k + 3] / 255; if (a <= 0.004) return;
+      _c.setHex(hex).convertSRGBToLinear();
+      const f = a / Math.max(a + was * 0.8, 1e-3);
+      scar[k] += (_c.r * 255 - scar[k]) * f; scar[k + 1] += (_c.g * 255 - scar[k + 1]) * f; scar[k + 2] += (_c.b * 255 - scar[k + 2]) * f;
+      scar[k + 3] = Math.min(255, (was + a) * 255);
+    }
+    /* ONE KNOCK. n points into the car. The shell is found where it is now, so
+       the second hit on the same corner starts from the first one's dent. */
+    function crush(h) {
+      const l = Math.hypot(h.nx, h.nz) || 1, nx = h.nx / l, nz = h.nz / l, tx = -nz, tz = nx, tc = clamp(h.lx, -1.02, 1.02) * tx + clamp(h.lz, -2.46, 2.46) * tz;
+      const flat = h.wall || h.depth < 0.05, rr = 0.5, wide = h.scrape ? 0.8 : h.wall ? 0.75 + h.depth * 3.5 : flat ? 0.95 : 0.62;
+      const hex = h.wall ? (hash(h.seq * 7) > 0.45 ? 0xcfcdc6 : 0x2a2a2b) : paintOf(h.by);
+      hits++;
+      let sup = -9;                                                 // the outermost metal near the contact, looking back along n
+      for (let g = 0; g < G.NG; g++) {
+        const k = g * 3, y = rest[k + 1]; if (y < 0.16 || y > 0.92) continue;
+        const x = rest[k] + disp[k], z = rest[k + 2] + disp[k + 2]; if (Math.abs(x * tx + z * tz - tc) > 0.42) continue;
+        const d = -(x * nx + z * nz); if (d > sup) sup = d;
+      }
+      if (sup < -5) return;
+      const face = sup - h.depth, cn = -(face + rr);               // the plane, and the centre of a round thing that has come in as far
+      for (let g = 0; g < G.NG; g++) {
+        const k = g * 3, y = rest[k + 1], x = rest[k] + disp[k], z = rest[k + 2] + disp[k + 2], t = x * tx + z * tz - tc, at = Math.abs(t);
+        if (at > wide + 0.35) continue;
+        const out = -(x * nx + z * nz), fy = 1 - sstep((y - 0.86) / 0.22), side = 1 - sstep((at - wide * 0.45) / (wide * 0.55 + 0.05));
+        const lim = flat ? face : -(cn + Math.sqrt(Math.max(0, rr * rr - Math.min(at, rr) * Math.min(at, rr))));
+        const over = out - lim;
+        if (over > -0.035 && fy > 0) tint(g, hex, (h.scrape ? 0.34 : 0.18 + Math.min(0.6, h.depth * 5)) * side * fy * (0.6 + 0.5 * hash(g * 13 + h.seq)));
+        if (h.scrape || over <= 0 || side <= 0) {
+          // metal that goes in here has to come out next to it
+          if (!h.scrape && h.depth > 0.06 && over > -0.25 && fy > 0.2) { const b = h.depth * 0.10 * Math.exp(-Math.pow((at - wide) / 0.16, 2)); disp[k] -= nx * b; disp[k + 2] -= nz * b; }
+          continue;
+        }
+        const a = Math.min(over, h.depth * 1.6 + 0.02) * side * fy * (0.86 + 0.28 * hash(g * 131 + hits * 7));
+        disp[k] += nx * a; disp[k + 2] += nz * a; disp[k + 1] += (hash(g * 17 + hits) - 0.42) * a * 0.42;
+      }
+      // a bent nose folds the hood up in the middle; a bent tail does the deck
+      const end = nz < -0.55 ? 1 : nz > 0.55 ? -1 : 0;
+      if (end && h.depth > 0.05) {
+        const z0 = end > 0 ? 0.82 : -2.36, z1 = end > 0 ? 2.25 : -1.80, up = (end > 0 ? 0.55 : 0.30) * h.depth, x0 = clamp(h.lx, -0.5, 0.5);
+        for (let g = 0; g < G.NG; g++) {
+          const k = g * 3, z = rest[k + 2]; if (z < z0 || z > z1 || rest[k + 1] < 0.62 || Math.abs(rest[k]) > 0.84) continue;
+          const f = Math.sin(Math.PI * (z - z0) / (z1 - z0)); disp[k + 1] += up * f * f * Math.exp(-Math.pow((rest[k] - x0) / 0.55, 2)) * (0.8 + 0.4 * hash(g + hits * 3));
+        }
+      }
+      for (let k = 0; k < disp.length; k += 3) {
+        const az = Math.abs(rest[k + 2]), ax = Math.abs(rest[k]), m = az < 1.85 ? 0.15 : 0.28;                             // the wheels and the cage stop it at the sides
+        const inn = az < 0.95 && rest[k + 1] < 0.9 && ax > 0.9 ? Math.max(0, ax - 0.925) : m;                              // and the inner skin of the door
+        disp[k] = rest[k] > 0 ? clamp(disp[k], -inn, m) : clamp(disp[k], -m, inn); disp[k + 1] = clamp(disp[k + 1], -0.12, 0.20); disp[k + 2] = clamp(disp[k + 2], -0.38, 0.38);
+      }
+      shellDirty = true;
+    }
+    /* the crew has been at it: pulled some of the way out, and taped */
+    function straighten(fix) {
+      const has = (z) => fix.zones.indexOf(z) >= 0, k0 = 1 - 0.6 * fix.amount;
+      for (let g = 0; g < G.NG; g++) {
+        const k = g * 3, x = rest[k], z = rest[k + 2];
+        if (!(has("front") && z > 0.9 || has("rear") && z < -0.9 || has("left") && x > 0.3 || has("right") && x < -0.3)) continue;
+        const bent = Math.hypot(disp[k], disp[k + 2]); disp[k] *= k0; disp[k + 1] *= k0; disp[k + 2] *= k0;
+        if (bent > 0.07 && hash(((x + 2) / 0.24 | 0) * 31 + ((z + 3) / 0.22 | 0) * 17) > 0.35) tint(g, 0x9da1a6, 0.9);
+      }
+      shellDirty = true;
+    }
+    function flushScar() {
+      for (let k = 0; k < shellGeos.length; k++) {
+        const at = shellGeos[k].attributes.scar; if (!at) continue;
+        const gi = shellGeos[k].userData.gidx, A8 = at.array;
+        for (let v = 0; v < gi.length; v++) { const a = v * 4, b = gi[v] * 4; A8[a] = scar[b]; A8[a + 1] = scar[b + 1]; A8[a + 2] = scar[b + 2]; A8[a + 3] = scar[b + 3]; }
+        at.needsUpdate = true;
+      }
+    }
+    // ---- bits: hanging, and on the road
+    function bits(car, v) {
+      for (let k = 0; k < parts.length; k++) {
+        const pt = parts[k], s = car.parts[pt.key], P3 = pt.pivot;
+        if (s === 0) { if (pt.off || pt.hung) { reattach(pt); pt.hung = 0; pt.rec = null; } continue; }
+        if (s === 1) {
+          const D = car.damage; if (!pt.hung) pt.hung = D.left > D.right + 0.05 ? 1 : D.right > D.left + 0.05 ? -1 : hash(L.number * 7 + k) > 0.5 ? 1 : -1;
+          const w = Math.min(1, v / 45), fl = Math.sin(st.t * 43 + k) * 0.6 + Math.sin(st.t * 71) * 0.4, sd = pt.hung;
+          P3.position.copy(pt.center); P3.rotation.order = "YXZ";
+          if (pt.key === "splitter") { P3.rotation.set(0.02 * fl * w, 0, -sd * (0.066 + 0.012 * fl * w)); P3.position.y -= 0.012; }
+          else {                                                                                   // held at one side, the other swings out and down
+            const e = pt.key === "frontCover" ? 1 : -1, a = 0.20 + 0.10 * w + 0.05 * fl * w;
+            P3.rotation.set(e * 0.05 * fl * w, sd * e * a, -sd * 0.16); P3.position.x -= sd * 0.05; P3.position.y -= 0.09 - 0.02 * fl * w; P3.position.z += e * 0.10;
+          }
+          continue;
+        }
+        if (!pt.off) {
+          pt.off = true; pt.hung = 0; pt.rec = null;
+          const DB = car.world.debris; for (let i = DB.length - 1; i >= 0; i--) if (DB[i].from === car.id && DB[i].kind === pt.key) { pt.rec = DB[i]; break; }
+          if (!pt.rec || !fx || !fx.scene) { P3.visible = false; continue; }
+          near.remove(P3); fx.scene.add(P3); P3.visible = true;
+          const b = pt.mesh.geometry.boundingBox; pt.lift = (b.max.y - b.min.y) * 0.42;
+          if (!pt.rec.held && pt.rec.t < 0.2) fx.burst(pt.rec.x, pt.rec.y, pt.rec.z, pt.rec.vx, pt.rec.vz, 16);
+        }
+        const q = pt.rec; if (!q || !P3.visible) continue;
+        if (q.gone) { P3.visible = false; continue; }
+        lieOn(THREE, core, q, pt.lift, P3.position, P3.quaternion);
+        if (q.y < car.pos.y + 6 && q.vx * q.vx + q.vz * q.vz > 60 && q.still === 0 && fx.rand() < 0.35) fx.spark(q.x, q.y, q.z, q.vx * 0.7, q.vz * 0.7, q.y - 0.03);
+      }
+    }
+    // ---- the body on its springs, and each corner on what is left of its tyre
+    function chassis(car, dt, v) {
+      const W = car.wheels, lat = (car.g && car.g.lat) || 0, lon = (car.g && car.g.long) || 0;
+      let d0 = 0, d1 = 0, d2 = 0, d3 = 0;
+      for (let i = 0; i < 4; i++) {
+        const w = W[i], low = w.rim ? R - 0.236 : w.flat ? 0.070 : clamp((26 - (w.psi == null ? 30 : w.psi)) * 0.0022, 0, 0.045);
+        st.flat[i] += (low - st.flat[i]) * Math.min(1, dt * 9);
+        if (!!w.rim !== rimOn[i]) { rimOn[i] = !!w.rim; wheelMeshes[i].geometry = rimOn[i] ? (i & 1 ? gs.rimR : gs.rimL) : i & 1 ? wr : wl; }
+      }
+      d0 = st.flat[0]; d1 = st.flat[1]; d2 = st.flat[2]; d3 = st.flat[3];
+      const hT = -(d0 + d1 + d2 + d3) * 0.22, rT = -((d0 + d2) - (d1 + d3)) * 0.45 / TRACK + clamp(lat, -3, 3) * 0.006, pT = ((d0 + d1) - (d2 + d3)) * 0.45 / WB - clamp(lon, -2, 2) * 0.004;
+      const s = car.lapS || 0, k = Math.min(1, v / 55), hop = Math.max(W[2].slip, W[3].slip);
+      const road = k * (Math.sin(s * 1.31 + L.number) + 0.6 * Math.sin(s * 3.7) + 0.4 * Math.sin(s * 0.41)), chat = hop > 0.45 && v > 6 ? (hop - 0.45) * Math.sin(st.t * 82) : 0;
+      let lump = 0; for (let i = 0; i < 4; i++) if (W[i].flat && v > 1) lump += Math.max(0, Math.sin(W[i].spin * (W[i].rim ? 3 : 1)));
+      st.vh += dt * (-420 * (st.h - hT) - 20 * st.vh + road * 2.6 + chat * 9 + lump * 5);
+      st.vr += dt * (-330 * (st.r - rT) - 15 * st.vr + k * 1.9 * Math.sin(s * 2.3 + 2) + chat * 4);
+      st.vp += dt * (-380 * (st.p - pT) - 17 * st.vp + k * 1.2 * Math.sin(s * 1.9 + 1) + chat * 3);
+      st.h = clamp(st.h + st.vh * dt, -0.10, 0.05); st.r = clamp(st.r + st.vr * dt, -0.07, 0.07); st.p = clamp(st.p + st.vp * dt, -0.05, 0.05);
+      near.position.y = st.h; near.rotation.set(st.p, 0, st.r);
+      for (let i = 0; i < 4; i++) {
+        const w = W[i], x = corners[i].position.x, z = corners[i].position.z, sq = w.rim ? 0 : clamp(st.flat[i] / 0.07, 0, 1);
+        corners[i].position.y = R - st.flat[i] - (st.h + x * st.r - z * st.p) + (w.compress || 0) * 0.6;
+        corners[i].rotation.set(0, (w.steer || 0) + (w.broke ? (i & 1 ? -0.22 : 0.22) : 0) + (i < 2 ? (car.bent || 0) * 2 : 0), w.tilt || 0, "YXZ");
+        corners[i].scale.set(1 + 0.16 * sq, 1 - 0.06 * sq, 1 + 0.02 * sq);
+      }
+    }
+    // ---- what comes off it that is not metal
+    function fumes(car, dt, v, vx, vz) {
+      const W = car.wheels, M = car.motor, spin = Math.min(1, Math.max(0, Math.abs(car.latSpeed || 0) - 4) / 10);
+      if (spin > 0) {
+        st.slide += dt * 46 * spin;
+        while (st.slide >= 1) { st.slide -= 1; const i = (fx.rand() * 4) | 0, w = W[i]; if (w.onGrass || w.slip < 0.3) continue; const lx = (i & 1 ? -1 : 1) * TRACK / 2, lz = i < 2 ? AXLE : -AXLE; fx.billow(wx(lx, 0.15, lz), wy(lx, 0.15, lz), wz(lx, 0.15, lz), vx * 0.32, vz * 0.32, 0.55 * spin + 0.2, 0.84); }
+      }
+      for (let i = 0; i < 4; i++) {
+        const w = W[i], lx = (i & 1 ? -1 : 1) * 0.97, lz = i < 2 ? AXLE : -AXLE;
+        if (w.rub > 0.08 && v > 9 || w.flat && !w.rim && v > 5) {
+          st.rub[i] += dt * (w.flat ? 20 : 34 * w.rub) * Math.min(1, v / 25);
+          while (st.rub[i] >= 1) { st.rub[i] -= 1; const y = w.flat ? 0.08 : 0.60; fx.smoke(wx(lx, y, lz - 0.25), wy(lx, y, lz - 0.25), wz(lx, y, lz - 0.25), vx * 0.55, vz * 0.55, w.flat ? 0.4 : 0.30 + 0.5 * w.rub, w.flat ? 0.45 : 0.80); }
+        }
+        if ((w.rim || w.broke) && v > 3 && fx.rand() < dt * 170 * Math.min(1, v / 22)) fx.spark(wx(lx, 0.03, lz), wy(lx, 0.03, lz), wz(lx, 0.03, lz), vx * 0.75, vz * 0.75, car.pos.y);
+      }
+      const dr = car.fx.drag; if (dr && v > 6) {
+        const key = dr > 0 ? (car.parts.splitter === 1 ? 0 : 1) : 3, sd = parts[key].hung || 1;
+        st.drag += dt * 130 * Math.min(1, v / 40);
+        while (st.drag >= 1) { st.drag -= 1; const lx = -sd * (0.70 + 0.2 * fx.rand()), lz = dr * 2.42; fx.spark(wx(lx, 0.05, lz), wy(lx, 0.05, lz), wz(lx, 0.05, lz), vx * 0.7, vz * 0.7, car.pos.y); }
+      }
+      const steam = car.real ? car.real.steam : 0;
+      if (M.blown && !st.blown) { for (let k = 0; k < 16; k++) fx.flame(wx((fx.rand() - 0.5) * 0.9, 0.5 + 0.4 * fx.rand(), 1.5 + 0.7 * fx.rand()), wy(0, 0.55 + 0.4 * fx.rand(), 1.6), wz((fx.rand() - 0.5) * 0.9, 0.5, 1.5 + 0.7 * fx.rand()), vx, vz); }
+      st.blown = M.blown;
+      if (steam > 0.02) {
+        st.steam += dt * (M.blown ? 40 * steam + 3 : 24 * steam);
+        while (st.steam >= 1) {
+          st.steam -= 1; const lx = (fx.rand() - 0.5) * 1.0, under = M.blown && fx.rand() < 0.5, y = under ? 0.15 : 0.84, z = under ? 0.7 : 1.1 + fx.rand() * 0.9;
+          if (M.blown && steam > 0.45) fx.billow(wx(lx, y, z), wy(lx, y, z), wz(lx, y, z), vx * 0.45, vz * 0.45, 0.35 + steam * 0.4, 0.60); else fx.smoke(wx(lx, y, z), wy(lx, y, z), wz(lx, y, z), vx * 0.6, vz * 0.6, 0.22 + 0.4 * steam, M.blown ? 0.55 : 0.95);
+        }
+      }
+    }
+    function lived(car, dt) {
+      const v = Math.abs(car.speed || 0); st.t += dt; st.hitT += dt; st.flushT -= dt;
+      if (car.hitSeq < st.hits || car.fixSeq < st.fix) handle.reset();
+      for (let i = Math.max(st.hits, car.hitSeq - car.hits.length); i < car.hitSeq; i++) {
+        const h = car.hits[i % car.hits.length]; if (h.seq !== i + 1) continue; crush(h);           // (that one has been written over since)
+        st.lx = h.lx; st.lz = h.lz; st.hitT = 0;
+        if (h.mag > 1.5) {
+          st.vr += clamp(-h.nx * h.mag * 0.035, -0.5, 0.5); st.vp += clamp(h.nz * h.mag * 0.022, -0.35, 0.35); st.vh += Math.min(0.5, h.mag * 0.03);
+          if (fx) { const x = wx(h.lx, 0.45, h.lz), y = wy(h.lx, 0.45, h.lz), z = wz(h.lx, 0.45, h.lz); fx.burst(x, y, z, car.vel.x, car.vel.z, 6 + Math.min(34, h.mag * 2) | 0); if (h.mag > 7) for (let k = 0; k < 4; k++) fx.billow(x, y, z, car.vel.x * 0.4, car.vel.z * 0.4, 0.4, 0.62); }
+        }
+      }
+      st.hits = car.hitSeq;
+      if (car.fixSeq > st.fix) { st.fix = car.fixSeq; if (car.fixed) straighten(car.fixed); }
+      if (shellDirty && st.flushT <= 0) { st.flushT = 0.08; flushShell(); flushScar(); }
+      grime.value = Math.min(0.62, (car.t || 0) / 520);
+      bits(car, v);
+      if (!far) chassis(car, dt, v);
+      if (man && seated && !far && !cockpitOn) man.update(car, dt);
+      if (cockpitOn && cockpit && cockpit.body) {
+        const b = cockpit.body, w = b.sway; b.update(car, dt);
+        eye.position.set(EYE.x + w.x * 0.55, EYE.y + w.y * 0.6, EYE.z + w.z * 0.5); eye.rotation.set(-w.pitch * 0.22, Math.PI, -w.roll * 0.30, "YXZ");
+      }
+      if (fx && dt > 0) fumes(car, dt, v, car.vel.x, car.vel.z);
+    }
+
     let far = false, dashT = 0;
     const handle = {
       group, eye, livery: L, dims: DIMS, parts,
       setCockpit,
+      // what is behind, into the mirror; hide = what a phone need not draw twice
+      reflect(renderer, scene, hide) {
+        const m = cockpitOn && cockpit && cockpit.glass; if (!m || m.n++ % (lo ? 3 : 2)) return;
+        const was = renderer.getRenderTarget(), seen = hide && hide.visible; group.visible = false; if (hide) hide.visible = false;
+        renderer.setRenderTarget(m.rt); renderer.render(scene, m.cam); renderer.setRenderTarget(was);
+        group.visible = true; if (hide) hide.visible = seen;
+      },
       setVisible(v) { group.visible = !!v; },
       wheels: wheelMeshes,                                                                 // FL FR RL RR: a pit crew takes them off
-      // is he in it; and with net === false his window net is down (before the start)
-      setDriver(on, net) { if (!on && !emptyGeo) emptyGeo = liteInteriorGeo(THREE, L, true); if (on && net === false && !openGeo) openGeo = liteInteriorGeo(THREE, L, false, true); liteMesh.geometry = !on ? emptyGeo : net === false ? openGeo : liteGeo; },
+      // is he in it, and how far his window net is down (0 latched, 1 hanging)
+      setDriver(on, net) { seated = !!on; if (man) { man.net(net || 0); man.group.visible = seated && !cockpitOn; } },
       update(car, dt, camera, cockpitMode) {
         dt = Math.min(dt || 0, 0.1);
         // pose
@@ -1232,14 +1514,15 @@
           }
         }
         if (cockpitOn && cockpit) {
-          cockpit.wheel.rotation.z = -(car.steer || 0) * 1.6;
+          if (cockpit.body) cockpit.wheel.quaternion.setFromAxisAngle(_ez, cockpit.body.turn()); else cockpit.wheel.rotation.z = -(car.steer || 0) * 1.6;
           dashT += dt;
           if (dashT >= 1 / 15 && cockpit.dc) { dashT = 0; drawDash(cockpit.dc.ctx, car, redline); cockpit.dtex.needsUpdate = true; }
         }
         // damage
         const D = car.damage, F = car.fx;
         impactAge += dt;
-        if (F && F.impact) {
+        if (real && car.hits) lived(car, dt);
+        else if (F && F.impact) {
           const im = F.impact, sig = im.x * 1.3 + im.y * 7.1 + im.z * 3.7 + (im.mag || 0) * 11.3;
           if (sig !== impactSig) {
             impactSig = sig; impactAge = 0; impactPart = im.part || "";
@@ -1249,7 +1532,7 @@
             if (fx) fx.burst(im.x, im.y, im.z, car.vel ? car.vel.x : 0, car.vel ? car.vel.z : 0, 10 + Math.min(30, (im.mag || 0) * 2) | 0);
           }
         }
-        if (D) {
+        if (D && !(real && car.hits)) {
           for (const zone in applied) {
             const v = D[zone] || 0;
             if (v < applied[zone] - 0.2) { handle.reset(); break; }
@@ -1261,8 +1544,7 @@
           }
           for (let k = 0; k < parts.length; k++) if (!parts[k].off && parts[k].when(D)) detach(parts[k], car);
         }
-        if (shellDirty) flushShell();
-        stepParts(dt);
+        if (!real) { if (shellDirty) flushShell(); stepParts(dt); }
         // fx
         if (fx && dt > 0) {
           const vx = car.vel ? car.vel.x : 0, vz = car.vel ? car.vel.z : 0, spd = Math.abs(car.speed || 0);
@@ -1295,7 +1577,8 @@
           while (sparkAcc >= 1) {
             sparkAcc -= 1;
             let lx, ly, lz;
-            if (impactAge < 0.4) { lx = impL.x; ly = Math.min(impL.y, 0.5); lz = impL.z; }
+            if (real && st.hitT < 0.4) { lx = st.lx; ly = 0.15 + fx.rand() * 0.5; lz = st.lz + (fx.rand() - 0.5) * 0.5; }
+            else if (impactAge < 0.4) { lx = impL.x; ly = Math.min(impL.y, 0.5); lz = impL.z; }
             else { lx = -0.95; ly = 0.1; lz = (fx.rand() - 0.5) * 3.6; }
             fx.spark(wx(lx, ly, lz), wy(lx, ly, lz), wz(lx, ly, lz), vx * 0.6, vz * 0.6, p.y);
           }
@@ -1312,8 +1595,9 @@
       },
       reset() {
         disp.fill(0); for (const z in applied) { applied[z] = 0; zoneHits[z] = 0; }
+        if (real) { scar.fill(0); flushScar(); st.hits = st.fix = 0; st.h = st.vh = st.r = st.vr = st.p = st.vp = 0; st.blown = false; st.hitT = 9; st.flat.fill(0); grime.value = 0; if (man) man.reset(); if (cockpit && cockpit.body) cockpit.body.reset(); }
         flushShell();
-        for (const pt of parts) reattach(pt);
+        for (const pt of parts) { reattach(pt); pt.hung = 0; pt.rec = null; }
         impactAge = 9; impactSig = 0; hits = 0; smokeAcc.fill(0); flameAcc = sparkAcc = engAcc = lastBackfire = 0;
         for (const m of hubMats) m.emissive.setRGB(0, 0, 0);
       },
@@ -1325,8 +1609,9 @@
         if (group.parent) group.parent.remove(group);
         for (const pt of parts) { if (pt.pivot.parent && pt.pivot.parent !== near) pt.pivot.parent.remove(pt.pivot); if (pt.fade) pt.fade.dispose(); }
         [shells[0], shells[1], shells[2], shells[3], farShell, liteGeo].forEach((g) => g.dispose());
+        if (man) man.dispose(); if (cockpit && cockpit.body) cockpit.body.dispose();
         bodyMat.dispose(); if (tex) tex.dispose(); hubMats.forEach((m) => m.dispose());
-        if (cockpit) { cockpit.inner.geometry.dispose(); cockpit.wheel.geometry.dispose(); cockpit.screen.geometry.dispose(); cockpit.dmat.dispose(); if (cockpit.dtex) cockpit.dtex.dispose(); }
+        if (cockpit) { if (cockpit.glass) cockpit.glass.dispose(); cockpit.inner.geometry.dispose(); cockpit.wheel.geometry.dispose(); cockpit.screen.geometry.dispose(); cockpit.dmat.dispose(); if (cockpit.dtex) cockpit.dtex.dispose(); }
       },
     };
     function visibleChain(o_, top) { for (let q = o_; q && q !== top; q = q.parent) if (!q.visible) return false; return true; }
@@ -1379,6 +1664,11 @@
         const t = tone == null ? 0.75 : tone;
         spawn(1, x + (rand() - 0.5) * 0.2, y, z + (rand() - 0.5) * 0.2, vx + (rand() - 0.5) * 1.2, 0.4 + rand() * 0.6, vz + (rand() - 0.5) * 1.2,
           0.6, 3.4 + rand() * 1.5, 1.6 + rand() * 1.4, t, t, t * 1.02, clamp(a, 0, 1) * 0.55, 0);
+      },
+      // a tyre going round sideways, a motor on the ground: it stands in the air and the next man drives into it
+      billow(x, y, z, vx, vz, a, tone) {
+        spawn(1, x + (rand() - 0.5) * 0.6, y, z + (rand() - 0.5) * 0.6, vx + (rand() - 0.5) * 2.2, 0.5 + rand() * 0.9, vz + (rand() - 0.5) * 2.2,
+          1.3, 6.5 + rand() * 3, 2.6 + rand() * 2.2, tone, tone, tone * 1.02, clamp(a, 0, 1) * 0.5, 0);
       },
       dust(x, y, z, vx, vz) {
         spawn(1, x, y, z, vx + (rand() - 0.5), 0.6 + rand() * 0.5, vz + (rand() - 0.5), 0.4, 2.2, 1.0 + rand() * 0.6, 0.45, 0.38, 0.27, 0.45, 0);
@@ -1433,7 +1723,7 @@
     return fx;
   }
 
-  const api = { build, liveries, liveryFor, createFx, DIMS, TEAMS, _profile: profile };
+  const api = { build, liveries, liveryFor, createFx, lieOn, DIMS, TEAMS, _profile: profile };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (root) {
     const CBZ = root.CBZ = root.CBZ || {};

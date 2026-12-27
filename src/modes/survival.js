@@ -459,7 +459,10 @@
          the rig's measured darkness (fuel_station.js CBZ.lightsOnAmount), so
          they come on by themselves at dusk and under a black storm.
      Lava, fire and the nuke are emissive/additive and read brighter against
-     the dark. Shark Sim shares the island sky but keeps its own daylight. */
+     the dark. Shark Sim keeps the same hours over the same island, at its
+     own pace (core/daynight.js MODE_CYCLE). It used to be pinned to noon up
+     here while the water under it (world/water_underwater.js reads
+     CBZ.dayness) went dark and light again every 150 s. */
   const ROUND_HOURS = [0.14, 0.46, 0.64, 0.30, 0.49, 0.82, 0.41, 0.99];   // morning, golden, night, noon, sunset into night, midnight, afternoon, dawn
   function islandDayF(up) { const k = Math.max(0, Math.min(1, (up + 0.1) / 0.42)); return k * k * (3 - 2 * k); }
   CBZ.survIslandDayF = islandDayF;
@@ -516,7 +519,7 @@
     const A = surv.arena; if (!A) return;
     const e = CBZ.survEnv;
     const arch = g.mode === "archipelago";
-    const graded = g.mode === "survival" || arch;
+    const graded = g.mode === "survival" || g.mode === "sharksim" || arch;
     const illum = Number.isFinite(CBZ.moonIllum) ? Math.max(0, Math.min(1, CBZ.moonIllum)) : 0.8;
     const ang = graded && Number.isFinite(CBZ.sunAngle) ? CBZ.sunAngle : 0.95;
     const up = Math.sin(ang);

@@ -91,6 +91,9 @@
     if (id === "swat" && typeof CBZ.cityArmorDressPed === "function" && g._prisonRiotArmorRig !== g.char) {
       CBZ.cityArmorDressPed(g, ["swatVest", "helmet"]);
       g._prisonRiotArmorRig = g.char;
+    } else if (id !== "swat" && g._prisonRiotArmorRig) {            // hung up again (systems/reinforcements.js)
+      if (CBZ.cityArmorDressPed) CBZ.cityArmorDressPed(g, []);
+      g._prisonRiotArmorRig = null;
     }
     return dressed;
   }

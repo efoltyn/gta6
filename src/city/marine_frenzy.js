@@ -385,7 +385,8 @@
     if (s.ref && typeof CBZ.marineBleed === "function") {
       try { CBZ.marineBleed(s.ref, s.kind === "carcass" ? 0.9 : 0.5); } catch (e) {}
     }
-    if (s.kind === "carcass") {
+    if (s.ref && s.ref._carrion) s.ref._carrion.bite(by, null);          // it has its own way of being eaten: holes, not shrinking
+    else if (s.kind === "carcass") {
       // eaten away: the body visibly shrinks as the crowd works it.
       const g = s.ref && s.ref.group;
       if (g && g.scale) {

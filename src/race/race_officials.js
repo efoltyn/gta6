@@ -3,10 +3,12 @@
    cautions, the restarts, the penalties. No THREE, no DOM.
 
    race_session.js runs a race of laps. This is everything the officials
-   and the crews do round it, and it is opt-in: a host that wants it says
-   R.officials.attach(session, opts) and from then on the session asks it
-   what each car does whenever racing is not what that car is doing. The
-   city's Bullring does not attach it and runs exactly as it did.
+   and the crews do round it. A session made with {real:true} (the race
+   page) needs it: R.officials.attach(session, opts), and from then on the
+   session asks it what each car does whenever racing is not what that car
+   is doing. race_wear.js says what state a car is in; the crews here are
+   the only ones who change that. The city's Bullring has neither and runs
+   exactly as it did.
 
    PIT ROAD. Down off the banking in turn 4, along the wall side of the
    garages at PIT.speed, into your own stall, out at turn 1. Whoever is
@@ -21,9 +23,15 @@
    car can leave whenever all four are on the ground and nobody has a nut
    off: two tires and go is simply leaving when the jack drops the first
    time. Leave with a nut loose and the wheel works its way off.
+   Meanwhile one man looks at the body (bodyJob): a bumper hanging by a
+   corner is taped up when there is time and torn off when there is not, a
+   fender is pulled off the tire it rubs, a nose is pulled open for air.
+   Nothing is mended until he has finished it. A wheel hanging off its
+   links takes far longer, and she does not leave before it is done.
 
    THE CAUTION. A car stopped on the racing surface for most of a second,
-   or somebody on foot, brings out the yellow. The pace car comes off pit
+   a wheel or a bumper lying in it, or somebody on foot, brings out the
+   yellow; a man off the truck goes and picks it up. The pace car comes off pit
    road, the field runs up behind it in the order it is on the track, cars
    between it and the leader are waved round to the back, pit road opens
    when the leader is behind it, and the lap after the track is clear it
@@ -32,9 +40,10 @@
    anyway. Nobody passes till then. If it would end under yellow, two more
    laps are run.
 
-   FUEL. A tank does TANK racing laps. car.fuel, if the physics publishes
-   one, is the truth and is only refilled; otherwise it is kept here and an
-   empty car runs dry. Rubber: car.tires[] if it is there, and the wheels.
+   DONE FOR. car.out (race_wear.js) says so. One whose engine let go with way
+   on her rolls down pit road to her own stall if she will roll that far, one
+   that ran dry the same, and is filled and sent; any other gets off the
+   track as best she can and the trucks go to her.
 ============================================================ */
 (function (root) {
   "use strict";
@@ -52,6 +61,7 @@
     loosen: [0.42, 0.86], jack: [0.55, 1.15], off: [1.15, 1.58], on: [1.58, 2.20], tight: [2.26, 2.74], drop: 2.92,
     round: 4.30,                       // everybody is at the far side by now
     fuelIn: 0.95, can: 4.0, swap: 1.3, // a can lasts this long, then the second one comes over the wall
+    body: 1.1,                         // the tear-off is done and he has looked at her
   };
   const SIDE = JOBS.round - JOBS.loosen[0] + 0.05;                 // side 1 does the same beats this much later
   const CAN = 0.62;                    // of a tank in one can
@@ -97,7 +107,7 @@
     const O = {
       S, state: "green", open: true, t: 0, since: 0, lap0: 0, cautions: 0, cautionLaps: 0,
       pace: { on: false, home: true, s: HOME, u: HOMEU, v: 0, yaw: 0, x: 0, y: 0, z: 0, lights: false, peel: false, spin: 0 },
-      wrecks: [], busy: false, TANK: o.tank || 14, JOBS, SIDE, pitU, follow, onPitRoad, queue: [],
+      wrecks: [], busy: false, JOBS, SIDE, pitU, follow, onPitRoad, queue: [],
       stallOf: (e) => stalls[e.i % stalls.length], markS: (e) => PIT.boxS(stalls[e.i % stalls.length]),
       jobAt, fastest: 0,
     };
@@ -108,43 +118,32 @@
       Object.assign(O.pace, { on: false, home: true, s: HOME, u: HOMEU, v: 0, lights: false, peel: false });
       placePace(0); resetVeh();
       for (const e of S.entries) {
-        const c = e.car, pf = e.driver && e.driver.profile;
-        const n = e.pit = {
-          fuel: O.TANK, snap: null, stop: null, last: null, stops: 0, plan: "", mode: "", armed: false, pen: null, penLap: 0, loose: -1, looseT: 0, lost: -1,
-          crew: e.player ? (o.crew || 1) : 0.93 + ((e.i * 37) % 11) / 11 * 0.22, saver: pf ? pf.patience : 0.5, gamble: pf ? pf.attack || 0 : 0.5,
-          still: 0, bog: 0, dead: false, react: 0, asked: false, wave: 0, want: null, limp: false, noFuelT: 0,
+        const d = e.driver, pf = d && d.profile;
+        e.pit = {
+          stop: null, last: null, stops: 0, plan: "", mode: "", armed: false, pen: null, penLap: 0, loose: -1, looseT: 0, lost: -1,
+          crew: e.player ? (o.crew || 1) : 0.93 + ((e.i * 37) % 11) / 11 * 0.22, saver: pf ? pf.patience : 0.5, gamble: pf ? pf.attack || 0 : 0.5, care: d && d.care != null ? d.care : 0.5,
+          still: 0, bog: 0, dead: 0, react: 0, asked: false, wave: 0, want: null, bodied: false,
         };
-        // a dressed set of tires as they stand on the grid: what a stop puts back
-        n.snap = { fuel: c.fuel, tires: Array.isArray(c.tires) ? c.tires.map((t) => (t && typeof t === "object" ? Object.assign({}, t) : t)) : null };
-        e.out = false; e.gone = false; e.foe = null;
+        e.out = false; e.gone = false; e.foe = null; e.car.off = false; e.car.pitting = false;
       }
     };
-
-    // ---- rubber and fuel -----------------------------------------------------------
-    O.wear = (e, i) => { const c = e.car, t = c.tires && c.tires[i]; return t && typeof t === "object" && t.wear != null ? +t.wear : c.wheels[i].wear || 0; };
-    O.flat = (e) => { const T = e.car.tires; if (T) for (let i = 0; i < 4; i++) { const t = T[i]; if (t && typeof t === "object" && (t.flat || t.blown)) return i; } return -1; };
-    O.worst = (e) => Math.max(O.wear(e, 0), O.wear(e, 1), O.wear(e, 2), O.wear(e, 3));
-    O.fuelLaps = function (e) {
-      const n = e.pit, c = e.car;
-      if (typeof c.fuel === "number" && n.snap && n.snap.fuel > 0) return clamp(c.fuel / n.snap.fuel, 0, 1) * O.TANK;
-      return n.fuel;
+    /* who put whom there: the last one whose doing a hard knock was (race_men.js
+       works out the share), for the man who climbs out with something to say */
+    if (S.men) S.men.onTouch = (A, B, mag, share) => {
+      if (mag < 3) return; const a = S.entries[A.id], b = S.entries[B.id]; if (!a || !b) return;
+      if (share > 0.35) b.foe = a; if (share < 0.65) a.foe = b;
     };
-    function burn(e, dt) {
-      const c = e.car, n = e.pit; if (typeof c.fuel === "number" || e.gone || e.out) return;
-      const v = Math.max(0, c.speed);
-      n.fuel = Math.max(0, n.fuel - dt * (0.0010 + v / L * (0.33 + 1.14 * (c.throttle || 0))));
-    }
-    function pour(e, f) {
-      const n = e.pit, c = e.car;
-      if (typeof c.fuel === "number" && n.snap.fuel > 0) c.fuel = Math.min(n.snap.fuel, c.fuel + n.snap.fuel * f);
-      else n.fuel = Math.min(O.TANK, n.fuel + O.TANK * f);
-    }
+
+    // ---- rubber and fuel: read off the car ---------------------------------------------
+    const lapFuel = (c) => c.fuelCap / (S.world.stint * 1.12);                          // liters a racing lap drinks
+    O.capLaps = () => S.world.stint * 1.12;
+    O.flat = (e) => { for (let i = 0; i < 4; i++) { const t = e.car.tires[i]; if (t.flat || t.leak > 0) return i; } return -1; };
+    O.worst = (e) => { let w = 0; for (const t of e.car.tires) w = Math.max(w, t.wear); return w; };
+    const limping = (e) => e.pit.lost >= 0 || !!(e.driver && e.driver.m && e.driver.m.limp);
     function fresh(e, i) {
-      const c = e.car, w = c.wheels[i], n = e.pit, sn = n.snap.tires;
-      w.temp = 65; w.wear = 0;
-      if (sn && c.tires && sn[i] && typeof sn[i] === "object") Object.assign(c.tires[i], sn[i]);
+      const n = e.pit; e.car.changeTires([i]);
       if (n.loose === i) n.loose = -1;
-      if (n.lost === i) { n.lost = -1; n.limp = false; }
+      if (n.lost === i) n.lost = -1;
     }
 
     // ---- the stop -------------------------------------------------------------------
@@ -156,10 +155,11 @@
       return [(J[0] + d) * st.k, (J[1] + d + late) * st.k];
     }
     function newStop(e) {
-      const n = e.pit, laps = S.laps - Math.max(0, e.car.lap), short = laps <= 4 && O.worst(e) < 0.45 && n.lost < 0 && n.loose < 0;
-      const need = Math.min(1, (Math.min(O.TANK, laps + 0.8) - O.fuelLaps(e)) / O.TANK + 0.04);
-      const st = { t: 0, k: n.crew, slow: [0, 0, 0, 0], lag0: 0, done: false, up: false, half: false, side: 0, two: false, left: [0, 0, 0, 0], fuel0: O.fuelLaps(e), fuelT: 0, fuelNeed: Math.max(0, need), can: 1,
-        fresh: [0, 0, 0, 0], bent: 0, tear: rnd() < 0.7, go: 0, by: e };
+      const n = e.pit, c = e.car, laps = S.laps - Math.max(0, c.lap), short = laps <= 4 && O.worst(e) < 0.45 && O.flat(e) < 0 && n.lost < 0 && n.loose < 0;
+      // enough to get home on, or all it holds (a fraction of the tank)
+      const need = Math.min(c.fuelCap, (laps + 0.9) * lapFuel(c)) / c.fuelCap - c.fuel / c.fuelCap;
+      const st = { t: 0, k: n.crew, slow: [0, 0, 0, 0], lag0: 0, done: false, up: false, half: false, side: 0, two: false, left: [0, 0, 0, 0], fuelT: 0, fuelNeed: need > 0.02 ? need : 0, can: 1,
+        fresh: [0, 0, 0, 0], jobs: 0, body: null, mended: {}, tear: rnd() < 0.7, go: 0, by: e };
       // hands under pressure: one gun in a dozen does not bite the first time
       for (let i = 0; i < 4; i++) if (rnd() < 0.075) st.slow[i] = 0.7 + rnd() * 1.1;
       if (n.lost >= 0) st.slow[n.lost] = Math.max(st.slow[n.lost], 1.6);
@@ -175,6 +175,31 @@
       const a = Math.min(st.fuelNeed, CAN), b = Math.max(0, st.fuelNeed - CAN);
       return (JOBS.fuelIn + a / CAN * JOBS.can + (b > 0 ? JOBS.swap + b / CAN * JOBS.can : 0)) * Math.sqrt(st.k);
     };
+    /* WHAT THE BODY MAN DOES, worst first, one thing at a time and two at the
+       most. z: which end or side; how: bar, tape, rip, pull; k: how much of it
+       that mends (race_wear.js repair); part: what he has in his hands after. */
+    function bodyJob(e, st) {
+      const c = e.car, P = c.parts, W = c.wheels, m = st.mended, slow = O.state !== "green";
+      for (let i = 0; i < 4; i++) if (W[i].broke) { const z = i < 2 ? "front" : "rear"; return { z, i, how: "bar", k: 1, secs: 13, must: true }; }
+      if (st.jobs >= 2) return null;
+      for (const z of ["front", "rear"]) {
+        const part = z === "rear" ? (P.rearCover === 1 ? "rearCover" : "") : P.frontCover === 1 ? "frontCover" : P.splitter === 1 ? "splitter" : "";
+        if (part && !m[z]) return slow ? { z, how: "tape", k: 0.75, secs: 5.4, part } : { z, how: "rip", k: 0.5, secs: 2.4, part };
+      }
+      let w = -1; for (let i = 0; i < 4; i++) if (W[i].rub > 0.25 && (w < 0 || W[i].rub > W[w].rub)) w = i;
+      if (w >= 0) { const end = w < 2 ? "front" : "rear", side = w & 1 ? "right" : "left", z = c.damage[side] >= c.damage[end] ? side : end; if (!m[z]) return { z, how: "pull", k: 0.85, secs: 2.6 }; }
+      if (!m.front && (c.damage.front > 0.3 || c.motor.water > 122 || c.motor.grille > 0.4)) return { z: "front", how: "pull", k: 0.7, secs: 3 };
+      if (slow) for (const z of ["rear", "right", "left"]) if (!m[z] && c.damage[z] > 0.4) return { z, how: "pull", k: 0.5, secs: 3 };
+      return null;
+    }
+    function bodyWork(e, st) {
+      const j = st.body; if (st.t < JOBS.body * st.k) return;
+      if (!j) { if (st.done && !st.idle) return; const q = bodyJob(e, st); st.idle = !q; if (q) { q.t0 = st.t + (st.jobs ? 0.7 : 0); q.t1 = q.t0 + q.secs * st.k; st.body = q; if (q.how !== "pull") say("mend", { e, how: q.how }); } return; }
+      if (st.t < j.t1) return;
+      const c = e.car;
+      if (j.how === "rip") { st.torn = S.world.take(j.part, c); if (j.part === "frontCover" && c.parts.splitter === 1) c.parts.splitter = 2; }
+      c.repair(j.z, j.k); st.mended[j.z] = true; st.jobs++; st.body = null; st.idle = false;
+    }
     function runStop(e, dt, gas) {
       const n = e.pit, st = n.stop, c = e.car, t0 = st.t; st.t += dt; const t = st.t;
       const H = O.half(st), F = O.full(st), jk = st.k;
@@ -192,17 +217,14 @@
       const fs = Math.sqrt(st.k), a0 = JOBS.fuelIn * fs, a1 = a0 + JOBS.can * fs, b0 = a1 + JOBS.swap * fs;
       st.can = t < a1 ? 1 : 2;
       st.pour = st.fuelT < st.fuelNeed && (t > a0 && t < a1 || t > b0);
-      if (st.pour) { const q = Math.min(st.fuelNeed - st.fuelT, dt / fs / JOBS.can * CAN); st.fuelT += q; pour(e, q); }
-      // the body man pulls the metal out while the rest is going on
-      const dm = c.damage; let worst = "front";
-      for (const z of ["front", "rear", "left", "right"]) if (dm[z] > dm[worst]) worst = z;
-      st.bentAt = dm[worst] > 0.12 ? worst : null;
-      if (st.bentAt && t > 0.8) { const q = dt * 0.05 / jk; for (const z of [worst, "aero", "engine"]) dm[z] = Math.max(0, dm[z] - (z === worst ? q : q * 0.5)); }
+      if (st.pour) { const q = Math.min(st.fuelNeed - st.fuelT, dt / fs / JOBS.can * CAN); st.fuelT += q; c.addFuel(q * c.fuelCap); }
+      bodyWork(e, st);
+      const stay = st.body && (st.body.must || st.body.how === "tape" && !e.player);       // half a bumper is not left hanging when there is time to do it
       const jobs = st.none ? 0 : st.two ? H : F, end = Math.max(jobs, st.fuelNeed > 0 ? Math.min(O.fuelEnd(st), st.two || st.none ? O.fuelEnd(st) : Math.max(jobs, O.fuelEnd(st))) : 0);
-      if (!st.done && t >= end) { st.done = true; st.go = t; say("ready", { e, t }); }
+      if (!st.done && t >= end && !stay) { st.done = true; st.go = t; say("ready", { e, t }); }
       // going: a car on the jack goes nowhere
       const wants = e.player && !e.driver ? gas : st.done && t > st.go + n.react;
-      if (wants && !st.up && (t > 0.25)) {
+      if (wants && !st.up && t > 0.25 && !(st.body && st.body.must)) {
         for (let i = 0; i < 4; i++) if (st.left[i]) n.loose = i;
         n.looseT = 0; n.last = st; n.stops++; n.stop = null; n.mode = "out"; st.end = t; st.left[0] = st.left[1] = st.left[2] = st.left[3] = 0;
         n.pen = n.pen === "loose" ? null : n.pen;
@@ -261,13 +283,13 @@
       return follow(c, uP, slope, vT, I, n.mode === "out" && sd > PIT.outS - 6);
     }
     // back to its own driver, on the line it is on
-    function handBack(e) { const d = e.driver; if (!d) return; d.laneU = e.car.u; d.w = 1; d.passSide = 0; d.passT = 0; d.towT = 0; d.state = "race"; d.stuckT = 0; d.gridU = e.car.u; }
+    function handBack(e) { const d = e.driver; if (!d) return; d.laneU = e.car.u; d.w = 1; d.passSide = 0; d.passT = 0; d.towT = 0; d.state = "race"; d.stuckT = 0; d.gridU = e.car.u; if (d.m) { d.m.pass = d.m.shove = d.m.evade = null; d.m.stuck = 0; } }
 
     const hold = (I) => { I.steer = 0; I.throttle = 0; I.brake = 1; I.hold = true; return I; };
     /* the race is over: round once more slowly and down pit road, each to his
        own stall. The player drives himself, for as long as he has the wheel. */
     function home(e, dt) {
-      const n = e.pit, c = e.car, I = inp(e); if (n.mode === "parked") return hold(I); if (e.player && !e.driver) return null;
+      const n = e.pit, c = e.car, I = inp(e); if (n.mode === "parked") return hold(I); if (e.player && !e.driver || c.out && !n.mode) return null;
       if (e.driver) { e.driver.stuckT = 0; if (e.driver.state === "recover" && !n.mode) return null; }
       const d = core.wrapS(PIT.inS - c.s); if (!n.mode && d < 300 && d > 45) { n.mode = "in"; n.want = "park"; }
       return n.mode ? pitDrive(e, dt, false) : null;
@@ -278,7 +300,7 @@
     function line() {
       const P = O.pace, q = O.queue; q.length = 0;
       for (const e of S.entries) {
-        if (e.gone || e.out) continue; const c = e.car, sd = sdOf(c.s);
+        if (e.gone || e.out || e.car.out || limping(e)) continue; const c = e.car, sd = sdOf(c.s);
         if (c.u < D.APRON_IN - 1.2 && sd > PIT.inS && sd < PIT.outS || e.pit.mode === "box" || e.pit.mode === "in" && sd > PIT.inS - 30) continue;   // on pit road
         if (e.driver && e.driver.state === "recover") continue;
         e._back = core.wrapS(P.s - c.s); q.push(e);
@@ -309,6 +331,7 @@
       } else if (two) vT = PACE_V - 2.5;
       // past the wreck: slowly, and on the side it is not on
       for (const w of O.wrecks) { const d = core.ds(c.s, w.s); if (d > -14 && d < 95) { vT = Math.min(vT, brakeTo(d - 25, 6, SLOW_V)); if (d < 60 && Math.abs(uP - w.u) < 4.2) uP = w.u > 0.5 ? Math.max(D.INNER + 1.5, w.u - 5.2) : Math.min(D.WALL_U - 2.2, w.u + 5.2); } }
+      if (limping(e)) { uP = D.INNER - 3.2; vT = Math.min(vT, 21); }                    // on a rim: down on the apron, and out of the way
       n._u = n._u == null ? c.u : n._u + clamp(uP - n._u, -3.4 * dt, 3.4 * dt);
       I.vT = vT;
       return follow(c, n._u, 0, vT, I);
@@ -316,19 +339,21 @@
 
     // ---- what a crew chief decides for the other nine -------------------------------------------
     function wantsPit(e) {
-      const n = e.pit, c = e.car, left = S.laps - c.lap - (core.wrapS(c.s) / L), f = O.fuelLaps(e), wear = O.worst(e);
-      if (n.lost >= 0 || n.loose >= 0 && n.looseT > 0.8 || O.flat(e) >= 0) return "four";
+      const n = e.pit, c = e.car, w = c.needs(), f = w.fuelLaps, left = S.laps - c.lap - core.wrapS(c.s) / L;
+      if (c.finished) return "";
+      if (w.flat || n.lost >= 0 || n.loose >= 0 && n.looseT > 0.8) return left < 0.9 ? "" : "four";
       if (n.pen === "through") return O.state === "green" ? "through" : "";
-      if (c.finished || left < 1.2 && f > left) return "";
+      if (left < 1.2 && f > left) return "";
       if (O.state === "green") {
-        if (f < 1.9 + (1 - n.saver) * 0.6 && f < left + 0.15) return left < 5 && wear < 0.4 ? "fuel" : "four";
-        if ((c.damage.front > 0.5 || c.damage.aero > 0.6) && !n.stops && left > 6) return "four";
+        if (f < 1.9 + (1 - n.saver) * 0.6 && f < left + 0.15) return left < 5 && w.tires < 0.5 ? "fuel" : "four";
+        if (left > 3 && w.tires > 0.86 + 0.06 * n.care) return "four";                    // the last fifth of a tire is a cliff
+        if (left > 3 && w.body > 0.55 && !n.bodied) { n.bodied = true; return "four"; }
         return "";
       }
       if (!O.open || O.state === "one") return "";
       // nearly free now: whoever cannot get home on what is in it comes in, less a gambler or two
-      if (f < left + 0.4 && f < O.TANK * 0.88 && !(n.gamble > 0.62 && f > left * 0.72)) return "four";
-      if (left > 3 && (wear > 0.24 + n.gamble * 0.2 || c.damage.front > 0.25)) return n.gamble > 0.55 || left < 7 ? "two" : "four";
+      if (f < left + 0.4 && c.fuel < c.fuelCap * 0.88 && !(n.gamble > 0.62 && f > left * 0.72)) return "four";
+      if (left > 3 && (w.tires > 0.34 + n.gamble * 0.2 || w.body > 0.45)) return n.gamble > 0.55 || left < 7 ? "two" : "four";
       return "";
     }
 
@@ -348,6 +373,13 @@
       // ---- the others
       if (n.mode && e.driver) { e.driver.stuckT = 0; e.driver.state = "race"; }        // (standing in a stall is not being stuck)
       const recovering = e.driver && e.driver.state === "recover";
+      c.pitting = n.mode === "in";
+      if (c.out && !n.mode) {
+        // with way on her she will roll to her own stall; if not, he gets her off the track (race_men.js park)
+        const d = core.wrapS(PIT.inS - c.s);
+        if (c.out === "crash" || recovering || d < 45 || d > Math.min(330, c.speed * c.speed / 2.2)) return null;
+        n.mode = "in"; n.want = c.out === "fuel" && S.laps - c.lap > 1 ? "four" : "park"; say("pitting", { e, why: n.want });
+      }
       if (!n.mode && !recovering) {
         const d = core.wrapS(PIT.inS - c.s);
         if (d < (O.state === "green" ? 330 : 120) && d > 40) { if (!n.asked) { n.asked = true; const w = O.state !== "green" && n.askedC === O.cautions ? "" : wantsPit(e); if (O.open && O.state !== "green") n.askedC = O.cautions; if (w) { n.mode = "in"; n.want = w; say("pitting", { e, why: w }); } } }
@@ -443,13 +475,12 @@
     function throwYellow(why) {
       O.state = "yellow"; O.since = 0; O.at = O.t; O.open = true; O.cautions++; O.lap0 = S.leaderLap; O.oneAt = 0;
       O.pace.lights = true;
-      S.caution = true; if (S.flag !== "checker") S.flag = "yellow";
+      S.caution = S.world.caution = true; if (S.flag !== "checker") S.flag = "yellow";
       for (const e of S.entries) { e.pit._u = null; e.pit.wave = 0; if (!e.player && e.pit.mode === "in" && e.pit.want !== "through" && core.wrapS(PIT.inS - e.car.s) < 200 && core.wrapS(PIT.inS - e.car.s) > 45) { e.pit.mode = ""; e.pit.want = null; } }
-      S.on.caution(true); S.on.flash("CAUTION", "yellow"); say("yellow", { why });
-      for (let k = 0; k < 1; k++) S.excite = 1;
+      S.on.caution(true); S.on.flash("CAUTION", "yellow"); say("yellow", { why }); S.excite = 1;
     }
     function throwGreen() {
-      O.state = "green"; O.open = true; O.since = 0; S.caution = false; S.clearT = 0;
+      O.state = "green"; O.open = true; O.since = 0; S.caution = S.world.caution = false; S.clearT = 0;
       if (S.flag !== "checker") S.flag = S.leaderLap >= S.laps - 1 ? "white" : "green";
       const q = line();
       q.forEach((e, i) => { const n = e.pit; n.react = 0.12 + (i >> 1) * 0.10 + rnd() * 0.12; n.wave = 0; n.keep = !e.player && ROWS.indexOf(e) >= 0 && n._u != null ? 1 : 0; if (!e.player || e.driver) { handBack(e); e.driver.launch = 0; } });
@@ -464,27 +495,28 @@
       if (go) { P.home = false; P.on = true; say("pace", {}); }
     }
     const live = (e) => !e.gone && !e.out;
+    function giveUp(e) { const c = e.car; if (!c.out) c.out = "crash"; c.off = true; e.out = true; e.outT = S.raceT; e.outLap = c.lap; if (e.pit.mode !== "parked") e.pit.mode = ""; say("out", { e, why: c.out }); }
     function wreckWatch(dt) {
       // who is standing still, or sideways, where the others race
       O.wrecks.length = 0; let n = 0;
       for (const e of S.entries) {
         if (e.gone || e.finishT) continue; const c = e.car, p = e.pit, on = c.u > D.APRON_IN + 1.6;
         const stopped = on && Math.abs(c.speed) < 7 && S.raceT > 6;
-        if (c.fx.impact && c.fx.impact.mag > 3 && c.carContact > 0.9) { let b = null, bd = 49; for (const x of S.entries) if (x !== e && !x.gone) { const q = (x.car.pos.x - c.pos.x) ** 2 + (x.car.pos.z - c.pos.z) ** 2; if (q < bd) { bd = q; b = x; } } if (b) e.foe = b; }
         p.still = stopped ? p.still + dt : Math.max(0, p.still - dt * 2);
         const rec = e.driver && e.driver.state === "recover" && on;
         // in the grass, in nobody's way, and going nowhere
         p.bog = !on && !p.mode && !p.lane && Math.abs(c.speed) < 3 && S.raceT > 6 && !onPitRoad(c) ? p.bog + dt : 0;
         if (e.out && on || p.still > 0.75 || rec && p.still > 0.35) { n++; O.wrecks.push(O._wr[e.i] || (O._wr[e.i] = {})); const w = O._wr[e.i]; w.s = c.s; w.u = c.u; w.e = e; w.out = e.out; }
-        // a car that will not go any more
+        // one that will not go any more, and one its driver has left there
         if (!e.out) {
-          const ai = !e.player || !!e.driver;
-          const dmg = c.damage, dead = dmg.engine > 0.82 || dmg.front > 0.92 || dmg.rear > 0.95, dry = !ai && O.fuelLaps(e) <= 0.001, stuck = ai ? p.still > 12 && !!rec || p.still > 40 || p.bog > 14 : p.still > 45 || dry && Math.max(p.still, p.bog) > 4;      // (he is out of fuel, or he has got out and left it there)
-          if (dead && Math.abs(c.speed) < (ai ? 9 : 1.5) && (ai || p.still > 2.5 || p.bog > 2.5) || stuck) { e.out = true; e.outT = S.raceT; e.outLap = c.lap; say("out", { e, why: dead ? "wreck" : "stuck" }); }
-          else if (dead) p.dead = true;                                             // it coasts to a stop
-          else p.dead = false;
+          const ai = !e.player || !!e.driver, road = p.lane || onPitRoad(c);
+          p.dead = c.out && Math.abs(c.speed) < 0.8 && !(p.mode === "box" && c.out !== "engine") ? p.dead + dt : 0;
+          if (p.dead > (road && c.out === "fuel" ? 12 : ai ? 1.2 : 2.5) || (ai ? p.still > 12 && !!rec || p.still > 40 || p.bog > 14 : p.still > 45)) giveUp(e);
         }
       }
+      // something off a car, lying where they race: that has to be fetched
+      for (const d of S.world.debris) if (!d.fetch && d.big && d.still >= 1 && d.u > D.INNER - 0.5) { d.fetch = true; PICK.push({ h: d, part: d, t: 0, at: -1, truck: null }); }
+      for (const p of PICK) if (p.part && p.t > 1.5 && p.part.u > D.INNER - 0.5) n++;
       if (S.hazards) for (const h of S.hazards) { n++; O.wrecks.push(h); }
       return n;
     }
@@ -506,17 +538,22 @@
     ];
     const HELP = O.HELP = { window: 2.9, out: 6.2, said: 9.8, home: 14.8, hook: 5.2, pick: 8 };
     const RES = O.rescues = [];
-    const PICK = O.picks = [];                                                     // a thing lying on the track: a wheel. Somebody goes and gets it
-    O.litter = function (h) { if (!S.hazards) S.hazards = []; S.hazards.push(h); PICK.push({ h, t: 0, at: -1, truck: null }); };
+    const PICK = O.picks = [];                                                     // a thing lying on the track, a wheel or a bumper (part). Somebody goes and gets it
+    O.litter = function (h) { S.hazards.push(h); PICK.push({ h, t: 0, at: -1, truck: null }); };
     function pick(dt) {
       for (let i = PICK.length - 1; i >= 0; i--) {
         const p = PICK[i]; p.t += dt;
         if (!p.truck && p.t > 1) { p.truck = byKind("truck", p.h.s); if (p.truck) { p.truck.job = p; p.truck.lights = true; } }
         if (p.truck && p.at < 0 && goTo(p.truck, p.h.s - 7, clamp(p.h.u - 1.6, D.APRON_IN + 1.5, D.WALL_U - 3), dt)) p.at = 0;
-        if (p.at >= 0 && (p.at += dt) > HELP.pick) { p.truck.job = null; const k = S.hazards.indexOf(p.h); if (k >= 0) S.hazards.splice(k, 1); PICK.splice(i, 1); }
+        if (p.part && !p.part.held && (p.part.gone || p.part.still < 1 && p.at >= 0)) { if (p.part.gone) p.at = HELP.pick; else p.at = -1; }        // somebody ran over it: it is somewhere else now
+        if (p.at >= 0 && (p.at += dt) > HELP.pick) {
+          if (p.truck) p.truck.job = null; const k = S.hazards.indexOf(p.h); if (k >= 0) S.hazards.splice(k, 1); PICK.splice(i, 1);
+          // and the small stuff round it, in the other hand
+          for (let q = S.world.debris.length - 1; q >= 0; q--) { const d = S.world.debris[q]; if (d === p.part || !d.big && !d.held && Math.hypot(d.x - p.h.x, d.z - p.h.z) < 14) S.world.sweep(d); }
+        }
       }
     }
-    function resetVeh() { RES.length = 0; PICK.length = 0; if (S.hazards) S.hazards.length = 0; for (const v of VEH) { v.s = core.wrapS(v.home); v.u = v.hu; v.v = 0; v.dir = v.home > 0 ? -1 : 1; v.job = null; v.lights = false; v.brush = false; v.spin = 0; v.n = 0; placeVeh(v); v.yaw = v.want; } }
+    function resetVeh() { RES.length = 0; PICK.length = 0; S.hazards.length = 0; for (const v of VEH) { v.s = core.wrapS(v.home); v.u = v.hu; v.v = 0; v.dir = v.home > 0 ? -1 : 1; v.job = null; v.lights = false; v.brush = false; v.spin = 0; v.n = 0; placeVeh(v); v.yaw = v.want; } }
     function placeVeh(v) { const f = core.frame(v.s, _f); core.toWorld(v.s, v.u, 0, _w); v.x = _w.x; v.y = _w.y; v.z = _w.z; v.bank = v.u >= D.INNER ? f.bank : 0; v.want = f.yaw + (v.dir < 0 ? Math.PI : 0); }
     /* drive v to (ts, tu): along the apron, then across as it gets near, never
        sideways on the spot. True once it stands there. */
@@ -538,7 +575,7 @@
     const byKind = (k, s) => { let b = null, bd = 1e9; for (const v of VEH) if (v.kind === k && !v.job) { const d = Math.abs(core.ds(v.s, s)); if (d < bd) { bd = d; b = v; } } return b; };
     const send = (r, k) => { const v = byKind(k, r.s); if (v) { v.job = r; v.lights = true; } return v; };
     function rescue(dt) {
-      for (const e of S.entries) if (e.out && !e.gone && !RES.some((r) => r.e === e)) {
+      for (const e of S.entries) if (e.out && !e.gone && e.pit.mode !== "parked" && !onPitRoad(e.car) && !RES.some((r) => r.e === e)) {
         const c = e.car, dmg = Math.max(c.damage.front, c.damage.rear, c.damage.left, c.damage.right);
         RES.push({ e, t: 0, st: "wait", at: 0, truck: null, wrecker: null, amb: null, sweep: null, s: c.s, u: c.u, s0: c.s, u0: c.u, hurt: dmg > 0.9, mood: null, foe: e.foe || null, driver: "in", swept: 0 });
       }
@@ -566,7 +603,11 @@
             const f = r.foe.car, d = core.ds(f.s, r.s0), v = Math.max(8, f.speed);
             if (!live(r.foe) || (r.waited = (r.waited || 0) + dt) > 26) r.mood = "wave"; else { r.help -= dt; if (d > 0 && d < v * 1.05 + 1 && Math.abs(f.u - r.u0) < 14) r.threw = O.t; }
           }
-          if (!r.mood && h > HELP.out - 0.3) r.mood = r.hurt ? "sit" : r.foe && live(r.foe) && rnd() < 0.55 + 0.4 * r.e.pit.gamble ? "throw" : "wave";
+          if (!r.mood && h > HELP.out - 0.3) {
+            // what he thinks of him is what race_men.js says he does (nobody knows what you think: you throw it)
+            const q = !r.foe || !live(r.foe) ? 0 : r.e.driver ? S.men.like(r.e.i, r.foe.i) : -1;
+            r.mood = r.hurt ? "sit" : q < -0.55 || q < -0.25 && rnd() < r.e.driver.temper ? "throw" : "wave";
+          }
         }
         if (r.st === "help") { if (r.driver !== "in" && r.driver !== "climb" && wr) { r.wrecker.dir = toHome; next("hook"); } }
         else if (r.st === "hook") { if (r.at > HELP.hook) { next("tow"); r.e.gone = true; hitch(r, 0); } }
@@ -591,7 +632,7 @@
     function sweepUp(r, dt) {
       const w = r.sweep; if (!w) { r.swept = 2; return; }
       if (r.swept === 0) { if (goTo(w, r.s0 - 10, clamp(r.u0, D.APRON_IN + 2, 6), dt)) r.swept = 1; }
-      else if (r.swept === 1) { w.brush = true; if (goTo(w, r.s0 + 14, clamp(r.u0 + 1.4, D.APRON_IN + 2, 7), dt, 7.5)) { r.swept = 2; w.brush = false; w.job = null; } }
+      else if (r.swept === 1) { w.brush = true; for (let q = S.world.debris.length - 1; q >= 0; q--) { const d = S.world.debris[q]; if (!d.held && Math.hypot(d.x - w.x, d.z - w.z) < 2.6) S.world.sweep(d); } if (goTo(w, r.s0 + 14, clamp(r.u0 + 1.4, D.APRON_IN + 2, 7), dt, 7.5)) { r.swept = 2; w.brush = false; w.job = null; } }
     }
     function done(r) { for (const v of VEH) if (v.job === r) { v.job = null; v.brush = false; } }
     /* the towed end of the car sits on the wrecker's lift, the other wheels follow it */
@@ -614,7 +655,7 @@
     const _w2 = {};
     O.tick = function (dt) {
       O.t += dt; O.since += dt;
-      if (S.alone) { for (const e of S.entries) if (!e.gone) burn(e, dt); return; }     // one car against the clock: nothing to control
+      if (S.alone) return;                                                             // one car against the clock: nothing to control
       const wrecks = wreckWatch(dt);
       const left = S.laps - S.leaderLap, racing = S.flag !== "checker";
       if (O.state === "green") {
@@ -654,31 +695,23 @@
       for (const e of S.entries) if (e.driver) { e.driver.yellow = O.state === "green" ? 0 : 0.5; e.driver.last = S.leaderLap >= S.laps - 1; }
       for (const e of S.entries) {
         const n = e.pit, c = e.car; if (e.gone) continue;
-        burn(e, dt);
         if (n.react > 0 && O.state === "green") n.react -= dt;
         // a nut that was never done up: it shakes, then it is gone
         if (n.loose >= 0 && Math.abs(c.speed) > 15) {
           n.looseT += dt * Math.abs(c.speed) / 50;
-          if (n.looseT > 20 && n.lost < 0) { n.lost = n.loose; n.loose = -1; n.limp = true; c.yawRate += (n.lost & 1 ? -1 : 1) * 0.55; c.fx.sparks = 1; say("wheel", { e, wheel: n.lost, v: c.speed }); S.excite = 1; S.focusS = c.s; S.trigger++; }
+          if (n.looseT > 20 && n.lost < 0) { n.lost = n.loose; n.loose = -1; const w = c.tires[n.lost]; w.flat = w.rim = true; w.psi = 0; c.yawRate += (n.lost & 1 ? -1 : 1) * 0.55; c.fx.sparks = 1; say("wheel", { e, wheel: n.lost, v: c.speed }); S.excite = 1; S.focusS = c.s; S.trigger++; }
         }
         // a penalty nobody serves
         if (n.pen === "through" && O.state === "green" && c.lap > n.penLap + 3 && !e.finishT) { n.pen = null; c.lapS -= L; c.lap = Math.max(0, c.lap - 1); c._lapHW = Math.floor(c.lapS / L); say("lapped", { e }); }
       }
     };
-    /* what a hurt car cannot do, after its driver has asked for it */
+    /* what comes between a driver and his car: a wheel that is not done up, and
+       the man in front of him at a restart */
     O.limit = function (e, I, dt) {
       const n = e.pit, c = e.car; if (!n || e.gone) return I;
-      let cap = 0;
-      if (n.lost >= 0) { cap = 17; c.fx.sparks = Math.max(c.fx.sparks, clamp(c.speed / 25, 0, 0.8)); }
-      else if (n.dead) { cap = 0.01; c.fx.smoke = Math.max(c.fx.smoke || 0, 0.8); }
       if (n.loose >= 0 && c.speed > 20) c.yawRate += Math.sin(O.t * 41) * 0.012 * clamp(n.looseT / 10, 0.3, 1.6);
-      const dry = O.fuelLaps(e) <= 0.001;
-      if (dry) { n.noFuelT += dt; if (n.noFuelT > 1.4 || Math.sin(n.noFuelT * 30) > 0) cap = cap || (onPitRoad(c) ? 4.5 : 0.01); }      // (on pit road it still rolls on the starter) else n.noFuelT = 0;
-      const hold = O.state === "green" && n.react > 0 && !e.player && n.mode === "";
-      if (!cap && !hold) return I;
-      const X = n._lim || (n._lim = {}); X.steer = I.steer; X.brake = I.brake; X.hold = I.hold; X.throttle = I.throttle;
-      if (hold) X.throttle = Math.min(X.throttle, 0.35);
-      if (cap && c.speed > cap) { X.throttle = 0; if (n.lost >= 0) X.brake = Math.max(X.brake, 0.12); }
+      if (O.state !== "green" || !(n.react > 0) || e.player || n.mode !== "") return I;
+      const X = n._lim || (n._lim = {}); X.steer = I.steer; X.brake = I.brake; X.hold = I.hold; X.throttle = Math.min(I.throttle, 0.35);
       return X;
     };
     S.officials = O;

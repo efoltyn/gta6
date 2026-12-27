@@ -8,20 +8,23 @@
      race_session  the rules: grid, lights, laps, flag, standings (shared
                    with Gang City's Bullring, city/speedway_race.js)
      race_physics  every car's dynamics, walls and contact
-     race_ai       the nine other drivers
+     race_ai       how a car is driven
+     race_wear     tires, fuel, motor, damage, debris, the groove (real:true)
+     race_men      the nine other drivers and their tempers
      race_car      the car you see (and the cockpit you sit in)
-     race_track    racing surface, walls, fence, tyre marks
+     race_cabin    the man in it: hands, head, wheel, net
+     race_track    racing surface, walls, fence
+     race_scars    tire marks, the groove, paint on the wall, scraps
      race_venue    stands + crowd, pit road, gantry lights, pylon
-     race_audio    the engine you hear
+     race_audio    everything you hear
      race_officials  pit road, the stops, the cautions, the penalties
+     race_radio    the spotter and the crew chief
+     race_weekend  six nights, the purse, the bills, the points
      race_people   the bodies and what they hold; brought in after the first
-                   frame. These three wait for them:
+                   frame. These three wait for them, and the race does not:
      race_pit        the ten crews
      race_safety     the pace car, the trucks, the ones who get out
      race_show       before the race, the flagman, the stands, afterwards
-     race_radio    the spotter and the crew chief, and the sound of things
-     race_weekend  six nights, the purse, the bills, the points
-   Take any of the last seven away and there is still a race.
      ui/race_hud   place, time, lap, the map, the lamps, the result
 
    This page is the dev/test bench for the racing modules. In Gang City the
@@ -131,16 +134,16 @@
   // ---- the place ----------------------------------------------------------------
   const track = R.track.build(THREE, core, { quality: QUALITY });
   scene.add(track.group);
-  const venue = R.venue.build(THREE, core, { quality: QUALITY, mode: "race", alive: !!R.show });
+  const venue = R.venue.build(THREE, core, { quality: QUALITY, mode: "race", alive: true });
   scene.add(venue.group);
   const fx = R.car.createFx(THREE, scene, { quality: QUALITY });
 
   // ---- the field: the rules are race_session.js (shared with Gang City's Bullring) ----
   const HUD = CBZ.raceHud;                      // what every race shows (ui/race_hud.js); this page adds the speed
   const RULES = {
-    field: 10, laps: ONE_OFF || 8, playerSlot: PLAYER_SLOT, playerNumber: 17, auto: AUTO, coolPlayer: true,
+    real: true, field: 10, laps: ONE_OFF || 8, playerSlot: PLAYER_SLOT, playerNumber: 17, auto: AUTO, coolPlayer: true,
     on: {
-      lights(n, green) { venue.setLights(n, green); HUD.lights(n, green); if (R.audio && (n || green)) R.audio.beep(green); },
+      lights(n, green) { venue.setLights(n, green); HUD.lights(n, green); if (n || green) R.audio.beep(green); },
       flash(text, kind) { if (kind === "yellow" || kind === "green") HUD.say(text, kind === "yellow" ? "warn" : "green"); },
       finish(e, place) { if (!SES.alone) homeNow(place); },
       results() { results(); },
@@ -148,39 +151,39 @@
   };
   const SES = R.session.create(RULES);
   const liveries = R.car.liveries(SES.field);
-  const entries = SES.entries;
+  const entries = SES.entries, paintOf = (id) => liveries[id] ? liveries[id].suitHex : 0x888888;
   for (const e of entries) {
-    e.visual = R.car.build(THREE, { number: e.number, livery: liveries[e.i], player: e.player, quality: QUALITY, fx });
+    e.visual = R.car.build(THREE, { number: e.number, livery: liveries[e.i], player: e.player, quality: QUALITY, fx, real: true, paintOf });
     scene.add(e.visual.group);
   }
+  const FIELD = []; const field = () => { FIELD.length = 0; for (const e of entries) if (e.car) FIELD.push(e.car); return FIELD; };
+  const scars = R.scars.build(THREE, core, { track, scene, world: SES.world, cars: field, paintOf, quality: QUALITY });
   const me = SES.me;
 
   // ---- race control, the season, and who comes once the page is up ----------------------
-  const CREW = { tank: 14, bay: 7, crew: 1, on: control };
-  const OFF = R.officials ? R.officials.attach(SES, CREW) : null;
-  const WK = R.weekend && !ONE_OFF && !AUTO ? R.weekend.open({ names: entries.map((e) => e.name), sponsors: liveries.map((l) => l.sponsor), me: me.i }) : null;
-  const SND = R.sound || null;
-  const sound = (name, x, y, z, g) => { if (SND) SND.play(name, x, y, z, g); };
-  if (R.radio) R.radio.attach({ S: SES, O: OFF, me, hud: HUD, liveries, name: (e) => e.name, rival: (e) => !!(WK && WK.hot(e.i)) });
+  const CREW = { bay: 7, crew: 1, on: control };
+  const OFF = R.officials.attach(SES, CREW);
+  const WK = !ONE_OFF && !AUTO ? R.weekend.open({ names: entries.map((e) => e.name), sponsors: liveries.map((l) => l.sponsor), me: me.i }) : null;
+  const sound = R.audio.play;
+  R.radio.attach({ S: SES, O: OFF, me, hud: HUD, name: (e) => e.name, rival: (e) => SES.men.like(e.i, me.i) < -0.35 });
   let PIT = null, SAFE = null, SHOW = null, coming = false;                // (coming: they are on their way)
   function bringPeople() {
-    if (!R.people || !OFF) return;
     coming = true;
     const base = { THREE, core, officials: OFF, entries, liveries, scene, fx, sound, quality: QUALITY };
     R.people.load({ THREE, scene, camera, renderer }).then((ok) => {
       if (ok && venue.dress) venue.dress();
-      if (R.pit) { PIT = R.pit.build(base); PIT.cast(me); }
-      if (R.safety) SAFE = R.safety.build(Object.assign({ cheer: (s) => { SES.excite = 1; SES.focusS = s; SES.trigger++; }, hit(e, foe) { if (foe === me && R.radio) R.radio.on("helmet", { e: me }); } }, base));
-      if (R.show) SHOW = R.show.build({ THREE, core, scene, camera, S: SES, O: OFF, entries, liveries, venue, fx, sound, quality: QUALITY, engine(on) { if (R.audio) R.audio.mute(!on || S.paused); } });
+      PIT = R.pit.build(base); PIT.cast(me);
+      SAFE = R.safety.build(Object.assign({ cheer: (s) => { SES.excite = 1; SES.focusS = s; SES.trigger++; }, hit(e, foe) { if (foe === me) R.radio.on("helmet", { e: me }); } }, base));
+      SHOW = R.show.build({ THREE, core, scene, camera, S: SES, O: OFF, entries, liveries, venue, fx, sound, quality: QUALITY });
     }).catch((e) => { console.warn("[race] the rest of race night did not come:", e); }).then(() => { coming = false; });
   }
   // what race control says goes to whoever it is for
   function control(kind, d) {
     if (SES.alone) return;
-    if (R.radio) R.radio.on(kind, d);
+    R.radio.on(kind, d);
     const mine = d && d.e === me;
     if (kind === "wheel" && SAFE) SAFE.wheel(d.e, d.wheel, d.v);
-    if (kind === "out") { if (d.e.foe === me && WK) N.wrecked.push(d.e.i); if (mine) { S.out = 0.001; if (SHOW) SHOW.wreckOff(); } }
+    if (kind === "out" && mine) { S.out = 0.001; if (SHOW) SHOW.wreckOff(); }
     if (!SHOW) return;
     if (kind === "yellow") { const w = OFF.wrecks[0]; if (w) { const p = core.toWorld(w.s, w.u, 0, {}); SHOW.wreck(w.s, p.x, p.z); } }
     else if (kind === "penalty" && mine) SHOW.blackFlag(me.number);
@@ -191,8 +194,7 @@
   const keys = Object.create(null);
   window.addEventListener("keydown", (ev) => {
     keys[ev.code] = true;
-    if (R.audio) R.audio.start();                 // the first key is the gesture audio needs
-    if (SND) SND.start();
+    R.audio.start();                              // the first key is the gesture audio needs
     if (ev.code === "KeyC") cycleCam();
     else if (!ev.repeat) onward();
     if (ev.code === "KeyR" && S.phase === "results") begin();
@@ -200,7 +202,7 @@
     if (/^Arrow/.test(ev.code) || ev.code === "Space") ev.preventDefault();
   });
   window.addEventListener("keyup", (ev) => { keys[ev.code] = false; });
-  window.addEventListener("pointerdown", () => { if (R.audio) R.audio.start(); if (SND) SND.start(); onward(); });
+  window.addEventListener("pointerdown", () => { R.audio.start(); onward(); });
   window.addEventListener("blur", () => { for (const k in keys) keys[k] = false; if (SES.phase === "race") setPause(true); });
 
   // TOUCH: the left thumb steers (drag from where it lands: a virtual wheel,
@@ -303,24 +305,16 @@
     camera.position.copy(camPos);
     camera.up.set(0, 1, 0);
     camera.lookAt(camLook);
+    R.cabin.knock(camera, c, dt);
     const fov = lerp(60, 74, clamp(sp / 75, 0, 1));
     if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); }
   }
-  const _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, "YXZ");
-  let shake = 0, lastImpact = 0;
-  function cockpitCam(e, dt) {
-    const eye = e.visual.eye;
+  // your own head: race_cabin.js throws it about, race_car.js puts the eye there
+  function cockpitCam(e) {
+    const eye = e.visual.eye, sp = Math.abs(e.car.speed);
     e.visual.group.updateMatrixWorld(true);
     eye.getWorldPosition(camera.position);
-    eye.getWorldQuaternion(_q);
-    camera.quaternion.copy(_q);
-    // the head: a little road buzz with speed, a jolt on contact
-    const c = e.car, sp = Math.abs(c.speed);
-    shake *= Math.exp(-dt * 6);
-    if (c.fx && c.fx.impactSeq !== lastImpact) { lastImpact = c.fx.impactSeq; if (c.fx.impact) shake = Math.max(shake, clamp(c.fx.impact.mag / 25, 0, 1)); }
-    const t = performance.now() / 1000, b = 0.0012 * clamp(sp / 60, 0, 1) + shake * 0.02;
-    _e.set(Math.sin(t * 37) * b, Math.sin(t * 29) * b, 0);
-    _q.setFromEuler(_e); camera.quaternion.multiply(_q);
+    eye.getWorldQuaternion(camera.quaternion);
     const fov = lerp(70, 78, clamp(sp / 75, 0, 1));
     if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); }
     camInit = false;
@@ -361,7 +355,7 @@
   }
   function rows() {
     return SES.board().rows.map((r) => ({ key: r.slot, place: r.place, label: r.name, you: r.slot === me.i, best: r.best > 0 ? r.best : 0,
-      time: !r.finish ? "" : r.place === 1 ? r.finish : r.gap }));
+      time: !r.finish ? (r.gap === "OUT" ? "OUT" : "") : r.place === 1 ? r.finish : r.gap }));
   }
   let hudAcc = 0, rowsT = 0;
   function updateHud(dt) {
@@ -371,7 +365,7 @@
       const a = AT[e.i] || (AT[e.i] = {});
       a.x = e.car.pos.x; a.z = e.car.pos.z; a.heading = Math.PI / 2 - e.car.yaw; a.place = e.place; a.out = !!e.out;
     }
-    const gap = (e) => (e ? SES.interval(me, e) : null), pen = !!n && n.pen === "through";
+    const gap = (e) => (e ? SES.interval(me, e) : null), pen = n.pen === "through";
     HUD.update({ time: SES.raceT, lap: Math.max(1, c.lap + 1), laps: SES.laps, place: solo ? 0 : me.place, last: c.lastLap, best: c.bestLap, racers: solo ? { [me.i]: AT[me.i] } : AT,
       ahead: solo ? null : gap(order[me.place - 2]), behind: solo ? null : gap(order[me.place]),
       note: c.trackCut ? "Lap does not count" : pen ? "Drive through" : SES.caution ? "Caution" : "", tone: c.trackCut || pen ? "bad" : "warn" });
@@ -382,7 +376,7 @@
     hud.spd.textContent = Math.round(Math.abs(c.speed) * MPH);
     hud.gear.textContent = c.gear > 0 ? c.gear : (c.gear < 0 ? "R" : "N");
     hud.rpm.style.transform = "scaleX(" + clamp((c.rpm || 0) / 9500, 0, 1).toFixed(3) + ")";
-    if (OFF && n && hud.fuel) { const f = clamp(OFF.fuelLaps(me) / OFF.TANK, 0, 1); hud.fuel.style.transform = "scaleX(" + f.toFixed(3) + ")"; hud.fuel.parentNode.classList.toggle("low", f < 0.17); }
+    const f = clamp(c.fuel / c.fuelCap, 0, 1); hud.fuel.style.transform = "scaleX(" + f.toFixed(3) + ")"; hud.fuel.parentNode.classList.toggle("low", c.fuelLaps() < 2.5);
   }
 
   // ---- the race --------------------------------------------------------------------
@@ -395,28 +389,28 @@
      S.home    seconds since he took the flag                                */
   const S = { phase: "intro", paused: false, lastPylon: 0, out: 0, home: 0, wait: 0, fast: false, shown: 0, chart: "race" };
   // what the season wants to know about tonight
-  const N = { led: {}, hits: {}, wrecked: [], lap: 0, first: false, seq: [], res: null };
+  const N = { led: {}, lap: 0, first: false, seq: [], res: null };
+  // what is wrong with her at the end of it, the motor too
+  const bent = (c) => Object.assign({}, c.damage, { engine: Math.max(c.damage.engine, c.motor.blown ? 1 : 1 - c.motor.health) });
   window.__race = { S, SES, entries, core, restart: () => { S.phase = "results"; begin(); }, start: () => begin(), get pit() { return PIT; }, get safe() { return SAFE; }, get show() { return SHOW; }, season: WK, out: N };
 
   function begin() {
     if (S.phase !== "intro" && S.phase !== "results") return;
     $("card").classList.add("gone");
     $("board").classList.remove("show");
-    if (R.audio) R.audio.start();
-    if (SND) SND.start();
+    R.audio.start();
     HUD.stop();
     if (coming && !AUTO) { S.phase = "wait"; S.wait = 6; } else toGrid();      // they are nearly here: hold on for them
   }
   // everything back in its place for a race of this night
   function clean() {
     S.out = S.home = S.shown = 0; S.fast = false; S.chart = "race"; $("dim").classList.remove("on"); $("skip").classList.remove("show");
-    Object.assign(N, { led: {}, hits: {}, wrecked: [], lap: 0, first: false, res: null }); N.seq.length = 0;
-    lastMark.length = 0; acc = 0;
+    Object.assign(N, { led: {}, lap: 0, first: false, res: null }); N.seq.length = 0; acc = 0;
     for (const e of entries) { e.visual.setVisible(true); e.visual.reset(); }
-    if (SHOW) SHOW.reset(); if (SAFE) SAFE.reset(); if (PIT) PIT.reset(); if (R.radio) R.radio.reset();
+    if (SHOW) SHOW.reset(); if (SAFE) SAFE.reset(); if (PIT) PIT.reset(); R.radio.reset();
   }
   function deal() {
-    if (WK) { WK.deal(entries); RULES.laps = WK.night.laps; CREW.crew = WK.crewK(); }
+    if (WK) { WK.deal(entries, SES.men); RULES.laps = WK.night.laps; CREW.crew = WK.crewK(); }
   }
   function toGrid() {
     deal(); SES.layGrid(); clean();
@@ -448,7 +442,7 @@
     S.phase = "run"; S.board = SES.board(); camInit = false;
   }
   function qualified() {
-    const t = me.car.bestLap || 0, all = WK.times(entries); WK.hurt(me.car.damage);
+    const t = me.car.bestLap || 0, all = WK.times(entries); WK.hurt(bent(me.car));
     WK.qualified(t > 0 ? t : 999, entries);
     all.push({ slot: me.i, t: t || 0 }); all.sort((a, b) => (a.t || 999) - (b.t || 999));
     const place = all.findIndex((x) => x.slot === me.i) + 1;
@@ -460,8 +454,8 @@
   function homeNow(place) {
     S.home = 0.001;
     HUD.finish({ place, time: me.finishT, rows: rows(), hold: 0 });
-    if (R.radio) R.radio.on("home", { place });
-    if (SHOW) { SHOW.home(place, me); if (place > 1) SHOW.keep("mine", me, 3.4, 1.6, 0, 0.6); }
+    R.radio.on("home", { place });
+    if (SHOW) { SHOW.home(place); if (place > 1) SHOW.keep("mine", me, 3.4, 1.6, 0, 0.6); }
   }
   // a press of anything, where there is something to be cut short
   function onward() {
@@ -474,8 +468,7 @@
     S.paused = p;
     if (p) { const nt = night(); $("pauseNote").textContent = nt ? nt.name + ", " + nt.laps + " laps. " + WK.wish().text + ", $" + WK.wish().pay.toLocaleString("en-US") : ""; }
     $("pause").classList.toggle("show", p);
-    if (R.audio) R.audio.mute(p);
-    if (SND) SND.mute(p);
+    R.audio.mute(p);
   }
   function togglePause() { setPause(!S.paused); }
   $("resume").addEventListener("click", () => setPause(false));
@@ -488,8 +481,8 @@
     S.phase = "results"; S.fast = false; $("dim").classList.remove("on"); $("skip").classList.remove("show");
     S.board = SES.board();
     const order = SES.standings();
-    if (WK) N.res = WK.finish({ order: order.map((e) => e.i), out: !!me.out, laps: me.laps, led: N.led, hits: N.hits, wrecked: N.wrecked, damage: Object.assign({}, me.car.damage), best: me.car.bestLap });
-    HUD.finish({ place: me.place, time: me.finishT, rows: rows(), hold: 0 });
+    if (WK) N.res = WK.finish({ order: order.map((e) => e.i), out: !!me.out, led: N.led, like: (i) => SES.men.like(i, me.i), damage: bent(me.car), best: me.car.bestLap });
+    HUD.finish({ place: me.place, time: me.finishT || "OUT", rows: rows(), hold: 0 });
     document.body.classList.remove("racing");
     money(); $("board").classList.add("show");
     if (SHOW) SHOW.after(order[0]);
@@ -546,30 +539,12 @@
     if (SES.alone) return;
     if (SHOW && !S.fast) SHOW.record(dt);
     // what the sponsor wants, once the first lap has sorted itself out
-    if (WK && R.radio && !S.told && !me.driver && me.car.lap >= 1 && core.wrapS(me.car.s) > 90) { S.told = true; const w = WK.wish(); R.radio.say("chief", "wish", backer + " wants something tonight. " + w.text + ".", { p: 1, life: 9, gap: 999 }); }
+    if (WK && !S.told && !me.driver && me.car.lap >= 1 && core.wrapS(me.car.s) > 90) { S.told = true; const w = WK.wish(); R.radio.say("chief", "wish", backer + " wants something tonight. " + w.text + ".", { p: 1, life: 9, gap: 999 }); }
     if (SES.leaderLap > N.lap && SES.leader) { N.lap = SES.leaderLap; N.led[SES.leader.i] = (N.led[SES.leader.i] || 0) + 1; }
     if (!N.first && SES.finishOrder.length) { N.first = true; if (SHOW && !S.fast) SHOW.keep("finish", SES.finishOrder[0], 3.6, 1.5, 0, 0.55); }
     for (const e of entries) {
       const f = e.car.fx, q = f && f.impactSeq; if (!q || q === N.seq[e.i]) continue; N.seq[e.i] = q; const m = f.impact ? f.impact.mag : 0;
-      if (e !== me && e.foe === me && m > 3 && e.car.carContact > 0.9) N.hits[e.i] = Math.min(1.4, (N.hits[e.i] || 0) + m / 26);
       if (m > 10 && SHOW && !S.fast && SES.phase === "race") SHOW.keep("wreck", e, 2.6, 3.4, m, 0.5);
-    }
-  }
-
-  // ---- tyre marks and the pylon ---------------------------------------------------
-  const lastMark = [];
-  function marks(e) {
-    const c = e.car, w = c.wheels;
-    if (!w || !track.skid) return;
-    const sy = Math.sin(c.yaw), cy = Math.cos(c.yaw);
-    for (let k = 2; k < 4; k++) {                       // the driven (rear) wheels lay the rubber
-      const wl = w[k]; if (!wl || wl.slip < 0.45 || Math.abs(c.speed) < 4) { lastMark[e.i * 4 + k] = null; continue; }
-      const side = k === 2 ? 0.86 : -0.86;
-      const x = c.pos.x + cy * side - sy * 1.4, z = c.pos.z - sy * side - cy * 1.4;
-      const lm = lastMark[e.i * 4 + k];
-      if (lm && Math.hypot(x - lm.x, z - lm.z) < 0.7) continue;
-      track.skid(x, c.pos.y + 0.02, z, c.yaw, 0.3, clamp((wl.slip - 0.45) * 2, 0.15, 1));
-      lastMark[e.i * 4 + k] = { x, z };
     }
   }
 
@@ -600,22 +575,22 @@
     for (const e of entries) {
       if (!e.car) continue;
       const g = SHOW ? SHOW.ghost(e) : null;
-      if (!SES.alone) e.visual.setVisible(!(g && g.off));
+      if (!SES.alone) e.visual.setVisible(!(g && g.away));
       e.visual.update(g || e.car, dt, camera, e.player && inside);
-      if (dt > 0 && !g && (SES.phase === "race" || tv)) marks(e);
     }
+    if (dt > 0) scars.update(dt);
     if (PIT) PIT.update(dt, camera);
     if (SAFE) SAFE.update(dt, camera);
     if (S.phase === "intro" || S.phase === "wait") orbitCam(dt);
     else if (tv && SHOW.camera(dt)) camInit = false;
     else if (S.out > 1.6 && SHOW) { SHOW.wreckCam(me, dt); camInit = false; }
-    else if (inside) cockpitCam(me, dt);
-    else if (me.pit && me.pit.mode === "box") pitCam(dt);
+    else if (inside) cockpitCam(me);
+    else if (me.pit.mode === "box") pitCam(dt);
     else chaseCam(me, dt, CAMS[camMode] === "far");
     if (SHOW) SHOW.update(dt);
     if (fx) fx.update(dt, camera, renderer.domElement.clientHeight || window.innerHeight);
     if (S.phase === "run") updateHud(dt);
-    if (S.phase === "run" && SES.phase === "race" && R.radio && dt > 0) R.radio.tick(dt);
+    if (S.phase === "run" && SES.phase === "race" && dt > 0) R.radio.tick(dt);
     if (SES.phase === "race") {
       S.lastPylon -= dt;
       if (S.lastPylon <= 0) {
@@ -626,11 +601,13 @@
       }
     }
     const stands = SHOW ? SHOW.stands(dt) : null;
-    if (SND) { camera.updateMatrixWorld(); SND.listen(camera); SND.crowd(S.phase === "intro" || SES.alone ? 0.1 : SHOW ? SHOW.noise() : 0.12 + SES.excite, dt, inside, !!(stands && stands.wreck)); }
-    if (R.people && R.people.ready) R.people.tick(dt);
+    if (R.people.ready) R.people.tick(dt);
     venue.update(dt, { board:S.board, trigger:SES.trigger, focusS:SES.focusS, excite: SES.excite, flag: SES.flag, leaderNumber: SES.leader ? SES.leader.number : 0, camera, stands });
     if (track.update) track.update(dt, camera);
-    if (R.audio && me.car) R.audio.update(me.car, entries, camera, dt);
+    camera.updateMatrixWorld();
+    R.audio.update(me.car, entries, camera, dt);
+    R.audio.crowd(S.phase === "intro" || SES.alone ? 0.1 : SHOW ? SHOW.noise() : 0.12 + SES.excite, dt, inside, !!(stands && stands.wreck));
+    if (inside) me.visual.reflect(renderer, scene, QUALITY === "low" ? venue.group : null);
     renderer.render(scene, camera);
   }
 

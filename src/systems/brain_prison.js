@@ -164,6 +164,7 @@
       opts = opts || {};
       if (!a || !a.group) return false;
       if (a._brainNoMove) return true;          // another system owns his feet (capture.js's arrest)
+      if (a._spraying) return true;             // planted: nobody walks and sprays (guardLawStep stands him)
       const sp = speedOf(a, opts.speed);
       if (isStaff(a) && CBZ.guardWalkTo) {
         const arrive = opts.arrive != null ? opts.arrive : 0.6;
@@ -211,6 +212,8 @@
       // prison's own state for the act is set either way
       const V = CBZ.verbs;
       const cuffing = name === "restrain" || name === "cuff";
+      // the force rung: spray, stick, hands or the taser is his to choose (systems/prisonforce.js)
+      if (name === "tase" && CBZ.prisonForce) { const pf = CBZ.prisonForce.use(a, b); if (pf !== null) return pf; }
       // THE RULE (systems/arrest.js): hands up, on his knees, down or out.
       // A man on his feet who has not given up is taken down first.
       const AR = CBZ.arrest;
@@ -314,6 +317,7 @@
           cuffInmate(n, gd, true);
           n._lawHome = homeSpot(n);
           gd._escort = true;
+          if (CBZ.officers) CBZ.officers.second(gd, n);          // (his other arm)
         },
         onArrived: function (hh) { hh.finish(); lockedUp(n, gd); },
         onStall: function (hh) { hh.finish(); lockedUp(n, gd); },
@@ -414,7 +418,7 @@
   function freeScrew(gd) {
     // the warden never runs the ladder himself: he orders an officer to (prisonwarden.js)
     return !!(gd && gd.group && gd.kind !== "warden" && !gd.dead && !(gd.ko > 0) && !gd.asleep && !(gd.bribed > 0) && !gd.tied &&
-      !gd._escort && gd.intimidMode !== "scared" && !(gd.hunt > 0) && !gd._yardCase && !(gd.pause > 0));
+      !gd._escort && gd.intimidMode !== "scared" && !(gd.hunt > 0) && !gd._yardCase && !gd._shift && !(gd._job && !gd._job.soft) && !(gd.pause > 0));
   }
   // begin a case: officer -> inmate. The authority record lives on gd._brain.case.
   function beginCase(gd, n, reason) {
@@ -657,6 +661,10 @@
       return 0;
     }
     if ((n._lawHeldT || 0) > 0) n._lawHeldT -= dt;
+    // PEPPER SPRAY IN HIS EYES (systems/prisonforce.js)
+    if (CBZ.prisonForce) { const oc = CBZ.prisonForce.think(n, dt); if (oc != null) return oc; }
+    // HIS CELL IS BEING SEARCHED (systems/celltoss.js): out, and hands on the bars
+    if (n._toss && CBZ.cellToss) { const ct = CBZ.cellToss.inmate(n, dt); if (ct != null) return ct; }
     // KEPT IN: walked to his cell by a screw, he stays there a while
     if ((n._confineT || 0) > 0) {
       n._confineT -= dt;

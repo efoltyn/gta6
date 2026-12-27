@@ -927,7 +927,8 @@
     return gp;
   }
 
-  function groundY(x, z) { return (CBZ.floorAt ? CBZ.floorAt(x, z) : 0) || 0; }
+  // (with the slabs and steps laid on it, as a person's feet find it)
+  function groundY(x, z) { return (CBZ.groundAt ? CBZ.groundAt(x, z) : CBZ.floorAt ? CBZ.floorAt(x, z) : 0) || 0; }
   function footY(a, x, z) { const y = groundY(x, z); return CBZ.wade ? CBZ.wade(a, x, z, y) : y; }      // (on the ground, on the bed, or afloat: city/wade.js)
 
   // BEHAVIOR CLASSES + classify() live in city/wildlife_rig.js (shared with
@@ -1261,6 +1262,9 @@
     // EXTERNAL actors (dogs) ride the CBZ.cityWildlife registry so the same
     // guns hit them, but their own module owns the reaction — delegate whole.
     if (a.onShot) return a.onShot(hit, w);
+    // SOMETHING HARD IN THE WAY (modes/shark_turtle.js: a shell turned into the teeth)
+    const held = a.turnsBite ? a.turnsBite(a, hit, w) : null;
+    if (held) return { head: false, down: false, dmg: 0, guarded: held };
     // same range falloff the human targets get (WILDLIFE_LIVE only — flag
     // off keeps the old flat multiply). Callers that pass a bare {damage:n}
     // (dogs, companions) have no hit.dist and skip the falloff.
@@ -1269,6 +1273,7 @@
     const dmg = Math.max(1, Math.round((w && w.damage || 20) * (hit && hit.head ? (w && w.headMult || 2) : 1) * fall));
     a.hitCount++;
     a.hp -= dmg;
+    if (a.species.onHit) { try { a.species.onHit(a, dmg, w && w.by || null); } catch (e) {} }
     a._hitAt = hit && hit.point ? { x: hit.point.x, y: hit.point.y, z: hit.point.z } : null;    // (beast_move: it flinches from there, and limps on a hit leg)
     /* SOMETHING IS BITING THE THING YOU ARE RIDING. This is the single funnel
        every damage class already arrives through (see the long note further
@@ -3761,7 +3766,8 @@
     thN++;
     return r;
   }
-  const thBoats = []; let thBoatT = 0;
+  const thBoats = [], thAll = []; let thBoatT = 0;
+  const isles = function () { return !!CBZ.game && CBZ.game.mode === "archipelago"; };
   function gatherThreats(dt) {
     if (thFrame === mmFrame) return;
     thFrame = mmFrame;
@@ -3791,7 +3797,9 @@
       thBoatT -= dt;
       if (thBoatT <= 0) { thBoatT = 1; thBoats.length = 0; for (let i = 0; i < CBZ.cityCars.length; i++) { const c = CBZ.cityCars[i]; if (c && !c.dead && c.pos && CBZ.isMarineHull(c)) thBoats.push(c); } }
     }
-    const list = sc && sc.list && (!thBoats.length) ? sc.list() : thBoats.length ? thBoats : null;
+    let list = sc && sc.list && (!thBoats.length) ? sc.list() : thBoats.length ? thBoats : null;
+    // (among the Isles there are both at once: ferries that are cars' records, fishing boats that are not)
+    if (list === thBoats && isles() && sc && sc.list) { thAll.length = 0; for (const b of thBoats) thAll.push(b); for (const b of sc.list()) thAll.push(b); list = thAll; }
     if (list) {
       for (let i = 0; i < list.length; i++) {
         const b = list[i];
@@ -4093,7 +4101,9 @@
         const ex = sx2 - x, ez2 = sz2 - z;
         const ed = Math.sqrt(ex * ex + ez2 * ez2) || 0.01;
         dx += (ex / ed) * 3 + Math.cos(bh) * 1.2; dz += (ez2 / ed) * 3 + Math.sin(bh) * 1.2;
-        wantV = Math.min(cruise * pr.burst, Math.max(cruise * 0.7, tv + (ed - 2) * 0.5));
+        // (at a ship's bow the water she pushes carries them along with her, faster than they could go by themselves: the Isles)
+        wantV = Math.min(isles() && ed < 60 ? Math.max(cruise * pr.burst, tv + 3.5) : cruise * pr.burst, Math.max(cruise * 0.7, tv + (ed - 2) * 0.5));
+        m.bow = isles() && tv > 4 ? 0.4 : 0;
       } else if (S.mode === 3) {
         // THE MOB: close passes at a shark small enough to push around, each
         // dolphin from its own side, so the pod harries rather than stacks
@@ -4213,6 +4223,7 @@
     } else if (kind === "school" && bunch > 0.35) {
       depthWant = 1 - 0.45 * bunch;                      // a ball is driven up at the surface
     }
+    if (m.bow > 0) depthWant = Math.min(depthWant, 1.1);
     if (kind !== "orca" && a._swimDepth0 > 0) {
       m.depthK += (depthWant - m.depthK) * Math.min(1, dt * (depthWant < m.depthK ? 0.5 : 0.8));
       if (schooled) {
@@ -4248,7 +4259,7 @@
     }
     // FATIGUE: a burst is short. Past its budget a fleeing animal can only
     // hold ~1.35x cruise, which is what makes a chase winnable.
-    if (wantV > cruise * 1.5) { m.fat += dt; if (m.fat > pr.tire) wantV = Math.min(wantV, cruise * 1.35); }
+    if (m.bow > 0) m.bow -= dt; else if (wantV > cruise * 1.5) { m.fat += dt; if (m.fat > pr.tire) wantV = Math.min(wantV, cruise * 1.35); }
     else if (m.fat > 0) m.fat = Math.max(0, m.fat - dt * 0.6);
 
     // ---- BLOCKED LAST FRAME: turn away along the shore, smoothly ------------
@@ -4517,6 +4528,11 @@
         if (LIVE()) { if (a.swim) animateSwim(a, dt); else if (!a.snake) gaitAnimate(a, dt); }
         continue;
       }
+      // ---- A SPECIES WITH ITS OWN LIFE (modes/shark_life.js: seals that haul
+      //      out, rays that lie under the sand): it moves the body, all of it.
+      //      Or one animal for a moment (a.seaMind: two sharks squaring up).
+      //      True back means it moved the body this frame.
+      if ((a.seaMind && a.seaMind(a, dt, P)) || (sp.seaMind && sp.seaMind(a, dt, P))) continue;
       // ---- SNAKES slither (own locomotion + strike/rear/constrict logic) --
       if (a.snake) { snakeTick(a, dt, P); continue; }
       // ---- aquatic: water-mask navigation + synced wave/depth lanes -------
@@ -5026,8 +5042,11 @@
      comes out fully native — traits, rig, roster, dynamic tag — so combat,
      predation and the mount system cannot tell it from a seeded one. Bulk
      stocking stays cityWildlifeStock; this is one body at a time. */
+  /* `id` may be a species ROW instead of a name: an animal one mode keeps for
+     itself (city/wildlife/reef_animals.js). A row in the shared table is drawn
+     into every seeded sea and forest on the map; this one is not in the table. */
   CBZ.cityWildlifeSpawnAt = function (id, x, z, opts) {       // opts.horse: the horse it is (buildCtx)
-    const sp = (CBZ.WILDLIFE_SPECIES || {})[id];
+    const sp = id && id.build ? id : (CBZ.WILDLIFE_SPECIES || {})[id];
     if (!sp || !root) return null;
     return makeActor(sp, x, z, opts);
   };

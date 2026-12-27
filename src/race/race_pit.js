@@ -15,7 +15,7 @@
      fr rr    front and rear carrier: hangs the new one, rolls the old one to
               the wall, takes the next one off the top of the wall
      fuel     a can on the shoulder, spout in the quarter panel; a second one
-     hand     the tear-off, then the bent metal
+     hand     the tear-off, then the body: tape, a good pull, or off with it
      sign     the board on its pole over the stall: stop here, now go
 
    Everything is worked out in the STALL'S FRAME: the car's own axes at the
@@ -147,7 +147,7 @@
     function direct(S, m, dt) {
       const T = S.T, st = S.stop, E = S.E, r = m.role;
       if (!S.live) { home(m, "idle"); if (r === "hand" || r === "sign") m.turn = 0.4 * Math.sin(S.idleT * 0.3 + m.seed * 9); return; }
-      if (E >= 0) return after(S, m, E);
+      if (E >= 0) return after(S, m, E, dt);
       // on pit road, not here yet: on their toes behind the wall, watching it come
       if (T < -1.3 || r === "sign") {
         home(m, r === "sign" ? "sign" : "ready", HALF); if (m.hop >= 0) return;
@@ -160,7 +160,7 @@
       else if (r === "fr" || r === "rr") carrier(S, m, T, r === "fr" ? 1 : -1);
       else if (r === "jack") jackman(S, m, T);
       else if (r === "fuel") fueler(S, m, T);
-      else helper(S, m, T);
+      else helper(S, m, T, dt);
     }
 
     function changer(S, m, T, f) {
@@ -232,19 +232,39 @@
       m.k = st.pour ? 1 : T < a0 ? clamp(1 - (a0 - T) / 0.4, 0, 1) : 0.4;
     }
 
-    function helper(S, m, T) {
-      const st = S.stop, c = car(S, -1.36, 0.5);
+    /* THE BODY MAN. st.body is what he is at (race_officials.js bodyJob): he
+       gets hold of the end of it and throws his weight back, again and again;
+       a bumper that is to stay is shouldered up and taped on in strips; one
+       that comes off is in his hands, and goes over the wall. */
+    function helper(S, m, T, dt) {
+      const st = S.stop, b = st.body, c = car(S, -1.36, 0.5);
       if (st.tear && T < 1.05) { go(m, c.x - 0.12, c.z, HALF - 0.1, "tear", T < 0.15 ? Math.max(0.1, 0.1 - T) : 0.1, { lean: T < 0.55 ? 0.42 : 0.05, twist: T < 0.55 ? 0.2 : -0.3 }); m.k = clamp((T - 0.12) / 0.75, 0, 1); return; }
-      if (st.bentAt && !st.done) {
-        const z = st.bentAt, p = z === "rear" ? car(S, -0.45, -3.02) : z === "front" ? car(S, -0.55, 3.05) : car(S, z === "left" ? 1.45 : -1.45, 0.15), f = z === "rear" ? 0 : z === "front" ? Math.PI : z === "left" ? -HALF : HALF;
-        const w = Math.sin(T * 7); go(m, p.x, p.z, f, "bend", 0.5, { squat: 0.55, lean: 0.55 + 0.16 * w }); m.k = w; return;
+      if (st.torn) { m.scrap = st.torn; st.torn = null; m.toss = 0; if (S.near < 90) sound("rip", wx(S, m.x, m.z), S.y + 0.5, wz(S, m.x, m.z), 1); }
+      if (m.scrap) return toss(S, m, dt);
+      if (!b) return go(m, WALL_OUT + 0.02, 1.1, HALF, "clear", 0.7);
+      const fr = b.z === "front", sg = fr ? 1 : -1, by = Math.max(0.12, b.t0 - T), k = span(T, [b.t0, b.t1]), w = Math.sin((T - b.t0) * (b.how === "bar" ? 4.6 : 5.6)); m.how = b.how;
+      if (b.how === "bar") {                                                            // down by the wheel, a bar in behind it, and lean on that
+        const h = S.hub[b.i], sx = b.i & 1 ? -1 : 1; go(m, h.x + sx * 0.62, h.z + sg * 0.74, Math.atan2(-sx * 0.62, -sg * 0.74), "bend", by, { kneel: 1, lean: 0.42 + 0.22 * w }); m.k = w;
+      } else {
+        const side = b.z === "left" ? 1 : -1, p = fr || b.z === "rear" ? car(S, -0.45, sg * 3.02) : car(S, side * 1.45, 0.15), f = fr ? Math.PI : b.z === "rear" ? 0 : side > 0 ? -HALF : HALF;
+        if (b.how === "tape") { const lift = smooth(k / 0.28), on = k > 0.3 ? (k - 0.3) / 0.7 * 4 : 0; go(m, p.x, p.z, f, "bend", by, { squat: lerp(0.8, 0.5, lift), lean: lerp(0.75, 0.55, lift), twist: k > 0.3 ? 0.2 * Math.sin(on * Math.PI) : 0 }); m.k = on % 1; m.on = lift; }
+        else { go(m, p.x, p.z, f, "bend", by, { squat: 0.5, lean: 0.42 + 0.28 * w }); m.k = w; }
       }
-      go(m, WALL_OUT + 0.02, 1.1, HALF, "clear", 0.7);
+    }
+    // the bumper in both hands: to the wall, a swing, and over it
+    function toss(S, m, dt) {
+      const d = m.scrap; if (d.gone || !m.over && m.hop < 0) { d.held = false; m.scrap = null; return; }
+      go(m, WALL_OUT + 0.12, clamp(m.z, -4.7, 4.7), -HALF, "lug", 0.5, { lean: 0.1 }); m.toss = m.there ? m.toss + dt / 0.55 : 0; const u = m.toss, back = smooth(u / 0.45) * (1 - smooth((u - 0.45) / 0.3)), out = smooth((u - 0.45) / 0.3);
+      m.lean = 0.1 + 0.3 * back - 0.15 * out; m.squat = 0.35 * back;
+      const x = mx(m, 0, 0.5 + 0.25 * out), z = mz(m, 0, 0.5 + 0.25 * out); m.sy = 0.95 - 0.3 * back + 0.65 * out;
+      d.x = wx(S, x, z); d.z = wz(S, x, z); d.y = S.y + m.y + m.sy; d.yaw = S.yaw + m.yaw; d.tip = 0.25 - 0.9 * out; d.s = S.s;
+      if (u >= 0.78) { d.held = false; d.vx = dwx(S, -2, 0); d.vz = dwz(S, -2, 0); d.vy = 4.8; d.wt = -4; d.still = 0; m.scrap = null; }
     }
 
     // the car has gone (E seconds ago): look after it, pick up what is lying about, back over the wall
-    function after(S, m, E) {
+    function after(S, m, E, dt) {
       const r = m.role; if (r === "sign") { home(m, "sign"); m.turn = clamp(E * 0.4, 0, 0.9); return; }
+      if (m.scrap) return toss(S, m, dt);
       if (m.over && S.here && Math.abs(m.z - S.cz) < 4 && m.z > S.cz - 1 && m.x > S.cx - 1.6 && m.x < S.cx + 1.6) { go(m, m.x < S.cx - 0.2 ? -3.2 : 3.6, m.z - 0.8, m.face, "leap", 0.25); m.max = 7.5; return; }      // it left with him in front of it
       m.max = 6.4;
       if (m.over && E < 0.55 + m.seed * 0.5) { m.tx = m.x; m.tz = m.z; m.act = r === "jack" ? "drag" : r === "fuel" ? "canup" : m.has ? "carry" : "watch"; m.kneel = 0; m.squat = 0; m.lean = 0; m.tuck = 0; m.out = true; m.face = 0.5; m.turn = 0.3; return; }
@@ -355,7 +375,7 @@
       const L = o.liveries[S.e.i], base = hex(L.base), acc = hex(L.accent), G = CBZ.crowdGPU;
       S.men.forEach((m, k) => { const sk = SKIN[(S.i * 3 + k * 5) % SKIN.length]; m.look = G.look({ build: k === 6 && S.i % 3 === 1 ? "f" : "m", skin: sk, shirt: base, sleeve: base, pants: k === 7 ? 0x1d2026 : base, shoes: 0x16181c, hair: 0x2a1d16 }); m.gear = k < 6 ? G.gearCode({ helmet: acc }) : G.gearCode({ hatKind: 1, hat: acc }); });
     });
-    const CLIP = { idle: "waitEasy", hold: "pitCarry", ready: "pitReady", gun: "pitGun", gunup: "pitGun", pull: "pitHang", hang: "pitHang", stoop: "pitHang", bend: "pitHang", carry: "pitCarry", roll: "pitCarry", take: "pitCarry", slide: "pitJack", pump: "pitJack", press: "pitJack", drop: "waitEasy", pour: "pitPour", canup: "pitPour", canback: "pitPour", tear: "pitHang", sign: "pitSign", done: "fist", watch: "waitHip", clear: "waitHip", drag: "waitEasy", walk: "waitEasy", leap: "run" };
+    const CLIP = { idle: "waitEasy", hold: "pitCarry", ready: "pitReady", gun: "pitGun", gunup: "pitGun", pull: "pitHang", hang: "pitHang", stoop: "pitHang", bend: "pitHang", lug: "pitCarry", carry: "pitCarry", roll: "pitCarry", take: "pitCarry", slide: "pitJack", pump: "pitJack", press: "pitJack", drop: "waitEasy", pour: "pitPour", canup: "pitPour", canback: "pitPour", tear: "pitHang", sign: "pitSign", done: "fist", watch: "waitHip", clear: "waitHip", drag: "waitEasy", walk: "waitEasy", leap: "run" };
     let drawT = 0, camS = null;
 
     function update(dt, camera) {
@@ -455,6 +475,7 @@
       for (let g = 0; g < 2; g++) { const m = S.men[1 + g], on = m.act === "gun" && m.k > 0.9 && m.spin; if (on && !m.was) { const h = S.hub[m.w]; sound(m.spin === 2 ? "gunOn" : "gunOff", wx(S, h.x, h.z), S.y + HUBY, wz(S, h.x, h.z), 1); } m.was = on; }
       const j = S.men[0], p = j.act === "pump" && j.k > 0.25; if (p && !j.was) sound("jack", wx(S, j.x, j.z), S.y + 0.4, wz(S, j.x, j.z), 0.9); j.was = p;
       for (const k of [3, 4]) { const m = S.men[k], on = m.act === "hang" && m.k > 0.6; if (on && !m.was) sound("tire", wx(S, m.x, m.z), S.y + 0.4, wz(S, m.x, m.z), 0.7); m.was = on; }
+      const h = S.men[6], n = h.act === "bend" && h.v < 1 ? h.how === "tape" ? h.on >= 1 && h.k < 0.5 : h.k > 0.6 : false; if (n && !h.was) sound(h.how === "tape" ? "tape" : "jack", wx(S, h.x, h.z), S.y + 0.5, wz(S, h.x, h.z), h.how === "bar" ? 0.7 : 0.4); h.was = n;
       const f = S.men[5], q = !!st.pour; if (q && !f.was) sound("fuel", wx(S, f.x, f.z), S.y + 1, wz(S, f.x, f.z), 0.7); f.was = q;
     }
 
@@ -495,7 +516,9 @@
           const t = S.cans[m.second ? 1 : 0]; onTool(t, 0, 0.6, -0.185, _t); hand(S, M, "r", _t.x, _t.y, _t.z, -t.fx, -t.fy, -t.fz, t.ux, t.uy, t.uz, "grip"); onTool(t, 0.02, m.act === "pour" ? 0.3 : 0.22, 0.13, _t); hand(S, M, "l", _t.x, _t.y, _t.z, 0.2, -0.95, 0, -c, 0, s, "plant");
         } else if (k === 6) {
           if (m.act === "tear" && S.film.on) hand(S, M, "r", S.film.x, S.film.y, S.film.z, -s * 0.2, 0.9, -c * 0.2, s, -0.2, c, m.k > 0.55 ? "fist" : "card");
-          else if (m.act === "bend") for (const q of [1, -1]) M.reach(q > 0 ? "l" : "r", q * 0.2, 0.62, 0.52 + 0.07 * m.k, 0, 0.7, -0.6, 0, -0.3, 0.9, "grip", true);
+          else if (m.act === "bend" && m.how === "tape") { M.reach("l", 0.26, lerp(0.38, 0.55, m.on), 0.55, 0, 0.3, -0.9, 0.2, 0.9, 0.2, "plant", true); M.reach("r", lerp(-0.34, 0.16, m.k), lerp(0.36, 0.5, m.on), 0.55, 0, 0.2, -0.95, 1, 0.1, 0, m.on < 1 ? "plant" : "card", true); }
+          else if (m.act === "bend") for (const q of [1, -1]) M.reach(q > 0 ? "l" : "r", q * (m.how === "bar" ? 0.05 : 0.2), m.how === "bar" ? 0.5 + q * 0.09 - 0.1 * m.k : 0.56, 0.52 - 0.09 * m.k, 0, 0.7, -0.6, m.how === "bar" ? -1 : 0, -0.3, 0.9, "grip", true);
+          else if (m.act === "lug" && m.scrap) for (const q of [1, -1]) hand(S, M, q > 0 ? "l" : "r", mx(m, q * 0.42, 0.5), m.y + m.sy, mz(m, q * 0.42, 0.5), 0, 0.2, 0, s, -0.1, c, "grip");
           else if (m.act === "ready") for (const q of [1, -1]) M.reach(q > 0 ? "l" : "r", q * 0.17, 0.62, 0.32, q * 0.25, 0.9, 0.3, -q * 0.2, -0.45, 0.8, "plant", true);
         } else {
           const p = S.poleAt; if (p) { hand(S, M, "r", p.x - p.dx * 0.22, p.y - p.dy * 0.22, p.z - p.dz * 0.22, 0, 0.9, 0.2, 0.2, 0, 1, "grip"); hand(S, M, "l", p.x + p.dx * 0.26, p.y + p.dy * 0.26, p.z + p.dz * 0.26, 0, -0.9, 0, 0.2, 0, -1, "grip"); }
@@ -512,7 +535,7 @@
     function reset() {
       for (const S of stalls) {
         S.live = false; S.E = -1; S.stop = null; S.idleT = 0; S.lift = S.liftV = 0; stack(S); S.film.on = false; films.hide(S.i);
-        for (const m of S.men) { m.x = WALL_IN; m.z = HOMEZ[m.role]; m.y = 0; m.over = m.out = false; m.hop = -1; m.v = 0; m.yaw = HALF; m.second = m.hung = false; m.act = "idle"; }
+        for (const m of S.men) { m.x = WALL_IN; m.z = HOMEZ[m.role]; m.y = 0; m.over = m.out = false; m.hop = -1; m.v = 0; m.yaw = HALF; m.second = m.hung = false; m.scrap = null; m.act = "idle"; }
         const V = S.e.visual; if (V && V.wheels) for (const w of V.wheels) w.visible = true;
       }
       drawT = 0;

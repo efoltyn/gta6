@@ -383,6 +383,21 @@
   }
   CBZ.marineJawRadius = marineJawRadius;
   CBZ.marineMouthWorld = marineMouthWorld;
+  /* An actor's pos is the ground its model stands on, and a marine body swims
+     some way over that (a great white's middle is 0.9 m up, a megalodon's 2.5).
+     marineAxisUp: how far. marineNoseWorld: the tip of its snout, for its pitch
+     and heading (no bones, no matrix walk: cheap enough for every frame). */
+  CBZ.marineAxisUp = function (a) {
+    const mb = a && a.group && a.group.userData.marineBody;
+    return mb ? mb.tpl.spec.axisY * a.group.scale.y : 0;
+  };
+  CBZ.marineNoseWorld = function (a, out) {
+    const g = a.group, mb = g.userData.marineBody, h = a.swim ? a.swim.len * g.scale.x * 0.5 : 1.4;
+    if (mb && _mwA) _mwA.set(mb.tpl.spec.xNose, mb.tpl.spec.axisY, 0).multiply(g.scale).applyQuaternion(g.quaternion).add(g.position);
+    else if (_mwA) _mwA.set(g.position.x + Math.cos(a.heading) * h, g.position.y, g.position.z + Math.sin(a.heading) * h);
+    out.x = _mwA.x; out.y = _mwA.y; out.z = _mwA.z;
+    return out;
+  };
   CBZ.marineHeadAxes = marineHeadAxes;
   CBZ.marineClampFor = marineClampFor;
 

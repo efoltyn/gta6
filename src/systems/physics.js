@@ -4526,7 +4526,7 @@
     const cuffedMove = CPm ? CPm.on() : !!playerChar.cuffed;
     const cuffScale = CPm ? CPm.moveScale(cuffedMove, player.sprint) : (cuffedMove ? 0.7 : 1);
     const woundScale = (player._moveScale != null ? player._moveScale : 1) * (player._rideScale || 1) * cuffScale * loadScale *
-      (CBZ.vitals ? CBZ.vitals.speedMul(player) : 1) * (player._smoke > 0.1 ? 1 - 0.38 * Math.min(1, player._smoke) : 1);            // groggy, bled, a shot leg, wrapping a wound (systems/vitals.js)
+      (CBZ.vitals ? CBZ.vitals.speedMul(player) : 1) * (player._smoke > 0.1 ? 1 - 0.38 * Math.min(1, player._smoke) : 1) * (player._snowDrag || 1);            // (_snowDrag: over the knees in a drift, systems/blizzard.js) groggy, bled, a shot leg, wrapping a wound (systems/vitals.js)
     const moveSpeed = (player.prone ? T.walkSpeed * PRONE_SPEED
       : player.crouch ? T.crouchSpeed
       : (player.sprint ? baseSprintSpeed() : cruiseSpeed())) * footSpeed() * woundScale * hitSlow;
@@ -4602,7 +4602,7 @@
         // lean onto the surface, while real falls keep tight AIR_STEER (0.7).
         const takeoffSteer = airborne && (player._airT || 0) < 0.45 && have < 2.4 && (player.vy || 0) > -3.5;
         const kv = airborne ? 1 - Math.exp(-(takeoffSteer ? 4.8 : AIR_STEER) * vdt)
-          : 1 - Math.exp(-(want >= have ? 11 : 14) * vdt);
+          : 1 - Math.exp(-(want >= have ? 11 : 14) * (player._grip || 1) * vdt);      // _grip: glare ice under the soles (systems/blizzard.js)
         player._velX = (player._velX || 0) + (desX - (player._velX || 0)) * kv;
         player._velZ = (player._velZ || 0) + (desZ - (player._velZ || 0)) * kv;
         if (want === 0 && Math.hypot(player._velX, player._velZ) < 0.06) { player._velX = 0; player._velZ = 0; }

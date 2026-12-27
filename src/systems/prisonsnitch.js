@@ -1039,6 +1039,7 @@
     close: close,
     protect: protect,
     search: search,
+    holds: holds, strip: strip,
     seen: function (x, z) { return playerSees(x, z); },
     protectionOffered: function () {
       let hunted = false;
