@@ -409,7 +409,7 @@
     else if (V && V.knockdown && ch) {
       try { done = !!V.knockdown(a, { dir: _dir, power: clamp(o.e / 4.5, 0.5, 1), travel: after.travel, dur: 1.0 + clamp(o.e - T_DOWN, 0, 2) * 0.5, ko: false, noKo: !koMode(m) }); } catch (e) { done = false; }
     }
-    if (ch && CBZ.jostle) CBZ.jostle.finish(ch);
+    if (ch && CBZ.jostle) { CBZ.jostle.finish(ch); CBZ.jostle.saw(ch, 1); }
     if (!done) {
       if (CBZ.body && CBZ.body.knockdown && a.group) CBZ.body.knockdown(a, { dir: _dir, force: 3 + dv * 1.5, t: 1.2 });
       else if (m === "escape" && CBZ.knockback && a.group) { a.ko = Math.max(a.ko || 0, 2.2); CBZ.knockback(a, (posOf(a).x - nx), (posOf(a).z - nz), 0.6 + dv * 0.2); }
@@ -602,6 +602,7 @@
     else if (m === "escape" && CBZ.verbs && CBZ.verbs.knockdown) {
       try { done = !!CBZ.verbs.knockdown(pa, { dir: _dir, power: clamp((o.e || 0) / 4.5, 0.5, 1), travel: after.travel, dur: 0.65 + clamp((o.e || 0) - T_DOWN, 0, 1.5) * 0.25, ko: false }); } catch (e) { done = false; }
     }
+    if (CBZ.jostle) CBZ.jostle.saw(CBZ.player, 1);
     if (!done) {
       if (CBZ.body && CBZ.body.knockdown) CBZ.body.knockdown(pa, { dir: _dir, force: 3 + dv * 1.4, t: 0.9 + clamp((o.e || 0) - T_DOWN, 0, 1.5) * 0.25 });
       else kick({ pos: P.pos, r: P.radius || 0.55 }, nx * dv, nz * dv);

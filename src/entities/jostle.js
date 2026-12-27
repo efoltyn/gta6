@@ -35,6 +35,13 @@
   function dice() { const B = CBZ.bodyImpact; return ((B && B.rng) || Math.random)(); }
 
   const SORRY = 1, WHAT = 2, HOLD = 3;
+  // the last one knocked about hard, or off his feet: whoever stands near looks (systems/facial.js); k 0..1
+  const seen = { who: null, at: -1e9, k: 0 };
+  function saw(who, k) {
+    const now = CBZ.now || 0;
+    if (k < seen.k && now - seen.at < 1500) return;
+    seen.who = who; seen.at = now; seen.k = k;
+  }
   function record(ch) {
     let T = ch._jos;
     if (!T) T = ch._jos = { on: false, t: 0, flail: 0, flailT: 0, fore: 0, side: 0, brace: 0, braceT: 0, braceK: 0, braceS: 0, look: 0, lookAt: 0, by: null, twist: 0, give: 0, giveT: 0, turnT: 0, say: 0, sayAt: 0, sayT: 0, sayArm: 1, open: 0, spin: 0, tuckT: [0, 0], tuckK: [0, 0], tuck: [0, 0], actor: null };
@@ -67,6 +74,7 @@
     // the trunk: thrown the way it was pushed, turned by the shoulder that caught
     const twist = clamp((q.vt || 0) * 0.95, -3, 3) + (dice() - 0.5) * Math.min(2, dv);
     if (G && G.jolt) G.jolt(ch, side * dv * 1.5, fore * dv * 1.5, twist);
+    if (dv > 1.2) saw(ch, clamp((dv - 1.2) / 2, 0, 0.8));
     if (dv > 0.75) {
       const k = clamp((dv - 0.55) / 1.7, 0, 1);
       if (k > T.flail || T.t > T.flailT) { T.flail = k; T.t = 0; T.flailT = 0.24 + 0.36 * k; T.fore = fore; T.side = side; T.spin = dice() * 6.28; }
@@ -194,5 +202,5 @@
     }
   }
 
-  CBZ.jostle = { hit, brace, aside, tuck, arms, finish, tick, live, SORRY, WHAT, HOLD };
+  CBZ.jostle = { hit, seen, saw, brace, aside, tuck, arms, finish, tick, live, SORRY, WHAT, HOLD };
 })();
