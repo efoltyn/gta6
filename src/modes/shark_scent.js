@@ -32,6 +32,7 @@
   const arena = () => CBZ.surv && CBZ.surv.arena, ground = (x, z) => { const A = arena(); return A ? A.groundHeightAt(x, z) : -40; };
   const Sm = () => CBZ.sharkSim;
   const lenOf = (a) => (a.swim ? a.swim.len : 3) * (a.group.scale.x || 1);
+  const midY = (a) => a.pos.y + (CBZ.marineAxisUp ? CBZ.marineAxisUp(a) : 0);                 // the height its body is at (its pos is under it)
   let T = 0;
 
   // ============================================================
@@ -58,11 +59,15 @@
     a.dead = true; a.hp = 0; a.state = "dead"; a.skinnable = false; a.skinT = 1e9;
     a._carrion = { get food() { return W.food; }, bite: whaleBitten };
     const G = a.group; G.rotation.order = "YZX";
-    W.a = a; W.food = FOOD; W.t = 0; W.sink = 0; W.bites = 0; W.h = R() * TAU; W.n++; W.x = p.x; W.z = p.z; W.siteT = 0; W.holes = [];
-    // slack: the tail hangs, the long flippers fall open, the jaw a hand's width down
-    const rig = a.swim; if (rig && rig.chain) { for (let k = 0; k < rig.chain.length; k++) rig.chain[k].bone.rotation.set(0, k > 2 ? 0.02 : 0, k > 2 ? -0.075 : k === 1 ? 0.05 : 0); for (const q of rig.pecs || []) q.bone.rotation.set(-0.5 * q.s, 0, 0); if (CBZ.swimJaw) CBZ.swimJaw(a, 0.28); }
+    W.a = a; W.food = FOOD; W.t = 0; W.sink = 0; W.bites = 0; W.h = R() * TAU; W.n++; W.x = p.x; W.z = p.z; W.siteT = 0;
+    W.y = seaY(p.x, p.z) - 0.90; W.slack = false; slacken(a);
     CARR.push(a);
     return a;
+  }
+  // slack: the tail hangs, the long flippers fall open, the jaw a hand's width down. (On a phone the body itself is only built when it is near enough to be seen, so it is let go then.)
+  function slacken(a) {
+    const rig = a.swim; if (!rig || !rig.chain) return; W.slack = true;
+    { for (let k = 0; k < rig.chain.length; k++) rig.chain[k].bone.rotation.set(0, k > 2 ? 0.02 : 0, k > 2 ? -0.075 : k === 1 ? 0.05 : 0); for (const q of rig.pecs || []) q.bone.rotation.set(-0.5 * q.s, 0, 0); if (CBZ.swimJaw) CBZ.swimJaw(a, 0.28); }
   }
   // whoever it was, with whatever mouth: the piece comes out of where the teeth were
   const _p = { x: 0, y: 0, z: 0 }, _d = { x: 0, y: 0, z: 0 };
@@ -72,7 +77,7 @@
     if (at) { _p.x = at.point.x; _p.y = at.point.y; _p.z = at.point.z; _d.x = at.dir.x; _d.y = at.dir.y; _d.z = at.dir.z; }
     else {                                                                      // a wild one: at the flank it came in on, at the waterline or under
       const q = by.pos, hx = cos(W.h), hz = sin(W.h), u = clamp((q.x - W.x) * hx + (q.z - W.z) * hz, -4.6, 4.2), s = (q.x - W.x) * -hz + (q.z - W.z) * hx >= 0 ? 1 : -1;
-      _p.x = W.x + hx * u - hz * s * 1.25; _p.z = W.z + hz * u + hx * s * 1.25; _p.y = a.pos.y - 0.5 - R() * 0.5; _d.x = hz * s; _d.y = 0.1; _d.z = -hx * s;
+      _p.x = W.x + hx * u - hz * s * 1.25; _p.z = W.z + hz * u + hx * s * 1.25; _p.y = W.y - 0.1 - R() * 0.7; _d.x = hz * s; _d.y = 0.1; _d.z = -hx * s;
     }
     if (CBZ.creatureBiteChunk) { try { CBZ.creatureBiteChunk(a, _p, { jaw: (at ? at.jaw : 0.12 * big) * 1.15, sev: 1, dir: _d }); } catch (e) {} }
     if (CBZ.goreBloom) { try { CBZ.goreBloom(_p.x, _p.y, _p.z, { amount: 0.7 + 0.3 * big }); } catch (e) {} }
@@ -83,12 +88,12 @@
     W.shove = 0.25 * big; W.shoveH = Math.atan2(_d.z, _d.x); if (by.ridden) W.by++;
     if (W.food <= 0) { W.food = 0; W.sink = 0.001; }
   }
-  const RAG = { drag: 1.3, fall: 0.10, grow: 1 };
+  const _u = new THREE.Vector3(), RAG = { drag: 1.3, fall: 0.10, grow: 1 };
   function whaleTick(dt, S) {
     const a = W.a;
     if (!a) { if (S && (W.at -= dt) <= 0) { if (!whaleFall(S)) W.at = 4; } return; }
     W.t += dt;
-    const p = a.pos, G = a.group;
+    const p = a.pos, G = a.group; if (!W.slack) slacken(a);
     if (CBZ.waterField && CBZ.waterField.currentAt) CBZ.waterField.currentAt(W.x, W.z, T, cur);
     // it sets in toward the shelf on the drift, slowly enough to be found where it was smelled
     const c = arena().center, L = hyp(W.x - c.x, W.z - c.z) || 1, inK = L > Sm().waterline + 46 ? 0.22 : 0;
@@ -96,14 +101,16 @@
     if (W.shove > 0.01) { vx += cos(W.shoveH) * W.shove; vz += sin(W.shoveH) * W.shove; W.shove *= 1 - ez(1.2, dt); }
     W.x += vx * dt; W.z += vz * dt; W.h += 0.006 * dt;
     const surf = seaY(W.x, W.z), hx = cos(W.h), hz = sin(W.h), f = seaY(W.x + hx * 4, W.z + hz * 4), b = seaY(W.x - hx * 4, W.z - hz * 4);
-    let y = surf - 0.62 + 0.3 * (1 - W.food / FOOD) * -1;                       // rides lower as it empties
+    let y = surf - 0.90 - 0.45 * (1 - W.food / FOOD);                          // blown up with gas, its throat out in the air for the gulls. It rides lower as it empties
     if (W.sink > 0) {                                                          // the gas goes, the tail goes down, and then all of it
       W.sink += dt; const M = CBZ.sharkMotes;
-      if (M && W.sink < 14 && R() < dt * 30) M.put(p.x + (R() - 0.5) * 5, p.y + 1, p.z + (R() - 0.5) * 2, 0, 1.6 + R(), 0, 2 + R(), 0.08 + R() * 0.16, 0.85, 0.95, 1, 0.55, { drag: 0.1, fall: -6, grow: 1.6 });
+      if (M && W.sink < 14 && R() < dt * 30) M.put(W.x + (R() - 0.5) * 5, W.y + 1, W.z + (R() - 0.5) * 2, 0, 1.6 + R(), 0, 2 + R(), 0.08 + R() * 0.16, 0.85, 0.95, 1, 0.55, { drag: 0.1, fall: -6, grow: 1.6 });
       y = max(ground(W.x, W.z) + 1.0, y - 0.05 * W.sink * W.sink * (W.sink < 8 ? 0.5 : 1));
     }
-    p.x = W.x; p.z = W.z; p.y += (y - p.y) * ez(W.t < 1 ? 40 : 1.6, dt);
-    G.rotation.y = -W.h; G.rotation.x = PI - 0.32 + 0.05 * sin(T * 0.7) + 0.4 * sm(W.sink / 9); G.rotation.z = -Math.atan2(f - b, 8) * 0.6 + 0.10 - 0.55 * sm((W.sink - 1) / 8) * (p.y > ground(W.x, W.z) + 3 ? 1 : 0.2);
+    W.y += (y - W.y) * ez(W.t < 1 ? 40 : 1.6, dt);
+    G.rotation.y = -W.h; G.rotation.x = PI - 0.32 + 0.05 * sin(T * 0.7) + 0.4 * sm(W.sink / 9); G.rotation.z = -Math.atan2(f - b, 8) * 0.6 + 0.10 - 0.55 * sm((W.sink - 1) / 8) * (W.y > ground(W.x, W.z) + 3 ? 1 : 0.2);
+    // it is the middle of the body that floats, and on its back that is well under the point it is placed by
+    _u.set(0, CBZ.marineAxisUp ? CBZ.marineAxisUp(a) : 0, 0).applyEuler(G.rotation); p.x = W.x - _u.x; p.y = W.y - _u.y; p.z = W.z - _u.z;
     // the crowd: marine_frenzy.js's scavengers come to it (its own site closes when you are far, so it is asked for again)
     if (W.food > 0 && (W.siteT -= dt) <= 0) { W.siteT = 2; if (CBZ.marineFrenzyAt) { try { const s = CBZ.marineFrenzyAt(W.x, W.z, { carcass: a }); if (s) { s.food = s.food0 = 999; } } catch (e) {} } if (CBZ.marineBleed) { try { CBZ.marineBleed(a, 0.5); } catch (e) {} } }
     if (S) shove(S, a);
@@ -116,7 +123,7 @@
   // it is a body, not a picture of one: you come up against it
   function shove(S, a) {
     const L = lenOf(S) * 0.5, hx = cos(W.h), hz = sin(W.h), P = CBZ.player;
-    if (abs(S.pos.y - a.pos.y) > 1.7 + 0.12 * L) return;
+    if (abs(midY(S) - W.y) > 1.7 + 0.12 * L) return;
     for (const e of [0.85, 0]) {
       const x = S.pos.x + cos(S.heading) * L * e, z = S.pos.z + sin(S.heading) * L * e, dx = x - W.x, dz = z - W.z, u = clamp(dx * hx + dz * hz, -5.2, 4.6), nx = dx - hx * u, nz = dz - hz * u, d = hyp(nx, nz), r = 1.35 * (u > 0 ? 1 - 0.05 * u : 1 + 0.12 * u) + 0.10 * L;
       if (d >= r || d < 1e-4) continue;
@@ -155,7 +162,7 @@
   function pick(S, dt) {
     if ((pickT -= dt) > 0) return; pickT = 0.4;
     const x = S.pos.x, z = S.pos.z, L = lenOf(S); let best = 0, bx = 0, by = 0, bz = 0, wh = 0;
-    if (W.a && W.food > 0) { const d = hyp(W.x - x, W.z - z); if (d < 430) { best = 2.2 / (1 + d / 90); bx = W.x; by = W.a.pos.y - 0.8; bz = W.z; wh = 1; } }
+    if (W.a && W.food > 0) { const d = hyp(W.x - x, W.z - z); if (d < 430) { best = 2.2 / (1 + d / 90); bx = W.x; by = W.y - 0.3; bz = W.z; wh = 1; } }
     const C = CBZ.goreChumList ? CBZ.goreChumList() : null;
     if (C) for (let i = 0; i < C.length; i++) {
       const c = C[i], d = hyp(c.x - x, c.z - z); if (d < L * 0.9 + 1 || d > 190) continue;       // (your own blood you cannot follow)
@@ -176,19 +183,20 @@
     if (!want && (!Q || Q.k < 0.01)) { if (Q) Q.m.visible = false; return; }
     const B = ribbons(); B.k += (want - B.k) * ez(want ? 1.6 : 2.6, dt); B.m.visible = true;
     if (!S) return;
-    const L = lenOf(S), cam = CBZ.camera.position, hx = cos(S.heading), hz = sin(S.heading), nx = S.pos.x + hx * L * 0.5, nz = S.pos.z + hz * L * 0.5;
-    const dx = SRC.x - nx, dz = SRC.z - nz, D = max(1, hyp(dx, dz)), ux = dx / D, uz = dz / D, scale = clamp(L / 3.2, 0.9, 3), a0 = 0.9 + L * 0.25, a1 = min(D - 1, a0 + 30 * clamp(L / 4, 1, 2)), near = clamp(1.25 - D / 130, 0.25, 1);
-    const col = SRC.whale ? [0.36, 0.25, 0.13] : [0.34, 0.035, 0.03], str = B.k * (0.22 + 0.50 * near) * clamp(0.4 + SRC.k * 0.6, 0.3, 1);
+    const L = lenOf(S), cam = CBZ.camera.position, N = CBZ.marineNoseWorld(S, _p), nx = N.x, nz = N.z, my = midY(S);
+    const dx = SRC.x - nx, dz = SRC.z - nz, D = max(1, hyp(dx, dz)), ux = dx / D, uz = dz / D, scale = clamp(L / 3.2, 0.9, 3), a0 = -0.45 * L, a1 = min(D - 1, a0 + 30 * clamp(L / 4, 1, 2)), near = clamp(1.25 - D / 130, 0.25, 1);
+    const col = SRC.whale ? [0.46, 0.27, 0.09] : [0.42, 0.02, 0.02], str = B.k * (0.42 + 0.45 * near) * clamp(0.4 + SRC.k * 0.6, 0.3, 1);
     const P = B.P.array, C = B.C.array, U = B.U.array; let v = 0;
     for (let k = 0; k < NT; k++) {
       let px = 0, py = 0, pz = 0;
       for (let i = 0; i <= NP - 1; i++) {
         const t = i / (NP - 1), s = a0 + (a1 - a0) * t, q = D - s;                // q: metres still to go to it. The bends belong to the water, not to you
-        const w1 = clamp(s / 9, 0.12, 1), o = noise(q, k) * (0.7 + 0.022 * q) * w1, x = nx + ux * s - uz * o, z = nz + uz * s + ux * o;
-        const yk = sm(s / min(D, 40)), yb = S.pos.y + 0.12 * L + (SRC.y - S.pos.y) * yk + (0.34 * (k - (NT - 1) / 2) + noise(q * 0.8 + 40, k + 3) * 0.35) * w1 * scale, y = clamp(yb, ground(x, z) + 0.4, seaY(x, z) - 0.35);
+        // They start apart, over your back and either side of your head, and draw together toward it, so that running up them reads as running up something
+        const w1 = clamp(s / 9, 0.25, 1), lane = k - (NT - 1) / 2, fan = (1 - 0.8 * sm(s / 26)) * scale, o = noise(q, k) * (0.6 + 0.02 * q) * w1 + lane * 1.05 * fan, x = nx + ux * s - uz * o, z = nz + uz * s + ux * o;
+        const yk = sm(s / min(D, 40)), yb = my + 0.10 * L + (SRC.y - my) * yk + (0.75 + 0.45 * abs(lane)) * fan * (k % 2 ? 1 : 0.35) + noise(q * 0.8 + 40, k + 3) * 0.35 * w1 * scale, y = clamp(yb, ground(x, z) + 0.4, seaY(x, z) - 0.35);
         let tx = x - px, ty = y - py, tz = z - pz; if (!i) { tx = ux; ty = 0; tz = uz; }
         // turned to face the eye
-        let vx = cam.x - x, vy = cam.y - y, vz = cam.z - z, sx = ty * vz - tz * vy, sy = tz * vx - tx * vz, sz = tx * vy - ty * vx; const sl = hyp(sx, sy, sz) || 1, w = (0.13 + 0.10 * near + 0.05 * sin(q * 0.6 + k)) * scale * (0.6 + 0.9 * t); sx *= w / sl; sy *= w / sl; sz *= w / sl;
+        let vx = cam.x - x, vy = cam.y - y, vz = cam.z - z, sx = ty * vz - tz * vy, sy = tz * vx - tx * vz, sz = tx * vy - ty * vx; const sl = hyp(sx, sy, sz) || 1, w = (0.15 + 0.12 * near + 0.06 * sin(q * 0.6 + k)) * scale * (0.6 + 1.1 * t); sx *= w / sl; sy *= w / sl; sz *= w / sl;
         const al = str * sm(t / 0.10) * sm((1 - t) / 0.3) * (0.65 + 0.35 * sin(q * 0.35 + k * 1.9));
         for (let e = -1; e <= 1; e += 2) { const j = v * 3, c = v * 4; P[j] = x + sx * e; P[j + 1] = y + sy * e; P[j + 2] = z + sz * e; C[c] = col[0]; C[c + 1] = col[1]; C[c + 2] = col[2]; C[c + 3] = al; U[v * 2] = e > 0 ? 1 : 0; U[v * 2 + 1] = q * 0.22 + T * 0.10 + k * 0.37; v++; }
         px = x; py = y; pz = z;
@@ -206,7 +214,7 @@
     const s = a._rit, p = a.pos; s.w += (clamp(wrap(h - a.heading) * 3, -turn, turn) - s.w) * ez(6, dt); sp *= 0.4 + 0.6 * max(0, cos(wrap(h - a.heading))); s.v += (sp - s.v) * ez(sp > s.v ? 2.4 : 1.6, dt);
     a.heading = wrap(a.heading + s.w * dt); a.faceH = a.heading;
     const wf = CBZ.waterField; if (wf && wf.moveInWater) { const n = wf.moveInWater(p.x, p.z, a.heading, s.v * dt, (a.waterClearance || 8) * 0.7, T, a._waterMove); if (!n.blocked) { p.x = n.x; p.z = n.z; } a.heading = n.heading; }
-    const lo = ground(p.x, p.z) + 0.8, hi = seaY(p.x, p.z) - 0.7; p.y += clamp((clamp(y, min(lo, hi), hi) - p.y) * 1.4, -3, 3) * dt;
+    const up = midY(a) - p.y, half = 0.11 * lenOf(a), lo = ground(p.x, p.z) + half + 0.4 - up, hi = seaY(p.x, p.z) - half - 0.15 - up; y -= up; p.y += clamp((clamp(y, min(lo, hi), hi) - p.y) * 1.4, -3, 3) * dt;
     if (CBZ.faceAnimalHeading) CBZ.faceAnimalHeading(a.group, a.heading);
   }
   /* The posture is the opposite of swimming: the fins that hold a shark up are
@@ -219,7 +227,7 @@
     s.gape -= dt * 1.1; if (s.gape < -0.6 && q > 0.7 && R() < dt * 0.9) s.gape = 1;
     if (CBZ.swimJaw) CBZ.swimJaw(a, max(0, s.gape) * 0.75);                     // (before the head goes up: it writes the head's lift, and the jaw has to follow the head)
     const hr = C[0].bone.rotation, hy = hr.y, hz = hr.z;
-    for (let i = 0; i < C.length; i++) { const r = C[i].bone.rotation; r.y = r.y * (1 - 0.8 * q) + q * (i > 2 ? 0.20 + 0.05 * i : 0.13) * sin(s.ph - i * 0.55 + (i < 2 ? PI : 0)); r.z = (i === 0 ? r.z : 0) + q * (i === 0 ? 0.24 : i === 1 ? 0.14 : i === 3 ? 0.13 : i === 4 ? 0.10 : 0.02); }
+    for (let i = 0; i < C.length; i++) { const r = C[i].bone.rotation; r.y = r.y * (1 - 0.8 * q) + q * (i > 2 ? 0.13 + 0.03 * i : 0.12) * sin(s.ph - i * 0.55 + (i < 2 ? PI : 0)); r.z = (i === 0 ? r.z : 0) + q * (i === 0 ? 0.24 : i === 1 ? 0.14 : i === 3 ? 0.13 : i === 4 ? 0.10 : 0.02); }
     const m = rig.marine, j = m && m.bones[m.ix.jaw]; if (j) { j.rotation.y += hr.y - hy; j.rotation.z += hr.z - hz; }
     for (const P of rig.pecs || []) P.bone.rotateX(0.95 * q * P.s);
   }
@@ -234,7 +242,7 @@
       // beside you, going your way, half a length closer each time round
       const gap = (LS + LA) * 0.36 + 1.6 + 2.2 * max(0, 1 - s.beside / 3), side = s.side, h = S.heading, tx = q.x - sin(h) * gap * side + cos(h) * LS * 0.15, tz = q.z + cos(h) * gap * side + sin(h) * LS * 0.15, ex = tx - p.x, ez2 = tz - p.z, e = hyp(ex, ez2);
       const along = ex * cos(h) + ez2 * sin(h), want = e > 3.5 ? Math.atan2(ez2, ex) : h + clamp(((-ex * sin(h) + ez2 * cos(h))) * 0.25, -0.7, 0.7);
-      moveShark(a, want, clamp(sv + along * 0.7, 1.2, e > 3.5 ? 8.5 : 6), 1.7, q.y, dt); hunch(a, e < 7 ? 1 : 0.45, dt);
+      moveShark(a, want, clamp(sv + along * 0.7, 1.2, e > 3.5 ? 8.5 : 6), 1.7, midY(S), dt); hunch(a, e < 7 ? 1 : 0.45, dt);
       if (e < 4.5 && abs(wrap(a.heading - h)) < 0.6) s.met = true; if (s.met) s.beside += dt; else if (s.t > 7) { endRit(a, 12); return true; }      // (never got alongside: nothing was settled)
       const away = d > 17 + LS || (d > 9 + LS && cos(wrap(Math.atan2(dz, dx) - S.heading)) < -0.35 && sv > 3.5);
       if (s.met && away) { s.mode = "chase"; s.t = 0; RIT.lost++; }
@@ -243,24 +251,24 @@
         if (me < you * 1.04) { s.mode = "leave"; RIT.won++; } else s.mode = "bite"; s.t = 0;
       }
     } else if (s.mode === "bite") {
-      const h = Math.atan2(q.z - p.z, q.x - p.x); moveShark(a, h, 11, 3.6, q.y, dt); hunch(a, 0, dt); if (CBZ.swimJaw) CBZ.swimJaw(a, clamp(1.4 - (d - (LS + LA) * 0.3) / 4, 0, 1));
+      const h = Math.atan2(q.z - p.z, q.x - p.x); moveShark(a, h, 11, 3.6, midY(S), dt); hunch(a, 0, dt); if (CBZ.swimJaw) CBZ.swimJaw(a, clamp(1.4 - (d - (LS + LA) * 0.3) / 4, 0, 1));
       if (d < LA * 0.52 + 0.9 + LS * 0.10) {
         // a slash, not a meal: it opens your side and goes by
         const dmg = max(3, Math.round(min((a.species.bite || 12) * 0.8, S.maxHp * 0.16)));
         if (CBZ.cityWildlifeHit) { try { CBZ.cityWildlifeHit(S, { x: p.x, z: p.z }, { damage: dmg, by: a, cause: "bitten by a " + a.species.name.toLowerCase() }); } catch (e) {} }
-        if (CBZ.creatureBiteChunk) { const LX = dx / d, LZ = dz / d; _p.x = q.x + LX * LS * 0.07; _p.y = q.y; _p.z = q.z + LZ * LS * 0.07; _d.x = cos(a.heading); _d.y = 0; _d.z = sin(a.heading); try { CBZ.creatureBiteChunk(S, _p, { jaw: CBZ.marineJawRadius ? CBZ.marineJawRadius(a.group) * 0.6 : 0.12, sev: 0.55, dir: _d }); } catch (e) {} }
-        if (CBZ.goreBloom) { try { CBZ.goreBloom(q.x, q.y, q.z, { amount: 0.8 }); } catch (e) {} }
+        if (CBZ.creatureBiteChunk) { const LX = dx / d, LZ = dz / d; _p.x = q.x + LX * LS * 0.07; _p.y = midY(S); _p.z = q.z + LZ * LS * 0.07; _d.x = cos(a.heading); _d.y = 0; _d.z = sin(a.heading); try { CBZ.creatureBiteChunk(S, _p, { jaw: CBZ.marineJawRadius ? CBZ.marineJawRadius(a.group) * 0.6 : 0.12, sev: 0.55, dir: _d }); } catch (e) {} }
+        if (CBZ.goreBloom) { try { CBZ.goreBloom(q.x, midY(S), q.z, { amount: 0.8 }); } catch (e) {} }
         s.mode = "pass"; s.t = 0; s.h = a.heading + 0.5 * s.side;
       } else if (s.t > 3) { s.mode = "leave"; s.t = 0; }
     } else if (s.mode === "pass") {
-      moveShark(a, s.h, 9, 2, q.y - 1.5, dt); hunch(a, 0, dt); if (CBZ.swimJaw) CBZ.swimJaw(a, max(0, 1 - s.t * 3));
+      moveShark(a, s.h, 9, 2, midY(S) - 1.5, dt); hunch(a, 0, dt); if (CBZ.swimJaw) CBZ.swimJaw(a, max(0, 1 - s.t * 3));
       if (s.t > 1.8) endRit(a, S.hp < S.maxHp * 0.4 ? 25 : 45);
     } else if (s.mode === "chase") {                                           // you gave way: it sees you off
-      moveShark(a, Math.atan2(q.z - p.z, q.x - p.x), 7.5, 2.4, q.y, dt); hunch(a, 0.2, dt);
+      moveShark(a, Math.atan2(q.z - p.z, q.x - p.x), 7.5, 2.4, midY(S), dt); hunch(a, 0.2, dt);
       if (s.t > 2.4 || d > 26) endRit(a, 30);
     } else {                                                                   // it gives way, and remembers it
       if (s.t < dt * 2) s.h = Math.atan2(dz, dx) + 0.5 * s.side;
-      moveShark(a, s.h, s.t < 3.4 ? 9.5 : 5, 3.2, p.y - 0.6, dt); hunch(a, 0, dt);
+      moveShark(a, s.h, s.t < 3.4 ? 9.5 : 5, 3.2, midY(a) - 0.6, dt); hunch(a, 0, dt);
       if (s.t > 7 || (s.t > 3 && d > 40)) { a._cowed = T + 70; endRit(a, 60); }
     }
     return true;
@@ -276,7 +284,7 @@
     const L = CBZ.sharkLife ? CBZ.sharkLife.hunters : CBZ.cityWildlife || [], LS = lenOf(S), atMeat = W.a && W.food > 0 && hyp(S.pos.x - W.x, S.pos.z - W.z) < 24;
     for (let i = 0; i < L.length; i++) {
       const o = L[i]; if (!isRival(o) || o._rit || o._seizing || o._atkAnim >= 0) continue;
-      const dx = o.pos.x - S.pos.x, dy = o.pos.y - S.pos.y, dz = o.pos.z - S.pos.z, d = hyp(dx, dz), r = lenOf(o) / LS; if (d > 19 + LS || abs(dy) > 7) continue;
+      const dx = o.pos.x - S.pos.x, dy = midY(o) - midY(S), dz = o.pos.z - S.pos.z, d = hyp(dx, dz), r = lenOf(o) / LS; if (d > 19 + LS || abs(dy) > 7) continue;
       const sees = dy < 3 && cos(wrap(Math.atan2(-dz, -dx) - o.heading)) > -0.5;
       if (r < 0.74 || (o._cowed || 0) > T) {
         // a smaller one that has seen you coming does not wait to be measured. From underneath it never does

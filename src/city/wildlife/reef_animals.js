@@ -65,7 +65,7 @@
       { name: "pelvicR", role: "median", originS: 0.375, originDy: -0.006, originDz: 0.028, root: 0.050, span: 0.055, dir: [-0.75, 0, 0.66], chordDir: [1, 0, 0], sweep: 0.1, tipC: 0.6, conc: 0, rear: 0, rearH: 0, round: 0.5, tc: 0.12, tcTip: 0.08, embed: 0.3 },
       { name: "pelvicL", role: "median", originS: 0.375, originDy: -0.006, originDz: -0.028, root: 0.050, span: 0.055, dir: [-0.75, 0, -0.66], chordDir: [1, 0, 0], sweep: 0.1, tipC: 0.6, conc: 0, rear: 0, rearH: 0, round: 0.5, tc: 0.12, tcTip: 0.08, embed: 0.3 },
       // the spine: a flat blade laid back along the top of the tail
-      { name: "barb", role: "median", at: 0.585, root: 0.022, span: 0.052, dir: [-0.93, 0.36, 0], phi: Math.PI, sweep: 0.2, tipC: 0.08, conc: 0, rear: 0, rearH: 0, round: 0.1, tc: 0.25, embed: 0.3 },
+      { name: "barb", role: "median", at: 0.560, root: 0.012, span: 0.060, dir: [-0.985, 0.17, 0], chordDir: [0, 0, 1], phi: Math.PI, sweep: 0, tipC: 0.10, conc: 0, rear: 0, rearH: 0, round: 0.1, tc: 0.35, tcTip: 0.3, embed: 0.2 },
     ],
     jaw: { lift: 0, drop: 0.30, protrude: [0, 0], gap: 0.02 },
     wave: { lambda: 1.1, amp: 0.045, env: [0.0, 0.0, 1.0], f0: 0.35, fK: 0.6, fMax: 1.4 },

@@ -48,7 +48,7 @@
     const mk = function (kind, n) {
       const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); m.name = kind;
       // the stroke: the back half of it swings, each on its own beat
-      m.onBeforeCompile = function (sh) { sh.uniforms.uT = U; sh.vertexShader = "uniform float uT;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n#ifdef USE_INSTANCING\n{ float b = clamp(0.25 - position.x, 0.0, 0.8); transformed.z += b * b * 0.55 * sin(uT * 13.0 + instanceMatrix[3].x * 0.7 + float(gl_InstanceID) * 2.1 + position.x * 5.0); }\n#endif"); };
+      m.onBeforeCompile = function (sh) { sh.uniforms.uT = U; sh.vertexShader = "uniform float uT;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n#ifdef USE_INSTANCING\n{ float b = clamp(0.25 - position.x, 0.0, 0.8); transformed.z += b * b * 0.30 * sin(uT * 11.0 + instanceMatrix[3].x * 0.7 + float(gl_InstanceID) * 2.1 + position.x * 5.0); }\n#endif"); };
       m.customProgramCacheKey = () => "shark-rider";
       const im = new THREE.InstancedMesh(fish(kind), m, n); im.name = kind; im.count = 0; im.frustumCulled = false; im.userData.dynamic = true; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.visible = false; CBZ.scene.add(im); return im;
     };
@@ -89,7 +89,6 @@
     return d;
   }
   const HV = { x: 0, y: 0, z: 0, px: null, py: 0, pz: 0 };
-  function mouth(S, o) { const l = S.swim.len * S.group.scale.x * 0.5; o.x = S.pos.x + cos(S.heading) * l; o.y = S.pos.y; o.z = S.pos.z + sin(S.heading) * l; return o; }
   const _o = { x: 0, y: 0, z: 0 };
   function tick(dt, Q) {
     const S = Q.shark, B = meshes(); U.value += dt;
@@ -103,7 +102,7 @@
     let od = 1e9; const W = CBZ.sharkLife ? CBZ.sharkLife.hunters : []; for (let i = 0; i < W.length; i++) { const o = W[i]; if (!o.dead && o.species.id === "orca") od = min(od, hyp(o.pos.x - px, o.pos.z - pz)); }
     fear += ((od < 62 ? 1 : 0) - fear) * ez(od < 62 ? 3 : 0.4, dt);
     if ((addT -= dt) <= 0) { addT = 5 + R() * 7; if (fear < 0.3) { if (L.length < wantR(tier, eaten)) join(S, L, 0); else if (P.length < wantP(tier)) join(S, P, 1); } }
-    S.group.updateMatrixWorld(true); mouth(S, _o);
+    S.group.updateMatrixWorld(true); CBZ.marineNoseWorld(S, _o);
     const far = CBZ.camera && hyp(CBZ.camera.position.x - px, CBZ.camera.position.z - pz) > 60;
     B.rem.count = 0; B.pil.count = 0;
     for (let i = 0; i < L.length; i++) {

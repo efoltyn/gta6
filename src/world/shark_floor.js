@@ -63,64 +63,93 @@
     const G = new THREE.BufferGeometry(); G.setAttribute("position", new THREE.Float32BufferAttribute(V, 3)); G.setAttribute("color", new THREE.Float32BufferAttribute(K, 3)); G.setIndex(I); G.computeVertexNormals(); return G;
   }
   const COAT = [[0.16, 0.32, 0.85], [0.95, 0.72, 0.10], [0.92, 0.38, 0.12], [0.62, 0.70, 0.78], [0.35, 0.22, 0.60], [0.12, 0.60, 0.62]];
-  const PAINT = [[0.85, 0.42, 0.34], [0.95, 0.72, 0.36], [0.72, 0.5, 0.78], [0.9, 0.86, 0.74], [0.5, 0.66, 0.42]];
+  const PAINT = [[0.50, 0.40, 0.26], [0.42, 0.47, 0.27], [0.56, 0.38, 0.48], [0.70, 0.46, 0.30], [0.36, 0.44, 0.50], [0.80, 0.42, 0.35], [0.62, 0.55, 0.38]];
 
   function build() {
     const A = arena(), S = CBZ.sharkSeaScene, SH = CBZ.seaLifeShapes;
     if (F || !A || !S || !S.built || !S.waterlineAt || !SH) return !!F;
     const root = new THREE.Group(); root.name = "shark sea floor"; root.userData.terrain = true;
     const cx = A.center.x, cz = A.center.z, sea = CBZ.survSeaMeanY ? CBZ.survSeaMeanY() : -0.8, gy = (x, z) => A.groundHeightAt(x, z);
-    const still = material(false), sway = material(true), geo = {}, D = PHONE ? 0.5 : 1;
+    const still = material(false), sway = material(true), geo = {};
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), s = new THREE.Vector3(), c = new THREE.Color();
-    const heads = [];
+    const heads = [], parts = [];
     function lay(kind, L) {
       if (!L.length) return; const G = geo[kind] || (geo[kind] = SH[kind]()), im = new THREE.InstancedMesh(G, kind === "weed" || kind === "kelp" ? sway : still, L.length); im.name = "floor " + kind;
       L.forEach(function (o, i) { q.setFromEuler(e.set(o.tx || 0, o.yaw, o.tz || 0, "YXZ")); im.setMatrixAt(i, m4.compose(v.set(o.x, o.y, o.z), q, s.set(o.w, o.h, o.w))); im.setColorAt(i, c.setRGB(o.c[0], o.c[1], o.c[2])); });
-      im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; im.computeBoundingSphere(); im.boundingSphere.radius += 2; im.castShadow = im.receiveShadow = false; im.userData.terrain = true; root.add(im);
+      im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; im.computeBoundingSphere(); im.boundingSphere.radius += 2; im.castShadow = im.receiveShadow = false; im.userData.terrain = true; root.add(im); parts.push(im);
     }
     // a point off the coast: bearing, and how deep the water is there
     const out = {}; function at(a, d) { let lo = S.waterlineAt(a), hi = lo + 110; for (let k = 0; k < 12; k++) { const r = (lo + hi) / 2; if (sea - gy(cx + cos(a) * r, cz + sin(a) * r) < d) lo = r; else hi = r; } out.x = cx + cos(a) * lo; out.z = cz + sin(a) * lo; out.y = gy(out.x, out.z); return out; }
     const slope = (x, z) => { const h = gy(x, z); return [Math.atan2(gy(x, z + 1) - h, 1), -Math.atan2(gy(x + 1, z) - h, 1)]; };
+    // laid out a stretch of coast at a time (about sixty metres), so that what is out of sight is one test each and not drawn
+    const SEG = 0.22;
     ZONES.forEach(function (Z, zi) {
-      const span = Z.a1 - Z.a0, Lm = span * 275, B = { stone: [], horn: [], dome: [], weed: [], kelp: [] };
-      if (Z.k === "reef") {
-        const n = Math.round(Lm / 4.6 * D);
-        for (let i = 0; i < n; i++) {
-          const a = Z.a0 + span * H(i, zi, 1101), d = 2.6 + 17 * Math.pow(H(i, zi, 1102), 1.25), p = at(a, d); if (S.blockedAt(p.x, p.z, 1.5)) continue;
-          const w = 0.9 + 1.9 * H(i, zi, 1103), t = slope(p.x, p.z), g0 = 0.8 + 0.4 * H(i, zi, 1104), x = p.x, z = p.z, y = p.y, top = 0.5 * w * 1.15, dim = 1 - min(0.6, d / 32);
-          B.stone.push({ x: x, y: y - 0.25 * w, z: z, yaw: H(i, zi, 1105) * TAU, w: w, h: w * 1.35, tx: t[0] * 0.5, tz: t[1] * 0.5, c: [g0 * 1.1, g0, g0 * 0.9] });
-          const nc = 3 + ((H(i, zi, 1106) * 4) | 0), P0 = PAINT[(H(i, zi, 1107) * 5) | 0];
-          for (let k = 0; k < nc; k++) {
-            const q0 = k * 2.4 + H(i, k, 1108) * 1.4, r = w * (k ? 0.45 + 0.75 * H(i, k, 1109) : 0.1), px = x + cos(q0) * r, pz = z + sin(q0) * r, on = r < w * 0.55, py = on ? y + top - 0.45 * r : gy(px, pz) - 0.06, cw = 0.45 + 0.95 * H(i, k, 1110), col = H(i, k, 1111) < 0.6 ? P0 : PAINT[(H(i, k, 1112) * 5) | 0];
-            (H(i, k, 1113) < 0.55 ? B.horn : B.dome).push({ x: px, y: py, z: pz, yaw: q0, w: cw, h: cw * (0.8 + 0.6 * H(i, k, 1114)), c: [col[0] * dim, col[1] * dim, col[2] * dim] });
+      const nseg = Math.max(1, Math.round((Z.a1 - Z.a0) / SEG));
+      for (let q = 0; q < nseg; q++) {
+        const B = { stone: [], horn: [], dome: [], weed: [], kelp: [] }, a0 = Z.a0 + (Z.a1 - Z.a0) * q / nseg, sp = (Z.a1 - Z.a0) / nseg;
+        (Z.k === "reef" ? reef : Z.k === "kelp" ? forest : meadow)(B, a0, sp, sp * 275, 1000 + zi * 100 + q);
+        for (const k in B) lay(k, B[k]);
+      }
+    });
+    /* THE REEF grows the way reefs do on a shore with a swell: in spurs, ridges of
+       it running straight out from the shallows down the slope, with lanes of
+       bare sand in between that a shark can swim up. Boulders make the ridge,
+       plates and brains cover its shoulders, antlers stand along the top where
+       the light is, and fans on the deep end of it. */
+    function reef(B, a0, sp, Lm, id) {
+      const ns = Math.max(2, Math.round(Lm / 11.5));
+      for (let i = 0; i < ns; i++) {
+        const a1 = a0 + sp * (i + 0.25 + 0.5 * H(i, id, 1101)) / ns, deep = 8 + 10 * H(i, id, 1102), bend = (H(i, id, 1103) - 0.5) * 0.035, fat = 0.75 + 0.5 * H(i, id, 1104), N = Math.round((PHONE ? 7 : 12) * (0.7 + 0.5 * H(i, id, 1105))), P0 = PAINT[(H(i, id, 1106) * PAINT.length) | 0], P1 = PAINT[(H(i, id, 1107) * PAINT.length) | 0];
+        for (let k = 0; k < N; k++) {
+          const t = (k + 0.4 * H(k, id + i, 1108)) / N, d = 2.3 + deep * t, a = a1 + bend * sin(t * 4.2) + (H(k, id + i, 1109) - 0.5) * 0.006, p = at(a, d); if (S.blockedAt(p.x, p.z, 2)) continue;
+          const x = p.x, y = p.y, z = p.z, w = fat * (1.3 + 1.3 * H(k, id + i, 1110)) * (1 - 0.35 * t), st = slope(x, z), g0 = 0.75 + 0.35 * H(k, id + i, 1111), dim = 1 - min(0.55, d / 34), top = 0.38 * w;
+          B.stone.push({ x: x, y: y - 0.22 * w, z: z, yaw: H(k, id + i, 1112) * TAU, w: w, h: w * 1.1, tx: st[0] * 0.6, tz: st[1] * 0.6, c: [g0 * 0.95, g0 * 0.88, g0 * 0.74] });
+          const nc = (PHONE ? 3 : 5) + ((H(k, id + i, 1113) * 3) | 0);
+          for (let m = 0; m < nc; m++) {
+            const s0 = k * 100 + m, q = m * 2.4 + H(s0, id + i, 1114) * 1.6, r = w * (m < 2 ? 0.30 * H(s0, id + i, 1115) : 0.5 + 0.6 * H(s0, id + i, 1115)), px = x + cos(q) * r, pz = z + sin(q) * r, on = r < w * 0.6, py = on ? y + top - 0.30 * r : gy(px, pz) - 0.04, pick = H(s0, id + i, 1116), col = pick < 0.5 ? P0 : pick < 0.8 ? P1 : PAINT[(H(s0, id + i, 1117) * PAINT.length) | 0], shade = dim * (0.8 + 0.4 * H(s0, id + i, 1118)), c1 = [col[0] * shade, col[1] * shade, col[2] * shade], big = H(s0, id + i, 1119), kind = H(s0, id + i, 1120);
+            if (d > 9 && kind < 0.28) B.weed.push({ x: px, y: py - 0.03, z: pz, yaw: q, w: 0.7 + 0.5 * big, h: 0.8 + 0.7 * big, c: [c1[0] * 1.5, c1[1] * 0.7, c1[2] * 1.5] });                 // sea fans and whips
+            else if (kind < 0.62) B.horn.push({ x: px, y: py - 0.05, z: pz, yaw: q, w: 0.5 + 0.8 * big, h: (0.5 + 0.8 * big) * (0.7 + 0.6 * H(s0, id + i, 1121)), c: c1 });
+            else if (kind < 0.82) B.dome.push({ x: px, y: py - 0.06, z: pz, yaw: q, w: 0.8 + 1.0 * big, h: 0.25 + 0.2 * big, tx: st[0], tz: st[1], c: c1 });                                      // plates
+            else B.dome.push({ x: px, y: py - 0.08, z: pz, yaw: q, w: 0.35 + 0.6 * big, h: 0.45 + 0.7 * big, c: c1 });
           }
-          if (d < 15) heads.push({ x: x, y: y + top + 0.25, z: z, r: 0.5 + 0.4 * w, n: 0, c: COAT[(H(i, zi, 1115) * COAT.length) | 0], quiet: 9, k: 1 });
-        }
-      } else if (Z.k === "kelp") {
-        const n = Math.round(Lm / 2.1 * (PHONE ? 0.42 : 1));
-        for (let i = 0; i < n; i++) {
-          const a = Z.a0 + span * H(i, zi, 1201), d = 4.2 + 12 * Math.pow(H(i, zi, 1202), 0.8), p = at(a, d); if (S.blockedAt(p.x, p.z, 0.6)) continue;
-          const h = min(d - 0.35, 5 + 12 * H(i, zi, 1203)), k = 0.8 + 0.5 * H(i, zi, 1204);
-          B.kelp.push({ x: p.x, y: p.y - 0.1, z: p.z, yaw: H(i, zi, 1205) * TAU, w: 1.9 + h * 0.13, h: h, c: [k * 1.15, k, k * 0.8] });
-          if (H(i, zi, 1206) < 0.4) B.stone.push({ x: p.x + 0.4, y: p.y - 0.2, z: p.z, yaw: i, w: 0.5 + 0.6 * H(i, zi, 1207), h: 0.8, c: [0.75, 0.78, 0.7] });
-        }
-      } else {
-        const n = Math.round(Lm / 0.85 * D);
-        for (let i = 0; i < n; i++) {
-          const a = Z.a0 + span * H(i, zi, 1301), d = 1.9 + 6.5 * H(i, zi, 1302), p = at(a, d), k = 0.75 + 0.5 * H(i, zi, 1303);
-          B.weed.push({ x: p.x, y: p.y - 0.05, z: p.z, yaw: H(i, zi, 1304) * TAU, w: 1.2 + H(i, zi, 1305), h: 0.8 + 0.9 * H(i, zi, 1306), c: [k * 0.9, k, k * 0.7] });
+          if (d < 15.5 && k % 2 === (i & 1)) heads.push({ x: x, y: y + top + 0.3, z: z, r: 0.5 + 0.45 * w, n: 0, c: COAT[(H(k, id + i, 1122) * COAT.length) | 0], quiet: 9, k: 1 });
         }
       }
-      for (const k in B) lay(k, B[k]);
-    });
+    }
+    /* THE KELP stands in clumps off holdfasts, thick enough between them that
+       what is ten metres in is a shadow, with lanes a big shark can thread. */
+    function forest(B, a0, sp, Lm, id) {
+      const nc = Math.max(3, Math.round(Lm / 4.4));
+      for (let i = 0; i < nc; i++) {
+        const ca = a0 + sp * H(i, id, 1201), cd = 4.2 + 12.5 * Math.pow(H(i, id, 1202), 0.85), c0 = at(ca, cd), cx1 = c0.x, cz1 = c0.z, n = (PHONE ? 2 : 4) + ((H(i, id, 1203) * 4) | 0);
+        for (let k = 0; k < n; k++) {
+          const q = k * 2.4 + H(k, id + i, 1204) * 1.8, r = 0.5 + 2.4 * H(k, id + i, 1205), x = cx1 + cos(q) * r, z = cz1 + sin(q) * r, y = gy(x, z), d = sea - y; if (d < 3 || S.blockedAt(x, z, 0.6)) continue;
+          const h = min(d - 0.35, 6 + 13 * H(k, id + i, 1206)), g0 = 0.75 + 0.5 * H(k, id + i, 1207);
+          B.kelp.push({ x: x, y: y - 0.1, z: z, yaw: q, w: 2.3 + h * 0.15, h: h, c: [g0 * 1.15, g0, g0 * 0.8] });
+          if (k < 2) B.stone.push({ x: x + 0.3, y: y - 0.2, z: z, yaw: q, w: 0.5 + 0.7 * H(k, id + i, 1208), h: 0.8, c: [0.7, 0.72, 0.6] });
+        }
+        for (let k = 0; k < (PHONE ? 1 : 3); k++) { const q = H(k, id + i, 1209) * TAU, r = 1 + 3 * H(k, id + i, 1210), x = cx1 + cos(q) * r, z = cz1 + sin(q) * r; B.weed.push({ x: x, y: gy(x, z) - 0.05, z: z, yaw: q, w: 1.4, h: 0.9 + H(k, id + i, 1211), c: [0.75, 0.6, 0.45] }); }
+      }
+    }
+    // grass: beds with ragged edges, not one blade everywhere
+    function meadow(B, a0, sp, Lm, id) {
+      const nb = Math.max(2, Math.round(Lm / 7));
+      for (let i = 0; i < nb; i++) {
+        const c0 = at(a0 + sp * H(i, id, 1301), 2 + 6 * H(i, id, 1302)), bx = c0.x, bz = c0.z, R0 = 2.6 + 3.2 * H(i, id, 1303), n = Math.round(R0 * R0 * (PHONE ? 0.9 : 2.2));
+        for (let k = 0; k < n; k++) {
+          const q = H(k, id + i, 1304) * TAU, r = R0 * Math.sqrt(H(k, id + i, 1305)), x = bx + cos(q) * r * 1.4, z = bz + sin(q) * r, y = gy(x, z); if (sea - y < 1.5) continue; const g0 = 0.7 + 0.5 * H(k, id + i, 1306), e = 1 - 0.45 * r / R0;
+          B.weed.push({ x: x, y: y - 0.05, z: z, yaw: q * 3, w: 1.3 + 0.7 * H(k, id + i, 1307), h: (0.8 + 0.8 * H(k, id + i, 1308)) * e, c: [g0 * 0.9, g0, g0 * 0.7] });
+        }
+      }
+    }
     // the wreck: along the slope, heeled down it
     const w = at(WRECK_A, 24), yaw = -WRECK_A, W = { x: w.x, y: w.y - 0.3, z: w.z, yaw: yaw, ux: -sin(WRECK_A), uz: cos(WRECK_A), nx: cos(WRECK_A), nz: sin(WRECK_A) };
-    const wm = new THREE.Mesh(SH.wreck(), still); wm.name = "floor wreck"; wm.scale.setScalar(1.25); wm.rotation.set(0, yaw, -0.42, "YXZ"); wm.position.set(W.x, W.y, W.z); wm.userData.terrain = true; root.add(wm);
+    const wm = new THREE.Mesh(SH.wreck(), still); wm.name = "floor wreck"; wm.scale.setScalar(1.25); wm.rotation.set(0, yaw, -0.42, "YXZ"); wm.position.set(W.x, W.y, W.z); wm.userData.terrain = true; root.add(wm); wm.geometry.computeBoundingSphere(); parts.push(wm);
     for (let k = 0; k < 3; k++) heads.push({ x: W.x + W.ux * (k - 1) * 4.5, y: W.y + 2.6, z: W.z + W.uz * (k - 1) * 4.5, r: 1.5, n: 0, c: COAT[k === 1 ? 3 : 1], quiet: 9, k: 1, far: 1 });
     A.root.add(root);
     // the small fish, shared out over the heads
     const N = PHONE ? 90 : 240, fish = []; const fm = new THREE.InstancedMesh(damsel(), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), N); fm.material.name = "reef fish"; fm.name = "reef fish"; fm.count = 0; fm.frustumCulled = false; fm.userData.dynamic = true; fm.instanceMatrix.setUsage(THREE.DynamicDrawUsage); fm.setColorAt(0, c.setRGB(1, 1, 1)); root.add(fm);
-    F = { root: root, wreck: W, heads: heads, fish: fish, fm: fm, N: N, scanT: 0 };
+    F = { root: root, wreck: W, heads: heads, parts: parts, sightT: 0, fish: fish, fm: fm, N: N, scanT: 0 };
     return true;
   }
 
@@ -133,7 +162,7 @@
       F.scanT = 0.5; const near = F.heads.filter((h) => { h.d = hyp(h.x - C.x, h.y - C.y, h.z - C.z); return h.d < 34; }).sort((a, b) => a.d - b.d).slice(0, PHONE ? 7 : 14), per = Math.floor(F.N / max(1, PHONE ? 7 : 14));
       for (let i = fish.length - 1; i >= 0; i--) if (near.indexOf(fish[i].h) < 0) { fish[i].h.n--; fish.splice(i, 1); }
       for (const h of near) while (h.n < per && fish.length < F.N) { const f = {}; seat(f, h, 1); fish.push(f); }
-      for (const h of near) { let d = 99; for (const o of L) if (!o.dead) d = min(d, hyp(o.pos.x - h.x, o.pos.y - h.y, o.pos.z - h.z) - (o.swim ? o.swim.len * o.group.scale.x * 0.35 : 1)); if (d < 4.6) { if (h.quiet > 3 && h.d < 16 && CBZ.sfxAt) { try { CBZ.sfxAt("splash", h.x, h.z, { volume: 0.05, rate: 1.8, y: h.y }); } catch (e) {} } h.quiet = 0; } }
+      for (const h of near) { let d = 99; for (const o of L) if (!o.dead) d = min(d, hyp(o.pos.x - h.x, midY(o) - h.y, o.pos.z - h.z) - (o.swim ? o.swim.len * o.group.scale.x * 0.35 : 1)); if (d < 4.6) { if (h.quiet > 3 && h.d < 16 && CBZ.sfxAt) { try { CBZ.sfxAt("splash", h.x, h.z, { volume: 0.05, rate: 1.8, y: h.y }); } catch (e) {} } h.quiet = 0; } }
       F.near = near;
     }
     for (const h of F.near || []) h.quiet += dt;
@@ -149,22 +178,31 @@
     im.count = n; im.visible = n > 0; im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true;
   }
 
+  /* Under water nothing is seen past the water's own reach, so nothing past it is
+     drawn; from the air the bed is seen through the surface only from near. */
+  const _w = new THREE.Vector3();
+  function sight(dt, c) {
+    if ((F.sightT -= dt) > 0) return; F.sightT = 0.25;
+    const wet = CBZ.cityCameraSubmerged && CBZ.cityCameraSubmerged(), reach = wet && CBZ.waterSight && CBZ.waterSight.maxRange ? min(95, CBZ.waterSight.maxRange()) : 80;
+    for (const m of F.parts) { const b = m.boundingSphere || m.geometry.boundingSphere; _w.copy(b.center); if (!m.isInstancedMesh) _w.applyMatrix4(m.matrixWorld); m.visible = _w.distanceTo(c) - b.radius * (m.isInstancedMesh ? 1 : 1.25) < reach; }
+  }
+  const midY = (a) => a.pos.y + (CBZ.marineAxisUp ? CBZ.marineAxisUp(a) : 0);                 // the height the body is at (its pos is under it)
   // her hull is a hull: a shark goes round it (or over)
   function wreckSolid(S) {
     const W = F.wreck, dx = S.pos.x - W.x, dz = S.pos.z - W.z; if (dx * dx + dz * dz > 400) return; const P = CBZ.player, L = S.swim ? S.swim.len * S.group.scale.x * 0.5 : 1.4;
     for (const k of [0.8, 0]) {
-      const x = dx + cos(S.heading) * L * k, z = dz + sin(S.heading) * L * k, u = x * W.ux + z * W.uz, n = x * W.nx + z * W.nz, y = S.pos.y - W.y; if (Math.abs(u) > 9.6 || y > 3.3 || y < -3) continue;
+      const x = dx + cos(S.heading) * L * k, z = dz + sin(S.heading) * L * k, u = x * W.ux + z * W.uz, n = x * W.nx + z * W.nz, y = midY(S) - W.y; if (Math.abs(u) > 9.6 || y > 3.3 || y < -3) continue;
       const w = 2.9 * (1 - 0.35 * Math.abs(u) / 9.6) + 0.3; if (Math.abs(n) >= w) continue;
       const out = (n >= 0 ? w - n : -w - n), k2 = clamp(out, -0.5, 0.5); S.pos.x += W.nx * k2; S.pos.z += W.nz * k2; if (P && P.pos) { P.pos.x = S.pos.x; P.pos.z = S.pos.z; } if (S._waterMove) { S._waterMove.x = S.pos.x; S._waterMove.z = S.pos.z; }
     }
   }
   // and a rock is the rock you see, not a circle round it (world/sea_scene.js S.skins): nose and shoulders come off its real side
   function rockSolid(S) {
-    const Q = CBZ.sharkSeaScene, L = S.swim ? S.swim.len * S.group.scale.x : 2.8, P = CBZ.player; if (!Q || !Q.skins || !Q.skinR) return;
+    const Q = CBZ.sharkSeaScene, L = S.swim ? S.swim.len * S.group.scale.x : 2.8, P = CBZ.player; if (!Q || !Q.skins || !Q.skinR) return; const my = midY(S);
     for (const r of Q.skins) {
       if (hyp(S.pos.x - r.x, S.pos.z - r.z) > r.r + L) continue;
       for (let e = 0; e < 2; e++) {
-        const f = e ? 0.12 : 0.46, w = L * (e ? 0.10 : 0.03) + 0.05, x = S.pos.x + cos(S.heading) * L * f - r.x, z = S.pos.z + sin(S.heading) * L * f - r.z, d = hyp(x, z) || 1, want = Q.skinR(r, S.pos.y, x, z); if (!want || d >= want + w) continue;
+        const f = e ? 0.12 : 0.46, w = L * (e ? 0.10 : 0.03) + 0.05, x = S.pos.x + cos(S.heading) * L * f - r.x, z = S.pos.z + sin(S.heading) * L * f - r.z, d = hyp(x, z) || 1, want = Q.skinR(r, my, x, z); if (!want || d >= want + w) continue;
         const k = min(want + w - d, 0.45); S.pos.x += x / d * k; S.pos.z += z / d * k; if (P && P.pos) { P.pos.x = S.pos.x; P.pos.z = S.pos.z; } if (S._waterMove) { S._waterMove.x = S.pos.x; S._waterMove.z = S.pos.z; }
       }
     }
@@ -187,7 +225,7 @@
     if (!F && (g.state !== "playing" || !Q.on || !build())) return;
     const A = arena(); if (A && F.root.parent !== A.root) A.root.add(F.root); F.root.visible = true;
     if (g.state === "paused") return; dt = !dt || dt > 0.5 ? 0.05 : min(dt, 0.1); U.value += dt;
-    const c = CBZ.camera && CBZ.camera.position; if (c) clouds(dt, c);
+    const c = CBZ.camera && CBZ.camera.position; if (c) { sight(dt, c); clouds(dt, c); }
     if (Q.shark && !Q.shark.dead && g.state === "playing") { wreckSolid(Q.shark); rockSolid(Q.shark); cover(Q.shark, dt); }
   });
   CBZ.sharkFloor = { zoneAt: zoneAt, ZONES: ZONES, read: function () { return F ? { heads: F.heads.length, fish: F.fish.length, shown: F.fm.count, hidden: hidT > 1.4, wreck: [F.wreck.x, F.wreck.y, F.wreck.z].map((v) => +v.toFixed(1)) } : null; }, get F() { return F; } };

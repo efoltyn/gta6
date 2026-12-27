@@ -120,6 +120,7 @@
     const L = CBZ.cityWildlife || [];
     for (let i = 0; i < L.length; i++) { const o = L[i]; if (o && !o.dead && o.species && o.species.aquatic && (o.species.danger || 0) >= 0.5) hunters.push(o); }
   }
+  const midY = (o) => o.pos.y + (CBZ.marineAxisUp ? CBZ.marineAxisUp(o) : 0);                  // the height its body is at (its pos is under it)
   const speedOf = (o) => (o.swim && o.swim.vS > 0 ? o.swim.vS * o.swim.len * (o.group.scale.x || 1) : 2);
 
   // ============================================================
@@ -158,22 +159,22 @@
     for (let i = 0; i < hunters.length; i++) {
       const o = hunters[i]; if (o.dead || !o.group || !o.group.parent) continue;
       const q = o.pos, dx = q.x - p.x, dz = q.z - p.z, d2 = hyp(dx, dz); if (d2 > 60) continue;
-      const deep = seaY(q.x, q.z) - q.y, big = clamp((o.swim ? o.swim.len * o.group.scale.x : 3) / 3, 0.8, 3), fast = clamp((speedOf(o) - 3) / 8, 0, 1);
+      const oy = midY(o), deep = seaY(q.x, q.z) - oy, big = clamp((o.swim ? o.swim.len * o.group.scale.x : 3) / 3, 0.8, 3), fast = clamp((speedOf(o) - 3) / 8, 0, 1);
       let r;
       if (ashore) r = deep < 1.6 ? (s.act === "sleep" ? 14 : 34 + 16 * big) : deep < 5 && s.act !== "sleep" ? 9 + 4 * big : 0;
       else {
-        const dy = q.y - p.y, d = hyp(d2, dy), below = -dy / max(1, d), ahead = (dx * cos(s.h) + dz * sin(s.h)) / max(1, d2);
+        const dy = oy - p.y, d = hyp(d2, dy), below = -dy / max(1, d), ahead = (dx * cos(s.h) + dz * sin(s.h)) / max(1, d2);
         // straight down is dark water and a dark back: it is felt, late, by the rush of it
         r = below > 0.55 ? 5 + 7 * fast + big : ahead > -0.25 ? 17 + 7 * big + 5 * fast : 7 + 9 * fast + 2 * big;
         if (s.mode === "stand") r *= below > 0.55 ? 0.8 : 1.25;                // it is looking about, over the surface and under
       }
       r *= 1 - 0.42 * night();                                                 // eyes, not magic: after dark you can come much nearer
-      const d = hyp(d2, q.y - p.y);
+      const d = hyp(d2, oy - p.y);
       if (d < r) { const k = 1.6 + 5 * (1 - d / r); if (k > bk) { bk = k; best = o; bd = d; } }
     }
     if (best) {
       s.know = min(1.6, s.know + bk * step); s.seen = best;
-      if (s.know >= 1) { s.sx = best.pos.x; s.sy = best.pos.y; s.sz = best.pos.z; s.seenT = 0; }
+      if (s.know >= 1) { s.sx = best.pos.x; s.sy = midY(best); s.sz = best.pos.z; s.seenT = 0; }
     } else s.know = max(0, s.know - 0.22 * step);
     if (s.know >= 1 && best) {
       const q = best.pos, hx = cos(best.heading), hz = sin(best.heading), v = speedOf(best), dx = p.x - q.x, dz = p.z - q.z, L = hyp(dx, dz) || 1, close = (hx * dx + hz * dz) / L * v;
@@ -370,8 +371,8 @@
     const dx = p.x - o.pos.x, dz = p.z - o.pos.z, d = hyp(dx, dz) || 1, keep = 17 + 3 * s.warm, q = Math.atan2(dz, dx) + 0.35 * s.side;
     s.tx = o.pos.x + cos(q) * keep; s.tz = o.pos.z + sin(q) * keep;
     const far = hyp(s.tx - p.x, s.tz - p.z);
-    if (far > 2.4) swim(a, s, s.tx, clamp(o.pos.y + 0.6, -20, seaY(p.x, p.z) - 0.6), s.tz, d < keep ? 4.6 : 3.0, 3, dt);
-    else { swim(a, s, o.pos.x, clamp(o.pos.y + 0.6, -20, seaY(p.x, p.z) - 0.6), o.pos.z, 0.5, 2.6, dt); }
+    if (far > 2.4) swim(a, s, s.tx, clamp(midY(o) + 0.6, -20, seaY(p.x, p.z) - 0.6), s.tz, d < keep ? 4.6 : 3.0, 3, dt);
+    else { swim(a, s, o.pos.x, clamp(midY(o) + 0.6, -20, seaY(p.x, p.z) - 0.6), o.pos.z, 0.5, 2.6, dt); }
   }
   function home(a, s, dt) {
     a._ashore = false; s.archW = 0; s.rollW = 0;
@@ -384,8 +385,8 @@
     let tx = _w.x, tz = _w.z, turn = run ? 3.4 : 2.2;
     const dR = hyp(tx - p.x, tz - p.z);
     if (run && o && !o.dead && o.pos) {
-      const LO = (o.swim ? o.swim.len * o.group.scale.x : 3) * 0.5, hx = cos(o.heading), hz = sin(o.heading), dx = p.x - o.pos.x, dz = p.z - o.pos.z, d = hyp(dx, p.y - o.pos.y, dz) || 1, on = (hx * dx + hz * dz) / max(0.5, hyp(dx, dz)), vO = speedOf(o);
-      const mx = dx - hx * LO, mz = dz - hz * LO, m = hyp(mx, p.y - o.pos.y, mz);            // from its mouth
+      const LO = (o.swim ? o.swim.len * o.group.scale.x : 3) * 0.5, hx = cos(o.heading), hz = sin(o.heading), dx = p.x - o.pos.x, dz = p.z - o.pos.z, up = p.y - midY(o), on = (hx * dx + hz * dz) / max(0.5, hyp(dx, dz)), vO = speedOf(o);
+      const mx = dx - hx * LO, mz = dz - hz * LO, m = hyp(mx, up, mz);            // from its mouth
       s.jinkT -= dt;
       /* THE TURN. A shark carries ten times the weight and needs three times the
          room. With the jaws a breath behind it the seal goes hard over and
@@ -414,7 +415,7 @@
         const ax = tx - p.x, az = tz - p.z, along = -(dx * ax + dz * az) / (dR * dR);
         if (along > 0 && along < 1) { const off = abs(dx * az - dz * ax) / dR; if (off < 9) { const sd = (dx * az - dz * ax) >= 0 ? 1 : -1; tx += -az / dR * 14 * sd; tz += ax / dR * 14 * sd; } }
       }
-      if ((s.jk > 0 || m < 3) && !s.air) { swim(a, s, tx, p.y + (o.pos.y < p.y - 0.2 ? 0.9 : -1.8), tz, sp, turn, dt); }
+      if ((s.jk > 0 || m < 3) && !s.air) { swim(a, s, tx, p.y + (up > 0.2 ? 0.9 : -1.8), tz, sp, turn, dt); }
       else porpoise(a, s, tx, tz, sp, turn, dt);
     } else porpoise(a, s, tx, tz, sp, turn, dt);
     // onto the rock: at a run it comes clean out of the water and lands on its chest
@@ -559,7 +560,7 @@
       if ((s.sT -= dt) <= 0) {
         s.sT = 0.12;
         for (let i = 0; i < hunters.length; i++) {
-          const o = hunters[i]; if (o.dead) continue; const d = hyp(o.pos.x - p.x, o.pos.z - p.z, o.pos.y - p.y), hammer = /hammer/.test(o.species.id);
+          const o = hunters[i]; if (o.dead) continue; const d = hyp(o.pos.x - p.x, o.pos.z - p.z, midY(o) - p.y), hammer = /hammer/.test(o.species.id);
           if (hammer && !o.ridden && d < 20) a._ashore = false;
           const L = o.swim ? o.swim.len * o.group.scale.x * 0.5 : 1.4, v = speedOf(o);
           // it trusts the sand till the push of water over it is a body coming down on it
@@ -574,7 +575,7 @@
       const p = a.pos, d = hyp(s.tx - p.x, s.tz - p.z);
       // the edge of the disc is the engine: a wave running back along it, faster as it hurries
       s.amp = 0.20 + 0.05 * s.v; s.hz = 0.9 + 0.35 * s.v;
-      let near = null, nd = 9; for (let i = 0; i < hunters.length; i++) { const o = hunters[i]; const q = hyp(o.pos.x - p.x, o.pos.z - p.z, o.pos.y - p.y); if (!o.dead && q < nd) { nd = q; near = o; } }
+      let near = null, nd = 9; for (let i = 0; i < hunters.length; i++) { const o = hunters[i]; const q = hyp(o.pos.x - p.x, o.pos.z - p.z, midY(o) - p.y); if (!o.dead && q < nd) { nd = q; near = o; } }
       if (near && nd < 6.5 && speedOf(near) > 2) { s.mode = "burst"; s.t = 1.1; s.h0 = Math.atan2(p.z - near.pos.z, p.x - near.pos.x) + (R() - 0.5); return; }
       fly(a, s, s.tx, s.tz, clamp(d * 0.5, 0.7, 2.6), 1.7, 0.5 + 0.03 * d, dt);
       if (d < 1.2) { s.mode = "bury"; s.t = 2.6; }
@@ -650,17 +651,18 @@
   //  WHAT THE SHARK FEELS UNDER THE SAND
   // ============================================================
   // (scent: modes/shark_scent.js puts here where the smell is strongest)
+  const _nose = { x: 0, y: 0, z: 0 };
   let beatT = 0, leanY = 0, leanZ = 0; const FEEL = { ray: null, k: 0, d: 0, scent: { x: 0, y: 0, z: 0, k: 0 } };
   function feel(dt) {
     const S = shark(); FEEL.ray = null; FEEL.k = 0;
     if (!S || !S.swim) return;
-    const L = S.swim.len * S.group.scale.x * 0.5, hx = cos(S.heading), hz = sin(S.heading), nx = S.pos.x + hx * L, nz = S.pos.z + hz * L, reach = S.species.id === "hammerhead_shark" ? 26 : 13;
+    const N = CBZ.marineNoseWorld(S, _nose), nx = N.x, ny = N.y, nz = N.z, reach = S.species.id === "hammerhead_shark" ? 26 : 13;
     let bd = reach;
-    for (let i = 0; i < RAYS.list.length; i++) { const a = RAYS.list[i]; if (a.dead || a._life.mode !== "lie") continue; const d = hyp(a.pos.x - nx, a.pos.y - S.pos.y, a.pos.z - nz); if (d < bd) { bd = d; FEEL.ray = a; } }
+    for (let i = 0; i < RAYS.list.length; i++) { const a = RAYS.list[i]; if (a.dead || a._life.mode !== "lie") continue; const d = hyp(a.pos.x - nx, a.pos.y - ny, a.pos.z - nz); if (d < bd) { bd = d; FEEL.ray = a; } }
     let wy = 0, wz = 0;
     if (FEEL.ray) {
       const p = FEEL.ray.pos, q = wrap(Math.atan2(p.z - nz, p.x - nx) - S.heading), on = 0.55 + 0.45 * cos(q); FEEL.k = clamp((1 - bd / reach) * on * 1.25, 0, 1); FEEL.d = bd;
-      wy = clamp(-q, -1, 1) * 0.30 * min(1, FEEL.k * 3); wz = clamp((p.y - S.pos.y) / max(2, bd), -1, 0.3) * 0.22 * min(1, FEEL.k * 3);
+      wy = clamp(-q, -1, 1) * 0.30 * min(1, FEEL.k * 3); wz = clamp((p.y - ny) / max(2, bd), -1, 0.3) * 0.22 * min(1, FEEL.k * 3);
       if ((beatT -= dt) <= 0) { beatT = 1.15 - 0.75 * FEEL.k; if (CBZ.heartbeat) CBZ.heartbeat(0.05 + 0.75 * FEEL.k * FEEL.k); }
     }
     else if (FEEL.scent.k > 0) { const q = wrap(Math.atan2(FEEL.scent.z - nz, FEEL.scent.x - nx) - S.heading); if (abs(q) < 2.2) wy = clamp(-q, -1, 1) * 0.20 * FEEL.scent.k; }
@@ -680,11 +682,11 @@
     for (let i = 0; i < hunters.length; i++) {
       const o = hunters[i]; if (o.dead || !o.swim || !o.group || o.group.visible === false) continue;
       const v = speedOf(o), d = lens(o.pos.x, o.pos.z); if (v < 2.2 || d > 58) continue;
-      const L = o.swim.len * o.group.scale.x, hx = cos(o.heading), hz = sin(o.heading), n = o.ridden ? 3 : d < 30 ? 2 : 1;
-      if (seaY(o.pos.x, o.pos.z) - o.pos.y < -0.2) continue;
+      const L = o.swim.len * o.group.scale.x, hx = cos(o.heading), hz = sin(o.heading), n = o.ridden ? 5 : d < 30 ? 2 : 1;
+      const oy = midY(o); if (seaY(o.pos.x, o.pos.z) < oy - 0.2) continue;
       for (let q = 0; q < n; q++) {
         const w = R(), f = w < 0.5 ? -0.42 - R() * 0.08 : w < 0.8 ? 0.12 : 0.46, s = f > 0.4 ? (R() - 0.5) * 0.08 : f > 0 ? (R() < 0.5 ? -1 : 1) * 0.17 : (R() - 0.5) * 0.10, b = (0.35 + 0.65 * R()) * k * clamp(v / 7, 0.35, 1);
-        M.put(o.pos.x + (hx * f - hz * s) * L, o.pos.y + (R() - 0.5) * (f < 0 ? 0.24 : 0.06) * L, o.pos.z + (hz * f + hx * s) * L, hx * v * 0.10 + (R() - 0.5) * 0.7, (R() - 0.5) * 0.7, hz * v * 0.10 + (R() - 0.5) * 0.7, 0.8 + R() * 1.5, 0.05 + 0.05 * R() + 0.012 * L, 0.18 * b, 0.85 * b, 0.95 * b, 0.95, GLOW);
+        M.put(o.pos.x + (hx * f - hz * s) * L, oy + (R() - 0.5) * (f < 0 ? 0.24 : 0.06) * L, o.pos.z + (hz * f + hx * s) * L, hx * v * 0.10 + (R() - 0.5) * 0.7, (R() - 0.5) * 0.7, hz * v * 0.10 + (R() - 0.5) * 0.7, 0.8 + R() * 1.5, 0.05 + 0.05 * R() + 0.012 * L, 0.18 * b, 0.85 * b, 0.95 * b, 0.95, GLOW);
       }
     }
   }
