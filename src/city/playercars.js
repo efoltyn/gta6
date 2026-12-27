@@ -125,6 +125,8 @@
     tanker: "Fuel Tanker",
     // frontier/coach_body.js: the coach between the towns (a registered builder; same rule as `semi`)
     coach: "Rivergate Lines coach",
+    // city/buses.js: the city's bus, a body to a line (the board over its screen is part of it)
+    citybus: "City Transit bus", "citybus-airport": "City Transit bus", "citybus-speedway": "City Transit bus",
   };
 
   // ---- per-style HANDLING FEEL hooks (GTA vehicle-class inspired) ----
@@ -204,7 +206,10 @@
     armored:     { class: "van",    accel: 0.86, top: 0.88, turn: 0.78, grip: 0.82, brake: 0.86, drift: 1.1, roll: 1.3 },
     coach:       { class: "truck",  accel: 0.46, top: 0.70, turn: 0.52, grip: 0.72, brake: 0.60, drift: 1.0, roll: 1.5 },
     tanker:      { class: "truck",  accel: 0.52, top: 0.74, turn: 0.48, grip: 0.70, brake: 0.56, drift: 1.05, roll: 1.40 },
+    // (a low floor and a big engine: brisker off the stop than the coach, slower on the road)
+    citybus:     { class: "truck",  accel: 0.54, top: 0.60, turn: 0.54, grip: 0.74, brake: 0.66, drift: 1.0, roll: 1.35 },
   };
+  FEEL["citybus-airport"] = FEEL["citybus-speedway"] = FEEL.citybus;
   const DEFAULT_FEEL = { class: "sedan", accel: 1.0, top: 1.0, turn: 1.0, grip: 1.0, brake: 1.0, drift: 1.0, roll: 0.6 };
   // (d) THE ONE FEEL LOOKUP. FEEL above covers the road silhouettes; a
   // REGISTERED MARINE HULL (world/water_hulls.js) carries its own feel record
