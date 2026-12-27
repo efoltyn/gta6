@@ -80,23 +80,25 @@
 
     // ------------------------------------------------------------ the others in the stream
     const SLOT = [[-70, 26, 90], [84, -18, 60], [-150, 44, 230], [140, 30, 260], [10, 62, 380]];
-    const THEIRS = [{ x: -300, z: -150 }, { x: 120, z: -170 }, { x: -640, z: -590 }, { x: -560, z: -760 }, { x: -120, z: -60 }];
+    const THEIRS = [{ x: -300, z: -150 }, { x: 110, z: -790 }, { x: -640, z: -590 }, { x: -560, z: -760 }, { x: -96, z: -574 }];
     const CALL = ["Able", "Baker", "Charlie", "Dog", "Easy"], T = G.stream;
     function wingman(i) {
-      const s = SLOT[i], w = T.heavy({ name: CALL[i], x: 3650 + s[2], z: 100 - s[0], alt: 470 + s[1], yaw: Math.PI / 2, tgt: THEIRS[i], exit: { x: HX0 - 500, z: HZ + s[0] }, tell: function (k) { if (k === "burn") say("top", w.name + " is on fire.", 2); else if (k === "fall") say("tail", w.name + " is going down." + (w.chutes ? " " + w.chutes + " out." : ""), 3); } });
+      const s = SLOT[i], w = T.heavy({ name: CALL[i], x: 5300 + s[2], z: 100 - s[0], alt: 470 + s[1], yaw: Math.PI / 2, tgt: THEIRS[i], tough: 0.5 + (i * 0.37) % 0.6, exit: { x: HX0 - 500, z: HZ + s[0] }, tell: function (k) { if (k === "burn") say("top", w.name + " is on fire.", 2); else if (k === "fall") say("tail", w.name + " is going down." + (w.chutes ? " " + w.chutes + " out." : ""), 3); } });
       return w;
     }
 
     // ------------------------------------------------------------ you
     const PARTS = [
-      { id: "eng", n: 0, p: [-8.7, 0.4, -4.3], hp: 1.0 }, { id: "eng", n: 1, p: [-4.4, 0, -5.1], hp: 1.0 }, { id: "eng", n: 2, p: [4.4, 0, -5.1], hp: 1.0 }, { id: "eng", n: 3, p: [8.7, 0.4, -4.3], hp: 1.0 },
+      { id: "eng", n: 0, p: [-8.7, 0.4, -4.3], hp: 1.5 }, { id: "eng", n: 1, p: [-4.4, 0, -5.1], hp: 1.5 }, { id: "eng", n: 2, p: [4.4, 0, -5.1], hp: 1.5 }, { id: "eng", n: 3, p: [8.7, 0.4, -4.3], hp: 1.5 },
       { id: "lines", p: [0, 0.6, 7], hp: 1.2 }, { id: "hyd", p: [0, -0.8, -0.5], hp: 1.1 }, { id: "man", who: "engineer", p: [0.5, 0.4, -5.6], hp: 0.9 }, { id: "man", who: "aimer", p: [0, -0.5, -8.6], hp: 1.0 }, { id: "man", who: "top", p: [0, 1.6, 1.2], hp: 0.9 }, { id: "man", who: "tail", p: [0, 0.5, 11.2], hp: 0.9 },
     ];
     const NUM = ["one", "two", "three", "four"];
     function mount() {
       plane = K.heavy({ crew: true }); crew = plane.crew; CBZ.scene.add(plane.group);
       const af = CBZ.airframe.make({ preset: "bomber", groundAt: function (x, z) { return Math.max(G.SEA_Y, G.groundAt(x, z)); }, gearHeight: 1.3, bankLimit: 0.6 });
-      af.launch(3700, 480, 100, Math.PI / 2, 112);
+      af.launch(5350, 470, 100, Math.PI / 2, 104);
+      // a loaded heavy, not the jet the preset was cut for: flat out she does a hundred and thirty
+      Object.assign(af.spec, { maxThrust: 5.4, dragK: 5.4 / (134 * 134), maxSpeed: 200 });
       me = A.me = { team: "raid", up: true, me: true, af: af, plane: plane, pos: af.pos, vel: af.vel, hdg: Math.PI / 2, alt: 480, turn: 0, parts: PARTS.map(function (p) { return Object.assign({}, p, { hp0: p.hp, dead: false }); }), eng: [0, 1, 2, 3].map(function () { return { ok: true, rough: 0, fire: 0, trail: null }; }), rpm: [1, 1, 1, 1], lines: 1, hyd: true, wing: 0, lit: 0, litBy: 0, jolt: new THREE.Vector3(), jr: 0, view: "chase", stick: null, sticks: 3, tgt: null, passed: 0, gearWant: 0, legs: [0, 0], leg: [true, true], state: "in", hits: 0, near: 0, lift: 0, straight: 0, bleed: 0, stickT: 0, watch: 0, cruise: 112 };
       af.throttle = 0.7; me.thrust = af.spec.maxThrust; me.drag = af.spec.dragK;
       me.hit = hurt;
@@ -137,18 +139,18 @@
         const e = me.eng[i], want = e.ok ? (e.rough ? 0.8 + 0.2 * Math.sin(A.t * 13 + i) * Math.sin(A.t * 3.7) : 1) : 0; me.rpm[i] += (want - me.rpm[i]) * Math.min(1, dt * (e.ok ? 3 : 0.5)); live += me.rpm[i]; plane.rpm[i] = me.rpm[i]; plane.feather[i] += ((e.ok ? 0 : 1) - plane.feather[i]) * dt * 0.7;
         if (e.fire > 0) {
           e.fire += dt; const quick = !(crew.engineer.hurt > 0) && !crew.engineer.gone;
-          if (e.fire > (quick ? 4.2 : 11) || (sp > 150 && e.fire > 1.5)) { e.fire = 0; if (e.trail) e.trail.stop(); e.trail = fx.smokeTrail(trailOf(i), { life: 4, size: 0.6, fire: false }); setTimeout(function () { if (e.trail) e.trail.stop(); }, 9000); say("engineer", "It's out. Feathered.", 4); }
+          if (e.fire > (quick ? 4.2 : 11) || (sp > 140 && e.fire > 1.5)) { e.fire = 0; if (e.trail) e.trail.stop(); e.trail = fx.smokeTrail(trailOf(i), { life: 4, size: 0.6, fire: false }); setTimeout(function () { if (e.trail) e.trail.stop(); }, 9000); say("engineer", "It's out. Feathered.", 4); }
           else if (e.fire > 9 && me.wing <= 0) wingFire(me.parts[i]);
         }
       }
       if (me.wing > 0) {
-        me.wing += dt; if (sp > 148) me.blow = (me.blow || 0) + dt;
+        me.wing += dt; if (sp > 138) me.blow = (me.blow || 0) + dt;
         if (me.blow > 2.6) { me.wing = 0; me.eng[me.wingN].trail.stop(); say("engineer", "It's gone out. It's out!", 6); }
         else if (me.wing > 26 && !said.jump) { say("engineer", "She won't hold! Get out!", 7, "jump"); }
         else if (me.wing > 44) { doom(); return; }
       }
       const yaw = (me.rpm[0] * 2 + me.rpm[1] - me.rpm[2] - me.rpm[3] * 2) / 3; me.asym += (yaw - me.asym) * dt || 0; if (!(me.asym === me.asym)) me.asym = 0;
-      me.live = live; me.af.spec.maxThrust = me.thrust * (0.24 + 0.76 * live / 4); me.af.spec.dragK = me.drag * (1 + plane.doors * 0.35 + (me.legs[0] + me.legs[1]) * 0.5 + (4 - live) * 0.06);
+      me.live = live; if (live < 2.6 && plane.rack > 0 && me.state === "in" && me.up) say("engineer", "She can't carry it. Dump the load!", 5, "dump"); me.af.spec.maxThrust = me.thrust * (0.24 + 0.76 * live / 4); me.af.spec.dragK = me.drag * (1 + plane.doors * 0.35 + (me.legs[0] + me.legs[1]) * 0.5 + (4 - live) * 0.06);
       // a man who is hit does not have all night
       for (const k in crew) { const m = crew[k]; if (m.hurt > 0 && !m.dead && !m.gone) { m.bleed += dt * (m.dressed ? 0.25 : 1); if (m.bleed > 125) { m.dead = true; say(k === "engineer" ? "aimer" : "engineer", { engineer: "Dex is gone.", aimer: "Wim's gone.", top: "Cole's gone.", tail: "Bates is gone." }[k], 5); } } }
       // somebody goes to him, when nobody is throwing them about
@@ -161,19 +163,24 @@
     function pickTarget() { let best = null, bs = -1e9; const h = me.hdg, fx0 = -Math.sin(h), fz0 = -Math.cos(h); for (const t of targets()) { const dx = t.x - me.pos.x, dz = t.z - me.pos.z, d = Math.hypot(dx, dz), s = t.v * 2 - Math.abs(d - 2200) / 3000 + (dx * fx0 + dz * fz0) / (d || 1) * 0.8; if (s > bs) { bs = s; best = t; } } me.tgt = best; me.passed = 0; me.callT = 1.5; return best; }
     const P = {};
     function aimer(dt) {
+      // she does not have the petrol to go round all night
+      if (me.state === "in" && plane.rack > 0) { if (A.t > 255) say("engineer", "Fuel for one more run.", 4, "fuel1"); if (A.t > 345 && me.stickT <= 0) { me.state = "out"; me.doorsWant = 0; me.tgt = null; say("engineer", "That's the fuel. We go home now.", 5, "fuel2"); } }
+      if (me.state === "out") return;
       if (plane.rack <= 0) { me.tgt = null; return; }
       if (!me.tgt || !me.tgt.ref.ok) { const again = !!me.tgt; pickTarget(); if (me.tgt) say("aimer", (again ? "Now " : "Target is ") + me.tgt.name + ".", 2); }
       const t = me.tgt; if (!t) return;
       C.predict(plane.at({ x: 0, y: -1.2, z: 0 }, _w), me.vel, P); me.mark = P;
-      const vx = me.vel.x, vz = me.vel.z, v = Math.hypot(vx, vz) || 1, ux = vx / v, uz = vz / v, ex = t.x - P.x, ez = t.z - P.z, along = ex * ux + ez * uz, cross = -ex * uz + ez * ux; me.along = along; me.cross = cross;     // cross > 0: the target is to the RIGHT of where they will fall
+      const vx = me.vel.x, vz = me.vel.z, v = Math.hypot(vx, vz) || 1, ux = vx / v, uz = vz / v, ex = t.x - P.x, ez = t.z - P.z, along = ex * ux + ez * uz, cross = -ex * uz + ez * ux; me.crossV = me.cross == null || me.ct !== t ? 0 : (me.crossV || 0) + ((cross - me.cross) / Math.max(dt, 1e-3) - (me.crossV || 0)) * Math.min(1, dt * 5); me.ct = t; me.along = along; me.cross = cross;     // cross > 0: the target is to the RIGHT of where they will fall
       const need = 48;     // half a stick: the first one lands short and they walk over it
       me.callT -= dt;
       if (crew.aimer.hurt > 0 || crew.aimer.gone) return;
       if (along < -60 && along > -900 && !me.passed && me.stickT <= 0) { me.passed = 1; if (me.dropAlong == null || A.t - me.dropAt > 12) say("aimer", "Missed it. Go round.", 2); }
+      if (along < -900 && me.passed === 1 && me.stickT <= 0) { me.passed = 2; say("aimer", "Bring her round " + (cross > 0 ? "right." : "left."), 2); }
       if (along > 700) me.passed = 0;
       if (along > 0 && along < 3400 && me.callT <= 0 && me.stickT <= 0) {
-        const c = Math.abs(cross), side = cross > 0 ? "Right" : "Left";
-        if (along < need + 45 && along > need - 60 && plane.doors > 0.9 && c < 60) { if (say("aimer", "Now!", 4)) me.callT = 3; }
+        // he calls where she will be by the time you have heard him, so doing what he says does not weave
+        const lead = cross + me.crossV * 0.9, c = Math.abs(lead), side = lead > 0 ? "Right" : "Left";
+        if (along < need + 45 && along > need - 60 && plane.doors > 0.9 && Math.abs(cross) < 44) { if (say("aimer", "Now!", 4)) me.callT = 3; }
         else if (along < 1500 && plane.doors < 0.1 && !me.doorsWant) { if (say("aimer", "Open the doors.", 2)) me.callT = 4; }
         else if (c < 900) { const line = c > 170 ? side + ". " + side + "." : c > 34 ? side + " a little." : along < 700 ? "Steady. Steady." : "Steady."; if (say("aimer", line, 1)) me.callT = along < 700 ? 1.3 : 2.4; }
       }
@@ -197,9 +204,9 @@
 
     // ------------------------------------------------------------ the guns below (you are what they see)
     function stepGuns(dt) {
-      for (const g of C.guns) if (g.ok) C.lay(g, dt, { base: 118, best: 78, dmg: 0.9, gap: 1.1 });
+      for (const g of C.guns) if (g.ok) C.lay(g, dt, { base: 150, best: 92, dmg: 0.8, gap: 2.0, burst: 4, r: 30 });
       // the heavy batteries round the harbour: nothing to see but the bursts, hung across the way in
-      A.boxT = (A.boxT || 0) - dt; if (A.boxT <= 0 && me.up) { const over = Math.hypot(me.pos.x, me.pos.z + 500) < 2300; A.boxT = over ? 0.16 + rnd() * 0.5 : 0.5; if (over && rnd() < 0.85) { const a = rnd() < 0.55 ? me : A.wing[(rnd() * 5) | 0]; if (a.up) { const s = 34 + rnd() * 190; C.shell({ x: a.pos.x + a.vel.x * 0.9 + gauss() * s, y: a.pos.y + gauss() * 45, z: a.pos.z + a.vel.z * 0.9 + gauss() * s, vx: 0, vy: 0, vz: 0, fuse: 0.05 + rnd() * 0.5, r: 24, dmg: 0.75, team: "city", dark: true }); } } }
+      A.boxT = (A.boxT || 0) - dt; if (A.boxT <= 0 && me.up) { const over = Math.hypot(me.pos.x, me.pos.z + 500) < 2300; A.boxT = over ? 0.25 + rnd() * 0.8 : 0.5; if (over && rnd() < 0.85) { const a = rnd() < 0.55 ? me : A.wing[(rnd() * 5) | 0]; if (a.up) { const s = 60 + rnd() * 190; C.shell({ x: a.pos.x + a.vel.x * 0.9 + gauss() * s, y: a.pos.y + gauss() * 45, z: a.pos.z + a.vel.z * 0.9 + gauss() * s, vx: 0, vy: 0, vz: 0, fuse: 0.05 + rnd() * 0.5, r: 24, dmg: 0.75, team: "city", dark: true }); } } }
       const over = me.pos.x < 1500 && me.state !== "home"; for (const l of C.lights) l.on = me.pos.x < 2100 || A.wing.some(function (w) { return w.up && w.pos.x < 1700; });
       if (over) say("top", "Flak ahead.", 1, "flak");
     }
@@ -213,12 +220,12 @@
       N.pos.set(-810, 1.9, -520); N.hit = function (d) { if (!N.up) return; N.hp -= d; fx.bit(N.pos.x, N.pos.y, N.pos.z, 0, 0, 0, { life: 0.15, s0: 0.5, s1: 2, a: 1, heat: 1, drag: 1 }); if (N.hp < 1.2 && !N.trail) N.trail = fx.smokeTrail(function () { return N.up || N.state === "fall" ? N.pos : null; }, { life: 6, size: 1, fire: N.hp <= 0.5 }); if (N.hp <= 0 && N.state !== "fall") { N.state = "fall"; say("tail", "Got him! He's going in!", 6); } }; G.targets.push(N);
     }
     function stepFighter(dt) {
-      if (!N) { if (A.t > 34) scramble(); return; } if (N.gone) return;
+      if (!N) { if (A.t > 48) scramble(); return; } if (N.gone) return;
       const p = N.plane; N.t += dt; let want = N.yaw, wy = 0, spd = 165, rate = 0.55;
       if (N.state === "roll") { N.spd = Math.min(70, N.spd + 7.5 * dt); if (N.spd >= 66) { N.state = "climb"; } spd = N.spd; }
       else if (N.state === "fall") { N.pitch = Math.max(-1.2, N.pitch - dt * 0.6); N.bank += dt * 2.2; const c = Math.cos(N.pitch); N.vel.set(-Math.sin(N.yaw) * c * 150, Math.sin(N.pitch) * 150, -Math.cos(N.yaw) * c * 150); N.pos.addScaledVector(N.vel, dt); p.group.rotation.set(N.pitch, N.yaw, N.bank); p.update(dt); if (N.pos.y < Math.max(0, G.groundAt(N.pos.x, N.pos.z)) + 2) { N.up = false; N.gone = true; p.group.visible = false; C.blast(N.pos.x, 1, N.pos.z, 60, "wreck", { soft: true }); A.fighterDown = true; } return; }
       else {
-        const dx = me.pos.x - N.pos.x, dy = me.pos.y - N.pos.y, dz = me.pos.z - N.pos.z, d = Math.hypot(dx, dy, dz), ready = me.up && (me.state === "out" || A.t > 75);
+        const dx = me.pos.x - N.pos.x, dy = me.pos.y - N.pos.y, dz = me.pos.z - N.pos.z, d = Math.hypot(dx, dy, dz), ready = me.up && (me.state === "out" || A.t > 92);
         if (!me.up || N.pass >= 4 || me.pos.x > HX0 - 900) { N.state = "leave"; want = Math.PI / 2; wy = 4; }
         else if (N.state === "climb" || !ready) { const bx = me.pos.x + Math.sin(me.hdg) * 1300, bz = me.pos.z + Math.cos(me.hdg) * 1300; want = toward(N.pos.x, N.pos.z, bx, bz); wy = clamp((me.pos.y + 30 - N.pos.y) * 0.2, -10, 14); spd = 150; if (ready && d < 1700) N.state = "stalk"; }
         else if (N.state === "stalk") {     // up behind and a little below
@@ -226,7 +233,7 @@
           want = d > 700 ? toward(N.pos.x, N.pos.z, bx, bz) : toward(N.pos.x, N.pos.z, N.aim.x, N.aim.z); wy = clamp((me.pos.y - 6 - N.pos.y) * 0.5, -14, 14); spd = clamp(me.af.speed + (d - 170) * 0.09, 100, 178);
           const f = -(dx * Math.sin(N.yaw) + dz * Math.cos(N.yaw)) / d;
           if (d < 900) { if (say("tail", "Fighter! Behind us!", 6, "ftr" + N.pass)) { N.side = (dx * Math.cos(me.hdg) - dz * Math.sin(me.hdg)) < 0 ? "right" : "left"; } else if (d < 620 && !N.called) { N.called = say("tail", "Corkscrew " + (N.side || "left") + "! Go!", 6); } }
-          if (d < 480 && f > 0.96) { N.fire = (N.fire || 0) + dt; if (N.fire > 0.35) { N.rt -= dt; if (N.rt <= 0) { N.rt = 0.07; const ax = N.aim.x - N.pos.x, ay = N.aim.y - N.pos.y, az = N.aim.z - N.pos.z, al = Math.hypot(ax, ay, az) || 1, j = 0.011; for (const s of [-1, 1]) C.shell({ x: N.pos.x + s * 0.3, y: N.pos.y, z: N.pos.z, vx: (ax / al + (rnd() - 0.5) * j) * 850, vy: (ay / al + (rnd() - 0.5) * j) * 850, vz: (az / al + (rnd() - 0.5) * j) * 850, life: 1.3, dmg: 0.17, team: "city", src: N, col: C.COL.foe, hitR: 3.4, len: 16 }); S.guns(cam.position.distanceTo(N.pos)); } } }
+          if (d < 480 && f > 0.96) { N.fire = (N.fire || 0) + dt; if (N.fire > 0.35) { N.rt -= dt; if (N.rt <= 0) { N.rt = 0.07; const ax = N.aim.x - N.pos.x, ay = N.aim.y - N.pos.y, az = N.aim.z - N.pos.z, al = Math.hypot(ax, ay, az) || 1, j = 0.011; for (const s of [-1, 1]) C.shell({ x: N.pos.x + s * 0.3, y: N.pos.y, z: N.pos.z, vx: (ax / al + (rnd() - 0.5) * j) * 850, vy: (ay / al + (rnd() - 0.5) * j) * 850, vz: (az / al + (rnd() - 0.5) * j) * 850, life: 1.3, dmg: 0.13, team: "city", src: N, col: C.COL.foe, hitR: 3.4, len: 16 }); S.guns(cam.position.distanceTo(N.pos)); } } }
           if (d < 120 || (N.fire || 0) > 2.6 || f < 0.1) { N.state = "break"; N.bt = 0; N.pass++; N.fire = 0; N.called = false; N.dir = rnd() < 0.5 ? -1 : 1; }
         } else if (N.state === "break") { N.bt += dt; want = N.yaw + N.dir * 0.9; wy = -10; spd = 178; if (N.bt > 5) N.state = "climb"; }
         else { want = Math.PI / 2; }
@@ -263,21 +270,33 @@
       const sink = dead < 1.5 ? 0 : dead < 2.5 ? (plane.rack > 0 ? 2.6 : 0.9) : dead < 3.5 ? 4 : 9;
       const climb = clamp(26 - dead * 8, 4, 26);
       const low = me.legs[0] > 0.6 || me.gearWant ? 3 : me.pos.x > HX0 - 400 && home ? 2 : 40;
-      me.alt = clamp(me.alt - y * (y > 0 ? 46 : climb) * dt - sink * dt, G.groundAt(me.pos.x, me.pos.z) > G.SEA_Y && !near ? 45 : low, 900); if (sink > 0 && me.alt < 60 && !near) me.alt = Math.max(0, me.alt - sink * dt);
-      af.throttle = me.gearWant ? 0.42 : clamp(ctl.touch ? ctl.throttle + 0.12 : 0.84 + (y > 0 ? 0 : 0.1), 0.35, 1);
+      me.alt = clamp(clamp(me.alt - y * (me.gearWant ? 20 : y > 0 ? 60 : climb) * dt, af.pos.y - 170, Math.max(me.alt - 0.01, af.pos.y + 45)) - sink * dt, G.groundAt(me.pos.x, me.pos.z) > G.SEA_Y && !near ? 45 : low, 900); if (sink > 0 && me.alt < 60 && !near) me.alt = Math.max(0, me.alt - sink * dt);
+      af.throttle = me.gearWant ? 0.42 : clamp(ctl.touch ? ctl.throttle + 0.12 : 0.86 + 0.14 * Math.abs(y), 0.35, 1);
       if (me.gearWant && af.speed < 78) af.throttle = 0.8; if (me.gearWant && af.speed > 92) af.throttle = 0.16;
+      const h0 = af.pos.y - Math.max(G.SEA_Y, G.groundAt(af.pos.x, af.pos.z));
       me.lift *= Math.exp(-dt * 2.2); me.jr *= Math.exp(-dt * 3.4);
-      _v.set(af.pos.x - Math.sin(me.hdg) * 2000, me.alt, af.pos.z - Math.cos(me.hdg) * 2000); const aim = af.steerTo(_v, { gain: 2.2 }); af.holdAltitude(me.alt, aim); if (y > 0.3) aim.pitch = Math.min(aim.pitch, -0.35 * y); aim.roll = clamp(aim.roll + x * 0.35 * me.lines, -1, 1);
+      _v.set(af.pos.x - Math.sin(me.hdg) * 2000, me.alt, af.pos.z - Math.cos(me.hdg) * 2000); const aim = af.steerTo(_v, { gain: 2.2 }); aim.pitch = hold(dt, y, h0); aim.roll = clamp(aim.roll + x * 0.35 * me.lines, -1, 1);
       af.step(dt, aim); af.pos.x += C.wind.x * 0.55 * dt; af.pos.z += C.wind.z * 0.55 * dt; af.pos.y += me.lift * dt * 0.6;
       af.applyTo(plane.group); if (me.jr) plane.group.rotateZ(me.jr * 0.25); plane.group.rotateZ(Math.sin(A.t * 1.1) * 0.006); plane.group.updateMatrixWorld(true);
       // the ground, or the sea, or a building
-      const gy = Math.max(G.SEA_Y, G.groundAt(af.pos.x, af.pos.z)), h = af.pos.y - gy, onStrip = af.pos.x > HOME.minX - 20 && af.pos.x < HOME.maxX && Math.abs(af.pos.z - HZ) < 58;
+      const gy = Math.max(G.SEA_Y, G.groundAt(af.pos.x, af.pos.z)), h = af.pos.y - gy, onStrip = af.pos.x > HOME.minX - 4 && af.pos.x < HOME.maxX && af.pos.z > HOME.minZ && af.pos.z < HOME.maxZ;     // the grass will do
       const gh = 1.35 + 2.05 * Math.max(me.legs[0], me.legs[1]);
       if (h < gh + 0.1) { if (onStrip) touch(); else if (gy <= G.SEA_Y + 0.01) ditch(); else wreck(); }
       else if (h < 60 && gy > G.SEA_Y) { const hit = CBZ.strike.sweep(af.pos.x - me.vel.x * dt * 2, af.pos.y, af.pos.z - me.vel.z * dt * 2, af.pos.x, af.pos.y - 0.6, af.pos.z, { noGround: true, pad: 4 }); if (hit) wreck(); }
     }
+    /* THE CLIMB AND THE GLIDE. He flies a rate of climb, not an attitude: what
+       he wants of the flight path, plus what the nose is standing above it to
+       keep her up, learned as he goes. Close to the ground he rounds out, and
+       a man who is still shoving at the column rounds out late. */
+    function hold(dt, y, h) {
+      const af = me.af, sp = Math.max(45, af.speed), up = 9 * clamp(me.live / 3, 0.15, 1), dn = y > 0.3 ? 58 : me.gearWant ? 9 : 16;
+      let vs = clamp((me.alt - af.pos.y) * 0.55, -dn, up); if (h < 70 && me.gearWant) vs = Math.max(vs, -(y > 0.3 ? 7.5 : 2.6) - Math.max(0, h - 4) * 0.13);
+      const gw = clamp(vs / sp, -0.5, 0.12), g = Math.asin(clamp(af.vel.y / sp, -1, 1)); af.forward(_l); const th = Math.asin(clamp(_l.y, -1, 1));
+      me.aoa = me.aoa == null ? th - g : me.aoa + (clamp(th - g, -0.12, 0.3) - me.aoa) * Math.min(1, dt / 1.1);
+      return clamp((gw + me.aoa + (gw - g) * 0.9 - th) * 4.2, -1, 1);
+    }
     function touch() {
-      const af = me.af; me.ground = true; me.gt = 0; me.gs = Math.max(30, Math.hypot(me.vel.x, me.vel.z)); me.hard = Math.max(0, -me.vel.y); me.gyaw = me.hdg; me.gx = af.pos.x; me.gz = af.pos.z; me.belly = me.legs[0] < 0.9 && me.legs[1] < 0.9; me.one = !me.belly && (me.legs[0] < 0.9 || me.legs[1] < 0.9) ? (me.legs[0] < 0.9 ? -1 : 1) : 0;
+      const af = me.af; me.ground = true; me.gt = 0; me.gs = Math.max(30, Math.hypot(me.vel.x, me.vel.z)); me.hard = Math.max(0, -me.vel.y); me.gyaw = Math.atan2(-me.vel.x, -me.vel.z); me.crab = wrap(af.heading() - me.gyaw); me.gx = af.pos.x; me.gz = af.pos.z; me.belly = me.legs[0] < 0.9 && me.legs[1] < 0.9; me.one = !me.belly && (me.legs[0] < 0.9 || me.legs[1] < 0.9) ? (me.legs[0] < 0.9 ? -1 : 1) : 0;
       S.thud(4); CBZ.micro.shake && CBZ.micro.shake(0.35 + me.hard * 0.05); if (me.hard > 11) { wreck(); return; } if (me.hard > 6.5) say("engineer", "Easy!", 3);
       me.bounce = me.belly ? 0 : clamp(me.hard * 0.16, 0, 0.8);
     }
@@ -288,8 +307,10 @@
       if (belly) { sparks((rnd() - 0.5) * 8, -1, rnd() * 5 - 3, dt * 2); if (me.gs > 5) { S.scrape(me.gs / 60); CBZ.micro.shake && CBZ.micro.shake(0.05); fx.dust(me.gx + Math.sin(me.gyaw) * 9, 0.5, me.gz + Math.cos(me.gyaw) * 9, { size: 2.2 }); } for (let i = 0; i < 4; i++) if (plane.rpm[i] > 0.1) me.eng[i].ok = false; }
       me.gyaw -= ctl.move.x * dt * 0.12 * clamp(me.gs / 30, 0, 1); me.gx -= Math.sin(me.gyaw) * me.gs * dt; me.gz -= Math.cos(me.gyaw) * me.gs * dt;
       const gy = Math.max(0, G.groundAt(me.gx, me.gz)), b = me.bounce > 0.02 ? Math.abs(Math.sin(Math.min(me.gt * 2.6, Math.PI * 2))) * me.bounce * Math.exp(-me.gt * 1.2) * 3 : 0, tail = belly ? 0 : clamp(1 - me.gs / 34, 0, 1) * 0.105;
-      me.pos.set(me.gx, gy + (belly ? 1.35 : 3.4) - drop + b, me.gz); g.position.copy(me.pos); g.rotation.set(tail, me.gyaw, bank); g.updateMatrixWorld(true); me.vel.set(-Math.sin(me.gyaw) * me.gs, 0, -Math.cos(me.gyaw) * me.gs);
-      const off = Math.abs(me.gz - HZ) > 62 || me.gx > HOME.maxX - 8 || me.gx < HOME.minX; if (off && me.gs > 3 && G.groundAt(me.gx, me.gz) < G.SEA_Y) { ditch(); return; }
+      me.pos.set(me.gx, gy + (belly ? 1.35 : 3.4) - drop + b, me.gz); g.position.copy(me.pos); me.crab *= Math.exp(-dt * 2.5); g.rotation.set(tail, me.gyaw + me.crab, bank); g.updateMatrixWorld(true); me.vel.set(-Math.sin(me.gyaw) * me.gs, 0, -Math.cos(me.gyaw) * me.gs);
+      if (me.gs > 9 && me.gz < HOME.minZ + 40 && ((me.gx > strip.cx - 60 && me.gx < strip.cx + 70) || Math.abs(me.gx - strip.cx - 120) < 16)) { wreck(); return; }      // the hangars
+      if (Math.abs(me.gz - HZ) > 24 && me.gs > 8) { me.gs -= 2.4 * dt; if (rnd() < dt * 9) { fx.dust(me.gx, 0.6, me.gz, { size: 1.6 }); CBZ.micro.shake && CBZ.micro.shake(0.05); } }
+      const off = me.gz > HOME.maxZ || me.gz < HOME.minZ || me.gx > HOME.maxX - 8 || me.gx < HOME.minX; if (off && me.gs > 3 && G.groundAt(me.gx, me.gz) < G.SEA_Y) { ditch(); return; }
       if (me.gs <= 0.01) { me.stopT = (me.stopT || 0) + dt; for (let i = 0; i < 4; i++) if (me.stopT > 0.4 + i * 0.5) me.eng[i].ok = false; if (me.state !== "home") { me.state = "home"; me.homeT = 0; say("pilot", "That's it. Out you get.", 3); } }
     }
     function sparks(x, y, z, dt) { if (me.gs < 3) return; plane.at({ x: x, y: -1.2 + y, z: z }, _w); for (let i = 0; i < 3; i++) if (rnd() < dt * 40) fx.bit(_w.x, 0.3, _w.z, -Math.sin(me.gyaw) * me.gs * 0.5 + (rnd() - 0.5) * 8, 2 + rnd() * 5, -Math.cos(me.gyaw) * me.gs * 0.5 + (rnd() - 0.5) * 8, { life: 0.7, s0: 0.22, s1: 0.08, a: 1, heat: 1, heatTau: 2, drag: 0.6, fall: 12 }); }
@@ -323,7 +344,7 @@
 
     // she flies on without anybody in her
     function ghost(dt) {
-      if (!plane.group.visible || me.wreckd) return; const af = me.af; af.throttle = 0.25; me.hdg += 0.05 * dt; me.alt -= 16 * dt; _v.set(af.pos.x - Math.sin(me.hdg) * 900, me.alt, af.pos.z - Math.cos(me.hdg) * 900); const aim = af.steerTo(_v, { gain: 2 }); aim.pitch = Math.min(aim.pitch, -0.25); af.step(dt, aim); af.applyTo(plane.group); plane.group.updateMatrixWorld(true);
+      if (!plane.group.visible || me.wreckd) return; const af = me.af; af.throttle = 0.25; me.hdg += 0.05 * dt; me.alt -= 16 * dt; _v.set(af.pos.x - Math.sin(me.hdg) * 900, me.alt, af.pos.z - Math.cos(me.hdg) * 900); const aim = af.steerTo(_v, { gain: 2 }); aim.pitch = out && out.t < 8 ? hold(dt, 0, 200) - 0.05 : -0.12; af.step(dt, aim); af.applyTo(plane.group); plane.group.updateMatrixWorld(true);
       if (af.pos.y < Math.max(G.SEA_Y, G.groundAt(af.pos.x, af.pos.z)) + 2) { me.wreckd = true; plane.char = 1; const x = af.pos.x, z = af.pos.z, land = G.groundAt(x, z) > G.SEA_Y; C.blast(x, 1, z, 200, "wreck", {}); if (land) C.fireAt(x, 2, z, 2, { fuel: 200, oil: true }); else plane.group.visible = false; for (const e of me.eng) if (e.trail) e.trail.stop(); }
     }
 
@@ -390,11 +411,11 @@
     A.step = function (dt) {
       if (!me || A.over) return; A.t += dt; const t = A.t;
       // dusk goes to night on the way in
-      const k = clamp(t / 48, 0, 1); if ((A.mk = (A.mk || 0) - dt) <= 0) { A.mk = 0.25; G.scene3.mood("dusk", "night", k * 0.86); G.nightK = 0.6 + 0.4 * k; }
+      const k = clamp(t / 60, 0, 1); if ((A.mk = (A.mk || 0) - dt) <= 0) { A.mk = 0.25; G.scene3.mood("dusk", "night", k * 0.86); G.nightK = 0.6 + 0.4 * k; }
       for (const a of G.targets) a.litBy = 0;
       C.step(dt); for (const a of G.targets) if (a.lit != null) { a.lit += (clamp(a.litBy * 0.55, 0, 1) - a.lit) * Math.min(1, dt * 7); }
       plane.lit = me.lit; plane.nurse = me.nurse; K.cabinLit(me.lit);
-      if (me.lit > 0.5 && me.up) { me.coned = (me.coned || 0) + dt; if (me.coned > 0.4) say("top", "They've got us! Turn!", 4, "lit" + Math.floor(t / 14)); } else me.coned = 0;
+      if (me.lit > 0.5 && me.up) { me.coned = (me.coned || 0) + dt; if (me.coned > 0.4) { const n = Math.floor(t / 14); say(n % 2 ? "tail" : "top", n % 3 ? "Still on us. Turn!" : "They've got us! Turn!", 4, "lit" + n); } } else me.coned = 0;
       stepTalk(dt); for (const w of A.wing) T.step(w, dt); T.stepChutes(dt); stepGuns(dt); stepFighter(dt); drawTI(t); strip.tick(t);
       if (me.state === "home") stepHome(dt);
       if (out) stepOut(dt);
@@ -420,7 +441,7 @@
       let label = "", lit = false, act = null;
       if (canGear) { label = "WHEELS"; lit = d < 2600; act = function () { me.gearWant = 1; me.leg[0] = !(me.parts[1].hp < -0.4); me.leg[1] = !(me.parts[2].hp < -0.4); S.thud(2); say("engineer", me.hyd ? "Wheels coming down." : "Winding them down by hand.", 3); }; }
       else if (!home && plane.rack > 0 && !me.doorsWant) { label = "DOORS"; lit = me.along != null && me.along < 1900 && me.along > 0; act = function () { me.doorsWant = 1; S.thud(3); }; }
-      else if (plane.rack > 0 && me.doorsWant) { label = "DROP"; lit = plane.doors > 0.9 && me.along != null && Math.abs(me.along - 48) < 60 && Math.abs(me.cross) < 60; act = release; }
+      else if (plane.rack > 0 && me.doorsWant) { label = "DROP"; lit = plane.doors > 0.9 && me.along != null && Math.abs(me.along - 48) < 60 && Math.abs(me.cross) < 44; act = release; }
       if (label !== me.lab || lit !== me.labLit) { me.lab = label; me.labLit = lit; ctl.button("fire", !!label, lit, label || "DROP"); }
       ctl.button("alt", !me.ground, false, "VIEW");
       if (danger && !me.ground) ask("JUMP", bale, "E"); else if (label && !ctl.touch) ask(label, act, "SPACE"); else ask("");

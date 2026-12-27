@@ -62,7 +62,7 @@
     const R = G.townRect, BRICK = 0x6e4b3c, BRICK2 = 0x5b3f35, SLATE = 0x3a3e44, STEEL = 0x59616a, SOOT = 0x26221f, WIN = 0x1a2126;
     function work(id, x, z, w, d, h, build, ruin) {
       const root = new THREE.Group(); root.position.set(x, groundAt(x, z), z); CBZ.scene.add(root);
-      const W = { id: id, x: x, z: z, w: w, d: d, h: h, hp: 2.2, ok: true, root: root, parts: build(root), fallT: -1, pos: new THREE.Vector3(x, h * 0.5, z) };
+      const W = { id: id, x: x, z: z, w: w, d: d, h: h, hp: 1.7, ok: true, root: root, parts: build(root), fallT: -1, pos: new THREE.Vector3(x, h * 0.5, z) };
       W.ruin = ruin(root); W.ruin.visible = false;
       W.col = micro.addBoxCollider(x, root.position.y + h / 2, z, w, h, d, {});
       C.works.push(W); return W;
@@ -349,7 +349,7 @@
       fx.puff(s.x, s.y, s.z, { size: s.r > 22 ? 17 : 11, life: 7, color: 0x101012 });
       if (d < 900) fx.bit(s.x, s.y, s.z, 0, 0, 0, { life: 0.16, s0: 7, s1: 15, a: 1, heat: 1, heatTau: 0.2, drag: 4 });
       G.snd.flak(d);
-      for (const a of G.targets) { if (!a.up || a.team === s.team) continue; const q = Math.hypot(a.pos.x - s.x, a.pos.y - s.y, a.pos.z - s.z); if (q < s.r * 2.6) a.hit(q < s.r ? s.dmg * (1 - 0.7 * q / s.r) : 0, s, q, s); }
+      for (const a of G.targets) { if (!a.up || a.team === s.team) continue; const q = Math.hypot(a.pos.x - s.x, a.pos.y - s.y, a.pos.z - s.z); if (q < s.r * 2) a.hit(q < s.r ? s.dmg * (1 - 0.7 * q / s.r) : 0, s, q, s); }
     }
 
     // ============================================================ THE FLAK
@@ -393,10 +393,10 @@
       const vx = a.vel.x, vz = a.vel.z, h = Math.atan2(vx, vz), th = Math.abs(G.wrapPi(h - (g.lh == null ? h : g.lh))) / Math.max(dt, 1e-3); g.lh = h;
       g.track = clamp(g.track + dt * (th > 0.09 ? -0.55 : (a.lit || 0) > 0.4 ? 0.22 : 0.075), 0, 1);
       const dx = a.pos.x - g.x, dy = a.pos.y - 1.8, dz = a.pos.z - g.z, D = Math.hypot(dx, dy, dz); let tf = D / V; tf = Math.hypot(dx + vx * tf, dy + a.vel.y * tf, dz + vz * tf) / V;
-      const px = dx + vx * tf, py = dy + a.vel.y * tf + SG * 0.5 * tf * tf, pz = dz + vz * tf, wy = Math.atan2(px, pz), wp = clamp(Math.atan2(py, Math.hypot(px, pz)), 0.05, 1.48);
+      const px = dx + vx * tf, py = dy + a.vel.y * tf + SG * 0.5 * tf * tf, pz = dz + vz * tf, wy = Math.atan2(px, pz) + (g.ey || 0), wp = clamp(Math.atan2(py, Math.hypot(px, pz)) + (g.ee || 0), 0.05, 1.48);     // where he thinks it will be
       const m = dt * 1.1, dA = G.wrapPi(wy - g.yaw), dE = wp - g.pitch; g.dA = clamp(dA, -m, m) / Math.max(dt, 1e-3); g.yaw = G.wrapPi(g.yaw + clamp(dA, -m, m)); g.pitch += clamp(dE, -m * 0.7, m * 0.7);
-      if (g.burst > 0) { g.rt -= dt; if (g.rt <= 0 && (g.feed == null || g.feed > 0)) { g.rt = 0.15; g.burst--; if (g.feed != null) g.feed--; C.fireGun(g, tf + g.ef, { r: 21, dmg: o.dmg }); g.yaw += g.ey * 0.12; } }
-      else if (g.cd <= 0 && Math.abs(dA) < 0.05 && Math.abs(dE) < 0.05 && D < far - 60) { const e = (o.base - o.best * g.track) / Math.max(200, D); g.ey = gauss() * e; g.yaw += g.ey; g.pitch += gauss() * e * 0.6; g.ef = gauss() * e * 0.7; g.burst = 5; g.rt = 0; g.cd = o.gap + rnd() * 1.3; }
+      if (g.burst > 0) { g.rt -= dt; if (g.rt <= 0 && (g.feed == null || g.feed > 0)) { g.rt = 0.15; g.burst--; if (g.feed != null) g.feed--; C.fireGun(g, tf + g.ef, { r: o.r || 21, dmg: o.dmg }); } }
+      else if (g.cd <= 0 && Math.abs(dA) < 0.05 && Math.abs(dE) < 0.05 && D < far - 60) { const e = (o.base - o.best * g.track) / Math.max(200, D); g.ey = gauss() * e; g.ee = gauss() * e * 0.6; g.ef = gauss() * e * 0.7; g.burst = o.burst || 5; g.rt = 0.22; g.cd = o.gap + rnd() * 1.3; }
       return true;
     };
     function wreckGun(g, by) {
@@ -426,8 +426,9 @@
     const wrap = G.wrapPi;
     /* A LIGHT SWEEPS UNTIL SOMETHING CROSSES IT. It finds what comes within a
        few degrees of where it is already pointing, or what another beam is
-       already holding; it can only swing so fast, so a hard turn close in
-       walks out of it. */
+       already holding. The man on it follows what he saw a second ago: fly
+       straight and he sits on you, turn hard and he is shining where you would
+       have been, and once he has lost you he has to look for you again. */
     function stepLights(dt) {
       let held = null; for (const l of C.lights) if (l.hold > 0.6 && l.mark && l.mark.up) held = l.mark;
       for (const l of C.lights) {
@@ -436,19 +437,20 @@
         if (!l.ok) continue;
         l.ph += dt;
         let ta, te;
-        if (want && !(l.mark && l.mark.up)) {
+        l.blind = Math.max(0, (l.blind || 0) - dt);
+        if (want && l.blind <= 0 && !(l.mark && l.mark.up)) {
           l.mark = null; l.hold = 0;
           for (const a of G.targets) {
             if (!a.up || a.team === "city" || a.pos.y < 60) continue; const dx = a.pos.x - l.x, dy = a.pos.y - 1.7, dz = a.pos.z - l.z, d = Math.hypot(dx, dy, dz); if (d > 1900) continue;
             const off = Math.abs(wrap(Math.atan2(dx, dz) - l.a)) * Math.cos(l.e) + Math.abs(Math.atan2(dy, Math.hypot(dx, dz)) - l.e);
-            if (off < 0.11 || (a === held && off < 1.4)) { l.mark = a; break; }
+            if (off < 0.11 || (a === held && off < 1.4)) { l.mark = a; l.sx = a.vel.x; l.sz = a.vel.z; l.slip = 0; break; }
           }
         }
         if (want && l.mark) {
-          const a = l.mark, dx = a.pos.x - l.x, dy = a.pos.y - 1.7, dz = a.pos.z - l.z, d = Math.hypot(dx, dy, dz);
+          const a = l.mark, q = Math.min(1, dt / 1.2); l.sx += (a.vel.x - l.sx) * q; l.sz += (a.vel.z - l.sz) * q; const rx = a.pos.x - l.x, dy = a.pos.y - 1.7, rz = a.pos.z - l.z, d = Math.hypot(rx, dy, rz), dx = rx + (l.sx - a.vel.x) * 1.1, dz = rz + (l.sz - a.vel.z) * 1.1;
           ta = Math.atan2(dx, dz); te = Math.atan2(dy, Math.hypot(dx, dz));
-          l.err = Math.abs(wrap(ta - l.a)) * Math.cos(l.e) + Math.abs(te - l.e);
-          if (l.err < 0.035) { l.hold += dt; a.litBy = (a.litBy || 0) + 1; } else if (l.err > 0.16 || d > 2100) { l.mark = null; l.hold = 0; }
+          l.err = Math.abs(wrap(Math.atan2(rx, rz) - l.a)) * Math.cos(l.e) + Math.abs(Math.atan2(dy, Math.hypot(rx, rz)) - l.e);
+          if (l.err < 0.04) { l.hold += dt; l.slip = 0; a.litBy = (a.litBy || 0) + 1; } else { if (l.hold > 0.3) l.slip += dt; if (l.err > 0.16 || d > 2100 || l.slip > 1.1) { l.mark = null; l.hold = 0; l.blind = 3 + rnd() * 3; } }
         } else { ta = l.i * 1.6 + Math.sin(l.ph * 0.31 + l.i) * 1.5; te = 0.85 + Math.sin(l.ph * 0.23 + l.i * 2) * 0.35; }
         const rate = (l.mark ? 0.34 : 0.22) * dt, da = wrap(ta - l.a), de = te - l.e;
         l.a = wrap(l.a + clamp(da * Math.min(1, dt * 4), -rate / Math.max(0.25, Math.cos(l.e)), rate / Math.max(0.25, Math.cos(l.e)))); l.e = clamp(l.e + clamp(de * Math.min(1, dt * 4), -rate, rate), 0.12, 1.55);
