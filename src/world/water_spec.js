@@ -39,7 +39,6 @@
   if (CFG.WATER_ENTRY_PHYSICS == null) CFG.WATER_ENTRY_PHYSICS = true;
   function entryPhysicsOn() { return CFG.WATER_ENTRY_PHYSICS !== false && CFG.WATER_V2 !== false; }
   CBZ.waterEntryPhysicsOn = entryPhysicsOn;
-  if (CFG.WATER_SWASH == null) CFG.WATER_SWASH = true;
   // The sea is alpha-blended over the seabed geometry under it; its alpha is
   // the light that crosses the surface and the water column (cbzWaterShade).
   if (CFG.SEA_TRANSLUCENT == null) CFG.SEA_TRANSLUCENT = true;
@@ -418,31 +417,10 @@
   }
   CBZ.waterFieldDepthAt = function (x, z, arena) { return fieldDepth(arena ? arenaGeo : cityGeo, x, z); };
 
-  // ---- SWASH: the one run-up function the sea and the sand both read ------
-  const SWASH_RANGE = 6.0;
-  CBZ.WATER_SWASH_RANGE = SWASH_RANGE;
-  const SWASH_PH = [0.00310, 0.00470];
-  function swashOn() { return CFG.WATER_SWASH !== false && CFG.WATER_V2 !== false; }
-  function swashPair(x, z, t, out) {
-    out = out || {};
-    if (!Number.isFinite(t)) t = CBZ.waterClock();
-    if (!swashOn()) { out.s = 0; out.v = 0; return out; }
-    const ph = x * SWASH_PH[0] + z * SWASH_PH[1];
-    const a0 = t * 0.35 + ph * 1.7;
-    const a1 = t * 0.61 + ph * 2.9 + 1.70;
-    const a2 = t * 1.10 + ph * 4.3 + 3.40;
-    out.s = (0.60 * Math.sin(a0) + 0.30 * Math.sin(a1) + 0.10 * Math.sin(a2)) * SWASH_RANGE;
-    out.v = (0.60 * 0.35 * Math.cos(a0) + 0.30 * 0.61 * Math.cos(a1) + 0.10 * 1.10 * Math.cos(a2)) * SWASH_RANGE;
-    return out;
-  }
-  const _swash = { s: 0, v: 0 };
-  CBZ.waterSwashAt = function (x, z, t) { return swashPair(x, z, t, _swash).s; };
-  CBZ.waterSwashVelAt = function (x, z, t) { return swashPair(x, z, t, _swash).v; };
-  CBZ.waterSwashPair = swashPair;
-
   // ---- sea level and the one way to move it (storm tide, tsunami) ---------
   const SEA_Y_FALLBACK = -0.48;
-  const SHORE_CUT_PER_M = 0.055;
+  const SHORE_CUT_PER_M = 0.5, SHORE_CUT_MAX = 3.8;       // metres inland the sheet's edge moves for a metre of surge, and the most of it
+  function shoreCutM(up) { return Math.min(SHORE_CUT_MAX, Math.max(0, up) * SHORE_CUT_PER_M); }
   let _surge = 0;
   function seaY() { return (CBZ.SEA_Y != null ? CBZ.SEA_Y : SEA_Y_FALLBACK) + _surge; }
   CBZ.waterSeaY = seaY;
@@ -1777,6 +1755,7 @@
     // The shoreline cut: the field's R ramp is discarded above this. Raising
     // it walks the waterline inland (a surge); 0.5 is the real coast.
     u.uShoreCut = { value: 0.5 };
+    u.uSeaCutK = { value: 1 / 9 };           // the field's R runs from one end to the other in so many metres
     u.uSeaFront = { value: new THREE.Vector4(0, 0, 1, 0) };
     u.uSeaFrontS = { value: new THREE.Vector3(-1e9, 0, 0) };
     u.uSeaLee = { value: new THREE.Vector4(0, 0, 0, 1) };
@@ -1824,7 +1803,9 @@
     if (u.uSeaTime) u.uSeaTime.value = CBZ.waterClock();
     if (u.uImpLive) u.uImpLive.value = CBZ.waterImpulsesLive(u.uSeaTime ? u.uSeaTime.value : undefined) ? 1 : 0;
     if (u.uSeaY && !u.fixedSeaY) u.uSeaY.value = seaY();
-    if (u.uShoreCut) u.uShoreCut.value = 0.5 + Math.min(0.42, Math.max(0, _surge) * SHORE_CUT_PER_M);
+    const ramp = CBZ.citySeaRamp || 9;
+    if (u.uSeaCutK) u.uSeaCutK.value = 1 / ramp;
+    if (u.uShoreCut) u.uShoreCut.value = 0.5 + shoreCutM(_surge) / ramp;
     if (u.uSeaFront) {
       const e = CBZ.waterEventGet ? CBZ.waterEventGet() : null;
       const lee = e && e.lee && e.lee.on ? e.lee : null;
@@ -2380,7 +2361,9 @@
       "}",
     ].join("\n");
     const cut = kind === "city"
-      ? "  if (uSeaHasLandMask > 0.5 && field.r > cbzShoreCutAt(vSeaWorld.xz)" + (opts.cutGuard ? " && " + opts.cutGuard : "") + ") discard;"
+      // (a beach is as wet as its waves make it; a quay's edge and a river's bank are where the field says)
+      ? "  bool byShore = sF.x < 900.0 && uShoreCut < 0.501 && uSeaFrontS.y < 0.001 && uSeaLee2.w < 0.5;\n" +
+        "  if (uSeaHasLandMask > 0.5 && (byShore ? sF.x < -mix(1.5, 14.0, cbzBeachK(cbzShE0)) : field.r > cbzShoreCutAt(vSeaWorld.xz))" + (opts.cutGuard ? " && " + opts.cutGuard : "") + ") discard;"
       : kind === "arena"
         ? "  if (uSeaHasLandMask > 0.5 && field.r > uShoreCut" + (opts.cutGuard ? " && " + opts.cutGuard : "") + ") discard;"
         : "  if (uClip.z > 0.0 && abs(vSeaWorld.x - uClip.x) < uClip.z && abs(vSeaWorld.z - uClip.y) < uClip.z) discard;";
@@ -2388,19 +2371,33 @@
       CBZ.waterFragmentDecl(),
       CBZ.waterClarityGLSL(),
       "uniform float uShoreCut;",
+      "uniform float uSeaCutK;",
       "uniform float uSeaOpacity;",
       "uniform float uImpLive;",
       // the shoreline cut where the surge has actually arrived
       "float cbzShoreCutAt(vec2 xz) {",
       "  if (uSeaFrontS.y < 0.001 && uSeaLee2.w < 0.5) return uShoreCut;",
-      "  return 0.5 + min(0.42, max(0.0, uSeaFrontS.z - cbzFrontDrop(xz)) * " + gnum(SHORE_CUT_PER_M) + ");",
+      "  return 0.5 + min(" + gnum(SHORE_CUT_MAX) + ", max(0.0, uSeaFrontS.z - cbzFrontDrop(xz)) * " + gnum(SHORE_CUT_PER_M) + ") * uSeaCutK;",
       "}",
       kind === "external" ? "uniform vec4 uClip;" : "",
+      // how high the far bank stands over the water that way: a house's height at the first land
+      kind !== "city" ? "" : [
+        "float cbzFarBank(vec2 p, vec2 dir, float r0) {",
+        "  float s0 = 0.0, D = 1e4;",
+        "  for (int i = 0; i < 4; i++) {",
+        "    float s1 = i == 0 ? 18.0 : i == 1 ? 48.0 : i == 2 ? 100.0 : 190.0, r1 = cbzWaterField(p + dir * s1).r;",
+        "    if (r1 > 0.5 && D > 9e3) D = mix(s0, s1, clamp((0.5 - r0) / max(1e-3, r1 - r0), 0.0, 1.0));",
+        "    s0 = s1; r0 = r1;",
+        "  }",
+        "  return min(0.24, 5.0 / (D + 4.0));",
+        "}",
+      ].join("\n"),
       opts.fragDecl || "",
       VARY,
       "#include <fog_pars_fragment>",
       "void main() {",
       "  vec4 field = cbzWaterField(vSeaWorld.xz);",
+      kind === "external" ? "" : "  vec4 sF = cbzShoreAt(vSeaP.xy); float sEx = cbzShEx, sE0 = cbzShE0;",
       opts.fragHead || "",
       cut,
       "  float under = gl_FrontFacing ? 0.0 : 1.0;",
@@ -2437,17 +2434,19 @@
          out of sight at its quays, whatever a field of forty-metre squares
          makes of the depth there. */
       kind !== "city" ? "  float still = 0.0;" : "  float still = max(0.0, 1.0 - field.a * 4.0) * (1.0 - fresh) * (1.0 - smoothstep(0.1, 0.5, uSwash.w));",
+      // (a town's beach on a channel is a beach: clean water over its own sand)
+      kind === "city" ? "  still *= 1.0 - cbzBeachK(sE0) * (1.0 - smoothstep(24.0, 70.0, sF.x));" : "",
       "  float rip = mix(max(calm, 0.8), 0.6, still);",
       "  float lane = 1.0;",
       "  if (still > 0.01) lane = mix(1.0, mix(0.35, 1.45, smoothstep(0.25, 0.75, cbzSNoise(sp * 0.13 + uWindDir * (uSeaTime * 0.06)))), still);",
-      "  cbzStill = still; cbzBank = max(0.24 * still, 0.06 * fresh);",
+      "  cbzStill = still; cbzBank = 0.06 * fresh;",
+      kind === "city" ? "  if (still > 0.01) cbzBank = max(cbzBank, still * cbzFarBank(vSeaWorld.xz, normalize(vSeaWorld.xz - cameraPosition.xz + vec2(1e-3, 0.0)), field.r));" : "",
       "  vec2 wst;",
       "  vec4 ws = cbzWaveSurf(sp, uSeaTime, uSeaMul.xy, depth, calm, fp, wst);",
       "  vec2 slope = ws.xy;",
       kind === "external" ? "  { vec3 gN = normalize(vSeaNormal); slope += -gN.xz / max(0.2, gN.y); }" : "",
       kind === "external" ? "" : [
         "  float surfF = 0.0, thin = 1.0;",
-        "  vec4 sF = cbzShoreAt(sp); float sEx = cbzShEx;",
         "  if (sF.x < 95.0 && sF.x > -12.0 && fresh < 0.01) {",
         "    float sfH = 0.0;",
         "    if (sEx > 0.004) {",
@@ -2460,9 +2459,14 @@
         "        slope += (c1.yz * 0.55 * (1.0 - smoothstep(0.12, 0.35, fp)) + c2.yz * 0.34 * (1.0 - smoothstep(0.04, 0.14, fp))) * sw.z;",
         "      }",
         "    }",
+        // what stands in the waves breaks them: white water round it, more as each crest arrives
+        "    if (sF.w < 7.0) {",
+        "      float E = 0.16 + 0.84 * min(1.0, sEx * 1.5), ring = exp(-max(0.0, sF.w - 0.5) / (0.30 + 1.25 * E));",
+        "      surfF = max(surfF, ring * (0.30 + 0.62 * E) * (0.55 + 0.45 * sin(uSeaTime * 1.0472 - sF.w * 0.7 + 3.0 * cbzSNoise(sp * 0.11))) * (0.6 + 0.6 * cbzSNoise(sp * 0.7 + uSeaTime * 0.25)));",
+        "    }",
         // the last metres: what lies under the sheet is the beach itself
-        "    float still = uShoreW.w * sF.x;",
-        "    depth = max(0.0, mix(still, depth, smoothstep(3.0, 9.0, sF.x)) + sfH);",
+        "    float still = cbzBeachStill(sF.x, sE0);",
+        "    depth = max(0.0, mix(still, depth, smoothstep(6.0, 34.0, sF.x)) + sfH);",
         // (its edge is ragged, a hand's depth either way)
         "    float rag = cbzSNoise(sp * 0.83 + 2.7) * 0.6 + cbzSNoise(sp * 2.9) * 0.4 - 0.5;",
         "    thin = smoothstep(-0.01, 0.07, mix(still + sfH + rag * 0.20, 1.0, smoothstep(2.0, 5.0, sF.x)));",
@@ -2485,7 +2489,7 @@
       "  float allow = uClarity.x * (1.0 - smoothstep(uClarity.z, uClarity.w, eyeD));",
       // the wave-made foam is kept apart so a surface's own inputs can gate it
       // (the flood owns its froth inside the run-up field)
-kind === "external" ? "  float surfF = 0.0;" : "  surfF = max(surfF, cbzFloodFoam(vSeaWorld.xz, depth, uSeaTime));",
+      kind === "external" ? "  float surfF = 0.0;" : "  surfF = max(surfF, cbzFloodFoam(vSeaWorld.xz, depth, uSeaTime));",
       "  float capF = cbzWhitecap(J, hN, fp, vSeaWorld.xz, uSeaTime) * calm;",
       "  capF *= 1.0 - 0.8 * smoothstep(0.2, 0.9, uSwash.w) * (1.0 - smoothstep(uSwash.w, uSwash.w + 1.5, depth));",
       "  if (uWater2.z > 0.5 && dist < 240.0) foamC = max(foamC, cbzContactFoam(vSeaWorld.xz) * 0.85);",
