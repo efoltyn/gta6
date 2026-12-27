@@ -799,7 +799,7 @@
       // a man asleep, on escort, tied or staring down a muzzle cannot answer a
       // radio: sending him burned one of the two slots on nobody. Nor can a
       // man with an inmate of his own on the floor (brain_prison.js's case).
-      if (!gd || gd.dead || gd.ko > 0 || gd.corrupt || gd.bribed > 0 || gd.asleep || gd._escort || gd.tied || gd.intimidMode === "scared" || gd._yardCase) continue;
+      if (!gd || gd.dead || gd.ko > 0 || gd.corrupt || gd.bribed > 0 || gd.asleep || gd._escort || gd.tied || gd.intimidMode === "scared" || gd._yardCase || (gd._job && !gd._job.soft)) continue;
       const dx = lk.x - gd.group.position.x, dz = lk.z - gd.group.position.z;
       guards.push({ gd, d2: dx * dx + dz * dz });
     }
@@ -816,6 +816,7 @@
       if (gd === focusGuard || gd.hunt > 0) continue;
       gd.investigate = { x: lk.x, z: lk.z, t: 6.5 + sent * 1.2, scan: 0, type: lk.type, looking: !lk.heardOnly };
       gd.alert = Math.max(gd.alert || 0, 0.75);
+      if ((reporter || focusGuard) && CBZ.officerCalled) CBZ.officerCalled(gd, focusGuard, sent);      // (he answers the call on his own mic)
       sent++;
     }
     return lk;

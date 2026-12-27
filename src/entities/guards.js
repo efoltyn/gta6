@@ -1396,6 +1396,8 @@
       if (own) { noteState(g, "duty"); updateFlashlight(g, dt); return true; }
       g._duty = null;
     }
+    // a job another file gave him (systems/officers.js: a cell search, the squad, his relief)
+    if (g._job && CBZ.officers && CBZ.officers.jobStep(g, dt)) { noteState(g, "duty"); updateFlashlight(g, dt); return true; }
 
     // ---- YARD LAW (systems/brain_prison.js): he saw two inmates at it and is
     // running the ladder on the one who started it — break it up, on the
@@ -1497,6 +1499,8 @@
     }
 
     // ---- PATROL / RETURN -----------------------------------------------------
+    // (what he does at the end of a leg: systems/officers.js)
+    if (CBZ.officers && CBZ.officers.postStep(g, dt)) { noteState(g, "patrol"); updateFlashlight(g, dt); return true; }
     const wps = g.waypoints;
     if (!wps || !wps.length) { noteState(g, "patrol"); stand(g, dt); updateFlashlight(g, dt); return true; }
     if (g.wi >= wps.length || g.wi < 0) g.wi = 0;

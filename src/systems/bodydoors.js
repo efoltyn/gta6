@@ -502,7 +502,8 @@
     isOpen: function (s) { return !!(s.isOpen() || (s.permanent && s.permanent())); },
     // a body's hand, not the player's: specs whose set() books the player
     // (corridorkit's port alarm) hand an `npcSet`
-    set: function (s, v) { return s.npcSet ? s.npcSet(v) : s.set(v); },
+    // (an officer turns the key in it first: systems/officers.js)
+    set: function (s, v, how, a) { if (v && a && CBZ.officerAtDoor && isOfficer(a) && !CBZ.officerAtDoor(s, a)) return false; return s.npcSet ? s.npcSet(v) : s.set(v); },
     may: prisonMay,
     bodies: function () { return [CBZ.guards, CBZ.npcs]; },
   };
@@ -518,7 +519,7 @@
       const g = G[i], p = posOf(g);
       if (!p) continue;
       const dx = p.x - x, dz = p.z - z;
-      if (dx * dx + dz * dz <= R * R && prisonMay(s, g)) return g;
+      if (dx * dx + dz * dz <= R * R && prisonMay(s, g) && !(CBZ.officerAtDoor && !CBZ.officerAtDoor(s, g, true))) return g;
     }
     const k = specKeys(s);
     if (s.keyed || (k && k.length)) return null;

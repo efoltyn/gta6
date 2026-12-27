@@ -1023,7 +1023,7 @@
   // on somebody else's job (the warden's, an arrest, a yard case, a door)
   function otherJob(gd) {
     return !!(gd._escort || gd._wardenEscort || gd._wardenCall || gd._shakedown || gd._snitchTask ||
-      gd._pcEscort || gd._yardCase || gd._doorCase || gd._wardenDetail);
+      gd._pcEscort || gd._yardCase || gd._doorCase || gd._wardenDetail || gd._job);
   }
   function freeGuard(gd) {
     return ableGuard(gd) && !gd._duty && !otherJob(gd) && !(gd.hunt > 0) &&

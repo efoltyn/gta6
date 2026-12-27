@@ -301,7 +301,7 @@
     return !!(gd && gd.group && !gd.dead && !(gd.ko > 0) && !gd.asleep && !gd.tied && gd.kind !== "warden");
   }
   function free(gd) {
-    return able(gd) && !gd._escort && !gd._wardenEscort && !gd._wardenCall && !gd._shakedown && !gd._dayRoute && !gd._duty &&
+    return able(gd) && !gd._escort && !gd._wardenEscort && !gd._wardenCall && !gd._shakedown && !gd._dayRoute && !gd._duty && !gd._job &&
       !gd._snitchTask && !gd._pcEscort && !gd._yardCase && !(gd.pause > 0) && !(gd.hunt > 0) && gd.intimidMode !== "scared";
   }
   function inv() { return g.inventory || {}; }
