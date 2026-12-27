@@ -337,8 +337,15 @@
       if (o.dead || !o.ai || (q.own ? !o._routeDrive : !o.road || o._routeDrive) || o._drvOut || o._uturn || (q.in && !inside) || dx > 70 || dz > 70 || (!inside && t - q.seen > 1.5)) { L.splice(i, 1); continue; }
       if (o === c) me = q;
     }
-    if (!me) L.push(me = { c: c, t: t, seen: t, stood: 0, go: d < -1.5, in: false, way: way || null, own: !!way }); me.seen = t; if (way) c._asks = t; if (d < -1.5) me.go = true; if (me.go) return true;      // (who has rolled over the bar is in it, let or not: he was told to stop there, and stood in the middle for good)
+    if (!me) L.push(me = { c: c, t: t, seen: t, stood: 0, go: d < -1.5, in: false, way: way || null, own: !!way }); 
+    /* HE WHO MAY GO AND STANDS ALL THE SAME has it for three seconds, then he asks again. Let through once was let through for good, and
+       whoever crossed his way waited for him: the second in the row had it, the first had not, and it was the same on the road across.
+       Four roads stood before an empty crossing, light or no light. */
+    if (me.go && !me.in && d > -1.5 && Math.abs(c.v || 0) < 0.3) { me.held = (me.held || 0) + Math.min(0.5, t - me.seen); if (me.held > 3) { me.go = false; me.held = 0; } } else me.held = 0;
+    me.seen = t; if (way) c._asks = t; if (d < -1.5) me.go = true; if (me.go) return true;      // (who has rolled over the bar is in it, let or not: he was told to stop there, and stood in the middle for good)
     me.way = me.way || wayThrough(c, J, plan); if (Math.abs(c.v || 0) < 0.6 && d < 4) { if (!me.stood) me.stood = t; } else me.stood = 0;
+    // (and nobody has it before the one in front of him)
+    if (c.road && !way) { const v = c.road.vertical, D = c.dirSign, a = (v ? c.pos.z : c.pos.x) * D; for (const q of L) if (q !== me && !q.go && !q.in && q.c.road === c.road && q.c.dirSign === D && Math.abs(q.c.lane - c.lane) < 1 && (v ? q.c.pos.z : q.c.pos.x) * D > a) return false; }
     const goes = lit || way || !c.road ? 0 : turn(L, c, t); if (goes < 0) return false;
     for (const q of L) { if (q === me || !q.way || (c.road && q.c.road === c.road && q.c.dirSign === c.dirSign && Math.abs(q.c.lane - c.lane) < 1)) continue; if (!q.go && !(q.stood && !(t < q.full) && t - q.stood > 2 && (!me.stood || q.stood < me.stood) && !(goes > 0 && q.c.road && c.road && !!q.c.road.vertical !== !!c.road.vertical))) continue; if (crossing(me.way, q.way)) return false; }
     // whoever does not ask (you, a patrol, a siren): in it, or about to be
