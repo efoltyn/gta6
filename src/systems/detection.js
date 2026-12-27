@@ -185,7 +185,13 @@
     if (CBZ.prisonEscapeCapture && CBZ.prisonEscapeCapture()) return "escape";
     if (off && off.severity >= 4) return "weapon";       // steel or rounds on file
     if ((g.elapsed || 0) - lastStaffDeathT < LAW.KILL_S) return "killing";
-    // a riot: several men fighting at once (their middle is where it is)
+    const b = brawl();
+    if (b.n >= LAW.RIOT_N) { riotAt.x = b.x; riotAt.z = b.z; return "riot"; }
+    return null;
+  }
+  // a riot: several men fighting at once (their middle is where it is)
+  const brawlAt = { n: 0, x: 0, z: 0, riot: LAW.RIOT_N };
+  function brawl() {
     let n = 0, sx = 0, sz = 0;
     const npcs = CBZ.npcs || [];
     for (let i = 0; i < npcs.length; i++) {
@@ -193,8 +199,8 @@
       if (!a || a.dead || a.ko > 0 || a.aiState !== "fight" || !a.foe || !a.group) continue;
       n++; sx += a.group.position.x; sz += a.group.position.z;
     }
-    if (n >= LAW.RIOT_N) { riotAt.x = sx / n; riotAt.z = sz / n; return "riot"; }
-    return null;
+    brawlAt.n = n; if (n) { brawlAt.x = sx / n; brawlAt.z = sz / n; }
+    return brawlAt;
   }
   // the one screw dealing with you: capture.js's (the order, the cuffs, the
   // walk, the man coming to your body), else the nearest hunter
@@ -235,6 +241,8 @@
     if (fresh) { seriousNow = readSerious(); seriousT = LAW.SERIOUS_EVERY; }
     return seriousNow;
   };
+  // the same fight, whatever else is going on (a lockdown on top of it does not end it)
+  CBZ.lawBrawl = function () { return prisonSim() ? brawl() : null; };
   CBZ.lawRiotAt = function () { return seriousNow === "riot" ? riotAt : null; };
 
   /* One pass a frame: what he is doing, who is dealing with him, and every
@@ -249,7 +257,7 @@
     const px = player.pos.x, pz = player.pos.z;
     for (const gd of CBZ.guards) {
       if (gd.dead) {
-        if (!gd._lawDeadSeen) { gd._lawDeadSeen = true; if ((g.elapsed || 0) > 2 && !gd._reinf) lastStaffDeathT = g.elapsed || 0; }
+        if (!gd._lawDeadSeen) { gd._lawDeadSeen = true; if ((g.elapsed || 0) > 2) lastStaffDeathT = g.elapsed || 0; }
         continue;
       }
       if (gd._lawDeadSeen) gd._lawDeadSeen = false;
