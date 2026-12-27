@@ -1077,7 +1077,7 @@
       d.vx = vx * 0.92 + (o.dx * c - o.dz * n) * go; d.vz = vz * 0.92 + (o.dx * n + o.dz * c) * go; d.steps = speed > 2.2 ? 1 + (rnd(s) * 2.4 | 0) : 2 + (rnd(s) * 3 | 0);
     } else if (how === SIT) { d.vx = -s.fwx * 0.6 + o.dx * 0.2; d.vz = -s.fwz * 0.6 + o.dz * 0.2; d.steps = 1 + (rnd(s) * 2 | 0); }
     else { d.vx = vx * 0.6 + o.dx * 0.18; d.vz = vz * 0.6 + o.dz * 0.18; d.steps = 0; }
-    if (o.zone === "bled") d.slow = 1.5;
+    d.slow = o.zone === "bled" ? 1.5 : o.m >= 10 ? 0.72 : 1;
     stage(d, FLINCH, (how === LEG ? 0.16 : 0.10) + 0.10 * rnd(s));
   }
   function overLame(s, d, dx, dz) {
@@ -1398,6 +1398,7 @@
         if (Math.abs(up) > 0.1 && s.onN) { const go = up > 0 ? 9 : -9, k = 0.3; w[0] += (O[2] / l * go - w[0]) * k; w[2] += (-O[0] / l * go - w[2]) * k; if (v[1] > -1.5) v[1] -= 0.4; }
       }
       else if (s.slump > 0) { s.slump -= h; if (s.onT) s.drop = 0; else if (s.sunk > 0.012) s.drop *= 0.7; }        // (his own foot is under him: he sits down on it, he does not drive it into the road)
+      if (s.sag && !pin && !s.strike && !s.out && !s.wet && s.wallT <= 0 && !(dy.on && dy.ph < OVER)) sags(s);
       for (let j = 0; j < NJ; j++) {
         const P = JP[j] * 3, C = JC[j] * 3;
         const dx = w[C] - w[P], dy = w[C + 1] - w[P + 1], dz = w[C + 2] - w[P + 2], l = Math.sqrt(dx * dx + dy * dy + dz * dz);
@@ -1519,6 +1520,13 @@
       pullPoints(s, hh);
     }
     CS.measure(s, RAD);
+  }
+  /* HE DOES NOT COME UP AGAIN. Where he folds to the end of a joint, or his head meets the ground, the give of flesh and
+     bone takes the blow; here it came back at him, and he sat up. A man who drops where he stood only ever goes down. */
+  function sags(s) {
+    const v = s.v, w = s.w; if (v[1] > 0.2) { const d = v[1] - 0.2; for (let c = 1; c < 30; c += 3) v[c] -= d; }
+    turn(s.r, TRK, 0, 1, 0); const l2 = O[0] * O[0] + O[2] * O[2], up = w[2] * O[0] - w[0] * O[2]; if (up < 0.4 || l2 < 0.03) return;
+    const q = (up - 0.4) / l2; w[2] -= O[0] * q; w[0] += O[2] * q;
   }
   /* NOTHING HOLDS A DEAD BACK UP. The trunk is one rod here, and a rod on its end balances; a spine folds. Sat up on his
      heels, a step or somebody else, he goes over at once, the way he leans. */
@@ -1780,24 +1788,25 @@
     if (boom) {
       // (a blast comes back up off the ground under a man who is lying on it)
       const flat = !standing && s.x[1] - groundUnder(s.x[0], s.x[2], s.x[1] + 0.3) < 0.4 * s.k, near = Math.min(1, (m - 20) / 14);
-      const out = 1.5 + near * 7.3, vary = 0.85 + 0.3 * rnd(s), up = (flat ? 2.2 + near * 5.4 : 1.6 + near * 4.8) * (0.85 + 0.3 * rnd(s));
+      const out = (1.5 + near * 7.3) * (flat ? 1.25 : 1), vary = 0.85 + 0.3 * rnd(s), up = (flat ? 2.2 + near * 5.4 : 1.6 + near * 4.8) * (0.85 + 0.3 * rnd(s));
       /* A hand grenade knocks a man over and little more; a rocket at his feet
          turns him over once: so much of a turn in the time he is off the ground,
          over backward as often as not, or his legs are taken first. */
       const air = (up + Math.sqrt(up * up + 2 * GRAV() * 0.7 * s.k)) / GRAV();
       const tip = (rnd(s) < 0.35 ? -1 : 1) * Math.min(10.5, 6.283 * (0.16 + 0.90 * near * near) * (0.85 + 0.3 * rnd(s)) / air), roll = (rnd(s) - 0.5) * 3;
-      heave(s, dx * out * vary, Math.max(0, dy) * out * 0.5 + up, dz * out * vary, dz * tip + dx * roll, (rnd(s) - 0.5) * 1.6, -dx * tip + dz * roll);
+      s.sag = false; heave(s, dx * out * vary, Math.max(0, dy) * out * 0.5 + up, dz * out * vary, dz * tip + dx * roll, (rnd(s) - 0.5) * 1.6, -dx * tip + dz * roll);
       flail(s, dx, dz, out * 0.55, 1);
       s.dy.on = false; s.gf = 0; wake(s);
       return;
     }
     if (m >= 14 && standing && !s.live) {
-      const go = 0.09 * m, tip = 0.10 * m * (0.8 + 0.4 * rnd(s));
+      s.sag = true;
+      const go = 0.115 * m, tip = 0.10 * m * (0.8 + 0.4 * rnd(s));
       fold(s, 2.4 + 0.6 * rnd(s), 1.8 + 0.6 * rnd(s)); heave(s, dx * go, 0, dz * go, dz * tip, 0, -dx * tip); flail(s, dx, dz, go * 0.3, 0.7);
       s.dy.on = false; s.gf = 0; wake(s);
       return;
     }
-    const base = Math.min(0.42, 0.028 * m);
+    const base = Math.min(0.42, 0.028 * m); if (standing) s.sag = true;
     heave(s, dx * base, Math.min(0, dy) * base * 0.3, dz * base, 0, 0, 0);
     if (point) {                                             // ..and into the part it went into
       let bi = TRK, bd = 1e9;
@@ -1828,7 +1837,7 @@
      gorilla): that speed, and the slow turn a push that is not dead centre
      gives a person: under a turn a second, over the way he is going. */
   function thrown(s, vel, point) {
-    const vx = vel.vx || 0, vy = vel.vy || 0, vz = vel.vz || 0, h = Math.hypot(vx, vz), dx = h > 0.01 ? vx / h : -s.fwx, dz = h > 0.01 ? vz / h : -s.fwz;
+    s.sag = false; const vx = vel.vx || 0, vy = vel.vy || 0, vz = vel.vz || 0, h = Math.hypot(vx, vz), dx = h > 0.01 ? vx / h : -s.fwx, dz = h > 0.01 ? vz / h : -s.fwz;
     const sp = Math.min(12, Math.hypot(h, vy)), arm = point ? cl((point.y - s.x[1]) / (0.5 * s.k), -1, 1) : (rnd(s) < 0.72 ? 0.7 : -0.6);
     const tip = Math.min(3.6, 0.30 * sp) * arm * (0.7 + 0.6 * rnd(s)), roll = (rnd(s) - 0.5) * 0.22 * sp;
     heave(s, vx, vy, vz, dz * tip + dx * roll, (rnd(s) - 0.5) * 0.14 * sp, -dx * tip + dz * roll);
@@ -1936,7 +1945,7 @@
     if (wasDown && CBZ.bodyFall) CBZ.bodyFall.clear(target);
     s.noBeat = wasDown;
     s.used = true; s.lost = 0; s.lostN = 0; s.ped = target; s.ch = ch; s.isPlayer = !!target.isPlayer && target.netKind !== "player";      // (another player's body is a body like any other: only mine goes with CBZ.player)
-    s.live = !target.dead; s.flung = false; s.strike = null; s.anyMode = !!anyMode;
+    s.live = !target.dead; s.flung = s.sag = false; s.strike = null; s.anyMode = !!anyMode;
     s.age = ++seq; s.still = 0; s.asleep = false; s.life = 0; s.thud = false;
     s.dy.on = false; s.gf = 0; s.twist = 0; s.slump = 0; s.again = s.whip = s.second = false; s.bkT = s.bkV = s.flatT = 0; if (!target.dead) target._bk = null; s.bk = target._bk || null; s.calm = 0; s.airT = 0; s.floorT = 0; s.liftN = 0; s.wallT = 0; s.corpseT = 0; s.inIt = 0; s.inNew = true; s.props = 0; s.quiet = false; s.nearWall = 0; s.ps.fill(1e9);
     seedDice(s, target);
