@@ -323,17 +323,23 @@
   function fingerUV(col, u, a) {
     return [(col + u) * INK_COL, 1 - INK_FH * (1 - Math.min(1, Math.max(0, a)))];
   }
-  /* THE WRIST. hw x ht at the crease is a hair inside the forearm's own end;
-     above it a dome centred on the pivot, as tall as the wrist is thick, turns
-     inside the forearm when the hand bends. A pose whose hand slides down its
-     wrist (`stub`) carries a straight wrist up the sleeve instead. Rows
-     [z, rx, ry, cy], metres, from the heel up. */
-  const WRIST = { hw: 0.0316, ht: 0.0217, cy: 0, dome: 0.0217, heel: 0.034 };
-  const DOME = [[0.36, 0.84, 0.933], [0.68, 0.61, 0.733], [0.90, 0.33, 0.436]];
+  /* THE WRIST. hw x ht at the crease is the forearm's own end (character.js
+     LIMB_SHAPES armLo, on every build within a millimetre). Behind it the hand
+     is a ball about the pivot, so whichever way it bends the outside of the
+     wrist is one round surface and the inside a fold. A pose whose hand slides
+     down its wrist (`stub`) carries a straight wrist up the sleeve instead.
+     BALL: how far round (radians) its rings lie. */
+  const WRIST = { hw: 0.0320, ht: 0.0234, cy: 0, dome: 0.0280, heel: 0.034 };
+  const BALL = [0.30, 0.62, 0.96];
+  const ballAt = function (x, y, n) {               // ring n (1 .. 3) of the ball, over the crease's own (x, y): mm
+    const a = BALL[n - 1], c = Math.cos(a), r = Math.hypot(x, y), m = (WRIST.hw + WRIST.ht) * 500;
+    return [x * c, y * c, (n < 3 ? r : (r + m) / 2) * Math.sin(a)];
+  };
+  // rows [z, rx, ry, cy], metres, from the heel up
   function stubRings(back) {
-    const W = WRIST, r = [[-0.010, W.hw * 1.02, W.ht * 0.97, 0], [0, W.hw, W.ht, 0]];
+    const W = WRIST, r = [[-0.010, W.hw * 1.02, W.ht * 0.95, 0], [0, W.hw, W.ht, 0]];
     if (back > W.dome) r.push([back * 0.4, W.hw * 0.97, W.ht * 0.97, 0], [back * 0.8, W.hw * 0.97, W.ht * 0.97, 0], [back, W.hw * 0.9, W.ht * 0.9, 0], [back + 0.010, 0, 0, 0]);
-    else { DOME.forEach(function (d) { r.push([W.dome * d[0], W.hw * d[1], W.ht * d[2], 0]); }); r.push([W.dome, 0, 0, 0]); }
+    else { BALL.forEach(function (a) { r.push([(W.hw + W.ht) / 2 * Math.sin(a), W.hw * Math.cos(a), W.ht * Math.cos(a), 0]); }); r.push([W.dome, 0, 0, 0]); }
     return r;
   }
   /* ONE SKIN from inside the cuff to the nails. drawSkin(lod, kind) is the hand
@@ -367,16 +373,17 @@
   /* WHOSE HAND. w, d: how wide and how deep the flesh is on the same bones (the
      bones never change: a grasp solved for one is a grasp for all); bone: how
      far knuckles and joints stand out; cord: tendons and veins; line: skin
-     creases; nail: 0 = none (a glove); shine: oily (over 0) or dry and lined. */
+     creases; nail: 0 = none (a glove); shine: oily (over 0) or dry and lined; hem: mm a
+     glove's end stands off the wrist. */
   const KINDS = {
     man: { w: 1, d: 1, bone: 1, cord: 1, line: 1, nail: 1, free: 0.9, shine: -0.08 },
     woman: { w: 0.925, d: 0.94, bone: 0.55, cord: 0.35, line: 0.7, nail: 0.95, free: 2.4, shine: 0.08 },
     child: { w: 1.03, d: 1.06, bone: 0, cord: 0, line: 0.6, nail: 0.92, free: 0.4, shine: 0.06 },
     old: { w: 0.96, d: 0.90, bone: 1.7, cord: 2.0, line: 1.6, nail: 1, free: 1.0, shine: -0.75 },
-    glove: { w: 1.09, d: 1.10, bone: 0.45, cord: 0, line: 0.5, nail: 0, free: 0, shine: 0 },
+    glove: { w: 1.09, d: 1.10, bone: 0.45, cord: 0, line: 0.5, nail: 0, free: 0, shine: 0, hem: 2.2 },
   };
   // the palm, wrist crease (0) to knuckles (1): half width, back, palm side
-  const PALM_ROWS = through([[0, 31.6, 21.7, 21.7], [0.10, 32.2, 20.4, 21.2], [0.24, 35.2, 18.4, 19.4], [0.42, 39.2, 16.6, 16.0], [0.62, 41.6, 15.3, 13.6], [0.82, 42.3, 14.4, 13.4], [1, 41.8, 13.6, 14.0]]);
+  const PALM_ROWS = through([[0, 32.0, 23.4, 23.4], [0.10, 32.6, 21.5, 22.4], [0.24, 35.2, 18.7, 19.8], [0.42, 39.2, 16.6, 16.0], [0.62, 41.6, 15.3, 13.6], [0.82, 42.3, 14.4, 13.4], [1, 41.8, 13.6, 14.0]]);
   // the thumb where its bones lie straight, off the side of the palm
   const TH_D = (function () { const d = [-0.50, -0.44, -0.745], l = Math.hypot(d[0], d[1], d[2]); return d.map(function (v) { return v / l; }); })();
   const TH_NAIL = 145;                       // where its back faces, degrees round it (0 = the index finger, 90 = the back of the hand)
@@ -444,7 +451,7 @@
     const palmCol = function (u, c) {
       const q = col(c), side = q.s != null, wx = side ? q.s : Math.cos(Math.PI * (1 - (q.n + 1) / (4 * m + 1)));
       const f = FN[q.i], rw = 10.3 * f.k, off = rw * Math.cos(q.th), kx = side ? q.s * 0.985 : (f.o[0] + off) / 42;
-      const W = PALM_ROWS(u, 1) * mix(1, K.w, smooth(0.1, 0.8, u)), xi = mix(wx, kx, smooth(0.02, 0.8, u)), z = -u * zAt(W * xi);
+      const hem = (K.hem || 0) * (1 - smooth(0.05, 0.35, u)), W = PALM_ROWS(u, 1) * mix(1, K.w, smooth(0.1, 0.8, u)) + hem, xi = mix(wx, kx, smooth(0.02, 0.8, u)), z = -u * zAt(W * xi);
       const x = W * xi - (xi < 0 ? 8.0 * bell(u - 0.23, 0.13) * Math.pow(-xi, 3) * (q.back ? 0.6 : 1) : 0);              // (the thumb's root already stands out beside the wrist)
       const e = mix(2, 2.7, smooth(0.1, 0.6, u)), prof = Math.pow(Math.max(0, 1 - Math.pow(Math.abs(xi), e)), 1 / 2.05);
       let y, a = null, crease = 0, blush = 0, pad = 0;
@@ -452,7 +459,7 @@
       if (side) y = q.s < 0 ? -1.5 * u - 4 * bell(u - 0.23, 0.13) : -2.5 * u;
       else if (q.back) {
         const lean = 1 - 0.20 * smooth(0, 1, xi) * smooth(0.25, 0.9, u);
-        y = PALM_ROWS(u, 2) * prof * lean * mix(1, K.d, u);
+        y = (PALM_ROWS(u, 2) * lean * mix(1, K.d, u) + hem) * prof;
         const near = smooth(0.80, 1.06, u), mid = Math.pow(own, 1.6);
         y = mix(y, (y * 0.42 + 12.6 * f.k * 0.58 * K.d) * mix(0.80, 1.02, mid), near);
         // the cords to the fingers, and the hollows between them
@@ -462,27 +469,26 @@
         a = [K.bone * (1.7 * mid - 1.7 * (1 - mid)) * bell(u - 1.0, 0.10), 0.5 * K.line * mid * bell(u - 1.0, 0.05)];
         crease = 0.12 * (1 - mid) * smooth(0.7, 1, u) + 0.10 * K.cord * run * (1 - mid); blush = 0.20 * mid * bell(u - 1, 0.09);
       } else {
-        y = -PALM_ROWS(u, 3) * prof * mix(1, K.d, u);
+        y = -(PALM_ROWS(u, 3) * mix(1, K.d, u) + hem) * prof;
         y -= 5.6 * K.d * bell(x - 26, 13) * bell(u - 0.40, 0.28) * prof;                              // the little finger's pad
         y -= 6.5 * K.d * bell(x + 21, 13) * bell(u - 0.34, 0.20) * Math.min(1, prof * 1.3);             // the ball of the thumb
         y += 3.4 * bell(x - 3, 11) * bell(u - 0.58, 0.24);                                             // the hollow
         y -= 1.7 * bell(u - 0.95, 0.12) * (0.4 + 0.6 * (1 - own));                                       // the pads under the fingers' gaps
         y = smin(y, ballY(x, z), 4);
         a = [-3.2 * bell(u - 0.90, 0.20), 0, q.i * 3];
-        pad = 0.8; blush = 0.16 * bell(x - 25, 12) * bell(u - 0.35, 0.25) + 0.16 * bell(u - 0.93, 0.10);
+        pad = 0.8 * smooth(0, 0.16, u); blush = 0.16 * bell(x - 25, 12) * bell(u - 0.35, 0.25) + 0.16 * bell(u - 0.93, 0.10);
         crease = 0.04 + 0.08 * bell(x - 2, 12) * bell(u - 0.6, 0.25) + 0.17 * K.line * palmLine(x, z);
       }
       const p = [x, y, z], tw = u > 0.04 ? thumbShare(p) : 0, t = -z + f.o[2];
       const bend = q.back || side ? smooth(-13, 11, t) : smooth(-7, 17, t);
-      return { p: p, I: tw > 0.02 ? [[12, tw, 1]] : [[q.i * 3, bend, 1]], a: a, fx: [crease, blush, side ? 0.32 : pad] };
+      return { p: p, I: tw > 0.02 ? [[12, tw, 1]] : [[q.i * 3, bend, 1]], a: a, fx: [crease, blush, side ? 0.32 * smooth(0, 0.16, u) : pad] };
     };
     const rings = [], uOf = [], soft = [];
     const stub = add([0, 0, WRIST.dome * 1000], [[0, 0, 1]], null, null, { stub: 9 });
     const SR = fine ? [3, 2, 1] : [2];
-    SR.forEach(function (n) {               // (the dome, or the long wrist: placed by the pose)
-      const d = DOME[n - 1], R = [];
-      for (let c = 0; c < C; c++) { const q = col(c), x = q.s != null ? q.s : Math.cos(Math.PI * (1 - (q.n + 1) / (4 * m + 1))), s = q.s != null ? 0 : (q.back ? 1 : -1) * Math.sqrt(1 - x * x);
-        R.push(add([x * WRIST.hw * 1000 * d[1], s * WRIST.ht * 1000 * d[2], WRIST.dome * 1000 * d[0]], [[0, 0, 1]], null, [0, 0, q.back || q.s != null ? 0 : 0.5], { stub: n, x: x, s: s })); }
+    SR.forEach(function (n) {               // (the ball, or the long wrist: placed by the pose)
+      const R = [];
+      for (let c = 0; c < C; c++) { const v = palmCol(0, c); R.push(add(ballAt(v.p[0], v.p[1], n), [[0, 0, 1]], null, v.fx, { stub: n })); }
       rings.push(R); uOf.push(-1);
     });
     const US = fine ? [0, 0.10, 0.21, 0.33, 0.45, 0.57, 0.69, 0.81, 0.90, 0.955, 1.0] : [0, 0.20, 0.42, 0.66, 0.86, 1.0];
@@ -785,7 +791,7 @@
       let x = R[i * 3], y = R[i * 3 + 1], z = R[i * 3 + 2];
       const st = T.ST[i];
       if (st) {
-        if (long) { z = st === 9 ? (back + 0.010) * 1000 : back * 1000 * (T.lod > 0 ? 1 : [0.4, 0.8, 1][st - 1]); if (st !== 9) { const d = DOME[st - 1], k = st === 3 ? 0.9 : 0.97; x *= k / d[1]; y *= k / d[2]; } }
+        if (long) { z = st === 9 ? (back + 0.010) * 1000 : back * 1000 * (T.lod > 0 ? 1 : [0.4, 0.8, 1][st - 1]); if (st !== 9) { const k = (st === 3 ? 0.9 : 0.97) / Math.cos(BALL[st - 1]); x *= k; y *= k; } }
         P[i * 3] = x; P[i * 3 + 1] = y; P[i * 3 + 2] = z;
         continue;
       }
@@ -1370,11 +1376,11 @@
     const k = src.fit.s * src.mpr;
     return isFinite(k) && k > 0 ? Math.max(0.8, Math.min(1.15, Math.round(k * 50) / 50)) : 1;
   }
-  function bodyArmLens(k, ch, side) {
-    const src = bodyArmSource(ch === undefined ? CBZ.playerChar : ch, side || 1);
-    if (!src) return [0.30 * k, 0.265 * k];
-    const s = k * src.mpr;
-    return [src.L1 * s, src.L2 * s];
+  function bodyArmLens(k, ch, side, out) {
+    const src = bodyArmSource(ch === undefined ? CBZ.playerChar : ch, side || 1), s = src ? k * src.mpr : k;
+    out = out || [0, 0];
+    out[0] = (src ? src.L1 : 0.30) * s; out[1] = (src ? src.L2 : 0.265) * s;
+    return out;
   }
   /* bodyShoulder(side, ch): WHERE THIS BODY'S SHOULDER JOINT IS FROM ITS OWN
      EYES, in the first-person camera's frame (+x right, +y up, -z ahead) and
@@ -1389,7 +1395,8 @@
   const _shM = new THREE.Matrix4(), _shL = new THREE.Matrix4(), _shQ = new THREE.Quaternion(), _shV = new THREE.Vector3();
   function restTo(o, root, out) {
     out.identity();
-    for (let p = o; p && p !== root; p = p.parent) { _shL.compose(p.position, _shQ, p.scale); out.premultiply(_shL); }
+    // (an eyeball writes its own matrix: character.js facePose)
+    for (let p = o; p && p !== root; p = p.parent) { if (p === o && !p.matrixAutoUpdate) _shL.copy(p.matrix); else _shL.compose(p.position, _shQ, p.scale); out.premultiply(_shL); }
     return out;
   }
   function bodyShoulder(side, ch) {
