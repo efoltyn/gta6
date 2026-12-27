@@ -159,6 +159,19 @@
         const e = pts[14], d = pts[14].clone().sub(pts[13]).normalize(); m.add(cyl(0.085, 0.018, 0.2, 9, true), BRONZE, new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d)).setPosition(e.x + d.x * 0.1, e.y + d.y * 0.1, e.z + d.z * 0.1));
         break;
       }
+      case "ladder": {                                 // its foot at the origin, up along +y
+        for (const q of [-0.24, 0.24]) m.add(cyl(0.030, 0.036, 6.3, 6), WOOD, at(q, 3.15, 0));
+        for (let y = 0.30; y < 6.2; y += 0.30) { m.add(cyl(0.019, 0.019, 0.56, 5), WOOD_D, at(0, y, 0, 0, 0, PI / 2)); if (Math.round(y / 0.3) % 5 === 1) for (const q of [-0.24, 0.24]) m.add(cyl(0.045, 0.045, 0.07, 6), HIDE, at(q, y, 0)); }          // lashed where it has to hold
+        break;
+      }
+      case "ram": {                                    // the trunk of a pine, its middle at the origin, the bronze head at +z
+        m.add(cyl(0.15, 0.19, 5.0, 9), 0x6d4c30, at(0, 0, -0.15, PI / 2, 0, 0), (x, y, z) => 0.85 + 0.15 * Math.sin(z * 7 + x * 20));
+        m.add(cyl(0.20, 0.17, 0.50, 9), BRONZE, at(0, 0, 2.45, PI / 2, 0, 0)); m.add(new THREE.SphereGeometry(0.20, 9, 6), BRONZE, at(0, 0, 2.70));
+        for (const q of [-1, 1]) m.add(new THREE.TorusGeometry(0.12, 0.045, 6, 9, 4.4), BRONZE, at(0.17 * q, 0.02, 2.42, 0, PI / 2, 0));          // the horns of it
+        for (const z of [1.75, 0.6, -0.55, -1.7]) { m.add(cyl(0.21, 0.21, 0.07, 9), HIDE, at(0, 0, z, PI / 2, 0, 0)); m.add(cyl(0.028, 0.028, 1.02, 6), WOOD_D, at(0, 0.02, z, 0, 0, PI / 2)); }          // a bar through it for two fists
+        break;
+      }
+      case "stone": { m.add(new THREE.DodecahedronGeometry(0.17, 0), 0x9c9484, at(0, 0, 0, 0.4, 0.3, 0.1), (x, y) => 0.86 + y * 0.9); break; }
       case "helmet": {                                 // on a unit head: radius 1 at the brow, crown up. Scaled to the head it goes on
         m.add(new THREE.LatheGeometry([[1.10, -0.30], [1.08, -0.05], [1.02, 0.35], [0.84, 0.72], [0.50, 1.00], [0.16, 1.14], [0.0, 1.18]].map((p) => new THREE.Vector2(p[0], p[1])), 14), BRONZE, null, (x, y) => 0.86 + 0.16 * clamp01(y));
         m.add(new THREE.SphereGeometry(0.15, 6, 5), BRONZE, at(0, 1.24, 0));
@@ -300,6 +313,7 @@
     point:   { R: [-0.30, 0.10, 0.96], d: [0.02, 0.06, 1], L: [0.46, -0.72, 0.34], n: [0.6, 0, 0.8] },
     beat:    { R: [-0.08, -0.38, 0.90], d: [0.95, 0.35, -0.1], L: [0.16, -0.46, 0.62], n: [-0.1, 0.12, 1] },
     beat0:   { R: [-0.40, -0.36, 0.92], d: [0.75, 0.75, 0.2], L: [0.16, -0.46, 0.60], n: [-0.1, 0.12, 1] },
+    roof:    { R: [-0.46, -1.02, 0.12], d: [0.05, -0.55, 1], L: [0.04, 0.62, 0.20], n: [0, 1, 0.24] },
     lean:    { R: [-0.40, -0.10, 0.46], d: [0.02, 1, -0.12], L: [0.50, -0.96, 0.24], n: [0.8, 0, 0.6] },
   };
   const V = () => new THREE.Vector3();
@@ -354,8 +368,11 @@
       _w.copy(_R).addScaledVector(_D, cur.two); fist(ch, "l", _w, _D, 1.25, -arm * 0.46, -arm * 0.05);
       stand(H.lh, ch, S, X, Y, Z);
     } else if (opt && opt.freeL) {
-      fist(ch, "l", _L, _t.set(1, 0, 0).applyQuaternion(gq).clone(), 1.25, -arm * 0.46, -arm * 0.05);
-      stand(H.lh, ch, _w.set(0, -5, 0), _x, _y, _N);
+      fist(ch, "l", _L, (opt.back ? _D.clone().multiplyScalar(-1) : _t.set(1, 0, 0).applyQuaternion(gq).clone()), 1.25, -arm * 0.46, -arm * 0.05);
+      if (opt.back) {                                  // both hands have work: the board hangs on his back by its strap
+        _N.set(0, 0.16, -1).normalize().applyQuaternion(gq); _y.copy(_UP).addScaledVector(_N, -_N.y).normalize(); _x.crossVectors(_y, _N).normalize();
+        ch.body.localToWorld(_w.copy(_mid).add(_t.set(0, -arm * 0.34, -0.27))); stand(H.lh, ch, _w, _x.clone(), _y.clone(), _N.clone());
+      } else stand(H.lh, ch, _w.set(0, -5, 0), _x, _y, _N);
     } else {
       const X = _x.clone(), Y = _y.clone(), Z = _N.clone();
       fist(ch, "l", _L, _x.clone().multiplyScalar(-1), 1.2, -arm * 0.40, -arm * 0.10);
@@ -375,7 +392,7 @@
      may bend the trunk; the wrapper steps the legs and closes the hands. */
   const C = {};
   K.T = {}; K.stride = {}; K.once = {};
-  function clip(id, o) { C[id] = o; K.T[id] = o.T; K.once[id] = !!o.once; }
+  function clip(id, o) { C[id] = o; K.T[id] = o.T; K.once[id] = !!o.once; if (o.step) K.stride[id] = o.step; }
   const sway = (t, a, k) => a * Math.sin(t * TAU * (k || 1));
   clip("aEase", { n: 8, T: 4.2, pose: (ch, t) => { key("ease", 1); cur.R.y += sway(t, 0.012); } });
   clip("aEaseS", { n: 8, T: 4.0, pose: (ch, t) => { key("easeS", 1); cur.R.y += sway(t, 0.012); } });
@@ -423,6 +440,26 @@
   // he puts the horn to his mouth and leans into it
   clip("aHorn", { n: 8, T: 1.6, bare: 1, pose: (ch, t) => { cur.R.set(-0.10, 0.10, 0.52); cur.L.set(0.02, 0.62, 0.40); cur.d.set(-0.2, 1, 0.1); cur.n.set(0, 0, 1); cur.two = 0; bend(ch, -0.10 - 0.04 * Math.sin(t * TAU), -0.18); } });
 
+  // ---- before a wall
+  const both = (x, y, z) => { cur.R.set(-x, y, z); cur.L.set(x, y, z); cur.d.set(-1, 0, 0); cur.n.set(0, 0, 1); cur.two = 0; };
+  // up a ladder: a hand and the other foot, then the other two. One turn of it is two rungs
+  clip("aClimb", { n: 14, T: 0.6, step: 0.6, back: 1, bare: 1, pose: (ch, t) => {
+    const k = Math.sin(t * TAU); both(0.24, 0.22, 0.52); cur.R.y += 0.26 * k; cur.L.y -= 0.26 * k; bend(ch, 0.12, -0.34);
+    for (const s of ["ll", "rl"]) { const p = ch.parts[s], lo = p && (p.userData.low || (ch.low && ch.low[s])), q = s === "ll" ? k : -k; if (p) p.rotation.set(-0.78 - 0.44 * q, 0, s === "ll" ? 0.10 : -0.10); if (lo) lo.rotation.set(1.16 + 0.42 * q, 0, 0); } } });
+  // one end of a ladder on his right shoulder, the board still on his arm
+  clip("aHaul", { n: 18, s: 1.5, pose: (ch, t) => { key("easeS", 1); cur.R.set(-0.42, 0.06, 0.26); cur.d.set(0, 0.05, 1); cur.L.z += sway(t, 0.05); bend(ch, 0.06, -0.04); } });
+  // the trunk between two files: down at his side, both fists on the bar
+  const ram = (q) => (ch, t) => { cur.R.set(q > 0 ? -0.66 : 0.30, q > 0 ? -0.86 : -0.74, q > 0 ? 0.08 : 0.42); cur.L.set(q > 0 ? -0.30 : 0.66, q > 0 ? -0.74 : -0.86, q > 0 ? 0.42 : 0.08); cur.d.set(-1, 0, 0); cur.n.set(0, 0, 1); cur.two = 0; bend(ch, 0.16 + 0.03 * Math.sin(t * TAU * 2), -0.10); };
+  clip("aRamR", { n: 16, s: 1.2, bare: 1, back: 1, pose: ram(1) }); clip("aRamL", { n: 16, s: 1.2, bare: 1, back: 1, pose: ram(-1) });
+  // a stone as big as a head: up over his own, and down on theirs
+  clip("aHeave", { n: 18, T: 1.15, once: 1, bare: 1, at: 0.55, pose: (ch, t) => {
+    const up = ss(0.02, 0.36, t), go = ss(0.42, 0.56, t), end = ss(0.66, 1, t); both(0.17, -0.55 + 1.34 * up - 0.74 * go - 0.62 * end, 0.56 - 0.50 * up * (1 - go) + 0.34 * go * (1 - end)); bend(ch, 0.20 * (1 - up) - 0.14 * up * (1 - go) + 0.34 * go * (1 - end), 0.1 + 0.2 * go); } });
+  // both hands against it and his weight behind them
+  clip("aShove", { n: 12, T: 1.1, bare: 1, fight: 1, pose: (ch, t) => { const k = 0.5 - 0.5 * Math.cos(t * TAU); both(0.25, -0.16, 0.62 + 0.26 * k); cur.d.set(0, 1, 0); bend(ch, 0.16 + 0.20 * k, -0.10); } });
+  // the board flat over his head
+  clip("aRoof", { n: 6, T: 3.2, fight: 1, pose: (ch, t) => { key("roof", 1); cur.L.y += sway(t, 0.02); bend(ch, 0.10, -0.12); } });
+  clip("aRoofGo", { n: 18, s: 1.2, fight: 1, pose: (ch, t) => { key("roof", 1); cur.L.y += sway(t, 0.03, 2); cur.L.x += sway(t, 0.03); bend(ch, 0.12, -0.12); } });
+
   function dress(ch, o) {
     ch.fightStance = !!o.fight; ch.fightLow = o.fight ? 0.45 : 0;
     ch.soldier = o.kneel ? { carry: "low", stance: "crouch" } : null;
@@ -443,7 +480,7 @@
     if (o.lean) bend(ch, o.lean, -o.lean * 0.7);
     if (o.sit) sitDown(ch);
     o.pose(ch, t);
-    hold(ch, o.bare ? { freeL: true } : null);
+    hold(ch, o.bare ? { freeL: true, back: o.back } : null);
   }
   K.register = function () {
     const CG = CBZ.crowdGPU;
@@ -503,7 +540,7 @@
     o.pose(ch, t);
     if (was.on === ch && blend > 0) { cur.R.lerp(was.R, blend); cur.d.lerp(was.d, blend); cur.L.lerp(was.L, blend); cur.n.lerp(was.n, blend); cur.two += (was.two - cur.two) * blend; }
     was.on = ch; was.R.copy(cur.R); was.d.copy(cur.d); was.L.copy(cur.L); was.n.copy(cur.n); was.two = cur.two;
-    hold(ch, o.bare ? { freeL: true } : null);
+    hold(ch, o.bare ? { freeL: true, back: o.back } : null);
   };
   K.dress = function (ch, id) { const o = C[id]; if (o) { ch.fightStance = !!o.fight; ch.fightLow = o.fight ? 0.45 : 0; } };
   K.blow = function (ch, id) { const o = C[id]; if (!o || !o.blow) return; const ip = (CBZ.meleePoses && CBZ.meleePoses.impactP) || 0.45; ch.punchKind = o.blow; ch.punchArm = "rear"; ch.punchDur = ch.punchT = o.at * o.T / ip; };

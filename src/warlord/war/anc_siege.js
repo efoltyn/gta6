@@ -180,10 +180,13 @@
     function stepLadder(L, dt) {
       L.t += dt; for (const j of [0, 1]) { const m = L.a[j]; if (m && (m.haul !== L || m.st !== "haul")) { L.a[j] = null; } }
       if (L.st === "broke") return;
+      if (P.open && L.st !== "raise" && L.st !== "fall") { if (L.st === "carry" && (L.a[0] || L.a[1])) { SG.lay(L, lay); L.st = "lie"; } release(L.a[0]); release(L.a[1]); }          // nobody needs it now
       if (!L.u || L.u.rout || !L.u.men.length) L.u = units.find((u) => u.s === A && !u.rout && u.men.length > 3 && !u.K.loose) || L.u;
       const u = L.u, go = GO[u.order.k] && !u.rout && B.phase === "fight"; L.staff -= dt;
       if (L.st === "carry" || L.st === "lie") {
         if (L.staff <= 0 && B.phase === "fight" && !u.rout && !P.open) { L.staff = 0.7; for (const j of [0, 1]) if (!L.a[j]) { hire(L, j); break; } }
+        // nobody comes for the other end: he leaves it and helps where two can do something
+        L.lone = !L.a[0] !== !L.a[1] ? (L.lone || 0) + dt : 0; if (L.lone > 5) { L.lone = 0; L.staff = 7 + L.i * 4; if (L.st === "carry") { L.st = "lie"; ev("ladderdown", L.bx, L.bz, L.i); } release(L.a[0]); release(L.a[1]); return; }
         const f = L.a[0], r = L.a[1];
         if (L.st === "carry") {
           if (!f || !r) { L.alone += dt; if (L.alone > 0.35) { L.st = "lie"; L.t = 0; ev("ladderdown", L.bx, L.bz, L.i); } } else { L.alone = 0; SG.lay(L, lay); if (go && Math.hypot(f.x - L.x, P.b(f.z) + P.half + P.FO + 0.5) < 0.75) { L.st = "raise"; L.t = 0; L.phi = PI; ev("ladder", L.x, f.z, L.i); } }
@@ -197,10 +200,10 @@
       }
       if (L.st === "up") {
         L.call -= dt; const c = L.climb, low = c.reduce((s, m) => Math.min(s, m.hi), 9);
-        if (go && L.call <= 0 && c.length < 4 && low > 0.2 && !(P.open && R() < 0.8)) { const m = spare(L.x, P.zOf(-6), 17, null); L.call = m ? 1.0 : 0.6; if (m) climbOn(m, L); }
+        if (go && L.call <= 0 && c.length < 4 && low > 0.2 && !(P.open && R() < 0.8)) { const m = spare(L.x, P.zOf(-6), 17, null); L.call = m ? 1.0 : 0.6; if (m) { climbOn(m, L); L.none = 0; } else if (!c.length && (L.none = (L.none || 0) + 1) > 6 && L.a[0]) { const h = L.a[0]; release(h); climbOn(h, L); L.none = 0; } }          // (the last of them does not stand there and hold it for nobody)
         // hands on it up there: they have it over if nobody holds the foot and few hang on it
         let n = 0, near = false; for (const m of c) { if (m.hi > 0.66) near = true; } for (const m of around(L.x, P.zOf(-0.4), 1.5)) if (m.task === L && m.s === D && m.top && fights(m) && m.pose === "shove") n++;
-        L.push = Math.max(0, L.push + dt * (near ? -0.25 : n ? 0.115 * n - 0.045 * c.length - (L.a[0] ? 0.05 : 0) : -0.10)); if (L.push >= 1) { L.st = "fall"; L.v = 0.25; L.t = 0; ev("topple", L.x, P.zOf(-P.half - 1), L.i); if (c.length) for (const q of units) if (q.s === A && q.live && Math.abs(q.x - L.x) < 14) q.mor -= 0.025; }
+        L.push = Math.max(0, L.push + dt * (near ? -0.25 : n ? 0.10 * n - 0.045 * c.length - (L.a[0] ? 0.05 : 0) : -0.10)); if (L.push >= 1) { L.st = "fall"; L.v = 0.25; L.t = 0; ev("topple", L.x, P.zOf(-P.half - 1), L.i); if (c.length) for (const q of units) if (q.s === A && q.live && Math.abs(q.x - L.x) < 14) q.mor -= 0.025; }
         return;
       }
       if (L.st === "fall") {                            // out it goes, with whoever is on it
@@ -214,14 +217,16 @@
 
     // ---------------------------------------------------------- one man on it
     function climbOn(m, L) { m.st = m === B.you ? m.st : "climb"; m.lad = L; m.hi = m === B.you ? 0 : -1; m.down = 0; m.wait = 0; m.ov = 0; m.foe = null; if (m.w === "pike") m.w = "sword"; L.climb.push(m); }
-    SG.climbOn = climbOn;
+    SG.climbOn = climbOn; SG.head = head;
+    // the trunk is on his right, or on his left
+    SG.logRight = (m) => (m.hj % 2 === 1) === (P.dir > 0);
     // he leaves it, for whatever reason, where he is
     SG.off = function (m) { const L = m.lad; if (!L) return; const i = L.climb.indexOf(m); if (i >= 0) L.climb.splice(i, 1); m.lad = null; m.down = 0; if (m.guard) m.guard = 0; if (m.hi > 0.02) { m.air = 1; m.vy = 0; } };
     // one step of a man who hangs on it. want: 1 up, -1 down, 0 he stays. -> "over" | "foot" | null
     SG.hang = function (m, dt, want) {
       const L = m.lad; if (L.st === "fall") { SG.rung(L, m.hi, m); m.vx = m.vz = 0; m.sp = 0; return null; }
       if (m.ov > 0) {                                   // a leg over the edge, then the other
-        m.ov = Math.min(1, m.ov + dt / 0.75); SG.rung(L, 0.9, AT); const k = ss(0, 1, m.ov); m.x = AT.x; m.z = AT.z + (P.zOf(-0.35) - AT.z) * k; m.y = AT.y + (P.top - AT.y) * k + 0.55 * Math.sin(k * PI); m.sp = 0.8; m.way += dt * 0.5;
+        m.ov = Math.min(1, m.ov + dt / 0.75); SG.rung(L, 0.9, AT); const k = ss(0, 1, m.ov); m.x = AT.x; m.z = AT.z + (P.zOf(-0.35) - AT.z) * k; m.y = AT.y + (P.top - AT.y) * k + 0.75 * Math.sin(k * PI); m.sp = 0.8; m.way += dt * 0.5;
         if (m.ov < 1) return null; SG.off(m); m.air = 0; m.top = 1; m.y = P.top; m.ov = 0; return "over";
       }
       let v = 0; if (want > 0) { v = 1.0 * (1 - 0.35 * m.fat); for (const q of L.climb) if (q !== m && q.hi > m.hi && q.hi - m.hi < 1.35 / P.LEN) v = 0; } else if (want < 0) { v = -1.3; for (const q of L.climb) if (q !== m && q.hi >= 0 && q.hi < m.hi && m.hi - q.hi < 1.35 / P.LEN) v = 0; }
@@ -282,7 +287,7 @@
       const h = m.haul; if (!h || f && dist < 1.9 && !(h === SG.ram && m.glue)) { release(m); return null; }
       if (h === SG.ram) {
         const p = ramSlot(m.hj), d = Math.hypot(p.x - m.x, p.z - m.z);
-        if (m.glue || d < 0.28) { m.glue = 1; const s = Math.hypot(p.x - m.x, p.z - m.z); m.x = p.x; m.z = p.z; m.y = SG.floor(m); m.vx = m.vz = 0; m.sp = dt > 0 ? s / dt : 0; m.way += h.dv || 0; m.yaw = turn(m.yaw, P.yawIn, 5 * dt); m.fat = cl(m.fat + dt * (h.st === "swing" ? 0.010 : 0.004), 0, 1); return "set"; }
+        if (m.glue || d < 0.28) { m.glue = 1; const s = Math.hypot(p.x - m.x, p.z - m.z); m.vx = dt > 0 ? (p.x - m.x) / dt : 0; m.vz = dt > 0 ? (p.z - m.z) / dt : 0; m.x = p.x; m.z = p.z; m.y = SG.floor(m); m.sp = dt > 0 ? s / dt : 0; m.way += h.dv || 0; m.yaw = turn(m.yaw, P.yawIn, 5 * dt); m.fat = cl(m.fat + dt * (h.st === "swing" ? 0.010 : 0.004), 0, 1); return "set"; }
         G.x = p.x; G.z = p.z; G.max = m.K.run * 0.9; G.face = d > 1 ? Math.atan2(p.x - m.x, p.z - m.z) : P.yawIn; G.look = 0; return G;
       }
       const L = h, u = L.u, go = GO[u.order.k] && !u.rout, near = P.b(u.z) > -24, foot = -P.half - P.FO; G.max = m.K.pace * 1.35; G.look = 0;

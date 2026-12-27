@@ -6,7 +6,9 @@
    stream, olives and cypresses at the edges, hills in the haze, and a sun
    low enough to be in somebody's eyes.
 
-     F.build({ seed, biome, river, high }) -> field
+     F.build({ seed, biome, river, high, wall }) -> field
+       wall: an anc_siege.js plan. The ground is levelled for it, anc_walls.js puts
+       it there and the town behind it; field.wall, field.step(dt, gate)
        field.h(x, z)      height, metres
        field.rough(x, z)  0..1: how far this ground pulls a line apart
        field.sun          {x, z}: where the low sun stands (unit, ground plan)
@@ -44,14 +46,16 @@
     const hz = (o.high || 0) * 46, hx = (rnd() - 0.5) * 30, hy = o.high ? 5.2 * (0.8 + 0.3 * K.roll) : 0;
     const bx = (rnd() < 0.5 ? -1 : 1) * (26 + rnd() * 14), bz = (rnd() - 0.5) * 18, br = 9 + rnd() * 5;      // the broken ground
     const rz = o.river ? (o.high >= 0 ? 6 : -6) : 1e9, rp = rnd() * TAU, rAt = (x) => rz + 5 * Math.sin(x * 0.035 + rp);
+    const P = o.wall || null, inTown = (z, b) => !!P && P.b(z) > b;
     const h = function (x, z) {
       const d = Math.hypot(x, z), far = sm(70, 260, d);
       let y = (vn(x * 0.03 + 9, z * 0.03) - 0.5) * 1.5 * K.roll + (vn(x * 0.11, z * 0.11 + 5) - 0.5) * 0.34;
       if (hy) y += hy * Math.exp(-(Math.pow((x - hx) / 46, 2) + Math.pow((z - hz) / 26, 2)));
       if (o.river) y -= 1.15 * Math.exp(-Math.pow((z - rAt(x)) / 3.4, 2));
-      return y + far * ((vn(x * 0.009, z * 0.009) - 0.32) * 46 + 4) * (0.6 + 0.4 * K.roll);
+      y += far * ((vn(x * 0.009, z * 0.009) - 0.32) * 46 + 4) * (0.6 + 0.4 * K.roll); return P ? P.flat(x, z, y) : y;
     };
     const rough = function (x, z) {
+      if (inTown(z, -13)) return 0;
       let r = 1 - sm(br * 0.55, br, Math.hypot((x - bx) * 0.8, z - bz));
       if (o.river) r = Math.max(r, 1 - sm(1.6, 3.8, Math.abs(z - rAt(x))));
       const g = Math.hypot(h(x + 1, z) - h(x - 1, z), h(x, z + 1) - h(x, z - 1)) / 2; return cl(Math.max(r, (g - 0.16) * 2.2), 0, 1);
@@ -65,7 +69,7 @@
     const pos = [], col = [], uv = [], idx = [];
     for (let j = 0; j <= NG; j++) for (let i = 0; i <= NG; i++) {
       const x = axis(i), z = axis(j), y = h(x, z), r = rough(x, z), v = vn(x * 0.06 + 3, z * 0.06 + 1), w = vn(x * 0.24, z * 0.24);
-      c.copy(cA).lerp(cB, sm(0.35, 0.75, v)).lerp(cC, cl(r * 0.85 + sm(0.62, 0.9, w) * 0.4, 0, 1));
+      c.copy(cA).lerp(cB, sm(0.35, 0.75, v)).lerp(cC, cl(r * 0.85 + sm(0.62, 0.9, w) * 0.4 + (P ? 0.8 * sm(-7, 1, P.b(z)) * (0.75 + 0.5 * w) : 0), 0, 1));          // (in a town nothing grows where people walk)
       if (o.river) c.lerp(wet, 0.8 * Math.exp(-Math.pow((z - rAt(x)) / 2.6, 2)));
       const k = 0.88 + 0.20 * w; pos.push(x, y, z); col.push(c.r * k, c.g * k, c.b * k); uv.push(x / 5.5, z / 5.5);
     }
@@ -86,7 +90,7 @@
     const bl = []; for (let i = 0; i < 7; i++) { const a = i / 7 * TAU, d = 0.05 + 0.05 * (i % 3), H = 0.20 + 0.09 * (i % 4), lx = Math.sin(a) * 0.12, lz = Math.cos(a) * 0.12, px = Math.cos(a) * 0.016, pz = -Math.sin(a) * 0.016; bl.push(Math.sin(a) * d - px, 0, Math.cos(a) * d - pz, Math.sin(a) * d + px, 0, Math.cos(a) * d + pz, Math.sin(a) * d + lx, H, Math.cos(a) * d + lz); }
     const bg = keep(new THREE.BufferGeometry()); bg.setAttribute("position", new THREE.Float32BufferAttribute(bl, 3)); bg.setAttribute("normal", new THREE.Float32BufferAttribute(bl.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
     const bm = look(new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide })), tufts = [], NT = Math.round((PHONE ? 1300 : 5200) * K.tuft);
-    for (let i = 0; i < NT; i++) { const d = Math.pow(rnd(), 0.7) * 105, a = rnd() * TAU, x = Math.sin(a) * d, z = Math.cos(a) * d; if (o.river && Math.abs(z - rAt(x)) < 1.8) continue; const cc = new THREE.Color(rnd() < 0.6 ? K.a : K.b).multiplyScalar(0.78 + rnd() * 0.4); tufts.push({ x, z, y: h(x, z) - 0.02, ry: rnd() * TAU, s: 0.7 + rnd() * 1.1, c: cc }); }
+    for (let i = 0; i < NT; i++) { const d = Math.pow(rnd(), 0.7) * 105, a = rnd() * TAU, x = Math.sin(a) * d, z = Math.cos(a) * d; if (o.river && Math.abs(z - rAt(x)) < 1.8 || inTown(z, -2.2)) continue; const cc = new THREE.Color(rnd() < 0.6 ? K.a : K.b).multiplyScalar(0.78 + rnd() * 0.4); tufts.push({ x, z, y: h(x, z) - 0.02, ry: rnd() * TAU, s: 0.7 + rnd() * 1.1, c: cc }); }
     inst(bg, bm, tufts, "field-grass");
 
     // ---- olives and cypresses round the edges (nobody has to fight inside one)
@@ -97,15 +101,17 @@
     [[0.9, 2.5, 0.2, 1.05], [-0.8, 2.6, -0.3, 1.1], [0.05, 3.0, 0.1, 1.2], [0.1, 2.35, -0.9, 0.85], [-0.2, 2.4, 0.95, 0.9]].forEach((t, i) => ol.add(lump(t[3], 1, 0.72, 1, i), i % 2 ? 0x7d8b62 : 0x6f7f58, m4(t[0], t[1], t[2]), shadeY(1.7, 3.6)));
     const cy = new M(); cy.add(new THREE.CylinderGeometry(0.10, 0.16, 1, 6), 0x5b4836, m4(0, 0.4, 0)); cy.add(lump(1, 0.78, 3.3, 0.78, 2), 0x3c5236, m4(0, 3.9, 0), shadeY(0.8, 6.5));
     const oG = keep(ol.done()), cG = keep(cy.done()), oL = [], cL = [];
-    for (let i = 0; i < K.tree * 5; i++) { const a = rnd() * TAU, d = 78 + Math.pow(rnd(), 1.4) * 190, x = Math.sin(a) * d * 1.1, z = Math.cos(a) * d, t = { x, z, y: h(x, z) - 0.12, ry: rnd() * TAU, s: 0.9 + rnd() * 0.7, c: new THREE.Color().setScalar(0.85 + rnd() * 0.25) }; (rnd() < 0.72 ? oL : cL).push(t); }
+    for (let i = 0; i < K.tree * 5; i++) { const a = rnd() * TAU, d = 78 + Math.pow(rnd(), 1.4) * 190, x = Math.sin(a) * d * 1.1, z = Math.cos(a) * d; if (inTown(z, -14)) continue; const t = { x, z, y: h(x, z) - 0.12, ry: rnd() * TAU, s: 0.9 + rnd() * 0.7, c: new THREE.Color().setScalar(0.85 + rnd() * 0.25) }; (rnd() < 0.72 ? oL : cL).push(t); }
     inst(oG, vm, oL, "field-olives"); inst(cG, vm, cL, "field-cypress");
 
     // ---- stones: the broken ground has them, and what is left lies about
     const sg = new M(); sg.add(lump(0.5, 1.2, 0.72, 0.95, 5), 0xa39c8c, null, shadeY(-0.4, 0.4)); const sG = keep(sg.done()), st = [];
-    for (let i = 0; i < K.stone; i++) { const a = rnd() * TAU, d = 20 + rnd() * 120, x = Math.sin(a) * d, z = Math.cos(a) * d; if (Math.abs(x) < 34 && Math.abs(z) < 60 && rnd() < 0.8) continue; st.push({ x, z, y: h(x, z) + 0.02, ry: rnd() * TAU, s: 0.4 + rnd() * 1.6 }); }
-    for (let i = 0; i < (PHONE ? 26 : 54); i++) { const a = rnd() * TAU, d = Math.sqrt(rnd()) * br * 0.95, x = bx + Math.sin(a) * d / 0.8, z = bz + Math.cos(a) * d; st.push({ x, z, y: h(x, z) - 0.02, ry: rnd() * TAU, s: 0.22 + Math.pow(rnd(), 3) * 1.1 }); }
+    for (let i = 0; i < K.stone; i++) { const a = rnd() * TAU, d = 20 + rnd() * 120, x = Math.sin(a) * d, z = Math.cos(a) * d; if (Math.abs(x) < 34 && Math.abs(z) < 60 && rnd() < 0.8 || inTown(z, -9)) continue; st.push({ x, z, y: h(x, z) + 0.02, ry: rnd() * TAU, s: 0.4 + rnd() * 1.6 }); }
+    for (let i = 0; i < (PHONE ? 26 : 54); i++) { const a = rnd() * TAU, d = Math.sqrt(rnd()) * br * 0.95, x = bx + Math.sin(a) * d / 0.8, z = bz + Math.cos(a) * d; if (!inTown(z, -13)) st.push({ x, z, y: h(x, z) - 0.02, ry: rnd() * TAU, s: 0.22 + Math.pow(rnd(), 3) * 1.1 }); }
     inst(sG, vm, st, "field-stones");
     if (o.river) { const pg = keep(new THREE.PlaneGeometry(EDGE * 1.2, 5.6, 60, 1).rotateX(-Math.PI / 2)), P = pg.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i) + rAt(x); P.setXYZ(i, x, h(x, rAt(x)) + 0.42, z); } const w = new THREE.Mesh(pg, keep(new THREE.MeshLambertMaterial({ color: 0x6d8f96, transparent: true, opacity: 0.72 }))); w.name = "field-stream"; root.add(w); }
+
+    const walls = P ? WAR.ancWalls.build(P, { root, h, rnd, keep, look, inst }) : null;
 
     // ---- the sky: one dome, the low sun burnt into its haze
     const sa = rnd() * TAU, sun = { x: Math.sin(sa), z: Math.cos(sa) }, el = 0.36 + rnd() * 0.22;
@@ -125,6 +131,7 @@
     return {
       // the page writes its own noon back into its lights every frame (core/microboot.js, order 9): this puts ours over it
       light() { if (L) L.intensity = 1.02; if (HL) { HL.color.setHex(0xcfe0ee); if (HL.groundColor) HL.groundColor.copy(gc); HL.intensity = 0.72; } if (CBZ.scene.fog) CBZ.scene.fog.color.copy(hazeC); },
+      wall: P, step(dt, gate) { if (walls) walls.step(dt, gate); },
       h, rough, sun, sunEl: el, dust: K.dust, R, root, river: o.river ? rAt : null, broken: { x: bx, z: bz, r: br },
       dispose() {
         CBZ.scene.remove(root); for (const x of own) if (x && x.dispose) x.dispose();

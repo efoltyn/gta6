@@ -268,7 +268,7 @@
           if (!p.hitM) for (const m of around(p.x, p.z, 0.62)) {
             if (m.s === p.s && p.t < 0.45 || m.st === "down" || m === p.by) continue;
             const top = m.h ? 2.6 : 1.82, up = p.y - m.y; if (up > top || up < -0.05 || Math.hypot(m.x - p.x, m.z - p.z) > (m.shield ? 0.46 : 0.34)) continue;
-            const v = Math.hypot(p.vx, p.vy, p.vz), res = hurt(m, p.by, p.x - p.vx * 0.2, p.z - p.vz * 0.2, p.stone ? Math.max(up, 1.5) : up, p.stone ? 34 + v * 3 : 40 + v * 2.6, p.stone ? "stone" : "javelin");
+            const v = Math.hypot(p.vx, p.vy, p.vz), res = hurt(m, p.by, p.x - p.vx * 0.2, p.z - p.vz * 0.2, p.stone ? Math.max(up, 1.5) : up, p.stone ? 28 + v * 3 : 40 + v * 2.6, p.stone ? "stone" : "javelin");
             if (res === "miss") continue; if (p.stone) { ev("stone", m.x, m.z, res); p.vx *= -0.2; p.vz *= -0.2; p.vy = 0.5; p.hitM = 1; p.by = m; break; }
             if (res === "shield") {                     // it stands in the board, and hangs there
               const a = Math.atan2(p.vx, p.vz) - m.yaw; (m.sj || (m.sj = [])).push({ y: cl(up, 0.5, 1.5) - 0.92, x: R() * 0.44 - 0.22, a: a + bell() * 0.5, e: Math.atan2(p.vy, Math.hypot(p.vx, p.vz)) }); p.st = "gone"; ev("thud", m.x, m.z); if (m.sj.length >= (m === B.you ? 4 : 3) && !m.h) dropShield(m);          // that is what the javelins were for: nobody can hold it up now
