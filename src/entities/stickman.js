@@ -990,7 +990,7 @@
     E.SHOP_STOCK.boutique = ["Fedora", "Homburg", "Trilby", "Top Hat", "Bowler", "Pork Pie", "Boater", "Beret", "Crown"];
     E.SHOP_STOCK.barber = ["Flat Cap", "Newsboy Cap", "Trucker Cap", "Motorbike Helmet", "Sombrero", "Viking Helmet", "Pirate Hat", "Wizard Hat", "Propeller Beanie"];
     // (a bootmaker's or a tailor's own list means nothing here either: city/trades.js)
-    for (const r of CBZ.shopTrades || []) if (/clothing/.test(r[0])) r[2].stock = "clothing";
+    for (const r of CBZ.shopTrades || []) if (/clothing/.test(r[0])) { r[2].stock = "clothing"; r[2]._goods = null; }
     // THE JEWELLER and the pawn shop: every piece the library has, in the economy's own slots
     if (JW) {
       for (const sj of SHOP_JEWELS) if (!E.ITEMS[sj[0]]) E.ITEMS[sj[0]] = { value: sj[2], tag: "wearable", slot: sj[3], drip: sj[4], jewelLook: sj[1] };

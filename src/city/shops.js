@@ -714,6 +714,7 @@
     if (t && t.id === "bail") return [["A bond's premium", 100, 3], ["A bond's premium", 250, 1]];
     if (t && t.id === "optician") return [["Eyes tested", 25, 2]];
     if (t && (t.id === "books" || t.id === "camera")) return t.id === "camera" ? [["A film developed", 14, 3], ["A portrait", 40, 1]] : [];
+    if (t && kind === "hardware") return [];                               // (keys are cut at a hardware shop, not a newsstand)
     if (kind === "bar") { const d = Math.max(4, Math.round(ticketOf("bar"))); return [["A beer", d, 5], ["Two beers", d * 2, 4], ["A round", d * 4, 2], ["Whiskey", d + 4, 3]]; }
     if (kind === "barber" && CBZ.barber) return CBZ.barber.cuts().map(function (h) { return [h.name, h.cost, 3]; });
     return SERVICE[kind] || [];
