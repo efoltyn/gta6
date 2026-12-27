@@ -133,7 +133,7 @@ for (const frontier of [false, true]) for (const phone of [false, true]) {
       assert.ok(C.carHoodPose(c, 0, end));
       if (phone) for (const stage of [0, 1, 2, 3]) {
         const b = C.engineBay.build(C.engineBay.frameFor(c, end), kind, stage);
-        assert.ok(b.tris > 0 && b.tris <= 2750, kind + " " + stage + ": " + b.tris);
+        assert.ok(b.tris > 0 && b.tris <= 2650, kind + " " + stage + ": " + b.tris);
       }
     }
     C.carBench.tend({ x: 0, y: 0, z: 32 });
