@@ -2329,19 +2329,11 @@
     STATS.peakRigs = Math.max(STATS.peakRigs, rigCount(false));
     return true;
   }
-  let _shieldGeo = null, _shieldMat = null;
+  // (entities/riotshield.js, held by entities/shieldarm.js: raised behind a line, and it stops what hits it)
+  let shieldN = 0;
   function giveShield(ped) {
-    if (!ped || !ped.group) return;
-    if (!_shieldGeo) {
-      _shieldGeo = new THREE.BoxGeometry(0.62, 1.05, 0.04);
-      _shieldMat = new THREE.MeshLambertMaterial({ color: 0xc8d6e2, transparent: true, opacity: 0.55, depthWrite: false });
-      _shieldMat._shared = true;
-    }
-    const s = new THREE.Mesh(_shieldGeo, _shieldMat);
-    s.position.set(-0.12, 1.05, 0.42);
-    s.userData.mobShield = true;
-    ped.group.add(s);
-    ped._mobShield = s;
+    const RS = CBZ.riotShield; if (!ped || !ped.char || !RS) return;
+    const H = RS.take(ped, "clear", { word: "POLICE", up: true, seed: 3 + (shieldN++ % 7) }); ped._mobShield = H && H.obj;
   }
   function dropRig(i) {
     const k = arig[i]; arig[i] = -1;
@@ -3290,7 +3282,7 @@
     // (a big flag on its pole goes over like a pole, and lies: as one stiff body it came to rest on the cloth, standing up)
     const fl = pr && pr.userData.bigFlag; if (fl) { const p = ped.group ? ped.group.position : ped.pos; if (pr.parent) pr.parent.remove(pr); FALLEN.push({ k: "flag", x: p.x, y: floorAt(p.x, p.z), z: p.z, h: Math.atan2(vx, vz), flag: fl, t: CLOCK }); if (FALLEN.length > FALLEN_CAP) FALLEN.shift(); DROPS.flat++; }
     else if (pr) loosen(pr, vx, vz);
-    if (sh) loosen(sh, vx * 0.6, vz * 0.6);
+    if (sh && CBZ.riotShield && CBZ.riotShield.of(ped)) CBZ.riotShield.drop(ped, { x: vx * 0.6, z: vz * 0.6 });
     return true;
   }
   // an instanced person goes down (or breaks and runs): what they held drops
@@ -3309,15 +3301,15 @@
     const props = PP();
     const near = !cam || Math.hypot(x - cam.x, z - cam.z) < PROP_PHYS_R;
     const root = arenaRoot();
-    if (near && root && CBZ.debris && CBZ.debris.adopt && physRoom() && (r === ROLE.officer || props)) {
+    if (near && root && r === ROLE.officer && CBZ.riotShield) { CBZ.riotShield.fall(CBZ.riotShield.model("clear", { word: "POLICE", seed: 3 + i }), root, x + Math.sin(h) * 0.42, y + 1.05, z + Math.cos(h) * 0.42, h, { x: vx * 0.6, z: vz * 0.6 }); return true; }
+    if (near && root && r !== ROLE.officer && CBZ.debris && CBZ.debris.adopt && physRoom() && props) {
       // the same prop a full rig carries, built in their hands, then let go
       const holder = new THREE.Group();
       holder.position.set(x, y, z); holder.rotation.y = h;
       root.add(holder);
       const fake = { group: holder, char: null, pos: holder.position };
       try {
-        if (r === ROLE.officer) giveShield(fake);
-        else if (r === ROLE.sign) props.sign(fake, m ? m.slogans[asign[i] % m.slogans.length] : "HEAR US", m ? m.support : false);
+        if (r === ROLE.sign) props.sign(fake, m ? m.slogans[asign[i] % m.slogans.length] : "HEAR US", m ? m.support : false);
         else if (r === ROLE.leader) {
           // the same horn a full rig holds, in the fist the clip held it in
           if (props.bullhorn) props.bullhorn(fake);
@@ -3533,7 +3525,9 @@
     fg.setIndex(idx); fg.clearGroups(); fg.addGroup(0, 12, 0); fg.addGroup(12, 24, 1);
     SH_ = {
       box: new THREE.BoxGeometry(1, 1, 1), horn: horn.geometry, flag: fg,
-      shield: new THREE.MeshLambertMaterial({ color: 0xc8d6e2, transparent: true, opacity: 0.55, depthWrite: false }),
+      // (a riot shield as far men have it: curved, and see-through; one unit each way)
+      shieldG: new THREE.CylinderGeometry(1.56, 1.56, 1, 6, 1, true, -0.326, 0.652).translate(0, 0, -1.5).scale(1, 1, 1.6),
+      shield: new THREE.MeshLambertMaterial({ color: 0xdbe6ea, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide }),
       stick: new THREE.MeshLambertMaterial({ color: 0x8a6a44 }),
       hornM: horn.material, phoneM: new THREE.MeshLambertMaterial({ color: 0x15171a }),
       signMats: Object.create(null), flagMats: Object.create(null),
@@ -3546,7 +3540,7 @@
     const grp = new THREE.Group(); grp.name = name; grp.userData.dynamic = true;
     parent.add(grp);
     const P = {};
-    P.shield = instanced(X.box, X.shield, held ? 160 : 120);
+    P.shield = instanced(X.shieldG, X.shield, held ? 160 : 120);
     P.stick = instanced(X.box, X.stick, STICK_CAP);
     for (const k of PARTS) grp.add(P[k]);
     const set = { root: grp, parts: P, signs: Object.create(null), flags: Object.create(null), horn: null, phone: null };
@@ -3865,7 +3859,7 @@
       const r = arole[i], cl = S.clip[i];
       base(ahd[i], 0);
       if (r === ROLE.officer) {
-        if (P.shield.count < P.shield.instanceMatrix.count) { putBox(P.shield, P.shield.count, x, y, z, -0.1, 1.05, 0.42, 0, 0, 0.6, 1.0, 0.04); P.shield.count++; }
+        if (P.shield.count < P.shield.instanceMatrix.count) { putBox(P.shield, P.shield.count, x, y, z, 0.05, 1.05, 0.42, 0, 0, 0.61, 0.915, 0.39); P.shield.count++; }
       } else if (r === ROLE.sign) {
         if (cl !== CL.sign && cl !== CL.signWalk) continue;
         // the same placard a full rig holds (president_public.js giveSign),
@@ -3926,7 +3920,7 @@
       // a bullhorn stands on its bell, as it is put down
       if (f.k === "horn") { base(f.h, Math.PI / 2); if (R_.horn && R_.horn.count < R_.horn.instanceMatrix.count) putBox(R_.horn, R_.horn.count++, f.x, f.y + 0.251, f.z, 0, 0, 0, 0, 0, 1, 1, 1); continue; }
       base(f.h, -Math.PI / 2);
-      if (f.k === "shield") { if (P.shield.count < P.shield.instanceMatrix.count) { putBox(P.shield, P.shield.count++, f.x, f.y, f.z, 0.3, 0.5, 0.03, 0, 0, 0.6, 1.0, 0.04); } continue; }
+      if (f.k === "shield") { if (P.shield.count < P.shield.instanceMatrix.count) { putBox(P.shield, P.shield.count++, f.x, f.y, f.z, 0.3, 0.5, 0.05, 0, 0, 0.61, 0.915, 0.39); } continue; }
       if (f.k === "sign") {
         // face up, the board resting on its own stick (the laid rig prop's frame)
         const sm = signMesh(R_, f.text, f.support);

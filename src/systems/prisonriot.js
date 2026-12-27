@@ -276,7 +276,7 @@
     } });
   }
   KIT.onTrayHit(function (h, by, dir, y, v) {
-    if (KIT.shielded(h, dir)) { h._rshield.kick = 1; return "shield"; }
+    if (CBZ.riotShield && CBZ.riotShield.stops(h, pos(h).x - dir.x * 0.3, y, pos(h).z - dir.z * 0.3, dir.x, 0, dir.z, "tray", Math.min(1.6, v / 9))) return "shield";
     const head = y - pos(h).y > 1.45, k = Math.min(1, v / 13);
     if (h === P) { if (CBZ.hurtPlayer) CBZ.hurtPlayer(4, P.pos.x - dir.x * 2, P.pos.z - dir.z * 2, { melee: true, blunt: "tray", power: 0.25, zone: head ? "head" : "body", stun: 0.18, shake: 0.35, by }); return null; }
     if (CBZ.verbs && CBZ.verbs.react) CBZ.verbs.react(h, { zone: head ? "head" : "body", reaction: head ? undefined : "stagger", kind: "cross", dir, power: 0.35 + 0.3 * k, stagger: true });
@@ -565,7 +565,9 @@
       const p = P.pos, ax = (p.x - L.x) * L.dx + (p.z - L.z) * L.dz, sx = Math.abs(-(p.x - L.x) * L.dz + (p.z - L.z) * L.dx);
       if (sx < L.g.length * 0.46 + 0.5 && ax > -0.3 && ax < 6 && now() > L.you) {
         if (ax > 1.15) { L.you = now() + 3; DUTY.say(near1(p), SAY.you, 1.5); }
-        else { L.you = now() + 1.8; const g = near1(p); bash(g); if (CBZ.hurtPlayer) CBZ.hurtPlayer(6, pos(g).x, pos(g).z, { melee: true, blunt: "shield", power: 0.35, zone: "body", stun: 0.3, by: g }); if (CBZ.verbs && CBZ.verbs.knockdown && CBZ.verbs.playerActor && rng() < 0.45) CBZ.verbs.knockdown(CBZ.verbs.playerActor(), { dir: { x: L.dx, z: L.dz }, dur: 1.2, ko: false }); }
+        else { L.you = now() + 1.8; const g = near1(p), me = CBZ.player, RS = CBZ.riotShield; bash(g);
+          const his = !!RS && RS.stops(me, p.x - L.dx * 0.3, 1.1, p.z - L.dz * 0.3, L.dx, 0, L.dz, "shield", 1);
+          if (!his && CBZ.hurtPlayer) CBZ.hurtPlayer(6, pos(g).x, pos(g).z, { melee: true, blunt: "shield", power: 0.35, zone: "body", stun: 0.3, by: g }); if (!his && CBZ.verbs && CBZ.verbs.knockdown && CBZ.verbs.playerActor && rng() < 0.45) CBZ.verbs.knockdown(CBZ.verbs.playerActor(), { dir: { x: L.dx, z: L.dz }, dur: 1.2, ko: false }); }
       }
     }
     // one of them runs at it
@@ -576,13 +578,18 @@
     }
   }
   function near1(p) { let b = L.g[0], bd = 1e9; for (const g of L.g) { const d = Math.hypot(pos(g).x - p.x, pos(g).z - p.z); if (d < bd) { bd = d; b = g; } } return b; }
-  function bash(g) { if (g._rshield) g._rshield.kick = 1; g.char.punchKind = "shove"; g.char.punchDur = 0.3; g.char.punchT = 0.3; sfx("thud", pos(g).x, pos(g).z, 0.8); }
+  // the shield, if he has one (systems/verbs_strike.js finds who it meets); else his hands
+  function bash(g, n, o) {
+    const RS = CBZ.riotShield; if (RS && RS.held(g) && CBZ.verbs && CBZ.verbs.strike) { g._bashN = (g._bashN | 0) + 1; return CBZ.verbs.strike(g, n || null, Object.assign({ kind: ["shieldFace", "shieldEdge", "shieldFace", "shieldSweep"][g._bashN & 3] }, o)); }
+    g.char.punchKind = "shove"; g.char.punchDur = 0.3; g.char.punchT = 0.3; sfx("thud", pos(g).x, pos(g).z, 0.8); return null;
+  }
   // the shield in his chest: back, or over
   function press(r, g) {
-    if (now() < (g._bashT || 0) || dist(r.n, g) > 1.5) return; g._bashT = now() + 0.9 + rng() * 0.7; bash(g);
+    if (now() < (g._bashT || 0) || dist(r.n, g) > 1.5) return; g._bashT = now() + 0.9 + rng() * 0.7;
     const l = dist(r.n, g) || 1, dir = { x: (pos(r.n).x - pos(g).x) / l, z: (pos(r.n).z - pos(g).z) / l }, V = CBZ.verbs; r.nerve -= 0.22; r.wind -= 0.06;
     if (!V) return; if (r.n.foe) { r.n.foe = null; r.n.aiState = "wander"; r.st = "in"; }
-    if (rng() < 0.35 && V.knockdown) { if (mine(r.n)) DUTY.drop(r.n, "bashed"); V.knockdown(r.n, { dir, ko: false, dur: 1.2 + rng(), power: 0.6 }); r.nerve = 0; } else if (V.react) V.react(r.n, { zone: "body", reaction: "stagger", kind: "shove", dir, power: 0.8, stagger: true });
+    const over = rng() < 0.35; if (bash(g, r.n, { heavy: over, onLand(res) { if (res.reaction === "knockdown") { if (mine(r.n)) DUTY.drop(r.n, "bashed"); r.nerve = 0; } } })) return;
+    if (over && V.knockdown) { if (mine(r.n)) DUTY.drop(r.n, "bashed"); V.knockdown(r.n, { dir, ko: false, dur: 1.2 + rng(), power: 0.6 }); r.nerve = 0; } else if (V.react) V.react(r.n, { zone: "body", reaction: "stagger", kind: "shove", dir, power: 0.8, stagger: true });
   }
   function rush(r, g) {
     if (!g) return; if (mine(r.n)) DUTY.drop(r.n, "rush");
@@ -592,7 +599,7 @@
       const V = CBZ.verbs, l = d || 1, dir = { x: (pos(g).x - pos(n).x) / l, z: (pos(g).z - pos(n).z) / l }; r.wind -= 0.25; r.rush++;
       n.char.punchKind = "shove"; n.char.punchDur = 0.3; n.char.punchT = 0.3; sfx("thud", pos(g).x, pos(g).z, 1); roar(R.fx, R.fz, 0.6);
       // a shield and a set of feet against one man's run
-      if (rng() < (g._rshield ? 0.22 : 0.42)) { if (g._rshield) g._rshield.kick = 1; if (V && V.knockdown) V.knockdown(g, { dir, ko: false, dur: 1.5, power: 0.6 }); for (const o of men()) o.nerve += 0.06; if (V && V.react) V.react(n, { zone: "body", reaction: "stagger", dir: { x: -dir.x, z: -dir.z }, power: 0.4 }); }
+      if (rng() < (g._rshield ? 0.22 : 0.42)) { if (V && V.knockdown) V.knockdown(g, { dir, ko: false, dur: 1.5, power: 0.6 }); for (const o of men()) o.nerve += 0.06; if (V && V.react) V.react(n, { zone: "body", reaction: "stagger", dir: { x: -dir.x, z: -dir.z }, power: 0.4 }); }
       else { bash(g); if (V && V.react) V.react(g, { zone: "body", reaction: "stagger", dir, power: 0.45, stagger: true }); r.nerve = 0; if (V && V.knockdown) V.knockdown(n, { dir: { x: -dir.x, z: -dir.z }, ko: false, dur: 1.6 + rng(), power: 0.75 }); }
       return null;
     } });

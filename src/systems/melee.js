@@ -1010,7 +1010,7 @@
       this._landO = o;
       this._land = function (res) { felt(self.a, res); self.landed++; STATS.landed++; if (res.blocked) STATS.blocked++; if (res.ko) STATS.kos++; if (o && o.onLand) o.onLand(res); };
       this._whiff = function (res) { self.whiffs++; self.stam = Math.max(0, self.stam - 0.03); if (o && o.onWhiff) o.onWhiff(res); };
-      this._block = function (res) { felt(self.a, res); self.blocked++; STATS.blocked++; if (o && o.onBlocked) o.onBlocked(res); else if (o && o.onLand) o.onLand(res); };
+      this._block = function (res) { felt(self.a, res); self.blocked++; STATS.blocked++; if (o && o.onBlocked) o.onBlocked(res); else if (o && o.onLand && !res.shield) o.onLand(res); };
     }
     return this._land;
   };

@@ -58,6 +58,8 @@
   RS.of = (a) => { const ch = chOf(a); return (ch && ch._rsh) || null; };
   // held on the arm (not slung): the hand is taken
   RS.held = (a) => { const H = RS.of(a); return H && !H.slung && !H.S.dead ? H : null; };
+  // how much of what is shot at him from x z meets the sheet: 1 from before him, 0 from the side and from behind
+  RS.faces = (a, x, z) => { const H = RS.held(a); if (!H || H.up < 0.4 || !H.ch.group) return 0; const g = H.ch.group, dx = x - g.position.x, dz = z - g.position.z; return cl(((dx * Math.sin(g.rotation.y) + dz * Math.cos(g.rotation.y)) / (Math.hypot(dx, dz) || 1) - 0.45) / 0.4, 0, 1); };
   RS.up = (a) => { const H = RS.held(a); return !!H && H.up > 0.5; };
 
   RS.take = function (a, obj, o) {
@@ -203,6 +205,30 @@
     const h = cross(H.S, _oo, _dd, l + r + 0.02, r * 0.5, _hit); if (h) h.H = H; return h;
   };
 
+  /* something flung, a dog's jaws, a fist nobody follows: at x y z, going the way d; what = its row in BLUNT. True: the shield had it. */
+  const _sa = new V3(), _sb = new V3();
+  RS.stops = function (a, x, y, z, dx, dy, dz, what, force) {
+    const H = RS.held(a); if (!H) return false; const l = Math.hypot(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l; _sa.set(x - dx * 1.3, y - dy * 1.3, z - dz * 1.3); _sb.set(x + dx * 0.5, y + dy * 0.5, z + dz * 0.5);
+    const h = RS.meets(H, _sa, _sb, 0.06); if (!h || !h.front) return false; RS.hit(H, { s: h.s, y: h.y, melee: what || "rock", force: force == null ? 1 : force, dir: _sb.set(dx, dy, dz) }); return true;
+  };
+
+  /* HURT BY SOMETHING THAT WAS DECIDED, NOT FOLLOWED (every mode's damage calls ask here first): what of it reaches him, 0..1.
+     what: the cause as the game writes it ("gunned down", "shot", "explosion", "hit by a bottle"); by: whoever did it, his
+     gun prices the round; o: { point, origin, wkey, kind, pellets }. A blow that landed by contact has asked already. */
+  const SHOT = /shot|gunned|bullet|drive-by|raked|cut down|hail|sniper/i, BLAST = /explo|blast|airstrike|grenade|rocket|mortar/i, TEETH = /dog|hound|maul|bitten/i, FLUNG = /bottle|brick|rock|thrown/i, _ar = dice(77), _from = { x: 0, y: 0, z: 0 };
+  const roundIn = (by, o) => { const w = (o && o.wkey) || (by && by.weapon) || ""; if (w && CBZ.armour && CBZ.armour.roundOf(w)) return w; return /sniper|marksman/i.test(w) ? "300wm" : /rifle|carbine|ak|m4|lmg|machine ?gun/i.test(w) ? "556" : /shotgun/i.test(w) ? "buck" : "9mm"; };
+  RS.against = function (a, x, z, what, by, o) {
+    const H = RS.held(a); if (!H || x == null || !isFinite(x) || !what) return 1; const g = H.ch.group.position, dx = g.x - x, dz = g.z - z;
+    if (SHOT.test(what) || (o && o.kind === "bullet")) {
+      const from = o && o.origin, at = o && (o.point || o.impact), rd = roundIn(by, o), n = rd === "buck" || /shotgun/i.test(rd) ? 5 : 1; _from.x = from ? from.x : x; _from.z = from ? from.z : z; _from.y = from && from.y != null ? from.y : by && by.pos && by.pos.y != null ? by.pos.y + 1.45 : g.y + 1.45;
+      if (at && at.y != null) { _cf.set(_from.x, _from.y, _from.z); _cd.set(at.x, at.y, at.z).sub(_cf); const far = _cd.length() || 1; _cd.multiplyScalar(1 / far); const st = Math.max(0, far - 2.2); _cf.addScaledVector(_cd, st); H.obj.updateWorldMatrix(true, false); const h = cross(H.S, _cf, _cd, far - st + 0.3, 0, _hit); return h ? RS.hit(H, { s: h.s, y: h.y, round: rd, pellets: n, dir: _cd }) : 1; }
+      return RS.cover(a, _from, rd, _ar(), _ar(), { pellets: n });
+    }
+    if (BLAST.test(what) || (o && o.kind === "blast")) return RS.shock(a, dx, dz, 1 / (1 + Math.hypot(dx, dz) * 0.18));
+    const it = TEETH.test(what) ? "dog" : FLUNG.test(what) ? "bottle" : null; if (!it) return 1;
+    return RS.stops(a, g.x - dx * 0.2, g.y + (it === "dog" ? 0.95 : 1.2), g.z - dz * 0.2, dx, 0, dz, it, 1) ? 0 : 1;
+  };
+
   /* WHAT GOES THROUGH. threat and energy are the round's own (systems/armour.js). Clear sheet stops a pistol; a rifle and
      a load of buckshot go through it and lose some of their force. The ballistic one takes pistols all day, a rifle for a while. */
   const THREAT = { threat: 1, energy: 500, pellets: 1 };
@@ -227,7 +253,7 @@
       if (CBZ.bulletImpact && !h.quiet) { try { CBZ.bulletImpact(_wp, _wn, { kind: "spark", surface: clear ? "glass" : "metal", power: 0.6, dir: h.dir }); } catch (e) { /* no sparks here */ } }
       sound(clear ? "glass" : "armor_hit", _wp, { volume: clear ? 0.34 : 0.6, pitch: clear ? 1.5 + rnd() * 0.3 : 0.9 + rnd() * 0.2 }); if (clear) sound("thud", _wp, { volume: 0.4, pitch: 1.3 });
     }
-    if (h.noDamage) return thru;
+    if (h.noDamage) return thru; if (h.dmg != null) dmg = h.dmg;
     // the arm is driven in, and round, by where it was hit
     if (H) { const f = push * (K.kg > 6 ? 0.75 : 1); H.kick[3] += f * 6.5; H.kick[4] -= f * cl(s / 0.3, -1, 1) * 5; H.kick[5] -= f * cl(y / 0.45, -1, 1) * 5; H.alarm = H.t + 2.2; if (H.ch === CBZ.playerChar && CBZ.shake) CBZ.shake(0.10 + 0.35 * push); }
     wear(S, dmg, h); return thru;
@@ -282,10 +308,14 @@
 
   // ---- LET GO OF: it falls on its edge, goes over on its face and rocks still ---------------
   RS.drop = function (a, v) {
-    const H = RS.of(a); if (!H) return null; const o = H.obj, ch = H.ch; o.updateWorldMatrix(true, false); const root = rootOf(ch.group), M = new M4().copy(o.matrixWorld), s = new V3(); off(H); o.removeFromParent(); M.decompose(o.position, o.quaternion, s); o.scale.setScalar(1); root.add(o); RS.lod(H.S, false);
-    const yaw = Math.atan2(_g.set(0, 0, 1).applyQuaternion(o.quaternion).x, _g.z), sp = (v && v.speed) || 0, L = { obj: o, S: H.S, v: new V3((v && v.x) || Math.sin(yaw) * (0.4 + sp * 0.3), (v && v.y) || 0, (v && v.z) || Math.cos(yaw) * (0.4 + sp * 0.3)), t: 0, on: true, yaw, q0: o.quaternion.clone(), tip: 0, w: 0, hits: 0, from: a };
-    L.fl = floorAt(o.position.x, o.position.z, o.position.y); L.lean = leanAt(o.position, yaw, L); LYING.push(L); if (LYING.length > 14) { const q = LYING.shift(); q.obj.removeFromParent(); } return o;
+    const H = RS.of(a); if (!H) return null; const o = H.obj, ch = H.ch; o.updateWorldMatrix(true, false); const root = rootOf(ch.group), M = new M4().copy(o.matrixWorld), s = new V3(); off(H); o.removeFromParent(); M.decompose(o.position, o.quaternion, s); o.scale.setScalar(1); root.add(o); RS.lod(H.S, false); return fall(o, v, a);
   };
+  function fall(o, v, a) {
+    const S = RS.rec(o), yaw = Math.atan2(_g.set(0, 0, 1).applyQuaternion(o.quaternion).x, _g.z), sp = (v && v.speed) || 0, L = { obj: o, S, v: new V3((v && v.x) || Math.sin(yaw) * (0.4 + sp * 0.3), (v && v.y) || 0, (v && v.z) || Math.cos(yaw) * (0.4 + sp * 0.3)), t: 0, on: true, yaw, q0: o.quaternion.clone(), tip: 0, w: 0, hits: 0, from: a };
+    L.fl = floorAt(o.position.x, o.position.z, o.position.y); L.lean = leanAt(o.position, yaw, L); LYING.push(L); if (LYING.length > 14) { const q = LYING.shift(); q.obj.removeFromParent(); } return o;
+  }
+  // out of the hands of somebody who was only drawn (a crowd's far officer): upright at x y z, let go of
+  RS.fall = function (obj, root, x, y, z, yaw, v) { obj.removeFromParent(); root.add(obj); obj.position.set(x, y, z); obj.quaternion.setFromAxisAngle(Yax, yaw || 0); obj.scale.setScalar(1); return fall(obj, v, null); };
   // set down against a wall that is right before it
   const _c1 = new V3();
   function leanAt(p, yaw) { const C = CBZ.colliders; if (!C || !C.length) return null; const x = Math.sin(yaw), z = Math.cos(yaw), far = 0.55; for (const c of C) { if (c.y1 != null && c.y1 < p.y + 0.3) continue; for (let d = 0.1; d <= far; d += 0.09) { const px = p.x + x * d, pz = p.z + z * d; if (px > c.minX && px < c.maxX && pz > c.minZ && pz < c.maxZ && (c.y0 == null || c.y0 < p.y)) return { d }; } } return null; }
@@ -310,8 +340,27 @@
   }
   /* standing or lying where somebody put it */
   RS.put = function (obj, root, x, y, z, yaw, tip) { obj.removeFromParent(); root.add(obj); obj.scale.setScalar(1); const L = { obj, S: RS.rec(obj), v: new V3(), t: 0, on: false, yaw: yaw || 0, tip: tip == null ? Math.PI / 2 : tip, fl: y, phase: 1 }; const hh = L.S.K.h / 2, c = Math.cos(L.tip), s = Math.sin(L.tip); obj.quaternion.copy(rest(L, L.tip)); obj.position.set(x + Math.sin(L.yaw) * s * hh, y + Math.max(0.014, c * hh + 0.012), z + Math.cos(L.yaw) * s * hh); LYING.push(L); obj.updateMatrixWorld(true); return obj; };
+  /* A RACK OF THEM: drawn all at once until somebody takes one. list: where the middle of each stands in root's frame (M4). */
+  const RACKS = [];
+  RS.rack = function (root, kind, word, list) {
+    const G = RS.lib(kind), M = RS.matOf(kind, word), n = list.length, sheet = new THREE.InstancedMesh(RS.shaped(G, 0, false).sheet, M.sheet, n), parts = new THREE.InstancedMesh(G.low, M.solid, n), all = [parts, sheet];
+    if (G.pane) { const p = new THREE.InstancedMesh(G.pane, M.pane, n); p.renderOrder = 2; all.push(p); }
+    const lay = (i, m) => { for (const q of all) { q.setMatrixAt(i, m); q.instanceMatrix.needsUpdate = true; } };
+    const R = { root, kind, word, list, out: 0, n, reset() { this.out = 0; for (let i = 0; i < n; i++) lay(i, list[i]); }, left() { let c = 0; for (let i = 0; i < n; i++) if (!(this.out >> i & 1)) c++; return c; },
+      take(i) { if (i == null) { for (i = n - 1; i >= 0 && this.out >> i & 1; i--); } if (i < 0 || this.out >> i & 1) return null; this.out |= 1 << i; lay(i, _m.makeScale(0, 0, 0));
+        const o = RS.model(kind, { word, seed: 11 + i * 7 }); root.add(o); list[i].decompose(o.position, o.quaternion, o.scale); o.updateMatrixWorld(true); return o; } };
+    parts.castShadow = true; sheet.renderOrder = 2; for (const m of all) { m.userData.dynamic = true; root.add(m); } R.reset(); for (const m of all) m.computeBoundingSphere(); RACKS.push(R); return R;
+  };
+  // the nearest one there is to take up: { obj, at } lying or leaning, or { rack, i, at } in a rack
+  const _near = { obj: null, rack: null, i: 0, at: new V3(), kind: "clear", S: null }, _na = new V3();
+  RS.nearest = function (x, y, z, r) {
+    const L = RS.nearestLying(x, y, z, r); let bd = r, got = false; if (L) { bd = Math.hypot(L.obj.position.x - x, L.obj.position.z - z); _near.obj = L.obj; _near.S = L.S; _near.kind = L.S.kind; _near.rack = null; _near.at.copy(L.obj.position); got = true; }
+    for (let q = RACKS.length - 1; q >= 0; q--) { const R = RACKS[q]; let up = R.root; while (up.parent) up = up.parent; if (!up.isScene) { if (!R.root.parent) RACKS.splice(q, 1); continue; } for (let i = 0; i < R.n; i++) { if (R.out >> i & 1) continue; _na.setFromMatrixPosition(R.list[i]).applyMatrix4(R.root.matrixWorld); const d = Math.hypot(_na.x - x, _na.z - z); if (d >= bd || Math.abs(_na.y - y) > 1.8) continue; bd = d; got = true; _near.obj = null; _near.S = null; _near.rack = R; _near.i = i; _near.kind = R.kind; _near.at.copy(_na); } }
+    return got ? _near : null;
+  };
+  RS.racks = RACKS;
   RS.nearestLying = function (x, y, z, r) { let b = null, bd = r * r; for (const L of LYING) { if (L.on || L.S.dead) continue; const p = L.obj.position, d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < bd && Math.abs(p.y - y) < 1.4) { bd = d; b = L; } } return b; };
-  RS.tick = function (dt) { if (SHARDS.length) stepShards(dt); if (LYING.length) stepLying(dt); for (let i = LIVE.length - 1; i >= 0; i--) { const H = LIVE[i]; if (!H.obj.parent || (H.ch.group && !H.ch.group.parent)) { LIVE.splice(i, 1); if (H.ch._rsh === H) H.ch._rsh = null; } } };
+  RS.tick = function (dt) { if (SHARDS.length) stepShards(dt); if (LYING.length) stepLying(dt); for (let i = LIVE.length - 1; i >= 0; i--) { const H = LIVE[i], a = H.own; if (!H.obj.parent || (H.ch.group && !H.ch.group.parent)) RS.clear(H.ch); else if (a && a.pos && (a.dead || a.ko > 0) && !H.slung) RS.drop(H.ch); } };
   if (CBZ.onUpdate) CBZ.onUpdate(91.45, RS.tick);
 
   // a blast: he is thrown with it, and it takes the worst of it

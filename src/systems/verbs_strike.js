@@ -701,7 +701,7 @@
     }
     if (!blocked && Bt.ch) { const b = Bt.ch._blow || (Bt.ch._blow = {}); b.kind = S.kind; b.arm = S.arm === "l" || S.arm === "L" ? "l" : "r"; b.zone = zone; b.at = CBZ.now; }      // (how he goes down, if he does: meleeposes.js blowFall)
     const o = S.opts;
-    if (blocked) { if (o.onBlocked) o.onBlocked(res); else if (o.onLand) o.onLand(res); }
+    if (blocked) { if (o.onBlocked) o.onBlocked(res); else if (o.onLand && !res.shield) o.onLand(res); }
     else if (o.onLand) o.onLand(res);
     applyReaction(S, c, Bt);
   }

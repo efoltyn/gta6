@@ -1103,6 +1103,7 @@
   function hurt(actor, dmg, imp) {
     if (!actor || dmg <= 0 || g.mode !== "gungame" || !gg.match || gg.match.over) return;
     imp = imp || {};
+    if (!imp.sheet && CBZ.riotShield) { dmg *= CBZ.riotShield.against(actor === PLAYER_TGT || actor.isPlayer ? CBZ.player : actor, imp.fromX != null ? imp.fromX : imp.by && imp.by.pos ? imp.by.pos.x : null, imp.fromZ != null ? imp.fromZ : imp.by && imp.by.pos ? imp.by.pos.z : null, imp.cause, imp.by, imp); if (!(dmg > 0)) return; }
     if (actor === PLAYER_TGT || actor === CBZ.player || actor.isPlayer) {
       if (CBZ.player.dead || g.invuln > 0 || gg.spawnProtectT > 0) return;
       const VT = CBZ.vitals;

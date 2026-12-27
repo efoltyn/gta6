@@ -20,7 +20,7 @@
      take(P, n) drag(P, n) send(P, "home"|"slot", i) topple(P) loose(P, k)
      shove(k)                                the pile given ground, 0..1
      tray.near(x, z, r) take(T, n) toss(T, by, x, y, z) put(T) loose() home()
-     shield(g, on) shielded(g)
+     shield(g, on)
    Nothing here decides anything: systems/prisonriot.js does.
 ============================================================ */
 (function () {
@@ -337,14 +337,14 @@
   function floorAt(x, z, y) { const f = CBZ.floorAt ? CBZ.floorAt(x, z, y + 0.4) : 0; return f === f && f != null && f <= y + 0.45 ? f : (x > IN.x0 && x < IN.x1 && z > IN.z0 && z < IN.z1 ? FY : 0); }
 
   /* ================================================================== shields */
-  /* The shield itself, and the arm in it, are entities/officerbody.js's; a line
-     only says whether it is up (want) and drives it into somebody (kick). A man
-     who goes down loses it: it lies there. */
+  /* The shield is entities/riotshield.js's, on the arm by entities/shieldarm.js; a line
+     only says whether it is up (want) and drives it into somebody (kick). A man who goes
+     down, or whose shield is in pieces, has none any more. */
   const held = new Set();
   function shield(g, on) {
     const B = CBZ.officerBody;
     if (!on || !B) { if (g._rshield) { g._rshield = null; held.delete(g); if (B && !g._squad) B.stop(g, "shield"); } return null; }
-    if (!g._rshield) { g._rshield = { want: 0, kick: 0, up: 0 }; held.add(g); }
+    if (!g._rshield) { if (g._noShield) return null; g._rshield = { want: 0, kick: 0, up: 0 }; held.add(g); }
     return g._rshield;
   }
   function moveShields(dt) {
@@ -353,8 +353,9 @@
       const S = g._rshield, ch = g.char;
       if (!S || !g.group || !g.group.parent) { shield(g, false); continue; }
       if (g.dead || (g.ko || 0) > 0 || (ch.fall && ch.fall.on)) { if (CBZ.reinforcements && CBZ.reinforcements.letFall) CBZ.reinforcements.letFall(g); shield(g, false); continue; }
+      if (S.had && !CBZ.riotShield.held(g)) { g._noShield = true; shield(g, false); continue; }
       const s = B.on(g, "shield") || B.start(g, "shield", { keep: (q) => !!q._rshield || !!q._squad }); if (!s) continue;
-      S.kick = Math.max(0, S.kick - dt * 3.4); s.low = !S.want; s.kick = S.kick; s.brace = S.kick > 0; S.up = s.up;
+      S.had = true; S.kick = Math.max(0, S.kick - dt * 3.4); s.low = !S.want; S.up = s.up;
     }
   }
 
@@ -370,6 +371,7 @@
     shove(0);
     for (const P of pieces) { if (P.by) letGo(P); P.a = null; P.st = "home"; homeOf(P, { p: P.m.position, q: P.m.quaternion }); solid(P, true); }
     trays.length = 0;                                                    // (the piles are laid again by the file that has them)
+    for (const g of CBZ.guards || []) if (g) g._noShield = false;
     for (const g of Array.from(held)) shield(g, false);
   }
   DUTY.onReset(reset);
@@ -384,6 +386,5 @@
     slots() { let k = 0; for (const P of pieces) if (P.st === "slot") k++; return k; },
     tray: { near: nearTray, take: takeTray, leave: leaveTray, toss, put: putTray, loose() { const K = bank(); return K ? K.loose() : 0; }, home() { const K = bank(); return K && K.used; } },
     onTrayHit(f) { hitFn = f; },
-    shielded(g, dir) { const S = g && g._rshield; if (!S || S.up < 0.5) return false; const yaw = g.group.rotation.y; return -(dir.x * Math.sin(yaw) + dir.z * Math.cos(yaw)) > 0.35; },
   };
 })();

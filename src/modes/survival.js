@@ -301,6 +301,7 @@
       // resolve the cause for the kill feed: explicit on the hit, else the
       // active disaster's default, else a generic fallback
       const cause = (imp && imp.cause) || surv._cause || null;
+      if (CBZ.riotShield && imp && imp.fromX != null) { dmg *= CBZ.riotShield.against(actor.isPlayer ? CBZ.player : actor, imp.fromX, imp.fromZ, imp.sheet ? "" : cause, imp.by, imp); if (!(dmg > 0)) return; }
       if (actor.isPlayer) {
         // THE FAIRNESS LAW (systems/disasterhurt.js) prices every hit on the
         // player first and comes back through here with what it decided

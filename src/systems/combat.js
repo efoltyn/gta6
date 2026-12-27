@@ -485,7 +485,7 @@
     const actor = res.target;
     if (punchable(actor)) {
       if (actor.hp == null) actor.hp = maxHpOf(actor);
-      actor.hp = Math.max(1, actor.hp - hurtOf(res, attack, actor));
+      if (!res.shield) actor.hp = Math.max(1, actor.hp - hurtOf(res, attack, actor));
       theLaw(actor, !!attack.blade, actor.kind === "guard" || actor.kind === "warden");
     }
     CBZ.player.hitLock = Math.max(CBZ.player.hitLock || 0, 0.30);

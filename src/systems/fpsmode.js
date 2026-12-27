@@ -4354,7 +4354,7 @@
     // reaction; the exact ray direction replaces generic "away from player".
     const force = (3.0 + ((w.knock || 1) * 2.7)) * (0.72 + cal * 0.28) * Math.sqrt(Math.max(0.25, fall));
     const fling = w.key === "shotgun" && hit.dist <= 7 ? 6.5 : Math.max(1.4, force * 0.38);
-    const imp = {
+    const imp = { sheet: true,
       fromX: fx, fromZ: fz, dir: dir, force: force, fling: fling,
       cal: cal, wkey: w.key, dist: hit.dist, point: hit.point,
       share: w.pellets > 1 ? 1 / w.pellets : 1,     // one pellet's part of the blast (CBZ.verbs.shot)
@@ -4427,7 +4427,7 @@
     const dmg = hit.head && !w.nonlethal ? 999 : Math.max(1, Math.round(w.damage * (hit.head ? w.headMult : 1) * fall));
     const P = CBZ.player;
     const was = !!a.dead;
-    const imp = { fromX: P.pos.x, fromZ: P.pos.z, fling: Math.min(6, 1.5 + (w.knock || 1) * 1.2), cause: "shot", byPlayer: true };
+    const imp = { fromX: P.pos.x, fromZ: P.pos.z, fling: Math.min(6, 1.5 + (w.knock || 1) * 1.2), cause: "shot", byPlayer: true, sheet: true };
     if (CBZ.hurtWorldActor) CBZ.hurtWorldActor(a, dmg, imp);
     else if (def && def.hurt) def.hurt(a, dmg, imp);
     return { head: !!hit.head, down: !was && !!a.dead, dropped: false, dmg: dmg };
@@ -4436,6 +4436,7 @@
   const _killShot = { dirX: 0, dirZ: 0, zone: null, cal: 1, wkey: "", dist: 0, point: null, head: false };
   function gunHit(hit, w, shotDir) {
     const a = hit.actor;
+    if (hit.thru > 0 && hit.thru < 1) { w = Object.assign(Object.create(w), { damage: w.damage * hit.thru * (hit.head ? 1.5 : 1) }); hit.head = false; }      // (what came through his shield)
     if (CBZ.game.mode === "city") return cityGunHit(a, hit, w, shotDir);
     if (islandShots() && CBZ.bots && CBZ.bots.indexOf(a) >= 0) return islandGunHit(a, hit, w);
     // the islands' street people, police and animals take a round the city's way
@@ -4824,7 +4825,17 @@
   // Resolve glazing once for the exact travelled segment. An earlier
   // implementation extended it past hard cover and behind the muzzle,
   // and could damage a target through a still-intact security pane.
-  function throughGlass(hit, o, d, reach) {
+  /* THE SHEET OF SOMEBODY'S RIOT SHIELD, on the same line: it stops there, or goes on to him with what is left of it (hit.thru). */
+  function onShield(hit, o, d, reach, w) {
+    const RS = CBZ.riotShield; if (!RS || !RS.live.length || !w || w.flame) return hit;
+    const h = RS.ray(o, d, hit.dist == null ? reach : Math.min(reach, hit.dist), CBZ.playerChar); if (!h) return hit;
+    const k = w.nonlethal ? (RS.hit(h.H, { s: h.s, y: h.y, melee: "rock", force: w.key === "taser" ? 0.1 : 1, dir: d }), 0) : RS.hit(h.H, { s: h.s, y: h.y, round: w.id || w.key, pellets: 1, dir: d });
+    const who = h.H.own; if (who && who.kind === "cop" && CBZ.game.mode === "city" && CBZ.cityHurtCop) CBZ.cityHurtCop(who, 1e-4, { sheet: true, byPlayer: true, fromX: o.x, fromZ: o.z, force: 0 });      // (a shot at an officer, wherever it stopped)
+    if (k > 0) { hit.thru = k; return hit; }
+    return { heldByGlass: true, onShield: true, point: h.point.clone(), dist: h.t, carGlass: hit.carGlass };
+  }
+  function throughGlass(hit, o, d, reach, w) { return onShield(throughPanes(hit, o, d, reach), o, d, reach, w); }
+  function throughPanes(hit, o, d, reach) {
     const glass = CBZ.cityShatterRay || (econHands() ? CBZ.islandGlassRay : null);
     if (!glass) return hit;
     const q = { directPlayer: true, round: {} };
@@ -5211,7 +5222,7 @@
     const seg = flightSegment(b, dt, _bPrev, _bNow, _bDir), w = b.w;
     if (!(seg > 0)) { b.live = false; return; }
     const resolved = clipShot(resolveShot(w, _bDir, _bPrev, seg), _bPrev, _bDir, seg, true);
-    const hit = throughGlass(resolved, _bPrev, _bDir, seg);
+    const hit = throughGlass(resolved, _bPrev, _bDir, seg, w);
     const struck = struckTarget(hit) || hit.visible || hit.ground || hit.heldByGlass;
     const end = struck ? hit.point : _bNow;
     const len = struck ? hit.dist : seg;
@@ -5279,7 +5290,7 @@
     }
     const bare = findActorHit(o, d, 60, w, false);
     const ch0 = findCarHit(o, d, 60);
-    const hit = throughGlass(resolveShot(w, d, o), o, d, w.range);
+    const hit = throughGlass(resolveShot(w, d, o), o, d, w.range, w);
     const out = { carT: ch0 ? +ch0.dist.toFixed(2) : null, bare: bare ? { dist: +bare.dist.toFixed(2), occ: !!bare.occupant, inCar: !!(bare.actor && bare.actor.inCar) } : null, kind: reticleHitKind(hit), dist: hit.dist, glass: hit.carGlass ? hit.carGlass.length : 0,
                   seat: !!hit.seat, carInside: !!hit.carInside };
     landRound(w, hit, d, o, caliber(w), newLand(), null);
@@ -5918,7 +5929,7 @@
         continue;
       }
       const resolved = resolveShot(w, shotDir, origin);
-      const hit = throughGlass(w.nonlethal ? resolved : clipShot(resolved, origin, shotDir, w.range, false), origin, shotDir, w.range);
+      const hit = throughGlass(w.nonlethal ? resolved : clipShot(resolved, origin, shotDir, w.range, false), origin, shotDir, w.range, w);
       hit.suppressed = modSupp; hit.muzzle = origin;
       if (volley && i < 5) {
         if (i === 0) sightPoint.copy(hit.point);

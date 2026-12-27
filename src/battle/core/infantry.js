@@ -229,6 +229,7 @@
   const SHIELDS = {
     scutum: { w: 0.64, h: 1.06, y0: 0.32, block: 0.66, wood: 0.01 },
     aspis:  { w: 0.9,  h: 0.9,  y0: 0.55, block: 0.6,  wood: 0.012 },
+    ballistic: { w: 0.53, h: 0.87, y0: 0.54, block: 0.6, wood: 0.012, hard: 200 },      // a special forces man's (hard: what it can take, G.shd)
   };
   // what a man of the line is doing, for the renderer (G.stc)
   const STC = { carry: 0, wall: 1, roof: 2, fight: 3, charge: 4, throw: 5, rout: 6, side: 7 };
@@ -401,7 +402,7 @@
         t.plate = 0; t.side = 0;
         t.soft = plateIdx(a.body); t.helm = plateIdx(a.helmet);
         t.magSize = 0; t.carry = 0;
-      } else t.M = MELEE.bayonet;
+      } else { t.M = MELEE.bayonet; if (spec.trn === "swat" && spec.gun === "sidearm") t.SH = SHIELDS.ballistic; }
       t.idx = I.types.length;
       I.types.push(t);
       return t.idx;
@@ -469,7 +470,7 @@
       G.life[r] = LIFE.alive;
       G.y[r] = hAt(G.x[r], G.z[r]);
       G.anc[r] = t.anc ? 1 : 0; G.blk[r] = -1; G.eng[r] = 0; G.fat[r] = 0; G.swT[r] = 0; G.thrT[r] = -99; G.pvol[r] = 0;
-      G.shd[r] = t.anc && t.SH ? 1 : 0; G.pil[r] = t.anc ? t.pila : 0; G.stc[r] = 0;
+      G.shd[r] = t.SH ? t.SH.hard || 1 : 0; G.pil[r] = t.anc ? t.pila : 0; G.stc[r] = 0;
       if (t.anc) I.ancN = (I.ancN || 0) + 1;
       if (sq != null && sq >= 0) {
         sqGrow(sq + 1);
@@ -2629,11 +2630,17 @@
       }
       // A SHIELD IN THE WAY (a man of the line facing the shot): the round goes
       // through a centimetre of boards and hide first, and keeps nearly all of its speed
-      if (G.anc[b] && G.shd[b] && !G.down[b]) {
+      if (G.shd[b] && !G.down[b] && (G.anc[b] || G.post[b] !== POST.prone)) {
         const SH = T_(b).SH, hb = G.heading[b];
         const facing = -(Math.sin(hb) * RB[o + 4] + Math.cos(hb) * RB[o + 6]) / (RB[o + 13] || 1);
-        const hy = roundY(o, first.a) - G.y[b];
-        if (SH && facing > 0.3 && hy > SH.y0 && hy < SH.y0 + SH.h) {
+        const hy = roundY(o, first.a) - G.y[b] + (SH && SH.hard && G.post[b] === POST.kneel ? 0.42 : 0);
+        if (SH && SH.hard) {
+          if (facing > 0.45 && hy > SH.y0 && hy < SH.y0 + SH.h) {      // (pistols for long, rifles a few; the heaviest go through it)
+            const e = B.energy(c, v), left = G.shd[b] - (e < 900 ? e / 160 : e / 50);
+            I.led.shieldHits = (I.led.shieldHits || 0) + 1; G.shd[b] = left <= 1 ? 0 : left;
+            ev(EV.shield, b, sh, left <= 1 ? 4 : e < 900 ? 2 : 3); if (e < 3000) return 0; v *= 0.7;
+          }
+        } else if (SH && facing > 0.3 && hy > SH.y0 && hy < SH.y0 + SH.h) {
           v = B.pierce(c, "wood", SH.wood / Math.max(0.3, facing), v, c.v0);
           I.led.shieldHits = (I.led.shieldHits || 0) + 1;
           if (v < 60) return 0;

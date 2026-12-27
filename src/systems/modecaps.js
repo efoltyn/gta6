@@ -356,6 +356,7 @@
       return false;
     }
     // ESCAPE (and any future scenario that reuses the prison cast).
+    if (CBZ.riotShield) dmg *= CBZ.riotShield.against(a, imp.fromX, imp.fromZ, imp.cause || "explosion", imp.by, imp);
     if (a.hp == null) a.hp = 100;
     a.hp -= dmg;
     if (a.hp > 0) {
