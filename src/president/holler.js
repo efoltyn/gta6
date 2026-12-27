@@ -584,7 +584,7 @@
         if (c.mob) return "We're in position. Say when, or say stop.";
         for (const o of S.c) if (o.alive && o.mob && o.mob.t === me) return cap1(the(S, o.id)) + " is still on our border.";
         return c.armyPower > 60 ? "The men are restless, sir." : "The army is ready when you are.";
-      case "treasury": return c.yld > 8 ? "The ten-year is " + c.yld.toFixed(1) + ". This can't go on." : c.strike ? "Every day of this strike costs us." : -c.deficit / c.gdp * 100 > 5 ? "We're borrowing " + (-c.deficit / c.gdp * 100).toFixed(1) + "% of GDP." : (c.votes || []).length ? "They vote on it soon. I'm counting." : "The books are fine. For now.";
+      case "treasury": return c.yld > Math.max(6, c.yldHab) + 1 ? "The ten-year is " + c.yld.toFixed(1) + ". This can't go on." : c.strike ? "Every day of this strike costs us." : -c.deficit / c.gdp * 100 > 5 ? "We're borrowing " + (-c.deficit / c.gdp * 100).toFixed(1) + "% of GDP." : (c.votes || []).length ? "They vote on it soon. I'm counting." : "The books are fine. For now.";
       case "bank": return c.print > 0 ? "Stop printing. I mean it." : c.infl > 5 ? "Inflation is " + c.infl.toFixed(1) + ". I'll do what I have to." : "Prices are steady.";
       case "trade": {
         for (const l of S.lanes || []) if (l.open < 0.6) return "Nothing big is getting through " + laneName(l.id) + ".";
@@ -639,6 +639,15 @@
     stormMiss: function (S, e, c, mine) { return mine ? ["security", "It turned. " + pname(S, e.p) + " is fine."] : null; },
     redline: function (S, e, c, mine) { return mine ? null : ["security", cap1(the(S, e.c)) + " took that badly."]; },
     sanction: function (S, e, c, mine) { return mine ? null : ["trade", cap1(the(S, e.c)) + " put sanctions on us."]; },
+    built: function (S, e, c, mine) { return mine ? ["trade", cap1(workName(S, e)) + (e.w === "games" ? " are on. You should be in the front row." : " is running.")] : null; },
+    siteLost: function (S, e, c, mine) { return mine ? ["general", "They're camped in " + workName(S, e) + "."] : null; },
+    blockade: function (S, e, c, mine) { return mine ? ["security", "Tractors on every road out of the capital. They brought food for a week."] : null; },
+    sold: function (S, e, c, mine) { return mine ? ["@" + e.t, "A good day for both of us."] : null; },
+    seized: function (S, e, c, mine) { return mine ? ["@" + e.t, "That was ours. You'll hear about it."] : null; },
+    turned: function (S, e, c, mine) { return mine ? ["security", "He took the envelope. He's ours now."] : null; },
+    spyLost: function (S, e, c, mine) { return mine ? ["security", "He went straight to his ambassador. I'm sorry."] : ["security", cap1(the(S, e.c)) + " tried to buy one of our people."]; },
+    expelled: function (S, e, c, mine) { return mine ? null : ["security", cap1(the(S, e.c)) + " is sending one of ours home."]; },
+    swap: function (S, e, c, mine) { return mine ? ["security", "Over the bridge, and on the plane."] : null; },
   };
   function messages(S, me, n) {
     n = n || 12;

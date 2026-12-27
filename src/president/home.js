@@ -231,7 +231,7 @@
   function count(c, fx, mine) {                         // percent of the house for it
     const L = c.leg, pop = clamp(popOf(c, fx), -6, 6), mood = c.approval - 50;
     let cost = 0; for (const k in fx) if (c.budget[k] != null) cost += fx[k]; else if (k === "tax") cost -= fx[k];
-    const thrift = c.yld > 7 && cost > 0 ? 0.16 : c.crisis && cost < 0 ? -0.14 : 0;
+    const thrift = c.yld > Math.max(6, c.yldHab) + 1 && cost > 0 ? 0.16 : c.crisis && cost < 0 ? -0.14 : 0;
     const y = L.g * clamp((mine ? 0.86 : 0.45) + mood * 0.003 + pop * 0.03 - thrift * 0.5, 0.05, 0.99)
       + L.m * clamp(0.48 + mood * 0.006 + pop * 0.09 - thrift, 0.02, 0.97) + (100 - L.g - L.m) * clamp((mine ? 0.12 : 0.42) + mood * 0.003 + pop * 0.06 - thrift, 0.01, 0.9);
     return clamp(y, 2, 97);
@@ -291,7 +291,7 @@
     { id: "care", name: "Health Security Act", fx: { welfare: 1.5 }, w: function (S, c) { return 0.7 + Math.max(0, 45 - c.grp[IX.poor]) * 0.05 + (S.flu && S.flu.named ? 1.5 : 0); } },
     { id: "police", name: "Public Order Act", fx: { security: 0.8, freedom: -4 }, w: function (S, c) { return c.unrest > 35 ? 2 : 0.3; } },
     { id: "science", name: "Research Futures Act", fx: { research: 0.6 }, w: function () { return 0.5; } },
-    { id: "austerity", name: "Balanced Budget Act", fx: { welfare: -2, infra: -0.5 }, w: function (S, c) { return c.yld > 6.5 || c.crisis ? 2.4 : -c.deficit / Math.max(1, c.gdp) > 0.06 ? 1.2 : 0.1; } },
+    { id: "austerity", name: "Balanced Budget Act", fx: { welfare: -2, infra: -0.5 }, w: function (S, c) { return c.yld > Math.max(6, c.yldHab) + 0.7 || c.crisis ? 2.4 : -c.deficit / Math.max(1, c.gdp) > 0.06 ? 1.2 : 0.1; } },
     { id: "press", name: "Open Press Act", fx: { freedom: 6, security: -0.3 }, w: function (S, c) { return c.freedom < 70 || c.heat.crackdown > 6 ? 1.6 : 0.15; } },
     { id: "shield", name: "Missile Shield Act", fx: { missile: 0.5 }, w: function (S, c) { return c.war.length ? 1.2 : 0.25; } },
     { id: "plants", name: "Industrial Renewal Act", fx: { industry: 0.8 }, w: function (S, c) { return 0.4 + Math.max(0, 44 - c.grp[IX.work]) * 0.06; } },
@@ -499,7 +499,7 @@
     // the house sends bills
     if (c.leg && !c.matters.some(function (m) { return m.kind === "bill"; }) && !(memo.m_bill != null && S.day - memo.m_bill < 55)) ask(S, c, "bill", "treasury", billFor(S, c), [O("Sign", { type: "bill", sign: 1 }), O("Veto", { type: "bill", sign: 0 })], 40, { gap: 55 });
     // the bond market
-    if (c.yld - Math.max(0, Math.min(c.infl, c.inflHab || 0) - 3) > 7 || c.crisis) ask(S, c, "yields", "treasury", { y: +c.yld.toFixed(1), crisis: c.crisis > 0, debt: +(PW.debtRatio(c) * 100).toFixed(0) },
+    if (c.yld > Math.max(6, c.yldHab) + 1.1 || c.crisis) ask(S, c, "yields", "treasury", { y: +c.yld.toFixed(1), crisis: c.crisis > 0, debt: +(PW.debtRatio(c) * 100).toFixed(0) },
       wayOut(S, c).concat(c.crisis ? [O("Default", { type: "default" })] : []), 30, { gap: 75, pri: 2 });
     // the central bank wants to move
     const taylor = X.ruleRate(c);

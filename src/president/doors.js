@@ -250,7 +250,7 @@
     return { ok: true };
   }
   function worksAsk(S, c) {
-    if ((c.works || []).length >= 2 || c.crisis || c.war.length > 1 || c.yld > 11) return null;
+    if ((c.works || []).length >= 2 || c.crisis || c.war.length > 1 || c.yld > Math.max(8, c.yldHab) + 2) return null;
     const L = plans(S, c).filter(function (q) { return c.memo["wk" + q.k + (q.g || "")] == null || S.day - c.memo["wk" + q.k + (q.g || "")] > 500; }), q = L[0]; if (!q) return null;
     const i = q.g ? GI[q.g] : -1;
     const m = PW.ask(S, c, "works", "trade", { w: q.k, g: q.g, p: q.p, amt: q.cost, days: q.days, part: i >= 0 ? Math.round((1 - c.sup[i] / c.dem[i]) * 100) : 0 }, [{ label: "Build it", act: { type: "build", k: q.k, g: q.g } }, { label: "Not now", act: NOOP }], 24, { gap: 120 });
@@ -382,7 +382,7 @@
         if (!T) return { ok: false, why: "target" };
         if (!a.v) { rel(S, c.id, T.id, -7); c.heat.pride += 2; if (c.eyes) delete c.eyes[T.id]; logEv(S, c.id, "expelled", { t: T.id }); return { ok: true }; }
         const s = c.cab.security;
-        if (rnd(S) < clamp(0.3 + c.budget.security * 0.07 + (s.comp - 0.75) * 0.4, 0.2, 0.85)) { (c.eyes = c.eyes || {})[T.id] = S.day + 420; s.mood += 3; return { ok: true }; }
+        if (rnd(S) < clamp(0.3 + c.budget.security * 0.07 + (s.comp - 0.75) * 0.4, 0.2, 0.85)) { (c.eyes = c.eyes || {})[T.id] = S.day + 420; s.mood += 3; logEv(S, c.id, "turned", { t: T.id }); return { ok: true }; }
         rel(S, c.id, T.id, -15); logEv(S, c.id, "spyLost", { t: T.id }); return { ok: true };
       },
       swap: function (S, c, T, a) {

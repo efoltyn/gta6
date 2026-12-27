@@ -422,7 +422,7 @@
         leader: { name: n.leader, title: n.title, since: 0, original: true,
           aggr: clamp((dial ? dial[0] : r() * 0.6) + (sc.aggr || 0), 0, 1), mad: dial ? dial[1] : r() * r() * 0.5, auth: dial ? dial[2] : (reg === "autocracy" ? 0.6 + r() * 0.4 : r() * 0.5), prot: dial ? dial[3] : r() },
         pop: n.pop, gdp0: n.gdp, gdp: n.gdp, prod: 1, gap: 0, svc0: 0, u: n.u, cpi: 100, core: 100, cpiHist: [], infl: n.infl, infl0: n.infl,
-        inflBias: (n.infl - 2) / 100,
+        inflBias: null,
         tax: 0, budget: {}, debt: 0, coupon: 0, yld: 0, rate: n.rate, rateHold: 0, rating: "A", defaulted: 0, crisis: 0, haven: n.haven || 0,
         approval: n.approval, unrest: clamp(8 + (50 - n.approval) * 0.4 + (n.u > 10 ? 8 : 0), 3, 60), anger: 0, scandal: 0, rally: 0,
         div: 0, planes: 0, md: 0, nukes: n.nukes || 0, nukeProg: n.nukeProg || 0, equip: 1, supply: 1, warDays: 0, dead: 0,
@@ -499,7 +499,7 @@
       // the deficit a country really runs: taxes a few points under what it spends
       const intPct = c.debt / c.gdp * (c.rate + 1.0) * (1 - c.haven * 0.5);
       c.tax = clamp(Math.round(spend + intPct - (n.debt > 90 ? 4 : 2.5)), 12, 50);
-      c.yld = yieldTarget(S, c); c.coupon = c.yld;
+      c.yld = yieldTarget(S, c); c.coupon = c.yld; c.yldHab = +c.yld.toFixed(3);
       ROLES.forEach(function (role) { c.cab[role] = newMinister(S, role, c); });
       GOODS.forEach(function (g, i) {
         c.dBase[i] = g.fd * share * (0.85 + r() * 0.3);
@@ -593,10 +593,12 @@
     y += c.unrest / 30 + (c.coupRisk || 0) * 8;
     y += (c.sanctionHit || 0) * 12;
     y += c.defaulted > 0 ? 8 * c.defaulted : 0;
-    if (c.freedom < 35) y += (35 - c.freedom) * 0.03;
+    // who runs the place matters to a lender by how much he is owed: nobody asks a rich kingdom with no debt about its courts
+    const owed = clamp(dr / 0.6, 0.15, 1.2);
+    if (c.freedom < 35) y += (35 - c.freedom) * 0.03 * owed;
     // a bank that answers to the president, a press that prints the deficit,
     // a currency on the floor: the market prices all three
-    y += (1 - c.cbIndep) * 3 + c.print * 0.3 + (c.fx < 0.7 ? (0.7 - c.fx) * 12 : 0);
+    y += (1 - c.cbIndep) * 3 * owed + c.print * 0.3 + (c.fx < 0.7 ? (0.7 - c.fx) * 12 : 0);
     return clamp(y, 0.2, 60);
   }
 
@@ -940,6 +942,7 @@
     // bond market
     c.yld += (yieldTarget(S, c) - c.yld) * 0.04;
     c.yld = clamp(c.yld, 0.2, 60);
+    c.yldHab += (c.yld - c.yldHab) * 0.0025;                         // what this country is used to paying: dear is dearer than that
     const spr = c.yld - Math.max(c.rate, c.infl, 0);
     c.rating = c.defaulted > 0.5 ? "D" : spr < 1.4 ? "AAA" : spr < 2 ? "AA" : spr < 2.8 ? "A" : spr < 3.8 ? "BBB" : spr < 5 ? "BB" : spr < 7 ? "B" : "CCC";
     if (c.defaulted > 0) c.defaulted = Math.max(0, c.defaulted - 1 / (5 * 365));
@@ -995,11 +998,16 @@
     uT = clamp(uT + c.u0, 1.5, 45);
     c.u += (uT - c.u) * 0.02;
     const def3 = Math.max(0, def - 3);
-    // inflation a country walked in with (Argentina, Turkey, Iran) fades over years, not days
-    c.inflBias = (c.inflBias || 0) * 0.9985;
-    c.core *= 1 + (0.02 + (c.inflBias || 0) + (c.gap < 0 ? 0.2 : 0.45) * c.gap + 0.004 * def3 - 0.0035 * real + (c.defaulted > 0 ? 0.08 * c.defaulted : 0)
-      + c.print * 0.009 + (1 - c.cbIndep) * 0.012 + Math.max(0, 1 - c.fx) * 0.04) / 365;
-    c.cpi = c.core * (0.62 + 0.38 * goodsIndex(c) / c.gi0);
+    const push = 0.02 + (c.gap < 0 ? 0.2 : 0.45) * c.gap + 0.004 * def3 - 0.0035 * real + (c.defaulted > 0 ? 0.08 * c.defaulted : 0)
+      + c.print * 0.009 + (1 - c.cbIndep) * 0.012 + Math.max(0, 1 - c.fx) * 0.04;
+    // the inflation a country walked in with is where it starts (Argentina, Turkey, Iran; and the ones that had it under control); that fades over years, not days
+    if (c.inflBias == null) c.inflBias = +(c.infl0 / 100 - push).toFixed(5);
+    c.inflBias *= 0.9988;
+    c.core *= 1 + (push + c.inflBias) / 365;
+    // the stores start full and take most of a year to find their level: that slow creep is the world settling, not prices going up. A shock is faster than this and is felt whole
+    const gi = goodsIndex(c);
+    if (S.day < 300) { const lim = 0.0005 * clamp((300 - S.day) / 100, 0, 1); c.gi0 += clamp(gi - c.gi0, -lim, lim); }
+    c.cpi = c.core * (0.62 + 0.38 * gi / c.gi0);
     if (S.day % 30 === 0) { c.cpiHist.push(+c.cpi.toFixed(3)); if (c.cpiHist.length > 13) c.cpiHist.shift(); }
     const h = c.cpiHist;
     if (h.length >= 2) {
@@ -1492,7 +1500,7 @@
       let target = 45 + (c.approval - 50) * 0.5 + m.mood;
       if (role === "general") target += (c.budget.military - 2.2) * 6 + (c.war.length ? (m.hawk - 0.4) * 15 : 0) - Math.max(0, c.armyPower - 40) * 0.35;
       if (role === "security") target += (c.budget.security - 1.4) * 6;
-      if (role === "treasury") target -= Math.max(0, c.yld - 6) * 3 + (c.crisis ? 15 : 0);
+      if (role === "treasury") target -= Math.max(0, c.yld - Math.max(6, c.yldHab)) * 3 + (c.crisis ? 15 : 0);
       if (role === "bank") target -= (c.rateHold > 0 ? 18 : 0) + c.print * 3 * c.cbIndep;
       if (role === "trade") target -= c.sanctions.length * 2;
       m.loyalty += (clamp(target, 0, 100) - m.loyalty) * 0.006;
@@ -1733,7 +1741,7 @@
         return { ok: true };
       }
       case "freePress": {
-        c.freedom = Math.min(100, c.freedom + 8); c.budget.security = Math.max(0, c.budget.security - 0.3); c.cab.security.mood -= 4;
+        c.freedom = Math.min(100, c.freedom + 8); c.law.security = Math.max(0, +(c.law.security - 0.3).toFixed(2)); c.cab.security.mood -= 4;
         S.c.forEach(function (o) { if (o.id !== c.id && o.freedom > 65) rel(S, o.id, c.id, 5); });
         logEv(S, c.id, "freePress", {});
         return { ok: true };

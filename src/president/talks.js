@@ -529,15 +529,10 @@
     Object.keys(B).forEach(function (name, bi) { B[name].forEach(function (id) { k[id] = bi; }); });
     return (BLOCOF[S.scen] = S.c.map(function (c) { return k[c.key] != null ? k[c.key] : -1; }));
   }
-  /* ONE MONEY. The euro countries have one currency and one bank between them
-     (and cannot sink or print their own way out of trouble, which is why
-     trouble there looks different); the two francs of west and central
-     Africa; the ones that use the dollar or tie themselves to it. */
-  const MONEY = [["deu", "fra", "ita", "esp", "nld", "bel", "aut", "irl", "fin", "prt", "grc", "svk", "svn", "hrv", "ltu", "lva", "est", "lux", "cyp", "mlt", "mne", "and", "mco", "smr", "vat", "xkx"],
-    ["civ", "sen", "mli", "bfa", "ben", "ner", "tgo", "gnb"], ["cmr", "gab", "cog", "gnq", "tcd", "caf"], ["usa", "pan", "ecu", "slv", "sau", "are", "qat", "bhr", "omn", "jor", "mhl", "fsm", "plw", "tls", "bhs", "brb", "blz"]];
+  // countries that share a currency (nations.js MONEY) share its rate and its price
   const MIX = {};
   function moneyDay(S) {
-    if (!MIX[S.scen]) MIX[S.scen] = MONEY.map(function (m) { return m.map(function (k) { return S.c.findIndex(function (c) { return c.key === k; }); }).filter(function (i) { return i >= 0; }); });
+    if (!MIX[S.scen]) MIX[S.scen] = (X.sourceOf(PW.scen(S)).MONEY || []).map(function (m) { return m.map(function (k) { return S.c.findIndex(function (c) { return c.key === k; }); }).filter(function (i) { return i >= 0; }); });
     MIX[S.scen].forEach(function (m, gi) {
       let w = 0, f = 0, r = 0;
       for (const i of m) { const c = S.c[i]; if (!c.alive || c.out === "annexed") continue; w += c.gdp; f += Math.log(c.fx) * c.gdp; r += c.rate * c.gdp; }

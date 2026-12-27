@@ -55,7 +55,7 @@
 
     // ---- 1. the books
     // austerity is for a deficit the market will not fund, once a month
-    if ((c.yld > 8 || c.crisis) && def > 1 && once(S, c, "austere", 28)) {
+    if ((c.yld > Math.max(7, c.yldHab) + 1 || c.crisis) && def > 1 && once(S, c, "austere", 28)) {
       if (B.welfare > 7) act({ type: "budget", k: "welfare", v: B.welfare - 0.8 });
       if (B.infra > 1.2) act({ type: "budget", k: "infra", v: B.infra - 0.3 });
       if (c.tax < 42) act({ type: "tax", v: c.tax + 1 });
