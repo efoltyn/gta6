@@ -473,7 +473,7 @@
     }
     if (line.phase === "bite") {
       const s = line.spot;
-      line = null; if (mine) mine.struck = true;
+      line = null;
       land(s);
       return;
     }

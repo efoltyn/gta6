@@ -381,7 +381,7 @@
     }
     if (c.up) {
       if (c.foe && c.foe !== you && c.foe.pos && !c.foe.dead && c.men.some(function (m) { return m.ped && !m.ped.dead && Math.hypot(m.ped.pos.x - c.foe.pos.x, m.ped.pos.z - c.foe.pos.z) < 90; })) c.seenT = S.t;
-      if (c.foe && (c.foe.dead || c.foe.removed)) { c.foe = null; }
+      if (c.foe && (c.foe.dead || c.foe.removed || c.foe !== you && c.foe.ko > 0)) { c.foe = null; }
       if (!c.foe) { const o = others(c); if (o) { c.foe = o; c.seenT = S.t; } else if (saw && !member() && P && (Math.hypot(P.x - c.x, P.z - c.z) < FAR + 12 || CBZ.cityHasGun && CBZ.cityHasGun())) c.foe = you; }          // (somebody shot at them, and there you stand)
       if (S.t - Math.max(c.seenT, c.upT) > 45) standDown(c);
       return;
@@ -408,7 +408,7 @@
     for (const L of [CBZ.cityCops, CBZ.cityPeds]) {
       if (!L) continue;
       for (let i = 0; i < L.length; i++) {
-        const a = L[i]; if (!a || a.dead || !a.pos || a.organization === ORG || a._kiteHeld) continue;
+        const a = L[i]; if (!a || a.dead || a.ko > 0 || !a.pos || a.organization === ORG || a._kiteHeld) continue;
         const dx = a.pos.x - c.x, dz = a.pos.z - c.z, d2 = dx * dx + dz * dz;
         if (d2 > bd) continue;
         if (L === CBZ.cityCops || a.milRank || a.organization === "military" || a.swat || a.rage && a.rage.organization === ORG) { bd = d2; best = a; }

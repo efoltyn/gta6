@@ -1283,7 +1283,7 @@
     if (_carried) { note(_carried.goods ? "Your hands are full." : "You've already got a bag on your shoulder, put it down first.", 1.8); return false; }
     const P = CBZ.player; if (!P || P.dead) return false;
     const MW = CBZ.moneyWork, body = !!(MW && CBZ.verbs && CBZ.verbs.work && CBZ.playerChar && CBZ.playerChar.parts && bag.mesh && !bag.goods);
-    if (body && bag._by && bag._by !== P) { const J = CBZ.verbs.workOf(bag._by); if (J) J.stop("stopped"); }        // you take it from under his hands
+    const by = bag._by || bag._cbzBy; if (body && by && by !== P) { const J = CBZ.verbs.workOf(by); if (J) J.stop("stopped"); }        // you take it from under his hands
     if (body && bag.style === "loose") return !!MW.gather(P, bag);
     if (body && bag.open && MW.shut(P, bag, function (b, cut) { if (!cut) bagPickup(b); })) return true;
     if (bag.open) bagOpen(bag, false);
@@ -1318,11 +1318,19 @@
     };
     // out of a car: over the sill into his arms first (city/moneywork.js), and on to him from there
     const put = function () { if (_carried === bag && bag.mesh && !CBZ.carry.who(bag.mesh) && !mountOnBody(bag)) bag._needMount = true; };
-    if (from && body && CBZ.carry && MW.unboot(P, bag, from.car, { took: took, up: put, lost: function () { if (_carried === bag) { _carried = null; bag.carried = false; seatBag(bag, from); } } })) return true;
-    if (from) seatMesh(bag);
     // bent to it, both hands on it, up with it (systems/verbs_pickup.js: it is on him from the frame they close)
-    if (CBZ.verbs && CBZ.verbs.pickup && bag.mesh && CBZ.carry) CBZ.verbs.pickup(P, bag.mesh, { carry: holdOf(bag, CBZ.playerChar), onTaken: took, onDone: put });
-    else { if (!mountOnBody(bag)) bag._needMount = true; took(); }
+    const grab = function () {
+      if (CBZ.verbs && CBZ.verbs.pickup && bag.mesh && CBZ.carry) CBZ.verbs.pickup(P, bag.mesh, { carry: holdOf(bag, CBZ.playerChar), onTaken: took, onDone: put });
+      else { if (!mountOnBody(bag)) bag._needMount = true; took(); }
+    };
+    const lost = function (cut) {
+      if (_carried !== bag) return;
+      if (cut === "far") { seatMesh(bag); grab(); }                    // (no room to stand behind it: from where he is, as it always went)
+      else { _carried = null; bag.carried = false; seatBag(bag, from); }
+    };
+    if (from && body && CBZ.carry && MW.unboot(P, bag, from.car, { took: took, up: put, lost: lost })) return true;
+    if (from) seatMesh(bag);
+    grab();
     return true;
   }
 
@@ -1364,6 +1372,7 @@
   function bagBody(bag, P) {
     const ch = CBZ.playerChar;
     if (!bag.mesh || !bag.mesh.parent || !ch || !ch.group || !CBZ.collideSlide || P.driving) return;
+    if (CBZ.carry && CBZ.carry.who(bag.mesh) !== ch) return;               // (out of his hands already, on its way to its place)
     // where the bag hangs relative to the body, from the last drawn pose
     _bbx.setFromObject(bag.mesh);
     if (_bbx.isEmpty()) return;
@@ -1764,7 +1773,9 @@
     const bag = _carried, K = berth(bag, car, where);
     if (typeof K === "string") return K;
     const MW = CBZ.moneyWork;
-    if (K.where === "trunk" && !bag.goods && MW && MW.stow && MW.stow(CBZ.player, bag, K)) return true;
+    // (no room to stand behind it, a wall or the next car's bumper: over its corner and in, as it always went)
+    const tight = function (cut) { if (cut !== "far" || _carried !== bag || !carLive(car)) return; if (lidShut(car)) CBZ.carTrunk.lid(car, 1); seatBag(bag, K); };
+    if (K.where === "trunk" && !bag.goods && MW && MW.stow && MW.stow(CBZ.player, bag, K, { kept: tight })) return true;
     if (K.shut) { bag.kept = null; return "shut"; }
     return seatBag(bag, K);
   }
@@ -1984,7 +1995,7 @@
       const bag = _carried, MW = CBZ.moneyWork;
       if (!bag) return false;
       if (hold.open === false) { hold.openRamp(); return false; }      // (not through a shut door)
-      if (!bag.goods && MW && MW.intoHold && MW.intoHold(CBZ.player, bag, hold, { lens: { pitch: 0.36, boom: 3.4, up: 1.3 } })) return true;
+      if (!bag.goods && MW && MW.intoHold && MW.intoHold(CBZ.player, bag, hold, { lens: { pitch: 0.36, boom: 3.4, up: 1.3 }, kept: function (cut) { if (cut === "far" && _carried === bag) CBZ.vehicleHoldPut(hold, letGo(bag)); } })) return true;
       return !!CBZ.vehicleHoldPut(hold, letGo(bag));
     },
     throw: function () { return bagRelease(true); },

@@ -511,7 +511,7 @@
   function prune(j) {
     for (let i = j.officers.length - 1; i >= 0; i--) {
       const o = j.officers[i];
-      if (o && !o.dead && o._custodyJob === j.id && inWorld(o)) continue;
+      if (o && !o.dead && !(o.ko > 0) && o._custodyJob === j.id && inWorld(o)) continue;
       if (o && o._custodyJob === j.id) releaseOfficer(j, o);
       j.officers.splice(i, 1);
     }

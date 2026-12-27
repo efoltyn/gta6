@@ -4382,7 +4382,7 @@
         // (somebody is at his side already: he leaves the wrapping to them)
         if (helped(p) && Math.hypot(p._aidBy.pos.x - p.pos.x, p._aidBy.pos.z - p.pos.z) < 5) return false;
         if (p.alarmed > 3 || p.restraint || p.surrender) return false;
-        if (p.kind === "cop") return !(p.curTarget || p.npcTarget || p.rage);   // an officer on a suspect finishes that first
+        if (p.kind === "cop") { const t = p.npcTarget || p.curTarget; return !(t && !t.dead || p.rage); }   // an officer on a suspect finishes that first
         const V = CBZ.vitals, st = V ? V.state(p) : "ok";
         if (st === "down") return true;              // on the floor: the alarm is the only question
         return !(p.rage || p.fleeing || p.state === "flee" || p.state === "fight" || p.state === "confront");
@@ -6309,7 +6309,7 @@
     if (sic && !sic.dead && !(sic.ko > 0) && !sic.surrender) return sic;
     let best = null, bd = 26 * 26;
     if ((g.wanted | 0) >= 1 && CBZ.cityCops) {                 // cops, while you're wanted
-      for (const c of CBZ.cityCops) { if (c.dead) continue; const dx = c.pos.x - ped.pos.x, dz = c.pos.z - ped.pos.z, dd = dx * dx + dz * dz; if (dd < bd) { bd = dd; best = c; } }
+      for (const c of CBZ.cityCops) { if (c.dead || c.ko > 0) continue; const dx = c.pos.x - ped.pos.x, dz = c.pos.z - ped.pos.z, dd = dx * dx + dz * dz; if (dd < bd) { bd = dd; best = c; } }
     }
     for (const p of CBZ.cityPeds) {                            // anyone attacking YOU
       if (p.dead || p === ped || p.recruited) continue;

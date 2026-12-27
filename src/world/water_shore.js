@@ -362,14 +362,15 @@
   }
   /* What is under foot along a coast whose sand is the strip's: the beach from
      its brow (0, the city's own floor) down to the water and out to standing
-     depth. null: not on it. */
+     depth, which it keeps to where the strip ends. null: not on it, nor under a
+     deck, a bridge or a quay's paving (city/waterfield.js deckAt). */
   CBZ.shoreFloorAt = function (x, z) {
     const f = cur;
     if (!f || !f.strip || !(f.levels[0].on)) return null;
     const F = shoreAt(x, z, _s);
     if (F.d < -9 || F.d > 24) return null;
-    const h = beachY(F.d, F.bk);
-    if (h < -1.5) return null;
+    const W = CBZ.waterField; if (W && W.deckAt && W.deckAt(x, z)) return null;
+    const h = Math.max(-1.5, beachY(F.d, F.bk));
     return Math.min(0, f.seaY + h + (F.d < 0 ? 0.01 * Math.min(1, h / TOP) : 0));
   };
   // metres of still water over that sand; NaN past it, where the bed is the open sea's

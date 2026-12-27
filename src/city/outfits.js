@@ -912,7 +912,7 @@
     if (ch.profile && ch.profile.child && fix && rec && rec.id === "street") fix = Object.assign({}, fix, { worn: undefined, neck: false });      // (a child's T-shirt keeps its own band)
     if (CBZ.humanShirtHem) CBZ.humanShirtHem(ch, fix && fix.loose && !ch.child && ch.group && ch.group.userData.humanScale ? fix.loose / ch.group.userData.humanScale : 0);
     if (CBZ.wornKit) CBZ.wornKit.wear(ch, fix ? fix.worn : rec && rec.worn, fix ? fix.hex : rec ? rec.wornHex : undefined);
-    if (CBZ.wornKit && CBZ.wornKit.cuffs) { CBZ.wornKit.cuffs(ch, fix && fix.cuffs); CBZ.wornKit.legs(ch, rec && rec.leg, !!c.shorts, fix && fix.as); }
+    if (CBZ.wornKit && CBZ.wornKit.cuffs) { CBZ.wornKit.legs(ch, rec && rec.leg, !!c.shorts, fix && fix.as); CBZ.wornKit.cuffs(ch, fix && fix.cuffs); }
     if (CBZ.chaps && (ch._chaps || rec && rec.chaps)) CBZ.chaps.wear(ch, rec && rec.chaps);
     // (a round neck is a ring of ribbing on the shoulders, not a stand-up collar with a ring on it)
     // (_bareNeck, clothes.js: hidden on purpose. The sweep that mends holes in clothes took a hidden band for one, and

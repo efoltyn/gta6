@@ -2653,6 +2653,7 @@
   function shotDown(cop, imp) {
     const V = CBZ.vitals, by = imp && imp.attacker;
     if (!V || !by || !by.pos || !imp.shot || imp.cause || imp.headshot || imp.byPlayer !== false || by === CBZ.city.playerActor) return false;
+    if (cop._airPilot || cop._milPilot || cop._swatPassenger || cop._npcAttached || cop.inCar || cop._inUnitSeat) return false;   // (nobody drops out of a seat: he dies in it)
     _sdO.point = imp.point || null; _sdO.by = by; _sdO.cal = imp.cal || 1; _sdO.fromX = by.pos.x; _sdO.fromZ = by.pos.z;
     _sdO.dirX = cop.pos.x - by.pos.x; _sdO.dirZ = cop.pos.z - by.pos.z;
     cop.hp = 1;
@@ -4399,7 +4400,7 @@
     _mateT = 0.5;
     const V = CBZ.vitals, L = CBZ.cityCops, AID = CBZ.cityAid; if (!V || !AID) return;
     for (let i = 0; i < L.length; i++) {
-      const q = L[i]; if (q.dead || !(q.ko > 0) || !q._vt || V.state(q) !== "down" || !(V.bleedRate(q) > 0.0006) || AID.helped(q)) continue;
+      const q = L[i]; if (q.dead || !(q.ko > 0) || !q._vt || V.state(q) !== "down" || !(V.unbandaged(q) > 0) || AID.helped(q)) continue;
       let best = null, bd = 24, up = 0;
       for (let j = 0; j < L.length; j++) {
         const c = L[j]; if (c === q || !spared(c)) continue;

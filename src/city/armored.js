@@ -491,7 +491,9 @@
     deployGuards("crack");                       // any guards not already out pile out now (also spikes heat)
     spikeHeat("crack");                          // ensure a 4★ armed-robbery spike even if guards were already out
     if (CBZ.sfx) CBZ.sfx("explosion");
-    openBack(truck, true);
+    const t = truck;
+    if (t._deferred && CBZ.cityWhenCarBuilt) CBZ.cityWhenCarBuilt(t, function () { openBack(t, false); });      // (no body yet, a phone: it stands open from the moment it has one)
+    else openBack(t, true);
     if (CBZ.city && CBZ.city.note) CBZ.city.note("Armored truck blown open in the street.", 3, { from: "Scanner", app: "news" });
   }
 
@@ -515,7 +517,7 @@
       const MW = CBZ.moneyWork, y = at.y + 0.5, floor = CBZ.floorAt ? CBZ.floorAt(b.x + nx * 1.6, b.z + nz * 1.6, at.y) || 0 : 0;
       // what the blast took with it: a few bundles in the road, and paper in the air
       if (MW) for (let i = 0; i < 3; i++) {
-        const n = TL.take(t, { max: Math.min(40000, Math.floor(inBack(b) * 0.02 / 10000) * 10000), by: "player" }).taken || 0, a = 1.3 + i * 0.75, l = (i - 1) * 0.8;
+        const cap = Math.min(40000, Math.floor(inBack(b) * 0.02 / 10000) * 10000), n = cap > 0 ? TL.take(t, { max: cap, by: "player" }).taken || 0 : 0, a = 1.3 + i * 0.75, l = (i - 1) * 0.8;
         if (n > 0) MW.spill(b.x + nx * a - nz * l, floor + 0.3, b.z + nz * a + nx * l, n, { src: "armored", srcName: b.name, note: 0, unit: 10000, by: "player" });
       }
       if (MW && MW.notes) MW.notes(b.x + nx * 0.2, y, b.z + nz * 0.2, 80, { spread: 1.5, up: 2.6, vx: nx * 2.6, vz: nz * 2.6, life: 70, floorY: floor, note: 0 });
@@ -579,6 +581,15 @@
   // explosives are handled separately (WRAP 2). Everything that ISN'T the live
   // armored truck passes straight through to the original, unchanged.
   // ============================================================
+  // a blast guts its motor and opens its back; it does not set fire to the load, nor does anything once it stands open
+  const live = function (car) { return !!car && car === truck && car.armoredTruck; };
+  const soft = function (car, o) { return live(car) && (car.armoredCracked || o && (o.blast || o.direct)) ? Object.assign({}, o, { crash: true }) : o; };
+  function installFireWrap() {
+    const orig = CBZ.cityCarIgnite;
+    if (typeof orig !== "function" || orig._armoredWrapped) return;
+    CBZ.cityCarIgnite = function (car, byPlayer, opts) { if (live(car) && !opts) return; return orig.apply(this, arguments); };      // (a blast's own roll, systems/impactbus.js: it gives no opts)
+    CBZ.cityCarIgnite._armoredWrapped = true;
+  }
   function installDamageWrap() {
     const orig = CBZ.cityDamageCar;
     if (typeof orig !== "function" || orig._armoredWrapped) return;
@@ -595,9 +606,9 @@
         const ram = !opts || (!opts.point && !opts.crumple);   // crash path passes no point
         const scaled = amount * (ram ? TUNE.ramShrug : TUNE.bulletShrug);
         // still let the tire shot / impact decal play (cosmetic) on a tiny scale
-        return orig.call(this, car, scaled, opts);
+        return orig.call(this, car, scaled, soft(car, opts));
       }
-      return orig.call(this, car, amount, opts);
+      return orig.call(this, car, amount, soft(car, opts));
     };
     CBZ.cityDamageCar._armoredWrapped = true;
     CBZ.cityDamageCar._origArmored = orig;
@@ -659,10 +670,13 @@
 
   // (re)install both wraps — lazy, since vehicles.js/crashfx.js may load after us
   function ensureWraps() {
-    installDamageWrap();
+    installDamageWrap(); installFireWrap();
     installExplosionWrap();
   }
 
+  // opened ones nobody waits for any more: the wreck is fetched once he is far away
+  const spent = [];
+  const away = function (p) { const P = CBZ.player; return !!P && Math.hypot(p.x - P.pos.x, p.z - P.pos.z) > TUNE.despawnFar; };
   // ---- per-frame manager ----------------------------------------------------
   CBZ.onUpdate(54.3, function (dt) {
     // fresh-run / hot-reload rewind detection (same trick explosives.js uses)
@@ -678,10 +692,15 @@
     }
     if (g.state !== "playing") return;
     if (back) tickBack(dt);
+    for (let i = spent.length - 1; i >= 0; i--) {
+      const c = spent[i];
+      if (c.dead || c.player || c.stolen || CBZ.cityCars.indexOf(c) < 0) spent.splice(i, 1);
+      else if (away(c.pos) && !(back && back.t === c)) { spent.splice(i, 1); if (CBZ.cityScrapCar) CBZ.cityScrapCar(c); }
+    }
 
     // ---- spawn cadence: only when there's no truck and the timer's up --------
     if (!truck) {
-      if (!back) {                               // (not while the last one still stands open with money in it)
+      if (!back || away(back)) {                 // (not while the last one still stands open beside him with money in it)
         nextSpawnT -= dt;
         if (nextSpawnT <= 0) {
           nextSpawnT = spawnTruck() === false ? 9 : ri(TUNE.spawnEvery[0], TUNE.spawnEvery[1]);         // (no such road just now: look again soon)
@@ -694,6 +713,8 @@
       // before crack, reaped) → if it wasn't cracked, no haul; release the handle.
       if (t.dead || t._reap || CBZ.cityCars.indexOf(t) < 0) {
         dropTruck();
+      } else if (t.armoredCracked && (!back && !t._deferred || away(t.pos))) {
+        spent.push(t); dropTruck();              // emptied, or left behind with what is in it: the next one may come
       } else {
         // blink the beacon
         const dress = t.group && t.group.userData && t.group.userData._armoredDress;

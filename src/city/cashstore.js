@@ -572,7 +572,7 @@
       if (t.kind === "home") return putHome(t.home, amt, dyed);
       return putShelf(amt, dyed, t.at.i);
     };
-    if (K && MW && MW.shelve && MW.shelve(bag, K, { take: book })) return true;
+    if (K && MW && MW.shelve && MW.shelve(bag, K, { take: book, kept: function (cut) { if (cut === "far" && !bag.dead && CBZ.cashBags.carried() === bag) book(bag); } })) return true;
     return book(bag);
   }
 

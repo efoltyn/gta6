@@ -1824,7 +1824,7 @@
       if (k === 1 || k === 6 || k === 8) { if (!R.weave) weaveOver(R, P.ctx, k === 8 ? "camo" : "aloha"); return; }      // (blooms and leaves; camouflage: WEAVE)
       const r = rng(seed ^ (R === A ? 77 : 5)), limb = R === A || R === L;
       for (const col of ALL3) {
-        const fr = col === "front" || col === "back", sx = limb ? (R === L ? 2.4 : 3.6) : fr ? 1 : 2.0, sy = limb ? 0.52 : 0.50, y0 = limb ? 0.12 : 0, at0 = (v) => y0 + (1 - y0) * v, n = (a) => (limb ? Math.ceil(a * 0.42) : fr ? a : Math.ceil(a * 0.55)), dot = (x, y, q, css) => { const p = []; for (let i = 0; i < 11; i++) { const g = i / 11 * 6.2832; p.push([x + Math.cos(g) * q * sx, y + Math.sin(g) * q * sy]); } R.poly(col, p, css); };
+        const fr = col === "front" || col === "back", sx = limb ? (R === L ? 2.4 : 3.6) : fr ? 1 : 2.0, sy = limb ? 0.52 : 0.50, dot = (x, y, q, css) => { const p = []; for (let i = 0; i < 11; i++) { const g = i / 11 * 6.2832; p.push([x + Math.cos(g) * q * sx, y + Math.sin(g) * q * sy]); } R.poly(col, p, css); };
         if (k === 4) for (let y = 0.05; y < 1; y += limb ? 0.075 : 0.105) R.rect(col, 0, y, 1, limb ? 0.032 : 0.046, ac);
         if (k === 5) for (let i = 7; i > 0; i--) dot(0.5, limb ? 0.3 : 0.38, i * 0.115, [ac, uc, tc][i % 3]);
         if (k === 7) { const w = limb ? 4 : fr ? 15 : 7; for (let j = 0; j < (limb ? 60 : 44); j++) for (let i = 0; i < w; i++) { const q = r(); if (q > 0.40) R.rect(col, (i + (j & 1 ? 0.5 : 0)) / w, j / (limb ? 60 : 44), 0.6 / w, limb ? 0.012 : 0.015, q > 0.93 ? "rgba(255,255,255,0.85)" : q > 0.7 ? "rgba(255,255,255,0.28)" : "rgba(0,0,0,0.22)"); } }
@@ -3042,7 +3042,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     const denim = (c && c.torso != null) ? c.torso : 0x4a6a92, dc = hx(denim);
     const tee = (c && c.collar != null) ? c.collar : 0xf0e9dc, tc = hx(tee);
     const skin = (c && c.skin != null) ? c.skin : 0xc99b80, sk = skinHx(skin);
-    const T = P.T, A = P.A, L = P.L, dk = tone(denim, -0.24), stitch = "#e2c98a";
+    const T = P.T, A = P.A, L = P.L, stitch = "#e2c98a";
     T.fill(tc);                                                       // the tee underneath
     T.poly("front", [[0.36, 0], [0.64, 0], [0.5, 0.12]], tone(tee, -0.22));  // crew neck
     T.rect("front", 0.2, 0.14, 0.14, 0.86, dc);                      // strap L

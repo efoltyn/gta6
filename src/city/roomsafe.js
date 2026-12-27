@@ -70,21 +70,26 @@
     const opened = function (room) { sf.open = true; sf.opening = 1; sf.hit = 0; BW.fill(sf, o.held(), room); show(); };
     const shut = function () { if (sf.open) BW.close(CBZ.player, sf, { pace: 1.2, done: function () { if (!sf.open) for (const m of lie.splice(0)) if (m.parent) m.parent.remove(m); } }); };
     // act(then) -> what his hands do in there, once it is open
-    const go = function (act, room) {
+    const go = function (act, room, books) {
       if (busy()) return true;
-      const at = function (cut) { if (cut || !sf.open) return; const J = act(function (cut) { done(); if (!cut) shut(); }); if (J) sf.job = J; else shut(); };
+      const at = function (cut) {
+        if (cut === "far" && books) { books(); done(); return; }                    // (the bed is in his way: at once, as it always went)
+        if (cut || !sf.open) return;
+        const J = act(function (cut) { if (cut === "far" && books) { books(); BW.shut(sf); sf.open = false; } done(); if (!cut) shut(); }); if (J) sf.job = J; else shut();
+      };
       if (sf.open) { if (!sf.stock || room > (sf.stock.all - BW.left(sf)) * sf.stock.unit) { BW.fill(sf, o.held(), room); show(); } at(null); return true; }
       return !!BW.safe(CBZ.player, sf, { how: "dial", pace: 1.7, open: function () { opened(room); }, done: at });
     };
     const S = {
       sf: sf, busy: busy, x: c.x, y: c.y, z: c.z,
       put: function (n) {
+        let laid = 0;
         return go(function (then) {
-          const T = BW.store(sf, function () { return 0; }, null, true), give = T.give; T.give = function (d) { give(d); o.put(d); };
+          const T = BW.store(sf, function () { return 0; }, null, true), give = T.give; T.give = function (d) { give(d); o.put(d); laid += d; };
           return MW.lay(T, n, { out: function (d) { return CBZ.city && CBZ.city.spend && CBZ.city.spend(d) ? d : 0; }, done: then });
-        }, n);
+        }, n, function () { const left = Math.min(n - laid, Math.floor(g.cash || 0)); if (left > 0 && CBZ.city.spend(left)) o.put(left); });
       },
-      take: function () { return go(function (then) { return MW.pocket(CBZ.player, BW.store(sf, o.take), { done: function (b, cut) { then(cut); } }); }, 0); },
+      take: function () { return go(function (then) { return MW.pocket(CBZ.player, BW.store(sf, o.take), { done: function (b, cut) { then(cut); } }); }, 0, function () { const m = o.take(Math.floor(o.held())); if (m > 0) CBZ.city.addCash(m); }); },
       gunIn: function (id) {
         sf.aside = 1;
         return go(function (then) {

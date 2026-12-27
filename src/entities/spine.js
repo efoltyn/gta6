@@ -310,7 +310,7 @@
   function putBack(p) {
     const o = p.o;
     if (p.geo && o.geometry === p.geo) o.geometry = p.src;
-    if (p.moved) { o.position.set(p.px, p.py, p.pz); o.quaternion.copy(p.q); p.moved = false; }
+    if (p.moved) { o.position.set(p.px, p.py, p.pz); o.quaternion.copy(p.q); if (!o.matrixAutoUpdate) o.updateMatrix(); p.moved = false; }
   }
   // the instancer lets go of what is his alone, and takes it again after
   function hold(p) {
@@ -327,7 +327,7 @@
   function straight(s) {
     if (!s.bent) return;
     s.bent = false;
-    for (const p of s.parts) { putBack(p); free(p); }
+    for (const p of s.parts) { putBack(p); free(p); if (p.o._wset && CBZ.woundRedraw) CBZ.woundRedraw(p.o); }
     s.ch._tierN = (s.ch._tierN | 0) + 1;
   }
 
@@ -337,20 +337,32 @@
     const f = clamp(t, 0, N) - i, a = i * 12, b = a + 12;
     for (let k = 0; k < 12; k++) _r[k] = F[a + k] + (F[b + k] - F[a + k]) * f;
   }
+  // his own shape for this picture (character.js THE FLESH), or a mark on one: its corners are elsewhere every frame, so they are read as they are now
+  function onFlesh(p, src) {
+    if (src && src._fleshOf) return true;
+    if (!p.up || !p.up.src || !p.up.src._fleshOf) return false;
+    if (p.o.matrixAutoUpdate) p.o.updateMatrix(); p.M.multiplyMatrices(p.up.M, p.o.matrix); return true;
+  }
   function bend(s, p) {
     const o = p.o, src = o.geometry;
-    if (src !== p.src || !p.cut) { give(p); p.src = src; p.cut = cutOf(src, s, p.M, o === s.ch._pelv && !s.ch.legGone ? s.lx : 0); }
+    if (src !== p.src || !p.cut) { give(p); p.src = src; p.cut = cutOf(src._fleshOf || src, s, p.M, o === s.ch._pelv && !s.ch.legGone ? s.lx : 0); }
     const c = p.cut;
     if (!c || !(c.id.length || c.sid.length)) return;
     if (!p.held) hold(p);
     if (!p.geo) p.geo = take(src, c);
     const P = p.geo.attributes.position.array, Q = p.geo.attributes.normal.array, id = c.id, d = c.d, F = s.F, y0 = s.y0;
+    const LP = onFlesh(p, src) ? src.attributes.position.array : null, LN = LP && src.attributes.normal.array, K = p.M.elements, per = N / (s.y1 - y0); let over = 0; if (LP) { P.set(LP); Q.set(LN); }
     // back into the mesh's own frame (the pelvis may be turned on its node)
     if (o.matrixAutoUpdate) o.updateMatrix();
     _I.copy(p.up ? p.M : o.matrix).invert();
     const m = _I.elements, m0 = m[0], m1 = m[1], m2 = m[2], m4 = m[4], m5 = m[5], m6 = m[6], m8 = m[8], m9 = m[9], m10 = m[10], m12 = m[12], m13 = m[13], m14 = m[14];
     for (let i = 0, n = id.length, a = 0; i < n; i++, a += 7) {
-      const x = d[a], y = d[a + 1], z = d[a + 2], nx = d[a + 3], ny = d[a + 4], nz = d[a + 5], t = d[a + 6];
+      let x = d[a], y = d[a + 1], z = d[a + 2], nx = d[a + 3], ny = d[a + 4], nz = d[a + 5], t = d[a + 6];
+      if (LP) {
+        const q = id[i] * 3, a0 = LP[q], a1 = LP[q + 1], a2 = LP[q + 2], b0 = LN[q], b1 = LN[q + 1], b2 = LN[q + 2];
+        x = K[0] * a0 + K[4] * a1 + K[8] * a2 + K[12]; y = K[1] * a0 + K[5] * a1 + K[9] * a2 + K[13]; z = K[2] * a0 + K[6] * a1 + K[10] * a2 + K[14];
+        nx = K[0] * b0 + K[4] * b1 + K[8] * b2; ny = K[1] * b0 + K[5] * b1 + K[9] * b2; nz = K[2] * b0 + K[6] * b1 + K[10] * b2; t = (y - y0) * per; if (t > N) { over = y - s.y1; t = N; } else over = 0;
+      }
       let r0, r1, r2, r3, r4, r5, r6, r7, r8, tx, ty, tz, h;
       if (t <= 0) {
         r0 = F[0]; r1 = F[1]; r2 = F[2]; tx = F[3]; r3 = F[4]; r4 = F[5]; r5 = F[6]; ty = F[7]; r6 = F[8]; r7 = F[9]; r8 = F[10]; tz = F[11]; h = y - y0;
@@ -358,7 +370,7 @@
         const j = t >= N ? N - 1 : t | 0, f = t - j, u = 1 - f, A = j * 12, B = A + 12;
         r0 = F[A] * u + F[B] * f; r1 = F[A + 1] * u + F[B + 1] * f; r2 = F[A + 2] * u + F[B + 2] * f; tx = F[A + 3] * u + F[B + 3] * f;
         r3 = F[A + 4] * u + F[B + 4] * f; r4 = F[A + 5] * u + F[B + 5] * f; r5 = F[A + 6] * u + F[B + 6] * f; ty = F[A + 7] * u + F[B + 7] * f;
-        r6 = F[A + 8] * u + F[B + 8] * f; r7 = F[A + 9] * u + F[B + 9] * f; r8 = F[A + 10] * u + F[B + 10] * f; tz = F[A + 11] * u + F[B + 11] * f; h = 0;
+        r6 = F[A + 8] * u + F[B + 8] * f; r7 = F[A + 9] * u + F[B + 9] * f; r8 = F[A + 10] * u + F[B + 10] * f; tz = F[A + 11] * u + F[B + 11] * f; h = over;
       }
       const X = tx + r0 * x + r1 * h + r2 * z, Y = ty + r3 * x + r4 * h + r5 * z, Z = tz + r6 * x + r7 * h + r8 * z;
       const U = r0 * nx + r1 * ny + r2 * nz, V = r3 * nx + r4 * ny + r5 * nz, W = r6 * nx + r7 * ny + r8 * nz, k = id[i] * 3;
@@ -379,7 +391,7 @@
       Q[k] = m0 * U + m4 * V + m8 * W; Q[k + 1] = m1 * U + m5 * V + m9 * W; Q[k + 2] = m2 * U + m6 * V + m10 * W;
     }
     const G = s.G, sid = c.sid, sd = c.sd;
-    for (let i = 0, n = sid.length, a = 0; i < n; i++, a += 9) {
+    if (!LP) for (let i = 0, n = sid.length, a = 0; i < n; i++, a += 9) {
       const q = sd[a] < 0 ? 2 : 0, g = G[q], h = G[q + 1], w = sd[a + 6], X = sd[a], Y = sd[a + 1] + w * g, Z = sd[a + 2] + w * h, k = sid[i] * 3;
       const wx = sd[a + 7], wy = sd[a + 8], t = (g * sd[a + 4] + h * sd[a + 5]) / (1 + wy * g), W = sd[a + 5];
       let U = sd[a + 3] - wx * t, V = sd[a + 4] - wy * t; const l = 1 / Math.sqrt(U * U + V * V + W * W); U *= l; V *= l;
@@ -388,13 +400,14 @@
     }
     p.geo.attributes.position.needsUpdate = true; p.geo.attributes.normal.needsUpdate = true;
     p.geo.setDrawRange(src.drawRange.start, src.drawRange.count);
-    o.geometry = p.geo;
+    o.geometry = p.geo; if (o._wset && CBZ.woundRedraw) CBZ.woundRedraw(o);
     S.verts += id.length;
   }
   // a belt's holster, a badge, the hole a round made: carried along whole
   const _m2 = new THREE.Matrix4(), _q2 = new THREE.Quaternion(), _s2 = new THREE.Vector3();
   function carry(s, p) {
     if (p.y >= s.y1) return;
+    onFlesh(p, null);
     const o = p.o, t = (p.y - s.y0) / (s.y1 - s.y0) * N;
     frameAt(s.F, t);
     const h = t <= 0 ? 0 : clamp(p.y, s.y0, s.y1) - s.y0, y = s.y0 + h;
@@ -403,7 +416,7 @@
     _m2.multiplyMatrices(_M, p.M);
     if (p.up) _m2.premultiply(_I.copy(p.up.M).invert());
     p.px = o.position.x; p.py = o.position.y; p.pz = o.position.z; p.q.copy(o.quaternion); p.moved = true;
-    _m2.decompose(o.position, _q2, _s2); o.quaternion.copy(_q2);
+    _m2.decompose(o.position, _q2, _s2); o.quaternion.copy(_q2); if (!o.matrixAutoUpdate) o.updateMatrix(); if (o._wset && CBZ.woundRedraw) CBZ.woundRedraw(o);
   }
 
   /* Where a place on the trunk of a man standing straight is on him as he is bent now, and

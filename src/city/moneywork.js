@@ -1103,7 +1103,7 @@
     return V.work(actor, {
       key: "lid", at: at, calm: true, focus: null,
       tick: function (J, dt) { if (!J.there && J.t < 1.5) { J.body.look = f; return false; } if (was) return (was += dt) > 0.12; if (hand(J, dt)) was = 0.001; return false; },
-      end: function (J, cut) { if (!cut) CT.lid(car, up ? 1 : 0); if (done) done(cut); },
+      end: function (J, cut) { if (!cut || cut === "far") CT.lid(car, up ? 1 : 0); if (done) done(cut); },      // (no room to stand behind it: from the side of it, as it always went)
     });
   };
   /* INTO A CAR: the lid up with the hand that is free, the bag off the shoulder
@@ -1129,7 +1129,7 @@
   MW.shelve = function (bag, K, o) {
     const Q = new THREE.Quaternion().setFromAxisAngle(new V3(0, 1, 0), K.rot || 0), k = bag.mesh ? bag.mesh.userData._bagScale || 1 : 1, d = Math.hypot(K.dx, K.dz) || 1, up = K.y - (CBZ.player.pos.y || 0) > 1.75;
     return MW.setDown(CBZ.player, bag, { toss: up, stand: { x: K.x + K.dx / d * 0.68, z: K.z + K.dz / d * 0.68, yaw: Math.atan2(-K.dx, -K.dz), speed: 1.7 },
-      at: function (p, q) { p.set(K.x, K.y, K.z); q.copy(Q); return k; }, take: o.take }, { key: "shelve", broken: o.broken, down: o.down });
+      at: function (p, q) { p.set(K.x, K.y, K.z); q.copy(Q); return k; }, take: o.take }, { key: "shelve", broken: o.broken, down: o.down, kept: o.kept });
   };
   MW.offShelf = function (rec, K, o) {
     const b = bags().spawn(K.x, K.y, K.z, rec.a, Object.assign({ rot: K.rot || 0, dyed: !!rec.dyed }, o));

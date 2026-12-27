@@ -794,6 +794,7 @@
     const fl = r[5] | 0;
     P.hp = r[6];
     P.ko = (fl & 4) ? 1 : 0;
+    P.koAt = P.ko ? P.koAt || performance.now() : 0;
     if (P.armed !== !!(fl & 8)) { P.armed = !!(fl & 8); if (CBZ.syncActorWeapon) try { CBZ.syncActorWeapon(P); } catch (e) {} }      // (the gun in his hand)
     if (P.ch) P.ch.handsUp = !!(fl & 2);
     // (how he fell comes in its own word, net/netseen.js "down" and "rag"; who was dead before I came lies there)
@@ -908,11 +909,12 @@
         P.group.visible = false;
         continue;
       }
-      if (P.dead && !P.lies && CBZ.bodyFall && now - P.deadAt > 350) {
+      const downAt = P.dead ? P.deadAt : P.koAt;                      // (dead, or shot down and alive: either way he lies there)
+      if (downAt && !P.lies && CBZ.bodyFall && now - downAt > 350) {
         if ((!P._fallTried || now >= P._fallRetryAt) && fallStarts < 1) {
           fallStarts++;
           P.group.position.set(q.x, q.y || 0, q.z);
-          const started = !!CBZ.bodyFall.start(P, { dead: true, hold: true, force: 0, alreadyLying: now - P.deadAt > 5000 });
+          const started = !!CBZ.bodyFall.start(P, { dead: !!P.dead, ko: !P.dead, hold: true, force: 0, alreadyLying: now - downAt > 5000 });
           P.lies = started;
           if (!started) { P._fallTried = true; P._fallRetryAt = now + 1000; }
           else { P._fallTried = false; }

@@ -41,7 +41,7 @@
     return !!(q === CBZ.player ? bag.open && hyp(bag.x, bag.z, q.pos.x, q.pos.z) < 2.6 : q._cbzBag && q._cbzBag.fill === bag);
   }
   const noRoom = function (b) { return (b._noRoomT || 0) > (CBZ.now || 0); };       // (nothing would take it a moment ago)
-  const lies = function (b) { return !(b.dead || b.carried || b.air || b._cbzBy || b.car || b.goods); };
+  const lies = function (b) { return !(b.dead || b.carried || b.air || b._cbzBy || b.car || b.goods || b._heldBy); };
 
   // he could not get at it: not again for a while, and not for ever
   function skip(job, ref) { job.skip = ref; job.skipT = (CBZ.now || 0) + 5000; job.fails = (job.fails || 0) + 1; }
@@ -277,6 +277,7 @@
       TALLY.carried++;
     };
     const lift = function () {
+      if (bag.carried) { clear(); if (bag._cbzBy === p) bag._cbzBy = null; return; }     // (somebody took it while he was closing it)
       if (bag.dead || p.dead) { leave(); return; }
       bag.carried = true; bag.held = true; bag.air = false;
       if (p.char && CBZ.verbs && CBZ.verbs.pickup) CBZ.verbs.pickup(p, bag.mesh, { carry: C.hold(bag, p.char), onDone: up });
