@@ -87,7 +87,7 @@ CBZ.lab.kit("shoproom", {
   uses: [],
   files: ["src/city/facade_openings.js", "src/city/buildings.js", "src/city/facade_kit.js", "src/city/facades/*.js",
     "src/city/economy.js", "src/city/trades.js", "src/city/itemicons.js", "src/city/itemassets.js", "src/city/storegoods.js",
-    "src/city/interior_programs.js", "src/city/screens.js", "src/city/office_kit.js", "src/city/rec_kit.js", "src/city/furniture.js", "src/city/propuse.js", "src/city/television.js",
+    "src/city/interior_programs.js", "src/systems/pushables.js", "src/city/screens.js", "src/city/office_kit.js", "src/city/rec_kit.js", "src/city/furniture.js", "src/city/propuse.js", "src/city/television.js",
     "src/city/fitout.js", "src/city/fitout_work.js", "src/city/fitout_trades.js", "src/city/fitout_rooms.js", "src/city/shopfloor.js", "src/city/gunstore.js", "src/city/shopplans.js",
     "src/city/civic_rooms.js", "src/city/civic_upper.js", "src/city/downtown_rooms.js",
     "src/city/casino.js", "src/city/club.js", "src/city/bank.js", "src/city/bank_fitout.js", "src/city/clothingstore.js", "src/city/jewelry.js", "src/city/pawnshop.js"],

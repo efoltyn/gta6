@@ -54,7 +54,7 @@
   const PENDING_LAY = [];          // mobile: casinos whose interior layout/vault waits until within LAYOUT_R
 
   function h01(x, z, s) { return CBZ.hash01 ? CBZ.hash01(x, z, s) : 0.5; }
-  function kit() { return CBZ.storeFixtureKit ? CBZ.storeFixtureKit.create() : null; }
+  function kit() { return CBZ.storeFixtureKit ? CBZ.storeFixtureKit.create({ seen: true }) : null; }
 
   // Pack storeFixtureKit's non-indexed Float32 output into compact indexed
   // Uint16 (deduped) + Int8 normalized normal + Uint8 normalized color, drop
@@ -1219,7 +1219,7 @@
     L.lamps.forEach(function (Lp) { lampOver(k, Lp, ff, F.ceil); });
     const group = new THREE.Group();
     if (L.cage) cage(k, L.cage, ff, group);
-    // Mahogany door casing, brass threshold & baseboard trim on the BOH partition
+    // the staff door's casing and brass threshold (the partition itself is papered with the room: city/fitout_work.js)
     if (L.boh) {
       const BH = L.boh, dp = W(F, BH.staffDoorLat, BH.bohDep);
       const yawP = yawOf(F, 0, -1);
@@ -1228,16 +1228,6 @@
       for (const sd of [-1, 1]) k.box(sd * (dw / 2 + 0.04), dh / 2, 0, 0.08, dh + 0.06, pt, 0x1c1410, "gloss");
       k.box(0, dh + 0.04, 0, dw + 0.16, 0.08, pt, 0x1c1410, "gloss");
       k.box(0, 0.008, 0, dw, 0.016, BH.pt, 0xc9a24a, "metal");
-      // Brass dado/wainscot rail along each solid segment of the public BOH wall
-      const segs = BH.segs || [[BH.bohL0, BH.bohL1]];
-      for (let si = 0; si < segs.length; si++) {
-        const s0 = segs[si][0], s1 = segs[si][1], sw = s1 - s0;
-        if (sw < 0.15) continue;
-        const pm = W(F, (s0 + s1) / 2, BH.bohDep - BH.pt / 2 - 0.015);
-        k.frame(pm.x, ff, pm.z, yawP);
-        k.box(0, 0.08, 0, sw, 0.16, 0.025, 0x1c1410, "gloss");
-        k.box(0, 1.05, 0, sw, 0.05, 0.025, 0xc9a24a, "metal");
-      }
     }
     if (L.bar) {
       const VF = CBZ.cityVenueFixtures, B2 = L.bar;
