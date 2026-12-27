@@ -71,20 +71,7 @@
   /* COMING ROUND. Up on his feet he is not himself again: hands on his knees
      till he has his breath, a look round for whoever did it, and off to his own
      people with a hand on what hurts. */
-  const OWN = (n) => { const P = CBZ.prisonCars, c = n.yardCar; return P && c >= 0 && P.CARS[c] ? P.CARS[c].yard : null; };
-  function shaken(n) {
-    if (!DUTY.free(n)) return;
-    const wait = 2.6 + rng() * 2.2;
-    DUTY.give(n, { kind: "shaken", think(m, dt, D) {
-      if (D.t < wait) { DUTY.pose(m, "handsknees"); return DUTY.hold(m); }
-      DUTY.pose(m, null);
-      const Y = OWN(m), p = m.group.position;
-      if (!Y || Math.abs(p.z - Y.z) > 45) return D.t < wait + 3 ? DUTY.hold(m) : null;
-      if (D.tx == null) { const a = rng() * 6.283; D.tx = Y.x + Math.cos(a) * 1.6; D.tz = Y.z + Math.sin(a) * 1.6; }
-      const v = DUTY.go(m, D.tx, D.tz, 0.55, 0.8);
-      return v > 0 && D.t < 40 ? Math.min(v, 1.1) : null;
-    } });
-  }
+  function shaken(n) { if (DUTY.free(n)) DUTY.walkHome(n, { kind: "shaken", wait: 2.6 + rng() * 2.2, pose: "handsknees", k: 0.5 }); }
 
   let acc = 0;
   function tick(dt) {

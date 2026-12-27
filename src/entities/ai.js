@@ -2571,6 +2571,9 @@
   }
 
   function startFight(n, foe) {
+    if (foe && foe._ward) return;                                    // in a hospital bed
+    // two men square up before they swing, mostly: it comes back here (systems/prisonfights.js)
+    if (CBZ.prisonFights && CBZ.prisonFights.square(n, foe)) return;
     n.aiState = "fight"; n.foe = foe; n.hitCD = 0;
     if (PCARS() && foe && foe.kind !== "guard" && foe.kind !== "warden") PCARS().incident(n, foe, 5);
     // WHO THREW FIRST is what a screw acts on (systems/brain_prison.js)
@@ -3341,7 +3344,9 @@
     if (a._boxF) return a._boxF;
     const guardish = a.kind === "guard" || a.kind === "warden";
     const fr = (a.ratings && a.ratings.fighting) || (guardish ? 72 : 50);
-    return (a._boxF = CBZ.verbs.fighter(a, { skill: Math.min(1, fr / 100), aggression: guardish ? 0.6 : 0.4 + fr / 250, seed: (rng() * 1e9) | 0 }));
+    return (a._boxF = CBZ.verbs.fighter(a, { skill: Math.min(1, fr / 100), aggression: guardish ? 0.6 : 0.4 + fr / 250, seed: (rng() * 1e9) | 0,
+      // a yard fight ends up with hold of each other and on the ground (systems/wrestle.js), a screw keeps his feet
+      grapple: guardish ? 0 : 0.35 + 0.5 * ((a.personality && a.personality.nerve) || 0.5) }));
   }
   function boxTick(n, f, dt) {
     const V = CBZ.verbs;
@@ -3358,7 +3363,9 @@
   }
   function boxLanded(res) {
     const n = res.attacker, f = res.target;
-    if (!alive(f) || !alive(n) || f === CBZ.player || !f.group) { res.reaction = "none"; return; }
+    // (a man still in it on the ground, with this one over him, is hit like one on his feet)
+    const under = !!(f && (f.ko || 0) > 0 && !f.dead && !f.escaped && f.aiState === "fight" && f.foe === n);
+    if ((!alive(f) && !under) || !alive(n) || f === CBZ.player || !f.group) { res.reaction = "none"; return; }
     const guardN = n.kind === "guard" || n.kind === "warden";
     const guardF = f.kind === "guard" || f.kind === "warden";
     const nf = (n.ratings && n.ratings.fighting) || (guardN ? 72 : 50);
@@ -3411,6 +3418,7 @@
       heavy: !!res.heavy, by: n, dirX: res.dir.x, dirZ: res.dir.z, mul: (0.55 + nf / 80) / 1.175 * (guardN ? 1.15 : 1),
       fromX: n.group.position.x, fromZ: n.group.position.z });
     if (out === "ko") { res.reaction = "none"; downed(f, n); }
+    else if (under && out !== "dead") res.reaction = "none";
     else if (out === "knockdown") { res.reaction = "none"; down(f, n, res.dir); }
     else if (out === "stagger") res.stagger = true;
     else if (out === "dead") res.reaction = "dead";
@@ -3968,7 +3976,8 @@
         if ((!alive(f) && !winded) || dist(n, f) > 14) { n.aiState = "wander"; n.foe = null; n.aiTimer = 0; if (n.char) n.char.fightStance = false; break; }
         n.target.set(f.group.position.x, 0, f.group.position.z);
         n.hitCD -= dt;
-        if (winded) return 0;
+        // down under him or beside him, and not out: it goes on down there, till a blow puts him out or somebody pulls them apart
+        if (winded) { if (CBZ.verbs && CBZ.verbs.tieOf && f.kind !== "guard" && f.kind !== "warden" && dist(n, f) < 2.2) boxTick(n, f, dt); return 0; }
         // inside a step of him the fighter owns the feet (it steps in, out and
         // round); the mover only closes the gap
         const fd = dist(n, f);

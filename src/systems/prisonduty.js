@@ -21,6 +21,7 @@
      sidle(n, x, z, k, stop, fx, fz)  the same, front kept to (fx, fz)
      hold(n, x, z)         stand where he is, turned to a point -> 0
      say(n, pool|text)     one short line over his head
+     walkHome(n, o)        a whole duty: off to his own people's ground
      onReset(fn)           a new run started
 
    A duty is over the moment something realer has him: a fight, the law, a
@@ -42,6 +43,7 @@
     if (!able(n) || n._duty || n._demand || n._medicFor || n._lawBy || n.foe || n.asleep) return false;
     if ((n.huntPlayer || 0) > 0 || n.intimidMode || (n._routT || 0) > 0 || (n._confineT || 0) > 0 || (n._lawHeldT || 0) > 0) return false;
     if (n._propLie || n._propBed || n._cellPose) return false;
+    if (CBZ.prisonTrade && CBZ.prisonTrade.partner && CBZ.prisonTrade.partner() === n) return false;
     const s = n.aiState;
     if (s && s !== "wander" && s !== "socialize" && s !== "rumorHuddle") return false;
     if (CBZ.cellblock && CBZ.cellblock.held && CBZ.cellblock.held(n)) return false;
@@ -84,6 +86,7 @@
     if (n.aiState !== "duty") { drop(n, "taken"); return null; }
     if ((n.huntPlayer || 0) > 0 && !D.hard) { drop(n, "hunt"); return null; }
     D.t += dt;
+    if (D.t - (D.up || 0) > 12) { D.up = D.t; if (CBZ.prisonBrain && CBZ.prisonBrain.stoodUp) CBZ.prisonBrain.stoodUp(n, 25); }   // nobody sits him down meanwhile
     let v = null;
     try { v = D.think(n, dt, D); } catch (e) { console.warn("[duty] " + D.kind, e); v = null; }
     if (v == null || v !== v) { drop(n, "done"); return null; }
@@ -117,6 +120,31 @@
     try { return CBZ.prisonSay(n, t, { secs: secs || 2, force: true }); } catch (e) { return false; }
   }
 
+  /* WHERE A MAN GOES WHEN HE IS DONE: his own people's ground if he is anywhere
+     near it, else away from here (x, z) by eight metres of floor he can stand on. */
+  function homeOf(n, x, z) {
+    const PC = CBZ.prisonCars, c = PC ? PC.carOf(n) : -1, p = n.group.position, Y = PC && c >= 0 && PC.CARS[c] ? PC.CARS[c].yard : null;
+    if (Y && p.z < 70 && p.z > -4 && Math.hypot(Y.x - (x == null ? p.x : x), Y.z - (z == null ? p.z : z)) > 6) {
+      for (let i = 0; i < 6; i++) { const a = rng() * 6.283, r = 1.4 + rng() * 1.6, hx = Y.x + Math.cos(a) * r, hz = Y.z + Math.sin(a) * r; if (!CBZ.prisonNav || CBZ.prisonNav.standable(hx, hz)) return { x: hx, z: hz }; }
+    }
+    const a0 = x == null ? rng() * 6.283 : Math.atan2(p.z - z, p.x - x);
+    for (let i = 0; i < 12; i++) {
+      const a = a0 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.5 + (rng() - 0.5) * 0.3, r = 8 - (i > 6 ? 3 : 0), hx = p.x + Math.cos(a) * r, hz = p.z + Math.sin(a) * r;
+      if (!CBZ.prisonNav || CBZ.prisonNav.standable(hx, hz)) return { x: hx, z: hz };
+    }
+    return { x: p.x, z: p.z };
+  }
+  // off he goes, nothing to do with him. o: { from:{x,z}, k pace, wait, pose, line }
+  function walkHome(n, o) {
+    o = o || {}; const H = homeOf(n, o.from && o.from.x, o.from && o.from.z), wait = o.wait || 0;
+    return give(n, { kind: o.kind || "home", near: !!o.near, think(m, dt, D) {
+      if (D.t < wait) { pose(m, o.pose || null); return hold(m, o.from && o.from.x, o.from && o.from.z); }
+      if (!D.go) { D.go = 1; pose(m, null); if (o.line) say(m, o.line, 1.8); }
+      const v = go(m, H.x, H.z, o.k || 0.95, 0.9);
+      return v > 0 && D.t < wait + 30 ? v : null;
+    } });
+  }
+
   // ---- a new run -------------------------------------------------------------
   const resets = [];
   let last = 0, was = false, sweep = 0;
@@ -148,7 +176,7 @@
   CBZ.prisonDuty = {
     give, drop, think, free, able, on, rng, now, pose,
     of(n, kind) { const D = n && n._duty; return D && (!kind || D.kind === kind) ? D : null; },
-    go, sidle, face, hold, say, nearScrew,
+    go, sidle, face, hold, say, nearScrew, homeOf, walkHome,
     onReset(f) { resets.push(f); },
   };
 })();

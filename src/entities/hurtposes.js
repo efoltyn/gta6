@@ -12,6 +12,9 @@
         radiocall    the shoulder mic
         litterhold   arms down on a stretcher's handles (kept while walking)
         liftover     bent forward with both arms under something heavy
+        pulloff / strain    a man dragging his friend out of it, and the friend
+        whistle      two fingers in his mouth
+        shoulderin / haulback / slingtray   weight on a thing, dragging it, slinging a tray
 
    2. LATE LAYERS, solved onto the live rig after every other owner of the
       arms has had its say, and taken off again before the next frame's gait
@@ -123,6 +126,44 @@
   P.liftover = function (ch, dt) {
     trunk(ch, dt, 0.66, -0.30, 7);
     arm(ch, "la", -1.25, 0.06, -0.15, 12, dt); arm(ch, "ra", -1.25, -0.06, -0.15, 12, dt);
+  };
+
+  // both arms round the man in front of him, his weight back against him
+  P.pulloff = function (ch, dt) {
+    const t = clock(ch, dt), h = Math.max(0, Math.sin(t * 5.3));
+    trunk(ch, dt, 0.10 - 0.16 * h, -0.05, 9);
+    arm(ch, "la", -1.12, -0.34, -1.05 - 0.15 * h, 13, dt); arm(ch, "ra", -1.02, 0.34, -1.15 - 0.15 * h, 13, dt);
+  };
+  // the man in those arms, still going: leaning on them, one arm out over the top at the other fellow
+  P.strain = function (ch, dt) {
+    const t = clock(ch, dt), h = Math.max(0, Math.sin(t * 6.7)), j = Math.max(0, Math.sin(t * 2.3));
+    trunk(ch, dt, 0.13 + 0.12 * h, -0.14, 9);
+    arm(ch, "ra", -1.20 - 0.35 * j, -0.10, -0.75 + 0.6 * h, 15, dt); arm(ch, "la", -0.35, 0.30, -1.25, 11, dt);
+  };
+  // two fingers in his mouth
+  P.whistle = function (ch, dt) {
+    const t = clock(ch, dt), b = Math.max(0, Math.sin(t * 4.2));
+    trunk(ch, dt, -0.03 - 0.04 * b, -0.12 - 0.08 * b, 9);
+    arm(ch, "ra", -1.72, 0.30, -2.12, 14, dt); arm(ch, "la", 0.05, 0.14, -0.35, 9, dt);
+  };
+  // his weight into something: a mattress on a door, a table across a floor
+  P.shoulderin = function (ch, dt) {
+    const t = clock(ch, dt), h = Math.max(0, Math.sin(t * 3.4));
+    trunk(ch, dt, 0.40 + 0.08 * h, -0.32, 9);
+    arm(ch, "la", -1.62, 0.08, -0.55 + 0.35 * h, 12, dt); arm(ch, "ra", -1.62, -0.08, -0.55 + 0.35 * h, 12, dt);
+  };
+  // hands low in front on the edge of something he is hauling along with him
+  P.haulback = function (ch, dt) {
+    trunk(ch, dt, 0.34, -0.22, 8);
+    arm(ch, "la", -0.86, 0.02, -0.22, 12, dt); arm(ch, "ra", -0.86, -0.02, -0.22, 12, dt);
+  };
+  haul(P.shoulderin); haul(P.haulback); haul(P.pulloff); haul(P.strain);
+  function haul(f) { f.carry = true; }                  // kept while his feet are moving
+  // a flat thing slung sidearm. ch._slingK: 0 wound up over the far hip, 1 gone
+  P.slingtray = function (ch, dt) {
+    const k = Math.max(0, Math.min(1, ch._slingK || 0)), e = k * k * (3 - 2 * k);
+    trunk(ch, dt, 0.12 + 0.10 * e, -0.05, 16);
+    arm(ch, "ra", -1.05 - 0.45 * e, 0.62 - 1.35 * e, -1.75 + 1.6 * e, 26, dt); arm(ch, "la", -0.35 + 0.5 * e, 0.22, -0.8, 12, dt);
   };
 
   /* ====================================================== 2. THE LATE LAYERS */
