@@ -39,7 +39,8 @@
   function able(n) {
     return !!(n && n.group && !n.dead && !((n.ko || 0) > 0) && !n.escaped && !n._crowd && !n.cuffed && !n._borne && !n._ward);
   }
-  function free(n) {
+  function free(n, who) {
+    if (n && n._rioting && who !== "riot") return false;                 // (systems/prisonriot.js has him)
     if (!able(n) || n._duty || n._demand || n._medicFor || n._lawBy || n.foe || n.asleep) return false;
     if ((n.huntPlayer || 0) > 0 || n.intimidMode || (n._routT || 0) > 0 || (n._confineT || 0) > 0 || (n._lawHeldT || 0) > 0) return false;
     if (n._propLie || n._propBed || n._cellPose) return false;

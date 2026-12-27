@@ -165,6 +165,13 @@
     arm(ch, "ra", 0.26, -0.03, -0.10, 10, dt); arm(ch, "la", -0.12 + s, 0.10, -0.35, 9, dt);
   };
   haul(P.palmed);
+  // behind a shield: a wide low stance, chin on the rim (the fists are planted on it: systems/prisonriotkit.js)
+  P.riotline = function (ch, dt) {
+    const t = clock(ch, dt), s = 0.02 * Math.sin(t * 2.2);
+    trunk(ch, dt, 0.17 + s, -0.12, 9);
+    arm(ch, "la", -1.05, 0.10, -1.05, 11, dt); arm(ch, "ra", -0.95, -0.12, -1.25, 11, dt);
+  };
+  haul(P.riotline);
   haul(P.shoulderin); haul(P.haulback); haul(P.pulloff); haul(P.strain);
   function haul(f) { f.carry = true; }                  // kept while his feet are moving
   // a flat thing slung sidearm. ch._slingK: 0 wound up over the far hip, 1 gone

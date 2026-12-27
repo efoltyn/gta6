@@ -177,6 +177,9 @@
     return ph != null && ph !== "chase";
   }
   function readSerious() {
+    // a riot going on (systems/prisonriot.js) outranks the lockdown it brought down, unless it is your gun or your run they are after
+    const RZ = CBZ.prisonRiot && CBZ.prisonRiot.at && CBZ.prisonRiot.at(), bad = g.offense && g.offense.t > 0 && (g.offense.kind === "escape" || g.offense.severity >= 4);
+    if (RZ && !bad) { riotAt.x = RZ.x; riotAt.z = RZ.z; return "riot"; }
     if (CBZ.lockdownActive && CBZ.lockdownActive()) return "lockdown";
     const PB = CBZ.prisonBrain;
     if (PB && PB.shooter) { try { const S = PB.shooter(); if (S && S.weapon && S.weapon !== "none") return "weapon"; } catch (e) {} }

@@ -167,7 +167,8 @@
     // prime the chase when it is you (guards.js reads gd.hunt); a riot is
     // walked to on the next re-prime
     const why = CBZ.lawSerious ? CBZ.lawSerious() : null;
-    if (why !== "riot" && !(CBZ.lawStandDown && CBZ.lawStandDown())) gd.hunt = HUNT_SECS;
+    const notYou = why === "lockdown" && CBZ.lockdown && CBZ.lockdown.audit && !CBZ.lockdown.audit().hunt;
+    if (why !== "riot" && !notYou && !(CBZ.lawStandDown && CBZ.lawStandDown())) gd.hunt = HUNT_SECS;
     gd.alert = 0.8;
 
     mine.push(gd);
@@ -209,7 +210,9 @@
     const why = CBZ.lawSerious ? CBZ.lawSerious() : null;
     const hot = why === "weapon" || why === "escape" || why === "killing" || why === "riot" || why === "lockdown";
     const riot = why === "riot" && CBZ.lawRiotAt ? CBZ.lawRiotAt() : null;
-    const onPlayer = hot && !riot && !(CBZ.lawStandDown && CBZ.lawStandDown());
+    // (a lockdown that was not about you does not send them after you either)
+    const notYou = why === "lockdown" && CBZ.lockdown && CBZ.lockdown.audit && !CBZ.lockdown.audit().hunt;
+    const onPlayer = hot && !riot && !notYou && !(CBZ.lawStandDown && CBZ.lawStandDown());
     const live = countLive();             // also prunes dead/removed refs
 
     // ---- decay arrival-grace timers ----

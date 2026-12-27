@@ -3166,6 +3166,7 @@
     opts = opts || {};
     if (!victim || victim.dead) return;
     victim.dead = true;
+    victim._killedBy = killer || null; victim._killedAt = (CBZ.game && CBZ.game.elapsed) || 0;   // (systems/prisonriot.js: whose doing it was)
     victim.ko = 0;
     victim.hp = 0;
     // CINEMATIC death — blood + flying gibs at the body. Player kills get a

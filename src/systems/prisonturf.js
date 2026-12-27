@@ -102,7 +102,7 @@
     if (p.driving || p._propSeat || p._propLie || (p.captureState && p.captureState !== "normal")) return false;
     if (CBZ.playerDowned && CBZ.playerDowned()) return false;
     if (CBZ.playerArmed && CBZ.playerArmed()) return false;       // a gun in the yard is a different conversation
-    return !(CBZ.lockdown && CBZ.lockdown.active && CBZ.lockdown.active());
+    return !(CBZ.prisonRiot && CBZ.prisonRiot.on()) && !(CBZ.lockdown && CBZ.lockdown.active && CBZ.lockdown.active());
   }
   // whose ground is under him, and is it closed to him
   function groundAt(x, z, pad) {
