@@ -341,7 +341,7 @@
     },
     nose(B, S, sec, M, C) {
       const E = A.end(S, sec, 1, 0.060), n = phone ? 1 : 4, mouth = soft(both([[0, 0.248], [0.400, 0.258], [0.500, 0.395], [0.440, 0.528], [0.300, 0.552], [0, 0.560]]), [0, 0.06, 0.05, 0.05, 0.10, 0, 0.10, 0.05, 0.05, 0.06], n), slot = soft([[0.548, 0.236], [0.640, 0.250], [0.672, 0.330], [0.668, 0.420], [0.618, 0.402]], 0.022, n), th = (L) => L.map((q) => E.of(q[0], q[1]));
-      A.panel(B, M.paint, E.ring, [th(mouth), th(slot), th(flip(slot))], (q) => E.at(q), front, [0.095, 0.26]);
+      A.panel(B, M.paint, E.ring, [th(mouth), th(slot), th(flip(slot))], (q) => E.at(q), front, phone ? [0.17, 0.45] : [0.095, 0.26]);
       A.mouth(B, E, mouth, 0.15, C, { cell: net(0.024), sunk: 0.085, rim: C.bright, w: 0.018, k: 8 });
       // the vanes, bent as the mouth is bent, and a bar behind them
       const nv = phone ? 5 : 11; for (let i = -nv; i <= nv; i++) { const x = i * 0.462 / (nv + 0.5), [a, b] = span(mouth, x); A.rod(B, C.bright, steps(a + 0.004, b - 0.004, phone ? 1 : 5).map((y) => E.on(x, y, -0.020)), [phone ? 0.013 : 0.0075, 0.030], { raw: true, k: 6, up: front, caps: false }); }
@@ -392,7 +392,7 @@
     },
     nose(B, S, sec, M, C) {
       const E = A.end(S, sec, 1, 0.050), n = phone ? 1 : 3, mouth = soft(both([[0, 0.166], [0.560, 0.168], [0.690, 0.206], [0.742, 0.336], [0.560, 0.312], [0.250, 0.268], [0, 0.262]]), [0, 0.03, 0.04, 0.02, 0.05, 0.08, 0, 0.08, 0.05, 0.02, 0.04, 0.03], n);
-      A.panel(B, M.paint, E.ring, [mouth.map((q) => E.of(q[0], q[1]))], (q) => E.at(q), front, [0.095, 0.26]);
+      A.panel(B, M.paint, E.ring, [mouth.map((q) => E.of(q[0], q[1]))], (q) => E.at(q), front, phone ? [0.17, 0.45] : [0.095, 0.26]);
       A.mouth(B, E, mouth, 0.17, C, { cell: net(0.024), sunk: 0.070, rim: C.graphite, w: 0.013, k: 6 });
       for (const s of [1, -1]) {
         // two struts carry the nose over the blade, a thread of light behind the outer one
@@ -409,7 +409,7 @@
     side(B, S, sec, M, C, s) {
       const L = soft([[-0.530, 0.06], [-0.545, 0.94], [-0.715, 0.95], [-0.852, 0.66], [-0.852, 0.22], [-0.735, 0.05]], [0.02, 0.03, 0.05, 0.05, 0.05, 0.05], phone ? 1 : 3), H = A.port(B, S, sec, s, CUT.vortice.vent, L, M.paint, { wall: C.graphite, floor: C.deep }, 0.120);
       if (!phone) K.comb(B, C.rib, L.map((q) => [q[0], q[1] * 0.40]), 0.021, 0.0036, (q) => H.on(q[0], q[1] / 0.40, -0.070), 0, H.out);
-      for (const v of [0.34, 0.64]) A.rod(B, M.paint, [-0.536, -0.64, -0.75, -0.846].map((z) => H.on(z, v + (z + 0.536) * 0.20, -0.008)), [0.014, 0.050], { n: 8, k: 6, up: H.out, square: 4 });
+      for (const v of phone ? [0.48] : [0.34, 0.64]) A.rod(B, M.paint, [-0.536, -0.64, -0.75, -0.846].map((z) => H.on(z, v + (z + 0.536) * 0.20, -0.008)), [0.014, 0.050], { n: 8, k: 6, up: H.out, square: 4 });
       A.rod(B, C.graphite, H.edge, 0.0075, { closed: true, raw: true, k: 5, up: H.out });
       A.skirt(B, S, sec, s, C.graphite, 0.040, 0.085, { edge: M.paint }); gaps(B, S, sec, M, C, s, 1); mirror(B, S, sec, M, C, s, { shell: C.graphite, h: 0.044, w: 0.098, e: 0.56, d: 0.10 });
       // the skirt's own fin before the rear wheel
@@ -417,7 +417,7 @@
     },
     tail(B, S, sec, M, C) {
       const E = A.end(S, sec, -1, 0.024), n = phone ? 1 : 3, back = soft(both([[0, 0.330], [0.520, 0.330], [0.720, 0.372], [0.806, 0.530], [0.796, 0.716], [0.640, 0.704], [0.300, 0.640], [0, 0.628]]), [0, 0.04, 0.05, 0.05, 0.02, 0.05, 0.10, 0, 0.10, 0.05, 0.02, 0.05, 0.05, 0.04], n), low = soft(both([[0, 0.200], [0.640, 0.200], [0.700, 0.236], [0.600, 0.296], [0, 0.296]]), [0, 0.02, 0.03, 0.03, 0, 0.03, 0.03, 0.02], n), th = (L) => L.map((q) => E.of(q[0], q[1]));
-      A.panel(B, M.paint, E.ring, [th(back), th(low)], (q) => E.at(q), rear, [0.10, 0.28]);
+      A.panel(B, M.paint, E.ring, [th(back), th(low)], (q) => E.at(q), rear, phone ? [0.17, 0.45] : [0.10, 0.28]);
       A.mouth(B, E, back, 0.16, C, { cell: net(0.030), sunk: 0.060, rim: C.graphite, w: 0.013, k: 6 }); A.mouth(B, E, low, 0.10, C, { rim: null, wall: C.graphite });
       for (const s of [1, -1]) {
         // light: a swallow's wing, a second feather under it
@@ -439,7 +439,7 @@
     const z = -S.L * 0.5 + 0.30, y = sec(z).pts[P.RC][1] + 0.235, W = 0.945, secs = (phone ? [-1, -0.4, 0.4, 1] : [-1, -0.75, -0.45, -0.15, 0.15, 0.45, 0.75, 1]).map((x) => ({ o: V(x * W, y - 0.018 * x * x, z), c: 0.265 - 0.030 * x * x, t: 0.034, a: 0.16 + 0.05 * (1 - x * x), camber: 0.010 }));
     A.foil(B, C.graphite, C.graphite, secs, 8); A.rod(B, M.paint, secs.map((q) => { const c = q.c + 0.004; return add(q.o, [0, Math.sin(q.a) * c + 0.020, -Math.cos(q.a) * c]); }), [0.007, 0.034], { raw: true, k: 5 });
     for (const s of [1, -1]) {
-      const L = soft([[0.060, -0.052], [0.044, 0.030], [-0.170, 0.066], [-0.305, 0.076], [-0.318, -0.018], [-0.240, -0.066]], [0.03, 0.03, 0.05, 0.02, 0.04, 0.05], phone ? 1 : 4).map((q) => V(s * W, y - 0.012 + q[1], z + q[0])); for (const d of [1, -1]) B.poly(M.paint, L.map((q) => [q[2], q[1]]), null, (q) => V(s * W + d * 0.005, q[1], q[0]), [d, 0, 0]); A.rod(B, C.graphite, L, [0.012, 0.006], { closed: true, raw: true, k: 4, up: [s, 0, 0] });
+      const L = soft([[0.060, -0.052], [0.044, 0.030], [-0.170, 0.066], [-0.305, 0.076], [-0.318, -0.018], [-0.240, -0.066]], [0.03, 0.03, 0.05, 0.02, 0.04, 0.05], phone ? 1 : 4).map((q) => V(s * W, y - 0.012 + q[1], z + q[0])); for (const d of [1, -1]) B.poly(M.paint, L.map((q) => [q[2], q[1]]), null, (q) => V(s * W + d * 0.005, q[1], q[0]), [d, 0, 0]); if (!phone) A.rod(B, C.graphite, L, [0.012, 0.006], { closed: true, raw: true, k: 4, up: [s, 0, 0] });
       const x = s * 0.500, yd = sec(z + 0.10).pts, g = CBZ.carBody.upperY(sec(z + 0.16), 0.5); void yd; A.rod(B, C.graphite, [V(x, g - 0.012, z + 0.170), V(x, g + 0.105, z + 0.155), V(x, y + 0.040, z + 0.075), V(x, y + 0.062, z - 0.035), V(x, y + 0.036, z - 0.110)], [0.016, 0.050], { n: 14, k: 6, up: (t) => [0, Math.cos(t * 2.2 - 1.35 + 0), 1 - t], square: 4 });
     }
   }
@@ -456,7 +456,7 @@
     },
     nose(B, S, sec, M, C) {
       const E = A.end(S, sec, 1, 0.078), n = phone ? 1 : 4, mouth = soft(both([[0, 0.200], [0.380, 0.204], [0.560, 0.240], [0.590, 0.318], [0.430, 0.378], [0.150, 0.392], [0, 0.392]]), [0, 0.05, 0.05, 0.05, 0.08, 0.06, 0, 0.06, 0.08, 0.05, 0.05, 0.05], n), slit = soft([[0.648, 0.226], [0.690, 0.246], [0.706, 0.330], [0.690, 0.416], [0.664, 0.404]], 0.014, n), th = (L) => L.map((q) => E.of(q[0], q[1]));
-      A.panel(B, M.paint, E.ring, [th(mouth), th(slit), th(flip(slit))], (q) => E.at(q), front, [0.095, 0.26]);
+      A.panel(B, M.paint, E.ring, [th(mouth), th(slit), th(flip(slit))], (q) => E.at(q), front, phone ? [0.17, 0.45] : [0.095, 0.26]);
       A.mouth(B, E, mouth, 0.16, C, { cell: net(0.021), sunk: 0.075, rim: C.graphite, w: 0.012, k: 6 });
       // blades across the mouth, bent as it is bent
       for (const [y, w] of phone ? [[0.290, 0.560]] : [[0.248, 0.555], [0.296, 0.572], [0.344, 0.490]]) A.rod(B, C.bright, steps(-w, w, phone ? 6 : 16).map((x) => E.on(x, y + 0.010 * Math.pow(x / w, 2), -0.020 - 0.020 * Math.pow(x / w, 4))), [0.034, 0.0065], { raw: true, k: 6, up: [0, 1, 0.10], caps: false });
@@ -478,10 +478,10 @@
     },
     tail(B, S, sec, M, C) {
       const E = A.end(S, sec, -1, 0.060), n = phone ? 1 : 4, hollow = soft(both([[0, 0.496], [0.440, 0.502], [0.610, 0.526], [0.656, 0.580], [0.600, 0.634], [0.400, 0.654], [0, 0.664]]), [0, 0.06, 0.05, 0.05, 0.05, 0.06, 0, 0.06, 0.05, 0.05, 0.05, 0.06], n), low = soft(both([[0, 0.214], [0.540, 0.216], [0.618, 0.254], [0.590, 0.342], [0.420, 0.366], [0.250, 0.336], [0, 0.332]]), [0, 0.03, 0.04, 0.05, 0.05, 0.04, 0, 0.04, 0.05, 0.05, 0.04, 0.03], n), th = (L) => L.map((q) => E.of(q[0], q[1]));
-      A.panel(B, M.paint, E.ring, [th(hollow), th(low)], (q) => E.at(q), rear, [0.10, 0.28]);
+      A.panel(B, M.paint, E.ring, [th(hollow), th(low)], (q) => E.at(q), rear, phone ? [0.17, 0.45] : [0.10, 0.28]);
       A.mouth(B, E, hollow, 0.095, C, { wall: C.graphite, rim: C.graphite, w: 0.008, k: 5 }); A.mouth(B, E, low, 0.12, C, { cell: net(0.026), sunk: 0.055, rim: C.graphite, w: 0.010, k: 5 });
       // the blade of light, thickest in the middle, on a leaf of steel
-      const X = steps(-1, 1, phone ? 10 : 28), y = (x) => 0.592 + 0.016 * (1 - x * x) - 0.010 * Math.pow(Math.abs(x), 6); A.rod(B, M.tail, X.map((x) => E.on(x * 0.618, y(x), -0.012)), (t) => [0.013 + 0.007 * Math.sin(Math.PI * t), 0.014], { raw: true, k: 6, up: rear }); A.rod(B, C.bright, X.map((x) => E.on(x * 0.612, y(x) - 0.021, -0.020)), [0.040, 0.005], { raw: true, k: 4, up: [0, 1, 0.1] });
+      const X = steps(-1, 1, phone ? 6 : 28), y = (x) => 0.592 + 0.016 * (1 - x * x) - 0.010 * Math.pow(Math.abs(x), 6); A.rod(B, M.tail, X.map((x) => E.on(x * 0.618, y(x), -0.012)), (t) => [0.013 + 0.007 * Math.sin(Math.PI * t), 0.014], { raw: true, k: 6, up: rear }); A.rod(B, C.bright, X.map((x) => E.on(x * 0.612, y(x) - 0.021, -0.020)), [0.040, 0.005], { raw: true, k: 4, up: [0, 1, 0.1] });
       if (!phone) for (const d of [-0.052, 0.030]) A.rod(B, C.rib, X.map((x) => E.on(x * 0.560, y(x) + d - 0.010, -0.055)), [0.050, 0.006], { raw: true, k: 4, up: [0, 1, 0.1], caps: false });
       { const o = E.on(0, 0.700, 0.003), d = unit([0, 0.5, -1]); for (const s of [1, -1]) A.rod(B, C.bright, [add(o, [0, -0.020, 0]), add(o, [s * 0.012, 0.002, 0.010]), add(o, [s * 0.030, 0.020, 0.018])], [0.0075, 0.006], { raw: true, k: 5, up: d }); }
       for (const s of [1, -1]) pipe(B, C, E.on(s * 0.440, 0.292, 0.026), 0.0920, 0.0430, 0.100, 0.80);

@@ -65,7 +65,7 @@
       // a blade across it in the car's colour, folded once, a short dark one under it, and the post they are fixed to
       A.rod(B, M.paint, steps(0.128, 0.752, n).map((x) => at(x, 0.292 + 0.026 * (1 - Math.abs(x - 0.44) / 0.31), -0.046)), [0.080, 0.013], { raw: true, k: 6, square: 4, up: [0, 1, 0.30], caps: false }); if (!thin) A.rod(B, C.carbon, steps(0.300, 0.715, 6).map((x) => at(x, 0.226, -0.050)), [0.055, 0.008], { raw: true, k: 6, square: 4, up: [0, 1, 0.20], caps: false });
       B.bar(C.carbon, at(0.450, 0.176, -0.055), at(0.412, 0.360, -0.055), 0.011, 0.070, front); }
-    A.lip(B, S, sec, C.carbon, thin ? null : M.paint, { mid: 0.062, side: 0.050, wide: 0.014, up: 0.022, thick: 0.015 });
+    A.lip(B, S, sec, C.carbon, M.paint, { mid: 0.062, side: 0.050, wide: 0.014, up: 0.022, thick: 0.015 });
     // the badge, where the two folds of the hood meet
     { const y = p[P.RC][1] - 0.040, L = [[0.030, y + 0.024], [0.026, y - 0.018], [0, y - 0.040], [-0.026, y - 0.018], [-0.030, y + 0.024]].map((q) => face(q[0], q[1], 0.004)), c = face(0, y - 0.004, 0.011); for (let i = 0; i < 5; i++) { const a = L[i], b = L[(i + 1) % 5]; B.tri(C.gold, c, a, b, add(sub(mixV(a, b, 0.5), c), front, 0.05)); } }
   }

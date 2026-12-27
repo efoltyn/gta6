@@ -133,7 +133,7 @@
     const zN = S.L / 2, zA = S.axles[0] + S.wheelR + S.archGap + 0.05, L = [], X = sec(zN).pts[P.Lip][0]; for (const k of thin ? [0, 0.55, 0.94] : [0, 0.25, 0.5, 0.75, 0.94]) { const x = X * k; L.push([x, zN + S.sweep(x, zN), S.yB + S.noseLift, lerp(o.mid, o.side, k), k * 0.40]); }
     for (let i = 0; i < 6; i += thin ? 2.5 : 1) { const t = i / 5, z = lerp(zN, zA, t), p = sec(z).pts, x = p[P.Lip][0] + 0.02; L.push([x, z + S.sweep(x, z), p[P.C0][1] + (o.up || 0) * t * t, lerp(o.side, o.wide, t), 0.70 + 0.55 * t]); }
     const all = L.slice(1).reverse().map((q) => [-q[0], q[1], q[2], q[3], -q[4]]).concat(L), R = all.map((q) => { const n = [Math.sin(q[4]), 0, Math.cos(q[4])], c = V(q[0], q[2] - 0.004, q[1]), e = q[3], t = o.thick || 0.013; return [add(c, n, -0.09), add(add(c, n, e - 0.004), [0, 0.001, 0]), add(add(c, n, e), [0, -t / 2, 0]), add(add(c, n, e - 0.004), [0, -t, 0]), add(add(c, n, -0.09), [0, -t, 0])]; });
-    for (const [a, b, d] of [[0, 1, 1], [1, 3, 0], [3, 4, -1]]) B.skin(mat, R.map((r) => r.slice(a, b + 1)), (q) => [d ? 0 : q[0], d, d ? 0 : 1]); rod(B, edge, R.slice(2, -2).map((r) => add(mixV(r[0], r[1], 0.93), [0, 0.003, 0])), 0.0045, { n: thin ? 12 : 30, k: 4 });
+    for (const [a, b, d] of [[0, 1, 1], [1, 3, 0], [3, 4, -1]]) if (d >= 0 || !thin) B.skin(mat, R.map((r) => r.slice(a, b + 1)), (q) => [d ? 0 : q[0], d, d ? 0 : 1]); if (!thin) rod(B, edge, R.slice(2, -2).map((r) => add(mixV(r[0], r[1], 0.93), [0, 0.003, 0])), 0.0045, { n: 30, k: 4 });
   }
 
   /* THE SKIRT between the wheels: a shelf that comes out toward the rear one, from a to b metres, its last foot turned
