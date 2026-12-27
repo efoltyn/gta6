@@ -3481,6 +3481,8 @@
       const gw = CBZ.prisonBrain.gunThink ? CBZ.prisonBrain.gunThink(n, dt) : null;
       if (gw != null) return gw;
     }
+    // ONE THING HE HAS BEEN GIVEN TO DO (systems/prisonduty.js)
+    if (n._duty) { const du = CBZ.prisonDuty.think(n, dt); if (du != null) return du; }
     if ((n._steelT || 0) > 0) n._steelT -= dt;
 
     /* A DEAL IS TWO MEN STOOD TOGETHER (owner 2026-11-22: "when trading with
@@ -5039,6 +5041,8 @@
   }
 
   CBZ.aiThink = aiThink;
+  CBZ.prisonStartFight = startFight;
+  CBZ.prisonBeef = { add: addBeef, of: beefWith, list: function (n) { return (n && n._beef) || []; }, spend: spendBeef };
 
   CBZ.aiKill = kill;
 

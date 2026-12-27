@@ -100,7 +100,7 @@
   // (combat, gunpoint stand-off, hunts, approaches) — importance LOD.
   function important(n) {
     const s = n.aiState;
-    return !!(n.intimidMode || n.huntPlayer > 0 ||
+    return !!(n.intimidMode || n.huntPlayer > 0 || (n._duty && n._duty.near) ||
       s === "fight" || s === "demandPlayer" || s === "snitch" ||
       s === "tailPlayer" || s === "interceptThreat" || s === "diversion");
   }
@@ -680,6 +680,8 @@
       behavior: "unpredictable", ratings: { fighting: 22, toughness: 26, speed: 30 }, skin: jump("white", "Patient Zero", { skin: 0xeebd98, hair: 0x6a6a6a, beard: "stubble", tank: false }) },
     { name: "Orderly Pratt", tag: "Infirmary", outfit: "orderly", color: "#9fe6c0", pos: [37, 100], box: [28, 42, 90, 104], role: "inmate", neutral: true, speed: 1.9,
       behavior: "defensive", ratings: { fighting: 56, toughness: 64 }, skin: jump("white", "Orderly Pratt", { ink: "", tank: false, torso: 0xeef2f5, arms: 0xeef2f5 }) },
+    { name: "Orderly Kemp", tag: "Infirmary", outfit: "orderly", color: "#9fe6c0", pos: [35, 98], box: [28, 42, 92, 103], role: "inmate", neutral: true, speed: 1.9,
+      behavior: "defensive", ratings: { fighting: 48, toughness: 60 }, skin: jump("black", "Orderly Kemp", { ink: "", tank: false, torso: 0xeef2f5, arms: 0xeef2f5 }) },
 
     // ===== LAUNDRY (west) — steam, carts & sticky fingers =====
     { name: "Suds", tag: "Laundry", color: "#bfeaff", pos: [-33, 96], box: [-41, -26, 88, 104], role: "thief", neutral: true, speed: 2.6,
@@ -799,6 +801,7 @@
     const cam = CBZ.camera.position, cx = cam.x, cz = cam.z;
     const npcs = CBZ.npcs;
     for (let i = 0; i < npcs.length; i++) {
+      if (npcs[i]._borne) continue;                                           // on a litter, or carrying one (systems/prisonmedics.js)
       if (CBZ.verbs && CBZ.verbs.held && CBZ.verbs.held(npcs[i])) continue;   // a body a verb holds is the verb's
       if (CBZ.climb && CBZ.climb.owns(npcs[i])) continue;                     // a body on a ladder is the ladder's
       updateNpc(npcs[i], dt, cx, cz);

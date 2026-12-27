@@ -551,12 +551,12 @@
          reach of the infirmary. A man on his feet and safe wraps himself
          (vitals does that on its own, slower, with his shirt).
      ========================================================== */
-  const MEDICS = { "Doc Mercer": 1, "Orderly Pratt": 1 };
+  const MEDICS = { "Doc Mercer": 1, "Orderly Pratt": 1, "Orderly Kemp": 1 };
   const TEND_R = 12, MEDIC_R = 15, TEND_SECS = 30;
   function isMedic(m) { return !!(m && m.data && MEDICS[m.data.name]); }
   function needsCare(x) {
     const V = CBZ.vitals;
-    if (!V || !x || x.dead || !x.group || x.escaped || isPlayer(x)) return false;
+    if (!V || !x || x.dead || !x.group || x.escaped || x._borne || x._ward || isPlayer(x)) return false;
     if (!(V.unbandaged(x) > 0)) return false;
     const st = V.state(x);
     return st === "down" || st === "ko" || st === "tased" || (st === "ok" && V.bleeding(x));
