@@ -1831,15 +1831,15 @@
      side on: the support shoulder comes round the spine as far as that arm
      needs it to, and the firing one goes back with the stock; down the sights
      the head has come over the stock and forward, so both shoulders lie further
-     left and back of the eye. Down a handgun's sights the shoulders roll
-     forward, or the head does, until the arms are nearly straight. */
-  const HEAD_OVER = [0.10, -0.03, 0.08], BLADE = [0.25, 0.80], REACH_LONG = 0.90, REACH_SIGHTS = 0.97;
+     left and back of the eye. Down a handgun's sights the shoulders come up
+     beside the jaw and roll in, and forward, until the arms are nearly straight. */
+  const HEAD_OVER = [0.10, -0.03, 0.08], BLADE = [0.25, 0.80], REACH_LONG = 0.90, REACH_SIGHTS = 0.985, ROLL_IN = 0.32, ROLL_UP = 0.055;
   const _stand = [new THREE.Vector3(), new THREE.Vector3()], _sw = new THREE.Vector3(), _boneK = [0.30, 0.265];
   const clampTo = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v;
   function bonesOf(i) { return FPH.bodyArmLens ? FPH.bodyArmLens(1, undefined, i === 0 ? 1 : -1, _boneK) : ARM_BODY; }
   function standTo(fire, sup, long, ads) {
     for (let i = 0; i < 2; i++) _stand[i].fromArray((FPH.bodyShoulder && FPH.bodyShoulder(i === 0 ? 1 : -1)) || SHOULDER_BODY[i]);
-    if (!fire || !sup) return;
+    if (!fire) return;
     const R = _stand[0], L = _stand[1], k = worldScaleInVm(fire);
     if (long) {
       const b = bonesOf(1), r = REACH_LONG * (b[0] + b[1]), c = (R.x - L.x) / 2, x = -HEAD_OVER[0] * ads, y = R.y + HEAD_OVER[1] * ads, z = R.z + HEAD_OVER[2] * ads;
@@ -1847,11 +1847,12 @@
       const px = _sw.x - x, py = _sw.y - y, pz = _sw.z - z, q = (r * r - px * px - py * py - pz * pz - c * c) / (2 * c);
       const a = clampTo(Math.atan2(pz, px) + Math.acos(clampTo(q / (Math.hypot(px, pz) || 1), -1, 1)), BLADE[0], BLADE[1]);
       R.set(x + c * Math.cos(a), y, z + c * Math.sin(a)); L.set(x - c * Math.cos(a), y, z - c * Math.sin(a));
-    } else if (ads > 0) for (let i = 0; i < 2; i++) {
+    } else if (ads > 0) for (let i = 0; i < (sup ? 2 : 1); i++) {
       const S = _stand[i], b = bonesOf(i), r = REACH_SIGHTS * (b[0] + b[1]);
+      S.x *= 1 - ROLL_IN * ads; S.y += ROLL_UP * ads;
       inVm(i ? sup : fire, null, _sw); _sw.applyMatrix4(vm.matrix).multiplyScalar(1 / k);
       const dx = _sw.x - S.x, dy = _sw.y - S.y;
-      S.z += clampTo(_sw.z + Math.sqrt(Math.max(0, r * r - dx * dx - dy * dy)) - S.z, -0.10, 0.08) * ads;
+      S.z += clampTo(_sw.z + Math.sqrt(Math.max(0, r * r - dx * dx - dy * dy)) - S.z, -0.10, i ? 0.08 : 0.18) * ads;
     }
   }
   /* AN ARM TO A HAND ON A GUN, solved in camera space: the elbows that join the
