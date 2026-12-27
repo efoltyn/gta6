@@ -5420,7 +5420,7 @@
     const px = P ? P.x : 0, pz = P ? P.z : 0;
     const doLod = (_doorLodT -= dt || 0.016) <= 0;
     if (doLod) _doorLodT = 0.25;
-    const flying = !!(CBZ.player && CBZ.player._aircraft && P && P.y > 45);
+    const flying = CBZ.aloft(45);
     if (flying) {
       if (_doorsHiddenAir && !doLod) return;
       _doorsHiddenAir = true;

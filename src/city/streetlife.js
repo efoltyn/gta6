@@ -3004,7 +3004,7 @@
     const _cam = CBZ.camera, _ce = _cam && _cam.matrixWorld && _cam.matrixWorld.elements;
     let _cfx = 0, _cfz = -1;
     if (_ce) { const _l = Math.hypot(_ce[8], _ce[10]) || 1; _cfx = -_ce[8] / _l; _cfz = -_ce[10] / _l; }
-    const _highAir = !!(CBZ.player && CBZ.player._aircraft && _cam && _cam.position.y > 90);
+    const _highAir = !!(_cam && _cam.position.y > 90 && CBZ.aloft(24));
     for (let g = 0; g < gHi; g++) {
       if (!gUsed[g] || CLOCK < gNext[g]) continue;
       const gdt = Math.min(0.5, CLOCK - gLast[g]);

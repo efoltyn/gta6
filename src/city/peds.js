@@ -1951,7 +1951,7 @@
     if (!econ()) return;
     if (CBZ.net && CBZ.net.noSim && CBZ.net.noSim() && !(CBZ.cityPeds && CBZ.cityPeds.length)) return;
     const pl = CBZ.player;
-    if (pl && (pl.driving || pl._aircraft)) return;
+    if (pl && (pl.driving || pl._aircraft || CBZ.aloft(24))) return;
     _hourT -= dt; if (_hourT > 0) return;
     _hourT = 1.2;
     const n = CBZ.nightAmount == null ? 0 : CBZ.nightAmount;
@@ -5058,7 +5058,11 @@
     if (CBZ.ownStray && CBZ.ownStray(att, tgt)) { CBZ.ownSorry(att, tgt); if (down) tgt.rage = null; else tgt.fear = Math.min(10, (tgt.fear || 0) + 1); return; }
     // WHO YOU STARTED ON: your dog (city/dogbrain.js) and anyone else on
     // your side reads this stamp to join in
-    if (att.isPlayer || att === CBZ.player || (CBZ.city && att === CBZ.city.playerActor)) tgt._pHitT = CBZ.now;
+    if (att.isPlayer || att === CBZ.player || (CBZ.city && att === CBZ.city.playerActor)) {
+      tgt._pHitT = CBZ.now;
+      // ONE OF YOUR OWN: he does not take you for his enemy (city/ownblow.js has him)
+      if (CBZ.ownBlow && CBZ.ownBlow(tgt, { down: down })) return;
+    }
     if (tgt._propLie || tgt._propBed) {
       if (!down && CBZ.propWake) { try { CBZ.propWake(tgt); } catch (e) {} }
     } else if (tgt.char && tgt.char.sitting) leaveSit(tgt);   // a struck desk worker is off the seat NOW (C3 interrupt)
@@ -5067,7 +5071,7 @@
     tgt.alarmed = Math.max(tgt.alarmed || 0, 6); tgt.fear = Math.min(10, (tgt.fear || 0) + 2);
     tgt.mem = att;                                     // who did it: the threat the brain reads
     const dare = CBZ.citySizeUpHit ? CBZ.citySizeUpHit(tgt, att) : true;
-    if (!tgt.rage && dare && !tgt.restraint && !colleagues(tgt, att) && (tgt.aggr || 0) >= (A0().bold || 0.5)) { tgt.rage = att; tgt.state = "fight"; }   // fight back — never with wrists tied (restrain.js owns him)
+    if (!tgt.rage && dare && !tgt.restraint && !colleagues(tgt, att) && !(CBZ.ownHouse && CBZ.ownHouse(tgt, att) === "house") && (tgt.aggr || 0) >= (A0().bold || 0.5)) { tgt.rage = att; tgt.state = "fight"; }   // fight back — never with wrists tied (restrain.js owns him)
     // what he says (the body above is already decided), and the street that saw it
     const V = CBZ.voice;
     if (V) {
@@ -5111,7 +5115,8 @@
       _plHit.wkey = !melee && /shotgun/i.test(att.weapon || "") ? "shotgun" : ""; _plHit.dist = Math.hypot(tgt.pos.x - fx, tgt.pos.z - fz);
       if (CBZ.cityHurtPlayer) CBZ.cityHurtPlayer(dmg, fx, fz, att.kind === "cop" ? "gunned down" : att.pirateCrew ? (melee ? "killed by pirates" : "shot by pirates") : att._stormer ? (melee ? "beaten to death by the crowd" : "shot by the crowd") : (melee ? "beaten in the street" : "killed in the street"), false, att, false, _plHit);
       if (melee && res && (CBZ.player.dead || (CBZ.vitals && CBZ.vitals.cuffable(CBZ.player)))) res.reaction = "none";
-      if (!lawfulSecurityAct(att, tgt) && CBZ.cityNpcOffense) CBZ.cityNpcOffense(att, melee ? 22 : 40, melee ? "assault" : "shots-fired");
+      if (CBZ.ownStray && CBZ.ownStray(att, tgt)) CBZ.ownSorry(att, tgt);
+      else if (!lawfulSecurityAct(att, tgt) && CBZ.cityNpcOffense) CBZ.cityNpcOffense(att, melee ? 22 : 40, melee ? "assault" : "shots-fired");
       return;
     }
     if (tgt.kind === "cop") {

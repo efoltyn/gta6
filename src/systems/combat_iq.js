@@ -245,7 +245,7 @@
     if (a.rampage) return "thug";                              // unhinged, not trained
     // a paid detail on a principal is hired protection, and hired protection
     // that cannot shoot is not protection (city/power.js).
-    if (a._vipGuard || a.vipLvl) return "elite";
+    if (a._vipGuard || a.vipLvl || a._protUnit) return "elite";      // (whoever is hired to stand between a man and a gun)
     // GANG BEFORE GUARD, AND THIS ORDER IS LOAD-BEARING. `a.guard` is a LEASH
     // POINT, not a job — gangs.js's war-shape stamps one on every fighter it
     // positions, so testing it first would silently promote a rank-and-file
@@ -527,6 +527,10 @@
     let out = base * mul;
     const ceil = (DPS_CAP * spr) / (p.hit10 || 1);
     if (out > ceil) { out = ceil; mul = out / (base || 1); }
+    let sure = hit;
+    /* A BODYGUARD STOPS THE MAN WHO CAME FOR HIS. The ladder above is what a gun may do to YOU; against a gunman it made
+       the Secret Service need forty seconds for one (2026-12-27: one shot in six, ten points each). */
+    if (a._protUnit && tgt && !tgt.isPlayer) { sure = Math.min(0.92, hit + 0.3); out = Math.max(out, base * 1.9); }
     _fires++;
     // THE TRIGGER PULL OPENS A PLANT WINDOW: a person stops for the burst.
     // moveGate() (3c) hands this to every consumer's speed gate, which is the
@@ -535,7 +539,7 @@
     if (CBZ.soldier && CBZ.soldier.kick) CBZ.soldier.kick(bodyOf(a), KICK[p.cls]);
     if (C.NPC_IQ_POSITIONS !== false)
       a._iqFiredT = Math.min(0.9, 0.28 + (a._iqBurst | 0) * p.rate * (1.15 - p.disc * 0.25));
-    return { fire: true, hit: hit, dmg: out, cd: cd, mul: mul, p: p };
+    return { fire: true, hit: sure, dmg: out, cd: cd, mul: mul, p: p };
   };
 
   function reload(a, p, t) {

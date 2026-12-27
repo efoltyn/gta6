@@ -1176,6 +1176,8 @@
       }
       bays.push({ rla: rla, bombs: bombs, next: 0, rot: 0, open: 0, req: -1e9, hold: 0 });
     });
+    // where the four engines breathe out, two to a slot: what burns in there comes out here (city/airbreak.js)
+    { const z = zOf(ENG_X, EX_T1 + 0.01); root.userData.exhausts = [1, -1].map(function (k) { return { x: k * ENG_X, y: topY(ENG_X, z) + 0.25, z: z, r: 1.0 }; }); }
     const lamps = mesh(G.lamps, M.glow, lean, false, "b2-lamps");
 
     const R = {

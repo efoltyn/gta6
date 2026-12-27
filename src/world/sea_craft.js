@@ -2385,7 +2385,7 @@
     const _scIsland = !!(CBZ.islandModeOn && _scMode && CBZ.islandModeOn(_scMode)) || _scMode === "archipelago";
     const _scSurge = !!(CBZ.waterSurge && CBZ.waterSurge() > 0.5);
     const _scInBoat = !!(CBZ.player && (CBZ.player._aquaticMount || (CBZ.player._vehicle && CBZ.isMarineHull && CBZ.isMarineHull(CBZ.player._vehicle))));
-    const _inlandOrAir = _cam && !_scIsland && !_scSurge && !_scInBoat && ((CBZ.player && CBZ.player._aircraft && _cam.y > 80) || (CBZ.seaShown === false && _cam.y > 40) ||
+    const _inlandOrAir = _cam && !_scIsland && !_scSurge && !_scInBoat && ((_cam.y > 80 && CBZ.aloft(24)) || (CBZ.seaShown === false && _cam.y > 40) ||
       (_cam.y < 220 && CBZ.waterField &&
        typeof CBZ.waterField.coastAt === "function" && CBZ.waterField.coastAt(_cam.x, _cam.z) > (CBZ.seaShown === false ? 40 : 220)));      // (no water in the last picture: core/drawpack.js)
     if (_inlandOrAir) {

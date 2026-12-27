@@ -945,7 +945,7 @@
     const doVis = camP && ((poolVisT = (poolVisT || 0) - dt) <= 0);
     if (doVis) poolVisT = 0.25;
     const plV = CBZ.player;
-    const poolCut = (plV && plV._aircraft && camP && camP.y > 40) ? 0
+    const poolCut = (camP && camP.y > 40 && CBZ.aloft(24)) ? 0
       : (plV && plV.driving && Math.abs(plV.speed || 0) > 10 ? 38 : (CBZ.isMobileDevice ? 45 : 58));
     POOLS.forEach(function (Pl) {
       if (Pl.dirty) {
@@ -1166,7 +1166,7 @@
       const cam = CBZ.camera && CBZ.camera.position;
       if (!cam) return;
       const cx = cam.x, cy = cam.y, cz = cam.z;
-      const highAir = !!(CBZ.player && CBZ.player._aircraft && cy > 45);
+      const highAir = cy > 45 && CBZ.aloft(24);
       const maxR = CBZ.isMobileDevice ? 28 : 36;
       const breaches = CBZ.cityBreaches;
       const hasBreaches = !!(breaches && breaches.length);
