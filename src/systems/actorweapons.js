@@ -1574,7 +1574,7 @@
     // assume "a weapon is out" means "a gun is out", because until the shank
     // there was no other kind. Stamped once at build so a per-frame reader
     // never has to look the row up again.
-    model.userData.weaponMelee = !!meta.melee;
+    model.userData.weaponMelee = !!(meta.melee || model.userData.fist);
     model.userData.weaponHold = Object.assign({ heavy: 0, support: 0, stance: "" }, meta.hold || {});
     // REAL-DIMENSION SIZING (weapons/weapon-scale.js): the scalar is derived
     // from the researched real gun length so an NPC's rifle is the SAME size
@@ -2140,6 +2140,7 @@
   function gripHand(actor, prop) {
     const ch = actor && actor.char;
     if (!ch || !ch.setHandPose) return;
+    if (prop && prop.visible && prop.userData.fist && CBZ.carry && CBZ.carry.wield(ch, prop)) return;
     if (prop && prop.visible && !(prop.userData && prop.userData.weaponMelee) && GH.ready(ch, prop, false)) return;
     ch.setHandPose("r", !prop || !prop.visible ? "relaxed"
       : (prop.userData && prop.userData.weaponMelee ? "grip" : "pistol"));
@@ -2346,6 +2347,12 @@
     // (CBZ.gunHold.ready — shouldered and bladed for a long gun, a two-hand
     // isosceles for a pistol, the off hand free on a one-handed taser).
     if (prop && prop.visible && !ud.weaponMelee && GH.ready(ch, prop, true)) return;
+    // A BLADE OR A CLUB at somebody: the elbow stays bent. A blade is held out before the belt, a club is up beside his head.
+    if (ud.fist && ch.parts.ra) {
+      const club = !/knife|shank|machete/.test(ud.weaponId || ""), r = ch.parts.ra, l = r.userData.low;
+      r.rotation.set(club ? -0.42 : -0.50, 0.10, club ? -0.20 : -0.10); r.position.z = 0; if (l) l.rotation.set(club ? -1.85 : -1.05, 0, 0);
+      return;
+    }
     // Anything the solve cannot take (a blade, a rig without hands) keeps the
     // old fixed forward pose.
     const slot = ud.weaponSlot || "pistol";
@@ -2611,6 +2618,7 @@
   function setLowReady(a, prop) {
     const ch = a.char;
     if (!ch || !prop) return;
+    if (prop.userData.fist) { gripHand(a, prop); return; }        // (it hangs in his hand, and goes with the walk)
     if (CBZ.holds.hands(prop, { view: "tp" }) >= 2) {
       let ok = false;
       // (folded down behind something the muzzle goes up past his face: down is into the floor)
@@ -2705,7 +2713,8 @@
       // the right id, only rebuilding when the weapon changed.
       const prop = syncActorWeapon(a);
       if (!prop) continue;
-      raiseOrLower(a, r, prop, GD.aiming(a) || !!(prop.userData && prop.userData.weaponMelee), dt);
+      // (a blow and the fighting stance have his arms: entities/meleeposes.js)
+      raiseOrLower(a, r, prop, GD.aiming(a) && !(prop.userData.weaponMelee && (ch._mK > 0.05 || ch.punchT > 0)), dt);
       bipodFromPosture(a, prop, dt);
     }
   }

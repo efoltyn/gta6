@@ -216,8 +216,8 @@
      flag off) — every caller keeps its legacy number as the fallback. */
   CBZ.weaponWorldScale = function (idOrName) {
     if (CBZ.CONFIG.WEAPON_REAL_SCALE === false) return 0;
-    const row = rowOf(idOrName);
-    if (!row) return 0;
+    const row = rowOf(idOrName), T = CBZ.handTools;
+    if (!row) return T && T.FIST[String(idOrName || "").toLowerCase()] ? 1 : 0;      // (a tool nobody sells as a weapon: made in metres)
     const target = worldLen(row.id);
     const a = authoredLen(row.appearanceFactory || row.key || row.id);
     return (target > 0 && a > 0) ? target / a : 0;

@@ -109,8 +109,6 @@
   const strap = (g, m, key, pts, w, t, face) => put(g, gStrap(key, pts, w, t, face), m, 0, 0, 0);
   // a run of stitches: four thin lines round a panel on the face looking along x (s: which side)
   function stitch(g, m, x, y, z, h, l) { const t = 0.0012, e = 0.0016; for (const q of [-1, 1]) { bx(g, m, t, e, l, x, y + q * h / 2, z); bx(g, m, t, h, e, x, y, z + q * l / 2); } }
-  // a buckle on webbing that runs up and down, on the face looking along x
-  function buckle(g, m, x, y, z, w, s) { bx(g, m, 0.008, 0.022, w * 1.25, x, y, z); bx(g, m, 0.010, 0.006, w * 0.8, x + 0.001 * (s || 1), y - 0.017, z); }
 
   /* ---------------------------------------------------------------- THE PRINT SHEET
      Paper, labels and lit glass: one canvas, one material, the lit parts of it
@@ -426,7 +424,7 @@
     o = o || {}; const w = o.w || 0.29, d = o.d || 0.17, h = o.h || 0.135, paper = 0xa9824f, pd = S(dk(paper, 0.80)), str = S(0xe3d8bd);
     soft(g, S(paper), d, h, w, 0.006, 0, h / 2, 0);
     for (const s of [-1, 1]) { const z = s * (w / 2 + 0.0004), T = G("fold" + d + "," + h, () => { const q = new THREE.BufferGeometry(), a = d / 2 - 0.006, b = h / 2 - 0.004; q.setAttribute("position", new THREE.Float32BufferAttribute([-a, b, 0, a, b, 0, 0, -b * 0.30, 0.0024, -a, -b, 0, 0, b * 0.10, 0.0012, a, -b, 0], 3)); q.setIndex([0, 2, 1, 3, 5, 4]); q.computeVertexNormals(); return q; }); put(g, T, S(lt(paper, 0.07)), 0, h / 2, z, 0, s < 0 ? Math.PI : 0, 0); bx(g, pd, d * 0.9, 0.0008, 0.001, 0, h * 0.40, z + s * 0.0016, 0, 0, 0); }
-    const e = 0.0016; for (const [a, b] of [[1, 0], [0, 1]]) { const X = a ? 0.004 : d + 2 * e, Z = a ? w + 2 * e : 0.004; bx(g, str, X, 0.0028, Z, 0, h + e * 0.5, 0); bx(g, str, X, 0.0028, Z, 0, -e * 0.2, 0); for (const s of [-1, 1]) bx(g, str, a ? 0.004 : 0.0028, h, a ? 0.0028 : 0.004, a ? 0 : s * (d / 2 + e * 0.5), h / 2, a ? s * (w / 2 + e * 0.5) : 0); }
+    const e = 0.0016; for (const a of [1, 0]) { const X = a ? 0.004 : d + 2 * e, Z = a ? w + 2 * e : 0.004; bx(g, str, X, 0.0028, Z, 0, h + e * 0.5, 0); bx(g, str, X, 0.0028, Z, 0, -e * 0.2, 0); for (const s of [-1, 1]) bx(g, str, a ? 0.004 : 0.0028, h, a ? 0.0028 : 0.004, a ? 0 : s * (d / 2 + e * 0.5), h / 2, a ? s * (w / 2 + e * 0.5) : 0); }
     if (o.loop) tb(g, str, "ploop", [[0, h, -0.045], [0, h + 0.038, -0.034], [0, h + 0.062, -0.014], [0, h + 0.062, 0.014], [0, h + 0.038, 0.034], [0, h, 0.045]], 0.0024, 12);
     else for (const s of [-1, 1]) { tb(g, str, "bow" + s, [[0, h + 0.002, 0], [s * 0.018, h + 0.013, s * 0.010], [s * 0.032, h + 0.004, s * 0.020], [s * 0.016, h + 0.003, s * 0.020], [0, h + 0.003, 0]], 0.0016, 10); tb(g, str, "tail" + s, [[0, h + 0.002, 0], [s * 0.012, h + 0.004, -s * 0.016], [s * 0.030, h + 0.002, -s * 0.030]], 0.0014, 6); }
     cy(g, str, 0.0045, 0.0045, 0.005, 0, h + 0.003, 0, 0, 0, 0, 6); sheet(g, "label", 0.082, 0.060, d / 2 + 0.0020, h * 0.46, w * 0.24, 0, LZ, -0.04);

@@ -145,6 +145,8 @@
     // reach, the ground solve, the icon framing.
     g.userData.muzzle = new THREE.Vector3(TIP[0], Y0, -TIP[1]);
     g.userData.meleeTip = g.userData.muzzle;
+    // where the fist is on it (entities/carry.js wield); the honed side to the knuckles
+    g.userData.fist = { at: [0, Y0, WRAP0 + WRAP_LEN * 0.5], box: [0.0235 * OVAL[0], 0.0235 * OVAL[1], WRAP_LEN * 0.5], roll: Math.PI / 2, rest: 0.16 };
 
     /* THE ANCHORS (contract: sidearm.js). A blade has no bore: `muzzle` is
        the POINT (the business end), its -Z the way it stabs. The grip is the

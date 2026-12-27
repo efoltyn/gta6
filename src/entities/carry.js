@@ -55,7 +55,6 @@
   const X = new V3(1, 0, 0), Y = new V3(0, 1, 0);
   const _a = new V3(), _b = new V3(), _c = new V3(), _n = new V3(), _f = new V3(), _x = new V3(), _z = new V3(), _w = new V3(), _s = new V3();
   const _q = new QT(), _q2 = new QT(), _q3 = new QT(), _m = new M4(), _m2 = new M4(), _e = new THREE.Euler(0, 0, 0, "YXZ");
-  const now = () => CBZ.now || 0;
 
   // ---- the body ------------------------------------------------------------------
   /* His measures in what he wears, in metres. front/rear/side: how far out he is there. */
@@ -173,7 +172,7 @@
     },
     // on the shoulder, against the neck, that hand flat on its outer side
     shoulder(B, h, s) {
-      const b = h.box, i = sorted(b), L = b[i[2]], H = Math.min(b[i[0]], b[1]) === b[1] ? b[1] : b[i[0]], w = H === b[i[0]] ? b[i[1]] : b[i[0]], hi = H === b[i[0]] ? i[0] : 1, wi = i.find((k) => k !== hi && k !== i[2]);
+      const b = h.box, i = sorted(b), H = Math.min(b[i[0]], b[1]) === b[1] ? b[1] : b[i[0]], w = H === b[i[0]] ? b[i[1]] : b[i[0]], hi = H === b[i[0]] ? i[0] : 1, wi = i.find((k) => k !== hi && k !== i[2]);
       const roll = -s * 0.10, x = s * (0.092 * B.hk + w / 2), y0 = B.sh + 0.085;
       return one(s, { p: [s * (0.092 * B.hk + w + 0.004), y0 + Math.min(H * 0.5, 0.13) - 0.03, 0.07], n: [s, -0.12, 0.05], f: [-s * 0.06, 0.90, 0.40], pose: "plant", e: [s * 0.18, -0.95, -0.20] },
         { c: [x, y0 + H / 2, 0.0], q: mul(turn(AXES[2], roll), laid(wi, hi, i[2])), sway: s * Math.min(0.09, 0.03 + h.kg * 0.004), lean: 0.03, tilt: s * 0.10 });
@@ -374,7 +373,6 @@
 
   // ---- slots ---------------------------------------------------------------------------
   const WHO = new WeakMap(), other = (s) => (s === "l" ? "r" : "l"), keyOf = (s) => (s === "l" ? "la" : "ra");
-  function listOf(ch) { return ch._carry || null; }
   function taken(ch, side) { const L = ch._carry; if (L) for (let i = 0; i < L.length; i++) if (L[i].on[keyOf(side)]) return L[i]; return null; }
   function armLost(ch, side) { const p = ch.parts && ch.parts[keyOf(side)]; return !p || p.visible === false || !(ch.low && ch.low[keyOf(side)]); }
   function boxOf(obj) {
@@ -697,6 +695,33 @@
     }
     if (!any) ch._carryHome = null;
   }
+  /* WHAT IS SWUNG (weapons/appearances/handtools.js; its model's userData.fist), on the right hand's socket. The handle
+     slants through the closed fist from the heel of the hand to the root of the index, the working end out past the
+     thumb, its edge the way the knuckles look. With a blow the wrist goes over and it comes into line with the forearm. */
+  const SLANT = 0.62, OVER = 0.55, SLIP = 0.40, SLANTED = new QT().setFromRotationMatrix(new M4().makeBasis(new V3(0, 1, 0), new V3(-Math.sin(SLANT), 0, Math.cos(SLANT)), new V3(Math.cos(SLANT), 0, Math.sin(SLANT))));
+  function fistGrip(prop, S, u) {
+    const F = prop.userData.fist, b = F.box.map((v) => v * u), z = Math.round(S * 50) / 50, o = (F.at || ORIGIN).map((v) => v * u), t = (F.roll ? b[1] : b[0]) / z;
+    return clasp("w:" + (prop.userData.weaponId || prop.name) + ":" + Math.round(z * 100) + ":" + Math.round(u * 100), z, -1, [F.round ? { r: b[0], h: b[2], ax: 2, at: o } : { box: b, at: o }], o, [0, -(0.0145 + t), -0.083 + 0.10 * Math.max(0, t - 0.030)], F.roll ? mul(SLANTED, turn(AXES[2], F.roll)) : SLANTED, "wrap");
+  }
+  carry.wield = function (ch, prop) {
+    const cap = ch && ch.parts && ch.parts.ra && ch.parts.ra.userData.cap, F = prop && prop.userData.fist; if (!F || !prop.parent || !cap || !cap.userData.fit || !CBZ.fpHands || !CBZ.fpHands.grasp) return false;
+    let W = ch._wield; if (!W || W.prop !== prop || W.z !== prop.scale.x) { const k = (ch.group && ch.group.userData && ch.group.userData.humanScale) || 0.7, S = cap.userData.fit.s, u = prop.scale.x; W = ch._wield = { prop, z: u, G: fistGrip(prop, S * k, u * k), F }; }
+    wielded(ch, W); return true;
+  };
+  // the pose his fist has round it, if it is his fist's now
+  carry.wielding = function (ch) { const W = ch && ch._wield; return W && W.prop.visible && W.prop.parent ? W.G.pose : null; };
+  function wielded(ch, W) {
+    const prop = W.prop, cap = ch.parts.ra.userData.cap; if (!prop.parent || !prop.visible || !cap) { ch._wield = null; return; }
+    const MP = CBZ.meleePoses, p = ch.punchT > 0 && ch.punchArm !== "l" && ch.punchKind !== "shove" ? 1 - ch.punchT / (ch.punchDur || 0.5) : -1, go = p >= 0 && MP && MP.drive ? MP.drive(p) : 0;
+    if (!cap.userData._planted && !carry.busy(ch, "r")) {
+      if (cap.userData.handPose !== W.G.pose) CBZ.charSetHandPose(ch, "r", W.G.pose);
+      const back = p >= 0 && p < 0.30 ? 0.30 * Math.sin(p / 0.30 * Math.PI) : 0;
+      cap.position.set(0, cap.userData.fit.wristY, 0); cap.quaternion.copy(BASE.ra).premultiply(_q.setFromAxisAngle(Y, -0.08)).multiply(_q.setFromAxisAngle(Y, back - W.F.rest - (OVER - W.F.rest) * go));
+    }
+    const s = cap.userData.fit.s, o = W.F.at || ORIGIN; _q3.copy(cap.quaternion).multiply(_q.setFromAxisAngle(Y, -SLIP * go)); prop.quaternion.copy(_q3).multiply(W.G.q);
+    prop.position.fromArray(W.G.c).multiplyScalar(s).applyQuaternion(cap.quaternion).add(cap.position).sub(_a.fromArray(o).multiplyScalar(prop.scale.x).applyQuaternion(prop.quaternion));
+    for (let n = prop.parent; n && n !== cap.parent; n = n.parent) prop.position.sub(n.position);
+  }
   /* animChar, when everything else has had the arms: the ones that hold something. */
   carry.arms = function (ch, dt, speed, again) {
     if (ch._carryHome && !again) home(ch, dt);
@@ -794,6 +819,7 @@
   // the last thing of all: what hangs, hangs; what is on its way, comes
   const HC_L = 0.24, HC_G = 9.8, HC_DAMP = 15, HC_DRIVE = 0.45;
   carry.frame = function (ch, dt) {
+    if (ch._wield) wielded(ch, ch._wield);
     if (ch._phone) rings(ch, ch._phone);
     const L = ch._carry || NONE;
     for (let i = 0; i < L.length; i++) {
@@ -811,7 +837,7 @@
     else if (ch._carryLook) { nu.tiltX = damp(nu.tiltX || 0, 0, 7, dt); nu.tiltZ = damp(nu.tiltZ || 0, 0, 7, dt); if (Math.abs(nu.tiltX) + Math.abs(nu.tiltZ) < 0.004 || dt >= 1) { ch._carryLook = 0; nu.tiltX = nu.tiltZ = 0; } }
   };
   function hangThing(ch, H, dt) {
-    const o = H.obj, W = H.live, par = H.par, key = H.on.la ? "la" : "ra", cap = ch.parts[key] && ch.parts[key].userData.cap; if (!cap) return;
+    const W = H.live, par = H.par, key = H.on.la ? "la" : "ra", cap = ch.parts[key] && ch.parts[key].userData.cap; if (!cap) return;
     // where the fist is
     cap.updateWorldMatrix(true, false); _a.set(W.c[0] * (cap.userData.side < 0 ? -1 : 1), W.c[1], W.c[2]).applyMatrix4(cap.matrixWorld);
     ch.group.getWorldQuaternion(_q); _e.setFromQuaternion(_q, "YXZ"); const yaw = _e.y, sy = Math.sin(yaw), cy = Math.cos(yaw), h = cl(dt || 0, 1e-4, 0.1);

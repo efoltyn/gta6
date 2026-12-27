@@ -89,7 +89,7 @@
     about: "a person holding each thing anybody in the game can hold, and the things themselves",
     files: ["src/entities/character.js", "src/entities/gait.js", "src/entities/heritage.js", "src/systems/fphands.js", "src/entities/poses.js", "src/entities/carry.js", "src/entities/footwear.js", "src/entities/headwear.js", "src/entities/eyewear.js",
       "src/entities/dutykit.js", "src/entities/wornkit.js", "src/city/clothes.js", "src/city/outfits.js", "src/city/itemicons.js", "src/city/itemassets.js", "src/city/carryitems.js", "src/entities/meleeposes.js", "src/systems/verbs_strike.js", "src/systems/verbs_pickup.js", "src/weapons/munitions.js", "src/weapons/appearances/c4.js", "src/weapons/appearances/grenade.js", "src/systems/helditem_model.js", "src/systems/helditems.js",
-      "src/weapons/weapon-data.js", "src/weapons/weapon-scale.js", "src/weapons/appearances/shank.js", "src/systems/actorweapons.js", "src/systems/gunhands.js"],
+      "src/weapons/weapon-data.js", "src/weapons/weapon-scale.js", "src/weapons/appearances/shank.js", "src/weapons/appearances/handtools.js", "src/systems/actorweapons.js", "src/systems/gunhands.js"],
     symbols: ["human", "animChar", "carry", "cityOutfitCatalog", "cityApplyClothes", "charPoses", "charArmTo", "itemAssetBaked", "wornKit", "fpHands", "verbs", "debris", "meleePoses"],
     params: { things: "m_briefcase", act: "stand", gap: 3 },
     duration: 1.2,

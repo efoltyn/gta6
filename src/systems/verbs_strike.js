@@ -476,7 +476,7 @@
         ch.punchKind = kind; ch.punchArm = S.arm; ch.punchDur = S.dur; ch.punchT = S.dur;
         ch.punchLandP = -1; ch.punchAim = null; ch.punchLevel = S.level;
       }
-      if (typeof ch.setHandPose === "function" && !kick) ch.setHandPose(kind === "shove" ? "both" : S.arm, kind === "shove" ? "open" : S.weapon ? "grip" : "fist");
+      if (typeof ch.setHandPose === "function" && !kick) ch.setHandPose(kind === "shove" ? "both" : S.arm, kind === "shove" ? "open" : S.weapon ? CBZ.carry && CBZ.carry.wielding(ch) || "grip" : "fist");
       if (!kick) { ch.knifeOut = isShiv(S.weapon) ? 1 : 0; ch.armedR = S.weapon ? 1 : 0; }
     }
     // ---- square up, and step in if he is out of reach ----

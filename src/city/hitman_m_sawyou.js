@@ -322,14 +322,8 @@
   }
   function blade(ped) {
     const sock = ped && ped.char && ped.char.sockets ? ped.char.sockets.rightHand : null;
-    if (!sock || ped._hmBlade) return;
-    let k = null;
-    try { k = CBZ.buildActorWeapon ? CBZ.buildActorWeapon("shank") : null; } catch (e) { k = null; }
-    if (!k || !k.isObject3D) {
-      k = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.2, 0.004), new THREE.MeshStandardMaterial({ color: 0xc9ced2, metalness: 0.9, roughness: 0.25 }));
-      k.position.set(0, -0.12, 0.02);
-    }
-    sock.add(k);
+    if (!sock || ped._hmBlade || !CBZ.buildActorWeapon) return;
+    const k = CBZ.buildActorWeapon("shank"); sock.add(k); if (CBZ.carry) CBZ.carry.wield(ped.char, k);
     ped._hmBlade = k; ped.blade = true;
   }
 
