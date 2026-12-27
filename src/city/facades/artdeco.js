@@ -88,6 +88,7 @@
     label: "Deco Tower",
     // WHAT IT IS MADE OF (city/collapse.js MATERIALS) — a 1920s deco tower is a riveted steel frame behind masonry cladding.
     structure: "steel",
+    skin: { field: "ashlar", trim: "stone" },
     crownsRoof: true,
     // the steel casement of 1925-40: slim black steel, horizontal bars
     window: "deco",

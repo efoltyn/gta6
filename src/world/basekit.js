@@ -1288,13 +1288,8 @@
   }
   // SANDBAG BUNKER: an L of bags (instanced)
   function sandbags(K, host, cx, cz) {
-    const THREE = T(), rows = [];
-    for (let i = 0; i < 6; i++) rows.push([cx - 3 + i, cz, 0]);
-    for (let i = 0; i < 5; i++) rows.push([cx - 2.5 + i, cz, 1]);
-    for (let j = 1; j < 5; j++) rows.push([cx - 3, cz + j, 0]);
-    const im = new THREE.InstancedMesh(new THREE.BoxGeometry(1.0, 0.45, 0.7), cm(C.sandbag), rows.length);
-    const d = new THREE.Object3D();
-    rows.forEach(function (r, i) { d.position.set(r[0], (host.y || 0) + 0.22 + r[2] * 0.45, r[1]); d.updateMatrix(); im.setMatrixAt(i, d.matrix); });
+    const THREE = T(), d = new THREE.Object3D(), im = new THREE.InstancedMesh(CBZ.propModel("sandbags", { w: 2.33, n: 7, hex: 0x8f835f }), CBZ.propMaterial(), 5);
+    [[-2.83, 0, 0], [-0.5, 0, Math.PI], [1.83, 0, 0], [-3, 1.5, Math.PI / 2], [-3, 3.83, -Math.PI / 2]].forEach(function (r, i) { d.position.set(cx + r[0], host.y || 0, cz + r[1]); d.rotation.y = r[2]; d.updateMatrix(); im.setMatrixAt(i, d.matrix); });
     im.instanceMatrix.needsUpdate = true; im.castShadow = true; im.receiveShadow = true;
     K.root.add(im);
     const s1 = host.solid(cx - 0.5, cz, 7, 0.9, 0, 1.0, "sand"); if (s1) s1.mat = "sand";

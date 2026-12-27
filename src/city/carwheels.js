@@ -335,7 +335,7 @@
     if (style === "knobby" || style === "moto") return bikeWheel(R,W,style === "knobby");
     const S = STYLE[style] ? style : "sport5";
     const st = STYLE[S];
-    const acc = new Acc(), round = st.fine && !CBZ.isMobileDevice ? 26 : 0; SEG_RIM = round || 20;
+    const acc = new Acc(), round = (st.fine || st.draw) && !CBZ.isMobileDevice ? 40 : 0; SEG_RIM = round || 20;
     const rf_ = rotorFrame(W, st);
     const h = rf_.h, rr = R * rf, s = R - rr;
     const g = Math.min(0.011, Math.max(0.006, W * 0.04)); // tread depth
@@ -348,7 +348,7 @@
     const flankC = st.twoTone ? COL.pocket : mc, flankCh = st.twoTone ? CH.pocket : mch;
 
     // ---- TYRE ---------------------------------------------------------------
-    tread(acc, R, g, h, TREAD_N);
+    tread(acc, R, g, h, round || TREAD_N);
     // SIDEWALLS. Outboard, walked from the tread edge down to the bead (the
     // CCW order): a rounded shoulder (the sheen channel), the sidewall
     // bulging PAST the rim flange at mid-height, and on low-profile tyres a

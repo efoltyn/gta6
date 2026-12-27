@@ -51,6 +51,7 @@
     F.fix(ctx, "shutter", f, t, 0, 0.1, { w: W + 0.02, h: H, tint: SH });
     F.fix(ctx, "rollBox", f, t, H, 0, { w: W + 0.4, tint: HOOD, out: 0.4 });
     for (const sg of [-1, 1]) F.fix(ctx, "bollard", f, t + sg * (W / 2 + 0.45), 0, 0.34, { out: 0.43 });
+    F.shut(ctx, f, t - W / 2 - 0.3, t + W / 2 + 0.3, H + 0.4);
   }
 
   // a packaged rooftop unit (world/wallfix.js "rtu"), 2.3 m along its length; the box inside it is what stops a body and what a far eye sees
@@ -166,14 +167,15 @@
       if (!ctx.openRoof) {
         for (const p of roofSpots(ctx)) rtu(ctx, p.x, p.z, rTop, p.alongX);
       }
-      // the corners finished in a dark aluminium angle, grade to coping
-      F.corners(ctx, (parTop + BASEH) / 2, parTop - BASEH, 0.18, 0.1, DARK);
+      // the corners finished in a folded angle of the same panel, upstand to coping
+      F.corners(ctx, (parTop + BASEH) / 2, parTop - BASEH, 0.18, 0.1, F.shade(PANEL, 0.95));
     },
   });
 
   CBZ.registerFacade("garage", {
     label: "Service Garage",
     structure: "masonry",
+    skin: { field: "render", trim: "metal" },
     crownsRoof: true,
     maxStoreys: 2,
     window: "industrial",
@@ -194,10 +196,14 @@
          the main road the chop shop's long side read as a blank brown box.
          A real body shop's flank is block (or brick) PIERS every bay carrying
          the roof beams, a band of STEEL FACTORY SASH high in every bay (it
-         lights the floor and nobody sees in from the pavement), a service
-         door, and its name painted big along the top for the passing trade. */
-      const PIER = F.shade(block, 1.12), PIER_P = 0.2, PIER_W = 0.55;
+         lights the floor and nobody sees in from the pavement), and its name
+         painted big along the top for the passing trade. No side door: the
+         shell has none. */
+      const PIER = F.shade(block, 1.12), PIER_P = 0.2, PIER_W = 0.55, margin = 0.6;
       const flanks = F.flanks(ctx);
+      // a downpipe stands this far in from each end of a flank: its leader box clear of the end pier's cap by 15 cm, and the
+      // glass, the sills and the roller's bollards stop short of it
+      const PIPE = margin + (PIER_W + 0.1) / 2 + 0.15 + 0.175;
       // a side flank faces a street (a corner lot): it carries the name too
       // (a flank is lettered where somebody can stand off it to read it, and its board stands before the piers: painted between them
       //  at the wall's own face, a pier went down through the middle letters)
@@ -206,30 +212,22 @@
       for (const f of flanks) {
         const back = (f.s ^ 1) === ctx.doorSide;
         const n = Math.max(2, Math.round((f.span - 1.2) / 5.2));
-        const margin = 0.6, lines = F.bayLines(f, n, margin), bays = F.bays(f, n, margin);
-        const holes = [];
-        // the service door: the second bay from the front on a side flank, a
-        // personnel door on the back (the roller takes the other end)
-        const bayAt = (t) => bays.reduce((a, b) => (Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a));
-        const doorT = back ? bayAt(f.span * 0.24).t : (bays[1] || bays[0]).t, roll = back && f.span > 8 ? bayAt(-f.span * 0.2) : null;
+        const lines = F.bayLines(f, n, margin), bays = F.bays(f, n, margin);
+        const holes = [], inner = f.span / 2 - PIPE - 0.33;
+        const light = function (a, b, y0, y1) { a = Math.max(a, -inner); b = Math.min(b, inner); if (b - a > 0.4) holes.push({ t0: a, t1: b, y0: y0, y1: y1 }); };
+        // the roller stands in the bay left of the middle of the back (the real back door takes the other end)
+        const roll = back && f.span > 8 ? bays.reduce((a, b) => (Math.abs(b.t + f.span * 0.2) < Math.abs(a.t + f.span * 0.2) ? b : a)) : null;
         for (let k = 0; k < ST; k++) {
           const S0 = k * FH + Math.max(1.6, FH * 0.5), S1 = k * FH + FH - 0.46;
           if (S1 - S0 < 0.5) continue;
           for (const bb of bays) {
             if (roll && bb === roll) continue;   // over the roller
             const half = Math.max(0.6, (bb.w - PIER_W) / 2 - 0.3);
-            if (k === 0 && Math.abs(bb.t - doorT) < 0.01) {
-              // over the door the band steps up: a short light either side
-              holes.push({ t0: bb.t - half, t1: bb.t - 0.75, y0: S0 + 0.45, y1: S1 });
-              holes.push({ t0: bb.t + 0.75, t1: bb.t + half, y0: S0 + 0.45, y1: S1 });
-              continue;
-            }
-            holes.push({ t0: bb.t - half, t1: bb.t + half, y0: S0, y1: S1 });
+            light(bb.t - half, bb.t + half, S0, S1);
           }
         }
-        F.cladAround(ctx, f, 0, parTop, holes.filter((h) => h.t1 - h.t0 > 0.4), SKIN, block);
+        F.cladAround(ctx, f, 0, parTop, holes, SKIN, block);
         for (const h of holes) {
-          if (h.t1 - h.t0 <= 0.4) continue;
           F.box(ctx, f, (h.t0 + h.t1) / 2, (h.y0 + h.y1) / 2, h.t1 - h.t0, h.y1 - h.y0, 0.02, GL, -0.06);
           // a precast sill under each band
           F.box(ctx, f, (h.t0 + h.t1) / 2, h.y0 - 0.06, h.t1 - h.t0 + 0.2, 0.12, SKIN + 0.07, F.shade(block, 0.9));
@@ -239,16 +237,6 @@
           F.rib(ctx, f, t, 0, parTop - 0.05, PIER_W, PIER_P, PIER);
           F.box(ctx, f, t, rTop - 0.1, PIER_W + 0.1, 0.2, PIER_P + 0.05, F.shade(block, 0.85));
         }
-        // the steel service door: frame, leaf, kick plate, a lamp over it
-        {
-          const DW = 1.0, DH = 2.15;
-          F.box(ctx, f, doorT, DH / 2 + 0.05, DW + 0.16, DH + 0.1, SKIN + 0.04, 0x2e3236);      // frame
-          F.box(ctx, f, doorT, DH / 2 + 0.04, DW - 0.04, DH - 0.02, SKIN + 0.055, 0x56606a);    // leaf
-          F.box(ctx, f, doorT, 0.2, DW - 0.1, 0.25, SKIN + 0.065, 0x8a9097);                   // kick plate
-          F.box(ctx, f, doorT + DW * 0.36, 1.05, 0.05, 0.22, SKIN + 0.09, 0xb8bcc0);             // handle
-          F.box(ctx, f, doorT, 0.06, DW + 0.5, 0.12, 0.55, F.shade(block, 0.8));                // the step
-          F.fix(ctx, "wallpack", f, doorT, DH + 0.36, SKIN, { out: 0.5 });
-        }
         // coursing: a bed joint every 0.4 m between the piers (block reads as block)
         for (let y = 0.4; !ctx.lite && y < parTop - 0.15; y += 0.4) {
           const cuts = holes.filter((h) => y > h.y0 - 0.02 && y < h.y1 + 0.02).map((h) => [h.t0 - 0.02, h.t1 + 0.02]).sort((a, b) => a[0] - b[0]);
@@ -256,7 +244,7 @@
           for (const c of cuts) { if (c[0] - a > 0.1) F.box(ctx, f, (a + c[0]) / 2, y, c[0] - a, 0.02, SKIN + 0.008, JOINT); a = c[1]; }
           if (f.span / 2 - a > 0.1) F.box(ctx, f, (a + f.span / 2) / 2, y, f.span / 2 - a, 0.02, SKIN + 0.008, JOINT);
         }
-        if (roll) shutter(ctx, F, f, roll.t, Math.min(3.6, roll.w - PIER_W - 1.1), Math.min(FH - 0.3, 3.2));
+        if (roll) shutter(ctx, F, f, roll.t, Math.min(3.6, roll.w - PIER_W - 1.1, 2 * (f.span / 2 - PIPE - 0.9 - Math.abs(roll.t))), Math.min(FH - 0.3, 3.2));
         // the painted name band along the top of a side flank, between
         // the end piers, white lined, in the trade's colour
         if (signed(f)) {
@@ -268,7 +256,7 @@
           (ctx.__flankSigns || (ctx.__flankSigns = [])).push({ s: f.s, y: sy, h: parH * 0.6, w: sw - 0.5, proj: BP + 0.01 });
         }
         // the grime line at the foot of the wall
-        F.box(ctx, f, 0, 0.35, f.span + 0.1, 0.7, 0.09, DIRT);
+        F.box(ctx, f, 0, 0.35, f.span + 0.18, 0.7, 0.09, DIRT);
       }
       // ---- 2. the street front over the bay ------------------------------
       for (let k = 1; k < ST; k++) {
@@ -288,8 +276,8 @@
       for (const f of F.faces(ctx)) F.box(ctx, f, 0, parTop + 0.05, f.span + 0.3, 0.1, 0.36, F.shade(block, 0.78), -0.18);
       for (const f of F.flanks(ctx)) {
         for (const sg of [-1, 1]) {
-          const t = sg * (f.span / 2 - 1.02);              // in the corner beside the end pier
-          F.fix(ctx, "pipe", f, t, 0, SKIN + 0.01, { y1: rTop + 0.02, tint: 0x7d8286, out: 0.35 });
+          // (its leader box under the band at the roof's line, which runs through)
+          F.fix(ctx, "pipe", f, sg * (f.span / 2 - PIPE), 0, SKIN + 0.01, { y1: rTop - 0.48, tint: 0x7d8286, out: 0.35 });
         }
       }
       // ---- 4. THE ROOF: a roof light down the middle, a fan, the stack ------

@@ -538,7 +538,6 @@
         const H = HP.begin(ctx, F);
         const FH = H.FH, SK = 0.05;
         const wall = nearHex(S.wall), trim = nearHex(S.trim), wt = nearHex(0xe6e3d9), roof = nearHex(S.roof);
-        H.publish({ body: S.wall, trim: S.trim, roof: S.roof, flat: false, ownGarage: false });
         // a record-frame point -> shell face + t; a record-frame direction -> shell
         const faceAt = function (nlx, nlz) { const d = T.dir(nlx, nlz); return Math.abs(d[0]) > Math.abs(d[1]) ? (d[0] > 0 ? 3 : 2) : (d[1] > 0 ? 1 : 0); };
         const holes = [];
@@ -564,45 +563,64 @@
             }
           }
         }
-        // THE WALLS: the spec's paint, siding / brick courses / stucco
-        const top = S.base - 0.02;
-        H.skinAll(-0.3, top, holes, wall, SK);
-        if (S.mode === "wood") {
-          for (const f of H.faces) H.courses(f, 0.05, top - 0.15, holes, 0.2, 0.03, SK + 0.018, shade(wall, 0.86));
-          H.cornerBoards(-0.3, top, 0.12, SK + 0.03, trim);
-        } else if (S.mode === "brick") {
-          for (const f of H.faces) H.courses(f, 0.1, top - 0.15, holes, 0.231, 0.012, SK + 0.01, shade(wall, 0.82));
-        }
-        for (let k = 1; k < S.st; k++) if (S.mode === "wood") H.belt(k * FH - 0.04, k * FH + 0.1, holes, SK + 0.035, trim);
-        H.belt(-0.3, 0.16, holes, SK + 0.03, shade(wall, 0.7));                        // the foundation line
-        // THE WINDOWS' TRIM: the shader's painted frame, sill and shutters
-        for (const op of holes) {
-          if (op.door) continue;
-          H.trim(op, { skin: SK, cw: 0.08, cp: 0.025, col: wt, head: "flat",
-            sill: { h: 0.05, proj: 0.05, over: 0.03, col: wt },
-            shut: S.shutters != null ? { col: nearHex(S.shutters), w: 0.3, louvre: false } : null });
-          if (S.win.paired) { const m = (op.t0 + op.t1) / 2; H.fb(op.f, m - 0.035, m + 0.035, op.y0, op.y1, SK - 0.3, SK - 0.02, wt); }
+        H.hang(holes);
+        // THE WALLS: the spec's paint on clapboard, shingle or panels, its brick or its stucco, on a foundation
+        const wood = S.mode === "wood", brick = S.mode === "brick", v = H.hash(0x4e1);
+        const mat = brick ? "brick" : !wood ? "stucco" : v < 0.62 ? "lap" : v < 0.84 ? "shake" : "batten", top = S.base - 0.02;
+        const stone = nearHex(brick ? 0xb9b2a4 : 0x9a968c), found = brick ? wall : stone;
+        H.publish({ body: S.wall, trim: S.trim, roof: S.roof, flat: false, mat: mat, wear: H.wear });
+        const FD = 0.34;
+        H.foundation(holes, { top: FD, proj: SK + (wood ? 0.02 : 0.03), skin: SK, col: found, mat: brick ? "brick" : v < 0.3 ? "stone" : "block", ledge: brick ? stone : null, vents: S.st < 3 });
+        H.skinAll(FD, top, holes, wall, SK, { mat: mat, foot: true, eave: S.kind === "hip" });
+        if (wood) {
+          H.cornerBoards(FD, top, 0.12, SK + 0.026, trim);
+          // a water table on the foundation; between the storeys, on some, a band
+          H.belt(FD - 0.02, FD + 0.13, holes, SK + 0.032, trim);
+          if (S.st > 1 && H.hash(0x4e2) < 0.5) for (let k = 1; k < S.st; k++) H.belt(k * FH - 0.04, k * FH + 0.1, holes, SK + 0.028, trim);
         }
         // THE ROOF the tile draws: its form, pitch, eave and springing height
         const ax = T.dir(1, 0), axis = Math.abs(ax[0]) > 0.5 ? (S.alongX ? "x" : "z") : (S.alongX ? "z" : "x");
-        H.roof({ kind: S.kind, axis: axis, base: S.base, pitch: S.pitch, step: 0.12, eave: S.eave, rake: S.rake,
-          roof: roof, roof2: shade(roof, 0.9), core: wall, soffit: trim, fascia: trim, fasciaH: 0.2,
+        const roofMat = !wood && !brick ? "tile" : H.hash(0x4e3) < 0.12 ? "seam" : "asphalt";
+        H.roof({ kind: S.kind, axis: axis, base: S.base, pitch: S.pitch, step: 0.12, eave: S.eave, rake: S.rake, mat: roofMat,
+          roof: roof, roof2: shade(roof, 0.9), core: wall, coreMat: mat, coreProj: wood ? 0.11 : SK, soffit: trim, fascia: trim, fasciaH: 0.2,
           gutter: shade(trim, 0.86), ridge: shade(roof, 0.8), rakeBoard: true, hipCaps: true });
-        // THE DOOR: its colour, a casing, the hood over it
+        const gables = S.kind === "hip" ? [] : H.faces.filter(function (f) { return f.horiz !== (axis === "x"); });
+        H.frieze(S.base - 0.02, wood ? 0.2 : 0.14, SK, trim, S.kind === "hip" ? null : H.faces.filter(function (f) { return gables.indexOf(f) < 0; }));
+        if (wood && gables.length) H.belt(S.base - 0.15, S.base + 0.02, [], 0.135, trim, { faces: gables });      // the band the gable's boards stand on
+        for (const f of gables) { const rise = (S.alongX ? S.body.hd : bhw) * S.pitch; if (rise > 1.4) H.gableVent(f, S.base + rise * 0.5, 0.55, 0.5, trim); }
+        // THE WINDOWS: cased in wood, a rowlock and a stone sill in brick, a plain reveal in render
+        const wt2 = H.aged(wt, 1);
+        for (const op of holes) {
+          if (op.door) continue;
+          H.trim(op, brick ? { skin: SK, cw: 0.05, cp: 0.012, col: wt2, head: "jack", headCol: shade(wall, 0.92), sill: { h: 0.09, proj: 0.06, over: 0.06, col: stone },
+            shut: S.shutters != null ? { col: nearHex(S.shutters), w: 0.3, louvre: true } : null }
+            : { skin: SK, cw: wood ? 0.1 : 0.05, cp: wood ? 0.03 : 0.015, col: wt2, head: "flat",
+              sill: { h: 0.05, proj: 0.06, over: 0.04, col: wt2 },
+              shut: S.shutters != null ? { col: nearHex(S.shutters), w: 0.3, louvre: true } : null });
+          if (S.win.paired) { const m = (op.t0 + op.t1) / 2; H.fb(op.f, m - 0.035, m + 0.035, op.y0, op.y1, SK - 0.3, SK - 0.02, wt); }
+        }
+        H.downpipes(SK);
+        // THE DOOR: its colour, a casing, the hood over it on two brackets
         H.doorColour(nearHex(S.door));
         H.doorcase("casing", { col: trim, skin: SK, w: 0.12 });
         if (!H.noDoor) {
           const df = H.df, hw2 = S.hood.w / 2, hy = S.hood.y;
-          H.fb(df, -hw2, hw2, hy, hy + 0.15, SK, SK + S.hood.d * 0.5, roof);
-          H.fb(df, -hw2, hw2, hy - 0.15, hy, SK + S.hood.d * 0.5, SK + S.hood.d, roof);
-          H.fb(df, -hw2, hw2, hy - 0.3, hy - 0.15, SK + S.hood.d * 0.5 - 0.02, SK + S.hood.d, trim);
+          H.roofF(df, -hw2, hw2, 0, S.hood.d, { base: hy - 0.2, kind: "shed", pitch: 0.24, step: 0.12, eave: 0.03, rake: 0.03, roof: roof, roof2: shade(roof, 0.9), soffit: trim, fascia: trim, fasciaH: 0.12, rakeBoard: true, mat: roofMat });
+          for (const sg of [-1, 1]) {
+            const t = sg * (hw2 - 0.16);
+            H.mb(df, t - 0.045, t + 0.045, hy - 0.86, hy - 0.2, SK, SK + 0.08, trim);
+            H.mb(df, t - 0.045, t + 0.045, hy - 0.29, hy - 0.2, SK + 0.08, S.hood.d - 0.1, trim);
+            H.tubeF(df, [t, hy - 0.78, SK + 0.05], [t, hy - 0.25, S.hood.d - 0.24], 0.042, trim, 4);
+          }
         }
+        H.doorstep(SK, { side: H.sign(0x4e4), clear: 0.3 });
         // THE CHIMNEY
         if (S.chimney) {
-          const c = S.chimney, a = T.pt(c.x - c.hw, c.z - c.hw), b2 = T.pt(c.x + c.hw, c.z + c.hw);
-          H.ab(Math.min(a[0], b2[0]), Math.max(a[0], b2[0]), c.y0, c.y1, Math.min(a[1], b2[1]), Math.max(a[1], b2[1]), nearHex(0x7a4a3a));
-          H.ab(Math.min(a[0], b2[0]) - 0.05, Math.max(a[0], b2[0]) + 0.05, c.y1 - 0.12, c.y1, Math.min(a[1], b2[1]) - 0.05, Math.max(a[1], b2[1]) + 0.05, nearHex(0x5e3a2e));
+          const c = S.chimney, a = T.pt(c.x, c.z);
+          H.chimney({ x: a[0], z: a[1], w: c.hw * 2 - 0.1, dp: c.hw * 2 - 0.1, top: c.y1, brick: nearHex(0x7a4a3a), cap: nearHex(0x8c857a), pots: 1 });
         }
+        H.utilities(SK);
+        H.roofBits({ aerial: H.hash(0x4e5) < 0.35 });
       },
     });
   }
@@ -1188,6 +1206,7 @@
   HM.turnKit = { Xform: Xform, marks: marks, turnAll: turnAll };
   HM.live = function () { return live.slice(); };
   HM.stats = stats;
+  HM.registerGrammar = registerGrammar;      // (the lab draws one with no metro round it)
   HM.lotLocal = lotLocal;
   HM.of = function (b) { return byB.get(b) || null; };
   HM.rIn = rIn;

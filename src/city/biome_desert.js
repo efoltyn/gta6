@@ -94,8 +94,7 @@
   const SAND_PALE = 0xdcc99f;             // sun-bleached dune crest
   const ROCK_GREY = 0x8c7d68;             // boulders
   const CACTUS    = 0x4f7a43;             // saguaro green
-  const SCRUB     = 0x8a8a4a;             // dry desert brush
-  const TUMBLE    = 0x9c8a55;             // tumbleweed
+  const SCRUB     = 0xb09f98;             // dry desert brush
   const LINE_PALE = 0xc9bf8e;             // sun-faded center line
   const BONE      = 0xe9e2cf;             // bleached bone
 
@@ -214,7 +213,8 @@
       // + General Store + boarding house, edges thin out to plain shacks.
       prefabs: {
         civic: [
-          { name: "SHERIFF", storeys: 1, color: 0x8a6b44, w: 6, opts: { retail: true }, lotKind: "shop" },
+          { name: "SHERIFF", storeys: 1, color: 0x8a6b44, w: 6, front: 14.5, lotKind: "shop",
+            opts: { retail: false, storefront: false, dress: { style: "lawoffice", mat: "clap", form: "front", body: 0x9c7d58, trim: 0x5d432c, roof: 0x7a6a58, laps: "seam" } } },
           { name: "BANK", storeys: 2, color: 0xb7a279, opts: { retail: true }, lotKind: "shop" },
         ],
         commercial: [
@@ -1762,32 +1762,29 @@
     }
 
     // =====================================================================
-    //  6) DEAD SCRUB + TUMBLEWEEDS — instanced. Scrub = a small dome of
-    //     thin crossed quads (one icosa, flat-shaded olive). Tumbleweeds =
-    //     pale wireframe-ish spheres. Both ONE InstancedMesh each. No
+    //  6) DEAD SCRUB + TUMBLEWEEDS, one InstancedMesh each. No
     //     colliders (you brush right through dry brush).
     // =====================================================================
-    const scrubGeo = new THREE.IcosahedronGeometry(0.6, 0);
-    const scrubIM = new THREE.InstancedMesh(scrubGeo, cmat(SCRUB), 110 * SCAT);
+    const VK = CBZ.vegetationKit, scrub = VK.leaves(VK.shrub("scrub").geometry, SCRUB);
+    const scrubIM = new THREE.InstancedMesh(scrub.geometry, scrub.material, 110 * SCAT);
     for (let i = 0; i < 110 * SCAT; i++) {
       const sx = rr(MINX + 8, MAXX - 8), sz = rr(MINZ + 8, MAXZ - 8);
       const s = rr(0.5, 1.3); const rot = rng() * Math.PI;       // draw rng FIRST
       // Keep the instance count/rng stream stable, but hide any candidate that
       // lands on a shared protected footprint or one of the solid natural
       // claims above. This clears roads and landmark yards as well as town lots.
-      dummy.position.set(sx, (inTown(sx, sz) || inHollow(sx, sz) || !openNature(sx, sz, s * 0.7)) ? -50 : (CFG.DESERT_TERRAIN_V2 !== false ? desertHeightAt(sx, sz) : 0) + 0.3, sz);
-      dummy.scale.set(s, s * 0.7, s); dummy.rotation.set(0, rot, 0);
+      dummy.position.set(sx, (inTown(sx, sz) || inHollow(sx, sz) || !openNature(sx, sz, s * 0.7)) ? -50 : (CFG.DESERT_TERRAIN_V2 !== false ? desertHeightAt(sx, sz) : 0) - 0.03, sz);
+      dummy.scale.set(s, s * 0.8, s); dummy.rotation.set(0, rot, 0);
       dummy.updateMatrix(); scrubIM.setMatrixAt(i, dummy.matrix);
     }
     scrubIM.instanceMatrix.needsUpdate = true; scrubIM.matrixAutoUpdate = false; scrubIM.userData.sceneryScale = true;
     scrubIM.castShadow = false; root.add(scrubIM);
 
-    const tumbleGeo = new THREE.IcosahedronGeometry(0.7, 1);
-    const tumbleIM = new THREE.InstancedMesh(tumbleGeo, cmat(TUMBLE), 24 * SCAT);
+    const tumbleIM = new THREE.InstancedMesh(CBZ.propModel("tumbleweed"), CBZ.propMaterial(), 24 * SCAT);
     for (let i = 0; i < 24 * SCAT; i++) {
       const tx = rr(MINX + 10, MAXX - 10), tz = rr(MINZ + 10, MAXZ - 10);
       const s = rr(0.6, 1.1); const rx = rng() * Math.PI, ry = rng() * Math.PI, rz = rng() * Math.PI;   // draw rng FIRST
-      dummy.position.set(tx, (inTown(tx, tz) || !openNature(tx, tz, s * 0.8)) ? -50 : (CFG.DESERT_TERRAIN_V2 !== false ? desertHeightAt(tx, tz) : 0) + 0.6, tz);
+      dummy.position.set(tx, (inTown(tx, tz) || !openNature(tx, tz, s * 0.8)) ? -50 : (CFG.DESERT_TERRAIN_V2 !== false ? desertHeightAt(tx, tz) : 0) + 0.38 * s, tz);
       dummy.scale.set(s, s, s); dummy.rotation.set(rx, ry, rz);
       dummy.updateMatrix(); tumbleIM.setMatrixAt(i, dummy.matrix);
     }

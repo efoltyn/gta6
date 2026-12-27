@@ -2,10 +2,10 @@
    city/carmenhir.js: THE ALBION MENHIR, a stone that somebody stood on end and put wheels under.
 
    At the front two uprights and a lintel, and a wall of vanes between them higher than
-   the hood. Beside it, in slots, stones of light in a row, each a finger lower than the
-   last; at the back the same row in red. Inside there are two rooms: one to drive it, and
+   the hood. Beside it, behind glass, three round eyes in the dark; at the back stones of red
+   in a row, each a finger lower than the last. Inside there are two rooms: one to drive it, and
    behind that a salon with two chairs, wool to put one's feet in, a cabinet of ice, and
-   over them the sky as a camera sees it that was left open all night. When the tailgate
+   over them the sky on a night without a moon. When the tailgate
    is up a bench for two comes out of the floor and looks back at where one was.
 
    2,740 kg. It goes over a ploughed field and the glasses do not ring.
@@ -28,8 +28,12 @@
     p[P.Lip][0] = x - 0.030 * free - 0.010; p[P.R][0] = x - 0.020 * free - 0.018; if (q.a > 0) p[P.R][1] = lerp(p[P.R][1], b + 0.014, q.a);
     p[P.F] = [x, Math.max(lerp(q.yb + 0.10, m, 0.50), b + 0.024)]; p[P.M] = [x - 0.004, m]; p[P.S] = [x - 0.020, Math.max(q.ye - 0.026, m + 0.010)]; p[P.G0] = [g0, Math.max(q.ye, p[P.S][1] + 0.010)];
     for (let i = P.G0b; i <= P.R2; i++) p[i][0] *= k; p[P.G0b][0] = Math.min(p[P.G0b][0], g0 - 0.008);
-    // the hood is a slab laid on the two wings, and it has a ridge
-    if (q.g === 0 && z > 0.96) { const e = ease((z - 0.96) / 0.35), at = (i, xx, yy) => { p[i][0] = lerp(p[i][0], xx, e); p[i][1] = lerp(p[i][1], yy, e); }; at(P.G0b, g0 - 0.050, q.ye + 0.006); at(P.G1, g0 * 0.800, q.ye + 0.006); at(P.R1, g0 * 0.755, q.ye + 0.034); at(P.R2, g0 * 0.38, q.ye + 0.050); at(P.RC, 0, q.ye + 0.056); }
+    /* THE HOOD is one vault from wing to wing. At the front its middle, as wide as the gate, goes
+       up to the lintel and lies level with it: the stone belongs to the car. */
+    if (q.g === 0 && z > 0.96) {
+      const e = ease((z - 0.96) / 0.35), up = ease((z - 1.75) / 0.85), at = (i, xx, yy) => { p[i][0] = lerp(p[i][0], xx, e); p[i][1] = lerp(p[i][1], yy, e); };
+      at(P.G0b, g0 - 0.042, q.ye + 0.012); at(P.G1, g0 * 0.800, q.ye + 0.026 + 0.004 * up); at(P.R1, g0 * 0.60, lerp(q.ye + 0.041, Math.max(q.ye + 0.041, 1.168), up)); at(P.R2, lerp(g0 * 0.38, 0.335, up), lerp(q.ye + 0.052, 1.189, up)); at(P.RC, 0, lerp(q.ye + 0.056, 1.193, up));
+    }
   }
   const stations = (a, b, step) => { const n = Math.max(1, Math.ceil(Math.abs(b - a) / step)), o = []; for (let i = 0; i <= n; i++) o.push(lerp(a, b, i / n)); return o; };
 
@@ -50,17 +54,17 @@
       B.sheet(M.paint, m([[0, y0], [0.34, y0], [0.64, y0]].concat(up, [[0, top], [0, 1.150], [0.300, 1.150], [0.322, 0.80], [0.328, 0.430], [0, 0.430]])), [m(lamp), m(gr)], f, 1);
       // the grating beside the gate: a hand deep, two slats of steel before a mesh
       { const L = m(gr).map((q) => at(q[0], q[1])), I = m(gr).map((q) => at(q[0], q[1], 0.12)); B.wall(C.dark, L, I, at(s * 0.60, 0.575, 0.06)); B.poly(C.deep, m(gr), null, (q) => at(q[0], q[1], 0.12), FWD); comb(B, C.steel, m(gr), thin ? 0.042 : 0.0165, 0.0036, (q) => at(q[0], q[1], 0.040), 0, FWD); for (const y of [0.553, 0.597]) B.bar(C.bright, at(s * 0.402, y, 0.016), at(s * (w - 0.102), y, 0.016), 0.012, 0.016, FWD); B.loop(C.bright, L.map((e) => add(e, FWD, 0.002)), 0.009, 0.009, FWD); }
-      // THE LAMP: a chamber of steel; four stones of light in it; a line of light along its foot
-      { const L = m(lamp).map((q) => at(q[0], q[1])), cx = (L0 + L1) / 2, I = m(lamp).map((q) => at(lerp(q[0], s * cx, 0.05), lerp(q[1], 0.93, 0.08), 0.095)); B.wall(C.steel, L, I, at(s * cx, 0.93, 0.05)); B.poly(C.deep, I.map((q) => [q[0], q[1]]), null, (q) => at(q[0], q[1], 0.095), FWD);
-        const n = 4, st = (L1 - L0 - 0.050) / n, q = (x, y, d) => at(s * x, y, d); for (let i = 0; i < n; i++) { const a = L0 + 0.022 + i * st; stone(B, M.front, i & 1 ? C.cut : C.bright, q, a, a + st * 0.80, 0.880, 0.992 - i * 0.013, 0.082, 0.040, FWD); if (!thin) B.quad(C.cut, q(a + st * 0.30, 0.900, 0.0395), q(a + st * 0.34, 0.900, 0.0395), q(a + st * 0.34, 0.970 - i * 0.013, 0.0395), q(a + st * 0.30, 0.970 - i * 0.013, 0.0395), FWD); }
-        B.bar(M.front, q(L0 + 0.018, 0.865, 0.022), q(L1 - 0.070, 0.866, 0.022), 0.009, 0.012, FWD); B.bar(C.amber, q(L1 - 0.062, 0.866, 0.022), q(L1 - 0.012, 0.868, 0.022), 0.011, 0.012, FWD);
+      // THE LAMP: a dark room behind glass; in it three round eyes, each in a ring of steel; a line of light along its foot
+      { const L = m(lamp).map((q) => at(q[0], q[1])), cx = (L0 + L1) / 2, I = m(lamp).map((q) => at(lerp(q[0], s * cx, 0.05), lerp(q[1], 0.93, 0.08), 0.110)); B.wall(C.dark, L, I, at(s * cx, 0.93, 0.05)); B.poly(C.deep, I.map((q) => [q[0], q[1]]), null, (q) => at(q[0], q[1], 0.110), FWD);
+        const q = (x, y, d) => at(s * x, y, d), st = (L1 - L0) / 3, k = thin ? 12 : 26; for (let i = 0; i < 3; i++) { const o = q(L0 + st * (i + 0.5), 0.940, 0.078), r = 0.0505 - i * 0.002; B.lathe(C.bright, o, FWD, [[r, -0.030], [r, 0.026], [r - 0.005, 0.030], [r - 0.008, 0.024]], k); B.lathe(C.steel, o, FWD, [[r - 0.008, 0.024], [r * 0.60, 0.002]], k); B.lathe(M.front, o, FWD, thin ? [[r * 0.62, 0.003], [r * 0.36, 0.021], [0, 0.026]] : [[r * 0.62, 0.003], [r * 0.56, 0.012], [r * 0.38, 0.021], [r * 0.18, 0.025], [0, 0.026]], k); if (!thin) B.lathe(C.cut, o, FWD, [[r * 0.70, 0.010], [r * 0.655, 0.013], [r * 0.62, 0.009]], k); }
+        B.bar(M.front, q(L0 + 0.020, 0.866, 0.022), q(L1 - 0.070, 0.867, 0.022), 0.006, 0.010, FWD); B.bar(C.amber, q(L1 - 0.062, 0.867, 0.022), q(L1 - 0.014, 0.868, 0.022), 0.009, 0.010, FWD);
         if (C.lens) { B.sheet(C.lens, m(lamp), null, (x) => f(x) + 0.001, 1); for (const [a, b] of [[0.13, 0.085], [0.245, 0.020]]) { const g = (u, y) => at(s * (L0 + u), y, -0.004); B.quad(C.glint, g(a + 0.05, 1.004), g(a + 0.05 + b, 1.000), g(a + b, 0.856), g(a, 0.856), FWD); } }
         B.loop(C.bright, L.map((e) => add(e, FWD, 0.002)), 0.010, 0.010, FWD); }
       // a line of steel from the gate's foot round the corner
       { const X = [0.350, 0.50, 0.66, 0.80, w - 0.004], y = 0.726; for (let i = 0; i < 4; i++) B.bar(C.bright, at(s * X[i], y, -0.003), at(s * X[i + 1], y, -0.003), 0.018, 0.016, FWD); }
     }
     // the chin: black, and under it a plate of steel for the first stone in the road
-    { const yl = p[P.Lip][1] + 0.004, X = [0, 0.34, 0.64, p[P.R][0]], E = [0, 0.33, 0.62, p[P.Lip][0]]; for (const s of [1, -1]) for (let i = 0; i < 3; i++) { const a = at(s * X[i], y0), b = at(s * X[i + 1], y0), c = at(s * E[i + 1], yl, 0.030), d = at(s * E[i], yl, 0.030); B.quad(C.dark, a, b, c, d, FWD); B.quad(C.dark, d, c, add(c, FWD, -0.30), add(d, FWD, -0.30), [0, -1, 0]); }
+    { const yl = p[P.Lip][1] + 0.004, X = [0, 0.34, 0.64, p[P.R][0]], E = [0, 0.33, 0.62, p[P.Lip][0]]; for (const s of [1, -1]) for (let i = 0; i < 3; i++) { const a = at(s * X[i], y0), b = at(s * X[i + 1], y0), c = at(s * E[i + 1], yl, 0.030), d = at(s * E[i], yl, 0.030); B.quad(M.trim || C.dark, a, b, c, d, FWD); B.quad(C.dark, d, c, add(c, FWD, -0.30), add(d, FWD, -0.30), [0, -1, 0]); }
       const T = round([[-0.300, yl + 0.004], [0.300, yl + 0.004], [0.265, 0.404], [-0.265, 0.404]], 0.014, thin ? 1 : 3), F = T.map((q) => at(q[0], q[1], -0.012 + (0.404 - q[1]) * 0.35)); B.poly(C.steel, T, null, (q) => at(q[0], q[1], -0.012 + (0.404 - q[1]) * 0.35), FWD); B.wall(C.steel, F, T.map((q) => at(q[0], q[1], 0.05)), at(0, 0.10, 0.02)); if (!thin) for (let i = -3; i <= 3; i++) B.bar(C.deep, at(i * 0.070, yl + 0.016, 0.0165 + (0.302 - yl) * 0.35), at(i * 0.066, 0.388, -0.0075), 0.018, 0.004, FWD); }
     gate(B, zN, C); mark(B, V(0, 1.196, zN + 0.040), C);
   }
@@ -96,7 +100,7 @@
       // the pipes: two slabs with a slot in them
       { const O = round([[0.440, 0.378], [0.660, 0.378], [0.652, 0.446], [0.440, 0.446]], 0.016, thin ? 1 : 4).map((e) => [s * e[0], e[1]]), W2 = s > 0 ? O : O.slice().reverse(), A = W2.map((e) => at(e[0], e[1], 0.014)), G = W2.map((e) => at(lerp(e[0], s * 0.55, 0.08), lerp(e[1], 0.412, 0.20), -0.07)); B.wall(C.steel, A, G, at(s * 0.55, 0.412, 0)); B.poly(C.deep, G.map((e) => [e[0], e[1]]), null, (e) => at(e[0], e[1], -0.066), AFT); B.loop(C.bright, A, 0.014, 0.024, AFT); }
     }
-    { const X = [-0.95, -0.6, -0.3, 0, 0.3, 0.6, 0.95].map((x) => x * p[P.R][0] / 0.95), y0 = p[P.Lip][1], y1 = 0.455; for (let i = 0; i < 6; i++) B.quad(C.dark, at(X[i], y0, 0.003), at(X[i + 1], y0, 0.003), at(X[i + 1], y1, 0.004), at(X[i], y1, 0.004), AFT); const T = [[-0.30, y0 + 0.004], [0.30, y0 + 0.004], [0.27, y0 + 0.070], [-0.27, y0 + 0.070]]; B.poly(C.steel, T, null, (q) => at(q[0], q[1], 0.014), AFT); B.wall(C.steel, T.map((q) => at(q[0], q[1], 0.014)), T.map((q) => at(q[0], q[1], -0.01)), at(0, 0.35, 0)); }
+    { const X = [-0.95, -0.6, -0.3, 0, 0.3, 0.6, 0.95].map((x) => x * p[P.R][0] / 0.95), y0 = p[P.Lip][1], y1 = 0.455; for (let i = 0; i < 6; i++) B.quad(M.trim || C.dark, at(X[i], y0, 0.003), at(X[i + 1], y0, 0.003), at(X[i + 1], y1, 0.004), at(X[i], y1, 0.004), AFT); const T = [[-0.30, y0 + 0.004], [0.30, y0 + 0.004], [0.27, y0 + 0.070], [-0.27, y0 + 0.070]]; B.poly(C.steel, T, null, (q) => at(q[0], q[1], 0.014), AFT); B.wall(C.steel, T.map((q) => at(q[0], q[1], 0.014)), T.map((q) => at(q[0], q[1], -0.01)), at(0, 0.35, 0)); }
     // on the gate: a blade of steel over the plate, the needle in the middle of it
     for (const s of [1, -1]) { const X = [0.036, 0.26, 0.50, 0.700]; for (let i = 0; i < 3; i++) B.bar(C.bright, at(s * X[i], 1.050, 0.006), at(s * X[i + 1], 1.050, 0.006), 0.022, 0.016, AFT); }
     { const o = at(0, 1.050, 0.002); B.lathe(C.bright, o, AFT, [[0.038, 0], [0.038, 0.014], [0.030, 0.015], [0.030, 0.004]], thin ? 12 : 26); B.disc(C.enamel, add(o, AFT, 0.005), AFT, 0.0305, thin ? 12 : 26); B.bar(C.gold, add(o, [0, -0.023, -0.009]), add(o, [0, 0.025, -0.009]), 0.009, 0.005, AFT); }

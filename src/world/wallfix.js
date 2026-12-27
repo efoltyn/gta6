@@ -11,8 +11,9 @@
          o      { w, h, d: stretch along x, y, z (a hood's width, a pipe's length), tint: paint, for the kinds that take one }
      CBZ.wallFix.fit(group, kind, x, y, z, nx, nz, o, into, ox, oz)
          the same, and what is made of several kinds:
-         "pipe"     a whole downpipe from y up to o.y1: leader box, lengths, brackets, shoe (o.eave: from a gutter that far out from the wall, no box)
+         "pipe"     a whole downpipe from y up to o.y1: leader box, lengths, brackets, shoe
          "shutter"  a shut roller door standing on y, o.w wide and o.h tall: slats, guides, bottom bar
+         "pendant"  a porch's lantern under a ceiling at y: rose, o.drop metres of chain, the lantern o.s times its size
          into: a list its box [x0,x1,y0,y1,z0,z1] is added to, less ox, oz (what else hangs there keeps clear of it)
      CBZ.wallFix.flush()                                 makes pools of what was hung since
      CBZ.wallFix.proto(kind)                             the geometry (tools/lab, and whoever draws one by himself: roofs, world/building_dress.js)
@@ -52,6 +53,15 @@
   // two screw heads on a plate that faces z
   function screws(p, dx, dy, z, color) { for (const s of [-1, 1]) p.cyl(0.006, 0.006, 0.005, 6, color, dx * s, dy * s, z, Math.PI / 2, 0, 0); }
 
+  function lever(s) {
+    const p = DKp(), S = 0xa9adb0;
+    p.cbox(0.046, 0.21, 0.009, 0.003, S, 0, 0, 0.0045); screws(p, 0, 0.092, 0.01, STEEL_D);
+    p.lathe([[0.017, 0], [0.017, 0.012], [0.0095, 0.018], [0.0095, 0.05]], 10, S, 0, 0.03, 0.008, Math.PI / 2, 0, 0);
+    bend(p, [[0, 0.03, 0.05], [s * 0.014, 0.03, 0.06], [s * 0.06, 0.031, 0.061], [s * 0.122, 0.028, 0.058]], 0.0088, 7, 9, S); p.sphere(0.0088, 7, 5, S, s * 0.122, 0.028, 0.058);
+    p.cyl(0.0125, 0.0125, 0.008, 12, 0xb59a58, 0, -0.042, 0.012, Math.PI / 2, 0, 0); p.box(0.002, 0.012, 0.001, RUBBER, 0, -0.042, 0.0165);
+    return p.done();
+  }
+
   const PROTO = {
     /* The house lantern: a cast back plate, a scrolled arm, a four-sided glazed body narrowing downwards under a pitched cap.
        360 mm high, 195 mm off the wall. */
@@ -86,7 +96,7 @@
       return p.done();
     },
     /* The security light over a back door: a die-cast full cut-off housing, its lens in the sloping underside, a photocell on
-       top, the conduit it is fed by. 310 x 200 mm, 165 mm deep. */
+       top; fed through the wall behind it. 310 x 200 mm, 165 mm deep. */
     wallpack: function () {
       const p = DKp();
       along(p, [[0, -0.1], [0.02, -0.1], [0.155, -0.012], [0.165, 0.012], [0.158, 0.05], [0.12, 0.088], [0.03, 0.1], [0, 0.1]], 0.31, 0.008, BRONZE);
@@ -97,8 +107,6 @@
       for (const x of [-0.085, 0, 0.085]) p.box(0.004, 0.006, 0.1, BRONZE, x, cy - 0.0095, cz + 0.006, -a, 0, 0);
       for (const s of [-1, 1]) for (let i = 0; i < 3; i++) p.box(0.006, 0.09 - i * 0.012, 0.09 - i * 0.016, BRONZE, s * (0.156 + i * 0.006), 0.035, 0.06);      // cooling fins at the ends
       p.lathe([[0.016, 0], [0.018, 0.006], [0.016, 0.02], [0, 0.026]], 10, 0x7d5a3c, 0.09, 0.094, 0.055);
-      p.cyl(0.0135, 0.0135, 0.26, 8, STEEL, 0, 0.23, 0.028); p.cyl(0.019, 0.019, 0.022, 6, STEEL_D, 0, 0.112, 0.028);
-      p.box(0.062, 0.02, 0.006, STEEL, 0, 0.29, 0.012);
       return p.done();
     },
     /* The caged bulkhead beside a locker, a lift motor room, a loading bay: a cast base, a ribbed glass jar, a wire guard. */
@@ -109,7 +117,6 @@
       for (const z of [0.082, 0.122]) p.torus(0.0615, 0.0028, 4, 16, Math.PI * 2, STEEL, 0, 0, z);
       for (let i = 0; i < 4; i++) { const a = i * Math.PI / 4 + Math.PI / 8, c = Math.cos(a), s = Math.sin(a);
         bend(p, [[c * 0.062, s * 0.062, 0.044], [c * 0.0635, s * 0.0635, 0.125], [c * 0.04, s * 0.04, 0.172], [0, 0, 0.182], [-c * 0.04, -s * 0.04, 0.172], [-c * 0.0635, -s * 0.0635, 0.125], [-c * 0.062, -s * 0.062, 0.044]], 0.0026, 3, 10, STEEL); }
-      p.cyl(0.0135, 0.0135, 0.2, 8, STEEL, 0, 0.17, 0.022); p.cyl(0.019, 0.019, 0.022, 6, STEEL_D, 0, 0.082, 0.022);
       return p.done();
     },
     /* The gooseneck barn light over a shop's board or a bay: a spun steel shade on a swept arm. 360 mm shade, 560 mm out.
@@ -153,20 +160,6 @@
       p.add(new THREE.CylinderGeometry(0.1414 * 1.02, 0.062, 0.13, 4, 1, true, Math.PI / 4).scale(1.47, 1, 1), PAINT, 0, -0.168, Z);
       p.box(0.306, 0.014, 0.21, PAINT_D, 0, -0.104, Z);
       bend(p, [[0, -0.21, Z], [0, -0.25, Z], [0, -0.31, 0.1], [0, -0.36, 0.078], [0, -0.41, 0.078]], 0.0405, 10, 8, PAINT);
-      return p.done();
-    },
-    // a house's eaves gutter, one metre of it (w: its length), its origin on the fascia at its own foot: open above, an ogee in front, a rolled lip, ends stopped
-    gutter: function () {
-      const p = DKp(), face = [[0, 0.13], [0, 0], [0.074, 0], [0.079, 0.04], [0.096, 0.056], [0.11, 0.078], [0.112, 0.118], [0.119, 0.122], [0.119, 0.13]];
-      along(p, face.concat([[0.107, 0.13], [0.106, 0.082], [0.091, 0.062], [0.072, 0.046], [0.068, 0.005], [0.004, 0.005], [0.004, 0.13]]), 1, 0, PAINT);
-      for (const e of [-1, 1]) along(p, face, 0.0008, 0, PAINT_D, e * 0.4995);
-      return p.done();
-    },
-    // from that gutter's outlet, half a metre out under the eave, back to the wall: two elbows in 0.55 m of fall (d: metres out / 0.5); its origin on the wall, level with the gutter's foot
-    pipeNeck: function () {
-      const p = DKp(), r = 0.0385, Q = [[0, 0.012, 0.5], [0, -0.05, 0.5], [0, -0.1, 0.47], [0, -0.37, 0.108], [0, -0.42, 0.078], [0, -0.56, 0.078]];
-      bend(p, Q, r, 12, 16, PAINT);
-      p.lathe([[r, -0.045], [0.0445, -0.042], [0.0445, 0.002], [r, 0.004]], 12, PAINT_D, 0, 0, 0.5); p.lathe([[r, -0.56], [0.0445, -0.555], [0.0445, -0.505], [r, -0.5]], 12, PAINT_D, 0, 0, 0.078);
       return p.done();
     },
     pipeRun: function () {
@@ -260,12 +253,18 @@
       for (const z of [0.22, 0.86]) p.torus(0.017, 0.004, 4, 8, Math.PI * 2, BLACK, 0, -0.026, z, 0, Math.PI / 2, 0);
       return p.done();
     },
-    /* A portico's hanging lantern, its origin on the ceiling: a rose, 0.4 m of rod, six panes in a tapered frame, three candle
-       tubes behind them, a domed cap, a finial. 0.98 m from ceiling to tip. */
+    /* A portico's hanging lantern in three parts (CBZ.wallFix.pendant puts them together). ROSE: on the ceiling. LINKS: a quarter of
+       a metre of chain, hanging from y = 0. PENDANT: six panes in a tapered frame, a domed cap, a finial; its ring at y = 0, its tip
+       0.55 m under it. */
+    rose: function () { return DKp().lathe([[0.062, 0], [0.06, -0.012], [0.03, -0.026], [0.012, -0.04], [0, -0.042]].reverse(), 14, BLACK, 0, 0, 0).done(); },
+    links: function () {
+      const p = DKp();
+      for (let i = 0; i < 5; i++) p.add(new THREE.TorusGeometry(0.0145, 0.0042, 4, 8).scale(1, 2, 1), BLACK, 0, -0.025 - i * 0.05, 0, 0, i % 2 ? Math.PI / 2 : 0, 0);
+      return p.done();
+    },
     pendant: function () {
-      const p = DKp(), B = BLACK, Y = -0.72;
-      p.lathe([[0.062, 0], [0.06, -0.012], [0.03, -0.026], [0.012, -0.04]].reverse(), 14, B, 0, 0, 0);
-      p.cyl(0.0065, 0.0065, 0.4, 6, B, 0, -0.23, 0); p.torus(0.017, 0.0045, 5, 10, 0, B, 0, -0.445, 0, 0, 0, 0);
+      const p = DKp(), B = BLACK, Y = -0.286;
+      p.torus(0.017, 0.0045, 5, 10, 0, B, 0, -0.012, 0, 0, 0, 0);
       p.lathe([[0.158, 0.17], [0.15, 0.186], [0.118, 0.205], [0.07, 0.226], [0.034, 0.244], [0.026, 0.256], [0.03, 0.262], [0, 0.268]], 12, B, 0, Y, 0);
       p.cyl(0.13, 0.102, 0.34, 6, WARM, 0, Y, 0);
       for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3, c = Math.sin(a), d = Math.cos(a); p.rod(c * 0.104, Y - 0.17, d * 0.104, c * 0.133, Y + 0.172, d * 0.133, 0.0062, 4, B); }
@@ -273,6 +272,9 @@
       p.lathe([[0, -0.262], [0.012, -0.256], [0.016, -0.243], [0.008, -0.232], [0.02, -0.218], [0.06, -0.196], [0.1, -0.18]], 12, B, 0, Y, 0);
       return p.done();
     },
+    // a steel door's lever on its plate, the key's cylinder under it; the lever points the way the hinges are (L: to -x)
+    leverL: function () { return lever(-1); },
+    leverR: function () { return lever(1); },
     // a canopy's downlight, its origin on the soffit: a short can, a rim, the lens set up inside it
     downlight: function () {
       const p = DKp();
@@ -459,15 +461,6 @@
       bend(p, [[F[0], F[1] - 0.02, F[2]], at(0.01, -rim - 0.06, 0.2), at(0.012, -rim - 0.05, 0.02), [0.035, 0.6, 0.02], [0.036, 0.1, 0.02], [0.2, 0.02, 0.06]], 0.0045, 4, 14, RUBBER);
       return p.done();
     },
-    // the same for a shop's lit blade 1.1 m long, its middle 1.04 m from the wall: the arm runs over the fascia, two straps take the case's top
-    bladeArm: function () {
-      const p = DKp();
-      p.cbox(0.09, 0.22, 0.012, 0.004, BLACK, 0, 0.02, 0.006); for (const s of [-1, 1]) for (const y of [-0.06, 0.1]) p.cyl(0.01, 0.01, 0.009, 6, STEEL_D, s * 0.028, y, 0.016, Math.PI / 2, 0, 0);
-      p.rod(0, 0, 0.01, 0, 0, 1.6, 0.0212, 10, BLACK); p.sphere(0.032, 8, 6, BLACK, 0, 0, 1.615);
-      p.cbox(0.06, 0.1, 0.01, 0.003, BLACK, 0, 0.5, 0.005); p.rod(0, 0.5, 0.012, 0, 0.016, 1.3, 0.008, 6, BLACK);
-      for (const z of [0.74, 1.34]) { p.cyl(0.029, 0.029, 0.034, 10, BLACK, 0, 0, z, Math.PI / 2, 0, 0); p.box(0.008, 0.15, 0.03, BLACK, 0, -0.08, z); p.box(0.07, 0.008, 0.05, BLACK, 0, -0.142, z); }
-      return p.done();
-    },
   };
 
   // from the street (a phone: core/drawpack.js plainForms): the fitting's own bulk
@@ -480,8 +473,6 @@
     barn: { err: 0.03, reach: 0.4, r: 0.6, parts: [{ tube: [0.15, 0.1], at: [0, -0.1, 0.53] }, L(PAINT, 0.025, 0.025, 0.5, 0.12, 0.25)] },
     hood: { err: 0.03, reach: 0.7, r: 0.8, parts: [{ box: [1, 0.02, 0.64], at: [0, 0.08, 0.31], turn: [0.237, 0, 0] }, L(PAINT, 1, 0.055, 0.02, -0.018, 0.62)] },
     pipeHead: { err: 0.03, reach: 0.3, r: 0.4, parts: [L(PAINT, 0.3, 0.19, 0.21, -0.02, 0.125), L(PAINT, 0.13, 0.12, 0.11, -0.17, 0.12), L(PAINT, 0.07, 0.2, 0.07, -0.31, 0.09)] },
-    gutter: { err: 0.02, reach: 1, r: 0.8, parts: [L(PAINT, 1, 0.13, 0.112, 0.065, 0.056)] },
-    pipeNeck: { err: 0.03, reach: 0.6, r: 0.7, y: -0.25, parts: [{ box: [0.07, 0.07, 0.55], at: [0, -0.235, 0.289], turn: [-0.66, 0, 0], hex: PAINT }] },
     pipeRun: { err: 0.012, reach: 1, r: 1, y: 0.5, parts: [{ tube: [0.0385, 1], at: [0, 0.5, 0.078] }] },
     pipeFoot: { err: 0.03, reach: 0.3, r: 0.6, parts: [L(PAINT, 0.07, 0.24, 0.07, 0.28, 0.085), L(PAINT, 0.07, 0.07, 0.16, 0.13, 0.15), L(0x8f8b82, 0.32, 0.05, 0.62, 0.025, 0.36)] },
     meter: { err: 0.03, reach: 0.4, r: 1.9, parts: [L(0x9ca1a3, 0.3, 0.47, 0.12, -0.03, 0.06), { box: [0.2, 0.32, 0.1], at: [0.31, -0.02, 0.054], hex: 0x868b8e }, L(0x2f3639, 0.17, 0.17, 0.1, 0.055, 0.17), { tube: [0.0265, 1.55], at: [0, 0.98, 0.055], hex: STEEL }, L(STEEL, 0.035, 1.3, 0.035, -0.9, 0.05)] },
@@ -490,7 +481,11 @@
     guide: { err: 0.02, reach: 0.4, r: 0.6, y: 0.5, parts: [L(PAINT, 0.08, 1, 0.07, 0.5, 0.035)] },
     foot: { err: 0.02, reach: 0.4, r: 0.6, parts: [L(PAINT_D, 1, 0.11, 0.036, 0.055, 0.019)] },
     bollard: { err: 0.02, reach: 0.5, r: 0.7, y: 0.5, parts: [{ tube: [0.084, 1.02], at: [0, 0.53, 0], hex: 0xd9ac1c }, { tube: [0.0855, 0.09], at: [0, 0.84, 0], hex: 0xd9dad6, min: 0.09 }] },
-    pendant: { err: 0.02, reach: 0.2, r: 0.6, y: -0.6, parts: [{ tube: [0.012, 0.45], at: [0, -0.22, 0], hex: BLACK, min: 0.06 }, { tube: [0.12, 0.34], at: [0, -0.72, 0], hex: 0xc9b994 }, { tube: [0.12, 0.08], at: [0, -0.51, 0], hex: BLACK }] },
+    pendant: { err: 0.02, reach: 0.2, r: 0.4, y: -0.28, parts: [{ tube: [0.12, 0.34], at: [0, -0.286, 0], hex: 0xc9b994 }, { tube: [0.12, 0.08], at: [0, -0.076, 0], hex: BLACK }] },
+    links: { err: 0.01, reach: 0.25, r: 0.2, y: -0.125, parts: [{ box: [0.016, 0.25, 0.016], at: [0, -0.125, 0], hex: BLACK, min: 0.06 }] },
+    rose: { err: 0.02, reach: 0.06, r: 0.08, parts: [{ tube: [0.05, 0.035], at: [0, -0.018, 0], hex: BLACK }] },
+    leverL: { err: 0.02, reach: 0.1, r: 0.15, parts: [L(STEEL, 0.05, 0.2, 0.02, 0, 0.01)] },
+    leverR: { err: 0.02, reach: 0.1, r: 0.15, parts: [L(STEEL, 0.05, 0.2, 0.02, 0, 0.01)] },
     rtu: { err: 0.06, reach: 1.2, r: 1.9, y: 0.8, parts: [{ box: [2.31, 1.09, 1.21], at: [0, 0.885, 0], hex: 0xc4c1b6 }, { box: [2.18, 0.34, 1.1], at: [0, 0.17, 0], hex: 0x85898b }, { box: [0.98, 0.78, 1.25], at: [0.7, 0.86, 0], hex: 0x65686a, min: 0.3 },
           { tube: [0.4, 0.11], at: [0.67, 1.465, 0], hex: 0x55585a, min: 0.3 }, { box: [0.34, 0.33, 0.96], at: [-1.28, 1.05, 0], hex: 0xa6a399, min: 0.25 }, { box: [0.26, 0.34, 0.12], at: [-0.95, 0.72, 0.66], hex: 0x8a8e91, min: 0.2 }] },
     fan: { err: 0.06, reach: 0.7, r: 0.8, y: 0.45, parts: [{ box: [0.7, 0.33, 0.7], at: [0, 0.165, 0], hex: 0x86898c }, { tube: [0.29, 0.15], at: [0, 0.4, 0], hex: 0xb3b7b9 }, { tube: [0.2, 0.2], at: [0, 0.57, 0], hex: 0xb3b7b9 }, { tube: [0.45, 0.06], at: [0, 0.675, 0], hex: 0xa6aaac }, { tube: [0.34, 0.08], at: [0, 0.74, 0], hex: 0xb3b7b9, min: 0.08 }, { tube: [0.18, 0.13], at: [0, 0.835, 0], hex: 0xb3b7b9, min: 0.1 }] },
@@ -511,7 +506,7 @@
     signArm: { err: 0.03, reach: 0.6, r: 1.2, parts: [L(BLACK, 0.033, 0.033, 1, 0, 0.5), { box: [0.014, 0.014, 0.88], at: [0, 0.216, 0.395], turn: [0.486, 0, 0], hex: BLACK }] },
   };
   // how far each is worth sending (metres): the long ones make a wall's lines, the rest are a hand's size
-  const SEEN = { hood: 130, gutter: 130, pipeNeck: 130, pipeRun: 150, pipeHead: 130, pipeFoot: 80, meter: 110, rollBox: 170, slats: 90, guide: 130, foot: 90, bollard: 130, signArm: 110, barn: 110, rtu: 220, fan: 130, flue: 220 };
+  const SEEN = { hood: 130, pipeRun: 150, pipeHead: 130, pipeFoot: 80, meter: 110, rollBox: 170, slats: 90, guide: 130, foot: 90, bollard: 130, signArm: 110, barn: 110, rtu: 220, fan: 130, flue: 220 };
 
   const far = function (kind) { const f = FAR[kind]; return typeof f === "function" ? (FAR[kind] = f()) : f; };
 
@@ -554,12 +549,18 @@
   }
   const HEAD_FOOT = 0.41, FOOT_TOP = 0.4;
   function pipe(group, x, y0, z, nx, nz, o) {
-    const t = { tint: o.tint == null ? 0x8d9296 : o.tint }, top = o.y1 - (o.eave ? 0.55 : HEAD_FOOT), a = y0 + FOOT_TOP, L = top - a;
-    if (o.eave) hang(group, "pipeNeck", x, o.y1, z, nx, nz, { d: o.eave / 0.5, tint: t.tint }); else hang(group, "pipeHead", x, o.y1, z, nx, nz, t);
+    const t = { tint: o.tint == null ? 0x8d9296 : o.tint }, top = o.y1 - HEAD_FOOT, a = y0 + FOOT_TOP, L = top - a;
+    hang(group, "pipeHead", x, o.y1, z, nx, nz, t);
     hang(group, "pipeFoot", x, y0, z, nx, nz, t);
     if (L < 0.05) return;
     const n = Math.max(1, Math.round(L / 2.4)), h = L / n;
     for (let i = 0; i < n; i++) hang(group, "pipeRun", x, a + i * h, z, nx, nz, { h: h, tint: t.tint });
+  }
+  function pendant(group, x, y, z, nx, nz, o) {
+    const s = o.s || 1, drop = o.drop == null ? 0.4 : o.drop, n = Math.max(1, Math.round(drop / (0.25 * s))), h = drop / n;
+    hang(group, "rose", x, y, z, nx, nz, { w: s, h: s, d: s });
+    for (let i = 0; i < n; i++) hang(group, "links", x, y - i * h, z, nx, nz, { w: s, h: h / 0.25, d: s });
+    hang(group, "pendant", x, y - drop, z, nx, nz, { w: s, h: s, d: s });
   }
   function shutter(group, x, y, z, nx, nz, o) {
     const w = o.w || 3, h = o.h || 2.5, tx = nz, tz = -nx, n = Math.max(1, Math.round(h)), g = w / 2 - 0.03, t = { tint: o.tint };
@@ -568,10 +569,10 @@
     hang(group, "foot", x + nx * 0.004, y, z + nz * 0.004, nx, nz, { w: w - 0.14, tint: t.tint });
   }
   // what is made of several, and what else hangs there told of it: [half width, down, up, out]
-  const ROOM = { gutter: [0.5, 0, 0.13, 0.12], lantern: [0.11, 0.14, 0.25, 0.22], sconce: [0.07, 0.14, 0.14, 0.15], wallpack: [0.18, 0.11, 0.3, 0.17], bulkhead: [0.09, 0.09, 0.28, 0.19], barn: [0.2, 0.18, 0.22, 0.72], hood: [0.5, 0.22, 0.2, 0.63], rollBox: [0.52, 0, 0.36, 0.35], meter: [0.44, 1.6, 1.86, 0.24], signArm: [0.05, 0.05, 0.47, 1.04], bollard: [0.16, 0, 1.05, 0.16] };
+  const ROOM = { lantern: [0.11, 0.14, 0.25, 0.22], sconce: [0.07, 0.14, 0.14, 0.15], wallpack: [0.18, 0.11, 0.13, 0.17], bulkhead: [0.09, 0.09, 0.09, 0.19], barn: [0.2, 0.18, 0.22, 0.72], hood: [0.5, 0.22, 0.2, 0.63], rollBox: [0.52, 0, 0.36, 0.35], meter: [0.44, 1.6, 1.86, 0.24], signArm: [0.05, 0.05, 0.47, 1.04], bollard: [0.16, 0, 1.05, 0.16] };
   function fit(group, kind, x, y, z, nx, nz, o, into, ox, oz) {
     o = o || {};
-    if (kind === "pipe") pipe(group, x, y, z, nx, nz, o); else if (kind === "shutter") shutter(group, x, y, z, nx, nz, o); else hang(group, kind, x, y, z, nx, nz, o);
+    if (kind === "pipe") pipe(group, x, y, z, nx, nz, o); else if (kind === "pendant") pendant(group, x, y, z, nx, nz, o); else if (kind === "shutter") shutter(group, x, y, z, nx, nz, o); else hang(group, kind, x, y, z, nx, nz, o);
     if (!into) return;
     const r = kind === "pipe" ? [0.17, 0, o.y1 - y + 0.25, 0.24] : kind === "shutter" ? [o.w / 2, 0, o.h, 0.08] : ROOM[kind]; if (!r) return;
     const hw = r[0] * (kind === "shutter" ? 1 : o.w || 1), d = r[3] * (o.d || 1), X = x - (ox || 0), Z = z - (oz || 0), ax = Math.abs(nz) * hw, az = Math.abs(nx) * hw;

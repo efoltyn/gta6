@@ -1667,15 +1667,15 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
   }
   /* WHERE THE SKIN STANDS round a room cut out of a lofted body: a skin has no inside, and past the end of the dash or under
      the glass one would see the tyres and the road. S its shape, sec(z) a section, spans the doors of one side.
-       z ring   the wall ahead of the feet, behind the tyre: its outline from the sill up over the hood, half of it
+       z ring   the wall ahead of the feet, behind the tyre and the body's own black plate under the glass: its outline from the sill up over the hood, half of it
        pan      [z, x]: how far out the floor runs, to the sill
        z0 back  the same at the back edge of the doors: [x, y] from the sill to the belt
        edge     [z, x, y]: the foot of the glass, from the back wall to the back edge of the doors
        arch     [x, y, z]: the rear wheel's house, how far in, how high, how far forward, where it stands in the room */
   function hullOf(S, sec, spans, zR) {
     const P = CBZ.carBody.P, r = (v) => Math.round(v * 1e3) / 1e3, J = (S.jamb || 0.09) - 0.012; if (!spans.length) return null;
-    const z0 = Math.min.apply(null, spans.map((s) => s[0])), z1 = Math.max.apply(null, spans.map((s) => s[1])), z = Math.max(z1 + 0.004, Math.min(S.zCowl + 0.03, S.axles[0] - S.wheelR - (S.archGap || 0.05) - 0.012)), p = sec(z).pts, q = sec(z0).pts, ring = [], back = [], pan = [];
-    for (let i = P.R; i <= P.RC; i++) ring.push([r(Math.max(0, p[i][0] - (i < P.R1 ? 0.03 : 0))), r(p[i][1] - (i < P.G0 ? 0 : 0.014))]); for (let i = P.R; i <= P.G0; i++) back.push([r(q[i][0] - J), r(q[i][1] - (i < P.G0 ? 0 : 0.012))]);
+    const z0 = Math.min.apply(null, spans.map((s) => s[0])), z1 = Math.max.apply(null, spans.map((s) => s[1])), z = Math.min(S.zCowl - 0.002, S.axles[0] - S.wheelR - (S.archGap || 0.05) - 0.012), dk = z < z1 + 0.004 ? J : 0.03, p = sec(z).pts, q = sec(z0).pts, ring = [], back = [], pan = [];
+    for (let i = P.R; i <= P.RC; i++) ring.push([r(Math.max(0, p[i][0] - (i < P.R1 ? dk : 0))), r(p[i][1] - (i < P.G0 ? 0 : 0.014))]); for (let i = P.R; i <= P.G0; i++) back.push([r(q[i][0] - J), r(q[i][1] - (i < P.G0 ? 0 : 0.012))]);
     for (let i = 0; i < 5; i++) { const t = lerpN(z0, z, i / 4); pan.push([r(t), r(sec(t).pts[P.R][0] - J)]); }
     const edge = []; for (let i = 0; i < 5; i++) { const t = lerpN(zR, z0, i / 4), g = sec(t).pts[P.G0]; edge.push([r(t), r(g[0] - 0.010), r(g[1] - 0.030)]); }
     const R = S.wheelR + (S.archGap || 0.05), H = { z: r(z), ring: ring, z0: r(z0), back: back, pan: pan, edge: edge, arch: [r(S.trackHalf - S.wheelW / 2 - 0.062), r(S.wheelR + R + 0.022), r(S.axles[1] + R + 0.012)] };
@@ -1720,6 +1720,7 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
       dashFaceZ: D.dashFaceZ, dashTopY: D.dashTopY,
       eye: { x: driver.eye.x, y: driver.eye.y, z: driver.eye.z },
       doorX: D.halfW, windowTopY: D.roofY - 0.05,
+      mirror: { x: 0, y: D.roofY - 0.085, z: D.zTF - 0.010 },      // (its stalk: things hang there)
       // THE SEAT MODEL (city/carseats.js), plain JSON so a template clone carries it
       seatLayout: { kind: Lay.kind, rows: Lay.rows, seats: seats, doors: Lay.doors },
       dressed: true,
@@ -1745,7 +1746,9 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
   function* cabinSteps(E, spec, q) {
     const o = spec.o, R = roomOf(spec.style), SEATS = CBZ.carSeats, Lay = SEATS.layout(o, o.seatLayout || (SEATS.KIND_BY_STYLE[spec.style] || null)), D = Lay.drive;
     const { cabW, halfW, zR, zF, cl, cz, beltY, roofY, gh, zTR, zTF, roofW, floorY, wallH, wheelX, wheelY, wheelZ, wheelR, cushionY } = D, T = D.dashTopY, fz = D.dashFaceZ, seats = Lay.seats, driver = seats[0], front = seats.filter((s) => s.row === 0), roofed = !o.open;
-    const bPost = !o.open && !R.spine && (Lay.rows > 1 || (o.doorSpans || []).length > 1) ? (zTR + zTF) / 2 : null, G = gaugesOf(R, D), f = { floorY: floorY, roofY: roofY, dashTopY: T, dashFaceZ: fz, cushionY: cushionY, glow: [[G.w ? wheelX : 0, G.y + 0.02, G.z - 0.05, 0.62], [0, T - 0.06, fz - 0.06, 0.50]] }, A = cabinAcc(f, q), pic = G.list.slice();
+    const fd = (o.doorSpans || []).reduce((m, d) => (!m || d[1] > m[1] ? d : m), null), two = !fd || o.doorSpans.length < 2, bpW = two ? 0.028 : 0.05, bpZ = fd ? fd[0] - bpW - 0.004 : (zTR + zTF) / 2;
+    // (it stands behind the front door. Two doors: a slim one at the shut line, or none where the roof ends before it)
+    const bPost = !o.open && !R.spine && (Lay.rows > 1 || !two) && bpZ - bpW > zTR ? bpZ : null, G = gaugesOf(R, D), f = { floorY: floorY, roofY: roofY, dashTopY: T, dashFaceZ: fz, cushionY: cushionY, glow: [[G.w ? wheelX : 0, G.y + 0.02, G.z - 0.05, 0.62], [0, T - 0.06, fz - 0.06, 0.50]] }, A = cabinAcc(f, q), pic = G.list.slice();
     // THE SKIN RULE: the loft glass leans inboard and the windscreen curves, so every piece stays inside
     // |x| <= cabW/2 - 0.05 below the belt and roofW/2 - 0.04 at the roof, or it pokes out through the body.
     A.box(cabW - 0.10, 0.06, cl, 0, floorY - 0.03, cz, R.carpet);
@@ -1782,7 +1785,7 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
       for (const s of [1, -1]) {
         const xb = s * (halfW - 0.095), xt = s * (roofW / 2 - 0.066), bp = bPost, post = [[-0.045, -0.016], [0.045, -0.016], [0.036, 0.014], [-0.036, 0.014]];
         A.sweep([[xb, beltY - 0.03, zR + 0.05], [(xb + xt) / 2 + s * 0.012, beltY + gh * 0.5, (zR + zTR) / 2 + 0.01], [xt, roofY - 0.06, zTR + 0.01]], post, R.head, { side: [0, 0, 1], cap: null });
-        if (bp != null) A.sweep([[xb, beltY - 0.04, bp], [(xb + xt) / 2 + s * 0.010, beltY + gh * 0.5, bp], [xt, roofY - 0.05, bp]], [[-0.05, -0.014], [0.05, -0.014], [0.04, 0.012], [-0.04, 0.012]], R.head, { side: [0, 0, 1] });
+        if (bp != null) A.sweep([[xb, beltY - 0.04, bp], [(xb + xt) / 2 + s * 0.010, beltY + gh * 0.5, bp], [xt, roofY - 0.05, bp]], [[-bpW, -0.014], [bpW, -0.014], [bpW - 0.010, 0.012], [0.010 - bpW, 0.012]], R.head, { side: [0, 0, 1] });
         if (R.spine) continue;
         // a sun visor folded up, its mirror's edge, its hinge
         A.pillow(roofW * 0.33, 0.020, 0.160, 0.28, R.head, mtx(s * roofW * 0.235, roofY - 0.056, zTF - 0.07, -0.12), A.pick(6, 12, 18), A.pick(2, 4, 4)); if (q > 1) { A.tube([[s * roofW * 0.07, roofY - 0.050, zTF - 0.004], [s * roofW * 0.40, roofY - 0.056, zTF - 0.004]], 0.0045, RUBBER, { n: 5 }); }
@@ -1843,8 +1846,14 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
       const z = seats[0].z - 0.40, xb = halfW - 0.13, xt = roofW / 2 - 0.10, y0 = cushionY + 0.24, y1 = roofY - 0.075, ym = lerpN(y0, y1, 0.36), xm = lerpN(xb, xt, 0.36), bar = stuff(0x202225, GLOSS);
       A.box(xb * 2, ym - y0, 0.012, 0, (y0 + ym) / 2, z, stuff(0x2a2c2f)); for (const [y, x] of [[ym, xm], [y1, xt]]) A.tube([[-x, y, z], [x, y, z]], 0.011, bar); for (const s of [1, -1]) A.tube([[s * xm, ym, z], [s * xt, y1, z]], 0.011, bar); const n = A.pick(6, 9, 13); for (let k = 1; k < n; k++) { const t = k / n * 2 - 1; A.tube([[t * xm, ym, z], [t * xt, y1, z]], 0.0045, bar, { n: 4, cap: null }); }
     }
-    if (R.duty) {      // who drives for a living has a box to talk to, and a screen on a stalk
-      const w = 0.21, h = 0.107, M = mtx(-0.02, T - 0.055, fz - 0.115, -0.18, -0.35, 0); A.pillow(w + 0.02, h + 0.02, 0.022, 0.18, stuff(0x17181a), M, A.pick(8, 14, 18), A.pick(3, 4, 5)); pic.push([w, h, ATLAS.box, M.clone().multiply(mtx(0, 0, -0.0125))]); if (q) { A.pillow(w + 0.02, 0.014, 0.13, 0.2, stuff(0x1d1e20), mtx(-0.03, T - 0.125, fz - 0.185, 0.05, -0.35, 0), 14, 4); A.tube([[0, T - 0.13, fz - 0.10], [0, T - 0.22, fz - 0.05], [0, cushionY, fz - 0.10]], 0.012, stuff(0x232427), { n: 6 }); }
+    if (R.duty) {      // who drives for a living has a computer: its screen before the dash, a board of keys under it, on an arm as thick as a wrist out of the console
+      const w = 0.21, h = 0.107, yaw = -0.35, M = mtx(-0.02, T - 0.040, fz - 0.080, -0.18, yaw, 0), K = mtx(-0.025, T - 0.122, fz - 0.122, 0.10, yaw, 0), arm = stuff(0x232427), keys = (x, y, z) => K.clone().multiply(mtx(x, y, z));
+      A.pillow(w + 0.02, h + 0.02, 0.022, 0.18, stuff(0x17181a), M, A.pick(8, 14, 18), A.pick(3, 4, 5)); pic.push([w, h, ATLAS.box, M.clone().multiply(mtx(0, 0, -0.0125))]);
+      if (q) {
+        A.pillow(w + 0.02, 0.016, 0.105, 0.2, stuff(0x1d1e20), K, 14, 4); const n = q > 1 ? 11 : 1, W = 0.196 / n, cap = stuff(0x56595e);
+        for (let r = 0; r < 4; r++) for (let k = 0; k < n; k++) A.put(boxGeo(W - 0.004, 0.004, 0.0165), r === 3 && (n < 2 || k > 3 && k < 8) ? stuff(0x7b7f85) : cap, keys((k - (n - 1) / 2) * W, 0.0095, 0.031 - r * 0.0215));
+        A.tube([[-0.005, cushionY + 0.02, fz - 0.045], [-0.008, T - 0.175, fz - 0.052]], 0.019, arm, { n: A.pick(5, 8, 12) }); A.pillow(0.050, 0.050, 0.050, 0.9, arm, mtx(-0.008, T - 0.170, fz - 0.054), 10, 6); A.tube([[-0.008, T - 0.170, fz - 0.054], [-0.022, T - 0.128, fz - 0.100]], 0.014, arm, { n: 8 }); A.tube([[-0.010, T - 0.160, fz - 0.050], [-0.018, T - 0.050, fz - 0.062]], 0.012, arm, { n: 8 });
+      }
     }
     yield;
     // ---- COLUMN, stalks, pedals

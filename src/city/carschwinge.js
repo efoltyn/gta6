@@ -19,9 +19,9 @@
   /* ---- THE SHAPE. tail -2.18, rear axle -1.00 (arch -1.385 .. -0.615), door -0.555 .. 0.45,
      front axle 1.38 (arch 0.995 .. 1.765), nose 2.18. */
   const D0 = -0.545, D1 = 0.440, SILL = 0.475;
-  const xLow = flow([[-2.18, 0.52], [-2.04, 0.665], [-1.72, 0.790], [-1.00, 0.866], [-0.55, 0.822], [0.0, 0.800], [0.55, 0.816], [1.38, 0.868], [1.76, 0.815], [2.02, 0.690], [2.18, 0.52]]);
+  const xLow = flow([[-2.18, 0.52], [-2.04, 0.665], [-1.72, 0.790], [-1.00, 0.866], [-0.55, 0.822], [0.0, 0.800], [0.55, 0.816], [1.38, 0.872], [1.76, 0.846], [2.02, 0.715], [2.18, 0.52]]);
   const xSill = (z) => xLow(z) - 0.046;
-  const xHip = flow([[-2.18, 0.505], [-2.04, 0.650], [-1.72, 0.782], [-1.00, 0.866], [-0.55, 0.822], [0.0, 0.800], [0.55, 0.812], [1.38, 0.862], [1.76, 0.800], [2.02, 0.670], [2.18, 0.50]]);
+  const xHip = flow([[-2.18, 0.505], [-2.04, 0.650], [-1.72, 0.782], [-1.00, 0.866], [-0.55, 0.822], [0.0, 0.800], [0.55, 0.812], [1.38, 0.866], [1.76, 0.826], [2.02, 0.690], [2.18, 0.50]]);
   const xSho = flow([[-2.18, 0.42], [-2.04, 0.560], [-1.72, 0.690], [-1.00, 0.786], [-0.55, 0.768], [0.0, 0.756], [0.55, 0.752], [1.38, 0.770], [1.76, 0.690], [2.02, 0.555], [2.18, 0.41]]);
   const drop = flow([[-2.18, 0.055], [-1.00, 0.066], [-0.40, 0.046], [0.30, 0.046], [1.38, 0.068], [2.18, 0.045]]);
   const sweep = (x, z) => {
@@ -34,7 +34,8 @@
   function sculpt(z, p, q) {
     const free = 1 - q.a, b = q.a > 0 ? p[P.Lip][1] : -9, top = q.ye - drop(z), n0 = q.yb + 0.10;
     const end = Math.max(ease((z - 1.76) / 0.30), 0.5 * ease((-1.40 - z) / 0.50));          // (the skin rolls under at both ends)
-    p[P.Lip][0] = xSill(z) - 0.034 * free - 0.010 - 0.070 * end; p[P.Lip][1] += 0.045 * end; p[P.R][0] = xSill(z) - 0.012 * end; p[P.C0][1] += 0.045 * end; p[P.A][1] += 0.045 * end; p[P.Wi][1] += 0.045 * end; p[P.F][0] = xLow(z); p[P.M][0] = xHip(z); p[P.S][0] = xSho(z);
+    const up = Math.max(0.058 * ease((z - 1.46) / 0.27), 0.030 * ease((-1.08 - z) / 0.27) + 0.012 * end), floor = q.yb + up;      // (ahead of a wheel the floor is higher than between them: the wing ends beside the tyre, not in a flap under it)
+    p[P.Lip][0] = xSill(z) - 0.034 * free - 0.010 - 0.070 * end; p[P.Lip][1] = Math.max(p[P.Lip][1], floor); p[P.R][0] = xSill(z) - 0.012 * end; p[P.C0][1] = floor; p[P.A][1] = floor; p[P.Wi][1] = Math.max(p[P.Wi][1], floor); p[P.F][0] = xLow(z); p[P.M][0] = xHip(z); p[P.S][0] = xSho(z);
     // over a wheel the lines are pushed up by it, and only as far as it pushes
     p[P.R][1] = q.a > 0 ? lerp(p[P.R][1], b + 0.012, q.a) : p[P.R][1];
     p[P.F][1] = Math.max(lerp(n0, top, 0.34), b + 0.028); p[P.M][1] = Math.max(lerp(n0, top, 0.70), b + 0.050); p[P.S][1] = Math.max(top, b + 0.070);
@@ -75,9 +76,13 @@
     }
     wings(B, C, at(0, cy, 0.004), FWD, thin ? 0.052 : 0.056, true);
     // the chin, tucked under, with a slot in it for the brakes
-    { const X = [0, 0.13, 0.26, p[P.R][0]], E = [0, 0.13, 0.26, p[P.Lip][0]], dp = [0.050, 0.046, 0.034, 0], nn = [0, -0.30, 1], yl = p[P.Lip][1]; for (const s of [1, -1]) for (let i = 0; i < 3; i++) { const a = at(s * X[i], p[P.R][1]), b = at(s * X[i + 1], p[P.R][1]), c = at(s * E[i + 1], yl, dp[i + 1]), d = at(s * E[i], yl, dp[i]); B.tri(M.paint, a, b, c, nn, FWD, FWD, nn); B.tri(M.paint, a, c, d, nn, FWD, nn, nn); B.quad(C.dark, d, c, V(c[0], yl - 0.02, c[2] - 0.30), V(d[0], yl - 0.02, d[2] - 0.30), [0, -1, 0]); } }
-    // two hooks they tow it home by
-    for (const s of [1, -1]) B.loop(C.red, [at(s * 0.275, 0.345, -0.010), at(s * 0.275, 0.298, 0.010), at(s * 0.305, 0.298, 0.010), at(s * 0.305, 0.345, -0.010)], 0.008, 0.008, FWD, true);
+    { const X = [0, 0.13, 0.26, p[P.R][0]], E = [0, 0.13, 0.26, p[P.Lip][0]], dp = [0.050, 0.046, 0.034, 0], nn = [0, -0.30, 1], yl = p[P.Lip][1]; for (const s of [1, -1]) for (let i = 0; i < 3; i++) { const a = at(s * X[i], p[P.R][1]), b = at(s * X[i + 1], p[P.R][1]), c = at(s * E[i + 1], yl, dp[i + 1]), d = at(s * E[i], yl, dp[i]); B.tri(M.paint, a, b, c, nn, FWD, FWD, nn); B.tri(M.paint, a, c, d, nn, FWD, nn, nn); B.quad(C.dark, d, c, V(c[0] * 0.96, yl + 0.004, c[2] - 0.26), V(d[0] * 0.96, yl + 0.004, d[2] - 0.26), [0, -1, 0]); } }
+    for (const s of [1, -1]) eye(B, C, at(s * 0.255, 0.302, -0.002), 1);
+  }
+  // AN EYE they tow it home by: a plate on the frame, two bolts, a ring through it. dir: the way it looks
+  function eye(B, C, o, dir) {
+    const n = [0, 0, dir], k = thin ? 6 : 12, R = []; B.bar(C.steel, add(o, [-0.034, 0, 0]), add(o, [0.034, 0, 0]), 0.030, 0.010, n); if (!thin) for (const e of [1, -1]) B.lathe(C.bright, add(o, [e * 0.026, 0, 0.004 * dir]), n, [[0.0065, 0], [0.0060, 0.004], [0, 0.0045]], 6);
+    for (let i = 0; i <= k; i++) { const t = -0.35 + i / k * (Math.PI + 0.70); R.push(add(o, [Math.cos(t) * 0.021, -0.004 - Math.sin(t) * 0.010, (0.006 + Math.sin(t) * 0.034) * dir])); } for (let i = 0; i < k; i++) B.tube(C.red, R[i], R[i + 1], 0.0062, 0.0062, thin ? 4 : 7);
   }
   // THE SIGN OF THE HOUSE: two wings on a ring. o its middle, n out, r how big; low: laid on a slat
   function wings(B, C, o, n, r, ring) {
@@ -143,9 +148,14 @@
     for (const s of [1, -1]) for (let i = 0; i < (thin ? 5 : 9); i++) {          // pressed louvres
       const z = 1.08 - i * (thin ? 0.075 : 0.042), a = s * 0.375, b = s * 0.455; B.quad(M.paint, lay(a, z, 0.0095), lay(b, z, 0.0095), lay(b, z + 0.024, 0.0005), lay(a, z + 0.024, 0.0005), [0, 1, 0.3]); B.quad(C.deep, lay(a, z, 0.0095), lay(b, z, 0.0095), lay(b, z - 0.001, 0.0002), lay(a, z - 0.001, 0.0002), AFT);
     }
-    for (const x of [0.0, 0.345, -0.345]) for (const [z0, z1] of [[2.075, 1.900]]) {     // the straps
-      const n = 5, L = []; for (let i = 0; i <= n; i++) { const z = lerp(z0, z1, i / n), zz = z + sweep(x, z); L.push(V(x, topY(sec, x, z) + 0.004, zz)); } for (let i = 0; i < n; i++) B.bar(C.strap, L[i], L[i + 1], 0.028, 0.005, UP);
-      const c = mixV(L[2], L[3], 0.5); B.loop(C.bright, [add(c, [-0.019, 0.004, -0.013]), add(c, [0.019, 0.004, -0.013]), add(c, [0.019, 0.005, 0.013]), add(c, [-0.019, 0.005, 0.013])], 0.0045, 0.0045, UP); B.bar(C.bright, add(c, [0, 0.005, -0.013]), add(c, [0, 0.006, 0.014]), 0.004, 0.003, UP);
+    /* THE STRAPS, over the gap between nose and hood: a plate with two rivets at either end,
+       hide pulled down on the metal it crosses, a buckle, and a tongue that stands off a little. */
+    const lid = S.L / 2 - S.hoodLip, skinAt = (x, z, h) => V(x, topY(sec, x, z) + h, z + sweep(x, z)), W2 = 0.0165;
+    const belt = (mat, x, z0, z1, w, n, h) => { const m = 3, R = []; for (let i = 0; i <= n; i++) { const z = lerp(z0, z1, i / n), r = [skinAt(x - w, z, -0.002)]; for (let j = 0; j <= m; j++) r.push(skinAt(x + lerp(-w, w, j / m) * 0.96, z, h(i / n))); r.push(skinAt(x + w, z, -0.002)); R.push(r); } B.skin(mat, R, () => UP); };
+    for (const x of [0.0, 0.345, -0.345]) {
+      const z0 = lid + 0.105, z1 = lid - 0.150, zb = lid - 0.060, n = thin ? 4 : 12; belt(C.strap, x, z0, z1, W2, n, () => 0.0060); belt(C.strap, x, zb - 0.010, zb - 0.075, W2 * 0.94, thin ? 2 : 5, (t) => 0.0105 + 0.006 * t * t);
+      for (const [a, b] of [[z0 + 0.012, z0 - 0.022], [z1 + 0.022, z1 - 0.012]]) { belt(C.bright, x, a, b, W2 + 0.0055, 2, () => 0.0085); if (!thin) for (const e of [-0.010, 0.010]) B.lathe(C.steel, skinAt(x + e, (a + b) / 2, 0.0083), UP, [[0.0042, 0], [0.0032, 0.0022], [0, 0.0026]], 7); }
+      const q = (u, v, h) => skinAt(x + u, zb + v, h); B.loop(C.bright, [q(-0.0225, -0.017, 0.0125), q(0.0225, -0.017, 0.0125), q(0.0225, 0.017, 0.0125), q(-0.0225, 0.017, 0.0125)], 0.0060, 0.0050, UP); B.bar(C.bright, q(0, 0.017, 0.0135), q(0, -0.019, 0.0170), 0.0042, 0.0032, UP);
     }
   }
 
@@ -174,7 +184,7 @@
     const zT = -S.L / 2, f = (x) => zT + sweep(x, zT), at = (x, y, d) => V(x, y, f(x) - (d || 0)), n = thin ? 12 : 22;
     for (const s of [1, -1]) {
       for (const [x, y, r, m] of [[0.440, 0.470, 0.041, M.tail], [0.345, 0.474, 0.030, C.amber]]) { const o = at(s * x, y, -0.006), d = unit([s * 0.42, 0.10, -1]); B.lathe(C.bright, o, d, [[r * 1.02, -0.03], [r * 1.20, 0.012], [r * 1.10, 0.024], [r * 0.96, 0.021]], n); B.lathe(m, o, d, thin ? [[r * 0.96, 0.020], [r * 0.6, 0.038], [0, 0.042]] : [[r * 0.96, 0.020], [r * 0.74, 0.033], [r * 0.36, 0.041], [0, 0.043]], n); }
-      B.loop(C.red, [at(s * 0.335, 0.330, -0.010), at(s * 0.335, 0.285, 0.010), at(s * 0.365, 0.285, 0.010), at(s * 0.365, 0.330, -0.010)], 0.008, 0.008, AFT, true);
+      eye(B, C, at(s * 0.335, 0.312, 0.002), -1);
       { const z = -1.36, q = sec(z).pts[P.R2], w = sec(z - 0.10).pts[P.R2]; B.bar(C.bright, V(s * 0.26, q[1] + 0.006, z + 0.03), V(s * 0.26, w[1] + 0.008, z - 0.10), 0.016, 0.008, UP); }
     }
     wings(B, C, at(0, 0.536, 0.004), AFT, thin ? 0.036 : 0.038, true);
@@ -298,7 +308,7 @@
       gauge: "own", clocks: [["", 0.088, -0.012, 0.066], ["", -0.088, -0.012, 0.066]], vent: "none", mid: "bare", con: "manual", gate: true, spine: 0.24, wheel: "wood", rim: [0x8a4a1e, "wood"], spokes: [0xc9cdd1, "metal"], door: [0x24262a, "hide"], doorTop: [0x1c1918, "hide"], doorMid: [0x1c3563, "plaid"],
       carpet: [0x1d2433, "cloth"], head: [0xc9c1ae, "cloth"], belt: [0x4a4438, "cloth"], harness: [0x5a5344, "cloth"], metal: [0xcdd2d7, "metal"], badge: { sides: 18, tone: [0xd2d6da, "metal"] } },
     spec: function (S) {
-      S.sculpt = sculpt; S.sweep = sweep; S.soft = S.round = true; S.openNose = true; S.sillPaint = true; S.gull = true; S.trackHalf = 0.852 - 0.022 - S.wheelW / 2; S.hoodXk = 0.70; S.hoodLip = 0.30; S.lidCut = { y: 0.462, x: 0.285 }; S.jamb = 0.10;
+      S.sculpt = sculpt; S.sweep = sweep; S.soft = S.round = true; S.openNose = true; S.sillPaint = true; S.gull = true; S.trackHalf = 0.804 - S.wheelW / 2; S.hoodXk = 0.70; S.hoodLip = 0.30; S.lidCut = { y: 0.462, x: 0.285 }; S.jamb = 0.10;
       S.roofKeys = [[S.zRoofR, 1.172], [-0.28, 1.214], [S.zRoofF, 1.186]]; S.yNose = 0.535; S.yTail = 0.560; S.hoodKeys = [[0.90, 0.850], [1.38, 0.832], [1.74, 0.752], [2.02, 0.655], [2.10, 0.618], [2.15, 0.582]]; S.beltKeys = [[-0.05, 0.842], [-0.45, 0.838], [-0.95, 0.872]]; S.deckKeys = [[-1.70, 0.765], [-2.02, 0.672], [-2.11, 0.625]];
       for (const d of S.doors) { d.z0 = D0; d.z1 = D1; d.up = { x: 0.150, y: S.yRoof - 0.012, z: 0, a: 0, r: 1.42 }; }
       S.holes = [LAMP, VENT, { b0: 3, b1: 3, z0: D0, z1: D1 }, { b0: 10, b1: 11, z0: D0, z1: S.zRoofF }];

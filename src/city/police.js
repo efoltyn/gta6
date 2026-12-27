@@ -2564,6 +2564,20 @@
     car.ai = false; _responding.push(car); call.unit = car; call.car = false;
     return true;
   };
+  // somebody has given himself up at a desk: whoever is nearest and free comes and takes him. The man on the step only when there
+  // is nobody else; he goes back to it when it is over (the loop below).
+  CBZ.cityPoliceFetch = function (at, r) {
+    let c = null, bd = 1e9;
+    for (const q of CBZ.cityCops) {
+      if (!q || q.dead || q.ko > 0 || !q.pos || q._call || q._custodyJob || q._airPilot || q._swatPassenger) continue;
+      const d = Math.hypot(q.pos.x - at.x, q.pos.z - at.z); if (d > r) continue;
+      const w = d + (q._post ? 1000 : 0); if (w < bd) { bd = w; c = q; }
+    }
+    if (!c) return null;
+    if (c._post) { c._postWas = c._post; c._post = null; }
+    c.curTarget = CBZ.city.playerActor; c.sees = true;
+    return c;
+  };
   function callDone(c) { c._call = null; c._callAt = 0; c._callWay = null; c._callBest = null; c._callStuck = 0; c._callTry = 0; if (c._postWas) { c._post = c._postWas; c._postWas = null; } }
   // an officer on his way to it, and at it. -> true: that is what he does this frame
   /* A CRASH (city/crashscene.js): the two of a car stay as long as the wreck does, one at the tail of his car waving the
@@ -4420,6 +4434,7 @@
       // A foreign bulletin is for the receiving agency. The original
       // pursuit returns to its own station, even if local stars remain.
       const local = CBZ.jurisdiction?.mayPursue(c) !== false;
+      if (c._postWas && !c._call && !((g.wanted | 0) >= 1) && !g._citySurrender) { c._post = c._postWas; c._postWas = null; }      // (cityPoliceFetch)
       const suspect=c._fugitive||c.curTarget;
       const remoteCase=suspect?.netKind==="player"&&CBZ.netWanted?.(suspect.netId)>0&&CBZ.jurisdiction?.mayPursue(c,suspect)!==false;
       if (!local && !remoteCase && !c.npcTarget && !c._call && !c._arrestingPlayer) {

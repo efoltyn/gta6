@@ -157,18 +157,18 @@
           // a leaf every step, alternate sides, bigger toward the tip
           for (let q = 0; q < 2; q++) {
             const la = a + (q ? 1 : -1) * (0.7 + rnd() * 0.5);
-            leaves.push([nx, ny, la, S * (0.050 + 0.020 * (k / seg) + rnd() * 0.022), 0.5 + 0.5 * rnd(), 0.70 + rnd() * 0.28]);
+            leaves.push([nx, ny, la, S * (0.050 + 0.020 * (k / seg) + rnd() * 0.022), 0.5 + 0.5 * rnd(), 0.80 + rnd() * 0.24]);
           }
           x = nx; y = ny; a += (rnd() - 0.5) * 0.35 - side * 0.05;
         }
-        leaves.push([x, y, a, S * (0.075 + rnd() * 0.02), 0.6 + 0.4 * rnd(), 0.72 + rnd() * 0.26]);   // terminal leaf
+        leaves.push([x, y, a, S * (0.075 + rnd() * 0.02), 0.6 + 0.4 * rnd(), 0.82 + rnd() * 0.22]);   // terminal leaf
       }
       const tipP = stem(1);
       leaves.push([tipP[0], tipP[1], -Math.PI / 2, S * 0.08, 0.9, 0.8]);
       // inner fill leaves so the spray is a mass, not a skeleton
       for (let i = 0; i < 150; i++) {
         const a = rnd() * Math.PI * 2, rr = Math.sqrt(rnd()) * S * 0.36;
-        leaves.push([cx + Math.cos(a) * rr, cy - S * 0.04 + Math.sin(a) * rr, rnd() * Math.PI * 2, S * (0.045 + rnd() * 0.03), 0.25 + 0.5 * rnd(), 0.70 + rnd() * 0.26]);
+        leaves.push([cx + Math.cos(a) * rr, cy - S * 0.04 + Math.sin(a) * rr, rnd() * Math.PI * 2, S * (0.045 + rnd() * 0.03), 0.25 + 0.5 * rnd(), 0.80 + rnd() * 0.22]);
       }
       // THE FAR-MIP BODY follows the spray (fat strokes along every twig,
       // painted opaque on a scratch canvas and laid down at ONE alpha under
@@ -176,7 +176,7 @@
       const body = makeCanvas(S, S);
       if (body) {
         const b = body.getContext("2d");
-        b.lineCap = "round"; b.strokeStyle = "rgb(140,175,92)"; b.fillStyle = "rgb(140,175,92)";
+        b.lineCap = "round"; b.strokeStyle = "rgb(140,165,104)"; b.fillStyle = "rgb(140,165,104)";
         for (const w of twigs) { b.lineWidth = S * 0.13; b.beginPath(); b.moveTo(w[0] - ox, w[1] - oy); b.lineTo(w[2] - ox, w[3] - oy); b.stroke(); }
         b.beginPath(); b.arc(cx - ox, cy - oy - S * 0.04, S * 0.26, 0, Math.PI * 2); b.fill();
         ctx.globalAlpha = 0.42; ctx.drawImage(body, ox, oy); ctx.globalAlpha = 1;
@@ -196,10 +196,10 @@
         ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -len * 0.18); ctx.stroke();
         ctx.translate(0, -len * 0.18 - len / 2);
         const gr = ctx.createLinearGradient(-wid / 2, 0, wid / 2, 0);
-        gr.addColorStop(0, rgb(L * 1.08, warm, 1, 0.52));
-        gr.addColorStop(0.5, rgb(L, warm, 1, 0.50));
-        gr.addColorStop(0.52, rgb(L * 0.80, warm * 0.96, 1, 0.52));
-        gr.addColorStop(1, rgb(L * 0.70, warm * 0.94, 1, 0.56));
+        gr.addColorStop(0, rgb(L * 1.02, warm, 1, 0.64));
+        gr.addColorStop(0.5, rgb(L * 0.95, warm, 1, 0.62));
+        gr.addColorStop(0.52, rgb(L * 0.77, warm * 0.97, 1, 0.64));
+        gr.addColorStop(1, rgb(L * 0.68, warm * 0.95, 1, 0.68));
         ctx.fillStyle = gr;
         ctx.beginPath();
         if (pointed) {
@@ -296,54 +296,34 @@
     return finishTexture(cv, false);
   }
 
-  // BARK — vertical grain, dark fissures, pale lenticel flecks. Tiles both
+  // BARK — long plates that part and close again, dark in the furrows between them, the grain running up each. Tiles both
   // ways: every mark is drawn again one period over in x and y.
   function paintBark() {
-    const W = 512, H = 1024, cv = makeCanvas(W, H);
+    const W = 512, H = 512, cv = makeCanvas(W, H);
     if (!cv) return null;
     const ctx = cv.getContext("2d");
     const rnd = vrng(0xba2c);
-    ctx.fillStyle = "rgb(168,158,146)"; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = "rgb(112,104,95)"; ctx.fillRect(0, 0, W, H);
     ctx.lineCap = "round";
-    function tiled(fn) {
-      for (let dx = -W; dx <= W; dx += W) for (let dy = -H; dy <= H; dy += H) fn(dx, dy);
+    const tiled = function (fn) { for (let dx = -W; dx <= W; dx += W) for (let dy = -H; dy <= H; dy += H) { ctx.save(); ctx.translate(dx, dy); fn(); ctx.restore(); } };
+    const tone = function (l, a) { return "rgba(" + Math.round(l) + "," + Math.round(l * 0.95) + "," + Math.round(l * 0.885) + "," + (a == null ? 1 : a) + ")"; };
+    const N = 13, cw = W / N;
+    for (let c = 0; c < N; c++) {
+      let y = rnd() * 60, end = y + H; const list = [];
+      while (y < end - 40) { const h = Math.min(90 + rnd() * 130, end - y); list.push([y, h]); y += h * 0.93; }
+      for (const q of list) {
+        const x = (c + 0.5) * cw + (rnd() - 0.5) * cw * 0.35, w = cw * (0.78 + rnd() * 0.30), h = q[1], L = 150 + rnd() * 38, k = (rnd() - 0.5) * cw * 0.5, side = [], n = 7;
+        for (const e of [-1, 1]) for (let i = 0; i <= n; i++) { const t = i / n, f = Math.pow(Math.sin(Math.PI * Math.min(1, Math.max(0, t * 0.94 + 0.03))), 0.42); side.push([e * w / 2 * f + k * Math.sin(t * 3.1) + (rnd() - 0.5) * 3.4, e < 0 ? t * h : (1 - t) * h]); }
+        const grain = []; for (let i = 0; i < 9; i++) grain.push([(rnd() - 0.5) * w * 0.7, rnd() * h * 0.7, h * (0.12 + rnd() * 0.3), rnd()]);
+        tiled(function () {
+          ctx.translate(x, q[0]); const path = function (g) { ctx.beginPath(); side.forEach(function (p, i) { const a = p[0] * g, b = h / 2 + (p[1] - h / 2) * (g > 1 ? 1.02 : 0.97); if (i) ctx.lineTo(a, b); else ctx.moveTo(a, b); }); ctx.closePath(); };
+          path(1.05); ctx.fillStyle = tone(L * 0.80); ctx.fill(); path(0.80); ctx.fillStyle = tone(L * 0.94); ctx.fill(); path(0.45); ctx.fillStyle = tone(L * 1.05, 0.8); ctx.fill();
+          for (const g of grain) { ctx.strokeStyle = g[3] < 0.62 ? tone(84, 0.42) : tone(205, 0.35); ctx.lineWidth = 1 + g[3] * 1.3; ctx.beginPath(); ctx.moveTo(g[0], g[1]); ctx.lineTo(g[0] + (g[3] - 0.5) * 6, g[1] + g[2]); ctx.stroke(); }
+        });
+      }
     }
-    for (let i = 0; i < 1100; i++) {
-      const x = rnd() * W, w = 3 + rnd() * 14, y = rnd() * H, h = H * (0.10 + rnd() * 0.40);
-      const L = 0.45 + rnd() * 0.72, j1 = (rnd() - 0.5) * 16, j2 = (rnd() - 0.5) * 16;
-      ctx.fillStyle = "rgba(" + Math.round(255 * Math.min(1, L)) + "," + Math.round(255 * Math.min(1, L * 0.94)) + "," +
-        Math.round(255 * Math.min(1, L * 0.86)) + ",0.55)";
-      tiled(function (dx, dy) {
-        ctx.beginPath();
-        ctx.moveTo(x + dx, y + dy); ctx.lineTo(x + w + dx, y + dy);
-        ctx.lineTo(x + w + j1 + dx, y + h + dy); ctx.lineTo(x + j2 + dx, y + h + dy);
-        ctx.closePath(); ctx.fill();
-      });
-    }
-    for (let i = 0; i < 110; i++) {
-      const x0 = rnd() * W, y0 = rnd() * H, len = H * (0.20 + rnd() * 0.70), segs = 8;
-      const wid = 2 + rnd() * 6, dark = 0.16 + rnd() * 0.14;
-      const pts = [];
-      let x = x0;
-      for (let s = 0; s <= segs; s++) { pts.push([x, y0 + len * s / segs]); x += (rnd() - 0.5) * 34; }
-      ctx.strokeStyle = "rgba(" + Math.round(255 * dark * 1.1) + "," + Math.round(255 * dark * 0.9) + "," +
-        Math.round(255 * dark * 0.7) + ",0.78)";
-      ctx.lineWidth = wid;
-      tiled(function (dx, dy) {
-        ctx.beginPath();
-        for (let s = 0; s < pts.length; s++) {
-          if (s) ctx.lineTo(pts[s][0] + dx, pts[s][1] + dy); else ctx.moveTo(pts[s][0] + dx, pts[s][1] + dy);
-        }
-        ctx.stroke();
-      });
-    }
-    for (let i = 0; i < 260; i++) {
-      const x = rnd() * W, y = rnd() * H, len = 6 + rnd() * 20;
-      ctx.strokeStyle = "rgba(236,230,218,0.55)"; ctx.lineWidth = 2 + rnd() * 2.5;
-      tiled(function (dx, dy) {
-        ctx.beginPath(); ctx.moveTo(x + dx, y + dy); ctx.lineTo(x + len + dx, y + dy + (rnd() - 0.5) * 2); ctx.stroke();
-      });
-    }
+    // a bloom of lichen here and there
+    for (let i = 0; i < 26; i++) { const x = rnd() * W, y = rnd() * H, r = 5 + rnd() * 20, a = 0.06 + rnd() * 0.10; tiled(function () { ctx.fillStyle = "rgba(176,184,160," + a.toFixed(3) + ")"; ctx.beginPath(); ctx.ellipse(x, y, r, r * 1.5, 0, 0, 6.3); ctx.fill(); }); }
     return finishTexture(cv, true);
   }
 
@@ -606,6 +586,37 @@
     return g;
   }
 
+  /* A TREE SOMEBODY PLANTED: raised in a nursery with one straight clean stem, forking at head height into limbs that go up into
+     the crown. Drawn whole, in metres; `reach` is how far out the limbs get by `top`. */
+  function plantedWood(o) {
+    const rnd = vrng(0x9a17 ^ (o.seed | 0)), parts = [], f = o.fork, r = o.r, R1 = r * 0.72;
+    const pts = [0, 0.10, 0.45, f * 0.6, f, o.top].map(function (y) { const t = y / o.top; return new THREE.Vector3(0.035 * Math.sin(t * 5), y - (y ? 0 : 0.06), 0.03 * Math.sin(t * 4 + 1) * t); });
+    parts.push(tube(pts, [r * 1.42, r * 1.12, r, r * 0.86, R1, r * 0.16], o.sides || 8, o.around || 1, o.metres || 0.9));
+    const n = o.limbs || 5; let az = rnd() * 6.283;
+    for (let i = 0; i < n; i++) {
+      az += GOLDEN + (rnd() - 0.5) * 0.4; const t = i / Math.max(1, n - 1), y0 = f * (0.96 + 0.20 * t) + 0.02, y1 = o.top - (o.top - f) * (0.10 + 0.30 * t * (1 - t)), out = o.reach * (0.72 + 0.4 * rnd()) * (1 - 0.35 * t), c = Math.cos(az), z = Math.sin(az);
+      const L = arc(new THREE.Vector3(0, y0, 0), new THREE.Vector3(c * out * 0.75, y0 + (y1 - y0) * 0.35, z * out * 0.75), new THREE.Vector3(c * out, y1, z * out), 3), r0 = R1 * (0.62 - 0.16 * t);
+      parts.push(tube(L, [r0, r0 * 0.72, r0 * 0.46, r0 * 0.18], o.limbSides || 4, 1, o.metres || 0.9));
+    }
+    const g = merged(parts, parts[0]); g.computeBoundingBox();
+    const p = g.attributes.position, col = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) { const y = p.getY(i), v = (0.72 + 0.28 * Math.min(1, Math.max(0, y) / 0.7)) * (1 - 0.38 * Math.max(0, Math.min(1, (y - f) / 1.2))); col[i * 3] = v; col[i * 3 + 1] = v * 0.99; col[i * 3 + 2] = v * 0.97; }
+    g.setAttribute("color", new THREE.BufferAttribute(col, 3)); g.computeBoundingSphere(); return g;
+  }
+  /* THE TREES A TOWN PLANTS, one record a kind for every street, yard and park: where the crown is seated, how wide and how high it
+     is, its stem, and the greens it comes in. planted(kind) => { seat, r, h, bole, wood, crown, hex: [..], bark, grown } */
+  const PLANTED = {
+    street: { seat: 2.15, r: 1.62, h: 3.5, bole: 0.10, crown: { n: 6, cards: 10, shape: "ellipsoid", even: true, floor: 0.50, pow: 0.7, seed: 3 }, stem: { fork: 2.3, top: 4.5, reach: 0.80, limbs: 5 } },
+    big: { seat: 2.9, r: 2.7, h: 5.2, bole: 0.135, grown: 1.35, crown: { n: 8, cards: 11, shape: "dome", even: true, floor: 0.48, pow: 0.68, seed: 11 } },
+    fir: { seat: 1.0, r: 1.35, h: 5.4, bole: 0.11, crown: { spire: true, floor: 0.55, pow: 0.7, seed: 5 }, stem: { fork: 3.6, top: 6.2, reach: 0.15, limbs: 1 } },
+  }, LEAF = [0x6f8a4e, 0x7f975a], NEEDLE = [0x5c6a50, 0x687459], BARK = 0x85796b, PUT = Object.create(null);
+  function planted(kind) {
+    if (PUT[kind]) return PUT[kind]; const d = PLANTED[kind] || PLANTED.street;
+    // (a grown one is the street's own stem, so many times as large: who draws both kinds draws one stem)
+    const wood = d.grown ? planted("street").wood.clone().scale(d.grown, d.grown, d.grown) : plantedWood(Object.assign({ r: d.bole }, d.stem));
+    wood.name = "cbz-planted-stem"; wood.userData.vegetationArchetype = "planted-wood";
+    return (PUT[kind] = { grown: d.grown || 1, seat: d.seat, r: d.r, h: d.h, bole: d.bole, conifer: !!d.crown.spire, bark: BARK, hex: d.crown.spire ? NEEDLE : LEAF, wood: wood, crown: customCrown(Object.assign({ r: d.r, h: d.h }, d.crown)) });
+  }
+
   /* ======================================================================
      THE LEAF CARD SET — one non-indexed buffer of quads, each written in
      both windings, with authored lighting normals and atlas uvs.
@@ -709,10 +720,10 @@
   const VARIABLE = {
     "mature-crown":    { r: 9.3,  h: 12.8, n: 5, cards: 12, shape: "dome",      floor: 0.42, pow: 0.62, salt: 0x1a3 },
     "landscape-crown": { r: 8.1,  h: 11.4, n: 4, cards: 11, shape: "dome",      floor: 0.42, pow: 0.64, salt: 0x1a7 },
-    subcanopy:         { r: 4.8,  h: 5.9,  n: 3, cards: 9,  shape: "ellipsoid", floor: 0.40, pow: 0.68, salt: 0x1ab },
+    subcanopy:         { r: 4.8,  h: 5.9,  n: 4, cards: 9,  shape: "ellipsoid", even: true, floor: 0.40, pow: 0.68, salt: 0x1ab },
     "canopy-patch":    { r: 7.8,  h: 5.6,  n: 4, cards: 9,  shape: "flat",      floor: 0.36, pow: 0.58, salt: 0x1af },
-    thicket:           { r: 4.0,  h: 4.3,  n: 4, cards: 8,  shape: "irregular", floor: 0.34, pow: 0.75, salt: 0x1b3, sink: 0.3 },
-    krummholz:         { r: 2.15, h: 1.24, n: 3, cards: 6,  shape: "flat",      floor: 0.36, pow: 0.80, salt: 0x1b7 },
+    thicket:           { r: 4.0,  h: 4.3,  n: 5, cards: 8,  shape: "dome", even: true, floor: 0.34, pow: 0.75, salt: 0x1b3, sink: 0.3 },
+    krummholz:         { r: 2.15, h: 1.24, n: 4, cards: 6,  shape: "flat", even: true, floor: 0.36, pow: 0.80, salt: 0x1b7, sink: 0.24 },
     "conifer-spire":   { spire: true, r: 3.15, h: 23, floor: 0.52, pow: 0.7, salt: 0x1bb },
   };
 
@@ -744,6 +755,12 @@
     const bias = rnd() * Math.PI * 2;
     const asym = 0.16 + rnd() * 0.30;
     const lobes = [];
+    // (what stands in the open, or is clipped, is full on every side)
+    if (spec.even) {
+      lobes.push({ x: 0, y: H * 0.44, z: 0, rx: R * 0.66, ry: H * 0.40, rz: R * 0.66 }); let a = rnd() * Math.PI * 2;
+      for (let i = 1; i < n; i++) { a += GOLDEN + (rnd() - 0.5) * 0.3; const t = 0.24 + (i - 1) / Math.max(1, n - 2) * 0.52, e = envelope(spec.shape, t), lr = R * e * (0.54 + rnd() * 0.10), off = R * e * (0.40 + rnd() * 0.08); lobes.push({ x: Math.cos(a) * off, y: H * t, z: Math.sin(a) * off, rx: lr, ry: H * (0.24 + rnd() * 0.05), rz: lr }); }
+      return lobes;
+    }
     const coreT = 0.30 + rnd() * 0.14;
     const coreR = R * envelope(spec.shape, coreT) * (0.62 + rnd() * 0.12);
     lobes.push({ x: 0, y: H * coreT, z: 0, rx: coreR, ry: H * (0.30 + rnd() * 0.12), rz: coreR * (0.90 + rnd() * 0.18) });
@@ -791,8 +808,17 @@
       tint[2] = (1.06 - 0.22 * sun) * (1 - j * 0.6);
       return tint;
     }
+    // NO CLUMP HANGS BY ITSELF: each is drawn in until it overlaps one already there, a low bush's further than a tree's, which shows some sky
+    const placed = [], hold = spec.sink ? 0.55 : spec.even ? 0.66 : 0.80;
+    const tie = function (c, r) {
+      let best = null, gap = 0;
+      for (const q of placed) { const g = Math.hypot(c.x - q.x, c.y - q.y, c.z - q.z) - hold * (r + q.r); if (!best || g < gap) { best = q; gap = g; } }
+      if (best && gap > 0) { const k = gap / (gap + hold * (r + best.r)); c.x += (best.x - c.x) * k; c.y += (best.y - c.y) * k; c.z += (best.z - c.z) * k; }
+      placed.push({ x: c.x, y: c.y, z: c.z, r: r });
+    };
     for (let li = 0; li < lobes.length; li++) {
       const L = lobes[li];
+      tie(L, (L.rx + L.ry + L.rz) / 3 * 0.55);
       const LC = new THREE.Vector3(L.x, L.y, L.z);
       const mean = (L.rx + L.ry + L.rz) / 3;
       // clumps on the lobe's shell, biased up and out (the light side)
@@ -801,7 +827,7 @@
         d.y = d.y * 0.8 + 0.28; d.x += Math.sign(L.x || 1e-3) * 0.15; d.z += Math.sign(L.z || 1e-3) * 0.15; d.normalize();
         const rho = 0.55 + rnd() * 0.32;
         const cc = new THREE.Vector3(L.x + d.x * rho * L.rx, L.y + d.y * rho * L.ry, L.z + d.z * rho * L.rz);
-        const cr = mean * (0.46 + rnd() * 0.16);
+        const cr = mean * (0.46 + rnd() * 0.16); tie(cc, cr);
         const gx = cc.x / R, gy = (cc.y - cy0) / ry0, gz = cc.z / R;
         const depth = Math.min(1, Math.hypot(gx, gy, gz));
         const light = { x: 0, y: cy0, z: 0, rx: R, ry: ry0, up: 0.30, cx: cc.x, cy: cc.y - cr * 0.25, cz: cc.z, cr: cr, cw: 0.5 };
@@ -980,10 +1006,10 @@
   // treeCrownGeo routes here with leaf:true. Cached by its numbers.
   function customCrown(o) {
     const spire = !!o.spire;
-    const key = "custom#" + (spire ? "s" : "b") + "#" + o.r + "#" + o.h + "#" + (o.n || 0) + "#" + (o.cards || 0) + "#" + (o.seed | 0);
+    const key = "custom#" + (spire ? "s" : "b") + "#" + o.r + "#" + o.h + "#" + (o.n || 0) + "#" + (o.cards || 0) + "#" + (o.seed | 0) + (o.shape || "") + (o.even ? "even" : "");
     if (cache[key]) return cache[key];
     const spec = {
-      spire: spire, r: o.r, h: o.h, n: o.n || 3, cards: o.cards || 9, shape: o.shape || "dome",
+      spire: spire, r: o.r, h: o.h, n: o.n || 3, cards: o.cards || 9, shape: o.shape || "dome", even: !!o.even,
       floor: o.floor == null ? 0.42 : o.floor, pow: o.pow == null ? 0.66 : o.pow,
     };
     const g = cardCrown(spec, (o.seed | 0) ^ 0x5eed);
@@ -991,6 +1017,49 @@
     g.userData.vegetationArchetype = spire ? "conifer-spire" : "custom-crown";
     cache[key] = g;
     return g;
+  }
+
+  /* WHAT IS CUT TO A SHAPE, OR GROWS LOW (a hedge is city/facades/house_skin.js's): one unit each, its foot on y 0, in the leaf cards of every tree. The cards lie in the
+     surface the shears left, so the outline is sharp from across a road and leaves from a step away; a few dark ones stand inside,
+     and nobody sees through it. A card's light is the surface's own, not a ball's.
+     shrub(kind) => { geometry, w, h, d, hex } */
+  const SHRUBS = {
+    cone: { w: 0.96, h: 1.75, d: 0.96, hex: 0x566c47, n: 44, card: 0.33 },
+    ball: { w: 1, h: 0.96, d: 1, hex: 0x5f7848, n: 34, card: 0.38 }, column: { w: 1.1, h: 3.4, d: 1.1, hex: 0x54684a, n: 62, card: 0.52 },
+    bush: { w: 1, h: 0.86, d: 1, hex: 0x6d8650, n: 30, card: 0.46, loose: 0.5 }, scrub: { w: 1.4, h: 0.66, d: 1.4, hex: 0xb09f98, n: 34, card: 0.40, loose: 0.75 },
+  }, SHRUB = Object.create(null);
+  function shrub(kind) {
+    if (SHRUB[kind]) return SHRUB[kind];
+    const d = SHRUBS[kind] || SHRUBS.ball, rnd = vrng(0x51ab ^ (d.n * 977 + Math.round(d.h * 100))), set = new CardSet(), R = d.w / 2, H = d.h, loose = d.loose || 0;
+    const p = new THREE.Vector3(), n = new THREE.Vector3(), at = {
+      cone: function (i, k) { const t = 1 - Math.sqrt(1 - k * 0.985), a = i * GOLDEN, r = R * (0.92 * (1 - t) + 0.05); p.set(Math.cos(a) * r, H * (0.03 + 0.93 * t), Math.sin(a) * r); n.set(Math.cos(a), R / H, Math.sin(a)); },
+      column: function (i, k) { const t = k, a = i * GOLDEN, r = R * (0.60 + 0.40 * Math.sin(Math.min(1, t * 2.6) * Math.PI / 2)) * Math.pow(1 - Math.pow(t, 2.6), 0.62) * 0.9; p.set(Math.cos(a) * r, H * (0.03 + 0.94 * t), Math.sin(a) * r); n.set(Math.cos(a), t * t * 0.9, Math.sin(a)); },
+      ball: function (i, k) { const y = 1 - 1.72 * k, r = Math.sqrt(Math.max(0, 1 - y * y)), a = i * GOLDEN; n.set(Math.cos(a) * r, y, Math.sin(a) * r); p.set(n.x * R * 0.92, H * 0.5 + y * H * 0.47, n.z * R * 0.92); },
+    }[d.loose ? "ball" : kind] || null;
+    const tint = [1, 1, 1], tone = function (y) { const j = (rnd() - 0.5) * 0.18, up = y / H; tint[0] = (0.90 + 0.16 * up) * (1 + j); tint[1] = 1 + j * 0.5; tint[2] = (1.04 - 0.14 * up) * (1 - j * 0.4); return tint; };
+    if (kind === "scrub") for (let i = 0; i < d.n; i++) {       // dry brush: every spray on its own stem out of one root, air between
+      const a = i * GOLDEN, el = 0.10 + 1.15 * Math.pow((i + 0.5) / d.n, 1.4), dir = new THREE.Vector3(Math.cos(a) * Math.cos(el), Math.sin(el), Math.sin(a) * Math.cos(el)), l = (R * Math.cos(el) + H * Math.sin(el)) * (0.80 + 0.28 * rnd()), side = new THREE.Vector3(-Math.sin(a), 0, Math.cos(a)).applyAxisAngle(dir, (rnd() - 0.5) * 2.2);
+      p.copy(dir).multiplyScalar(l * 0.5); p.y += 0.01; set.add(p, side, dir, d.card * (0.8 + 0.4 * rnd()), l, i & 1, rnd() < 0.5, { x: 0, y: H * 0.3, z: 0, rx: R, ry: H, up: 0.35 }, 0.66 + 0.34 * rnd(), tone(p.y));
+    } else for (let i = 0; i < d.n; i++) {
+      at(i, (i + 0.5) / d.n); n.normalize(); if (loose) p.multiplyScalar(1 - loose * 0.42 * rnd());
+      const lie = 0.24 + loose * 1.3, m = randomUnit(rnd).multiplyScalar(lie).add(n).normalize(), f = frame(m, rnd() * 6.283), s = d.card * (0.86 + 0.34 * rnd());
+      set.add(p, f.ax, f.ay, s, s, i & 1, rnd() < 0.5, { x: 0, y: H * 0.4, z: 0, rx: R, ry: H * 0.6, up: 0.16, cx: p.x - n.x, cy: p.y - n.y, cz: p.z - n.z, cr: 1, cw: loose ? 0.6 : 0.88 }, 0.80 + 0.20 * rnd(), tone(p.y));
+    }
+    const dark = { x: 0, y: 0, z: 0, rx: R, ry: H, up: 0.4 }, core = kind === "scrub" ? 0 : loose ? 3 : 5;
+    for (let i = 0; i < core; i++) {
+      const a = i * GOLDEN, u = (i + 0.5) / core, up = kind === "cone" || kind === "column"; p.set(0, H * (up ? 0.10 + 0.72 * u : 0.36 + 0.1 * u), 0); n.set(Math.cos(a), 0.15, Math.sin(a));
+      const f = frame(n.normalize(), i * 1.6), s = (up ? d.w * (1.05 - 0.75 * u) : d.w * 0.74); set.add(p, f.ax, f.ay, s, s, i & 1, false, dark, 0.42, tone(p.y));
+    }
+    const g = set.geometry(), occ = g.userData.occlusion, tn = g.userData.tint; delete g.userData.occlusion; delete g.userData.tint;
+    shadeByHeight(g, 0.50, 0.75, occ, tn); g.name = "cbz-shrub-" + kind; g._shared = true; g.userData.vegetationArchetype = "custom-crown";
+    return (SHRUB[kind] = { geometry: g, w: d.w, h: d.h, d: d.d, hex: d.hex });
+  }
+  // so many of a kind at [[x, y, z, turn, sx, sy, sz], ...] in one pool, each a little off the others' green
+  function shrubs(root, kind, list, hex, cast) {
+    if (!root || !list.length) return null; const S = shrub(kind), L = leaves(S.geometry, null), im = new THREE.InstancedMesh(L.geometry, L.material, list.length), o = new THREE.Object3D(), c = new THREE.Color(), base = hex == null ? S.hex : hex;
+    list.forEach(function (q, i) { o.position.set(q[0], q[1], q[2]); o.rotation.set(0, q[3] || 0, 0); o.scale.set(q[4] || 1, q[5] || q[4] || 1, q[6] || q[4] || 1); o.updateMatrix(); im.setMatrixAt(i, o.matrix); im.setColorAt(i, c.setHex(base).multiplyScalar(0.9 + 0.2 * CBZ.hash01(q[0], q[2], 0x5b))); });
+    im.name = "shrub-" + kind; im.castShadow = !!cast; im.receiveShadow = true; const dm = cast && depthMaterial("foliage"); if (dm) im.customDepthMaterial = dm;
+    im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; if (im.computeBoundingSphere) im.computeBoundingSphere(); root.add(im); return im;
   }
 
   /* ======================================================================
@@ -1375,6 +1444,9 @@
     midOf: midOf,
     thin: thin, thinMaterial: thinMaterial, leaves: leaves,
     customCrown: customCrown,
+    shrub: shrub,
+    shrubs: shrubs,
+    planted: planted,
     material: material,
     depthMaterial: depthMaterial,
     leafTexture: leafTexture,

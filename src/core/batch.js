@@ -784,6 +784,7 @@
     const [type, , , side, fog] = key.split("|");
     const opts = { color: 0xffffff, vertexColors: true, side: +side, fog: fog === "1" };
     mt = type === "B" ? new THREE.MeshBasicMaterial(opts) : new THREE.MeshLambertMaterial(opts);
+    if (key.slice(-2) === "|K") { CBZ.wallSkin.wear(mt); mt._shared = true; mt.userData.stand = CBZ.wallSkin.stand; }
     _v2Mats.set(key, mt);
     return mt;
   }
@@ -969,8 +970,21 @@
   const _nm3 = new THREE.Matrix3();
   const _SP = new Float32Array(72), _SN = new Float32Array(72);   // one trim box (city/buildings.js _cbzBoxSource)
   // (a full bucket is 2,700 boxes, 40 ms: it may stop between two of them, run below)
+  /* WHAT A CORNER IS MADE OF (core/wallskin.js) goes in the lowest bit of its r and g and the two lowest of its b. Every corner of a building's own
+     buckets is written, those with nothing to say as 0. The side of an outer wall that looks into the room (_cbzWallOut, the
+     face it belongs to) is plaster, of a colour of its own where the outside is a metal front's (_cbzWallIn). */
+  const SKINNED = (key) => !!CBZ.wallSkin && /^L\|[01]\|[01]\|0\|1$/.test(key);
+  function writeKinds(m, g, col, o0, o1) {
+    const k = CBZ.wallSkin.kindOf(m.material), side = k ? m._cbzWallOut : undefined;
+    if (side === undefined) { const r = k & 1, gg = k >> 1 & 1, b = k >> 2; for (let o = o0; o < o1; o += 3) { col[o] = col[o] & 254 | r; col[o + 1] = col[o + 1] & 254 | gg; col[o + 2] = col[o + 2] & 252 | b; } return; }
+    const N = g.attributes.normal, ax = side < 2 ? 2 : 0, sg = side & 1 ? 1 : -1, n = N.array;
+    const inn = m._cbzWallIn, c = m.material.color, tr = inn == null ? 0 : (inn >> 16 & 255) / 255 / Math.max(c.r, 0.01), tg = inn == null ? 0 : (inn >> 8 & 255) / 255 / Math.max(c.g, 0.01), tb = inn == null ? 0 : (inn & 255) / 255 / Math.max(c.b, 0.01);
+    for (let o = o0, i = ax; o < o1; o += 3, i += 3) { const q = n[i] * sg < 0 ? 0 : k;
+      if (inn != null && !q) { col[o] = Math.min(255, col[o] * tr); col[o + 1] = Math.min(255, col[o + 1] * tg); col[o + 2] = Math.min(255, col[o + 2] * tb); }
+      col[o] = col[o] & 254 | q & 1; col[o + 1] = col[o + 1] & 254 | q >> 1 & 1; col[o + 2] = col[o + 2] & 252 | q >> 2; }
+  }
   function bakeMergeV2(meshes, quantPos) { const it = bakeSteps(meshes, quantPos, null); let r; do r = it.next(); while (!r.done); return r.value; }
-  function* bakeSteps(meshes, quantPos, tired) {
+  function* bakeSteps(meshes, quantPos, tired, skinned) {
     let nPos = 0, nIdx = 0;
     const counts = new Array(meshes.length);
     for (let i = 0; i < meshes.length; i++) {
@@ -1036,6 +1050,7 @@
         }
         const r8 = q8(tr), g8 = q8(tg), b8 = q8(tb);
         for (let o = o0; o < o1; o += 3) { col[o] = r8; col[o + 1] = g8; col[o + 2] = b8; }
+        if (skinned) writeKinds(m, g, col, o0, o1);
         io += BS.n * 36;
         vo += pc;
         continue;
@@ -1095,6 +1110,7 @@
         const r8 = q8(tr), g8 = q8(tg), b8 = q8(tb);
         for (let o = o0; o < o1; o += 3) { col[o] = r8; col[o + 1] = g8; col[o + 2] = b8; }
       }
+      if (skinned) writeKinds(m, g, col, o0, o1);
       if (g.index) {
         const ia = g.index.array;
         for (let k = 0; k < ia.length; k++) idx[io + k] = ia[k] + vo;
@@ -1538,13 +1554,18 @@
         const meshes = chunks[ci].meshes, tops = chunks[ci].tops;
         if (!meshes.length) continue;
         let merged, counts, recipe = null, xform = null;
+        // v2: shared white vertexColors material per lighting class (the source
+        // colour was baked into the verts) — the material half of the key sits
+        // after the W<gi>|/T<x>,<z>| prefix.
+        const matKey = (bkey.indexOf("|B|") > 0 || bkey.indexOf("|S|") > 0) ? bkey.slice(bkey.indexOf("|") + 3) : bkey.slice(bkey.indexOf("|") + 1);
+        const skinned = v2 && !isPrison && !b.interior && bkey.indexOf("|S|") < 0 && SKINNED(matKey);
         if (v2 && b.interior && ROOM_RECIPE()) {
           recipe = roomRecipe(meshes);
           merged = recipe.geo; counts = recipe.counts;
           census(bkey, meshes, counts, recipe.nPos);
         } else if (v2) {
           const quantPos = !b.interior && (b.hide || canQuantInert) ? (isPrison ? 64 : 160) : 0;
-          const r = yield* bakeSteps(meshes, quantPos, tired);
+          const r = yield* bakeSteps(meshes, quantPos, tired, skinned);
           merged = r.geometry; counts = r.counts; xform = r.xform;
           if (tired()) { yield; tired(true); }
           census(bkey, meshes, counts, r.geometry.attributes.position.count);
@@ -1560,11 +1581,7 @@
           geos.forEach((g) => g.dispose && g.dispose());
         }
         const proto = meshes[0];
-        // v2: shared white vertexColors material per lighting class (the source
-        // colour was baked into the verts) — the material half of the key sits
-        // after the W<gi>|/T<x>,<z>| prefix.
-        const matKey = (bkey.indexOf("|B|") > 0 || bkey.indexOf("|S|") > 0) ? bkey.slice(bkey.indexOf("|") + 3) : bkey.slice(bkey.indexOf("|") + 1);
-        const mesh = new THREE.Mesh(merged, v2 ? v2Material(matKey) : proto.material);
+        const mesh = new THREE.Mesh(merged, v2 ? v2Material(skinned ? matKey + "|K" : matKey) : proto.material);
         mesh.name = b.hide ? "batch-wall" : "batch-inert";
         mesh.castShadow = proto.castShadow;         // invisible originals can't cast — merged copy carries it
         mesh.receiveShadow = proto.receiveShadow;
