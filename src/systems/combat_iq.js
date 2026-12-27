@@ -690,15 +690,16 @@
      trained side goes on to the next one nearer the mark, in the moment
      another of them is up and firing; the men with the turn see somebody in
      the open and keep it going for him (pk.movingT, IQ.slot). */
+  const withHim = (a, o) => o._iqTgt === a._iqTgt || (a.team != null && o.team === a.team) || (!!a.gang && o.gang === a.gang) || (a.kind === "cop" && o.kind === "cop");
   function bound(a, tgt, p, tx, tz) {
     const now = nowMs();
     if (a._iqBound > now) { if (a._iqPlant) a._iqBound = 0; else packOf(tgt).movingT = now + 500; return; }
-    if (p.disc < 0.5 || (a._iqSpell | 0) < 2 + (trait(a, 0x1B0D) * 3 | 0) || (a._iqSupp || 0) > 0 || a._holdAt || a.guard || a._iqLoad > now || !(a._iqDown > now)) return;
+    if (p.disc < 0.5 || (a._iqSpell | 0) < 1 + (trait(a, 0x1B0D) * 2 | 0) || (a._iqSupp || 0) > 0 || a._holdAt || a.guard || a._iqLoad > now || !(a._iqDown > now)) return;
     let up = false;
-    for (let i = 0; i < LIST.length && !up; i++) { const o = LIST[i]; up = o !== a && !o.dead && o._iqTgt === tgt && (o._iqDo === "peek" || o._iqDo === "fire") && (o._iqFiredT || 0) > 0; }
+    for (let i = 0; i < LIST.length && !up; i++) { const o = LIST[i]; up = o !== a && !o.dead && (o._iqDo === "peek" || o._iqDo === "fire") && (o._iqFiredT || 0) > 0 && withHim(a, o); }
     if (!up || !a._iqCov) return;
     a._iqSpell = 0;
-    if (IQ.cover(a, tx, tz, { force: true, not: a._iqCov.ref, lo: Math.max(6, p.lo * 0.7) })) { a._iqBound = now + 4200; a._iqDown = 0; packOf(tgt).movingT = now + 900; }
+    if (IQ.cover(a, tx, tz, { force: true, not: a._iqCov.ref, lo: Math.max(6, p.lo * 0.7) })) { a._iqBound = now + 4200; a._iqDown = a._iqFiredT = 0; packOf(tgt).movingT = now + 900; }
   }
   // is this fighter currently standing in the cover it chose?
   IQ.inCover = function (a) {
