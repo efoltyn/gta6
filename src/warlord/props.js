@@ -1599,6 +1599,9 @@
     _tentGeo = soup(t);
     return _tentGeo;
   }
+  /* THE LIBRARY'S OWN SURFACES AND SOFT SHAPES, for the files that put things
+     in men's hands and tents on the sand (cast.js, camp.js). */
+  P.mat = M; P.cloth = MD; P.pillowGeo = pillowGeo; P.sagGeo = sagGeo; P.tentGeo = tentGeo; P.white = MW; P.COL = COL;
   P.tents = function (list, opts) {
     opts = opts || {};
     // DOUBLE-SIDED, because the front gable is open and a single-sided tent

@@ -196,7 +196,6 @@
         unrest: 0,          // consecutive dawns under the mutiny line
         warned: 0,          // day the ringleader card last went up
         wea: "clear", weaP: 0, weaDay: 0, wx: 1, wz: 0,
-        camped: 0,          // day the player last sat a storm out
         /* `four` IS GONE. It was a frozen list of four warlord ids raised once
            at boot, and the run's whole win condition hung off it. The standing
            is DERIVED now — W.warlords.leaderboard(), read off the map and off
@@ -485,7 +484,7 @@
     const v = ev();
     if (FLAG_NOWEATHER) return FOG_CLEAR_FAR;
     let f = FOG_CLEAR_FAR;
-    if (v.wea === "storm") f = W.lerp(FOG_CLEAR_FAR, 1500, v.weaP);
+    if (v.wea === "storm") f = W.lerp(FOG_CLEAR_FAR, 520, stormNow());
     else if (v.wea === "haze") f = W.lerp(FOG_CLEAR_FAR, 5200, v.weaP);
     if (isNight()) f *= 0.62;
     return f;
@@ -544,8 +543,12 @@
   function stormTint() {
     const v = ev();
     if (FLAG_NOWEATHER || W.phase() !== "campaign") return 0;
-    return v.wea === "storm" ? v.weaP : v.wea === "haze" ? v.weaP * 0.4 : 0;
+    return v.wea === "storm" ? stormNow() : v.wea === "haze" ? v.weaP * 0.4 : 0;
   }
+  /* THE DAY IS A STORM DAY; THE STORM IS SOMEWHERE ON IT. air.js stands the
+     wall up on the horizon, brings it across and takes it away again, so how
+     bad it is this minute is asked there. */
+  function stormNow() { const v = ev(); return v.wea !== "storm" ? 0 : W.air && W.air.storm ? W.air.storm() : v.weaP; }
 
   /* THE COLOUR OF THE AIR IS campaign.js's, AND THAT IS WHY THIS IS A FRAME
      HOOK AND NOT PART OF THE TICK ABOVE.
@@ -686,7 +689,7 @@
   function hideMe(dt) {
     if (FLAG_NOWEATHER) return;
     const v = ev();
-    const cover = (v.wea === "storm" ? v.weaP : 0) + (isNight() ? 0.55 : 0) + (v.wea === "haze" ? v.weaP * 0.3 : 0);
+    const cover = stormNow() + (isNight() ? 0.55 : 0) + (v.wea === "haze" ? v.weaP * 0.3 : 0);
     if (cover < 0.35) return;
     const r = 340 * clamp(cover, 0, 1.4);
     for (let i = 0; i < S.bands.length; i++) {
@@ -2281,100 +2284,6 @@
               W.log("shot " + esc(name) + " in front of the column.", "bad");
               loyMove(-16, "you shot one of your own");
               ev().unrest = Math.max(0, ev().unrest - 1);
-            } },
-        ],
-      };
-    },
-  });
-
-  /* ---- 7. water. Heat is a real killer in this file and this is its price tag. */
-  add({
-    id: "water", tag: "THE WELL IS DRY",
-    weight: function () {
-      const b = biome();
-      if (size() < 4) return 0;
-      return (b === "salt" || b === "dune" || b === "gravel") ? 1.2 : 0.25;
-    },
-    build: function () {
-      const price = Math.round(size() * 3.5 + 25);
-      const hurt = S.army.filter(function (s) { return s.wounded; }).length;
-      const risk = Math.max(1, Math.round(size() * 0.06) + hurt);
-      return {
-        title: 'THE <em>WELL</em> IS SAND',
-        sub: place().toUpperCase(),
-        body: 'The cistern marked on every map on this island has four inches of wet sand in it. ' +
-              'A nomad with eleven camels is standing beside it with full skins and a price.' +
-              (hurt ? ' Your ' + hurt + ' wounded drink first.' : ''),
-        choices: [
-          { key: "buy", label: "PAY THE NOMAD", cls: "hot", enabled: S.gold >= price,
-            hint: "-$" + price + " · EVERYBODY DRINKS",
-            run: function () {
-              if (!W.pay(price)) return;
-              W.log("paid $" + price + " for water at a dry cistern.", "");
-              loyMove(+5, "you paid for their water");
-              // a drink puts the wounded back on their feet — core's own flag
-              let healed = 0;
-              for (let i = 0; i < S.army.length; i++) if (S.army[i].wounded && W.chance(0.5)) { S.army[i].wounded = false; healed++; }
-            } },
-          { key: "take", label: "TAKE THE SKINS", cls: "bad", show: size() >= 6,
-            hint: "FREE · FAME DOWN · LOYALTY DOWN",
-            run: function () {
-              S.fame = Math.max(0, S.fame - 3);
-              W.log("took a nomad's water at gunpoint.", "bad");
-              loyMove(-7, "you robbed a man with camels");
-            } },
-          { key: "push", label: "PUSH ON DRY", cls: "",
-            hint: "FREE · -" + men(risk) + " ON THE WAY",
-            run: function () {
-              const dead = [];
-              const order = S.army.slice().sort(function (a, b) { return (b.wounded ? 1 : 0) - (a.wounded ? 1 : 0); });
-              for (let i = 0; i < order.length && dead.length < risk; i++) {
-                if (order[i].wounded || W.chance(0.3)) dead.push(order[i]);
-              }
-              for (let i = 0; i < dead.length; i++) { bury(dead[i], "thirst"); W.removeSoldier(dead[i].id, true); }
-              S.stats.lost += dead.length;
-              W.log("pushed on dry. " + dead.length + " men did not make the next well.", "bad");
-              loyMove(-4 - dead.length * 0.6, "you marched them into the sun");
-              reconcile();
-            } },
-        ],
-      };
-    },
-  });
-
-  /* ---- 8. the storm on the horizon. The weather's own card. */
-  add({
-    id: "storm", tag: "THE HORIZON",
-    weight: function () { return (ev().wea === "storm" && ev().camped !== S.day) ? 3.2 : 0; },
-    build: function () {
-      const loss = Math.max(1, Math.round(size() * 0.05 * ev().weaP));
-      const gunsLost = Math.max(1, Math.round(size() * 0.04));
-      return {
-        title: 'A BROWN <em>WALL</em>',
-        sub: "SANDSTORM",
-        /* the third sentence described the two buttons underneath it — the
-           interface reading its own menu aloud. The buttons say it. */
-        body: 'It is not weather, it is a landscape moving. Half an hour out, maybe less.',
-        choices: [
-          { key: "camp", label: "MAKE CAMP AND LET IT PASS", cls: "hot",
-            hint: "ONE DAY · -$" + W.payroll() + " IN WAGES",
-            run: function () {
-              ev().camped = S.day;
-              W.dawn();
-              W.log("sat out a sandstorm behind the trucks.", "");
-              loyMove(+3, "you did not march them into it");
-            } },
-          { key: "push", label: "RIDE INTO IT", cls: "bad",
-            hint: "KEEP THE DAY · -" + men(loss) + " · -" + guns(gunsLost),
-            run: function () {
-              const cut = faction(0.5).slice(0, loss);
-              for (let i = 0; i < cut.length; i++) { bury(cut[i], "lost in a sandstorm"); W.removeSoldier(cut[i].id, false); }
-              S.stats.lost += cut.length;
-              const bag = Object.keys(S.baggage);
-              for (let i = 0; i < gunsLost && bag.length; i++) W.unstash(bag[Math.floor(W.rnd() * bag.length)], 1);
-              W.log("rode into the storm. " + cut.length + " men walked out of the column and were not found.", "bad");
-              loyMove(-6, "you marched them into a sandstorm");
-              reconcile();
             } },
         ],
       };
@@ -4049,16 +3958,17 @@
   };
   E.travelBlocked = function () {
     const v = ev();
-    return !FLAG_NOWEATHER && v.wea === "storm" && v.weaP > 0.75 && v.camped !== S.day;
+    return !FLAG_NOWEATHER && stormNow() > 0.75;
   };
 
   /* ============================================================ API */
   E.loyalty = loyalty;
+  E.nudge = loyMove;            // march, camp, captains: what the men saw moves the same bar
   E.mood = function () { return mood().label; };
   E.bondOf = bondOf;
   E.weather = function () {
     const v = ev();
-    return { kind: v.wea, p: v.weaP, night: isNight(), vis: visibility(),
+    return { kind: v.wea, p: v.wea === "storm" ? stormNow() : v.weaP, night: isNight(), vis: visibility(),
              wind: { x: v.wx, z: v.wz }, label: WEATHER[v.wea].label };
   };
   E.visibility = visibility;
@@ -4243,7 +4153,7 @@
           if (want === "over") { endRun("killed", "You went down at the salt pan and there was nobody left standing to pick you up."); return; }
           if (want === "win") { endRun("won", "There is nobody left on this island who can tell you no."); return; }
           if (want === "mutiny") { ev().loy = 8; return mutiny(); }
-          if (want === "storm") { ev().wea = "storm"; ev().weaP = 1; paintChips(); return fire("storm"); }
+          if (want === "storm") { ev().wea = "storm"; ev().weaP = 1; return; }
           if (want === "list") return;
           E.fire(want);
         }, 600);
