@@ -325,7 +325,8 @@
     return { s: horiz ? (n[1] < 0 ? 0 : 1) : n[0] < 0 ? 2 : 3, g: horiz ? a[0] : a[1] };
   };
   P.solid = function (x0, x1, z0, z1, y0, y1, o) { if (this.K) this.K.solid(Math.min(x0, x1), Math.max(x0, x1), Math.min(z0, z1), Math.max(z0, z1), y0, y1, o); };
-  P.plat = function (x0, x1, z0, z1, top) { if (this.K) this.K.plat(Math.min(x0, x1), Math.max(x0, x1), Math.min(z0, z1), Math.max(z0, z1), top); };
+  // (a balcony's floor runs in under the wall's facing, or there is a slit of nothing on its threshold)
+  P.plat = function (x0, x1, z0, z1, top) { const e = top > 2 ? CLAD + 0.03 : 0; if (this.K) this.K.plat(Math.min(x0, x1) - e, Math.max(x0, x1) + e, Math.min(z0, z1) - e, Math.max(z0, z1) + e, top); };
   P.box = function (key, col, x0, x1, y0, y1, z0, z1, o) { this.g.box(key, col, x0, x1, y0, y1, z0, z1, o); if (o && o.solid) this.solid(x0, x1, z0, z1, y0, y1); if (o && o.plat) this.plat(x0, x1, z0, z1, y1); };
   // (about a middle: what furniture is thought of in)
   P.at = function (key, col, x, y, z, w, h, d, o) { this.box(key, col, x - w / 2, x + w / 2, y - h / 2, y + h / 2, z - d / 2, z + d / 2, o); };
@@ -639,6 +640,12 @@
       for (let k = 0; k < plan.st - 1; k++) plan.stair.flights.push({ k: k, y0: plan.tops[k], y1: plan.tops[k + 1], rise: (plan.tops[k + 1] - plan.tops[k]) / ST.n });
       Object.assign(plan.g, { lane: lane, dS: dS, dT: dT });
       for (const fl of plan.floors) for (const r of fl.rooms) if (/^(hall|landing)$/.test(r.type) && r.t0 < lane[1] && r.t1 > lane[0]) { r._stairs = true; if (fl.k === 0) Object.assign(plan.g, { hLo: r.t0, hHi: r.t1 }); }
+      // nothing stands in the ways round a stair that are only as wide as a way: before its foot, past its head, along its open side
+      const a0 = Math.min(lane[0], open > 0 ? 1e9 : lane[0] - 0.95), a1 = open > 0 ? lane[1] + 0.95 : lane[1], in0 = open > 0 ? lane[1] : lane[0];
+      for (const fl of plan.floors) for (const r of fl.rooms) if (r._stairs) {
+        const strip = (wall, wide, most, lo, hi) => { if (wide < most && hi > lo) r.doors.push({ wall: wall, a: (lo + hi) / 2, w: hi - lo, leaf: false }); };
+        strip("front", dS - r.d0, 1.9, Math.max(a0, r.t0), Math.min(a1, r.t1)); strip("back", r.d1 - dT, 1.9, Math.max(a0, r.t0), Math.min(a1, r.t1)); strip(open > 0 ? "hi" : "lo", open > 0 ? r.t1 - in0 : in0 - r.t0, 1.5, Math.max(dS - 0.4, r.d0), Math.min(dT + 0.4, r.d1));
+      }
     }
     if (B.o.main) homeSpots(plan);
     return true;

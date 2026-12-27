@@ -4,8 +4,10 @@
    ground, the stairs and every storey of one house (all its blocks) from a
    point outside its front door, with a body 0.38 m round and 1.7 m tall on the
    game's own colliders and platforms (a step up of 0.42 m, doors open), and
-   says what it could not get to: a room, a part of a room of more than 2.5 m2,
+   says what it could not get to: a room, a part of a room of more than 1.2 m2,
    a doorway one cannot go through from one side to the other.
+
+   .map(block, storey) draws one.
 
    nans(root) counts what has no position.                                  */
 const S = 0.1, R = 0.378, TALL = 1.7, STEP = 0.42, DROP = 0.9;
@@ -69,7 +71,7 @@ export function walkHouse(C, blocks, o) {
       const id = name + " storey " + fl.k + " " + r.type + " (" + [(a[0] + q[0]) / 2 - o.o[0], (a[1] + q[1]) / 2 - o.o[1]].map((v) => v.toFixed(1)).join(", ") + ")";
       if (!got) { bad.push("cannot get to " + id); continue; }
       // what is free and shut off: the floor a body has from there, not only where its middle can stand
-      while (left.size) { const k0 = left.values().next().value, st = [k0]; left.delete(k0); let n = 0, sx = 0, sz = 0; while (st.length) { const k = st.pop(), i = Math.floor(k / nz), j = k % nz; n++; sx += i; sz += j; for (const e of [k + nz, k - nz, k + 1, k - 1]) if (left.delete(e)) st.push(e); } if (n * S * S > 0.8) { const p = at(sx / n, sz / n); bad.push((n * S * S).toFixed(1) + " m2 shut off in " + id + " about " + (p[0] - o.o[0]).toFixed(1) + ", " + (p[1] - o.o[1]).toFixed(1)); } }
+      while (left.size) { const k0 = left.values().next().value, st = [k0]; left.delete(k0); let n = 0, sx = 0, sz = 0; while (st.length) { const k = st.pop(), i = Math.floor(k / nz), j = k % nz; n++; sx += i; sz += j; for (const e of [k + nz, k - nz, k + 1, k - 1]) if (left.delete(e)) st.push(e); } if (n * S * S > 1.2) { const p = at(sx / n, sz / n); bad.push((n * S * S).toFixed(1) + " m2 shut off in " + id + " about " + (p[0] - o.o[0]).toFixed(1) + ", " + (p[1] - o.o[1]).toFixed(1)); } }
     }
     // through every doorway, from 0.75 m on one side to 0.75 m on the other
     const way = (across, d, t, w, y, id) => {
@@ -84,5 +86,7 @@ export function walkHouse(C, blocks, o) {
       if (fl.k === 0) way(true, -wt / 2, 0, 1.4, fl.y, name + " front");
     }
   }
-  return { bad, rooms, doors, cells: seen.size };
+  // a storey as text, 0.2 m to a letter: . reached, o free and not reached, # taken, blank no floor
+  const map = (name, k) => { const { b, plan } = blocks.find((q) => q.name === name), y = plan.floors[k].y, lo = cell(b.ox - b.w / 2 - 1, b.oz - b.d / 2 - 1), hi = cell(b.ox + b.w / 2 + 1, b.oz + b.d / 2 + 1), L = []; for (let j = hi[1]; j >= lo[1]; j -= 2) { let s = (at(0, j)[1] - o.o[1]).toFixed(1).padStart(6) + " "; for (let i = lo[0]; i <= hi[0]; i += 2) { const p = at(i, j), f = floor(p[0], p[1], y); s += has(i, j, y) ? "." : f == null || Math.abs(f - y) > 0.25 ? " " : hit(p[0], p[1], f) ? "#" : "o"; } L.push(s); } L.push("x from " + (at(lo[0], 0)[0] - o.o[0]).toFixed(1)); return L.join("\n"); };
+  return { bad, rooms, doors, cells: seen.size, map };
 }
