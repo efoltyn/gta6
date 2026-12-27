@@ -82,7 +82,8 @@
   function ARENA() { return arena || (CBZ.city && CBZ.city.arena); }
   function PA() { return CBZ.city && CBZ.city.playerActor; }
   function nowMs() { return CBZ.now || (performance.now ? performance.now() : Date.now()); }
-  function groundY(x, z) { return (CBZ.floorAt ? CBZ.floorAt(x, z) : 0) || 0; }
+  // (as a person's feet find it: the slabs, porches and steps too)
+  function groundY(x, z, y) { return (CBZ.groundAt ? CBZ.groundAt(x, z, y) : CBZ.floorAt ? CBZ.floorAt(x, z) : 0) || 0; }
   function hyp(ax, az, bx, bz) { return Math.hypot(ax - bx, az - bz); }
   function posOf(a) { return a ? (a.pos || (a.group && a.group.position) || null) : null; }
   function wrapPi(a) { while (a > Math.PI) a -= TAU; while (a < -Math.PI) a += TAU; return a; }
@@ -585,7 +586,7 @@
     // a dog slows into a tight turn instead of skating round it
     const s = CBZ.animalPace ? CBZ.animalPace(d, spd, wrapPi(d.heading - d.faceH), dt) : spd;
     if (s > 0) { grp.position.x += Math.cos(d.faceH) * s * dt; grp.position.z += Math.sin(d.faceH) * s * dt; }
-    grp.position.y = groundY(grp.position.x, grp.position.z);
+    grp.position.y = groundY(grp.position.x, grp.position.z, grp.position.y);
     if (s > 0 && CBZ.collideSlide && PL.has && hyp(grp.position.x, grp.position.z, PL.x, PL.z) < COLLIDE_R) {
       try { CBZ.collideSlide(grp.position, 0.24 * d.dims.K + 0.06, grp.position.y, grp.position.y + d.dims.withers); } catch (e) {}
     }
@@ -1093,7 +1094,7 @@
     if (el > 1e-3) {
       const step = Math.min(el, RUN * 1.3 * dt);
       d.pos.x += ex / el * step; d.pos.z += ez / el * step;
-      d.pos.y = groundY(d.pos.x, d.pos.z);
+      d.pos.y = groundY(d.pos.x, d.pos.z, d.pos.y);
     }
     const want = Math.atan2(gp.z - d.pos.z, gp.x - d.pos.x);
     d.faceH += Math.max(-6 * dt, Math.min(6 * dt, wrapPi(want - d.faceH)));

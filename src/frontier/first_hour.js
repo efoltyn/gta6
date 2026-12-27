@@ -108,7 +108,7 @@
     if(N.phase==="off"){
       if(c.player){if(N.t>25||Math.hypot(c.pos.x-(N.at?N.at.x:c.pos.x),c.pos.z-(N.at?N.at.z:c.pos.z))>45){N.at=null;robbed();}else if(!N.at)N.at={x:c.pos.x,z:c.pos.z};return;}N.at=null;
       if(!N.rolls){if(seat()==="driver"&&!m._cbzArc){N.rolls=true;c.npcDriver=m;m.inCar=c;c.abandoned=false;const h=c.heading||0;if(F.roadmen&&F.roadmen.roll)F.roadmen.roll(c);if(C.cityRouteDrive)C.cityRouteDrive(c,{mode:"goto",goalX:p.z>-100?2400:-1200,goalZ:p.z>-100?600:-620,topV:18,offRoadTopV:9,allowOffRoad:true,stopDist:6,dirty:true});N.h=h;}else if(aboard()&&!m._cbzArc){if((N.hop+=dt)>1){N.hop=0;B()&&B().alight(m);}}else board(dt,"driver");}
-      const e=Math.hypot(c.pos.x-p.x,c.pos.z-p.z);if(e>(N.rolls?150:60)&&(!C.leave||C.leave.unseen(c.pos))&&(aboard()||C.leave&&C.leave.unseen(m.pos))||N.t>200&&e>60){N.phase="over";if(C.cityUnpostNpc)C.cityUnpostNpc(m);N.ped=null;drop();}
+      const e=Math.hypot(c.pos.x-p.x,c.pos.z-p.z);if(e>(N.rolls&&N.t<=200?150:60)&&F.vehicleHidden(c)&&(aboard()||!C.leave||C.leave.unseen(m.pos))){N.phase="over";if(C.cityUnpostNpc)C.cityUnpostNpc(m);N.ped=null;drop();}
     }
   }
 

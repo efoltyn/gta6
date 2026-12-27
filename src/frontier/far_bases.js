@@ -50,7 +50,7 @@
       // (a field that goes on below in the same width is one)
       for(const r of row){const e=runs.find(q=>q.z1===r.z0&&q.k===r.k&&q.x0===r.x0&&q.x1===r.x1);if(e)e.z1=r.z1;else runs.push(r);}
     }
-    for(const r of runs)face([[r.x0,-.02,r.z0],[r.x0,-.02,r.z1],[r.x1,-.02,r.z1],[r.x1,-.02,r.z0]],r.k,f.light);
+    for(const r of runs)face([[r.x0,-.004,r.z0],[r.x0,-.004,r.z1],[r.x1,-.004,r.z1],[r.x1,-.004,r.z0]],r.k,f.light);
     const flat=pos.length/9;
 
     const K={

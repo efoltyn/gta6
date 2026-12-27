@@ -110,10 +110,17 @@
   // wider ring of real ones (rows grow with the ring's area so the near
   // density holds).
   const BUDGETS = {
-    desktop: { rows: 2300, rigs: 40, kids: 6, radius: 300, promoIn: 24 },
-    tablet: { rows: 960, rigs: 32, kids: 4, radius: 210, promoIn: 21 },
-    phone: { rows: 340, rigs: 14, kids: 2, radius: 140, promoIn: 16 },
+    desktop: { rows: 900, rigs: 40, kids: 6, radius: 200, promoIn: 24 },
+    tablet: { rows: 520, rigs: 32, kids: 4, radius: 165, promoIn: 21 },
+    phone: { rows: 200, rigs: 14, kids: 2, radius: 120, promoIn: 16 },
   };
+  /* EVERYBODY ON THE STREET IS A WHOLE BODY. They were light copies past sixteen metres on a phone and became bodies as you
+     came up, in plain view: seen changing, and through a scope never people at all. A body costs a frame next to nothing now
+     (pedinstance.js draws them together), so a row here is only his place in the street: it is never drawn. He has a body from
+     the first (embody() below), and that is shown when the camera cannot see him come (peds.js, _spawnHidden). `rigs`, `kids`
+     and `promoIn` are for a room of real players, whose street is still the old one. */
+  let FULL = true;
+  function fullNow() { return CFG.STREET_WHOLE !== false && !(CBZ.net && CBZ.net.active); }
   const BUD = Object.assign({}, BUDGETS[DEVICE] || BUDGETS.desktop);
   if (CFG.STREET_ROWS > 0) BUD.rows = CFG.STREET_ROWS | 0;
   if (CFG.STREET_RIGS >= 0 && CFG.STREET_RIGS != null) BUD.rigs = CFG.STREET_RIGS | 0;
@@ -1165,7 +1172,7 @@
     const C = clips();
     const r = G.add(x, y, z, yaw, look, C.idle, rnd(), 0.25, kid ? { scale: 0.64 + rnd() * 0.1, prot: true } : { scale: 0.95 + rnd() * 0.1 });
     if (r < 0) return -1;
-    S.pnow[r] = 1; S.posT[r] = stamp();
+    S.pnow[r] = 1; S.posT[r] = stamp(); if (FULL) S.hide[r] = 1; mSeat[r] = null;
     notHim(r); mKid[r] = kid ? 1 : 0; mRig[r] = -1; mStand[r] = 0; mPhone[r] = 0; mLat[r] = 0; mFwd[r] = 0;
     if (!addMember(g, r)) { G.remove(r); return -1; }
     return r;
@@ -1878,11 +1885,11 @@
     const th0 = rnd() * TAU;                                                // (one turn for the whole circle: each of them had his own, and two in three circles somebody stood in somebody else)
     for (let i = 0; i < n; i++) {
       const r = ms[i];
-      let x = sp.x, z = sp.z, face = 0, clip = 0, yy = y;
+      let x = sp.x, z = sp.z, face = 0, clip = 0, yy = y, benchOf = null;
       if (kind === KIND.BENCH && sp.seat) {
         let seat = sp.seat;
         if (i === 1) { const t = pairSeat(site, sp); if (t) seat = t.seat; }
-        x = seat.x; z = seat.z; yy = (seat.y || y) + 0.45; face = seat.face || 0; clip = 4;
+        benchOf = seat; x = seat.x; z = seat.z; yy = (seat.y || y) + 0.45; face = seat.face || 0; clip = 4;
       } else if (sp.type === "place") {
         const kids = mKid[r], rr = kids ? 1.0 + 0.16 * n : 0.55 + 0.07 * n, th = (gSer[g] % 7) + i * TAU / n;
         x = sp.x + Math.cos(th) * rr; z = sp.z + Math.sin(th) * rr; yy = sp.y; face = Math.atan2(sp.x - x, sp.z - z); clip = kids && i & 1 ? 0 : 1;
@@ -1934,7 +1941,7 @@
           gWide[g] = 0.35; gLat[g] = v;
         }
       }
-      mTX[r] = x; mTZ[r] = z; mTY[r] = yy; mFace[r] = face; mStand[r] = clip;
+      mTX[r] = x; mTZ[r] = z; mTY[r] = yy; mFace[r] = face; mStand[r] = clip; mSeat[r] = clip === 4 ? benchOf : null;
     }
     gX[g] = sp.x; gZ[g] = sp.z; gY[g] = sp.type === "place" ? sp.y : y;
     // whoever stands at a door that opens on the pavement stands ON the pavement: people go round them
@@ -2070,7 +2077,7 @@
           gT[g] = 0;
           const front = ms[0];
           // ...but only when nobody is watching the door: in view he waits his turn
-          if (front >= 0 && ms.length > 1 && mRig[front] < 0) {
+          if (front >= 0 && ms.length > 1 && (FULL || mRig[front] < 0)) {
             if (!outOfSight(front)) gT[g] = 6 + (gSer[g] % 7);
             else { removeRow(front); if (!gUsed[g]) return; standLayout(g, site.spots[gSpot[g]], !!gOther[g], true); return; }
           }
@@ -2091,7 +2098,7 @@
         const sp = gSpot[g] >= 0 ? site.spots[gSpot[g]] : null;
         const kind = gKind[g];
         if (kind === KIND.SMOKE && sp && sp.type === "door") { gMode[g] = MODE.DOOR_IN; gT[g] = 1e3; gT2[g] = 0; }   // break over: back inside
-        else if (kind === KIND.BUS && sp && ms.every(function (r) { return mRig[r] < 0 && hidden(S.x[r], S.z[r]); })) { removeGroup(g); return; }
+        else if (kind === KIND.BUS && sp && ms.every(function (r) { return (FULL || mRig[r] < 0) && hidden(S.x[r], S.z[r]); })) { removeGroup(g); return; }
         else if (!rejoin(g)) { removeGroup(g); return; }
       }
       if (mode === MODE.HELP && gT[g] > gT2[g]) { if (!rejoin(g)) { removeGroup(g); return; } }
@@ -2352,6 +2359,7 @@
 
   // ================================================================ PROMOTION: the nearest few are real
   const PARK = -4000;
+  const mSeat = [];         // the bench's seat he is to sit on
   const POOL = [];          // {ped, build: "m"|"f"|"kid", row, g, gs, hp0, ko0, dead0}
   let prewarm = 0, poolReady = false;
   function wantPool() {
@@ -2390,22 +2398,43 @@
   }
   function isWoman(ped) { const P = ped.char && ped.char.profile; return !!(P ? P.fem : ped.gender === "f"); }
   function prewarmTick() {
-    if (poolReady) return;
+    if (FULL || poolReady) return;
     if (CBZ.net && CBZ.net.noSim && CBZ.net.noSim()) return;
     // Build at most 1 pooled rig per frame to eliminate multi-rig boot hitches
     const want = wantPool();
     if (!want) { poolReady = true; return; }
+    addBody(want);
+  }
+  function addBody(want) {
     const ped = makePooled(want);
-    if (!ped) return;
+    if (!ped) return null;
     let slot = -1;
     for (let i = 0; i < POOL.length; i++) if (!POOL[i].ped) { slot = i; break; }
     const ent = { ped: ped, build: want, row: -1, g: -1, gs: 0, hp0: null, ko0: false, dead0: false };
     if (slot >= 0) POOL[slot] = ent; else POOL.push(ent);
+    return ent;
+  }
+  function behindCard() { return !(CBZ.game && CBZ.game.state === "playing") || !!CBZ.cardUp; }
+  /* A BODY FOR EACH, the nearest first: one is made or dressed a frame, as many as twelve milliseconds hold behind the loading card. */
+  const _bare = [];
+  function embody() {
+    if (!FULL || !GS || !streetMode() || !gCount) return;
+    const P = playerPos(); if (!P) return;
+    const L = GS.rows; _bare.length = 0;
+    for (let k = 0; k < L.length; k++) { const r = L[k]; if (mG[r] >= 0 && mRig[r] < 0 && S.life[r] === ST.ALIVE) _bare.push(r); }
+    if (!_bare.length) return;
+    const card = behindCard(), t0 = performance.now(), D = function (r) { const x = S.x[r] - P.x, z = S.z[r] - P.z; return x * x + z * z; };
+    do {
+      let b = 0; for (let i = 1; i < _bare.length; i++) if (D(_bare[i]) < D(_bare[b])) b = i;
+      const r = _bare[b], build = mKid[r] ? "kid" : bodyOf(r); let ent = freeEntry(build, r);
+      if (!ent) { ent = POOL.length < BUD.rows * 1.4 ? addBody(build) : null; if (!ent || !card) return; }
+      assign(ent, r); _bare.splice(b, 1);
+    } while (card && _bare.length && performance.now() - t0 < 12);
   }
   function busy(ped) {
     if (!ped || ped.dead || (ped.ko || 0) > 0) return true;
     const s = ped.state;
-    if (s && s !== "walk" && s !== "idle" && s !== "chat") return true;
+    if (s && s !== "walk" && s !== "idle" && s !== "chat" && !(s === "sit" && ped._propSeat)) return true;
     // (_recKeep: somebody has asked for him whole, peds.js cityPersonWake. The woman who wanted her husband dead was put away at twenty-five metres
     // and her body lent to somebody else, and he who came for the money found nobody)
     return !!(ped.rage || ped._recKeep || ped.controlled || ped.companion || ped.recruited || ped.restraint || ped.inCar || ped.enterT > 0 ||
@@ -2458,8 +2487,8 @@
     ped._streetRow = r; ped._res = null;
     if (mRes[r] && CBZ.residents) { const RS = CBZ.residents, q = RS.parse(mRes[r]); if (q) { const w = RS.who(q.h, q.i); ped.name = w.name || ped.name; ped.gender = w.gender; ped.job = RS.job(mRes[r]); ped.nameKnown = RS.met(mRes[r]); RS.body(mRes[r], ped); } }
     ent.hp0 = ped.hp; ent.ko0 = false; ent.dead0 = false;
-    ped._spawnHidden = false; ped._pendingSpawnReveal = false; ped._pendingVisReveal = false;
-    ped.group.visible = true;
+    ped._pendingSpawnReveal = false; ped._pendingVisReveal = false;
+    ped._spawnHidden = FULL && S.hide[r] && !behindCard(); ped.group.visible = !ped._spawnHidden;
     S.hide[r] = 1;
     clique(g);
   }
@@ -2475,7 +2504,7 @@
   }
   function unpromote(r, keepRow) {
     const k = mRig[r]; if (k < 0) return;
-    mRig[r] = -1;
+    mRig[r] = -1; if (FULL) keepRow = false;
     const ent = POOL[k];
     const g = ent ? ent.g : -1;
     if (ent) {
@@ -2512,7 +2541,8 @@
         ent.away = false; if (ped.dead) { ent.ped = null; poolReady = false; return; }
         if (ent.build === "guest") { ent.ped = null; if (CBZ.cityUnpostNpc) CBZ.cityUnpostNpc(ped); return; }      // (he came out of his house in this body, and it was his alone)
         if (CBZ.cityPedStash) { try { CBZ.cityPedStash(ped); } catch (e) {} }
-        ped._parked = true; ped.group.visible = false; ped.moveOrder = null;
+        if (ped._propSeat && CBZ.propStand) CBZ.propStand(ped, { instant: true });
+        ped._parked = true; ped._spawnHidden = false; ped.group.visible = false; ped.moveOrder = null;
         ped.pos.set(PARK, 0, PARK); if (ped.target) ped.target.set(PARK, 0, PARK); if (CBZ.bodyTeleported) CBZ.bodyTeleported(ped);
         ped.rage = null; ped.mem = null; ped.state = "walk"; ped.path = null; ped.finalGoal = null;
         ped.cliqueId = null; ped.friends = null; ped._streetRow = -1;
@@ -2525,7 +2555,7 @@
         ent.ped = null; poolReady = false;
       }
     }
-    if (S.life[r] === ST.ALIVE) S.hide[r] = 0;
+    if (S.life[r] === ST.ALIVE) S.hide[r] = FULL ? 1 : 0;
     if (g >= 0) clique(g);
   }
   /* THE FORM HE LEFT GOES WITH HIM: it thins out for half a second after he has become real, wherever he goes in it, with his
@@ -2538,9 +2568,13 @@
   // a promoted member: the rig walks to the row's slot (CBZ.moves through peds.js)
   function rigFollow(r, g, dt) {
     const ent = POOL[mRig[r]], ped = ent && ent.ped;
-    if (!ped) { mRig[r] = -1; S.hide[r] = 0; return; }
+    if (!ped) { mRig[r] = -1; S.hide[r] = FULL ? 1 : 0; return; }
     follow(r, ped);
     if (busy(ped)) { detach(r); return; }
+    // on a bench he sits, as anybody sits down and gets up (propuse.js, moves_posture.js)
+    if (ped._propSeat && mStand[r] !== 4) CBZ.propStand(ped, ped._spawnHidden ? { instant: true } : null);
+    if (ped._propSeat || CBZ.moves && CBZ.moves.busy && CBZ.moves.busy(ped)) { ped.moveOrder = null; return; }
+    if (mStand[r] === 4 && mSeat[r] && CBZ.propSit && Math.hypot(mTX[r] - ped.pos.x, mTZ[r] - ped.pos.z) < 1.4 && CBZ.propSit(ped, mSeat[r], ped._spawnHidden ? { instant: true } : null)) { ped.moveOrder = null; return; }
     const standing = gMode[g] === MODE.STAND || gMode[g] === MODE.HELP || gMode[g] === MODE.WAIT || gMode[g] === MODE.GAZE;
     const dx = mTX[r] - ped.pos.x, dz = mTZ[r] - ped.pos.z, d = Math.hypot(dx, dz);
     let ox = mTX[r], oz = mTZ[r], speed = 0, vx = 0, vz = 0;
@@ -2581,7 +2615,7 @@
     if (CBZ.net && CBZ.net.noSim && CBZ.net.noSim()) return;
     const P = playerPos(); if (!P) return;
     const driving = !!(CBZ.player && CBZ.player.driving);
-    const rin = driving ? 9 : BUD.promoIn, rout = driving ? 16 : BUD.promoOut;
+    const rin = driving ? 9 : BUD.promoIn, rout = FULL ? 14 : driving ? 16 : BUD.promoOut;
     // reconcile + release
     for (let k = 0; k < POOL.length; k++) {
       const ent = POOL[k];
@@ -2607,9 +2641,9 @@
         else if (d > R * 0.7 && !inCustody(ped) && hidden(ped.pos.x, ped.pos.z)) removeRow(r);   // ran off for good, out of sight: the rig goes back to the pool
         continue;
       }
-      if (d > rout && G_()._citySpecTarget !== ped) unpromote(r, true);   // (your killer stays real for the kill-cam)
+      if (!FULL && d > rout && G_()._citySpecTarget !== ped) unpromote(r, true);   // (your killer stays real for the kill-cam)
     }
-    if (!streetMode()) return;
+    if (!streetMode() || FULL) return;
     // promote: the nearest, a whole group at a time
     const G = GS; if (!G || !poolReady && !freeAny()) return;
     let made = 0;
@@ -2646,7 +2680,7 @@
   // the first free one of its build
   function promoteNow(r) {
     if (mRig[r] >= 0) { const e = POOL[mRig[r]]; return e && e.ped && !e.ped.dead ? e.ped : null; }
-    if (S.life[r] !== ST.ALIVE || mStand[r] === 4 || (CBZ.net && CBZ.net.noSim && CBZ.net.noSim())) return null;
+    if (S.life[r] !== ST.ALIVE || mStand[r] === 4 && !FULL || (CBZ.net && CBZ.net.noSim && CBZ.net.noSim())) return null;
     const ent = freeEntry(mKid[r] ? "kid" : bodyOf(r), r);
     if (!ent) return null;
     assign(ent, r);
@@ -2693,7 +2727,7 @@
     gFX[g] = gTX[g]; gFZ[g] = gTZ[g];
     gLat[g] = keepRight(g, formation(g)); mLat[r] = 0; mFwd[r] = 0;
     ent.g = g; ent.gs = gSer[g];
-    unpromote(r, true);
+    if (FULL) clique(g); else unpromote(r, true);
   }
 
   /* HE HAS COME OUT OF HIS HOUSE (city/homeward.js): from here he is one of the street, in the body he has. */
@@ -2856,6 +2890,7 @@
     const t0 = (typeof performance !== "undefined" && performance.now) ? performance.now() : 0;
     CLOCK += dt;
     const P = playerPos();
+    if (fullNow() !== FULL) { FULL = !FULL; poolReady = false; clearAll(); }
     if (!streetMode()) { if (gCount) clearAll(); return; }
     if (!observed()) { if (gCount) clearAll(); observedWas = false; return; }
     if (!P) return;
@@ -2887,7 +2922,7 @@
         if (!gUsed[g]) continue;
         const d = Math.hypot(gX[g] - P.x, gZ[g] - P.z);
         let rig = false;
-        for (let k = 0; k < GM; k++) { const r = gMem[g * GM + k]; if (r >= 0 && mRig[r] >= 0) rig = true; }
+        if (!FULL) for (let k = 0; k < GM; k++) { const r = gMem[g * GM + k]; if (r >= 0 && mRig[r] >= 0) rig = true; }
         // a group that walked off the street goes home only where the camera
         // cannot see it go (off screen, behind a building, or in the fog); one
         // you are watching walks on until R + 120, where it is a few pixels
@@ -2897,6 +2932,8 @@
         if (gMode[g] === MODE.WALK && !SHELTER && ((g + (CLOCK * 2 | 0)) & 3) === 0 && !toOwn(g)) goHome(g);
         if (d > farD && !rig && d > 45) { farD = d; far = g; }
       }
+      // (whoever took fright and goes his own way is still one of them)
+      if (FULL) for (const e of POOL) if (e && e.ped && e.row >= 0 && mG[e.row] < 0) n++;
       liveRows = n; standShare = n ? st / n : 0.2;
       // too many for the hour or the place: the farthest unseen group goes home
       if (liveRows > target * 1.12 + 4 && far >= 0 && hidden(gX[far], gZ[far])) { liveRows -= gN[far]; removeGroup(far); }
@@ -2940,7 +2977,7 @@
       for (let k = L.length - 1; k >= 0; k--) {
         const r = L[k];
         if (S.life[r] === ST.HURT && mG[r] < 0 && mRig[r] < 0 && Math.hypot(S.x[r] - P.x, S.z[r] - P.z) > 70 && hidden(S.x[r], S.z[r])) GS.remove(r);
-        else if (S.life[r] === ST.ALIVE && mG[r] < 0 && mRig[r] < 0 && !S.hide[r] && outOfSight(r)) GS.remove(r);      // an orphan, out of sight
+        else if (S.life[r] === ST.ALIVE && mG[r] < 0 && mRig[r] < 0 && (FULL || !S.hide[r]) && outOfSight(r)) GS.remove(r);      // an orphan, out of sight
       }
     }
     if (t0) STATS.ms = STATS.ms * 0.95 + ((performance.now() - t0)) * 0.05;
@@ -3000,7 +3037,7 @@
       } else {
         for (let k = 0; k < ms.length; k++) {
           const r = ms[k];
-          if (S.life[r] === ST.ALIVE && mRig[r] < 0) S.hide[r] = 0;
+          if (S.life[r] === ST.ALIVE && mRig[r] < 0) S.hide[r] = FULL ? 1 : 0;
         }
       }
     }
@@ -3008,13 +3045,14 @@
   }
   if (CBZ.onUpdate) CBZ.onUpdate(38.5, frame);        // (in every step, never one in three: it picks its own, the crowd's beat)
   if (CBZ.onAlways) CBZ.onAlways(94.8, flushPendingSpawns);
+  if (CBZ.onUpdate) CBZ.onUpdate(38.6, embody);
 
   // a city teardown drops every rig in CBZ.cityPeds: the pool goes with them
   function wrapClear() {
     if (!CBZ.clearCityPeds || CBZ.clearCityPeds._streetWrap) return;
     const orig = CBZ.clearCityPeds;
     const w = function () {
-      for (let r = 0; r < CAP; r++) if (mRig[r] >= 0) { mRig[r] = -1; if (S.life[r] === ST.ALIVE) S.hide[r] = 0; }
+      for (let r = 0; r < CAP; r++) if (mRig[r] >= 0) { mRig[r] = -1; if (S.life[r] === ST.ALIVE) S.hide[r] = FULL ? 1 : 0; }
       POOL.length = 0; poolReady = false;
       return orig.apply(this, arguments);
     };
