@@ -50,7 +50,7 @@ for (const [what, of] of [["till", 0], ["window", 9400], ["window", 24800], ["wi
   assert.ok(rob()); assert.ok(C.verbs.workOf(man), "by his own hands"); assert.equal(left(src), all, "asking takes nothing");
   assert.ok(!C.cityBankDrawerReach || what === "till" || !C.cityBankDrawerReach(x, 0.4, 3, 0), "nobody else's hands in it meanwhile");
   run(src, () => C.moneyWork.held() > 0, what); armed = false; P.pos.set(x + 0.3, 0, -20);
-  if (all < 12000) C.verbs.workOf(man).stop("gun");               // (so little in it that he is done before he notices)
+  C.verbs.workOf(man).stop("gun");                                // (it is empty before he notices by himself)
   run(src, idle, what); assert.ok(left(src) > 0 && left(src) < all, what + ": broken off half way"); assert.ok(heaps().length);
   assert.equal(heaps().reduce((n, b) => n + b.amount, 0), all - left(src));
   assert.ok(man.surrender || man.dead, "his hands come back up"); assert.ok(!man.controlled && !man._keepBusy);

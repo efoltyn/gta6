@@ -1283,7 +1283,7 @@
     const P = CBZ.player; if (!P || P.dead) return false;
     const MW = CBZ.moneyWork, body = !!(MW && CBZ.verbs && CBZ.verbs.work && CBZ.playerChar && CBZ.playerChar.parts && bag.mesh && !bag.goods);
     if (body && bag._by && bag._by !== P) { const J = CBZ.verbs.workOf(bag._by); if (J) J.stop("stopped"); }        // you take it from under his hands
-    if (body && bag.style === "loose" && MW.gather(P, bag)) return true;
+    if (body && bag.style === "loose") return !!MW.gather(P, bag);
     if (body && bag.open && MW.shut(P, bag, function (b, cut) { if (!cut) bagPickup(b); })) return true;
     if (bag.open) bagOpen(bag, false);
     // BOTH HANDS FOR THE BAG: instead of refusing pickup whenever a firearm is

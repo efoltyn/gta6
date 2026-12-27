@@ -319,7 +319,7 @@
     if (!bag) {
       for (let i = 0; i < J.bags.length; i++) {
         const b = J.bags[i];
-        if (!b || b.dead || b.dyed || !b._hotBank) continue;
+        if (!b || b.dead || b.dyed || b.style === "loose" || !b._hotBank) continue;
         const by = b._cbzBy;
         const bx = by && by.pos ? by.pos.x : b.x, bz = by && by.pos ? by.pos.z : b.z;
         if (hyp(bx, bz, P.pos.x, P.pos.z) > 14) continue;
@@ -1028,7 +1028,7 @@
     state: function () {
       return {
         hot: !!J, taken: J ? Math.round(J.taken) : 0, notes: J ? Math.round(J.notes) : 0, bagged: J ? Math.round(J.bagged) : 0,
-        bags: J ? J.bags.length : 0, stars: J ? J.stars : 0, tier: J ? J.tier : null,
+        bags: J ? J.bags.reduce(function (n, b) { return n + (b && !b.dead && b.style !== "loose" ? 1 : 0); }, 0) : 0, stars: J ? J.stars : 0, tier: J ? J.tier : null,
         dye: J && J.dye ? { t: +J.dye.t.toFixed(2), done: J.dye.done, notes: Math.round(J.dye.notes) } : null,
         owed: J ? Array.from(J.men).map(function (e) { return [e[0].name, Math.round(e[1])]; }) : [],
         scene: scene ? { place: scene.lot.building && scene.lot.building.name, room: scene.room.length, calls: scene.calls || 0,

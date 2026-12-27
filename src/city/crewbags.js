@@ -260,7 +260,7 @@
      ============================================================ */
   CB.take = function (p, bag) {
     const MW = CBZ.moneyWork, C = B();
-    if (!bag || !lies(bag) || p._cbzTaking || p._cbzHeldBag || !bag.mesh) return false;
+    if (!bag || bag.style === "loose" || !lies(bag) || p._cbzTaking || p._cbzHeldBag || !bag.mesh) return false;       // (loose notes go into a bag by hand)
     bag._cbzBy = p; p._cbzTaking = bag;
     const clear = function () { if (p._cbzTaking === bag) p._cbzTaking = null; };
     const leave = function () { clear(); if (bag._cbzBy === p) bag._cbzBy = null; bag.carried = false; };

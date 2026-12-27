@@ -1230,7 +1230,6 @@
       return true;
     },
     squadBoard: squadBoard, squadAlight: squadAlight,
-    takeBag: function (ped, bag) { return CBZ.crewBags.take(ped, bag); },       // (city/crewbags.js)
     /* THE PULL-OUT'S BEATS (city/pullout.js): the same door spec the player,
        a companion and a carjack victim go through, for any body at any seat
        of any car. opts: jack/clear/shut/waitMax/run (see carSpec). */
