@@ -1339,8 +1339,8 @@
     const R = CBZ.human && CBZ.human.regions ? CBZ.human.regions(ch) : null;
     if (R && CBZ.paintMesh) {
       const paint = function (list, hex) { if (list) for (let i = 0; i < list.length; i++) if (list[i]) CBZ.paintMesh(list[i], hex); };
-      if (!ch.child && CBZ.charHairSoon) CBZ.charHairSoon(ch, lk.style);
-      paint(R.hair, lk.hair);
+      paint(R.hair, lk.hair);                       // (first: the scalp under it is shaded for its colour)
+      if (CBZ.charHairSoon) CBZ.charHairSoon(ch, ch.child ? CBZ.charHairStyle(ch) : lk.style);
     }
     return true;
   }

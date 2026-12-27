@@ -3273,7 +3273,7 @@
   // blood under it is what came out of it, where it lies. On the seabed it
   // blooms instead (a decal in the dark under the sea is nobody's).
   function landBleed(b, m) {
-    if (b.wet) { CBZ.goreBloom(m.position.x, m.position.y, m.position.z, { amount: 0.4 }); return; }
+    if (b.wet) { const q = m.getWorldPosition(new THREE.Vector3()); CBZ.goreBloom(q.x, q.y, q.z, { amount: 0.4 }); return; }      // (m may be one part of a limb)
     openWound(null, { node: m, site: "piece", exposed: true, lps: b.limb ? 0.006 : 0.002, tau: b.limb ? 10 : 6 });
   }
 

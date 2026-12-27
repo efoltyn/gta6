@@ -240,7 +240,7 @@
   const _faces = new Map(), NONE = -999;
   const X1 = 100, H = 150, Z0 = -70, Z1 = 105;
   function faceOf(k) {
-    let F = _faces.get(k); if (F) return F;
+    let F = _faces.get(k); if (F) return F; if (CBZ.cutFirst) CBZ.cutFirst(() => faceOf(k));
     const FC = CBZ.faces, wide = typeof k === "string", form = wide ? k[1] : null, id = wide ? CBZ.charHeadSurface(form).nose : k;
     const K = FC.solve(id), P = wide ? FC.widest(form) : K.P, L = FC.layout(0), T = L.tri, half = L.half, n = T.length / 2, y0 = Math.round(K.eye[1]) - 72;
     const front = new Float32Array((X1 + 1) * H).fill(NONE), W = Z1 - Z0 + 1, bone = new Float32Array(W * H).fill(999), over = new Float32Array(W * H).fill(999);
@@ -353,7 +353,7 @@
   const _fits = new Map();
   function fit(style, who, far) {
     const shape = (STYLES[style] || {}).shape || style, SH = SHAPES[shape] || SHAPES.wayfarer, key = faceKey(who == null ? "m" : who, far), k = shape + "|" + key;
-    const kept = _fits.get(k); if (kept) return kept;
+    const kept = _fits.get(k); if (kept) return kept; faceOf(key); if (CBZ.cutFirst) CBZ.cutFirst(() => fit(style, who, far));
     if (_fits.size > 8) _fits.delete(_fits.keys().next().value);
     const F = faceOf(key), W = fitFront(SH, F), R = SH.rim, A = SH.arm, fitd = Object.assign({ shape, SH, F, form: F.form, nose: F.id }, W);
     _fits.set(k, fitd); if (SH.goggle) return fitd;
@@ -769,6 +769,7 @@ float ewNoise(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 
     if (own) {
       const S = rig.head && rig.head.geometry && rig.head.geometry._cbzFace, who = R && R.id != null ? R.id : form, strap = !!SHAPES[STYLES[id].shape].goggle, hat = rig._hw && rig._hw.active;
       const on = strap ? "|" + ((rig.skinSlots && rig.skinSlots.hair) || []).map((h) => h.geometry && h.geometry.uuid).join() + "|" + (hat ? hat.key : "") : "";
+      if (S && who !== form && !S.own["eyewear|" + id + on]) fit(id, who);      // (measured first: a piece of its own, character.js faceSoon)
       m.geometry = S && who !== form ? S.get("eyewear|" + id + on, () => cut(id, who, false, strap ? wornOver(rig, fit(id, who)) : null)) : geometry(id, who); m.material = materials(id);
     }
     else { m.geometry = geometry(id, form, true); m.material = crowdMat(); }
@@ -779,18 +780,19 @@ float ewNoise(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 
     if (!st || !rig || !rig.neck || !CBZ.faces || typeof CBZ.charHeadSurface !== "function") return null;
     const m = new THREE.Mesh(new THREE.BufferGeometry(), null);
     m.scale.setScalar(CBZ.charHeadSurface(rig).hk || 1);
-    m.name = "eyewear"; m._ewRig = rig; m.castShadow = false; m.receiveShadow = false; m.userData.eyewear = st; m.userData.clothingPart = "eyewear";
+    m.name = "eyewear"; m.castShadow = false; m.receiveShadow = false; m.userData.eyewear = st; m.userData.clothingPart = "eyewear";
     dress(rig, m); rig._ew = true;
     return m;
   }
   function faceDress(rig) { if (rig && rig.neck) { for (const o of rig.neck.children) if (o.userData.eyewear && o.isMesh) dress(rig, o); if (rig._specs) sync(rig); } }
 
   /* WHO NEEDS THEM TO SEE: one grown person in ten, one in five past forty, nearly every second of the old. His face says so, and which:
-     the same person has the same pair wherever he is met. Nobody has them on a job that takes them off, and the player wears what he bought. */
+     the same person has the same pair wherever he is met. Nobody has them on a job that takes them off, and the player wears what he bought:
+     every body that stands for a player says so in the look it is made from (ownEyes: his own, his photograph, the figure other players see). */
   const SPECS = { m: ["reader", "horn", "steel", "wire", "reader"], f: ["cat", "wire", "horn", "reader", "steel"] };
   const WITHOUT = /^(gang|swat|tactical|soldier|militant|pilot|firefighter|lifeguard|athletic|racer|jockey|wingsuit|stage|ski)/;
   function specsOf(rig, rec) {
-    const id = rig && rig.faceRest && rig.faceRest.id; if (id == null || rig === CBZ.playerChar || !CBZ.faces) return null;
+    const id = rig && rig.faceRest && rig.faceRest.id; if (id == null || rig === CBZ.playerChar || rig.look && rig.look.ownEyes || !CBZ.faces) return null;
     if (rec && (rec.gang || (rec.kit && rec.kit.shades) || WITHOUT.test(rec.id || ""))) return null;
     const p = CBZ.faces.partsOf(id); if (p.form === "c") return null;
     const h = Math.imul(id ^ (id >>> 9) ^ 0x51ed, 0x9e3779b1) >>> 0;

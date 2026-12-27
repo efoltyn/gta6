@@ -889,8 +889,9 @@
     let s = (c.base || 0) * 0.05 + (REACH - Math.min(REACH, c.d)) * 0.5;
     c.unseen = false;
     const t = c.t;
-    const tx = t && t.pos ? t.pos.x : (t && t.x != null ? t.x : null);
-    const tz = t && t.pos ? t.pos.z : (t && t.z != null ? t.z : null);
+    const lying = CBZ.ragdollHips && CBZ.ragdollHips(t);      // (a body: where its middle is, not its feet)
+    const tx = lying ? lying.cx : t && t.pos ? t.pos.x : (t && t.x != null ? t.x : null);
+    const tz = lying ? lying.cz : t && t.pos ? t.pos.z : (t && t.z != null ? t.z : null);
     c.face = 0;
     if (tx != null) {
       let face = faceOf(tx, tz, fx, fz, px, pz);
@@ -1240,9 +1241,9 @@
     }
     if (!pin) return (hasTap || hasAlias || hasHold) ? "card" : null;
     if (!hasTap || !current || !pin.at) return "pill";
-    const P = CBZ.player, t = current.t;
-    const tx = t && t.pos ? t.pos.x : (t && t.x != null ? t.x : null);
-    const tz = t && t.pos ? t.pos.z : (t && t.z != null ? t.z : null);
+    const P = CBZ.player, t = current.t, lying = CBZ.ragdollHips && CBZ.ragdollHips(t);
+    const tx = lying ? lying.cx : t && t.pos ? t.pos.x : (t && t.x != null ? t.x : null);
+    const tz = lying ? lying.cz : t && t.pos ? t.pos.z : (t && t.z != null ? t.z : null);
     if (!P || !P.pos || tx == null) return "pill";
     const yaw = CBZ.cam ? CBZ.cam.yaw : 0, fx = -Math.sin(yaw), fz = -Math.cos(yaw);
     const fc = faceOf(tx, tz, fx, fz, P.pos.x, P.pos.z);

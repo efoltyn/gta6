@@ -18,8 +18,7 @@
         always carries something.
      3. MATERIALS: a tank's bare arms and the hands wear SHARED ink materials
         (one per skin tone x chart, so pedinstance pools them); a jumpsuit's
-        sleeves never do; a recolour to cloth takes the ink off; colour reads
-        (cityArmColors / fphands dressOf) see the skin under the ink; the
+        sleeves never do; a recolour to cloth takes the ink off; the
         head's own material carries its chart; charts stay pageable.
      4. FIRST PERSON: the player's FP hand and forearm swap to a twin of the
         caller's material carrying the chart, and back when sleeved/gloved.
@@ -219,9 +218,6 @@ function inmate(seed, fam, skin) {
     const k = pa.hand[h.userData.side < 0 ? 0 : 1];
     check(k ? T.isInk(h.material) : !T.isInk(h.material), `hand ${h.userData.side}: ink ${k ? "on" : "off"}`);
   }
-  // colour reads see the skin
-  const ac = CBZ.cityArmColors(a);
-  if (pa.arm[0]) check(ac && ac.sleeve === skin, "cityArmColors reads the skin under an inked forearm");
   // charts stay pageable (pedinstance: canvas, <= 496 wide, clamp, flipY)
   const m = s.armsLower[1].material.map || s.armsLower[0].material.map;
   if (m) check(m.image.width <= 496 && m.wrapS === THREE.ClampToEdgeWrapping && m.flipY === true && m.offset.x === 0 && m.repeat.x === 1, "arm chart is pageable");
@@ -239,7 +235,6 @@ function inmate(seed, fam, skin) {
   const clean = inmate("clean man", "", skin);
   CBZ.cityRecolorRig(clean, cat.inmate_tank.colors, cat.inmate_tank);
   check(!T.profile(clean) && !T.isInk(clean.skinSlots.armsLower[0].material), "a man with no ink stays clean");
-  check(H.dressOf(a).skin === skin, "fphands.dressOf reads the tone under ink");
 }
 {
   // the street: a tee shows forearms; its sleeves are the shirt

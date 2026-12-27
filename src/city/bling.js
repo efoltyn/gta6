@@ -228,7 +228,7 @@
       if (p.eyewear) {
         if (!rig || !CBZ.eyewear) continue;
         const m = CBZ.eyewear.make(rig, p.eyewear);
-        if (m) { parent.add(m); out.push(m); CBZ.eyewear.sync?.(rig); }
+        if (m) { m._ewRig = rig; parent.add(m); out.push(m); CBZ.eyewear.sync?.(rig); }
       }
     }
   }

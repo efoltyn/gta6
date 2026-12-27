@@ -1072,7 +1072,7 @@
     if (g) {
       const mesh = new THREE.Mesh(g, material());
       mesh.name = "combat-kit";
-      mesh.castShadow = false; mesh.receiveShadow = false;
+      mesh.castShadow = false; mesh.receiveShadow = true;
       mesh.userData.combatKit = true;
       ch.body.add(mesh);
       K.meshes.push(mesh); K.carrier = mesh;

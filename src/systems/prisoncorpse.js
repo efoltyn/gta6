@@ -79,7 +79,10 @@
   function clear(a) {
     if (!a) return;
     if (CBZ.bodyFall) CBZ.bodyFall.clear(a);
+    if (CBZ.ragdollDrop) CBZ.ragdollDrop(a);
+    if (a._phys) { a._phys.down = 0; a._phys.air = false; }      // (the solver laid him down for good: people stepped over him while he stood there)
     if (a.group) { a.group.rotation.x = 0; a.group.rotation.z = 0; }
+    if (a.char && a.char.neck) a.char.neck.rotation.set(0, 0, 0);      // (no pose of the living turns a head back: he walked off looking over his shoulder)
   }
 
   CBZ.prisonCorpsePlace = place;

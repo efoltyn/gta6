@@ -9007,7 +9007,8 @@
     let ok = false; try { ok = CBZ.ragdollOut(p, car, { pane: pane, side: sd, vx: b.v0x || 0, vz: b.v0z || 0, fit: fit }); } catch (e) {}
     if (!ok) {                                                                                // no slot for him: he lies where he would have come down
       const f = pane === "windshield" || !pane ? (vehicleDims(car).length || 4.6) * 0.5 + 1.4 : 0, w = f ? 0 : sd * ((vehicleDims(car).width || 1.9) / 2 + 0.8);
-      p.pos.set(car.pos.x + dir.z * w + dir.x * f, 0, car.pos.z - dir.x * w + dir.z * f); p.pos.y = CBZ.floorAt ? +CBZ.floorAt(p.pos.x, p.pos.z, (car.group ? car.group.position.y : 0) + 0.5) || 0 : 0;
+      p.pos.set(car.pos.x, car.group ? car.group.position.y : 0, car.pos.z); if (CBZ.bodyMove) CBZ.bodyMove(p.pos, dir.z * w + dir.x * f, 0, dir.z * f - dir.x * w, { posture: "down", cars: false });      // (as far as it is free: what the car hit stands there)
+      p.pos.y = CBZ.floorAt ? +CBZ.floorAt(p.pos.x, p.pos.z, (car.group ? car.group.position.y : 0) + 0.5) || 0 : 0;
       if (p.group) p.group.position.copy(p.pos);
     }
     if (dead && p.kind === "cop" && CBZ.cityHurtCop) CBZ.cityHurtCop(p, harm + 200, { byPlayer: mine, dir: dir, force: 0 });

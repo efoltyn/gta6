@@ -33,7 +33,7 @@
   CBZ.CONFIG = CBZ.CONFIG || {};
   if (CBZ.CONFIG.PROPS_WIRED_V1 == null) CBZ.CONFIG.PROPS_WIRED_V1 = true;
 
-  function dist(a, x, z) { return Math.hypot(a.pos.x - x, a.pos.z - z); }
+  function dist(a, x, z) { const s = CBZ.ragdollHips && CBZ.ragdollHips(a); return s ? Math.hypot(s.cx - x, s.cz - z) : Math.hypot(a.pos.x - x, a.pos.z - z); }      // (a body: to its middle)
   function nearest(list, x, z, test) { let best = null, bd = REACH; for (const p of list) { if (!test(p)) continue; const d = dist(p, x, z); if (d < bd) { bd = d; best = p; } } return best; }
   // EVERY body in reach is a candidate, not only the nearest one: which person
   // you MEAN is the one you are looking at (city/interactions.js scoreOf), and

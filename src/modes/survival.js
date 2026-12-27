@@ -618,7 +618,7 @@
     if (CBZ.cityRecolorRig) CBZ.cityRecolorRig(ch, c, rec);                       // the city's own dresser
     else if (rec.composite && CBZ.cityApplyComposite) {                            // the wardrobe without the city (disaster.html)
       if (CBZ.footwear) CBZ.footwear.restyle(ch, rec, c);
-      CBZ.cityApplyComposite(ch, rec.composite);
+      CBZ.cityApplyComposite(ch, rec.composite, ch._fw ? { style: ch._fw.style, hex: c.shoes } : null);
       flat(s.pelvis, c.legs);                                                      // the hips are the top of the trousers
     } else {                                                                       // no wardrobe at all: the same clothes, flat
       flat(s.torso, c.torso); flat(s.collar, c.collar != null ? c.collar : c.torso);

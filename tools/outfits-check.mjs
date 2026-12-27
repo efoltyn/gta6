@@ -14,7 +14,7 @@
 import { readFileSync } from "node:fs";
 import { loadPeople, lookFor } from "./rig-render.mjs";
 
-const { CBZ, THREE } = loadPeople(["src/core/matrixskip.js", "src/entities/moves.js", "src/entities/gait.js", "src/entities/eyewear.js", "src/entities/combatkit.js", "src/entities/poses.js"]);
+const { CBZ, THREE } = loadPeople(["src/core/matrixskip.js", "src/entities/moves.js", "src/entities/gait.js", "src/entities/eyewear.js", "src/entities/combatkit.js", "src/entities/poses.js", "src/city/itemassets.js", "src/city/carryitems.js"]);
 let ok = 0, bad = 0;
 const say = (good, what, more) => { if (good) ok++; else { bad++; console.log("BAD   " + what + (more ? ": " + more : "")); } };
 const body = (who, extra) => CBZ.makeCharacter(Object.assign(lookFor(who, 0, "long"), extra));

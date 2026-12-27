@@ -1722,6 +1722,7 @@
 
   function releaseSlot(s) {
     if (s.ped) {
+      if (s.fit && s.ped.group) s.ped.group.scale.setScalar(1);      // (thrown out of a seat, and his place taken before he had grown to his own size)
       angles(s.ch); for (let n = 0; n < 2; n++) if (s.hw[n]) handBack(s, n);
       if (s.ped._ragSlot === s.idx) s.ped._ragSlot = null;
       s.ped._ragActive = false;
@@ -1734,7 +1735,6 @@
     s.asleep = false; s.still = 0; s.life = 0; s.thud = false;
     s.kicked = false; s.v.fill(0); s.w.fill(0);
     s.dy.on = false; s.gf = 0; s.calm = 0; s.airT = 0; s.floorT = 0; s.onN = s.onT = 0;
-    if (s.fit && s.ped && s.ped.group) s.ped.group.scale.setScalar(1);
     s.out = null; s.fit = 0;
     s.pin = null; s.wet = s.sea = false; s.seaY = 0; s.seaDy = 0;
     s.owed = 0; s.down = s.lies = s.lain = false; s.press = 0; s.wallT = 0; s.corpseT = 0; s.liftN = 0;
@@ -1895,6 +1895,7 @@
   }
   function start(target, point, dir, imp, fromNet, live, anyMode, vel) {
     if (!anyMode && !allowed()) return false;
+    const zone = _why && _why.zone;                          // (kick() below takes _why for its own)
     if (vel) vel = { vx: vel.vx || 0, vy: vel.vy || 0, vz: vel.vz || 0, wx: vel.wx, wz: vel.wz, loose: vel.loose || 0 };      // (often his own _phys, which bumpPhys is about to clear)
     if (!target) return false;
     if (fromNet) target.dead = true;          // the host's word is law — the rag ev beats the snapshot row
@@ -2004,8 +2005,8 @@
       else if (run && (run.x || run.z)) carry(s, run.x || 0, run.z || 0);
       kick(s, point, dir, imp);
     }
-    if (!fromNet && !s.live && CBZ.netRagEmit) CBZ.netRagEmit(target, point, dir, imp);
-    if (!fromNet && CBZ.netFell && CBZ.city && target === CBZ.city.playerActor && CBZ.player.dead) CBZ.netFell(point, dir, imp);
+    if (!fromNet && !s.live && CBZ.netRagEmit) CBZ.netRagEmit(target, point, dir, imp, zone);
+    if (!fromNet && CBZ.netFell && CBZ.city && target === CBZ.city.playerActor && CBZ.player.dead) CBZ.netFell(point, dir, imp, zone, target);
     return true;
   }
 
@@ -2640,6 +2641,14 @@
     return true;
   };
 
+  // somebody takes hold of a dead man: he lies as he lay, and is nobody's but theirs (systems/verbs.js)
+  CBZ.ragdollLay = function (t) {
+    const s = t && t._ragSlot != null ? slots[t._ragSlot] : null; if (!s || !s.used || s.ped !== t || !t.dead) return false;
+    liveHandoff(s, 0, 0); return true;
+  };
+  // where a dead man lies: his hips (cx, cz). His root stands at his soles for as long as the solver has him. null: his own position is right
+  CBZ.ragdollHips = function (t) { const s = t && t.dead && t._ragSlot != null ? slots[t._ragSlot] : null; return s && s.used && s.ped === t ? s : null; };
+
   // the same body, kept under another record while he comes back in a new one (systems/bodyfall.js keep)
   CBZ.ragdollGive = function (from, to) {
     const s = from && from._ragSlot != null ? slots[from._ragSlot] : null;
@@ -2666,6 +2675,9 @@
      point, dir, imp (~6 a pistol, ~11 a rifle, 13 a close shotgun), how } */
   CBZ.ragdollDie = function (target, o) {
     if (!target || !target.group || !target.group.parent) return false;
+    // on a deck that sails (systems/platforms_moving.js): the solver keeps to the world and the boat would leave him in the air.
+    // The keyed fall goes by where he is on it.
+    const q = target.group.position; if (CBZ.mpSails && CBZ.mpSails(q.x, q.z, q.y)) return false;
     _why = o || null;
     const ok = start(target, o && o.point || null, o && o.dir || null, Math.min(13, o && o.imp || 6), false, false, true);
     _why = null;
@@ -2739,7 +2751,10 @@
     if (!t || !car || !CBZ.carStrike || !CBZ.carStrike.leave || (t === ME && (!CBZ.player || !CBZ.playerChar))) return false;
     if (t === ME) ME._deathSeed = null;
     if (!flung(t, start(t, null, null, 1, false, !t.dead, true, { vx: o.vx, vy: 0, vz: o.vz, wx: 0, wz: 0 }))) return false;
-    outOf(slots[t._ragSlot], car, o);
+    const s = slots[t._ragSlot];
+    // (over the bars there is no roof to get him out under: he flies as he sat, and the first thing in his way stops him. Laid on a
+    // path like the others he came through the wall his bike had stopped at)
+    if (o.pane) outOf(s, car, o); else { CBZ.carStrike.leave(s, car, null); for (let b = 0; b < NB; b++) s.v[b * 3 + 1] += 3; }
     return true;
   };
   /* THE BODY ARRIVES WITH ITS OWN VELOCITY. A man who hits the street from
@@ -2981,13 +2996,16 @@
     try { CBZ.bodyWound(target, _wp, wo); } catch (e) {}
   }
   // guest-side entry: the net layer maps the id (accepts a resolved actor too)
-  CBZ.cityRagdollNet = function (id, p, d, imp) {
+  CBZ.cityRagdollNet = function (id, p, d, imp, zone) {
     const look = CBZ.netPuppetByNid || CBZ.netPedById;
     const t = (id && typeof id === "object") ? id : (look ? look(id) : null);
     if (!t) return false;
     let pt = null, dr = null;
     if (p) { _np.x = p[0] != null ? p[0] : (p.x || 0); _np.y = p[1] != null ? p[1] : (p.y || 0); _np.z = p[2] != null ? p[2] : (p.z || 0); pt = _np; }
     if (d) { _nd.x = d[0] != null ? d[0] : (d.x || 0); _nd.y = d[1] != null ? d[1] : (d.y || 0); _nd.z = d[2] != null ? d[2] : (d.z || 0); dr = _nd; }
-    return start(t, pt, dr, imp || 6, true);
+    _why = zone ? { zone: zone } : null;
+    const ok = start(t, pt, dr, imp || 6, true);
+    _why = null;
+    return ok;
   };
 })();

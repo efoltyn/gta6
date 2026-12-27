@@ -77,7 +77,7 @@
     // a fair skin, as authored: every body material shows its hex on screen
     // through the look curve (world/materials.js)
     skin: 0xdfb7a3, hair: 0x4a3526, shoes: 0x2b2b2b, heritage: "white", face: FACE_OF[0],
-    stripes: 0xc85c00, belt: 0x6b4a2a,
+    stripes: 0xc85c00, belt: 0x6b4a2a, ownEyes: true,      // (spectacles are bought, not dealt: entities/eyewear.js)
     build: playerBuild, hairStyle: playerBuild === "f" ? "long" : "short",
     ...lookOptions(selected),
     stature: measurements?.height || 1, physique: measurements?.physique || "average",
