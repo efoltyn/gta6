@@ -22,7 +22,7 @@ const arena = { root, center: { x: 0, z: 0 }, radius: 60, hills: [], fragile: []
 CBZ.buildDisasterArena = () => arena; CBZ.surv = { arena, floorAt: () => 0, stats: { total: 0 } }; CBZ.CONFIG.RAGDOLL_ANY_MODE = true;
 for (const k of ["registerMode", "on", "onReset", "onModeEnter", "onModeExit", "sfx", "shake", "addFeed", "flashHint"]) if (!CBZ[k]) CBZ[k] = () => {};
 const asked = []; CBZ.shaderQueue = (g) => { g.traverse((o) => { if (o.isMesh) asked.push(o); }); return null; };
-for (const f of ["src/core/matrixskip.js", "src/systems/facial.js", "src/entities/pedinstance.js", "src/entities/survivorbot.js", "src/systems/debris.js", "src/systems/trauma.js", "src/systems/wounds.js", "src/systems/gore.js", "src/city/ragdoll.js", "src/modes/survival.js"])
+for (const f of ["src/core/matrixskip.js", "src/systems/facial.js", "src/entities/pedinstance.js", "src/entities/heritage.js", "src/entities/survivorbot.js", "src/systems/debris.js", "src/systems/trauma.js", "src/systems/wounds.js", "src/systems/gore.js", "src/city/ragdoll.js", "src/modes/survival.js"])
   vm.runInContext(readFileSync(new URL("../" + f, import.meta.url), "utf8"), v.ctx, { filename: f });
 CBZ.surv.arena = arena; CBZ.SURV = Object.assign({ staminaMax: 100, staminaRegen: 10, staminaDrain: 10 }, CBZ.SURV);
 v.updaters.sort((a, b) => a.order - b.order); always.sort((a, b) => a[0] - b[0]);

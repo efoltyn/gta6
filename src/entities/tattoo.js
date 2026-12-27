@@ -1738,7 +1738,7 @@
       if (isInk(m)) return skinOf(m);
       if (!m.map && m.color) return m.color.getHex();
     }
-    return ch.skinTone != null ? ch.skinTone : 0xcf9a72;
+    return ch.skinTone != null ? ch.skinTone : 0xc99b80;
   }
   // -> 1 inked, 0 nothing to do, -1 the chart is still being painted
   function inkMesh(mesh, kind, key, skin) {

@@ -246,12 +246,31 @@
     const r = v0 * (u0 * G[o - 1] + u1 * G[o] + u2 * G[o + 1]) + v1 * (u0 * G[o + GW - 1] + u1 * G[o + GW] + u2 * G[o + GW + 1]) + v2 * (u0 * G[o + 2 * GW - 1] + u1 * G[o + 2 * GW] + u2 * G[o + 2 * GW + 1]);
     return m / r - 1;
   }
+  /* THE WIDEST HEAD OF A FORM, half of it: every point of the mean one as far out as anybody's goes, brows up or drawn together. It is what a hat
+     of one size has to go over. These few [heritage, seed, weight, years] bound all of them to a millimetre (tools/headwear-check.mjs tries others). */
+  const WIDEST = {
+    m: [["eastasian", 20, 2, 2], ["filipino", 4, 0, 0], ["easteuro", 60, 0, 2], ["easteuro", 60, 0, 0], ["black", 33, -2, 2], ["eastasian", 17, 0, 0], ["filipino", 4, 0, 2], ["mideast", 37, -2, 2], ["eastasian", 2, -2, 2], ["easteuro", 12, -2, 0]],
+    f: [["easteuro", 30, 0, 0], ["eastasian", 35, 2, 0], ["mixed", 6, 2, 2], ["white", 23, -2, 0], ["black", 42, 0, 1], ["white", 29, 2, 2], ["mideast", 28, 0, 0], ["centralam", 50, 2, 1], ["easteuro", 3, 0, 0], ["black", 42, 0, 2]],
+    t: [["easteuro", 21, 2, 0], ["eastasian", 21, 0, 0], ["white", 44, -2, 0], ["native", 22, 2, 0], ["carlatino", 37, -2, 0], ["centralam", 40, 0, 0], ["eastasian", 41, 0, 0]],
+    c: [["easteuro", 41, 0, 0], ["eastasian", 26, 2, 0], ["white", 34, -2, 0], ["islander", 29, 2, 0], ["black", 20, 0, 0]],
+  }, _widest = {};
+  function widest(f) {
+    if (_widest[f]) return _widest[f];
+    const B = FORM[f], L = layout(0), Q = normals(whole(B, L, null), L.tri, L.nf), P = B.slice(), out = new Float32Array(N), way = new Float32Array(N * 3);
+    // (how far out along its own ray from the head's middle a skin that moved by d has come: d along the skin's normal, over the ray's)
+    for (let v = 0; v < N; v++) { const o = v * 3, x = B[o], y = B[o + 1] - 122, z = B[o + 2] + 3, l = Math.hypot(x, y, z), q = Math.hypot(Q[o], Q[o + 1], Q[o + 2]) || 1, c = (x * Q[o] + y * Q[o + 1] + z * Q[o + 2]) / l / q; if (KIND[v] !== 1 && KIND[v] !== 3 && c > 0.35) for (let a = 0; a < 3; a++) way[o + a] = Q[o + a] / q / c; }
+    const reach = (v, x, y, z) => { const o = v * 3, r = x * way[o] + y * way[o + 1] + z * way[o + 2]; if (r > out[v]) out[v] = r; };
+    for (const [heritage, seed, weight, years] of WIDEST[f]) { const A = solve(idOf({ form: f, heritage, seed, weight, years })).P; for (let v = 0; v < N; v++) reach(v, A[v * 3] - B[v * 3], A[v * 3 + 1] - B[v * 3 + 1], A[v * 3 + 2] - B[v * 3 + 2]); }
+    const up = new Float32Array(N); for (const k of ["browUp", "browA", "browF"]) { const { idx, d } = change(k); for (let j = 0; j < idx.length; j++) { const v = idx[j], o = v * 3; if (v < N) up[v] = Math.max(up[v], d[j * 3] * way[o] + d[j * 3 + 1] * way[o + 1] + d[j * 3 + 2] * way[o + 2]); } }
+    for (let v = 0; v < N; v++) { const o = v * 3, x = B[o], y = B[o + 1] - 122, z = B[o + 2] + 3, k = (out[v] + up[v]) / (Math.hypot(x, y, z) || 1); P[o] += x * k; P[o + 1] += y * k; P[o + 2] += z * k; }
+    return (_widest[f] = P);
+  }
   const _solid = {};
-  // {face, plain}: a form's own head (or one person's, by id), with its features and without
+  // {face, plain}: a form's own head (or one person's, by id), with its features and without; "+m", "+f", "+t", "+c" the widest of a form
   function solid(k) {
     const key = typeof k === "number" ? "k" + k : k; if (_solid[key]) return _solid[key];
     if (k === "kid") { const c = solid("c"), t = solid("t"), mx = (A, B) => A.map((G, f) => G.map((v, i) => Math.max(v, B[f][i]))); return (_solid.kid = { face: mx(c.face, t.face), plain: mx(c.plain, t.plain) }); }     // (the head that holds both young ones)
-    const L = layout(0), K = typeof k === "number" ? solve(k) : null, f = K ? K.form : FORM[k] ? k : "m", face = fields(whole(K ? K.P : FORM[f], L, null), L, D.unit[f]), o = { face, get plain() { const p = plainOf(face); Object.defineProperty(o, "plain", { value: p }); return p; } };
+    const L = layout(0), K = typeof k === "number" ? solve(k) : null, wide = !K && k[0] === "+", f = K ? K.form : wide ? k[1] : FORM[k] ? k : "m", face = fields(whole(K ? K.P : wide ? widest(f) : FORM[f], L, null), L, D.unit[f]), o = { face, get plain() { const p = plainOf(face); Object.defineProperty(o, "plain", { value: p }); return p; } };
     if (K) { const old = Object.keys(_solid).filter((q) => q[0] === "k" && q !== "kid"); if (old.length > 60) delete _solid[old[0]]; }
     return (_solid[key] = o);
   }
@@ -528,7 +547,8 @@
   }
   function eyesAt(mesh, K) { const k = K.eye[3] / E0[3]; mesh.position.set(0, K.eye[1] / K.U[1] - 0.30, K.eye[2] / K.U[2]); mesh.scale.set(K.eye[0] / E0[0] * D.unit.m[0] / K.U[0], k, k * D.unit.m[2] / K.U[2]); }
   /* A BEARD, A MASK, made for a form's own head, carried onto one face: every corner goes as far as the skin under it does, at rest and in
-     each of CARRY, so a beard hangs on the jaw it grows on. g: in head units, y up from the chin. */
+     each of CARRY, so a beard hangs on the jaw it grows on. g: in head units, y up from the chin. form "+m": it was cut on the widest head of the
+     form (a hat). loose: what stands more than 8 mm off the skin follows it less, and what is that much farther out not at all (a brim). */
   const CARRY = DO.slice(AT.smile - 3), _und = {};
   function underOf(form) {                                                 // which of the near head's triangles lies out in a direction
     if (_und[form]) return _und[form]; const n = 64, T = TRI[0], P = FORM[form], G = [0, 1].map(() => new Int16Array(n * n).fill(-1)), Z = [0, 1].map(() => new Float32Array(n * n));      // [front half, side] by (azimuth, height)
@@ -536,11 +556,11 @@
     for (let t = 0; t < T.length; t += 3) { if (KIND[T[t]] === 1 || KIND[T[t]] === 3) continue; const q = [0, 1, 2].map((k) => { const v = T[t + k] * 3; return [P[v], P[v + 1] - 90, P[v + 2] - 8]; }), a = q.map((p) => ang(p[0], p[1], p[2])), r = (Math.hypot(...q[0]) + Math.hypot(...q[1]) + Math.hypot(...q[2])) / 3, x0 = Math.floor(Math.min(a[0][0], a[1][0], a[2][0]) * n), x1 = Math.ceil(Math.max(a[0][0], a[1][0], a[2][0]) * n), y0 = Math.floor(Math.min(a[0][1], a[1][1], a[2][1]) * n), y1 = Math.ceil(Math.max(a[0][1], a[1][1], a[2][1]) * n); for (let y = Math.max(0, y0); y <= Math.min(n - 1, y1); y++) for (let x = Math.max(0, x0); x <= Math.min(n - 1, x1); x++) { const o = y * n + x, cx = a[0][0] + a[1][0] + a[2][0], cy = a[0][1] + a[1][1] + a[2][1], d = -Math.hypot(cx / 3 * n - x, cy / 3 * n - y) + r * 0.02; if (G[0][o] < 0 || d > Z[0][o]) { G[0][o] = t; Z[0][o] = d; } } }
     return (_und[form] = { G: G[0], n, ang });
   }
-  function carry(g, form, id, alive) {
-    const K = solve(id), U = D.unit[form], B = FORM[form], T = TRI[0], p = g.attributes.position, n = p.count, W = underOf(form), bind = g.userData.on || (g.userData.on = (() => {
+  function carry(g, form, id, alive, loose) {
+    const own = form[form.length - 1], K = solve(id), U = D.unit[own], B = form === own ? FORM[own] : widest(own), T = TRI[0], p = g.attributes.position, n = p.count, W = underOf(own), bind = g.userData.on || (g.userData.on = (() => {
       const o = new Float32Array(n * 6); for (let i = 0; i < n; i++) {
         const x = Math.abs(p.getX(i)) * U[0], y = p.getY(i) * U[1] - 90, z = p.getZ(i) * U[2] - 8, a = W.ang(x, y, z), cx = Math.max(0, Math.min(W.n - 1, a[0] * W.n | 0)), cy = Math.max(0, Math.min(W.n - 1, a[1] * W.n | 0)); let t = W.G[cy * W.n + cx]; for (let r = 1; t < 0 && r < 20; r++) for (let d = -r; d <= r && t < 0; d++) { const X = Math.max(0, Math.min(W.n - 1, cx + d)); t = W.G[Math.min(W.n - 1, cy + r) * W.n + X]; if (t < 0) t = W.G[Math.max(0, cy - r) * W.n + X]; }
-        const l = Math.hypot(x, y, z) || 1, q = [0, 1, 2].map((k) => { const v = T[t + k] * 3, X = B[v], Y = B[v + 1] - 90, Z = B[v + 2] - 8, m = Math.hypot(X, Y, Z), e = Math.hypot(X / m - x / l, Y / m - y / l, Z / m - z / l); return 1 / (e + 0.004); }), s = q[0] + q[1] + q[2]; for (let k = 0; k < 3; k++) { o[i * 6 + k] = T[t + k]; o[i * 6 + 3 + k] = q[k] / s; } } return o; })());
+        let skin = 0; const l = Math.hypot(x, y, z) || 1, q = [0, 1, 2].map((k) => { const v = T[t + k] * 3, X = B[v], Y = B[v + 1] - 90, Z = B[v + 2] - 8, m = Math.hypot(X, Y, Z), e = Math.hypot(X / m - x / l, Y / m - y / l, Z / m - z / l), w = 1 / (e + 0.004); skin += w * m; return w; }), s = q[0] + q[1] + q[2], h = loose ? 1 - sm((l - skin / s - 8) / loose) : 1; for (let k = 0; k < 3; k++) { o[i * 6 + k] = T[t + k]; o[i * 6 + 3 + k] = q[k] / s * h; } } return o; })());
     const E = whole(K.P, layout(0), K.off), F = whole(B, layout(0), null), L = layout(0).left, P = new Float32Array(n * 3), go = (D1, scale) => { const A = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const right = p.getX(i) >= 0; for (let k = 0; k < 3; k++) { const v = bind[i * 6 + k], w = bind[i * 6 + 3 + k], o = (right ? v : L[v]) * 3; A[i * 3] += w * D1[o] / scale[0]; A[i * 3 + 1] += w * D1[o + 1] / scale[1]; A[i * 3 + 2] += w * D1[o + 2] / scale[2]; } } return A; };
     const D0 = new Float32Array(E.length); for (let i = 0; i < D0.length; i++) D0[i] = E[i] - F[i]; const A = go(D0, K.U); for (let i = 0; i < n; i++) { P[i * 3] = p.getX(i) + A[i * 3]; P[i * 3 + 1] = p.getY(i) + A[i * 3 + 1]; P[i * 3 + 2] = p.getZ(i) + A[i * 3 + 2]; }
     const G = new THREE.BufferGeometry(); for (const k in g.attributes) if (k !== "position") G.setAttribute(k, g.attributes[k]); G.setAttribute("position", attr(P, 3)); G.setIndex(g.index); G.userData = Object.assign({}, g.userData);
@@ -550,5 +570,5 @@
   // the jaw open by w (1 all the way): what hangs on it, as a matrix in the head's units
   function jawTurn(m, K, w) { const [y0, z0, a0] = D.jaw, a = a0 * w, c = Math.cos(a), s = Math.sin(a), Uy = K.U[1], Uz = K.U[2], dy = y0 / Uy - 0.30, dz = z0 / Uz; m.set(1, 0, 0, 0, 0, c, -s * Uz / Uy, dy - c * dy + s * Uz / Uy * dz, 0, s * Uy / Uz, c, dz - s * Uy / Uz * dy - c * dz, 0, 0, 0, 1); return m; }
 
-  CBZ.faces = { lidRest, DOWN, carry, CARRY, crowdEyes, eyesAt, teethZ, painted, solid, level, record, hooks, head, brows, lashes, hairs, eyeball, ballAt, eyeCanvas, teeth, jawTurn, moves, pins, onPin, lidEdge, EYE_MAP, IRIS, D, N, COUNT, KIND, FORM, HER: HID, idOf, partsOf, midOf, farOf, solve, layout, whole, normals, corners, lidWays, wayOf, change, DO, AT, under, bytes, M0, SHUT, MID, dice, gs, sm, cl, lerp };
+  CBZ.faces = { lidRest, DOWN, widest, carry, CARRY, crowdEyes, eyesAt, teethZ, painted, solid, level, record, hooks, head, brows, lashes, hairs, eyeball, ballAt, eyeCanvas, teeth, jawTurn, moves, pins, onPin, lidEdge, EYE_MAP, IRIS, D, N, COUNT, KIND, FORM, HER: HID, idOf, partsOf, midOf, farOf, solve, layout, whole, normals, corners, lidWays, wayOf, change, DO, AT, under, bytes, M0, SHUT, MID, dice, gs, sm, cl, lerp };
 })();

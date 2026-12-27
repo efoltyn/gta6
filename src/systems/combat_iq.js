@@ -593,7 +593,31 @@
     if (c.y1 == null) return true;                              // undeclared span = a wall
     const base = c.gy != null ? c.gy : (fy || 0);
     const y0 = c.y0 != null ? c.y0 : base;
-    return (c.y1 - Math.max(y0, base)) >= COVER_MIN_H && (y0 - base) <= 1.2 && (c.y1 - base) >= COVER_MIN_H;
+    if (c.y1 - base < COVER_MIN_H) return false;
+    return y0 - base <= 0.35 || ((y0 - base) <= 1.2 && c.y1 - y0 >= COVER_MIN_H);
+  }
+  /* A STANDING CAR: he goes down behind the bonnet (the engine is what stops a
+     round) or the boot, never the doors, which have a roof over them he cannot
+     shoot across. physics.js keeps those boxes for the feet; they move with the
+     car, so a man behind one that drives off is in the open. */
+  const _carB = [];
+  const carAt = (v) => Math.abs(v.v || 0) < 0.6 && !(CBZ.player && CBZ.player.driving && CBZ.player._vehicle === v);
+  function addCars(cols, px, pz, R) {
+    const L = CBZ.cityCars;
+    if (!L || !L.length || !CBZ.carCollidersNear || !cityMode()) return;
+    for (let i = 0; i < L.length; i++) {
+      const v = L[i];
+      if (!v || !v.pos || Math.abs(v.pos.x - px) > R || Math.abs(v.pos.z - pz) > R || !carAt(v)) continue;
+      const B = CBZ.carCollidersNear(v.pos.x, v.pos.z, 3.2, null, _carB);
+      let roof = null;
+      for (let k = 0; k < B.length; k++) { const c = B[k]; if (c._car === v && c.y0 - c._base > 0.6 && !c._carBedWall && (!roof || c.y1 > roof.y1)) roof = c; }
+      for (let k = 0; k < B.length; k++) {
+        const c = B[k];
+        if (c._car !== v || c === roof || c.y1 - c._base > LOW_H) continue;
+        if (roof && Math.hypot(c.cx - roof.cx, c.cz - roof.cz) < Math.max(roof.hw, roof.hd)) continue;
+        cols.push(c);
+      }
+    }
   }
 
   // the far side of a solid thing, relative to the threat. Cached per actor.
@@ -612,6 +636,7 @@
     const R = opts.range || COVER_R;
     const px = a.pos.x, pz = a.pos.z, fy = a.pos.y || 0;
     const cols = CBZ.queryCollidersNear(px, pz, R, _cols);
+    addCars(cols, px, pz, R);
     let best = null, bestScore = 1e9;
     const dThreatNow = Math.hypot(px - tx, pz - tz);
     for (let i = 0; i < cols.length; i++) {
@@ -678,7 +703,7 @@
   // is this fighter currently standing in the cover it chose?
   IQ.inCover = function (a) {
     const c = a && a._iqCov;
-    if (!c) return false;
+    if (!c || (c.ref && c.ref._car && !carAt(c.ref._car))) return false;
     return Math.hypot(a.pos.x - c.x, a.pos.z - c.z) < 1.6;
   };
 
@@ -790,7 +815,7 @@
       if (c.minX == null || !solidWalk(c, fy, actor)) continue;
       if (x > c.minX - 0.5 && x < c.maxX + 0.5 && z > c.minZ - 0.5 && z < c.maxZ + 0.5) return true;
     }
-    return false;
+    return !!(CBZ.carCollidersNear && CBZ.cityCars && CBZ.cityCars.length && cityMode() && CBZ.carCollidersNear(x, z, 0.4, null, _carB).length);
   }
   // public: other systems (and tools/tactics-check.mjs) may ask the same
   // questions without re-deriving the height filters.
@@ -1765,6 +1790,14 @@
     const prop = CBZ.soldier.gunOf(ch), supp = (a._iqSupp || 0) > 0, load = a._iqLoad > now;
     const armed = armedThreat(tgt), dist = tp ? Math.hypot(tp.x - a.pos.x, tp.z - a.pos.z) : 99;
     S.arms = !!prop;
+    const D = a._drill;
+    if (D) {
+      S.stance = load && D.stance === "stand" && !(D.wade > 0) ? "kneel" : D.stance || "stand"; S.cover = D.cover || null;
+      S.duck = Math.max(D.duck || 0, supp ? 0.35 : 0); S.wade = D.wade || 0; S.over = !!D.over;
+      if (D.down || load) a._muzzleDown = Math.max(a._muzzleDown || 0, now + 60);
+      return;
+    }
+    S.wade = 0;
     const go = P ? !a._iqPlant : spd > 0.9, behind = P && P.cls === "cover" && cv && cv.post && Math.hypot(a.pos.x - P.x, a.pos.z - P.z) < 0.9;
     let st = "stand", cover = null, duck = 0, down = load;
     if (behind) {
@@ -1795,13 +1828,18 @@
     const now = nowMs(), cam = CBZ.camera && CBZ.camera.position, city = cityMode();
     for (let i = LIST.length - 1; i >= 0; i--) {
       const a = LIST[i], ch = bodyOf(a), age = now - (a._iqBrainF || 0);
-      if (!city || !ch || !a.pos || a.dead || age > 600 || age < 0) { letBody(a, ch); a._iqIn = false; LIST[i] = LIST[LIST.length - 1]; LIST.pop(); continue; }
+      if (!city || !ch || !a.pos || a.dead || age > 600 || age < 0) { letBody(a, ch); a._iqIn = false; a._drill = null; LIST[i] = LIST[LIST.length - 1]; LIST.pop(); continue; }
       const dx = cam ? a.pos.x - cam.x : 0, dz = cam ? a.pos.z - cam.z : 0;
       if (dx * dx + dz * dz > BODY_SEE2 || !bodyFree(a, ch)) { letBody(a, ch); continue; }
       stepBody(a, ch, now);
     }
   }
   IQ.bodies = LIST;
+  /* HIS PLACE AND HIS STANCE ARE SOMEBODY ELSE'S TO SAY (men coming off a
+     landing craft, a president's detail): called each frame for him with
+     {stance, duck, cover, wade, over, down: muzzle down}; the shooting, the
+     magazine and the head going down when rounds pass are still his own. */
+  IQ.drill = function (a, d) { a._drill = d || null; if (d) { a._iqBrainF = nowMs(); enlist(a); } };
   /* A ROUND GOING BY. Everybody near its line who is in this fight gets his
      head down (whoever fired it: called for each round that is drawn). */
   IQ.roundPast = function (from, to, by) {

@@ -281,7 +281,7 @@
     const h = look.heritage && RACE[look.heritage];
     if (h) return { african: h[0], asian: h[1], caucasian: h[2] };
     // no heritage on the look: read it off the skin the casting chose
-    const L = lum(look.skin != null ? look.skin : 0xcf9a72);
+    const L = lum(look.skin != null ? look.skin : 0xc99b80);
     const af = Math.max(0, Math.min(1, (0.66 - L) / 0.36));
     const as = (1 - af) * (r() < 0.25 ? 0.35 + 0.5 * r() : 0.08 * r());
     return { african: af, asian: as, caucasian: Math.max(0, 1 - af - as) };
@@ -1647,7 +1647,7 @@
     // shadow under the brow) survive; its linear mean is then scaled to the
     // casting's tone, so the person still matches the cast
     const sm = skinMaterial({ skinTex: tex(sk.map, true), reliefTex: tex(M.skinNormals[ageKey] || M.skinNormals.young_male) });
-    const hex = look.skin != null ? look.skin : 0xcf9a72;
+    const hex = look.skin != null ? look.skin : 0xc99b80;
     const tgt = [((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255];
     // the palest casting hexes are brighter than any real skin's albedo; a
     // textured face shows it (porcelain), so the top end is eased down

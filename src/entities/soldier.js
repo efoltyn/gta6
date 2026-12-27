@@ -26,6 +26,8 @@
        arms:   true: there is a gun in his hands
        ready:  true: he is in it: feet apart, knees soft, behind the gun
        duck:   0..1 how far he makes himself small (rounds coming in)
+       wade:   0..1 how deep he is in water (1: to the hip); over: true: his
+               gun held over his head, not across his chest
        late:   true: another pass has his arms after this one (the city's gun
                discipline, systems/actorweapons.js): no carry here, and the
                reload's hand waits for late()
@@ -168,6 +170,8 @@
     const th = ch._sTorsoHurt; if (th && (th.t -= dt) <= 0) ch._sTorsoHurt = null;
     if (ch._sKick) { ch._sKick *= Math.exp(-13 * dt); if (ch._sKick < 0.01) ch._sKick = 0; }
     if (ch._sRl && !(A && A.kind === "reload")) { if (CBZ.gunReload) CBZ.gunReload.pose(ch._sRl, -1); ch._sRl = null; }
+    const wet = S ? clamp01(S.wade || 0) : 0;
+    ch.wade = wet > 0 || ch.wade > 0.02 ? damp(ch.wade || 0, wet, 7, dt) : 0;
     if (!S) {
       ch._proneFast = A && A.kind === "dive" ? 1 : 0;
       if (ch._sDuck) ch._sDuck = 0;
@@ -266,6 +270,7 @@
       if (moving && ch.body) add(ch, ch.body.rotation, "y", -0.65 * ch.body.rotation.y);
     }
 
+    if (ch.wade > 0) wading(ch, ch.wade, speed);
     // ---- STANCE: the rush (a bound's low run): folded over the rifle, his eyes up
     if (S && S.stance === "rush" && ch.body) {
       const q = Math.min(1, speed / 3);
@@ -341,6 +346,42 @@
       else if (A.kind === "flinch" || A.kind === "stumble") hitPose(ch, A, u, dt, J);
       else if (A.kind === "dive") divePose(ch, A, u, dt, J);
     }
+  }
+
+  /* ---- IN WATER ------------------------------------------------------------
+     To the thigh, a man hauls each leg up out of it and over (the gait lifts
+     them: ch.wade), throws his weight on the one that stands and works his
+     whole trunk round to drag the other through; elbows and gun out of the wet. */
+  function wading(ch, w, speed) {
+    const b = ch.body, m = Math.min(1, speed / 0.8), s = Math.sin(ch.phase || 0);
+    if (!b) return;
+    if (CBZ.spine) CBZ.spine.ask(ch, 1);
+    add(ch, b.rotation, "x", w * (0.05 + 0.17 * m));
+    add(ch, b.rotation, "z", 0.10 * w * m * s);
+    add(ch, b.rotation, "y", 0.16 * w * m * s);
+    if (ch.neck) { add(ch, ch.neck.rotation, "x", -0.12 * w * m); add(ch, ch.neck.rotation, "z", -0.07 * w * m * s); add(ch, ch.neck.rotation, "y", -0.14 * w * m * s); }
+  }
+  function heldUp(ch, dt) {
+    const S = st(ch), b = ch.body, GH = CBZ.gunHold, cam = CBZ.camera, g = ch.group;
+    const want = ch.wade > 0.3 && !(ch._aimHold > 0) && !ch.aimingPose && !(ch.fall && ch.fall.on) && !(ch._proneB > 0.05) ? 1 : 0;
+    const k = ch._wdK = damp(ch._wdK || 0, want, want ? 5 : 8, dt);
+    if (k < 0.02) { ch._wdK = 0; return; }
+    const prop = gunOf(ch);
+    if (!prop || !GH || !GH.free || !b || !prop.parent || !ch.sockets) return;
+    if (cam && g) { const dx = g.position.x - cam.position.x, dz = g.position.z - cam.position.z; if (dx * dx + dz * dz > 55 * 55) return; }
+    const pf = ch.profile, sc = pf && pf.torsoH ? (pf.legUp + pf.legLo + pf.torsoH) / 1.90 : 1, over = !!(S && S.over), sw = Math.sin(ch.phase || 0) * ch.wade;
+    b.updateWorldMatrix(true, false); b.getWorldQuaternion(_rw);
+    prop.updateWorldMatrix(true, false); prop.getWorldQuaternion(_rq);
+    ch.sockets.rightHand.updateWorldMatrix(true, false); ch.sockets.rightHand.getWorldPosition(_rg);
+    if (over) { _rh.set(-0.30 * sc, (2.60 + 0.03 * sw) * sc, 0.26 * sc); _rz.set(-0.86, -0.06 - 0.10 * sw, -0.42).normalize(); _ry.set(0, 1, 0.10); }
+    else { _rh.set(-0.26 * sc, (1.80 + 0.03 * sw) * sc, 0.42 * sc); _rz.set(-0.80, -0.42 - 0.08 * sw, -0.26).normalize(); _ry.set(0.35, 1, -0.10); }
+    b.localToWorld(_rh);
+    _rx.crossVectors(_ry, _rz).normalize(); _ry.crossVectors(_rz, _rx);
+    _rm.makeBasis(_rx, _ry, _rz);
+    _rw.multiply(_q.setFromRotationMatrix(_rm));
+    const e = sstep(0, 1, k);
+    _rg.lerp(_rh, e); _rq.slerp(_rw, e);
+    GH.free(ch, prop, _rg, _rq);
   }
 
   /* ---- BEHIND THE GUN ------------------------------------------------------
@@ -444,6 +485,7 @@
     const A = act(ch);
     if ((ch._sR > 0.01 || ch._sKn > 0) && CBZ.lockCharacterHips) CBZ.lockCharacterHips(ch);
     if (A && A.kind === "reload" && ch.soldier && ch.soldier.late) reloadPose(ch, A, clamp01(A.t / A.dur), dt, ch.low || {});
+    else if (ch.wade > 0 || ch._wdK > 0) heldUp(ch, dt);
   }
 
   /* ---- THE RELOAD -----------------------------------------------------------

@@ -118,8 +118,8 @@
     }
   }
 
-  // one handset: graphite slab, the glass inset on its face, two side keys,
-  // the camera island on the back. Real size; the caller scales it.
+  // the handset before the eye: a black slab, the glass inset on its face, two
+  // side keys. Real size; the caller scales it.
   const GEO = {};
   function geos() {
     if (GEO.body) return GEO;
@@ -135,44 +135,37 @@
     for (const k in GEO) GEO[k]._shared = true;
     return GEO;
   }
-  function build(kind) {
+  function build() {
     ensureCanvas();
     const G = geos();
-    const view = kind === "view";
     const grp = new THREE.Group();
-    grp.name = "phone_" + kind;
-    // (the one before the eye is black whatever the hour: under a noon sky at nine hundred metres it was pale grey)
-    const M = view ? THREE.MeshBasicMaterial : THREE.MeshLambertMaterial, bodyMat = new M({ color: view ? 0x010102 : 0x1d2026, fog: !view }), keyMat = new M({ color: view ? 0x040507 : 0x3a3e46, fog: !view });
-    const glassMat = view ? screenMat.clone() : screenMat;
+    grp.name = "phone_view";
+    // (black whatever the hour: under a noon sky at nine hundred metres it was pale grey)
+    const bodyMat = new THREE.MeshBasicMaterial({ color: 0x010102, fog: false }), keyMat = new THREE.MeshBasicMaterial({ color: 0x040507, fog: false });
     const body = new THREE.Mesh(G.body, bodyMat);
     grp.add(body);
-    const glass = new THREE.Mesh(G.glass, glassMat);
+    const glass = new THREE.Mesh(G.glass, screenMat.clone());
     glass.position.set(0, 0, BODY.d / 2 + 0.0002);
     grp.add(glass);
-    let camFeed = null;
-    if (view) {
-      const pw = (CAM_VP.w / CW) * GLASS.w, ph = (CAM_VP.h / CH) * GLASS.h;
-      const cx = ((CAM_VP.x + CAM_VP.w / 2) / CW - 0.5) * GLASS.w;
-      const cy = (0.5 - (CAM_VP.y + CAM_VP.h / 2) / CH) * GLASS.h;
-      const fm = new THREE.MeshBasicMaterial({ color: 0x0b1016, fog: false, toneMapped: false, transparent: true, depthWrite: false });
-      camFeed = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph), fm);
-      camFeed.position.set(cx, cy, BODY.d / 2 + 0.00055);
-      camFeed.visible = false;
-      grp.add(camFeed);
-    }
+    const pw = (CAM_VP.w / CW) * GLASS.w, ph = (CAM_VP.h / CH) * GLASS.h;
+    const cx = ((CAM_VP.x + CAM_VP.w / 2) / CW - 0.5) * GLASS.w;
+    const cy = (0.5 - (CAM_VP.y + CAM_VP.h / 2) / CH) * GLASS.h;
+    const fm = new THREE.MeshBasicMaterial({ color: 0x0b1016, fog: false, toneMapped: false, transparent: true, depthWrite: false });
+    const camFeed = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph), fm);
+    camFeed.position.set(cx, cy, BODY.d / 2 + 0.00055);
+    camFeed.visible = false;
+    grp.add(camFeed);
     const k1 = new THREE.Mesh(G.key, keyMat); k1.position.set(BODY.w / 2 + 0.0006, 0.03, 0); grp.add(k1);
     const k2 = new THREE.Mesh(G.key, keyMat); k2.position.set(-BODY.w / 2 - 0.0006, 0.035, 0); grp.add(k2);
     const lens = new THREE.Mesh(G.lens, keyMat); lens.position.set(-0.016, 0.052, -BODY.d / 2 - 0.0007); grp.add(lens);
     grp.userData.glass = glass; grp.userData.body = body; grp.userData.camFeed = camFeed; grp.userData.keys = [k1, k2];
     grp.traverse(function (o) {
       o.castShadow = false; o.receiveShadow = false;
-      if (view) {
-        // the handset you are looking at: drawn after the world (the depth clear
-        // in first person, depthTest off in third), never culled, never fogged
-        o.frustumCulled = false;
-        if (o.material) { o.material.transparent = true; o.material.depthWrite = o !== camFeed; }
-        o.renderOrder = o === camFeed ? 1005 : (o === glass ? 1004 : 1003);
-      } else o.userData.dynamic = true;
+      // drawn after the world (the depth clear in first person, depthTest off
+      // in third), never culled, never fogged
+      o.frustumCulled = false;
+      if (o.material) { o.material.transparent = true; o.material.depthWrite = o !== camFeed; }
+      o.renderOrder = o === camFeed ? 1005 : (o === glass ? 1004 : 1003);
     });
     return grp;
   }
@@ -192,7 +185,7 @@
   function lens() { return (CBZ.cockpitLens && CBZ.cockpitLens()) || CBZ.camera; }
   function view() {
     if (VIEW) { const c = lens(); if (c && VIEW.parent !== c) c.add(VIEW); return VIEW; }
-    VIEW = build("view"); orient(VIEW);
+    VIEW = build(); orient(VIEW);
     VIEW.visible = false;
     if (lens()) lens().add(VIEW);
     return VIEW;
@@ -221,8 +214,13 @@
     if (VIEW && VIEW.userData && VIEW.userData.camFeed) VIEW.userData.camFeed.visible = false;
     if (F) { try { F.setCam(null); } catch (e) {} }
   }
-  // helditems.js asks for the prop the body holds in third person
-  CBZ.phoneBuildProp = function () { return build("tp"); };
+  // the one his body holds in third person: the telephone everybody has
+  // (city/carryitems.js), what is on the glass live
+  CBZ.phoneBuildProp = function () {
+    const m = CBZ.itemAssetBaked && CBZ.itemAssetBaked(null, null, null, { kind: "phone", hand: 1, screen: "off", shell: 0x101216 }); if (!m) return null;
+    ensureCanvas(); const G = geos(), glass = new THREE.Mesh(G.glass, screenMat); glass.scale.set(0.0665 / GLASS.w, 0.1425 / GLASS.h, 1); glass.position.z = 0.0054; glass.userData.dynamic = true; m.add(glass);
+    return m;
+  };
 
   // ---------------------------------------------------------------- state
   const ST = { open: false, app: "home", tradeQty: 1, sSel: null, sPicker: false, sFilter: "Public", sIndustry: "", sReturn: 0,

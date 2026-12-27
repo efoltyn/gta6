@@ -221,7 +221,7 @@
     const cam = CBZ.camera && CBZ.camera.position; if (!AP || !cam || !L.length) return; clock += dt; const W = ways(AP), far = CBZ.deviceClass === "phone" ? 26 : 45; let waved = false;
     for (const t of L) {
       const p = t.p; if (!p.char || p.dead || !p.group || !p.group.visible || hyp(p.pos.x - cam.x, p.pos.z - cam.z) > far) { if (t.pose) pose(t, null); continue; } const st = t.st, sits = !!p._propSeat;
-      if (p.moveOrder || !/^(loaf|line|queue|stand|sit|bags|gate|arch)$/.test(st) || CBZ.moves && CBZ.moves.busy && CBZ.moves.busy(p)) { pose(t, null); t.nx = t.ny = 0; t.hold = 0; continue; }
+      if (p.moveOrder || !/^(loaf|line|queue|stand|sit|bags|gate|arch)$/.test(st) || CBZ.moves && CBZ.moves.busy && CBZ.moves.busy(p)) { pose(t, null); t.nx = t.ny = 0; continue; }
       if (st === "line" && t.desk && t.desk.line[0] === t && t.served) {
         const D = t.desk, on = (t.w0 || 8) - t.w, give = pulse(0.3, 2.1, on), take = pulse((t.w0 || 8) - 1.9, (t.w0 || 8) - 0.1, on), q = D.kiosk ? null : (D.man && !D.man.dead && D.manT > clock ? D.man : (D.manT = clock + 3, D.man = agent(t.ap, D.x < D.out ? D.x - 1.6 : D.x + 1.6, D.z))); pose(t, null);
         if (D.kiosk) { reach(p, 0.9, -1.05 + 0.1 * Math.sin(clock * 5 + t.k), -0.5); head(t, dt, 0.3, 0); continue; }
@@ -235,11 +235,11 @@
       if (st === "gate") { pose(t, null); reach(p, 0.8, -0.7, -1.1); head(t, dt, 0.25, 0); continue; }
       const len = 8 + t.k % 6, turnNo = Math.floor(clock / len + t.k * 0.37), r = H(t.k, turnNo, 0xa2), at = (clock / len + t.k * 0.37) % 1; let x = 0, y = 0.35 * (H(t.k, Math.floor(clock * 0.45 + t.k), 0xa3) - 0.5), v = null, hold = 0;
       if (sits && t.k % 5 === 0) { x = 0.52; y = t.k % 2 ? 0.22 : -0.22; }                             // (he sleeps: a head on its own chest, till his gate is called)
-      else if (r < 0.4) { hold = 1; x = 0.42; y = 0; }
+      else if (r < 0.4) { hold = 1; x = 0.06; y = 0; }
       else if (r < 0.52 && !sits) { v = "phone"; y *= 0.5; }
       else if (r < 0.66 && !sits) v = "foldarms";
       else if (r < 0.86 && st !== "sit") { x = -0.24; y = 0.25 * Math.sin(at * 6.3); }
-      pose(t, v); t.hold = (t.hold || 0) + (hold - (t.hold || 0)) * Math.min(1, dt * 4); if (t.hold > 0.03) { reach(p, t.hold, sits ? -0.72 : -0.66, -1.45); if (t.hold > 0.55 && CBZ.cityPhoneInHand) CBZ.cityPhoneInHand(p); } else if (v === "phone" && CBZ.cityPhoneInHand) CBZ.cityPhoneInHand(p);
+      pose(t, v); if (hold && CBZ.carry) CBZ.carry.phone(p.char, "read");
       if (v !== "phone") head(t, dt, x, y);
     }
   }

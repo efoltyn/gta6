@@ -900,7 +900,7 @@
   /* THE SKIN every instanced man wears: the mean of studio.js's six cast
      tones, RAW (character.js sets skin unconverted; outfits.js converts cloth
      only), so the instanced face matches the rigs beside it. */
-  const MAN_SKIN = 0x996f50;
+  const MAN_SKIN = 0x9a6e53;
 
   function buildMen() {
     // the men past the rig band: the real human, one group of the one crowd

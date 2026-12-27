@@ -128,8 +128,8 @@
 
     // VERTICAL FOREGRIP: rail clamp + a finger-grooved grip, raked like a
     // pistol grip (top forward)
-    const VR = 0.10, vTop = [572, -46];
-    K.prof(g, "mgl.vClamp", PS([[554, -37], [590, -37], [590, -47], [554, -47]]), 30 * S, park, { bevel: 1 * S });
+    const VR = 0.10, vTop = [586, -46];
+    K.prof(g, "mgl.vClamp", PS([[568, -37], [604, -37], [604, -47], [568, -47]]), 30 * S, park, { bevel: 1 * S });
     // (a side profile with chamfered edges: its section is the rounded
     // square the off hand's grasp closes on, finger grooves up the front)
     const VD = 36, VB = 5, vn = [Math.cos(VR), -Math.sin(VR)];

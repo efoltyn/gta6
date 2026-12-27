@@ -137,7 +137,7 @@
   // character rigs (1,680+ meshes) at prison init.
   function makeFaceEntry(pi) {
     const fem = false;   // a men's prison (ambientstate.js S.fem is 0 for every inmate)
-    const rig = CBZ.makeCharacter({ legs: 0xff7a1a, torso: 0xff7a1a, collar: 0xff9747, arms: 0xff7a1a, skin: 0xd8a177, hair: 0x2a2018, stripes: 0xc85c00, shoes: 0x2b2b2b, build: fem ? "f" : "m", longHair: fem && Math.random() < 0.6 });
+    const rig = CBZ.makeCharacter({ legs: 0xff7a1a, torso: 0xff7a1a, collar: 0xff9747, arms: 0xff7a1a, skin: 0xd0a389, hair: 0x2a2018, stripes: 0xc85c00, shoes: 0x2b2b2b, build: fem ? "f" : "m", longHair: fem && Math.random() < 0.6 });
     rig.group.position.y = FAR_AWAY;
     rig.group.visible = false;
     root.add(rig.group);                                 // under the crowd root → hides with it off-escape

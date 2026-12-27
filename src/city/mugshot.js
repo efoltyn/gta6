@@ -155,11 +155,11 @@
       : (ch ? !!wornKind : !!(rec && (rec.cop || rec.cap)));
     return {
       rec: rec,
-      skin: spec.skin != null ? spec.skin : (ch && ch.skinTone != null ? ch.skinTone : 0xcf9a72),
+      skin: spec.skin != null ? spec.skin : (ch && ch.skinTone != null ? ch.skinTone : 0xc99b80),
       hair: spec.hair != null ? spec.hair : hexOf(hm, 0x4a3526),
       hairStyle: spec.hairStyle || (hm && hm.userData ? hm.userData.hairStyle : null) || null,
       // his own face and growth, as he was made (entities/character.js): the nose, the lips, the eyes, the beard
-      own: ch && ch.look ? Object.assign({}, ch.look, ch.faceRest ? { faceId: ch.faceRest.id } : null) : own || null,
+      own: ch && ch.look ? Object.assign({}, ch.look, ch.faceRest ? { faceId: ch.faceRest.id } : null) : own || spec.own || null,
       build: spec.build || ((p && p.gender === "f") ? "f" : "m"),
       age: spec.age !== undefined ? spec.age : (p ? p.ageYears : null),
       cap: cap, capColor: capHex, capKind: wornKind || (rec && rec.hat) || undefined,

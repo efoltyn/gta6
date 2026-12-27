@@ -467,7 +467,7 @@
     polymer: new THREE.MeshLambertMaterial({ color: 0x232a24 }),
     brass: new THREE.MeshLambertMaterial({ color: 0xd6a33b, emissive: 0x2b1600, emissiveIntensity: 0.2 }),
     redShell: new THREE.MeshLambertMaterial({ color: 0x9d2523, emissive: 0x210000, emissiveIntensity: 0.12 }),
-    skin: lookMat(new THREE.MeshLambertMaterial({ color: 0xf0c39a })),   // the player's skin (entities/player.js)
+    skin: lookMat(new THREE.MeshLambertMaterial({ color: 0xe8c4b4 })),   // the player's skin (entities/player.js)
   };
 
   function box(parent, sx, sy, sz, mat, x, y, z, rx, ry, rz) {
@@ -617,7 +617,7 @@
       clearFiringFore(model, fire);
     }
     // the firing hand's hold, for a bolt it leaves to work (fpReloadHands)
-    if (fire) { fire.userData.basePos = fire.position.clone(); fire.userData.pose0 = fire.userData.pose; }
+    if (fire) { fire.userData.basePos = fire.position.clone(); fire.userData.baseQ = fire.quaternion.clone(); fire.userData.pose0 = fire.userData.pose; }
     const solids = FPH.solidsOf(model, model);
     const gr = model.userData.grips, hold = gr && gr.hold;
     const fg = fire && fire.userData.grasp;
@@ -900,7 +900,7 @@
   // the live body every frame by fphands.dressOf (heritage skin comes through
   // the rig). The jumpsuit literals are only the floor with no body at all.
   const FIST_SLEEVE_FALLBACK = 0xff7a1a;
-  const FIST_SKIN_FALLBACK = 0xf0c39a;
+  const FIST_SKIN_FALLBACK = 0xe8c4b4;
   const fistSleeve = lookMat(new THREE.MeshLambertMaterial({ color: FIST_SLEEVE_FALLBACK }));
   const fistUpper = lookMat(new THREE.MeshLambertMaterial({ color: FIST_SLEEVE_FALLBACK }));
   const HAND_K = 1.9;                 // FP hand size (the viewmodel world is ~2x real)
@@ -972,7 +972,6 @@
   // seconds since a BOLT gun's shot: its bolt is worked by the firing hand
   // (published as CBZ.fpsBoltCycle 0..1; systems/gunhands.js CBZ.gunReload)
   let boltT = -1;
-  const _fpWork = [0, 0, 0, 0, 0];
   const BOLT_DELAY = 0.12, BOLT_DUR = 0.85;
   let punchT = 0;
   // BLOOM: an extra spread term (radians) that GROWS while moving + auto-firing
@@ -1622,11 +1621,17 @@
     for (let o = obj; o && o !== root; o = o.parent) { o.updateMatrix(); out.premultiply(o.matrix); }
     return out;
   }
-  // the middle of a hand's palm, in the gun's model space
-  function fpPalm(model, hand, out) {
+  // where a hand takes hold in a pose (a closed hand: the middle of its fist), in the gun's model space
+  const _fr = new THREE.Vector3();
+  function palmAt(hand, pose, out) {
+    if (pose === "card" || /^(hold|grip)/.test(pose)) FPH.contactOf(pose, out); else out.fromArray(HAND_PALM);
+    out.x *= hand.userData.side;
+    return out;
+  }
+  function fpPalm(model, hand, out, at) {
     hand.updateMatrix();
-    out.set(hand.userData.side * HAND_PALM[0], HAND_PALM[1], HAND_PALM[2]).applyMatrix4(hand.matrix);
-    return out.applyMatrix4(chainTo(hand.parent, model, _fh));
+    if (at) out.copy(at); else out.set(hand.userData.side * HAND_PALM[0], HAND_PALM[1], HAND_PALM[2]);
+    return out.applyMatrix4(hand.matrix).applyMatrix4(chainTo(hand.parent, model, _fh));
   }
   // the pouch, below the lens, in the gun's model space
   function fpPouch(model, hand, key, out) {
@@ -1634,10 +1639,12 @@
     out.set(P[0] * k, P[1] * k, P[2] * k).applyMatrix4(_vmInv);            // camera -> vm
     return out.applyMatrix4(_fmv.copy(chainTo(model, vm, _fh)).invert());  // vm -> model
   }
-  // put this hand's palm on the path at p (rows from the one table)
-  function fpWalk(model, hand, rows, p, side, pouchKey) {
-    const RLk = CBZ.gunReload, s = RLk.seg(rows, p);
+  // put this hand on the path at p (rows from the one table): what it closes on, how it lies there, the fingers
+  const _lqa = new THREE.Quaternion(), _lqb = new THREE.Quaternion(), _lqp = new THREE.Quaternion(), _fra = new THREE.Vector3(), _frb = new THREE.Vector3();
+  function fpWalk(model, hand, rows, p, side, pouchKey, handgun) {
+    const RLk = CBZ.gunReload, s = RLk.seg(rows, p), sd = side < 0 ? "l" : "r", home = hand.userData.pose0;
     fpPalm(model, hand, _fg);                        // at home (the caller homed it)
+    _lqp.setFromRotationMatrix(_fmv.extractRotation(chainTo(hand.parent, model, _fh)));
     const at = (key, out) => (key === "support" || key === "grip")
       ? (hand.userData.reloadOnly ? fpPouch(model, hand, pouchKey, out) : out.copy(_fg))
       : key === "pouch" ? fpPouch(model, hand, pouchKey, out)
@@ -1646,17 +1653,66 @@
     _ft.lerpVectors(_fa, _fb, s.u);
     // bow the path out to the hand's own side and down, clear of the gun
     if (s.arc > 0) { _ft.x += side * s.arc * 0.7; _ft.y -= s.arc; }
+    // (at the pouch it already lies as it will at the part it is bringing the thing to, or still as at the one it left)
+    const nx = s.dwell && s.a === "pouch" && rows[s.i + 1] ? rows[s.i + 1][3] : null;
+    const La = RLk.lie(sd, nx || (s.a === "pouch" ? s.b : s.a), handgun), Lb = RLk.lie(sd, nx || (s.b === "pouch" ? s.a : s.b), handgun);
+    if (La) _lqa.copy(La.q); else _lqa.copy(_lqp).multiply(hand.quaternion);
+    if (Lb) _lqb.copy(Lb.q); else _lqb.copy(_lqp).multiply(hand.quaternion);
+    const pa = La ? La.pose : home, pb = Lb ? Lb.pose : home, rec = RLk.recipe(model), full = rec && p > rec.grab && p < rec.seat;
+    const pose = s.dwell || full ? (s.u < 0.5 ? pa : pb) : s.u < 0.12 ? pa : s.u > 0.88 ? pb : "relaxed";
+    palmAt(hand, La ? pa : "", _fra); palmAt(hand, Lb ? pb : "", _frb);
+    hand.userData.palm = _fra.lerp(_frb, s.u);
+    hand.quaternion.copy(_lqa).slerp(_lqb, s.u).premultiply(_lqp.invert());
     // move the wrist by what the palm must move, in the hand's parent space
+    fpPalm(model, hand, _fq, hand.userData.palm);
     _fhi.copy(chainTo(hand.parent, model, _fh)).invert();
-    _ft.applyMatrix4(_fhi); _fq.copy(_fg).applyMatrix4(_fhi);
+    _ft.applyMatrix4(_fhi); _fq.applyMatrix4(_fhi);
     hand.position.add(_ft).sub(_fq);
-    FPH.setPose(hand, s.dwell ? "grip" : "relaxed");
+    FPH.setPose(hand, pose);
     return s;
   }
+  /* THE TRIGGER FINGER lies straight along the frame until he shoots, goes in as he
+     does, stays for the next round and comes out again. */
+  let trigK = 0;
+  function triggerFinger(fire, dt) {
+    const G = fire && fire.userData.grasp;
+    if (!G || !G.shot) return;
+    const on = !(fps.reloading > 0) && (sinceShot < 0.6 || (triggerHeld && fps.rounds[fps.weapon] > 0));
+    trigK = clampTo(trigK + (on ? dt / 0.06 : -dt / 0.2), on && sinceShot < 0.1 ? 0.67 : 0, 1);
+    const P = FPH.trigPoses(G);
+    fire.userData.pose0 = P[Math.round(trigK * (P.length - 1))];
+  }
+  // every frame from the hold: the hands are placed, not accumulated
+  function homeHands(fire, sup) {
+    for (let i = 0; i < 2; i++) {
+      const h = i ? sup : fire, u = h && h.userData;
+      if (!u || !u.basePos) continue;
+      h.position.copy(u.basePos); if (u.baseQ) h.quaternion.copy(u.baseQ);
+      FPH.setPose(h, u.pose0);
+    }
+  }
+  /* A RELOAD IS WORKED IN SIGHT: the part being worked comes up before the eye, the
+     gun turned to the off hand (CBZ.gunReload fp rows), and goes back the same way.
+     It gives under the magazine going home and under the handle being drawn. */
+  let workK = 0;
+  const smoothstep01 = (u) => { u = u < 0 ? 0 : u > 1 ? 1 : u; return u * u * (3 - 2 * u); };
+  function isHandgun() { const w = WEAPONS[fps.weapon]; return !!(CBZ.holds && w && CBZ.holds.classOf(w) !== "long"); }
+  const _wkE = new THREE.Euler(), _wkQ = new THREE.Quaternion(), _wkP = new THREE.Vector3(), _wkA = new THREE.Vector3();
+  function applyWork(model, fire, dt) {
+    const RLk = CBZ.gunReload, rp = CBZ.gunReloadPose ? CBZ.gunReloadPose() : null, p = rp && rp.active ? rp.p : -1, want = p >= 0 && p < 0.9 ? 1 : 0;
+    workK += (want - workK) * (1 - Math.exp(-11 * (dt || 0)));
+    if (Math.abs(want - workK) < 1e-3) workK = want;
+    const handgun = isHandgun(), W = workK > 0 && RLk && fire && model.userData.grips ? RLk.fpWork(model, handgun) : null;
+    if (!W) return;
+    const k = worldScaleInVm(fire), c = W.rec.charge, push = Math.exp(-Math.pow((p - W.rec.seat) / 0.022, 2)), pull = p >= 0 && c && p > c[0] && p < c[1] ? Math.sin(Math.PI * (p - c[0]) / (c[1] - c[0])) : 0;
+    _wkQ.setFromEuler(_wkE.set(W.turn[0] + 0.05 * push - 0.04 * pull, W.turn[1], W.turn[2], "YXZ"));
+    _wkP.copy(W.p).applyMatrix4(chainTo(model, vm, _fh)).applyQuaternion(_wkQ);
+    const out = c && W.rec.fpCharge && p > W.rec.seat ? smoothstep01((p - W.rec.seat) / 0.05) * W.rec.fpCharge * (handgun ? 0.4 : 1) : 0;
+    _wkA.set(W.at[0], W.at[1] + 0.014 * push - 0.15 * out, W.at[2] + 0.02 * pull - out).multiplyScalar(k).sub(_wkP);
+    vm.position.lerp(_wkA, workK); vm.quaternion.slerp(_wkQ, workK);
+    vm.updateMatrix(); _vmInv.copy(vm.matrix).invert();
+  }
   function fpReloadHands(model, fire, sup) {
-    // every frame from the hold: the hands are placed, not accumulated
-    if (fire && fire.userData.basePos) { fire.position.copy(fire.userData.basePos); FPH.setPose(fire, fire.userData.pose0); }
-    if (sup && sup.userData.basePos) { sup.position.copy(sup.userData.basePos); FPH.setPose(sup, sup.userData.pose0); }
     const RLk = CBZ.gunReload;
     if (!RLk || !model || !model.userData.grips) return -1;
     const rp = CBZ.gunReloadPose ? CBZ.gunReloadPose() : null;
@@ -1666,12 +1722,13 @@
     if (!(p >= 0) && !cycle) { if (model.userData._reloadRig) RLk.pose(model, -1); return -1; }
     const style = RLk.styleOf(model);
     RLk.pose(model, p, { cycle: cyc, drop: "fall" });          // the parts first: hands go where they ARE
-    if (p >= 0 && rec.l && sup) fpWalk(model, sup, rec.l, p, -1, style === "rocket" ? "rocket" : "l");
+    const handgun = isHandgun();
+    if (p >= 0 && rec.l && sup) fpWalk(model, sup, rec.l, p, -1, style === "rocket" ? "rocket" : "l", handgun);
     const rrows = p >= 0 ? rec.r : cycle && cycle.r;
-    if (rrows && fire && fire.userData.basePos) fpWalk(model, fire, rrows, p >= 0 ? p : cyc, 1, "r");
+    if (rrows && fire && fire.userData.basePos) fpWalk(model, fire, rrows, p >= 0 ? p : cyc, 1, "r", handgun);
     if (p >= 0) {
       const carrier = rec.carry === "r" ? fire : sup;
-      if (carrier) RLk.pose(model, p, { cycle: cyc, drop: "fall", hand: fpPalm(model, carrier, _fc) });
+      if (carrier) RLk.pose(model, p, { cycle: cyc, drop: "fall", hand: fpPalm(model, carrier, _fc, carrier.userData.palm) });
     }
     return p;
   }
@@ -1730,7 +1787,6 @@
     if (rh) rh.visible = false;
     const sup = model && (model.userData.fpSupport ||
       (rh && CBZ.gunReloadPose && CBZ.gunReloadPose().active ? rh : null));
-    fpReloadHands(model, fire, sup);
     /* HOW MANY HANDS (systems/actorweapons.js CBZ.holds): a handgun is two
        hands only down the sights, one at the hip; the off hand comes up onto
        the gun with the sight blend and drops back out of the frame below
@@ -1740,7 +1796,11 @@
     // the hip carry where the body's arms hold this gun (fitHip), blended out down the sights
     const twoHip = !!(model && model.userData.fpSupport && CBZ.holds && w0 && CBZ.holds.hands(w0, { view: "fp", aimed: false }) >= 2);
     const adsK = CBZ.fpsAdsK ? CBZ.fpsAdsK() : 0;
-    if (!(fps.reloading > 0)) applyHip(model, fire, twoHip ? model.userData.fpSupport : null, adsK);
+    triggerFinger(fire, armDt);
+    homeHands(fire, sup);
+    applyHip(model, fire, twoHip ? model.userData.fpSupport : null, adsK);
+    applyWork(model, fire, dt);
+    fpReloadHands(model, fire, sup);
     standTo(fire, twoHip || k2 > 0.02 ? sup : null, twoHip, adsK);
     armR.visible = !!fire;
     if (fire) gunArm(0, fire, armR);
@@ -1910,8 +1970,8 @@
       const s = inHipLens(h, _hpM, k, _hpA);
       cost += (i ? 3 : long ? 0.8 : 3) * beyond(s.y, 0.2, i ? 0.62 : 0.70) + (i ? 2 * beyond(s.x, -0.6, 0.62) : 4 * beyond(s.x, 0.17, 0.40)) + (long ? 6 * beyond(s.z, 0.10, 0.70) : 8 * beyond(s.z, 0.30, 0.40));
     }
-    // the end of the stock stays out of the frame
-    if (A.stock) {
+    // the end of a stock at the shoulder stays out of the frame
+    if (long && A.stock) {
       const s = inHipLens(model, A.stock.pos, k, _hpA);
       if (s.z > 0.02) cost += 4 * Math.max(0, Math.min(1.08 - Math.abs(s.x), 1.08 - s.y));
     }
@@ -5351,6 +5411,7 @@
       kickView(pitchKick, yawKick);
       shotsInBurst++;
     }
+    if (CBZ.gunHold && CBZ.gunHold.shot) CBZ.gunHold.shot(CBZ.playerChar, w.key);
     pumpT = w.pump ? 1 : pumpT;
     if (w.fireMode === "bolt") boltT = 0;       // up, back, forward, down before the next round
 
@@ -6661,7 +6722,7 @@
       // a car door beat (CBZ.moves board/alight) carries the head down into
       // the cabin and back out: the lens rides the head, not a fixed 1.65 m
       const carEye = CBZ.moves && CBZ.moves.eyeY ? CBZ.moves.eyeY(p) : null;
-      eye.set(p.pos.x, carEye != null ? carEye : p.pos.y + eyeH + bobY, p.pos.z).addScaledVector(right, bobX);
+      eye.set(p.pos.x, carEye != null ? carEye : p.pos.y + eyeH + bobY - (CBZ.verbs && CBZ.verbs.fpDip ? CBZ.verbs.fpDip() : 0), p.pos.z).addScaledVector(right, bobX);
       CBZ.camera.position.copy(eye);
       tmp.copy(eye).add(fwd);
       CBZ.camera.lookAt(tmp);
@@ -6781,6 +6842,7 @@
 
     const w = weapon();
     const reloadDip = fps.reloading > 0 ? 0.13 + Math.sin(CBZ.now * 0.018) * 0.025 : 0;
+    const fpDip = CBZ.gunReload ? 0 : reloadDip;                   // (applyWork brings the gun up to be worked)
     if (fps.active || seatGun) {
       // First-person: the player body is hidden, so the 3PS aim/carry poses
       // must not linger on the rig (animChar reads these flags). Clear here.
@@ -6801,23 +6863,15 @@
         // sights.js lets it settle back as `recoil` decays.
         vm.position.set(
           0.36 - bobX * 0.5 + recoilSide * 0.55,
-          -0.34 + bobY * 0.5 - recoil * 0.08 - vmPunch * 0.18 - reloadDip,
+          -0.34 + bobY * 0.5 - recoil * 0.08 - vmPunch * 0.18 - fpDip,
           -0.72 + recoil * 0.12 - vmPunch * 0.3
         );
-        vm.rotation.set(-0.10 + recoil * 0.26 + vmPunch * 0.4 + reloadDip * 0.8, 0, recoilSide * 0.7 - bobX * 0.18);
+        vm.rotation.set(-0.10 + recoil * 0.26 + vmPunch * 0.4 + fpDip * 0.8, 0, recoilSide * 0.7 - bobX * 0.18);
         if (CBZ.sights && CBZ.sights.fpApply && !fpStowingGun) {
           adsOpts.aim = aimHeld; adsOpts.dt = dt; adsOpts.recoil = recoil; adsOpts.recoilSide = recoilSide;
           adsOpts.punch = vmPunch; adsOpts.reload = fps.reloading > 0; adsOpts.swap = fpSwapT > 0;
           adsOpts.bobX = bobX; adsOpts.bobY = bobY;
           CBZ.sights.fpApply(vm, weaponModels[fps.weapon], w, adsOpts);
-        }
-        // A RELOAD BRINGS THE GUN IN to the off hand: toward the chest, turned
-        // and canted so the part being worked faces it (CBZ.gunReload fp row)
-        if (fps.reloading > 0 && CBZ.gunReload && CBZ.gunReloadPose) {
-          const rpw = CBZ.gunReloadPose();
-          const fw = CBZ.gunReload.fpWork(weaponModels[fps.weapon], rpw.active ? rpw.p : -1, _fpWork);
-          vm.position.x += fw[0]; vm.position.y += fw[1]; vm.position.z += fw[2];
-          vm.rotation.y += fw[3]; vm.rotation.z += fw[4];
         }
       } else {
         // unarmed single hand sits low and to the right (Minecraft-style)
@@ -6967,10 +7021,11 @@
     const fpStowingGun = fps.active && fpSwapT > 0 && !!fpSwapFrom && !fpSwapTo && fpSwapP < 0.80;
     // TAKING A THING (systems/verbs_pickup.js): for its beat a pickup owns one
     // hand's wrist target; a held gun dips out of frame and comes back after.
-    const pick = CBZ.verbs && CBZ.verbs.fpPickup ? CBZ.verbs.fpPickup(vm, fistT, handR, handL, armed() || fpStowingGun) : null;
-    // the charge / detonator / frag in the right hand owns its wrist target
-    // (systems/helditems.js), unless a pickup has the hand this beat
     fistT[0].handW = 0; fistT[1].handW = 0;          // a holder sets its hand frame every frame it holds
+    const pick = CBZ.verbs && CBZ.verbs.fpPickup ? CBZ.verbs.fpPickup(vm, fistT, handR, handL, armed() || fpStowingGun) : null;
+    // what he carries, and what he holds to use (entities/carry.js), in the hands nothing else has this beat
+    if (CBZ.carry && !(pick && pick.carry)) CBZ.carry.fp(armed() || fpStowingGun ? null : vm, fistT, handR, handL, null, pick ? pick.side : CBZ.heldItem && CBZ.heldItem.current() === "phone" ? "r" : null);
+    // the phone before his eyes; the other hand at a frag's ring (systems/helditems.js)
     if (CBZ.heldItem) CBZ.heldItem.fpHold(pick ? null : vm, fistT, pick ? null : handR, handL);
     if (CBZ.smokeLungs) CBZ.smokeLungs.fpArm(fistT);              // a sleeve over the mouth
     // a vault / mantle puts the bare hands on the obstacle (after the fists' own pose)

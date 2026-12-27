@@ -792,7 +792,7 @@
   // build-time: character.js calls this per rig
   function dress(rig, c) {
     if (!rig || !rig.parts) return;
-    const skin = c.skin != null ? c.skin : 0xcf9a72;
+    const skin = c.skin != null ? c.skin : 0xc99b80;
     rig._fw = { skin, style: null, lod: 1 };
     if (c.shoes == null) return;
     const style = styleFor(c, null, rig);

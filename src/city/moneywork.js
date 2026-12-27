@@ -780,79 +780,11 @@
     return J;
   };
 
-  /* The heave: bend to the handles, take the weight, swing it up and round onto
-     the shoulder. o.took runs when it leaves the ground; o.mount hangs it on
-     the body (and is where the swing ends); o.lost if he is stopped first. */
-  MW.heave = function (actor, bag, o) {
-    const V = CBZ.verbs, pl = !actor || actor.isPlayer || actor === CBZ.player, pos = pl ? CBZ.player.pos : actor.pos, mesh = bag.mesh;
-    if (!V || !V.work || !mesh || !mesh.parent) return null;
-    const at = beside(bag, pos, 0.40), full = bags().fill(bag), h0 = new V3(), p = new V3(), P0 = new V3(), Q0 = new THREE.Quaternion(), T = new V3(), QT = new THREE.Quaternion(), S1 = new V3(), local = new THREE.Matrix4(), W = new THREE.Matrix4();
-    const reach = Math.hypot(at.x - pos.x, at.z - pos.z);
-    if (reach > 1.6) return null;
-    let ph = 0, u = 0, host = null, sack = bag.style === "sack";
-    const scale = mesh.scale.clone(), top = sack ? 0.40 : CBZ.moneyBagShape(full, false).top + 0.085, handle = function (z) { return p.set(0, top, z).applyMatrix4(mesh.matrix); };
-    const J = V.work(actor, {
-      key: "heave", at: at, calm: true, focus: new V3(bag.x, bag.y + 0.5, bag.z),
-      tick: function (J, dt) {
-        const b = J.body, P = J.B.pos, yaw = J.B.ch.group.rotation.y, fx = Math.sin(yaw), fz = Math.cos(yaw);
-        if (bag.dead) return true;
-        if (ph === 0) {
-          b.look = h0.set(bag.x, bag.y + 0.2, bag.z); b.leanMax = 1.25; b.drop = clamp(0.24 - (bag.y - (P.y || 0)) * 0.4, 0, 0.24);
-          if (!J.there && J.t < 1) return false;
-          u += dt / 0.34; mesh.updateMatrix();
-          const lift = 0.10 * (1 - smooth(u));
-          handle(-0.055 * at.side); J.r.to(p.x, p.y + lift, p.z, fx * 0.3, 0.95, fz * 0.3, fx, -0.3, fz, u > 0.7 ? "grip" : "scoop");
-          handle(0.055 * at.side); J.l.to(p.x, p.y + lift, p.z, fx * 0.3, 0.95, fz * 0.3, fx, -0.3, fz, u > 0.7 ? "grip" : "scoop");
-          if (u < 1) return false;
-          // it is off the ground: where it will hang, seen from his chest
-          P0.copy(mesh.position); Q0.copy(mesh.quaternion);
-          if (o.took) o.took();
-          const par = mesh.parent;
-          host = o.mount ? o.mount(mesh) : null;
-          if (host) { mesh.updateMatrix(); local.copy(mesh.matrix); }
-          if (mesh.parent !== par) par.add(mesh);
-          mesh.position.copy(P0); mesh.quaternion.copy(Q0); mesh.scale.copy(scale); mesh.visible = true;
-          ph = 1; u = 0; J.spec.keep = true; J.at = null; J.l.rate = J.r.rate = 60;
-          sfx("cloth", P0.x, P0.z);
-          return false;
-        }
-        const D = 0.62 + 0.34 * full; u += dt / D;
-        const v = Math.min(1, u);
-        // out of the legs, a breath under the weight, then up and round
-        const e = v < 0.45 ? 0.5 * smooth(v / 0.45) : 0.5 + 0.5 * smooth((v - 0.45) / 0.55);
-        const rx = -fz, rz = fx;                                                          // his right
-        if (host) { host.updateWorldMatrix(true, false); W.copy(host.matrixWorld).multiply(local); if (mesh.parent) W.premultiply(_m2.copy(mesh.parent.matrixWorld).invert()); W.decompose(T, QT, S1); } else { T.set(P.x + rx * 0.2, (P.y || 0) + 1.0, P.z + rz * 0.2); QT.copy(Q0); }
-        // floor, against the thighs, out past the right hip, the shoulder
-        const g1 = 0.34, y1 = (P.y || 0) + 0.50, a = e * 3;
-        const p1x = P.x + fx * g1, p1z = P.z + fz * g1, p2x = P.x + rx * 0.44 + fx * 0.20, p2z = P.z + rz * 0.44 + fz * 0.20, p2y = (P.y || 0) + 1.02;
-        const w0 = Math.pow(1 - e, 3), w1 = 3 * e * (1 - e) * (1 - e), w2 = 3 * e * e * (1 - e), w3 = e * e * e;
-        mesh.position.set(P0.x * w0 + p1x * w1 + p2x * w2 + T.x * w3, P0.y * w0 + y1 * w1 + p2y * w2 + T.y * w3, P0.z * w0 + p1z * w1 + p2z * w2 + T.z * w3);
-        mesh.quaternion.copy(Q0).slerp(QT, smooth((e - 0.3) / 0.7));
-        mesh.updateMatrix();
-        b.drop = 0.20 * (1 - smooth(v / 0.5)) + 0.05 * Math.sin(Math.PI * clamp((v - 0.78) / 0.22, 0, 1));
-        b.lean = lerp(0.42, -0.02, smooth(v / 0.62)); b.leanMax = 0.9; b.twist = -0.34 * Math.sin(Math.PI * smooth(v)); b.roll = 0.10 * Math.sin(Math.PI * clamp(v * 1.1 - 0.1, 0, 1));
-        b.look = v < 0.4 ? h0.copy(mesh.position) : null;
-        // the fingers go over the handles from his side: away from him, then inward as it comes round
-        const gx = lerp(fx, -rx, smooth((e - 0.35) / 0.4)), gz = lerp(fz, -rz, smooth((e - 0.35) / 0.4));
-        handle(-0.055 * at.side); J.r.to(p.x, p.y, p.z, -gx * 0.4, 0.9, -gz * 0.4, gx, -0.3, gz, "grip");
-        if (v < 0.52) { handle(0.055 * at.side); J.l.to(p.x, p.y, p.z, fx * 0.3, 0.95, fz * 0.3, fx, -0.3, fz, "grip"); }
-        else if (v < 0.86) { p.set(0, 0.02, -0.16).applyMatrix4(mesh.matrix); J.l.to(p.x, p.y, p.z, 0, -1, 0, rx, 0.3, rz, "open"); }       // under it, helping it up
-        else J.l.off();
-        return u >= 1;
-      },
-      end: function (J, cut) {
-        if (ph === 0 && cut) { if (o.lost) o.lost(cut); return; }
-        if (ph === 0) return;
-        if (o.up) o.up(cut);
-      },
-    });
-    return J;
-  };
   // shut it if it is open, and up with it
   MW.haul = function (actor, bag) {
     const pl = !actor || actor.isPlayer || actor === CBZ.player, B = bags();
     if (!bag || bag.dead) return null;
-    const up = function (b, cut) { if (!cut && !b.dead) { if (pl) B.pickup(b); else if (MW.crewTake) MW.crewTake(actor, b); } };
+    const up = function (b, cut) { if (!cut && !b.dead) { if (pl) B.pickup(b); else if (CBZ.boarding && CBZ.boarding.takeBag) CBZ.boarding.takeBag(actor, b); } };
     if (bag.open) return MW.shut(actor, bag, up);
     up(bag, null);
     return null;

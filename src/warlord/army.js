@@ -1186,7 +1186,7 @@
         body: body, head: head,
         // his look in the crowd: shirt, trousers a shade of it, the head hex
         // (hat or bare skin) worn where the hair is
-        look: CBZ.crowdGPU ? CBZ.crowdGPU.look({ build: "m", skin: 0x996f50, shirt: body, pants: shadeHex(body, 0.66), hair: head, shoes: 0x241f1a, sleeve: body }) : -1,
+        look: CBZ.crowdGPU ? CBZ.crowdGPU.look({ build: "m", skin: CBZ.townFolk ? CBZ.townFolk(W.hash01(i * 19 + 7, 3, 37), 0).skin : 0x9a6e53, shirt: body, pants: shadeHex(body, 0.66), hair: head, shoes: 0x241f1a, sleeve: body }) : -1,
         fall: null, walk: null, gone: false,
       });
     }
