@@ -133,7 +133,7 @@
         for(const s of [-1,1]){const e=mid+s*(half+over-in0);this.slab(k,[P(e,low+in0*p+up,A(a,in0/2)),P(e,low+in0*p+up,B(b,in0/2)),P(mid,top+v0,B(b,in0/2)),P(mid,top+v0,A(a,in0/2))],d,u,o.but);
           if(tip>0){const g=J.at>0?b:a;this.slab(k,[P(mid+s*(top-J.y)/p,J.y+up,g),P(mid,top+v0,g),P(mid,top+v0,g+J.at*tip)],d,u,o.but);}}
       };
-      roof(o.k,0,t,o.under||o.k,0,0);if(o.snow)roof(o.snow,.14,.2,o.snow,.2,.25);                    // (last winter's, lying as deep as it does, short of the edges)
+      roof(o.k,0,t,o.under||o.k,0,0);if(o.snow)roof(o.snow,.14,.135,o.snow,.2,.25);                    // (last winter's, lying as deep as it does, short of the edges)
       if(o.ridge!==false&&!o.snow){let L=[[I&&I.at<0?a-tip:a,I&&I.at>0?b+tip:b]];for(const c of o.but||[]){const [u0,u1,v0,v1]=X?[c[2],c[3],c[0],c[1]]:c;if(mid>u0&&mid<u1)L=L.flatMap(([m,n])=>[[m,Math.min(n,v0)],[Math.max(m,v1),n]]).filter(q=>q[1]-q[0]>.02);}
         for(const [m,n] of L)X?this.b(o.cap||o.under||o.k,m,n,top-.05,top+.05,mid-.14,mid+.14):this.b(o.cap||o.under||o.k,mid-.14,mid+.14,top-.05,top+.05,m,n);}
       if(o.gable)for(const [v,s] of [[X?x0:z0,-1],[X?x1:z1,1]]){if(I&&I.at===s)continue;const w=o.wt||.2,i=v-s*w;this.face(o.gable,[P(mid-half,y,v),P(mid+half,y,v),P(mid,y+rise,v)],X?[s,0,0]:[0,0,s]);this.face(o.gin||o.gable,[P(mid-half,y,i),P(mid+half,y,i),P(mid,y+rise,i)],X?[-s,0,0]:[0,0,-s]);}
@@ -152,11 +152,11 @@
     wall(o){
       const X=Math.abs(o.x1-o.x0)>Math.abs(o.z1-o.z0),a=X?Math.min(o.x0,o.x1):Math.min(o.z0,o.z1),b=X?Math.max(o.x0,o.x1):Math.max(o.z0,o.z1),at=X?o.z0:o.x0,t=o.t||.2,s=o.s,y0=o.y0||0,y1=o.y1,T=o.trim||"trim",K=this.K;
       const lo=Math.min(at,at+s*t),hi=Math.max(at,at+s*t),ia=at+s*t,ib=at+s*(t+.018),box=(k,u0,u1,h0,h1,v0,v1)=>{if(u1-u0<.004||h1-h0<.004)return;const p=Math.min(v0,v1),q=Math.max(v0,v1);X?this.b(k,u0,u1,h0,h1,p,q):this.b(k,p,q,h0,h1,u0,u1);};
-      const L=(o.holes||[]).map(h=>Object.assign({},h,{a:h.c-h.w/2,b:h.c+h.w/2})).sort((p,q)=>p.a-q.a),pad=o.pad||0,lap=.003;
+      const L=(o.holes||[]).map(h=>Object.assign({},h,{a:h.c-h.w/2,b:h.c+h.w/2})).sort((p,q)=>p.a-q.a),[pa,pb]=o.pad||[0,0],lap=.003;
       // a wall is two skins, each with one grain, their pieces lapping by a hair; no piece has ends of its own (edge on, those show as threads at the joins)
       const skin=(k,p,q,h0,h1,v,e)=>{if(q-p<.002||h1-h0<.002)return;const C4=(p,q,h0,h1)=>X?[[p,h0,v],[q,h0,v],[q,h1,v],[p,h1,v]]:[[v,h0,p],[v,h0,q],[v,h1,q],[v,h1,p]];this.face(k,C4(p,q,h0,h1),X?[0,0,e]:[e,0,0],null,C4(a,b,y0,y1));};
       const line=(k,u0,u1,h0,h1,v,e)=>{
-        const p=Math.max(u0-lap,a+pad),q=Math.min(u1+lap,b-pad),cut=(u,y)=>L.some(h=>!h.blind&&h.y0<y&&h.y1>y&&(Math.abs(u-h.a)<.001||Math.abs(u-h.b)<.001))?(o.case==null?.11:o.case):0;let y=h0;
+        const p=Math.max(u0-lap,a+pa),q=Math.min(u1+lap,b-pb),cut=(u,y)=>L.some(h=>!h.blind&&h.y0<y&&h.y1>y&&(Math.abs(u-h.a)<.001||Math.abs(u-h.b)<.001))?(o.case==null?.11:o.case):0;let y=h0;
         for(const [dk,d0,d1,rk] of o.dado||[]){if(d1<=h0||d0>=h1)continue;if(d0>y)skin(k,p,q,Math.max(y-lap,y0),d0,v,e);skin(dk,p,q,Math.max(h0-lap,d0),Math.min(h1,d1),v,e);if(rk&&d1<h1)box(rk,p+cut(u0,d1),q-cut(u1,d1),d1-.035,d1+.035,v,v+e*.026);y=Math.min(h1,d1);}
         if(y<h1)skin(k,p,q,Math.max(y-(y===h0?lap:0),y0),Math.min(h1+lap,y1),v,e);};
       const hull=(u0,u1,h0,h1,v,e)=>skin(o.k,Math.max(u0-lap,a),Math.min(u1+lap,b),Math.max(h0-lap,y0),Math.min(h1+lap,y1),v,e);
@@ -164,7 +164,7 @@
       const back=(u0,u1,h)=>{const m=at+s*t/2;box("shade",u0,u1,h.y0,h.y1,m+s*.035,m+s*.05);if(!this.m.shade)this.paint("shade",0xcfc6ae);if(o.in)line(o.in,u0,u1,h.y0,h.y1,ib,s);if(!o.soft)X?K.solid(u0,u1,lo,hi,h.y0,h.y1):K.solid(lo,hi,u0,u1,h.y0,h.y1);};
       const cols=[...new Set([a,b,...L.flatMap(h=>[h.a,h.b])])].sort((p,q)=>p-q);
       for(let i=1;i<cols.length;i++){const u=(cols[i-1]+cols[i])/2,mine=L.filter(h=>u>h.a&&u<h.b).sort((p,q)=>p.y0-q.y0);let y=y0;for(const h of mine){part(cols[i-1],cols[i],y,h.y0);if(h.blind)back(cols[i-1],cols[i],h);y=Math.max(y,h.y1);}part(cols[i-1],cols[i],y,y1);}
-      const out=-s,c=o.case==null?.11:o.case,W=(u,y,v)=>X?[u,y,v]:[v,y,u],D=e=>X?[e,0,0]:[0,0,e],thick=o.in?ib:ia;
+      const out=-s,rk=o.in||o.k,c=o.case==null?.11:o.case,W=(u,y,v)=>X?[u,y,v]:[v,y,u],D=e=>X?[e,0,0]:[0,0,e],thick=o.in?ib:ia;
       if(o.ends!==0)for(const [u,e] of [[a,-1],[b,1]])this.face(o.k,[W(u,y0,at),W(u,y0,ia),W(u,y1,ia),W(u,y1,at)],D(e));
       for(const [y,e] of [[y0,-1],[y1,1]]){let u=a;for(const h of [...L.filter(h=>e<0?h.y0<=y0+.01:h.y1>=y1-.01),null]){const v=h?h.a:b;if(v-u>.01)this.face(o.k,[W(u,y,at),W(v,y,at),W(v,y,thick),W(u,y,thick)],[0,e,0]);if(h)u=h.b;}}
       for(const h of L){
@@ -176,7 +176,7 @@
           if(h.hood)box(T,h.a-c-.08,h.b+c+.08,h.y1+c,h.y1+c+.09,at,at+out*.16);
           if(!door){box(T,h.a-c-.05,h.b+c+.05,h.y0-.06,h.y0,at-s*0,at+out*.12);if(o.in&&!h.blind)box(T,h.a-c,h.b+c,h.y0-.04,h.y0,ib,ib+s*.06);box(T,h.a,h.b,h.y0,h.y0+.035,ro,ri);}
         }
-        else{for(const [u,e] of [[h.a,1],[h.b,-1]])this.face(o.k,[W(u,h.y0,at),W(u,h.y0,thick),W(u,h.y1,thick),W(u,h.y1,at)],D(e));for(const [y,e] of [[h.y0,1],[h.y1,-1]])this.face(o.k,[W(h.a,y,at),W(h.b,y,at),W(h.b,y,thick),W(h.a,y,thick)],[0,e,0]);}
+        else{for(const [u,e] of [[h.a,1],[h.b,-1]])this.face(rk,[W(u,h.y0,at),W(u,h.y0,thick),W(u,h.y1,thick),W(u,h.y1,at)],D(e));for(const [y,e] of [[h.y0,1],[h.y1,-1]])this.face(rk,[W(h.a,y,at),W(h.b,y,at),W(h.b,y,thick),W(h.a,y,thick)],[0,e,0]);}
         const m=(lo+hi)/2,cx=(h.a+h.b)/2;
         if(h.is==="win"||h.is==="slit"||!h.is){
           const [n,r]=h.panes||[1,2],cy=(h.y0+h.y1)/2,gk=o.glass||"glass";
@@ -194,13 +194,15 @@
     }
     /* A HOUSE'S FOUR WALLS: f front, b back, l and r its sides (holes as in wall); inside lining, skirting, floor. */
     walls(o){
-      const {x0,x1,z0,z1,y0,y1}=o,t=o.t||.2,q=(p,h)=>this.wall(Object.assign({k:o.k,in:o.in,t,y0,y1,trim:o.trim,glass:o.glass,case:o.case,soft:o.soft,dado:o.dado,holes:h},p));
-      if(o.f!==null)q({x0,x1,z0,z1:z0,s:1,pad:t},o.f);if(o.b!==null)q({x0,x1,z0:z1,z1,s:-1,pad:t},o.b);if(o.l!==null)q({x0,x1:x0,z0:z0+t,z1:z1-t,s:1,ends:0},o.l);if(o.r!==null)q({x0:x1,x1,z0:z0+t,z1:z1-t,s:-1,ends:0},o.r);
+      const {x0,x1,z0,z1,y0,y1}=o,t=o.t||.2,T=h=>h===null?0:t,q=(p,h)=>this.wall(Object.assign({k:o.k,in:o.in,t,y0,y1,trim:o.trim,glass:o.glass,case:o.case,soft:o.soft,dado:o.dado,holes:h},p));
+      const pad=[T(o.l),T(o.r)],za=z0+T(o.f),zb=z1-T(o.b);                          // (a side that is null is the next building's wall: the others run on to it)
+      if(o.f!==null)q({x0,x1,z0,z1:z0,s:1,pad},o.f);if(o.b!==null)q({x0,x1,z0:z1,z1,s:-1,pad},o.b);if(o.l!==null)q({x0,x1:x0,z0:za,z1:zb,s:1,ends:0},o.l);if(o.r!==null)q({x0:x1,x1,z0:za,z1:zb,s:-1,ends:0},o.r);
       if(o.corner)for(const x of [x0,x1])for(const z of [z0,z1])this.b(o.corner,x-(x===x0?.03:.12),x+(x===x0?.12:.03),y0,y1,z-(z===z0?.03:.12),z+(z===z0?.12:.03));
       if(o.skirt!==false&&o.in){const k=o.skirt||"trim",e=t+.018,run=(X,at,s,H)=>{const D=(H||[]).filter(h=>h.is==="door"||h.is==="pair"||h.is==="open"||h.is==="roll").sort((a,b)=>a.c-b.c);let u=(X?x0:z0)+e;const end=(X?x1:z1)-e;for(const h of [...D,null]){const v=h?h.c-h.w/2-.11:end;if(v-u>.05)X?this.b(k,u,v,y0,y0+.12,Math.min(at,at+s*.02),Math.max(at,at+s*.02)):this.b(k,Math.min(at,at+s*.02),Math.max(at,at+s*.02),y0,y0+.12,u,v);if(h)u=h.c+h.w/2+.11;}};
         if(o.f!==null)run(1,z0+e,1,o.f);if(o.b!==null)run(1,z1-e,-1,o.b);if(o.l!==null)run(0,x0+e,1,o.l);if(o.r!==null)run(0,x1-e,-1,o.r);}
     }
-    floor(k,x0,x1,z0,z1,y,t,under){this.b(k,x0,x1,y-(t||.12),y,z0,z1);if(under)this.b(under,x0+.01,x1-.01,y-(t||.12)-.02,y-(t||.12),z0+.01,z1-.01);this.K.plat(x0,x1,z0,z1,y);}
+    // (a floor in several pieces: they lap by two hairs, and so does the ceiling under them)
+    floor(k,x0,x1,z0,z1,y,t,under){const e=.002;this.b(k,x0-e,x1+e,y-(t||.12),y,z0-e,z1+e);if(under)this.b(under,x0-e,x1+e,y-(t||.12)-.02,y-(t||.12),z0-e,z1+e);this.K.plat(x0,x1,z0,z1,y);}
     /* STAIRS THAT CLIMB, up along `to` ("x+","x-","z+","z-") from (x,z), the middle of the foot. rail: [left, right] as one goes up */
     stair(o){
       const {x,z,to,w,y0,y1}=o,n=Math.max(1,Math.round((y1-y0)/(o.riser||.178))),run=o.run||n*.27,g=run/n,r=(y1-y0)/n,X=to[0]==="x",s=to[1]==="+"?1:-1,k=o.k||"wood",tk=o.tread||k,K=this.K;
@@ -339,7 +341,7 @@
     chimney(k,x,z,y0,y1,w,d,cap){this.b(k,x-w/2,x+w/2,y0,y1,z-d/2,z+d/2,1);this.b(cap||k,x-w/2-.07,x+w/2+.07,y1,y1+.14,z-d/2-.07,z+d/2+.07);for(const s of [-1,1])this.K.cyl("pot",x,y1+.34,z+s*d*.2,.11,.13,.42,10);if(!this.m.pot)this.paint("pot",0x8d4a34);}
     // a barrel lying along x (or standing: up)
     barrel(x,y,z,r,l,lie){const K=this.K,G=new THREE.CylinderGeometry(1,1,1,16,4),P=G.attributes.position;for(let i=0;i<P.count;i++){const v=P.getY(i),e=(1-.16*Math.pow(Math.abs(v)*2,2))*r;P.setXYZ(i,P.getX(i)*e,v*l,P.getZ(i)*e);}G.computeVertexNormals();const put=(k,g,f)=>{if(lie==="x")g.rotateZ(PI/2);if(lie==="z")g.rotateX(PI/2);g.translate(x,y,z);K.put(k,g);};put("oak",G);for(const v of [-.46,-.3,.3,.46]){const g=new THREE.CylinderGeometry(r*(1-.64*v*v)+.006,r*(1-.64*v*v)+.006,.035,16,1,true);g.translate(0,v*l,0);put("hoop",g);}}
-    bunk(x,y,z,q,levels){const P=this.sub(x,y,z,q),h=levels===1?.95:1.75;for(const a of [-.45,.45])for(const b of [-1,1])P.b("wood",a-.04,a+.04,0,h,b-.04,b+.04);for(let i=0;i<(levels||2);i++){const u=.32+i*.95;P.b("wood",-.46,.46,u,u+.1,-1,1,1);P.b("linen",-.42,.42,u+.1,u+.24,-.96,.96);P.b(i?"blanketB":"blanket",-.44,.44,u+.2,u+.27,-.96,.45);P.b("linen",-.32,.32,u+.24,u+.34,.58,.9);if(C.propRegisterBed){const w=this.w(P.X(0,0),P.Z(0,0)),d=this.K.dir(P.X(0,1)-P.X(0,0),P.Z(0,1)-P.Z(0,0));C.propRegisterBed(w[0],this.oy+y+u-.32,w[1],d[0],d[1],1.9,this.oy+y+u+.24,"bunk",null);}}for(const [k,c] of [["linen",0xd8d3c4],["blanket",0x6d2f2a],["blanketB",0x2f4458]])if(!this.m[k])this.paint(k,c);if(levels!==1)for(let i=0;i<4;i++)P.b("wood",.46,.5,.3+i*.36,.34+i*.36,.55,.95);}
+    bunk(x,y,z,q,levels){const P=this.sub(x,y,z,q),h=levels===1?.95:1.75;for(const a of [-.45,.45])for(const b of [-1,1])P.b("wood",a-.04,a+.04,0,h,b-.04,b+.04);for(let i=0;i<(levels||2);i++){const u=.32+i*.95;P.b("wood",-.46,.46,u,u+.1,-1,1,1);P.b("linen",-.42,.42,u+.1,u+.24,-.96,.96);P.b(i?"blanketB":"blanket",-.44,.44,u+.2,u+.27,-.975,.45);P.b("linen",-.32,.32,u+.24,u+.34,.58,.9);if(C.propRegisterBed){const w=this.w(P.X(0,0),P.Z(0,0)),d=this.K.dir(P.X(0,1)-P.X(0,0),P.Z(0,1)-P.Z(0,0));C.propRegisterBed(w[0],this.oy+y+u-.32,w[1],d[0],d[1],1.9,this.oy+y+u+.24,"bunk",null);}}for(const [k,c] of [["linen",0xd8d3c4],["blanket",0x6d2f2a],["blanketB",0x2f4458]])if(!this.m[k])this.paint(k,c);if(levels!==1)for(let i=0;i<4;i++)P.b("wood",.46,.5,.3+i*.36,.34+i*.36,.55,.95);}
     // what a kitchen has, along a wall: front to +z of its own
     stove(x,y,z,q){const P=this.sub(x,y,z,q);if(!this.m.cook)this.paints({cook:0x24262a,enam:0xd8d9d3,chrome:0xaeb3b7});P.b("enam",-.38,.38,.08,.9,-.32,.3,1);P.b("cook",-.38,.38,.9,.93,-.32,.3);P.b("cook",-.3,.3,.3,.66,.3,.312);P.b("chrome",-.3,.3,.71,.735,.325,.35);P.b("enam",-.38,.38,.93,1.12,-.32,-.26);for(const a of [-.19,.19])for(const b of [-.16,.14])P.cyl("chrome",a,.94,b,.1,.1,.02,12);for(let i=0;i<4;i++)P.cyl("cook",-.27+i*.18,.82,.315,.025,.025,.03,8,"z");}
     fridge(x,y,z,q,k){const P=this.sub(x,y,z,q);if(!this.m.enam)this.paints({enam:0xd8d9d3,chrome:0xaeb3b7});P.b(k||"enam",-.36,.36,.05,1.68,-.32,.3,1);P.b(k||"enam",-.35,.35,.07,1.18,.3,.34);P.b(k||"enam",-.35,.35,1.2,1.66,.3,.34);for(const [a,b] of [[.7,1.1],[1.26,1.5]])P.b("chrome",-.3,-.27,a,b,.34,.38);}

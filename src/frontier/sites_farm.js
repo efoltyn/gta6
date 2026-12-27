@@ -49,7 +49,7 @@
       const o0=d1,o1=d1+6.2,p0=.4,p1=7.4;S.b("conc",o0,o1+.1,0,.32,p0-.1,p1+.1,2);
       S.walls({k:"clad",in:"white",x0:o0,x1:o1,z0:p0,z1:p1,y0:.32,y1:3.1,t:.16,l:null,corner:"white",skirt:"trim",f:[win(o0+1.6,1.25,1.3,1.35),{c:o0+4.1,w:1,y0:.32,y1:2.5,is:"door",hex:0x3d5a3a,label:"Office"}],r:[win(3.9,1.25,1.6,1.35,[3,2])],b:[]});
       S.wall({k:"white",x0:o0+.02,x1:o0+.02,z0:p0+.16,z1:p1-.16,y0:.32,y1:3.1,t:.02,s:1,soft:1,holes:[{c:3.2,w:1.2,y0:.32,y1:2.55,is:"slit",glass:0},{c:6.2,w:1.2,y0:1.94,y1:3.1,is:"slit",glass:0}]});
-      S.b("soffit",o0,o1,3.1,3.18,p0,p1);S.slab("roof",[[o0-.02,4.55,p0-.35],[o0-.02,4.55,p1+.35],[o1+.4,3.2,p1+.35],[o1+.4,3.2,p0-.35]],.12,"soffit");for(const [z,s] of [[p0,-1],[p1,1]])S.face("clad",[[o0,3.1,z],[o1,3.1,z],[o0,4.45,z]],[0,0,s]);
+      S.b("soffit",o0,o1-.01,3.1,3.18,p0+.01,p1-.01);S.slab("roof",[[o0-.02,4.55,p0-.35],[o0-.02,4.55,p1+.35],[o1+.4,3.2,p1+.35],[o1+.4,3.2,p0-.35]],.12,"soffit");for(const [z,s] of [[p0,-1],[p1,1]])S.face("clad",[[o0,3.1,z],[o1,3.1,z],[o0,4.45,z]],[0,0,s]);
       S.b("conc",o0+3.3,o0+4.9,0,.16,p0-.95,p0-.1,2);K.cyl("iron",o1-1.1,4.6,p1-1,.11,.11,2.2,8);K.cyl("iron",o1-1.1,5.74,p1-1,.19,.13,.12,8);
       S.lantern(o0+3.1,2.7,p0-.16);S.lampAt(o0+3.1,2.7,p0-.6);S.board(o0+1.6,2.86,p0-.03,2.2,.34,PI,(x,w,h)=>{x.fillStyle="#e6e1d4";x.fillRect(0,0,w,h);T(x,"SCALE HOUSE",w/2,h*.53,w*.9,h*.66,"#2d2a26");});
       // the pit in the floor and the big platform scale before the door
@@ -84,7 +84,7 @@
       // the working floor under the bins
       S.floor("floor",E.x0+.24,E.x1-.24,E.z0+.24,E.z1-.24,.52,.1);
       const st=E.x0+.26,sw=2.1,sh=st+sw;                                                                 // the stair well along the west wall
-      S.wall({k:"crib",in:"crib",x0:sh,x1:sh,z0:E.z0+.24,z1:E.z1-.24,y0:.52,y1:21.2,t:.12,s:1,trim:"wood",case:.08,holes:[{c:E.z0+1.5,w:1.05,y0:.52,y1:2.7,is:"open"}]});
+      S.wall({k:"crib",in:"crib",x0:sh,x1:sh,z0:E.z0+.24,z1:E.z1-.24,y0:.52,y1:21.06,t:.12,s:1,trim:"wood",case:.08,holes:[{c:E.z0+1.5,w:1.05,y0:.52,y1:2.7,is:"open"}]});
       S.b("crib",sh+.12,E.x1-.24,4.1,4.3,E.z0+.24,E.z1-.24);                                              // the floor of the bins
       for(let i=0;i<3;i++)for(let j=0;j<3;j++){const x=sh+1.55+i*2.45,z=E.z0+2.0+j*3.4;K.cyl("galv",x,3.7,z,.95,.2,.9,4);K.cyl("galv",x,3.05,z,.14,.14,.5,8);S.b("red",x-.22,x+.22,2.98,3.04,z-.06,z+.06);}
       for(const x of [sh+2.8,sh+5.3])for(const z of [E.z0+3.6,E.z1-3.9]){S.post("wood",x,z,.52,4.1,.3,1);}
@@ -165,7 +165,7 @@
       // ---- the silo: staves, their hoops, a dome, the chute down its side
       const sx=B.x1+3.7,sz=5,SR=2.75,SH=16.5;K.cyl("conc",sx,.2,sz,SR+.25,SR+.3,.4,26);{const G=new THREE.CylinderGeometry(SR,SR,SH,26,1,true),U=G.attributes.uv;for(let j=0;j<U.count;j++)U.setXY(j,U.getX(j)*SR*6.283,U.getY(j)*SH);G.translate(sx,SH/2,sz);K.put("conc2",G);}for(let y=.7;y<SH;y+=.78)K.cyl("iron",sx,y,sz,SR+.02,SR+.02,.03,26,0,0,true);
       {const D=new THREE.SphereGeometry(SR+.06,22,7,0,2*PI,0,PI/2);D.translate(sx,SH,sz);K.put("galv",D);for(let i=0;i<8;i++){const a=i/8*2*PI;for(let j=0;j<5;j++){const u=j/5*PI/2,v=(j+1)/5*PI/2,R=SR+.09,p=(t)=>[sx+Math.sin(a)*Math.cos(t)*R,SH+Math.sin(t)*R,sz+Math.cos(a)*Math.cos(t)*R];K.bar("tin",...p(u),...p(v),.05);}}K.cyl("galv",sx,SH+SR+.1,sz,.2,.35,.3,12);}
-      S.b("galv",sx-SR-.7,sx-SR+.1,3.2,SH+.4,sz-.42,sz+.42);S.b("dark",sx-SR-.62,sx-SR+.02,.5,3.1,sz-.34,sz+.34);S.ladder("iron",sx,sz-SR-.12,.4,SH+.2);S.ring(sx,sz,SR,.6,0,SH);
+      S.b("galv",sx-SR-.7,sx-SR+.1,3.2,SH+.4,sz-.42,sz+.42);S.ladder("iron",sx,sz-SR-.12,.4,SH+.2);S.ring(sx,sz,SR,.6,0,SH);
       S.b("red",B.x1,sx-SR+.2,.5,3.1,sz-1.3,sz+1.3);S.gable({k:"roof",under:"soffit",x0:B.x1-.1,x1:sx-SR+.2,z0:sz-1.3,z1:sz+1.3,y:3.1,rise:.8,axis:"x",over:.2,rake:0,t:.08});K.solid(B.x1,sx-SR+.2,sz-1.3,sz+1.3,0,3.1);
       // ---- the pens: rails you can sit on, a gate, a chute with a ramp for the lorry, a trough
       S.fence("railOld",[[36,10],[58,10],[58,36],[34,36],[34,20]],1.6,5,2.2);S.fence("railOld",[[46,10],[46,24]],1.6,5,2.2);S.fence("railOld",[[46,28],[46,36]],1.6,5,2.2);S.fence("railOld",[[34,20],[34,14]],1.6,5,2.2);
@@ -196,7 +196,7 @@
       for(const x of [-6,-2.6])S.post("wood",x,-21,0,1.1,.14,1);K.cyl("wood",-4.3,1.02,-21,.06,.06,4,8,0,PI/2);K.solid(-6,-2.6,-21.1,-20.9,.6,1.1);
       for(const [x,z] of [[8,-14],[-22,2]]){K.cyl("wood",x,3.6,z,.1,.14,7.2,8);K.solid(x-.14,x+.14,z-.14,z+.14,0,7);K.bar("iron",x,6.9,z,x-1.1,7.1,z,.05);K.cyl("iron",x-1.2,7.0,z,.1,.3,.18,12,0,0,true);K.cyl("lamp",x-1.2,6.93,z,.13,.13,.05,10);S.lampAt(x-1.2,6.9,z);}
       for(let j=0;j<5;j++)for(let i=0;i<13;i++)K.cyl(H(i,j,3)>.5?"wood":"rail",-29.2+.02*H(i,j,5),.1+j*.17,-12+i*.19+(j%2)*.09,.085,.085,.5,6,0,PI/2);K.solid(-29.5,-28.9,-12.2,-9.4,0,.9);
-      {const Q=S.sub(-14,0,18,0);Q.b("wood",-1,1,.95,1.05,-1.9,1.9,1);for(const e of [-1,1]){Q.b("rail",e*1-.03,e*1+.03,1.05,1.5,-1.9,1.9);for(const z of [-1.2,1.2]){if(e>0&&z>0)continue;Q.cyl("iron",e*1.12,.55,z,.55,.55,.05,18,"x");Q.cyl("wood",e*1.12,.55,z,.12,.12,.16,10,"x");for(let i=0;i<4;i++)Q.bar("wood",e*1.12,.55+Math.sin(i*PI/4)*.5,z+Math.cos(i*PI/4)*.5,e*1.12,.55-Math.sin(i*PI/4)*.5,z-Math.cos(i*PI/4)*.5,.04);}}Q.b("wood",.95,1.25,0,.95,1.1,1.3);for(let i=0;i<4;i++)Q.b(i%2?"hay":"hayB",-.8+.4*(i%2),.2+.4*(i%2),1.05+.45*(i>>1),1.5+.45*(i>>1),-1.4+i*.3,-.3+i*.3);}
+      {const Q=S.sub(-14,0,18,0);Q.b("wood",-1,1,.95,1.05,-1.9,1.9,1);for(const e of [-1,1]){Q.b("rail",e*1-.03,e*1+.03,1.05,1.5,-1.9,1.9);for(const z of [-1.2,1.2]){if(e>0&&z>0)continue;Q.cyl("iron",e*1.12,.55,z,.55,.55,.05,18,"x");Q.cyl("wood",e*1.12,.55,z,.12,.12,.16,10,"x");for(let i=0;i<4;i++)Q.bar("wood",e*1.12,.55+Math.sin(i*PI/4)*.5,z+Math.cos(i*PI/4)*.5,e*1.12,.55-Math.sin(i*PI/4)*.5,z-Math.cos(i*PI/4)*.5,.04);}}Q.b("wood",.95,1.25,0,.95,1.1,1.3);for(let i=0;i<4;i++){const [x,y,z]=[[-.84,0,-1.45],[-.32,0,-1.41],[.2,0,-1.47],[-.55,.44,-1.4]][i];Q.b(i%2?"hay":"hayB",x,x+.5,1.05+y,1.49+y,z,z+1.08);}}
     },
     *rooms(S){
       const K=S.K,B=BN,bx=(B.x0+B.x1)/2;
@@ -288,7 +288,7 @@
       for(const [x,z] of [[p0+8.3,q0+1.7],[p0+8.3,q0+3.1],[p0+9.7,q0+2.4]]){S.b("woodL",x-.6,x+.6,.14,.24,z-.6,z+.6);for(const s of [-1,1]){S.b("white",x-.58,x+.58,.24,.86,z+s*.56-.025,z+s*.56+.025);S.b("white",x+s*.56-.025,x+s*.56+.025,.24,.86,z-.58,z+.58);}S.b("grape",x-.54,x+.54,.3,.76,z-.54,z+.54);K.solid(x-.6,x+.6,z-.6,z+.6,.14,.86);}
       S.pendant(p0+5.5,4.5,q0+4,.6);S.lampAt(p0+5.5,3.8,q0+4);
       // low walls of the same stone each side of the way in, the name on one
-      for(const s of [-1,1]){S.b("stone",s<0?-8.6:3.6,s<0?-3.6:8.6,0,1.05,-42.4,-41.9,1);S.b("quoin",s<0?-8.7:3.5,s<0?-3.5:8.7,1.05,1.15,-42.46,-41.84);S.b("quoin",s*3.95-.35,s*3.95+.35,0,1.6,-42.5,-41.8,1);S.b("quoin",s*3.95-.42,s*3.95+.42,1.6,1.7,-42.57,-41.73);K.cyl("lamp",s*3.95,1.9,-42.15,.13,.13,.24,10);K.cyl("iron",s*3.95,2.06,-42.15,.05,.18,.1,10);S.lampAt(s*3.95,1.9,-42.15);}
+      for(const s of [-1,1]){S.b("stone",s<0?-8.6:4.2,s<0?-4.2:8.6,0,1.05,-42.4,-41.9,1);S.b("quoin",s<0?-8.7:4.3,s<0?-4.3:8.7,1.05,1.15,-42.46,-41.84);S.b("quoin",s*3.95-.35,s*3.95+.35,0,1.6,-42.5,-41.8,1);S.b("quoin",s*3.95-.42,s*3.95+.42,1.6,1.7,-42.57,-41.73);K.cyl("lamp",s*3.95,1.9,-42.15,.13,.13,.24,10);K.cyl("iron",s*3.95,2.06,-42.15,.05,.18,.1,10);S.lampAt(s*3.95,1.9,-42.15);}
       S.board(-6.2,.62,-42.42,4,.66,PI,(x,w,h)=>{T(x,"OLD FORD WINERY",w/2,h*.55,w*.95,h*.72,"#2b211a","700 $px Georgia, serif");},{clear:1});
       // the rows, on their wires, with a rose at the end of each as is the custom
       const list=[],posts=[],end=[];for(const s of [-1,1])for(let i=0;i<20;i++){const x=s*(6.4+i*2.55);if(Math.abs(x)>56)continue;const z0=-39,z1=s>0&&x<26?-8:-6;for(let z=z0;z<z1;z+=2){if(H(x*10|0,z,5)>.975)continue;list.push([x+(H(x*9|0,z,1)-.5)*.1,z+1,H(x*9|0,z,2)>.5?0:PI,.92+.2*H(x*9|0,z,3)]);}for(let z=z0;z<=z1;z+=6)posts.push([x,z]);end.push([x,z0-.7]);K.solid(x-.16,x+.16,z0-.1,z1+.1,0,1.5);for(const y of [.8,1.25,1.62])K.rod("steelD",x,y,z0,x,y,z1,.008,3);}
