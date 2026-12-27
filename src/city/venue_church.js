@@ -196,13 +196,14 @@
   function build(P, Q, B) {
     const F = Q.F, Ti = Q.Ti, Bi = Q.Bi, w0 = Q.w0, H = P.H, G = glass(), WALL = 0xe4dccb, YS = 5.6, YR = H - 0.12, COL = Q.col;
     P.plane(-Ti, w0, Ti, Bi, "tile", 0xb9b2a2); P.box(0, (Q.nar + Q.ch) / 2, 0.004, 1.5, 0.012, Q.ch - Q.nar, 0x7a2330);
+    const depth = F.along ? B.b.w : B.b.d, vOf = function (u) { return u * depth - (depth - F.Bi) / 2; };
     // ---- the timber roof: boarded slopes, a truss on each pair of piers, purlins
     P.ceiling(-Ti, w0, Ti, Bi, 0x3c2c20);
     for (const e of [-1, 1]) { P.beam(e * (Ti + 0.1), Bi / 2, YS, 0, Bi / 2, YR, 0.06, Bi - w0 - 0.02, 0x7a583a); for (const u of [0.3, 0.6]) P.beam(e * Ti * (1 - u), w0, YS + (YR - YS) * u - 0.14, e * Ti * (1 - u), Bi, YS + (YR - YS) * u - 0.14, 0.2, 0.16, OAK); }
     P.box(0, Bi / 2, YR - 0.3, 0.2, 0.3, Bi - w0, OAK);
     const piers = []; for (let i = 0; i < 6; i++) piers.push(Q.nar + 0.2 + i * (Q.ch - Q.nar - 0.2) / 5);
     for (const v of piers) {
-      for (const e of [-1, 1]) { P.beam(e * Ti, v, YS - 0.12, 0, v, YR - 0.18, 0.26, 0.24, OAK); P.beam(e * (COL - 0.1), v, 5.2, e * 1.3, v, 6.9, 0.2, 0.2, OAK); P.box(e * (Ti - 0.12), v, 4.2, 0.24, 1.5, 0.24, OAK); }
+      for (const e of [-1, 1]) { P.beam(e * Ti, v, YS - 0.12, 0, v, YR - 0.18, 0.26, 0.24, OAK); P.beam(e * (COL - 0.1), v, 5.2, e * 1.3, v, 6.9, 0.2, 0.2, OAK); if (!BAYS.concat([0.765, 0.905]).some(function (u) { return Math.abs(vOf(u) - v) < 1.15; })) P.box(e * (Ti - 0.12), v, 4.2, 0.24, 1.5, 0.24, OAK); }
       P.box(0, v, 6.85, 2 * COL - 3.4, 0.24, 0.24, OAK); P.box(0, v, 7.05, 0.2, YR - 7.2, 0.2, OAK);
     }
     // ---- the arcades: octagonal piers with moulded caps, a pointed arch from each to the next
@@ -215,7 +216,7 @@
     for (const e of [-1, 1]) P.box(e * COL, (piers[0] + piers[5]) / 2, 5.34, 0.34, 1.7, piers[5] - piers[0], WALL);
     // ---- the glass, seen from the room, in its splays; the way of the cross between
     const list = [], D = F.b ? 0 : 0; void D;
-    const depth = F.along ? B.b.w : B.b.d, vOf = function (u) { return u * depth - (depth - F.Bi) / 2; };
+    
     for (const e of [-1, 1]) BAYS.concat([0.765, 0.905]).forEach(function (u, i) { const v = vOf(u); frame(P, e * (Ti - 0.02), v, LY, LW, min(LH, 3.0), -e, 0); list.push(pane(P, B, F, LAN(i + (e > 0 ? 3 : 0), true), e * (Ti - 0.03), v, LY, LW, min(LH, 3.0), -e, 0)); if (i < 5) { const m = v + depth * 0.065; P.box(e * (Ti - 0.03), m, 1.7, 0.05, 0.62, 0.44, OAK); P.box(e * (Ti - 0.06), m, 1.75, 0.02, 0.52, 0.34, 0xd9c9a2); P.box(e * (Ti - 0.075), m, 1.84, 0.015, 0.34, 0.06, 0x6a3a2c); P.box(e * (Ti - 0.075), m, 2.04, 0.015, 0.05, 0.2, 0x6a3a2c); } });
     for (const q of [[-1.9, 4.6], [0, 5.6], [1.9, 4.6]]) { frame(P, q[0], Bi - 0.02, 2.75, 1.5, q[1], 0, -1); list.push(pane(P, B, F, LAN(EAST(q[0])), q[0], Bi - 0.03, 2.75, 1.5, q[1], 0, -1)); }
     for (const e of [-1, 1]) { frame(P, e * 4.75, w0 + 0.02, 4.3, 1.2, 1.9, 0, 1); list.push(pane(P, B, F, LAN(e > 0 ? 6 : 5, true), e * 4.75, w0 + 0.03, 4.3, 1.2, 1.9, 0, 1)); }

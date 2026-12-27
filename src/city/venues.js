@@ -284,6 +284,17 @@
     g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UPV, d.normalize())); list.push({ geo: g, color: col, x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, z: (a[2] + b[2]) / 2 });
   }
   function orb(list, col, x, y, z, rx, ry, rz, seg) { const g = new THREE.SphereGeometry(1, seg || 10, Math.max(6, (seg || 10) - 3)); g.scale(rx, ry || rx, rz || rx); list.push({ geo: g, color: col, x: x, y: y, z: z }); }
+  /* A SKIN OVER RINGS, for what is neither a bar nor a ball (a breastplate, a visor, a face): rings [x, y, z, rx, rz, point]
+     from the foot up, each an ellipse, `point` drawing its front (+z) out to a ridge. W(x, y, z) sets it in the parent. */
+  function loft(list, col, W, rings, seg) {
+    const n = seg || 14, pos = [], idx = [], O = W(0, 0, 0), X = W(1, 0, 0), Y = W(0, 1, 0), Z = W(0, 0, 1), m = function (a) { return [a[0] - O[0], a[1] - O[1], a[2] - O[2]]; };
+    const x = m(X), y = m(Y), z = m(Z), flip = x[0] * (y[1] * z[2] - y[2] * z[1]) - x[1] * (y[0] * z[2] - y[2] * z[0]) + x[2] * (y[0] * z[1] - y[1] * z[0]) < 0;
+    const tri = function (a, b, c) { if (flip) idx.push(a, b, c); else idx.push(a, c, b); };
+    for (const r of rings) for (let i = 0; i < n; i++) { const a = i * Math.PI * 2 / n, c = Math.cos(a), k = 1 + (r[5] || 0) * Math.pow(Math.max(0, c), 5); pos.push.apply(pos, W(r[0] + Math.sin(a) * r[3], r[1], r[2] + c * r[4] * k)); }
+    for (let j = 0; j + 1 < rings.length; j++) for (let i = 0; i < n; i++) { const a = j * n + i, b = j * n + (i + 1) % n; tri(a, a + n, b + n); tri(a, b + n, b); }
+    for (const e of [0, 1]) { const r = rings[e ? rings.length - 1 : 0], q = pos.length / 3, j = e ? (rings.length - 1) * n : 0; pos.push.apply(pos, W(r[0], r[1], r[2])); for (let i = 0; i < n; i++) { if (e) tri(j + i, q, j + (i + 1) % n); else tri(j + (i + 1) % n, q, j + i); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); list.push({ geo: g, color: col, x: 0, y: 0, z: 0 });
+  }
   /* A STATUE, robed, standing, its feet at (x, y, z), h tall, looking along yaw; k picks what it carries. */
   function statue(list, col, x, y, z, h, yaw, k, seg) {
     const n = seg || 9, u = h / 1.9, c = Math.cos(yaw), s = Math.sin(yaw), W = function (a, b, d) { return [x + (a * c + d * s) * u, y + b * u, z + (-a * s + d * c) * u]; };
@@ -372,7 +383,7 @@
 
   CBZ.cityVenues = {
     kinds: KINDS, add: add, raise: raise, shell: shellOf, shopOf: shopOf, lots: LOTS, file: file, wire: wire, door: doorPoint, side: HSIDE,
-    sheet: sheet, sheets: SHEETS, over: over, cell: cell, daylit: daylit, boards: boards, boardOn: boardOn, faceOf: faceOf, words: words, boxes: boxes, wares: wares, limb: limb, orb: orb, statue: statue, paint: paint, solid: solid, deck: deck, lamps: lamps, floorAt: floorAt,
+    sheet: sheet, sheets: SHEETS, over: over, cell: cell, daylit: daylit, boards: boards, boardOn: boardOn, faceOf: faceOf, words: words, boxes: boxes, wares: wares, limb: limb, orb: orb, loft: loft, statue: statue, paint: paint, solid: solid, deck: deck, lamps: lamps, floorAt: floorAt,
     pay: pay, say: say, zone: zone, pile: pile, prize: prize,
     lotOf: function (kind) { for (const l of LOTS) if (l.building && l.building.venue === kind && !l.demolished) return l; return null; },
   };
