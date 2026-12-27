@@ -7530,10 +7530,12 @@
     lbox(w / 2 - WT / 2, rTop + pp / 2, slabCz, WT, pp, slabD, PARC, { los: true });
     lbox(0, rTop + pp / 2, -d / 2 + WT / 2, w, pp, WT, PARC, { los: true });
     lbox(-w / 2 + WT / 2, rTop + pp / 2, slabCz, WT, pp, slabD, PARC, { los: true });
-    dbox(0, rTop + pp + 0.05, d / 2 - WT / 2, w + 0.16, 0.1, WT + 0.16, TRIM);
-    dbox(w / 2 - WT / 2, rTop + pp + 0.05, slabCz, WT + 0.16, 0.1, slabD + 0.1, TRIM);
-    dbox(0, rTop + pp + 0.05, -d / 2 + WT / 2, w + 0.16, 0.1, WT + 0.16, TRIM);
-    dbox(-w / 2 + WT / 2, rTop + pp + 0.05, slabCz, WT + 0.16, 0.1, slabD + 0.1, TRIM);
+    // (opts.ownFace: the caller lays its own walls, corners, plinth and cornice over the shell: city/mansions.js)
+    const LIP = opts.ownFace ? 0.02 : 0.16;
+    dbox(0, rTop + pp + 0.05, d / 2 - WT / 2, w + LIP, 0.1, WT + LIP, TRIM);
+    dbox(w / 2 - WT / 2, rTop + pp + 0.05, slabCz, WT + LIP, 0.1, slabD + LIP - 0.06, TRIM);
+    dbox(0, rTop + pp + 0.05, -d / 2 + WT / 2, w + LIP, 0.1, WT + LIP, TRIM);
+    dbox(-w / 2 + WT / 2, rTop + pp + 0.05, slabCz, WT + LIP, 0.1, slabD + LIP - 0.06, TRIM);
     // base flashing + termination bar on the four inner faces that meet the membrane
     {
       const FH_UP = 0.3, T = 0.025;
@@ -7584,7 +7586,7 @@
     // (MASONRY skips this band: its base is a real grade plinth + water table +
     // the textured veneer, all emitted by bldMasonryDress/veneerBand, and a flat
     // painted plinth on top of them would just z-fight the brick.)
-    if (!opts.garageGround && !(MASONRY && CBZ.bldMasonryDress)) {
+    if (!opts.garageGround && !opts.ownFace && !(MASONRY && CBZ.bldMasonryDress)) {
       for (const f of FACES) {
         if (f.s === doorSide) continue;
         if (rollers.some(function (ro) { return ro.s === f.s; })) continue;
@@ -7606,7 +7608,7 @@
     } else if (MASONRY) {
       // masonry corners are QUOINED (alternating long/short corner stones) by
       // bldMasonryDress — neither a fat pilaster nor a glass-tower hairline.
-    } else {
+    } else if (!opts.ownFace) {
       // glass tower: a HAIRLINE corner reveal (a thin pinstripe, not a cage
       // post) so the curtain-wall edge still catches light without framing the
       // building. 0.1×0.1 vs the old 0.5×0.5 — ~96% less corner geometry volume.
@@ -7624,7 +7626,7 @@
     // untouched. Deterministic per lot via CBZ.hash01(ox,oz,salt) — never rng(),
     // never a shared-stream draw. Skips the bespoke flagship (garageGround).
     let crownRect = null;   // building-local footprint of the setback crown (roof plant keeps off it)
-    if ((CBZ.CONFIG ? CBZ.CONFIG.BUILDING_MASSING_V2 !== false : true) && !opts.garageGround) {
+    if ((CBZ.CONFIG ? CBZ.CONFIG.BUILDING_MASSING_V2 !== false : true) && !opts.garageGround && !opts.ownFace) {
       const h01 = (salt) => CBZ.hash01 ? CBZ.hash01(ox, oz, salt) : 0.4;
       // a projecting horizontal belt wrapping a centred rectangle at world height y.
       const beltAt = (cx0, cz0, bw, bd, y, proj, th, c) => {

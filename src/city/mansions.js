@@ -115,6 +115,7 @@
     } },
     seam: { m: 1.8, rel: 0, draw(g, w, h, r) { g.fillStyle = grey(208); g.fillRect(0, 0, w, h); speck(g, w, h, r, 900, 170, 245, 4, 40); for (let i = 0; i < 4; i++) { const x = (i + 0.5) * w / 4; g.fillStyle = grey(250); g.fillRect(x - 3, 0, 3, h); g.fillStyle = grey(112); g.fillRect(x, 0, 4, h); } } },
     pave: { m: 2.4, rel: 1.0, draw(g, w, h, r) { coursed(g, w, h, r, 4, 3, 5, { jointV: 138, v0: 208, dv: 34, hue: 8, jit: 0.3 }); speck(g, w, h, r, 5000, 150, 250, 1, 6); } },
+    quarry: { m: 1.2, rel: 1.0, draw(g, w, h, r) { g.fillStyle = grey(150); g.fillRect(0, 0, w, h); const n = 4, q = w / n; for (let i = 0; i < n * n; i++) { const v = 200 + (r() - 0.5) * 44, t = (r() - 0.5) * 20; g.fillStyle = grey(v, t, -t); g.fillRect((i % n) * q + 4, (i / n | 0) * q + 4, q - 8, q - 8); } speck(g, w, h, r, 3000, 150, 245, 1, 5); } },
     setts: { m: 1.6, rel: 1.6, draw(g, w, h, r) { coursed(g, w, h, r, 12, 10, 4, { jointV: 116, v0: 198, dv: 66, hue: 14, jit: 0.12 }); speck(g, w, h, r, 1500, 120, 240, 1, 4); } },
     gravel: { m: 1.5, rel: 1.6, draw(g, w, h, r) { g.fillStyle = grey(168); g.fillRect(0, 0, w, h); for (let i = 0; i < 9000; i++) { const v = 110 + r() * 140, t = (r() - 0.5) * 26; g.fillStyle = grey(v, t, -t); const s = 2 + r() * 5; g.fillRect(r() * w, r() * h, s, s * 0.8); } } },
     lawn: { m: 6, rel: 0, draw(g, w, h, r) { g.fillStyle = grey(196); g.fillRect(0, 0, w, h); for (let i = 0; i < 15000; i++) { g.globalAlpha = 0.25; g.fillStyle = grey(110 + r() * 145, (r() - 0.5) * 34, -10); g.fillRect(r() * w, r() * h, 1.5, 3 + r() * 5); } g.globalAlpha = 0.07; g.fillStyle = grey(255); g.fillRect(0, 0, w / 2, h); g.globalAlpha = 1; } },
@@ -442,6 +443,7 @@
   };
   // a course round the block, broken where it is open: y0..y1, p out from the wall
   Q.belt = function (key, col, y0, y1, p, o) {
+    if (y0 < 0.02) this.base = true;
     for (const f of (o && o.faces) || ["F", "B", "L", "R"]) {
       const H = this.half(f) + p, cuts = this.cut(f, (o && o.gap) || 0).filter((c) => c.y1 > y0 + 0.01 && c.y0 < y1 - 0.01).map((c) => ({ a0: c.a0, a1: c.a1, y0: y0 - 1, y1: y1 + 1 }));
       const ext = f === "F" || f === "B" ? H : this.half(f);
@@ -516,7 +518,7 @@
     const c = E.w(o.x, o.z), odd = E.q % 2, w = odd ? o.d : o.w, d = odd ? o.w : o.d, ds = E.side(o.door || "F").s;
     const face = {}; for (const f of ["F", "B", "L", "R"]) face[f] = E.side(f);
     const kind = B.stuff("F")[0];
-    const opts = { facade: "office", house: true, stairs: false, retail: false, fh: B.fh, parapet: B.par, glassKind: "clear",
+    const opts = { facade: "office", house: true, ownFace: true, stairs: false, retail: false, fh: B.fh, parapet: B.par, glassKind: "clear",
       dress: { style: "mansion", M: { col: kind[2], frame: o.frame, style: o.style, door: o.doorCol, trimCol: o.trimCol,
         wins: B.wins.map((q) => ({ s: face[q.f].s, k: q.k, t: q.a * face[q.f].g, w: q.w, y0: q.y0, y1: q.y1, style: q.style })) } },
       ways: B.ways.map((q) => ({ s: face[q.f].s, k: q.k, t: q.a * face[q.f].g, w: q.w, h: q.h, leaf: q.leaf, col: q.col })),
@@ -699,6 +701,12 @@
     else if (kind === "figure") { const c = col || 0x5a4a32, b = (pts, r) => G.tube("paint", c, pts.map((p) => [x + p[0], y + p[1], z + p[2]]), r, 9), m = (...k) => (t) => { const u = t * (k.length - 1), i = Math.min(k.length - 2, u | 0); return k[i] + (k[i + 1] - k[i]) * (u - i); };
       b([[-0.02, 0, -0.42], [-0.08, 0.05, -0.28], [-0.09, 0.5, -0.17], [-0.08, 0.95, -0.02], [-0.04, 1.2, 0]], m(0.05, 0.06, 0.09, 0.12, 0.13)); b([[0.1, 0, 0.46], [0.1, 0.1, 0.4], [0.1, 0.5, 0.2], [0.08, 0.92, 0.08], [0.04, 1.2, 0]], m(0.04, 0.05, 0.09, 0.12, 0.13)); b([[0, 1.12, 0], [0, 1.35, -0.03], [0, 1.62, -0.07], [0, 1.82, -0.07], [0, 1.95, -0.08]], m(0.18, 0.16, 0.22, 0.17, 0.06)); b([[0, 1.9, -0.08], [0, 1.98, -0.1], [0, 2.1, -0.12], [0, 2.23, -0.11], [0, 2.27, -0.1]], m(0.06, 0.09, 0.13, 0.1, 0.02)); b([[-0.22, 1.76, -0.06], [-0.34, 1.45, 0.08], [-0.3, 1.15, 0.02]], m(0.07, 0.055, 0.035)); b([[0.22, 1.76, -0.06], [0.36, 1.48, -0.16], [0.34, 1.32, -0.44]], m(0.07, 0.055, 0.035)); G.box("paint", c, x - 0.3, x + 0.3, y, y + 0.05, z - 0.62, z + 0.62, { skip: "b" }); }
     else { const c = col || 0x2a2c2e, prof = []; for (let i = 0; i <= 44; i++) { const t = i / 44; prof.push([0.07 + 0.34 * Math.abs(Math.sin(t * Math.PI * 3)) * (1 - 0.35 * t), y + t * 2.7]); } prof.push([0.02, y + 2.72]); G.lathe("paint", c, x, z, prof, 18, { keep: true }); }
+  };
+  // a planter of low flowers along x or z, from its foot at y
+  P.trough = function (x0, x1, z0, z1, y, cols, wood) {
+    if (this.far) return; const X = x1 - x0 > z1 - z0, L = X ? x1 - x0 : z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, n = Math.max(1, Math.round(L / (PHONE ? 0.5 : 0.24)));
+    if (wood != null) this.g.box("paint", wood, x0, x1, y, y + 0.2, z0, z1);
+    for (let i = 0; i < n; i++) { const a = -L / 2 + (i + 0.5) * L / n, u = h01(x0 + i, z0, 48), v = h01(x0, z0 + i, 49), r = 0.13 + 0.06 * u, c = i % 2 ? cols[0] : cols[1 + (v * (cols.length - 1) | 0)], px = X ? cx + a : cx + (v - 0.5) * 0.08, pz = X ? cz + (v - 0.5) * 0.08 : cz + a, b = y + 0.17; this.g.lathe("hedge", shade(c, 0.85 + 0.3 * v), px, pz, [[r * 0.8, b], [r * 1.15, b + 0.09], [r * 0.85, b + 0.2 + 0.05 * u], [0.02, b + 0.25 + 0.06 * u]], 6); }
   };
   P.reeds = function (x, z, h, col) { if (this.far) return; for (let i = 0; i < (PHONE ? 5 : 9); i++) { const a = i * 2.4, r = 0.1 + 0.16 * h01(i, x, 45), k = h * (0.7 + 0.5 * h01(z, i, 46)), c = Math.cos(a), s = Math.sin(a), b = [x + c * r, 0.04, z + s * r], t = [x + c * (r + k * 0.32), k, z + s * (r + k * 0.32)], w = 0.03; for (const e of [-1, 1]) this.g.face("hedge", shade(col, 0.85 + 0.3 * h01(i, z, 47)), [b[0] - s * w, b[1], b[2] + c * w], [b[0] + s * w, b[1], b[2] - c * w], t, null, c * e, 0.2, s * e); } };
   /* HOW FAR A ROOF MAY RUN OUT over its walls: to the face of the next block where that stands higher, never on
@@ -1208,6 +1216,8 @@
   function* finish(E) {
     const rec = E.rec, root = rec.A.root, g = E.group = new T.Group(), LAID = { lawn: 1, court: 1, gravel: 1, setts: 1, pave: 1 };
     g.name = "mansion-" + rec.id; g.userData.dynamic = true; g.position.set(E.X, 0, E.Z); g.rotation.y = E.ry; plantOwn(E);
+    // the foot of a wall the design gave none
+    for (const id in E.blocks) { const B = E.blocks[id]; if (B.base) continue; const [, k, c] = B.stuff("F")[0], stone = /brick|ashlar|rubble|concrete|earth/.test(k); B.belt(stone ? k : "paint", stone ? shade(c, 0.78) : 0x8f8a80, 0, 0.3, CLAD + 0.05); }
     for (const key in E.g.b) { const m = new T.Mesh(E.g.geo(key), matOf(key)); m.name = "mansion-" + key; m.castShadow = !LAID[key] && key !== "glass" && key !== "lamp" && key !== "wire"; m.receiveShadow = key !== "lamp"; if (key === "glass") m.renderOrder = 2; if (LAID[key]) m.userData.terrain = true; E.g.b[key] = null; g.add(m); yield; }
     if (!C.FRONTIER) plantNear(E, g);
     root.add(g); g.updateMatrixWorld(true); yield;
