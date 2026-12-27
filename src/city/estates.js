@@ -14,16 +14,14 @@
     return {w,d,color:tower?0x648394:0xeee9df,opts};
   }
 
-  // Free-standing planters on the owner's approach. Keep the walk and the
-  // whole swing of the front door clear. The solid plinth goes with the shell.
+  // Two planters either side of a tower's door, clear of the walk and the swing of its leaves. A terrace villa's grounds are its design's own.
   function dress(b,kind){
-    if(!b?.lbox||!b.localDoor)return;
-    const D=b.localDoor,tower=kind==="tower",stone=tower?0x434c52:0xaca69d;
+    if(kind!=="tower"||!b?.lbox||!b.localDoor)return;
+    const D=b.localDoor,t=5;
     for(const s of [-1,1]){
       const plant=(t,y,o,w,h,d,c,solid)=>b.lbox(D.x+s*t*D.nz-o*D.nx,y,D.z-s*t*D.nx-o*D.nz,
         D.nx?d:w,h,D.nx?w:d,c,{solid,cast:!!solid});
-      const t=tower?5:4.6;
-      plant(t,.34,1.55,2.5,.78,.83,stone,true);
+      plant(t,.34,1.55,2.5,.78,.83,0x434c52,true);
       plant(t,.75,1.55,2.35,.06,.7,0x42352d);
       for(let k=-1;k<=1;k++){
         const h=k===0?.85:.55;
@@ -70,7 +68,7 @@
       const reach=q.reach||3.6,c0=hF+reach+.55,c1=fa-1.0,GREEN=0x3f5a2e,BOX=0x34502a,walk=1.35,L0=-half+.75,L1=half-.75,halves=[];
       for(const s of [-1,1]){let lo=s<0?L0:aD+walk,hi=s<0?aD-walk:L1;if(dA>lo-dH&&dA<hi+dH){if(Math.abs(dA-aD)<dH+walk)continue;if(dA>aD)hi=Math.min(hi,dA-dH-.5);else lo=Math.max(lo,dA+dH+.5);}if(hi-lo>1.8){const free=q.porch&&(s<0)===(dA>0),z=free?hF+1.3:c0;if(free){if(s<0)hi=Math.min(hi,aD-q.porch);else lo=Math.max(lo,aD+q.porch);}if(hi-lo>1.8)halves.push([lo,hi,s,z]);}}
       const FL={formal:[0xe8e4dc,0xc86a86],yew:[0xb03a48,0xd9c24a],south:[0x7a5fa0,0xd8773a],cottage:[0xd884a0,0x7088c8],modern:[0xc9b887,0xa8a06a]}[kind];
-      const flowers=(a0,a1,z0,z1,k,cl)=>{const n=Math.max(1,Math.round((a1-a0)/.5)),m=Math.max(1,Math.round((z1-z0)/.5));for(let i=0;i<n;i++)for(let j=0;j<m;j++)S.blob(a0+(a1-a0)*(i+.5)/n+(rnd(i*9+j+k)-.5)*.14,.13,z0+(z1-z0)*(j+.5)/m+(rnd(j*7+i+k)-.5)*.14,.2,.2,(i+j)%3?sh(cl,.85+.3*rnd(i+j*3+k)):GREEN,i*5+j+k,{rough:.45});};
+      const flowers=(a0,a1,z0,z1,k,cl)=>{const n=Math.max(1,Math.round((a1-a0)/.5)),m=Math.max(1,Math.round((z1-z0)/.5));for(let i=0;i<n;i++)for(let j=0;j<m;j++)S.bloom(a0+(a1-a0)*(i+.5)/n+(rnd(i*9+j+k)-.5)*.14,.13,z0+(z1-z0)*(j+.5)/m+(rnd(j*7+i+k)-.5)*.14,.23,.2,GREEN,(i+j)%5?cl:0xe8e4da,i*5+j+k,7,.065);};
       const soil=(a0,a1,z0,z1)=>S.box(a0,a1,-.05,.035,z0,z1,"plain",0x40332a,"b");
       const tree=(a,c,h)=>{const w=S.world(a,0,c);trees.push({x:p.cx+w[0],z:p.cz+w[2],s:h/5});};
       const fountain=(a,c,cl,tile)=>{const w=1.45;S.lathe(a,c,-.05,[[w,0],[w,.42],[w+.1,.44],[w+.1,.56],[w-.18,.56],[w-.18,.3]],24,"plain",cl);S.floor(EK.arc(a,c,w-.16,6.2832,0,24).slice(0,-1).reverse(),.36,"plain",tile||0x2f5a62);S.lathe(a,c,.3,[[.2,0],[.16,.1],[.12,.5],[.2,.62],[.7,.78],[.76,.86],[.66,.86],[.2,.74]],18,"plain",cl);S.lathe(a,c,1.02,[[.1,0],[.08,.3],[.12,.38],[.36,.48],[.38,.53],[.3,.53],[.06,.48],[.05,.7],[.09,.8],[0,.95]],14,"plain",cl);solid(a-w*.75,a+w*.75,0,.5,c-w,c+w);solid(a-w,a+w,0,.5,c-w*.75,c+w*.75);};
@@ -82,12 +80,12 @@
         const w=hi-lo,m=(lo+hi)/2,cm=(c0+c1)/2,big=w===Math.max(...halves.map(v=>v[1]-v[0]));
         if(kind==="modern"){
           if(big&&w>5){const a0=s<0?hi-Math.min(w-1.6,8.5):lo+.2,a1=s<0?hi-.2:lo+Math.min(w-1.6,8.5),z0=cm-.95,z1=cm+.95;S.box(a0-.3,a1+.3,-.05,.14,z0-.3,z0,"plain",0x2c2f31,"b");S.box(a0-.3,a1+.3,-.05,.14,z1,z1+.3,"plain",0x2c2f31,"b");S.box(a0-.3,a0,-.05,.14,z0,z1,"plain",0x2c2f31,"b");S.box(a1,a1+.3,-.05,.14,z0,z1,"plain",0x2c2f31,"b");S.poly([[a0,.09,z1],[a1,.09,z1],[a1,.09,z0],[a0,.09,z0]],"plain",0x35545c);for(let i=0;i<3;i++)S.box(a0+1+i*1.1,a0+1.8+i*1.1,.05,.17,z0-.1,z1+.1,"slab",0xbdb5a5,"b");}
-          for(let i=0;i<(lite?2:4);i++){const a=lo+w*(.12+.76*rnd(i+n*5)),c=c1-.5-rnd(i*3+n)*.7,r=.28+.4*rnd(i*7+n);S.blob(a,r*.4,c,r,r*.62,0x8d897f,i+n*4,{rough:.3});}
+          for(let i=0;i<(lite?2:4);i++){const a=lo+w*(.12+.76*rnd(i+n*5)),c=c1-.5-rnd(i*3+n)*.7,r=.28+.4*rnd(i*7+n);S.blob(a,r*.4,c,r,r*.62,0x8d897f,i+n*4,{rough:.3,lay:"gravel"});}
           const g=Math.round(w/(lite?1.1:.55));for(let i=0;i<g;i++){const a=lo+w*(i+.5)/g,c=c1+.25+(rnd(i+n)-.5)*.3,h=.6+.4*rnd(i*3+n);for(let k=0;k<5;k++){const t=k*1.26+i;S.poly([[a-.05,0,c],[a+.05,0,c],[a+Math.cos(t)*.3,h,c+Math.sin(t)*.25]],"leaf",sh(FL[k%2],.9+.2*rnd(k+i)));S.poly([[a+.05,0,c],[a-.05,0,c],[a+Math.cos(t)*.3,h,c+Math.sin(t)*.25]],"leaf",sh(FL[k%2],.8));}}
           tree(big?(s<0?lo+1.6:hi-1.6):m,c0+.9,6.4);return;
         }
         if(kind==="cottage"){
-          soil(lo+.1,hi-.1,c1-.9,c1+.35);flowers(lo+.3,hi-.3,c1-.75,c1+.2,n*31,FL[n%2]);for(let i=0,k=Math.round(w/1.5);i<k;i++)S.blob(lo+w*(i+.5)/k,.42,c0-.1,.62,.52,i%2?0x7d95cf:0xd9a5bd,i+n*9,{rough:.4});if(w>4)tree(m,cm,6.6,2.0,n?0x4f6f38:0x6a7f3d,n+5);return;
+          soil(lo+.1,hi-.1,c1-.9,c1+.35);flowers(lo+.3,hi-.3,c1-.75,c1+.2,n*31,FL[n%2]);for(let i=0,k=Math.round(w/1.5);i<k;i++)S.bloom(lo+w*(i+.5)/k,.42,c0-.1,.6,.5,0x4f6b38,i%2?0x7d95cf:0xd9a5bd,i+n*9,14,.13);if(w>4)tree(m,cm,6.6,2.0,n?0x4f6f38:0x6a7f3d,n+5);return;
         }
         // a box parterre: a frame, a cross of beds, something in the middle, a figure at each corner
         const a0=big&&w>10?(s<0?hi-10:lo):lo+.1,a1=big&&w>10?(s<0?hi:lo+10):hi-.1,W=a1-a0,am=(a0+a1)/2,tight=W<4.2;soil(a0+.1,a1-.1,c0+.1,c1-.1);frame(a0,a1,c0,c1,.42,.34);
@@ -106,8 +104,9 @@
     return m;
   };
 
-  // a stainless cable rail along a plan path
-  function cables(S,path,y,h,col){
+  // a stainless cable rail along a plan path, and nobody walks through it
+  function cables(H,S,path,y,h,col){
+    H.fence(path,y,y+h,.08);
     S.sweep(path,y+h-.04,[[-.03,0],[.03,0],[.03,.035],[-.03,.035]],"plain",col,{loop:true});
     if(!S.low)for(let i=1;i<7;i++)S.sweep(path,y+h*i/7.6,[[-.004,0],[.004,0],[.004,.008],[-.004,.008]],"plain",0x8d9396,{loop:true});
     for(let i=0;i+1<path.length;i++){
@@ -124,7 +123,7 @@
     S.poly([[r[0],y-.02,r[3]],[r[1],y-.02,r[3]],[r[1],y-.02,r[2]],[r[0],y-.02,r[2]]],o.roof?"seam":"flags",o.floor||(o.roof?0x7d8184:0xbdb5a5));
     if(o.lip!=null)S.sweep([[r[0],r[2]],[r[0],r[3]],[r[1],r[3]],[r[1],r[2]]],y-.05,[[0,0],[.03,0],[.03,.09],[-.08,.09],[-.08,.03]],"plain",o.lip,{open:true});
     if(!o.roof)H.plat(r[0],r[1],r[2],r[3],y);
-    if(o.rail)cables(S,o.rail,y,1.0,METAL);
+    if(o.rail)cables(H,S,o.rail,y,1.0,METAL);
   }
   // glass from slab to slab: dark spandrels under and over the shell's own light, a slim post at each end
   function glazed(H,S,p){
@@ -180,14 +179,14 @@
         H.ring(-.25,[[.02,0],[.02,.36]],"plain",0x4a4f52,{});
         for(let k=1;k<st;k++){
           const y=k*FH+.02,y1=k===st-1?top+.42:(k+1)*FH-.16,r=[-L-.5,L+.5,0,d];
-          slab(H,S,r,y,.4,white,{under:wood,lip:sh(white,1.03),rail:[[r[0]+.5,d-.1],[r[1]-.5,d-.1]]});
+          slab(H,S,r,y,.4,white,{under:wood,lip:sh(white,1.03),rail:k===st-1?[[r[0]+.5,d-.1],[r[1]-.5,d-.1]]:RAIL(r)});
           if(k===st-1){S.box(r[0],r[0]+.42,y,y1,0,d,"stucco",white,"bt");S.box(r[1]-.42,r[1],y,y1,0,d,"stucco",white,"bt");H.solid(r[0],r[0]+.42,y,y1,0,d);H.solid(r[1]-.42,r[1],y,y1,0,d);}
         }
         slab(H,S,[-L-.5,L+.5,0,d+.35],top+.6,.36,white,{under:wood,lip:0x3a4043,roof:true});
         S.box(-L-.1,L+.1,top+.2,top+.58,-D-.1,0,"plain",white,"b",null);S.box(-L+.4,L-.4,top+.5,top+.6,-D+.4,-.4,"seam",0x7d8184);plant(H,S,top+.6,s);terrace(H,S,L*.72,big?2.3:1.4,0xbdb5a5);
         for(const a of [-L+.2,-L*.36,L*.36,L-.2])if(Math.abs(a-sa)>1.4){S.rod([a,.05,d-.45],[a,FH-.36,d-.45],.075,12,"plain",0xd8d8d4);H.solid(a-.08,a+.08,0,FH-.3,d-.53,d-.37);}
         // the garden side
-        if(big&&st>1)slab(H,S,[-L*.75,L*.75,-D-2.2,-D],FH+.04,.3,white,{under:wood,lip:sh(white,1.03)}),S.at2(1,()=>cables(S,[[L*.75-.08,-D],[L*.75-.08,-D-2.12],[-L*.75+.08,-D-2.12],[-L*.75+.08,-D]],FH+.04,1,METAL));
+        if(big&&st>1)slab(H,S,[-L*.75,L*.75,-D-2.2,-D],FH+.04,.3,white,{under:wood,lip:sh(white,1.03)}),cables(H,S,[[L*.75-.08,-D],[L*.75-.08,-D-2.12],[-L*.75+.08,-D-2.12],[-L*.75+.08,-D]],FH+.04,1,METAL);
         // the blade of stone, and the flue in it
         chimneyWall(H,S,sa-.95,sa+.95,-1.4,d+(big?1.1:.4),top+1.7,"slab",stone);
         
@@ -218,7 +217,7 @@
         }
         S.box(-L-.1,L+.1,top+.15,top+.5,-D-.1,0,"plain",white,"b");S.box(-L+.4,L-.4,top+.4,top+.52,-D+.4,-.4,"seam",0x7d8184);plant(H,S,top+.52,s);terrace(H,S,L*.7,1.4,0xc6bda9);
         // back and sides: a balcony the width of the rooms
-        for(let k=1;k<st;k++)slab(H,S,[-L*.7,L*.7,-D-1.3,-D],k*FH+.04,.26,white,{under:wood,lip:sh(white,1.03)}),cables(S,[[L*.7-.08,-D],[L*.7-.08,-D-1.22],[-L*.7+.08,-D-1.22],[-L*.7+.08,-D]],k*FH+.04,1,METAL);
+        for(let k=1;k<st;k++)slab(H,S,[-L*.7,L*.7,-D-1.3,-D],k*FH+.04,.26,white,{under:wood,lip:sh(white,1.03)}),cables(H,S,[[L*.7-.08,-D],[L*.7-.08,-D-1.22],[-L*.7+.08,-D-1.22],[-L*.7+.08,-D]],k*FH+.04,1,METAL);
         // the stair tower: travertine, one tall slot of glass
         const y1=top+2.3,c1=big?1.7:.9;S.wall(ta-tw/2,ta+tw/2,-.25,y1,[{t0:ta-.35,t1:ta+.35,y0:.8,y1:y1-.7}],c1,"slab",trav,{rev:.25});S.sash(ta-.35,ta+.35,.8,y1-.7,c1,{deep:.22,frame:METAL,nx:1,ny:st*2+1,sill:false,fw:.05,room:false});
         S.box(ta-tw/2,ta-tw/2+.02,-.25,y1,-2.2,c1-.001,"slab",trav,"tbkfr");S.box(ta+tw/2-.02,ta+tw/2,-.25,y1,-2.2,c1-.001,"slab",trav,"tbkfl");S.box(ta-tw/2,ta+tw/2,top,y1,-2.22,-2.2,"slab",trav,"tbf");S.box(ta-tw/2-.05,ta+tw/2+.05,y1,y1+.12,-2.25,c1+.05,"plain",sh(trav,1.08));H.solid(ta-tw/2,ta+tw/2,-.2,y1,0,c1);H.mass(ta-tw/2,ta+tw/2,top,y1,-2.2,0);

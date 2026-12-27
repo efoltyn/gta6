@@ -121,6 +121,8 @@
     const span = function (a0, a1, c0, c1) { const p = S.world(a0, 0, c0), q = S.world(a1, 0, c1); return [Math.min(p[0], q[0]), Math.max(p[0], q[0]), Math.min(p[2], q[2]), Math.max(p[2], q[2])]; };
     H.solid = function (a0, a1, b0, b1, c0, c1, so) { if (!ctx.solid) return null; const r = span(a0, a1, c0, c1), y = S.f.y; return ctx.solid((r[0] + r[1]) / 2, y + (b0 + b1) / 2, (r[2] + r[3]) / 2, r[1] - r[0], b1 - b0, r[3] - r[2], so); };
     H.plat = function (a0, a1, c0, c1, t) { if (!ctx.plat) return; const r = span(a0, a1, c0, c1); ctx.plat(r[0], r[1], r[2], r[3], S.f.y + t); };
+    // a rail or a balustrade along a plan path (each leg along a or c): solid from y0 to y1, w thick
+    H.fence = function (path, y0, y1, w) { const e = (w || 0.1) / 2; for (let i = 0; i + 1 < path.length; i++) { const p = path[i], q = path[i + 1]; H.solid(Math.min(p[0], q[0]) - e, Math.max(p[0], q[0]) + e, y0, y1, Math.min(p[1], q[1]) - e, Math.max(p[1], q[1]) + e); } };
     // mass on the roof: the host makes it solid and keeps its plant off it
     H.mass = function (a0, a1, b0, b1, c0, c1) { const r = span(a0, a1, c0, c1); if (ctx.crown && r[1] > r[0] && r[3] > r[2]) ctx.crown.boxes.push([r[0], r[1], b0, b1, r[2], r[3]]); };
     H.steps = function (a0, a1, c0, y0, y1, lay, col, q) {

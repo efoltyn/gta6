@@ -744,7 +744,18 @@
   // a clipped or shaggy body of leaves
   SP.blob = function (a, y, c, r, ry, col, salt, o) {
     o = o || {}; const U = PHONE ? 7 : 12, V = PHONE ? 4 : 7, k = o.rough != null ? o.rough : 0.12, s0 = (salt || 0) * 13 + 7, pt = (i, j) => { const t = i / U * 6.28319, p = j / V * Math.PI - Math.PI / 2, m = 1 + k * (hash(i % U, j, s0) - 0.5) * 2 * (j && j < V ? 1 : 0), n = [Math.cos(t) * Math.cos(p), Math.sin(p), Math.sin(t) * Math.cos(p)]; return { p: [a + n[0] * r * m, y + n[1] * ry * m, c + n[2] * r * m], n: norm([n[0], n[1] * r / ry + 0.15, n[2]]), k: 0.62 + 0.42 * (j / V), uv: [t * r, p * ry] }; };
-    for (let j = 0; j < V; j++) for (let i = 0; i < U; i++) { const q = [pt(i + 1, j), pt(i, j), pt(i, j + 1), pt(i + 1, j + 1)].filter((v, x) => !(j === 0 && x === 0) && !(j === V - 1 && x === 3)); this.poly(q.map((v) => v.p), "leaf", col, { ns: q.map((v) => v.n), ks: q.map((v) => v.k), uv: q.map((v) => v.uv) }); }
+    for (let j = 0; j < V; j++) for (let i = 0; i < U; i++) { const q = [pt(i + 1, j), pt(i, j), pt(i, j + 1), pt(i + 1, j + 1)].filter((v, x) => !(j === 0 && x === 0) && !(j === V - 1 && x === 3)); this.poly(q.map((v) => v.p), o.lay || "leaf", col, { ns: q.map((v) => v.n), ks: q.map((v) => v.k), uv: q.map((v) => v.uv) }); }
+    return this;
+  };
+  // a shrub in flower: leaf col, and n round heads of radius h in flower on the upper side of it
+  SP.bloom = function (a, y, c, r, ry, col, flower, salt, n, h) {
+    this.blob(a, y, c, r, ry, col, salt, { rough: 0.32 });
+    n = n || 9; h = h || r * 0.27; if (this.low) n = Math.ceil(n * 0.6); const m = this.low ? 4 : 6, s = (salt || 0) * 7 + 3;
+    for (let i = 0; i < n; i++) {
+      const p = 0.12 + 0.95 * ((i + 0.5) / n) + 0.1 * (hash(i, s, 1) - 0.5), t = i * 2.39996 + s, N = [Math.cos(t) * Math.cos(p), Math.sin(p), Math.sin(t) * Math.cos(p)], U = [-Math.sin(t), 0, Math.cos(t)], V = [U[1] * N[2] - U[2] * N[1], U[2] * N[0] - U[0] * N[2], U[0] * N[1] - U[1] * N[0]];
+      const R = h * (0.8 + 0.45 * hash(i, s, 2)), k = EK.shade(flower, 0.84 + 0.3 * hash(i, s, 4)), o = [a + N[0] * r * 0.97, y + N[1] * ry * 0.97, c + N[2] * r * 0.97], at = (j, e, u) => { const g = j / m * 6.28319, x = Math.cos(g) * e * R, z = Math.sin(g) * e * R; return [o[0] + U[0] * x + V[0] * z + N[0] * u * R, o[1] + U[1] * x + V[1] * z + N[1] * u * R, o[2] + U[2] * x + V[2] * z + N[2] * u * R]; };
+      for (let j = 0; j < m; j++) { this.poly([at(j + 1, 1, 0), at(j, 1, 0), at(j, 0.72, 0.55), at(j + 1, 0.72, 0.55)], "plain", EK.shade(k, 0.82)); this.poly([at(j + 1, 0.72, 0.55), at(j, 0.72, 0.55), at(0, 0, 0.8)], "plain", k); }
+    }
     return this;
   };
   // a clipped hedge a0..a1 x c0..c1 to height h

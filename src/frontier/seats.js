@@ -94,19 +94,20 @@
      the ground round (its half width, its back, its front), and the trees. s: where it stands { x, z, nx, nz, ry }, x to the right of
      whoever comes out, z towards the road */
   F.greenery=(A,s,kind,o)=>{
-    const EK=C.greatHouse,T=PLANT[kind];if(!EK||!EK.sheet)return;const S=EK.sheet({ground:0}),c=Math.round(Math.cos(s.ry)),n=Math.round(Math.sin(s.ry)),H=(i,q)=>C.hash01?C.hash01(s.x+i*3.1,s.z-i*1.7,q):.5,{b0,b1,z0,z1}=o,pal={hydrangea:[0x7088c8,0xc88aa8],palm:[0xd8603a,0xd8a83a],magnolia:[0xd884a8,0xe8dfe0],apple:[0x7a68a8,0xe6e2da],fir:[0x4a6040,0x5f7a48]}[kind];
+    const EK=C.greatHouse,T=PLANT[kind];if(!EK||!EK.sheet)return;const S=EK.sheet({ground:0}),c=Math.round(Math.cos(s.ry)),n=Math.round(Math.sin(s.ry)),H=(i,q)=>C.hash01?C.hash01(s.x+i*3.1,s.z-i*1.7,q):.5,{b0,b1,z0,z1}=o,pal={hydrangea:[0x7088c8,0xc88aa8],palm:[0xd8603a,0xd8a83a],magnolia:[0xd884a8,0xe8dfe0],apple:[0x7a68a8,0xe6e2da]}[kind];
     S.at(0,0,0,c,-n,s.nx,s.nz,()=>{
       for(const e of [-1,1]){
         const x=u=>e*u,m=Math.max(2,Math.round((b1-b0)/(kind==="sunflower"?.55:1.15))),lo=Math.min(x(b0),x(b1)),hi=Math.max(x(b0),x(b1)),zc=(z0+z1)/2;
         S.box(lo,hi,-.05,.05,z0,z1,kind==="agave"?"gravel":"plain",kind==="agave"?0xc4a578:0x40332a,"b");o.solid(lo,hi,z0,z1,0,.5);
         for(const z of [z0-.12,z1])S.box(lo-.12,hi+.12,-.05,.12,z,z+.12,"ashlar",0xb3aa98,"b");
         for(let i=0;i<m;i++){const a=x(b0+(b1-b0)*(i+.5)/m),z=zc+(i%2?.28:-.28),v=i+e*7+20;
-          if(kind==="agave"){if(i%3===2)S.blob(a,.2,z,.5,.34,0xa08a6c,v,{rough:.35});else S.rosette(a,z,.03,.75+.2*H(v,61),15,1.05,i%2?0x7f9a8a:0x93a378,v);}
+          if(kind==="agave"){if(i%3===2)S.blob(a,.14,z,.46,.32,0x9a8468,v,{rough:.3,lay:"gravel"});else S.rosette(a,z,.03,.75+.2*H(v,61),15,1.05,i%2?0x7f9a8a:0x93a378,v);}
           else if(kind==="sunflower"){const h=1.35+.5*H(v,62),u=a+(H(v,63)-.5)*.3;S.rod([u,0,z],[u,h,z],.022,5,"plain",0x5d7a34);for(let j=0;j<3;j++)S.blob(u+(j-1)*.13,h*(.35+.17*j),z,.17,.05,0x58793a,v+j,{rough:.2});S.turn(u,z,(H(v,64)-.5)*.9,()=>{const P=[];for(let j=0;j<22;j++){const r=j%2?.12:.21,t=j*Math.PI/11;P.push([Math.cos(t)*r,h+.04+Math.sin(t)*r*.95]);}S.panel(P,.06,"plain",0xe2b02c);S.at2(-1,()=>S.panel(P,-.055,"plain",0x7c8a34));S.panel(EK.arc(0,h+.04,.095,0,5.71,10),.075,"plain",0x4a3018);});}
           else if(kind==="box"){S.topiary(a,z,0,i%3===1?1.9:1.15,i%3===1?"cone":"ball",0x3c5a30,v);}
           else if(kind==="cypress"){S.lathe(a,z,.02,[[.2,0],[.34,.2],[.4,.5],[.3,.72],[.22,.8],[.26,.86],[.18,.86]],12,"plain",0xa86844);S.blob(a,1.08,z,.36,.34,0x6b7f55,v,{rough:.35});}
-          else S.blob(a,kind==="fir"?.3:.42,z,.62,kind==="fir"?.4:.52,pal[(i+(e>0?1:0))%2],v,{rough:.38});}
-        if(kind!=="agave"&&kind!=="sunflower"&&kind!=="cypress")for(let i=0,w=Math.round((b1-b0)/.45);i<w;i++)S.blob(x(b0+(b1-b0)*(i+.5)/w),.14,z1-.25,.2,.2,i%2?0x4f6b38:(pal||[0xe8e4dc])[0],i+e*31+90,{rough:.45});
+          else if(kind==="fir")S.blob(a,.3,z,.62,.4,i%2?0x4a6040:0x5f7a48,v,{rough:.38});
+          else S.bloom(a,.42,z,.6,.5,kind==="palm"?0x3f6b38:0x4a6636,pal[(i+(e>0?1:0))%2],v,kind==="hydrangea"?14:20,kind==="hydrangea"?.135:.085);}
+        if(kind!=="agave"&&kind!=="sunflower"&&kind!=="cypress")for(let i=0,w=Math.round((b1-b0)/.45);i<w;i++)S.bloom(x(b0+(b1-b0)*(i+.5)/w),.13,z1-.25,.23,.19,0x4f6b38,pal?pal[i%2]:0xe8e4dc,i+e*31+90,7,.06);
       }
       if(o.round){const [xs,zb,zf]=o.round;
         for(const [a0,a1,c0,c1] of [[-xs-.45,-xs+.45,zb,zf-.4],[xs-.45,xs+.45,zb,zf-.4],[-xs,xs,zb-.45,zb+.45]]){
