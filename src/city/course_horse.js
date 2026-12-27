@@ -31,6 +31,24 @@
   const PATH = [55.5, 61.5];                                          // where the horses walk out, beside the stand
   const RECT = [-392, 258, -202, 190];
 
+  /* NIGHT. Sixteen masts round the inside of the course, each with its pool on the dirt; the lamps along the eave for the home
+     straight and the apron; lanterns round the paddock. Everything else is dim. */
+  const MASTS = [105, 160, 236, 300, 370, 440, 530, 610, 690, 760, 850, 920, 1000].map(s => [s, -9]), BACK = [165, 205, 245], TOP = 21, POOLS = [];
+  const LAMPS = [0, 1, 2, 3, 4, 5].map(i => { const a = (i + 0.5) / 6 * 2 * PI; return [-30 + Math.cos(a) * 25.6, 100 + Math.sin(a) * 12]; });
+  const fall = (d2, r) => Math.exp(-d2 / (r * r)), past = (v, a, b) => Math.max(0, a - v, v - b);
+  function field(x, z) {
+    let v = 0.06 + 0.9 * fall(past(x, -128, 56) ** 2, 34) * fall(past(z, -14, 44) ** 2, 13); for (const p of POOLS) { const d = (x - p[0]) ** 2 + (z - p[1]) ** 2; if (d < 26000) v += 0.72 * fall(d, 38) + 0.12 * fall(d, 80); }
+    if (z > 70 && z < 130) { v += 0.34 * fall(past(x, -112, 40) ** 2, 9) * fall((z - 78) ** 2, 6); for (const p of LAMPS) v += 0.42 * fall((x - p[0]) ** 2 + (z - p[1]) ** 2, 9); }
+    return v;
+  }
+  const dim = b => { for (const k of ["p", "c", "s"]) b[k].glow(field); };
+  // one mast: a tapered pole, a rung ladder, a frame of six lamps turned to the dirt
+  function mast(C, P, x, z, ax, az) {
+    const S = C.site, h = Math.atan2(ax - x, az - z); P.rod(x, 0, z, x, TOP, z, 0.24, 0x8b9294, 10, 0.12); P.box(x, 0.3, z, 0.9, 0.6, 0.9, STONE); S.solid(x - 0.45, x + 0.45, z - 0.45, z + 0.45, 0, TOP);
+    P.at(x, TOP - 0.5, z, h, B => { B.box(0, 0, 0.16, 3.4, 0.12, 0.12, IRON); B.box(0, 0.95, 0.16, 3.4, 0.12, 0.12, IRON); for (let i = 0; i < 6; i++) { const u = -1.1 + (i % 3) * 1.1, y = i < 3 ? 0 : 0.95; B.box(u, y, 0.4, 0.74, 0.6, 0.3, 0x3a4044, 0, 0.55); B.in(LIT.lamp, Q => Q.box(u, y - 0.09, 0.56, 0.6, 0.46, 0.02, 0xfff6e2, 0, 0.55)); } });
+    C.lamps.push({ x, z, y: TOP, far: true });
+  }
+
   let T = {};                                                         // the signs' places on their sheet
   function plan(C) {
     const S = C.signs, k = C.SK, t = (w, h, s, o) => S.text(Math.round(w * k), Math.round(h * k), s, o);
@@ -82,6 +100,7 @@
   // ================================================================== the ground and the running rails
   function* ground(C, F) {
     const O = C.oval, b = C.bags(), q = {}, H = LIT.flood, ds = 8;
+    POOLS.length = 0; for (const [s] of MASTS) { O.local(s, W * 0.5, q); POOLS.push([q.x, q.z]); } for (const x of BACK) POOLS.push([x, -2 * R - W / 2]);
     // ---- the dirt: darker by the rail where the water truck went last, scuffed pale in the middle
     const NS = Math.ceil(O.lap / ds), ND = 6, shade = (d, s) => { const v = d < 1.5 ? 0.86 : d > 19 ? 0.92 : 1 + 0.05 * Math.sin(s * 0.013) + 0.03 * Math.sin(d * 0.9 + s * 0.031); const k = Math.round(clamp(236 * v, 0, 255)); return k << 16 | k << 8 | k; };
     b.dirt.in(H, B => B.sheet(NS, ND, (i, j, o) => { const s = i / NS * O.lap, d = (1 - j / ND) * W; O.local(i === NS ? 0 : s, d, q); o.x = q.x; o.y = q.y; o.z = q.z; o.u = s / 8; o.v = d / 4; o.hex = shade(d, s); }));
@@ -101,7 +120,7 @@
       const [x0, x1, z0, z1] = RECT; B.land([[x0, z0], [x1, z0], [x1, z1], [x0, z1]], [out], G, 0xeeece4);
     });
     yield;
-    C.lay(F, b, "ground"); yield;
+    b.dirt.glow(field); C.lay(F, b, "ground"); yield;
   }
   /* THE RAIL. A white tube on posts that stand back from it and lean over to carry it, so that a horse on the rail has nothing
      to hit. in: the posts are on the infield's side. */
@@ -142,7 +161,8 @@
       if (m) { P.box(0, 3.2, z - 0.2, 0.42, 3.4, 0.12, 0x23382c); P.in(LIT.half, B => B.quad([-0.17, 1.6, z - 0.13], [0.17, 1.6, z - 0.13], [0.17, 4.8, z - 0.13], [-0.17, 4.8, z - 0.13], 0xb8ccd6)); b.s.board(0, 5.9, z + 0.16, 2.6, 0.46, T.finish); P.box(0, 5.9, z + 0.08, 2.72, 0.58, 0.1, 0x7c1f22); }
     }
     // the line itself, a pale stripe raked through the dirt
-    C.lay(F, b, "rails", { cast: !PHONE }); yield;
+    { const a = {}; for (const [s, d] of MASTS) { O.local(s, d, q); O.local(s, W / 2, a); mast(C, P, q.x, q.z, a.x, a.z); } for (const x of BACK) mast(C, P, x, -2 * R + 8, x, -2 * R - W / 2); }
+    P.glow(field); C.lay(F, b, "rails", { cast: !PHONE }); yield;
   }
 
   // ================================================================== the stand
@@ -310,7 +330,7 @@
     // ---- the stewards' box over the post, with the finish camera; lamps along the eave
     P.box(0, 22.9, 46.2, 7.4, 3, 4.6, WHITE); P.box(0, 24.6, 46.2, 8.2, 0.3, 5.4, GREEN); P.box(0, 21.35, 46.2, 7.8, 0.2, 5, GREEN); P.in(LIT.low, B => B.box(0, 23.3, 43.87, 6.8, 1.5, 0.06, 0xcfdcd6)); for (let i = 0; i < 6; i++) P.box(-3.4 + i * 1.36, 23.3, 43.82, 0.1, 1.6, 0.1, GREEN); b.s.board(0, 22.1, 43.86, 3.2, 0.5, T.stew, PI); P.box(0, 25.3, 45, 0.7, 0.6, 1, 0x2a2f33); P.rod(0, 25.3, 44.5, 0, 25.2, 44, 0.2, 0x101214, 10);
     for (let i = 0; i < 14; i++) { const x = SX0 + 6 + i * 12, y = E.yf + 0.9; if (Math.abs(x) < 6 || Math.abs(x - MID) < 11) continue; P.bar(x, E.yf, E.zf + 0.6, x, y, E.zf - 0.4, 0.14, IRON); for (const s of [-0.5, 0.5]) { P.box(x + s, y, E.zf - 0.6, 0.72, 0.62, 0.4, 0x3a4044, 0, 0.7); P.in(LIT.lamp, B => B.box(x + s, y - 0.13, E.zf - 0.77, 0.6, 0.5, 0.1, 0xfffbe8, 0, 0.7)); } C.lamps.push({ x, z: E.zf - 0.6, y, far: true }); }
-    C.lay(F, b, "roof"); yield;
+    b.p.glow(() => 0.1); b.c.glow(() => 0.1); C.lay(F, b, "roof"); yield;
   }
 
   // ================================================================== behind the stand: its street front, and the stairs at each end
@@ -345,7 +365,7 @@
       for (const [x, z] of [[x0 + 0.1, 49.2], [x1 - 0.1, 49.2], [x0 + 0.1, 58.5], [x1 - 0.1, 58.5]]) { P.box(x, 7.5, z, 0.26, 15, 0.26, GREEN); S.solid(x - 0.13, x + 0.13, z - 0.13, z + 0.13, 0, 15); } for (const y of [3.4, 7.1, 10.8, 14.6]) for (const z of [49.2, 58.5]) P.box((x0 + x1) / 2, y, z, 4.6, 0.2, 0.2, GREEN);
       S.solid(xb, xb + w, 51.8, 52, 0, 3.5); P.at((x0 + x1) / 2, 14.8, 53.9, 0, B => { for (let j = 0; j < 8; j++) for (const [sx, sz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const k0 = j / 8, k1 = (j + 1.04) / 8, hx = 2.9, hz = 5.3, a = 1 - k0, c = Math.max(0, 1 - k1), y0 = k0 * 3.8, y1 = k1 * 3.8, h = slateOf(j, sx * 3 + sz); if (sx) { const q = [[sx * hx * a, y0, sx * hz * a], [sx * hx * a, y0, -sx * hz * a], [sx * hx * c, y1, -sx * hz * c], [sx * hx * c, y1, sx * hz * c]]; B.quad(q[0], q[1], q[2], q[3], h); } else { const q = [[-sz * hx * a, y0, sz * hz * a], [sz * hx * a, y0, sz * hz * a], [sz * hx * c, y1, sz * hz * c], [-sz * hx * c, y1, sz * hz * c]]; B.quad(q[0], q[1], q[2], q[3], h); } } B.lathe(0, 3.6, 0, [[0.2, 0], [0.12, 0.5], [0.3, 0.8], [0.02, 1.8]], 8, BRASS); B.box(0, -0.05, 0, 5.8, 0.14, 10.6, CREAM); });
     }
-    C.lay(F, b, "rear"); yield;
+    dim(b); C.lay(F, b, "rear"); yield;
   }
   const slateOf = (i, j) => { const v = hash(i * 1.7, j * 3.1); return v < 0.2 ? 0x525c62 : v < 0.45 ? 0x3d4852 : SLATE; };
 
@@ -387,7 +407,7 @@
     // flags along the front, hedged feet
     for (let i = 0; i < 7; i++) { const x = -92 + i * 23.4 + (i > 3 ? 14 : 0), z = -8, h = [0xb8272d, 0xf1ece0, 0x24452f, 0xd9b03c][i % 4]; P.rod(x, G, z, x, 9.5, z, 0.07, 0xe8e4da, 8, 0.04); P.lathe(x, 9.5, z, [[0.1, 0], [0.13, 0.1], [0, 0.24]], 8, BRASS); for (const r of [0, 1]) P.sheet(8, 3, (a, j, o) => { const u = r ? 1 - a / 8 : a / 8, v = j / 3; o.x = x + 0.05 + u * 2.3; o.y = 7.9 + v * 1.45 - u * 0.2; o.z = z + Math.sin(u * 5.2 + i) * 0.2 * u; }, h); S.solid(x - 0.1, x + 0.1, z - 0.1, z + 0.1, 0, 9); }
     for (const [x, z, h] of [[-250, -50, 9], [-256, -84, 10], [-250, -118, 9], [-190, -130, 8], [-150, -136, 9], [60, -52, 9], [92, -84, 11], [78, -96, 9], [30, -124, 9], [-20, -126, 8], [-96, -130, 9]]) C.trees.push([x, z, h]);
-    C.lay(F, b, "infield"); yield;
+    dim(b); C.lay(F, b, "infield"); yield;
     // the water, and the board's picture
     const w = new Bagged(); w.fan(pond, N); C.water = new THREE.MeshPhongMaterial({ color: 0x24424a, specular: 0x8fa6b0, shininess: 90, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }); const m = new THREE.Mesh(w.geo(), C.water); m.name = "course-horse-pond"; m.userData.dynamic = true; F.add(m);
     C.board = new K.Board(PHONE ? 1024 : 2048, PHONE ? 192 : 384, C.U, "course-tote"); const g2 = new THREE.PlaneGeometry(tw, th); const bm = new THREE.Mesh(g2, C.board.m); bm.position.set(tx, ty, tz); bm.name = "course-tote"; bm.userData.dynamic = true; F.add(bm); C.boardMesh = bm; bm.updateMatrixWorld(true); m.updateMatrixWorld(true);
@@ -415,6 +435,7 @@
     for (let i = 0; i <= STALLS; i++) { const x = SHED.x0 + i * SHED.w; P.box(x, 1.05, (zf + zb) / 2, 0.14, 2.1, zb - zf, i % 10 ? CREAM : WHITE); P.box(x, 2.14, (zf + zb) / 2, 0.2, 0.09, zb - zf + 0.1, GREEN); P.box(x, 1.75, zf, 0.22, 3.5, 0.22, GREEN); S.solid(x - 0.1, x + 0.1, zf - 0.1, zb, 0, 3.4);
       if (i < STALLS) { b.s.board(x + SHED.w / 2, 3.06, zf - 0.14, 0.72, 0.72, T.stall[i], PI); P.box(x + SHED.w / 2, 3.06, zf - 0.06, 0.84, 0.84, 0.1, GREEN); P.rod(x + 0.6, 1.5, zb - 0.16, x + 1.1, 1.5, zb - 0.16, 0.03, BRASS, 6); P.lathe(x + SHED.w - 0.6, G, zb - 0.6, [[0.17, 0], [0.22, 0.34], [0.19, 0.34], [0.15, 0.05]], 10, i & 1 ? 0x2b5fa8 : 0xb8272d); } }
     P.box((SHED.x0 + sx1) / 2, 3.4, zf, sx1 - SHED.x0 + 0.4, 0.3, 0.26, WHITE); { const y0 = 3.5, y1 = 5.4, zm = (zf + zb) / 2, xa = SHED.x0 - 0.8, xb = sx1 + 0.8, za = zf - 1.4, zc = zb + 0.7, m = 10; for (let j = 0; j < m; j++) for (const [z, d] of [[za, 1], [zc, -1]]) { const k0 = j / m, k1 = Math.min(1, (j + 1.05) / m), p = mix(z, zm, k0), q = mix(z, zm, k1), a = mix(y0, y1, k0) + 0.05, c = mix(y0, y1, k1); for (let i = 0; i < 9; i++) { const u = mix(xa, xb, i / 9), v = mix(xa, xb, (i + 1) / 9); d > 0 ? P.quad([v, a, p], [u, a, p], [u, c, q], [v, c, q], slateOf(i, j)) : P.quad([u, a, p], [v, a, p], [v, c, q], [u, c, q], slateOf(i + 9, j)); } } for (const x of [xa + 0.5, xb - 0.5]) { const t = [[x, y0, za + 0.6], [x, y0, zc - 0.5], [x, y1 - 0.1, zm]]; P.tri(t[0], t[1], t[2], WHITE); P.tri(t[1], t[0], t[2], WHITE); } P.in(LIT.dim, B => { B.quad([xa, y0 - 0.02, za], [xb, y0 - 0.02, za], [xb, y1 - 0.12, zm], [xa, y1 - 0.12, zm], CREAM); B.quad([xa, y1 - 0.12, zm], [xb, y1 - 0.12, zm], [xb, y0 - 0.02, zc], [xa, y0 - 0.02, zc], CREAM); }); X.cut("valance", [xb, y0 - 0.55, za + 0.02], [xa, y0 - 0.55, za + 0.02], WHITE); b.s.board((xa + xb) / 2, 4.35, za - 0.02, 5, 0.74, T.pad, PI); P.box((xa + xb) / 2, 4.35, za + 0.1, 5.3, 0.92, 0.16, GREEN); }
+    for (const [x, z] of LAMPS) { P.rod(x, 0, z, x, 3.3, z, 0.07, IRON, 8, 0.05); P.lathe(x, 0, z, [[0.2, 0], [0.18, 0.3], [0.07, 0.5]], 8, IRON); P.lathe(x, 3.7, z, [[0.3, 0], [0.05, 0.3]], 6, IRON); P.in(LIT.lamp, B => B.lathe(x, 3.3, z, [[0.12, 0], [0.24, 0.12], [0.24, 0.36], [0.1, 0.42]], 8, 0xffe9bd)); S.solid(x - 0.12, x + 0.12, z - 0.12, z + 0.12, 0, 3.4); C.lamps.push({ x, z, y: 3.6 }); }
     for (const [x, z, h] of [[-62, 90, 10], [-64, 108, 11], [2, 110, 10], [4, 90, 9], [-104, 92, 10], [-88, 112, 9], [24, 100, 11], [30, 118, 9]]) C.trees.push([x, z, h]);
     for (let i = 0; i < 6; i++) { const x = -56 + i * 10.5, z = 86.2; P.box(x, 0.46, z, 1.8, 0.06, 0.5, OAK); P.box(x, 0.8, z + 0.24, 1.8, 0.36, 0.05, OAK, 0, 0.16); for (const s of [-0.75, 0.75]) P.box(x + s, 0.23, z, 0.07, 0.46, 0.46, IRON); S.solid(x - 0.9, x + 0.9, z - 0.25, z + 0.28, 0, 0.5); }
     // people who came to look the horses over
@@ -427,7 +448,7 @@
     const shoe = k => { const a = PI * 0.5 + mix(-PI * 0.82, PI * 0.82, k); return [Math.cos(a), Math.sin(a)]; }; for (let i = 0; i < 26; i++) { const p = shoe(i / 26), q = shoe((i + 1) / 26); X.hedge(wx + p[0] * 8.1, wz + p[1] * 8.1, wx + q[0] * 8.1, wz + q[1] * 8.1, 0.9, 0.95, G); S.fence(wx + p[0] * 8.1, wz + p[1] * 8.1, wx + q[0] * 8.1, wz + q[1] * 8.1, 0.8, 0, 0.9); for (let k = 0; k < 6; k++) { const r = 6.2 + k * 0.26, e = (hash(i, k) - 0.5) * 0.12; X.cut("bloom", [wx + p[0] * (r + e), G + 0.03, wz + p[1] * (r + e)], [wx + q[0] * (r - e), G + 0.03, wz + q[1] * (r - e)], k === 2 || k === 3 ? 0xf5f0e4 : 0xc81e28, 0.32 + k * 0.04); } if (i % 5 === 2) for (const r of [6.35]) P.lathe(wx + p[0] * r, G, wz + p[1] * r, [[0.09, 0], [0.09, 0.06], [0, 0.07]], 6, BRASS); }
     P.box(wx, 1.75, wz + 9.6, 8.6, 2.5, 0.24, GREEN); b.s.board(wx, 1.8, wz + 9.45, 8, 1.8, T.win, PI); P.box(wx, 3.1, wz + 9.6, 9, 0.2, 0.5, WHITE); for (const s of [-1, 1]) { P.box(wx + s * 4.6, 1.7, wz + 9.6, 0.6, 3.4, 0.6, BRICK); P.box(wx + s * 4.6, 3.5, wz + 9.6, 0.8, 0.2, 0.8, STONE); P.lathe(wx + s * 4.6, 3.6, wz + 9.6, [[0.2, 0], [0.42, 0.3], [0.36, 0.62], [0.1, 0.8]], 10, HEDGE); } S.solid(wx - 5, wx + 5, wz + 9.3, wz + 9.9, 0, 3.4);
     b.f.flat(PATH[1], wx - 6, 33.6, 39.4, G + 0.036, 0x7a5a3e);
-    C.lay(F, b, "paddock"); yield;
+    dim(b); C.lay(F, b, "paddock"); yield;
   }
 
   // three shed rows, their stalls back to back under one roof, a covered walk down each side
@@ -455,7 +476,7 @@
     for (const [x, z, n] of [[-222, 82, 14], [-226, 114, 10]]) for (let i = 0; i < n; i++) { const r = i % 5, l = Math.floor(i / 5); P.box(x + r * 1.05 - l * 0.2, 0.26 + l * 0.5, z + hash(i, 2) * 0.2, 1, 0.48, 0.5, hash(i, 1) < 0.5 ? 0xc9a85a : 0xbd9a4c); } S.solid(-222.6, -217, 81.6, 82.5, 0, 1.4); S.solid(-226.6, -221, 113.6, 114.5, 0, 1);
     P.at(-200, 0, 72, 0, B => { B.rod(0, 0, 0, 0, 2.7, 0, 0.16, 0x7d8488, 10); for (let i = 0; i < 4; i++) { const a = i * PI / 2 + 0.4; B.rod(0, 2.6, 0, Math.cos(a) * 5, 2.35, Math.sin(a) * 5, 0.05, 0x7d8488, 6); B.rod(Math.cos(a) * 5, 2.35, Math.sin(a) * 5, Math.cos(a) * 5, 1.6, Math.sin(a) * 5, 0.02, 0x3a2d20, 5); } }); S.solid(-200.2, -199.8, 71.8, 72.2, 0, 2.7); { let was = null; for (let i = 0; i <= 26; i++) { const a = i / 26 * 2 * PI, p = [-200 + Math.cos(a) * 7.4, 72 + Math.sin(a) * 7.4]; if (was && i !== 7) plank(C, b, was[0], was[1], p[0], p[1], WHITE, 1.15, 2); was = p; } }
     for (const [x, z, h] of [[-308, 56, 10], [-312, 90, 12], [-310, 120, 10], [-306, 148, 11], [-240, 150, 9], [-190, 100, 10], [-186, 122, 9], [-340, 70, 11], [-352, 104, 12], [-344, 140, 10]]) C.trees.push([x, z, h]);
-    C.lay(F, b, "barns"); yield;
+    dim(b); C.lay(F, b, "barns"); yield;
   }
 
   const DRIVE = 84;                                                   // the avenue from the road, along x = 84
@@ -482,7 +503,7 @@
     for (let i = 0; at < 50; i++) { const near = Math.exp(-Math.pow((at + 6) / 52, 2)), n = 2 + Math.floor(hash(i, 31) * (2 + near * 7)); for (let k = 0; k < n; k++) { const x = at + k * (0.6 + hash(i, k) * 0.16); if (!open(x)) continue; C.standing.push([x, G + 0.02, W + 1.62 + hash(k, i) * 0.16, (hash(i, k + 5) - 0.5) * 0.7, -1]); if (n > 4 && hash(k, i + 40) < 0.7) C.standing.push([x + 0.3, G + 0.02, W + 2.35 + hash(k, i + 9) * 0.35, (hash(i, k + 6) - 0.5) * 0.5, -1]); } at += n * 0.66 + 0.9 + hash(i, 33) * (3 + (1 - near) * 16); }
     // and knots of friends further back
     for (let i = 0; i < 26; i++) { const x = (hash(i, 36) + hash(i, 37) - 1) * 96 - 14, z = 27.4 + hash(i, 38) * 7; if (open(x) && !BARS.some(q => Math.abs(q - x) < 6.5 && z > 30) && !SEATS.some(q => Math.abs(q[0] - x) < 2 && Math.abs(q[1] - z) < 1.6)) knot(C, x, z, 0.62 + hash(i, 39) * 0.2, 2 + (i % 4), i); }
-    C.lay(F, b, "yard"); yield;
+    dim(b); C.lay(F, b, "yard"); yield;
   }
 
   // ================================================================== the starting gate
@@ -568,12 +589,12 @@
     P.box(-24, 4.0, 74.8, 72, 1.3, 0.06, 0xe6dbc2); P.box(-24, 0.62, 74.76, 72, 1, 0.05, WALNUT);
     for (let i = 1; i < 9; i++) { const x = H.x0 + i * 8; for (const z of [57, 69.6]) { if (x > TUN[0][0] - 1 && x < TUN[0][1] + 1 && z < 60) continue; P.box(x, top / 2, z, 0.5, top, 0.5, 0xe6dbc2); P.box(x, 0.7, z, 0.6, 1.3, 0.6, WALNUT); P.box(x, top - 0.36, z, 0.74, 0.3, 0.74, BRASS); S.solid(x - 0.3, x + 0.3, z - 0.3, z + 0.3, 0, top); } }
     // pictures of old winners along the walls
-    for (let i = 0; i < 9; i++) { const z = 53.4 + i * 2.5; for (const s of [-1, 1]) { const x = s < 0 ? H.x0 + 0.16 : H.x1 - 0.16; P.box(x, 2.3, z, 0.05, 1.06, 1.46, BRASS); b.s.board(x - s * 0.032, 2.3, z, 1.36, 0.97, T.photo[(i + (s > 0 ? 3 : 0)) % OLD.length], -s * PI / 2); } }
+    for (let i = 0; i < 9; i++) { const z = 53.4 + i * 2.5; for (const s of [-1, 1]) { if ((s < 0 ? [56.5] : [58, 68.5]).some(o => Math.abs(z - o) < 2.1)) continue; const x = s < 0 ? H.x0 + 0.16 : H.x1 - 0.16; P.box(x, 2.3, z, 0.05, 1.06, 1.46, BRASS); b.s.board(x - s * 0.032, 2.3, z, 1.36, 0.97, T.photo[(i + (s > 0 ? 3 : 0)) % OLD.length], -s * PI / 2); } }
     yield;
     // ---- the cage: twelve windows to a side, their clerks between
     const c = CAGE, cx = (c.x0 + c.x1) / 2, cl = c.x1 - c.x0; C.windows = [];
     for (const [z, s, sign] of [[c.z0, -1, T.show], [c.z1, 1, T.cash]]) {
-      P.box(cx, 0.6, z, cl, 0.98, 0.46, WALNUT); P.box(cx, 1.11, z + s * 0.04, cl + 0.1, 0.05, 0.66, 0x2b2f2c); P.box(cx, 0.17, z + s * 0.24, cl, 0.12, 0.04, BRASS); P.box(cx, 3.3, z, cl, 1.3, 0.4, WALNUT); P.box(cx, 2.62, z + s * 0.22, cl, 0.06, 0.06, BRASS); P.box(cx, 3.98, z, cl + 0.3, 0.1, 0.6, OAK); S.solid(c.x0, c.x1, z - 0.3, z + 0.3, 0, 4);
+      P.box(cx, 0.6, z, cl, 0.98, 0.46, WALNUT); P.box(cx, 1.11, z + s * 0.04, cl + 0.1, 0.05, 0.66, 0x2b2f2c); P.box(cx, 0.17, z + s * 0.24, cl, 0.12, 0.04, BRASS); P.box(cx, 3.3, z, cl, 1.3, 0.4, WALNUT); P.box(cx, 2.62, z + s * 0.22, cl, 0.06, 0.06, BRASS); P.box(cx, 3.98, z, cl + 0.3, 0.1, 0.6, OAK); S.solid(c.x0, c.x1, z - 0.3, z + 0.3, 0, 1.14); S.solid(c.x0, c.x1, z - 0.2, z + 0.2, 1.16, 4, { grille: true });      // the counter, and the grille on it with a slot for a hand
       for (let i = 0; i <= WN; i++) { const x = c.x0 + i * WP; P.box(x, 1.9, z + s * 0.06, 0.3, 1.6, 0.42, WALNUT); P.box(x, 1.9, z + s * 0.28, 0.1, 1.5, 0.03, BRASS); P.box(x, 0.62, z + s * 0.25, 0.3, 0.9, 0.05, 0x4a2c1a); }
       for (let i = 0; i < WN; i++) {
         const x = c.x0 + (i + 0.5) * WP, n = s < 0 ? i + 1 : WN - i, sec = s > 0 && i === 10, open = sec || (i * 5 + (s < 0 ? 0 : 3)) % 12 < 7;
@@ -706,7 +727,7 @@
   function dropped(C) { C.torn = null; for (const o of C.home || []) o?.H?.dispose(); C.home = null; C.bronze?.dispose(); C.bronze = null; const S = C.site, L2 = new Set(S.cols.splice(S.near)); for (let i = CBZ.colliders.length - 1; i >= 0; i--) if (L2.has(CBZ.colliders[i])) CBZ.colliders.splice(i, 1); CBZ.markCollidersDirty?.(); if (C.gate) { C.gate.cols = (C.gate.cols || []).filter(c => S.cols.includes(c)); setGate(C); } }
 
   const m = f => Math.round(f * FUR), SPEC = K.HORSE = {
-    id: "horse", name: NAME, subtitle: "Horse racing", kind: "racepark", laneW: LANE, dirt: "dirt", mown: 1.5, crowd: 3000, rect: RECT, door: [MID, 80], flood: [0.95, 0.93, 0.86], lampHex: 0xfff4df, lampSize: 1.7,
+    id: "horse", name: NAME, subtitle: "Horse racing", kind: "racepark", laneW: LANE, dirt: "dirt", mown: 1.5, crowd: 3000, rect: RECT, door: [MID, 80], flood: [0.95, 0.93, 0.86], glow: field, spill: { reach: 24, floor: 0.05, spot: [-30, 96, 26, 0.3] }, lampHex: 0xfff4df, lampSize: 1.7,
     oval: { R, L, xb: XB, W, bank: 0.03, chute: CHUTE },
     distances: [["4.5f", "4 1/2 furlongs", 4.5, 1], ["5f", "5 furlongs", 5, 1], ["6f", "6 furlongs", 6], ["7f", "7 furlongs", 7], ["9f", "1 1/8 miles", 9]].map(([id, name, f, chute]) => { const lap = 2 * (L + PI * R), M = f === 6 ? lap : m(f), n = Math.ceil(M / lap - 1e-6); return { id, name, m: Math.round(M * 10) / 10, gateS: Math.round((n * lap - M) * 10) / 10, chute: !!chute, laps: n }; }),
     plan, far, near, dropped, tick, tote, looks,
