@@ -22,19 +22,20 @@
   const TIMBER = 0x5b4937, BOARD = 0x86704f, RUST = 0x7d4a2c, BLACK = 0x1b1c1e, STEEL = 0x6d7276;
 
   // ---------------------------------------------------------------- wood
-  // a length of trunk along z about (x, y, z): bark, two sawn faces with the heart in them
-  function log(b, x, y, z, len, r, i, bark) {
+  // a length of trunk along z about (x, y, z): bark, two sawn faces with the heart in them. core: buried in a pile, only its ends are seen
+  const log = CBZ.propLog = function (b, x, y, z, len, r, i, bark, core) {
     const h = bark || mix(0x5d4736, 0x77604a, R(i, 2)), s = 8, tw = R(i, 3) * TAU;
-    b.at(x, y, z, HP, tw, 0); b.lathe([[r * 0.98, -len / 2], [r * (0.96 + 0.08 * R(i, 5)), len * (R(i, 6) - 0.5) * 0.5], [r * 0.95, len / 2]], s, h, 0, 0, 0, 0, 0, 0, CL);
+    b.at(x, y, z, HP, tw, 0); if (!core) b.lathe([[r * 0.98, -len / 2], [r * (0.96 + 0.08 * R(i, 5)), len * (R(i, 6) - 0.5) * 0.5], [r * 0.95, len / 2]], s, h, 0, 0, 0, 0, 0, 0, CL);
     for (const e of [-1, 1]) b.lathe([[r * 0.97, 0], [r * 0.93, 0.008], [0, 0.008]], s, function (a, c, d) { const q = Math.hypot(a, d); return q > r * 0.95 ? dim(h, 0.8) : q > r * 0.5 ? 0xc4a272 : 0x9c7347; }, 0, e * len / 2, 0, e < 0 ? PI : 0, 0, 0, CL);
     b.back();
-  }
-  /* A RICK OF SAWLOGS, 4.6 m long, between four stakes on two bearers. */
+  };
+  /* A RICK OF SAWLOGS between stakes on two bearers. o: { l how long the logs, w how many on the ground, rows, r half a log's thickness, snow } */
   X.logs = function (b, o) {
-    for (const z of [-1.5, 1.5]) b.box(3.3, 0.14, 0.18, TIMBER, 0, 0.07, z); let n = 0;
-    for (let j = 0; j < 4; j++) for (let i = 0; i < 6 - j; i++) { const r = 0.205 + R(n, 7) * 0.03; log(b, (i - (5 - j) / 2) * 0.468, 0.365 + j * 0.398, (R(n, 8) - 0.5) * 0.3, 4.45 + R(n, 9) * 0.3, r, n++); }
-    for (const s of [-1, 1]) for (const q of [-1.5, 1.5]) { b.rod(s * 1.47, 0, q, s * 1.60, 1.55, q, 0.05, 7, 0x4e3d2e, CL); }
-    if (o.snow) for (let i = 0; i < 3; i++) b.blob(12, 6, function (x, y, z) { return [x * 0.27, Math.max(-0.02, y) * 0.13, z * 2.15 * (0.95 + 0.05 * sin(x * 9))]; }, 0xe4eaee, (i - 1) * 0.468, 1.78, 0, 0, 0, 0, CL);
+    const l = o.l || 4.6, w = o.w || 6, J = o.rows || 4, r0 = o.r || 0.218, p = r0 * 2.15, up = r0 * 1.83, zs = l * 0.33, hw = w * p / 2, top = 0.14 + r0 + (J - 1) * up; let n = 0;
+    for (const z of [-zs, zs]) b.box(hw * 2 + 0.5, 0.14, 0.18, TIMBER, 0, 0.07, z);
+    for (let j = 0; j < J; j++) for (let i = 0; i < w - j; i++) { const r = r0 * (0.94 + R(n, 7) * 0.14); log(b, (i - (w - 1 - j) / 2) * p, 0.14 + r0 + j * up, (R(n, 8) - 0.5) * 0.3, l * (0.97 + R(n, 9) * 0.065), r, n++, 0, i > 0 && i < w - 1 - j && j < J - 1); }
+    for (const s of [-1, 1]) for (const q of [-zs, zs]) b.rod(s * (hw + 0.07), 0, q, s * (hw + 0.20), top * 1.12, q, 0.05 + r0 * 0.05, 7, 0x4e3d2e, CL);
+    if (o.snow) for (let i = 0; i < w - J + 1; i++) b.blob(12, 6, function (x, y, z) { return [x * r0 * 1.24, Math.max(-0.02, y) * r0 * 0.6, z * l * 0.467 * (0.95 + 0.05 * sin(x * 9))]; }, 0xe4eaee, (i - (w - J) / 2) * p, top + r0 * 0.93, 0, 0, 0, 0, CL);
   };
   /* SPLIT WOOD in a row: a billet is a wedge of a round, bark on its back. o: { l long, h high } */
   X.woodstack = function (b, o) {
