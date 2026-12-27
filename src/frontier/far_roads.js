@@ -22,10 +22,11 @@
   const {min,max,abs,hypot,round,floor}=Math;
   // a cell is ten metres on a phone (4 MB on the card, nothing in the page), and says what lies from 32 m inside an edge to 159 outside
   const CELL=C.deviceClass==="phone"?10:8,X0=-5600,Z0=-4500,W=round(12400/CELL),H=round(8100/CELL),LOW=32,STEP=.75,REACH=150;
-  const KINDS=["asphalt","avenue","dirt","gravel","trodden","snow","lawn","slabs"],AS={slum:"avenue",setts:"avenue",tarmac:"avenue",terrace:"slabs",marl:"slabs",lane:"dirt"};
+  const KINDS=["asphalt","avenue","dirt","gravel","trodden","snow","lawn","slabs"],AS={slum:"avenue",setts:"avenue",tarmac:"avenue",terrace:"slabs",marl:"slabs",lane:"dirt",country:"asphalt"};
+  const PAVE={avenue:2.6,slum:2.6,snow:.5,dirt:.5,gravel:.5};                      // (how far what is laid goes past a street's half: pavement, or the edge it thins out over)
   let LINES=[],YARDS=[];
   const kindOf=k=>max(0,KINDS.indexOf(AS[k]||k));
-  F.laid=(lines,kind)=>{for(const l of lines)if(l.pts&&l.pts.length>1)LINES.push([l.pts,l.half,kindOf(kind)]);};
+  F.laid=(lines,kind)=>{for(const l of lines)if(l.pts&&l.pts.length>1)LINES.push([l.pts,l.half+(PAVE[kind]||0),kindOf(kind)]);};
   F.laidGround=(list,kind)=>{for(const p of list)YARDS.push([p,kindOf(kind)]);};
   F.laidClear=()=>{LINES=[];YARDS=[];};
 
@@ -33,7 +34,7 @@
   const COL=new Float32Array(KINDS.length*3);
   function colours(){
     const T=F._landTest,lin=v=>{v=max(0,v)/255;return v<=.04045?v/12.92:Math.pow((v+.055)/1.055,2.4);};
-    KINDS.forEach((k,i)=>{if(!i||!T||!T.PAINT[k]){COL.set([.067,.066,.065],i*3);return;}let r=0,g=0,b=0,n=0;const flat=/gravel|trodden|lawn|slabs/.test(k),h=5,e=k==="avenue"?h+2.5:h-.7;      // (an avenue is paved to the walls)
+    KINDS.forEach((k,i)=>{if(!i||!T||!T.PAINT[k]){COL.set(F.asphaltTone?F.asphaltTone("highway"):[.067,.066,.065],i*3);return;}let r=0,g=0,b=0,n=0;const flat=/gravel|trodden|lawn|slabs/.test(k),h=5,e=k==="avenue"?h+2.5:h-.7;      // (an avenue is paved to the walls)
       for(let l=.4;l<24;l+=3.7)for(let m=flat?.3:-e;m<=(flat?6:e);m+=1.3){T.PAINT[k](m,l,flat?undefined:h);r+=lin(T.o[0]);g+=lin(T.o[1]);b+=lin(T.o[2]);n++;}COL.set([r/n,g/n,b/n],i*3);});
   }
 
@@ -65,7 +66,9 @@
       if(!(++n&15))yield;
     }
     for(const [pts,half,kind] of LINES){for(let i=1;i<pts.length;i++)seg(pts[i-1][0],pts[i-1][1],pts[i][0],pts[i][1],thick(half),kind);yield;}
-    for(const r of A.roads||[]){if(!r||!(r.len>0)||own.has(r.district))continue;const h=r.len/2,w=thick((r.w||12)/2);r.chord?seg(r.ax,r.az,r.bx,r.bz,w-1.5,0):r.vertical?seg(r.x,r.z-h,r.x,r.z+h,w,0):seg(r.x-h,r.z,r.x+h,r.z,w,0);yield;}
+    // the highways as their builder has them: on their own line, as wide as their deck (their records say 22 metres, the deck is 20.4)
+    const decked=new Set();for(const h of C.cityHighways?C.cityHighways():[]){const q=h&&h.spec;if(!q||!q.path||q.isDirt)continue;for(const r of h.roads||[])decked.add(r);for(let i=1;i<q.path.length;i++)seg(q.path[i-1].x,q.path[i-1].z,q.path[i].x,q.path[i].z,thick(h.half),0);yield;}
+    for(const r of A.roads||[]){if(!r||!(r.len>0)||decked.has(r)||own.has(r.district))continue;const h=r.len/2,w=thick((r.w||12)/2);r.chord?seg(r.ax,r.az,r.bx,r.bz,w-1.5,0):r.vertical?seg(r.x,r.z-h,r.x,r.z+h,w,0):seg(r.x-h,r.z,r.x+h,r.z,w,0);yield;}
     return d;
   }
   /* A HIGHWAY OVER WATER HAS NO GROUND TO BE PAINTED ON: the crossing to Lantern Key. Its bank of armour stone (highways.js
@@ -86,17 +89,20 @@
     // (the land is pushed back in depth for the bases' sake, world.js; this strip lies a hand over the sea and went under it, road and all)
     let off=false;m.onBeforeRender=(r,s,c,q,w)=>{off=w.polygonOffset;w.polygonOffset=false;};m.onAfterRender=(r,s,c,q,w)=>{w.polygonOffset=off;};
   }
-  /* THE REAL DECK GOES PALE WITH THE DISTANCE AS ITS PICTURE DOES (city/highways.js makes its materials, one for each of eight
-     depths; they are dressed here before anything is drawn): where the asphalt ends that has been laid, the picture goes on. */
+  /* A COUNTRY'S HIGHWAY, on the deck Gang City's builder lays (city/highways.js and road_look.js make its materials and wear them; they are
+     dressed here before anything is drawn). Years of sun have taken the black out of it, except round Juniper, where it runs into the
+     capital's streets and has their tone. And it goes pale with the distance as its picture in the land's own paint does (below): where
+     the asphalt ends that has been laid, the picture goes on. */
+  const AGE="diffuseColor.rgb*=roadSun(vHw.xz);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.29,0.28,0.255),roadPale(vHw.xz,distance(cameraPosition-uShift,vHw)));\n";
   function decks(){
     const k=C._hwyKit;if(!k||!k.deckLayer)return;
     for(let i=0;i<8;i++){
       const m=k.deckLayer("asphalt",.5+i*.4);if(!m||m.userData.pale)continue;m.userData.pale=true;const was=m.onBeforeCompile,key=m.customProgramCacheKey;
       m.onBeforeCompile=function(sh,r){
-        was.call(this,sh,r);F.climU(sh);if(sh.fragmentShader.indexOf("varying vec3 vHw;")<0||sh.fragmentShader.indexOf("#include <lights_lambert_fragment>")<0)return;
-        sh.fragmentShader=sh.fragmentShader.replace("varying vec3 vHw;","varying vec3 vHw;\n"+F.climGLSL+F.roadPaleGLSL).replace("#include <lights_lambert_fragment>","diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.29,0.28,0.255),roadPale(vHw.xz,distance(cameraPosition-uShift,vHw)));\n#include <lights_lambert_fragment>");
+        was.call(this,sh,r);F.climU(sh);const f=sh.fragmentShader;if(f.indexOf("varying vec3 vHw;")<0||f.indexOf("#include <lights_lambert_fragment>")<0)return;
+        sh.fragmentShader=f.replace("varying vec3 vHw;","varying vec3 vHw;\n"+F.climGLSL+F.roadPaleGLSL).replace("#include <lights_lambert_fragment>",AGE+"#include <lights_lambert_fragment>");
       };
-      m.customProgramCacheKey=function(){return key.call(this)+"|pale2";};
+      m.customProgramCacheKey=function(){return key.call(this)+"|country1";};
     }
   }
   F.farRoadsSteps=function*(A){
@@ -111,7 +117,9 @@
   /* px: how much ground a pixel covers ACROSS the road (it lies aslant: from a plane a pixel is one metre wide and thirty deep). */
   // from afar one reads a highway by how it stands off the country: pale through wood and meadow, dark on the sand and in the snow
   // (the real deck, city/highways.js, says the same: where it ends the picture goes on, and nobody sees where)
-  F.roadPaleGLSL=`float roadPale(vec2 p,float d){return 0.9*smoothstep(150.0,700.0,d)*(1.0-smoothstep(1050.0,1750.0,climate(p).x))*(1.0-smoothstep(1900.0,2350.0,-climate(p).y));}\n`;
+  // (roadSun: what the years have done to its black, roadRural: 0 at the old middle of Juniper, 1 in the country)
+  const JUN=(F.places&&F.places[0]||[0,0,-700]).slice(1,3),SUNK=[1.26,1.24,1.19],rural=(x,z)=>sm(190,430,hypot(x-JUN[0],z-JUN[1]));
+  F.roadPaleGLSL=`float roadRural(vec2 p){return smoothstep(190.0,430.0,distance(p,vec2(${JUN.map(v=>v.toFixed(1)).join(",")})));}\nvec3 roadSun(vec2 p){return mix(vec3(1.0),vec3(${SUNK.map(v=>v.toFixed(2)).join(",")}),roadRural(p));}\nfloat roadPale(vec2 p,float d){return 0.9*smoothstep(150.0,700.0,d)*(1.0-smoothstep(1050.0,1750.0,climate(p).x))*(1.0-smoothstep(1900.0,2350.0,-climate(p).y));}\n`;
   const pale=(x,z,d)=>.9*sm(150,700,d)*(1-sm(1050,1750,F.climate(x,z).e))*(1-sm(1900,2350,-F.climate(x,z).s));
   const sm=(p,q,t)=>{t=max(0,min(1,(t-p)/(q-p)));return t*t*(3-2*t);};
   F.farRoadsDecl="uniform sampler2D uRoadM;\nuniform vec4 uRoadB;\nuniform vec3 uRoadC[8];\n"+F.roadPaleGLSL;
@@ -127,7 +135,7 @@
     if(rK==0&&rD>-2.0&&rD<11.0){
       vec4 vn=texture2D(uLandN,vLandW.xz/2.3+0.2), vm=texture2D(uLandN,vLandW.xz/17.0);
       float vw=smoothstep(0.70,0.86,min(diffuseColor.r,min(diffuseColor.g,diffuseColor.b))/max(diffuseColor.r,0.001))*smoothstep(0.10,0.22,diffuseColor.r), vd=rD+(vm.r-0.5)*2.6+(vn.r-0.5)*0.9;
-      vec3 grit=vec3(0.235,0.215,0.185)*(0.62+0.76*vn.b), dirt=mix(diffuseColor.rgb,vec3(0.205,0.165,0.115)*(0.8+0.4*vn.r),0.62);
+      vec3 grit=vec3(0.172,0.156,0.130)*(0.62+0.76*vn.b), dirt=mix(diffuseColor.rgb,vec3(0.205,0.165,0.115)*(0.8+0.4*vn.r),0.62);
       vec3 dry=mix(grit,dirt,smoothstep(1.3,2.7,vd)); dry*=1.0-0.30*smoothstep(3.0,4.6,vd)*(1.0-smoothstep(4.8,7.0,vd));
       vec3 wet=mix(vec3(0.27,0.255,0.235)*(0.7+0.6*vn.b),vec3(0.74,0.77,0.80)*(0.80+0.34*vn.r),smoothstep(0.7,2.3,vd)); wet*=1.0-0.16*smoothstep(3.0,4.4,vd)*(1.0-smoothstep(4.4,6.5,vd));
       diffuseColor.rgb=mix(diffuseColor.rgb,mix(dry,wet,vw),1.0-smoothstep(4.6,8.6,vd));
@@ -136,7 +144,7 @@
     float rLine=rK<3||rK==5?1.0:0.0;
     float rA=clamp((max(0.0,0.8*rP-5.0)*rLine-rD)/rP+0.5,0.0,1.0)*(rK==0?1.0:smoothstep(45.0,110.0,distance(cameraPosition-uShift,vLandW)));
     vec3 rC=uRoadC[rK];
-    if(rK==0)rC=mix(rC,vec3(0.29,0.28,0.255),roadPale(vLandW.xz,distance(cameraPosition-uShift,vLandW)));
+    if(rK==0)rC=mix(rC*roadSun(vLandW.xz),vec3(0.29,0.28,0.255),roadPale(vLandW.xz,distance(cameraPosition-uShift,vLandW)));
     diffuseColor.rgb=mix(diffuseColor.rgb,rC,rA*0.95);
   }
 }`;
@@ -144,7 +152,7 @@
     if(!D)return;const u=(x-X0)/CELL-.5,v=(z-Z0)/CELL-.5,i=floor(u),j=floor(v),a=u-i,b=v-j;if(i<0||j<0||i>=W-1||j>=H-1)return;
     const at=(q)=>{const o=(j*W+i)*4+q,p=D[o]+(D[o+4]-D[o])*a,s=D[o+W*4]+(D[o+W*4+4]-D[o+W*4])*a;return p+(s-p)*b;},rD=at(0)*STEP-LOW;if(rD>=REACH-8)return;
     let c2=at(2)/127.5-1,s2=at(3)/127.5-1;const l=max(hypot(c2,s2),.02);c2/=l;s2/=l;const nx=Math.sqrt(max(0,.5+.5*c2)),nz=Math.sqrt(max(0,.5-.5*c2))*(s2<0?-1:1),px=max(.05,across?across(nx,nz):eye/800);
-    const k=min(7,D[(floor((z-Z0)/CELL)*W+floor((x-X0)/CELL))*4+1]>>5),line=k<3||k===5?1:0,A=max(0,min(1,(max(0,.8*px-5)*line-rD)/px+.5))*(k?sm(45,110,eye):1)*.95,q0=k?0:pale(x,z,eye),to=[.29,.28,.255];
-    for(let q=0;q<3;q++){const own=COL[k*3+q],r=own+(to[q]-own)*q0;c[q]+=(r-c[q])*A;}
+    const k=min(7,D[(floor((z-Z0)/CELL)*W+floor((x-X0)/CELL))*4+1]>>5),line=k<3||k===5?1:0,A=max(0,min(1,(max(0,.8*px-5)*line-rD)/px+.5))*(k?sm(45,110,eye):1)*.95,q0=k?0:pale(x,z,eye),sun=k?0:rural(x,z),to=[.29,.28,.255];
+    for(let q=0;q<3;q++){const own=COL[k*3+q]*(1+(SUNK[q]-1)*sun),r=own+(to[q]-own)*q0;c[q]+=(r-c[q])*A;}
   };
 })(window.CBZ);
