@@ -1929,8 +1929,8 @@
     if (t === 0) { const E = nearFace(R.id); fit(f.brow, E.brow()); fit(f.lashes, E.lash()); }
     const bd = rig.skinSlots && rig.skinSlots.beard && rig.skinSlots.beard[0];
     if (bd && R.beard && bd.geometry && bd.geometry._shared) fit(bd, t === 0 ? nearFace(R.id).beard(R.beard) : crowdBeard(R.beard, R.id, R.form, t));
-    if (rig._hw && CBZ.headwear) CBZ.headwear.faceDress(rig);
     if (t === 0) facePose(rig, REST_POSE);
+    if (rig._hw && CBZ.headwear) CBZ.headwear.faceDress(rig);
     rig._tierN = (rig._tierN | 0) + 1;             // (pedinstance.js: his parts changed, walk him)
   }
   function crowdBeard(style, id, form, tier) { const k = tier === 1 ? FC.farOf(id) : FC.midOf(id), st = beardStyle(style); return shared("beard|" + st + "|" + k, () => FC.carry(beardGeometry(st, form), form, k, false)); }
