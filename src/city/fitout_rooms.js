@@ -407,6 +407,22 @@
     cell("hand", "#e4f0f6", function (W) { T("WASH", W / 2, 38, "bold 40px sans-serif", "#1f4f7a"); T("YOUR HANDS", W / 2, 72, "bold 24px sans-serif", "#1f4f7a"); x.fillStyle = "#f0c8a4"; x.beginPath(); x.ellipse(W / 2 - 16, 146, 40, 18, 0.3, 0, 7); x.fill(); x.fillStyle = "#e0b088"; x.beginPath(); x.ellipse(W / 2 + 16, 152, 40, 18, -0.3, 0, 7); x.fill(); x.fillStyle = "#5aa4d8"; for (let i = 0; i < 5; i++) { x.beginPath(); x.arc(56 + i * 20, 112 - (i % 2) * 10, 5, 0, 7); x.fill(); } rows(24, 204, W - 48, 3, 13, "#7a94a8"); });
     const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t); CBZ.fitoutDecalTex("hallpage", t); return true;
   }
+  /* THE LETTERED SIGNS of a public building: a cell to each, [the words, the ground, the letters]. A sign with nothing on it is
+     a white bar on a board. signUV(name) is null for a word that is not here. */
+  const PLATES = {};
+  { const door = ["office", "meeting:MEETING ROOM", "jury:JURY ROOM", "consult:CONSULTATION", "wc:RESTROOMS", "staff:STAFF ONLY", "clerks:CLERKS", "records:RECORDS", "lawlib:LAW LIBRARY", "court:COURTROOM 2", "bunks:BUNK ROOM", "agency:FIELD OFFICE", "bullpen:INVESTIGATIONS", "testhall:TEST ROOM", "sorting:MAIL SORTING", "parcels:PARCELS", "evidence:EVIDENCE", "comms:RADIO ROOM", "planning:PLANNING", "mayor:OFFICE OF THE MAYOR", "secretary:SECRETARY", "lab:LABORATORY", "exam:EXAM ROOM", "ward:WARD", "chambers:CHAMBERS", "holding:HOLDING", "private:PRIVATE", "courtroom:COURTROOM 1", "clerk:CLERK OF COURT", "security:!SECURITY"];
+    for (const d of door) { const q = d.split(":"), t = q[1] || q[0].toUpperCase(); PLATES[q[0]] = t[0] === "!" ? [t.slice(1), "#6b1f24", "#f4ecdc"] : [t, "#2a2f37", "#ece6d4"]; }
+    Object.assign(PLATES, { emergency: ["EMERGENCY", "#c02a24", "#ffffff"], shop: ["TRAVEL SHOP", "#f4f6f8", "#157a82"], tickets: ["TICKETS", "#157a82", "#ffffff"], directory: ["DIRECTORY", "#b8923c", "#1f1a12"], enquiries: ["ENQUIRIES", "#1f3f7a", "#ffffff"], returns: ["RETURNS", "#5d4330", "#f0e4c8"], letters: ["LETTERS", "#1f3f7a", "#ffffff"], parcelbox: ["PARCELS", "#8a2620", "#ffffff"], keepclear: ["KEEP CLEAR", "#e8c23a", "#1c1a16"] }); }
+  const signUV = function (name) {
+    const K = Object.keys(PLATES), i = K.indexOf(name); if (i < 0) return null;
+    if (!CBZ.fitoutDecalTex("signpage")) {
+      if (!window.THREE || !window.document) return null; const N = phone() ? 512 : 1024, cv = document.createElement("canvas"); cv.width = cv.height = N; const x = cv.getContext("2d"); if (!x) return null;
+      x.scale(N / 1024, N / 1024); x.textAlign = "center"; x.textBaseline = "middle";
+      K.forEach(function (k, j) { const X = (j % 4) * 256, Y = (j >> 2) * 85, q = PLATES[k]; x.fillStyle = q[1]; x.fillRect(X, Y, 256, 85); x.fillStyle = q[2]; x.font = "bold " + Math.min(50, 330 / q[0].length) + "px sans-serif"; x.fillText(q[0], X + 128, Y + 44, 236); });
+      const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t); CBZ.fitoutDecalTex("signpage", t);
+    }
+    const X = (i % 4) * 256, Y = (i >> 2) * 85; return [(X + 2) / 1024, 1 - (Y + 83) / 1024, (X + 254) / 1024, 1 - (Y + 2) / 1024];
+  };
   // a sheet of it in a thin frame, its middle at height y
   const hung = function (cellName, y, w, h, frame) { return function (P) { if (!hallPage()) return; if (frame != null) P.box(0, y - h / 2 - 0.02, 0.009, w + 0.05, h + 0.04, 0.016, frame); P.sheet(0, y, frame != null ? 0.017 : 0.003, w, h, "hallpage", HUV[cellName]); }; };
   const MENU = {
@@ -1261,5 +1277,5 @@ if (hallPage()) { P.box(-0.62, 1.18, 0.012, 0.56, 0.84, 0.02, 0x8d9398); P.sheet
   const RETAIL = { corner: 1, grocer: 1, liquor: 1, news: 1, dutyfree: 1, produce: 1, butcher: 1, fishmonger: 1, bakery: 1, deli: 1, books: 1, outfitter: 1, blasting: 1 };       // no kitchen pass, a stockroom beside the counter
 
   CBZ.fitoutRooms = { formOf: formOf, look: look, ceiling: ceiling, counter: counter, LOOKS: LOOKS, room: function (f) { return ROOMS[f] || null; }, nameOf: nameOf,
-    goodsProfile: function (lot, kind) { return GOODS[formOf(lot, kind)] || null; }, retail: function (f) { return !!RETAIL[f]; }, civic: function (k) { return CIVIC[k] || null; }, civicCeiling: civicCeiling, civicWalls: civicWalls, notices: notices, parts: function (f) { return PARTS[f] || null; }, chairOf: function (f) { return CHAIR[f] || null; }, walls: walls, arts: arts, ART: ART, page: page, UVR: UVR, hallPage: hallPage, HUV: HUV, books: books };
+    goodsProfile: function (lot, kind) { return GOODS[formOf(lot, kind)] || null; }, retail: function (f) { return !!RETAIL[f]; }, civic: function (k) { return CIVIC[k] || null; }, civicCeiling: civicCeiling, civicWalls: civicWalls, notices: notices, parts: function (f) { return PARTS[f] || null; }, chairOf: function (f) { return CHAIR[f] || null; }, walls: walls, arts: arts, ART: ART, page: page, UVR: UVR, hallPage: hallPage, signUV: signUV, HUV: HUV, books: books };
 })();

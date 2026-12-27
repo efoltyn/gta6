@@ -1406,7 +1406,12 @@
     }
     // the same finish on a partition's face: r = one of B.runs, side +1/-1 (a skin's thickness past each end: round a corner it meets the other face's)
     lining.run = function (r, side, from, to, o) {
-      finishFace(r.axis, r.at + side * r.t / 2, Math.min(from, to) - 0.017, Math.max(from, to) + 0.017, side, r.gaps.map(function (g) { const q = [g.c - g.w / 2, g.c + g.w / 2, y0 - 1, y0 + (g.h || 2.1)]; q.bare = true; return q; }), Object.assign({}, o, { top: Math.min(r.top, ceil) }));
+      const X = r.axis === "x"; let segs = [[Math.min(from, to) - 0.017, Math.max(from, to) + 0.017]];
+      for (const R of SHAFTS.concat(MOUTHS)) {                               // where wall() stopped the partition at the core, its finish stops
+        const c0 = X ? R.z0 : R.x0, c1 = X ? R.z1 : R.x1, r0 = X ? R.x0 : R.z0, r1 = X ? R.x1 : R.z1; if (r.at + r.t / 2 <= c0 || r.at - r.t / 2 >= c1) continue;
+        const nx = []; for (const g of segs) { if (g[1] <= r0 || g[0] >= r1) nx.push(g); else { if (r0 - g[0] > 0.05) nx.push([g[0], r0]); if (g[1] - r1 > 0.05) nx.push([r1, g[1]]); } } segs = nx;
+      }
+      for (const g of segs) finishFace(r.axis, r.at + side * r.t / 2, g[0], g[1], side, r.gaps.map(function (g) { const q = [g.c - g.w / 2, g.c + g.w / 2, y0 - 1, y0 + (g.h || 2.1)]; q.bare = true; return q; }), Object.assign({}, o, { top: Math.min(r.top, ceil) }));
     };
     // A SKIN: paint a thin finish panel over an existing (eager) wall face,
     // offset `off` into the room. side = +1/-1 (which way the room is).
