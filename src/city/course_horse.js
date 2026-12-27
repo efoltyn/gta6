@@ -568,7 +568,7 @@
     P.box(-24, 4.0, 74.8, 72, 1.3, 0.06, 0xe6dbc2); P.box(-24, 0.62, 74.76, 72, 1, 0.05, WALNUT);
     for (let i = 1; i < 9; i++) { const x = H.x0 + i * 8; for (const z of [57, 69.6]) { if (x > TUN[0][0] - 1 && x < TUN[0][1] + 1 && z < 60) continue; P.box(x, top / 2, z, 0.5, top, 0.5, 0xe6dbc2); P.box(x, 0.7, z, 0.6, 1.3, 0.6, WALNUT); P.box(x, top - 0.36, z, 0.74, 0.3, 0.74, BRASS); S.solid(x - 0.3, x + 0.3, z - 0.3, z + 0.3, 0, top); } }
     // pictures of old winners along the walls
-    for (let i = 0; i < 9; i++) { const z = 53.4 + i * 2.5; for (const s of [-1, 1]) { const x = s < 0 ? H.x0 + 0.16 : H.x1 - 0.16; P.box(x, 2.3, z, 0.05, 1.06, 1.46, BRASS); b.s.board(x - s * 0.032, 2.3, z, 1.36, 0.97, T.photo[(i + (s > 0 ? 3 : 0)) % OLD.length], -s * PI / 2); } }
+    for (let i = 0; i < 9; i++) { const z = 53.4 + i * 2.5; for (const s of [-1, 1]) { if ((s < 0 ? [56.5] : [58, 68.5]).some(o => Math.abs(z - o) < 2.1)) continue; const x = s < 0 ? H.x0 + 0.16 : H.x1 - 0.16; P.box(x, 2.3, z, 0.05, 1.06, 1.46, BRASS); b.s.board(x - s * 0.032, 2.3, z, 1.36, 0.97, T.photo[(i + (s > 0 ? 3 : 0)) % OLD.length], -s * PI / 2); } }
     yield;
     // ---- the cage: twelve windows to a side, their clerks between
     const c = CAGE, cx = (c.x0 + c.x1) / 2, cl = c.x1 - c.x0; C.windows = [];
