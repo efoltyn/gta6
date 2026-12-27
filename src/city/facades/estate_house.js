@@ -106,7 +106,9 @@
        gable: the roof's rise over a0..a1, for studs that run up into it */
     H.timber = function (a0, a1, y0, y1, c, hs, q) {
       const col = q.col, w = q.w || 0.17, pr = q.proud || 0.035, g = q.gable || 0, am = (a0 + a1) / 2, hw = (a1 - a0) / 2, put = function (x0, x1, b0, b1) { for (const r of EK.around(x0, x1, b0, b1, hs)) if (r[1] - r[0] > 0.03 && r[3] - r[2] > 0.03) S.box(r[0], r[1], r[2], r[3], c, c + pr, "wood", col, "k", { rot: x1 - x0 < b1 - b0 }); };
-      put(a0, a1, y0, y0 + w * 1.2); if (!g) put(a0, a1, y1 - w * 1.1, y1); for (const r of q.rail || []) put(a0, a1, r - w / 2, r + w / 2);
+      // (a rail in a gable is as long as the gable is wide at the rail's own top)
+      const rail = function (b0, b1) { const e = g && b1 > y1 ? hw * (1 - (b1 - y1) / g) - 0.03 : hw; if (e > 0.1) put(am - e, am + e, b0, b1); };
+      rail(y0, y0 + w * 1.2); if (!g) rail(y1 - w * 1.1, y1); for (const r of q.rail || []) rail(r - w / 2, r + w / 2);
       const n = Math.max(1, Math.round((a1 - a0) / (q.step || 0.75))), hi = (x) => g ? y1 + g * (1 - Math.abs(x - am) / hw) - w * 0.6 : y1 - w * 1.1;
       for (let i = 0; i <= n; i++) { const x = a0 + w / 2 + (a1 - a0 - w) * i / n; if (hi(x) - y0 > w * 2) put(x - w * 0.42, x + w * 0.42, y0 + w * 1.2, hi(x)); }
       for (const h of hs) if (h.y0 > y0 && h.y0 < y1 && h.t1 > a0 && h.t0 < a1) { put(h.t0 - w, h.t0, Math.max(y0, h.y0 - 0.12), Math.min(y1, h.y1 + 0.14)); put(h.t1, h.t1 + w, Math.max(y0, h.y0 - 0.12), Math.min(y1, h.y1 + 0.14)); put(h.t0 - w, h.t1 + w, h.y1, h.y1 + 0.14); put(h.t0 - w, h.t1 + w, h.y0 - 0.13, h.y0); }
@@ -131,8 +133,12 @@
 
     // ---- ROOFS of the main house (rect: other than its own walls), standing on the plate y
     const RECT = [-W / 2 - SK, W / 2 + SK, -D - SK, SK];
+    // the great roof as an arm of the house meets it (estate_kit.js gable): the same from every face it slopes to
+    let great = null; const big = function (on, p) { if (!great) great = { on: on, p: p, wall: SK - 0.03, face: SK }; };
+    S.cutAt = function () { const f = S.f; if (great) for (const k of great.on) { const F = faces[k]; if (Math.abs(f.nx - F.nx) + Math.abs(f.nz - F.nz) < 1e-6 && Math.abs(f.x * f.nx + f.z * f.nz - F.half) < 1e-6) return great; } return null; };
     H.hip = function (y, steps, lay, col, q) {
       q = q || {}; const r = q.rect || RECT; S.hip(r[0], r[1], r[2], r[3], y, steps, lay, col, q);
+      if (!q.rect) { const m = Math.min(r[1] - r[0], r[3] - r[2]) / 2; big("frbl", steps.map((p) => [y + p[1], SK - Math.min(p[0], m)])); }
       const mn = Math.min(r[1] - r[0], r[3] - r[2]) / 2, L = steps[steps.length - 1], n = 5, hAt = (i) => { for (let k = 0; k + 1 < steps.length; k++) if (i <= steps[k + 1][0]) { const t = (i - steps[k][0]) / Math.max(1e-4, steps[k + 1][0] - steps[k][0]); return steps[k][1] + (steps[k + 1][1] - steps[k][1]) * Math.max(0, t); } return L[1]; };
       if (q.mass !== false) for (let i = 0; i < n; i++) { const e = Math.min(mn, L[0]) * (i + 0.5) / n; H.mass(r[0] + e, r[1] - e, y - 0.1, y + hAt(e), r[2] + e, r[3] - e); }
       return y + L[1];
@@ -140,6 +146,7 @@
     // the main gable: ridge along a ("a": gables on the sides) or along c ("c": a gable to the street)
     H.gable = function (axis, y, rise, lay, col, q) {
       q = Object.assign({}, q); const r = q.rect || RECT, vb = q.vergeB !== undefined ? q.vergeB : q.verge != null ? q.verge : 0.3;
+      { const hw = (axis === "c" ? r[1] - r[0] : r[3] - r[2]) / 2, pt = rise / hw, ov = q.over != null ? q.over : 0.4, th = q.thick || 0.13, k = q.kick || 0; if (axis === "c" ? !q.rect : r[3] > SK - 0.01) big(axis === "c" ? "lr" : "fb", [[y - ov * pt * (k ? 0.45 : 1) + th, SK + ov]].concat(k ? [[y + rise * k + th, SK - hw * k]] : [], [[y + rise + th, SK - hw]])); }
       if (axis === "c") S.gable(r[0], r[1], r[2], r[3], y, rise, lay, col, Object.assign(q, { vergeB: vb }));
       else { const cm = (r[2] + r[3]) / 2, hw = (r[3] - r[2]) / 2; S.turn((r[0] + r[1]) / 2, cm, -Math.PI / 2, function () { S.gable(-hw, hw, -(r[1] - r[0]) / 2, (r[1] - r[0]) / 2, y, rise, lay, col, Object.assign(q, { vergeB: vb })); }); }
       if (q.mass !== false) for (let i = 0; i < 5; i++) { const e = (axis === "c" ? r[1] - r[0] : r[3] - r[2]) / 2 * (i + 0.5) / 5, h = y + rise * (i + 0.5) / 5; if (axis === "c") H.mass(r[0] + e, r[1] - e, y - 0.1, h, r[2], r[3]); else H.mass(r[0], r[1], y - 0.1, h, r[2] + e, r[3] - e); }
@@ -236,7 +243,7 @@
         S.panel([[am - pw + 0.12, ty - 0.03], [am + pw - 0.12, ty - 0.03], [am, ty + rs - 0.08]], bz - 0.02, "plain", sh(col, 0.96), q.oculus ? [EK.arc(am, ty + rs * 0.36, q.oculus, 0, 6.2832, 16).slice(0, -1)] : null);
         S.rake([[am - pw, ty - 0.02], [am, ty + rs], [am + pw, ty - 0.02]], bz - 0.04, [[0, 0], [0, 0.08], [0.06, eh * 0.30], [0.14, eh * 0.34], [0.20, eh * 0.44], [0.24, eh * 0.44], [0.24, 0]], "plain", col);
         if (q.oculus) { S.sash(am - q.oculus, am + q.oculus, ty + rs * 0.36 - q.oculus, ty + rs * 0.36 + q.oculus, bz - 0.02, { arch: q.oculus, nx: 2, ny: 2, sill: false, frame: col, room: false }); S.rake(EK.arc(am, ty + rs * 0.36, q.oculus, Math.PI, -Math.PI, 18).slice(0, -1), bz - 0.02, P.archi(0.12, 0.07), "plain", col, { closed: true }); }
-        const bk = q.back != null ? q.back : 0; for (const s of [-1, 1]) { const v = [[am + s * pw, ty + 0.2, bz + 0.05], [am, ty + rs + 0.22, bz + 0.05], [am, ty + rs + 0.22, -bk], [am + s * pw, ty + 0.2, -bk]]; S.poly(s < 0 ? v.reverse() : v, rl[0], rl[1]); } S.cap([am, ty + rs + 0.22, -bk], [am, ty + rs + 0.22, bz + 0.05], 0.08, rl[2] != null ? rl[2] : rl[1]);
+        const bk = q.back != null ? q.back : 0; for (const s of [-1, 1]) { const v = [[am + s * pw, ty + 0.2, bz + 0.05], [am, ty + rs + 0.22, bz + 0.05], [am, ty + rs + 0.22, -bk], [am + s * pw, ty + 0.2, -bk]]; S.poly(s < 0 ? v : v.reverse(), rl[0], rl[1]); } S.cap([am, ty + rs + 0.22, -bk], [am, ty + rs + 0.22, bz + 0.05], 0.08, rl[2] != null ? rl[2] : rl[1]);
       } else {
         S.poly([[b0 - 0.2, ty - 0.02, bz + 0.2], [b1 + 0.2, ty - 0.02, bz + 0.2], [b1 + 0.2, ty - 0.02, 0], [b0 - 0.2, ty - 0.02, 0]], "seam", 0x74787c);
         const R = [[b0 + 0.18, 0.05], [b0 + 0.18, bz - 0.18], [b1 - 0.18, bz - 0.18], [b1 - 0.18, 0.05]];
@@ -286,7 +293,7 @@
       for (let i = 0; i + 1 < n; i++) { const j = Math.min(I2.length - 2, i), a = O2[i], b = O2[i + 1], e = I2[Math.min(i, I2.length - 1)], g = I2[Math.min(i + 1, I2.length - 1)]; S.poly(dedupe([[a[0], y1 + 0.03, a[1]], [b[0], y1 + 0.03, b[1]], [g[0], ry, g[1]], [e[0], ry, e[1]]]), R.lay, R.col); if (R.caps != null && i) S.cap([a[0], y1 + 0.03, a[1]], [e[0], ry, e[1]], 0.05, R.caps); }
       S.eaves(path, false, y1, ov, { soffit: tr, fascia: tr, fasciaH: 0.12, gutter: R.gutter, dentils: q.dentils ? tr : null });
       const cl = q.ceil != null ? q.ceil : 0xbcd0cf; S.floor(fl, y1 - 0.12, "boards", cl, { down: true });
-      for (const e of [0, n - 1]) { const a = O2[e], b = I2[e ? I2.length - 1 : 0], v = [[a[0], y1 - 0.02, a[1]], [a[0], y1 + 0.03, a[1]], [b[0], ry, b[1]], [b[0], y1 - 0.02, b[1]]]; S.poly(e ? v.reverse() : v, "plain", tr); }
+      for (const e of [0, n - 1]) { const a = O2[e], b = I2[e ? I2.length - 1 : 0], v = [[a[0], y1 - 0.02, a[1]], [a[0], y1 + 0.03, a[1]], [b[0], ry, b[1]], [b[0], y1 - 0.02, b[1]]]; S.poly(v, "plain", tr); S.poly(v.reverse(), "plain", tr); }
       return ry;
     };
     function dedupe(v) { return v.filter((p, i) => { const q = v[(i + 1) % v.length]; return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) > 1e-3; }); }
@@ -348,12 +355,14 @@
     /* THE FRONT DOOR'S FRAME. q.kind: "fan" (fanlight and sidelights), "aedicule" (pilasters or columns and a pediment), "plain", "stone" (a deep moulded
        arch), q.col, depth, ped "gable" | "arch" | "flat", side (sidelights), fan (rise of the fanlight), order */
     H.doorcase = function (q) {
-      const col = q.col, c = q.c != null ? q.c : SK, w = DW + 0.06, y1 = DH + 0.06, sd = q.side ? (q.sideW || 0.42) : 0, g = 0x1d262c, fr = q.frame != null ? q.frame : col, tot = w + (sd ? sd + 0.16 : 0), fan = q.fan || 0;
+      const col = q.col, c = q.c != null ? q.c : SK, w = DW + 0.06, y1 = DH + 0.06, sd = q.side ? (q.sideW || 0.42) : 0, in0 = c - SK + 0.004, gl = c - Math.min(0.045, SK - 0.02), fr = q.frame != null ? q.frame : col, tot = w + (sd ? sd + 0.16 : 0), fan = q.fan || 0;
+      // its lights stand in one opening with the door, cut through the skin: the glass set back in it
+      if (sd || fan || q.transom) H.doorCut = { t0: -tot, t1: tot, y1: fan ? y1 + 0.12 + fan : q.transom ? y1 + 0.12 + q.transom : y1, arch: fan, rev: SK - 0.012 };
       H.on("f", function () {
-        if (sd) for (const s of [-1, 1]) { const a0 = s < 0 ? -w - 0.12 - sd : w + 0.12, a1 = a0 + sd; S.box(Math.min(s * w, s * (w + 0.12)), Math.max(s * w, s * (w + 0.12)), 0, y1, c - 0.02, c + 0.05, "plain", col, "kb"); S.box(a0, a1, 0.1, 0.62, c - 0.02, c + 0.03, "plain", fr, "k"); S.sash(a0, a1, 0.66, y1 - 0.04, c + 0.075, { deep: 0.05, nx: 1, ny: 4, frame: fr, sill: false, fw: 0.045 }); }
+        if (sd) for (const s of [-1, 1]) { const a0 = s < 0 ? -tot : w + 0.12, a1 = s < 0 ? -w - 0.12 : tot, dw = DW + 0.004; S.box(Math.min(s * dw, s * (w + 0.12)), Math.max(s * dw, s * (w + 0.12)), 0, y1, in0, c + 0.05, "plain", col, "kb"); S.box(a0, a1, -0.1, 0.64, in0, c + 0.03, "plain", fr, "k"); S.sash(a0 + 0.03, a1 - 0.03, 0.67, y1 - 0.04, gl + 0.05, { deep: 0.05, pane: "glassw", nx: 1, ny: 4, frame: fr, sill: false, fw: 0.045 }); }
         let yt = y1;
-        if (fan) { S.box(-tot, tot, y1 - 0.02, y1 + 0.1, c - 0.02, c + 0.07, "plain", col, "k"); const R = tot - 0.06, n = 7, y = y1 + 0.12; S.panel(EK.arc(0, y, R, 0, Math.PI, 14, fan), c + 0.012, "plain", g); for (let i = 0; i <= n; i++) { const t = Math.PI * i / n; S.beam([Math.cos(t) * R * 0.22, y + Math.sin(t) * fan * 0.22, c + 0.025], [Math.cos(t) * R, y + Math.sin(t) * fan, c + 0.025], 0.03, 0.03, "plain", fr); } S.rake(EK.arc(0, y, R * 0.22, Math.PI, 0, 8, fan * 0.22), c + 0.012, [[-0.02, 0], [-0.02, 0.035], [0.02, 0.035], [0.02, 0]], "plain", fr); S.rake(EK.arc(0, y, R * 0.66, Math.PI, 0, 12, fan * 0.66), c + 0.012, [[-0.012, 0], [-0.012, 0.03], [0.012, 0.03], [0.012, 0]], "plain", fr); S.rake([[-R, y - 0.02]].concat(EK.arc(0, y, R, Math.PI, 0, 16, fan), [[R, y - 0.02]]), c - 0.005, P.archi(0.17, 0.1), "plain", col); yt = y + fan + 0.17; const p = S.world(0, y + fan * 0.42, c + 0.014); if (S.pane) S.pane(p[0], p[1], p[2], R * 1.5, fan * 0.75, S.f.nx, S.f.nz); }
-        else if (q.transom) { S.box(-tot, tot, y1 - 0.02, y1 + 0.08, c - 0.02, c + 0.06, "plain", col, "k"); S.sash(-tot + 0.02, tot - 0.02, y1 + 0.1, y1 + 0.1 + q.transom, c + 0.075, { deep: 0.05, nx: 6, ny: 1, frame: fr, sill: false, fw: 0.045 }); yt = y1 + 0.12 + q.transom; }
+        if (fan) { S.box(-tot, tot, DH + 0.004, y1 + 0.12, in0, c + 0.07, "plain", col, "k"); const R = tot - 0.06, n = 7, y = y1 + 0.12; S.glass(EK.arc(0, y - 0.01, R + 0.05, 0, Math.PI, 14, fan), gl, "glassw"); for (let i = 0; i <= n; i++) { const t = Math.PI * i / n; S.beam([Math.cos(t) * R * 0.22, y + Math.sin(t) * fan * 0.22, gl + 0.014], [Math.cos(t) * R, y + Math.sin(t) * fan, gl + 0.014], 0.03, 0.03, "plain", fr); } S.rake(EK.arc(0, y, R * 0.22, Math.PI, 0, 8, fan * 0.22), gl, [[-0.02, 0], [-0.02, 0.035], [0.02, 0.035], [0.02, 0]], "plain", fr); S.rake(EK.arc(0, y, R * 0.66, Math.PI, 0, 12, fan * 0.66), gl, [[-0.012, 0], [-0.012, 0.03], [0.012, 0.03], [0.012, 0]], "plain", fr); S.rake([[-R, y - 0.02]].concat(EK.arc(0, y, R, Math.PI, 0, 16, fan), [[R, y - 0.02]]), c - 0.005, P.archi(0.17, 0.1), "plain", col); yt = y + fan + 0.17; const p = S.world(0, y + fan * 0.42, c + 0.014); if (S.pane) S.pane(p[0], p[1], p[2], R * 1.5, fan * 0.75, S.f.nx, S.f.nz); }
+        else if (q.transom) { S.box(-tot, tot, DH + 0.004, y1 + 0.09, in0, c + 0.06, "plain", col, "k"); S.sash(-tot + 0.03, tot - 0.03, y1 + 0.11, y1 + 0.09 + q.transom, gl + 0.05, { deep: 0.05, pane: "glassw", nx: 6, ny: 1, frame: fr, sill: false, fw: 0.045 }); yt = y1 + 0.12 + q.transom; }
         if (q.kind === "aedicule") {
           const pw = q.pw || 0.34, px = tot + 0.04 + pw / 2, pd = q.d || 0.16, e = q.ent || 0.42, top2 = Math.max(yt + 0.04, q.y1 || 0);
           for (const s of [-1, 1]) { if (q.columns) { const r = pw * 0.42; S.box(s * px - pw / 2, s * px + pw / 2, 0, top2, c - 0.02, c + 0.06, "plain", col, "kbt"); S.column(s * px, c + 0.08 + r * 1.36, 0.0, top2, r, col, { order: q.order || "ionic", seg: 16 }); } else S.pilaster(s * px, pw, 0, top2, c - 0.01, pd, col); }
@@ -404,7 +413,7 @@
       fine.finish = function (found, doors) {
         const kept = new Set(), hostHoles = [];
         for (const g of found) { const k = KEYS.find((q) => faces[q].s === g.s), F = faces[k], t0 = Math.min(g.t0 * F.sg, g.t1 * F.sg), t1 = Math.max(g.t0 * F.sg, g.t1 * F.sg); if (g.op && !kept.has(g.op)) { kept.add(g.op); g.op.t0 = t0; g.op.t1 = t1; g.op.y0 = g.y0; g.op.y1 = g.y1; if (g.op.arch) g.op.arch = Math.min(g.op.arch, (t1 - t0) / 2, g.y1 - g.y0 - 0.3); } else hostHoles.push({ f: k, k: g.k, t0: t0, t1: t1, y0: g.y0, y1: g.y1 }); }
-        H.ops = H.ops.filter((p) => kept.has(p)).concat(hostHoles, doors.front ? hold : []);
+        H.ops = H.ops.filter((p) => kept.has(p)).concat(hostHoles, doors.front ? [Object.assign(hold[0], H.doorCut)] : []);
         if (doors.back) { const F = faces.b; H.ops.push({ f: "b", k: 0, t0: Math.min(doors.back.t0 * F.sg, doors.back.t1 * F.sg), t1: Math.max(doors.back.t0 * F.sg, doors.back.t1 * F.sg), y0: -1, y1: doors.back.y1, door: true, back: true, rev: 0.02 }); }
         S.pane = fine.pane;
         try { H.on("f", function () { fn(S, H); }); } catch (e) { console.warn("great house: " + (e && e.stack || e)); }      // (what is drawn so far still stands)

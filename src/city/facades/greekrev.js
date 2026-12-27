@@ -31,7 +31,7 @@
       const grand = W >= 15.5, dep = Math.max(2.2, Math.min(3.6, W * 0.16)), order = spec.order || (grand ? "ionic" : pk(0x6e05, ["doric", "tuscan"])), shut = spec.shutters === false || spec.shutters == null && ctx.hash(0x6e03) > 0.6 ? null : spec.shut || 0x23382c;
       const eh = Math.max(0.75, Math.min(1.05, FH * 0.29)), y1 = top - eh * 0.36, plate = y1 + eh * 1.12, deck = grand ? 0.46 : 0.14;
       const pw = grand ? Math.min(W * 0.5, 12.5) : W + 0.1, nC = spec.columns || (W < 9.5 ? 4 : grand && pw > 11 ? 6 : W > 12 ? 6 : 4), r = Math.min(0.4, Math.max(0.19, (y1 - deck) / 17.5));
-      H.set({ low: !grand, reach: { f: dep + 1.1, r: 0.5, l: 0.5, b: 0.5 }, rise: grand ? 3 : W * 0.2 });
+      H.set({ low: !grand, reach: { f: dep + 1.1, r: 0.6, l: 0.6, b: 0.6 }, rise: grand ? 3 : W * 0.2 });
 
       const ww = grand ? 1.15 : 1.0, bays = Math.max(1, Math.round(W / (grand ? 3.3 : 2.7)));
       for (let k = 0; k < st; k++) {

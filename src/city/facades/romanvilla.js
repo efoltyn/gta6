@@ -59,8 +59,10 @@
           const eh = 0.72, E = [[-w2, 0], [-w2, pd], [w2, pd], [w2, 0]]; S.box(-w2, w2, ph, ph + eh * 0.86, 0, pd, "plain", stone, "kt"); S.sweep(E, ph + eh * 0.3, P.string(0.07, 0.04), "plain", stone, { open: true }); S.sweep(E, ph + eh * 0.86, P.cornice(0.34, 0.42), "plain", stone, { open: true }); S.eaves(E, false, ph + eh * 0.86 + 0.14, 0.05, { dentils: stone, soffit: stone, fasciaH: 0.02 });
           const ty = ph + eh * 0.86 + 0.34, hw = w2 + 0.42, rs = hw * 0.44, R = 0.5, oy = ty + rs * 0.38; S.panel([[-hw + 0.15, ty], [hw - 0.15, ty], [0, ty + rs - 0.08]], pd - 0.02, "stucco", body); S.rake([[-hw, ty], [0, ty + rs], [hw, ty]], pd - 0.05, [[0, 0], [0, 0.1], [0.07, 0.34], [0.16, 0.38], [0.24, 0.47], [0.28, 0.47], [0.28, 0]], "plain", stone);
           S.sash(-R, R, oy - R, oy + R, pd + 0.02, { arch: R, nx: 2, ny: 2, sill: false, frame: 0xe6dfce, room: false, deep: 0.02 }); S.rake(EK.arc(0, oy, R, Math.PI, -Math.PI, 18).slice(0, -1), pd - 0.02, P.archi(0.16, 0.12), "plain", stone, { closed: true });
-          for (const s of [-1, 1]) { const v = [[s * hw, ty + 0.26, pd + 0.1], [0, ty + rs + 0.27, pd + 0.1], [0, ty + rs + 0.27, -5.5], [s * hw, ty + 0.26, -5.5]]; S.poly(s < 0 ? v.reverse() : v, "tile", tile); } S.cap([0, ty + rs + 0.27, -5.5], [0, ty + rs + 0.27, pd + 0.1], 0.13, tile, "tile");
-          const ry = H.hip(plate + 0.35, [[-0.43, 0.04], [D * 0.5, D * 0.5 * 0.42]], "tile", tile, Object.assign({ eave: false }, tiles));
+          const rp = (D * 0.21 - 0.04) / (D / 2 + 0.43), cy = (y) => SK + 0.43 - (y - plate - 0.31) / rp;      // (back to where the great roof is as high)
+          for (const s of [-1, 1]) { const v = [[s * hw, ty + 0.26, pd + 0.1], [0, ty + rs + 0.27, pd + 0.1], [0, ty + rs + 0.27, cy(ty + rs + 0.27)], [s * hw, ty + 0.26, cy(ty + 0.26)]]; S.poly(s < 0 ? v : v.reverse(), "tile", tile); S.box(s < 0 ? -hw : hw - 0.4, s < 0 ? -hw + 0.4 : hw, ty - 0.02, ty + 0.25, cy(ty + 0.26), pd - 0.02, "plain", stone, "tb"); } S.cap([0, ty + rs + 0.27, cy(ty + rs + 0.27)], [0, ty + rs + 0.27, pd + 0.1], 0.13, tile, "tile");
+          S.sweep([[-W / 2 - SK, SK], [W / 2 + SK, SK], [W / 2 + SK, -D - SK], [-W / 2 - SK, -D - SK]], plate + 0.27, [[0.33, 0], [0.44, 0], [0.48, 0.09], [0.44, 0.09], [0.42, 0.04], [0.33, 0.04]], "plain", 0x7d6a55, { closed: true });      // (the gutter on the cornice; the tiles run into it)
+          const ry = H.hip(plate + 0.27, [[-0.43, 0.04], [D * 0.5, D * 0.5 * 0.42]], "tile", tile, Object.assign({ eave: false }, tiles));
           for (const x of [-hw + 0.2, 0, hw - 0.2]) { const yb = x ? ty + 0.3 : ty + rs + 0.3; statue(S, x, pd - 0.25, yb, 1.5, stone); }
           for (const s of [-1, 1]) { S.chimney(s * W * 0.3, -D * 0.62, plate + 1, ry + 0.7, 1.1, 0.75, "stucco", body, { cap: stone, pots: 2 }); }
           H.lamp(0, 2.75, pd * 0.4, 0.09);
@@ -71,7 +73,7 @@
 
       // ---- the Tuscan villa
       const side = spec.towerSide || (ctx.hash(0x7a05) < 0.5 ? -1 : 1), tower = grand && spec.tower !== false, tw = 4.6, tp = 1.5, ta = side * (W / 2 - tw / 2 + 0.35), ld = grand ? 2.9 : 0, lw = grand ? Math.min(W - (tower ? 2 * tw - 0.4 : 4), 9.6) : 0;
-      H.set({ low: !grand, reach: { f: Math.max(grand ? ld + 0.9 : 1.2, eave), r: Math.max(eave, 0.9), l: Math.max(eave, 0.9), b: eave }, rise: 3 });
+      H.set({ low: !grand, reach: { f: Math.max(grand ? ld + 0.9 : 1.2, eave), r: eave + 0.26, l: eave + 0.26, b: eave + 0.22 }, rise: 3 });
       const inT = (a) => tower && Math.abs(a - ta) < tw / 2 + 0.7;
       for (let k = 0; k < st; k++) {
         const m = k === 0 ? { arch: 0.5 } : k === st - 1 && st > 2 ? { arch: 0.5 } : null, q = { w: k ? 1.05 : 1.15, sill: k ? 0.72 : 0.5, head: Math.min(FH - 0.45, k ? 2.55 : 2.72), margin: 1.35, m: m };
