@@ -12,7 +12,7 @@ const load = (f) => { try { vm.runInThisContext(fs.readFileSync(R + f, "utf8"), 
 const cm = (c) => new THREE.MeshLambertMaterial({ color: c }), any = () => ({ add() {}, box() {}, put() {} });
 const C = globalThis.CBZ = { CONFIG: {}, deviceClass: "desktop", cmat: cm, mat: cm, colliders: [], platforms: [], updaters: [], scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), onUpdate() {}, onAlways() {}, addLandmass() {}, game: { mode: "city" }, qScale: () => 1, cityPools: any(), flags: null };
 const page = fs.readFileSync(R + "index.html", "utf8"), listed = [...new Set([...page.matchAll(/<script src="(src\/[^"?]+)/g)].map((m) => m[1]))];
-load("src/config.js"); for (const f of listed) if (/src\/(core\/seed|world\/(hull_loft|boatparts|water_hulls|water_stability|water_spec)|city\/(machinekit|economy|yachts|piracy|ferry_hull))\.js/.test(f)) load(f);
+load("src/config.js"); for (const f of listed) if (/src\/(core\/seed|world\/(hull_loft|cabinkit|boatparts|water_hulls|water_stability|water_spec)|city\/(machinekit|economy|yachts|piracy|ferry_hull))\.js/.test(f)) load(f);
 // A partial refresh preserves the other artists’ existing silhouettes.
 const path = R + "src/city/far_boat_shapes.js", requested = process.argv.slice(2), MH = C.marineHulls;
 if (requested.length) load("src/city/far_boat_shapes.js");

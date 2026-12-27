@@ -63,7 +63,7 @@ export function seen(T, { span = 44, up = [.04, .3, .7], least = 24, most = 0 } 
   // (half a panel is none: what shares an edge and a plane with a piece that is seen, stays)
   const pick = (least) => {
     const pairs = new Set(); T.forEach((t, i) => { if (seen[i] >= least) for (const k of edges(t)) pairs.add(k); });
-    return T.filter((t, i) => seen[i] >= least || seen[i] >= least / 6 && t.s[2] < 1.7 && t.s[0] < .2 || area(t) > .12 && edges(t).some((k) => pairs.has(k)));
+    return T.filter((t, i) => seen[i] >= least || seen[i] >= Math.max(4, least / 6) && t.s[2] < 1.7 && t.s[0] < .2 || area(t) > .12 && edges(t).some((k) => pairs.has(k)));
   };
   let keep = pick(least); while (most && keep.length > most && least < 5e4) keep = pick(least *= 1.5);
   return keep;
