@@ -174,8 +174,11 @@
     const yBfn = function (z) {
       let y = S.yB;
       const fe = zF + Ra, re = zR - Ra;
-      if (z > fe) y += (S.noseLift || 0) * sstep((z - fe) / Math.max(0.1, zN - fe));
-      if (z < re) y += (S.tailLift || 0) * sstep((re - z) / Math.max(0.1, re - zT));
+      // (it has risen some way behind the wheel already: no heel hangs under the arch's end)
+      const h = S.street ? 0.45 : 0;
+      if (h) y += h * ((S.noseLift || 0) * sstep((z - zF) / Ra) + (S.tailLift || 0) * sstep((zR - z) / Ra));
+      if (z > fe) y += (1 - h) * (S.noseLift || 0) * sstep((z - fe) / Math.max(0.1, zN - fe));
+      if (z < re) y += (1 - h) * (S.tailLift || 0) * sstep((re - z) / Math.max(0.1, re - zT));
       return y;
     };
     // plan half-width with circular bumper corners and a gentle overhang taper
@@ -289,6 +292,10 @@
       if (S.street) flank(pts, z, { hw: hwLow, hwS: hwS, yS: yS, yb: yb, base: base, a: aAmt, bm: Math.min(1, bm), ws: ws, inArch: inArch, cl: cl });
       pts[P.S] = [hwS, yS];
       pts[P.G0] = [xG0, ye];
+      if (S.street && !S.flat) {                 // the pan rolls up into the bumpers: no corner of it hangs below them
+        const t = clamp(1 - Math.min(zN - z, S.openTail ? 9 : z - zT) / 0.11, 0, 1), up = 0.05 * (1 - Math.sqrt(1 - t * t));
+        for (let i = P.C0; i <= P.Lip; i++) pts[i][1] += up;
+      }
       // greenhouse: lerp(surface under it, roof), per point
       const xb = xG0 - 0.012;
       pts[P.G0b] = [xG0 - 0.012 * g, top(xb) + 0.028 * g];
@@ -327,7 +334,7 @@
       const yb = S.yB;
       const s0 = clamp((yb - S.wheelR) / SH.Ra, -0.99, 0.99);
       const th0 = Math.asin(s0);
-      const n = S.street ? 20 : 10;
+      const n = S.street ? 24 : 10;
       for (let i = 0; i <= n; i++) {
         const th = th0 + (Math.PI - 2 * th0) * i / n;
         hard.push(wz + SH.Ra * Math.cos(th));
@@ -498,7 +505,7 @@
       if (S.crisp) return b <= 7 ? b : b === 12 && zc > zCowl ? 15 : b === 12 && zc < zDeck ? 14 : b === 12 ? 13 : zc < zDeck ? 10 : zc < zCowl ? 11 : 12;
       if (S.round && Math.max(secs[s].g, secs[s + 1].g) < 0.02) return 4;      // no edge anywhere: hammered over a wooden form
       if (b <= 5) return 4;
-      if (S.street) return b <= 7 || Math.max(secs[s].g, secs[s + 1].g) < 0.02 ? (S.charLine === 0 ? 4 : 9) : 7;      // hood, shoulder and the flank down to its line: one skin
+      if (S.street) return b <= 7 || Math.max(secs[s].g, secs[s + 1].g) < 0.02 ? 4 : 7;      // hood, shoulder and flank are one skin: the light fades over the shoulder, no edge in it
       if (b === 6) return S.flat || S.soft ? 4 : 9;              // above the character line
       if (b === 7) return 5;
       const reg = zc < zDeck ? 0 : zc < zCowl ? 1 : 2;
@@ -659,6 +666,9 @@
           // S.flat: faceted on purpose (the stainless wedge truck) — face normals
           const n = S.flat ? [null, null, null, null] : [q[4], q[5], q[6], q[7]].map((ix) => normalAt(ix[0], ix[1], gid, side));
           if (cellLid(s, b)) { lidCell(q, n, m === "paintU" ? "paint" : m); continue; }
+          // the wells close toward the cabin too: a tyre never shows past the end of the dash
+          if ((b === P.A || b === P.Wi) && (secs[s].inArch || secs[s + 1].inArch)) [[0, 2, 1], [0, 3, 2]].forEach((t) => { if (triArea2(q[t[0]], q[t[1]], q[t[2]]) > 1e-9) acc.under.tri(q[t[0]], q[t[1]], q[t[2]]); });
+          else if (b === P.Wi && zs[s] < S.zCowl && zs[s] > zDeck) quadDir(acc.under, q[0], q[1], q[2], q[3], [0, 1, 0]);      // (and the pan beside the cabin's floor)
           const dst = m === "glass" ? gPanes[glassPaneKey(s, b, side)] : acc[m];
           if (triArea2(q[0], q[1], q[2]) > 1e-9) dst.tri(q[0], q[1], q[2], n[0], n[1], n[2]);
           if (triArea2(q[0], q[2], q[3]) > 1e-9) dst.tri(q[0], q[2], q[3], n[0], n[2], n[3]);
@@ -874,6 +884,21 @@
         cavity: { z0: zA, z1: zB, halfX: Math.min(xwAt(zA), xwAt(zB)), floorY: floorY, tub: tub,
           topY: Math.min(wallTop(zA), wallTop(zB)) },
       };
+    }
+
+    // the scuttle: across the shell under the foot of the windscreen, facing the cabin, so what is
+    // ahead of it (the bonnet's underside, lamps, grille, wheels, road) is not seen over the dash
+    {
+      const sc = zs.reduce((m, z, i) => (Math.abs(z - S.zCowl) < Math.abs(zs[m] - S.zCowl) ? i : m), 0), z = zs[sc] + 0.008;
+      const poly = capPoly(sc).map((q) => [Math.sign(q[0]) * Math.max(0, Math.abs(q[0]) - 0.02), q[1]]), lid1 = secs[sc].pts;
+      const top = (x) => upperY(secs[sc], x) - 0.006;
+      poly.forEach((q) => { if (q[1] > lid1[P.S][1]) q[1] = Math.min(q[1], top(Math.abs(q[0]))); });
+      let tris = [];
+      try { tris = THREE.ShapeUtils.triangulateShape(poly.map((q) => new THREE.Vector2(q[0], q[1])), []); } catch (e) { tris = []; }
+      for (const t of tris) {
+        const [a, b, c] = t.map((k) => [poly[k][0], poly[k][1], z]);
+        if (faceN(a, b, c)[2] < 0) acc.under.tri(a, b, c); else acc.under.tri(a, c, b);
+      }
     }
 
     // pass 4: DOORS — leaves re-sampled from the same section, and jambs on the hole
@@ -1327,19 +1352,18 @@
     if (S.street) glassTrim();
     if (S.flat || (S.sweep && !S.ends)) return;   // the faceted wedge truck has no bumper covers, and a car of its own draws its own lines
 
-    // -- BUMPER COVERS meeting the fenders: up the flank ahead of the front
-    //    arch / behind the rear arch, then along toward the lamps
-    [[1, zF + Ra + 0.10, zN - Math.max(0.06, S.rcNose * 0.5), 0.60],
-     [-1, zR - Ra - 0.10, zT + Math.max(0.06, S.rcTail * 0.5), 0.55]].forEach(function (e) {
-      const end = e[0], zs0 = e[1], zs1 = e[2];
-      if ((zs1 - zs0) * end < 0.12) return;
-      const s0 = sec(zs0);
-      const y0 = s0.pts[P.R][1] + 0.02, y1 = lerp(s0.pts[P.R][1], s0.yEdge, e[3]);
-      [1, -1].forEach(function (sd) {
-        const up = range(y0, y1, 0.06).map((y) => sidePt(sd, y, zs0));
-        const run = zRange(zs0, zs1, 0.06).slice(1).map((z) => sidePt(sd, y1, z));
-        strip(up.concat(run), SEAM * 0.85);
+    // -- BUMPER COVERS meet the wings along one line, from the arch to the lamp it runs in
+    //    under (S.joint: height on the arch and at the lamp, front then rear)
+    [1, -1].forEach(function (end) {
+      const wz = end > 0 ? zF : zR, zE = end > 0 ? zN : zT, face = sec(zE - end * 0.02).pts, lo = face[P.R][1], hi = face[P.RC][1];
+      const J = S.joint || [0, 0, 0, 0], k = end > 0 ? 0 : 2, yA = J[k] || lerp(lo, S.wheelR + Ra, 0.62), yL = J[k + 1] || lerp(lo, hi, end > 0 ? 0.72 : 0.68) - 0.012;
+      const dy = yA - S.wheelR, z0 = wz + end * (Math.sqrt(Math.max(0, Ra * Ra - dy * dy)) + 0.012), run = [];
+      if ((zE - z0) * end < 0.15 || end < 0 && S.openTail) return;
+      zRange(z0, zE - end * 0.004, 0.05).forEach(function (z) {
+        const u = clamp((z - z0) / (zE - z0), 0, 1), y = lerp(yA, yL, sstep(u * 1.5));
+        if (sideX(sec(z), y) > S.W * 0.415) run.push([y, z]);
       });
+      [1, -1].forEach((sd) => strip(run.map((q) => sidePt(sd, q[0], q[1])), SEAM * 0.85));
     });
 
     /* -- THE DUCT ahead of the rear wheel of a mid-engined car: the skin between

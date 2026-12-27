@@ -228,67 +228,33 @@
   function NR(a) { return [Math.cos(a), 0, Math.sin(a)]; }          // radial out
   const NY = [0, 1, 0], NYm = [0, -1, 0];
 
-  /* ---- THE TREAD: a real block pattern, not a lathe with two lines on it.
-     Five lanes across the face: an outboard and an inboard SHOULDER lane cut
-     into N blocks by transverse slots, a circumferential GROOVE inside each,
-     and a continuous CENTRE RIB. The slots lean (a V, mirrored across the
-     centreline, so the tyre is directional like a real performance tread)
-     as on a road tyre of today only the OUTBOARD shoulder is cut: the inboard one,
-     which nobody sees but a man under the car, runs through. Every slot and groove
-     floor sits at R - g and is groove-dark; the block walls are cut square.
-     At each tread edge a cap closes the lane down to R - g, so the shoulder
-     roll (a coarser lathe that starts a hair below R) meets the blocks as a
-     real stepped edge instead of a crack.
-       e: tread half-width (fraction of h), b: shoulder lane inner edge,
-       c: rib half-width. */
+  /* ---- THE TREAD, five lanes across the face: a centre rib, a GROOVE either side of it and
+     two shoulder lanes. The outboard groove is cut to R - g; the lane beside it is N leaning
+     blocks with groove-dark slots between them, laid at R so the outline stays round. Inboard,
+     where only a man under the car looks, the groove is a dark line and the lane runs through.
+       e: tread half-width (fraction of h), b: shoulder lane inner edge, c: rib half-width. */
   function tread(acc, R, g, h, N) {
     const e = 0.64 * h, b = 0.30 * h, c = 0.18 * h;
     const f = 0.70, pitch = (Math.PI * 2) / N, lean = 0.32 * pitch, li = lean * (b - c) / (e - c);
     const rg = R - g;
     const T = COL.tread, G = COL.groove, Wl = COL.wall;
-    for (let side = -1; side <= 1; side += 2) {
-      const ph = side > 0 ? 0.5 : 0;
-      const yin = side * b, yout = side * e, ygr = side * c;
-      const nIn = side > 0 ? NYm : NY, nOut = side > 0 ? NY : NYm;   // face the groove / face out
-      if (side < 0) {
-        for (let k = 0; k < N; k++) {
-          const a0 = k * pitch, a1 = a0 + pitch, n0 = NR(a0), n1 = NR(a1);
-          quadN(acc, P(R, a0, yin), P(R, a1, yin), P(R, a1, yout), P(R, a0, yout), n0, n1, n1, n0, T, CH.tread);
-          quadN(acc, P(rg, a0, ygr), P(rg, a1, ygr), P(rg, a1, yin), P(rg, a0, yin), n0, n1, n1, n0, G, CH.groove);
-          acc.quadFlat(P(rg, a0, yin), P(rg, a1, yin), P(R, a1, yin), P(R, a0, yin), nIn, Wl, CH.groove);
-          acc.quadFlat(P(rg, a0, yout), P(rg, a1, yout), P(R, a1, yout), P(R, a0, yout), nOut, T, CH.tread);
-        }
-        continue;
-      }
-      for (let k = 0; k < N; k++) {
-        // the lean runs from the rib edge (ygr) out to the tread edge, so a
-        // slot floor and the groove floor beside it are ONE straight quad
-        const a0 = (k + ph) * pitch, a1 = a0 + f * pitch, a2 = a0 + pitch;
-        const i0 = a0 + li, i1 = a1 + li, i2 = a2 + li;                // block edges at yin
-        const o0 = a0 + lean, o1 = a1 + lean, o2 = a2 + lean;          // the same edges at the tread edge
-        // block top (radial normals: the face reads round)
-        quadN(acc, P(R, i0, yin), P(R, i1, yin), P(R, o1, yout), P(R, o0, yout), NR(i0), NR(i1), NR(o1), NR(o0), T, CH.tread);
-        // slot floor + the groove floor in line with it, rib edge to tread edge
-        quadN(acc, P(rg, a1, ygr), P(rg, a2, ygr), P(rg, o2, yout), P(rg, o1, yout), NR(a1), NR(a2), NR(o2), NR(o1), G, CH.groove);
-        // groove floor beside the block
-        quadN(acc, P(rg, a0, ygr), P(rg, a1, ygr), P(rg, i1, yin), P(rg, i0, yin), NR(a0), NR(a1), NR(i1), NR(i0), G, CH.groove);
-        // transverse walls: block trailing face, next block's leading face
-        const t1 = [-Math.sin(i1), 0, Math.cos(i1)], t2 = [Math.sin(i2), 0, -Math.cos(i2)];
-        acc.quadFlat(P(rg, i1, yin), P(R, i1, yin), P(R, o1, yout), P(rg, o1, yout), t1, Wl, CH.groove);
-        acc.quadFlat(P(rg, i2, yin), P(R, i2, yin), P(R, o2, yout), P(rg, o2, yout), t2, Wl, CH.groove);
-        // block wall down into the circumferential groove
-        acc.quadFlat(P(rg, i0, yin), P(rg, i1, yin), P(R, i1, yin), P(R, i0, yin), nIn, Wl, CH.groove);
-        // tread-edge caps (block end + slot end) so the shoulder meets a step
-        acc.quadFlat(P(rg, o0, yout), P(rg, o1, yout), P(R, o1, yout), P(R, o0, yout), nOut, T, CH.tread);
-        acc.quadFlat(P(rg, o1, yout), P(rg, o2, yout), P(R, o2, yout), P(R, o1, yout), nOut, Wl, CH.groove);
-      }
-    }
-    // centre rib: continuous, square-walled
+    // outboard: leaning blocks with dark slots between them, the groove inside them, the cap
     for (let k = 0; k < N; k++) {
-      const a0 = k * pitch, a1 = a0 + pitch;
-      quadN(acc, P(R, a0, -c), P(R, a1, -c), P(R, a1, c), P(R, a0, c), NR(a0), NR(a1), NR(a1), NR(a0), T, CH.tread);
+      const a = k * pitch, i0 = a + li, i1 = i0 + f * pitch, i2 = i0 + pitch, o0 = a + lean, o1 = o0 + f * pitch, o2 = o0 + pitch;
+      quadN(acc, P(R, i0, b), P(R, i1, b), P(R, o1, e), P(R, o0, e), NR(i0), NR(i1), NR(o1), NR(o0), T, CH.tread);
+      quadN(acc, P(R, i1, b), P(R, i2, b), P(R, o2, e), P(R, o1, e), NR(i1), NR(i2), NR(o2), NR(o1), G, CH.groove);
+      quadN(acc, P(rg, a, c), P(rg, a + pitch, c), P(rg, i2, b), P(rg, i0, b), NR(a), NR(a + pitch), NR(i2), NR(i0), G, CH.groove);
+      acc.quadFlat(P(rg, i0, b), P(rg, i2, b), P(R, i2, b), P(R, i0, b), NYm, Wl, CH.groove);
+      acc.quadFlat(P(rg, o0, e), P(rg, o2, e), P(R, o2, e), P(R, o0, e), NY, T, CH.tread);
+    }
+    // the rib, its wall into the groove, and inboard of it one run-through lane with a dark
+    // line for the second groove, its outer edge down on the shoulder
+    for (let k = 0; k < N; k++) {
+      const a0 = k * pitch, a1 = a0 + pitch, n0 = NR(a0), n1 = NR(a1), ro = R - 0.36 * g;
+      quadN(acc, P(R, a0, -c), P(R, a1, -c), P(R, a1, c), P(R, a0, c), n0, n1, n1, n0, T, CH.tread);
       acc.quadFlat(P(rg, a0, c), P(rg, a1, c), P(R, a1, c), P(R, a0, c), NY, Wl, CH.groove);
-      acc.quadFlat(P(rg, a0, -c), P(rg, a1, -c), P(R, a1, -c), P(R, a0, -c), NYm, Wl, CH.groove);
+      quadN(acc, P(R, a0, -b), P(R, a1, -b), P(R, a1, -c), P(R, a0, -c), n0, n1, n1, n0, G, CH.groove);
+      quadN(acc, P(R, a0, -b), P(R, a1, -b), P(ro, a1, -e), P(ro, a0, -e), n0, n1, n1, n0, T, CH.tread);
     }
   }
 
@@ -316,7 +282,8 @@
     wire48:  { face: 0.10, lugs: 0, metal: "chrome", silver: true },                                  // the Lido's: four dozen spokes and an eared nut
     mono:    { face: 0.48, lugs: 5, metal: "alloy", twoTone: true, silver: true },                   // the Massiv's: five blocks one could stand on
   };
-  const SEG_SIDE = 24, SEG_RIM = 28, SEG_HUB = 10, SEG_ROTOR = 14, TREAD_N = 24;
+  const SEG = () => (CBZ.isMobileDevice ? 30 : 40);             // sides to a tyre, its walls and the rim's lip
+  const SEG_HUB = 10, SEG_ROTOR = 14;
 
   // rotor plane + thickness, shared by the wheel and the caliper so they agree
   function rotorFrame(W, st) {
@@ -373,7 +340,8 @@
     const flankC = st.twoTone ? COL.pocket : mc, flankCh = st.twoTone ? CH.pocket : mch;
 
     // ---- TYRE ---------------------------------------------------------------
-    tread(acc, R, g, h, TREAD_N);
+    const SEG_RIM = SEG();
+    tread(acc, R, g, h, SEG_RIM);
     // SIDEWALLS. Outboard, walked from the tread edge down to the bead (the
     // CCW order): a rounded shoulder (the sheen channel), the sidewall
     // bulging PAST the rim flange at mid-height, and on low-profile tyres a
@@ -396,17 +364,12 @@
       out.push(pt(rr + 0.16 * s, 0.97 * h, Sd, CH.side));
     }
     if (st.white) { const w = rgb(0xe9e6dd); out[3] = pt(rr + 0.66 * s, 1.00 * h, w, CH.side, true); out[4] = pt(rr + 0.26 * s, 1.00 * h, Sd, CH.side, true); }
-    out.push(pt(rr * 1.065, 0.90 * h, Sd, CH.side));
-    out.push(pt(rr, 0.80 * h, Sd, CH.side));
-    // sidewall rings: only as many as the tread-edge caps can hide the chord
-    // sag of (the shoulder starts 0.35 g under the block tops, caps reach g)
-    const segSide = Math.max(18, Math.min(SEG_SIDE, Math.ceil(Math.PI / Math.acos(1 - 0.6 * g / R))));
-    lathe(acc, out, segSide);
+    out.push(pt(rr * 1.05, 0.87 * h, Sd, CH.side));            // (behind the flange)
+    lathe(acc, out, SEG_RIM);
     lathe(acc, [
-      pt(rr, -0.80 * h, Sd, CH.side),
       pt(rr + 0.40 * s, -1.00 * h, Sh, CH.shoulder),
       pt(r0, -0.64 * h, Sh, CH.shoulder),
-    ], segSide);
+    ], SEG_RIM);
 
     // ---- RIM flange, polished lip and barrel (CCW round the metal: up the
     //      outside, over the lip, down the inside of the barrel) -------------
@@ -449,7 +412,7 @@
       }
     }
     // inboard closing disc (seen from the other side of the car, under the body)
-    lathe(acc, [pt(0, -0.74 * h, COL.shield, CH.satin), pt(rr * 1.04, -0.74 * h, COL.shield, CH.satin)], 16);
+    lathe(acc, [pt(0, -0.74 * h, COL.shield, CH.satin), pt(rr + 0.44 * s, -0.97 * h, COL.shield, CH.satin)], 16);
 
     // ---- HUB boss + centre cap ----------------------------------------------
     const rHub = rr * (S === "wye" || S === "blade" ? 0.27 : S === "wire" ? 0.24 : S === "wire48" ? 0.20 : S === "plate" ? 0.24 : S === "steel" ? 0.30 : 0.34);

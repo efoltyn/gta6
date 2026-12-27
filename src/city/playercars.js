@@ -2661,7 +2661,7 @@
       if (style === "ferrari") CP.deckLip(root, S, paint, { h: 0.022, d: 0.14, w: 0.88 });
       if (style === "tesla-x") CP.deckLip(root, S, paint, { h: 0.030, d: 0.13, w: 0.90 });
       if (S.roofLip) CP.roofLip(root, S, paint);
-      if (style === "suv" || style === "tesla-x") CP.roofRails(root, S, CP.railMat());
+      if (style === "suv" || style === "tesla-x") CP.roofRails(root, S, trim);
     }
     if (style === "muscle") {
       const zS = S.zCowl + 0.55;
@@ -3372,8 +3372,9 @@
         // the wheel tub: an inverted U over the tyre (a lid at the arch top,
         // an inner wall down to the floor), hollow so the tyre has its well
         const tw = holdHalf - wallT - xIn;
-        pbox(tw + wallT, wallT, a1 - a0, sd * (xIn + tw / 2), archTop + wallT / 2, (a0 + a1) / 2, deck);
-        pbox(wallT, archTop - floorTop + wallT, a1 - a0, sd * (xIn + wallT / 2), (floorTop - wallT + archTop) / 2, (a0 + a1) / 2, deck);
+        // (its wall inboard of the body's own black well, or it is what one sees behind the tyre)
+        pbox(tw + wallT, wallT, a1 - a0, sd * (xIn + tw / 2 - wallT / 2), archTop + wallT / 2, (a0 + a1) / 2, deck);
+        pbox(wallT, archTop - floorTop + wallT, a1 - a0, sd * (xIn - wallT / 2 - 0.002), (floorTop - wallT + archTop) / 2, (a0 + a1) / 2, deck);
       });
       pbox(holdW, wallT, boxD, 0, roofY + wallT / 2, boxZ, paint);                                 // roof lining
       pbox(holdW, roofY - floorTop + wallT * 2, wallT, 0, (floorTop + roofY) / 2, boxFront - wallT / 2, paint);  // bulkhead

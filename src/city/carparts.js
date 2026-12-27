@@ -1014,20 +1014,22 @@
          DRL; VAN = a plain black commercial grille of slats, reflector
          lamps, no chrome at all. Anything else wearing the marque gets the
          medium slatted grille. */
-      const big = !!TALL[k], truck = k === "truck", van = k === "van", suv = k === "suv";
+      const big = !!TALL[k], truck = k === "truck", van = k === "van", cop = ctx.style === "interceptor", suv = k === "suv" && !cop;      // (the patrol car: black slats, LED cells, no chrome)
       const gTop = Math.min(ctx.noseTopY - 0.035, hy + (big ? 0.11 : 0.06)), gBot = by + (truck ? 0.27 : big ? 0.20 : 0.16);
       const gH = Math.max(0.14, gTop - gBot), gW = w * (truck ? 0.56 : big ? 0.5 : 0.44);
-      opening(root, ctx, 1, { x: 0, y: (gTop + gBot) / 2, w: gW, h: gH, map: van ? null : trap(1, 0.90, 0.10), round: 0.25, chrome: !van, depth: 0.045, bezel: van ? 0.012 : 0.02,
+      opening(root, ctx, 1, { x: 0, y: (gTop + gBot) / 2, w: gW, h: gH, map: van ? null : trap(1, 0.90, 0.10), round: 0.25, chrome: !van && !cop, depth: 0.045, bezel: van || cop ? 0.012 : 0.02,
         fill: suv ? [{ k: "diamond", p: 0.036, t: 0.007, d: 0.6 }]
           : van ? [{ k: "h", p: 0.045, t: 0.014, d: 0.8 }]
+          : cop ? [{ k: "diamond", p: 0.05, t: 0.006, d: 0.3 }, { k: "h", p: gH / 3.01, t: 0.034, d: 0.9 }]
           : [{ k: "diamond", p: 0.034, t: 0.005, d: 0.35 }, { k: "h", p: big ? 0.08 : 0.06, t: big ? 0.026 : 0.022, d: 0.85 }],
-        bars: van ? [] : truck ? [0.36, 0.64] : [0.5], barT: big ? 0.045 : 0.034 });
+        bars: van || cop ? [] : truck ? [0.36, 0.64] : [0.5], barT: big ? 0.045 : 0.034 });
       const lh = big ? (van ? 0.15 : 0.18) : 0.12;
       [1, -1].forEach(function (s) {
         headLamp(root, ctx, { side: s, xi: gW / 2 + 0.035, xo: cornerX(ctx, 1, hy, 0.02), y: hy, hi: lh, ho: lh * 0.94, round: 0.15,
-          proj: van ? [0.36] : suv ? [0.30, 0.62] : [0.36, 0.68], projR: van ? 0.42 : 0.32, vanes: van ? [0.62] : [], halo: suv,
-          drl: suv ? [[[0.06, 0.38], [0.95, 0.38], [0.95, -0.36]]] : van ? [[[0.06, -0.36], [0.70, -0.36]]] : [[[0.62, 0.38], [0.06, 0.38], [0.06, -0.38], [0.62, -0.38]]], drlT: big ? 0.018 : 0.014,
-          amber: van ? [0.80, 0.94, -0.26, 0.26] : [0.74, 0.88, -0.40, -0.30] });
+          proj: van ? [0.36] : cop ? [] : suv ? [0.30, 0.62] : [0.36, 0.68], projR: van ? 0.46 : 0.32, vanes: van ? [0.70] : cop ? [0.36, 0.60] : [], halo: suv,
+          leds: cop ? [[0.24, 0.10], [0.48, 0.10], [0.72, 0.10], [0.24, -0.20], [0.48, -0.20]] : null, ledW: 0.05, ledH: 0.026,
+          drl: cop ? [[[0.06, 0.40], [0.94, 0.40]]] : suv ? [[[0.06, 0.38], [0.95, 0.38], [0.95, -0.36]]] : van ? [[[0.06, -0.36], [0.70, -0.36]]] : [[[0.62, 0.38], [0.06, 0.38], [0.06, -0.38], [0.62, -0.38]]], drlT: big ? 0.018 : 0.014,
+          amber: van ? [0.86, 0.975, -0.40, 0.40] : [0.74, 0.88, -0.40, -0.30] });
       });
       if (truck) {                                                    // a pressed steel bumper, chromed, on the cladding
         const yb = by + 0.115;
@@ -1049,18 +1051,18 @@
       const tw = ctx.tailW || (truck ? 0.17 : big ? 0.16 : 0.15);
       const tx = ctx.tailX != null ? ctx.tailX : safeX(ctx, -1, ty - tH / 2, ty + tH / 2, 0.012) - tw / 2;
       [1, -1].forEach(function (s) {
-        if (van) return postLamp(root, s, ctx.tailPost);
+        if (ctx.tailPost) return postLamp(root, s, ctx.tailPost);
         const lit = truck ? [[[0.16, 0.06], [0.16, 0.42], [0.84, 0.42], [0.84, 0.06], [0.16, 0.06]], [[0.38, 0.24], [0.62, 0.24]]]
           : [[[0.86, 0.43], [0.18, 0.43], [0.18, -0.10]], [[0.44, 0.26], [0.86, 0.26]], [[0.44, 0.10], [0.86, 0.10]]];
         tailLamp(root, ctx, { side: s, xi: tx - tw / 2, xo: tx + tw / 2, y: ty, hi: tH, ho: tH * 0.95, round: 0.12,
           lit: lit, t: 0.018, amber: [0.14, 0.86, -0.24, -0.14], rev: [0.14, 0.86, -0.42, -0.28] });
-        if (!van) tip(root, ctx, s * w * 0.32, by - 0.01, 0.048, { black: suv, out: truck ? 0.0 : 0.035 });
+        if (!van) tip(root, ctx, s * w * 0.32, truck ? by - 0.05 : by - 0.01, 0.048, { black: suv || cop, out: truck ? 0.02 : 0.035 });
       });
       if (suv) {
         bumperBar(root, ctx, -1, by - 0.01, 0.06, w * 0.24, railM(), 0.02);
         reflectors(root, ctx, w * 0.36, by + 0.13, 0.17);
       }
-      if (van) { headerLamp(root, ctx.tailPost); reflectors(root, ctx, w * 0.36, by + 0.09, 0.15); }
+      if (ctx.tailPost) { headerLamp(root, ctx.tailPost); reflectors(root, ctx, w * 0.36, by + 0.09, 0.15); }
       else if (!truck) rearPlate(root, ctx);       // (the van's is on its door)
     },
 
