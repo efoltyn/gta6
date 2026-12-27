@@ -2110,6 +2110,7 @@
     beardFit(rig);
     if (t === 0) facePose(rig, REST_POSE);
     if (rig._hw && CBZ.headwear) CBZ.headwear.faceDress(rig);
+    if (rig._ew && CBZ.eyewear) CBZ.eyewear.faceDress(rig);
     rig._tierN = (rig._tierN | 0) + 1;             // (pedinstance.js: his parts changed, walk him)
   }
   /* ANOTHER MAN IN THE SAME BODY. A street has a few dozen bodies and lends one to

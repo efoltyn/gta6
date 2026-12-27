@@ -102,7 +102,7 @@
   };
   // ski goggles: a soft frame round one pane, foam to the face, a strap round the head
   const goggle = [[0, -9, 41], [8, -11.4, 41], [15, -26, 41], [25, -36, 41], [38, -38.6, 40.4], [55, -36, 38], [68, -30, 34], [77, -22.6, 29], [82.6, -11, 21], [84, -3, 13]];
-  SHAPES.snow = { goggle, y: 0, rx: 100, ry: 900, lean: 3, hinge: 8 };
+  SHAPES.snow = { goggle, y: 0, rx: 100, ry: 330, lean: 3, hinge: 8 };
   SHAPES.toric = Object.assign({}, SHAPES.snow, { ry: 120, goggle: goggle.map(([x, b, t]) => [x, b * 1.08, t * 1.08]) });
 
   /* ---- THE STYLES: a cut, the finish of its frame, and its glass */
@@ -168,23 +168,23 @@
      glass: its tint and how much of what is behind it that covers, at the top
      and at the bottom; what it throws back looked at straight and aslant. */
   const FRAME = {
-    gold: [0xd9b45c, 1, 0.20], chrome: [0xdfe5ea, 1, 0.13], copper: [0xdf9a7c, 1, 0.20], titanium: [0x8e9094, 1, 0.34],
-    acetate: [0x08080a, 0, 0.16], matte: [0x17181b, 0, 0.55], tortoise: [0x9a5a24, 0, 0.18, 1], honey: [0xa8672c, 0, 0.18],
-    bone: [0xe9e0cc, 0, 0.26], wine: [0x5c1020, 0, 0.18], navy: [0x16294a, 0, 0.34],
-    sleeve: [0x1c1815, 0, 0.36], pad: [0xd8d2c2, 0, 0.26], rubber: [0x1b1c1f, 0, 0.72], foam: [0x15161a, 0, 0.95], strap: [0x1c1d21, 0, 0.86], pin: [0xcfd4d8, 1, 0.22],
+    gold: [0xe2b85a, 0.86, 0.20], chrome: [0xdfe5ea, 0.92, 0.12], copper: [0xe09a78, 0.86, 0.20], titanium: [0x85878c, 0.86, 0.34],
+    acetate: [0x060607, 0, 0.14], matte: [0x0d0e10, 0, 0.55], tortoise: [0x5a2c0e, 0, 0.16, 1], honey: [0x4c2108, 0, 0.15],
+    bone: [0xc4b89e, 0, 0.24], wine: [0x3a0812, 0, 0.16], navy: [0x0e1c36, 0, 0.30],
+    sleeve: [0x120f0d, 0, 0.34], pad: [0xb9b2a2, 0, 0.24], rubber: [0x101113, 0, 0.72], foam: [0x0c0d0f, 0, 0.95], strap: [0x121316, 0, 0.86], pin: [0xcfd4d8, 1, 0.22],
   };
   const GLASS = {
-    smoke: { top: [0x0e1013, 0.93], low: [0x23272c, 0.78], back: 0xb9c4d2, f0: 0.17 },
-    g15: { top: [0x0f1710, 0.92], low: [0x2b3a2a, 0.74], back: 0xb8c8c0, f0: 0.17 },
-    amber: { top: [0x2a1405, 0.90], low: [0x7a4a1a, 0.52], back: 0xd8c4a4, f0: 0.15 },
-    rose: { top: [0x3c1420, 0.86], low: [0xb0687a, 0.44], back: 0xe0b9c4, f0: 0.15 },
-    eyepro: { top: [0x3a3f40, 0.34], low: [0x4a5050, 0.26], back: 0xc4d2da, f0: 0.13 },
-    mirror: { top: [0x0c1420, 0.97], low: [0x1c2836, 0.93], back: 0x9fbce0, aslant: 0x8a90d8, f0: 0.62 },
-    sportMirror: { top: [0x06181a, 0.97], low: [0x0a2624, 0.95], back: 0x3fb6a8, aslant: 0x3a6ad0, f0: 0.62 },
-    ember: { top: [0x240a04, 0.97], low: [0x3c1806, 0.94], back: 0xff7a26, aslant: 0xe8c23a, f0: 0.66 },
-    auric: { top: [0x221804, 0.97], low: [0x3a2c0a, 0.93], back: 0xf2c65a, aslant: 0xe88a4a, f0: 0.68 },
-    ice: { top: [0x06141e, 0.96], low: [0x10303c, 0.92], back: 0x66c8f4, aslant: 0x7a78e8, f0: 0.60 },
-    aurora: { top: [0x100a24, 0.96], low: [0x1c1636, 0.93], back: 0x8a70ea, aslant: 0x3fc6a0, f0: 0.62 },
+    smoke: { top: [0x030405, 0.95], low: [0x07090b, 0.82], back: 0xc3ccd8, f0: 0.11 },
+    g15: { top: [0x030704, 0.94], low: [0x0a120a, 0.78], back: 0xbccbc2, f0: 0.11 },
+    amber: { top: [0x1c0b02, 0.90], low: [0x4a2407, 0.52], back: 0xd8c4a4, f0: 0.10 },
+    rose: { top: [0x2a0912, 0.84], low: [0x6a1c2e, 0.42], back: 0xe0b9c4, f0: 0.10 },
+    eyepro: { top: [0x22282a, 0.30], low: [0x2a3234, 0.20], back: 0xcfdae0, f0: 0.10 },
+    mirror: { top: [0x0a0f18, 0.98], low: [0x121a24, 0.95], back: 0xa9c6ea, aslant: 0x9a9ae0, f0: 0.70 },
+    sportMirror: { top: [0x041214, 0.98], low: [0x06201e, 0.96], back: 0x3fc0b0, aslant: 0x3c74d8, f0: 0.72 },
+    ember: { top: [0x1c0803, 0.98], low: [0x2c1004, 0.95], back: 0xff7a26, aslant: 0xe8c23a, f0: 0.76 },
+    auric: { top: [0x1a1203, 0.98], low: [0x2c2008, 0.95], back: 0xf2c65a, aslant: 0xe88a4a, f0: 0.76 },
+    ice: { top: [0x04101a, 0.97], low: [0x0a2430, 0.94], back: 0x66c8f4, aslant: 0x7a78e8, f0: 0.70 },
+    aurora: { top: [0x0c0720, 0.97], low: [0x14102c, 0.94], back: 0x8a70ea, aslant: 0x3fc6a0, f0: 0.72 },
   };
   const rgb = (h) => [(h >> 16 & 255) / 255, (h >> 8 & 255) / 255, (h & 255) / 255];
 
@@ -247,7 +247,7 @@
       z: (x, y) => get(front, X1 + 1, Math.abs(x), y), x: (y, z) => get(bone, W, z - Z0, y),
       over: (y, z) => { const i = Math.round(z - Z0), j = Math.round(y - y0); return i < 0 || i >= W || j < 0 || j >= H ? 999 : over[j * W + i]; },
     };
-    if (_faces.size > 40) _faces.delete(_faces.keys().next().value); _faces.set(k, F);
+    if (_faces.size > 5) _faces.delete(_faces.keys().next().value); _faces.set(k, F);
     return F;
   }
   const faceKey = (who, far) => { const f = typeof who === "string" ? who.replace("+", "") : null; return f ? (far ? "+" + f : CBZ.charHeadSurface(f).nose) : who; };
@@ -315,12 +315,13 @@
     return P;
   }
 
-  const _fits = Object.create(null);
+  const _fits = new Map();
   function fit(style, who, far) {
     const shape = (STYLES[style] || {}).shape || style, SH = SHAPES[shape] || SHAPES.wayfarer, key = faceKey(who == null ? "m" : who, far), k = shape + "|" + key;
-    if (_fits[k]) return _fits[k];
+    const kept = _fits.get(k); if (kept) return kept;
+    if (_fits.size > 8) _fits.delete(_fits.keys().next().value);
     const F = faceOf(key), W = fitFront(SH, F), R = SH.rim, A = SH.arm, fitd = Object.assign({ shape, SH, F, form: F.form, nose: F.id }, W);
-    if (SH.goggle) return (_fits[k] = fitd);
+    _fits.set(k, fitd); if (SH.goggle) return fitd;
     // the hinge: at the outer end of the rim, behind it
     let xo;
     if (SH.pane) { const e = SH.pane[SH.pane.length - 1]; xo = e[0] + 0.6; fitd.h = [xo, W.ly + SH.hinge]; }
@@ -337,19 +338,19 @@
       const g = 2.5, n = norm([-(F.z(x + g, y) - F.z(x - g, y)) / (2 * g), -(F.z(x, y + 4) - F.z(x, y - 4)) / 8, 1]);
       fitd.pad = { p: [x, y, F.z(x, y)], n };
     }
-    return (_fits[k] = fitd);
+    return fitd;
   }
 
   /* ================================================================ SHAPES
      A part is a list of corners, each with a colour and a finish [metal,
      rough, tortoise]. Corners shared by two faces shine as one round edge. */
-  function Part() { this.p = []; this.c = []; this.x = []; this.i = []; }
+  function Part() { this.p = []; this.c = []; this.x = []; this.i = []; this.n = []; }        // (n: the normal of a corner that knows its own, [x, y, z] or nothing)
   Part.prototype.v = function (q, L) { this.p.push(q[0], q[1], q[2]); this.c.push(L.c[0], L.c[1], L.c[2], L.a == null ? 1 : L.a); this.x.push(L.x[0], L.x[1], L.x[2]); return this.p.length / 3 - 1; };
   Part.prototype.t = function (a, b, c) { this.i.push(a, b, c); };
   Part.prototype.q = function (a, b, c, d) { this.i.push(a, b, c, a, c, d); };
   Part.prototype.mirror = function () {
     const n = this.p.length / 3, m = this.i.length;
-    for (let k = 0; k < n; k++) { this.p.push(-this.p[k * 3], this.p[k * 3 + 1], this.p[k * 3 + 2]); for (let j = 0; j < 4; j++) this.c.push(this.c[k * 4 + j]); for (let j = 0; j < 3; j++) this.x.push(this.x[k * 3 + j]); }
+    for (let k = 0; k < n; k++) { this.p.push(-this.p[k * 3], this.p[k * 3 + 1], this.p[k * 3 + 2]); for (let j = 0; j < 4; j++) this.c.push(this.c[k * 4 + j]); for (let j = 0; j < 3; j++) this.x.push(this.x[k * 3 + j]); const m = this.n[k]; if (m) this.n[n + k] = [-m[0], m[1], m[2]]; }
     for (let k = 0; k < m; k += 3) this.i.push(this.i[k] + n, this.i[k + 2] + n, this.i[k + 1] + n);
   };
   const look = (name) => { const f = FRAME[name] || FRAME.acetate; return { c: rgb(f[0]), x: [f[1], f[2], f[3] || 0] }; };
@@ -360,15 +361,15 @@
     return ix;
   }
   /* a section carried along a line. at(k) -> {a, b, ka, kb}: which way the section's first axis points there (straightened against
-     the line), and how much of it there is along either */
-  function sweep(P, line, sec, L, at, capA, capB) {
-    const n = line.length, G = [];
-    for (let k = 0; k < n; k++) {
+     the line), and how much of it there is along either; from, to: a piece of that line */
+  function sweep(P, line, sec, L, at, capA, capB, from, to) {
+    const n = line.length, G = [], k0 = from || 0, k1 = to || n;
+    for (let k = k0; k < k1; k++) {
       const T = norm(sub(line[Math.min(n - 1, k + 1)], line[Math.max(0, k - 1)])), q = at(k, line[k], T), a = norm(add3(q.a, T, -dot(q.a, T))), b = cross(T, a), ka = q.ka == null ? 1 : q.ka, kb = q.kb == null ? 1 : q.kb;
       G.push(sec.map(([s, t]) => add3(add3(line[k], a, s * ka), b, t * kb)));
     }
-    const ix = rows(P, G, L, true), fan = (k, turn) => { const c = P.v(line[k], L), r = ix[k]; for (let i = 0; i < r.length; i++) { const j = (i + 1) % r.length; if (turn) P.t(c, r[i], r[j]); else P.t(c, r[j], r[i]); } };
-    if (capA) fan(0, false); if (capB) fan(n - 1, true);
+    const ix = rows(P, G, L, true), fan = (k, turn) => { const c = P.v(line[k], L), r = ix[k - k0]; for (let i = 0; i < r.length; i++) { const j = (i + 1) % r.length; if (turn) P.t(c, r[i], r[j]); else P.t(c, r[j], r[i]); } };
+    if (capA) fan(k0, false); if (capB) fan(k1 - 1, true);
     return ix;
   }
   function loop(P, line, sec, L, at) {
@@ -397,9 +398,38 @@
   function glassLook(g, y, top, low) { const t = sm((top - y) / Math.max(1, top - low)), a = rgb(g.top[0]), b = rgb(g.low[0]); return { c: [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)], a: lerp(g.top[1], g.low[1], t), x: [0, 0, 0] }; }
   function lensOf(G, Fi, glass, bare) {
     const SH = Fi.SH, O = outlineOf(SH, 40), top = Math.max(...O.map((p) => p[1])), low = -Math.max(...O.map((p) => -p[1])), at = (p, k, up) => Fi.on(Fi.lx + p[0] * k, Fi.ly + p[1] * k, SH.bulge * (1 - k * k) + up);
-    const R = [0.32, 0.62, 0.86, 1], ix = R.map((k) => O.map((p) => G.v(at(p, k, 0), glassLook(glass, p[1] * k, top, low)))), c = G.v(at([0, 0], 0, 0), glassLook(glass, 0, top, low));
+    const lay = (p, k, L) => { const i = G.v(at(p, k, 0), L), r = Math.hypot(p[0], p[1]) || 1; G.n[i] = norm(add3(Fi.nrm(Fi.lx + p[0] * k, Fi.ly + p[1] * k), [p[0] / r, p[1] / r, 0], 2 * SH.bulge * k / r)); return i; };
+    const R = [0.32, 0.62, 0.86, 1], ix = R.map((k) => O.map((p) => lay(p, k, glassLook(glass, p[1] * k, top, low)))), c = lay([0, 0], 0, glassLook(glass, 0, top, low));
     for (let i = 0; i < O.length; i++) { const j = (i + 1) % O.length; G.t(c, ix[0][i], ix[0][j]); for (let k = 0; k < 3; k++) G.q(ix[k][i], ix[k + 1][i], ix[k + 1][j], ix[k][j]); }
     if (bare) { const e = O.map((p) => glassLook(glass, p[1], top, low)), a = O.map((p, i) => G.v(at(p, 1, 0), Object.assign({}, e[i], { a: 0.96 }))), b = O.map((p, i) => G.v(at(p, 1, -2.0), Object.assign({}, e[i], { a: 0.96 }))); for (let i = 0; i < O.length; i++) { const j = (i + 1) % O.length; G.q(a[i], b[i], b[j], a[j]); } }
+  }
+  /* ---- THE SHADE it throws on him: a soft dark film on the skin round the rim (more of it below, light comes from above),
+     behind the glass, and under the arms. Drawn with the glass, before it: x = 1 says what it is */
+  const shadeLook = (a) => ({ c: [0.062, 0.030, 0.022], a, x: [1, 0, 0] });
+  function shadeRing(G, Fi, line, N, closed, offs) {
+    const F = Fi.F, ix = offs.map(([d, a, inner]) => line.map((p, i) => {
+      const dn = -N[i][1], k = d > 0 ? 0.72 + 0.42 * dn : 1; let x = Math.max(0, p[0] + N[i][0] * d * k); const y = p[1] + N[i][1] * d * k - (inner ? 0 : 1.6 * cl(d / 3)); let z = F.z(x, y);
+      while (!(z > 34) && x > 40) z = F.z(--x, y);
+      return G.v([x, y, z + 0.5], shadeLook(a * (inner ? 1 : 0.70 + 0.34 * dn)));
+    }));
+    for (let j = 0; j + 1 < ix.length; j++) for (let i = 0; i < (closed ? line.length : line.length - 1); i++) { const k = (i + 1) % line.length; G.q(ix[j][i], ix[j + 1][i], ix[j + 1][k], ix[j][k]); }
+    return ix;
+  }
+  function shades(G, Fi, glass, E) {
+    const SH = Fi.SH, F = Fi.F, dim = 0.34 * glass.top[1];
+    if (SH.o) {
+      const O = outlineOf(SH, 28), N = outward(O), line = O.map((p, i) => { const w = rimWidth(SH.rim, N[i]) * 0.6; return [Fi.lx + p[0] + N[i][0] * w, Fi.ly + p[1] + N[i][1] * w]; });
+      const ix = shadeRing(G, Fi, line, N, true, [[-9, dim * 0.8, 1], [-1, Math.max(dim, 0.40)], [3.4, 0.24], [10, 0]]), c = G.v([Fi.lx, Fi.ly, F.z(Fi.lx, Fi.ly) + 0.5], shadeLook(dim * 0.7));
+      for (let i = 0; i < O.length; i++) G.t(c, ix[0][i], ix[0][(i + 1) % O.length]);
+    } else {
+      const line = E.map((e) => [e[0], e[2]]).concat(E.slice().reverse().map((e) => [e[0], e[1]])), g = SH.goggle, sq = g ? 0.90 : 1, L = line.map((p) => [p[0] * sq, Fi.ly + (p[1] - Fi.ly) * sq]);
+      const N = L.map((_, i) => { const a = L[Math.max(0, i - 1)], b = L[Math.min(L.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return i === 0 ? [0, 1] : i === L.length - 1 ? [0, -1] : [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; });
+      shadeRing(G, Fi, L, N, false, g ? [[-18, 0, 1], [-6, 0.42, 1], [0, 0.60], [4, 0.28], [11, 0]] : [[-7, 0, 1], [-1, 0.24 + 0.4 * dim], [3.4, 0.18], [10, 0]]);
+    }
+    if (!Fi.arm) return;
+    const hh = SH.arm.wire ? SH.arm.wire * 1.5 : SH.arm.h1, P = []; for (let i = 3; i <= 9; i++) P.push(Fi.arm[i]);
+    const w = SH.arm.wire ? 0.7 : 1, ix = [[1.5, 0], [0.4, 0.24 * w], [-hh - 0.6, 0.32 * w], [-hh - 3, 0.14 * w], [-hh - 6.5, 0]].map(([d, a]) => P.map(([, y, z], i) => G.v([F.x(y + d, z) + 0.4, y + d, z], shadeLook(a * sm(i / 2)))));
+    for (let j = 0; j + 1 < ix.length; j++) for (let i = 0; i + 1 < P.length; i++) G.q(ix[j][i], ix[j][i + 1], ix[j + 1][i + 1], ix[j + 1][i]);
   }
   // a pane from temple to temple: the edges of its right half, the lower one cut out round this nose
   function paneOf(Fi) {
@@ -408,7 +438,7 @@
   }
   function paneLens(G, Fi, glass, E, bare) {
     const M = 6, top = Math.max(...E.map((e) => e[2])), low = Math.min(...E.map((e) => e[1])), pt = (e, k, up) => { const y = lerp(e[1], e[2], k); return Fi.on(e[0], y, up); };
-    const ix = E.map((e) => Array.from({ length: M + 1 }, (_, j) => G.v(pt(e, j / M, 0), glassLook(glass, lerp(e[1], e[2], j / M), top, low))));
+    const ix = E.map((e) => Array.from({ length: M + 1 }, (_, j) => { const y = lerp(e[1], e[2], j / M), i = G.v(pt(e, j / M, 0), glassLook(glass, y, top, low)); G.n[i] = Fi.nrm(e[0], y); return i; }));
     for (let i = 0; i + 1 < E.length; i++) for (let j = 0; j < M; j++) G.q(ix[i][j], ix[i + 1][j], ix[i + 1][j + 1], ix[i][j + 1]);
     if (bare) { const L = (e) => Object.assign(glassLook(glass, e[1], top, low), { a: 0.96 }), a = E.map((e) => G.v(pt(e, 0, 0), L(e))), b = E.map((e) => G.v(pt(e, 0, -2.2), L(e))); for (let i = 0; i + 1 < E.length; i++) G.q(a[i], b[i], b[i + 1], a[i + 1]); }
   }
@@ -436,7 +466,7 @@
     // the arm: wire, then a sleeve of plastic over the ear and down
     const Q = smooth(Fi.arm, 34, true), len = [0]; for (let i = 1; i < Q.length; i++) len.push(len[i - 1] + Math.hypot(...sub(Q[i], Q[i - 1])));
     const total = len[len.length - 1], cut = len.findIndex((s) => s > total - SH.arm.sleeve), aw = SH.arm.wire, side = () => ({ a: [1, 0, 0] });
-    sweep(P, Q.slice(0, cut + 2), slab(aw, aw * 1.5, 0.4), L, side, true, false);
+    sweep(P, Q.slice(0, cut + 2), disc(aw, 8, 1.6), L, side, true, false);
     const S = Q.slice(cut), m = S.length - 1;
     sweep(P, S, disc(1.35, 8, 1.42), look("sleeve"), (k) => { const e = Math.min(1, 0.72 + k * 0.10), z = k === m ? 0.55 : 1; return { a: [1, 0, 0], ka: e * z, kb: e * z }; }, true, true);
   }
@@ -502,31 +532,55 @@
     sweep(P, smooth([[B[0] * 0.8 + 1.2, B[1] - 0.6, B[2] - 1.2], [lerp(B[0], top[0], 0.5) + 0.6, lerp(B[1], top[1], 0.5), lerp(B[2], top[2], 0.62)], top], 6, true), disc(1.0, 6), rub, () => ({ a: [1, 0, 0] }), true, true);
   }
 
-  /* ---- GOGGLES: frame, foam and strap */
-  function goggles(P, Fi, L, E, hatlike) {
-    const F = Fi.F, SH = Fi.SH, foam = look("foam"), band = look("strap");
-    // round the pane: over the top from the middle outward, down, and back in along the bottom
-    const edge = E.map((e) => [e[0], e[2]]).concat(E.slice().reverse().map((e) => [e[0], e[1]])), m = edge.length, line = edge.map((p) => Fi.on(p[0], p[1], 0));
-    const outs = edge.map((p, i) => { const u = edge[Math.max(0, i - 1)], v = edge[Math.min(m - 1, i + 1)], tx = v[0] - u[0], ty = v[1] - u[1], l = Math.hypot(tx, ty) || 1; return i === 0 ? [0, 1] : i === m - 1 ? [0, -1] : [-ty / l, tx / l]; });
-    const on = (i, w, up) => { const q = add3(line[i], [outs[i][0], outs[i][1], 0], w); if (i === 0 || i === m - 1) q[0] = 0; return add3(q, Fi.nrm(edge[i][0], edge[i][1]), up); };
-    const col = (list) => rows(P, list.map(([w, up]) => edge.map((_, i) => on(i, w, up))).reverse(), L, false);
-    col([[-1.6, 0.6], [-1.0, 2.0], [1.4, 2.6], [3.6, 1.4], [4.4, -1.6], [4.6, -7], [4.0, -9]]);
-    // three layers of foam, pressed onto the face it goes on
-    const G = [[], [], []];
-    for (let i = 0; i < m; i++) { const a = on(i, 3.2, -9), x = a[0] - outs[i][0] * 2.5, y = a[1] - outs[i][1] * 2.5; let z = F.z(x, y); if (!(z > 0) || z > a[2] - 1) z = a[2] - 3; z = Math.max(z + 0.8, a[2] - 26); const e = [i === 0 || i === m - 1 ? 0 : x, y, z]; G[0].push(a); G[1].push([lerp(a[0], e[0], 0.5) + outs[i][0] * 1.4, lerp(a[1], e[1], 0.5) + outs[i][1] * 1.4, lerp(a[2], e[2], 0.5)]); G[2].push(e); }
-    rows(P, G.reverse(), foam, false);
-    // the strap: from the side of the frame round over the ears to the back of the head, on the skin or on what is worn there
-    const S = CBZ.charHeadSurface(F.form), U = F.U, y0 = Fi.ly + SH.hinge, a0 = on(E.length - 1, 1.5, -4), Q = [[a0[0] - 1, y0, a0[2] + 1]];
-    for (let i = 0; i <= 16; i++) { const a = lerp(1.02, PI, i / 16), y = lerp(y0, F.eye[1] + 26, sm(i / 9)), q = S.hit([0, y / U[1], 0], [Math.sin(a) / U[0], 0, Math.cos(a) / U[2]]).p, l = 3.2 + 2.4 * sm(i / 5); Q.push([q[0] * U[0] + Math.sin(a) * l, y, q[2] * U[2] + Math.cos(a) * l]); }
-    Q[1][0] = Math.max(Q[1][0], lerp(Q[0][0], Q[2][0], 0.5)); Q[Q.length - 1][0] = 0;
-    const T = smooth(Q, 26, true), flat = (k, p) => ({ a: norm([p[0], 0, p[2] + 6]) }); T[T.length - 1][0] = 0;
-    sweep(P, T, slab(0.9, 19, 0.5), band, flat, true);
-    for (const y of [-11, 11]) sweep(P, T.slice(1), slab(1.05, 2.2, 0.3), L, (k, p) => ({ a: norm([p[0], 0, p[2] + 6]), ka: 1 }), false, false), offset(P, T.length - 1, 12, y);
-    sweep(P, T.slice(0, 3), slab(2.2, 21, 1.4), L, flat, true, true);
-    const w = T[13], n = norm([w[0], 0, w[2] + 6]); sweep(P, [add3(add3(w, n, 1.4), [0, -20.5, 0], 1), add3(add3(w, n, 1.4), [0, 20.5, 0], 1)], slab(1.0, 5, 0.6), foam, () => ({ a: n }), true, true);
+  /* ---- GOGGLES: a soft frame round the pane, foam from there to the face, and a strap round the head over whatever is on it.
+     lies: what that is, wornOver (none: the bare skull) */
+  const TURNS = 24, strapUp = (Fi, a) => lerp(Fi.ly + Fi.SH.hinge, Fi.F.eye[1] + 27, sm((a - 1) / (PI - 1) * 1.9));
+  function strapLine(Fi, lies, n) {
+    const U = Fi.F.U, S = CBZ.charHeadSurface(Fi.F.form), Q = [];
+    for (let i = 0; i <= n; i++) {
+      const a = lerp(1.0, PI, i / n), y = strapUp(Fi, a), q = S.hit([0, y / U[1], 0], norm([Math.sin(a) / U[0], 0, Math.cos(a) / U[2]])).p, r = Math.hypot(q[0] * U[0], q[2] * U[2]) + 1.2, b = Math.round(a / PI * TURNS);
+      const over = lies ? Math.max(r, lerp(r, lies.hair[b], 0.72), lies.hat[b] + 0.8) : r + 9; Q.push([Math.sin(a) * over, y, Math.cos(a) * over]);
+    }
+    return Q;
   }
-  // (moves the last n rows of m corners up)
-  function offset(P, n, m, y) { for (let i = P.p.length - n * m * 3; i < P.p.length; i += 3) P.p[i + 1] += y; }
+  /* what he has on his head at the height of the strap: how far out his hair and his hat stand, at TURNS angles from the front to
+     the back. A strap presses hair, not a hat */
+  function wornOver(rig, Fi) {
+    const U = Fi.F.U, k = CBZ.charHeadSurface(rig).hk || 1, out = { hair: new Float32Array(TURNS + 1), hat: new Float32Array(TURNS + 1) }, M = new THREE.Matrix4(), v = new THREE.Vector3();
+    const take = (m, to) => {
+      const p = m && m.isMesh && m.visible && m.geometry && m.geometry.attributes.position; if (!p) return;
+      M.identity(); for (let o = m; o && o !== rig.neck; o = o.parent) { o.updateMatrix(); M.premultiply(o.matrix); }
+      for (let i = 0; i < p.count; i++) {
+        v.fromBufferAttribute(p, i).applyMatrix4(M); const x = v.x / k * U[0], y = v.y / k * U[1], z = v.z / k * U[2], a = Math.atan2(Math.abs(x), z); if (a < 0.9 || Math.abs(y - strapUp(Fi, a)) > 18) continue;
+        const b = Math.round(a / PI * TURNS), r = Math.hypot(x, z); if (r > to[b]) to[b] = r;
+      }
+    };
+    for (const m of (rig.skinSlots && rig.skinSlots.hair) || []) take(m, out.hair);
+    const hat = rig._hw && rig._hw.active; if (hat && hat.group.visible) for (const m of hat.meshes) if (!/peak|brim|tail|visor|strap/.test(m.userData.hatRole || "")) take(m, out.hat);
+    for (const q of [out.hair, out.hat]) for (let i = 0; i <= TURNS; i++) if (!q[i]) q[i] = Math.max(q[i - 1] || 0, q[i + 1] || 0);
+    return out;
+  }
+  function goggles(P, Fi, L, E, lies) {
+    const F = Fi.F, foam = look("foam"), band = look("strap");
+    // round the pane: over the top from the middle outward, down, and back in along the bottom
+    const edge = E.map((e) => [e[0], e[2]]).concat(E.slice().reverse().map((e) => [e[0], e[1]])), m = edge.length, line = edge.map((p) => Fi.on(p[0], p[1], 0)), nn = edge.map((p) => Fi.nrm(p[0], p[1]));
+    const outs = edge.map((_, i) => { if (i === 0 || i === m - 1) return norm(cross(nn[i], [i ? -1 : 1, 0, 0])).map((v, j) => (j ? v : 0)); const u = sub(line[i + 1], line[i - 1]); return norm(cross(nn[i], norm(u))); });
+    const on = (i, w, up) => { const q = add3(add3(line[i], outs[i], w), nn[i], up); if (i === 0 || i === m - 1) q[0] = 0; return q; };
+    const lay = (list, l) => rows(P, list, l, false), at = (w, up) => edge.map((_, i) => on(i, w, up));
+    lay([at(-1.4, -0.6), at(-1.6, 0.8), at(-0.8, 2.0), at(1.4, 2.5), at(3.4, 1.4), at(4.2, -1.2), at(4.2, -3.4)], L);
+    // where the foam meets him
+    const touch = edge.map(([x, y]) => { const u = Math.min(71, x * 0.92), v = Fi.ly + (y - Fi.ly) * 0.92; let q = u, z = F.z(q, v); while (!(z > 30) && q > 40) z = F.z(--q, v); return [u, v, z - 0.4]; });
+    const way = (k, w) => edge.map((_, i) => { const a = on(i, 4.0, -3.4), c = touch[i], q = [0, 1, 2].map((j) => lerp(a[j], c[j], k)); const r = add3(q, outs[i], w); if (i === 0 || i === m - 1) r[0] = 0; return r; });
+    lay([way(0, 0.2), way(0.24, 0.9), way(0.46, 0.2)], L); lay([way(0.42, -0.6), way(0.62, 1.2), way(0.86, 0.9), way(1, -0.6)], foam);
+    // the arm of the frame that takes the strap, the strap with its two printed lines, and the slider that sets its length
+    const Q = strapLine(Fi, lies, 18), a0 = on(E.length - 1, 3.0, -2.6); let from = 0; while (from < 8 && Q[from][2] > a0[2] - 13) from++;
+    const run = [[a0[0], a0[1], a0[2]]].concat(Q.slice(from)); run[0][1] = lerp(a0[1], Q[from][1], 0.6); run[run.length - 1][0] = 0;
+    const T = smooth(run, 30, true), side = (p) => norm([p[0], 0, p[2] + 6]), flat = (k, p) => ({ a: side(p) }); T[T.length - 1][0] = 0; for (const q of T) q[0] = Math.max(0, q[0]);
+    sweep(P, T, slab(0.9, 19, 0.5), band, flat, true, false, 1);
+    for (const y of [-12, 12]) sweep(P, T, slab(1.2, 1.6, 0.3).map(([a, b]) => [a, b + y]), L, flat, false, false, 3);
+    sweep(P, T, slab(1.9, 20.2, 0.9), L, (k, p) => ({ a: side(p), kb: [0.64, 0.92, 1, 1, 1][k] }), true, true, 0, 5);
+    const w = T[15], o = add3(w, side(w), 1.2); sweep(P, [add3(o, [0, 1, 0], -20.6), add3(o, [0, 1, 0], 20.6)], slab(1.0, 5, 0.6), foam, () => ({ a: side(w) }), true, true);
+  }
 
   /* ---- IN A CROWD: the front as two dark lenses in a rim, two bars for arms */
   function crowdPair(P, Fi, style) {
@@ -549,10 +603,9 @@
       rim(2, wt); if (wb) rim(1, wb);
     }
     if (SH.goggle) {
-      const S = CBZ.charHeadSurface(Fi.F.form), U = Fi.F.U, y0 = Fi.ly + SH.hinge; H = [Fi.on(84, y0, 0)];
-      for (let i = 0; i <= 6; i++) { const a = lerp(1.1, PI, i / 6), y = lerp(y0, Fi.F.eye[1] + 26, sm(i / 4)), q = S.hit([0, y / U[1], 0], [Math.sin(a) / U[0], 0, Math.cos(a) / U[2]]).p; H.push([i === 6 ? 0 : q[0] * U[0] + Math.sin(a) * 7, y, q[2] * U[2] + Math.cos(a) * 7]); }
+      H = [Fi.on(82, Fi.ly + SH.hinge, 0)].concat(strapLine(Fi, null, 6)); H[7][0] = 0;
     } else H = [[Fi.h[0], Fi.h[1], Fi.zf(Fi.h[0], Fi.h[1])], Fi.arm[2], Fi.arm[5], Fi.arm[8], Fi.arm[11], Fi.arm[14]];
-    const hh = (k) => (SH.goggle ? 19 : SH.arm.wire ? 1.5 : lerp(SH.arm.h0, SH.arm.h1, k)), strap = SH.goggle ? { c: rgb(FRAME.strap[0]), x: [0, 1, 0] } : dark;
+    const hh = (k) => (SH.goggle ? 19 : SH.arm.wire ? 1.1 : lerp(SH.arm.h0, SH.arm.h1, k)), strap = SH.goggle ? { c: rgb(FRAME.strap[0]), x: [0, 1, 0] } : dark;
     for (let i = 0; i + 1 < H.length; i++) flat([add3(H[i], [0, 1, 0], -hh(i / 5)), add3(H[i], [0, 1, 0], hh(i / 5))], [add3(H[i + 1], [0, 1, 0], -hh((i + 1) / 5)), add3(H[i + 1], [0, 1, 0], hh((i + 1) / 5))], strap);
   }
 
@@ -560,20 +613,22 @@
   function bake(parts, U, far) {
     let nv = 0, ni = 0; for (const A of parts) { A.mirror(); nv += A.p.length / 3; ni += A.i.length; }
     const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), C = far ? new Float32Array(nv * 3) : new Uint8Array(nv * 4), X = far ? null : new Uint8Array(nv * 3), I = new Uint16Array(ni), g = new THREE.BufferGeometry(); let vo = 0, io = 0;
-    parts.forEach((A, k) => { P.set(A.p, vo * 3); const n = A.p.length / 3; for (let i = 0; i < n; i++) { for (let j = 0; j < (far ? 3 : 4); j++) C[(vo + i) * (far ? 3 : 4) + j] = far ? cl(A.c[i * 4 + j]) : Math.round(cl(A.c[i * 4 + j]) * 255); if (X) for (let j = 0; j < 3; j++) X[(vo + i) * 3 + j] = Math.round(cl(A.x[i * 3 + j]) * 255); } for (let i = 0; i < A.i.length; i++) I[io + i] = A.i[i] + vo; if (!far) g.addGroup(io, A.i.length, k); vo += n; io += A.i.length; });
+    parts.forEach((A, k) => { P.set(A.p, vo * 3); const n = A.p.length / 3; for (let i = 0; i < n; i++) { for (let j = 0; j < (far ? 3 : 4); j++) C[(vo + i) * (far ? 3 : 4) + j] = far ? cl(A.c[i * 4 + j]) : Math.round(cl(A.c[i * 4 + j]) * 255); if (X) for (let j = 0; j < 3; j++) X[(vo + i) * 3 + j] = Math.round(cl(A.x[i * 3 + j]) * 255); } let w = io; for (const film of far || !k ? [null] : [1, 0]) for (let i = 0; i < A.i.length; i += 3) if (film === null || A.x[A.i[i] * 3] === film) for (let j = 0; j < 3; j++) I[w++] = A.i[i + j] + vo; if (!far) g.addGroup(io, A.i.length, k); vo += n; io += A.i.length; });
     for (let t = 0; t < ni; t += 3) { const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3, n = cross([P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2]], [P[c] - P[a], P[c + 1] - P[a + 1], P[c + 2] - P[a + 2]]); for (const o of [a, b, c]) { N[o] += n[0]; N[o + 1] += n[1]; N[o + 2] += n[2]; } }
+    { let o = 0; for (const A of parts) { A.n.forEach((m, k) => { if (m) for (let j = 0; j < 3; j++) N[(o + k) * 3 + j] = m[j]; }); o += A.p.length / 3; } }
     // (millimetres to the head's units; the two halves meet in the middle without a seam)
     for (let i = 0; i < nv * 3; i += 3) { if (Math.abs(P[i]) < 0.02) N[i] = 0; const n = norm([N[i] * U[0], N[i + 1] * U[1], N[i + 2] * U[2]]); for (let j = 0; j < 3; j++) { N[i + j] = n[j]; P[i + j] /= U[j]; } }
     g.setAttribute("position", new THREE.BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.BufferAttribute(N, 3)); g.setAttribute("color", new THREE.BufferAttribute(C, far ? 3 : 4, !far)); if (X) g.setAttribute("ewFx", new THREE.BufferAttribute(X, 3, true));
     g.setIndex(new THREE.BufferAttribute(I, 1)); g.computeBoundingSphere(); g._shared = true;
     return g;
   }
-  function cut(id, who, far) {
+  function cut(id, who, far, lies) {
     const st = STYLES[id] || STYLES.wayfarer, Fi = fit(id, who, far), SH = Fi.SH, P = new Part(), G = new Part(), glass = GLASS[st.lens], L = look(st.frame); let g;
     if (far) { crowdPair(P, Fi, st); g = bake([P], Fi.F.U, true); }
     else {
       const E = SH.o ? null : paneOf(Fi);
-      if (SH.goggle) { goggles(P, Fi, L, E); paneLens(G, Fi, glass, E); }
+      shades(G, Fi, glass, E);
+      if (SH.goggle) { goggles(P, Fi, L, E, lies); paneLens(G, Fi, glass, E); }
       else if (SH.rim.half) { halfFrame(P, Fi, L, E); if (E) paneLens(G, Fi, glass, E, true); else lensOf(G, Fi, glass, true); }
       else { if (SH.rim.wire) wireFrame(P, Fi, L); else plateFrame(P, Fi, L); lensOf(G, Fi, glass); }
       g = bake([P, G], Fi.F.U);
@@ -590,56 +645,70 @@
 
   /* ================================================================ MATERIALS
      One for every frame: metal, acetate and silicone are in its corners. One
-     for each glass: what is behind it shows through its tint, and the street
-     is thrown back over that at full strength (so it is laid on as light, not
-     faded with the tint). Both reflect the jeweller's street (CBZ.jewel), as
-     bright as the sky is now. */
-  const SKY = `float ewSky = 1.0;
+     program for the glasses: what is behind one shows through its tint, and
+     the street is thrown back over that at full strength (laid on as light, not
+     faded with the tint). Both throw back the same street: a sky as bright as
+     the scene's is now, what stands along its edge, and the road. A lens is
+     bent, so that edge runs across it, and that is what makes it look like glass. */
+  const NOISE = `float ewHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float ewNoise(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(ewHash(i), ewHash(i + vec3(1, 0, 0)), f.x), mix(ewHash(i + vec3(0, 1, 0)), ewHash(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(ewHash(i + vec3(0, 0, 1)), ewHash(i + vec3(1, 0, 1)), f.x), mix(ewHash(i + vec3(0, 1, 1)), ewHash(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
+`;
+  const STREET = `vec3 ewStreet(vec3 d, float rough) {
 	#if NUM_HEMI_LIGHTS > 0
-		ewSky = clamp(dot(hemisphereLights[0].skyColor, vec3(0.2126, 0.7152, 0.0722)) / 0.45, 0.10, 1.0);
+		vec3 sky = hemisphereLights[0].skyColor * RECIPROCAL_PI, low = hemisphereLights[0].groundColor * RECIPROCAL_PI;
+		float open = 1.15 / (dot(sky, vec3(0.2126, 0.7152, 0.0722)) + 0.35); sky *= open; low *= open;
+	#else
+		vec3 sky = vec3(0.80, 0.86, 0.94), low = vec3(0.38, 0.36, 0.33);
 	#endif
-	radiance *= ewSky; iblIrradiance *= ewSky;
-	#include <lights_fragment_end>`;
-  function reflecting(m) { const env = CBZ.jewel && CBZ.jewel.env ? CBZ.jewel.env() : null; if (env) m.envMap = env; m._shared = true; if (CBZ.jewel && CBZ.jewel.adopt) CBZ.jewel.adopt(m); return m; }
+	low = mix(low, vec3(dot(low, vec3(0.3333))), 0.6);
+	float w = 0.02 + rough * 0.55, n = ewNoise(vec3(normalize(d.xz + vec2(1e-4)) * 4.5, 7.3).xzy), roof = 0.03 + 0.34 * n * n;
+	vec3 air = mix(sky * 1.10, sky * vec3(0.60, 0.72, 0.92), smoothstep(0.05, 0.9, d.y)), wall = low * 0.50 + sky * 0.10, road = low * mix(1.10, 0.42, smoothstep(0.0, -0.8, d.y));
+	return mix(road, mix(wall, air, smoothstep(roof - w, roof + w, d.y)), smoothstep(-w, w, d.y));
+}
+`;
+  const THROWN = "radiance += ewStreet(inverseTransformDirection(reflect(-geometryViewDir, normal), viewMatrix), material.roughness);";
+  // (the lights are declared by then: it reads the scene's own sky)
+  const withStreet = (f) => { const at = "#include <lights_physical_pars_fragment>"; return f.replace(at, at + "\n" + STREET); };
   function frameShader(s) {
     s.vertexShader = "attribute vec3 ewFx;\nvarying vec3 vEw;\nvarying vec3 vEwP;\n" + s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n\tvEw = ewFx; vEwP = position * vec3(300.0, 406.0, 353.0);");
-    s.fragmentShader = `varying vec3 vEw;
-varying vec3 vEwP;
-float ewHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-float ewNoise(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(ewHash(i), ewHash(i + vec3(1, 0, 0)), f.x), mix(ewHash(i + vec3(0, 1, 0)), ewHash(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(ewHash(i + vec3(0, 0, 1)), ewHash(i + vec3(1, 0, 1)), f.x), mix(ewHash(i + vec3(0, 1, 1)), ewHash(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
-` + s.fragmentShader
+    s.fragmentShader = "varying vec3 vEw;\nvarying vec3 vEwP;\n" + NOISE + withStreet(s.fragmentShader)
       .replace("#include <color_fragment>", `#include <color_fragment>
-	if (vEw.z > 0.5) { vec3 q = vEwP * vec3(0.16, 0.21, 0.16); float k = smoothstep(0.38, 0.62, 0.66 * ewNoise(q) + 0.34 * ewNoise(q * 2.7 + 9.0)); diffuseColor.rgb = mix(vec3(0.075, 0.032, 0.016), vec3(0.62, 0.34, 0.11), k); }`)
+	if (vEw.z > 0.5) { vec3 q = vEwP * vec3(0.10, 0.14, 0.10); float k = smoothstep(0.30, 0.70, 0.62 * ewNoise(q) + 0.38 * ewNoise(q * 2.6 + 9.0)); diffuseColor.rgb = mix(vec3(0.040, 0.016, 0.008), vec3(0.46, 0.21, 0.055), k * k); }`)
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = vEw.y;")
       .replace("#include <metalnessmap_fragment>", "float metalnessFactor = vEw.x;")
-      .replace("#include <lights_physical_fragment>", "#include <lights_physical_fragment>\n\tmaterial.specularColor = vec3(0.085); material.specularColorBlended = mix(material.specularColor, diffuseColor.rgb, metalnessFactor);")
-      .replace("#include <lights_fragment_end>", SKY);
+      .replace("#include <lights_physical_fragment>", "#include <lights_physical_fragment>\n\tmaterial.specularF90 = mix(0.42, 1.0, metalnessFactor); material.specularColor = vec3(mix(0.075, 0.020, smoothstep(0.2, 0.7, vEw.y))); material.specularColorBlended = mix(material.specularColor, diffuseColor.rgb, metalnessFactor);")
+      .replace("#include <lights_fragment_maps>", THROWN);
   }
+  const kept = (m, name) => { m._shared = true; m.name = name; return m; };
   let _frame = null;
   function frameMat() {
     if (_frame) return _frame;
-    _frame = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, metalness: 1, roughness: 1, envMapIntensity: 1.15 });
-    _frame.onBeforeCompile = frameShader; _frame.customProgramCacheKey = () => "cbzEyewearFrame"; _frame.name = "eyewear-frame";
-    return reflecting(_frame);
+    _frame = kept(new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, metalness: 1, roughness: 1 }), "eyewear-frame");
+    _frame.onBeforeCompile = frameShader; _frame.customProgramCacheKey = () => "cbzEyewearFrame2";
+    return _frame;
   }
+  // (a corner of the shade, x = 1, is a film on the skin: it is moved 3 mm to the eye in depth alone, over a cheek that lifts)
   function glassShader(s) {
     s.uniforms.ewBack = this._ew.back; s.uniforms.ewAslant = this._ew.aslant;
-    s.fragmentShader = "uniform vec3 ewBack;\nuniform vec3 ewAslant;\n" + s.fragmentShader
+    s.vertexShader = "attribute vec3 ewFx;\nvarying float vEwShade;\n" + s.vertexShader.replace("#include <project_vertex>", `#include <project_vertex>
+	vEwShade = ewFx.x;
+	if (ewFx.x > 0.5) { vec4 q = projectionMatrix * (mvPosition + vec4(0.0, 0.0, 0.003, 0.0)); gl_Position.z = q.z / q.w * gl_Position.w; }`);
+    s.fragmentShader = "uniform vec3 ewBack;\nuniform vec3 ewAslant;\nvarying float vEwShade;\n" + NOISE + withStreet(s.fragmentShader)
       .replace("#include <lights_physical_fragment>", `#include <lights_physical_fragment>
 	float ewNV = clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0);
 	material.specularColor = mix(ewBack, ewAslant, pow(1.0 - ewNV, 1.6)); material.specularColorBlended = material.specularColor;`)
-      .replace("#include <lights_fragment_end>", SKY)
+      .replace("#include <lights_fragment_maps>", THROWN)
       .replace("#include <opaque_fragment>", `float ewCover = 1.0 - (1.0 - diffuseColor.a) * (1.0 - clamp(max(totalSpecular.r, max(totalSpecular.g, totalSpecular.b)), 0.0, 1.0));
-	gl_FragColor = vec4(totalDiffuse * diffuseColor.a + totalSpecular, ewCover);`);
+	gl_FragColor = vEwShade > 0.5 ? vec4(diffuseColor.rgb * diffuseColor.a, diffuseColor.a) : vec4(totalDiffuse * diffuseColor.a + totalSpecular, ewCover);`);
   }
   const _glass = Object.create(null);
   function glassMat(name) {
     if (_glass[name]) return _glass[name];
     const g = GLASS[name] || GLASS.smoke, tint = (h) => new THREE.Vector3(...rgb(h)).multiplyScalar(g.f0);
-    const m = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, metalness: 0, roughness: 0.05, envMapIntensity: 1.25, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
+    const m = kept(new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, metalness: 0, roughness: 0.06, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }), "eyewear-glass-" + name);
     m._ew = { back: { value: tint(g.back) }, aslant: { value: tint(g.aslant == null ? g.back : g.aslant) } };
-    m.onBeforeCompile = glassShader; m.customProgramCacheKey = () => "cbzEyewearGlass"; m.name = "eyewear-glass-" + name;
-    return (_glass[name] = reflecting(m));
+    m.onBeforeCompile = glassShader; m.customProgramCacheKey = () => "cbzEyewearGlass2";
+    return (_glass[name] = m);
   }
   let _crowd = null;
   const crowdMat = () => _crowd || (_crowd = Object.assign(new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true }), { _shared: true, name: "eyewear-crowd" }));
@@ -648,9 +717,13 @@ float ewNoise(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 
   /* ================================================================ WORN */
   function dress(rig, m) {
     const R = rig.faceRest, id = m.userData.eyewear, form = (R && R.form) || rig.headForm || "m", own = !R || R.id == null || (R.near && !R.mid), far = !own;
-    if (own) { const S = rig.head && rig.head.geometry && rig.head.geometry._cbzFace; m.geometry = S && R && R.id != null ? S.get("eyewear|" + id, () => cut(id, R.id, false)) : geometry(id, R && R.id != null ? R.id : form); m.material = materials(id); }
+    if (own) {
+      const S = rig.head && rig.head.geometry && rig.head.geometry._cbzFace, who = R && R.id != null ? R.id : form, strap = !!SHAPES[STYLES[id].shape].goggle, hat = rig._hw && rig._hw.active;
+      const on = strap ? "|" + ((rig.skinSlots && rig.skinSlots.hair) || []).map((h) => h.geometry && h.geometry.uuid).join() + "|" + (hat ? hat.key : "") : "";
+      m.geometry = S && who !== form ? S.get("eyewear|" + id + on, () => cut(id, who, false, strap ? wornOver(rig, fit(id, who)) : null)) : geometry(id, who); m.material = materials(id);
+    }
     else { m.geometry = geometry(id, form, true); m.material = crowdMat(); }
-    m.userData.pedInstSkip = !far;
+    m.userData.pedInstSkip = !far; m.renderOrder = far ? 0 : 2;        // (glass after the lashes and brows behind it, which are 1)
   }
   function make(rig, style) {
     const st = STYLES[style] ? style : styleFor(style);

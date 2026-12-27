@@ -2658,6 +2658,7 @@
     }
     faceMoves(rig);
     fitHair(rig);
+    if (rig._ew && CBZ.eyewear) CBZ.eyewear.faceDress(rig);        // (a strap lies on what is on his head)
   }
   // the style of beard a rig wears (character.js faceRest.beard)
   const beardOf = (rig) => (rig && rig.faceRest && rig.faceRest.beard) || null;
