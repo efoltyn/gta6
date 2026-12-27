@@ -2786,7 +2786,7 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
     }
     if (b.bed) makeBedDetails(root, S, B, trim, paint);
     // wheels: tucked into the arches (the tyre's outer face 2 cm inside the fender)
-    const own = CBZ.carHero && CBZ.carHero[style], rimStyle = (own && (own.rim || (own.wheel && own.wheel.name))) || (CBZ.carParts ? CBZ.carParts.rimStyleFor(style) : "sport5");
+    const own = CBZ.carHero && CBZ.carHero[style], rimStyle = CBZ.carParts ? CBZ.carParts.rimStyleFor(style) : "sport5";
     const calMat = own && own.caliper ? sharedMat("caliper-" + own.caliper.toString(16), own.caliper, { emissive: 0x1a1408, ei: 0.35 }) : /ferrari|enzo|aventador|veyron|porsche|muscle|saetta|massiv|vortice|kestrel|aurore/.test(style)
       ? sharedMat("caliper-red", 0xc23030, { emissive: 0x2a0808, ei: 0.4 })
       : sharedMat("caliper-dk", 0x3a3f45);

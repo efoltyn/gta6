@@ -174,7 +174,7 @@
   }
   CBZ.carHero.saetta = {
     // ten blades in pairs that lean into the wind, a lit edge down each from hub to lip
-    wheel: { name: "blade", face: 0.56, lugs: 0, metal: "alloy", twoTone: true, drilled: !K.phone, draw(k) {
+    wheel: { name: "blade", face: 0.56, hub: 0.27, lugs: 0, metal: "alloy", twoTone: true, drilled: !K.phone, draw(k) {
       const { rr, yF, yH, s0, s1, t, COL, CH } = k, dark = { t: t * 1.15, ridge: 0.004, face: [COL.pocket, CH.pocket] }, cut = { t: 0.006, face: [COL.face, CH.face] }, ym = lerp(yH, yF, 0.45) - 0.008, rm = lerp(s0, s1, 0.5);
       for (let i = 0; i < 10; i++) { const a = i / 10 * 6.28319 + (i & 1 ? 0.10 : -0.10); A.arm(k, [[s0, a, yH, rr * 0.085], [rm, a + 0.115, ym, rr * 0.092], [s1, a + 0.340, yF, rr * 0.155]], dark); A.arm(k, [[s0 * 1.02, a + 0.055, yH + 0.0040, rr * 0.020], [rm, a + 0.172, ym + 0.0045, rr * 0.028], [s1, a + 0.405, yF + 0.0040, rr * 0.044]], cut); }
       A.nut(k, [0.62, 0.42, 0.12]);

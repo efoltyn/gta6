@@ -1461,8 +1461,9 @@
       // a body that wears something other than its marque's signature wheel
       // (carwheels.js styles): the lowrider on laced wire, a work van on
       // steelies, the muscle car on a five-spoke, the German coupe on a mesh
-      const own = { lowrider: "wire", van: "steel", muscle: "sport5", porsche: "mesh", aventador: "wye", kestrel: "fine", vortice: "wye", aurore: "blade", saetta: "blade", obelisk: "plate", lido: "wire48", massiv: "mono", kanzler: "fine", vista: "cover",
-        spinnaker: "sail", schwinge: "wire64", menhir: "stone", couronne: "couronne", artiglio: "artiglio", halcyon: "halcyon",
+      // (a car with a file of its own wears the wheel in it)
+      const hero = CBZ.carHero && CBZ.carHero[styleOrBrand]; if (hero && hero.wheel) return hero.wheel.name;
+      const own = { lowrider: "wire", van: "steel", muscle: "sport5", porsche: "mesh", kestrel: "fine", vortice: "wye", aurore: "blade", obelisk: "plate", lido: "wire48",
         interceptor: "steel", pursuit: "steel", ambulance: "steel", towtruck: "steel", firetruck: "sixlug", bearcat: "steel" }[styleOrBrand];
       if (own) return own;
       return RIM[styleOrBrand] || RIM[STYLE_BRAND[styleOrBrand]] || "sport5";
