@@ -5,7 +5,7 @@
 
      F.site({ id, name, note, icon,  what it is called, a word for the map, its picture there (systems/fullmap.js)
               x, z, q, w, d,         its middle, quarter turns (0: the front looks north, 1 west, 2 south, 3 east), size along and into the plot
-              y,                     on a hill: the height of its floor; F.cuts levels the ground (the plot of the others is level by F.reserved)
+              y,                     on a hill: the height of its ground; F.cuts levels the ground (the plot of the others is level by F.reserved)
               door: [x, z],          where the map leads, in the plot's own metres
               ground: [...],         [kind, patches] for F.patch, own metres
               shell(S), rooms(S),    the building, seen as far as the air allows; what is in it, only when one is near
@@ -65,11 +65,11 @@
     b(k,x0,x1,y0,y1,z0,z1,on){this.K.box(k,(x0+x1)/2,(y0+y1)/2,(z0+z1)/2,x1-x0,y1-y0,z1-z0);if(on&&on<3)this.K.solid(x0,x1,z0,z1,y0,y1);if(on>1)this.K.plat(x0,x1,z0,z1,y1);}
     ball(k,x,y,z,r,n){const G=new THREE.SphereGeometry(r,n||12,Math.max(6,(n||12)>>1));G.translate(x,y,z);this.K.put(k,G);}
     post(k,x,z,y0,y1,s,on){this.b(k,x-s/2,x+s/2,y0,y1,z-s/2,z+s/2,on);}
-    // a flat piece with corners P (3 or 4, [x,y,z]), its picture in metres along the first edge; faces up, or `out` ([x,y,z] it looks towards)
-    face(k,P,out){
+    // a flat piece with corners P (3 or 4, [x,y,z]), its picture in metres along the first edge; faces up, or `out` ([x,y,z] it looks towards); N: a normal of its own for every corner
+    face(k,P,out,N){
       const a=P[0],b=P[1],c=P[P.length-1],u=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],v=[c[0]-a[0],c[1]-a[1],c[2]-a[2]],l=Math.hypot(...u)||1,e=u.map(t=>t/l);
       let n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];const q=Math.hypot(...n)||1;n=n.map(t=>t/q);const f=[n[1]*e[2]-n[2]*e[1],n[2]*e[0]-n[0]*e[2],n[0]*e[1]-n[1]*e[0]],s=out?n[0]*out[0]+n[1]*out[1]+n[2]*out[2]:n[1],flip=s<0;
-      const pos=[],nor=[],uv=[],ix=[];for(const p of P){const d=[p[0]-a[0],p[1]-a[1],p[2]-a[2]];pos.push(...p);nor.push(...n.map(t=>flip?-t:t));uv.push(d[0]*e[0]+d[1]*e[1]+d[2]*e[2]+a[0]*.37,d[0]*f[0]+d[1]*f[1]+d[2]*f[2]);}
+      const pos=[],nor=[],uv=[],ix=[];for(const [i,p] of P.entries()){const d=[p[0]-a[0],p[1]-a[1],p[2]-a[2]];pos.push(...p);nor.push(...(N?N[i]:n.map(t=>flip?-t:t)));uv.push(d[0]*e[0]+d[1]*e[1]+d[2]*e[2]+a[0]*.37,d[0]*f[0]+d[1]*f[1]+d[2]*f[2]);}
       for(let i=1;i+1<P.length;i++)flip?ix.push(0,i+1,i):ix.push(0,i,i+1);
       const G=new THREE.BufferGeometry();G.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));G.setAttribute("normal",new THREE.Float32BufferAttribute(nor,3));G.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2));G.setIndex(ix);this.K.put(k,G);
     }
@@ -160,6 +160,22 @@
       K.solid(Math.min(a[0],b[0])-.04,Math.max(a[0],b[0])+.04,Math.min(a[1],b[1])-.04,Math.max(a[1],b[1])+.04,y,y+h);}}
     // a round wall that stops a body: squares along it (openings: [from, to] in turns)
     ring(x,z,r,t,y0,y1,open,step){const n=Math.max(12,Math.round(r*(step||5)));for(let i=0;i<n;i++){const u=(i+.5)/n;if((open||[]).some(([a,b])=>u>a&&u<b))continue;const a=u*2*PI,s=Math.max(t/2,r*PI/n*.75),X=x+Math.sin(a)*(r-t/2),Z=z+Math.cos(a)*(r-t/2);this.K.solid(X-s,X+s,Z-s,Z+s,y0,y1);}}
+    /* A ROUND WALL one can go inside: n flat lengths of it, r0 at the foot, r1 at the head (outside), t thick. holes: {i: [which lengths, 0 at +z,
+       on towards +x], y0, y1, is: "win" | "open"} */
+    roundWall(o){
+      const {x,z,y0,y1,k}=o,n=o.n||24,t=o.t||.25,T=o.trim||"trim",K=this.K,R=(y,i)=>o.r0+((o.r1==null?o.r0:o.r1)-o.r0)*(y-y0)/(y1-y0)-i*t,P=(a,y,i)=>[x+Math.sin(a)*R(y,i),y,z+Math.cos(a)*R(y,i)];
+      for(let j=0;j<n;j++){
+        const a=(j-.5)/n*2*PI,b=(j+.5)/n*2*PI,m=j/n*2*PI,u=[Math.sin(a),0,Math.cos(a)],v=[Math.sin(b),0,Math.cos(b)],un=u.map(q=>-q),vn=v.map(q=>-q),mine=(o.holes||[]).filter(h=>h.i.includes(j)).sort((p,q)=>p.y0-q.y0);
+        const stop=(p,q)=>{const c=R((p+q)/2,.5),h=PI*c/n,ex=Math.abs(Math.cos(m))*h+Math.abs(Math.sin(m))*t/2,ez=Math.abs(Math.sin(m))*h+Math.abs(Math.cos(m))*t/2,X=x+Math.sin(m)*c,Z=z+Math.cos(m)*c;K.solid(X-ex,X+ex,Z-ez,Z+ez,p,q);};
+        const part=(p,q)=>{if(q-p<.01)return;this.face(k,[P(a,p,0),P(b,p,0),P(b,q,0),P(a,q,0)],[Math.sin(m),0,Math.cos(m)],[u,v,v,u]);if(o.in)this.face(o.in,[P(a,p,1),P(b,p,1),P(b,q,1),P(a,q,1)],[-Math.sin(m),0,-Math.cos(m)],[un,vn,vn,un]);stop(p,q);};
+        let y=y0;for(const h of mine){
+          part(y,h.y0);y=h.y1;for(const [w,s] of [[h.y0,1],[h.y1,-1]])if(w>y0+.01||s<0)this.face(T,[P(a,w,-.03/t),P(b,w,-.03/t),P(b,w,1),P(a,w,1)],[0,s,0]);
+          for(const [e,s] of [[a,j-1],[b,j+1]])if(!h.i.includes((s+n)%n)){const g=e===a?1:-1;this.face(T,[P(e,h.y0,-.03/t),P(e,h.y0,1),P(e,h.y1,1),P(e,h.y1,-.03/t)],[Math.cos(e)*g,0,-Math.sin(e)*g]);}
+          if(h.is!=="open"){this.face("glass",[P(a,h.y0,.5),P(b,h.y0,.5),P(b,h.y1,.5),P(a,h.y1,.5)],[Math.sin(m),0,Math.cos(m)]);stop(h.y0,h.y1);const c=P(m,h.y0,.5),d=P(m,h.y1,.5);if(h.bar!==0){K.bar(T,...c,...d,.04);const e=(h.y0+h.y1)/2;K.bar(T,...P(a,e,.5),...P(b,e,.5),.04);}}
+        }
+        part(y,y1);
+      }
+    }
     // a round floor (with a round hole of r0): strips
     disc(x,z,r,y,r0){const n=Math.max(6,Math.round(r*2.2));for(let i=0;i<n;i++){const z0=-r+2*r*i/n,z1=-r+2*r*(i+1)/n,m=Math.max(Math.abs(z0),Math.abs(z1)),e=Math.sqrt(Math.max(0,r*r-Math.min(Math.abs(z0),Math.abs(z1))**2*.6-m*m*.4)),q=r0&&m<r0?Math.sqrt(r0*r0-m*m):0;if(q){this.K.plat(x-e,x-q,z+z0,z+z1,y);this.K.plat(x+q,x+e,z+z0,z+z1,y);}else this.K.plat(x-e,x+e,z+z0,z+z1,y);}}
     /* STEPS ROUND A POST or up the inside of a round wall: from r0 to r1, `turns` of them, beginning at angle a0 (turns, 0 = +z) */
