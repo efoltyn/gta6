@@ -70,6 +70,16 @@ function nearestEnemy(m, range) {
    positions and yaw: the seeded replay stays identical. */
 const SPOT = { range: 0, fovHalf: 1.75, touch: 10, occlude: false };   // range set per call
 const _cand = [];
+/* A MAN EACH, while there are enough to go round: one that somebody of ours is already hitting is worth
+   a few steps more to one who is free. (Everybody took the nearest: two gangs fought in a single heap.) */
+const ONHIM = { t: -9, n: new Map(), step: 2.6 };
+function onHim() {
+  if (Math.abs(simT - ONHIM.t) > 0.25) {
+    ONHIM.t = simT; ONHIM.n.clear();
+    for (let i = 0; i < men.length; i++) { const q = men[i]; if (q.fists && !q.dead && !q.routed && q.tgt) ONHIM.n.set(q.tgt, (ONHIM.n.get(q.tgt) || 0) + 1); }
+  }
+  return ONHIM.n;
+}
 function pickTarget(m, range) {
   SPOT.range = range;
   const cx = Math.floor(m.pos.x / GRID_CELL), cz = Math.floor(m.pos.z / GRID_CELL);
@@ -98,6 +108,10 @@ function pickTarget(m, range) {
   // this side is hostile to him): pushed as (mark, d2) pairs like the rest
   if (HOST.targets && _cand.length < 24) HOST.targets(m, range, _cand, SPOT);
   if (!_cand.length) return null;
+  if (m.fists && !m.beast) {
+    const on = onHim();
+    for (let i = 0; i < _cand.length; i += 2) { const n = _cand[i].beast ? 0 : on.get(_cand[i]) || 0; if (n) { const d = Math.sqrt(_cand[i + 1]) + ONHIM.step * n; _cand[i + 1] = d * d; } }
+  }
   // nearest first, then the first four get asked whether they can be seen
   let bestO = null, bestD = 1e18;
   for (let i = 0; i < _cand.length; i += 2) if (_cand[i + 1] < bestD) { bestD = _cand[i + 1]; bestO = _cand[i]; }
@@ -113,7 +127,7 @@ function pickTarget(m, range) {
     if (!o) break;
     _cand[oi] = null;
     tries++;
-    if (eyeLos(m, o)) return o;
+    if (eyeLos(m, o)) { if (m.fists) ONHIM.n.set(o, (ONHIM.n.get(o) || 0) + 1); return o; }
   }
   return bestO;               // nobody visible: take the nearest and go to him
 }
