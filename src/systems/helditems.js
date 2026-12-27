@@ -39,7 +39,7 @@
   if (!CBZ || !THREE || !CBZ.heldItemModel) return;
   const M = CBZ.heldItemModel;
 
-  let held = null;          // "c4" | "mine" | "detonator" | "grenade" | "smoke" | "bandage" | "phone" | null
+  let held = null;          // "c4" | "mine" | "detonator" | "grenade" | "smoke" | "bandage" | "phone" | "board" | null
   let down = false, downT = 0;
   let pressedT = 0;         // the push-and-return after a brick goes on
   let squeezeT = -1, squeezeFired = false;
@@ -62,10 +62,11 @@
   function grenades() { try { return econMode() && CBZ.cityGrenadeCount ? CBZ.cityGrenadeCount() | 0 : 0; } catch (e) { return 0; } }
   function smokes() { try { return econMode() && CBZ.citySmokeCount ? CBZ.citySmokeCount() | 0 : 0; } catch (e) { return 0; } }
   function rolls() { try { return CBZ.vitals && CBZ.vitals.bandages ? CBZ.vitals.bandages() | 0 : 0; } catch (e) { return 0; } }
+  function boards() { return econMode() ? (game().cityInv || {}).Snowboard | 0 : 0; }
   function wrapping() { try { return !!(CBZ.vitals && CBZ.player && CBZ.vitals.bandaging(CBZ.player) >= 0); } catch (e) { return false; } }
   function state() {
     const live = blastLive();
-    return { c4: live ? c4Count() : 0, mines: live ? CBZ.cityMineCount?.() || 0 : 0, planted: live ? planted() : 0, grenades: grenades(), smokes: smokes(), bandages: rolls(), wrapping: wrapping(), held: held };
+    return { c4: live ? c4Count() : 0, mines: live ? CBZ.cityMineCount?.() || 0 : 0, planted: live ? planted() : 0, grenades: grenades(), smokes: smokes(), bandages: rolls(), boards: boards(), wrapping: wrapping(), held: held };
   }
   function gunDrawn() { try { return !!(CBZ.fpsArmed && CBZ.fpsArmed()); } catch (e) { return false; } }
   function holsterGun() {
@@ -111,6 +112,7 @@
     const G = game(), P = CBZ.player;
     if (G.state !== "playing" || !P || P.dead) return false;
     if (CBZ.cityMenuOpen) return false;
+    if (held === "board") return true;       // (both hands are its: no punch, no shot)
     if (held === "detonator") {
       if (isDown && squeezeT < 0) { squeezeT = 0; squeezeFired = false; }
       return true;
@@ -212,6 +214,7 @@
     else if (kind === "mine") m = CBZ.buildProximityMine?.(THREE) || CBZ.cityMineMesh?.();
     else if (kind === "detonator" && CBZ.buildC4Detonator) m = CBZ.buildC4Detonator(THREE);
     else if (kind === "bandage") m = buildRoll();
+    else if (kind === "board" && CBZ.createSnowboard) { m = new THREE.Group(); m.add(CBZ.createSnowboard()); }
     else if (kind === "phone" && CBZ.phoneBuildProp) m = CBZ.phoneBuildProp();   // city/phone.js's handset
     else if (kind === "grenade" && CBZ.grenadeMesh || kind.indexOf("smoke") === 0 && CBZ.smokeCanMesh) {
       m = kind === "grenade" ? CBZ.grenadeMesh(THREE) : CBZ.smokeCanMesh(THREE, kind.slice(6));
@@ -298,6 +301,13 @@
     if (!held || !handR || !fistT || !fistT[0]) return false;
     // the phone: city/phone.js holds the handset up at reading distance and
     // poses this wrist under it (one handset for the eye, whatever the view)
+    // the board: under the arm at the hip, its nose low on the right of what he sees. (ridden, it is under his feet)
+    if (held === "board") {
+      const b = fpProp("board"); if (!b) return false;
+      b.visible = !!vm && !CBZ.player?._snowboard; if (!b.visible) return false;
+      if (b.parent !== vm) { vm.add(b); b.position.set(0.44, -0.43, -0.40); b.rotation.set(0.10, 0.10, -Math.PI / 2); }
+      fistT[0].vis = false; return true;
+    }
     if (held === "phone") return !!(CBZ.phoneFpHold && CBZ.phoneFpHold(vm, fistT[0], handR));
     const prop = fpProp(held);
     if (!prop) return false;
@@ -369,7 +379,8 @@
     const fp = !!(CBZ.fps && CBZ.fps.active);
     // On phone displays the full-screen VIEW handset already fills the viewport;
     // skip allocating/attaching the redundant 3P phone prop mesh.
-    const show = held && !fp && sock && !(held === "phone" && CBZ.deviceClass === "phone");
+    // (the board under his arm is the one he rides: city/snowboard.js)
+    const show = held && held !== "board" && !fp && sock && !(held === "phone" && CBZ.deviceClass === "phone");
     const mine = held ? look(held) : null;
     if (tpKind && (tpKind !== mine || !show)) {
       const old = PROPS.tp[tpKind];

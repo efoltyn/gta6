@@ -1144,6 +1144,8 @@
       to(g, s, 0.027, 0.011, 0, 0.008, -0.108, LZ, 0, 0);     // ring end
       bx(g, C.mDS, 0.024, 0.015, 0.060, 0, 0.008, -0.020);    // grip wrap
     },
+    // the very board he rides (city/snowboard.js)
+    board: function (g) { const b = CBZ.createSnowboard && CBZ.createSnowboard(); if (b) g.add(b); },
     crowbar: function (g, C) {
       cy(g, C.mA, 0.011, 0.011, 0.480, 0, 0.014, -0.040, LZ);
       cy(g, C.mA, 0.011, 0.011, 0.110, 0, 0.045, 0.230, LZ - 0.85);

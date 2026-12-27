@@ -13,6 +13,7 @@
    shows those files; a key the bake never saw still draws its sprite.
 
      node tools/bake-item-icons.mjs            photograph and write
+     node tools/bake-item-icons.mjs --only snowboard   the faces whose name matches, the rest kept (seconds)
      node tools/bake-item-icons.mjs --check    no browser: every file index.json
                                                names is on disk (exit 1 if not)
 
@@ -39,6 +40,8 @@ function check() {
   process.exit(missing.length ? 1 : 0);
 }
 
+const ONLY = process.argv.includes("--only") ? process.argv[process.argv.indexOf("--only") + 1] || "" : "";
+
 async function bake() {
   const t0 = Date.now();
   const rig = await launch({ rafBudget: 0, gpu: "real", window: "1280,800" });
@@ -57,7 +60,8 @@ async function bake() {
     const asked = await rig.evl(`(() => {
       if (CBZ.deviceClass === "phone") throw new Error("booted as a phone: the studio is off there");
       let n = 0;
-      const IT = CBZ.cityEcon.ITEMS;
+      const only = ${JSON.stringify(ONLY)}, IT = CBZ.cityEcon.ITEMS;
+      if (only) { const re = new RegExp(only, "i"); for (const k in IT) if (re.test(k)) { CBZ.itemIcon(k, IT[k]); n++; } return n; }
       for (const k in IT) { CBZ.itemIcon(k, IT[k]); n++; if (IT[k] && IT[k].gun) { CBZ.itemIconGun(IT[k].gun); n++; } }
       const G = (CBZ.ballistics && CBZ.ballistics.GUN) || {};
       for (const id in G) { CBZ.itemIconGun(id); n++; }
@@ -78,7 +82,7 @@ async function bake() {
     // each photograph (a blob URL in the page) re-encoded as WebP, base64
     const shots = await rig.evl(`(async () => {
       // (24 at a time: one by one, beside a running city, took 11 minutes)
-      const P = CBZ.itemIconPhotos(), out = {}, keys = Object.keys(P);
+      const P = CBZ.itemIconPhotos(), only = ${JSON.stringify(ONLY)}, out = {}, keys = Object.keys(P).filter((k) => !only || new RegExp(only, "i").test(k));
       const one = async (k) => {
         const b = await (await fetch(P[k])).blob();
         const bm = await createImageBitmap(b);
@@ -104,8 +108,9 @@ async function bake() {
       if (!keep.has(file)) writeFileSync(path.join(OUT, file), buf);
       keep.add(file); icons[k] = file; bytes += buf.length;
     }
+    if (ONLY && existsSync(INDEX)) { const was = JSON.parse(readFileSync(INDEX, "utf8")).icons || {}; for (const k in was) { if (!icons[k]) icons[k] = was[k]; } for (const k in icons) keep.add(icons[k]); }
     for (const f of readdirSync(OUT)) if (!keep.has(f)) unlinkSync(path.join(OUT, f));
-    writeFileSync(INDEX, JSON.stringify({ made: new Date().toISOString(), count: keys.length, icons }, null, 1) + "\n");
+    writeFileSync(INDEX, JSON.stringify({ made: new Date().toISOString(), count: Object.keys(icons).length, icons: Object.fromEntries(Object.entries(icons).sort((a, b) => (a[0] < b[0] ? -1 : 1))) }, null, 1) + "\n");
     const errs = rig.errors.length;
     console.log(keys.length + " icons, " + (keep.size - 1) + " files, " + (bytes / 1024).toFixed(0) + " KB, " + errs + " page errors, " + ((Date.now() - t0) / 1000).toFixed(0) + " s");
     console.log(path.relative(ROOT, INDEX));
