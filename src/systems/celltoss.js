@@ -514,7 +514,7 @@
     if (T === t) T = null; lastT = now();
     if (n && !n.dead && !n.escaped && !n.cuffed && !n._lawBy) {
       if (t.found.length && w && !w.dead && !(w.ko > 0) && CBZ.prisonBrain && CBZ.prisonBrain.beginCase) { try { CBZ.prisonBrain.beginCase(w, n, "report"); } catch (e) {} }
-      else if (held) { if (w && !t.quiet) say(w, "Back inside.", 1.4); else if (t.you) t.say("Back inside.", 1.3); if (CBZ.cellblock.sendHome) CBZ.cellblock.sendHome(n); }
+      else if (held) { if (w && !t.quiet) say(w, "Back inside.", 1.4); else if (t.you && g0.state === "playing") t.say("Back inside.", 1.3); if (CBZ.cellblock.sendHome) CBZ.cellblock.sendHome(n); }
       if (!t.found.length && held && n.stress != null) n.stress = Math.min(1, n.stress + 0.1);
     }
     if (t.unl && t.locked && CBZ.cellblock.setDoor && !inside(t.c, CBZ.player.pos)) CBZ.cellblock.setDoor(t.c, true);
@@ -525,9 +525,10 @@
   /* Your feet: the last step to where any officer stands for it, and still
      there while your hands are busy. Pushing off (youTick) ends it. */
   function yours(q, dt, fx, fz) {
-    const P = CBZ.player, p = P.pos, ch = CBZ.playerChar, d = Math.hypot(q.x - p.x, q.z - p.z), k = q.here || d < 0.04 ? 1 : Math.min(1, 1.9 * dt / d);
+    const P = CBZ.player, p = P.pos, ch = CBZ.playerChar; if (q.px == null) { q.px = p.x; q.pz = p.z; }       // (his own line there: the bed frame would hold him off it)
+    const d = Math.hypot(q.x - q.px, q.z - q.pz), k = d < 0.03 ? 1 : Math.min(1, 1.9 * dt / d);
     if (k === 1) q.here = true;
-    p.x += (q.x - p.x) * k; p.z += (q.z - p.z) * k;
+    p.x = q.px += (q.x - q.px) * k; p.z = q.pz += (q.z - q.pz) * k;
     if (ch && ch.group) {
       const want = Math.atan2(fx, fz), y = ch.group.rotation.y; let a = want - y; a = Math.atan2(Math.sin(a), Math.cos(a)); q.t = (q.t || 0) + dt;
       ch.group.position.x = p.x; ch.group.position.z = p.z; ch.group.rotation.y = y + a * (1 - Math.exp(-11 * dt));

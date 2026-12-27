@@ -152,9 +152,10 @@
     return !(V && V.busy && V.busy(p));
   }
   // a hand on a thing. (CBZ.verbs.touch runs fn itself when it cannot play, so fn runs once either way.)
+  // With the count sheet under his left arm it is the right one that goes out.
   function hand(spec, fn) {
-    const V = CBZ.verbs;
-    if (V && V.touch) V.touch(P(), Object.assign({ kind: "handle", again: true, onTouch: fn }, spec)); else fn();
+    const V = CBZ.verbs, K = kit(), arm = K && K.arm(P(), "l") ? "r" : undefined;
+    if (V && V.touch) V.touch(P(), Object.assign({ kind: "handle", again: true, onTouch: fn, arm: arm }, spec)); else fn();
   }
   function near(p, r) { const q = P().pos; return !!p && Math.abs((p.y || 0) - (q.y || 0)) < 2.6 && Math.hypot(p.x - q.x, p.z - q.z) < r; }
   function facing(p, c) {
@@ -221,9 +222,12 @@
     gd._job = Object.assign({ kind: kind, t: 0, run: !!HURRY[kind], step: guardStep, end: function (g2) { g2._returning = true; if (kind === "take" && !this.two) later(2.5, gone2); } }, o);
   }
   function job(gd) { const J = gd && gd._job; return J && J.step === guardStep ? J.kind : null; }
+  // the sergeant called away from his desk goes back to it
+  function deskTick() { const m = S.sgt, R = room(); if (R && alive(m) && !m._job && !m._duty && loose(m)) errand(m, "desk", { x: R.sergeant.x, z: R.sergeant.z, ry: R.sergeant.ry }); }
   function release(gd) { if (job(gd)) { if (CBZ.officers) CBZ.officers.dropJob(gd); else gd._job = null; } }
   // somebody who could be sent: not the sergeant, not a man with a prisoner or a case of his own
-  function spare(x) { return x !== S.sgt && !x._yardCase && !x._escort && !(x.hunt > 0) && !(x._job && !x._job.soft); }
+  function loose(x) { return !x._yardCase && !x._escort && !(x.hunt > 0) && !(x._job && !x._job.soft); }
+  function spare(x) { return x !== S.sgt && loose(x); }
   function duties(gd) { const w = (gd.waypoints && gd.waypoints[0]) || gd.start || gd.group.position; const x = w.x != null ? w.x : w[0], z = w.z != null ? w.z : w[1]; const s = zone(x, z); return s === "the tier" ? "upper tier" : s === "the yard" ? "yard" : s === "the wing" ? "wing door" : s; }
 
   /* WHAT KIND OF DAY IT IS. The first morning always has a man who will not
@@ -963,7 +967,7 @@
     }
     if (S.phase === "relief" && S.t - S.reliefT > 95) S.phase = "off";
     callTick(dt); answerTick(dt); pocketsTick(dt);
-    if ((slow -= dt) <= 0) { slow = 0.5; fightWatch(); boardTick(); earlyCatch(); }
+    if ((slow -= dt) <= 0) { slow = 0.5; fightWatch(); boardTick(); earlyCatch(); deskTick(); }
     if (S.phase === "off" && !S.wordSaid && near(R.sergeant, 9)) {
       if (!S.has.keys && !S.returned.keys) noKeys();
       if (S.returned.keys) lastWord();
