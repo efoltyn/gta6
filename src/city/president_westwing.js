@@ -359,7 +359,7 @@
     if (OUT.length && !CC.here() && CC.unseen(OUT[0].at)) while (OUT.length) CC.free(OUT.pop().mesh);
   });
 
-  CBZ.presWing = { bring: bring, signed: signed, fetch: fetch, takeBack: takeBack, staff: function () { return TEAM; }, rooms: rooms, news: news, dismiss: function (k) { if (TEAM[k]) dismiss(TEAM[k]); },
+  CBZ.presWing = { bring: bring, signed: signed, fetch: fetch, takeBack: takeBack, staff: function () { return TEAM; }, rooms: rooms, onDesk: onDesk, deskYaw: deskYaw, news: news, dismiss: function (k) { if (TEAM[k]) dismiss(TEAM[k]); },
     _chat: function (a, b) { const A = TEAM[a], B = TEAM[b]; if (CHAT || !A || !B) return false; CHAT = CC.run(function* () { yield* chat(A, B); }, { name: "talk", off: function () { CHAT = null; A.busy = B.busy = null; } }); return true; }, _quit: function (k) { const A = TEAM[k]; if (A) { A.quit = true; A.faith = 0.1; A.why = "crackdown"; } return !!A; },
     audit: function () { return { team: Object.keys(TEAM).map(function (k) { const A = TEAM[k]; return [k, A.name, A.st, A.busy || null, +A.faith.toFixed(2), +(A.tired || 0).toFixed(2), !!A.gone]; }), coming: IN.length, signed: OUT.length, seats: R ? Object.keys(R.seat).map(function (k) { const s = R.seat[k]; return [k, s ? [+s.x.toFixed(1), +s.y.toFixed(1), +s.z.toFixed(1), s.kind] : null]; }) : null, talk: R ? R.talk.length : 0 }; } };
 })();

@@ -2603,6 +2603,7 @@
   function speakUp() {
     const P = CBZ.player;
     if (CONV || !seat() || !P || !P.pos || !onRoomFloor()) return;
+    if (CBZ.presSitroom && CBZ.presSitroom.on()) return;       // (the watch has the floor)
     if (OFF.spokeAt != null && OFF.clock - OFF.spokeAt < 20) return;
     const UI = CBZ.campaignUI;
     if (UI && UI.replies && UI.replies()) return;            // somebody is already waiting on an answer
@@ -3107,6 +3108,8 @@
   function paintBoardNow() {
     const b = ROOM.board;
     if (!b) return;
+    // (the President game: the wall shows the world that game is played in; city/president_sitroom.js)
+    if (CBZ.presSitroom && CBZ.presSitroom.paint(b)) return;
     const h = seat();
     const rec = h ? h.rec : countryRecAny();
     const T = status();

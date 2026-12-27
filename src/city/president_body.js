@@ -77,6 +77,8 @@
     pen: function (G) { cyl(G, 0x20283c, 0.0045, 0.0045, 0.125, 0, 0, 0, 8); cyl(G, 0xc9a24a, 0.0047, 0.0047, 0.010, 0, 0.01, 0, 8); cyl(G, 0xc9a24a, 0.0040, 0.0008, 0.014, 0, -0.069, 0, 8); },
     duster: function (G) { bx(G, CLOTH, 0.17, 0.018, 0.13, 0, 0, 0, 0, 0.2); bx(G, 0xcabf86, 0.10, 0.016, 0.09, 0.03, 0.013, 0.01, 0, -0.35); },
     rake: function (G) { cyl(G, 0xa3825a, 0.014, 0.014, 1.65, 0, 0, 0, 8); const y = -0.84; bx(G, 0x5d6a55, 0.05, 0.05, 0.03, 0, y + 0.03, 0); for (let i = -5; i <= 5; i++) { bx(G, 0x5d6a55, 0.010, 0.24, 0.006, i * 0.026, y - 0.09, 0, 0, 0, i * 0.075); bx(G, 0x5d6a55, 0.010, 0.006, 0.05, i * 0.036, y - 0.205, 0.022); } bx(G, 0x5d6a55, 0.34, 0.014, 0.008, 0, y - 0.12, 0.004); },
+    handset: function (G) { bx(G, BLACK, 0.030, 0.150, 0.022); bx(G, BLACK, 0.044, 0.046, 0.034, 0, 0.082, 0.006); bx(G, BLACK, 0.044, 0.046, 0.034, 0, -0.082, 0.006); cyl(G, 0x3a3c40, 0.016, 0.016, 0.003, 0, 0.082, 0.0245, 10, Math.PI / 2); },
+    phone: function (G) { bx(G, BLACK, 0.17, 0.035, 0.20, 0, 0.0175, 0); bx(G, 0x2c2e33, 0.10, 0.006, 0.09, 0, 0.038, 0.03); for (let i = 0; i < 9; i++) bx(G, 0xd9d9d2, 0.018, 0.004, 0.015, -0.028 + (i % 3) * 0.028, 0.0425, 0.006 + Math.floor(i / 3) * 0.024); bx(G, 0x8c2b2b, 0.012, 0.004, 0.012, 0.06, 0.037, 0.07); },
     plate: function (G) { cyl(G, CHINA, 0.12, 0.085, 0.014, 0, 0.007, 0, 20); cyl(G, 0xb8863f, 0.055, 0.060, 0.03, 0.01, 0.028, 0, 12); bx(G, GREEN, 0.05, 0.02, 0.04, -0.055, 0.024, 0.02); },
     bowl: function (G) { cyl(G, STEEL, 0.13, 0.07, 0.10, 0, 0.05, 0, 18); cyl(G, 0xe9dcb4, 0.115, 0.115, 0.004, 0, 0.082, 0, 18); },
   };
@@ -144,9 +146,28 @@
     presLapPad: [{ l: { at: (m, s) => [s * 0.10, m.hip + 0.20, m.front(m.hip + 0.2) + 0.21], fore: (s) => [s * 0.60, 0.20, -0.78], hand: (s) => [[s * 0.15, -1, 0.1], [-s * 0.6, 0.05, 0.8]] },
       r: { at: (m, s) => [s * 0.10, m.hip + 0.265, m.front(m.hip + 0.2) + 0.20], fore: (s) => [s * 0.50, 0.10, -0.85], hand: (s) => [[s * 0.45, 0.85, -0.1], [-s * 0.55, -0.35, 0.75]] } }, {}, 0.32, function (ch, dt) { const t = T(ch, dt), w = Math.max(0, Math.sin(t * 0.6 + 0.8)); ch.low.ra.rotation.x += Math.sin(t * 14) * 0.018 * w; }],
     presSip: [{ r: { at: (m, s) => [s * 0.07, m.sh + 0.115, m.front(m.hip + 0.5) + 0.150], fore: (s) => [s * 0.72, -0.68, 0.02], hand: (s) => [[s * 0.95, 0.1, 0.15], [-s * 0.45, 0.1, -0.85]] } }, { oneArm: "r" }, -0.10],
+    presDust: [{ r: { at: (m, s) => [s * 0.16, m.hip + 0.26, m.front(m.hip + 0.3) + 0.20], fore: (s) => [s * 0.40, 0.10, -0.90], hand: (s) => [[s * 0.2, 0.95, 0.1], [-s * 0.30, -0.05, 0.95]] } }, { carry: true, oneArm: "r" }],
     presMug: [{ r: { at: (m, s) => [s * 0.17, m.hip + 0.34, m.front(m.hip + 0.3) + 0.17], fore: (s) => [s * 0.34, -0.22, -0.92], hand: (s) => [[s * 0.98, 0.1, 0.1], [-s * 0.30, 0.02, 0.95]] } }, { carry: true, oneArm: "r" }],
   };
   for (const k in SPEC) pose(k, SPEC[k][0], SPEC[k][1], SPEC[k][2], SPEC[k][3]);
+
+  /* ON THE TELEPHONE: the body's own hold (entities/character.js phoneHold), eased up to
+     the ear, the other hand on the table before him if he sits at one. */
+  CBZ.charPoses.presPhone = Object.assign(function (ch, dt) {
+    const H = CBZ.human; if (!H || !H.phoneHold) return; const fresh = CBZ.now - (ch._pcAt || 0) > 300; ch._pcAt = CBZ.now; ch._pcK = fresh ? 0 : Math.min(1, (ch._pcK || 0) + dt * 1.9);
+    if (ch.sitting && ch.parts.la) { const r = ch.parts.la.rotation, J = ch.low && ch.low.la; r.x = damp(r.x, ch._tblY != null ? -0.92 : -0.55, 7, dt); r.y = damp(r.y, 0.30, 7, dt); r.z = damp(r.z, 0.04, 7, dt); if (J) J.rotation.x = damp(J.rotation.x, ch._tblY != null ? -0.78 : -0.9, 7, dt); }
+    H.phoneHold(ch, "ear", { arm: "r", k: smooth(ch._pcK) });
+  }, { oneArm: "r", twist: true });
+  /* RAKING: both hands on the shaft, the pull made with the back. The stroke is the
+     body's; the rake is where the hands are (tickHold), its head on the grass. */
+  const RAKE = function (t) { const u = (t * 0.42) % 1; return u < 0.38 ? smooth(u / 0.38) : u < 0.46 ? 1 : 1 - smooth((u - 0.46) / 0.54); };      // 1: reached out, 0: drawn in
+  (function () {
+    const f = HP && HP("presRake", {
+      r: { at: (m, s) => [s * 0.02, m.hip + 0.44, m.front(m.hip + 0.44) + 0.10], fore: (s) => [s * 0.80, -0.30, -0.42], hand: (s) => [[s * 0.30, 0.20, 0.90], [-s * 0.75, 0.20, 0.35]] },
+      l: { at: (m, s) => [s * 0.08, m.hip + 0.13, m.front(m.hip + 0.2) + 0.30], fore: (s) => [s * 0.42, 0.30, -0.84], hand: (s) => [[s * 0.70, 0.55, 0.15], [-s * 0.45, -0.10, 0.88]] } }, { busy: 2 });
+    if (!f) return;
+    CBZ.charPoses.presRake = Object.assign(function (ch, dt, sp) { const r = f(ch, dt, sp), k = RAKE(T(ch, dt)); if (r !== false) { ch.parts.la.rotation.x -= 0.30 * k; ch.parts.ra.rotation.x -= 0.24 * k; ch._rkB = CBZ.now - (ch._rkT || 0) > 300 ? 0 : Math.min(1, (ch._rkB || 0) + dt); ch._rkT = CBZ.now; ch.body.rotation.x = (0.10 + 0.16 * k) * ch._rkB; ch._rakeK = k; if (ch.neck) ch.neck.rotation.x = (0.30 - 0.10 * k) * ch._rkB; } return r; }, f);
+  })();
 
   // ---- where each thing sits on the body that carries it: m = { hip, sh, front(y) } in body units, u = units a metre
   const HELD = {
@@ -158,6 +179,9 @@
     cameraUp: { of: "camera", pose: "presCam", at: (m, u) => [0, m.sh + 0.25, m.front(m.hip + 0.5) + 0.125, 0, 0, 0] },
     pad: { pose: "presPad", at: (m, u) => [0.02, m.hip + 0.415, m.front(m.hip + 0.4) + 0.19, 0.55, 0.15, 0] },
     lapPad: { of: "pad", pose: null, at: (m, u) => [0.01, m.hip + 0.225, m.front(m.hip + 0.2) + 0.235, 0.30, 0.1, 0] },
+    handset: { pose: "presPhone", ear: true, at: () => [0, 0, 0, 0, 0, 0] },
+    rake: { pose: "presRake", shaft: true, at: () => [0, 0, 0, 0, 0, 0] },
+    duster: { pose: "presDust", palm: "r", at: () => [0, 0, 0, 0, 0, 0] },
     mug: { pose: "presMug", hand: "r", at: (m, u) => [0, 0, 0, 0, 0, 0] },
   };
   function meas(ch) {
@@ -171,6 +195,7 @@
     ch.body.add(mesh); mesh.position.set(a[0], a[1], a[2]); mesh.rotation.set(a[3], a[4], a[5]); mesh.scale.setScalar(u);
     return true;
   }
+  const handS = function (ch) { const c = ch.parts && ch.parts.ra && ch.parts.ra.userData.cap; return c && c.userData.fit && c.userData.fit.s || 1; };
   const chOf = function (p) { return p && (p.char || p.ch) || null; };
   // he takes it up (kind, or "kind:look"), or puts on another way of holding the same thing
   function carry(p, kind) {
@@ -178,15 +203,17 @@
     const pr = String(kind).split(":"), H = HELD[pr[0]] || HELD.folder, base = H.of || pr[0], C = ch._ph;
     let mesh = C && C.base === base ? C.mesh : null;
     if (!mesh) { drop(p); mesh = thing(base, pr[1]); }
-    if (!seatOn(ch, mesh, H)) { free(mesh); return null; }
+    if (H.ear) { const HU = CBZ.human; if (!HU || !HU.phoneSeat || !HU.phoneSeat(ch, mesh, { arm: "r", scale: 1 / (ws(ch) * handS(ch)) })) { free(mesh); return null; } }
+    else if (!seatOn(ch, mesh, H)) { free(mesh); return null; }
     ch._ph = { mesh: mesh, base: base, kind: pr[0], pose: H.pose, look: pr[1] || null };
-    if (H.pose) ch.pose = H.pose;
+    if (H.pose) { if (ch.sitting && p._propSeat) ch.sitPose = H.pose; else ch.pose = H.pose; }
     if (HOLD.indexOf(p) < 0) HOLD.push(p);
     return mesh;
   }
   function drop(p, keep) {
     const ch = chOf(p), C = ch && ch._ph; if (!C) return null;
-    ch._ph = null; if (C.pose && ch.pose === C.pose) ch.pose = null;
+    ch._ph = null; if (C.pose && ch.pose === C.pose) ch.pose = null; if (C.pose && ch.sitPose === C.pose) ch.sitPose = ch._tblY != null ? "presTable" : "presLap";
+    if (C.base === "handset" && CBZ.human && CBZ.human.phoneHold && CBZ.human.phoneHold.release) { try { CBZ.human.phoneHold.release(ch, "r"); } catch (e) {} }
     const i = HOLD.indexOf(p); if (i >= 0) HOLD.splice(i, 1);
     if (keep) return C.mesh;
     free(C.mesh); return null;
@@ -204,8 +231,8 @@
         if (fell && (b === "folder" || b === "stack")) { const m = put("shut", fell, 0.7); LITTER.push({ m: m, t: 90 }); }
         continue;
       }
-      if (ch._ph.pose && !ch.pose && !p._phOff) ch.pose = ch._ph.pose;           // (something else had his arms a moment)
-      if (HELD[ch._ph.kind].hand && ch.sockets) handProp(ch, ch._ph.mesh);
+      if (ch._ph.pose && !ch.pose && !ch.sitting) ch.pose = ch._ph.pose;           // (something else had his arms a moment)
+      const H = HELD[ch._ph.kind]; if (H.hand) handProp(ch, ch._ph.mesh); else if (H.shaft) shaftProp(ch, ch._ph.mesh); else if (H.palm) palmProp(ch, ch._ph.mesh);
     }
   }
   const LITTER = [];
@@ -213,6 +240,17 @@
   function handProp(ch, mesh) {
     if (!CBZ.charGripAt || !CBZ.charGripAt(ch, "r", _w)) return;
     ch.body.worldToLocal(_w); mesh.position.copy(_w); mesh.position.y -= 0.045 / ws(ch);
+  }
+
+  // a rake lies through both fists, its head on the ground before him (the thing's own shaft is its y)
+  const _a = new THREE.Vector3(), _b = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+  function shaftProp(ch, mesh) {
+    if (!CBZ.charGripAt || !CBZ.charGripAt(ch, "r", _a) || !CBZ.charGripAt(ch, "l", _b)) return;
+    ch.body.worldToLocal(_a); ch.body.worldToLocal(_b); _w.copy(_a).sub(_b); if (_w.lengthSq() < 1e-6) return; _w.normalize(); mesh.quaternion.setFromUnitVectors(UP, _w); const u = 1 / ws(ch); mesh.position.copy(_a).addScaledVector(_w, -0.62 * u);
+  }
+  // a cloth is under the palm
+  function palmProp(ch, mesh) {
+    if (!CBZ.charGripAt || !CBZ.charGripAt(ch, "r", _w)) return; ch.body.worldToLocal(_w); mesh.position.copy(_w); mesh.position.y -= 0.022 / ws(ch);
   }
 
   // ================================================================= TOUCH
@@ -295,6 +333,21 @@
       },
       end: function (R) { if (mesh && mesh._home) { mesh.position.copy(mesh._home[0]); mesh.quaternion.copy(mesh._home[1]); mesh._home = null; } if (o.end) o.end(R); } });
   }
+  /* A CUP SET DOWN (or taken away): a fist round it from the side, over, and level all the way.
+     mesh: in the world already; from, to: its foot. The hand goes to it first when `fetch`. */
+  function setDown(p, mesh, from, to, o) {
+    o = o || {}; const F = fwd(p), side = o.arm === "l" ? 1 : -1, n = { x: F.z * side, y: 0.15, z: -F.x * side }, a = new THREE.Vector3(from.x, from.y, from.z), b = new THREE.Vector3(to.x, to.y, to.z), h = o.grab || 0.045; mesh.position.copy(a);
+    const go = o.fetch ? 0.45 : 0, into = go + (o.into || 0.8);
+    return touch(p, { arm: o.arm || "r", into: into, hold: 0.16, out: 0.5, grip: "grip", n: n, f: F, at: function (out) { out.copy(mesh.position); out.y += h; out.x += n.x * 0.03; out.z += n.z * 0.03; },
+      step: function (k, R) { if (R.hit) return; const e = smooth((R.t - go) / (into - go)); mesh.position.lerpVectors(a, b, e); mesh.position.y += Math.sin(e * Math.PI) * 0.07; },
+      touch: function () { mesh.position.copy(b); sfx("glass", b, 0.22); if (o.touch) o.touch(mesh); }, end: o.end });
+  }
+  /* A SURFACE WIPED: the palm flat on it, small circles that wander along it (len metres along `along`). */
+  function wipe(p, at, secs, o) {
+    o = o || {}; const F = fwd(p), al = o.along || { x: F.z, z: -F.x }, len = o.len || 0.34, r = 0.055; let was = 0;
+    return touch(p, { arm: "r", into: 0.5, hold: secs || 3.4, out: 0.5, grip: "plant", n: { x: 0, y: 1, z: 0 }, f: F, at: function (out, R) { const u = Math.max(0, R.t - R.into), a = u * 6.6, k = Math.sin(u * 0.9) * len / 2; out.set(at.x + al.x * (k + Math.cos(a) * r) + F.x * Math.sin(a) * r, at.y + 0.012, at.z + al.z * (k + Math.cos(a) * r) + F.z * Math.sin(a) * r); },
+      step: function (k, R) { const n = Math.floor(Math.max(0, R.t - R.into) / 0.95); if (n > was) { was = n; sfx("cloth", at, 0.12); } }, end: o.end });
+  }
   // from one to another: both hands on it a moment, and it is the other's
   function give(p, q, o) {
     o = o || {}; const C = chOf(p) && chOf(p)._ph; if (!C) { if (o.end) o.end(); return null; }
@@ -310,6 +363,12 @@
     return touch(p, { arm: "r", into: 0.40, hold: 0.95, out: 0.45, grip: "grip", at: { x: at.x, y: at.y, z: at.z }, n: { x: 0, y: 1, z: 0 }, f: { x: -n.x, y: 0.1, z: -n.z },
       n2: n, step: function (k, R) { const u = R.t - R.into; if (u > 0 && u < 0.92) { const i = Math.floor(u / 0.29); if (i > raps && i < 3) { raps = i; sfx("thud", at, 0.55); } } },
       bump: null, end: o.end });
+  }
+  /* HE POINTS AT SOMETHING: the arm out along the line to it, held while he says it. */
+  function point(p, at, secs, o) {
+    const ch = chOf(p); if (!ch || !ch.torsoShape || !ch.body) return null; o = o || {}; const arm = o.arm || "r", sh = new THREE.Vector3(), d = new THREE.Vector3();
+    const dir = function () { const part = ch.parts[arm === "l" ? "la" : "ra"]; if (part) part.getWorldPosition(sh); d.set(at.x - sh.x, at.y - sh.y, at.z - sh.z); return d.normalize(); };
+    return touch(p, { arm: arm, into: 0.45, hold: secs || 1.4, out: 0.5, grip: "point", at: function (out) { dir(); out.copy(sh).addScaledVector(d, 0.60 + Math.sin((CBZ.now || 0) * 0.004) * 0.006); }, n: function (out) { out.set(0, 1, 0); }, f: function (out) { out.copy(dir()); }, end: o.end });
   }
   /* A HANDSHAKE: they stand a metre apart, the hands meet between them, three times up
      and down, and let go. Yours too, if one of them is you. */
@@ -401,7 +460,7 @@
       if (A.p !== p || p.dead) { if (done) done(false); return; }
       let ok = false; try { ok = CBZ.propSit(p, seat, { instant: !!inst }); } catch (er) { ok = false; }
       p.controlled = true; A.face = null; A.seat = ok ? seat : null; A.st = ok ? "sit" : "stand"; const ch = chOf(p);
-      if (ok && ch) { ch._tblY = o.table != null ? o.table : null; ch.sitPose = o.pose || (o.table != null ? "presTable" : "presLap"); if (!inst) sfx("cloth", p.pos, 0.3); }
+      if (ok && ch) { ch._tblY = o.table != null ? o.table : null; ch.sitPose = null; A.sitP = o.pose || (o.table != null ? "presTable" : "presLap"); A.sitT = inst ? 0.3 : 1.05; if (!inst) sfx("cloth", p.pos, 0.3); }
       if (done) done(ok);
     };
     if (o.instant) { down(true); return true; }
@@ -409,11 +468,11 @@
   }
   function stand(A) {
     const p = A.p; if (!live(A)) return; const ch = chOf(p);
-    if (ch) { ch.sitPose = null; } if (A.st === "sit" && CBZ.propStand) { try { CBZ.propStand(p); } catch (e) {} }
+    A.sitP = null; if (ch) { ch.sitPose = null; } if (A.st === "sit" && CBZ.propStand) { try { CBZ.propStand(p); } catch (e) {} }
     A.seat = null; A.st = "stand"; p.controlled = true;
   }
   const upYet = function (A) { const ch = chOf(A.p), M = CBZ.moves; return !live(A) || (!(ch && ch.sitting) && !(M && M.busy && M.busy(A.p))); };
-  function setPose(A, name) { const ch = chOf(A.p); if (!ch) return; if (A.st === "sit") ch.sitPose = name || (ch._tblY != null ? "presTable" : "presLap"); else if (ch._ph && ch._ph.pose) return; else ch.pose = name || null; }
+  function setPose(A, name) { const ch = chOf(A.p); if (!ch) return; if (A.st === "sit") { const n = name || (ch._tblY != null ? "presTable" : "presLap"); if (A.sitP) A.sitP = n; else ch.sitPose = n; } else if (ch._ph && ch._ph.pose) return; else ch.pose = name || null; }
   // a pose for a while, then back to what he did
   function pulse(A, name, secs) { const was = A.st === "sit" ? chOf(A.p) && chOf(A.p).sitPose : null; setPose(A, name); PULSE.push({ A: A, p: A.p, name: name, t: secs, was: was }); }
   const PULSE = [];
@@ -432,6 +491,8 @@
       if (!p || p._recycled || !p.group || (!p.group.parent && !p._dormant)) { if (p) drop(p); LIST.splice(i, 1); A.p = null; A.st = "off"; continue; }
       if (p.dead) { if (A.mine) A.dead = true; const cb = A.died; release(A); if (cb) { try { cb(p); } catch (e) {} } continue; }
       if (p._dormant) whole(p);
+      // (his hands find the table once he is down: measured on his way there they would reach through it)
+      if (A.sitP && (A.sitT -= dt) <= 0) { const ch = chOf(p); if (A.st === "sit" && ch) ch.sitPose = A.sitP; A.sitP = null; }
       if (A.st === "stand" && A.face != null && p.group && !(p.ko > 0)) {
         const O = PO(); if (O && O.walkBusy && O.walkBusy(p)) continue;
         let d = A.face - p.group.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d));
@@ -439,7 +500,7 @@
         p.controlled = true;
       }
     }
-    for (let i = PULSE.length - 1; i >= 0; i--) { const q = PULSE[i]; if ((q.t -= dt) > 0) continue; PULSE.splice(i, 1); const ch = chOf(q.p); if (!ch || q.p.dead) continue; if (ch.sitPose === q.name) ch.sitPose = q.was || (ch._tblY != null ? "presTable" : "presLap"); else if (ch.pose === q.name) ch.pose = ch._ph ? ch._ph.pose : null; }
+    for (let i = PULSE.length - 1; i >= 0; i--) { const q = PULSE[i]; if ((q.t -= dt) > 0) continue; PULSE.splice(i, 1); const ch = chOf(q.p); if (!ch || q.p.dead || q.A.p !== q.p) continue; if (ch.sitPose === q.name) ch.sitPose = q.was || (ch._tblY != null ? "presTable" : "presLap"); else if (ch.pose === q.name) ch.pose = ch._ph ? ch._ph.pose : null; }
     for (let i = LITTER.length - 1; i >= 0; i--) if ((LITTER[i].t -= dt) <= 0 && unseen(LITTER[i].m.position)) { free(LITTER[i].m); LITTER.splice(i, 1); }
   }
 
@@ -497,7 +558,7 @@
 
   CBZ.presCast = {
     run: run, walkS: walkS, sitS: sitS, standS: standS, sayS: sayS, hire: hire, mint: mint, come: come, adopt: adopt, release: release, vanish: vanish, go: go, walk: walk, turn: turn, sit: sit, stand: stand, upYet: upYet,
-    pose: setPose, pulse: pulse, say: say, talkT: talkT, live: live, fit: fit, carry: carry, drop: drop, holding: holding, layDown: layDown, take: take, give: give, knock: knock, shake: shake, touch: touch,
+    pose: setPose, pulse: pulse, say: say, talkT: talkT, live: live, fit: fit, carry: carry, drop: drop, holding: holding, layDown: layDown, take: take, give: give, knock: knock, shake: shake, touch: touch, point: point, setDown: setDown, wipe: wipe, chOf: chOf,
     thing: thing, free: free, put: put, room: room, seats: seats, near: near, unseen: unseen, seated: seated, quiet: quiet, busy: busy, here: here, sfx: sfx, hyp: hyp, playing: playing, fwd: fwd,
     list: LIST, log: LOG, tasks: function () { return TASKS.map(function (t) { return t.name + ":" + t.t.toFixed(0); }); }, handErr: function () { return REACH.map(function (r) { return r.err; }); }, KINDS: Object.keys(HELD), POSES: Object.keys(SPEC),
     audit: function () { return { cast: LIST.map(function (A) { return [A.key, A.st, A.p ? [+A.p.pos.x.toFixed(1), +(A.p.pos.y || 0).toFixed(1), +A.p.pos.z.toFixed(1)] : null, holding(A.p)]; }), tasks: TASKS.map(function (t) { return t.name; }), props: made, reach: REACH.length }; },

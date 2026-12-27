@@ -246,8 +246,8 @@
     const UI = CBZ.campaignUI, asker = L && L !== A && CC.fit(L) ? L : A; let ans = null, open = true;
     if (!UI || !UI.say) { I.done = "none"; return; }
     let pr = null; try { pr = UI.say(asker.name, "What do we do, sir?", [{ id: "a", dir: "left", label: I.a.label }, { id: "b", dir: "right", label: I.b.label }, { id: "later", dir: "down", label: "Not today" }], { actor: asker.p, timeout: false }); } catch (e) { pr = null; }
-    if (!pr || !pr.then) return;
-    pr.then(function (r) { ans = r || "none"; open = false; });
+    if (!pr || !pr.then) return; M.asking = true;
+    pr.then(function (r) { ans = r || "none"; open = false; if (M) M.asking = false; });
     yield [function () { return !open || !inside(CBZ.player.pos, 3.5); }, 45];
     if (open) { if (UI.clearDialogue) { try { UI.clearDialogue(); } catch (e) {} } return; }        // (you got up and went: it comes to your desk)
     if (ans !== "a" && ans !== "b") { I.done = "later"; yield* CC.sayS(asker, "Then it keeps, sir."); return; }
