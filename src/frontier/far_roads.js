@@ -73,7 +73,7 @@
   }
   /* A HIGHWAY OVER WATER HAS NO GROUND TO BE PAINTED ON: the crossing to Lantern Key. Its bank of armour stone (highways.js
      draws the real one when one comes near) as a strip of land, a row every twenty metres, wearing the land's own material. */
-  const ACROSS=[[-25,-7],[-14.2,-.7],[-11.4,-.05],[11.4,-.05],[14.2,-.7],[25,-7]];
+  const ACROSS=[[-25,-7],[-14.2,-.7],[-11.4,-.015],[11.4,-.015],[14.2,-.7],[25,-7]];
   F.causeways=()=>{
     const out=[];for(const [x,z,u,v] of F.routes||[]){const up=x===u,a=up?min(z,v):min(x,u),b=up?max(z,v):max(x,u);let from=null;
       for(let t=a;t<=b+20;t+=20){const wet=t<=b&&F.coast(up?x:t,up?t:z)<16;if(wet&&from==null)from=max(a,t-20);if(!wet&&from!=null){if(t-from>50)out.push({up,at:up?x:z,a:from,b:min(b,t)});from=null;}}}
