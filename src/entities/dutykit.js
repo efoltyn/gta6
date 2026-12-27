@@ -481,7 +481,8 @@
     if (K.mic && !plate && ch.torsoFrontZ) {
       // (the camera on the row of buttons, under the tie's knot or over the tie: it was clipped over half the badge)
       const yM = colTop - (K.badge && K.badge.shape ? 0.375 : 0.33) * P.torsoH, xM = 0;
-      const F = onChest(chestFrame(xM, yM), 0.045 * m, 0.058 * m); F.o = add(F.o, F.n, 0.012 * m);
+      const F = onChest(chestFrame(xM, yM), 0.045 * m, 0.058 * m); F.o = add(F.o, F.n, 0.0085 * m);
+      box(B, F, 0, 0.002 * m, -0.006 * m, 0.036 * m, 0.046 * m, 0.013 * m, tone(RADIO, -0.25));      // the magnet that holds it, down to the shirt
       box(B, F, 0, 0, 0.011 * m, 0.042 * m, 0.056 * m, 0.022 * m, RADIO);
       box(B, F, 0, 0.012 * m, 0.0225 * m, 0.03 * m, 0.022 * m, 0.002 * m, tone(RADIO, 0.18));
       box(B, F, 0, 0.034 * m, 0.006 * m, 0.012 * m, 0.014 * m, 0.012 * m, RADIO);   // the clip over the strap

@@ -15,8 +15,8 @@
        --view   front threeq side threeqback back threeql (comma list = rows)
        --frame  body | figure | chest | face | hips | arm | play
        --fit    gym | swim | tee | long | <a wardrobe id: suit, police, ...>[+<worn kit>]
-       --pose   rest | aim | up | run | arms | flex | walk | stride | sit | squat | idle | gait:<m/s>:<s>
-       --lod 2  the far tier;  --lod 3  the middle one (light body, real face on fewer lines);  --clay  one grey material (shape only)
+       --pose   rest | aim | gun | up | run | arms | flex | walk | stride | sit | squat | idle | gait:<m/s>:<s>
+       --lod 2  the far tier;  --lod 3  the middle one (light body, real face on fewer lines);  --clay  one grey material (shape only);  --clay parts  a colour for every mesh
        --size WxH (per page row, default 1280x800);  --ss 2 supersampling
 
    Judge shape and shading here, then ask for the real engine once. */
@@ -47,6 +47,7 @@ const read = (f) => readFileSync(new URL(f, ROOT), "utf8");
     for (const q of hit) this._plot(q % W, (q / W) | 0);
     this.fillStyle = save;
   };
+  C.rotate = C.rotate || function () {};      // (a print's turned motifs are drawn unturned)
   const lin = C.createLinearGradient;
   C.createRadialGradient = function (x0, y0, r0, x1, y1, r1) {
     const c = this._p(x1, y1), s = Math.abs(this._tx[0]), g = lin.call(this, 0, 0, 1, 0), at = g.at.bind(g);
@@ -76,11 +77,11 @@ export function loadPeople(extra) {
 const MEN = [[0xd9a47a, 0x2a2018, "short"], [0xf0c39a, 0x7a4a2e, "crop"], [0x8a5a3a, 0x14100c, "buzz"], [0xc08a5a, 0x1a1410, "short"]];
 const WOMEN = [[0xe6b48c, 0x3a2416, "long"], [0xf2cbb0, 0xb98a4a, "pony"], [0x8a5a3a, 0x14100c, "curly"], [0xc08a5a, 0x241810, "bun"]];
 export function lookFor(spec, i, fit) {
-  const p = spec.split(":"), kid = /^\d/.test(p[0]), f = /f$/.test(p[0]);
+  const p = spec.split(":"), [sx, yrs] = p[0].split("@"), kid = /^\d/.test(sx), f = /f$/.test(sx);      // (m@68:heavy : a heavy man of 68)
   const t = (f ? WOMEN : MEN)[i % 4], hex = (s, d) => (s ? parseInt(s, 16) : d);
   const c = { build: f ? "f" : "m", skin: hex(p[3], t[0]), hair: hex(p[4], t[1]), hairStyle: p[2] || t[2], shoes: 0x2b2b2b, stature: 1, eyeShape: p[5] ? +p[5] : undefined, nose: p[6] ? +p[6] : undefined };
   if (c.hairStyle === "bald") { c.bald = true; delete c.hairStyle; }
-  if (kid) c.age = parseFloat(p[0]); else c.physique = p[1] || "average";
+  if (kid) c.age = parseFloat(sx); else { c.physique = p[1] || "average"; if (yrs) c.age = +yrs; }
   const S = c.skin;
   if (kid && /^(swim|gym)$/.test(fit)) fit = "tee";      // (children are drawn in everyday clothes)
   if (fit === "swim") {
@@ -89,30 +90,47 @@ export function lookFor(spec, i, fit) {
   } else if (fit === "gym") {
     if (f) Object.assign(c, { torso: 0x8a2f4a, collar: S, arms: S, waist: S, pelvis: 0x20242c, legs: 0x20242c, shins: S });
     else Object.assign(c, { torso: 0x34404c, collar: S, arms: S, pelvis: 0x1d2530, legs: 0x1d2530, shins: S });
-  } else if (fit === "long") Object.assign(c, { torso: 0xd8dade, collar: 0xd8dade, arms: 0xd8dade, legs: 0x39414f });
+  } else if (fit === "tank") Object.assign(c, { torso: f ? 0x8a4a3d : 0x34506a, collar: S, arms: S, legs: 0x39414f });
+  else if (fit === "long") Object.assign(c, { torso: 0xd8dade, collar: 0xd8dade, arms: 0xd8dade, legs: 0x39414f });
   else Object.assign(c, { torso: 0xf2f2f2, collar: 0xf2f2f2, arms: 0xf2f2f2, legs: 0x39414f, shortSleeve: true });
   return c;
 }
 export function dress(CBZ, ch, fit) {
   const [id, kit] = fit.split("+");
-  if (kit) { dress(CBZ, ch, id); CBZ.wornKit.wear(ch, kit); return; }
-  if (/^(gym|swim|tee|long|flat)$/.test(fit)) return;
+  if (kit) { dress(CBZ, ch, id); if (CBZ.ARMOR_KITS && CBZ.ARMOR_KITS[kit]) CBZ.cityArmorDressPed({ char: ch }, [kit]); else CBZ.wornKit.wear(ch, kit); return; }      // (or armour: swat+swatVest)
+  if (/^(gym|swim|tee|tank|long|flat)$/.test(fit)) return;
+  if (fit === "teejeans") return dress(CBZ, ch, "trade:tee:84888e:3a4a66:denim.short");
+  // (anything a shop's keeper may wear: trade:<cut>:<top>:<trousers>:<what else, by dots: denim.short.collar=f0ebe0>)
+  if (fit.startsWith("trade:")) {
+    const [, cut, top, leg, more] = fit.split(":"), t = parseInt(top, 16), c = { cut, tr: 1, torso: t, collar: t, arms: t, legs: parseInt(leg, 16), shoes: 0x2b2b2b };
+    for (const k of (more || "").split(".")) { const [n, v] = k.split("="); if (n) c[n] = v == null ? 1 : /^[0-9a-f]{6}$/i.test(v) ? parseInt(v, 16) : isNaN(+v) ? v : +v; }
+    const worn = c.worn; delete c.worn; CBZ.cityRecolorRig(ch, c, { id: "trade", colors: c, worn }); return;
+  }
   if (fit === "street") { const c = { legs: 0x39414f, torso: 0xf2f2f2, collar: 0xf2f2f2, arms: 0xf2f2f2, shoes: 0x2b2b2b }; CBZ.cityRecolorRig(ch, c, { id: "civvies", colors: c, composite: { shirt: 0xf2f2f2, legs: 0x39414f, items: [] } }); return; }
-  const rec = CBZ.cityOutfitCatalog()[fit];
+  const suit = /^suit:(\d+)$/.exec(fit), rec = suit ? Object.assign({}, CBZ.cityOutfitCatalog().suit, { style: +suit[1] }) : CBZ.cityOutfitCatalog()[fit];      // (suit:3, one of its own cloths)
   if (!rec) throw new Error("no outfit " + fit);
   CBZ.cityRecolorRig(ch, rec.colors, rec);
 }
-export function pose(ch, name, CBZ) {
+export function pose(ch, name, CBZ) { posed(ch, name, CBZ); if (CBZ && CBZ.humanFlesh) CBZ.humanFlesh(ch); if (CBZ && CBZ.skirtFollow) for (let i = 0; i < 40; i++) CBZ.skirtFollow(ch, 1 / 60); }
+function posed(ch, name, CBZ) {
   // the game's own standing, walking and running: idle | gait:<m/s>:<how long he has been at it, s>
   if (name === "idle" || /^gait:/.test(name)) { const [, v, t] = name.split(":"); for (let i = 0, n = Math.round((+t || 2) * 60); i < n; i++) CBZ.animChar(ch, +v || 0, 1 / 60); return; }
   const p = ch.parts, L = p.la, R = p.ra, lo = (q, x) => { q.userData.low.rotation.x = x; };
   if (name === "aim") { L.rotation.set(-1.45, 0, -0.35); lo(L, -0.25); R.rotation.set(-1.35, 0, 0.18); lo(R, -0.35); }
+  // (a long gun at the shoulder: both arms forward and their pivots with them, as actorweapons.js holds one)
+  else if (name === "gun") { L.rotation.set(-1.30, 0, -0.52); L.position.z = 0.24; lo(L, -0.30); R.rotation.set(-0.85, 0, 0.10); R.position.z = 0.14; lo(R, -1.05); }
+  else if (name === "push") { for (const [a, s] of [[L, -1], [R, 1]]) { a.rotation.set(-1.30, 0, s * 0.10); lo(a, -0.55); } p.ll.rotation.x = -0.35; lo(p.ll, 0.30); p.rl.rotation.x = 0.28; lo(p.rl, 0.10); }
+  // (one arm at an angle: f45 forward, s90 to the side, x across him)
+  else if (/^[fs]\d+$/.test(name)) { const k = +name.slice(1) * Math.PI / 180; if (name[0] === "f") L.rotation.set(-k, 0, 0); else L.rotation.set(0, 0, k); lo(L, -0.12); }
+  else if (name === "x") { L.rotation.set(-1.25, 0, -0.85); lo(L, -0.9); }
   else if (name === "up") { L.rotation.set(-2.9, 0, 0.25); R.rotation.set(-2.9, 0, -0.25); lo(L, -0.2); lo(R, -0.2); }
   else if (name === "run") { L.rotation.x = 0.85; lo(L, -1.5); R.rotation.x = -0.75; lo(R, -1.6); p.ll.rotation.x = -0.9; lo(p.ll, 1.1); p.rl.rotation.x = 0.45; lo(p.rl, 0.5); }
   else if (name === "walk") { L.rotation.x = 0.34; lo(L, -0.25); R.rotation.x = -0.38; lo(R, -0.35); p.ll.rotation.x = -0.45; lo(p.ll, 0.15); p.rl.rotation.x = 0.36; lo(p.rl, 0.2); }
   else if (name === "arms") { L.rotation.z = 1.25; R.rotation.x = -1.35; R.rotation.z = -0.12; }
   else if (name === "sit") { for (const s of [1, -1]) { const l = s > 0 ? p.rl : p.ll, a = s > 0 ? R : L; l.rotation.x = -1.5; l.rotation.z -= s * 0.02; lo(l, 1.5); a.rotation.x = -0.55; lo(a, -0.75); } }
-  else if (name === "squat") { for (const s of [1, -1]) { const l = s > 0 ? p.rl : p.ll, a = s > 0 ? R : L; l.rotation.x = -1.75; l.rotation.z += s * 0.22; lo(l, 2.05); a.rotation.x = -1.35; lo(a, -0.3); } ch.body.rotation.x = 0.42; ch.model.position.y -= 0.40; }
+  else if (name === "squat") { for (const s of [1, -1]) { const l = s > 0 ? p.rl : p.ll, a = s > 0 ? R : L; l.rotation.x = -1.75; l.rotation.z += s * 0.22; lo(l, 2.05); if (l.userData.foot) l.userData.foot.rotation.x = -0.30; a.rotation.x = -1.35; lo(a, -0.3); }
+    const P = ch.profile, hy = p.ll.position.y; ch.body.rotation.x = 0.42; ch.body.position.y += hy * (1 - Math.cos(0.42)); ch.body.position.z -= hy * Math.sin(0.42);      // (about the hips)
+    ch.model.position.y -= P.legUp * (1 - Math.cos(1.75)) + P.legLo * (1 - Math.cos(0.30)); }
   else if (name === "stride") { p.ll.rotation.x = -0.62; lo(p.ll, 0.35); p.rl.rotation.x = 0.42; lo(p.rl, 0.35); L.rotation.x = 0.5; lo(L, -0.35); R.rotation.x = -0.5; lo(R, -0.45); }
   else if (name === "flex") { L.rotation.z = 1.45; lo(L, -1.9); R.rotation.x = -0.5; lo(R, -1.5); }
 }
@@ -150,7 +168,9 @@ function gather(THREE, root, clay) {
     const idx = g.index ? g.index.array : null, nI = idx ? idx.length : cnt;
     const I = new Uint32Array(nI); for (let i = 0; i < nI; i++) I[i] = idx ? idx[i] : i;
     const img = m.map && m.map.image && typeof m.map.image._data === "function" ? m.map.image : null;
-    out.push({ W, N, O, I, axes, name: o.name, col: clay ? [0.72, 0.70, 0.68] : m.color ? [m.color.r, m.color.g, m.color.b] : [1, 1, 1], img: clay && !(m.alphaTest > 0) ? null : img, clay,
+    // (--clay parts: every mesh a colour of its own)
+    const grey = clay === "parts" ? [0.35 + 0.6 * ((out.length * 0.618) % 1), 0.35 + 0.6 * ((out.length * 0.381 + 0.3) % 1), 0.35 + 0.6 * ((out.length * 0.236 + 0.6) % 1)] : [0.72, 0.70, 0.68];
+    out.push({ W, N, O, I, axes, name: o.name, col: clay ? grey : m.color ? [m.color.r, m.color.g, m.color.b] : [1, 1, 1], img: clay && !(m.alphaTest > 0) ? null : img, clay,
       uv: A.uv, fx: A.bodyFx || null, vc: m.vertexColors ? A.color : null, at: m.alphaTest || 0, ds: m.side === 2, look: !!m._cbzLook, mat: m,
       spec: m.isMeshPhongMaterial ? [m.specular.r, m.shininess] : null, flip: !(m.map && m.map.flipY === false), cast: o.castShadow });
   });
@@ -275,10 +295,13 @@ export function draw(THREE, scene, cam, o) {
   return buf;
 }
 
-const YAW = { front: 0, threeq: -0.70, threeql: 0.70, side: -Math.PI / 2, threeqback: Math.PI - 0.75, back: Math.PI };
+export const YAW = { front: 0, threeq: -0.70, threeql: 0.70, side: -Math.PI / 2, threeqback: Math.PI - 0.75, back: Math.PI };
+// --light side: one strong lamp from his left and a little above him, so that a shape shows (the default is a soft one from the front)
+const from = (...a) => { const l = Math.hypot(...a); return a.map((x) => x / l); };
+export const LIGHT = { side: { amb: 0.27, lights: [[from(4.2, 3.0, 1.9), 0.66, [1, 0.98, 0.95]], [from(-3.5, 1.6, 2.2), 0.13, [0.80, 0.87, 1]], [from(-1.5, 2.5, -4), 0.16, [0.80, 0.87, 1]]] } };
 const FRAME = {        // [gap between people, camera y, look y, distance, fov, head-height alignment or null]
-  body: [0.86, 1.02, 0.92, 4.4, 30, null], figure: [0.82, 1.20, 1.15, 3.2, 30, null], chest: [0.86, 1.46, 1.36, 2.3, 30, 1.62], arm: [0.7, 1.30, 1.22, 1.5, 30, 1.62],
-  face: [0.42, 1.60, 1.585, 1.25, 30, 1.60], head: [0.40, 1.60, 1.60, 0.85, 30, 1.60], hips: [0.78, 0.98, 0.86, 2.4, 30, null], legs: [0.62, 0.62, 0.42, 1.75, 30, null], play: [0.95, 1.95, 1.05, 3.6, 42, null],
+  body: [0.86, 1.02, 0.92, 4.4, 30, null], tall: [0.80, 0.98, 0.915, 3.55, 30, null], figure: [0.82, 1.20, 1.15, 3.2, 30, null], chest: [0.86, 1.46, 1.36, 2.3, 30, 1.62], arm: [0.7, 1.30, 1.22, 1.5, 30, 1.62],
+  elbow: [0.62, 1.25, 1.14, 1.15, 30, 1.62], collar: [0.44, 1.50, 1.43, 0.95, 30, 1.60], throat: [0.30, 1.47, 1.405, 0.55, 30, 1.60], face: [0.42, 1.60, 1.585, 1.25, 30, 1.60], head: [0.40, 1.60, 1.60, 0.85, 30, 1.60], hips: [0.78, 0.98, 0.86, 2.4, 30, null], legs: [0.62, 0.62, 0.42, 1.75, 30, null], play: [0.95, 1.95, 1.05, 3.6, 42, null],
 };
 /* page(P, {who, views, frame, fit, pose, w, h, ...}) -> rgb of the stacked views */
 export function page(P, o) {
@@ -307,7 +330,7 @@ export function page(P, o) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const A = {}; for (let i = 2; i < process.argv.length; i++) if (process.argv[i].startsWith("--")) { const k = process.argv[i].slice(2); A[k] = process.argv[i + 1] && !process.argv[i + 1].startsWith("--") ? process.argv[++i] : true; }
   const sz = String(A.size || "1280x800").split("x").map(Number);
-  const r = page(loadPeople(), { who: String(A.who || "m:average,f:average").split(","), views: String(A.view || "front").split(","), frame: A.frame || "body", fit: A.fit || "gym", pose: A.pose, lod: +A.lod || 1, clay: !!A.clay, w: sz[0], h: sz[1], ss: +A.ss || 2 });
+  const r = page(loadPeople(), { who: String(A.who || "m:average,f:average").split(","), views: String(A.view || "front").split(","), frame: A.frame || "body", fit: A.fit || "gym", pose: A.pose, lod: +A.lod || 1, ...LIGHT[A.light], clay: A.clay === "parts" ? "parts" : !!A.clay, w: sz[0], h: sz[1], ss: +A.ss || 2 });
   writePNG(String(A.out || "rig.png"), r.w, r.h, r.rgb);
   console.log((A.out || "rig.png") + " " + r.w + "x" + r.h);
 }
