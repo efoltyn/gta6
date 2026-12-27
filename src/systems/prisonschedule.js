@@ -1023,7 +1023,7 @@
   // on somebody else's job (the warden's, an arrest, a yard case, a door)
   function otherJob(gd) {
     return !!(gd._escort || gd._wardenEscort || gd._wardenCall || gd._shakedown || gd._snitchTask ||
-      gd._pcEscort || gd._yardCase || gd._doorCase || gd._wardenDetail);
+      gd._pcEscort || gd._yardCase || gd._doorCase || gd._wardenDetail || gd._shift);
   }
   function freeGuard(gd) {
     return ableGuard(gd) && !gd._duty && !otherJob(gd) && !(gd.hunt > 0) &&
@@ -2002,7 +2002,7 @@
     watchOut();
     towerNotice(step);
     // the morning doors rack once the count is clear (or the trouble is over)
-    if (morningHold && !count && !countDue && !search && !lockdownOn()) {
+    if (morningHold && !count && !countDue && !search && !lockdownOn() && !leverUp()) {
       morningHold = false;
       if (live().cells !== "lock") openCells();
     }
@@ -2029,12 +2029,15 @@
     if (list) for (let i = 0; i < list.length; i++) list[i]._keyed = false;   // the night's key expires
   }
 
+  // an officer you are playing walks the morning count himself, and throws the lever after it (systems/prisonshift.js)
+  function playerCounts(id) { const J = CBZ.prisonShift; return !!(J && J.takesCount && J.takesCount(id)); }
+  function leverUp() { const J = CBZ.prisonShift; return !!(J && J.holdDoors && J.holdDoors()); }
   function apply(b, announce, prev) {
     if (prev === b) prev = null;                  // a replayed block (CBZ.dayJump) starts fresh
     if (b.cells === "lock") { wantLocked = true; morningHold = false; }
     else if (b.cells === "open") {
       // THE MORNING COUNT IS TAKEN IN LOCKED CELLS, then the doors rack
-      if (b.count && v2()) { wantLocked = true; morningHold = true; countDue = b.id; countDueT = 1.0; }
+      if (b.count && v2()) { wantLocked = true; morningHold = true; countDue = playerCounts(b.id) ? null : b.id; countDueT = 1.0; }
       else openCells();
     } else if (b.home === null && wantLocked && !morningHold) {
       // an open day never keeps the cells racked (a clock jumped from 02:00

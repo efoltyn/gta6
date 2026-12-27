@@ -73,7 +73,9 @@
      one function (feature-detected, so load order never matters). ---- */
   CBZ.prisonStaffKey = function () {
     const g = G();
-    return !!(g.mode === "escape" && g.role === "cop" && !g.copKeysPulled);
+    // on a shift they are the ones off the hook in the staff room (systems/prisonshift.js)
+    const J = CBZ.prisonShift;
+    return !!(g.mode === "escape" && g.role === "cop" && !g.copKeysPulled && !(J && J.hasKeys && !J.hasKeys()));
   };
 
   /* ==========================================================
@@ -109,6 +111,8 @@
     const k = kindOf(s);
     if (k === "cell") {
       if (!sealed) return null;
+      // the one he was sent to, or the one nobody answered in on his count
+      if (role === "cop" && CBZ.prisonShift && CBZ.prisonShift.permits && CBZ.prisonShift.permits(cellOf(s))) return null;
       return lock ? "lockdown" : night ? "night" : "count";
     }
     if (k === "gate") {

@@ -909,6 +909,7 @@ document.body.appendChild(b);}}catch(e){}})();
      CBZ.prisonRoof for its own ceiling); BEFORE prisonschedule.js, whose
      block ids it reads at runtime. -->
 <script src="src/world/adminwing.js?v=people2+career1226"></script>
+<script src="src/world/shiftroom.js?v=real1227"></script> <!-- the staff room's gear wall, time clock and evidence box, and the tier's door lever -->
 
 <!-- THE COMPOUND'S REAL SIZE (owner 2026-08-11: "the prison should be bigger…
      think of scale of human vs prison size"). 92x195 m of authored prison was
@@ -1110,6 +1111,10 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/interactions.js?v=people2+trunkped1214+fix1214"></script>
 <!-- A door opened off the clock is noticed (systems/prisondoorwatch.js); after interactions.js (the door registry). -->
 <script src="src/systems/prisondoorwatch.js?v=big1225+jail4"></script>
+<!-- playing the officer: what his hands do, the shift he works, the men on it -->
+<script src="src/systems/officerkit.js?v=real1227"></script>
+<script src="src/systems/prisonshift.js?v=real1227"></script>
+<script src="src/systems/prisonshift_men.js?v=real1227"></script>
 <!-- THE LIFT, AS A MACHINE (no THREE, no DOM): call / go / park, the doors'
      holds. city/elevators.js and world/disaster_arena.js are its two bodies;
      both load after this. -->

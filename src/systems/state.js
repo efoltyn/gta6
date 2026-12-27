@@ -211,7 +211,7 @@
     if (role === "cop") g.inventory["Guard Torch"] = 1;
     CBZ.refreshInventory();
     el.bar.style.width = "0%";
-    CBZ.setObjective(role === "cop" ? "Patrol the block." : "");   // nobody tells you the way out (owner, 2026-09-28)
+    CBZ.setObjective("");   // nobody tells you the way out (owner, 2026-09-28); an officer has a sergeant (systems/prisonshift.js)
 
     const spawn = role === "cop" ? CBZ.COP_SPAWN : CBZ.SPAWN;
     player.pos.copy(spawn); player.vy = 0; player.grounded = true;

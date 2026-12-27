@@ -1387,6 +1387,10 @@
       return true;
     }
 
+    // ---- AN ERRAND OF THE OFFICER YOU ARE PLAYING (systems/prisonshift.js):
+    // standing roll call, sweeping the yard, coming when you call.
+    if (g._shift && CBZ.prisonShift && CBZ.prisonShift.guardStep(g, dt)) { noteState(g, "duty"); updateFlashlight(g, dt); return true; }
+
     // ---- A SCHEDULE JOB (systems/prisonschedule.js): walking the count, or
     // sending a man where the timetable wants him. That file walks his legs;
     // he still sees (perceive above) and a hunt above still comes first.
