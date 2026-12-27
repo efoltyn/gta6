@@ -1627,9 +1627,9 @@
     "  float nh = max(dot(N, H), 0.0), vh = max(dot(V, H), 0.05), nl = max(dot(N, uGlintDir), 0.0);",
     "  float spec = 3.14159265 * cbzGGX(nh, m2) * cbzSchlick(vh) * nl / (4.0 * vh * vh);",
     // (its own path and nothing beside it: how steep a facet has to be to send it here, against how steep this sea's are)
-    "  spec *= 1.0 - smoothstep(0.17, 0.36, sqrt(max(0.0, 1.0 - H.y * H.y)) / max(H.y, 0.05));",
+    "  spec *= 1.0 - smoothstep(0.14, 0.32, sqrt(max(0.0, 1.0 - H.y * H.y)) / max(H.y, 0.05));",
     // (by the eye a glint is a shape on a ripple, which the normal draws; only farther off is it a point)
-    "  if (spec > 0.004) col += uGlintRad * spec * mix(1.0, cbzSparks(P.xz, eyeD * uPixAng, fp, t), smoothstep(9.0, 40.0, eyeD));",
+    "  if (spec > 0.004) col += uGlintRad * spec * mix(1.0, cbzSparks(P.xz, eyeD * uPixAng, fp, t), 0.6 * smoothstep(9.0, 40.0, eyeD));",
     // (no foam, no look at it: it was four noises and two pictures for every pixel of the sea)
     "  float foA = 0.0;",
     "  if (foam > 0.002) {",
