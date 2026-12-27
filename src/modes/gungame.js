@@ -644,7 +644,7 @@
         vx: dx * sp - dz * side, vy: 1.2 + rand() * 1.2, vz: dz * sp + dx * side,
         source: "gungame-death", sound: "shell", corpseCollision: true,
       });
-      drops.push(prop);
+      drops.push(prop); b._dropped = prop;
       while (drops.length > DROP_CAP) disposeDrop(drops.shift());
     } catch (e) { console.error("[gungame drop]", e); }
   }
@@ -749,6 +749,9 @@
   }
   function respawnBot(b) {
     const p = spawnPoint(b);
+    // his body is gone from where he fell: the gun beside it has nothing left
+    // to rest against, and stops measuring itself against everybody every frame
+    const old = b._dropped && b._dropped.userData && b._dropped.userData.weaponBody; if (old) old.corpseCollision = false; b._dropped = null;
     freshBody(b);
     b.dead = false; b.hp = 100; b._hpSeen = 100; b.ko = 0; b.respawnT = 0;
     if (CBZ.vitals) CBZ.vitals.reset(b);          // a fresh body: no bleeds, no daze

@@ -59,13 +59,13 @@
        pace   how fast he gets about                    burst rounds per pull (1 = most)
        bash   would sooner hit you with the gun */
   const PEOPLE = [
-    { name: "Walt", hab: { react: 0.29, hand: 0.95, pull: 0.8, nerve: 0.55, push: 0.15, flank: 0.1, camp: 0.95, cover: 0.8, hop: 0.03, look: 0.5, show: 0.15, hunt: 0.1, pace: 0.3, burst: 0.8, bash: 0 },
+    { name: "Walt", hab: { react: 0.26, hand: 0.8, pull: 0.75, nerve: 0.65, push: 0.2, flank: 0.1, camp: 0.95, cover: 0.8, hop: 0.03, look: 0.5, show: 0.15, hunt: 0.1, pace: 0.3, burst: 0.8, bash: 0 },
       look: { build: "m", age: 57, physique: "heavy", stature: 1.0, skin: 0xe8b58c, hair: 0x8f8b86, hairStyle: "short", beard: "full", torso: 0x5d4a33, collar: 0x5d4a33, arms: 0x5d4a33, legs: 0x2e3b52, shoes: 0x3a3129, hat: "flatcap", hatColor: 0x4b4a44 } },
     { name: "Tasha", hab: { react: 0.2, hand: 1.12, pull: 0.25, nerve: 0.85, push: 0.95, flank: 0.2, camp: 0, cover: 0.1, hop: 0.9, look: 0.15, show: 0.6, hunt: 0.4, pace: 1, burst: 1.2, bash: 0.2 },
       look: { build: "f", age: 24, physique: "athletic", stature: 0.98, skin: 0x8a5a3a, hair: 0x17130f, hairStyle: "pony", torso: 0xb0402e, collar: 0xb0402e, arms: 0x8a5a3a, legs: 0x1e1f22, shoes: 0xc9c5bc } },
     { name: "Imre", hab: { react: 0.25, hand: 1.0, pull: 0.55, nerve: 0.6, push: 0.45, flank: 0.95, camp: 0.1, cover: 0.5, hop: 0.25, look: 0.6, show: 0.1, hunt: 0.3, pace: 0.7, burst: 0.9, bash: 0.1 },
       look: { build: "m", age: 38, physique: "slim", stature: 1.03, skin: 0xf0c39a, hair: 0x4a3526, hairStyle: "short", beard: "stubble", torso: 0x2b3b36, collar: 0x2b3b36, arms: 0x2b3b36, legs: 0x33302b, shoes: 0x1f1d1b, hat: "beanie", hatColor: 0x24282c } },
-    { name: "Benny", hab: { react: 0.2, hand: 1.4, pull: 0.05, nerve: 0.08, push: 0.3, flank: 0.2, camp: 0.3, cover: 0.65, hop: 0.45, look: 0.95, show: 0, hunt: 0, pace: 0.65, burst: 1.9, bash: 0 },
+    { name: "Benny", hab: { react: 0.19, hand: 1.25, pull: 0.05, nerve: 0.08, push: 0.3, flank: 0.2, camp: 0.3, cover: 0.65, hop: 0.45, look: 0.95, show: 0, hunt: 0, pace: 0.65, burst: 1.9, bash: 0 },
       look: { build: "m", age: 21, physique: "slim", stature: 0.95, skin: 0xf2cbb0, hair: 0x7a4a2e, hairStyle: "curly", torso: 0x7f8f98, collar: 0x7f8f98, arms: 0x7f8f98, legs: 0x5f5543, shoes: 0x55595e, hat: "cap", hatColor: 0x3b5470, hatBack: true } },
     { name: "Nora", hab: { react: 0.29, hand: 0.72, pull: 0.95, nerve: 0.95, push: 0.4, flank: 0.3, camp: 0.35, cover: 0.45, hop: 0, look: 0.4, show: 0, hunt: 0.3, pace: 0.4, burst: 0.6, bash: 0 },
       look: { build: "f", age: 43, physique: "average", stature: 1.02, skin: 0xf0c39a, hair: 0x6b5a48, hairStyle: "bun", torso: 0x3f4a2a, collar: 0x3f4a2a, arms: 0x3f4a2a, legs: 0x46494e, shoes: 0x3a3129 }, eyes: "eyepro" },
@@ -73,7 +73,7 @@
       look: { build: "m", age: 29, physique: "muscular", stature: 1.04, skin: 0x6b4a32, hair: 0x121315, hairStyle: "locs", beard: "goatee", torso: 0x1f2a3a, collar: 0xb9862f, arms: 0x1f2a3a, legs: 0x1e1f22, shoes: 0xb9b4a8 }, kit: ["softVest"] },
     { name: "Paulie", hab: { react: 0.27, hand: 1.25, pull: 0.3, nerve: 0.9, push: 0.85, flank: 0.25, camp: 0, cover: 0.1, hop: 0.1, look: 0.15, show: 0.8, hunt: 0.5, pace: 0.8, burst: 1.3, bash: 1 },
       look: { build: "m", age: 45, physique: "big", stature: 1.02, skin: 0xd8a177, hair: 0x2a2018, bald: true, beard: "goatee", torso: 0xcfcabf, collar: 0xcfcabf, arms: 0xd8a177, legs: 0x3a4456, shoes: 0x1f1d1b } },
-    { name: "Wen", hab: { react: 0.23, hand: 0.9, pull: 0.65, nerve: 0.5, push: 0.35, flank: 0.35, camp: 0.25, cover: 1, hop: 0.15, look: 0.65, show: 0.1, hunt: 0.2, pace: 0.55, burst: 0.9, bash: 0 },
+    { name: "Wen", hab: { react: 0.21, hand: 0.82, pull: 0.55, nerve: 0.62, push: 0.45, flank: 0.35, camp: 0.25, cover: 1, hop: 0.15, look: 0.65, show: 0.1, hunt: 0.2, pace: 0.55, burst: 0.9, bash: 0 },
       look: { build: "f", age: 31, physique: "slim", stature: 0.96, skin: 0xe6b98f, hair: 0x121315, hairStyle: "bob", torso: 0x4f3a5c, collar: 0x4f3a5c, arms: 0x4f3a5c, legs: 0x28303f, shoes: 0x2f3236 }, eyes: "round" },
     { name: "Cole", hab: { react: 0.21, hand: 0.8, pull: 0.6, nerve: 0.7, push: 0.6, flank: 0.5, camp: 0.1, cover: 0.6, hop: 0.5, look: 0.5, show: 0.3, hunt: 0.5, pace: 0.75, burst: 1.0, bash: 0.1 },
       look: { build: "m", age: 34, physique: "athletic", stature: 1.0, skin: 0xc08a5a, hair: 0x2a2018, hairStyle: "crop", beard: "stubble", torso: 0x4b5320, collar: 0x4b5320, arms: 0x4b5320, legs: 0x6b5b3e, shoes: 0x5a4a36 }, kit: ["plateCarrier", "helmet"] },
@@ -314,7 +314,9 @@
     if (e !== b.foe || !b.foeSeen) {
       const S = b.sty, was = e === b.foe && b.lostT < 2;
       const ready = was || (e === b.hurtBy && b.hurtT < 1.5) || b.gun === "up";
-      if (!b.foeSeen || e !== b.foe) b.react = Math.max(b.react, S.react * (was ? 0.45 : ready ? 0.8 : 1.15) * (1.4 - 0.65 * sharp(e)) + rand() * 0.12);
+      // his gun was already on that doorway: whoever walks into it is late
+      const laid = b.gun === "up" && b.upT > 0.3 && b.speed < 1.6 && Math.abs(wrap(Math.atan2(e.pos.x - b.pos.x, e.pos.z - b.pos.z) - gunYaw(b))) < 0.4;
+      if (!b.foeSeen || e !== b.foe) b.react = Math.max(b.react, S.react * (was ? 0.45 : laid ? 0.5 : ready ? 0.8 : 1.15) * (1.4 - 0.65 * sharp(e)) + rand() * 0.12);
       if (e !== b.foe) { b.track = 0; b.hn = 0; b.footT = 0; b.shotsAt = 0; b.hush = 0; b.aimUp = rand() < 0.1 + 0.3 * S.pull * (S.hand < 1 ? 1 : 0.3) ? 0.44 : (rand() - 0.5) * 0.24; b.burst = 0; }
       b.beat = null; b.beatWait = 0;
       if (CBZ.faceMood) CBZ.faceMood(b.char, S.nerve < 0.3 ? "fear" : S.push > 0.75 || S.show > 0.8 ? "angry" : "hard", 1, 2600);
@@ -558,7 +560,7 @@
     if (!b.w || b.rl) return;
     const cap = b.w.magSize || 10; if (b.mag >= cap) return;
     const per = b.w.shellReload ? 1 : 0;
-    b.rl = { t: 0, dur: Math.max(0.42, (b.w.reload || 1.2)) * (per ? 1.25 : 1.12 + 0.25 * (1 - b.sty.nerve)), per: per, out: false, seat: false };
+    b.rl = { t: 0, dur: Math.max(0.42, (b.w.reload || 1.2)) * (per ? 1.25 : 1.12 + 0.25 * (1 - b.sty.nerve)), per: per, out: false, seat: false, first: true, last: !per };
     b.burst = 0; b.bolt = -1; ST.reload++; if (b.plan === "cover") ST.reloadCover++;
     if (nearEar(b, 30)) CBZ.sfxAt("reload", b.pos.x, b.pos.z, { volume: 0.75, force: true, ghost: true });
     noise(b, b.pos.x, b.pos.z, 11, "reload");
@@ -566,11 +568,13 @@
   function reloadTick(b, dt) {
     const r = b.rl; if (!r) return;
     r.t += dt;
+    // shell by shell: the gun stays down at his chest until he has decided this one is the last
+    if (r.per && r.t < r.dur * 0.8) r.last = b.mag + 1 >= (b.w.magSize || 6) || (b.foeSeen && b.mag >= 1);
     if (r.t < r.dur) return;
     if (r.per) {
       b.mag++;
-      if (b.mag >= (b.w.magSize || 6) || (b.foeSeen && b.mag >= 2)) { b.rl = null; b.fireCD = Math.max(b.fireCD, 0.25); }
-      else { r.t = 0; r.seat = false; if (nearEar(b, 24)) CBZ.sfxAt("reload", b.pos.x, b.pos.z, { volume: 0.4, force: true, ghost: true }); }
+      if (r.last) { b.rl = null; b.fireCD = Math.max(b.fireCD, 0.25); }
+      else { r.t = 0; r.seat = false; r.first = false; if (nearEar(b, 24)) CBZ.sfxAt("reload", b.pos.x, b.pos.z, { volume: 0.4, force: true, ghost: true }); }
     } else { b.mag = b.w.magSize || 10; b.rl = null; b.fireCD = Math.max(b.fireCD, 0.12); }
   }
   // his feet while they are shooting at each other
@@ -776,7 +780,7 @@
         // sitting still is work: he wipes his face, looks the gun over
         if (!b.beat && rand() < 0.014) beat(b, rand() < 0.5 ? "loose" : "check");
         if (b.w && b.mag < cap && !b.rl && b.lostT > 3) reload(b);
-        if (b.postT <= 0) { b.post = null; b.plan = "roam"; }
+        if (b.postT <= 0 || (b.lostT > 14 && b.postT < 14 && heatSeen(p.x, p.z) < 1.5)) { b.post = null; b.plan = "roam"; }        // nobody comes this way
       } else { go(b, p.x, p.z, S.pace > 0.5 ? "run" : "walk"); b.gun = "low"; if (b.gx == null) b.post = null; }
       return;
     }
@@ -794,7 +798,7 @@
     }
     if (rand() < S.camp && posts.length) {
       let best = null, bs = -1e9;
-      for (const p of posts) { const v = p.s * 0.5 - Math.hypot(p.x - b.pos.x, p.z - b.pos.z) * 0.8 - Math.max(0, 60 - (clock - p.usedT)) + rand() * 14; if (v > bs) { bs = v; best = p; } }
+      for (const p of posts) { const v = p.s * 0.5 - Math.hypot(p.x - b.pos.x, p.z - b.pos.z) * 0.8 - Math.max(0, 60 - (clock - p.usedT)) + rand() * 14 + heatSeen(p.x, p.z); if (v > bs) { bs = v; best = p; } }
       if (best) { best.usedT = clock; b.post = best; b.plan = "post"; b.postT = 9 + rand() * 16 * S.camp + 6 * S.camp; return; }
     }
     const N = gg.nav; if (!N || !N.open.length) return;
@@ -809,6 +813,12 @@
       if (v > bs) { bs = v; bx = x; bz = z; }
     }
     go(b, bx, bz, roamPace(b)); b.roamT = 9;
+  }
+  // a spot is worth more with the shooting a street's width in front of it
+  function heatSeen(x, z) {
+    let v = 0;
+    for (let i = 0; i < HEAT.length; i++) { const h = HEAT[i]; if (clock - h.t > 20) continue; const d = Math.hypot(h.x - x, h.z - z); if (d > 6 && d < 34) v += 2.4 * (1 - Math.abs(d - 18) / 18); }
+    return v;
   }
   function roamPace(b) { const S = b.sty; return S.pace > 0.75 ? "sprint" : S.pace > 0.42 ? "run" : "walk"; }
 
@@ -1125,6 +1135,8 @@
     if (key !== b.jKey) { b.JF.set(b.J0); b.jT = b.jKey ? 0 : 9; b.jD = dur; b.jKey = key; }
     b.jT += dt;
     if (b.jT < b.jD) { _bk = smooth(b.jT / b.jD); joints(ch, mix, b.JF, 0); ch.parts.ra.position.z = lerp(b.JF[24], ch.parts.ra.position.z, _bk); ch.parts.la.position.z = lerp(b.JF[25], ch.parts.la.position.z, _bk); }
+    // shot again where he lies, his arms start covering up all over: they follow, they do not restart
+    else if (b.down === 2 && key === "own" && b.J0[3]) { _bk = 1 - Math.exp(-dt * 17); joints(ch, mix, b.J0, 0); }
     snap(b, ch, b.J0);
   }
   const RISE = { sidearm: 0.17, deagle: 0.22, smg: 0.2, shotgun: 0.24, carbine: 0.22, ak47: 0.25, lmg: 0.36, sniper: 0.32 };
@@ -1135,7 +1147,7 @@
     if (!rows) return;
     if (cyc < 0) {
       // the gun comes in to the chest and turns to show the part he is working on
-      const w = smooth(Math.min(p, 1 - p) / 0.12), pf = ch.profile, sc = pf && pf.torsoH ? (pf.legUp + pf.legLo + pf.torsoH) / 1.9 : 1;
+      const w = smooth(Math.min(b.rl && !b.rl.first ? 1 : p / 0.12, b.rl && !b.rl.last ? 1 : (1 - p) / 0.12)), pf = ch.profile, sc = pf && pf.torsoH ? (pf.legUp + pf.legLo + pf.torsoH) / 1.9 : 1;
       const k = rec.atCharge && rec.charge ? smooth(Math.min((p - rec.charge[0] + 0.05) / 0.05, (rec.charge[1] + 0.04 - p) / 0.04)) : 0, A0 = rec.at, A1 = rec.atCharge || rec.at, st = RL.styleOf(prop);
       if (rec.at && w > 0) {
         prop.updateWorldMatrix(true, false); prop.getWorldQuaternion(_q0);
@@ -1543,6 +1555,9 @@
         // a shake of the head, or a nod to whoever did it
         ch.neck.rotation.x = (S.nerve > 0.6 && S.show < 0.5 ? 0.12 + 0.2 * Math.max(0, Math.sin(t * 4)) * Math.exp(-t * 0.6) : 0.34) * k;
         ch.neck.rotation.y = S.show > 0.4 || S.nerve < 0.3 ? 0.32 * Math.sin(t * 5.5) * Math.exp(-t * 0.8) * k : 0;
+        // and then a look over at whoever won it, if he is anywhere about
+        const w = gg.bots.find((o) => o.name === gg.winner && !o.dead) || (gg.winner === "You" || gg.winner === "player" ? YOU : null);
+        if (w && w !== b) { const q = wrap(Math.atan2(w.pos.x - b.pos.x, w.pos.z - b.pos.z) - b.group.rotation.y), m = smooth((t - 1.1 - S.pull * 0.6) / 0.6); if (Math.abs(q) < 1.7 && Math.hypot(w.pos.x - b.pos.x, w.pos.z - b.pos.z) < 22) { ch.neck.rotation.y += clamp(q, -0.9, 0.9) * m; ch.neck.rotation.x *= 1 - 0.8 * m; } }
       }
     }
   });
