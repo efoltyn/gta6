@@ -227,14 +227,32 @@
     // cloth's picture is there says which it is (city/clothes.js WEAVE): pin stripe, chalk stripe, windowpane, glen check, each once for
     // the body and once for a limb. On the body a line keeps to its place across him, over the shoulder too, and on his side to its
     // place from back to front, fading out where the one goes over into the other; on a limb it runs down it, the same number all round. A line thinner than a dot is
-    // that much fainter, and lines closer than two dots are one even tone.
+    // that much fainter, and lines closer than two dots are one even tone. (edge: beside a button or a seam the picture runs from one opaqueness into
+    // the other and would name every weave between them: plain there.)
+    // AND TWO PRINTS. An aloha shirt: leaves cut into fingers, a tone off the cloth, and blooms as broad as a palm over them, pale on a
+    // dark cloth and red on a light one; wrap: how many go round a limb. Camouflage: its own cloth in four tones, long blots that run right round him
+    "vec3 cbzAloha( vec3 c, vec2 q, float w, float wrap ) {\n" +
+    "\tfloat pale = smoothstep( 0.40, 0.58, dot( c, vec3( 0.30, 0.59, 0.11 ) ) ), e = max( w / 0.085, 0.02 ), leaf = 0.0, bloom = 0.0, heart = 0.0, rib = 0.0; vec2 g = q / 0.085, i0 = floor( g - 0.5 );\n" +
+    "\tfor ( int j = 0; j < 4; j ++ ) { vec2 i = i0 + vec2( float( j & 1 ), float( j >> 1 ) ), id = i; if ( wrap > 0.0 ) id.x = mod( id.x, wrap );\n" +
+    "\t\tvec2 h = fract( sin( vec2( dot( id, vec2( 12.71, 31.17 ) ), dot( id, vec2( 26.95, 18.33 ) ) ) + 1.7 ) * 437.585 ), d = g - i - 0.5 - ( h - 0.5 ) * 0.5; float t = 6.2832 * h.x + 3.0 * h.y, cs = cos( t ), sn = sin( t ); d = vec2( cs * d.x + sn * d.y, cs * d.y - sn * d.x );\n" +
+    "\t\tif ( h.y > 0.45 ) { float r = length( d ), a = abs( cos( 2.5 * atan( d.y, d.x + 1.0e-5 ) ) ), R = ( 0.40 + 0.12 * h.x ) * ( 0.52 + 0.48 * sqrt( a ) ), m = 1.0 - smoothstep( R - e, R + e, r ); if ( m > bloom ) { bloom = m; heart = 1.0 - smoothstep( 0.03, 0.17 + e, r ); rib = smoothstep( 0.90, 1.0, a ) * smoothstep( 0.42, 0.10, r ); } }\n" +
+    "\t\telse { float u = d.x / 0.66, v = abs( d.y ), W = 0.33 * sqrt( max( 0.0, 1.0 - u * u ) ) * ( 0.42 + 0.58 * smoothstep( -0.35, 0.35, sin( 17.0 * ( d.x - 0.7 * v ) ) ) ); leaf = max( leaf, 1.0 - smoothstep( W - e, W + e, v ) ); }\n\t}\n" +
+    "\tfloat far = smoothstep( 0.30, 0.80, e ); leaf = mix( leaf, 0.16, far ); bloom = mix( bloom, 0.20, far ); vec3 b = mix( vec3( 0.93, 0.88, 0.77 ), vec3( 0.72, 0.19, 0.14 ), pale );\n" +
+    "\tc = mix( c, mix( c * 0.52, c * vec3( 0.42, 0.60, 0.47 ), pale ), 0.85 * leaf ); b *= 1.0 - 0.16 * rib * ( 1.0 - far ); return mix( c, mix( b, vec3( 0.80, 0.50, 0.12 ), heart * ( 1.0 - far ) ), 0.94 * bloom );\n}\n" +
+    "vec3 cbzCamo( vec3 c, vec3 p, float fine ) {\n" +
+    "\tvec3 q = p * vec3( 25.0, 36.0, 25.0 ); float e = clamp( fine * 30.0, 0.012, 0.5 ), s = 0.10 * ( cbzNoise( p * 150.0 ) - 0.5 );\n" +
+    "\tvec3 n = vec3( cbzNoise( q + 3.0 ), cbzNoise( q.zyx * 1.15 + 11.0 ), cbzNoise( q * 1.4 + 23.0 ) ) + s;\n" +
+    "\tc = mix( c, mix( c * 1.30, vec3( 0.55, 0.50, 0.37 ), 0.55 ), smoothstep( 0.585 - e, 0.585 + e, n.x ) ); c = mix( c, mix( c * 0.6, vec3( 0.29, 0.21, 0.13 ), 0.6 ), smoothstep( 0.60 - e, 0.60 + e, n.y ) );\n" +
+    "\treturn mix( c, c * 0.30 + vec3( 0.030, 0.034, 0.026 ), smoothstep( 0.665 - e, 0.665 + e, n.z ) );\n}\n" +
     "float cbzThread( float x, float w, float P, float h ) { float d = abs( fract( x / P ) - 0.5 ) * P; return mix( clamp( ( min( d + 0.5 * w, h ) - max( d - 0.5 * w, - h ) ) / w, 0.0, 1.0 ), 2.0 * h / P, smoothstep( 0.30, 0.80, w / P ) ); }\n" +
     "vec3 cbzWeave( vec3 c, float a, vec3 p, vec3 px, vec3 py ) {\n" +
-    "\tfloat k = floor( ( 232.0 - a * 255.0 ) * 0.25 ); if ( k < 0.0 || k > 7.0 ) return c; float kind = floor( k * 0.5 );\n" +
+    "\tfloat k = floor( ( 232.0 - a * 255.0 ) * 0.25 ); if ( k < 0.0 || k > 11.0 ) return c; float kind = floor( k * 0.5 );\n" +
+    "\tif ( kind > 4.5 ) return cbzCamo( c, p, max( length( px ), length( py ) ) );\n" +
     "\tvec2 q = p.xy, w = abs( px.xy ) + abs( py.xy ); float on = 1.0;\n" +
-    "\tif ( k > 2.0 * kind + 0.5 ) { float r = max( 1.0e-5, dot( p.xz, p.xz ) ), turn = ( kind < 0.5 ? 0.400 : kind < 1.5 ? 0.414 : kind < 2.5 ? 0.364 : 0.352 ) / 6.2831853; q.x = atan( p.x, p.z ) * turn; w.x = turn * ( abs( p.z * px.x - p.x * px.z ) + abs( p.z * py.x - p.x * py.z ) ) / r; }\n" +
+    "\tif ( k > 2.0 * kind + 0.5 ) { float r = max( 1.0e-5, dot( p.xz, p.xz ) ), turn = ( kind < 0.5 ? 0.400 : kind < 1.5 ? 0.414 : kind < 2.5 ? 0.364 : kind < 3.5 ? 0.352 : 0.340 ) / 6.2831853; q.x = atan( p.x, p.z ) * turn; w.x = turn * ( abs( p.z * px.x - p.x * px.z ) + abs( p.z * py.x - p.x * py.z ) ) / r; }\n" +
     "\telse { vec3 n = cross( px, py ); float s = smoothstep( 0.78, 0.92, abs( n.x ) * inversesqrt( max( 1.0e-24, dot( n, n ) ) ) ); on = abs( 2.0 * s - 1.0 ); if ( s > 0.5 ) { q.x = p.z; w.x = abs( px.z ) + abs( py.z ); } }\n" +
     "\tw = max( w, vec2( 2.0e-4 ) );\n" +
+    "\tif ( kind > 3.5 ) return cbzAloha( c, q, max( w.x, w.y ), k > 2.0 * kind + 0.5 ? 4.0 : 0.0 );\n" +
     "\tif ( kind < 1.5 ) return mix( c, c * 0.4 + vec3( 0.50, 0.51, 0.53 ), on * ( kind < 0.5 ? 0.46 * cbzThread( q.x, w.x, 0.0125, 0.0005 ) : 0.34 * cbzThread( q.x, w.x, 0.0230, 0.0010 ) ) );\n" +
     "\tif ( kind < 2.5 ) return mix( c, c * 0.5 + vec3( 0.46, 0.47, 0.49 ), 0.26 * max( on * cbzThread( q.x, w.x, 0.052, 0.0009 ), cbzThread( q.y, w.y, 0.060, 0.0009 ) ) );\n" +
     "\tvec2 f = fract( q / 0.044 ), e = max( w / 0.044, vec2( 0.03 ) ), b = smoothstep( - e, e, 0.25 - abs( f - 0.5 ) ); float g = b.x + b.y - 2.0 * b.x * b.y;\n" +
@@ -460,7 +478,7 @@
     if (!SC || typeof SC.color_pars_fragment !== "string" || typeof SC.color_fragment !== "string") return false;
     if (SC.color_pars_fragment.indexOf("cbzLook") < 0) {
       SC.color_pars_fragment += "\n" + LOOK_GLSL + FX_FPARS;
-      SC.color_fragment += "\n#ifdef CBZ_LOOK\n\t#if defined( LAMBERT ) || defined( STANDARD )\n\t\t#ifdef CBZ_HAIR\n\t\tcbzNV = abs( dot( normalize( vNormal ), normalize( vViewPosition ) ) );\n\t\t#else\n\t\tcbzEven = cbzStretch( dFdx( vBodyP ), dFdy( vBodyP ), dFdx( vViewPosition ), dFdy( vViewPosition ) );\n\t\t#ifdef OPAQUE\n\t\t#ifdef USE_MAP\n\t\t{ vec3 bx = dFdx( vBodyP ), by = dFdy( vBodyP ); if ( diffuseColor.a < 0.95 && vBodyFx.w < 2.0 ) diffuseColor.rgb = cbzWeave( diffuseColor.rgb, diffuseColor.a, vBodyP, bx, by ); }\n\t\t#endif\n\t\t#endif\n\t\t#endif\n\t\tdiffuseColor.rgb = cbzSurface( diffuseColor.rgb, length( vViewPosition ) );\n\t#endif\n\tdiffuseColor.rgb = cbzLook( diffuseColor.rgb );\n\t#ifdef CBZ_HAIR\n\t\tdiffuseColor.rgb += vec3( 0.0115, 0.0102, 0.0098 ); diffuseColor.a = cbzHA;\n\t#endif\n#endif";
+      SC.color_fragment += "\n#ifdef CBZ_LOOK\n\t#if defined( LAMBERT ) || defined( STANDARD )\n\t\t#ifdef CBZ_HAIR\n\t\tcbzNV = abs( dot( normalize( vNormal ), normalize( vViewPosition ) ) );\n\t\t#else\n\t\tcbzEven = cbzStretch( dFdx( vBodyP ), dFdy( vBodyP ), dFdx( vViewPosition ), dFdy( vViewPosition ) );\n\t\t#ifdef OPAQUE\n\t\t#ifdef USE_MAP\n\t\t{ vec3 bx = dFdx( vBodyP ), by = dFdy( vBodyP ); float edge = fwidth( diffuseColor.a ); if ( diffuseColor.a < 0.95 && edge < 0.0008 && vBodyFx.w < 2.0 ) diffuseColor.rgb = cbzWeave( diffuseColor.rgb, diffuseColor.a, vBodyP, bx, by ); }\n\t\t#endif\n\t\t#endif\n\t\t#endif\n\t\tdiffuseColor.rgb = cbzSurface( diffuseColor.rgb, length( vViewPosition ) );\n\t#endif\n\tdiffuseColor.rgb = cbzLook( diffuseColor.rgb );\n\t#ifdef CBZ_HAIR\n\t\tdiffuseColor.rgb += vec3( 0.0115, 0.0102, 0.0098 ); diffuseColor.a = cbzHA;\n\t#endif\n#endif";
       SC.color_pars_vertex += FX_VPARS;
       SC.color_vertex += FX_VERT;
       // (what is cut close lies nearer the skin than the skin's own corners are true: a millimetre toward the eye along the line of sight, where nothing moves on the screen)

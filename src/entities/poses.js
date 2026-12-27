@@ -150,7 +150,7 @@
   // the placard's grip in the body frame (rig units): the stick a forearm out
   // in front of the chest, the left fist below shoulder line, the right above it
   const PLACARD = { z: 0.50, lo: -0.32, hi: -0.04 };
-  const _plA = new THREE.Quaternion(), _plB = new THREE.Quaternion(), _Z = new THREE.Vector3(0, 0, 1);
+  const _Z = new THREE.Vector3(0, 0, 1);
   /* ---- A CIGARETTE, between the first two fingers of the right hand (entities/carry.js cig), its filter at its own
      origin: his hand brings that to his lips (carry.raise). */
   const CIG = { L: 0.092, r: 0.0042, HOLD: { kg: 0.002, how: "cig", r: 0.0042, grip: [0, 0.026, 0], box: [0.009, 0.092, 0.009], mid: [0, 0.046, 0] } };

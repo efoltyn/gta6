@@ -129,7 +129,7 @@
   const NOTE = [0, 2, 1, 1, 1], STRAP = { 2000: 1, 5000: 2, 10000: 0 };      // by compartment: hundreds, fifties, and twenties
   const odd = function (rec, j) { const left = rec.left() | 0; return j >= Math.floor(left / rec.unit); };        // not a full one
   const noteAt = function (rec, j) { return STRAP[rec.unit] != null && !odd(rec, j) ? STRAP[rec.unit] : 3 + NOTE[SLOTS - 1 - COLS[Math.min(SLOTS - 1, Math.floor(j / rec.deep))]]; };
-  const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new V3(), _s = new V3(1, 1, 1), _t = new V3(), _u = new V3();
+  const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new V3(), _s = new V3(1, 1, 1), _t = new V3();
   function local(rec, j, out) {
     const s = rec.shell, g = Math.min(SLOTS - 1, Math.floor(j / rec.deep)), c = COLS[g], l = j - g * rec.deep;
     return out.compose(_p.set(s.x0 + c * s.slot + (hash(j, 3) - 0.5) * 0.004, s.floor + 0.003 + l * CBZ.BILL.thick(STRAP[rec.unit] != null ? 0 : 3), s.z + (hash(j, 5) - 0.5) * 0.010), _q.setFromEuler(_e.set(0, (hash(j, 7) - 0.5) * 0.07, 0)), _s.set(1, 1, 1));

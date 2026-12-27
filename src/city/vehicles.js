@@ -2016,10 +2016,10 @@
     return OCC_MAT;
   }
   // Scratch helpers for building merged anatomical seated human geometries
-  const _occM4 = new THREE.Matrix4(), _occM4b = new THREE.Matrix4(), _occM3 = new THREE.Matrix3();
+  const _occM4b = new THREE.Matrix4(), _occM3 = new THREE.Matrix3();
   const _occQ = new THREE.Quaternion(), _occE = new THREE.Euler(), _occV = new THREE.Vector3();
-  const _occV2 = new THREE.Vector3(), _occV3 = new THREE.Vector3(), _occUp = new THREE.Vector3(0, 1, 0);
-  const _occCol = new THREE.Color(), _occCol2 = new THREE.Color();
+  const _occV2 = new THREE.Vector3(), _occV3 = new THREE.Vector3();
+  const _occCol = new THREE.Color();
   const _occPrims = Object.create(null);
   function occPrim(key, mk) { return _occPrims[key] || (_occPrims[key] = mk()); }
   // the scratch one seated body is written into (occGeo): grown by doubling, kept
@@ -2045,11 +2045,6 @@
     _occSN[o] = nx; _occSN[o + 1] = ny; _occSN[o + 2] = nz;
     _occSC[o] = r0 * kShade; _occSC[o + 1] = g0 * kShade; _occSC[o + 2] = b0 * kShade;
     _occNV++;
-  }
-  function occMixHex(a, b, t) {
-    _occCol.setHex(a); _occCol2.setHex(b);
-    _occCol.lerp(_occCol2, t);
-    return _occCol.getHex();
   }
   function occShadeHex(hex, k) {
     _occCol.setHex(hex).multiplyScalar(k);

@@ -297,7 +297,6 @@
   }
   // a clerk is one of ours (a record with .ps) or anybody's island_venue post
   function clerkBody(c) { return !c ? null : c.ps ? c.ps.body() : c.body ? c.body() : null; }
-  function present(c) { return !!clerkBody(c); }
   function cowed(c) { const b = clerkBody(c); return !b || handsUp(b); }
 
   /* ======================================================================

@@ -294,29 +294,30 @@
   // ---- per-row painter: draws in 0-1 coords of a column region --------------
   function rowPainter(ctx, rowName) {
     const ry0 = ROWS[rowName][0], ry1 = ROWS[rowName][1], rh = ry1 - ry0, X0 = ROWS[rowName][2], RO = ROUND[rowName];
+    // (what is laid thinly over a cloth with a weave leaves it its weave, which is how opaque it is: WEAVE)
+    const ink = (css) => { ctx.fillStyle = css; return !!R.weave && ctx.globalCompositeOperation === "source-over" && typeof css === "string" && (/^rgba\(.*,\s*0?\.\d+\s*\)$/.test(css) || css.length === 9) && !!(ctx.globalCompositeOperation = "source-atop"); };
+    const over = (on) => { if (on) ctx.globalCompositeOperation = "source-over"; };
     function rect(col, x, y, w, h, color) {
       const c = COLS[col], cw = c[1] - c[0];
       // (nothing runs over a row's edge: the next one is another piece of the clothes. The last stripe of a shirt was a dark cap on its sleeves)
       if (y < 0) { h += y; y = 0; } if (y + h > 1) h = 1 - y; if (x < 0) { w += x; x = 0; } if (x + w > 1) w = 1 - x; if (!(h > 0 && w > 0)) return;
-      ctx.fillStyle = color;
-      ctx.fillRect(X0 + c[0] + x * cw, ry0 + y * rh, Math.max(1, w * cw), Math.max(1, h * rh));
+      const on = ink(color);
+      ctx.fillRect(X0 + c[0] + x * cw, ry0 + y * rh, Math.max(1, w * cw), Math.max(1, h * rh)); over(on);
     }
     function poly(col, pts, color) {
-      const c = COLS[col], cw = c[1] - c[0];
-      ctx.fillStyle = color;
+      const c = COLS[col], cw = c[1] - c[0], on = ink(color);
       ctx.beginPath();
       for (let i = 0; i < pts.length; i++) {
         const px = X0 + c[0] + Math.max(0, Math.min(1, pts[i][0])) * cw, py = ry0 + Math.max(0, Math.min(1, pts[i][1])) * rh;
         if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
       }
-      ctx.closePath(); ctx.fill();
+      ctx.closePath(); ctx.fill(); over(on);
     }
     function dot(col, x, y, r, color) {
-      const c = COLS[col], cw = c[1] - c[0];
-      ctx.fillStyle = color;
+      const c = COLS[col], cw = c[1] - c[0], on = ink(color);
       const q = Math.max(1, r * cw), e = q * RO[col] / rh, cut = y - e < 0 || y + e > 1 || x * cw - q < 0 || x * cw + q > cw;
       if (cut) { ctx.save(); ctx.beginPath(); ctx.rect(X0 + c[0], ry0, cw, rh); ctx.clip(); }
-      ctx.beginPath(); if (ctx.ellipse) ctx.ellipse(X0 + c[0] + x * cw, ry0 + y * rh, q, Math.max(1, q * RO[col]), 0, 0, 6.2832); else ctx.arc(X0 + c[0] + x * cw, ry0 + y * rh, q, 0, 6.2832); ctx.fill(); if (cut) ctx.restore();
+      ctx.beginPath(); if (ctx.ellipse) ctx.ellipse(X0 + c[0] + x * cw, ry0 + y * rh, q, Math.max(1, q * RO[col]), 0, 0, 6.2832); else ctx.arc(X0 + c[0] + x * cw, ry0 + y * rh, q, 0, 6.2832); ctx.fill(); if (cut) ctx.restore(); over(on);
     }
     function clear(col, x, y, w, h) {
       const c = COLS[col], cw = c[1] - c[0];
@@ -339,7 +340,8 @@
       ctx.fillStyle = g1; ctx.fillRect(X0, ry0, COLS.side[1], rh);  // cap stays flat-lit
       ctx.restore();
     }
-    return { rect, poly, dot, clear, clearPoly, fill, shade, limb: rowName === "arm" || rowName === "leg" };
+    const R = { rect, poly, dot, clear, clearPoly, fill, shade, weave: null, limb: rowName === "arm" || rowName === "leg" };
+    return R;
   }
 
   // ============================================================
@@ -377,7 +379,7 @@
      a finger, broader still where the cloth is drawn out over the shoulder. The cloth says by how opaque it is which weave it has, and
      the shader draws the lines, true to size, in the body's own metres (world/materials.js cbzWeave). Whatever is painted over it
      afterwards is opaque again, so a button, a shirt and a tie have none. */
-  const WEAVE = { pinstripe: 230, chalk: 222, windowpane: 214, glen: 206 };      // (of 255; four less on a sleeve or a trouser leg, where the lines run round the limb)
+  const WEAVE = { pinstripe: 230, chalk: 222, windowpane: 214, glen: 206, aloha: 198, camo: 190 };      // (of 255; four less on a sleeve or a trouser leg, where the lines run round the limb)
   function weaveOver(R, ctx, kind, y, h) {
     ctx.save(); ctx.globalCompositeOperation = "destination-out"; const css = "rgba(0,0,0," + ((255 - WEAVE[kind] + (R.limb ? 4 : 0)) / 255).toFixed(4) + ")";
     for (const col of ["front", "back", "side"]) R.rect(col, 0, y || 0, 1, h != null ? h : 1, css);
@@ -387,7 +389,6 @@
     if (kind === "solid" || !kind) return;
     if (WEAVE[kind]) return weaveOver(R, ctx, kind);
     ctx.save(); ctx.globalCompositeOperation = "source-atop";
-    const light = tone(bodyHex, 0.22), dark = tone(bodyHex, -0.18);
     if (kind === "linen" || kind === "tweed") {
       // Low contrast cross threads on flax, paired check on the tweed.
       const check = kind === "tweed";
@@ -574,8 +575,6 @@
     const jc = hx(jacketHex), ctx = opts.ctx;
     A.fill(jc);
     if (ctx) patternRow(A, ctx, jacketHex, opts.pattern);
-    A.rect("front", 0, 0.03, 1, 0.012, tone(jacketHex, -0.2));     // the sleeve head seam
-    A.rect("side", 0, 0.03, 1, 0.012, tone(jacketHex, -0.2));
     A.rect("side", 0.64, 0.86, 0.12, 0.09, tone(jacketHex, -0.4));   // the cuff vent and its buttons
     // a centimetre of shirt cuff past the sleeve, a satin-cuffed dinner shirt a touch more
     const cw = cuff ? 0.045 : 0.03;
@@ -1353,43 +1352,29 @@
     return { torso: 1, arms: 1, legs: 1 };
   };
 
-  // ---- SOLDIER: digital UCP camo — mottled gray/tan/sage pixel blocks ------
+  // ---- SOLDIER: camouflage, and what is sewn on it ------
   // (websearch: ~50% gray, 25% tan, 25% sage green, a pixelated/blocky mix).
   PAINT.soldier = function (P, c) {
     const base = (c && c.torso != null) ? c.torso : 0x4a5238, bc = hx(base);
-    // a tiny deterministic blot field (no per-frame RNG; the canvas is built
-    // once and cached) — gray/tan/sage chips scattered over the base.
-    const CHIPS = ["#6f7264", "#8a8470", "#5b6347", "#9a9482", "#454b38"];
-    function camo(R, n) {
-      R.fill(bc);
-      let seed = (base & 0xffff) ^ 0x9e37;
-      const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
-      for (const col of ["front", "back", "side", "cap"]) {
-        for (let i = 0; i < n; i++) {
-          const x = rnd(), y = rnd(), w = 0.08 + rnd() * 0.1, h = 0.05 + rnd() * 0.07;
-          R.rect(col, x, y, w, h, CHIPS[(rnd() * CHIPS.length) | 0]);
-        }
-      }
-      R.shade();
-    }
+    const camo = (R) => { R.fill(bc); weaveOver(R, P.ctx, "camo"); R.shade(); };      // (four tones of its own cloth: WEAVE)
     // the combat shirt: centre zip from the notch, two SLANTED chest pockets
     // on the upper chest (pocket-flap + edge in shade, not solid slabs, so the
     // camo still reads through), the sleeve pocket on the OUTSIDE of the upper
     // arm, elbow and knee patches where the joints bend, the cargo pocket on
     // the outside of the thigh, and the trousers bloused into the boots
     const T = P.T, A = P.A, L = P.L, sh = "rgba(0,0,0,0.22)", edge = "rgba(0,0,0,0.38)";
-    camo(T, 22);
+    camo(T);
     T.rect("front", 0.49, 0.07, 0.02, 0.93, edge);
     for (const s of [-1, 1]) {
       const x0 = 0.5 + s * 0.08, x1 = 0.5 + s * 0.34;
       T.poly("front", [[x0, 0.25], [x1, 0.22], [x1, 0.36], [x0, 0.39]], sh);
       T.poly("front", [[x0, 0.25], [x1, 0.22], [x1, 0.24], [x0, 0.27]], edge);
     }
-    camo(A, 8);
+    camo(A);
     A.rect("side", 0.14, 0.1, 0.72, 0.22, sh); A.rect("side", 0.14, 0.1, 0.72, 0.03, edge);   // sleeve pocket
     A.rect("back", 0.18, 0.56, 0.64, 0.16, sh);                                  // elbow patch
     hemBand(A, edge, 0.95, 0.05);
-    camo(L, 12);
+    camo(L);
     L.rect("side", 0.16, 0.26, 0.68, 0.2, sh); L.rect("side", 0.16, 0.26, 0.68, 0.035, edge);  // cargo pocket
     L.rect("front", 0.18, 0.44, 0.64, 0.14, sh);                                 // knee patch
     hemBand(L, edge, 0.9, 0.012);                                                // bloused into the boot
@@ -1736,25 +1721,25 @@
     const T = P.T, A = P.A, L = P.L, ALL = ["front", "back", "side"];
     let n = ((top ^ (trou << 3)) >>> 0) || 1; const rnd = () => { n = (Math.imul(n, 1103515245) + 12345) >>> 0; return (n >>> 8) / 16777216; };
     const dust = (R, k) => { for (const col of ALL) for (let i = 0; i < k; i++) R.dot(col, rnd(), rnd(), 0.06 + 0.12 * rnd(), i % 3 ? "rgba(196,172,124,0.10)" : "rgba(40,30,18,0.12)"); };
-    // big soft shapes in three tones: cloth with a pattern, from no army
-    const blots = (R, tones, k, wide, high) => { for (const col of ALL) for (let i = 0; i < k; i++) { const x = rnd() * 1.1 - 0.15, y = rnd(), w = (col === "side" ? 0.5 : 0.22) * (0.6 + rnd()) * (wide || 1), h = 0.06 * (0.6 + rnd()) * (high || 1), t = tones[i % tones.length]; R.poly(col, [[x, y], [x + w * 0.4, y - h * 0.5], [x + w, y + h * 0.1], [x + w * 0.8, y + h * 0.8], [x + w * 0.45, y + h * 0.5], [x + w * 0.1, y + h]], t); } };
     T.fill(hx(top)); A.fill(hx(top)); L.fill(hx(trou));
-    if (cut === "camo") { const q = [tone(top, -0.42), tone(top, 0.26), tone(top, -0.22)]; blots(T, q, 20); blots(A, q, 16, 2, 0.75); }
-    if (c.legsCamo) blots(L, [tone(trou, -0.40), tone(trou, 0.24), tone(trou, -0.2)], 22, 2, 0.5);
+    // (a pocket is cut from the same cloth: over camouflage only its shade)
+    const dk = (k) => cut === "camo" ? "rgba(10,12,8," + k.toFixed(2) + ")" : tone(top, -k), dl = (k) => c.legsCamo ? "rgba(10,12,8," + k.toFixed(2) + ")" : tone(trou, -k);
+    if (cut === "camo") { weaveOver(T, P.ctx, "camo"); weaveOver(A, P.ctx, "camo"); }
+    if (c.legsCamo) weaveOver(L, P.ctx, "camo");
     if (cut === "tee") {
       T.poly("front", [[0.34, 0], [0.66, 0], [0.5, 0.14]], tone(top, -0.4)); for (const col of ALL) for (const x of [0.12, 0.37, 0.62, 0.87]) T.rect(col, x, 0, 0.10, 1, tone(top, 0.20)); T.rect("back", 0.36, 0.24, 0.12, 0.26, "rgba(240,235,220,0.55)"); T.rect("back", 0.54, 0.24, 0.12, 0.26, "rgba(240,235,220,0.55)");
     } else if (cut === "shirt") {
       T.poly("front", [[0.44, 0], [0.56, 0], [0.525, 0.34], [0.475, 0.34]], hx(under)); T.rect("front", 0.468, 0, 0.012, 0.40, tone(top, -0.35)); T.rect("front", 0.520, 0, 0.012, 0.40, tone(top, -0.35)); for (let i = 0; i < 3; i++) T.dot("front", 0.545, 0.22 + i * 0.07, 0.010, "#e9e0c8");
       for (const col of ALL) for (let i = 0; i < 5; i++) T.rect(col, rnd(), 0.1 + 0.3 * rnd(), 0.014, 0.4, tone(top, -0.12));
     } else {
-      T.poly("front", [[0.36, 0], [0.64, 0], [0.54, 0.20], [0.46, 0.20]], hx(under)); T.rect("front", 0.488, 0.18, 0.024, 0.82, tone(top, -0.34));
-      for (const s of [-1, 1]) { const x = 0.5 + s * 0.22 - 0.095; for (const y of [0.24, 0.58]) { T.rect("front", x, y, 0.19, 0.17, tone(top, -0.10)); T.poly("front", [[x, y], [x + 0.19, y], [x + 0.19, y + 0.05], [x + 0.095, y + 0.075], [x, y + 0.05]], tone(top, -0.30)); } }
-      T.rect("back", 0, 0.10, 1, 0.014, tone(top, -0.3)); T.rect("back", 0.494, 0.1, 0.012, 0.9, tone(top, -0.2));
-      A.rect("side", 0.14, 0.12, 0.72, 0.18, tone(top, -0.14)); A.rect("side", 0.14, 0.12, 0.72, 0.03, tone(top, -0.34)); for (const col of ALL) A.rect(col, 0, 0.90, 1, 0.10, tone(top, -0.24));
-      A.rect("back", 0.2, 0.50, 0.6, 0.14, tone(top, -0.18));
+      T.poly("front", [[0.36, 0], [0.64, 0], [0.54, 0.20], [0.46, 0.20]], hx(under)); T.rect("front", 0.488, 0.18, 0.024, 0.82, dk(0.34));
+      for (const s of [-1, 1]) { const x = 0.5 + s * 0.22 - 0.095; for (const y of [0.24, 0.58]) { T.rect("front", x, y, 0.19, 0.17, dk(0.10)); T.poly("front", [[x, y], [x + 0.19, y], [x + 0.19, y + 0.05], [x + 0.095, y + 0.075], [x, y + 0.05]], dk(0.30)); } }
+      T.rect("back", 0, 0.10, 1, 0.014, dk(0.3)); T.rect("back", 0.494, 0.1, 0.012, 0.9, dk(0.2));
+      A.rect("side", 0.14, 0.12, 0.72, 0.18, dk(0.14)); A.rect("side", 0.14, 0.12, 0.72, 0.03, dk(0.34)); for (const col of ALL) A.rect(col, 0, 0.90, 1, 0.10, dk(0.24));
+      A.rect("back", 0.2, 0.50, 0.6, 0.14, dk(0.18));
     }
     for (const col of ALL) { L.rect(col, 0, 0.80, 1, 0.20, "rgba(196,172,124,0.20)"); }
-    L.rect("side", 0.14, 0.26, 0.72, 0.17, tone(trou, -0.14)); L.rect("side", 0.14, 0.26, 0.72, 0.035, tone(trou, -0.36)); L.rect("front", 0.2, 0.46, 0.6, 0.13, tone(trou, -0.16));
+    L.rect("side", 0.14, 0.26, 0.72, 0.17, dl(0.14)); L.rect("side", 0.14, 0.26, 0.72, 0.035, dl(0.36)); L.rect("front", 0.2, 0.46, 0.6, 0.13, dl(0.16));
     hemBand(T, tone(top, -0.2)); dust(T, 9); dust(A, 6); dust(L, 9);
     T.shade(); A.shade(); L.shade();
     return cut === "tee" ? { torso: 1, legs: 1, sleeves: "none" } : cut === "shirt" ? { torso: 1, legs: 1, sleeves: "short" } : { torso: 1, arms: 1, legs: 1 };
@@ -1817,25 +1802,18 @@
       if (m === 6) { let n = seed | 1; const rnd = () => { n = (Math.imul(n, 1103515245) + 12345) >>> 0; return (n >>> 8) / 16777216; }; for (let i = 0; i < 26; i++) R.dot("front", 0.18 + 0.64 * rnd(), 0.30 + 0.45 * rnd(), 0.012 + 0.050 * rnd() * rnd(), "rgba(112,16,14," + (0.30 + 0.4 * rnd()).toFixed(2) + ")"); }
     };
     /* WHAT IS PRINTED ON IT. Shapes one can name across a street: a number, a skull, a sun going down;
-       and cloths: flowers, dots, leopard, stripes, palms, scales that glitter. */
+       and cloths: blooms and leaves, stripes, checks, scales that glitter. */
     const rng = (n) => { n = (n >>> 0) | 1; return () => { n = (Math.imul(n, 1103515245) + 12345) >>> 0; return (n >>> 8) / 16777216; }; };
     const digit = (R, col, d, x, y, w, h, css) => { const S = [119, 36, 93, 109, 46, 107, 123, 37, 127, 111][d], t = w * 0.27, g = h * 0.145; for (const [b, a] of [[1, [x, y, w, g]], [2, [x, y, t, h / 2]], [4, [x + w - t, y, t, h / 2]], [8, [x, y + h / 2 - g / 2, w, g]], [16, [x, y + h / 2, t, h / 2]], [32, [x + w - t, y + h / 2, t, h / 2]], [64, [x, y + h - g, w, g]]]) if (S & b) R.rect(col, a[0], a[1], a[2], a[3], css); };
     const num = (R, n, css, rim) => { for (const [col, y, h, w] of [["front", 0.27, 0.27, 0.17], ["back", 0.17, 0.38, 0.24]]) { const q = String(n).split("").map(Number), W = q.length * w * 1.18 - w * 0.18; q.forEach((d, i) => { const x = 0.5 - W / 2 + i * w * 1.18; if (rim) digit(R, col, d, x - 0.012, y - 0.010, w + 0.024, h + 0.020, rim); digit(R, col, d, x, y, w, h, css); }); } };
-    /* A flower is as big on the sleeve as on the chest, and as round. A quarter of an arm is eight
-       centimetres of cloth and a sleeve sixty-four: drawn in shares of both, a flower there was
-       two millimetres wide and as long as a match. (sx, sy: a share of the chest's width, on this piece) */
     const cloth = (R, k) => {
+      if (k === 1 || k === 6 || k === 8) { if (!R.weave) weaveOver(R, P.ctx, k === 8 ? "camo" : "aloha"); return; }      // (blooms and leaves; camouflage: WEAVE)
       const r = rng(seed ^ (R === A ? 77 : 5)), limb = R === A || R === L;
       for (const col of ALL3) {
         const fr = col === "front" || col === "back", sx = limb ? (R === L ? 2.4 : 3.6) : fr ? 1 : 2.0, sy = limb ? 0.52 : 0.50, y0 = limb ? 0.12 : 0, at0 = (v) => y0 + (1 - y0) * v, n = (a) => (limb ? Math.ceil(a * 0.42) : fr ? a : Math.ceil(a * 0.55)), dot = (x, y, q, css) => { const p = []; for (let i = 0; i < 11; i++) { const g = i / 11 * 6.2832; p.push([x + Math.cos(g) * q * sx, y + Math.sin(g) * q * sy]); } R.poly(col, p, css); };
-        if (k === 1) for (let i = 0; i < n(26); i++) { const e = limb ? 0 : Math.min(0.24, 0.085 * sx), x = e + (1 - 2 * e) * r(), y = at0((i + r()) / n(26)), q = 0.030 + 0.026 * r(); for (let j = 0; j < 5; j++) dot(x + Math.cos(j * 1.257) * q * sx, y + Math.sin(j * 1.257) * q * sy, q * 0.66, i % 3 ? ac : uc); dot(x, y, q * 0.42, i % 3 ? uc : ac); }
-        if (k === 2) { const c = limb ? 2 : fr ? 7 : 3, w = limb ? 22 : 14; for (let j = 0; j < w; j++) for (let i = 0; i <= c; i++) dot((i + (j & 1 ? 0.5 : 0)) / c, (j + 0.5) / w, 0.022, ac); }
-        if (k === 3) for (let i = 0; i < n(60); i++) { const x = r(), y = at0((i + r()) / n(60)), q = 0.018 + 0.020 * r(); dot(x, y, q * 1.35, "#2a1c12"); dot(x + 0.010 * sx, y + 0.004, q * 0.72, ac); }
         if (k === 4) for (let y = 0.05; y < 1; y += limb ? 0.075 : 0.105) R.rect(col, 0, y, 1, limb ? 0.032 : 0.046, ac);
         if (k === 5) for (let i = 7; i > 0; i--) dot(0.5, limb ? 0.3 : 0.38, i * 0.115, [ac, uc, tc][i % 3]);
-        if (k === 6) for (let i = 0; i < n(15); i++) { const x = r(), y = at0((i + r()) / n(15)), a = r() * 6.28, q = 0.13 + 0.07 * r(); for (const t of [-0.9, -0.45, 0, 0.45, 0.9]) { const c2 = Math.cos(a + t), s2 = Math.sin(a + t), at = (u, v) => [x + (c2 * u - s2 * v) * sx, y + (s2 * u + c2 * v) * sy]; R.poly(col, [at(0, 0), at(q * 0.5, 0.022), at(q, 0), at(q * 0.5, -0.022)], i & 1 ? ac : uc); } }
         if (k === 7) { const w = limb ? 4 : fr ? 15 : 7; for (let j = 0; j < (limb ? 60 : 44); j++) for (let i = 0; i < w; i++) { const q = r(); if (q > 0.40) R.rect(col, (i + (j & 1 ? 0.5 : 0)) / w, j / (limb ? 60 : 44), 0.6 / w, limb ? 0.012 : 0.015, q > 0.93 ? "rgba(255,255,255,0.85)" : q > 0.7 ? "rgba(255,255,255,0.28)" : "rgba(0,0,0,0.22)"); } }
-        if (k === 8) for (let i = 0; i < n(30); i++) dot(r(), at0(r()), 0.05 + 0.06 * r(), i % 3 === 0 ? ac : i % 3 === 1 ? uc : lo2);
         if (k === 9) for (let x = 0.04; x < 1; x += limb ? 0.30 : fr ? 0.09 : 0.18) R.rect(col, x, 0, limb ? 0.075 : fr ? 0.022 : 0.044, 1, ac);
         if (k === 10) { const w = limb ? 2 : fr ? 6 : 3, h = limb ? 11 : 9; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if ((i + j) & 1) R.rect(col, i / w, j / h, 1 / w, 1 / h, ac); }
       }
@@ -2573,17 +2551,12 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
   // blaze orange (no tape: a hunting vest) over a woodland camo shirt
   PAINT.hunter = function (P, c) {
     const field = (c && c.torso != null) ? c.torso : 0x465038, orange = (c && c.collar != null) ? c.collar : 0xe86d16;
-    const chips = [0x303a28, 0x5c6344, 0x756447, 0x3b432e];
-    function camo(R, n, base) {
-      R.fill(hx(base)); let s = 0x51f15e ^ base;
-      const rnd = () => { s = (Math.imul(s, 1664525) + 1013904223) | 0; return (s >>> 0) / 4294967296; };
-      for (const col of ["front", "back", "side", "cap"]) for (let i = 0; i < n; i++) R.rect(col, rnd(), rnd(), 0.1 + rnd() * 0.16, 0.05 + rnd() * 0.1, hx(chips[(rnd() * chips.length) | 0]));
-    }
+    const camo = (R, base) => { R.fill(hx(base)); weaveOver(R, P.ctx, "camo"); };
     const legs = (c && c.legs != null) ? c.legs : 0x4a4d32;
-    const parts = workVest(P, { vest: orange, shirt: field, legs, under: function (R) { camo(R, R === P.T ? 15 : 8, field); } });
+    const parts = workVest(P, { vest: orange, shirt: field, legs, under: function (R) { camo(R, field); } });
     const T = P.T, L = P.L;
     flapPocket(T, "front", 0.1, 0.5, 0.3, 0.2, orange); flapPocket(T, "front", 0.6, 0.5, 0.3, 0.2, orange);   // vest pockets
-    camo(L, 10, legs);
+    camo(L, legs);
     L.rect("side", 0.16, 0.26, 0.68, 0.2, "rgba(0,0,0,0.22)"); L.rect("side", 0.16, 0.26, 0.68, 0.035, "rgba(0,0,0,0.38)");   // cargo pocket
     hemBand(L, "rgba(0,0,0,0.3)", 0.92, 0.08);
     L.shade();
@@ -2868,7 +2841,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
   // DRESS: a fitted bodice, and a skirt that is a real one (`hem`). color via key/torso → many colors.
   PAINT.dress = function (P, c) {
     const body = (c && c.torso != null) ? c.torso : 0x8a2050, bc = hx(body);
-    const T = P.T, L = P.L, seam = tone(body, -0.09), lo = tone(body, -0.2);
+    const T = P.T, L = P.L, seam = tone(body, -0.09);
     T.fill(bc);
     // WAIST SEAM ON THE WAIST. It sat at 0.66 because that is where the
     // female rig's waist BOX began — a mesh split, not anatomy: on the shaped
@@ -2905,8 +2878,8 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
   // It was the ONLY randomised motif field in the entire wardrobe. It is
   // DELETED, not flagged: a flag would keep a live code path that can put a
   // scattered circle on a person, and the owner asked for the class to leave
-  // the game. `PAINT.soldier`'s camo scatters RECTS (that is camouflage and it
-  // stays); every other `dot()` in this file is one hand-placed button, stud,
+  // the game. (Camouflage and an aloha shirt's blooms are the shader's, true to
+  // size: WEAVE.) Every other `dot()` in this file is one hand-placed button, stud,
   // badge or chest motif at a known coordinate.
   //
   // The replacement is the shared `patternRow` stamper's `gingham` kind, so the

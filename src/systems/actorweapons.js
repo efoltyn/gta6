@@ -282,7 +282,7 @@
        fist where the wrist would have to bend past its range. */
     const _gq = new THREE.Quaternion(), _lq = new THREE.Quaternion(), _hq = new THREE.Quaternion();
     const _iq = new THREE.Quaternion(), _jq = new THREE.Quaternion(), _pq = new THREE.Quaternion();
-    const _w = new THREE.Vector3(), _c = new THREE.Vector3(), _o = new THREE.Vector3(), _s = new THREE.Vector3(), _gc = new THREE.Vector3();
+    const _w = new THREE.Vector3(), _c = new THREE.Vector3(), _o = new THREE.Vector3(), _s = new THREE.Vector3();
     // fireBend, supBend: rad each hand was asked beyond its wrist's range
     const last = { fireBend: 0, supBend: 0, supGap: 0, slide: 0 };
     // the hand's own frame (_hq), for the arm that has to end in it

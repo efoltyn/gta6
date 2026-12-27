@@ -4,7 +4,7 @@
 
        node tools/build-disaster-page.mjs
 
-     Natural Disaster Survival, standing alone: index.html minus the 456
+     Natural Disaster Survival, standing alone: index.html minus the 463
      script tags this game never runs, opening straight onto the island. This
      is the page the iOS build ships (tools/build-ios.mjs bundles it).
 ============================================================ -->
@@ -1046,7 +1046,6 @@ document.body.appendChild(b);}}catch(e){}})();
      above; resolves itemicons' seams lazily so order between the two does
      not matter. -->
 <!-- the things people carry (cases, bags, boxes, bottles, papers, phones): more kinds of the same registry -->
-<script src="src/city/carryitems.js?v=carry1227"></script>
 <!-- WHAT A THING IN YOUR BAG IS: one drawn pictogram per item KIND (so
      runtime registrations — species pelts/meat, the fishing catch, produce,
      C4 — are covered structurally), plus its verb and its worth. Loads
@@ -1945,16 +1944,10 @@ document.body.appendChild(b);}}catch(e){}})();
      into the store fixture kit (gunstore.js) by bank.js, at call time. -->
 <!-- MONEY IN SOMEBODY'S HANDS (CBZ.moneyWork): a shelf, a safe or a counter
      into a bag and out of one, zipping it, getting it onto a shoulder. -->
-<script src="src/city/moneywork.js?v=heist1227"></script>
 <!-- A DOOR WITH BOLTS IN IT, AND THE HANDS ON IT (CBZ.boltwork): strongroom and
      safe doors, dialled, keyed, pried, drilled, blown; what is on a safe's shelves. -->
-<script src="src/city/boltwork.js?v=heist1227"></script>
-<script src="src/city/boxwork.js?v=heist1227"></script>
 <!-- A MONEY DRAWER, AND THE HANDS IN IT (CBZ.tillWork): the body of every shop
      till's and teller's drawer, and whoever's it is emptying it on the counter. -->
-<script src="src/city/tillwork.js?v=heist1227"></script>
-<script src="src/city/heldroom.js?v=heist1227"></script>
-<script src="src/city/crewbags.js?v=heist1227"></script>
 <!-- THE PEOPLE BEHIND THE COUNTER (city/keepers.js): the brain a shop vendor
      and a posted bank body run at their post (peds.js think() asks it first),
      and the bank gunpoint rows (Open the vault, Empty the drawer). After
