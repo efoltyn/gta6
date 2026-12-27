@@ -1246,21 +1246,6 @@
       // ONE FIELD is the whole child adoption. character.js reads it and builds
       // the body; null/absent = the adult rig, byte-identical to before.
       age: ageYears,
-      /* HAIR STYLE. At 30m the back-of-head hair MASS is the strongest and
-         cheapest sex cue there is — it reads from front, side AND behind,
-         unlike a hemline. city/outfits.js owns the casting table (it already
-         knows sex, band and job, and ties hair back for cooks, medics and
-         uniformed services); character.js owns the geometry and deliberately
-         holds no RNG. This is the seam between them.
-         It must be decided HERE, before the rig is built: a rig only grows the
-         hair shell at construction, exactly like its cap. The outfit pass
-         further down runs too late to change it.
-         Deterministic (seeded, no draw on `r`) and degrade-safe — no outfits.js
-         and makeCharacter falls back to the legacy longHair boolean. */
-      hairStyle: opts.hairStyle || (CBZ.cityHairStyleFor ? CBZ.cityHairStyleFor({
-        seed: own, sex: gender, band: (ageYears == null ? "adult" : null),
-        age: ageYears, job: opts.job, archetype: opts.archetype, cop: !!opts.cop, skin: skin, heritage: her,
-      }) : null),
     };
     if (gender === "m" && !isChild && !opts.guard && opts.beard === undefined && CBZ.cityBeardFor) _look.beard = CBZ.cityBeardFor({ seed: own, heritage: her, sex: gender, job: opts.job, cop: !!opts.cop, kind: opts.kind });
     /* GREY HAIR IS OLD. One grown-up in eight got a grey or a white head on the
@@ -1271,10 +1256,14 @@
     if (opts.physique) _look.physique = opts.physique; if (opts.stature) _look.stature = opts.stature;      // (who must be the one you saw from afar: streetlife.js makePooled)
     const elder = !opts.savedFace && ageYears == null && !opts._street && !opts.cop && !opts.guard && !opts.gang && !opts.faction && !opts.isBoss && !opts.swat && (opts.kind || "civilian") === "civilian" && !/soldier|marine|reserv|leave|guard|bouncer|danc|strip|escort|model|student|train|fight|box|paramedic|fire|swat|agent|pilot/i.test(opts.job || "") &&
       [0, 61, 68][greyed];
+    // (one grown man or woman in three is past forty, and shows it round the eyes)
+    const past40 = !elder && ageYears == null && !opts._street && !opts.savedFace && (own >>> 15) % 100 < 34 && !/danc|strip|escort|model|student|train|cheer/i.test(String(opts.job || "") + " " + (opts.archetype || ""));
+    // his cut: what his people, his years and his work wear (city/outfits.js; no draw on `r`)
+    _look.hairStyle = opts.hairStyle || (CBZ.cityHairStyleFor ? CBZ.cityHairStyleFor({ seed: own, sex: gender, band: ageYears == null ? "adult" : null, age: ageYears != null ? ageYears : elder || (past40 ? 45 : null),
+      job: opts.job, archetype: opts.archetype, cop: !!opts.cop, kind: opts.kind, skin: skin, heritage: her }) : null);
     if (opts.savedFace) Object.assign(_look, opts.savedFace);   // returning from custody, in new clothes
     if (elder) { _look.age = elder; _look.physique = "average"; }
-    // (one grown man or woman in three is past forty, and shows it round the eyes)
-    else if (ageYears == null && !opts._street && !opts.savedFace && (own >>> 15) % 100 < 34 && !/danc|strip|escort|model|student|train|cheer/i.test(String(opts.job || "") + " " + (opts.archetype || ""))) _look.years = 1;
+    else if (past40) _look.years = 1;
     // On phone, distant ambient civilians (> recWakeM from spawn eye) skip
     // building the full ~60 KB Three.js rig at boot; a bare holder Group stands
     // on p.pos and rigRebuild() constructs the identical seeded rig on wake.
@@ -3618,7 +3607,7 @@
   function* aheadSteps(p, D) {
     try {
       let nc = null, on = false;
-      for (let n = 0; n < 24 && CBZ.characterTry; n++) { const q = seededRig(p._rigSeed, D.look, true); if (p._rigRel !== D) return; if (typeof q !== "function") { nc = q; break; } yield; q(); yield; }
+      for (let n = 0; n < 160 && CBZ.characterTry; n++) { const q = seededRig(p._rigSeed, D.look, true); if (p._rigRel !== D) return; if (typeof q !== "function") { nc = q; break; } yield; q(); yield; }
       if (!nc) nc = seededRig(p._rigSeed, D.look);
       yield;
       if (D.fresh && D.fit && D.fit.colors && CBZ.cityDressSteps) { const it = CBZ.cityDressSteps(nc, D.fit.colors, D.fit); while (!it.next().done) { if (p._rigRel !== D) return; yield; } on = true; }

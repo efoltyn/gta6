@@ -278,7 +278,7 @@
     return o;
   }
   /* `shade` is what a life has painted on it, as character.js has it: 1 a day's growth, 2 hard living, 3 that in a hood's shadow, 4 years,
-     5 an old scar, 6 that and hard living; and 8 more for a week's growth, 16 under a beard. */
+     5 an old scar, 6 that and hard living; and 8 more for a week's growth, 16 under a beard; 32 a time what is left on the scalp. */
   const hooks = { scalp: null, grown: null };                               // (character.js: where the hair begins and where a beard grows, (form, |x|, u, z) in head units)
   // how far, in millimetres, a place on the lips is from where they touch
   let _seam = null; function seamAway(v) {
@@ -286,14 +286,14 @@
     return _seam[v];
   }
   function record(K, L, shade, far) {
-    const B = base(), U = K.U, f = K.form, st = shade & 7, grown = shade >> 3, hard = st === 2 || st === 3 || st === 6, hood = st === 3, scar = st === 5 || st === 6, lined = Math.max(st === 4 ? 0.8 : 0, K.years * 0.42), R = new Uint8Array(L.src.length * 4), done = new Map();
+    const B = base(), U = K.U, f = K.form, st = shade & 7, grown = shade >> 3 & 3, top = shade >> 5, hard = st === 2 || st === 3 || st === 6, hood = st === 3, scar = st === 5 || st === 6, lined = Math.max(st === 4 ? 0.8 : 0, K.years * 0.42), R = new Uint8Array(L.src.length * 4), done = new Map();
     const [ex, ey] = [M0[N * 3], M0[N * 3 + 1]], man = f === "m", stub = man ? (grown > 1 ? 0.95 : grown ? 0.72 : st === 1 ? 0.42 : st === 0 || st >= 4 ? 0.10 : 0.42) : 0, by = (t) => Math.max(0, Math.min(255, Math.round(255 * t))), spots = K.years < 2 && K.seed < 61 && { white: 5, easteuro: 6, mixed: 7 }[K.her] ? (K.seed % { white: 5, easteuro: 6, mixed: 7 }[K.her] === 0 ? 0.6 + 0.4 * (K.seed & 1) : 0) : 0;
     for (let i = 0; i < L.src.length; i++) {
       const F = L.src[i], v = L.half[F], side = F === v ? 1 : -1, q = scar ? F : v, had = done.get(q); if (had != null) { for (let a = 0; a < 4; a++) R[i * 4 + a] = R[had * 4 + a]; continue; } done.set(q, i);
       const x = M0[v * 3], y = M0[v * 3 + 1], z = M0[v * 3 + 2], u = y / U[1], ux = x / U[0], uz = z / U[2], k = KIND[v], front = sm((z - 30) / 25), e = B.eyeD[v]; let shut = B.shut[v], blood = B.blood[v], hair = 0, shine = B.shine[v], dry = 0, lip = B.lip[v] - (far && !k ? 0.16 : 0);
       if (K.fem) { blood *= 1.18; shine *= 0.8; } if (K.kid) { blood *= 1.25; shine *= 0.6; }
-      if (hooks.scalp && k !== 1 && k !== 3 && y > 40) hair = 0.70 * hooks.scalp(f, ux, u, uz);
-      if (stub && hooks.grown && k !== 1 && k !== 3) { const thr = y < 0 ? sm((y + 42) / 34) * sm((z - 0) / 30) * 0.7 : hooks.grown(f, ux, u, uz) * front; hair = Math.max(hair, stub * thr * (1 - sm((lip - 0.40) / 0.12))); }
+      if (hooks.scalp && k !== 1 && y > 40) hair = 0.70 * hooks.scalp(f, ux, u, uz, k === 3, top);
+      if (stub && hooks.grown && k !== 1 && k !== 3) { const thr = hooks.grown(f, ux, u, uz); hair = Math.max(hair, stub * thr * (1 - sm((lip - 0.40) / 0.12))); }
       if (B.edge[v]) { shut = Math.max(shut, 0.40 * B.edge[v]); blood = Math.max(blood, 0.45 * B.edge[v]); }
       if (K.fem && e < 17 && y > ey - 3) { const q = (1 - sm((e - 6.5) / 5)) * sm((y - ey + 2) / 4); shut = Math.max(shut, (K.paint ? 0.80 : 0.52) * q); blood = lerp(blood, 0.10, q); }          // (lashes, and what is drawn along them)
       if (lined) { dry += lined * front * (0.95 * sm((y - 148) / 14) * (1 - sm((y - 196) / 14)) + 0.9 * g2(x, y, ex + 24, ey - 1, 11, 13) + 0.8 * g2(x, y, ex, ey - 17, 19, 9) + 0.35 * g2(x, y, 40, 60, 24, 26)) + (y < 0 ? lined * 0.7 * front : 0); blood *= 1 + 0.35 * lined; }

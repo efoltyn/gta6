@@ -247,7 +247,8 @@
     const civilian = !!o.civilian && !CBZ.stickLook;
     const seed = (Math.imul(rec.pants ^ rec.shirt, 2654435761) ^ Math.imul(rec.hair ^ rec.shoes, 2246822519)) >>> 0;
     rec.cut = civilian && !o.hatted && rec.sleeve !== skin ? [0, 3, 4, 0, 3, 4, 3, 0][seed & 7] : 0;
-    rec.style = civilian ? (body ? ["long", "pony", "bob", "long"] : ["short", "crop", "curly", "buzz"])[(seed >>> 8) & 3] : BODIES[body].hairStyle;
+    // (the cut he has when he comes near and is a body: one that looks from here like the short or the long hair he is drawn with)
+    rec.style = civilian && CBZ.hairPick ? CBZ.hairPick({ skin: skin, fem: !!body, long: body ? 2 : false, roll: seed | 0 }) : BODIES[body].hairStyle;
     const key = rec.cut + "|" + rec.style + "|" + body + "|" + rec.skin + "|" + rec.shirt + "|" + rec.pants + "|" + rec.hair + "|" + rec.shoes + "|" + rec.sleeve;
     let id = LOOK_IX.get(key);
     if (id != null) return id;
@@ -306,7 +307,8 @@
       if (!mat || Array.isArray(mat) || mat.transparent && mat.opacity < 0.9) continue;
       const region = regionOf.get(m) || null;
       if (far && region === "face" && !/^farEyes$/.test(m.name)) continue;   // the brow decal: sub-pixel out there
-      let geo = m.geometry;
+      // (hair: its closed shape. The near one is strands cut out by the hair's own shader, which nobody here has)
+      let geo = (m.userData && m.userData.hairLods && m.userData.hairLods.far) || m.geometry;
       if (!geo || !geo.attributes || !geo.attributes.position) continue;
       if (!geo.attributes.normal) { geo = geo.clone(); geo.computeVertexNormals(); }
       const P = geo.attributes.position, N = geo.attributes.normal, base = pos.length / 3;
@@ -1276,6 +1278,7 @@
     const R = CBZ.human && CBZ.human.regions ? CBZ.human.regions(ch) : null;
     if (R && CBZ.paintMesh) {
       const paint = function (list, hex) { if (list) for (let i = 0; i < list.length; i++) if (list[i]) CBZ.paintMesh(list[i], hex); };
+      if (!ch.child && CBZ.charHairSoon) CBZ.charHairSoon(ch, lk.style);
       paint(R.hair, lk.hair);
       paint(R.armsLower, lk.sleeve);
     }

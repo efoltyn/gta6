@@ -56,6 +56,7 @@
   const NEAR_PX = 7.5, FAR_PX = 6.2;                 // the real head from this tall; the light one under that (hysteresis)
   // the real head on fewer lines (character.js faceMid), as big as he is to the eye
   const MID_ON = CBZ.deviceClass === "phone" ? 26 : 27, MID_OFF = MID_ON + 4;
+  const HAIR_ON = 52, HAIR_OFF = 58;                // under this tall his hair and beard are the middle tier's (character.js hairTier)
   const LIVE_PX = 14;                               // blinks and gaze every frame from this tall
   const TRACK_DIST = 8;                             // the player is "noticed" inside this
   const SPEAK_RATE = 14;                            // characters per second of a spoken line
@@ -466,7 +467,7 @@
     if (!CBZ.programTicket || !rig.head || !HU().geometry) return true;
     if (nearAsk === undefined) {
       const R = rig.faceRest, o = Object.create(rig.head);
-      o.geometry = HU().geometry.head(R.id, null, 0, (R.shade | 0) + 8 * (R.grown | 0)); o.morphTargetInfluences = undefined; o.updateMorphTargets();
+      o.geometry = HU().geometry.head(R.id, null, 0, HU().headShade(R)); o.morphTargetInfluences = undefined; o.updateMorphTargets();
       nearAsk = CBZ.programTicket(o);
     }
     if (!CBZ.programLinked(nearAsk)) return false;
@@ -492,6 +493,7 @@
       const R = rig.faceRest;
       if (px >= NEAR_PX && !R.near) { if (!R.mid && HU().faceMid && !nearHeadReady(rig)) HU().faceMid(rig, true); HU().faceLod(rig, true); promoted = true; }
       if (R.mid && px * eyeK > (rig.inCrowd ? 44 : MID_OFF) && HU().faceMid && nearHeadReady(rig)) { HU().faceMid(rig, false); promoted = true; }
+      if (rig._hairMid && px * eyeK > HAIR_OFF) { HU().hairTier(rig, false); promoted = true; }
     }
     return promoted;
   }
@@ -558,6 +560,7 @@
       // (what the last picture made of him; an unmeasured face waits for its first measure rather than running full-rate at px=99)
       const px = rig._pxAt != null ? rig._px : (rig.faceCamera ? 99 : 0);
       if ((rig._tierAt == null || ((i + frame) & 7) === 0) && rig._autoLod && !rig._lodExt && rig._pxAt != null) rig._autoLod(true);
+      if (!rig._hairMid && px > 0 && px * eyeK < HAIR_ON && H.hairTier && !rig.faceCamera) H.hairTier(rig, true);
       if (R.near) {
         if (px > 0 && px < FAR_PX) { releaseNeck(rig); H.faceLod(rig, false); continue; }
         // (one of a crowd packed round you: the middle head from seven metres, city/mob.js)
