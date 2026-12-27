@@ -139,9 +139,9 @@
   /* ---- THE ROOM */
   function rug(B, C, x, w, z0, z1, y) { const n = thin ? 3 : 8, m = thin ? 3 : 7, R = []; for (let i = 0; i <= n; i++) { const t = i / n, r = []; for (let j = 0; j <= m; j++) { const u = j / m, e = Math.min(1, 7 * Math.min(t, 1 - t)) * Math.min(1, 7 * Math.min(u, 1 - u)); r.push(V(x + (u - 0.5) * w, y - 0.012 + 0.030 * e + 0.0045 * Math.sin(i * 2.4 + j * 3.7), lerp(z0, z1, t))); } R.push(r); } B.skin(C.wool, R, () => UP); }
   function room(I, C) {
-    const G = new THREE.Group(), B = new Bench(), fz = I.dashFaceZ, yd = I.dashTopY, hw = I.w / 2 - 0.085, seats = I.seatLayout.seats, F = seats.filter((q) => q.row === 0), R = seats.filter((q) => q.row === 1), y = yd - 0.090, z = fz - 0.016, h = 0.060, n = thin ? 16 : 32, sp = CBZ.carHero.spinnaker;
+    const G = new THREE.Group(), B = new Bench(), fz = I.dashFaceZ, yd = I.dashTopY, hw = I.w / 2 - 0.085, seats = I.seatLayout.seats, F = seats.filter((q) => q.row === 0), R = seats.filter((q) => q.row === 1), y = yd - 0.128, z = fz - 0.008, h = 0.056, n = thin ? 16 : 32;
     // THE GALLERY behind glass: the row of stones, the morning behind them
-    for (const [x0, x1] of [[hw - 0.004, I.wheel.x + 0.175], [I.wheel.x - 0.175, -hw + 0.004]]) {
+    for (const [x0, x1] of [[hw - 0.030, I.wheel.x + 0.205], [I.wheel.x - 0.205, -hw + 0.030]]) {
       const w = Math.abs(x1 - x0), long = w > 0.3; B.quad(C.dusk, V(x0, y - h, z), V(x1, y - h, z), V(x1, y - h * 0.2, z), V(x0, y - h * 0.2, z), AFT); B.quad(C.night, V(x0, y - h * 0.2, z), V(x1, y - h * 0.2, z), V(x1, y + h, z), V(x0, y + h, z), AFT);
       if (long) { const sx = -0.52, r = 0.030; for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI, b = (i + 1) / 10 * Math.PI; B.tri(C.sun, V(sx, y - h * 0.62, z - 0.002), V(sx + Math.cos(a) * r, y - h * 0.62 + Math.sin(a) * r, z - 0.002), V(sx + Math.cos(b) * r, y - h * 0.62 + Math.sin(b) * r, z - 0.002), AFT); } }
       B.quad(C.hill, V(x0, y - h, z - 0.003), V(x1, y - h, z - 0.003), V(x1, y - h * 0.62, z - 0.003), V(x0, y - h * 0.62, z - 0.003), AFT);
@@ -150,11 +150,10 @@
     }
     // the clock stands among them
     { const o = V(-0.02, y, z - 0.016), r = 0.044; B.lathe(C.bright, o, AFT, [[r * 1.20, -0.01], [r * 1.20, 0.010], [r, 0.013]], n); B.disc(C.dial, add(o, AFT, 0.006), AFT, r, n); for (let i = 0; i < 12; i++) { const a = i / 12 * 6.28319, q = (k) => V(o[0] + Math.sin(a) * r * k, o[1] + Math.cos(a) * r * k, o[2] - 0.0075); B.bar(C.ink, q(0.72), q(0.90), i % 3 ? 0.0018 : 0.0040, 0.001, AFT); } for (const [name, len, w] of [["hand_h", 0.022, 0.0044], ["hand_m", 0.036, 0.0028]]) { const e = new Bench(), g = new THREE.Group(); e.bar(C.ink, V(0, -0.005, 0), V(0, len, 0), w, 0.0012, AFT); e.hang(g); g.name = name; g.position.set(o[0], o[1], o[2] - (name === "hand_h" ? 0.0088 : 0.0102)); G.add(g); } }
-    // the lid before the lever, in open wood; a knob of glass; two keys
-    { const yy = I.cushionY + 0.082, z0 = fz - 0.135, z1 = F[0].z + 0.225; sp.grain(B, C, -0.112, 0.112, z1, z0, yy, thin ? 3 : 8, thin ? 5 : 18, UP, true); B.loop(C.bright, [V(-0.112, yy, z0), V(0.112, yy, z0), V(0.112, yy, z1), V(-0.112, yy, z1)], 0.005, 0.006, UP); const k = V(0, yy, (z0 + z1) / 2); B.lathe(C.bright, k, UP, [[0.036, 0], [0.035, 0.010], [0.029, 0.014]], n); B.gem(C.cut, C.cut, add(k, UP, 0.013), UP, 0.028, 0.016); for (const s of [1, -1]) B.bar(C.bright, add(k, [s * 0.062, 0.003, -0.020]), add(k, [s * 0.062, 0.003, 0.020]), 0.020, 0.008, UP); }
-    for (const q of seats) sp.pads(B, C, q);
+    // before the lever a knob of glass, two keys
+    { const yy = I.cushionY + 0.073, z0 = fz - 0.135, z1 = F[0].z + 0.225, k = V(0, yy, (z0 + z1) / 2); B.lathe(C.bright, k, UP, [[0.036, 0], [0.035, 0.010], [0.029, 0.014]], n); B.gem(C.cut, C.cut, add(k, UP, 0.013), UP, 0.028, 0.016); for (const s of [1, -1]) B.bar(C.bright, add(k, [s * 0.062, 0.003, -0.020]), add(k, [s * 0.062, 0.003, 0.020]), 0.020, 0.008, UP); }
     for (const q of F) rug(B, C, q.x, 0.44, q.z + 0.27, fz - 0.14, I.floorY + 0.030);
-    CBZ.carHero.kanzler.rear(B, I, C, { wall: -1.045, thin: thin });
+    CBZ.carHero.kanzler.rear(B, I, C, { thin: thin });
     // THE CABINET OF ICE between the backs of the two chairs: a window, behind it light, two bottles; over it four glasses hung by the foot
     { const r = R[0], x = 0.150, z1 = r.z - 0.235, z0 = r.z - 0.40, y0 = r.cushionY + 0.10, y1 = y0 + 0.40, q = (a, b, d) => V(a, b, z1 - (d || 0)), o = [[-0.118, y0 + 0.030], [0.118, y0 + 0.030], [0.118, y1 - 0.040], [-0.118, y1 - 0.040]];
       B.poly(C.wood, [[-x, y0 - 0.25], [x, y0 - 0.25], [x, y1], [-x, y1]], [o], (e) => q(e[0], e[1]), FWD); for (const s of [1, -1]) B.quad(C.hide, V(s * x, y0 - 0.25, z0), V(s * x, y0 - 0.25, z1), V(s * x, y1, z1), V(s * x, y1, z0), [s, 0, 0]); B.quad(C.wood, V(-x, y1, z0), V(x, y1, z0), V(x, y1, z1), V(-x, y1, z1), UP); B.wall(C.frost, o.map((e) => q(e[0], e[1])), o.map((e) => q(e[0], e[1], 0.115)), q(0, (y0 + y1) / 2, 0.06)); B.quad(C.frost, q(o[0][0], o[0][1], 0.115), q(o[1][0], o[1][1], 0.115), q(o[2][0], o[2][1], 0.115), q(o[3][0], o[3][1], 0.115), FWD); B.loop(C.bright, o.map((e) => q(e[0], e[1], -0.002)), 0.010, 0.008, FWD); B.bar(C.bright, q(0.092, y0 + 0.15, -0.012), q(0.092, y0 + 0.24, -0.012), 0.008, 0.010, FWD);
@@ -162,15 +161,7 @@
       if (C.lens) { B.quad(C.lens, q(o[0][0], o[0][1], 0.004), q(o[1][0], o[1][1], 0.004), q(o[2][0], o[2][1], 0.004), q(o[3][0], o[3][1], 0.004), FWD); for (const s of [1, -1]) for (const k of [0.045, 0.105]) { const g = V(s * k, y1 + 0.001, (z0 + z1) / 2 + 0.02); B.lathe(C.lens, g, UP, [[0.022, 0], [0.004, 0.006], [0.004, 0.065], [0.022, 0.095], [0.019, 0.160]], 10); B.lathe(C.bright, g, UP, [[0.0235, 0.0005], [0.0235, 0.004], [0.020, 0.004]], 12); } } }
     // glass between the salon and the hold: the frame of it, a rail
     { const zb = R[0].z - 0.500, yb = I.beltY - 0.02, yt = I.roofY - 0.070, xb = I.w / 2 - 0.110, xt = I.w / 2 - 0.270, L = [V(-xb, yb, zb), V(xb, yb, zb), V(xt, yt, zb - 0.02), V(-xt, yt, zb - 0.02)]; B.loop(C.bright, L, 0.016, 0.016, FWD); if (C.lens) B.quad(C.lens, L[0], L[1], L[2], L[3], FWD); B.quad(C.hide, V(-xb, I.floorY, zb - 0.02), V(xb, I.floorY, zb - 0.02), V(xb, yb, zb - 0.02), V(-xb, yb, zb - 0.02), AFT); if (!thin) for (const x of [-0.45, -0.15, 0.15, 0.45]) B.bar(C.pipe, V(x, I.floorY + 0.05, zb - 0.022), V(x, yb - 0.03, zb - 0.022), 0.004, 0.003, AFT); }
-    sky(B, I, C); B.hang(G); bench(G, I, C); return G;
-  }
-  /* THE SKY: points of light in dark hide, most of them faint, some near, a few one would
-     know by name. One is falling. */
-  function sky(B, I, C) {
-    if (thin) return; const x1 = I.w / 2 - 0.40, zf = I.dashFaceZ - 0.72, zr = I.zRoofRear + 0.10, ys = I.roofY - 0.0485, DN = [0, -1, 0]; let k = 11; const r = () => (k = (k * 16807) % 2147483647) / 2147483647;
-    B.quad(C.night, V(-x1 - 0.02, ys + 0.0015, zr - 0.02), V(x1 + 0.02, ys + 0.0015, zr - 0.02), V(x1 + 0.02, ys + 0.0015, zf + 0.02), V(-x1 - 0.02, ys + 0.0015, zf + 0.02), DN);
-    for (let i = 0; i < 260; i++) { const c = r(), near = c > 0.93 ? 2 : c > 0.68 ? 1 : 0; B.disc(near === 2 ? C.star : near ? (r() < 0.6 ? C.starB : C.starC) : C.starD, V((r() * 2 - 1) * x1, ys, lerp(zr, zf, r())), DN, [0.0013, 0.0018, 0.0025][near], near ? 6 : 5); }
-    { const a = V(x1 * 0.30, ys, lerp(zr, zf, 0.66)), d = unit([-0.80, 0, -0.60]), n = [-d[2], 0, d[0]], e = add(a, d, 0.110); B.tri(C.starD, a, add(e, n, 0.0012), add(e, n, -0.0012), DN); B.disc(C.star, e, DN, 0.0020, 6); }
+    B.hang(G); bench(G, I, C); return G;
   }
   /* THE BENCH in the hold (sway): it runs out on two rails, its backs stand up. */
   function bench(G, I, C) {
@@ -213,14 +204,16 @@
     if (!set) set = {
       deep: K.matte(0x040506), dark: K.matte(0x0c0d0f), bright: K.metal(0xccd2d7), silver: K.lacquer(0xaab2b8), steel: K.metal(0x7e848a), gold: K.metal(0xb98a45), cut: K.metal(0xe2ebf3), enamel: K.lacquer(0x120910), ruby: K.lacquer(0x5a040a), amber: K.lacquer(0xb4560a), burr: K.lacquer(0x2c1a10), walnut: K.lacquer(0x24140c),
       hide: K.dye(0x170c13), wool: K.dye(0x726a5f), felt: K.dye(0x1c1018), cloth: K.dye(0x1a0e16), thread: K.dye(0x8a7f70), pipe: K.dye(0x4a2238), cream: K.dye(0x8f8272), wood: K.dye(0x2a190e), board: K.lacquer(0x2c1a10), dial: K.dye(0xb8b0a0), ink: K.dye(0x140a10), pit: K.dye(0x040404), glow: K.dye(0x7a4a18, 1.6), frost: K.dye(0x9fb8c4, 1.1), bottle: K.dye(0x08200f),
-      dusk: K.dye(0x9a5a34, 1.1), hill: K.dye(0x0c0a10), slab: K.dye(0x1a171c), slabLit: K.dye(0xc98a50), sun: K.dye(0xffc98a, 1.6), night: K.dye(0x05040c), star: K.dye(0xffffff, 3.0), starB: K.dye(0xffd9a0, 2.4), starC: K.dye(0xa8c4ff, 2.4), starD: K.dye(0x8e96b0, 1.3), lens: K.lens(), glint: K.glint(),
+      dusk: K.dye(0x9a5a34, 1.1), hill: K.dye(0x0c0a10), slab: K.dye(0x1a171c), slabLit: K.dye(0xc98a50), sun: K.dye(0xffc98a, 1.6), night: K.dye(0x05040c), lens: K.lens(), glint: K.glint(),
     };
     if (thin && !slim) slim = Object.assign({}, set, { lens: null, glint: null }); if (thin && trim) slim.deep = slim.dark = trim; return thin ? slim : set;
   }
 
   CBZ.carHero.menhir = {
     pit: (I) => room(I, mats()), live: live, sway: sway, voice: "menhir", door: ["door_open", "car_door_soft"], plateY: 0.810, handles: true, wheel: WHEEL, motor: { kind: "v12" },
-    cabin: { tone: { struct: [0.36, 0.20, 0.28], door: [0.92, 0.72, 0.60], frame: [0.28, 0.26, 0.30], dash: [0.30, 0.16, 0.22], carpet: [0.34, 0.20, 0.27], belt: [0.36, 0.20, 0.28], head: [0.26, 0.24, 0.32], leather: [0.34, 0.18, 0.26], trim: [1.7, 1.7, 1.7] }, seat: [0.42, 0.22, 0.32], insert: [0.42, 0.22, 0.32], seam: [0.80, 0.72, 0.62], badge: { tone: [1.7, 1.7, 1.75], sides: 4 }, radio: true, rim: [0.30, 0.16, 0.22], wood: [0.44, 0.28, 0.17] },
+    // aubergine and stone, open wood, a night sky overhead
+    cabin: { chair: "lounge", fill: "plain", hide: [0x4a2539, "hide"], insert: [0xb9a898, "hide"], back: [0x42261a, "wood"], thread: [0xcfc2ae, "thread"], pipe: [0x6e3b57, "hide"], top: [0x2b1622, "hide"], low: [0x432236, "hide"], band: [0x52301c, "wood"], bandH: 0.124, gauge: "quiet", vent: "none", mid: "bare", con: "bridge", gate: true,
+      wheel: "four", rim: [0x2b1622, "hide"], door: [0xa99589, "hide"], doorTop: [0x2b1622, "hide"], doorMid: [0x52301c, "wood"], carpet: [0x2f1a28, "cloth"], head: [0x100e19, "stars"], belt: [0x4a2539, "cloth"], metal: [0xccd2d7, "metal"], badge: { sides: 4, tone: [0xd8dce0, "metal"] } },
     spec: function (S) {
       S.sculpt = sculpt; S.sweep = sweep; S.soft = true; S.openNose = true; S.hoodXk = 0.80; S.hoodLip = 0.10; S.lidCut = { y: 0.700, x: 0.735 }; S.valance = 0; S.trackHalf = 1.000 - S.wheelW / 2; for (const d of S.doors) if (d.row === 1) d.coach = true;
       S.extraStations = thin ? [2.45, -2.3] : [2.64, 2.58, 2.48, 2.36, 1.10, 0.7, -0.6, -2.25, -2.36, -2.50, -2.58, -2.64].concat(...S.axles.map((a) => [0.98, 0.90, 0.78, 0.63, 0.46, 0.28, 0.09].flatMap((k) => [a + k * (S.wheelR + S.archGap), a - k * (S.wheelR + S.archGap)])));

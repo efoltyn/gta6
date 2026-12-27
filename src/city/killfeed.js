@@ -52,6 +52,7 @@
   // the only public signal that drives it: the star level.
   function airstrikeLive() { return ((g && g.wanted) | 0) >= 5; }
 
+  const RAN = /run[\s-]?over|ran over|run down/i;
   // NORMALISE any raw cause string/opts into one clean human kill-feed label.
   function normCause(raw, opts) {
     opts = opts || {};
@@ -101,6 +102,7 @@
     const e = { name: name || "Someone", cause: cause || "killed", t: (CBZ.now || 0) };
     if (opts.you) e.you = true;
     if (opts.gang) e.gang = opts.gang;
+    if (opts.ran) e.ran = true;                  // (under somebody's wheels: only then did he "run over" anybody)
     if (opts.by) e.by = opts.by;                 // the KILLER, for "X killed Y"
     // A MASS CASUALTY (entities/crowdstore.js): ONE entry carrying the count
     // (`n` new dead since the last word on it) and the event record `mass`
@@ -206,7 +208,7 @@
   // EXPLICIT logger for any caller that already knows the victim + clean cause.
   // cause is normalised so callers can pass a raw reason string and still read clean.
   CBZ.cityLogDeath = function (name, cause, opts) {
-    opts = opts || {};
+    opts = opts || {}; if (RAN.test(cause || "")) opts.ran = true;
     const c = normCause(cause, opts), city = g && g.mode === "city";
     if (city && opts.mass) return CBZ.cityRoll({ cause: c, mass: opts.mass, x: opts.mass.x, z: opts.mass.z, byPlayer: opts.by === "You", by: opts.by, place: opts.mass.place });
     if (city && !opts.you && AREA_CAUSE.test(c)) return CBZ.cityRoll({ cause: c, x: opts.x, z: opts.z, names: [{ name: name, rank: 0 }], byPlayer: opts.by === "You", by: opts.by });
@@ -255,7 +257,7 @@
           : (ped.name || crowdName());
         if (CBZ.residents) { if (ped._res) CBZ.residents.gone(ped._res); else if (ped._leased || ped._home && ped._home.id) CBZ.residents.died(ped._leased || ped._home.id, ped.name); }
         if (g && g.mode === "city" && AREA_CAUSE.test(label)) CBZ.cityRoll({ cause: label, street: !!ped._crowd && !ped._res, x: ped.pos && ped.pos.x, z: ped.pos && ped.pos.z, names: [{ name: ped.name && / /.test(ped.name) ? ped.name : vicName === "Soldier" || vicName === "Police" ? "" : vicName, rank: rankOf(ped) }], byPlayer: byPlayer, by: by });
-        else log(vicName, label, { gang: ped.gang || null, by: by });
+        else log(vicName, label, { gang: ped.gang || null, by: by, ran: RAN.test(cause || "") });
       }
       return r;
     };
@@ -426,13 +428,13 @@
     const cause = e.cause || "killed";
     if (e.roll) return '<span class="kf-t">' + vic + '</span><span class="kf-m">' + esc(cause) + '</span>';      // (who died; "You killed" makes a score of it)
     if (e.by && e.by !== e.name) {
-      const verb = cause === "car crash" ? "ran over"
+      const verb = cause === "car crash" && e.ran ? "ran over"
         : cause === "beaten" ? "beat down"
         : cause === "mauled" ? "mauled"
         : (cause === "explosion" || cause === "terrorist attack") ? "blew up"
         : "killed";
       let chip = "";
-      if (verb === "killed" && /airstrike|plane crash|police|nuclear/.test(cause)) chip = ' <span class="kf-m">' + esc(cause) + '</span>';
+      if (verb === "killed" && /airstrike|crash|police|nuclear/.test(cause)) chip = ' <span class="kf-m">' + esc(cause) + '</span>';
       return '<span class="kf-by">' + esc(e.by) + '</span><span class="kf-v">' + verb + '</span><span class="kf-t">' + vic + '</span>' + chip;
     }
     // no attributed killer → environmental / unknown cause

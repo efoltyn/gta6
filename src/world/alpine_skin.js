@@ -27,7 +27,7 @@
        ragged edge instead of a 50% grey wash, and snow is SHED off the
        pixel-scale rock ribs the detail normal below cuts;
      • perturbs the normal with a procedural height field — ridged crack
-       relief on rock (11 m / 3 m / 1 m), soft wind ripples on snow — with
+       relief on rock (11 m / 3 m / 1 m); the snow is world/snow_look.js — with
        an epsilon that grows with distance so it never shimmers;
      • textures rock with bedding contact lines (world y), grain and cracks,
        vegetation with a canopy mottle (dark hollows, lit meadow, 2 m
@@ -81,18 +81,15 @@
     "  return s * 1.0667;",
     "}",
     // Relief height (metres-ish, unit amplitude) that the detail normal is
-    // the gradient of. Rock: ridged crack relief at three scales; snow: two
-    // soft octaves of wind ripple. `snowW` chooses, `fine` fades the small
+    // the gradient of. Rock: ridged crack relief at three scales. Snow: what
+    // is left of its drifts past a hundred metres or two; nearer they are
+    // world/snow_look.js's. `snowW` chooses, `fine` fades the small
     // scales with distance so the far range does not fizz.
-    "float alpRelief( vec2 xz, float snowW, float vegW, float fine, float mid ) {",
+    "float alpRelief( vec2 xz, float snowW, float vegW, float fine, float mid, float far ) {",
     "  float rock = alpRidge( xz * 0.09 ) * 0.55 * mid",
     "             + alpRidge( xz * 0.31 ) * 0.30 * fine",
     "             + alpVn( xz * 1.10 ) * 0.15 * fine;",
-    // wind-worked snow: drifts (6 m), sastrugi streaks along one wind axis
-    // (long in x, short in z), and a 0.4 m surface grain up close
-    "  float snow = alpVn( xz * 0.16 ) * 0.50 * mid",
-    "             + alpVn( xz * vec2( 0.22, 0.95 ) ) * 0.30 * fine",
-    "             + alpVn( xz * 2.6 ) * 0.20 * fine * fine;",
+    "  float snow = alpVn( xz * 0.16 ) * 0.50 * mid * far;",
     // a closed conifer canopy is a field of 4-8 m crowns: bumps, not a tint
     "  float veg = alpVn( xz * 0.17 ) * 0.55 * mid + alpVn( xz * 0.45 ) * 0.45 * fine;",
     "  rock = mix( rock, veg * 0.9, vegW );",
@@ -146,6 +143,7 @@
     mat.onBeforeCompile = function (sh) {
       const LIN_GLSL = CBZ.GROUND_LIN_GLSL || "";
       const LIN_CALL = LIN_GLSL ? "  diffuseColor.rgb = gndLin( diffuseColor.rgb );\n" : "";
+      const SNOW = CBZ.snowLook; if (SNOW) Object.assign(sh.uniforms, SNOW.uniforms);
       sh.uniforms.uAlpDetail = _detailU;
       sh.uniforms.uAlpStep = { value: step };
       sh.uniforms.uAlpScale = { value: scale };
@@ -175,6 +173,7 @@
         "uniform vec3 uAlpSnow;\nuniform vec2 uAlpFar;\n" + GLSL_NOISE + "\n" + LIN_GLSL +
         // shared per-fragment scratch, filled in the albedo pass, read by the
         // normal and roughness passes further down the same main()
+        (SNOW ? SNOW.decl + "vec3 alpSnDn = vec3( 0.0 );\n" : "") +
         "float alpSnowMask = 0.0; float alpFine = 1.0; float alpMid = 1.0; vec2 alpG = vec2( 0.0 ); vec3 alpRn = vec3( 0.0 );");
 
       // ---- 1. albedo: resolve the snow edge, texture rock and forest ------
@@ -199,9 +198,10 @@
         // on a 4 km pixel is pure noise, a 3 m one is the shape)
         "  float snowGuess = smoothstep( 0.35, 0.65, cov );\n" +
         "  float e = max( 0.35, alpD * 0.0016 ) / uAlpScale;\n" +
-        "  float h0 = alpRelief( xz, snowGuess, vegW, alpFine, alpMid );\n" +
-        "  float hx = alpRelief( xz + vec2( e, 0.0 ), snowGuess, vegW, alpFine, alpMid );\n" +
-        "  float hz = alpRelief( xz + vec2( 0.0, e ), snowGuess, vegW, alpFine, alpMid );\n" +
+        "  float alpFar = smoothstep( 60.0, 220.0, alpD );\n" +
+        "  float h0 = alpRelief( xz, snowGuess, vegW, alpFine, alpMid, alpFar );\n" +
+        "  float hx = alpRelief( xz + vec2( e, 0.0 ), snowGuess, vegW, alpFine, alpMid, alpFar );\n" +
+        "  float hz = alpRelief( xz + vec2( 0.0, e ), snowGuess, vegW, alpFine, alpMid, alpFar );\n" +
         "  alpG = vec2( hx - h0, hz - h0 ) / e;\n" +
         // snow edge: coverage walked by drift-scale + edge-scale noise, the
         // offset vanishing at 0 and 1 so a deep field stays deep and bare
@@ -259,17 +259,16 @@
         "  vegMod = mix( 1.0, vegMod, uAlpDetail );\n" +
         "  vec3 vegTint = mix( vec3( 1.0 ), vec3( 0.80, 0.98, 0.72 ), vegW * uAlpDetail );\n" +
         "  vec3 base = diffuseColor.rgb * mix( 1.0, rockMod, rockW ) * mix( 1.0, vegMod, vegW ) * vegTint;\n" +
-        // snow: near-neutral, a wind ripple tone and a faint cool tint in
-        // the ripple troughs
-        "  float ripple = alpVn( xz * 0.50 ) * 0.6 + alpVn( xz * 0.14 ) * 0.4;\n" +
-        "  vec3 snowCol = uAlpSnow * ( 0.94 + 0.08 * ripple ) * mix( vec3( 1.0 ), vec3( 0.97, 0.985, 1.0 ), 1.0 - ripple );\n" +
-        "  diffuseColor.rgb = mix( base, snowCol, snowM );\n" +
+        // snow: white, and shaped by the wind (world/snow_look.js)
+        (SNOW ? "  diffuseColor.rgb = base; alpSnDn = vec3( 0.0 );\n" +
+          "  if ( snowM > 0.004 ) cbzSnow( diffuseColor.rgb, alpSnDn, vAlpWPos, nW, alpD, snowM, 0.0 );\n"
+          : "  diffuseColor.rgb = mix( base, uAlpSnow, snowM );\n") +
         "}");
 
       // ---- 2. roughness: snow is glossier than broken rock ---------------
       fs = fs.replace("#include <roughnessmap_fragment>",
         "#include <roughnessmap_fragment>\n" +
-        "roughnessFactor = mix( 0.93, 0.66, alpSnowMask );");
+        "roughnessFactor = mix( 0.93, " + (SNOW ? "mix( 0.78, 0.34, smoothstep( 0.90, 0.995, cbzSnF ) )" : "0.66") + ", alpSnowMask );");
 
       // ---- 3. normal: the relief gradient, in world space -----------------
       fs = fs.replace("#include <normal_fragment_maps>",
@@ -277,8 +276,13 @@
         "{\n" +
         "  float amp = mix( 1.35, 0.75, alpSnowMask ) * uAlpDetail;\n" +
         "  vec3 nP = normalize( vAlpWNrm + vec3( - alpG.x, 0.0, - alpG.y ) * amp + alpRn * ( 1.0 - 0.6 * alpSnowMask ) );\n" +
-        "  normal = normalize( normal + mat3( viewMatrix ) * ( nP - vAlpWNrm ) );\n" +
+        "  normal = normalize( normal + mat3( viewMatrix ) * ( nP - vAlpWNrm" + (SNOW ? " + alpSnDn" : "") + " ) );\n" +
         "}");
+
+      // ---- 3b. the light on snow: the sky's blue in its shade, the glint of it
+      if (SNOW) fs = fs.replace("#include <lights_fragment_end>",
+        "#include <lights_fragment_end>\n" +
+        "if ( alpSnowMask > 0.004 ) cbzSnowLight( reflectedLight.directDiffuse, reflectedLight.indirectDiffuse, reflectedLight.directSpecular, vAlpWPos, normalize( vAlpWNrm ), length( vViewPosition ), alpSnowMask );");
 
       // ---- 4. hollows take less sky ---------------------------------------
       if (fs.indexOf("#include <aomap_fragment>") >= 0) {
@@ -293,6 +297,8 @@
       sh.fragmentShader = fs;
     };
 
+    // (the hook's own text was the key, and says nothing of what it pulls in)
+    mat.customProgramCacheKey = function () { return "alpine2|" + (CBZ.snowLook ? CBZ.snowLook.key : ""); };
     if (CBZ.gfxRegisterPbr) CBZ.gfxRegisterPbr(mat);
     if (!hooked && CBZ.onAlways) { hooked = true; CBZ.onAlways(91.7, tick); }
     return mat;

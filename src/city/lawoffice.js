@@ -49,9 +49,8 @@
     P.aO = Ti - clamp(W * 0.29, 3.4, 4.8);         // the sheriff's own office, on the +a side
     P.aI = -Ti + clamp(W * 0.2, 2.5, 3.3);         // the interview room, on the other
     // the rear: cells, the way out, the guns and the evidence, the break room
-    const WAY = 1.7;
+    const n = W >= 13.4 ? 3 : 2, WAY = clamp(W - 6.2 - T - n * 1.95, 1.7, 2.1), cw = clamp((W - WAY - 6.2 - T) / n, 1.95, 2.35);
     P.cells = [];
-    const n = W >= 13.4 ? 3 : 2, cw = clamp((W - WAY - 6.2 - T) / n, 1.95, 2.35);
     P.vB = P.vR + T / 2 + 1.36;                    // the bars
     P.aC = -Ti + n * cw;                           // the cells' end wall
     P.aK = P.aC + WAY + T;                         // the evidence room's wall
@@ -160,7 +159,7 @@
       { kind: "security", name: name, town: true, police: /POLICE/i.test(name || ""),
         counter: { x: S.counterBox.ccx, z: S.counterBox.ccz, w: S.counterBox.cw, d: S.counterBox.cd }, door: b.localDoor });
     const K = CBZ.civicRooms.kit, F = K.frame(b, P.m);
-    K.standFlags(b, F, [{ a: P.aO - 0.36, v: P.counter.v - 0.75 }, { a: P.Ti - 0.32, v: wt + 0.4 }]);
+    K.standFlags(b, F, [{ a: P.aO - 0.42, v: wt + 0.42, fly: [0, 1] }, { a: P.Ti - 0.42, v: wt + 0.42, fly: [0, 1] }]);
     return true;
   }
 
@@ -381,11 +380,17 @@
         Lb.box(0, 0, 0, 0.32, 0.98, 0.32, 0xe8e8e4); Lb.box(0, 0.162, 0.62, 0.24, 0.2, 0.012, COL.dark); for (const s of [-0.05, 0.05]) Lb.box(s, 0.18, 0.72, 0.03, 0.035, 0.04, s < 0 ? 0x3f6fbf : COL.red);
         Lb.cyl(0, 0, 0.98, 0.26, 0.05, 0xd5dde0, { seg: 12 }); Lb.cyl(0, 0, 1.03, 0.27, 0.33, 0xa9cfe0, { seg: 14 }); Lb.solid(-0.17, -0.17, 0.17, 0.17, 0, 1.36);
       }
-      // along the office wall: the leaflet rack, a chair, the flag's corner
-      const Lo = P.at(Q.aO - t, w0 + 1.35, -1, 0);
+      // along the office wall: the flag in the corner (install), its cloth along the wall, then the leaflet rack
+      const Lo = P.at(Q.aO - t, w0 + 1.78, -1, 0);
       for (const s of [-0.36, 0.36]) Lo.box(s, 0.06, 0.5, 0.03, 1.2, 0.1, look.wood);
       for (let i = 0; i < 3; i++) { Lo.box(0, 0.08, 0.6 + i * 0.36, 0.7, 0.03, 0.12, look.wood); Lo.box(0, 0.135, 0.6 + i * 0.36, 0.7, 0.12, 0.012, look.wood); for (let k = 0; k < 5; k++) Lo.box(-0.28 + k * 0.14, 0.08 + 0.01 * (k % 2), 0.63 + i * 0.36, 0.11, 0.22 + 0.02 * ((i + k) % 3), 0.02, [0x6f8fae, COL.paper, 0xb3544a, 0x6f9a76, 0xe0c878][(i * 2 + k) % 5]); }
-      if (Q.aO - 1.4 > 1.7) P.furn("planter", Q.aO - t - 0.34, w0 + 0.42, 0, 1, { kind: "tree", s: 0.85 });
+      // the men who had the office before him, on the wall between the rack and the gate
+      const pn = clamp(Math.floor((C.v - 0.75 - w0 - 2.25) / 0.42), 0, 4);
+      for (let i = 0; i < pn; i++) {
+        const Lp = P.at(Q.aO - t, w0 + 2.48 + i * 0.42, -1, 0), oval = [0xc49a78, 0x9a7050, 0xb98d6c, 0x7a5640][(i * 3 + look.wall) % 4];
+        Lp.box(0, 0.025, 1.42, 0.32, 0.42, 0.025, look.wood); Lp.box(0, 0.039, 1.455, 0.25, 0.35, 0.004, 0x7c8a86); Lp.box(0, 0.0425, 1.47, 0.17, 0.09, 0.004, 0x5a4c34); Lp.hcylF(0, 0.0435, 1.645, 0.004, 0.105, oval, { seg: 12 });
+        Lp.box(0, 0.046, 1.69, 0.19, 0.016, 0.004, 0xb39a6a); Lp.box(0, 0.046, 1.7, 0.11, 0.05, 0.004, 0xb39a6a);
+      }
       P.furn("planter", Q.aI + t + 0.36, w0 + 0.4, 0, 1, { kind: "bush", s: 0.8 });
       K.bin(P, -1.25, w0 + 0.25);
       P.box(0, w0 + 0.75, 0, 1.5, 0.014, 1.0, 0x2c2f31);                            // the mat at the door
@@ -401,9 +406,7 @@
       for (let i = 0; i < n; i++) {
         const a = -Ti + 0.2 + (i + 0.5) * step;
         P.furn("desk", a, dv, 0, -1, { len: min(1.5, step - 0.35), deep: 0.72 });
-        P.box(a + 0.42, dv + 0.05, 0.74, 0.24, 0.05, 0.3, 0x8f959b); P.box(a + 0.42, dv + 0.05, 0.79, 0.21, 0.02 + 0.02 * (i % 3), 0.27, COL.paper);
-        P.box(a - 0.52, dv - 0.12, 0.74, 0.16, 0.05, 0.18, COL.black); P.box(a - 0.52, dv - 0.12, 0.79, 0.16, 0.03, 0.045, COL.black);
-        if (i % 2 === 0) { P.cyl(a + 0.6, dv - 0.22, 0.74, 0.1, 0.02, COL.brass, { seg: 10 }); P.cyl(a + 0.6, dv - 0.22, 0.76, 0.02, 0.24, COL.brass, { seg: 6 }); P.cyl(a + 0.6, dv - 0.22, 0.99, 0.2, 0.1, 0x2f5a44, { seg: 12, taper: 0.6 }); }
+        deskThings(P.at(a, dv, 0, -1), i);
       }
       const Lm = P.at(-Ti + 0.2 + step * 0.75, vR - t, 0, -1);
       board(B, P, Lm, 1.75, 1.3, "law-county", 1.72, 1.29);
@@ -415,12 +418,26 @@
       // dispatch: the radio, on the evidence room's wall, its operator with an eye on the counter
       const rl = Q.aE - Q.aK - 0.2, D = P.at((Q.way + 0.62 + Q.aE) / 2 + 0.05, vR - t, 0, -1);
       if (rl > 1.5) dispatch(D, min(2.3, Q.aE - Q.way - 0.75), look);
-      // the men's lockers and the long-gun cabinet by the +a window; a copier
-      const ln = clamp(Math.floor((Ti - Q.aO - 1.75) / 0.44), 2, 5);
-      { const Lh = P.at(Ti - 0.02, vR - 0.95, -1, 0);                               // the copier by the break room
+      // along the +a wall: the men's lockers this side of the window, the files and the printer under it, the copier beyond
+      const deep = vR - vF, cv = vR - 0.95, lock = (deep - min(2.0, deep - 1.0)) / 2 > 0.98, f0 = vF + t + 0.09 + (lock ? 0.86 : 0), f1 = cv - 0.36;
+      { const Lh = P.at(Ti - 0.02, cv, -1, 0);
         Lh.box(0, 0.34, 0.06, 0.62, 0.86, 0.6, 0xe4e6e4); Lh.box(0, 0.34, 0, 0.56, 0.06, 0.54, COL.dark); Lh.box(0, 0.34, 0.92, 0.6, 0.1, 0.56, 0xcfd3d2); Lh.box(0.2, 0.6, 0.96, 0.18, 0.03, 0.1, 0x2a5a6a, { glow: true });
         for (let i = 0; i < 3; i++) Lh.box(0, 0.645, 0.14 + i * 0.2, 0.54, 0.17, 0.012, 0xd3d7d6); Lh.box(0, 0.72, 0.8, 0.4, 0.015, 0.22, 0xcfd3d2); Lh.box(0, 0.72, 0.815, 0.3, 0.02, 0.2, COL.paper); Lh.solid(-0.31, 0.04, 0.31, 0.64, 0, 1.02); }
-      P.furn("locker", Ti - 0.12 - ln * 0.21, vF + t + 0.27, 0, 1, { n: min(ln, 3) });
+      if (lock) P.furn("locker", Ti - 0.29, vF + t + 0.45, -1, 0, { n: 2 });
+      if (f1 - f0 > 0.9) lateralFiles(P.at(Ti - 0.03, (f0 + f1) / 2, -1, 0), f1 - f0 > 1.84 ? 2 : 1);
+      // the floor before the sheriff's glass: two investigators face to face, or the table they are briefed at and the case board
+      const m0 = vF + 1.25, m1 = vR - 0.95, r1 = Ti - 0.58, cb = max(Q.aO, Q.aE) + 0.15, tl = min(1.9, r1 - cb - 1.1), brief = m1 - m0 > 2.2 && tl > 1.3 && B.h(5, 9, 0x62) < 0.6;
+      if (brief) {
+        const ta = r1 - tl / 2, tv = m0 + 1.14, L = P.at(ta, tv, 0, 1);
+        P.furn("table", ta, tv, 0, 1, { len: tl, deep: 0.9, seats: 4, tone: "exec" });
+        L.rot(-0.2, 0.02, 0.742, 0.62, 0.003, 0.46, 0.2, 0xe9e2c8); L.rot(-0.2, 0.02, 0.746, 0.5, 0.002, 0.012, 0.6, 0xb3442e);                  // the county, unrolled
+        for (const q of [[0.42, 0.2, 0.15, 0xc9b48a], [0.5, -0.24, -0.3, COL.paper], [-tl / 2 + 0.2, -0.28, 0.1, 0x3a4a5a]]) L.rot(q[0], q[1], 0.742, 0.3, 0.014, 0.22, q[2], q[3]);
+        for (const q of [[0.2, -0.3], [-0.55, 0.3]]) L.cyl(q[0], q[1], 0.742, 0.08, 0.095, 0x3f6f8f, { seg: 10 });
+        caseBoard(P.at(cb, tv + 0.1, 1, 0));
+      } else if (m1 - m0 > 1.4) {
+        const da = (Q.aO - 0.2 + r1) / 2, dq = m0 + 0.72;
+        for (const s of [-1, 1]) { P.furn("desk", da + s * 0.37, dq, -s, 0, { len: 1.4, deep: 0.7 }); deskThings(P.at(da + s * 0.37, dq, -s, 0), s + 3); }
+      }
       K.bin(P, -Ti + 0.2 + step, dv + 0.4);
       // the ways off it
       hang(Q.interviewDoor, vF, 1, 0, 0, -1, 0.94, 2.08, { label: "Interview", leaf: glazedLeaf }); hang(Q.officeDoor, vF, 1, 0, 0, -1, 0.94, 2.08, { label: info.police ? "Chief" : "Sheriff", leaf: glazedLeaf });
@@ -432,13 +449,14 @@
       const vm = (w0 + vF) / 2, wd = Ti - Q.aO;
       const dA = Ti - 1.62, dl = min(1.95, vF - w0 - 1.5);
       P.furn("bossDesk", dA, vm - 0.05, -1, 0, { len: dl, deep: 0.85 });
-      star(P.at(Ti - 0.03, vm - 1.35, -1, 0), 0, 2.0, 0.3);
+      star(P.at(Ti - 0.03, min(vm + 1.35, vF - t - 0.3), -1, 0), 0, 2.0, 0.3);
       const Lw = P.at(Q.aO + t, w0 + 1.0, 1, 0);
       K.bookcase(Lw, min(1.5, vF - w0 - 2.2), 5);
       // framed: his badge, a photograph, a commendation
       const Lf = P.at(Q.aO + t, w0 + 1.0 + min(1.5, vF - w0 - 2.2) / 2 + 0.45, 1, 0);
       for (let i = 0; i < 2; i++) { Lf.box(0, 0.015, 1.42 + i * 0.44, 0.44, 0.34, 0.03, 0x1d1b19); Lf.box(0, 0.033, 1.45 + i * 0.44, 0.38, 0.28, 0.004, 0xf2eee6); Lf.box(0, 0.037, 1.5 + i * 0.44, 0.26, 0.18, 0.004, i ? 0x7d8f8a : 0xb9a06a); }
-      P.furn("credenza", Q.aO + 1.0 + (wd - 1.0) / 2, w0 + 0.32, 0, 1, { len: min(1.5, wd - 1.6) });
+      const cl = min(1.5, wd - 1.7);
+      P.furn("credenza", Q.aO + 0.52 + cl / 2, w0 + 0.32, 0, 1, { len: cl });         // (the corner behind his chair is the flag's)
       const Ls = P.at(Ti - 0.36, vF - t - 0.38, -1, 0);                             // the safe, his hat on it
       Ls.box(0, 0, 0.04, 0.56, 0.72, 0.56, 0x39443f); Ls.box(0, 0.287, 0.1, 0.46, 0.6, 0.014, 0x43504a); Ls.hcylF(0.06, 0.31, 0.46, 0.03, 0.12, COL.chrome, { seg: 14 }); Ls.box(-0.14, 0.31, 0.36, 0.03, 0.14, 0.03, COL.chrome); Ls.solid(-0.28, -0.28, 0.28, 0.29, 0, 0.76);
       Ls.cyl(0, 0, 0.76, 0.4, 0.015, 0xc9b48a, { seg: 16 }); Ls.cyl(0, 0, 0.775, 0.2, 0.12, 0xc9b48a, { seg: 14, taper: 0.85 }); Ls.cyl(0, 0, 0.775, 0.205, 0.025, 0x3a2e22, { seg: 14 });
@@ -479,33 +497,36 @@
 
     // ---------------------------------------------------------------- THE REAR WAY: they are booked here, in from the yard
     {
-      const Lh = P.at(Q.aC + t, (Q.cellDoor + Bi) / 2 + 0.55, 1, 0);                 // the height board
+      // (the rear door's leaf swings in 1.45 m: nothing stands or hangs inside that but on the wall it does not reach)
+      const cl = clamp(Bi - vR - 3.08, 0.7, 1.0), vc = vR + 1.58 + cl / 2, bd = B.b.backDoor;
+      const Lh = P.at(Q.aC + t, vc, 1, 0);                                          // the height board
       Lh.box(0, 0.012, 0.9, 0.9, 1.25, 0.012, 0xf4f2ea);
       for (let i = 0; i < 13; i++) Lh.box(i % 2 ? -0.22 : 0, 0.02, 0.95 + i * 0.095, i % 2 ? 0.44 : 0.88, i % 2 ? 0.006 : 0.014, 0.004, i % 2 ? 0x8a8f94 : COL.black);
-      const Lc = P.at(Q.aK - t, (Q.cageDoor + Bi) / 2 + 0.45, -1, 0);                // opposite: the print desk and the camera, out of the way
-      Lc.box(0, 0.16, 0.95, 0.75, 0.04, 0.32, look.top); for (const s of [-0.3, 0.3]) Lc.box(s, 0.12, 0.7, 0.03, 0.25, 0.22, COL.frame); Lc.box(-0.15, 0.16, 0.99, 0.24, 0.1, 0.2, COL.black); Lc.box(-0.15, 0.16, 1.09, 0.18, 0.006, 0.14, 0x3fbf8f, { glow: true }); Lc.box(0.2, 0.16, 0.99, 0.22, 0.012, 0.28, COL.paper);
-      Lc.box(0, 0.06, 1.62, 0.12, 0.09, 0.12, COL.black); Lc.hcylF(0, 0.14, 1.665, 0.05, 0.07, 0x2a3a4a, { seg: 12 }); Lc.solid(-0.38, 0, 0.38, 0.32, 0.7, 1.05);
-      const Le = P.at(Q.aK - t, Bi - 0.4, -1, 0); Le.cyl(0, 0.1, 0.5, 0.15, 0.42, COL.red, { seg: 12 }); Le.cyl(0, 0.1, 0.92, 0.06, 0.08, COL.black, { seg: 8 }); Le.box(0, 0.02, 0.6, 0.18, 0.06, 0.04, COL.dark);
+      P.box(Q.aC + t + 0.3, vc, 0, 0.05, 0.006, 0.7, 0xd9b23a);                      // the line he stands on
+      booking(P.at(Q.aK - t, vc, -1, 0), cl, look);
+      const free = bd && ((bd.nx !== 0 ? bd.nx : bd.nz) >= 0 ? 1 : -1) * Q.m * (bd.nx * F.tz - bd.nz * F.tx) > 0 ? -1 : 1;
+      extinguisher(P.at(free > 0 ? Q.aK - t : Q.aC + t, Bi - 0.95, -free, 0));
       const Lx = P.at(Q.way, Bi - 0.02, 0, -1); Lx.box(0, 0.02, 2.5, 0.36, 0.16, 0.04, 0x1f7a3f); Lx.box(0, 0.042, 2.52, 0.3, 0.1, 0.004, 0x8ff0b0, { glow: true });
       P.box(Q.way, Bi - 0.55, 0, 1.3, 0.014, 0.75, 0x2c2f31);
     }
 
     // ---------------------------------------------------------------- EVIDENCE AND GUNS, behind the cage
     {
-      const W = Q.aE - Q.aK - T, vm = (vR + Bi) / 2;
+      // the shelves run in from the front, the bench has the back corner, the guns the back wall between: nothing before anything
+      const W = Q.aE - Q.aK - T, DR = Bi - vR, sl = min(2.2, DR - 1.9), bench = W > 1.9, g0 = Q.aK + t + (bench ? 0.62 : 0.1), g1 = Q.aE - t - 0.08;
       K.cellBars(P.at(Q.aK, Q.cageDoor, 1, 0), -0.49, 0.49, 0, 0, { label: "Evidence", id: "law-cage", head: 2.1, swing: 1 });
-      gunRack(P.at((Q.aK + Q.aE) / 2, Bi - 0.02, 0, -1), W - 0.5, COL, B);
-      K.shelving(P.at(Q.aE - t - 0.01, vm - 0.05, -1, 0), min(2.6, Bi - vR - 1.5), "evidence", 17);
-      const Lt = P.at(Q.aK + t + 0.01, Bi - 1.0, 1, 0);                              // the bench where a gun is signed for, ammunition under it
-      if (W > 1.9) { Lt.box(0, 0.26, 0.88, 1.1, 0.05, 0.5, look.top); for (const s of [-0.5, 0.5]) Lt.box(s, 0.26, 0, 0.06, 0.88, 0.46, COL.frame); for (let i = 0; i < 6; i++) Lt.box(-0.34 + (i % 3) * 0.3, 0.24, 0.02 + (i > 2 ? 0.2 : 0), 0.26, 0.18, 0.16, i % 2 ? 0x5a6248 : 0x4c5440); Lt.box(-0.2, 0.24, 0.93, 0.26, 0.02, 0.34, COL.paper); Lt.box(0.25, 0.22, 0.93, 0.24, 0.09, 0.16, 0x8a6a3a); Lt.solid(-0.55, 0, 0.55, 0.52, 0, 0.93); }
+      gunRack(P.at((g0 + g1) / 2, Bi - 0.02, 0, -1), g1 - g0, COL, B);
+      K.shelving(P.at(Q.aE - t - 0.01, vR + t + 0.06 + sl / 2, -1, 0), sl, "evidence", 17);
+      const Lt = P.at(Q.aK + t + 0.01, Bi - 0.62, 1, 0);                             // the bench where a gun is signed for, ammunition under it
+      if (bench) { Lt.box(0, 0.26, 0.88, 1.1, 0.05, 0.5, look.top); for (const s of [-0.5, 0.5]) Lt.box(s, 0.26, 0, 0.06, 0.88, 0.46, COL.frame); for (let i = 0; i < 6; i++) Lt.box(-0.34 + (i % 3) * 0.3, 0.24, 0.02 + (i > 2 ? 0.2 : 0), 0.26, 0.18, 0.16, i % 2 ? 0x5a6248 : 0x4c5440); Lt.box(0.2, 0.24, 0.93, 0.26, 0.02, 0.34, COL.paper); Lt.box(-0.25, 0.22, 0.93, 0.24, 0.09, 0.16, 0x8a6a3a); Lt.solid(-0.55, 0, 0.55, 0.52, 0, 0.93); }
     }
 
     // ---------------------------------------------------------------- THE BREAK ROOM, and the WC in its corner
     {
       const k0 = Q.aE + t, k1 = wa - 0.05, kl = k1 - k0;
       kitchenette(P.at((k0 + k1) / 2, Bi - 0.01, 0, -1), kl, look, COL);
-      const am = (Q.aE + Ti) / 2 - 0.1, vt = (vR + min(wv, Bi - 1.3)) / 2 + 0.05;
-      P.furn("table", am, vt, 1, 0, { len: 0.95, deep: 0.8, seats: 2, tone: "warm" });
+      const am = Ti - 0.46, vt = (vR + min(wv, Bi - 1.3)) / 2 + 0.05;
+      P.furn("table", am, vt, 1, 0, { len: 0.95, deep: 0.8, seats: 1, side: -1, tone: "warm" });      // (against the outer wall, its chair on the room's side: one walks past to the sink)
       P.box(am + 0.1, vt - 0.1, 0.74, 0.3, 0.04, 0.3, 0xe6d3b0); P.cyl(am - 0.25, vt + 0.2, 0.74, 0.08, 0.1, 0x3f6f8f, { seg: 10 });
       if (B.tv) P.tv(Q.aE + t + 0.02, vt, 1, 0, { w: 0.8, mount: "wall", y: B.fy + 1.75, atWall: true, on: true });
       hang(wa + 0.62, wv, 1, 0, 0, -1, 0.76, 2.04, { label: "WC" });
@@ -525,6 +546,60 @@
   }
 
   // ---------------------------------------------------------------- the pieces
+  // what is on a deputy's desk (F.desk has the screen): the tray, the telephone, a lamp on some. Front = away from him
+  function deskThings(L, i) {
+    L.box(-0.42, -0.05, 0.74, 0.24, 0.05, 0.3, 0x8f959b); L.box(-0.42, -0.05, 0.79, 0.21, 0.02 + 0.02 * (i % 3), 0.27, COL.paper);
+    L.box(0.52, 0.12, 0.74, 0.16, 0.05, 0.18, COL.black); L.box(0.52, 0.12, 0.79, 0.16, 0.03, 0.045, COL.black);
+    if (i % 2 === 0) { L.cyl(-0.6, 0.22, 0.74, 0.1, 0.02, COL.brass, { seg: 10 }); L.cyl(-0.6, 0.22, 0.76, 0.02, 0.24, COL.brass, { seg: 6 }); L.cyl(-0.6, 0.22, 0.99, 0.2, 0.1, 0x2f5a44, { seg: 12, taper: 0.6 }); }
+  }
+  // lateral files, two drawers high and n wide under a window, the printer and the paper on them (wall at f = 0)
+  function lateralFiles(L, n) {
+    const len = n * 0.9;
+    L.box(0, 0.22, 0.04, len, 0.68, 0.44, 0x7b828a); L.box(0, 0.21, 0, len - 0.06, 0.04, 0.38, COL.black); L.box(0, 0.225, 0.72, len + 0.02, 0.025, 0.47, 0x8b9299);
+    for (let i = 0; i < n; i++) for (let k = 0; k < 2; k++) { const r = -len / 2 + (i + 0.5) * 0.9, y = 0.07 + k * 0.325; L.box(r, 0.446, y, 0.86, 0.305, 0.012, 0x8b9299); L.box(r, 0.46, y + 0.21, 0.26, 0.02, 0.02, COL.chrome); L.box(r + 0.28, 0.454, y + 0.2, 0.1, 0.045, 0.004, COL.paper); }
+    const r = -len / 2 + 0.36, W = 0xd8dad6;
+    L.box(r, 0.24, 0.745, 0.46, 0.13, 0.38, W); L.box(r, 0.21, 0.875, 0.44, 0.12, 0.3, 0xc4c8c6); L.box(r, 0.36, 0.875, 0.3, 0.012, 0.16, COL.dark); L.box(r, 0.35, 0.887, 0.21, 0.008, 0.15, COL.paper); L.box(r, 0.432, 0.78, 0.36, 0.06, 0.006, 0xbfc4c2); L.box(r + 0.16, 0.366, 0.93, 0.09, 0.035, 0.008, 0x3f8f6f, { glow: true });
+    for (let i = 0; i < 2; i++) L.box(r + 0.46, 0.22, 0.745 + i * 0.055, 0.22, 0.05, 0.3, i ? 0x4f7f9f : COL.paper);
+    L.solid(-len / 2, 0, len / 2, 0.46, 0, 0.98);
+  }
+  /* THE CASE BOARD: a whiteboard on castors, written on its front (+f): the
+     map, the faces, the string between them. */
+  function caseBoard(L) {
+    const fr = 0xaab0b5;
+    for (const s of [-0.6, 0.6]) { L.box(s, 0, 0.09, 0.04, 1.76, 0.03, fr); L.box(s, 0, 0.06, 0.05, 0.035, 0.5, fr); for (const e of [-0.22, 0.22]) L.hcylR(s, e, 0.032, 0.03, 0.062, COL.black, { seg: 8 }); }
+    L.box(0, 0, 0.3, 1.16, 0.03, 0.025, fr); L.box(0, 0, 0.9, 1.16, 0.9, 0.018, 0xf4f5f3); for (const y of [0.88, 1.8]) L.box(0, 0, y, 1.2, 0.03, 0.035, fr); L.box(0, 0.045, 0.875, 0.9, 0.015, 0.07, fr);
+    for (let i = 0; i < 3; i++) L.box(-0.2 + i * 0.1, 0.05, 0.89, 0.08, 0.014, 0.014, [0x1f3f7a, COL.red, COL.black][i]);
+    L.box(-0.33, 0.011, 1.18, 0.4, 0.5, 0.004, 0xdfe6cf); L.beam(-0.5, 0.015, 1.3, -0.18, 0.015, 1.58, 0.012, 0.003, 0xb3442e); L.beam(-0.45, 0.015, 1.6, -0.2, 0.015, 1.24, 0.008, 0.003, 0x7fa6b8);
+    const F = [[0.08, 1.52], [0.32, 1.56], [0.2, 1.22], [0.46, 1.26]];
+    F.forEach(function (q, i) { L.box(q[0], 0.012, q[1], 0.13, 0.17, 0.005, 0xf7f5ee); L.box(q[0], 0.0155, q[1] + 0.045, 0.1, 0.105, 0.003, 0x8a948f); L.box(q[0], 0.018, q[1] + 0.045, 0.06, 0.035, 0.003, 0x33404c); L.hcylF(q[0], 0.019, q[1] + 0.105, 0.003, 0.045, [0xb98d6c, 0x8a6248, 0xc9a283, 0x5f4434][i], { seg: 10 }); });
+    for (const e of [[0, 1], [0, 2], [1, 3], [2, 3]]) L.beam(F[e[0]][0], 0.022, F[e[0]][1] + 0.16, F[e[1]][0], 0.022, F[e[1]][1] + 0.16, 0.005, 0.003, COL.red);
+    for (let i = 0; i < 3; i++) L.box(0.26, 0.011, 0.98 + i * 0.06, 0.5 - 0.1 * (i % 2), 0.014, 0.003, 0x1f3f7a);
+    L.solid(-0.62, -0.12, 0.62, 0.12, 0, 1.83);
+  }
+  /* THE BOOKING STATION: a floor cabinet, the print scanner, the pad and the
+     cards on it, and at its end the camera on a column, looking across at the
+     height board (+f). r runs toward the rear door. */
+  function booking(L, len, look) {
+    const h = len / 2;
+    L.box(0, 0.19, 0, len - 0.04, 0.08, 0.34, COL.black); L.box(0, 0.2, 0.08, len, 0.79, 0.4, 0x6d747c);
+    for (const s of [-1, 1]) { L.box(s * len / 4, 0.404, 0.1, len / 2 - 0.02, 0.75, 0.012, 0x7f868d); L.box(s * 0.05, 0.42, 0.5, 0.02, 0.14, 0.02, COL.chrome); }
+    L.box(0, 0.21, 0.87, len + 0.02, 0.035, 0.44, look.top);
+    L.box(-h + 0.17, 0.2, 0.905, 0.28, 0.09, 0.26, COL.black); L.box(-h + 0.17, 0.22, 0.995, 0.2, 0.006, 0.16, 0x3fbf8f, { glow: true });               // the scanner
+    L.box(-h + 0.17, 0.05, 0.905, 0.04, 0.34, 0.03, COL.black); L.box(-h + 0.17, 0.07, 1.16, 0.3, 0.2, 0.025, COL.black); L.box(-h + 0.17, 0.085, 1.175, 0.27, 0.17, 0.004, 0x4f7f9f, { glow: true });
+    L.box(-h + 0.42, 0.3, 0.905, 0.12, 0.018, 0.09, 0x1c2230); L.box(-h + 0.45, 0.13, 0.905, 0.2, 0.02, 0.16, COL.paper);                              // the ink pad, the cards
+    const c = h - 0.1;
+    L.box(c, 0.14, 0.905, 0.15, 0.015, 0.18, COL.dark); L.cyl(c, 0.12, 0.92, 0.034, 0.84, 0x4d5359, { seg: 10 });                                       // the camera
+    L.box(c, 0.13, 1.6, 0.17, 0.11, 0.09, COL.black); L.box(c, 0.13, 1.71, 0.07, 0.03, 0.06, COL.black); L.hcylF(c, 0.205, 1.655, 0.07, 0.085, 0x24272c, { seg: 14 }); L.hcylF(c, 0.243, 1.655, 0.006, 0.062, 0x3f5f7a, { seg: 14 });
+    L.box(c, 0.13, 1.75, 0.2, 0.1, 0.07, 0x2a2d31); L.box(c, 0.169, 1.762, 0.17, 0.076, 0.008, 0xf4f4ec);
+    L.solid(-h, 0, h, 0.42, 0, 0.95);
+  }
+  // an extinguisher on its bracket, under its sign (wall at f = 0)
+  function extinguisher(L) {
+    L.box(0, 0.012, 0.72, 0.09, 0.36, 0.02, COL.dark); L.box(0, 0.09, 0.68, 0.1, 0.02, 0.14, COL.dark);
+    L.cyl(0, 0.1, 0.7, 0.14, 0.36, COL.red, { seg: 14 }); L.cyl(0, 0.1, 1.06, 0.14, 0.05, COL.red, { seg: 14, taper: 0.45 }); L.cyl(0, 0.1, 1.11, 0.045, 0.05, COL.black, { seg: 8 }); L.box(0, 0.12, 1.155, 0.035, 0.02, 0.13, COL.black);
+    L.beam(0.02, 0.11, 1.12, 0.085, 0.12, 1.0, 0.018, 0.018, COL.black); L.beam(0.085, 0.12, 1.0, 0.085, 0.12, 0.8, 0.018, 0.018, COL.black); L.box(0, 0.171, 0.82, 0.08, 0.12, 0.004, COL.paper);
+    L.box(0, 0.008, 1.5, 0.17, 0.2, 0.008, COL.red); L.box(0, 0.014, 1.54, 0.05, 0.11, 0.004, COL.paper); L.box(0.03, 0.014, 1.65, 0.05, 0.02, 0.004, COL.paper);
+  }
   /* THE COUNTER: panelled, a work surface behind and the ledge the public
      leans on. Front = +f. */
   function deskFront(L, len, look) {
@@ -558,7 +633,6 @@
     for (const s of [-1, 1]) { L.box(s * (w / 2 + 0.02), 0.022, y - h / 2 - 0.04, 0.045, h + 0.08, 0.04, fr); L.box(0, 0.022, y + s * (h / 2 + 0.02) - 0.0225, w + 0.08, 0.045, 0.04, fr); }
     if (B.decalWall) { const x = P.X(L.a(0, 0), L.v(0, 0)), z = P.Z(L.a(0, 0), L.v(0, 0)), nx = P.X(L.a(0, 1), L.v(0, 1)) - x, nz = P.Z(L.a(0, 1), L.v(0, 1)) - z; B.decalWall(id, x + nx * 0.024, B.fy + y, z + nz * 0.024, w - 0.01, h - 0.01, nx, nz, 0.8); }
   }
-  // the flag on its staff, furled in its folds
   /* DISPATCH: an L of console against the wall, the base radio in its rack,
      two screens, the desk microphone, the log. The operator faces the wall. */
   function dispatch(L, len, look) {

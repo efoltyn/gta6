@@ -28,7 +28,7 @@
      portal      a pointed arch of three receding orders (0.18 / 0.3 / 0.42 m
                  proud), a dark tympanum, a steep gable hood with a finial.
      parapet     a crenellated or pierced parapet 0.8 m over the roof.
-     rose        a wheel window on the entrance face's first upper storey
+     rose        a wheel window over the entrance, on the second upper storey
                  when the face is wide enough (>= 13 m).
      colour      grey-buff limestone 0xb5ab95 off the street colour; leaded
                  glass reads dark warm from outside, never blue.
@@ -58,7 +58,7 @@
     structure: "masonry",
     skin: { field: "ashlar", trim: "stone" },
     crownsRoof: true,
-    canopy: false,
+    canopy: false, leaf: "timber",
     window: "lancet",
     build: function (ctx, F, spec) {
       const FH = ctx.FH, ST = Math.max(1, ctx.storeys | 0), H = ctx.rTop;
@@ -92,9 +92,9 @@
         const ww = Math.min(WIN, step - BW - 0.5);
         const isDoor = f.s === ctx.doorSide;
         plan.push({ f: f, lines: lines });
-        // the rose: centre bay of the entrance face, first upper storey
+        // the rose: centre bay of the entrance face, second upper storey
         // (only on an odd bay count: then a bay, not a buttress line, is central)
-        const roseK = (isDoor && ST >= 2 && f.span >= 13 && n % 2 === 1) ? 1 : -1;
+        const roseK = (isDoor && ST >= 3 && f.span >= 13 && n % 2 === 1) ? 2 : -1;            // (over the portal's gable, which would stand before it a storey lower)
 
         // ---- the openings, storey by storey, and the skin round them ----
         const holes = [];
@@ -102,9 +102,9 @@
         for (let k = 0; k < ST; k++) {
           const S = F.storey(ctx, k, Math.min(1.0, FH * 0.3), FH - (pointed(k) ? 0.80 : 0.46));      // (the arch over a pointed one stays under the string)
           for (const b of bays) {
-            if (k === 0 && isDoor && Math.abs(b.t) < DW / 2 + 1.0 + ww / 2) continue;   // the portal's bay
-            // the rose (or the portal's gable) owns the centre of storey 1
-            if (isDoor && k === 1 && Math.abs(b.t) < step * 0.5) continue;
+            if (k === 0 && isDoor && Math.abs(b.t) < DW / 2 + 1.35 + ww / 2) continue;   // the portal's bay
+            // the portal's gable owns the centre of storey 1, the rose of the next
+            if (isDoor && (k === 1 || k === roseK) && Math.abs(b.t) < step * 0.5) continue;
             if (ww < 0.6) continue;
             holes.push({ t0: b.t - ww / 2, t1: b.t + ww / 2, y0: S.sill, y1: S.head, k: k, t: b.t });
           }
@@ -208,7 +208,7 @@
         point(ctx, F, f, 0, spring, DW + 0.32, portRise - 0.1, 0.12, DARK);
         // the gable hood over the orders, with a finial
         const gw = DW + 1.3, gy = spring + portRise * 0.55, gh = portRise + 0.3;
-        if (ctx.loft) F.gable(ctx, f, 0, spring + 0.1, DW + 2.7, Math.min(portRise + 1.5, H + 1.2 - spring), 0.14, STONE, LIGHT, 0.7, 0.4);
+        if (ctx.loft) F.gable(ctx, f, 0, spring + 0.1, DW + 1.95, Math.min(portRise + 1.5, H + 1.2 - spring), 0.14, STONE, LIGHT, 0.7, 0.4);
         else for (let s = 0; s < 4; s++) {
           const u = (s + 0.5) / 4;
           F.box(ctx, f, 0, gy + u * gh, gw * (1 - u * 0.85), gh / 4 + 0.02, 0.52, LIGHT);

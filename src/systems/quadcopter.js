@@ -221,7 +221,7 @@
   }
   if (C.onUpdate) C.onUpdate(38.74, step);
   // the horizon leans with the machine: after the camera has been set
-  if (C.onAlways) C.onAlways(94.02, function () { if (D && C.cineCam.active && C.cineCam.rigid === lens) { const r = -D.bank * (D.kind === "scout" ? 0.12 : 0.8); if (abs(r) > 0.002) { C.camera.rotateZ(r); C.camera.updateMatrixWorld(); } } });
+  if (C.onAlways) (C.onAlwaysSorted || C.onAlways)(94.02, function () { if (D && C.cineCam.active && C.cineCam.rigid === lens) { const r = -D.bank * (D.kind === "scout" ? 0.12 : 0.8); if (abs(r) > 0.002) { C.camera.rotateZ(r); C.camera.updateMatrixWorld(); } } });
 
   C.quad = { fly: fly, recall: recall, fire: fire, send: send, step: step, all: ALL, watch: WATCH, KIND: KIND, eye: function () { return D ? D.pos : null; }, look: dir, get on() { return D; } };
 })(window.CBZ);

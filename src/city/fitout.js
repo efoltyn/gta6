@@ -157,12 +157,13 @@
     if (k === 0 && prog === "shop") shopLook(b, rec.info);
     return rec;
   };
-  // what its windows show from afar (city/interiorlight.js: shelves, or tables and a bar, or a desk and chairs)
-  const EATS = /diner|grill|caf|spoon|automat|deli|burger|pizza|noodle|kitchen|bar\b|club|tap\b|saloon|tavern|casino/i, DESK = /barber|bank|lodging|motel|hotel|security|realtor|hospital|gym|jewel|tattoo|salon|laundry|transit|cuts/i;
+  // what its windows show from afar (city/interiorlight.js shopColor: shelves, glass cases, a bar, a desk and chairs, a hall)
+  const EATS = /diner|grill|caf|spoon|automat|deli|burger|pizza|noodle|kitchen|bar\b|club|tap\b|saloon|tavern|casino/i, DESK = /barber|bank|lodging|motel|hotel|security|realtor|hospital|gym|tattoo|salon|laundry|transit|cuts/i,
+    CASES = /jewel|karat|pawn|electronic|eyewear|optic|phone|watch|gun|firearm/i, HALLS = /lodging|motel|hotel|hospital/i;
   function shopLook(b, info) {
     if (!CBZ.cityInteriorGlowLook || !info || b.ox == null) return;
     const w = (info.kind || "") + " " + (info.name || ""), h = Math.floor(h01(b.ox, b.oz, 0x9d2) * 3), hw = b.w / 2 + 0.3, hd = b.d / 2 + 0.3;
-    const look = DESK.test(w) ? 13 + h : EATS.test(w) || info.kind === "food" && !/grocer|market|mart|store|news|foods/i.test(w) ? 10 + h : Math.floor(h01(b.oz, b.ox, 0x9d2) * 10);
+    const look = CASES.test(w) ? 9 : HALLS.test(w) ? 15 : DESK.test(w) ? 13 : EATS.test(w) || info.kind === "food" && !/grocer|market|mart|store|news|foods/i.test(w) ? 10 + h : Math.floor(h01(b.oz, b.ox, 0x9d2) * 9);
     CBZ.cityInteriorGlowLook(b.ox - hw, b.ox + hw, b.oz - hd, b.oz + hd, look);
   }
   // the same record for a whole building of one kind (a gang hideout, a
@@ -201,11 +202,12 @@
      Every painter is SEAMLESS (what crosses an edge is drawn again on the
      other side), so no tile boundary shows as a line across the floor.
      ======================================================================== */
-  const TEX_SCALE = { wood: 2.0, carpet: 2.0, tile: 1.2, vinyl: 1.2, checker: 1.2, concrete: 4.5,
+  const TEX_SCALE = { wood: 2.0, carpet: 2.0, gaming: 2.4, tile: 1.2, vinyl: 1.2, checker: 1.2, concrete: 4.5,
                       plaster: 2.5, subway: 0.45, brick: 0.61, terrazzo: 2.0, ceiling: 2.4,
                       // the finishes of a house of state (interior_programs.js THE FINISH):
                       //   marble   one 1.2 m tile = four 60 cm slabs, veined, 1 mm joints
-                      //   parquet  one 1.2 m tile of oak herringbone, 7 x 40 cm blocks
+                      //   stone    the same, unjointed: worktops, mantels, sills
+                      //   parquet  one 1.2 m tile of oak herringbone, 8.5 x 42 cm blocks
                       //   veneer   1.6 m of quarter-cut walnut/oak: panelling, doors, desks
                       //   paint    0.8 m of eggshell on joinery (casings, skirtings, mouldings)
                       //   fabric   0.6 m of silk damask / linen weave (curtains, upholstery)
@@ -213,8 +215,20 @@
                       //   oil      a 1.2 m canvas of brushed paint (the portraits)
                       //   uph      0.5 m of upholstery weave (sofas, chairs): a tight
                       //            basket weave, no folds, no figure
-                      marble: 1.2, parquet: 1.2, veneer: 1.6, paint: 0.8, fabric: 0.6, rug: 2.4, oil: 1.2, uph: 0.5 };
-  const TEX_SIZE = { wood: 1024, brick: 512, concrete: 512, carpet: 512, terrazzo: 512, marble: 512, parquet: 512, rug: 512 };
+                      marble: 1.2, stone: 1.2, parquet: 1.2, veneer: 1.6, paint: 0.8, fabric: 0.6, rug: 2.4, oil: 1.2, uph: 0.5,
+                      // the trades' own finishes (fitout_work.js LOOKS):
+                      //   tin      0.6 m pressed-metal ceiling panel
+                      //   bead     8 tongue-and-groove boards of 9 cm
+                      //   hex      25 mm unglazed mosaic, a dark flower every fourth
+                      //   quarry   15 cm fired clay tile, a kitchen's or a fishmonger's
+                      //   plank    12 rough-sawn boards of 20 cm, nailed
+                      //   deck     ribbed steel roof deck, a rib every 15 cm
+                      tin: 0.6, bead: 0.72, hex: 0.4, quarry: 0.6, plank: 2.4, deck: 0.6,
+                      //   rubber   gym flooring: black crumb with flecks, butt-jointed metre tiles
+                      rubber: 2.0,
+                      //   grain    0.9 m of furniture timber, pale: the vertex colour is the wood
+                      grain: 0.9 };
+  const TEX_SIZE = { ceiling: 512, plank: 512, wood: 1024, brick: 512, concrete: 512, carpet: 512, gaming: 512, terrazzo: 512, marble: 512, stone: 512, parquet: 512, rug: 512 };
   const MATS = {};
   function rnd(seed) { let s = seed >>> 0; return function () { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
   function canvas(n) { const c = document.createElement("canvas"); c.width = c.height = n; return c; }
@@ -305,6 +319,17 @@
       x.fillStyle = "rgba(0,0,0,0.12)";
       for (let k = 0; k < 4; k++) { x.fillRect(k * q, 0, 1, n); x.fillRect(0, k * q, n, 1); }
     },
+    gaming: function (x, n) {                        // a casino's woven carpet, 2.4 m repeat: medallions in gold and teal on wine, scrolls between them, loud on purpose
+      x.fillStyle = "#6e1a26"; x.fillRect(0, 0, n, n); const h = n / 2, T = Math.PI * 2;
+      const petal = function (r0, r1, w, c, k, turn) { x.fillStyle = c; for (let i = 0; i < k; i++) { x.save(); x.rotate(i / k * T + turn); x.beginPath(); x.moveTo(r0, 0); x.quadraticCurveTo((r0 + r1) / 2, w, r1, 0); x.quadraticCurveTo((r0 + r1) / 2, -w, r0, 0); x.fill(); x.restore(); } };
+      const disc = function (r, c) { x.fillStyle = c; x.beginPath(); x.arc(0, 0, r, 0, T); x.fill(); };
+      const medal = function (X, Y, s, a, b2) { x.save(); x.translate(X, Y); x.scale(s, s); disc(n * 0.2, "#4a0f1c"); petal(n * 0.05, n * 0.2, n * 0.05, a, 12, 0); petal(n * 0.05, n * 0.15, n * 0.03, b2, 12, T / 24); disc(n * 0.062, "#4a0f1c"); disc(n * 0.048, a); disc(n * 0.026, "#7a2030"); x.strokeStyle = a; x.lineWidth = n * 0.007; x.beginPath(); x.arc(0, 0, n * 0.21, 0, T); x.stroke(); x.restore(); };
+      const scroll = function (X, Y, a) { x.save(); x.translate(X, Y); x.rotate(a); x.lineCap = "round"; for (const e of [-1, 1]) { x.strokeStyle = e > 0 ? "#c79a3c" : "#2f7d7a"; x.lineWidth = n * 0.013; x.beginPath(); x.moveTo(0, 0); x.bezierCurveTo(e * n * 0.03, n * 0.05, e * n * 0.1, n * 0.05, e * n * 0.1, 0); x.bezierCurveTo(e * n * 0.1, -n * 0.035, e * n * 0.045, -n * 0.03, e * n * 0.055, 0); x.stroke(); } x.restore(); };
+      for (const p of [[0, 0], [n, 0], [0, n], [n, n], [h, h]]) medal(p[0], p[1], 1, p[0] === h ? "#c79a3c" : "#d2a548", p[0] === h ? "#2f7d7a" : "#b8402f");
+      for (const p of [[h, 0], [h, n], [0, h], [n, h]]) medal(p[0], p[1], 0.52, "#2f7d7a", "#d2a548");
+      for (const p of [[0.27, 0.27, 0.785], [0.73, 0.27, -0.785], [0.27, 0.73, -0.785], [0.73, 0.73, 0.785]]) scroll(p[0] * n, p[1] * n, p[2]);
+      noise(x, n, 0, 0.26, 34000, 1.1, 24);
+    },
     tile: function (x, n) {                          // 30 cm glazed ceramic, 5 mm grout
       x.fillStyle = "#b4b2ab"; x.fillRect(0, 0, n, n);
       const c = 4, q = n / c, r = rnd(31);
@@ -330,13 +355,25 @@
       x.fillStyle = "rgba(0,0,0,0.13)";
       for (let i = 0; i < 4; i++) { x.fillRect(i * q, 0, 1, n); x.fillRect(0, i * q, n, 1); }
     },
-    checker: function (x, n) {                       // black-and-white diner tile
-      const c = 4, q = n / c;
-      x.fillStyle = "#8a8884"; x.fillRect(0, 0, n, n);
+    checker: function (x, n) {                       // marbled vinyl tile, two colours, 30 cm, butt joints
+      const c = 4, q = n / c, r = rnd(51);
       for (let i = 0; i < c; i++) for (let j = 0; j < c; j++) {
-        x.fillStyle = ((i + j) & 1) ? "#1f2023" : "#e8e6e0"; x.fillRect(i * q + 1, j * q + 1, q - 2, q - 2);
+        const dark = ((i + j) & 1), t = (r() - 0.5) * 10;
+        x.fillStyle = dark ? rgb(44 + t, 44 + t, 47 + t) : rgb(222 + t, 219 + t, 210 + t);
+        x.fillRect(i * q, j * q, q, q);
+        // the marbling runs through the tile, quarter-turned from its neighbour
+        const turn = (i + j) % 3 === 0;
+        for (let k = 0; k < 26; k++) {
+          const a = r(), b = r(), l = q * (0.1 + r() * 0.3), w = 0.7 + r() * 1.6, al = 0.05 + r() * 0.12;
+          x.fillStyle = (dark ? "rgba(210,206,198," : "rgba(120,112,100,") + al.toFixed(3) + ")";
+          const w2 = turn ? l : w, h2 = turn ? w : l;
+          x.fillRect(i * q + a * (q - w2), j * q + b * (q - h2), w2, h2);
+        }
+        // scuffs: the pale one greys in the middle of the walk, the dark one goes dusty
+        blot(x, n, (i + 0.3 + r() * 0.4) * q, (j + 0.3 + r() * 0.4) * q, q * 0.55, dark ? "150,146,138" : "96,90,80", dark ? 0.10 : 0.07);
       }
-      noise(x, n, 0, 0.08, 2000, 2, 51);
+      x.fillStyle = "rgba(20,18,16,0.45)";
+      for (let k = 0; k < c; k++) { x.fillRect(k * q, 0, 1, n); x.fillRect(0, k * q, n, 1); }
     },
     concrete: function (x, n) {                      // sealed slab: cloud, aggregate, trowel, joints
       x.fillStyle = "#8f8d87"; x.fillRect(0, 0, n, n);
@@ -356,11 +393,11 @@
     plaster: function (x, n) {                       // painted plaster: near-white, the tint is the paint
       x.fillStyle = "#f4f4f2"; x.fillRect(0, 0, n, n);
       const r = rnd(70);
-      for (let i = 0; i < 14; i++) blot(x, n, r() * n, r() * n, 20 + r() * 60, r() < 0.5 ? "0,0,0" : "255,255,255", 0.012 + r() * 0.014);
-      noise(x, n, 0, 0.05, 7000, 2.2, 71);            // roller stipple
+      for (let i = 0; i < 10; i++) blot(x, n, r() * n, r() * n, 40 + r() * 70, r() < 0.5 ? "0,0,0" : "255,255,255", 0.006 + r() * 0.008);
+      noise(x, n, 0, 0.022, 9000, 1.0, 71);           // roller stipple: a millimetre, and hardly there
     },
     subway: function (x, n) {                        // 15 x 7.5 cm gloss subway tile, 3 mm grout
-      x.fillStyle = "#b3b6b5"; x.fillRect(0, 0, n, n);
+      x.fillStyle = "#cfd0cc"; x.fillRect(0, 0, n, n);
       const rows = 6, cols = 3, th = n / rows, tw = n / cols, r = rnd(76);
       for (let j = 0; j < rows; j++) for (let i = -1; i < cols; i++) {
         const off = (j & 1) ? tw / 2 : 0, t = 238 + ((r() * 12) | 0);
@@ -389,9 +426,9 @@
     terrazzo: function (x, n) {                      // lobby / bank floor, zinc divider strips
       x.fillStyle = "#d8d3c8"; x.fillRect(0, 0, n, n);
       const r = rnd(91);
-      for (let i = 0; i < 9000; i++) {
-        const s = 1 + r() * 4, v = r();
-        x.fillStyle = v < 0.4 ? "#8f877a" : v < 0.7 ? "#f3efe6" : v < 0.85 ? "#6f6a62" : "#b39a74";
+      for (let i = 0; i < 15000; i++) {                // (marble chips of 4 to 11 mm)
+        const s = 1 + r() * 1.8, v = r();
+        x.fillStyle = v < 0.4 ? "#aca395" : v < 0.75 ? "#f1ede4" : v < 0.87 ? "#8d867b" : "#c4ae8c";
         x.fillRect(r() * n, r() * n, s, s);
       }
       x.fillStyle = "rgba(120,114,100,0.55)"; x.fillRect(0, 0, n, 1.5); x.fillRect(0, 0, 1.5, n);
@@ -399,7 +436,9 @@
     // ---- THE FINISHES OF A HOUSE OF STATE ----------------------------------
     // All painted near-neutral: the vertex colour (the room's own tint) is the
     // stone, the stain or the paint, so one canvas serves every room.
-    marble: function (x, n) {                        // honed white marble, 60 cm slabs, grey veining
+    // honed white stone, grey veining: one slab (a worktop, a mantel), or laid
+    // as 60 cm slabs (a floor, a wall)
+    stone: function (x, n) {
       const r = rnd(301), q = n / 2;
       x.fillStyle = "#f1efea"; x.fillRect(0, 0, n, n);
       for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) {
@@ -424,28 +463,25 @@
         }
       }
       noise(x, n, 0, 0.03, 9000, 1.0, 302);
-      // the joints: a 1 mm hairline with its catch-light
+    },
+    marble: function (x, n) {
+      PAINT.stone(x, n); const q = n / 2;            // the joints: a 1 mm hairline with its catch-light
       x.fillStyle = "rgba(70,68,64,0.45)"; for (let k = 0; k < 2; k++) { x.fillRect(k * q, 0, 1, n); x.fillRect(0, k * q, n, 1); }
       x.fillStyle = "rgba(255,255,255,0.35)"; for (let k = 0; k < 2; k++) { x.fillRect(k * q + 1, 0, 1, n); x.fillRect(0, k * q + 1, n, 1); }
     },
-    parquet: function (x, n) {                       // oak herringbone, 70 x 400 mm blocks, 1.2 m tile
-      x.fillStyle = "#6e4f33"; x.fillRect(0, 0, n, n);
-      const r = rnd(311), bw = n / 17.14, bl = bw * 5.71;        // 7 cm x 40 cm on a 1.2 m tile
-      // the herringbone as rows of chevrons: blocks at +-45 deg, stepped
-      for (let row = -4; row < 26; row++) for (let col = -3; col < 6; col++) {
-        for (let side = 0; side < 2; side++) {
-          const t = 0.86 + r() * 0.26, warm = (r() - 0.5) * 14;
-          const cx0 = col * bl * 1.414 + (side ? bl * 0.707 : 0), cy0 = row * bw * 1.414;
-          x.setTransform(1, 0, 0, 1, 0, 0);
-          x.translate(cx0, cy0); x.rotate(side ? -Math.PI / 4 : Math.PI / 4);
-          x.fillStyle = rgb(150 * t + warm, 110 * t + warm * 0.4, 72 * t - warm * 0.3);
-          x.fillRect(0, 0, bl, bw);
-          for (let g = 0; g < 5; g++) {
-            const al = 0.04 + r() * 0.08;
-            x.fillStyle = r() < 0.6 ? "rgba(60,36,18," + al.toFixed(3) + ")" : "rgba(255,230,190," + (al * 0.6).toFixed(3) + ")";
-            x.fillRect(0, 1 + r() * (bw - 2), bl, 0.7 + r());
-          }
-          x.fillStyle = "rgba(30,18,8,0.55)"; x.fillRect(0, 0, bl, 1); x.fillRect(0, 0, 1, bw);
+    parquet: function (x, n) {                       // oak herringbone, 85 x 424 mm blocks: two bays and ten courses to a 1.2 m tile
+      x.fillStyle = "#3f2a18"; x.fillRect(0, 0, n, n);
+      const W = n * Math.SQRT2 / 20, L = W * 5, s = W / Math.SQRT2;
+      for (let bay = -1; bay < 4; bay++) for (let c = -6; c < 16; c++) for (let up = 0; up < 2; up++) {
+        const r = rnd(311 + ((bay + 2) % 2) * 400 + ((c + 20) % 10) * 37 + up * 1009); r(); r();       // (a block that runs over the tile's edge is the same block on the other side)
+        // the block lies one way or the other, its end on the next one's side
+        x.setTransform(1, 0, 0, 1, bay * 10 * s + (up ? 9 * s : 0), (2 * c - (up ? 9 : 0)) * s); x.rotate(Math.PI / 4);
+        const w = up ? W : L, h = up ? L : W, t = 0.9 + r() * 0.2, warm = (r() - 0.5) * 12;
+        x.fillStyle = rgb(158 * t + warm, 116 * t + warm * 0.4, 76 * t - warm * 0.3); x.fillRect(0.4, 0.4, w - 0.8, h - 0.8);
+        for (let g = 0; g < 6; g++) {
+          const al = 0.04 + r() * 0.07, a = 1 + r() * (W - 3), b = 0.6 + r();
+          x.fillStyle = r() < 0.6 ? "rgba(60,36,18," + al.toFixed(3) + ")" : "rgba(255,230,190," + (al * 0.6).toFixed(3) + ")";
+          if (up) x.fillRect(a, 0.4, b, h - 0.8); else x.fillRect(0.4, a, w - 0.8, b);
         }
       }
       x.setTransform(1, 0, 0, 1, 0, 0);
@@ -463,6 +499,16 @@
       for (let i = 0; i < 26; i++) blot(x, n, r() * n, r() * n, 10 + r() * 40, r() < 0.5 ? "70,40,18" : "255,236,200", 0.04 + r() * 0.05);
       for (let i = 0; i < 300; i++) { x.fillStyle = "rgba(255,240,215,0.10)"; wrapFill(x, n, r() * n, r() * n, 3 + r() * 6, 0.8); }   // ray fleck
       noise(x, n, 0, 0.04, 4000, 1.0, 322);
+    },
+    grain: function (x, n) {                         // furniture timber, the grain up v: pale, so any wood is a tint of it
+      x.fillStyle = "#efe9e0"; x.fillRect(0, 0, n, n);
+      const r = rnd(327);
+      for (let i = 0; i < 90; i++) { x.fillStyle = "rgba(74,46,22," + (0.01 + r() * 0.026).toFixed(3) + ")"; wrapFill(x, n, r() * n, 0, 0.7 + r() * 2.4, n); }
+      for (let i = 0; i < 7; i++) {                  // the cathedral figure: a few long nested arches
+        const cx = r() * n, w = 8 + r() * 12, y0 = r() * n, h = n * (0.4 + r() * 0.3);
+        for (let k = 0; k < 5; k++) for (let oy = -n; oy <= n; oy += n) { x.strokeStyle = "rgba(80,48,22," + (0.034 - k * 0.005).toFixed(3) + ")"; x.lineWidth = 1.1; x.beginPath(); x.ellipse(cx, y0 + oy, w * (1 - k * 0.17), h * (1 - k * 0.13) / 2, 0, 0, Math.PI * 2); x.stroke(); }
+      }
+      for (let i = 0; i < 500; i++) { x.fillStyle = "rgba(60,36,16,0.07)"; wrapFill(x, n, r() * n, r() * n, 0.8, 4 + r() * 12); }     // pores
     },
     paint: function (x, n) {                         // eggshell on joinery: almost smooth, a faint brush lay
       x.fillStyle = "#f6f5f1"; x.fillRect(0, 0, n, n);
@@ -497,7 +543,7 @@
       x.fillStyle = "#cdcac4"; x.fillRect(0, 0, n, n);
       const r = rnd(351);
       for (let i = 0; i < 9; i++) {                   // abrash: wide soft bands, seamless
-        const y = r() * n, h = n * (0.06 + r() * 0.14), a = 0.03 + r() * 0.05;
+        const y = r() * n, h = n * (0.06 + r() * 0.14), a = 0.01 + r() * 0.018;
         x.fillStyle = (r() < 0.5 ? "rgba(0,0,0," : "rgba(255,255,255,") + a.toFixed(3) + ")";
         wrapFill(x, n, 0, y, n, h);
       }
@@ -524,17 +570,116 @@
         x.fillRect(r() * n, r() * n, 2 + r() * 8, 1 + r() * 2);
       }
     },
-    ceiling: function (x, n) {                       // 600 grid, fissured mineral tile, white T-bar
-      x.fillStyle = "#e8e8e4"; x.fillRect(0, 0, n, n);
-      noise(x, n, 0, 0.035, 2500, 2.0, 101);
-      const r = rnd(102);
-      x.fillStyle = "rgba(90,90,86,0.08)";
-      for (let i = 0; i < 700; i++) x.fillRect(r() * n, r() * n, 2 + r() * 3, 2);     // fissures, soft
-      const q = n / 4;
-      for (let i = 0; i <= 4; i++) {
-        x.fillStyle = "rgba(120,120,116,0.5)"; x.fillRect(i * q - 2.5, 0, 5, n); x.fillRect(0, i * q - 2.5, n, 5);   // reveal shadow
-        x.fillStyle = "#f4f4f1"; x.fillRect(i * q - 1.5, 0, 3, n); x.fillRect(0, i * q - 1.5, n, 3);               // the T-bar face
+    ceiling: function (x, n) {                       // 600 grid, fissured mineral tile in a 24 mm T-bar
+      x.fillStyle = "#e9e9e7"; x.fillRect(0, 0, n, n);
+      const q = n / 4, r = rnd(102);
+      for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {      // no two tiles off the same pallet; one has had a leak
+        const t = (r() - 0.5) * 0.05; x.fillStyle = t > 0 ? "rgba(255,255,255," + t.toFixed(3) + ")" : "rgba(0,0,0," + (-t).toFixed(3) + ")";
+        x.fillRect(i * q, j * q, q, q);
       }
+      noise(x, n, 0, 0.05, 5000, 1.4, 101);
+      for (let i = 0; i < 2600; i++) { x.fillStyle = "rgba(70,70,66," + (0.10 + r() * 0.16).toFixed(3) + ")"; x.fillRect(r() * n, r() * n, 1 + r() * 3.5, 1 + r()); }
+      const f = Math.max(2, Math.round(n * 0.024 / 2.4)), e = Math.max(1, Math.round(f * 0.35));
+      for (let i = 0; i <= 4; i++) {
+        x.fillStyle = "rgba(60,60,58,0.34)"; x.fillRect(i * q - f / 2 - e, 0, f + 2 * e, n); x.fillRect(0, i * q - f / 2 - e, n, f + 2 * e);   // the tile's reveal
+        x.fillStyle = "#f7f7f5"; x.fillRect(i * q - f / 2, 0, f, n); x.fillRect(0, i * q - f / 2, n, f);                                       // the bar's face
+      }
+    },
+    tin: function (x, n) {                           // pressed metal: a beaded frame, a fielded square, a rosette
+      x.fillStyle = "#e6e4de"; x.fillRect(0, 0, n, n);
+      const c = n / 2;
+      // an emboss: lit on the upper left, shaded on the lower right
+      const ring = function (h, w, a) {
+        x.fillStyle = "rgba(255,255,255," + a + ")"; x.fillRect(c - h, c - h, 2 * h, w); x.fillRect(c - h, c - h, w, 2 * h);
+        x.fillStyle = "rgba(0,0,0," + a * 0.8 + ")"; x.fillRect(c - h, c + h - w, 2 * h, w); x.fillRect(c + h - w, c - h, w, 2 * h);
+      };
+      ring(c, 2, 0.35); ring(c * 0.93, 3, 0.4);
+      for (let i = 0; i < 24; i++) for (const s of [0, 1]) for (const e of [0.055, 0.945]) {   // the bead course
+        const a = (i + 0.5) / 24 * n, px = s ? a : e * n, py = s ? e * n : a;
+        x.fillStyle = "rgba(0,0,0,0.20)"; x.beginPath(); x.arc(px + 1, py + 1, n * 0.013, 0, 7); x.fill();
+        x.fillStyle = "rgba(255,255,255,0.55)"; x.beginPath(); x.arc(px - 0.6, py - 0.6, n * 0.010, 0, 7); x.fill();
+      }
+      ring(c * 0.78, 3, 0.35); ring(c * 0.70, 2, 0.3);
+      for (let k = 0; k < 8; k++) {                    // the leaves
+        const a = k * Math.PI / 4, L = c * (k & 1 ? 0.62 : 0.5);
+        x.save(); x.translate(c, c); x.rotate(a);
+        x.fillStyle = "rgba(0,0,0,0.16)"; x.beginPath(); x.ellipse(L * 0.55 + 1.5, 1.5, L * 0.42, n * 0.045, 0, 0, 7); x.fill();
+        x.fillStyle = "rgba(255,255,255,0.42)"; x.beginPath(); x.ellipse(L * 0.55, 0, L * 0.42, n * 0.040, 0, 0, 7); x.fill();
+        x.strokeStyle = "rgba(0,0,0,0.18)"; x.lineWidth = 1; x.beginPath(); x.moveTo(L * 0.16, 0); x.lineTo(L * 0.94, 0); x.stroke();
+        x.restore();
+      }
+      x.fillStyle = "rgba(0,0,0,0.22)"; x.beginPath(); x.arc(c + 1.5, c + 1.5, n * 0.062, 0, 7); x.fill();
+      x.fillStyle = "#f3f1ec"; x.beginPath(); x.arc(c, c, n * 0.058, 0, 7); x.fill();
+      noise(x, n, 0, 0.05, 1500, 1.6, 111);
+    },
+    bead: function (x, n) {                          // tongue and groove: a V joint and a quirk bead to each board
+      const c = 8, q = n / c, r = rnd(121);
+      for (let i = 0; i < c; i++) {
+        const t = 238 + r() * 10; x.fillStyle = rgb(t, t, t - 2); x.fillRect(i * q, 0, q, n);
+        for (let g = 0; g < 5; g++) { x.fillStyle = "rgba(0,0,0," + (0.012 + r() * 0.03).toFixed(3) + ")"; x.fillRect(i * q + 3 + r() * (q - 6), 0, 0.8 + r(), n); }
+        x.fillStyle = "rgba(0,0,0,0.42)"; x.fillRect(i * q, 0, 1.6, n);
+        x.fillStyle = "rgba(255,255,255,0.75)"; x.fillRect(i * q + 1.6, 0, 1.4, n);
+        x.fillStyle = "rgba(0,0,0,0.16)"; x.fillRect(i * q + q * 0.2, 0, 1.2, n);
+        x.fillStyle = "rgba(0,0,0,0.10)"; x.fillRect((i + 1) * q - 1.5, 0, 1.5, n);
+      }
+      noise(x, n, 0, 0.03, 1500, 1.2, 122);
+    },
+    hex: function (x, n) {                           // unglazed mosaic; the dark ones make a flower
+      x.fillStyle = "#a9a69d"; x.fillRect(0, 0, n, n);
+      const cols = 16, rows = 18, w = n / cols, h = n / rows, r = rnd(131);
+      const dot = function (cx, cy, dark) {
+        const t = dark ? 40 + r() * 14 : 222 + r() * 16; x.fillStyle = rgb(t, t, t - 4);
+        x.beginPath();
+        for (let k = 0; k < 6; k++) { const a = Math.PI / 6 + k * Math.PI / 3; x.lineTo(cx + Math.cos(a) * w * 0.535, cy + Math.sin(a) * h * 0.62); }
+        x.fill();
+      };
+      for (let j = 0; j < rows; j++) for (let i = 0; i <= cols; i++) {
+        const cx = (i + (j & 1 ? 0.5 : 0)) * w, cy = (j + 0.5) * h, jj = j % 9, half = j >= 9 ? 4 : 0;
+        const ii = ((i + half) % 8);
+        const dark = (jj === 4 && (ii === 3 || ii === 5)) || ((jj === 3 || jj === 5) && (ii === ((j & 1) ? 3 : 4) || ii === ((j & 1) ? 4 : 5)));
+        dot(cx, cy, dark);
+      }
+      noise(x, n, 0, 0.06, 2500, 1.2, 132);
+    },
+    rubber: function (x, n) {
+      x.fillStyle = "#8a8b8d"; x.fillRect(0, 0, n, n); noise(x, n, 0, 0.3, 9000, 1.6, 171);
+      const r = rnd(172), C = ["#e8eaec", "#7fa6c8", "#c8cacc", "#4a4c50"];
+      for (let i = 0; i < 900; i++) { x.fillStyle = C[i % 4]; x.globalAlpha = 0.35 + r() * 0.5; x.fillRect(r() * n, r() * n, 1 + r() * 1.6, 1 + r() * 1.6); }
+      x.globalAlpha = 1; x.fillStyle = "rgba(0,0,0,0.34)"; for (const q of [0, n / 2]) { x.fillRect(q, 0, 1, n); x.fillRect(0, q, n, 1); }
+    },
+    quarry: function (x, n) {                        // 15 cm fired clay, 8 mm joint, no two the same red
+      x.fillStyle = "#77716a"; x.fillRect(0, 0, n, n);
+      const c = 4, q = n / c, m = q * 0.027, r = rnd(141);
+      for (let i = 0; i < c; i++) for (let j = 0; j < c; j++) {
+        const t = 0.86 + r() * 0.26; x.fillStyle = rgb(158 * t, 88 * t, 66 * t); x.fillRect(i * q + m, j * q + m, q - 2 * m, q - 2 * m);
+        x.fillStyle = "rgba(255,226,200,0.12)"; x.fillRect(i * q + m, j * q + m, q - 2 * m, 1.5);
+        x.fillStyle = "rgba(0,0,0,0.16)"; x.fillRect(i * q + m, (j + 1) * q - m - 1.5, q - 2 * m, 1.5);
+      }
+      noise(x, n, 0, 0.14, 6000, 1.4, 142);
+    },
+    plank: function (x, n) {                         // rough-sawn boards laid along v, butted, face-nailed
+      const c = 12, q = n / c, r = rnd(151);
+      for (let i = 0; i < c; i++) {
+        let y0 = r() * n; const L0 = n * (0.38 + r() * 0.24);
+        for (const L of [L0, n - L0]) {
+          const t = 0.8 + r() * 0.34, g0 = (r() - 0.5) * 10;
+          x.fillStyle = rgb(148 * t + g0, 116 * t + g0 * 0.6, 84 * t); wrapFill(x, n, i * q, y0, q, L);
+          for (let g = 0; g < 14; g++) { x.fillStyle = r() < 0.7 ? "rgba(48,30,16," + (0.05 + r() * 0.13).toFixed(3) + ")" : "rgba(255,236,206," + (r() * 0.08).toFixed(3) + ")"; wrapFill(x, n, i * q + r() * q, y0, 0.7 + r() * 1.8, L); }
+          x.fillStyle = "rgba(18,10,5,0.75)"; wrapFill(x, n, i * q, y0 - 1, q, 1.6);
+          for (const e of [0.22, 0.78]) { x.fillStyle = "rgba(20,14,10,0.85)"; for (const o of [4, n * 0.24]) { const yy = ((y0 + o) % n + n) % n; x.fillRect(i * q + e * q, yy, 2, 2); } }
+          y0 += L;
+        }
+        x.fillStyle = "rgba(14,8,4,0.8)"; x.fillRect(i * q, 0, 1.8, n);
+      }
+      noise(x, n, 0, 0.08, 6000, 1.3, 152);
+    },
+    deck: function (x, n) {                          // ribbed steel deck from below: the flute dark, the rib lit
+      const c = 4, q = n / c;
+      for (let i = 0; i < n; i++) {
+        const u = (i % q) / q, v = u < 0.46 ? 0.62 : u < 0.54 ? 0.62 + (u - 0.46) * 4.4 : u < 0.92 ? 0.97 : 0.97 - (u - 0.92) * 4.4;
+        x.fillStyle = rgb(232 * v, 232 * v, 230 * v); x.fillRect(i, 0, 1, n);
+      }
+      noise(x, n, 0, 0.06, 2500, 1.6, 162);
     },
   };
   // THE SURFACE, in the shader (the prisonlook idea): nothing real is one
@@ -544,11 +689,14 @@
   // no UVs and lands on the flat-colour bucket too. One program for all.
   const FIT_NOISE =
     "float fitH(vec3 p){ p = mod(p, 512.0); p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }\n" +
-    "float fitN(vec3 x){ vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);\n" +
+    "float fitN(vec3 x){ vec3 i = floor(x); vec3 f = clamp(x - i, 0.0, 1.0); f = f * f * (3.0 - 2.0 * f);\n" +
     "  return mix(mix(mix(fitH(i), fitH(i + vec3(1.0,0.0,0.0)), f.x), mix(fitH(i + vec3(0.0,1.0,0.0)), fitH(i + vec3(1.0,1.0,0.0)), f.x), f.y),\n" +
     "             mix(mix(fitH(i + vec3(0.0,0.0,1.0)), fitH(i + vec3(1.0,0.0,1.0)), f.x), mix(fitH(i + vec3(0.0,1.0,1.0)), fitH(i + vec3(1.0,1.0,1.0)), f.x), f.y), f.z); }\n" +
     "float fitMottle(vec3 p){ p = mod(p, 1024.0); return 0.955 + 0.06 * fitN(p * 0.9) + 0.03 * fitN(p * 3.1 + 17.0); }\n";
   const FIT_LIT = { value: 0.12 };
+  /* A POLISHED FLOOR gives back the ceiling at a low angle (Schlick), and that is most of what tells waxed vinyl, terrazzo and
+     glazed tile from paper. How much, per finish; walls and everything upright get none. */
+  const GLOSS = { checker: 0.55, vinyl: 0.42, tile: 0.55, terrazzo: 0.62, marble: 0.7, stone: 0.45, wood: 0.34, parquet: 0.42, quarry: 0.3, hex: 0.32, concrete: 0.2, plank: 0.08, rubber: 0.06 };
   /* A HOUSE WITH NO LIGHT ON (city/household.js, systems/nightsight.js): up to
      fourteen boxes (x0 z0 x1 z1, and floor and lid: a flat or a room is dark, the one
      beside it is not) in which the rooms give off nothing and the lamps are out. Asked at the vertices: a room is all in or all out. */
@@ -571,32 +719,65 @@
     sh.fragmentShader = sh.fragmentShader.replace("void main() {", "varying float vFitOn;\nvoid main() {").replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n\ttotalEmissiveRadiance *= vFitOn;");
   }
   CBZ.fitoutLamp = function (m) { if (m && m.emissive && !m._fitLamp) { m._fitLamp = true; m.onBeforeCompile = lampShader; } return m; };
+  const FIT_SHEEN =
+    "\tif (uFitGloss > 0.0) {\n\t\tvec3 fitN3 = normalize(cross(dFdx(vFitW), dFdy(vFitW))); vec3 fitV = normalize(cameraPosition - vFitW);\n" +
+    "\t\tfloat fitK = uFitGloss * pow(1.0 - clamp(abs(fitV.y), 0.0, 1.0), 3.5) * smoothstep(0.92, 0.99, abs(fitN3.y));\n" +
+    "\t\tfloat fitE = dot(outgoingLight, vec3(0.3333)) / max(dot(diffuseColor.rgb, vec3(0.3333)), 0.10);\n" +
+    "\t\toutgoingLight = mix(outgoingLight, vec3(0.80, 0.79, 0.76) * min(fitE, 1.3), fitK);\n\t}\n";
+  // what faces down is lit by the world's ground light, which is the green of a lawn (core/lights.js): indoors it is the room's own floor, no colour of its own
+  const FIT_CEIL =
+    "\toutgoingLight = mix(outgoingLight, diffuseColor.rgb * (dot(outgoingLight, vec3(0.3333)) / max(dot(diffuseColor.rgb, vec3(0.3333)), 0.001)), vFitDown * 0.9);\n";
   function fitShader(sh) {
     sh.uniforms.uFitLit = FIT_LIT;
     sh.uniforms.uFitDark = FIT_DARK; sh.uniforms.uFitDarkY = FIT_DARK_Y;
     sh.vertexShader = sh.vertexShader
-      .replace("void main() {", FIT_ON_HEAD + "varying vec3 vFitW;\nvoid main() {")
-      .replace("#include <project_vertex>", "#include <project_vertex>\n\tvFitW = (modelMatrix * vec4(transformed, 1.0)).xyz;" + FIT_ON);
+      .replace("void main() {", FIT_ON_HEAD + "varying vec3 vFitW;\nvarying float vFitDown;\nattribute vec4 fitL;\nvarying vec4 vFitL;\nvoid main() {\n#ifdef FIT_LOOSE\n\tvFitL = vec4(0.28, 0.32, 0.45, 0.0);\n#else\n\tvFitL = fitL;\n#endif\n")
+      .replace("#include <project_vertex>", "#include <project_vertex>\n\tvFitW = (modelMatrix * vec4(transformed, 1.0)).xyz;\n\tvFitDown = smoothstep(0.5, 0.9, -normal.y);" + FIT_ON);
+    sh.uniforms.uFitGloss = { value: GLOSS[String(this && this.name || "").slice(7)] || 0 };
     sh.fragmentShader = "#define CBZ_SELF_LIT\n" + sh.fragmentShader      // (its share of the room's light is uFitLit: core/renderer.js cbzRoom)
-      .replace("void main() {", FIT_NOISE + "uniform float uFitLit;\nvarying float vFitOn;\nvarying vec3 vFitW;\nvoid main() {")
-      .replace("#include <color_fragment>", "#include <color_fragment>\n\tdiffuseColor.rgb *= fitMottle(vFitW);")
-      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += diffuseColor.rgb * uFitLit * vFitOn;");
+      .replace("void main() {", FIT_NOISE + "uniform float uFitLit;\nuniform float uFitGloss;\nvarying float vFitOn;\nvarying vec3 vFitW;\nvarying float vFitDown;\nvarying vec4 vFitL;\nvoid main() {")
+      .replace("#include <opaque_fragment>", FIT_SHEEN + FIT_CEIL + "#include <opaque_fragment>")
+      .replace("#include <color_fragment>", "#include <color_fragment>\n\tdiffuseColor.rgb *= fitMottle(vFitW);\n#ifdef FIT_LOOSE\n\tdiffuseColor.rgb *= 0.76;\n#endif\n")
+      // (and the sky's blue and the ground's brown, which the open street is lit by, are nearly out of it: a room's light has been round its own walls)
+      // fitL (city/roomshade.js): day, lamp, warmth of this corner; w = 1, or no such attribute: evenly lit, as baked into its colour
+      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += diffuseColor.rgb * uFitLit * vFitOn * (vFitL.w > 0.5 ? vec3(1.0) : vFitL.y * 2.0 * mix(vec3(1.0), vec3(1.08, 0.86, 0.60), vFitL.z));")
+      .replace("#include <aomap_fragment>", "#include <aomap_fragment>\n\tif (vFitL.w < 0.5) { vec3 fitK = vec3(0.30, 0.59, 0.11); float fitA = dot(reflectedLight.indirectDiffuse, fitK) / max(0.004, dot(diffuseColor.rgb, fitK));\n\t\treflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, diffuseColor.rgb * fitA * vec3(1.02, 1.0, 0.95), 0.7) * vFitL.x * 2.0; reflectedLight.directDiffuse *= min(1.0, vFitL.x * 2.6); }");
   }
   // the LOOSE pieces' material (chairs and stools in their instance pools):
   // white vertex colour like every fit-out bucket, the same surface program
-  let LOOSE_MAT = null;
-  function looseMat() {
+  let LOOSE_MAT = null, LOOSE_SEEN = null;
+  function looseMat(seen) {
+    if (seen) {                                              // (the same surface for a room that gives its colours as seen: TRUE_COLOUR)
+      if (LOOSE_SEEN) return LOOSE_SEEN;
+      const m = LOOSE_SEEN = looseMat().clone(); m.defines = Object.assign({}, m.defines); delete m.defines.FIT_LOOSE; m.color.setHex(0xd8d6d2);      // (its light is the shop's own even one: the grey is what a floor's worth of the room's lamps leaves on a chair)
+      m.onBeforeCompile = function (sh) { fitShader.call(this, sh); sh.vertexShader = sh.vertexShader.replace("#include <color_vertex>", "#include <color_vertex>\n\tvColor.rgb = pow(vColor.rgb, vec3(2.2));"); };
+      m.name = "fitout:loose"; m._shared = true;
+      if (CBZ.softEdge) CBZ.softEdge(m);
+      return m;
+    }
     if (LOOSE_MAT) return LOOSE_MAT;
     LOOSE_MAT = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
     LOOSE_MAT.onBeforeCompile = fitShader;
-    LOOSE_MAT.name = "fitout:loose";
+    LOOSE_MAT.name = "fitout:loose"; LOOSE_MAT.defines = Object.assign({}, LOOSE_MAT.defines, { FIT_LOOSE: "" });      // (they move about: lit as the middle of a room is, not by the street's whole sky; and as dark as the cloth and timber they are cut from, whose textures they go without)
     LOOSE_MAT._shared = true;
     if (CBZ.softEdge) CBZ.softEdge(LOOSE_MAT);              // (its pools thin out at their end, core/sight.js: put on at the first of them it was another program than the one asked for ahead)
     return LOOSE_MAT;
   }
   // the decals' canvases (B.decal): registered once by whoever paints them
   const DECALS = Object.create(null);
+  CBZ.fitoutMat = function (key, m) { MATS[key] = m; };             // a material of somebody else's as one more bucket (city/roomshade.js)
   CBZ.fitoutDecalTex = function (id, tex) { if (id && tex) DECALS[id] = tex; return DECALS[id] || null; };
+  // a wall clock's dial: twelve numerals, the minutes round them (clear outside its circle)
+  function dialTex() {
+    if (DECALS["clock-dial"] || typeof document === "undefined") return DECALS["clock-dial"] || null;
+    const c = canvas(256), x = c.getContext("2d"), M = 128;
+    x.fillStyle = "#f4f2ea"; x.beginPath(); x.arc(M, M, 127, 0, 7); x.fill();
+    x.fillStyle = "#1c1d20"; x.textAlign = "center"; x.textBaseline = "middle"; x.font = "bold 31px Arial";
+    for (let i = 0; i < 60; i++) { const a = i * Math.PI / 30, big = i % 5 === 0; x.save(); x.translate(M, M); x.rotate(a); x.fillRect(big ? -3 : -1, -121, big ? 6 : 2, big ? 14 : 8); x.restore(); }
+    for (let i = 1; i <= 12; i++) { const a = i * Math.PI / 6; x.fillText(String(i), M + Math.sin(a) * 88, M - Math.cos(a) * 88 + 2); }
+    const t = new THREE.CanvasTexture(c); t.anisotropy = 4;
+    return (DECALS["clock-dial"] = t);
+  }
   function texMat(key) {
     if (MATS[key]) return MATS[key];
     let m;
@@ -655,7 +836,7 @@
   CBZ.fitoutShade = function (m) { if (m) m.onBeforeCompile = fitShader; return m; };
   CBZ.fitoutWarmObjects = function () {
     const g = new THREE.BoxGeometry(0.01, 0.01, 0.01);
-    const out = ["flat", "glow", "glass", "plaster"].map(function (k) { try { return new THREE.Mesh(g, texMat(k)); } catch (e) { return null; } }).filter(Boolean);
+    const out = ["flat", "glow", "glass", "plaster"].concat(CBZ.roomShade && CBZ.roomShade.mat() ? ["shade"] : []).map(function (k) { try { return new THREE.Mesh(g, texMat(k)); } catch (e) { return null; } }).filter(Boolean);
     // the loose pieces (chairs, stools): the same surface, instanced
     try { const im = new THREE.InstancedMesh(g, looseMat(), 1); im.setMatrixAt(0, new THREE.Matrix4()); out.push(im); } catch (e) {}
     // the buildings' own lamps (city/buildings.js emisMat), as they are drawn: single, pooled, shaded
@@ -684,6 +865,11 @@
      ======================================================================== */
   const HEXC = new THREE.Color();
   function hexRGB(hex) { HEXC.setHex(hex >>> 0); return [HEXC.r, HEXC.g, HEXC.b]; }
+  /* A COLOUR AS IT IS SEEN. The renderer takes a hex for light, not for paint (colour management is off and the screen's curve
+     comes last), so a vinyl typed brick red came out salmon and every shop was chalk. The rooms of these programs give the
+     colour they mean and it is turned here; the homes were each tuned by eye to the raw one and keep it. */
+  const TRUE_COLOUR = CBZ.fitoutTrueColour = { shop: 1, civicroom: 1, civicward: 1, civicupper: 1, bankupper: 1 };
+  function seenRGB(hex) { const c = hexRGB(hex); for (let i = 0; i < 3; i++) c[i] = c[i] <= 0.04045 ? c[i] / 12.92 : Math.pow((c[i] + 0.055) / 1.055, 2.4); return c; }
   const FACES = [
     // normal, u axis, v axis  (each face spans ±1 in u,v about centre + n)
     { n: [1, 0, 0], u: [0, 0, -1], v: [0, 1, 0] }, { n: [-1, 0, 0], u: [0, 0, 1], v: [0, 1, 0] },
@@ -692,6 +878,7 @@
   ];
 
   function makeBuilder(site, floor) {
+    const SEEN = !!TRUE_COLOUR[floor.prog], paint = SEEN ? seenRGB : hexRGB;
     const b = site.b;
     const buckets = Object.create(null);
     const lights = [];
@@ -758,6 +945,13 @@
       if (!k) k = buckets[key] = { key: key, pos: [], nor: [], col: [], uv: [], idx: [], tex: key !== "flat" && key !== "set" && key !== "glow" && key !== "glass" };
       return k;
     }
+    // WHAT STANDS IN THE ROOM'S LIGHT: every body drawn here, and what others stood on this floor (B.shade: a counter, a run of
+    // shelves), as boxes: x0 x1 y0 y1 z0 z1 weight. The corners' shade and the floor's come from it (shadeGrid, floorShade).
+    const BODIES = [];
+    function shade(x0, x1, ya, yb, z0, z1, k) {
+      if (yb - ya < 0.012 || yb < fy + 0.02 || (x1 - x0) * (z1 - z0) * (yb - ya) < 0.0004) return;
+      BODIES.push(x0, x1, ya, yb, z0, z1, k == null ? 1 : k);
+    }
     // ONE box. (x,y,z) is the CENTRE in building-local space; o.mat picks a
     // texture bucket (else flat colour), o.glow makes it unlit/self-lit,
     // o.solid adds a collider, o.faces is a 6-bit mask (+x,-x,+y,-y,+z,-z).
@@ -783,8 +977,9 @@
       const key = pic ? "screen" : o.glow ? "glow" : o.glass ? "glass" : (o.mat || "flat");
       const bk = bucket(key);
       const hw = w / 2, hh = h / 2, hd = d / 2;
+      if (!o.glow && !o.glass) shade(x - rx, x + rx, y - hh, y + hh, z - rz, z + rz, yaw ? 0.75 : 1);
       later.push(function () {
-      const c = hexRGB(color == null ? 0xffffff : color);
+      const c = paint(color == null ? 0xffffff : color);
       const sc = bk.tex ? (o.uv || TEX_SCALE[key] || 2) : 1;
       let mask = o.faces == null ? 63 : o.faces;
       if (o.faces == null && y - hh <= fy + 0.03) mask &= ~8;            // no underside on the floor
@@ -803,8 +998,10 @@
         const lcx = F.n[0] * hw, lcz = F.n[2] * hd;
         const cxp = x + lcx * cy + lcz * sy, cyp = y + ny * hh, czp = z - lcx * sy + lcz * cy;
         const base = bk.pos.length / 3;
-        for (let q = 0; q < 4; q++) {
-          const su = (q === 0 || q === 3) ? -1 : 1, sv = (q < 2) ? -1 : 1;
+        // (light and shade are laid at the corners: a wall or a counter is cut into cells for them to lie on)
+        const us = cuts(uh, false), vs = cuts(vh, !ny && vh > 0.7), nu = us.length;
+        for (let b2 = 0; b2 < vs.length; b2++) for (let a = 0; a < nu; a++) {
+          const su = us[a], sv = vs[b2];
           const px = cxp + ux * su * uh + vx * sv * vh;
           const py = cyp + ua[1] * su * uh + va[1] * sv * vh;
           const pz = czp + uz * su * uh + vz * sv * vh;
@@ -819,7 +1016,10 @@
             bk.uv.push(wu / sc, wv / sc);
           }
         }
-        bk.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+        for (let b2 = 0; b2 + 1 < vs.length; b2++) for (let a = 0; a + 1 < nu; a++) {
+          const q = base + b2 * nu + a;
+          bk.idx.push(q, q + 1, q + nu + 1, q, q + nu + 1, q + nu);
+        }
       }
       });
       if (o.solid) { const c = solid(x - rx, x + rx, z - rz, z + rz, y - hh, y + hh); if (c && o.mat && /glass/i.test(o.mat)) c.noLook = true; }
@@ -838,12 +1038,13 @@
        baked light rolls over it the way it rolls over a turned thing. */
     function prim(x, y, z, w, h, d, color, o) {
       const bk = bucket(o.glow ? "glow" : o.glass ? "glass" : (o.mat || "flat"));
+      if (!o.glow && !o.glass) shade(x - w / 2, x + w / 2, y - h / 2, y + h / 2, z - d / 2, z + d / 2, 0.8);
       later.push(function () { primNow(bk, x, y, z, w, h, d, color, o); });
       return true;
     }
     function primNow(bk, x, y, z, w, h, d, color, o) {
       const yaw = o.yaw || 0, cy = Math.cos(yaw), sy = Math.sin(yaw), key = bk.key;
-      const c = hexRGB(color == null ? 0xffffff : color);
+      const c = paint(color == null ? 0xffffff : color);
       const sc = bk.tex ? (o.uv || TEX_SCALE[key] || 2) : 1;
       const faces = o.faces == null ? 63 : o.faces;
       const n = Math.max(4, o.seg | 0 || 12);
@@ -933,7 +1134,7 @@
       const key = o.glow ? "glow" : (o.mat || "flat");
       const bk = bucket(key);
       later.push(function () {
-      const c = hexRGB(color == null ? 0xffffff : color);
+      const c = paint(color == null ? 0xffffff : color);
       const sc = bk.tex ? (o.uv || TEX_SCALE[key] || 2) : 1;
       const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, cz = (z0 + z1) / 2;
       const A = [ax * L / 2, ay * L / 2, az * L / 2], V = [vx * sv / 2, vy * sv / 2, vz * sv / 2], S = [lx * sl / 2, 0, lz * sl / 2];
@@ -958,6 +1159,53 @@
         face(V, A, S, sg, L / 2, sl / 2);
         face(S, A, V, sg, L / 2, sv / 2);
       }
+      });
+      return true;
+    }
+    /* A BODY DRAWN THROUGH ITS SECTIONS (building-local): rings [{ c, a, b }], centre and two half-axes [x, y, z], skinned end to
+       end with a rounded surface. A fish, a ball, a loaf: what no box and no turned leg is. */
+    function loft(rings, seg, color, o) {
+      o = o || {}; const bk = bucket(o.glow ? "glow" : o.glass ? "glass" : (o.mat || "flat")), n = Math.max(4, seg || 8);
+      later.push(function () {
+        const c = paint(color), sc = bk.tex ? (o.uv || TEX_SCALE[bk.key] || 2) : 1, base = bk.pos.length / 3, m = rings.length;
+        const len = function (p) { return Math.hypot(p[0], p[1], p[2]) || 1e-5; };
+        for (let k = 0; k < m; k++) {
+          const R = rings[k], p = rings[Math.max(0, k - 1)], q = rings[Math.min(m - 1, k + 1)], ax = [q.c[0] - p.c[0], q.c[1] - p.c[1], q.c[2] - p.c[2]], al = len(ax);
+          const la = len(R.a), lb = len(R.b), ga = (len(q.a) - len(p.a)) / al, gb = (len(q.b) - len(p.b)) / al;      // (how the section swells: the surface leans the other way)
+          for (let i = 0; i <= n; i++) {
+            const t = i / n * 2 * Math.PI, ca = Math.cos(t), sa = Math.sin(t), g = ga * ca * ca + gb * sa * sa, N = [0, 0, 0];
+            for (let j = 0; j < 3; j++) N[j] = R.a[j] / la * ca * lb + R.b[j] / lb * sa * la;
+            const nl = len(N); for (let j = 0; j < 3; j++) N[j] = N[j] / nl - ax[j] / al * g;
+            const l2 = len(N);
+            bk.pos.push(R.c[0] + R.a[0] * ca + R.b[0] * sa, R.c[1] + R.a[1] * ca + R.b[1] * sa, R.c[2] + R.a[2] * ca + R.b[2] * sa);
+            bk.nor.push(N[0] / l2, N[1] / l2, N[2] / l2); bk.col.push(c[0], c[1], c[2]);
+            if (bk.tex) bk.uv.push(k * al / 2 / sc, (la + lb) / 2 * t / sc);
+          }
+        }
+        // (which way the skin winds: by the middle section's own hand)
+        const R0 = rings[0], R1 = rings[m - 1], M = rings[m >> 1];
+        const w = (M.a[1] * M.b[2] - M.a[2] * M.b[1]) * (R1.c[0] - R0.c[0]) + (M.a[2] * M.b[0] - M.a[0] * M.b[2]) * (R1.c[1] - R0.c[1]) + (M.a[0] * M.b[1] - M.a[1] * M.b[0]) * (R1.c[2] - R0.c[2]) >= 0;
+        for (let k = 0; k + 1 < m; k++) for (let i = 0; i < n; i++) {
+          const a = base + k * (n + 1) + i, b2 = a + 1, e = a + n + 1, f = e + 1;
+          if (w) bk.idx.push(a, b2, f, a, f, e); else bk.idx.push(a, f, b2, a, e, f);
+        }
+      });
+      return true;
+    }
+    // A HANGING SHEET: pts [[x, z], ...] its line on the floor plan, y0 to y1, seen from both sides (a curtain in its folds, a flag)
+    function drape(pts, y0, y1, color, o) {
+      const bk = bucket((o && o.mat) || "flat");
+      later.push(function () {
+        const c = paint(color), sc = bk.tex ? TEX_SCALE[bk.key] || 2 : 1;
+        for (const s of [1, -1]) {
+          const base = bk.pos.length / 3; let run = 0;
+          for (let i = 0; i < pts.length; i++) {
+            const p = pts[Math.max(0, i - 1)], q = pts[Math.min(pts.length - 1, i + 1)], dx = q[0] - p[0], dz = q[1] - p[1], l = Math.hypot(dx, dz) || 1;
+            if (i) run += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+            for (const y of [y0, y1]) { bk.pos.push(pts[i][0] + s * dz / l * 0.002, y, pts[i][1] - s * dx / l * 0.002); bk.nor.push(s * dz / l, 0, -s * dx / l); bk.col.push(c[0], c[1], c[2]); if (bk.tex) bk.uv.push(run / sc, y / sc); }
+          }
+          for (let i = 0; i + 1 < pts.length; i++) { const a = base + i * 2; if (s > 0) bk.idx.push(a, a + 3, a + 1, a, a + 2, a + 3); else bk.idx.push(a, a + 1, a + 3, a, a + 3, a + 2); }
+        }
       });
       return true;
     }
@@ -1008,22 +1256,22 @@
       later.push(function () { planeNow(bk, x0, z0, x1, z1, y, matKey, tint, o); });
     }
     function planeNow(bk, x0, z0, x1, z1, y, matKey, tint, o) {
-      const c = hexRGB(tint == null ? 0xffffff : tint);
+      const c = paint(tint == null ? 0xffffff : tint);
       const cell = o.cell || 1.0;
       const nxc = Math.max(1, Math.ceil((x1 - x0) / cell)), nzc = Math.max(1, Math.ceil((z1 - z0) / cell));
       const dx = (x1 - x0) / nxc, dz = (z1 - z0) / nzc;
       const down = !!o.down, sc = TEX_SCALE[matKey] || 2;
+      const base = bk.pos.length / 3, nv = nzc + 1;
+      for (let i = 0; i <= nxc; i++) for (let j = 0; j <= nzc; j++) {
+        const px = x0 + i * dx, pz = z0 + j * dz;
+        bk.pos.push(px, y, pz);
+        bk.nor.push(0, down ? -1 : 1, 0);
+        bk.col.push(c[0], c[1], c[2]);
+        if (bk.tex) bk.uv.push((px + ox) / sc, -(pz + oz) / sc);
+      }
       for (let i = 0; i < nxc; i++) for (let j = 0; j < nzc; j++) {
-        const ax = x0 + i * dx, az = z0 + j * dz, bx = ax + dx, bz = az + dz;
-        const base = bk.pos.length / 3;
-        const P4 = down ? [[ax, bz], [ax, az], [bx, az], [bx, bz]] : [[ax, az], [ax, bz], [bx, bz], [bx, az]];
-        for (let q = 0; q < 4; q++) {
-          bk.pos.push(P4[q][0], y, P4[q][1]);
-          bk.nor.push(0, down ? -1 : 1, 0);
-          bk.col.push(c[0], c[1], c[2]);
-          if (bk.tex) bk.uv.push((P4[q][0] + ox) / sc, -(P4[q][1] + oz) / sc);
-        }
-        bk.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+        const a = base + i * nv + j, b2 = a + 1, c2 = a + nv, d2 = c2 + 1;       // a (x,z) b (x,z+) c (x+,z) d (x+,z+)
+        if (down) bk.idx.push(b2, a, c2, b2, c2, d2); else bk.idx.push(a, b2, d2, a, d2, c2);
       }
     }
     // A PARTITION: axis "x" runs along x at fixed z=at; "z" along z at x=at.
@@ -1035,6 +1283,7 @@
       const lo = Math.min(from, to), hi = Math.max(from, to);
       const gaps = (o.gaps || []).slice().sort(function (a, b2) { return a.c - b2.c; });
       let cur = lo;
+      if (wh > 2) runs.push({ axis: axis, at: at, t: t, lo: lo, hi: hi, gaps: gaps, top: y0 + wh });
       const mat = o.mat || "plaster", tint = o.tint == null ? 0xe9e4da : o.tint;
       const seg = function seg(a, c2, ya, yb) {
         if (c2 - a < 0.02 || yb - ya < 0.02) return;
@@ -1060,7 +1309,7 @@
         seg(g0, g1, y0 + (g.h || 2.1), y0 + wh);       // lintel / wall over the door
         // a painted door casing, because a hole in plaster reads as damage
         if (!o.noCasing && g1 - g0 > 0.5) {
-          const ch = g.h || 2.1, cc = o.casing == null ? 0xf2efe8 : o.casing;
+          const ch = g.h || 2.1, cc = o.casing != null ? o.casing : B.leafCol != null ? B.leafCol : 0xf2efe8;
           if (axis === "x") {
             // (1 cm into the opening on three sides: ending where the wall ends, the
             // paint and the plaster lay in one plane in every doorway of the city)
@@ -1080,14 +1329,14 @@
         if (g.leaf && g1 - g0 > 0.5) {
           const ch = (g.h || 2.1) - 0.02, lw = g1 - g0 - 0.05, hs = g.leaf.hinge < 0 ? g0 + 0.035 : g1 - 0.035;
           const sd = g.leaf.side < 0 ? -1 : 1, pc = at + sd * (t / 2 + lw / 2 + 0.01);
-          const lc = g.leaf.color == null ? 0xf1eee7 : g.leaf.color, kc = 0xb9b4aa;
+          const lc = g.leaf.color != null ? g.leaf.color : B.leafCol != null ? B.leafCol : 0xf1eee7, kc = 0xb9b4aa, pl = lc === 0xf1eee7 ? 0xe4e0d7 : ((lc >> 16 & 255) * 0.82 << 16) | ((lc >> 8 & 255) * 0.82 << 8) | ((lc & 255) * 0.82 | 0);
           if (axis === "x") {
             box(hs, y0 + 0.01 + ch / 2, pc, 0.04, ch, lw, lc);
-            for (const e of [-1, 1]) box(hs + e * 0.022, y0 + 0.01 + ch * 0.36, pc, 0.004, ch * 0.5, lw - 0.16, 0xe4e0d7);   // lower panel
+            for (const e of [-1, 1]) box(hs + e * 0.022, y0 + 0.01 + ch * 0.36, pc, 0.004, ch * 0.5, lw - 0.16, pl);   // lower panel
             for (const e of [-1, 1]) box(hs + e * 0.03, y0 + 1.0, at + sd * (t / 2 + lw - 0.07), 0.02, 0.03, 0.12, kc);  // lever
           } else {
             box(pc, y0 + 0.01 + ch / 2, hs, lw, ch, 0.04, lc);
-            for (const e of [-1, 1]) box(pc, y0 + 0.01 + ch * 0.36, hs + e * 0.022, lw - 0.16, ch * 0.5, 0.004, 0xe4e0d7);
+            for (const e of [-1, 1]) box(pc, y0 + 0.01 + ch * 0.36, hs + e * 0.022, lw - 0.16, ch * 0.5, 0.004, pl);
             for (const e of [-1, 1]) box(at + sd * (t / 2 + lw - 0.07), y0 + 1.0, hs + e * 0.03, 0.12, 0.03, 0.02, kc);
           }
         }
@@ -1109,6 +1358,99 @@
         }
       }
     }
+    const runs = [];           // the partitions drawn on this floor: { axis, at, t, lo, hi, gaps, top }
+    /* A FINISH ON A WALL FACE, with whatever is cut through it left open. axis/at/side as skin(); holes: [[a0, a1, y0, y1]] along
+       the wall, building-local heights. o: { mat, tint, dado: { h, mat, tint, cap, uv }, skirt, skirtH, crown, casing, rail }.
+       The dado is the lower wall (boards, tile, a darker paint) under its rail; crown is the moulding under the ceiling. */
+    function finishFace(axis, at, from, to, side, holes, o) {
+      const lo = Math.min(from, to), hi = Math.max(from, to), X = axis === "x", D = o.dado || null;
+      if (hi - lo < 0.04) return;
+      const face = X ? (side > 0 ? 16 : 32) : (side > 0 ? 1 : 2), off = at + side * 0.012, top = Math.min(ceil, o.top || ceil);
+      const yD = D ? fy + D.h : fy;
+      const H = (holes || []).filter(function (h) { return h[1] > lo + 0.01 && h[0] < hi - 0.01; });
+      const us = [lo, hi];
+      for (const h of H) for (const u of [h[0], h[1]]) if (u > lo + 0.01 && u < hi - 0.01) us.push(u);
+      us.sort(function (a, b2) { return a - b2; });
+      const lay = function (a, c, ya, yb, mat, tint, uv) {
+        if (c - a < 0.012 || yb - ya < 0.012) return;
+        const oo = { mat: mat === "flat" ? null : mat || "plaster", faces: face, uv: uv };
+        if (X) box((a + c) / 2, (ya + yb) / 2, off, c - a, yb - ya, 0.01, tint, oo); else box(off, (ya + yb) / 2, (a + c) / 2, 0.01, yb - ya, c - a, tint, oo);
+      };
+      const bar = function (a, c, ya, yb, out, tint) {                       // a moulding: proud of the wall by `out`
+        if (c - a < 0.02) return;
+        const m = at + side * out / 2;
+        if (X) box((a + c) / 2, (ya + yb) / 2, m, c - a, yb - ya, out, tint); else box(m, (ya + yb) / 2, (a + c) / 2, out, yb - ya, c - a, tint);
+      };
+      let sk = null, rl = null;                                              // running skirting / rail, broken at the doors and windows
+      const flush = function (r, fn) { if (r) fn(r[0], r[1]); return null; };
+      const skH = o.skirtH || 0.11, skirt = function (a, c) { if (o.skirt != null) { bar(a, c, fy, fy + skH, 0.026, o.skirt); bar(a, c, fy + skH, fy + skH + 0.014, 0.018, o.skirt); } };
+      const rail = function (a, c) { if (D && D.cap != null) { bar(a, c, yD - 0.02, yD + 0.045, 0.034, D.cap); bar(a, c, yD + 0.045, yD + 0.06, 0.05, D.cap); } };
+      for (let i = 0; i + 1 < us.length; i++) {
+        const a = us[i], c = us[i + 1], m = (a + c) / 2;
+        const inn = H.filter(function (h) { return h[0] < m && h[1] > m; }).sort(function (p, q) { return p[2] - q[2]; });
+        const solidRun = function (ya, yb) {                                 // one stretch of standing wall, dado and field
+          if (D && ya < yD) lay(a, c, ya, Math.min(yb, yD), D.mat, D.tint, D.uv);
+          if (yb > yD) lay(a, c, Math.max(ya, yD), yb, o.mat, o.tint, o.uv);
+        };
+        let y = fy;
+        for (const h of inn) { if (h[2] > y) solidRun(y, Math.min(h[2], top)); y = Math.max(y, h[3]); if (y >= top) break; }
+        if (y < top) solidRun(y, top);
+        const foot = !inn.some(function (h) { return h[2] < fy + skH; }), atRail = !inn.some(function (h) { return h[2] < yD + 0.06 && h[3] > yD - 0.02; });
+        if (foot) { if (sk && Math.abs(sk[1] - a) < 0.02) sk[1] = c; else { flush(sk, skirt); sk = [a, c]; } } else sk = flush(sk, skirt);
+        if (atRail) { if (rl && Math.abs(rl[1] - a) < 0.02) rl[1] = c; else { flush(rl, rail); rl = [a, c]; } } else rl = flush(rl, rail);
+      }
+      flush(sk, skirt); flush(rl, rail);
+      if (o.crown != null) {
+        const ch = o.crownH || 0.09;
+        bar(lo, hi, top - ch, top, 0.03, o.crown); bar(lo, hi, top - ch * 0.5, top, 0.06, o.crown); bar(lo, hi, top - ch * 0.18, top, 0.085, o.crown);
+      }
+      // each opening cased: a 7 cm architrave on the face, the reveal painted behind it, and a sill board under a window
+      if (o.casing != null) for (const h of H) {
+        const a = Math.max(lo, h[0]), c = Math.min(hi, h[1]), y1 = Math.min(h[3], top - 0.02), low = h[2] < fy + 0.12, ya = low ? fy : h[2], w2 = 0.07;
+        if (c - a < 0.3 || y1 - ya < 0.3 || h.bare) continue;
+        const flat = function (u0, u1, v0, v1, z0, z1) {                     // z0..z1 off the wall face into the room (negative: into the reveal)
+          const mz = at + side * (z0 + z1) / 2, dz = Math.abs(z1 - z0);
+          if (X) box((u0 + u1) / 2, (v0 + v1) / 2, mz, u1 - u0, v1 - v0, dz, o.casing); else box(mz, (v0 + v1) / 2, (u0 + u1) / 2, dz, v1 - v0, u1 - u0, o.casing);
+        };
+        if (h[0] > lo - 0.01) { flat(a - w2, a, ya, y1 + w2, 0, 0.03); flat(a, a + 0.012, ya, y1, -0.09, 0.02); }
+        if (h[1] < hi + 0.01) { flat(c, c + w2, ya, y1 + w2, 0, 0.03); flat(c - 0.012, c, ya, y1, -0.09, 0.02); }
+        flat(a, c, y1, y1 + w2, 0, 0.03); flat(a, c, y1 - 0.012, y1, -0.09, 0.02);
+        if (!low) { flat(a - w2 - 0.02, c + w2 + 0.02, ya - 0.03, ya, -0.09, 0.065); flat(a - w2, c + w2, ya - 0.09, ya - 0.03, 0, 0.022); }
+      }
+    }
+    /* THE SHELL'S OWN WALLS, FROM INSIDE. A shell is one colour through its thickness, so every room in it had walls the colour of its
+       street front: brick-brown plaster in a chowder house and a pharmacy alike. This lines the four of them (or o.sides, "0123":
+       -z +z -x +x) round the openings the shell was cut with (b.holes, city/buildings.js), stopping at the stair and lift. */
+    function lining(o) {
+      o = o || {};
+      const wt = b.wt != null ? b.wt : 0.4, hx = b.w / 2 - wt, hz = b.d / 2 - wt, HO = b.holes;
+      if (!HO) return false;
+      const ya = y0 - 0.5, yb = ceil + 0.4;
+      for (let f = 0; f < 4; f++) {
+        if (o.sides && o.sides.indexOf(String(f)) < 0) continue;
+        const X = f < 2, at = f === 0 ? -hz : f === 1 ? hz : f === 2 ? -hx : hx, side = f === 0 || f === 2 ? 1 : -1, L = X ? hx : hz;
+        const holes = [];
+        for (const h of HO) if (h.s === f && h.y1 > fy + 0.05 && h.y0 < ceil - 0.05 && h.y1 > ya && h.y0 < yb) { const q = [h.a0, h.a1, h.y0, h.y1]; q.bare = !!h.bare; holes.push(q); }
+        // cut at the core: its own wall closes the gap
+        let segs = [[-L, L]];
+        for (const R of SHAFTS.concat(MOUTHS, o.skip || [])) {
+          const c0 = X ? R.z0 : R.x0, c1 = X ? R.z1 : R.x1, r0 = X ? R.x0 : R.z0, r1 = X ? R.x1 : R.z1;
+          if (at < c0 - 0.03 || at > c1 + 0.03) continue;
+          const nx = []; for (const g of segs) { if (g[1] <= r0 || g[0] >= r1) nx.push(g); else { if (r0 - g[0] > 0.05) nx.push([g[0], r0]); if (g[1] - r1 > 0.05) nx.push([r1, g[1]]); } } segs = nx;
+        }
+        for (const g of segs) finishFace(X ? "x" : "z", at, g[0], g[1], side, holes, o);
+      }
+      return true;
+    }
+    // the same finish on a partition's face: r = one of B.runs, side +1/-1 (a skin's thickness past each end: round a corner it meets the other face's)
+    lining.run = function (r, side, from, to, o) {
+      const X = r.axis === "x"; let segs = [[Math.min(from, to) - 0.017, Math.max(from, to) + 0.017]];
+      for (const R of SHAFTS.concat(MOUTHS)) {                               // where wall() stopped the partition at the core, its finish stops
+        const c0 = X ? R.z0 : R.x0, c1 = X ? R.z1 : R.x1, r0 = X ? R.x0 : R.z0, r1 = X ? R.x1 : R.z1; if (r.at + r.t / 2 <= c0 || r.at - r.t / 2 >= c1) continue;
+        const nx = []; for (const g of segs) { if (g[1] <= r0 || g[0] >= r1) nx.push(g); else { if (r0 - g[0] > 0.05) nx.push([g[0], r0]); if (g[1] - r1 > 0.05) nx.push([r1, g[1]]); } } segs = nx;
+      }
+      for (const g of segs) finishFace(r.axis, r.at + side * r.t / 2, g[0], g[1], side, r.gaps.map(function (g) { const q = [g.c - g.w / 2, g.c + g.w / 2, y0 - 1, y0 + (g.h || 2.1)]; q.bare = true; return q; }), Object.assign({}, o, { top: Math.min(r.top, ceil) }));
+    };
     // A SKIN: paint a thin finish panel over an existing (eager) wall face,
     // offset `off` into the room. side = +1/-1 (which way the room is).
     function skin(axis, at, from, to, side, o) {
@@ -1151,49 +1493,80 @@
     // read is a dark or pale object with a bright face, not a glowing cube.
     function fixture(x, z, kind, o, col) {
       o = o || {};
+      if (CBZ.fitoutProps && CBZ.fitoutProps.fitting && CBZ.fitoutProps.fitting(B, x, z, kind, o)) return;      // a home's, with its form (city/fitout_parts.js)
       if (kind === "panel") {                          // 600x600 LED lay-in panel in the T-bar grid
         box(x, ceil - 0.024, z, 0.62, 0.02, 0.62, 0xd2d4d2);
         box(x, ceil - 0.038, z, 0.56, 0.008, 0.56, 0xf8f8f3, { glow: true, faces: 8 });
       } else if (kind === "strip") {                   // surface batten: housing + opal diffuser
-        const L = o.len || 1.2, ax = o.axis === "z";
-        box(x, ceil - 0.048, z, ax ? 0.12 : L, 0.07, ax ? L : 0.12, 0xdadcdb);
-        box(x, ceil - 0.088, z, ax ? 0.07 : L - 0.06, 0.016, ax ? L - 0.06 : 0.07, 0xfdfcf6, { glow: true });
-        box(x, ceil - 0.022, z, ax ? 0.14 : L + 0.02, 0.018, ax ? L + 0.02 : 0.14, 0xc9cbca);
+        const L = o.len || 1.2, ax = o.axis === "z", u = ceil - (o.drop || 0);
+        box(x, u - 0.048, z, ax ? 0.12 : L, 0.07, ax ? L : 0.12, 0xdadcdb);
+        box(x, u - 0.088, z, ax ? 0.07 : L - 0.06, 0.016, ax ? L - 0.06 : 0.07, 0xfdfcf6, { glow: true });
+        box(x, u - 0.022, z, ax ? 0.14 : L + 0.02, 0.018, ax ? L + 0.02 : 0.14, 0xc9cbca);
+      } else if (kind === "fluoro") {                  // a shop's two-tube reflector on chains
+        const L = o.len || 1.3, ax = o.axis === "z", u = ceil - (o.drop || 0.1) - 0.02, W = function (a, c, yy, w, h, d, col, q) { box(x + (ax ? c : a), yy, z + (ax ? a : c), ax ? d : w, h, ax ? w : d, col, q); };
+        for (const e of [-1, 1]) if (ceil - u > 0.06) W(e * L * 0.36, 0, (ceil + u) / 2, 0.008, ceil - u, 0.008, 0x8d9296);
+        W(0, 0, u - 0.03, L, 0.06, 0.09, 0xe4e5e2);
+        for (const e of [-1, 1]) { W(0, e * 0.09, u - 0.045, L, 0.014, 0.1, 0xeeeeea); W(0, e * 0.045, u - 0.078, L - 0.08, 0.026, 0.026, 0xfcfdff, { glow: true }); W(e * (L / 2 - 0.02), 0, u - 0.076, 0.03, 0.04, 0.16, 0xd2d4d2); }
+      } else if (kind === "track") {                   // a length of track with its heads turned to the walls
+        const L = 1.7, ax = o.axis === "z", u = ceil - (o.drop || 0.02), dk = 0x26282b, W = function (a, c, yy, w, h, d, col, q) { box(x + (ax ? c : a), yy, z + (ax ? a : c), ax ? d : w, h, ax ? w : d, col, q); };
+        if (o.drop > 0.05) for (const e of [-1, 1]) W(e * L * 0.4, 0, ceil - o.drop / 2, 0.01, o.drop, 0.01, dk);
+        W(0, 0, u - 0.015, L, 0.03, 0.036, dk);
+        for (let k = -1; k <= 1; k++) { const q = { shape: "cyl", seg: 10 }; W(k * 0.6, 0, u - 0.05, 0.02, 0.05, 0.02, dk); W(k * 0.6, 0.02, u - 0.13, 0.085, 0.13, 0.085, dk, q); W(k * 0.6, 0.02, u - 0.197, 0.068, 0.006, 0.068, 0xfffaf0, { glow: true, shape: "cyl", seg: 10, faces: 8 }); }
+      } else if (kind === "globe") {                   // the schoolhouse globe: canopy, stem, brass fitter, opal glass
+        const dy = o.drop || 0.45, m = o.shade == null ? 0x9a7a44 : o.shade, cy = { shape: "cyl", seg: 12 }, g = function (t) { return { glow: true, shape: "cyl", seg: 12, taper: t, faces: 15 }; };
+        box(x, ceil - 0.02, z, 0.12, 0.03, 0.12, m, cy); box(x, ceil - dy / 2, z, 0.016, dy, 0.016, m, { shape: "cyl", seg: 6 }); box(x, ceil - dy - 0.025, z, 0.1, 0.05, 0.1, m, cy);
+        for (const q of [[0.05, 0.034, 0.14, 0.212, 0xffecc8], [0.084, 0.034, 0.212, 0.262, 0xfff0d2], [0.118, 0.05, 0.262, 0.286, 0xfff4dc], [0.168, 0.05, 0.286, 0.262, 0xfff2d6], [0.218, 0.034, 0.262, 0.205, 0xffeec8], [0.252, 0.03, 0.205, 0.11, 0xffe8ba]]) box(x, ceil - dy - q[0] - q[1] / 2, z, q[2], q[1], q[2], q[4], g(q[3] / q[2]));
+      } else if (kind === "cone") {                    // an enamelled reflector on a stem, white inside
+        const dy = o.drop || 0.5, sh = o.shade == null ? 0x2b2e33 : o.shade;
+        box(x, ceil - 0.015, z, 0.11, 0.03, 0.11, sh, { shape: "cyl", seg: 12 }); box(x, ceil - dy / 2, z, 0.016, dy, 0.016, 0x1d1d1f, { shape: "cyl", seg: 6 });
+        box(x, ceil - dy - 0.03, z, 0.075, 0.07, 0.075, sh, { shape: "cyl", seg: 12 });
+        box(x, ceil - dy - 0.115, z, 0.1, 0.11, 0.1, sh, { shape: "cyl", seg: 16, taper: 3.6, faces: 7 });
+        box(x, ceil - dy - 0.176, z, 0.372, 0.012, 0.372, sh, { shape: "cyl", seg: 16, faces: 7 });
+        box(x, ceil - dy - 0.1795, z, 0.34, 0.004, 0.34, 0xf3ead6, { glow: true, shape: "cyl", seg: 16, faces: 8 });
+        box(x, ceil - dy - 0.186, z, 0.075, 0.012, 0.075, 0xffffff, { glow: true, shape: "cyl", seg: 10 });
+      } else if (kind === "lantern") {                 // paper on wire hoops
+        const dy = o.drop || 0.4, sh = o.shade == null ? 0xc8402a : o.shade, R = [0.1, 0.16, 0.18, 0.18, 0.16, 0.1];
+        box(x, ceil - dy / 2, z, 0.008, dy, 0.008, 0x1d1d1f); box(x, ceil - dy - 0.01, z, 0.12, 0.02, 0.12, 0x1d1a18, { shape: "cyl", seg: 12 });
+        for (let k = 0; k + 1 < R.length; k++) box(x, ceil - dy - 0.045 - k * 0.055, z, 2 * R[k], 0.055, 2 * R[k], sh, { glow: true, shape: "cyl", seg: 12, taper: R[k + 1] / R[k], faces: 3 });
+        box(x, ceil - dy - 0.305, z, 0.12, 0.02, 0.12, 0x1d1a18, { shape: "cyl", seg: 12 }); box(x, ceil - dy - 0.37, z, 0.03, 0.11, 0.03, 0xc8a03a);
       } else if (kind === "pendant") {                 // canopy, cord, a drum shade lit from inside
-        const dy = o.drop || 0.7, sh = o.shade == null ? 0x2b2e33 : o.shade;
-        box(x, ceil - 0.015, z, 0.12, 0.03, 0.12, 0xe6e4de);                         // canopy
-        box(x, ceil - dy / 2, z, 0.012, dy, 0.012, 0x1e1e1e);                         // cord
-        box(x, ceil - dy - 0.03, z, 0.05, 0.06, 0.05, 0x3a3a3a);                      // lamp holder
-        box(x, ceil - dy - 0.06, z, 0.22, 0.04, 0.22, sh);                            // shade crown
-        box(x, ceil - dy - 0.14, z, 0.34, 0.12, 0.34, sh);                            // shade drum
-        box(x, ceil - dy - 0.2, z, 0.3, 0.004, 0.3, col, { glow: true, faces: 8 });  // the lit mouth
-        box(x, ceil - dy - 0.13, z, 0.07, 0.08, 0.07, 0xfff4dc, { glow: true, faces: 8 });   // bulb in the shade
+        const dy = o.drop || 0.7, sh = o.shade == null ? 0x2b2e33 : o.shade, c12 = { shape: "cyl", seg: 14 };
+        box(x, ceil - 0.015, z, 0.11, 0.03, 0.11, 0xe6e4de, c12);                      // canopy
+        box(x, ceil - dy / 2, z, 0.012, dy, 0.012, 0x1e1e1e);                          // cord
+        box(x, ceil - dy - 0.03, z, 0.05, 0.06, 0.05, 0x3a3a3a, { shape: "cyl", seg: 8 });   // lamp holder
+        box(x, ceil - dy - 0.09, z, 0.14, 0.07, 0.14, sh, { shape: "cyl", seg: 14, taper: 2.35, faces: 7 });   // shade crown
+        box(x, ceil - dy - 0.16, z, 0.33, 0.07, 0.33, sh, { shape: "cyl", seg: 14, taper: 1.06, faces: 3 });   // shade drum
+        box(x, ceil - dy - 0.193, z, 0.32, 0.004, 0.32, col, { glow: true, shape: "cyl", seg: 14, faces: 8 }); // the lit mouth
+        box(x, ceil - dy - 0.2, z, 0.07, 0.014, 0.07, 0xfff4dc, { glow: true, shape: "cyl", seg: 8 });         // the bulb in it
       } else if (kind === "bulb") {                    // bare lamp on a flex: holder + pear bulb
-        const dy = o.drop || 0.45;
+        const dy = o.drop || 0.45, q = { glow: true, shape: "cyl", seg: 8 };
         box(x, ceil - dy / 2, z, 0.01, dy, 0.01, 0x151515);
-        box(x, ceil - dy - 0.025, z, 0.035, 0.05, 0.035, 0x2a2a2a);
-        box(x, ceil - dy - 0.075, z, 0.06, 0.06, 0.06, 0xfff0c0, { glow: true });
-        box(x, ceil - dy - 0.115, z, 0.04, 0.02, 0.04, 0xfff0c0, { glow: true });
+        box(x, ceil - dy - 0.025, z, 0.035, 0.05, 0.035, 0x2a2a2a, { shape: "cyl", seg: 8 });
+        box(x, ceil - dy - 0.065, z, 0.034, 0.03, 0.034, 0xfff0c0, { glow: true, shape: "cyl", seg: 8, taper: 1.8 });
+        box(x, ceil - dy - 0.095, z, 0.061, 0.03, 0.061, 0xfff0c0, { glow: true, shape: "cyl", seg: 8, taper: 0.6 });
       } else if (kind === "can") {                     // recessed downlight: a trim ring and its lens
-        box(x, ceil - 0.008, z, 0.2, 0.016, 0.2, 0xe6e6e2);
-        box(x, ceil - 0.0175, z, 0.13, 0.002, 0.13, 0xfffaf0, { glow: true, faces: 8 });
+        box(x, ceil - 0.008, z, 0.19, 0.016, 0.19, 0xe6e6e2, { shape: "cyl", seg: 14, faces: 11 });
+        box(x, ceil - 0.0175, z, 0.13, 0.002, 0.13, 0xfffaf0, { glow: true, shape: "cyl", seg: 12, faces: 8 });
       } else if (kind === "dome") {                    // flush ceiling dome: ring, stepped opal bowl
-        box(x, ceil - 0.01, z, 0.36, 0.02, 0.36, 0xe4e2dc);
-        box(x, ceil - 0.04, z, 0.3, 0.04, 0.3, 0xf6f2e8, { glow: true });
-        box(x, ceil - 0.07, z, 0.2, 0.025, 0.2, 0xfbf8f0, { glow: true });
-        box(x, ceil - 0.086, z, 0.03, 0.008, 0.03, 0xb9b6ae);                         // finial
+        box(x, ceil - 0.01, z, 0.36, 0.02, 0.36, 0xe4e2dc, { shape: "cyl", seg: 16 });
+        box(x, ceil - 0.04, z, 0.31, 0.04, 0.31, 0xf6f2e8, { glow: true, shape: "cyl", seg: 16, taper: 0.92, faces: 11 });
+        box(x, ceil - 0.073, z, 0.285, 0.026, 0.285, 0xfbf8f0, { glow: true, shape: "cyl", seg: 16, taper: 0.55, faces: 11 });
+        box(x, ceil - 0.09, z, 0.03, 0.01, 0.03, 0xb9b6ae, { shape: "cyl", seg: 6 });   // finial
       }
     }
     // A LIGHT: a fixture you can see + a baked light source. kind:
     //   "panel" 600×600 office troffer · "strip" batten · "pendant" drop shade
     //   "bulb" bare bulb on a cord (hideouts) · "dome" flush ceiling dome
+    //   "fluoro" two tubes on chains · "track" · "globe" opal glass on a stem
+    //   "cone" enamel reflector · "lantern" paper · "can" recessed
     //   "none" source only (a lamp drew its own shade)
     function light(x, z, o) {
       o = o || {};
       const kind = o.kind || "dome", col = o.color == null ? 0xfff1d6 : o.color;
       const ly = o.y != null ? o.y : ceil - 0.05;
       fixture(x, z, kind, o, col);
-      const src = { x: x, y: kind === "pendant" ? ceil - (o.drop || 0.7) - 0.2 : ly - 0.1, z: z,
+      const hung = kind === "pendant" ? (o.drop || 0.7) + 0.2 : kind === "cone" || kind === "globe" || kind === "lantern" ? (o.drop || 0.5) + 0.25 : 0;
+      const src = { x: x, y: hung ? ceil - hung : ly - 0.1 - (o.drop && (kind === "fluoro" || kind === "track" || kind === "strip") ? o.drop : 0), z: z,
                     r: o.r || 5.5, i: o.i == null ? 0.75 : o.i, rect: o.rect || null,
                     c: hexRGB(col) };
       lights.push(src);
@@ -1212,24 +1585,31 @@
     // (ei ~0.3) is lit by the lamp's baked source like any other surface, so
     // it reads as cloth with light behind it and not as a glowing block.
     function kitBox(lx, ly, lz, w, h, d, color, o) {
-      box(lx, ly, lz, w, h, d, color, o && o.emissive != null && (o.ei == null || o.ei >= 0.34) ? { glow: true } : null);
+      const lit = o && o.emissive != null && (o.ei == null || o.ei >= 0.34), FK = CBZ.forms, G = FK && o && (o.furnShape || o.mat || o.turn) ? FK.shape(o.furnShape || { round: 0 }, w, h, d) : null;
+      if (G) {                                       // (its real form, city/forms.js, and what it is made of)
+        if (inCore(lx - w / 2, lx + w / 2, lz - d / 2, lz + d / 2)) return true;
+        const key = lit ? "glow" : o.glass ? "glass" : o.mat === "grain" && !FK.timber(color) ? "paint" : (o.mat || "flat"), bk = bucket(key);
+        later.push(function () { FK.emit(bk, G, lx, ly, lz, o.turn || 0, hexRGB(color), TEX_SCALE[key] || 1, o); });
+      } else box(lx, ly, lz, w, h, d, color, lit ? { glow: true } : null);
       // THE KIT'S COLLIDERS. This dropped o.solid on the floor, so every
       // fit-out sofa, bed, desk and chair was a picture you walked through.
       // The kit hands its own band (a seat is solid floor-to-cushion, its
       // back and arms higher); solid() ledgers it with the floor's colliders,
       // so it dies with the floor like every wall here.
       if (o && o.solid) {
-        const c = solid(lx - w / 2, lx + w / 2, lz - d / 2, lz + d / 2,
+        const T = o.turn || 0, tc = Math.abs(Math.cos(T)), ts = Math.abs(Math.sin(T)), rx = (w * tc + d * ts) / 2, rz = (w * ts + d * tc) / 2;
+        const c = solid(lx - rx, lx + rx, lz - rz, lz + rz,
           o.y0 != null ? o.y0 : ly - h / 2, o.y1 != null ? o.y1 : ly + h / 2);
         if (c && o.noStep) c.noStep = true;   // furniture: a blocker, never a stair
       }
       return true;
     }
+    kitBox.turns = kitBox.finish = true;           // (a piece may stand at any angle here, and says what it is made of)
     // four-cornered faces about a point (city/furniture.js form: a tree in a pot): straight into the floor's one paint
     kitBox.faces = function (list, hex, X, Y, Z) {
       const bk = bucket("flat");
       later.push(function () {
-        const c = hexRGB(hex);
+        const c = paint(hex);
         for (const q of list) {
           const base = bk.pos.length / 3;
           for (let k = 0; k < 4; k++) { bk.pos.push(X + q[k * 3], Y + q[k * 3 + 1], Z + q[k * 3 + 2]); bk.nor.push(q[12], q[13], q[14]); bk.col.push(c[0], c[1], c[2]); if (bk.tex) bk.uv.push(0, 0); }
@@ -1240,7 +1620,7 @@
     // the loose pieces' surface: the fit-out's own (mottle + the night
     // self-light), on the shared white vertex-colour body the pool draws with
     function looseHost() {
-      return { parent: FG, ledger: looseCols, owner: OWNER, material: looseMat(), mode: "city" };
+      return { parent: FG, ledger: looseCols, owner: OWNER, material: looseMat(SEEN), mode: "city" };
     }
     // A LOOSE PIECE drawn by the caller: build(box) records its boxes ONCE per
     // key in the piece's own frame (floor y=0, front +z, box(x, y, z, w, h, d,
@@ -1248,10 +1628,11 @@
     // draws it static, as before).
     function loose(key, x, z, yaw, build, o) {
       o = o || {};
+      shade(x - 0.19, x + 0.19, fy + 0.38, fy + 0.46, z - 0.19, z + 0.19, 0.6);
       const PB = CBZ.pushables;
       if (!PB || !PB.piece) return null;
       return PB.piece({
-        key: "fit:" + key, build: build, parent: FG, material: looseMat(),
+        key: "fit:" + key, build: build, parent: FG, material: looseMat(SEEN),
         ox: ox, oz: oz, oy: 0, lx: x, lz: z, y: o.y != null ? o.y : fy, yaw: yaw || 0,
         mass: o.mass || 6, tip: o.tip !== false, seatRec: o.seatRec || null,
         owner: OWNER, ledger: looseCols, mode: "city", kind: key,
@@ -1267,17 +1648,24 @@
       let r = null;
       const yy = o && o.atY != null ? o.atY : fy;           // a piece on a sill or a worktop
       try { r = name === "lamp" ? F.lamp(x, yy, z, oo) : F[name](x, yy, z, yaw || 0, oo); } catch (e) { r = null; }
-      if (r) pieces.push({ tag: name, x: x, z: z, w: r.w, d: r.d, yaw: yaw || 0 });
+      if (r) {
+        pieces.push({ tag: name, x: x, z: z, w: r.w, d: r.d, yaw: yaw || 0 });
+        // (a loose piece is drawn by its pool, not here: a seat's worth of shade under it)
+        if (oo.loose && (name === "chair" || name === "stool")) shade(x - 0.2, x + 0.2, fy + 0.4, fy + 0.46, z - 0.2, z + 0.2, 0.6);
+      }
+      if (r && yy === fy && CBZ.roomShade) CBZ.roomShade.piece(B, name, x, z, yaw || 0, r);
       return r;
     }
     // world <-> local helpers the planners need
     const B = {
+      bucket: bucket, later: later, inCore: inCore, rooms: [],       // for what draws itself (city/forms.js), and the rooms light lies in (city/roomshade.js)
       site: site, b: b, floor: floor, lot: site.lot, k: floor.k, y0: y0, fy: fy, ceil: ceil, FH: FH,
       ox: ox, oz: oz, rect: floor.rect, info: floor.info || {},
-      box: box, beam: beam, plane: plane, wall: wall, skin: skin,
+      box: box, beam: beam, loft: loft, drape: drape, plane: plane, wall: wall, skin: skin,
       // a mesh the caller made (a venue's painted boards), freed with the floor; a screen of any size (S.big: metres it is watched from)
       own: function (m) { if (m) { FG.add(m); extra.push(m); } return m; },
       screen: function (S) { screens.push(S); }, light: light, lamp: lamp, furn: furn, solid: solid, loose: loose,
+      shade: shade, lining: lining, runs: runs,
       unitDoor: function (rec) {
         const D = CBZ.cityUnitDoors;
         if (!D || !D.add || !rec) return null;
@@ -1294,7 +1682,7 @@
       fixture: function (x, z, o) { o = o || {}; fixture(x, z, o.kind || "panel", o, o.color == null ? 0xfff1d6 : o.color); },
       pieces: pieces,
       // a piece of the office kit (city/office_kit.js) in this floor's group; the caller's solid() stands for it
-      kit: function (name, x, y, z, yaw, o) { return !!(CBZ.officeKit && CBZ.officeKit.put(FG, name, x, y, z, yaw, o)); },
+      kit: function (name, x, y, z, yaw, o) { return !!(CBZ.officeKit && CBZ.officeKit.put(FG, name, x, y, z, yaw, SEEN ? Object.assign({ seen: true }, o || {}) : o)); },
       // SOMEBODY IN THE ROOM. spec {x, z (local), face, job, seat|bed (a propuse
       // record, e.g. B.furn("sofa").seats[0].rec), when: "day"|"night"|null,
       // opts}. Declared through citystaff.js (a real ped minted only while you
@@ -1361,7 +1749,7 @@
        tag, a stencil). Centre (x, y, z) building-local ON the wall's face, w
        along the wall, h up it, (nx, nz) the way the wall faces (axis-aligned);
        it stands 4 mm off the face. UV 0..1 over it. */
-    B.decalWall = function (id, x, y, z, w, h, nx, nz, cell) {
+    B.decalWall = function (id, x, y, z, w, h, nx, nz, cell, uvr) {       // uvr [u0, v0, u1, v1]: one sheet of a painted page
       if (!DECALS[id]) return false;
       const bk = bucket("decal:" + id);
       later.push(function () {
@@ -1376,7 +1764,7 @@
         bk.pos.push(x + nx * 0.004 - tx * lu, y + lv, z + nz * 0.004 - tz * lu);
         bk.nor.push(nx, 0, nz);
         bk.col.push(c[0], c[1], c[2]);
-        bk.uv.push(i / nu, j / nv);
+        bk.uv.push(uvr ? uvr[0] + (uvr[2] - uvr[0]) * i / nu : i / nu, uvr ? uvr[1] + (uvr[3] - uvr[1]) * j / nv : j / nv);
       }
       for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
         const a = base + j * (nu + 1) + i, b2 = a + 1, c2 = a + nu + 1, d2 = c2 + 1;
@@ -1423,8 +1811,10 @@
     };
 
     /* ---- A CLOCK'S HANDS: the face is a plate in the bake, its hands are not. (x, y, z) the face's centre in the
-       floor's own frame (y absolute), yaw the way it looks; core/clockface.js turns the hands of the nearest few. ---- */
+       floor's own frame (y absolute), yaw the way it looks; core/clockface.js turns the hands of the nearest few.
+       o.face: how far off that point the printed dial lies (its numerals and minutes; the plate behind it is the caller's). ---- */
     B.hang = function (x, y, z, yaw, o) {
+      if (o && o.face && dialTex()) { const nx = Math.round(Math.sin(yaw || 0)), nz = Math.round(Math.cos(yaw || 0)), k = o.face - 0.004; B.decalWall("clock-dial", x + nx * k, y, z + nz * k, o.r * 2, o.r * 2, nx, nz, 1); }
       if (!CBZ.clock || !CBZ.clock.hang) return null;
       return CBZ.clock.hang(Object.assign({ group: FG, x: x, y: y, z: z, yaw: yaw || 0 }, o || {}));
     };
@@ -1441,7 +1831,18 @@
       g.visible = false;
       for (let i = 0; i < later.length; i++) { later[i](); if ((i & 7) === 7 && long()) { yield; t0 = performance.now(); } }
       later.length = 0;
-      const meshes = [], lit = binLights(lights), amb = floor.info && floor.info.amb != null ? floor.info.amb : AMB, small = !!CBZ.isMobileDevice;
+      // (what the shell's own dressers stood here: a counter, a case, a partition; its walls are the grid's edge)
+      const wt = b.wt != null ? b.wt : 0.4, IN = { x0: -b.w / 2 + wt, x1: b.w / 2 - wt, z0: -b.d / 2 + wt, z1: b.d / 2 - wt };
+      if (Array.isArray(b.colliders) && !b.frameYaw) for (const c of b.colliders) {
+        if (!c || c.y1 == null && c.y0 == null || c.y0 > ceil - 0.3 || c.y1 < fy + 0.1) continue;
+        const mx = (c.minX + c.maxX) / 2 - ox, mz = (c.minZ + c.maxZ) / 2 - oz;
+        if (mx > IN.x0 && mx < IN.x1 && mz > IN.z0 && mz < IN.z1) shade(c.minX - ox, c.maxX - ox, Math.max(c.y0, fy), Math.min(c.y1, ceil), c.minZ - oz, c.maxZ - oz, 1);
+      }
+      if (long()) { yield; t0 = performance.now(); }
+      const SH = B.rooms.length && CBZ.roomShade ? CBZ.roomShade.begin(B.rooms, B.windows()) : null;      // (a planner that says where its rooms are gets the light of each)
+      const occ = SH ? null : shadeGrid(BODIES, IN, fy, ceil);
+      if (long()) { yield; t0 = performance.now(); }
+      const meshes = [], lit = binLights(lights), amb = floor.info && floor.info.amb != null ? floor.info.amb : AMB_OF[floor.prog] || AMB, small = !!CBZ.isMobileDevice;
       for (const key in buckets) {
         const bk = buckets[key];
         if (!bk.idx.length) continue;
@@ -1449,10 +1850,12 @@
         const n = bk.pos.length / 3, big = n > 65535;
         const pos = new Float32Array(bk.pos), nor = new Float32Array(bk.nor), col = new Float32Array(bk.col), uv = bk.tex ? new Float32Array(bk.uv) : null, idx = big ? new Uint32Array(bk.idx) : new Uint16Array(bk.idx);
         buckets[key] = null;
+        const fit = SH && key !== "glow" && key !== "screen" && key !== "shade" ? new Uint8Array(n * 4) : null;
         const qn = small ? new Int8Array(n * 3) : null, qc = small ? new Uint8Array(n * 3) : null;
         for (let a = 0; a < n; a += 600) {
           const e = Math.min(n, a + 600);
-          if (key !== "glow" && key !== "screen") bake(pos, nor, col, a, e, lit, fy, ceil, amb);
+          if (fit) SH(pos, nor, fit, a, e, lit, BIN);
+          else if (key !== "glow" && key !== "screen") bake(pos, nor, col, a, e, lit, fy, ceil, amb, occ);
           if (small) for (let qi = a * 3; qi < e * 3; qi++) {
             const nv = Math.round(nor[qi] * 127); qn[qi] = nv < -127 ? -127 : (nv > 127 ? 127 : nv);
             const cv = Math.round(col[qi] * 255); qc[qi] = cv < 0 ? 0 : (cv > 255 ? 255 : cv);
@@ -1464,17 +1867,21 @@
         geo.setAttribute("normal", small ? new THREE.BufferAttribute(qn, 3, true) : new THREE.BufferAttribute(nor, 3));
         geo.setAttribute("color", small ? new THREE.BufferAttribute(qc, 3, true) : new THREE.BufferAttribute(col, 3));
         if (uv) geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+        if (fit) geo.setAttribute("fitL", new THREE.BufferAttribute(fit, 4, true));
         geo.setIndex(new THREE.BufferAttribute(idx, 1));
         geo.computeBoundingSphere();
-        if (small && CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(geo, ["position", "normal", "color", "uv", "index"]);
+        if (small && CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(geo, ["position", "normal", "color", "uv", "fitL", "index"]);
         const m = new THREE.Mesh(geo, texMat(key));
-        m.castShadow = false; m.receiveShadow = key !== "glow" && key !== "screen" && key !== "glass";
+        m.castShadow = false; m.receiveShadow = key !== "glow" && key !== "screen" && key !== "glass" && key !== "shade";
         m.matrixAutoUpdate = false;
         if (small) m.raycast = _noopRaycast;
-        if (key === "glass") m.renderOrder = 2;
+        if (key === "glass") m.renderOrder = 2; else if (key === "shade") m.renderOrder = 1;
         g.add(m);
         meshes.push(m);
       }
+      if (long()) { yield; t0 = performance.now(); }
+      if (!SH && meshes.length > 1) { const sm = floorShade(BODIES, IN, fy, HOLES); if (sm) { g.add(sm); meshes.push(sm); } }
+      BODIES.length = 0;
       if (long()) { yield; t0 = performance.now(); }
       // the televisions' glass (one material to a channel; city/television.js
       // paints the one he looks at)
@@ -1520,9 +1927,9 @@
   // amb: what the room gets from the sky through the glass and the hemisphere
   // light; fixtures add a soft pool (quadratic falloff, lambert-ish on the
   // surface normal, confined to the fixture's room rect so light does not walk
-  // through a wall). A crude contact shadow darkens the foot of every vertical
-  // face and the ceiling corners — the cheap half of ambient occlusion.
-  const AMB = 0.62;
+  // through a wall). What stands near a corner takes its share of the sky off it
+  // (shadeGrid).
+  const AMB = 0.62, AMB_OF = { shop: 0.5 };        // (a shop is lit by its lamps: the floor between two of them is darker than the one under)
   // Lights are binned into a 2 m grid once per floor (each light into every
   // cell its radius touches), so a vertex tests the handful of fixtures that
   // can reach it instead of every lamp on the storey.
@@ -1545,13 +1952,120 @@
     return grid;
   }
   const NONE = [];
+  /* THE ROOM AS A COARSE GRID of what fills it (0..1 a cell), for the corners' shade: a corner asks the cells just off its own face,
+     out along it and across it, how much of its sky is taken. Beyond the walls, the floor and the ceiling everything is full. A thin
+     board counts as the whole of the cell it crosses: it hides what is behind it as well as a thick one. */
+  const GH = CBZ.isMobileDevice ? 0.3 : 0.25;
+  function shadeGrid(L, IN, fy, ceil) {
+    const nx = Math.max(1, Math.ceil((IN.x1 - IN.x0) / GH)), ny = Math.max(1, Math.ceil((ceil - fy) / GH)), nz = Math.max(1, Math.ceil((IN.z1 - IN.z0) / GH));
+    if (nx * ny * nz > 1.5e6) return null;
+    const g = new Uint8Array(nx * ny * nz), H = { g: g, nx: nx, ny: ny, nz: nz, x0: IN.x0, y0: fy, z0: IN.z0 };
+    const part = function (a, b, i) { const lo = Math.max(a, i * GH), hi = Math.min(b, (i + 1) * GH), t = hi - lo; return t <= 0 ? 0 : Math.min(1, b - a < GH ? t / Math.min(b - a, GH) * Math.min(1, (b - a) / 0.03) : t / GH); };
+    for (let q = 0; q < L.length; q += 7) {
+      const x0 = L[q] - IN.x0, x1 = L[q + 1] - IN.x0, y0 = L[q + 2] - fy, y1 = L[q + 3] - fy, z0 = L[q + 4] - IN.z0, z1 = L[q + 5] - IN.z0, k = L[q + 6] * 255;
+      const thinX = x1 - x0 < 0.2, thinY = y1 - y0 < 0.2, thinZ = z1 - z0 < 0.2;
+      if (thinX + thinY + thinZ > 1) continue;                              // a leg, a rail, a bottle: it shades nothing a cell can hold
+      for (let i = Math.max(0, Math.floor(x0 / GH)); i <= Math.min(nx - 1, Math.floor(x1 / GH)); i++) {
+        const a = part(x0, x1, i); if (!a) continue;
+        for (let j = Math.max(0, Math.floor(y0 / GH)); j <= Math.min(ny - 1, Math.floor(y1 / GH)); j++) {
+          const b = a * part(y0, y1, j); if (!b) continue;
+          for (let l = Math.max(0, Math.floor(z0 / GH)); l <= Math.min(nz - 1, Math.floor(z1 / GH)); l++) {
+            const w = b * part(z0, z1, l) * k, o = (i * ny + j) * nz + l, v = g[o] + w; g[o] = v > 255 ? 255 : v;
+          }
+        }
+      }
+    }
+    return H;
+  }
+  function filled(H, x, y, z) {
+    const i = Math.floor((x - H.x0) / GH), j = Math.floor((y - H.y0) / GH), l = Math.floor((z - H.z0) / GH);
+    if (i < 0 || j < 0 || l < 0 || i >= H.nx || j >= H.ny || l >= H.nz) return 1;
+    return H.g[(i * H.ny + j) * H.nz + l] / 255;
+  }
+  // how much of the sky over a corner is taken, 0..1
+  function taken(H, x, y, z, nx, ny, nz) {
+    const o = GH + 0.03, qx = x + nx * o, qy = y + ny * o, qz = z + nz * o;
+    let s = 0.26 * filled(H, qx, qy, qz) + 0.10 * filled(H, x + nx * (o + 0.45), y + ny * (o + 0.45), z + nz * (o + 0.45));
+    const up = Math.abs(ny) > 0.7, ax = up ? 1 : -nz, az = up ? 0 : nx;       // two ways across the face: along it, and up it (or across a floor)
+    for (let k = 0; k < 4; k++) {
+      const e = k & 1 ? -1 : 1, tx = k < 2 ? ax * e : 0, tz = k < 2 ? az * e : up ? e : 0, ty = k >= 2 && !up ? e : 0;
+      s += 0.09 * filled(H, qx + tx * 0.3, qy + ty * 0.3, qz + tz * 0.3) + 0.07 * filled(H, qx + tx * 0.72 + nx * 0.15, qy + ty * 0.72 + ny * 0.15, qz + tz * 0.72 + nz * 0.15);
+    }
+    return s;
+  }
+  /* THE SHADE ON THE FLOOR, as a picture of its own laid over it: ten centimetres a point, so a table's foot, a counter's kick and
+     the run of the walls each sit in their own dark (a floor cut into metre squares can hold none of that). Low things give a tight
+     edge, a table top a wide soft one. One draw a floor. */
+  function floorShade(L, IN, fy, holes) {
+    const W = IN.x1 - IN.x0, D = IN.z1 - IN.z0, R = Math.max(CBZ.isMobileDevice ? 0.16 : 0.09, W / 300, D / 300);
+    const nx = Math.max(4, Math.ceil(W / R)), nz = Math.max(4, Math.ceil(D / R)), n = nx * nz;
+    let lo = new Float32Array(n), hi = new Float32Array(n);
+    for (let q = 0; q < L.length; q += 7) {
+      const yb = L[q + 2] - fy, yt = L[q + 3] - fy; if (yb > 1.5 || yt < 0.05) continue;
+      const x0 = (L[q] - IN.x0) / R, x1 = (L[q + 1] - IN.x0) / R, z0 = (L[q + 4] - IN.z0) / R, z1 = (L[q + 5] - IN.z0) / R;
+      const kl = yb < 0.12 ? L[q + 6] : 0, kh = (1 - yb / 1.6) * L[q + 6] * Math.min(1, yt / 0.5);
+      for (let i = Math.max(0, Math.floor(x0)); i <= Math.min(nx - 1, Math.floor(x1)); i++) {
+        const a = Math.min(x1, i + 1) - Math.max(x0, i); if (a <= 0) continue;
+        for (let l = Math.max(0, Math.floor(z0)); l <= Math.min(nz - 1, Math.floor(z1)); l++) {
+          const c = a * (Math.min(z1, l + 1) - Math.max(z0, l)), o = i * nz + l; if (c <= 0) continue;
+          if (kl * c > lo[o]) lo[o] = kl * c; if (kh * c > hi[o]) hi[o] = kh * c;
+        }
+      }
+    }
+    let tmp = new Float32Array(n);
+    // a box blur, twice; past the walls it is dark
+    const blur = function (src, r, edge) {
+      for (let pass = 0; pass < 2; pass++) {
+        for (let l = 0; l < nz; l++) { let s = 0; for (let i = -r; i <= r; i++) s += i < 0 ? edge : src[Math.min(nx - 1, i) * nz + l]; for (let i = 0; i < nx; i++) { tmp[i * nz + l] = s / (2 * r + 1); const a = i + r + 1, b = i - r; s += (a >= nx ? edge : src[a * nz + l]) - (b < 0 ? edge : src[b * nz + l]); } }
+        for (let i = 0; i < nx; i++) { const o = i * nz; let s = 0; for (let l = -r; l <= r; l++) s += l < 0 ? edge : tmp[o + Math.min(nz - 1, l)]; for (let l = 0; l < nz; l++) { src[o + l] = s / (2 * r + 1); const a = l + r + 1, b = l - r; s += (a >= nz ? edge : tmp[o + a]) - (b < 0 ? edge : tmp[o + b]); } }
+      }
+      return src;
+    };
+    lo = blur(lo, Math.max(1, Math.round(0.1 / R)), 1); hi = blur(hi, Math.max(1, Math.round(0.3 / R)), 0.7);
+    const px = new Uint8Array(n * 2);
+    for (let i = 0; i < nx; i++) for (let l = 0; l < nz; l++) {
+      const o = i * nz + l, a = 1 - (1 - 0.66 * Math.min(1, lo[o])) * (1 - 0.62 * Math.min(1, hi[o]));
+      px[(l * nx + i) * 2 + 1] = Math.min(255, a * 255 + ((i * 7 + l * 13) & 3) * 0.33);
+    }
+    lo = hi = tmp = null;
+    const t = new THREE.DataTexture(px, nx, nz, THREE.RGFormat); t.magFilter = t.minFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true;
+    const m = new THREE.Mesh(quadGeo(IN, fy + 0.023, holes), new THREE.MeshBasicMaterial(Object.assign({ alphaMap: t }, SHADE_MAT)));
+    m.name = "fitout:shade"; m.matrixAutoUpdate = false; m.renderOrder = 1; m.raycast = _noopRaycast; m.userData.own = true;
+    return m;
+  }
+  const SHADE_MAT = { name: "fitout:shade", color: 0x0b0907, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -6 };
+  // the floor as one sheet with its wells left open
+  function quadGeo(IN, y, holes) {
+    let P = [IN];
+    for (const h of holes || []) { const nx = []; for (const c of P) {
+      if (h.x1 <= c.x0 || h.x0 >= c.x1 || h.z1 <= c.z0 || h.z0 >= c.z1) { nx.push(c); continue; }
+      if (h.z0 > c.z0) nx.push({ x0: c.x0, x1: c.x1, z0: c.z0, z1: h.z0 }); if (h.z1 < c.z1) nx.push({ x0: c.x0, x1: c.x1, z0: h.z1, z1: c.z1 });
+      const a = Math.max(c.z0, h.z0), e = Math.min(c.z1, h.z1); if (h.x0 > c.x0) nx.push({ x0: c.x0, x1: h.x0, z0: a, z1: e }); if (h.x1 < c.x1) nx.push({ x0: h.x1, x1: c.x1, z0: a, z1: e });
+    } P = nx; }
+    const pos = [], uv = [], idx = [], W = IN.x1 - IN.x0, D = IN.z1 - IN.z0;
+    for (const c of P) { const a = pos.length / 3; for (const q of [[c.x0, c.z0], [c.x0, c.z1], [c.x1, c.z1], [c.x1, c.z0]]) { pos.push(q[0], y, q[1]); uv.push((q[0] - IN.x0) / W, (q[1] - IN.z0) / D); } idx.push(a, a + 1, a + 2, a, a + 2, a + 3); }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeBoundingSphere();
+    return g;
+  }
+  // where a face is cut for the light to lie on it: -1..1. An upright one also a hand's breadth off its foot and its head.
+  const CUTS = Object.create(null);
+  function cuts(h, up) {
+    const L = 2 * h; if (L < 1.5 && !up) return CUT1;
+    const k = Math.round(L * 20) * 2 + (up ? 1 : 0); if (CUTS[k]) return CUTS[k];
+    const out = [-1], n = Math.max(1, Math.min(48, Math.round((up ? L - 0.7 : L) / 1.05)));
+    if (up) { out.push(-1 + 0.7 / L); for (let i = 1; i < n; i++) out.push(-1 + (0.35 + (L - 0.7) * i / n) * 2 / L); out.push(1 - 0.7 / L); }
+    else for (let i = 1; i < n; i++) out.push(-1 + 2 * i / n);
+    out.push(1);
+    return (CUTS[k] = out);
+  }
+  const CUT1 = [-1, 1];
   // (the corners from..to of one mesh)
-  function bake(pos, nor, col, from, to, grid, fy, ceil, amb) {
+  function bake(pos, nor, col, from, to, grid, fy, ceil, amb, occ) {
     for (let v = from; v < to; v++) {
       const i3 = v * 3;
       const px = pos[i3], py = pos[i3 + 1], pz = pos[i3 + 2];
       const nx = nor[i3], ny = nor[i3 + 1], nz = nor[i3 + 2];
-      let lr = amb, lg = amb, lb = amb;
+      let lr = 0, lg = 0, lb = 0;
       const list = grid.get(Math.floor(px / BIN) * 65536 + Math.floor(pz / BIN)) || NONE;
       for (let l = 0; l < list.length; l++) {
         const L = list[l];
@@ -1565,17 +2079,13 @@
         const e = L.i * f * f * lam;
         lr += e * L.c[0]; lg += e * L.c[1]; lb += e * L.c[2];
       }
-      let ao = 1;
-      if (ny < 0.5 && ny > -0.5) {
-        const up = py - fy;
-        if (up < 0.35) ao *= 0.72 + 0.28 * (up / 0.35);
-        const dn = ceil - py;
-        if (dn < 0.3) ao *= 0.85 + 0.15 * (dn / 0.3);
-      }
-      const cap = 1.55;
-      col[i3] *= (lr < cap ? lr : cap) * ao;
-      col[i3 + 1] *= (lg < cap ? lg : cap) * ao;
-      col[i3 + 2] *= (lb < cap ? lb : cap) * ao;
+      let ao = 1, dir = 1;
+      if (occ) { const t = taken(occ, px, py, pz, nx, ny, nz); ao = 1 - 0.95 * t; dir = 1 - 0.55 * t; }
+      else if (ny < 0.5 && ny > -0.5) { const up = py - fy, dn = ceil - py; if (up < 0.35) ao = 0.72 + 0.28 * (up / 0.35); if (dn < 0.3) ao *= 0.85 + 0.15 * (dn / 0.3); }
+      const cap = 1.5, r = amb * ao + lr * dir, gg = amb * ao + lg * dir, bb = amb * ao + lb * dir;
+      col[i3] *= r < cap ? r : cap;
+      col[i3 + 1] *= gg < cap ? gg : cap;
+      col[i3 + 2] *= bb < cap ? bb : cap;
     }
   }
 
@@ -1764,7 +2274,7 @@
     L.live = false;
     if (L.posted) PEOPLE.live = Math.max(0, PEOPLE.live - L.posted);
     if (L.group && L.group.parent) L.group.parent.remove(L.group);
-    for (let i = 0; i < L.meshes.length; i++) { try { L.meshes[i].geometry.dispose(); } catch (e) {} }
+    for (let i = 0; i < L.meshes.length; i++) { const m = L.meshes[i]; try { m.geometry.dispose(); if (m.userData.own) { m.material.alphaMap.dispose(); m.material.dispose(); } } catch (e) {} }
     if (L.owner && CBZ.pushables && CBZ.pushables.removeOwner) { try { CBZ.pushables.removeOwner(L.owner); } catch (e) {} }
     if (L.unitDoors && L.unitDoors.length && CBZ.cityUnitDoors && CBZ.cityUnitDoors.remove) {
       for (let i = 0; i < L.unitDoors.length; i++) { try { CBZ.cityUnitDoors.remove(L.unitDoors[i]); } catch (e) {} }

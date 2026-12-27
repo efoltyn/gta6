@@ -693,6 +693,38 @@
     }
     this.solid(x - 0.45, x + 0.45, z - 0.45, z + 0.45, 0, 2.5);
   };
+  /* WHAT GROWS WITH NO WATER, leaf by leaf, h metres high. agave: broad hollowed blades out of one heart; yucca: a ball of narrow ones over a
+     trunk in its dry skirt, some with a stalk of cream bells; ocotillo: canes from one root, in small leaf to the tip and red at the end;
+     grass: a fountain of dry blades. Nothing is set in the way of a door. */
+  P.desert = function (kind, x, z, h, col) {
+    if (this.far || this.doorways().some(([a, b, nx, nz, w]) => { const o = (x - a) * nx + (z - b) * nz; return o > -1 && o < 2.6 && Math.abs((x - a) * nz + (z - b) * nx) < w + 0.7; })) return;
+    const G = this.g, u = (i, k) => h01(x * 2.3 + i, z * 1.9 + k, 77);
+    // n blades of length L and half width w from height y: el(t) how steep the t-th stands, sag how far its tip falls, dip how deep it is hollowed
+    const blades = (n, y, L, w, el, sag, dip, c) => {
+      if (PHONE) n = Math.ceil(n * 0.55);
+      for (let i = 0; i < n; i++) {
+        const t = i / n, a = i * 2.39996 + u(i, 1) * 0.5, e = el(t), l = L * (1 - 0.35 * t) * (0.85 + 0.3 * u(i, 2)), X = Math.cos(a), Z = Math.sin(a), ce = Math.cos(e), se = Math.sin(e), k = shade(c, 0.82 + 0.34 * u(i, 3));
+        const at = (f, s, d) => [x + X * (ce * l * f + 0.03 - se * d) - Z * s, y + se * l * f - sag * l * f * f + ce * d, z + Z * (ce * l * f + 0.03 - se * d) + X * s], N = [-X * se, ce, -Z * se], tip = at(1, 0, 0);
+        const A = [at(0, -w * 0.55, 0), at(0, 0, -dip * 0.6), at(0, w * 0.55, 0)], B = [at(0.45, -w, 0), at(0.45, 0, -dip), at(0.45, w, 0)];
+        for (const d of [1, -1]) for (const j of dip ? [0, 1] : [0]) { const q = dip ? j + 1 : 2, m = d > 0 ? k : shade(k, 0.74); G.face("paint", m, A[j], A[q], B[q], B[j], N[0] * d, N[1] * d, N[2] * d); G.face("paint", m, B[j], B[q], tip, null, N[0] * d, N[1] * d, N[2] * d); }
+      }
+    };
+    if (kind === "agave") { blades(24, 0.02, h, h * 0.085, (t) => 0.22 + 1.2 * t, 0.06, h * 0.045, col || 0x7f9a8a); this.solid(x - h * 0.28, x + h * 0.28, z - h * 0.28, z + h * 0.28, 0, h * 0.5); }
+    else if (kind === "grass") blades(34, 0, h, 0.011, (t) => 0.75 + 0.7 * t, 0.34, 0, col || 0xb7a56c);
+    else if (kind === "yucca") {
+      const y = h * 0.34; G.lathe("paint", 0x7d6a4c, x, z, [[0.13, 0], [0.1, y * 0.5], [0.17, y * 0.55], [0.12, y + 0.04]], 7); blades(16, y, h * 0.42, 0.02, () => -0.75, 0.1, 0, 0xa8946a); blades(46, y, h * 0.62, h * 0.02, (t) => -0.15 + 1.6 * t, 0, 0, col || 0x7d9468); this.solid(x - 0.2, x + 0.2, z - 0.2, z + 0.2, 0, h * 0.8);
+      if (u(1, 9) > 0.55) { const t = h * 1.75; G.bar("paint", 0x8f8a5c, [x, y, z], [x, t, z], 0.03, 0.03); for (let i = 0; i < (PHONE ? 8 : 18); i++) { const a = i * 2.4, f = i / 18, r = 0.13 * (1 - 0.6 * f), q = t - 0.05 - (1 - f) * h * 0.62, X = x + Math.cos(a) * r, Z = z + Math.sin(a) * r; G.lathe("paint", 0xf0e8cc, X, Z, [[0.045, q - 0.06], [0.035, q], [0.01, q + 0.035]], 5); } }
+    } else {
+      const n = PHONE ? 8 : 15, m = 6;
+      for (let i = 0; i < n; i++) {
+        const a = i * 2.39996 + u(i, 1), H = h * (0.72 + 0.34 * u(i, 2)), out = h * (0.1 + 0.34 * u(i, 3)), X = Math.cos(a), Z = Math.sin(a), at = (t) => { const r = 0.05 + out * Math.pow(t, 1.7), w = 0.05 * Math.sin(t * 7 + i); return [x + X * r - Z * w, H * t * (1 - 0.05 * t), z + Z * r + X * w]; }, L = []; for (let j = 0; j <= m; j++) L.push(at(j / m));
+        G.tube("paint", shade(0x7a7458, 0.85 + 0.3 * u(i, 4)), L, (t) => 0.024 - 0.012 * t, 5);
+        for (let j = 0, k = PHONE ? 14 : 34; j < k; j++) { const t = 0.12 + 0.84 * (j + u(i, j + 5)) / k, p = at(t), b = j * 2.39996 + i, c = Math.cos(b), s = Math.sin(b), l = 0.075 + 0.035 * u(j, i), w = 0.017, q = [p[0] + c * l * 0.5, p[1] + 0.03, p[2] + s * l * 0.5], e = [p[0] + c * l, p[1] + 0.05, p[2] + s * l], g = shade(col || 0x748a48, 0.8 + 0.45 * u(j, i + 40)); for (const d of [1, -1]) G.face("paint", g, p, [q[0] - s * w, q[1], q[2] + c * w], e, [q[0] + s * w, q[1], q[2] - c * w], 0, d, 0); }
+        if (u(i, 60) > 0.3) { const F = []; for (let j = 0; j <= 4; j++) F.push(at(0.93 + 0.024 * j)); G.tube("paint", shade(0xd2492c, 0.85 + 0.3 * u(i, 61)), F, (t) => 0.012 + 0.03 * Math.sin(Math.PI * Math.min(1, t * 0.9 + 0.08)), 5); }
+      }
+      this.solid(x - 0.2, x + 0.2, z - 0.2, z + 0.2, 0, 2);
+    }
+  };
   // garden sculpture on its plinth: "stone" pierced, "ribbon" of steel, "figure" in bronze, "column" of polished drops
   P.sculpture = function (kind, x, z, plinth, col) {
     const G = this.g, y = 0.6, PI2 = Math.PI * 2; G.box("cast", plinth, x - 0.8, x + 0.8, 0, y, z - 0.8, z + 0.8); G.box("paint", shade(plinth, 0.8), x - 0.86, x + 0.86, 0, 0.1, z - 0.86, z + 0.86); this.solid(x - 0.8, x + 0.8, z - 0.8, z + 0.8, 0, y + 2);
@@ -1185,7 +1217,7 @@
      the far trees of world/far_stand.js. In Frontier its own flora stands (frontier/trees.js), near and far. */
   const WOOD = { oak: ["broad", 0x6f8c4c, 11], lime: ["broad", 0x7f9c58, 10], plane: ["broad", 0x7a9656, 12], maple: ["broad", 0xb5482c, 5], cherry: ["broad", 0xe7a9b8, 5], olive: ["broad", 0x9aa588, 4.5], apple: ["broad", 0x7d9a56, 4.5], birch: ["broad", 0x8aa25a, 9],
     fir: ["fir", 0x6d8f5c, 13], pine: ["fir", 0x7d9a5e, 12], cedar: ["fir", 0x6f8f6c, 14], palm: ["palm", 0x2a5214, 9], cypress: ["cypress", 0x3a5233, 8] };
-  const FRONT = { oak: "oak", lime: "lime", plane: "lime", olive: "apple", apple: "apple", fir: "fir", pine: "fir", cedar: "fir", firSnow: "firSnow", palm: "palm", cypress: "cypress", juniper: "juniper", saguaro: "saguaro", sage: "sage", oakGold: "oakGold" };
+  const FRONT = { oak: "oak", lime: "lime", plane: "lime", olive: "apple", apple: "apple", fir: "fir", pine: "fir", cedar: "fir", firSnow: "firSnow", palm: "palm", cypress: "cypress", juniper: "juniper", sage: "sage", oakGold: "oakGold" };
   let KIT = null;
   function woodKit() {
     if (KIT) return KIT;

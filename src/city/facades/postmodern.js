@@ -72,6 +72,7 @@
     crownsRoof: true,
     minStoreys: 14,
     window: "deco",
+    canopy: false,                      // (its gable is the entrance)
     build: function (ctx, F, spec) {
       const FH = ctx.FH, ST = Math.max(1, ctx.storeys | 0), H = ctx.rTop;
       const P0 = PALS[(ctx.hash(0x9a01) * PALS.length) | 0];
@@ -93,8 +94,8 @@
         const pw = bays[i0].w * 0.92;
         const span = Math.abs(bays[i1].t - bays[i0].t) - pw;
         if (span <= 2) return null;
-        const h = Math.min(FH * 2.4, span * 0.55);
-        return { span: span, h: h, y0: yAttic - 0.3 - h, half: span * 0.46 };
+        const h = Math.min(FH * 2.4, span * 0.55, yAttic - yBase - FH);
+        return h > 1.6 ? { h: h, y0: yAttic - 0.3 - h, half: span * 0.46 } : null;
       };
       for (const f of F.faces(ctx)) {
         const n = F.bayCount(f, PITCH, 3, 24);
@@ -112,9 +113,10 @@
             const head = Math.min(S.head, yBase - 1.05);     // clear of the base cornice
             if (head - S.sill < 0.9) continue;
             for (const r of F.openRow(ctx, f, n, Math.min(1.7, bays[0].w - 1.1), MARG, k)) {
-              if (door && Math.abs(r.t) < 3.4) continue;     // the arch owns the middle
+              if (door && Math.abs(r.t) < 3.4) continue;     // the entrance owns the middle
               holes.push({ t0: r.t0, t1: r.t1, y0: S.sill, y1: head });
             }
+            if (door && k > 0 && !ent.driveIn) holes.push({ t0: -1.45, t1: 1.45, y0: S.sill, y1: head });
           }
           F.cladAround(ctx, f, 0, yBase, holes, 0.14, BASE);
           for (const h of holes) F.surround(ctx, f, h.t0, h.t1, h.y0, h.y1, { w: 0.1, proj: 0.2, col: BASE_D, head: "flat", headH: 0.16, sill: { h: 0.12, proj: 0.24, col: TRIM } });
@@ -122,7 +124,7 @@
         }
 
         // ---- 2. SHAFT: square punched windows ----------------------------
-        let shaftHoles = [];
+        const ks = keystone(f, bays, i0, i1);
         {
           const holes = [];
           for (let k = nBase; k < ST - nAttic; k++) {
@@ -130,6 +132,8 @@
             const head = S.head - 0.1, sill = head - 1.3;
             const row = F.openRow(ctx, f, n, 1.3, MARG, k);
             for (let i = 0; i < row.length; i++) {
+              // the keystone hangs in a blank panel: no windows under it
+              if (ks && Math.abs(row[i].t) < ks.half + 0.5 && head > ks.y0 - 0.2) continue;
               if (orderBay(bays.findIndex((b) => Math.abs(b.t - row[i].t) < 0.01))) continue;
               holes.push({ t0: row[i].t0, t1: row[i].t1, y0: sill, y1: head });
             }
@@ -141,7 +145,7 @@
           }
           cols.sort((a, b) => a[0] - b[0]); rows.sort((a, b) => a[0] - b[0]);
           gridClad(ctx, F, f, cols, rows, yBase, yAttic, 0.1, WALL);
-          shaftHoles = holes;
+          if (ks) F.box(ctx, f, 0, ks.y0 + ks.h / 2 - 0.02, (ks.half + 0.5) * 2, ks.h + 0.32, 0.13, WALL);
           // a sill course under every row of windows, the full face
           for (const r of rows) F.band(ctx, f, r[0] - 0.05, 0.1, 0.2, TRIM, 0.2);
         }
@@ -151,25 +155,20 @@
           const pw = bays[i0].w * 0.92;
           for (const i of [i0, i1]) {
             const t = bays[i].t;
-            F.rib(ctx, f, t, yBase + 0.9, yAttic - 0.9, pw, 0.32, ORDER);
-            F.rib(ctx, f, t, yBase + 0.9, yAttic - 0.9, pw * 0.3, 0.36, ORDER_D);    // the flute down its middle
+            F.rib(ctx, f, t, yBase + 0.4, yAttic - 0.9, pw, 0.32, ORDER);
+            F.rib(ctx, f, t, yBase + 0.4, yAttic - 0.9, pw * 0.3, 0.36, ORDER_D);    // the flute down its middle
             F.box(ctx, f, t, yAttic - 0.6, pw + 0.4, 0.6, 0.42, TRIM);              // capital
-            F.box(ctx, f, t, yBase + 1.05, pw + 0.3, 0.3, 0.4, TRIM);               // base block
+            F.box(ctx, f, t, yBase + 0.2, pw + 0.36, 0.4, 0.46, ORDER_D);           // base block, standing on the base's cornice
           }
-          // the KEYSTONE: four courses, widest at the top, between the capitals
-          const ks = keystone(f, bays, i0, i1);
+          // the KEYSTONE between the capitals: one wedge, wider at its head, a smaller one proud of it, a cap over both
           if (ks) {
-            // each course is laid AROUND the shaft windows it crosses: the
-            // keystone is a panel with the windows punched through it, as
-            // Graves drew it, not a lid over them
-            const FOs = CBZ.facadeOpenings;
-            const hs = shaftHoles.map((h) => ({ a0: h.t0, a1: h.t1, y0: h.y0, y1: h.y1 }));
-            for (let c = 0; c < 4; c++) {
-              const u = (c + 0.5) / 4, cw = ks.span * (0.42 + u * 0.5), cy = ks.y0 + u * ks.h, chh = ks.h / 4 + 0.02;
-              const pr = 0.4 - c * 0.03, col = c % 2 ? ORDER : ORDER_D;
-              const rects = FOs && FOs.solidRects ? FOs.solidRects(-cw / 2, cw / 2, cy - chh / 2, cy + chh / 2, hs) : [[-cw / 2, cw / 2, cy - chh / 2, cy + chh / 2]];
-              for (const r of rects) F.box(ctx, f, (r[0] + r[1]) / 2, (r[2] + r[3]) / 2, r[1] - r[0], r[3] - r[2], pr, col);
-            }
+            const wedge = (k, y0, y1, proj, col) => {
+              const at = (y) => ks.half * (0.46 + 0.54 * (y - ks.y0) / ks.h) - k;
+              if (!F.plate(ctx, f, [[-at(y0), y0], [at(y0), y0], [at(y1), y1], [-at(y1), y1]], proj, col, 0, { kind: "stone" })) F.box(ctx, f, 0, (y0 + y1) / 2, at(y1) * 2, y1 - y0, proj, col);
+            };
+            wedge(0, ks.y0, ks.y0 + ks.h, 0.34, ORDER);
+            wedge(ks.half * 0.2, ks.y0 + ks.h * 0.12, ks.y0 + ks.h * 0.84, 0.44, ORDER_D);
+            F.box(ctx, f, 0, ks.y0 + ks.h + 0.06, ks.half * 2 + 0.4, 0.28, 0.5, TRIM);
           }
         }
 
@@ -192,20 +191,25 @@
           gridClad(ctx, F, f, cols, rows, yAttic, H, 0.1, WALL);
         }
 
-        // ---- 5. THE LOGGIA + ARCH (entrance face) ------------------------
+        // ---- 5. THE LOGGIA AND THE GABLED DOOR (entrance face) ------------------------
         if (door && !ent.driveIn) {
-          const archW = 4.6, archTop = Math.min(yBase - 1.2, FH * 1.9);
-          const rise = archW / 2;
-          const spring = archTop - rise;
-          if (spring > ent.head) {
-            for (const sg of [-1, 1]) F.rib(ctx, f, sg * (archW / 2 + 0.35), 0, spring, 0.7, 0.5, TRIM);
-            F.arch(ctx, f, 0, spring, archW, rise, 0.45, 0.5, TRIM, "round");
-            // the tympanum: glazed fan above the door head (left clear for the host)
+          // two storeys of red stone round the door and the window over it, and a gable on them that breaks the base's cornice
+          const T = 2.15, PW = 0.85, top = yBase - 0.95, OUTW = T + PW / 2;
+          for (const sg of [-1, 1]) {
+            F.rib(ctx, f, sg * T, 0, top, PW, 0.62, ORDER);
+            F.box(ctx, f, sg * T, 0.45, PW + 0.16, 0.9, 0.70, ORDER_D);
+            F.box(ctx, f, sg * T, top - 0.14, PW + 0.16, 0.28, 0.70, TRIM);
           }
+          F.box(ctx, f, 0, top + 0.27, OUTW * 2 + 0.16, 0.54, 0.66, ORDER);
+          F.box(ctx, f, 0, top + 0.62, OUTW * 2 + 0.44, 0.16, 0.80, TRIM);
+          const gy = top + 0.70, rise = 1.25, half = OUTW + 0.12;
+          if (F.plate(ctx, f, [[-half, gy], [half, gy], [0, gy + rise]], 0.62, ORDER, 0, { kind: "stone" })) for (const sg of [-1, 1])
+            F.plate(ctx, f, [[sg * (half + 0.12), gy], [0, gy + rise + 0.08], [0, gy + rise + 0.26], [sg * (half + 0.34), gy]], 0.80, TRIM, 0, { kind: "stone" });
+          F.box(ctx, f, 0, FH + 0.12, (T - PW / 2) * 2, 0.34, 0.34, TRIM);
           // the loggia: square piers on the bay lines, standing out under
           // the base cornice, the openings between them
           for (const t of F.bayLines(f, n, MARG)) {
-            if (Math.abs(t) < archW / 2 + 0.9) continue;
+            if (Math.abs(t) < OUTW + 0.9) continue;
             F.rib(ctx, f, t, 0, yBase - 0.9, 0.9, 1.2, BASE);
             F.box(ctx, f, t, 0.3, 1.1, 0.6, 1.3, BASE_D);
           }

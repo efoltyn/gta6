@@ -19,7 +19,8 @@
   const S=F.landSample,H=(x,z,s)=>C.hash01?C.hash01(x,z,s):.5,sm=(a,b,v)=>{v=max(0,min(1,(v-a)/(b-a)));return v*v*(3-2*v);};
   F.brushReach=REACH;
   F.brushAt=(x,z)=>{
-    const thick=1-sm(.30,.62,S(0,(x+z*.4)/211,(z-x*.4)/211)*.6+S(0,x/57+.13,z/57+.13)*.4),sand=sm(1500,1900,F.climate(x,z).e),th=.66-.13*thick*(1-.55*sand);
+    const dry=F.climate(x,z).e;if(dry>1820)return 0;                                            // (nothing on the sand. LAND_GLSL lets its dots go from 1650 to 1950)
+    const thick=1-sm(.30,.62,S(0,(x+z*.4)/211,(z-x*.4)/211)*.6+S(0,x/57+.13,z/57+.13)*.4),sand=sm(1500,1900,dry),th=.66-.13*thick*(1-.55*sand);
     const b=S(2,(x*.6-z*.8)/143,(z*.6+x*.8)/143)*.5+S(2,(x*.92+z*.39)/107+.3,(z*.92-x*.39)/107+.3)*.5;return b>th?b-th+.01:0;
   };
   /* a bush: five cards through one another, and on each the side of a shrub: stems fanning from the root, some three hundred small

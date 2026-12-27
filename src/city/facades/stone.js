@@ -32,8 +32,8 @@
                   cylinders (a real round column is a mesh and a draw call).
      quoins       long and short alternate blocks at every corner, 0.1 m
                   proud, two per storey.
-     entrance     a stone landing 1.2 m deep and 0.16 m up (a walk
-                  platform), a doorcase with a cornice hood on consoles.
+     entrance     level with the pavement (as its floor is), a doorcase with
+                  a cornice hood on consoles.
      colour       Indiana limestone 0xc9c0a8 off the street colour, a paler
                   dressing tone, a granite base on some (seeded).
 
@@ -52,7 +52,7 @@
     structure: "stone",
     skin: { field: "ashlar", trim: "stone" },
     crownsRoof: true,
-    window: "civic",
+    window: "civic", leaf: "timber",
     build: function (ctx, F, spec) {
       const FH = ctx.FH, H = ctx.rTop, ST = Math.max(1, ctx.storeys | 0);
       const grid = !!ctx.grid;
@@ -187,25 +187,10 @@
       } else if (!grid) {
         // a doorcase: pilaster strips, a frieze and a cornice hood on consoles
         const W = (ctx.doorW || F.DOOR_W) + 0.5, top = Math.min(FH - 0.2, (ctx.doorH || F.DOOR_H) + 0.35);
-        for (const sg of [-1, 1]) F.rib(ctx, df, sg * (W / 2 + 0.14), 0.16, top, 0.28, RUST + 0.1, PALE);
+        for (const sg of [-1, 1]) F.rib(ctx, df, sg * (W / 2 + 0.14), 0, top, 0.28, RUST + 0.1, PALE);
         F.box(ctx, df, 0, top + 0.18, W + 0.7, 0.36, RUST + 0.1, PALE);
         F.box(ctx, df, 0, top + 0.42, W + 1.0, 0.14, RUST + 0.32, PALE);
         for (const sg of [-1, 1]) F.box(ctx, df, sg * (W / 2 + 0.3), top + 0.14, 0.16, 0.4, RUST + 0.26, F.shade(PALE, 0.92));
-      }
-      // THE LANDING: one broad stone step, a real walk surface, never past
-      // 1.2 m off the wall (the old terrace and flight stood 4.1 m into
-      // the street)
-      if (!grid && df.span > 6) {
-        const LW = Math.min(df.span * 0.42, 6.5), LD = 1.2, TOP = 0.16;
-        F.box(ctx, df, 0, TOP / 2, LW, TOP, LD, F.shade(BASEC, 0.95));
-        const n0 = df.halfN, n1 = df.halfN + LD;
-        if (df.horiz) {
-          const za = df.out * n0, zb = df.out * n1;
-          ctx.plat(-LW / 2, LW / 2, Math.min(za, zb), Math.max(za, zb), TOP, null);
-        } else {
-          const xa = df.out * n0, xb = df.out * n1;
-          ctx.plat(Math.min(xa, xb), Math.max(xa, xb), -LW / 2, LW / 2, TOP, null);
-        }
       }
       // the order: flat pilasters on the bay lines of the entrance face
       if (ST >= 3) {

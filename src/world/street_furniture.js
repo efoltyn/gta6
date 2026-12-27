@@ -863,7 +863,10 @@
 
       // dumpster on the bigger back walls
       if (dumpN < DUMP_MAX && face.span > 7 && DK.h01(bi.x, bi.z, 0x4442) < 0.5) {
-        const ox = baseX + tx * (face.span * 0.22), oz = baseZ + tz * (face.span * 0.22);
+        // (at the other end of the wall when the back door is at this one: it stood across it)
+        const bd = bi.b && bi.b.backDoor; let k = 0.22;
+        if (bd && Math.hypot(baseX + tx * face.span * k - (bi.x + bd.x), baseZ + tz * face.span * k - (bi.z + bd.z)) < 3) k = -0.22;
+        const ox = baseX + tx * (face.span * k), oz = baseZ + tz * (face.span * k);
         // 1.05 = the dumpster's long half-extent; a 2.1m box is the biggest
         // single thing this file can put in an alley, so it is the one that
         // most needs to prove it leaves a run behind it.
