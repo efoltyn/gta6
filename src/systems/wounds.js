@@ -25,7 +25,7 @@
        furthest from the lens / behind it, never the one you are looking at.
      • THE PLAYER TOO: the city's playerActor (no .char) resolves to
        capture.js's CBZ.playerWoundActor; the first-person arm is the rig's
-       own arm (fphands poseBodyArm), so a hole in it shows down the lens.
+       own arm (fphands poseArm), so a hole in it shows down the lens.
      • a shotgun blast scatters 2-3 wounds (per-pellet calls collapse into
        one burst).
 
@@ -1200,11 +1200,10 @@
 
   // ---- THE FIRST-PERSON ARMS CARRY YOUR HOLES TOO ---------------------------
   // with no code here: the first-person arm IS the player rig's arm
-  // (systems/fphands.js poseBodyArm mirrors every piece hanging off the rig's
+  // (systems/fphands.js poseArm mirrors every piece hanging off the rig's
   // limb into the viewmodel each frame), so a hole stamped on the rig's
   // forearm or upper arm below is drawn down the lens in the same place, at
-  // the same size, on the same cloth. (It used to be re-stamped onto a
-  // separate lathe arm by hand, with its own size guess and cap.)
+  // the same size, on the same cloth.
 
   // ---- THE BLOOD RING: the wet cloth round a hole ----------------------------
   // a child of the SAME part, seated on the SAME face, under the hole, a few

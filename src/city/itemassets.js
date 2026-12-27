@@ -3032,7 +3032,7 @@
     // that sheet's uv too: every other part samples the white of the sheet, so
     // its vertex colour is its colour (texture.userData.sheet { u, v, material })
     let map = null;
-    root.traverse(function (o) { if (!map && o.isMesh && o.material && o.material.map && o.material.map.userData.sheet) map = o.material.map; });
+    root.traverse(function (o) { if (!map && o.isMesh && o.material && o.material.map && o.material.map.userData && o.material.map.userData.sheet) map = o.material.map; });
     const paper = map ? map.userData.sheet : null;
     root.traverse(function (o) {
       if (!o.isMesh || !o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) return;

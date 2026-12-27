@@ -1,11 +1,13 @@
 /* lab kit "fpgun": the player's own eyes on his own hands. The real
    first-person mode (systems/fpsmode.js, whole) with a gun in it: at the hip,
-   down the sights, firing, reloading.
+   down the sights, firing, reloading. Or the same man from outside.
 
    params: gun    a weapon id (carbine, sidearm, shotgun, ... ), a comma list of them, or "none" (bare hands)
            do     hip (default) | ads | fire | reload | adsfire | tour (hip, then the sights)
            who    m (default) | f          skin  hex          age  years
            glove  hex: gloves on           fit   tee (default) | long | an outfits.js catalog id
+           view   fp (default) | tp: third person, the gun, blade or club in the body's own hands
+           walk   1: he walks (view=tp)
    cams:   game = the player's view (what the game itself drew the camera at);
            any other lab cam looks at the hands from outside
    times:  the gun is up at 0.6 s; what `do` says starts at 0.7 s. Each gun of a list
@@ -15,7 +17,7 @@ CBZ.lab.kit("fpgun", {
   about: "the player's own hands on a gun, first person: hip, sights, firing, reload (the real fpsmode.js)",
   uses: ["player"],
   files: ["src/entities/character.js", "src/systems/fphands.js", "src/entities/footwear.js", "src/entities/watch.js", "src/city/clothes.js", "src/city/outfits.js",
-    "src/weapons/weapon-data.js", "src/weapons/weapon-scale.js", "src/weapons/appearances/*.js", "src/systems/actorweapons.js", "src/systems/fpsmode.js", "src/systems/gunhands.js", "src/systems/sights.js"],
+    "src/weapons/weapon-data.js", "src/weapons/weapon-scale.js", "src/weapons/appearances/*.js", "src/systems/actorweapons.js", "src/systems/fpsmode.js", "src/systems/holsterprops.js", "src/systems/gunhands.js", "src/systems/sights.js"],
   symbols: ["fpHands", "holds", "gunReload", "sights"],
   params: { gun: "carbine", do: "hip", who: "m", fit: "tee" },
   duration: 1.6,
@@ -32,9 +34,22 @@ CBZ.lab.kit("fpgun", {
     if (P.glove && CBZ.charGloves) CBZ.charGloves(ch, parseInt(P.glove, 16));
     CBZ.game.state = "playing";
     W.guns = P.gun === "none" ? [] : String(P.gun).split(",");
-    if (W.guns.length && CBZ.unlockWeapon) CBZ.unlockWeapon(W.guns[0], { select: true });
-    CBZ.game.cityHolstered = CBZ.game.prisonHolstered = P.gun === "none";
-    if (CBZ.setFPS) CBZ.setFPS(true);
+    // (some guns are sold in the city only)
+    if (W.guns.some(function (id) { const w = CBZ.weaponById(id); return w && w.cityOnly; })) CBZ.game.mode = "city";
+    const tp = P.view === "tp", first = CBZ.weaponById(W.guns[0]), club = tp && first && first.melee;
+    if (W.guns.length && CBZ.unlockWeapon && !club) CBZ.unlockWeapon(W.guns[0], { select: true });
+    CBZ.game.cityHolstered = CBZ.game.prisonHolstered = !!club || P.gun === "none";
+    if (tp) {
+      CBZ.game.mode = "city";
+      if (club) CBZ.game.cityMeleeWeapon = W.guns[0];
+      // (his gun goes where the lens looks: over his right shoulder, as the game has it)
+      W.every(function () {
+        const y = CBZ.cam.yaw, p = CBZ.playerChar.group.position, c = CBZ.camera, s = Math.sin(y), k = Math.cos(y);
+        c.position.set(p.x + 2.4 * s + 0.45 * k, p.y + 1.75, p.z + 2.4 * k - 0.45 * s); c.lookAt(c.position.x - s, c.position.y - 0.06, c.position.z - k); c.updateMatrixWorld(true);
+      });
+      if (P.walk) W.every(function () { CBZ.player.speed = 1.4; });
+    }
+    if (CBZ.setFPS) CBZ.setFPS(!tp);
     W.ms = []; W.t0 = 0;
     W.every(function () { const t = performance.now(); if (W.t0) W.ms.push(t - W.t0); W.t0 = t; });
   },
@@ -49,13 +64,14 @@ CBZ.lab.kit("fpgun", {
     }
     return out;
   },
-  frame: function () {
+  frame: function (W) {
+    if (W.P && W.P.view === "tp") { const p = CBZ.playerChar.parts; return [p.ra.userData.cap, p.la.userData.cap]; }
     const m = CBZ.fpsWeaponModels && CBZ.fpsWeaponModels[CBZ.fps.weapon], u = m && m.userData;
     return u ? [u.fpFire, u.fpSupport].filter(function (o) { return o && o.visible; }) : [];
   },
   probe: function (W) {
     const m = CBZ.fpsWeaponModels && CBZ.fpsWeaponModels[CBZ.fps.weapon], u = (m && m.userData) || {}, tri = function (o) { const g = o && o.geometry; return g ? Math.round((g.index ? g.index.count : g.attributes.position.count) / 3) : 0; };
-    const ms = W.ms.slice(10).sort(function (a, b) { return a - b; });
-    return { ok: !!CBZ.fps.active, summary: "first person " + !!CBZ.fps.active + ", " + (CBZ.currentGun() ? CBZ.currentGun().id || CBZ.currentGun().key : "no gun") + "; firing hand " + tri(u.fpFire) + " triangles, support " + (u.fpSupport && u.fpSupport.visible ? tri(u.fpSupport) : "away") + "; a frame " + (ms[ms.length >> 1] || 0).toFixed(1) + " ms" };
+    const ms = W.ms.slice(10).sort(function (a, b) { return a - b; }), A = W.P.view === "tp" && CBZ.gunHandAudit && CBZ.gunHandAudit();
+    return { ok: !!CBZ.fps.active !== (W.P.view === "tp"), summary: "first person " + !!CBZ.fps.active + ", " + (CBZ.currentGun() ? CBZ.currentGun().id || CBZ.currentGun().key : "no gun") + "; firing hand " + tri(u.fpFire) + " triangles, support " + (u.fpSupport && u.fpSupport.visible ? tri(u.fpSupport) : "away") + "; a frame " + (ms[ms.length >> 1] || 0).toFixed(1) + " ms" + (A && A.gap != null ? "; " + (A.why || "both hands on it, the support palm " + (A.holdGap * 1000).toFixed(0) + " mm off") : "") };
   },
 });
