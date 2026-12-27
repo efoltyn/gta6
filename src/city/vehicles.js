@@ -587,7 +587,7 @@
     const cam = CBZ.camera.position;
     const dx = c.pos.x - cam.x, dz = c.pos.z - cam.z;
     // (from here on nobody poses it: level on its springs, not as it happened to lean: that was how it drove on to the fog)
-    if (dx * dx + dz * dz > 70 * 70) { c._wheelRolled = false; c._suspV = null; if (c._susp) { bodyAttitude(c, 0, 0, 0, 0); c._susp = null; } return; }
+    if (dx * dx + dz * dz > 70 * 70) { c._wheelRolled = false; c._suspV = null; if (c._pens) liftWheels(c); if (c._susp) { bodyAttitude(c, 0, 0, 0, 0); c._susp = null; } return; }
     const vis = (c.group.userData && c.group.userData.carVisual) || null;
     const list = wheelsOf(c, vis);
     if (!list.length) { c._wheelRolled = false; return; }
@@ -611,6 +611,10 @@
     // road-wheel angle that produces this yaw rate on this wheelbase
     const steer = Math.abs(v) > 0.5 ? Math.max(-0.5, Math.min(0.5, Math.atan(P.L * yr / v))) : (c._aiSteer || 0);
     c._aiSteer = (c._aiSteer || 0) + (steer - (c._aiSteer || 0)) * Math.min(1, dt * 8);
+    // its ruts, where there is anything to press: a street is one look at what it stands on
+    if (CBZ.ground) { const G = c._ground, qx = G ? c.pos.x - G.x : 9, qz = G ? c.pos.z - G.z : 9; if (qx * qx + qz * qz > 9) CBZ.ground.pace(c); }
+    if (softUnder(c) && dx * dx + dz * dz < 3600) { const vx = Math.sin(c.heading) * v, vz = Math.cos(c.heading) * v; treads(c, 0, vx, vz, c._aiSteer, 2); if (Math.abs(v) > 5) throwUp(c, 0, vx, vz, dt); }
+    else if (c._pens) liftWheels(c);
     bodyAttitude(c, sp.p, sp.r, sp.h, c._aiSteer);
   }
   /* THE SAME, FOR A CAR NOBODY DRIVES ANY MORE (thrown, slewing, coming to rest). It used to lie on
@@ -6468,119 +6472,78 @@
   }
   function emitTireSmoke(car, side) {
     const a = car.heading, hx = Math.sin(a), hz = Math.cos(a), sx = Math.cos(a), sz = -Math.sin(a);
+    if (softUnder(car)) return;                              // (sand and snow do not burn rubber: throwUp)
     if (side == null) side = Math.random() < 0.5 ? 1 : -1;   // a slide boils BOTH rears (caller passes ±1)
     spawnVPart(car.pos.x - hx * 1.3 + sx * side * 0.95, (car.pos.y || 0) + 0.3, car.pos.z - hz * 1.3 + sz * side * 0.95, "tire");
   }
 
-  // ---- SKID MARKS — rubber the PLAYER's rear wheels leave under slides,
-  //      handbrake lock-ups and burnouts. WHY: marks are the receipt a
-  //      power-slide writes on the asphalt — you look back after the corner
-  //      and SEE you drove it sideways (and a burnout outside the club is
-  //      showing off in rubber). COST: every segment lives in ONE
-  //      pre-allocated mesh with ONE shared material (a single draw call,
-  //      ever) — a ring buffer of quads, oldest silently overwritten;
-  //      laying a strip is an 18-float write, zero allocation. Quads sit at
-  //      y≈0.08, ABOVE the road paint stack (asphalt 0.04 → crosswalks
-  //      0.072) because real rubber covers lane lines. A car sliding off a crash
-  //      writes too (slideMarks). ----
-  const SKID_MAX = CBZ.deviceClass === "phone" ? 200 : 420, SKID_W = 0.3;
-  let skidMesh = null, skidPosArr = null, skidRing = 0, skidDead = false;
-  function ensureSkidMesh() {
-    if (skidMesh || skidDead) return;
-    try {
-      skidPosArr = new Float32Array(SKID_MAX * 18);          // 2 tris × 3 verts × xyz per segment
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute("position", new THREE.BufferAttribute(skidPosArr, 3));
-      geo.computeBoundingSphere();
-      const m = new THREE.MeshBasicMaterial({
-        color: 0x0c0d10, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide,
-        polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
-      });
-      m._shared = true;
-      skidMesh = new THREE.Mesh(geo, m);
-      skidMesh.frustumCulled = false;                        // verts span blocks; 1 call is cheaper than reculling
-      skidMesh.matrixAutoUpdate = false;
-      skidMesh.renderOrder = 2;
-      CBZ.scene.add(skidMesh);
-    } catch (e) { skidDead = true; }                          // stub renderer (headless) — marks just skip
+  /* WHAT THE WHEELS LEAVE (systems/ground_marks.js draws it, all of it in one draw).
+     On a street a tyre writes only when it slips: rubber. On sand, snow and dirt it always
+     writes, a rut under every wheel that rolls; the front pair is asked too when it runs beside
+     the back one (steering, sliding). A wheel dragged sideways ploughs: its rut is as wide as the
+     tyre is long, and the bank is on the side it goes to. A wheel has a pen of its own, taken
+     when it first writes. */
+  function wheelLine(c, i, kind, lx, lz, travel, w, amt, who) {
+    const M = CBZ.marks, T = c._pens || (c._pens = [-1, -1, -1, -1]), s = Math.sin(c.heading), k = Math.cos(c.heading), slide = Math.sin(travel - c.heading);
+    if (T[i] < 0 && (T[i] = M.slot()) < 0) return;
+    const wide = kind === "rubber" ? w * (1 + 0.6 * Math.abs(slide)) : kind === "tyre" ? w + 0.34 * Math.abs(slide) : w;
+    if (M.line(T[i], kind, c.pos.x + k * lx + s * lz, kind === "tyre" ? NaN : c.pos.y, c.pos.z - s * lx + k * lz, travel, wide, amt, kind === "tyre" ? Math.max(-1, Math.min(1, -1.3 * slide)) : 0, who) == null) T[i] = -1;
   }
-  function skidSurfaceY(x, z, refY) {
-    const A = CBZ.city && CBZ.city.arena;
-    let gy = NaN;
-    if (A && A.groundDecalY) gy = +A.groundDecalY(x, z);
-    if (!isFinite(gy) && CBZ.floorAt) gy = +CBZ.floorAt(x, z);
-    if (!isFinite(gy)) gy = 0.05;
-    if (CBZ.groundAt) {
-      let s = NaN;
-      try { s = +CBZ.groundAt(x, z, refY != null ? refY : undefined); } catch (e) { s = NaN; }
-      if (isFinite(s) && s > gy + 0.004) return s + 0.010;
+  function liftWheels(c) { const T = c._pens; if (T) for (let i = 0; i < 4; i++) if (T[i] >= 0) { CBZ.marks.free(T[i]); T[i] = -1; } }
+  const HARD = { asphalt: 1, setts: 1, grass: 1 };
+  // sand, snow, dirt under it: what for a name; null on a street
+  function softUnder(c) { const G = c._ground, on = G && G.on, k = on && CBZ.ground && CBZ.ground.lying ? CBZ.ground.lying(on) : on; return !k || HARD[k] ? null : k; }
+  // slip 0..1: how hard the tyres work; vx, vz: where the car goes; steer: the front wheels' angle
+  function treads(c, slip, vx, vz, steer, who) {
+    if (!CBZ.marks) return; const soft = softUnder(c), v = Math.hypot(vx, vz);
+    const deck = soft && CBZ.city && CBZ.city.arena && CBZ.city.arena.groundDecalY ? c.pos.y - CBZ.city.arena.groundDecalY(c.pos.x, c.pos.z) : 0;      // (on a bridge over it, in the air)
+    const turf = c._ground && c._ground.on === "grass";
+    if (!soft && (turf || slip <= 0.25 || v < 0.6 && slip < 0.6) || soft && (v < 0.15 && slip < 0.3 || deck > 0.6)) { if (c._pens) liftWheels(c); return; }
+    const d = vehicleDims(c), two = onTwoWheels(c), tw = two ? 0 : (d.width || 1.9) * 0.42, wb = (d.wheelbase || 2.8) / 2, w = two ? 0.12 : Math.max(0.15, Math.min(0.36, (d.width || 1.9) * 0.115));
+    const kind = soft ? "tyre" : "rubber", amt = soft ? 1 + 0.9 * slip : Math.min(1.3, 0.35 + slip);
+    const spin = (who === 0 ? c._yawRate : c.spin) || 0, front = Math.abs(steer || 0) > 0.06 || slip > 0.35;
+    for (let i = 0; i < 4; i++) {
+      if (two && i & 1) continue;
+      if (i < 2 && !front) { const T = c._pens; if (T && T[i] >= 0) CBZ.marks.lift(T[i]); continue; }
+      // each wheel goes its own way when the car turns
+      const lz = i < 2 ? wb : -wb, lx = i & 1 ? -tw : tw, ux = vx + spin * (lz * Math.cos(c.heading) - lx * Math.sin(c.heading)), uz = vz - spin * (lz * Math.sin(c.heading) + lx * Math.cos(c.heading));
+      wheelLine(c, i, kind, lx, lz, v < 0.15 ? c.heading : Math.atan2(ux, uz), w, amt, who);
     }
-    return gy;
   }
-  function laySkidSegment(x0, z0, x1, z1, carY, wide) {
-    ensureSkidMesh();
-    if (!skidMesh) return;
-    const dx = x1 - x0, dz = z1 - z0, len = Math.hypot(dx, dz);
-    if (len < 0.05) return;
-    const refY = (carY != null ? carY : 0) + 0.55;
-    const g0 = skidSurfaceY(x0, z0, refY);
-    const g1 = skidSurfaceY(x1, z1, refY);
-    if (CBZ.cityWaterAt && ((CBZ.cityWaterAt(x0, z0) && g0 <= 0.25) || (CBZ.cityWaterAt(x1, z1) && g1 <= 0.25))) return;
-    if (carY != null && (carY - g1) > 0.40) return;          // airborne: no rubber in mid-air
-    if (Math.abs(g1 - g0) > 0.65) return;                    // step/cliff discontinuity
-    const W = wide || SKID_W, px = (-dz / len) * W * 0.5, pz = (dx / len) * W * 0.5;
-    const lift = 0.010 + (skidRing % 5) * 0.0012;            // micro-stagger: crossing marks never z-fight
-    const y0 = g0 + lift, y1 = g1 + lift;
-    const o = skidRing * 18; skidRing = (skidRing + 1) % SKID_MAX;
-    const p = skidPosArr;
-    p[o] = x0 + px; p[o + 1] = y0; p[o + 2] = z0 + pz;
-    p[o + 3] = x0 - px; p[o + 4] = y0; p[o + 5] = z0 - pz;
-    p[o + 6] = x1 - px; p[o + 7] = y1; p[o + 8] = z1 - pz;
-    p[o + 9] = x0 + px; p[o + 10] = y0; p[o + 11] = z0 + pz;
-    p[o + 12] = x1 - px; p[o + 13] = y1; p[o + 14] = z1 - pz;
-    p[o + 15] = x1 + px; p[o + 16] = y1; p[o + 17] = z1 + pz;
-    const at = skidMesh.geometry.attributes.position; if (at.addUpdateRange) at.addUpdateRange(o, 18); at.needsUpdate = true;
+  /* AND WHAT THEY THROW: sand and snow off a wheel that slips, in the ground's own colour, and a low
+     dust behind one that rolls fast. The white smoke is burnt rubber: only a street gives it. */
+  const DUST = { sand: 0xe0c79a, dirt: 0x9a8264, snow: 0xeef3f8, packed: 0xe8eef4, ice: 0xe8eef4 };
+  const _dust = { x: 0, y: 0, z: 0, n: 1, r: 0.22, rUp: 0.4, vx: 0, vy: 0.5, vz: 0, vr: 0.5, life: 1.3, size: 0.4, grow: 2, color: 0, op: 0.2, drag: 1.4, buoy: 0.12 };
+  function throwUp(c, slip, vx, vz, dt) {
+    const on = softUnder(c); if (!on) return; const v = Math.hypot(vx, vz), wet = CBZ.weather ? +CBZ.weather.wetness || 0 : 0;
+    const d = vehicleDims(c), two = onTwoWheels(c), s = Math.sin(c.heading), k = Math.cos(c.heading), wb = (d.wheelbase || 2.8) / 2, tw = two ? 0 : (d.width || 1.9) * 0.42;
+    if (slip > 0.22 && (c._thrT = (c._thrT || 0) - dt) <= 0 && CBZ.hoofDirt && CBZ.hoofDirt.fling) {
+      c._thrT = 0.05;
+      const side = c._thrS = c._thrS === 1 ? -1 : 1, lx = tw * side, x = c.pos.x + k * lx - s * wb, z = c.pos.z - s * lx - k * wb, u = 2 + 5 * slip;
+      CBZ.hoofDirt.fling(on, x, c.pos.y + 0.05, z, vx * 0.35 - s * u, 1.4 + 2.6 * slip, vz * 0.35 - k * u, 1.1 + slip, 5 + Math.round(9 * slip), on === "sand" ? 0.8 : 1);
+    }
+    const p = CBZ.gpuParticles; if (!p || wet > 0.25 && on !== "snow") return;
+    const amt = Math.max(slip, Math.min(0.7, (v - 5) / 22) * (on === "packed" ? 0.4 : 1)); if (amt < 0.05 || (c._dstT = (c._dstT || 0) - dt) > 0) return; c._dstT = 0.10 - 0.04 * amt;
+    const side = c._dstS = c._dstS === 1 ? -1 : 1, lx = tw * side, o = _dust;
+    o.x = c.pos.x + k * lx - s * (wb + 0.35); o.y = c.pos.y + 0.18; o.z = c.pos.z - s * lx - k * (wb + 0.35); o.vx = vx * 0.22; o.vz = vz * 0.22; o.vy = 0.35 + 0.8 * amt;
+    o.life = 0.9 + 1.5 * amt; o.size = 0.3 + 0.25 * amt; o.grow = 1.3 + 2.2 * amt; o.op = 0.07 + 0.2 * amt; o.color = DUST[on] || DUST.dirt; p.emit("dust", o);
   }
   /* WHERE IT WENT AFTER THE BLOW is written on the road by the tyres that did not turn or were pushed
      sideways: four lines that cross as it spins, and a scratch where a bare hub or a jammed rim dug in. */
   function slideMarks(c, lock, f, u) {
-    const v = Math.hypot(f, u); if (c._crash && (c._crash.a || c._crash.b)) { c._slk = null; return; }
-    const d = vehicleDims(c), tw = (d.width || 1.9) * 0.42, wb = (d.wheelbase || 2.8) / 2, s = Math.sin(c.heading), k = Math.cos(c.heading), L = c._slk || (c._slk = [0, 1, 2, 3].map(() => ({ x: 0, z: 0, on: false }))), gone = c._parts ? c._parts.gone : 0;
+    if (!CBZ.marks) return; if (c._crash && (c._crash.a || c._crash.b)) { liftWheels(c); return; }
+    const G = c._ground, p = c.pos; if (CBZ.ground && (!G || (p.x - G.x) * (p.x - G.x) + (p.z - G.z) * (p.z - G.z) > 2.2)) CBZ.ground.under(c);
+    const v = Math.hypot(f, u), soft = softUnder(c), d = vehicleDims(c), tw = (d.width || 1.9) * 0.42, wb = (d.wheelbase || 2.8) / 2, gone = c._parts ? c._parts.gone : 0, spin = c.spin || 0;
+    if (v < 0.3 && Math.abs(spin) < 0.2) { if (c._pens) liftWheels(c); return; }
     for (let i = 0; i < 4; i++) {
-      const q = L[i], lx = (i & 1 ? -1 : 1) * tw, lz = (i & 2 ? -1 : 1) * wb, x = c.pos.x + k * lx + s * lz, z = c.pos.z - s * lx + k * lz;
-      const slips = v > 1.2 && ((lock >> i) & 1 || Math.abs(u + (c.spin || 0) * lz) > 1.1); if (!slips) { q.on = false; continue; }
-      if (!q.on) { q.on = true; q.x = x; q.z = z; continue; }
-      const m = Math.hypot(x - q.x, z - q.z); if (m > 3) { q.x = x; q.z = z; continue; } if (m < 0.28) continue;
-      laySkidSegment(q.x, q.z, x, z, c.pos.y, gone >> i & 1 ? 0.05 : 0.19); q.x = x; q.z = z;
+      const lx = (i & 1 ? -1 : 1) * tw, lz = (i & 2 ? -1 : 1) * wb, bare = gone >> i & 1, slips = v > 1.2 && ((lock >> i) & 1 || Math.abs(u + spin * lz) > 1.1);
+      if (!slips && !soft) { const T = c._pens; if (T && T[i] >= 0) CBZ.marks.lift(T[i]); continue; }
+      const a = u + spin * lz, b = f - spin * lx;                                     // (how this wheel goes, to the side and along)
+      wheelLine(c, i, soft ? "tyre" : bare ? "scratch" : "rubber", lx, lz, c.heading + Math.atan2(a, b), bare ? 0.09 : 0.2, soft ? 1.3 : 0.9, c.player ? 0 : 2);
     }
-  }
-  // lay strips under both rear wheels while the tyres are working hard. Anchors
-  // per-wheel previous positions on the car; a gap (respawn/teleport/slide end)
-  // re-anchors instead of drawing one long false stripe across the city.
-  function laySkids(car, amt, fwdX, fwdZ) {
-    if (amt <= 0.25 || Math.abs(car.v) < 3) { if (car._skid) car._skid.on = false; return; }
-    const cm = CBZ.camera.position;
-    const ddx = car.pos.x - cm.x, ddz = car.pos.z - cm.z;
-    if (ddx * ddx + ddz * ddz > 60 * 60) { if (car._skid) car._skid.on = false; return; }   // beyond 60u nobody reads rubber
-    const d = vehicleDims(car);
-    const rb = (d.wheelbase || 2.7) * 0.45;                  // rear axle behind centre
-    const two = car._playerCarFeel && car._playerCarFeel.twoWheel;
-    const tw = two ? 0 : (d.width || 2) * 0.4;               // a bike lays ONE centre stripe
-    const lx = car.pos.x - fwdX * rb + fwdZ * tw, lz = car.pos.z - fwdZ * rb - fwdX * tw;
-    const rx = car.pos.x - fwdX * rb - fwdZ * tw, rz = car.pos.z - fwdZ * rb + fwdX * tw;
-    const S = car._skid || (car._skid = { lx: 0, lz: 0, rx: 0, rz: 0, on: false });
-    const moved = Math.hypot(lx - S.lx, lz - S.lz);
-    if (!S.on || moved > 3.5) S.on = true;                   // (re)anchor this frame, draw from the next
-    else if (moved > 0.55) {
-      const cy = car.pos.y;
-      laySkidSegment(S.lx, S.lz, lx, lz, cy);
-      if (!two) laySkidSegment(S.rx, S.rz, rx, rz, cy);
-    } else return;                                           // not far enough yet — keep the anchor
-    S.lx = lx; S.lz = lz; S.rx = rx; S.rz = rz;
   }
   // per-frame: float + fade every live car particle. Cheap; runs only when any exist.
   CBZ.onAlways(9.6, function (dt) {
-    if (skidMesh && skidMesh.visible !== (g.mode === "city")) skidMesh.visible = g.mode === "city";   // rubber is city asphalt only
     if (g.mode !== "city" || !_vparts.length) return;
     for (let i = _vparts.length - 1; i >= 0; i--) {
       const p = _vparts[i]; p.age += dt;
@@ -8398,6 +8361,7 @@
   const NO_KEYS = Object.freeze(Object.create(null));
   // the chassis step's input record, reused every frame (no per-frame alloc)
   const _hurt = {};
+  const _haze = { amt: 0 };
   const _dynIn = { throttle: 0, brake: 0, handbrake: false, steer: 0, air: false, flatPull: 0 };
   // ---- CHASE-CAMERA YAW (the driving camera's heading is steered from here)
   const CAM_YAW_RATE = 3.2;        // 1/s: the boom swings behind the car in ~0.3 s — lags a turn-in, then catches up
@@ -8607,25 +8571,13 @@
       car._rimT = (car._rimT || 0) + dt;
       if (car._rimT > 0.16) { car._rimT = 0; emitTireSmoke(car, 1); emitTireSmoke(car, -1); }
     }
-    laySkids(car, skidAmt, fwdX, fwdZ);
-    // ---- POOLED fading skid-TRAILS + drift/burnout DUST (systems/skidmarks.js
-    //      + systems/dustfx.js) — feature-detected, additive to laySkids().
-    if (skidAmt > 0.3 && (CBZ.cityBeginSkid || CBZ.cityDriftDust)) {
-      const rd = vehicleDims(car);
-      const rb2 = (rd.wheelbase || 2.7) * 0.45;
-      const two2 = car._playerCarFeel && car._playerCarFeel.twoWheel;
-      const tw2 = two2 ? 0 : (rd.width || 2) * 0.4;
-      const wlx = car.pos.x - fwdX * rb2 + fwdZ * tw2, wlz = car.pos.z - fwdZ * rb2 - fwdX * tw2;
-      const wrx = car.pos.x - fwdX * rb2 - fwdZ * tw2, wrz = car.pos.z - fwdZ * rb2 + fwdX * tw2;
-      if (CBZ.cityBeginSkid && CBZ.cityUpdateSkid) {
-        CBZ.cityBeginSkid(car, 0, wlx, wlz); CBZ.cityUpdateSkid(car, 0, wlx, wlz);
-        if (!two2) { CBZ.cityBeginSkid(car, 1, wrx, wrz); CBZ.cityUpdateSkid(car, 1, wrx, wrz); }
-      }
-      if (CBZ.cityDriftDust) {
-        CBZ.cityDriftDust(wlx, 0.15, wlz, { amt: skidAmt });
-        if (!two2) CBZ.cityDriftDust(wrx, 0.15, wrz, { amt: skidAmt });
-      }
-    } else if (CBZ.cityEndSkid) { CBZ.cityEndSkid(car, 0); CBZ.cityEndSkid(car, 1); }
+    { const air = _dynIn.air; if (air) liftWheels(car); else { treads(car, skidAmt, velX, velZ, S.delta, 0); throwUp(car, skidAmt, velX, velZ, dt); } }
+    // a haze behind tyres that burn (systems/dustfx.js)
+    if (skidAmt > 0.3 && CBZ.cityDriftDust && !softUnder(car)) {
+      const rd = vehicleDims(car), rb2 = (rd.wheelbase || 2.7) * 0.45, two2 = onTwoWheels(car), tw2 = two2 ? 0 : (rd.width || 2) * 0.4, y2 = (car.pos.y || 0) + 0.15; _haze.amt = skidAmt;
+      CBZ.cityDriftDust(car.pos.x - fwdX * rb2 + fwdZ * tw2, y2, car.pos.z - fwdZ * rb2 - fwdX * tw2, _haze);
+      if (!two2) CBZ.cityDriftDust(car.pos.x - fwdX * rb2 - fwdZ * tw2, y2, car.pos.z - fwdZ * rb2 + fwdX * tw2, _haze);
+    }
     // ---- ENGINE VOICE: the chassis's own rpm (true in-gear ratio, clutch
     //      slip off the line, flare when the tyres light up, the dip on the
     //      upshift) and the tyres' squeal, which starts before the slide. ----
@@ -13264,8 +13216,7 @@
       react: { fight: 0, flee: 0, freeze: 0, beg: 0 } };
     if (CBZ.cityCarDeformReset) CBZ.cityCarDeformReset();   // pristine fleet on a fresh run
     if (CBZ.carAudio) CBZ.carAudio.stop();   // a fresh run never inherits an orphaned motor
-    // wipe the rubber: a new run starts on clean asphalt (zeroed quads are degenerate = invisible)
-    if (skidPosArr) { skidPosArr.fill(0); skidRing = 0; if (skidMesh) skidMesh.geometry.attributes.position.needsUpdate = true; }
+    if (CBZ.marks) CBZ.marks.reset();        // a new run starts on ground nobody has been on
     // retire any live smoke/flame sprites to the pool so a reset starts clean
     for (let i = _vparts.length - 1; i >= 0; i--) { _vparts[i].s.visible = false; _vpool.push(_vparts[i].s); }
     _vparts.length = 0;

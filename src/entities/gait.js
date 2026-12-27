@@ -1619,7 +1619,7 @@
   function mark(ch, g, i, x, y, z, yaw, v) {
     const M = CBZ.marks, foot = (i ? ch.parts.rl : ch.parts.ll).userData.foot;
     if (!M || y < -100) return;                                    // (the bodies walks are practised on stand far below)
-    M.print(foot && foot.userData.style === "bare" ? "bare" : "shoe", x, y, z, yaw, (g.hb + g.tf) * g.s,
+    M.print(foot && foot.userData.style === "bare" ? "bare" : "shoe", x, y, z, yaw, 0.95 * g.D * g.s,
       1 + 0.3 * clamp01((v - 3) / 3), ch === CBZ.playerChar ? 0 : 1, -SIDE[i], ch);
   }
   function touchdown(ch, G, g, F, i) {

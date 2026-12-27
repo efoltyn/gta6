@@ -28,11 +28,12 @@
         side   -1 his left foot, 1 his right (0: no difference)
         memo   an object of the caller's: what the ground is is asked again
                only every four metres he goes
-     marks.slot() -> int, marks.free(slot)       a pen, taken once by whoever draws lines
+     marks.slot() -> int, marks.free(slot)       a pen for whoever draws lines (-1: none left)
      marks.line(slot, kind, x, y, z, yaw, width, press, lean, who)
         kind   "tyre" "track" "board" "rubber" "scratch"
         yaw    the way it travels;  lean  -1 the bank thrown to the left,
                1 to the right, 0 to both.  Call it every frame.
+        null: the pen was given to another (ask for a new one)
      marks.lift(slot)       the pen leaves the ground
      marks.reset()          a new run
      marks.audit()          { live, draws, bytes }
@@ -317,7 +318,7 @@ void main() {
   float kk = r1.b > 0.0 ? K.x * ( 1.0 + ( uv1.y > 0.5 ? -K.y : K.y ) ) : K.z;
   vec2 sl = r1.rg * ${STEEP}.0 * kk * dep / dim * flip; float m = length( sl ), top = snow > 0.5 ? 2.5 : cls < 0.5 ? 0.67 : 1.2;
   sl /= max( 1.0, m / top );
-  vec3 normal = N;
+  vec3 normal = N, nonPerturbedNormal = N;                      // (what the game's own light chunks ask for)
   vec3 alb = snow > 0.5 ? vec3( 0.87, 0.89, 0.91 ) : cls < 0.5 ? vec3( 0.60, 0.33, 0.14 ) : cls < 2.5 ? vec3( 0.20, 0.15, 0.10 ) : vec3( 0.07 );
   MarkMaterial material; material.diffuseColor = alb; material.n1 = normalize( N - T * sl.x - B * sl.y ); material.self = 1.0; material.sun = vec3( 0.0 );
   vec2 far2 = vec2( 0.0 );
@@ -346,12 +347,12 @@ void main() {
   D1 = mix( D1, D0 * clamp( 1.0 + 0.35 * rough * rough * dot( far2, vt / max( 1.0, length( vt ) / 3.0 ) ) - 0.25 * rough, 0.5, 1.5 ), off );
   // the sky a hollow sees, and the light its own walls throw about in it
   float well = max( -hm, 0.0 ), half_ = dim.y * 0.27, sky = half_ / sqrt( half_ * half_ + well * well ); sky = mix( sky, 1.0 - 0.18 * rough, off );
-  vec3 I1 = I0 * ( 0.5 + 0.5 * dot( material.n1, N ) ) * sky + alb * ( 1.0 - sky ) * ( 0.55 * D0 + 0.4 * I0 );
+  vec3 I1 = I0 * ( 0.5 + 0.5 * dot( material.n1, N ) ) * sky + mix( vec3( dot( alb, vec3( 0.333 ) ) ), alb, 0.45 ) * ( 1.0 - sky ) * ( 0.55 * D0 + 0.4 * I0 );
   if ( snow > 0.5 ) { I1 *= mix( vec3( 1.0 ), vec3( 0.93, 0.985, 1.05 ), clamp( well * 9.0, 0.0, 1.0 ) ); D1 *= 1.0 + 0.03 * r1.a; }
   vec3 l0 = ( D0 + I0 ) * alb * RECIPROCAL_PI, l1 = ( D1 + I1 ) * alb * RECIPROCAL_PI;
   // rubber takes light, a scratch gives it back
   float mk = r0.a * vMs.z;
-  if ( vMk.z > 10.5 && vMk.z < 11.5 ) l1 = l0 * mix( 1.0, 0.30, r0.a );
+  if ( vMk.z > 10.5 && vMk.z < 11.5 ) l1 = l0 * mix( 1.0, 0.30, r0.a * clamp( dep / 0.02, 0.0, 1.0 ) );
   else if ( vMk.z > 11.5 && vMk.z < 12.5 ) l1 = l0 * ( 1.0 + ( snow > 0.5 ? 0.22 : 1.3 ) * r0.a );
   #ifdef TONE_MAPPING
   l0 = toneMapping( l0 ); l1 = toneMapping( l1 );
@@ -500,9 +501,9 @@ void main() {
      the rut reaches to the tyre; it is closed, and the next begun at the very
      same end, where the ground turns under it, where it bends, where it widens
      or where the stuff changes. */
-  const PENS = 64;
+  const PENS = 64, GEN = 1024;                    // (a pen left lying for a minute may be taken by another: its first owner's number is dead then, and line() says null)
   function point() { return { x: 0, y: 0, z: 0, yaw: 0, tilt: 0, hw: 0, lean: 0, d: 0, u: 0, g: 0 }; }
-  const pens = []; for (let i = 0; i < PENS; i++) pens.push({ used: false, on: false, id: -1, lay: 0, cls: 0, who: 1, short: false, a: point(), b: point(), kind: "", ck: "asphalt", cx: 1e9, cz: 1e9, far: 0, ok: false, gc: 0, firm: 1 });
+  const pens = []; for (let i = 0; i < PENS; i++) pens.push({ used: false, on: false, gen: 0, at: 0, id: -1, lay: 0, cls: 0, who: 1, short: false, a: point(), b: point(), kind: "", ck: "asphalt", cx: 1e9, cz: 1e9, far: 0, ok: false, gc: 0, firm: 1 });
   const P = point();
   function put(p, q) { p.x = q.x; p.y = q.y; p.z = q.z; p.yaw = q.yaw; p.tilt = q.tilt; p.hw = q.hw; p.lean = q.lean; p.d = q.d; p.u = q.u; p.g = q.g; }
   const turn = (a, b) => { const d = a - b; return d - 6.283185307 * Math.round(d / 6.283185307); };
@@ -514,7 +515,7 @@ void main() {
   }
   pens.forEach((s, i) => { s.n = i; });
   function line(slot, kind, x, y, z, yaw, width, press_, lean, who) {
-    const s = pens[slot], l0 = LINES[kind]; if (!s || l0 === undefined || !(width > 0) || !on()) return false;
+    const s = pen(slot), l0 = LINES[kind]; if (!s) return null; if (l0 === undefined || !(width > 0) || !on()) return false; s.at = now;
     const dx = x - s.b.x, dz = z - s.b.z, mv = s.on ? hypot(dx, dz) : 0;
     if (s.on && kind === s.kind && mv < (who === 0 ? 0.03 : 0.2)) return true;
     if (who !== 0) { const c = CBZ.camera && CBZ.camera.position; if (c) { const a = x - c.x, b = z - c.z; if (a * a + b * b > 14400) { s.on = false; return false; } } }
@@ -529,7 +530,7 @@ void main() {
     const run = mv > .02 ? (g0 - s.b.g) / mv : 0, slope = Math.atan(hypot(tl, max(-1, min(1, run))));
     if (look) { under(x, z, g0, slope, s); s.ok = G.ok; s.gc = G.cls; s.firm = G.firm; } else { G.ok = s.ok; G.cls = s.gc; G.firm = s.firm; }
     let d = 0, L = l0;
-    if (hard) { if (L === RUBBER && G.cls !== HARD) { s.on = false; return false; } d = .003; }
+    if (hard) { if (L === RUBBER && G.cls !== HARD && G.cls !== DIRT) { s.on = false; return false; } d = L === RUBBER ? .02 * min(1, press_ || 1) : .003; }
     else {
       if (!G.ok || G.cls === HARD) { s.on = false; return false; }
       d = depthOf(kind, G.cls, G.firm) * Math.pow(max(.1, press_ || 1), .7);
@@ -539,7 +540,7 @@ void main() {
     }
     P.x = x; P.y = up + LIFT; P.z = z; P.yaw = yaw; P.tilt = tl; P.hw = width * W_[L] * .5; P.lean = lean || 0; P.d = d; P.g = up; P.u = 0;
     const w = who === 0 ? 0 : who === 2 ? 2 : 1;
-    if (!s.on || s.kind !== kind || mv > 4 || abs(up - s.b.g) > .65 + mv * .9 || s.who !== w) {
+    if (!s.on || s.kind !== kind || mv > 4 || abs(up - s.b.g) > .65 + mv * .9 || s.who !== w || abs(turn(yaw, s.b.yaw)) > 1.2) {
       s.on = true; s.kind = kind; s.who = w; s.lay = L; s.cls = G.cls; s.id = -1; s.short = true; P.d = 0; put(s.a, P); put(s.b, P); return true;
     }
     P.u = s.b.u + mv; const a = s.a, b = s.b;
@@ -552,9 +553,13 @@ void main() {
     if (cut) { if (b.u > a.u) { put(a, b); s.short = false; } s.id = -1; s.lay = L; s.cls = G.cls; const per = PER[L]; const u = a.u % (per * 64); P.u -= a.u - u; a.u = u; }
     put(b, P); lay(s); return true;
   }
-  function slot() { for (let i = 0; i < PENS; i++) if (!pens[i].used) { pens[i].used = true; pens[i].on = false; return i; } return -1; }
-  function lift(i) { const s = pens[i]; if (s) { s.on = false; s.id = -1; } }
-  function free(i) { const s = pens[i]; if (s) { s.on = s.used = false; s.id = -1; } }
+  function pen(k) { const s = k >= 0 ? pens[k % PENS] : null; return s && s.used && s.gen === floor(k / PENS) ? s : null; }
+  function slot() {
+    let b = -1, t = now - 60; for (let i = 0; i < PENS; i++) { const s = pens[i]; if (!s.used) { b = i; break; } if (s.at < t) { t = s.at; b = i; } }
+    if (b < 0) return -1; const s = pens[b]; s.gen = (s.gen + 1) % GEN; s.used = true; s.on = false; s.id = -1; s.at = now; return s.gen * PENS + b;
+  }
+  function lift(k) { const s = pen(k); if (s) { s.on = false; s.id = -1; } }
+  function free(k) { const s = pen(k); if (s) { s.on = s.used = false; s.id = -1; } }
 
   /* ================================================================ THE CLOCKS */
   // under six metres a second sand lies still; at nine a print has a quarter of an hour, at fourteen four minutes
