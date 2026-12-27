@@ -618,7 +618,7 @@ document.body.appendChild(b);}}catch(e){}})();
      Needs core/seed.js for CBZ.hashN; bakes lazily on first request, so it only
      has to precede its first consumer — world/materials.js. -->
 <script src="src/world/textures_surface.js?v=dark1222a+grass1206+mem1220c"></script>
-<script src="src/world/materials.js?v=big1225+jail4"></script>
+<script src="src/world/materials.js?v=roads-look+jail4"></script>
 <script src="src/world/fuel_station.js?v=sp1224e+bld1122b+bld1122e+safe1203+regbag1208+gnd1209+real7873eb"></script>
 <script src="src/world/prisonkit.js?v=big1225+jail4"></script>
 <!-- THE LADDER, DRAWN (world/ladderkit.js): stiles, rungs and a cage built
@@ -1336,7 +1336,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- ONE ROAD SURFACE, ONE YELLOW, ONE WHITE (CBZ.roadLook): after world/materials.js, before every road builder -->
 <script src="src/city/road_look.js?v=roads1227"></script>
 <!-- the grid street layer (road, kerbs, footways, markings) world.js builds -->
-<script src="src/city/streetkit.js?v=smoke1224c+dts3+hd1220"></script>
+<script src="src/city/streetkit.js?v=roads-look+dts3+hd1220"></script>
 <script src="src/city/downtown_plan.js?v=plan1205+civ3b"></script>
 <script src="src/city/world.js?v=perf1223p+dts3+gnd1209+city1213+mem1220c&frontier1220+career1226"></script>
 <!-- ONE FLAG SYSTEM (city/flags.js): every nation's design, the cloth shader, poles, staffs, banners, the President's flag designer. Before every file that hangs a flag. -->
@@ -1439,7 +1439,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/roofloot.js?v=r49c+roof1206"></script>
 <script src="src/city/beach.js?v=sea4+l3d1205+grass1206+beach1207+gnd1209+mem1220c+tsn4+career1226"></script>
 <script src="src/city/quayside.js?v=perf1223k+sw3+gnd1209"></script>
-<script src="src/city/expansion.js?v=nv1223e+bld1122a+bld1122f+safe1203+shore1205+l3d2veh+grass1206+annexjob1220+front1221"></script>
+<script src="src/city/expansion.js?v=roads-look+bld1122a+bld1122f+safe1203+shore1205+l3d2veh+grass1206+annexjob1220+front1221"></script>
 <!-- 4d-2. ARCHIPELAGO — worldmap registry + 3 islands + 4 biomes (worldmap.js
      MUST precede every island/biome; world.js runs them via CBZ.cityWorldGeo) -->
 <script src="src/city/worldmap.js?v=perf1222j+city1213&frontier1220"></script>
@@ -2371,7 +2371,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- PEOPLE ON THE STREETS OF THE COUNTRY'S TOWNS (city/town_pavements.js): each built town hands its footways, crossings and doors to the street crowd (streetlife.js), as the Frontier's towns do. -->
 <script src="src/city/town_pavements.js?v=mk2203"></script>
 <script src="src/city/metro_fabric.js?v=sp1224c+house1122r2+sub1122c+bld1122f+bld1122g+l3d3m+gnd1209+city1213+mem1220c"></script>
-<script src="src/city/metro_ground.js?v=horse1227+grass1206+gnd1209"></script>
+<script src="src/city/metro_ground.js?v=roads-look+grass1206+gnd1209"></script>
 <script src="src/city/metro.js?v=sp1224d+safe1203+l3d3m+city1213+airhz1220+mem1220f+mem1220i+mem1220j+mem1220l+front1221"></script>
 <!-- THE METRO RIVERS ARE EMBANKED (city/riverwalls.js): the river wall, the riverside walk on it as a deck over the water, its parapet, lamps, benches and ladders, through Kingsport and Karvel; metro.js calls it. -->
 <script src="src/city/riverwalls.js?v=sw3"></script>
