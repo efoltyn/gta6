@@ -61,12 +61,25 @@
   F.landNoise=()=>TEX||(TEX=dataTex(bytes(),N,N,false));
 
   // ---- the mountains ----------------------------------------------------------
+  /* THE DESERT IS SAND AND NOTHING ELSE (cbzSandA: how much of a pixel is): none of what follows is asked there, no tufts, no brush, no rock on a
+     slope, and that is most of its cost. What sand looks like is world/sand_look.js. cbzDry: how far into the desert's air (highAir, below).
+     cbzDN: what is laid on the light's normal, sand and snow alike. cbzSnowA: how much of it is snow, the open country's, less what comes
+     through it, and the mountain's: laid once, over everything (world/snow_look.js), so a slope and the run beside it are one white.
+     cbzForm: what is left of a mountain's sides from afar. */
   const LAND_GLSL=`
+#ifdef CBZ_DUNE
+diffuseColor.rgb*=0.878;
+#endif
+vec3 cbzDN=vec3(0.0); float cbzSandA=0.0, cbzDry=0.0, cbzSnowA=0.0, cbzForm=1.0;
 {
   vec3 lp=vLandW; float ly=lp.y; vec2 clim=climate(lp.xz);
   // the ground at your feet: clods, tufts, trodden snow (the mips take it away with distance)
   // (snow, clean or trodden to slush, is what has no colour of its own)
   float cmax=max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b)), white=smoothstep(0.74,0.88,min(diffuseColor.r,min(diffuseColor.g,diffuseColor.b))/max(cmax,0.001))*smoothstep(0.07,0.18,cmax), eye=distance(cameraPosition-uShift,lp);
+  cbzDry=smoothstep(1650.0,1950.0,clim.x); cbzSnowA=white;
+  cbzSandA=LAND_SAND*cbzDry*(1.0-white)*smoothstep(1.28,1.52,diffuseColor.r/max(diffuseColor.g,0.001));
+  vec4 m1=vec4(0.5), m2=vec4(0.5);
+  if(cbzSandA<0.995){
   // (a 7 m tile seen from a hill is wallpaper: it goes before its repeats can be counted)
   /* (A LOOK INTO THE NOISE COSTS THE SAME WHETHER IT IS SEEN OR NOT, and there were thirty-five of them in every pixel of ground: more than
      half of a frame in open country. Each is asked only where its answer shows: by the distance, by the slope, on snow alone.) */
@@ -76,7 +89,7 @@
   diffuseColor.rgb*=1.0+mix((g1.r-0.5)*0.42*n1+((g2.b-0.5)*0.55+(g2.r-0.5)*0.25)*n2,(g1.r-0.5)*0.10*n1+(g2.b-0.5)*0.10*n2,white);
   }
   // bare patches, dry washes, one hue into another: what is left to see from a hill or a plane
-  vec4 m1=texture2D(uLandN,lp.xz/57.0+0.13), m2=texture2D(uLandN,vec2(lp.x+lp.z*0.4,lp.z-lp.x*0.4)/211.0);
+  m1=texture2D(uLandN,lp.xz/57.0+0.13); m2=texture2D(uLandN,vec2(lp.x+lp.z*0.4,lp.z-lp.x*0.4)/211.0);
   float bare=smoothstep(0.52,0.74,m1.r*0.62+m2.r*0.38), wash=smoothstep(0.70,0.98,m2.g)*smoothstep(0.42,0.66,m1.r);
   vec3 wide=mix(vec3(0.86,0.94,0.90),vec3(1.14,1.05,0.92),m2.r)*(1.0+(m1.b-0.5)*0.12+bare*0.24-wash*0.13);
   diffuseColor.rgb*=mix(wide,vec3(1.0)+(vec3(m1.r)-0.5)*0.07,white);
@@ -102,18 +115,14 @@
     // (a third, fine one frays them: a bush has no outline. Without it they lay there like pieces of a jigsaw)
     float b1=0.0,b2=0.0,b3=0.0,fray=0.5; if(eye<900.0)fray=mix(texture2D(uLandN,q2/17.0+0.4).b,0.5,smoothstep(320.0,900.0,eye)); if(eye<460.0)b1=texture2D(uLandN,q1/143.0).b*0.5+texture2D(uLandN,q2/107.0+0.3).b*0.5; if(eye>110.0&&eye<1700.0)b2=texture2D(uLandN,q1/520.0+0.27).b*0.5+texture2D(uLandN,q2/390.0+0.6).b*0.5; if(eye>600.0)b3=texture2D(uLandN,q2/1410.0+0.4).b*0.5+texture2D(uLandN,q1/1090.0+0.1).b*0.5;
     float k1=smoothstep(th-0.045,th+0.085,b1+(fray-0.5)*0.26)*(1.0-smoothstep(170.0,460.0,eye))*mix(0.42,1.0,smoothstep(${PHONE()?"80.0,170.0":"140.0,300.0"},eye)), k2=smoothstep(th-0.05,th+0.09,b2+(fray-0.5)*0.16)*smoothstep(110.0,380.0,eye)*(1.0-smoothstep(700.0,1700.0,eye)), k3=smoothstep(th-0.03,th+0.07,b3)*smoothstep(600.0,1500.0,eye);
-    float brush=clamp(k1+k2*0.8+k3*0.55,0.0,0.92);
+    float brush=clamp(k1+k2*0.8+k3*0.55,0.0,0.92)*(1.0-cbzDry);
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(0.36,0.52,0.12)))*vec3(1.16,1.02,0.58),grass*0.45);     // (rough pasture, not a lawn)
     diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(0.050,0.062,0.028),vec3(0.105,0.100,0.056),sand)*(0.45+0.6*t1.b+0.6*fray),brush*(1.0-0.40*white));
-    // snow: ridges along the wind, a blue hollow behind each
-    if(white>0.01){
-    vec2 wd=vec2(lp.x*0.94+lp.z*0.34,lp.z*0.94-lp.x*0.34); float r1=texture2D(uLandN,wd/vec2(26.0,5.2)).r, r2=texture2D(uLandN,(wd+vec2(0.0,0.42))/vec2(26.0,5.2)).r, r3=texture2D(uLandN,wd/vec2(210.0,58.0)).r;
-    float ridge=clamp((r2-r1)*5.0,-1.0,1.0)*(1.0-smoothstep(50.0,190.0,eye));
-    diffuseColor.rgb*=mix(vec3(1.0),(1.0+vec3(0.085,0.075,0.055)*ridge)*mix(vec3(0.86,0.90,0.96),vec3(1.03),smoothstep(0.30,0.62,r3)),white);
-    }
+    cbzSnowA=white*(1.0-0.6*brush);                              // (the brush comes through)
+  }
   }
   vec3 ln=normalize(vLandN); float sl=1.0-clamp(ln.y,0.0,1.0);
-  if(ly>2.0&&(sl>0.03||ly>14.0)){
+  if(cbzSandA<0.995&&ly>2.0&&(sl>0.03||ly>14.0)){
     vec2 an=abs(ln.xz); float wx=smoothstep(0.35,0.65,an.x/(an.x+an.y+1e-4));   // (blend what is SEEN from each side, never the two coordinates: they are kilometres apart)
     float fr=smoothstep(150.0,650.0,eye);
     vec4 a2=vec4(0.5,0.7,0.5,1.0);
@@ -126,7 +135,7 @@
     // FROM AFAR (fr, 0 here, 1 there): what is a line at your feet is noise at a mile. The ledges and seams go, and what a mountain
     // is made of from there comes: gullies down the fall line (gu) that hold the snow and turn from the sun, a wood up to the tree line
     float gu=landTwo(vec2(lp.x,ly*0.20)/173.0,vec2(lp.z,ly*0.20)/173.0,wx).r;
-    float rk=smoothstep(0.03,0.07,sl)*smoothstep(0.13,0.31,sl+(top-0.5)*0.15+(a2.r-0.5)*0.12)*smoothstep(4.0,20.0,ly+(top-0.5)*16.0);
+    float rk=smoothstep(0.03,0.07,sl)*smoothstep(0.13,0.31,sl+(top-0.5)*0.15+(a2.r-0.5)*0.12)*smoothstep(4.0,20.0,ly+(top-0.5)*16.0)*(1.0-cbzSandA);
     float bed=ly+lp.x*0.21-lp.z*0.12+(a1.r-0.5)*11.0+(a2.r-0.5)*1.4;
     float band=texture2D(uLandN,vec2(0.37+(lp.x+lp.z)*0.0004,bed/71.0)).r, seam=texture2D(uLandN,vec2(0.71+(lp.x-lp.z)*0.0009,bed/19.0)).r;
     vec3 rock=mix(vec3(0.070,0.069,0.069),vec3(0.176,0.167,0.153),smoothstep(0.20,0.80,band*0.34+a1.r*0.24+mass*0.42));
@@ -134,19 +143,24 @@
     rock*=(0.70+0.55*a2.b)*(1.0-0.13*smoothstep(0.80,0.99,jt)*smoothstep(0.35,0.62,a1.r))*(1.0-0.12*smoothstep(0.90,0.99,a2.g)*smoothstep(0.62,0.40,a1.b+a1.r*0.4-0.2))*mix(0.88+0.20*smoothstep(0.30,0.55,seam),1.20,fr*0.75);
     rock*=mix(uCliffC,vec3(1.0),smoothstep(0.55,1.0,distance(lp.xz,uCliff.xy)/uCliff.z));
     float north=smoothstep(0.0,1.0,(-clim.y-1730.0+230.0*top)/590.0);
-    float wood=smoothstep(14.0,24.0,ly)*smoothstep(30.0,68.0,ly+(m1.r-0.5)*46.0)*(1.0-smoothstep(1250.0,1800.0,clim.x)*(1.0-north))*(1.0-smoothstep(-34.0,22.0,ly-228.0+34.0*north-(a1.r-0.5)*120.0-(gu-0.5)*90.0))*(1.0-smoothstep(0.25,0.38,sl+(a2.r-0.5)*0.12))*smoothstep(0.30,0.44,m1.r*0.42+m2.r*0.58)*(1.0-0.7*white*(1.0-0.5*north));
-    vec3 base=mix(mix(diffuseColor.rgb,rock,rk),mix(vec3(0.021,0.040,0.024),vec3(0.052,0.068,0.064),north*0.7)*(0.72+0.56*a2.b),wood*mix(0.40,0.94,fr));
+    float wood=smoothstep(14.0,24.0,ly)*smoothstep(30.0,68.0,ly+(m1.r-0.5)*46.0)*(1.0-smoothstep(1250.0,1800.0,clim.x)*(1.0-north))*(1.0-smoothstep(-34.0,22.0,ly-228.0+34.0*north-(a1.r-0.5)*120.0-(gu-0.5)*90.0))*(1.0-smoothstep(0.25,0.38,sl+(a2.r-0.5)*0.12))*smoothstep(0.30,0.44,m1.r*0.42+m2.r*0.58)*(1.0-0.7*white*(1.0-0.5*north))*(1.0-cbzSandA);
+    float stand=wood*mix(0.40,0.94,fr);
+    vec3 base=mix(mix(diffuseColor.rgb,rock,rk),mix(vec3(0.021,0.040,0.024),vec3(0.052,0.068,0.064),north*0.7)*(0.72+0.56*a2.b),stand);
     float line=mix(360.0,150.0,north)+(a1.r-0.5)*130.0-ln.z*-40.0;
     float lift=0.21*smoothstep(230.0,470.0,ly), hold=1.0-smoothstep(0.20+lift,0.40+lift,sl+(a2.r-0.5)*0.20+(a1.g-0.6)*0.10-(gu-0.5)*0.42*fr);
     float ledge=0.0;
     if(fr<0.999&&rk>0.001) ledge=smoothstep(0.42,0.60,mass+(a1.g-0.6)*0.2)*smoothstep(0.62,0.78,landTwo(vec2(lp.x/61.0,bed/16.0),vec2(lp.z/61.0,bed/16.0),wx).r+(a2.b-0.5)*0.18)*(1.0-smoothstep(0.34,0.50,sl))*(1.0-fr);
-    float high=smoothstep(-50.0,70.0,ly-line), sn=max(high*hold,ledge*rk*max(north*0.92,high));
-    base=mix(base,vec3(0.62,0.66,0.71)*(0.88+0.18*a2.b),sn);
+    float high=smoothstep(-50.0,70.0,ly-line), sn=max(high*hold,ledge*rk*max(north*0.92,high))*(1.0-cbzSandA); cbzSnowA=max(cbzSnowA*(1.0-rk)*(1.0-stand),sn);
     // (the sun of noon stands over the crest and shows no form: from afar the side turned to it, and from the west at noon, is lighter)
-    diffuseColor.rgb=base*(1.0+fr*0.62*dot(ln.xz,normalize(uCbzHazeSun.xz+vec2(-0.55,-0.10)))*smoothstep(20.0,90.0,ly));
+    float turned=dot(ln.xz,normalize(uCbzHazeSun.xz+vec2(-0.55,-0.10))), tall=fr*smoothstep(20.0,90.0,ly);
+    diffuseColor.rgb=base*(1.0+0.62*turned*tall); cbzForm=1.0+(0.42*turned-0.20)*tall;            // (snow gives back nearly all there is: its lit side stays, the other goes darker)
   }
-}`+(F.farRoadsGLSL||"");                                                    // (and the roads over all of it, far_roads.js)
+${C.snowLook?"  if(cbzSnowA>0.01){ vec3 sc=diffuseColor.rgb; cbzSnow(sc,cbzDN,lp,ln,eye,1.0,0.0); cbzDN*=cbzSnowA; cbzSnD*=cbzSnowA; diffuseColor.rgb=mix(diffuseColor.rgb,sc*cbzForm,cbzSnowA); }\n":""}  if(cbzSandA>0.005){
+    cbzSand(diffuseColor.rgb,cbzDN,lp,ln,eye,cbzSandA,(1.0-smoothstep(0.03,0.13,length(ln.xz)/max(ln.y,0.2)))*(1.0-smoothstep(3.0,11.0,ly)));
+  }
+}`.replace("LAND_SAND",C.sandLook?"1.0":"0.0").replace(/ {2}if\(cbzSandA>0\.005\)\{[^]*?\n {2}\}\n/,t=>C.sandLook?t:"")+(F.farRoadsGLSL||"");                                                    // (and the roads over all of it, far_roads.js)
   // where the mountain carries wood, 0..1: painted dark from afar, and planted there (trees.js F.highWood)
+  const drySand=(c,x,z,wt)=>C.sandLook?sm(1650,1950,F.climate(x,z).e)*(1-wt)*sm(1.28,1.52,c[0]/Math.max(c[1],.001)):0;
   const woodOf=(x,z,y,sl,north,m1r,m2r,a1r,a2r,gu)=>sm(14,24,y)*sm(30,68,y+(m1r-.5)*46)*(1-sm(1250,1800,F.climate(x,z).e)*(1-north))*(1-sm(-34,22,y-228+34*north-(a1r-.5)*120-(gu-.5)*90))*(1-sm(.25,.38,sl+(a2r-.5)*.12))*sm(.30,.44,m1r*.42+m2r*.58);
   F.woodAt=(x,z)=>{
     const y=F.height(x,z);if(y<24||y>330)return 0;
@@ -154,22 +168,30 @@
     return woodOf(x,z,y,1-1/nl,sm(0,1,(-F.climate(x,z).s-1730+230*S(0,x/87,z/87))/590),S(0,x/57+.13,z/57+.13),S(0,(x+z*.4)/211,(z-x*.4)/211),mix(two(0,104,y*1.5/104),two(0,330,y*.55/330),.8),.5,two(0,173,y*.20/173));
   };
   const SUNWARD=()=>{const v=C.aerialHazeUniforms?C.aerialHazeUniforms.uCbzHazeSun.value:{x:0,z:-.28},a=v.x-.55,b=v.z-.10,l=Math.hypot(a,b)||1;return[a/l,b/l];};
-  function soft(c,x,y,z,nx,ny,nz,dist,across){softLand(c,x,y,z,nx,ny,nz,dist);F.farRoadTint?.(c,x,z,dist||0,across);}
-  function softLand(c,x,y,z,nx,ny,nz,dist){
+  function soft(c,x,y,z,nx,ny,nz,dist,across,extra){softLand(c,x,y,z,nx,ny,nz,dist,extra);F.farRoadTint?.(c,x,z,dist||0,across);}
+  // (extra: { dN } of the pixel, for whoever draws the sand's own light: world/sand_look.js soft)
+  function softLand(c,x,y,z,nx,ny,nz,dist,extra){
+    const cx0=Math.max(c[0],c[1],c[2]),A=drySand(c,x,z,sm(.74,.88,Math.min(c[0],c[1],c[2])/Math.max(cx0,.001))*sm(.07,.18,cx0));
+    if(A<.995)softSoil(c,x,y,z,nx,ny,nz,dist,A);if(!(A>.005))return;
+    const X=extra||{};X.level=(1-sm(.03,.13,Math.hypot(nx,nz)/Math.max(ny,.2)))*(1-sm(3,11,y));C.sandLook.soft(c,x,y,z,nx,ny,nz,dist,A,X);
+  }
+  function softSoil(c,x,y,z,nx,ny,nz,dist,A){
     const near=dist==null?1:1-sm(12,60,dist),g1=(S(0,x/7.3,z/7.3)-.5)*(dist==null?1:1-sm(25,130,dist)),cx=Math.max(c[0],c[1],c[2]),wt=sm(.74,.88,Math.min(c[0],c[1],c[2])/Math.max(cx,.001))*sm(.07,.18,cx),mic=mix(1+g1*.42+((S(2,x/1.9+.37,z/1.9+.37)-.5)*.55+(S(0,x/1.9+.37,z/1.9+.37)-.5)*.25)*near,1+g1*.10+(S(2,x/1.9+.37,z/1.9+.37)-.5)*.10*near,wt);
     c[0]*=mic;c[1]*=mic;c[2]*=mic;
     const m1r=S(0,x/57+.13,z/57+.13),m1b=S(2,x/57+.13,z/57+.13),mu=(x+z*.4)/211,mv=(z-x*.4)/211,m2r=S(0,mu,mv),bare=sm(.52,.74,m1r*.62+m2r*.38),wash=sm(.70,.98,S(1,mu,mv))*sm(.42,.66,m1r),wk=1+(m1b-.5)*.12+bare*.24-wash*.13,sn0=1+(m1r-.5)*.07;
     c[0]*=mix(mix(.86,1.14,m2r)*wk,sn0,wt);c[1]*=mix(mix(.94,1.05,m2r)*wk,sn0,wt);c[2]*=mix(mix(.90,.92,m2r)*wk,sn0,wt);
-    if(y<=2)return;
+    const snow=(K,form)=>{if(!C.snowLook||!(K>.01))return;const q=[0,0,0];C.snowLook.soft(q,x,y,z,nx,ny,nz,dist,1);for(let i=0;i<3;i++)c[i]=mix(c[i],q[i]*form,K);};
+    if(y<=2)return snow(wt,1);
     const sl=1-Math.max(0,Math.min(1,ny)),ax=Math.abs(nx),az=Math.abs(nz),wx=sm(.35,.65,ax/(ax+az+1e-4)),t2=(q,f)=>wx<=0?S(q,x/f,y/f):wx>=1?S(q,z/f,y/f):mix(S(q,x/f,y/f),S(q,z/f,y/f),wx),t1=q=>mix(S(q,x/104,y*1.5/104),S(q,z/104,y*1.5/104),wx);
     const fz=dist>30?sm(30,150,dist):0,fr=dist==null?0:sm(150,650,dist),f2=dist==null?0:sm(350,1300,dist),a2r=mix(t2(0,23),.5,f2),a2g=mix(t2(1,23),.7,Math.max(fz,f2)),a2b=mix(t2(2,23),.5,Math.max(fz*.6,f2)),t3=q=>mix(S(q,x/330,y*.55/330),S(q,z/330,y*.55/330),wx),mass=t3(0),jt=mix(mix(S(1,x/47,y*.31/47),S(1,z/47,y*.31/47),wx),.75,fz*.6),a1r=mix(t1(0),mass,fr*.8),a1g=mix(t1(1),t3(1),fr*.8),a1b=mix(t1(2),t3(2),fr*.8),top=S(0,x/87,z/87),gu=mix(S(0,x/173,y*.20/173),S(0,z/173,y*.20/173),wx);
-    const rk=sm(.03,.07,sl)*sm(.13,.31,sl+(top-.5)*.15+(a2r-.5)*.12)*sm(4,20,y+(top-.5)*16),bed=y+x*.21-z*.12+(a1r-.5)*11+(a2r-.5)*1.4;
+    const rk=sm(.03,.07,sl)*sm(.13,.31,sl+(top-.5)*.15+(a2r-.5)*.12)*sm(4,20,y+(top-.5)*16)*(1-A),bed=y+x*.21-z*.12+(a1r-.5)*11+(a2r-.5)*1.4;
     const band=S(0,.37+(x+z)*.0004,bed/71),seam=S(0,.71+(x-z)*.0009,bed/19),t=sm(.20,.80,band*.34+a1r*.24+mass*.42),br=sm(.62,.86,a1b*.4+band*.6)*.40,k=(.70+.55*a2b)*(1-.13*sm(.80,.99,jt)*sm(.35,.62,a1r))*(1-.12*sm(.90,.99,a2g)*(1-sm(.40,.62,a1b+a1r*.4-.2)))*mix(.88+.20*sm(.30,.55,seam),1.20,fr*.75);
     const north=sm(0,1,(-F.climate(x,z).s-1730+230*top)/590),line=mix(360,150,north)+(a1r-.5)*130+nz*40,lift=.21*sm(230,470,y),hold=1-sm(.20+lift,.40+lift,sl+(a2r-.5)*.20+(a1g-.6)*.10-(gu-.5)*.42*fr);
-    const wood=woodOf(x,z,y,sl,north,m1r,m2r,a1r,a2r,gu)*(1-.7*wt*(1-.5*north))*mix(.40,.94,fr),wg=.72+.56*a2b,wn=north*.7;
-    const ledge=sm(.42,.60,mass+(a1g-.6)*.2)*sm(.62,.78,mix(S(0,x/61,bed/16),S(0,z/61,bed/16),wx)+(a2b-.5)*.18)*(1-sm(.34,.50,sl))*(1-fr),high=sm(-50,70,y-line),sn=Math.max(high*hold,ledge*rk*Math.max(north*.92,high)),w=.88+.18*a2b;
-    const lo=[.070,.069,.069],hi=[.176,.167,.153],bn=[.150,.121,.093],sw=[.62,.66,.71],wa=[.021,.040,.024],wb=[.052,.068,.064],sv=SUNWARD(),face=1+fr*.62*(nx*sv[0]+nz*sv[1])*sm(20,90,y),cq=F.cliff,ck=cq?1-sm(.55,1,Math.hypot(x-cq.x,z-cq.z)/cq.reach):0;
-    for(let i=0;i<3;i++)c[i]=face*mix(mix(mix(c[i],mix(mix(lo[i],hi[i],t),bn[i],br)*k*(ck?mix(1,cq.tint[i],ck):1),rk),mix(wa[i],wb[i],wn)*wg,wood),sw[i]*w,sn);
+    const wood=woodOf(x,z,y,sl,north,m1r,m2r,a1r,a2r,gu)*(1-.7*wt*(1-.5*north))*(1-A)*mix(.40,.94,fr),wg=.72+.56*a2b,wn=north*.7;
+    const ledge=sm(.42,.60,mass+(a1g-.6)*.2)*sm(.62,.78,mix(S(0,x/61,bed/16),S(0,z/61,bed/16),wx)+(a2b-.5)*.18)*(1-sm(.34,.50,sl))*(1-fr),high=sm(-50,70,y-line),sn=Math.max(high*hold,ledge*rk*Math.max(north*.92,high))*(1-A);
+    const lo=[.070,.069,.069],hi=[.176,.167,.153],bn=[.150,.121,.093],wa=[.021,.040,.024],wb=[.052,.068,.064],sv=SUNWARD(),turned=nx*sv[0]+nz*sv[1],tall=fr*sm(20,90,y),cq=F.cliff,ck=cq?1-sm(.55,1,Math.hypot(x-cq.x,z-cq.z)/cq.reach):0;
+    for(let i=0;i<3;i++)c[i]=(1+.62*turned*tall)*mix(mix(c[i],mix(mix(lo[i],hi[i],t),bn[i],br)*k*(ck?mix(1,cq.tint[i],ck):1),rk),mix(wa[i],wb[i],wn)*wg,wood);
+    snow(Math.max(wt*(1-rk)*(1-wood),sn),1+(.42*turned-.20)*tall);
   }
   /* THE AIR ON HIGH GROUND. The fog of the ground closes at 480 to 680 m on a phone: that is a town's haze, and it lies low. It
      took the range with it, grey on a grey sky. Gang City keeps its ranges out of it (terrain_overhaul.js terrainFogScale 0.12) and
@@ -185,9 +207,14 @@
      AND ONLY THE RANGE STANDS OUT OF IT. The rule was by height alone: the two mesas behind Mesa Verde (sixty metres, in the middle of
      the desert) kept their caps when the ground round them, and their own feet, had gone white: two dark blocks hung in the fog. What
      stands outside the belt has the haze of the ground at the same distance, however high it is. */
+  const FOGC=()=>(THREE.ShaderChunk.fog_fragment||"").indexOf("vec3 cbzFogCol")>=0?"cbzFogCol":"fogColor";
   const AIR=4300,CLEAR=.92,BELT=1150,axis=(x,z)=>Math.max(Math.abs(z+2380+310*Math.sin(x/770)+180*Math.cos(x/350)),Math.abs(x+195)-1825),LIM={value:1400},SEEN={value:680};let clock=false;
   const axisGL=v=>`max(abs(${v}.z+2380.0+310.0*sin(${v}.x/770.0)+180.0*cos(${v}.x/350.0)),abs(${v}.x+195.0)-1825.0)`;                  // (axis, for the card)
-  function range(){const V=C.sight&&C.sight();if(V){LIM.value=Math.max(1400,V.horizon+180);SEEN.value=V.far;}}
+  function range(){C.sandLook?.wind(C.scene&&C.scene.fog&&C.scene.fog.far);const V=C.sight&&C.sight();if(V){LIM.value=Math.max(1400,V.horizon+180);SEEN.value=V.far;}}
+  /* AND THE DESERT'S IS DRY. One never saw two ridges behind each other there: the haze closes at 480 to 680 m on a phone, and they stand 520 apart.
+     Its ground, dunes, flats and mesas alike, so that none of them stands alone in the white, has an air of its own (sand_look.js cbzAirMix):
+     the third ridge pale, the fifth a breath. It ends where the land does, like the rest (LIM). The far houses and the asphalt have been out of the
+     street's haze all along (terrain_overhaul.js terrainFogScale), they stand in this the better for it. */
   F.highAir=(m,own,key,seen,land)=>{
     if(!clock){clock=true;C.aerialHaze?.(new THREE.MeshBasicMaterial());C.onAlways?.(94.05,range);}          // (the first starts the tick that keeps the air's colour by the hour)
     m.userData.air=(y,d,x,z)=>{const off=sm(BELT-300,BELT,axis(x,z)),h=sm(8,90,off>0?mix(y,Math.min(y,8),off):y);return{clear:h*CLEAR,air:h*(1-Math.exp(-d/AIR)),gone:land?sm(LIM.value-450,LIM.value-50,d)*(1-sm(45,62,y)*(1-off))*off:0,out:seen?sm(.82,.98,d/SEEN.value):0};};m.userData._cbzHaze=true;
@@ -204,8 +231,9 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,uCbzHazeCol,highAir*(1.0-exp(-vHighAir.y/$
 #include <fog_fragment>
 gl_FragColor.rgb=mix(gl_FragColor.rgb,highOwn,highAir*${CLEAR});`+(land?`
 #ifdef USE_FOG
+${C.sandLook?`if(cbzDry>0.002){ vec4 dryAir=cbzAirMix(vHighAir.y,cbzDry); gl_FragColor.rgb=mix(mix(highOwn,${FOGC()},dryAir.y),gl_FragColor.rgb,dryAir.x); }`:""}
 float offBelt=smoothstep(${BELT-300}.0,${BELT}.0,${axisGL("vLandW")});
-gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").indexOf("vec3 cbzFogCol")>=0?"cbzFogCol":"fogColor"},smoothstep(uLim-450.0,uLim-50.0,vHighAir.y)*mix(1.0-smoothstep(45.0,62.0,vLandW.y),1.0,offBelt)*offBelt);
+gl_FragColor.rgb=mix(gl_FragColor.rgb,${FOGC()},smoothstep(uLim-450.0,uLim-50.0,vHighAir.y)*mix(1.0-smoothstep(45.0,62.0,vLandW.y),1.0,offBelt)*offBelt);
 #endif`:""));
       }
       own&&own(sh);
@@ -221,26 +249,32 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").ind
       sh.uniforms.uLim=LIM;sh.vertexShader="varying float vValley;\n"+sh.vertexShader.replace("#include <project_vertex>","#include <project_vertex>\nvValley=length(mvPosition.xyz);");
       sh.fragmentShader="varying float vValley;\nuniform float uLim;\n"+sh.fragmentShader.replace("#include <fog_fragment>",`#include <fog_fragment>
 #ifdef USE_FOG
-gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").indexOf("vec3 cbzFogCol")>=0?"cbzFogCol":"fogColor"},smoothstep(uLim-450.0,uLim-50.0,vValley));
+gl_FragColor.rgb=mix(gl_FragColor.rgb,${FOGC()},smoothstep(uLim-450.0,uLim-50.0,vValley));
 #endif`);
     };
     m.customProgramCacheKey=function(){return(key?key.call(this):"")+"|valley";};m.needsUpdate=true;return m;
   };
   /* Frontier's land material: the survey's point colours (linear), rock and snow
      over them per pixel. world.js paints its points without either (paint raw). */
-  F.landSkin=(opts,seen)=>{                                                          // (seen: it stands out of the land, and dissolves before the fog's end as a tree does)
+  F.landSkin=(opts,seen,dune)=>{                                                          // (seen: it stands out of the land, and dissolves before the fog's end as a tree does)
     // (THE LAND IS WHAT EVERYTHING LIES ON: streets six centimetres over it, yards, the painted ground of a base four and a half.
     //  It is pushed back in depth as Gang City's is, city/continent.js, and whatever lies on it wins at any distance)
     const m=new THREE.MeshLambertMaterial(Object.assign({vertexColors:true,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:8},opts));
+    // (dune: the mesh of the sand, world.js sandTile, knows how high the land stands round it)
+    if(dune)m.defines=Object.assign({},m.defines,{CBZ_DUNE:""});const look=C.sandLook&&C.sandLook.ready?C.sandLook:null,snow=C.snowLook;
     m.name="frontier-land";m.userData.soft=soft;(F.landMats||(F.landMats=[])).push(m);
     m.userData._cbzFogScaled=true;return F.highAir(m,sh=>{
       if(sh.vertexShader.indexOf("#include <project_vertex>")<0||sh.fragmentShader.indexOf("#include <color_fragment>")<0)return;
+      if(look)Object.assign(sh.uniforms,look.uniforms);if(snow)Object.assign(sh.uniforms,snow.uniforms);
       sh.uniforms.uLandN={value:F.landNoise()};F.climU(sh);if(F.farRoadsU)Object.assign(sh.uniforms,F.farRoadsU());{const q=F.cliff;sh.uniforms.uCliff={value:new THREE.Vector3(q?q.x:0,q?q.z:0,q?q.reach:1)};sh.uniforms.uCliffC={value:q?new THREE.Vector3(...q.tint):new THREE.Vector3(1,1,1)};}
-      sh.vertexShader=sh.vertexShader.replace("#include <common>","#include <common>\nvarying vec3 vLandW;\nvarying vec3 vLandN;")
-        .replace("#include <project_vertex>","#include <project_vertex>\nvLandW=(modelMatrix*vec4(transformed,1.0)).xyz-uShift;\nvLandN=mat3(modelMatrix)*objectNormal;");
-      sh.fragmentShader=sh.fragmentShader.replace("#include <common>","#include <common>\n"+F.climGLSL+(F.farRoadsDecl||"")+"uniform vec3 uShift;\nuniform sampler2D uLandN;\nuniform vec3 uCliff;\nuniform vec3 uCliffC;\nuniform vec3 uCbzHazeSun;\nvarying vec3 vLandW;\nvarying vec3 vLandN;\n// (a side is looked at from the way it faces: both ways only in between)\nvec4 landTwo(vec2 a,vec2 b,float w){return w<0.02?texture2D(uLandN,a):w>0.98?texture2D(uLandN,b):mix(texture2D(uLandN,a),texture2D(uLandN,b),w);}")
-        .replace("#include <color_fragment>","#include <color_fragment>"+LAND_GLSL);
-    },"frontier-land-12"+(seen?"s":""),seen,true);
+      sh.vertexShader=sh.vertexShader.replace("#include <common>","#include <common>\nvarying vec3 vLandW;\nvarying vec3 vLandN;\n#ifdef CBZ_DUNE\nattribute vec4 aHor;\nvarying vec4 vHor;\n#endif")
+        .replace("#include <project_vertex>","#include <project_vertex>\n#ifdef CBZ_DUNE\nvHor=aHor;\n#endif\nvLandW=(modelMatrix*vec4(transformed,1.0)).xyz-uShift;\nvLandN=mat3(modelMatrix)*objectNormal;");
+      sh.fragmentShader=sh.fragmentShader.replace("#include <common>","#include <common>\n"+F.climGLSL+(F.farRoadsDecl||"")+"uniform vec3 uShift;\nuniform sampler2D uLandN;\nuniform vec3 uCliff;\nuniform vec3 uCliffC;\nuniform vec3 uCbzHazeSun;\nvarying vec3 vLandW;\nvarying vec3 vLandN;\n#ifdef CBZ_DUNE\nvarying vec4 vHor;\n#endif\n"+(look?look.decl:"")+(snow?snow.decl:"")+"// (a side is looked at from the way it faces: both ways only in between)\nvec4 landTwo(vec2 a,vec2 b,float w){return w<0.02?texture2D(uLandN,a):w>0.98?texture2D(uLandN,b):mix(texture2D(uLandN,a),texture2D(uLandN,b),w);}")
+        .replace("#include <color_fragment>",()=>"#include <color_fragment>"+LAND_GLSL)
+        .replace("#include <normal_fragment_maps>","#include <normal_fragment_maps>\nnormal=normalize(normal+mat3(viewMatrix)*cbzDN);")
+        .replace("#include <lights_fragment_end>",snow?"#include <lights_fragment_end>\n{ vec3 snowSp=vec3(0.0); cbzSnowLight(reflectedLight.directDiffuse,reflectedLight.indirectDiffuse,snowSp,vLandW,normalize(vLandN),distance(cameraPosition-uShift,vLandW),cbzSnowA); }":"#include <lights_fragment_end>");
+      if(dune&&look)sh.fragmentShader=look.shaded(sh.fragmentShader,"vHor");
+    },"frontier-land-14"+(seen?"s":"")+(dune?"d":"")+(look?"|"+look.key:"")+(snow?"|"+snow.key:""),seen,true);
   };
 
   /* THE MOUNTAIN STANDS TO ITS TOP. On the ground the camera drew 1400 m and no further, so from a town one saw where that
@@ -253,9 +287,9 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").ind
     if(L.length<2)return null;
     const one=L[0].m.geometry,keys=Object.keys(one.attributes);if(!one.index)return null;
     let totalV=0,totalI=0;
-    for(const o of L){const g=o.m.geometry;if(!g.index)return null;const gk=Object.keys(g.attributes);if(gk.length!==keys.length||!keys.every(k=>g.attributes[k]&&g.attributes[k].itemSize===one.attributes[k].itemSize))return null;totalV+=g.attributes.position.count;totalI+=g.index.array.length;}
+    for(const o of L){const g=o.m.geometry;if(!g.index)return null;const gk=Object.keys(g.attributes);if(gk.length!==keys.length||!keys.every(k=>g.attributes[k]&&g.attributes[k].itemSize===one.attributes[k].itemSize&&g.attributes[k].array.constructor===one.attributes[k].array.constructor))return null;totalV+=g.attributes.position.count;totalI+=g.index.array.length;}
     const g=new THREE.BufferGeometry(),I=new (totalV>65535?Uint32Array:Uint16Array)(totalI);
-    for(const k of keys){const w=one.attributes[k].itemSize,A=new Float32Array(totalV*w);let off=0;for(const o of L){const arr=o.m.geometry.attributes[k].array;A.set(arr,off);off+=arr.length;}g.setAttribute(k,new THREE.BufferAttribute(A,w));}
+    for(const k of keys){const w=one.attributes[k].itemSize,A=new one.attributes[k].array.constructor(totalV*w);let off=0;for(const o of L){const arr=o.m.geometry.attributes[k].array;A.set(arr,off);off+=arr.length;}g.setAttribute(k,new THREE.BufferAttribute(A,w,one.attributes[k].normalized));}
     let vOff=0,iOff=0;for(const o of L){const ix=o.m.geometry.index.array,vc=o.m.geometry.attributes.position.count;for(let i=0;i<ix.length;i++)I[iOff+i]=ix[i]+vOff;vOff+=vc;iOff+=ix.length;}
     g.setIndex(new THREE.BufferAttribute(I,1));g.computeBoundingSphere();
     const m=new THREE.Mesh(g,L[0].m.material);m.receiveShadow=true;m.userData.terrain=m.userData.block=true;m.name="Frontier land";root.add(m);
@@ -269,7 +303,8 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").ind
       // (outside the belt whatever stands there, a dune or a mesa, is haze at that distance)
       let mid=1e9;for(let i=1;i<a.length;i+=3)mid=Math.min(mid,axis(a[i-1],a[i+1]));
       if(mid>=BELT){
-        if(m.name==="Frontier land"){const k=Math.floor((s.center.x+8000)/1200)+","+Math.floor((s.center.z+8000)/1200)+","+m.material.uuid;LB.has(k)?LB.get(k).push(o):LB.set(k,[o]);}
+        if(m.name==="Frontier land"){// (the sand is cut fine, a phone has to turn every point of a block it sees a corner of: four tiles to a block, where the plain takes nine)
+          const W=m.material.defines&&"CBZ_DUNE" in m.material.defines?800:1200,k=Math.floor((s.center.x+8000)/W)+","+Math.floor((s.center.z+8000)/W)+","+m.material.uuid;LB.has(k)?LB.get(k).push(o):LB.set(k,[o]);}
         else low.push(o);
         continue;
       }

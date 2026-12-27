@@ -7823,7 +7823,7 @@
       // the street door's kind and kit, the house number, and the window
       // pattern the distance proxy paints (core/farcull.js)
       openings: openings, bays: bays, doorKind: doorKind, doorKit: doorFrontKit, houseNumber: doorKind === "derelict" ? null : houseNo,
-      facadePattern: FO.pattern(w, d, FH, storeys, openings),
+      facadePattern: Object.assign(FO.pattern(w, d, FH, storeys, openings), { tint: tintIdx }),
       // the shell's own surfaces (structure + the window and door modules),
       // building-local [x0,x1,y0,y1,z0,z1]: planes a later dresser must not
       // share. Only a caller that dresses the shell afterwards asks for them
@@ -12337,6 +12337,7 @@
     // the neon trim glows that accent so each storefront reads differently.
     const accent = kindAccent(kind);
     const awnCol = (kind === "bank" || kind === "cityhall" || kind === "hospital") ? color : accent;
+    b.group.userData.shopTint = awnCol;                         // (its far copy wears the same band: city/facade_openings.js FO.panes)
     // CANOPY awning over the door (angled colour band, kind-tinted). The pitch
     // rotates about the FACADE-TANGENT axis (x for a ±z door, z for a ±x door —
     // the old axes were swapped, rolling the band sideways instead of pitching

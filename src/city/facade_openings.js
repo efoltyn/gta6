@@ -1250,11 +1250,12 @@
       const mine = openings.filter(function (op) { return op.s === s && op.k > 0; });
       const all = mine.length ? mine : openings.filter(function (op) { return op.s === s; });
       if (!all.length) { P.faces.push({ n: 0, frac: 0, sill: 0, head: 0 }); continue; }
-      // one storey's worth: the most-populated storey
+      // one storey's worth: a storey as most of them are (the fullest one was, on a braced tower, where the braces cross)
       const byK = new Map();
       for (const op of all) { const a = byK.get(op.k) || []; a.push(op); byK.set(op.k, a); }
-      let best = null;
-      byK.forEach(function (a) { if (!best || a.length > best.length) best = a; });
+      let best = null; const like = {};
+      byK.forEach(function (a) { like[a.length] = (like[a.length] || 0) + 1; });
+      byK.forEach(function (a) { const m = best ? like[a.length] - like[best.length] : 1; if (m > 0 || (m === 0 && a.length > best.length)) best = a; });
       const span = (s < 2 ? w : d);
       let wsum = 0, sill = 0, head = 0;
       for (const op of best) { wsum += op.t1 - op.t0; sill += op.y0 - op.k * fh; head += op.y1 - op.k * fh; }
@@ -1263,6 +1264,22 @@
         t0: Math.min.apply(null, best.map(function (op) { return op.t0; })), t1: Math.max.apply(null, best.map(function (op) { return op.t1; })) });
     }
     return P;
+  };
+
+  /* THE SAME IN THIRTEEN NUMBERS, for the copy of the house that is seen from afar (city/metro.js BUILT) and for its line in the far table
+     (tools/far-roofs.mjs): windows to a storey on -z, +z, -x, +x (0: a blank wall); their share of the wall, sill and head as shares of
+     a storey, in hundredths; which glass; where the roof's middle lies off the house's, in metres (its membrane is told by it);
+     the side its street door is on, counted the same way (-1: none known); the colour of a shop's awning (none: -1); how high a storey is, in metres. */
+  FO.panes = function (b) {
+    const P = b && b.facadePattern;
+    if (!P || !P.faces) return null;
+    let g = 0, s = 0, h = 0, c = 0;
+    const n = P.faces.map(function (q) { if (!q || !(q.n > 0)) return 0; g += q.frac; s += q.sill; h += q.head; c++; return q.n; });
+    if (!c) return null;
+    const tint = b.shopTint != null ? b.shopTint : b.group && b.group.userData ? b.group.userData.shopTint : null;
+    const D = b.localDoor, side = !D ? -1 : D.nz > 0.5 ? 0 : D.nz < -0.5 ? 1 : D.nx > 0.5 ? 2 : D.nx < -0.5 ? 3 : -1;     // (its normal looks into the house)
+    const fh = P.fh || 3.2, pc = function (v) { return Math.max(0, Math.min(100, Math.round(v / c * 100))); }, off = function (v, o) { return Number.isFinite(v) && Number.isFinite(o) ? Math.round((v - o) * 100) / 100 : 0; };
+    return n.concat([pc(g), pc(s / fh), pc(h / fh), P.tint || 0, off(b.roofCx, b.ox), off(b.roofCz, b.oz), side, tint != null ? tint : -1, Math.round(fh * 20) / 20]);
   };
 
   // a street number for a building with no address of its own: even on one
