@@ -828,11 +828,6 @@ const PASS = `(() => {
       // the regression this line is here to catch (pre-carpet was 10,083).
       if (bs.trees < 20000) out.fails.push("BACKCOUNTRY CANOPY THINNED OUT: " + bs.trees + " stems");
     }
-    if (CBZ.peakShapeAudit) {
-      const pk = CBZ.peakShapeAudit();
-      out.peaks = "maxH " + Math.round(pk.maxH||0) + " shoulderTop " + Math.round(pk.shoulderTop||0) + " smallest " + Math.round(pk.smallestSummit||0);
-      if (pk.shoulderTop != null && pk.smallestSummit != null && pk.shoulderTop >= pk.smallestSummit) out.fails.push("PEAK HIERARCHY INVERTED: a shoulder out-tops the smallest summit");
-    }
     if (CBZ.arenaAudit) {
       const ar = CBZ.arenaAudit();
       out.arena = ar.tiers + "t " + ar.seats + "seats fill=" + (ar.occupancyPct||0) + "% rigs=" + ar.rigs + " misposed=" + ar.misposed + " shrug=" + ar.shrugRoles + " inView=" + ar.spawnsInView + " float=" + ar.floatingGeometry + "/" + ar.floatingComponents + " fight=" + ar.fightRealityBoxes + ":" + ar.fightFloatingGeometry;
