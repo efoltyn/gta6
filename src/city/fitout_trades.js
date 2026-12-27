@@ -671,24 +671,6 @@
   /* ======================================================================
      THE GYM: treadmills at the glass, power racks, a cable tower.
      ====================================================================== */
-  function treadmill(P) {
-    P.box(0, 0.0, -0.05, 0.84, 0.05, 1.86, IRON);                                       // base frame
-    P.box(0, 0.05, -0.05, 0.8, 0.14, 1.8, 0x3a3d42);                                    // deck
-    P.box(0, 0.19, -0.12, 0.52, 0.012, 1.5, 0x18191b);                                  // belt
-    for (const a of [-1, 1]) P.box(a * 0.33, 0.19, -0.12, 0.13, 0.02, 1.5, 0x55595f);   // foot rails
-    P.box(0, 0.05, 0.78, 0.84, 0.22, 0.32, 0x2f3236);                                   // motor hood
-    P.rod(0, 0.13, -0.92, 0.6, 0.05, "x", 0x2a2c30);                                    // rear roller
-    for (const a of [-1, 1]) {
-      P.box(a * 0.37, 0.27, 0.84, 0.06, 1.0, 0.08, 0x3a3d42);                           // upright
-      P.box(a * 0.37, 1.0, 0.52, 0.04, 0.04, 0.62, 0x9aa0a6);                            // handrail
-      P.box(a * 0.37, 0.98, 0.25, 0.04, 0.06, 0.06, 0x2a2c30);                           // grip end
-    }
-    P.box(0, 1.2, 0.84, 0.82, 0.12, 0.28, 0x2a2c30);                                    // console
-    P.box(0, 1.3, 0.8, 0.42, 0.24, 0.05, BLK);                                          // screen bezel
-    P.box(0, 1.33, 0.775, 0.36, 0.18, 0.008, 0x6fc3e8, { glow: true });                  // screen, to the runner
-    P.box(0.3, 1.32, 0.78, 0.06, 0.06, 0.02, 0xd23a2a, { glow: true });                  // stop key
-    P.solid(-0.42, 0.42, -0.98, 0.98, 1.3);
-  }
   function powerRack(P) {
     P.box(0, 0, 0, 2.4, 0.04, 2.0, 0x6b4a2a);                                           // lifting platform
     P.box(0, 0.035, 0, 1.0, 0.012, 2.0, 0x8a6a42);                                      // its wood centre
@@ -747,7 +729,7 @@
         const R = F.rect(u - 0.45, vc - 1.0, u + 0.45, vc + 1.0);
         if (!ctx.free(R)) continue;
         ctx.take(F.rect(u - 0.45, vc - 1.0, u + 0.45, vc + 1.7));
-        treadmill(Piece(B, F, u, vc, 0, -1));
+        { const P = Piece(B, F, u, vc, 0, -1); B.kit("treadmill", F.x(u, vc), B.fy, F.z(u, vc), F.yaw(0, 1)); P.solid(-0.42, 0.42, -0.98, 0.98, 1.3); }
         n++; nt++;
       }
     }

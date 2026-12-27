@@ -205,6 +205,13 @@
         const c = F.w(lx, lz);
         return Fn(c.x, oy + ly, c.z, F.wyaw(lyaw), Object.assign({ box: K.box, ox: 0, oz: 0, tone: "auto" }, o || {}));
       },
+      // a piece of the office or rec kit in this building's frame, ly its floor; the caller's box stands for it
+      piece: function (name, lx, ly, lz, lyaw, o) {
+        const parent = opts.parent || (b.group && b.group.parent), c = F.w(lx, lz); if (!parent || !CBZ.officeKit) return false;
+        const n = parent.children.length, ok = CBZ.officeKit.put(parent, name, c.x, oy + ly, c.z, F.wyaw(lyaw), o);
+        for (let i = n; i < parent.children.length; i++) { const m = parent.children[i]; m.matrixAutoUpdate = false; m.updateMatrix(); m.userData.fitKit = true; meshes.push(m); }
+        return ok;
+      },
       flush: function () { return drain(K.flushSteps()); },
       // the same, a bucket's copy and bounds a step (CBZ.sliceLate)
       flushSteps: function* () {

@@ -945,34 +945,14 @@
   }
   function poolTable(B, F, ctx) {
     const K = ctx.K, v0 = ctx.wt + 2.0, v1 = K.cIn - K.hIn - 1.8; if (v1 - v0 < 4.2) return false;
-    for (const s of K.cLat > 0 ? [-1, 1] : [1, -1]) for (const up of [3.2, 3.8, 2.7]) { const u = s * Math.min(ctx.Ti - 2.6, up), vp = v0 + 1.6 + (v1 - v0 - 3.2) * 0.35, R = F.rect(u - 2.4, vp - 1.9, u + 2.4, vp + 1.9); if (Math.abs(u) < 2.5 || !ctx.free(R)) continue; ctx.take(R); drawPool(B, F.x(u, vp), F.z(u, vp), F.yaw(1, 0), true); return true; }
+    for (const s of K.cLat > 0 ? [-1, 1] : [1, -1]) for (const up of [3.2, 3.8, 2.7]) { const u = s * Math.min(ctx.Ti - 2.6, up), vp = v0 + 1.6 + (v1 - v0 - 3.2) * 0.35, R = F.rect(u - 2.4, vp - 1.9, u + 2.4, vp + 1.9); if (Math.abs(u) < 2.5 || !ctx.free(R)) continue; ctx.take(R);
+      const x = F.x(u, vp), z = F.z(u, vp), yaw = F.yaw(1, 0), P = Piece(B, F, u, vp, 1, 0); B.kit("pooltable", x, B.fy, z, yaw, { cloth: 0x1f6b47, wood: 0x4a2a1a }); P.solid(-1.27, 1.27, -0.7, 0.7, 0.84); CBZ.fitoutWork.poolLight(B, x, z, yaw); return true; }
     return false;
   }
-  /* THE POOL TABLE, eight foot: cabinet on four turned legs, slate under cloth, six pockets with their leathers, sights in the
-     rails, fifteen racked and the white on its spot, its own three shades over it. Bars, clubs and homes all stand this one. */
-  function drawPool(B, x, z, yaw, racked) {
-    const P = Piece(B, CBZ.fitoutWork.pieceFrame(x, z, yaw || 0), 0, 0, 0, 1), W = { mat: "wood" }, L = 2.5, D = 1.4, H = 0.8, WD = 0x6a3e24, FELT = 0x1f6b47, n = phone() ? 8 : 12;
-    for (const a of [-1, 1]) for (const c of [-1, 1]) { const lx = a * (L / 2 - 0.2), lz = c * (D / 2 - 0.18); P.box(lx, 0.42, lz, 0.15, 0.14, 0.15, WD, W); P.cyl(lx, 0.34, lz, 0.062, 0.08, WD, { seg: n, mat: "wood", taper: 1.15 }); P.cyl(lx, 0.12, lz, 0.042, 0.22, WD, { seg: n, mat: "wood", taper: 1.55 }); P.cyl(lx, 0.06, lz, 0.06, 0.06, WD, { seg: n, mat: "wood" }); P.cyl(lx, 0, lz, 0.042, 0.06, 0x2a2422, { seg: n }); }
-    P.box(0, 0.54, 0, L - 0.16, 0.16, D - 0.16, WD, W); P.box(0, 0.53, 0, L - 0.13, 0.025, D - 0.13, 0x4a2a18, W); P.box(0, 0.7, 0, L - 0.05, 0.05, D - 0.05, 0x4a2a18, W);
-    P.box(0, 0.75, 0, L - 0.2, 0.012, D - 0.2, FELT);
-    for (const c of [-1, 1]) { P.box(0, 0.75, c * (D / 2 - 0.05), L, 0.05, 0.1, WD, W); P.box(c * (L / 2 - 0.05), 0.75, 0, 0.1, 0.05, D - 0.2, WD, W); for (const a of [-1, 1]) P.box(a * (L / 4 - 0.035), 0.762, c * (D / 2 - 0.12), L / 2 - 0.25, 0.034, 0.04, 0x1a5a3b); P.box(c * (L / 2 - 0.12), 0.762, 0, 0.04, 0.034, D - 0.42, 0x1a5a3b);
-      for (let i = 0; i < 7; i++) if (i !== 3) P.box(-L * 0.36 + i * L * 0.12, 0.8, c * (D / 2 - 0.05), 0.014, 0.0015, 0.014, 0xe8e2d0); for (const q of [-0.3, 0, 0.3]) P.box(c * (L / 2 - 0.05), 0.8, q, 0.014, 0.0015, 0.014, 0xe8e2d0); }
-    for (const a of [-1, 0, 1]) for (const c of [-1, 1]) { const px = a * (L / 2 - 0.085), pz = c * (D / 2 - (a ? 0.085 : 0.062)); P.cyl(px, 0.796, pz, 0.066, 0.0065, 0x2a1c14, { seg: n }); P.cyl(px, 0.8025, pz, 0.054, 0.0012, 0x0b0a0a, { seg: n }); P.cyl(px, 0.62, pz, 0.05, 0.13, 0x3a2618, { seg: n, taper: 1.2 }); }
-    P.solid(-L / 2, L / 2, -D / 2, D / 2, H);
-    const BC = [0xe8c23a, 0x2a4f9a, 0xb3342e, 0x5a2a7a, 0xe07a2a, 0x1f6b43, 0x7a1f1f, 0x121212], r = 0.0286, seg = phone() ? 6 : 8; let i = 0;
-    for (let row = 0; row < 5; row++) for (let k = 0; k <= row; k++, i++) { const o = i === 4 ? 7 : i === 11 ? 4 : i % 8, bx = 0.55 + row * 0.0498, bz = (k - row / 2) * 0.0574; P.ball(bx, 0.762 + r, bz, r, BC[o], { seg: seg }); }
-    P.ball(-0.6, 0.762 + r, 0.05, r, 0xf4f0e4, { seg: seg }); P.bar(-1.5, 0.835, -0.42, -0.64, 0.8, 0.035, 0.016, 0xc9a06a); P.box(-0.9, 0.8, D / 2 - 0.045, 0.022, 0.022, 0.022, 0x3a78b0);
-    // the lamp: three shades on a brass bar, two chains to the ceiling. The room's own lamps keep off it (planShop)
-    const top = B.ceil - B.fy, y = Math.min(1.72, top - 0.6); if (y > 1.5) { for (const e of [-0.62, 0, 0.62]) { P.cyl(e, y, 0, 0.17, 0.13, 0x1f5a3a, { seg: 14, taper: 0.42 }); P.cyl(e, y + 0.13, 0, 0.03, 0.05, BRASS, { seg: 8 }); P.cyl(e, y + 0.004, 0, 0.155, 0.004, 0xfff0c8, { seg: 14, glow: true }); } P.rod(0, y + 0.19, 0, 1.6, 0.013, "x", BRASS, 8); for (const e of [-0.55, 0.55]) P.box(e, y + 0.19, 0, 0.009, top - y - 0.2, 0.009, BRASS); }
-    B.lamp(x, z, B.fy + 1.6, { r: 2.6, i: 0.7, color: 0xffe6b0 }); (B.noLamp || (B.noLamp = [])).push([x, z, 1.7]);
-    if (!racked) P.bar(-0.7, 0.813, -D / 2 + 0.05, 0.75, 0.813, -D / 2 + 0.05, 0.02, 0xc9a06a);
-  }
-  if (CBZ.fitoutDraw) CBZ.fitoutDraw("pooltable", function (B, x, z, yaw) { drawPool(B, x, z, yaw, false); });
-  function cueRack(P) { P.box(0, 0.75, 0.02, 0.7, 1.0, 0.03, 0x4a2e1c, { mat: "wood" }); for (let i = 0; i < 5; i++) { const x = -0.24 + i * 0.12; P.cyl(x, 0.5, 0.06, 0.014, 0.72, 0x2a1a12, { seg: 8, taper: 0.7 }); P.cyl(x, 1.22, 0.06, 0.0098, 0.66, 0xd8b480, { seg: 8, taper: 0.62 }); } P.box(0, 0.48, 0.06, 0.7, 0.03, 0.09, 0x4a2e1c, { mat: "wood" }); P.box(0, 1.5, 0.05, 0.7, 0.03, 0.07, 0x4a2e1c, { mat: "wood" }); }
   function barOf(o) { return function (B, F, ctx) {
     const seats = [], K = ctx.K, S = ctx.S; if (!K) return;
     backBarOf(B, F, ctx, o); taps(B, F, ctx, o.metal || CHROME); barStools(B, F, ctx, seats, o.rail || BRASS);
-    if (o.big) o.big(B, F, ctx, seats); if (o.pool !== false && poolTable(B, F, ctx)) wallPiece(B, F, ctx, 0.8, 0.3, cueRack, { low: 0.5 });
+    if (o.big) o.big(B, F, ctx, seats); if (o.pool !== false && poolTable(B, F, ctx)) wallPiece(B, F, ctx, 0.8, 0.3, function (P) { B.kit("cuerack", F.x(P.u(0, 0), P.v(0, 0)), B.fy, F.z(P.u(0, 0), P.v(0, 0)), F.yaw(P.u(0, 1) - P.u(0, 0), P.v(0, 1) - P.v(0, 0))); }, { low: 0.5 });
     const v0 = ctx.wt + 1.6, v1 = K.cIn - K.hIn - 1.6; if (o.bench) for (const s of o.bench === 2 ? [-1, 1] : [B.h(3, 7, 0x5c1) < 0.5 ? 1 : -1]) benchWall(B, F, ctx, s, v0, v1, seats);
     if (o.high) { let n = 0; for (let v = v0 + 1.0; v + 0.9 < v1 && n < o.high; v += 2.3) for (const s of [-1, 1]) if (n < o.high && highTop(B, F, ctx, s * 2.35, v, seats, o.barrel)) n++; }
     if (o.tables !== false) floorTables(B, F, ctx, seats, Object.assign({ max: 8 }, o.tables || {})); walls(B, F, ctx, arts.apply(null, o.art), { pitch: 1.8 }); people(B, seats, 5);

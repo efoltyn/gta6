@@ -28,8 +28,8 @@
                 stockroom in the back corner where the room allows, CCTV,
                 and the set pieces the eager dresser's gates never let land.
 
-   Also registers a CBZ.fitoutDraw verb for the owned-property
-   catalogue: "bar" (the pool table is city/fitout_rooms.js's).
+   Also registers two CBZ.fitoutDraw verbs for the owned-property
+   catalogue: "bar" and "pooltable".
 
    Everything is building-local metres; box y is a CENTRE so the helpers
    below all take a BOTTOM (yb) and add half the height. Deterministic
@@ -308,7 +308,7 @@
     P.span(B, 0.05, 0.69, 0.04, 0.66, y, 0.92, 0xd4d6d4, { solid: true });       // body
     P.span(B, 0.07, 0.67, 0.08, 0.6, y + 0.92, 0.07, 0x9a9ea2);                   // scanner lid
     P.span(B, 0.5, 0.66, 0.5, 0.64, y + 0.92, 0.03, C.dark);                      // control panel
-    P.span(B, 0.52, 0.62, 0.53, 0.61, y + 0.95, 0.008, C.screen, { glow: true });  // its screen
+    P.span(B, 0.52, 0.62, 0.53, 0.61, y + 0.95, 0.008, C.screen, { glow: true, screen: "login" });  // its screen
     P.span(B, 0.1, 0.4, 0.66, 0.9, y + 0.62, 0.02, 0x9a9ea2);                     // output tray
     P.span(B, 0.12, 0.38, 0.68, 0.88, y + 0.64, 0.03, C.paper);                   // printed sheets
     P.span(B, 0.08, 0.66, 0.66, 0.67, y + 0.12, 0.62, 0xbfc2c0);                  // drawer faces
@@ -319,19 +319,10 @@
     P.span(B, 1.2, 1.21, 0.451, 0.46, y + 0.2, 0.55, 0x6a6f74);                   // cabinet door seam
   }
   function waterCooler(B, P) {                   // len 0.45, dep 0.45
-    const y = B.fy;
-    P.span(B, 0.07, 0.39, 0.06, 0.38, y, 1.0, C.white);
-    P.span(B, 0.1, 0.36, 0.09, 0.35, y + 1.0, 0.42, C.water);
-    P.span(B, 0.16, 0.3, 0.15, 0.29, y + 1.42, 0.04, 0x5f8fb5);
-    P.span(B, 0.1, 0.2, 0.38, 0.43, y + 0.82, 0.05, C.blue);                      // cold tap
-    P.span(B, 0.26, 0.36, 0.38, 0.43, y + 0.82, 0.05, C.red);                     // hot tap
-    P.span(B, 0.12, 0.34, 0.38, 0.44, y + 0.55, 0.02, C.grey);                    // drip tray
+    B.kit("watercooler", P.x(0.23, 0.02), B.fy, P.z(0.23, 0.02), P.yaw(0, 1));
   }
   function extinguisher(B, P) {                  // len 0.3, dep 0.22
-    const y = B.fy;
-    P.span(B, 0.02, 0.28, 0.0, 0.02, y + 0.35, 0.62, 0x9a9ea2);                   // wall plate
-    P.span(B, 0.07, 0.23, 0.03, 0.19, y + 0.42, 0.5, C.red);                      // cylinder
-    P.span(B, 0.11, 0.19, 0.07, 0.15, y + 0.92, 0.08, C.dark);                    // head
+    B.kit("extinguisher", P.x(0.15, 0.005), B.fy + 0.35, P.z(0.15, 0.005), P.yaw(0, 1));
   }
   function shelfUnit(B, x, z, yaw, len, salt) {
     // bare boards. (The rows of anonymous taped cartons on them were stock
@@ -341,9 +332,7 @@
     return B.furn("shelf", x, z, yaw, { len: len, deep: 0.45, h: 2.0 });
   }
   function mopBucket(B, x, z) {
-    box(B, x, B.fy, z, 0.36, 0.32, 0.3, C.yellow);
-    box(B, x + 0.1, B.fy + 0.32, z, 0.12, 0.1, 0.26, 0x9a8a3a);                   // wringer
-    box(B, x - 0.06, B.fy + 0.1, z, 0.03, 1.25, 0.03, 0x8a6a3a);                  // handle
+    B.kit("mopbucket", x, B.fy, z, 0);
   }
   function stepladder(B, x, z, alongX) {
     const W = alongX ? function (a, b) { return [a, b]; } : function (a, b) { return [b, a]; };
@@ -1117,6 +1106,7 @@
               box(B, x+a*.28, eY, zc+e*(RACK_SEG/2-.03), .05, 2.2, .05, C.charcoal);
             for (let lv=0; lv<5; lv++) box(B, x, eY+.085+lv*.52, zc, .6, .03, RACK_SEG, C.grey);
           }
+          if (B.info.stocked) continue;                                // the bay came with its files on it
           for (let lv = 0; lv < 4; lv++) {
             const yb = eY + 0.1 + lv * 0.52 + 0.015;
             let u = -RACK_SEG / 2 + 0.08, q = 0;
@@ -1893,7 +1883,7 @@
       const cu = du - st.s * 0.75;
       B.furn("chair", F.x(cu, dv), F.z(cu, dv), F.yaw(st.s, 0), {});
       F.box(B, du + st.s * 0.12, dv, y + 0.76, 0.06, 0.36, 0.56, C.dark);                       // the monitor
-      F.box(B, du + st.s * 0.08, dv, y + 0.8, 0.005, 0.3, 0.5, 0x3f6e58, { glow: true });         // four camera feeds
+      F.box(B, du + st.s * 0.08, dv, y + 0.8, 0.005, 0.3, 0.5, 0x3f6e58, { glow: true, screen: "cctv" });         // four camera feeds
       F.box(B, du, dv - 0.45, y + 0.745, 0.3, 0.02, 0.22, C.paper);                              // the transfer book
       // filing cabinets and a gun safe on the front wall (its windows: low pieces only)
       const fu = st.s > 0 ? st.u0 + 1.5 : st.u1 - 1.5;
@@ -2054,6 +2044,11 @@
     // u = lateral (right of forward), v = forward
     return Frame(x, z, fz, -fx, fx, fz);
   }
+  // its own three shades on one bar; a room's own lamps keep off it (planShop's lampsLater)
+  function poolLight(B, x, z, yaw) {
+    const H = B.ceil - B.fy; if (H < 2.5) { B.light(x, z, { kind: "panel", r: 3.0, i: 0.6, color: 0xfff0d0 }); return; }
+    B.kit("barlight", x, B.ceil, z, yaw, { drop: H - 1.66 }); B.lamp(x, z, B.fy + 1.62, { r: 2.8, i: 0.7, color: 0xffe6b0 }); (B.noLamp || (B.noLamp = [])).push([x, z, 1.7]);
+  }
   if (CBZ.fitoutDraw) {
     CBZ.fitoutDraw("bar", function (B, x, z, yaw) {
       const P = pieceFrame(x, z, yaw || 0), y = B.fy;
@@ -2083,9 +2078,28 @@
       }
       B.lamp(x, z, y + 1.9, { r: 2.4, i: 0.3 });
     });
+    CBZ.fitoutDraw("pooltable", function (B, x, z, yaw) {
+      const P = pieceFrame(x, z, yaw || 0), y = B.fy;
+      // u runs the table's length: swap so the long side lies across `yaw`
+      const L = 2.34, Wd = 1.3, top = y + 0.8;
+      const alongX = Math.abs(P.ax) > 0.5;
+      B.kit("pooltable", x, y, z, yaw || 0, { len: L, wide: Wd, cloth: C.felt, wood: C.walnut });
+      B.solid(x - (alongX ? L : Wd) / 2, x + (alongX ? L : Wd) / 2, z - (alongX ? Wd : L) / 2, z + (alongX ? Wd : L) / 2, y, top + 0.02);
+      // the cues' rack on the nearest wall within reach
+      const S = shellOf(B);
+      const cands = [
+        { d: x - S.x0, ok: true, wx: S.x0, axis: "x", s: 1 }, { d: S.x1 - x, ok: true, wx: S.x1, axis: "x", s: -1 },
+        { d: z - S.z0, ok: true, wz: S.z0, axis: "z", s: 1 }, { d: S.z1 - z, ok: true, wz: S.z1, axis: "z", s: -1 },
+      ].filter(function (c) { return c.ok && c.d > 0.9 && c.d < 2.8; }).sort(function (a, b) { return a.d - b.d; });
+      if (cands.length) {
+        const c = cands[0];
+        B.kit("cuerack", c.axis === "x" ? c.wx : x, y, c.axis === "z" ? c.wz : z, c.axis === "x" ? c.s * Math.PI / 2 : c.s > 0 ? 0 : Math.PI, { wood: C.walnut });
+      }
+      poolLight(B, x, z, yaw || 0);
+    });
   }
 
   // tools / audits
-  CBZ.fitoutWork = { pieceFrame: pieceFrame, planners: ["deskfarm", "meeting", "lobby", "breakroom", "storage", "empty", "shop"],
-                     verbs: ["bar"], bankRooms: bankRooms, _deskGrid: deskGrid, _emptyRead: emptyRead };
+  CBZ.fitoutWork = { poolLight: poolLight, planners: ["deskfarm", "meeting", "lobby", "breakroom", "storage", "empty", "shop"],
+                     verbs: ["bar", "pooltable"], bankRooms: bankRooms, _deskGrid: deskGrid, _emptyRead: emptyRead };
 })();
