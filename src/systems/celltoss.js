@@ -6,8 +6,9 @@
    behind him. The other goes in and takes the place apart with his hands:
    the pillow is felt along its seam and thrown on the floor, the blanket is
    pulled off after it, the mattress goes up on its edge and an arm goes in
-   underneath, and what is on the shelf is swept off it. What he finds goes
-   in a bag and into his pocket. They leave it as it is.
+   underneath, he gets down and feels behind the toilet, and what is on the
+   shelf is swept off it. What he finds goes in a bag and into his pocket. They
+   leave it as it is.
 
    The bed he lifts is the bed that is drawn there: its bedding is pressed
    flat in the wing's baked geometry for the length of it and one loose set
@@ -17,8 +18,20 @@
      CBZ.cellToss.run(cell, {n, why, quiet, done}) -> the search | null
      CBZ.cellToss.inmate(n, dt)     brain_prison.js: where the man stands
      CBZ.cellToss.hooks.push(fn(cell, officer, place) -> [item names])
-                                    place "bed" | "shelf": what is hidden there
+                                    what is hidden there: place is one of
+                                    CBZ.cellToss.PLACES, the only list of them
+     CBZ.cellToss.keeps(n)          the place this man keeps his, or null: on him
      CBZ.cellToss.live()
+
+   THE OFFICER MAY BE YOU (systems/prisonshift.js). Same bed, same shelf, same
+   four places, the same hands; you say what is next and what is taken:
+     CBZ.cellToss.byHand(cell, {say}) -> t        the cell is yours to go through
+     CBZ.cellToss.ask(t) -> {id, label, sub, x, y, z} | null    what is under your hand
+     CBZ.cellToss.go(t, id)         do it          CBZ.cellToss.took(t) -> item name
+     CBZ.cellToss.gone(t)           every place done and nothing lying there
+     CBZ.cellToss.end(t)            you are finished with it
+   Walk off in the middle of something and it is let go of where it is.
+
    The warden orders yours (prisonwarden.js). Theirs are picked in the working
    hours of the day, the men who carry something and are watched first.
    ============================================================ */
@@ -34,7 +47,8 @@
   const pick = (a) => a[(Math.random() * a.length) | 0];
   const sfx = (n, x, z, v, ref) => { if (CBZ.worldSfx) CBZ.worldSfx(n, x, z, { ref: ref || 6, volume: v == null ? 0.6 : v, gap: 0.08 }); };
   const root = () => CBZ.prisonRoot || CBZ.scene;
-  const hooks = [];
+  const hooks = [], PLACES = ["pillow", "bed", "toilet", "shelf"];
+  const posOf = (g) => (g === CBZ.player ? g.pos : g.group.position);
   let T = null;                                                   // one cell at a time
 
   // a point on a cell's front: `t` along it, `off` out of it
@@ -174,15 +188,26 @@
       door: door, mid: (c.oa + c.ob) / 2, side: c.flip ? (-c.half + c.oa) / 2 : (c.ob + c.half) / 2, scans: null, manOut: false, over: false, locked: !!c.locked,
     };
     // is he the kind who keeps it in his bed, or on him
-    t.hides = holds(own) && ((own.id | 0) * 37 + 11) % 10 < 6;
-    const s = c.shelf;
-    t.scans = c._bedV ? null : (function* () {
-      const b = c.bunk; c._bedV = yield* scan(b.x - 0.508, b.x + 0.508, b.top - 0.172, b.top + 0.15, b.z - 1.22, b.z + 1.22);
-      if (s) { const hx = north ? 0.37 : 0.15, hz = north ? 0.15 : 0.37; c._shelfV = yield* scan(s.x - hx, s.x + hx, s.y + 0.012, s.y + 0.31, s.z - hz, s.z + hz); }
-    })();
+    t.keeps = keeps(own); t.scans = survey(c);
     a._job = job(t, stepA); if (w) w._job = job(t, stepB); if (F.endPost) { F.endPost(a); if (w) F.endPost(w); }
     a._slim = 0.28; if (home) { own._toss = t; t.man = { ph: "wait", t: 0 }; }
     T = t; return t;
+  }
+  // the drawn things in it that will have to get out of the way, found over a few frames
+  function survey(c) {
+    const s = c.shelf, north = c.dz !== 0;
+    return c._bedV ? null : (function* () {
+      const b = c.bunk; c._bedV = yield* scan(b.x - 0.508, b.x + 0.508, b.top - 0.172, b.top + 0.15, b.z - 1.22, b.z + 1.22);
+      if (s) { const hx = north ? 0.37 : 0.15, hz = north ? 0.15 : 0.37; c._shelfV = yield* scan(s.x - hx, s.x + hx, s.y + 0.012, s.y + 0.31, s.z - hz, s.z + hz); }
+    })();
+  }
+  /* WHERE HE KEEPS IT. Four men in ten have it on them. The rest have a place,
+     each his own, until it is found once: then he finds another. */
+  function keeps(n) { return holds(n) && ((n.id | 0) * 37 + 11) % 10 < 6 ? PLACES[((n.id | 0) * 53 + 7 + (n._hideN | 0) * 31) % PLACES.length] : null; }
+  // behind the bowl, low, from the open side of it (world/cellblock.js fitOutCell)
+  function loo(c) {
+    const north = c.dz !== 0, IN = 0.32, x = north ? c.x + (c.hx - 0.55) : c.x - c.dx * (c.hx - IN), z = north ? c.z - c.dz * (c.hz - IN) : c.z + (c.hz - 0.55);
+    return { x: x - (north ? 0.27 : 0), y: (c.fy || 0) + 0.32, z: z - (north ? 0 : 0.27), nx: north ? -1 : 0, nz: north ? 0 : -1 };
   }
   function job(t, fn) { return { kind: "toss", step: function (g, dt) { return !t.over && fn(t, g, dt); }, end: function (g) { const B = OB(); if (B) for (const k of ["hands", "bag", "torch"]) B.stop(g, k); if (g === t.a && !t.gone) finish(t); } }; }
 
@@ -190,6 +215,7 @@
      the cell (`near`) the last metre and a half is side-stepped with his face
      to the work: there is no route to a mark against a bed frame. */
   function at(t, g, q, dt, fx, fz, sp, near) {
+    if (g === CBZ.player) return t.loose || yours(q, dt, fx, fz);
     const p = g.group.position, d = Math.hypot(q.x - p.x, q.z - p.z);
     if (q.here !== g && d > (near ? 0.07 : 0.30)) {
       q.t = (q.t || 0) + dt;
@@ -199,11 +225,17 @@
     }
     q.here = g; CBZ.guardStand(g, dt); CBZ.guardFaceTo(g, p.x + fx * 4, p.z + fz * 4, 0.0005, dt); return true;
   }
-  function next(t, ph) { t.ph = ph; t.pt = 0; t.k = 0; t.q = null; }
+  function next(t, ph) {
+    if (t.you) { if (t.undone) t.undone = false; else t.did[t.ph] = true; if (t.ph === "feel") t.did.pillow = t.did.blanket = t.did.lift = true; ph = null; t.s = null; t.loose = false; }
+    t.ph = ph; t.pt = 0; t.k = 0; t.q = null;
+  }
+  // (what is still to be gone through after each place)
+  const AFTER = { pillow: "blanket", bed: "loo", toilet: "to", shelf: "out" };
+  const after = (t, was) => { const n = AFTER[was]; return n === "to" && !t.c.shelf ? "out" : n; };
 
   // ---- the one who goes in
   function stepA(t, g, dt) {
-    const c = t.c, B = OB(), b = t.bed, rs = t.rs, S = SET, p = g.group.position; t.t += dt; t.pt = (t.pt || 0) + dt;
+    const c = t.c, B = OB(), b = t.bed, p = g.group.position; t.t += dt; t.pt = (t.pt || 0) + dt;
     if (t.t > 120) return false;
     falls(t, dt);
     if (t.scans && t.scans.next().done) t.scans = null;
@@ -219,21 +251,46 @@
       if (t.unl && t.pt < 0.9) return true;
       next(t, "in"); return true;
     }
-    const spot = (dx, z, nx, nz) => { if (!t.q) t.q = { x: b.x + rs * dx, z: z }; if (at(t, g, t.q, dt, nx == null ? -rs : nx, nz || 0, 1.9, true)) return true; t.pt = 0; if ((t.q.tt = (t.q.tt || 0) + dt) > 12) next(t, "out"); return false; };
     if (t.ph === "in") {
-      if (!spot(0.86, b.z - 0.86)) return true;
+      if (!spot(t, g, dt, 0.86, b.z - 0.86)) return true;
       if (onBed(b)) {                                             // somebody is on it
         if (!t.up) { t.up = true; say(g, "Off the bunk.", 1.6); }
         if (t.pt < 6) return true;
-        next(t, c.shelf ? "to" : "out"); return true;
+        next(t, "loo"); return true;
       }
       if (t.pt < 0.35) return true;
       t.real = press(c._bedV, b.top - 0.174) > 0; if (t.real) lay(t);
       next(t, t.real ? "pillow" : "feel"); return true;
     }
+    if (work(t, g, dt)) return true;
+    if (t.ph === "bag") {
+      CBZ.guardStand(g, dt);
+      if (!t.k) { t.k = 1; say(g, pick(["What's this?", "Well, well.", "Got something."]), 1.7); B.start(g, "bag", {}); sfx("cloth", p.x, p.z, 0.4); }
+      if (t.pt > 1.9) { t.found = t.found.concat(t.got); t.got = null; next(t, after(t, t.was)); }
+    } else if (t.ph === "to") {                                   // the shelf over the sink
+      const s = c.shelf; if (!t.q) t.q = { x: s.x + s.nx * 0.68, z: s.z + s.nz * 0.68 };
+      if (at(t, g, t.q, dt, -s.nx, -s.nz, 1.9, true)) { if (t.pt0 == null) t.pt0 = t.pt; if (t.pt - t.pt0 > 0.3) { t.pt0 = null; next(t, "shelf"); } }
+      else if (t.pt > 7) { t.pt0 = null; next(t, "out"); }
+    } else if (t.ph === "out") {
+      if (!t.q) { t.q = { x: t.door.x, z: t.door.z }; }
+      if (!t.k) { t.k = 1; if (!t.quiet) say(g, t.found.length ? pick(["Look at that.", "Bag it. We're done."]) : pick(["Clean.", "Nothing.", "Clean it up."]), 1.6); }
+      if (at(t, g, t.q, dt, c.dx, c.dz) || t.pt > 9) { finish(t); return false; }
+    }
+    return true;
+  }
+  // beside the bed, at `z` along it, square to it
+  function spot(t, g, dt, dx, z, nx, nz) {
+    if (!t.q) t.q = { x: t.bed.x + t.rs * dx, z: z };
+    if (at(t, g, t.q, dt, nx == null ? -t.rs : nx, nz || 0, 1.9, true)) return true;
+    t.pt = 0; if ((t.q.tt = (t.q.tt || 0) + dt) > 12) next(t, "out"); return false;
+  }
+  /* THE WORK ITSELF, a place at a time, by whoever is doing it: true while
+     this is one of those. Each ends in next(). */
+  function work(t, g, dt) {
+    const c = t.c, B = OB(), b = t.bed, rs = t.rs, p = posOf(g);
     if (t.ph === "pillow") {                                      // felt along its seam, and on the floor with it
-      if (!spot(0.86, b.z - 0.86, -rs, -0.12)) return true;
-      const u = t.pt, S1 = S || SET;
+      if (!spot(t, g, dt, 0.86, b.z - 0.86, -rs, -0.12)) return true;
+      const u = t.pt, S1 = SET;
       if (!t.k) {
         t.k = 1;
         // the pillow's own place, up off the bed and toward him, and his two hands on the ends of it
@@ -250,9 +307,10 @@
         if (t.k === 2) { const up = smooth((u - 0.35) / 0.5), thr = smooth((u - 1.55) / 0.22); S1.pillow.position.set(b.x + rs * (0.20 * up + 0.30 * thr), b.top + 0.06 + 0.40 * up + 0.05 * thr, b.z - 1.0 + 0.45 * thr); S1.pillow.rotation.set(0, 0, -rs * 0.45 * up); }
         if (u > 1.77) { t.k = 3; t.fall = [{ o: S1.pillow, vx: rs * 1.5, vy: 0.7, vz: 1.7, rest: 0.08, rz: -rs * 2.2 }]; }
       }
-      if (u > 2.05) { B.stop(g, "hands"); next(t, "blanket"); }
+      if (u > 1.2) slip(t);
+      if (u > 2.05) { B.stop(g, "hands"); next(t, t.got ? "bag" : "blanket"); }
     } else if (t.ph === "blanket") {                              // both hands in it, and off
-      if (!spot(0.86, b.z + 0.15)) return true;
+      if (!spot(t, g, dt, 0.86, b.z + 0.15)) return true;
       const pull = smooth((t.pt - 0.45) / 0.55), S1 = SET;
       if (!t.k) {
         t.k = 1; const y0 = b.top + 0.05, f = function (o, s) { const u = smooth((t.pt - 0.45) / 0.55); o.p.set(b.x + rs * (0.38 + 0.30 * u), y0 + 0.30 * Math.sin(Math.PI * Math.min(1, u * 0.8)), b.z + 0.15 + rs * s * 0.16 + 0.42 * u); o.n.set(rs * 0.15, 1, 0); o.f.set(-rs, -0.45, 0); o.pose = "grip"; return t.pt > 1.02 ? false : undefined; };
@@ -268,7 +326,7 @@
       }
       if (t.pt > 1.45) { B.stop(g, "hands"); next(t, "lift"); }
     } else if (t.ph === "lift") {                                 // up on its edge, an arm in under it, his head down to see
-      if (!spot(0.86, b.z - 0.05)) return true;
+      if (!spot(t, g, dt, 0.86, b.z - 0.05)) return true;
       const UP = 1.02, u = t.pt, S1 = SET;
       if (u > 0.4 && u < 3.55) { t.th = UP * smooth((u - 0.4) / 0.85); t.om = 0; }
       else if (t.th > 0) { t.om += (6.5 * Math.cos(t.th) + 1) * dt; t.th -= t.om * dt; if (t.th <= 0) { if (t.om > 1.1) { sfx("metal_hit", b.x, b.z, 0.30, 7); sfx("cloth", b.x, b.z, 1, 8); t.om *= -0.16; t.th = 0.001; } else { t.th = 0; t.om = 0; } } }
@@ -283,43 +341,52 @@
         t.k = 1; t.s = B.start(g, "hands", { lean: 0.86, nod: -0.05,
           l: function (o) { if (t.pt > 3.55) return false; edge(o, -0.05 + rs * 0.24); },
           r: function (o) {                                       // helps it up, then goes in under
-            if (t.pt > 3.4) return false; if (t.pt < 1.35) { edge(o, -0.05 - rs * 0.24); return; }
+            if (t.pt > 3.4 || t.holding) return false; if (t.pt < 1.35) { edge(o, -0.05 - rs * 0.24); return; }
             const s = smooth((t.pt - 1.35) / 0.3), w = Math.sin((t.pt - 1.65) * 2.5); o.p.set(b.x + rs * (0.34 - 0.10 * s), b.top - 0.115 + 0.012 * Math.sin(t.pt * 11), b.z - 0.05 - rs * 0.20 + 0.27 * w); o.n.set(0, 1, 0); o.f.set(-rs, -0.05, 0.25 * w); o.pose = "plant";
           } });
         sfx("cloth", b.x, b.z, 0.8);
       }
       if (t.s) { const lo = u > 1.3 && u < 3.35; t.s.o.low = lo; t.s.o.lean = lo ? 0.66 : u < 0.5 ? 0.86 : 0.42; t.s.o.nod = lo ? -0.15 : 0; }
-      if (u > 1.9 && t.k === 1) { t.k = 2; look(t, "bed"); }
-      if (u > (t.got ? 2.6 : 3.4) && t.k === 2) { t.k = 3; t.pt = Math.max(t.pt, 3.4); }
-      if (t.pt > 4.35) { B.stop(g, "hands"); if (t.got) next(t, "bag"); else next(t, c.shelf ? "to" : "out"); }
+      if (u > 1.9 && t.k === 1) { t.k = 2; look(t, "bed", b.x + rs * 0.20, b.top - MH + 0.02, b.z - 0.10); }
+      // (yours stays up on one hand while the other goes in for it)
+      t.holding = !!t.you && !!t.got && t.k === 2 && u > 2.5; if (t.holding) t.pt = 2.5;
+      else if (u > (t.got ? 2.6 : 3.4) && t.k === 2) { t.k = 3; t.pt = Math.max(t.pt, 3.4); }
+      if (t.pt > 4.35) { B.stop(g, "hands"); next(t, t.got ? "bag" : after(t, "bed")); }
     } else if (t.ph === "feel") {                                 // pressed along with both palms, end to end
-      if (!spot(0.86, b.z - 0.40)) return true;
+      if (!spot(t, g, dt, 0.86, b.z - 0.40)) return true;
       if (!t.k) {
         t.k = 1; const f = function (o, s) { const w = Math.sin(t.pt * 1.7), q = Math.abs(Math.sin(t.pt * 5.1)); o.p.set(b.x + rs * 0.32, b.top + 0.045 + 0.03 * q, b.z - 0.40 + rs * s * 0.17 + 0.25 * w); o.n.set(0, 1, 0); o.f.set(-rs, -0.1, 0); o.pose = "plant"; };
         B.start(g, "hands", { lean: 0.84, nod: -0.05, l: (o) => f(o, 1), r: (o) => f(o, -1) }); sfx("cloth", b.x, b.z, 0.6);
       }
-      if (t.pt > 1.6 && t.k === 1) { t.k = 2; look(t, "bed"); }
-      if (t.pt > 3.2) { B.stop(g, "hands"); if (t.got) next(t, "bag"); else next(t, c.shelf ? "to" : "out"); }
-    } else if (t.ph === "bag") {
-      CBZ.guardStand(g, dt);
-      if (!t.k) { t.k = 1; say(g, pick(["What's this?", "Well, well.", "Got something."]), 1.7); B.start(g, "bag", {}); sfx("cloth", p.x, p.z, 0.4); }
-      if (t.pt > 1.9) { t.found = t.found.concat(t.got); t.got = null; next(t, t.was === "shelf" || !c.shelf ? "out" : "to"); }
-    } else if (t.ph === "to") {                                   // the shelf over the sink
-      const s = c.shelf; if (!t.q) t.q = { x: s.x + s.nx * 0.68, z: s.z + s.nz * 0.68 };
-      if (at(t, g, t.q, dt, -s.nx, -s.nz, 1.9, true)) { if (t.pt0 == null) t.pt0 = t.pt; if (t.pt - t.pt0 > 0.3) { t.pt0 = null; next(t, "shelf"); } }
-      else if (t.pt > 7) { t.pt0 = null; next(t, "out"); }
-    } else if (t.ph === "shelf") sweep(t, g, dt, b);
-    else if (t.ph === "out") {
-      if (!t.q) { t.q = { x: t.door.x, z: t.door.z }; }
-      if (!t.k) { t.k = 1; if (!t.quiet) say(g, t.found.length ? pick(["Look at that.", "Bag it. We're done."]) : pick(["Clean.", "Nothing.", "Clean it up."]), 1.6); }
-      if (at(t, g, t.q, dt, c.dx, c.dz) || t.pt > 9) { finish(t); return false; }
-    }
+      if (t.pt > 1.6 && t.k === 1) { t.k = 2; look(t, "bed", b.x + rs * 0.22, b.top + 0.02, b.z - 0.20); if (!t.got) look(t, "pillow", b.x + rs * 0.22, b.top + 0.02, b.z - 0.70); }
+      if (t.pt > 3.2) { B.stop(g, "hands"); if (t.was === "pillow") t.was = "bed"; next(t, t.got ? "bag" : after(t, "bed")); }
+    } else if (t.ph === "loo") {                                  // down on his haunches, and an arm in behind the bowl
+      const L = t.loo || (t.loo = loo(c)); if (!t.q) t.q = { x: L.x + L.nx * 0.56, z: L.z + L.nz * 0.56 };
+      if (!at(t, g, t.q, dt, -L.nx, -L.nz, 1.9, true)) { t.pt = 0; if ((t.q.tt = (t.q.tt || 0) + dt) > 7) next(t, after(t, "toilet")); return true; }
+      if (!t.k) {
+        t.k = 1; const rx = L.nz, rz = -L.nx;                       // (his right as he faces it)
+        t.s = B.start(g, "hands", { lean: 0.62, nod: 0.10, low: true, r: function (o) {
+          const u = t.pt, s = smooth((u - 0.35) / 0.35), w = Math.sin((u - 0.6) * 4.2) * s; if (u > 1.75) return false;
+          o.p.set(L.x + L.nx * 0.16 * (1 - s) + rx * 0.10 * w, L.y + 0.05 * (1 - s) + 0.05 * Math.abs(w), L.z + L.nz * 0.16 * (1 - s) + rz * 0.10 * w); o.n.set(rx, 0.35, rz); o.f.set(-L.nx, -0.25, -L.nz); o.pose = "plant";
+        } });
+      }
+      if (t.pt > 0.75 && t.k === 1) { t.k = 2; sfx("metal_hit", L.x, L.z, 0.22, 5); }
+      if (t.pt > 1.35 && t.k === 2) { t.k = 3; look(t, "toilet", L.x + L.nx * 0.24, (c.fy || 0) + 0.02, L.z + L.nz * 0.24); }
+      if (t.s && t.pt > 1.75) { t.s.o.low = false; t.s.o.lean = 0.1; }
+      if (t.pt > 2.15) { B.stop(g, "hands"); next(t, t.got ? "bag" : after(t, "toilet")); }
+    } else if (t.ph === "shelf") {
+      const s = c.shelf;
+      if (t.you) { if (!t.q) t.q = { x: s.x + s.nx * 0.68, z: s.z + s.nz * 0.68 }; if (!at(t, g, t.q, dt, -s.nx, -s.nz)) { t.pt = 0; return true; } }
+      sweep(t, g, dt, b);
+    } else return false;
     return true;
   }
+  // what he had in the pillow drops out of the slip, where the pillow was
+  function slip(t) { const b = t.bed; if (!t.felt) { t.felt = true; look(t, "pillow", b.x + t.rs * 0.10, b.top + 0.02, b.z - 0.92); } }
   // everything on the shelf, along it and off the end
   function sweep(t, g, dt, b) {
     const c = t.c, s = c.shelf, B = OB(), n = c.dz !== 0, ax = n ? 1 : 0, az = n ? 0 : 1, half = 0.33;
-    CBZ.guardStand(g, dt); CBZ.guardFaceTo(g, g.group.position.x - s.nx * 4, g.group.position.z - s.nz * 4, 0.001, dt);
+    if (!t.you) { CBZ.guardStand(g, dt); CBZ.guardFaceTo(g, g.group.position.x - s.nx * 4, g.group.position.z - s.nz * 4, 0.001, dt); }
     // from his right to his left
     const rx = s.nz, rz = -s.nx, sg = rx * ax + rz * az > 0 ? 1 : -1;
     if (!t.k) {
@@ -341,7 +408,7 @@
       t.items.splice(i, 1); OF().drop(q.o, q.o.position.x, q.o.position.y, q.o.position.z, s.nx * (0.7 + 0.5 * Math.random()) - rx * 0.9, 0.5, s.nz * (0.7 + 0.5 * Math.random()) - rz * 0.9, c.fy || 0, 150);
       sfx("cloth", s.x, s.z, 0.3);
     }
-    if (t.k === 1 && t.pt > 1.5) { t.k = 2; look(t, "shelf"); }
+    if (t.k === 1 && t.pt > 1.5) { t.k = 2; look(t, "shelf", s.x + s.nx * 0.05, s.y + 0.012, s.z + s.nz * 0.05); }
     if (t.pt > 1.95) { B.stop(g, "hands"); t.was = "shelf"; next(t, t.got ? "bag" : "out"); }
   }
   // small free fall for the pillow
@@ -352,13 +419,16 @@
       if (o.position.y <= q.rest) { o.position.y = q.rest; if (q.vy < -1.5) { q.vy *= -0.18; q.vx *= 0.35; q.vz *= 0.35; q.rz *= 0.2; sfx("cloth", o.position.x, o.position.z, 0.5); } else { q.down = true; o.rotation.z = Math.round(o.rotation.z / Math.PI) * Math.PI + 0.06; } }
     }
   }
-  // is there anything in it: what other files hid there, and what the man keeps in his bed
-  function look(t, place) {
-    let got = [];
+  // is there anything in it: what other files hid there, and what the man keeps there. It lies at x, y, z
+  function look(t, place, x, y, z) {
+    // (let fall on it before you had it: it is still under there)
+    if (t.under && place === "bed") { t.got = t.under; t.under = null; t.lies = { x: x, y: y, z: z }; t.was = place; lie(t); return; }
+    let got = []; t.his = null;
     for (const h of hooks) { try { const r = h(t.c, t.a, place); if (r && r.length) got = got.concat(r); } catch (e) {} }
     // (an easy officer pats and lets it lie as often as not)
-    if (place === "bed" && t.hides && holds(t.own) && !(OF().temper(t.a).name === "easy" && ((t.own.id | 0) + ((now() / 60) | 0)) % 2)) got = got.concat(SN().strip(t.own));
+    if (t.keeps === place && holds(t.own) && (t.you || !(OF().temper(t.a).name === "easy" && ((t.own.id | 0) + ((now() / 60) | 0)) % 2))) { got = got.concat(SN().strip(t.own, t.you)); t.own._hideN = (t.own._hideN | 0) + 1; t.his = got.slice(); }
     t.got = got.length ? got : null; t.was = place;
+    if (t.you && t.got) { t.lies = { x: x, y: y, z: z }; lie(t); }
   }
 
   // ---- the one who has the man
@@ -393,7 +463,7 @@
       if (!m.patted && m.t < 7) return true;                       // (the verb has them both)
       if (!m.told) {
         m.told = true; m.ph = "wall2"; t.bq = null;
-        if (holds(n) && !t.hides) { const got = SN().strip(n); if (got.length) { t.found = t.found.concat(got); say(g, "On you? Really?", 1.7); const B = OB(); if (B) B.start(g, "bag", {}); } }
+        if (holds(n) && !t.keeps) { const got = SN().strip(n); if (got.length) { t.found = t.found.concat(got); say(g, "On you? Really?", 1.7); const B = OB(); if (B) B.start(g, "bag", {}); } }
       }
       return true;
     }
@@ -409,7 +479,7 @@
     if (t.over || !m || n.cuffed || n._lawBy || n.aiState === "fight" || t !== T) { release(t, n); return null; }
     if (m.ph === "wait" || (m.ph === "out" && (m.no || m.t < 0.6))) {
       if (m.ph === "wait") return null;
-      if (tg && tg.set) tg.set(p.x, 0, p.z); const w = t.w && t.w.group.position; if (w) { n._faceYaw = Math.atan2(w.x - p.x, w.z - p.z); n._faceTTL = 0.3; } return 0;
+      if (tg && tg.set) tg.set(p.x, 0, p.z); const w = t.you ? CBZ.player.pos : t.w && t.w.group.position; if (w) { n._faceYaw = Math.atan2(w.x - p.x, w.z - p.z); n._faceTTL = 0.3; } return 0;
     }
     n.pause = 0; n.social = null; n._goHome = null; if (n.aiState !== "wander") { n.aiState = "wander"; n.aiTimer = 2; }
     if ((n._propSeat || n._propBed) && CBZ.propStand) { try { CBZ.propStand(n); } catch (e) {} n._bunkGiveUp = Math.max(n._bunkGiveUp || 0, 60); return 0; }
@@ -433,27 +503,138 @@
   function release(t, n) { n = n || t.n; if (n && n !== "player" && n._toss === t) { n._toss = null; const B = OB(); if (B) B.stop(n, "hands"); if (n.char) { n.char.handsUp = false; } } }
 
   function finish(t) {
-    if (t.gone) return; t.gone = true; t.over = true; t.a._slim = 0;
+    if (t.gone) return; t.gone = true; t.over = true; t.a._slim = 0; if (t.you) leave(t);
     // whatever was in the air is on the floor
     if (t.fall) for (const q of t.fall) if (!q.down) q.o.position.y = q.rest;
     if (t.items) for (const q of t.items) OF().drop(q.o, q.o.position.x, q.o.position.y, q.o.position.z, 0, 0, 0, t.c.fy || 0, 150);
     if (SET && t.real) {
       SET.hinge.rotation.z = 0;
       if (t.ph === "pillow" && t.k === 2) SET.pillow.position.y = 0.08;
-      if (t.ph === "blanket" && t.k === 2) { SET.blanket.position.set(t.bx + t.rs * 1.02, 0.09, t.bz + 0.62); SET.blanket.rotation.set(0, 0.5 * t.rs, 0); SET.blanket.scale.set(0.58, 2.4, 0.60); }
+      if (t.ph === "blanket" && t.k === 2) heap(t);
     }
     t.c._tossed = now() + 0.01;
-    const n = t.n === "player" ? null : t.own, w = t.w, held = t.man && t.man.ph !== "wait"; release(t);
+    const n = t.n === "player" ? null : t.own, w = t.w, held = t.man && t.man.ph !== "wait" && (!t.you || !!n && n._toss === t); release(t);
     for (const g of [t.a, w]) if (g && g._job && g._job.kind === "toss") { g._job = null; g._returning = true; const B = OB(); if (B) B.stop(g, "hands"); }
     if (T === t) T = null; lastT = now();
     if (n && !n.dead && !n.escaped && !n.cuffed && !n._lawBy) {
       if (t.found.length && w && !w.dead && !(w.ko > 0) && CBZ.prisonBrain && CBZ.prisonBrain.beginCase) { try { CBZ.prisonBrain.beginCase(w, n, "report"); } catch (e) {} }
-      else if (held) { if (w && !t.quiet) say(w, "Back inside.", 1.4); if (CBZ.cellblock.sendHome) CBZ.cellblock.sendHome(n); }
+      else if (held) { if (w && !t.quiet) say(w, "Back inside.", 1.4); else if (t.you && g0.state === "playing") t.say("Back inside.", 1.3); if (CBZ.cellblock.sendHome) CBZ.cellblock.sendHome(n); }
       if (!t.found.length && held && n.stress != null) n.stress = Math.min(1, n.stress + 0.1);
     }
     if (t.unl && t.locked && CBZ.cellblock.setDoor && !inside(t.c, CBZ.player.pos)) CBZ.cellblock.setDoor(t.c, true);
     if (t.done) t.done(t.found);
   }
+  // ---------------------------------------------------------------- YOU GO IN
+  const _d = new V3();
+  /* Your feet: the last step to where any officer stands for it, and still
+     there while your hands are busy. Pushing off (youTick) ends it. */
+  function yours(q, dt, fx, fz) {
+    const P = CBZ.player, p = P.pos, ch = CBZ.playerChar; if (q.px == null) { q.px = p.x; q.pz = p.z; }       // (his own line there: the bed frame would hold him off it)
+    const d = Math.hypot(q.x - q.px, q.z - q.pz), k = d < 0.03 ? 1 : Math.min(1, 1.9 * dt / d);
+    if (k === 1) q.here = true;
+    p.x = q.px += (q.x - q.px) * k; p.z = q.pz += (q.z - q.pz) * k;
+    if (ch && ch.group) {
+      const want = Math.atan2(fx, fz), y = ch.group.rotation.y; let a = want - y; a = Math.atan2(Math.sin(a), Math.cos(a)); q.t = (q.t || 0) + dt;
+      ch.group.position.x = p.x; ch.group.position.z = p.z; ch.group.rotation.y = y + a * (1 - Math.exp(-11 * dt));
+      // through his eyes they go to the work once, and are yours again
+      if (CBZ.fpsActive && CBZ.fpsActive() && CBZ.fps && CBZ.cam && q.t < 0.7) { const e = 1 - Math.exp(-5 * dt); let b = Math.atan2(-fx, -fz) - CBZ.cam.yaw; b = Math.atan2(Math.sin(b), Math.cos(b)); CBZ.cam.yaw += b * e; CBZ.fps.fp += (-0.85 - CBZ.fps.fp) * e; }
+    }
+    return !!q.here;
+  }
+  function byHand(c, o) {
+    if (T || !c || !c.bunk || c.fy || !OB() || !CBZ.playerChar) return null;
+    if (bedOf && bedOf !== c) make(bedOf); else if (c._tossed) make(c);
+    const n = c.owner, own = n && n !== "player" && n.group && !n.dead && !n.escaped ? n : null, north = c.dz !== 0;
+    const t = { c: c, you: true, a: CBZ.player, w: null, n: own, own: own, why: "you", t: 0, pt: 0, ph: null, did: {}, bed: c.bunk, rs: north ? 1 : c.dx, th: 0, om: 0, found: [], done: null, quiet: true, say: (o && o.say) || function () {},
+      door: face(c, (c.oa + c.ob) / 2, 1.25), mid: (c.oa + c.ob) / 2, side: c.flip ? (-c.half + c.oa) / 2 : (c.ob + c.half) / 2, manOut: true, over: false, keeps: keeps(own), scans: survey(c), push: 0 };
+    T = t; return t;
+  }
+  // his own man, still in there
+  function inThere(t) { const n = t.own; return n && !n.dead && !n.escaped && !n.cuffed && !(n.ko > 0) && !(t.man && t.man.ph === "wall") && inside(t.c, n.group.position) ? n : null; }
+  const WORDS = { pillow: "Check the pillow", blanket: "Pull the blanket", lift: "Lift the mattress", feel: "Feel the bed", loo: "Behind the toilet", shelf: "Search the shelf" };
+  const bedStep = (t) => (t.did.pillow ? t.did.blanket ? t.did.lift ? null : "lift" : "blanket" : t.real === false ? "feel" : "pillow");
+  const _ask = { id: "", label: "", sub: "", x: 0, y: 0, z: 0 };
+  function ask(t) {
+    if (!t || t.over || (t.ph && !t.holding)) return null;
+    const c = t.c, p = CBZ.player.pos, b = t.bed, A = _ask; if (Math.abs((p.y || 0) - (c.fy || 0)) > 1.2) return null;
+    if (t.got && t.lies) { if (!t.holding && Math.hypot(t.lies.x - p.x, t.lies.z - p.z) > 1.7) return null; A.id = "take"; A.label = "Take"; A.sub = t.got[0]; A.x = t.lies.x; A.y = t.lies.y + 0.05; A.z = t.lies.z; return A; }
+    A.sub = ""; const n = inThere(t);
+    if (n) { const q = n.group.position; if (Math.hypot(q.x - p.x, q.z - p.z) > 3.4 || (t.man && t.man.t < (t.man.no ? 3.2 : 6))) return null; A.id = "man"; A.label = "Order him out"; A.x = q.x; A.y = (q.y || 0) + 1.45; A.z = q.z; return A; }
+    if (!inside(c, p)) return null;
+    // whichever of them you are nearest to, and turned to
+    let id = null, bd = 1.9; const L = t.loo || (t.loo = loo(c)), cam = CBZ.camera, bs = bedStep(t); if (cam) cam.getWorldDirection(_d);
+    const by = function (k, x, y, z) { const dx = x - p.x, dz = z - p.z, l = Math.hypot(dx, dz), f = Math.hypot(_d.x, _d.z) || 1, s = l * (l < 0.3 || (dx * _d.x + dz * _d.z) / (l * f) > 0.4 ? 0.7 : 1.35); if (s < bd) { bd = s; id = k; A.x = x; A.y = y; A.z = z; } };
+    if (bs) by(bs, b.x + t.rs * 0.40, b.top + 0.08, bs === "pillow" ? b.z - 0.95 : bs === "blanket" ? b.z + 0.2 : b.z - 0.05);
+    if (!t.did.loo) by("loo", L.x, L.y, L.z);
+    if (c.shelf && !t.did.shelf) by("shelf", c.shelf.x, c.shelf.y, c.shelf.z);
+    if (!id) return null; A.id = id; A.label = WORDS[id]; return A;
+  }
+  function go(t, id) {
+    if (!t || t.over || (t.ph && id !== "take")) return false;
+    if (id === "man") {
+      const n = inThere(t), again = !!t.man; if (!n) return false;
+      if ((n._propSeat || n._propLie || n._propBed) && CBZ.rest && CBZ.rest.up) { try { CBZ.rest.up(n); } catch (e) {} }
+      // a man who has something in there, and the nerve for it, will not, the first time
+      const no = !again && !!t.keeps && ((n.ratings && n.ratings.fighting) || 40) > 62 && ((n.id | 0) * 13) % 10 < 5;
+      n._toss = t; t.man = { ph: "out", t: 0, no: no, again: again };
+      const s = outName(n); t.say(again ? "I won't ask again. Out." : (s ? s + ". " : "") + pick(["Step out. Hands on the bars.", "Out. Face the bars."]), 2.1); return true;
+    }
+    if (!WORDS[id]) return false;
+    if (id !== "loo" && id !== "shelf") {
+      while (t.scans) if (t.scans.next().done) t.scans = null;
+      if (onBed(t.bed)) { t.say("Off the bunk.", 1.5); for (const n of CBZ.npcs || []) if (n && n.group && (n._propLie || n._propBed) && CBZ.rest && CBZ.rest.up && Math.hypot(n.group.position.x - t.bed.x, n.group.position.z - t.bed.z) < 1.4) try { CBZ.rest.up(n); } catch (e) {} return false; }
+      if (t.real == null) { t.real = press(t.c._bedV, t.bed.top - 0.174) > 0; if (t.real) lay(t); else id = "feel"; }
+    } else while (t.scans) if (t.scans.next().done) t.scans = null;
+    t.ph = id; t.pt = 0; t.k = 0; t.q = null; t.push = 0; t.loose = false; t.felt = false; return true;
+  }
+  // the thing itself, lying where he left it
+  function lie(t) {
+    const B = OB(), L = t.lies; unlie(t); if (!t.got || !t.got.length || !B.thing) return;
+    const o = t.thing = B.thing(t.got[0]); root().add(o); o.scale.setScalar(1); o.position.set(L.x, L.y + 0.012, L.z); o.rotation.set(Math.PI / 2, 0, 0.7);
+  }
+  function unlie(t) { if (t.thing) { OB().put(t.thing); t.thing = null; } }
+  // out of its place and into your hand
+  function took(t) {
+    if (!t || !t.got) return null; const it = t.got.shift(); t.found.push(it); unlie(t);
+    if (t.got.length) lie(t); else { t.got = null; t.lies = null; }
+    return it;
+  }
+  const gone = (t) => !!t && !t.ph && !t.got && !bedStep(t) && !!t.did.loo && (!t.c.shelf || !!t.did.shelf);
+  // your hand is back at your side: what you were in the middle of drops
+  function stopWork(t) {
+    const B = OB(), S = SET; t.push = 0;
+    if (t.ph === "shelf") return;                                 // (the arm is already along it)
+    if (t.ph === "lift") {
+      if (t.th > 0) {
+        if (t.k < 2 || t.got) t.undone = true; if (t.got) { t.under = t.got; t.got = null; unlie(t); }
+        t.holding = false; t.loose = true; t.k = 3; t.pt = Math.max(t.pt, 3.56); return;
+      }
+    } else if (t.ph === "pillow" && t.k === 2) { slip(t); t.did.pillow = true; t.fall = [{ o: S.pillow, vx: t.rs * 0.9, vy: 0, vz: 0.4, rest: 0.08, rz: -t.rs * 1.6 }]; }
+    else if (t.ph === "blanket" && t.k === 2) { t.did.blanket = true; heap(t); }
+    B.stop(CBZ.player, "hands"); t.ph = null; t.k = 0; t.q = null; t.s = null;
+  }
+  function heap(t) { SET.blanket.position.set(t.bx + t.rs * 1.02, 0.09, t.bz + 0.62); SET.blanket.rotation.set(0, 0.5 * t.rs, 0); SET.blanket.scale.set(0.58, 2.4, 0.60); }
+  function youTick(t, dt) {
+    if (t.scans && t.scans.next().done) t.scans = null;
+    falls(t, dt); t.t += dt;
+    const m = t.man, n = t.own;
+    if (m && n) {
+      m.t += dt;
+      if (m.no && m.t > 1.4 && !m.said) { m.said = true; say(n, pick(["For what?", "Nah. I'm good here.", "You got no reason."]), 2); }
+    }
+    if (!t.ph) return;
+    const P = CBZ.player;
+    t.push = (P.speed || 0) > 1.2 && t.q && t.q.here ? t.push + dt : 0;
+    if (t.push > 0.35 && !t.loose) { stopWork(t); if (!t.ph) return; }
+    t.pt += dt; work(t, P, dt);
+  }
+  // done with it, or taken off it: what you left lying he has back
+  function leave(t) {
+    const B = OB(); if (B) B.stop(CBZ.player, "hands"); unlie(t); t.got = t.got || t.under;
+    if (t.got && t.his && t.own && t.own.loadout && t.own.loadout.items) for (const it of t.got) if (t.his.indexOf(it) >= 0) t.own.loadout.items.push(it);
+    t.got = null;
+  }
+
   // is anybody lying or sitting on this bed
   function onBed(b) {
     const on = (p) => p && Math.abs(p.x - b.x) < 0.52 && Math.abs(p.z - b.z) < 1.25 && Math.abs((p.y || 0) - (b.fy || 0)) < 1.4;
@@ -488,6 +669,7 @@
       if (onBed(c.bunk) || (!seen(c) && now() - (c._tossed || 0) > 20)) make(c);
     }
     const S = CBZ.prisonSchedule; if (T || !S || !S.enabled() || g0.state !== "playing" || S.countLive() || S.searching()) return;
+    if (CBZ.prisonShift && CBZ.prisonShift.tossing()) return;                              // (that one is yours)
     if (CBZ.lockdownActive && CBZ.lockdownActive() || CBZ.lawSerious && CBZ.lawSerious()) return;
     const h = S.hour(); if (!((h > 8.6 && h < 11.4) || (h > 13.4 && h < 17.2) || (h > 18.6 && h < 20.2)) || now() - lastT < 170 || now() < 60) return;
     if (Math.random() > 0.16) return;
@@ -503,11 +685,12 @@
   CBZ.onUpdate(19.25, function (dt) {
     if (!g0 || g0.mode !== "escape") return;
     if (newRun && newRun()) reset();
-    if (T && (CBZ.lockdownActive && CBZ.lockdownActive() || T.a.dead || T.a.ko > 0 || !T.a._job || T.a._job.kind !== "toss")) finish(T);
+    if (T && T.you) { if (T.a.dead || g0.role !== "cop") finish(T); else youTick(T, dt); }
+    else if (T && (CBZ.lockdownActive && CBZ.lockdownActive() || T.a.dead || T.a.ko > 0 || !T.a._job || T.a._job.kind !== "toss")) finish(T);
     slow -= dt; if (slow > 0) return; slow = 2; tick();
   });
   if (CBZ.jailBoost && CBZ.jailBoost.onStateExit) CBZ.jailBoost.onStateExit(reset, ["title", "won", "lost"]);
   if (CBZ.onPrisonDown) CBZ.onPrisonDown(function () { T = null; bedOf = null; if (SET) for (const m of [SET.root, SET.blanket, SET.pillow]) if (m.parent) m.parent.remove(m); });
 
-  CBZ.cellToss = { run: run, inmate: inmate, hooks: hooks, live: function () { return T; }, make: make, reset: reset };
+  CBZ.cellToss = { run: run, inmate: inmate, hooks: hooks, PLACES: PLACES, keeps: keeps, byHand: byHand, ask: ask, go: go, took: took, gone: gone, end: finish, live: function () { return T; }, make: make, reset: reset };
 })();

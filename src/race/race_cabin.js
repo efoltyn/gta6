@@ -117,6 +117,7 @@
     K.box([SX, 0.47, -0.352], [0.055, 0.055, 0.02], 0x9a9ea5, 0, B.chest);                         // the buckle
     K.box([SX, 0.665, -0.372], [0.13, 0.05, 0.008], 0xffffff, DYE.trim, B.chest, [0.03, 0, 0]);     // a sponsor's patch across the chest
 
+    if (fp) for (const s of [1, -1]) K.box([SX + s * 0.05, 1.206, 0.012], [0.014, 0.066, 0.012], 0x2a2c30, 0, B.body, [0.1, 0, 0]);          // the mirror's two hangers, off the roof bar
     if (!fp) {
       // HANS yoke and its tethers
       K.box([SX, 0.832, -0.515], [0.22, 0.05, 0.10], 0x141516, 0, B.chest, [-0.2, 0, 0]);
@@ -184,6 +185,21 @@
     };
     m.customProgramCacheKey = () => "raceMan";
     return m;
+  }
+
+  /* THE MIRROR is race_car.js's (it draws what is behind into it); where it
+     hangs is the driver's business: a wide one, level, straight ahead of him at
+     the top of the windscreen, slim enough to see under. The picture is cropped
+     to the shape, never squeezed: the strip with the road and the cars in it. */
+  const PANE = { w: 0.240, h: 0.030, y: 1.160, z: 0.0, low: 0.17, high: 0.17 + 0.030 / 0.240 * 0.325 / 0.061 };
+  function hang(cockpit) {
+    const g = cockpit && cockpit.children.find((q) => q.children.length > 1 && q.children[0].material && q.children[0].material.map && q.children[0].material.map.isRenderTargetTexture);
+    if (!g || g.userData.hung) return; g.userData.hung = true;
+    const face = g.children[0].geometry, back = g.children[1].geometry, uv = face.attributes.uv;
+    for (let k = 0; k < uv.count; k++) uv.setY(k, PANE.low + (PANE.high - PANE.low) * uv.getY(k)); uv.needsUpdate = true;
+    face.computeBoundingBox(); back.computeBoundingBox(); const f = face.boundingBox, b = back.boundingBox;
+    face.scale(PANE.w / (f.max.x - f.min.x), PANE.h / (f.max.y - f.min.y), 1); back.scale((PANE.w + 0.012) / (b.max.x - b.min.x), (PANE.h + 0.010) / (b.max.y - b.min.y), 1);
+    g.position.set(SX, PANE.y, PANE.z); g.rotation.set(0.1, Math.PI, 0, "YXZ");
   }
 
   // ---- the rig ------------------------------------------------------------------------------
@@ -258,6 +274,7 @@
     function blend(T_, k) { T_.p.lerp(alt.p, k); T_.q.slerp(alt.q, k); }
 
     function update(car, dt) {
+      if (fp && !hung) { hung = true; hang(group.parent); }
       dt = Math.min(dt || 0, 0.05); t += dt;
       const g = car.g || { lat: 0, long: 0 }, v = Math.abs(car.speed || 0), W = car.wheels;
       // ---- what comes up the column
@@ -318,7 +335,7 @@
       arm(0, to[0]); arm(1, to[1]);
       bones[B.net].quaternion.setFromAxisAngle(az, -2.5 * net * net * (3 - 2 * net));
     }
-    let rigKind = "", wheelA = 0, held = 0;
+    let rigKind = "", wheelA = 0, hung = false, held = 0;
     // somebody else has hold of the net: k 0 latched, 1 hanging down the door
     function netTo(k) { if (k !== held || k) net = k; held = k; }
     function reset() { h.x = h.y = h.z = h.vx = h.vy = h.vz = 0; steer = 0; gear = 1; shift = brace = net = held = gest = 0; seen = -1; look = 0; }

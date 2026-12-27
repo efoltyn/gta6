@@ -37,6 +37,7 @@
 <link rel="stylesheet" href="css/gunsmith.css?v=range1226">
 </head>
 <body class="campaign-build">
+<script src="src/core/loadscreen.js?v=real1227"></script>
 <script>
 /* FIRST PAINT IS THE RIGHT GAME. The #title markup below holds every game's
    card, and with no body.mode-* class the CSS shows the PRISON's (Cell Block
@@ -47,12 +48,13 @@
    same body classes state.js's setMode toggles go on now; setMode later
    re-applies them, so there is still one set of classes and one owner.
    The resolution mirrors src/config.js exactly (?mode= beats a page's
-   START_MODE, then the menu's remembered game); keep the two in step.
-   Shark pages also get html.boot-sharksim + the ocean boot screen
-   (css/shark_title.css; modes/shark_title.js takes it down): CrazyGames
-   rejected the build for "a quick shot of another game at the start". Only a
-   page that was asked for the shark: it starts the match by itself, and
-   having played it last is no reason to be dropped into it from the menu. */
+   START_MODE, then the menu's remembered game, and Gang City for whoever has
+   none yet or whose last game has a page of its own); keep the two in step.
+   A page that goes straight into its game has no menu to show first: the shark's
+   (modes/shark_title.js; only a page that was asked for the shark: having played
+   it last is no reason to be dropped into it) and the President's
+   (city/president_game.js) are under their loading screen from the first paint.
+   CrazyGames rejected the build for "a quick shot of another game at the start". */
 (function(){try{var C=window.CBZ||{},m=null;
 try{m=new URLSearchParams(location.search).get("mode");}catch(e){}
 if(!m)m=C.START_MODE;
@@ -67,12 +69,12 @@ if(front){
   document.title="Frontier";
   if(!m)m="city";
 }
-// (a game with a page of its own, or nothing: this page is Gang City's until a tile is pressed)
-var cls={city:["mode-city"],survival:["mode-survival"],gungame:["mode-gungame"],sharksim:["mode-survival","mode-sharksim"],archipelago:["mode-survival","mode-archipelago"],escape:[]}[m]||["mode-city"];
+var K={city:["mode-city"],survival:["mode-survival"],gungame:["mode-gungame"],sharksim:["mode-survival","mode-sharksim"],archipelago:["mode-survival","mode-archipelago"],escape:[]},cls=K[m]||K.city,L=C.loadScreen;
 for(var i=0;i<cls.length;i++)document.body.classList.add(cls[i]);
-if(asked==="sharksim"){document.documentElement.classList.add("boot-sharksim");
-var b=document.createElement("div");b.id="sharkBoot";b.innerHTML='<div class="sb-mark">SHARK SIM</div><div class="sb-bar"><i></i></div>';
-document.body.appendChild(b);}}catch(e){}})();
+if(!L)return;
+if(q.get("president"))L.load("president",{cut:true,slot:"president.page",steps:[["page",6000],["rest",26000]]}).step("page");
+else if(asked==="sharksim"){L.load("sharksim",{cut:true,slot:"sharksim.page",steps:[["page",6000],["boot:reset",2500],["boot:frames",4000]]}).step("page");
+document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 </script>
 <div id="game"></div>
 
@@ -776,6 +778,9 @@ document.body.appendChild(b);}}catch(e){}})();
      CBZ.arrest.playerCuffed. Before input.js and every game module. -->
 <script src="src/systems/cuffedplayer.js?v=butt1022"></script>
 <script src="src/entities/verbposes.js?v=people1+motion1226"></script>
+<script src="src/entities/custodyposes.js?v=real1227"></script>
+<!-- a hurt man's own hands (ribs, a sling, on his knees), and hands on a litter -->
+<script src="src/entities/hurtposes.js?v=real1227"></script>
 <script src="src/entities/meleeposes.js?v=war1226a+motion1226"></script>
 <script src="src/entities/officerbody.js?v=real1227"></script>
 <script src="src/systems/verbs_strike.js?v=whole-people+beach1207+fall1208+mem1220e+career1226+shops1226+motion1226"></script>
@@ -926,6 +931,7 @@ document.body.appendChild(b);}}catch(e){}})();
      world/yard.js, which cuts the four gate gaps this file stands gates in. -->
 <script src="src/world/prisonwings.js?v=people2+career1226"></script>
 <script src="src/world/prisongrounds.js?v=left1123+career1226"></script>
+<script src="src/world/prisonintake.js?v=real1227"></script>
 <script src="src/world/corridors.js?v=door929"></script>
 
 <!-- ============ THE ENGINE LAYER THE PRISON WAVE PROVED WAS MISSING ==========
@@ -980,6 +986,11 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- ONE BIG FIRE THAT LIGHTS THE COUNTRY ROUND IT (CBZ.bigFlame): a gas flare, a
      burning tank. One term in every surface's light, and nightsight's answer. -->
 <script src="src/city/flare.js?v=roomlight1222h"></script>
+<!-- What the prison's machines and water sound like, each from the thing itself
+     (systems/prisonsound.js), and the plumbing, washers, boilers, kettles and
+     wall fans that make those sounds (world/prisonworks.js). -->
+<script src="src/systems/prisonsound.js?v=real1227"></script>
+<script src="src/world/prisonworks.js?v=real1227"></script>
 <script src="src/world/prisonlook.js?v=big1225+jail4"></script>
 <!-- BODIES USE THE FURNITURE. The bunks in this wing had never once become
      propuse anchors (city/propuse.js loads 337 tags after world/cellblock.js,
@@ -1074,6 +1085,19 @@ document.body.appendChild(b);}}catch(e){}})();
      yard law (a screw runs the ladder on a fight), witnesses, clique morale
      and rout, proportional retaliation -->
 <script src="src/systems/brain_prison.js?v=wound1125e"></script>
+<!-- THE YARD'S VIOLENCE AND WHAT COMES AFTER IT: one order at a time for a man
+     (prisonduty), what a beating leaves on him (prisonhurt), the officer, the
+     litter and the ward (prisonmedics), whose ground is whose (prisonturf).
+     After ai.js, vitals.js, brain_prison.js. -->
+<script src="src/systems/prisonduty.js?v=real1227"></script>
+<script src="src/systems/prisonhurt.js?v=real1227"></script>
+<script src="src/systems/prisonmedics.js?v=real1227"></script>
+<script src="src/systems/prisonturf.js?v=real1227"></script>
+<script src="src/systems/prisonfights.js?v=real1227"></script><!-- squaring up, the ring round a fight, the lookout, the friend who hauls him off -->
+<script src="src/systems/prisonplots.js?v=real1227"></script><!-- a grievance over days: the warning, the sit-down, the hit and its lookout -->
+<script src="src/systems/prisontell.js?v=real1227"></script><!-- a witness walks to a screw to say it, who sees him do it, who gets in his way -->
+<script src="src/systems/prisonriotkit.js?v=real1227"></script><!-- the mess's trays, spare mattresses, folding tables; a riot shield in a hand -->
+<script src="src/systems/prisonriot.js?v=real1227"></script><!-- a riot: its cause, how it spreads, the mess barricaded, the line, the end, putting the room back -->
 <script src="src/systems/markers.js?v=day1122"></script>
 <script src="src/systems/music.js?v=samples1"></script>
 <script src="src/systems/reinforcements.js?v=big1225+jail4"></script>
@@ -1114,8 +1138,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/interactions.js?v=people2+trunkped1214+fix1214"></script>
 <!-- A door opened off the clock is noticed (systems/prisondoorwatch.js); after interactions.js (the door registry). -->
 <script src="src/systems/prisondoorwatch.js?v=big1225+jail4"></script>
-<!-- playing the officer: what his hands do, the shift he works, the men on it -->
-<script src="src/systems/officerkit.js?v=real1227"></script>
+<!-- playing the officer: the shift he works, the men on it -->
 <script src="src/systems/prisonshift.js?v=real1227"></script>
 <script src="src/systems/prisonshift_men.js?v=real1227"></script>
 <!-- THE LIFT, AS A MACHINE (no THREE, no DOM): call / go / park, the doors'
@@ -1165,6 +1188,14 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/save.js?v=end1"></script>
 <!-- how a prison run ends: the run out past the wall, the fade, one line (after state.js and save.js) -->
 <script src="src/systems/escapeend.js?v=end1"></script>
+<!-- THE INSTITUTION'S HOLD ON ONE MAN (escape mode, inmate): the stage its
+     scenes run on, then the scenes: in on the bus and out by the gate, the
+     write-up and segregation, the mail, the visit and the Board. After the
+     cuffs, the schedule, the law and the prompts they all use. -->
+<script src="src/systems/prisonstory.js?v=real1227"></script>
+<script src="src/systems/prisonarrival.js?v=real1227"></script>
+<script src="src/systems/prisondiscipline.js?v=real1227"></script>
+<script src="src/systems/prisonboard.js?v=real1227"></script>
 <script src="src/systems/runstats.js?v=end1"></script>
 <script src="src/systems/touch.js?v=meter1227+sea1224d+motion1226"></script>
 <script src="src/systems/touch_vehicle.js?v=war1226a+freedom1226+command1226"></script>
@@ -1219,6 +1250,9 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/world/island_night.js?v=smoke1224c+real786e76"></script>
 <script src="src/systems/grapple.js?v=more1223+fall1208+drag1212+fix1214+mem1220e+motion1226"></script>
 <script src="src/entities/survivorbot.js?v=notice2+dc1206+real787db5"></script>
+<script src="src/entities/survivorwear.js?v=real1227"></script>
+<script src="src/entities/survivorposes.js?v=real1227"></script>
+<script src="src/entities/survivorlife.js?v=real1227"></script>
 <script src="src/modes/survival.js?v=crowd1222+fall1208+real7878d8+freedom1226"></script>
 <!-- THE ONE WAY A DISASTER HURTS THE PLAYER (CBZ.disasterHurt): warning before an
      instant death, i-frames, no chip, physical shelter, regen. survival.js's
@@ -1235,6 +1269,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/modes/gungame_rounds.js?v=real1227"></script>
 <script src="src/modes/gungame_cover.js?v=real1227"></script>
 <script src="src/modes/gungame.js?v=crowd1222+fall1208+acoustic1225+freedom1226"></script>
+<!-- the nine opponents: habits, senses, aim, rounds, bodies (gg.ai) -->
+<script src="src/modes/gungame_bots.js?v=real1227"></script>
 <!-- THE SHAFT IS SHARED: world/groundshaft.js owns every hole in the ground
      (survival sinkholes today, CITY_SINKHOLES tomorrow). Must precede
      systems/disasters.js so the roster finds CBZ.groundShaft at load. -->
@@ -3208,6 +3244,16 @@ document.body.appendChild(b);}}catch(e){}})();
      President on every TV (newsroom.js live feed); 3 to 5 statements, verb x
      target off the real world, each one a CBZ.politics.act. After politics.js. -->
 <script src="src/city/address.js?v=fixes63+big1222"></script>
+<!-- THE HOUSE AT WORK (the President game only; every file returns at once
+     without it): its people as bodies, and what they do all day. -->
+<script src="src/city/president_body.js?v=real1227"></script>
+<script src="src/city/president_westwing.js?v=real1227"></script>
+<script src="src/city/president_signing.js?v=real1227"></script>
+<script src="src/city/president_visit.js?v=real1227"></script>
+<script src="src/city/president_cabinet.js?v=real1227"></script>
+<script src="src/city/president_presser.js?v=real1227"></script>
+<script src="src/city/president_sitroom.js?v=real1227"></script>
+<script src="src/city/president_household.js?v=real1227"></script>
 <script src="src/city/presrun.js?v=r49c+visit1222b"></script>
 <!-- THE TRANSFER OF POWER (city/transfer.js): election night on every TV, the
      held count, concede or refuse, the Capitol march and breach, the Guard's

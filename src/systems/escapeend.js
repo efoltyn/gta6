@@ -136,6 +136,7 @@
       return who.charAt(0).toUpperCase() + who.slice(1) + " walked you out.";
     }
     if (reason === "served") return "Time served.";
+    if (reason === "parole") return "Paroled.";
     const t = g.elapsed || 0;
     const best = CBZ.bestEscape ? CBZ.bestEscape() : 0;
     const where = beat ? "Out of " + beat : "Out";

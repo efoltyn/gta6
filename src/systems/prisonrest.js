@@ -534,6 +534,7 @@
       if (!inmateOf(a)) continue;
       if (a._propLie) lying++;
       else if (a._propSeat) seated++;
+      if (a._ward || a._borne) continue;      // the infirmary has him (systems/prisonmedics.js)
 
       // ---- a transition owns the body; a brain state outranks the furniture
       if (inTransition(a)) continue;

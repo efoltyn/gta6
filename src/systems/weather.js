@@ -1080,7 +1080,8 @@
     // source is identical for every material, so without a key that carries
     // the PREVIOUS hook, a plain material would silently reuse the compiled
     // program of one that had also been fog-scaled or day-tinted.
-    const prevSrc = prev ? String(prev) : "none";
+    // (two hooks can read the same and wrap different ones: a material that says so, userData.progKey, brings its own key)
+    const prevSrc = (prev ? String(prev) : "none") + (mat.userData && mat.userData.progKey && mat.customProgramCacheKey ? "|" + mat.customProgramCacheKey() : "");
     mat.onBeforeCompile = function (sh) {
       if (prev) prev.call(this, sh);
       let vs = sh.vertexShader;

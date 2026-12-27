@@ -603,6 +603,7 @@
     mayWin: mayWin,
     fixerTalk: fixerTalk,
     confiscate: confiscate,
+    contraband: contrabandHeld,
     noteTransferLoss: noteTransferLoss,
     grantKeycard: grantKeycard,
     state: S,

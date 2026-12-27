@@ -124,7 +124,7 @@ async function stageFirstMinute(input) {
     // real frames, not stepped: whichever of the title or the match comes up first
     for (let t = 0; t < 600; t++) {
       const st = C.game && C.game.state;
-      if (!document.getElementById("sharkBoot") && (st === "title" || st === "playing")) break;
+      if (!document.documentElement.classList.contains("boot-sharksim") && (st === "title" || st === "playing")) break;
       await sleep(100);
     }
     await sleep(3000);

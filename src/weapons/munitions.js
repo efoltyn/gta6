@@ -1013,6 +1013,7 @@
     smoke.mat.uniforms.uLight.value = (sun || hemi)
       ? Math.max(0.3, Math.min(1.2, 0.25 + (sun ? sun.intensity : 0.6) * 0.45 + (hemi ? hemi.intensity : 0.5) * 0.6))
       : 1;
+    if (CBZ.smokeLum != null) smoke.mat.uniforms.uLight.value *= CBZ.smokeLum;      // (a page with its own night: battle/conditions.js)
     if (ls || smoke.dirty) flushCloud(smoke);
     if (lf || fire.dirty) flushCloud(fire);
     smoke.dirty = ls > 0; fire.dirty = lf > 0;

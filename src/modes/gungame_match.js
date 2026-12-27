@@ -45,7 +45,7 @@
   //  THE START
   // ===========================================================================
   const HOLD = 3.3;
-  let beat = -1, goT = 0, finalist = null, heart = 0, sirenN = 0, sirenT = 0, amberT = 0;
+  let beat = -1, goT = 0, finalist = null, heart = 0, sirenN = 0, sirenT = 0;
   G.on("matchstart", function () {
     finaleEnd(); replayEnd(); tape.n = 0; tape.head = 0; shots.length = 0;
     finalist = null; sirenN = 0; amber(false); beat = -1; goT = 0;
@@ -126,8 +126,9 @@
     if (Math.abs(cam.fov - lens.fov) > 0.01) { cam.fov = lens.fov; cam.updateProjectionMatrix(); }
     cam.updateMatrixWorld(true);
   }
+  const _way = { t: 1 };
   function clearTo(ax, ay, az, bx, by, bz) {                      // how much of the way from a to b is open, 0..1
-    const h = { t: 1 }; return CBZ.rayColliders(ax, ay, az, bx - ax, by - ay, bz - az, 1, h, null) ? Math.max(0, h.t - 0.06) : 1;
+    return CBZ.rayColliders(ax, ay, az, bx - ax, by - ay, bz - az, 1, _way, null) ? Math.max(0, _way.t - 0.06) : 1;
   }
 
   // ===========================================================================
@@ -271,7 +272,7 @@
   });
   G.on("demote", function (e) { if (finalist === "player" && !(e && e.name)) settle(); });
   function settle() { const L = (CBZ.CONFIG.GUNGAME_LADDER || []).length - 1; const o = G.playerRung >= L ? "player" : G.bots.find((b) => b.rung >= L); finalist = o || null; if (!o) amber(false); }
-  function amber(on) { const D = CBZ.ggDocks; if (D && D.alert) D.alert(!!on); amberT = on ? 1 : 0; }
+  function amber(on) { const D = CBZ.ggDocks; if (D && D.alert) D.alert(!!on); }
   function fistsTick(dt) {
     if (sirenN > 0) { sirenT -= dt; if (sirenT <= 0) { sirenN--; sirenT = 0.95; if (CBZ.sfx) CBZ.sfx("alarm", { volume: 0.75, pitch: 0.82 }); } }
     if (!finalist) return;
@@ -378,7 +379,7 @@
     const u = Math.min(1, F.s / 7), e = 1 - (1 - u) * (1 - u), a = F.yaw - 0.32 + 0.5 * e, r = F.r * (1.12 - 0.16 * e);
     _c.set(F.at.x + Math.sin(a) * r, F.at.y + 1.12 + 0.3 * e, F.at.z + Math.cos(a) * r); _t.set(F.at.x, F.at.y + 1.22, F.at.z);
     aim(_c, _t, 52);
-    if (!F.shown && F.s > SHOW) { F.shown = true; if (G.finish) G.finish(F.win); }
+    if (!F.shown && F.s > SHOW) { F.shown = true; nameEl.textContent = ""; if (G.finish) G.finish(F.win); }
   }
 
   // ===========================================================================

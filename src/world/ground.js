@@ -77,6 +77,8 @@
   yard.rotation.x = -Math.PI / 2;
   yard.position.set(0, 0, 22);
   yard.receiveShadow = true;
+  yard.material.userData.prKind = 5;       // turf: worn where men walk (world/prisonlook.js)
+  yard.userData.dynamic = true;            // (one mesh of its own material: nothing to merge it with)
   scene.add(yard);
 
   // ============================================================

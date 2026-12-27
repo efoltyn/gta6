@@ -126,11 +126,13 @@
   // reads it for the count-time grace; detection/guard code may adopt it as a
   // one-line gate. Degrade-safe: false whenever there is no wing.
   CBZ.playerInOwnCell = function () {
+    if (CBZ.prisonStory && CBZ.prisonStory.held()) return true;      // (segregation is his cell while he is in it)
     if (!beatOn()) return false;
     return inCellBox(playerCell(), player.pos.x, player.pos.z, 0);
   };
   // the door is shut on the player right now (drives the confinement copy)
-  CBZ.playerCellSealed = function () { return heldDoor != null; };
+  // (a cell in segregation is a shut door too: systems/prisondiscipline.js)
+  CBZ.playerCellSealed = function () { return heldDoor != null || !!(CBZ.prisonStory && CBZ.prisonStory.held()); };
 
   // put the player IN the cell. Returns false when there is no wing to land in,
   // and every caller then does exactly what it did before.
@@ -188,6 +190,7 @@
     return true;
   }
   CBZ.releasePlayerCell = releasePlayerCell;
+  CBZ.prisonLandInCell = landInCell;     // (systems/prisonstory.js: brought back to it)
 
   // ---- watch-tower armed response (telegraphed, escalating) ----
   let towerSeq = 0;        // 0 idle, 1 warning shots, 2 final volley, 3 firing on you
@@ -304,8 +307,11 @@
       releasePlayerCell();
       if (CBZ.escapePlan && CBZ.escapePlan.noteTransferLoss) { try { CBZ.escapePlan.noteTransferLoss(); } catch (e) {} }
       law("transfers");
-      if (tiered && T.transfer()) return;
-      if (CBZ.loseGame) CBZ.loseGame("transferred");
+      const go = function () { if (tiered && T.transfer()) return; if (CBZ.loseGame) CBZ.loseGame("transferred"); };
+      // out of these cuffs, into the belly chain, and onto the bus (systems/prisonarrival.js)
+      const ST = CBZ.prisonStory;
+      if (tiered && ST && ST.shipOut && !ST.busy() && ST.staged()) { tiesOn(false); if (ST.shipOut(go)) return; }
+      go();
       return;
     }
     if (CBZ.escapePlan && CBZ.escapePlan.confiscate) { try { CBZ.escapePlan.confiscate(); } catch (e) {} }
@@ -1522,7 +1528,8 @@
         }
         if (CBZ.guardLine) { try { CBZ.guardLine(gd, "cuff", { force: true }); } catch (e) {} }
         if (CBZ.killstreakBreak) CBZ.killstreakBreak("Cuffed");
-        haul = { h: h, gd: gd, kind: kind, severity: severity, goals: cellGoals(), t: 0, fade: -1 };
+        haul = { h: h, gd: gd, kind: kind, severity: severity, goals: cellGoals(), t: 0, fade: -1,
+          facts: CBZ.prisonStory && CBZ.prisonStory.witness ? CBZ.prisonStory.witness(off, escapeCap, gd) : null };      // (what the report will say: systems/prisondiscipline.js)
         arrest = null;
         g.detection = Math.min(g.detection || 0, 40);
         for (const other of CBZ.guards || []) { if (other !== gd) { other.hunt = 0; other._chase = null; } }
@@ -1615,7 +1622,8 @@
     if (gd) { gd._escort = false; gd.capCD = 3.0; gd.hunt = 0; gd._chase = null; }
     if (H.kind === "transfer") {
       g.caughtCount++;
-      applyStrike();                            // a transfer ends the scene (and the run) in here
+      applyStrike();                          // a transfer ends the scene (and the run) in here
+      file(H);
       return;
     }
     // out of the cuffs, and the door
@@ -1624,7 +1632,16 @@
     holeSentence(H.severity);
     holeRelease = true;
     if (confineT > 0) sealPlayerCell();
+    file(H);
   }
+  // the write-up, and what comes of it (systems/prisondiscipline.js): it may
+  // want him kept behind the door for longer than the hole has, or have him out
+  function file(H) { if (H.facts && CBZ.prisonStory && CBZ.prisonStory.filed) CBZ.prisonStory.filed(H.facts, H.gd); }
+  CBZ.prisonHoleHold = function (secs) { confineT = Math.max(confineT, secs); holeRelease = true; };
+  CBZ.prisonHoleOver = function (grace) {
+    confineT = 0; confineShown = -1; holeRelease = false; releasePlayerCell(); CBZ.hideHint();
+    if (grace > 0) lawGrace(grace);
+  };
   // tear the haul down without landing it (you broke loose, a new run)
   function haulEnd(dropTake) {
     const H = haul;
@@ -2047,7 +2064,7 @@
     // 4. the day goes on once the confinement has let him out
     if (intakeStep >= 4 && confineT <= 0) intakeT = -1;
   }
-  CBZ.prisonIntakeActive = function () { return intakeT >= 0; };
+  CBZ.prisonIntakeActive = function () { return intakeT >= 0 || !!(CBZ.prisonStory && CBZ.prisonStory.custody()); };
 
   /* BAIL ON THE INMATE PHONES. A man Gang City sent here with a bail set
      (g.jailBail, consumed from the booking by state.js) can make the call

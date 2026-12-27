@@ -329,6 +329,9 @@
       // the officer is standing at the reader: the file's approach-open must
       // not throw it straight back open (the same latch his own close sets)
       s._latch = true;
+      // a row somebody threw open on its lever is not shut one key at a time:
+      // he racks the rest of it from here
+      if (c && c._rackOpen && CBZ.cellblock && CBZ.cellblock.rackRow) safe(function () { return CBZ.cellblock.rackRow(c, true); }, 0);
     }
     return ok;
   }

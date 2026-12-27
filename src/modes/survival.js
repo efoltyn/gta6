@@ -347,6 +347,7 @@
       const why = cause != null ? cause : ((imp && imp.cause) || surv._cause);
       if (CBZ.disasters && CBZ.disasters.spareBot && CBZ.disasters.spareBot(b, why)) {
         b.hp = Math.max(b.hp || 0, 8 + deathRnd() * 14);
+        if (CBZ.survLife && CBZ.survLife.spared(b, why)) return;       // under the edge of what came down, alive (entities/survivorlife.js)
         if (CBZ.body && imp && (imp.fromX != null || imp.dir) && !(CBZ.body.busy && CBZ.body.busy(b))) {
           CBZ.body.hit(b, { fromX: imp.fromX, fromZ: imp.fromZ, dir: imp.dir, force: 3, fling: 0 });
         }

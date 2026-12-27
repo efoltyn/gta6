@@ -5,7 +5,8 @@
    IT RUNS RIGHT AFTER THE MARKUP, before any other game script, so the menu
    answers from its first paint and not some 700 scripts later. What is pressed
    while they are still arriving is kept: a tile is chosen at once, an option
-   is pressed again when its owner is there, PLAY starts the moment it can.
+   is pressed again when its owner is there, PLAY puts that game's loading
+   screen up (core/loadscreen.js) and starts it the moment it can.
 
    A TILE CHOOSES, PLAY PLAYS. The first touch of a tile puts that game on the
    screen (its picture, its name, who is in it); touching it again, Enter, or
@@ -38,6 +39,7 @@
   const CBZ = window.CBZ = window.CBZ || {};
   const title = document.getElementById("title"), rail = document.getElementById("modeSelect"), play = document.getElementById("playBtn");
   if (!title || !rail || !play || CBZ.menu) return;
+  const LS = /[?&]cfg_(BOOT_METER|CITY_BOOT_SCREEN)=0/.test(location.search) ? null : CBZ.loadScreen;
   const root = document.documentElement, body = document.body, KEY = "cbz.hub.last";
   const q = new URLSearchParams(location.search);
   const office = q.has("president");                       // this page as the President's office: it starts itself (city/president_game.js)
@@ -85,6 +87,9 @@
   const card = title.querySelector(".card-box"), hero = title.querySelector(".hub-hero");
   hero.insertBefore(launch, hero.firstChild);
 
+  // whose loading screen: the chosen game's, or Gang City's in its other clothes
+  function scene() { const g = title.dataset.game; return g === "city" && (CBZ.STICK_LOOK || CBZ.stickLook || q.get("stick") === "1") ? "stick" : g; }
+
   function dress(t) {
     const old = cur && many ? title.dataset.game : "";
     cur = t;
@@ -101,6 +106,7 @@
       b.setAttribute("aria-checked", String(on));
       b.tabIndex = on ? 0 : -1;
     });
+    if (LS && open()) LS.warm(scene());                     // (what PLAY will show is drawn while he reads)
     // the picture that was there goes out over the new one
     if (old && old !== title.dataset.game && open()) {
       ghost.dataset.game = old; ghost.classList.add("on");
@@ -150,29 +156,26 @@
 
   // ================================================================ playing
   const said = "Loading\u2026"; let label = "Play";
-  let waiting = 0, leaving = 0, jump = 0, started = 0;     // timers: for the scripts, for another page, for this one's game
+  let waiting = 0, leaving = 0, jump = 0;                  // timers: for the scripts, for another page
   let early = document.readyState === "loading" ? new Map() : null;     // what was pressed while the page is still coming, see below
   function busy(on) {
     if (on === (play.getAttribute("aria-busy") === "true")) return;
     if (on) { label = play.textContent; play.textContent = said; play.setAttribute("aria-busy", "true"); }
     else { if (play.textContent === said) play.textContent = label; play.removeAttribute("aria-busy"); }
   }
-  // PLAY before the scripts are in: it is pressed, and starts when it can
-  function latch(on) {
+  // PLAY before the scripts are in: its loading screen is up from here, and state.js goes on with it when it can
+  function latch(on, cut) {
     if (waiting) { clearInterval(waiting); waiting = 0; }
-    busy(on);
-    if (on) waiting = setInterval(function () { if (ready()) { latch(false); press(); } }, 60);
+    if (!on) { busy(false); return; }
+    if (many) save(id(cur));
+    if (LS) { if (!LS.up()) LS.load(scene(), { cut: cut, slot: scene() + ".page", steps: [["page", 4000], ["rest", 8000]] }).step("page"); } else busy(true);
+    waiting = setInterval(function () { if (ready()) { latch(false); press(); } }, 60);
   }
   function ready() { return CBZ.bootComplete && !early; }
-  // it has started: the button says so until the loading card is up or the game is there (the save is read first, which takes seconds on a tablet)
-  function starting() {
-    if (started) return;
-    busy(true); const t0 = performance.now();
-    started = setInterval(function () { if (covered() || !open() || performance.now() - t0 > 8000) { clearInterval(started); started = 0; busy(false); } }, 120);
-  }
   function go(t, start) {
     if (start) save(id(t));
     const to = t.dataset.href + (start && t.dataset.flavor ? "&play=1" : "");
+    if (start && LS) { LS.go(scene(), to); return; }
     busy(true); clearTimeout(leaving); clearTimeout(jump);
     leaving = setTimeout(stay, 9000);                      // (no line: the button comes back)
     jump = setTimeout(function () { location.href = to; }, 30);   // (its picture is on the screen before the page goes)
@@ -184,7 +187,7 @@
     if (!e.target.closest || !e.target.closest("#playBtn")) return;
     if (!picked && ready()) {
       if (CBZ.game.state !== "title") return;
-      if (many) { save(id(cur)); starting(); }
+      if (many) save(id(cur));
       return;
     }
     e.stopPropagation(); e.preventDefault();
@@ -300,6 +303,7 @@
   }
   CBZ.menu = {
     many: many, open: open, sync: sync, paint: paint, pad: false,
+    away: function () { return !!picked; },                // the chosen one is another page's
     game: function () { return title.dataset.game; },
     order: function () { return [title.dataset.game].concat(tiles.map(id).filter(function (g) { return g !== title.dataset.game; })); },
     /* Shall state.js build the city behind the menu? It cannot be left half
@@ -325,6 +329,6 @@
     if (t && t.dataset.href && !t.dataset.flavor && !q.get("mode") && here === gang) picked = t;
     keen = !picked && pageMode() === "city" && (t === here || q.get("mode") === "city" || here === front);
     dress(picked || tileOf("mode", pageMode()) || here);
-    if (now) latch(true);
+    if (now) latch(true, true);
   } else dress(tiles[0] || rail);
 })();

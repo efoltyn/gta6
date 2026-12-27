@@ -3657,9 +3657,13 @@
         }
       }
       const gp = a.group.position, gy = gp.y || 0;
+      // (a._hitY: a gun-game opponent says where his head really is, leaning,
+      // on his hip or in a roll; the chest is most of the way up to it)
+      const off = a._hitY > 0, HY = off ? a._hitY : HEAD_Y, TY = off ? a._hitY * 0.64 : TORSO_Y;
+      const HX = off ? gp.x + a._hitX : gp.x, HZ = off ? gp.z + a._hitZ : gp.z, TX = off ? gp.x + a._hitX * 0.6 : gp.x, TZ = off ? gp.z + a._hitZ * 0.6 : gp.z;
       // ASSISTED-radius pre-pass (superset of the bare spheres — see above)
-      let hd = sphereEntry(origin, dir, gp.x, gy + HEAD_Y, gp.z, hrA, maxT);
-      let td = sphereEntry(origin, dir, gp.x, gy + TORSO_Y, gp.z, brA, maxT);
+      let hd = sphereEntry(origin, dir, HX, gy + HY, HZ, hrA, maxT);
+      let td = sphereEntry(origin, dir, TX, gy + TY, TZ, brA, maxT);
       let ld = sphereEntry(origin, dir, gp.x, gy + LEG_Y, gp.z, brA * 0.82, maxT);
       if (!((hd >= 0 && hd < _ahBestDist) || (td >= 0 && td < _ahBestDist) || (ld >= 0 && ld < _ahBestDist))) continue;
       if (childUnaided(a)) {

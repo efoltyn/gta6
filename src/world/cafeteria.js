@@ -498,22 +498,6 @@
     };
 
     // (K.crate, a two-box "milk crate", is deleted: nothing called it.)
-    /* a stack of cafeteria trays: 14 x 18 in moulded fibreglass trays with a
-       raised rim, each nested 2.5 cm into the one under it. ONE mesh. */
-    K.trayStack = function (x, y, z, n, color) {
-      const P = new Paint(), col = color != null ? color : 0xb8bec6;
-      const W = 0.457, D = 0.356, dk = new THREE.Color(col).multiplyScalar(0.82).getHex();
-      for (let i = 0; i < n; i++) {
-        const yy = i * 0.022;
-        P.box(0, yy, 0, W - 0.02, 0.006, D - 0.02, dk);                     // the well
-        for (const e of [-1, 1]) {
-          P.box(0, yy + 0.01, e * (D / 2 - 0.008), W, 0.022, 0.016, col);    // rim
-          P.box(e * (W / 2 - 0.008), yy + 0.01, 0, 0.016, 0.022, D, col);
-        }
-      }
-      return P.mesh(x, y - 0.015, z, 0);
-    };
-
     /* ---- THE DETENTION DAYROOM TABLE (2026-10-20) ------------------------
        It was a 12-sided disc on an 8-sided post with four boxes for arms and
        four 10-sided pucks for stools. A real one is one welded stainless
@@ -1110,7 +1094,8 @@
       C.box(0.13 + (i % 3) * 0.07, 0.51, -0.25 + ((i / 3) | 0) * 0.05, 0.012, 0.08, 0.02, 0xc8ced4);
     C.mesh(LX, 0.47, 9.25);
   }
-  PD.trayStack(LX - 0.08, 0.87, 9.3, 6, 0xa8743f);
+  // the two stacks of trays, clean here and dirty at the return: loose things, drawn by systems/prisonriotkit.js
+  CBZ.prisonTrayStacks = [{ x: LX - 0.08, y: 0.87, z: 9.3, n: 10, color: 0xa8743f }, { x: -23.4, y: 0.96, z: 21.3, n: 5, color: 0x8a7f6d }];
   // the servers' wall: kitchen door, a closed pass-through shutter, a pan shelf
   (function serversWall() {
     const wx = WX0 + 0.02;
@@ -1137,7 +1122,6 @@
   addBox(-25.1, 1.4, WZ1 - 0.012, 1.3, 0.62, 0.02, 0x15181c, { cast: false });
   for (const s2 of [-1, 1]) steelSkin(addBox(-25.1 + s2 * 0.68, 1.4, WZ1 - 0.03, 0.06, 0.7, 0.05, 0xc3c9d0, { cast: false }), 0xc3c9d0);
   steelSkin(addBox(-25.1, 1.73, WZ1 - 0.03, 1.42, 0.06, 0.05, 0xc3c9d0, { cast: false }), 0xc3c9d0);
-  PD.trayStack(-23.4, 0.96, 21.3, 3, 0x8a7f6d);                                         // dirty trays
   for (const b of [[-26.0, 20.9, 0x2f6b3a], [-25.0, 20.0, 0x3c424d]]) {                 // waste barrels
     const d = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.32, 0.9, 12), CBZ.cmat(b[2]));
     d.position.set(b[0], 0.45, b[1]); d.castShadow = false; d.receiveShadow = true;

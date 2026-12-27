@@ -106,8 +106,7 @@ function youTeam() {
     }
     return false;
   };
-  if (SET.call && menIn(SET.call === "red" ? SET.redU : SET.blueU)) return SET.call;
-  return menIn(SET.redU) ? "red" : menIn(SET.blueU) ? "blue" : (SET.call || "red");
+  return !menIn(SET.redU) && menIn(SET.blueU) ? "blue" : "red";
 }
 // can this body be taken over right now?
 function canTake(u) {

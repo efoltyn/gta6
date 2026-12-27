@@ -35,7 +35,6 @@
   #stage canvas{display:block}
   button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 
-  #boot{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font:500 14px var(--disp);letter-spacing:.3em;opacity:.6}
 
   /* the one card before the race */
   #card{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;
@@ -137,7 +136,7 @@
 </style>
 </head>
 <body>
-<div id="boot">LOADING</div>
+<script src="../src/core/loadscreen.js?v=real1227" data-game="race" data-steps="page 2500, frames 3500"></script>
 <div id="stage"></div>
 
 <div id="card"><h1>BULL<em>RING</em></h1><button id="go" type="button">RACE</button><div id="nights" aria-hidden="true"></div></div>

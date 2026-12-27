@@ -1023,7 +1023,7 @@
   // on somebody else's job (the warden's, an arrest, a yard case, a door)
   function otherJob(gd) {
     return !!(gd._escort || gd._wardenEscort || gd._wardenCall || gd._shakedown || gd._snitchTask ||
-      gd._pcEscort || gd._yardCase || gd._doorCase || gd._wardenDetail || gd._job || gd._shift);
+      gd._pcEscort || gd._yardCase || gd._doorCase || gd._wardenDetail || gd._job);
   }
   function freeGuard(gd) {
     return ableGuard(gd) && !gd._duty && !otherJob(gd) && !(gd.hunt > 0) &&
@@ -2286,7 +2286,7 @@
     dutyStep: dutyStep,
     moving: function () { return !!move; },
     taking: function () { return !!take; },
-    countLive: function () { return !!count; },
+    countLive: function () { return !!count || leverUp(); },      // (or it is yours to take: nobody changes shift or tosses a cell in the middle of it)
     searching: function () { return !!search; },
     // a count right now, unannounced (as at night)
     countNow: function () { if (count || search || countDue) return false; countDue = "night"; countDueT = 0; return true; },

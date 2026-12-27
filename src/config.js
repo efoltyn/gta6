@@ -264,8 +264,6 @@
     // old prison is byte-identical and what was the yard's boundary wall is now
     // an internal division fence with four gates cut in it.
     //   92 x 195 (1.79 ha)  ->  248 x 244 (6.05 ha)
-    // PRISON_WINGS_V1 = false -> prisonwings.js draws nothing, yard.js closes
-    // its gaps, and the clamp below falls back to the inner extents.
     wings: { x0: -124, x1: 124, z0: -116, z1: 128 },
     // THE OUTER PERIMETER (world/prisonoutside.js). Owner 2026-11-22: out of
     // the wire is not out; past it is a huge open field and another wall so
