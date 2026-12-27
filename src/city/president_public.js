@@ -4365,7 +4365,45 @@
   // ============================================================
   //  §9  DEATH, PANIC, EVACUATION
   // ============================================================
-  function evacuate() {
+  /* OFF THE STAGE ON HIS OWN LEGS. An NPC President under fire is got out of there by
+     his people (city/brain_protection.js has the body man's hands on him, the rest
+     round the two of them): away from the shot, over ground that is open, and back
+     behind his desk once he is out of everybody's sight. */
+  const OUT = { ped: null, x: 0, z: 0, t: 0 };
+  function getOut(ped, at) {
+    const PR = CBZ.protection, p = ped && ped.pos;
+    if (!p || ped.dead || !PR || !PR.order || (p.y || 0) > 1.2 || !CBZ.queryCollidersInto) return false;
+    const base = at && (at.x || at.z) ? Math.atan2(p.x - at.x, p.z - at.z) : (ped.group ? ped.group.rotation.y : 0) + Math.PI, hit = [];
+    let best = null, bs = 0;
+    for (let i = 0; i < 9; i++) {
+      const a = base + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.35, sx = Math.sin(a), sz = Math.cos(a);
+      let d = 2;
+      for (; d < 46; d += 2.5) {
+        const x = p.x + sx * d, z = p.z + sz * d;
+        hit.length = 0;
+        if (CBZ.cityWaterAt && CBZ.cityWaterAt(x, z)) break;
+        CBZ.queryCollidersInto(x, z, 1.4, hit);
+        if (hit.some(function (c) { return x > c.minX - 0.6 && x < c.maxX + 0.6 && z > c.minZ - 0.6 && z < c.maxZ + 0.6 && (c.y0 == null || (c.y0 < 1.6 && c.y1 > 0.35)); })) break;
+      }
+      const s = d - Math.abs(i) * 1.2;
+      if (s > bs) { bs = s; best = { x: p.x + sx * Math.max(1, d - 3), z: p.z + sz * Math.max(1, d - 3) }; }
+    }
+    if (!best || bs < 9) return false;
+    OUT.ped = ped; OUT.x = best.x; OUT.z = best.z; OUT.t = 0;
+    ped.staffPost = null; ped.controlled = true; ped.state = "walk"; ped.path = null;
+    return true;
+  }
+  function tickOut(dt) {
+    const q = OUT.ped, PR = CBZ.protection;
+    OUT.t += dt;
+    if (!q || q.dead || !NPCP.away || !PR) { OUT.ped = null; return; }
+    if (OUT.t > 16 || (OUT.t > 3 && PR.offstage && PR.offstage(q.pos.x, q.pos.z, q.pos.y || 0, false))) { OUT.ped = null; PR.release(q); q.speed = 0; npcHome(); return; }
+    // (down where he stands for a second first, with a man over him)
+    if (OUT.t < 1.1) { PR.order(q, q.pos.x, q.pos.z, 0.4, null); return; }
+    q.state = "walk";
+    PR.order(q, OUT.x, OUT.z, distXZ(q.pos, OUT.x, OUT.z) > 1.5 ? 3.9 : 1.2, null);
+  }
+  function evacuate(why, from) {
     const L = APP.live;
     const P = CBZ.player;
     if (L) {
@@ -4373,7 +4411,7 @@
       if (L.item.kind === "speech") {
         if (st) panicAll(st.x, st.z);
         if (L.who === "player" && P && P.pos && onBalcony(P.pos)) movePlayer(B.inside.x, B.inside.y + 0.02, B.inside.z, Math.PI);
-        if (L.who === "npc" && L.npcPlaced) npcHome();
+        if (L.who === "npc" && L.npcPlaced) { L.npcPlaced = false; if (!getOut(L.ped || NPCP.ped, from)) npcHome(); }
       }
       endLive("panic", "evacuate");
       return true;
@@ -4433,6 +4471,7 @@
     tickCrowdPoses(dt);
     if (WALKING.length) tickWalkIn(dt);
     if (PANIC.length) tickPanic(dt);
+    if (OUT.ped) tickOut(dt);
     if (APP.live) tickLive(dt);
     if (T4 > 0) return;
     const step = 0.25 - T4;

@@ -2244,7 +2244,7 @@
     // EVAC: whoever owns his body right now takes him out of here
     const now = publicNow();
     if (now && CBZ.presidentPublic && typeof CBZ.presidentPublic.evacuate === "function") {
-      try { CBZ.presidentPublic.evacuate(ps.reason || "security"); return; } catch (e) {}
+      try { CBZ.presidentPublic.evacuate(ps.reason || "security", ps.at); return; } catch (e) {}
     }
     const mc = motorcadeLive();
     if (mc && CBZ.motorcade && typeof CBZ.motorcade.evacuate === "function") {
