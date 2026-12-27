@@ -46,7 +46,7 @@ function world(cfg) {
   ctx.addEventListener = () => {};
   ctx.CBZ = { CONFIG: Object.assign({}, cfg), onUpdate() {}, onAlways() {}, game: { mode: "city" } };
   vm.runInContext(read("src/vendor/three.r187.js"), ctx, { filename: "three.r187.js" });
-  for (const f of ["src/entities/character.js", "src/entities/headwear.js"]) vm.runInContext(read(f), ctx, { filename: f });
+  for (const f of ["src/entities/facedata.js", "src/entities/faces.js", "src/entities/character.js", "src/entities/headwear.js"]) vm.runInContext(read(f), ctx, { filename: f });
   vm.runInContext("(function () { const CBZ = window.CBZ;\n" + BLOCK +
     "\nwindow.OCC = { geo: occGeo, cache: OCC_GEOS, civ: OCC_CIV_PROFILES, svc: OCC_SVC_PROFILES }; })();", ctx, { filename: "city/vehicles.js (occupants)" });
   return ctx;
