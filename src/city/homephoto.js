@@ -5,7 +5,7 @@
    (city/realtor_office.js) show the same photograph of the same house. It is
    one of two things:
      filed   assets/catalog/homes/<key>.jpg, taken in the running game by
-             tools/multicam-studio.mjs --homes, listed in the catalogue's
+             tools/multicam-studio.mjs --target homes, listed in its
              manifest. Good only for the world it was taken in: the key is the
              game and the place (never a listing's number, which moves when a
              lot is added), and a world with another seed files nothing.
@@ -204,7 +204,7 @@
   }
 
   /* ---- WHAT THE CATALOGUE SHOULD HOLD ----------------------------------------------
-     The studio (tools/multicam-studio.mjs --homes) asks this in each game: every
+     The studio (tools/multicam-studio.mjs --target homes) asks this in each game: every
      home and parcel up for sale and every home of the city's own ladder, the
      businesses of the city itself, the lock-ups and hangars. A suburb's houses
      are photographed when they are looked at: there are thousands. */

@@ -1494,6 +1494,6 @@
     return true;
   }
 
-  CBZ.realtorOffice = { plan: plan, furnish: furnish, tick: tick, cardAt: cardAt,
+  CBZ.realtorOffice = { plan: plan, furnish: furnish, tick: tick, book: pickBook, cardAt: cardAt,
     listings: function () { return Print.slots && { top: Print.slots.top, cards: Print.slots.cards, canvas: Print.canvas }; } };
 })();
