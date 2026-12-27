@@ -47,7 +47,7 @@
     ["security", /authority|office/i, { id: "office", keeper: "Harbour officer", desk: true, stock: [] }],
 
     // ---- food you take home
-    [SHOP, /liquor|off.?licen[cs]e|spirits/i, { id: "liquor", hours: [10, 24], board: ["COLD BEER", "six for the price of five"], bag: true, keeper: "Clerk", room: WITH_COLD,
+    [SHOP, /liquor|off.?licen[cs]e|spirits/i, { id: "liquor", hours: [10, 0], board: ["COLD BEER", "six for the price of five"], bag: true, keeper: "Clerk", room: WITH_COLD,
       stock: SPIRITS.concat(["Cigarettes", "Cigar", "Lighter", "Soda", "Water", "Chips"]) }],
     [STORE, /news|tobacco/i, { id: "news", hours: [6, 20], board: ["LATE EDITION", "read it here first"], keeper: "Newsagent", room: WITH_COLD,
       stock: ["Newspaper", "Magazine", "Comic Book", "Paperback", "Cigarettes", "Cigar", "Lighter", "Road Map", "Postcard", "Gum", "Candy Bar", "Soda", "Water"] }],
@@ -65,7 +65,7 @@
 
     // ---- food made for you
     [EAT, /fish (&|and) chips/i, { id: "chippy", board: ["FISH AND CHIPS", "salt, vinegar, out you go"], keeper: "Fryer", stock: ["Fried Fish", "Fries", "Soda", "Water"] }],
-    [EAT, /steak|chophouse/i, { id: "steakhouse", hours: [11, 24], board: ["SUNDAY ROAST", "with everything"], keeper: "Cook", stock: ["Supper", "Burger", "Fries", "Red Wine", "Beer", "Whiskey", "Water"] }],
+    [EAT, /steak|chophouse/i, { id: "steakhouse", hours: [11, 0], board: ["SUNDAY ROAST", "with everything"], keeper: "Cook", stock: ["Supper", "Burger", "Fries", "Red Wine", "Beer", "Whiskey", "Water"] }],
     [EAT, /kitchen|common pot|hearth|saffron|clay oven|cardamom|charcoal|plantain|canteen/i, { id: "kitchen", board: ["PLATE OF THE DAY", "ask what it is"], keeper: "Cook", stock: ["Supper", "Corn", "Cherry Pie", "Sandwich", "Tea", "Coffee", "Soda", "Water"] }],
     [EAT, /gelato|ice cream/i, { id: "gelato", hours: [11, 22], board: ["TWO SCOOPS", "pistachio is back"], keeper: "Gelato maker", stock: ["Gelato", "Milkshake", "Coffee", "Soda", "Water"] }],
     [EAT, /caf[eé]|coffee|\btea\b|samovar|bistro/i, { id: "cafe", hours: [6, 20], board: ["GOOD COFFEE", "sit down for it"], keeper: "Barista", stock: ["Coffee", "Tea", "Croissant", "Doughnut", "Cherry Pie", "Sandwich", "Milk", "Water"] }],

@@ -4312,10 +4312,11 @@
           return (reg === 1 || reg === 2) && !insideBuilding(p.x, p.z) && !nearDoor(p.x, p.z, 1.6) && clearAt(p.x, p.z, r);
         };
         const k = D.kind;
-        if ((k === "food" && !(CBZ.shopTrade && (CBZ.shopTrade(D.lot) || {}).bag) || k === "bar") && room >= 2.2) {
+        const T = (CBZ.shopTrade && CBZ.shopTrade(D.lot)) || {};
+        if ((k === "food" && !T.bag || k === "bar") && room >= 2.2) {
           const p = at(1.05, 2.9);
           if (padOK(p, 1.0) && patioSet(p.x, p.z, yawTo(D.ex, D.ez), st.heightAt(p.x, p.z))) { claim(p.x, p.z, 1.1); KERB_STATS.patio++; }
-        } else if (k === "hardware" && room >= 1.6) {
+        } else if (k === "hardware" && room >= 1.6 && !/^(news|gifts|aero|sundries)$/.test(T.id)) {
           const p = at(0.48, 2.4);
           if (padOK(p, 0.75)) { propaneCage(p.x, p.z, yawTo(D.ex, D.ez), st.heightAt(p.x, p.z)); claim(p.x, p.z, 0.8); KERB_STATS.propane++; }
         } else if (k === "gym") {

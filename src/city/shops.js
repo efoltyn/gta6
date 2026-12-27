@@ -391,7 +391,7 @@
   // [from, till] | null (never shuts) | undefined (no trade of ours). `lot`, if you have it, for the ones that stay open
   function hoursOf(kind, name, lot) {
     if (name && has(HOURS_OF, name)) return HOURS_OF[name];
-    if (name && LAW.test(name)) return null;
+    if (kind === "security" && name && LAW.test(name)) return null;
     const t = CBZ.shopTradeOf ? CBZ.shopTradeOf(kind, name) : null; if (t && t.hours !== undefined) return t.hours;
     if (lot && allNight(lot)) return null;
     return has(HOURS, kind) ? HOURS[kind] : undefined;
