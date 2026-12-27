@@ -24,7 +24,8 @@
   //  times, 97% at twenty. core/loadscreen.js reckons with the same curve.
   // ======================================================================
   function along(s, now) {
-    const w = s.f1 - s.f0, u = (now - s.since) / (s.d || 1);
+    const w = s.f1 - s.f0,
+      u = (now - s.since) / (s.d || 1);
     if (!(s.d > 0)) return s.f1;
     if (s.end) return s.f0 + w * (u >= 1 ? 1 : u * (2 - u));
     return s.f0 + w * (u <= 0 ? 0 : u < 1 ? 0.8 * u : 1 - 0.2 * Math.pow(0.1 + 0.9 * u, -0.7));
@@ -227,7 +228,7 @@
           gh = min(H * 0.42, W * 0.8),
           gy = fy - (fy - wy) * 0.35;
         if (g > -0.2 && g < 1.2) {
-          c.save();                                   // (his shadow, away from the lamp, on the wall alone)
+          c.save(); // (his shadow, away from the lamp, on the wall alone)
           c.beginPath();
           c.rect(0, 0, W, wy);
           c.clip();
@@ -236,11 +237,12 @@
           c.restore();
           c.fillStyle = "#05080c";
           man(c, gx, gy, gh, -1, -t * 5.2, null);
-          c.fillRect(gx - gh * 0.12, gy - gh * 1.03, gh * 0.22, gh * 0.055);            // his cap and its peak
+          c.fillRect(gx - gh * 0.12, gy - gh * 1.03, gh * 0.22, gh * 0.055); // his cap and its peak
           c.fillRect(gx - gh * 0.19, gy - gh * 0.985, gh * 0.12, gh * 0.022);
-          c.fillRect(gx - gh * 0.135, gy - gh * 0.455, gh * 0.27, gh * 0.045);          // his belt
+          c.fillRect(gx - gh * 0.135, gy - gh * 0.455, gh * 0.27, gh * 0.045); // his belt
           c.fillRect(gx + gh * 0.03, gy - gh * 0.43, gh * 0.07, gh * 0.14);
-          const near = clamp(1 - abs(gx - lx) / (W * 0.5), 0, 1) * f, rim = gx < lx ? gh * 0.122 : -gh * 0.137;
+          const near = clamp(1 - abs(gx - lx) / (W * 0.5), 0, 1) * f,
+            rim = gx < lx ? gh * 0.122 : -gh * 0.137;
           c.fillStyle = "rgba(255,190,116," + 0.75 * near + ")";
           c.fillRect(gx + rim, gy - gh * 0.77, gh * 0.015, gh * 0.33);
           c.fillRect(gx + rim * 0.86 - gh * 0.012, gy - gh * 0.97, gh * 0.013, gh * 0.18);
@@ -345,10 +347,11 @@
           wh = H * mix(0.01, 0.3, Math.pow(p, 1.5));
         c.fillStyle = down(c, 0, hz, 0, "#070b10", 0.55, "#1c2a30", 1, "#4a5d58");
         c.fillRect(0, 0, W, hz + 2);
-        const sc = frac(t * 0.014) * cw,
-          front = mix(-0.55, 0, ease(p * 1.15)) * W * 0;
-        c.drawImage(cloud, -sc + front, -H * 0.03, cw, ch);
+        const sc = frac(t * 0.014) * cw;
+        c.globalAlpha = mix(0.45, 1, ease(p * 1.3)); // (the front thickens as it comes)
+        c.drawImage(cloud, -sc, -H * 0.03, cw, ch);
         c.drawImage(cloud, -sc + cw - 1, -H * 0.03, cw, ch);
+        c.globalAlpha = 1;
         if (fl > 0)
           light(c, function () {
             glow(c, bx, H * 0.16, max(W, H) * 0.6, "186,214,238", 0.62 * fl);
@@ -392,11 +395,13 @@
         for (let k = 0; k < 2; k++) {
           c.fillStyle = k ? "rgba(236,245,241,.9)" : "rgba(196,220,212,.34)";
           c.beginPath();
-          for (let x = 0; x <= W + 8; x += 8) c.lineTo(x, crest(x) - wh * (k ? 0.012 + 0.03 * torn(x, 0.07, 0.19) : 0.05 * torn(x, 0.05, 0.31)));
-          for (let x = W + 8; x >= -8; x -= 8) c.lineTo(x, crest(x) + wh * (k ? 0.008 + 0.07 * torn(x, 0.043, 0.27) : 0.05 + 0.26 * torn(x, 0.031, 0.17)));
+          for (let x = 0; x <= W + 8; x += 8)
+            c.lineTo(x, crest(x) - wh * (k ? 0.012 + 0.03 * torn(x, 0.07, 0.19) : 0.05 * torn(x, 0.05, 0.31)));
+          for (let x = W + 8; x >= -8; x -= 8)
+            c.lineTo(x, crest(x) + wh * (k ? 0.008 + 0.07 * torn(x, 0.043, 0.27) : 0.05 + 0.26 * torn(x, 0.031, 0.17)));
           c.fill();
         }
-        c.fillStyle = "rgba(226,238,234,.6)";                    // the wind takes the top off it
+        c.fillStyle = "rgba(226,238,234,.6)"; // the wind takes the top off it
         for (let i = 0; i < 60; i++) {
           const u = frac(t * (0.35 + 0.3 * hash(i)) + hash(i + 7)),
             x = hash(i + 21) * W + u * W * 0.05,
@@ -583,8 +588,14 @@
         fx = W * (wide ? 0.68 : 0.64),
         fh = min(H * 0.42, W * 0.62),
         gy = H * 0.665;
-      const FOES = [0.07, 0.19, 0.31, 0.44], eh = fh * 0.27;
-      const foeT = function (i) { return 6.1 + i * 1.9; }, foeU = function (i, t) { return frac(t / foeT(i) + hash(i + 30)) * foeT(i); };
+      const FOES = [0.07, 0.19, 0.31, 0.44],
+        eh = fh * 0.27;
+      const foeT = function (i) {
+          return 6.1 + i * 1.9;
+        },
+        foeU = function (i, t) {
+          return frac(t / foeT(i) + hash(i + 30)) * foeT(i);
+        };
       const ridge = function (x) {
         const k = x / W;
         return gy + H * 0.012 * sin(k * 9) + H * 0.05 * Math.pow(abs(k - fx / W), 1.4) * 2 - H * 0.004 * sin(k * 41);
@@ -640,7 +651,7 @@
           fire = G.v > 0 && burst && ph < min(0.5, 0.075 * G.v) ? 1 - ph / min(0.5, 0.075 * G.v) : 0;
         const foot = ridge(fx) + 3,
           hip = foot - fh * 0.42,
-          hx = fx - fh * 0.27 + fire * fh * 0.02,           // his grip
+          hx = fx - fh * 0.27 + fire * fh * 0.02, // his grip
           hy = foot - fh * 0.655 + fh * 0.004 * sin(t * 2.2),
           mx = hx - G.m * fh,
           my = hy - fh * 0.03;
@@ -656,7 +667,7 @@
               a = Math.atan2(gy - fh * mix(0.25, 1.25, hash(s * 3 + i)) - sy, W - sx) * 0.9,
               L = W * 0.16,
               d = u * W;
-            const then = foeU(i, t - u / 2.6);                // (was he on his feet when it left?)
+            const then = foeU(i, t - u / 2.6); // (was he on his feet when it left?)
             if (then < 0.7 || then > foeT(i) - 0.55) continue;
             if (u < 0.12) glow(c, sx, sy, fh * 0.2, "255,244,190", 0.9 * (1 - u / 0.12));
             if (d > L * 0.2 && d < W * 1.3) {
@@ -709,11 +720,13 @@
         c.rect(-fh * 0.125, -fh * 0.365, fh * 0.25, fh * 0.41);
         c.rect(-fh * 0.06, -fh * 0.4, fh * 0.11, fh * 0.05);
         c.rect(-fh * 0.12, -fh * 0.595, fh * 0.2, fh * 0.205);
-        c.rect(fh * 0.11, -fh * 0.34, fh * 0.075, fh * 0.25);              // his pack
+        c.rect(fh * 0.11, -fh * 0.34, fh * 0.075, fh * 0.25); // his pack
         c.rect(-fh * 0.14, -fh * 0.03, fh * 0.28, fh * 0.045);
         if (fists) {
           for (const q of [0.06, 0]) {
-            const jab = max(0, sin(t * 6.2 + (q ? 3.1 : 0))) * 0.11, ex = -0.16 - q - jab, ey = -0.215 - jab * 0.5;
+            const jab = max(0, sin(t * 6.2 + (q ? 3.1 : 0))) * 0.11,
+              ex = -0.16 - q - jab,
+              ey = -0.215 - jab * 0.5;
             limb(c, -fh * 0.05, -fh * 0.32, fh * 0.17, fh * 0.085, -0.95);
             limb(c, fh * ex, fh * ey, fh * 0.17, fh * 0.08, -2.75 + jab * 9);
           }
@@ -722,8 +735,10 @@
           limb(c, -fh * 0.07, -fh * 0.3, fh * (G.m > 0.25 ? 0.36 : 0.23), fh * 0.08, -1.36);
         }
         c.fill();
-        for (let i = 0; i < 2; i++) {                                         // the ends of his headband
-          const a = 0.35 + i * 0.3 + 0.3 * sin(t * 5.5 + i * 1.7), b = a + 0.5 * sin(t * 7.3 + i);
+        for (let i = 0; i < 2; i++) {
+          // the ends of his headband
+          const a = 0.35 + i * 0.3 + 0.3 * sin(t * 5.5 + i * 1.7),
+            b = a + 0.5 * sin(t * 7.3 + i);
           c.lineWidth = fh * 0.022;
           c.strokeStyle = "#070a05";
           c.lineJoin = "round";
@@ -733,11 +748,11 @@
           c.lineTo(fh * (0.075 + 0.1 * cos(a) + 0.09 * cos(b)), fh * (-0.52 + 0.1 * sin(a) + 0.09 * sin(b)));
           c.stroke();
         }
-        c.fillStyle = "rgba(214,246,92,.5)";                                   // the glow behind him, on his edges
+        c.fillStyle = "rgba(214,246,92,.5)"; // the glow behind him, on his edges
         c.fillRect(fh * 0.178, -fh * 0.34, fh * 0.008, fh * 0.25);
         c.fillRect(fh * 0.073, -fh * 0.59, fh * 0.008, fh * 0.19);
         c.fillRect(-fh * 0.12, -fh * 0.595, fh * 0.2, fh * 0.007);
-        c.fillStyle = "rgba(255,240,170," + 0.8 * fire + ")";                  // and his own fire
+        c.fillStyle = "rgba(255,240,170," + 0.8 * fire + ")"; // and his own fire
         c.fillRect(-fh * 0.127, -fh * 0.35, fh * 0.01, fh * 0.34);
         c.fillRect(-fh * 0.122, -fh * 0.59, fh * 0.01, fh * 0.19);
         c.restore();
@@ -750,12 +765,17 @@
         for (const q of G.r) c.rect(q[0], q[1], q[2], q[3]);
         c.fill();
         c.restore();
-        c.fillStyle = "rgba(255,214,120,.9)";                                  // the brass
+        c.fillStyle = "rgba(255,214,120,.9)"; // the brass
         for (let i = 0; i < 4 && G.v > 0; i++) {
           const n = Math.floor(t * G.v) - i,
             u = t - n / G.v;
           if (u > 0.8 || !(G.v < 3 || frac((n / G.v) * 0.55) < 0.6)) continue;
-          c.fillRect(hx + fh * (0.02 + u * (0.5 + 0.3 * hash(n))), hy + fh * (-0.05 - u * (1.1 + 0.4 * hash(n + 3)) + u * u * 2.6), fh * 0.022, fh * 0.012);
+          c.fillRect(
+            hx + fh * (0.02 + u * (0.5 + 0.3 * hash(n))),
+            hy + fh * (-0.05 - u * (1.1 + 0.4 * hash(n + 3)) + u * u * 2.6),
+            fh * 0.022,
+            fh * 0.012,
+          );
         }
         if (fire > 0) {
           light(c, function () {
@@ -1544,16 +1564,41 @@
 
     /* TWO LINES AT DUSK. They come on as the load does; the guns behind them have begun. */
     npcwar: function (W, H) {
-      const wide = W > H, hz = H * 0.44, near = H * (wide ? 0.69 : 0.66), fireX = W * (wide ? 0.63 : 0.58);
+      const wide = W > H,
+        hz = H * 0.44,
+        near = H * (wide ? 0.69 : 0.66),
+        fireX = W * (wide ? 0.63 : 0.58);
       // the men: [side, how near, two numbers of his own], the far ones first
-      const N = wide ? 26 : 16, r = rng(909), men = [];
+      const N = wide ? 26 : 16,
+        r = rng(909),
+        men = [];
       for (let i = 0; i < N * 2; i++) men.push([i % 2, Math.pow(((i >> 1) + r() * 0.8) / N, 1.2), r(), r()]);
-      men.sort(function (a, b) { return a[1] - b[1]; });
+      men.sort(function (a, b) {
+        return a[1] - b[1];
+      });
       // a color gone some way into the dust of the field, by how far off he is
-      const tint = function (R, G, B, far) { return "rgb(" + ((mix(R, 128, far)) | 0) + "," + ((mix(G, 74, far)) | 0) + "," + ((mix(B, 46, far)) | 0) + ")"; };
-      const COAT = [[21, 27, 44], [40, 19, 17]], HELM = [[74, 122, 190], [204, 82, 58]];
-      for (const m of men) { const far = (1 - m[1]) * 0.7, a = COAT[m[0]], b = HELM[m[0]]; m[4] = tint(a[0], a[1], a[2], far); m[5] = tint(b[0], b[1], b[2], far); m[6] = m[7] = 0; }
-      const ground = function (x) { return hz + H * 0.01 * sin((x / W) * 9 + 1) - H * 0.012; };
+      const tint = function (R, G, B, far) {
+        return "rgb(" + (mix(R, 128, far) | 0) + "," + (mix(G, 74, far) | 0) + "," + (mix(B, 46, far) | 0) + ")";
+      };
+      const COAT = [
+          [21, 27, 44],
+          [40, 19, 17],
+        ],
+        HELM = [
+          [74, 122, 190],
+          [204, 82, 58],
+        ];
+      for (const m of men) {
+        const far = (1 - m[1]) * 0.7,
+          a = COAT[m[0]],
+          b = HELM[m[0]];
+        m[4] = tint(a[0], a[1], a[2], far);
+        m[5] = tint(b[0], b[1], b[2], far);
+        m[6] = m[7] = 0;
+      }
+      const ground = function (x) {
+        return hz + H * 0.01 * sin((x / W) * 9 + 1) - H * 0.012;
+      };
       return function (c, t, p) {
         c.fillStyle = down(c, 0, hz, 0, "#10131d", 0.45, "#3b2a30", 0.78, "#a3552f", 1, "#f4aa5a");
         c.fillRect(0, 0, W, hz + 2);
@@ -1561,16 +1606,28 @@
         light(c, function () {
           glow(c, W * 0.5, hz, max(W, H) * 0.45, "255,150,70", 0.45);
           for (let i = 0; i < 4; i++) {
-            const T = 2.1 + i * 0.7, n = Math.floor(t / T + i * 0.27), u = frac(t / T + i * 0.27) * T;
+            const T = 2.1 + i * 0.7,
+              n = Math.floor(t / T + i * 0.27),
+              u = frac(t / T + i * 0.27) * T;
             if (u < 0.45) glow(c, W * (0.08 + 0.84 * hash(n * 3 + i)), hz, H * 0.3, "255,206,140", 0.85 * (1 - u / 0.45));
           }
         });
         // something burns out there, and the smoke of it goes over the field
         for (let i = 0; i < 26; i++) {
-          const u = frac(i / 26 + t * 0.022), drift = u * u * W * 0.16;
-          glow(c, fireX + drift + sin(i * 2.4 + t * 0.12) * u * W * 0.05, hz - u * H * 0.46, H * mix(0.05, 0.22, u), i % 3 ? "26,20,26" : "74,42,32", 0.95 * (1 - u) + 0.05);
+          const u = frac(i / 26 + t * 0.022),
+            drift = u * u * W * 0.16;
+          glow(
+            c,
+            fireX + drift + sin(i * 2.4 + t * 0.12) * u * W * 0.05,
+            hz - u * H * 0.46,
+            H * mix(0.05, 0.22, u),
+            i % 3 ? "26,20,26" : "74,42,32",
+            0.95 * (1 - u) + 0.05,
+          );
         }
-        light(c, function () { glow(c, fireX, hz, H * 0.13, "255,140,50", 0.75 + 0.2 * sin(t * 9)); });
+        light(c, function () {
+          glow(c, fireX, hz, H * 0.13, "255,140,50", 0.75 + 0.2 * sin(t * 9));
+        });
         // the field, lit from behind
         c.fillStyle = down(c, hz, H, 0, "#7d4629", 0.14, "#54301f", 0.42, "#2c1a13", 1, "#080504");
         c.beginPath();
@@ -1578,17 +1635,23 @@
         for (let x = 0; x <= W + 20; x += 20) c.lineTo(x, ground(x));
         c.lineTo(W, H);
         c.fill();
-        c.fillStyle = "rgba(20,11,8,.5)";                                   // (what the shells have left of it)
+        c.fillStyle = "rgba(20,11,8,.5)"; // (what the shells have left of it)
         for (let i = 0; i < 16; i++) {
-          const d = hash(i + 70), y = mix(hz + H * 0.03, near + H * 0.02, d);
+          const d = hash(i + 70),
+            y = mix(hz + H * 0.03, near + H * 0.02, d);
           c.beginPath();
           c.ellipse(W * hash(i + 50), y, H * mix(0.02, 0.09, d), H * mix(0.003, 0.012, d), 0, 0, TAU);
           c.fill();
         }
         // both sides come on, as far as the load is; the muzzles (m[6], m[7]) are where the rounds begin
         for (const m of men) {
-          const f = m[0] ? -1 : 1, d = m[1], y = mix(hz + H * 0.012, near, d), h = H * mix(0.045, 0.2, d), step = t * (4.4 + m[2]) + m[3] * 9;
-          const go = mix(-0.08, 0.33, clamp(p * 0.8 + m[2] * 0.36 - 0.05, 0, 1)) + (m[3] - 0.5) * 0.14, x = W * (m[0] ? 1 - go : go);
+          const f = m[0] ? -1 : 1,
+            d = m[1],
+            y = mix(hz + H * 0.012, near, d),
+            h = H * mix(0.045, 0.2, d),
+            step = t * (4.4 + m[2]) + m[3] * 9;
+          const go = mix(-0.08, 0.33, clamp(p * 0.8 + m[2] * 0.36 - 0.05, 0, 1)) + (m[3] - 0.5) * 0.14,
+            x = W * (m[0] ? 1 - go : go);
           m[6] = x + f * h * 0.6;
           m[7] = y - h * 0.665;
           if (x < -h || x > W + h) continue;
@@ -1600,7 +1663,7 @@
           man(c, x, y, h, f, f * step, 1.36);
           c.beginPath();
           limb(c, x + f * h * 0.03, y - h * 0.655, h * 0.56, h * 0.045, f * 1.55);
-          c.rect(x - f * h * 0.185 - h * 0.05, y - h * 0.74, h * 0.1, h * 0.24);     // his pack
+          c.rect(x - f * h * 0.185 - h * 0.05, y - h * 0.74, h * 0.1, h * 0.24); // his pack
           c.fill();
           c.fillStyle = m[5];
           c.fillRect(x - h * 0.115 + f * h * 0.015, y - h * 1.015, h * 0.23, h * 0.085);
@@ -1609,11 +1672,19 @@
         light(c, function () {
           c.lineCap = "round";
           for (let i = 0; i < 18; i++) {
-            const T = 0.7 + hash(i) * 0.9, k = t / T + hash(i + 4), n = Math.floor(k), u = (k - n) * T, m = men[Math.floor(hash(n * 7 + i) * men.length)];
-            const f = m[0] ? -1 : 1, h = H * mix(0.045, 0.2, m[1]);
+            const T = 0.7 + hash(i) * 0.9,
+              k = t / T + hash(i + 4),
+              n = Math.floor(k),
+              u = (k - n) * T,
+              m = men[Math.floor(hash(n * 7 + i) * men.length)];
+            const f = m[0] ? -1 : 1,
+              h = H * mix(0.045, 0.2, m[1]);
             if (m[6] < 0 || m[6] > W) continue;
             if (u < 0.09) glow(c, m[6], m[7], h * 0.5, "255,232,170", 1 - u / 0.09);
-            const from = u * W * 1.5, to = from + W * 0.075 * min(1, u * 6), rise = (hash(n + i) - 0.62) * 0.09, a = max(0, 0.95 - u * 0.8);
+            const from = u * W * 1.5,
+              to = from + W * 0.075 * min(1, u * 6),
+              rise = (hash(n + i) - 0.62) * 0.09,
+              a = max(0, 0.95 - u * 0.8);
             c.strokeStyle = m[0] ? "rgba(255,150,96," + a + ")" : "rgba(255,226,150," + a + ")";
             c.lineWidth = max(1.1, h * 0.02);
             c.beginPath();
@@ -1624,17 +1695,29 @@
         });
         // shells
         for (let i = 0; i < 3; i++) {
-          const T = 3.3 + i, k = t / T + i * 0.4, n = Math.floor(k), u = ((k - n) * T) / 1.7;
+          const T = 3.3 + i,
+            k = t / T + i * 0.4,
+            n = Math.floor(k),
+            u = ((k - n) * T) / 1.7;
           if (u > 1) continue;
-          const d = hash(n + i * 9), x = W * (0.3 + 0.42 * hash(n * 5 + i)), y = mix(hz + H * 0.03, near - H * 0.04, d), z = H * mix(0.08, 0.17, d);
-          if (u < 0.12) light(c, function () { glow(c, x, y, z * 1.8, "255,190,110", 1 - u / 0.12); });
+          const d = hash(n + i * 9),
+            x = W * (0.3 + 0.42 * hash(n * 5 + i)),
+            y = mix(hz + H * 0.03, near - H * 0.04, d),
+            z = H * mix(0.08, 0.17, d);
+          if (u < 0.12)
+            light(c, function () {
+              glow(c, x, y, z * 1.8, "255,190,110", 1 - u / 0.12);
+            });
           for (let j = 0; j < 7; j++) {
-            const a = -Math.PI / 2 + (j - 3) * 0.2, q = z * (0.9 + 0.6 * hash(j + n)) * Math.pow(u, 0.45);
+            const a = -Math.PI / 2 + (j - 3) * 0.2,
+              q = z * (0.9 + 0.6 * hash(j + n)) * Math.pow(u, 0.45);
             glow(c, x + cos(a) * q, y + sin(a) * q + z * u * u * 0.7, z * (0.3 + 0.5 * u), "30,20,15", 0.95 * (1 - u));
           }
           c.fillStyle = "rgba(22,13,9," + (1 - u) + ")";
           for (let j = 0; j < 12; j++) {
-            const a = -Math.PI / 2 + (j - 5.5) * 0.17, v = z * (1.6 + 1.2 * hash(j * 3 + n)), q = z * 0.05 * (0.6 + hash(j));
+            const a = -Math.PI / 2 + (j - 5.5) * 0.17,
+              v = z * (1.6 + 1.2 * hash(j * 3 + n)),
+              q = z * 0.05 * (0.6 + hash(j));
             c.fillRect(x + cos(a) * v * u, y + sin(a) * v * u + z * 2.4 * u * u, q, q);
           }
         }
@@ -2528,7 +2611,13 @@
   // ======================================================================
   function Painter(id, paper) {
     const make = SCENES[id] || SCENES.city;
-    let W = 0, H = 0, S = 1, draw = null, shade = null, corners = null, grain = null;
+    let W = 0,
+      H = 0,
+      S = 1,
+      draw = null,
+      shade = null,
+      corners = null,
+      grain = null;
     // (what is the same in every frame is made with the first one of a size)
     function finish(c) {
       const rgb = paper ? "236,231,218" : "4,6,9";
@@ -2539,7 +2628,13 @@
       grain = c.createPattern(sheet(96, 96, noise), "repeat");
     }
     return {
-      size: function (w, h, s) { W = w; H = h; S = s; draw = make(w, h); shade = null; },
+      size: function (w, h, s) {
+        W = w;
+        H = h;
+        S = s;
+        draw = make(w, h);
+        shade = null;
+      },
       frame: function (c, t, p) {
         if (!shade) finish(c);
         c.setTransform(S, 0, 0, S, 0, 0);
@@ -2549,7 +2644,10 @@
         c.globalAlpha = 1;
         c.fillStyle = shade;
         c.fillRect(0, H * 0.56, W, H * 0.44);
-        if (!paper) { c.fillStyle = corners; c.fillRect(0, 0, W, H); }
+        if (!paper) {
+          c.fillStyle = corners;
+          c.fillRect(0, 0, W, H);
+        }
         const o = Math.floor(t * 12) % 7;
         c.setTransform(1, 0, 0, 1, -o * 13, -o * 29);
         c.fillStyle = grain;
@@ -2558,7 +2656,8 @@
     };
   }
   function noise(c) {
-    const d = c.createImageData(96, 96), r = rng(12345);
+    const d = c.createImageData(96, 96),
+      r = rng(12345);
     for (let i = 0; i < d.data.length; i += 4) {
       d.data[i] = d.data[i + 1] = d.data[i + 2] = r() * 255;
       d.data[i + 3] = 11;
@@ -2568,11 +2667,16 @@
 
   // the line and its number, w by h CSS pixels: what is behind it, how far it is, a small light at its head
   function drawLine(c, w, h, s, p, look) {
-    const T = 4, L = w - 54, y = h / 2, x = max(T, L * clamp(p, 0, 1)), ink = look.paper ? "26,28,34" : "255,255,255";
+    const T = 4,
+      L = w - 54,
+      y = h / 2,
+      x = max(T, L * clamp(p, 0, 1)),
+      ink = look.paper ? "26,28,34" : "255,255,255";
     const bar = function (to, color) {
       c.fillStyle = color;
       c.beginPath();
-      if (c.roundRect) c.roundRect(0, y - T / 2, to, T, T / 2); else c.rect(0, y - T / 2, to, T);
+      if (c.roundRect) c.roundRect(0, y - T / 2, to, T, T / 2);
+      else c.rect(0, y - T / 2, to, T);
       c.fill();
     };
     c.setTransform(s, 0, 0, s, 0, 0);
@@ -2596,10 +2700,26 @@
   //  comes out of the ground colour in so many milliseconds, not at once).
   // ======================================================================
   function Show(onSeen) {
-    const set = { w: 1, h: 1, s: 1, lw: 1, lh: 1, ls: 1, accent: "#fff", face: false }, tape = [];
+    const set = { w: 1, h: 1, s: 1, lw: 1, lh: 1, ls: 1, accent: "#fff", face: false },
+      tape = [];
     const beat = typeof requestAnimationFrame === "function";
-    let painter = null, pic = null, line = null, rough = null, fine = 1, timer = 0, asked = 0, every = 33, born = 0;
-    let seg = { f0: 0, f1: 0, d: 0, since: 0 }, shown = 0, drawn = -1, frames = 0, cost = 0, gap = 0, last = 0, count = 0;
+    let painter = null,
+      pic = null,
+      line = null,
+      rough = null,
+      fine = 1,
+      timer = 0,
+      asked = 0,
+      every = 33,
+      born = 0;
+    let seg = { f0: 0, f1: 0, d: 0, since: 0 },
+      shown = 0,
+      drawn = -1,
+      frames = 0,
+      cost = 0,
+      gap = 0,
+      last = 0,
+      count = 0;
 
     function fit() {
       set.pic.width = max(1, Math.round(set.w * set.s));
@@ -2616,14 +2736,17 @@
       drawn = -1;
     }
     function picture(now) {
-      if (set.still && abs(shown - drawn) <= 0.004) return;      // (somebody who asked for no motion: it moves only with the load)
+      if (set.still && abs(shown - drawn) <= 0.004) return; // (somebody who asked for no motion: it moves only with the load)
       painter.frame(rough || pic, set.still ? 3.4 : (Date.now() % 36e5) / 1000, shown);
       drawn = shown;
       pic.setTransform(1, 0, 0, 1, 0, 0);
       pic.globalAlpha = 1;
       if (rough) pic.drawImage(rough.canvas, 0, 0, set.pic.width, set.pic.height);
       const veil = set.soft ? 1 - (now - born) / set.soft : 0;
-      if (veil <= 0) { set.soft = 0; return; }
+      if (veil <= 0) {
+        set.soft = 0;
+        return;
+      }
       pic.globalAlpha = veil;
       pic.fillStyle = set.ground;
       pic.fillRect(0, 0, set.pic.width, set.pic.height);
@@ -2631,19 +2754,26 @@
     }
     // a machine that cannot keep up, in the drawing (cost) or in the showing (gap): fewer pixels first, then fewer pictures
     function spare(ms, since) {
-      if (++frames > 3) { cost += (ms - cost) * 0.12; gap += (since - gap) * 0.12; }
+      if (++frames > 3) {
+        cost += (ms - cost) * 0.12;
+        gap += (since - gap) * 0.12;
+      }
       if (frames < 12 || set.still || (cost < 17 && gap < every + 40)) return;
-      if (fine > 0.45) { fine *= 0.72; detail(); } else every = min(100, every * 1.5);
+      if (fine > 0.45) {
+        fine *= 0.72;
+        detail();
+      } else every = min(100, every * 1.5);
       cost = gap = 0;
       frames = 0;
     }
     function tick() {
       if (!pic) return;
       const now = performance.now();
-      shown = min(1, max(shown, along(seg, now)));        // (it never goes back)
+      shown = min(1, max(shown, along(seg, now))); // (it never goes back)
       picture(now);
       drawLine(line, set.lw, set.lh, set.ls, shown, set);
-      if (tape.length < 1200 && (!tape.length || now - tape[tape.length - 1][0] > 200)) tape.push([Math.round(now), Math.round(shown * 1000) / 10]);
+      if (tape.length < 1200 && (!tape.length || now - tape[tape.length - 1][0] > 200))
+        tape.push([Math.round(now), Math.round(shown * 1000) / 10]);
       spare(performance.now() - now, last ? now - last : 0);
       last = now;
       if (++count === 4 && onSeen) onSeen();
@@ -2676,13 +2806,26 @@
         fit();
         on();
       },
-      size: function (d) { Object.assign(set, d); if (pic) { fit(); tick(); } },
+      size: function (d) {
+        Object.assign(set, d);
+        if (pic) {
+          fit();
+          tick();
+        }
+      },
       seg: function (d) {
         seg = { f0: d.end ? max(d.f0, shown) : d.f0, f1: d.f1, d: d.d, end: d.end, since: performance.now() };
       },
-      face: function () { set.face = true; },
-      stop: function () { rest(); pic = line = rough = painter = null; },
-      tape: function () { return tape; },
+      face: function () {
+        set.face = true;
+      },
+      stop: function () {
+        rest();
+        pic = line = rough = painter = null;
+      },
+      tape: function () {
+        return tape;
+      },
     };
   }
 
@@ -2703,19 +2846,27 @@
       c.transferToImageBitmap().close();
     } catch (e) {}
   }
-  const show = Show(function () { self.postMessage({ t: "drawn" }); });
+  const show = Show(function () {
+    self.postMessage({ t: "drawn" });
+  });
   self.onmessage = function (e) {
     const d = e.data;
     if (d.t === "init") {
       show.init(d);
       lettering(d.font);
     } else if (d.t === "tape") self.postMessage({ t: "tape", tape: show.tape(), now: performance.now() });
-    else show[d.t](d);                              // (size, seg)
+    else show[d.t](d); // (size, seg)
   };
   function lettering(url) {
     if (!self.FontFace || !self.fonts) return;
     const f = new FontFace("Oswald", "url(" + url + ")", { weight: "400 700" });
-    f.load().then(function () { self.fonts.add(f); show.face(); }, function () {});
+    f.load().then(
+      function () {
+        self.fonts.add(f);
+        show.face();
+      },
+      function () {},
+    );
   }
   self.postMessage({ t: "up" });
 })();
