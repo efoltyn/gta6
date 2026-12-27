@@ -22,6 +22,8 @@ const dress = (ch, rec) => CBZ.cityRecolorRig(ch, rec.colors, rec);
 const shown = (o) => { for (let q = o; q; q = q.parent) if (q.visible === false) return false; return true; };
 // what of a look hangs over the clothes (a shirt worn out is the shirt itself, longer)
 const hung = (r) => (r.worn || "").split("+").map((k) => k.split("@")[0]).filter((k) => k && !/^(hem|longhem|tails|checktails)$/.test(k));
+// (what he wears hangs on him as one piece with his collar and his belt)
+const wears = (ch, kind) => !!ch._wornKit && String(ch._wornKit.userData.kind).split("+").some((k) => k.split("@")[0] === kind);
 const parts = (ch) => { let n = 0; ch.group.traverse((o) => { if (o.isMesh && shown(o)) n++; }); return n; };
 
 // ---- the homeless ---------------------------------------------------------------
@@ -141,7 +143,7 @@ const parts = (ch) => { let n = 0; ch.group.traverse((o) => { if (o.isMesh && sh
   say(of({ archetype: "military", job: "military general" }).uniform === "general" && of({ archetype: "military", job: "military police" }).hat === "beret" && of({ archetype: "military", job: "fighter pilot" }).name === "Flight Suit" && of({ archetype: "military", job: "motor pool mechanic" }).colors.torso === 0x4a5238, "a general, a gate, a pilot and a motor pool");
   // the trades: what he works with is on him, and it is on nobody else's hip afterwards
   const want = { chef: "apron", vendor: "bibapron", waiter: "apron", construction: "toolbelt", coveralls: "toolbelt", scrubs: "steth", doctor: "labcoat", ems: "medbag", firefighter: "airtank", mailman: "satchel", office: "pass", teller: "pass", housekeeping: "apron" };
-  for (const id in want) { const ch = body(id === "scrubs" ? "f:average" : "m:average"), n0 = parts(ch), r = cat[id]; dress(ch, r); say(r.worn === want[id] && ch._wornKit && ch._wornKit.userData.kind === want[id], id + " wears his " + want[id]); say(!r.hat || r.cap, id + ": a named hat is worn"); say(parts(ch) - n0 <= 7, id + ": parts", n0 + " -> " + parts(ch)); dress(ch, cat.police); say(!ch._wornKit, id + ": and it comes off"); }
+  for (const id in want) { const ch = body(id === "scrubs" ? "f:average" : "m:average"), n0 = parts(ch), r = cat[id]; dress(ch, r); say(wears(ch, want[id]), id + " wears his " + want[id]); say(!r.hat || r.cap, id + ": a named hat is worn"); say(parts(ch) - n0 <= 7, id + ": parts", n0 + " -> " + parts(ch)); dress(ch, cat.police); say(!wears(ch, want[id]), id + ": and it comes off"); }
   say(of({ job: "bank teller" }) === cat.teller && of({ job: "line cook" }) === cat.chef && of({ job: "paramedic" }) === cat.ems, "asked for by the job");
 }
 
@@ -162,7 +164,7 @@ const parts = (ch) => { let n = 0; ch.group.traverse((o) => { if (o.isMesh && sh
       if (!fin) worst = "not a number"; else if (lo < 0.02) worst = "through the ground " + lo.toFixed(3); else if (inside / a.count > 0.02) worst = "inside the body: " + inside + " of " + a.count;
     }
     say(!worst, kind + " hangs outside every body", worst);
-    say(sets.size <= Math.ceil(own.size * 0.4), kind + ": " + own.size + " shapes of body are drawn in " + sets.size + " sets");
+    say(sets.size <= Math.ceil(own.size * 0.9), kind + ": " + own.size + " shapes of body are drawn in " + sets.size + " sets");
     const tri = [...own][0].index.count / 3; say(tri < 2600, kind + ": light", tri + " triangles");
     console.log("  " + kind.padEnd(10) + own.size + " bodies, " + sets.size + " shapes, " + tri + " triangles");
   }

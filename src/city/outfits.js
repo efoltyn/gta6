@@ -3216,7 +3216,7 @@
     const rec = lookFit(L, !!(ch.profile && ch.profile.fem)); if (!CBZ.cityApplyClothes) return;
     const n = ch._dressN, on = begunAgain(ch, function () { CBZ.cityApplyClothes(ch, rec); if (CBZ.humanDressed) CBZ.humanDressed(ch); });
     if (CBZ.cityClothesTex) { CBZ.cityClothesTex(rec, ch); yield; }
-    while (ch._lookOn === L && ch._dressN === n && !on.next().done) yield;      // (not over what somebody else has put on him since)
+    while (ch._lookOn === L && ch._dressN === n) { if (on.next().done) { ch._wears = rec; ch._wearsIn = rec.colors; return; } yield; }      // (not over what somebody else has put on him since)
   }
   // (CBZ.lookShapeLater: a list. Whoever sets it takes the pieces out of it himself: entities/crowdstore.js)
   CBZ.cityLookShape = function (ch, L) {
@@ -3224,7 +3224,7 @@
     if (ch._lookJ) { ch._lookJ.drop(); ch._lookJ = null; }
     const it = shapeSteps(ch, L), coat = garmentSteps(ch, L); if (CBZ.lookShapeLater) { CBZ.lookShapeLater.push(it, coat); return; }
     while (!it.next().done);
-    if (CBZ.inPieces) ch._lookJ = CBZ.inPieces(coat, { name: "a walker's clothes", near: true }); else while (!coat.next().done);
+    if (CBZ.inPieces) ch._lookJ = CBZ.inPieces(coat, { name: "a walker's clothes", soon: true }); else while (!coat.next().done);
   };
   function civFit(spec, seed) {
     if (spec.look) return lookFit(spec.look, isFem(spec));
