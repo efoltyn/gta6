@@ -103,8 +103,25 @@ vec4 cbzAirMix( float eye, float amount ) { return vec4( 1.0 - amount * uSandAir
     return c;
   }
   const uniforms = { uSandT: { value: null }, uSandAir: { value: { x: 1100, y: 1 } } };
+  /* A PLAIN LAMBERT MATERIAL THAT IS SAND (Gang City's erg and its buttes). o.hor: its mesh has aHor; o.weight: aSand says how much of it is sand */
+  function dress(m, o) {
+    C.sandLook.ready;
+    m.onBeforeCompile = (sh) => {
+      if (sh.vertexShader.indexOf("#include <project_vertex>") < 0 || sh.fragmentShader.indexOf("#include <color_fragment>") < 0) return;
+      Object.assign(sh.uniforms, uniforms);
+      const vary = "varying vec3 vSandP;\nvarying vec3 vSandN;\nvarying float vSandD;\n" + (o.hor ? "varying vec2 vHor;\n" : "") + (o.weight ? "varying float vSandW;\n" : "");
+      sh.vertexShader = vary + (o.hor ? "attribute vec4 aHor;\n" : "") + (o.weight ? "attribute vec4 aSand;\n" : "") + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\nvSandP = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz; vSandN = mat3( modelMatrix ) * objectNormal; vSandD = length( mvPosition.xyz );" + (o.hor ? " vHor = aHor.xy;" : "") + (o.weight ? " vSandW = aSand.x;" : ""));
+      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\n" + vary + decl)
+        .replace("#include <color_fragment>", "#include <color_fragment>\nvec3 cbzDN = vec3( 0.0 );\n{ vec3 sn = normalize( vSandN ); cbzSand( diffuseColor.rgb, cbzDN, vSandP, sn, vSandD, " + (o.weight ? "vSandW" : "1.0") + ", ( 1.0 - smoothstep( 0.03, 0.13, length( sn.xz ) / max( sn.y, 0.2 ) ) ) * ( 1.0 - smoothstep( 3.0, 11.0, vSandP.y ) ) ); }")
+        .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = normalize( normal + mat3( viewMatrix ) * cbzDN );");
+      if (o.hor) sh.fragmentShader = shaded(sh.fragmentShader, "vHor");
+    };
+    const key = "cbzSandSkin|" + C.sandLook.key + (o.hor ? "h" : "") + (o.weight ? "w" : ""); m.customProgramCacheKey = () => key; return m;
+  }
+  // the land's own long shadow, in the sun's light alone (the first of the lights): a lamp shines on it all the same
+  const shaded = (fs, hor) => fs.replace("#include <lights_fragment_begin>", () => THREE.ShaderChunk.lights_fragment_begin.replace("getDirectionalLightInfo( directionalLight, directLight );", "getDirectionalLightInfo( directionalLight, directLight );\n#if UNROLLED_LOOP_INDEX == 0\ndirectLight.color *= cbzDuneShade( " + hor + ".xy, inverseTransformDirection( directLight.direction, viewMatrix ) );\n#endif"));
   C.sandLook = {
-    key: "sand1", decl, soft, bytes, WIND, colours: { PALE, RED, GRAVEL }, uniforms,
+    key: "sand1", decl, soft, bytes, dress, shaded, WIND, colours: { PALE, RED, GRAVEL }, uniforms,
     // (asked for by a material when it is made: the picture is ready by then)
     get ready() { uniforms.uSandT.value = tex(); return true; },
     // once a frame, by whoever draws a desert: the dry air is as clear as the device can show, and where the haze itself has closed in (under water, in a cloud of dust) it is that haze
