@@ -1246,6 +1246,7 @@
       const byCol = new Map();
       for (let i = 0; i < shellNow; i++) {
         const it = o.shellMerge[i];
+        if (drawn && fine.roofed && o.edge && o.edge.has(it)) continue;      // its own roof comes down over the walls: no parapet through the eaves
         const k = it[6] + (it[7] ? "|los" : "");
         let b = byCol.get(k);
         if (!b) { b = { col: it[6], los: it[7], flat: [] }; byCol.set(k, b); }
@@ -5013,12 +5014,13 @@
       // THE ROOF EDGE: a parapet in the wall's own finish under a stone
       // coping, solid, on every edge the plan says (over the slab; round the
       // strip too where no bulkhead stands there)
-      const PPH = IB.PPH;
+      const PPH = IB.PPH, roofEdge = new Set();
       const parapet = function (x0, x1, z0, z1) {
         const cxp = (x0 + x1) / 2, czp = (z0 + z1) / 2, pw = x1 - x0, pd = z1 - z0;
         if (pw < 0.05 || pd < 0.05) return;
         shellMerge.push([cxp, rTop + PPH / 2, czp, pw, PPH, pd, color, true]);
         shellMerge.push([cxp, rTop + PPH + 0.03, czp, pw + (pw > pd ? 0 : 0.08), 0.06, pd + (pw > pd ? 0.08 : 0), 0xc9c2b4, false]);
+        roofEdge.add(shellMerge[shellMerge.length - 1]).add(shellMerge[shellMerge.length - 2]);
         const c = { minX: ox + x0, maxX: ox + x1, minZ: oz + z0, maxZ: oz + z1, ref: null, y0: gy + rTop, y1: gy + rTop + PPH + 0.06 };
         CBZ.colliders.push(c); cols.push(c);
       };
@@ -5072,7 +5074,7 @@
         group: bgroup, ox: ox, oz: oz, gy: gy, w: w, d: d, storeys: storeys,
         fh: FH, wt: WT, rTop: rTop, pp: 0.7, doorSide: 0,   // the door is on -z
         color: color, style: style, plats: plats,
-        shellMerge: shellMerge, glassList: glassList, doorHalf: DOORW / 2 + 0.35, walls: walls,
+        shellMerge: shellMerge, edge: roofEdge, glassList: glassList, doorHalf: DOORW / 2 + 0.35, walls: walls,
         fence: localFence(bo.lot, ox, oz, yaw),
         keepClear: fireBay ? [fireBay] : null,
         winSkip: fireBay ? function (f, k) { return f.s === 3 && k * FH < fireBay.y1 - 1.0; } : null,
