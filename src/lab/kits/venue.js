@@ -9,7 +9,7 @@
 CBZ.lab.kit("venue", {
   about: "a venue (cinema, hotel, church, ...) with its rooms; probe counts its draws and triangles",
   uses: ["street"],
-  files: ["src/city/facade_openings.js", "src/city/buildings.js", "src/city/facade_kit.js", "src/city/furniture.js", "src/city/fitout.js",
+  files: ["src/city/facade_openings.js", "src/city/buildings.js", "src/city/facade_kit.js", "src/city/facades/*.js", "src/city/furniture.js", "src/city/fitout.js",
     "src/city/economy.js", "src/city/itemicons.js", "src/city/itemassets.js", "src/city/storegoods.js", "src/city/civic_rooms.js", "src/city/civic_upper.js", "src/city/downtown_rooms.js", "src/city/venues.js", "src/city/venue_*.js"],
   params: { kind: "cinema" },
   duration: 0.3,
