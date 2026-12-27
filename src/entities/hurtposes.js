@@ -11,6 +11,7 @@
         backup       palms out, moving people back
         radiocall    the shoulder mic
         litterhold   arms down on a stretcher's handles (kept while walking)
+        liftover     bent forward with both arms under something heavy
 
    2. LATE LAYERS, solved onto the live rig after every other owner of the
       arms has had its say, and taken off again before the next frame's gait
@@ -117,6 +118,12 @@
     arm(ch, "la", 0.03, 0.10, -0.10, 12, dt); arm(ch, "ra", 0.03, -0.10, -0.10, 12, dt);
   };
   P.litterhold.carry = true;
+
+  // on a knee, reaching out and under: the back goes with the arms (the hands are CBZ.hurtPoses.grips)
+  P.liftover = function (ch, dt) {
+    trunk(ch, dt, 0.66, -0.30, 7);
+    arm(ch, "la", -1.25, 0.06, -0.15, 12, dt); arm(ch, "ra", -1.25, -0.06, -0.15, 12, dt);
+  };
 
   /* ====================================================== 2. THE LATE LAYERS */
   const live = new Set();
@@ -282,7 +289,7 @@
     ch.neck.updateWorldMatrix(true, true);
     const box = new THREE.Box3(), inv = new THREE.Matrix4().copy(ch.neck.matrixWorld).invert();
     const h = ch.head;
-    if (h && h.geometry) { if (!h.geometry.boundingBox) h.geometry.computeBoundingBox(); box.copy(h.geometry.boundingBox).applyMatrix4(h.matrixWorld).applyMatrix4(inv); }
+    if (h && h.geometry) { if (!h.geometry.boundingBox) h.geometry.computeBoundingBox(); box.copy(h.geometry.boundingBox).applyMatrix4(inv.multiply(h.matrixWorld)); }
     else box.set(new THREE.Vector3(-0.27, 0.05, -0.28), new THREE.Vector3(0.27, 0.7, 0.28));
     const hx = (box.max.x - box.min.x) / 2, hz = (box.max.z - box.min.z) / 2, hh = box.max.y - box.min.y;
     m.position.set((box.max.x + box.min.x) / 2, box.min.y + hh * 0.74, (box.max.z + box.min.z) / 2);

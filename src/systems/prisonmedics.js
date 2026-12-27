@@ -49,7 +49,9 @@
   const POLE_X = 0.27, HANDLE_Z = 1.10, POLE_Y = 0.22, PAD_Y = 0.235, SPAN = HANDLE_Z * 2;
   const SHEET = { nx: 12, nz: 24, w: 0.50, l: 1.14 };
   let L = null, rack = null;
-  const RACK = { x: 26.42, y: 1.32, z: 92.62 };
+  // the wall facing the door: bare from the curtain track to the sharps box, and
+  // straight across the open floor from the way out
+  const RACK = { x: 41.75, y: 1.32, z: 95.2 }, HANG = { x: RACK.x - 0.02, y: RACK.y - 0.03 }, STEP_X = RACK.x - 0.80;
   function bakeLitter() {
     const BGU = THREE.BufferGeometryUtils, merge = BGU && (BGU.mergeGeometries || BGU.mergeBufferGeometries);
     const parts = [];
@@ -96,8 +98,9 @@
     const br = new THREE.Group(); br.name = "litter rack";
     const steel = CBZ.cmat ? CBZ.cmat(0x8d959c) : mat, bg = CBZ.boxGeom ? CBZ.boxGeom : (w, h, d) => new THREE.BoxGeometry(w, h, d);
     for (const z of [-0.7, 0.7]) {
-      const a = new THREE.Mesh(bg(0.02, 0.72, 0.06), steel); a.position.set(-0.16, 0, z); br.add(a);
-      for (const y of [-0.335, 0.205]) { const h = new THREE.Mesh(bg(0.22, 0.02, 0.05), steel); h.position.set(-0.05, y, z); br.add(h); const t = new THREE.Mesh(bg(0.02, 0.06, 0.05), steel); t.position.set(0.05, y + 0.03, z); br.add(t); }
+      const a = new THREE.Mesh(bg(0.02, 0.72, 0.06), steel); a.position.set(-0.01, 0, z); br.add(a);
+      // an arm under each pole, turned up at the end
+      for (const y of [-0.335, 0.205]) { const h = new THREE.Mesh(bg(0.28, 0.02, 0.05), steel); h.position.set(-0.14, y, z); br.add(h); const t = new THREE.Mesh(bg(0.02, 0.06, 0.05), steel); t.position.set(-0.27, y + 0.03, z); br.add(t); }
     }
     br.position.set(RACK.x, RACK.y, RACK.z); root.add(br);
     rack = br;
@@ -105,7 +108,16 @@
     toRack();
     return L;
   }
-  function toRack() { if (!L) return; L.racked = true; L.on = null; L.straps.visible = false; L.g.visible = true; L.g.rotation.set(0, 0, -Math.PI / 2); L.g.position.set(RACK.x - 0.19, RACK.y - 0.03 + POLE_X - 0.27, RACK.z); dropSheet(); }
+  // on the wall: on edge, canvas to the room. h 1 hung .. 0 flat in two men's hands
+  function hung(h) {
+    const e = Math.cos(L.yaw) >= 0 ? 1 : -1;
+    L.g.rotation.set(0, L.yaw, e * Math.PI / 2 * h); L.g.position.set(L.x, L.y, L.z); L.g.updateMatrixWorld(true);
+  }
+  function toRack() {
+    if (!L) return;
+    L.racked = true; L.on = null; L.straps.visible = false; L.g.visible = true;
+    L.x = HANG.x; L.y = HANG.y; L.z = RACK.z; L.yaw = 0; hung(1); dropSheet();
+  }
   function setLitter() {
     const g = L.g; L.racked = false;
     g.rotation.set(0, L.yaw, 0); g.position.set(L.x, L.y, L.z); g.updateMatrixWorld(true);
@@ -176,8 +188,8 @@
         const y = d < R * 0.7 ? top - 0.35 * d * d / R : top - 0.17 * R - (d - R * 0.7) * 1.15;
         if (y > h) h = y;
       }
-      let floor = 0.012;
-      if (onIt) { const ax = Math.abs(u * W); floor = L.y + PAD_Y + 0.006 - Math.max(0, ax - POLE_X - 0.02) * 1.5; }
+      let floor = 0.012;                                                // on the ground it lies flat; on the canvas it hangs over the poles
+      if (onIt > 0) floor += onIt * (Math.max(0.012, L.y + PAD_Y + 0.006 - Math.max(0, Math.abs(u * W) - POLE_X - 0.02) * 1.5) - 0.012);
       if (h < floor) h = floor;
       h += 0.006 * Math.sin(q * 2.1 + r * 0.9) + 0.012 * bunch * (1 + Math.sin(q * 5.3 + r * 3.1));
       A[o++] = wx; A[o++] = h + 0.008; A[o++] = wz;
@@ -197,17 +209,20 @@
      the same sum that puts a sleeper on a mattress. */
   const spot = { x: 0, y: 0, z: 0, hx: 0, hz: 1, face: 0, len: 2.0, top: 0, kind: "litter" }, _pl = {};
   const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _e = new THREE.Euler(), _ax = V3();
-  function layAt(a, x, z, ux, uz, top, roll) {
-    const g = a.group;
-    spot.x = x; spot.z = z; spot.hx = ux; spot.hz = uz; spot.face = Math.atan2(uz, -ux); spot.top = top; spot.y = 0;
-    const p = CBZ.propLiePlace(a, spot, _pl);
-    g.position.set(p.x, p.y, p.z);
+  // hips over (hx, hz), head toward (ux, uz), what he lies on at `top`
+  const hipOf = (ch) => (ch.hipY || 0.95) * ((ch.group.userData && ch.group.userData.humanScale) || (ch.model && ch.model.scale.x) || 1);
+  function hipsTo(a, hx, hz, ux, uz, top, roll) {
+    const g = a.group, hip = hipOf(a.char);
+    spot.x = hx; spot.z = hz; spot.hx = ux; spot.hz = uz; spot.face = Math.atan2(uz, -ux); spot.top = top; spot.y = 0;
+    g.position.set(hx - ux * hip, CBZ.propLiePlace(a, spot, _pl).y, hz - uz * hip);
+    g.rotation.order = "XYZ";
     if (roll) { _e.set(0, spot.face, Math.PI / 2, "XYZ"); _qa.setFromEuler(_e); _qb.setFromAxisAngle(_ax.set(ux, 0, uz), roll); g.quaternion.copy(_qb.multiply(_qa)); }
-    else { g.rotation.order = "XYZ"; g.rotation.set(0, spot.face, Math.PI / 2); }
+    else g.rotation.set(0, spot.face, Math.PI / 2);
   }
   function toLying(a) {
     const ch = a.char;
     if (CBZ.bodyFall) CBZ.bodyFall.clear(a);
+    if (a.dead && CBZ.prisonCorpseClear) CBZ.prisonCorpseClear(a);
     if (CBZ.moves && CBZ.moves.releaseToFall) CBZ.moves.releaseToFall(a);
     if (CBZ.propSeatRelease) CBZ.propSeatRelease(a);
     a._koFall = false; a._koRising = false; a._propLie = false;
@@ -218,7 +233,7 @@
   // off the litter or out of a bed, on to the ground as he lay there
   function toFloor(a) {
     const ch = a.char;
-    a._borne = null; if (a._phys) a._phys.heldBy = null;
+    a._borne = null; a._propSleepS = null; if (a._phys) a._phys.heldBy = null;
     a.group.rotation.order = "XYZ";
     a.group.position.y = 0.2;
     if (CBZ.bodyFall) CBZ.bodyFall.start(a, { alreadyLying: true, dead: !!a.dead, hold: true, force: 0 });
@@ -232,24 +247,30 @@
      litter is theirs: the prison's navigator, the one locomotion layer. */
   const crew = { A: null, B: null, on: false };
   const O = { speed: 0, stop: 0.3, leg: false, face: null, strafe: false, nbrs: null, nbrN: 0, lod: 0, accel: 0, turnRate: 0 }, _nb = [];
-  function bodyStep(n, x, z, sp, dt, o) {
-    const M = CBZ.moves, p = posOf(n), m = M.motor(n), ch = n.char;
-    const q = M.posture(n);
-    if (q !== "stand" && q !== "transition") { if (sp > 0 && Math.hypot(x - p.x, z - p.z) > 0.2) M.stand(n); }
-    if (M.busy(n)) { M.reset(m, p); return Math.hypot(x - p.x, z - p.z); }
+  // where his next step goes: the point itself, or the navigator's way round to it. true = on the way round
+  function aim(n, x, z, sp, dt, o) {
     n.target.set(x, 0, z); n._spd = sp;
-    if (sp > 0 && !(o && o.straight) && CBZ.prisonNav && CBZ.prisonNav.ready()) CBZ.prisonNav.step(n, dt);
-    const S = n._nav, routed = !!(S && S.pts && S.gx != null && Math.hypot(n.target.x - S.gx, n.target.z - S.gz) > 0.3) && !(o && o.straight);
+    if (!(sp > 0) || (o && o.straight) || !CBZ.prisonNav || !CBZ.prisonNav.ready()) return false;
+    CBZ.prisonNav.step(n, dt);
+    return Math.hypot(n.target.x - x, n.target.z - z) > 0.3;
+  }
+  function walk(n, x, z, sp, dt, o, routed) {
+    const M = CBZ.moves, p = posOf(n), m = M.motor(n);
     O.speed = sp; O.stop = routed ? 0.3 : (o && o.stop != null ? o.stop : 0.08); O.leg = routed;
     O.face = o && o.yaw != null ? o.yaw : null; O.strafe = O.face != null; O.accel = sp > 2.4 ? 4 : 0;
     O.nbrs = null; O.nbrN = 0;
     if (sp > 0 && CBZ.jailNbrs && !(o && o.straight)) { O.nbrN = CBZ.jailNbrs(p, _nb); O.nbrs = _nb; }
-    if (sp > 0) M.step(m, p, n.group.rotation.y, n.target.x, n.target.z, O, dt);
-    else { O.speed = 0; M.step(m, p, n.group.rotation.y, p.x, p.z, O, dt); }
+    M.step(m, p, n.group.rotation.y, sp > 0 ? n.target.x : p.x, sp > 0 ? n.target.z : p.z, O, dt);
     n.group.rotation.y = m.yaw;
     n._gs = Math.min(m.gs, m.speed + 0.4);
-    if (n.group.visible) CBZ.animChar(ch, n._gs, dt);
+    if (n.group.visible) CBZ.animChar(n.char, n._gs, dt);
     n._restCD = now() + 5; n.pause = 0;
+  }
+  function bodyStep(n, x, z, sp, dt, o) {
+    const M = CBZ.moves, p = posOf(n), d = Math.hypot(x - p.x, z - p.z), q = M.posture(n);
+    if (q !== "stand" && q !== "transition" && sp > 0 && d > 0.2) M.stand(n);
+    if (M.busy(n)) { M.reset(M.motor(n), p); return d; }
+    walk(n, x, z, sp, dt, o, aim(n, x, z, sp, dt, o));
     return Math.hypot(x - p.x, z - p.z);
   }
   function seen(n) {
@@ -303,24 +324,45 @@
   /* THE PAIR WALKS. The front man is steered; the rear man is wherever the
      litter's other end is pulled to, kept out of the walls. */
   function pair(x, z, sp, dt, o) {
-    const A = crew.A, B = crew.B, a = posOf(A), b = posOf(B);
+    const A = crew.A, B = crew.B, a = posOf(A), b = posOf(B), M = CBZ.moves;
+    const routed = aim(A, x, z, sp, dt, o), dist = Math.hypot(x - a.x, z - a.z);
+    const tx = A.target.x - a.x, tz = A.target.z - a.z, yaw0 = Math.atan2(a.x - b.x, a.z - b.z), swing = wrap(Math.atan2(tx, tz) - yaw0);
+    /* THE WAY ON IS BEHIND THEM: nobody can walk that with poles in his hands.
+       They turn it about its middle, the pair of them side-stepping round. */
+    if (Math.hypot(tx, tz) > 0.5 && Math.abs(swing) > (L.piv ? 0.5 : 1.75)) {
+      L.piv = true;
+      const rate = 0.95, y = yaw0 + Math.sign(swing) * Math.min(Math.abs(swing), rate * dt), cx = (a.x + b.x) / 2, cz = (a.z + b.z) / 2, h = SPAN / 2;
+      a.x = cx + Math.sin(y) * h; a.z = cz + Math.cos(y) * h; b.x = cx - Math.sin(y) * h; b.z = cz - Math.cos(y) * h;
+      if (CBZ.collide) { CBZ.collide(a, 0.30, 0.1, 1.6); CBZ.collide(b, 0.30, 0.1, 1.6); }
+      straighten(a, b, 0.5);
+      for (const n of [A, B]) { M.reset(M.motor(n), posOf(n)); n._gs = 0.95; n._restCD = now() + 5; if (n.group.visible) CBZ.animChar(n.char, n._gs, dt); }
+      A.group.rotation.y = B.group.rotation.y = Math.atan2(a.x - b.x, a.z - b.z);
+      B.target.set(b.x, 0, b.z);
+      mid(a, b);
+      return dist;
+    }
+    L.piv = false;
     const bx = b.x, bz = b.z;
-    const d = bodyStep(A, x, z, sp, dt, o);
-    let dx = b.x - a.x, dz = b.z - a.z; let l = Math.hypot(dx, dz) || 1;
-    b.x = a.x + dx / l * SPAN; b.z = a.z + dz / l * SPAN;
-    if (CBZ.collide) CBZ.collide(b, 0.30, 0.1, 1.6);
-    dx = a.x - b.x; dz = a.z - b.z;
-    const yaw = Math.atan2(dx, dz);
+    walk(A, x, z, sp, dt, o, routed);
+    straighten(a, b, 0);
+    if (CBZ.collide) { CBZ.collide(b, 0.30, 0.1, 1.6); }
+    const yaw = Math.atan2(a.x - b.x, a.z - b.z);
     // neither man's hips turn further off the poles than his arms allow
-    const off = wrap(A.group.rotation.y - yaw); if (Math.abs(off) > 0.5) A.group.rotation.y = yaw + Math.sign(off) * 0.5;
-    B.group.rotation.y = yaw + 0.5 * Math.max(-0.4, Math.min(0.4, wrap(B.group.rotation.y - yaw)));
+    const off = wrap(A.group.rotation.y - yaw); if (Math.abs(off) > 0.55) A.group.rotation.y = yaw + Math.sign(off) * 0.55;
+    B.group.rotation.y = yaw;
     const v = Math.hypot(b.x - bx, b.z - bz) / Math.max(1e-3, dt);
     B._gs = (B._gs || 0) + (Math.min(4, v) - (B._gs || 0)) * Math.min(1, dt * 8);
     if (B.group.visible) CBZ.animChar(B.char, B._gs, dt);
-    B._restCD = now() + 5; if (B.target) B.target.set(b.x, 0, b.z);
-    L.x = (a.x + b.x) / 2; L.z = (a.z + b.z) / 2; L.yaw = yaw;
-    return d;
+    B._restCD = now() + 5; B.target.set(b.x, 0, b.z);
+    mid(a, b);
+    return Math.hypot(x - a.x, z - a.z);
   }
+  // the poles do not stretch: put the two men back SPAN apart, k = how much of it the front man gives
+  function straighten(a, b, k) {
+    let dx = b.x - a.x, dz = b.z - a.z; const l = Math.hypot(dx, dz) || 1, e = SPAN - l; dx /= l; dz /= l;
+    a.x -= dx * e * k; a.z -= dz * e * k; b.x += dx * e * (1 - k); b.z += dz * e * (1 - k);
+  }
+  function mid(a, b) { L.x = (a.x + b.x) / 2; L.z = (a.z + b.z) / 2; L.yaw = Math.atan2(a.x - b.x, a.z - b.z); }
 
   /* =================================================================== A CASE */
   const cases = [], ward = [];
@@ -441,7 +483,7 @@
       if (C.t > 3.4) { gpose(g, null); C.st = "clear"; C.t = 0; }
     } else if (C.st === "clear") {
       // at his feet, back to him, facing whoever is closest
-      const tx = B.x - B.ux * 1.75 + sx * 0.5, tz = B.z - B.uz * 1.75 + sz * 0.5;
+      const tx = B.x - B.ux * 2.5 + sx * 1.0, tz = B.z - B.uz * 2.5 + sz * 1.0;
       if (Math.hypot(tx - q.x, tz - q.z) > 0.45 && C.t < 9) { CBZ.guardWalkTo(g, tx, tz, 1.5, dt, 0.25); gpose(g, null); }
       else {
         CBZ.guardStand(g, dt);
@@ -506,10 +548,11 @@
   function breakOff() {
     const a = L.on;
     freeCrew();
-    L.y = 0; setLitter(); L.straps.visible = false;
+    if (!L.racked) { L.y = 0; setLitter(); }
+    L.straps.visible = false;
     if (a) { L.on = null; if (L.sheet) { dropSheet(); } toFloor(a); }
     if (K) { const C = K; K = null; C.crew = false; if (C.g == null && C.st !== "run") C.st = "wait"; }
-    L.lost = now(); go("lost");
+    L.next = "home"; go("lost");
   }
   // is it safe to send two men with a stretcher in there
   function quiet(p) {
@@ -524,224 +567,252 @@
     return b[b.length - 1] || null;
   }
 
-  // the ground beside him that will take the litter and both men, and which way it points
-  function placeFor(a, headFirst) {
-    const B = lieOf(a.char), ok = (x, z) => (!CBZ.prisonNav || CBZ.prisonNav.standable(x, z) ? 1 : 0);
-    let best = null, bs = -1;
-    for (const f of [1, -1]) for (const s of [1, -1]) for (const off of [0.78, 0.95]) {
+  // the ground beside him that will take the litter, both men at its ends and a straight run in to it
+  function placeFor(a) {
+    const B = lieOf(a.char), ok = (x, z) => (!CBZ.prisonNav || CBZ.prisonNav.standable(x, z) ? 1 : 0), from = posOf(crew.A);
+    let best = null, bs = -1e9;
+    for (const f of [1, -1]) for (const s of [1, -1]) for (const off of [0.74, 0.92]) {
       const ux = B.ux * f, uz = B.uz * f, cx = B.x + B.ux * 0.05 + B.uz * s * off, cz = B.z + B.uz * 0.05 - B.ux * s * off;
       const v = 2.2 * ok(cx + ux * HANDLE_Z, cz + uz * HANDLE_Z) + 2.2 * ok(cx - ux * HANDLE_Z, cz - uz * HANDLE_Z) + 1.4 * ok(cx - ux * 2.4, cz - uz * 2.4) + ok(cx, cz) +
-        (((f > 0) === headFirst) ? 0.9 : 0) + 0.02 * Math.hypot(posOf(crew.A).x - cx, posOf(crew.A).z - cz) * -1 + (off < 0.9 ? 0.1 : 0);
+        ok(B.x - B.uz * s * 0.6, B.z + B.ux * s * 0.6) - 0.02 * Math.hypot(from.x - cx + ux * 2.4, from.z - cz + uz * 2.4) + (off < 0.9 ? 0.1 : 0);
       if (v > bs) { bs = v; best = { cx, cz, ux, uz, side: s, f }; }
     }
     return best;
   }
 
-  function crewTick(dt) {
-    t += dt;
-    const A = crew.A, B = crew.B;
-    if (crew.on) {
-      seen(A); seen(B);
-      if (!crewOk(A) || !crewOk(B)) { breakOff(); return; }
-      if (K && K.a && !L.on && (K.a.escaped || (CBZ.verbs && CBZ.verbs.held && CBZ.verbs.held(K.a)))) { close(K, "gone"); K = null; go(L.racked ? "idle" : "home"); if (L.racked) freeCrew(); return; }
-    }
-    if (st === "idle" || st === "lost") {
-      if (st === "lost" && t < 12) return;
-      K = null; let best = null;
+  /* EACH BEAT OF THE JOB is one function here: (dt, A, B) with `t` seconds into
+     it and `step0` whatever it wants to remember. go("next") moves on. */
+  const heldUp = () => !L.racked && L.y > 0.3;                          // it is in their hands, not on the ground
+  function settle(a) {                                                  // the wounds are dealt with; he is awake or not, but he stays put
+    const R = CBZ.vitals && CBZ.vitals.peek ? CBZ.vitals.peek(a) : null; if (!R || R.dead) return;
+    R.bleeds.length = 0; R.critical = R.collapsed = false; R.critDownT = -1; R.riseT = 0; R.koT = 0; R.groggyT = 0; R.blood = Math.max(R.blood || 0, 0.62);
+  }
+  // nobody to carry after all: take the thing home
+  function standDown() {
+    K = null; L.next = "home";
+    if (L.racked) { freeCrew(); go("idle"); } else go(heldUp() ? "home" : "pick");
+  }
+  let tryT = 0;
+  const BEAT = {
+    idle(dt) {
+      if (L.gone || (tryT -= dt) > 0) return;                          // (the last body still lies on it in the infirmary)
+      tryT = 0.8; K = null; let best = null;
       for (const C of cases) if (C.called && !C.crew && (!best || (best.dead && !C.dead))) best = C;
-      const waiting = L.gone;                                          // the last body still lies on it in the infirmary
-      if (waiting) return;
-      if (!best) { if (st === "lost" && !L.racked && takeCrew()) go("pick"); return; }
-      if (!quiet(posOf(best.a)) || !takeCrew()) { t = Math.max(0, t - 1); return; }
-      K = best; K.crew = true; go(L.racked ? "fetch" : "pick");
-      return;
-    }
-    if (st === "fetch") {
-      // the front man at the door end of the brackets, the other at the far end; hands up, off it comes
-      const a1 = post(A, RACK.x + 0.62, RACK.z + 0.80, RACK.x, RACK.z + 0.80, 2.6, dt), b1 = post(B, RACK.x + 0.62, RACK.z - 0.80, RACK.x, RACK.z - 0.80, 2.6, dt);
-      if ((a1 && b1) || t > 25) go("takeoff");
-      return;
-    }
-    if (st === "takeoff" || st === "hang") {
-      // down off the wall into the two men's hands, or back up
-      const k = st === "takeoff" ? ease(t / 1.3) : 1 - ease(t / 1.3), cy = carryY();
-      const x0 = RACK.x - 0.19, x1 = RACK.x + 0.62;
-      still(A, dt); still(B, dt);
-      for (const [n, z] of [[A, RACK.z + HANDLE_Z], [B, RACK.z - HANDLE_Z]]) {
-        const p = posOf(n); p.x += (x1 - p.x) * Math.min(1, dt * 4); p.z += (z - p.z) * Math.min(1, dt * 4);
-        const want = k > 0.55 ? 0 : -Math.PI / 2; n.group.rotation.y = CBZ.moves.face(CBZ.moves.motor(n), n.group.rotation.y, want, dt);
-      }
-      L.x = x0 + (x1 - x0) * k; L.z = RACK.z; L.yaw = 0; L.y = (RACK.y - 0.03) * (1 - k) + cy * k; L.racked = false;
-      L.g.rotation.set(0, 0, -Math.PI / 2 * (1 - k)); L.g.position.set(L.x, L.y, L.z); L.g.updateMatrixWorld(true);
-      handsOn(st === "takeoff" ? clamp01((t - 0.35) / 0.6) : clamp01(1.6 - t));
-      if (t > 1.7) { if (st === "takeoff") { setLitter(); go("out"); } else { handsOn(0); toRack(); freeCrew(); go("idle"); } }
-      return;
-    }
-    if (st === "pick") {                                               // it lies on the ground somewhere: take it up from there
+      if (!best) { if (!L.racked && takeCrew()) { L.next = "home"; go("pick"); } return; }
+      if (!quiet(posOf(best.a)) || !takeCrew()) return;
+      K = best; K.crew = true; L.next = "out";
+      // the nearer man takes the nearer end
+      const A = crew.A, B = crew.B, za = RACK.z + HANDLE_Z, zb = RACK.z - HANDLE_Z, zd = (n, z) => Math.hypot(posOf(n).x - STEP_X, posOf(n).z - z);
+      if (L.racked && zd(A, za) + zd(B, zb) > zd(A, zb) + zd(B, za)) { crew.A = B; crew.B = A; }
+      go(L.racked ? "fetch" : "pick");
+    },
+    lost(dt) { if (t > 12) go("idle"); },
+
+    // both of them to the wall, one at each bracket
+    fetch(dt, A, B) {
+      const a1 = post(A, STEP_X, RACK.z + 0.85, RACK.x, RACK.z + 0.85, 2.6, dt), b1 = post(B, STEP_X, RACK.z - 0.85, RACK.x, RACK.z - 0.85, 2.6, dt);
+      if ((a1 && b1) || t > 25) { L.x = HANG.x; L.y = HANG.y; L.z = RACK.z; L.yaw = 0; L.racked = false; go("takeoff"); }
+    },
+    takeoff(dt, A, B) {
+      const k = ease((t - 0.45) / 1.15), cy = carryY();
+      L.x = HANG.x + (STEP_X - HANG.x) * k; L.y = HANG.y + (cy - HANG.y) * k; L.z = RACK.z; hung(1 - k);
+      atEnds(A, B, dt, 4, k < 0.45 ? Math.PI / 2 : L.yaw); handsOn(clamp01((t - 0.1) / 0.4));
+      if (t > 1.75) { setLitter(); if (CBZ.worldSfx) CBZ.worldSfx("metal_hit", L.x, L.z, { volume: 0.25 }); go("out"); }
+    },
+    // back where it lives: squared to the wall, then up on the brackets
+    hang(dt, A, B) {
+      const W = step0 || (step0 = { x: L.x, z: L.z, y: L.y, yaw: L.yaw, to: Math.abs(wrap(L.yaw)) < Math.PI / 2 ? 0 : Math.PI }), q = ease(t / 1.1), k = ease((t - 1.2) / 1.1);
+      L.yaw = W.yaw + wrap(W.to - W.yaw) * q;
+      L.x = W.x + (STEP_X - W.x) * q + (HANG.x - STEP_X) * k; L.z = W.z + (RACK.z - W.z) * q; L.y = W.y + (HANG.y - W.y) * k; hung(k);
+      if (t < 1.1) ends(A, B, 1, dt); else atEnds(A, B, dt, 4, k > 0.2 ? Math.PI / 2 : L.yaw);
+      handsOn(clamp01((2.6 - t) / 0.3));
+      if (t > 2.65) { handsOn(0); toRack(); freeCrew(); go("idle"); }
+    },
+    // it lies on the ground somewhere: to its two ends, and up
+    pick(dt, A, B) {
       const s = Math.sin(L.yaw), c = Math.cos(L.yaw);
-      const a1 = post(A, L.x + s * HANDLE_Z, L.z + c * HANDLE_Z, L.x + s * 3, L.z + c * 3, 2.6, dt), b1 = post(B, L.x - s * HANDLE_Z, L.z - c * HANDLE_Z, L.x + s, L.z + c, 2.6, dt);
-      if ((a1 && b1) || t > 40) { step0 = null; go("up"); st = "up"; L.next = K ? "out" : "home"; }
-      return;
-    }
-    if (st === "out") {
+      const a1 = post(A, L.x + s * HANDLE_Z, L.z + c * HANDLE_Z, L.x + s * 3, L.z + c * 3, 2.4, dt), b1 = post(B, L.x - s * HANDLE_Z, L.z - c * HANDLE_Z, L.x + s, L.z + c, 2.4, dt);
+      if ((a1 && b1) || t > 40) go("up");
+    },
+    out(dt, A) {
       if (!K) { go("home"); return; }
-      const W = step0 || (step0 = { P: placeFor(K.a, !K.a.dead), leg: 0 }), P = W.P;
+      const W = step0 || (step0 = { P: placeFor(K.a), leg: 0, t: 0 }), P = W.P;
       L.y = carryY() + 0.012 * Math.sin((A.char.phase || 0) * 2);
-      let d;
-      if (W.leg === 0) { d = pair(P.cx - P.ux * 2.4, P.cz - P.uz * 2.4, 2.7, dt); if (d < 0.9 || t > 90) { W.leg = 1; W.t = t; } }
-      else { d = pair(P.cx + P.ux * HANDLE_Z, P.cz + P.uz * HANDLE_Z, 1.35, dt, { straight: true, stop: 0.05 }); if (d < 0.14 || t - W.t > 6) go("set"); }
-      if (st === "set") step0 = { P, x: L.x, z: L.z, yaw: L.yaw, y: L.y };
+      // up behind the place first, so the last two metres are straight in beside him
+      if (W.leg === 0) { if (pair(P.cx - P.ux * 2.4, P.cz - P.uz * 2.4, 2.7, dt, { stop: 0.3 }) < 0.9 || t > 90) { W.leg = 1; W.t = t; } }
+      else if (pair(P.cx + P.ux * HANDLE_Z, P.cz + P.uz * HANDLE_Z, 1.35, dt, { straight: true, stop: 0.05 }) < 0.16 || t - W.t > 7) { go("set"); step0 = { P, x: L.x, z: L.z, yaw: L.yaw, y: L.y }; }
       setLitter(); handsOn(1);
-      return;
-    }
-    if (st === "set") {
-      const W = step0, P = W.P, k = ease(t / 0.5), kd = ease((t - 0.35) / 0.95), y1 = Math.atan2(P.ux, P.uz);
-      L.x = W.x + (P.cx - W.x) * k; L.z = W.z + (P.cz - W.z) * k; L.yaw = W.yaw + wrap(y1 - W.yaw) * k;
-      ends(A, B, k, dt); bend(A, B, t > 0.3 && t < 1.75); L.y = W.y * (1 - kd);
-      setLitter(); handsOn(t < 1.35 ? 1 : clamp01(1 - (t - 1.35) / 0.3));
-      if (t > 1.9) { handsOn(0); const s0 = step0; go("beside"); step0 = s0; }
-      return;
-    }
-    if (st === "beside") {
-      // round to his other side: one at the shoulders, one at the knees
-      const a = K.a, Q = lieOf(a.char), s = -step0.P.side, ox = Q.uz * s * 0.66, oz = -Q.ux * s * 0.66;
-      const hA = 0.52, hB = -0.42;
-      const a1 = post(A, Q.x + ox + Q.ux * hA, Q.z + oz + Q.uz * hA, Q.x + Q.ux * hA, Q.z + Q.uz * hA, 1.6, dt, 0.15), b1 = post(B, Q.x + ox + Q.ux * hB, Q.z + oz + Q.uz * hB, Q.x + Q.ux * hB, Q.z + Q.uz * hB, 1.6, dt, 0.15);
-      if ((a1 && b1) || t > 9) { const P = step0.P; kneel(A, Q.x + Q.ux * hA, Q.z + Q.uz * hA); kneel(B, Q.x + Q.ux * hB, Q.z + Q.uz * hB); go("work"); step0 = { P }; }
-      return;
-    }
-    if (st === "work") {
-      const a = K.a, V = CBZ.vitals;
-      still(A, dt); still(B, dt);
-      if (t > 0.7) { DUTY.pose(A, "tend"); DUTY.pose(B, "tend"); }
-      if (a.dead) {
-        // he feels for it and shakes his head; then the sheet, from the feet up
-        if (t > 1.0 && t < 2.2 && A.char.neck) A.char.neck.rotation.y = 0.3 * Math.sin((t - 1.0) * 9) * (1 - (t - 1.0) / 1.2);
-        if (t > 2.3) { const k = ease((t - 2.3) / 1.7); fitSheet(a.char, Math.max(0.03, k), false); if (!step0.cl) { step0.cl = 1; if (CBZ.worldSfx) CBZ.worldSfx("cloth", posOf(a).x, posOf(a).z); } }
-        if (t > 4.4) { const P = step0.P; go("load"); step0 = { P }; }
-      } else {
-        if (t > 0.9 && V && !step0.dr) { step0.dr = 1; if (V.unbandaged(a) > 0 && V.bandaging(a) < 0) V.bandage(A, a, { roll: true }); }
-        if (t > 4.2) { if (V && V.dress) V.dress(a); const P = step0.P; go("load"); step0 = { P }; DUTY.say(A, LINES.lift, 1.6); }
+    },
+    set(dt, A, B) {
+      const W = step0, P = W.P, k = ease(t / 0.6), kd = ease((t - 0.35) / 0.95);
+      L.x = W.x + (P.cx - W.x) * k; L.z = W.z + (P.cz - W.z) * k; L.yaw = W.yaw + wrap(Math.atan2(P.ux, P.uz) - W.yaw) * k; L.y = W.y * (1 - kd);
+      setLitter(); ends(A, B, k, dt); bend(A, B, t > 0.3 && t < 1.75);
+      handsOn(clamp01((1.65 - t) / 0.3));
+      if (t > 1.3 && !W.snd) { W.snd = 1; if (CBZ.worldSfx) CBZ.worldSfx("land", L.x, L.z, { volume: 0.35 }); }
+      if (t > 1.95) { handsOn(0); go("round"); step0 = { P }; }
+    },
+    // round the ends of him to his other side: one man at the shoulders, one at the knees
+    round(dt, A, B) {
+      const W = step0, P = W.P, Q = lieOf(K.a.char), s = -P.side, lx = Q.uz * s, lz = -Q.ux * s; let all = true;
+      for (const [n, end, at] of [[A, P.f, P.f > 0 ? 0.50 : -0.42], [B, -P.f, P.f > 0 ? -0.42 : 0.50]]) {
+        const key = n === A ? "ga" : "gb";
+        const gx = Q.x + Q.ux * end * 1.35 + lx * 0.30, gz = Q.z + Q.uz * end * 1.35 + lz * 0.30;
+        if (!W[key]) { if (bodyStep(n, gx, gz, 1.5, dt, { straight: true, stop: 0.2 }) < 0.45 || t > 4) W[key] = 1; all = false; continue; }
+        const fx = Q.x + Q.ux * at, fz = Q.z + Q.uz * at;
+        if (!post(n, fx + lx * 0.58, fz + lz * 0.58, fx, fz, 1.5, dt, 0.12, true)) all = false;
       }
-      return;
-    }
-    if (st === "load") {
-      const a = K.a, W = step0, P = W.P;
+      if (!all && t < 9) return;
+      for (const [n, at] of [[A, P.f > 0 ? 0.50 : -0.42], [B, P.f > 0 ? -0.42 : 0.50]]) kneel(n, Q.x + Q.ux * at, Q.z + Q.uz * at);
+      go(K.a.dead ? "cover" : "dress"); step0 = { P };
+    },
+    dress(dt, A, B) {
+      const a = K.a, V = CBZ.vitals, W = step0;
       still(A, dt); still(B, dt);
+      if (a.dead) { go("cover"); step0 = W; return; }                  // he went while they had their hands on him
+      if (t > 0.7) { DUTY.pose(A, "tend"); DUTY.pose(B, "tend"); }
+      if (t > 0.9 && V && !W.dr) { W.dr = 1; if (V.unbandaged(a) > 0 && V.bandaging(a) < 0) V.bandage(A, a, { roll: true }); }
+      if (t > 4.2) { if (V && V.dress) V.dress(a); DUTY.say(A, LINES.lift, 1.6); go("load"); step0 = W; }
+    },
+    // two fingers on the neck, a shake of the head; then the sheet, from the feet up
+    cover(dt, A, B) {
+      const a = K.a, W = step0;
+      still(A, dt); still(B, dt);
+      if (t > 0.7) DUTY.pose(A, "tend");
+      if (t > 1.9) DUTY.pose(B, "tend");
+      if (t > 1.0 && t < 2.2) for (const n of [A]) if (n.char.neck) n.char.neck.rotation.y = 0.32 * Math.sin((t - 1.0) * 9) * (1 - (t - 1.0) / 1.2);
+      if (t > 2.3) { fitSheet(a.char, Math.max(0.03, ease((t - 2.3) / 1.7)), 0); if (!W.cl) { W.cl = 1; if (CBZ.worldSfx) CBZ.worldSfx("cloth", posOf(a).x, posOf(a).z, {}); } }
+      if (t > 4.4) { go("load"); step0 = W; }
+    },
+    /* OVER. Hands go under him at the shoulders and the knees; he comes up a
+       hand's breadth, across, and down on the canvas. Face down he is rolled on
+       his back on the way. */
+    load(dt, A, B) {
+      const a = K.a, W = step0, P = W.P;
+      still(A, dt); still(B, dt); DUTY.pose(A, "liftover"); DUTY.pose(B, "liftover");
       if (!W.on) {
         const Q = lieOf(a.char);
-        W.x = Q.x; W.z = Q.z; W.ux = Q.ux; W.uz = Q.uz; W.roll = Q.up < 0 ? Math.PI * P.side * P.f : 0; W.on = 1;
-        // on it he lies along it: head to the front, or feet
-        W.hf = (Q.ux * P.ux + Q.uz * P.uz) >= 0 ? 1 : -1;
-        W.keep = W.hf;
-        toLying(a);
+        W.x = Q.x; W.z = Q.z; W.ux = Q.ux; W.uz = Q.uz; W.roll = Q.up < 0 ? Math.PI * P.side : 0; W.on = 1;
+        W.d = (Q.ux * P.ux + Q.uz * P.uz) >= 0 ? 1 : -1;               // he goes over as he lay: head toward the front of it, or the back
+        toLying(a); settle(a);
         a._borne = "litter"; (a._phys || (a._phys = { kx: 0, kz: 0 })).heldBy = A;
-        const V = CBZ.vitals, R = V && V.peek ? V.peek(a) : null;
-        if (!a.dead && R) { R.bleeds.length = 0; R.critical = R.collapsed = false; R.blood = Math.max(R.blood, 0.62); R.riseT = 0; }
         freeOfficer(K);
       }
-      const k = ease((t - 0.25) / 1.25), hx = P.ux * W.hf, hz = P.uz * W.hf;
-      // his hips from where they lay to a third of the way down the canvas
-      const gx = P.cx + hx * 0.02, gz = P.cz + hz * 0.02;
-      const hipX = W.x + (gx - W.x) * k, hipZ = W.z + (gz - W.z) * k;
-      const ux = W.ux + (hx - W.ux) * k, uz = W.uz + (hz - W.uz) * k, ul = Math.hypot(ux, uz) || 1;
-      const lift = 0.10 * Math.sin(Math.PI * clamp01(k)), top = PAD_Y * k + lift;
-      hipsTo(a, hipX, hipZ, ux / ul, uz / ul, top, W.roll * (1 - ease(t / 0.8)));
+      const k = ease((t - 0.3) / 1.25), hx = P.ux * W.d, hz = P.uz * W.d, gx = P.cx + hx * 0.02, gz = P.cz + hz * 0.02;
+      const x = W.x + (gx - W.x) * k, z = W.z + (gz - W.z) * k; let ux = W.ux + (hx - W.ux) * k, uz = W.uz + (hz - W.uz) * k; const ul = Math.hypot(ux, uz) || 1; ux /= ul; uz /= ul;
+      const top = PAD_Y * k + 0.11 * Math.sin(Math.PI * k);
+      hipsTo(a, x, z, ux, uz, top, W.roll * (1 - ease(t / 0.85)));
       if (a.group.visible) { if (a.dead && a.char.lying) a.char.lying.phase = 1.2; CBZ.animChar(a.char, 0, dt); }
-      if (a.dead) fitSheet(a.char, 1, k > 0.75);
-      if (t > 1.75) {
-        L.on = a; L.hf = W.hf; a._borneDead = !!a.dead;
-        if (a.dead) pinSheet(); else L.straps.visible = true;
+      if (a.dead) fitSheet(a.char, 1, ease((k - 0.45) / 0.45));
+      // the hands stay with him to the last of it
+      const gk = clamp01(t / 0.3) * clamp01((1.62 - t) / 0.25), aS = W.d * P.f > 0;
+      under(A, gA, aS ? 0.48 : -0.40, x, z, ux, uz, top, gk); under(B, gB, aS ? -0.40 : 0.48, x, z, ux, uz, top, gk);
+      if (t > 1.8) {
+        /* WHICH WAY ROUND HE TRAVELS: the living go head first, so they come to
+           the bed right; the dead go feet first. The litter is the same both
+           ways, so it is only a matter of which end is the front. */
+        const want = a.dead ? -1 : 1;
+        if (W.d !== want) L.yaw = wrap(L.yaw + Math.PI);
+        L.hf = want; L.on = a; setLitter();
+        if (a.dead) { pinSheet(); L.straps.visible = false; } else L.straps.visible = true;
+        CBZ.hurtPoses && (CBZ.hurtPoses.grips(A.char, null), CBZ.hurtPoses.grips(B.char, null));
         DUTY.pose(A, null); DUTY.pose(B, null); up(A); up(B);
-        go("ends"); step0 = { P };
+        go("ends"); L.next = "haul";
       }
-      return;
-    }
-    if (st === "ends") {
+    },
+    ends(dt, A, B) {
       ride(dt);
-      const P = step0.P, ux = P.ux, uz = P.uz;
-      const a1 = post(A, L.x + ux * HANDLE_Z, L.z + uz * HANDLE_Z, L.x + ux * 4, L.z + uz * 4, 1.6, dt, 0.10), b1 = post(B, L.x - ux * HANDLE_Z, L.z - uz * HANDLE_Z, L.x + ux, L.z + uz, 1.6, dt, 0.10);
-      if ((a1 && b1) || t > 8) { L.next = "haul"; go("up"); }
-      return;
-    }
-    if (st === "up") {
-      const cy = carryY(), k = ease((t - 0.75) / 0.95);
-      ends(A, B, clamp01(t / 0.5), dt); bend(A, B, t < 0.95);
-      L.y = cy * k; setLitter(); handsOn(clamp01((t - 0.3) / 0.4)); ride(dt);
-      if (t > 1.9) { const nx = L.next; go(nx || "haul"); }
-      return;
-    }
-    if (st === "haul") {
-      const a = K.a, W = step0 || (step0 = { leg: 0, bed: a.dead ? null : freeBed() });
+      const s = Math.sin(L.yaw), c = Math.cos(L.yaw);
+      // the shorter way round: whoever is nearer an end has it
+      if (!step0) { step0 = {}; const da = (posOf(A).x - L.x) * s + (posOf(A).z - L.z) * c, db = (posOf(B).x - L.x) * s + (posOf(B).z - L.z) * c; if (da < db) { crew.A = B; crew.B = A; return; } }
+      const a1 = post(A, L.x + s * HANDLE_Z, L.z + c * HANDLE_Z, L.x + s * 4, L.z + c * 4, 1.5, dt, 0.10, true), b1 = post(B, L.x - s * HANDLE_Z, L.z - c * HANDLE_Z, L.x + s, L.z + c, 1.5, dt, 0.10, true);
+      if ((a1 && b1) || t > 8) go("up");
+    },
+    up(dt, A, B) {
+      L.y = carryY() * ease((t - 0.75) / 0.95);
+      setLitter(); ends(A, B, clamp01(t / 0.5), dt); bend(A, B, t < 0.95); handsOn(clamp01((t - 0.3) / 0.4)); ride(dt);
+      if (t > 1.9) go(L.next || "home");
+    },
+    haul(dt, A) {
+      const a = K.a, W = step0 || (step0 = { leg: 0, t: 0, bed: a.dead ? null : freeBed() });
       L.y = carryY() + 0.012 * Math.sin((A.char.phase || 0) * 2);
-      if (!a.dead && !W.bed) W.dead = 1;
-      const pts = a.dead || W.dead ? [[34.5, 96], [35.2, 100.4], [38.6, 100.4]] : [[W.bed.x - 3.4, 95.4], [W.bed.x - 1.3, 93.0], [W.bed.x - 0.93, 90.25 - HANDLE_Z]];
-      const g = pts[W.leg], fin = W.leg === pts.length - 1;
-      const d = pair(g[0], g[1], a.dead ? 1.25 : 1.6, dt, { straight: W.leg > 0 && d2(A, g) < 5, stop: fin ? 0.06 : 0.3 });
+      const b = a.dead ? null : W.bed;                                  // (he may die on the way: then it is the floor by the supply cabinet)
+      const pts = !b ? [[33.4, 96], [34.6, 100.3], [38.4, 100.3]] : [[b.x - 3.4, 95.4], [b.x - 1.3, 93.0], [b.x - 0.93, 90.25 - HANDLE_Z]];
+      const g = pts[Math.min(W.leg, 2)], fin = W.leg >= 2;
+      const d = pair(g[0], g[1], a.dead ? 1.25 : 1.6, dt, { straight: W.leg > 0 && d2(A, g) < 6, stop: fin ? 0.06 : 0.3 });
       setLitter(); handsOn(1); ride(dt);
-      if (d < (fin ? 0.16 : 0.7) || (W.leg > 0 && t - (W.t || 0) > 9)) { W.leg++; W.t = t; }
-      if (W.leg >= pts.length || t > 150) {
-        if (a.dead || W.dead) { go("down"); }
-        else { const bed = W.bed; go("across"); step0 = { bed, x: L.x, z: L.z, yaw: L.yaw }; bed.occupant = a; callDoc(a, bed); }
+      if (d < (fin ? 0.16 : 0.75) || (W.leg > 0 && t - W.t > 12) || t > 200) { W.leg++; W.t = t; }
+      if (W.leg < 3) return;
+      if (!b) { go("down"); return; }
+      go("across"); step0 = { bed: b, x: L.x, z: L.z, yaw: L.yaw }; b.occupant = a; callDoc(a, b);
+    },
+    // set down on the ward floor. A dead man stays there under the sheet; a live one for want of a bed
+    down(dt, A, B) {
+      const W = step0 || (step0 = { y: L.y });
+      L.y = W.y * (1 - ease((t - 0.2) / 0.95)); setLitter(); ends(A, B, 1, dt); bend(A, B, t > 0.1 && t < 1.5); ride(dt);
+      handsOn(clamp01((1.5 - t) / 0.3));
+      const a = L.on, bare = !!(a && a.dead && !(L.sheet && L.sheet.parent === L.g));
+      if (bare && t > 1.6) fitSheet(a.char, Math.max(0.03, ease((t - 1.6) / 1.5)), 1);       // (he went on the way here: covered now)
+      if (t < (bare ? 3.4 : 1.9)) return;
+      if (bare) pinSheet();
+      handsOn(0);
+      if (a && !a.dead) { L.on = null; L.straps.visible = false; toFloor(a); close(K, "floor"); }
+      else { L.gone = { a, t: 0 }; close(K, "carried"); }
+      K = null; freeCrew(); go("idle");
+    },
+    /* ONTO THE BED. They stand the poles in along the mattress, the Doc leans
+       across and draws him over, the orderlies tip it to him. */
+    across(dt, A, B) {
+      const W = step0, bed = W.bed, a = L.on, k0 = ease(t / 0.8);
+      L.x = W.x + (bed.x - 0.80 - W.x) * k0; L.z = W.z + (90.22 - W.z) * k0; L.yaw = W.yaw + wrap(Math.PI - W.yaw) * k0; L.y = Math.max(bed.top - POLE_Y + 0.03, carryY());
+      setLitter(); ends(A, B, k0, dt); handsOn(1);
+      if (!W.go) { ride(dt); if (t > 1.0 && (!W.doc || doc.at || t > 14)) { W.go = t; L.straps.visible = false; if (CBZ.worldSfx) CBZ.worldSfx("cloth", bed.x, bed.z, {}); } return; }
+      const k = ease((t - W.go - 0.4) / 1.5), P = CBZ.propLiePlace(a, bed, _pb), hip = hipOf(a.char), ux = bed.hx || 0, uz = bed.hz || 0;
+      const s = Math.sin(L.yaw) * L.hf * 0.02, c = Math.cos(L.yaw) * L.hf * 0.02;
+      const hx = P.x + ux * hip, hz = P.z + uz * hip;
+      hipsTo(a, L.x + s + (hx - L.x - s) * k, L.z + c + (hz - L.z - c) * k, ux, uz, (L.y + PAD_Y) * (1 - k) + bed.top * k + 0.05 * Math.sin(Math.PI * k), 0);
+      if (a.group.visible) CBZ.animChar(a.char, 0, dt);
+      if (t - W.go > 2.3) { L.on = null; toBed(a, bed); close(K, "ward"); K = null; go("back"); step0 = { bed }; }
+    },
+    // out of the bay the way they came: each turns round where he stands and the rear man leads
+    back(dt, A, B) {
+      const W = step0; L.y = carryY();
+      if (!W.sw) { W.sw = 1; crew.A = B; crew.B = A; handsOn(0); L.yaw = wrap(L.yaw + Math.PI); setLitter(); return; }
+      if (t < 1.0) {
+        still(A, dt); still(B, dt);
+        for (const n of [A, B]) n.group.rotation.y = CBZ.moves.face(CBZ.moves.motor(n), n.group.rotation.y, L.yaw, dt);
+        handsOn(clamp01((t - 0.6) / 0.3)); setLitter(); return;
       }
-      return;
+      const d = pair(W.bed.x - 1.5, 95.2, 1.3, dt, { straight: true, stop: 0.3 }); setLitter(); handsOn(1);
+      if (d < 0.6 || t > 9) go("home");
+    },
+    home(dt, A) {
+      const W = step0 || (step0 = { leg: 0, t: 0 }); L.y = carryY() + 0.01 * Math.sin((A.char.phase || 0) * 2);
+      // a call came in while it was still in their hands
+      if ((tryT -= dt) <= 0) { tryT = 0.8; for (const C of cases) if (C.called && !C.crew && quiet(posOf(C.a))) { K = C; C.crew = true; L.next = "out"; go("out"); return; } }
+      const g = W.leg ? [STEP_X, RACK.z - HANDLE_Z] : [STEP_X - 1.6, RACK.z + 1.2];
+      const d = pair(g[0], g[1], W.leg ? 1.1 : 1.7, dt, { straight: W.leg > 0, stop: 0.1 }); setLitter(); handsOn(1);
+      if (d < (W.leg ? 0.25 : 0.7) || (W.leg && t - W.t > 8) || t > 160) { W.leg++; W.t = t; }
+      if (W.leg > 1) go("hang");
+    },
+  };
+  const _pb = {};
+  // a hand under him near and far: at = how far up him from the hips
+  function under(n, G, at, x, z, ux, uz, top, k) {
+    const H = CBZ.hurtPoses; if (!H) return;
+    const p = posOf(n), cx = x + ux * at, cz = z + uz * at, d = Math.hypot(cx - p.x, cz - p.z) || 1, nx = (cx - p.x) / d, nz = (cz - p.z) / d;
+    // side by side along him, just inside his near edge
+    const yaw = n.group.rotation.y, lx = Math.cos(yaw), lz = -Math.sin(yaw);
+    G.l.set(cx - nx * 0.12 + lx * 0.15, top + 0.07, cz - nz * 0.12 + lz * 0.15); G.r.set(cx - nx * 0.12 - lx * 0.15, top + 0.07, cz - nz * 0.12 - lz * 0.15);
+    G.k = k; if (n.char.grips !== G) H.grips(n.char, G);
+  }
+  function crewTick(dt) {
+    t += dt;
+    if (crew.on) {
+      seen(crew.A); seen(crew.B);
+      if (!crewOk(crew.A) || !crewOk(crew.B)) { breakOff(); return; }
+      if (K && !L.on && (K.a.escaped || !K.a.group || (CBZ.verbs && CBZ.verbs.held && CBZ.verbs.held(K.a)))) { close(K, "gone"); handsOn(heldUp() ? 1 : 0); standDown(); return; }
     }
-    if (st === "down") {                                               // set down on the ward floor, and leave him there
-      const cy = carryY(); if (!step0) step0 = { y: L.y || cy };
-      ends(A, B, 1, dt); bend(A, B, t > 0.1 && t < 1.5); L.y = step0.y * (1 - ease((t - 0.2) / 0.95)); setLitter(); ride(dt);
-      handsOn(t < 1.2 ? 1 : clamp01(1 - (t - 1.2) / 0.3));
-      if (t > 1.9) {
-        handsOn(0); const a = L.on;
-        if (a && !a.dead) { L.on = null; L.straps.visible = false; toFloor(a); close(K, "floor"); }
-        else { L.gone = { a, t: 0 }; if (K) close(K, "carried"); }
-        K = null; freeCrew(); go("idle");
-      }
-      return;
-    }
-    if (st === "across") {
-      /* the poles rest over the edge of the mattress, the Doc leans across and
-         draws him over on the sheet, the orderlies tip it to him */
-      const W = step0, bed = W.bed, a = L.on, k0 = ease(t / 0.8), x1 = bed.x - 0.80, z1 = 90.22;
-      L.x = W.x + (x1 - W.x) * k0; L.z = W.z + (z1 - W.z) * k0; L.yaw = W.yaw + wrap(Math.PI - W.yaw) * k0; L.y = Math.max(bed.top - POLE_Y + 0.03, carryY());
-      ends(A, B, k0, dt);
-      setLitter(); handsOn(1);
-      const ready = !step0.doc || doc.at || t > 14;
-      if (t > 1.0 && ready && !W.go) { W.go = t; L.straps.visible = false; }
-      if (!W.go) { ride(dt); return; }
-      const k = ease((t - W.go - 0.4) / 1.5);
-      const x = L.x + (bed.x - L.x) * k, z = L.z + (bed.z - L.z) * k, top = (L.y + PAD_Y) * (1 - k) + bed.top * k + 0.04 * Math.sin(Math.PI * k);
-      layAt(a, x, z, 0, -1, top, 0); if (a.group.visible) CBZ.animChar(a.char, 0, dt);
-      if (t - W.go > 2.3) {
-        L.on = null; toBed(a, bed); close(K, "ward"); K = null; go("clearbed"); step0 = { bed };
-      }
-      return;
-    }
-    if (st === "clearbed") {                                           // back out of the bay the way they came
-      // the rear man leads now: the pair turns about by trading ends in their heads
-      const s = step0; L.y = carryY();
-      if (!s.sw) { s.sw = 1; const n = crew.A; crew.A = crew.B; crew.B = n; handsOn(0); L.yaw = wrap(L.yaw + Math.PI); s.tw = 0; s.ya = crew.A.group.rotation.y; s.yb = crew.B.group.rotation.y; }
-      if (s.tw < 0.9) {                                                // one hand at a time, each turns round on the spot
-        s.tw += dt; still(crew.A, dt); still(crew.B, dt);
-        for (const n of [crew.A, crew.B]) n.group.rotation.y = CBZ.moves.face(CBZ.moves.motor(n), n.group.rotation.y, L.yaw, dt);
-        handsOn(clamp01((s.tw - 0.55) / 0.3)); setLitter(); return;
-      }
-      const d = pair(s.bed.x - 1.5, 95.2, 1.3, dt, { straight: true }); setLitter(); handsOn(1);
-      if (d < 0.6 || t > 8) go("home");
-      return;
-    }
-    if (st === "home") {
-      const W = step0 || (step0 = { leg: 0 }); L.y = carryY() + 0.01 * Math.sin((A.char.phase || 0) * 2);
-      // a call came in while they were still holding it
-      for (const C of cases) if (C.called && !C.crew && quiet(posOf(C.a))) { K = C; C.crew = true; go("out"); return; }
-      const g = W.leg === 0 ? [RACK.x + 1.6, 97.2] : [RACK.x + 0.62, RACK.z - HANDLE_Z];
-      const d = pair(g[0], g[1], W.leg ? 1.1 : 1.7, dt, { straight: W.leg > 0, stop: 0.08 }); setLitter(); handsOn(1);
-      if (d < (W.leg ? 0.2 : 0.8) || (W.leg && t - W.t > 8) || t > 120) { W.leg++; W.t = t; }
-      if (W.leg > 1) {                                                 // whoever is at the door end is the front man on the wall
-        if (posOf(crew.A).z < posOf(crew.B).z) { const n = crew.A; crew.A = crew.B; crew.B = n; L.yaw = wrap(L.yaw + Math.PI); }
-        go("hang");
-      }
-      return;
-    }
+    BEAT[st](dt, crew.A, crew.B);
   }
   const d2 = (n, g) => Math.hypot(posOf(n).x - g[0], posOf(n).z - g[1]);
   // both men to the ends of the litter as it lies, facing the way it points
@@ -755,16 +826,16 @@
       if (n.group.visible && !CBZ.moves.busy(n)) CBZ.animChar(n.char, Math.min(1.2, d * q / Math.max(dt, 1e-3)), dt);
     }
   }
-  function bend(A, B, down) { for (const n of [A, B]) if (!!n.char.crouch !== down) CBZ.moves.crouch(n, down); }
-  // where his hips go when what we know is where they were
-  function hipsTo(a, hx, hz, ux, uz, top, roll) {
-    const ch = a.char, s = (ch.group.userData && ch.group.userData.humanScale) || (ch.model && ch.model.scale.x) || 1, hip = (ch.hipY || 0.95) * s;
-    const M = 1.8; // propLiePlace puts the crown a hand short of the head end: undo that so the hips land where asked
-    spot.len = 2.0; const len = (ch.metric && ch.metric.height > 0.6) ? ch.metric.height : M;
-    const sft = Math.max(1.0 - 0.1 - len, -len * 0.5);
-    layAt(a, hx - ux * (hip + sft), hz - uz * (hip + sft), ux, uz, top, roll);
-    const g = a.group.position; g.x = hx - ux * hip; g.z = hz - uz * hip;
+  // the same while it is on or near the wall, facing whatever they are told to
+  function atEnds(A, B, dt, r, yaw) {
+    const c = Math.cos(L.yaw), q = Math.min(1, dt * r), M = CBZ.moves;
+    for (const [n, e] of [[A, 1], [B, -1]]) {
+      const p = posOf(n); still(n, dt);
+      p.x += (STEP_X - p.x) * q; p.z += (L.z + c * HANDLE_Z * e - p.z) * q;
+      n.group.rotation.y = M.face(M.motor(n), n.group.rotation.y, yaw, dt);
+    }
   }
+  function bend(A, B, down) { for (const n of [A, B]) if (!!n.char.crouch !== down) CBZ.moves.crouch(n, down); }
   // he rides the canvas
   function ride(dt) {
     const a = L.on; if (!a) return;
@@ -804,8 +875,7 @@
   function toBed(a, bed) {
     if (a._phys) a._phys.heldBy = null;
     a._borne = null; a.ko = 0; a.group.rotation.order = "XYZ";
-    const V = CBZ.vitals; if (V && V.bringRound) V.bringRound(a);
-    a.ko = 0; a.char.lying = null; a.aiState = "wander"; a.foe = null; a.huntPlayer = 0;
+    settle(a); a.ko = 0; a.char.lying = null; a.aiState = "wander"; a.foe = null; a.huntPlayer = 0;
     CBZ.moves.stand(a, { instant: true });
     a._bedfast = true; a._propBed = bed; a._propLie = true; bed.occupant = a;
     CBZ.moves.lie(a, bed, { instant: true });
@@ -835,7 +905,7 @@
   function goneTick(dt) {
     const G = L.gone; if (!G) return;
     const c = CBZ.player && CBZ.player.pos; G.t += dt;
-    const far = !c || Math.hypot(c.x - L.x, c.z - L.z) > 20;
+    const far = !c || (Math.hypot(c.x - L.x, c.z - L.z) > 14 && !(c.x > 25 && c.x < 43 && c.z > 87 && c.z < 105));
     if (!(far && G.t > 14)) return;
     const a = G.a; L.gone = null; L.on = null;
     a._borne = "gone"; a.escaped = true; a.group.visible = false; if (a._phys) a._phys.heldBy = null;
@@ -871,7 +941,7 @@
     for (let i = cases.length - 1; i >= 0; i--) {
       const C = cases[i], a = C.a;
       const gone = !a.group || a.escaped || (!a._borne && !a._ward && !wounded(a)) || (CBZ.verbs && CBZ.verbs.held && CBZ.verbs.held(a));
-      if (gone && !(K === C && L.on === a)) { if (K === C) { K = null; close(C, "up"); if (crew.on) go(L.racked ? "idle" : "home"); if (L.racked) freeCrew(); } else close(C, "up"); continue; }
+      if (gone && !(K === C && L.on === a)) { close(C, "up"); if (K === C) { if (crew.on) { handsOn(heldUp() ? 1 : 0); standDown(); } else K = null; } continue; }
       // kept down until they come for him
       if (!a.dead && !a._borne && !a._ward) { const R = CBZ.vitals && CBZ.vitals.peek ? CBZ.vitals.peek(a) : null; if (R) { R.koT = Math.max(R.koT, 2.5); R.riseT = 0; } a.ko = Math.max(a.ko || 0, 2.5); }
       if (C.dead !== !!a.dead) C.dead = !!a.dead;

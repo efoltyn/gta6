@@ -18,6 +18,7 @@
    and the few moves every one of those orders is made of:
 
      go(n, x, z, k, stop)  walk there at k x his own pace -> speed, 0 = there
+     sidle(n, x, z, k, stop, fx, fz)  the same, front kept to (fx, fz)
      hold(n, x, z)         stand where he is, turned to a point -> 0
      say(n, pool|text)     one short line over his head
      onReset(fn)           a new run started
@@ -92,12 +93,15 @@
   // ---- the moves -------------------------------------------------------------
   function go(n, x, z, k, stop) {
     const p = n.group.position, d = Math.hypot(x - p.x, z - p.z);
-    if (d <= (stop == null ? 0.35 : stop)) { n.target.set(p.x, 0, p.z); return 0; }
+    // (npc.js's mover brakes to 0.3 of a point and calls it there)
+    if (d <= Math.max(0.34, stop || 0)) { n.target.set(p.x, 0, p.z); return 0; }
     const M = CBZ.moves;
     if (M && M.posture) { const q = M.posture(n); if (q === "kneel" || q === "sit") { M.stand(n); n.target.set(p.x, 0, p.z); return 0; } }
     n.target.set(x, 0, z); n.pause = 0; n._faceTTL = 0;
     return (n.baseSpeed || n.speed || 2) * (k == null ? 1 : k);
   }
+  // the same with his front kept to a point: sideways, backward, whatever it takes
+  function sidle(n, x, z, k, stop, fx, fz) { const v = go(n, x, z, k, stop); face(n, fx, fz); return v; }
   function face(n, x, z) {
     const p = n.group.position;
     n._faceYaw = Math.atan2(x - p.x, z - p.z); n._faceTTL = 0.35;
@@ -144,7 +148,7 @@
   CBZ.prisonDuty = {
     give, drop, think, free, able, on, rng, now, pose,
     of(n, kind) { const D = n && n._duty; return D && (!kind || D.kind === kind) ? D : null; },
-    go, face, hold, say, nearScrew,
+    go, sidle, face, hold, say, nearScrew,
     onReset(f) { resets.push(f); },
   };
 })();

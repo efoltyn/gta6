@@ -1767,6 +1767,7 @@
     if (navOn()) CBZ.navGrid.frame(2, 1.5);
     auditPre();
     for (const g of CBZ.guards) {
+      if (g._borne) continue;                                           // a dead officer on the litter (systems/prisonmedics.js)
       if (CBZ.verbs && CBZ.verbs.held && CBZ.verbs.held(g)) continue;   // a body a verb holds is the verb's
       if (CBZ.climb && CBZ.climb.owns(g)) continue;                     // a body on a ladder is the ladder's (systems/climb.js)
       if (CBZ.towerWatch && CBZ.towerWatch.owns(g, dt)) continue;      // an officer on his tower post (entities/towerwatch.js)

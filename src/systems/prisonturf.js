@@ -149,14 +149,13 @@
       // your own heading counts for more than where the middle is
       const v = T.v; if (v > 0.4) { dx = dx / l * 0.45 + T.vx / v * 0.55; dz = dz / l * 0.45 + T.vz / v * 0.55; } else { dx /= l; dz /= l; }
       const m = Math.hypot(dx, dz) || 1, r = 1.25, x = p.x + dx / m * r, z = p.z + dz / m * r, d = Math.hypot(x - q.x, z - q.z);
-      DUTY.face(n, p.x, p.z);
       if (d < 0.45 || (D.there && d < 0.9)) {
         if (!D.there) { D.there = now(); T.at = now(); DUTY.say(n, mem[car] > 0 ? LINE.again : LINE.step, 2); }
         DUTY.pose(n, "foldarms");
         return DUTY.hold(n, p.x, p.z);
       }
       if (d > 1.4) DUTY.pose(n, null);
-      return DUTY.go(n, x, z, d > 2.5 ? 1.35 : 0.9, 0.3);
+      return d > 2.5 ? DUTY.go(n, x, z, 1.35, 0.3) : DUTY.sidle(n, x, z, 0.9, 0.3, p.x, p.z);
     } };
   }
   // the two who come up behind his shoulders
@@ -165,7 +164,7 @@
       const b = T.blocker || T.speaker; if (T.car !== car || !b || !b.group || b.dead || (T.leaving && now() > T.leaving) || D.t > 45) return null;
       const p = pl().pos, q = pos(b); let dx = q.x - p.x, dz = q.z - p.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
       const x = q.x + dx * 0.75 + dz * side * 0.95, z = q.z + dz * 0.75 - dx * side * 0.95;
-      if (Math.hypot(x - pos(n).x, z - pos(n).z) < (D.there ? 1.1 : 0.4)) { D.there = true; DUTY.pose(n, side > 0 ? "foldarms" : "standoff"); return DUTY.hold(n, p.x, p.z); }
+      if (Math.hypot(x - pos(n).x, z - pos(n).z) < (D.there ? 1.1 : 0.45)) { D.there = true; DUTY.pose(n, side > 0 ? "foldarms" : "standoff"); return DUTY.hold(n, p.x, p.z); }
       D.there = false; DUTY.pose(n, null);
       return DUTY.go(n, x, z, 1, 0.3);
     } };
@@ -256,7 +255,7 @@
     const E = { x: S.cx + ax * (S.r + 3.5) - az * 3, z: S.cz + az * (S.r + 3.5) + ax * 3 };
     DUTY.give(m, { kind: "block", think(n, dt, D) {
       if (!N || D.t > 14 || !a.group || a.dead) return null;
-      const p = pos(a), d = Math.hypot(p.x - pos(n).x, p.z - pos(n).z); DUTY.face(n, p.x, p.z);
+      const p = pos(a), d = Math.hypot(p.x - pos(n).x, p.z - pos(n).z);
       if (!D.there) { if (d > 1.7) return DUTY.go(n, p.x, p.z, 1.15, 1.5); D.there = D.t; N.st = 1; DUTY.say(n, LINE.npc, 2); }
       DUTY.pose(n, D.t - D.there < 5 ? "foldarms" : null);
       if (d > 5.5 || D.t - D.there > 8) return null;
@@ -296,9 +295,9 @@
         if (CBZ.prisonNav && !CBZ.prisonNav.standable(tx, tz)) continue;
         const line = rng() < 0.35;
         DUTY.give(n, { kind: "giveway", near: true, think(m, dt2, D) {
-          const w = D.gone ? 0 : DUTY.go(m, tx, tz, 0.8, 0.2); if (w > 0 && D.t < 2.5) return w;
+          const c = pl().pos, w = D.gone ? 0 : DUTY.sidle(m, tx, tz, 0.8, 0.2, c.x, c.z); if (w > 0 && D.t < 2.5) return w;
           if (!D.gone) { D.gone = 1; if (line && rep >= 40) DUTY.say(m, LINE.boss, 1.6); }
-          const c = pl().pos; DUTY.hold(m, c.x, c.z); if (fear >= 4 && CBZ.npcAvert) CBZ.npcAvert(m, 0.6, c);
+          DUTY.hold(m, c.x, c.z); if (fear >= 4 && CBZ.npcAvert) CBZ.npcAvert(m, 0.6, c);
           return D.t < 3.4 ? 0 : null;
         } });
         return;
