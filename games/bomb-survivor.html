@@ -263,8 +263,7 @@ CBZ.studio.settle(CBZ.scene);
 // the sea, the quays, the light and the smoke
 const lands = [Object.assign({ kind: "town" }, TOWN_RECT), Object.assign({ kind: "base" }, BASE_RECT), Object.assign({ kind: "causeway" }, BASE_CW), Object.assign({ kind: "base" }, HOME_RECT)];
 if (WANT_AIRPORT) lands.push(Object.assign({ kind: "port" }, PORT_RECT), Object.assign({ kind: "causeway" }, PORT_CW));
-scene3 = window.BombScene.install({ THREE: THREE, CBZ: CBZ, scene: CBZ.scene, camera: cam, renderer: CBZ.renderer,
-  seaY: SEA_Y, lands: lands, apronHole: APRON_HOLE, replaceSea: true, mood: "dusk" });
+scene3 = window.BombScene.install({ seaY: SEA_Y, lands: lands, apronHole: APRON_HOLE });
 fx = scene3.fx;
 
 // ============================================================ THE STREETS

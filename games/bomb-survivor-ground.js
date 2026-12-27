@@ -20,7 +20,7 @@
   "use strict";
   window.BombGround = function (G) {
     const THREE = G.THREE, CBZ = G.CBZ, clamp = G.clamp, wrap = G.wrapPi, C = G.city, K = G.plane, S = G.snd, F = G.folk, T = G.stream, micro = CBZ.micro, cam = CBZ.camera, ctl = G.ctlWalk, rnd = Math.random;
-    const R = { over: false, end: null, me: null, t: 0, raid: [], down: 0, lit: null }, _v = new THREE.Vector3(), _w = new THREE.Vector3(), CEL = F.CEL;
+    const R = { over: false, end: null, me: null, t: 0, raid: [], down: 0, lit: null }, _w = new THREE.Vector3(), CEL = F.CEL;
     const D2 = function (a, x, z) { return Math.hypot(a.x - x, a.z - z); };
     let me = null, dawnT = -1, fadeT = 0, fadeFn = null, clearT = -1;
 

@@ -26,7 +26,7 @@
   window.BombFolk = function (G) {
     const THREE = G.THREE, CBZ = G.CBZ, clamp = G.clamp, wrap = G.wrapPi, fx = G.fx, C = G.city, K = G.plane, S = G.snd, micro = CBZ.micro, cam = CBZ.camera, MV = CBZ.moves, PHONE = !!CBZ.studio.touchDevice;
     const h01 = CBZ.hash01, rnd = Math.random, F = { all: [], civs: [], crews: [], fire: null, shelters: [], trapped: [], alarm: false, clear: false, t: 0, saved: 0, dug: 0 };
-    const matV = new THREE.MeshLambertMaterial({ vertexColors: true }), _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _s = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+    const matV = new THREE.MeshLambertMaterial({ vertexColors: true }), _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _s = new THREE.Vector3();
     const D2 = function (a, x, z) { return Math.hypot(a.x - x, a.z - z); }, eye = function (p) { return Math.hypot(cam.position.x - p.x, cam.position.y - (p.y || 0), cam.position.z - p.z); };
     function mesh(geo, parent, x, y, z) { const m = new THREE.Mesh(geo, matV); m.position.set(x || 0, y || 0, z || 0); m.castShadow = true; m.receiveShadow = true; (parent || CBZ.scene).add(m); return m; }
 

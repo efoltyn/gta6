@@ -27,9 +27,9 @@
   "use strict";
   window.BombCity = function (G) {
     const THREE = G.THREE, CBZ = G.CBZ, clamp = G.clamp, fx = G.fx, K = G.plane, micro = CBZ.micro;
-    const T = G.rects.town, LOTS = G.LOTS, groundAt = G.groundAt, rnd = CBZ.seedStream ? CBZ.seedStream("bs-city") : G.rnd;
+    const LOTS = G.LOTS, groundAt = G.groundAt, rnd = CBZ.seedStream ? CBZ.seedStream("bs-city") : G.rnd;
     const paint = K.paint, merge = K.merge, box = K.box, cyl = K.cyl;
-    const C = { works: [], guns: [], lights: [], craters: [], duds: [], fires: [], mains: [], roster: [], bombs: 0, flash: 0, clock: 0, wind: { x: 5.5, z: -2.5 }, log: { you: { houses: 0, works: 0, guns: 0, bombs: 0 }, all: { houses: 0 } } };
+    const C = { works: [], guns: [], lights: [], craters: [], duds: [], fires: [], mains: [], roster: [], bombs: 0, flash: 0, clock: 0, wind: fx.wind, log: { you: { houses: 0, works: 0, guns: 0, bombs: 0 }, all: { houses: 0 } } };
     const HEAR = [];
     C.on = function (fn) { HEAR.push(fn); return fn; };
     const matV = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -70,7 +70,7 @@
 
     // ============================================================ THE WORKS
     // On the quay apron round the town, off every street.
-    const R = G.townRect, BRICK = 0x6e4b3c, BRICK2 = 0x5b3f35, SLATE = 0x3a3e44, STEEL = 0x59616a, SOOT = 0x26221f, WIN = 0x1a2126;
+    const R = G.townRect, BRICK = 0x6e4b3c, BRICK2 = 0x5b3f35, SLATE = 0x3a3e44, STEEL = 0x59616a, WIN = 0x1a2126;
     function work(id, x, z, w, d, h, build, ruin) {
       const root = new THREE.Group(); root.position.set(x, groundAt(x, z), z); CBZ.scene.add(root);
       const W = { id: id, x: x, z: z, w: w, d: d, h: h, hp: 1.7, ok: true, root: root, parts: build(root), fallT: -1, pos: new THREE.Vector3(x, h * 0.5, z) };
@@ -107,7 +107,7 @@
       return { hall: hall, stacks: [g] };
     }, function (root) { return mesh(merge(jag(26, 11, 5.6, "pm", 0x7a6a58).concat(rubble(24, 10, 2.6, 44, "pmr", [0x7a6a58, 0x55504a, SLATE, 0x2f4a55]))), matV, root); });
 
-    const FUEL = work("fuel", ex, cz - 86, 14, 40, 8, function (root) {
+    work("fuel", ex, cz - 86, 14, 40, 8, function (root) {
       const g = new THREE.Group(); root.add(g); const L = [];
       for (let k = 0; k < 3; k++) { const z = -13 + k * 13; L.push(cyl(5.4, 5.4, 7.6, 0, 3.8, z, 0x8a8f88, null, 24), cyl(0.3, 5.5, 0.9, 0, 8.05, z, 0x70756f, null, 24), cyl(5.5, 5.5, 0.16, 0, 5.2, z, 0x4e534e, null, 24), box(0.5, 7.8, 0.1, 5.3, 3.9, z, 0x4e534e)); }
       L.push(box(0.4, 1.1, 40, -6.8, 0.55, 0, 0x77706a), box(0.4, 1.1, 40, 6.8, 0.55, 0, 0x77706a), box(14, 1.1, 0.4, 0, 0.55, -20, 0x77706a), box(14, 1.1, 0.4, 0, 0.55, 20, 0x77706a), cyl(0.18, 0.18, 34, -5.9, 0.5, 0, 0x9a4a2a, "z", 8));
@@ -148,7 +148,7 @@
     }
 
     // ============================================================ CRATERS
-    const CR_MAX = 56, _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _e = new THREE.Euler();
+    const CR_MAX = 56, _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3();
     const craterGeo = (function () {
       const P = [], Q = [], I = [], N = 22, RR = [[0, 0.02, 0x0b0a09], [0.42, 0.03, 0x12100e], [0.72, 0.05, 0x1d1915], [0.88, 0.24, 0x3b342c], [1.0, 0.34, 0x4d463d], [1.16, 0.14, 0x4a443c], [1.42, 0.015, 0x33302c]];
       const c = new THREE.Color();

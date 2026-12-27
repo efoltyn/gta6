@@ -186,7 +186,7 @@
       }
     }
     function release() {
-      if (me.stickT > 0 || plane.rack <= 0 || plane.doors < 0.9) return; me.stickT = 6 * 0.16; me.stickN = 6; me.dropAlong = me.along; me.dropAt = A.t; plane.thumb = 1; me.watch = 0.01; me.first = null; me.view0 = me.view;
+      if (me.stickT > 0 || plane.rack <= 0 || plane.doors < 0.9) return; me.stickT = 6 * 0.16; me.stickN = 6; me.dropAlong = me.along; me.dropAt = A.t; plane.thumb = 1; me.watch = 0.01; me.first = null;
     }
     function stepStick(dt) {
       if (!(me.stickN > 0)) { plane.thumb = Math.max(0, (plane.thumb || 0) - dt * 3); return; }

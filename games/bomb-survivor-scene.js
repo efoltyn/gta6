@@ -851,35 +851,25 @@
 
   // ============================================================== THE SMOKE
   const FX_VERT = [
-    "attribute vec4 aPos;",   // xyz, size (puff radius) or width (streak)
+    "attribute vec4 aPos;",   // xyz, size
     "attribute vec4 aCol;",   // rgb, alpha
-    "attribute vec4 aExt;",   // rotation, heat, seed, mode (0 puff, 1 streak)
-    "attribute vec4 aDir;",   // streak direction xyz, length
+    "attribute vec3 aExt;",   // rotation, heat, churn
     "varying vec2 vUv;",
     "varying vec2 vC;",
     "varying vec4 vCol;",
-    "varying vec3 vExt;",
+    "varying vec2 vExt;",
     "varying float vLow;",
     "#include <fog_pars_vertex>",
     "void main() {",
     "  vec4 mvPosition = viewMatrix * vec4(aPos.xyz, 1.0);",
     "  vec2 c = position.xy;",
-    "  if (aExt.w > 0.5) {",
-    "    vec3 d = (viewMatrix * vec4(aDir.xyz, 0.0)).xyz;",
-    "    float l = length(d.xy);",
-    "    vec2 ax = l > 0.0001 ? d.xy / l : vec2(1.0, 0.0);",
-    "    vec2 nx = vec2(-ax.y, ax.x);",
-    "    float w = max(aPos.w, -mvPosition.z * 0.0024);",  // never thinner than ~2 px
-    "    mvPosition.xy += ax * (c.x * aDir.w * l) + nx * (c.y * w);",
-    "  } else {",
-    "    mvPosition.xy += c * aPos.w;",
-    "  }",
+    "  mvPosition.xy += c * aPos.w;",
     "  gl_Position = projectionMatrix * mvPosition;",
     "  float sn = sin(aExt.x); float cs = cos(aExt.x);",
     "  vUv = vec2(c.x * cs - c.y * sn, c.x * sn + c.y * cs) + 0.5;",
     "  vC = c * 2.0;",
     "  vCol = aCol;",
-    "  vExt = aExt.yzw;",
+    "  vExt = aExt.yz;",
     "  vLow = exp(-max(aPos.y, 0.0) / 150.0);",
     "  #include <fog_vertex>",
     "}",
@@ -895,35 +885,26 @@
     "varying vec2 vUv;",
     "varying vec2 vC;",
     "varying vec4 vCol;",
-    "varying vec3 vExt;",
+    "varying vec2 vExt;",
     "#include <fog_pars_fragment>",
     "void main() {",
-    "  vec3 rgb; float a;",
-    "  if (vExt.z > 0.5) {",
-    "    float across = max(1.0 - abs(vC.y), 0.0);",
-    "    float along = clamp(vC.x * 0.5 + 0.5, 0.0, 1.0);",
-    "    float d = across * across * (0.2 + 0.8 * along * along);",
-    "    rgb = vCol.rgb * d * vCol.a * 2.4 + vec3(d * d * along * vCol.a * 0.8);",
-    "    a = 0.0;",
-    "  } else {",
-    "    vec4 tx = texture2D(uTex, vUv);",
-    "    float churn = mix(0.7, 1.25, tx.g);",
-    "    float d = clamp(tx.r * mix(1.0, churn, min(vExt.y, 1.0)), 0.0, 1.0);",
-    "    a = clamp(d * vCol.a, 0.0, 1.0);",
-    "    float r2 = min(dot(vC, vC), 1.0);",
-    "    vec3 n = vec3(vC, sqrt(1.0 - r2));",
-    "    float lam = max(dot(n, uSunV), 0.0);",
-    "    float up = clamp(0.5 + 0.5 * vC.y, 0.0, 1.0);",
-    "    vec3 lit = uAmb * (0.45 + 0.55 * up) + uSunCol * lam;",
-    "    lit += uGlow * vLow * (1.15 - up);",                             // the fires under it
-    "    lit *= 1.0 - 0.4 * tx.r * (1.0 - lam);",                       // thick core self-shadows
-    "    vec3 smoke = vCol.rgb * lit;",
-    "    float h = clamp(vExt.x, 0.0, 1.0);",
-    "    vec3 fire = mix(vec3(0.9, 0.22, 0.03), vec3(1.0, 0.82, 0.45), h * h) * (0.4 + 1.8 * h);",
-    "    float core = d * d * (1.0 - 0.5 * r2);",
-    "    rgb = smoke * a * (1.0 - h) + fire * h * core * min(vCol.a * 1.6, 1.0);",
-    "    a *= 1.0 - 0.85 * h;",
-    "  }",
+    "  vec4 tx = texture2D(uTex, vUv);",
+    "  float churn = mix(0.7, 1.25, tx.g);",
+    "  float d = clamp(tx.r * mix(1.0, churn, min(vExt.y, 1.0)), 0.0, 1.0);",
+    "  float a = clamp(d * vCol.a, 0.0, 1.0);",
+    "  float r2 = min(dot(vC, vC), 1.0);",
+    "  vec3 n = vec3(vC, sqrt(1.0 - r2));",
+    "  float lam = max(dot(n, uSunV), 0.0);",
+    "  float up = clamp(0.5 + 0.5 * vC.y, 0.0, 1.0);",
+    "  vec3 lit = uAmb * (0.45 + 0.55 * up) + uSunCol * lam;",
+    "  lit += uGlow * vLow * (1.15 - up);",                             // the fires under it
+    "  lit *= 1.0 - 0.4 * tx.r * (1.0 - lam);",                       // thick core self-shadows
+    "  vec3 smoke = vCol.rgb * lit;",
+    "  float h = clamp(vExt.x, 0.0, 1.0);",
+    "  vec3 fire = mix(vec3(0.9, 0.22, 0.03), vec3(1.0, 0.82, 0.45), h * h) * (0.4 + 1.8 * h);",
+    "  float core = d * d * (1.0 - 0.5 * r2);",
+    "  vec3 rgb = smoke * a * (1.0 - h) + fire * h * core * min(vCol.a * 1.6, 1.0);",
+    "  a *= 1.0 - 0.85 * h;",
     "  gl_FragColor = vec4(rgb, a);",
     "  #ifdef USE_FOG",
     "    #ifdef FOG_EXP2",
@@ -945,8 +926,7 @@
     const px = F(), py = F(), pz = F(), vx = F(), vy = F(), vz = F();
     const age = F(), life = F(), s0 = F(), s1 = F(), rot = F(), rotV = F();
     const c0r = F(), c0g = F(), c0b = F(), c1r = F(), c1g = F(), c1b = F();
-    const a0 = F(), heat0 = F(), heatTau = F(), drag = F(), buoy = F(), mode = F(), seed = F();
-    const dxA = F(), dyA = F(), dzA = F(), lenA = F();
+    const a0 = F(), heat0 = F(), heatTau = F(), drag = F(), buoy = F(), seed = F();
     const alive = new Uint8Array(MAXP);
     const freeStack = new Int32Array(MAXP);
     let nFree = MAXP, steal = 0, live = 0;
@@ -959,7 +939,6 @@
     }
     function kill(i) { alive[i] = 0; freeStack[nFree++] = i; live--; }
 
-    const tmp = [0, 0, 0];
     function spawn(x, y, z, o) {
       const i = alloc();
       px[i] = x; py[i] = y; pz[i] = z;
@@ -970,8 +949,7 @@
       c1r[i] = o.c1[0]; c1g[i] = o.c1[1]; c1b[i] = o.c1[2];
       a0[i] = o.a; heat0[i] = o.heat || 0; heatTau[i] = o.heatTau || 0.2;
       drag[i] = o.drag != null ? o.drag : 1; buoy[i] = o.buoy || 0;
-      mode[i] = 0; seed[i] = R();
-      return i;
+      seed[i] = R();
     }
 
     // ---- GPU side ----
@@ -980,14 +958,15 @@
     geo.setIndex(base.getIndex());
     geo.setAttribute("position", base.getAttribute("position"));
     geo.setAttribute("uv", base.getAttribute("uv"));
-    function iattr(name) {
-      const a = new THREE.InstancedBufferAttribute(new Float32Array(MAXP * 4), 4);
+    function iattr(name, n) {
+      const a = new THREE.InstancedBufferAttribute(new Float32Array(MAXP * n), n);
       a.setUsage(THREE.DynamicDrawUsage);
       geo.setAttribute(name, a);
       return a;
     }
-    const APos = iattr("aPos"), ACol = iattr("aCol"), AExt = iattr("aExt"), ADir = iattr("aDir");
-    const bPos = APos.array, bCol = ACol.array, bExt = AExt.array, bDir = ADir.array;
+    const APos = iattr("aPos", 4), ACol = iattr("aCol", 4), AExt = iattr("aExt", 3);
+    const bPos = APos.array, bCol = ACol.array, bExt = AExt.array;
+    const BUFS = [APos, ACol, AExt];
     geo.instanceCount = 0;
 
     const uni = THREE.UniformsUtils.merge([THREE.UniformsLib.fog]);
@@ -1011,7 +990,7 @@
     mesh.name = "bombSmoke";
     mesh.matrixAutoUpdate = false;
 
-    const wind = { x: 3.4, y: 0, z: -1.6 };           // a light breeze, m/s
+    const wind = { x: 4.6, z: -2.1 };                 // the one wind over the town: smoke, bombs, chutes and fire all go with it
 
     // ---- emitters ----
     const C_BLACK = [0, 0, 0], C_A = [0, 0, 0], C_B = [0, 0, 0];
@@ -1059,31 +1038,13 @@
       }
     }
 
-    function tracer(x0, y0, z0, x1, y1, z1, o) {
-      o = o || {};
-      const speed = o.speed != null ? o.speed : 900;
-      const ddx = x1 - x0, ddy = y1 - y0, ddz = z1 - z0;
-      const total = Math.sqrt(ddx * ddx + ddy * ddy + ddz * ddz);
-      if (!(total > 0.5)) return;
-      hexRGB(o.color != null ? o.color : 0xffd27a, C_A);
-      const i = alloc();
-      px[i] = x0; py[i] = y0; pz[i] = z0;           // tracers keep their ORIGIN here
-      dxA[i] = ddx / total; dyA[i] = ddy / total; dzA[i] = ddz / total;
-      lenA[i] = Math.min(o.length != null ? o.length : speed * 0.04, total);
-      s0[i] = total; s1[i] = speed;
-      age[i] = 0; life[i] = total / speed + 0.04;
-      c0r[i] = C_A[0]; c0g[i] = C_A[1]; c0b[i] = C_A[2];
-      a0[i] = 1; mode[i] = 1; heat0[i] = 1; rot[i] = 0; rotV[i] = 0;
-      buoy[i] = o.width != null ? o.width : 0.35;     // streak width lives in buoy for tracers
-    }
-
     /* ONE PIECE of anything that flies: a drop of hose water, a spark, a lick
        of flame. vx,vy,vz where it is going; o.fall the speed it ends up
        falling at (water 14, sparks 5), o.drag how soon the air has it. */
     const BIT_A = [0, 0, 0], BIT_B = [0, 0, 0];
     function bit(x, y, z, vX, vY, vZ, o) {
       hexRGB(o.color != null ? o.color : 0x888888, BIT_A); hexRGB(o.color2 != null ? o.color2 : (o.color != null ? o.color : 0x888888), BIT_B);
-      return spawn(x, y, z, { vx: vX, vy: vY, vz: vZ, life: o.life || 1, s0: o.s0 || 0.3, s1: o.s1 || 0.6, c0: BIT_A, c1: BIT_B,
+      spawn(x, y, z, { vx: vX, vy: vY, vz: vZ, life: o.life || 1, s0: o.s0 || 0.3, s1: o.s1 || 0.6, c0: BIT_A, c1: BIT_B,
         a: o.a != null ? o.a : 0.6, heat: o.heat || 0, heatTau: o.heatTau || 1, drag: o.drag != null ? o.drag : 0.6, buoy: -(o.fall || 0), spin: 1 });
     }
 
@@ -1211,19 +1172,6 @@
         age[i] += dt;
         if (age[i] >= life[i]) { kill(i); continue; }
         const o4 = k * 4;
-        if (mode[i] > 0.5) {
-          const trav = Math.min(age[i] * s1[i], s0[i]);
-          const L = Math.min(lenA[i], trav);
-          const hd = trav - L * 0.5;
-          bPos[o4] = px[i] + dxA[i] * hd; bPos[o4 + 1] = py[i] + dyA[i] * hd; bPos[o4 + 2] = pz[i] + dzA[i] * hd;
-          bPos[o4 + 3] = buoy[i];
-          const fade = trav >= s0[i] ? 0.4 : 1;
-          bCol[o4] = c0r[i]; bCol[o4 + 1] = c0g[i]; bCol[o4 + 2] = c0b[i]; bCol[o4 + 3] = fade;
-          bExt[o4] = 0; bExt[o4 + 1] = 1; bExt[o4 + 2] = 0; bExt[o4 + 3] = 1;
-          bDir[o4] = dxA[i]; bDir[o4 + 1] = dyA[i]; bDir[o4 + 2] = dzA[i]; bDir[o4 + 3] = L;
-          k++;
-          continue;
-        }
         const kd = Math.min(1, drag[i] * dt);
         const t = age[i] / life[i];
         vx[i] += (wind.x - vx[i]) * kd;
@@ -1240,38 +1188,21 @@
         bCol[o4 + 1] = c0g[i] + (c1g[i] - c0g[i]) * t;
         bCol[o4 + 2] = c0b[i] + (c1b[i] - c0b[i]) * t;
         bCol[o4 + 3] = al;
-        bExt[o4] = rot[i];
-        bExt[o4 + 1] = heat0[i] > 0 ? heat0[i] * Math.exp(-age[i] / heatTau[i]) : 0;
-        bExt[o4 + 2] = seed[i] * 0.3 + t;      // churn grows with age
-        bExt[o4 + 3] = 0;
+        const o3 = k * 3;
+        bExt[o3] = rot[i];
+        bExt[o3 + 1] = heat0[i] > 0 ? heat0[i] * Math.exp(-age[i] / heatTau[i]) : 0;
+        bExt[o3 + 2] = seed[i] * 0.3 + t;      // churn grows with age
         k++;
       }
       geo.instanceCount = k;
       mesh.visible = k > 0;
       if (k > 0) {
-        const n = k * 4;
-        APos.clearUpdateRanges(); APos.addUpdateRange(0, n); APos.needsUpdate = true;
-        ACol.clearUpdateRanges(); ACol.addUpdateRange(0, n); ACol.needsUpdate = true;
-        AExt.clearUpdateRanges(); AExt.addUpdateRange(0, n); AExt.needsUpdate = true;
-        ADir.clearUpdateRanges(); ADir.addUpdateRange(0, n); ADir.needsUpdate = true;
+        for (const A of BUFS) { A.clearUpdateRanges(); A.addUpdateRange(0, k * A.itemSize); A.needsUpdate = true; }
       }
     }
 
-    function clear() {
-      for (let i = 0; i < MAXP; i++) if (alive[i]) kill(i);
-      for (let i = 0; i < MAX_PLUMES; i++) plumes[i].on = false;
-      for (let i = 0; i < MAX_TRAILS; i++) { trails[i].on = false; trails[i].get = null; }
-      geo.instanceCount = 0; mesh.visible = false;
-    }
-    function audit() {
-      let pl = 0, tr = 0;
-      for (let i = 0; i < MAX_PLUMES; i++) if (plumes[i].on) pl++;
-      for (let i = 0; i < MAX_TRAILS; i++) if (trails[i].on) tr++;
-      return { particles: live, max: MAXP, plumes: pl, trails: tr, drawn: geo.instanceCount };
-    }
-
     return {
-      api: { puff: puff, bit: bit, plume: plume, dust: dust, tracer: tracer, smokeTrail: smokeTrail, wind: wind, clear: clear, audit: audit, mesh: mesh },
+      api: { puff: puff, bit: bit, plume: plume, dust: dust, smokeTrail: smokeTrail, wind: wind },
       mesh: mesh, uniforms: uni, update: update,
     };
   }
@@ -1352,7 +1283,6 @@
       wood: surfaceMat(THREE, K.WOOD, { color: 0x5b5a3a, roughness: 0.85 }),
       brass: new THREE.MeshStandardMaterial({ color: 0xa47e3a, roughness: 0.38, metalness: 0.45 }),
       sack: new THREE.MeshLambertMaterial({ color: 0xffffff, map: hessianTexture(THREE) }),
-      char: new THREE.MeshLambertMaterial({ color: 0x1b1a18 }),
     };
     const V2 = function (a) { return a.map(function (p) { return new THREE.Vector2(p[0], p[1]); }); };
     const box = function (w, h, d, x, y, z) { const b = new THREE.BoxGeometry(w, h, d); b.translate(x, y, z); return b; };
@@ -1436,7 +1366,6 @@
     geo.clips = mergeGeos(THREE, brass);
 
     // ---- ready ammunition: two chests, one open ----
-    const chest = [];
     function addChest(open) {
       const L = [box(0.74, 0.28, 0.36, 0, 0.14, 0)];
       if (!open) L.push(box(0.78, 0.05, 0.4, 0, 0.305, 0));
@@ -1494,14 +1423,11 @@
       root.add(bags);
 
       root.add(mesh(geo.base, M.paint));
-      const ped = mesh(geo.pedestal, M.paint); root.add(ped);
+      root.add(mesh(geo.pedestal, M.paint));
       const yaw = new THREE.Group(); yaw.position.y = 1.05; root.add(yaw);
-      const carriage = mesh(geo.carriage, M.paint); yaw.add(carriage);
-      const shield = mesh(geo.shield, M.paint); yaw.add(shield);
+      yaw.add(mesh(geo.carriage, M.paint), mesh(geo.shield, M.paint));
       const pitch = new THREE.Group(); pitch.position.set(0, 0.75, 0.1); yaw.add(pitch);
-      const breech = mesh(geo.breech, M.paint); pitch.add(breech);
-      pitch.add(mesh(geo.barrels, M.gunmetal));
-      pitch.add(mesh(geo.clips, M.brass, false));
+      pitch.add(mesh(geo.breech, M.paint), mesh(geo.barrels, M.gunmetal), mesh(geo.clips, M.brass, false));
 
       // ready ammunition square against the pit wall, either side of the entry
       const chests = [[geo.chestShut, 0.62], [geo.chestOpen, 0.88], [geo.chestShut, -1.25]];
@@ -1530,10 +1456,9 @@
       }
       cas.receiveShadow = true;
       root.add(cas);
-      return { root: root, yaw: yaw, pitch: pitch, parts: [ped, carriage, shield, breech] };
+      return { root: root, yaw: yaw, pitch: pitch };
     }
-    FLAK = { build: build, paint: M.paint, char: M.char, materials: M };
-    return FLAK;
+    return (FLAK = { build: build });
   }
 
   // ============================================================== THE GRADE
@@ -1556,16 +1481,9 @@
 
   function install(opts) {
     if (window.BombScene._handle) return window.BombScene._handle;
-    opts = opts || {};
-    const THREE = opts.THREE || window.THREE;
-    const CBZ = opts.CBZ || window.CBZ;
-    const scene = opts.scene || CBZ.scene;
-    const camera = opts.camera || CBZ.camera;
-    const renderer = opts.renderer || CBZ.renderer;
-    const seaY = opts.seaY != null ? opts.seaY : -0.4;
-    const lands = (opts.lands || []).filter(function (r) { return r && isFinite(r.minX) && r.maxX > r.minX && r.maxZ > r.minZ; });
-    const micro = CBZ && CBZ.micro;
-    const G = Object.assign({}, MOODS[opts.mood] || MOODS.dusk, opts.grade || {});
+    const THREE = window.THREE, CBZ = window.CBZ, micro = CBZ.micro, scene = CBZ.scene, renderer = CBZ.renderer;
+    const seaY = opts.seaY, lands = opts.lands;
+    const G = Object.assign({}, MOODS.dusk);
 
     // ---- grade: sky, fog, lights, tone ----
     const dome = micro && micro.skyDome;
@@ -1587,10 +1505,7 @@
     scene.background = haze.clone();
     if (micro && micro.hazeColor) micro.hazeColor.copy(haze);
 
-    if (renderer) {
-      renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      if (opts.exposure != null) renderer.toneMappingExposure = opts.exposure;
-    }
+    if (renderer) renderer.toneMapping = THREE.ACESFilmicToneMapping;
 
     const sunDir = new THREE.Vector3();
     function setSunDir(elev, azim) {
@@ -1619,7 +1534,7 @@
     if (CBZ.onAlways) CBZ.onAlways(9.5, assertLights);
     function aimSun() {
       if (!sun) return;
-      const cam = CBZ.camera || camera;
+      const cam = CBZ.camera;
       const cx = cam ? cam.position.x : 0, cz = cam ? cam.position.z : 0;
       sun.position.set(cx + sunDir.x * SUN_D, sunDir.y * SUN_D, cz + sunDir.z * SUN_D);
       sun.target.position.set(cx, 0, cz);
@@ -1633,20 +1548,15 @@
     if (renderer && renderer.capabilities) seaTex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
     const sea = buildSea(THREE, { seaTex: seaTex, skyTop: skyTop, skyBot: skyBot, skyExp: skyExp, sunDir: sunDir, seaY: seaY });
     sea.setLands(lands);
-    if (opts.replaceSea !== false) scene.add(sea.mesh);
+    scene.add(sea.mesh);
 
     // ---- shore ----
     SURF_U.bsSeaY.value = seaY;
     const shore = buildShore(THREE, CBZ, lands, seaY);
     for (let i = 0; i < shore.length; i++) scene.add(shore[i]);
     // ---- the harbour apron round the town pad ----
-    let apron = null;
-    for (let i = 0; i < lands.length; i++) {
-      if (lands[i].kind !== "town") continue;
-      apron = buildApron(THREE, lands[i], opts.apronHole || null);
-      scene.add(apron);
-      break;
-    }
+    const quay = lands.find(function (r) { return r.kind === "town"; });
+    if (quay) scene.add(buildApron(THREE, quay, opts.apronHole || null));
 
     // ---- smoke ----
     const puffTex = makePuffTexture(THREE, rngFrom(CBZ, "bombscene-puff"));
@@ -1692,7 +1602,7 @@
       if (Math.abs(k - glowK) < 0.004) return;
       glowK = k; applyMood();
     }
-    mood(opts.mood || "dusk", opts.mood || "dusk", 1);
+    mood("dusk", "dusk", 1);
 
     const sunV = new THREE.Vector3();
     let time = 0;
@@ -1701,7 +1611,7 @@
       if (dt > 0.25) dt = 0.25;
       time += dt;
       sea.uniforms.uTime.value = time % 3600;
-      const cam = CBZ.camera || camera;
+      const cam = CBZ.camera;
       sea.follow(cam);
       if (cam) {
         if (du) { dome.position.set(cam.position.x, 0, cam.position.z); dome.updateMatrix(); dome.matrixWorld.copy(dome.matrix); }      // (settle() has frozen it with the rest of the world)
@@ -1714,15 +1624,6 @@
     const handle = {
       update: update,
       fx: fx.api,
-      sea: {
-        mesh: sea.mesh, material: sea.material, uniforms: sea.uniforms,
-        setLands: sea.setLands,
-        set wave(v) { sea.uniforms.uWave.value = v; }, get wave() { return sea.uniforms.uWave.value; },
-      },
-      shore: shore,
-      apron: apron,
-      sunDir: sunDir,
-      grade: G,
       mood: mood,           // (from, to, 0..1): dusk, night, dawn, cellar
       glow: glow,           // 0..1, how much of the town is on fire
     };

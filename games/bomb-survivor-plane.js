@@ -245,7 +245,6 @@
       return { group: g, ch: ch };
     }
 
-    const _v = new THREE.Vector3(), _q = new THREE.Quaternion();
     function heavy(o) {
       o = o || {};
       const P = heavyParts(), M = P.MAT;

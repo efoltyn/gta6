@@ -43,7 +43,7 @@
     const on = function () { return V && !sfx.muted; };
     const set = function (p, v, tau) { if (Math.abs(p._w - v) < 1e-4) return; p._w = v; p.setTargetAtTime(v, ctx.currentTime, tau || 0.08); };
     let want = 0, sT = 0, muff = 0, muffNow = 0, crk = 0;
-    S.siren = function (w) { want = w; }; S.sirenSpeed = function () { return V ? V.sirV : 0; };
+    S.siren = function (w) { want = w; };
     S.step = function (dt) {
       if (!on()) return;
       sT += dt;
@@ -95,7 +95,6 @@
       a.gain.linearRampToValueAtTime(0, t + 0.03); o.start(t0); o.stop(t + 0.06); if (!dry) hitAt(t, 0.03, 0.12); talkT = t + 0.12;
     };
     function hitAt(t, dur, g) { const s = ctx.createBufferSource(); s.buffer = N; const a = ctx.createGain(); a.gain.setValueAtTime(g, t); a.gain.exponentialRampToValueAtTime(0.0001, t + dur); const f = ctx.createBiquadFilter(); f.type = "highpass"; f.frequency.value = 1400; s.connect(f); f.connect(a); a.connect(out); s.start(t); s.stop(t + dur + 0.02); }
-    S.quiet = function () { want = 0; if (!V) return; S.own(false, [0, 0, 0, 0], 0); S.drone(0, 1); S.hose(0); set(V.fireG.gain, 0, 0.5); };
     return S;
   };
 })();
