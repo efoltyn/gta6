@@ -89,7 +89,8 @@
   // (strike: a blow in the press, a = who struck, b = whom, v = 1 it went in, 0.5 on the shield, 0 a miss;
   //  throw: a = who let his spear go; shield: a's shield took a spear and he let it fall)
   const EV = { kill: 1, down: 2, hit: 3, fled: 4, rout: 5, rally: 6, shot: 7, aid: 8, post: 9, crack: 10, strike: 11, throw: 12, shield: 13,
-    vault: 14, dive: 15, drag: 16, swing: 17 };           // (vault: a goes over a low wall v metres high; dive: a ends his rush on his chest; drag: b pulls a)
+    vault: 14, dive: 15, drag: 16, swing: 17,
+    yield: 18, search: 19, lift: 20, rouse: 21 };            // (core/human.js: a gives himself up to b; a searches b; b lifts a onto his shoulders, v = 1 sets him down; a gets b moving)           // (vault: a goes over a low wall v metres high; dive: a ends his rush on his chest; drag: b pulls a)
   // a row the host owns (its own body, synced into the store each step): what it is
   const EXT = { none: 0, man: 1, beast: 2, vehicle: 3 };
   // a round for the renderer: shooter, origin, unit direction, where it stopped
@@ -335,7 +336,8 @@
       };
     }
     let G = bindG(S.cols);
-    S.onGrow(function () { G = bindG(S.cols); });
+    let HU = null;                          // what a man does besides fight (core/human.js, when the host has it)
+    S.onGrow(function () { G = bindG(S.cols); if (HU) HU.bind(); });
 
     const I = {
       S: S, simT: 0, types: [], events: new F(4096 * 4), nEv: 0, shots: new F(1024 * SHOT_F), nShot: 0,
@@ -458,6 +460,7 @@
       G.flashT[r] = -99; G.thinkAt[r] = I.simT + rnd() * 0.25; G.contactT[r] = -99; G.crackT[r] = -99;
       G.shots[r] = 0; G.hits[r] = 0; G.vx[r] = 0; G.vz[r] = 0;
       freshBody(r);
+      if (HU) HU.fresh(r);
       G.nad[r] = sq != null && sq >= 0 && t.armed && !t.anc ? (t.trn === "civ" ? 0 : t.trn === "thug" ? 1 : 2) : 0;
       G.plF[r] = t.plate; G.plB[r] = t.plate; G.plS[r] = t.side; G.helm[r] = t.helm;
       G.inF[r] = 1; G.inB[r] = 1; G.inS[r] = 1; G.inH[r] = 1; G.plSo[r] = t.soft; G.inSo[r] = 1;
@@ -763,6 +766,7 @@
       if (all.length < n) { all = new I32(Math.max(n, 1024)); live[0] = new I32(all.length); live[1] = new I32(all.length); }
       // the field's extent (with room)
       let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9, na = 0, n0 = 0, n1 = 0, sx0 = 0, sz0 = 0, sx1 = 0, sz1 = 0;
+      let f0 = 0, f1 = 0;
       for (let r = 0; r < n; r++) {
         const l = G.life[r];
         if (l !== LIFE.alive && l !== LIFE.routed) continue;
@@ -770,9 +774,11 @@
         if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z;
         all[na++] = r;
         if (G.down[r]) continue;              // a downed man is a body to hit, not a man to look for
+        if (l === LIFE.alive) { if (G.side[r]) f1++; else f0++; }
         if (G.side[r] === 0) { live[0][n0++] = r; sx0 += x; sz0 += z; } else { live[1][n1++] = r; sx1 += x; sz1 += z; }
       }
       allN = na; liveN[0] = n0; liveN[1] = n1;
+      if (HU) { HU.quiet(0, f1); HU.quiet(1, f0); }
       // each army's middle (a squad's flank is the side of it the squad stands on)
       if (n0) { sideX[0] = sx0 / n0; sideZ[0] = sz0 / n0; } if (n1) { sideX[1] = sx1 / n1; sideZ[1] = sz1 / n1; }
       if (na) {
@@ -1016,8 +1022,8 @@
       I.stats.thinks++;
       if (G.anc[r]) { ancThink(r, dt); return; }          // a man of the line of battle (below)
       const D = D_(r), t = T_(r);
-      if (G.down[r]) { downThink(r, dt); return; }
-      if (G.life[r] === LIFE.routed) { routThink(r); return; }
+      if (G.down[r]) { if (!HU || !HU.downed(r)) downThink(r, dt); return; }
+      if (G.life[r] === LIFE.routed) { if (!HU || !HU.running(r)) routThink(r); return; }
       closeThreat(r);                                      // a man at arm's length is no search
       if (cqb(r, D, t)) return;                            // an empty gun and an enemy in reach
       const x = G.x[r], z = G.z[r];
@@ -1118,7 +1124,7 @@
       const sqT = sqd >= 0 ? SQ.task[sqd] : TASK.advance;
       const inContact = own || (sqd >= 0 && sqT !== TASK.advance && sqT !== TASK.overwatch && SQ.lastC[sqd] > 0 && I.simT - SQ.lastC[sqd] < 10);
       if (own) G.contactT[r] = I.simT;
-      decide(r, D, t, inContact);
+      decide(r, D, t, inContact, dt);
     }
     function acquire(r, o, e) {
       const D = D_(r);
@@ -1437,7 +1443,7 @@
       return G.supp[r] > D.pinAt * 0.45 || (dd > 220 && I.simT - G.crackT[r] < 4) ||
         (dd > 70 && D.tac && !G.cvk[r] && I.simT - G.seeT[r] < 6 && I.simT - G.contactT[r] < 6);
     }
-    function decide(r, D, t, inContact) {
+    function decide(r, D, t, inContact, dt) {
       const sq = G.sqd[r], simT = I.simT;
       const task = sq >= 0 ? SQ.task[sq] : TASK.advance;
       const tg = G.tgt[r];
@@ -1450,6 +1456,7 @@
       else if (sq >= 0 && SQ.lastC[sq] > 0 && simT - SQ.lastC[sq] < 10) { tx = SQ.thx[sq]; tz = SQ.thz[sq]; }
       const known = tx === tx;
       if (known) G.face[r] = Math.atan2(tx - G.x[r], tz - G.z[r]);
+      if (HU && HU.think(r, D, t, inContact, dt)) return;
       const moving = G.mv[r] !== MOVE.hold;
       const atSpot = G.cvk[r] && !(moving && G.mv[r] !== MOVE.step);
       // ---- reload: before he is dry (trained: with his head down), or when dry
@@ -1459,7 +1466,7 @@
         if (G.mag[r] <= 0 || (D.tac && low && safe)) {
           const need = Math.min(t.magSize - G.mag[r], G.ammo[r]);
           if (need > 0) {
-            G.reloadT[r] = D.reload * (0.9 + 0.2 * rnd()) * (G.mv[r] === MOVE.rush ? 1.4 : 1); G.burst[r] = 0;
+            G.reloadT[r] = D.reload * (0.9 + 0.2 * rnd()) * (G.mv[r] === MOVE.rush ? 1.4 : 1) * (HU ? HU.fumble(r) : 1); G.burst[r] = 0;
             // nobody changes magazines on his feet in front of the enemy
             if (inContact && !moving && !atSpot && G.post[r] !== POST.prone && simT - G.contactT[r] < 8) {
               const far = known && Math.hypot(tx - G.x[r], tz - G.z[r]) > 60;
@@ -1530,6 +1537,7 @@
         const quiet = simT - G.contactT[r] > 12;
         // (the wounded first: it was looked to only while there was an enemy, and when the shooting stopped they bled where they lay with mates standing beside them)
         if (!(sq >= 0 && SQ.oK[sq] === 4) && aidStep(r, D, sq, false, tx, tz)) return;
+        if (HU && HU.after(r, D, sq)) return;
         if (task === TASK.hold || task === TASK.base) {
           /* A HELD LINE DIGS IN: each man finds the best thing to be behind
              within a few strides of where he formed up, once, and waits there
@@ -1598,7 +1606,7 @@
          takes more to stop a man in a crowd than a man on his own. (They used to
          halt at the lip, fifty metres short, a thousand dots on a skyline.) */
       if (known && dd > 8 && dd < 140 && sq >= 0 && (task === TASK.base || task === TASK.bound || task === TASK.assault) && G.supp[r] < D.pinAt * (I.wave ? 3.4 : 1.7) &&
-        G.mv[r] !== MOVE.drag && massOf(sq, D) && orderOf(sq, G.side[r]).kind === "advance") {
+        G.mv[r] !== MOVE.drag && massOf(sq, D) && orderOf(sq, G.side[r]).kind === "advance" && !(HU && HU.lame(r))) {
         const k = (simT / 5 + trait(r, 0x3AE)) | 0, go = I.wave ? waveOf(sq) : true;
         /* TOGETHER, OR THEY DIE AT THE LIP. Crossing in ones and twos as each
            came up, two hundred of them were shot on the skyline and nobody ever
@@ -1643,7 +1651,7 @@
          apart, never five men standing up on the same frame), each up his own
          lane to the next thing worth being behind. One rush a bound: he gets
          there, he gets down, and he shoots until his team has the move again. */
-      const bounding = sq >= 0 && known && !pinned && !(press && dd < keep + 3) && boundingTeam(sq, r) &&
+      const bounding = sq >= 0 && known && !pinned && !(HU && HU.lame(r)) && !(press && dd < keep + 3) && boundingTeam(sq, r) &&
         (task === TASK.bound || task === TASK.assault || task === TASK.flank || task === TASK.breakc);
       // (round a corner and through a door it is one way, not a bound each eight seconds: he goes on as soon as he is there)
       if (bounding && (G.bnd[r] !== SQ.boundT[sq] || (shut && G.mv[r] === MOVE.hold && G.postT[r] <= 0)) && G.mv[r] !== MOVE.drag) {
@@ -1787,7 +1795,7 @@
     const _nq = { x: 0, z: 0, sd: 0, hit: false };
     function visitNear(o) { if (G.side[o] === _nq.sd && alive(o) && (G.x[o] - _nq.x) * (G.x[o] - _nq.x) + (G.z[o] - _nq.z) * (G.z[o] - _nq.z) < (_nq.r2 || 121)) { _nq.hit = true; return true; } return false; }
     function throwNade(r, D, sq, tx, tz, dd) {
-      if (!G.nad[r] || sq < 0 || dd < 13 || dd > 36 || I.simT < SQ.nadT[sq] || G.post[r] === POST.prone || G.postT[r] > 0 || G.supp[r] > D.pinAt * 0.7 || G.reloadT[r] > 0) return false;
+      if (!G.nad[r] || (HU && !HU.canThrow(r)) || sq < 0 || dd < 13 || dd > 36 || I.simT < SQ.nadT[sq] || G.post[r] === POST.prone || G.postT[r] > 0 || G.supp[r] > D.pinAt * 0.7 || G.reloadT[r] > 0) return false;
       const tg = G.tgt[r];
       // (in plain sight a rifle is quicker)
       if (tg >= 0 && G.expo[r] > 0.12 && !G.cvk[tg]) return false;
@@ -2018,6 +2026,7 @@
       if (!t.armed || G.down[r] || G.life[r] !== LIFE.alive || G.vlt[r] > 0) return;
       if (closeFight(r, t, D, dt)) return;                // the bayonet, the butt, the knife: empty or reloading with a man on him
       if (G.aidOn[r] >= 0) return;                        // his hands are on a wounded man
+      if (HU && HU.busy(r)) return;                       // or on something else
       if (G.reloadT[r] > 0) {
         G.reloadT[r] -= dt;
         if (G.reloadT[r] <= 0) {
@@ -2051,6 +2060,7 @@
       // what he can see of the mark at this range
       const dx = G.x[tg] - G.x[r], dz = G.z[tg] - G.z[r];
       const d = Math.sqrt(dx * dx + dz * dz) || 0.01;
+      if (HU && !HU.canAim(r, d)) return;
       if (G.burst[r] === 0) {
         // he waits for his aim to settle, as far as his discipline makes him;
         // a long shot takes a trained man longer (breath, natural point of aim)
@@ -2234,11 +2244,12 @@
       if (fear < D.fear && tgAware(r)) fear = D.fear;
       // the rattle, and a wound
       hold *= 1 + 0.55 * Math.min(3, G.supp[r]) * D.suppK;
-      hold *= 1 + (1 - G.cap[r]) * 2.2;
+      hold *= (1 + (1 - G.cap[r]) * 2.2) * (HU ? HU.shake(r) : 1);
       const heat = G.heat[r] * Math.exp(-(I.simT - G.flashT[r]) / D.recover);
       return Math.sqrt(hold * hold + t.mech * t.mech + heat * heat + fear * fear);
     }
     function fire(r, tg, t, D, d, sig, pinned) {
+      if (HU && HU.round(r)) return;                      // (it stops: he clears it)
       G.mag[r]--;
       G.shots[r]++;
       const sd = G.side[r];
@@ -2684,7 +2695,8 @@
       }
       ev(EV.hit, b, by, now_);
       if (G.cap[b] <= 0) { kill(b, by); return; }
-      if (!G.down[b] && G.cap[b] < 0.5) downMan(b, by);
+      if (HU && !plate) HU.wound(b, now_, G.hz[b]);
+      if (G.down[b] !== 1 && G.cap[b] < (G.down[b] ? 0.1 : 0.5)) downMan(b, by);     // (a man who gave up hurt stays on his feet, or his knees, as long as he can)
     }
     // whatever he was in the middle of (a spot, a vault, a man he was dragging)
     function dropWork(b) {
@@ -2692,6 +2704,7 @@
       if (G.vlt[b] > 0) { G.vlt[b] = 0; G.dev[b] = 0; G.y[b] = hAt(G.x[b], G.z[b]); }
       if (G.aidOn[b] >= 0) { G.drg[b] = 0; G.aidOn[b] = -1; }
       G.reloadT[b] = 0;
+      if (HU) HU.drop(b);
     }
     function downMan(b, by) {
       dropWork(b);
@@ -2708,6 +2721,7 @@
       G.life[b] = LIFE.dead; G.cap[b] = 0; G.hp[b] = 0; G.vx[b] = 0; G.vz[b] = 0; G.mv[b] = MOVE.hold;
       I.stats.kills[by >= 0 ? G.side[by] : (G.side[b] ? 0 : 1)]++;
       ev(EV.kill, b, by, 0);
+      if (HU) HU.died(b);
       if (!G.down[b]) { shock(b, 0.45); armyLoss(b); }
     }
     /* THE ARMY'S OWN MORALE (when the host has none to hand in): the shared
@@ -2824,7 +2838,7 @@
         let n = 0, p = Math.exp(-Math.min(30, mean)), s = p;
         const u = rnd();
         while (u > s && n < 40) { n++; p *= mean / n; s += p; }
-        for (let k = 0; k < n && alive(b); k++) hurt(b, 0.05 + rnd() * 0.22, 0.004 + rnd() * 0.01, by, false);
+        for (let k = 0; k < n && alive(b); k++) { if (HU) G.hz[b] = HU.frag(b); hurt(b, 0.05 + rnd() * 0.22, 0.004 + rnd() * 0.01, by, false); }
         G.supp[b] += 3 * (1 - d / Rk);
         G.crackT[b] = I.simT; G.hitX[b] = imp.x; G.hitZ[b] = imp.z;
       });
@@ -2943,10 +2957,10 @@
           G.cap[r] -= G.bleed[r] * dt;
           G.hp[r] = Math.max(0, G.cap[r] * 100);
           if (G.cap[r] <= 0) { kill(r, -1); continue; }
-          if (!G.down[r] && G.cap[r] < 0.5) { downMan(r, -1); continue; }
+          if (G.down[r] !== 1 && G.cap[r] < (G.down[r] ? 0.1 : 0.5)) { downMan(r, -1); continue; }
         }
         if (G.vlt[r] > 0) { vaultStep(r, dt); continue; }
-        const dn = G.down[r];
+        const dn = G.down[r] === 1 && !(HU && HU.afoot(r));                          // (lying there: a man with his hands up walks where he is told)
         if (m === MOVE.hold || G.postT[r] > 0 || (dn && m !== MOVE.crawl)) {
           if (G.spd[r] > 0.4 && !dn) {
             // he was running: the last of it carries him on (into the dive, or a step past his mark)
@@ -2970,7 +2984,7 @@
         if (m !== MOVE.crawl && m !== MOVE.step && po !== POST.stand) { setPost(r, POST.stand, true); G.vx[r] = 0; G.vz[r] = 0; G.spd[r] = 0; continue; }
         let sp = m === MOVE.rush ? SPEED.rush : m === MOVE.run ? (I.wave && l === LIFE.alive ? 4.3 : G.sqd[r] >= 0 && SQ.oK[G.sqd[r]] === 4 && SQ.fast[G.sqd[r]] ? SPEED.after : SPEED.run) : m === MOVE.crawl ? (dn ? 0.3 : po === POST.prone ? SPEED.crawl : 0.9) :
           m === MOVE.march ? SPEED.march : m === MOVE.step ? (po === POST.kneel ? 0.9 : 1.5) : m === MOVE.drag ? 1.0 : m === MOVE.glide ? 1.9 : SPEED.walk;
-        if (!dn) sp *= 0.55 + 0.45 * Math.min(1, G.cap[r] / 0.8);
+        if (!dn) { sp *= 0.55 + 0.45 * Math.min(1, G.cap[r] / 0.8); if (HU) sp = HU.pace(r, m, sp); }
         let dx = G.gx[r] - G.x[r], dz = G.gz[r] - G.z[r];
         const d = Math.sqrt(dx * dx + dz * dz);
         if (d < 0.05) { G.vx[r] = 0; G.vz[r] = 0; G.spd[r] = 0; if (!dn) bodyTurn(r, G.face[r], TURN[po], dt); continue; }
@@ -3034,7 +3048,7 @@
       }
       return (_rm.d = Math.sqrt(best));
     }
-    function lies(r) { return G.down[r] || G.post[r] === POST.prone || G.postT[r] > 0 && G.postTo[r] === POST.prone; }
+    function lies(r) { return G.down[r] === 1 && !(HU && HU.afoot(r)) || G.post[r] === POST.prone || G.postT[r] > 0 && G.postTo[r] === POST.prone; }
     function giveRoom() {
       const n = I.nRows || 0; if (n > 30000) return;
       const T = 0.2, LF = G.life, EX = G.ext, AC = G.anc;
@@ -3208,7 +3222,7 @@
     function aidStep(r, D, sq, pinned, tx, tz) {
       const p = G.aidOn[r];
       if (p >= 0) {
-        if (!alive(p) || !G.down[p] || G.aidBy[p] !== r) { G.aidOn[r] = -1; G.drg[r] = 0; return false; }
+        if (!alive(p) || G.down[p] !== 1 || G.aidBy[p] !== r) { G.aidOn[r] = -1; G.drg[r] = 0; return false; }
         const dx = G.x[p] - G.x[r], dz = G.z[p] - G.z[r], d = Math.sqrt(dx * dx + dz * dz);
         // his squad is going back: he takes him along, and again when he has got his breath
         if (G.drg[r] === 2 && sq >= 0 && SQ.task[sq] === TASK.breakc && tx === tx && !pinned && d < 1.8) {
@@ -3247,13 +3261,14 @@
         G.face[r] = Math.atan2(dx, dz);
         if (G.post[r] === POST.stand) setPost(r, POST.kneel, true);
         // (his weight on the wound from the first moment: he bleeds half as fast while it is being packed)
-        if (G.aidEnd[r] <= 0) { G.aidEnd[r] = I.simT + 14 + 16 * (1 - D.press) + rnd() * 8; if (G.bleed[p] > 0.004) G.bleed[p] = Math.max(0.004, G.bleed[p] * 0.45); }
+        if (G.aidEnd[r] <= 0) { G.aidEnd[r] = I.simT + (14 + 16 * (1 - D.press) + rnd() * 8) * (HU ? HU.aidSecs(r) : 1); if (G.bleed[p] > 0.004) G.bleed[p] = Math.max(0.004, G.bleed[p] * 0.45); }
         if (I.simT >= G.aidEnd[r]) {
           // packed, tied off: the bleeding mostly stopped
-          G.bleed[p] *= 0.12;
+          G.bleed[p] *= HU ? HU.aidLeft(r) : 0.12;
           I.led.aids++;
           ev(EV.aid, p, r, 0);
           G.aidOn[r] = -1; G.aidEnd[r] = 0; G.drg[r] = 0;
+          if (HU) { HU.treated(r, p); if (HU.act(r)) return true; }
           return false;
         }
         return true;
@@ -3270,12 +3285,12 @@
         if (w < 0 || w === r || !alive(w) || !G.down[w] || G.aidBy[w] >= 0 && alive(G.aidBy[w]) && G.aidOn[G.aidBy[w]] === w) continue;
         if (G.bleed[w] < 0.002) continue;                          // he is not bleeding out
         const d = Math.hypot(G.x[w] - G.x[r], G.z[w] - G.z[r]);
-        if (d > (back ? 7 : D.aid)) continue;
+        if (d > (back ? 7 : HU ? HU.aidR(r, D) : D.aid) || (HU && !HU.mayAid(r, w, d))) continue;
         // the nearest free mate goes
         let nearer = false;
         for (let k = 0; k < 10 && !nearer; k++) {
           const o = SQ.mem[base + k];
-          if (o < 0 || o === r || o === w || !fighting(o) || G.aidOn[o] >= 0 || (G.slot[o] === 0 && SQ.cnt[sq] > 2)) continue;
+          if (o < 0 || o === r || o === w || !fighting(o) || G.aidOn[o] >= 0 || (G.slot[o] === 0 && SQ.cnt[sq] > 2) || (HU && (HU.isMedic(r) || HU.act(o)))) continue;
           if (Math.hypot(G.x[w] - G.x[o], G.z[w] - G.z[o]) < d - 0.5) nearer = true;
         }
         if (nearer) continue;
@@ -3297,6 +3312,7 @@
         if ((G.side[w] !== G.side[r] && !won) || !alive(w) || !G.down[w] || G.bleed[w] < 0.002) continue;
         const h = G.aidBy[w];
         if (h >= 0 && G.aidOn[h] === w && fighting(h)) continue;
+        if (G.down[w] === 2) continue;
         const dx = G.x[w] - G.x[r], dz = G.z[w] - G.z[r], d2 = (dx * dx + dz * dz) * (G.side[w] === G.side[r] ? 1 : 2.2);
         if (d2 < bd) { bd = d2; bw = w; }
       }
@@ -3311,7 +3327,7 @@
       lieAt = I.simT; LIE.length = 0; FN[0] = FN[1] = 0;
       for (let r = 0, n = I.nRows || 0; r < n; r++) {
         if (G.life[r] !== LIFE.alive) continue;
-        if (!G.down[r]) FN[G.side[r] ? 1 : 0]++; else if (LIE.length < 400 && !G.ext[r] && G.bleed[r] >= 0.002) LIE.push(r);
+        if (!G.down[r]) FN[G.side[r] ? 1 : 0]++; else if (LIE.length < 400 && G.down[r] === 1 && !G.ext[r] && G.bleed[r] >= 0.002) LIE.push(r);
       }
       return LIE;
     }
@@ -4091,7 +4107,7 @@
         // a magazine from a mate (the wounded give theirs up first)
         let m = -1, md = 26, mdown = false;
         forDiscB(x, z, 5, function (o) {
-          if (o === r || G.side[o] !== sd || !alive(o) || G.ext[o] || G.typ[o] !== G.typ[r]) return;
+          if (o === r || G.side[o] !== sd || !alive(o) || G.ext[o] || G.typ[o] !== G.typ[r] || G.down[o] === 2) return;
           if (G.ammo[o] < t.magSize * (G.down[o] ? 1 : 2)) return;
           const ox = G.x[o] - x, oz = G.z[o] - z, d2 = ox * ox + oz * oz;
           const dn = !!G.down[o];
@@ -4102,6 +4118,7 @@
           G.reloadT[r] = D.reload * 1.2 + 2.5 + Math.sqrt(md) * 0.6;       // the shout, the throw, the change
           G.mv[r] = MOVE.hold; G.gx[r] = x; G.gz[r] = z;
           I.led.crossload = (I.led.crossload || 0) + 1;
+          if (HU) HU.pass(r, m, G.reloadT[r]);
           return true;
         }
         // after one man (order "press") their trucks stand behind them with more: they do not go in with the knife after
@@ -4495,7 +4512,7 @@
           const q = asc0 ? k : SQ.n - 1 - k;
           if (simT0 < SA[q]) continue;
           if (SA[q] <= 0) { SA[q] = simT0 + SQ_DT * trait(q + 0x40000, 0x5A7); continue; }    // (its first tick: a phase of its own)
-          squadTick(q);
+          { const was = SQ.task[q]; squadTick(q); if (HU && !SQ.anc[q]) HU.squad(q, was); }
           SA[q] = simT0 + SQ_DT * (0.8 + 0.4 * trait(q + 0x40000, (simT0 * 2) | 0));
         }
       }
@@ -4533,6 +4550,7 @@
       const t4 = now(); I.ms.think += t4 - t2;
       if (BK.n) moveBlocks(dt);
       moveAll(dt);
+      if (HU) HU.step();
       if (nJ) stepJav(dt);
       if (ND.length) stepNades();
       resolveRounds();
@@ -4555,7 +4573,7 @@
     };
     // one of our men becomes the host's (the player took him): he keeps his row
     // (standing free: not ducked behind the wall he was working, or half way over it)
-    I.release = function (r) { G.ext[r] = EXT.man; G.tgt[r] = -1; G.mv[r] = MOVE.hold; G.aidOn[r] = -1; freshBody(r); G.y[r] = hAt(G.x[r], G.z[r]); };
+    I.release = function (r) { if (HU) HU.drop(r); G.ext[r] = EXT.man; G.tgt[r] = -1; G.mv[r] = MOVE.hold; G.aidOn[r] = -1; freshBody(r); G.y[r] = hAt(G.x[r], G.z[r]); };
     // and is handed back: he picks up where the host left him (the host wrote his body)
     I.adopt = function (r) {
       G.ext[r] = EXT.none; G.thinkAt[r] = I.simT; G.gx[r] = G.x[r]; G.gz[r] = G.z[r]; G.mv[r] = MOVE.hold;
@@ -4584,6 +4602,14 @@
     };
     // the wounds the host resolved on a man of ours (its own anatomy pass): now, bleed, by row
     I.wound = function (r, nowFrac, bleed, by) { if (alive(r) && !G.ext[r]) hurt(r, nowFrac, bleed || 0, by == null ? -1 : by, false); };
+    /* WHAT ELSE A MAN DOES (core/human.js): his own wounds, the ones he carries out, giving up, freezing, what
+       comes after. A host that loads it has it; Gang City's soldiers live by the city's own rules. */
+    if (CBZ.battleHuman && cfg.human !== false) {
+      const mid = [{ x: 0, z: 0 }, { x: 0, z: 0 }];
+      HU = I.human = CBZ.battleHuman.attach({ I: I, S: S, SQ: SQ, POST: POST, MOVE: MOVE, LIFE: LIFE, TASK: TASK, SPOT: SPOT, EXT: EXT, EV: EV, G: function () { return G; },
+        trait: trait, ev: ev, alive: alive, fighting: fighting, D: D_, T: T_, setPost: setPost, leaveSpot: leaveSpot, disc: forDiscB, lineClear: lineClear, hAt: hAt, dropWork: dropWork,
+        sideMid: function (s) { const q = mid[s ? 1 : 0]; q.x = sideX[s ? 1 : 0]; q.z = sideZ[s ? 1 : 0]; return q; } });
+    }
     I.EXT = EXT;
     I.alive = alive; I.fighting = fighting;
     I.audit = function () {

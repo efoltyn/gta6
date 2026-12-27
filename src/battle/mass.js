@@ -397,6 +397,7 @@ MASS.begin = function (asBench, how) {
   if (SET.gap && SET.gap <= 100) MASS.I.wave = { wait: 4, every: 12, men: { desktop: 90, tablet: 56, phone: 30 }[CBZ.battleLod.device()] || 90 };       // (a mass this close comes over the crest a hundred at a time: a hundred rifles stop fifty)
   if (!HOST.street) footBuild();
   if (HOST.street) MASS.I.lane = { z0: HOST.street.z0, z1: HOST.street.z1 };      // (a fight down one street: arenas/field.js)
+  if (CBZ.warActing) CBZ.warActing.open({ t: () => simT, C: () => STORE.cols, ref: (r) => STORE.ref[r] || null, ghost: massGhost, drop: (m) => dropRifle(m, null) });
   MASS.I.armySelf = false;                      // (the page steps one army morale over every body: morale.js)
   MASS.unitOf = [];
   spawnQueue.length = 0;
@@ -915,7 +916,7 @@ function massEvents(E, n) {
         // where it took him and the way it was going (the core's own trace), and what it leaves: a limp, a
         // dead arm, a hand on the gut. Never the rig's own knock-down: whether he goes down is the core's to
         // say, and a rig that fell on its own got up again while its man was still shooting.
-        if (!C.down[a]) {
+        if (!massLies(C, a)) {
           try { CBZ.soldier.hit(m.char, { sev: Math.min(0.76, v * 1.2 + 0.15), dirX: Math.sin(C.hda[a]), dirZ: Math.cos(C.hda[a]), zone: v > 0.08 ? _HITZ[C.hz[a]] || undefined : undefined, running: false }); } catch (e) {}
         }
       }
@@ -1295,7 +1296,7 @@ function massGhostSync() {
     g.yaw = g.heading = C.heading[r];
     g.hp = C.hp[r];
     const l = C.life[r];
-    g.dead = l === 4; g.fled = l === 3; g.routed = l === 2; g.downed = !!C.down[r];
+    g.dead = l === 4; g.fled = l === 3; g.routed = l === 2; g.downed = massLies(C, r);
     g.speed = Math.hypot(C.vx[r], C.vz[r]); g._vx = C.vx[r]; g._vz = C.vz[r];
     const p = C.post[r];
     g.stance = _GPOST[p] || "stand";
@@ -1417,6 +1418,8 @@ MASS.densest = function (team) {
    is hit, falls when the row falls (puppetFalls). */
 const _PSTANCE = ["stand", "crouch", "prone"];
 const _HITZ = ["", "head", "torso", "gut", "armL", "armR", "legL", "legR"];      // core/infantry.js HITZ
+// lying there shot: not the man with his hands up, nor the one walking himself out (core/human.js)
+function massLies(C, r) { return !!C.down[r] && (!CBZ.warActing || CBZ.warActing.lies(C, r)); }
 function puppetSync(m, dt) {
   const C = STORE.cols, r = m.row, MV = MASS.I.MOVE;
   if (m.dead) return;
@@ -1436,10 +1439,10 @@ function puppetSync(m, dt) {
   m.yaw += d * Math.min(1, dt * 18);
   m.group.rotation.y = m.yaw;
   const p = C.postT[r] > 0 ? C.postTo[r] : C.post[r];
-  const st = C.down[r] ? "prone" : (((m.speed > 3.0 && mv === MV.rush) || mv === MV.drag) && p === 0 ? "rush" : _PSTANCE[p] || "stand");
+  const lies = massLies(C, r), st = lies ? "prone" : (((m.speed > 3.0 && mv === MV.rush) || mv === MV.drag) && p === 0 ? "rush" : _PSTANCE[p] || "stand");
   if (m.stance !== st) setStance(m, st === "rush" ? "stand" : st);
   m.stance = st;
-  m.downed = !!C.down[r];
+  m.downed = lies;
   m.routed = C.life[r] === 2;
   m.hp = C.hp[r];
   m.mag = C.mag[r]; m.reloadT = C.reloadT[r];
@@ -1488,6 +1491,7 @@ function puppetSync(m, dt) {
   } else if (C.reloadT[r] <= 0) m._rel = false;
   // a wounded man who starts to drag himself off comes out of the fall he is lying in
   if (m.downed && m.speed > 0.12 && m.char && m.char.fall && m.char.fall.on) { poseFrom(m, 0.7); m.char.fall.on = false; m.char._proneB = 1; }
+  if (CBZ.warActing) CBZ.warActing.sync(m, C, r);      // (what he is doing besides fighting: src/battle/acting.js)
 }
 /* HE GOES DOWN. Dead: the page's death (killMan: the ragdoll, the rifle on the
    ground, the kill cam), told where the round took him, which way it was going
@@ -1545,6 +1549,7 @@ function massPark(r, m) {
   if (m.ordTgt || !m.group || m.dead || MASS.park.size >= MASS.caps.full) { massDropObj(m); return; }
   const L = squads[m.team] && squads[m.team][m.sq];
   if (L) { const k = L.indexOf(m); if (k >= 0) L.splice(k, 1); }
+  if (CBZ.warActing) CBZ.warActing.clear(m);
   if (m.group.parent) m.group.parent.remove(m.group);
   MASS.park.set(r, m);
 }
@@ -1772,6 +1777,7 @@ function massDemote(q, w) {
   Q2.tier[q] = w;
 }
 function massDropObj(m) {
+  if (CBZ.warActing) CBZ.warActing.clear(m);
   const sq = squads[m.team] && squads[m.team][m.sq];
   if (sq) { const k = sq.indexOf(m); if (k >= 0) sq.splice(k, 1); }
   if (m.ordTgt) {
