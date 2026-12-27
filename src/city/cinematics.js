@@ -133,7 +133,8 @@
   }
 
   CBZ.cinePlay = startScene;
-  CBZ.cineKeepsBody = function () { return !!(CINE.playing && CINE.keepBody); };
+  // (a lens on somebody's own head or on a post leaves him where he sits: rigid.keepBody)
+  CBZ.cineKeepsBody = function () { return !!(CINE.playing && CINE.keepBody) || !!(cineCam.active && cineCam.rigid && cineCam.rigid.keepBody); };
 
   /* ---- THE WRONG ANSWER: he draws and shoots you (owner 2026-10-22: "one of
      the cinematic prompt answers might make the person immediately draw his

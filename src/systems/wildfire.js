@@ -1412,7 +1412,7 @@
       }
     }
     const fl = [];
-    for (let k = 0; k < storeys; k++) fl.push({ s: 0, t: 0, T: (11 + 6 * h01(k, Math.round(b.x), 0x52)) * (tower ? 1.5 : 1) });
+    for (let k = 0; k < storeys; k++) fl.push({ s: 0, t: 0, T: (20 + 9 * h01(k, Math.round(b.x), 0x52)) * (tower ? 1.3 : 1) });      // (long enough for an engine to get there)
     b._wf = { fl, slots, storeys, FH, gy, tower, heat: 0, ember: 0, dep: 0, burning: 0, rubble: 0, done: false, igAt: -1, vuln: tower ? 0.3 : 1 };
     return b._wf;
   }
@@ -2688,6 +2688,50 @@
     }
     return k;
   }
+  /* WATER ON WHAT IS ACTUALLY BURNING. douse() above wets the ground, and a fire
+     crew is sent to a house. `amount` is how many seconds of that fire's own
+     burning one hose takes off it: a storey is pushed back to the smoulder it
+     started as (its flames, smoke and heat all read fl.t, so they sink with it),
+     the last of it goes out and what is soaked does not catch again. A house
+     saved early keeps its frame: only what burned was paid into it.
+     -> how much is still burning within r (0 = out) */
+  function drench(x, z, r, amount) {
+    douse(x, z, Math.min(r, 5));
+    const A = world(); if (!A) return 0;
+    let left = 0;
+    const B = F.burningList;
+    for (let i = 0; i < B.length; i++) {
+      const t = B[i]; if (Math.hypot(t.x - x, t.z - z) > r) continue;
+      t.burning -= amount * 1.6; if (t.burning > 0) left += 0.5;
+    }
+    const L = A.fragile || [];
+    for (let i = 0; i < L.length; i++) {
+      const b = L[i], q = b._wf; if (!q || distToBuilding(b, x, z) > r) continue;
+      if (q.rubble > 0) { q.rubble -= amount * 1.5; if (q.rubble > 0) left += 0.5; }
+      let top = -1;
+      for (let f = q.storeys - 1; f >= 0; f--) if (q.fl[f].s === 1) { top = f; break; }
+      if (top < 0) continue;
+      const fl = q.fl[top];
+      if (fl.wetT == null) { fl.wetT = fl.t; }
+      // (past the middle of its burn its flames are dying anyway: run it down; before that, back up the curve)
+      if (fl.t > fl.T * 0.75) fl.T -= amount; else fl.t -= amount + 0.02;
+      if (fl.t <= 0 || fl.t >= fl.T) {
+        fl.s = fl.wetT > fl.T * 0.6 ? 2 : 3; fl.I = 0; fl.t = 0;           // 3 = put out: scorched, soaked, standing
+        q.heat = -2.5;
+        if (CBZ.sfxAt) CBZ.sfxAt("steam", b.x, b.z, { volume: 0.6 });
+      }
+      for (let f = 0; f < q.storeys; f++) if (q.fl[f].s === 1) left += 1;
+    }
+    const C = A.cars || [];
+    for (let i = 0; i < C.length; i++) {
+      const q = C[i]._wf; if (!q || q.s !== 1) continue;
+      const p = carPos(C[i]); if (Math.hypot(p.x - x, p.z - z) > r) continue;
+      q.t += amount * 3; q.boomed = true;                                    // cooled: the tank does not go
+      if (q.veh && !q.veh.dead) { q.veh._fuse = null; q.veh._onFire = false; }
+      if (q.t >= 22) q.s = 2; else left += 1;
+    }
+    return left;
+  }
 
   /* ---- audit ------------------------------------------------------------ */
   CBZ.wildfireAudit = function () {
@@ -2772,7 +2816,7 @@
     },
     serving() { return F.svc; },
     sources() { return F.sources; },          // what burns now (systems/smokebodies.js: the haze one stands in)
-    threat, safeDir, smokeAt, emberAt, refuge, hazards, size, douse,
+    threat, safeDir, smokeAt, emberAt, refuge, hazards, size, douse, drench,
     wind() { return { x: F.wx, z: F.wz, speed: F.wspd }; },
     magnitude() { return F.mag; },
     setMagnitude(v) { F._forceMag = v == null ? null : Math.max(0, Math.min(1, +v || 0)); },

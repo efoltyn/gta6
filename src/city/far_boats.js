@@ -81,17 +81,20 @@
   }
   /* THE SWELL IS SOLVED A HUNDRED AND FIFTY METRES ROUND HIM (world/water_buoyancy.js). Past that a hull keeps the pose it had,
      and one that never was nearer has none: it lay on the floor under the water. Out there it lies level on the still sea. */
-  const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _one = new THREE.Vector3(1, 1, 1), AFLOAT = -0.12;
+  const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _one = new THREE.Vector3(1, 1, 1), AFLOAT = -0.12, ISLE_AFLOAT = -0.44;
+  let afloat = AFLOAT, isles = false;
   function poseOf(c, G, V) {
     if (c._farK < 1 || Math.hypot(G.position.x - V.x, G.position.z - V.z) < 145 || !(CBZ.cityWaterAt && CBZ.cityWaterAt(G.position.x, G.position.z))) { G.updateMatrix(); return G.matrix.elements; }
-    return _m.compose(_p.set(G.position.x, AFLOAT, G.position.z), _q.setFromEuler(_e.set(0, G.rotation.y, 0)), _one).elements;
+    return _m.compose(_p.set(G.position.x, afloat, G.position.z), _q.setFromEuler(_e.set(0, G.rotation.y, 0)), _one).elements;
   }
   function tick(dt) {
-    const g = CBZ.game, A = CBZ.city && CBZ.city.arena, V = CBZ.sight && CBZ.sight(), L = CBZ.cityCars;
-    if (!A || !A.root || !V || !L || !g || g.mode !== "city") { pools.forEach(function (p) { p.im.visible = false; }); return; }
-    if ((listT -= dt) <= 0) { listT = 0.5; boats = L.filter(keyOf); }
+    // (the Isles have a sea of their own, a third of a metre lower: the ferries, the freighters and the harbours' boats, world/isles_sea.js)
+    const g = CBZ.game, isle = g && g.mode === "archipelago" && CBZ.islesSea && CBZ.islesSea.root || null, A = isle ? { root: isle } : CBZ.city && CBZ.city.arena, V = CBZ.sight && CBZ.sight(), L = CBZ.cityCars;
+    if (isles !== !!isle) { isles = !!isle; listT = 0; boats = []; } afloat = isle ? ISLE_AFLOAT : AFLOAT;
+    if (!A || !A.root || !V || !L || !g || (g.mode !== "city" && !isle)) { pools.forEach(function (p) { p.im.visible = false; }); return; }
+    if ((listT -= dt) <= 0) { listT = 0.5; boats = isle ? L.filter(function (c) { return c._world === "archipelago" && keyOf(c); }) : L.filter(keyOf); }
     pools.forEach(function (p) { p.list.length = 0; });
-    const reach = V.airborne ? V.horizonReach || V.far : V.far, give = Math.min(0.1, dt || 0.016) / GIVE_S;
+    const reach = isle ? 11000 : V.airborne ? V.horizonReach || V.far : V.far, give = Math.min(0.1, dt || 0.016) / GIVE_S;
     for (let i = 0; i < boats.length; i++) {
       const c = boats[i], G = c.group;
       if (!G || !G.parent || c.dead || c.player) { c._farK = 0; continue; }

@@ -399,6 +399,8 @@
     if (!a._quakeDuck) A.ducked++;              // counted on the transition only
     a._quakeDuck = anchor;
     a._quakeDuckT = hold || 6;
+    // (a survivor of the island gets down on his own knees: entities/survivorlife.js)
+    if (CBZ.survLife && CBZ.survLife.poses(a)) return true;
     // fold: hips down, knees up, forearms over the skull. This IS the
     // telegraph — a player who sees three people dive under a table learns the
     // rule without a line of text.
@@ -424,6 +426,8 @@
     if (!a) return;
     a._quakeDuck = null; a._quakeDuckT = 0;
     a._qkX = null; a._qkZ = null;          // hand locomotion back to the brain
+    a._qkBrace = false;
+    if (CBZ.survLife && CBZ.survLife.poses(a)) return;
     const ch = a.char;
     if (ch && ch.parts) {
       const p = ch.parts;
@@ -1176,6 +1180,7 @@
     const rec = {
       pole: P, x: x, z: z, gy: gy, fx: fx, fz: fz, len: wireLen,
       wire: wire, spark: spark, fall: 0, t: 0,
+      live: o.liveFor > 0 ? +o.liveFor : Infinity,      // (a storm's line: until the breaker trips)
     };
     if (P) {
       P.down = true;
@@ -1210,6 +1215,7 @@
           if (CBZ.shake) CBZ.shake(0.14);
         }
       }
+      if (L.t > L.live) { L.spark.visible = false; continue; }      // dead: a cable on the ground
       // ARC. Irregular on purpose.
       const f = Math.max(0, Math.sin(L.t * 11.3) * Math.sin(L.t * 3.1) + 0.35 * Math.sin(L.t * 27.7));
       L.spark.material.opacity = 0.15 + 0.85 * Math.max(0, f);
@@ -2554,6 +2560,7 @@
     return false;
   }
   function brace(a, on) {
+    if (CBZ.survLife && CBZ.survLife.poses(a)) { a._qkBrace = !!on; return; }      // drop, cover, hold on: he does it himself
     const ch = a.char;
     if (!ch || !ch.parts) return;
     const p = ch.parts;
@@ -2584,6 +2591,7 @@
       }
       if (!r) continue;
       if (CBZ.body && CBZ.body.busy && CBZ.body.busy(a)) { a._qkX = null; continue; }   // on the ground
+      if (CBZ.survLife && CBZ.survLife.occupied(a)) { a._qkX = null; continue; }        // hurt, caught, or carrying somebody
       const spd = 4.2 * (1 - Math.min(0.7, strong * 1.6));
       if (r.kind === "cover") { duckUnder(a, r.anchor, dt, 10); continue; }
       if (late) { if (r.kind !== "done") { standUp(a); r.kind = "done"; } continue; }
@@ -2926,6 +2934,8 @@
     duckUnder: duckUnder, standUp: standUp, underRoof: underRoof,
     // secondary killers
     gasFire: gasFire, dropLine: dropLine, poleNear: poleNear, poleAdd: poleAdd,
+    // every pole of ours, and the crossarm on it in the pole's own frame (a bird's place to sit)
+    poles: function () { return poles; }, ARM: { y: ARM_Y + 0.05, z: 0.19, half: ARM_SPAN / 2 },
     /* WHERE THE SECONDARY HAZARDS ACTUALLY ARE. The same shape
        CBZ.disasters.hazards() publishes ({x, z, r}), each with the OUTWARD
        bearing it faces, so a minimap, an AI or a camera reads one answer. */
@@ -2936,7 +2946,7 @@
         out.push({ kind: "fire", x: f.x, y: f.y, z: f.z, r: 3.4, nx: f.nx || 0, nz: f.nz || 1 });
       }
       for (let i = 0; i < lines.length; i++) {
-        const L = lines[i];
+        const L = lines[i]; if (L.t > L.live) continue;
         out.push({
           kind: "line", x: L.x + L.fx * L.len * 0.5, z: L.z + L.fz * L.len * 0.5, r: 1.25,
           nx: L.fx, nz: L.fz, tipX: L.x + L.fx * L.len, tipZ: L.z + L.fz * L.len, baseX: L.x, baseZ: L.z,

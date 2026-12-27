@@ -113,7 +113,7 @@
       else if(as!=="inmate")kit=arms();
       if(as!=="inmate"){g._jailSentenceIn=0;g._jailBailIn=0;}g._cityArrestRun=true;g._arrestFrom="city";g._arrestIntake=true;
       C.setMode("escape");yield;C.setRole("inmate");C.startRun();country(J.o);J.shell.visible=false;under(true);S.off=false;S.ahead=undefined;
-      if(C.prisonField)C.prisonField.visible=false;                          // (its own field is for the jail that stands in no country)
+      if(C.prisonLand)C.prisonLand.visible=false;                          // (its own field is for the jail that stands in no country)
       if(as!=="inmate"){arm(kit);P.hp=Math.max(10,Math.round(100*hp));if(as==="guard"&&C.prisonUniform)C.prisonUniform.assume();else own();body(o.at.x,0,o.at.z);if(C.cam)C.cam.yaw=0;}
       if(F.jailFill)F.jailFill(o);
       const bag=as==="inmate"&&C.cityEvidenceHeld&&C.cityEvidenceHeld();if(bag&&(bag.guns||bag.melee)&&C.prisonPlaceItem)C.prisonPlaceItem(BAG,102.8,.8,104.77);     // (the property cage, world/prisonwings.js)
@@ -127,7 +127,7 @@
     const J=site(),P=C.player,o=J&&J.o;if(!H.on)return false;H.on=false;
     const hurt=Math.max(.2,Math.min(1,(P.hp||100)/100)),run=g.elapsed||0,wx=o?o.x:0,wz=o?o.z:0;
     C.prisonTier?.crown?.();                                            // (the next time he comes in he is a new man to them)
-    wide("all");C.setMode("city");country(null);under(false);if(J)J.shell.visible=true;if(C.prisonField)C.prisonField.visible=true;S.down=10;
+    wide("all");C.setMode("city");country(null);under(false);if(J)J.shell.visible=true;if(C.prisonLand)C.prisonLand.visible=true;S.down=10;
     const fly=P._aircraft;if(fly&&fly.pos){fly.pos.x+=wx;fly.pos.z+=wz;fly._world="city";if(fly._auto){fly._auto.to.x+=wx;fly._auto.to.z+=wz;}}      // (the machine he sits in comes along)
     const X=x+wx,Z=z+wz,G=C.floorAt?C.floorAt(X,Z,y+2):0;body(X,Math.max(y,Number.isFinite(G)?G:0),Z);C.cameraShift?.(wx,wz);
     P.maxHp=200;P.hp=Math.round(200*hurt);P.dead=false;P.captureState="normal";P.captureT=0;P.stun=0;P.subdue=0;P.crouch=false;P.stamina=C.CITY.staminaMax||100;if(C.playerChar)C.playerChar.cuffed=false;

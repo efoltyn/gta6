@@ -5,7 +5,8 @@
    mostly data:
      CBZ.fx.particleCloud(opts) — pooled THREE.Points (rain/ash/snow/
                                   smoke/embers/dust); fall | rise | swirl.
-     CBZ.fx.groundMarker(x,z,r) — pulsing telegraph disc on the floor.
+     CBZ.fx.skylight(x,z,r)     — the light a burning body coming down throws
+                                  on the ground under it.
      CBZ.fx.blast(x,z,opts)     — expanding shock ring + flash + shake.
      CBZ.fx.dropDebris(opts)    — a rock (shape:"rock") or a piece of a
                                   material that falls / is thrown, lands and
@@ -30,7 +31,7 @@
   const fx = {};
   const debris = [];   // active falling debris
   const rings = [];    // active expanding shock rings
-  const markers = [];  // active telegraph markers (also self-registered)
+  const markers = [];  // light on the ground under what is coming down
 
   function rng() { return Math.random(); }
 
@@ -160,27 +161,31 @@
   };
 
   // ---------------------------------------------------------------
-  // groundMarker: a flat pulsing disc that telegraphs an incoming
-  // strike/impact. .set(progress 0..1) ramps urgency; .hit() flashes.
+  // skylight: the ground under a burning body lights up before the body gets
+  // there, faint and wide while it is high, then tight and white: the only
+  // light brighter than the day's, and the only honest way to see where it is
+  // going to hit. (It was a red disc painted on the floor.) .set(0..1) is how
+  // close it is. Draped on the land, additive, no THREE light.
   // ---------------------------------------------------------------
-  fx.groundMarker = function (x, z, r, color) {
-    const geo = new THREE.CircleGeometry(r, 24);
-    const mat = new THREE.MeshBasicMaterial({
-      color: color != null ? color : 0xff3020,
-      transparent: true, opacity: 0.0, depthWrite: false, side: THREE.DoubleSide,
-    });
-    const m = new THREE.Mesh(geo, mat);
-    m.rotation.x = -Math.PI / 2;
-    m.position.set(x, (CBZ.floorAt ? CBZ.floorAt(x, z) : 0) + 0.06, z);
-    m.renderOrder = 4;
-    scene.add(m);
+  const SKY_N = 9, SKY_TINT = new THREE.Color(1, 0.78, 0.5), SKY_WHITE = new THREE.Color(1, 0.96, 0.88);
+  fx.skylight = function (x, z, r) {
+    const geo = new THREE.PlaneGeometry(1, 1, SKY_N - 1, SKY_N - 1); geo.rotateX(-Math.PI / 2);
+    const P = geo.attributes.position, fl = CBZ.floorAt || function () { return 0; };
+    const mat = new THREE.MeshBasicMaterial({ map: softDisc(), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+    const m = new THREE.Mesh(geo, mat); m.renderOrder = 4; m.frustumCulled = false; m.name = "skylight"; scene.add(m);
+    let w = 0;
+    function drape(k) {                                 // its pool closes in as it comes down
+      const now = r * (6.5 - 4.6 * k); if (Math.abs(now - w) < w * 0.06) return; w = now;
+      for (let i = 0; i < P.count; i++) { const a = x + ((i % SKY_N) / (SKY_N - 1) - 0.5) * 2 * w, b = z + (((i / SKY_N) | 0) / (SKY_N - 1) - 0.5) * 2 * w; P.setXYZ(i, a, fl(a, b) + 0.10, b); }
+      P.needsUpdate = true;
+    }
     const handle = {
       mesh: m, _prog: 0,
-      set(p) { this._prog = Math.max(0, Math.min(1, p)); },
-      move(nx, nz) { m.position.x = nx; m.position.z = nz; m.position.y = (CBZ.floorAt ? CBZ.floorAt(nx, nz) : 0) + 0.06; },
+      set(p) { this._prog = Math.max(0, Math.min(1, p)); drape(this._prog); },
+      flick(t) { const k = this._prog; mat.opacity = (0.05 + 0.8 * k * k * k) * (0.88 + 0.12 * Math.sin(t * 31 + x)); mat.color.copy(SKY_TINT).lerp(SKY_WHITE, k); },
       dispose() { scene.remove(m); geo.dispose(); mat.dispose(); const i = markers.indexOf(handle); if (i >= 0) markers.splice(i, 1); },
     };
-    markers.push(handle);
+    handle.set(0); markers.push(handle);
     return handle;
   };
 
@@ -355,13 +360,7 @@
       if (r.t >= r.life) { scene.remove(r.mesh); r.geo.dispose(); r.mat.dispose(); rings.splice(i, 1); }
     }
 
-    // telegraph markers pulse with urgency
-    for (const mk of markers) {
-      const pulse = 0.25 + 0.55 * mk._prog * (0.6 + 0.4 * Math.sin(CBZ.now * 0.012 * (1 + mk._prog * 2)));
-      mk.mesh.material.opacity = pulse;
-      const sc = 1 + 0.06 * Math.sin(CBZ.now * 0.012);
-      mk.mesh.scale.set(sc, sc, 1);
-    }
+    for (const mk of markers) mk.flick(CBZ.now * 0.001);
 
     // falling debris: rocks (with a mesh) and the invisible landing
     // trackers of material pieces (CBZ.debris draws and settles those)

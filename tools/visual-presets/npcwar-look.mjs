@@ -35,7 +35,7 @@ const subjects = [
   { id: 'result', cap: 240, label: 'The result', focus: 'The war run to its end: the result card, and the sim-seconds it took (warSeconds).' },
 ];
 
-const readyExpression = "document.querySelectorAll('#maps button').length > 3 && /READY/.test((document.getElementById('bootst')||{}).textContent||'')";
+const readyExpression = "document.querySelectorAll('#maps button').length > 3 && !!document.querySelector('#menu.ready')";
 
 async function stage(input) {
   const sub = input.subject;

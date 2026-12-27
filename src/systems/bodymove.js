@@ -236,6 +236,7 @@
   function furnitureHeld(a) {
     if (CBZ.CONFIG && CBZ.CONFIG.SIT_PHYS_V1 === false) return false;
     return !!(a._propSeat || a._propBed || a._propLie
+      || a._lifeHold                                            // under a bar, on a bench (systems/prisonlife.js)
       || (a.char && (a.char.sitting || a.char.lying))
       || (CBZ.propArcActive && CBZ.propArcActive(a)));
   }
@@ -245,7 +246,7 @@
     // riding (a car seat, a chopper, a van's bench), climbing, or the verlet's
     if (a.inCar || a.driving || a._vehicle || a._npcAttached || a._airPilot || a._swatPassenger ||
       a._climb || a._ladder || a._ragSlot != null || a._parked || a.culled || a.removed || a.despawned) return true;
-    if (a._traversal) return true;
+    if (a._traversal || a._belly) return true;         // (_belly: crawling through a hole, systems/prisonpartner.js)
     if (a.enterT > 0) return true;                     // "inside" a building, hidden
     return furnitureHeld(a);
   }

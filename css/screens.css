@@ -170,8 +170,8 @@ body.campaign-canonical-title #title .mode-archipelago-only{display:none !import
   letter-spacing:1.5px; text-transform:uppercase;
 }
 .gg-map-select{
-  display:grid; grid-template-columns:repeat(2,1fr); gap:10px;
-  width:min(430px,100%); margin:8px auto 0;
+  display:grid; grid-template-columns:repeat(3,1fr); gap:10px;
+  width:min(520px,100%); margin:8px auto 0;
 }
 .gg-map-btn{
   pointer-events:auto; cursor:pointer; font-family:inherit; text-align:left;
@@ -442,6 +442,36 @@ body.touch.mode-gungame #survBars{
    #survwin/#survlose are survival's cards too, so the table only exists
    visually in this mode. */
 body:not(.mode-gungame) .gg-standings{ display:none; }
+body:not(.mode-gungame) .gg-vote{ display:none; }
+/* where the next match is: three places, a pip for every hand that is up */
+.gg-vote{ display:grid; grid-template-columns:repeat(3,1fr); gap:8px; width:min(520px,100%); margin:14px auto 4px; }
+.gg-vote-map{ min-height:58px; padding:9px 6px 8px; border:2px solid rgba(22,32,46,.16); border-radius:12px; background:rgba(22,32,46,.05);
+  color:var(--ink); font:inherit; font-size:14px; font-weight:800; line-height:1.15; cursor:pointer; display:flex; flex-direction:column; align-items:center; justify-content:space-between; gap:7px; }
+.gg-vote-map em{ display:flex; flex-wrap:wrap; justify-content:center; gap:3px; min-height:8px; }
+.gg-vote-map em i{ width:8px; height:8px; border-radius:50%; background:#16202e; animation:ggPip .22s ease-out; }
+.gg-vote-map.lead{ border-color:var(--orange); }
+.gg-vote-map.lead em i{ background:var(--orange); }
+.gg-vote-map.you{ background:rgba(255,122,26,.16); }
+.gg-vote-time{ grid-column:1 / -1; height:4px; border-radius:2px; background:rgba(22,32,46,.12); overflow:hidden; }
+/* (the grid these cards become on a small glass, below: a row of its own over the two answers) */
+#survwin .gg-vote, #survlose .gg-vote{ grid-area:vote; }
+.gg-vote-time i{ display:block; height:100%; background:var(--orange); transform-origin:0 50%; }
+@keyframes ggPip{ from{ transform:scale(0); } to{ transform:scale(1); } }
+/* the start: three lights */
+.gg-lights{ position:absolute; left:50%; top:24%; transform:translateX(-50%); display:flex; gap:18px; opacity:0; transition:opacity .3s; pointer-events:none; }
+.gg-lights.on{ opacity:1; }
+.gg-lights i{ width:26px; height:26px; border-radius:50%; background:rgba(12,14,17,.62); box-shadow:0 0 0 3px rgba(12,14,17,.5); }
+.gg-lights i.lit{ background:#e23a22; }
+.gg-lights.go{ opacity:0; transition:opacity .5s .12s; }
+.gg-lights.go i{ background:#49c45a; }
+/* the end: his name under him, nothing else on the glass */
+.gg-champ{ position:fixed; left:0; right:0; bottom:13%; text-align:center; font-size:clamp(26px,5vw,46px); font-weight:900; letter-spacing:2px; color:#fff; text-shadow:0 2px 10px rgba(0,0,0,.65); opacity:0; pointer-events:none; z-index:30; }
+body.gg-finale .gg-champ{ opacity:1; transition:opacity .5s .5s; }
+body.gg-finale:not(.mode-gungame) .gg-champ{ opacity:0; }
+body.mode-gungame.gg-finale #hud, body.mode-gungame.gg-finale #touch, body.mode-gungame.gg-replay #touch{ visibility:hidden; }
+/* the replay: who did it and how long, low on the glass, and nothing over the picture */
+body.mode-gungame.gg-replay #hotbar, body.mode-gungame.gg-finale #hotbar, body.mode-gungame.gg-replay #hud > :not(#ggHud), body.mode-gungame.gg-replay #ggHud > :not(.gg-death){ visibility:hidden; }
+body.mode-gungame.gg-replay #ggHud .gg-death{ top:86%; }
 .gg-standings{
   display:flex; flex-direction:column; gap:3px;
   width:min(420px,100%); margin:14px auto 8px; text-align:left;
@@ -481,7 +511,7 @@ body:not(.mode-gungame) .gg-standings{ display:none; }
 @media (max-width:560px), (max-height:560px){
   #survwin, #survlose{padding:8px;}
   #survwin .card-box, #survlose .card-box{
-    display:grid; grid-template-columns:1fr 1fr; grid-template-areas:"logo logo" "sub sub" "stats stats" "table table" "again menu"; column-gap:10px;
+    display:grid; grid-template-columns:1fr 1fr; grid-template-areas:"logo logo" "sub sub" "stats stats" "table table" "vote vote" "again menu"; column-gap:10px;
     width:min(560px, calc(100vw - 16px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)));
     max-height:calc(100vh - 16px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px)); overflow-y:auto;
     padding:14px 14px 18px; border-radius:20px;
@@ -492,7 +522,8 @@ body:not(.mode-gungame) .gg-standings{ display:none; }
   #survwin .stat, #survlose .stat{flex:1 1 0; min-width:0; padding:9px 4px;}
   #survwin .stat .v, #survlose .stat .v{font-size:24px;}
   #survwin .stat .l, #survlose .stat .l{letter-spacing:.5px;}
-  #survwin .gg-standings, #survlose .gg-standings{grid-area:table; margin:10px 0 0;}
+  #survwin .gg-standings, #survlose .gg-standings{grid-area:table; width:100%; margin:10px 0 0;}
+  .gg-vote{width:100%; margin:10px 0 0;}
   #survwin .btn, #survlose .btn{grid-area:menu; margin:14px 0 0; padding:14px 6px; font-size:17px; letter-spacing:.5px;}
   #survwin #survAgainBtn, #survlose #loseAgainBtn{grid-area:again;}
 }
@@ -500,10 +531,11 @@ body:not(.mode-gungame) .gg-standings{ display:none; }
   #survwin, #survlose{padding-bottom:calc(8px + env(safe-area-inset-bottom,0px));}
   body.mode-gungame #survwin .card-box, body.mode-gungame #survlose .card-box{
     width:min(720px, calc(100vw - 16px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)));
-    grid-template-areas:"logo table" "sub table" "stats table" "again menu"; column-gap:18px; align-items:center;
+    grid-template-areas:"logo table" "sub table" "stats table" "vote vote" "again menu"; column-gap:18px; align-items:center;
   }
   body.mode-gungame #survwin .gg-standings, body.mode-gungame #survlose .gg-standings{margin:0; gap:1px;}
   .gg-standings .gg-row{padding:3px 8px;}
+  .gg-vote-map{min-height:44px; padding:6px 6px 5px; gap:4px;}
 }
 /* SETTINGS: Done stood 30 to 45 px under the glass of a phone on its side, a
    row was 16 px high and the slider's knob too. A row is a thumb high, the

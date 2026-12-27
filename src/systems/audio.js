@@ -329,6 +329,30 @@
     // a door merely opening is a latch and a hinge, far below that.
     door_open: fx([K + "doorOpen_1.m4a"], 0.094, 0.12),   // 70 dB
     door_close: fx([K + "doorClose_1.m4a"], 0.12, 0.12),  // 85 dB
+    /* A RACKED CELL FRONT (world/cellblock.js runLeaf): two hundred kilos of
+       bar steel into a steel jamb. The weight is the low half of the blow, the
+       clang is the bars ringing after it, and the latch is late because the
+       leaf bounces before it settles. `cell_stop` is the same leaf into its
+       rubber buffer, or into a man. `cell_bolt` is the deadlock dropping, and
+       `rack_lever` the row lever going over its pawl. */
+    cell_slam: layers([
+      part([K + "impactMetal_heavy_000.m4a", K + "impactMetal_heavy_001.m4a"], 0.30, 0.60, 0.70, 0, { bass: 5, decay: 0.7 }),
+      part([O + "sfx100v2_metal_hit_01.m4a", O + "sfx100v2_metal_hit_02.m4a"], 0.16, 0.66, 0.78, 0.004, { lp: 2400 }),
+      part([K + "impactMetal_medium_000.m4a", K + "impactMetal_medium_001.m4a"], 0.09, 0.72, 0.84, 0.085),
+    ], 0.03),
+    cell_stop: layers([
+      part([K + "impactMetal_medium_000.m4a", K + "impactMetal_medium_001.m4a"], 0.13, 0.56, 0.66, 0, { lp: 1200, bass: 3 }),
+      part([K + "impactMetal_light_000.m4a", K + "impactMetal_light_001.m4a"], 0.03, 0.7, 0.8, 0.03, { lp: 2600 }),
+    ], 0.03),
+    cell_bolt: layers([
+      part([K + "metalLatch.m4a"], 0.16, 0.72, 0.84),
+      part([O + "sfx100v2_lock_open_01.m4a"], 0.07, 0.74, 0.86, 0.02, { lp: 3200 }),
+    ], 0.03),
+    rack_lever: layers([
+      part([K + "impactMetal_medium_000.m4a", K + "impactMetal_medium_001.m4a"], 0.18, 0.62, 0.72, 0, { bass: 3 }),
+      part([K + "metalLatch.m4a"], 0.14, 0.6, 0.7, 0.05),
+      part([O + "sfx100v2_metal_hit_01.m4a"], 0.08, 0.8, 0.9, 0.09, { lp: 2200 }),
+    ], 0.1),
     // the light kind (city/carvista.js): tin, a hollow behind it, and the window's rattle
     car_door_tin: layers([
       part([K + "doorClose_1.m4a"], 0.095, 1.04, 1.12, 0, { bass: 2 }),

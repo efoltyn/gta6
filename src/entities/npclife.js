@@ -855,8 +855,12 @@
 
   let _nlFrame = 0, _popScanT = 0;
   if (CBZ.onUpdate) CBZ.onUpdate(33.8, function (dt) {
-    if (!CBZ.game || CBZ.game.mode !== "city") return;
+    // The Isles have no airliner cabins to fill, but a body sits in a car, a
+    // boat or a chair there too, and it was never moved or posed with it
+    const isles = CBZ.game && CBZ.game.mode === "archipelago";
+    if (!CBZ.game || (CBZ.game.mode !== "city" && !isles)) return;
     _nlFrame++;
+    if (isles) { for (let i = attached.length - 1; i >= 0; i--) syncAttached(attached[i], dt, i); return; }
     // The airport module parses later than this shared layer. Bind lazily and
     // retain polling as a recovery path for registries that existed before
     // the subscription was available.

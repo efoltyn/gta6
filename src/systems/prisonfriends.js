@@ -369,6 +369,7 @@
   const PASSIVE = { wander: 1, idle: 1, socialize: 1, queue: 1, rest: 1, work: 1, "": 1 };
   function shadow(a, force) {
     if (!alive(a)) return;
+    if (CBZ.prisonPartner && CBZ.prisonPartner.quit(a)) return;      // he lost his nerve a while ago: not today
     if (a.aiState === "shadowPlayer") {
       a.shadowT = Math.max(a.shadowT || 0, SHADOW_TOP_UP);
       return;

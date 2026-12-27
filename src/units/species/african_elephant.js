@@ -1402,9 +1402,10 @@
     pose(m, E, dt);
   }
 
-  CBZ.unitKit.register(ID, { kind: "species", stats: STATS, build: build, animate: animate, fight: fight, moves: moves });
+  if (CBZ.unitKit) CBZ.unitKit.register(ID, { kind: "species", stats: STATS, build: build, animate: animate, fight: fight, moves: moves });
   // the one number the bestiary row lacked: what it weighs (systems/bodymass.js)
   const row = CBZ.WILDLIFE_SPECIES && CBZ.WILDLIFE_SPECIES[ID];
   if (row && !(row.mass > 0)) row.mass = VARIANTS.bull.mass;
-  CBZ.elephantKit = { VARIANTS: VARIANTS, dims: dims, variantOf: variantOf, STATS: STATS };
+  // (build, ensure and pose: for a page that bakes the animal, warlord/war/anc_beasts.js)
+  CBZ.elephantKit = { VARIANTS: VARIANTS, dims: dims, variantOf: variantOf, STATS: STATS, build: build, ensure: ensure, pose: pose };
 })();

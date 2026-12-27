@@ -332,8 +332,9 @@ const step = (n) => evl(`for(var i=0;i<${n | 0};i++) CBZ.stepSim(1/60); return t
     // ISSUED = every weapon the armory is meant to stock. Contraband is the
     // complement, and it is named here so adding one to the roster without a
     // source shows up as a failure rather than a silent exemption.
-    var CONTRABAND = { shank: 1 };
-    var missing = CBZ.FPS_WEAPONS.filter(function(w){ return !CONTRABAND[w.id] && !have[w.id]; }).map(function(w){ return w.id; });
+    // (world/gunroom.js publishes what a prison armory does not sign out)
+    var CONTRABAND = a.notIssued || { shank: 1 };
+    var missing = CBZ.FPS_WEAPONS.filter(function(w){ return !w.cityOnly && !CONTRABAND[w.id] && !have[w.id]; }).map(function(w){ return w.id; });
     var stray = guns.filter(function(s){ return CONTRABAND[s.id]; }).map(function(s){ return s.id; });
     return { rackSlots: aud.rackSlots, gunSlots: guns.length, gated: aud.gatedSlots,
              gatedGuns: guns.filter(function(s){ return s.gated; }).length,
@@ -405,12 +406,10 @@ async function doorCast(label, setup, expr) {
   const r = await doorCast("armory", `
     var o = new T.Vector3(24, 1.6, 1), d = new T.Vector3(-1, 0, 0);
     var closedHit = cast(o, d, 9);
-    var g = CBZ.armory.gate;
-    CBZ.armory.open = true; CBZ.armory.t = 1;
-    var ci = CBZ.colliders.indexOf(CBZ.armory.collider); if (ci >= 0) CBZ.colliders.splice(ci, 1);
-    g.position.y = 9; g.updateMatrixWorld(true);
+    CBZ.armory.open = true; CBZ.armory.snap(true);        // the leaf swings, it does not rise
+    CBZ.armory.gate.updateMatrixWorld(true);
     var openHit = cast(o, d, 9);
-  `, "CBZ.armory.gate");
+  `, "CBZ.armory.slab");
   if (bad(r)) check("armory door: LOS follows the leaf", false, why(r));
   else {
     check("armory door: SHUT blocks the shot", !!(r.closed && r.closed.hit), JSON.stringify(r.closed));
@@ -423,8 +422,8 @@ async function doorCast(label, setup, expr) {
   const r = await doorCast("yard", `
     var o = new T.Vector3(0, 1.6, -5), d = new T.Vector3(0, 0, -1);
     var closedHit = cast(o, d, 9);
-    CBZ.openDoor(); CBZ.door.t = 1; CBZ.door.mesh.position.y = CBZ.door.closedY + (CBZ.door.travel || 8);
-    CBZ.door.mesh.updateMatrixWorld(true);
+    CBZ.openDoor(); CBZ.door.snap(true);
+    CBZ.door.pivots.forEach(function (p) { p.updateMatrixWorld(true); });
     var openHit = cast(o, d, 9);
   `, "CBZ.door.mesh");
   if (bad(r)) check("yard door: LOS follows the leaf", false, why(r));

@@ -77,17 +77,12 @@
    between them, the chair, the doors. Each frame it asks CBZ.warden which
    post he belongs on and walks him there.
 
-   Flags PRISON_ADMIN_WING, PRISON_WARDEN_SEATED.
    Ratchet CBZ.adminWingAudit(): `unreachable` (a locked thing with no route)
    and `keyBothPlaces` (the key on his hip AND in the safe) both pinned at 0.
 ============================================================ */
 (function () {
   "use strict";
   const CBZ = window.CBZ;
-  // This file's CONFIG defaults are published at parse: other files read
-  // them before (or without) the prison ever being built.
-  if (CBZ.CONFIG.PRISON_ADMIN_WING == null) CBZ.CONFIG.PRISON_ADMIN_WING = true;
-  if (CBZ.CONFIG.PRISON_WARDEN_SEATED == null) CBZ.CONFIG.PRISON_WARDEN_SEATED = true;
   // Built when the prison is first needed, as if at this script's parse
   // point (core/prisonlazy.js). Body left at its old indent.
   CBZ.definePrison("world/adminwing.js", function () {
@@ -97,7 +92,6 @@
   const PD = CBZ.prisonDress || null;          // world/cafeteria.js; degrade-safe
   const HALF = Math.PI / 2;
 
-  CBZ.CONFIG = CBZ.CONFIG || {};
   /* HE SITS DOWN (owner 2026-08-11: "the warden should be seated at his own
      locked office"). He had the office, the lock and the routine, and then
      PACED it: POST.office was a three-point walking cycle, so the man whose
@@ -109,9 +103,7 @@
      CBZ.furnish.bossDesk already reports the throne's seat anchor and
      city/propuse.js already owns the seated rig (entities/character.js's
      `ch.sitting` branch owns the whole body). Nothing new is authored here:
-     this finds his own chair and puts him in it. Flag off -> the pacing cycle
-     returns byte for byte. */
-  if (!CBZ.CONFIG.PRISON_ADMIN_WING) return;
+     this finds his own chair and puts him in it. */
 
   const AW = CBZ.WORLD.adminWing || { x0: -20, x1: 20, z0: -64, z1: -44 };
   const CB = CBZ.WORLD.cellBlock || { x0: -16, x1: 16, z0: -44, z1: -8 };
@@ -126,7 +118,6 @@
   // where the paint budget went, and that difference is the whole reason a
   // player knows they have crossed out of the housing unit.
   const C_OUT = 0x8d9099, C_PART = 0x9fa5ad, C_FLOOR = 0x8b8479;
-  const C_OFFICE_FLOOR = 0x5c4630;
 
   /* ==========================================================
      1. THE SHELL. Outer walls declare `noBreach` — world/yard.js's one-line
@@ -356,16 +347,6 @@
        four uprights, ONE collider over its own footprint. The bags stand on
        the decks in a row where a property clerk would actually put them, and
        every one of them is inside reach from the aisle. */
-    // PRISON_PROP_HONESTY_V1 (world/cellblock.js) — one-line revert.
-    if (!(CBZ.CONFIG && CBZ.CONFIG.PRISON_PROP_HONESTY_V1 !== false)) {
-      for (let s2 = 0; s2 < 3; s2++) {                 // the shipped shelves, byte for byte
-        addBox(-17.6, 0.6 + s2 * 0.72, -61.0, 3.4, 0.07, 3.6, 0xb9a184, { cast: false });
-        for (let i = 0; i < 4; i++)
-          addBox(-18.8 + i * 0.82, 0.78 + s2 * 0.72, -61.0 + (i % 2) * 0.9, 0.6, 0.28, 0.5,
-            [0xc9c2a8, 0x9aa8b4, 0xbfae8c, 0xa7b09a][i], { cast: false });
-      }
-      return;
-    }
     const RX0 = -19.20, RX1 = -16.00, RZ = -63.00, RD = 0.70, RH = 2.32;
     for (let s = 0; s < 3; s++) {
       addBox((RX0 + RX1) / 2, 0.58 + s * 0.72, RZ, RX1 - RX0 - 0.14, 0.05, RD - 0.10, 0x9aa2aa, { cast: false });
@@ -1201,34 +1182,18 @@
     d.lamp = cfg.lamp || hold.lamp || null;
     // the leaf's own slab, floor to frame head (world/corridorkit.js leafCollider)
     d.collider = CK.leafCollider(d.set, cfg.x0, cfg.x1, FL, cfg.h || DH, d.slabs[0] || d.pivots[0]);   // (the set's h is the head's height, from 0)
-    d.collider.door = true;
-    if (CBZ.colliderAdd) CBZ.colliderAdd(d.collider);
-    else { CBZ.colliders.push(d.collider); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
-    d._colIn = true;
-    if (CBZ.losBlockers) for (const s of d.slabs) CBZ.losBlockers.push(s);
-    d.setOpen = function (v, quiet) {
+    CK.hang(d, { cols: [d.collider], slabs: d.slabs, pose: d.set.set });
+    d.setOpen = function (v, quiet, by) {
       v = !!v;
       if (v === d.open) return v;
       d.open = v;
-      if (v && d._colIn) {
-        if (CBZ.colliderRemove) CBZ.colliderRemove(d.collider);
-        else { const i = CBZ.colliders.indexOf(d.collider); if (i >= 0) { CBZ.colliders.splice(i, 1); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); } }
-        d._colIn = false;
-      } else if (!v && !d._colIn) {
-        if (CBZ.colliderAdd) CBZ.colliderAdd(d.collider);
-        else { CBZ.colliders.push(d.collider); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
-        d._colIn = true;
-      }
-      if (CBZ.losBlockers) for (const s of d.slabs) {
-        const li = CBZ.losBlockers.indexOf(s);
-        if (v && li >= 0) CBZ.losBlockers.splice(li, 1);
-        else if (!v && li < 0) CBZ.losBlockers.push(s);
-      }
+      d.shutHard = !v && by === "player";
+      d.go(v, quiet);
+      if (v && d.blown) d.solid(false);
       if (d.lamp) {
         d.lamp.material.color.setHex(v ? 0x39ff88 : 0xff3b3b);
         d.lamp.material.emissive.setHex(v ? 0x14c258 : 0xff0000);
       }
-      if (!quiet && CBZ.worldSfx) CBZ.worldSfx(v ? "door_open" : "door_close", d.x, d.z, { ref: 10 });
       if (!v) d.picked = 0;
       return v;
     };
@@ -1236,7 +1201,7 @@
       // the leaf goes as its own steel, off the charge (systems/breach.js)
       if (CBZ.breachBlowOut) CBZ.breachBlowOut(d.pivots, hit, { owner: "door:" + d.id, lb: hit && hit.lb });
       for (const p of d.pivots) p.visible = false;
-      d.setOpen(true); d.blown = true;
+      d.blown = true; d.setOpen(true); d.solid(false);
     };
     /* ---- AND A WAY TO SHUT IT: the shared registry in
        systems/interactions.js. The credential is the tick's own test: the
@@ -1273,7 +1238,7 @@
         }
         return !!(d.pick && d.open && hasItem("Lockpick"));
       },
-      set: function (v) { d.setOpen(v); return d.open === !!v; },
+      set: function (v, by) { d.setOpen(v, false, by); return d.open === !!v; },
     });
     doors.push(d);
     return d;
@@ -1463,7 +1428,7 @@
       g.dead || (g.ko | 0) > 0 || g.asleep);
   }
   function sitAtDesk(g) {
-    if (CBZ.CONFIG.PRISON_WARDEN_SEATED === false || !CBZ.propSit) return false;
+    if (!CBZ.propSit) return false;
     if (g._propSeat) return true;
     if (!warden.seat) {
       if (warden.seatTries > 30) return false;       // the kit never furnished it; stop asking
@@ -1642,14 +1607,7 @@
 
     // ---- the leaves swing (the physical half of "open") ----
     for (let i = 0; i < doors.length; i++) {
-      const d = doors[i];
-      const want = d.open ? 1 : 0;
-      if (d.t !== want) {
-        // (one leaf's weight for every door in the game: systems/bodydoors.js swing)
-        if (CBZ.bodyDoors && CBZ.bodyDoors.swing) CBZ.bodyDoors.swing(d, want, dt); else d.t += (want - d.t) * Math.min(1, dt * 4.4);
-        if (Math.abs(want - d.t) < 0.01 && !(want === 1 && Math.abs(d.tv || 0) > 0.12)) d.t = want;
-        d.set.set(d.t);
-      }
+      doors[i].move(dt);                     // one leaf's weight for every door (corridorkit.js hang)
     }
     if (SAFE.open && SAFE.pivot.rotation.y > -1.7) SAFE.pivot.rotation.y -= dt * 2.6;
     if (CASE.open && CASE.t < 1) { CASE.t = Math.min(1, CASE.t + dt * 2.2); CASE.pivot.rotation.y = -CASE.t * 1.75; }
@@ -1860,7 +1818,7 @@
       d.blown = false; d.picked = 0; d.shutT = 0;
       d.setOpen(false, true);
       for (const p of d.pivots) p.visible = true;
-      d.t = 0; d.set.set(0);
+      d.snap(false);
     }
     SAFE.open = false; SAFE.picked = 0; SAFE.pivot.rotation.y = 0; SAFE.stocked = false;
     CASE.open = false; CASE.picked = 0; CASE.t = 0; CASE.pivot.rotation.y = 0; CASE.laid = false; CASE.gun = null; CASE.taken = false;

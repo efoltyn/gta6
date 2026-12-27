@@ -2792,7 +2792,6 @@
   }
   function applyStance(L, st) {
     const sp = L.sp;
-    const c = current();
     // the crowd does not hear a speech in a vacuum: a hostile crowd makes a
     // good line land softer and a bad one land harder
     const share = CROWD.protesters / Math.max(1, CROWD.protesters + CROWD.supporters);

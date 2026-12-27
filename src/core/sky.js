@@ -244,7 +244,7 @@
       buildPhotoLayer(img);
     };
     img.onerror = function () { photoLayer = null; photoImg = null; };
-    img.src = "assets/sky/day.jpg";
+    img.src = (CBZ.ASSET_ROOT || "") + "assets/sky/day.jpg";
   })();
 
   /* ---------------- 1b. THE STORM DECK, IN THE DOME'S OWN SHADER ------

@@ -24,26 +24,6 @@ function rebuildGrid() {
   }
   gridAt = simT;
 }
-function nearestEnemy(m, range) {
-  const cx = Math.floor(m.pos.x / GRID_CELL), cz = Math.floor(m.pos.z / GRID_CELL);
-  const maxR = Math.ceil(range / GRID_CELL);
-  let best = null, bd = range * range;
-  for (let r = 0; r <= maxR; r++) {
-    for (let dx = -r; dx <= r; dx++) for (let dz = -r; dz <= r; dz++) {
-      if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;   // ring shell only
-      const a = grid.get(gridKey(cx + dx, cz + dz));
-      if (!a) continue;
-      for (let i = 0; i < a.length; i++) {
-        const o = a[i];
-        if (o.team === m.team || o.dead || o.downed) continue;
-        const d = (o.pos.x - m.pos.x) * (o.pos.x - m.pos.x) + (o.pos.z - m.pos.z) * (o.pos.z - m.pos.z);
-        if (d < bd) { bd = d; best = o; }
-      }
-    }
-    if (best && r > 1) break;    // a full ring past the first hit is enough
-  }
-  return best;
-}
 /* THE NEAREST MAN IS NOT THE MAN YOU CAN SHOOT. On open sand those are the
    same sentence and the old code was right; put a city under it and the
    nearest enemy is routinely three buildings away, so every soldier locked
@@ -138,7 +118,6 @@ function pickTarget(m, range) {
    which visits every pair exactly once — rebuilt every sub-step, because a
    stale body grid is exactly the thing that lets two men swap cells and
    stop seeing each other. */
-const SEP = 0.9;               // centre-to-centre clearance two men keep
 /* AND THE CELL FOLLOWS THE BIGGEST BODY ON THE FIELD.
 
    2.4 m is "wider than two men", which is what makes the four-neighbour fan
@@ -178,7 +157,6 @@ function rebuildFine() {
 const FAN = [[1, 0], [1, 1], [0, 1], [-1, 1]];
 let sepFixed = 0;
 function separatePass(k) {
-  if (SEP_OLD) { separateOld(k); return 0; }
   sepFixed = 0;
   fine.forEach(function (a, key) {
     for (let i = 0; i < a.length; i++) {
@@ -231,6 +209,7 @@ function push2(m, o, k) {
   if (m._bx && o._bx && ((m._bx.grip && m._bx.grip.t === o) || (o._bx.grip && o._bx.grip.t === m))) return;   // one is on the other's back
   if (!m.beast && !o.beast && CBZ.verbs && CBZ.verbs.locked && CBZ.verbs.locked(m, o)) return;                    // men with hold of each other (systems/wrestle.js)
   if (o._tossed || m._tossed) return;      // in a trunk, or in the air (flyStep)
+  if ((m._mobSt === "hold" && m._grab && m._grab.b === o) || (o._mobSt === "hold" && o._grab && o._grab.b === m)) return;      // a man with his arms round it (melee.js mobHold)
   if (o.puppet || m.puppet) return;       // a rig that shows a row of the infantry core: the row places it
   // clearance is the PAIR's, not the species': a man by a man keeps the old
   // 0.9, a man by a bear keeps more, and the radii are clamped at build so
@@ -335,6 +314,7 @@ function unpin(m, o) {
   if (m.vehicle || o.vehicle) return;      // pushVehicle already put him outside the hull
   if (m._bx && o._bx && ((m._bx.grip && m._bx.grip.t === o) || (o._bx.grip && o._bx.grip.t === m))) return;
   if (!m.beast && !o.beast && CBZ.verbs && CBZ.verbs.locked && CBZ.verbs.locked(m, o)) return;
+  if ((m._mobSt === "hold" && m._grab && m._grab.b === o) || (o._mobSt === "hold" && o._grab && o._grab.b === m)) return;
   if (o._tossed || m._tossed || o._apeHeld || m._apeHeld || o._apeFlying || m._apeFlying || o.puppet || m.puppet) return;
   // the PAIR's clearance and the PAIR's overlap line, exactly as push2 and
   // the probe read them — a lion pinned against a hangar is the same fault
@@ -376,29 +356,6 @@ function unpin(m, o) {
     }
   }
   m.resT = 0; o.resT = 0;
-}
-/* THE PASS THIS ONE REPLACED, kept so the claim is two-sided: ?sep=old and
-   the overlap count has to come BACK. A fix that cannot be turned off has
-   not been measured, it has been asserted. */
-function separateOld(k) {
-  grid.forEach(function (a) {
-    for (let i = 0; i < a.length; i++) {
-      const m = a[i];
-      if (m.dead) continue;
-      const jEnd = Math.min(a.length, i + 6);
-      for (let j = i + 1; j < jEnd; j++) {
-        const o = a[j];
-        if (o.dead) continue;
-        const dx = o.pos.x - m.pos.x, dz = o.pos.z - m.pos.z;
-        const d2 = dx * dx + dz * dz;
-        if (d2 > 1.0 || d2 < 1e-6) continue;
-        const d = Math.sqrt(d2);
-        const push = (1.0 - d) * 0.5 * k / d;
-        m.pos.x -= dx * push; m.pos.z -= dz * push;
-        o.pos.x += dx * push; o.pos.z += dz * push;
-      }
-    }
-  });
 }
 /* DID THE PASS ACTUALLY DO ITS JOB? The probe's overlap count is O(n^2) and
    deliberately shares none of the grid's assumptions, which makes it honest

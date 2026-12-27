@@ -40,5 +40,8 @@ for row in $ROSTER; do
   png="$(ls "$dir"/shots/after/*.png 2>/dev/null | head -1)"
   if [ -z "$png" ]; then echo "   FAILED, see $dir.log"; continue; fi
   sips -s format jpeg -s formatOptions 74 "$png" --out "assets/keyart/$id.jpg" >/dev/null
+  # the tile's own small picture: thirteen big ones decoded at once is what a phone has no memory for
+  mkdir -p assets/keyart/thumb
+  sips -s format jpeg -s formatOptions 74 -z 288 512 "assets/keyart/$id.jpg" --out "assets/keyart/thumb/$id.jpg" >/dev/null
   echo "   -> assets/keyart/$id.jpg ($(du -k "assets/keyart/$id.jpg" | cut -f1) KB)"
 done

@@ -113,18 +113,17 @@
     const vent = { x, z, y: 0.12, name, dest: null, route: true,
       mouth: { kind: "floor", x: x, z: z, y: f, size: C - 2 * cw, off: (opts && opts.off) || null } };   // off: the side you climb out and step off to
     if (opts && opts.grate) {
+      // six inner bars, sawn one at a time (systems/prisonwork.js sawGrate):
+      // `done` counts them and the ones that are through are gone
+      const inner = bars.slice(2, bars.length - 2);
       vent.grate = {
-        cut: false,
-        set: function (cut) {
-          this.cut = !!cut;
-          for (let i = 0; i < bars.length; i++) {
-            // a cut grate keeps its two outer rails: the frame, not the bars
-            const edge = i === 0 || i === 1 || i === bars.length - 1 || i === bars.length - 2;
-            bars[i].visible = !cut || edge;
-          }
-          plate.visible = !cut;
-          hole.visible = !!cut;
+        cut: false, count: inner.length, done: 0,
+        show: function () {
+          const n = this.cut ? inner.length : Math.floor(this.done);
+          for (let i = 0; i < inner.length; i++) inner[i].visible = i >= n;
+          plate.visible = n < 1; hole.visible = n > 0;
         },
+        set: function (cut) { this.cut = !!cut; this.done = cut ? inner.length : 0; this.show(); },
       };
     } else {
       // unscrewed: the lid is lifted off and laid on the floor beside the
@@ -190,19 +189,19 @@
   // literal, wall-mounted identifier; circulation in front of it stays empty.
   sign("HOUSING UNIT A", 0, 4.30, -8.38, 4.6, 0.78, Math.PI, "#e8edf2", "#202833");
 
-  // ---- route 1: cell utility crawl to the west drainage ditch ----
-  // Inside A-1 on purpose (cellblock.js header): a way out through your own
-  // floor. At (-12.2, -38.2) and 1.75 m square it straddled the cell's barred
-  // front, half in the cell and half in the aisle under the bars; a 0.9 m
-  // access plate between the bunk's foot and the door sits wholly inside.
-  // The far end is the drain access in the mess hall's queue lane (the hall
-  // was built over the old drainage ditch; world/cafeteria.js lays its tables
-  // clear of it). It was named "Yard Drainage Ditch" from before the hall
-  // stood on it, and that is what the crawl's destination line said.
-  const cellCrawl = floorHatch(-12.2, -39.6, "Cell Utility Crawl", 0x6b7480, { size: 0.9, off: { x: 0, z: 1 } });
+  // ---- route 1: the service court's storm drain to the mess hall drain ----
+  // It used to start INSIDE A-1: an access plate in the floor between your
+  // bunk and your door, six seconds of prying from the free side of the wing.
+  // No cell has a hatch in it. The way out of the cell is the cell's own back
+  // wall (systems/prisonwork.js), and it lets you out into the open court
+  // between the cell house and the offices, where the rain goes down here.
+  // The far end is the drain in the mess hall's queue lane (the hall was
+  // built over the old drainage ditch; world/cafeteria.js lays its tables
+  // clear of it).
+  const courtDrain = floorHatch(-16.6, -47.3, "Court Drain", 0x4f6d75, { size: 0.9, floor: 0.06, drain: true, off: { x: 1, z: 0 } });
   const yardDrainIn = floorHatch(-25.4, 10.5, "Mess Hall Drain", 0x4f6d75, { floor: 0.07, drain: true });
-  cellCrawl.dest = yardDrainIn;
-  yardDrainIn.dest = cellCrawl;
+  courtDrain.dest = yardDrainIn;
+  yardDrainIn.dest = courtDrain;
 
   // ---- route 2: drainage ditch to an outer culvert beyond the FAR south
   // wall (a long maintenance run that spits you out past the new gate) ----

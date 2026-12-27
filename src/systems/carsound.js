@@ -348,7 +348,9 @@
     const g = CBZ.game, L = CBZ.cityCars, cam = CBZ.camera && CBZ.camera.position; const c = ctxNow(); if (!c || !L || !cam || !g || g.state !== "playing" || !CBZ.audioLoopBus || !CBZ.audioLoopBus()) return quiet(); stuff(c); const n = small() ? 2 : 3, ear = CBZ.player && CBZ.player.pos ? CBZ.player.pos : cam;
     if ((pickT -= dt) <= 0) {
       pickT = 0.2; const best = [];
-      for (let i = 0; i < L.length; i++) { const q = L[i]; if (!q || q.player || q.dead || !q.pos) continue; const s = Math.hypot(q.vx || 0, q.vz || 0) || Math.abs(q.v || 0); if (s < 2.5) continue; const dx = q.pos.x - ear.x, dz = q.pos.z - ear.z, d2 = dx * dx + dz * dz; if (d2 > 60 * 60) continue; const w = d2 / (4 + s); let j = best.length; while (j > 0 && best[j - 1][0] > w) j--; if (j < n) { best.splice(j, 0, [w, q]); if (best.length > n) best.pop(); } }
+      // (CBZ.moreCars: what is no city car and has an engine, and one marked `idle` is heard standing: the prison's trash truck)
+      const X = CBZ.moreCars, nx = X ? X.length : 0;
+      for (let i = 0; i < L.length + nx; i++) { const q = i < L.length ? L[i] : X[i - L.length]; if (!q || q.player || q.dead || !q.pos) continue; const s = Math.hypot(q.vx || 0, q.vz || 0) || Math.abs(q.v || 0); if (s < 2.5 && !q.idle) continue; const dx = q.pos.x - ear.x, dz = q.pos.z - ear.z, d2 = dx * dx + dz * dz; if (d2 > 60 * 60) continue; const w = d2 / (4 + s); let j = best.length; while (j > 0 && best[j - 1][0] > w) j--; if (j < n) { best.splice(j, 0, [w, q]); if (best.length > n) best.pop(); } }
       if (best.length && !pass.length) for (let i = 0; i < n; i++) pass.push(passer());
       for (const P of pass) if (P.car && !best.some((b) => b[1] === P.car)) P.go = true;
       for (const b of best) if (!pass.some((P) => P.car === b[1])) { const P = pass.find((p) => !p.car || (p.go && p.k < 0.02)); if (P) { P.car = b[1]; P.go = false; P.k = 0; P.big = /truck|semi|bus|tanker|fire|armou?red|van/i.test((b[1].model && (b[1].model.name + " " + (b[1].model.body || ""))) || ""); P.ev = CBZ.engineBay && CBZ.engineBay.kindOf && CBZ.engineBay.kindOf(b[1]) === "ev"; } } else pass.find((P) => P.car === b[1]).go = false;

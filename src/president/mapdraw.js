@@ -17,11 +17,16 @@
                      striped in the attacker's colour as the fight goes on
      cities          a faint line between the provinces of one country
      not in play     grey land; the sea
+   Over it, the staff officer's symbols (marks, drawMarks): a strait that is
+   shut or fought over, a storm with the coast it is heading for, an army
+   massed on somebody's border, a push and where it is going.
    Canvas only (no THREE, no DOM beyond the canvases it makes).
 
    PUBLIC  CBZ.presMap = { image(S, me, o) -> {cv, x, y, w, h}, frame(S, full),
      tileAt(S, fx, fy, fr) -> tile index, pick(S, fx, fy, fr) -> country id|null,
-     labels(S, me, fr) -> [{x, y, name, cid, size}] }
+     labels(S, me, fr) -> [{x, y, name, cid, size}],
+     marks(S, me, fr) -> [{k: "shut"|"storm"|"army"|"push", x, y, dx, dy, col}],
+     drawMarks(ctx, marks, X, Y, W, H, unit) }   (unit: how big a symbol is)
      o: { sel, full (the whole world, not the scenario's frame), theme ("paper" | "night") }
 ============================================================ */
 (function (root) {
@@ -148,6 +153,72 @@
     return out.sort(function (a, b) { return (b.me ? 1e9 : 0) + b.size - (a.me ? 1e9 : 0) - a.size; });
   }
 
-  CBZ.presMap = { image: image, frame: frame, tileAt: tileAt, pick: pick, labels: labels };
+  // ============================================================ THE STAFF OFFICER'S SYMBOLS
+  function spot(M, fr, tx, ty) {
+    let dx = tx - fr.x; dx = ((dx % M.W) + M.W) % M.W;
+    const fx = (dx + 0.5) / fr.w, fy = (ty - fr.y + 0.5) / fr.h;
+    return fx < 0 || fx > 1 || fy < 0 || fy > 1 ? null : { x: fx, y: fy };
+  }
+  // the two cities a march goes between: the biggest pair that face each other over the border, else the capitals
+  function road(S, M, a, b) {
+    const I = W().idx(S); let best = null, bv = -1;
+    for (const k of I.ctl[a]) for (let s = 0; s < 2; s++) for (const q of s ? M.provs[k].sea : M.provs[k].adj) {
+      if (S.p[q].ctl !== b) continue;
+      const v = S.p[k].pop + S.p[q].pop * 2 - s * 4; if (v > bv) { bv = v; best = [k, q]; }
+    }
+    return best || (S.c[a].cap >= 0 && S.c[b].cap >= 0 ? [S.c[a].cap, S.c[b].cap] : null);
+  }
+  function marks(S, me, fr) {
+    const PW = W(), M = PW.geo(S), out = [];
+    const put = function (k, tx, ty, o) { const q = spot(M, fr, tx, ty); if (q) out.push(Object.assign({ k: k, x: q.x, y: q.y }, o)); };
+    const arrow = function (k, a, b, r) {
+      if (!r) return;
+      const A = M.provs[r[0]], B = M.provs[r[1]]; let dx = B.lx - A.lx; if (Math.abs(dx) > M.W / 2) dx -= Math.sign(dx) * M.W;
+      const dy = B.ly - A.ly, d = Math.sqrt(dx * dx + dy * dy) || 1;
+      put(k, B.lx, B.ly, { dx: dx / d, dy: dy / d, col: S.c[a].color, mine: a === me || b === me });
+    };
+    (S.lanes || []).forEach(function (l) {
+      if (l.open >= 0.985) return;
+      const L = (PW.LANES || []).find(function (q) { return q.id === l.id; }); if (!L) return;
+      put("shut", (L.at[0] - M.lonW) / M.step, (M.latN - L.at[1]) / M.step, { open: l.open });
+    });
+    (S.storm || []).forEach(function (st) { const g = M.provs[st.p]; if (g) put("storm", g.lx, g.ly, { days: Math.max(0, st.due - S.day) }); });
+    for (const c of S.c) {
+      if (!c.alive) continue;
+      if (c.mob && S.c[c.mob.t].alive) arrow("army", c.id, c.mob.t, road(S, M, c.id, c.mob.t));
+      if (c.push && S.day <= c.push.until && S.p[c.push.p].ctl !== c.id) {
+        const q = c.push.p, from = M.provs[q].adj.concat(M.provs[q].sea).find(function (k) { return S.p[k].ctl === c.id; });
+        if (from != null) arrow("push", c.id, S.p[q].ctl, [from, q]);
+      }
+    }
+    return out;
+  }
+  function drawMarks(x, L, X0, Y0, w, h, u) {
+    x.save(); x.lineJoin = "round"; x.lineCap = "round"; x.textAlign = "center"; x.textBaseline = "middle";
+    for (const m of L) {
+      const X = X0 + m.x * w, Y = Y0 + m.y * h;
+      x.save(); x.translate(X, Y);
+      if (m.k === "shut") {                                     // a bar across the water: solid when nothing passes
+        x.beginPath(); x.arc(0, 0, u * 0.62, 0, Math.PI * 2); x.fillStyle = "#f3efe4"; x.fill();
+        x.lineWidth = u * 0.2; x.strokeStyle = m.open < 0.35 ? "#b3261e" : "#c27a1a"; x.stroke();
+        x.beginPath(); x.moveTo(-u * 0.32, 0); x.lineTo(u * 0.32, 0); x.stroke();
+      } else if (m.k === "storm") {                             // the two arms of a cyclone
+        for (let p = 0; p < 2; p++) {
+          x.lineWidth = p ? u * 0.2 : u * 0.42; x.strokeStyle = p ? "#23415e" : "#f3efe4";
+          x.beginPath(); x.arc(0, 0, u * 0.34, 0, Math.PI * 2); x.stroke();
+          for (let t = 1; t >= -1; t -= 2) { x.beginPath(); x.moveTo(t * u * 0.34, 0); x.quadraticCurveTo(t * u * 0.38, -t * u * 0.7, -t * u * 0.12, -t * u * 0.95); x.stroke(); }
+        }
+      } else {                                                  // an arrow in the colour of the ones who are coming, its head on the city
+        x.rotate(Math.atan2(m.dy, m.dx)); const n = m.k === "push" ? 2.6 : 1.9, W2 = u * (m.k === "push" ? 0.42 : 0.34);
+        x.beginPath(); x.moveTo(0, 0); x.lineTo(-u * 0.95, -W2 * 1.9); x.lineTo(-u * 0.8, -W2 * 0.8); x.lineTo(-u * n, -W2 * 1.1); x.lineTo(-u * n, W2 * 1.1); x.lineTo(-u * 0.8, W2 * 0.8); x.lineTo(-u * 0.95, W2 * 1.9); x.closePath();
+        x.fillStyle = m.col; x.fill(); x.lineWidth = Math.max(1.5, u * 0.12); x.strokeStyle = m.mine ? "#b3261e" : "#1b1b1b"; x.stroke();
+        if (m.k === "army") { x.beginPath(); x.moveTo(u * 0.14, -u * 0.6); x.lineTo(u * 0.14, u * 0.6); x.stroke(); }       // (stopped at the line)
+      }
+      x.restore();
+    }
+    x.restore();
+  }
+
+  CBZ.presMap = { image: image, frame: frame, tileAt: tileAt, pick: pick, labels: labels, marks: marks, drawMarks: drawMarks };
   if (typeof module !== "undefined" && module.exports) module.exports = CBZ.presMap;
 })(typeof globalThis !== "undefined" ? globalThis : this);

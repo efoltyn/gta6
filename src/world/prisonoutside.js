@@ -132,7 +132,7 @@
     // ---- 2. ROADS ---------------------------------------------------------
     const ROAD_Y = 0.02;
     const EDGE = 0xd8d2b8, CENTRE = 0xd6b85a;
-    const spineZ0 = EZ + 11, spineZ1 = GZ + 60;       // from the port's apron to past the gate
+    const spineZ0 = EZ + 11, spineZ1 = GZ + 380;      // from the port's apron to past the gate, and on until the haze has it (a truck comes up it: systems/prisontruck.js)
     K.ground(GX, (spineZ0 + spineZ1) / 2, SPINE_W, spineZ1 - spineZ0, "asphalt", { y: ROAD_Y });
     for (const s of [-1, 1]) K.paint(GX + s * (SPINE_W / 2 - 0.3), (spineZ0 + spineZ1) / 2, 0.12, spineZ1 - spineZ0, EDGE);
     for (let z = spineZ0 + 6; z < spineZ1 - 4; z += 12) K.paint(GX, z, 0.12, 3.0, CENTRE);
@@ -693,6 +693,7 @@
     reason: function () { return S.reason || "gate"; },
     won: function (x, z) { return S.built && pastOuter(x, z); },
     alarm: function () { return S.alarm; },
+    notice: function () { return S.notice; },
     audit: function () {
       return {
         built: S.built, out: S.out, how: S.how, alarm: S.alarm, seen: S.seen,
@@ -766,7 +767,15 @@
       if (CBZ.shake) CBZ.shake(0.35);
       S.alarm = true;
     }
-    if (S.alarm) {
+    // the trash truck: let by when nothing is known against it, or once it
+    // has been looked into (systems/prisontruck.js); it holds itself short of
+    // the posts otherwise
+    const tk = CBZ.prisonTruck && CBZ.prisonTruck.lane ? CBZ.prisonTruck.lane() : null;
+    if (S.alarm && tk && tk.ok) {
+      G.setLamp("pass");
+      if (!S.armBroken) G.setArm(true);
+      G.setBollards(false);
+    } else if (S.alarm) {
       G.setLamp("alarm");
       if (!S.armBroken) G.setArm(false);
       // the bollards come up only over an empty lane (never under a car)
@@ -798,6 +807,7 @@
       // a car that comes up to the arm from inside, slowly, is waved through
       // (not once the gate is on notice: then it is a car to be looked at)
       if (carNear && carSpeed(car) < 6 && !S.notice) { S.armPassT = 4; }
+      if (tk && tk.ok) S.armPassT = Math.max(S.armPassT, 0.6);
       if (S.armPassT > 0) S.armPassT -= dt;
       if (!S.armBroken) G.setArm(S.armPassT > 0);
       G.setLamp(S.armPassT > 0 ? "pass" : "idle");
