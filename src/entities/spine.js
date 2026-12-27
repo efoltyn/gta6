@@ -16,8 +16,11 @@
      in the picture order 95.65, after every pose writer and before the bodies
                     are gathered to be drawn: the few nearest bent people get
                     their own copy of the trunk's corners, moved along the
-                    curve. At the start of the next frame every mesh has its
-                    shared shape again, so no other file ever meets the copy.
+                    curve; the top of the chest goes with his shoulders where a
+                    pose has lifted them or brought them forward, and the top of
+                    the trousers, below the hip joints, with his thighs. At the
+                    start of the next frame every mesh has its shared shape
+                    again, so no other file ever meets the copy.
 
    API
      spine.ask(ch, k)   this frame's pose bends (0..1). Asked every frame it is
@@ -42,11 +45,12 @@
   const FAR2 = 24 * 24;                         // m^2: nobody sees a back bend past this
   const MOST = CBZ.isMobileDevice ? 5 : 12;     // bodies bent at once, the nearest
   const LEAST = 0.05;                           // rad between hips and chest worth drawing
+  const SHOULDER = 0.012;                       // rig units a shoulder has to have moved to be worth drawing
   const FLEX_MAX = 0.92, EXT_MAX = 0.42, SIDE_MAX = 0.44, TWIST_MAX = 0.80;
 
   const active = [];
   const _qc = new THREE.Quaternion(), _qi = new THREE.Quaternion(), _qp = new THREE.Quaternion(), _qe = new THREE.Quaternion();
-  const _e = new THREE.Euler(), _v = new THREE.Vector3(), _w = new THREE.Vector3(), _UP = new THREE.Vector3(0, 1, 0);
+  const _e = new THREE.Euler(), _v = new THREE.Vector3(), _w = new THREE.Vector3();
   const _M = new THREE.Matrix4(), _I = new THREE.Matrix4();
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   const S = { active: 0, drawn: 0, verts: 0, ms: 0 };
@@ -54,13 +58,15 @@
   function rec(ch) {
     let s = ch._sp;
     if (s) return s;
-    const hy = ch.hipY > 0 ? ch.hipY : 0.95, ay = ch.parts && ch.parts.la ? ch.parts.la.position.y : hy + 0.71, h = ay - hy;
+    const la = ch.parts && ch.parts.la, rl = ch.parts && ch.parts.rl, hy = ch.hipY > 0 ? ch.hipY : 0.95, ay = la ? la.position.y - (ch._mShL || 0) : hy + 0.71, h = ay - hy;
     s = ch._sp = {
       k: 0, ask: 0, at: -1, ch: ch,
       hy: hy, y0: hy + 0.06 * h, y1: hy + 0.74 * h,             // the pelvis is whole below y0, the ribs above y1
       given: false, gq: new THREE.Quaternion(),
       q: new THREE.Quaternion(), hx: 0, hh: hy, hz: 0,          // the pelvis, and where its middle is (model frame)
       F: new Float32Array((N + 1) * 12),                        // the curve in the chest's own frame: 3x3 + place, row major
+      sx: la ? Math.abs(la.position.x) : 0.28, sy: ay, G: new Float32Array(4),       // where the shoulders are, and how far each is from there now: up, forward (his left, his right)
+      lx: rl ? Math.abs(rl.userData._rootX != null ? rl.userData._rootX : rl.position.x) : 0.128, T: new Float32Array(24),       // how far out his hip joints are, and both thighs in the chest's frame: 3x4, row major
       parts: null, kids: -1, seen: 0, round: 0, bent: false, on: false, d2: 0,
     };
     return s;
@@ -161,24 +167,55 @@
     return Math.max(ang, Math.hypot(hx, hy - s.hy, hz) * 2);
   }
 
-  /* A shape's corners below the ribs, in the chest's frame, once for everybody
-     who wears it: [x, y, z, nx, ny, nz, t] and which corner it is. */
+  // how far a pose has moved his shoulders: the arms' own roots tell
+  function girdle(s) {
+    const P = s.ch.parts, G = s.G, l = P.la, r = P.ra;
+    G[0] = l.position.y - s.sy; G[1] = l.position.z; G[2] = r.position.y - s.sy; G[3] = r.position.z;
+    return Math.max(Math.abs(G[0]), Math.abs(G[1]), Math.abs(G[2]), Math.abs(G[3])) > SHOULDER;
+  }
+  // the thighs as they are, in the chest's frame: x' = R x + place (his left, his right)
+  function thighs(s) {
+    const b = s.ch.body, P = s.ch.parts, T = s.T, m = _M.elements;
+    _qe.copy(b.quaternion).invert();
+    for (let i = 0; i < 2; i++) {
+      const leg = i ? P.ll : P.rl, jx = i ? -s.lx : s.lx, jy = s.hy, o = i * 12;
+      _M.makeRotationFromQuaternion(_qi.multiplyQuaternions(_qe, leg.quaternion));
+      _v.copy(leg.position).sub(b.position).applyQuaternion(_qe);
+      T[o] = m[0]; T[o + 1] = m[4]; T[o + 2] = m[8]; T[o + 3] = _v.x - m[0] * jx - m[4] * jy;
+      T[o + 4] = m[1]; T[o + 5] = m[5]; T[o + 6] = m[9]; T[o + 7] = _v.y - m[1] * jx - m[5] * jy;
+      T[o + 8] = m[2]; T[o + 9] = m[6]; T[o + 10] = m[10]; T[o + 11] = _v.z - m[2] * jx - m[6] * jy;
+    }
+  }
+  const up3 = (v, a, b) => { v = (v - a) / (b - a); return v <= 0 ? 0 : v >= 1 ? 1 : v * v * (3 - 2 * v); };
+  const way = (s, x, y) => up3(x, 0.25 * s.sx, 0.95 * s.sx) * up3(y, s.y1, s.sy - 0.02);
+
+  /* A shape's corners in the chest's frame, once for everybody who wears it. Below the ribs:
+     [x, y, z, nx, ny, nz, t] and which corner it is. The top of the chest out towards the arms:
+     [x, y, z, nx, ny, nz, how much of the shoulder's way it goes, how fast that changes across and up].
+     The top of the trousers under the hip joints (lx: how far out those are, 0 = not the trousers):
+     [x, y, z, nx, ny, nz, how much of it is thigh]. */
   const cuts = new WeakMap();
-  function cutOf(geo, s, M) {
+  function cutOf(geo, s, M, lx) {
     let by = cuts.get(geo);
     if (!by) cuts.set(geo, by = []);
     const m = M.elements;
-    for (let i = 0; i < by.length; i++) { const c = by[i]; if (c.y0 === s.y0 && c.y1 === s.y1 && c.m13 === m[13] && c.m0 === m[0] && c.m5 === m[5] && c.m12 === m[12] && c.m14 === m[14] && c.ver === geo.attributes.position.version) return c; }
-    const P = geo.attributes.position, Q = geo.attributes.normal, n = P.count, id = [], d = [];
+    for (let i = 0; i < by.length; i++) { const c = by[i]; if (c.y0 === s.y0 && c.y1 === s.y1 && c.sx === s.sx && c.lx === lx && c.m13 === m[13] && c.m0 === m[0] && c.m5 === m[5] && c.m12 === m[12] && c.m14 === m[14] && c.ver === geo.attributes.position.version) return c; }
+    const P = geo.attributes.position, Q = geo.attributes.normal, n = P.count, id = [], d = [], sid = [], sd = [], lid = [], ld = [];
     if (!P || !Q || !P.array || !Q.array) return null;
     _I.copy(M).invert();
     for (let i = 0; i < n; i++) {
       _v.fromBufferAttribute(P, i).applyMatrix4(M);
-      if (_v.y >= s.y1) continue;
+      if (_v.y >= s.y1) {
+        const x = Math.abs(_v.x), e = 1e-3, w = way(s, x, _v.y);
+        if (w > 0.01) { _w.fromBufferAttribute(Q, i).transformDirection(M); sid.push(i); sd.push(_v.x, _v.y, _v.z, _w.x, _w.y, _w.z, w, (way(s, x + e, _v.y) - w) / e * (_v.x < 0 ? -1 : 1), (way(s, x, _v.y + e) - w) / e); }
+        continue;
+      }
       _w.fromBufferAttribute(Q, i).transformDirection(M);
+      const leg = lx ? up3(s.hy + 0.03 - _v.y, 0, 0.15) * up3(Math.abs(_v.x), 0.01, 0.55 * lx) : 0;
+      if (leg > 0.01) lid.push(i), ld.push(_v.x, _v.y, _v.z, _w.x, _w.y, _w.z, leg);
       id.push(i); d.push(_v.x, _v.y, _v.z, _w.x, _w.y, _w.z, (_v.y - s.y0) / (s.y1 - s.y0) * N);
     }
-    const c = { y0: s.y0, y1: s.y1, m0: m[0], m5: m[5], m12: m[12], m13: m[13], m14: m[14], ver: P.version, id: new Uint16Array(n > 65535 ? 0 : id), d: new Float32Array(d), inv: _I.clone() };
+    const c = { y0: s.y0, y1: s.y1, sx: s.sx, lx: lx, lid: new Uint32Array(lid), ld: new Float32Array(ld), sid: new Uint32Array(sid), sd: new Float32Array(sd), m0: m[0], m5: m[5], m12: m[12], m13: m[13], m14: m[14], ver: P.version, id: new Uint16Array(n > 65535 ? 0 : id), d: new Float32Array(d), inv: _I.clone() };
     if (n > 65535) c.id = new Uint32Array(id);
     if (by.length > 7) by.shift();
     by.push(c);
@@ -302,9 +339,9 @@
   }
   function bend(s, p) {
     const o = p.o, src = o.geometry;
-    if (src !== p.src || !p.cut) { give(p); p.src = src; p.cut = cutOf(src, s, p.M); }
+    if (src !== p.src || !p.cut) { give(p); p.src = src; p.cut = cutOf(src, s, p.M, o === s.ch._pelv && !s.ch.legGone ? s.lx : 0); }
     const c = p.cut;
-    if (!c || !c.id.length) return;
+    if (!c || !(c.id.length || c.sid.length)) return;
     if (!p.held) hold(p);
     if (!p.geo) p.geo = take(src, c);
     const P = p.geo.attributes.position.array, Q = p.geo.attributes.normal.array, id = c.id, d = c.d, F = s.F, y0 = s.y0;
@@ -327,6 +364,27 @@
       const U = r0 * nx + r1 * ny + r2 * nz, V = r3 * nx + r4 * ny + r5 * nz, W = r6 * nx + r7 * ny + r8 * nz, k = id[i] * 3;
       P[k] = m0 * X + m4 * Y + m8 * Z + m12; P[k + 1] = m1 * X + m5 * Y + m9 * Z + m13; P[k + 2] = m2 * X + m6 * Y + m10 * Z + m14;
       Q[k] = m0 * U + m4 * V + m8 * W; Q[k + 1] = m1 * U + m5 * V + m9 * W; Q[k + 2] = m2 * U + m6 * V + m10 * W;
+    }
+    const lid = c.lid, ld = c.ld, T = s.T;
+    for (let i = 0, n = lid.length, a = 0; i < n; i++, a += 7) {
+      const x = ld[a], y = ld[a + 1], z = ld[a + 2], nx = ld[a + 3], ny = ld[a + 4], nz = ld[a + 5], w = ld[a + 6], u = 1 - w, h = y - y0, o = x < 0 ? 12 : 0, k = lid[i] * 3;
+      const X = u * (F[3] + F[0] * x + F[1] * h + F[2] * z) + w * (T[o + 3] + T[o] * x + T[o + 1] * y + T[o + 2] * z);
+      const Y = u * (F[7] + F[4] * x + F[5] * h + F[6] * z) + w * (T[o + 7] + T[o + 4] * x + T[o + 5] * y + T[o + 6] * z);
+      const Z = u * (F[11] + F[8] * x + F[9] * h + F[10] * z) + w * (T[o + 11] + T[o + 8] * x + T[o + 9] * y + T[o + 10] * z);
+      let U = u * (F[0] * nx + F[1] * ny + F[2] * nz) + w * (T[o] * nx + T[o + 1] * ny + T[o + 2] * nz);
+      let V = u * (F[4] * nx + F[5] * ny + F[6] * nz) + w * (T[o + 4] * nx + T[o + 5] * ny + T[o + 6] * nz);
+      let W = u * (F[8] * nx + F[9] * ny + F[10] * nz) + w * (T[o + 8] * nx + T[o + 9] * ny + T[o + 10] * nz);
+      const l = 1 / Math.max(1e-4, Math.sqrt(U * U + V * V + W * W)); U *= l; V *= l; W *= l;
+      P[k] = m0 * X + m4 * Y + m8 * Z + m12; P[k + 1] = m1 * X + m5 * Y + m9 * Z + m13; P[k + 2] = m2 * X + m6 * Y + m10 * Z + m14;
+      Q[k] = m0 * U + m4 * V + m8 * W; Q[k + 1] = m1 * U + m5 * V + m9 * W; Q[k + 2] = m2 * U + m6 * V + m10 * W;
+    }
+    const G = s.G, sid = c.sid, sd = c.sd;
+    for (let i = 0, n = sid.length, a = 0; i < n; i++, a += 9) {
+      const q = sd[a] < 0 ? 2 : 0, g = G[q], h = G[q + 1], w = sd[a + 6], X = sd[a], Y = sd[a + 1] + w * g, Z = sd[a + 2] + w * h, k = sid[i] * 3;
+      const wx = sd[a + 7], wy = sd[a + 8], t = (g * sd[a + 4] + h * sd[a + 5]) / (1 + wy * g), W = sd[a + 5];
+      let U = sd[a + 3] - wx * t, V = sd[a + 4] - wy * t; const l = 1 / Math.sqrt(U * U + V * V + W * W); U *= l; V *= l;
+      P[k] = m0 * X + m4 * Y + m8 * Z + m12; P[k + 1] = m1 * X + m5 * Y + m9 * Z + m13; P[k + 2] = m2 * X + m6 * Y + m10 * Z + m14;
+      Q[k] = m0 * U + m4 * V + m8 * W * l; Q[k + 1] = m1 * U + m5 * V + m9 * W * l; Q[k + 2] = m2 * U + m6 * V + m10 * W * l;
     }
     p.geo.attributes.position.needsUpdate = true; p.geo.attributes.normal.needsUpdate = true;
     p.geo.setDrawRange(src.drawRange.start, src.drawRange.count);
@@ -383,7 +441,9 @@
     if (_near.length > MOST) { _near.sort(byNear); for (let i = MOST; i < _near.length; i++) straight(_near[i]); _near.length = MOST; }
     for (let i = 0; i < _near.length; i++) {
       const s = _near[i];
-      if (curve(s) < LEAST) { straight(s); continue; }
+      const moved = girdle(s);
+      if (curve(s) < LEAST && !moved) { straight(s); continue; }
+      thighs(s);
       if (!s.parts || (++s.seen & 15) === 0 || kidsOf(s.ch, s.ch.body) !== s.kids) look(s);
       if (!s.bent) { s.bent = true; s.ch._tierN = (s.ch._tierN | 0) + 1; }
       const L = s.parts;
