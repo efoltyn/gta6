@@ -164,7 +164,8 @@
     const z = pos(n).z < 14 ? 7.1 + rng() * 0.5 : 19.4 + rng(), x = -22.4 - rng() * 3.4;
     DUTY.give(n, { kind: "corner", near: true, rz: true, end(m) { if (m.char) m.char.surrender = false; }, think(m, dt, D) {
       if (!R || (!B && D.t > 4)) return null;
-      if (!D.at0) { const v = DUTY.go(m, x, z, 1.5, 0.5); if (v > 0 && D.t < 9) return v; D.at0 = 1; if (CBZ.moves.kneel) CBZ.moves.kneel(m, { face: Math.atan2(DOOR.x - pos(m).x, 14 - pos(m).z) }); }
+      if (!D.at0) { const v = DUTY.go(m, x, z, 1.5, 0.5); if (v > 0 && D.t < 9) return v; D.at0 = 1; }
+      if (CBZ.moves.posture(m) !== "kneel" && now() > (D.k || 0)) { D.k = now() + 0.4; CBZ.moves.kneel(m, { face: Math.atan2(DOOR.x - pos(m).x, 14 - pos(m).z) }); }
       if (m.char) m.char.surrender = true;
       return DUTY.hold(m);
     } });
@@ -315,7 +316,7 @@
       }
       if (D.t > 150) return null;
       if (m.char && m.char.fall && m.char.fall.on) return DUTY.hold(m);            // when he has got that far up
-      if (!D.k) { D.k = 1; if (CBZ.moves.kneel) CBZ.moves.kneel(m, by ? { face: Math.atan2(pos(by).x - pos(m).x, pos(by).z - pos(m).z) } : {}); }
+      if (CBZ.moves.posture(m) !== "kneel" && now() > (D.k || 0)) { D.k = now() + 0.4; CBZ.moves.kneel(m, by && by.group ? { face: Math.atan2(pos(by).x - pos(m).x, pos(by).z - pos(m).z) } : {}); }
       if (m.char) m.char.surrender = true;
       return DUTY.hold(m);
     } });
@@ -475,7 +476,7 @@
     for (const k of g) enlist(k);
     DUTY.say(g[0], ["On me! Line up!", "Line! Get in line!"], 1.8); if (g[0].char) { g[0].char.pose = "radiocall"; g[0]._linePose = "radiocall"; }
   }
-  function enlist(g) { g._escort = true; g._line = true; g.investigate = null; g._returning = false; if (g._reinf && KIT.shield) { const S = KIT.shield(g, true); if (S) S.want = 0; } }
+  function enlist(g) { g._escort = true; g._line = true; g._lined = R.t0; g.investigate = null; g._returning = false; if (g._reinf && KIT.shield) { const S = KIT.shield(g, true); if (S) S.want = 0; } }
   function gpose(g, p) { if ((g._linePose || null) === (p || null)) return; if (g.char.pose === g._linePose || !g.char.pose) g.char.pose = p || null; g._linePose = p || null; }
   function release(g) { if (!g._line) return; gpose(g, null); g._line = false; g._escort = false; g._returning = true; if (g._rshield) g._rshield.want = 0; }
   // from where they stand, who takes which place: nobody crosses anybody
@@ -503,7 +504,7 @@
   function lineTick(dt) {
     L.g = L.g.filter((g) => { const ok = g.group && g.group.parent && !g.dead && !(g.ko > 0) && g._line && !g._yardCase && !g.tied && g.intimidMode !== "scared"; if (!ok) { release(g); if (g._rshield && (g.dead || !g.group || !g.group.parent)) KIT.shield(g, g.dead); } return ok; });
     // the squad comes over the wall in ones and twos and falls in
-    if (L.g.length < q(4, 6) && now() > (L.more || 0)) { L.more = now() + 1.5; const k = officers()[0]; if (k && (k._reinf || L.g.length < 3)) { L.g.push(k); enlist(k); order(); } }
+    if (L.g.length < q(4, 6) && now() > (L.more || 0)) { L.more = now() + 1.5; const k = officers()[0]; if (k && (k._reinf || k._lined === R.t0 || L.g.length < 3)) { L.g.push(k); enlist(k); order(); } }
     if (L.g.length < 2) { for (const g of L.g) release(g); L = null; R.lineAt = now() + 5; return; }
     if (L.g.indexOf(L.lead) < 0) L.lead = L.g[0];
     const F = focus(), t = now() - L.t, n = L.g.length;

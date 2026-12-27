@@ -498,22 +498,6 @@
     };
 
     // (K.crate, a two-box "milk crate", is deleted: nothing called it.)
-    /* a stack of cafeteria trays: 14 x 18 in moulded fibreglass trays with a
-       raised rim, each nested 2.5 cm into the one under it. ONE mesh. */
-    K.trayStack = function (x, y, z, n, color) {
-      const P = new Paint(), col = color != null ? color : 0xb8bec6;
-      const W = 0.457, D = 0.356, dk = new THREE.Color(col).multiplyScalar(0.82).getHex();
-      for (let i = 0; i < n; i++) {
-        const yy = i * 0.022;
-        P.box(0, yy, 0, W - 0.02, 0.006, D - 0.02, dk);                     // the well
-        for (const e of [-1, 1]) {
-          P.box(0, yy + 0.01, e * (D / 2 - 0.008), W, 0.022, 0.016, col);    // rim
-          P.box(e * (W / 2 - 0.008), yy + 0.01, 0, 0.016, 0.022, D, col);
-        }
-      }
-      return P.mesh(x, y - 0.015, z, 0);
-    };
-
     /* ---- THE DETENTION DAYROOM TABLE (2026-10-20) ------------------------
        It was a 12-sided disc on an 8-sided post with four boxes for arms and
        four 10-sided pucks for stools. A real one is one welded stainless

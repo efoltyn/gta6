@@ -376,12 +376,14 @@
         _q.setFromAxisAngle(UP, yaw); _q.multiply(_q2.setFromAxisAngle(_z.set(1, 0, 0), Math.PI / 2)); S.m.quaternion.slerpQuaternions(S.q0, _q, k); S.m.position.y = S.y0 + (floorAt(S.m.position.x, S.m.position.z, 1) + 0.04 - S.y0) * k;
         continue;
       }
-      S.down = false;
+      if (S.down) { S.down = false; S.up = 0; S.rise = 0; S.p0 = S.m.position.clone(); S.q0 = S.m.quaternion.clone(); }      // he stoops and it comes up off the floor with him
       S.up += ((S.want ? 1 : 0) - S.up) * Math.min(1, dt * 7); S.kick = Math.max(0, S.kick - dt * 3.4);
       const yaw = g.group.rotation.y, s = Math.sin(yaw), c = Math.cos(yaw), left = ch.parts && ch.parts.la.position.x >= 0 ? 1 : -1, u = S.up, p = g.group.position;
       const fwd = 0.30 + 0.12 * u + 0.20 * Math.sin(Math.PI * Math.min(1, S.kick)), sd = left * (0.24 - 0.20 * u), y = 0.50 + 0.12 * u + 0.012 * Math.sin((ch.phase || 0) * 2);
       S.m.position.set(p.x + s * fwd + c * sd, p.y + y, p.z + c * fwd - s * sd);
-      _q.setFromAxisAngle(UP, yaw + left * 0.55 * (1 - u)); S.m.quaternion.copy(_q).multiply(_q2.setFromAxisAngle(_z.set(1, 0, 0), -0.06 * u + 0.10 * (1 - u))); S.m.updateMatrixWorld(true);
+      _q.setFromAxisAngle(UP, yaw + left * 0.55 * (1 - u)); S.m.quaternion.copy(_q).multiply(_q2.setFromAxisAngle(_z.set(1, 0, 0), -0.06 * u + 0.10 * (1 - u)));
+      if (S.rise != null) { S.rise += dt * 2.2; if (S.rise >= 1) S.rise = null; else { const r = S.rise * S.rise * (3 - 2 * S.rise); S.m.position.lerpVectors(S.p0, S.m.position, r); S.m.quaternion.slerpQuaternions(S.q0, _q2.copy(S.m.quaternion), r); } }
+      S.m.updateMatrixWorld(true);
       // left fist on the grip, right heel of the hand on the pads when it is up
       S.G.l.set(0, 0.42, -0.10); S.m.localToWorld(S.G.l);
       if (u > 0.5) { S.G.r = S.Gr || (S.Gr = V3()); S.G.r.set(-left * 0.13, 0.62, -0.07); S.m.localToWorld(S.G.r); } else S.G.r = null;
