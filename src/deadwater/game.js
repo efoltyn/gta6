@@ -73,7 +73,7 @@ DW.def(function () {
   const plot = $("#plot"), pc = plot.getContext("2d"), cash = $("#cash"); let hudT = 0;
   function hudStep(dt) {
     HUD.health(me.health); HUD.danger(c01(me.fear * 0.55 + DW.life.dread)); hudT -= dt; cashT = Math.max(0, cashT - dt); if (hudT > 0) return; hudT = 0.12;
-    const on = B.helmed && G.state === "play"; plot.classList.toggle("on", on); if (on) pc.drawImage(B.plot, 0, 0); shown += (G.cash - shown) * 0.35; if (Math.abs(G.cash - shown) < 1) shown = G.cash; const c = G.state === "play" && (cashT > 0 || me.mode === "dock"); cash.classList.toggle("on", c); if (c) cash.textContent = "$" + Math.round(shown).toLocaleString("en-US");
+    const on = !!B.helmed && G.state === "play"; plot.classList.toggle("on", on); if (on) pc.drawImage(B.plot, 0, 0); shown += (G.cash - shown) * 0.35; if (Math.abs(G.cash - shown) < 1) shown = G.cash; const c = G.state === "play" && (cashT > 0 || me.mode === "dock"); cash.classList.toggle("on", c); if (c) cash.textContent = "$" + Math.round(shown).toLocaleString("en-US");
   }
   DW.onAboard = function (it) { DW.jobs.aboard(it); };
   DW.onSaved = function () { CBZ.dayPhase((CBZ.dayPhase() + 0.045) % 1); M.order = null; M.trust = Math.max(0.1, M.trust - 0.1); M.say(["You weren't breathing. You hear me?", "I had to haul you. Like a sack.", "Never do that to me again."][(G.t | 0) % 3], { force: true, secs: 4 }); DW.jobs.dropAll(); };
