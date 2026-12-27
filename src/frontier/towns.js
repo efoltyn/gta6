@@ -28,7 +28,12 @@
      city/facades/lawoffice.js spells them; c: { body, trim, roof, laps }. */
   const law = (name, color, mat, form, c) => shop(name, "security", color, 1, { law: true,
     opts: { retail: false, storefront: false, dress: Object.assign({ style: "lawoffice", mat, form, police: /POLICE/.test(name) }, c) } });
-  const home = (name, color, more) => Object.assign({ name, storeys: 1, color, lotKind: "home" }, more);
+  // (three storeys or more under one name is flats, and wears facades/walkup.js unless its line says otherwise)
+  const home = (name, color, more) => {
+    const h = Object.assign({ name, storeys: 1, color, lotKind: "home" }, more);
+    if (h.storeys > 2 && !(h.opts && h.opts.dress)) h.opts = Object.assign({ stairs: true }, h.opts, { dress: { style: "walkup" } });
+    return h;
+  };
   // a car dealer with his stock outside: k is what he asks against the catalogue (carlots.js)
   const lot = (name, color, storeys, k, cars) => shop(name, "carlot", color, storeys, { opts: { showroom: true }, sale: { k, cars } });
   const DEAD = "dead";                       // a shop nobody opened today, or this year
@@ -470,7 +475,7 @@
      Capitol's lawn. Stone and brick, four to seven floors, a shop under every fourth house, limes along the pavements, row houses
      where it gets quiet. It is a plan like any other town's; only the crossing is not its own (places.js F.roads: the highway stops
      at the old middle as it did). */
-  const FLATS = (n, c, st, rent, style) => home(n, c, { storeys: st, rent, opts: { stairs: true, dress: { style } } }), UNDER = (n, k, c, st, style) => shop(n, k, c, st, { opts: { retail: true, stairs: true, dress: { style: style || "stone" } } }), ROW = (c, style) => home("Row House", c, { storeys: 3, rent: 160, opts: { stairs: true, dress: { style: style || "brickhouse" } } });
+  const FLATS = (n, c, st, rent, style) => home(n, c, { storeys: st, rent, opts: { stairs: true, dress: { style: st > 1 && style !== "brutalist" ? "walkup" : style } } }), UNDER = (n, k, c, st, style) => shop(n, k, c, st, { opts: { retail: true, stairs: true, dress: { style: style || "stone" } } }), ROW = (c, style) => home("Row House", c, { storeys: 3, rent: 160, opts: { stairs: true, dress: { style: style || "brickhouse" } } });
   const CAPITAL = [[FLATS("Summit House", 0xcdc4b0, 5, 170, "stone"), 24, 21], [FLATS("Senate Flats", 0x9a5f4a, 4, 140, "brick"), 22, 20], [FLATS("Juniper Buildings", 0xb9ae98, 5, 150, "stone"), 23, 20], [FLATS("Ridge Flats", 0x86523f, 4, 120, "brick"), 21, 20], [FLATS("Clerks' House", 0xa56a50, 5, 130, "brick"), 22, 20], [FLATS("Ministry Flats", 0xd6cebc, 6, 180, "stone"), 25, 21],
     [UNDER("CAPITAL GROCER", "store", 0x8f5a44, 4, "brick"), 18, 17], [UNDER("LINDEN CAFE", "food", 0xc4b89e, 3), 16, 16], [UNDER("THE CLOAKROOM", "bar", 0x6d4438, 4, "brick"), 17, 17], [UNDER("SILK & COUNSEL", "clothing", 0xbfb5a0, 4), 18, 17], 14, 26, 18, 22, 30, 28, 24];
   const QUIET = [[ROW(0x9a5a45), 11, 19], [ROW(0x7f4838), 11, 19], [ROW(0xc9bfa9, "stone"), 11, 19], [ROW(0xa86c53), 11, 19], [FLATS("Garden Court", 0xc6baa2, 4, 140, "stone"), 22, 20], [FLATS("Lime Court", 0x8e5644, 4, 130, "brick"), 22, 20], 12, 20, 26];

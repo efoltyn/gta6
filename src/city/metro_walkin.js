@@ -198,6 +198,21 @@
     C.set(b, best);
     return best;
   }
+  /* HOW MUCH GROUND IS FREE BEHIND a house: metres out from the wall opposite its
+     front, inside its own block, to the next building or 5.5 m. */
+  function courtBehind(P, b, foot, face) {
+    const n = NRM[face], hx = foot.w / 2, hz = foot.d / 2, X = Math.abs(n[0]) > 0.5, half = X ? hz : hx, deep = X ? hx : hz;
+    const blk = (P.blocks || []).find(function (q) { return b.x > q.x0 && b.x < q.x1 && b.z > q.z0 && b.z < q.z1; });
+    if (!blk) return 0;
+    const near = []; eachNear(P, b.x, b.z, deep + 6, function (i, o) { if (o === b) return; const f = axisFoot(o) || { w: Math.hypot(o.w, o.d), d: Math.hypot(o.w, o.d) }; near.push([o.x, o.z, f.w / 2, f.d / 2]); });
+    let far = 0;
+    for (let a = 0.6; a <= 6.2; a += 0.7) for (let t = -half + 0.3; t <= half; t += Math.max(1, half / 4)) {
+      const x = b.x - n[0] * (deep + a) + (X ? 0 : t), z = b.z - n[1] * (deep + a) + (X ? t : 0);
+      if (x < blk.x0 + 1 || x > blk.x1 - 1 || z < blk.z0 + 1 || z > blk.z1 - 1 || onStreet(P, x, z) || near.some(function (q) { return Math.abs(x - q[0]) < q[2] + 0.5 && Math.abs(z - q[1]) < q[3] + 0.5; })) return far;
+      far = a - 0.7 > 0 ? a - 0.7 : 0;
+    }
+    return far;
+  }
   const SIDE = { s: 0, n: 1, w: 2, e: 3 };      // buildings.js doorSide: 0 -z, 1 +z, 2 -x, 3 +x
   const NRM = { s: [0, -1], n: [0, 1], w: [-1, 0], e: [1, 0] };
   // a building on a diagonal (Kingsport's main-street shops on the radial
@@ -410,6 +425,7 @@
     const face = rTurn != null ? "n" : frontOf(P, b, foot), side = SIDE[face];
     const prog = programOf(vb);
     const opts = { fh: fh, dress: dressFor(P, vb, storeys) };
+    if (opts.dress && opts.dress.style === "walkup" && rTurn == null) opts.dress.court = courtBehind(P, vb, foot, face);
     const paint = P.doorPaint && P.doorPaint[i];
     if (paint && paint[2]) opts.doorWood = paint[0]; else if (paint) opts.doorPaint = [nearHex(paint[0]), nearHex(paint[1])];
     if (vb.roof === "flat") opts.openRoof = true;

@@ -14,7 +14,7 @@
   "use strict";
   const CBZ = window.CBZ;
   if (!CBZ || !CBZ.registerFacade) return;
-  const STUCCO = [0xd0a566, 0xd6b27c, 0xcf9a72, 0xd9c39a, 0xc98d68], TILE = [0xa8603f, 0xb06a45, 0x9c5a3e], SHUT = [0x3d5a45, 0x4d6552, 0x5a4a3a, 0x486070];
+  const STUCCO = [0xd0a566, 0xd6b27c, 0xcf9a72, 0xd9c39a, 0xc98d68], TILE = [0x7d4029, 0x874a30, 0x733a27], SHUT = [0x3d5a45, 0x4d6552, 0x5a4a3a, 0x486070];
 
   CBZ.registerFacade("romanvilla", {
     label: "Italian Villa",

@@ -57,7 +57,7 @@
       if (!HP) return;
       const H = HP.begin(ctx, F);
       if (worn) H.wear = Math.max(2, H.wear);
-      const df = H.df, S = df.span;
+      const df = H.df, S = df.span, lite = !!ctx.lite;
       const body = H.pick(0x7101, worn ? FADED : BODY), bodyD = HP.shade(body, 0.86);
       const stripe = H.pick(0x7102, STRIPE), skirt = H.pick(0x7103, SKIRT), skirtD = HP.shade(skirt, 0.8);
       const roof = H.pick(0x7104, ROOF), deck = H.pick(0x7105, DECK);
@@ -66,13 +66,16 @@
 
       H.publish({ body: body, trim: TRIM, roof: roof, flat: false, mat: ribbed ? "ribbed" : "lap", wear: H.wear });
 
-      // ---- THE OPENINGS: the door, small high windows on every face ----------------
-      const holes = [];
+      const scheme = (H.hash(0x710b) * 3) | 0;            // the paint: 0 a pinstripe, 1 the lower half in the second colour, 2 a broad belt at the windows
+      // ---- THE OPENINGS: the door, small high windows on every face, one wide one at the parlour end ----------------
+      const holes = [], back = H.faces[df.s ^ 1], bT = H.sign(0x710c) * back.span * 0.22, bDoor = H.free && !ctx.backDoor && back.span > 7, wideE = H.sign(0x710d);
       const dh = H.doorHole();
       if (dh) holes.push(dh);
       for (const f of H.faces) {
         const front = f.s === df.s;
-        const row = H.row(f, 0, { per: front ? 2.5 : 3.1, w: front ? 1.05 : 0.95, sill: 1.05, head: 1.95, margin: 1.0 });
+        const row = H.row(f, 0, { per: front ? 2.5 : 3.1, w: front ? 1.05 : 0.95, sill: 1.02, head: 2.02, margin: 1.0,
+          skip: bDoor && f === back ? function (t, w) { return Math.abs(t - bT) < w / 2 + 0.75; } : null });
+        if (front && row.length > 1) { const q = row[wideE < 0 ? 0 : row.length - 1], w = 1.75, t = wideE * Math.min(Math.abs(q.t), f.span / 2 - w / 2 - 0.5); if (Math.abs(t) - w / 2 > H.DOOR_CLEAR && row.every(function (o) { return o === q || Math.abs(o.t - t) > (w + o.w) / 2 + 0.3; })) { q.t = t; q.w = w; q.t0 = t - w / 2; q.t1 = t + w / 2; } }
         for (const op of row) holes.push(op);
       }
       H.hang(holes);
@@ -94,8 +97,13 @@
       H.belt(FLOOR, FLOOR + 0.06, holes, SK + 0.07, ALU);                               // the floor-line trim
 
       // ---- THE SIDING, the two-tone stripe ---------------------------------------------
-      H.skinAll(FLOOR + 0.06, base - 0.02, holes, body, SK, { mat: ribbed ? "ribbed" : "lap", eave: true, foot: false });
-      H.belt(0.8, 0.98, holes, SK + 0.025, stripe);
+      const lay = ribbed ? "ribbed" : "lap", two = HP.mix(stripe, body, worn ? 0.45 : 0.25);
+      const cut = scheme === 1 ? [FLOOR + 0.06, 1.0, base - 0.02] : scheme === 2 ? [FLOOR + 0.06, 0.95, 2.1, base - 0.02] : [FLOOR + 0.06, base - 0.02];
+      for (let i = 0; i + 1 < cut.length; i++) {
+        H.skinAll(cut[i], cut[i + 1], holes, cut.length > 2 && i === scheme - 1 ? two : body, SK, { mat: lay, eave: i + 2 === cut.length, foot: false });
+        if (i) H.belt(cut[i] - 0.025, cut[i] + 0.025, holes, SK + 0.02, ALU);                 // a bright strip where two colours meet
+      }
+      if (!scheme) H.belt(0.8, 0.96, holes, SK + 0.025, stripe);
       H.cornerBoards(FLOOR + 0.06, base - 0.02, 0.09, SK + 0.032, TRIM);
 
       // ---- NOBODY HAS PAINTED IT: rust down from every edge that holds water, a patch ---
@@ -158,12 +166,38 @@
       H.doorcase("casing", { col: ALU, skin: SK, w: 0.08, lamp: { col: 0xffe0a8, side: H.sign(0x7108) } });
       if (!H.noDoor && !H.driveIn) {
         const pw = HP.clamp(S * 0.26, 2.6, 3.6), dep = 1.8;
-        H.porch(df, -pw / 2, pw / 2, dep, { deckCol: deck, postCol: ALU, post: 0.07, bay: pw, beamB: Math.min(2.35, base - 0.35), beamH: 0.08,
-          railCol: deck, skirtCol: HP.shade(deck, 0.7), stepCol: deck,
-          roof: { kind: "flat", roof: ALU, h: 0.05, fascia: stripe } });
+        H.porch(df, -pw / 2, pw / 2, dep, { deckCol: deck, boards: deck, postCol: ALU, post: 0.06, bay: pw, beamB: 2.2, beamH: 0.06,
+          railCol: deck, skirtCol: HP.shade(deck, 0.7), stepCol: deck });
+        // the awning: pressed pans in two colours, falling to the posts, a scalloped valance along the front
+        const a0 = -pw / 2 - 0.25, a1 = pw / 2 + 0.25, yW = Math.min(base - 0.12, 2.62), yF = 2.28, o1 = dep + 0.22, n = Math.round((a1 - a0) / (lite ? 0.42 : 0.21)), pan = (a1 - a0) / n;
+        if (H.free) for (let i = 0; i < n; i++) {
+          const t0 = a0 + i * pan, t1 = t0 + pan, c = i & 1 ? TRIM : stripe, up = [H.nrm(df)[0] * 0.2, 1, H.nrm(df)[2] * 0.2], P = function (t, u, d) { return H.at(df, t, yW + (yF - yW) * u + (d || 0), SK + (o1 - SK) * u); };
+          H.mesh.poly([P(t0, 0), P(t1, 0), P(t1, 1), P(t0, 1)], up, c); H.mesh.poly([P(t0, 0, -0.02), P(t1, 0, -0.02), P(t1, 1, -0.02), P(t0, 1, -0.02)], [0, -1, 0], c, 0.62);
+          if (!lite) H.mesh.poly([P(t1 - 0.012, 0, 0.022), P(t1 + 0.012, 0, 0.022), P(t1 + 0.012, 1, 0.022), P(t1 - 0.012, 1, 0.022)], up, c, 1.08);
+          const m = (t0 + t1) / 2, V = function (t, y) { return H.at(df, t, y, o1); }, vp = [V(t0, yF + 0.02), V(t0, yF - 0.12), V(m, yF - 0.17), V(t1, yF - 0.12), V(t1, yF + 0.02)];
+          H.mesh.poly(vp, H.nrm(df), c); H.mesh.poly(vp, [-H.nrm(df)[0], 0, -H.nrm(df)[2]], c, 0.6);
+        }
+        else H.fb(df, a0, a1, yF, yF + 0.06, 0, o1, stripe);
       }
 
       if (!H.noDoor && !H.driveIn) H.doorstep(SK, { side: H.sign(0x7108), clear: 0.16, y: H.DECK, potClear: 0.75 });
+
+      // ---- THE BACK DOOR, where the floor really is: three wooden steps up to a landing, a rail on one side ---------
+      if (bDoor) {
+        const f = back, t = bT, c = HP.shade(body, 0.8), W = 0.52, L = 0.95, s = H.sign(0x710e);
+        H.mb(f, t - 0.5, t + 0.5, FLOOR, FLOOR + 1.98, SK, SK + 0.05, ALU); H.mb(f, t - 0.41, t + 0.41, FLOOR + 0.02, FLOOR + 1.9, SK + 0.05, SK + 0.062, c);
+        H.mb(f, t - 0.24, t + 0.24, FLOOR + 1.2, FLOOR + 1.65, SK + 0.062, SK + 0.07, 0x39434a); H.mb(f, t - s * 0.34 - 0.03, t - s * 0.34 + 0.03, FLOOR + 0.92, FLOOR + 1.02, SK + 0.062, SK + 0.12, 0xb9bcbd);
+        H.fb(f, t - W, t + W, FLOOR - 0.09, FLOOR - 0.045, SK, L, deck);
+        for (const q of [-1, 1]) for (const o of [0.2, L - 0.1]) H.fb(f, t + q * (W - 0.05) - 0.045, t + q * (W - 0.05) + 0.045, -0.2, FLOOR - 0.09, o - 0.045, o + 0.045, HP.shade(deck, 0.85));
+        for (let i = 0; i < 3; i++) H.fb(f, t - W + 0.04, t + W - 0.04, FLOOR - 0.27 - i * 0.18 + 0.04, FLOOR - 0.27 - i * 0.18 + 0.085, L + i * 0.26 - 0.02, L + (i + 1) * 0.26, deck);
+        for (const q of [-1, 1]) if (H.free) H.tubeF(f, [t + q * (W - 0.07), FLOOR - 0.2, L], [t + q * (W - 0.07), -0.05, L + 0.78], 0.05, HP.shade(deck, 0.8), 4);
+        const r = t + s * (W - 0.05);
+        for (const o of [0.2, L - 0.1]) H.fb(f, r - 0.035, r + 0.035, FLOOR - 0.045, FLOOR + 0.9, o - 0.035, o + 0.035, deck);
+        H.fb(f, r - 0.05, r + 0.05, FLOOR + 0.86, FLOOR + 0.91, 0.12, L, deck); H.fb(f, r - 0.02, r + 0.02, FLOOR + 0.42, FLOOR + 0.51, 0.12, L, deck);
+        if (H.free) { H.tubeF(f, [r, FLOOR + 0.88, L - 0.05], [r, FLOOR + 0.32, L + 0.76], 0.03, deck, 4); H.fb(f, r - 0.035, r + 0.035, -0.2, FLOOR + 0.34, L + 0.7, L + 0.77, deck); }
+        H.platF(f, t - W, t + W, SK, L, FLOOR - 0.045); for (let i = 0; i < 3; i++) H.platF(f, t - W, t + W, L + i * 0.26, L + (i + 1) * 0.26, FLOOR - 0.185 - i * 0.18);
+        H.solidF(f, r - 0.05, r + 0.05, 0, FLOOR + 0.9, 0.12, L); H.busy.push({ s: f.s, t0: t - 0.7, t1: t + 0.7, y0: 0, y1: 2.7 });
+      }
 
       // ---- PROPANE CYLINDERS by one end wall, the drawbar under the other ----------------------
       const ends = H.faces.filter(function (f) { return f.s !== df.s && f.s !== (df.s ^ 1); });

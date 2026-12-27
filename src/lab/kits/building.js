@@ -30,6 +30,7 @@
 CBZ.lab.kit("building", {
   about: "a facade style on a real lot with footway and road; probe measures the spill past the lot line",
   uses: ["street", "building"],
+  files: ["src/world/propkit.js", "src/world/propmodels.js", "src/world/propmodels_country.js", "src/world/propmodels_yard.js"],      // (a court: dress=court:5)
   params: { style: "brick", lot: "30x30" },
   duration: 0.5,
   mode: "city",                      // (a shop's front is the city's own: buildings.js cityRetail)

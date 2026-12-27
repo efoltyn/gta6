@@ -7148,7 +7148,9 @@
     surf = surfacesOf(dressedKit, [frontHex, color], bareWall, kitFaced);
     if (surf) wallOpt.skin = surf.wall;
     // between the bars of a metal front its own metal shows, not the paint of a shell nobody sees
-    const shellHex = surf && surf.wall === CBZ.wallSkin.KIND.metal && frontHex != null ? shadeHex(frontHex, 0.8) : color;
+    // (a grammar with a wall of its own paints the shell under it: what shows in the window reveals and inside the parapet is that wall)
+    const ownPal = kitDressedDef && !fine && CBZ.HOUSE_PARTS && CBZ.HOUSE_PARTS.palAt(ox, oz);
+    const shellHex = ownPal && ownPal.body != null && !ownPal.own ? ownPal.body : surf && surf.wall === CBZ.wallSkin.KIND.metal && frontHex != null ? shadeHex(frontHex, 0.8) : color;
 
     if (late()) { yield; pace(true); }
     // ---- 2. THE OPENINGS ------------------------------------------------------
@@ -11312,6 +11314,11 @@
       if (!def || storeys < (def.minStoreys || 0) || storeys > (def.maxStoreys || Infinity)) return null;
       return { style: id };
     }
+    // a house of flats has no shop under it: facades/walkup.js, in the street's own colour (the projects' tall slabs stay slabs)
+    function flatsDress(lot, storeys) {
+      const d = streetDress(lot, storeys, false), def = CBZ.facadeDef && CBZ.facadeDef("walkup");
+      return d && def && storeys >= def.minStoreys && storeys <= def.maxStoreys && (d.style === "brick" || d.style === "stone" || d.style === "brutalist" && storeys <= 5) ? { style: "walkup" } : d;
+    }
     function streetWall(lot) { return pick2(streetStyle(lot).walls, lot); }
     // the street's build line, deep enough for its facades (streetSetbackFor)
     function streetSetback(lot) { return streetSetbackFor(streetStyle(lot), lot.cx, lot.cz, lot.w, lot.d); }
@@ -12063,7 +12070,7 @@
            sight (core/citystream.js). The shell never drew from the city rng,
            so every later lot gets exactly the draws it always did. Listed
            homes (the property ladder) are always built. */
-        standBack(storeys, { district: dk, facade: "office", dress: streetDress(lot, storeys, false) || false });
+        standBack(storeys, { district: dk, facade: "office", dress: flatsDress(lot, storeys) || false });
         const HS = CBZ.slice;
         /* A HOUSE STREET'S HOME IS A HOUSE ON A LOT (city/house_yard.js).
            Northpoint and Crownhill wear house grammars, and every one of their
@@ -12110,7 +12117,7 @@
             const bb = makeBuilding(root, hl ? hl.x : lotRef.cx, hl ? hl.z : lotRef.cz, wC, dC, stC, colC, sideC,
               hl ? { district: dkC, facade: "office", dress: streetDress(lotRef, stC, false) || false, stairs: houseK ? false : undefined,
                      backDoor: houseK?.backDoor?.(wC,dC,stC,sideC,hl.x,hl.z,null,lotRef), houseNumber: lotRef.address ? lotRef.address.num : undefined }
-                 : { district: dkC, facade: "office", dress: streetDress(lotRef, stC, false) || false, reach: sbC, houseNumber: lotRef.address ? lotRef.address.num : undefined, party: partyC });
+                 : { district: dkC, facade: "office", dress: flatsDress(lotRef, stC) || false, reach: sbC, houseNumber: lotRef.address ? lotRef.address.num : undefined, party: partyC });
             const topY2 = (stC - 1) * FH;
             const pool2 = (!houseK && tierC.tier >= 4 && stC >= 3) ? Math.max(1, Math.min(stC - 2, stC - 2)) : -1;
             const hbx = hl ? hl.x : lotRef.cx, hbz = hl ? hl.z : lotRef.cz;
@@ -12166,7 +12173,7 @@
         // parcel after the loop instead.
         if (!listed && (!P || use === "motel") && CBZ.cityMotelClaim && CBZ.cityMotelClaim(city, null, lot, storeys * FH)) { placed.push(lot); continue; }
         const b = yield* makeBuilding.steps(root, lot.cx, lot.cz, w, d, storeys, color, side,
-          { district: dk, facade: "office", dress: streetDress(lot, storeys, false) || false, reach: setback, houseNumber: addrNum, party: party });
+          { district: dk, facade: "office", dress: flatsDress(lot, storeys) || false, reach: setback, houseNumber: addrNum, party: party });
         // THE HOME lives on the TOP floor — home.floorY below — which is where
         // the Zillow tour / safehouse elevator actually lands.
         const topY = (storeys - 1) * FH;

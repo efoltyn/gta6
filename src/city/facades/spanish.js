@@ -13,7 +13,7 @@
   "use strict";
   const CBZ = window.CBZ;
   if (!CBZ || !CBZ.registerFacade) return;
-  const STUCCO = [0xe4dcc8, 0xe0d4ba, 0xe6d8c2, 0xdcccb0], TILE = [0xa85a38, 0xb0653f, 0x9a5236], WOOD = 0x4e3524, IRON = 0x1e1f22;
+  const STUCCO = [0xe4dcc8, 0xe0d4ba, 0xe6d8c2, 0xdcccb0], TILE = [0x7e3d25, 0x88472c, 0x733622], WOOD = 0x4e3524, IRON = 0x1e1f22;
 
   CBZ.registerFacade("spanish", {
     label: "Spanish Colonial",
