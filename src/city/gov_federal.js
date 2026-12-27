@@ -201,7 +201,7 @@
         // the side the leaf swings to: `into` is +1 toward +d (or +t)
         const nd = lat ? (runX ? A.nz : A.nx) : PF.s * (runX ? A.tz : A.tx);
         const hinge = h01(PF.h.ox + q.x, PF.h.oz + q.z, 0xD00 + PF.k) < 0.5 ? -1 : 1;
-        try { K.freeDoor(PF.h, PF.y, q.x, q.z, runX, Math.min(w - 0.04, 1.14), DOOR_H - 0.03, P.wood, hinge, (nd * op.into) >= 0 ? 1 : -1, "the door"); AUD.doors++; }
+        try { (w >= 1.6 && K.freeDoorway || K.freeDoor)(PF.h, PF.y, q.x, q.z, runX, w - 0.04, DOOR_H - 0.03, P.wood, hinge, (nd * op.into) >= 0 ? 1 : -1, "the door"); AUD.doors++; }
         catch (e) {}
       } else { doorKeep(PF, q.x, q.z, runX, w); AUD.openings++; }
       u = op.c + op.w / 2;

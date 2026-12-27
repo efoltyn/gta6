@@ -2141,31 +2141,10 @@
       const P = pieceFrame(x, z, yaw || 0), y = B.fy;
       // u runs the table's length: swap so the long side lies across `yaw`
       const L = 2.34, Wd = 1.3, top = y + 0.8;
-      const Q = Frame(P.ox, P.oz, P.ax, P.az, P.nx, P.nz);
-      for (let a = -1; a <= 1; a += 2) for (let c = -1; c <= 1; c += 2)
-        Q.box(B, a * (L / 2 - 0.16), c * (Wd / 2 - 0.14), y, 0.14, 0.62, 0.14, C.walnut);           // legs
-      Q.box(B, 0, 0, y + 0.52, L - 0.1, 0.1, Wd - 0.1, 0x3a2618);                                  // stretcher frame
-      Q.box(B, 0, 0, y + 0.62, L, 0.15, Wd, C.walnut, { solid: true });                            // apron / body
-      Q.box(B, 0, 0, top - 0.03, L - 0.24, 0.03, Wd - 0.24, C.felt);                               // the bed
-      for (let s = -1; s <= 1; s += 2) {
-        Q.box(B, 0, s * (Wd / 2 - 0.09), top - 0.03, L - 0.24, 0.05, 0.06, 0x1a5a38);               // long cushions
-        Q.box(B, s * (L / 2 - 0.09), 0, top - 0.03, 0.06, 0.05, Wd - 0.24, 0x1a5a38);               // short cushions
-        Q.box(B, 0, s * (Wd / 2 - 0.03), top - 0.03, L, 0.06, 0.06, 0x5a3a24);                     // rail caps
-        Q.box(B, s * (L / 2 - 0.03), 0, top - 0.03, 0.06, 0.06, Wd, 0x5a3a24);
-      }
-      for (let a = -1; a <= 1; a++) for (let c = -1; c <= 1; c += 2)                                 // six pockets
-        Q.box(B, a * (L / 2 - 0.11), c * (Wd / 2 - 0.11), top - 0.025, 0.1, 0.03, 0.1, 0x0c0c0c);
-      // the rack of fifteen, and the cue ball at the head spot
-      const bc = [0xe8c23a, 0x2a4f9a, 0xb3342e, 0x5a2a7a, 0xe07a2a, 0x1f6b43, 0x7a1f1f, 0x111111];
-      let i = 0;
-      for (let row = 0; row < 5; row++) for (let k = 0; k <= row; k++) {
-        const u = 0.45 + row * 0.05, v = (k - row / 2) * 0.058;
-        Q.box(B, u, v, top, 0.055, 0.055, 0.055, bc[i % bc.length]);
-        i++;
-      }
-      Q.box(B, -0.58, 0, top, 0.055, 0.055, 0.055, 0xf4f2ea);
-      // cues: on a rack on the nearest wall if there is one within reach,
-      // otherwise laid across the rails
+      const alongX = Math.abs(P.ax) > 0.5;
+      B.kit("pooltable", x, y, z, yaw || 0, { len: L, wide: Wd, cloth: C.felt, wood: C.walnut });
+      B.solid(x - (alongX ? L : Wd) / 2, x + (alongX ? L : Wd) / 2, z - (alongX ? Wd : L) / 2, z + (alongX ? Wd : L) / 2, y, top + 0.02);
+      // the cues' rack on the nearest wall within reach
       const S = shellOf(B);
       const cands = [
         { d: x - S.x0, ok: true, wx: S.x0, axis: "x", s: 1 }, { d: S.x1 - x, ok: true, wx: S.x1, axis: "x", s: -1 },
@@ -2173,18 +2152,7 @@
       ].filter(function (c) { return c.ok && c.d > 0.9 && c.d < 2.8; }).sort(function (a, b) { return a.d - b.d; });
       if (cands.length) {
         const c = cands[0];
-        const hx = c.axis === "x" ? c.wx + c.s * 0.03 : x, hz = c.axis === "z" ? c.wz + c.s * 0.03 : z;
-        if (c.axis === "x") {
-          box(B, hx, y + 0.35, hz, 0.04, 0.06, 0.62, C.walnut);
-          box(B, hx, y + 1.5, hz, 0.04, 0.08, 0.62, C.walnut);
-          for (let q = 0; q < 3; q++) box(B, hx + c.s * 0.04, y + 0.36, hz - 0.2 + q * 0.2, 0.025, 1.42, 0.025, q === 1 ? 0x8a6a3a : 0xc9a06a);
-        } else {
-          box(B, hx, y + 0.35, hz, 0.62, 0.06, 0.04, C.walnut);
-          box(B, hx, y + 1.5, hz, 0.62, 0.08, 0.04, C.walnut);
-          for (let q = 0; q < 3; q++) box(B, hx - 0.2 + q * 0.2, y + 0.36, hz + c.s * 0.04, 0.025, 1.42, 0.025, q === 1 ? 0x8a6a3a : 0xc9a06a);
-        }
-      } else {
-        for (let s = -1; s <= 1; s += 2) Q.box(B, -0.1, s * (Wd / 2 - 0.03), top + 0.03, 1.45, 0.025, 0.025, 0xc9a06a);
+        B.kit("cuerack", c.axis === "x" ? c.wx : x, y, c.axis === "z" ? c.wz : z, c.axis === "x" ? c.s * Math.PI / 2 : c.s > 0 ? 0 : Math.PI, { wood: C.walnut });
       }
       B.light(x, z, { kind: "pendant", drop: pendantDrop(B, 1.75), r: 3.2, i: 0.55, shade: 0x1f4a33, color: 0xfff0d0 });
     });

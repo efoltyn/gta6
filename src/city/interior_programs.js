@@ -770,8 +770,8 @@
   function freeDoorway(h, y, lx, lz, runX, w, hh, hex, hinge, side, label, k) {
     if (w < 1.6) return freeDoor(h, y, lx, lz, runX, w, hh, hex, hinge, side, label, k);
     const ux = runX ? 1 : 0, uz = runX ? 0 : 1, q = w / 4;
-    const a = freeDoor(h, y, lx - ux * q, lz - uz * q, runX, w / 2, hh, hex, -1, side, label, k);
-    const b = freeDoor(h, y, lx + ux * q, lz + uz * q, runX, w / 2, hh, hex, 1, side, label, k);
+    const a = freeDoor(h, y, lx - ux * q, lz - uz * q, runX, w / 2 + 0.014, hh, hex, -1, side, label, k);      // (6 mm between the leaves)
+    const b = freeDoor(h, y, lx + ux * q, lz + uz * q, runX, w / 2 + 0.014, hh, hex, 1, side, label, k);
     if (a && b) { a.pair = b; b.pair = a; b.id += "b"; }
     return a || b;
   }
@@ -5990,14 +5990,14 @@
     return 1;
   }
   // a grand piano: legs, case, lid propped, keyboard, a bench (seat anchor)
+  // an office_kit or rec_kit piece standing in a state room, its own collider with it
+  function stateKit(F, name, d, l, yaw, o) {
+    const K = CBZ.officeKit, p = F.P(d, l);
+    try { return !!(K && K[name] && K[name](F.h.b.lbox, p.x, F.r.y, p.z, Math.sin(yaw), Math.cos(yaw), o || {})); } catch (e) { return false; }
+  }
   function stateGrandPiano(F, d, l, dirD) {
     const s = dirD || 1;                       // the keyboard faces -s along d
-    for (const q of [[-0.65, -0.55], [-0.65, 0.55], [0.75, 0]]) F.box(d + s * q[0], l + q[1], 0, 0.62, 0.08, 0.08, SP.black);
-    F.box(d, l, 0.62, 0.98, 1.9, 1.45, SP.black, SOLID);
-    F.box(d + s * 0.2, l, 0.98, 1.02, 1.5, 1.4, SP.black);
-    F.box(d + s * 0.1, l + 0.62, 1.02, 1.62, 1.2, 0.04, SP.black);            // the propped lid, on edge
-    F.box(d - s * 1.02, l, 0.74, 0.82, 0.16, 1.3, 0xeeeae0);                   // keys
-    F.box(d - s * 1.02, l, 0.82, 0.84, 0.08, 1.3, SP.black);
+    stateKit(F, "piano", d, l, F.face(-s, 0));
     const bp = F.P(d - s * 1.55, l);
     presidentialPiece("bench", F.r, F.h, bp.x, bp.z, F.face(s, 0), { len: 0.9, back: false, tone: "exec" });
   }
@@ -7001,11 +7001,7 @@
     // gym: a rubber floor, two machines, a rack, a bench, a mirror wall
     const gyD = (dC1 + D) / 2, gyC = (lCoreE + lK0) / 2;
     for (const e of [-1, 1]) {
-      const l = gyC + e * 3.0;
-      F.box(gyD, l, 0, 0.26, 1.9, 0.8, SP.black, SOLID);                         // treadmill deck
-      F.box(gyD, l, 0.26, 0.28, 1.6, 0.55, 0x3a3d42);
-      F.box(gyD - 0.85, l, 0.24, 1.2, 0.08, 0.7, SP.black);                     // console post, under the console
-      F.box(gyD - 0.85, l, 1.2, 1.35, 0.3, 0.7, 0x2a2f37);
+      stateKit(F, "treadmill", gyD, gyC + e * 3.0, F.face(1, 0));
     }
     statePiece(F, "shelf", D - 0.45, gyC, F.face(-1, 0), { len: 2.0, h: 1.2 });
     usable += presidentialUse(statePiece(F, "bench", gyD, gyC, F.face(0, 1), { len: 1.3, back: false, tone: "exec" }));
@@ -7019,9 +7015,7 @@
     stateDome(F, bdD, bdC, BD);
     // games room: a billiard table, a card table, a sofa
     const grD = (dC1 + D) / 2, grC = (lK1 + HW) / 2;
-    for (const q of [[-1.1, -0.55], [-1.1, 0.55], [1.1, -0.55], [1.1, 0.55]]) F.box(grD + q[1], grC - 1.5 + q[0], 0, 0.62, 0.12, 0.12, SP.walnut);
-    F.box(grD, grC - 1.5, 0.62, 0.78, 1.45, 2.7, SP.walnut, SOLID);
-    F.box(grD, grC - 1.5, 0.78, 0.80, 1.25, 2.5, 0x2f6b45);
+    stateKit(F, "pooltable", grD, grC - 1.5, F.face(1, 0), { len: 2.7, wide: 1.5, cloth: 0x2f6b45 });
     usable += presidentialUse(statePiece(F, "table", grD, grC + 3.2, F.latD, { len: 1.1, deep: 1.1, seats: 4, tone: "exec" }));
     usable += presidentialUse(statePiece(F, "sofa", D - 0.7, grC - 1.5, F.face(-1, 0), { len: 2.4, tone: "exec" }));
     stateChandelier(F, grD, grC - 1.5, 0.8, GR);
@@ -7825,10 +7819,46 @@
       if (s0 != null && b - s0 > 0.3) out.push([s0, b]);
       return out;
     }
-    // a doorway in a partition: jambs, head, and the leaf standing open against
-    // the wall on the room side. `alongLat` = the wall runs laterally.
+    // the same footprints in this frame's own depth and lateral, grown by `pad`
+    function reservedRects(pad) {
+      const o = A.at(0, 0), out = [];
+      for (const q of (h.b.shaftRects || []).concat(h.b.keepRects || [])) {
+        const D = [], L = []; for (const x of [q.x0, q.x1]) for (const z of [q.z0, q.z1]) { D.push((x - o.x) * A.nx + (z - o.z) * A.nz); L.push((x - o.x) * A.tx + (z - o.z) * A.tz); }
+        out.push({ d0: Math.min.apply(null, D) - pad, d1: Math.max.apply(null, D) + pad, l0: Math.min.apply(null, L) - pad, l1: Math.max.apply(null, L) + pad });
+      }
+      return out;
+    }
+    // [d0..d1] x [l0..l1] less those rects, as plain rects
+    function cutField(d0, d1, l0, l1, R) {
+      const out = [], ds = [d0, d1]; R = R.filter(function (q) { return q.d1 > d0 && q.d0 < d1 && q.l1 > l0 && q.l0 < l1; });
+      for (const q of R) for (const v of [q.d0, q.d1]) if (v > d0 && v < d1) ds.push(v);
+      ds.sort(function (a, b) { return a - b; });
+      for (let i = 0; i + 1 < ds.length; i++) {
+        const a = ds[i], b = ds[i + 1], m = (a + b) / 2; if (b - a < 0.05) continue;
+        let u = l0; for (const q of R.filter(function (q) { return q.d0 < m && q.d1 > m; }).sort(function (p, q) { return p.l0 - q.l0; })) { if (q.l0 - u > 0.05) out.push([a, b, u, q.l0]); u = Math.max(u, q.l1); }
+        if (l1 - u > 0.05) out.push([a, b, u, l1]);
+      }
+      return out;
+    }
+    // what a bare partition is really made of and hung with: board joints both
+    // sides, a post where it stops short of the stair, and on the corridor side
+    // of a long one a notice board and the floor's extinguisher
+    function dressRun(lat, c, q, into, lo, hi, D0) {
+      const at = function (v, u) { return lat ? A.at(c + v, u) : A.at(u, c + v); }, len = q[1] - q[0], t = PWT / 2;
+      for (const e of [0, 1]) if (Math.abs(q[e] - (e ? hi : lo)) > 0.3 && !D0.some(function (g) { return Math.abs(q[e] - g) < 0.3; })) {
+        B(at(0, q[e]), 0, 0.26, ceil, 0.26, P.wall, { solid: true, los: true, inner: true, edge: -0.3 }); B(at(0, q[e]), 0, 0.29, 0.1, 0.29, P.bezel, { edge: -0.3 });
+      }
+      const n = Math.round(len / 1.2);
+      for (let i = 1; i < n; i++) for (const s of [-1, 1]) { const u = q[0] + len * i / n; B(at(s * (t + 0.001), u), 0.1, lat ? 0.012 : 0.004, ceil - 0.1, lat ? 0.004 : 0.012, 0x70777e, { edge: -0.3 }); }
+      if (len < 3.4) return;
+      const to = lat ? (into > 0 ? "out" : "in") : (into > 0 ? "-" : "+"), put = function (name, u, o) { const v = c - into * (t + 0.004); kit(name, lat ? v : u, lat ? u : v, to, Object.assign({ edge: -0.2 }, o)); };
+      put("board", (q[0] + q[1]) / 2, { up: 1.55, w: Math.min(2.0, len - 1.6), h: 1.0 });
+      put("extinguisher", Math.abs(q[0] - lo) < 0.3 ? q[1] - 0.5 : q[0] + 0.5, { up: 0.35 });
+    }
+    // a doorway in a partition: jambs, head, and a real door shut in it.
+    // `alongLat` = the wall runs laterally.
     function doorway(D, l, gw, alongLat, into) {
-      const hd = 2.25, lf = Math.min(1.0, gw - 0.18);
+      const hd = 2.25;
       for (const s of [-1, 1]) {
         if (alongLat) B(A.at(D, l + s * (gw / 2 + 0.04)), 0, 0.08, hd, PWT + 0.05, FED.steel);
         else B(A.at(D + s * (gw / 2 + 0.04), l), 0, PWT + 0.05, hd, 0.08, FED.steel);
@@ -7842,7 +7872,7 @@
       const runX = alongLat ? Math.abs(A.tx) > 0.5 : Math.abs(A.nx) > 0.5;
       const hinge = alongLat ? -Math.sign(runX ? A.tx : A.tz) : -Math.sign(runX ? A.nx : A.nz);
       const side = (alongLat ? Math.sign(runX ? A.nz : A.nx) : Math.sign(runX ? A.tz : A.tx)) * (into || 1);
-      freeDoor(h, r.y, c.x, c.z, runX, Math.min(gw - 0.04, lf + 0.14), hd - 0.03, P.wood, hinge || -1, side || 1, "the door");
+      freeDoorway(h, r.y, c.x, c.z, runX, gw - 0.04, hd - 0.03, P.wood, hinge || -1, side || 1, "the door");   // (a wide opening gets its pair)
     }
     // SOLID partitions from the floor to the slab, each doorway cased.
     // wallLat: runs laterally at depth D from lat l0..l1; gaps are lateral centres.
@@ -7856,9 +7886,10 @@
         if (b - a > 0.12) for (const q of clearRuns(a, b, function (t) { return A.at(D, t); })) {
           B(A.at(D, (q[0] + q[1]) / 2), 0, q[1] - q[0], ceil, PWT, P.wall, { solid: true, los: true, inner: true, edge: -0.3 });
           B(A.at(D - (into || 1) * 0.1, (q[0] + q[1]) / 2), 0, q[1] - q[0], 0.10, 0.03, P.bezel, { edge: -0.3 });   // skirting
+          dressRun(true, D, q, into || 1, lo, hi, cuts.reduce(function (L, g) { L.push(g - gw / 2, g + gw / 2); return L; }, []));
         }
         if (g <= hi) {
-          B(A.at(D, g), 2.33, gw + 0.02, ceil - 2.33, PWT, P.wall, { solid: true, edge: -0.3 });  // over the door
+          B(A.at(D, g), 2.33, gw + 0.02, ceil - 2.33, PWT, P.wall, { solid: true, los: true, inner: true, edge: -0.3 });  // over the door
           doorway(D, g, gw, true, into || 1);
         }
         a = g + gw / 2;
@@ -7875,33 +7906,57 @@
         if (b - a > 0.12) for (const q of clearRuns(a, b, function (t) { return A.at(t, l); })) {
           B(A.at((q[0] + q[1]) / 2, l), 0, PWT, ceil, q[1] - q[0], P.wall, { solid: true, los: true, inner: true, edge: -0.3 });
           B(A.at((q[0] + q[1]) / 2, l - (into || 1) * 0.1), 0, 0.03, 0.10, q[1] - q[0], P.bezel, { edge: -0.3 });
+          dressRun(false, l, q, into || 1, lo, hi, cuts.reduce(function (L, g) { L.push(g - gw / 2, g + gw / 2); return L; }, []));
         }
         if (g <= hi) {
-          B(A.at(g, l), 2.33, PWT, ceil - 2.33, gw + 0.02, P.wall, { solid: true, edge: -0.3 });
+          B(A.at(g, l), 2.33, PWT, ceil - 2.33, gw + 0.02, P.wall, { solid: true, los: true, inner: true, edge: -0.3 });
           doorway(g, l, gw, false, into || 1);
         }
         a = g + gw / 2;
       }
     }
-    // A CEILING over a room: an acoustic tile field hung 6 cm under the slab,
-    // a bulkhead fascia round its free edges (so a cloud over part of a plate
-    // reads as built, not as a floating sheet), and linear lights run along
-    // the depth. `n` lights, `dark` for the watch floor.
+    // A CEILING over a room: an acoustic tile field in its T-bar grid hung 6 cm
+    // under the slab, cut back round the stair and the lift with a trim on every
+    // cut edge, and linear lights in housings along the depth. `n` lights,
+    // `dark` for the watch floor.
     function ceiling(d0, d1, l0, l1, n, dark, ei) {
-      const md = (d0 + d1) / 2, ml = (l0 + l1) / 2, dd = d1 - d0, ll = l1 - l0;
-      const cy = ceil - 0.085;
-      B(A.at(md, ml), cy, ll, 0.025, dd, dark ? FED.ceilDark : FED.ceilTile, { edge: -0.5 });
-      // fascia (only where the cloud does not meet a wall of the room)
-      B(A.at(d0 + 0.04, ml), ceil - 0.40, ll, 0.34, 0.08, P.wall, { edge: -0.5 });
-      B(A.at(d1 - 0.04, ml), ceil - 0.40, ll, 0.34, 0.08, P.wall, { edge: -0.5 });
-      B(A.at(md, l0 + 0.04), ceil - 0.40, 0.08, 0.34, dd, P.wall, { edge: -0.5 });
-      B(A.at(md, l1 - 0.04), ceil - 0.40, 0.08, 0.34, dd, P.wall, { edge: -0.5 });
+      const cy = ceil - 0.085, R = reservedRects(0.3), hx = dark ? FED.ceilDark : FED.ceilTile, bar = dark ? P.bezel : FED.steel, G = CBZ.isMobileDevice ? 2.4 : 1.2;
+      for (const f of cutField(d0, d1, l0, l1, R)) {
+        const md = (f[0] + f[1]) / 2, ml = (f[2] + f[3]) / 2, dd = f[1] - f[0], ll = f[3] - f[2];
+        B(A.at(md, ml), cy, ll, 0.025, dd, hx, { edge: -0.5 });
+        for (let u = Math.ceil((f[2] + 0.1 - l0) / G) * G + l0; u < f[3] - 0.1; u += G) B(A.at(md, u), cy - 0.006, 0.024, 0.007, dd, bar, { edge: -0.5 });
+        for (let u = Math.ceil((f[0] + 0.1 - d0) / G) * G + d0; u < f[1] - 0.1; u += G) B(A.at(u, ml), cy - 0.005, ll, 0.006, 0.024, bar, { edge: -0.5 });
+      }
+      for (const q of R) {                                    // the trim round a hole in it
+        const a = Math.max(d0, q.d0), b = Math.min(d1, q.d1), u = Math.max(l0, q.l0), v = Math.min(l1, q.l1);
+        if (b - a < 0.1 || v - u < 0.1) continue;
+        const free = function (lat, e, lo, hi) {                 // the stretches of an edge that no other hole swallows
+          let run = [[lo, hi]];
+          for (const w of R) if (w !== q && (lat ? w.d0 < e + 0.02 && w.d1 > e - 0.02 : w.l0 < e + 0.02 && w.l1 > e - 0.02)) { const c0 = lat ? w.l0 : w.d0, c1 = lat ? w.l1 : w.d1, o = []; for (const g of run) { if (c1 <= g[0] || c0 >= g[1]) { o.push(g); continue; } if (c0 - g[0] > 0.05) o.push([g[0], c0]); if (g[1] - c1 > 0.05) o.push([c1, g[1]]); } run = o; }
+          return run;
+        };
+        for (const e of [q.d0, q.d1]) if (e > d0 && e < d1) for (const g of free(true, e, u, v)) B(A.at(e, (g[0] + g[1]) / 2), cy - 0.03, g[1] - g[0] + 0.04, 0.115, 0.04, P.wall, { edge: -0.5 });
+        for (const e of [q.l0, q.l1]) if (e > l0 && e < l1) for (const g of free(false, e, a, b)) B(A.at((g[0] + g[1]) / 2, e), cy - 0.03, 0.04, 0.115, g[1] - g[0] + 0.04, P.wall, { edge: -0.5 });
+      }
       let lights = 0;
       for (let i = 0; i < n; i++) {
-        const l = l0 + ll * (i + 0.5) / n;
-        lights += lit(A.at(md, l), cy - 0.03, 0.14, 0.03, Math.max(1, dd - 1.6), P.light, ei == null ? 0.55 : ei);
+        const l = l0 + (l1 - l0) * (i + 0.5) / n;
+        for (const f of cutField(d0 + 0.8, d1 - 0.8, l - 0.12, l + 0.12, R)) {
+          if (f[3] - f[2] < 0.23 || f[1] - f[0] < 1) continue;
+          const md = (f[0] + f[1]) / 2, len = f[1] - f[0];
+          B(A.at(md, l), cy - 0.052, 0.22, 0.05, len, dark ? 0x14181e : 0xe6e8ea, { edge: -0.5 });
+          lights += lit(A.at(md, l), cy - 0.058, 0.15, 0.008, len - 0.08, P.light, ei == null ? 0.55 : ei);
+        }
       }
       return lights;
+    }
+    // the hall left outside a room of half-width `wh` whose front wall is at D0:
+    // its own pale ceiling, in front and down either side
+    function hall(D0, D1, wh, walled) {
+      const half = A.span / 2; let n = 0;
+      if (D0 > 0.8) n += ceiling(0.1, D0, -half + 0.05, half - 0.05, Math.max(2, Math.round(A.span / 6)), false, 0.5);
+      if (walled && half - wh > 0.5) for (const s of [-1, 1]) n += ceiling(D0, D1 - 0.1, s < 0 ? -half + 0.05 : wh + 0.08, s < 0 ? -wh - 0.08 : half - 0.05, 1, false, 0.5);
+      return n;
     }
     // A STANDARD: weighted base ON the floor, pole, finial, cloth hanging flat.
     function standard(d, l, side) {
@@ -7938,7 +7993,7 @@
       return a;
     }
     return { A: A, h: h, r: r, ceil: ceil, B: B, lit: lit, rug: rug, wallLat: wallLat, wallDep: wallDep,
-      ceiling: ceiling, standard: standard, piece: piece, kit: kit, planter: planter, seatAnchor: seatAnchor, clearRuns: clearRuns };
+      ceiling: ceiling, hall: hall, standard: standard, piece: piece, kit: kit, planter: planter, seatAnchor: seatAnchor, clearRuns: clearRuns };
   }
 
   // ---- (1) THE SECURITY LOBBY -------------------------------------------------
@@ -8096,18 +8151,20 @@
     }
     // ---- CONSOLE ROWS facing the wall ------------------------------------------
     const rowLen = Math.min(W - 3.4, 16), seat = 1.6;
-    const nSeat = Math.max(2, Math.floor(rowLen / seat));
+    // two banks of desks with the aisle up the middle; no two neighbours keep a desk the same way
+    const aisle = rowLen >= 2 * seat + 1.5 ? 1.5 : 0, nSeat = aisle ? 2 * Math.floor((rowLen - aisle) / 2 / seat) : Math.max(2, Math.floor(rowLen / seat));
     const firstRow = vwD - 5.2;
     let rows = 0;
     for (let d = firstRow; d > D0 + 4.2 && rows < 4; d -= 3.1, rows++) {
       const len = nSeat * seat;
       for (let i = 0; i < nSeat; i++) {
-        const sl = -len / 2 + seat * (i + 0.5);
-        F.kit("console", d, sl, "in", { v: rows * 5 + i * 2 });
-        const c = A.at(d - 0.9, sl);
-        if (!inRect(r, c.x, c.z, 0.4)) continue;
+        const sl = -len / 2 + seat * (i + 0.5) + (aisle ? (i < nSeat / 2 ? -aisle / 2 : aisle / 2) : 0);
+        const set = [0, 1, 3, 0, 2, 1, 4, 2, 3, 0, 1][(i * 4 + rows * 7) % 11];
+        if (!F.kit("console", d, sl, "in", { v: rows * 5 + i * 2, set: set, free: 0.5 })) continue;
+        const c = A.at(d - 0.9 - (set === 4 ? -0.2 : (i * 5 + rows * 3) % 4 * 0.06), sl + ((i * 3 + rows) % 3 - 1) * 0.07);
+        if (!inRect(r, c.x, c.z, 0.4) || !h.clear(c.x, c.z, 0.3)) continue;
         taskChair(h, c.x, r.y, c.z, A.nx, A.nz);                                     // facing the wall
-        anchors.push({ x: h.ox + c.x, y: r.y, z: h.oz + c.z, face: A.faceOut, lx: c.x, lz: c.z, cushionH: 0.45, floorBelow: 0 });
+        if (set !== 4) anchors.push({ x: h.ox + c.x, y: r.y, z: h.oz + c.z, face: A.faceOut, lx: c.x, lz: c.z, cushionH: 0.45, floorBelow: 0 });
       }
     }
     // ---- THE WATCH OFFICER at the back, looking over the rows ------------------
@@ -8118,7 +8175,8 @@
       F.kit("redphone", wd + 0.3, wl + 1.5, "out", { up: 1.32 });
     }
     // ---- THE CEILING: dark, with rows of linear light --------------------------
-    F.ceiling(D0 + 0.1, D1 - 0.1, -wh + 0.1, wh - 0.1, 4, true, 0.45);
+    F.ceiling(D0, D1 - 0.1, -wh + 0.1, wh - 0.1, 4, true, 0.45);
+    F.hall(D0, D1, wh, walled);
     // a guard inside the doors
     anchorAt(A, anchors, D0 + 1.2, A.lat(dl + 1.8, 1.0), A.faceOut, "guard", "foldarms");
     return { anchors: anchors };
@@ -8173,7 +8231,8 @@
         if (ch && ch.seats) F.seatAnchor(anchors, ch.seats[0]);
       }
     }
-    F.ceiling(D0 + 0.1, D1 - 0.1, -wh + 0.1, wh - 0.1, 3, false, 0.5);
+    F.ceiling(D0, D1 - 0.1, -wh + 0.1, wh - 0.1, 3, false, 0.5);
+    F.hall(D0, D1, wh, walled);
     // ---- outside the door: a pre-function group --------------------------------
     if (D0 > 5.5) {
       const pd = D0 - 2.6, pl = A.lat(dl + (dl > 0 ? -3.6 : 3.6), 2.0);
@@ -8215,7 +8274,8 @@
       if (s1 && s1.seats) for (const q of s1.seats) F.seatAnchor(anchors, q);
       F.planter(D0 + 0.8, A.lat(dl + (dl > 0 ? 1.4 : -1.4), 0.8), 0.9);
     }
-    F.ceiling(D0 + 0.1, D1 - 0.1, -wh + 0.1, wh - 0.1, 2, false, 0.5);
+    F.ceiling(D0, D1 - 0.1, -wh + 0.1, wh - 0.1, 2, false, 0.5);
+    F.hall(D0, D1, wh, walled);
     // ---- HIS OFFICE ------------------------------------------------------------
     const od = D2 - 2.4;
     F.rug((D1 + D2) / 2, 0, W - 0.6, D2 - D1 - 0.6, P.rug);
@@ -8287,7 +8347,7 @@
   function fedKit() {
     return _fedKit || (_fedKit = {
       shell: shell, approach: approach, fedFrame: fedFrame, anchorAt: anchorAt, taskChair: taskChair,
-      inRect: inRect, floorIndexOf: floorIndexOf, ceilingStrip: ceilingStrip, freeDoor: freeDoor,
+      inRect: inRect, floorIndexOf: floorIndexOf, ceilingStrip: ceilingStrip, freeDoor: freeDoor, freeDoorway: freeDoorway,
       P: P, FED: FED, PWT: PWT, cx: cx, cz: cz,
       rooms: {
         securitylobby: progSecurityLobby, opscenter: progOpsCenter, briefingroom: progBriefingRoom,

@@ -818,9 +818,18 @@
     k.lathe(x, seatY - 0.068, z, [[0.16, 0], [0.183, 0.006], [0.192, 0.022], [0.19, 0.04], [0.176, 0.056], [0.13, 0.066], [0.06, 0.068], [0.012, 0.064], [0, 0.063]], pad, "gloss", sg);
     k.torus(x, seatY - 0.026, z, 0.19, 0.0035, CH, "metal", Math.PI / 2, 0, 0, null, sg);
     if (!o.back) return;
-    const arc = new THREE.TorusGeometry(0.178, 0.022, 8, CBZ.isMobileDevice ? 8 : 16, 2.3); arc.rotateZ(Math.PI / 2 - 1.15); arc.scale(1, 1, 4.4); arc.rotateX(-Math.PI / 2);
-    k.push(arc, pad, "gloss", x, seatY + 0.17, z - 0.012);
-    for (const e of [-1, 1]) k.tube([[x + e * 0.1, seatY - 0.075, z - 0.13], [x + e * 0.115, seatY - 0.03, z - 0.2], [x + e * 0.11, seatY + 0.1, z - 0.185]], 0.009, CH, "metal", 8, 7);
+    // the back: one upholstered pad bent round the sitter, 6 cm thick, closed and rounded at both ends
+    const nA = CBZ.isMobileDevice ? 10 : 22, nC = CBZ.isMobileDevice ? 8 : 14, P = [], U = [], I = [];
+    for (let i = 0; i <= nA; i++) {
+      const t = i / nA * 2 - 1, a = t * 1.02, end = Math.max(0.02, Math.sqrt(1 - Math.pow(Math.max(0, (Math.abs(t) - 0.74) / 0.26), 2)));
+      for (let j = 0; j <= nC; j++) { const b = j / nC * Math.PI * 2, c = Math.cos(b), s1 = Math.sin(b), rr = 0.182 + Math.sign(c) * Math.pow(Math.abs(c), 0.6) * 0.03 * (0.45 + 0.55 * end), y = Math.sign(s1) * Math.pow(Math.abs(s1), 0.6) * 0.1 * (0.35 + 0.65 * end) * (Math.abs(t) === 1 ? 0.6 : 1); P.push(Math.sin(a) * rr, y, -Math.cos(a) * rr); U.push(0, 0); }
+    }
+    for (let i = 0; i < nA; i++) for (let j = 0; j < nC; j++) { const a = i * (nC + 1) + j, b = a + nC + 1; I.push(a, a + 1, b, b, a + 1, b + 1); }
+    for (const e of [0, nA]) { const o1 = e * (nC + 1), c = P.length / 3; let q = [0, 0, 0]; for (let j = 0; j < nC; j++) for (let d = 0; d < 3; d++) q[d] += P[(o1 + j) * 3 + d] / nC; P.push(q[0], q[1], q[2]); U.push(0, 0); for (let j = 0; j < nC; j++) e ? I.push(o1 + j, o1 + j + 1, c) : I.push(o1 + j + 1, o1 + j, c); }
+    const pg = new THREE.BufferGeometry(); pg.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); pg.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2)); pg.setIndex(I); pg.computeVertexNormals();
+    k.push(pg, pad, "gloss", x, seatY + 0.18, z - 0.012);
+    for (const e of [-1, 1]) k.cyl(x + e * 0.1, seatY + 0.16, z - 0.2, 0.02, 0.02, 0.008, CH, "metal", Math.PI / 2, 0, e * 0.5, 14);
+    for (const e of [-1, 1]) k.tube([[x + e * 0.1, seatY - 0.075, z - 0.13], [x + e * 0.108, seatY - 0.05, z - 0.21], [x + e * 0.104, seatY + 0.03, z - 0.222], [x + e * 0.1, seatY + 0.13, z - 0.212], [x + e * 0.1, seatY + 0.17, z - 0.196]], 0.009, CH, "metal", 14, 8);
   }
   CBZ.cityVenueFixtures = { backBar: backBar, barStool: barStool, BOTTLES: BOTTLES };
 
