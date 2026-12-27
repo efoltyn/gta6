@@ -83,14 +83,17 @@
   Hand.prototype.off = function () { this.on = false; return this; };
   Hand.prototype.step = function (dt) {
     const J = this.J, ch = J.B.ch;
-    if (this.own && ch && ch.parts) {
-      const leg = this.side === "l" ? ch.parts.ll : ch.parts.rl, low = leg && leg.userData && leg.userData.low;
+    if (this.own && ch && ch.parts && ch.parts.ll && ch.parts.rl) {
+      // the leg on this side of him, whatever the rig calls it: its knee if that is up, else the middle of the thigh
+      const y = ch.group.rotation.y, s = Math.sin(y), c = Math.cos(y);
+      ch.parts.ll.getWorldPosition(_v); ch.parts.rl.getWorldPosition(_w);
+      const leg = ((_v.x - _w.x) * c - (_v.z - _w.z) * s > 0) === (this.side === "l") ? ch.parts.ll : ch.parts.rl, low = leg.userData && leg.userData.low;
       if (low) {
-        const y = ch.group.rotation.y;
         low.getWorldPosition(this.p);
-        this.p.x += Math.sin(y) * 0.03; this.p.z += Math.cos(y) * 0.03; this.p.y += 0.055;
-        this.n.set(Math.sin(y) * 0.35, 1, Math.cos(y) * 0.35).normalize();
-        this.f.set(Math.sin(y), -0.45, Math.cos(y)).normalize();
+        const up = this.p.y - (J.B.pos.y || 0) > 0.26; if (!up) { leg.getWorldPosition(_v); this.p.lerp(_v, 0.45); }
+        this.p.x += s * (up ? 0.02 : 0.06); this.p.z += c * (up ? 0.02 : 0.06); this.p.y += up ? 0.062 : 0.02;
+        this.n.set(s * (up ? 0.35 : 1), up ? 1 : 0.35, c * (up ? 0.35 : 1)).normalize();
+        this.f.set(s, up ? -0.45 : -1, c).normalize();
       }
     }
     if (this.on && this.w <= 0.001) { this.q.copy(this.p); this.qn.copy(this.n); this.qf.copy(this.f); }

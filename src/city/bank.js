@@ -3220,7 +3220,7 @@
     }
   }
   function sealTrays(v) {
-    const TL = CBZ.cityTill, amount = vaultHolds(v).amount;
+    const TL = CBZ.cityTill; TL.lay?.(v.till.src); const amount = vaultHolds(v).amount;
     const cycle = TL.nextClear?.(v.till.src, "vault");
     const n = Math.min(v.trays.length, Math.max(1, Math.min(v.bays + 1, Math.ceil(amount / 80000)),
       Math.ceil(amount / CBZ.cashBags.BAG_FILL)));
@@ -3300,9 +3300,9 @@
     const v = t.v, src = v.till.src, point = v.till.point || "vault";
     // rob:true would clear the whole ledger even for a partial withdrawal.
     const amount = CBZ.cityTill.take(src, { max: Math.min(want, v.stock.cash[t.id]), point, by: "player" }).taken;
-    v.stock.cash[t.id] = amount ? v.stock.cash[t.id] - amount : 0;
+    if (!amount) { t.dry = true; return 0; }
+    v.stock.cash[t.id] -= amount;
     renderCash(v);
-    if (!amount) return 0;
     CBZ.cityStickup?.took(src, amount, point);
     if (!(CBZ.now - v._crimeT < 9000)) { v._crimeT = CBZ.now || 0; CBZ.cityCrime?.(180, { type: "armed-robbery", x: t.x, z: t.z }); }
     return amount;
@@ -3324,7 +3324,7 @@
   }
   function available(t) {
     const v = t.v;
-    if (!v.stock || !v.stock.cash[t.id] || v.trays[t.id] !== t) return false;
+    if (!v.stock || !v.stock.cash[t.id] || t.dry || v.trays[t.id] !== t) return false;
     // Stacked trays share a footprint. Only offer the next one there.
     return !v.trays.some(p => p.id < t.id && p.lat === t.lat && p.deep === t.deep && v.stock.cash[p.id]);
   }
@@ -3915,19 +3915,18 @@
     if (safeWired || !CBZ.interactions || !CBZ.interactions.registerFixtures) return;
     safeWired = true;
     // the deposit boxes up both sides of it, with a bar (city/boxwork.js): the next one in reach on each side
-    const BX = CBZ.boxWork;
-    if (BX) CBZ.interactions.registerFixtures({
+    CBZ.interactions.registerFixtures({
       id: "deposit-box", kind: "deposit-box", prio: 9, islands: true, thumb: true,
       list: function () {
         for (const v of VAULTS) if (v.walls && inVault(v)) return v.walls.filter(function (W) {
-          const i = W.job && !W.job.done ? -1 : BX.next(W, CBZ.player.pos); if (i < 0) return false;
+          const BX = CBZ.boxWork, i = W.job && !W.job.done ? -1 : BX.next(W, CBZ.player.pos); if (i < 0) return false;
           BX.at(W, i, W); W.ay = W.y; W.ar = 0.2; return true;
         });
         return null;
       },
       reach: function () { return 2.0; }, dot: function () { return 0.55; }, name: function () { return "Deposit boxes"; },
       verbs: [{ id: "box-force", slot: "e", prio: 5, bad: true, label: "Force a box", canShow: function () { return carries("Crowbar"); },
-        onSelect: function (W) { BX.force(null, W, { took: function (n) { CBZ.cityEcon.add(n, 1); if (CBZ.cityHudDirty) CBZ.cityHudDirty(); } }); } }],
+        onSelect: function (W) { CBZ.boxWork.force(null, W, { took: function (n) { CBZ.cityEcon.add(n, 1); if (CBZ.cityHudDirty) CBZ.cityHudDirty(); } }); } }],
     });
     CBZ.interactions.registerFixtures({
       id: "vault-cash", kind: "vault-cash", prio: 12, islands: true, thumb: true,

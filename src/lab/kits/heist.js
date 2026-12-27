@@ -22,6 +22,12 @@
                             down, the lid shut
                   bags      one bag at every fill, open and zipped, in a row
                   safes     every grade of safe, shut and open
+                  boxes     the strongroom's deposit boxes, with a bar (side= -1|1)
+                  home      your own safe: what he has on him goes in (wallet=),
+                            comes out (outAt= s), a bag off the pile beside it
+                            (bags= n, bagAt= s) and back onto it (stowAt= s)
+                  dye       bank money on his shoulder (pocket=1: in his jacket) in
+                            sight of the police until the dye pack goes off
            who    player | man      who works the door / the safe
            grade  box|wall|floor|office|strong
            how    insider | key | ear | pry | drill | hand | blast   (the safe)
@@ -30,14 +36,15 @@
            fp     1: through the player's own eyes
            front  1 | 0: the bag in front of him, or beside him
            liftAt s: he shuts the bag and shoulders it then (load, vault)
+           runAt  s: he runs off with it (stow, dye), until stopAt
    probe:  the ledger (what the room held, what is in bags, hands, on the
            floor, in the wallet): ok while the sum has not moved by a dollar. */
 CBZ.lab.kit("heist", {
   about: "vault door, safe, teller drawer, bags being loaded: by the player or a crewman; the probe counts every dollar",
   uses: ["person", "player", "gun", "car"],
-  files: ["src/city/economy.js", "src/city/shops.js", "src/city/bank.js", "src/city/bank_fitout.js", "src/city/boltwork.js", "src/city/tillwork.js", "src/city/inventory.js",
-    "src/city/itemassets.js", "src/city/keepers.js", "src/city/keys.js", "src/city/stickup.js", "src/systems/interactions.js", "src/city/interactions.js",
-    "src/systems/fphands.js", "src/systems/verbs.js", "src/systems/verbs_pickup.js", "src/systems/verbs_work.js", "src/city/moneywork.js", "src/city/heldroom.js", "src/city/crewbags.js", "src/city/carseats.js", "src/city/enginebay.js", "src/city/cartrunk.js", "src/systems/spatialgrid.js", "src/city/shopfloor.js", "src/city/gunstore.js", "src/entities/poses.js", "src/entities/carry.js", "src/entities/wornkit.js", "src/city/carryitems.js", "src/entities/npclife.js", "src/entities/footwear.js",
+  files: ["src/city/economy.js", "src/city/shops.js", "src/city/bank.js", "src/city/bank_fitout.js", "src/city/boltwork.js", "src/city/boxwork.js", "src/city/tillwork.js", "src/city/inventory.js",
+    "src/city/itemicons.js", "src/city/itemassets.js", "src/city/keepers.js", "src/city/keys.js", "src/city/stickup.js", "src/systems/interactions.js", "src/city/interactions.js",
+    "src/systems/fphands.js", "src/systems/verbs.js", "src/systems/verbs_pickup.js", "src/systems/verbs_work.js", "src/city/moneywork.js", "src/city/heldroom.js", "src/city/crewbags.js", "src/city/roomsafe.js", "src/city/cashstore.js", "src/city/carseats.js", "src/city/enginebay.js", "src/city/cartrunk.js", "src/systems/spatialgrid.js", "src/city/shopfloor.js", "src/city/gunstore.js", "src/entities/poses.js", "src/entities/carry.js", "src/entities/wornkit.js", "src/city/carryitems.js", "src/entities/npclife.js", "src/entities/footwear.js",
     "src/systems/volfx.js", "src/systems/breach.js", "src/systems/fpsmode.js", "src/systems/camera.js"],
   mode: "city",
   depth: 0,
@@ -77,7 +84,7 @@ CBZ.lab.kit("heist", {
     W.box = box;
     const counter = beat === "drawer" || beat === "till" || beat === "room";
     const bankish = beat === "drawer" || beat === "room";
-    const lot = W.lot = { kind: /^(vault|blast|load|crew)$/.test(beat) ? "bank" : beat === "till" ? "store" : "office", cx: 0, cz: 0, building: { w: HW, d: HW, wt: 0.3, FH: FH, ox: 0, oz: 0, name: "Harbour Trust", group: hall, floorTops: [0], door: { x: 0, z: -HW / 2, nx: 0, nz: 1 }, lbox: box } };
+    const lot = W.lot = { kind: /^(vault|blast|load|crew|boxes)$/.test(beat) ? "bank" : beat === "till" ? "store" : "office", cx: 0, cz: 0, building: { w: HW, d: HW, wt: 0.3, FH: FH, ox: 0, oz: 0, name: "Harbour Trust", group: hall, floorTops: [0], door: { x: 0, z: -HW / 2, nx: 0, nz: 1 }, lbox: box } };
     city.arena.lots.push(lot); city.arena.shopLots.push(lot);
     box(0, -0.047, 0, HW, 0.1, HW, 0x8d877c);
     if (beat !== "bags" && beat !== "safes") {
@@ -86,7 +93,7 @@ CBZ.lab.kit("heist", {
     }
     W.sum0 = +P.amount || (P.tier === "reserve" ? 4200000 : 640000);
     W.ledger = W.sum0;
-    const vaultBeat = /^(vault|blast|load|crew)$/.test(beat);
+    const vaultBeat = /^(vault|blast|load|crew|boxes)$/.test(beat);
     if (vaultBeat) {
       CBZ.cityTill.declare(lot, { kind: "bank", point: "vault", name: "Harbour Trust", amount: function () { return W.ledger; }, drain: function (n) { W.ledger -= n; } });
       W.vault = CBZ.cityVaultRoom(lot, { kind: "bank", tier: P.tier || "branch", name: "Harbour Trust" });
@@ -98,6 +105,20 @@ CBZ.lab.kit("heist", {
       W.safe = CBZ.citySafe({ parent: root, lx: sg.x, ly: P.grade === "wall" ? 1.05 : P.grade === "box" ? 0.76 : 0, lz: sg.z, yaw: Math.PI, grade: P.grade || "floor", of: +P.amount || 46000, refillDays: 1e9, name: "Office safe", id: "labsafe" });
       if (P.grade === "box") box(0, 0.38, 3.2, 1.2, 0.76, 0.6, 0x6a4a30, { solid: true });
       W.sum0 = CBZ.cityTill.holds(W.safe, {}).amount;
+    }
+    if (beat === "home") {
+      box(0, 1.2, 3.62, 5, 2.4, 0.2, 0xa9a294); box(0, 0.004, 1.6, 3.2, 0.008, 2.6, 0x7a4a3a);
+      const book = W.book = { cash: P.amount != null ? +P.amount : 46000, guns: [] }, h = { id: "labhome", lot: lot, x: 0, z: 0, cx: 0, cz: 3 };
+      CBZ.cityHomeSpot = function () { return { x: 0, y: 0, z: 3.21, fx: 0, fz: 1 }; };
+      CBZ.cityHome = Object.assign(CBZ.cityHome || {}, { stash: function () { return book; }, all: function () { return [h]; } });
+      CBZ.cityRealtyOwnedHomes = function () { return [h]; }; CBZ.cityWorldEnsure = null; CBZ.cityWorldCommit = null;
+      CBZ.colliders.push({ minX: -0.32, maxX: 0.32, minZ: 2.92, maxZ: 3.52, y0: 0, y1: 0.82 });
+      city.spend = function (n) { if ((g.cash || 0) < n) return false; g.cash -= n; return true; };
+      g.cash = P.wallet != null ? +P.wallet : 64000;
+      g.cityCashStore = Object.assign(g.cityCashStore || {}, { homes: { labhome: [] } });
+      W.home = h; W.homeBags = []; for (let i = 0; i < (+P.bags || 0); i++) W.homeBags.push({ a: [260000, 90000, 420000, 180000][i % 4], dyed: false });
+      W.sum0 = book.cash + g.cash + W.homeBags.reduce(function (n, b) { return n + b.a; }, 0);
+      W.holds = function () { return book.cash + CBZ.cashStore.homeStored("labhome").value; };
     }
     if (counter) {
       // the counter across the hall, its customers on -z
@@ -119,7 +140,7 @@ CBZ.lab.kit("heist", {
       W.sum0 = W.holds();
       CBZ.cityHasGun = function () { return P.who === "man"; };
     }
-    const at = beat === "safe" ? [0.1, 1.9] : beat === "room" ? [0.2, -0.35] : counter ? [W.site.x, P.who === "man" || +P.over ? 0.55 : 2.55] : vaultBeat ? [0.2, beat === "load" || beat === "crew" ? W.vault.z + 1.0 : W.vault.z - 1.6] : beat === "stow" ? [1.0, -7.3] : [0, 1.0];
+    const at = beat === "safe" || beat === "home" ? [0.1, 1.9] : beat === "room" ? [0.2, -0.35] : counter ? [W.site.x, P.who === "man" || +P.over ? 0.55 : 2.55] : vaultBeat ? [0.2, beat === "load" || beat === "crew" || beat === "boxes" ? W.vault.z + 1.0 : W.vault.z - 1.6] : beat === "stow" ? [1.0, -7.3] : beat === "dye" ? [0, -5.2] : [0, 1.0];
     W.add("player", { name: "player", at: P.px != null ? [+P.px, +P.pz] : beat === "crew" ? [-1.0, W.vault.z - 2.1] : counter ? [at[0] + (P.who === "man" ? 0.35 : 0), at[1] - (P.who === "man" ? 0.25 : 0)] : P.who === "man" ? [at[0] - 2.4, at[1] - 1.4] : at, yaw: counter && beat !== "room" && P.who !== "man" && !+P.over ? 180 : 0 });
     CBZ.player.floorY = 0; CBZ.player.grounded = true;
     if (beat === "stow") CBZ.playerChar.group.rotation.y = Math.PI;
@@ -224,7 +245,23 @@ CBZ.lab.kit("heist", {
     if (beat === "room" && !CBZ.cityFleeFrom) CBZ.cityFleeFrom = function (p) { p.state = "flee"; W.event(p.name || "customer", "gets out of there"); };
     const stand = function (t) { return function () { const n = v.inz; CBZ.player.pos.set(t.x, v.y, t.z - n * 0.72); W.faceTo(t.x, t.z); }; };
     const nextTray = function () { return (v.trays || []).find(function (t) { return v.stock && v.stock.cash[t.id] > 0 && !v.trays.some(function (p) { return p.id < t.id && p.lat === t.lat && p.deep === t.deep && v.stock.cash[p.id]; }); }); };
-    if (beat === "vault" || beat === "load" || beat === "crew") {
+    if (beat === "home") {
+      const CS = CBZ.cashStore, g = CBZ.game, S = function () { return CS.homeSafe && CS.homeSafe(W.lot); };
+      if (W.homeBags.length) s.push([0.05, function () { const st = CS.homeList ? CS.homeList("labhome") : (g.cityCashStore && g.cityCashStore.homes.labhome); W.homeBags.forEach(function (b) { st.push(b); }); }, null]);
+      if (!P.bagAt && !P.stowAt) s.push([+P.inAt || 1.0, function () { const n = Math.floor(g.cash); if (S()) S().put(n); else { g.cash = 0; W.book.cash += n; } }, "puts in what he has on him"]);
+      if (P.outAt) s.push([+P.outAt, function () { if (S()) S().take(); else { g.cash += W.book.cash; W.book.cash = 0; } }, "takes it all out"]);
+      if (P.bagAt) s.push([+P.bagAt, function () { CS.homePull(W.home); }, "takes a bag off the pile"]);
+      if (P.stowAt) s.push([+P.stowAt, function () { CS.stow(); }, "puts it on the pile"]);
+    }
+    if (beat === "boxes") {
+      s.push([0.1, function () { CBZ.cityEcon.add("Crowbar", 1); }, "he has a bar with him"]);
+      s.push([1.0, function () {
+        const sd = +P.side || 1, half = v.rw / 2 - 0.15 - 1.25, dx = -v.inz * sd * half, dz = v.inx * sd * half, deep = +P.deep || (v.rd - 0.15) / 2;
+        CBZ.player.pos.set(v.x + v.inx * deep + dx, v.y, v.z + v.inz * deep + dz); W.faceTo(CBZ.player.pos.x + dx, CBZ.player.pos.z + dz);
+      }, "steps up to the boxes"]);
+      s.push([1.3, function () { const pp = CBZ.player.pos, t = (v.walls || []).filter(function (w) { return CBZ.boxWork.next(w, pp) >= 0; })[0]; if (!t) { W.event("player", "nothing can be done with them"); return; } CBZ.boxWork.at(t, CBZ.boxWork.next(t, pp), t); W.press("deposit-box", t, "box-force"); }, "forces a box"]);
+    }
+    if (beat === "vault" || beat === "load" || beat === "crew" || beat === "boxes") {
       if (P.who !== "man") s.push([0.1, function () { CBZ.cityKeys.grant(v.id, "Vault Key"); }, "the key is in his pocket"]);
       s.push([beat === "vault" ? 0.4 : 0.12, function () {
         if (beat === "vault" && P.who === "man") { CBZ.boltwork.vault(W.get("man").actor, v, { how: "dial", open: function () { CBZ.boltwork.vault = function () { return null; }; CBZ.cityKeys.grant(v.id, "Vault Key"); CBZ.cityVaultTry(v); } }); return; }
@@ -266,6 +303,16 @@ CBZ.lab.kit("heist", {
       s.push([at("outAt", 6.0), function () { CBZ.cashBags.pickup(W.bag); }, "out of it again"]);
       s.push([at("downAt", 8.6), function () { CBZ.cashBags.drop(); }, "puts it down"]);
       s.push([at("lidAt", 11), function () { if (!CBZ.moneyWork.lid(CBZ.player, W.car, false)) W.event("player", "no lid in reach"); }, "shuts the lid"]);
+    }
+    // (stow, dye) off with it: the way he faces, at the pace a man runs with that much on him
+    if (P.runAt) { s.push([+P.runAt, function () { CBZ.keys.w = true; CBZ.keys.shift = true; }, "runs"]); if (P.stopAt) s.push([+P.stopAt, function () { CBZ.keys.w = CBZ.keys.shift = false; }, "stops"]); }
+    if (beat === "dye") {
+      s.push([0.2, function () {
+        const pp = CBZ.player.pos; CBZ.game.wanted = 2; CBZ.cityStickup.took(W.lot, W.sum0, "vault");
+        if (P.pocket) CBZ.game.cash = W.sum0; else W.bag = CBZ.cashBags.spawn(pp.x - 0.1, 0, pp.z + 0.62, W.sum0, { src: "lab", srcName: "Harbour Trust", rot: 1.5 });
+      }, "bank money"]);
+      if (!P.pocket) s.push([0.8, function () { CBZ.cashBags.pickup(W.bag); }, "takes it up"]);
+      s.push([2.0, function () { CBZ.cityCops.push({ pos: { x: 0, y: 0, z: -6 }, dead: false }); }, "a policeman can see him"]);
     }
     if (beat === "crew") {
       const men = W.handles.filter(function (h) { return /^man/.test(h.name); }).map(function (h) { return h.actor; });

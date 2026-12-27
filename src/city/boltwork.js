@@ -524,7 +524,7 @@
     const spot = how === "pry" ? { x: W.x0 + W.w, y: W.cy - W.h * 0.06, z: W.face } : how === "pad" ? W.pad : how === "key" ? W.key : how === "hand" ? W.pull || W.key : W.dial || W.pad || W.key;
     const floor = pos.y || 0, hw = D.at(spot.x, spot.y, spot.z, new V3()).y - floor, low = hw < 0.98;
     const at = { x: 0, z: 0, yaw: 0 }, look = new V3(), pt = new V3(), q = new V3(), focus = D.at(spot.x, spot.y, spot.z, new V3());
-    const reach = low ? 0.47 : 0.45;
+    const reach = low ? 0.53 : 0.45;
     const stand = function (x, z, turn) { D.at(x, 0, z, _p); at.x = _p.x; at.z = _p.z; at.yaw = Math.atan2(-D.n.x, -D.n.z) + (turn || 0); };
     // the leaf comes to him and past his left: how far off he has to be by then
     const x0 = Math.min(W.x0 + W.w, spot.x + 0.24), clear = Math.sqrt(Math.max(0.2, Math.pow(W.x0 + W.w + 0.24, 2) - x0 * x0));
@@ -537,10 +537,11 @@
     // listening, his head is beside the dial, against the steel
     const earAt = { th: 0, x: 0 }; earAt.th = clamp(Math.acos(clamp((hw + 0.17 - (low ? 0.44 : 0.90)) / 0.89, 0.2, 0.95)), 0.35, 1.2); earAt.x = 0.89 * Math.sin(earAt.th) + 0.12;
     if (how === "ear") stand(spot.x + 0.04, W.face + earAt.x); else if (how === "drill") stand(W.dial ? W.dial.x + 0.10 : spot.x + 0.1, 0.60); else if (how === "pry") stand(W.x0 + W.w + 0.06, 0.56, 0.30); else stand(spot.x + 0.10, reach);
-    // the other hand: on the top of it if that is below his shoulder, else flat on the door by the hinge
-    const top = D.at(0, sf.dims.h, 0, _p).y - floor, onTop = sf.grade !== "wall" && top < 0.98 && top > 0.5;
+    // the other hand: on the top of it while he listens, on his knee, or flat on the door by the hinge
+    const top = D.at(0, sf.dims.h, 0, _p).y - floor, onTop = !!ear && sf.grade !== "wall" && top < 0.98 && top > 0.5;
     const lend = function (h, n, R) {
       if (onTop) { D.at(W.x0 + W.w * 0.24, sf.dims.h, W.face - 0.09, _p); h.to(_p.x, _p.y + 0.004, _p.z, 0, 1, 0, -n.x + R.x * 0.2, 0, -n.z + R.z * 0.2, "plant"); }
+      else if (low) h.knee();
       else { D.at(W.x0 + W.w * 0.17, spot.y - 0.10, W.face + 0.004, _p); h.to(_p.x, _p.y, _p.z, n.x, 0.15, n.z, R.x * 0.2, 1, R.z * 0.2, "plant"); }
     };
     const J = V.work(actor, {
@@ -725,7 +726,9 @@
         const b = J.body, m = D.see().n; b.kneel = low && J.there ? 1 : 0; b.lean = low ? 0.12 : 0.05; b.leanMax = 0.6; b.look = look;
         if (ph === 0) {
           D.at(W.x0 + W.w * 0.86, W.cy, W.face + 0.004, edge); look.copy(edge);
-          J.l.to(edge.x, edge.y, edge.z, m.x, 0.1, m.z, D.u.x * 0.8, 0.5, D.u.z * 0.8, "plant"); J.l.rate = from !== sf.swing ? 60 : 26;
+          const k = smooth((sf.swing - 0.55) / 0.5);          // his fingers round its edge, then the flat of his hand on it
+          if (k > 0) { D.at(W.x0 + W.w + 0.012, W.cy + W.h * 0.18, W.face - 0.02, p); edge.lerp(p, k); }
+          J.l.to(edge.x, edge.y, edge.z, m.x + (D.u.x - m.x) * k, 0.12, m.z + (D.u.z - m.z) * k, D.u.x * 0.8 + (m.x - D.u.x * 0.8) * k, 0.5 - 0.3 * k, D.u.z * 0.8 + (m.z - D.u.z * 0.8) * k, k > 0.5 ? "grip" : "plant"); J.l.rate = from !== sf.swing ? 60 : 26;
           if (!J.there || J.t < (low ? 0.4 : 0.2) || from === sf.swing && J.l.q.distanceTo(edge) > 0.06 && J.t < 1.4) return false;
           u += dt * (o.pace || 1) / 0.62;
           sf.swing = Math.max(0, from * (1 - smooth(u))); hang(sf);

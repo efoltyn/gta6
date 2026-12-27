@@ -144,7 +144,7 @@
     const part = function (fn) { const g = new THREE.Group(), k = CBZ.storeFixtureKit.create(); fn(k); k.build(g); g.matrixAutoUpdate = false; W.group.add(g); return g; };
     const begin = function (j) {
       i = j; c = W.boxes[i]; const B = W.book(); r = B[i] || { s: 0, a: 0, out: 0, lid: 0 }; W.live = i; if (B[i]) redraw(W);
-      live = null; if (r.s) raise(); ph = r.s < 1 ? "bar" : r.s < 2 ? "tin" : "take"; u = 0; loc(c.x, c.y, W.deep, focus); stand(c.x + 0.07, W.deep + 0.60);
+      live = null; if (r.s) raise(); ph = r.s < 1 ? "bar" : r.s < 2 ? "tin" : "take"; u = 0; loc(c.x, c.y, W.deep, focus); stand(c.x + 0.09, W.deep + 0.73);
     };
     function raise() {                                       // off the wall's own mesh and into pieces that move
       if (live) return;
@@ -173,7 +173,7 @@
       if (bar) { bar.visible = J.near; _p.copy(T).addScaledVector(L, 0.318); BW.toolAt(bar, _p, L, Math.abs(L.y) > 0.9 ? n : UP); }
       const bx = R.x * 0.75 + n.x * 0.35, bz = R.z * 0.75 + n.z * 0.35;
       J.l.to(T.x + L.x * 0.30, T.y + L.y * 0.30, T.z + L.z * 0.30, lerp(-bx * 0.2, -R.x, k), 0.95 - 0.75 * k, lerp(-bz * 0.2, -R.z, k), lerp(R.x * 0.9 - n.x * 0.2, -n.x, k), -0.2, lerp(R.z * 0.9 - n.z * 0.2, -n.z, k), "grip"); J.l.rate = 40;
-      if (k <= 0) J.r.to(T.x + L.x * 0.50, T.y + L.y * 0.50, T.z + L.z * 0.50, -bx * 0.2, 0.95, -bz * 0.2, R.x * 0.9 - n.x * 0.2, -0.2, R.z * 0.9 - n.z * 0.2, "grip");
+      if (k <= 0) J.r.to(T.x + L.x * 0.48, T.y + L.y * 0.48, T.z + L.z * 0.48, R.x * 0.25, 0.95, R.z * 0.25, -R.x * 0.7 - n.x * 0.6, -0.1, -R.z * 0.7 - n.z * 0.6, "grip");
     }
     begin(i);
     const J = W.job = V.work(actor, {
@@ -184,7 +184,7 @@
         if (ph === "bar") {
           const ready = J.there && J.t > 0.35; if (hang > 0) hang = Math.max(0, hang - pace / 0.26);
           const push = ready && hang <= 0 ? smooth((u - 0.10) / 0.26) : 0; if (ready && hang <= 0) u += pace;
-          lever(J, lerp(-0.30, 0.62, push), 0.05 * (1 - smooth(u / 0.10)), hang); if (hang > 0) J.r.to(J.l.p.x + L.x * 0.2, J.l.p.y + L.y * 0.2, J.l.p.z + L.z * 0.2, 0, 1, 0, R.x, -0.2, R.z, "grip");
+          lever(J, lerp(-0.30, 0.62, push), 0.05 * (1 - smooth(u / 0.10)), hang); if (hang > 0) J.r.to(J.l.p.x + L.x * 0.18, J.l.p.y + L.y * 0.18, J.l.p.z + L.z * 0.18, 0, 1, 0, -R.x * 0.7 - n.x * 0.6, -0.1, -R.z * 0.7 - n.z * 0.6, "grip");
           b.lean = 0.12 + 0.08 * push; b.twist = -0.10 + 0.34 * push; b.roll = 0.10 * push; b.drop = 0.06 * push;
           if (push > 0.35 && !live) { raise(); sfx("metal_hit", pt.x, pt.z, 0.5); }
           if (live && r.s < 1) r.a = 0.16 * push;
@@ -204,18 +204,18 @@
           } else if (ph === "lid") {
             u += pace / 0.30; r.lid = 1.95 * smooth((u - 0.35) / 0.65);
             loc(c.x + 0.03, y + h + 0.012 + 0.20 * Math.sin(Math.min(1.5, r.lid)), W.deep - 0.02 + r.out - 0.018 - 0.20 * (1 - Math.cos(Math.min(1.5, r.lid))), A); look.copy(A); J.r.rate = 34;
-            J.r.to(A.x, A.y, A.z, n.x * 0.7, 0.7, n.z * 0.7, -n.x, 0.35, -n.z, "scoop");
+            J.r.to(A.x, A.y, A.z, n.x * 0.35, 0.9, n.z * 0.35, -n.x, 0.20, -n.z, "scoop");
             if (u >= 1) { r.s = 2; ph = item ? "take" : "fling"; u = 0; if (o.opened) o.opened(i, item ? item.userData.item : null); }
           } else if (ph === "take") {
             item.getWorldPosition(A); look.copy(A); b.lean = 0.16; J.r.rate = 30;
-            J.r.to(A.x, A.y + 0.035, A.z, 0, 1, 0, -n.x, -0.7, -n.z, u > 0.55 ? "clasp" : "scoop"); u += pace / 0.34;
+            J.r.to(A.x, A.y + 0.035, A.z, 0, 1, 0, -n.x, -0.22, -n.z, u > 0.55 ? "clasp" : "scoop"); u += pace / 0.34;
             if (u >= 1 && (hang >= 1 || u > 3)) {
               r.s = 3; ph = "pocket"; u = 0; const root = CBZ.moneyWork.root(); root.attach(item); from.copy(item.position); q0.copy(item.quaternion);
               if (o.took) o.took(item.userData.item); sfx("pickup", A.x, A.z, 0.6);
             }
           } else if (ph === "pocket") {
             const P = J.B.pos; u += pace / 0.42; const e = smooth(u);
-            A.set(P.x - n.x * 0.14 - R.x * 0.05, (P.y || 0) + 1.10, P.z - n.z * 0.14 - R.z * 0.05); item.position.copy(from).lerp(A, e); item.position.y += 0.06 * Math.sin(Math.PI * e); item.quaternion.copy(q0); look.copy(item.position);
+            b.lean = 0.06; A.set(P.x - n.x * 0.19 - R.x * 0.02, (P.y || 0) + 1.12, P.z - n.z * 0.19 - R.z * 0.02); item.position.copy(from).lerp(A, e); item.position.y += 0.06 * Math.sin(Math.PI * e); item.quaternion.copy(q0); look.copy(item.position);
             J.r.rate = 60; J.r.to(item.position.x, item.position.y + 0.03, item.position.z, R.x * 0.3 * e, 1 - 0.4 * e, R.z * 0.3 * e, -n.x * (1 - e) - R.x * e, -0.6, -n.z * (1 - e) - R.z * e, "clasp");
             if (u >= 1) { if (item.parent) item.parent.remove(item); item = null; ph = "fling"; u = 0; sfx("cloth", A.x, A.z, 0.6); }
           } else {                                           // out of the way with it

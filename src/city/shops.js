@@ -1023,7 +1023,7 @@
       // An untouched bank vault always holds real working reserves rather than
       // hashing to $0 right after a weekly/quarterly cycle boundary.
       if ((s.vault == null || s.vault > now) && (src.kind === "bank" || src.kind === "casino")) hrs = Math.max(hrs, vaultCycleH(src) * 0.30);
-      const amt = vaultAmount(src, hrs, flowOf(src) * Math.max(0, hrs));
+      const amt = s.vaultLaid && s.vaultLaid.ws === ws ? s.vaultLaid.amt : vaultAmount(src, hrs, flowOf(src) * Math.max(0, hrs));
       if (s.vaultMark !== ws) { s.vaultTook = 0; s.vaultMark = ws; }
       out.of = Math.round(amt);
       out.amount = Math.max(0, Math.round(amt - s.vaultTook));
@@ -1282,6 +1282,13 @@
     res.taken = want; res.emptied = want >= h.amount;
     return res;
   }
+  // Its door is open and the money lies there to be seen: from now to the next
+  // clearing it holds what it held, less what is taken, whatever trade does.
+  function lay(src) {
+    if (!src || src._tillSpec || !CBZ.CONFIG.TILL_IS_BALANCE) return;
+    const of = holds(src, { point: "vault" }).of, s = cashState(src);
+    s.vaultLaid = { ws: s.vaultMark, amt: of };
+  }
   function deplete(src, amount, opts) { return take(src, Object.assign({}, opts || {}, { max: amount })); }
 
   // tillEstimate(kindOrLot) — kept at its ORIGINAL name and call shape so the
@@ -1300,7 +1307,7 @@
   // (does this trade's counter keep a register you can rob: city/interact.js)
   CBZ.cityTillTrade = canRobTill;
   CBZ.cityTill = {
-    holds: holds, take: take, deplete: deplete, declare: declare,
+    holds: holds, take: take, deplete: deplete, declare: declare, lay: lay,
     points: pointsOf, flow: flowOf, hits: hitsNow, districtCash: districtCash,
     districtOf: tillDistrict, demand: demandOf, clockReset: tillClockReset,
     now: absH,

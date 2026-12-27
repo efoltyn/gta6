@@ -104,14 +104,14 @@
   }
   function still(G, p) {                                   // is it still there to go for
     const r = G.ref;
-    if (G.kind === "tray") return !!(r.v.stock && r.v.stock.cash[r.id] > 0 && r.v.trays[r.id] === r && !(r.by && r.by !== p && !r.by.dead));
+    if (G.kind === "tray") return !!(r.v.stock && r.v.stock.cash[r.id] > 0 && !r.dry && r.v.trays[r.id] === r && !(r.by && r.by !== p && !r.by.dead));
     return lies(r) && r.amount > 0 && (G.kind === "heap" || !filledBy(r, p));
   }
   CB.left = function (lot, who) {
     const job = { lot: lot }, p = who || { pos: CBZ.player.pos };
     let n = 0;
     const v = room(lot);
-    if (v) for (const t of v.trays) if (v.stock.cash[t.id] > 0) n++;
+    if (v) for (const t of v.trays) if (v.stock.cash[t.id] > 0 && !t.dry) n++;
     heaps(p, job, function () { n++; });
     for (const b of B().list()) if (b.style !== "loose" && lies(b) && b.amount > 0 && !filledBy(b, p) && hyp(b.x, b.z, p.pos.x, p.pos.z) < 20) n++;
     return n;

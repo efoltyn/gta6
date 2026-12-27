@@ -201,6 +201,13 @@
      ============================================================ */
   const falling = [];
   let laying = null;                                       // what is being put down on it just now
+  // the same paper with a dye pack's red in it: another colour of the one material, so the same program
+  let red = null;
+  function stained(m) {
+    if (red && red.map === m.map) return red;
+    red = m.clone(); red.onBeforeCompile = m.onBeforeCompile; red.customProgramCacheKey = m.customProgramCacheKey; red.color.setHex(0xd23a2c); red._shared = true;
+    return red;
+  }
   MW.looseMesh = function (rec) {                          // (inventory.js bagMesh asks, style "loose")
     if (!CBZ.moneyBundles) return null;
     const c = clamp(Math.ceil(rec.amount / (rec.unit || UNIT)), 1, 26), m = CBZ.moneyBundles(c), kinds = rec.kinds || (rec.kinds = []);
@@ -215,6 +222,7 @@
     }
     m.count = c; m.instanceMatrix.needsUpdate = true;
     m.name = "loose-money"; m.castShadow = true; m.receiveShadow = true;
+    if (rec.dyed) m.material = stained(m.material);
     return m;
   };
   MW.spill = function (x, y, z, dollars, o) {
@@ -651,7 +659,7 @@
     const mats = [], src = []; for (let i = 0; i < 16; i++) { mats.push(new THREE.Matrix4()); src.push(new THREE.Matrix4()); }
     const M = { k: 0, mat: mats, note: S.note(), seen: true, dollars: 0, J: null, S: S };
     const C = new V3(S.x, S.y, S.z), A = new V3(S.x, S.y, S.z), from = new V3(), look = new V3(S.x, S.y, S.z), yaw = Math.atan2(S.fx, S.fz), lx = S.fz, lz = -S.fx, rx = -lx, rz = -lz;
-    const off = S.pile ? (onTop(S) ? S.edge + 0.40 : 0.42) : S.edge + (low ? 0.42 : 0.40), sh = two ? 0 : 0.12;                      // (his right shoulder on it)
+    const off = S.pile ? (onTop(S) ? S.edge + 0.40 : 0.42) : S.edge + (low ? 0.47 : 0.40), sh = two ? 0 : 0.12;                      // (his right shoulder on it)
     const spot = function () {                                 // the next handful
       const n = S.n(), k = Math.min(n, most); A.set(0, 0, 0);
       for (let i = 0; i < k; i++) { S.slot(n - k + i, src[i]); _p.setFromMatrixPosition(src[i]); A.add(_p); }
@@ -725,7 +733,7 @@
     const C = new V3(), A = new V3(S.x, S.y, S.z), B0 = new V3();
     let left = dollars, ph = 0, u = 0;
     const hold = function (J, pose) { if (two) both(J, C, S.fz, -S.fx, S.fx, S.fz, 0.075, pose); else { single(J, C, S, pose, 0.036); rest(J, low); } };
-    const off = S.edge + (low ? 0.42 : 0.40), sh = two ? 0 : 0.12, J = V.work(CBZ.player, {
+    const off = S.edge + (low ? 0.47 : 0.40), sh = two ? 0 : 0.12, J = V.work(CBZ.player, {
       key: "stash", focus: look, at: { x: S.x - S.fx * off + S.fz * sh, z: S.z - S.fz * off - S.fx * sh, yaw: yaw }, calm: true, broken: o.broken,
       tick: function (J, dt) {
         const b = J.body, P = J.B.pos; b.kneel = low ? 1 : 0; b.look = look; b.leanMax = low ? 1.2 : 0.95; b.lean = low ? 0.16 : 0.08; M.seen = J.near;
@@ -770,7 +778,7 @@
   MW.thing = function (mesh, K, out, o) {
     const V = CBZ.verbs; if (!V || !V.work || !mesh) return null;
     o = o || {};
-    const floor = CBZ.player.pos.y || 0, low = K.y - floor < 0.72, yaw = Math.atan2(K.fx, K.fz), off = (K.edge || 0) + (low ? 0.42 : 0.40), look = new V3(K.x, K.y, K.z);
+    const floor = CBZ.player.pos.y || 0, low = K.y - floor < 0.72, yaw = Math.atan2(K.fx, K.fz), off = (K.edge || 0) + (low ? 0.47 : 0.40), look = new V3(K.x, K.y, K.z);
     const C = new V3(), A = new V3(K.x, K.y + 0.02, K.z), B0 = new V3(), Q0 = new THREE.Quaternion().copy(K.q || mesh.quaternion), Q1 = new THREE.Quaternion().setFromAxisAngle(new V3(0, 1, 0), yaw).multiply(new THREE.Quaternion().setFromAxisAngle(new V3(0, 0, 1), 0.5));
     let ph = 0, u = 0, his = !out;
     if (!out) mesh.visible = false;

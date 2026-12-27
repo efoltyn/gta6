@@ -60,7 +60,6 @@
   const CBZ = window.CBZ;
   if (!CBZ || !CBZ.onUpdate) return;
   const g = CBZ.game;
-  const THREE = window.THREE;
 
   const SHARE = 0.10, SHARE_CAP = 0.5;      // a tenth a man; you never keep less than half
   const DYE_SECS = 14;                      // seconds IN THEIR SIGHT before the pack goes off
@@ -295,28 +294,20 @@
     }
     return false;
   }
+  // the ruined bundles, stained through, where they went off
   const WADS = [];
-  let wadGeo = null, wadMat = null;
-  // the ruined bundle: a few stained bricks of notes on the ground where it went off
-  function dropWad(x, y, z) {
-    if (!THREE) return;
-    const A = arena(), root = (A && A.root) || CBZ.scene;
-    if (!root) return;
-    if (!wadGeo) {
-      wadGeo = new THREE.BoxGeometry(0.17, 0.05, 0.08); wadGeo._shared = true;
-      wadMat = new THREE.MeshLambertMaterial({ color: 0xb3261e }); wadMat._shared = true;
-    }
-    const grp = new THREE.Group();
-    for (let i = 0; i < 5; i++) {
-      const m = new THREE.Mesh(wadGeo, wadMat);
-      m.position.set((Math.random() - 0.5) * 0.5, 0.03 + (i > 2 ? 0.05 : 0), (Math.random() - 0.5) * 0.5);
-      m.rotation.y = Math.random() * 3.1;
-      grp.add(m);
-    }
-    grp.position.set(x, y, z);
-    grp.userData.transient = true;
-    root.add(grp);
-    WADS.push({ grp: grp, t: 120 });
+  function dropWad(x, y, z, burn) {
+    const A = arena(), root = (A && A.root) || CBZ.scene, MW = CBZ.moneyWork;
+    const m = root && MW && MW.looseMesh ? MW.looseMesh({ amount: Math.max(6000, burn), unit: 2000, seed: Math.round(x * 13 + z * 7), dyed: true }) : null;
+    if (!m) return;
+    m.position.set(x, y, z); m.userData.transient = true;
+    root.add(m); WADS.push({ grp: m, t: 120 });
+  }
+  // the red smoke comes out of it for a while, wherever it is taken
+  let pour = null;
+  function pourAt(f) {
+    const b = pour.bag, who = b && !b.dead ? (b.carried ? Pl() : b._cbzBy) : null, p = who && who.pos;
+    if (p) { f.x = p.x; f.y = (p.y || 0) + 0.75; f.z = p.z; } else if (b && !b.dead) { f.x = b.x; f.y = (b.y || 0) + 0.15; f.z = b.z; }
   }
   function dyeBurst() {
     const d = J.dye, P = Pl(), B = CBZ.cashBags;
@@ -345,12 +336,14 @@
       if (burn > 0) {
         g.cash -= burn; J.notes -= burn; J.pocketed = Math.max(0, J.pocketed - burn);
         if (CBZ.cityHudDirty) CBZ.cityHudDirty();
-        dropWad(P.pos.x, floorY(P.pos.x, P.pos.z, (P.pos.y || 0) + 0.6), P.pos.z);
+        dropWad(P.pos.x, floorY(P.pos.x, P.pos.z, (P.pos.y || 0) + 0.6), P.pos.z, burn);
       }
       at = { x: P.pos.x, y: (P.pos.y || 0) + 1.1, z: P.pos.z };
     }
     if (!(burn > 0)) return;
-    if (at && CBZ.cityDustKick) { try { CBZ.cityDustKick(at.x, at.y, at.z, 1.1, 0xc8281e); } catch (e) {} }
+    const SB = CBZ.smokeBodies;
+    if (SB && SB.bank) { pour = { bag: bag, t: 6.5, f: { x: at.x, y: at.y - 0.5, z: at.z, gone: false } }; pourAt(pour.f); try { SB.bank({ x: pour.f.x, y: pour.f.y, z: pour.f.z, color: "red", ttl: 6.5, R: 1.5, follow: pour.f }); } catch (e) { pour = null; } }
+    else if (CBZ.cityDustKick) { try { CBZ.cityDustKick(at.x, at.y, at.z, 1.1, 0xc8281e); } catch (e) {} }
     if (CBZ.sfx) { try { CBZ.sfx("report"); } catch (e) {} }
     if (CBZ.shake) { try { CBZ.shake(0.3); } catch (e) {} }
     const m = nearMan(14);
@@ -897,8 +890,9 @@
     // ---- the ruined bundles fade from the street ----
     for (let i = WADS.length - 1; i >= 0; i--) {
       const w = WADS[i]; w.t -= dt;
-      if (w.t <= 0 || !w.grp.parent) { if (w.grp.parent) w.grp.parent.remove(w.grp); WADS.splice(i, 1); }
+      if (w.t <= 0 || !w.grp.parent) { if (w.grp.parent) w.grp.parent.remove(w.grp); if (w.grp.dispose) w.grp.dispose(); WADS.splice(i, 1); }
     }
+    if (pour) { pourAt(pour.f); if ((pour.t -= dt) <= 0) { pour.f.gone = true; pour = null; } }
 
     // ---- the take ----
     const dead = !!P.dead, busted = !!g.busted;
