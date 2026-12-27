@@ -2229,9 +2229,9 @@
     // -- the stainless wedge truck: faceted (flat), one straight rake from
     //    the nose over the apex, a long metal sail down to the tail --
     cybertruck:  { L: 5.68, W: 2.03, FO: 1.05, WB: 3.81, R: 0.44, WW: 0.30, gap: 0.09, yB: 0.40, nL: 0.02, tL: 0.02,
-                   cowl: -0.30, rf: -1.52, rr: -1.56, deck: -4.62, yN: 1.02, yC: 1.34, yD: 1.32, yT: 1.30, roof: 1.80,
+                   cowl: -0.30, rf: -1.52, rr: -1.56, deck: -4.62, yN: 1.07, yC: 1.395, yD: 1.34, yT: 1.30, roof: 1.80,
                    tum: 0.78, rcN: 0.05, rcT: 0.03, bulge: 0.0, tuck: 0.0, doors: 2, bp: -1.72, sgR: -2.35, rows: 2,
-                   hoodC: 0.12, roofC: 0.0, deckC: 0.06, winF: 0.0, winR: 0.0, eTN: 0.0, eTT: 0.0, archTrim: true,
+                   hoodC: 0.012, roofC: 0.0, deckC: 0.02, winF: 0.0, winR: 0.0, eTN: 0.0, eTT: 0.0, archTrim: true,
                    roll: 0, hoodBow: 0.0, flat: true, bgR: -2.05, cl: 0, fuel: false,
                    bed: { z0: 0.10, z1: -2.72, floor: 0.93, sails: true } },
     /* -- THE POLICE PACKAGE. Two real cruisers instead of a livery on a
@@ -2656,7 +2656,8 @@
       if (style === "enzo") CP.rearWing(root, S, trim, trim, { w: b.W * 0.40, chord: 0.22, rise: 0.105, z: 0.20, bow: 0.07, feet: [0.70] });
       if (style === "muscle") CP.deckLip(root, S, paint, { h: 0.045, d: 0.20, w: 0.94 });
       if (style === "ferrari") CP.deckLip(root, S, paint, { h: 0.022, d: 0.14, w: 0.88 });
-      if (style === "hatch" || style === "suv" || style === "tesla-x" || style === "interceptor") CP.roofLip(root, S, paint, { d: style === "hatch" ? 0.17 : 0.12 });
+      if (style === "tesla-x") CP.deckLip(root, S, paint, { h: 0.030, d: 0.13, w: 0.90 });
+      if (style === "hatch" || style === "suv" || style === "interceptor") CP.roofLip(root, S, paint, { d: style === "hatch" ? 0.17 : 0.08 });
       if (style === "suv" || style === "tesla-x") CP.roofRails(root, S, CP.railMat());
     }
     if (style === "muscle") {
@@ -2664,15 +2665,6 @@
       addShaped(root, 0.62, 0.075, 0.70, 0, top(zS) + 0.02, zS, trim, { noseDrop: 0.06, topTaper: 0.12 });   // hood scoop
     }
     if (b.bed) makeBedDetails(root, S, B, trim, paint);
-    if (style === "cybertruck") {
-      // the full-width light bar along the nose's top edge, and the single
-      // bright crease down each flank at the shoulder
-      const nz = b.L / 2 - 0.03, ns = B.section(nz);
-      addShaped(root, ns.xG0 * 2, 0.03, 0.05, 0, ns.yEdge + 0.01, nz, lightFrontMat());
-      const crease = sharedMat("cyber-crease", 0xd4d9dc, { emissive: 0x2e3236, ei: 0.35 });
-      const ms = B.section(0);
-      [1, -1].forEach(function (sd) { addShaped(root, 0.012, 0.02, b.WB * 0.8, sd * (ms.hwS + 0.004), ms.pts[P.S][1], (S.axles[0] + S.axles[1]) / 2, crease); });
-    }
     // wheels: tucked into the arches (the tyre's outer face 2 cm inside the fender)
     const rimStyle = CBZ.carParts ? CBZ.carParts.rimStyleFor(style) : "sport5";
     const calMat = /ferrari|enzo|aventador|veyron|porsche|muscle|saetta|massiv|vortice|kestrel|aurore/.test(style)

@@ -215,7 +215,7 @@
       let best = -1;
       for (const wz of [zF, zR]) {
         const dz = z - wz;
-        if (Math.abs(dz) < Ra) best = Math.max(best, wy + Math.sqrt(Ra * Ra - dz * dz));
+        if (Math.abs(dz) < Ra) best = Math.max(best, wy + (S.flat ? Ra * 0.97 * Math.min(1, (Ra - Math.abs(dz)) / (Ra * 0.40)) : Math.sqrt(Ra * Ra - dz * dz)));      // (the faceted one's is cut out of the sheet, three straight edges)
       }
       return best;
     }
@@ -333,6 +333,7 @@
         hard.push(wz + SH.Ra * Math.cos(th));
       }
       hard.push(wz + SH.Ra + 0.03, wz - SH.Ra - 0.03);
+      if (S.flat) hard.push(wz + SH.Ra * 0.6, wz - SH.Ra * 0.6);
     }
     // greenhouse hardpoints + interior samples of the rakes
     [S.zCowl, S.zRoofF, S.zRoofR, S.zDeck].forEach((z) => { if (z > zT && z < zN) hard.push(z); });
@@ -1404,7 +1405,7 @@
     const probe = sec(zTip - end * 0.6);
     const yLo = probe.yB + 0.02, yHi = probe.pts[P.RC][1] - 0.01;
     const xHi = SH.W2 - 0.01;
-    const xs = [], ys = [], z = [], bow = B.hood && B.hood.S.ends ? B.hood.S.sweep : null;
+    const xs = [], ys = [], z = [], raw = [], bow = B.hood && B.hood.S.ends ? B.hood.S.sweep : null;
     for (let i = 0; i < nx; i++) xs.push(xHi * i / (nx - 1));
     for (let j = 0; j < ny; j++) ys.push(lerp(yLo, yHi, j / (ny - 1)));
     // (the tip and the nineteen places of the march are the same for every point: worked out once, not ten thousand times)
@@ -1412,9 +1413,9 @@
     for (let t = 0.03; t <= 0.55; t += 0.03) march.push(sec(zTip - end * t).pts);
     for (let j = 0; j < ny; j++) {
       if (j) yield;
-      const row = [];
+      const row = [], own = [];                              // (own: without the bow of the end)
       for (let i = 0; i < nx; i++) {
-        if (inSection(tip, xs[i], ys[j])) { row.push(+(zTip + (bow ? bow(xs[i], zTip, ys[j]) : 0)).toFixed(4)); continue; }
+        if (inSection(tip, xs[i], ys[j])) { own.push(zTip); row.push(+(zTip + (bow ? bow(xs[i], zTip, ys[j]) : 0)).toFixed(4)); continue; }
         // MARCH in from the tip, then bisect the step: the section is not
         // monotone along z (a point level with the wheel sits inside the
         // bumper corner, outside the arch, inside the door), so a plain
@@ -1423,16 +1424,27 @@
         for (let t = 0.03, k = 0; t <= 0.55; t += 0.03, k++) {         // a face part is never deeper than a bumper corner
           if (inSection(march[k], xs[i], ys[j])) { lo = t - 0.03; hi = t; break; }
         }
-        if (hi < 0) { row.push(null); continue; }
+        if (hi < 0) { row.push(null); own.push(null); continue; }
         for (let it = 0; it < 18; it++) {
           const m = (lo + hi) / 2;
           if (inSection(sec(zTip - end * m).pts, xs[i], ys[j])) hi = m; else lo = m;
         }
-        const z1 = zTip - end * hi; row.push(+(z1 + (bow ? bow(xs[i], z1, ys[j]) : 0)).toFixed(4));
+        const z1 = zTip - end * hi; own.push(+z1.toFixed(4)); row.push(+(z1 + (bow ? bow(xs[i], z1, ys[j]) : 0)).toFixed(4));
       }
-      z.push(row);
+      z.push(row); raw.push(own);
     }
-    return { xs: xs, ys: ys, z: z };
+    if (!bow) return { xs: xs, ys: ys, z: z };
+    /* THE BOW AS IT IS BUILT. The face itself is tiled along the profile (loftSteps
+       tiled), the corner runs straight from ring to ring of the flank: between R, F, M,
+       S and G0 it is a chord, and from the last tile to the rim it goes over to it. */
+    const rim = [P.R, P.F, P.M, P.S, P.G0].map((p) => tip[p]);
+    const built = function (x, zz, y) {
+      const own = bow(x, zz, y); if (y <= rim[0][1] || y >= rim[4][1]) return own;
+      let k = 0; while (k < 3 && y > rim[k + 1][1]) k++;
+      const a = rim[k], b = rim[k + 1], t = clamp((y - a[1]) / Math.max(1e-4, b[1] - a[1]), 0, 1), xr = lerp(a[0], b[0], t), xk = Math.floor((xr - 0.012) / 0.105) * 0.105, w = clamp((x - xk) / (xr - xk), 0, 1);
+      return w > 0 ? lerp(own, lerp(bow(Math.max(0, x + a[0] - xr), zz, a[1]), bow(Math.max(0, x + b[0] - xr), zz, b[1]), t), w) : own;
+    };
+    return { xs: xs, ys: ys, z: z, raw: raw, bow: built };
   }
   function lines(B, n) {
     const SH = B.shape, out = { top: [], belt: [], rock: [] };

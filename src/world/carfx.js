@@ -51,7 +51,7 @@
           return m;
         }
         if (role === "lightFront") return cmat(0x222018, { emissive: 0xfff2cc, ei: 1.15 });
-        if (role === "lightTail") return cmat(0x220404, { emissive: 0xff2020, ei: 1.1 });
+        if (role === "lightTail") return cmat(0x220202, { emissive: 0xff0805, ei: 1.1 });
         const fallbackColor = {
           glass: 0x10161c, chrome: 0xc8ccd2, metal: 0xc8ccd2, rim: 0xb9bdc4, autoGlass: 0x10161c, wheel: 0x2a2c30,
           tire: 0x14161a, plastic: 0x1b1d20, interior: 0x0d0e10,
@@ -114,11 +114,28 @@
   });
   const _fv = new THREE.Vector3(), _fm = new THREE.Matrix4();
   const ENV_K_NIGHT = 0.1;
+  /* AND POLISHED METAL SEES A ROAD THE SUN LIES ON. The street in the baked picture is
+     dark, so that a flank has its line; chrome that faces ahead mirrored nothing else
+     and was black, and on a tier without the picture all of it was. What it mirrors
+     never falls under this: sky above, a dark line at the horizon, light asphalt nearer by. */
+  const METAL = [
+    "#ifdef STANDARD",
+    "{",
+    "  float cbzM = smoothstep( 0.6, 0.95, metalnessFactor ) * ( 1.0 - 0.55 * smoothstep( 0.12, 0.40, roughnessFactor ) );",
+    "  if ( cbzM > 0.0 ) {",
+    "    float cbzRy = dot( reflect( - normalize( vViewPosition ), normal ), viewMatrix[ 1 ].xyz );",
+    "    float cbzRoad = mix( 0.07, 0.40, smoothstep( 0.03, 0.75, - cbzRy ) );",
+    "    outgoingLight = max( outgoingLight, diffuseColor.rgb * mix( cbzRoad, 0.62, smoothstep( -0.03, 0.03, cbzRy ) ) * cbzM * cbzEnvK );",
+    "  }",
+    "}",
+    "#endif",
+    "#include <opaque_fragment>",
+  ].join("\n");
   function envHook(shader) {
     shader.uniforms.cbzEnvK = ENV_K;
     shader.fragmentShader = "uniform float cbzEnvK;\n" + shader.fragmentShader.replace(
       "#include <envmap_physical_pars_fragment>",
-      THREE.ShaderChunk.envmap_physical_pars_fragment.replace(/\* envMapIntensity;/g, "* envMapIntensity * cbzEnvK;"));
+      THREE.ShaderChunk.envmap_physical_pars_fragment.replace(/\* envMapIntensity;/g, "* envMapIntensity * cbzEnvK;")).replace("#include <opaque_fragment>", METAL);
   }
   /* ---- METALLIC PAINT: flop + flake (paint materials only) ----------------
      A metallic paint is not "a shinier solid". Its aluminium flakes lie
@@ -1088,8 +1105,8 @@
     if (role === "lightTail") {
       return shared("lightTail", function () {
         return new THREE.MeshStandardMaterial({
-          color: 0x220404,
-          emissive: 0xff2020,
+          color: 0x220202,
+          emissive: 0xff0805,                          // (green and blue are lifted most on the way to the screen: more of them is pink)
           emissiveIntensity: num(opts.emissiveIntensity, 1.1),
           metalness: 0.0,
           roughness: 0.4,

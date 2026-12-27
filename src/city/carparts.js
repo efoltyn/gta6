@@ -99,8 +99,8 @@
   // (lightFront emissive 0xfff2cc: g,b>0.6; lightTail 0xff2020: r>0.78).
   const head = () => M("cp-head", "lightFront", 0xeaf8ff, { emissive: 0xc8efff, ei: 0.9 });
   const tail = () => M("cp-tail", "lightTail", 0xff3344, { emissive: 0xff2233, ei: 0.95 });
-  // amber marker: emissive g=0.63 keeps it OUT of both lamp detectors.
-  const amber = () => L("cp-amber", 0xffb347, { emissive: 0xffa028, ei: 0.7 });
+  // amber marker: emissive r under 0.78 keeps it out of the tail lamps, g out of the headlamps.
+  const amber = () => L("cp-amber", 0x7a2c02, { emissive: 0xb83000, ei: 0.9 });
   const chrome = () => M("cp-chrome", "chrome", 0xc4ccd4, { emissive: 0x262b31, ei: 0.3 });
   const darkTrim = () => M("cp-dark", "plastic", 0x14171c);
   const bumperM = () => L("cp-bumper", 0x23272d, { emissive: 0x0b0d10, ei: 0.3 });
@@ -179,8 +179,10 @@
      instead of floating in front of it. A body without a grid (the legacy
      slabs) falls back to its flat frontZ/rearZ plane — the old behaviour.
   ============================================================ */
-  function gridZ(G, x, y) {
-    const xs = G.xs, ys = G.ys, Z = G.z;
+  // (Z: an end that bows is asked for its bow at the very point, not between the grid's:
+  // eight centimetres of chord put a lamp under the paint of a round corner)
+  function gridZ(G, x, y, Z) {
+    const xs = G.xs, ys = G.ys;
     x = Math.abs(x);
     const fx = Math.max(0, Math.min(xs.length - 1.0001, (x - xs[0]) / (xs[1] - xs[0])));
     const fy = Math.max(0, Math.min(ys.length - 1.0001, (y - ys[0]) / (ys[1] - ys[0])));
@@ -205,8 +207,8 @@
     const G = end > 0 ? ctx.fz : ctx.rz;
     const flat = end > 0 ? ctx.frontZ : ctx.rearZ;
     if (!G) return flat;
-    const z = gridZ(G, x, y);
-    return z == null ? flat : z;
+    const own = typeof G.bow === "function", z = gridZ(G, x, y, own ? G.raw : G.z);
+    return z == null ? flat : own ? z + G.bow(Math.abs(x), z, y) : z;
   }
   const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _n = new THREE.Vector3(), _zA = new THREE.Vector3(0, 0, 1);
   // place `mesh` on the fascia at (x, y), `proud` metres out along the normal,
@@ -290,7 +292,7 @@
   const reflector = () => chrome();
   // the tail lamp's outer lens: a deep red that reads as red glass by day
   // (NOT a tail by the brake detector: emissive r = 0.2 < 0.78)
-  const tailLens = () => L("cp-taillens", 0x6a0d16, { emissive: 0x330409, ei: 0.55 });
+  const tailLens = () => L("cp-taillens", 0x3c0406, { emissive: 0x1c0103, ei: 0.55 });
   const plateM = () => L("cp-plate", 0xe8ebef, { emissive: 0x30343a, ei: 0.35 });
   const reverseM = () => plateM();                                                      // unlit reverse lamp
   /* THE CLEAR LENS over every lamp. A Physical pane with high transmission:
@@ -617,9 +619,10 @@
   function headLamp(root, ctx, o) {
     clampOuter(ctx, 1, o);
     const F = lampFrame(o, 1), D = o.depth || (ctx.fz ? 0.015 : 0.024);
-    const nu = F.len > 0.36 ? 14 : 10;
-    addGeo(root, skinPatch(ctx, 1, F.map, nu, 2, 0.004), o.chrome ? reflector() : blackM());
+    const nu = Math.max(8, Math.min(18, Math.ceil(F.len / 0.03)));
+    addGeo(root, skinPatch(ctx, 1, F.map, nu, 2, ctx.fz ? 0.006 : 0.004), o.chrome ? reflector() : blackM());
     addGeo(root, wallGeo(ctx, 1, loopOf(F.map, nu, 2), 0, D, { out: true, lip: 0.007 }), blackM());
+    if (!o.chrome) stroke(root, ctx, 1, [F.P(0.14, -0.37), F.P(0.5, -0.39), F.P(0.9, -0.37)], 0.005, 0.007, reflector());
     (o.vanes || []).forEach(function (f) { stroke(root, ctx, 1, [F.P(f, -0.34), F.P(f + 0.02, 0.34)], 0.006, 0.007, reflector()); });
     (o.proj || []).forEach(function (f) { projector(root, ctx, 1, F.P(f, o.projG || -0.04), F.hMin * (o.projR || 0.3), o.halo); });
     (o.leds || []).forEach(function (f) {
@@ -637,8 +640,8 @@
   function tailLamp(root, ctx, o) {
     clampOuter(ctx, -1, o);
     const F = lampFrame(o, -1), D = o.depth || (ctx.rz ? 0.013 : 0.018);
-    const nu = F.len > 0.36 ? 14 : 10;
-    addGeo(root, skinPatch(ctx, -1, F.map, nu, 2, 0.004), tailLens());
+    const nu = Math.max(8, Math.min(18, Math.ceil(F.len / 0.03)));
+    addGeo(root, skinPatch(ctx, -1, F.map, nu, 2, ctx.rz ? 0.006 : 0.004), tailLens());
     addGeo(root, wallGeo(ctx, -1, loopOf(F.map, nu, 2), 0, D, { out: true, lip: 0.007 }), blackM());
     const t = o.t || Math.max(0.014, Math.min(0.03, F.hMin * 0.2));
     (o.lit || []).forEach(function (pl) { stroke(root, ctx, -1, pl.map((q) => F.P(q[0], q[1])), t, 0.009, tail()); });
@@ -658,16 +661,16 @@
      the classic round tail), a domed lens. `tail` makes it a taillamp. */
   function roundLamp(root, ctx, end, cx, cy, R, o) {
     o = o || {};
-    const D = o.depth || 0.022;
-    addGeo(root, wallGeo(ctx, end, discLoop(cx, cy, R * 1.04, 16), 0, D, { out: true, lip: o.lip == null ? 0.009 : o.lip }), o.chromeBezel ? reflector() : blackM());
+    const up = o.up || 0, D = up + (o.depth || 0.022);
+    addGeo(root, wallGeo(ctx, end, discLoop(cx, cy, R * 1.04, 16), up, D, { out: true, lip: o.lip == null ? 0.009 : o.lip }), o.chromeBezel ? reflector() : blackM());
     if (o.tail) {
       addGeo(root, skinPatch(ctx, end, disc(cx, cy, R * 1.04, R * 1.04), 16, 1, 0.002), tailLens());
       addGeo(root, skinPatch(ctx, end, ringMap(cx, cy, R * 0.62, R * 0.86), 16, 1, 0.008), tail());
       addGeo(root, skinPatch(ctx, end, disc(cx, cy, R * 0.22, R * 0.22), 10, 1, 0.008), tail());
     } else {
-      addGeo(root, skinPatch(ctx, end, ringMap(cx, cy, R * 0.42, R * 1.04), 16, 1, (u, v) => 0.003 + 0.01 * v), reflector());
-      addGeo(root, skinPatch(ctx, end, disc(cx, cy, R * 0.42, R * 0.42), 12, 1, 0.012), head());
-      if (o.halo) addGeo(root, skinPatch(ctx, end, ringMap(cx, cy, R * 0.8, R * 0.92), 16, 1, 0.014), head());
+      addGeo(root, skinPatch(ctx, end, ringMap(cx, cy, R * 0.42, R * 1.04), 16, 1, (u, v) => up + 0.005 + 0.01 * v), reflector());
+      addGeo(root, skinPatch(ctx, end, disc(cx, cy, R * 0.42, R * 0.42), 12, 1, up + 0.012), head());
+      if (o.halo) addGeo(root, skinPatch(ctx, end, ringMap(cx, cy, R * 0.8, R * 0.92), 16, 1, up + 0.0165), head());
     }
     addGeo(root, skinPatch(ctx, end, disc(cx, cy, R * 1.04, R * 1.04), 16, 2, (u, v) => D + 0.008 * (1 - v * v)), lensM());
   }
@@ -682,8 +685,9 @@
       addGeo(root, skinPatch(ctx, 1, map, 6, 1, dome(0.016, 0.003)), lensM());
       return;
     }
-    addGeo(root, skinPatch(ctx, 1, disc(x, y, r * 1.55, r * 1.3), 14, 1, 0.002), holeM());
-    roundLamp(root, ctx, 1, x, y, r, { depth: 0.018, chromeBezel: o.chrome, lip: 0.006 });
+    const up = o.proud || 0;                                          // (on a bar that stands off the panel)
+    if (!o.bare) { addGeo(root, skinPatch(ctx, 1, disc(x, y, r * 1.6, r * 1.35), 16, 1, 0.003 + up), holeM()); addGeo(root, wallGeo(ctx, 1, discLoop(x, y, r * 1.45, 16), up, up + 0.010, { out: true, in: true, lip: 0.006 }), blackM()); }
+    roundLamp(root, ctx, 1, x, y, r, { depth: 0.018, chromeBezel: o.chrome, lip: 0.006, up: up });
   }
   /* A LIGHT BAR: the EV's full-width signature — a black channel with a
      single lit blade in it and the lens over (front: lightFront, rear:
@@ -743,6 +747,29 @@
       return [cx + (u - 0.5) * 2 * hw, y0 + v * h];
     };
   }
+  /* A MOUTH OF ITS OWN SHAPE: `top` and `bot` are its widths up there and down
+     there (1 = the full one), its corners rounded by `r` of the height. */
+  function trap(top, bot, r) {
+    return (xin, xout, y, h) => (u, v) => {
+      const cx = (xin + xout) / 2, hw = (xout - xin) / 2, e = Math.min(1, Math.min(v, 1 - v) / r), q = r * h * (1 - Math.sqrt(Math.max(0, 1 - (1 - e) * (1 - e))));
+      const k = Math.sign(hw) * Math.max(0.01, Math.abs(hw) * (bot + (top - bot) * v) - q);
+      return [cx + (u - 0.5) * 2 * k, y - h / 2 + v * h];
+    };
+  }
+  /* A BUMPER BAR standing on the panel: a round-shouldered section, drawn in at its ends. */
+  function bumperBar(root, ctx, end, y, h, half, mat, proud) {
+    const lim = Math.min(half, safeX(ctx, end, y - h / 2, y + h / 2, 0.012)), p = proud || 0.03;
+    const rows = [], V = [0, 0.06, 0.2, 0.42, 0.62, 0.82, 0.95, 1];
+    for (let i = 0; i <= 22; i++) {
+      const t = Math.sin((i / 22 - 0.5) * Math.PI), k = 1 - 0.14 * Math.pow(Math.abs(t), 8), e = Math.sqrt(Math.max(0, 1 - Math.pow(Math.abs(t), 16)));
+      rows.push(V.map((v) => surfPt(ctx, end, t * lim, y + (v - 0.5) * h * k, 0.002 + p * e * Math.sqrt(Math.max(0, 1 - Math.pow(Math.abs(v - 0.5) * 2, 2.6)))).p));
+    }
+    addGeo(root, sheetGeo(rows, [0, 0, end]), mat);
+  }
+  // the red reflectors low in a rear bumper
+  function reflectors(root, ctx, x, y, w) {
+    [1, -1].forEach(function (s) { const map = band(s * (x - w / 2), s * (x + w / 2), y, y, 0.022, 0.022, 0.6); addGeo(root, skinPatch(ctx, -1, map, 4, 1, 0.006), tailLens()); addGeo(root, wallGeo(ctx, -1, loopOf(map, 4, 1), 0, 0.006, { out: true }), blackM()); });
+  }
   function opening(root, ctx, end, o) {
     const sg = o.x < -0.02 ? -1 : 1;
     const hIn = o.h, hOut = o.ho != null ? o.ho : o.h;
@@ -755,16 +782,16 @@
     const xin = Math.abs(o.x) < 0.02 ? -o.w / 2 : o.x - sg * o.w / 2, xout = Math.abs(o.x) < 0.02 ? o.w / 2 : xin + sg * o.w;
     const map = o.map ? o.map(xin, xout, yIn, hIn) : band(xin, xout, yIn, yOut, hIn, hOut, o.round == null ? 0.35 : o.round);
     // (in paint the mouth is moulded in; a chrome frame, a truck's plastic or a body without a skin stands on it)
-    const soft = !o.chrome && ctx.loft && ctx.paint && o.flange !== 0, D = soft ? Math.min(o.depth || 0.032, 0.026) : Math.min(o.depth || 0.032, ctx.fz ? 0.026 : 1), nu = Math.max((o.round || 0) > 0.7 ? 12 : 6, Math.min(12, Math.ceil(o.w / 0.08)));
-    addGeo(root, skinPatch(ctx, end, map, nu, 2, 0.003), holeM());
+    const soft = !o.chrome && ctx.loft && ctx.paint && o.flange !== 0, D = soft ? Math.min(o.depth || 0.032, 0.026) : Math.min(o.depth || 0.032, ctx.fz ? 0.026 : 1), nu = Math.max((o.round || 0) > 0.7 ? 12 : 6, Math.min(18, Math.ceil(o.w / 0.065))), nv = o.map ? 6 : 2;
+    addGeo(root, skinPatch(ctx, end, map, nu, nv, ctx.fz ? 0.006 : 0.003), holeM());
     if (soft) {
-      addGeo(root, flangeGeo(ctx, end, loopOf(map, nu, 2), o.flange || clampN(Math.min(hIn, o.w) * 0.35, 0.014, 0.034), D), ctx.paint);
-      addGeo(root, wallGeo(ctx, end, loopOf(map, nu, 2), 0, D - 0.003, { in: true }), blackM());
-    } else addGeo(root, wallGeo(ctx, end, loopOf(map, nu, 2), 0, D, { in: true, out: true, lip: o.bezel == null ? 0.01 : o.bezel }), o.chrome ? reflector() : blackM());
+      addGeo(root, flangeGeo(ctx, end, loopOf(map, nu, nv), o.flange || clampN(Math.min(hIn, o.w) * 0.35, 0.014, 0.034), D), ctx.paint);
+      addGeo(root, wallGeo(ctx, end, loopOf(map, nu, nv), 0, D - 0.003, { in: true }), blackM());
+    } else addGeo(root, wallGeo(ctx, end, loopOf(map, nu, nv), 0, D, { in: true, out: true, lip: o.bezel == null ? 0.01 : o.bezel }), o.chrome ? reflector() : blackM());
     (o.fill || []).forEach(function (fl) {
       let lines = lattice(map, o.w, Math.max(hIn, hOut), fl.k, fl.p || 0.04);
       if (o.holes) lines = cutHoles(lines, o.holes);
-      if (lines.length) addGeo(root, ribGeo(ctx, end, lines, fl.t || 0.007, D * (fl.d || 0.55), 0.002), fl.chrome ? reflector() : blackM());
+      if (lines.length) addGeo(root, ribGeo(ctx, end, lines, fl.t || 0.007, D * (fl.d || 0.55), ctx.fz ? 0.005 : 0.002), fl.chrome ? reflector() : blackM());
     });
     if (o.bars && o.bars.length) {
       const lines = o.bars.map(function (g) { const pts = []; for (let i = 0; i <= 8; i++) pts.push(map(0.015 + 0.97 * i / 8, g)); return pts; });
@@ -876,52 +903,45 @@
   // shared rear furniture: plate, a diffuser, tips
   function rearPlate(root, ctx, y) { plate(root, ctx, -1, y != null ? y : (ctx.rearPlateY != null ? ctx.rearPlateY : (ctx.baseY + ctx.tailY) / 2)); }
   function diffuser(root, ctx, x, w, h, pitch) {
-    opening(root, ctx, -1, { x: x, y: ctx.baseY + h / 2 - 0.005, w: w, h: h, round: 0.25, depth: 0.04, fill: [{ k: "v", p: pitch || 0.09, t: 0.01, d: 0.9 }] });
+    opening(root, ctx, -1, { x: x, y: ctx.baseY + h / 2 + 0.008, w: w, h: h, map: trap(0.86, 1, 0.3), depth: 0.04, fill: [{ k: "v", p: pitch || 0.09, t: 0.01, d: 0.9 }] });
   }
 
   const FACES = {
     /* FALCONE — Italian exotic. Slim slanted lamps with a FANG DRL and LED
        cells, wedge side intakes (fins over mesh), a mesh mouth and a
-       splitter; round twin tails (the super cars; a Y blade on the
-       aventador), a finned diffuser and a centred quad. */
+       splitter; round twin tails, a finned diffuser and a centred quad. */
     falcone: function (root, ctx) {
       const k = klass(ctx), w = ctx.w, hy = ctx.headY, by = ctx.baseY;
       const sup = k === "super" || k === "sports";
-      const hi = sup ? 0.06 : 0.075, ho = sup ? 0.1 : 0.125;
+      const hi = sup ? 0.055 : 0.07, ho = sup ? 0.105 : 0.125;
       [1, -1].forEach(function (s) {
-        headLamp(root, ctx, { side: s, xi: w * 0.2, xo: cornerX(ctx, 1, hy + 0.02, 0.02), y: hy - 0.01, slant: 0.035, hi: hi, ho: ho, round: 0.55,
-          leds: [0.44, 0.58, 0.72], ledG: -0.1, ledW: 0.034, ledH: hi * 0.36,
-          drl: [[[0.05, -0.2], [0.24, 0.3], [0.94, 0.3]]], drlT: 0.011,
-          amber: [0.82, 0.93, -0.32, -0.06] });
+        headLamp(root, ctx, { side: s, xi: w * 0.2, xo: cornerX(ctx, 1, hy + 0.02, 0.02), y: hy, slant: 0.04, hi: hi, ho: ho, round: 0.55,
+          leds: [0.46, 0.60, 0.74], ledG: -0.08, ledW: 0.032, ledH: hi * 0.4,
+          drl: [[[0.05, -0.2], [0.24, 0.3], [0.94, 0.32]]], drlT: 0.014,
+          amber: [0.84, 0.95, -0.30, -0.12] });
         // the wedge intake tucks UNDER its lamp with a body-colour gap
-        const sh = sup ? 0.1 : 0.09, sho = sup ? 0.15 : 0.12;
-        const sy = Math.max(by + 0.07, Math.min(by + 0.1, hy - 0.01 - hi / 2 - 0.035 - sho / 2 - 0.02));
-        opening(root, ctx, 1, { x: s * w * 0.335, y: sy, w: w * 0.2, h: sh, ho: sho, slant: 0.02, round: 0.3, depth: 0.042,
-          fill: [{ k: "diamond", p: 0.032, t: 0.006, d: 0.45 }, { k: "v", p: 0.07, t: 0.012, d: 0.95 }] });
+        const sh = sup ? 0.09 : 0.09, sho = sup ? 0.14 : 0.12;
+        const sy = Math.max(by + 0.075, Math.min(by + 0.10, hy - hi / 2 - 0.05 - sho / 2));
+        opening(root, ctx, 1, { x: s * w * 0.345, y: sy, w: w * 0.19, h: sh, ho: sho, slant: 0.015, round: 0.3, depth: 0.042,
+          fill: [{ k: "diamond", p: 0.032, t: 0.006, d: 0.45 }, { k: "h", p: 0.045, t: 0.012, d: 0.95 }] });
         if (!sup) fogLamp(root, ctx, s * w * 0.3, sy + 0.01, 0.02, { strip: 0.1 });
       });
-      opening(root, ctx, 1, { x: 0, y: by + 0.065, w: w * 0.4, h: 0.1, depth: 0.036, fill: [{ k: "diamond", p: 0.032, t: 0.006 }], lip: 0.06 });
+      opening(root, ctx, 1, { x: 0, y: by + 0.065, w: w * 0.42, h: 0.1, map: trap(0.86, 1, 0.35), depth: 0.036, fill: [{ k: "diamond", p: 0.032, t: 0.006 }], lip: 0.05 });
       if (!sup) plate(root, ctx, 1, by + 0.09, 0.03);
       // tails
       const ty = ctx.tailY;
-      if (ctx.style === "aventador") {
-        [1, -1].forEach(function (s) {
-          tailLamp(root, ctx, { side: s, xi: w * 0.18, xo: cornerX(ctx, -1, ty, 0.02), y: ty, slant: 0.02, hi: 0.06, ho: 0.11, round: 0.3,
-            lit: [[[0.06, 0.3], [0.45, 0], [0.06, -0.3]], [[0.45, 0], [0.94, 0]]], t: 0.013, rev: [0.6, 0.9, -0.32, -0.14] });
-        });
-      } else if (sup) {
-        [1, -1].forEach(function (s) {
-          [0.37, 0.23].forEach(function (fx) { roundLamp(root, ctx, -1, s * w * fx, ty, 0.068, { tail: true }); });
-        });
+      if (sup) {
+        const R = 0.066, x1 = safeX(ctx, -1, ty - R, ty + R, 0.03) - R, x0 = x1 - R * 2.5;
+        [1, -1].forEach(function (s) { [x1, x0].forEach(function (x) { roundLamp(root, ctx, -1, s * x, ty, R, { tail: true }); }); });
       } else {
         [1, -1].forEach(function (s) {
           tailLamp(root, ctx, { side: s, xi: w * 0.2, xo: cornerX(ctx, -1, ty, 0.02), y: ty, slant: 0.012, hi: 0.08, ho: 0.1,
             lit: TL.C, rev: [0.3, 0.5, -0.12, 0.12], amber: [0.6, 0.8, -0.12, 0.12] });
         });
       }
-      diffuser(root, ctx, 0, w * 0.64, 0.11, 0.1);
-      [-0.2, -0.08, 0.08, 0.2].forEach(function (fx) { tip(root, ctx, fx * w, by + 0.135, 0.04); });
-      rearPlate(root, ctx, Math.max(by + 0.26, Math.min(ty - 0.14, (by + ty) / 2 + 0.05)));
+      diffuser(root, ctx, 0, w * 0.62, 0.12, 0.1);
+      [-0.13, -0.075, 0.075, 0.13].forEach(function (fx) { tip(root, ctx, fx * w, by + 0.175, 0.042); });
+      rearPlate(root, ctx, Math.max(by + 0.30, Math.min(ty - 0.14, (by + ty) / 2 + 0.05)));
     },
 
     /* ADLER — German precision. Twin chrome-framed kidney grilles with
@@ -935,44 +955,47 @@
       if (!ctx.noBumpers) addBumpers(root, ctx, true);
       if (k === "sports" || k === "super") {
         [1, -1].forEach(function (s) {
-          const lh = clampN((ctx.noseTopY - by) * 0.34, 0.09, 0.13), ly = Math.min(hy, ctx.noseTopY - lh / 2 - 0.01);
+          const lh = clampN((ctx.noseTopY - by) * 0.36, 0.10, 0.14), ly = Math.min(hy, ctx.noseTopY - lh / 2 - 0.01);
           const xo = safeX(ctx, 1, ly - lh / 2, ly + lh / 2, 0.015);
-          headLamp(root, ctx, { side: s, xi: Math.max(w * 0.24, xo - 0.3), xo: xo, y: ly, hi: lh, ho: lh, round: 1, chrome: true,
-            proj: [0.5], projG: 0, projR: 0.34,
-            leds: [[0.24, 0.24], [0.76, 0.24], [0.24, -0.24], [0.76, -0.24]], ledW: 0.024, ledH: 0.016 });
-          const ih = Math.min(0.13, ly - lh / 2 - 0.04 - by);
-          opening(root, ctx, 1, { x: s * w * 0.34, y: by + ih / 2 + 0.01, w: w * 0.18, h: ih, round: 0.45, depth: 0.04, fill: [{ k: "diamond", p: 0.03, t: 0.006 }] });
-          fogLamp(root, ctx, s * w * 0.34, by + ih - 0.012, 0.014, { strip: w * 0.13 });
+          headLamp(root, ctx, { side: s, xi: Math.max(w * 0.24, xo - 0.25), xo: xo, y: ly, hi: lh, ho: lh, round: 1,
+            proj: [0.5], projG: 0, projR: 0.30,
+            drl: [[[0.20, 0.27], [0.34, 0.30]], [[0.66, 0.30], [0.80, 0.27]], [[0.20, -0.25], [0.34, -0.28]], [[0.66, -0.28], [0.80, -0.25]]], drlT: 0.016 });
+          const ih = Math.min(0.13, ly - lh / 2 - 0.05 - by);
+          opening(root, ctx, 1, { x: s * w * 0.35, y: by + ih / 2 + 0.015, w: w * 0.18, h: ih, round: 0.45, depth: 0.04, fill: [{ k: "h", p: 0.032, t: 0.009, d: 0.8 }] });
+          fogLamp(root, ctx, s * w * 0.35, by + ih - 0.004, 0.014, { strip: w * 0.13 });
         });
-        opening(root, ctx, 1, { x: 0, y: by + 0.07, w: w * 0.36, h: 0.09, round: 0.5, depth: 0.036, fill: [{ k: "h", p: 0.03, t: 0.01, d: 0.8 }], lip: 0.04 });
-        lightBar(root, ctx, -1, -cornerX(ctx, -1, ty, 0.04), cornerX(ctx, -1, ty, 0.04), ty + 0.02, 0.03, tail());
+        opening(root, ctx, 1, { x: 0, y: by + 0.07, w: w * 0.38, h: 0.09, map: trap(0.88, 1, 0.4), depth: 0.036, fill: [{ k: "h", p: 0.03, t: 0.01, d: 0.8 }], lip: 0.04 });
+        const xt = cornerX(ctx, -1, ty, 0.04);
+        lightBar(root, ctx, -1, -xt, xt, ty + 0.02, 0.034, tail());
         [1, -1].forEach(function (s) {
-          tailLamp(root, ctx, { side: s, xi: w * 0.3, xo: cornerX(ctx, -1, ty, 0.02), y: ty - 0.04, hi: 0.05, ho: 0.06, round: 0.5, lit: TL.blade, amber: [0.08, 0.3, -0.3, 0.3] });
+          tailLamp(root, ctx, { side: s, xi: w * 0.3, xo: cornerX(ctx, -1, ty, 0.02), y: ty - 0.035, hi: 0.045, ho: 0.06, round: 0.5, lit: TL.blade, amber: [0.08, 0.3, -0.25, 0.25] });
         });
-        diffuser(root, ctx, 0, w * 0.5, 0.09, 0.08);
-        [1, -1].forEach(function (s) { tip(root, ctx, s * w * 0.06, by + 0.13, 0.042, { oval: 1.5 }); });
-        rearPlate(root, ctx, (by + ty) / 2 + 0.03);
+        opening(root, ctx, -1, { x: 0, y: ctx.tailTopY - 0.05, w: w * 0.46, h: 0.05, round: 0.6, depth: 0.03, fill: [{ k: "v", p: 0.035, t: 0.010, d: 0.9 }] });      // the engine breathes out under the wing
+        diffuser(root, ctx, 0, w * 0.56, 0.10, 0.08);
+        [1, -1].forEach(function (s) { tip(root, ctx, s * w * 0.17, by + 0.075, 0.044, { oval: 1.5 }); });
+        rearPlate(root, ctx, (by + ty) / 2 + 0.035);
         return;
       }
       const tall = !!TALL[k];
       const kH = clampN((ctx.noseTopY - by) * (tall ? 0.46 : 0.42), 0.13, 0.26);
       [1, -1].forEach(function (s) {
-        opening(root, ctx, 1, { x: s * w * 0.085, y: hy - kH * 0.2, w: w * 0.145, h: kH, ho: kH * 0.9, round: 0.55, chrome: true, depth: 0.04, bezel: 0.016,
-          fill: [{ k: "diamond", p: 0.03, t: 0.005, d: 0.4 }, { k: "v", p: 0.03, t: 0.009, d: 0.9, chrome: true }] });
-        headLamp(root, ctx, { side: s, xi: w * 0.19, xo: cornerX(ctx, 1, hy, 0.03), y: hy, slant: 0.01, hi: tall ? 0.14 : 0.105, ho: tall ? 0.15 : 0.12, round: 0.85,
-          proj: [0.3, 0.64], projR: 0.33, halo: true, amber: [0.5, 0.93, -0.42, -0.3] });
-        opening(root, ctx, 1, { x: s * w * 0.38, y: by + 0.1, w: w * 0.12, h: 0.1, round: 0.4, depth: 0.036, fill: [{ k: "diamond", p: 0.028, t: 0.005 }] });
+        opening(root, ctx, 1, { x: s * w * 0.085, y: hy - kH * 0.2, w: w * 0.145, h: kH, map: trap(0.95, 0.78, 0.3), chrome: true, depth: 0.04, bezel: 0.013,
+          fill: [{ k: "v", p: 0.026, t: 0.008, d: 0.9, chrome: true }] });
+        headLamp(root, ctx, { side: s, xi: w * 0.19, xo: cornerX(ctx, 1, hy, 0.03), y: hy, slant: 0.01, hi: tall ? 0.14 : 0.10, ho: tall ? 0.15 : 0.12, round: 0.85,
+          proj: [0.3, 0.64], projR: 0.33, halo: true, amber: [0.40, 0.93, -0.33, -0.25] });
+        opening(root, ctx, 1, { x: s * w * 0.38, y: by + 0.1, w: w * 0.13, h: 0.11, round: 0.4, depth: 0.036, fill: [{ k: "diamond", p: 0.028, t: 0.005 }] });
         fogLamp(root, ctx, s * w * 0.38, by + 0.1, 0.018, { strip: w * 0.09 });
       });
-      opening(root, ctx, 1, { x: 0, y: by + 0.07, w: w * 0.42, h: tall ? 0.12 : 0.09, round: 0.35, depth: 0.036, fill: [{ k: "diamond", p: 0.03, t: 0.006 }], lip: ctx.sport ? 0.05 : 0 });
+      opening(root, ctx, 1, { x: 0, y: by + 0.07, w: w * 0.48, h: tall ? 0.12 : 0.09, map: trap(0.86, 1, 0.3), depth: 0.036, fill: [{ k: "diamond", p: 0.03, t: 0.006 }], lip: ctx.sport ? 0.05 : 0 });
       plate(root, ctx, 1, by + 0.07, 0.03);
       [1, -1].forEach(function (s) {
         tailLamp(root, ctx, { side: s, xi: w * 0.14, xo: cornerX(ctx, -1, ty, 0.02), y: ty, slant: 0.01, hi: tall ? 0.1 : 0.075, ho: tall ? 0.13 : 0.1,
           lit: [TL.L[0], [[0.18, -0.02], [0.72, -0.02]]], amber: [0.2, 0.5, -0.36, -0.2], rev: [0.04, 0.16, -0.3, 0.3] });
+        tip(root, ctx, s * w * 0.3, by + 0.055, 0.04, { oval: 1.55 });
       });
-      diffuser(root, ctx, 0, w * 0.44, 0.08, 0.09);
-      [1, -1].forEach(function (s) { tip(root, ctx, s * w * 0.3, by + 0.06, 0.04, { oval: 1.55 }); });
-      rearPlate(root, ctx, (by + ty) / 2 - 0.01);
+      diffuser(root, ctx, 0, w * 0.44, 0.09, 0.09);
+      reflectors(root, ctx, w * 0.38, by + 0.17, 0.14);
+      rearPlate(root, ctx, (by + ty) / 2 + 0.01);
     },
 
     /* BISON — American muscle & trucks, three faces. TRUCKS/SUVs/VANS: a
@@ -988,7 +1011,7 @@
       if (k === "muscle" || k === "classic") {
         const classic = k === "classic";
         const gH = clampN((ctx.noseTopY - by) * 0.42, 0.16, 0.24), gy = hy - 0.01;
-        const gx = safeX(ctx, 1, gy - gH / 2, gy + gH / 2, 0.02);
+        const gx = safeX(ctx, 1, gy - gH / 2, gy + gH / 2, 0.055);
         const R = clampN(gH * 0.36, 0.05, 0.075);
         const lampsX = [gx - R * 1.7, gx - R * 4.1];
         const holes = [];
@@ -997,24 +1020,28 @@
           fill: classic ? [{ k: "v", p: 0.04, t: 0.011, d: 0.95, chrome: true }] : [{ k: "diamond", p: 0.038, t: 0.007, d: 0.5 }, { k: "h", p: 0.07, t: 0.012, d: 0.8 }] });
         holes.forEach(function (h) { roundLamp(root, ctx, 1, h[0], h[1], R, { halo: !classic, chromeBezel: classic, depth: 0.036 }); });
         if (classic) {
-          chromeStrip(root, ctx, 1, -w * 0.47, w * 0.47, by + 0.05, 0.05);
-          chromeStrip(root, ctx, -1, -w * 0.47, w * 0.47, by + 0.05, 0.05);
+          bumperBar(root, ctx, 1, by + 0.13, 0.12, w, reflector(), 0.045);
+          bumperBar(root, ctx, -1, by + 0.13, 0.12, w, reflector(), 0.045);
           [1, -1].forEach(function (s) {
             [0.4, 0.29, 0.18].forEach(function (fx) { roundLamp(root, ctx, -1, s * w * fx, ty, 0.055, { tail: true, chromeBezel: true }); });
             tip(root, ctx, s * w * 0.3, by - 0.01, 0.036);
           });
-          plate(root, ctx, 1, by + 0.12, 0.012);
-          rearPlate(root, ctx, (by + ty) / 2 + 0.03);
+          [1, -1].forEach(function (s) { const map = band(s * w * 0.27, s * w * 0.40, by + 0.025, by + 0.025, 0.045, 0.045, 0.5); addGeo(root, skinPatch(ctx, 1, map, 4, 1, 0.006), amber()); addGeo(root, wallGeo(ctx, 1, loopOf(map, 4, 1), 0, 0.012, { out: true, lip: 0.007 }), reflector()); });
+          plate(root, ctx, 1, by + 0.13, 0.045);
+          rearPlate(root, ctx, (by + ty) / 2 + 0.075);
           return;
         }
-        opening(root, ctx, 1, { x: 0, y: by + 0.07, w: w * 0.5, h: 0.09, depth: 0.036, fill: [{ k: "diamond", p: 0.03, t: 0.006 }], lip: 0.045 });
+        opening(root, ctx, 1, { x: 0, y: by + 0.085, w: w * 0.58, h: 0.12, map: trap(0.90, 1, 0.3), depth: 0.036, fill: [{ k: "diamond", p: 0.03, t: 0.006 }], lip: 0.05 });
         [1, -1].forEach(function (s) {
-          tailLamp(root, ctx, { side: s, xi: 0.03, xo: cornerX(ctx, -1, ty, 0.02), y: ty, hi: 0.085, ho: 0.085, round: 0.2,
-            lit: [[[0.06, 0], [0.3, 0]], [[0.37, 0], [0.62, 0]], [[0.69, 0], [0.93, 0]]], t: 0.03 });
-          tip(root, ctx, s * w * 0.34, by + 0.03, 0.05);
+          opening(root, ctx, 1, { x: s * w * 0.40, y: by + 0.11, w: w * 0.08, h: 0.10, round: 0.4, depth: 0.03, fill: [{ k: "h", p: 0.03, t: 0.008 }] });      // the brakes' air
+          tailLamp(root, ctx, { side: s, xi: 0.03, xo: cornerX(ctx, -1, ty, 0.045), y: ty, hi: 0.095, ho: 0.095, round: 0.2,
+            lit: [[[0.06, 0], [0.3, 0]], [[0.37, 0], [0.62, 0]], [[0.69, 0], [0.93, 0]]], t: 0.036 });
+          tip(root, ctx, s * w * 0.31, by + 0.055, 0.05, { oval: 1.3 });
         });
-        plate(root, ctx, 1, by + 0.07, 0.03);
-        rearPlate(root, ctx, (by + ty) / 2 - 0.02);
+        diffuser(root, ctx, 0, w * 0.46, 0.10, 0.09);
+        reflectors(root, ctx, w * 0.40, by + 0.17, 0.11);
+        plate(root, ctx, 1, by + 0.085, 0.03);
+        rearPlate(root, ctx, (by + ty) / 2 + 0.015);
         return;
       }
       if (k === "semi") {
@@ -1044,52 +1071,69 @@
          DRL; VAN = a plain black commercial grille of slats, reflector
          lamps, no chrome at all. Anything else wearing the marque gets the
          medium slatted grille. */
-      const big = !!TALL[k], truck = k === "truck" || k === "semi", van = k === "van", suv = k === "suv";
-      const gTop = Math.min(ctx.noseTopY - 0.035, hy + (big ? 0.11 : 0.06)), gBot = by + (big ? 0.17 : 0.14);
-      const gH = Math.max(0.14, gTop - gBot), gW = w * (truck ? 0.54 : big ? 0.5 : 0.44);
-      opening(root, ctx, 1, { x: 0, y: (gTop + gBot) / 2, w: gW, h: gH, round: van ? 0.25 : 0.12, chrome: !van, depth: 0.045, bezel: van ? 0.012 : 0.022,
+      const big = !!TALL[k], truck = k === "truck", van = k === "van", suv = k === "suv";
+      const gTop = Math.min(ctx.noseTopY - 0.035, hy + (big ? 0.11 : 0.06)), gBot = by + (truck ? 0.27 : big ? 0.20 : 0.16);
+      const gH = Math.max(0.14, gTop - gBot), gW = w * (truck ? 0.56 : big ? 0.5 : 0.44);
+      opening(root, ctx, 1, { x: 0, y: (gTop + gBot) / 2, w: gW, h: gH, map: van ? null : trap(1, 0.90, 0.10), round: 0.25, chrome: !van, depth: 0.045, bezel: van ? 0.012 : 0.02,
         fill: suv ? [{ k: "diamond", p: 0.036, t: 0.007, d: 0.6 }]
           : van ? [{ k: "h", p: 0.045, t: 0.014, d: 0.8 }]
-          : [{ k: "diamond", p: 0.03, t: 0.005, d: 0.35 }, { k: "h", p: big ? 0.08 : 0.06, t: big ? 0.03 : 0.024, d: 0.85 }],
-        bars: van ? [] : truck ? [0.33, 0.67] : [0.5], barT: big ? 0.05 : 0.036 });
-      const lh = big ? (van ? 0.15 : 0.17) : 0.12;
+          : [{ k: "diamond", p: 0.034, t: 0.005, d: 0.35 }, { k: "h", p: big ? 0.08 : 0.06, t: big ? 0.026 : 0.022, d: 0.85 }],
+        bars: van ? [] : truck ? [0.36, 0.64] : [0.5], barT: big ? 0.045 : 0.034 });
+      const lh = big ? (van ? 0.15 : 0.18) : 0.12;
       [1, -1].forEach(function (s) {
-        headLamp(root, ctx, { side: s, xi: gW / 2 + 0.035, xo: cornerX(ctx, 1, hy, 0.02), y: hy, hi: lh, ho: lh, round: 0.15, chrome: !suv,
-          proj: van ? [0.36] : [0.3, 0.64], projR: van ? 0.42 : 0.3, vanes: van ? [0.62] : [0.47], halo: false,
-          drl: suv ? [[[0.06, 0.38], [0.95, 0.38], [0.95, -0.2]]] : van ? [] : [[[0.95, 0.38], [0.06, 0.38], [0.06, -0.38], [0.95, -0.38]]], drlT: 0.014,
-          amber: [0.84, 0.94, -0.26, 0.26] });
-        fogLamp(root, ctx, s * w * 0.36, by + 0.085, big ? 0.045 : 0.035, { chrome: truck });
+        headLamp(root, ctx, { side: s, xi: gW / 2 + 0.035, xo: cornerX(ctx, 1, hy, 0.02), y: hy, hi: lh, ho: lh * 0.94, round: 0.15, chrome: van,
+          proj: van ? [0.36] : suv ? [0.30, 0.62] : [0.36, 0.68], projR: van ? 0.42 : 0.32, vanes: van ? [0.62] : [], halo: suv,
+          drl: suv ? [[[0.06, 0.38], [0.95, 0.38], [0.95, -0.36]]] : van ? [] : [[[0.62, 0.38], [0.06, 0.38], [0.06, -0.38], [0.62, -0.38]]], drlT: big ? 0.018 : 0.014,
+          amber: van ? [0.80, 0.94, -0.26, 0.26] : [0.74, 0.88, -0.40, -0.30] });
       });
-      opening(root, ctx, 1, { x: 0, y: by + 0.06, w: w * 0.4, h: 0.07, depth: 0.03, fill: [{ k: "h", p: 0.025, t: 0.008 }] });
-      if (truck) chromeStrip(root, ctx, 1, -w * 0.22, w * 0.22, by + 0.005, 0.03);
-      plate(root, ctx, 1, by + 0.06, 0.03);
+      if (truck) {                                                    // a pressed steel bumper, chromed, on the cladding
+        const yb = by + 0.115;
+        bumperBar(root, ctx, 1, yb, 0.21, w, reflector(), 0.045);
+        bumperBar(root, ctx, -1, yb, 0.19, w, reflector(), 0.045);
+        const B = Object.assign({}, ctx, { paint: null }), F = Object.assign({}, B, { frontZ: ctx.frontZ + 0.044, fz: null }), R = Object.assign({}, B, { rearZ: ctx.rearZ - 0.044, rz: null });
+        opening(root, F, 1, { x: 0, y: yb - 0.035, w: w * 0.32, h: 0.075, round: 0.4, depth: 0.012, bezel: 0.006, fill: [{ k: "h", p: 0.024, t: 0.007 }] });
+        [1, -1].forEach(function (s) { fogLamp(root, ctx, s * w * 0.365, yb, 0.04, { proud: 0.045 }); });
+        plate(root, F, 1, yb + 0.005, 0.002); plate(root, R, -1, yb + 0.005, 0.002);
+      } else {
+        opening(root, ctx, 1, { x: 0, y: by + 0.085, w: w * 0.60, h: 0.11, map: trap(0.88, 1, 0.3), depth: 0.03, fill: [{ k: "h", p: 0.028, t: 0.008 }] });
+        [1, -1].forEach(function (s) { fogLamp(root, ctx, s * w * 0.375, by + 0.10, big ? 0.040 : 0.032); });
+        if (suv) bumperBar(root, ctx, 1, by - 0.01, 0.06, w * 0.27, railM(), 0.02);      // the skid plate's edge
+        plate(root, ctx, 1, by + 0.085, 0.03);
+      }
       // vertical stacked tails on the corners (the van's ride its rear posts)
-      const tH = clampN((ctx.tailTopY || ty + 0.2) - by - 0.12, 0.2, 0.42);
+      const tH = clampN((ctx.tailTopY || ty + 0.2) - by - 0.12, 0.2, truck ? 0.44 : 0.42);
       // a posted tail (the van) sits where the body says; otherwise the lamp
       // is laid inward from the usable corner so it keeps its full width
-      const tw = ctx.tailW || (big ? 0.2 : 0.16);
-      const tx = ctx.tailX != null ? ctx.tailX : safeX(ctx, -1, ty - tH / 2, ty + tH / 2, 0.015) - tw / 2;
+      const tw = ctx.tailW || (truck ? 0.17 : big ? 0.16 : 0.15);
+      const tx = ctx.tailX != null ? ctx.tailX : safeX(ctx, -1, ty - tH / 2, ty + tH / 2, 0.012) - tw / 2;
       [1, -1].forEach(function (s) {
-        const lit = [];
-        const n = Math.max(2, Math.round(tH / 0.08));
-        for (let i = 0; i < n; i++) { const g = 0.36 - i * (0.5 / Math.max(1, n - 1)); lit.push([[0.12, g], [0.88, g]]); }
-        tailLamp(root, ctx, { side: s, xi: tx - tw / 2, xo: tx + tw / 2, y: ty, hi: tH, ho: tH * 0.92, round: 0.12,
-          lit: lit, t: 0.02, rev: [0.12, 0.88, -0.44, -0.3] });
-        tip(root, ctx, s * w * 0.32, by - 0.01, 0.048, { black: k === "suv" });
+        const lit = van ? [[[0.12, 0.36], [0.88, 0.36]], [[0.12, 0.22], [0.88, 0.22]], [[0.12, 0.08], [0.88, 0.08]]]
+          : truck ? [[[0.16, 0.06], [0.16, 0.42], [0.84, 0.42], [0.84, 0.06], [0.16, 0.06]], [[0.38, 0.24], [0.62, 0.24]]]
+          : [[[0.86, 0.43], [0.18, 0.43], [0.18, -0.10]], [[0.44, 0.26], [0.86, 0.26]], [[0.44, 0.10], [0.86, 0.10]]];
+        tailLamp(root, ctx, { side: s, xi: tx - tw / 2, xo: tx + tw / 2, y: ty, hi: tH, ho: tH * 0.95, round: 0.12,
+          lit: lit, t: 0.018, amber: [0.14, 0.86, -0.24, -0.14], rev: [0.14, 0.86, -0.42, -0.28] });
+        if (!van) tip(root, ctx, s * w * 0.32, by - 0.01, 0.048, { black: suv, out: truck ? 0.0 : 0.035 });
       });
-      rearPlate(root, ctx);
+      if (suv) {
+        bumperBar(root, ctx, -1, by - 0.01, 0.06, w * 0.24, railM(), 0.02);
+        reflectors(root, ctx, w * 0.36, by + 0.13, 0.17);
+      }
+      if (!truck) rearPlate(root, ctx);
     },
 
     /* VOLTRA — the EV. A closed nose: slim swept lamps (a brow DRL and two
        small projectors), no grille, a meshed low intake with a lip and
        air-curtain slits at the corners; a FULL-WIDTH light bar joining the
        tails, a finned diffuser, no exhaust. The wedge truck wears only its
-       bars (its nose bar is built with the body). */
+       bars, one across each end. */
     voltra: function (root, ctx) {
       const k = klass(ctx), w = ctx.w, hy = ctx.headY, by = ctx.baseY, ty = ctx.tailY;
       if (!ctx.noBumpers) addBumpers(root, ctx, false);
       if (k === "cyber") {
-        opening(root, ctx, 1, { x: 0, y: by + 0.05, w: w * 0.7, h: 0.06, round: 0.1, depth: 0.03, fill: [{ k: "h", p: 0.02, t: 0.008 }] });
+        const xf = cornerX(ctx, 1, ctx.noseTopY - 0.06, 0.012);
+        lightBar(root, ctx, 1, -xf, xf, ctx.noseTopY - 0.055, 0.034, head());
+        opening(root, ctx, 1, { x: 0, y: by + 0.12, w: w * 0.80, h: 0.20, map: trap(1, 0.86, 0.06), depth: 0.02, fill: [{ k: "h", p: 0.045, t: 0.010 }] });
+        [1, -1].forEach(function (s) { fogLamp(root, ctx, s * w * 0.33, by + 0.16, 0.018, { strip: 0.16 }); });
         const xb = cornerX(ctx, -1, ty, 0.04);
         lightBar(root, ctx, -1, -xb, xb, ty + 0.05, 0.05, tail());
         diffuser(root, ctx, 0, w * 0.5, 0.08, 0.1);
@@ -1097,21 +1141,21 @@
         return;
       }
       const cross = k === "cross" || k === "suv";
-      const hi = cross ? 0.065 : 0.052, ho = cross ? 0.11 : 0.095;
+      const hi = cross ? 0.055 : 0.046, ho = cross ? 0.12 : 0.105;
       [1, -1].forEach(function (s) {
-        headLamp(root, ctx, { side: s, xi: w * 0.19, xo: cornerX(ctx, 1, hy + 0.02, 0.02), y: hy, slant: 0.03, hi: hi, ho: ho, round: 0.7,
-          proj: [0.62, 0.8], projR: 0.36, projG: -0.08,
-          drl: [[[0.04, -0.05], [0.2, 0.3], [0.95, 0.32]]], drlT: 0.01 });
-        opening(root, ctx, 1, { x: s * w * 0.38, y: by + 0.12, w: 0.05, h: cross ? 0.14 : 0.11, round: 0.6, depth: 0.03 });
+        headLamp(root, ctx, { side: s, xi: w * 0.21, xo: cornerX(ctx, 1, hy + 0.02, 0.02), y: hy, slant: 0.035, hi: hi, ho: ho, round: 0.7,
+          proj: [0.56, 0.77], projR: 0.52, projG: -0.06,
+          drl: [[[0.04, -0.05], [0.2, 0.33], [0.93, 0.35], [0.965, -0.05]]], drlT: 0.013, amber: [0.30, 0.44, -0.24, -0.08] });
       });
-      opening(root, ctx, 1, { x: 0, y: by + 0.06, w: w * 0.48, h: cross ? 0.1 : 0.08, round: 0.5, depth: 0.034, fill: [{ k: "diamond", p: 0.028, t: 0.005 }], lip: ctx.sport ? 0.05 : 0.03 });
+      opening(root, ctx, 1, { x: 0, y: by + 0.07, w: w * 0.62, h: cross ? 0.11 : 0.085, map: trap(0.90, 1, 0.42), depth: 0.034, fill: [{ k: "h", p: 0.024, t: 0.007 }], lip: ctx.sport ? 0.05 : 0.03 });
       [1, -1].forEach(function (s) {
-        tailLamp(root, ctx, { side: s, xi: w * 0.2, xo: cornerX(ctx, -1, ty, 0.02), y: ty, slant: 0.015, hi: cross ? 0.065 : 0.05, ho: cross ? 0.1 : 0.08, round: 0.45,
-          lit: [[[0.96, 0.24], [0.2, 0.24], [0.06, 0], [0.2, -0.24], [0.96, -0.24]]], t: 0.011, rev: [0.34, 0.5, -0.12, 0.12] });
+        tailLamp(root, ctx, { side: s, xi: w * 0.2, xo: cornerX(ctx, -1, ty, 0.02), y: ty, slant: 0.015, hi: cross ? 0.07 : 0.055, ho: cross ? 0.12 : 0.10, round: 0.45,
+          lit: [[[0.96, 0.27], [0.2, 0.27], [0.06, 0], [0.2, -0.27], [0.96, -0.27]]], t: 0.013, rev: [0.34, 0.5, -0.12, 0.12], amber: [0.56, 0.86, -0.09, 0.09] });
       });
-      lightBar(root, ctx, -1, -w * 0.21, w * 0.21, ty + 0.005, 0.028, tail());
-      diffuser(root, ctx, 0, w * 0.5, 0.08, 0.08);
-      rearPlate(root, ctx, (by + ty) / 2 - 0.02);
+      lightBar(root, ctx, -1, -w * 0.21, w * 0.21, ty + 0.005, 0.03, tail());
+      diffuser(root, ctx, 0, w * 0.60, cross ? 0.12 : 0.10, 0.09);
+      reflectors(root, ctx, w * 0.385, by + 0.15, 0.13);
+      rearPlate(root, ctx, (by + ty) / 2 + 0.01);
     },
 
     /* KOTORI — Japanese economy. A thin upper slot with a chrome bar, the
@@ -1123,22 +1167,25 @@
       const k = klass(ctx), w = ctx.w, hy = ctx.headY, by = ctx.baseY, ty = ctx.tailY;
       if (!ctx.noBumpers) addBumpers(root, ctx, false);
       const hatch = k === "hatch", tall = !!TALL[k] || k === "cross";
-      opening(root, ctx, 1, { x: 0, y: hy - 0.005, w: w * 0.36, h: 0.05, round: 1, depth: 0.024, bars: [0.5], barT: 0.014, fill: [{ k: "h", p: 0.02, t: 0.006 }] });
+      opening(root, ctx, 1, { x: 0, y: hy - 0.005, w: w * 0.40, h: 0.045, round: 1, depth: 0.024, flange: 0.012, bars: [0.5], barT: 0.012, fill: [{ k: "h", p: 0.02, t: 0.006 }] });
       [1, -1].forEach(function (s) {
-        headLamp(root, ctx, { side: s, xi: w * 0.2, xo: cornerX(ctx, 1, hy, 0.02), y: hy, slant: 0.02, hi: tall ? 0.1 : 0.078, ho: tall ? 0.13 : 0.11, round: 0.6, chrome: true,
-          proj: [0.34], projR: 0.46, projG: 0.04,
-          drl: [[[0.1, -0.33], [0.84, -0.33], [0.93, -0.12]]], drlT: 0.01,
-          amber: [0.66, 0.9, 0.06, 0.3] });
-        fogLamp(root, ctx, s * w * 0.375, by + 0.085, 0.032);
+        headLamp(root, ctx, { side: s, xi: w * 0.215, xo: cornerX(ctx, 1, hy, 0.02), y: hy, slant: 0.022, hi: tall ? 0.1 : 0.08, ho: tall ? 0.15 : 0.13, round: 0.6,
+          proj: [0.36, 0.68], projR: 0.42, projG: 0.05,
+          drl: [[[0.08, -0.30], [0.84, -0.31], [0.955, 0.02]]], drlT: 0.014,
+          amber: [0.62, 0.90, 0.30, 0.38] });
+        opening(root, ctx, 1, { x: s * w * 0.395, y: by + 0.105, w: w * 0.12, h: 0.11, ho: 0.13, round: 0.35, depth: 0.03, fill: [] });
+        fogLamp(root, ctx, s * w * 0.392, by + 0.10, 0.030, { bare: true });
       });
-      opening(root, ctx, 1, { x: 0, y: by + 0.1, w: w * 0.5, h: hatch ? 0.16 : 0.14, round: 0.8, depth: 0.038, fill: [{ k: "diamond", p: 0.03, t: 0.006, d: 0.55 }], lip: hatch ? 0.035 : 0 });
-      plate(root, ctx, 1, by + 0.08, 0.035);
+      opening(root, ctx, 1, { x: 0, y: by + 0.115, w: w * 0.58, h: hatch ? 0.18 : 0.15, map: trap(0.78, 1, 0.22), depth: 0.038, fill: [{ k: "diamond", p: 0.03, t: 0.006, d: 0.55 }], lip: hatch ? 0.03 : 0 });
+      plate(root, ctx, 1, by + 0.09, 0.03);
       [1, -1].forEach(function (s) {
-        tailLamp(root, ctx, { side: s, xi: w * 0.24, xo: cornerX(ctx, -1, ty, 0.02), y: ty, slant: 0.01, hi: hatch ? 0.13 : 0.1, ho: hatch ? 0.16 : 0.13, round: 0.35,
-          lit: [[[0.36, 0.28], [0.92, 0.28], [0.92, -0.28], [0.36, -0.28], [0.36, 0.28]], [[0.46, 0], [0.84, 0]]], amber: [0.06, 0.18, -0.26, 0.26], rev: [0.2, 0.31, -0.26, 0.26] });
+        tailLamp(root, ctx, { side: s, xi: w * 0.24, xo: cornerX(ctx, -1, ty, 0.02), y: ty, slant: 0.01, hi: hatch ? 0.13 : 0.1, ho: hatch ? 0.17 : 0.14, round: 0.35,
+          lit: [[[0.36, 0.28], [0.93, 0.30], [0.93, -0.30], [0.36, -0.28], [0.36, 0.28]], [[0.48, 0], [0.82, 0]]], t: 0.016, amber: [0.06, 0.18, -0.26, 0.26], rev: [0.2, 0.31, -0.26, 0.26] });
       });
-      tip(root, ctx, -w * 0.28, by - 0.005, 0.036);
-      rearPlate(root, ctx, (by + ty) / 2 - 0.02);
+      diffuser(root, ctx, 0, w * 0.52, 0.09, 0.10);
+      reflectors(root, ctx, w * 0.385, by + 0.13, 0.13);
+      tip(root, ctx, -w * 0.31, by - 0.005, 0.036);
+      rearPlate(root, ctx, (by + ty) / 2 + 0.02);
     },
 
     /* VITESSE — French hyper-luxury. The chrome HORSESHOE (a meshed
