@@ -361,7 +361,7 @@
   K.step=dt=>{
     const A=C.city&&C.city.arena;if(W0.world!==A){W0.world=A;W0.live=null;Q=null;W0.off=null;ASK.length=0;}const L=W0.live;if(L)step(L,dt);
     const o=W0.off;if(o&&(o.t-=dt)<0){W0.off=null;if(!o.who.dead&&C.leave&&C.leave.go)C.leave.go(o.who,{tag:"coach"});}
-    if((W0.acc+=dt)<.5)return;W0.acc=0;wire();if(!W0.live&&!K.asleep)look();for(const a of ASK.slice())if(!a.ped&&now()>a.till)drop(a,null);if(F.coachLamp)F.coachLamp(Math.min(1,(C.nightAmount||0)*1.1));
+    if((W0.acc+=dt)<.5)return;W0.acc=0;wire();if(!W0.live&&!K.asleep)look();for(const a of ASK.slice())if(!a.ped&&now()>a.till)drop(a,null);
   };
   C.onUpdate(41.875,dt=>{if(!C.city||!C.city.arena||!you()||!you().pos||g.mode!=="city"||g.state&&g.state!=="playing")return;K.step(Math.min(dt||0,.1));});
 })(window.CBZ);

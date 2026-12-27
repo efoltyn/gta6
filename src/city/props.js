@@ -3768,11 +3768,24 @@
          between the travel lanes and the kerb, so the zone's box is that
          strip's width across and its length along. */
       const busZones = city.busZones = [];
-      function busZone(F, at) {
-        const half = 12, lat = F.h - 1.4;          // the middle of the parking lane
+      function busZone(F, at, len) {
+        const half = len ? len / 2 : 12, lat = F.h - 1.4;          // the middle of the parking lane
         const x = F.vertical ? F.c + F.s * lat : at, z = F.vertical ? at : F.c + F.s * lat;
         busZones.push({ bi: F.bi, bj: F.bj, vertical: F.vertical, line: F.line, s: F.s, at: at, half: half, len: 2 * half,
           x: x, z: z, hx: F.vertical ? 1.6 : half, hz: F.vertical ? half : 1.6 });
+      }
+      /* THE BUS STATION'S OWN BAYS: two at the kerb before its door, nose to
+         tail, doors to the footway (this city keeps right). The buses are
+         city/buses.js's; the frontier has a coach station of its own. */
+      if (CBZ.busKit && !CBZ.frontier) for (const lot of city.lots) {
+        if (!lot.plan || lot.plan.use !== "transit" || !lot.face) continue;
+        const up = lot.face.nx !== 0, n = up ? lot.face.nx : lot.face.nz, mid = up ? lot.cz : lot.cx, out = up ? lot.cx : lot.cz;
+        let F = null;
+        for (const q of faces) if (q.vertical === up && q.s === -n && (q.c - out) * n > 0 && mid > q.a && mid < q.b && (!F || Math.abs(q.c - out) < Math.abs(F.c - out))) F = q;
+        if (!F || F.b - F.a < 27) continue;
+        const at = Math.max(F.a + 13.4, Math.min(F.b - 13.4, mid)), c = F.c + F.s * (F.h - 1.46), h = up ? (F.s < 0 ? 0 : Math.PI) : F.s * Math.PI / 2;
+        busZone(F, at, 27);
+        CBZ.busKit.stand("busstation:" + lot.i + "," + lot.j, [6.75, -6.75].map(function (d) { return up ? { x: c, z: at + d, h: h } : { x: at + d, z: c, h: h }; }));
       }
       for (const F of faces) {
         const L = F.b - F.a;

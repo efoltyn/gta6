@@ -94,6 +94,25 @@
   const BLADE_RECT = { x: 2, y: 48, w: 124, h: 31 };   // 4:1, the blade's own aspect
   const OCT_R = 62;                                     // STOP octagon circumradius, cell px
 
+  // cells 59..63 hold no plate: they are the buses' (city/buses.js). The lines are
+  // the ones on the route map in the station (city/screens.js "routes").
+  const BUS_WORDS = {
+    cityhall: { at: 0, num: "4", text: "CITY HALL", bg: "#0b0d0e", ink: "#ffb63c" },
+    airport: { at: 1, num: "9", text: "AIRPORT", bg: "#0b0d0e", ink: "#ffb63c" },
+    speedway: { at: 2, num: "22", text: "SPEEDWAY", bg: "#0b0d0e", ink: "#ffb63c" },
+    fleet: { at: 3, text: "CITY TRANSIT", bg: "#1f6f78", ink: "#f1f3f0" },
+    coachname: { at: 4, text: "RIVERGATE LINES", bg: "#2f5a4c", ink: "#e9e2cc", serif: true },
+    coach: { at: 5, text: "COACH", bg: "#efe6cb", ink: "#23302b", serif: true },
+  };
+  const wordRect = function (i) { return { x: 3 * CELL + (i & 1) * 320, y: 7 * CELL + (i >> 1) * 42.5, w: 320, h: 42 }; };
+  // the uv of a word; "cityhall#" is only its number
+  DK.busWordUV = function (name) {
+    const only = /#$/.test(name), W = BUS_WORDS[only ? name.slice(0, -1) : name];
+    if (!W) return null;
+    const r = wordRect(W.at), x1 = r.x + (only ? 68 : r.w) - 1.5;
+    return { u0: (r.x + 1.5) / ATLAS_PX, u1: x1 / ATLAS_PX, v0: 1 - (r.y + r.h - 1.5) / ATLAS_PX, v1: 1 - (r.y + 1.5) / ATLAS_PX };
+  };
+
   let _atlas = null;
   function signAtlas() {
     if (_atlas) return _atlas;
@@ -201,6 +220,16 @@
       g.fillStyle = "#e9dcae";
       g.font = "bold 27px Georgia, 'Times New Roman', serif";
       g.fillText(String(num), c.x + CELL / 2, c.y + 65, 58);
+    }
+
+    // --- the words on a bus: six strips over the last five cells, each with
+    // its line's number in a square of its own at the left
+    for (const k in BUS_WORDS) {
+      const W = BUS_WORDS[k], r = wordRect(W.at);
+      g.fillStyle = W.bg; g.fillRect(r.x, r.y, r.w, r.h); g.fillStyle = W.ink;
+      g.font = (W.serif ? "700 29px Georgia, 'Times New Roman', serif" : "bold 32px Helvetica, Arial, sans-serif");
+      if (W.num) { g.fillText(W.num, r.x + 34, r.y + 22, 58); g.fillText(W.text, r.x + 192, r.y + 22, 238); }
+      else g.fillText(W.text, r.x + r.w / 2, r.y + 22, r.w - 24);
     }
 
     const t = new THREE.CanvasTexture(cv);
