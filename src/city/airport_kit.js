@@ -2671,43 +2671,19 @@
       pen.box("frame", 0.6, 0.4, 0.12, wx + 2.3, 1.75, wz - 1.6);
       pen.screen("depart", 0.5, 0.28, 0.01, wx + 2.3, 1.75, wz - 1.53);
     }
-    // ---- THE MACHINES: two forklifts and a cargo tug
-    const fork = function (x, z, yaw) {
-      pen.push(x, 0, z, yaw);
-      pen.box("orange", 1.15, 0.9, 2.0, 0, 0.75, -0.2);                             // body and counterweight
-      pen.box("dark", 1.12, 0.5, 0.5, 0, 0.75, -1.1);
-      pen.box("pad", 0.5, 0.12, 0.5, 0, 1.25, -0.35);                                // the seat
-      pen.box("pad", 0.5, 0.45, 0.1, 0, 1.5, -0.6);
-      for (const s of [-1, 1]) {
-        pen.box("dark", 0.06, 1.2, 0.06, s * 0.5, 1.8, 0.45); pen.box("dark", 0.06, 1.2, 0.06, s * 0.5, 1.8, -0.85);   // the overhead guard's legs
-        for (const wz of [0.55, -0.85]) pen.cyl("rubber", 0.3, 0.3, 0.22, s * 0.52, 0.3, wz, 12, 0, Math.PI / 2);
-        pen.box("steel", 0.1, 2.8, 0.12, s * 0.36, 1.45, 0.95);                       // the mast
-        pen.box("steel", 0.12, 0.05, 1.1, s * 0.3, 0.12, 1.6);                         // the forks
-      }
-      pen.box("dark", 1.12, 0.06, 1.42, 0, 2.42, -0.2);
-      pen.box("steel", 0.9, 0.5, 0.06, 0, 0.5, 1.05);                                 // the carriage
-      pen.box("steel", 0.06, 0.6, 0.08, 0.15, 1.6, 0.15);                              // the levers
-      pen.pop();
-      cols.push([x, z, 1.4, 2.6, yaw, 0, 2.4]);
-    };
-    fork(-W / 2 + 10, 1.0, Math.PI / 2);
-    fork(dd.length ? dd[dd.length - 1] + 12 : W / 4, zL + 8.5, Math.PI);
-    { yield* rest();
-      const tx = S.airDoors.length > 2 ? (S.airDoors[1] + S.airDoors[2]) / 2 : W / 4, tz = zA - 5.0;
-      pen.push(tx, 0, tz, Math.PI / 2);
-      pen.box("yellow", 1.4, 0.75, 2.6, 0, 0.6, 0);
-      pen.box("dark", 1.3, 0.9, 0.9, 0, 1.4, -0.6);
-      pen.box("glass", 1.25, 0.6, 0.02, 0, 1.55, -0.14);
-      for (const s of [-1, 1]) for (const wz of [-0.8, 0.8]) pen.cyl("rubber", 0.3, 0.3, 0.25, s * 0.68, 0.3, wz, 12, 0, Math.PI / 2);
-      pen.box("dark", 0.3, 0.2, 0.3, 0, 0.45, 1.4);
-      pen.pop();
-      cols.push([tx, tz, 2.6, 1.5, 0, 0, 1.9]);
+    // ---- THE MACHINES (city/apronkit.js): two forklifts and a cargo tractor
+    const stand = function (rig, x, z, yaw, w, d, y1) { rig.grp.position.set(x, 0.06, z); rig.grp.rotation.y = yaw; g.add(rig.grp); cols.push([x, z, w, d, yaw, 0, y1]); };
+    const AB = CBZ.airsideBodies;
+    if (AB) {
+      stand(AB.forklift(0xd2661c), -W / 2 + 10, 1.0, Math.PI / 2, 1.3, 2.7, 2.4);
+      stand(AB.forklift(0xd2661c), dd.length ? dd[dd.length - 1] + 12 : W / 4, zL + 8.5, Math.PI, 1.3, 2.7, 2.4);
+      stand(AB.tractor(0xe0b020), S.airDoors.length > 2 ? (S.airDoors[1] + S.airDoors[2]) / 2 : W / 4, zA - 5.0, Math.PI / 2, 1.5, 2.7, 1.9);
     }
     const HM = { slab: P.concreteMat(0x6a6b6a), conc: P.concreteMat(0x8a8780), frame: P.steelMat(0x4c535a), steel: P.steelMat(0x8c9298),
       rack: P.steelMat(0x2d5b8c), orange: cmat(0xd2661c), pallet: P.woodMat(0x9a7a52), carton: cmat(0xa9865a), wrap: cmat(0xc9cfd3),
       drum: cmat(0x2c4f7a), yellow: cmat(0xe0b020), rubber: cmat(0x17191c), roller: P.steelMat(0xb8bec4), net: cmat(0x2a2d30),
       uld: P.cladMat(0xb9bfc5), wall: P.plasterMat(0x9c9a92), glass: P.glassMat(0.4), wood: P.woodMat(0xa68461), dark: cmat(0x2b3037),
-      pad: cmat(0x22252a), door: cmat(0x34506b), lit: mat(0xfff4dc, { emissive: 0xfff4dc, ei: 0.6 }), screen: mat(0x8fe0a0, { emissive: 0x8fe0a0, ei: 0.6 }), pic: CBZ.screens ? CBZ.screens.mat() : null };
+      door: cmat(0x34506b), lit: mat(0xfff4dc, { emissive: 0xfff4dc, ei: 0.6 }), screen: mat(0x8fe0a0, { emissive: 0x8fe0a0, ei: 0.6 }), pic: CBZ.screens ? CBZ.screens.mat() : null };
     for (const k of Object.keys(B)) yield* merged(g, B[k], HM[k] || cmat(0x808080), { cast: k !== "glass" && k !== "slab" && k !== "lit" });
     return plats;
   });

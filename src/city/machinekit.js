@@ -18,6 +18,8 @@
      b.patch(F, S, [[u,v] x4], nu, nv, lift)         a lamp, a vent, a stripe lying on that very skin
      b.line(F, S, [[u, v], ...], width, lift)        a seam or a pinstripe on it
      b.loft(F, [[y, half width, half depth, z, power], ...])   a solid through ovals or rounded boxes, up y
+     b.guard(F, x, y, z, r, w, a0, a1)   a mudguard       b.hazard(w, h, x, y, z, { ry })   the yellow and black strip
+     CBZ.machine.outline(y, top, arches)   a side view for b.plate with its wheel arches cut; CBZ.machine.wheelGeo(r, w, o)
      b.push(x, y, z, rx, ry, rz) ... b.pop()         b.along(a, b, fn)   draw standing on the line from a to b
      b.build(root, { paint: material, ... })
 
@@ -114,7 +116,7 @@
 
   // six faces shaded flat, their edges and corners shaded from one face's normal to the next: a true round for 44 triangles
   P.box = function (F, w, h, d, x, y, z, o) {
-    o = o || {}; const W = [w / 2, h / 2, d / 2], big = Math.max(w, h, d), r0 = Math.min(o.r == null ? 0.012 : o.r, W[0] * 0.9, W[1] * 0.9, W[2] * 0.9), r = r0 < (few() ? 0.006 : 0.0025) || (few() && big < 0.07) ? 0 : r0, pos = [], nor = [], L = mtx(x, y, z, o.rx, o.ry, o.rz);
+    o = o || {}; const W = [w / 2, h / 2, d / 2], mid = w + h + d - Math.max(w, h, d) - Math.min(w, h, d), r0 = Math.min(o.r == null ? 0.012 : o.r, W[0] * 0.9, W[1] * 0.9, W[2] * 0.9), r = r0 < (few() ? 0.006 : 0.0025) || (few() && mid < 0.2) ? 0 : r0, pos = [], nor = [], L = mtx(x, y, z, o.rx, o.ry, o.rz);
     const taper = o.top || 0, tz = o.topz || 0;                        // (the top narrower by so much a side, moved so far along z)
     const pt = (s, ax) => { const v = [0, 0, 0], n = [0, 0, 0]; for (let k = 0; k < 3; k++) v[k] = s[k] * (k === ax ? W[k] : W[k] - r); n[ax] = s[ax]; const t = v[1] / h + 0.5; v[0] -= Math.sign(v[0]) * Math.min(Math.abs(v[0]), taper * t); v[2] += tz * t; return [v, n]; };
     const tri = (a, b, c) => {
@@ -180,7 +182,7 @@
   // fn(length) draws in a frame at a whose +y runs to b
   P.along = function (a, b, fn) { const t = between(a, b); this.M.push(this.M[this.M.length - 1].clone().multiply(t.m).multiply(mtx(0, -t.L / 2, 0))); fn(t.L); this.M.pop(); return this; };
   P.ball = function (F, r, x, y, z, o) { o = o || {}; const g = new THREE.SphereGeometry(r, seg(o.seg || 12), seg(o.rows || 8)), L = mtx(x, y, z, o.rx, o.ry, o.rz); if (o.s) L.scale(_p.set(o.s[0], o.s[1], o.s[2])); return this.geo(F, g, L); };
-  P.torus = function (F, R, r, x, y, z, axis, o) { o = o || {}; const a = axis === "x" ? [0, Math.PI / 2, 0] : axis === "y" ? [Math.PI / 2, 0, 0] : [0, 0, 0]; return this.geo(F, new THREE.TorusGeometry(R, r, few() ? 4 : o.tube || 6, seg(o.seg || 20), o.arc || TAU), mtx(x, y, z, o.rx, o.ry, o.rz).multiply(mtx(0, 0, 0, a[0], a[1], a[2])).multiply(mtx(0, 0, 0, 0, 0, o.from || 0))); };
+  P.torus = function (F, R, r, x, y, z, axis, o) { o = o || {}; const a = axis === "x" ? [0, Math.PI / 2, 0] : axis === "y" ? [Math.PI / 2, 0, 0] : [0, 0, 0]; return this.geo(F, new THREE.TorusGeometry(R, r, few() ? 3 : o.tube || 6, seg(o.seg || 20), o.arc || TAU), mtx(x, y, z, o.rx, o.ry, o.rz).multiply(mtx(0, 0, 0, a[0], a[1], a[2])).multiply(mtx(0, 0, 0, 0, 0, o.from || 0))); };
   // a pipe bent through its points; r one number or [r at the start, r at the end]
   P.tube = function (F, pts, r, o) {
     o = o || {}; const c = new THREE.CatmullRomCurve3(pts.map((q) => new V3(q[0], q[1], q[2])), !!o.closed, "centripetal"), nt = div(o.n || Math.max(4, (pts.length - 1) * 4)), ns = seg(o.seg || 8), r0 = r.length ? r[0] : r, r1 = r.length ? r[1] : r, f = c.computeFrenetFrames(nt, !!o.closed), pos = [], nor = [], idx = [];
@@ -260,5 +262,34 @@
   };
   P.count = function () { let n = 0; for (const k of this.B.values()) n += k.p.length / 9; return n; };
 
-  CBZ.machine = { bag: () => new Bag(), surf: surf, hoops: hoops, FIN: FIN, hardMat: hardMat, few: few };
+  /* A WORKING WHEEL: a deep tyre on a pressed steel disc with its hub, its nuts and its hand holes. Axis y, its face to
+     +y; one geometry a size, drawn with hardMat(). o: rim (a finish), solid (a tyre with no air in it), twin. */
+  const wheels = new Map();
+  function wheelGeo(r, w, o) {
+    o = o || {}; const rim = o.rim || "white", key = [r, w, rim, o.solid, few()].join("|"); let g = wheels.get(key); if (g) return g;
+    const b = new Bag(), h = w / 2, q = r * (o.solid ? 0.62 : 0.6), n = 24, f = h * 0.55;
+    b.lathe("rubber", [[q, -h * 0.8], [r * 0.82, -h], [r * 0.95, -h * 0.86], [r, -h * 0.62], [r, -h * 0.62], [r, h * 0.62], [r, h * 0.62], [r * 0.95, h * 0.86], [r * 0.82, h], [q, h * 0.8]], 0, 0, 0, "y", { seg: n });
+    b.lathe(rim, [[q, h * 0.8], [q * 0.94, h * 0.84], [q * 0.9, h * 0.72], [q * 0.86, f * 0.5], [q * 0.62, f * 0.42], [q * 0.44, f], [q * 0.44, f], [q * 0.3, f]], 0, 0, 0, "y", { seg: n });
+    b.lathe("cast", [[q * 0.3, f], [q * 0.28, f + r * 0.1], [q * 0.18, f + r * 0.13], [0, f + r * 0.13]], 0, 0, 0, "y", { seg: 12 }); b.cyl("black", q, 0.004, 0, -h * 0.7, 0, "y", { seg: 14 });
+    b.bolts("steel", 6, q * 0.37, r * 0.035, 0, f + 0.004, 0, "y", 0.02);
+    if (!few()) { for (let i = 0; i < 6; i++) { const t = i * TAU / 6 + 0.3; b.cyl("hole", q * 0.1, 0.004, q * 0.72 * Math.cos(t), f * 0.46 + 0.004, q * 0.72 * Math.sin(t), "y", { seg: 8 }); }
+      if (!o.solid) for (let i = 0; i < 28; i++) { const t = i * TAU / 28; b.push(Math.cos(t) * r, (i % 2 ? 1 : -1) * h * 0.36, Math.sin(t) * r, 0, -t, 0); b.box("hole", 0.004, h * 0.6, r * 0.05, 0, 0, 0, { r: 0 }); b.pop(); } }
+    g = b.geometry(""); g._shared = true; wheels.set(key, g); return g;
+  }
+  // a side view with its wheel arches cut out: top points from the back to the front, arches [z, radius, y of the hub]
+  function outline(yb, top, arches) {
+    const L = top.slice(), z1 = top[top.length - 1][0], z0 = top[0][0]; L.push([z1, yb]);
+    for (const a of (arches || []).slice().sort((p, q) => q[0] - p[0])) { const n = few() ? 6 : 12, t0 = Math.asin(Math.max(-1, Math.min(1, (yb - a[2]) / a[1]))); for (let i = 0; i <= n; i++) { const t = t0 + (Math.PI - 2 * t0) * i / n; L.push([a[0] + a[1] * Math.cos(t), i && i < n ? a[2] + a[1] * Math.sin(t) : yb]); } }
+    L.push([z0, yb]); return L;
+  }
+  // a mudguard: a strip of arc about a hub, w wide
+  P.guard = function (F, x, y, z, r, w, a0, a1, t) { const n = few() ? 5 : 10, L = []; t = t || 0.018; for (let i = 0; i <= n; i++) { const q = a0 + (a1 - a0) * i / n; L.push([z + (r + t) * Math.cos(q), y + (r + t) * Math.sin(q)]); } for (let i = n; i >= 0; i--) { const q = a0 + (a1 - a0) * i / n; L.push([z + r * Math.cos(q), y + r * Math.sin(q)]); } return this.plate(F, L, x, w, { bevel: 0 }); };
+  // yellow and black: a strip w by h on a face whose way out is +z of the frame it is drawn in
+  P.hazard = function (w, h, x, y, z, o) {
+    o = o || {}; this.push(x, y, z, o.rx, o.ry, o.rz); this.box(o.F || "yellow", w, h, 0.006, 0, 0, 0, { r: 0 }); const n = Math.max(2, Math.round((w - h) / (h * 1.3))), st = (w - h) / n, pos = [], nor = [], e = 0.0055;
+    for (let i = 0; i < n; i++) { const a = -w / 2 + i * st + st * 0.1, c = a + st * 0.55; for (const v of [[a, -h / 2], [c, -h / 2], [c + h, h / 2], [a, -h / 2], [c + h, h / 2], [a + h, h / 2]]) { pos.push(Math.min(w / 2, v[0]), v[1], e); nor.push(0, 0, 1); } }
+    this.raw("black", pos, nor); this.pop(); return this;
+  };
+
+  CBZ.machine = { outline: outline, wheelGeo: wheelGeo, bag: () => new Bag(), surf: surf, hoops: hoops, FIN: FIN, hardMat: hardMat, few: few };
 })();
