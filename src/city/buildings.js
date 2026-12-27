@@ -10924,7 +10924,7 @@
       ["Villa Alba","spanish",0xe7c591,21,15,2,3350000,"91 Alba Drive",{garden:"south"}],
       ["Copper Falls","terracevilla",0xb3aca1,20,16,3,6200000,"72 Copper Falls Road",{garden:"modern",design:"prairie",fh:3.4}],
       ["Hawthorn Court","grandvictorian",0x71889a,19,15,3,3900000,"12 Hawthorn Court",{garden:"cottage",design:"queenanne"}],
-      ["The Cypresses","romanvilla",0xeac691,23,16,2,4300000,"31 Cypress Crescent",{garden:"south",design:"palladian",reach:5}],
+      ["The Cypresses","romanvilla",0xeac691,23,16,2,4300000,"31 Cypress Crescent",{garden:"south",design:"palladian",reach:5,porch:5.6}],
       ["Slate House","terracevilla",0x71828d,22,15,2,4050000,"58 Slate Heights",{garden:"modern",design:"barns"}],
       ["Linden Hall","georgian",0xeee4cd,21,17,2,3850000,"8 Linden Terrace",{garden:"formal",design:"georgian",reach:2.4}],
       ["The Overlook","terracevilla",0xe4dfd4,24,17,3,6950000,"40 Overlook Drive",{garden:"modern",design:"terraces",reach:4.6,fh:3.4}]
@@ -11064,7 +11064,8 @@
       if (yard) { w=yard.w; d=yard.d; }
       else if (lot.bw && lot.bd) { w=lot.bw; d=lot.bd; }
       const door=doorInfo(x,z,w,d,side);
-      const dress={style:price?style:style==="bank"?"stone":"artdeco",...look},fh=look?look.fh||(st>2?3.3:3.6):null;
+      const dress={style:price?style:style==="bank"?"stone":"artdeco",towerSide:yard&&yard.garage?(yard.driveAt>0?1:-1):undefined,...look},      // (its tower and the long porch stand away from the garage)
+        fh=look?look.fh||(st>2?3.3:3.6):null;
       // Keep the kitchen or dining room connected to the garden, as in town.
       const backDoor=price && CBZ.cityHouse?.backDoor?.(w,d,st,side,x,z,fh,{cx:lot.cx,cz:lot.cz,wealth:1});
       const b=CBZ.cityMakeBuilding(city.root,x,z,w,d,st,price?color:0xd4cabc,side,

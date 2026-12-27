@@ -68,14 +68,17 @@
       }
       // ---- the garden's two halves, either side of the walk
       const reach=q.reach||3.6,c0=hF+reach+.55,c1=fa-1.0,GREEN=0x3f5a2e,BOX=0x34502a,walk=1.35,L0=-half+.75,L1=half-.75,halves=[];
-      for(const s of [-1,1]){let lo=s<0?L0:aD+walk,hi=s<0?aD-walk:L1;if(dA>lo-dH&&dA<hi+dH){if(Math.abs(dA-aD)<dH+walk)continue;if(dA>aD)hi=Math.min(hi,dA-dH-.5);else lo=Math.max(lo,dA+dH+.5);}if(hi-lo>1.8)halves.push([lo,hi,s]);}
+      for(const s of [-1,1]){let lo=s<0?L0:aD+walk,hi=s<0?aD-walk:L1;if(dA>lo-dH&&dA<hi+dH){if(Math.abs(dA-aD)<dH+walk)continue;if(dA>aD)hi=Math.min(hi,dA-dH-.5);else lo=Math.max(lo,dA+dH+.5);}if(hi-lo>1.8){const free=q.porch&&(s<0)===(dA>0),z=free?hF+1.3:c0;if(free){if(s<0)hi=Math.min(hi,aD-q.porch);else lo=Math.max(lo,aD+q.porch);}if(hi-lo>1.8)halves.push([lo,hi,s,z]);}}
       const FL={formal:[0xe8e4dc,0xc86a86],yew:[0xb03a48,0xd9c24a],south:[0x7a5fa0,0xd8773a],cottage:[0xd884a0,0x7088c8],modern:[0xc9b887,0xa8a06a]}[kind];
       const flowers=(a0,a1,z0,z1,k,cl)=>{const n=Math.max(1,Math.round((a1-a0)/.5)),m=Math.max(1,Math.round((z1-z0)/.5));for(let i=0;i<n;i++)for(let j=0;j<m;j++)S.blob(a0+(a1-a0)*(i+.5)/n+(rnd(i*9+j+k)-.5)*.14,.13,z0+(z1-z0)*(j+.5)/m+(rnd(j*7+i+k)-.5)*.14,.2,.2,(i+j)%3?sh(cl,.85+.3*rnd(i+j*3+k)):GREEN,i*5+j+k,{rough:.45});};
       const soil=(a0,a1,z0,z1)=>S.box(a0,a1,-.05,.035,z0,z1,"plain",0x40332a,"b");
       const tree=(a,c,h,r,cl,k)=>{S.rod([a,-.1,c],[a+.1,h*.5,c],.13,8,"wood",0x5c4a3a,.09);for(let i=0;i<3;i++){const t=i*2.1+k;S.rod([a+.08,h*.36,c],[a+Math.cos(t)*r*.6,h*.68,c+Math.sin(t)*r*.6],.06,6,"wood",0x5c4a3a,.03);}for(let i=0;i<6;i++){const t=i*2.4+k,u=i<5?.55:0;S.blob(a+Math.cos(t)*r*u,h*(.66+.11*(i%3)),c+Math.sin(t)*r*u,r*.62,r*.5,sh(cl,.88+.05*i),k*7+i,{rough:.34});}solid(a-.16,a+.16,0,2.4,c-.16,c+.16);};
       const fountain=(a,c,cl,tile)=>{const w=1.45;S.lathe(a,c,-.05,[[w,0],[w,.42],[w+.1,.44],[w+.1,.56],[w-.18,.56],[w-.18,.3]],24,"plain",cl);S.floor(EK.arc(a,c,w-.16,6.2832,0,24).slice(0,-1).reverse(),.36,"plain",tile||0x2f5a62);S.lathe(a,c,.3,[[.2,0],[.16,.1],[.12,.5],[.2,.62],[.7,.78],[.76,.86],[.66,.86],[.2,.74]],18,"plain",cl);S.lathe(a,c,1.02,[[.1,0],[.08,.3],[.12,.38],[.36,.48],[.38,.53],[.3,.53],[.06,.48],[.05,.7],[.09,.8],[0,.95]],14,"plain",cl);solid(a-w*.75,a+w*.75,0,.5,c-w,c+w);solid(a-w,a+w,0,.5,c-w*.75,c+w*.75);};
       const frame=(a0,a1,z0,z1,h,w)=>{S.hedge(a0,a1,z0,z0+w,0,h,BOX);S.hedge(a0,a1,z1-w,z1,0,h,BOX);S.hedge(a0,a0+w,z0+w,z1-w,0,h,BOX);S.hedge(a1-w,a1,z0+w,z1-w,0,h,BOX);solid(a0,a1,0,h,z0,z0+w);solid(a0,a1,0,h,z1-w,z1);solid(a0,a0+w,0,h,z0,z1);solid(a1-w,a1,0,h,z0,z1);};
-      if(c1-c0>2)halves.forEach(([lo,hi,s],n)=>{
+      const Z0=c0;halves.forEach(([lo,hi,s,c0],n)=>{
+        if(c1-c0<=2){                                                            // no depth for a bed: a border along the wall
+          const z=c1-.75,k=Math.max(2,Math.round((hi-lo)/2.1));if(z<c0-.4)return;soil(lo+.1,hi-.1,z,c1+.35);if(kind==="modern"||kind==="cottage")flowers(lo+.3,hi-.3,z+.1,c1+.2,n*31,FL[n%2]);else{S.hedge(lo+.1,hi-.1,z,z+.34,0,.42,BOX);solid(lo+.1,hi-.1,0,.42,z,z+.34);flowers(lo+.4,hi-.4,z+.45,c1+.25,n*31,FL[n%2]);}for(let i=0;i<k;i++){const a=lo+.6+(hi-lo-1.2)*i/(k-1);if(kind==="south"){S.lathe(a,z+.6,0,[[.2,0],[.34,.2],[.4,.5],[.3,.72],[.22,.8],[.26,.86],[.18,.86]],12,"plain",0xa86844);S.blob(a,1.05,z+.6,.34,.3,0x6b7f55,i+n,{rough:.4});}else if(kind==="formal"||kind==="yew")S.topiary(a,z+.6,0,1.5,"ball",BOX,i+n);}return;
+        }
         const w=hi-lo,m=(lo+hi)/2,cm=(c0+c1)/2,big=w===Math.max(...halves.map(v=>v[1]-v[0]));
         if(kind==="modern"){
           if(big&&w>5){const a0=s<0?hi-Math.min(w-1.6,8.5):lo+.2,a1=s<0?hi-.2:lo+Math.min(w-1.6,8.5),z0=cm-.95,z1=cm+.95;S.box(a0-.3,a1+.3,-.05,.14,z0-.3,z0,"plain",0x2c2f31,"b");S.box(a0-.3,a1+.3,-.05,.14,z1,z1+.3,"plain",0x2c2f31,"b");S.box(a0-.3,a0,-.05,.14,z0,z1,"plain",0x2c2f31,"b");S.box(a1,a1+.3,-.05,.14,z0,z1,"plain",0x2c2f31,"b");S.poly([[a0,.09,z1],[a1,.09,z1],[a1,.09,z0],[a0,.09,z0]],"plain",0x35545c);for(let i=0;i<3;i++)S.box(a0+1+i*1.1,a0+1.8+i*1.1,.05,.17,z0-.1,z1+.1,"slab",0xbdb5a5,"b");}
@@ -95,7 +98,7 @@
       });
       // the gate end of the walk: a pair of plinths with urns; along the far side a rank of trees
       if(kind!=="modern"&&kind!=="cottage")for(const s of [-1,1]){const a=aD+s*1.25,c=fa-.75;S.box(a-.26,a+.26,-.1,.72,c-.26,c+.26,"plain",q.stone||0xd6ccb4,"b");S.sweep([[a-.26,c-.26],[a-.26,c+.26],[a+.26,c+.26],[a+.26,c-.26]],.66,P.cap(.1,.05),"plain",q.stone||0xd6ccb4,{closed:true});S.urn(a,c,.76,.62,q.stone||0xd6ccb4,kind==="south"?0x6b7f55:FL[1]);solid(a-.26,a+.26,0,1.2,c-.26,c+.26);}
-      {const far=dA>0?-half+.7:half-.7,z0=hF-p.hd*.55,z1=c0-1.2,n=Math.max(2,Math.round((z1-z0)/2.3));if(Math.abs(far-A(p.t))>p.hw/2+1.35)for(let i=0;i<=n;i++){const c=z0+(z1-z0)*i/n;if(kind==="south")S.cypress(far,c,0,5.6+rnd(i)*1.2,0x3a5330,i+3);else if(kind==="modern"){S.rod([far,0,c],[far+.1,4.4,c],.05,6,"plain",0xd9d6cc,.03);S.blob(far+.05,4.1,c,.6,1.4,0x6f8a48,i+8,{rough:.3});}else if(kind==="yew")S.topiary(far,c,0,3.1,"cone",0x2f4a2b,i);else{S.rod([far,0,c],[far,1.9,c],.07,7,"wood",0x5c4a3a);S.box(far-.5,far+.5,1.7,3.9,c-.95,c+.95,"leaf",sh(GREEN,1.0+.1*rnd(i)));}}}
+      {const far=dA>0?-half+.7:half-.7,z0=hF-p.hd*.55,z1=Z0-1.2,n=Math.max(2,Math.round((z1-z0)/2.3));if(Math.abs(far-A(p.t))>p.hw/2+1.35)for(let i=0;i<=n;i++){const c=z0+(z1-z0)*i/n;if(kind==="south")S.cypress(far,c,0,5.6+rnd(i)*1.2,0x3a5330,i+3);else if(kind==="modern"){S.rod([far,0,c],[far+.1,4.4,c],.05,6,"plain",0xd9d6cc,.03);S.blob(far+.05,4.1,c,.6,1.4,0x6f8a48,i+8,{rough:.3});}else if(kind==="yew")S.topiary(far,c,0,3.1,"cone",0x2f4a2b,i);else{S.rod([far,0,c],[far,1.9,c],.07,7,"wood",0x5c4a3a);S.box(far-.5,far+.5,1.7,3.9,c-.95,c+.95,"leaf",sh(GREEN,1.0+.1*rnd(i)));}}}
     });
     const m=S.mesh("estate-grounds");if(!m)return null;root.add(m);for(const c of cols)c.ref=m;return m;
   };
@@ -148,7 +151,7 @@
     pavilion(ctx,q){
       const white=q.body||0xe2e0da,stone=q.stone||0xb8a68a,wood=q.wood||0x9a6a42,H=EK.house(ctx,{wall:white,roof:0x6e7376,win:"curtain",frame:METAL,own:{lay:"stucco",trim:wood,flat:true}}),{W,D,FH,st,top,SK}=H,L=W/2,big=W>=15,d=big?3.1:1.9;
       H.set({low:!big,reach:{f:d+.7,r:1.2,l:.7,b:big?2.6:1.6},rise:1});
-      const s=ctx.hash(0xaf21)<.5?-1:1,sa=s*(L-(big?3.6:2.2));
+      const s=q.towerSide||(ctx.hash(0xaf21)<.5?-1:1),sa=s*(L-(big?3.6:2.2));
       for(let k=0;k<st;k++){
         const g={w:big?3.6:2.4,sill:.3,head:FH-.3,margin:.9,per:big?4.1:2.9,m:{style:"curtain"}};
         H.row("f",k,Object.assign({},g,{odd:true,skip:a=>Math.abs(a-sa)<g.w/2+.5}));H.row("b",k,g);H.row("l",k,Object.assign({},g,{w:k?2.4:3}));H.row("r",k,Object.assign({},g,{w:k?2.4:3}));
@@ -177,7 +180,7 @@
     },
     /* THE OVERLOOK: three decks slid over one another to the view, a stair tower of travertine, a thin roof on slender posts */
     terraces(ctx,q){
-      const white=q.body||0xe6e3dc,trav=q.stone||0xcdbb9b,wood=q.wood||0x8c5d3a,H=EK.house(ctx,{wall:white,roof:0x767a7c,win:"curtain",frame:METAL,own:{lay:"stucco",trim:wood,flat:true}}),{W,D,FH,st,top,SK}=H,L=W/2,big=W>=15,s=ctx.hash(0xaf22)<.5?-1:1,d0=big?4.2:2.3;
+      const white=q.body||0xe6e3dc,trav=q.stone||0xcdbb9b,wood=q.wood||0x8c5d3a,H=EK.house(ctx,{wall:white,roof:0x767a7c,win:"curtain",frame:METAL,own:{lay:"stucco",trim:wood,flat:true}}),{W,D,FH,st,top,SK}=H,L=W/2,big=W>=15,s=q.towerSide||(ctx.hash(0xaf22)<.5?-1:1),d0=big?4.2:2.3;
       H.set({low:!big,reach:{f:d0+.6,r:big?2.2:1.2,l:big?2.2:1.2,b:1.6},rise:1});
       const tw=big?3.4:2.2,ta=s*(L-tw/2+.4);
       for(let k=0;k<st;k++){
@@ -207,7 +210,7 @@
     },
     /* COPPER FALLS: fieldstone piers, ribbons of casement between them, balconies held out over nothing, low copper hips over all */
     prairie(ctx,q){
-      const rock=q.stone||0xa8977c,plaster=q.body||0xd8caa8,cop=q.roof||0x6f8f80,wood=q.wood||0x6e4a30,H=EK.house(ctx,{wall:plaster,roof:cop,win:"curtain",frame:0x4a3526,own:{lay:"rubble",col:rock,trim:wood,rl:"seam"}}),{W,D,FH,st,top,SK}=H,L=W/2,big=W>=15,s=ctx.hash(0xaf23)<.5?-1:1,d=big?3.4:1.9,ov=big?1.9:1.1;
+      const rock=q.stone||0xa8977c,plaster=q.body||0xd8caa8,cop=q.roof||0x6f8f80,wood=q.wood||0x6e4a30,H=EK.house(ctx,{wall:plaster,roof:cop,win:"curtain",frame:0x4a3526,own:{lay:"rubble",col:rock,trim:wood,rl:"seam"}}),{W,D,FH,st,top,SK}=H,L=W/2,big=W>=15,s=q.towerSide||(ctx.hash(0xaf23)<.5?-1:1),d=big?3.4:1.9,ov=big?1.9:1.1;
       H.set({low:!big,reach:{f:Math.max(d+.6,ov+.2),r:ov+.2,l:ov+.2,b:ov+.2},rise:2.6});
       const pierX=big?[-L+.7,-L*.34,L*.34,L-.7]:[-L+.6,L-.6],hit=(a,w)=>pierX.some(x=>Math.abs(x-a)<w/2+.55);
       for(let k=0;k<st;k++){
