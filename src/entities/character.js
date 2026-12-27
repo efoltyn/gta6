@@ -6262,7 +6262,8 @@
     this.blockK = this.clean = this.dodgeDir = this.dodgeDur = this.dodgeKind = this.fightPh = this.freezeT = this.gHit = this.gaitDir =
     this.handCarry = this.heritage = this.ink = this.koT = this.leanAt = this.leanTilt = this.legGone = this.legHurt = this.mount = this.reachAmt =
     this.reachArm = this.reachDur = this.reachHigh = this.reachKind = this.reachSide = this.reachT = this.reachTarget = this.selfDrawn =
-    this.soldier = this.staggerT = this.taserT = this.windup = this.yardCar = this._blow = this._inkBy = undefined;
+    this.soldier = this.staggerT = this.taserT = this.windup = this.yardCar = this._blow = this._inkBy =
+    this._ws = this._wsR = this._wsWho = this._hsY = this._hsT = this._jyD = this._turnTo = this._slip = this.loadKg = this.loadSide = this.loadFore = this._tch = undefined;
   }
   Object.defineProperties(Rig.prototype, {
     // THE ARMS HANG CLEAR OF WHAT IS WORN (CBZ.humanArmGear): the idle carry is
@@ -9222,6 +9223,7 @@
     for (let i = LEANERS.length - 1; i >= 0; i--) { const ch = LEANERS[i]; if (CBZ.now - (ch._animAt || 0) < 90) continue; if (ch.model) ch.model.rotation.x = 0; ch._lnK = 0; ch._lnV = 0; ch._lnN = 0; ch.leanAt = null; LEANERS.splice(i, 1); }
   });
   // the pelvis rolled about the middle of the hips (its own origin is not there)
+  CBZ.charPelvis = function (ch) { if (ch._pelv) ch._pelv.rotation.y = ch._pelvYaw || 0; pelvRoll(ch); };
   function pelvRoll(ch) {
     const pv = ch._pelv !== undefined ? ch._pelv : (ch._pelv = (ch.skinSlots && ch.skinSlots.pelvis && ch.skinSlots.pelvis[0]) || null), a = ch._pelvR; ch._pelvRd = a;
     if (!pv) return;
@@ -9230,6 +9232,8 @@
   }
   function animChar(ch, speed, dt) {
     if (ch._lnN && ch.neck) { ch.neck.rotation.x -= ch._lnN; ch._lnN = 0; }
+    if (ch._hsY && ch.neck) { ch.neck.rotation.y -= ch._hsY; ch._hsY = 0; }
+    if (ch._jyD) { ch.body.rotation.y -= ch._jyD; ch._jyD = 0; }
     if (ch._hg) holdLegOff(ch);
     if (ch._sy) CBZ.sayHand.off(ch);
     ch._ikUsed = false;
@@ -9530,34 +9534,53 @@
     part.position.z = damp(part.position.z, pz || 0, sr, dt);
     part.scale.y = damp(part.scale.y, 1, sr, dt);
   }
-  function swingLeftArm(ch, speed, run2, GT, GA, sinP, cb, armRate, J) {
-    const dt = _abDt;
-    const mvL = smooth01((speed - 0.08) / 0.38);
-    const wRunL = GT && ch._gv && ch._gv.M ? ch._gv.M.wRun : run2;
-    const vrL = (GT && ch._gv && ch._gv.M && ch._gv.M.vr != null) ? ch._gv.M.vr : speed;
-    const sprintKL = smooth01((vrL - 4.8) / 2.2);
-    const walkPaceL = smooth01((vrL - 0.2) / 1.8);
-    const latL = GT && ch._gv ? (ch._gv.lat || 0) : 0;
-    const backL = GT && ch._gv ? (ch._gv.back || 0) : 0;
-    const dirScaleL = (1 - 0.45 * latL - 0.35 * backL) * (1 - 0.38 * cb);
-    const fwdAmpL = (0.36 * walkPaceL * (1 - wRunL) + (0.58 + 0.20 * sprintKL) * wRunL) * GA.armAmp * dirScaleL;
-    const bwdAmpL = (0.26 * walkPaceL * (1 - wRunL) + (0.50 + 0.18 * sprintKL) * wRunL) * GA.armAmp * dirScaleL;
-    const rawL = sinP < 0 ? sinP * fwdAmpL : sinP * bwdAmpL;
-    const basePitchL = -0.04 - 0.18 * cb - 0.10 * latL - 0.08 * backL;
-    const laTarget = basePitchL + rawL * mvL + (1 - mvL) * Math.sin(ch.breath * 1.9) * 0.014;
-    const carryZL = ch.armOutZ != null ? ch.armOutZ : 0.105;
-    const laZ = carryZL + 0.02 * walkPaceL * mvL + (0.055 + 0.03 * sprintKL) * wRunL * mvL +
-      0.085 * cb + 0.06 * (latL + backL * 0.5) * mvL + Math.max(0, rawL) * mvL * (0.04 + 0.04 * wRunL);
-    const laY = -0.07 - 0.07 * cb - mvL * Math.max(0, -rawL) * (0.26 + 0.16 * wRunL);
-    ch.parts.la.rotation.x = damp(ch.parts.la.rotation.x, laTarget, armRate, dt);
-    ch.parts.la.rotation.y = damp(ch.parts.la.rotation.y, laY, 12, dt);
-    ch.parts.la.rotation.z = damp(ch.parts.la.rotation.z, laZ, 12, dt);
-    const idleElbL = 0.22 + Math.sin(ch.breath * 1.9) * 0.016 + 0.44 * cb;
-    const walkElbL = 0.24 + 0.15 * walkPaceL + 0.34 * cb;
-    const runElbL = 1.14 + 0.16 * sprintKL;
-    const elbBaseL = idleElbL * (1 - mvL) + (walkElbL * (1 - wRunL) + runElbL * wRunL) * mvL;
-    const foldL = mvL * (Math.max(0, -rawL) * (0.38 + 0.14 * wRunL) - Math.max(0, rawL) * 0.14 * wRunL);
-    setElbow(J.la, -(elbBaseL + foldL), armRate);
+  /* THE ARMS OF A WALK AND OF A RUN. armsWay works out what both share, swingArm hangs
+     one of them (sd 1: the arm on +X, la; -1: ra), so an arm that is free beside one
+     that holds something swings as it always does.
+     AT A WALK AN ARM IS A PENDULUM THE SHOULDER KEEPS GOING: back further than it comes
+     forward (20 degrees and 10), a little after the other leg, the elbow opening behind
+     him and closing in front, the hand the last of all. (Written for a joint that follows
+     at 14 a second: see `lead` in the body half.) A run pumps bent elbows.
+     A load (ch.loadKg, loadSide: entities/gait.js) hangs its arm straight and still and
+     has him hold the other one out. */
+  const _aw = { mv: 0, wRun: 0, vr: 0, sprint: 0, pace: 0, lat: 0, back: 0, yawR: 0, dir: 1, walk: 0, sweep: 0, swA: 0, swE: 0, amp: 0, load: 0 };
+  function armsWay(ch, speed, run2, GT, GB, GA, sinP, cosP, cb, aimK) {
+    const A = _aw, G = GT && ch._gv, M = G && G.M;
+    A.mv = smooth01((speed - 0.08) / 0.38);
+    A.wRun = M ? M.wRun : run2; A.vr = M && M.vr != null ? M.vr : speed;
+    A.sprint = smooth01((A.vr - 4.8) / 2.2); A.pace = smooth01((A.vr - 0.2) / 1.8);
+    A.lat = G ? G.lat || 0 : 0; A.back = G ? G.back || 0 : 0;
+    A.yawR = G ? Math.max(-4, Math.min(4, G.yawRate || 0)) : 0;
+    A.dir = (1 - 0.45 * A.lat - 0.35 * A.back) * (1 - 0.38 * cb);
+    A.walk = (1 - A.wRun) * (1 - 0.8 * aimK) * (1 - 0.65 * cb);
+    const way = 1 - 2 * A.back, om = GB ? GB.w / 14 : 0;            // (backing up the swing is the other way)
+    A.sweep = sinP * way;
+    A.swA = way * (sinP * (0.99 + 0.15 * om) + cosP * (0.99 * om - 0.15)); A.swE = way * (sinP * (0.85 + 0.52 * om) + cosP * (0.85 * om - 0.52));
+    A.amp = Math.min(0.42, 0.02 + 0.27 * A.vr / 1.4) * A.walk * GA.armAmp * A.dir;
+    A.load = GT && GT.loadK ? GT.loadK(ch) : 0;
+    return A;
+  }
+  function swingArm(ch, sd, J, GA, cb, ease) {
+    const A = _aw, dt = _abDt, arm = sd > 0 ? ch.parts.la : ch.parts.ra, low = sd > 0 ? J.la : J.ra, mv = A.mv, wRun = A.wRun;
+    const held = A.load > 0 ? A.load * (ch.loadSide ? ch.loadSide === sd ? 1 : -0.7 : 0) : 0, still = held > 0 ? 1 - 0.9 * Math.min(1, held * 2.5) : 1;
+    const own = (sd > 0 ? GA.armL == null ? 1 : GA.armL : GA.armR == null ? 1 : GA.armR) * still;
+    const sweep = A.sweep * sd, amp = (sweep < 0 ? 0.58 + 0.20 * A.sprint : 0.50 + 0.18 * A.sprint) * wRun * GA.armAmp * A.dir;
+    const raw = sweep * amp * still + (sd * A.swA * A.amp + 0.13 * A.pace * A.walk) * own;
+    const gd = GA.guard || 0, br = Math.sin(ch.breath * 1.9 + (sd > 0 ? 0 : 0.7)), fore = Math.max(0, -raw), aft = Math.max(0, raw);
+    const pitch = -0.04 - ((ch.stoop || 0) + (GA.bend > 0 ? GA.bend * A.walk : 0)) * 0.85 * (1 - cb) - 0.18 * cb - 0.10 * A.lat * mv - 0.08 * A.back * mv;
+    const x = (pitch + raw * mv + (1 - mv) * br * 0.013) * (1 - gd) - gd * 0.55;
+    // off the ribs and the hips, a little more behind him; the outer arm flares in a sharp turn
+    const out = (ch.armOutZ != null ? ch.armOutZ : 0.105) - (0.04 - (GA.armOut || 0)) * A.pace * A.walk * mv + (0.055 + 0.035 * A.sprint) * wRun * mv +
+      0.085 * cb + 0.065 * (A.lat + A.back * 0.5) * mv + gd * 0.85 + aft * mv * (0.045 + 0.045 * wRun) + mv * Math.max(0, -sd * A.yawR) * 0.020 + (1 - mv) * br * 0.006 + (held < 0 ? -0.55 * held : 0);
+    // the forearm comes a little across him in front, it does not run on rails
+    const y = (0.07 + 0.07 * cb + 0.15 * mv * A.walk + mv * fore * (0.28 + 0.16 * wRun)) * (1 - gd);
+    arm.rotation.x = damp(arm.rotation.x, x, 14 * ease, dt);
+    arm.rotation.y = damp(arm.rotation.y, -sd * y, 12 * ease, dt);
+    arm.rotation.z = damp(arm.rotation.z, sd * out, 12 * ease, dt);
+    const base = (0.22 + 0.44 * cb) * (1 - mv) + ((0.25 + 0.13 * A.pace + 0.34 * cb + (GA.elbow || 0)) * (1 - wRun) + (1.14 + 0.16 * A.sprint) * wRun) * mv;
+    const fold = mv * wRun * (fore * 0.52 - aft * 0.14) + (1 - mv) * br * 0.015;
+    const bend = base + fold + gd * 0.55 - sd * A.swE * A.amp * 0.66 * mv * own;
+    setElbow(low, -(held > 0 ? bend * still + 0.06 * (1 - still) : bend), 14 * ease);
   }
   function animCharBody(ch, speed, dt) {
     _abDt = dt;
@@ -11202,7 +11225,7 @@
         ch.parts.la.position.z = damp(ch.parts.la.position.z, 0.18 + hsupC * 0.5, cr, dt);
         setElbow(J.la, -0.82 + 0.52 * hvC, cr);
       } else {
-        swingLeftArm(ch, speed, run2, GT, GA, sinP, cb, armRate, J);
+        armsWay(ch, speed, run2, GT, GB, GA, sinP, cosP, cb, aimK); swingArm(ch, 1, J, GA, cb, 1);
       }
     } else if (posing) {
       ch._aa = "held pose";
@@ -11211,74 +11234,15 @@
       // A planted actor's static pose, or a carried pose (`poseFn.carry`, e.g.
       // placards, flags, bullhorns). For one-arm carried poses (`oneArm === "r"`),
       // the left arm keeps natural gait locomotion while moving.
-      if (moving && poseFn.oneArm === "r") swingLeftArm(ch, speed, run2, GT, GA, sinP, cb, armRate, J);
+      if (moving && poseFn.oneArm === "r") { armsWay(ch, speed, run2, GT, GB, GA, sinP, cosP, cb, aimK); swingArm(ch, 1, J, GA, cb, 1); }
       poseFn(ch, dt, speed);
     } else if (WAY && WAY(ch, dt) !== false) {
       ch._aa = "stands"; poseRan = true;
     } else {
-      /* INTENTIONAL BIOMECHANICAL ARM LOCOMOTION (idle -> walk -> run -> sprint).
-         Smooth speed blend (no 0.2 m/s twitch), asymmetric human pendulum
-         (slightly deeper forward swing than backswing), crisp 70-95 deg runner's
-         elbow instead of 115 deg chin-punching fold, real lateral hip/rib
-         clearance (+Z outward on la, -Z on ra) that widens on backswing, natural
-         internal humeral yaw (forearms track lightly inward on forward drive),
-         balanced crouch/strafe/backpedal posture, and subtle turn counterbalance. */
-      const mv = smooth01((speed - 0.08) / 0.38);
-      const wRun = GT && ch._gv && ch._gv.M ? ch._gv.M.wRun : run2;
-      const vr = (GT && ch._gv && ch._gv.M && ch._gv.M.vr != null) ? ch._gv.M.vr : speed;
-      const sprintK = smooth01((vr - 4.8) / 2.2);
-      const walkPace = smooth01((vr - 0.2) / 1.8);
-      const latK = GT && ch._gv ? (ch._gv.lat || 0) : 0;
-      const backK0 = GT && ch._gv ? (ch._gv.back || 0) : 0;
-      const yawR = GT && ch._gv ? Math.max(-4, Math.min(4, ch._gv.yawRate || 0)) : 0;
-      const dirScale = (1 - 0.45 * latK - 0.35 * backK0) * (1 - 0.38 * cb);
-      const fwdAmp = (0.36 * walkPace * (1 - wRun) + (0.58 + 0.20 * sprintK) * wRun) * GA.armAmp * dirScale;
-      const bwdAmp = (0.26 * walkPace * (1 - wRun) + (0.50 + 0.18 * sprintK) * wRun) * GA.armAmp * dirScale;
-      // Contralateral to gait: sinP < 0 = la forward, ra backward.
-      // Reverse the counter-swing when backing up. Shoulders lead the
-      // hands by a little at a walk, then drive straight through at a run.
-      const walk = (1 - wRun) * (1 - 0.8 * aimK) * (1 - 0.65 * cb);
-      const sweep = (sinP + 0.14 * cosP * walk) * (1 - 2 * backK0);
-      const rawL = sweep < 0 ? sweep * fwdAmp : sweep * bwdAmp;
-      const rawR = -sweep < 0 ? -sweep * fwdAmp : -sweep * bwdAmp;
-      const gd = GA.guard || 0;
-      const brL = Math.sin(ch.breath * 1.9);
-      const brR = Math.sin(ch.breath * 1.9 + 0.7);
-      const basePitch = -0.04 - (ch.stoop || 0) * 0.85 * (1 - cb) - 0.18 * cb - 0.10 * latK * mv - 0.08 * backK0 * mv;
-      const laTarget = (basePitch + rawL * mv + (1 - mv) * brL * 0.014) * (1 - gd) - gd * 0.55;
-      const raTarget = (basePitch + rawR * mv + (1 - mv) * brR * 0.012) * (1 - gd) - gd * 0.55;
-      const carryZ = ch.armOutZ != null ? ch.armOutZ : 0.105;
-      const baseOut = carryZ + 0.02 * walkPace * mv + (0.055 + 0.035 * sprintK) * wRun * mv +
-        0.085 * cb + 0.065 * (latK + backK0 * 0.5) * mv + gd * 0.85;
-      // Widen slightly on backswing so elbows/wrists clear the ribs & hips, and
-      // flare the outside arm gently when banking into a sharp turn.
-      const turnOutL = mv * Math.max(0, -yawR) * 0.020;
-      const turnOutR = mv * Math.max(0, yawR) * 0.020;
-      const laZ = baseOut + Math.max(0, rawL) * mv * (0.045 + 0.045 * wRun) + turnOutL + (1 - mv) * brL * 0.006;
-      const raZ = -(baseOut + Math.max(0, rawR) * mv * (0.045 + 0.045 * wRun) + turnOutR + (1 - mv) * brR * 0.006);
-      // Natural humeral yaw: thumbs slightly forward-in at idle, forearms sweeping
-      // purposefully inward toward midline on forward swing (not flat robot rails).
-      const laY = (-0.07 - 0.07 * cb - mv * Math.max(0, -rawL) * (0.28 + 0.16 * wRun)) * (1 - gd);
-      const raY = (0.07 + 0.07 * cb + mv * Math.max(0, -rawR) * (0.28 + 0.16 * wRun)) * (1 - gd);
       // (hands that were in a pocket or folded come out of it, they do not fly out)
-      const since = ch._stHf ? CBZ.now - ch._stHf : 9999, armR = since < 700 ? 0.3 + since / 1000 : 1;
-      ch.parts.la.rotation.x = damp(ch.parts.la.rotation.x, laTarget, armRate * armR, dt);
-      ch.parts.ra.rotation.x = damp(ch.parts.ra.rotation.x, raTarget, armRate * armR, dt);
-      ch.parts.la.rotation.y = damp(ch.parts.la.rotation.y, laY, 12 * armR, dt);
-      ch.parts.ra.rotation.y = damp(ch.parts.ra.rotation.y, raY, 12 * armR, dt);
-      ch.parts.la.rotation.z = damp(ch.parts.la.rotation.z, laZ, 12 * armR, dt);
-      ch.parts.ra.rotation.z = damp(ch.parts.ra.rotation.z, raZ, 12 * armR, dt);
-      // Elbow flexion: soft 13 deg idle, natural 18-36 deg walk pendulum,
-      // compact 68-88 deg jog/run carry, 76-96 deg sprint pump.
-      const idleElb = 0.22 + 0.44 * cb;
-      const walkElb = 0.24 + 0.15 * walkPace + 0.34 * cb;
-      const runElb = 1.14 + 0.16 * sprintK;
-      const elbBase = idleElb * (1 - mv) + (walkElb * (1 - wRun) + runElb * wRun) * mv;
-      const foldL = mv * (Math.max(0, -rawL) * (0.38 + 0.14 * wRun) - Math.max(0, rawL) * 0.14 * wRun) + (1 - mv) * brL * 0.016;
-      const foldR = mv * (Math.max(0, -rawR) * (0.38 + 0.14 * wRun) - Math.max(0, rawR) * 0.14 * wRun) + (1 - mv) * brR * 0.014;
-      const lag = 0.085 * cosP * walk * mv * walkPace * dirScale * (1 - 2 * backK0);
-      setElbow(J.la, -(elbBase + foldL + gd * 0.55 + lag), armRate * armR);
-      setElbow(J.ra, -(elbBase + foldR + gd * 0.55 - lag), armRate * armR);
+      const since = ch._stHf ? CBZ.now - ch._stHf : 9999, ease = since < 700 ? 0.3 + since / 1000 : 1;
+      armsWay(ch, speed, run2, GT, GB, GA, sinP, cosP, cb, aimK);
+      swingArm(ch, 1, J, GA, cb, ease); swingArm(ch, -1, J, GA, cb, ease);
     }
     /* A CASE IN THE HAND (CBZ.handCarry, below animChar). The arm that holds
        a loaded case by its handle hangs STRAIGHT: the elbow locks, the swing
@@ -11323,13 +11287,19 @@
     const bobTarget = GB ? GB.bob * GA.bob - cb * (0.38 - 0.11 * Math.min(1, speed / 2.6))
       : (moving ? -Math.abs(sinP) * (0.03 + 0.05 * norm + 0.03 * run2) * GA.bob : 0) - cb * 0.38;
     const idleBreath = moving ? 0 : Math.sin(ch.breath * 2.2) * 0.012;
-    // (a run's stance is 0.13-0.26 s: at the walk's 12/s the drawn hips lagged
-    // the bounce by a third of it and halved it; the target is already smooth)
-    ch.bob = damp(ch.bob, bobTarget, 12 + 30 * (GB ? GB.run : 0), dt);
+    // (the gait's own path is smooth already: a slow follow would lag it and flatten it)
+    ch.bob = damp(ch.bob, bobTarget, GB ? 60 : 12, dt);
     ch.body.position.y = ch.bob + idleBreath;
     // (the hip of the free leg hangs: the pelvis rolls about the one he stands on, see legRootsFollow)
     ch._pelvR = wtK * 0.075;
     if (wtK) { ch.body.position.y -= Math.abs(ch._pelvR) * (ch.profile ? ch.profile.hipX : 0.14); ch._pelvT = wtK * 0.11; }
+    /* THE UPPER HALF OF A WALK. The hip of the leg in the air hangs four or five degrees
+       under the other and goes forward with its leg; the chest turns the other way and
+       stays level, a hair over the leg he stands on. `lead`: what is asked of a follower
+       that closes 10 (12, 14) of the gap a second, so that what it draws is in time. */
+    const wkK = GB ? GB.walk * (1 - cb) * (1 - Math.min(1, ch._mK || 0)) : 0, runK = GB ? GB.run * (1 - aimK) * (1 - cb) : 0, om = GB ? GB.w : 0, paceK = GB ? 0.25 + 0.75 * GB.pace : 0;
+    const s10 = sinP + cosP * om / 10, c10 = cosP - sinP * om / 10, s12 = sinP + cosP * om / 12;
+    const rollW = wkK * paceK * (0.010 + (GA.rock || 0) * 0.026), listW = (0.074 * wkK * paceK + 0.055 * runK) * GA.sway;
     // The upper-body group is authored in model space with its origin at the
     // feet, while the legs pivot at the hips.  Pitching that group to create a
     // run lean therefore used to swing the whole chest forward around the
@@ -11354,14 +11324,13 @@
       }
       ch._prevYaw = yaw;
     }
-    // GA.sway scales only the GAIT term — turn-bank is physics and must not be
-    // sexed. This channel is the rig's stand-in for pelvic obliquity (there is
-    // no separate pelvis pivot), and it is the loudest female cue in motion:
-    // women carry markedly more pelvic obliquity than men (Cho 2004), and it
-    // reads from every angle at 30m where a waistline does not.
-    const swayTarget = (moving ? sinP * (0.015 + 0.03 * norm) * GA.sway * (1 - 0.7 * aimK) : Math.sin(ch.breath * 0.9) * 0.012 - wtK * 0.022) + turnBank + (GB ? GB.roll : 0);
+    // (GA.sway is the pelvis's: women carry markedly more of it than men, Cho 2004;
+    // GA.rock the chest's: a heavy man goes over each foot with all of himself)
+    const tip = GB ? GB.tip || 0 : 0;                       // (against what hangs from one hand)
+    const swayTarget = tip + (moving ? GB ? c10 * rollW + s10 * 0.02 * runK : sinP * (0.015 + 0.03 * norm) * GA.sway : Math.sin(ch.breath * 0.9) * 0.012 - wtK * 0.022) + turnBank + (GB ? GB.roll : 0);
     ch.sway = damp(ch.sway, swayTarget, 10, dt);
     ch.body.rotation.z = ch.sway;
+    if (listW) ch._pelvR += listW * (0.482 * sinP - 0.876 * cosP) - cosP * rollW;
 
     // lean into the run / hunch the crouch: upright (~2.5 deg) at a casual walk,
     // athletic forward drive (~12-14 deg) at a run/sprint.
@@ -11372,15 +11341,19 @@
     let leanTarget = (norm * 0.07 + run2 * 0.06 + run3 * 0.10) * (1 - 1.4 * backK) + cb * 0.16;
     if (GB) leanTarget = leanTarget * (1 - 0.6 * aimK) + 0.05 * aimK + GB.lean;
     if (ch.stoop) leanTarget += ch.stoop * (1 - aimK) * (1 - cb) * (1 - 0.5 * run2);      // (bent by years of cold: CBZ.charGroom)
+    // (as he carries himself when he walks, and half of it when he stands: CBZ.walkStyle)
+    if (GA.bend) leanTarget += GA.bend * (1 - aimK) * (1 - cb) * (1 - runK) * (0.5 + 0.5 * (GB ? GB.walk : 1));
     ch.lean = damp(ch.lean, leanTarget, 8, dt);
     ch.body.rotation.x = ch.lean;
     // shoulders counter-rotate the stride (right shoulder leads the left
     // foot): subtle at a walk, athletic twist at a sprint.
-    const yTurn = !moving && GT && ch._gv ? Math.max(-0.16, Math.min(0.16, ch._gv.yawRate * 0.05)) : 0;
-    const yGait = (moving ? sinP * (1 - 2 * backK) * (0.04 + 0.03 * norm + 0.05 * run2) * GA.yaw * (1 - aimK) : 0) + yTurn;
+    // TURNING, his head is there first, then his shoulders, and the hips come after
+    const yr = GB ? Math.max(-4, Math.min(4, ch._gv.yawRate)) * (1 - aimK) : 0, yTurn = Math.max(-0.20, Math.min(0.20, yr * 0.055));
+    const turnW = GB ? (0.074 * wkK * paceK + (0.09 + 0.02 * run2) * runK) * GA.yaw : 0;
+    const yGait = (moving ? GB ? s10 * (1 - 2 * backK) * turnW : sinP * (0.04 + 0.03 * norm + 0.05 * run2) * GA.yaw : 0) + yTurn;
     // the pelvis's own turn, relative to the chest: the hip of the leading leg
     // forward (see animChar). Not under a fight stance, a crouch or a raised gun.
-    if (moving) ch._pelvT = -sinP * (1 - 2 * backK) * (0.07 + 0.07 * norm + 0.09 * run2) * GA.yaw * (1 - aimK) * (1 - cb) * (1 - Math.min(1, ch._mK || 0));
+    if (moving) ch._pelvT = GB ? -s12 * (1 - 2 * backK) * (turnW + 0.070 * wkK * paceK * (GA.hipYaw || 1) + 0.075 * runK) - yTurn * 0.9 : -sinP * (0.07 + 0.07 * norm + 0.09 * run2) * GA.yaw;
 
     // ---- LIMP: the body dips toward the hurt leg as it bears weight ----
     if (sev > 0.02 && moving && !legGone) {
@@ -11417,6 +11390,12 @@
     // while it is active and hands it back to the gait counter-rotation here.
     if (CBZ.meleePoses) CBZ.meleePoses.strike(ch, dt, moving, J, yGait);
     else ch.body.rotation.y = damp(ch.body.rotation.y, yGait, 10, dt);
+    const to = ch._turnTo ? Math.max(-0.85, Math.min(0.85, ch._turnTo)) * (1 - aimK) : 0; ch._turnTo = 0;      // (where he is about to face: entities/moves.js)
+    ch._hsT = damp(ch._hsT || 0, yGait - yTurn * 1.4 - to * 0.75, 10, dt);
+    if (GB && ch._gv.jOn) {
+      // his balance (entities/gait.js): the head stays with the world while the trunk goes
+      ch.body.rotation.x += GB.jx; ch.body.rotation.z += GB.jz; ch.body.rotation.y += ch._jyD = GB.jy;
+    }
 
     /* ---- REACH: the hand that goes somewhere it should not be.
        THE GAP THIS FILLS, stated by the file that hit it (systems/economy.js's
@@ -11618,8 +11597,11 @@
         ch.neck.rotation.z = damp(ch.neck.rotation.z, -0.02 + Math.sin(huT * 1.15 + seed) * 0.018, 9, dt);
         ch._huNeck = true;
       } else {
-        ch.neck.rotation.x = damp(ch.neck.rotation.x, -ch.lean * 0.7 + (moving ? Math.sin(ch.phase * 2) * 0.02 : 0), 9, dt);
-        ch.neck.rotation.z = damp(ch.neck.rotation.z, -ch.sway * 0.6, 9, dt);
+        ch.neck.rotation.x = damp(ch.neck.rotation.x, (GA.look || 0) * (0.4 + 0.6 * wkK) * (1 - runK) - (ch.lean + (GB ? GB.jx : 0)) * 0.7 + (moving ? Math.sin(ch.phase * 2) * 0.02 * (1 - 0.6 * wkK) : 0), 9, dt);
+        ch.neck.rotation.z = damp(ch.neck.rotation.z, -(ch.sway + (GB ? GB.jz : 0)) * 0.85, 14, dt);
+        // (the shoulders turn under it: taken off again before the next step reads the neck)
+        const hs = 0.88 * ch._hsT + 0.6 * (ch._jyD || 0);
+        if (hs > 0.0005 || hs < -0.0005) { ch._hsY = -hs * (1 - Math.min(1, ch._mK || 0)); ch.neck.rotation.y += ch._hsY; }
       }
     }
 
