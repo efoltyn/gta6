@@ -9,8 +9,8 @@
 
    Then one of your own asks what happens now, and there are three answers:
    keep it, give the wells back, or go home. Whichever it is, you see it done,
-   and that is the end of the campaign. Walking away while they are still
-   talking is also an answer.
+   and that is the end of the campaign. Ride off while they are still queuing
+   and they put the rest down where they stand; the question comes after you.
 
    events.js notices the win (checkVictory) and hands it here. If this cannot
    be staged (a war on the doorstep, a storm, two days of never stopping) the
@@ -53,9 +53,9 @@
     });
     // the old men of the wells: the two who like you best, the one who likes you least
     const O = W.oasis, P = (S.outposts || []).slice(); if (O && O.rec) P.sort(function (a, b) { return O.rec(b).fond - O.rec(a).fond; });
-    (P.length > 3 ? [P[0], P[1], P[P.length - 1]] : P).forEach(function (o) {
+    (P.length > 3 ? [P[0], P[1], P[P.length - 1]] : P).forEach(function (o, k) {
       const r = O && O.rec ? O.rec(o) : { fond: 0, fear: 0 };
-      L.push({ s: C.folkMan(o, 90, "trader"), band: null, water: 1, say: r.fear > 45 && r.fond < 10 ? "The boys want to know if it's over. So do I." : r.fond > 24 ? "You found that well when it was mud. We remember who dug." : "The water's still there. It's all we've got to give you." });
+      L.push({ s: C.folkMan(o, 90, "trader"), band: null, water: 1, say: r.fear > 45 && r.fond < 10 ? "The boys want to know if it's over. So do I." : r.fond > 24 ? "You found that well when it was mud. We remember who dug." : ["The water's still there. It's all we've got to give you.", "I've buried four of you people. You're the first I've met.", "My son is in one of your ranks. He says you feed them."][k % 3] });
     });
     return L;
   }
@@ -84,7 +84,7 @@
     if (X.snd) X.snd("drop", x, z);
   }
   function next() {
-    if (!Z) return; const z = Z, i = z.i++, a = z.L[i], g = z.G[i];
+    if (!Z || Z.st !== "one") return; const z = Z, i = z.i++, a = z.L[i], g = z.G[i];
     if (!a) { ask(); return; }
     const n = z.L.length, home = slot(i, n, 8.6), off = (i - (n - 1) / 2) * 0.5, front = { x: z.x + Math.sin(z.y) * 3.3 + Math.cos(z.y) * off, z: z.z + Math.cos(z.y) * 3.3 - Math.sin(z.y) * off };
     const back = function (secs) { X.run(a, [{ act: a.act, secs: secs || 0.2 }, { x: home.x, z: home.z, yaw: home.yaw, near: 0.4, act: "listen" }]); M.after((secs || 0.2) + 1.1, function () { if (Z === z) next(); }); };
@@ -132,7 +132,7 @@
     X.go(a, z.x + Math.sin(y) * 1.9, z.z + Math.cos(y) * 1.9, { pace: 1.8, yaw: y + Math.PI, near: 0.3, done: function (q) { q.face = Math.atan2(S.you.x - q.x, S.you.z - q.z); if (Z !== z) return; X.talk([[q, "That's all of them.", "talk"], [q, "What happens now?", "stand"]], function () { choice(z); }); } });
   }
   function choice(z) {
-    if (Z !== z) return; z.open = 1; z.no = function () { leave(z); };
+    if (Z !== z || z.open || z.done) return; z.open = 1; z.no = function () { M.after(5, function () { choice(z); }); };
     const pick = function (f) { return function () { if (Z !== z || z.done) return; z.open = 0; f(z); }; };
     ctx.verbs({ title: "THEY ARE WAITING", options: [
       { label: "KEEP ALL OF IT", kind: "hot", on: pick(keep) }, { label: "GIVE THE WELLS BACK", kind: "good", on: pick(give) }, { label: "GO HOME", on: pick(leave) },
@@ -202,10 +202,15 @@
       if (z.in >= z.L.length || (z.t > 70 && z.in > 0) || z.t > 110) { z.st = "one"; X.block("ending", z.x, z.z, 1.4); M.after(1.2, function () { if (Z === z) next(); }); }
       return;
     }
+    if (z.st === "ask" && !z.open && !z.done && (z.asked = (z.asked || 0) + dt) > 30) { z.asked = 0; choice(z); }      // he never got to you
     if (z.open && ctx.verbsOpen && !ctx.verbsOpen()) { z.open = 0; if (z.no) z.no(); }
     if (z.done) { z.wait += dt; if (z.wait > z.done.t || (z.go && d > 38 && z.wait > 6)) { const e = z.done; X.unblock("ending"); clear(); S.flags.end = null; W.events.over("won", e.why, e.title); } return; }
-    // you turned your back on all of it
-    if (d > 34) { z.far += dt; if (z.far > 4) { if (z.open) { z.open = 0; if (ctx.verbsOpen()) ctx.closeVerbs(); } X.hush(); leave(z); } } else z.far = 0;
+    // you have seen enough of them: the rest go down where they stand, and he catches up with you
+    if (z.st === "one" && d > 26 && (z.far += dt) > 2) {
+      if (z.open) { z.open = 0; if (ctx.verbsOpen()) ctx.closeVerbs(); }
+      X.hush(); for (let i = z.i; i < z.L.length; i++) if (!z.G[i].water && !z.G[i].proud) { const a = z.L[i]; X.free(a); X.act(a, "kneel"); lay(a, i & 1 ? 1 : -1); }
+      z.x = S.you.x; z.z = S.you.z; z.y = S.you.yaw; ask();
+    }
   }
 
   // events.js: he holds enough of it. True if it is being seen to
