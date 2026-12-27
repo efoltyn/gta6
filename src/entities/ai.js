@@ -3190,8 +3190,8 @@
         // WHERE the round went in and what it was (fpsmode's kill shot): the
         // hole the corpse carries goes there, not at a guessed chest-high
         // point in the middle of him (a headshot used to leave its only hole
-        // in his belly). No weapon key: the prison's kills never sever.
-        imp: opts.shot && opts.shot.point ? { point: opts.shot.point, cal: opts.shot.cal, dist: opts.shot.dist } : null,
+        // in his belly), and what a close shotgun does to it.
+        imp: opts.shot && opts.shot.point ? { point: opts.shot.point, cal: opts.shot.cal, dist: opts.shot.dist, wkey: opts.shot.wkey } : null,
         head: !!(opts.shot && opts.shot.head) || opts.cause === "headshot",
       });
     }
