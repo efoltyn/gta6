@@ -615,7 +615,7 @@
   // losing tickets, let fall where people stood; how many lie there now is how much of the mesh is drawn (torn, below)
   function* tickets(C, G2) {
     const B = new K.Bag(), N = PHONE ? 300 : 1100; for (let i = 0; i < N; i++) { const rail = hash(i, 81) < 0.6, x = (hash(i, 82) + hash(i, 83) - 1) * 118 - 26, z = rail ? W + 1 + Math.pow(hash(i, 84), 1.7) * 5 : 27 + hash(i, 85) * 12.4, w = 0.045 + hash(i, 86) * 0.055; B.at(x, G + 0.034 + hash(i, 88) * 0.006, z, hash(i, 87) * 3.2, q => q.flat(-w, w, -0.035, 0.035, 0, TICKET[i & 3])); }
-    const m = C.torn = B.mesh(C.M.paint, "course-horse-tickets", { cast: false }); m.geometry.setDrawRange(0, 0); C.tornN = N; C.tornK = C.tornK || 0.12; G2.add(m); m.updateMatrixWorld(true); yield;
+    const m = C.torn = B.mesh(C.M.marks, "course-horse-tickets", { cast: false }); m.geometry.setDrawRange(0, 0); C.tornN = N; C.tornK = C.tornK || 0.12; G2.add(m); m.updateMatrixWorld(true); yield;
   }
   function torn(C, dt) {
     const ph = C.state && C.state.phase, to = ph === "official" ? 1 : ph === "racing" ? C.tornK : 0.12, k = C.tornK = to > C.tornK ? Math.min(to, C.tornK + dt * 0.16) : Math.max(to, C.tornK - dt * 0.016); C.torn.geometry.setDrawRange(0, Math.floor(k * C.tornN) * 6);
