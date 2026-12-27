@@ -944,7 +944,9 @@
               F.px = fp.x; F.pz = fp.z;
               if (ch.group.position !== fp) { ch.group.position.x = fp.x; ch.group.position.z = fp.z; }
             }
-            F.clearT = f.phase === "down" && !CBZ.bodyFall.unwall.touched ? 0.2 + (F.gt || 0) % 0.07 : 0; F.arms = CBZ.bodyFall.unwall.arms; F.cx = fp.x; F.cz = fp.z; F.cyaw = ch.group.rotation.y;
+            // (nor is a wall he rests against asked every step when he lies far off)
+            const eye = CBZ.camera && CBZ.camera.position, far = !!eye && (fp.x - eye.x) * (fp.x - eye.x) + (fp.z - eye.z) * (fp.z - eye.z) > 900;
+            F.clearT = f.phase === "down" && (far || !CBZ.bodyFall.unwall.touched) ? 0.2 + (F.gt || 0) % 0.07 : 0; F.arms = CBZ.bodyFall.unwall.arms; F.cx = fp.x; F.cz = fp.z; F.cyaw = ch.group.rotation.y;
           }
         }
       } else if (fp && bfOwned) {

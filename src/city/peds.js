@@ -3052,7 +3052,7 @@
   // the drawn band (pedLOD: 45 m on a phone) held to 1.6x while watched, and a
   // margin a fast car does not cross between two frames' wake tests (180 m floor
   // on desktop MP host, measured from both local player and every remote guest)
-  function recWakeM() { return CBZ.deviceClass === "phone" ? Math.max(76, Math.min(150, Math.sqrt(VIS_D2)) * 1.6 + 4) : Math.max(180, Math.min(150, Math.sqrt(VIS_D2)) * 1.6 + 4); }
+  function recWakeM() { return CBZ.deviceClass === "phone" ? Math.max(76, VIS_LOW * 1.6 + 4, CBZ.FRONTIER ? Math.min(190, Math.sqrt(VIS_D2)) + 12 : 0) : Math.max(180, Math.min(150, Math.sqrt(VIS_D2)) * 1.6 + 4); }
   function recM() { return recWakeM() + 12; }
   const REC_ROUTE = 6, REC_RIG_REL_T = CBZ.deviceClass === "phone" ? 2 : 15;
   const REC_CLS_AMBIENT = 1, REC_CLS_POST = 2, REC_CLS_FAR = 3;
@@ -9925,9 +9925,12 @@
       // (`_quietT`: a house full of people who fight and search in rooms he is not in, city/president_storm.js: one
       // picture in three, on the time banked. The stamp runs out by itself.)
       const muted = p._quietT > (CBZ.now || 0) && !isPlayerish(p.rage);
-      if (CBZ.CONFIG.PED_BRAIN_STAGGER && !inGlass && ((d2 > stagMinD2 && (quiet || farHot)) || phoneAlarmStag || muted)) {
+      // (the street's own, on a phone: past twenty-six metres every second or third picture, behind your back every fourth)
+      const strFar = MOBILE_STAGGER && p._street && d2 > 26 * 26 && (quiet || farHot);
+      const back = strFar && (p.pos.x - camx) * _cfx + (p.pos.z - camz) * _cfz < 0;
+      if (CBZ.CONFIG.PED_BRAIN_STAGGER && !inGlass && ((strFar || d2 > stagMinD2 && (quiet || farHot)) || phoneAlarmStag || muted)) {
         const farD2 = (CBZ.deviceClass === "phone" && _plS && _plS.driving) ? 80 * 80 : FAR_STAGGER_D2;
-        const every = muted ? 3 : phoneAlarmStag ? (d2 > 55 * 55 ? 6 : 3) : (farHot ? (d2 > farD2 ? 4 : 2) : (d2 > leanMinD2 ? (p.group.visible !== false ? 5 : 8) : 3));
+        const every = muted ? 3 : phoneAlarmStag ? (d2 > 55 * 55 ? 6 : 3) : (farHot ? (d2 > farD2 ? 4 : 2) : (d2 > leanMinD2 ? (p.group.visible !== false ? 5 : 8) : back ? 4 : strFar && d2 < 55 * 55 ? 2 : 3));
         // (whoever is drawn is drawn between his steps: he was set down where he stood for three to six
         // frames and then put a stride further, and at a distance everybody walked in jerks)
         if (p.group.visible !== false) between(p, every);

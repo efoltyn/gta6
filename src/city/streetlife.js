@@ -112,7 +112,7 @@
   const BUDGETS = {
     desktop: { rows: 900, rigs: 40, kids: 6, radius: 200, promoIn: 24 },
     tablet: { rows: 520, rigs: 32, kids: 4, radius: 165, promoIn: 21 },
-    phone: { rows: 300, rigs: 14, kids: 2, radius: 140, promoIn: 16 },
+    phone: { rows: 200, rigs: 14, kids: 2, radius: 120, promoIn: 16 },
   };
   /* EVERYBODY ON THE STREET IS A WHOLE BODY. They were light copies past sixteen metres on a phone and became bodies as you
      came up, in plain view: seen changing, and through a scope never people at all. A body costs a frame next to nothing now
@@ -2615,7 +2615,7 @@
     if (CBZ.net && CBZ.net.noSim && CBZ.net.noSim()) return;
     const P = playerPos(); if (!P) return;
     const driving = !!(CBZ.player && CBZ.player.driving);
-    const rin = driving ? 9 : BUD.promoIn, rout = FULL ? 36 : driving ? 16 : BUD.promoOut;
+    const rin = driving ? 9 : BUD.promoIn, rout = FULL ? 14 : driving ? 16 : BUD.promoOut;
     // reconcile + release
     for (let k = 0; k < POOL.length; k++) {
       const ent = POOL[k];
@@ -2932,6 +2932,8 @@
         if (gMode[g] === MODE.WALK && !SHELTER && ((g + (CLOCK * 2 | 0)) & 3) === 0 && !toOwn(g)) goHome(g);
         if (d > farD && !rig && d > 45) { farD = d; far = g; }
       }
+      // (whoever took fright and goes his own way is still one of them)
+      if (FULL) for (const e of POOL) if (e && e.ped && e.row >= 0 && mG[e.row] < 0) n++;
       liveRows = n; standShare = n ? st / n : 0.2;
       // too many for the hour or the place: the farthest unseen group goes home
       if (liveRows > target * 1.12 + 4 && far >= 0 && hidden(gX[far], gZ[far])) { liveRows -= gN[far]; removeGroup(far); }
