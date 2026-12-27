@@ -36,6 +36,12 @@
                         stopped car (they lift, brake and steer round it) and
                         a hazard during the race brings out the caution: the
                         yellow, the field slows, green 4 s after it is clear.
+     session.officials  race control, if the host attached it (race_officials.js:
+                        pit road, real cautions, penalties). It then drives any car
+                        that is not racing and calls the cautions itself; an entry
+                        it marks out (e.out) is not waited for, one it takes away
+                        (e.gone) is no longer on the track. Without it: as above.
+     session.extend(n)  n more laps than were advertised
 ============================================================ */
 (function (root) {
   "use strict";
@@ -61,7 +67,7 @@
   function create(o) {
     o = o || {};
     const FIELD = clamp(o.field || 10, 2, 12);
-    const LAPS = clamp(o.laps || 8, 1, 60);
+    let LAPS = clamp(o.laps || 8, 1, 60);
     const AUTO = !!o.auto;
     const COOL_PLAYER = o.coolPlayer !== false;
     const playerNumber = o.playerNumber || 17;
@@ -121,6 +127,7 @@
       S.phase = "idle"; S.finishOrder = []; S.leaderLap = -1; S.leader = null; S.flag = "green"; S.excite = 0;
       S.caution = false; S.clearT = 0; S.trigger=0; S.focusS=0; S.duels=0; S.leadChanges=0;
       S.lit = 0; on.lights(0, false);                     // the gantry goes dark over a fresh grid
+      if (S.officials) S.officials.reset();
     };
     /* a car that is not on the grid any more (the city: the player drove it
        somewhere, or a shove moved it) is re-made where it actually stands */
@@ -132,7 +139,9 @@
       return e.car;
     };
 
+    S.extend = function (n) { LAPS += Math.max(0, n | 0); S.laps = LAPS; };
     S.begin = function () {
+      LAPS = S.laps = clamp(o.laps || 8, 1, 60);
       S.layGrid();
       S.phase = "grid"; S.t = 0; S.lit = 0; S.raceT = 0; S.doneT = 0;
       S.holdT = 0.4 + ((Date.now() % 1000) / 1000) * 1.1;   // the unpredictable wait with all five lit
@@ -296,7 +305,8 @@
       if (!(dt > 0)) return;
       dt=Math.min(.1,dt);
       cars.length = inputs.length = 0;
-      for (const e of entries) cars.push(e.car);
+      const O=S.officials;
+      for (const e of entries) if(!e.gone) cars.push(e.car);
       if (S.phase === "grid") {
         S.t += dt;
         // a beat to settle, then one lamp every 0.8 s, hold, all out
@@ -310,11 +320,13 @@
       }
       if (S.phase === "race") {
         S.raceT += dt;
-        caution(dt);
+        if(O) O.tick(dt); else caution(dt);
         const sight = sightOf();
         for (const e of entries) {
+          if(e.gone) continue;
           const demand=e.driver ? e.driver.drive(e.car,sight,dt) : playerIn(e,input,dt);
-          inputs.push(e.car.u<core.DIMS.APRON_IN || e.car.pit ? service(e.car,demand,dt) : demand);
+          if(O) inputs.push(O.limit(e,O.drive(e,demand,dt,input)||demand,dt));
+          else inputs.push(e.car.u<core.DIMS.APRON_IN || e.car.pit ? service(e.car,demand,dt) : demand);
         }
         frameTime=dt;
         for (const e of entries) {laps0[e.i]=e.car.lap; e.prevS=e.car.lapS;}
@@ -345,7 +357,7 @@
           }
         }
         // everyone home (or the player home and 25 s passed): the board
-        const done = entries.every((e) => e.finishT);
+        const done = entries.every((e) => e.finishT || e.out);
         if (done || (S.me && S.me.finishT && S.raceT - S.me.finishT > 25) || (S.finishOrder.length && S.raceT - S.finishOrder[0].finishT > CALLED)) {
           S.phase = "done"; S.doneT = 0;
           for (const e of entries) cool(e);
@@ -358,10 +370,13 @@
       // (practice on a parked field) only the player's car moves
       S.doneT += dt;
       const idle = S.phase === "idle";
-      if (!idle) caution(dt);
+      if (!idle && !O) caution(dt);
       const sight = idle ? cars : sightOf();
       for (const e of entries) {
-        if (e.player && (!e.driver || idle)) inputs.push(playerIn(e, input, dt));
+        if (e.gone) continue;
+        const own = O && O.drive(e, null, dt, input);
+        if (own) inputs.push(own);
+        else if (e.player && (!e.driver || idle)) inputs.push(playerIn(e, input, dt));
         else if (e.driver && !idle) inputs.push(e.driver.drive(e.car, sight, dt));
         else inputs.push(HOLD);
       }
