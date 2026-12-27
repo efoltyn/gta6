@@ -95,7 +95,7 @@
                there and crawl away. This file keeps only what a crowd
                member does in a mob (role, action, formation slot).
      BUDGET    agents: desktop 16000, tablet 6500, phone 2400. Rigs: 200/150/110
-               civilians plus 16/12/8 officers (THE FRONT LINE IS REAL below). The step is banded by distance
+               civilians plus 14/10/6 officers (THE FRONT LINE IS REAL below). The step is banded by distance
                (every step inside 60 m, every 2nd to 120 m, every 4th to
                200 m, every 8th past it) and a body standing at its slot
                past 30 m sleeps on the slowest band. The store re-cuts the
@@ -145,9 +145,9 @@
   // knot past 30 m sleeps on the slowest band and is drawn by its coarse bodies, so
   // the head count is mostly typed-array rows the step barely touches)
   const BUDGETS = {
-    desktop: { agents: 16000, rigs: 200, cops: 16, draw: 340, near: 32, per: 10 },
-    tablet: { agents: 6500, rigs: 150, cops: 12, draw: 260, near: 28, per: 8 },
-    phone: { agents: 2400, rigs: 110, cops: 8, draw: 190, near: 24, per: 6 },
+    desktop: { agents: 16000, rigs: 200, cops: 14, draw: 340, near: 32, per: 10 },
+    tablet: { agents: 6500, rigs: 150, cops: 10, draw: 260, near: 28, per: 8 },
+    phone: { agents: 2400, rigs: 110, cops: 6, draw: 190, near: 24, per: 6 },
   };
   const BUD = Object.assign({}, BUDGETS[DEVICE] || BUDGETS.desktop);
   if (CFG.MOB_AGENTS > 0) BUD.agents = CFG.MOB_AGENTS | 0;
