@@ -317,6 +317,11 @@
   // (the round end of the upper segment fills a bent joint; the lower one's stays inside it)
   for (const k of ["armLo", "legLo"]) for (const n in GROWN[k]) GROWN[k][n].top = 0.45;
   for (const n in GROWN.armUp) if (!GROWN.armUp[n].open) GROWN.armUp[n].bot = 1.09;
+  /* THE KNEE OF A TROUSER LEG IS THE SHIN'S. The thigh ended in a whole ball and the shin came out from
+     under it: bent, everybody wore a hood over the kneecap, dark below, its edge a row of teeth. The shin's
+     round top is as high as the thigh is deep and runs into it flat; the thigh's own end stays inside. */
+  for (const n in GROWN.legLo) if (!/^bare/.test(n)) { GROWN.legLo[n].top = 0.97; GROWN.legLo[n].knee = 1; }
+  for (const n in GROWN.legUp) if (!/^bare/.test(n) && !GROWN.legUp[n].open && !/horts/.test(n)) { GROWN.legUp[n].bot = 0.80; GROWN.legUp[n].knee = 1; }
   for (const k in GROWN) Object.assign(LIMB_SHAPES[k], GROWN[k]);
   // where a grown limb's rings lie: close together where it bends, folds or has bones
   const GROWN_TS = {
@@ -383,7 +388,7 @@
     const M = (T.mus || []).map((m) => [m[0], m[1], m[2], m[3] * Math.PI / 180, m[4], (m[5] + LIMB_DEF[lv] * m[6]) * musK, m[7] || 0]);
     const PI = Math.PI, lobe = (d, s) => { if (d > PI) d -= 2 * PI; else if (d < -PI) d += 2 * PI; d /= s; return d > 2.6 || d < -2.6 ? 0 : Math.exp(-d * d); };
     S = _limbSh[id] = {
-      top: T.top, bot: T.bot, over: kind === "legLo" && hems && hems[2] ? hems[2] / 100 : 0, rows: r, smooth: !M.length, grown: !!T.grown, open: !!T.open, ts: T.grown ? GROWN_TS[kind + (cloth ? "Cloth" : "")] : null,
+      top: T.top, bot: T.bot, over: kind === "legLo" && hems && hems[2] ? hems[2] / 100 : 0, rows: r, smooth: !M.length, grown: !!T.grown, open: !!T.open, knee: !!T.knee, ts: T.grown ? GROWN_TS[kind + (cloth ? "Cloth" : "")] : null,
       at: function (t) { const w = (fit === 1 ? 1 : lerpN(fit, 1, sm01(t / (fit < 1 ? 0.32 : 0.45)))), grow = (k) => k === 1 ? 1 : lerpN(1, k, sm01(kind === "armLo" && k > 1 ? (t - 0.5) / 0.5 : t / 0.8)); const R = [f[0](t) * w * grow(hemK), f[1](t) * w * grow(hemW), f[2](t), f[3](t)]; if (boot && t > 0.66) { const b = sm01((t - 0.66) / 0.27), puff = 1 + 0.035 * gss(t - 0.80, 0.055); for (let k = 0; k < 3; k++) R[k] = lerpN(R[k] * (k < 2 ? puff : 1), boot[k], b); }
         if (under && t > 0.12) { const b = under.at(t), k = snug * sm01((t - 0.12) / 0.2); for (let i = 0; i < 3; i++) R[i] = lerpN(R[i], b[i] + (i < 2 ? 0.055 : 0), k); }
         return R; },
@@ -451,7 +456,7 @@
     const t0 = cut ? cut[0] : 0, t1 = cut ? cut[1] : sh.rows[sh.rows.length - 1][0], sc = cut ? cut[2] : 1;      // (shorts end above the joint)
     const ts = [t0].concat(limbTs(sh, lod).filter((t) => t > t0 + 0.015 && t < t1 - 0.015), [t1]);
     const n = lod >= 2 ? 2 : sh.grown ? (/^(bare|suit)/.test(variant) ? 6 : 5) : (sh.smooth ? 4 : 5);     // segments per quadrant
-    const nd = lod >= 2 ? 1 : 2, nt = sh.grown && kind === "armUp" && lod < 2 && !(cut && cut[0] > 0) ? 6 : nd;      // dome rings between the end section and the apex (nt: the top's; a shoulder is seen)
+    const nd = lod >= 2 ? 1 : 2, nt = sh.grown && lod < 2 && !(cut && cut[0] > 0) && (kind === "armUp" || kind === "legLo" && sh.knee) ? (lod && sh.knee ? 4 : 6) : nd;      // dome rings between the end section and the apex (nt: the top's; a shoulder and a bent knee are seen)
     const a = aq / 100;
     const domeH = (row, k) => k * Math.max(row[0], row[1]) * a;
     const r0 = sh.at(t0), rN = sh.at(t1);
@@ -469,7 +474,7 @@
     };
     const surf = function (p, al, o3) {
       const t = p < 0 ? t0 : p > 1 ? t1 : p, R = p < 0 ? r0 : p > 1 ? rN : sh.at(t);
-      const th = p < 0 ? -p * Math.PI / 2 : p > 1 ? (p - 1) * Math.PI / 2 : 0, c = Math.max(0, Math.cos(th));
+      const th = p < 0 ? -p * Math.PI / 2 : p > 1 ? (p - 1) * Math.PI / 2 : 0, c = Math.max(0, Math.cos(th)) * (p > 1 && sh.knee && kind === "legUp" ? 1 - 0.08 * sm01((p - 1) / 0.3) : 1);
       let sx = Math.sin(al), cx = Math.cos(al);
       // (R[3]: the section's squareness — a superellipse, 2 = the plain ellipse)
       if (R[3] !== 2) { const e = 2 / R[3]; sx = Math.sign(sx) * Math.pow(Math.abs(sx), e); cx = Math.sign(cx) * Math.pow(Math.abs(cx), e); }
@@ -486,6 +491,7 @@
     };
     const ps = [];
     for (let k = nt + 1; k >= 1; k--) ps.push(-k / (nt + 1));       // top dome: apex first
+    if (sh.knee && kind === "legLo" && lod < 2 && t0 === 0) ps.push(-0.012);      // (a stripe down the leg ends here, in a hair's breadth)
     for (const t of ts) ps.push(t);
     for (let k = 1; k <= nd + 1; k++) ps.push(1 + k / (nd + 1));    // bottom dome: apex last
     const RV = 4 * (n + 1), nv = ps.length * RV;
@@ -525,7 +531,7 @@
           const l = Math.hypot(nx, ny, nz) || 1;
           // (a thigh tapers to the knee and a calf swells from it: lit from above, one was dark and
           // the other light at the very line they meet at. Toward a joint both are shaded upright.)
-          const jt = /Up$/.test(kind) ? sm01((p - 0.62) / 0.38) : 1 - sm01(p / 0.34), kj = p >= 0 && p <= 1 ? 1 - jt : 1;
+          const jt = /Up$/.test(kind) ? sm01((p - 0.62) / 0.38) : 1 - sm01(p / 0.34), kj = p >= 0 && p <= 1 ? 1 - jt : p < 0 && sh.knee ? sm01(-p / 0.4) : 1;
           // (and nobody stands on a straight knee: each is shaded half way to where the other one points)
           { const bend = (/^leg/.test(kind) ? 0.20 : -0.22) / 2 * (1 - kj) * (/Up$/.test(kind) ? 1 : -1), y2 = ny * kj - nz * bend / a, m = Math.hypot(nx, y2, nz) || 1; N[o * 3] = nx / m; N[o * 3 + 1] = y2 / m; N[o * 3 + 2] = nz / m; }
         }
@@ -728,7 +734,7 @@
         const y = P[i * 3 + 1];
         const v = y > y0 - 1e-5 ? vTop : Math.min(vTop, Math.max(vBot, (y + hb) / spec.boxH));
         // (and a stripe down the leg stops at the knee's own round end: over it, it crossed the kneecap of everybody who sat down)
-        const end = leg && LIMB_FACE[F[i]] === "side" && (y > y0 + 0.2 * sz || y < y0 - sy - 0.2 * sz);
+        const end = leg && LIMB_FACE[F[i]] === "side" && (y > y0 + (C.userData.limbShape.knee && spec.kind === "legLo" ? 0.004 : 0.2) * sz || y < y0 - sy - 0.2 * sz);
         const uv = paint.fn(LIMB_FACE[F[i]], end ? hind[F[i]] : Q[i], v);
         U[i * 2] = uv[0]; U[i * 2 + 1] = uv[1];
       }
