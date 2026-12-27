@@ -122,17 +122,24 @@
 
     // ---- THE DRIVING POSITION (was dressCabin's; lives here so the seat the
     //      rig sits in and the seat the upholstery is built around are one) --
-    const dashTopY = beltY + gh * 0.05;
     const dashD = 0.32, dashZ = zF - 0.14, dashFaceZ = dashZ - dashD * 0.5;
     const wheelZ = dashFaceZ - 0.13 - (K.out || 0);          // (out: a big wheel stands further off the dash, or its rim is in it)
     const cushionY = floorY + Math.max(0.10, wallH * 0.17);
-    const eyeY = Math.max(beltY + 0.06,
-      Math.min(beltY + Math.max(0.14, Math.min(gh * 0.45, 0.30)), roofY - 0.17));
     // THE HIP POINT BY CLASS. A bench cab and an SUV sit you UPRIGHT (knees
     // down, a short reach), a coupe lays you back: the eye stays the cabin's,
     // the seat slides.
     const reach = kind === "coupe2" || kind === "sport2" ? 0.62 : (K.bench || /^suv|^van/.test(kind)) ? 0.54 : 0.58;
     const seatZ0 = Math.max(zR + 0.34, wheelZ - reach);
+    // THE EYE, and under it what stands before it: in a low car the belt is no
+    // measure for the dash. The hood over the dials (5 cm over the dash) and
+    // the wheel's rim both end 4 degrees below level, or he looks at them and
+    // not at the road.
+    const eyeY = Math.max(beltY + 0.06,
+      Math.min(beltY + Math.max(0.14, Math.min(gh * 0.45, 0.30)), roofY - 0.145));
+    const sight = Math.max(cushionY + 0.40, Math.min(eyeY, roofAt(seatZ0 - 0.10) - 0.14)) - 0.047;
+    const dashTopY = Math.min(beltY + gh * 0.05, sight - 0.060);
+    const wheelR = K.wheelR || Math.min(0.185, cabW * 0.108);
+    const wheelY = Math.max(cushionY + 0.27, Math.min(dashTopY - 0.11, sight - (wheelR + 0.018) * 0.914));
 
     // the roof line over a point (the raked backlight lowers the rear rows)
     function roofAt(z) {
@@ -208,8 +215,8 @@
         roofW: c.roofW != null ? c.roofW : cabW * 0.86,
         floorY: floorY, wallH: wallH, dashTopY: dashTopY, dashD: dashD,
         dashZ: dashZ, dashFaceZ: dashFaceZ, wheelZ: wheelZ,
-        wheelX: drv.x, wheelY: Math.max(cushionY + 0.28, dashTopY - 0.11),
-        wheelR: K.wheelR || Math.min(0.185, cabW * 0.108),
+        wheelX: drv.x, wheelY: wheelY,
+        wheelR: wheelR,
         cushionY: cushionY, eyeY: eyeY, seatZ: seatZ0, seatX: Math.abs(drv.x),
       },
     };
