@@ -123,7 +123,7 @@
   }
   function islandOpts(I, extra) {
     return Object.assign({ id: I.id, cx: I.x, cz: I.z, R: I.R, seed: I.def.seed | 0, style: I.def.style || "harbour",
-      airstrip: !!I.def.airstrip, sea: ST.sea, world: MODE }, extra || {});
+      airstrip: !!I.def.airstrip, land: I.def.land || null, sea: ST.sea, world: MODE }, extra || {});
   }
 
   /* ---- THE GROUND, EVERYWHERE ------------------------------------------- */
@@ -165,7 +165,10 @@
     const SECT = 64, rings = [];
     for (let i = 0; i <= 12; i++) rings.push(R * Math.pow(i / 12, 0.7));
     for (const o of [4, 10, 18, 26, 40]) rings.push(R + o);
-    const c3 = [0, 0, 0], SAND = [0.40, 0.325, 0.205], ROCK = [0.075, 0.064, 0.052], WET = [0.18, 0.15, 0.10];
+    // (its own sand, and its own hills below: the outline you steer by)
+    const c3 = [0, 0, 0], SAND = T.sand || [0.40, 0.325, 0.205], ROCK = [0.075, 0.064, 0.052];
+    const WET = [SAND[0] * 0.45, SAND[1] * 0.46, SAND[2] * 0.49], HL = T.hillY && T.hillPaint ? T.hills || [] : [], PL = T.plan;
+    const under = function (x, z) { for (const h of HL) if (Math.hypot(x - h.x, z - h.z) < h.r) return true; return false; };
     const base = pos.length / 3;
     for (let i = 0; i < rings.length; i++) {
       if (late()) yield 0;
@@ -175,7 +178,8 @@
         // (rings in the coast's own units, so the headlands are drawn as land)
         const ra = T.plan && T.plan.coastOut ? T.plan.coastOut(r, a) : r;
         const x = cx + Math.cos(a) * ra, z = cz + Math.sin(a) * ra;
-        let y = T.groundAt(x, z);
+        // (under a hill the land goes flat: the hill is its own finer patch)
+        let y = PL && HL.length && under(x, z) && r <= R ? PL.landAt(x, z) - 0.6 : T.groundAt(x, z);
         if (i === rings.length - 1) y = Math.min(y, sea - 3);    // the rim tucks under the sea
         pos.push(x, y, z);
         if (r <= R) {
@@ -198,6 +202,33 @@
         idx.push(a0 + j, a0 + j1, b0 + j, a0 + j1, b0 + j1, b0 + j);
       }
     }
+    /* THE HILLS, EACH ON ITS OWN RINGS. The land's grid is 20 m between its
+       vertices, and a sugarloaf 60 m across came out of it as a broken
+       tooth: a different shape from the one you land under. */
+    for (const h of HL) {
+      if (late()) yield 0;
+      const FM = CBZ.islandForms, form = h.form && h.form !== "volcano" && FM ? h.form : null;
+      const SC = form === "quarry" ? 44 : form ? 32 : h.volcano ? 40 : 18;
+      const fr = form === "piton" ? [0.05, 0.12, 0.2, 0.3, 0.42, 0.56, 0.72, 0.88, 1] : form === "dome" ? [0.15, 0.32, 0.46, 0.56, 0.64, 0.7, 0.75, 0.8, 0.9, 1]
+        : form === "quarry" ? [0.1, 0.2, 0.27, 0.34, 0.41, 0.48, 0.55, 0.62, 0.7, 0.8, 0.9, 1] : form ? [0.12, 0.25, 0.38, 0.5, 0.62, 0.74, 0.87, 1]
+        : h.volcano ? [0.09, 0.172, 0.21, 0.27, 0.35, 0.45, 0.58, 0.75, 1] : [0.25, 0.5, 0.75, 1];
+      const b0 = pos.length / 3;
+      const vert = function (d, a, edge) {
+        const x = h.x + Math.cos(a) * d, z = h.z + Math.sin(a) * d, y = T.hillY(h, d, a);
+        pos.push(x, edge ? Math.min(y, T.groundAt(x, z)) - 1.2 : y, z);
+        T.hillPaint(h, d, a, y, c3); col.push(c3[0], c3[1], c3[2]);
+      };
+      vert(0, 0, false);
+      for (let i = 0; i < fr.length; i++) for (let j = 0; j < SC; j++) {
+        const a = j / SC * Math.PI * 2, rr = form ? FM.reach(h, a) : h.reach ? h.reach(a) : h.r;
+        vert(rr * fr[i] * (i === fr.length - 1 ? 0.999 : 1), a, i === fr.length - 1);
+      }
+      for (let j = 0; j < SC; j++) idx.push(b0, b0 + 1 + ((j + 1) % SC), b0 + 1 + j);
+      for (let i = 1; i < fr.length; i++) {
+        const a0 = b0 + 1 + (i - 1) * SC, q0 = a0 + SC;
+        for (let j = 0; j < SC; j++) { const j1 = (j + 1) % SC; idx.push(a0 + j, a0 + j1, q0 + j, a0 + j1, q0 + j1, q0 + j); }
+      }
+    }
     // boxes: buildings, the quay, the breakwater, the runway
     // (each face its own four vertices: r128's Lambert lights per vertex, so a
     // box with shared corners would shade as a blob)
@@ -211,6 +242,7 @@
       }
     }
     for (let i = 0; i < blocks.length; i++) { const B = blocks[i]; box(B.x0, B.x1, B.y0, B.y1, B.z0, B.z1, B.wall, B.roof); if ((i & 63) === 63 && late()) yield 0; }
+    if (CBZ.islandLandmarks) for (const B of CBZ.islandLandmarks.far(T)) box(B.x0, B.x1, B.y0, B.y1, B.z0, B.z1, B.wall, B.roof);
     const P = T.plan;
     if (P && P.harbour) {
       const Q = P.harbour.quay, CON = [0.22, 0.21, 0.195];
