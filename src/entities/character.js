@@ -2095,7 +2095,7 @@
   function headParts(c) {
     const form = c.build === "f" ? "f" : "m", id = faceIdOf(c, form, {}, c.skin, c.hair), K = FC.solve(FC.midOf(id)), at = { position: new THREE.Vector3(), scale: new THREE.Vector3(1, 1, 1) }; FC.eyesAt(at, K);
     const st = beardHas(c.beard) ? beardStyle(c.beard) : null, shade = headShade({ shade: c.age >= 55 ? 4 : c.beard === "stubble" ? 1 : 0, grown: form === "m" ? beardGrown(c.beard, c.hair) : 0, top: scalpTop(c.hairStyle, c.hair) });
-    return { id, form, head: headGeometry(id, 2, shade, 0), eyes: crowdEyes(lumOf(c.eye != null ? c.eye : defaultEye(c.skin, c.hair, c)) > 0.33), eyesAt: at, beard: st && crowdBeard(st, id, form, 1), beardHex: beardTone(c.hair, c.age >= 55 ? 1 : 0), eyeY: K.eye[1] / K.U[1], sx: HEAD_SX, sz: HEAD_SZ };
+    return { id, form, cut: cutOn(c.hairStyle || "short", coilyHair(c.hairStyle, c.skin, c.heritage)), head: headGeometry(id, 2, shade, 0), eyes: crowdEyes(lumOf(c.eye != null ? c.eye : defaultEye(c.skin, c.hair, c)) > 0.33), eyesAt: at, beard: st && crowdBeard(st, id, form, 1), beardHex: beardTone(c.hair, c.age >= 55 ? 1 : 0), eyeY: K.eye[1] / K.U[1], sx: HEAD_SX, sz: HEAD_SZ };
   }
   /* The tier. near: a head with eyes in it; far: the light one, face at rest.
      Only ever called on a CHANGE. */
