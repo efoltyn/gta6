@@ -1588,7 +1588,8 @@
   /* WHAT ELSE A CLERK DOES. A file that gives a counter a job registers one
      function here: fn(v, lot, kind, add) is asked every time the rows are
      built and calls add(id, label, run(v), sub?) for each thing this clerk
-     will do for you right now. (This is how the things that used to be
+     will do for you right now, and gets the row back: `.next` = a function
+     giving the rows it leads on to. (This is how the things that used to be
      panels are asked of a person: no file opens a screen from a counter.) */
   const ASKS = CBZ._counterAsks || (CBZ._counterAsks = []);
   CBZ.cityCounterAsk = function (fn) { if (typeof fn === "function" && ASKS.indexOf(fn) < 0) ASKS.push(fn); };
@@ -1632,9 +1633,11 @@
     //  cut down to its verb, city/verbword.js)
     const VW = CBZ.cityVerbWord;
     const add = function (id, label, fn, sub) {
-      if (owned && SIDE[id]) return;
+      const r = { id: id, label: label, fn: fn, sub: sub || "" };
+      if (owned && SIDE[id]) return r;
       if (VW && VW.keep) VW.keep(label);
-      R.push({ id: id, label: label, fn: fn, sub: sub || "" });
+      R.push(r);
+      return r;
     };
     // ---- he has just told you about a job (city/careers.js): your answers
     //      to it are the only things on him until you give one or walk off
@@ -1667,7 +1670,7 @@
       for (const r of CBZ.civic.services(kind)) {
         if (!r || !r.fn && !r.next) continue;
         const parts = String(r.label || "").split(/<span[^>]*>/);
-        add("civic-" + r.key, parts[0].trim(), r.fn, parts[1] ? parts[1].replace(/<[^>]+>/g, "").trim() : ""); if (r.next) R[R.length - 1].next = r.next;
+        add("civic-" + r.key, parts[0].trim(), r.fn, parts[1] ? parts[1].replace(/<[^>]+>/g, "").trim() : "").next = r.next;
       }
     }
     // ---- what he keeps behind the counter and hands over

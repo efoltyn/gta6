@@ -12,6 +12,7 @@
                                is cityEcon's list for that kind
      CBZ.cityEcon.stockFor(kind, lot)   the names it sells (city/economy.js)
      CBZ.cityLawOffice(lot)    { rank, kind, name } | null
+     CBZ.shopKeeper(lot)       the word for whoever stands behind the counter
 
    A row: [kinds, sign, trade]. First match wins, so the narrow sign stands
    above the broad one. A trade:
@@ -93,7 +94,7 @@
       stock: ["Chicken Feed", "Seed Packet", "Hay", "Oats", "Dog Food", "Dandy Brush", "Carrot", "Rope", "Work Gloves", "Shovel", "Hatchet", "Gas Can", "Work boots, square toe"] }],
     ["hardware", /aero|aviation/i, { id: "aero", keeper: "Parts clerk",
       stock: ["Parachute", "Wingsuit", "Headset", "Aviators", "Toolbox", "Power Drill", "Motor Oil", "Batteries", "Flashlight", "Duct Tape", "First Aid Kit"] }],
-    ["hardware", /implement/i, { id: "implements", keeper: "Dealer", stock: ["Shovel", "Pickaxe", "Hatchet", "Toolbox", "Power Drill", "Motor Oil", "Gas Can", "Rope", "Work Gloves"] }],
+    ["hardware", /implement/i, { id: "implements", keeper: "Machinery dealer", stock: ["Shovel", "Pickaxe", "Hatchet", "Toolbox", "Power Drill", "Motor Oil", "Gas Can", "Rope", "Work Gloves"] }],
     ["hardware", /\bparts\b/i, { id: "carparts", keeper: "Parts clerk",
       stock: ["Motor Oil", "Gas Can", "Batteries", "Toolbox", "Power Drill", "Duct Tape", "Flashlight", "Rope", "Work Gloves"] }],
     ["hardware", /chandler|net loft|net & rope|dockers|rigging|marine|tackle|\bbait\b|ship'?s stores|tar & twine/i, { id: "chandlery", keeper: "Chandler",
@@ -132,7 +133,7 @@
     ["store", /\bdiv(e|ing)\b/i, { id: "dive", keeper: "Dive master", stock: ["Life Jacket", "Compass", "Flashlight", "Batteries", "Rope", "Sunscreen", "Water", "First Aid Kit"] }],
 
     // ---- money
-    ["pawn", /bail/i, { id: "bail", keeper: "Bondsman", stock: [] }],
+    ["pawn", /bail/i, { id: "bail", keeper: "Bail bondsman", stock: [] }],
     ["pawn", /liquor/i, { id: "liquorloans", keeper: "Pawnbroker", stock: ["Beer", "Six-Pack", "Whiskey", "Vodka", "Rum", "Cigarettes", "Electric Guitar", "Camera", "Game Console", "Boombox", "Phone", "Knife"] }],
 
     ["pawn", /chandler|sextant|ship'?s pawn|compass|slop chest|wrecker|seamen/i, { id: "seapawn", keeper: "Pawnbroker",
@@ -176,6 +177,19 @@
   // the same answer for a sign with no building yet (a town being planned)
   CBZ.shopTradeOf = function (kind, sign) { return BY_KIND[kind] ? tradeOf(kind, String(sign || "")) : null; };
   CBZ.shopTrades = ROWS;
+
+  // ---- WHO STANDS BEHIND IT: his trade's word, and it is his job as well (what he wears goes by it, city/outfits.js)
+  const KEEPER = {
+    bank: "Teller", pawn: "Pawnbroker", guns: "Gunsmith", jewelry: "Jeweler", bar: "Bartender", barber: "Barber", hospital: "Nurse", food: "Cook", gas: "Clerk", drugs: "Dealer",
+    store: "Grocer", hardware: "Clerk", electronics: "Clerk", eyewear: "Optician", pharmacy: "Pharmacist", clothing: "Clerk", carlot: "Car dealer", chop: "Mechanic", gym: "Trainer",
+    casino: "Cashier", realtor: "Realtor", lodging: "Desk clerk", motel: "Desk clerk", raceway: "Race marshal", arena: "Promoter", paintball: "Referee", transit: "Dispatcher",
+    cityhall: "Clerk", airfield: "Dispatcher", racepark: "Bookie",
+  };
+  CBZ.shopKeeper = function (lot) {
+    const o = CBZ.cityLawOffice(lot), t = o ? null : CBZ.shopTrade(lot);
+    if (o) return o.rank === "Deputy" ? "Sheriff's deputy" : "Police officer";
+    return (t && t.keeper) || (lot.kind === "security" ? "Private security" : KEEPER[lot.kind]) || "Store owner";
+  };
 
   const offices = new Map();
   CBZ.cityLawOffice = function (lot) {
