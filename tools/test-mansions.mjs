@@ -34,10 +34,20 @@ for (const [mode, file] of [["city", "src/city/mansion_designs.js"], ["frontier"
     if (ids.has(D.id)) fail(D.id, "the id is taken"); ids.add(D.id); if (names.has(D.name)) fail(D.id, "the name is taken"); names.add(D.name);
     if (!(D.price >= 3e6 && D.price <= 9e7)) fail(D.id, "price " + D.price); for (const k of ["address", "blurb", "beds", "baths", "sqft", "land"]) if (!D[k]) fail(D.id, "no " + k);
     const E = new M.Estate({ id: D.id, name: D.name, x: 0, z: 0, q: 0, D }, true);
+    // (a roof belongs to the walls it stands on; its eaves must not run on inside the walls of a taller neighbour)
+    const roofs = [], P = M.Estate.prototype; for (const f of ["gable", "rings", "flat"]) E[f] = function (o) {
+      const X = o.axis === "x", ov = Array.isArray(o.ov) ? o.ov : [o.ov ?? (f === "flat" ? 0 : 0.5), o.ov ?? (f === "flat" ? 0 : 0.5)], rk = Array.isArray(o.rake) ? o.rake : [o.rake ?? 0.35, o.rake ?? 0.35], S = o.sect;
+      const wall = [o.x0, o.x1, o.z0, o.z1], y = f === "rings" ? o.rings[0][1] : o.y, a = f === "flat" && Array.isArray(o.ov) ? o.ov : f === "rings" ? Array(4).fill(o.rings[0][0]) : f === "flat" ? Array(4).fill(o.ov ?? 0) : X ? rk.concat(ov) : ov.concat(rk);
+      let m = E.reach(...wall, y, a); if (S) m = X ? [m[0], m[1], wall[2] - S[0][0], S[S.length - 1][0] - wall[3]] : [wall[0] - S[0][0], S[S.length - 1][0] - wall[1], m[2], m[3]];
+      const r = [wall[0] - m[0], wall[1] + m[1], wall[2] - m[2], wall[3] + m[3], y];
+      roofs.push({ r, own: [o.x0, o.x1, o.z0, o.z1] }); return P[f].call(E, o);
+    };
     try { M.drain(D.build(E)); } catch (e) { fail(D.id, "build threw " + (e.stack || e).split("\n").slice(0, 3).join(" | ")); continue; }
     warned.forEach((w) => fail(D.id, w));
     const B = Object.entries(E.blocks), box = (b) => [b.x - b.w / 2, b.x + b.w / 2, b.z - b.d / 2, b.z + b.d / 2], over = (a, b, e) => Math.min(a[1], b[1]) - Math.max(a[0], b[0]) > e && Math.min(a[3], b[3]) - Math.max(a[2], b[2]) > e;
     if (!E.blocks.main) fail(D.id, "no main block");
+    for (const { r, own } of roofs) for (const [id, b] of B) { const q = box(b), top = b.st * (b.o?.fh || b.fh), w = Math.min(r[1], q[1]) - Math.max(r[0], q[0]), d = Math.min(r[3], q[3]) - Math.max(r[2], q[2]); if (Math.min(w, d) > 0.12 && r[4] < top - 0.5 && !(own[0] >= q[0] - 0.6 && own[1] <= q[1] + 0.6 && own[2] >= q[2] - 0.6 && own[3] <= q[3] + 0.6)) fail(D.id, "a roof at " + r.map((v) => +v.toFixed(2)) + " runs " + Math.min(w, d).toFixed(2) + " m into " + id); }
+    const wide = { oak: 0.4, lime: 0.4, plane: 0.4, maple: 0.4, cherry: 0.4, olive: 0.4, apple: 0.4, birch: 0.4, oakGold: 0.4 }; E.trees.forEach((a, i) => { for (let j = 0; j < i; j++) { const b = E.trees[j]; if (wide[a[0]] && wide[b[0]] && Math.hypot(a[1] - b[1], a[2] - b[2]) < 0.75 * (wide[a[0]] * a[3] + wide[b[0]] * b[3])) fail(D.id, "crowns grown together at " + a.slice(1, 3) + " and " + b.slice(1, 3)); } for (const [id, b] of B) { const q = box(b), r = wide[a[0]] ? a[3] * 0.28 : a[0] === "palm" ? 1.2 : a[3] * 0.12; if (a[1] > q[0] - r && a[1] < q[1] + r && a[2] > q[2] - r && a[2] < q[3] + r) fail(D.id, a[0] + " at " + a.slice(1, 3) + " stands in " + id); } });
     for (let i = 0; i < B.length; i++) { const a = box(B[i][1]); if (a[0] < D.land[0] || a[1] > D.land[1] || a[2] < D.land[2] || a[3] > D.land[3]) fail(D.id, B[i][0] + " leaves the land"); for (let j = 0; j < i; j++) if (over(a, box(B[j][1]), 0.05)) fail(D.id, B[i][0] + " overlaps " + B[j][0]); }
     const node = new Map(), edge = [], key = (id, k, i) => id + "/" + k + "/" + i; let beds = 0, baths = 0, area = 0;
     const roomAt = (id, k, x, z, e) => { const R = E.blocks[id].o.rooms; if (!R) return null; const i = R.r.findIndex((q) => q[0] === k && x > q[2] + e && x < q[3] - e && z > q[4] + e && z < q[5] - e); return i < 0 ? null : key(id, k, i); };

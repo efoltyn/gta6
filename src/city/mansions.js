@@ -95,6 +95,7 @@
       speck(g, w, h, r, 2600, 140, 240, 1, 14);
       g.fillStyle = grey(96); for (const x of [0.25, 0.75]) for (const y of [0.29, 0.79]) { g.beginPath(); g.arc(x * w, y * h, w / 90, 0, 7); g.fill(); }
     } },
+    cast: { m: 2.5, rel: 0.6, draw(g, w, h, r) { g.fillStyle = grey(212); g.fillRect(0, 0, w, h); speck(g, w, h, r, 900, 170, 245, 6, 60); speck(g, w, h, r, 4200, 150, 245, 1, 5); g.fillStyle = grey(128); g.fillRect(0, 0, w, 4); g.fillRect(0, 0, 4, h); } },
     boards: { m: 1.6, rel: 1.4, draw(g, w, h, r) { planky(g, w, h, r, 10, 2.5); } },
     planks: { m: 1.4, rel: 1.0, draw(g, w, h, r) { planky(g, w, h, r, 10, 3.5, true); } },
     logs: { m: 1.2, rel: 0, draw(g, w, h, r) {
@@ -152,6 +153,11 @@
     const L = C.outskirts && C.outskirts.mats ? C.outskirts.mats() : null;
     if (key === "lamp") m = L ? L.glow(0xffe2ae, 1.25) : new T.MeshLambertMaterial({ color: 0xffe2ae });
     else if (key === "glass") { m = new T.MeshPhongMaterial({ color: 0x9fb8c0, specular: 0x8899a0, shininess: 70, transparent: true, opacity: 0.32, depthWrite: false }); m.name = "mansion-glass"; }
+    else if (key === "wire") {
+      m = new T.MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: T.DoubleSide }); m.color.setScalar(LOUD); m.name = "mansion-wire";
+      const n = 64, cv = typeof document === "undefined" ? null : document.createElement("canvas"), g = cv && ((cv.width = cv.height = n), cv.getContext("2d"));
+      if (g && g.stroke) { g.strokeStyle = "#fff"; g.lineWidth = 5; for (const k of [-1, 0, 1]) for (const s of [-1, 1]) { g.beginPath(); g.moveTo(k * n, s > 0 ? 0 : n); g.lineTo((k + 1) * n, s > 0 ? n : 0); g.stroke(); } const t = new T.CanvasTexture(cv); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(7, 7); t.anisotropy = PHONE ? 2 : 8; t._shared = true; m.map = t; } else m.opacity = 0.25;
+    }
     else {
       const K = KINDS[key], t = K ? texOf(key) : null;
       m = new T.MeshLambertMaterial({ vertexColors: true, map: t }); m.color.setScalar(LOUD);
@@ -183,7 +189,7 @@
     return this.b[key] || (this.b[key] = new Buf());
   };
   Bag.prototype.tri = function (key, col, a, b, c, o) {
-    if (this.far && (key === "lamp" || key === "glass")) return;
+    if (this.far && (key === "lamp" || key === "glass" || key === "wire")) return;
     const B = this.bucket(key);
     let ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
     let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const L = Math.hypot(nx, ny, nz);
@@ -251,8 +257,21 @@
     const tx = (sz * dy) / L, ty = (sx * dz - sz * dx) / L, tz = (-sx * dy) / L, u = ty < 0 ? -1 : 1;
     const P = (q, s, t) => [q[0] + sx * s * w / 2 + tx * t * u * h / 2, q[1] + ty * t * u * h / 2, q[2] + sz * s * w / 2 + tz * t * u * h / 2];
     const A = [P(a, -1, -1), P(a, 1, -1), P(a, 1, 1), P(a, -1, 1)], B = [P(b, -1, -1), P(b, 1, -1), P(b, 1, 1), P(b, -1, 1)];
-    for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; if (u > 0) this.quad(key, col, A[i], B[i], B[j], A[j], o); else this.quad(key, col, A[j], B[j], B[i], A[i], o); }
-    if (u > 0) { this.quad(key, col, A[0], A[1], A[2], A[3], o); this.quad(key, col, B[3], B[2], B[1], B[0], o); } else { this.quad(key, col, A[3], A[2], A[1], A[0], o); this.quad(key, col, B[0], B[1], B[2], B[3], o); }
+    for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; if (u < 0) this.quad(key, col, A[i], B[i], B[j], A[j], o); else this.quad(key, col, A[j], B[j], B[i], A[i], o); }
+    if (u < 0) { this.quad(key, col, A[0], A[1], A[2], A[3], o); this.quad(key, col, B[3], B[2], B[1], B[0], o); } else { this.quad(key, col, A[3], A[2], A[1], A[0], o); this.quad(key, col, B[0], B[1], B[2], B[3], o); }
+  };
+  // a round (or, `flat`, a ribbon) section swept along a line of points: rad(t) its half width, t 0..1 on the way
+  Bag.prototype.tube = function (key, col, pts, rad, seg, o) {
+    o = o || {}; if (this.far) { let r = 0; for (let t = 0; t <= 1; t += 0.25) r = Math.max(r, rad(t)); if (r < 0.2) return; seg = Math.min(seg, 5); }
+    const n = pts.length, k = o.flat || 1, V = (i) => new T.Vector3().fromArray(pts[o.closed ? (i + n) % n : clamp(i, 0, n - 1)]), R = [], q = new T.Vector3(); let side = null;
+    for (let i = 0; i < n; i++) {
+      const t = V(i + 1).sub(V(i - 1)).normalize(); if (!side) side = Math.abs(t.y) > 0.9 ? new T.Vector3(1, 0, 0) : new T.Vector3(0, 1, 0).cross(t); if (o.side) side = new T.Vector3().fromArray(o.side); side.addScaledVector(t, -side.dot(t)).normalize();
+      const up = q.crossVectors(t, side).clone(), c = pts[i], w = rad(i / (o.closed ? n : n - 1)), L = [];
+      for (let j = 0; j <= seg; j++) { const a = j / seg * Math.PI * 2, x = Math.cos(a), y = Math.sin(a), m = side.clone().multiplyScalar(x * k).addScaledVector(up, y).normalize(); L.push([[c[0] + side.x * x * w + up.x * y * w * k, c[1] + side.y * x * w + up.y * y * w * k, c[2] + side.z * x * w + up.z * y * w * k], [m.x, m.y, m.z]]); }
+      R.push(L); side = side.clone();
+    }
+    for (let i = 0; i < (o.closed ? n : n - 1); i++) for (let j = 0; j < seg; j++) { const a = R[i][j], b = R[i][j + 1], c = R[(i + 1) % n][j + 1], d = R[(i + 1) % n][j]; this.quad(key, col, a[0], b[0], c[0], d[0], { n: [a[1], b[1], c[1], d[1]] }); }
+    if (!o.closed) for (const [L, e] of [[R[0], 1], [R[n - 1], 0]]) for (let j = 1; j + 1 < seg; j++) e ? this.tri(key, col, L[0][0], L[j + 1][0], L[j][0]) : this.tri(key, col, L[0][0], L[j][0], L[j + 1][0]);
   };
   Bag.prototype.geo = function (key) {
     const B = this.b[key], g = new T.BufferGeometry(), n = B.n;
@@ -455,7 +474,7 @@
     const clear = (a0, a1, y0, y1) => rects(a0, a1, y0, y1, cuts.filter((c) => c.a1 > a0 && c.a0 < a1 && c.y1 > y0 && c.y0 < y1));
     for (const [a, y0, y1] of posts) for (const r of clear(a - w / 2, a + w / 2, y0, y1)) this.on(f, "paint", col, r[0], r[1], r[2], r[3], 0, CLAD + p);
     for (const [y, a0, a1] of rails) for (const r of clear(a0 == null ? -H : a0, a1 == null ? H : a1, y - w / 2, y + w / 2)) this.on(f, "paint", col, r[0], r[1], r[2], r[3], 0, CLAD + p + 0.006);
-    for (const [a0, y0, a1, y1] of braces || []) this.E.g.bar("paint", col, this.pt(f, a0, y0, CLAD + p / 2 - 0.01), this.pt(f, a1, y1, CLAD + p / 2 - 0.01), p, w * 0.86, null);
+    for (const [a0, y0, a1, y1] of braces || []) this.E.g.bar("paint", col, this.pt(f, a0, y0, CLAD + p / 2), this.pt(f, a1, y1, CLAD + p / 2), p, w * 0.86, null);
   };
 
   /* THE MASSING, SAID ONCE: this.set = { id: { x, z, w, d, st, fh } }, this.links = [[a, b, storey, along, width, height, leaf, colour] ...].
@@ -646,12 +665,58 @@
   /* o: { axis, x0, x1, z0, z1 (the walls), y, pitch, ov (eaves; [this side, that side]: none where it stands against a wall), rake (the same), th, key, col, edge, under, wall: [key, col], ends: [bool, bool], cap, off }
      or `sect`: [[across, y] ...] eave to eave, for a roof of another section */
   // still water: a pool, a pond, a basin
-  P.water = function (x, y, z, w, d, deep, round) { this.pools.push([x, y, z, w, d, deep, !!round]); };
+  P.water = function (x, y, z, w, d, deep, round) {
+    y = Math.max(y, 0.075); if (!this.far) { this.pools.push([x, y, z, w, d, deep, !!round]); return; }
+    if (round) for (let i = 0; i < 12; i++) { const p = (j) => [x + Math.cos(j / 12 * 6.283) * w / 2, y, z + Math.sin(j / 12 * 6.283) * d / 2]; this.g.face("paint", 0x4b8a93, [x, y, z], p(i), p(i + 1), null, 0, 1, 0); } else this.g.face("paint", 0x4b8a93, [x - w / 2, y, z - d / 2], [x + w / 2, y, z - d / 2], [x + w / 2, y, z + d / 2], [x - w / 2, y, z + d / 2], 0, 1, 0);
+  };
+  // a pond: a shelf of pebbles round still water, stones along its edge
+  P.pond = function (x, z, w, d, deep, col, o) {
+    o = o || {}; const n = this.far ? 10 : 30, ring = (k, i) => [x + Math.cos(i / n * 6.283) * (w / 2 + k), 0, z + Math.sin(i / n * 6.283) * (d / 2 + k)], at = (p, y) => [p[0], y, p[2]];
+    for (let i = 0; i < n; i++) { const a = ring(1.1, i), b = ring(1.1, i + 1), c = ring(-0.35, i + 1), e = ring(-0.35, i); this.g.face("gravel", o.shore || 0x9a9282, at(a, 0.06), at(b, 0.06), at(c, 0.085), at(e, 0.085), 0, 1, 0); }
+    this.water(x, 0.078, z, w, d, deep, true); if (this.far) return;
+    for (let i = 0; i < n; i++) { const p = ring(0.12 + 0.35 * h01(i, x, 41), i); if (o.gap && o.gap(p[0], p[2])) continue; h01(i, z, 42) < 0.62 ? this.boulder(p[0], p[2], 0.24 + 0.4 * h01(z, i, 43), col) : this.reeds(p[0], p[2], 0.7 + 0.5 * h01(i, i, 44), o.reed || 0x6f8a45); }
+  };
+  // a clump of bamboo: jointed canes that lean out and nod, narrow leaves hanging in sprays from the upper two thirds
+  P.bamboo = function (x, z, h, n, col) {
+    const G = this.g; col = col || 0x6f8f3c; if (this.far) { G.lathe("hedge", col, x, z, [[0.5, 0], [0.9, h * 0.45], [1.25, h * 0.8], [0.3, h]], 7, { keep: true }); return; }
+    n = PHONE ? Math.ceil(n / 2) : n;
+    for (let i = 0; i < n; i++) {
+      const u = (k) => h01(x * 3.1 + i, z * 1.7 + k, 71), a = u(1) * 6.283, r0 = 0.08 + 0.5 * u(2), H = h * (0.72 + 0.4 * u(3)), nod = 0.5 + 1.1 * u(4), c = Math.cos(a), s = Math.sin(a), g = shade(u(5) > 0.7 ? 0x9a9a4c : 0x6f8f46, 0.85 + 0.3 * u(6)), P2 = (t) => [x + c * (r0 + nod * t * t), H * (t - 0.06 * t * t * t), z + s * (r0 + nod * t * t)], m = 5, L = []; for (let j = 0; j <= m; j++) L.push(P2(j / m));
+      G.tube("paint", g, L, (t) => 0.045 * (1 - 0.8 * t), 5); for (let j = 1; j < 9; j++) { const q = P2(j / 10); G.box("paint", shade(g, 0.72), q[0] - 0.05 * (1 - j / 13), q[0] + 0.05 * (1 - j / 13), q[1] - 0.012, q[1] + 0.012, q[2] - 0.05 * (1 - j / 13), q[2] + 0.05 * (1 - j / 13), { skip: "" }); }
+      for (let j = 0; j < (PHONE ? 7 : 13); j++) {
+        const t = 0.34 + 0.65 * (j + u(j + 10)) / (PHONE ? 7 : 13), q = P2(t), b = j * 2.4 + a, bc = Math.cos(b), bs = Math.sin(b), l = 0.55 * (1.15 - t * 0.5), e = [q[0] + bc * l, q[1] + 0.12, q[2] + bs * l];
+        for (let k = 0; k < 4; k++) { const f = 0.35 + k * 0.22, w = b + (k % 2 ? 0.75 : -0.75), wc = Math.cos(w), ws = Math.sin(w), p = [q[0] + (e[0] - q[0]) * f, q[1] + (e[1] - q[1]) * f, q[2] + (e[2] - q[2]) * f], y = 0.42 + 0.14 * u(j * 5 + k), mid = [p[0] + wc * y * 0.5, p[1] - 0.05, p[2] + ws * y * 0.5], tip = [p[0] + wc * y * 0.9, p[1] - 0.3, p[2] + ws * y * 0.9], v = 0.035, kc = shade(col, 0.8 + 0.5 * u(j + k * 7)); for (const d of [-1, 1]) { G.face("hedge", kc, p, [mid[0] - ws * v, mid[1], mid[2] + wc * v], [mid[0] + ws * v, mid[1], mid[2] - wc * v], null, 0, d, 0); G.face("hedge", kc, [mid[0] - ws * v, mid[1], mid[2] + wc * v], [mid[0] + ws * v, mid[1], mid[2] - wc * v], tip, null, 0, d, 0); } }
+      }
+    }
+    this.solid(x - 0.45, x + 0.45, z - 0.45, z + 0.45, 0, 2.5);
+  };
+  // garden sculpture on its plinth: "stone" pierced, "ribbon" of steel, "figure" in bronze, "column" of polished drops
+  P.sculpture = function (kind, x, z, plinth, col) {
+    const G = this.g, y = 0.6, PI2 = Math.PI * 2; G.box("cast", plinth, x - 0.8, x + 0.8, 0, y, z - 0.8, z + 0.8); G.box("paint", shade(plinth, 0.8), x - 0.86, x + 0.86, 0, 0.1, z - 0.86, z + 0.86); this.solid(x - 0.8, x + 0.8, z - 0.8, z + 0.8, 0, y + 2);
+    if (kind === "stone") { const L = []; for (let i = 0; i < 22; i++) { const a = i / 22 * PI2; L.push([x + Math.cos(a) * 0.66 + 0.1 * Math.sin(a * 2), y + 1.12 + Math.sin(a) * 0.82, z + 0.14 * Math.cos(a * 2)]); } G.tube("paint", col || 0xd9d3c4, L, (t) => 0.33 + 0.11 * Math.cos(t * PI2 + 2.2), 12, { closed: true }); }
+    else if (kind === "ribbon") { const L = []; for (let i = 0; i <= 40; i++) { const t = i / 40, a = t * PI2 * 1.35 + 0.6; L.push([x + Math.cos(a) * (0.72 - 0.2 * t), y + 0.06 + 2.5 * t - 0.4 * Math.sin(t * PI2), z + Math.sin(a) * (0.72 - 0.2 * t)]); } G.tube("paint", col || 0x9aa3a8, L, (t) => 0.3 * (1 - 0.45 * t), 8, { flat: 0.09 }); }
+    else if (kind === "figure") { const c = col || 0x5a4a32, b = (pts, r) => G.tube("paint", c, pts.map((p) => [x + p[0], y + p[1], z + p[2]]), r, 9), m = (...k) => (t) => { const u = t * (k.length - 1), i = Math.min(k.length - 2, u | 0); return k[i] + (k[i + 1] - k[i]) * (u - i); };
+      b([[-0.02, 0, -0.42], [-0.08, 0.05, -0.28], [-0.09, 0.5, -0.17], [-0.08, 0.95, -0.02], [-0.04, 1.2, 0]], m(0.05, 0.06, 0.09, 0.12, 0.13)); b([[0.1, 0, 0.46], [0.1, 0.1, 0.4], [0.1, 0.5, 0.2], [0.08, 0.92, 0.08], [0.04, 1.2, 0]], m(0.04, 0.05, 0.09, 0.12, 0.13)); b([[0, 1.12, 0], [0, 1.35, -0.03], [0, 1.62, -0.07], [0, 1.82, -0.07], [0, 1.95, -0.08]], m(0.18, 0.16, 0.22, 0.17, 0.06)); b([[0, 1.9, -0.08], [0, 1.98, -0.1], [0, 2.1, -0.12], [0, 2.23, -0.11], [0, 2.27, -0.1]], m(0.06, 0.09, 0.13, 0.1, 0.02)); b([[-0.22, 1.76, -0.06], [-0.34, 1.45, 0.08], [-0.3, 1.15, 0.02]], m(0.07, 0.055, 0.035)); b([[0.22, 1.76, -0.06], [0.36, 1.48, -0.16], [0.34, 1.32, -0.44]], m(0.07, 0.055, 0.035)); G.box("paint", c, x - 0.3, x + 0.3, y, y + 0.05, z - 0.62, z + 0.62, { skip: "b" }); }
+    else { const c = col || 0x2a2c2e, prof = []; for (let i = 0; i <= 44; i++) { const t = i / 44; prof.push([0.07 + 0.34 * Math.abs(Math.sin(t * Math.PI * 3)) * (1 - 0.35 * t), y + t * 2.7]); } prof.push([0.02, y + 2.72]); G.lathe("paint", c, x, z, prof, 18, { keep: true }); }
+  };
+  P.reeds = function (x, z, h, col) { if (this.far) return; for (let i = 0; i < (PHONE ? 5 : 9); i++) { const a = i * 2.4, r = 0.1 + 0.16 * h01(i, x, 45), k = h * (0.7 + 0.5 * h01(z, i, 46)), c = Math.cos(a), s = Math.sin(a), b = [x + c * r, 0.04, z + s * r], t = [x + c * (r + k * 0.32), k, z + s * (r + k * 0.32)], w = 0.03; for (const e of [-1, 1]) this.g.face("hedge", shade(col, 0.85 + 0.3 * h01(i, z, 47)), [b[0] - s * w, b[1], b[2] + c * w], [b[0] + s * w, b[1], b[2] - c * w], t, null, c * e, 0.2, s * e); } };
+  /* HOW FAR A ROOF MAY RUN OUT over its walls: to the face of the next block where that stands higher, never on
+     into its rooms. want = [left, right, front, back]; below nought where the plan itself runs into the wall */
+  P.reach = function (x0, x1, z0, z1, y, want) {
+    const m = want.slice(), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    for (const id in this.set || {}) {
+      const b = this.set[id], l = b.x - b.w / 2, r = b.x + b.w / 2, f = b.z - b.d / 2, k = b.z + b.d / 2; if ((b.st || 1) * (b.fh || 3.4) < y + 0.5 || (cx > l && cx < r && cz > f && cz < k)) continue;
+      const ox = Math.min(x1, r) - Math.max(x0, l), oz = Math.min(z1, k) - Math.max(z0, f); if (ox < 0.3 && oz < 0.3) continue;
+      if (ox < oz) { if (l > cx) m[1] = Math.min(m[1], l - x1 + 0.02); else m[0] = Math.min(m[0], x0 - r + 0.02); } else if (f > cz) m[3] = Math.min(m[3], f - z1 + 0.02); else m[2] = Math.min(m[2], z0 - k + 0.02);
+    }
+    return m;
+  };
   P.gable = function (o) {
-    const G = this.g, X = o.axis === "x", c0 = X ? o.z0 : o.x0, c1 = X ? o.z1 : o.x1, a0 = X ? o.x0 : o.z0, a1 = X ? o.x1 : o.z1, cm = (c0 + c1) / 2 + (o.off || 0), p = o.pitch || 0.6, [ov, ow] = Array.isArray(o.ov) ? o.ov : [o.ov != null ? o.ov : 0.5, o.ov != null ? o.ov : 0.5], rk = o.rake != null ? o.rake : 0.35, th = o.th || 0.2;
+    const G = this.g, X = o.axis === "x", c0 = X ? o.z0 : o.x0, c1 = X ? o.z1 : o.x1, cm = (c0 + c1) / 2 + (o.off || 0), p = o.pitch || 0.6, V = (v, d) => (Array.isArray(v) ? v : [v != null ? v : d, v != null ? v : d]), v0 = V(o.ov, 0.5), k0 = V(o.rake, 0.35), th = o.th || 0.2;
+    const lim = this.reach(o.x0, o.x1, o.z0, o.z1, o.y, X ? k0.concat(v0) : v0.concat(k0)), [ov, ow] = X ? lim.slice(2) : lim, rk = X ? lim : lim.slice(2), a0 = (X ? o.x0 : o.z0) - Math.min(0, rk[0]), a1 = (X ? o.x1 : o.z1) + Math.min(0, rk[1]);
     const at = (a, c, y) => (X ? [a, y, c] : [c, y, a]), edge = o.edge != null ? o.edge : 0xe8e2d4, under = o.under != null ? o.under : shade(edge, 0.8), key = o.key || "slate", col = o.col;
     const pr = o.pitch2 || (o.off ? ((cm - c0) * p) / (c1 - cm) : p), top = o.y + (cm - c0) * p, S = o.sect || [[c0 - ov, o.y - ov * p], [cm, top], [c1 + ow, o.y - ow * pr]];
-    const A0 = a0 - (Array.isArray(rk) ? rk[0] : rk), A1 = a1 + (Array.isArray(rk) ? rk[1] : rk);
+    const A0 = a0 - Math.max(0, rk[0]), A1 = a1 + Math.max(0, rk[1]);
     for (let i = 0; i + 1 < S.length; i++) {
       const [ca, ya] = S[i], [cb, yb] = S[i + 1], L = Math.hypot(cb - ca, yb - ya), tv = th * L / Math.max(0.2, Math.abs(cb - ca)), ny = (cb - ca) / L, nc = -(yb - ya) / L;
       const n = X ? [0, ny, nc] : [nc, ny, 0];
@@ -676,8 +741,9 @@
   /* rings: [[out, y] ...] offsets of the wall rectangle, from the eaves in: a hip, a mansard, a swept eave */
   P.rings = function (o) {
     const G = this.g, hw = (o.x1 - o.x0) / 2, hd = (o.z1 - o.z0) / 2, cx = (o.x0 + o.x1) / 2, cz = (o.z0 + o.z1) / 2, key = o.key || "slate", col = o.col, edge = o.edge != null ? o.edge : 0xe8e2d4, th = o.th || 0.2;
+    const m = this.reach(o.x0, o.x1, o.z0, o.z1, o.rings[0][1], [9, 9, 9, 9]).map((v) => Math.max(0, v));
     const R = o.rings.map(([u, y]) => ({ x: Math.max(0, hw + u), z: Math.max(0, hd + u), y: y }));
-    const cor = (r, i) => [cx + (i === 0 || i === 3 ? -r.x : r.x), r.y, cz + (i < 2 ? -r.z : r.z)], N = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+    const cor = (r, i) => [cx + (i === 0 || i === 3 ? -Math.min(r.x, hw + m[0]) : Math.min(r.x, hw + m[1])), r.y, cz + (i < 2 ? -Math.min(r.z, hd + m[2]) : Math.min(r.z, hd + m[3]))], N = [[0, -1], [1, 0], [0, 1], [-1, 0]];
     for (let j = 0; j + 1 < R.length; j++) for (let i = 0; i < 4; i++) {
       const a = cor(R[j], i), b = cor(R[j], (i + 1) % 4), c = cor(R[j + 1], (i + 1) % 4), d = cor(R[j + 1], i), k = (o.keys && o.keys[j]) || key, cl = o.cols && o.cols[j] != null ? o.cols[j] : col;
       if (Math.hypot(c[0] - d[0], c[2] - d[2]) < 0.01) G.face(k, cl, a, b, c, null, N[i][0] * 0.4, 1, N[i][1] * 0.4); else G.face(k, cl, a, b, c, d, N[i][0], 0.4, N[i][1]);
@@ -694,10 +760,15 @@
   P.mansard = function (o) { const m = Math.min(o.x1 - o.x0, o.z1 - o.z0) / 2, H = o.h || 3, k = o.in || 0.9, y = o.y + 0.15; return this.rings(Object.assign({}, o, { rings: o.curve ? [[0.28, y], [0.1, y + 0.25], [-k * 0.55, y + H * 0.4], [-k * 0.86, y + H * 0.75], [-k, y + H], [-m, y + H + (m - k) * (o.top || 0.28)]] : [[0.28, y], [-k, y + H], [-m, y + H + (m - k) * (o.top || 0.28)]] })); };
   // a flat slab that oversails: its edge, its soffit in timber
   P.flat = function (o) {
-    const G = this.g, h = o.h || 0.32, ov = o.ov || 0, a = Array.isArray(ov) ? ov : [ov, ov, ov, ov], x0 = o.x0 - a[0], x1 = o.x1 + a[1], z0 = o.z0 - a[2], z1 = o.z1 + a[3];
+    const G = this.g, h = o.h || 0.32, ov = o.ov || 0, a = this.reach(o.x0, o.x1, o.z0, o.z1, o.y, Array.isArray(ov) ? ov : [ov, ov, ov, ov]), x0 = o.x0 - a[0], x1 = o.x1 + a[1], z0 = o.z0 - a[2], z1 = o.z1 + a[3];
     G.box(o.key || "paint", o.col, x0, x1, o.y, o.y + h, z0, z1, { skip: "b" }); G.face(o.underKey || "boards", o.under != null ? o.under : 0x9a6b42, [x0, o.y, z0], [x1, o.y, z0], [x1, o.y, z1], [x0, o.y, z1], 0, -1, 0);
     if (!this.far) { G.box("paint", shade(o.col, 0.72), x0 - 0.02, x1 + 0.02, o.y + h - 0.05, o.y + h + 0.035, z0 - 0.02, z1 + 0.02, { skip: "bt" }); G.box(o.topKey || "gravel", o.topCol != null ? o.topCol : 0x9c988e, x0 + 0.12, x1 - 0.12, o.y + h - 0.02, o.y + h + 0.03, z0 + 0.12, z1 - 0.12, { skip: "b" }); }
     if (o.plat !== false) this.plat(x0, x1, z0, z1, o.y + h);
+    // (a big gravelled roof: a rooflight on its kerb, two vents, an outlet)
+    if (this.far || o.topKey || o.bare || (o.x1 - o.x0) * (o.z1 - o.z0) < 32) return;
+    const X = o.x1 - o.x0 > o.z1 - o.z0, y = o.y + h + 0.03, cx = (o.x0 + o.x1) / 2, cz = (o.z0 + o.z1) / 2, L = (X ? o.x1 - o.x0 : o.z1 - o.z0) / 2, D = (X ? o.z1 - o.z0 : o.x1 - o.x0) / 2, pt = (u, v) => (X ? [cx + u * L, cz + v * D] : [cx + v * D, cz + u * L]), free = (p, r) => !Object.values(this.set || {}).some((b) => (b.st || 1) * b.fh > o.y + 0.6 && Math.abs(p[0] - b.x) < b.w / 2 + r && Math.abs(p[1] - b.z) < b.d / 2 + r);
+    const l = pt(-0.34, 0.12); if (free(l, 1.2)) { const w = X ? 1 : 0.7, d = X ? 0.7 : 1; G.box("paint", 0x5b6063, l[0] - w, l[0] + w, y, y + 0.32, l[1] - d, l[1] + d, { skip: "b" }); G.box("glow", 0xffffff, l[0] - w + 0.09, l[0] + w - 0.09, y + 0.32, y + 0.36, l[1] - d + 0.09, l[1] + d - 0.09, { skip: "b" }); this.solid(l[0] - w, l[0] + w, l[1] - d, l[1] + d, y, y + 0.4); }
+    for (const [u, v] of [[0.46, 0.5], [0.58, 0.5]]) { const p = pt(u, v); if (free(p, 0.4)) G.lathe("paint", 0x8d9296, p[0], p[1], [[0.09, y], [0.09, y + 0.55], [0.17, y + 0.57], [0.17, y + 0.66], [0.02, y + 0.76]], 8); }
   };
   P.cone = function (key, col, x, z, r, y, h, seg, o) { this.g.lathe(key, col, x, z, (o && o.prof) || [[r, y], [r * 0.52, y + h * 0.42], [0.02, y + h]], seg || 20, { keep: true }); if (!(o && o.bare)) { this.g.lathe("paint", 0x3a3f42, x, z, [[0.05, y + h - 0.2], [0.05, y + h + 0.5], [0.14, y + h + 0.62], [0.02, y + h + 1.2]], 6); } };
   P.chimney = function (x, z, w, d, y0, y1, key, col, o) {
@@ -850,7 +921,7 @@
       G.box("paint", cap, px - pw / 2 - 0.1, px + pw / 2 + 0.1, ph, ph + 0.16, z - pw / 2 - 0.1, z + pw / 2 + 0.1, { skip: "" }); G.box("paint", cap, px - pw / 2 + 0.08, px + pw / 2 - 0.08, ph + 0.16, ph + 0.3, z - pw / 2 + 0.08, z + pw / 2 - 0.08);
       if (o.top === "ball") G.lathe("paint", cap, px, z, [[0.12, ph + 0.3], [0.1, ph + 0.4], [0.24, ph + 0.52], [0.31, ph + 0.72], [0.24, ph + 0.92], [0.02, ph + 1.03]], 10);
       else if (o.top !== "none") this.lamp(px, ph + 0.52, z, 0.3, 0.38, { cap: 0x23272a });
-      if (s > 0 && !this.far) { G.box("paint", 0x2a2c2e, px - 0.34, px + 0.34, 1.35, 1.8, z - pw / 2 - 0.03, z - pw / 2, { skip: "" }); G.box("paint", 0xc9a45a, px - 0.28, px + 0.28, 1.5, 1.54, z - pw / 2 - 0.04, z - pw / 2); G.box("paint", 0xc9a45a, px - 0.2, px + 0.2, 1.62, 1.68, z - pw / 2 - 0.04, z - pw / 2); }
+      if (s > 0 && !this.far && pw > 0.85) { G.box("paint", 0x2a2c2e, px - 0.34, px + 0.34, 1.35, 1.8, z - pw / 2 - 0.03, z - pw / 2, { skip: "" }); G.box("paint", 0xc9a45a, px - 0.28, px + 0.28, 1.5, 1.54, z - pw / 2 - 0.04, z - pw / 2); G.box("paint", 0xc9a45a, px - 0.2, px + 0.2, 1.62, 1.68, z - pw / 2 - 0.04, z - pw / 2); }
     }
     if (o.arch) { const y = ph + 0.3; G.box("paint", o.arch, x - w / 2 - pw, x + w / 2 + pw, y, y + 0.34, z - 0.16, z + 0.16, { skip: "" }); }
     this.gates.push({ x: x, z: z, w: w, h: h, style: o.style || "iron", col: o.leaf != null ? o.leaf : 0x1e2224 });
@@ -875,7 +946,11 @@
   /* A SMALL BUILDING OF THE KIT'S OWN: a gatehouse, a garage, stables, a pool house. Four walls with openings cut in them
      ([face, a0, a1, y0, y1, "pane" | "sash" | "arch"?], a from its own middle), a floor, a ceiling; no storey over it. */
   P.hut = function (o) {
-    const G = this.g, t = o.t || 0.3, x0 = o.x - o.w / 2, x1 = o.x + o.w / 2, z0 = o.z - o.d / 2, z1 = o.z + o.d / 2, h = o.h || 2.9, [key, col] = o.wall, inn = o.inner != null ? o.inner : 0xe4dfd3;
+    const G = this.g, t = o.t || 0.3, x0 = o.x - o.w / 2, x1 = o.x + o.w / 2, z0 = o.z - o.d / 2, z1 = o.z + o.d / 2, h = o.h || 2.9, [key, col] = o.wall, inn = o.inner != null ? o.inner : 0xe4dfd3, seen = new Set((o.cut || []).map((q) => q[0]).concat((o.open || "").split("")));
+    // (a wall nobody thought of gets a row of small high windows)
+    const blind = o.blind || [h - 1.12, h - 0.42], more = []; for (const f of ["F", "B", "L", "R"]) { const L = (f === "F" || f === "B" ? o.w : o.d) - 1.2, n = Math.floor(L / 3); if (!seen.has(f) && L > 2) for (let i = 0; i < Math.max(1, n); i++) { const a = -L / 2 + (i + 0.5) * L / Math.max(1, n); more.push([f, a - 0.55, a + 0.55, blind[0], blind[1], o.glass || "sash"]); } }
+    if (more.length) o = Object.assign({}, o, { cut: (o.cut || []).concat(more) });
+    if (!this.far && o.pipes !== false) { const f = o.f || (o.open || "F")[0] || "F", n = NORM[f] || NORM.F, X = n[1] !== 0, pc = o.pipe != null ? o.pipe : 0x3a3f42; for (const s of [-1, 1]) { const px = X ? (s < 0 ? x0 + 0.22 : x1 - 0.22) : n[0] < 0 ? x1 + 0.07 : x0 - 0.07, pz = X ? (n[1] < 0 ? z1 + 0.07 : z0 - 0.07) : s < 0 ? z0 + 0.22 : z1 - 0.22; G.lathe("paint", pc, px, pz, [[0.045, 0.06], [0.045, h]], 6); for (const y of [0.5, h * 0.55, h - 0.25]) this.at("paint", pc, px, y, pz, X ? 0.16 : 0.12, 0.05, X ? 0.12 : 0.16, { skip: "" }); this.at("paint", 0x9c978a, px - n[0] * 0.18, 0.06, pz - n[1] * 0.18, X ? 0.34 : 0.5, 0.1, X ? 0.5 : 0.34, { skip: "b" }); } }
     for (const f of ["F", "B", "L", "R"]) {
       if ((o.open || "").indexOf(f) >= 0) continue;
       const X = f === "F" || f === "B", H = (X ? o.w : o.d) / 2 - (X ? 0 : t), holes = (o.cut || []).filter((q) => q[0] === f).map((q) => ({ a0: q[1], a1: q[2], y0: q[3], y1: q[4], g: q[5] }));
@@ -906,7 +981,7 @@
   P.garage = function (o) {
     const n = o.n || 4, bw = o.bay || 3.7, dw = o.dw || 2.9, dh = o.dh || 2.45, D = o.d || 7, f = o.f || "F", X = f === "F" || f === "B", W = n * bw + 0.5, h = o.h || 3.1, cut = [];
     for (let i = 0; i < n; i++) { const a = -W / 2 + 0.25 + (i + 0.5) * bw; cut.push([f, a - dw / 2, a + dw / 2, -1, dh]); }
-    const side = o.sideDoor || (X ? "L" : "F"), H = this.hut(Object.assign({}, o, { w: X ? W : D, d: X ? D : W, h: h, cut: cut.concat([[side, -0.5, 0.5, -1, 2.15]], o.cut || []), floorKey: "concrete", floor: 0xa7a49c, t: 0.34 }));
+    const side = o.sideDoor || (X ? "L" : "F"), H = this.hut(Object.assign({}, o, { w: X ? W : D, d: X ? D : W, h: h, cut: cut.concat([[side, -0.5, 0.5, -1, 2.15]], o.cut || []), floorKey: "cast", floor: 0xa7a49c, t: 0.34 }));
     const n0 = NORM[f], sg = n0[0] + n0[1], front = X ? (sg < 0 ? H.z0 : H.z1) : sg < 0 ? H.x0 : H.x1, back = X ? (sg < 0 ? H.z1 : H.z0) : sg < 0 ? H.x1 : H.x0, P2 = (a, p) => (X ? [o.x + a, p] : [p, o.z + a]), dc = o.doorCol != null ? o.doorCol : 0xe6e2d8;
     for (let i = 0; i < n; i++) {
       const a = cut[i][1] + dw / 2, p = P2(a, front - sg * 0.14); this.doors.push({ x: p[0], z: p[1], y: 0.1, w: dw, h: dh - 0.1, f: f, col: dc });
@@ -928,7 +1003,7 @@
     o = o || {}; const G = this.g, c = col, y = 0.55;
     G.lathe("paint", c, x, z, [[r + 0.25, 0], [r + 0.25, 0.12], [r + 0.1, 0.18], [r + 0.06, y - 0.12], [r + 0.2, y - 0.06], [r + 0.2, y], [r - 0.08, y], [r - 0.1, 0.1]], 24, { keep: true });
     for (const [a, b] of [[0.98, 0.42], [0.76, 0.76], [0.42, 0.98]]) this.solid(x - r * a, x + r * a, z - r * b, z + r * b, 0, y);
-    this.pools.push([x, y - 0.12, z, (r - 0.08) * 2, (r - 0.08) * 2, 0.4, true]);
+    this.water(x, y - 0.12, z, (r - 0.08) * 2, (r - 0.08) * 2, 0.4, true);
     if (o.plain) return;
     const k = r / 2.4, u = 0.2; G.lathe("paint", c, x, z, [[0.42 * k, 0.1], [0.42 * k, 0.5], [0.22 * k, 0.62], [0.17 * k, 1.1 * k + u], [0.26 * k, 1.25 * k + u], [1.12 * k, 1.5 * k + u], [1.2 * k, 1.6 * k + u], [1.12 * k, 1.6 * k + u], [0.2 * k, 1.46 * k + u], [0.12 * k, 1.7 * k + u], [0.1 * k, 2.3 * k + u], [0.6 * k, 2.5 * k + u], [0.64 * k, 2.58 * k + u], [0.16 * k, 2.52 * k + u], [0.06 * k, 3 * k + u], [0.02, 3.2 * k + u]], 16, { keep: true });
     if (!this.far) for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283, rr = i % 2 ? 1.2 * k : 0.64 * k, y1 = (i % 2 ? 1.58 : 2.56) * k + u, y0 = i % 2 ? y - 0.14 : 1.55 * k + u, e = rr + 0.22 * k; G.bar("glass", 0xffffff, [x + Math.cos(a) * rr, y1, z + Math.sin(a) * rr], [x + Math.cos(a) * e, y0, z + Math.sin(a) * e], 0.05, 0.05); }
@@ -936,12 +1011,11 @@
   P.pool = function (x, z, w, d, o) {
     o = o || {}; const G = this.g, c = o.col != null ? o.col : 0xd9d2c2, y = o.y || 0.1, k = 0.45, key = o.key || "pave", rim = shade(c, 1.05);
     if (o.deck) { const [a, b, e, f] = o.deck; for (const r of rects(x - w / 2 - a, x + w / 2 + b, z - d / 2 - e, z + d / 2 + f, [{ a0: x - w / 2, a1: x + w / 2, y0: z - d / 2, y1: z + d / 2 }])) { G.box(key, o.deckCol != null ? o.deckCol : c, r[0], r[1], -0.1, y, r[2], r[3], { skip: "b" }); this.plat(r[0], r[1], r[2], r[3], y); } }
-    for (const s of [-1, 1]) { G.box("paint", rim, x + s * (w / 2 + k / 2) - k / 2, x + s * (w / 2 + k / 2) + k / 2, y - 0.02, y + 0.035, z - d / 2 - k, z + d / 2 + k, { skip: "b" }); G.box("paint", rim, x - w / 2, x + w / 2, y - 0.02, y + 0.035, z + s * (d / 2 + k / 2) - k / 2, z + s * (d / 2 + k / 2) + k / 2, { skip: "b" }); }
-    this.pools.push([x, y - 0.035, z, w, d, o.depth || 2.2, false]);
-    if (this.far) { G.box("paint", 0x4fb4c4, x - w / 2, x + w / 2, y - 0.5, y + 0.02, z - d / 2, z + d / 2); return; }
+    for (const s of [-1, 1]) { G.box("paint", rim, x + s * (w / 2 + k / 2) - k / 2, x + s * (w / 2 + k / 2) + k / 2, y - 0.12, y + 0.06, z - d / 2 - k, z + d / 2 + k, { skip: "b" }); G.box("paint", rim, x - w / 2, x + w / 2, y - 0.12, y + 0.06, z + s * (d / 2 + k / 2) - k / 2, z + s * (d / 2 + k / 2) + k / 2, { skip: "b" }); }
+    this.water(x, y - 0.045, z, w, d, o.depth || 2.2, false); if (this.far) return;
     for (const s of [-1, 1]) { const px = x + w / 2 - 0.9 + s * 0.24, pz = z + d / 2; for (const [a, b] of [[[pz + 0.5, y], [pz + 0.5, y + 0.85]], [[pz + 0.5, y + 0.85], [pz - 0.12, y + 0.95]], [[pz - 0.12, y + 0.95], [pz - 0.12, y - 0.2]]]) G.bar("paint", 0xc4c9cc, [px, a[1], a[0]], [px, b[1], b[0]], 0.045, 0.045); }
   };
-  P.spa = function (x, z, r, col) { this.g.lathe("paint", col, x, z, [[r + 0.35, 0], [r + 0.35, 0.5], [r, 0.5], [r, 0.2]], 20, { keep: true }); this.solid(x - r * 0.75, x + r * 0.75, z - r * 0.75, z + r * 0.75, 0, 0.46); this.pools.push([x, 0.43, z, r * 2, r * 2, 0.9, true]); };
+  P.spa = function (x, z, r, col) { this.g.lathe("paint", col, x, z, [[r + 0.35, 0], [r + 0.35, 0.5], [r, 0.5], [r, 0.2]], 20, { keep: true }); this.solid(x - r * 0.75, x + r * 0.75, z - r * 0.75, z + r * 0.75, 0, 0.46); this.water(x, 0.43, z, r * 2, r * 2, 0.9, true); };
   P.tennis = function (x, z, o) {
     o = o || {}; const G = this.g, X = o.axis === "x", W = 17, L = 34, a = X ? L / 2 : W / 2, b = X ? W / 2 : L / 2, y = 0.06;
     this.ground("court", o.out || 0x3c6b4e, x - a, x + a, z - b, z + b, y - 0.013); const ca = X ? 11.9 : 5.5, cb = X ? 5.5 : 11.9; this.ground("court", o.col || 0x3a5f86, x - ca, x + ca, z - cb, z + cb, y - 0.004);
@@ -951,12 +1025,16 @@
     const at = (u, v) => (X ? [x + v, z + u] : [x + u, z + v]), n0 = at(-6.2, 0), n1 = at(6.2, 0), c = 0x2f4a3a, H = 3;
     for (const p of [n0, n1]) { G.lathe("paint", 0x2d4a38, p[0], p[1], [[0.05, 0], [0.05, 1.1]], 8); this.solid(p[0] - 0.06, p[0] + 0.06, p[1] - 0.06, p[1] + 0.06, 0, 1.1); }
     G.bar("paint", 0xf4f3ee, [n0[0], 1.02, n0[1]], [n1[0], 1.02, n1[1]], 0.05, 0.08); G.bar("glass", 0xffffff, [n0[0], 0.5, n0[1]], [n1[0], 0.5, n1[1]], 0.02, 0.96); this.solid(Math.min(n0[0], n1[0]) - 0.03, Math.max(n0[0], n1[0]) + 0.03, Math.min(n0[1], n1[1]) - 0.03, Math.max(n0[1], n1[1]) + 0.03, 0, 1);
-    // the wire round it, open at two corners
-    for (const [x0, z0, x1, z1] of [[-a, -b, a, -b], [-a, b, a, b], [-a, -b + 2, -a, b], [a, -b, a, b - 2]]) {
+    // the wire round it, and a gate in one long side by the net
+    const gx = X ? -1 : -a, gz = X ? -b : -1, ge = X ? 1 : 0;
+    { const u = ge ? [1, 0] : [0, 1], fr = (p0, p1, y0, y1) => G.box("paint", c, x + gx + u[0] * p0 - 0.04, x + gx + u[0] * p1 + 0.04, y0, y1, z + gz + u[1] * p0 - 0.04, z + gz + u[1] * p1 + 0.04, { skip: "" }); fr(0, 0, 0, H); fr(1.1, 1.1, 0, H); fr(0, 1.1, 2.12, 2.2); G.face("wire", c, [x + gx, 2.2, z + gz], [x + gx + u[0] * 1.1, 2.2, z + gz + u[1] * 1.1], [x + gx + u[0] * 1.1, H, z + gz + u[1] * 1.1], [x + gx, H, z + gz], u[1], 0, u[0]); this.solid(x + gx - 0.04, x + gx + u[0] * 1.1 + 0.04, z + gz - 0.04, z + gz + u[1] * 1.1 + 0.04, 2.15, H);
+      // (the leaf, back against the outside of the wire)
+      const q = (s, y0, y1, s1) => G.box("paint", c, x + gx - (ge ? s1 : 0.12) , x + gx - (ge ? s : 0.08), y0, y1, z + gz - (ge ? 0.12 : s1), z + gz - (ge ? 0.08 : s), { skip: "" }); q(0.04, 0.08, 2.1, 0.1); q(1.02, 0.08, 2.1, 1.08); for (const y of [0.08, 1.02, 2.04]) q(0.04, y, y + 0.06, 1.08); const e = 0.1; G.face("wire", c, ge ? [x + gx - 0.06, 0.1, z + gz - e] : [x + gx - e, 0.1, z + gz - 0.06], ge ? [x + gx - 1.06, 0.1, z + gz - e] : [x + gx - e, 0.1, z + gz - 1.06], ge ? [x + gx - 1.06, 2.08, z + gz - e] : [x + gx - e, 2.08, z + gz - 1.06], ge ? [x + gx - 0.06, 2.08, z + gz - e] : [x + gx - e, 2.08, z + gz - 0.06], ge ? 0 : 1, 0, ge ? 1 : 0); }
+    for (const [x0, z0, x1, z1] of X ? [[-a, -b, -1, -b], [0.1, -b, a, -b], [-a, b, a, b], [-a, -b, -a, b], [a, -b, a, b]] : [[-a, -b, a, -b], [-a, b, a, b], [-a, -b, -a, -1], [-a, 0.1, -a, b], [a, -b, a, b]]) {
       const l = Math.hypot(x1 - x0, z1 - z0), n = Math.round(l / 3), pt = (t) => [x + x0 + (x1 - x0) * t, z + z0 + (z1 - z0) * t];
       for (let i = 0; i <= n; i++) { const p = pt(i / n); G.box("paint", c, p[0] - 0.03, p[0] + 0.03, 0, H, p[1] - 0.03, p[1] + 0.03); }
       for (const yy of [0.08, 1.5, H]) { const p = pt(0), q = pt(1); G.bar("paint", c, [p[0], yy, p[1]], [q[0], yy, q[1]], 0.04, 0.04); }
-      if (!PHONE) for (let i = 1; i < l / 0.5; i++) { const p = pt(i * 0.5 / l); G.box("paint", c, p[0] - 0.006, p[0] + 0.006, 0.08, H, p[1] - 0.006, p[1] + 0.006, { skip: "tb" }); }
+      { const p = pt(0), q = pt(1); G.face("wire", c, [p[0], 0.08, p[1]], [q[0], 0.08, q[1]], [q[0], H, q[1]], [p[0], H, p[1]], z1 - z0, 0, x1 - x0); }
       this.solid(x + Math.min(x0, x1) - 0.03, x + Math.max(x0, x1) + 0.03, z + Math.min(z0, z1) - 0.03, z + Math.max(z0, z1) + 0.03, 0, H);
     }
   };
@@ -981,7 +1059,7 @@
   };
   P.helipad = function (x, z, r, o) {
     o = o || {}; const G = this.g, c = o.col || 0x9b9c99, w = 0xe9e6dc;
-    G.lathe("concrete", c, x, z, [[r + 0.25, 0], [r, 0.12]], 28, { keep: true }); G.disc("concrete", c, x, z, r, 0.12, 28);
+    G.lathe("cast", c, x, z, [[r + 0.25, 0], [r, 0.12]], 28, { keep: true }); G.disc("cast", c, x, z, r, 0.12, 28);
     for (const [a, b] of [[0.98, 0.42], [0.76, 0.76], [0.42, 0.98]]) this.plat(x - r * a, x + r * a, z - r * b, z + r * b, 0.12);
     if (this.far) return;
     G.disc("paint", w, x, z, r * 0.8, 0.128, 28, r * 0.74); for (const s of [-1, 1]) G.box("paint", w, x + s * r * 0.24 - 0.2, x + s * r * 0.24 + 0.2, 0.1, 0.13, z - r * 0.42, z + r * 0.42); G.box("paint", w, x - r * 0.24 + 0.2, x + r * 0.24 - 0.2, 0.1, 0.13, z - 0.2, z + 0.2);
@@ -1083,7 +1161,7 @@
   /* ==================== TREES ====================
      kind: [crown shape, tint, height]. A palm and a cypress have a far form of their own in the estate's far mesh; the rest are
      the far trees of world/far_stand.js. In Frontier its own flora stands (frontier/trees.js), near and far. */
-  const WOOD = { oak: ["broad", 0x86a35c, 11], lime: ["broad", 0x9db96a, 10], plane: ["broad", 0x93ad66, 12], maple: ["broad", 0xb5482c, 5], cherry: ["broad", 0xe7a9b8, 5], olive: ["broad", 0x9aa588, 4.5], apple: ["broad", 0x9db96a, 4.5], birch: ["broad", 0xb4c46a, 9],
+  const WOOD = { oak: ["broad", 0x6f8c4c, 11], lime: ["broad", 0x7f9c58, 10], plane: ["broad", 0x7a9656, 12], maple: ["broad", 0xb5482c, 5], cherry: ["broad", 0xe7a9b8, 5], olive: ["broad", 0x9aa588, 4.5], apple: ["broad", 0x7d9a56, 4.5], birch: ["broad", 0x8aa25a, 9],
     fir: ["fir", 0x6d8f5c, 13], pine: ["fir", 0x7d9a5e, 12], cedar: ["fir", 0x6f8f6c, 14], palm: ["palm", 0x2a5214, 9], cypress: ["cypress", 0x3a5233, 8] };
   const FRONT = { oak: "oak", lime: "lime", plane: "lime", olive: "apple", apple: "apple", fir: "fir", pine: "fir", cedar: "fir", firSnow: "firSnow", palm: "palm", cypress: "cypress", juniper: "juniper", saguaro: "saguaro", sage: "sage", oakGold: "oakGold" };
   let KIT = null;
@@ -1102,7 +1180,7 @@
   function plantNear(E, g) {
     const by = { stem: [], broad0: [], broad1: [], fir0: [], palm: [] }, K = woodKit(); if (!K) return;
     E.trees.forEach(([kind, x, z, h, tint], i) => {
-      const W = WOOD[kind]; if (!W || W[0] === "cypress") return; h = (h || W[2]) * (0.9 + 0.2 * h01(x, z, 61)); const t = { x: x, z: z, h: h, ry: h01(x, z, 62) * 6.28, hex: tint || W[1], shape: W[0] };
+      const W = WOOD[kind]; if (!W || W[0] === "cypress") return; h = (h || W[2]) * (0.82 + 0.36 * h01(x, z, 61)); const t = { x: x, z: z, h: h, ry: h01(x, z, 62) * 6.28, hex: tint || W[1], shape: W[0] };
       if (W[0] === "palm") by.palm.push(t); else { by.stem.push(t); by[W[0] + (W[0] === "fir" ? 0 : i & 1)].push(t); }
     });
     const q = new T.Object3D(), col = new T.Color(), lay = (geo, mat, L, put, cast) => { if (!L.length) return; const m = new T.InstancedMesh(geo, mat, L.length); L.forEach((t, i) => { put(q, t); q.updateMatrix(); m.setMatrixAt(i, q.matrix); if (mat === K.leaf) m.setColorAt(i, col.setHex(t.hex)); }); m.name = "mansion-trees"; m.castShadow = cast && !PHONE; m.receiveShadow = true; m.computeBoundingSphere(); if (mat === K.leaf && K.depth) m.customDepthMaterial = K.depth; g.add(m); };
@@ -1118,7 +1196,7 @@
   function plantOwn(E) {
     const G = E.g;
     for (const [kind, x, z, h0, tint] of E.trees) {
-      const W = WOOD[kind]; if (!W) continue; const h = (h0 || W[2]) * (0.9 + 0.2 * h01(x, z, 61)), c = tint || W[1];
+      const W = WOOD[kind]; if (!W) continue; const h = (h0 || W[2]) * (0.82 + 0.36 * h01(x, z, 61)), c = tint || W[1];
       if (W[0] === "cypress") { const r = h * 0.095, w = (k) => 0.88 + 0.24 * h01(x + k, z, 63); G.lathe("paint", 0x5b4a38, x, z, [[0.12, 0], [0.1, 0.6]], 6); G.lathe("hedge", c, x, z, [[r * 0.5, 0.35], [r * w(1), h * 0.16], [r * 1.05 * w(2), h * 0.36], [r * 0.84 * w(3), h * 0.6], [r * 0.5 * w(4), h * 0.82], [0.02, h]], 9, { keep: true }); }
       else if (W[0] === "palm" && E.far) { G.box("paint", 0x6d5d4a, x - 0.22, x + 0.22, 0, h, z - 0.22, z + 0.22); for (let i = 0; i < 7; i++) { const a = i / 7 * 6.283 + h, u = Math.cos(a), v = Math.sin(a), p = (r, y, s) => [x + u * r - v * s, h + y, z + v * r + u * s]; for (const s of [-1, 1]) { G.face("paint", 0x35571f, p(0, 0.1, 0), p(1.7, 0.75, s * 0.5), p(3.6, -0.9, 0), null, 0, s, 0); } } }
       if (!E.far) E.solid(x - 0.24, x + 0.24, z - 0.24, z + 0.24, 0, 3);
@@ -1129,7 +1207,7 @@
   function* finish(E) {
     const rec = E.rec, root = rec.A.root, g = E.group = new T.Group(), LAID = { lawn: 1, court: 1, gravel: 1, setts: 1, pave: 1 };
     g.name = "mansion-" + rec.id; g.userData.dynamic = true; g.position.set(E.X, 0, E.Z); g.rotation.y = E.ry; plantOwn(E);
-    for (const key in E.g.b) { const m = new T.Mesh(E.g.geo(key), matOf(key)); m.name = "mansion-" + key; m.castShadow = !LAID[key] && key !== "glass" && key !== "lamp"; m.receiveShadow = key !== "lamp"; if (key === "glass") m.renderOrder = 2; if (LAID[key]) m.userData.terrain = true; E.g.b[key] = null; g.add(m); yield; }
+    for (const key in E.g.b) { const m = new T.Mesh(E.g.geo(key), matOf(key)); m.name = "mansion-" + key; m.castShadow = !LAID[key] && key !== "glass" && key !== "lamp" && key !== "wire"; m.receiveShadow = key !== "lamp"; if (key === "glass") m.renderOrder = 2; if (LAID[key]) m.userData.terrain = true; E.g.b[key] = null; g.add(m); yield; }
     if (!C.FRONTIER) plantNear(E, g);
     root.add(g); g.updateMatrixWorld(true); yield;
     if (C.cityPools) for (const [x, y, z, w, d, deep, round] of E.pools) C.cityPools.add(g, round ? "fountain" : "yard", x, y, z, w, d, deep, !!round);
@@ -1184,7 +1262,7 @@
     for (const k in o) { const mat = k === "glow" ? FAR_LIT() : FAR_WALL(); if (k === "glow") { PANES.push(mat); litK = -1; } const m = new T.Mesh(o[k], S.wear(mat, "far")); m.position.set(E.X, 0, E.Z); m.rotation.y = E.ry; m.name = "mansion-far-" + rec.id; m.updateMatrixWorld(true); m.matrixAutoUpdate = false; root.add(S.add(m)); }
     S.real(() => up(rec)); yield;
     if (C.FRONTIER) return;
-    const L = []; for (const [kind, x, z, h0, tint] of E.trees) { const W = WOOD[kind]; if (!W || W[0] === "palm" || W[0] === "cypress") continue; const h = (h0 || W[2]) * (0.9 + 0.2 * h01(x, z, 61)), c = crownOf(W[0], h), p = E.w(x, z); L.push({ x: p[0], y: 0, z: p[1], h: c.y0, r: c.r, top: c.y1, bole: h / 45, conifer: W[0] === "fir", hex: tint || W[1], ry: h01(x, z, 62) * 6.28 }); }
+    const L = []; for (const [kind, x, z, h0, tint] of E.trees) { const W = WOOD[kind]; if (!W || W[0] === "palm" || W[0] === "cypress") continue; const h = (h0 || W[2]) * (0.82 + 0.36 * h01(x, z, 61)), c = crownOf(W[0], h), p = E.w(x, z); L.push({ x: p[0], y: 0, z: p[1], h: c.y0, r: c.r, top: c.y1, bole: h / 45, conifer: W[0] === "fir", hex: tint || W[1], ry: h01(x, z, 62) * 6.28 }); }
     if (L.length) { const Q = C.farStand.trees("mansion-trees:" + rec.id, root, L); if (Q) Q.real(() => up(rec)); }
   }
   function up(rec) { const E = M.built.get(rec.id); let o = E && E.group, n = 0; while (o && n++ < 8) { if (o === C.scene) return true; o = o.parent; } return false; }
@@ -1227,7 +1305,7 @@
   // Frontier's own trees stand from the beginning, near and far (frontier/trees.js): where the design puts them is asked of a far run
   function growFrontier(rec) {
     const F = C.frontier; if (!C.FRONTIER || !F || !F.grow || !C.farStand) return;
-    const go = function* () { yield* farSteps(rec); const by = {}, E = rec.farE; for (const [kind, x, z, h0] of E.trees) { const k = FRONT[kind]; if (!k || kind === "cypress") continue; const p = E.w(x, z), h = (h0 || (WOOD[kind] || [0, 0, 6])[2]) * (0.9 + 0.2 * h01(x, z, 61)); (by[k] || (by[k] = [])).push({ x: p[0], y: 0, z: p[1], h: h }); } for (const k in by) { yield; F.grow(rec.A.root, k, by[k]); } };
+    const go = function* () { yield* farSteps(rec); const by = {}, E = rec.farE; for (const [kind, x, z, h0] of E.trees) { const k = FRONT[kind]; if (!k || kind === "cypress") continue; const p = E.w(x, z), h = (h0 || (WOOD[kind] || [0, 0, 6])[2]) * (0.82 + 0.36 * h01(x, z, 61)); (by[k] || (by[k] = [])).push({ x: p[0], y: 0, z: p[1], h: h }); } for (const k in by) { yield; F.grow(rec.A.root, k, by[k]); } };
     drain(go());
   }
   if (C.onBuildingDown) C.onBuildingDown((lot, b) => {
