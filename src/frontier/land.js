@@ -546,7 +546,8 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").ind
         for(let i=0;i<R.length;i++){
           const s=R[i],p=at(l,s),f=Math.max(0,Math.min(1,f0?s/f0:1,f1?(l.tot-s)/f1:1));let w=1;
           for(const [from,g,add] of l.flare){const t=1-Math.max(0,(s-from)*g)/9;if(t>0)w+=add/half*t*t;}
-          for(let j=0;j<N;j++){const u=U[j],x=p.x+p.nx*u*W*w,z=p.z+p.nz*u*W*w;pos.push(x,rise(u)+(l.land?F.height(x,z)+.05:0),z);uv.push((u+1)/2,s/LEN);al.push(f);}
+          // (where a track fans out it is wider than the street that answers underfoot: there it lies on what is walked)
+          for(let j=0;j<N;j++){const u=U[j],x=p.x+p.nx*u*W*w,z=p.z+p.nz*u*W*w;pos.push(x,w>1?Math.max(F.height(x,z)+.01,F.streetAt(x,z)):rise(u)+(l.land?F.height(x,z)+.05:0),z);uv.push((u+1)/2,s/LEN);al.push(f);}
           if(i<R.length-1){const m=(s+R[i+1])/2;for(let j=0;j<N-1;j++){
             const u=(U[j]+U[j+1])/2;if(cut&&Math.abs(u)>kb&&l.open.some(q=>q[0]*u>0&&m>q[1]&&m<q[2]))continue;const q=at0+i*N+j;idx.push(q,q+1,q+N,q+1,q+N+1,q+N);}}
           if(!(i&127))yield;
@@ -571,14 +572,14 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").ind
         if(done.some(p=>Math.hypot(p[0]-C0[0],p[1]-C0[1])<1.6))continue;done.push(C0);
         const bx=ea[0]+j.tb[0],bz=ea[1]+j.tb[1],bl=Math.hypot(bx,bz)||1,h=r/Math.sin(th/2),O=[C0[0]+bx/bl*h,C0[1]+bz/bl*h],P0=[C0[0]+ea[0]*d,C0[1]+ea[1]*d],P1=[C0[0]+j.tb[0]*d,C0[1]+j.tb[1]*d];
         const a0=Math.atan2(P0[1]-O[1],P0[0]-O[0]);let sw=Math.atan2(P1[1]-O[1],P1[0]-O[0])-a0;while(sw>Math.PI)sw-=6.28319;while(sw<-Math.PI)sw+=6.28319;
-        const half=(E.find(e=>e.kind===kind)||B).half,W=half+edge(kind),n=8;let G=by.get(kind);if(!G)by.set(kind,G={half,pos:[],uv:[],al:[],idx:[]});const V=(x,z,m,s,y,f)=>{G.pos.push(x,y,z);G.uv.push((m+W)/(2*W),s/LEN);G.al.push(f);return G.pos.length/3-1;};
-        const flat=(x,z)=>{const u=x-C0[0],v=z-C0[1];return V(x,z,half-.05-Math.min(half*.4,Math.max(0,u*j.na[0]+v*j.na[1])),(j.s||0)+a+u*j.ta[0]+v*j.ta[1],.045,1);};
+        const half=(E.find(e=>e.kind===kind)||B).half,W=half+edge(kind),n=8;let G=by.get(kind);if(!G)by.set(kind,G={half,pos:[],uv:[],al:[],idx:[]});const V=(x,z,m,s,f)=>{G.pos.push(x,Math.max(.008,F.streetAt(x,z)),z);G.uv.push((m+W)/(2*W),s/LEN);G.al.push(f);return G.pos.length/3-1;};
+        const flat=(x,z)=>{const u=x-C0[0],v=z-C0[1];return V(x,z,half-.05-Math.min(half*.4,Math.max(0,u*j.na[0]+v*j.na[1])),(j.s||0)+a+u*j.ta[0]+v*j.ta[1],1);};
         // (a hand inside both kerbs: none of either is left standing in the mouth)
         const mid=flat(C0[0]-bx/bl*.3,C0[1]-bz/bl*.3);let was=null;const ES=[0,.24,Math.min(1.7,r*.6),Math.min(3.1,r-.08)];
         // (it goes on a step past either end, and is gone there, where nothing of its kind goes on)
         for(let i=-1;i<=n+1;i++){
           const t=Math.max(0,Math.min(n,i))/n,w=a0+sw*t,cx=Math.cos(w),cz=Math.sin(w),over=i<0?-1:i>n?1:0,k=over<0?j.hw?.9:0:over>0?KERBED.test(B.kind)?0:.9:0;if(over&&!k)continue;
-          const px=over<0?ea[0]*k:over>0?j.tb[0]*k:0,pz=over<0?ea[1]*k:over>0?j.tb[1]*k:0,rim=over?null:flat(O[0]+cx*r,O[1]+cz*r),row=ES.map(e=>V(O[0]+cx*(r-e)+px,O[1]+cz*(r-e)+pz,half+e+.01,r*Math.abs(sw)*t+over*k,.035,over?0:1));
+          const px=over<0?ea[0]*k:over>0?j.tb[0]*k:0,pz=over<0?ea[1]*k:over>0?j.tb[1]*k:0,rim=over?null:flat(O[0]+cx*r,O[1]+cz*r),row=ES.map(e=>V(O[0]+cx*(r-e)+px,O[1]+cz*(r-e)+pz,half+e+.01,r*Math.abs(sw)*t+over*k,over?0:1));
           if(was){if(rim!=null&&was.rim!=null)G.idx.push(mid,was.rim,rim);for(let e=0;e<ES.length-1;e++){const p=was.row[e],c=row[e];G.idx.push(p,p+1,c,p+1,c+1,c);}}was={rim,row};
         }
       }
@@ -602,10 +603,11 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").ind
     // a street from s0 to s1 without what is bare of it
     const parts=(q,s0,s1)=>{const out=[];let a=s0;for(const [x,y] of q.bare.slice().sort((a,b)=>a[0]-b[0])){if(x>a)out.push([a,Math.min(x,s1)]);a=Math.max(a,y);}if(a<s1)out.push([a,s1]);return out.filter(p=>p[1]-p[0]>1.5);};
     // a piece laid out in rows: [out along na, half its width, how solid], `strip` 1 gravel, 2 asphalt; its sides thin out
-    const sheet=(j,rows,strip,c,y)=>{
+    // (it lies on what is walked there; at a highway it stays over the deck's edge, and runs down to the ground past it)
+    const sheet=(j,rows,strip,c)=>{
       const most=Math.max(...rows.map(r=>r[1])),n=Math.max(2,Math.ceil(most)),K=n+3;
       rows.forEach(([t,h,a],i)=>{const g=t>0?j.tb:j.na,k=t>0?t/j.sin:t,x=j.x+g[0]*k,z=j.z+g[1]*k,o=pos.length/3;
-        for(let e=0;e<K;e++){const u=e?Math.min(n,e-1)/n*2-1:-1,m=u*h+(e?e===K-1?.7:0:-.7),X=x+j.ta[0]*m,Z=z+j.ta[1]*m,f=e%2;V(X,y+(j.B.land?Math.max(0,F.height(X,Z)):0),Z,(strip*2+.08+f*1.84)/6,t/6+j.x*.13,c,e&&e<K-1?a:0);if(i&&e<K-1){const q=o+e,p=q-K;idx.push(p,p+1,q,p+1,q+1,q);}}});
+        for(let e=0;e<K;e++){const u=e?Math.min(n,e-1)/n*2-1:-1,m=u*h+(e?e===K-1?.7:0:-.7),X=x+j.ta[0]*m,Z=z+j.ta[1]*m,f=e%2;V(X,Math.max(j.hw&&t<.6?.088:0,C.floorAt?C.floorAt(X,Z):F.streetAt(X,Z))+.012,Z,(strip*2+.08+f*1.84)/6,t/6+j.x*.13,c,e&&e<K-1?a:0);if(i&&e<K-1){const q=o+e,p=q-K;idx.push(p,p+1,q,p+1,q+1,q);}}});
     };
     // ---- crossings, first: the lines stop at them
     if(walks)for(const [a,b,kind] of walks.edges){
@@ -647,8 +649,8 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").ind
         if(s>1&&s<B.tot-1&&!(B.cross||[]).some(q=>Math.abs(q-s)<1.5)){const m0=.18,m1=B.half-(B.kind==="country"?.5:.3),u=(.2+turn++%4*.4)/6,I=[];for(const m of [m0,m1])for(const t of [-.2,.2]){const q=at(B,s+t),x=q.x+q.nx*m*e,z=q.z+q.nz*m*e;I.push(V(x,Y(B,x,z,m),z,u+(t+.2)/6,m/6,WHI,1));}idx.push(I[0],I[1],I[2],I[1],I[3],I[2]);}
       }
       if(j.end<0)continue;
-      if(j.hw&&paved){const h=j.hb,w=KERBED.test(B.kind)?t=>h+5-Math.sqrt(Math.max(0,25-(5-t)*(5-t))):t=>h*(1-t*.05),c=tone(B.kind==="country"?"country":"street").map(v=>v/.73*1.08/*(the strip's own grey)*/);sheet(j,[[-1.8,w(0),0],[-.8,w(0),1],[.05,w(.05),1],[1,w(1),.95],[3,w(3),0]],2,c,.1);}
-      if(j.fan&&(j.hw||ASPH.test(A.kind))&&!paved){const deep=j.hw?1:Math.min(1,A.half/6),c=B.kind==="snow"?[1.5,1.56,1.62]:[1,1,1];sheet(j,[[3.4,B.half+j.fan*.4,0],[1.4,B.half+j.fan*.72,.75],[0,j.hb,.95],[-.7*deep,j.hb*.93,.88],[-1.5*deep,B.half+j.fan*.45,.68],[-2.8*deep,B.half+j.fan*.15,.42],[-5.6*deep,B.half*.9,0]],1,c,j.hw?.1:.066);}
+      if(j.hw&&paved){const h=j.hb,w=KERBED.test(B.kind)?t=>h+5-Math.sqrt(Math.max(0,25-(5-t)*(5-t))):t=>h*(1-t*.05),c=tone(B.kind==="country"?"country":"street").map(v=>v/.73*1.08/*(the strip's own grey)*/);sheet(j,[[-1.8,w(0),0],[-.8,w(0),1],[.05,w(.05),1],[1,w(1),.95],[3,w(3),0]],2,c);}
+      if(j.fan&&(j.hw||ASPH.test(A.kind))&&!paved){const deep=j.hw?1:Math.min(1,A.half/6),c=B.kind==="snow"?[1.5,1.56,1.62]:[1,1,1];sheet(j,[[3.4,B.half+j.fan*.4,0],[1.4,B.half+j.fan*.72,.75],[0,j.hb,.95],[-.7*deep,j.hb*.93,.88],[-1.5*deep,B.half+j.fan*.45,.68],[-2.8*deep,B.half+j.fan*.15,.42],[-5.6*deep,B.half*.9,0]],1,c);}
     }
     if(!idx.length)return;const skin=yield* skinSteps("marks");add(root,geo(pos,uv,al,idx,rgb),skin,"street marks",4);yield;
   }
@@ -662,7 +664,7 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").ind
       const at0=pos.length/3;
       if(p.path){
         const n=p.path.length;let s=0;p.path.forEach((q,i)=>{const a=p.path[Math.max(0,i-1)],b=p.path[Math.min(n-1,i+1)],dx=b[0]-a[0],dz=b[1]-a[1],L=Math.hypot(dx,dz)||1,nx=-dz/L,nz=dx/L;if(i)s+=Math.hypot(q[0]-p.path[i-1][0],q[1]-p.path[i-1][1]);
-          [-1,-.55,0,.55,1].forEach((u,j)=>{const w=p.crisp?(p.halves?p.halves[i]:p.half):p.half*(1+(S(0,q[0]/11+j*.2,q[1]/11)-.5)*.5),x=q[0]+nx*u*w,z=q[1]+nz*u*w;pos.push(x,.03+(1-Math.abs(u))*.012,z);uv.push(x/6,z/6);al.push(p.crisp?1:Math.abs(u)===1?0:u===0?.95:.6);if(i<n-1&&j<4){const k=at0+i*5+j;idx.push(k,k+1,k+5,k+1,k+6,k+5);}});});
+          [-1,-.55,0,.55,1].forEach((u,j)=>{const w=p.crisp?(p.halves?p.halves[i]:p.half):p.half*(1+(S(0,q[0]/11+j*.2,q[1]/11)-.5)*.5),x=q[0]+nx*u*w,z=q[1]+nz*u*w;pos.push(x,Math.max(0,F.height(x,z))+.008+(1-Math.abs(u))*.004,z);uv.push(x/6,z/6);al.push(p.crisp?1:Math.abs(u)===1?0:u===0?.95:.6);if(i<n-1&&j<4){const k=at0+i*5+j;idx.push(k,k+1,k+5,k+1,k+6,k+5);}});});
         continue;
       }
       // Only the outer strips change colour. Avoid tessellating the
@@ -671,7 +673,7 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").ind
       for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){
         const rim=Math.min(i,j,nx-i,nz-j),
           x0=p.x+(p.court?courtOffset(i,p.w):p.w*(i/nx-.5)),z0=p.z+(p.court?courtOffset(j,p.d):p.d*(j/nz-.5)),k=rim===0?(p.court?.28:1):0,x=x0+(S(0,x0/17,z0/17)-.5)*2.2*k,z=z0+(S(0,z0/17+.5,x0/17)-.5)*2.2*k;
-        pos.push(x,.022,z);uv.push(x/6,z/6);al.push(rim===0?0:rim===1?.55+.45*S(0,x/9,z/9):1);if(i<nx&&j<nz){const q=at0+j*(nx+1)+i;idx.push(q,q+1,q+nx+1,q+1,q+nx+2,q+nx+1);}
+        pos.push(x,Math.max(0,F.height(x,z))+.006,z);uv.push(x/6,z/6);al.push(rim===0?0:rim===1?.55+.45*S(0,x/9,z/9):1);if(i<nx&&j<nz){const q=at0+j*(nx+1)+i;idx.push(q,q+1,q+nx+1,q+1,q+nx+2,q+nx+1);}
       }
     }
     if(!idx.length)return;yield;const skin=yield* skinSteps(kind);add(root,geo(pos,uv,al,idx),skin,"ground "+kind,0);yield;
@@ -741,7 +743,10 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").ind
       }
       out.lanes.push({l,pts,f});
     }
-    for(const q of out.heads)F.streetPlan([q],q.l.main?st:q.l.surf||st);return out;
+    for(const q of out.heads)F.streetPlan([q],q.l.main?st:q.l.surf||st);
+    // (what a street was drawn on by, past its own ends, is street underfoot as well)
+    for(const {l,pts} of out.lanes){const a=pts.indexOf(l.pts[0]),b=pts.indexOf(l.pts[l.pts.length-1]);for(const p of [pts.slice(0,a+1),pts.slice(b)])if(p.length>1)F.streetPlan([{pts:p,half:l.half}],l.main?st:l.surf||st);}
+    return out;
   };
   F.townGroundSteps=function*(root,lay){const {ribbon,patch,joints,corners,marks}=F.layGround;
     const D=lay.def,surf=D.surface||{street:"dirt",yard:"gravel"};

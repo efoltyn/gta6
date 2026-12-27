@@ -885,6 +885,8 @@
         if (T[i].s <= SL.sT2) jAcc = i;
       }
       surface(T, m, jG, jND, jNM, jAcc, Math.round(R0.taper / R0.step), Math.round(R0.taper / R0.step), C2, M.asphalt);
+      // (nobody said how high a slip lies: whoever was on one stood nine centimetres in it. It answers with the highways' own decks)
+      if (K.surfQuad) for (let i = 0; i < m - 1; i++) { const a = T[i], b = T[i + 1]; K.surfQuad(edgePt(a, latSide(a, 1)), edgePt(a, latSide(a, -1)), edgePt(b, latSide(b, -1)), edgePt(b, latSide(b, 1))); }
       if (!ONE) emit(sc, K.deckLayer ? K.deckLayer("asphalt", 4) : M.asphalt);   // 1.5 mm over the mainline shoulder
     }
     if (ONE) {
