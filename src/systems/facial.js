@@ -209,7 +209,7 @@
       lidU: 0, lidL: 0, closed: 0, browY: 0, open: 0,
       yaw: 0, pitch: 0, verge: 0, sYaw: 0, sPitch: 0, nextSacc: now + Math.random() * 1500,
       tgt: new THREE.Vector3(), hasTgt: false, nextPick: 0, look: 0, lastMood: "n",
-      idleYaw: 0, idlePitch: 0,
+      idleYaw: 0, idlePitch: 0, sawAt: 0,
       addYaw: 0, addPitch: 0, gx: 0, gy: 0, gz: 0,      // (what the look adds to the neck, and what the words do)
       murmur: Math.random() * 6.28, murOn: false, murT: now + Math.random() * 3000,
       pose: { blink: 0, lidU: 0, lidL: 0, yaw: 0, pitch: 0, verge: 0, open: 0, mouth: "n", brow: "n", browY: 0 },
@@ -268,6 +268,12 @@
       }
       if (best && headPoint(best, st.tgt)) return true;
     }
+    // somebody knocked about, or off his feet, near him (entities/jostle.js)
+    const J = CBZ.jostle && CBZ.jostle.seen;
+    if (J && J.who && now - J.at < 1300 + 1700 * J.k && J.who !== rig && J.who !== a && !(rig._facePlayer && J.who === CBZ.player)) {
+      const p = J.who === CBZ.player ? CBZ.player.pos : J.who.group.position, r = 5 + 6 * J.k;
+      if ((p.x - mx) * (p.x - mx) + (p.z - mz) * (p.z - mz) < r * r && headPoint(J.who, st.tgt)) return true;
+    }
     // (he looks at you as you come, and as you pass, and does not look away)
     if (rig.faceRest && rig.faceRest.tic === "stare" && CBZ.player && CBZ.player.pos && !rig._facePlayer) { const X = CBZ.player.pos, q = (X.x - mx) * (X.x - mx) + (X.z - mz) * (X.z - mz); if (q < 196 && q > 0.01 && headPoint(CBZ.player, st.tgt)) return true; }
     // the player, when he is near and in front (or is the one being talked to)
@@ -292,6 +298,7 @@
     const st = stateOf(rig, now);
     const a = rig._faceActor || null;
     let mood = moodOf(rig, a, now);
+    if (mood === "n" && rig.gait && rig.gait.reel) mood = "worn";              // (his eyes half shut: entities/gait.js, a drunk)
     const speaking = isSpeaking(rig, now), part = speaking ? saying(rig, now) : null, since = _since;
     if (part && (mood === "n" || mood === "smile" || mood === "hard" || mood === "worn") && SAY_MOOD[part.kind]) mood = SAY_MOOD[part.kind];
     const M = MOODS[mood] || MOODS.n;
@@ -321,6 +328,8 @@
 
     // ---- gaze ----
     const bump = bumpedBy(rig);                             // (he looks right round at him, and goes on looking as he goes)
+    const J = CBZ.jostle && CBZ.jostle.seen;                // (a man goes down over there: heads come round, not all at once)
+    if (J && J.at !== st.sawAt) { st.sawAt = J.at; if (now - J.at < 600) st.nextPick = Math.min(st.nextPick, now + 110 + Math.random() * 380); }
     if (M.look || bump) {
       if (now >= st.nextPick || bump) {
         const had = st.hasTgt;
