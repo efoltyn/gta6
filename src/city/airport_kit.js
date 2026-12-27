@@ -4658,7 +4658,9 @@
         x.fillText(txt, Wc / 2, Hc / 2 + 4);
       }, true);
       tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
-      const q = new THREE.PlaneGeometry(Math.min(W * 0.5, txt.length * 1.6), Math.min(W * 0.5, txt.length * 1.6) * 96 / 1024);
+      // (the capitals are half the sheet high: they fill two thirds of the fascia)
+      const nw = Math.min(W * 0.5, RT * 1.25 * 1024 / 96);
+      const q = new THREE.PlaneGeometry(nw, nw * 96 / 1024);
       q.translate(cx, yTop(rz1) - RT / 2, rz1 + 0.17);
       const m = new THREE.MeshLambertMaterial({ map: tex, transparent: true, alphaTest: 0.2, emissive: 0xffffff, emissiveMap: tex });
       P.glow(m, 0.2, 0.9, root);

@@ -281,7 +281,7 @@
     prefabs: {
       civic: [
         { name: "HARBOUR OFFICE", storeys: 2, color: 0xdedbd0, shopKind: "security", opts: { retail: true, facade: "office" }, lotKind: "shop" },
-        { name: "SEAMEN'S MISSION CLINIC", storeys: 2, color: 0xe6eaec, shopKind: "hospital", opts: { retail: true, dress: false }, lotKind: "shop" },
+        { name: "SEAMEN'S MISSION CLINIC", storeys: 2, color: 0xe6eaec, shopKind: "hospital", opts: { retail: true }, lotKind: "shop" },
       ],
       commercial: [
         { name: "THE NET LOFT", storeys: 2, color: 0x6f8190, shopKind: "hardware", opts: RET, lotKind: "shop", w: 3 },
@@ -316,7 +316,7 @@
     prefabs: {
       civic: [
         { name: "THE ROYAL MINT", storeys: 2, color: 0xd2b27a, shopKind: "bank", opts: { retail: true, facade: "office" }, lotKind: "shop" },
-        { name: "KING'S HOSPITAL", storeys: 2, color: 0xe6eaec, shopKind: "hospital", opts: { retail: true, dress: false }, lotKind: "shop" },
+        { name: "KING'S HOSPITAL", storeys: 2, color: 0xe6eaec, shopKind: "hospital", opts: { retail: true }, lotKind: "shop" },
       ],
       commercial: [
         { name: "THE CARPET HOUSE", storeys: 2, color: 0xa8483a, shopKind: "clothing", opts: RET, lotKind: "shop", w: 3 },
@@ -350,7 +350,7 @@
     prefabs: {
       civic: [
         { name: "FEDERATION BANK", storeys: 2, color: 0xe0d2ac, shopKind: "bank", opts: { retail: true, facade: "office" }, lotKind: "shop" },
-        { name: "MBEYA GENERAL HOSPITAL", storeys: 2, color: 0xe6eaec, shopKind: "hospital", opts: { retail: true, dress: false }, lotKind: "shop" },
+        { name: "MBEYA GENERAL HOSPITAL", storeys: 2, color: 0xe6eaec, shopKind: "hospital", opts: { retail: true }, lotKind: "shop" },
       ],
       commercial: [
         { name: "HIGHLAND COFFEE EXCHANGE", storeys: 2, color: 0x6e4630, shopKind: "food", opts: RET, lotKind: "shop", w: 3 },
