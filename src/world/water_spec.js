@@ -576,7 +576,7 @@
       calm = Math.min((1 + (INLAND_CALM - 1) * inl) * (1 + (RIVER_CALM - 1) * riv), 1 + (HARBOUR_CALM - 1) * still);
       depth *= 1 - Math.max(inl, riv);
     }
-    out.depth = depth; out.calm = calm;
+    out.depth = depth; out.calm = calm * CBZ.shoreCalmAt(x, z);
     return out;
   }
   function shoreFrac(C) { return Math.min(1, SHORE_AMP / Math.max(0.001, waveSum.x * C.mulS + waveSum.y * C.mulW)); }
@@ -635,13 +635,16 @@
       evalSum(px, pz, t, ctx, sp, false, _ev);
       px = x - _ev.dx; pz = z - _ev.dz;
     }
+    // the wave coming ashore (world/water_shore.js) stands on top of them
+    const sf = CBZ.shoreSurfAt(px, pz, t, sp, _sf);
+    px -= sf.dx; pz -= sf.dz;
     evalSum(px, pz, t, ctx, sp, deriv, _ev);
     const imp = sampleSurfaceImpulses(px, pz, t, sp * 1.2, _surfaceImpulseSample);
-    out.h = _ev.h + imp.h;
-    if (deriv) { out.sx = _ev.sx + imp.x; out.sz = _ev.sz + imp.z; out.fold = _ev.fold; }
+    out.h = _ev.h + sf.h + imp.h;
+    if (deriv) { out.sx = _ev.sx + sf.sx + imp.x; out.sz = _ev.sz + sf.sz + imp.z; out.fold = _ev.fold; }
     return out;
   }
-  const _se = { h: 0, sx: 0, sz: 0, fold: 0 };
+  const _se = { h: 0, sx: 0, sz: 0, fold: 0 }, _sf = {};
   // ampScale/chopScale given: an island surface's own multipliers (swell, wind)
   CBZ.waterWaveHeight = function (x, z, t, ampScale, chopScale) {
     if (!Number.isFinite(t)) t = CBZ.waterClock();
@@ -966,12 +969,15 @@
     uSkyLow: { value: new THREE.Color(0xb6c4c8) },
     uSkyHigh: { value: new THREE.Color(0x42699a) },
     uFoamTex: { value: null },
+    uFoamLace: { value: null },
+    uFoamLaceN: { value: 85 },
     uWindDir: { value: windDirShade },
     uWaveRough: { value: waveRough },
     uPixAng: { value: 0.0012 },
   };
   CBZ.waterLightUniforms = function () {
     if (!LIGHT.uFoamTex.value) LIGHT.uFoamTex.value = CBZ.waterFoamTexture();
+    if (!LIGHT.uFoamLace.value) { LIGHT.uFoamLace.value = foamLace(); LIGHT.uFoamLaceN.value = LIGHT.uFoamLace.value.image.width / 3; }
     return LIGHT;
   };
   const skyRef = { tex: null, tint: new THREE.Color(1, 1, 1), top: null };
@@ -1367,6 +1373,7 @@
       flowGLSL(),
       IMPULSE_GLSL,
       FRONT_DROP_GLSL,
+      CBZ.shoreGLSL(),
     ].join("\n");
   }
   CBZ.waterVertexDecl = function () {
@@ -1397,7 +1404,7 @@
      through at the most-absorbed channel's transmittance and the colour adds
      each channel's remainder against a sand estimate: never a negative
      colour. */
-  const SHADE_GLSL = [
+  const SHADE_BASE = [
     "uniform vec3 uKeyDir;",
     "uniform vec3 uKeyRad;",
     "uniform vec3 uSkyAmb;",
@@ -1408,6 +1415,8 @@
     "uniform vec3 uSkyLow;",
     "uniform vec3 uSkyHigh;",
     "uniform sampler2D uFoamTex;",
+    "uniform sampler2D uFoamLace;",
+    "uniform float uFoamLaceN;",       // its texels a metre
     "uniform vec2 uWindDir;",
     "uniform vec4 uWaveRough;",
     "uniform float uPixAng;",          // radians one pixel spans (the footprint's scale)
@@ -1441,35 +1450,34 @@
     "}",
     "float cbzSchlick(float c) { float x = 1.0 - clamp(c, 0.0, 1.0); float x2 = x * x; return 0.02 + 0.98 * x2 * x2 * x; }",
     "float cbzGGX(float nh, float m2) { float d = nh * nh * (m2 - 1.0) + 1.0; return m2 / (3.14159265 * d * d); }",
-    /* ONE FOAM LOOK. Cover erodes a pattern of bubbly clumps (soft value
-       noise at ~1 m and ~0.4 m) laced with bubble walls (the foam tile, a
-       second tap stretched down the wind so a gale's old foam lies in
-       streaks): thick cover is solid but mottled, thin cover breaks into
-       clumps and lace, every transition soft. A diffuse body (albedo
-       0.76-0.9) lit by the key and the sky, so it greys under overcast and
-       goes dark at night. Past a few pixels per clump it is its mean cover. */
+    /* ONE FOAM LOOK. Foam is a raft of bubbles with holes in it: as it ages
+       the holes open and run together, what is between them thins to torn
+       strands, and the strands break. uFoamLace is that raft (3 m a tile, rank
+       ordered: the top c of it is a cover of c). A diffuse body lit by the key
+       and the sky, lumpy, so it greys under overcast and goes dark at night;
+       every scale finer than ~3 pixels is its mean. */
     "vec4 cbzFoamLook(vec2 p, float cov, vec3 N, float fp, float t) {",
-    "  vec2 w = normalize(uWindDir); vec2 c = vec2(-w.y, w.x);",
-    "  float st = mix(1.6, 4.0, uWaveRough.y);",
-    // clumps first; the bubble walls are looked up through a warp by them so
-    // no wall runs straight, and every octave smaller than ~3 pixels is its mean
-    "  float kb = 1.0 - smoothstep(0.15, 0.45, fp);",
-    "  float blob = cbzSNoise(p * 0.9 + vec2(t * 0.05, -t * 0.03)) * 0.6 + mix(0.5, cbzSNoise(p * 2.3 - vec2(t * 0.07, t * 0.04)), kb) * 0.4;",
-    "  vec2 wq = p + (vec2(blob, cbzSNoise(p * 0.7 + 9.1)) - 0.5) * 0.9;",
-    // (its mip by the footprint: it is asked inside a branch, where the pixels beside this one may not be)
-    "  float lace = mix(0.5, textureLod(uFoamTex, wq * 0.23 + vec2(t * 0.011, -t * 0.008), max(0.0, log2(fp * 29.4 + 0.001) - 0.5)).r, 1.0 - smoothstep(0.08, 0.25, fp));",
-    "  float lace2 = mix(0.5, textureLod(uFoamTex, vec2(dot(wq, w) * 0.09 / st - t * 0.004, dot(wq, c) * 0.09), max(0.0, log2(fp * 11.5 + 0.001) - 0.5)).g, 1.0 - smoothstep(0.25, 0.75, fp));",
-    "  float n = blob * 0.55 + (lace * 0.6 + lace2 * 0.4) * 0.45;",
     "  cov = clamp(cov, 0.0, 1.0);",
-    "  float thr = 1.0 - cov;",
-    "  float soft = 0.16 + 0.3 * smoothstep(0.02, 0.5, fp);",
-    "  float o = smoothstep(thr - soft, thr + soft * 0.6, n) * smoothstep(0.0, 0.25, cov);",
-    "  o = mix(o, cov * 0.9, smoothstep(0.12, 0.45, fp));",
-    "  float alb = 0.76 + 0.14 * blob;",
-    "  vec3 Nf = normalize(N + vec3(blob - 0.5, 0.0, lace - 0.5) * 0.35);",
-    "  vec3 lit = alb * (uKeyRad * max(dot(Nf, uKeyDir), 0.0) + uSkyAmb * (0.55 + 0.45 * Nf.y));",
-    "  return vec4(lit, clamp(o, 0.0, 0.96));",
+    "  vec2 w1 = vec2(cbzSNoise(p * 0.62 + t * 0.05), cbzSNoise(p * 0.62 + 17.3 - t * 0.04)) - 0.5;",
+    "  vec2 w2 = vec2(cbzSNoise(p * 2.7 - t * 0.10), cbzSNoise(p * 2.7 + 5.1 + t * 0.08)) - 0.5;",
+    "  vec2 q = (p + w1 * 0.62 + w2 * 0.13) / 3.0;",
+    // (its mip by the footprint: it is asked inside a branch, where the pixels beside this one may not be)
+    "  float lod = max(0.0, log2(fp * uFoamLaceN + 0.001) - 0.6);",
+    "  float v = textureLod(uFoamLace, q, lod).r;",
+    "  float blot = cbzSNoise(p * 0.45 + 3.7) * 0.6 + cbzSNoise(p * 1.4 - 8.1) * 0.4;",
+    "  float a = clamp(cov + (blot - 0.5) * 1.1 * (1.0 - 0.75 * cov) * smoothstep(0.0, 0.12, cov), 0.0, 1.0);",
+    "  float s = min(0.05 + 10.0 * fp, 0.75), far = smoothstep(0.08, 0.40, fp);",
+    "  float o = mix(smoothstep(1.0 - a - 0.3 * s, 1.0 - a + 0.7 * s, v), cov * 0.92, far);",
+    "  float v2 = textureLod(uFoamLace, q + uKeyDir.xz * (0.010 + fp * 0.33), lod).r;",
+    "  float lump = clamp((v - v2) * 1.5, -0.42, 0.42) * (1.0 - far);",
+    "  float alb = 0.56 + 0.14 * o + 0.10 * (blot - 0.5);",
+    "  vec3 lit = alb * (uKeyRad * max(dot(N, uKeyDir) + lump, 0.0) + uSkyAmb * (0.55 + 0.45 * N.y) * (1.0 + 0.5 * lump));",
+    "  return vec4(lit, clamp(o, 0.0, 0.97));",
     "}",
+  ].join("\n");
+  // the sky, Fresnel, the sun's lobe, the foam: for any surface that is wet (world/water_shore.js puts it on sand)
+  CBZ.waterShadeBaseGLSL = function () { return SHADE_BASE; };
+  const SHADE_GLSL = SHADE_BASE + "\n" + [
     /* ENCLOSED WATER, set by whoever shades it before the call (the sea's own
        main; 0 for everybody else):
          cbzStill  0 open water .. 1 a harbour, a canal, a river between walls.
@@ -1483,6 +1491,8 @@
                    flat view of such water shows the dark front opposite and
                    only its ripples show pieces of sky. */
     "float cbzStill = 0.0; float cbzBank = 0.0;",
+    // a breaking wave, set the same way: its churn's own pattern (xy) and how much of it there is, the light in its lip
+    "vec3 cbzChurn = vec3(0.0); float cbzLip = 0.0;",
     "vec4 cbzWaterShade(vec3 P, vec2 fq, vec3 N, vec3 V, float mss, float depth, float turb, float foam, float crest, float allow, float fp, float t) {",
     "  float m2 = clamp(mss, 0.0004, 0.5); float m = sqrt(m2);",
     "  float ndv = max(dot(N, V), 0.0);",
@@ -1519,6 +1529,7 @@
     "  vec3 Lh = normalize(vec3(L.x, max(L.y, 0.0) * 0.3, L.z));",
     "  float back = pow(clamp(dot(-V, Lh), 0.0, 1.0), 4.0);",
     "  body += uKeyRad * exp(-ext * 1.2) * (0.07 * back * clamp(crest, 0.0, 4.0) * (1.0 - 0.7 * turb));",
+    "  body += (uKeyRad * (0.55 + 0.9 * back) + uSkyAmb) * exp(-(ab + vec3(0.10, 0.02, 0.10)) * 2.2) * (0.16 * cbzLip);",
     /* What lies behind the sheet shows through it only as far as physics
        lets it: (1 - Fresnel) of the surface (the flat one too, so a grazing
        view is a mirror) times the transmittance along the refracted path
@@ -1569,7 +1580,11 @@
     "  col += uGlintRad * spec;",
     // (no foam, no look at it: it was four noises and two pictures for every pixel of the sea)
     "  float foA = 0.0;",
-    "  if (foam > 0.002) { vec4 fo = cbzFoamLook(fq, foam, N, fp, t); col = mix(col, fo.rgb, fo.a); foA = fo.a; }",
+    "  if (foam > 0.002) {",
+    "    vec4 fo = cbzChurn.z < 0.99 ? cbzFoamLook(fq, foam, N, fp, t) : vec4(0.0);",
+    "    if (cbzChurn.z > 0.01) fo = mix(fo, cbzFoamLook(cbzChurn.xy, foam, N, fp, t * 3.0), cbzChurn.z);",
+    "    col = mix(col, fo.rgb, fo.a); foA = fo.a;",
+    "  }",
     "  float alpha = 1.0 - (1.0 - Fs) * tb * (1.0 - foA);",
     "  return vec4(col / max(alpha, 0.02), alpha);",
     "}",
@@ -1652,44 +1667,18 @@
   function seaFragLib() {
     return [
       SHADE_GLSL,
-      "uniform vec4 uSwash;",          // x run-up range (m), z on, w storm surge (m)
+      "uniform vec4 uSwash;",          // w storm surge (m)
       "uniform vec4 uWater2;",
       foamGLSL(),
-      "vec2 cbzSwash(vec2 p, float t) {",
-      "  if (uSwash.z < 0.5) return vec2(0.0);",
-      "  float ph = dot(p, vec2(" + gnum(SWASH_PH[0]) + ", " + gnum(SWASH_PH[1]) + "));",
-      "  float a0 = t * 0.35 + ph * 1.7;",
-      "  float a1 = t * 0.61 + ph * 2.9 + 1.70;",
-      "  float a2 = t * 1.10 + ph * 4.3 + 3.40;",
-      "  float s = 0.60 * sin(a0) + 0.30 * sin(a1) + 0.10 * sin(a2);",
-      "  float v = 0.21 * cos(a0) + 0.183 * cos(a1) + 0.11 * cos(a2);",
-      "  return vec2(s, v) * uSwash.x;",
-      "}",
-      // Surf: waves break where the water is about as deep as they are tall,
-      // and the broken bores run in along the depth contours to the swash edge.
-      "float cbzSurfFoam(vec2 p, float depth, float Hloc, float expo, float t) {",
-      "  if (expo < 0.01) return 0.0;",
-      "  float Hb = max(0.12, Hloc);",
-      "  float zone = 1.0 - smoothstep(0.9 * Hb, 1.8 * Hb, depth);",
-      "  if (zone <= 0.0) return 0.0;",
-      "  float n = cbzHash(floor(p * 0.25));",
-      "  float band = sin(depth * 5.0 / Hb + t * 1.25 + n * 1.5 + dot(p, vec2(0.013, 0.021)));",
-      "  float bore = smoothstep(0.25, 0.95, band) * zone;",
-      "  vec2 sw = cbzSwash(p, t);",
-      "  float adv = clamp(sw.y / max(uSwash.x, 0.01) * 3.0, 0.0, 1.0);",
-      "  float edge = 1.0 - smoothstep(0.0, 0.10 + 0.22 * adv, depth);",
-      /* ON THE LAND THE SURGE COVERED (depth less than the surge itself) there
-         is no beach to break on: one depth over a whole street put the band
-         above in one phase and the town stood in solid white foam. There the
-         broken water is scattered: torn rafts of it sliding through, lace in
-         the lee of things, brown water between. uSwash.w is the surge. */
+      CBZ.shorePixelGLSL(),
+      /* ON THE LAND A SURGE COVERED there is no beach to break on: torn rafts
+         of broken water sliding through, brown water between. */
+      "float cbzFloodFoam(vec2 p, float depth, float t) {",
       "  float land = smoothstep(0.15, 0.6, uSwash.w) * (1.0 - smoothstep(uSwash.w - 0.25, uSwash.w + 0.35, depth));",
-      "  if (land > 0.0) {",
-      "    vec2 dr = uWindDir * t * 0.9;",
-      "    float raft = smoothstep(0.56, 0.82, cbzSNoise(p * 0.17 - dr * 0.17) * 0.65 + cbzSNoise(p * 0.61 - dr * 0.61) * 0.35);",
-      "    bore = mix(bore, raft * 0.42, land); zone *= 1.0 - land * 0.9; edge *= 1.0 - land * 0.7;",
-      "  }",
-      "  return clamp(bore * 0.85 + zone * 0.18 + edge * 0.9, 0.0, 1.0) * expo;",
+      "  if (land <= 0.0) return 0.0;",
+      "  vec2 dr = uWindDir * t * 0.9;",
+      "  float raft = smoothstep(0.56, 0.82, cbzSNoise(p * 0.17 - dr * 0.17) * 0.65 + cbzSNoise(p * 0.61 - dr * 0.61) * 0.35);",
+      "  return land * (raft * 0.36 + 0.27 * (1.0 - smoothstep(0.0, 0.16, depth)));",
       "}",
       // Whitecaps: steep crests (low Jacobian) only, more with the wind; far
       // away, where the crests are sub-pixel, their mean cover.
@@ -1787,7 +1776,7 @@
     // x swell / y wind multiplier (an island's sea state), z the mesh spacing
     // floor, w the longest row this surface draws
     u.uSeaMul = { value: new THREE.Vector4(1, 1, 0, 1e5) };
-    u.uSwash = { value: new THREE.Vector4(SWASH_RANGE, 1.0, swashOn() ? 1 : 0, 0) };
+    u.uSwash = { value: new THREE.Vector4(0, 0, 0, 0) };
     u.uSeaLamps = { value: [] };
     for (let i = 0; i < SEA_LAMPS; i++) u.uSeaLamps.value.push(new THREE.Vector4(0, -1e4, 0, 0));
     u.uSeaLampC = { value: new THREE.Vector4(1.0, 0.72, 0.42, 0) };
@@ -1799,6 +1788,7 @@
     // x see-through allowance, z/w the distance window it lives in
     u.uClarity = { value: new THREE.Vector4(translucentOn() ? 1 : 0, 0, CLARITY_NEAR, CLARITY_FAR) };
     u.uCaustic = { value: CBZ.waterCausticTexture() };
+    Object.assign(u, CBZ.shoreUniforms());
     if (typeof CBZ.waterWakeUniforms === "function") { try { Object.assign(u, CBZ.waterWakeUniforms()); } catch (e) {} }
     return u;
   };
@@ -1830,7 +1820,7 @@
         } else u.uSeaLee2.value.w = 0;
       }
     }
-    if (u.uSwash) { u.uSwash.value.x = SWASH_RANGE; u.uSwash.value.z = swashOn() ? 1 : 0; u.uSwash.value.w = Math.max(0, _surge); }
+    if (u.uSwash) u.uSwash.value.w = Math.max(0, _surge);
     if (u.uClarity) {
       u.uClarity.value.x = translucentOn() && !u.noClarity ? 1 : 0;
       u.uClarity.value.z = CLARITY_NEAR; u.uClarity.value.w = CLARITY_FAR;
@@ -1939,6 +1929,45 @@
   // Foam: R and G are two bubble laces (cell walls of Worley noise at two
   // scales each, different seeds), histogram-flattened to 0..1 so a cover of
   // c keeps exactly the top c of the pattern. Tileable, integer-hashed.
+  /* The froth: round holes of four sizes (60, 23, 10 and 4 cm across), big and
+     small beside each other, summed and rank ordered so a cover of c keeps
+     exactly the top c of it. */
+  function foamLace() {
+    const N = CBZ.deviceClass === "phone" ? 256 : 512, n2 = N * N, V = new Float32Array(n2);
+    const ih = function (x, y, s) {
+      let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(s, 1442695041)) | 0;
+      h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16;
+      return (h >>> 0) / 4294967296;
+    };
+    [[5, 0.46, 0.45], [13, 0.30, 0.45], [31, 0.17, 0.45], [70, 0.07, 0.3]].forEach(function (c) {
+      const C = c[0], W = C + 2, PX = new Float32Array(W * W), PY = new Float32Array(W * W), PW = new Float32Array(W * W);
+      for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
+        const a = (i + C - 1) % C, b = (j + C - 1) % C, q = j * W + i;
+        PX[q] = i - 1 + ih(a, b, C); PY[q] = j - 1 + ih(a, b, C + 7); const w = 1 + c[2] * (ih(a, b, C + 3) * 2 - 1); PW[q] = 1 / (w * w);
+      }
+      for (let y = 0; y < N; y++) {
+        const v = (y + 0.5) / N * C, iy = v | 0;
+        for (let x = 0; x < N; x++) {
+          const u = (x + 0.5) / N * C, q0 = iy * W + (u | 0);
+          let f1 = 1e9, f2 = 1e9;
+          for (let r = q0; r < q0 + 3 * W; r += W) for (let q = r; q < r + 3; q++) {
+            const a = PX[q] - u, b = PY[q] - v, d = (a * a + b * b) * PW[q];
+            if (d < f1) { f2 = f1; f1 = d; } else if (d < f2) f2 = d;
+          }
+          V[y * N + x] += c[1] * Math.sqrt(f1 / f2);
+        }
+      }
+    });
+    const H = new Uint32Array(4096), rank = new Uint8Array(4096), data = new Uint8Array(n2);
+    for (let i = 0; i < n2; i++) H[Math.min(4095, V[i] * 4096 | 0)]++;
+    for (let k = 0, sum = 0; k < 4096; k++) { sum += H[k]; rank[k] = Math.round(255 * sum / n2); }
+    for (let i = 0; i < n2; i++) data[i] = rank[Math.min(4095, V[i] * 4096 | 0)];
+    const t = new THREE.DataTexture(data, N, N, THREE.RedFormat);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true;
+    t.name = "cbz-foam-lace"; t.needsUpdate = true;
+    return t;
+  }
   let foamTex = null;
   CBZ.waterFoamTexture = function () {
     if (foamTex) return foamTex;
@@ -2258,8 +2287,9 @@
     L.push("vec4 wF = cbzWaterField(wXZ);");
     L.push("float wCalm = min(mix(1.0, " + gnum(INLAND_CALM) + ", wInland) * mix(1.0, " + gnum(RIVER_CALM) + ", wRiver), " + (arena ? "1.0" : "mix(" + gnum(HARBOUR_CALM) + ", 1.0, min(1.0, wF.a * 4.0))") + ");");
     L.push("float wDepth = cbzFieldDepth(wF) * (1.0 - max(wInland, wRiver));");
+    L.push("vec4 wSh = cbzShoreAt(wXZ); float wShEx = cbzShEx; wCalm *= cbzSurfCalm(wSh.x, wShEx);");
     L.push("float wSp = " + (opts && opts.meshMinGLSL ? "max(cbzMeshSpacing(wDist), " + opts.meshMinGLSL + ")" : "cbzMeshSpacing(wDist)") + ";");
-    L.push("vec3 wDisp = cbzWaveDisp(wXZ, uSeaTime, uSeaMul.xy, wDepth, wCalm, wSp);");
+    L.push("vec3 wDisp = cbzWaveDisp(wXZ, uSeaTime, uSeaMul.xy, wDepth, wCalm, wSp) + cbzSurfDisp(wXZ, wSh, wShEx, uSeaTime, wSp);");
     L.push("vec4 wImp = cbzEntryImpulse(wXZ, uSeaTime, wSp * 1.2);");
     L.push("float wHeight = wDisp.y + wImp.x;");
     L.push("vec3 wWorld = vec3(wXZ.x + wDisp.x, wBase.y + wHeight" + (arena ? "" : " - cbzFrontDrop(wXZ)") + ", wXZ.y + wDisp.z);");
@@ -2396,6 +2426,27 @@
       "  vec4 ws = cbzWaveSurf(sp, uSeaTime, uSeaMul.xy, depth, calm, fp, wst);",
       "  vec2 slope = ws.xy;",
       kind === "external" ? "  { vec3 gN = normalize(vSeaNormal); slope += -gN.xz / max(0.2, gN.y); }" : "",
+      kind === "external" ? "" : [
+        "  float surfF = 0.0, thin = 1.0;",
+        "  vec4 sF = cbzShoreAt(sp); float sEx = cbzShEx;",
+        "  if (sF.x < 95.0 && sF.x > -12.0 && fresh < 0.01) {",
+        "    float sfH = 0.0;",
+        "    if (sEx > 0.004) {",
+        "      vec2 sl, ap; vec4 sw = cbzSurfPix(sp, sF, sEx, uSeaTime, fp, sl, ap);",
+        "      slope += sl; sfH = sw.x; surfF = sw.y; cbzLip = sw.w;",
+        "      cbzChurn = vec3(ap, smoothstep(0.2, 0.7, sw.z));",
+        // churn is lumps the size of a head tumbling over each other
+        "      if (sw.z > 0.03 && fp < 0.35) {",
+        "        vec3 c1 = cbzVNoiseD(ap * 1.7 + vec2(uSeaTime * 0.7, -uSeaTime * 0.5)), c2 = cbzVNoiseD(ap * 4.6 - vec2(uSeaTime * 1.1, uSeaTime * 0.9));",
+        "        slope += (c1.yz * 0.55 * (1.0 - smoothstep(0.12, 0.35, fp)) + c2.yz * 0.34 * (1.0 - smoothstep(0.04, 0.14, fp))) * sw.z;",
+        "      }",
+        "    }",
+        // the last metres: what lies under the sheet is the beach itself
+        "    float still = uShoreW.w * sF.x;",
+        "    depth = max(0.0, mix(still, depth, smoothstep(3.0, 9.0, sF.x)) + sfH);",
+        "    thin = smoothstep(-0.01, 0.07, mix(still + sfH, 1.0, smoothstep(2.0, 5.0, sF.x)));",
+        "  }",
+      ].join("\n"),
       "  float J = ws.z;",
       "  float hN = clamp(ws.w / max(0.05, wst.x), -1.0, 1.0);",
       "  float mss = wst.y + uWaveRough.x * uSeaMul.y * uSeaMul.y * rip * rip * lane;",
@@ -2413,7 +2464,7 @@
       "  float allow = uClarity.x * (1.0 - smoothstep(uClarity.z, uClarity.w, eyeD));",
       // the wave-made foam is kept apart so a surface's own inputs can gate it
       // (the flood owns its froth inside the run-up field)
-      kind === "external" ? "  float surfF = 0.0;" : "  float surfF = cbzSurfFoam(vSeaWorld.xz, depth, wst.x, " + (kind === "city" ? "max(0.0, field.a - 0.25) / 0.75" : "field.a") + ", uSeaTime);",
+kind === "external" ? "  float surfF = 0.0;" : "  surfF = max(surfF, cbzFloodFoam(vSeaWorld.xz, depth, uSeaTime));",
       "  float capF = cbzWhitecap(J, hN, fp, vSeaWorld.xz, uSeaTime) * calm;",
       "  capF *= 1.0 - 0.8 * smoothstep(0.2, 0.9, uSwash.w) * (1.0 - smoothstep(uSwash.w, uSwash.w + 1.5, depth));",
       "  if (uWater2.z > 0.5 && dist < 240.0) foamC = max(foamC, cbzContactFoam(vSeaWorld.xz) * 0.85);",
@@ -2432,7 +2483,7 @@
       "  if (uSeaLampC.w > 0.5 && under < 0.5) outColor += cbzLampGlints(N, V, vSeaWorld, max(mss, 0.002)) * (1.0 - clamp(foamC, 0.0, 1.0)) / max(sh.a, 0.02);",
       "  float foam = foamC;",
       "  float solid = 0.0;",
-      "  float outAlpha = 1.0;",
+      kind === "external" ? "  float outAlpha = 1.0;" : "  float outAlpha = thin;",
       opts.fragTail || "",
       opts.horizonFuse === true ?
         "  #ifdef USE_FOG\n  outColor = mix(outColor, fogColor, smoothstep(3600.0, 6400.0, dist));\n  #endif" : "",
@@ -2494,9 +2545,9 @@
     tex.generateMipmaps = false;
     tex.needsUpdate = true;
     const bounds = new THREE.Vector4(cx - half, cz - half, cx + half, cz + half);
-    let row = 0;
+    let row = 0, surf = null;
     const h = {
-      tex: tex, bounds: bounds, done: typeof groundAt !== "function", baked: true,
+      tex: tex, bounds: bounds, shore: null, done: typeof groundAt !== "function", baked: true,
       step: function (ms) {
         if (h.done) return true;
         const now = function () { return typeof performance !== "undefined" ? performance.now() : Date.now(); };
@@ -2517,8 +2568,13 @@
           }
         }
         if (row >= N) {
-          if (work) { data.set(work); work = null; }
-          h.done = true; tex.needsUpdate = true;
+          if (work) { data.set(work); work = null; tex.needsUpdate = true; }
+          // then the beach's own picture (world/water_shore.js), from the bed with nothing built on it
+          if (o.beachAt && !h.shore) {
+            surf = surf || CBZ.shoreField({ N: N, cx: cx, cz: cz, half: half, seaY: seaY0, height: o.beachAt, solid: o.solidAt, breaker: o.breaker, runup: o.runup, slope: o.slope });
+            for (;;) { const r = surf.next(); if (r.done) { h.shore = r.value; surf = null; break; } if (now() > until) return false; }
+          }
+          h.done = true;
           if (h.onDone) { try { h.onDone(h); } catch (e) {} }
         }
         return h.done;
@@ -2947,8 +3003,9 @@
     if (u.uSeaHasLandMask) u.uSeaHasLandMask.value = 0;
     if (u.uSeaLandMask) u.uSeaLandMask.value = null;
     const old = mat.userData.waterField;
-    if (old && old.baked && old.tex) { old.done = true; old.tex.dispose(); }
+    if (old && old.baked && old.tex) { old.done = true; old.tex.dispose(); if (old.shore) old.shore.dispose(); }
     mat.userData.waterField = null;
+    CBZ.shoreUse(null);
     if (mat.userData.waterKind === "arena") arenaGeo = null;
     return true;
   };
@@ -2963,12 +3020,13 @@
        Isles island the sea moves to bakes a new 512x512 shore field; the old
        ones stayed on the GPU with their 1 MB arrays, 2 a round trip) */
     const old = mat.userData.waterField;
-    if (old && old !== field && old.baked && old.tex && old.tex !== field.tex) { old.done = true; old.tex.dispose(); }
+    if (old && old !== field && old.baked && old.tex && old.tex !== field.tex) { old.done = true; old.tex.dispose(); if (old.shore) old.shore.dispose(); }
     mat.userData.waterField = field;
+    CBZ.shoreUse(field.shore);
     // the CPU twin reads the same bytes (published whole when a bake completes)
     if (mat.userData.waterKind === "arena") {
       arenaGeo = geoFrom(field.tex, field.bounds);
-      if (field.baked && !field.done) field.onDone = function () { if (mat.userData.waterField === field) arenaGeo = geoFrom(field.tex, field.bounds); };
+      if (field.baked && !field.done) field.onDone = function () { if (mat.userData.waterField === field) { arenaGeo = geoFrom(field.tex, field.bounds); CBZ.shoreUse(field.shore); } };
     }
     return true;
   };
@@ -4221,6 +4279,7 @@
       if (Number.isFinite(iy)) y = iy;
     }
     CAU_U.uCauSeaY.value = y;
+    CBZ.shoreDrive(CAU_U.uCauTime.value, y, _surge, waterEvent ? 0 : 1);
     const s = u && u.uSunColor ? u.uSunColor.value : null;
     const L = u && u.uSunDir ? u.uSunDir.value : null;
     const up = L ? Math.max(0, Math.min(1, (L.y + 0.05) / 0.35)) : 1;

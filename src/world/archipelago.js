@@ -418,8 +418,7 @@
       if ((!nm || !ONE_COPY.test(nm)) && !inMoored) continue;
       if (NOT_ONE.test(nm) || NOT_ONE.test(matName)) continue;
       const g = o.geometry;
-      // (survival-beach-shore repaints vertex colours for live swash wetness: keep color in JS, drop normal)
-      if (g && !g._shared) CBZ.gpuOnlyAttrs(g, nm === "survival-beach-shore" ? ONE_NORM : ONE_ATTRS);
+      if (g && !g._shared) CBZ.gpuOnlyAttrs(g, ONE_ATTRS);
     }
   }
 
