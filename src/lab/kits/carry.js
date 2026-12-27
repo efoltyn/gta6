@@ -123,11 +123,12 @@
       const v = P.speed != null ? +P.speed : P.act === "walk" ? 1.35 : P.act === "run" ? 4.4 : 0; W.speed = v; const falls = { fall: 1, hit: 1, draw: 1 }[P.act];
       W.eyes = (i, pitch) => eyes(W.rigs[i], pitch || 0); W.eyesOff = (i) => eyesOff(W.rigs[i]);
       const V = CBZ.verbs, t1 = +P.up || 0.2, t2 = +P.down || 2.4; let t = 0;
-      W.every((dt) => {
+      // (before the takes and the hand-overs, as in the game: systems/verbs_pickup.js, entities/carry.js)
+      CBZ.onUpdate(34, (dt) => {
         t += dt;
         for (const r of W.rigs) if (r.ch && r.ch.arms) CBZ.syncActorWeapon(r.ch.arms);
         for (const r of W.rigs) if (r.ch) { const s = (W.gone && P.act === "fall" ? 0 : v) * CBZ.gait.loadMul(r.ch), q = r.ask; if (q && t >= (+P.from || 0) && !(t >= +P.till)) { const rain = q[0] === "umbrella"; r.obj = rain ? CBZ.carry.umbrella(r.ch, q[1]) : CBZ.carry.phone(r.ch, P.how || q[0], Object.assign({ side: P.side }, q[1])); r.H = rain ? r.ch._brolly && r.ch._brolly.H : r.ch._phone && r.ch._phone.H; if (!r.obj) r.err = "no phone"; } r.ch.group.position.z += s * dt; CBZ.animChar(r.ch, s, dt); if (P.tip && r.H && t > (+P.from || 0.4)) CBZ.carry.sway(r.ch, r.obj, { pitch: -P.tip * Math.min(1, (t - (+P.from || 0.4)) / 0.4), y: 0.1 * P.tip }, !!P.eyes); }
-        if (P.act === "give") { for (const r of W.rigs) if (r.to) { CBZ.animChar(r.to, 0, dt); if (!r.gives && t >= t1) { r.gives = 1; CBZ.carry.give({ char: r.ch, pos: r.ch.group.position }, { char: r.to, pos: r.to.group.position }, r.obj, { how: r.how, onTaken: (H) => { r.got = t; if (!H) r.err = "not taken"; } }); } } CBZ.carry.giveTick(dt); }
+        if (P.act === "give") { for (const r of W.rigs) if (r.to) { CBZ.animChar(r.to, 0, dt); if (!r.gives && t >= t1) { r.gives = 1; CBZ.carry.give({ char: r.ch, pos: r.ch.group.position }, { char: r.to, pos: r.to.group.position }, r.obj, { how: r.how, onTaken: (H) => { r.got = t; if (!H) r.err = "not taken"; } }); } } }
         if (P.act === "off" && !W.gone && t >= t1) { W.gone = 1; for (const r of W.rigs) if (r.H) CBZ.carry.as(r.ch, r.obj, P.to || "hang", { side: P.side }); }
         if (falls && !W.gone && t >= t1) { W.gone = 1; for (const r of W.rigs) if (r.ch) { if (P.act === "draw") r.ch.aimingPose = true; else if (P.act === "hit") V.react({ ch: r.ch, pos: r.ch.group.position, group: r.ch.group }, { zone: "head", kind: "hook", power: 0.8, stagger: true, dir: { x: 0.3, z: -1 } }); else CBZ.meleePoses.startFall(r.ch, { variant: P.variant || "back", ko: true, hold: true }); } }
         if (W.use) { const u = W.use, a = +P.up || 0.5, b = +P.down || 1.1; if (u.n === 0 && t >= a) { u.n = 1; CBZ.heldItem.use(true); } if (u.n === 1 && t >= b) { u.n = 2; CBZ.heldItem.use(false); }
@@ -137,7 +138,6 @@
         for (const q of W.takes) { const a = q.a || (q.a = P.eyes ? (CBZ.player = { isPlayer: true, pos: q.ch.group.position, speed: 0 }) : { ch: q.ch, pos: q.ch.group.position }); if (P.eyes) { CBZ.playerChar = q.ch; CBZ.fpsActive = () => true; }
           if (!q.up && t >= t1) { q.up = 1; V.pickup(a, q.obj, { carry: q.o, onTaken: () => { q.got = t; } }); }
           if (q.up && !q.dn && t >= t2) { q.dn = 1; V.putDown(a, q.obj, { x: q.obj.userData.x0 || q.ch.group.position.x + 0.05, y: q.y, z: q.ch.group.position.z + (P.away != null ? +P.away : 0.62), yaw: P.yaw != null ? +P.yaw : 0.35, root: W.scene }, { carry: true, onPlaced: () => { q.set = t; } }); } }
-        V.pickupUpdate(dt);
         for (const q of W.takes) { const p = V.pickupOf(q.a); if (p && p.C) q.last = p; }
       });
     },

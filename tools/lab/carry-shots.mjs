@@ -29,8 +29,8 @@ const PAGES = [
   { q: { things: "suitpull", act: "walk", floor: 300 }, size: [480, 640], sheets: { "suitcase-pulled": one("suitpull", "right b34 hand", 1.1) } },
   { q: { things: "umbrella,brolly" }, size: [480, 640], sheets: { umbrella: one("umbrella", "f34 right handl", 1.6) } },
   { q: { things: "guitarcase,guitar" }, size: [480, 640], sheets: { "guitar-case": one("guitarcase", "f34 right hand"), "guitar-played": one("guitar", "f34 left handl", 2.4) } },
-  { q: { things: "carton,briefcase", act: "take", away: 0.62 }, size: [480, 640], sheets: { "picking-up": film("carton", "left", [0.62, 1.05, 1.9, 3.12]), "picking-up-a-case": film("briefcase", "f34", [0.62, 1.05, 1.9, 3.12]) } },
-  { q: { things: "parceloop,carton", act: "give", gap: 6 }, size: [560, 560], sheets: { giving: film("parceloop", "two", [0.95, 1.55, 2.6]), "giving-a-box": film("carton", "two", [0.6, 1.2, 2.2]) } },
+  { q: { things: "carton,briefcase", act: "take", away: 0.62 }, size: [420, 560], sheets: { "picking-up": film("carton", "left", [0.8, 1.27, 1.9, 2.78, 3.8]), "picking-up-a-case": film("briefcase", "f34", [0.75, 1.1, 1.9, 2.78, 3.8]) } },
+  { q: { things: "parceloop,carton", act: "give", gap: 6 }, size: [560, 560], sheets: { giving: film("parceloop", "two", [0.15, 1.1, 1.58, 2.8]), "giving-a-box": film("carton", "two", [0.15, 0.62, 1.1, 2.4]) } },
   { q: { things: "mbag5,duffel", act: "off", side: "r", now: 1 }, size: [300, 450], sheets: { "bag-coming-off": [...film("mbag5", "right", [0.15, 0.35, 0.48, 0.6, 0.72, 0.84, 1.2]), ...film("mbag5", "b34", [0.15, 0.35, 0.48, 0.6, 0.72, 0.84, 1.2])] }, cols: 7 },
   { q: { things: OBJ, floor: 200 }, size: [520, 420], sheets: { objects: OBJ.split(",").map((m) => [m, "obj35", 0.05]) }, cols: 4 },
 ];
@@ -63,7 +63,7 @@ try {
     }
     for (const k of names) {
       const L = P.sheets[k].map((c) => got.get(key(c))); if (L.some((x) => !x)) { console.log(k + ": a picture is missing"); bad++; continue; }
-      const cols = P.cols || L.length, cw = Math.round(1278 / cols), url = await pg.evl(`(${SHEET})(${JSON.stringify(L)},${cols},${cw},${Math.round(cw * h / w)})`, 120e3);
+      const cols = P.cols || L.length, cw = Math.min(w, Math.max(Math.round(1278 / cols), P.cols ? 0 : 420)), url = await pg.evl(`(${SHEET})(${JSON.stringify(L)},${cols},${cw},${Math.round(cw * h / w)})`, 120e3);
       writeFileSync(path.join(out, k + ".jpg"), Buffer.from(url.split(",")[1], "base64")); n++; console.log(path.join(out, k + ".jpg"));
     }
     const p = await pg.evl("__lab.probe()", 60e3); if (!p.ok || p.errors.length || pg.errors.length) { bad++; console.log("  " + p.summary, p.errors.concat(pg.errors).slice(0, 5).join(" | ")); }
