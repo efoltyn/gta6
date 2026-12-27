@@ -30,11 +30,11 @@
 .rh-place { left: calc(var(--rh-side) + var(--l)); bottom: calc(8px + var(--b)); display: flex; align-items: flex-end; gap: 4px; }
 .rh-place canvas { transform-origin: 20% 90%; }
 .rh-order { --h: min(27px, calc((100vh - 200px) / var(--n, 9))); left: calc(var(--rh-side) + var(--l)); top: calc(var(--rh-top) + var(--t)); font-size: calc(var(--h) * .64); -webkit-text-stroke-width: .2em; }
-.rh-order p { position: absolute; left: 0; top: 0; height: var(--h); display: flex; align-items: center; gap: .42em; white-space: nowrap; transform: translateY(calc(var(--k, 0) * var(--h))); transition: transform .34s cubic-bezier(.3, .7, .2, 1), opacity .2s; }
+.rh-order p { position: absolute; left: 1.55em; top: 0; height: var(--h); display: flex; align-items: center; gap: .42em; white-space: nowrap; transform: translateY(calc(var(--k, 0) * var(--h))); transition: transform .34s cubic-bezier(.3, .7, .2, 1), opacity .2s; }
 .rh-order p.off { opacity: 0; }
 .rh-order p.you { z-index: 1; color: #ffc62e; }
-.rh-order i { width: 1.1em; text-align: right; font-weight: 700; }
-.rh-order p[data-p="1"] i { color: #ffc62e; } .rh-order p[data-p="2"] i { color: #dbe4ee; } .rh-order p[data-p="3"] i { color: #e99a5c; }
+.rh-order i { position: absolute; left: 0; top: calc(var(--k, 0) * var(--h)); width: 1.1em; line-height: var(--h); text-align: right; font-weight: 700; }
+.rh-order i.m1, .rh-order i.me { color: #ffc62e; } .rh-order i.m2 { color: #dbe4ee; } .rh-order i.m3 { color: #e99a5c; }
 .rh-order em:empty { display: none; }
 .rh-order em canvas { display: block; width: calc(var(--h) - 3px) !important; height: calc(var(--h) - 3px) !important; }
 .rh-order u { min-width: 1.35em; padding: .12em .1em .16em; border-radius: .22em; text-align: center; font-size: .86em; font-weight: 700; box-shadow: 0 0 0 1px #0b0e13; -webkit-text-stroke-width: 0; text-shadow: none; }

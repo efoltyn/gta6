@@ -322,24 +322,27 @@
     ui.place.animate(up ? [{ transform: "scale(1.5)", filter: "brightness(2)" }, { transform: "scale(.94)", offset: 0.6 }, { transform: "scale(1)" }]
       : [{ transform: "translateY(-14%) scale(.8)", filter: "brightness(.5)" }, { transform: "translateY(5%) scale(1.03)", offset: 0.6 }, { transform: "none" }], { duration: up ? 420 : 320, easing: "cubic-bezier(.2,.8,.3,1)" });
   }
-  /* THE RUNNING ORDER, first to last: his place, his face, the number on its cloth, his name; a pass is seen as a row going
-     by another. The one in front of you and the one behind you say how far. A field longer than its room (--rh-rows)
+  /* THE RUNNING ORDER, first to last: the places stand still, and by each his face, the number on its cloth, his name; a pass
+     is seen as one going by another. The one in front of you and the one behind you say how far. A field longer than its room (--rh-rows)
      shows the first three and those about you. */
   function order(u) {
     if (!u.racers) return; const t = performance.now(), n = R.racers.length; if (n < 3) return;
     if (!ui.order.firstChild) for (const r of R.racers) {
-      const e = r.row = document.createElement("p"); e.className = r.key === R.me ? "you" : ""; e.innerHTML = "<i></i><em></em><u></u><span>" + esc(r.label) + "</span><b></b>"; const c = css(r.color);
-      e.children[2].textContent = r.num == null ? "" : r.num; e.children[2].style.cssText = "background:" + c + ";color:" + (dark(c) ? "#fff" : INK); ui.order.appendChild(e); r.at = 0; R.tOrder = 0;
+      const e = r.row = document.createElement("p"); e.className = r.key === R.me ? "you" : ""; e.innerHTML = "<em></em><u></u><span>" + esc(r.label) + "</span><b></b>"; const c = css(r.color);
+      e.children[1].textContent = r.num == null ? "" : r.num; e.children[1].style.cssText = "background:" + c + ";color:" + (dark(c) ? "#fff" : INK); ui.order.appendChild(e); R.tOrder = 0;
     }
     if (t - R.tOrder < 220) return; R.tOrder = t;
     const most = parseInt(getComputedStyle(ui.root).getPropertyValue("--rh-rows")) || 99, L = R.racers.filter((r) => u.racers[r.key] && u.racers[r.key].place).sort((a, b) => u.racers[a.key].place - u.racers[b.key].place), m = L.findIndex((r) => r.key === R.me);
     let seen = L; if (L.length > most) { const at = clamp(m < 0 ? 0 : m - ((most - 3) >> 1), 3, L.length - (most - 3)); seen = L.slice(0, 3).concat(L.slice(at, at + most - 3)); }
     ui.order.style.setProperty("--n", seen.length);
+    const slots = seen.map((r) => u.racers[r.key].place), sig = slots.join();
+    if (R.slots !== sig || !ui.order.querySelector("i")) { R.slots = sig; ui.order.querySelectorAll("i").forEach((e) => e.remove()); slots.forEach((p, k) => { const e = document.createElement("i"); e.textContent = p; e.className = "m" + p + (m >= 0 && p === u.place ? " me" : ""); e.style.setProperty("--k", k); ui.order.appendChild(e); }); R.mySlot = u.place; }
+    else if (m >= 0 && R.mySlot !== u.place) { R.mySlot = u.place; ui.order.querySelectorAll("i").forEach((e) => e.classList.toggle("me", +e.textContent === u.place)); }
     for (const r of R.racers) {
       const k = seen.indexOf(r), e = r.row; if (!e) continue; e.classList.toggle("off", k < 0); if (k < 0) continue;
-      const p = u.racers[r.key].place; e.style.setProperty("--k", k); if (r.at !== p) { r.at = p; write(e.children[0], String(p)); e.dataset.p = p; }
-      if (r.pic && !r.small) { r.small = disc(Object.assign({}, r, { num: null }), 24, false); e.children[1].replaceChildren(r.small); }
-      const g = p === u.place - 1 ? u.ahead : p === u.place + 1 ? u.behind : null; write(e.children[4], g == null ? "" : typeof g === "number" ? (p > u.place ? "+" : "−") + Math.abs(g).toFixed(2) : g);
+      const p = u.racers[r.key].place; e.style.setProperty("--k", k);
+      if (r.pic && !r.small) { r.small = disc(Object.assign({}, r, { num: null }), 24, false); e.children[0].replaceChildren(r.small); }
+      const g = p === u.place - 1 ? u.ahead : p === u.place + 1 ? u.behind : null; write(e.children[3], g == null ? "" : typeof g === "number" ? (p > u.place ? "+" : "−") + Math.abs(g).toFixed(2) : g);
     }
   }
 

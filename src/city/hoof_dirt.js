@@ -19,7 +19,7 @@
   const N = 900, R = Math.random, lin = (c, k) => Math.pow(((c >> k) & 255) / 255, 2.1);
   //           how many   how big   colours                       dust
   const KIND = {
-    track: { n: 9, s: .058, c: [0x3b2a1d, 0x4b3625, 0x2f2118], dust: .5, dc: 0x8d7355 },
+    track: { n: 12, s: .058, c: [0x4a3a2b, 0x5a4734, 0x3b2d21], dust: .5, dc: 0x8d7355 },
     sand: { n: 8, s: .030, c: [0xa88a5e, 0xb99a6c, 0x917650], dust: 1, dc: 0xb9a27c },
     dirt: { n: 6, s: .046, c: [0x4a3828, 0x5d4732, 0x3a2b1f], dust: .8, dc: 0x9a8264 },
     grass: { n: 5, s: .055, c: [0x3a2c1c, 0x46552a, 0x32411f], dust: 0 },
@@ -50,7 +50,7 @@
     for (let k = 0; k < n; k++) {
       const i = at; at = (at + 1) % N; const back = .4 + R() * 4.2 * f, up = 1.4 + R() * R() * 5.4 * f + R() * 1.2, side = (R() - .5) * 2.8, c = K.c[(R() * 3) | 0], e = .8 + .4 * R(), j = i * 4;
       A.iFrom.array[j] = x + (R() - .5) * .14; A.iFrom.array[j + 1] = y + .04; A.iFrom.array[j + 2] = z + (R() - .5) * .14; A.iFrom.array[j + 3] = now + R() * .03;
-      A.iVel.array[j] = -fx * back - fz * side; A.iVel.array[j + 1] = up; A.iVel.array[j + 2] = -fz * back + fx * side; A.iVel.array[j + 3] = K.s * big * (.45 + 1.1 * R() * R());
+      A.iVel.array[j] = -fx * back - fz * side; A.iVel.array[j + 1] = up; A.iVel.array[j + 2] = -fz * back + fx * side; A.iVel.array[j + 3] = K.s * big * (.26 + 1.0 * Math.pow(R(), 3));
       A.iCol.array[i * 3] = lin(c, 16) * e; A.iCol.array[i * 3 + 1] = lin(c, 8) * e; A.iCol.array[i * 3 + 2] = lin(c, 0) * e;
     }
     if (n) { A.iFrom.needsUpdate = A.iVel.needsUpdate = A.iCol.needsUpdate = true; last = now; mesh.visible = true; }
