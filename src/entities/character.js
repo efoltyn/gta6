@@ -5180,7 +5180,7 @@
      A new field needs no place here to work; one that many bodies get belongs here. */
   function Rig() {
     this._aa = this._ab = this._abSpd = this._aimHold = this._animAt = this._armCarry = this._armGear = this._armGearZ = this._armP = this._armT =
-    this._armV = this._armW = this._autoLod = this._badTeeth = this._bareNeck = this._bladeNeck = this._nodX = this._nodZ = this._weldV = this._bodyVol = this._bp = this._bpLp = this._bpN =
+    this._armV = this._armW = this._autoLod = this._badTeeth = this._bareNeck = this._bladeNeck = this._bodyVol = this._bp = this._bpLp = this._bpN =
     this._bpNf = this._bpNn = this._cb = this._clothFitDone = this._clothesKey = this._clothesMat = this._combatKit = this._compMeshes =
     this._compRecipe = this._detailKit = this._detailShades = this._dutyKit = this._earAt = this._earK = this._fa = this._faceActor = this._faceIx =
     this._faceOrphan = this._faceOv = this._facePoseP = this._faceReg = this._ffY = this._fitOn = this._fw = this._gFeetNow = this._gFootW =
