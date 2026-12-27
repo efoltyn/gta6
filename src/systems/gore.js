@@ -542,11 +542,13 @@
     "attribute vec4 aClip;",
     "uniform float uTime;",
     "varying vec2 vUv;",
+    "varying vec2 vB;",        // where its cell starts, 1 = a smear
     "varying vec4 vS;",        // threshold, dry, alpha, thickness
     "varying vec3 vN; varying vec3 vTx; varying vec3 vTy; varying vec3 vView;",
     "varying vec2 vF; varying vec4 vC; varying vec4 vG;",      // vG: the ground's metres, half a quad in metres, aCell.z
     "void main() {",
     "  vUv = aCell.z < -9.0 ? uv : aCell.xy + (aCell.y > 0.49 ? 0.5 : 0.25) * uv;",
+    "  vB = vec2(aCell.x, aCell.z > -9.0 && aCell.y < 0.01 && abs(aCell.x - 0.375) > 0.3 ? 1.0 : 0.0);",
     "  float age = max(0.0, uTime - aTime.x);",
     "  float g = aTime.y > 0.0 ? clamp(age / aTime.y, 0.0, 1.0) : 1.0;",
     "  g = aTime.w + (1.0 - aTime.w) * (1.0 - pow(1.0 - g, 2.2));",   // gush, then a slow creep, then stop
@@ -580,16 +582,19 @@
   const LD_FS = [
     "uniform sampler2D uMap; uniform vec3 uSun;",
     "uniform float uLight;",
-    "varying vec2 vUv; varying vec4 vS;",
+    "varying vec2 vUv; varying vec2 vB; varying vec4 vS;",
     "varying vec3 vN; varying vec3 vTx; varying vec3 vTy; varying vec3 vView;",
     "varying vec2 vF; varying vec4 vC; varying vec4 vG;",
     "void main() {",
-    "  vec4 t = texture2D(uMap, vUv);",
     // every lookup before the discard/branches: implicit-lod reads want uniform flow
-    "  float gx = texture2D(uMap, vUv + vec2(1.0 / 256.0, 0.0)).r - t.r;",
-    "  float gy = texture2D(uMap, vUv + vec2(0.0, 1.0 / 256.0)).r - t.r;",
     "  float grit = texture2D(uMap, vG.xy * 1.7).g;",
     "  float n1 = texture2D(uMap, vG.xy * 0.42).b - 0.5, n2 = texture2D(uMap, vG.xy * 1.9 + 0.37).b - 0.5, n3 = texture2D(uMap, vG.xy * 6.3 + 0.71).b - 0.5;",
+    // nobody is dragged along a ruler: a smear wanders over its ground, swells and thins (it is drawn narrower for it)
+    "  float lu = (vUv.x - vB.x) * 8.0 - 1.0;",
+    "  vec2 at = vUv + vec2(vB.y * 0.125 * (clamp(lu * (1.45 + 1.5 * n2) + 1.1 * n1 + 0.8 * n2, -0.98, 0.98) - lu), 0.0);",
+    "  vec4 t = texture2D(uMap, at);",
+    "  float gx = texture2D(uMap, at + vec2(1.0 / 256.0, 0.0)).r - t.r;",
+    "  float gy = texture2D(uMap, at + vec2(0.0, 1.0 / 256.0)).r - t.r;",
     "  float specks = step(vG.w, -9.0), thr = vS.x, f = mix(t.r, t.a, specks), hq = max(vG.z, 0.004);",
     "  float pool = step(0.5, vG.w), soak = pool > 0.5 ? vG.w - 1.0 : -vG.w - 10.0 * specks;",
     // the ground's shape in the pool's edge: bays a hand deep, tongues of two
@@ -647,7 +652,7 @@
     "    float fres = pow(1.0 - max(dot(N, V), 0.0), 3.0);",
     "    float lip = pool * smoothstep(0.05, 0.4, rim) * (1.0 - smoothstep(0.4, 1.0, rim));",
     // the sky in it, more the lower you look across it
-    "    float sky = wet * c * smoothstep(0.0, 0.6, body) * (0.09 + 1.1 * fres * fres + 0.75 * fres) * mix(0.3, 2.2, smoothstep(0.46, 0.6, mir));",
+    "    float sky = wet * c * mix(smoothstep(0.0, 0.6, body), 0.45 + 0.55 * rim, pool) * min(0.34, (0.05 + 1.1 * fres * fres + 0.5 * fres) * mix(0.35, 1.6, smoothstep(0.42, 0.7, mir)));",
     "    addGlint = (wet * c * (vec3(0.95, 0.86, 0.78) * spec + vec3(0.068, 0.05, 0.045) * lip) + vec3(0.62, 0.68, 0.74) * sky) * uLight;",
     "  }",
     // (light on light adds as light does, not as paint: a sheen greys the red, it does not turn it pink)
@@ -3583,8 +3588,8 @@
     const mx = w.x - w.lx, mz = w.z - w.lz, l = Math.hypot(mx, mz);
     if (l < 0.09 + Math.min(0.26, 0.13 * w.slid)) return;
     const x = (w.x + w.lx) / 2, z = (w.z + w.lz) / 2; w.lx = w.x; w.lz = w.z; w.slid += l;
-    if (w.wipe < 0.2 || l > 1.2 || dist2Cam(x, z) > 50 * 50) return;
-    w.wipe -= 0.04 + 0.35 * l;
+    if (w.wipe < 0.05 || l > 1.2 || dist2Cam(x, z) > 50 * 50) return;
+    const ink = w.wipe; w.wipe *= Math.exp(-0.42 * l);
     const sy0 = seatY, ss0 = seatSolid, q = w.run; seatY = fy + 0.05; seatSolid = true;
     try {
       // straight on, it is one long mark and not a row of short ones
@@ -3592,8 +3597,8 @@
       if (q && q.rec.slot >= 0 && Math.abs(q.fy - fy) < 0.03 && L > q.L && L < 1.1 && (X * q.dx + Z * q.dz) / L > 0.985 && (mx * q.dx + mz * q.dz) / l > 0.95) {
         q.L = L; q.dx = X / L; q.dz = Z / L; drawOut(q.rec, (w.x + q.x0) / 2, (w.z + q.z0) / 2, q.w, L + 0.16, q.dx, q.dz);
       } else {
-        const wide = 0.09 + Math.random() * 0.06 + 0.1 * Math.min(1, w.out / 300);
-        const rec = layStain(x, z, CELL_WIPE, wide, l + 0.16, mx / l, mz / l, { growT: 0.05, grow0: 0.6, dryT: 26, thick: 0.3 + 0.5 * w.wipe, thr: 0.08 + 0.5 * (1 - w.wipe), alpha: 0.9, broken: 0.15 });
+        const wide = 0.14 + Math.random() * 0.09 + 0.14 * Math.min(1, w.out / 300);
+        const rec = layStain(x, z, CELL_WIPE, wide, l + 0.16, mx / l, mz / l, { growT: 0.05, grow0: 0.6, dryT: 26, thick: 0.2 + 0.6 * ink, thr: 0.08 + 0.55 * (1 - ink), alpha: 0.55 + 0.4 * ink, broken: 0.15 });
         w.run = rec ? { rec, x0: w.x - mx, z0: w.z - mz, L: l, dx: mx / l, dz: mz / l, w: wide, fy } : null;
       }
     } finally { seatY = sy0; seatSolid = ss0; }
@@ -4789,6 +4794,20 @@
     e.wetAdd = 0;
     e.dryAt = plumeClock;
   }
+  // WHAT A POOL HAS SPREAD OVER IS IN IT: the drops and the little pools under it are its own blood now
+  // (each kept its rim, and lay in the big one like a ring on a table)
+  function drown(e, out, along) {
+    const nx = e.edge ? e.enx : 1, nz = e.edge ? e.enz : 0;
+    for (let i = 0; i < glHi; i++) {
+      const gr = GLR[i]; if (gr < 0 || gr > out * 0.7 || i === e.i) continue;
+      const dx = GLX[i] - e.cx, dz = GLZ[i] - e.cz, u = (dx * nx + dz * nz) / (out - gr), w = (dz * nx - dx * nz) / (along - gr);
+      if (u * u + w * w > 0.9) continue;
+      const o = GL[i], old = o.rec;
+      if (!glLive(o) || Math.abs(o.y - e.y) > 0.03 || (o.corpsePool && o.actor && o.actor !== e.actor)) continue;
+      e.v += o.v; glOff(o);
+      const k = splats.indexOf(old); if (k >= 0) { freeSlick(old); splats.splice(k, 1); }
+    }
+  }
   // a spot's drawn shape from its volume (and the slope it is on)
   function glShape(e) {
     if (e.edge) return edgeShape(e);
@@ -4848,7 +4867,7 @@
       for (let w = 0, best = R * 0.95; w < 4; w++) if (STOP.k[w] === 2 && STOP.d[w] < best) { best = STOP.d[w]; e.edgeW = w; e.edgeD = STOP.d[w]; e.edgeY = STOP.h[w]; }
     }
     rec.grow = rec.max = R;
-    e.r = R; e.cx = cx; e.cz = cz; e.k = k; glPut(e);
+    e.r = R; e.cx = cx; e.cz = cz; e.k = k; glPut(e); drown(e, R, R);
     GROUND_AUDIT.resized++;
     // past STEEP the slope does not hold it: what it will not hold runs on down
     // (ground that drinks takes it in where it lies: only a hard slope sheds a run)
@@ -4890,7 +4909,7 @@
       clipGroundSlot(rec.slot, cx, cz, m.position.y - landLift(s), rad, rad, s, true);
     }
     rec.grow = rec.max = R;
-    e.r = R; e.ro = ro; e.k = EDGE_LONG; e.cx = cx; e.cz = cz; glPut(e);
+    e.r = R; e.ro = ro; e.k = EDGE_LONG; e.cx = cx; e.cz = cz; glPut(e); drown(e, ro, along);
     GROUND_AUDIT.resized++;
   }
   // turn a single drop's spot into a pool (its mark's slot goes back, the pool takes one)
@@ -5311,7 +5330,7 @@
       len = lo;
       if (len < 0.4) return null;
     }
-    return layStain(x0 + dx * len * 0.5, z0 + dz * len * 0.5, CELL_SMEAR, (width || 0.55 + Math.random() * 0.25) / 0.85, len / 0.96, dx, dz,
+    return layStain(x0 + dx * len * 0.5, z0 + dz * len * 0.5, CELL_SMEAR, (width || 0.55 + Math.random() * 0.25) / 0.65, len / 0.96, dx, dz,
       { streak: true, growT: Math.min(0.45, len * 0.12), grow0: 0, dryT: 30, thick: 0.85, thr: 0.06, broken: 0.25, len: len, x0: x0, z0: z0 });
   }
   /* layStain(x, z, cell, w, l, dx, dz, o) — one mark of a given shape, w wide
@@ -5986,13 +6005,13 @@
   const VD_VS = [
     "uniform vec4 uCell; uniform vec4 uT; uniform vec4 uFx;",
     "uniform vec3 uTx; uniform vec3 uTy; uniform float uTime;",
-    "varying vec2 vUv; varying vec4 vS;",
+    "varying vec2 vUv; varying vec2 vB; varying vec4 vS;",
     "varying vec3 vN; varying vec3 vTx; varying vec3 vTy; varying vec3 vView;",
     // LD_FS's wall clip: a projected piece is already cut to its host's triangles
     "varying vec2 vF; varying vec4 vC; varying vec4 vG;",
     "void main() {",
     "  vF = vec2(0.0); vC = vec4(-1e4, 1e4, -1e4, 1e4); vG = vec4(position.xz + position.yy, 0.2, 0.0);",
-    "  vUv = uCell.xy + uCell.zw * uv;",
+    "  vUv = uCell.xy + uCell.zw * uv; vB = vec2(0.0);",
     "  float age = max(0.0, uTime - uT.x);",
     "  float g = uT.y > 0.0 ? clamp(age / uT.y, 0.0, 1.0) : 1.0;",
     "  g = uT.w + (1.0 - uT.w) * (1.0 - pow(1.0 - g, 2.2));",
@@ -7688,7 +7707,7 @@
     const sp = Math.hypot(V[0], V[2]), dx = sp > 0.05 ? V[0] / sp : 1, dz = sp > 0.05 ? V[2] / sp : 0;
     if (!e.lay) { e.lay = 1; e.ox = P[0]; e.oz = P[2]; layStain(P[0] + dx * 0.05, P[2] + dz * 0.05, CELL_SPLAT[0], 0.20 + 0.05 * Math.min(3, e.hit), 0.26 + 0.09 * Math.min(4, sp + e.hit * 0.5), dx, dz, { growT: 0.1, grow0: 0.4, dryT: 30, thick: 0.75 }); return; }
     const gx = P[0] - e.ox, gz = P[2] - e.oz, gone = Math.hypot(gx, gz);
-    if (gone > 0.22 && e.lay < 9) { e.lay++; layStain((P[0] + e.ox) / 2, (P[2] + e.oz) / 2, CELL_SMEAR, 0.07 + 0.05 * Math.random(), gone * 1.5, gx / gone, gz / gone, { growT: 0.1, grow0: 0.3, dryT: 26, thick: 0.6, thr: 0.07, broken: 0.4 }); e.ox = P[0]; e.oz = P[2]; }
+    if (gone > 0.22 && e.lay < 9) { e.lay++; layStain((P[0] + e.ox) / 2, (P[2] + e.oz) / 2, CELL_SMEAR, 0.10 + 0.07 * Math.random(), gone * 1.5, gx / gone, gz / gone, { growT: 0.1, grow0: 0.3, dryT: 26, thick: 0.6, thr: 0.07, broken: 0.4 }); e.ox = P[0]; e.oz = P[2]; }
   }
 
   /* ---- SCRAPS: skull, scalp, rags, plaster -----------------------------------

@@ -9,7 +9,7 @@
            h        fall: metres
            keys     sever: comma list of la,ra,ll,rl,la_low,ra_low,ll_low,rl_low,head
            wall     metres of open floor behind him to a wall (none by default)
-           ground   flat | kerb | slope | steps
+           ground   flat | kerb | steps (steps=7 of them, he stands near the top)
            who      a cast spec as in the humans kit
            seed     another man, another fall
    probe: how he went down, where he lies, how long it took, blood out of him. */
@@ -22,6 +22,21 @@ CBZ.lab.kit("deaths", {
     "src/systems/wounds.js", "src/systems/gore.js", "src/systems/bodygore.js", "src/systems/reactions.js", "src/systems/gunfx.js", "src/systems/impactbus.js", "src/systems/volfx.js", "src/city/crashfx.js", "src/systems/childsafe.js"],
   symbols: ["human", "animChar", "cityOutfitCatalog", "cityApplyClothes", "body", "bodyFall", "cityRagdoll", "vitals", "gore", "bodyWound"],
   params: { how: "torso", run: 0, from: 0, ground: "flat", who: "m-average-2-street-34~short^stubble" },
+  // tools/lab/run.mjs --films deaths
+  films: {
+    "chest-shot": { q: "how=torso&seed=2", t: [0.367, 0.7, 1.4, 2.3, 6], cam: "at:2.6,1.3,1.9:0,0.7,-0.15", size: [400, 400] },
+    "sniper-head": { q: "how=sniperhead&seed=4", t: [0.367, 0.45, 0.65, 0.95, 1.4, 5], cam: "at:2.6,1.5,1.9:0,0.75,-0.3", size: [400, 400] },
+    "shotgun-head": { q: "how=shothead&dist=1.6&seed=2", t: [0.38, 0.45, 0.6, 0.9, 3.5, 14], cam: "at:2.3,1.6,1.8:0.15,0.75,-0.1", size: [400, 400] },
+    "roof-fall": { q: "how=fall&h=14&seed=2", t: [1.45, 1.5, 1.6, 2.4, 15, 60], cam: "at:1.6,2.2,2.2:0.6,0,0.6", size: [400, 360] },
+    "grenade-beside": { q: "how=nade&dist=1.6&seed=5", t: [0.4, 0.55, 0.8, 1.2, 2, 5], cam: "at:3.2,1.7,2.6:0,0.6,-0.9", size: [800, 720], cell: 400 },
+    "grenade-centre": { q: "how=nade&dist=0.4&seed=2", t: [0.367, 0.45, 0.6, 0.9, 1.4, 5], cam: "at:3.4,2.0,3.0:0,0.7,-0.7", size: [800, 720], cell: 400 },
+    "knife-wound": { q: "how=cut&live=1&seed=2", t: [0.5, 1, 1.8, 3, 6], cam: "at:0.75,1.4,1.45:0,1.05,0", size: [480, 480] },
+    "lost-limb": { q: "how=sever&keys=la,rl_low&seed=2", t: [0.383, 0.5, 0.8, 1.4, 2.4, 6], cam: "at:2.2,1.4,1.7:0,0.65,-0.1", size: [400, 400] },
+    "holding-wound": { q: "how=hurt&zones=belly", t: [0.5, 0.8, 1.2, 2.5, 5], cam: "at:0.7,1.45,1.6:0,1.05,0", size: [380, 480] },
+    "on-stairs": { q: "how=torso&ground=steps&steps=14&seed=2", t: [0.367, 0.7, 1.4, 2.3, 6], cam: "at:3.4,3.4,0.6:0,1.5,-2.6", size: [400, 400] },
+    "against-wall": { q: "how=belly&wall=0.45&seed=3", t: [0.367, 0.7, 1.4, 2.3, 6], cam: "at:2.6,1.3,1.9:0,0.6,-0.2", size: [400, 400] },
+    "rifle-wall": { q: "how=rifle&wall=1.3&seed=3", t: [0.367, 0.45, 0.7, 1.3, 2.4, 6], cam: "at:2.7,1.45,1.5:0,0.8,-0.5", size: [400, 400] },
+  },
   duration: 6,
   setup: function (W, P) {
     const SKIN = [0xf3d2bd, 0xe8b996, 0xd4a07a, 0xb98262, 0x9a6648, 0x7a4c34, 0x5c3826, 0x3e271b];
@@ -35,7 +50,8 @@ CBZ.lab.kit("deaths", {
     const deck = function (x0, x1, z0, z1, y) { (CBZ.platforms || (CBZ.platforms = [])).push({ minX: x0, maxX: x1, minZ: z0, maxZ: z1, top: y }); if (CBZ.markPlatformsDirty) CBZ.markPlatformsDirty(); };
     if (P.wall != null) { const m = box(0, 1.6, -(+P.wall) - 0.1, 9, 3.2, 0.2, 0xb9b2a4); solid(m, 9, 0.2); }
     if (P.ground === "kerb") { box(0, 0.07, -3.4, 14, 0.14, 6.6, 0xa7a6a0); deck(-7, 7, -6.7, -0.1, 0.14); }
-    if (P.ground === "steps") for (let i = 0; i < 7; i++) { const top = 0.17 * (i + 1); box(0, top / 2, -0.3 - 0.3 * i - 1.5, 6, top, 3.0, 0xaeaca6); deck(-3, 3, -0.3 - 0.3 * i - 3.0, -0.3 - 0.3 * i, top); }
+    const N = +P.steps || 7;
+    if (P.ground === "steps") for (let i = 0; i < N; i++) { const top = 0.17 * (i + 1); box(0, top / 2, -0.3 - 0.3 * i - 1.5, 6, top, 3.0, 0xaeaca6); deck(-3, 3, -0.3 - 0.3 * i - 3.0, -0.3 - 0.3 * i, top); }
 
     const f = String(P.who).replace(/[@~^].*$/, "").split("-"), sex = f[0] === "f" ? "f" : "m", si = (+f[2] || 0) & 7;
     const look = { build: sex, physique: f[1] || "average", skin: SKIN[si], hair: HAIR[(si * 3) % 8], longHair: sex === "f", age: f[4] ? +f[4] : 30 };
@@ -47,7 +63,7 @@ CBZ.lab.kit("deaths", {
     // (nobody starts to bandage himself with whoever did it still there)
     if (CBZ.vitals) CBZ.vitals.on("city", { safe: () => P.safe === "1" });
     const run = +P.run || 0; ch.group.rotation.y = run ? Math.PI / 2 : 0;
-    W.t0 = +P.at || 0.35; ch.group.position.set(run ? -run * W.t0 : 0, P.ground === "steps" ? (CBZ.floorAt ? CBZ.floorAt(0, -1.6) : 0) : 0, P.ground === "steps" ? -1.6 : P.ground === "kerb" ? -0.55 : 0);
+    W.t0 = +P.at || 0.35; ch.group.position.set(run ? -run * W.t0 : 0, P.ground === "steps" ? 0.17 * (N - 2) : 0, P.ground === "steps" ? -0.3 * (N - 2) - 0.1 : P.ground === "kerb" ? -0.55 : 0);
     a._mv = { vx: 0, vz: 0 };
     CBZ.onUpdate(22, function (dt) {
       if (a.dead) return;
@@ -92,12 +108,12 @@ CBZ.lab.kit("deaths", {
     if (how === "nade") { const d = P.dist != null ? +P.dist : 0.4, x = a.pos.x - d * Math.sin(ang + Math.PI), z = a.pos.z - d * Math.cos(ang + Math.PI);
       if (CBZ.detonate) CBZ.detonate(x, 0.12, z, "grenade", { byPlayer: true }); else CBZ.cityExplosion(x, z, { power: 1, radius: 7, y: 0.12, byPlayer: true, ordnance: "grenade" }); return; }
     if (how === "fall") { a.pos.y = +P.h || 14; const ok = CBZ.ragdollThrow(a, { vx: 0.5, vy: 0, vz: 0.6, wx: 0.9 * W.rnd(1, 7), wz: 0.7 * W.rnd(2, 7), loose: 1 }); W.event("fall", "thrown " + ok); return; }
-    const blade = function (part, dy, zone, slash) { const p = joint(part, dy); p.x -= dir.x * 0.13; p.z -= dir.z * 0.13;
+    const blade = function (part, dy, zone, slash) { const p = part.isVector3 ? part : joint(part, dy); if (part !== p) { p.x -= dir.x * 0.13; p.z -= dir.z * 0.13; }
       if (CBZ.verbs && CBZ.verbs.noteHole) CBZ.verbs.noteHole(a, zone, p);
       CBZ.vitals.wound(a, { kind: slash ? "slash" : "stab", point: p, zone: zone, dirX: dir.x, dirZ: dir.z, fromX: a.pos.x - dir.x, fromZ: a.pos.z - dir.z }); CBZ.bodyWound(a, p, { melee: "blade", bladeMm: 34, slash: !!slash, dir: dir }); CBZ.gore.spray(p, 0.5, dir, { exit: false, melee: "blade" }); return p; };
     if (how === "sever" || how === "behead") { const keys = how === "behead" ? ["head"] : String(P.keys || "la,rl_low").split(","), p = joint(ch.neck, how === "behead" ? 0.05 : -0.2);
       K.die(W, { fromX: a.pos.x - dir.x, fromZ: a.pos.z - dir.z, dir: dir, force: 5, melee: "blade", point: p, byPlayer: true }, "stabbed"); for (const k of keys) CBZ.goreSever(a, k, { dir: dir }); return; }
-    if (how === "stab" || how === "bleed" || how === "cut") { blade(ch.neck, -0.42, "abdomen", how === "cut"); W.at(CBZ.lab.t + 0.35, function () { blade(ch.neck, -0.3, "chest", how === "cut"); }); W.at(CBZ.lab.t + 0.75, function () { blade(ch.neck, -0.5, "abdomen", false); }); W.hit = false; return; }
+    if (how === "stab" || how === "bleed" || how === "cut") { const low = ch.body.worldToLocal(blade(ch.neck, -0.42, "abdomen", how === "cut")); W.at(CBZ.lab.t + 0.35, function () { blade(ch.neck, -0.3, "chest", how === "cut"); }); W.at(CBZ.lab.t + 0.75, function () { low.x += 0.03; low.y -= 0.02; blade(ch.body.localToWorld(low), 0, "abdomen", false); }); W.hit = false; return; }
     if (how === "hurt") {
       // shot and alive: zones=belly,leg (any of belly, chest, neck, arm, leg)
       const Z = { belly: [ch.neck, -0.42, "abdomen"], chest: [ch.neck, -0.26, "chest"], neck: [ch.neck, 0.04, "neck"], arm: [ch.parts.la, -0.16, "armL"], leg: [ch.parts.rl, -0.2, "legL"] };

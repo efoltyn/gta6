@@ -9,6 +9,9 @@
      node tools/lab/run.mjs --all                              every kit: boot ms, scripts, verdict
      node tools/lab/run.mjs --kit standoff --json              the whole probe as JSON
      node tools/lab/run.mjs --kit person-chair --boot-only     just the boot (ms, scripts, errors)
+     node tools/lab/run.mjs --films deaths,windscreen --out DIR            every film these kits list, one filmstrip each: DIR/<name>-after.jpg
+         --only a,b    just these    --as before    the end of the file names    --t, --cam, --size: other moments, another place, bigger
+         --tree DIR    the game of another checkout under this checkout's lab: the same films of an older game
 
    --keep leaves the Chrome up and reuses it next time (state in os.tmpdir()),
    which is how a builder iterates: ~0.3-1 s a run after the first.
@@ -84,12 +87,56 @@ export async function runKit(B, origin, kit, opts = {}) {
   } finally { await pg.closeTarget(); }
 }
 
+/* A KIT'S FILMS: kit.films = { name: { q, t: [s, ..], cam, size: [w, h], cell, cols } }.
+   Every moment at one camera (kit:<name> goes with somebody), side by side in one picture. */
+const LAB_FILE = /^\/(lab\.html$|src\/lab\/(?!deps\.json$))/;
+async function films(kits) {
+  const tree = arg("--tree") ? path.resolve(arg("--tree")) : null, dir = path.resolve(arg("--out", path.join(os.homedir(), "harness/out/gta6/lab/films"))), end = arg("--as", tree ? "before" : "after"), only = arg("--only") ? arg("--only").split(",") : null;
+  mkdirSync(dir, { recursive: true });
+  const srv = await serve(tree || ROOT, tree ? (rel) => LAB_FILE.test(rel) ? ROOT : null : null), { B, borrowed } = await chrome();
+  let bad = 0;
+  try {
+    for (const kit of kits) {
+      const src = await B.newPage(); await src.send("Page.navigate", { url: new URL("lab.html?kit=" + kit, srv.origin).href });
+      let list = null; for (let i = 0; i < 1200 && !list; i++) { list = await src.evl("window.__lab && __lab.boot ? (__lab.kit && __lab.kit.films) || {} : null", 60e3).catch(() => null); if (!list) await new Promise((r) => setTimeout(r, 50)); }
+      await src.closeTarget();
+      for (const name in list || {}) {
+        if (only && !only.includes(name)) continue;
+        const F = Object.assign({}, list[name]), big = arg("--size"); if (big) { F.size = big.split("x").map(Number); F.cell = 0; } if (arg("--t")) F.t = arg("--t").split(",").map(Number); if (arg("--cam")) F.cam = arg("--cam");
+        const [w, h] = F.size, cell = F.cell || w, cols = Math.min(F.t.length, F.cols || 99), t0 = Date.now(), pg = await B.newPage();
+        try {
+          await pg.send("Page.navigate", { url: new URL("lab.html?kit=" + kit + "&" + (F.q || ""), srv.origin).href });
+          let up = null; for (let i = 0; i < 1200 && !up; i++) { up = await pg.evl("window.__lab && __lab.boot ? { ready: __lab.ready, error: __lab.error } : null", 60e3).catch(() => null); if (!up) await new Promise((r) => setTimeout(r, 50)); }
+          if (!up || !up.ready) throw new Error("no start: " + (up && up.error));
+          await pg.evl("window.__film = []");
+          for (const t of F.t) {
+            await pg.evl(`__lab.runTo(${t})`, 300e3);
+            const e = await pg.evl(`(() => { const r = __lab.capture(${JSON.stringify(F.cam || "3q")}, ${w}, ${h}, "image/png"); if (r.url) __film.push(r.url); return r.error || ""; })()`, 300e3);
+            if (e) throw new Error(e);
+          }
+          const url = await pg.evl(`(async () => {
+            const C = ${cell}, R = Math.round(${h} * C / ${w}), n = __film.length, cols = ${cols}, c = document.createElement("canvas"), x = (c.width = C * cols, c.height = R * Math.ceil(n / cols), c.getContext("2d"));
+            x.imageSmoothingQuality = "high";
+            for (let i = 0; i < n; i++) { const m = new Image(); m.src = __film[i]; await m.decode(); x.drawImage(m, (i % cols) * C, Math.floor(i / cols) * R, C, R); }
+            return c.toDataURL("image/jpeg", 0.9);
+          })()`, 120e3);
+          const file = path.join(dir, name + "-" + end + ".jpg"); writeFileSync(file, Buffer.from(url.split(",")[1], "base64"));
+          const p = await pg.evl("__lab.probe()", 60e3);
+          console.log(`${name.padEnd(18)} ${((Date.now() - t0) / 1000).toFixed(0).padStart(3)} s  ${file}  ${p.summary}${p.errors && p.errors.length ? "\n   ERRORS " + p.errors.slice(0, 4).join(" | ") : ""}`);
+        } catch (e) { bad++; console.log(name.padEnd(18) + " FAILED: " + String(e.message || e).slice(0, 300)); } finally { await pg.closeTarget(); }
+      }
+    }
+  } finally { srv.close(); if (borrowed || !flag("--keep")) await B.close().catch(() => {}); }
+  return bad;
+}
+
 function fmtEvents(ev, max = 40) {
   return (ev || []).slice(0, max).map((e) => `  ${String(e.t.toFixed(2)).padStart(6)} s  ${e.who}: ${e.what}`).join("\n");
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   buildManifest();                          // a stale manifest would load the wrong scripts
+  if (arg("--films")) process.exit((await films(arg("--films").split(","))) ? 1 : 0);
   const kits = flag("--all") ? listKits() : [arg("--kit", "person-chair")];
   const srv = await serve(ROOT);
   const { B, borrowed, launchMs } = await chrome();

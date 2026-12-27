@@ -113,7 +113,7 @@
     tank:     T({ fire: 1.45, core: 1.35, fireSize: 1.2, rise: 1.35, smoke: 1.25, tone: [0.16, 0.15, 0.138],
                   dust: 1.75, frag: 1.5, sparks: 1.65, embers: 1.1, column: 0, mushroom: true, fires: 0, decal: 1.0, light: 1.55 }),
     grenade:  T({ fire: 0.85, core: 1.05, fireSize: 0.86, rise: 0.72, smoke: 0.68, tone: [0.135, 0.135, 0.142],
-                  dust: 1.45, frag: 1.85, sparks: 2.0, embers: 0.85, column: 0, fires: 0, decal: 0.7, light: 0.9 }),
+                  dust: 1.45, frag: 1.85, sparks: 0.6, embers: 0.85, column: 0, fires: 0, decal: 0.7, light: 0.9 }),
     c4:       T({ fire: 1.25, core: 1.35, fireSize: 1.08, smoke: 1.2, tone: [0.14, 0.136, 0.132], dust: 1.55, frag: 1.4, sparks: 1.65, dirK: 1.3, column: 0, fires: 0,
                   decal: 1.0, light: 1.4 }),
     car:      T({ fire: 1.7, core: 1.2, fireSize: 1.18, rise: 1.75, smoke: 1.55, tone: [0.042, 0.039, 0.037],
@@ -1610,7 +1610,7 @@
         const eR = L && volKg > 0 && L.ejectaR ? L.ejectaR(volKg) : (2.0 + 1.4 * S);
         const nClod = heavy
           ? Math.round(Math.min(110, (24 + 12 * sc) * (0.5 + 0.5 * q)))
-          : Math.round(Math.min(54, (14 + 14 * S * Math.max(0.7, K.frag)) * (0.5 + 0.5 * q)));
+          : Math.round(Math.min(90, (24 + 24 * S * Math.max(0.7, K.frag)) * (0.5 + 0.5 * q)));
         const wall = o.snrm || o.nrm;
         const isFiery = isFuel || isAircraft || isCar;
         V.clods(x, cy, z, nClod, {

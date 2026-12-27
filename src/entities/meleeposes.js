@@ -1921,7 +1921,7 @@
      Doubled over it, his knees going every few breaths; when the worst is past he keeps one
      hand on it for as long as it bleeds (ch._hurt). */
   function clutch(ch, D, k, passive, mv, mdt) {
-    const U = ch._clU == null ? 1 : ch._clU, z = ch.clutchZ || (ch._hurt && ch._hurt.chest > ch._hurt.gut ? "hole" : "gut"), H = ch.hole, u = (passive ? k : k * (ch.clutchW || 0.5)) * U, sw = Math.sin((ch.breath || 0) * 3.4);
+    const U = ch._clU == null ? 1 : ch._clU, H = ch.hole, z = ch.clutchZ || (ch._hurt && H && !H.leg ? "hole" : "gut"), u = (passive ? k : k * (ch.clutchW || 0.5)) * U, sw = Math.sin((ch.breath || 0) * 3.4);
     if (z === "hole" && H) {
       const sag = Math.pow(Math.max(0, Math.sin((ch.breath || 0) * 0.9 + (ch.phase || 0))), 6) * (1 - mv);
       const free = passive && !(ch.hitReact && ch.hitReact.on);

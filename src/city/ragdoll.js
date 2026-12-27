@@ -2421,10 +2421,12 @@
     for (let j = 1; j < 8; j++) if (T[o + j] >= -h) return (j - 4 - cl((T[o + j] + h) / Math.max(1e-4, T[o + j] - T[o + j - 1]), 0, 1)) * 0.175;
     return 0.6;
   }
+  // how far a point is off the floor under contact i: square to a slope, not straight up from it
+  function offFloor(s, i, x, y, z) { const n = s.gn; return (x - s.gx[i]) * n[0] + (y - s.gy[i]) * n[1] + (z - s.gz[i]) * n[2]; }
   function layHands(s, dt) {
     for (let n = 0; n < 2; n++) {
       const cap = handOf(s, n), i = s.hc[n]; if (!cap || cap.userData._planted || s.lost >> (4 + n) & 1) continue;
-      const g = s.gy[i], high = g > -1e8 ? s.p[(7 + n) * 3 + 1] - g - s.cr[i] : 9, want = 1 - cl((high - 0.02) / 0.09, 0, 1), w0 = s.hw[n];
+      const m = (7 + n) * 3, high = s.gy[i] > -1e8 ? offFloor(s, i, s.p[m], s.p[m + 1], s.p[m + 2]) - s.cr[i] : 9, want = 1 - cl((high - 0.02) / 0.09, 0, 1), w0 = s.hw[n];
       const w = s.hw[n] = w0 + cl(want - w0, -9 * dt, 9 * dt); if (!w) { if (w0) handBack(s, n); continue; }
       if (!w0) { s.hs[n] = 0; s.hr[n].copy(cap.quaternion); }
       // the ground's way up in the forearm's frame, and the back of the hand as it hangs
@@ -2435,7 +2437,7 @@
       _hq.setFromAxisAngle(_hy.set(0, 1, 0), cl(roll, -1.9, 1.9) * w); cap.quaternion.copy(s.hr[n]).premultiply(_hq);
       // the fingers go down the forearm: up or down by so much, about the hand's own width
       turn(r, 4 + n, s.hp[n * 4], s.hp[n * 4 + 1], s.hp[n * 4 + 2]);
-      const off = s.x[(4 + n) * 3 + 1] + O[1] - g, lean = handTilt(cap.geometry, s.hs[n], off / (s.hp[n * 4 + 3] || 1));
+      const c = (4 + n) * 3, off = offFloor(s, i, s.x[c] + O[0], s.x[c + 1] + O[1], s.x[c + 2] + O[2]), lean = handTilt(cap.geometry, s.hs[n], off / (s.hp[n * 4 + 3] || 1));
       const tip = cl(Math.asin(cl(-_hv.y, -1, 1)) - lean, -1.1, 1.1) * w * s.hs[n]; _hq.setFromAxisAngle(_hy.set(1, 0, 0), -tip); cap.quaternion.multiply(_hq);
       if (CBZ.charWristTwist) CBZ.charWristTwist(s.ch, n ? "r" : "l");
     }

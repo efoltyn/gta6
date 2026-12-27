@@ -44,6 +44,7 @@
      cams                     3q | side | front | back | top | wide | close |
                               follow:<name> | orbit:<yaw>:<pitch>[:distMul] | play (the game's own) |
                               at:<x,y,z>:<lx,ly,lz>
+                              kit:<name> (the kit's own: cams: { name(W, camera) })
 ============================================================ */
 (function () {
   "use strict";
@@ -294,6 +295,7 @@
     cam = String(cam || "3q");
     let m;
     if (cam === "play") return true;                         // the game's own camera, where its update left it
+    if ((m = /^kit:([\w-]+)$/.exec(cam)) && L.kit && L.kit.cams && L.kit.cams[m[1]]) { L.kit.cams[m[1]](W, c); c.updateProjectionMatrix(); c.updateMatrixWorld(true); return true; }
     if ((m = /^at:([-\d.]+),([-\d.]+),([-\d.]+):([-\d.]+),([-\d.]+),([-\d.]+)$/.exec(cam))) {
       c.position.set(+m[1], +m[2], +m[3]); c.lookAt(+m[4], +m[5], +m[6]);
     } else {

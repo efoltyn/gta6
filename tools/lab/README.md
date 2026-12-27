@@ -13,6 +13,8 @@ node tools/lab/run.mjs --kit person-chair                  # boot + run + the ki
 node tools/lab/run.mjs --kit standoff --params 'role=cop&dist=4' -v      # + the event timeline
 node tools/lab/run.mjs --kit car-chair --frames 0,1,2 --cam 3q,side      # + frames on disk (an at:x,y,z:lx,ly,lz cam keeps its commas)
 node tools/lab/run.mjs --all --keep                         # every kit; --keep reuses one Chrome (~0.1-0.7 s a kit)
+node tools/lab/run.mjs --films deaths,windscreen --out DIR   # the films a kit lists (kit.films), one filmstrip each: DIR/<name>-after.jpg; --only a,b
+node tools/lab/run.mjs --films deaths --tree ../old --out DIR # the same films of another checkout's game: DIR/<name>-before.jpg
 node tools/shot/req.mjs --preset lab --setup 'kit=person-chair' --wait   # a contact sheet across the run + the probe, via the shot pool
 node tools/testbus/submit.mjs --probe "tools/probes/lab.mjs --kit standoff --params role=gang"   # numbers on the bus
 node tools/lab/eval.mjs --kit standoff --at 1.5 --js 'return W.get("target").state()'           # poke at a live kit
@@ -53,6 +55,8 @@ By hand in a browser: `lab.html?kit=person-chair&live=1&cam=3q` (any static serv
 | `tsunami` | a coast (shelf, beach), a flat town of six real shells either side of a street to the sea, a hollow of low ground, a ridge, a hill; seven real parked cars and two dinghies on the beach. The island tsunami's water runs on it: the sea draws back, the bore comes in over the shelf, the sea holds high, falls past rest, and the land drains. The run-up is world/tsunami_runup.js (the shallow-water field the island uses), the sheet is the real disaster sea material, the wreckage world/tsunami_debris.js on the field's own current. The probe: run-up distance/elevation, deepest water, hollow vs street, every facade's waterline and ground floor, wreckage moved / cars carried / boats / piled / dragged back, land water left, frame cost | `wave` (m over rest), `draw` (m), `hold` (s), `style` (facade or none), `sea=0` (numbers only) |
 | `disaster-spectate` | the real disaster island and round engine with a small crowd; a disaster is forced, the player is killed through `CBZ.surv.hurt`, and `systems/spectator.js` takes the lens: the death orbit, the pull-back, then free flight driven by scripted keys, a mouse drag, a wheel and real TouchEvents (one finger, pinch, two-finger pan, the up button). A second disaster is forced while dead; PLAY AGAIN ends it. The probe reports the ragdoll's flight, the camera's distance from the body, the phase order and largest frame step, metres per input, the floor clamp under a 6 s dive, the director's phases after the death, the HUD read (card name + real-world scale, clock, ghost panel) and every scale seen | `first`, `second` (`none` = let the director roll the next), `die` (s), `bots` |
 | `fight` | two men, or two crowds, in the real fight code (systems/melee.js, verbs_strike.js, wrestle.js, entities/meleeposes.js) on a bare floor: left to themselves, or scripted to the tenth with `do=`. The probe lists every blow thrown and where it landed, knockdowns and who is out | `red`, `blue` (how many a side), `rw`/`bw` fists/knife/bat, `rl`/`bl` (looks), `gap` (m), `hp`/`rhp`/`bhp`, `tired`, `mercy` (s a man out cold is still kicked), `wall` (m behind blue), `track=b0` (the orbit camera stays on him), `do=0.5:r0:cross,0.9:b0:slip:left,1.6:b0:shot-gut` (blows, `miss-<blow>`, `block`, `cover`, `guard`, `shot-<part>`), `bend` |
+| `deaths` | one man shot, cut, blown up, dropped or maimed on the real body systems; `films` = the twelve deaths shown side by side | `how` (torso, sniperhead, shothead, nade, fall, sever, cut, hurt, ..), `run`, `dist`, `from`, `h`, `wall`, `ground` flat/kerb/steps, `who` |
+| `windscreen` | a real car and driver into a concrete block, unbelted: through the screen and down the road; or `ped=1`: a man crossing in front of it | `speed`, `belt`, `pass`, `wall`, `model`, `ped` |
 | `chair-tip` | one loose chair knocked over through pushables' own tip: the smallest smoke test | |
 | `empty` | the bare lab world | |
 
@@ -82,7 +86,7 @@ player `walkTo(x,z,{sprint}) stop hold`; gun `draw holster aimAt lower muzzle`; 
 street / building (see their headers). `W.add / W.get / W.at(t, fn) / W.every(fn) / W.event / W.watch`.
 
 `window.__lab`: `step(n) run(s) runTo(t) state() events() probe() capture(cam, w, h, mime) boot`.
-Cams: `3q side front back top wide close follow:<name> orbit:<yaw>:<pitch>[:distMul] at:<x,y,z>:<lx,ly,lz>`.
+Cams: `3q side front back top wide close follow:<name> orbit:<yaw>:<pitch>[:distMul] at:<x,y,z>:<lx,ly,lz> kit:<name>` (a camera of the kit's own, `cams: { name(W, camera) }`: one that goes with somebody).
 
 ## How it loads only what a kit needs
 

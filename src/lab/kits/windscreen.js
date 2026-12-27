@@ -22,6 +22,16 @@ CBZ.lab.kit("windscreen", {
     "src/city/crashdeform.js", "src/city/carseats.js", "src/city/crashcabin.js", "src/systems/childsafe.js"],
   symbols: ["human", "animChar", "cityOutfitCatalog", "cityApplyClothes", "body", "bodyFall", "vitals", "gore", "bodyWound", "carSeats", "carSeatFit", "carGlass", "carDents"],
   params: { speed: 16, belt: 0, pass: 1, hp: 100, wall: 0.92, model: "Bison Vista" },
+  // cameras that go with the man: the driver (round behind him as he gets away from the block, so it stays in the picture), the walker
+  cams: {
+    driver: function (W, c) { const p = W.at0(W.man, 0.4), k = Math.max(0, Math.min(1, (p.z - 5) / 11)), a = 0.9 - 0.5 * k, r = 5.8 + 1.6 * k; W.look(c, p, r * Math.sin(a), 1.5, r * Math.cos(a), 0.25); },
+    walker: function (W, c) { W.look(c, W.at0(W.walker, 0), 5.5, 1.35, 2.9, 0.2); },
+  },
+  // tools/lab/run.mjs --films windscreen
+  films: {
+    "windscreen": { q: "speed=16", t: [0.4, 0.467, 0.533, 0.7, 0.95, 1.4, 2.2, 5], cam: "kit:driver", size: [480, 340], cols: 4 },
+    "hit-by-car": { q: "ped=1&speed=15.5&pass=0&hp=20", t: [0.33, 0.45, 0.63, 0.93, 1.33, 1.93, 2.83, 6], cam: "kit:walker", size: [480, 340], cols: 4 },
+  },
   duration: 6,
   setup: function (W, P) {
     CBZ.cityPeds = CBZ.cityPeds || []; CBZ.cityCops = CBZ.cityCops || [];
@@ -63,6 +73,15 @@ CBZ.lab.kit("windscreen", {
     W.seated = [CBZ.carOccupancySeat(car, "driver", W.man), W.pass ? CBZ.carOccupancySeat(car, "shotgun", W.pass) : null];
     W.event("seated", JSON.stringify(W.seated));
     const c = CBZ.camera; if (c) { c.position.set(6.4, 1.9, 6.8); c.lookAt(0, 0.6, 3.6); }
+    // where the middle of him is (up: how far under his head it is while he sits), and a lens on it
+    const at = new THREE.Vector3();
+    W.at0 = function (a, up) {
+      const q = CBZ.ragdollPoints && CBZ.ragdollPoints(a);
+      if (q) return at.set((q[3] + q[6] + q[9] + q[12]) / 4, (q[4] + q[7] + q[10] + q[13]) / 4, (q[5] + q[8] + q[11] + q[14]) / 4);
+      if (up) { (a.char.parts && a.char.parts.head || a.group).getWorldPosition(at); at.y -= up; return at; }
+      return at.set(a.pos.x, a.pos.y + 0.95, a.pos.z);
+    };
+    W.look = function (cam, p, x, y, z, rise) { cam.fov = 33; cam.position.set(p.x + x, Math.max(0.5, p.y * 0.5 + y), p.z + z); cam.lookAt(p.x, p.y * 0.7 + rise, p.z); };
   },
   script: function (W, P) { return [[0.1, function () { const c = W.car; c.vx = 0; c.vz = +P.speed; c.v = +P.speed; c._runaway = true; c.wreckT = 9; }, "let go"]]; },
   frame: function (W) { return [W.car.group]; },

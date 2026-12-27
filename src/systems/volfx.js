@@ -1389,7 +1389,7 @@
       sparkGeo.setDrawRange(0, 0);
       const mat = new THREE.ShaderMaterial({
         side: THREE.DoubleSide,                                // (a ribbon turned to the screen has no back)
-        uniforms: { uRes: { value: new THREE.Vector2(1280, 720) }, uWidth: { value: 2.2 } },
+        uniforms: { uRes: { value: new THREE.Vector2(1280, 720) }, uWidth: { value: 1.15 } },
         vertexShader: [
           "uniform vec2 uRes; uniform float uWidth;",
           "attribute vec3 aOther; attribute vec4 aCol; attribute float aSide;",
@@ -1487,7 +1487,7 @@
         sp.y[i] = sp.fl[i] + 0.02; sp.vy[i] *= -0.3; sp.vx[i] *= 0.5; sp.vz[i] *= 0.5;
       }
       const u = sp.age[i] / sp.life[i];
-      const streak = em ? 0.075 : 0.055;
+      const streak = em ? 0.05 : 0.032;
       const tx = sp.x[i] - sp.vx[i] * streak, ty = sp.y[i] - sp.vy[i] * streak, tz = sp.z[i] - sp.vz[i] * streak;
       const hot = sp.heat[i] * (1 - u);
       const r = 2.1, gg = em ? 0.62 + 0.72 * hot : 1.05 + 0.92 * hot, b = em ? 0.08 : 0.24 + 1.15 * hot * hot;
@@ -1518,7 +1518,7 @@
     const cv = CBZ.renderer && CBZ.renderer.domElement;
     if (cv) sparkMesh.material.uniforms.uRes.value.set(Math.max(1, cv.width) * 0.5, Math.max(1, cv.height) * 0.5);
     const pr = CBZ.renderer && CBZ.renderer.getPixelRatio ? CBZ.renderer.getPixelRatio() : 1;
-    sparkMesh.material.uniforms.uWidth.value = 2.35 * pr;
+    sparkMesh.material.uniforms.uWidth.value = 1.15 * pr;
   }
 
   /* ============================================================
@@ -1568,26 +1568,29 @@
         vertexShader: [
           "uniform vec2 uRes;",
           "attribute vec3 aOther; attribute vec4 aCol; attribute vec2 aSide;",
-          "varying vec4 vCol; varying float vEdge;",
+          "varying vec4 vCol; varying float vEdge; varying float vBack; varying float vLen;",
           "void main() {",
           "  vec4 a = projectionMatrix * modelViewMatrix * vec4(position, 1.0);",
           "  vec4 b = projectionMatrix * modelViewMatrix * vec4(aOther, 1.0);",
-          "  if (a.w < 0.1 || b.w < 0.1) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vCol = vec4(0.0); vEdge = 0.0; return; }",
+          "  if (a.w < 0.1 || b.w < 0.1) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vCol = vec4(0.0); vEdge = vBack = vLen = 0.0; return; }",
           "  vec2 sa = a.xy / a.w * uRes, sb = b.xy / b.w * uRes;",
-          "  vec2 d = sa - sb; float l = length(d);",
-          "  vec2 nrm = l > 1e-4 ? vec2(-d.y, d.x) / l : vec2(1.0, 0.0);",
-          // the lump's true width in pixels at this depth, never under a pixel
-          "  float px = max(0.8, aSide.y * projectionMatrix[1][1] * uRes.y / a.w);",
-          "  a.xy += nrm * aSide.x * px / uRes * a.w;",
+          "  vec2 d = sa - sb; float l = length(d); d = l > 1e-3 ? d / l : vec2(0.0, 1.0);",
+          // half the lump's true width in pixels at this depth, never under a pixel; below 0: the back end of it
+          "  float hw = 0.5 * abs(aSide.y) * projectionMatrix[1][1] * uRes.y / a.w, px = max(0.8, hw), back = step(aSide.y, 0.0);",
+          "  a.xy += (vec2(-d.y, d.x) * aSide.x + d * (1.0 - 2.0 * back)) * px / uRes * a.w;",
           "  gl_Position = a;",
-          "  vCol = aCol; vCol.a *= clamp(px / 0.8, 0.25, 1.0); vEdge = aSide.x;",
+          "  vCol = aCol; vCol.a *= clamp(hw / 0.8, 0.25, 1.0); vEdge = aSide.x;",
+          // how far behind the lump's middle this is, and how far it went while the shutter was open, in half widths
+          "  vLen = l / px; vBack = back > 0.5 ? vLen + 1.0 : -1.0;",
           "}",
         ].join("\n"),
         fragmentShader: [
-          "varying vec4 vCol; varying float vEdge;",
+          "varying vec4 vCol; varying float vEdge; varying float vBack; varying float vLen;",
           "void main() {",
-          "  float e = 1.0 - abs(vEdge);",
-          "  float a = vCol.a * smoothstep(0.0, 0.55, e);",
+          // a crumb of earth: rounded off at both ends, no edge that is the same twice, thinner where it only was
+          "  float s = vCol.r * 91.0 + vCol.g * 37.0, n = sin(vEdge * 4.1 + s) * sin(vBack * 2.7 + s * 1.7) + 0.5 * sin(vEdge * 9.0 - vBack * 5.0 + s * 2.3);",
+          "  float a = vCol.a * (1.0 - smoothstep(0.5, 0.8, length(vec2(vEdge, min(0.0, vBack) + max(0.0, vBack - vLen))) + 0.2 * n));",
+          "  a *= 1.0 - min(1.0, vLen) * clamp(vBack / (vLen + 1.0), 0.0, 1.0);",
           "  if (a < 0.01) discard;",
           "  gl_FragColor = vec4(vCol.rgb, a);",
           "  #include <tonemapping_fragment>",
@@ -1629,7 +1632,7 @@
     for (let k = 0; k < count; k++) {
       let i;
       if (cl.n < CLOD_CAP) i = cl.n++;
-      else { i = (rng() * CLOD_CAP) | 0; }
+      else { i = (rng() * CLOD_CAP) | 0; for (let q = 0; q < 8 && !cl.landed[i]; q++) i = (i + 53) % CLOD_CAP; }      // (one that lies already, if there is one)
       // a fan about the face normal (the ground's is up), steep near its axis
       let dx, dy, dz;
       const az = rng() * 6.2832;
@@ -1651,7 +1654,7 @@
       cl.age[i] = -rng() * 0.05; cl.life[i] = 2.5 + rng() * 3.5 + v * 0.06;
       cl.fl[i] = gy; cl.w[i] = size * (0.3 + 0.7 * big);
       const sh = 0.55 + 0.45 * rng();
-      cl.r[i] = c[0] * sh * 0.62; cl.g[i] = c[1] * sh * 0.6; cl.b[i] = c[2] * sh * 0.58;
+      cl.r[i] = c[0] * sh * 0.46; cl.g[i] = c[1] * sh * 0.44; cl.b[i] = c[2] * sh * 0.42;
       cl.hot[i] = rng() < (o.hot || 0) ? 1 : 0; cl.landed[i] = 0;
       made++;
     }
@@ -1683,21 +1686,19 @@
         const k = Math.max(0, 1 - (0.012 / Math.max(0.05, cl.w[i])) * sp * dt);
         cl.vx[i] *= k; cl.vz[i] *= k; cl.vy[i] = cl.vy[i] * k - 9.81 * dt;
         cl.x[i] += cl.vx[i] * dt; cl.y[i] += cl.vy[i] * dt; cl.z[i] += cl.vz[i] * dt;
-        if (cl.y[i] < cl.fl[i] + 0.05 && cl.vy[i] < 0) {
-          cl.y[i] = cl.fl[i] + 0.05; cl.landed[i] = 1;
-          cl.life[i] = Math.min(cl.life[i], cl.age[i] + 0.6);
-        }
+        const lie = cl.fl[i] + 0.3 * cl.w[i];
+        if (cl.y[i] < lie && cl.vy[i] < 0) { cl.y[i] = lie; cl.landed[i] = 1; cl.life[i] = cl.age[i] + 6 + 5 * rng(); }
       }
       const u = cl.age[i] / cl.life[i];
-      // the streak: the lump's last ~0.07 s of travel (what a shutter sees)
-      const st = cl.landed[i] ? 0 : 0.07;
+      // the streak: what an open shutter sees of it
+      const st = cl.landed[i] ? 0 : 0.02;
       const tx = cl.x[i] - cl.vx[i] * st, ty = cl.y[i] - cl.vy[i] * st, tz = cl.z[i] - cl.vz[i] * st;
-      const a = (cl.landed[i] ? 0.5 * (1 - u) : 0.92) * (1 - u * u * u);
+      const a = 0.92 * (cl.landed[i] ? Math.min(1, (cl.life[i] - cl.age[i]) / 1.5) : 1 - u * u * u);
       const o = i * 12, c = i * 16, so = i * 8;
       pos[o] = cl.x[i]; pos[o + 1] = cl.y[i]; pos[o + 2] = cl.z[i];
       pos[o + 3] = cl.x[i]; pos[o + 4] = cl.y[i]; pos[o + 5] = cl.z[i];
-      pos[o + 6] = tx; pos[o + 7] = ty + (st ? 0 : 0.01); pos[o + 8] = tz;
-      pos[o + 9] = tx; pos[o + 10] = ty + (st ? 0 : 0.01); pos[o + 11] = tz;
+      pos[o + 6] = tx; pos[o + 7] = ty; pos[o + 8] = tz;
+      pos[o + 9] = tx; pos[o + 10] = ty; pos[o + 11] = tz;
       oth[o] = tx; oth[o + 1] = ty; oth[o + 2] = tz;
       oth[o + 3] = tx; oth[o + 4] = ty; oth[o + 5] = tz;
       oth[o + 6] = tx * 2 - cl.x[i]; oth[o + 7] = ty * 2 - cl.y[i]; oth[o + 8] = tz * 2 - cl.z[i];
@@ -1706,8 +1707,8 @@
       for (let v = 0; v < 4; v++) {
         const cc = c + v * 4;
         col[cc] = cl.r[i] + hot * 1.6; col[cc + 1] = cl.g[i] + hot * 0.7; col[cc + 2] = cl.b[i] + hot * 0.15;
-        col[cc + 3] = v < 2 ? a : a * 0.35;
-        sd[so + v * 2 + 1] = cl.w[i] * (v < 2 ? 1 : 0.7);
+        col[cc + 3] = a;
+        sd[so + v * 2 + 1] = v < 2 ? cl.w[i] : -cl.w[i];
       }
     }
     const A = clodGeo.attributes;

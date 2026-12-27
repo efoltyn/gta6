@@ -1210,7 +1210,8 @@
   // panel on a man who is up, and never past the face it is on. It is the
   // patch round the hole, never the garment's colour. `holeR` = the outer
   // radius of what it rings.
-  // o (optional): { spin, kx, ky } — a ring laid ALONG something (a slit).
+  // o (optional): { spin, len } a ring laid ALONG something (a slit, len its half
+  // length); { spin, kx, ky } an oval one.
   function spawnRing(actor, part, lp, ax, holeR, pad, o) {
     const m = meshFor(actor);
     const geo = G_RING[(Math.random() * 3) | 0];
@@ -1221,7 +1222,7 @@
     const mh = faceMin(part, ax, lp.y);
     const cap = Math.min(RING_MAX, capR(geo, mh, RING_MAX_FRAC), fitR(geo, mh, mh));
     const r = Math.min(cap, holeR * RING_K * (0.92 + Math.random() * 0.16));
-    const gx = Math.min(cap, r * ((o && o.kx) || 1)), gy = Math.min(cap, r * ((o && o.ky) || 1));
+    const gx = Math.min(cap, r * ((o && o.kx) || 1)), gy = o && o.len ? Math.max(gx, fitR(geo, o.len * 1.12, mh)) : Math.min(cap, r * ((o && o.ky) || 1));
     seat(m, part, lp, PROUD_SOAK_V2, o && o.spin != null ? o.spin : undefined, ax,
          Math.max(pad || 0, Math.max(gx, gy) * geo._maxR));
     hugDecal(m, part, PROUD_SOAK_V2);
@@ -1266,6 +1267,26 @@
   const _sw = new THREE.Vector3(), _sl = new THREE.Vector3(), _sg = new THREE.Vector3();
   const _skq = new THREE.Quaternion(), _skz = new THREE.Vector3(0, 0, 1);
   function ringLive(r) { return !!r && r.kind === "ring" && !r.gone && !!r.part && !!r.m.parent; }
+  // world down along the face the patch lies on: _sw in the part's space, _sl in the patch's own flat frame
+  function downIn(best, part) {
+    part.updateWorldMatrix(true, false);
+    _sl.copy(best.p0); part.localToWorld(_sl);
+    _sw.copy(_sl); _sw.y -= 1; part.worldToLocal(_sw); _sw.sub(best.p0);
+    if (limbYBounds(part)) {
+      _hn.set(0, 0, 1).applyQuaternion(best.q0);
+      _sw.addScaledVector(_hn, -_sw.dot(_hn));
+    } else {
+      if (best.ax === "x") _sw.x = 0; else if (best.ax === "y") _sw.y = 0; else _sw.z = 0;
+    }
+    const l = _sw.length();
+    if (l < 1e-5) return false;
+    _sw.multiplyScalar(1 / l);
+    _sl.copy(_sw).applyQuaternion(_skq.copy(best.q0).invert()); _sl.z = 0;
+    const f = _sl.length();
+    if (f < 1e-3) return false;
+    _sl.multiplyScalar(1 / f);
+    return true;
+  }
   function soakRing(best, ml, up) {
     const part = best.part;
     part.getWorldScale(_sg);
@@ -1273,53 +1294,46 @@
     // the wet area, in the part's own units squared
     const A = (ml / SOAK_ML_CM2) * 1e-4 / (ws * ws);
     const base = Math.max(best.kx, best.ky);
-    const upright = up !== false;
+    const upright = up !== false && !!best.q0 && downIn(best, part);
     const capH = best.soakCap, capV = upright ? (best.soakCapV || capH) : capH;
-    let rx, ry;
+    let b, h;                                              // the run of it: half its width, half its height
     if (upright) {
-      rx = Math.min(capH, Math.sqrt(A / (Math.PI * SOAK_RUN)));
-      ry = Math.min(capV, A / (Math.PI * rx));
-      if (ry >= capV) rx = Math.min(capH, A / (Math.PI * ry));
+      b = Math.min(capH, Math.sqrt(A / (Math.PI * SOAK_RUN)));
+      h = Math.min(capV, A / (Math.PI * b));
+      if (h >= capV) b = Math.min(capH, A / (Math.PI * h));
     } else {
-      rx = ry = Math.min(capH, Math.sqrt(A / Math.PI));
+      b = h = Math.min(capH, Math.sqrt(A / Math.PI));
     }
-    rx = Math.min(Math.max(best.kx, rx * SOAK_FEATHER), Math.max(best.kx, capH));
-    ry = Math.min(Math.max(best.ky, ry * SOAK_FEATHER), Math.max(best.ky, capV));
+    b = Math.min(Math.max(best.kx, b * SOAK_FEATHER), Math.max(best.kx, capH));
+    h = Math.min(Math.max(best.kx, h * SOAK_FEATHER), Math.max(best.kx, capV));
+    // a cut bleeds along the whole of itself: its length (L, on the patch's local y) and the run down (along dx dy)
+    // add up as spreads do: one oval, along the cut at first, down the cloth when it has run
+    const dx = upright ? _sl.x : 0, dy = upright ? _sl.y : -1, L = Math.sqrt(Math.max(0, best.ky * best.ky - best.kx * best.kx));
+    const sxx = h * h * dx * dx + b * b * dy * dy, syy = h * h * dy * dy + b * b * dx * dx + L * L, sxy = (h * h - b * b) * dx * dy;
+    const md = (sxx + syy) * 0.5, sp = Math.hypot((sxx - syy) * 0.5, sxy);
+    const ry = Math.min(Math.sqrt(md + sp), Math.max(best.ky, capV)), rx = Math.min(Math.sqrt(Math.max(1e-9, md - sp)), Math.max(best.kx, capH));
     const R = Math.max(rx, ry);
     if (Math.abs(R - best.soakR) < base * 0.04 && best.soakUp === upright) return true;
     best.soakR = R; best.soakUp = upright;
     const m = best.m;
     m.position.copy(best.p0);
     if (best.q0) m.quaternion.copy(best.q0);
-    if (upright && best.q0 && ry > rx * 1.05) {
-      // world down, in the part's space, along the surface tangent
-      part.updateWorldMatrix(true, false);
-      _sl.copy(best.p0); part.localToWorld(_sl);
-      _sw.copy(_sl); _sw.y -= 1; part.worldToLocal(_sw); _sw.sub(best.p0);
-      if (limbYBounds(part)) {
-        _hn.set(0, 0, 1).applyQuaternion(best.q0);
-        _sw.addScaledVector(_hn, -_sw.dot(_hn));
-      } else {
-        if (best.ax === "x") _sw.x = 0; else if (best.ax === "y") _sw.y = 0; else _sw.z = 0;
-      }
-      const l = _sw.length();
-      if (l > 1e-5) {
-        _sw.multiplyScalar(1 / l);
-        // the patch's long axis (its local y) turned to point down the face
-        _sl.copy(_sw).applyQuaternion(_skq.copy(best.q0).invert());
-        _skq.setFromAxisAngle(_skz, Math.atan2(_sl.x, -_sl.y));
-        m.quaternion.multiply(_skq);
-        // it hangs from the hole: its top about level with the hole
-        m.position.addScaledVector(_sw, Math.max(0, ry - rx) * 0.85);
-      }
+    if (best.q0 && ry > rx * 1.02) {
+      let ux = sxy, uy = md + sp - sxx;
+      if (Math.abs(ux) + Math.abs(uy) < 1e-9) { ux = sxx > syy ? 1 : 0; uy = 1 - ux; }
+      if (ux * dx + uy * dy > 0) { ux = -ux; uy = -uy; }
+      m.quaternion.multiply(_skq.setFromAxisAngle(_skz, Math.atan2(-ux, uy)));
     }
+    // it hangs from the wound: its top about level with the top of that
+    const ev = upright ? Math.hypot(h, L * dy) : R, eh = upright ? Math.hypot(b, L * dx) : R;
+    if (upright) m.position.addScaledVector(_sw, Math.max(0, ev - L * Math.abs(dy) - b) * 0.85);
     m.scale.set(rx, ry, 1);
     // kept on the segment / face it is on
     const lb = limbYBounds(part);
     const prm = part.geometry && part.geometry.parameters || {};
     const hx = (prm.width || 0.6) * 0.5, hy = (prm.height || 0.9) * 0.5, hz = (prm.depth || 0.45) * 0.5;
     const P = m.position, mr = (m.geometry && m.geometry._maxR) || 1;
-    const rv = ry * mr * 0.8, rh = rx * mr * 0.8;
+    const rv = ev * mr * 0.8, rh = eh * mr * 0.8;
     const cl = (v, h, r) => { const lim = Math.max(0, h - r); return Math.max(-lim, Math.min(lim, v)); };
     if (lb) {
       const mY = Math.min(lb.hy * 0.65, Math.max(0.010, upright ? rv * 0.75 : rh * 0.75));
@@ -5875,7 +5889,7 @@
       // a thin wet margin along the cut, at its final size now: no soak
       const rW = Math.max(halfW * 1.6, clothed ? cW : 0);
       const rL = Math.max(halfL, clothed ? cL : 0);
-      spawnRing(actor, part, lp, ax, rW, pad, { spin: spin, kx: 1, ky: Math.min(3.2, rL / Math.max(1e-4, rW)) });
+      spawnRing(actor, part, lp, ax, rW, pad, { spin: spin, len: rL });
       return;
     }
 
