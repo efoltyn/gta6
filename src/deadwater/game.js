@@ -14,7 +14,7 @@ DW.def(function () {
   const G = DW.game = { known: {}, current: "reef", cash: 0, sold: {}, state: "title", t: 0, names: NAMES, day: 1, best: 0 };
 
   // ---- hands ---------------------------------------------------------------------------------------
-  const C = CBZ.studio.controls("walk", { buttons: {}, keys: { up: "Space", down: "KeyC", fast: "ShiftLeft", lamp: "KeyF", gauge: "KeyG", line: "KeyR", view: "KeyV", use: "KeyE", body: "KeyQ" } });
+  const C = CBZ.studio.controls("walk", { buttons: {}, keys: { up: "Space", down: "KeyC", fast: "ShiftLeft", lamp: "KeyF", gauge: "KeyG", line: "KeyR", use: "KeyE", body: "KeyQ" } });
   const HUD = CBZ.studio.hud({ health: true, clock: false, score: false, feed: false, note: false, prompt: false, danger: true });
   const bt = {}, tp = {}, TB = {}; if (touch && CBZ.micro.touch && CBZ.micro.touch.root) { const at = (px, side) => "calc(" + px + "px + env(safe-area-inset-" + side + ",0px))", add = (n, label, size, r, b) => { TB[n] = CBZ.micro.touch.addButton({ id: "dw-" + n, label, word: true, size, right: at(r, "right"), bottom: at(b, "bottom"), onDown() { bt[n] = true; tp[n] = true; }, onUp() { bt[n] = false; } }); TB[n].set(false); }; add("up", "UP", 74, 20, 110); add("down", "DOWN", 74, 20, 22); add("fast", "KICK", 74, 108, 22); add("gauge", "GAUGE", 60, 108, 110); add("lamp", "LAMP", 60, 196, 22); add("line", "LINE", 60, 196, 96); }
   const held = (n) => !!bt[n] || C.held(n), tapped = (n) => { if (tp[n]) { tp[n] = false; return true; } return C.tapped(n); };
@@ -28,24 +28,24 @@ DW.def(function () {
       const txt = v && G.state === "play" ? v.label : ""; if (txt !== P.txt) { P.txt = txt; if (txt) P.sp.textContent = txt; } const on = !!txt; if (on !== P.on) { P.on = on; P.el.style.display = on ? "block" : "none"; } DW.verbs[slot] = null;
     }
   }
-  const I = { mx: 0, my: 0, lx: 0, ly: 0, up: false, down: false, fast: false, lamp: false, gauge: false, line: false, view: false };
+  const I = { mx: 0, my: 0, lx: 0, ly: 0, up: false, down: false, fast: false, lamp: false, gauge: false, line: false };
   function input(dt) {
-    C.step(dt); const play = G.state === "play"; I.mx = play ? C.move.x : 0; I.my = play ? C.move.y : 0; const k = me.gauge > 0.5 ? 0.3 : 1; I.lx = play ? C.look.x * k : 0; I.ly = play ? C.look.y * k : 0; for (const n of ["up", "down", "fast", "gauge"]) I[n] = play && held(n); for (const n of ["lamp", "line", "view"]) I[n] = tapped(n) && play;
+    C.step(dt); const play = G.state === "play"; I.mx = play ? C.move.x : 0; I.my = play ? C.move.y : 0; const k = me.gauge > 0.5 ? 0.3 : 1; I.lx = play ? C.look.x * k : 0; I.ly = play ? C.look.y * k : 0; for (const n of ["up", "down", "fast", "gauge"]) I[n] = play && held(n); for (const n of ["lamp", "line"]) I[n] = tapped(n) && play;
     if (TB.up) { const sw = play && me.mode === "swim" && !me.out; TB.up.set(sw); TB.down.set(sw); TB.fast.set(sw, me.fast); TB.gauge.set(sw, me.gauge > 0.4); TB.lamp.set(play && (sw || DW.night() > 0.35), me.lamp); TB.line.set(sw && DW.line.on, me.pulls > 0); }
   }
 
   // ---- what stays from day to day -----------------------------------------------------------------------
-  G.save = function () { try { localStorage.setItem(KEY, JSON.stringify({ v: 2, cash: G.cash, sold: G.sold, known: G.known, current: G.current, day: G.day, kit: me.kit, phase: CBZ.dayPhase(), best: G.best, boat: { hull: B.hull, top: me.top || 0, max: B.winch.max, chum: B.chum || 0, patch: B.patches || 0 }, trust: M.trust })); } catch (e) {} };
+  G.save = function () { try { localStorage.setItem(KEY, JSON.stringify({ v: 2, cash: G.cash, sold: G.sold, known: G.known, current: G.current, day: G.day, kit: me.kit, phase: CBZ.dayPhase(), best: G.best, boat: { hull: B.hull, top: me.top || 0, max: B.winch.max, chum: B.chum || 0 }, trust: M.trust, cargo: B.cargo.concat(DW.dock.sale && !G.sold[DW.dock.sale.it.id] ? [DW.dock.sale.it] : []).map((q) => [q.id, +q.cond.toFixed(2)]) })); } catch (e) {} };
   const load = () => { try { const s = JSON.parse(localStorage.getItem(KEY) || "null"); return s && s.v === 2 ? s : null; } catch (e) { return null; } };
   G.pay = function (n) { G.cash += n; if (n > 0) { G.best += n; S.coin(); } cashT = 6; };
   G.mark = function (k, own) { if (!G.known[k] || G.known[k] === "Wreck" && own) { G.known[k] = own ? NAMES[k] : "Wreck"; return true; } return false; };
   let cashT = 0, shown = 0;
 
   function fresh(save) {
-    const s = save || { cash: 0, sold: {}, known: { reef: NAMES.reef }, current: "reef", day: 1, kit: {}, best: 0, boat: { hull: 1, top: 0, max: 420, chum: 0, patch: 0 }, trust: 0.6 };
+    const s = save || { cash: 0, sold: {}, known: { reef: NAMES.reef }, current: "reef", day: 1, kit: {}, best: 0, boat: { hull: 1, top: 0, max: 420, chum: 0 }, trust: 0.6 };
     G.cash = shown = s.cash; G.sold = Object.assign({}, s.sold); G.known = Object.assign({}, s.known); G.current = s.current; G.day = s.day; G.best = s.best || 0; G.t = 0; G.ended = false; G.told = {};
-    DW.puffClear(); DW.bubbleClear(); DW.siltClear(); DW.weatherReset(); B.reset(); M.reset(); M.trust = s.trust == null ? 0.6 : s.trust; me.top = s.boat.top; B.hull = s.boat.hull; B.winch.max = s.boat.max; B.chum = s.boat.chum; B.patches = s.boat.patch; me.reset(s.kit); if (DW.jobs) DW.jobs.reset(G.sold); if (DW.life && DW.life.reset) DW.life.reset(); if (DW.dock) DW.dock.reset(); DW.verbs.use = DW.verbs.body = null;
-    if (save && DW.dock) { CBZ.dayPhase(0.05); DW.dock.wake(); } else { const q = DW.SITES[0]; B.lieTo(q.x + 3.5, q.z + 4); B.dropShot(); B.shot.w = B.shot.y; B.shot.fall = null; me.yaw = B.rec.heading + 1.9; me.pitch = -0.1; }
+    DW.puffClear(); DW.bubbleClear(); DW.siltClear(); DW.weatherReset(); B.reset(); M.reset(); M.trust = s.trust == null ? 0.6 : s.trust; me.top = s.boat.top; B.hull = s.boat.hull; B.winch.max = s.boat.max; B.chum = s.boat.chum; me.reset(s.kit); DW.jobs.reset(G.sold); DW.life.reset(); DW.dock.reset(); DW.verbs.use = DW.verbs.body = null;
+    if (save) { CBZ.dayPhase(0.05); DW.dock.wake(); DW.jobs.restock(s.cargo); } else { const q = DW.SITES[0]; B.lieTo(q.x + 3.5, q.z + 4); B.dropShot(); B.shot.w = B.shot.y; B.shot.fall = null; me.yaw = B.rec.heading + 1.9; me.pitch = -0.1; }
     B.group.updateMatrixWorld(true);
   }
 
@@ -72,16 +72,16 @@ DW.def(function () {
   function chartStep() { const S0 = B.sound; if (S0.wreck && !B.moor) { const w = DW.wreckAt(B.rec.pos); if (w && G.mark(w.key)) S.ping(1.2); if (w) G.current = w.key; } }
   const plot = $("#plot"), pc = plot.getContext("2d"), cash = $("#cash"); let hudT = 0;
   function hudStep(dt) {
-    HUD.health(me.health); HUD.danger(c01(me.fear * 0.55 + (DW.life && DW.life.dread || 0))); hudT -= dt; cashT = Math.max(0, cashT - dt); if (hudT > 0) return; hudT = 0.12;
+    HUD.health(me.health); HUD.danger(c01(me.fear * 0.55 + DW.life.dread)); hudT -= dt; cashT = Math.max(0, cashT - dt); if (hudT > 0) return; hudT = 0.12;
     const on = B.helmed && G.state === "play"; plot.classList.toggle("on", on); if (on) pc.drawImage(B.plot, 0, 0); shown += (G.cash - shown) * 0.35; if (Math.abs(G.cash - shown) < 1) shown = G.cash; const c = G.state === "play" && (cashT > 0 || me.mode === "dock"); cash.classList.toggle("on", c); if (c) cash.textContent = "$" + Math.round(shown).toLocaleString("en-US");
   }
-  DW.onAboard = function (it) { if (DW.jobs) DW.jobs.aboard(it); };
-  DW.onSaved = function () { CBZ.dayPhase((CBZ.dayPhase() + 0.045) % 1); M.order = null; M.trust = Math.max(0.1, M.trust - 0.1); M.say(["You weren't breathing. You hear me?", "I had to haul you. Like a sack.", "Never do that to me again."][(G.t | 0) % 3], { force: true, secs: 4 }); if (DW.jobs) DW.jobs.dropAll(); };
+  DW.onAboard = function (it) { DW.jobs.aboard(it); };
+  DW.onSaved = function () { CBZ.dayPhase((CBZ.dayPhase() + 0.045) % 1); M.order = null; M.trust = Math.max(0.1, M.trust - 0.1); M.say(["You weren't breathing. You hear me?", "I had to haul you. Like a sack.", "Never do that to me again."][(G.t | 0) % 3], { force: true, secs: 4 }); DW.jobs.dropAll(); };
   DW.onBoard = function () { M.order = null; };
 
   G.tick = function (dt) {
     if (CBZ.micro.paused) return; dt = Math.min(dt, 0.05); G.t += dt; input(dt); hands(dt); if (DW.title) { me.yaw = B.rec.heading + 2.25 + Math.sin(G.t * 0.07) * 0.35; me.pitch = -0.07; }
-    B.step(dt); if (DW.jobs) DW.jobs.pre(dt); me.step(dt, I); if (DW.jobs) DW.jobs.step(dt); M.step(dt); if (DW.life && DW.life.step) DW.life.step(dt); if (DW.dock) DW.dock.step(dt); DW.seaStep(dt); DW.puffStep(dt); DW.bubbleStep(dt); if (G.state === "play") { lesson(dt); chartStep(); overStep(dt); } hudStep(dt);
+    B.step(dt); DW.jobs.pre(dt); me.step(dt, I); DW.jobs.step(dt); M.step(dt); DW.life.step(dt); DW.dock.step(dt); DW.seaStep(dt); DW.puffStep(dt); DW.bubbleStep(dt); if (G.state === "play") { lesson(dt); chartStep(); overStep(dt); } hudStep(dt);
     const c = DW.dbg; if (c) { CBZ.camera.position.set(...c.at); CBZ.camera.lookAt(...c.look); if (c.fov && CBZ.camera.fov !== c.fov) { CBZ.camera.fov = c.fov; CBZ.camera.updateProjectionMatrix(); } CBZ.camera.updateMatrixWorld(true); }
   };
   CBZ.onAlways(40, G.tick); G.I = I; G.dive = dive; G.resume = resume; G.title = title;

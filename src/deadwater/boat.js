@@ -125,7 +125,7 @@ DW.def(function () {
   function leadStep(tip, dt, laying) { const a = lead(), P = N.path; if (P.length && tip.distanceTo(a) < 0.55 && !laying) { P.pop(); return; } seeT -= dt; if (seeT > 0) return; seeT = 0.09; if (!DW.sees(a, tip)) { if (laying && P.length < 20 && seen.lengthSq() > 0 && seen.distanceToSquared(a) > 0.09 && DW.sees(a, seen)) P.push(seen.clone()); } else { seen.copy(tip); if (P.length) { const b = P.length > 1 ? P[P.length - 2] : sheave; if (DW.sees(b, tip)) P.pop(); } } }
   B.lower = function (depth) { if (N.state === "in" || N.state === "up") { N.state = "down"; N.want = Math.min(130, depth); } };
   B.heave = function () { if (N.state === "in" || N.state === "up") return; N.state = "up"; N.held = false; };
-  const itemTop = (it, out) => out.set(it.p.x, it.p.y + it.r * 0.9 + (it.bag ? 0.25 : 0), it.p.z);
+  const itemTop = (it, out) => out.set(it.p.x, it.p.y + it.low * 0.9 + (it.bag ? 0.25 : 0), it.p.z);
   function winchStep(dt) {
     B.W(SHEAVE[0], SHEAVE[1] - 0.12, SHEAVE[2], sheave); N.speed = 0; const it = N.item, H = N.hook, me = DW.me;
     if (N.state === "in") { N.len = 1.0; N.path.length = 0; seen.set(0, 0, 0); }
@@ -143,7 +143,7 @@ DW.def(function () {
       if (N.state === "up") { if (N.path.length) { leadStep(H, dt, false); N.lost = (N.lost || 0) + dt; if (N.lost > 6) { N.path.length = 0; N.lost = 0; } } } if (N.state === "up" && N.len < 1.05) { N.state = "in"; if (!N.quiet) DW.snd.clank(sheave, 0.4, "air"); }
     }
     // aboard: hung under the frame, swung in over the gate, set down
-    if (it && N.state === "up" && N.len < 1.15 + it.r && it.p.y > DW.surfY(it.p.x, it.p.z) - 0.5) B.land(it);
+    if (it && N.state === "up" && N.len < 1.4 && it.p.y > DW.surfY(it.p.x, it.p.z) - 0.5) B.land(it);
     B.drum.rotation.x += N.speed * dt / 0.12; lever.rotation.x += ((N.speed > 0 ? 0.5 : N.speed < 0 ? -0.5 : 0) - lever.rotation.x) * ez(8, dt);
     if (steel.on) { if (!whir) whir = steel.held({ bus: "air", f: 420, q: 3 }); if (whir) whir.set(300 + 180 * Math.abs(N.speed) - 90 * N.strain, N.speed ? 0.05 + 0.06 * N.strain : 0); } if (N.strain > 0.75 && lastStrain <= 0.75) steel.groan(sheave, 0.5); lastStrain = N.strain;
     hookMesh.position.copy(H); hookMesh.visible = true; const tight = it && N.strain > 0.02, all = run() + H.distanceTo(lead()), slack = Math.max(0, N.len - all); wire.show(true); reachW.length = 0; { let q = sheave, l = 0; for (const c of N.path) { const d = q.distanceTo(c); reachW.push(q, c, l, d); l += d; q = c; } reachW.push(q, H, l, q.distanceTo(H)); } let i = 0;
@@ -153,10 +153,10 @@ DW.def(function () {
   const SLOTS = [[-0.52, -4.35], [-0.52, -3.1], [-0.52, -1.85], [-0.52, -0.6], [0.55, -3.7], [0.55, -2.2]];
   B.land = function (it) { const i = SLOTS.findIndex((s, k) => !B.cargo.some((c) => c.slot === k)); N.item = null; N.state = "in"; N.quiet = true; it.hook = false; it.state = "deck"; it.slot = i < 0 ? 0 : i; B.cargo.push(it); it.swing = 0; it.from = B.L(it.p, new V3()); scene.remove(it.mesh); group.add(it.mesh); DW.snd.splash(it.p, 0.4); for (let k = 0; k < 14; k++) DW.puff(it.p.x + (Math.random() - 0.5), it.p.y - 0.3, it.p.z + (Math.random() - 0.5), { air: true, size: 0.1, life: 0.6, alpha: 0.4, gravity: 9, hex: 0xcfe2e6, vy: -0.5 }); if (DW.onAboard) DW.onAboard(it); };
   // a small thing handed over the side
-  B.stow = function (it) { it.state = "deck"; it.small = true; B.cargo.push(it); it.swing = 0.6; const n = B.cargo.filter((c) => c.small).length - 1; it.at = [n % 2 ? 0.86 : -0.9, -0.3 - (n % 7) * 0.62]; scene.remove(it.mesh); it.from = B.L(it.p, new V3()); group.add(it.mesh); if (DW.onAboard) DW.onAboard(it); };
+  B.stow = function (it) { it.state = "deck"; it.small = true; B.cargo.push(it); it.swing = 0; const n = B.cargo.filter((c) => c.small).length - 1; it.at = [n % 2 ? 0.86 : -0.9, -0.3 - (n % 7) * 0.62]; scene.remove(it.mesh); it.from = B.L(it.p, new V3()); group.add(it.mesh); if (DW.onAboard) DW.onAboard(it); };
   function cargoStep(dt) {
     for (const it of B.cargo) {
-      const s = it.small ? it.at : SLOTS[it.slot], y = 0.6 + it.low; if (it.swing < 1) { const was = it.swing; it.swing = Math.min(1, it.swing + dt / (it.small ? 1.1 : 3.4)); const k = sm(0, 0.62, it.swing), d = sm(0.55, 1, it.swing), sway = Math.sin(it.swing * 14) * 0.10 * (1 - it.swing); it.mesh.position.set(lerp(it.from.x, s[0], k) + sway, lerp(Math.max(it.from.y, 1.5), y, d) + (it.small ? 0 : 0.5 * Math.sin(k * 3.14)), lerp(it.from.z, s[1], k)); it.mesh.rotation.set(0, lerp(it.mesh.rotation.y, it.small ? s[1] * 2 : 0.2, 0.05), sway * 0.6); if (was < 1 && it.swing >= 1) { B.W(s[0], y, s[1], _a); DW.snd.thud(_a, Math.min(1, 0.25 + it.kg / 400), "air"); if (it.kg > 60 && CBZ.hullHeelImpulse) CBZ.hullHeelImpulse(rec, it.kg * 0.02, { x: s[0], z: 0, from: "cargo", dur: 0.3 }); } }
+      const s = it.small ? it.at : SLOTS[it.slot], y = 0.6 + it.low; if (it.swing < 1) { const was = it.swing; it.swing = Math.min(1, it.swing + dt / (it.small ? 1.5 : 3.4)); const k = sm(it.small ? 0.22 : 0, it.small ? 0.8 : 0.62, it.swing), d = sm(0.55, 1, it.swing), hi = Math.max(it.from.y, it.small ? 1.35 : 1.5), up = sm(0, it.small ? 0.35 : 0.2, it.swing), sway = Math.sin(it.swing * 14) * 0.10 * (1 - it.swing); it.mesh.position.set(lerp(it.from.x, s[0], k) + sway, lerp(lerp(it.from.y, hi, up), y, d) + (it.small ? 0 : 0.5 * Math.sin(k * 3.14)), lerp(it.from.z, s[1], k)); it.mesh.rotation.set(0, lerp(it.mesh.rotation.y, it.small ? s[1] * 2 : 0.2, 0.05), sway * 0.6); if (was < 1 && it.swing >= 1) { B.W(s[0], y, s[1], _a); DW.snd.thud(_a, Math.min(1, 0.25 + it.kg / 400), "air"); if (it.kg > 60 && CBZ.hullHeelImpulse) CBZ.hullHeelImpulse(rec, it.kg * 0.02, { x: s[0], z: 0, from: "cargo", dur: 0.3 }); } }
       B.L(it.p, _b); B.W(it.mesh.position.x, it.mesh.position.y, it.mesh.position.z, it.p);
     }
   }
@@ -179,8 +179,8 @@ DW.def(function () {
   B.step = function (dt) {
     const thr = B.helmed || B.mateHelm ? B.throttle : 0; duty += Math.abs(thr); const on = duty >= 1; if (on) duty -= 1; if (Math.abs(thr) < 0.04) duty = 0;
     K.w = on && thr > 0; K.s = on && thr < 0; K.a = B.steer < -0.12; K.d = B.steer > 0.12; const was = CBZ.keys; CBZ.keys = K; B.ahead += (Math.abs(thr) - B.ahead) * ez(2, dt);
-    tackle(dt); if (B.moor) { rec._impVx = rec._impVz = rec._impYaw = 0; rec.v = rec.vx = rec.vz = rec._yawRate = 0; const M = B.moor; rec.pos.x += (M.x - rec.pos.x) * ez(1.2, dt); rec.pos.z += (M.z - rec.pos.z) * ez(1.2, dt); rec.heading += wrap(M.h - rec.heading) * ez(1.2, dt); }
-    CBZ.marineHelm(rec, dt); CBZ.keys = was; const st = CBZ.hullSeakeep(rec, dt); if (st) { group.position.set(rec.pos.x, st.Y - 0.45 * B.water, rec.pos.z); group.rotation.set(-st.th, rec.heading, st.phi, "YXZ"); }
+    tackle(dt); if (B.moor) { rec._impVx = rec._impVz = rec._impYaw = 0; rec.v = rec.vx = rec.vz = rec._yawRate = 0; const M = B.moor; const dx = M.x - rec.pos.x, dz = M.z - rec.pos.z, d = Math.hypot(dx, dz), k = d > 1e-3 ? Math.min(1, Math.min(1.5, 0.2 + 0.7 * d) * dt / d) : 0; rec.pos.x += dx * k; rec.pos.z += dz * k; rec.heading += clamp(wrap(M.h - rec.heading), -0.7, 0.7) * ez(0.9, dt); }
+    CBZ.marineHelm(rec, dt); CBZ.keys = was; if (!B.moor && DW.dock) DW.dock.fend(dt); const st = CBZ.hullSeakeep(rec, dt); if (st) { group.position.set(rec.pos.x, st.Y - 0.45 * B.water, rec.pos.z); group.rotation.set(-st.th, rec.heading, st.phi, "YXZ"); }
     group.updateMatrixWorld(true); inv.copy(group.matrixWorld).invert();
     // aground: she takes it on the keel
     const dep = -DW.bedY(rec.pos.x, rec.pos.z); if (dep < 0.95 && Math.abs(rec.v) > 1.2 && !B.moor) { if (!(B.ground > 0)) { B.hit(0.06 + 0.02 * Math.abs(rec.v)); B.ground = 2; } rec.v *= 0.9; rec.vx *= 0.9; rec.vz *= 0.9; } B.ground = Math.max(0, (B.ground || 0) - dt);

@@ -43,7 +43,7 @@ DW.def(function () {
     if (B.sunk) return "idle"; if (me.mode !== "swim" && (N.state === "on" || N.state === "down") && !M.order) { if (N.item && B.helmed && Math.abs(B.rec.v) > 1.4) { N.item.hook = false; N.item = null; } if (!N.item || M.t - (M.gaveUp || -99) > 40) M.order = "heave"; }    // nobody below: he gets the gear in
     if (me.mode !== "ladder" && B.anchor.drag > 0.35 && !B.helmed) return "scope"; if (me.mode === "ladder" || !(N.item && N.state === "up") && me.mode === "swim" && !under && near && B.L(me.p, _p).z < -5.5) return "ladder";
     if (N.item && N.state === "up" || M.order === "lower" || M.order === "heave" || N.state === "down" || (N.state === "up")) return "winch";
-    if (B.water > 0.22 && !(under && M.order === "haul")) return "pump"; if (M.order === "haul") return "haul"; if (B.patching) return "idle";
+    if (B.water > 0.22 && !(under && M.order === "haul")) return "pump"; if (M.order === "haul") return "haul";
     if (under) return "tend"; if (me.mode === "swim") return "watch"; if (B.helmed && Math.abs(B.rec.v) > 1) return W.squall > 0.45 ? "house" : "rail2"; return "idle";
   }
   const IDLE = ["rail", "aft", "bench", "stern"];
@@ -79,6 +79,8 @@ DW.def(function () {
       case "house": to("house", dt, 1.6); hand("l", 1.3, 2.3, 2.6, 0.7); break;
       default: { M.idle = (M.idle || 0) - dt; if (M.idle <= 0) { M.idle = 14 + Math.random() * 22; M.spot = IDLE[(Math.random() * IDLE.length) | 0]; } if (to(M.spot || "aft", dt, 1.1)) { if (M.spot === "bench") sit = 1; else if (M.spot === "rail") { hand("l", -1.73, 1.62, 0.45, 0.8); lean = 0.14; } } if (near() && M.spot !== "rail") face(lookAt(me), dt, 1.2); break; }
     }
+    // something handed up to him: he has hold of it till it is set down
+    if (M.take) { const it = M.take, q = it.mesh.position; if (it.swing >= 1 || it.state !== "deck") M.take = null; else if (Math.hypot(q.x - M.x, q.z - M.z) < 1.9 && q.y > 0.3) { face(Math.atan2(q.x - M.x, q.z - M.z), dt, 9); hand("l", q.x + 0.13, q.y, q.z, 1); hand("r", q.x - 0.13, q.y, q.z, 1); lean = 0.55 * c01(1.6 - q.y); } }
     if (M.point) { M.point.t -= dt; const a = M.point.a; B.L(a.p, _p); face(Math.atan2(_p.x - M.x, _p.z - M.z), dt, 7); const d = Math.hypot(_p.x - M.x, _p.z - M.z) || 1; hand("r", M.x + (_p.x - M.x) / d * 0.62, M.y + 1.35, M.z + (_p.z - M.z) / d * 0.62, sm(0, 0.4, 3.2 - M.point.t) * sm(0, 0.5, M.point.t)); if (M.point.t <= 0) M.point = null; }
     if (me) talk(dt, under);
     if (M.pullBack && !M.tug) { M.pull(M.pullBack); M.pullBack = 0; } if (M.tug) { const q = M.tug, was = q.t; q.t += dt; if (Math.floor(q.t / 0.55) > Math.floor(was / 0.55) || was === 0) { if (q.i < q.n) { q.i++; if (me && under && DW.line && DW.line.on) DW.line.jerk(q.n, q.i); } else M.tug = null; } const s = Math.max(0, Math.sin(q.t / 0.55 * 6.283)); if (M.tug) hand("r", -1.6 + 0.3 * s, 1.42 + 0.1 * s, 0.6, 1); }
@@ -89,8 +91,8 @@ DW.def(function () {
     M.low = (M.low || 0) + (Math.max(crouch, sit * 1.5) - (M.low || 0)) * ez(5, dt); M.bend = (M.bend || 0) + (lean - (M.bend || 0)) * ez(5, dt); const q = M.low; if (q > 0.01) for (const s of ["ll", "rl"]) { const L = rig.parts[s]; L.rotation.x = lerp(L.rotation.x, -0.95 * q, Math.min(1, q * 2)); if (L.userData.low) L.userData.low.rotation.x = lerp(L.userData.low.rotation.x, 1.35 * q, Math.min(1, q * 2)); }
     const spine = rig.body; if (spine) spine.rotation.x += M.bend; g.updateMatrixWorld(true);
     for (const s of ["l", "r"]) { if (!M["w" + s]) M.k[s] = 0; const e = M["e" + s] = (M["e" + s] || 0) + ((M["w" + s] ? M.k[s] : 0) - (M["e" + s] || 0)) * ez(9, dt); if (e > 0.02) CBZ.charArmTo(rig, T[s], s, e); }
-    if (rig.head && me) { M.look = Math.max(0, (M.look || 0) - dt); if (near() || M.look > 0) { const a = clamp(wrap(lookAt(me) - M.yaw), -1, 1); rig.head.rotation.y += (a - rig.head.rotation.y) * ez(5, dt); } if (M.job === "tend") rig.head.rotation.x = 0.35; }
+    if (rig.head && me) { M.look = Math.max(0, (M.look || 0) - dt); if (near() || M.look > 0) { const a = clamp(wrap(lookAt(me) - M.yaw), -1, 1); DW.lookTo(M, rig, a, M.job === "tend" ? 0.35 : 0, 5, dt); } else DW.lookTo(M, rig, 0, M.job === "tend" ? 0.35 : M.job === "winch" ? 0.15 : 0, 4, dt); }
   };
   const near = () => DW.me && DW.me.mode !== "swim" && B.dist(DW.me.p) < 8, lookAt = (me) => { B.L(me.p, _p); return Math.atan2(_p.x - M.x, _p.z - M.z); };
-  M.reset = function () { M.x = -0.4; M.z = -5.2; M.trust = 0.6; M.scared = 0; M.seen = {}; M.order = null; M.job = "idle"; M.said = -9; M.t = 0; M.know = { down: 0, bubbles: 0, last: 0, late: false }; M.tug = null; M.pullBack = 0; M.gaveUp = -99; };
+  M.reset = function () { M.x = -0.4; M.z = -5.2; M.trust = 0.6; M.scared = 0; M.seen = {}; M.order = null; M.job = "idle"; M.said = -9; M.t = 0; M.know = { down: 0, bubbles: 0, last: 0, late: false }; M.tug = null; M.take = M.point = null; M.pullBack = 0; M.gaveUp = -99; };
 });

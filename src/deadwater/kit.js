@@ -451,7 +451,8 @@ DW.def(function () {
   S.thunder = (k) => { hiss({ bus: "air", dur: 3.2, f0: 260, f1: 60, q: 0.3, type: "lowpass", gain: 0.9 * k, at: 0.06 }); };
 
   // ---- hands on a rig -----------------------------------------------------------
-  DW.handTo = function (rig, side, p, k) { return CBZ.charArmTo(rig, p, side, k == null ? 1 : k); };
+  // turn a head: o keeps the angles between frames, because the walk writes the neck too
+  DW.lookTo = function (o, rig, yaw, pitch, k, dt) { const e = DW.ez(k, dt); o.lkY = (o.lkY || 0) + (yaw - (o.lkY || 0)) * e; o.lkX = (o.lkX || 0) + (pitch - (o.lkX || 0)) * e; rig.neck.rotation.y = o.lkY; rig.neck.rotation.x = o.lkX; };
   // a mesh made of a few plain shapes, for things worn and carried
   DW.toy = function (fn, mat) { const m = new Mold(); fn(m); return m.mesh(mat || DW.mat.plain); };
 });

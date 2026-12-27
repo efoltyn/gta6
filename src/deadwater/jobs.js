@@ -11,7 +11,7 @@
 DW.def(function () {
   "use strict";
   const CBZ = window.CBZ, THREE = window.THREE, { clamp, c01, lerp, sm, ez, wrap } = DW, V3 = THREE.Vector3, scene = CBZ.scene, me = DW.me, B = DW.boat, N = B.winch, S = DW.snd;
-  const J = DW.jobs = { items: [], gates: [], hangs: [], nets: [], at: null }, _a = new V3(), _b = new V3(), _c = new V3(), _d = new V3(), _n = new V3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _e = new THREE.Euler(), UP = new V3(0, 1, 0), _cu = { x: 0, y: 0, z: 0 };
+  const J = DW.jobs = { items: [], gates: [], hangs: [], nets: [] }, _a = new V3(), _b = new V3(), _c = new V3(), _d = new V3(), _n = new V3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _e = new THREE.Euler(), UP = new V3(0, 1, 0), _cu = { x: 0, y: 0, z: 0 };
   const WET = 0.87;                                                                // what sea water takes off metal
 
   // ---- tools in the hand ----------------------------------------------------------------------------
@@ -33,7 +33,7 @@ DW.def(function () {
   function put(def) {
     const T = DW.things[def.thing], m = new DW.Mold(); T.make(m); m.age({ x: 0, y: 1, z: 0 }, { rust: 0.18, silt: 0.55 }); const geo = m.geometry(), b = geo.boundingBox, c = b.getCenter(new V3()), s = b.getSize(new V3()); geo.translate(-c.x, -c.y, -c.z); geo.computeBoundingSphere();
     const mesh = new THREE.Mesh(geo, DW.mat.plain); mesh.castShadow = mesh.receiveShadow = true; mesh.name = "dw-item-" + def.id; scene.add(mesh); const w = def.wreck, it = { id: def.id, def, T, kg: T.kg, mesh, p: new V3(), v: new V3(), low: s.y / 2, r: clamp(Math.min(s.x, s.y, s.z) * 0.5 + 0.04, 0.12, 0.42), tall: s.y, state: "lie", cond: 1, bag: null, hook: false, lifted: false, wake: false, small: false, w: 0, spin: 0, gate: def.gate || null, stuck: 0 };
-    w.root.getWorldQuaternion(_q); _q.multiply(_q2.setFromEuler(_e.set(def.lie ? 0 : 0, def.ry || 0, def.rz || 0, "YXZ"))); mesh.quaternion.copy(_q); w.W(def.x, def.bed ? 0 : def.y, def.z, _a); if (def.bed) { _a.y = DW.bedY(_a.x, _a.z) - 0.06; _q.setFromEuler(_e.set(0.12, (def.ry || 0), def.rz || 0, "YXZ")); mesh.quaternion.copy(_q); } it.p.copy(_a).add(_b.set(0, s.y / 2, 0).applyQuaternion(mesh.quaternion)); it.home = it.p.clone(); it.silted = def.hung ? 0 : 1; mesh.position.copy(it.p); return it;
+    w.root.getWorldQuaternion(_q); _q.multiply(_q2.setFromEuler(_e.set(0, def.ry || 0, def.rz || 0, "YXZ"))); mesh.quaternion.copy(_q); w.W(def.x, def.bed ? 0 : def.y, def.z, _a); if (def.bed) { _a.y = DW.bedY(_a.x, _a.z) - 0.06; _q.setFromEuler(_e.set(0.12, (def.ry || 0), def.rz || 0, "YXZ")); mesh.quaternion.copy(_q); } it.p.copy(_a).add(_b.set(0, s.y / 2, 0).applyQuaternion(mesh.quaternion)); it.home = it.p.clone(); it.silted = def.hung ? 0 : 1; mesh.position.copy(it.p); return it;
   }
   const settle = (it) => { it.state = "free"; it.wake = true; };
   function itemStep(it, dt) {
@@ -66,12 +66,12 @@ DW.def(function () {
   }
   function open(G) {
     G.open = true; G.sw = 0.001; if (G.solid) { DW.cutSolid(G.solid); G.solid = null; } S.clank(G.p, 1); S.thud(G.p, 0.8); DW.silt(G.p.x, G.p.y, G.p.z, 2.2); J.rumble(G.p, 0.8); for (const it of J.items) if (it.gate === G.d.id) { it.gate = null; if (it.def.hung) { settle(it); it.v.addScaledVector(G.n, 0.35); } }
-    if (G.d.kind === "cut") { G.vy = 0; G.fall = G.mesh.position.y - G.d.plate.h * 0.0; G.line.visible = false; } if (G.net) { G.net.cut = true; }
+    if (G.d.kind === "cut") { G.vy = 0; G.line.visible = false; } if (G.net) { G.net.cut = true; }
   }
   function gateStep(G, dt) {
     if (!G.open) { if (G.d.door) G.mesh.rotation.y += (((1 - G.left / G.d.need) * 0.16 + (G.flex || 0) * 0.03) * G.d.door.hinge - G.mesh.rotation.y) * ez(9, dt); G.flex = (G.flex || 0) * Math.exp(-3 * dt); if (G.seam) seamHeat(G, dt); return; }
     if (!(G.sw > 0) || G.sw > 6) return; G.sw += dt; if (G.d.door) G.mesh.rotation.y += (2.0 * G.d.door.hinge * (1 + 0.10 * Math.exp(-2 * G.sw) * Math.cos(G.sw * 7)) - G.mesh.rotation.y) * ez(2.2, dt);
-    else if (G.d.plate) { const L = G.d.plate, y0 = G.d.y - (G.d.kind === "cut" ? L.h / 2 : 0); if (G.tilt == null) G.tilt = 0; G.vy = (G.vy || 0) + dt * 1.5; G.tilt = Math.min(1.5, G.tilt + G.vy * dt * (0.5 + G.tilt)); G.mesh.rotation.set(G.tilt, G.yaw, 0, "YXZ"); const c = Math.cos(G.tilt) * L.h / 2, s = Math.sin(G.tilt) * L.h / 2; G.mesh.position.set(G.d.x + Math.sin(G.yaw) * (s + 0.05), y0 + c + 0.03, G.d.z + Math.cos(G.yaw) * (s + 0.05)); if (G.tilt >= 1.5 && !G.down) { G.down = true; S.thud(G.p, 1); S.clank(G.p, 0.8); DW.silt(G.p.x + G.n.x * 0.8, G.p.y - L.h / 2, G.p.z + G.n.z * 0.8, 2.4); if (me.p.distanceTo(_a.copy(G.p).addScaledVector(G.n, 0.7)) < 0.9 && me.mode === "swim") me.hurt(0.08, "plate"); } }
+    else if (G.d.plate) { const L = G.d.plate, y0 = G.d.y - L.h / 2; if (G.tilt == null) G.tilt = 0; G.vy = (G.vy || 0) + dt * 1.5; G.tilt = Math.min(1.5, G.tilt + G.vy * dt * (0.5 + G.tilt)); G.mesh.rotation.set(G.tilt, G.yaw, 0, "YXZ"); const c = Math.cos(G.tilt) * L.h / 2, s = Math.sin(G.tilt) * L.h / 2; G.mesh.position.set(G.d.x + Math.sin(G.yaw) * (s + 0.05), y0 + c + 0.03, G.d.z + Math.cos(G.yaw) * (s + 0.05)); if (G.tilt >= 1.5 && !G.down) { G.down = true; S.thud(G.p, 1); S.clank(G.p, 0.8); DW.silt(G.p.x + G.n.x * 0.8, G.p.y - L.h / 2, G.p.z + G.n.z * 0.8, 2.4); if (me.p.distanceTo(_a.copy(G.p).addScaledVector(G.n, 0.7)) < 0.9 && me.mode === "swim") me.hurt(0.08, "plate"); } }
   }
   function seamHeat(G, dt) { if (!G.line.visible) return; const C = G.line.geometry.attributes.color, a = C.array; let hot = false; for (let i = 0; i < G.seam.length; i++) { const s = G.seam[i]; s.heat = Math.max(0, s.heat - dt * 0.35); const h = s.heat, q = s.k >= 1 ? 0.02 : 0.13; hot = hot || h > 0; const r = q + h * 1.5, g = q * 0.9 + h * h * 0.75, b = q * 0.8 + h * h * h * 0.4; for (let e = 0; e < 6; e++) { const j = (i * 6 + e) * 3; a[j] = r; a[j + 1] = g; a[j + 2] = b; } } C.needsUpdate = true; }
 
@@ -82,13 +82,13 @@ DW.def(function () {
     if (o.cables) for (const c of o.cables) { const r = new DW.Rope(8, 0.022, 0x5b5148, { sides: 4 }), a = w.W(c[0], c[1], c[2], new V3()), b = w.W(o.x + Math.sign(c[0]) * o.w * 0.45, o.y + o.h * 0.4, o.z - o.d * 0.42, new V3()); r.show(true); r.set((t, q) => { q.x = lerp(a.x, b.x, t); q.y = lerp(a.y, b.y, t); q.z = lerp(a.z, b.z, t); }); r.draw(); H.lines.push(r); } return H;
   }
   // a noise in the steel: near plates feel it
-  J.rumble = function (p, k) { for (const H of J.hangs) if (H.st === 0) { const d = H.p.distanceTo(p); if (d < 9) H.load += k * (1 - d / 9) * 0.55; } };
+  J.rumble = function (p, k) { if (DW.loud) DW.loud(p, k * 0.03); for (const H of J.hangs) if (H.st === 0) { const d = H.p.distanceTo(p); if (d < 9) H.load += k * (1 - d / 9) * 0.55; } };
   function hangStep(H, dt) {
     if (H.st === 2) return; const o = H.o, d = me.mode === "swim" ? me.p.distanceTo(H.p) : 99;
     if (H.st === 0) {
       if (d < o.near && me.mode === "swim") { H.load += dt * (0.10 + 0.30 * me.v.length() + (me.fast ? 0.3 : 0)) * (o.quiet ? 0.6 : 1); if (me.p.y < H.p.y && me.lastOut < 0.1) H.load += dt * 0.12; } else H.load = Math.max(0, H.load - dt * 0.02);
       if (H.load > 0.25 && !H.said) { H.said = 1; S.groan(H.p, 0.45); dust(H, 3); } if (H.load > 0.6 && H.said < 2) { H.said = 2; S.groan(H.p, 0.8); dust(H, 7); me.jolt = Math.max(me.jolt || 0, 0.25); }
-      H.mesh.rotation.z = (o.rz || 0) + H.load * 0.10 * Math.sin(me.clock * 9) * 0.2 + H.load * 0.06; if (H.load >= 1) { H.st = 1; H.t = 0; H.wv = 0; S.clank(H.p, 1); if (H.solid) { DW.cutSolid(H.solid); H.solid = null; } H.mesh.getWorldPosition(H.p); H.world = H.p.clone(); w2(H); const g = DW.ray(H.p.x, H.p.y - o.h * 0.5 - 0.1, H.p.z, 0, -1, 0, 40), bed = H.p.y - DW.bedY(H.p.x, H.p.z); H.drop = Math.max(0, Math.min(g + o.h * 0.5 + 0.1, bed) - (o.can ? o.h * 0.45 : 0.10)); H.fell = 0; for (let i = 0; i < H.lines.length; i++) if (i === 0) H.lines[i].show(false); }
+      H.mesh.rotation.z = (o.rz || 0) + H.load * 0.10 * Math.sin(me.clock * 9) * 0.2 + H.load * 0.06; if (H.load >= 1) { H.st = 1; H.t = 0; H.wv = 0; S.clank(H.p, 1); if (H.solid) { DW.cutSolid(H.solid); H.solid = null; } H.mesh.getWorldPosition(H.p); loose(H); const g = DW.ray(H.p.x, H.p.y - o.h * 0.5 - 0.1, H.p.z, 0, -1, 0, 40), bed = H.p.y - DW.bedY(H.p.x, H.p.z); H.drop = Math.max(0, Math.min(g + o.h * 0.5 + 0.1, bed) - (o.can ? o.h * 0.45 : 0.10)); H.fell = 0; for (let i = 0; i < H.lines.length; i++) if (i === 0) H.lines[i].show(false); }
       return;
     }
     // down it comes: slowed by the water, edge first
@@ -100,7 +100,7 @@ DW.def(function () {
       const L = DW.line; if (L.on) for (let i = 0; i < L.crumbs.length; i++) if (L.crumbs[i].distanceTo(H.p) < (o.blocks ? 1.9 : 0.9)) { L.cut("plate"); break; } J.rumble(H.p, 0.5);
     }
   }
-  const w2 = (H) => { H.wq = H.mesh.getWorldQuaternion(new THREE.Quaternion()); H.w.root.remove(H.mesh); scene.add(H.mesh); H.mesh.position.copy(H.p); };
+  const loose = (H) => { H.wq = H.mesh.getWorldQuaternion(new THREE.Quaternion()); H.w.root.remove(H.mesh); scene.add(H.mesh); H.mesh.position.copy(H.p); };
   // what a deck brings down with it: enough to shut a passage
   function stack(H) { const m = new DW.Mold(), r = CBZ.seedStream("deadwater:fall" + Math.round(H.o.z * 10)); for (let i = 0; i < 9; i++) m.box(0.5 + r() * 0.9, 0.05 + r() * 0.12, 0.3 + r() * 0.7, (r() - 0.5) * H.o.w * 0.8, 0.15 + r() * 1.5, (r() - 0.5) * 0.9, [0x7a6b58, 0x6b4c32, 0x8b7d66][i % 3], r() * 2, r() * 3, r() * 2); for (let i = 0; i < 4; i++) m.pipe([[(r() - 0.5) * 1.4, 0, (r() - 0.5) * 0.6], [(r() - 0.5) * 1.4, 1.9, (r() - 0.5) * 0.6]], 0.03, 0x5a4636, 6); m.age({ x: 0, y: 1, z: 0 }, { rust: 0.6, silt: 0.6 }); const q = m.mesh(DW.mat.steel); H.mesh.add(q); H.pile = q; }
   const dust = (H, n) => { for (let i = 0; i < n; i++) DW.puff(H.p.x + (Math.random() - 0.5) * H.o.w, H.p.y - 0.1, H.p.z + (Math.random() - 0.5) * H.o.d, { vy: -0.25 - Math.random() * 0.3, size: 0.10 + Math.random() * 0.2, grow: 0.1, life: 3.5, alpha: 0.35, drag: 0.8, hex: 0x7c5a3e }); };
@@ -143,10 +143,10 @@ DW.def(function () {
     if (S.on) { if (!hissing) hissing = S.held({ bus: "wet", f: 1500, q: 0.5 }); if (hissing) hissing.set(1300 + Math.random() * 700, 0.13); } DW.bubbles(_a.x, _a.y, _a.z, 2, 0.008, 0.05); if (Math.random() < dt * 26) DW.puff(_a.x, _a.y, _a.z, { vx: (Math.random() - 0.5) * 1.6 + _d.x, vy: Math.random() * 1.2 - 0.3, vz: (Math.random() - 0.5) * 1.6 + _d.z, size: 0.018, life: 0.5, alpha: 1, glow: 8, gravity: 1.6, hex: 0xffb35a }); if (Math.random() < dt * 5) DW.puff(_a.x, _a.y + 0.05, _a.z, { vy: 0.25, size: 0.08, grow: 0.2, life: 4, alpha: 0.35, hex: 0x4a4038, rise: 0.1 });
     if (left === 0) open(G);
   } };
-  const TAKE = { tap() { const it = J.itemAt; if (!it || me.carry) return; me.carry = it; it.state = "held"; it.wake = true; it.bag = null; if (it.silted > 0) { it.silted = 0; DW.silt(it.p.x, it.p.y - it.low, it.p.z, 0.8); } S.clank(it.p, 0.2); cur = null; } };
+  const TAKE = { tap() { const it = J.itemAt; if (!it || me.carry) return; me.carry = it; it.state = "held"; it.wake = true; if (it.silted > 0) { it.silted = 0; DW.silt(it.p.x, it.p.y - it.low, it.p.z, 0.8); } S.clank(it.p, 0.2); cur = null; } };
   J.drop = function () { const it = me.carry; if (!it) return; me.carry = null; it.state = "free"; it.rest = false; it.v.copy(me.v); }; me.carryDrop = () => J.drop(); J.dropAll = () => { if (me.carry) J.drop(); if (N.held) N.held = false; J.caught = null; me.work = null; tool(null); };
-  const DROP = { tap() { J.drop(); } }, HAND = { tap() { const it = me.carry; if (!it) return; me.carry = null; it.v.set(0, 0, 0); B.stow(it); } };
-  const HOOK = { tap() { N.held = true; N.quiet = false; S.clank(N.hook, 0.3); } }, UNHOOK = { tap() { N.held = false; N.v.set(0, 0, 0); N.want = N.len; N.state = "on"; } }, CALL = { tap() { me.signal(2); } }, HEAVE = { tap() { me.signal(3); J.asked = me.clock; } };
+  const DROP = { tap() { J.drop(); } }, HAND = { tap() { const it = me.carry; if (!it) return; me.carry = null; it.v.set(0, 0, 0); B.stow(it); DW.mate.take = it; } };
+  const HOOK = { tap() { N.held = true; N.quiet = false; S.clank(N.hook, 0.3); } }, UNHOOK = { tap() { N.held = false; N.v.set(0, 0, 0); N.want = N.len; N.state = "on"; } }, CALL = { tap() { me.signal(2); } }, HEAVE = { tap() { me.signal(3); } };
   const SHACKLE = { hold(dt) { const it = J.itemAt; if (!it) return; begin("s" + it.id); topOf(it, _a); work(_a, 0.7, 0.62, 0.35); const s = Math.sin(me.clock * 6) * 0.03; W.l.copy(_a).addScaledVector(me.right, -0.07); W.r.copy(_a).addScaledVector(me.right, 0.08 + s).addScaledVector(UP, 0.06 + s); tool(null); N.hook.lerp(_b.copy(_a).addScaledVector(UP, 0.12), ez(5, dt)); prog += dt * me.grip(); if (prog > 2.2) { prog = 0; cur = null; N.held = false; N.item = it; N.state = "on"; N.snag = 0; it.hook = true; if (it.state === "lie") { it.wake = false; } S.clank(it.p, 0.7); } } };
   const CLIP = { tap() { const it = me.carry; if (!it) return; me.carry = null; it.state = "free"; it.rest = false; it.hook = true; N.item = it; N.held = false; N.state = "on"; S.clank(it.p, 0.5); } };
   const RIG = { hold(dt) { const it = J.itemAt; if (!it) return; begin("b" + it.id); topOf(it, _a); work(_a, 0.7, 0.66, 0.35); const s = Math.sin(me.clock * 5) * 0.05; W.l.copy(_a).addScaledVector(me.right, -0.1 - s); W.r.copy(_a).addScaledVector(me.right, 0.1 + s).addScaledVector(UP, 0.05); tool(null); prog += dt * me.grip(); if (prog > 2.4) { prog = 0; cur = null; if (!it.bag) it.bag = { n: 0, air: 0, mesh: [], f: 0 }; it.bag.n++; const m = new THREE.Mesh(bagGeo, DW.mat.plain); m.castShadow = true; scene.add(m); it.bag.mesh.push(m); S.clank(it.p, 0.3); } } };
@@ -161,16 +161,16 @@ DW.def(function () {
   function offers() {
     J.itemAt = J.gateAt = null; if (me.mode !== "swim" || me.out) return; if (J.caught) { DW.offer("use", 20, "Cut free", FREE); return; }
     const it0 = me.carry; if (it0) {
-      B.L(me.p, _b); const by = Math.abs(_b.x) < 3.4 && _b.z > -9.5 && _b.z < 7 && me.depth() < 1.6; if (by) DW.offer("use", 9, "Hand it up", HAND); else if (!N.item && (N.state === "on" || N.state === "down") && me.p.distanceTo(N.hook) < 1.6) DW.offer("use", 7, "Put it on the hook", CLIP); DW.offer("body", 3, "Let go", DROP); if (it0.kg < 50) return; }
+      B.L(me.p, _b); const by = Math.abs(_b.x) < 3.4 && _b.z > -9.5 && _b.z < 7 && me.depth() < 1.6; if (by) DW.offer("use", 9, "Hand it up", HAND); else if (!N.item && (N.state === "on" || N.state === "down") && me.p.distanceTo(N.hook) < 1.6) DW.offer("use", 7, "Put it on the hook", CLIP); DW.offer("body", 3, "Let go", DROP); return; }
     let bg = null, bs = 0; for (const G of J.gates) if (!G.open) { const s = score(G.p, 1.9); if (s > bs) { bs = s; bg = G; } } let bi = null, is = 0; for (const it of J.items) if ((it.state === "lie" || it.state === "free") && !it.gate && N.item !== it) { const s = score(it.p, 1.7 + it.r); if (s > is) { is = s; bi = it; } }
     if (bg && bs >= is) { J.gateAt = bg; const k = bg.d.kind; if (k === "pry") DW.offer("use", 8, "Pry", PRY); else if (k === "net") DW.offer("use", 8, "Cut the net", CUTNET); else if (me.kit.torch) DW.offer("use", 8, "Cut", TORCH); else J.sealed = bg.d.id; }
-    else if (bi && !it0) {
+    else if (bi) {
       J.itemAt = bi; if (bi.def.hand && bi.kg <= 30) DW.offer("use", 7, "Take the " + bi.T.name.replace(/^the /, ""), TAKE); else if (bi.def.drag && !bi.out) DW.offer("use", 7, "Drag it out", DRAG);
-      else { const free = N.state === "on" || N.state === "down", have = me.kit.bags - J.bagsOut(); if (N.held) DW.offer("use", 8, "Shackle on", SHACKLE); else if (bi.bag && lift(bi) < bi.kg * WET * 1.1 && bi.p.y < -1.5) DW.offer("use", 7, "Fill the bag", FILL); else if (free && !N.item && me.p.distanceTo(N.hook) < 2.2) { } else if (N.state === "in" && DW.line.on && !me.tug && DW.mate.order !== "lower") DW.offer("use", 7, "Pull two: send the hook", CALL); if (have > 0 && (!bi.bag || bi.bag.n < 3)) DW.offer(N.state === "in" && DW.line.on || bi.bag || N.held ? "body" : "use", 4, bi.bag ? "Rig another bag" : "Rig a lift bag", RIG); }
+      else { const have = me.kit.bags - J.bagsOut(); if (N.held) DW.offer("use", 8, "Shackle on", SHACKLE); else if (bi.bag && lift(bi) < bi.kg * WET * 1.1 && bi.p.y < -1.5) DW.offer("use", 7, "Fill the bag", FILL); else if (N.state === "in" && DW.line.on && !me.tug && DW.mate.order !== "lower") DW.offer("use", 7, "Pull two: send the hook", CALL); if (have > 0 && (!bi.bag || bi.bag.n < 3)) DW.offer(N.state === "in" && DW.line.on || bi.bag || N.held ? "body" : "use", 4, bi.bag ? "Rig another bag" : "Rig a lift bag", RIG); }
     }
-    if (!N.item && !N.held && !it0 && (N.state === "on" || N.state === "down") && me.p.distanceTo(N.hook) < 1.7) DW.offer("use", 7.5, "Take the hook", HOOK); else if (N.held) DW.offer("body", 2, "Let go", UNHOOK);
+    if (!N.item && !N.held && (N.state === "on" || N.state === "down") && me.p.distanceTo(N.hook) < 1.7) DW.offer("use", 7.5, "Take the hook", HOOK); else if (N.held) DW.offer("body", 2, "Let go", UNHOOK);
     if (N.item && N.item.jam && score(N.item.p, 1.8) > 0) DW.offer("use", 9, "Work it free", SHIFT);
-    if (N.item && !N.item.jam && N.state === "on" && DW.line.on && !me.tug && DW.mate.order !== "heave" && me.p.distanceTo(N.item.p) < 9) DW.offer("use", 7, "Pull three: take it up", HEAVE); else if (N.item && N.state === "on" && N.stall > 0 && J.itemAt == null) J.itemAt = N.item;
+    if (N.item && !N.item.jam && N.state === "on" && DW.line.on && !me.tug && DW.mate.order !== "heave" && me.p.distanceTo(N.item.p) < 9) DW.offer("use", 7, "Pull three: take it up", HEAVE);
     // too much for the winch: a bag can go on what is already hooked
     if (N.item && N.state === "on" && DW.netWeight(N.item) > N.max && score(N.item.p, 2.1) > 0) { J.itemAt = N.item; if (N.item.bag && lift(N.item) < N.item.bag.n * BAG * 0.98) DW.offer("use", 7.6, "Fill the bag", FILL); else if (me.kit.bags - J.bagsOut() > 0) DW.offer("use", 7.6, "Rig a lift bag", RIG); }
   }
@@ -185,18 +185,19 @@ DW.def(function () {
     offers();
     // anything floating near enough to throw a grapnel over is brought in without being asked
     if (N.state === "in" && !N.item && !B.moor && Math.abs(B.rec.v) < 1.2) for (const it of J.items) if (it.state === "free" && it.bag && it.p.y + it.low + 1.2 > DW.surfY(it.p.x, it.p.z) - 0.4 && B.dist(it.p) < 17) { N.item = it; it.hook = true; it.lifted = true; N.path.length = 0; N.len = it.p.distanceTo(B.W(0, 3.3, -7.05, _a)) + 0.5; N.state = "up"; N.quiet = false; DW.mate.say("Got a line on it.", { gap: 1 }); DW.mate.order = "heave"; S.splash(it.p, 0.4); break; }
-    if (J.sealed && me.mode === "deck") { const s = J.sealed; J.sealed = null; DW.mate.once("sealed" + s, 1e9, () => setTimeout(() => DW.mate.say("Welded shut? They sell a torch at the dock.", { force: true }), 2500)); }
+    if (J.sealed && me.mode === "deck") { J.sealT = (J.sealT || 0) + dt; if (J.sealT > 2.5) { const s = J.sealed; J.sealed = null; J.sealT = 0; DW.mate.once("sealed" + s, 1e9, () => DW.mate.say("Welded shut? Mona sells a torch.", { force: true })); } }
   };
   function hold(it, dt) {                                                                       // out in front, a hand through it, the weight pulling the arm down
     if (me.mode !== "swim") { if (me.mode === "deck") { me.carry = null; B.stow(it); } else { it.p.copy(me.hand.l); it.mesh.position.copy(it.p); } return; }
     const k = c01(it.kg / 28); _a.copy(me.p).addScaledVector(me.look, 0.46 - 0.08 * k).addScaledVector(me.right, -0.10); _a.y -= 0.16 + 0.22 * k + it.low * 0.4; it.p.lerp(_a, ez(11, dt)); DW.push(it.p, 0.10); it.v.copy(me.v); if (!me.work) me.reach("l", it.p.x - me.right.x * 0.02, it.p.y + it.low * 0.85, it.p.z - me.right.z * 0.02, 1);
     _q2.setFromEuler(_e.set(0.12 * k, me.byaw, 0.06 * Math.sin(me.clock * 1.4), "YXZ")); it.mesh.quaternion.slerp(_q2, ez(6, dt)); it.mesh.position.copy(it.p);
   }
-  J.aboard = function (it) { unbag(it); it.hook = false; it.rest = true; if (me.carry === it) me.carry = null; if (it.def.gold) { DW.mate.once("gold", 1e9, () => {}); DW.game.haveGold = true; if (DW.life && DW.life.rouse) DW.life.rouse(); } it.mesh.position.copy(it.from); };
-  J.sell = function (it) { it.state = "gone"; B.group.remove(it.mesh); scene.remove(it.mesh); const i = B.cargo.indexOf(it); if (i >= 0) B.cargo.splice(i, 1); };
+  J.aboard = function (it) { unbag(it); it.hook = false; it.rest = true; if (me.carry === it) me.carry = null; if (it.def.gold && !it.back) DW.life.rouse(); it.mesh.position.copy(it.from); };
+  // what was on deck when the day was saved is on deck when it is opened again
+  J.restock = function (list) { for (const [id, cond] of list || []) { const it = J.items.find((q) => q.id === id); if (!it) continue; it.cond = cond; it.back = true; it.silted = 0; B.W(0, 1.6, -3, it.p); it.mesh.rotation.set(0, 0, 0); if (it.def.hand && it.kg <= 30) B.stow(it); else B.land(it); it.swing = 0.97; } N.state = "in"; N.quiet = false; };
 
   J.reset = function (sold) {
-    J.dropAll(); for (const it of J.items) { unbag(it); if (it.mesh.parent) it.mesh.parent.remove(it.mesh); it.mesh.geometry.dispose(); } for (const G of J.gates) { if (G.solid) DW.cutSolid(G.solid); if (G.mesh) G.w.root.remove(G.mesh); } for (const H of J.hangs) { if (H.solid) DW.cutSolid(H.solid); if (H.mesh.parent) H.mesh.parent.remove(H.mesh); for (const l of H.lines) { l.show(false); scene.remove(l.mesh); } } for (const T of J.nets) if (T.mesh.parent) T.mesh.parent.remove(T.mesh);
+    J.dropAll(); for (const it of J.items) { unbag(it); if (it.mesh.parent) it.mesh.parent.remove(it.mesh); it.mesh.geometry.dispose(); } for (const G of J.gates) { if (G.solid) DW.cutSolid(G.solid); if (G.mesh) G.w.root.remove(G.mesh); } for (const H of J.hangs) { if (H.solid) DW.cutSolid(H.solid); if (H.mesh.parent) H.mesh.parent.remove(H.mesh); for (const l of H.lines) { l.show(false); scene.remove(l.mesh); } } for (const T of J.nets) if (T.mesh.parent) T.mesh.parent.remove(T.mesh); for (const q of J.gates.concat(J.hangs, J.nets)) if (q.mesh) q.mesh.geometry.dispose();
     J.items = []; J.gates = []; J.hangs = []; J.nets = []; J.itemAt = J.gateAt = null; J.sealed = null; me.carry = null; for (const w of DW.wrecks) { const T = w.nets.map((n, i) => netUp(n, w, i)); J.nets.push(...T); for (const d of w.gates) { const G = gateUp(d); if (d.net != null) G.net = T[d.net]; const own = w.loads.filter((l) => l.gate === d.id); if (own.length && own.every((l) => sold[l.id])) { G.open = true; G.sw = 9; if (G.solid) { DW.cutSolid(G.solid); G.solid = null; } if (G.net) { G.net.cut = true; G.net.mesh.visible = false; } if (G.mesh) { if (d.door) G.mesh.rotation.y = 2.0 * d.door.hinge; else G.mesh.visible = false; } } J.gates.push(G); } for (const h of w.loose) J.hangs.push(hangUp(h, w)); for (const l of w.loads) if (!sold[l.id]) J.items.push(put(l)); }
   };
 });
