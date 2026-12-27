@@ -6068,6 +6068,27 @@
     return made;
   };
 
+  /* HEAD FIRST THROUGH GLASS: the brow, the scalp, the cheeks, the backs of the hands and the forearms are laid open in
+     long thin cuts, every way. o: { x, y, z where the pane is, n how many }. -> how many */
+  CBZ.glassCuts = function (actor, o) {
+    if (actor && actor.isPlayer && !actor.char && CBZ.playerWoundActor) actor = CBZ.playerWoundActor;
+    const ch = actor && actor.char, S = ch && ch.skinSlots, g = actor && actor.group, R = Math.random;
+    if (!S || !o || !g || !g.parent || actor.culled || !CBZ.scene || dist2Cam(o.x, o.z) > 60 * 60 || !v2() || !realOn()) return 0;
+    g.updateWorldMatrix(true, true);
+    const L = [], add = function (m, w) { if (m && m.isMesh && m.geometry && m.visible !== false) L.push(m, w); };
+    if (S.head && !actor._decapped) add(S.head[0], 5);
+    for (const k of ["hands", "armsLower"]) if (S[k]) { add(S[k][0], k === "hands" ? 1.2 : 1); add(S[k][1], k === "hands" ? 1.2 : 1); }
+    if (S.arms) { add(bareOf(S.arms[0]) || S.arms[0], 0.6); add(bareOf(S.arms[1]) || S.arms[1], 0.6); }
+    let sum = 0, made = 0; for (let i = 1; i < L.length; i += 2) sum += L[i];
+    for (let i = Math.round((o.n || 11) * (CBZ.deviceClass === "phone" ? 0.5 : 1)); i > 0 && sum > 0; i--) {
+      let t = R() * sum, k = 0; while (k < L.length - 2 && (t -= L[k + 1]) > 0) k += 2;
+      const m = L[k], b = (m.geometry.boundingBox || (m.geometry.computeBoundingBox(), m.geometry.boundingBox)), hit = facing(m, o, b.min.y + (b.max.y - b.min.y) * (0.15 + 0.75 * R()), (R() - 0.5) * 0.9); if (!hit) continue;
+      m.localToWorld(_in.copy(hit.p)); _bmW.x = _in.x; _bmW.y = _in.y; _bmW.z = _in.z; const a = R() * 6.283; actor._woundBurst = 0;
+      CBZ.bodyWound(actor, _bmW, { part: m, exact: true, melee: "blade", slash: true, bladeMm: 7 + 21 * R() * R(), cal: 0.1, dir: { x: Math.cos(a), y: R() - 0.5, z: Math.sin(a) } }); made++;
+    }
+    return made;
+  };
+
   // ---- RATCHET: CBZ.woundDecalAudit() ---------------------------------------
   //
   //  {decals, oversized, cameraFacing} over every wound mesh LIVE on a body

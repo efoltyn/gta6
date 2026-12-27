@@ -9145,28 +9145,35 @@
     p.hp = Math.max(1, (p.hp || 100) - harm); p.fear = Math.max(p.fear || 0, 5); p.alarmed = Math.max(p.alarmed || 0, 5);
     if (harm > 55 && p === car.npcDriver) car.abandoned = true;                               // in no state to drive
   }
-  /* OUT THROUGH THE GLASS, by the bodies' own solver (city/ragdoll.js
-     ragdollThrow): he keeps the speed the car had before the hit, which is more
-     than it has now, so he goes on over the hood and into whatever it was. The
-     body starts from the pose he sat in, wholly clear of the car. At most two of a car, never a child. */
+  // the middle of his hips
+  const _hipA = THREE ? new THREE.Vector3() : null, _hipB = THREE ? new THREE.Vector3() : null;
+  function hipsOf(ch, out) {
+    const P = ch && ch.parts; if (!P || !P.ll || !P.rl) return null;
+    P.ll.getWorldPosition(out); P.rl.getWorldPosition(_hipB); return out.add(_hipB).multiplyScalar(0.5);
+  }
+  /* OUT THROUGH THE GLASS (city/ragdoll.js ragdollOut): he keeps the speed the car had before the hit, which is more
+     than it has now, so he goes on out of his seat, head first through the screen, over the hood and into whatever it
+     was. At most two of a car, never a child. */
   function throwOut(car, st, how, b, harm) {
-    const p = st.ped, C = crashOf(car); if (!CBZ.ragdollThrow || (C.thrown || 0) >= 2) return false;
-    const s = Math.sin(car.heading || 0), c = Math.cos(car.heading || 0), d = vehicleDims(car), sd = st.side || 1, front = how === "front";
-    const x = front ? sd * 0.36 : sd * ((d.width || 1.9) / 2 + 0.55), z = front ? (d.length || 4.6) * 0.24 : -0.1, vx = b.v0x || 0, vz = b.v0z || 0;
+    const p = st.ped, C = crashOf(car); if (!CBZ.ragdollOut || (C.thrown || 0) >= 2) return false;
+    const ch = p.char, sd = st.side || 1, bike = onTwoWheels(car), pane = bike ? null : how === "front" ? "windshield" : "door_" + (st.row ? "R" : "F") + (sd > 0 ? "L" : "R");
+    const fit = p.group ? p.group.scale.y : 1, at = hipsOf(ch, new THREE.Vector3());
     C.thrown = (C.thrown || 0) + 1;
     if (SEATS()) SEATS().release(car, st.slot);
     if (p._npcAttached && CBZ.cityUnseat) { try { CBZ.cityUnseat(p, { state: "walk", keepPose: true }); } catch (e) {} }
     seatLeft(car, st, p);
-    p.pos.set(car.pos.x + c * x + s * z, (car.group ? car.group.position.y : 0) + (front ? (d.height || 1.5) * 0.68 : 0.5), car.pos.z - s * x + c * z);
-    if (p.group) { p.group.position.copy(p.pos); p.group.visible = true; }
-    const dead = harm >= (p.hp || 100);
-    if (dead && p.kind === "cop" && CBZ.cityHurtCop) CBZ.cityHurtCop(p, harm + 200, { byPlayer: !!car._burnByPlayer, dir: { x: s, y: 0, z: c }, force: 0 });
-    else if (dead && CBZ.cityKillPed) CBZ.cityKillPed(p, { dir: { x: s, y: 0, z: c }, force: 0, fling: 0, byPlayer: !!car._burnByPlayer }, "thrown from the car");
+    if (p.group) { p.group.visible = true; if (at && hipsOf(ch, _hipA)) p.group.position.add(at).sub(_hipA); p.pos.copy(p.group.position); }      // (out of the seat he is his own size again: about his hips, not his heels)
+    const dead = harm >= (p.hp || 100), dir = { x: Math.sin(car.heading || 0), y: 0, z: Math.cos(car.heading || 0) }, mine = !!car._burnByPlayer;
+    let ok = false; try { ok = CBZ.ragdollOut(p, car, { pane: pane, side: sd, vx: b.v0x || 0, vz: b.v0z || 0, fit: fit }); } catch (e) {}
+    if (!ok) {                                                                                // no slot for him: he lies where he would have come down
+      const f = pane === "windshield" || !pane ? (vehicleDims(car).length || 4.6) * 0.5 + 1.4 : 0, w = f ? 0 : sd * ((vehicleDims(car).width || 1.9) / 2 + 0.8);
+      p.pos.set(car.pos.x + dir.z * w + dir.x * f, 0, car.pos.z - dir.x * w + dir.z * f); p.pos.y = CBZ.floorAt ? +CBZ.floorAt(p.pos.x, p.pos.z, (car.group ? car.group.position.y : 0) + 0.5) || 0 : 0;
+      if (p.group) p.group.position.copy(p.pos);
+    }
+    if (dead && p.kind === "cop" && CBZ.cityHurtCop) CBZ.cityHurtCop(p, harm + 200, { byPlayer: mine, dir: dir, force: 0 });
+    else if (dead && CBZ.cityKillPed) CBZ.cityKillPed(p, { dir: dir, force: 0, fling: 0, byPlayer: mine }, "thrown from the car");
     else { p.hp = Math.max(1, (p.hp || 100) - harm); p.fear = 9; }
     if (!p.dead) p.ko = Math.max(p.ko || 0, 3 + harm * 0.05);                                 // read when he comes to rest: how long he lies there
-    const v = { vx: vx * 0.9 + (front ? 0 : c * sd * 2.8), vy: front ? 2.4 : 1.4, vz: vz * 0.9 - (front ? 0 : s * sd * 2.8) };
-    let ok = false; try { ok = !!CBZ.ragdollThrow(p, v, p.pos); } catch (e) {}
-    if (!ok) { const gy = CBZ.floorAt ? +CBZ.floorAt(p.pos.x, p.pos.z, (car.group ? car.group.position.y : 0) + 0.5) || 0 : 0; p.pos.y = gy; if (p.group) p.group.position.copy(p.pos); }      // no slot for him: he lies where he came out
     if (st.slot === "driver") car.abandoned = true;
     return true;
   }
@@ -9178,17 +9185,19 @@
     if (car.occ) car.occ.rigs = Math.max(0, car.occ.rigs - 1);
     if (car._occRigged && (!car.occ || car.occ.rigs <= 0)) { car._occRigged = false; occRigCars = Math.max(0, occRigCars - 1); }
   }
-  // you, the same way: the shared launch, then physics.js owns you (city/passengerseat.js jumps the same way)
+  // you, the same way
   function throwYou(car, how, b) {
-    if (!CBZ.body || !CBZ.body.fling || !CBZ.cityExitVehicle) return;
-    const P = CBZ.player, s = Math.sin(car.heading || 0), c = Math.cos(car.heading || 0), d = vehicleDims(car), front = how === "front", vx = b.v0x || 0, vz = b.v0z || 0, v = Math.hypot(vx, vz), C = crashOf(car), k = { vx: car.vx || 0, vz: car.vz || 0, spin: car._yawRate || 0 };
+    if (!CBZ.ragdollOut || !CBZ.cityExitVehicle) return;
+    const P = CBZ.player, ch = CBZ.playerChar, C = crashOf(car), S = playerSeatOf(car), sd = S && S.side || 1, k = { vx: car.vx || 0, vz: car.vz || 0, spin: car._yawRate || 0 };
+    const pane = onTwoWheels(car) ? null : how === "front" ? "windshield" : "door_" + (S && S.row ? "R" : "F") + (sd > 0 ? "L" : "R"), at = ch && hipsOf(ch, new THREE.Vector3()), fit = ch && ch.group ? ch.group.scale.y : 1;
     CBZ.cityExitVehicle();
     if (P.driving) return;                                                                    // (somewhere you cannot be put out)
     car.vx = k.vx; car.vz = k.vz; car.v = Math.hypot(k.vx, k.vz); car.spin = k.spin; C.on = true; C.still = false; car.abandoned = true;      // it goes on without you
-    const z = front ? (d.length || 4.6) * 0.24 : 0, x = front ? 0.36 : (d.width || 1.9) / 2 + 0.6; P.pos.x = car.pos.x + c * x + s * z; P.pos.z = car.pos.z - s * x + c * z;
-    P.pos.y = (car.group ? car.group.position.y : 0) + (front ? (d.height || 1.5) * 0.68 : 0.4);
-    if (CBZ.playerChar && CBZ.playerChar.group) CBZ.playerChar.group.position.copy(P.pos);
-    try { CBZ.body.fling(P, { dir: v > 1 ? { x: vx / v, z: vz / v } : { x: c, z: -s }, force: Math.max(4, Math.min(15, v * 0.6)), up: 1.6 + Math.min(2, v * 0.05) }); } catch (e) {}
+    if (ch && ch.group) {
+      if (at && hipsOf(ch, _hipA)) ch.group.position.add(at).sub(_hipA);
+      P.pos.copy(ch.group.position);
+    }
+    CBZ.ragdollOut(CBZ.city && CBZ.city.playerActor || { isPlayer: true }, car, { pane: pane, side: sd, vx: b.v0x || 0, vz: b.v0z || 0, fit: fit });
     if (CBZ.city && CBZ.city.note) CBZ.city.note(onTwoWheels(car) ? "Over the bars." : "No belt.", 1.6);
   }
   /* THEY GET OUT OF IT, one after the other: a car that is not going anywhere, on

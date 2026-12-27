@@ -225,7 +225,7 @@
      Six floor queries a frame, for the second or two he is falling. */
   const FIT_EYE = 14;
   let _fT = null;
-  const _fd = { toe: 0.18, heel: 0.08, sole: 0.07, fore: 0.035, arm: 0.045, shin: 0.05, thigh: 0.07, front: 0.12, rear: 0.12, wide: 0.19 };
+  const _fd = { toe: 0.18, heel: 0.08, sole: 0.07, fore: 0.035, arm: 0.045, shin: 0.05, thigh: 0.07, fz: [0.09, 0.1, 0.11], rz: [0.1, 0.09, 0.11], wide: 0.19 };
   /* only the bones that are read: a whole body is a hundred nodes, most of them
      hair, buttons and fingers, and three works every one out again before it
      draws. up = down to this node from the root; down = from here to that leaf. */
@@ -291,7 +291,7 @@
       const side = Math.abs(xy) * D.wide * 0.55;
       for (let n = 0; n < 2; n++) {                            // chest, seat
         const u = n ? 0.02 : 0.80, x = hp.x + (sh.x - hp.x) * u, y = hp.y + (sh.y - hp.y) * u, z = hp.z + (sh.z - hp.z) * u;
-        const t = (zy < 0 ? D.front : D.rear) * (n ? 1.02 : 0.98), low = y - Math.abs(zy) * t - side - (1 - Math.abs(zy)) * 0.05;
+        const t = (zy < 0 ? D.fz : D.rz)[n ? 0 : 2], low = y - Math.abs(zy) * t - side - (1 - Math.abs(zy)) * 0.05;
         const r = low - floorAt(x + (zy < 0 ? zx : -zx) * t, z + (zy < 0 ? zz : -zz) * t, y0);
         if (r < gap) gap = r;
       }
@@ -797,12 +797,8 @@
      (entities/meleeposes.js limp): the sprawl is where each limb's spring
      comes to rest, a round is a kick to the springs of the part it struck,
      and the limbs trail, flop, overshoot and settle on their own. */
-  // FACE DOWN THE FEET GO TOES-DOWN. The keyed lie stretches the legs flat,
-  // and a straight leg on its front drives the shoe 12 cm into the floor
-  // (measured, tools/bodyfall-check.mjs). A real body lying prone rests on
-  // its toes with the knees a touch bent; bend them by the amount that lifts
-  // the shoe onto the floor.
-  const PRONE_KNEE = 0.5;
+  // Face down the knees are a touch bent and the feet point away (CBZ.fallFloorFit lifts the toes out of the floor).
+  const PRONE_KNEE = 0.1;
   function groundFit(ch, R, w) {
     if (R.variant !== "face" || !(w > 0)) return;
     const L = ch.low || {};

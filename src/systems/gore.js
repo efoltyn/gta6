@@ -3579,14 +3579,24 @@
   function wipeFloor(w, fy, dt, out) {
     const a = w.actor, down = !!a && w.y - fy < 0.24 && (a._ragActive || a._ragOn || a.ko > 0 || a.downed || a.crawling || bodyDead(a));
     w.wipe = Math.min(1, (w.wipe == null ? 1 : w.wipe) + dt * (0.3 + 0.16 * Math.min(6, out || 0)));
-    if (!down || w.lx == null) { w.lx = w.x; w.lz = w.z; w.slid = 0; return; }
+    if (!down || w.lx == null) { w.lx = w.x; w.lz = w.z; w.slid = 0; w.run = null; return; }
     const mx = w.x - w.lx, mz = w.z - w.lz, l = Math.hypot(mx, mz);
     if (l < 0.09 + Math.min(0.26, 0.13 * w.slid)) return;
     const x = (w.x + w.lx) / 2, z = (w.z + w.lz) / 2; w.lx = w.x; w.lz = w.z; w.slid += l;
     if (w.wipe < 0.2 || l > 1.2 || dist2Cam(x, z) > 50 * 50) return;
     w.wipe -= 0.04 + 0.35 * l;
-    const sy0 = seatY, ss0 = seatSolid; seatY = fy + 0.05; seatSolid = true;
-    try { layStain(x, z, CELL_WIPE, 0.09 + Math.random() * 0.06 + 0.1 * Math.min(1, w.out / 300), l * 1.7 + 0.1, mx / l, mz / l, { growT: 0.05, grow0: 0.6, dryT: 26, thick: 0.3 + 0.5 * w.wipe, thr: 0.08 + 0.5 * (1 - w.wipe), alpha: 0.9, broken: 0.15 }); } finally { seatY = sy0; seatSolid = ss0; }
+    const sy0 = seatY, ss0 = seatSolid, q = w.run; seatY = fy + 0.05; seatSolid = true;
+    try {
+      // straight on, it is one long mark and not a row of short ones
+      const X = q ? w.x - q.x0 : 0, Z = q ? w.z - q.z0 : 0, L = Math.hypot(X, Z);
+      if (q && q.rec.slot >= 0 && Math.abs(q.fy - fy) < 0.03 && L > q.L && L < 1.1 && (X * q.dx + Z * q.dz) / L > 0.985 && (mx * q.dx + mz * q.dz) / l > 0.95) {
+        q.L = L; q.dx = X / L; q.dz = Z / L; drawOut(q.rec, (w.x + q.x0) / 2, (w.z + q.z0) / 2, q.w, L + 0.16, q.dx, q.dz);
+      } else {
+        const wide = 0.09 + Math.random() * 0.06 + 0.1 * Math.min(1, w.out / 300);
+        const rec = layStain(x, z, CELL_WIPE, wide, l + 0.16, mx / l, mz / l, { growT: 0.05, grow0: 0.6, dryT: 26, thick: 0.3 + 0.5 * w.wipe, thr: 0.08 + 0.5 * (1 - w.wipe), alpha: 0.9, broken: 0.15 });
+        w.run = rec ? { rec, x0: w.x - mx, z0: w.z - mz, L: l, dx: mx / l, dz: mz / l, w: wide, fy } : null;
+      }
+    } finally { seatY = sy0; seatSolid = ss0; }
     WOUND_AUDIT.smears++;
   }
   let _woundFrame = 0;
@@ -5327,6 +5337,14 @@
     };
     splats.push(rec);
     return rec;
+  }
+
+  // the same mark, longer
+  function drawOut(rec, x, z, w, l, dx, dz) {
+    const s = slopeOn() ? groundGrad(x, z) : null, m = rec.m;
+    seatDecal(m, x, z, Math.atan2(-dx, -dz), landLift(s), s); m.scale.set(w, l, 1); m.updateMatrix(); ldSetMatrix(rec.slot, m.matrix);
+    rec.grow = rec.max = l; rec.dx = dx; rec.dz = dz;
+    clipGroundSlot(rec.slot, x, z, m.position.y - landLift(s), (Math.abs(dx) * l + Math.abs(dz) * w) * 0.5, (Math.abs(dz) * l + Math.abs(dx) * w) * 0.5, s, l > 0.7);
   }
 
   // is this collider's struck face a PANE (intact glass, a door's vision
@@ -8192,9 +8210,11 @@
     const cause = ctx ? ("" + (ctx.cause || "")).toLowerCase() : "";
     const boom = !!opts.explosion || cause === "explosion";
     const fallCause = !!opts.fall || cause === "fall" || cause === "fell";
+    // killed in a car, or of leaving one: the wheel, the post and the glass did it, no round (what they open: city/carstrike.js, wounds.js glassCuts)
+    const crashed = cause === "killed in the crash" || cause === "thrown from the car";
     // (thrown down, he is not over the spot his feet are: at a slant his root is a leg's length from him, and the
     // blood burst out of the road a metre beside him. It comes from under his chest.)
-    const fallen = fallCause && ctx && ctx.ped ? actorChar(ctx.ped) : null;
+    const fallen = (fallCause || crashed) && ctx && ctx.ped ? actorChar(ctx.ped) : null;
     if (fallen && fallen.neck && fallen.parts && fallen.parts.ll && fallen.neck.matrixWorld) {
       const a = fallen.neck.matrixWorld.elements, b = fallen.parts.ll.matrixWorld.elements;
       if (Math.abs(a[12] - x) + Math.abs(a[14] - z) < 6) { x = a[12] * 0.65 + b[12] * 0.35; y = a[13] * 0.65 + b[13] * 0.35; z = a[14] * 0.65 + b[14] * 0.35; }
@@ -8228,7 +8248,7 @@
     // already knows WHO died and HOW, so kills arriving from ANY pipeline
     // (player, ped-vs-ped, cops) stamp an entry wound + clothing soak with
     // zero changes at the kill sites. Guarded + self-gating (distance/caps).
-    if (ctx && ctx.ped && CBZ.bodyWound && !bledOut && !boom && !fallCause && !ranOver) {      // (none of the three leaves a bullet hole)
+    if (ctx && ctx.ped && CBZ.bodyWound && !bledOut && !boom && !fallCause && !crashed && !ranOver) {      // (none of them leaves a bullet hole)
       // ANCHOR AT THE REAL IMPACT POINT: the kill impulse carries the actual ray
       // hit point (fpsmode threads imp.point) and caliber, so seat the wound THERE
       // on the struck body part — not at the generic gore centre (ped.pos + 1.0)
@@ -8374,7 +8394,7 @@
       }
       else if (fallCause) { const V = opts.vel || opts.dir; fallBlood(x, y, z, opts.speed || (ctx && ctx.imp && ctx.imp.speed) || 14, V ? V.x : 0, V ? V.z : 0, victim, al); }
       else if (ranOver && hasDir) carBlood(x, y, z, dx, dz, (ctx && ctx.imp && ctx.imp.car && Math.abs(ctx.imp.car.v || 0)) || ((ctx && ctx.imp && ctx.imp.fling) || 4) * 1.6, al);
-      else if (blunt || bledOut || bitten) { /* the blows and the wounds already did it */ }
+      else if (blunt || bledOut || bitten || crashed) { /* the blows and the wounds already did it */ }
       else if (!hasDir) omniBlood(x, y + 0.35, z, amt, al);
       else {
         const hy = head ? 1.1 : 0.35;

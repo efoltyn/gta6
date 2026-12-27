@@ -314,6 +314,22 @@
        sk body scale, h substep seconds, ground(x, z, y) the street.
        R accumulates: impulse on the body (jx,jy,jz, N s), contacts, the
        hardest closing speed per label, tyre lifts, and up to 4 events. */
+    // how high the outline stands at z
+    function topAt(S, z) {
+      let top = -Infinity;
+      for (let i = 0; i + 1 < S.n; i++) { const a = S.pz[i], b = S.pz[i + 1]; if ((z - a) * (z - b) > 0 || a === b) continue; const y = S.py[i] + (S.py[i + 1] - S.py[i]) * (z - a) / (b - a); if (y > top) top = y; }
+      return top;
+    }
+    /* A PART OF HIM STILL IN THE CAR HE IS LEAVING (CS.leave). The roof is over it and the floor is under it; from the foot
+       of the screen on it comes up over the dash. True while it is in there: the body shell is nothing to it before it is
+       outside. (Moved, not given a speed.) */
+    function within(S, p, q, i, r, L) {
+      const top = topAt(S, L.z);
+      if (!(top > 0) || L.y > top - 0.01 || Math.abs(L.x) > S.hw) return false;
+      const dash = S.zr + (S.zf - S.zr) * 0.6, y = L.z > dash ? L.y + Math.min(0.07, top + r * 0.4 - L.y) : Math.max(S.yb + r, Math.min(top - r, L.y));
+      p[i * 3 + 1] += y - L.y; q[i * 3 + 1] += y - L.y;
+      return true;
+    }
     function pass(S, A, B, p, q, p0, rad, sk, h, ground, R) {
       const cvx = B.vx * h, cvz = B.vz * h;
       let n = 0;
@@ -321,6 +337,7 @@
       //      bonnet edge); the points after them have the last word
       for (let k = 0; k < BONES.length; k += 2) {
         const i = BONES[k] * 3, j = BONES[k + 1] * 3;
+        if (R.cab & (1 << BONES[k] | 1 << BONES[k + 1]) || (R.led && k < 12)) continue;
         const r = Math.min(rad[BONES[k]], rad[BONES[k + 1]]) * sk;
         toLocal(B, (p[i] + p[j]) * 0.5, (p[i + 1] + p[j + 1]) * 0.5, (p[i + 2] + p[j + 2]) * 0.5, _b);
         if (_b.x > S.hw + r || _b.x < -S.hw - r || _b.z > S.zf + r || _b.z < S.zr - r || _b.y > S.top + r) continue;
@@ -341,6 +358,8 @@
         const ix = i * 3;
         const r = rad[i] * sk;
         toLocal(B, p[ix], p[ix + 1], p[ix + 2], _b);
+        if (R.led && ((i > 0 && i < 5) || i > 8)) continue;   // (his trunk and legs go the way they are led: ragdoll.js outOf)
+        if (R.cab & (1 << i)) { if (within(S, p, q, i, r, _b)) continue; R.cab &= ~(1 << i); }
         // cheap reject: well clear of the footprint
         if (_b.x > S.hw + r + 0.05 || _b.x < -S.hw - r - 0.05 || _b.z > S.zf + r + 0.4 || _b.z < S.zr - r - 0.4 || _b.y > S.top + r + 0.05) continue;
         let d = query(S, _b.x, _b.y, _b.z, _Q);
@@ -687,6 +706,43 @@
      it was walking at. If the seed has it inside the hull (detection lags a
      frame), the whole body is put back where the car's face met it. */
   const _Q = { d: 0, nx: 0, ny: 0, nz: 0, lab: 0 }, _L = { x: 0, y: 0, z: 0 };
+  const contact = (car, S, P0, P1, quiet) => ({
+    car, S, pose: P0, cur: P1, a: CORE.setPose({}, 0, 0, 0, 0, 0, 0), b: CORE.setPose({}, 0, 0, 0, 0, 0, 0),
+    t: 0, lastContact: 0, v0: Math.hypot(P1.vx, P1.vz), dents: 0, cracks: 0, blood: 0, headHit: false,
+    ride: 0, ride0: 0, axT: [0, 0], player: !!car.player, R: newR(), maxDepth: 0, regions: 0, touched: 0, quiet: !!quiet, cab: 0, out: null, ws: null,
+  });
+  /* LEAVING IT, by the screen or a side window (city/ragdoll.js ragdollOut): the car is solid to him, each part of him from
+     when that part is outside. `pane`: the glass he takes with him on the way. Returns where its screen is, or null. */
+  CS.leave = function (s, car, pane) {
+    let S = shapeOf(car); const W = S.ws;
+    /* (as it is for him: where the screen was there is nothing between the header and the top of the dash; and a hood the
+       crash has bent up is thin steel on two hinges, it goes down under him, it is no ramp) */
+    if (W && pane === "windshield") {
+      const zs = [], ys = [];
+      for (let i = 0; i < S.n; i++) {
+        const z = S.pz[i], y = S.py[i];
+        if (z > W.z0 + 0.02) { zs.push(z); ys.push(Math.min(y, W.y0 + 0.02 - 0.06 * (z - W.z0))); }
+        else if (z <= W.z1 + 1e-4) { if (zs.length && zs[zs.length - 1] > W.z0) { zs.push(W.z0, W.z1 + 0.02); ys.push(W.y0, W.y0); } zs.push(z); ys.push(y); }
+      }
+      S = CORE.makeShape(zs, ys, S.hw, S.kind, S.wb, S.wr);
+    }
+    s.strike = contact(car, S, poseOf(car, {}, 0), poseOf(car, {}, 0), true);
+    s.strike.cab = 0x1fff; s.strike.out = pane; s.strike.ws = W;
+    return W;
+  };
+  // his head is at the glass
+  function burst(s, st) {
+    const p = s.p, car = st.car, pane = st.out, x = p[0], y = p[1], z = p[2], vx = s.v[0], vy = s.v[1], vz = s.v[2], sp = Math.hypot(vx, vz) || 1, seed = Math.abs(Math.sin(car.pos.x * 12.99 + car.pos.z * 78.23)) % 1;
+    st.out = null; CORE.toLocal(st.b, x, y, z, _L); const lx = _L.x, G = CBZ.carGlass;
+    let torn = false;
+    if (G) try { if (pane === "windshield") torn = G.burst(car, lx, seed); if (!torn && !G.isBroken(car, pane)) G.hit(car, { pane: pane, forceShatter: true, point: { x, y, z }, dir: { x: vx / sp, y: 0.1, z: vz / sp }, power: 1.3, silent: true }); } catch (e) { /* no such pane */ }
+    if (CBZ.crashBurst && CBZ.crashBurst.through) CBZ.crashBurst.through(x, y - 0.08, z, vx, Math.max(0, vy) + 0.6, vz);
+    if (CBZ.debris && CBZ.debris.glassSpray) try { CBZ.debris.glassSpray(x, y, z, { style: "laminated", dir: { x: vx / sp, y: 0.25, z: vz / sp }, power: 1.5, spread: 0.3, cascade: true, mist: false }); } catch (e) { /* no pool */ }
+    const him = s.isPlayer ? CBZ.playerWoundActor : s.ped;
+    if (CBZ.glassCuts && him) try { CBZ.glassCuts(him, { x: x + vx / sp * 0.7, y: y - 0.05, z: z + vz / sp * 0.7 }); } catch (e) { /* no skin to cut */ }
+    if (CBZ.goreImpact) CBZ.goreImpact(x, y, z, { dir: { x: vx / sp, y: 0.15, z: vz / sp }, amount: 0.8, pool: true, mist: true, actor: s.isPlayer ? null : s.ped, player: s.isPlayer, sfx: false });
+    if (CBZ.sfx) { const c = CBZ.camera && CBZ.camera.position, d = c ? Math.hypot(x - c.x, y - c.y, z - c.z) : 0; if (d < 70) { CBZ.sfx("glass", { dist: d, volume: 1, pitch: 0.8 }); CBZ.sfx("hit", { dist: d, volume: 0.9, pitch: 0.7 }); } }
+  }
   CS.engage = function (s, car, info, RAD, quiet) {
     if (!s || !car) return false;
     const S = shapeOf(car);
@@ -719,11 +775,7 @@
       need += 0.01;
       for (let i = 0; i < 39; i += 3) { p[i] += vdx * need; q[i] += vdx * need; p[i + 2] += vdz * need; q[i + 2] += vdz * need; }
     }
-    s.strike = {
-      car, S, pose: P0, cur: P1, a: CORE.setPose({}, 0, 0, 0, 0, 0, 0), b: CORE.setPose({}, 0, 0, 0, 0, 0, 0),
-      t: 0, lastContact: 0, v0: Math.hypot(P1.vx, P1.vz), dents: 0, cracks: 0, blood: 0, headHit: false,
-      ride: 0, ride0: 0, axT: [0, 0], player: !!car.player, R: newR(), maxDepth: 0, regions: 0, touched: 0, quiet: !!quiet,
-    };
+    s.strike = contact(car, S, P0, P1, quiet);
     // the bumper paints where it met him
     if (quiet) return true;
     if (info && info.x != null && CBZ.goreCarStrike && Math.hypot(P1.vx, P1.vz) > 3) {
@@ -748,7 +800,15 @@
     // the drawn body sits up on him too (the springs' heave travel, 10 cm)
     if (sp && st.ride > 0.005 && sp.h < Math.min(0.1, st.ride)) sp.h = Math.min(0.1, st.ride);
   }
-  function newR() { return { sweep: false, touch: 0, jx: 0, jy: 0, jz: 0, contacts: 0, under: 0, lift: 0, liftF: 0, liftR: 0, close: [0, 0, 0, 0, 0, 0, 0], ev: [] }; }
+  // his head within a hand's breadth of the pane he is leaving by
+  function glassAt(st, p) {
+    CORE.toLocal(st.b, p[0], p[1], p[2], _L); const W = st.ws;
+    if (st.out !== "windshield") return Math.abs(_L.x) > st.S.hw - 0.12;
+    if (!W) return true;
+    const dz = W.z1 - W.z0, dy = W.y1 - W.y0, l = Math.hypot(dz, dy) || 1;
+    return ((_L.z - W.z0) * dy - (_L.y - W.y0) * dz) / l > -0.05;
+  }
+  function newR() { return { cab: 0, led: false, sweep: false, touch: 0, jx: 0, jy: 0, jz: 0, contacts: 0, under: 0, lift: 0, liftF: 0, liftR: 0, close: [0, 0, 0, 0, 0, 0, 0], ev: [] }; }
   function clearR(R) { R.touch = 0; R.jx = R.jy = R.jz = 0; R.contacts = 0; R.under = 0; R.lift = R.liftF = R.liftR = 0; for (let i = 0; i < 7; i++) R.close[i] = 0; R.ev.length = 0; }
 
   function groundFn(x, z, y) {
@@ -771,7 +831,10 @@
     st.a.y += st.ride0; st.b.y += st.ride;
     const R = st.R; clearR(R);
     R.sweep = !st.quiet && st.t < 0.6;               // the strike's first beat: the bumper sweeps the feet
+    R.cab = st.cab; R.led = !!s.out;
+    if (st.out && glassAt(st, p)) burst(s, st);
     CORE.pass(st.S, st.a, st.b, p, q, p0, RAD, s.k, h, groundFn, R);
+    st.cab = R.cab;
     if (R.contacts || R.under) { st.lastContact = st.t; s.wallT = 0.5; }
     consequences(s, st, R, h);
   };
@@ -799,7 +862,7 @@
     const B = st.b;
     B.x = st.cur.x; B.y = st.cur.y; B.z = st.cur.z; B.h = st.cur.h; B.s = st.cur.s; B.c = st.cur.c; B.vx = st.cur.vx; B.vz = st.cur.vz;
     rideUp(st, B, s.p, RAD, s.k, h);
-    B.y += st.ride;
+    B.y += st.ride; R.cab = st.cab; R.led = !!s.out;
     CORE.pass(st.S, B, B, s.p, s.q, s.p, RAD, s.k, h, groundFn, R);
     if (R.contacts || R.under) {
       st.lastContact = st.t; s.wallT = 0.5;
@@ -820,7 +883,7 @@
     }
     // done: off the car for a second, or long past the strike
     // (no clock cap: a car parked on a body keeps riding on it)
-    if (st.t - st.lastContact > 1.2 && st.t > 0.6) { s.strike = null; }
+    if (st.t - st.lastContact > 1.2 && st.t > 0.6) s.strike = null;
     return R.contacts > 0;
   };
 
