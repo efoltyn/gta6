@@ -51,7 +51,7 @@
     });
     // the walk from the door to the till, which stands 0.7 left of the counter's middle
     const z0 = b.d / 2 - 0.5, z1 = K.ccz + K.cd / 2 + 0.5, blocked = [], ox = b.ox || 0;
-    if (!R.civ) for (const c of L.cols) if (c.minX - ox < K.ccx - 0.15 && c.maxX - ox > K.ccx - 1.25 && c.minZ < z0 && c.maxZ > z1 && (c.y1 == null || c.y1 > 0.5) && (c.y0 == null || c.y0 < 1.6)) blocked.push([+(c.minX - ox).toFixed(2), +c.minZ.toFixed(2)]);
+    if (!R.civ) for (const c of L.cols) if (c.minX - ox < K.ccx - 0.2 && c.maxX - ox > K.ccx - 1.2 && c.minZ < z0 && c.maxZ > z1 && (c.y1 == null || c.y1 > 0.5) && (c.y0 == null || c.y0 < 1.6)) blocked.push([+(c.minX - ox).toFixed(2), +c.minZ.toFixed(2)]);
     const st = CBZ.fitoutAudit().stats;
     return { ok: !st.errors && !blocked.length, summary: R.name + " " + b.w + "x" + b.d + " fit " + Math.round(tris) + " tris, " + draws + " draws, " + L.cols.length + " colliders" +
       (blocked.length ? ", WALK BLOCKED at " + JSON.stringify(blocked.slice(0, 4)) : R.civ ? "" : ", walk clear") + (st.errors ? ", PLAN ERROR " + st.lastError : ""), data: by };

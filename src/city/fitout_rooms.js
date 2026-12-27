@@ -31,11 +31,11 @@
   /* ---------------------------------------------------------------- THE TRADE */
   const SIGNS = {
     food: [["gelato", /GELATO|ICE CREAM/], ["liquor", /LIQUOR|WINE|SPIRITS/], ["news", /NEWS|TOBACCO/], ["dutyfree", /DUTY FREE/],
-      ["fishmonger", /FISH (MARKET|HALL)|PORTSIDE FISH|FISHMONGER/], ["butcher", /\bMEAT|BUTCHER/], ["bakery", /BREAD|BAKERY/], ["deli", /\bDELI\b/],
+      ["fishmonger", /FISH (MARKET|HALL)|PORTSIDE FISH|FISHMONGER/], ["butcher", /\bMEAT|BUTCHER/], ["bakery", /BREAD|BAKERY/], ["deli", /\bDELI\b|SANDWICH/],
       ["pizza", /SLICE|PIZZA/], ["noodle", /NOODLE|RAMEN/], ["taqueria", /TRES HERMANOS|TACO|CANTINA/], ["tavern", /TAVERN|RUSTY ANCHOR|ALEHOUSE/],
       ["chowder", /CHOWDER|GALLEY|SEA ROOM|OLD SALT|SANDBAR|DOCKSIDE/], ["produce", /FARM STAND|FRUIT/],
       ["grocer", /GROCER/], ["corner", /CORNER STORE|COMPANY STORE|COUNTY STORE|STORES\b|GENERAL|MARKET/],
-      ["cafe", /CAFE|COFFEE/], ["bistro", /FONDUE|HARVEST TABLE|KITCHEN/], ["grill", /GRILL|HOT PLATE|DRIVE-IN/]],
+      ["cafe", /CAFE|COFFEE/], ["bistro", /FONDUE|BISTRO|BRASSERIE|HARVEST TABLE|KITCHEN/], ["grill", /GRILL|HOT PLATE|DRIVE-IN/]],
     electronics: [["books", /BOOK/], ["camera", /PICTURE|CAMERA|PHOTO/], ["optician", /OPTIC/], ["phones", /TELEGRAPH|PHONE/]],
     hardware: [["news", /NEWS|SUNDR/], ["feed", /FEED|FURROW|FENCE/], ["chandlery", /CHANDLERY|NET LOFT|DOCKERS|RIGGING/], ["parts", /PARTS/],
       ["general", /GENERAL|MERCANTILE|TRADING|DRY GOODS|GRANGE/]],
@@ -409,6 +409,7 @@
   function packs(P, B, L, y, z, clear, dep, salt) {
     let x = -L / 2 + 0.02, k = 0;
     while (x < L / 2 - 0.06) { const c = pick(B, PACKS, salt + k, k), tin = B.h(k, salt, 0x522) < 0.35, w = tin ? 0.075 : 0.07 + 0.07 * B.h(k, salt, 0x523), h = Math.min(clear - 0.03, tin ? 0.11 : 0.12 + 0.13 * B.h(k, salt, 0x524)), n = 2 + Math.floor(B.h(k, salt, 0x525) * 3), lab = pick(B, PACKS, k * 7, salt);
+      if (x + w >= L / 2) { x += 0.02; k++; continue; }                       // (the next one may be narrow enough)
       for (let i = 0; i < n && x + w < L / 2; i++) { const cx = x + w / 2; if (B.h(cx * 17, salt, 0x526) > 0.06) {
         if (tin) { for (let q = 0; q < (clear > 0.26 ? 2 : 1); q++) { P.cyl(cx, y + q * 0.112, z + dep / 2 - 0.05, 0.036, 0.11, c, { seg: phone() ? 6 : 9, faces: 7 }); P.cyl(cx, y + 0.03 + q * 0.112, z + dep / 2 - 0.05, 0.0368, 0.05, lab, { seg: phone() ? 6 : 9, faces: 3 }); } }
         else { P.box(cx, y, z, w - 0.006, h, dep, c, { faces: 1 | 2 | 4 | 16 | 32 }); P.box(cx, y + h * 0.45, z + dep / 2 + 0.001, w - 0.02, h * 0.34, 0.002, lab, { faces: 16 | 32 }); } } x += w + 0.004; } k++; }
