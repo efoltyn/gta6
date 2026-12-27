@@ -367,17 +367,6 @@ window.CBZ.playWanted=true;if(!L.up())L.load(id,{slot:id+".page",steps:[["page",
       <button class="new-life-btn mode-city-only" id="newLifeBtn" type="button"><span>New Life</span></button>
     </div>
     </div><!-- /.title-actions -->
-    <script>
-    // City menus paint while the rest of the scripts are still arriving.
-    (function(){
-      if(!document.body.classList.contains("mode-city"))return;
-      var play=document.getElementById("playBtn");
-      play.disabled=true; play.textContent="Loading…";
-      document.addEventListener("DOMContentLoaded",function(){
-        play.disabled=false; play.textContent="Play";
-      },{once:true});
-    })();
-    </script>
 
     <!-- THE GAMES. Every tile is the game's own key art. The five without
          data-href are modes of this page (state.js setMode); the three with
