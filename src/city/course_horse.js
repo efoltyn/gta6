@@ -162,14 +162,14 @@
   const BARS = [-98, 27], AZ = 26.2, SEATS = [[-150, 37.4], [-132, 37.4], [-116, 37.4], [-82, 37.4], [-66, 37.4], [-30, 37.4], [-18, 37.4], [10, 37.4], [66, 30.5], [92, 30.5], [-160, 30.4], [-124, 30.4]];
   function* apron(C, b) {
     const f = b.f, P = b.p, S = C.site, xs = Array.from({ length: 53 }, (_, i) => -190 + i * 6 + (i ? 0.03 : 0)), zs = [AZ, 30.8, 35.4, 40];
-    f.flat(-190, 128, AZ, 40, G + 0.018, 0x5f5a50);
-    for (let i = 0; i < 53; i++) for (let j = 0; j < 3; j++) { const v = hash(i, j * 7 + 3), k = lerpHex(lerpHex(0xa79f90, 0x8d867a, v), 0x9c8f7c, hash(j, i) * 0.5); f.flat(xs[i], Math.min(128, xs[i] + 5.95), zs[j], zs[j + 1] - 0.05, G + 0.02, k); if (v > 0.86) f.flat(xs[i] + 1 + v * 2, xs[i] + 2.6 + v * 2, zs[j] + 0.8, zs[j] + 2.4, G + 0.026, 0x89847a); }
+    for (let i = 1; i < 53; i++) f.flat(xs[i] - 0.08, xs[i], AZ, 40, G + 0.02, 0x5f5a50); for (let j = 1; j < 4; j++) f.flat(-190, 128, zs[j] - 0.05, zs[j], G + 0.02, 0x5f5a50);
+    for (let i = 0; i < 53; i++) for (let j = 0; j < 3; j++) { const v = hash(i, j * 7 + 3), k = lerpHex(lerpHex(0xa79f90, 0x8d867a, v), 0x9c8f7c, hash(j, i) * 0.5); f.flat(xs[i], i < 52 ? xs[i + 1] - 0.08 : 128, zs[j], zs[j + 1] - 0.05, G + 0.02, k); if (v > 0.86) b.d.flat(xs[i] + 1 + v * 2, xs[i] + 2.6 + v * 2, zs[j] + 0.8, zs[j] + 2.4, G + 0.026, 0x89847a); }
     // rust below the downpipes, drink below the bars, and what a crowd's shoes leave
-    const stain = (x, z, r, hex, n) => { for (let i = 0; i < 9; i++) { const e = q => { const a = q / 9 * 2 * PI, k = r * (0.7 + 0.45 * hash(q % 9, n)); return [x + Math.cos(a) * k, G + 0.028, z + Math.sin(a) * k * 0.8]; }; f.tri([x, G + 0.028, z], e(i + 1), e(i), hex); } };
+    const stain = (x, z, r, hex, n) => { for (let i = 0; i < 9; i++) { const e = q => { const a = q / 9 * 2 * PI, k = r * (0.7 + 0.45 * hash(q % 9, n)); return [x + Math.cos(a) * k, G + 0.028, z + Math.sin(a) * k * 0.8]; }; b.d.tri([x, G + 0.028, z], e(i + 1), e(i), hex); } };
     for (let i = 0; i < 44; i++) stain(-186 + hash(i, 71) * 308, AZ + 0.8 + hash(i, 72) * 12, 0.25 + hash(i, 73) * 0.7, [0x8b8579, 0x938a7b, 0x827a6d][i % 3], i);
     yield;
     b.r.sheet(106, 4, (i, j, o) => { const d = 1 - j / 4; o.x = -190 + i * 3; o.y = G + 0.024; o.z = mix(W + 0.7, AZ, d); o.hex = lerpHex(0x9b6a56, 0xb39a86, clamp((d < 0.1 || d > 0.95 ? 0.1 : 0.55) + (hash(i, j) - 0.5) * 0.4, 0, 1)); });
-    f.flat(-190, 128, AZ - 0.06, AZ + 0.12, G + 0.03, 0xc9a94a);
+    b.d.flat(-190, 128, AZ - 0.06, AZ + 0.12, G + 0.03, 0xc9a94a);
     // two bars, each a counter under a striped awning
     for (const x of BARS) {
       P.box(x, 0.56, 36.6, 4.6, 1.12, 0.7, GREEN); P.box(x, 1.14, 36.55, 4.9, 0.07, 0.95, OAK); P.box(x, 0.2, 36.22, 4.6, 0.12, 0.04, BRASS); P.box(x, 1.05, 38.9, 4.6, 2.1, 0.5, 0x3a2216); S.solid(x - 2.45, x + 2.45, 36.1, 37.05, 0, 1.2); S.solid(x - 2.3, x + 2.3, 38.6, 39.2, 0, 2.2);
@@ -479,7 +479,8 @@
     for (let i = 0; i < STALLS; i++) { const z = GD0 + (i + 0.5) * LANE; S.board(0.02, 3.01, z, 0.5, 0.5, T.stall[i], PI / 2); S.board(-3.1, 2.92, z, 0.44, 0.44, T.stall[i], -PI / 2); for (const s of [-1, 1]) P.at(-3, 0, z + s * LANE / 2, s * 1.35 + (s > 0 ? PI : 0) * 0, B => B.box(0, 1.25, -s * 0.3, 0.07, 1.25, 0.56, PAD2)); }
     for (const z of [GD0 - 0.75, z1 + 0.75]) { for (const x of [-0.6, -2.5]) { P.wheel(x, 0.52, z, 0.52, 0.27, 0xd8d8d2); } P.box(-1.55, 0.72, z - Math.sign(z - 5) * 0.32, 2.9, 0.16, 0.14, STEEL); P.box(-1.55, 1.4, z - Math.sign(z - 5) * 0.32, 2.9, 0.1, 0.1, STEEL); } P.bar(-1.6, 0.6, z1 + 0.6, -1.6, 0.5, z1 + 3.4, 0.14, STEEL); P.bar(-0.6, 0.6, z1 + 0.6, -1.6, 0.5, z1 + 2.6, 0.1, STEEL); P.bar(-2.6, 0.6, z1 + 0.6, -1.6, 0.5, z1 + 2.6, 0.1, STEEL); P.rod(-1.6, 0.05, z1 + 3.2, -1.6, 0.7, z1 + 3.2, 0.06, STEEL, 6);
     const grp = new THREE.Group(); grp.name = "course-gate"; grp.userData.dynamic = true; F.add(grp); C.lay(grp, b, "gate"); C.gateG = grp;
-    const D = new K.Bag(); D.box(0, 0, 0.31, 0.09, 1.34, 0.6, PAD2); D.box(0.05, 0.42, 0.31, 0.03, 0.34, 0.5, 0xf4f4ee); D.box(0, -0.72, 0.31, 0.07, 0.1, 0.56, STEEL); D.box(0, 0.72, 0.31, 0.07, 0.08, 0.6, STEEL); const m = D.mesh(C.M.paint, "gate-doors"), im = new THREE.InstancedMesh(m.geometry, C.M.paint, STALLS * 2); im.name = "course-gate-doors"; im.castShadow = !PHONE; im.frustumCulled = false; im.userData.dynamic = true; grp.add(im); C.doors = im;
+    const D = new K.Bag(); D.box(0, -0.4, 0.31, 0.09, 0.6, 0.6, PAD2); D.box(0.05, -0.4, 0.31, 0.03, 0.26, 0.5, 0xf4f4ee); for (const y of [-0.72, -0.06, 0.72]) D.box(0, y, 0.31, 0.06, 0.07, 0.6, STEEL); for (let k = 0; k < 6; k++) D.box(0, 0.33, 0.03 + k * 0.112, 0.035, 0.76, k % 5 ? 0.022 : 0.045, STEEL);      // padded below, bars where his face is
+     const m = D.mesh(C.M.paint, "gate-doors"), im = new THREE.InstancedMesh(m.geometry, C.M.paint, STALLS * 2); im.name = "course-gate-doors"; im.castShadow = !PHONE; im.frustumCulled = false; im.userData.dynamic = true; grp.add(im); C.doors = im;
     const g = gateOf(C), id = g.id || "6f"; g.id = null; placeGate(C, id); yield;
   }
   const mt = new THREE.Matrix4(), qt = new THREE.Quaternion(), vt = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), YA = new THREE.Vector3(0, 1, 0);

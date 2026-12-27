@@ -30,7 +30,7 @@
   // ------------------------------------------------------------------ places
   const SITES = {
     gang: { horse: { x: 750, z: -1790, q: 1 }, dog: { x: -1600, z: 880, q: 2, road: [-1614, 776] } },
-    frontier: { horse: { x: 660, z: -490, q: 2, way: [576, -700, 576, -680] }, dog: { x: 1660, z: -800, q: 0, way: [1674, -738, 1674, -700] } },
+    frontier: { horse: { x: 660, z: -490, q: 2, way: [576, -700, 576, -680] }, dog: { x: 1660, z: -800, q: 0, way: [1674, -738, 1674, -700], grass: [1.32, 1.12, 1.4] } },
   };
   const COS = [1, 0, -1, 0], SIN = [0, 1, 0, -1];
 
@@ -38,7 +38,7 @@
     constructor(id, root) {
       const s = SITES[CBZ.FRONTIER ? "frontier" : "gang"][id];
       this.id = id; this.root = root; this.ox = s.x; this.oz = s.z; this.c = COS[s.q]; this.s = SIN[s.q]; this.turn = s.q * PI / 2;
-      this.cols = []; this.plats = [];
+      this.cols = []; this.plats = []; this.grass = s.grass;
     }
     w(x, z) { return [this.ox + x * this.c - z * this.s, this.oz + x * this.s + z * this.c]; }
     wx(x, z) { return this.ox + x * this.c - z * this.s; }
@@ -459,7 +459,7 @@
       cut: lit(L({ map: cutouts(), alphaTest: 0.42, side: THREE.DoubleSide }), U, "cut"),
       sign: lit(L({ map: signs.texture(), alphaTest: 0.3 }), U, "sign"),
       // (the ground's layers are drawn a hair nearer than they lie, so that none flickers through another from the air)
-      turf: off(lit(L({ map: turfPicture() }), U, "turf"), -1), dirt: off(lit(L({ map: dirtPicture(dirt) }), U, "dirt", { cPrints: { value: printPicture(dirt) }, cTrod: { value: dirt === "sand" ? 4.5 : 9 } }), -1), pave: off(lit(L({ map: grain() }), U, "paint"), -2), brick: off(lit(L({ map: brickPicture() }), U, "brick"), -3),
+      turf: off(lit(L({ map: turfPicture() }), U, "turf"), -1), dirt: off(lit(L({ map: dirtPicture(dirt) }), U, "dirt", { cPrints: { value: printPicture(dirt) }, cTrod: { value: dirt === "sand" ? 4.5 : 9 } }), -1), pave: off(lit(L({ map: grain() }), U, "paint"), -2), brick: off(lit(L({ map: brickPicture() }), U, "brick"), -3), marks: off(lit(L({ map: grain() }), U, "paint"), -5),
       glass: CBZ.airfieldParts ? CBZ.airfieldParts.glassMat(0.34) : new THREE.MeshLambertMaterial({ color: 0x9fb7bf, transparent: true, opacity: 0.34 }),
     };
   }
@@ -502,7 +502,7 @@
       this.api = this.publish();
     }
     // the bags one part of the building draws into
-    bags() { return { p: new Bag(), c: new Bag(true), s: new Bag(true), g: new Bag(), turf: new Bag(true), dirt: new Bag(true), f: this.pave, r: this.brick }; }
+    bags() { return { p: new Bag(), c: new Bag(true), s: new Bag(true), g: new Bag(), turf: new Bag(true), dirt: new Bag(true), f: this.pave, r: this.brick, d: this.marks }; }
     lay(group, b, name, o) {
       const M = this.M, S = Object.assign({}, o);
       const put = (bag, mat, more) => { const m = bag.mesh(mat, "course-" + this.id + "-" + name, Object.assign({}, S, more)); if (m) { group.add(m); m.updateMatrixWorld(true); } return m; };
@@ -512,12 +512,12 @@
     *build() {
       const S = this.spec;
       S.plan?.(this);                                                 // the signs, before their sheet is a texture
-      this.M = skins(this.U, this.signs, S.dirt);
+      this.M = skins(this.U, this.signs, S.dirt); if (this.site.grass) this.M.turf.color.setRGB(...this.site.grass);
       this.far = this.site.group("course-" + this.id);
-      this.pave = new Bag(); this.brick = new Bag();                  // whatever is laid flat on the ground: a mesh of its own for the whole venue, and one for the pavers
+      this.pave = new Bag(); this.brick = new Bag(); this.marks = new Bag();                  // what lies flat on the ground, a mesh each for the whole venue: paving, pavers, and what is on top of those (lines, stains, patches)
       yield* S.far(this, this.far); this.site.settle(); yield;
-      if (S.glow) { this.pave.glow(S.glow); this.brick.glow(S.glow); }
-      for (const [k, mat] of [["pave", "pave"], ["brick", "brick"]]) { const m = this[k].mesh(this.M[mat], "course-" + this.id + "-" + k, { cast: false }); if (m) { m.userData.terrain = true; this.far.add(m); m.updateMatrixWorld(true); } this[k] = new Bag(); } yield;
+      if (S.glow) { for (const b of [this.pave, this.brick, this.marks]) b.glow(S.glow); }
+      for (const [k, mat] of [["pave", "pave"], ["brick", "brick"], ["marks", "marks"]]) { const m = this[k].mesh(this.M[mat], "course-" + this.id + "-" + k, { cast: false }); if (m) { m.userData.terrain = true; this.far.add(m); m.updateMatrixWorld(true); } this[k] = new Bag(); } yield;
       yield* this.plant(); this.lampsUp(); this.farOn = true;
     }
     // trees in two draws: stems and crowns
