@@ -298,12 +298,9 @@
       A.ch.sitPose = "custTable"; A.ch._custAt = { x: c.x, y: T.top, z: T.z - T.d / 2 + 0.06, fx: 0, fz: 1 }; A.ch._custLook = i === 1; return A;
     }), cap = P[0], ch = P[1], ab = P[2];
     S.folder(true); S.prop(I.doors.hearing); me.take(); S.put(H.dx, H.z1 + 2.0, PI, 0); o.place(H.dx + 0.9, H.z1 + 3.4, PI, 0); o.y = 0; S.fade(0, 0.7);
-    o.say("Go on in."); me.free();
-    const sit = S.ask({ verb: "Sit down", at: { x: stool.x, y: 0.6, z: stool.z }, near: 1.9 });
-    yield [function () { S.shadow(o, 1.7, 0.7); const inside = player.pos.z < H.z1 - 0.5; for (const A of P) A.look = inside ? player : null; return sit(); }, 24]; S.unask();
-    me.take().go([[stool.x - 0.8, stool.z + 0.1], [stool.x - 0.55, stool.z - 0.6]], 1.1); yield [me.at, 8];
-    me.sit({ x: stool.x, y: 0, z: stool.z, face: PI, kind: "stool", cushion: stool.cushion, floorBelow: 0, entry: { x: stool.x, z: stool.z - 0.55 }, exit: { x: stool.x, z: stool.z - 0.55 } }); me.ch.sitPose = "custLap"; me.ch._custHead = 0;
-    yield [function () { return !me.busy(); }, 5]; S.eye(true); S.prop(I.doors.hearing, false); o.go([[H.x1 - 1.1, H.z1 - 1.4]], 1.3, -PI * 0.7);
+    o.say("Go on in.");
+    yield* S.toStool(H, stool, o, ["They're waiting."], function () { const inside = player.pos.z < H.z1 - 0.5; for (const A of P) A.look = inside ? player : null; });
+    S.prop(I.doors.hearing, false); o.go([[H.x1 - 1.1, H.z1 - 1.4]], 1.3, -PI * 0.7);
     const at = { x: stool.x, y: 1.28, z: stool.z - 0.75 }, says = { own: 0, blame: 0, lie: 0, home: 0, did: 0 };
     const put = function* (who, line, secs, opts) {
       for (const A of P) A.look = A === who ? player : who; who.ch._custLook = true; who.say(line, secs + 0.8); yield secs;

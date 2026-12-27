@@ -223,13 +223,7 @@
     folder(true);
     yield 0.2; S.fade(0, 0.7);
     o.say("In. Sit on the stool.");
-    const sit = S.ask({ verb: "Sit down", at: { x: stool.x, y: 0.6, z: stool.z }, near: 1.9 });
-    let t = 0; me.free();
-    yield function (dt) { t += dt; S.shadow(o, 1.5, 0.6); if (t > 9 && !sit() && t - dt <= 9) o.say("The stool."); return sit() || t > 18; };
-    S.unask(); me.take().go([[stool.x - 0.8, stool.z + 0.1], [stool.x - 0.55, stool.z - 0.6]], 1.0); yield [me.at, 7];
-    me.sit({ x: stool.x, y: 0, z: stool.z, face: PI, kind: "stool", cushion: stool.cushion, floorBelow: 0, entry: { x: stool.x, z: stool.z - 0.55 }, exit: { x: stool.x, z: stool.z - 0.55 } });
-    me.ch.sitPose = "custLap"; me.ch._custHead = 0;
-    yield [function () { return !me.busy(); }, 5]; S.eye(true);
+    yield* S.toStool(H, stool, o, ["The stool."]);
     S.prop(I.doors.hearing, false); o.go([[H.x1 - 1.2, H.z1 - 1.6], [H.x1 - 1.1, T.z + 1.1]], 1.3, -PI * 0.6);
     // ---- the report
     cp.look = player; cp.ch._custLook = true; S.sfx("click", T, { ref: 4 });

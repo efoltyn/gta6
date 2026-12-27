@@ -499,6 +499,26 @@
     yield [function (dt) { if (also) also(dt); return me.at(); }, 14];
   };
 
+  /* INTO THE HEARING ROOM BY ITS DOOR, AND DOWN ON THE STOOL. He walks in and
+     sits by himself; if he hangs about outside he is brought in, through the
+     doorway (he used to be sent straight at the stool, into the wall). */
+  S.toStool = function* (H, stool, o, words, also) {
+    const p = player.pos, inside = function () { return p.x > H.x0 && p.x < H.x1 && p.z > H.z0 && p.z < H.z1 - 0.3; };
+    const wait = function (done, nag, most) { let t = 0; return function (dt) { t += dt; if (also) also(dt); S.shadow(o, 1.6, 0.65); if (t > nag && t - dt <= nag && !done()) o.say(words[0]); return done() || t > most; }; };
+    me.free(); yield wait(inside, 7, 14);
+    if (!inside()) {
+      o.say("Come on. This way."); me.take().go([[H.dx, H.z1 + 1.1], [H.dx, H.z1 - 1.2]], 1.4); yield [me.at, 10];
+      if (!inside()) { S.fade(1, 0.4); yield S.black; me.take(); S.put(H.dx, H.z1 - 1.2, PI, 0); S.fade(0, 0.5); }
+      me.free();
+    }
+    const sit = S.ask({ verb: "Sit down", at: { x: stool.x, y: 0.6, z: stool.z }, near: 1.9 });
+    yield wait(sit, 8, 15); S.unask();
+    me.take().go([[stool.x - 0.8, stool.z + 0.1], [stool.x - 0.55, stool.z - 0.6]], 1.0); yield [me.at, 7];
+    const by = { x: stool.x, z: stool.z - 0.55 };
+    me.sit({ x: stool.x, y: 0, z: stool.z, face: PI, kind: "stool", cushion: stool.cushion, floorBelow: 0, entry: by, exit: by }); me.ch.sitPose = "custLap"; me.ch._custHead = 0;
+    yield [function () { return !me.busy(); }, 5]; S.eye(true);
+  };
+
   // both hands, top to bottom (secs), and him back on his feet after it
   S.standUp = function (o) { o.ch.crouch = false; o.ch._custPat = null; o.pose = null; };
   S.pat = function* (o, ch, on, secs) {
