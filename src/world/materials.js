@@ -165,7 +165,11 @@
     "\t\tcbzFold = r * m;\n\t\tc *= 1.0 - 0.11 * ( m - cbzFold );\n" +
     "\t\t#endif\n\t}\n" +
     "\tc = pow( max( c, vec3( 0.0 ) ), vec3( 1.0 + 0.60 * vBodyFx.x ) ) * ( 1.0 - 0.40 * vBodyFx.x );\n" +
-    "\t#ifdef CBZ_HAIR\n\treturn c;\n\t#else\n\treturn c * mix( vec3( 1.0 ), vec3( 1.05, 0.80, 0.77 ), clamp( vBodyFx.y, 0.0, 1.0 ) );\n\t#endif\n}\n" +
+    "\t#ifdef CBZ_HAIR\n\treturn c;\n\t#else\n" +
+    // (below 0, a hand: 0 .. -0.8 its palm side, paler and pinker, on dark skin most of all; -0.86 a nail, -1 the nail's free edge)
+    "\tfloat pk = clamp( - vBodyFx.w, 0.0, 1.0 ), nl = smoothstep( 0.80, 1.0, pk );\n" +
+    "\tc = mix( c, mix( c * vec3( 1.10, 0.96, 0.93 ), vec3( 0.84, 0.61, 0.51 ), 0.42 ), min( pk, 0.8 ) * 0.75 );\n\tc = mix( c, vec3( 0.93, 0.87, 0.79 ), nl * 0.55 );\n" +
+    "\treturn c * mix( vec3( 1.0 ), vec3( 1.05, 0.80, 0.77 ), clamp( vBodyFx.y, 0.0, 1.0 ) );\n\t#endif\n}\n" +
     "#endif\n";
   const FX_NORMAL = "\n#if defined( CBZ_LOOK ) && ! defined( FLAT_SHADED )\n\t{\n" +      // (no branch: a derivative taken inside one is undefined along its edge)
     "\t\tfloat h = cbzFold * 0.0036;\n" +
@@ -184,7 +188,7 @@
     "\t\tvec3 cT = normalize( vec3( 0.0, 1.0, 0.0 ) - normal * normal.y + 1.0e-4 ); float d = dot( cT, cH ) + 0.35 * ( cbzFold - 0.12 );\n" +
     "\t\tk += 0.85 * pow( max( 0.0, 1.0 - d * d ), 14.0 ) * saturate( normal.z + 0.2 );\n" +
     "\t\t#else\n" +
-    "\t\tk += clamp( vBodyFx.w, 0.0, 1.0 ) * 0.55 * pow( saturate( dot( normal, cH ) ), 14.0 );\n" +
+    "\t\tk += ( clamp( vBodyFx.w, 0.0, 1.0 ) + 0.5 * smoothstep( 0.80, 0.86, - vBodyFx.w ) ) * 0.55 * pow( saturate( dot( normal, cH ) ), 14.0 );\n" +
     "\t\t#endif\n\t\toutgoingLight *= 1.0 + k;\n\t}\n#endif\n";
   (function () {                                      // the same arithmetic, for a picture without a GPU
     const mx = (a, b, t) => a + (b - a) * t, ss = (a, b, v) => { v = Math.max(0, Math.min(1, (v - a) / (b - a))); return v * v * (3 - 2 * v); };
@@ -207,9 +211,10 @@
         const e = 0.002, g = [0, 1, 2].map((a) => { const q = p.slice(); q[a] += e; return (foldAt(q)[0] * fx[2] - f) * 0.0036 / e; });   // (object axes: near enough for a standing body)
         if (s.axes) { const w = [0, 1, 2].map((a) => g[0] * s.axes[0][a] + g[1] * s.axes[1][a] + g[2] * s.axes[2][a]), d = w[0] * s.N[0] + w[1] * s.N[1] + w[2] * s.N[2]; N = s.N.map((n, a) => n - (w[a] - d * n)); const l = Math.hypot(N[0], N[1], N[2]); N = N.map((v) => v / l); }
       }
-      const b = [1.05, 0.80, 0.77], col = s.col.map((c, a) => Math.pow(Math.max(0, c * k), 1 + 0.6 * fx[0]) * (1 - 0.4 * fx[0]) * mx(1, b[a], fx[1]));
+      const pk = fx[3] > 0.25 && fx[3] < 0.5 ? Math.min(1, (0.502 - fx[3]) * 4) : 0, nl = ss(0.80, 1, pk), P1 = [1.10, 0.96, 0.93], P2 = [0.84, 0.61, 0.51], NL = [0.93, 0.87, 0.79];
+      const b = [1.05, 0.80, 0.77], col = s.col.map((c, a) => { let v = Math.pow(Math.max(0, c * k), 1 + 0.6 * fx[0]) * (1 - 0.4 * fx[0]); if (pk) { v = mx(v, mx(v * P1[a], P2[a], 0.42), Math.min(pk, 0.8) * 0.75); v = mx(v, NL[a], nl * 0.55); } return v * mx(1, b[a], fx[1]); });
       const n = N || s.N, e = 1 - Math.max(0, Math.min(1, n[0] * s.V[0] + n[1] * s.V[1] + n[2] * s.V[2]));
-      return { col, N, rim: 1 + 0.55 * e * e * e * e + Math.max(0, Math.min(1, (fx[3] - 0.502) * 4)) * (fx[3] < 0.76 && fx[3] > 0.25 ? 1 : 0) * 0.55 * Math.pow(Math.max(0, dt(n, H) / hl), 14) };
+      return { col, N, rim: 1 + 0.55 * e * e * e * e + (Math.max(0, Math.min(1, (fx[3] - 0.502) * 4)) * (fx[3] < 0.76 && fx[3] > 0.25 ? 1 : 0) + 0.5 * ss(0.80, 0.86, pk)) * 0.55 * Math.pow(Math.max(0, dt(n, H) / hl), 14) };
     };
     CBZ.bodyDetailJS.cut = cut;
   })();

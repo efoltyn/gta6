@@ -772,25 +772,19 @@
   const HEAD_SX = 0.74, HEAD_SZ = 0.87;
 
   /* ==== HANDS — EVERY BODY WEARS THE FIRST-PERSON HAND ====================
-     Owner: "The FP hands are really real, but on the third-person models
-     those hands are way different." Every body's hand was limb()'s skin BOX
-     cap (0.29 x 0.23 x 0.37 on an adult male — a brick that also swallowed the
-     last 0.20 of the forearm). Now it is systems/fphands.js's hand — same
-     palm, jointed fingers, opposing thumb, same pose curl — at its BODY LOD
-     (~216 tris; lod 2 ~51 tris for far crowds), one shared geometry per
-     (side, pose, lod) so pedinstance pools it, sized per body by mesh.scale.
+     systems/fphands.js draws it: one skin, one shared geometry per (side,
+     pose, lod, kind), so pedinstance pools it; sized per body by mesh.scale.
+     kind = whose hand (fphands KINDS): man, woman, child, old, or a glove.
+     lod 0 (3.4k triangles) within an arm's reach of the lens, 1 (1.2k) near,
+     2 (70) far.
 
-     WHERE IT HANGS. The forearm box now stops at the WRIST CREASE (handH above
-     the old wrist line — exactly where the box used to start), and the hand
-     hangs from there in the ELBOW group: fingers down (-Y), palm to the thigh,
-     thumb forward, turned a little back like a relaxed arm. Relaxed, its
-     fingertips land within a couple of centimetres of where the box's bottom
-     was, so the silhouette's arm length does not change.
+     WHERE IT HANGS. The forearm stops at the WRIST CREASE (handH above the old
+     wrist line), and the hand hangs from there in the ELBOW group: fingers down
+     (-Y), palm to the thigh, thumb forward, turned a little back like a relaxed
+     arm.
 
      SIZE. The hand is authored in metres; this rig is authored in 1/0.70
-     units (model.scale = HUMAN_SCALE), so life size is x1/0.70. It is drawn
-     x1.1 life size against the chunky voxel forearm, then by the profile:
-     handH carries a child's growth, sqrt(armW/0.30) a woman's slimmer hand.
+     units (model.scale = HUMAN_SCALE), so life size is x1/0.70 (bodyHandFit).
 
      HOLDING. rig.sockets.* never move (weapons hang off them). A HOLD pose
      (pistol / grip / support / cupover / wheel) slides the hand down its own
@@ -808,6 +802,7 @@
 
      API: rig.setHandPose("l" | "r" | "both", pose)  pose = a fpHands.POSES name
           rig.setHandLod(0 | 1 | 2)                  (default 1)
+          CBZ.charGloves(rig, hex | null)            gloves on, or off again
      Dependency: systems/fphands.js must load before a body is BUILT (it is in
      the studio `people` pack and ahead of this file in index/disaster.html). */
   const HAND_LIFE = 1 / 0.70;          // rig units per metre
@@ -867,19 +862,25 @@
       m.position.set(0, Math.max(fit.wristY - fit.maxDrop, Math.min(fit.wristY, ty - _hgc.y)), 0);
     }
   }
-  function makeBodyHand(side, fit, color) {
+  function handKind(P, c) { return P.child ? "child" : c.age >= 60 ? "old" : P.fem ? "woman" : "man"; }
+  function drawHand(m) {
+    const u = m.userData;
+    m.geometry = CBZ.fpHands.bodyHandGeometry(u.side, u.handPose, u.handLod, u.handKind);
+  }
+  function makeBodyHand(side, fit, color, kind) {
     const H = CBZ.fpHands;
     if (!H || !H.bodyHandGeometry) {
       if (!_handWarned && typeof console !== "undefined") console.warn("character.js: systems/fphands.js not loaded before makeCharacter — bodies have no hands");
       _handWarned = true;
       return null;
     }
-    const m = new THREE.Mesh(H.bodyHandGeometry(side, "relaxed", 1), cmat(color != null ? color : 0xcf9a72));
+    const m = new THREE.Mesh(H.bodyHandGeometry(side, "relaxed", 1, kind), cmat(color != null ? color : 0xcf9a72));
     m.name = side < 0 ? "hand_l" : "hand_r";
     m.userData.side = side < 0 ? -1 : 1;
     m.userData.fit = fit;
     m.userData.handPose = "relaxed";
     m.userData.handLod = 1;
+    m.userData.handKind = m.userData.bareKind = kind;
     m.scale.setScalar(fit.s);
     m.castShadow = false;
     m.receiveShadow = true;
@@ -904,7 +905,7 @@
       m.userData.handPose = pose;
       m.userData._planted = false;
       m.userData._plantedPose = null;
-      m.geometry = H.bodyHandGeometry(m.userData.side, pose, m.userData.handLod);
+      drawHand(m);
       placeBodyHand(m);
       const fore = foreOf(rig, m);
       if (fore) fore.rotation.y = 0;               // a new pose starts untwisted (wristTwist)
@@ -948,9 +949,25 @@
       const m = hs[i];
       if (!m || !m.userData.fit || m.userData.handLod === lod) continue;
       m.userData.handLod = lod;
-      m.geometry = H.bodyHandGeometry(m.userData.side, m.userData.handPose, lod);
+      drawHand(m);
     }
   }
+  /* GLOVES: a glove's own shape and colour on both hands, or (null) his own
+     bare ones again. Every uniform puts them on here, and the hands down the
+     player's own lens follow his body's. The material is the shared one of that
+     colour, so a gloved squad still pools into one batch. */
+  function wearGloves(rig, hex) {
+    const hs = handsOf(rig, "both");
+    if (hex == null && rig._gloved == null) return;
+    rig._gloved = hex == null ? null : hex;
+    for (const m of hs) {
+      if (!m || !m.userData.fit) continue;
+      m.material = cmat(hex != null ? hex : rig.skinTone != null ? rig.skinTone : 0xcf9a72);
+      const kind = hex != null ? "glove" : m.userData.bareKind;
+      if (kind !== m.userData.handKind) { m.userData.handKind = kind; drawHand(m); }
+    }
+  }
+  CBZ.charGloves = wearGloves;
   CBZ.charSetHandPose = setBodyHandPose;
 
   /* ============================================================
@@ -6496,8 +6513,8 @@
     rightHand.add(thirdPersonWeapon);
     // HANDS: the first-person hand, hung at the wrist crease (HANDS block).
     const handFit = bodyHandFit(P);
-    const handL = makeBodyHand(-1, handFit, c.skin);
-    const handR = makeBodyHand(1, handFit, c.skin);
+    const handL = makeBodyHand(-1, handFit, c.skin, handKind(P, c));
+    const handR = makeBodyHand(1, handFit, c.skin, handKind(P, c));
     if (handL) { la.userData.low.add(handL); la.userData.cap = handL; }
     if (handR) { ra.userData.low.add(handR); ra.userData.cap = handR; }
     // THE ARMS HAVE A RANGE: the drawn shoulder / elbow / wrist hold to it
@@ -13280,7 +13297,7 @@
     const R = humanRegions(rig);
     if (CBZ.paintMesh) {
       for (const m of R.head) CBZ.paintMesh(m, hex);
-      for (const m of R.hands) CBZ.paintMesh(m, hex);
+      if (rig._gloved == null) for (const m of R.hands) CBZ.paintMesh(m, hex);
       if (rig.head && R.head.indexOf(rig.head) < 0) CBZ.paintMesh(rig.head, hex);
     }
     return true;
