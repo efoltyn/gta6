@@ -179,6 +179,8 @@
       line = h.cap1(h.the(S, b.t)) + " would sign today. " + b.terms.map(function (t) { return h.page(S, t, w.me); }).join(". ") + ".";
       ch.push(order("Put it to them", { type: "offer", t: b.t, terms: b.terms }, "I'll have it signed by tonight."));
     }
+    const q = PW().plans && (w.c.works || []).length < 2 ? PW().plans(S, w.me)[0] : null;
+    if (q) ch.push(order("Build " + h.workName(S, q), { type: "build", k: q.k, g: q.g }, "We break ground this month."));
     ch.push(fire("trade", null));
     return { line: line, choices: ch };
   }

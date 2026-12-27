@@ -444,7 +444,7 @@
   /* A report: what is true, and what the chief thinks. He is right as often
      as he says he is. */
   function report(S, h, o) {
-    const chief = h.cab.security, conf = o.conf != null ? o.conf : clamp(0.45 + (h.budget.security - 1) * 0.09 + (chief.comp - 1) * 0.3 + rnd(S) * 0.12, 0.4, 0.92);
+    const chief = h.cab.security, conf = o.conf != null ? o.conf : clamp(0.45 + (h.budget.security - 1) * 0.09 + (chief.comp - 1) * 0.3 + (h.eyes && h.eyes[o.t] > S.day ? 0.2 : 0) + rnd(S) * 0.12, 0.4, 0.95);        // (a man of ours inside: doors.js)
     const R = { k: o.k, t: o.t, u: o.u != null ? o.u : -1, p: o.p != null ? o.p : -1, day: S.day, conf: +conf.toFixed(2), says: rnd(S) < conf ? o.truth : 1 - o.truth, truth: o.truth };
     (h.intel || (h.intel = [])).push(R); if (h.intel.length > 6) h.intel.shift();
     if (o.k === "mob" && !(h.id === o.u || has(h.allies, o.u))) return R;                       // on the page, not at the door

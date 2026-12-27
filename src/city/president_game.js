@@ -96,7 +96,7 @@
     }, Promise.resolve());
   }
   const FILES = ["president/earth.js", "president/nations.js", "president/states.js", "president/scenarios.js", "president/world.js",
-    "president/shocks.js", "president/war.js", "president/talks.js", "president/home.js", "president/ai.js",
+    "president/shocks.js", "president/war.js", "president/talks.js", "president/home.js", "president/doors.js", "president/ai.js",
     "president/holler.js", "president/mapdraw.js", "president/papers.js", "president/phone.js"];
   if (ROOM) FILES.push("net/rooms.js", "president/net.js");
   const ready = loadSeq(FILES).then(function () { A.phase = "booting"; });

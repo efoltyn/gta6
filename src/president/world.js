@@ -2074,6 +2074,6 @@
   if (typeof module !== "undefined" && module.exports) {
     module.exports = API;
     // node (the tools): the parts come with it; a page lists them itself (city/president_game.js FILES)
-    if (typeof require === "function") ["./shocks.js", "./war.js", "./talks.js", "./home.js"].forEach(function (f) { require(f); });
+    if (typeof require === "function") ["./shocks.js", "./war.js", "./talks.js", "./home.js", "./doors.js"].forEach(function (f) { require(f); });
   }
 })(typeof globalThis !== "undefined" ? globalThis : this);

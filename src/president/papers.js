@@ -433,6 +433,35 @@
     if (K.length) { y += 24; rule(x, MARGIN, R, y - 8, INK2, 1); y += 20; for (const p of K) { T(x, cap(H().goodName(p.g)) + (p.to === me ? " from " : " to ") + H().the(S, p.to === me ? p.from : p.to), MARGIN, y, 21, "", INK); T(x, "until " + month(p.until), R, y, 19, "", INK2, "right", MONO); y += 30; } }
   }
 
+  // ============================================================ WHAT WE BUILD
+  const GIVES = { fields: "Grain of our own", line: "Work, and a way out", reactor: "An eighth less gas from abroad", games: "The whole world comes" };
+  function works(x, hits, S, me, ui) {
+    const PW = W(), h = H(), c = S.c[me], L = c.works || [];
+    let y = header(x, "What We Build", L.length ? "Work under way" : "No work under way", S);
+    for (const w of L) {
+      T2(x, cap(h.workName(S, w)), MARGIN, y, 27, R - 176, "700", INK);
+      bar(x, MARGIN, y + 36, 300, (S.day - w.start) / Math.max(1, w.due - w.start), w.asked && w.more ? OCHRE : GREEN); T(x, "opens " + month(w.due), MARGIN + 318, y + 35, 20, "italic", INK2);
+      T(x, fmtBn(w.paid) + " of " + fmtBn(w.cost) + " spent", MARGIN, y + 66, 20, "", INK2);
+      box(hits, x, R - 146, y - 6, 146, 50, "Stop it", { act: { type: "halt", id: w.id } }, "war");
+      y += 94; rule(x, MARGIN, R, y - 14, INK2, 1); y += 20;
+    }
+    const sold = (c.sold || []).filter(function (q) { return S.p[q.p].ctl === me; }).slice(0, 2), foot = B - (sold.length ? 30 + sold.length * 62 : 0);
+    if (L.length < 3 && PW.plans) {
+      const P = PW.plans(S, me); if (P.length && y + 120 < foot) { label(x, "COULD START", y); y += 40; }
+      for (const q of P) {
+        if (y + 66 > foot) break;
+        T2(x, cap(h.workName(S, q)), MARGIN, y, 26, R - 176, "700", INK);
+        T(x, GIVES[q.k] || cap(h.goodName(q.g)) + " of our own", MARGIN, y + 31, 21, "", INK); T(x, fmtBn(q.cost) + ". Opens " + month(S.day + q.days) + ".", MARGIN, y + 59, 20, "italic", INK2);
+        box(hits, x, R - 146, y - 6, 146, 50, "Build it", { act: { type: "build", k: q.k, g: q.g } }, "go");
+        y += 100;
+      }
+    }
+    if (sold.length) {
+      let q = foot + 14; label(x, "OWNED BY OTHERS", q); q += 36;
+      for (const s of sold) { T2(x, "The port at " + h.pname(S, s.p) + ", by " + h.the(S, s.t), MARGIN, q, 23, R - 190); box(hits, x, R - 160, q - 30, 160, 46, "Take it back", { act: { type: "seize", t: s.t, p: s.p } }, "war"); q += 62; }
+    }
+  }
+
   // ============================================================ THE CABINET
   function cabinet(x, hits, S, me, ui) {
     const c = S.c[me], PW = W();
@@ -467,11 +496,11 @@
     row(x, "They are talking about", keys.length ? word[keys[0]] : "nothing much", y, INK); y += 46;
     if (c.martial) y = say(x, "Martial law.", y, { size: 26, w: "italic 700", col: RED, lh: 40 });
     if (c.shut > 0.1) y = say(x, "The country is shut.", y, { size: 25, w: "italic 700", col: RED, lh: 38 });
-    if (c.strike) y = say(x, cap(c.strike.port ? "dockworkers" : h.workers(Object.keys(c.strike.cut)[0])) + " are out. They want " + c.strike.pc + "%.", y, { size: 25, w: "700", lh: 38 });
+    if (c.strike) y = say(x, h.strikeLine(c), y, { size: 25, w: "700", lh: 38 });
     if (c.nukeProg > 0) y = say(x, "The bomb: " + Math.round(c.nukeProg / 730 * 100) + "% there.", y, { size: 25, col: RED, lh: 38 });
     rule(x, MARGIN, R, y - 12, INK2, 1); y += 24;
     const A = [
-      c.strike ? { l: "Meet the strikers' terms", a: { type: "settle" }, s: "go" } : null,
+      c.strike ? { l: "Meet their terms", a: { type: "settle" }, s: "go" } : null,
       c.elections ? { l: "Postpone the election", a: { type: "postpone" }, s: "war" } : { l: "Restore elections", a: { type: "restoreElections" }, s: "go" },
       c.martial ? { l: "Lift martial law", a: { type: "martial", on: 0 }, s: "go" } : { l: "Declare martial law", a: { type: "martial", on: 1 }, s: "war" },
       { l: "Crack down", a: { type: "crackdown" }, s: "war" },
@@ -744,9 +773,9 @@
   }
 
   // ============================================================ the book
-  const PAINT = { brief: brief, watch: watch, budget: budget, congress: congress, people: people, home: home, trade: trade, cabinet: cabinet, world: world, country: country, table: table, war: war, record: record };
-  // two to a spread: the morning, the money and who votes on it, the people and what to do about them, the map and the country on it
-  const ORDER = ["brief", "watch", "budget", "congress", "people", "home", "trade", "cabinet", "world", "country", "table", "war", "record"];
+  const PAINT = { brief: brief, watch: watch, budget: budget, congress: congress, people: people, home: home, trade: trade, works: works, cabinet: cabinet, world: world, country: country, table: table, war: war, record: record };
+  // two to a spread: the morning, the money and who votes on it, the people and what to do about them, what we sell and what we build, the map and the country on it
+  const ORDER = ["brief", "watch", "budget", "congress", "people", "home", "trade", "works", "cabinet", "world", "country", "table", "war", "record"];
   function order() { return ORDER.slice(); }
   function paint(x, id, S, me, ui) {
     const hits = [];
@@ -768,7 +797,7 @@
   }
   // ============================================================ WHAT CAME OF AN ORDER, IN A FEW WORDS
   const WHY = { refused: "He refused.", no: "They said no.", nowar: "We are not at war.", war: "Not while we are at war.", puppet: "Not ours to decide.", yours: "They are already ours.", notyours: "They are not ours.", out: "You are out.",
-    have: "That is already so.", far: "Out of our reach.", gone: "Too late for that.", soon: "You were on the road last week.", none: "There is none.", empty: "The tanks are empty.", where: "Nothing there to hit.", terms: "They have nothing like that.", target: "Not them." };
+    have: "That is already so.", far: "Out of our reach.", gone: "Too late for that.", soon: "You were on the road last week.", none: "There is none.", busy: "There is enough under way.", broke: "Nobody would lend us the money.", empty: "The tanks are empty.", where: "Nothing there to hit.", terms: "They have nothing like that.", target: "Not them." };
   function why(r) { return (r && WHY[r.why]) || "It did not work."; }
   function outcome(r) { return !r ? "" : r.queued ? "Sent." : r.pending ? "Waiting for their answer." : r.counter ? "He wants more. He will call." : r.ok ? "Done." : why(r); }
 
@@ -785,9 +814,9 @@
   }
   function seedOf(k) { let n = W()._.hashStr(k + "doctor") * 4294967296 >>> 0; return function () { n = (Math.imul(n, 1664525) + 1013904223) >>> 0; return n / 4294967296; }; }
   function callerName(S, me, m) { return caller(S, me, m).name; }
-  const ECON = /^(yields|rates|tariffed|bailoutAsk|bailoutOffer|reserve|cartel|strike|budgetVote|favor|donor)$/;
-  const SECUR = /^(opening|target|callToArms|warning|unrest|offensive|draft|shells|struck|intel_|storm|border|redline|ultimatum|lane)/;
-  const WALKS = /^(callToArms|opening|target|offensive|struck|storm|ruling|story|confidence|impeach|budgetVote|warning|intel_mob)$/;
+  const ECON = /^(yields|rates|tariffed|bailoutAsk|bailoutOffer|reserve|cartel|strike|budgetVote|favor|donor|works|overrun|buyer|seize)$/;
+  const SECUR = /^(opening|target|callToArms|warning|unrest|offensive|draft|shells|struck|intel_|storm|border|redline|ultimatum|lane|spy|caught)/;
+  const WALKS = /^(callToArms|opening|target|offensive|struck|storm|ruling|story|confidence|impeach|budgetVote|warning|intel_mob|petition|feud|caught)$/;
   // what is said back: [to yes, to the other]
   const SAID = {
     opening: ["We move at dawn.", "As you wish."], target: ["Wheels up.", "We'll hold them."], unrest: ["We'll clear the square.", "We'll watch."], callToArms: ["We'll stand with them.", "They won't forget this."],
@@ -801,6 +830,8 @@
     aid: ["God bless you.", "Thank you for the call."], flu: ["I'll sign it with you.", "Then I need more beds."], border: ["It shuts at midnight.", "We'll need tents."], budgetVote: ["That I can sell.", "I'll keep calling."],
     strike: ["They'll be back Monday.", "It'll be a long month."], confidence: ["Then we go in at nine.", "I'll have the posters printed."], impeach: ["Good. I'll get your lawyers.", "I'll bring the paper."], ruling: ["I'll tell the court.", "Then I hope you know what comes next."],
     story: ["Six o'clock, in front of the flags.", "I'll make some calls."], donor: ["He'll be pleased.", "I'll send it back tonight."], favor: ["I'll tell him it's done.", "He won't like it."], stump: ["I'll warm up the plane.", "Your call."], pledge: ["Write that down, everybody.", "Fine. We'll talk about the weather."], debate: ["Then we practice tonight.", "He'll talk to an empty chair."],
+    petition: ["I'll tell them. They won't believe me.", "I'll walk them out."], works: ["We break ground this month.", "It'll still be there next year."], overrun: ["They'll have it Monday.", "I'll send the crews home."],
+    buyer: ["The money lands Friday.", "I'll tell them no."], seize: ["I'll change the locks myself.", "They'll want something. They always do."], spy: ["He's on the evening flight.", "Give me a week with him."], caught: ["Thank you. I'll call the family.", "Then that's one of ours, alone in there."], feud: ["Thank you, sir.", "I see."],
     bailoutOffer: ["The money lands Friday.", "As you like."], offer: ["Good.", "Then no."],
   };
   // the three lines on the page when it comes in a folder: the numbers behind it
@@ -809,19 +840,23 @@
     switch (m.kind) {
       case "yields": out.push("Ten-year bonds at " + c.yld.toFixed(1) + "%.", "We borrow " + Math.abs(PW.view(S, me).deficitGdp).toFixed(1) + "% of GDP.", "We owe " + Math.round(PW.view(S, me).debtGdp) + "%."); break;
       case "rates": out.push("Prices up " + c.infl.toFixed(1) + "% in a year.", "The rate is " + c.rate.toFixed(2) + "%.", "Out of work: " + c.u.toFixed(1) + "%."); break;
-      case "strike": out.push(first, "Prices are up " + c.infl.toFixed(1) + "%.", c.strike && c.strike.port ? "The ports are at a third." : "Half the output is gone."); break;
+      case "strike": out.push(first, "Prices are up " + c.infl.toFixed(1) + "%.", c.strike && c.strike.port ? "The ports are at two thirds." : "Half the output is gone."); break;
       case "lane": { const l = PW.lane(S, d.l); out.push(first, l ? Math.round(l.open * 100) + "% of the ships get through." : "", "Oil is at $" + Math.round(PW.worldPrice(S, "oil")) + "."); break; }
       case "draft": out.push(first, "We have " + Math.round(c.div) + " divisions.", "Dead: " + h.people(c.dead) + "."); break;
       case "border": out.push(first, "Beds for half of them."); break;
       case "bailoutAsk": { const o = S.c[d.t]; out.push(first, "Their debt is " + Math.round(PW.debtRatio(o) * 100) + "% of GDP.", "Their bonds pay " + o.yld.toFixed(1) + "%."); break; }
       case "tariffed": out.push(first, "We sell them " + fmtBn(sold(S, me, d.t)) + " a year.", "We buy " + fmtBn(sold(S, d.t, me)) + "."); break;
+      case "petition": { const i = PW.GROUPS.findIndex(function (g) { return g.id === d.g; }); out.push(first, i >= 0 && c.grp ? PW.GROUPS[i].name + ": " + Math.round(c.grp[i]) + " in a hundred are with us." : "", d.amt ? "It costs " + h.money(d.amt) + "." : ""); break; }
+      case "works": out.push(first, "It opens in " + month(S.day + d.days) + "."); break;
+      case "overrun": { const w = (c.works || []).find(function (q) { return q.id === d.id; }); out.push(first, w ? "It was going to cost " + h.money(w.cost) + "." : ""); break; }
+      case "buyer": out.push(first, "We owe " + Math.round(PW.debtRatio(c) * 100) + "% of GDP."); break;
       default: out.push(first);
     }
     return out.filter(Boolean).slice(0, 3);
   }
   function sold(S, from, to) { let v = 0; if (S.flow) for (let g = 0; g < W().GOODS.length; g++) v += S.flow[g][to][from] * S.P[g] * 0.365; return v; }
   const DEPT = { general: "The Joint Chiefs", treasury: "The Treasury", security: "The Security Service", bank: "The Central Bank", trade: "The Trade Office" };
-  const SUBJ = { yields: "The bond market", rates: "Interest rates", tariffed: "Tariffs", unrest: "The crowds", draft: "Conscription", shells: "Ammunition", lane: "Shipping", cartel: "The oil quota", reserve: "The oil reserve", border: "The border", strike: "The strike", intel_weapons: "A site", intel_cluster: "A sickness", budgetVote: "The vote", bailoutAsk: "A loan", donor: "A donor", favor: "A favor", stump: "A trip", pledge: "A promise", debate: "The debate", polls: "The polls", offer: "An offer", warning: "The General" };
+  const SUBJ = { yields: "The bond market", rates: "Interest rates", tariffed: "Tariffs", unrest: "The crowds", draft: "Conscription", shells: "Ammunition", lane: "Shipping", cartel: "The oil quota", reserve: "The oil reserve", border: "The border", strike: "The strike", intel_weapons: "A site", intel_cluster: "A sickness", budgetVote: "The vote", bailoutAsk: "A loan", donor: "A donor", favor: "A favor", stump: "A trip", pledge: "A promise", debate: "The debate", polls: "The polls", offer: "An offer", warning: "The General", petition: "The people outside", works: "A proposal", overrun: "The bill", buyer: "The port", seize: "The port", spy: "The man at the docks", caught: "One of ours", feud: "The cabinet" };
   function carry(S, me, m) {
     const words = H().line(S, me, m), said = SAID[m.kind] || [null, null], call = isCall(m);
     return {

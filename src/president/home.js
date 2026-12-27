@@ -349,18 +349,22 @@
   function unionsMonth(S, c) {
     if (c.strike || c.crisis > 30) return;
     const gap = c.infl - Math.max(2.5, c.inflHab || 2.5), p = (Math.max(0, gap - 1) * 0.012 + Math.max(0, 40 - c.grp[IX.work]) * 0.0045) * (c.freedom < 35 ? 0.3 : 1) * (c.war.length ? 0.35 : 1) * (c.martial ? 0.1 : 1);
-    if (rnd(S) >= Math.min(0.22, p)) return;
+    if (rnd(S) < Math.min(0.22, p)) walkout(S, c, Math.max(3, Math.round(gap + 3)));
+  }
+  function walkout(S, c, pc) {
+    if (c.strike) return;
     let g = "steel", bv = 0; for (const m of PW.MADE) { const v = c.sup[GI[m]] * S.P[GI[m]]; if (v > bv && m !== "arms") { bv = v; g = m; } }
     const sea = PW.idx(S).own[c.id].some(function (k) { return PW.geo(S).provs[k].coast > 0; }), port = sea && rnd(S) < 0.35;
     const cut = {}; if (!port) cut[g] = 0.45;
-    c.strike = { cut: cut, port: port ? 0.35 : 0, since: S.day, until: S.day + 24 + Math.floor(rnd(S) * 34), pc: Math.max(3, Math.round(gap + 3)) };
+    c.strike = { cut: cut, port: port ? 0.35 : 0, since: S.day, until: S.day + 24 + Math.floor(rnd(S) * 34), pc: pc };
     logEv(S, c.id, "walkout", { g: port ? "port" : g, pc: c.strike.pc });
     if (human(c)) ask(S, c, "strike", "treasury", { g: port ? "port" : g, pc: c.strike.pc }, [{ label: "Meet their terms", act: { type: "settle" } }, { label: "Hold out", act: NOOP }], 18, { pri: 2 });
   }
   function strikeDay(S, c) {
     const K = c.strike; if (!K) return;
     if (S.day < K.until) { if (!human(c) && S.day % 7 === c.id % 7 && rnd(S) < (c.approval < 40 ? 0.3 : 0.12)) PW.apply(S, { type: "settle", c: c.id }); return; }
-    c.strike = null; feel(S, c, { work: -5, biz: 2 }); logEv(S, c.id, "strikeOver", { won: 0 });
+    // (tractors go home for the harvest, an owner opens his port again: nobody was broken)
+    c.strike = null; if (!K.who) feel(S, c, { work: -5, biz: 2 }); logEv(S, c.id, "strikeOver", { won: 0, who: K.who || "" });
   }
 
   // ============================================================ THE PRESS
@@ -473,7 +477,7 @@
     if (human(c)) logEv(S, c.id, "midterm", { d: L.g - was, g: L.g });
   }
   const RECORD = { war: 1, peace: 1, crackdown: 1, martial: 1, postponed: 1, cancelled: 1, restored: 1, echo: 1, expose: 1, kept: 1, broken: 1, voted: 1, accord: 1, breach: 1, convoy: 1, relief: 1, noRelief: 1, disaster: 1, reelected: 1, defiedCourt: 1, backedDown: 1, defiant: 1, bankFired: 1, gate: 1, shut: 1, midterm: 1,
-    strikeOver: 1, overridden: 1, "default": 1, crisis: 1, armed: 1, escort: 1, sentAid: 1, draft: 1, annexed: 1, nuke: 1, program: 1, freeze: 1, ceded: 1, abandon: 1, allied: 1, survivedVote: 1, acquitted: 1, snap: 1, bailout: 1 };
+    strikeOver: 1, overridden: 1, built: 1, halted: 1, sold: 1, seized: 1, swap: 1, denied: 1, blockade: 1, "default": 1, crisis: 1, armed: 1, escort: 1, sentAid: 1, draft: 1, annexed: 1, nuke: 1, program: 1, freeze: 1, ceded: 1, abandon: 1, allied: 1, survivedVote: 1, acquitted: 1, snap: 1, bailout: 1 };
   const ONUS = { war: 1, peace: 1, accord: 1, breach: 1, allied: 1 };
   PW.ECHO = PW.ECHO || {};
   PW.ECHO.favor = function (S, c, e) { ask(S, c, "favor", "treasury", { name: e.name, of: e.of }, [{ label: "Do it", act: { type: "favor", v: 1, name: e.name, of: e.of } }, { label: "He gets nothing", act: { type: "favor", v: 0, name: e.name, of: e.of } }], 18, { critical: true, lapse: 1 }); };
@@ -649,7 +653,10 @@
       },
       settle: function (S, c) {
         if (!c.strike) return { ok: false, why: "gone" };
-        c.strike = null; c.debt += c.gdp * 0.0015; c.core *= 1.002; feel(S, c, { work: 8, biz: -4 }); logEv(S, c.id, "strikeOver", { won: 1 });
+        const who = c.strike.who || ""; c.strike = null;
+        if (who) { c.debt += c.gdp * 0.0006; feel(S, c, who === "farm" ? { farm: 7, city: -1 } : { flag: -4, biz: 3 }); }
+        else { c.debt += c.gdp * 0.0015; c.core *= 1.002; feel(S, c, { work: 8, biz: -4 }); }
+        logEv(S, c.id, "strikeOver", { won: 1, who: who });
         return { ok: true };
       },
       story: function (S, c, T, a) {
@@ -711,6 +718,6 @@
       },
     },
   });
-  PW.GROUPS = GROUPS; PW.wayOut = wayOut; PW.facts = facts; PW.feel = feel; PW.voteShare = voteShare; PW.whip = whip; PW.regions = regions; PW.secret = secret; PW.contest = contest; PW.pledge = pledge; PW.house = house; PW.room = room; PW.isParl = parl;
+  PW.GROUPS = GROUPS; PW.wayOut = wayOut; PW.walkout = walkout; PW.facts = facts; PW.feel = feel; PW.voteShare = voteShare; PW.whip = whip; PW.regions = regions; PW.secret = secret; PW.contest = contest; PW.pledge = pledge; PW.house = house; PW.room = room; PW.isParl = parl;
   if (typeof module !== "undefined" && module.exports) module.exports = PW;
 })(typeof globalThis !== "undefined" ? globalThis : this);
