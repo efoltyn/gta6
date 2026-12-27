@@ -141,33 +141,34 @@ vec4 snowAt(vec2 p,float eye){
 }
 `;
   /* A GROOMED RUN is the land's own snow, whatever mesh lies there: a picture four metres a point of how far across it a place
-     lies (r), how far down it (g) and which way across is (b, a). A machine combs it in passes, up and down in turn, and they ski
-     on it. R: { pts its middle line, cum how far down it each of them lies, half half its breadth }.
+     lies (r), how far down it (g: under nought before its beginning, more than its length behind its end) and which way across is
+     (b, a). A machine combs it in passes, up and down in turn, and they ski on it. R: { pts its middle line, cum how far down it
+     each of them lies, half half its breadth }.
      runSnow: xy how it leans (metres a metre), z its tone, w how much of it lies here. */
   function run(R){
-    const RUN={uRunT:{value:null},uRunB:{value:new THREE.Vector4(0,0,1,1)},uRunH:{value:0}};if(!R)return RUN;
+    const RUN={uRunT:{value:null},uRunB:{value:new THREE.Vector4(0,0,1,1)},uRunH:{value:new THREE.Vector2(0,1)}};if(!R)return RUN;
     const P=R.pts,far=48,st=4,x0=Math.min(...P.map(p=>p[0]))-far,z0=Math.min(...P.map(p=>p[1]))-far,w=Math.ceil((Math.max(...P.map(p=>p[0]))+far-x0)/st)+1,h=Math.ceil((Math.max(...P.map(p=>p[1]))+far-z0)/st)+1,D=new Uint16Array(w*h*4),half=THREE.DataUtils.toHalfFloat;
     for(let j=0;j<h;j++)for(let i=0;i<w;i++){
       const x=x0+i*st,z=z0+j*st;let best=1e9,o=0,s=0,ax=1,az=0;
-      for(let k=0;k+1<P.length;k++){const a=P[k],dx=P[k+1][0]-a[0],dz=P[k+1][1]-a[1],l=Math.hypot(dx,dz)||1,t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(l*l))),u=x-a[0]-dx*t,v=z-a[1]-dz*t,d=Math.hypot(u,v);if(d<best){best=d;ax=-dz/l;az=dx/l;o=d*(u*ax+v*az<0?-1:1);s=R.cum[k]+l*t;}}
+      for(let k=0;k+1<P.length;k++){const a=P[k],dx=P[k+1][0]-a[0],dz=P[k+1][1]-a[1],l=Math.hypot(dx,dz)||1,t=((x-a[0])*dx+(z-a[1])*dz)/(l*l),c=Math.max(0,Math.min(1,t)),d=Math.hypot(x-a[0]-dx*c,z-a[1]-dz*c);if(d<best){const e=k?c:Math.min(1,t),f=k+2<P.length?e:Math.max(e,t);best=d;ax=-dz/l;az=dx/l;o=(x-a[0]-dx*f)*ax+(z-a[1]-dz*f)*az;if(f===c)o=o<0?-d:d;s=R.cum[k]+l*f;}}
       const k=(j*w+i)*4;D[k]=half(o);D[k+1]=half(s);D[k+2]=half(ax);D[k+3]=half(az);
     }
     const t=new THREE.DataTexture(D,w,h,THREE.RGBAFormat,THREE.HalfFloatType);t.magFilter=t.minFilter=THREE.LinearFilter;t.needsUpdate=true;t.name="groomed run";
-    RUN.uRunT.value=t;RUN.uRunH.value=R.half;RUN.uRunB.value.set(x0-st/2,z0-st/2,1/(w*st),1/(h*st));return RUN;
+    RUN.uRunT.value=t;RUN.uRunH.value.set(R.half,R.cum[R.cum.length-1]);RUN.uRunB.value.set(x0-st/2,z0-st/2,1/(w*st),1/(h*st));return RUN;
   }
-  const RUN_SNOW=`uniform sampler2D uRunT; uniform vec4 uRunB; uniform float uRunH;
+  const RUN_SNOW=`uniform sampler2D uRunT; uniform vec4 uRunB; uniform vec2 uRunH;
 vec4 runSnow(vec2 p,float eye){
-  vec2 q=(p-uRunB.xy)*uRunB.zw; if(uRunH<0.5||min(q.x,q.y)<0.0||max(q.x,q.y)>1.0)return vec4(0.0);
-  vec4 r=textureLod(uRunT,q,0.0); float o=r.x, s=r.y, k=1.0-smoothstep(uRunH-0.4,uRunH+0.8,abs(o)+(textureLod(uLandN,p/23.0,0.0).r-0.5)*1.4); if(k<0.003)return vec4(0.0);
+  vec2 q=(p-uRunB.xy)*uRunB.zw; if(uRunH.x<0.5||min(q.x,q.y)<0.0||max(q.x,q.y)>1.0)return vec4(0.0);
+  vec4 r=textureLod(uRunT,q,0.0), nn=textureLod(uLandN,p/23.0,0.0); float o=r.x, s=r.y, rim=length(vec2(o,max(0.0,uRunH.x*0.7+max(-s,s-uRunH.y)))), k=1.0-smoothstep(uRunH.x-1.1,uRunH.x+1.1,rim+(nn.r-0.5)*4.0+(nn.b-0.5)*0.8); if(k<0.003)return vec4(0.0);
   float d=0.0, tone=1.0, n=o/5.1, m=abs(fract(n)-0.5), px=eye*0.0012;
-  tone+=(mod(floor(n),2.0)*2.0-1.0)*0.030*(1.0-smoothstep(500.0,1400.0,eye)); d+=sign(fract(n)-0.5)*0.16*smoothstep(0.44,0.485,m)*(1.0-smoothstep(60.0,200.0,eye));      // (a seam where two passes meet)
-  if(eye<26.0)d+=0.26*cos(o*57.0)*(1.0-smoothstep(8.0,26.0,eye));
-  d+=sign(o)*0.24*smoothstep(uRunH-1.3,uRunH-0.3,abs(o));
+  tone+=(mod(floor(n),2.0)*2.0-1.0)*0.018*(1.0-smoothstep(300.0,900.0,eye)); d+=sign(fract(n)-0.5)*0.12*smoothstep(0.44,0.485,m)*(1.0-smoothstep(40.0,140.0,eye));      // (a seam where two passes meet)
+  if(eye<14.0)d+=0.085*cos(o*78.0)*smoothstep(0.38,0.62,texture2D(uLandN,p/31.0+0.3).r)*(1.0-smoothstep(4.0,14.0,eye));      // (combed, where nobody has skied yet)
+  d+=sign(o)*0.24*smoothstep(uRunH.x-1.3,uRunH.x-0.3,abs(o));
   if(eye<170.0){
     float w=max(0.055,px*1.6), f=(1.0-smoothstep(60.0,170.0,eye))*min(1.0,0.16/w), f2=f*(1.0-smoothstep(25.0,70.0,eye));
     for(int i=0;i<6;i++){
-      float e=float(i), a=1.1+2.8*fract(e*0.371+0.13), c=(fract(e*0.618+0.21)-0.5)*2.0*(uRunH-2.0-a), l=17.0+19.0*fract(e*0.755+0.4), v=s*6.2832/l+e*2.3, u=(o-c-a*sin(v))/sqrt(1.0+pow(a*6.2832/l*cos(v),2.0)), g=abs(abs(u)-0.17);
-      float t=1.0-smoothstep(w*0.6,w*1.7,g); tone-=0.20*t*f; d+=sign(abs(u)-0.17)*sign(u)*0.5*t*f2;
+      float e=float(i), a=1.1+2.8*fract(e*0.371+0.13), c=(fract(e*0.618+0.21)-0.5)*2.0*(uRunH.x-2.0-a), l=17.0+19.0*fract(e*0.755+0.4), v=s*6.2832/l+e*2.3, u=(o-c-a*sin(v))/sqrt(1.0+pow(a*6.2832/l*cos(v),2.0)), g=abs(abs(u)-0.17);
+      float t=1.0-smoothstep(w*0.6,w*1.7,g); tone-=0.11*t*f; d+=sign(abs(u)-0.17)*sign(u)*0.34*t*f2;
     }
   }
   return vec4(normalize(r.zw)*d,tone,k);

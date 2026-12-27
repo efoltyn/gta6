@@ -25,29 +25,16 @@
   const { minX: MINX, maxX: MAXX, minZ: MINZ, maxZ: MAXZ } = CBZ.mtnMercyBounds, GREAT = CBZ.mtnGreatBounds;
   const CX = (MINX + MAXX) / 2, CZ = (MINZ + MAXZ) / 2, HX = (MAXX - MINX) / 2, HZ = (MAXZ - MINZ) / 2;
   const FSC = (CBZ.worldFootScale && CBZ.worldFootScale("snow")) || 1;   // linear footprint scale
-  // Mercy Causeway south terminus. The lane (x 458..482) runs from the snow
-  // shore toward the speedway; when the speedway's own annex causeway
-  // (island_speedway.js: horizontal leg at ACCESS_Z, x 336..ACCESS_X+12)
-  // has slid east across the lane (stage-2 dial), the lane ends BUTTED on
-  // that leg's north edge and hands traffic to it — two decks at one level
-  // must join, not overlap. Compact world (leg west of the lane): authored
-  // -530, byte-identical.
+  // The south end of the road up from the valley (the "Mercy Causeway" of the records): against the speedway's own approach
+  // (city/island_speedway.js) where that has slid across the lane, so that two decks at one level join and do not overlap
   const _SPOFF = (CBZ.worldOff && CBZ.worldOff("speedway")) || { dx: 0, dz: 0 };
   const _SP_ACCESS_X = (490 + _SPOFF.dx) - 98, _SP_ACCESS_Z = (-350 + _SPOFF.dz) - 190;
   const CAUSEWAY_HANDOFF_Z = (_SP_ACCESS_X + 12 > 458 + DX) ? (_SP_ACCESS_Z - 12) : -530;
 
-  // THE LANE, IN ONE PLACE. The deck, the berms, the reserve rect, the region
-  // record, the road record and the island-clearance test below all need the
-  // same x-span, and four of them used to retype it. `HW` is the DECK half
-  // width (buildHighway width 24); `OUTER_HW` includes the snow berms, whose
-  // outer faces sit at ±13.2 ± 1.1 — that is the widest thing the corridor
-  // actually puts on the ground and therefore the thing that has to clear.
+  // the lane: its middle line, its deck's half width, and that with the banks beside it
   const CW_CX = 470 + DX, CW_HW = 12, CW_OUTER_HW = 14.3;
-  // PINECREST ROAD (layout wave 2): the Mercy causeway stopped at the shore and
-  // Pinecrest stood 210 m inside the island with no road to it (the audit's
-  // "road island"). A two-lane resort road carries on from the causeway's
-  // north end up to the main street's west end and turns into it, on ground
-  // the range keeps level (snow_range.js LEVEL). Authored frame.
+  // Pinecrest Road: two lanes from the lane's north end up to the main street's west end, on ground the range keeps level
+  // (snow_range.js LEVEL). Authored frame.
   const PINE_ROAD = { x: 470, mainZ: -1230, half: 5.5 };
   const TOWN_CX = 640 + DX, TOWN_CZ = -1230 + DZ, TOWN_HX = 110, TOWN_HZ = 80;
   const TOWN = { minX: TOWN_CX - TOWN_HX, maxX: TOWN_CX + TOWN_HX, minZ: TOWN_CZ - TOWN_HZ, maxZ: TOWN_CZ + TOWN_HZ };
@@ -67,63 +54,9 @@
     });
   }
 
-  /* ==========================================================================
-     THE CAUSEWAY DRIVES THROUGH A CITY, AND IT ALWAYS HAS.
-
-     MEASURED, not assumed. With the shipped dials (snow dx 0, speedway dx 400)
-     the hand-off above resolves to z = -552, so the deck runs from the snow
-     shore (MAXZ = -2620) south to -552 at x 458..482, berms 455.7..484.3.
-
-     The Commerce Annex — city/expansion.js — is a 120 m disc at
-     (city.maxX + 215, city.center.z) = (380, -700) with a 14 m sand ring, so
-     it occupies x 246..514, z -834..-566. At the deck's WEST edge (455.7) the
-     island's half-chord in z is sqrt(134^2 - 75.7^2) = 110.4, i.e. the island
-     spans z -810.4..-589.6 right where the lane is. The lane's z-span covers
-     that whole interval, so ~200 m of 24 m concrete deck and white snow berms
-     at y 0..0.6 lie across the island's east side, over its street grid, with
-     island ground at y 0 and island asphalt at y 0.05. That z-fight is the
-     owner's "ghost city next to the real city".
-
-     It is NOT a regression from the world re-lay — it has been true since this
-     lane was first derived from the speedway — and it escaped every clearance
-     rule in the game twice over: the deck is raw GEOMETRY (roadrules.js only
-     clamps `city.roads` records) and the name "Mercy Causeway" matches its
-     CONNECTOR exemption. The annex was also missing from `city.regions`
-     entirely until expansion.js registered it, so nothing could even SEE it.
-
-     THE ISLAND CANNOT DODGE. West of the lane is the mainland's harbour bay
-     ring; east is the Ironjaw Arena, whose region is a 120 m disc at
-     (640, -950) with pad 6 — its west edge is x 514 and the annex's sand ring
-     ends at x 514. There is literally a zero-metre gap. So the CORRIDOR moves,
-     and the only move available is to stop short.
-
-     WHAT THIS DOES. The deck now TERMINATES at the island's north shore, which
-     is roadrules.js's own DESTINATION RULE: a road is allowed to reach where it
-     is going. The alpine causeway lands ON the Commerce Annex instead of
-     driving over it, and the Ironjaw Arena's approach causeway (x 482..527 at
-     z -950) is 130 m NORTH of the new terminus, so the arena keeps its link to
-     the mountain. WHAT IS LOST, stated plainly: the butt-joint onto the
-     speedway's annex leg at z -540. That leg runs east-west 26 m off the
-     island's south beach across its whole width, so the through-route is the
-     annex's own street grid — and building that link belongs in expansion.js,
-     not here.
-
-     DERIVED, NEVER TYPED. The cut is computed from `city.annex`'s published
-     cx/cz/radius at BUILD time (expansion.js runs inside buildCity, before
-     cityWorldGeo runs any landmass builder, so the record exists). A
-     hard-coded z is exactly what produced this bug. No rng, no Math.random,
-     idempotent — a rebuild recomputes the same number.
-
-     AND THEN IT LANDS. Stopping at the shore left the deck ending square over
-     the bay, 36 m off the island's northernmost street — the owner's "roads
-     end abruptly", on the one causeway that brings the mountain down to the
-     city. The lane is published below (CBZ.annexPorts) so expansion.js runs
-     the island's north street east until the lane's whole deck width sits on
-     it, and the deck carries on across the beach to T FLUSH onto that
-     street's north edge (`annex.streets.north`). The island's avenue under
-     the lane stops at that same street, so nothing lies beneath the deck:
-     the ghost-city overlap above cannot come back.
-     ========================================================================== */
+  /* Where the lane ends in the south. The Commerce Annex (city/expansion.js: a round island) lies across it, so it lands on the
+     island's north shore, or on its north street where that reaches the lane's whole breadth; the port tells the island to run
+     that street east to it. Worked out from the island as it stands when this is built. */
   const ANNEX_SAND = 14;      // expansion.js's beach ring (terrainFlattenUnder R+14)
   const ANNEX_MARGIN = 8;     // shoulder between the deck's end and the sand
   const CW_DECK_HALF = CW_HW + 2.4;   // highways.js: 0.6 median + 3 x 3.6 lanes + 3 m shoulder
@@ -133,8 +66,7 @@
   function annexShoreZ(city) {
     const A = city && city.annex;
     if (!A || A.radius == null || A.cx == null || A.cz == null) return null;
-    // The first part of the corridor that would touch the island is whichever
-    // berm edge is nearest its centre — not the centreline.
+    // (the edge of the lane that is nearest to its middle touches it first)
     const x0 = CW_CX - CW_OUTER_HW, x1 = CW_CX + CW_OUTER_HW;
     const dx = A.cx < x0 ? (x0 - A.cx) : (A.cx > x1 ? (A.cx - x1) : 0);
     const RR = A.radius + ANNEX_SAND + ANNEX_MARGIN;
@@ -153,9 +85,8 @@
     }
     return Math.min(CAUSEWAY_HANDOFF_Z, shore);
   }
-  // WHERE THE VALLEY HIGHWAY MEETS THIS ROAD (the world plan's route R3 tees
-  // into it from the east): north of that junction the road is the two-lane
-  // resort road, south of it the valley's six-lane trunk. null = no plan.
+  // Where the Valley Highway meets this road from the east (the world plan's route R3): two lanes north of it, six south of it.
+  // null: no plan
   const NET_HALF = 15.3;      // a network freeway's deck half width (city/highwaynet.js)
   function valleyHighwayZ() {
     const R = CBZ.worldPlan && CBZ.worldPlan.routes;
@@ -182,7 +113,7 @@
   }
 
   const COL = {
-    rock: 0x74736f, timber: 0x7a5638, timberDk: 0x5e4129, roofSnow: 0xf0f3f5,
+    timber: 0x7a5638, timberDk: 0x5e4129, roofSnow: 0xf0f3f5,
     steel: 0x8a8f97, cable: 0x3a3d42, chair: 0xc23a3a, ember: 0xff7a2a, flag: 0xd23b3b,
   };
 
@@ -203,15 +134,13 @@
   const all = function (it) { while (!it.next().done) {} };
   function buildSnow(city) {
     const root = city.root;
-    // where the causeway stops, decided against the world that actually exists
-    // (causewayCut): the layout reserve, the deck, the region and the road
-    // record all read it
+    // (the layout reserve, the deck, the region and the road record all read it)
     CAUSEWAY_MAXZ = causewayCut(city);
     const cmat = CBZ.cmat || CBZ.mat;
     // seeded in the authored frame: the village keeps its street plan wherever
     // the world plan stands the mountain
     const rng = mulberry((CBZ.WORLD_SEED != null ? CBZ.WORLD_SEED : 0x53170) ^ (((CX - DX) * 73856093) ^ ((CZ - DZ) * 19349663)));
-    const mRock = cmat(COL.rock), mSteel = cmat(COL.steel);
+    const mSteel = cmat(COL.steel);
     const mTimber = cmat(COL.timber), mTimberDk = cmat(COL.timberDk);
     function pushCol(minX, maxX, minZ, maxZ, y0, y1, ref) {
       const c = { minX, maxX, minZ, maxZ, ref: ref || null };
@@ -334,38 +263,6 @@
     function buildSnowResort() {
     // (the resort's own draws come after the firs')
     all(firs);
-
-    // ---- boulders out of the slopes ---------------------------------------
-    (function rocks() {
-      const RC = 40;
-      // the ONE rock factory (world/rockscliffs.js): cleaved, bedded, weathered
-      // boulders, radius 1.1 like the dodecahedron they replace
-      const rockG = CBZ.makeRock ? CBZ.makeRock(1.1, 0x5a0c41, 1) : new THREE.DodecahedronGeometry(1.1, 0);
-      const rockIM = new THREE.InstancedMesh(rockG, rockG.attributes.color && CBZ.rockMaterial ? CBZ.rockMaterial(COL.rock) : mRock, RC);
-      rockIM.castShadow = true; rockIM.receiveShadow = true;
-      const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3();
-      const region = { kind: "rect", minX: MINX, maxX: MAXX, minZ: MINZ, maxZ: MAXZ };
-      const pr = CBZ.cityScatterInRegion(region, RC, rng, 70);
-      let rn = 0;
-      for (let i = 0; i < RC; i++) {
-        const a = pr[i], sc = 0.7 + rng() * 1.8;
-        q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rng() * Math.PI * 2);
-        if (!inTown(a.x, a.z) && claimNature(a.x, a.z, Math.max(0.9, sc * 0.9))) {
-          const ry = 0.7 + rng() * 0.5;
-          s.set(sc, sc * ry, sc); v.set(a.x, heightAt(a.x, a.z) + sc * 0.35, a.z);
-          m4.compose(v, q, s); rockIM.setMatrixAt(rn++, m4);
-          if (!(CBZ.CONFIG && CBZ.CONFIG.BIOME_SOLID_TRUNKS === false)) {
-            const rr = 1.1 * sc * 0.92;          // rockG radius 1.1, inset for the facets
-            const gy2 = heightAt(a.x, a.z);
-            pushCol(a.x - rr, a.x + rr, a.z - rr, a.z + rr, 0, gy2 + sc * 0.35 + 1.1 * sc * ry, null);
-          }
-        }
-      }
-      rockIM.count = rn;
-      rockIM.instanceMatrix.needsUpdate = true;
-      rockIM.userData.sceneryScale = true;
-      root.add(rockIM);
-    })();
 
     // ---- SKI LODGE (enterable; fireplace + warm interior) ----------------
     (function lodge() {
@@ -659,37 +556,12 @@
       if (CBZ.farStand) CBZ.farStand.when({ minX: MINX, maxX: MAXX, minZ: MINZ, maxZ: MAXZ }, firs);
       if (rj) rj.noFree = true;
     } else buildSnowResort();
-    // ============================================================
-    //  CAUSEWAY: the road south toward the speedway. North end = the snow shore (MAXZ,
-    //  rides the dial); south end = CAUSEWAY_MAXZ, which is the speedway
-    //  hand-off OR the Commerce Annex's north shore, whichever comes first —
-    //  see causewayCut at the top of this file. The deck stretches to cover
-    //  however far the island moves and stops where a city begins.
-    // ============================================================
+    // ---- the road down the valley: black asphalt, two lanes to the Valley Highway, six from there to the annex
     function buildCauseway() {
-      // CW_CX / CW_OUTER_HW are module constants precisely so the clearance
-      // test above and the geometry here can never disagree about where this
-      // road is.
       const rMinZ = MAXZ, rMaxZ = CAUSEWAY_MAXZ;
       const cxMid = CW_CX;
       const splitZ = valleyHighwayZ();
       if (!CBZ.buildHighway) return;
-        /* THE ROAD DOWN THE VALLEY IS A ROAD, NOT A SNOW CAUSEWAY. This deck
-           was laid when the mountain was an island off the city: six lanes of
-           white plowed concrete between two snow berms. The mountain now
-           stands 2.6 km inland, and that causeway was still drawn the whole
-           way: a white road with snow banks dead straight through green
-           fields to the Commerce Annex. The snow is the mountain's. So:
-             south of the Valley Highway   the valley's trunk road, the same
-                                           black asphalt as the freeways that
-                                           meet it (the Crosstown, Brandt
-                                           Road, the Valley Highway itself);
-             north of it                   the two-lane resort road up to the
-                                           snow line, where Pinecrest Road
-                                           (plowed concrete, above) takes over.
-           No berms: there is no snow to bank outside the mountain's ground.
-           The centreline, the 24 m record, the region and the annex port are
-           unchanged, so everything that docks on this road still does. */
         const top = splitZ == null ? rMinZ : splitZ - NET_HALF;       // the wide deck covers the Valley Highway's junction box
         CBZ.buildHighway(root, {
           path: [{ x: cxMid, z: top }, { x: cxMid, z: rMaxZ }],
@@ -711,20 +583,7 @@
       if (cj) cj.noFree = true;
     } else buildCauseway();
     // ---- LIFE: the resort's own people (low live count per spec) ---------
-    //
-    //  THE MOUNTAIN REGISTERED A "ski instructor" WORK ANCHOR AND THEN CAST
-    //  ALL FIVE OF ITS BODIES AS "hiker". A slope with a chairlift, a groomed
-    //  run and a lodge, worked by nobody — the anchor below has been advertising
-    //  a job since the day it shipped and no body in this world has ever held
-    //  it. The spot list is unchanged and so is its ORDER; only the `job` each
-    //  spot deals has changed, so no draw on `lr` moves and the snow biome is
-    //  byte-identical for a given seed.
-    //
-    //  Each of these is a real trade in aigoals.js's CITY_JOBS: "ski instructor"
-    //  and "skier" were already there (anchor "slope"), and "ski patrol" and
-    //  "lift operator" are registered against the same anchor by
-    //  city/citystaff.js. So they commute, work a shift and get paid — they are
-    //  not four new labels.
+    // (their trades are aigoals.js's and citystaff.js's, at the anchor "slope": they commute, work a shift and are paid)
     function buildSnowLife() {
     (function life() {
       if (!CBZ.cityMakePed || !CBZ.cityPeds) return;
@@ -830,11 +689,6 @@
       // Let the continent render between its sparse connected summits.
       underlay: true,
     });
-    // The 24 m highway deck, off the ONE lane definition (CW_CX/CW_HW) rather
-    // than a fourth copy of "458..482, centre 470". North end is the live snow
-    // shore; south end is causewayCut's answer, so this record can never claim
-    // ground the deck no longer covers — which is what let the old span sit on
-    // top of the Commerce Annex with the region registry none the wiser.
     CBZ.registerCityRegion(city, {
       name: "Mercy Causeway", subtitle: "Alpine Range", kind: "rect",
       minX: CW_CX - CW_HW, maxX: CW_CX + CW_HW, minZ: MAXZ, maxZ: CAUSEWAY_MAXZ, pad: 1,
@@ -866,8 +720,7 @@
     const cfg = CBZ.planTown ? townConfig() : null;
     return cfg ? CBZ.planTown(cfg) : [];
   } });
-  // after the continent (97), before the highways' late pass, the backdrop
-  // (98) and the mountain rocks (98.4), which stand on what is raised here
+  // after the continent (97), before the highways' late pass and the backdrop (98), which stand on what is raised here
   CBZ.addLandmass(CBZ.steps(function* () {
     const f = layRange; layRange = null;
     if (f) yield* f();
