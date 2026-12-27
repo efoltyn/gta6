@@ -44,6 +44,8 @@
     "Bedsheet Rope":   { value: 8,  tag: "tools",     rarity: "common" },
     "Hacksaw Blade":   { value: 26, tag: "tools",     rarity: "rare" },
     "Contraband Map":  { value: 18, tag: "tools",     rarity: "uncommon" },
+    // off a mess hall table: it eats mortar slowly and quietly (systems/prisonwork.js)
+    Spoon:             { value: 2,  tag: "tools",     rarity: "common" },
     // --- valuables (loot you fence for cigs) ---
     "Stolen Wallet":   { value: 12, tag: "valuables", rarity: "uncommon" },
     "Cash Roll":       { value: 35, tag: "valuables", rarity: "rare" },

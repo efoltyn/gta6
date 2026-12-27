@@ -1474,7 +1474,10 @@
         const gp = gd.group.position;
         if ((gp.y || 0) < 1.5 && Math.hypot(gp.x - c.doorX, gp.z - c.doorZ) < 3.4) {
           C.checked = true; C.by = gd; C.present = accounted();
-          if (!C.present && !(take && take.kind === "cell")) say(gd, "This one's empty.", 1.8);
+          // a shape under the blanket is a man, to an officer who does not look long (systems/prisondummy.js)
+          const D = CBZ.prisonDummy, bed = !C.present && D ? D.look(gd, C.kind) : null;
+          if (bed === "asleep") C.present = C.fooled = true;
+          if (!C.present && !(take && take.kind === "cell")) say(gd, bed === "dummy" ? "That's a dummy!" : "This one's empty.", 1.8);
         }
       }
     }
@@ -2015,6 +2018,7 @@
     if (D.kind === "take") return stepTake(gd, dt);
     if (D.kind === "count") return stepCount(gd, D, dt);
     if (D.kind === "haul") return stepHaul(gd, D, dt);
+    if (D.step) return D.step(gd, dt);        // a duty another file drives (a cell turned over: systems/prisonstash.js)
     return false;
   }
 

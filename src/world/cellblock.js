@@ -275,7 +275,16 @@
       if (hx - half < a || hx + half > b) continue;
       piece(at, hx - half, 0, WH);                               // the pier
       let y = 0;
-      for (const bd of bands) { piece(hx - half, hx + half, y, bd[0]); y = bd[1]; }
+      for (const bd of bands) {
+        // YOUR cell's wall under its window is left open for the seven old
+        // blocks and the rubble behind them that systems/prisonwork.js lays
+        // in it, takes out one at a time and puts back
+        if (i === 0 && y === 0 && CFG.PRISON_WALL_DIG !== false) {
+          const D = CBZ.cellBackHole = { x0: hx - 0.22, x1: hx + 0.58, y0: 0, y1: 0.60, z0: -44.5, z1: -43.5, floor: 0 };
+          piece(hx - half, D.x0, 0, bd[0]); piece(D.x1, hx + half, 0, bd[0]); piece(D.x0, D.x1, D.y1, bd[0]);
+        } else piece(hx - half, hx + half, y, bd[0]);
+        y = bd[1];
+      }
       piece(hx - half, hx + half, y, WH);                        // over the upper window
       at = hx + half;
     }

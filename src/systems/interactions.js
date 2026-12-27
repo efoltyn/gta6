@@ -1469,10 +1469,10 @@
         escape_routes.js's hatch lid: vent.cover). At a closed grille the verb
         over it is "Unscrew" if you carry a flat blade (a shiv, a razor, a
         hacksaw blade, a pick, a hatchet: BLADES) or "Pry" with bare hands.
-        The work is TIMED and it is the play: 2.6 s of quiet screw turns, or
-        6.5 s of wrenching sheet steel that anyone standing within 7 m hears.
-        Seen or heard with your hands on it = a report and heat, the same
-        currency the culvert saw spends (systems/escapeplan.js). The panel
+        The work is the play: he kneels and turns four screws out one at a
+        time, or wrenches the sheet off, which anyone near hears and comes to
+        look at. A screw that is out stays out. Seen with your hands on it = a
+        report and heat, as at the culvert saw (systems/escapeplan.js). The panel
         is then set down against the wall, the lid slid aside, for the rest
         of the run.
      2. AN OPEN GRILLE OFFERS "Crawl" (or "Climb in" at a floor hatch), with
@@ -1517,40 +1517,32 @@
   }
 
   // ---- 1. taking the grille off -------------------------------------------
-  const VW = { vent: null, t: 0, need: 0, tool: null, tick: 0 };
+  // The hands, the tool, the four screws one after another (or the sheet
+  // wrenched off bare handed) are systems/prisonwork.js's rig. This file says
+  // when, what being seen at it costs, and what an open grille then is.
+  const VW = { vent: null, tool: null };
   function ventWorkStart(v) {
-    if (!v || !v.cover || v.cover.open || VW.vent || CBZ.crawling) return;
+    const R = CBZ.prisonWork;
+    if (!v || !v.cover || v.cover.open || VW.vent || CBZ.crawling || !R || R.busy()) return;
     if (ventD2(v) >= VENT_REACH2) return;
-    VW.vent = v; VW.t = 0; VW.tick = 0;
-    VW.tool = ventTool();
-    VW.need = VW.tool ? 2.6 : 6.5;
-    player.crouch = true;                     // down on a knee at the grille
-  }
-  function ventWorkTick(dt) {
-    const v = VW.vent;
-    if (!v) return;
-    if (!v.cover || v.cover.open || player.dead || CBZ.crawling || ventD2(v) >= VENT_REACH2) { VW.vent = null; return; }
-    const at = ventPoint(v);
-    // caught with your hands on it: seen, or (prying) heard
-    if (guardOnYou(VW.tool ? 0 : 7)) {
-      VW.vent = null;
-      if (CBZ.reportCrime) { try { CBZ.reportCrime(25, { type: "steal" }); } catch (e) {} }
-      if (CBZ.addHeat) CBZ.addHeat(18);
-      return;
-    }
-    VW.t += dt;
-    if ((VW.tick -= dt) <= 0) {
-      VW.tick = VW.tool ? 0.55 : 0.7;
-      if (CBZ.worldSfx) {
-        if (VW.tool) CBZ.worldSfx("switch", at.x, at.z, { y: at.y, ref: 2.5, volume: 0.16, gap: 0.2 });
-        else CBZ.worldSfx("shell", at.x, at.z, { y: at.y, ref: 7, volume: 0.5, gap: 0.2 });
-      }
-      if (!VW.tool && CBZ.shake) { try { CBZ.shake(0.04); } catch (e) {} }
-    }
-    if (VW.t < VW.need) return;
-    VW.vent = null;
-    v.cover.set(true);
-    if (CBZ.worldSfx) CBZ.worldSfx("shell", at.x, at.z, { y: 0.2, ref: 6, volume: 0.6, gap: 0.2 });
+    const tool = ventTool();
+    const ok = R.start(R.grille(v, tool, {
+      // caught with your hands on it
+      seen: function () {
+        if (!guardOnYou(0)) return false;
+        if (CBZ.reportCrime) { try { CBZ.reportCrime(25, { type: "steal" }); } catch (e) {} }
+        if (CBZ.addHeat) CBZ.addHeat(18);
+        return true;
+      },
+      onEnd: function (done) {
+        VW.vent = null;
+        if (!done || v.cover.open) return;
+        const at = ventPoint(v);
+        v.cover.set(true);
+        if (CBZ.worldSfx) CBZ.worldSfx("shell", at.x, at.z, { y: 0.2, ref: tool ? 3 : 7, volume: tool ? 0.3 : 0.6, gap: 0.2 });
+      },
+    }));
+    if (ok) { VW.vent = v; VW.tool = tool; }
   }
   // a new run puts every grille back on (g.elapsed restarts at resetGame)
   let ventRunE = 0;
@@ -1558,7 +1550,7 @@
     const e = g.elapsed || 0;
     if (e + 1e-6 < ventRunE) {
       const vs = CBZ.vents || [];
-      for (let i = 0; i < vs.length; i++) if (vs[i].cover && vs[i].cover.open) vs[i].cover.set(false);
+      for (let i = 0; i < vs.length; i++) { vs[i].screws = vs[i].bent = 0; if (vs[i].cover && vs[i].cover.open) vs[i].cover.set(false); }
       VW.vent = null;
     }
     ventRunE = e;
@@ -1706,6 +1698,8 @@
     pose(x, y, z, CR.yaw, CRAWL_V, true, dt);
     lensBehind(x, y, z, m, smooth(0.45, 1, u));
     if (CR.t % 0.6 < dt && CBZ.sfx) CBZ.sfx("cloth", { volume: 0.25 });
+    // a hole through one wall has no duct in it: his head is already out the other side
+    if (u >= 1 && CR.from.through) { CR.ph = "out"; CR.t = 0; return; }
     if (u >= 1) { CR.ph = "duct"; CR.t = 0; CR.s = 1.8; if (CBZ.ventDuct) CBZ.ventDuct.show(true); }
   }
   function lensBehind(x, y, z, m, k) {
@@ -1844,9 +1838,10 @@
   CBZ.prisonSabotagePower = sabotagePower;
   CBZ.prisonVentCrawl = function () { crawlVent(armedVent); };
   CBZ.prisonVentWork = function () { ventWorkStart(armedVent); };
+  CBZ.prisonCrawl = crawlVent;             // (the hole in your wall: systems/prisonwork.js)
   CBZ.prisonVentState = function () {
     return { crawling: CR.on, phase: CR.ph, from: CR.from && CR.from.name, to: CR.to && CR.to.name,
-      work: VW.vent ? { vent: VW.vent.name, t: +VW.t.toFixed(2), need: VW.need, tool: VW.tool } : null };
+      work: VW.vent ? { vent: VW.vent.name, screws: +(VW.vent.screws || 0).toFixed(2), bent: +(VW.vent.bent || 0).toFixed(2), tool: VW.tool } : null };
   };
 
   /* ---- THE READER ANSWERS FOR THE DOOR -------------------------------------
@@ -2077,7 +2072,6 @@
 
     // ---- vents: take the grille off, then crawl (see THE VENTS above) ----
     ventRunWatch();
-    ventWorkTick(dt);
     crawlTick(dt);
     if (CBZ.vents && !CBZ.crawling) {
       for (const vent of CBZ.vents) {
@@ -2089,10 +2083,10 @@
         armedVentT = 0.25;
         if (vent.cover && !vent.cover.open) {
           // screwed on. The verb is what your hands can do to it.
-          const working = VW.vent === vent;
-          const tool = working ? VW.tool : ventTool();
+          if (CBZ.prisonWork && CBZ.prisonWork.busy()) continue;
+          const tool = ventTool();
           const reach = CBZ.prisonPrompt("vent", "@prisonVentWork", tool ? "Unscrew" : "Pry",
-            { at: ventPoint(vent), d2: vd2, prog: working ? VW.t / VW.need : 0 });
+            { at: ventPoint(vent), d2: vd2 });
           if (reach && CBZ.keys && CBZ.keys["e"]) ventWorkStart(vent);
         } else {
           const floor = vent.mouth && vent.mouth.kind === "floor";
