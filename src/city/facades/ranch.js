@@ -8,7 +8,8 @@
        pitch (4:12-5:12, ~20 deg), a WIDE EAVE (0.6-0.8 m) with a deep fascia
      • a big PICTURE WINDOW in the living room beside the door, smaller
        bedroom windows set HIGH (ribbon windows), little ornament
-     • an ATTACHED GARAGE at one end of the front
+     • a GARAGE at one end of the front: the lot's own, with a door that
+       rolls (city/house_yard.js), never one drawn on this wall
      • mixed cladding: a BRICK wainscot / base, siding or BOARD-AND-BATTEN
        above, decorative shutters on some
      • a small recessed or shed-roofed entry porch on simple posts
@@ -50,13 +51,10 @@
       const SK = 0.05;
       const wains = 0.95;                               // the brick wainscot's top
 
-      H.publish({ body: body, trim: trim, roof: roof, flat: false, ownGarage: true });
+      H.publish({ body: body, trim: trim, roof: roof, flat: false });
 
-      // ---- THE PARTI: garage at one end, picture window beside the door ------
+      // ---- THE PARTI: a picture window beside the door -----------------------
       const gS = H.sign(0x7a08);
-      const garW = S >= 15 ? 4.9 : 2.75;
-      const garOn = !H.noDoor && !H.driveIn && !ctx.grid && S >= 11;
-      const garT = gS * (S / 2 - 0.55 - garW / 2);
       const picOn = !H.noDoor && S >= 8;
       const picW = HP.clamp(S * 0.17, 1.8, 2.6);
       const picT = -gS * (H.DOOR_CLEAR + picW / 2 + 0.1);
@@ -71,7 +69,6 @@
           const front = f.s === df.s;
           const row = H.row(f, k, { per: 3.2, w: front ? 1.2 : 1.35, sill: front || k > 0 ? 0.85 : 1.15, head: 2.25, margin: 1.0,
             skip: function (t, w) {
-              if (front && k === 0 && garOn && Math.abs(t - garT) < garW / 2 + w / 2 + 0.3) return true;
               if (front && k === 0 && picOn && Math.abs(t - picT) < picW / 2 + w / 2 + 0.35) return true;
               return false;
             } });
@@ -115,26 +112,6 @@
         H.trim(op, { skin: SK, cw: 0.1, cp: 0.025, col: trim, head: "flat",
           sill: { h: 0.06, proj: 0.06, over: 0.04, col: trim },
           shut: shutters && !big && op.y0 < FH * (op.k + 1) - 2.0 ? { col: HP.shade(door, 0.9), w: 0.42, louvre: false } : null });
-      }
-
-      // ---- THE ATTACHED GARAGE: a sectional door under the eave -------------------------
-      if (garOn) {
-        const gh = 2.2, gt0 = garT - garW / 2, gt1 = garT + garW / 2;
-        const gcol = HP.mix(0xe6e2d8, body, 0.15);
-        H.fb(df, gt0 - 0.14, gt1 + 0.14, 0.0, gh + 0.14, SK - 0.01, SK + 0.04, trim);
-        H.fb(df, gt0, gt1, 0.0, gh, SK + 0.04, SK + 0.08, gcol);
-        for (let i = 1; i < 4; i++) H.fb(df, gt0, gt1, gh * i / 4 - 0.015, gh * i / 4 + 0.015, SK + 0.08, SK + 0.095, HP.shade(gcol, 0.85));
-        const np = Math.round(garW / 0.7);
-        for (let i = 1; i < np; i++) { const t = gt0 + garW * i / np; H.fb(df, t - 0.012, t + 0.012, 0.05, gh - 0.05, SK + 0.08, SK + 0.09, HP.shade(gcol, 0.88)); }
-        // the apron the drive meets
-        H.fb(df, gt0 - 0.2, gt1 + 0.2, -0.3, 0.06, 0, 1.2, 0xa8a59c);
-        H.platF(df, gt0 - 0.2, gt1 + 0.2, 0, 1.2, 0.06);
-        // a coach light each side
-        for (const sg of [-1, 1]) {
-          const t = sg < 0 ? gt0 - 0.4 : gt1 + 0.4;
-          H.fb(df, t - 0.06, t + 0.06, 1.75, 2.05, SK, SK + 0.04, 0x2a2a2a);
-          H.lamp(df, t, 1.85, SK + 0.12, 0.07, 0xffd79a);
-        }
       }
 
       // ---- THE ROOF ----------------------------------------------------------------------------

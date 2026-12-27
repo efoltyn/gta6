@@ -538,7 +538,7 @@
         const H = HP.begin(ctx, F);
         const FH = H.FH, SK = 0.05;
         const wall = nearHex(S.wall), trim = nearHex(S.trim), wt = nearHex(0xe6e3d9), roof = nearHex(S.roof);
-        H.publish({ body: S.wall, trim: S.trim, roof: S.roof, flat: false, ownGarage: false });
+        H.publish({ body: S.wall, trim: S.trim, roof: S.roof, flat: false });
         // a record-frame point -> shell face + t; a record-frame direction -> shell
         const faceAt = function (nlx, nlz) { const d = T.dir(nlx, nlz); return Math.abs(d[0]) > Math.abs(d[1]) ? (d[0] > 0 ? 3 : 2) : (d[1] > 0 ? 1 : 0); };
         const holes = [];

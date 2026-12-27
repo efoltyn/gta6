@@ -15,14 +15,15 @@
    (b.doors) or a drive-in bay. A shell that was asked for a rear door
    (opts.backDoor, or the grammar's own) must also have hung one.
 
-   USAGE  node tools/fake-doors-check.mjs [-v] [--only substr]
+   USAGE  node tools/fake-doors-check.mjs [--only substr] [--all]
+          one shell a grammar and use; --all: every size, side and four seeds
           FD_ROOT=<tree>   look at another checkout
    exit 1 when anything fails.                                               */
 import fs from "fs";
 import vm from "vm";
 
 const ROOT = process.env.FD_ROOT || new URL("..", import.meta.url).pathname.replace(/\/$/, "");
-const argv = process.argv.slice(2), V = argv.includes("-v");
+const argv = process.argv.slice(2), ALL = argv.includes("--all");
 const ONLY = argv.includes("--only") ? argv[argv.indexOf("--only") + 1] : null;
 
 // ---------------------------------------------------------------- the world a shell needs
@@ -125,9 +126,9 @@ function doorsDrawn(b, s, boxes) {
 const kinds = [];
 for (const g of CBZ.facadeList()) {
   const def = CBZ.facadeDef(g.id), lo = def.minStoreys || 1, hi = def.maxStoreys === Infinity || def.maxStoreys == null ? 40 : def.maxStoreys;
-  const sts = [...new Set([lo, Math.min(hi, Math.max(lo, 2))])], tall = lo >= 10;
+  const sts = ALL ? [...new Set([lo, Math.min(hi, Math.max(lo, 2))])] : [lo], tall = lo >= 10;
   const uses = g.id === "garage" || g.id === "showroom" ? [{ showroom: true, retail: true }] : g.id === "mainstreet" || g.id === "lawoffice" ? [{ retail: g.id === "mainstreet" }] : [{}, { retail: true }];
-  for (const st of sts) for (const use of uses) for (const [w, d] of tall ? [[24, 24]] : [[12, 11], [16, 14], [22, 18]]) kinds.push({ id: g.id, st, w, d, opts: Object.assign({ dress: { style: g.id } }, use) });
+  for (const st of sts) for (const use of uses) for (const [w, d] of tall ? [[24, 24]] : ALL ? [[12, 11], [16, 14], [22, 18]] : [[16, 14]]) kinds.push({ id: g.id, st, w, d, opts: Object.assign({ dress: { style: g.id } }, use) });
 }
 // the grammars that dress a shell's rear door, asked for one
 for (const [w, d] of [[14, 15], [20, 17]]) for (const lat of [-3.4, 3.4]) kinds.push({ id: "mainstreet", st: 1, w, d, rear: true, opts: { retail: true, dress: { style: "mainstreet" }, backDoor: { lat, lat0: lat, lat1: lat, kind: "service" } } });
@@ -136,7 +137,7 @@ let n = 0, walls = 0, bad = 0;
 const lines = new Map();
 for (const k of kinds) {
   if (ONLY && k.id.indexOf(ONLY) < 0) continue;
-  for (const side of [0, 1, 2, 3]) for (let seed = 0; seed < 4; seed++) {
+  for (const side of ALL ? [0, 1, 2, 3] : [0]) for (let seed = 0; seed < (ALL ? 4 : 1); seed++) {
     const t = { x: 400 * n + seed * 13.7, z: 900 + side * 31.3 + seed * 7.1, w: side < 2 ? k.w : k.d, d: side < 2 ? k.d : k.w, storeys: k.st, side, opts: Object.assign({}, k.opts) };
     n++;
     let r; try { r = raise(t); } catch (e) { bad++; lines.set(k.id + " threw " + e.message, 1); continue; }
@@ -152,6 +153,6 @@ for (const k of kinds) {
     CBZ.colliders.length = CBZ.platforms.length = 0;
   }
 }
-for (const [k, e] of lines) console.log("FAIL  " + k + (e.n ? "  x" + e.n + (V || true ? "  e.g. " + e.at : "") : ""));
+for (const [k, e] of lines) console.log("FAIL  " + k + (e.n ? "  x" + e.n + "  e.g. " + e.at : ""));
 console.log((bad ? "\n" : "") + "fake doors: " + CBZ.facadeList().length + " grammars, " + n + " shells, " + walls + " walls, " + bad + " painted");
 process.exit(bad ? 1 : 0);
