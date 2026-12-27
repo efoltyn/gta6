@@ -59,13 +59,13 @@
             for (let i = q || !closed && q ? 1 : 0; i < xs.length - (closed && q === segs.length - 1 ? 1 : 0); i++) {
               const x = xs[i]; if (isle) for (let k = 0; k < st; k++) { const y = k ? k * FH + 0.02 : deck, y2 = k === st - 1 ? plate - 0.62 : (k + 1) * FH - 0.32; S.box(x - 0.09, x + 0.09, y, y2, -0.09, 0.09, "plain", white, "bt"); S.box(x - 0.12, x + 0.12, y2 - 0.12, y2, -0.12, 0.12, "plain", white, "t"); S.box(x - 0.12, x + 0.12, y, y + 0.16, -0.12, 0.12, "plain", white, "b"); if (k === st - 1 || !S.low) for (const s of [-1, 1]) if (x + s * 0.5 > 0 && x + s * 0.5 < l) S.beam([x + s * 0.08, y2 - 0.5, 0], [x + s * 0.5, y2 - 0.03, 0], 0.05, 0.07, "plain", white); }
               else S.column(x, 0, deck, plate - 0.62 - deck, r, white, { order: spec.order || "tuscan", seg: S.low ? 12 : 18 });
-              H.solid(x - 0.14, x + 0.14, 0, plate, -0.14, 0.14);
+              { const e = isle ? 0.1 : r; H.solid(x - e, x + e, 0, plate, -e, e); }
             }
             for (let k = 0; k < st; k++) for (let i = 0; i + 1 < xs.length; i++) {
               const a = xs[i] + (isle ? 0.09 : r), b = xs[i + 1] - (isle ? 0.09 : r), y = k ? k * FH + 0.02 : deck; if (!k && (!isle || front && a < l / 2 + 0.6 && b > l / 2 - 0.6)) continue; if (b - a < 0.3) continue;
               S.box(a, b, y + rh - 0.08, y + rh, -0.05, 0.05, "plain", white, "lr"); S.box(a, b, y + 0.09, y + 0.15, -0.03, 0.03, "plain", white, "lr"); H.solid(a, b, y, y + rh, -0.05, 0.05);
-              if (isle) { const z = Math.max(1, Math.round((b - a) / 1.3)); for (let j = 0; j < z; j++) { const u0 = a + (b - a) * j / z, u1 = a + (b - a) * (j + 1) / z; S.beam([u0, y + 0.14, 0.012], [u1, y + rh - 0.07, 0.012], 0.03, 0.05, "plain", white); S.beam([u0, y + rh - 0.07, -0.012], [u1, y + 0.14, -0.012], 0.03, 0.05, "plain", white); if (j) S.box(u0 - 0.03, u0 + 0.03, y + 0.1, y + rh - 0.07, -0.03, 0.03, "plain", white, "bt"); } }
-              else { const z = Math.round((b - a) / (S.low ? 0.24 : 0.15)); for (let j = 0; j < z; j++) { const u = a + (b - a) * (j + 0.5) / z; S.box(u - 0.016, u + 0.016, y + 0.14, y + rh - 0.07, -0.016, 0.016, "plain", white, "bt"); } }
+              if (isle) { const z = Math.max(1, Math.round((b - a) / (EK.lite ? 2 : 1.3))); for (let j = 0; j < z; j++) { const u0 = a + (b - a) * j / z, u1 = a + (b - a) * (j + 1) / z; S.beam([u0, y + 0.14, 0.012], [u1, y + rh - 0.07, 0.012], 0.03, 0.05, "plain", white); S.beam([u0, y + rh - 0.07, -0.012], [u1, y + 0.14, -0.012], 0.03, 0.05, "plain", white); if (j) S.box(u0 - 0.03, u0 + 0.03, y + 0.1, y + rh - 0.07, -0.03, 0.03, "plain", white, "bt"); } }
+              else { const z = Math.round((b - a) / (EK.lite ? 0.36 : S.low ? 0.24 : 0.15)); for (let j = 0; j < z; j++) { const u = a + (b - a) * (j + 0.5) / z; S.box(u - 0.016, u + 0.016, y + 0.14, y + rh - 0.07, -0.016, 0.016, "plain", white, "bt"); } }
             }
           });
         }

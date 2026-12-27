@@ -11,11 +11,22 @@
      floor area are what is built; no roof runs on into a taller block, no two
      crowns grow together, nothing stands before a door or round a column.
 
-     node tools/test-mansions.mjs [id]                                        */
+   Then it loads each game's scripts (lib/city-node.mjs, ~5 s for both) and
+   asks whose ground each one stands on: lib/taken-land.mjs.
+
+     node tools/test-mansions.mjs [id]
+     node tools/test-mansions.mjs --land city|frontier                       */
 import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
+import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
+if (process.argv[2] === "--land") {
+  const { loadGame } = await import("./lib/city-node.mjs"), { takenLand, clashes, landOf } = await import("./lib/taken-land.mjs"), front = process.argv[3] === "frontier";
+  const G = loadGame({ device: "desktop", frontier: front, search: "" }), list = G.CBZ.mansions[front ? "frontier" : "city"], T = takenLand(G.CBZ); let bad = 0;
+  list.forEach((D, i) => { const c = clashes(D, { ...T, boxes: T.boxes.concat(list.slice(0, i).map(landOf)) }, 25); if (c.length) { bad++; G.print("  FAIL " + D.id + " at " + D.x + ", " + D.z + ": " + c.join("; ")); } });
+  G.print("  the ground of " + (list.length - bad) + " of " + list.length + " in " + (front ? "Frontier" : "Gang City") + " is free (" + T.boxes.length + " places, " + T.ways.length + " roads)"); process.exit(bad ? 1 : 0);
+}
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."), only = process.argv[2];
 const read = (f) => fs.readFileSync(path.join(ROOT, f), "utf8");
 globalThis.window = globalThis; globalThis.self = globalThis;
@@ -44,13 +55,13 @@ for (const [mode, file] of [["city", "src/city/mansion_designs.js"], ["frontier"
       roofs.push({ r, own: [o.x0, o.x1, o.z0, o.z1] }); return P[f].call(E, o);
     };
     // (what is stood about out of doors, against the ways out)
-    const about = []; for (const f of ["chair", "sofa", "table", "lounger", "bbq", "pot", "topiary", "boulder", "column", "lampPost", "firepit", "woodpile"]) E[f] = function (x, z, ...a) { if (f !== "column" || a[0] < 1) about.push([f, x, z, f === "table" ? a[0] / 2 : 0.3, f === "table" ? a[1] / 2 : 0.3]); return P[f].call(E, x, z, ...a); };
+    const about = []; for (const f of ["chair", "sofa", "table", "lounger", "bbq", "pot", "topiary", "boulder", "column", "lampPost", "firepit", "woodpile"]) E[f] = function (x, z, ...a) { if (f !== "column" || a[0] < 1) about.push([f, x, z, ...(f === "table" ? [a[0] / 2, a[1] / 2] : f === "woodpile" ? [a[1] / 2, 0.3] : f === "sofa" ? (a[0] ? [0.43, a[2] / 2] : [a[2] / 2, 0.43]) : [0.3, 0.3])]); return P[f].call(E, x, z, ...a); };
     try { M.drain(D.build(E)); } catch (e) { fail(D.id, "build threw " + (e.stack || e).split("\n").slice(0, 3).join(" | ")); continue; }
     warned.forEach((w) => fail(D.id, w));
     const B = Object.entries(E.blocks), box = (b) => [b.x - b.w / 2, b.x + b.w / 2, b.z - b.d / 2, b.z + b.d / 2], over = (a, b, e) => Math.min(a[1], b[1]) - Math.max(a[0], b[0]) > e && Math.min(a[3], b[3]) - Math.max(a[2], b[2]) > e;
     if (!E.blocks.main) fail(D.id, "no main block");
     for (const { r, own } of roofs) for (const [id, b] of B) { const q = box(b), top = b.st * (b.o?.fh || b.fh), w = Math.min(r[1], q[1]) - Math.max(r[0], q[0]), d = Math.min(r[3], q[3]) - Math.max(r[2], q[2]); if (Math.min(w, d) > 0.12 && r[4] < top - 0.5 && !(own[0] >= q[0] - 0.6 && own[1] <= q[1] + 0.6 && own[2] >= q[2] - 0.6 && own[3] <= q[3] + 0.6)) fail(D.id, "a roof at " + r.map((v) => +v.toFixed(2)) + " runs " + Math.min(w, d).toFixed(2) + " m into " + id); }
-    for (const [x, z, nx, nz, w] of E.doorways()) for (const [f, a, b] of about) { const out = (a - x) * nx + (b - z) * nz, off = Math.abs((a - x) * nz + (b - z) * nx); if (out > -0.3 && out < 1.3 && off < w + 0.1) fail(D.id, "a " + f + " at " + a.toFixed(1) + ", " + b.toFixed(1) + " stands before the door at " + x.toFixed(1) + ", " + z.toFixed(1)); }
+    for (const [x, z, nx, nz, w] of E.doorways()) for (const [f, a, b, u, v] of about) { const out = (a - x) * nx + (b - z) * nz, off = Math.abs((a - x) * nz + (b - z) * nx) - (nx ? v : u) + 0.3; if (out > -0.3 && out < 1.3 && off < w + 0.1) fail(D.id, "a " + f + " at " + a.toFixed(1) + ", " + b.toFixed(1) + " stands before the door at " + x.toFixed(1) + ", " + z.toFixed(1)); }
     for (const [f, x, z] of about) if (f === "column") for (const [g, a, b, u, v] of about) if (/chair|sofa|table|lounger/.test(g) && Math.abs(a - x) < u + 0.12 && Math.abs(b - z) < v + 0.12) fail(D.id, "a column at " + x.toFixed(1) + ", " + z.toFixed(1) + " stands in a " + g);
     const wide = { oak: 0.4, lime: 0.4, plane: 0.4, maple: 0.4, cherry: 0.4, olive: 0.4, apple: 0.4, birch: 0.4, oakGold: 0.4 }; E.trees.forEach((a, i) => { for (let j = 0; j < i; j++) { const b = E.trees[j]; if (wide[a[0]] && wide[b[0]] && Math.hypot(a[1] - b[1], a[2] - b[2]) < 0.75 * (wide[a[0]] * a[3] + wide[b[0]] * b[3])) fail(D.id, "crowns grown together at " + a.slice(1, 3) + " and " + b.slice(1, 3)); } for (const [id, b] of B) { const q = box(b), r = wide[a[0]] ? a[3] * 0.28 : a[0] === "palm" ? 1.2 : a[3] * 0.12; if (a[1] > q[0] - r && a[1] < q[1] + r && a[2] > q[2] - r && a[2] < q[3] + r) fail(D.id, a[0] + " at " + a.slice(1, 3) + " stands in " + id); } });
     for (let i = 0; i < B.length; i++) { const a = box(B[i][1]); if (a[0] < D.land[0] || a[1] > D.land[1] || a[2] < D.land[2] || a[3] > D.land[3]) fail(D.id, B[i][0] + " leaves the land"); for (let j = 0; j < i; j++) if (over(a, box(B[j][1]), 0.05)) fail(D.id, B[i][0] + " overlaps " + B[j][0]); }
@@ -95,7 +106,8 @@ for (const [mode, file] of [["city", "src/city/mansion_designs.js"], ["frontier"
     for (const [k, t] of node) if (!seen.has(k)) fail(D.id, "no way to " + t + " (" + k + ")");
     const ft = area * 10.764; if (beds !== D.beds) fail(D.id, "says " + D.beds + " beds, has " + beds); if (baths !== D.baths) fail(D.id, "says " + D.baths + " baths, has " + baths); if (Math.abs(ft - D.sqft) > ft * 0.04) fail(D.id, "says " + D.sqft + " sq ft, has " + Math.round(ft / 100) * 100);
     if (!E.doors || E.doors.length < 4) fail(D.id, "a garage for " + E.doors.length);
-    console.log("  " + D.id.padEnd(12) + B.length + " blocks, " + node.size + " rooms, " + beds + " beds, " + baths + " baths, " + Math.round(ft) + " sq ft, " + E.doors.length + " garage doors, far form " + E.g.tris + " tris, " + E.trees.length + " trees");
+    console.log("  " + D.id.padEnd(14) + B.length + " blocks, " + node.size + " rooms, " + beds + " beds, " + baths + " baths, " + Math.round(ft) + " sq ft, " + E.doors.length + " garage doors, far form " + E.g.tris + " tris, " + E.trees.length + " trees");
   }
 }
+if (!only) for (const code of await Promise.all(["city", "frontier"].map((w) => new Promise((ok) => spawn(process.execPath, [fileURLToPath(import.meta.url), "--land", w], { stdio: "inherit" }).on("close", ok))))) if (code) bad++;
 console.log(bad ? bad + " failures in " + n + " mansions" : "PASS " + n + " mansions"); process.exit(bad ? 1 : 0);

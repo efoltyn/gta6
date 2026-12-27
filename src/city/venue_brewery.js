@@ -29,16 +29,35 @@
       c.fillStyle = "#f4efe0"; c.fillRect(640, 176, 380, 90); V.words(c, "TAPROOM  NOON TO ONE", 650, 180, 360, 44, "#7c2f22", "Georgia, serif"); V.words(c, "Deliveries at the side door", 650, 226, 360, 34, "#33383c", "Georgia, serif", { weight: "normal" });
     }, { cut: true });
   }
+  /* A SEGMENTAL ARCH over an opening w wide whose flat head is at y1: brick on edge on the curve, a stone key, boards in
+     the segment under it. In the face's own frame (t along, y up, n out); `put` is V.pile's. */
+  function archOver(U, a) {
+    const hw = a.w / 2, rise = a.rise, R = (hw * hw + rise * rise) / (2 * rise), cy = a.y + rise - R, D = a.ring, A = Math.asin(min(1, hw / R)), n = Math.max(9, Math.round(2 * A * R / 0.17) | 1), n0 = 0.09;
+    for (let i = 0; i < n; i++) {
+      const key = i === (n >> 1), h = key ? D + 0.08 : D, u = (i + 0.5) / n * 2 * A - A, bw = 2 * R * Math.sin(A / n), g = new THREE.BoxGeometry(bw - 0.012, h, key ? 0.12 : 0.08), p = g.attributes.position, c = Math.cos(u), q = Math.sin(u);
+      for (let k = 0; k < p.count; k++) { const y = p.getY(k) + h / 2, x = p.getX(k) * (1 + y / R), r = R + y; p.setXYZ(k, x * c + r * q, r * c - x * q, p.getZ(k)); }
+      g.computeVertexNormals(); U.put(g, key ? STONE : i % 2 ? BR2 : 0x9c5a44, a.t, cy, n0 + (key ? 0.02 : 0));
+    }
+    const sh = new THREE.Shape(); sh.moveTo(-hw, 0); sh.lineTo(hw, 0); for (let i = 1; i < 12; i++) { const u = A - i / 12 * 2 * A; sh.lineTo(R * Math.sin(u), R * Math.cos(u) - R + rise); } sh.lineTo(-hw, 0);
+    const e = new THREE.ExtrudeGeometry(sh, { depth: 0.03, bevelEnabled: false }); U.put(e, 0x2c3a36, a.t, a.y, S0 - 0.005);
+    for (let i = 1; i < 6; i++) { const x = -hw + i * a.w / 6, h = Math.sqrt(R * R - x * x) - R + rise - 0.03; if (h > 0.05) U.box(a.t + x, a.y + h / 2, S0 + 0.03, 0.03, h, 0.02, 0x3d4f49); }
+  }
+  const S0 = 0.07; let ARCHES = [];                                       // (what the front laid out, for after() below: the facade kit lays boxes only)
   CBZ.registerFacade("brickworks", {
     label: "Brick Works", structure: "masonry", crownsRoof: true, minStoreys: 99, window: "industrial", ownDoor: true,
     build: function (ctx, F) {
-      const top = ctx.rTop, par = top + 1.1, S = 0.07, GL = F.glass(ctx, 0x3a464c); F.windowFrame(ctx, 0x2c3a36);
+      const top = ctx.rTop, par = top + 1.1, S = S0, GL = F.glass(ctx, 0x3a464c); F.windowFrame(ctx, 0x2c3a36); ARCHES = [];
       for (const f of F.faces(ctx)) {
-        const door = f.s === ctx.doorSide, back = (f.s ^ 1) === ctx.doorSide, n = max(3, Math.round(f.span / 4.2)), B = F.bays(f, n, 0.35), holes = [], arch = [];
-        for (const b of B) { const w = min(2.5, b.w - 1.0), y0 = 1.05, y1 = 4.1; if (door && Math.abs(b.t) < 2.4) { holes.push({ t0: -1.6, t1: 1.6, y0: 0, y1: 3.3 }); arch.push([0, 3.3, 3.2]); continue; } if (back && b === B[1]) { F.box(ctx, f, b.t, 1.7, 3.0, 3.4, S + 0.1, 0x4a4f55); for (let i = 1; i < 12; i++) F.box(ctx, f, b.t, i * 0.28, 2.8, 0.03, S + 0.13, 0x6c727a); arch.push([b.t, 3.4, 3.0]); continue; } holes.push({ t0: b.t - w / 2, t1: b.t + w / 2, y0: y0, y1: y1 }); arch.push([b.t, y1, w]); F.box(ctx, f, b.t, (y0 + y1) / 2, w, y1 - y0, 0.02, GL, -0.06); F.box(ctx, f, b.t, y0 - 0.08, w + 0.3, 0.16, S + 0.12, STONE); }
+        const door = f.s === ctx.doorSide, back = (f.s ^ 1) === ctx.doorSide, n = door ? Math.round(f.span / 5) | 1 : max(3, Math.round(f.span / 4.2)), B = F.bays(f, n, 0.35), holes = [], arch = [], low = [];
+        for (const b of B) { const w = min(2.5, b.w - 1.0), y0 = 1.05, y1 = 4.1; if (door && Math.abs(b.t) < 2.4) { holes.push({ t0: -1.6, t1: 1.6, y0: 0, y1: 3.3 }); low.push({ t0: -1.6, t1: 1.6, y0: -1, y1: 3.3 }); arch.push([0, 3.3, 3.2, 0.26, 0.26]); continue; } if (back && b === B[1]) { low.push({ t0: b.t - 1.55, t1: b.t + 1.55, y0: -1, y1: 3.4 }); F.box(ctx, f, b.t, 1.7, 3.0, 3.4, S + 0.1, 0x4a4f55); for (let i = 1; i < 12; i++) F.box(ctx, f, b.t, i * 0.28, 2.8, 0.03, S + 0.13, 0x6c727a); arch.push([b.t, 3.4, 3.0]); continue; } holes.push({ t0: b.t - w / 2, t1: b.t + w / 2, y0: y0, y1: y1 }); arch.push([b.t, y1, w]); F.box(ctx, f, b.t, (y0 + y1) / 2, w, y1 - y0, 0.02, GL, -0.06); F.box(ctx, f, b.t, y0 - 0.08, w + 0.3, 0.16, S + 0.12, STONE); }
         F.cladAround(ctx, f, 0, par, holes, S, BRICK);
-        for (const a of arch) { for (let i = 0; i < 7; i++) { const u = (i - 3) / 3.5; F.box(ctx, f, a[0] + u * (a[2] / 2 + 0.1), a[1] + 0.2 + (1 - u * u) * 0.3 - 0.06, a[2] / 6.4, 0.34, S + 0.06, i === 3 ? STONE : BR2); } }
-        F.box(ctx, f, 0, 0.35, f.span + 0.1, 0.7, S + 0.08, 0x6a655c); F.box(ctx, f, 0, 0.73, f.span + 0.14, 0.09, S + 0.12, STONE);
+        for (const a of arch) ARCHES.push({ s: f.s, t: a[0] * (f.horiz ? f.out : -f.out), y: a[1], w: a[2], rise: a[3] || 0.3, ring: a[4] || 0.32 });
+        if (door) {
+          // the doorcase: boarded in the works' green from the leaves out to the brick, battens over the joints; the fascia the name is painted on
+          for (const e of [-1, 1]) { F.box(ctx, f, e * 1.225, 1.65, 0.75, 3.3, 0.05, 0x2c3a36); for (let i = 1; i < 4; i++) F.box(ctx, f, e * (0.9 + i * 0.22), 1.75, 0.035, 2.9, 0.075, 0x3d4f49); F.box(ctx, f, e * 1.225, 1.1, 0.75, 0.1, 0.085, 0x3d4f49); }
+          F.box(ctx, f, 0, 3.02, 1.72, 0.56, 0.05, 0x2c3a36); F.box(ctx, f, 0, 5.75, 7.6, 1.36, S + 0.17, BRICK); for (const e of [-1, 1]) F.box(ctx, f, 0, 5.75 + e * 0.7, 7.76, 0.09, S + 0.21, STONE);
+        }
+        F.cladAround(ctx, f, 0, 0.7, low, S + 0.08, 0x6a655c); F.cladAround(ctx, f, 0.685, 0.775, low, S + 0.12, STONE);
         for (const t of F.bayLines(f, n, 0.35)) { F.rib(ctx, f, t, 0.75, par - 0.9, 0.62, S + 0.16, BR2); F.box(ctx, f, t, par - 0.86, 0.74, 0.12, S + 0.2, STONE); }
         // the corbel table and the coping
         const m = Math.floor(f.span / 0.5); for (let i = 0; i < m; i++) { const t = -f.span / 2 + (i + 0.5) * f.span / m; F.box(ctx, f, t, par - 0.62, 0.24, 0.22, S + 0.13, BR2); } F.box(ctx, f, 0, par - 0.4, f.span + 0.2, 0.24, S + 0.18, BRICK); F.box(ctx, f, 0, par - 0.02, f.span + 0.36, 0.16, S + 0.28, STONE); F.box(ctx, f, 0, 5.0, f.span + 0.02, 0.1, S + 0.05, BR2);
@@ -99,6 +118,7 @@
     const U = V.pile(b, r.side), SH = sheet(), L = [], par = b.h + 1.1, hz = r.side < 2, W = hz ? b.w : b.d, D = hz ? b.d : b.w;
     if (SH) { L.push(U.board([0, 0, 1024, 170], 0, 5.75, 0.26, 7.2, 1.18)); L.push(U.board([432, 180, 196, 196], 3.2, 3.0, 0.68, 1.1, 1.1, PI / 2), U.board([432, 180, 196, 196], 3.2, 3.0, 0.68, 1.1, 1.1, -PI / 2)); U.box(3.2, 3.62, 0.62, 0.05, 0.05, 1.2, INK); L.push(U.board([640, 176, 380, 90], -3.15, 1.75, 0.27, 0.6, 0.15)); }
     U.box(0, 3.95, 0.9, 4.2, 0.12, 1.7, 0x2c3a36); for (const e of [-1.9, 1.9]) { U.box(e, 4.55, 0.9, 0.04, 1.3, 0.04, INK); }
+    { const by = {}; for (const a of ARCHES) { if (!by[a.s]) by[a.s] = V.pile(b, a.s, {}); archOver(by[a.s], a); } for (const k in by) by[k].done("brewery-arches"); }
     // goose-neck lamps over the painted name
     const heads = []; for (const t of [-2.8, 0, 2.8]) { U.box(t, 6.62, 0.46, 0.04, 0.04, 0.8, INK); U.put(new THREE.CylinderGeometry(0.08, 0.2, 0.18, 12), INK, t, 6.54, 0.88); U.put(new THREE.CylinderGeometry(0.17, 0.17, 0.03, 12), 0xffe2ac, t, 6.44, 0.88, true); heads.push(U.lamp(t, 6.4, 0.9, 0.9, 4)); } heads.push(U.lamp(0, 3.8, 1.2, 1, 4));
     // two picnic tables and a stack of barrels by the wall; the steam vent on the roof

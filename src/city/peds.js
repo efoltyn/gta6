@@ -3698,7 +3698,7 @@
       p._dormant = false; p._dormOwned = 0; p._dormParent = null; p._recK = null;
       CBZ.cityPeds.push(p);
     }
-    _dorm.length = 0;
+    _dorm.length = FELL.length = 0;
   };
   /* WHOLE AGAIN ON DEMAND. Anything that needs a far person as a full body
      now (a job binding its mark, a scene casting him, a blast reaching him)
@@ -3723,6 +3723,31 @@
     }
     return n;
   };
+  /* HE DIES AS THE ROW HE IS. A bomb on a city reached some three hundred records and woke every one of them to kill him: three hundred
+     whole bodies built inside a minute, each sixty objects and up to a megabyte of it, and a phone's tab was put away by its owner for
+     the memory. Past UNSEEN_M nobody can see him fall: he is counted, named, avenged, inherited from and mourned like the others (the
+     whole chain of cityKillPed runs), and what only a body needs (the fall, the wounds, the gun on the ground) is left out. False: he is
+     near enough to be seen and has to be killed whole. */
+  const UNSEEN_M = 95, MASS = /nuclear|radiation|collapse/;
+  // (rows, and of the whole ones whoever is not drawn: a set that lost its men to the bomb was angry, woke, and died of the same wave)
+  function unseenFall(p, cause) {
+    if (!MASS.test(cause || "") || !p.pos || !_eyes.length) return false; const far = UNSEEN_M * UNSEEN_M;
+    if (p._dormant) { const k = recIndex(p); return k >= 0 && eyeD2(rX[k], rZ[k]) >= far; }
+    return !!p.group && p.group.visible === false && !p.inCar && !p._npcAttached && !p.companion && !p._crowd && eyeD2(p.pos.x, p.pos.z) >= far;
+  }
+  function dieAsRow(kill, p, imp, cause) {
+    if (p._dormant) { const k = recIndex(p); if (k >= 0) recSync(p, k); }
+    p._asRow = true;
+    let r; try { r = kill(p, imp, cause); } finally { if (!p.dead) p._asRow = false; }
+    if (!p.dead) return r;                                       // (something held its hand over him: a bunker)
+    if (p._dormant) CBZ.cityDormDrop(p);
+    else { const i = CBZ.cityPeds.indexOf(p); if (i >= 0) CBZ.cityPeds.splice(i, 1); _corpseDrop(p); _coverDrop(p); }
+    p.culled = p.collected = true; p._rigRel = p._rigReady = null; p.char = null;
+    if (p.group && p.group.parent) p.group.parent.remove(p.group);
+    FELL.push(p); if (FELL.length > 160) FELL.shift();           // (and there he lies: one figure in the far people's one draw, city/far_people.js)
+    return r;
+  }
+  const FELL = CBZ.cityFellUnseen = [];
   /* EVERYBODY, roster and records, for the few readers that look a person
      up by WHO he is wherever he stands (a gang's men, a mark by name): the
      record keeps the person, so the answer is the same object either way.
@@ -3794,8 +3819,9 @@
   function wrapKill() {
     const f = CBZ.cityKillPed;
     if (!f || f === _killWrap) return;
-    const w = function (ped) {
-      if (ped && ped._dormant && !ped.dead) CBZ.cityPersonWake(ped);
+    const w = function (ped, imp, cause) {
+      if (ped && !ped.dead && !ped._asRow && unseenFall(ped, cause)) return dieAsRow(w, ped, imp, cause);
+      if (ped && ped._dormant && !ped.dead && !ped._asRow) CBZ.cityPersonWake(ped);
       return f.apply(this, arguments);
     };
     // carry the other wrappers' markers forward (they test them before they
@@ -4490,7 +4516,7 @@
     if (imp && imp.attacker && typeof imp.attacker === "object" && !imp.attacker.isPlayer) {
       imp.attacker.bodies = (imp.attacker.bodies | 0) + 1;
     }
-    const wasArmed = !!ped.armed;
+    const wasArmed = !!ped.armed, asRow = !!ped._asRow;      // (asRow: nobody sees him fall, there is no body: dieAsRow)
     ped.dead = true; ped.deadT = 0; ped.hp = 0;
     // WHICH WAY THE KILLING BLOW WENT, kept on the body: a corpse held in a
     // seat (npclife syncAttached) slumps the way it was shoved, not at random
@@ -4523,16 +4549,18 @@
     // Degrade-safe: no morgue.js, and this is byte-for-byte what it always was.
     // A HELD SIGN, FLAG OR SHIELD LEAVES THE HANDS NOW (city/mob.js): it falls
     // as a real loose body, never hangs in the air over a falling man
-    if (CBZ.dropHeldProp) { try { CBZ.dropHeldProp(ped, imp); } catch (e) {} }
-    if (CBZ.cityDeathDrop) CBZ.cityDeathDrop(ped);
+    if (asRow) { ped.armed = false; ped.weapon = null; ped.ammo = 0; }
+    else if (CBZ.dropHeldProp) { try { CBZ.dropHeldProp(ped, imp); } catch (e) {} }
+    if (asRow) { /* nothing falls out of nobody's hand */ }
+    else if (CBZ.cityDeathDrop) CBZ.cityDeathDrop(ped);
     else {
       if (ped.armed && ped.weapon) dropWeapon(ped.pos.x, ped.pos.z, ped.weapon, ped.ammo, { y: ped.pos.y, body: ped });
       ped.armed = false; ped.weapon = null; ped.ammo = 0;
       if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(ped);
     }
     // bodies carry WAY more than you'd lift off the living — loot the corpse
-    rollDeadLoot(ped);
-    if (CBZ.gore && ped.pos) {
+    if (!asRow) rollDeadLoot(ped);
+    if (CBZ.gore && ped.pos && !asRow) {
       let dir = imp && imp.dir ? { x: imp.dir.x || 0, z: imp.dir.z || 0 } : null;
       if (!dir && imp && imp.fromX != null) dir = { x: ped.pos.x - imp.fromX, z: ped.pos.z - imp.fromZ };
       const cLow = ("" + (cause || "")).toLowerCase();
@@ -4620,7 +4648,7 @@
     // the solver has him already (thrown, and dead of the landing, or shot on the
     // way down): he dies in that fall, he is not given a second one
     if (!ragged && ped._ragSlot != null && !(ped._bf && ped._bf.on)) { ragged = true; if (CBZ.body && CBZ.body.phys) CBZ.body.phys(ped).down = 9999; }
-    if (CBZ.body && !ragged && !seatedCorpse) {
+    if (CBZ.body && !ragged && !seatedCorpse && !asRow) {
       /* A MAN WHO IS SHOT FALLS; HE IS NOT LAUNCHED. Every cheap-path death
          used to be an airborne fling (callers pass fling 3-5 for a bullet or a
          fist), so the body left the ground spinning on two random axes, and
@@ -4653,11 +4681,12 @@
     const offender = att && att !== CBZ.city.playerActor ? att : (byPlayer ? CBZ.city.playerActor : null);
     // (off a roof, or under a car: there is nobody to run from, they stand still, look, and come to him: brain_city.js gather)
     const mishap = (cause === "fell" || cause === "run over") && !!(CBZ.cityBrain && CBZ.cityBrain.gather);
-    if (mishap) CBZ.cityBrain.gather(ped.pos.x, ped.pos.z, ped, { y: ped.pos.y || 0 });
+    if (asRow) { /* whoever was there to be frightened by it has the bomb itself */ }
+    else if (mishap) CBZ.cityBrain.gather(ped.pos.x, ped.pos.z, ped, { y: ped.pos.y || 0 });
     else CBZ.cityAlarm(ped.pos.x, ped.pos.z, 22, 1.4, offender);
     // a body drops → the street scatters. If this death was an EXPLOSION, flag it
     // so cityPanic clears the blast seat (even violent peds won't charge a bazooka).
-    if (CBZ.cityPanic && !mishap) CBZ.cityPanic(ped.pos.x, ped.pos.z, cause === "explosion" ? 1.6 : 1.3, offender, cause === "explosion");
+    if (CBZ.cityPanic && !mishap && !asRow) CBZ.cityPanic(ped.pos.x, ped.pos.z, cause === "explosion" ? 1.6 : 1.3, offender, cause === "explosion");
     // (the set's provoke for a member killed is gangs.js cityGangMemberDown's,
     // below, and only if one of them saw it)
     if (att && att !== CBZ.city.playerActor) {

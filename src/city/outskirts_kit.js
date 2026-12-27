@@ -191,7 +191,7 @@
       delete this.bk[key];      // (merged: a town's people know the street's kit by a question of theirs, and with it lay every plank of it, 35 MB in one city)
       if (tired && tired()) { yield; tired(true); }
     }
-    for (const t of this.things || []) { const g = CBZ.propModel && CBZ.propModel(t[0], t[1] || {}); if (!g) continue; const m = new THREE.Mesh(g, CBZ.propMaterial()); m.position.set(t[2], t[3], t[4]); m.rotation.y = t[5]; m.castShadow = m.receiveShadow = true; m.name = t[0]; grp.add(m); }
+    if (this.things && CBZ.propBatch) CBZ.propBatch(grp, "yard gear", this.things.map(function (t) { return [CBZ.propModel(t[0], t[1] || {}), new THREE.Matrix4().makeRotationY(t[5]).setPosition(t[2], t[3], t[4])]; }).filter(function (t) { return t[0]; }));
     this.things = null;
     grp.updateMatrixWorld(true);
     if (this._doors && this._doors.length && CBZ.cityUnitDoors && CBZ.cityUnitDoors.add) {

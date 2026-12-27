@@ -24,17 +24,29 @@
      THE MARKET
      ========================================================================== */
   function sheet() {
-    return V.sheet("market", 1024, 512, function (c) {
+    return V.sheet("market", 1024, 712, function (c) {
       c.fillStyle = "#23703f"; c.fillRect(0, 0, 1024, 160); V.words(c, "Saltway", 40, 4, 620, 150, "#fdfbf2", "Georgia, serif", { weight: "italic bold" }); V.words(c, "MARKET", 660, 44, 330, 84, "#f6d04a", "Arial Black, Arial");
-      const A = [["1", "Bread  Cereal"], ["2", "Tins  Pasta"], ["3", "Snacks  Drinks"], ["4", "Pet  Household"]];
-      for (let i = 0; i < 4; i++) { const x = i * 200; c.fillStyle = "#23703f"; c.fillRect(x, 164, 196, 96); c.fillStyle = "#f6d04a"; c.beginPath(); c.arc(x + 40, 212, 30, 0, 7); c.fill(); V.words(c, A[i][0], x + 14, 186, 52, 52, "#1d3a28", "Arial Black, Arial"); V.words(c, A[i][1], x + 76, 172, 116, 80, "#ffffff", "Arial"); }
+      const A = [["1", "Bread", "Cereal"], ["2", "Water", "Soda"], ["3", "Snacks", "Tins"], ["4", "Household", "Pets"]];
+      for (let i = 0; i < 4; i++) { const x = i * 200; c.fillStyle = "#23703f"; c.fillRect(x, 164, 196, 96); c.fillStyle = "#f6d04a"; c.beginPath(); c.arc(x + 32, 212, 25, 0, 7); c.fill(); V.words(c, A[i][0], x + 12, 190, 40, 44, "#1d3a28", "Arial Black, Arial"); for (const k of [1, 2]) V.words(c, A[i][k], x + 64, 126 + k * 44, 128, 40, "#ffffff", "Arial", { align: "left" }); }
       const D = ["Fruit & Vegetables", "Bakery", "Meat & Fish", "Frozen", "Customer service", "Dairy"];
       for (let i = 0; i < 6; i++) { const x = (i % 3) * 340, y = 264 + ((i / 3) | 0) * 70; c.fillStyle = ["#23703f", "#8a5a2a", "#8a2a30", "#2a5f8a", "#23703f", "#2a5f8a"][i]; c.fillRect(x, y, 336, 66); V.words(c, D[i], x + 10, y + 6, 316, 54, "#fffaf0", "Georgia, serif"); }
       const O = [["Apples", "2"], ["Oranges", "2"], ["Bananas", "1"], ["Bread", "3"]]; for (let i = 0; i < 4; i++) { const x = i * 150; c.fillStyle = "#f6d04a"; c.fillRect(x, 408, 146, 100); V.words(c, O[i][0], x + 6, 412, 134, 36, "#8a1f1a", "Arial"); V.words(c, "$" + O[i][1], x + 6, 444, 134, 62, "#8a1f1a", "Arial Black, Arial"); }
       c.fillStyle = "#f4f2ea"; c.fillRect(604, 408, 416, 100); V.words(c, "OPEN 7 TO 10  EVERY DAY", 612, 412, 400, 44, "#23703f", "Arial"); V.words(c, "Customer parking  2 hours", 612, 458, 400, 40, "#33383c", "Arial", { weight: "normal" });
+      // the band along the back wall: the harbour, the fields, what comes from them
+      V.cell(c, 0, 512, 1024, 128, function () {
+        c.fillStyle = "#cfe3e6"; c.fillRect(0, 512, 1024, 128); c.fillStyle = "#f3d98a"; c.beginPath(); c.arc(512, 572, 34, 0, 7); c.fill();
+        const hill = function (col, y, a, n) { c.fillStyle = col; c.beginPath(); c.moveTo(0, 640); for (let x = 0; x <= 1024; x += 8) c.lineTo(x, y + a * Math.sin(x / 1024 * Math.PI * 2 * n)); c.lineTo(1024, 640); c.fill(); };
+        hill("#8fb58a", 580, 12, 2); hill("#5f9a5a", 600, 9, 3); c.strokeStyle = "#e9d27a"; c.lineWidth = 3; for (let i = 0; i < 26; i++) { c.beginPath(); c.moveTo(300 + i * 16, 640); c.lineTo(420 + i * 7, 604); c.stroke(); }
+        const ball = function (x, y, r, col, leaf) { c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); c.fillStyle = "rgba(255,255,255,0.35)"; c.beginPath(); c.arc(x - r * 0.35, y - r * 0.4, r * 0.24, 0, 7); c.fill(); c.fillStyle = leaf; c.beginPath(); c.ellipse(x + r * 0.35, y - r * 1.05, r * 0.42, r * 0.17, -0.5, 0, 7); c.fill(); };
+        for (const q of [[70, 0], [872, 1]]) { const x = q[0]; ball(x, 600, 30, "#c62f28", "#3f7a34"); ball(x + 52, 604, 27, "#e8862a", "#3f7a34"); ball(x + 24, 566, 25, q[1] ? "#d9b43a" : "#7da43a", "#3f7a34"); }
+        c.fillStyle = "#b9793a"; for (let i = 0; i < 3; i++) { c.beginPath(); c.ellipse(210 + i * 40, 612 - i * 6, 36, 17, -0.35, 0, 7); c.fill(); } c.strokeStyle = "#f0d2a0"; c.lineWidth = 3; for (let i = 0; i < 9; i++) { c.beginPath(); c.moveTo(188 + i * 13, 616 - i * 2); c.lineTo(196 + i * 13, 600 - i * 2); c.stroke(); }
+        c.fillStyle = "#ffffff"; c.fillRect(742, 562, 32, 70); c.fillRect(750, 540, 16, 26); c.fillStyle = "#2a5f8a"; c.fillRect(742, 586, 32, 18); c.fillRect(748, 536, 20, 9);
+        c.fillStyle = "#6f8fa4"; c.beginPath(); c.ellipse(650, 604, 46, 17, 0, 0, 7); c.fill(); c.beginPath(); c.moveTo(690, 604); c.lineTo(720, 588); c.lineTo(720, 620); c.fill(); c.fillStyle = "#1d2830"; c.beginPath(); c.arc(622, 600, 3, 0, 7); c.fill();
+      });
+      FRUIT.forEach(function (f, i) { const x = i * 128; c.fillStyle = "#f6d04a"; c.fillRect(x, 644, 124, 68); V.words(c, f[2], x + 4, 646, 116, 28, "#23262c", "Arial"); V.words(c, f[3], x + 4, 672, 116, 38, "#8a1f1a", "Arial Black, Arial"); });
     }, { lit: false });
   }
-  function nightSign() { const s = sheet(); if (!s) return null; if (!s.lit) { const m = new THREE.MeshBasicMaterial({ map: s.tex }); m._shared = true; s.lit = { mat: m, tex: s.tex, W: s.W, H: s.H }; } return s.lit; }
+  function nightSign() { const s = sheet(); if (!s) return null; if (!s.lit) { const m = V.over(new THREE.MeshBasicMaterial({ map: s.tex })); m._shared = true; s.lit = { mat: m, tex: s.tex, W: s.W, H: s.H }; } return s.lit; }
 
   CBZ.registerFacade("supermarket", {
     label: "Supermarket", structure: "masonry", crownsRoof: true, minStoreys: 99, window: "storefront", ownDoor: true,
@@ -56,6 +68,9 @@
     },
   });
 
+  const LANE_V = 3.9, RACK = [0.35, 0.65, 0.95, 1.25], BAKE = [1.0, 1.5, 0.5];
+  // what stands under each hanging sign (storegoods.js: every unit is a thing you can take)
+  const AISLES = [["Cereal", "Bread", "Honey"], ["Water", "Soda", "Energy Drink"], ["Chips", "Canned Beans", "Beef Jerky"], ["Dog Food", "First Aid Kit", "Batteries", "Bandage", "Newspaper", "Flashlight"]];
   function make(b, kind, F) {
     if (F.Ti < 15 || F.Bi < 18 || F.stair) return null;
     const Q = { Ti: F.Ti, Bi: F.Bi, w0: F.wt, floors: [], g: { a0: -F.Ti, a1: 0.2, v0: 6.3, v1: 16.4 } };
@@ -64,12 +79,16 @@
       const g = Q.g, shim = CR.goodsShim && CR.goodsShim(lot, bb, F, "store", { a0: g.a0, a1: g.a1, v0: g.v0, v1: g.v1, ca: (g.a0 + g.a1) / 2, cv: g.v0 - 2.4, clen: 1 }, { lanes: 0 }); if (!shim) return;
       // storegoods.js counts across the room along its own tangent: +1 where that is our +a
       const s = (F.X(1, 5) - F.X(0, 5)) * -F.inz + (F.Z(1, 5) - F.Z(0, 5)) * F.inx > 0 ? 1 : -1, w = g.a1 - g.a0, d = g.v1 - g.v0, L = [];
-      for (const c of [-3.9, -0.8, 2.3, 5.4]) L.push({ c: s * (c + 0.1), d0: 0.5, d1: d - 0.9 });
-      shim.building.fixedPlan = { runs: [], lanes: L, cooler: { s: -s, d0: 0.4, d1: 0.4 + 7 * 1.25, doors: 11 }, coffee: null };
+      for (const c of [-3.9, -0.8, 2.3, 5.4]) L.push({ c: s * (c + 0.1), d0: 0.5, d1: d - 1.9 });
+      const racks = []; for (const a of Q.lanes) for (const y of RACK) racks.push({ d: LANE_V + 1.45 + 0.13 - g.v0 + 0.06, l: s * (a - 0.02 - (g.a0 + g.a1) / 2), ax: "tan", len: 0.6, fd: 1, sd: 0.24, y: y - 0.04, clr: 0.26, names: ["Gum", "Candy Bar", "Batteries", "Lighter"] });
+      const bake = ["Bread", "Croissant", "Bread", "Cherry Pie"]; for (const y of BAKE) racks.push({ d: 8.6 - g.v0 + 0.06, l: s * (F.Ti - 0.5 - (g.a0 + g.a1) / 2), ax: "in", len: 5.5, fd: -s, sd: 0.42, y: y - 0.03, clr: 0.36, names: bake });
+      shim.building.fixedPlan = { racks: racks, runs: [], lanes: L, cooler: { s: -s, d0: 0.4, d1: 0.4 + 7 * 1.25, doors: 11 }, coffee: null, aisles: AISLES };
     };
     return Q;
   }
-  const FRUIT = [[0xc62f28, 0.042], [0xe8862a, 0.042], [0x5f9a34, 0.042], [0xd9b43a, 0.036], [0x7a3a5a, 0.038], [0xc9542a, 0.04], [0x3f7a34, 0.05], [0xe6d9a4, 0.045]];
+  // colour, radius, the card on the bin
+  const FRUIT = [[0xc62f28, 0.046, "Apples", "$2"], [0xe8862a, 0.048, "Oranges", "$2"], [0x86ad3c, 0.046, "Green apples", "$2"], [0xe6c83a, 0.04, "Lemons", "$1"],
+    [0x5f2f52, 0.036, "Plums", "$1"], [0xd8402e, 0.043, "Tomatoes", "$1"], [0x4c7a34, 0.062, "Avocados", "$3"], [0xcdb888, 0.075, "Melons", "$4"]];
   function build(P, Q, B) {
     const F = Q.F, Ti = Q.Ti, Bi = Q.Bi, w0 = Q.w0, H = P.H, SH = sheet(), wd = [], W = { h: H, tint: 0xe9ebe6 };
     P.plane(-Ti, w0, Ti, Bi, "tile", 0xdfe0da); P.ceiling(-Ti, w0, Ti, Bi, 0xe3e5e1); for (let a = -12; a <= 12; a += 4.8) for (const v of [2.6, 6.8, 11, 15]) P.light(a, v, { kind: "strip", along: "v", r: 6, i: 0.55, color: 0xf6faf6 });
@@ -90,14 +109,27 @@
     // ---- fruit and vegetables: three sloped stands, crates of each
     fruit(P, B, F, [[4.0, 7.2], [7.4, 7.2], [10.8, 7.2], [4.0, 10.2], [7.4, 10.2], [10.8, 10.2]]);
     // ---- the bread: a wall of shelves and a table of loaves
-    { const L = P.at(Ti - 0.02, 8.6, -1, 0); L.box(0, 0.05, 0, 5.6, 2.2, 0.1, 0x7a5230); for (const y of [0.35, 0.8, 1.25, 1.7]) { L.beam(0, 0.06, y + 0.1, 0, 0.5, y, 0.03, 5.6, 0xa77b52); L.box(0, 0.5, y - 0.02, 5.6, 0.07, 0.03, 0xf6f6f0); for (let i = 0; i < 18; i++) { const r = -2.62 + i * 0.31, k = (i + ((y * 10) | 0)) % 4; if (k === 0) L.box(r, 0.3, y + 0.06, 0.13, 0.12, 0.34, 0xc98f4a); else if (k === 1) L.cyl(r, 0.3, y + 0.05, 0.24, 0.1, 0xb8783a, { seg: 10 }); else if (k === 2) for (const e of [-0.06, 0.06]) L.box(r + e, 0.3, y + 0.05, 0.07, 0.07, 0.38, 0xd9a860); else L.box(r, 0.3, y + 0.06, 0.24, 0.13, 0.15, 0xe0b878); } } L.solid(-2.8, 0, 2.8, 0.55, 0, 2.1); }
+    { const L = P.at(Ti - 0.02, 8.6, -1, 0); L.box(0, 0.05, 0, 5.6, 2.1, 0.1, 0x7a5230); for (const e of [-2.78, 0, 2.78]) L.box(e, 0.27, 0, 0.04, 2.1, 0.5, 0x7a5230); L.box(0, 0.27, 0, 5.6, 0.16, 0.46, 0x5a3c24); L.box(0, 0.27, 2.08, 5.64, 0.05, 0.54, 0x7a5230); for (const y of BAKE) { L.box(0, 0.28, y, 5.6, 0.03, 0.44, 0xa77b52); L.box(0, 0.5, y - 0.02, 5.6, 0.06, 0.03, 0xf6f6f0); } L.solid(-2.8, 0, 2.8, 0.55, 0, 2.1); }
     // ---- the meat counter: a curved glass case on a plinth, the trays, the scale; the butcher behind it
-    { const L = P.at(8.0, 14.6, 0, -1), len = 8.4; L.box(0, 0, 0, len, 0.5, 0.9, 0xe4e6e2); L.box(0, 0.46, 0.06, len, 0.4, 0.02, STEEL); L.beam(0, -0.3, 0.72, 0, 0.4, 0.56, 0.05, len - 0.1, WHITE); for (const e of [-1, 1]) L.box(e * (len / 2 - 0.02), 0, 0.5, 0.04, 0.7, 0.9, STEEL); L.box(0, -0.2, 1.2, len, 0.05, 0.5, STEEL); L.beam(0, 0.44, 0.56, 0, 0.06, 1.22, 0.012, len - 0.08, 0xcfe0e6, { glass: true }); L.box(0, 0.0, 1.15, len - 0.2, 0.03, 0.05, 0xfff2ee, { glow: true });
-      for (let i = 0; i < 14; i++) { const r = -3.9 + i * 0.6; L.beam(r, -0.24, 0.755, r, 0.34, 0.625, 0.02, 0.54, 0x3a3f45); const k = i % 5; for (let j = 0; j < 6; j++) { const x = r - 0.16 + (j % 3) * 0.16, f = -0.12 + ((j / 3) | 0) * 0.26, y = 0.73 - f * 0.225; if (k === 0) L.box(x, f, y, 0.13, 0.04, 0.2, 0xa8322c); else if (k === 1) L.box(x, f, y, 0.14, 0.06, 0.22, 0xd9867a); else if (k === 2) L.cyl(x, f, y, 0.11, 0.06, 0x8a2a26, { seg: 10 }); else if (k === 3) L.box(x, f, y, 0.1, 0.035, 0.26, 0xe9a07a); else L.box(x, f, y, 0.07, 0.05, 0.24, 0xb8bfc4); } L.box(r, 0.4, 0.6, 0.1, 0.06, 0.01, 0xf6f6f0); }
+    { const L = P.at(8.0, 14.6, 0, -1), len = 8.4; L.box(0, 0, 0, len, 0.5, 0.9, 0xe4e6e2); L.box(0, 0.46, 0.06, len, 0.4, 0.02, STEEL); L.beam(0, -0.3, 0.72, 0, 0.4, 0.56, 0.05, len - 0.1, WHITE); for (const e of [-1, 1]) L.box(e * (len / 2 - 0.02), 0, 0.5, 0.04, 0.7, 0.9, STEEL); L.box(0, -0.2, 1.2, len, 0.05, 0.5, STEEL); L.box(0, 0.42, 0.56, len - 0.08, 0.66, 0.012, 0xcfe0e6, { glass: true }); L.box(0, 0.12, 1.215, len - 0.08, 0.012, 0.6, 0xcfe0e6, { glass: true }); for (let i = 1; i < 6; i++) L.box(-len / 2 + i * len / 6, 0.42, 0.56, 0.02, 0.66, 0.02, STEEL); L.box(0, 0.0, 1.15, len - 0.2, 0.03, 0.05, 0xfff2ee, { glow: true });
+      const M = [], put = function (n, r, f, yaw) { M.push([n, F.X(L.a(r, f), L.v(r, f)), B.fy + 0.725, F.Z(L.a(r, f), L.v(r, f)), P.yaw(0, -1) + yaw]); };
+      for (let i = 0; i < 14; i++) {
+        const r = -3.9 + i * 0.6, k = i % 4; L.box(r, 0.04, 0.68, 0.55, 0.045, 0.56, k === 3 ? 0xe6eef2 : 0x3a3f45); L.box(r, 0.36, 0.7, 0.1, 0.06, 0.01, 0xf6f6f0);
+        if (k === 0) for (const e of [-0.13, 0.13]) put("Steak", r + e, 0.05, 0); else if (k === 3) for (const e of [-0.17, 0, 0.17]) put("Fresh Fish", r + e, 0.04, e); else if (k === 1) for (const e of [-0.13, 0.13]) for (const f of [-0.12, 0.18]) put("Fresh Meat", r + e, f, 0); else for (const e of [-0.13, 0.13]) for (const f of [-0.1, 0.16]) put(e > 0 ? "Fresh Meat" : "Steak", r + e, f, 1.57);
+      }
+      B.own(V.wares(M, "market-meat"));
       L.box(1.4, -0.24, 1.25, 0.36, 0.12, 0.3, WHITE); L.box(1.4, -0.24, 1.37, 0.3, 0.02, 0.26, STEEL); L.solid(-len / 2, -0.46, len / 2, 0.5, 0, 1.26);
       const R = P.at(8.0, bv - T / 2, 0, -1); R.box(0, 0.02, 0.9, 9, 1.5, 0.03, 0xf4f6f4); R.box(-1, 0.3, 0.86, 5, 0.05, 0.6, STEEL); R.box(-1, 0.3, 0, 5, 0.86, 0.56, 0xd9dcd9); R.box(-2.6, 0.3, 0.91, 0.7, 0.06, 0.45, 0xc9a26a); R.box(-0.6, 0.3, 0.91, 0.36, 0.34, 0.4, STEEL); R.cyl(-0.6, 0.42, 1.1, 0.26, 0.02, 0xd9dde0); for (let i = 0; i < 5; i++) R.box(1.2 + i * 0.4, 0.16, 1.5, 0.03, 0.3, 0.012, STEEL); R.solid(-3.5, 0, 1.5, 0.58, 0, 0.92); B.person && B.person({ x: F.X(7.2, 15.75), z: F.Z(7.2, 15.75), face: P.yaw(0, -1), job: "butcher", when: open }); }
-    // ---- the freezers: two chests with sliding lids
-    for (const q of [[4.8, 12.6], [8.4, 12.6]]) { const L = P.at(q[0], q[1], 0, 1); L.box(0, 0, 0, 3.0, 0.8, 1.0, WHITE); L.box(0, 0, 0.72, 2.8, 0.04, 0.8, 0xdfeaf0); for (let i = 0; i < 18; i++) L.box(-1.25 + (i % 9) * 0.31, i < 9 ? -0.2 : 0.2, 0.72, 0.24, 0.08, 0.3, [0x2a5f8a, 0xc62f28, 0x3f8a4a, 0xe8b53a][(i * 5) % 4]); for (const e of [-1, 1]) L.box(0, e * 0.48, 0.8, 3.0, 0.1, 0.05, 0x9aa1a7); L.box(0, 0, 0.88, 2.96, 0.015, 0.92, 0xcfe0e6, { glass: true }); L.box(0, 0, 0.88, 0.05, 0.04, 0.96, 0x3a3f45); L.box(0, 0.505, 0.3, 2.9, 0.2, 0.012, 0x2a5f8a); L.solid(-1.5, -0.5, 1.5, 0.5, 0, 0.92); }
+    // ---- the freezers: a row of tall ones down the back wall behind frosted doors, two chests with sliding lids
+    { const L = P.at(-8.6, bv - T / 2, 0, -1), len = 10.0, n = 13, w = len / n; L.box(0, 0.38, 0, len, 0.16, 0.76, 0x3a3f45); L.box(0, 0.38, 2.02, len, 0.24, 0.8, WHITE); L.box(0, 0.785, 2.08, len - 0.1, 0.12, 0.012, 0xeaf6ff, { glow: true }); L.box(0, 0.35, 0.16, len, 1.86, 0.7, 0xb9ccd6);
+      for (let i = 0; i <= n; i++) L.box(-len / 2 + i * w, 0.74, 0.16, 0.05, 1.86, 0.06, 0xd8dcdc);
+      for (let i = 0; i < n; i++) { const r = -len / 2 + (i + 0.5) * w; L.box(r, 0.735, 0.2, w - 0.06, 1.78, 0.03, (i % 4) === 2 ? 0xd9e8ee : 0xcbdde6); for (const y of [0.55, 0.92, 1.29, 1.66]) L.box(r, 0.752, y, w - 0.14, 0.03, 0.004, 0x9fb7c4); L.box(r + (i % 2 ? -1 : 1) * (w / 2 - 0.09), 0.775, 0.85, 0.03, 0.55, 0.035, STEEL); }
+      L.solid(-len / 2, 0, len / 2, 0.78, 0, 2.26); }
+    P.box(-5.6, bv - T / 2 - 0.012, 3.16, 16.4, 0.09, 0.024, GREEN); P.box(-5.6, bv - T / 2 - 0.012, 4.3, 16.4, 0.09, 0.024, GREEN);
+    for (const q of [[4.8, 12.6], [8.4, 12.6]]) {
+      const L = P.at(q[0], q[1], 0, 1); L.box(0, 0, 0, 2.96, 0.1, 0.9, 0x3a3f45); L.box(0, 0, 0.1, 3.0, 0.7, 1.0, WHITE); for (const e of [-1, 1]) L.box(0, e * 0.48, 0.8, 3.0, 0.1, 0.04, 0x9aa1a7); for (const e of [-1, 1]) L.box(e * 1.48, 0, 0.8, 0.04, 0.1, 0.96, 0x9aa1a7);
+      for (const e of [-1, 1]) { L.box(e * 0.72, 0, e > 0 ? 0.83 : 0.86, 1.48, 0.025, 0.9, 0xcbdde6); L.box(e * 0.12, 0, e > 0 ? 0.855 : 0.885, 0.05, 0.03, 0.5, 0x3a3f45); } L.box(0, 0.505, 0.3, 2.9, 0.2, 0.012, 0x2a5f8a); L.solid(-1.5, -0.5, 1.5, 0.5, 0, 0.92);
+    }
     // ---- the boards over it all
     if (SH) {
       const hang = function (px, a, v, y, w, h, da, dv) { P.box(a, v, y - h / 2 - 0.02, da ? 0.04 : w + 0.06, h + 0.04, da ? w + 0.06 : 0.04, GREEN); for (const e of [-0.4, 0.4]) P.box(a + (da ? 0 : e * w), v + (da ? e * w : 0), y + h / 2, 0.015, H - y - h / 2, 0.015, STEEL); wd.push(bd(P, B, F, px, a + da * 0.045, v + dv * 0.045, y, w, h, da, dv), bd(P, B, F, px, a - da * 0.045, v - dv * 0.045, y, w, h, -da, -dv)); };
@@ -105,7 +137,7 @@
       const wall = function (k, a, v, y, w, da, dv) { wd.push(bd(P, B, F, [(k % 3) * 340, 264 + ((k / 3) | 0) * 70, 336, 66], a, v, y, w, w * 0.196, da, dv)); };
       wall(0, 7.4, 6.2, 3.2, 3.4, 0, -1); P.box(7.4, 6.235, 2.85, 3.5, 0.72, 0.04, GREEN); for (const e of [-1.4, 1.4]) P.box(7.4 + e, 6.235, 3.5, 0.015, H - 3.5, 0.015, STEEL);
       wall(1, Ti - 0.05, 8.6, 2.86, 3.2, -1, 0); wall(2, 8.0, bv - T / 2 - 0.03, 2.86, 3.4, 0, -1); wall(5, -Ti + 0.05, 10.6, 2.86, 3.0, 1, 0); wall(4, 8.6, 3.1, 2.9, 3.0, 0, -1); P.box(8.6, 3.135, 2.58, 3.1, 0.66, 0.04, GREEN); for (const e of [-1.3, 1.3]) P.box(8.6 + e, 3.135, 3.2, 0.015, H - 3.2, 0.015, STEEL);
-      wall(3, 6.6, 12.6, 3.0, 2.6, 0, -1); P.box(6.6, 12.635, 2.72, 2.7, 0.56, 0.04, 0x2a5f8a); for (const e of [-1.1, 1.1]) P.box(6.6 + e, 12.635, 3.26, 0.015, H - 3.26, 0.015, STEEL);
+      wall(3, -8.6, bv - T / 2 - 0.03, 2.72, 3.2, 0, -1); for (const a of [-9.9, -1.9]) wd.push(bd(P, B, F, [0, 512, 1024, 128], a, bv - T / 2 - 0.03, 3.78, 8.0, 1.0, 0, -1));
       B.own(V.boards(null, SH, wd, "market-boards"));
     }
     if (B.person) {
@@ -115,31 +147,47 @@
   }
   const open = function () { const h = CBZ.citySunHour ? +CBZ.citySunHour() : 12; return h >= 7 && h < 22; };
   function checkout(P, B, F, a, i) {
-    const L = P.at(a, 3.9, -1, 0);                                              // the shopper walks on +f
+    const L = P.at(a, LANE_V, -1, 0);                                              // the shopper walks on +f
     L.box(0, 0, 0, 2.6, 0.82, 0.62, 0xd9dcd6); L.box(0, 0.32, 0.1, 2.56, 0.6, 0.012, GREEN); L.box(0, 0, 0.82, 2.64, 0.05, 0.7, STEEL); L.box(0.66, 0.02, 0.87, 1.2, 0.012, 0.44, 0x1d1f22); for (const e of [-1, 1]) L.box(0.66, 0.02 + e * 0.25, 0.87, 1.24, 0.03, 0.03, STEEL); L.box(-0.18, 0.02, 0.87, 0.34, 0.015, 0.34, INK); L.box(-0.18, 0.02, 0.883, 0.22, 0.004, 0.2, 0x7a2330, { glow: true });
     L.box(0.05, -0.3, 0.87, 0.3, 0.1, 0.3, INK); L.box(0.05, -0.34, 1.16, 0.3, 0.24, 0.04, INK); L.box(0.05, -0.317, 1.18, 0.26, 0.19, 0.006, 0x9ec3d4, { glow: true }); L.box(0.05, -0.34, 0.97, 0.05, 0.2, 0.04, INK); L.box(-0.42, 0.24, 0.87, 0.08, 0.2, 0.08, INK); L.box(-0.42, 0.26, 1.07, 0.12, 0.14, 0.05, 0x34383e);
-    if (i % 2) for (let k = 0; k < 5; k++) L.box(0.3 + k * 0.2, 0.04 + (k % 2) * 0.1, 0.885, 0.1, 0.1 + (k % 3) * 0.05, 0.09, [0xc62f28, 0xe8b53a, 0xf2f3f0, 0x3f8a4a, 0x2a5f8a][k]); L.solid(-1.3, -0.33, 1.3, 0.33, 0, 0.92);
+    // somebody's shopping on the belt
+    if (i % 2) B.own(V.wares([["Cereal", 0.3, 0.05], ["Milk", 0.5, -0.06], ["Bread", 0.68, 0.08], ["Soda", 0.86, -0.04], ["Soda", 0.93, -0.05], ["Eggs", 1.1, 0.05]].map(function (q) { return [q[0], F.X(L.a(q[1], q[2]), L.v(q[1], q[2])), B.fy + 0.883, F.Z(L.a(q[1], q[2]), L.v(q[1], q[2])), q[1] * 9]; }), "market-belt")); L.solid(-1.3, -0.33, 1.3, 0.33, 0, 0.92);
     L.cyl(-1.18, -0.24, 0.85, 0.05, 1.5, STEEL, { seg: 8 }); L.box(-1.18, -0.24, 2.3, 0.32, 0.32, 0.32, i % 2 || i === 3 ? 0xf6fff2 : 0x9aa1a7, i % 2 || i === 3 ? { glow: true } : null); L.box(-1.18, -0.24, 2.4, 0.33, 0.1, 0.33, GREEN);
-    for (const y of [0.35, 0.65, 0.95, 1.25]) { L.box(1.45, 0.02, y, 0.26, 0.02, 0.62, 0xe9e9e4); for (let k = 0; k < 5; k++) L.box(1.45, -0.22 + k * 0.12, y + 0.02, 0.2, 0.05 + (k % 3) * 0.03, 0.09, [0xe07ab0, 0xc62f28, 0x2a5f8a, 0xe8b53a, 0x3f8a4a][(k + ((y * 10) | 0)) % 5]); } L.box(1.45, 0.02, 0, 0.28, 0.2, 0.64, INK); for (const e of [-1, 1]) L.box(1.45, 0.02 + e * 0.32, 0.2, 0.28, 1.22, 0.02, 0xdcddd8); L.solid(1.3, -0.32, 1.6, 0.36, 0, 1.4);
+    for (const y of RACK) L.box(1.45, 0.02, y, 0.26, 0.02, 0.62, 0xe9e9e4); L.box(1.45, 0.02, 0, 0.28, 0.2, 0.64, INK); for (const e of [-1, 1]) L.box(1.45, 0.02 + e * 0.32, 0.2, 0.28, 1.22, 0.02, 0xdcddd8); L.solid(1.3, -0.32, 1.6, 0.36, 0, 1.4);
     if (i === 3 && CBZ.cityRegisterPoint) { const A = L.a(0.05, -0.3), v = L.v(0.05, -0.3), A1 = L.a(0.05, -1.3), v1 = L.v(0.05, -1.3); CBZ.cityRegisterPoint(B.ox + F.X(A, v), B.fy + 0.92, B.oz + F.Z(A, v), F.X(A1, v1) - F.X(A, v), F.Z(A1, v1) - F.Z(A, v), { width: 0.3, height: 0.1, depth: 0.3 }); }
   }
   function trolley(P, a, v, da, dv) { const L = P.at(a, v, da, dv), M = 0xb9bec4; for (let i = 0; i < 6; i++) { L.box(0, 0, 0.45 + i * 0.09, 0.54, 0.014, 0.86, M); } for (const e of [-1, 1]) { for (let i = 0; i < 6; i++) L.box(e * 0.26, -0.4 + i * 0.16, 0.42, 0.014, 0.54, 0.014, M); L.beam(e * 0.24, -0.42, 0.12, e * 0.24, 0.4, 0.4, 0.03, 0.03, M); L.box(e * 0.24, -0.3, 0.12, 0.03, 0.03, 0.7, M); for (const f of [-0.36, 0.36]) L.box(e * 0.24, f, 0, 0.03, 0.11, 0.1, INK); L.beam(e * 0.25, -0.42, 0.9, e * 0.25, -0.54, 1.0, 0.025, 0.025, M); } L.box(0, -0.55, 0.99, 0.54, 0.035, 0.035, GREEN); L.solid(-0.28, -0.56, 0.28, 0.44, 0, 1.0); }
   function pallet(P, a, v, k) { for (let i = 0; i < 5; i++) P.box(a - 0.5 + i * 0.25, v, 0.1, 0.16, 0.025, 1.0, 0xa77b52); for (const e of [-0.42, 0, 0.42]) P.box(a, v + e, 0, 1.2, 0.1, 0.1, 0x8f6640); for (let i = 0; i < 12; i++) if ((i * 5 + k) % 11) P.box(a - 0.38 + (i % 3) * 0.38, v - 0.25 + ((i / 3) | 0) % 2 * 0.5, 0.13 + (i / 6 | 0) * 0.42, 0.37, 0.41, 0.48, [0xb98d5c, 0xa87c4c, 0xc49a68][(i + k) % 3]); P.solid(a - 0.6, v - 0.5, a + 0.6, v + 0.5, 0, 1.0); }
   let FM = null;
+  /* Bins tilted to the shopper, the fruit heaped in them: laid as eggs lie in a box, touching, over a bed of its own dark. */
   function fruit(P, B, F, list) {
-    const phone = CBZ.deviceClass === "phone", at = [], SH = sheet();
+    const phone = CBZ.deviceClass === "phone", at = [], SH = sheet(), cards = [], WOOD = 0x7a5230, Y = function (f) { return 1.04 - (f - 0.02) * 0.571; };
     list.forEach(function (q, n) {
       for (const e of [-1, 1]) {
-        const L = P.at(q[0], q[1], 0, e); L.box(0, 0.36, 0, 2.6, 0.55, 0.06, 0x7a5230); L.beam(0, 0.02, 1.02, 0, 0.72, 0.62, 0.03, 2.6, 0x8f6640); for (const x of [-1.3, 0, 1.3]) L.beam(x, 0.02, 1.08, x, 0.74, 0.68, 0.14, 0.04, 0x7a5230); L.beam(0, 0.72, 0.62, 0, 0.75, 0.62, 0.16, 2.6, 0x7a5230);
-        for (const s of [0, 1]) { const f = FRUIT[(n * 2 + s + (e > 0 ? 0 : 3)) % 8], cx = -0.65 + s * 1.3, nx = phone ? 6 : 9, nf = phone ? 5 : 6; for (let i = 0; i < nx; i++) for (let j = 0; j < nf; j++) { const r = cx - 0.54 + i * 1.08 / (nx - 1), ff = 0.09 + j * 0.56 / (nf - 1); at.push([L.a(r + (j % 2) * 0.03, ff), 1.055 - (ff - 0.02) * 0.571 + f[1] * 0.7 + ((i * 7 + j * 5) % 3) * 0.02, L.v(r + (j % 2) * 0.03, ff), f]); } L.box(cx, 0.77, 0.7, 0.34, 0.2, 0.012, 0xf6d04a); }
+        const L = P.at(q[0], q[1], 0, e); L.box(0, 0.68, 0.08, 2.6, 0.5, 0.04, 0x8f6640); L.box(0, 0.62, 0, 2.5, 0.08, 0.04, 0x3a2a1c); L.beam(0, 0.02, 1.02, 0, 0.72, 0.62, 0.03, 2.6, 0x8f6640); L.box(0, 0.735, 0.52, 2.66, 0.2, 0.03, WOOD);
+        L.beam(0, 0.05, 1.05, 0, 0.69, 0.685, 0.12, 0.04, WOOD); for (const x of [-1.3, 1.3]) { L.beam(x, -0.044, 0.838, x, 0.596, 0.472, 0.5, 0.04, WOOD); L.box(x, 0.35, 0.02, 0.04, 0.6, 0.66, WOOD); }
+        for (const s of [0, 1]) {
+          const k = (n * 2 + s + (e > 0 ? 0 : 3)) % 8, f = FRUIT[k], cx = -0.65 + s * 1.3, R = f[1], p = R * 1.98, nf = Math.floor(0.6 / (p * 0.866 * 0.868)), nx = Math.floor(1.22 / p);
+          L.beam(cx, 0.04, 1.045, cx, 0.7, 0.668, 0.03, 1.24, F2(f[0], 0.42));
+          for (let j = 0; j < nf; j++) for (let i = 0; i < nx - (j % 2); i++) {
+            const r = (i - (nx - 1 - (j % 2)) / 2) * p, ff = 0.1 + (j + 0.5) * 0.56 / nf, heap = 0.075 * (1 - Math.pow(r / 0.61, 2)) * (1 - Math.pow((ff - 0.38) / 0.3, 2));
+            at.push([L.a(cx + r, ff), Y(ff) + R * 0.6 + max(0, heap), L.v(cx + r, ff), f, 0.92 + ((i * 7 + j * 11) % 6) * 0.03]);
+          }
+          const w = P.yaw(0, e); L.box(cx, 0.765, 0.52, 0.36, 0.22, 0.02, WHITE); cards.push({ px: [k * 128, 644, 124, 68], x: F.X(L.a(cx, 0.785), L.v(cx, 0.785)), y: B.fy + 0.63, z: F.Z(L.a(cx, 0.785), L.v(cx, 0.785)), w: 0.34, h: 0.19, yaw: w });
+        }
       }
-      P.box(q[0], q[1], 0, 2.6, 1.0, 0.1, 0x7a5230); P.solid(q[0] - 1.3, q[1] - 0.74, q[0] + 1.3, q[1] + 0.74, 0, 0.95);
+      P.box(q[0], q[1], 0, 2.6, 1.04, 0.07, WOOD); P.solid(q[0] - 1.3, q[1] - 0.76, q[0] + 1.3, q[1] + 0.76, 0, 0.95);
     });
     if (!FM) FM = Object.assign(new THREE.MeshLambertMaterial({ color: 0xffffff }), { _shared: true });
-    const g = new THREE.SphereGeometry(1, phone ? 6 : 8, phone ? 4 : 6), m = new THREE.InstancedMesh(g, FM, at.length), M = new THREE.Matrix4(), c = new THREE.Color();
-    at.forEach(function (q, i) { M.makeScale(q[3][1], q[3][1] * 0.92, q[3][1]); M.setPosition(F.X(q[0], q[2]), B.fy + q[1], F.Z(q[0], q[2])); m.setMatrixAt(i, M); c.setHex(q[3][0]).multiplyScalar(0.86 + ((i * 7) % 5) * 0.06); m.setColorAt(i, c); }); m.castShadow = false; B.own(m);
-    if (SH) B.own(V.boards(null, SH, [[4.0, 0], [7.4, 1], [10.8, 2]].map(function (q) { return bd(P, B, F, [q[1] * 150, 408, 146, 100], q[0], 6.42, 1.5, 0.7, 0.48, 0, -1); }), "market-price")); for (const a of [4.0, 7.4, 10.8]) { P.box(a, 6.46, 0.7, 0.03, 0.6, 0.03, STEEL); P.box(a, 6.44, 1.24, 0.74, 0.52, 0.02, WHITE); }
+    // (only its upper part is ever seen)
+    const g = new THREE.SphereGeometry(1, phone ? 5 : 7, phone ? 2 : 3, 0, 6.2832, 0, 1.95), m = new THREE.InstancedMesh(g, FM, at.length), M = new THREE.Matrix4(), c = new THREE.Color(), hsl = {};
+    at.forEach(function (q, i) {
+      const R = q[3][1] * q[4]; M.makeRotationY(i * 1.7); M.scale(new THREE.Vector3(R * 1.03, R, R * 1.03)); M.setPosition(F.X(q[0], q[2]), B.fy + q[1], F.Z(q[0], q[2])); m.setMatrixAt(i, M);
+      c.setHex(q[3][0]).getHSL(hsl); c.setHSL((hsl.h + (((i * 5) % 7) - 3) * 0.006 + 1) % 1, hsl.s, hsl.l * (0.68 + ((i * 7) % 5) * 0.05)); m.setColorAt(i, c);
+    });
+    m.castShadow = false; B.own(m); if (SH) B.own(V.boards(null, SH, cards, "market-price"));
   }
+  const F2 = function (hex, k) { const c = new THREE.Color(hex).multiplyScalar(k); return c.getHex(); };
   function after(lot, b, r, env) {
     const U = V.pile(b, r.side), SH = sheet(), LS = nightSign(), L = [], par = b.h + 0.9;
     // the gable over the doors, its sign, the canopy on four posts

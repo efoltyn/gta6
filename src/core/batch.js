@@ -522,9 +522,46 @@
     attr.needsUpdate = true;
     attr._cbzRV = attr.version;
   }
+  /* A HOLE IN SOMETHING PACKED IS A NOTE, NOT AN OPENING. The merged corners of a street lie packed (core/heldpack.js), a tenth of their
+     size, and to take one house out of them they were opened whole and the house's own corners copied out beside them: a bomb on a city
+     opened every street it reached at once, and a phone closed the page for it. The packed ones ARE the copy. The note says which corners
+     are gone; the card is told; and whoever does open the array finds the hole in it and the house put by (landCuts). */
+  const CUT = { cut: true };
+  function noteCut(h, holder, i0, n) { (h._cbzCuts || (h._cbzCuts = [])).push({ h: holder, i0: i0, n: n }); holder._stash = CUT; holder._stashQ = null; }
+  function dropCut(h, holder) {
+    const L = h && h._cbzCuts; if (!L) return false;
+    for (let i = 0; i < L.length; i++) if (L[i].h === holder) { L[i] = L[L.length - 1]; L.pop(); if (!L.length) h._cbzCuts = null; return true; }
+    return false;
+  }
+  CBZ.landCuts = function (h, a) {      // (core/heldpack.js open: h an attribute, or the steps of a parked one)
+    const L = h._cbzCuts, q = h.o && h.s; h._cbzCuts = null;
+    for (const c of L) if (c.h._stash === CUT) { c.h._stash = a.slice(c.i0, c.i0 + c.n); c.h._stashQ = q ? { o: h.o.slice(), s: h.s.slice() } : null; }
+    for (const c of L) a.fill(0, c.i0, c.i0 + c.n);
+  };
+  // the card's copy of a run of corners: noughts, or what they were
+  function sendRun(attr, i0, n, from) {
+    const g = gpuBuffer(attr); if (!g || !g.buf) return;
+    const i16 = g.type === 5122; g.gl.bindBuffer(g.gl.ARRAY_BUFFER, g.buf);
+    g.gl.bufferSubData(g.gl.ARRAY_BUFFER, i0 * (i16 ? 2 : 4), from || (i16 ? zeros16(n) : zeros(n)));
+  }
   function rangeSet(attr, start, count, hidden, holder, geo, permanent) {
     const i0 = start * 3, n = count * 3;
     if (hidden ? holder._stash : !holder._stash) return true;       // already there
+    if (hidden) {
+      const Z = attr._cbzZ ? attr : attr._cbzQ && attr._cbzQ._cbzZ && !attr._cbzArr ? attr._cbzQ : null;
+      if (Z) {
+        noteCut(Z, holder, i0, n); if (Z === attr) sendRun(attr, i0, n);
+        if (permanent) holder._stash = PERM_HIDDEN;
+        if (geo && geo._cbzStands && CBZ.standChanged) CBZ.standChanged(geo);
+        return true;
+      }
+    } else if (holder._stash === CUT) {
+      const H = dropCut(attr, holder) ? attr : dropCut(attr._cbzQ, holder) ? attr._cbzQ : null;
+      holder._stash = holder._stashQ = null;
+      if (geo && geo._cbzStands && CBZ.standChanged) CBZ.standChanged(geo);
+      if (H === attr && attr.array) sendRun(attr, i0, n, attr.array.subarray(i0, i0 + n));
+      return true;
+    }
     if (geo && geo._cbzStands && CBZ.standChanged) CBZ.standChanged(geo);      // (its corners stand on a sheet of the packer's too, core/drawpack.js)
     const Q = !attr.array && attr._cbzQ;
     if (Q) {
@@ -546,7 +583,7 @@
       }
       return true;
     }
-    if (attr.array) {
+    if (attr._cbzGO && attr._cbzGone && !attr._cbzArr ? null : attr.array) {      // (on the card alone: it was fetched back whole for this, below nobody has to)
       if (hidden) {
         if (permanent) { holder._stash = PERM_HIDDEN; holder._stashQ = null; }
         else { holder._stash = attr.array.slice(i0, i0 + n); holder._stashQ = null; }

@@ -99,8 +99,8 @@
     if(C.markCollidersDirty)C.markCollidersDirty();
   };
 
-  // on the map: one in every town, with the hour of the next (life.js F.destinations)
-  {const was=F.destinations;if(was)F.destinations=()=>{const o=was(),done=new Set(),t=now();for(const s of [...spots.values()].sort((a,b)=>(b.key==="14:W"||b.key==="W:E")-(a.key==="14:W"||a.key==="W:E"))){if(done.has(s.node))continue;done.add(s.node);const q=F.coachNext(s.key,t)[0];o.push({x:s.wait.x,z:s.wait.z,label:"Coach stop",icon:"transit",note:q?hm(q.at)+" to "+toward(q,2).join(", "):"",kind:"place"});}return o;};}
+  // on the map: one in every town, with the hour of the next (life.js F.destinations asks)
+  (F.timetabled=F.timetabled||[]).push(()=>{const o=[],done=new Set(),t=now();for(const s of [...spots.values()].sort((a,b)=>(b.key==="14:W"||b.key==="W:E")-(a.key==="14:W"||a.key==="W:E"))){if(done.has(s.node))continue;done.add(s.node);const q=F.coachNext(s.key,t)[0];o.push({x:s.wait.x,z:s.wait.z,label:"Coach stop",icon:"transit",note:q?hm(q.at)+" to "+toward(q,2).join(", "):"",kind:"place"});}return o;});
 
   // ---------------------------------------------------------------- the one that is a car
   const doorAt=(c,o)=>{const h=c.heading||0,q=F.COACH.doorAt,x=q.x-(o||0);return{x:c.pos.x+x*Math.cos(h)+q.z*Math.sin(h),z:c.pos.z-x*Math.sin(h)+q.z*Math.cos(h)};};

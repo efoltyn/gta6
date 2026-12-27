@@ -9694,6 +9694,10 @@
       R.box(hd, 0, 0.30, 0.74, 2 * hl, 0.8, CV.walnut, { solid: true });
       for (const s of [-1, 1]) R.box((hd + dD + 1.2) / 2, s * hl, 0.30, 0.74, 0.8, hd - dD - 1.2, CV.walnut, { solid: true });
       R.box(hd, 0, 1.04, 0.04, 2 * hl + 0.1, 0.9, CV.panelL);
+      // the bench's front: a plinth, a raised panel to each member, a rail under the top
+      const nP = Math.max(3, Math.round(2 * hl / 1.3)), pw = 2 * hl / nP;
+      R.box(hd - 0.415, 0, 0.30, 0.1, 2 * hl, 0.03, CV.panelL); R.box(hd - 0.415, 0, 0.97, 0.06, 2 * hl, 0.03, CV.panelL);
+      for (let i = 0; i < nP; i++) R.box(hd - 0.411, -hl + (i + 0.5) * pw, 0.46, 0.44, pw - 0.24, 0.022, CV.panelL);
       const members = [];
       for (let i = 0; i < 5; i++) members.push({ d: hd + 0.8, l: -hl + 0.9 + i * (2 * hl - 1.8) / 4, face: R.faceIn });
       // the returns: members on the OUTSIDE of the horseshoe, facing in
@@ -9703,7 +9707,10 @@
         const p = R.p(m.d, m.l);
         const c = cvPiece("chair", h, R.y + 0.30, p.x, p.z, m.face, { tone: CV_LEATHER, solid: true });
         if (c && i !== 2) R.seatAnchor(anchors, c, 0, "clerk");
-        R.box(m.d - (i < 5 ? 0.55 : 0), m.l + (i >= 5 ? (m.l > 0 ? -0.55 : 0.55) : 0), 1.08, 0.08, 0.3, 0.3, CV.gold);
+        // before each of them, on the bench: the name plate at its front edge, the microphone, the night's papers, a glass
+        const hd5 = i < 5, sl = m.l > 0 ? -1 : 1, at = function (a, side, y, h1, wa, ws, col) { if (hd5) R.box(m.d - a, m.l + side, y, h1, ws, wa, col); else R.box(m.d + side, m.l + sl * a, y, h1, wa, ws, col); };
+        at(1.17, 0, 1.08, 0.075, 0.018, 0.3, CV.gold); at(1.02, -0.2, 1.08, 0.02, 0.09, 0.09, CV.black || 0x1c1d20); at(1.0, -0.2, 1.1, 0.24, 0.012, 0.012, 0x2a2c30); at(0.985, -0.2, 1.33, 0.035, 0.05, 0.026, 0x1c1d20);
+        at(0.62, 0.04, 1.08, 0.006, 0.3, 0.215, 0xf4f1e6); at(0.6, 0.29, 1.08, 0.004, 0.3, 0.215, 0xe9e4d2); at(0.86, 0.3, 1.08, 0.11, 0.06, 0.06, 0xcfe0e4);
       });
       yield;
       // the mayor's chair at the head of the horseshoe (the middle seat)

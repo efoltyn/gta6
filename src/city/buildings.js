@@ -5968,7 +5968,7 @@
      Returns { w, d, setback, need }. Pure: no rng, no scene graph. */
   // WHAT KIND OF STREET DOOR a shell gets (facade_openings FO.door kinds)
   const TOWNHOUSE_STYLES = { brickhouse: 1, queenanne: 1, victorian: 1 };
-  const HOUSE_STYLES = { terracevilla: 1, manor: 1, ranch: 1, techhouse: 1, plantation: 1, greekrev: 1, spanish: 1, romanvilla: 1, georgian: 1, grandvictorian: 1, chalet: 1, hacienda: 1, machiya: 1, desertmod: 1, adobe: 1, metrohouse: 1, trailer: 1 };
+  const HOUSE_STYLES = { terracevilla: 1, executive: 1, manor: 1, ranch: 1, techhouse: 1, plantation: 1, greekrev: 1, spanish: 1, romanvilla: 1, georgian: 1, grandvictorian: 1, chalet: 1, hacienda: 1, machiya: 1, desertmod: 1, adobe: 1, metrohouse: 1, trailer: 1 };
   function shellDoorKind(opts, dressDef, storeys, FACADE) {
     if (opts.garageGround) return "deck";          // the drive-in bays on every face are its entrances
     if (dressDef && dressDef.door) return dressDef.door;   // the grammar says what its entrance is
@@ -6148,7 +6148,8 @@
     const cols = [], plats = [], windows = [], losMeshes = [], doorRecs = [];
     const ixMin = -w / 2 + WT, ixMax = w / 2 - WT;
     const izMin = -d / 2 + WT, izMax = d / 2 - WT;
-    const localDoor = doorInfo(0, 0, w, d, doorSide);
+    // (opts.doorT: how far from the middle of its front the street door is, along x or z; a town shop's, src/frontier/towns.js)
+    const DOORT = opts.doorT || 0, localDoor = doorInfo(0, 0, w, d, doorSide, DOORT);
     // DISTRICT MATERIAL KIT (opts.district — threaded in by cityBuildings via
     // districtKind(lot)): wall hue-lock, glass-tint bias, facade terminal
     // weights. Falls back to a neutral kit for callers that don't pass one
@@ -6420,6 +6421,11 @@
     // in front of the stair core's door on every floor (see cityStairPlan).
     // Unlike a shaft it is floored, so fit-out floor planes still cover it.
     const keepRects = [];
+    // a door off the middle: the way in from it, along behind the front and up to the counter, which stands opposite the middle
+    if (DOORT) for (const [t0, t1, v0, v1] of [[DOORT - 0.75, DOORT + 0.75, 0, 2.7], [Math.min(DOORT, 0) - 0.65, Math.max(DOORT, 0) + 0.65, 1.3, 2.7], [-1.3, 0.8, 1.3, 5.2]]) {
+      const al = Math.abs(localDoor.nx) > 0.5, a = (al ? localDoor.x : localDoor.z) + v0 * (localDoor.nx + localDoor.nz), b2 = a + (v1 - v0) * (localDoor.nx + localDoor.nz), lo = Math.min(a, b2), hi = Math.max(a, b2);
+      keepRects.push(al ? { x0: lo, x1: hi, z0: t0, z1: t1, levels: [0] } : { x0: t0, x1: t1, z0: lo, z1: hi, levels: [0] });
+    }
     function clearFloorPoint(lx, lz, pad, level) {
       pad = pad == null ? 0.8 : pad;
       if (level == null || level === 0) {
@@ -6647,7 +6653,8 @@
     const doorKind = shellDoorKind(opts, dressDef, storeys, FACADE);
     // a way out the back: the caller's (opts.backDoor, a plan or what plans it
     // for this shell: city/shopplans.js rear), or the grammar's own
-    const BACK = opts.garageGround || opts.showroom ? null
+    // (and none in a wall shared with the house behind: it opened flat onto the library's bricks)
+    const BACK = opts.garageGround || opts.showroom || (PARTY && PARTY[doorSide ^ 1]) ? null
       : typeof opts.backDoor === "function" ? opts.backDoor({ w: w, d: d, wt: WT, ox: ox, oz: oz, FH: FH, storeys: storeys, stairs: opts.stairs, doorSide: doorSide, localDoor: localDoor, air: opts.wallAir })
       : opts.backDoor !== undefined ? opts.backDoor
       : dressDef && dressDef.backDoor ? dressDef.backDoor(w, d, WT, doorSide, ox, oz) : null;
@@ -6658,7 +6665,7 @@
     const doorTop = transomDoor ? DOORH + 0.5 : DOORH;
     const leafTop = DOORH - 0.02;
     const DOORHALF = DOORW / 2 + 0.75;            // the piers either side carry the lantern and the number
-    const houseNo = opts.houseNumber != null ? opts.houseNumber : FO.houseNumber(ox, oz, doorSide);
+    const houseNo = opts.houseNumber === false ? null : opts.houseNumber != null ? opts.houseNumber : FO.houseNumber(ox, oz, doorSide);
     /* A FIRE HOUSE'S FRONT IS ITS ENGINE DOORS (opts.apparatus { w, h }). It
        was a shop's front: one 4.8 m roll-up hole between two panes of shop
        glass, on a 3.2 m storey a fire engine does not fit under. Now: an
@@ -6750,7 +6757,7 @@
         loft: loft,
         // the shell's real doorway, so the kit's door carve cuts the hole the
         // door module frames (a transom door is taller)
-        doorW: DOORW, doorH: doorTop,
+        doorW: DOORW, doorT: DOORT, doorH: doorTop,
         // the real door in the back wall, where one is fixed: face s, centre t,
         // w x h. A grammar hangs its hood and its step on this one, or on none
         backDoor: BACK && BACK.lat != null && BACK.lat0 === BACK.lat1
@@ -7327,10 +7334,10 @@
            (the low base that takes the kicks and the mop): the piers here
            are the gaps between the windows of the storey above, or a 4.5 m
            module where nothing stands over the front (one storey, a curtain
-           wall). The door keeps its own reveal in the middle. */
+           wall). The door keeps its own reveal. */
         const HDR = FH - 1.0, STALL = SHOP_RISER, MOD = 4.5, LAY = DRESS && DRESS.lay;
         const L0 = -span / 2 + 0.7, R1 = span / 2 - 0.7;
-        const d0 = -DOORW / 2 - 0.3, d1 = DOORW / 2 + 0.3;
+        const d0 = DOORT - DOORW / 2 - 0.3, d1 = DOORT + DOORW / 2 + 0.3;
         const ups = openings.filter(function (op) { return op.s === f.s && op.k === 1; }).sort(function (a, b) { return a.t0 - b.t0; });
         const piers = [];
         for (let i = 1; i < ups.length; i++) {
@@ -7342,14 +7349,15 @@
           if (c - pw / 2 < L0 + 0.8 || c + pw / 2 > R1 - 0.8) continue;
           piers.push([c - pw / 2, c + pw / 2]);
         }
-        /* A TOWN'S SHOPS ARE NOT ONE SHOP. The door stays in the middle, where the walk to it is; what stands either side of
+        /* A TOWN'S SHOPS ARE NOT ONE SHOP. The door is where the walk comes to it (DOORT); what stands either side of
            it is the builder's (dress.lay): "small" single windows in a thick wall, "odd" a display window one side and a small
            one the other, "trio" a narrow light by the door and a low display window past a pier, "barn" one wide opening to the
            ground with its leaves folded back beside it (drawn below: barnLeaves). */
         const single = function (t, w0, y0) { const a = t - w0 / 2, b2 = t + w0 / 2; openings.push({ s: f.s, k: 0, t0: a, t1: b2, y0: y0, y1: HDR, style: "sash", bare: true, role: "storefront", front: true, small: true }); shopBays.push([a, b2, y0, HDR]); };
-        const big = h01b(0x1a7) < 0.5 ? -1 : 1;
+        const big = DOORT ? -Math.sign(DOORT) : h01b(0x1a7) < 0.5 ? -1 : 1;
         for (const run of [[L0, d0], [d1, R1]]) {
-          const len0 = run[1] - run[0], sd = run[0] < 0 ? -1 : 1;
+          const len0 = run[1] - run[0], sd = run[1] === d0 ? -1 : 1;
+          if (len0 < 0.7) continue;
           if (LAY === "small" || (sd !== big && (LAY === "odd" || LAY === "barn"))) {
             const n = Math.max(1, Math.round(len0 / (LAY === "small" ? 2.5 : 3.6))), w0 = Math.min(LAY === "small" ? 1.25 : 1.45, len0 - 0.6);
             if (w0 >= 0.7) for (let i = 0; i < n; i++) single(run[0] + (i + 0.5) * len0 / n, w0, 0.88);
@@ -7514,7 +7522,7 @@
     // ---- 3. THE WALL, BUILT ROUND THE OPENINGS ---------------------------------
     const wallBoxes = [];                         // [x0,x1,y0,y1,z0,z1] for the resolver
     const ROOMSIDE = gradeHex(doorKind === "derelict" ? 0x9a9384 : opts.showroom || opts.garageGround ? 0xbdbdb8 : [0xcdc6b7, 0xc5c8c4, 0xd0c4ac, 0xc9c1bb][(h01b(0x4c1) * 4) | 0]);
-    const doorHole = (!opts.garageGround && !opts.showroom) ? { s: doorSide, k: 0, t0: -DOORW / 2, t1: DOORW / 2, y0: 0, y1: doorTop, door: true } : null;
+    const doorHole = (!opts.garageGround && !opts.showroom) ? { s: doorSide, k: 0, t0: DOORT - DOORW / 2, t1: DOORT + DOORW / 2, y0: 0, y1: doorTop, door: true } : null;
     function wallPiece(f, a0, a1, y0, y1) {
       const n = f.out * (f.halfN - WT / 2);
       const m = f.horiz ? lbox((a0 + a1) / 2, (y0 + y1) / 2, n, a1 - a0, y1 - y0, WT, shellHex, wallOpt)
@@ -7548,7 +7556,7 @@
         if (k === 0 && sideDoor && sideDoor.s === f.s) holes.push({ a0: sideDoor.t - DOORW / 2, a1: sideDoor.t + DOORW / 2, y0: -1, y1: DOORH });
         if (k === 0 && backDoor && backDoor.s === f.s) holes.push({ a0: backDoor.t - DOORW / 2, a1: backDoor.t + DOORW / 2, y0: -1, y1: DOORH });
         const sp = faceSpan(f);
-        for (const r of FO.solidRects(sp[0], sp[1], fy0, fy1, holes)) wallPiece(f, r[0], r[1], r[2], r[3]);
+        for (const r of FO.solidRects(sp[0], sp[1], fy0, fy1, holes, 0.003)) wallPiece(f, r[0], r[1], r[2], r[3]);
         for (const h of holes) allHoles.push({ s: f.s, a0: h.a0, a1: h.a1, y0: h.y0, y1: h.y1 });
       }
     }
@@ -7773,19 +7781,19 @@
           weathered: doorKind === "derelict" });
         if (dr) doorRecs.push(dr);
         // (a glass door looks into the same room as the windows beside it)
-        if ((cityRetail && doorKind === "shop" || WAYIN && WAYIN !== "timber") && CBZ.cityInteriorGlow) E.glow(f.horiz ? 0 : f.out * f.halfN, (0.14 + doorTop) / 2, f.horiz ? f.out * f.halfN : 0, DOORW / 1.04, (doorTop - 0.14) / 1.04,
-          f.horiz ? { x: 0, z: f.out } : { x: f.out, z: 0 }, { lit: !opts.vacant, warm: h01b(0x3a7) < 0.28 ? 0.8 : 0.22, clear: true, inset: 0.32, room: shopRoom(f, -DOORW / 2, DOORW / 2, 0.14, doorTop, doorKind !== "shop") });
+        if ((cityRetail && doorKind === "shop" || WAYIN && WAYIN !== "timber") && CBZ.cityInteriorGlow) E.glow(f.horiz ? DOORT : f.out * f.halfN, (0.14 + doorTop) / 2, f.horiz ? f.out * f.halfN : DOORT, DOORW / 1.04, (doorTop - 0.14) / 1.04,
+          f.horiz ? { x: 0, z: f.out } : { x: f.out, z: 0 }, { lit: !opts.vacant, warm: h01b(0x3a7) < 0.28 ? 0.8 : 0.22, clear: true, inset: 0.32, room: shopRoom(f, DOORT - DOORW / 2, DOORT + DOORW / 2, 0.14, doorTop, doorKind !== "shop") });
       }
       // how high the canopy's rods may be tied back: to the wall under the windows over the door, by a hand's breadth, never to a pane
       const rodTop = function (f) {
         let y = 99;
-        for (const op of openings) if (op.s === f.s && op.y1 > doorTop + 0.6) for (const x of [-DOORW / 2 - 0.67, DOORW / 2 + 0.67]) if (op.t0 < x + 0.1 && op.t1 > x - 0.1) y = Math.min(y, op.y0 - 0.2);
+        for (const op of openings) if (op.s === f.s && op.y1 > doorTop + 0.6) for (const x of [DOORT - DOORW / 2 - 0.67, DOORT + DOORW / 2 + 0.67]) if (op.t0 < x + 0.1 && op.t1 > x - 0.1) y = Math.min(y, op.y0 - 0.2);
         return y;
       };
-      // two troughs beside the door, clear of the front's piers and plinths and of a drive-in: how far from its middle, 0 for nowhere
+      // two troughs beside the door, clear of the front's piers and plinths and of a drive-in: how far from the door's middle, 0 for nowhere
       const troughAt = function (f) {
-        const near = function (t, half, c) { return Math.abs(t - c) < half + 0.62 || Math.abs(t + c) < half + 0.62; };
-        for (let c = DOORW / 2 + 1.5, end = Math.min((f.horiz ? w : d) / 2 - 1, DOORW / 2 + 3.4); c < end; c += 0.15) {
+        const near = function (t, half, c) { return Math.abs(t - DOORT - c) < half + 0.62 || Math.abs(t - DOORT + c) < half + 0.62; };
+        for (let c = DOORW / 2 + 1.5, end = Math.min((f.horiz ? w : d) / 2 - 1 - Math.abs(DOORT), DOORW / 2 + 3.4); c < end; c += 0.15) {
           if (rollers.some((r) => r.s === f.s && near((r.t0 + r.t1) / 2, (r.t1 - r.t0) / 2, c))) continue;
           if (!kitRecs.some((r) => {
             const o = f.out * (f.horiz ? r[2] : r[0]) - f.halfN, deep = (f.horiz ? r[5] : r[3]) / 2;
@@ -7794,7 +7802,7 @@
         }
         return 0;
       };
-      doorFrontKit = FO.door(E, f, { t: 0, w: DOORW, y: DOOR_SILL, top: doorTop, leafTop: leafTop, leafW: DOORW - 0.16, recess: FO.DOOR.LEAF_RECESS, depth: WT * 0.5 },
+      doorFrontKit = FO.door(E, f, { t: DOORT, w: DOORW, y: DOOR_SILL, top: doorTop, leafTop: leafTop, leafW: DOORW - 0.16, recess: FO.DOOR.LEAF_RECESS, depth: WT * 0.5 },
         doorKind === "derelict" ? "house" : doorKind, {
           number: doorKind === "derelict" ? null : houseNo, inside: !opts.house,
           frameCol: DOORFRAME, rodTop: rodTop(f),
@@ -7806,7 +7814,7 @@
           step: !kitDoorDrawn || doorKind === "townhouse",   // a townhouse always gets its stoop
           lampSide: (h01b(0x1a3) < 0.5 ? 1 : -1),
           // (a deep portal has it on its pier, not in the shade behind that)
-          numberAt: kitDressedDef && kitDressedDef.portal && storeys >= 2 && doorKind !== "shop" ? kitDressedDef.portal : kitNumber,
+          numberAt: fine && fine.number ? fine.number : kitDressedDef && kitDressedDef.portal && storeys >= 2 && doorKind !== "shop" ? kitDressedDef.portal : kitNumber,
           canopy: opts.nameOver || kitDressedDef && kitDressedDef.canopy === false ? false : undefined,         // the host letters the wall over this door
           planters: (doorKind === "lobby" || doorKind === "office") && !opts.nameOver && !(kitDressedDef && (kitDressedDef.canopy === false || kitDressedDef.portal)) &&
             !(opts.reach != null && opts.reach < 1.2) && h01b(0x5e1) < 0.6 ? troughAt(f) : 0,
@@ -8227,7 +8235,7 @@
       // the street door's kind and kit, the house number, and the window
       // pattern the distance proxy paints (core/farcull.js)
       openings: openings, holes: allHoles, bays: bays, doorKind: doorKind, doorKit: doorFrontKit, houseNumber: doorKind === "derelict" ? null : houseNo,
-      facadePattern: FO.pattern(w, d, FH, storeys, openings),
+      facadePattern: Object.assign(FO.pattern(w, d, FH, storeys, openings), { tint: tintIdx }),
       // the shell's own surfaces (structure + the window and door modules),
       // building-local [x0,x1,y0,y1,z0,z1]: planes a later dresser must not
       // share. Only a caller that dresses the shell afterwards asks for them
@@ -8687,11 +8695,12 @@
   CBZ.cityFitCounter = fitCounter;
 
   // doorway world position + the inward normal, given the door side
-  function doorInfo(ox, oz, w, d, side) {
-    if (side === 0) return { x: ox, z: oz - d / 2, nx: 0, nz: 1 };
-    if (side === 1) return { x: ox, z: oz + d / 2, nx: 0, nz: -1 };
-    if (side === 2) return { x: ox - w / 2, z: oz, nx: 1, nz: 0 };
-    return { x: ox + w / 2, z: oz, nx: -1, nz: 0 };
+  function doorInfo(ox, oz, w, d, side, t) {
+    t = t || 0;
+    if (side === 0) return { x: ox + t, z: oz - d / 2, nx: 0, nz: 1 };
+    if (side === 1) return { x: ox + t, z: oz + d / 2, nx: 0, nz: -1 };
+    if (side === 2) return { x: ox - w / 2, z: oz + t, nx: 1, nz: 0 };
+    return { x: ox + w / 2, z: oz + t, nx: -1, nz: 0 };
   }
 
   // ---- REUSABLE INTERIOR ROOM-KIT ----------------------------------------
@@ -10373,7 +10382,7 @@
     let v = null;
     try {
       const style = (CBZ.cityInferCarStyle && CBZ.cityInferCarStyle(model)) || "muscle";
-      v = CBZ.cityBuildPlayerCarVisual(style, model && model.color);
+      v = CBZ.cityBuildPlayerCarVisual(style, model && model.color, null, model);
     } catch (e) { v = null; }
     if (!v) return false;
     v.rotation.y = rotY || 0;
@@ -10485,8 +10494,8 @@
       for (let i = 0; i < DP.spots.length && placed < MAXPF; i++) {
         const sp = DP.spots[i], lx = DP.lx(sp.u, sp.v), lz = DP.lz(sp.u, sp.v);
         if (b.clearFloorPoint && !b.clearFloorPoint(lx, lz, 1.8)) continue;
-        b.lbox(lx, Y + 0.16, lz, 3.6, 0.04, 3.6, PADC, { cast: false });
-        b.lbox(lx, Y + 0.185, lz, 3.7, 0.015, 3.7, 0x6a7078, { cast: false, plat: true });
+        b.lbox(lx, Y + 0.16, lz, 3.7, 0.04, 3.7, 0xb4b9bf, { cast: false });
+        b.lbox(lx, Y + 0.185, lz, 3.6, 0.015, 3.6, PADC, { cast: false, plat: true });   // the dark top inside its bright rim
         const use = limited(placed) || (stock && stock.length ? stock[idx % stock.length] : null) || pickCarModel(0xe88a3c);
         const rec = queueIndoorCar(b, { kind: kind, model: use, color: use && use.color, lx: lx, ly: Y + 0.18, lz: lz, ang: DP.front + sp.a, floorY: Y });
         if (rec && b.group) { let L = SHOWCARS.get(b.group); if (!L) SHOWCARS.set(b.group, L = []); L.push(rec); }
@@ -10502,8 +10511,8 @@
         const lz = rows > 1 ? (zLo + r * dzc) : (zLo + zHi) * 0.5;
         if (b.clearFloorPoint && !b.clearFloorPoint(lx, lz, groundFloor ? 1.8 : 1.4)) continue;   // skip stair/door aisle
         // Flush low-profile turntable pad (4 cm) so real drivable tyres roll smoothly off it
-        b.lbox(lx, Y + 0.16, lz, 3.6, 0.04, 3.6, PADC, { cast: false });
-        b.lbox(lx, Y + 0.185, lz, 3.7, 0.015, 3.7, 0x6a7078, { cast: false, plat: true });   // subtle chrome rim
+        b.lbox(lx, Y + 0.16, lz, 3.7, 0.04, 3.7, 0xb4b9bf, { cast: false });
+        b.lbox(lx, Y + 0.185, lz, 3.6, 0.015, 3.6, PADC, { cast: false, plat: true });   // the dark top inside its bright rim
         // Alternate angle gently (~20 deg) so every nose aims cleanly toward the bay/glass
         const model = cars ? cars[idx % cars.length] : pickCarModel(kind === "chop" ? 0x8a1f24 : 0xe88a3c);
         const ang = yaw + ((r + c) & 1 ? 0.34 : -0.34);
@@ -12349,6 +12358,7 @@
     const LOOK = signLook(kind, name, color), paint = b.kitSign && b.kitSign.paint, lum = (c) => (c >> 16) * 0.3 + (c >> 8 & 255) * 0.59 + (c & 255) * 0.11,
       // (a front that paints its own board has its canvas from the same tins: the darker of the two)
       awnCol = tone(paint ? (lum(paint.bg) < lum(paint.fg) ? paint.bg : paint.fg) : kindAccent(kind), 0.12, 0.45), striped = CBZ.hash01(b.cx || 0, b.cz || 0, 0xa3) < 0.34;
+    b.group.userData.shopTint = awnCol;                         // (its far copy wears the same band: city/facade_openings.js FO.panes)
     const onFront = function (m, y, out, across) {      // a sign's own frame: x along the front, z out to the street
       m.position.set(di.x + onx * out + (along ? 0 : 1) * (across || 0), y, di.z + onz * out + (along ? 1 : 0) * (across || 0));
       m.rotation.y = along ? (di.nx > 0 ? -Math.PI / 2 : Math.PI / 2) : di.nz > 0 ? Math.PI : 0;
@@ -12399,11 +12409,11 @@
     if (!driveIn && !formal[kind] && !(b.kitSign && b.kitSign.awn === false)) {
       const tx = along ? 0 : 1, tz = along ? 1 : 0;           // the front's tangent (local)
       // (none over a small town window, nor a barn's doorway)
-      const bays = [], edge = facade / 2 - 0.45, jamb = DOORW / 2 + 0.1;
+      const bays = [], edge = facade / 2 - 0.45, jamb = DOORW / 2 + 0.1, dm = b.localDoor ? (along ? b.localDoor.z : b.localDoor.x) : 0;
       for (const q of b.frontGlass || []) { if (own && (q[2] > 0.7 || q[2] < 0.2)) continue; const L = bays[bays.length - 1]; if (L && q[0] - L[1] < 0.25) L[1] = Math.max(L[1], q[1]); else bays.push([q[0], q[1]]); }
       const ends = bays.map(function (q, i) {
         const P = bays[i - 1], N = bays[i + 1];
-        return [Math.max(q[0] - 0.13, -edge, P ? (P[1] + q[0]) / 2 + 0.08 : -edge, q[0] > 0 ? jamb : -edge), Math.min(q[1] + 0.13, edge, N ? (q[1] + N[0]) / 2 - 0.08 : edge, q[1] < 0 ? -jamb : edge)];
+        return [Math.max(q[0] - 0.13, -edge, P ? (P[1] + q[0]) / 2 + 0.08 : -edge, q[0] > dm ? dm + jamb : -edge), Math.min(q[1] + 0.13, edge, N ? (q[1] + N[0]) / 2 - 0.08 : edge, q[1] < dm ? dm - jamb : edge)];
       });
       const canvasG = [], valG = [], steelG = [];
       const place = function (list, geo, t, y, out) {

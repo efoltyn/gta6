@@ -863,6 +863,14 @@
   /* ========================================================================
      3. THE BUILDER — boxes into merge buckets, baked light, colliders.
      ======================================================================== */
+  /* WHAT A ROOM MAY WEIGH, in triangles, everything standing in it counted (its chairs, its kit). Round things get the sides
+     their size asks for (off the true circle by TOL metres at most), and a room still over the line loses its smallest parts,
+     the least seen for what they cost first, never one bigger than SPARE square metres on its largest face. */
+  const LIGHT = CBZ.deviceClass === "phone", ROOM_MOST = LIGHT ? 23800 : CBZ.isMobileDevice ? 39000 : 58500, TOL = LIGHT ? 0.007 : 0.0018, SPARE = LIGHT ? 0.11 : 0.02;
+  const sidesOf = function (r, asked) { return r <= TOL * 1.5 ? 4 : Math.max(4, Math.min(asked, Math.ceil(Math.PI / Math.acos(1 - TOL / r)))); };
+  const bits = function (m) { let n = 0; for (; m; m >>= 1) n += m & 1; return n; };
+  const cells = function (L, up) { return cuts(L / 2, up).length - 1; };
+  const boxTris = function (f, w, h, d) { const y = cells(h, h > 1.4); return 2 * (bits(f & 3) * cells(d, false) * y + bits(f & 12) * cells(w, false) * cells(d, false) + bits(f & 48) * cells(w, false) * y); };
   const HEXC = new THREE.Color();
   function hexRGB(hex) { HEXC.setHex(hex >>> 0); return [HEXC.r, HEXC.g, HEXC.b]; }
   /* A COLOUR AS IT IS SEEN. The renderer takes a hex for light, not for paint (colour management is off and the screen's curve
@@ -898,7 +906,8 @@
        colliders), and until now every box of it was turned into corners in the same breath, then lit, all in one step: ten to
        forty milliseconds. What makes corners is put on this list instead and done after the plan, in its order, a few at a
        time (finish.steps): the same corners in the same places, in as many steps as it takes. */
-    const later = [];
+    const later = [], kits = [];
+    const part = function (fn, tris, a, b2, c) { fn.w = tris; fn.s = Math.max(a * b2, a * c, b2 * c); later.push(fn); };
     const looseCols = [];
     const unitDoors = [], pendingDoors = [];
     let floorWindows;
@@ -960,6 +969,8 @@
     // wall); its UVs stay world-scaled along the turned faces. o.free: the
     // caller already kept clear of the core (a state plan cuts its own runs
     // round the stair and the shaft), so the core guard is not asked again.
+    // (the underside of what is lower than a crouched man's eye, the top of what is over a tall one's: nobody sees them)
+    function hidden(y, hh) { return (y - hh < fy + (LIGHT ? 1.15 : 0.5) ? 8 : 0) | (y + hh > Math.min(ceil - 0.02, fy + (LIGHT ? 2.35 : 2.7)) ? 4 : 0); }
     function box(x, y, z, w, h, d, color, o) {
       // The artwork, directory lettering, washer displays and sink insets
       // are deliberately only 1–2 mm thick. Reject degenerate faces only.
@@ -980,12 +991,10 @@
       const hw = w / 2, hh = h / 2, hd = d / 2;
       if (!o.glow && !o.glass) shade(x - rx, x + rx, y - hh, y + hh, z - rz, z + rz, yaw ? 0.75 : 1);
       if (bk.full && o.faces == null && Math.min(w, h, d) > 0.007 && Math.abs(Math.sin(2 * yaw)) < 0.002) bk.full.push(x - rx, x + rx, y - hh, y + hh, z - rz, z + rz);
-      later.push(function () {
+      part(function () {
       const c = paint(color == null ? 0xffffff : color);
       const sc = bk.tex ? (o.uv || TEX_SCALE[key] || 2) : 1;
-      let mask = o.faces == null ? 63 : o.faces;
-      if (o.faces == null && y - hh <= fy + 0.03) mask &= ~8;            // no underside on the floor
-      if (o.faces == null && y + hh >= ceil - 0.02) mask &= ~4;           // …or top against the ceiling
+      const mask = o.faces == null ? 63 & ~hidden(y, hh) : o.faces;
       for (let f = 0; f < 6; f++) {
         if (!(mask & (1 << f))) continue;
         const F = FACES[f];
@@ -1023,7 +1032,7 @@
           bk.idx.push(q, q + 1, q + nu + 1, q, q + nu + 1, q + nu);
         }
       }
-      });
+      }, boxTris(o.faces == null ? 63 & ~hidden(y, hh) : o.faces, w, h, d), w, h, d);
       if (o.solid) { const c = solid(x - rx, x + rx, z - rz, z + rz, y - hh, y + hh); if (c && o.mat && /glass/i.test(o.mat)) c.noLook = true; }
       return true;
     }
@@ -1041,15 +1050,15 @@
     function prim(x, y, z, w, h, d, color, o) {
       const bk = bucket(o.glow ? "glow" : o.glass ? "glass" : (o.mat || "flat"));
       if (!o.glow && !o.glass) shade(x - w / 2, x + w / 2, y - h / 2, y + h / 2, z - d / 2, z + d / 2, 0.8);
-      later.push(function () { primNow(bk, x, y, z, w, h, d, color, o); });
+      const n = sidesOf((o.shape === "hcyl" ? Math.max(h, d) : Math.max(w, d) * Math.max(1, o.taper || 1)) / 2, Math.max(4, o.seg | 0 || 12)), f = o.faces == null ? 63 & ~hidden(y, h / 2) : o.faces, caps = o.shape === "hcyl" ? f & 3 : f & 12;
+      const fn = function () { primNow(bk, x, y, z, w, h, d, color, o, fn.n, f); }, per = 2 + bits(caps);
+      part(fn, o.shape === "oct" ? 8 : n * per, w, h, d); fn.n = n; fn.per = o.shape === "oct" ? 0 : per; if (o.glow) fn.s = 9;
       return true;
     }
-    function primNow(bk, x, y, z, w, h, d, color, o) {
+    function primNow(bk, x, y, z, w, h, d, color, o, n, faces) {
       const yaw = o.yaw || 0, cy = Math.cos(yaw), sy = Math.sin(yaw), key = bk.key;
       const c = paint(color == null ? 0xffffff : color);
       const sc = bk.tex ? (o.uv || TEX_SCALE[key] || 2) : 1;
-      const faces = o.faces == null ? 63 : o.faces;
-      const n = Math.max(4, o.seg | 0 || 12);
       // a local point / normal into the building frame
       const V = function (lx, ly, lz, nx, ny, nz, u, v) {
         bk.pos.push(x + lx * cy + lz * sy, y + ly, z - lx * sy + lz * cy);
@@ -1135,7 +1144,7 @@
       const vx = lz * ay, vy = lx * az - lz * ax, vz = -lx * ay;   // the bar's own up
       const key = o.glow ? "glow" : (o.mat || "flat");
       const bk = bucket(key);
-      later.push(function () {
+      part(function () {
       const c = paint(color == null ? 0xffffff : color);
       const sc = bk.tex ? (o.uv || TEX_SCALE[key] || 2) : 1;
       const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, cz = (z0 + z1) / 2;
@@ -1161,14 +1170,15 @@
         face(V, A, S, sg, L / 2, sl / 2);
         face(S, A, V, sg, L / 2, sv / 2);
       }
-      });
+      }, o.noEnds ? 8 : 12, L, sv, sl);
       return true;
     }
     /* A BODY DRAWN THROUGH ITS SECTIONS (building-local): rings [{ c, a, b }], centre and two half-axes [x, y, z], skinned end to
        end with a rounded surface. A fish, a ball, a loaf: what no box and no turned leg is. */
     function loft(rings, seg, color, o) {
-      o = o || {}; const bk = bucket(o.glow ? "glow" : o.glass ? "glass" : (o.mat || "flat")), n = Math.max(4, seg || 8);
-      later.push(function () {
+      if (LIGHT && rings.length > 3) rings = rings.filter(function (q, i) { return i === rings.length - 1 || i % 2 === 0; });
+      o = o || {}; const bk = bucket(o.glow ? "glow" : o.glass ? "glass" : (o.mat || "flat")), wide = rings.reduce(function (m, q) { return Math.max(m, Math.hypot(q.a[0], q.a[1], q.a[2]), Math.hypot(q.b[0], q.b[1], q.b[2])); }, 0), n = sidesOf(wide, Math.max(4, seg || 8));
+      part(function () {
         const c = paint(color), sc = bk.tex ? (o.uv || TEX_SCALE[bk.key] || 2) : 1, base = bk.pos.length / 3, m = rings.length;
         const len = function (p) { return Math.hypot(p[0], p[1], p[2]) || 1e-5; };
         for (let k = 0; k < m; k++) {
@@ -1191,7 +1201,7 @@
           const a = base + k * (n + 1) + i, b2 = a + 1, e = a + n + 1, f = e + 1;
           if (w) bk.idx.push(a, b2, f, a, f, e); else bk.idx.push(a, f, b2, a, e, f);
         }
-      });
+      }, 2 * n * (rings.length - 1), wide * 2, wide * 2, Math.hypot(rings[rings.length - 1].c[0] - rings[0].c[0], rings[rings.length - 1].c[1] - rings[0].c[1], rings[rings.length - 1].c[2] - rings[0].c[2]));
       return true;
     }
     // A HANGING SHEET: pts [[x, z], ...] its line on the floor plan, y0 to y1, seen from both sides (a curtain in its folds, a flag)
@@ -1255,11 +1265,11 @@
     }
     function planeRect(x0, z0, x1, z1, y, matKey, tint, o) {
       const bk = bucket(matKey);
-      later.push(function () { planeNow(bk, x0, z0, x1, z1, y, matKey, tint, o); });
+      const cl = (o.cell || 1) * (LIGHT ? 1.8 : 1); part(function () { planeNow(bk, x0, z0, x1, z1, y, matKey, tint, o); }, 2 * Math.ceil((x1 - x0) / cl) * Math.ceil((z1 - z0) / cl), 9, 9, 0);
     }
     function planeNow(bk, x0, z0, x1, z1, y, matKey, tint, o) {
       const c = paint(tint == null ? 0xffffff : tint);
-      const cell = o.cell || 1.0;
+      const cell = (o.cell || 1.0) * (LIGHT ? 1.8 : 1);
       const nxc = Math.max(1, Math.ceil((x1 - x0) / cell)), nzc = Math.max(1, Math.ceil((z1 - z0) / cell));
       const dx = (x1 - x0) / nxc, dz = (z1 - z0) / nzc;
       const down = !!o.down, sc = TEX_SCALE[matKey] || 2;
@@ -1515,9 +1525,9 @@
         W(0, 0, u - 0.015, L, 0.03, 0.036, dk);
         for (let k = -1; k <= 1; k++) { const q = { shape: "cyl", seg: 10 }; W(k * 0.6, 0, u - 0.05, 0.02, 0.05, 0.02, dk); W(k * 0.6, 0.02, u - 0.13, 0.085, 0.13, 0.085, dk, q); W(k * 0.6, 0.02, u - 0.197, 0.068, 0.006, 0.068, 0xfffaf0, { glow: true, shape: "cyl", seg: 10, faces: 8 }); }
       } else if (kind === "globe") {                   // the schoolhouse globe: canopy, stem, brass fitter, opal glass
-        const dy = o.drop || 0.45, m = o.shade == null ? 0x9a7a44 : o.shade, cy = { shape: "cyl", seg: 12 }, g = function (t) { return { glow: true, shape: "cyl", seg: 12, taper: t, faces: 15 }; };
+        const dy = o.drop || 0.45, m = o.shade == null ? 0x9a7a44 : o.shade, cy = { shape: "cyl", seg: 12 }, g = function (t, y0) { return { glow: true, shape: "cyl", seg: 12, taper: t, faces: y0 > 0.18 ? 11 : 3 }; };
         box(x, ceil - 0.02, z, 0.12, 0.03, 0.12, m, cy); box(x, ceil - dy / 2, z, 0.016, dy, 0.016, m, { shape: "cyl", seg: 6 }); box(x, ceil - dy - 0.025, z, 0.1, 0.05, 0.1, m, cy);
-        for (const q of [[0.05, 0.034, 0.14, 0.212, 0xffecc8], [0.084, 0.034, 0.212, 0.262, 0xfff0d2], [0.118, 0.05, 0.262, 0.286, 0xfff4dc], [0.168, 0.05, 0.286, 0.262, 0xfff2d6], [0.218, 0.034, 0.262, 0.205, 0xffeec8], [0.252, 0.03, 0.205, 0.11, 0xffe8ba]]) box(x, ceil - dy - q[0] - q[1] / 2, z, q[2], q[1], q[2], q[4], g(q[3] / q[2]));
+        for (const q of LIGHT ? [[0.05, 0.075, 0.14, 0.27, 0xffeec8], [0.125, 0.06, 0.27, 0.27, 0xfff4dc], [0.185, 0.097, 0.27, 0.1, 0xffeec4]] : [[0.05, 0.034, 0.14, 0.212, 0xffecc8], [0.084, 0.034, 0.212, 0.262, 0xfff0d2], [0.118, 0.05, 0.262, 0.286, 0xfff4dc], [0.168, 0.05, 0.286, 0.262, 0xfff2d6], [0.218, 0.034, 0.262, 0.205, 0xffeec8], [0.252, 0.03, 0.205, 0.11, 0xffe8ba]]) box(x, ceil - dy - q[0] - q[1] / 2, z, q[2], q[1], q[2], q[4], g(q[3] / q[2], q[0]));
       } else if (kind === "cone") {                    // an enamelled reflector on a stem, white inside
         const dy = o.drop || 0.5, sh = o.shade == null ? 0x2b2e33 : o.shade;
         box(x, ceil - 0.015, z, 0.11, 0.03, 0.11, sh, { shape: "cyl", seg: 12 }); box(x, ceil - dy / 2, z, 0.016, dy, 0.016, 0x1d1d1f, { shape: "cyl", seg: 6 });
@@ -1587,11 +1597,11 @@
     // (ei ~0.3) is lit by the lamp's baked source like any other surface, so
     // it reads as cloth with light behind it and not as a glowing block.
     function kitBox(lx, ly, lz, w, h, d, color, o) {
-      const lit = o && o.emissive != null && (o.ei == null || o.ei >= 0.34), FK = CBZ.forms, G = FK && o && (o.furnShape || o.mat || o.turn) ? FK.shape(o.furnShape || { round: 0 }, w, h, d) : null;
+      const lit = o && o.emissive != null && (o.ei == null || o.ei >= 0.34), FK = CBZ.forms, q0 = o && o.furnShape, plain = LIGHT && SEEN && q0 && (q0.round > 0 && q0.round < 0.03 || Math.max(w, h, d) < 0.05), G = FK && o && (q0 || o.mat || o.turn) ? FK.shape(!q0 || plain ? { round: 0 } : q0, w, h, d) : null;
       if (G) {                                       // (its real form, city/forms.js, and what it is made of)
         if (inCore(lx - w / 2, lx + w / 2, lz - d / 2, lz + d / 2)) return true;
         const key = lit ? "glow" : o.glass ? "glass" : o.mat === "grain" && !FK.timber(color) ? "paint" : (o.mat || "flat"), bk = bucket(key);
-        later.push(function () { FK.emit(bk, G, lx, ly, lz, o.turn || 0, hexRGB(color), TEX_SCALE[key] || 1, o); });
+        part(function () { FK.emit(bk, G, lx, ly, lz, o.turn || 0, hexRGB(color), TEX_SCALE[key] || 1, o); }, G.idx.length / 3, w, h, d);
       } else box(lx, ly, lz, w, h, d, color, lit ? { glow: true } : null);
       // THE KIT'S COLLIDERS. This dropped o.solid on the floor, so every
       // fit-out sofa, bed, desk and chair was a picture you walked through.
@@ -1684,7 +1694,7 @@
       fixture: function (x, z, o) { o = o || {}; fixture(x, z, o.kind || "panel", o, o.color == null ? 0xfff1d6 : o.color); },
       pieces: pieces,
       // a piece of the office kit (city/office_kit.js) in this floor's group; the caller's solid() stands for it
-      kit: function (name, x, y, z, yaw, o) { return !!(CBZ.officeKit && CBZ.officeKit.put(FG, name, x, y, z, yaw, SEEN ? Object.assign({ seen: true }, o || {}) : o)); },
+      kit: function (name, x, y, z, yaw, o) { const n0 = FG.children.length, ok = !!(CBZ.officeKit && CBZ.officeKit.put(FG, name, x, y, z, yaw, SEEN ? Object.assign({ seen: true }, o || {}) : o)); for (let i = n0; i < FG.children.length; i++) if (FG.children[i].isMesh && !FG.children[i].isInstancedMesh) kits.push(FG.children[i]); return ok; },
       // SOMEBODY IN THE ROOM. spec {x, z (local), face, job, seat|bed (a propuse
       // record, e.g. B.furn("sofa").seats[0].rec), when: "day"|"night"|null,
       // opts}. Declared through citystaff.js (a real ped minted only while you
@@ -1870,13 +1880,57 @@
        What the plan put on the list is made (`later`), each material's corners are lit and packed, and its mesh stands, without
        being drawn, in the floor's group; then the group goes into the house, with its walls and whoever works there. It
        pauses every `ms` thousandths of a second: nothing of this is seen before its end (B.finish: all of it at once). */
+    function lighten() {
+      let sum = 400; for (const f of later) sum += f.w || 60;
+      for (const m of FG.children) if (m.isMesh && m.geometry) { const q = m.geometry; sum += (q.index ? q.index.count : q.attributes.position.count) / 3 * (m.isInstancedMesh ? m.count : 1); }
+      if (sum <= ROOM_MOST) return;
+      const KIT = CBZ.storeFixtureKit;
+      if (KIT && KIT.coarse) for (const m of FG.children.slice()) if (m.name === "kit" && !m.material.map) {
+        const it = KIT.coarse(m, LIGHT ? 0.05 : 0.011, LIGHT ? 300 : 1500); let q = it.next(); while (!q.done) q = it.next(); if (!q.value) continue;
+        const f = q.value; sum -= (m.geometry.index.count - f.geometry.index.count) / 3; f.name = "kit"; FG.remove(m); FG.add(f); extra[extra.indexOf(m)] = f; m.geometry.dispose();
+      }
+      const least = LIGHT ? 5 : 7;
+      // (first the small round ones lose a side or two, then the least of them go)
+      for (const f of later) if (sum > ROOM_MOST && f.per && f.s < SPARE && f.n > least) { sum -= (f.n - least) * f.per; f.n = least; f.w = least * f.per; }
+      const can = []; for (let i = 0; i < later.length; i++) { const f = later[i]; if (f.w && f.s < SPARE) can.push(i); }
+      can.sort(function (a, c) { return later[a].s / later[a].w - later[c].s / later[c].w || a - c; });
+      for (let i = 0; i < can.length && sum > ROOM_MOST; i++) { sum -= later[can[i]].w; later[can[i]] = null; }
+    }
+    // the kit's pieces come a mesh to a material each: one mesh a material for the room
+    function joinKits(small) {
+      const by = new Map(); for (const m of kits) if (m.parent === FG) { const k = m.material.uuid + (m.geometry.attributes.uv && m.material.map ? "u" : ""); if (!by.has(k)) by.set(k, []); by.get(k).push(m); }
+      const v = new THREE.Vector3();
+      for (const L of by.values()) {
+        if (L.length < 2 && !LIGHT) continue;
+        let n = 0, ni = 0; for (const m of L) { const g = m.geometry; n += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
+        const uvs = !!(L[0].material.map && L[0].geometry.attributes.uv), P = new Float32Array(n * 3), N = small ? new Int8Array(n * 3) : new Float32Array(n * 3), C = small ? new Uint8Array(n * 3) : new Float32Array(n * 3), U = uvs ? new Float32Array(n * 2) : null, I = n > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
+        let o = 0, q = 0;
+        for (const m of L) {
+          m.updateMatrix(); const A = m.geometry.attributes, X = m.geometry.index, c = A.position.count;
+          for (let i = 0; i < c; i++) {
+            const j = (o + i) * 3; v.fromBufferAttribute(A.position, i).applyMatrix4(m.matrix); P[j] = v.x; P[j + 1] = v.y; P[j + 2] = v.z;
+            if (A.normal) { v.fromBufferAttribute(A.normal, i).transformDirection(m.matrix); const s = small ? 127 : 1; N[j] = v.x * s; N[j + 1] = v.y * s; N[j + 2] = v.z * s; }
+            const s = small ? 255 : 1; C[j] = (A.color ? A.color.getX(i) : 1) * s; C[j + 1] = (A.color ? A.color.getY(i) : 1) * s; C[j + 2] = (A.color ? A.color.getZ(i) : 1) * s;
+            if (U) { U[(o + i) * 2] = A.uv.getX(i); U[(o + i) * 2 + 1] = A.uv.getY(i); }
+          }
+          for (let i = 0; i < (X ? X.count : c); i++) I[q++] = o + (X ? X.getX(i) : i);
+          o += c; FG.remove(m);
+        }
+        const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.BufferAttribute(N, 3, small)); g.setAttribute("color", new THREE.BufferAttribute(C, 3, small)); if (U) g.setAttribute("uv", new THREE.BufferAttribute(U, 2));
+        g.setIndex(new THREE.BufferAttribute(I, 1)); g.computeBoundingSphere();
+        let m = new THREE.Mesh(g, L[0].material); if (LIGHT && !U && CBZ.storeFixtureKit && CBZ.storeFixtureKit.coarse) { const it = CBZ.storeFixtureKit.coarse(m, 0.032); let q2 = it.next(); while (!q2.done) q2 = it.next(); if (q2.value) { g.dispose(); m = q2.value; m.material = L[0].material; } } m.castShadow = false; m.receiveShadow = L[0].receiveShadow; m.renderOrder = L[0].renderOrder; m.name = "kit"; FG.add(m); extra.push(m);
+      }
+      kits.length = 0;
+    }
     B.finishSteps = function* (parent, ms) {
       const g = FG; let t0 = performance.now(); const long = function () { return performance.now() - t0 > ms; };
       g.name = "fitout:" + site.key + ":" + floor.k;
       g.userData.dynamic = true;                        // never folded by core/batch.js
       g.userData.fitout = true;
       g.visible = false;
-      for (let i = 0; i < later.length; i++) { later[i](); if ((i & 7) === 7 && long()) { yield; t0 = performance.now(); } }
+      if (kits.length) joinKits(!!CBZ.isMobileDevice);
+      lighten();
+      for (let i = 0; i < later.length; i++) { if (later[i]) later[i](); if ((i & 7) === 7 && long()) { yield; t0 = performance.now(); } }
       later.length = 0;
       // (what the shell's own dressers stood here: a counter, a case, a partition; its walls are the grid's edge)
       const wt = b.wt != null ? b.wt : 0.4, IN = { x0: -b.w / 2 + wt, x1: b.w / 2 - wt, z0: -b.d / 2 + wt, z1: b.d / 2 - wt };
@@ -1944,6 +1998,7 @@
           g.add(m);
         }
       }
+      if (CBZ.officeKit) CBZ.officeKit.gather(g);
       g.updateMatrixWorld(true);
       if (parent) parent.add(g);
       for (const rec of pendingDoors) {
@@ -2101,7 +2156,7 @@
   function cuts(h, up) {
     const L = 2 * h; if (L < 1.5 && !up) return CUT1;
     const k = Math.round(L * 20) * 2 + (up ? 1 : 0); if (CUTS[k]) return CUTS[k];
-    const out = [-1], n = Math.max(1, Math.min(48, Math.round((up ? L - 0.7 : L) / 1.05)));
+    const out = [-1], n = Math.max(1, Math.min(48, Math.round((up ? L - 0.7 : L) / (LIGHT ? 2.3 : 1.05))));
     if (up) { out.push(-1 + 0.7 / L); for (let i = 1; i < n; i++) out.push(-1 + (0.35 + (L - 0.7) * i / n) * 2 / L); out.push(1 - 0.7 / L); }
     else for (let i = 1; i < n; i++) out.push(-1 + 2 * i / n);
     out.push(1);
@@ -2324,6 +2379,7 @@
     if (L.posted) PEOPLE.live = Math.max(0, PEOPLE.live - L.posted);
     if (L.group && L.group.parent) L.group.parent.remove(L.group);
     for (let i = 0; i < L.meshes.length; i++) { const m = L.meshes[i]; try { m.geometry.dispose(); if (m.userData.own) { m.material.alphaMap.dispose(); m.material.dispose(); } } catch (e) {} }
+    if (L.group) for (const o of L.group.children) if (o._piece && o.isInstancedMesh) o.dispose();      // (its geometry is the kit's)
     if (L.owner && CBZ.pushables && CBZ.pushables.removeOwner) { try { CBZ.pushables.removeOwner(L.owner); } catch (e) {} }
     if (L.unitDoors && L.unitDoors.length && CBZ.cityUnitDoors && CBZ.cityUnitDoors.remove) {
       for (let i = 0; i < L.unitDoors.length; i++) { try { CBZ.cityUnitDoors.remove(L.unitDoors[i]); } catch (e) {} }

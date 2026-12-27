@@ -5,7 +5,7 @@
   "use strict";
   const F=C&&C.frontier;if(!F||!F.SiteHand)return;
   const THREE=window.THREE,PI=Math.PI,H=(a,b,s)=>C.hash01(a,b,s||0),T=F.lettering,BEAMS=[];
-  const f=.3,TOP=21.9,R0=3.3,R1=2.6,t=.3,N=24,R=y=>R0+(R1-R0)*(y-f)/(TOP-f);
+  const f=.3,TOP=21.9,R0=3.3,R1=2.6,t=.3,N=20,R=y=>R0+(R1-R0)*(y-f)/(TOP-f);
   const LOOK=[
     {bands:["white","red"],cap:"red",trim:"red",wall:[0xe4e0d4,"clap"],roof:[0x575b60,"shingle"],hexes:{red:0x9c3327}},
     {bands:["white"],cap:"green",trim:"green",wall:[0xdfe3e0,"clap"],roof:[0x8a4a38,"shingle"],hexes:{green:0x2f5a4c}}
@@ -16,9 +16,9 @@
     S.paint("trim",look.hexes[look.trim]);S.glow("lampOn",0xffe6b0,1.4);S.glow("lamp",0xffc877,1.3);
     // ---- the tower: a foot of rough stone, walls a hand thicker than they need to be, a window at every other turn of the stair
     K.cyl("stone",0,f/2,0,3.75,3.95,f,28);S.disc(0,0,3.8,f);K.solid(-2.7,2.7,-2.7,2.7,-.4,f-.1);
-    const holes=[{i:[0],y0:f,y1:2.45,is:"open"},...[[8,5.6],[18,9.4],[7,13.2],[17,17]].map(([i,y])=>({i:[i],y0:y,y1:y+1.25,is:"win"}))],n=look.bands.length>1?7:1;
+    const holes=[{i:[0],y0:f,y1:2.45,is:"open"},...[[7,5.7],[15,9.4],[6,13.2],[14,17]].map(([i,y])=>({i:[i],y0:y,y1:y+1.25,is:"win"}))],n=look.bands.length>1?7:1;
     for(let i=0;i<n;i++){const a=f+(TOP-f)*i/n,b=f+(TOP-f)*(i+1)/n,mine=[];for(const h of holes){const y0=Math.max(a,h.y0),y1=Math.min(b,h.y1);if(y1-y0>.02)mine.push(Object.assign({},h,{y0,y1}));}S.roundWall({k:look.bands[i%look.bands.length],in:"lime",x:0,z:0,r0:R(a),r1:R(b),y0:a,y1:b,t,n:N,holes:mine});}
-    S.hang(true,R(1.3)-.13,{c:0,w:.86,y0:f,y1:2.42,is:"door",hex:look.hexes[look.trim],label:"Lighthouse"},{});S.b("plain",-.62,.62,2.45,2.62,3.2,3.42);for(const s of [-1,1])S.b("plain",s*.53-.08,s*.53+.08,f,2.45,3.18,3.38);S.b("plain",-.9,.9,0,.15,3.7,4.3,2);
+    S.hang(true,R(1.3)-.13,{c:0,w:.95,y0:f,y1:2.42,is:"door",hex:look.hexes[look.trim],label:"Lighthouse"},{});S.b("plain",-.7,.7,2.45,2.62,3.14,3.4);for(const s of [-1,1])S.b("plain",s*.6-.08,s*.6+.08,f,2.45,3.14,3.36);S.b("plain",-.9,.9,0,.15,3.7,4.3,2);
     S.board(0,2.95,R(2.95)+.02,1.0,.34,0,(x,W,h)=>T(x,"1871",W/2,h*.55,W*.9,h*.9,"#4a4438"),{clear:1});
     // ---- the stair, round an iron post
     const turns=108/28;K.cyl("iron",0,(TOP+f)/2,0,.14,.14,TOP-f,12);K.solid(-.13,.13,-.13,.13,f,TOP);
@@ -27,8 +27,8 @@
     S.fan("ironL",0,0,.12,1.96,TOP,.25,.75,.08,"iron");S.fan("ironL",0,0,1.96,3.5,TOP,0,1,.09,"iron");S.rail("iron",[[-1.92,0],[-.5,0]],TOP,.95,.28);
     S.band("dark",0,0,2.6,3.56,TOP-.21,TOP-.1,N);for(let i=0;i<16;i++){const a=(i+.5)/16*2*PI,s=Math.sin(a),c=Math.cos(a);K.bar("dark",s*2.66,TOP-1.0,c*2.66,s*3.4,TOP-.2,c*3.4,.09,.12);K.rod("dark",s*3.42,TOP,c*3.42,s*3.42,TOP+1.05,c*3.42,.028,6);}
     for(const [y,r] of [[TOP+1.05,.03],[TOP+.55,.018]]){const G=new THREE.TorusGeometry(3.42,r,6,48);G.rotateX(PI/2);G.translate(0,y,0);K.put("dark",G);}S.ring(0,0,3.5,.12,TOP,TOP+1.1,null,8);
-    S.roundWall({k:"dark",x:0,z:0,r0:2.04,y0:TOP,y1:TOP+3.0,t:.07,n:N,trim:"dark",in:"white",holes:[{i:Array.from({length:21},(_,i)=>(i+14)%N),y0:TOP+.75,y1:TOP+2.75,is:"win",bar:0},{i:[11,12,13],y0:TOP,y1:TOP+2.35,is:"open"}]});
-    for(let i=0;i<N;i+=3){if(i>9&&i<14)continue;const a=(i+.5)/N*2*PI;K.rod("dark",Math.sin(a)*2.0,TOP+.75,Math.cos(a)*2.0,Math.sin(a)*2.0,TOP+2.75,Math.cos(a)*2.0,.03,5);}
+    S.roundWall({k:"dark",x:0,z:0,r0:2.04,y0:TOP,y1:TOP+3.0,t:.07,n:N,trim:"dark",in:"white",holes:[{i:Array.from({length:17},(_,i)=>(i+12)%N),y0:TOP+.75,y1:TOP+2.75,is:"win",bar:0},{i:[9,10,11],y0:TOP,y1:TOP+2.35,is:"open"}]});
+    for(let i=0;i<N;i+=3){if(i>7&&i<12)continue;const a=(i+.5)/N*2*PI;K.rod("dark",Math.sin(a)*2.0,TOP+.75,Math.cos(a)*2.0,Math.sin(a)*2.0,TOP+2.75,Math.cos(a)*2.0,.03,5);}
     // the lens: rings of ground glass one over the other, as tall as a man, a lamp in the middle of it
     K.cyl("dark",0,TOP+.45,0,.42,.52,.9,16);K.solid(-.5,.5,-.5,.5,TOP,TOP+2.7);K.cyl("lampOn",0,TOP+1.7,0,.13,.13,.6,12);for(let i=0;i<9;i++){const u=(i-4)/4.6,r=.62*Math.sqrt(1-u*u*.72),y=TOP+1.7+u*.82;K.cyl("lensG",0,y,0,r,r,.13,18,0,0,true);K.cyl("brass",0,y+.08,0,r+.012,r+.012,.02,18,0,0,true);}
     for(let i=0;i<6;i++){const a=i/6*2*PI,s=Math.sin(a),c=Math.cos(a);K.bar("brass",s*.5,TOP+.88,c*.5,s*.66,TOP+1.7,c*.66,.03);K.bar("brass",s*.66,TOP+1.7,c*.66,s*.45,TOP+2.52,c*.45,.03);}

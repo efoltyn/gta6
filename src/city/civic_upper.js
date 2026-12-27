@@ -137,58 +137,20 @@
   /* ==========================================================================
      SMALL PIECES — built from their parts. `L` is a room's or a piece's frame.
      ========================================================================== */
-  // a whiteboard on the wall at f = 0: the frame, the board, the pen tray, three pens, something written
-  function whiteboard(L, len) {
-    L.box(0, 0.015, 0.95, len, 1.15, 0.03, 0xb9bec4); L.box(0, 0.032, 0.98, len - 0.06, 1.09, 0.004, 0xf6f6f2);
-    L.box(0, 0.06, 0.93, len * 0.6, 0.02, 0.07, 0xb9bec4);
-    for (let i = 0; i < 3; i++) L.box(-0.2 + i * 0.16, 0.06, 0.95, 0.12, 0.018, 0.018, [0x1c1d20, 0xb3342e, 0x2f5fa8][i]);
-    for (let i = 0; i < 4; i++) L.box(-len * 0.2, 0.036, 1.75 - i * 0.16, len * (0.42 - i * 0.06), 0.012, 0.002, i === 0 ? 0xb3342e : 0x2a3a5a);
-  }
-  // a pin board: a frame, cork, papers pinned to it
-  function pinboard(L, len, seed) {
-    L.box(0, 0.012, 1.0, len, 1.0, 0.024, 0x6a5a44); L.box(0, 0.026, 1.03, len - 0.06, 0.94, 0.004, 0xb08a5a);
-    let sd = ((seed | 0) * 2654435761 >>> 0) || 5;
-    const rnd = function () { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; };
-    const n = max(3, Math.round(len / 0.34));
-    for (let i = 0; i < n; i++) {
-      const r = -len / 2 + 0.2 + (i + rnd() * 0.5) * (len - 0.4) / n, y = 1.15 + rnd() * 0.5;
-      L.box(r, 0.03, y, 0.2, 0.28, 0.002, rnd() < 0.3 ? 0xf0d878 : C.paper); L.cyl(r, 0.03, y + 0.26, 0.016, 0.006, C.red, { seg: 6 });
-    }
-  }
-  // a coat stand: a foot, a pole, four arms, a coat on one
-  function coatStand(L) {
-    L.cyl(0, 0, 0, 0.44, 0.04, C.walnut, { seg: 8 }); L.cyl(0, 0, 0.04, 0.04, 1.7, C.walnut, { seg: 8 });
-    for (let i = 0; i < 4; i++) L.rot(0, 0, 1.62, 0.3, 0.025, 0.025, i * PI / 4, C.walnut);
-    L.box(0.02, 0.1, 0.62, 0.42, 1.0, 0.1, 0x3a3f4a);
-  }
-  // a kitchenette along a wall (back at f = 0): base units, a worktop, a sink, cupboards over, a microwave, a kettle, the fridge at its end
-  function kitchenette(L, len) {
-    const bl = len - 0.7;                                                           // the run of units; the fridge takes the rest
-    L.box(-0.35, 0.3, 0.1, bl, 0.78, 0.58, 0xe4e0d6); L.box(-0.35, 0.32, 0, bl - 0.04, 0.1, 0.5, 0x2a2d31);
-    L.box(-0.35, 0.31, 0.88, bl + 0.02, 0.04, 0.62, 0x4a4640); L.box(-0.35, 0.015, 0.92, bl, 0.5, 0.02, 0xdfe6e2);   // worktop, splashback
-    const n = max(2, Math.round(bl / 0.55));
-    for (let i = 0; i < n; i++) {
-      const r = -0.35 - bl / 2 + (i + 0.5) * bl / n;
-      L.box(r, 0.595, 0.14, bl / n - 0.02, 0.7, 0.012, 0xeeeae0); L.box(r, 0.607, 0.76, 0.14, 0.02, 0.02, C.chrome);
-      L.box(r, 0.17, 1.5, bl / n - 0.02, 0.62, 0.34, 0xe4e0d6); L.box(r, 0.345, 1.52, bl / n - 0.04, 0.58, 0.012, 0xeeeae0); L.box(r, 0.357, 1.56, 0.02, 0.12, 0.02, C.chrome);
-    }
-    const sr = -0.35 - bl / 2 + 0.5;
-    L.box(sr, 0.32, 0.905, 0.46, 0.012, 0.38, 0x8f959b); L.cyl(sr, 0.1, 0.92, 0.03, 0.22, C.chrome, { seg: 8 }); L.box(sr, 0.19, 1.13, 0.025, 0.025, 0.2, C.chrome);
-    const mr = -0.35 + bl / 2 - 0.4;
-    L.box(mr, 0.26, 0.92, 0.5, 0.28, 0.36, 0x2a2d31); L.box(mr - 0.06, 0.442, 0.95, 0.32, 0.22, 0.004, 0x14161a); L.box(mr + 0.19, 0.442, 0.95, 0.08, 0.22, 0.004, 0x55606e);   // microwave
-    L.cyl(mr - 0.6, 0.3, 0.92, 0.15, 0.2, 0xd8dadc, { seg: 10 }); L.box(mr - 0.6, 0.39, 1.0, 0.03, 0.1, 0.06, 0x2a2d31);                                            // kettle
-    for (let i = 0; i < 3; i++) L.cyl(mr - 1.0 - i * 0.11, 0.42, 0.92, 0.08, 0.095, [0xf2f2ee, 0x2f5fa8, 0xb3342e][i], { seg: 8 });                                // mugs
-    const fr = len / 2 - 0.33;
-    L.box(fr, 0.32, 0, 0.62, 1.8, 0.64, 0xdfe2e4); L.box(fr, 0.645, 0.02, 0.6, 1.12, 0.012, 0xe9ecee); L.box(fr, 0.645, 1.18, 0.6, 0.6, 0.012, 0xe9ecee);
-    L.box(fr - 0.24, 0.66, 0.7, 0.025, 0.4, 0.03, C.chrome); L.box(fr - 0.24, 0.66, 1.3, 0.025, 0.3, 0.03, C.chrome);
-    L.solid(-len / 2, 0, len / 2, 0.64, 0, 0.94);
-  }
+  // (city/office_kit.js, city/public_kit.js stand what an office has one good model of)
+  const r5 = function (v) { return Math.round(v * 5) / 5; };
+  function whiteboard(L, len) { L.piece("board", 0, 0, { pic: "wboard", w: r5(len), h: 1.15 }, 1.525); }
+  function pinboard(L, len) { L.piece("board", 0, 0, { pic: "pins", w: r5(len), h: 1.0 }, 1.5); }
+  function coatStand(L, hat) { L.piece("coatstand", 0, 0, { hat: hat ? 1 : 0 }); }
+  // a kitchenette along a wall (back at f = 0)
+  function kitchenette(L, len) { const n = max(1.6, Math.floor(len * 5) / 5); L.piece("pantry", 0, 0, { len: n }); L.solid(-n / 2, 0, n / 2, 0.64, 0, 0.94); }
   // a double-sided run of steel shelving standing free: its length along the frame's f, centred on (r, fc)
   function stackRow(L, r, fc, len, kind, seed) {
     K.shelving(L.at(r, fc, 1, 0), len, kind, seed); K.shelving(L.at(r, fc, -1, 0), len, kind, seed + 7);
   }
   // A LIBRARY STACK (back at f = 0): a carcass, five shelves of volumes, a card of what is on them at the end
   function bookStack(L, len, seed) {
+    L = K.backed(L);
     const Hh = 2.1, D = 0.3;
     L.box(0, D / 2, 0, len, 0.1, D, C.walnut); L.box(0, D / 2, Hh - 0.05, len + 0.04, 0.05, D + 0.02, C.walnut);
     for (const sr of [-1, 1]) L.box(sr * (len / 2 - 0.02), D / 2, 0.1, 0.04, Hh - 0.15, D, C.walnut);
@@ -199,41 +161,20 @@
     for (const e of [-1, 1]) { L.box(e * (len / 2 + 0.004), D / 2, 1.42, 0.008, 0.2, 0.2, C.brass); L.box(e * (len / 2 + 0.009), D / 2, 1.435, 0.003, 0.17, 0.17, 0xf4f0e2); }
     L.solid(-len / 2, 0, len / 2, D, 0, Hh);
   }
-  // a toilet pan with its cistern and seat (back at f = 0)
-  function wcPan(L) {
-    L.box(0, 0.1, 0.4, 0.4, 0.42, 0.18, 0xf4f4f0); L.box(0, 0.1, 0.82, 0.42, 0.03, 0.2, 0xe8e8e4);
-    L.cyl(0, 0.42, 0, 0.3, 0.38, 0xf4f4f0, { seg: 12 }); L.cyl(0, 0.42, 0.38, 0.4, 0.04, 0xf8f8f4, { seg: 14 }); L.box(0, 0.22, 0.4, 0.38, 0.4, 0.03, 0xf8f8f4);
-    L.box(0.12, 0.2, 0.86, 0.06, 0.02, 0.03, C.chrome);
-  }
-  // a wash basin on the wall (back at f = 0) with its tap, the waste under it and a mirror over
-  function basin(L) {
-    L.box(0, 0.22, 0.74, 0.5, 0.14, 0.42, 0xf4f4f0); L.box(0, 0.24, 0.865, 0.36, 0.012, 0.26, 0xdfe2e4);
-    L.cyl(0, 0.07, 0.88, 0.03, 0.14, C.chrome, { seg: 8 }); L.box(0, 0.13, 1.01, 0.025, 0.025, 0.14, C.chrome);
-    L.cyl(0, 0.2, 0.36, 0.045, 0.38, C.chrome, { seg: 8 });
-    L.box(0, 0.012, 1.2, 0.5, 0.7, 0.02, 0xb9bec4); L.box(0, 0.024, 1.22, 0.46, 0.66, 0.004, 0xbcd4e0);
-  }
-  // a computer rack: a cabinet on a plinth, a perforated door, rows of equipment with their lamps
-  function rack(L, seed) {
-    L.box(0, 0, 0, 0.62, 0.06, 1.0, 0x16181b); L.box(0, 0, 0.06, 0.6, 2.0, 0.98, 0x24272c);
-    L.box(0, 0.495, 0.1, 0.54, 1.92, 0.012, 0x14161a);
-    for (let i = 0; i < 14; i++) {
-      const y = 0.16 + i * 0.13;
-      L.box(0, 0.503, y, 0.5, 0.1, 0.006, i % 4 === 3 ? 0x3a3f46 : 0x2a2e34);
-      for (let k = 0; k < 3; k++) if ((i * 3 + k + seed) % 4) L.box(-0.18 + k * 0.05, 0.508, y + 0.04, 0.02, 0.02, 0.004, (i + k + seed) % 5 ? C.green : 0xe8a23a, { glow: true });
-    }
-    L.solid(-0.31, -0.5, 0.31, 0.5, 0, 2.06);
-  }
-  // a mail hamper on a wheeled frame
-  function hamper(L, seed) {
-    for (const sr of [-1, 1]) for (const sf of [-1, 1]) K.castor(L, sr * 0.36, sf * 0.26, 0.09);
-    L.box(0, 0, 0.12, 0.84, 0.06, 0.62, 0x6a6e76); L.box(0, 0, 0.18, 0.8, 0.6, 0.58, 0x9aa68a); L.box(0, 0, 0.76, 0.84, 0.04, 0.62, 0x6a6e76);
-    for (let k = 0; k < 4; k++) L.box(-0.24 + k * 0.16, 0.02, 0.72, 0.13, 0.1 + ((k + seed) % 2) * 0.05, 0.4, (k + seed) % 2 ? C.carton : C.paper);
-    L.solid(-0.42, -0.31, 0.42, 0.31, 0, 0.8);
-  }
-  // a flag on a floor stand: the weighted foot, the pole with its finial, the cloth hanging in folds
-  function flagStand(L, col, stripe) {
-    L.cyl(0, 0, 0, 0.4, 0.05, C.brass, { seg: 12 }); L.cyl(0, 0, 0.05, 0.035, 2.25, C.walnut, { seg: 8 }); L.cyl(0, 0, 2.3, 0.07, 0.09, C.brass, { seg: 8 });
-    for (let i = 0; i < 4; i++) L.box(0.05 + i * 0.045, 0.02 * (i % 2 ? 1 : -1), 1.0 + i * 0.05, 0.05, 1.22 - i * 0.07, 0.1, i === 1 && stripe != null ? stripe : col);
+  // a toilet, back at f = 0
+  function wcPan(L) { L.piece("toilet", 0, 0); }
+  // a top with its basins and the mirror over (back at f = 0): one, or as many as `len` holds
+  function basin(L, len) { L.piece("vanity", 0, 0, { len: len || 0.6 }); }
+  // a computer rack on show, its lamps toward the frame's front
+  function rack(L, seed) { L.piece("serverRack", 0, 0, { seed: 0.21 + (seed % 3) * 0.17 }); L.solid(-0.31, -0.5, 0.31, 0.5, 0, 2.06); }
+  // a basket of post on its castors
+  function hamper(L, seed) { L.piece("hamper", 0, 0, { seed: seed & 1 }); L.solid(-0.42, -0.31, 0.42, 0.31, 0, 0.8); }
+  // a flag on its floor staff, the cloth falling toward the room: the nation's, or (own) the city's
+  function flagStand(L, own) {
+    const P = L.P, B = P.B, G = CBZ.flags; if (!G || !G.staff || !B.own) return;
+    const x = P.X(L.a(0, 0), L.v(0, 0)), z = P.Z(L.a(0, 0), L.v(0, 0)), wx = B.ox + x, wz = B.oz + z, g = new window.THREE.Group();
+    let id = G.nationAt ? G.nationAt(wx, wz) : "republic"; const c = own && CBZ.polity && CBZ.polity.of ? CBZ.polity.of(wx, wz) : null; if (c && c.id) id = "city:" + c.id;
+    G.staff(g, { x: x, y: P.fy, z: z, flyX: P.X(L.a(0, 1), L.v(0, 1)) - x, flyZ: P.Z(L.a(0, 1), L.v(0, 1)) - z, id: id, instance: false }); B.own(g);
   }
   // a door plate on the corridor wall beside a door (the wall's face at f = 0)
   function plate(L, col, name) { L.box(0, 0.012, 1.5, 0.4, 0.14, 0.02, col || 0x2a2f37); L.sign(0, 0.0225, 1.57, 0.38, 0.125, name) || L.sign(0, 0.0225, 1.57, 0.38, 0.125, "private"); }
@@ -294,8 +235,7 @@
     // a low credenza under the window, a plant, the coat stand by the door
     L.furn("credenza", -si * (D / 2 - 1.3), W - 0.32, 0, -1, { len: 1.6 });
     L.furn("planter", -si * (D / 2 - 0.45), f0 + 0.5, 0, 1, { kind: "tree", s: 0.85 });
-    if (judge) { const Rb = L.at(si * (D / 2 - 0.45), f0 + 0.5, 0, 1); coatStand(Rb); Rb.box(0.02, 0.1, 1.56, 0.36, 0.08, 0.14, 0x16161a); }
-    else coatStand(L.at(si * (D / 2 - 0.45), f0 + 0.5, 0, 1));
+    coatStand(L.at(si * (D / 2 - 0.45), f0 + 0.5, 0, 1), judge);
   };
 
   /* A MEETING ROOM: one long table with its chairs, a board on the inside
@@ -380,7 +320,7 @@
     L.box(cs * (D / 2 - cd / 2), f00 + n * 0.475, 2.0, cd, 0.04, n * 0.95, 0x8a9098);                                // the head rail
     L.solid(min(rf, cs * D / 2), f00, max(rf, cs * D / 2), f1, 0, 2.0);
     const nb = max(1, min(3, Math.floor((W - 2.2) / 0.9)));
-    for (let i = 0; i < nb; i++) basin(L.at(bs * (D / 2 - 0.01), W - 0.9 - i * 0.9, -bs, 0));
+    basin(L.at(bs * (D / 2 - 0.01), W - 0.9 - (nb - 1) * 0.45, -bs, 0), nb * 0.9 + 0.1);
     L.box(bs * (D / 2 - 0.08), W - 0.9 - nb * 0.9, 1.1, 0.14, 0.3, 0.26, 0xe8eaec); L.box(bs * (D / 2 - 0.16), W - 0.9 - nb * 0.9, 1.1, 0.02, 0.05, 0.14, 0x2a2d31);   // dryer
     K.bin(L.P, L.a(bs * (D / 2 - 0.3), 0.6), L.v(bs * (D / 2 - 0.3), 0.6));
   };
@@ -396,7 +336,7 @@
     // lockers with their backs to the corridor wall, clear of the door
     const lr = (R.dr > 0 ? -1 : 1) * (D / 4 + 0.2), ln = max(2, min(5, Math.floor((D / 2 - 0.9) / 0.42)));
     L.furn("locker", lr, 0.27, 0, 1, { n: ln });
-    pinboard(L.at(-si * (D / 2 - 0.01), 2.2, si, 0), 1.4, R.seed);
+    pinboard(L.at(-si * (D / 2 - 0.01), 2.2, si, 0), 1.4);
     L.furn("sofa", -si * (D / 2 - 1.5), W - 0.55, 0, -1, { len: 2.0 });
     K.bin(L.P, L.a(si * (D / 2 - 0.4), 0.5), L.v(si * (D / 2 - 0.4), 0.5));
   };
@@ -516,7 +456,7 @@
     K.witnessStand(G.at(cs * min(hw - 0.9, bl / 2 + 1.5), benchF - 0.2, 0, -1));
     // the jury on the window side, facing the well (a low box: the glass stays clear)
     if (benchF - barF > 5.2) K.juryBox(G.at(-cs * (hw - 1.4), (barF + benchF) / 2 + 0.3, cs, 0));
-    for (const e of [-1, 1]) flagStand(G.at(e * min(3.2, hw - 1.0), D - 0.5, 0, -1), e < 0 ? 0x1b2a44 : 0x6b1f24, 0xe8e4d8);
+    for (const e of [-1, 1]) flagStand(G.at(e * min(3.2, hw - 1.0), D - 0.5, 0, -1), e > 0);
     K.wallClock(G.at(cs * (hw - 0.01), barF - 1.0, -cs, 0), 0, 2.4);
     void P;
   };
@@ -599,7 +539,7 @@
     }
     if (seat) R.person({ r: seat.r, f: seat.f, da: 0, df: 1, job: "agent", seat: seat.seat });
     const si = inner(R, true) || 1, Lw = L.at(si * (D / 2 - 0.01), W / 2, -si, 0);
-    pinboard(L.at(si * (D / 2 - 0.01), W / 2 - 1.6, -si, 0), 2.6, R.seed);
+    pinboard(L.at(si * (D / 2 - 0.01), W / 2 - 1.6, -si, 0), 2.6);
     // the map: a board, the blocks of a city on it, pins
     { const M = L.at(si * (D / 2 - 0.01), W / 2 + 1.8, -si, 0);
       M.box(0, 0.012, 0.9, 2.2, 1.4, 0.024, 0x2a2d31); M.box(0, 0.026, 0.94, 2.1, 1.32, 0.004, 0xcfd8cc);
@@ -774,7 +714,7 @@
     G.furn("bossDesk", 0, D - 2.2, 0, -1, { len: 2.6 });
     for (const e of [-0.8, 0.8]) G.furn("armchair", e, D - 4.2, 0, 1, { tone: "exec" });
     K.seal(G.at(0, D - 0.05, 0, -1), 0, 2.2, 0.8);
-    for (const e of [-1, 1]) flagStand(G.at(e * 1.9, D - 0.5, 0, -1), e < 0 ? 0x1b2a44 : 0x2f6b4a, 0xe8e4d8);
+    for (const e of [-1, 1]) flagStand(G.at(e * 1.9, D - 0.5, 0, -1), e > 0);
     for (const e of [-1, 1]) if (hw - 2.6 > 1.6) K.bookcase(G.at(e * (2.6 + (hw - 2.9) / 2), D - 0.01, 0, -1), min(2.6, hw - 3.0), R.seed + e);
     // the sitting group in the middle
     const sf = D * 0.5;
@@ -839,7 +779,7 @@
     const F = Q.F, Ti = Q.Ti, list = spansOf(rooms, a0, a1), WT = { tint: lk.wall };
     const gaps = [];
     for (let i = 0; i < list.length; i++) {
-      const R = list[i], wd = R.a1 - R.a0, big = wd > 9;
+      const R = list[i], wd = R.a1 - R.a0, big = wd > 9 && !R.o.single;                     // (o.single: a classroom has one door, however wide)
       R.ac = (R.a0 + R.a1) / 2;
       // the door: near the stair's end of a small room, a pair in the middle of a big one
       R.doorA = big ? R.ac : (R.kind === "security" ? R.a0 + 1.3 : R.a1 - 0.95);
@@ -904,7 +844,8 @@
   // the rooms and the pieces, for the ground plans in city/downtown_rooms.js
   CR.upperKit = { ROOMS: ROOMS, roomCtx: roomCtx, LOOK: LOOK, lines: lines, whiteboard: whiteboard, pinboard: pinboard, coatStand: coatStand,
     kitchenette: kitchenette, stackRow: stackRow, bookStack: bookStack, wcPan: wcPan, basin: basin, rack: rack, hamper: hamper,
-    flagStand: flagStand, plate: plate, floorIn: floorIn, inner: inner, firePole: firePole };
+    flagStand: flagStand, plate: plate, floorIn: floorIn, inner: inner, firePole: firePole,
+    FLOORS: FLOORS, band: band, floor: { ok: ok, build: build } };                      // (a venue adds its rows to FLOORS: city/venue_college.js)
 
   /* ==========================================================================
      WHAT STANDS AT WORLD BUILD (city/buildings.js, as it declares the storey)
