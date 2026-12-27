@@ -638,7 +638,7 @@
     };
     // ---- WHAT GROWS AND WHAT IS POURED: its surface is drawn by city/facades/house_skin.js, on plain geometry --------
     const SK = CBZ.houseSkin || null, skHost = { parent: root };
-    const hexOf = function (c, k) { const v = function (x) { return Math.max(0, Math.min(255, Math.round(x * (k || 1) * 255))); }; return (v(c[0]) << 16) | (v(c[1]) << 8) | v(c[2]); };
+    const hexOf = SK ? SK.hexOf : function () { return 0; };
     const kept = (pal.wear || 0) < 2;
     // a flat top, from (t0, a0) to (t1, a1) in the lot's frame
     const topSkin = function (t0, t1, a0, a1, y, mat, hex, wear) {
@@ -659,97 +659,17 @@
         if (along) pour(u, v, a0 - w / 2, a0 + w / 2, y, c); else pour(t0 - w / 2, t0 + w / 2, u, v, y, c);
       }
     };
-    const G4 = [[0.036, 0.085, 0.022], [0.052, 0.095, 0.03], [0.03, 0.07, 0.034], [0.075, 0.105, 0.035]];
-    const vt = function (acc, x, y, z, n, c, k) { acc.p.push(x, y, z); acc.n.push(n[0], n[1], n[2]); acc.c.push(c[0] * k, c[1] * k, c[2] * k); };
-    // a sprig standing off a leafy surface at c, pointing along d (unit), s long: what breaks its outline
-    const sprig = function (c, d, s, g, k, r1) {
-      const sx = -d[2], sz = d[0], L = Math.hypot(sx, sz) || 1, w = s * 0.34, ux = sx / L * w, uz = sz / L * w, dy = (r1 - 0.5) * w, n = [d[0] * 0.5, 0.8, d[2] * 0.5];
-      const T = [c[0] + d[0] * s, c[1] + d[1] * s, c[2] + d[2] * s], M = [c[0] + d[0] * s * 0.45, c[1] + d[1] * s * 0.45 + 0.01, c[2] + d[2] * s * 0.45];
-      const A3 = [M[0] - ux, M[1] - dy, M[2] - uz], B3 = [M[0] + ux, M[1] + dy, M[2] + uz];
-      for (const q of [[c, A3, T], [c, T, B3], [c, T, A3], [c, B3, T]]) for (const v of q) vt(A.plant, v[0], v[1], v[2], n, g, v === c ? k * 0.5 : k);
-    };
-    // one bay of a clipped hedge: battered sides, softened top edges
-    const hedgeBay = function (P, Q, hh, ends) {
-      const dx = Q[0] - P[0], dz = Q[1] - P[1], L = Math.hypot(dx, dz), ex = dx / L, ez = dz / L, hw = 0.31, g = G4[(h01(p.cx, p.cz, 0x7e4) * 3) | 0], hex = hexOf(g, 3), r = 0.075;
-      const at = function (u, y, o) { return [P[0] + ex * u - ez * o, y0 + y, P[1] + ez * u + ex * o]; };
-      const lay = function (a, b, c, k) {                       // a, b along its foot, c over a
-        const U = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], V = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-        if (SK) SK.quad(skHost, a, U, V, SK.MAT.leaf, hex, null);
-        const n = [0, 1, 0], d = [b[0] + V[0], b[1] + V[1], b[2] + V[2]], m = 0.985;
-        // (the hedge itself, a little inside its leaves: what casts the shadow)
-        const cx = (P[0] + Q[0]) / 2, cz = (P[1] + Q[1]) / 2, I = function (v) { return [cx + (v[0] - cx) * m, v[1] - 0.012, cz + (v[2] - cz) * m]; };
-        for (const v of [a, b, d, a, d, c]) { const q = I(v); vt(A.plant, q[0], q[1], q[2], n, g, k); }
-      };
-      for (const e of [1, -1]) {
-        const a = e > 0 ? 0 : L, b = L - a;
-        lay(at(a, -0.02, e * hw * 0.88), at(b, -0.02, e * hw * 0.88), at(a, hh - r, e * hw), 0.4);
-        lay(at(a, hh - r, e * hw), at(b, hh - r, e * hw), at(a, hh, e * (hw - r)), 0.6);
-      }
-      lay(at(0, hh, hw - r), at(L, hh, hw - r), at(0, hh, r - hw), 0.8);
-      if (ends & 1) lay(at(0, -0.02, -hw * 0.9), at(0, -0.02, hw * 0.9), at(0, hh - 0.02, -hw * 0.9), 0.4);
-      if (ends & 2) lay(at(L, -0.02, hw * 0.9), at(L, -0.02, -hw * 0.9), at(L, hh - 0.02, hw * 0.9), 0.4);
-      for (let i = 0, m = Math.round(L * (kept ? 7 : 11)); i < m; i++) {
-        const u = L * h01(P[0] + i, P[1], 0x7ec), o = (2 * h01(P[0], P[1] + i, 0x7ee) - 1) * (hw - 0.02), an = h01(P[0] + i, P[1] + i, 0x7ef) * 6.2832, c = at(u, hh - (Math.abs(o) > hw - r ? 0.04 : 0.01), o), l = h01(P[0] - i, P[1], 0x7f0);
-        sprig(c, [Math.cos(an) * 0.6, 0.8, Math.sin(an) * 0.6], (kept ? 0.06 : 0.1) + 0.07 * l, g, 0.9 + 0.5 * l, l);
-      }
-      K.addCol(Math.min(P[0], Q[0]) - Math.abs(ez) * hw, Math.max(P[0], Q[0]) + Math.abs(ez) * hw, Math.min(P[1], Q[1]) - Math.abs(ex) * hw, Math.max(P[1], Q[1]) + Math.abs(ex) * hw, y0, y0 + hh, "hedge");
-    };
-    // a clipped hedge, bay by bay (the island's hedge bay; its run-layer reads a
-    // hedge's own wide collider as something in the next bay's way and lays
-    // every other one)
+    const grow = SK && SK.grower(A.plant, skHost), green = (h01(p.cx, p.cz, 0x7e4) * 3) | 0;
+    const bush = function (x, z, r, h, kind, salt, bloom) { if (grow) grow.bush(x, y0, z, r, h, kind, salt, bloom); };
+    // a clipped hedge, broken at its gaps
     const hedge = function (t0, a0, t1, a1, gaps) {
       const hh = tier === "rich" ? 1.3 : 0.95;
       const along = Math.abs(t1 - t0) >= Math.abs(a1 - a0);
       let segs = [[along ? Math.min(t0, t1) : Math.min(a0, a1), along ? Math.max(t0, t1) : Math.max(a0, a1)]];
       for (const g of (gaps || [])) { const nxt = []; for (const s of segs) { const a = g.at - g.w / 2, b = g.at + g.w / 2; if (b <= s[0] || a >= s[1]) { nxt.push(s); continue; } if (a - s[0] > 0.5) nxt.push([s[0], a]); if (s[1] - b > 0.5) nxt.push([b, s[1]]); } segs = nxt; }
       for (const s of segs) {
-        const n = Math.max(1, Math.ceil((s[1] - s[0]) / 2.4));
-        for (let i = 0; i < n; i++) {
-          const u0 = s[0] + (s[1] - s[0]) * i / n, u1 = s[0] + (s[1] - s[0]) * (i + 1) / n;
-          const P = along ? W(u0, a0) : W(t0, u0), Q = along ? W(u1, a0) : W(t0, u1);
-          const n0 = K.out.colliders.length;
-          hedgeBay(P, Q, hh, (i ? 0 : 1) | (i < n - 1 ? 0 : 2));
-          // (the island's hedge collider is as long as the bush is round: 0.4 m
-          // past each end, which beside a gate left a 0.7 m gap nobody fits)
-          for (let q = n0; q < K.out.colliders.length; q++) {
-            const c = K.out.colliders[q];
-            if (Math.abs(Q[0] - P[0]) >= Math.abs(Q[1] - P[1])) { c.minX = Math.max(c.minX, Math.min(P[0], Q[0])); c.maxX = Math.min(c.maxX, Math.max(P[0], Q[0])); }
-            else { c.minZ = Math.max(c.minZ, Math.min(P[1], Q[1])); c.maxZ = Math.min(c.maxZ, Math.max(P[1], Q[1])); }
-          }
-        }
-      }
-    };
-    /* a bush: a lumpy dome of leaves with sprigs standing out of it. kind: "ball" clipped, "loose" let
-       grow, "column" a cypress, "spike" blades; bloom 0..3, what flowers in it */
-    const bush = function (x, z, r, h, kind, salt, bloom) {
-      const acc = A.plant, H1 = function (k) { return h01(x * 3.1 + k * 1.37, z * 2.3 - k * 0.71, salt); }, g = G4[(H1(90) * 4) | 0];
-      if (kind === "spike") {
-        for (let i = 0; i < 15; i++) {
-          const a = i * 2.399 + H1(i), l = r * (0.35 + 0.75 * H1(i + 20)), hh = h * (0.6 + 0.5 * H1(i + 40)), w = 0.022 + 0.012 * H1(i + 60), c = Math.cos(a), s = Math.sin(a), k = 0.9 + 0.7 * H1(i + 70), n = [c * 0.4, 0.85, s * 0.4];
-          for (const e of [1, -1]) { vt(acc, x + c * 0.04 - s * w * e, y0, z + s * 0.04 + c * w * e, n, g, k * 0.45); vt(acc, x + c * l, y0 + hh, z + s * l, n, g, k * 1.25); vt(acc, x + c * 0.04 + s * w * e, y0, z + s * 0.04 - c * w * e, n, g, k * 0.45); }
-        }
-        return;
-      }
-      const S7 = r < 0.25 ? 5 : 7, rough = kind === "ball" ? 0.12 : 0.52, turn = H1(91) * 6.2832, hex = hexOf(g, 3);
-      const RG = kind === "column" ? [[0.09, 0.5], [0.3, 1], [0.62, 0.8], [0.86, 0.42]] : r < 0.25 ? [[-0.02, 0.8], [0.55, 0.95]] : [[-0.02, 0.72], [0.42, 1], [0.8, 0.74]], ring = RG.map(function (q, j) {
-        const L = []; for (let i = 0; i < S7; i++) { const a = turn + (i + 0.5 * (j & 1)) / S7 * 6.2832, f = r * q[1] * (1 + rough * (H1(i + 7 * j) - 0.5)); L.push([x + Math.cos(a) * f, y0 + (q[0] > 0 ? h * q[0] * (1 + rough * 0.6 * (H1(i + 7 * j + 30) - 0.5)) : -0.02), z + Math.sin(a) * f]); } return L;
-      });
-      const top = [x + r * 0.2 * (H1(60) - 0.5), y0 + h, z + r * 0.2 * (H1(61) - 0.5)], cx = x, cy = y0 + h * 0.4, cz = z;
-      const face = function (a, b, c, k) {
-        if (SK) SK.tri(skHost, a, b, c, SK.MAT.leaf, hex, { wear: bloom | 0 });
-        const n = [0, 1, 0]; for (const v of [a, b, c]) vt(acc, cx + (v[0] - cx) * 0.96, cy + (v[1] - cy) * 0.96, cz + (v[2] - cz) * 0.96, n, g, k);
-      };
-      for (let j = 0; j + 1 < ring.length; j++) for (let i = 0; i < S7; i++) {
-        const a = ring[j][i], b = ring[j][(i + 1) % S7], q = (j & 1) ? 1 : 0, c = ring[j + 1][(i + q) % S7], d = ring[j + 1][(i + 1 + q) % S7], k = 0.35 + 0.25 * j;
-        if (q) { face(a, c, b, k); face(b, c, d, k); } else { face(a, c, b, k); face(b, c, d, k); }
-      }
-      const up = ring[ring.length - 1];
-      for (let i = 0; i < S7; i++) face(up[i], top, up[(i + 1) % S7], 0.9);
-      const N = kind === "ball" ? 7 : kind === "column" ? 18 : 13;
-      for (let i = 0; i < N; i++) {
-        const v = 0.95 - 0.9 * (i + 0.5) / N, q = Math.sqrt(1 - v * v), a = i * 2.39996 + H1(i + 40), d = [Math.cos(a) * q, v, Math.sin(a) * q], l = H1(i + 80);
-        if (kind === "column") { const w = 1 - 0.75 * v * v; d[0] = Math.cos(a) * w * 0.55; d[2] = Math.sin(a) * w * 0.55; d[1] = 0.8; }
-        sprig([x + d[0] * r * 0.86, y0 + h * (kind === "column" ? 0.14 + 0.8 * v : 0.42 + 0.5 * v), z + d[2] * r * 0.86], d, r * (kind === "ball" ? 0.24 : 0.38) * (0.7 + 0.6 * l), g, 0.8 + 0.6 * l, l);
+        if (grow) grow.hedge(along ? W(s[0], a0) : W(t0, s[0]), along ? W(s[1], a0) : W(t0, s[1]), y0, hh, { green: green, loose: !kept });
+        if (along) solid(s[0], s[1], y0, y0 + hh, a0 - 0.31, a0 + 0.31, "hedge"); else solid(t0 - 0.31, t0 + 0.31, y0, y0 + hh, s[0], s[1], "hedge");
       }
     };
     // chain link: galvanised posts with caps, a top rail, a bottom wire, and the mesh drawn coarse, its wires at 45 degrees

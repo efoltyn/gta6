@@ -13006,22 +13006,15 @@
         }
       }
     }
-    // HEDGES, clipped and broken at the mouths: a dark body, the leaves on it (world/vegetation.js)
-    const hedgeM = parkMat(0x1b260d), leafed = [];
+    // HEDGES, clipped and broken at the mouths
     const hw = lw / 2 - 0.9, hd = ld / 2 - 0.9, gap = 2.6;
-    const hedge = function (len, x, z, alongX) {
-      const n = Math.max(1, Math.round(len / 1.3)), ry = alongX ? 0 : Math.PI / 2;
-      add(new THREE.BoxGeometry(len - 0.1, 0.70, 0.40), hedgeM, x, Y + 0.35, z, { cast: true, ry: ry });
-      for (let i = 0; i < n; i++) { const t = ((i + 0.5) / n - 0.5) * len; leafed.push([alongX ? x + t : x, Y, alongX ? z : z + t, ry + (i & 1 ? Math.PI : 0), len / n / 1.16, 0.74, 0.80]); }
-    };
-    for (const s of [-1, 1]) {
-      const L = hw - gap / 2, Ld = hd - gap / 2;
-      for (const e of [-1, 1]) {
-        hedge(L, cx + e * (gap / 2 + L / 2), cz + s * hd, true);
-        hedge(Ld, cx + s * hw, cz + e * (gap / 2 + Ld / 2), false);
+    if (CBZ.houseSkin) CBZ.houseSkin.garden(root, "park-hedge", function (grow) {
+      const o = { w: 0.6, green: (Math.abs(Math.round(cx + cz)) % 3) };
+      for (const s of [-1, 1]) for (const e of [-1, 1]) {
+        grow.hedge([cx + e * gap / 2, cz + s * hd], [cx + e * hw, cz + s * hd], Y, 0.84, o);
+        grow.hedge([cx + s * hw, cz + e * gap / 2], [cx + s * hw, cz + e * hd], Y, 0.84, o);
       }
-    }
-    if (CBZ.vegetationKit) CBZ.vegetationKit.shrubs(root, "hedge", leafed);
+    });
     // RAILING at the lot edge: 0.75 m steel pickets on two rails, gaps at the
     // path mouths, one merged vertex-coloured mesh per park
     if (CBZ.kerbBake && VCM) {
