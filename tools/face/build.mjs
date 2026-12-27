@@ -82,7 +82,8 @@ export function points(h, base) {
    COLUMN is the neck where the body closes on it, in head units: half width, half depth, its middle's z (torsoSpec reads
    the same numbers out of the data). The rings go from the skin's own outline to that, with what shows on a neck: the two
    cords from behind the ear to the collarbones, the hollow between them, a man's Adam's apple, the groove of the nape. */
-export const COLUMN = { m: [0.207, 0.168, -0.072], f: [0.166, 0.150, -0.066], t: [0.168, 0.15792, -0.031], c: [0.180, 0.1692, -0.031] };      // (the young: the opening their shoulders have always had)
+// (with the head at its real size, character.js HEAD_DRAW and HEADS_TALL: 40 cm round a man's neck, 33 a woman's, 33 at fourteen, 28 at seven)
+export const COLUMN = { m: [0.211, 0.171, -0.072], f: [0.175, 0.158, -0.066], t: [0.186, 0.175, -0.031], c: [0.168, 0.158, -0.031] };
 const CLOSE = { m: 0.95, f: 0.95, t: 0.60, c: 0.52 };                                                                  // how far down it has become the column (a child's collar stands higher on it)
 const CORD = { m: [2.6, 4.6, 4.2], f: [1.7, 0.8, 3.2], t: [1.4, 0.8, 2.4], c: [0.8, 0, 1.4] };                      // cords, apple, hollow (mm)
 const seamN = (() => { const A = new Map(), S = new Set([...rim, ...ring[1], ...ring[2]]), add = (a, b) => (A.get(a) || A.set(a, new Set()).get(a)).add(b); for (const f of F) for (let k = 0; k < 3; k++) { add(f[k], f[(k + 1) % 3]); add(f[(k + 1) % 3], f[k]); } for (const v of rim) for (const w of A.get(v)) if (V[w].n != null && Y(V[w].n) < 0) S.add(w); return [...S].map((v) => [v, [...A.get(v)]]); })();

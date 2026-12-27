@@ -92,7 +92,9 @@ for (const id of IDS) for (const [form, c0] of FORMS) for (const n of [0, 1]) {
 }
 // how far apart the heritages are: the wings of the nose and the fullness of the lips of the mean faces, in millimetres
 {
-  const WING = 1045, of = (her, form) => 2 * mm * FC.solve(FC.idOf({ form, heritage: her, seed: 61 })).P[WING * 3];      // (the outer wall of the nostril: the same point on every head)
+  // the outer wall of the nostril, found on the mean head (the same point on every head; its number is the mesh's and changes with the build)
+  const face = (her, form) => FC.solve(FC.idOf({ form, heritage: her, seed: 61 })).P, M = face("white", "m"); let WING = 0; for (let v = 0, d = 1e9; v < M.length / 3; v++) { const e = Math.hypot(M[v * 3] - 16.6, M[v * 3 + 1] - 82.7, M[v * 3 + 2] - 107.9); if (e < d) { d = e; WING = v; } }
+  const of = (her, form) => 2 * face(her, form)[WING * 3];                                                             // (the head's own millimetres)
   const W = Object.fromEntries(["black", "white", "eastasian", "islander"].map((h) => [h, of(h, "m")])); console.log("nose, mm: " + Object.entries(W).map(([k, v]) => k + " " + v.toFixed(1)).join(", "));
   check(W.black > W.white + 6 && W.islander > W.white + 4 && W.white > 32 && W.black < 50, "x the heritages' noses are as far apart as they were measured");
 }

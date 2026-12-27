@@ -953,10 +953,10 @@
      glasses, earrings, goggles, the face, the hair and its child fit) stays
      right without knowing, and every absolute headSize threshold in the hair
      and child code (S < 0.53 = a child's head) keeps meaning what it meant.
-     0.68 puts the adult at ~6.4 heads (a 28 cm head with its hair on a
-     1.82 m man): still a touch heroic, so a face reads at 30 m, but no
-     longer a caricature. Revert: ?cfg_CHAR_HEAD_DRAW=1 (and LEG_* back). */
-  const HEAD_DRAW = (CBZ.CONFIG && CBZ.CONFIG.CHAR_HEAD_DRAW > 0) ? +CBZ.CONFIG.CHAR_HEAD_DRAW : 0.62;
+     0.58 stands a grown man or woman at ~7.4 of their own heads, which is
+     what people are (7.5); a child's share comes from HEADS_TALL.
+     Revert: ?cfg_CHAR_HEAD_DRAW=1 (and LEG_* back). */
+  const HEAD_DRAW = (CBZ.CONFIG && CBZ.CONFIG.CHAR_HEAD_DRAW > 0) ? +CBZ.CONFIG.CHAR_HEAD_DRAW : 0.58;
   /* THE HEAD IS NOT A CUBE. It is authored in a 0.60 cube (the face, the hair,
      every hat and pair of glasses are fitted to that skull), so drawn as built
      it is as wide and as deep as it is tall; a real head is 2/3 as wide as it
@@ -1459,9 +1459,16 @@
     const nk = p.headSize > 0 ? Math.max(0, Math.min(1, 1 - p.neckDrop / (p.headSize * 0.17))) : 1;
     return p.legUp + p.legLo - 0.02 + p.torsoH * (1 + NECK_LEN * nk * (p.headK || 1) * (p.neckK || 1) / 0.95) - 0.6 * p.neckDrop + p.headSize * (p.headK || 1);
   }
-  // how big a head is drawn (HEAD_DRAW), through childhood: a child's was never
-  // too small on him, so he grows into the grown one's
-  function headKAt(age) { return HEAD_DRAW * lerpN(0.95, 1, cl01((age - 10) / 8)); }
+  /* HOW BIG A CHILD'S HEAD IS: heads tall at an age (chin to crown into stature),
+     as real children measure. (It was one share of the nominal head at every age
+     until it was measured: a girl of seventeen wore a bigger head than the woman
+     she becomes, six to her height.) `crown`: his height, authored units. */
+  const HEADS_TALL = [[0, 4.1], [1, 4.4], [3, 5.3], [5, 5.8], [7, 6.15], [9, 6.55], [11, 6.9], [13, 7.2], [15, 7.4], [18, 7.45]];
+  function headKAt(age, crown, headSize) {
+    let i = 1; while (i < HEADS_TALL.length - 1 && HEADS_TALL[i][0] < age) i++;
+    const a = HEADS_TALL[i - 1], b = HEADS_TALL[i];
+    return crown / (headSize * lerpN(a[1], b[1], cl01((age - a[0]) / (b[0] - a[0]))));
+  }
   function childProfile(build, age) {
     const G = growthAt(age);
     const fem = build === "f";
@@ -1478,17 +1485,18 @@
     // the adult leg grew in the real-proportions passes (LEG_UP): the share
     // ramps toward it through childhood so 17.9 and 18 are the same body
     let legLen = G.ls * (1 + 0.18 * Math.min(1, age / 18)) * stack;
-    let torsoTotal = stack - legLen;
+    let torsoTotal = stack - legLen, headK = HEAD_DRAW;
     /* THE CROWN IS THE GROWTH CHART'S, whatever the head is drawn at. The
-       split above is made on the nominal head; the head is DRAWN at HEAD_DRAW
-       and the neck shows, so legs and torso are scaled together until the
+       split above is made on the nominal head; the head is DRAWN smaller
+       (headKAt) and the neck shows, so legs and torso are scaled together until the
        crown (torsoSpec's own stack, crownOf) lands on G.h of the adult this
        child is growing into: a girl's blends to the woman's stature with her
        shape, so 17.9 and 18 are the same height. */
     {
       const adult = crownOf(ADULT_M) * (1 + (GIRL.statureMul - 1) * tall);
-      const neckUp = 1 + NECK_LEN * G.nk * headKAt(age) * (1 + (GIRL.neckK - 1) * tall) / 0.95;
-      const f = (G.h * adult + 0.02 - headSize * headKAt(age) + 0.6 * neckDrop) / (legLen + torsoTotal * neckUp);
+      headK = headKAt(age, G.h * adult, headSize);
+      const neckUp = 1 + NECK_LEN * G.nk * headK * (1 + (GIRL.neckK - 1) * tall) / 0.95;
+      const f = (G.h * adult + 0.02 - headSize * headK + 0.6 * neckDrop) / (legLen + torsoTotal * neckUp);
       legLen *= f; torsoTotal *= f;
     }
 
@@ -1540,7 +1548,7 @@
     p.headSize = headSize;
     // A young child has no neck: the head sits straight on the shoulders.
     p.neckDrop = neckDrop;
-    p.headK = headKAt(age);
+    p.headK = headK;
     // ...and a rounder head: the skull narrows to the adult's through childhood
     // (in step with headForm: the lids are built for the form's)
     if (age < 12) { p.headX = HEAD_SX_C; p.headZ = 0.94; }
@@ -3687,6 +3695,11 @@
       _neckQ.setFromEuler(_neckE);
       this.matrix.compose(this.position, _neckQ, this.scale);
     }
+    /* A HEAD WITHOUT THOSE PARTS (the grades a crowd wears) turns about the middle of the neck where the collar takes it:
+       its neck goes with it in one piece, and about the head's own middle it swung out through the collar, a centimetre
+       of torn edge on everybody who looked round. */
+    const H = this._columnHead, I = H && H.morphTargetInfluences;
+    if (H && !(I && I.length >= 3) && H.userData.neckAt) { const [y, z] = H.userData.neckAt, m = this.matrix.elements, s = this.scale; m[12] -= y * m[4] + z * m[8]; m[13] += y * s.y - y * m[5] - z * m[9]; m[14] += z * s.z - y * m[6] - z * m[10]; }
     neckWeights(this);
     this.matrixWorldNeedsUpdate = true;
   }
@@ -4048,8 +4061,7 @@
   // joint 8 cm under the neck root, so the trapezius slopes ~22 degrees from
   // the neck to the shoulder point; they were 0.09 / 0.10 under a bigger head)
   // (2026-12-21: the jaw rises to its angle now, which showed 11 cm of neck
-  // under the chin; 2.4 cm of it went into the chest, 0.034 of torsoH,
-  // and a centimetre and a half into a bigger head, HEAD_DRAW 0.58 -> 0.62)
+  // under the chin; 2.4 cm of it went into the chest, 0.034 of torsoH)
   const NECK_LEN = 0.045;          // the head rides this far above the column top (adult, x vs x headK)
   // (the shoulders come DOWN off the neck, 2026-12-21: at 0.119 the top of the
   // deltoid stood level with the neck's root, a coat hanger. A grown man's
@@ -4178,10 +4190,10 @@
     // the trapezius: from the shoulder end up and in to the neck
     const yT0 = shoulderY + Math.sqrt(0.9025 - HOLE_C * HOLE_C) * R, aT0 = AX - HOLE_C * R;
     const tf = Math.min(0.07 * vs * (0.4 + 0.6 * nk), 0.8 * (yN - yT0 - 0.95 * (Rg - R)));
-    const str = 0.58;
+    const str = 0.58, slope = (u) => yT0 + (yN - yT0) * (str * u + (1 - str) * u * u * u);
     for (const u of [0, 0.2, 0.4, 0.6, 0.8, 1]) {
       rows.push({
-        y: yT0 + (yN - yT0) * (str * u + (1 - str) * u * u * u),
+        y: slope(u),
         a: lerpN(aT0, nRx + 0.001 * vs, u),
         zf: lerpN(0.70 * D * shK, nRz + 0.001 * vs, u), zb: lerpN(0.83 * D * shK, nRz + 0.002 * vs, u),
         zc: lerpN(0, nZc, u), n: lerpN(1.9, 2.0, u), tw: u * u,
@@ -4213,7 +4225,7 @@
       arm: LIMB_DEF[0], def: 0, kid: true, soft: ph.soft,
       pec: 0, pecK: ph.soft ? 0.62 : 0.68, bust: 0, bustK: 0.665 - 0.05 * elder,
       belly: 0, scap: ph.scap * (0.4 + 0.6 * kidK), spine: ph.spine * (0.4 + 0.6 * kidK), elder,
-      glute: gluteW, gluteDomeY, gluteBack,
+      glute: gluteW, gluteDomeY, gluteBack, slope,
     };
   }
   /* THE FRONT LEANS BACK FROM THE CHEST TO THE THROAT IN ONE LINE (yA: from which height). */
@@ -5627,6 +5639,8 @@
           let yy = y, q = null; const fr = p.c >= 0; for (let it = 0; it < 3; it++) { q = S.full(Math.min(yy, S.yN)); yy = y + (q.tw || 0) * (fr ? S.tf : -S.tb) * Math.pow(Math.max(0, 1 - Math.min(1, Math.abs(x) / Math.max(q.a, 1e-3))), 0.8); }
           const e = Math.abs(x) / Math.max(q.a, 1e-3); if (e < 1 && y < S.yN + 0.02 * S.vs) { const b = (fr ? q.zf : q.zb) * Math.pow(1 - Math.pow(e, q.n), 1 / q.n) + lerpN((fr ? 0.92 : lerpN(0.56, 0.40, sm01((Math.abs(x) / S.AX - 0.42) / 0.26))) * (spec.off || 0.026), 0.009 * S.vs, sm01((y - S.shoulderY - 0.1 * S.R) / Math.max(0.02, S.yN - S.tf * 0.5 - S.shoulderY))), k = (y - S.base) / S.sp, ft = Math.abs(featZ(S, k, x / Math.max(S.at(y).a, 1e-3), fr ? 1 : -1, 0.5)); const w = sm01((y - S.shoulderY + 2.6 * S.R) / (1.2 * S.R)); z = lerpN(z, fr ? Math.max(z, q.zc + b + ft) : Math.min(z, q.zc - b - ft), w);  if (!fr && y > S.shoulderY - 0.2 * S.R) z = lerpN(z, Math.max(z, q.zc - b), sm01((Math.abs(x) / S.AX - 0.60) / 0.14)); }      // (at the armhole it lies down on him: its edge stood off behind the shoulder and the sky was in it)
         }
+        // (the open neck is cut in the cloth of the front; what came round the side of the neck into it stood there as a loose corner inside the lapel)
+        if (lap && (f === 1 || f === 3) && z > S.nZc + 0.1 * S.nRz && Math.abs(x) < lap.g0 * 2 * lap.xr && y > bb + 0.86 * bh) hole[o] = 1;
         if (armIn && !S.kid) { /* its armholes: sleeveEdge, below */ }
         else if (armIn && jacketArmhole(S, x, y, z, _jp)) hole[o] = 1;
         else if (armIn && jacketPad(S, x, y, z, _jp)) { const z0 = z; x = _jp[0]; y = _jp[1]; z = _jp[2]; if (Math.abs(x) < S.AX - 0.55 * S.R && Math.abs(z) < Math.abs(z0) && z * z0 > 0) z = z0;  else if (z < 0) { const w = sm01((-z / S.R - 0.35) / 0.35) * sm01((y - S.shoulderY + 0.3 * S.R) / (0.5 * S.R)); z *= 1 - 0.13 * w; y -= 0.05 * S.R * w; } }      // (its hind edge goes in under the sleeve head)
@@ -5779,7 +5793,7 @@
         N.setXYZ(i, nx / l, ny / l, nz / l);
       }
     }
-    if (!S.kid && lod < 2 && part !== "pelvis" && part !== "collar" && part !== "waist") rollOver(S, g, Fc, Uq, oy);
+    if (lod < 2 && part !== "pelvis" && part !== "collar" && part !== "waist") rollOver(S, g, Fc, Uq, oy);
     if (armIn && !S.kid && lod < 2) {
       // (a jacket's front and back are lit as the sleeve head where they lie on it)
       const N = g.attributes.normal;
@@ -6473,7 +6487,8 @@
     let rows = 1; while (cp[rows * RV * 3 + 1] * len > -0.62 * R) rows++;
     for (let i = 0; i < rows; i++) for (let j = 0; j < RV; j++) {
       const o = (i * RV + j) * 3, y = cp[o + 1] * len, last = i === rows - 1, d = last ? -0.0035 * S.vs : headPad(S, y, side * (hang * cp[o] - out * y / R));
-      const x = cp[o] * R + cn[o] * d, z = cp[o + 2] * R + cn[o + 2] * d; P.push(x, y + cn[o + 1] * d, z); N.push(cn[o], cn[o + 1], cn[o + 2]);
+      const x = cp[o] * R + cn[o] * d, z = cp[o + 2] * R + cn[o + 2] * d; P.push(x, y + cn[o + 1] * d, z);
+      const nx = cn[o] / R, ny = cn[o + 1] / len, nz = cn[o + 2] / R, nl = Math.hypot(nx, ny, nz) || 1; N.push(nx / nl, ny / nl, nz / nl);      // (the arm is cut one long and one wide: its slopes are the drawn arm's, or the shoulder is lit as if it lay flatter than the sleeve)
       keep.push(side * (hang * x - out * P[P.length - 2]) >= -CAP_IN * R ? 1 : 0);
       const uv = fixed || (paint ? paint.fn(CAP_FACE[(j / (n + 1)) | 0], (j % (n + 1)) / n, 0.88) : [0, 0]); U.push(uv[0], uv[1]);
     }
@@ -6993,7 +7008,7 @@
     head.position.y = headSize / 2; head.scale.setScalar(hk); head.castShadow = true;
     head.name = "head";
     neck.add(head);
-    neck._columnHead = head;
+    neck._columnHead = head; head.userData.neckAt = [-0.11 * hk, HEAD_FORMS[headForm(P)].column[2] * hk + head.position.z];      // (where the collar holds it, in the neck's own frame)
     // FACE SCALE NODES. `face` has its origin at the chin (a beard, what hangs
     // in a mouth's corner); `eyesNear` (balls, brows, lashes, teeth) and
     // `eyesFar` (a crowd's eyes) have the head's own. All are scaled by

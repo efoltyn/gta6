@@ -458,9 +458,10 @@
       if (!best) return null; const l = Math.hypot(best[3], best[4], best[5]) || 1; return [x + best[3] / l * off, y + best[4] / l * off, best[2] + best[5] / l * off];
     };
     const ray = (y, th) => out(0, y, 0, Math.sin(th), 0, Math.cos(th), 1);
+    const upTo = (x, y, z) => (J.length ? out(x, y, z, 0, 1, 0, 0.09) : -1);
     const back = (x, y) => { const z = B.ch.torsoBackZ ? B.ch.torsoBackZ(x, y) : -B.reach(y, Math.PI); if (!J.length) return z; const h = out(x, y, z + 0.02, 0, 0, -1, 0.14); return h >= 0 ? z + 0.02 - h : z - 0.02; };
     const neck = (th, h, off) => { const q = at(th, 0, 0), y = q[1] + h; return [Math.sin(th) * (S.nRx + 0.0015 + off), y, S.nZc + Math.cos(th) * (S.nRz + 0.0015 + off)]; };
-    return (B._cloth = { ok: cols.length > 8, at, neck, front, back, ray, face, lie, over: J.length > 0, spec: jm && jm.visible ? jm.userData.torsoPart : null });
+    return (B._cloth = { ok: cols.length > 8, at, neck, up: upTo, front, back, ray, face, lie, over: J.length > 0, spec: jm && jm.visible ? jm.userData.torsoPart : null });
   }
   const mid3 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
   /* up: how high it stands, down: how wide the leaf is behind, pt: how much wider at its two
@@ -498,24 +499,34 @@
     const S = B.S, m = B.m, C = clothOf(B), sp = C.spec, was = M.cloth; if (!C.ok) return null; M.cloth = false;
     const L = sp && sp.lapel, box = sp && sp.box, over = C.over, xr = L ? L.xr : 0.8 * (S.W + 0.03 * S.vs), x0 = (L ? L.g0 : 0.215) * 2 * xr, x1 = o.x1 != null ? o.x1 * m : 0.004 * m;
     const yRow = (r) => (box ? box.y + box.h / 2 - r * box.h : S.neckY - r * 0.95 * S.vs), yA = yRow(0.105), yB = o.to != null ? S.shoulderY - o.to * m : yRow(L ? L.yb : 0.74);
-    const NB = 13, NV = 13, up = (o.up != null ? o.up : 0.022) * m, hi = o.hi || 0, path = [];      // (hi: that much further off the coat, a broad heavy collar)
-    let gs = 1.2; { const s0 = Math.min(0.985, x0 / (S.nRx + 0.0275)); gs = Math.asin(s0); }
-    for (let i = 0; i <= NB; i++) path.push({ th: lerp(Math.PI, gs + 0.02, i / NB), w: (o.back || 0.044) * m + (o.wc || 0.012) * m * sm01((i / NB - 0.55) / 0.45), n: 1 });
-    const notch = o.peak ? 0 : 1;
-    for (let i = 0; i <= NV; i++) { const t = i / NV, v = i === 0 ? 0 : Math.pow(t, 1.15), e = i <= 2 ? (o.wc2 || 0.052) * m * (i === 2 ? 0.92 : 1) : i === 3 ? (notch ? 0.030 : 0.050) * m : lerp(o.w * m, 0.004 * m, Math.pow((t - 4 / NV) / (1 - 4 / NV), 1.55)); path.push({ x: lerp(x0, x1, v), y: lerp(yA, yB, v), w: e, rise: i === 4 ? (o.peak ? 0.030 : 0.012) * m : i < 3 ? -0.010 * m : 0, n: 0 }); }
-    for (const s of [-1, 1]) {
-      const R = [[], [], [], [], []], put = (r, p, k) => R[r].push([p[0] * s, p[1], p[2], dim(o.hex, k), 0.08, 0]);
+    const NB = 13, NV = 13, NJ = 3, up = (o.up != null ? o.up : 0.022) * m, hi = o.hi || 0, path = [];      // (hi: that much further off the coat, a broad heavy collar)
+    let gs = 1.2; { const s0 = Math.min(0.985, x0 / (S.nRx + 0.018)); gs = Math.asin(s0); }
+    const notch = o.peak ? 0 : 1, xs = Math.min(x0, Math.sin(gs + 0.02) * (S.nRx + 0.018)), w0 = (o.wc2 || 0.052) * m;      // (the jacket is cut wider than a slim neck: the lapel begins where the collar ends, not out at the cut)
+    // where on the shoulder (angle round the neck, way down from it) the coat is at x, y in front
+    const find = (x, y) => { const z = C.front(x, y, over), th = Math.atan2(x, z - S.nZc); let b = 0, d = 9; for (let q = 0; q < 0.17; q += 0.004) { const p = C.at(th, q, 0, over), e = Math.hypot(p[0] - x, p[1] - y, p[2] - z); if (e < d) { d = e; b = q; } } return [th, b]; };
+    // how high the coat itself comes up beside the neck
+    const rim = (th) => { const y0 = C.neck(th, 0, 0)[1] - 0.02; let y = y0; for (let r = 0.008; r < 0.022; r += 0.001) { const h = C.up(Math.sin(th) * (S.nRx + r), y0, S.nZc + Math.cos(th) * (S.nRz + r)); if (h > 0) y = Math.max(y, y0 + h); } return y; };
+    const inn = find(xs, yA), end = find(xs + w0, yA - 0.010 * m), wn = ((o.back || 0.044) + (o.wc || 0.012)) * m;
+    /* THE COLLAR lies against the shirt's and on the coat's own shoulder (which comes up the neck a little way):
+       it stands behind, runs down round the side and over the collar bone, and is the lapel's fold from there. */
+    for (let i = 0; i <= NB; i++) { const v = i / NB, f = sm01((v - 0.35) / 0.5), th = lerp(Math.PI, gs + 0.02, v); path.push({ th, f, s: 0.009, to: th + 0.06 * Math.min(1, v * 3), so: (o.back || 0.044) * m + (o.wc || 0.012) * m * sm01((v - 0.55) / 0.45), n: 1, j: 0 }); }
+    for (let i = 1; i < NJ; i++) { const v = i / NJ; path.push({ th: lerp(gs + 0.02, inn[0], v), f: 1, s: lerp(0.009, inn[1], v), to: lerp(gs + 0.08, end[0], v), so: lerp(wn, end[1], v), n: 1, j: v }); }
+    const NF = path.length;
+    for (let i = 0; i <= NV; i++) { const t = i / NV, v = i === 0 ? 0 : Math.pow(t, 1.15), e = i <= 2 ? w0 * (i === 2 ? 0.92 : 1) : i === 3 ? (notch ? 0.030 : 0.050) * m : lerp(o.w * m, 0.004 * m, Math.pow((t - 4 / NV) / (1 - 4 / NV), 1.55)); path.push({ x: lerp(xs, x1, v), y: lerp(yA, yB, v), w: e + lerp(x0 - xs, 0, v), rise: i === 4 ? (o.peak ? 0.030 : 0.012) * m : i < 3 ? -0.010 * m : 0, n: 0 }); }
+    {                                       // (one strip of cloth, from one button up round the neck to the other)
+      const R = [[], [], [], [], []], put = (r, p, k) => R[r].push([p[0], p[1], p[2], dim(o.hex, k), 0.08, 0]);
       for (let i = 0; i < path.length; i++) {
         const q = path[i];
         if (q.n) {
-          const th = q.th, top = C.neck(th, up, 0.026), leaf = C.at(th + 0.06, q.w, 0.005 + hi, over);
-          put(0, C.neck(th, -0.012 * m, 0.022), 0.55); put(1, top, 1.06); put(2, mid3(C.at(th, q.w * 0.5, 0.015 + hi * 2, over), mid3(top, leaf, 0.5), 0.4), 1); put(3, leaf, 0.97); put(4, C.at(th + 0.06, q.w - 0.006 * m, -0.004, over), 0.4);
+          const on = C.at(q.th, q.s, lerp(0.001, 0.016, q.j) + hi, over), top = mid3(C.neck(q.th, up, 0.022), [on[0], on[1] + up * 0.20 * (1 - q.j), on[2]], q.f), nk = C.neck(q.th, 0, 0.007), leaf = C.at(q.to, q.so, 0.005 + hi, over), half = C.at((q.th + q.to) / 2, (q.s * q.f + q.so) / 2, 0.015 + hi * 2, over);
+          if (!q.j) top[1] = Math.max(top[1], Math.min(rim(q.th) + 0.007, on[1] + up * 1.2));
+          put(0, mid3(C.neck(q.th, -0.012 * m, 0.018), mid3([nk[0], top[1] - 0.001, nk[2]], C.at(q.th, q.s - 0.006, -0.004, over), q.j), q.f), 0.55); put(1, top, 1.06); put(2, mid3(half, mid3(top, leaf, 0.5), 0.4), 1); put(3, leaf, 0.97); put(4, C.at(q.to, q.so - 0.006 * m, -0.004, over), 0.4);
         } else {
-          const z = (x, y, up2) => C.front(x, y, over) + up2, xa = q.x, xo = xa + q.w, ym = q.y + (q.rise || 0), b = i === NB + 1 ? 1 : 0;
-          put(0, [xa - 0.004 * m, q.y, z(xa, q.y, 0) - 0.010], 0.55); put(1, [xa - 0.002 * m, q.y + b * 0.010 * m, z(xa, q.y, (i < NB + 6 ? 0.020 : 0.010) + hi)], 1.06); put(2, [lerp(xa, xo, 0.55), lerp(q.y, ym, 0.5), z(lerp(xa, xo, 0.55), q.y, 0.016 + hi)], 1.0); put(3, [xo, ym, z(xo, ym, 0.0115 + hi)], 0.97); put(4, [xo - 0.003 * m, ym - 0.002 * m, z(xo - 0.003 * m, ym, -0.004)], 0.4);
+          const z = (x, y, up2) => C.front(x, y, over) + up2, xa = q.x, xo = xa + q.w, ym = q.y + (q.rise || 0), b = i === NF ? 1 : 0;
+          put(0, [xa - 0.004 * m, q.y, z(xa, q.y, 0) - 0.010], 0.55); put(1, [xa - 0.002 * m, q.y + b * 0.010 * m, z(xa, q.y, (i < NF + 5 ? 0.020 : 0.010) + hi)], 1.06); put(2, [lerp(xa, xo, 0.55), lerp(q.y, ym, 0.5), z(lerp(xa, xo, 0.55), q.y, 0.016 + hi)], 1.0); put(3, [xo, ym, z(xo, ym, 0.0115 + hi)], 0.97); put(4, [xo - 0.003 * m, ym - 0.002 * m, z(xo - 0.003 * m, ym, -0.004)], 0.4);
         }
       }
-      if (s > 0) M.sheet(R, false); else M.sheet(R.slice().reverse(), false);
+      M.sheet(R.map((r) => r.slice(1).reverse().map((q) => [-q[0], q[1], q[2], q[3], q[4], q[5]]).concat(r)), false);
     }
     M.cloth = was; return { yB, front: C.front, over };
   }
@@ -849,7 +860,8 @@ furhood: { tint: true, build(M, B) {
 jabot: { tint: true, build(M, B) { const m = B.m, C = clothOf(B); if (!C.ok) return; const c = C.at(0, 0, 0.004); for (const s of [-1, 1]) { const x = s * 0.018 * m, y = c[1] - 0.085 * m; bar(M, [x * 0.55, c[1] - 0.002 * m, C.neck(0, 0, 0.052)[2]], [x, y, C.face(x, y) + 0.060], 0.027 * m, 0.004 * m, 0xffffff); } } },
     // fur, to the elbow, over a dress
     furshrug: { tint: true, build(M, B) { const was = GRIME_K; GRIME_K = 0; const rows = shawl(M, B, { hex: 0xffffff, back: 0.27, side: 0.20, front: 0.17, open: 0.36, pinned: 0.35, torn: 0, seed: 4, dirt: 0, rows: 4, cols: 30 }); GRIME_K = was; for (const r of [2, 4, 6, 8]) if (rows[r]) M.cord(rows[r].map((q) => [q[0], q[1], q[2]]), (i) => 0.024 * B.m * (0.7 + 0.6 * hash(i, r)), (i, k) => dim(0xffffff, 0.72 + 0.4 * hash(i * 5 + k, r)), 5); } },
-    handbag: { tint: true, build(M, B) { hipBag(M, B, 0.62, { kind: "handbag", sling: 1, hex: 0xffffff, y: 0.045 }, 0.0085, 0x9a9a9a); }, load: { id: "hb", kg: 2.2, side: 1 } },
+    // (behind her arm, on her lap when she sits: before the hip it lay where the arm hangs, and her fingers came out of the skirt under it)
+    handbag: { tint: true, build(M, B) { hipBag(M, B, B.seated ? 0.45 : 2.50, { kind: "handbag", sling: 1, hex: 0xffffff, y: 0.045 }, 0.0085, 0x9a9a9a); }, load: { id: "hb", kg: 2.2, side: 1 } },
     bumbag: { tint: true, build(M, B) { const m = B.m, S = B.S; beltOf(M, B, 0x1b1c20, 0.012); for (const [w, d, k] of [[0.20, 0.050, 0.85], [0.17, 0.075, 1]]) { const a = B.out(S.pTop + 0.012 * m, 0.25, 0.03), b = B.out(S.pTop - 0.085 * m, 0.25, 0.03); bar(M, a, b, w * m, d * m, dim(0xffffff, k)); } } },
     pack: { tint: true, build(M, B) { packOn(M, B, { hex: 0xffffff, trim: 0x5c5c5c, padHex: 0x7d7d7d, webHex: 0x444444 }); }, load: { id: "bp", kg: 7, side: 0 } },
     // a jumper by its sleeves, over the shoulders
@@ -999,8 +1011,8 @@ jabot: { tint: true, build(M, B) { const m = B.m, C = clothOf(B); if (!C.ok) ret
       const h0 = onBelt(B, -1.72, 0.045, 0.045), h1 = onBelt(B, -1.72, -0.245, 0.050); bar(M, h0, h1, 0.022 * m, 0.020 * m, 0xb98a4a); bar(M, [h0[0], h0[1] + 0.012 * m, h0[2] - 0.055 * m], [h0[0], h0[1] + 0.012 * m, h0[2] + 0.060 * m], 0.026 * m, 0.024 * m, 0x7d848c);       // the hammer in its loop
       const t = onBelt(B, 1.62, -0.030, 0.045); bar(M, [t[0], t[1] + 0.034 * m, t[2]], [t[0], t[1] - 0.034 * m, t[2]], 0.066 * m, 0.036 * m, 0xe0b81e);                                                                      // the tape
     } },
-    medbag: { load: { id: "sb", kg: 5, side: -1 }, build(M, B) { hipBag(M, B, -2.50, { kind: "medbag", sling: 1, L: 0.34, W: 0.15, H: 0.23, y: 0.03 }, 0.020, 0x1e2024); } },
-    satchel: { load: { id: "sb", kg: 5, side: -1 }, build(M, B) { hipBag(M, B, -2.55, { kind: "satchel" }, 0.016, 0x5b3c20); } },
+    medbag: { load: { id: "sb", kg: 5, side: -1 }, build(M, B) { hipBag(M, B, B.seated ? -0.50 : -2.50, { kind: "medbag", sling: 1, L: 0.34, W: 0.15, H: 0.23, y: 0.03 }, 0.020, 0x1e2024); } },
+    satchel: { load: { id: "sb", kg: 5, side: -1 }, build(M, B) { hipBag(M, B, B.seated ? -0.50 : -2.55, { kind: "satchel" }, 0.016, 0x5b3c20); } },
     airtank: { build(M, B) {
       const S = B.S, m = B.m, z = -B.reach(S.shoulderY - 0.12 * m, Math.PI) - 0.075 * m, rows = [], N = 12;
       for (const [y, r] of [[S.pTop + 0.02 * m, 0.03], [S.pTop + 0.045 * m, 0.066], [S.shoulderY - 0.10 * m, 0.068], [S.shoulderY - 0.055 * m, 0.05], [S.shoulderY - 0.035 * m, 0.022], [S.shoulderY + 0.005 * m, 0.020]]) rows.push(Array.from({ length: N }, (_, k) => [Math.sin(k / N * TAU) * r * m, y, z + Math.cos(k / N * TAU) * r * m, r < 0.03 ? 0x9aa0a6 : dim(0xd8b414, 0.88 + 0.12 * Math.cos(k / N * TAU)), 0, 0]));
@@ -1178,7 +1190,7 @@ jabot: { tint: true, build(M, B) { const m = B.m, C = clothOf(B); if (!C.ok) ret
     const sewn = SEWN.test(kind), jm = sewn && ch._jacketMesh && ch._jacketMesh.visible ? ch._jacketMesh.userData.torsoPart : null;
     const key = B.S.key + "|" + kind + "|" + B.m.toFixed(3) + (jm ? "|j" + jm.key : "") + ((B.sk = /belt/.test(kind) && ch._skirtMesh && ch._skirtMesh.visible ? 0.027 : 0) ? "|sk" : "") + (seated ? "|sat" : "");
     if (GEO[key]) return GEO[key];
-    const M = new Mesh();
+    const M = new Mesh(); B.seated = !!seated;                  // (a bag on the hip is on the lap then)
     K.build(M, B);
     /* A COAT HANGS PLUMB. Whoever wears this kind is bent over by `bent` rad
        (city/outfits.js gives him the coat and the back together), and the coat
