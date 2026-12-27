@@ -219,12 +219,12 @@
       const lot = rec.lot; if (!lot || lot.metroHome || rec.isPublic) continue;
       const land = rec.category === "land" || lot.isLandParcel, home = rec.category === "residence";
       if (!(land && !lot.survey || home && (rec.homeListed || Z.onMarket(rec)) || rec.category === "commercial" && town.has(lot) && Z.canBuyLot(lot))) continue;
-      out.push({ key: key(lot), id: "zl:" + rec.id, name: rec.name, address: rec.address, badge: land ? "LAND" : home ? "HOME" : "BIZ", x: lot.cx, z: lot.cz, view: land ? null : view(lot, 1.6) });
+      out.push({ key: key(lot), id: "zl:" + rec.id, name: rec.name, address: rec.address, badge: land ? "LAND" : home ? "HOME" : "BIZ", x: lot.cx, z: lot.cz });
     }
     const spots = S && S.spots ? S.spots() || [] : [];
-    for (const s of spots) if (s.prop) out.push({ key: idKey("st:" + s.prop.id), id: "st:" + s.prop.id, name: s.prop.name, badge: s.prop.kind === "hangar" ? "HANGAR" : s.prop.kind === "compound" ? "VAULT" : "GARAGE", x: s.x, z: s.z, view: null });
+    for (const s of spots) if (s.prop) out.push({ key: idKey("st:" + s.prop.id), id: "st:" + s.prop.id, name: s.prop.name, badge: s.prop.kind === "hangar" ? "HANGAR" : s.prop.kind === "compound" ? "VAULT" : "GARAGE", x: s.x, z: s.z });
     const mt = CBZ.cityMegaTower ? CBZ.cityMegaTower() : null;
-    if (mt && mt.hangar) out.push({ key: idKey("spire:hangar"), id: "spire:hangar", name: "Spire Deck Hangar", badge: "HANGAR", x: mt.hangar.x || 0, z: mt.hangar.z || 0, view: null });
+    if (mt && mt.hangar) out.push({ key: idKey("spire:hangar"), id: "spire:hangar", name: "Spire Deck Hangar", badge: "HANGAR", x: mt.hangar.x || 0, z: mt.hangar.z || 0 });
     return out;
   }
 

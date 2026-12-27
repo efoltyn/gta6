@@ -382,14 +382,17 @@
   function makePrint() {
     if (Print.mat) return;
     /* THE SHEET IS KEPT as a canvas and painted a cell at a time: a card that
-       changes needs its own photograph only, never everybody's. Four megabytes
-       on a phone (what the old sheet of cartoons weighed). */
-    const S = CBZ.isMobileDevice ? 0.7 : 1, c = document.createElement("canvas");
-    c.width = Math.round(AW * S); c.height = Math.round(AH * S);
+       changes needs its own photograph only, never everybody's. So core/
+       texfree.js is told to leave it alone: neither shrunk to a wall poster's
+       size on a phone nor given back once it is on the card (the next card
+       painted would be alone on a blank sheet). Three megabytes on a phone. */
+    const S = CBZ.deviceClass === "phone" ? 0.6 : CBZ.isMobileDevice ? 0.7 : 1, c = document.createElement("canvas");
+    c.width = Math.round(AW * S); c.height = Math.round(AH * S); c._cbzKeepSize = true;
     Print.canvas = c; Print.g = c.getContext("2d");
     if (Print.g) { Print.g.scale(c.width / AW, c.height / AH); Print.g.imageSmoothingQuality = "high"; paintFixed(); }
     const t = Print.tex = new THREE.CanvasTexture(c), R = CBZ.renderer;
     if (R && THREE.SRGBColorSpace && R.outputColorSpace === THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
+    if (CBZ.texKeep) CBZ.texKeep(t);
     try { t.anisotropy = R && R.capabilities ? Math.min(8, R.capabilities.getMaxAnisotropy()) : 4; } catch (e) {}
     // (a sheet lies half a millimetre over its card or board: from across the
     // street the depth buffer cannot tell the two apart, and the paper won)
@@ -830,7 +833,7 @@
       const me = q === b, tall = st > 7, col = me ? C.green : tall ? 0x4a6478 : WALLS[(n * 7) % 6], y = 0.0056;
       k.box(m.x, y + h / 2, m.z, m.w, h, m.d, col, tall ? "gloss" : "solid");
       // a line of glass (or, on a glass tower, a floor plate) at every storey, no closer than reads
-      const lines = Math.min(16, st), stp = h / lines;
+      const lines = Math.min(CBZ.isMobileDevice ? 4 : tall ? 9 : 6, st), stp = h / lines;
       for (let i = 0; i < lines; i++) { if (tall) k.box(m.x, y + i * stp, m.z, m.w + 0.003, 0.0022, m.d + 0.003, 0xe8e6de); else if (!me) k.box(m.x, y + (i + 0.55) * stp, m.z, m.w + 0.0012, stp * 0.36, m.d + 0.0012, 0x3d4d5c, "gloss"); }
       if (st <= 2 && whole && (l.kind === "residence" || q.kind === "residence" || l.residential) && !me) {
         const rx = m.w >= m.d; gable(k, m.x, y + h, m.z, (rx ? m.w : m.d) + 0.006, (rx ? m.d : m.w) + 0.006, Math.min(m.w, m.d) * 0.3, ROOFS[n % 3], rx);

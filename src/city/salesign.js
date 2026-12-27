@@ -218,7 +218,7 @@
   }
   function canvasMat(w, h, paint, name) {
     let t;
-    if (CBZ.lazyCanvasTexture) t = CBZ.lazyCanvasTexture(w, h, paint, { name: name });
+    if (CBZ.lazyCanvasTexture) t = CBZ.lazyCanvasTexture(w, h, paint, { name: name, read: "board" });   // (read from the kerb: a phone gives it more than a poster)
     else { const c = document.createElement("canvas"); c.width = w; c.height = h; paint(c.getContext("2d")); t = new THREE.CanvasTexture(c); }
     t.anisotropy = 4;
     return new THREE.MeshLambertMaterial({ map: t });
