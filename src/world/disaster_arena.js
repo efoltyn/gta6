@@ -2288,6 +2288,7 @@
         sc.set(s * (0.8 + rng2() * 0.6), s * (0.42 + rng2() * 0.45), s * (0.8 + rng2() * 0.6));
         ee.set(rng2() * 3.1, rng2() * 6.28, rng2() * 3.1);
         qq.setFromEuler(ee);
+        if (y > OCEAN_Y - 0.4) sc.set(0, 0, 0);          // (a rock of the sea bed: the quay and the piers are ground too, and seven stood on the quay)
         pv.set(x, y + sc.y * 0.24, z);
         m4.compose(pv, qq, sc);
         rocks.setMatrixAt(i, m4);

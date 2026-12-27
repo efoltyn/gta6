@@ -33,6 +33,7 @@
   const CBZ = window.CBZ;
   if (!CBZ || !window.THREE || !CBZ.islesLife) return;
   const THREE = window.THREE, g = CBZ.game, G = CBZ.islesGoods, L = CBZ.islesLife, ease = G.ease, wrap = G.wrap;
+  const M = CBZ.islesMoves;
   const clamp = function (v, a, b) { return v < a ? a : v > b ? b : v; };
   const hash = function (a, b, c) { return CBZ.hash01 ? CBZ.hash01(a, b, c) : (((a * 73856093) ^ (b * 19349663) ^ (c * 83492791)) >>> 0) / 4294967296; };
   function near(x, z, r) { return L.near(x, z, r); }
@@ -123,7 +124,7 @@
       Q.net = netMesh(X(97.6), X(104), top, Z(-5.2)); grp.add(Q.net);
     }
     // the keeper's chair and his line, at the foot of the light
-    const H = A.harbour || (CBZ.island && CBZ.island.harbour), lt = H && (H.light || H.lighthouse);
+    const H = L.harbour(A), lt = H && H.lighthouse;
     if (lt) {
       const crest = G.floorY(lt.x + 3.1, lt.z - 1.0, 3); Q.light = { x: lt.x, z: lt.z, y: crest, face: Math.atan2(A.center.x - lt.x, A.center.z - lt.z), chair: { x: lt.x + 3.1, z: lt.z - 1.0 } };
       const c = Q.light.chair, y = G.floorY(c.x, c.z, crest + 0.5); Q.light.cy = y;
@@ -264,7 +265,7 @@
   const TRIP = { out: 5.0, home: 10.45, net: 12.2, bar: 16.6, bed: 22 };
   let F = null;
   const HULL = { key: "skiff", loa: 5.5, beam: 1.9 };
-  const BERTH = [72, 1.92], WAY = [[73, 2.4], [77.5, 7], [77, 17], [69, 28], [54, 34], [30, 40], [-6, 52], [-60, 98], [-190, 235], [-400, 500]];
+  const HOMEX = 65.6, BERTH = [72, 1.92], WAY = [[73, 2.4], [77.5, 7], [77, 17], [69, 28], [54, 34], [30, 40], [-6, 52], [-60, 98], [-190, 235], [-400, 500]];
   function makeBoat(x, z, h) {
     const m = CBZ.marineHulls.build(HULL.key); if (!m) return null; const grp = new THREE.Group(); grp.name = "isle-boat"; grp.userData.dynamic = true; grp.add(m); Q.grp.add(grp);
     return { group: grp, x: x, z: z, h: h, v: 0, yr: 0, items: [], ride: {} };
@@ -272,7 +273,7 @@
   function ride(b, dt) {
     const o = CBZ.waterRideAt ? CBZ.waterRideAt(b.x, b.z, { heading: b.h, len: HULL.loa, beam: HULL.beam }, b.ride) : null, y = o && isFinite(o.y) ? o.y : CBZ.survSeaHeightAt ? CBZ.survSeaHeightAt(b.x, b.z) : Q.A.oceanY;
     const k = b.y == null ? 1 : 1 - Math.exp(-9 * dt); b.y = b.y == null ? y : b.y + (y - b.y) * k; const plane = clamp(b.v / 9, 0, 1), px = (o && o.pitch) || 0, rz = (o && o.roll) || 0;
-    b.px = (b.px || 0) + (clamp(px, -0.2, 0.2) * 0.6 - plane * 0.075 - (b.px || 0)) * k; b.rz = (b.rz || 0) + (clamp(rz, -0.2, 0.2) * 0.6 + clamp(b.yr * b.v * 0.03, -0.2, 0.2) - (b.rz || 0)) * k;
+    b.px = (b.px || 0) + (-clamp(px, -0.2, 0.2) * 0.6 - plane * 0.075 - (b.px || 0)) * k; b.rz = (b.rz || 0) + (clamp(rz, -0.2, 0.2) * 0.6 + clamp(-b.yr * b.v * 0.03, -0.2, 0.2) - (b.rz || 0)) * k;
     b.group.position.set(b.x, b.y + plane * 0.05, b.z); b.group.rotation.set(b.px, b.h, b.rz, "YXZ"); b.group.updateMatrixWorld(true);
     if (b.v > 0.8 && CBZ.waterWakeFor && near(b.x, b.z, 320)) { try { CBZ.waterWakeFor(b, dt, { x: b.x, z: b.z, speed: b.v, heading: b.h, loa: HULL.loa, beam: HULL.beam, kind: "boat" }); } catch (e) {} }
   }
@@ -304,8 +305,8 @@
       for (let i = 0; i < 2; i++) { const p = c[i]; if (!p || (g.isleDead || {})["folk:" + p.id] != null) continue; if (p.ped) L.letGone(p); if (!L.body(p, F.b.x, F.b.z, 0)) continue; p.held = true; n++; if (i === 0) seat(p, 0.10, 0.145, -1.42, 0, true); else seat(p, 0.0, 0.145, 0.10, 0, true); }
       if (!n) { F.b.group.parent.remove(F.b.group); F.b = null; F.state = "lost"; return; }
       catchAboard(6); F.state = "in"; F.it = (function* () {
-        const pts = WAY.slice(0, -1).reverse().map(world); pts.splice(pts.length - 3, 3); pts.push([Q.X(68), Q.Z(24)], [Q.X(63.5), Q.Z(13)], [Q.X(64.2), Q.Z(5.5)], [Q.X(67.2), Q.Z(2.5)]);
-        yield* sail(F.b, pts, 8.5); yield* moor(F.b, Q.X(BERTH[0]), Q.Z(BERTH[1]), Math.PI / 2, 3.2); snd("thud", F.b.x, F.b.z); F.state = "unload";
+        const pts = WAY.slice(0, -1).reverse().map(world); pts.splice(pts.length - 3, 3); pts.push([Q.X(67), Q.Z(23)], [Q.X(66.6), Q.Z(13)], [Q.X(68.2), Q.Z(6)]);
+        yield* sail(F.b, pts, 8.5); yield* moor(F.b, Q.X(BERTH[0]), Q.Z(BERTH[1]), Math.PI / 2, 4.6); snd("thud", F.b.x, F.b.z); F.state = "unload";
       })();
     }
     if (F.state === "berth" && h >= TRIP.out && h < TRIP.home && F.b && F.go) { F.state = "leaving"; F.go = false; F.it = (function* () { yield* sail(F.b, WAY.map(world), 8, { stop: false }); for (const p of crew()) if (p) { p.held = false; if (p.ped) L.letGone(p); } for (const it of F.b.items) G.remove(it); F.b.group.parent.remove(F.b.group); F.b = null; F.state = "out"; })(); }
@@ -314,16 +315,13 @@
     if (F.it) { const r = F.it.next(dt); if (r.done) F.it = null; }
     if (F.b) ride(F.b, dt);
   }
-  // up out of the boat over the coping: a hand on the stone, a knee, and standing
-  function* ashore(p, x) {
-    const q = p.ped; if (!q) return; const y0 = q.group.getWorldPosition(new THREE.Vector3()); if (q._npcAttached) CBZ.npcLife.detach(q, { parent: Q.A.root, state: "idle" }); q._noTurn = false; q.controlled = true; q._occupyY = 1; const z1 = Q.Z(-0.75), top = Q.top;
-    if (q.char) q.char.pose = "table"; for (let t = 0; t < 1;) { const dt = yield; t = Math.min(1, t + dt / 1.15); const u = ease(t), up = ease(clamp(t / 0.62, 0, 1)); q.moveOrder = null; q.state = "idle"; q.pos.set(y0.x + (x - y0.x) * u, y0.y + (top + 0.22 * Math.sin(Math.PI * clamp((t - 0.45) / 0.55, 0, 1)) - y0.y) * up, y0.z + (z1 - y0.z) * ease(clamp((t - 0.25) / 0.75, 0, 1))); q.group.rotation.y = Math.PI; if (q.char) q.char.crouch = t > 0.35 && t < 0.8; }
-    if (q.char) { q.char.pose = null; q.char.crouch = false; } q.pos.y = top; q._occupyY = 0;
-  }
+  // over her rail and the coping, up or down (isles_moves.js); then he is the quay's, or hers
+  function step(p, b, x, up, lx, lz, yaw) { return M.over(p, { boat: b.group, rail: HULL.beam / 2, deck: 0.145, gunwale: 0.64, x: x, edge: Q.Z(0.6), top: Q.top, grp: Q.grp, root: Q.A.root, up: up, lx: lx, lz: lz, yaw: yaw }); }
+  function* ashore(p, x, b) { return yield* step(p, b || F.b, x, true); }
   function* aboard(p, lx, lz, sit) {
-    const x = Q.X(BERTH[0]) + lz; yield* L.walk(p, x, Q.Z(-0.6), { stop: 0.25, face: 0 }); const q = p.ped; q._occupyY = 1; const s = q.pos.clone(), e = new THREE.Vector3();
-    for (let t = 0; t < 1;) { const dt = yield; t = Math.min(1, t + dt / 1.0); e.set(lx, 0.145, lz).applyMatrix4(F.b.group.matrixWorld); const u = ease(t); q.moveOrder = null; q.state = "idle"; q.pos.set(s.x + (e.x - s.x) * u, s.y + (e.y - s.y) * u + 0.35 * Math.sin(Math.PI * u) * (1 - u), s.z + (e.z - s.z) * u); if (q.char) q.char.crouch = t > 0.55; }
-    if (q.char) q.char.crouch = false; q._occupyY = 0; seat(p, lx, 0.145, lz, 0, sit);
+    const b = F.b, x = b.x + lz; yield* L.walk(p, x, Q.Z(-0.75), { stop: 0.14, face: Math.PI });
+    if (!(yield* step(p, b, x, false, lx, lz, b.h))) return false;
+    return yield* M.into(p, b.group, sit ? { x: lx, y: 0.145, z: lz, yaw: 0, cushionH: 0.30, floorBelow: 0 } : { x: lx, y: 0.145, z: lz, yaw: 0, pose: "stand", state: "idle" }, 0.6);
   }
   function paidHand() { const s = L.person("skipper:" + Q.id); L.earn(9); if (!s) return; const n = (L.knows(s.id, "carried") | 0) + 1; L.knows(s.id, "carried", n); L.like(s.id, 0.6); if (s.ped) L.say(s, n === 1 ? "Obliged. Nine a crate." : n === 6 ? "You work. I will remember it." : "Good.", { act: "thanks" }); }
   function landUse(it) { return { label: "Carry", after: function () { it.own = "job"; it.job = true; it.t0 = Q.t; it.use = function (q) { return { label: "Carry" }; }; Q.jobs.push(it); } }; }
@@ -332,14 +330,14 @@
   function netting(p, x) { return function* () { const nx = Q.X(x); yield* L.walk(p, nx, Q.Z(-3.8), { stop: 0.25 }); yield* mend(p, nx); }; }
   function* mend(p, nx) {
     const q = p.ped, z = Q.Z(-4.40); yield* L.walk(p, nx, z + 0.42, { stop: 0.15, face: Math.PI, give: true });
-    if (CBZ.npcLife) { const seatG = new THREE.Group(); seatG.position.set(nx, Q.top, z); seatG.userData.dynamic = true; Q.grp.add(seatG); q.char._mend = { x: nx, y: Q.top + 1.02, z: z - 0.46, yaw: Math.PI, t: hash(nx, 1, 3) * 2, n: -1, dx: 0, dy: 0 }; q._noTurn = true; CBZ.npcLife.attach(q, seatG, { x: 0, y: 0, z: 0, yaw: Math.PI, cushionH: 0.43, floorBelow: 0 }); q.char.sitPose = "isleMend"; p.seatG = seatG;
-      while (L.hour() < TRIP.bar && L.hour() >= TRIP.home) yield; up(p); yield* L.walk(p, nx, z + 0.9, { stop: 0.2 }); }
+    if (CBZ.npcLife) { const seatG = new THREE.Group(); seatG.position.set(nx, Q.top, z); seatG.userData.dynamic = true; Q.grp.add(seatG); const N = { x: nx, y: Q.top + 1.02, z: z - 0.46, yaw: Math.PI, t: hash(nx, 1, 3) * 2, n: -1, dx: 0, dy: 0 }; p.seatG = seatG; q.char._mend = null; yield* M.into(p, seatG, { x: 0, y: 0, z: 0, yaw: Math.PI, cushionH: 0.43, floorBelow: 0 }, 0.7); if (!q._npcAttached) return; q.char._mend = N; q.char.sitPose = "isleMend";
+      while (L.hour() < TRIP.bar && L.hour() >= TRIP.home) yield; q.char._mend = null; yield* M.rise(p, -0.46, Q.A.root); up(p); }
   }
-  function up(p) { const q = p.ped; if (q && q.char) { q.char.sitPose = null; q.char._mend = null; } if (q && q._npcAttached) CBZ.npcLife.detach(q, { parent: Q.A.root, state: "idle" }); if (q) q._noTurn = false; if (p.seatG && p.seatG.parent) p.seatG.parent.remove(p.seatG); p.seatG = null; }
+  function up(p) { const q = p.ped; if (q && q.char) { q.char.sitPose = null; q.char._mend = null; } if (q && q._npcAttached) { CBZ.npcLife.detach(q, { parent: Q.A.root, state: "idle" }); M.stand(q); M.hands(q.char); } if (q) q._noTurn = false; if (p.seatG && p.seatG.parent) p.seatG.parent.remove(p.seatG); p.seatG = null; }
   function* evening(p, dx) {
     // the bench of the bar: outside its door with the harbor in front of him, then home
-    const x = Q.X(9.5 + dx), z = Q.Z(-12.6); yield* L.path(p, [[x + 4, Q.Z(-6)], [x, z]]); while (L.hour() >= TRIP.bar && L.hour() < TRIP.bed) yield* L.pose(p, (Math.floor(Q.t / 11) + dx) % 2 < 1 ? "pubDrink" in (CBZ.charPoses || {}) ? "pubDrink" : "foldarms" : "foldarms", 3, dx * 0.5 - 0.3);
-    yield* L.home(p);
+    const x = Q.X(9.5 + dx), z = Q.Z(-12.6); yield* L.path(p, [[x + 4, Q.Z(-6)], [x, z]]); while (L.hour() >= TRIP.bar && L.hour() < TRIP.bed) { M.drink(p.ped.char, L.root(), 9 + dx * 2); yield* L.wait(p, 3, dx * 0.5 - 0.3 + 0.25 * Math.sin(Q.t * 0.07 + dx)); }
+    M.drink(p.ped.char, null); yield* L.home(p);
   }
   function crewAt(h, i) {
     if (!Q || !F || F.state === "in" || F.state === "leaving" || F.state === "out" || F.state === "lost") return null;
@@ -361,7 +359,7 @@
             const st = Q.stock.fish, it = F.land && !F.land.held && !F.land.gone ? F.land : null;
             if (!it && !(F.b && F.b.items.length) && !(F.land && !F.land.gone && F.land.held && F.land.held.player !== true)) break;
             if (!it || !st || !st.free()) { yield* L.walk(p, Q.X(LANDX - 1.5), Q.Z(-1.25), { stop: 0.3 }); yield* L.wait(p, 0.5, 0.7); if (st && !st.free() && it) break; continue; }
-            yield* L.walk(p, it.x, Q.Z(-0.68), { stop: 0.14, face: 0 }); if (F.land !== it || it.held) continue;
+            yield* L.walk(p, it.x, Q.Z(-0.46), { stop: 0.14, face: 0 }); if (F.land !== it || it.held) continue;
             if (!(yield* L.lift(p, it, { stay: true, onGrip: function () { F.land = null; } }))) continue;
             const s = st.free(); if (!s) { G.drop(p.ped); break; } st.items[s.i] = true; yield* L.path(p, [[Q.X(78), Q.Z(-5.6)], [s.x, s.z + 0.62]]); if (yield* L.put(p, s)) { st.items[s.i] = null; it.job = false; it.own = "stall"; st.set(s.i, it); } else st.items[s.i] = null;
             yield* L.path(p, [[Q.X(78), Q.Z(-5.4)], [Q.X(LANDX), Q.Z(-1.6)]]);
@@ -387,11 +385,11 @@
         if (F.state === "in" || F.state === "leaving") { yield; return; }
         if (h >= TRIP.out - 0.4 && h < TRIP.out + 0.3 && F.state === "berth" && F.b) { yield* aboard(p, 0, 0.10, true); p.held = true; p.in = true; while (F.state === "berth") yield; return; }
         if (F.state === "unload" && F.b) {
-          if (p.ped._npcAttached || F.b.items.length) { if (!p.ped._npcAttached) yield* aboard(p, 0.22, 0.12, false); else seat(p, 0.22, 0.145, 0.12, Math.PI / 2, false); p.held = true; }
+          if (!p.ped._npcAttached && F.b.items.length) yield* aboard(p, 0.10, 0.12, false); else if (p.ped._npcAttached) yield* M.into(p, F.b.group, { x: 0.10, y: 0.145, z: 0.12, yaw: 0, pose: "stand", state: "idle" }, 0.7); p.held = !!p.ped._npcAttached;
           while (F.b.items.length) {
             if (F.land && !F.land.gone) { yield* L.wait(p, 0.3); continue; }
-            const it = F.b.items.pop(); if (!(yield* L.lift(p, it, { stay: true }))) continue;
-            const lx = Q.X(LANDX), spot = { x: lx, y: Q.top + 0.22, z: Q.Z(0.18), yaw: 0 }; if (yield* L.put(p, spot)) { F.land = it; it.own = "stall"; it.use = landUse; it.off = function () { if (F && F.land === it) F.land = null; }; snd("thud", lx, spot.z, 0.5); }
+            const it = F.b.items[F.b.items.length - 1], g0 = it.obj.position, fw = g0.z > 0.12; yield* M.shift(p, g0.x * 0.55, fw ? 0.14 : 0.10, fw ? Math.atan2(g0.x * 0.45, g0.z - 0.14) : Math.atan2(g0.x * 0.45, g0.z - 0.10)); if (!p.ped._npcAttached) return; F.b.items.pop(); if (!(yield* L.lift(p, it, { stay: true }))) { G.remove(it); continue; } yield* M.shift(p, 0.62, 0.16, Math.PI / 2);
+            const lx = Q.X(LANDX), spot = { x: lx, y: Q.top + 0.22, z: Q.Z(0.36), yaw: 0 }; if (yield* L.put(p, spot)) { F.land = it; it.own = "stall"; it.use = landUse; it.off = function () { if (F && F.land === it) F.land = null; }; snd("thud", lx, spot.z, 0.5); }
           }
           if (p.ped._npcAttached) yield* ashore(p, Q.X(73.4)); p.held = false; p.in = false;
         }
@@ -423,7 +421,7 @@
         if (!p.hm) { p.hm = L.hammer(); L.root().add(p.hm); }
         const ch = p.ped.char, K = ch._nail = { at: new THREE.Vector3(), n: new THREE.Vector3(0, 0.94, -0.34).normalize(), u: 0.8, m: p.hm, rest: new THREE.Vector3(), low: -0.05, lean: 0.34 }; ch.pose = "isleNail";
         for (let k = 0; k < 5 && !toCrank() && !talking(p); k++) { K.at.set(p.ped.pos.x + 0.10 + k * 0.06, s.top + 0.845, s.sawZ - 0.12); K.rest.set(p.ped.pos.x - 0.28, s.top + 0.84, s.sawZ - 0.16); for (let t = 0; t < 0.62;) { const dt = yield* one(p, 0); t += dt; const u = t / 0.62; K.u = u < 0.5 ? 0.12 + 0.88 * ease(u / 0.5) : u < 0.62 ? 1 : u < 0.8 ? 1 - Math.pow((u - 0.62) / 0.18, 2) : 0.12; if (u >= 0.8 && !K.hit) { K.hit = 1; snd("thud", p.ped.pos.x, p.ped.pos.z, 0.55); } } K.hit = 0; }
-        ch._nail = null; ch.pose = null; p.hm.visible = false; if (CBZ.charArmTo && CBZ.charArmTo.plantRelease) CBZ.charArmTo.plantRelease(ch, "both");
+        ch._nail = null; ch.pose = null; p.hm.visible = false; M.hands(ch);
         const P = CBZ.player.pos; if (talking(p)) yield* L.wait(p, 2.6, Math.atan2(P.x - p.ped.pos.x, P.z - p.ped.pos.z)); else yield* L.pose(p, "foldarms", 2.2 + (Q.t % 2), 0.2, function () { return toCrank() || talking(p); });
       }
       if (p.hm && p.hm.parent) p.hm.parent.remove(p.hm); p.hm = null; yield* L.home(p);
@@ -432,7 +430,8 @@
       const S = L.state(), b = S.boat; m.t = m.t || {};
       if (b.st === "held") return "$" + S.owed + " for the timber. Then she goes in.";
       if (b.st === "hole") { if (!m.t.met) { m.t.met = 1; p.after = function () { setTimeout(function () { if (p.ped && p.off <= 0) L.say(p, "Boards are on the rack. Nail them over it.", { act: "tell" }); }, 3400); }; return "Found you on the reef. Her side is stove in."; } return b.boards === 0 ? "Boards are on the rack. Four will do it." : b.boards < L.BOARDS ? ["", "Three more.", "Two more.", "One more."][b.boards] : null; }
-      if (S.owed > 0) return "That timber. $" + S.owed + "."; return m.like > 2 ? "She still dry?" : "Bring her back in one piece.";
+      if (m.t.tow) { delete m.t.tow; return "She was drifting. Forty for the tow."; }
+      if (S.owed > 0) return "That is $" + S.owed + " you owe me."; return m.like > 2 ? "She still dry?" : "Bring her back in one piece.";
     },
     verb: function (p) { const S = L.state(); if (!(S.owed > 0) || (S.boat.st === "hole" && S.boat.boards < 1)) return null; return { label: "Pay $" + S.owed, go: function () { if (!L.pay(S.owed)) { L.say(p, "Come back when you have it.", { act: "refuse" }); return; } S.owed = 0; S.due = null; L.like("amos", 2); L.say(p, "Square.", { act: "thanks" }); if (S.boat.st === "held") S.boat.st = "hole"; L.save("timber"); } }; },
   };
@@ -502,8 +501,8 @@
     return { id: "keeper:" + id, isle: id, name: who[0], gender: who[1], job: "lighthouse keeper", outfit: "mariner", at: function (h) { return Q && Q.light && h >= DAWN && h < DUSK + 0.6 && !Q.light.lit ? { x: Q.light.chair.x, z: Q.light.chair.z - 0.5, yaw: Math.PI } : null; }, from: null, onUpset: up,
       day: function* (p) {
         const c = Q.light.chair, q = p.ped; Q.light.lit = false;
-        const G2 = new THREE.Group(); G2.position.set(c.x, Q.light.cy, c.z - 0.02); Q.grp.add(G2); p.seatG = G2; q._noTurn = true; CBZ.npcLife.attach(q, G2, { x: 0, y: 0, z: 0, yaw: Math.PI, cushionH: 0.46, floorBelow: 0 });
-        while (L.hour() >= DAWN && L.hour() < DUSK) yield; up(p); q.controlled = true;
+        const G2 = new THREE.Group(); G2.position.set(c.x, Q.light.cy, c.z - 0.02); Q.grp.add(G2); p.seatG = G2; yield* M.into(p, G2, { x: 0, y: 0, z: 0, yaw: Math.PI, cushionH: 0.46, floorBelow: 0 }, 0.7);
+        while (L.hour() >= DAWN && L.hour() < DUSK) yield; yield* M.rise(p, 0.5, Q.A.root); up(p); q.controlled = true;
         // up out of the chair, round to the door, in; the lamp is lit from inside
         const f = Q.light.face, dx = Q.light.x + Math.sin(f) * 2.3, dz = Q.light.z + Math.cos(f) * 2.3; yield* L.walk(p, dx, dz, { stop: 0.35, face: f + Math.PI, v: 0.95 }); door(true); yield* L.wait(p, 0.8, f + Math.PI);
         q._occupyY = 1; const s = q.pos.clone(); for (let t = 0; t < 1;) { t = Math.min(1, t + (yield) / 1.6); q.moveOrder = null; q.pos.set(s.x + (Q.light.x - s.x) * t, s.y + 0.8 * Math.min(1, t * 2), s.z + (Q.light.z - s.z) * t); q.group.rotation.y = f + Math.PI; if (q.char) q.char.pose = null; } q._occupyY = 0; door(false); Q.light.lit = true; Q.light.wait = 9; L.letGone(p); yield;
@@ -516,7 +515,7 @@
     if (Lt.leaf) { const d = Lt.want - Lt.open; if (d) { Lt.open = clamp(Lt.open + Math.sign(d) * dt * 1.6, 0, 1); Lt.leaf.rotation.y = Lt.face - 1.75 * ease(Lt.open); } }
     if (h >= DAWN && h < DUSK) Lt.lit = false;
     // his lamp: dark until he has climbed to it, and all night if there is nobody to
-    const night = h >= DUSK || h < DAWN, H = Q.A.harbour; if (Lt.wait > 0) Lt.wait -= dt;
+    const night = h >= DUSK || h < DAWN, H = L.harbour(Q.A); if (Lt.wait > 0) Lt.wait -= dt;
     if (H && H.lamp) H.lamp.out = night && (dead || Lt.wait > 0 || !!(K && K.ped && !(K.off > 0)));
   }
 
@@ -540,7 +539,7 @@
       const V2 = T.on; if (V2.dead || CBZ.cityCars.indexOf(V2) < 0) { T.on = null; } else {
         const hh = V2.heading || 0, loa = (V2._hullSpec && V2._hullSpec.loa) || 5.5, sx = V2.pos.x - Math.sin(hh) * loa / 2, sz = V2.pos.z - Math.cos(hh) * loa / 2, dx = sx - b.x, dz = sz - b.z, d = Math.hypot(dx, dz), len = 8.5; if (d > len) { const k = d - len; b.x += dx / d * k; b.z += dz / d * k; b.v = Math.min(12, k / Math.max(dt, 0.004)); b.h = wrap(b.h + wrap(Math.atan2(dx, dz) - b.h) * (1 - Math.exp(-2.4 * dt))); } else b.v *= 0.96;
         rope(b, sx, (V2.group ? V2.group.position.y : b.y) + 0.5, sz, d, len);
-        if (Math.hypot(b.x - Q.X(66), b.z - Q.Z(8)) < 34 && Math.abs(V2.v || 0) < 3.2) { T.on = null; if (T.rope) T.rope.visible = false; L.say(p, "I have her from here. Let go.", { act: "tell" }); T.it = homeward(b, p, l); }
+        if (Math.hypot(b.x - Q.X(67), b.z - Q.Z(14)) < 34 && Math.abs(V2.v || 0) < 3.2) { T.on = null; if (T.rope) T.rope.visible = false; L.say(p, "I have her from here. Let go.", { act: "tell" }); T.it = homeward(b, p, l); }
       }
     } else {
       b.h += Math.sin((CBZ.now || 0) / 5200) * 0.0016; b.v = 0; const d = Math.hypot(P.pos.x - b.x, P.pos.z - b.z); if (p.ped && p.ped._npcAttached && !p.ped.dead) { const ch = p.ped.char; if (d < 260 && d > 10) ch.pose = "isleWave"; else if (ch.pose === "isleWave") ch.pose = null; const a = p.ped._npcAttached.anchor; a.yaw = wrap(Math.atan2(P.pos.x - b.x, P.pos.z - b.z) - b.h); if (d < 90 && !T.hail) { T.hail = 1; L.say(p, "Here! Over here!", { ear: 110, act: "greet" }); } if (V && d < 11 && Math.abs(V.v || 0) < 3.4) { T.on = V; l.st = "tow"; L.say(p, "Engine is dead. Take my line!", { act: "tell", ear: 30 }); L.sfx("whoosh"); } }
@@ -555,8 +554,8 @@
     T.rope.visible = true; _ra.set(0, 0.68, 2.6).applyMatrix4(b.group.matrixWorld); _rb.set(x, y, z); const p = T.rope.geometry.attributes.position, sag = clamp((len + 1 - d) * 0.30, 0.10, 1.1); for (let i = 0; i <= 16; i++) { const u = i / 16; p.setXYZ(i, _ra.x + (_rb.x - _ra.x) * u, Math.max(_ra.y + (_rb.y - _ra.y) * u - sag * 4 * u * (1 - u), b.y - 0.06), _ra.z + (_rb.z - _ra.z) * u); } p.needsUpdate = true;
   }
   function* homeward(b, p, l) {
-    yield* sail(b, [[Q.X(62), Q.Z(10)], [Q.X(63), Q.Z(4)]], 2.2); yield* moor(b, Q.X(65.6), Q.Z(1.92), Math.PI / 2, 3); l.st = "home"; l.day = L.days(); const q = p.ped; if (!q) return;
-    yield* ashore(p, Q.X(65)); p.held = false; p.home = true; const r = L.person("rosa"); L.like("rosa", 6); L.like("keeper:" + Q.id, 2); if (r) r.glad = true; L.save("lost home");
+    yield* sail(b, [[Q.X(67), Q.Z(20)], [Q.X(67), Q.Z(9)], [Q.X(66.2), Q.Z(4.6)]], 2.2); yield* moor(b, Q.X(HOMEX), Q.Z(BERTH[1]), Math.PI / 2, 5); l.st = "home"; l.day = L.days(); const q = p.ped; if (!q) return;
+    yield* ashore(p, Q.X(HOMEX - 0.8), b); p.held = false; p.home = true; const r = L.person("rosa"); L.like("rosa", 6); L.like("keeper:" + Q.id, 2); if (r) r.glad = true; L.save("lost home");
   }
   const rosa = { id: "rosa", isle: L.HOME, name: "Rosa", gender: "f", job: "net maker", outfit: null, at: function (h) { const l = L.state().lost; return Q && l && (l.st !== "home" || this.glad) && h > 6 && h < 21 ? { x: Q.X(66.6), z: Q.Z(-1.8), yaw: 0 } : null; }, get from() { return { x: Q.X(66), z: Q.q.z0 + 3 }; },
     day: function* (p) {

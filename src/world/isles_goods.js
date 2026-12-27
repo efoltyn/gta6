@@ -176,7 +176,8 @@
     const S = GOODS[kind], obj = mesh(kind);
     if (!obj) return null;
     o = o || {};
-    const it = { kind: kind, spec: S, obj: obj, x: 0, y: 0, z: 0, held: null, on: null, use: o.use || null, own: o.own || null, gone: false, fall: 0, pos: null };
+    const it = { kind: kind, spec: S, obj: obj, x: 0, y: 0, z: 0, held: null, on: null, use: o.use || null, own: o.own || null, q: o.q || 0, gone: false, fall: 0, pos: null };
+    if (S.look) S.look(it);
     ITEMS.push(it);
     rest(it, o.x || 0, o.y || 0, o.z || 0, o.yaw || 0, o.on || null);
     return it;
@@ -199,6 +200,8 @@
   const REACH_T = 0.42, RAISE_T = 0.72, LOWER_T = 0.62, LET_T = 0.16, UP_T = 0.34;
   function bendFor(who, y) { const f = who.group ? (who.group.updateWorldMatrix(true, false), who.group.matrixWorld.elements[13]) : who.pos.y; return clamp(1.02 - (y - f) / 0.86, 0, 1); }
 
+  // how much further than arm's length it is: a crate across a rail is leaned out for
+  function farOf(who, x, z, S) { const p = who._npcAttached || who.player ? (who.group.updateWorldMatrix(true, false), who.group.matrixWorld.elements) : null, d = p ? Math.hypot(x - p[12], z - p[14]) : Math.hypot(x - who.pos.x, z - who.pos.z); return clamp((d - 0.52 - S.d / 2) / 0.45, 0, 1); }
   function lift(who, it, o) {
     const ch = who && who.char;
     if (!ch || !it || it.gone || it.held || ch._load) return false;
@@ -208,6 +211,7 @@
     if (who.player && CBZ.cityHolster) { try { if (CBZ.playerArmed && CBZ.playerArmed()) CBZ.cityHolster(true); } catch (e) {} }
     const L = ch._load = { who: who, it: it, S: it.spec, ph: "reach", t: 0, b: 0, B: bendFor(who, it.y), k: 0, from: new THREE.Vector3(it.x, it.y, it.z), q: new THREE.Quaternion(), p: new THREE.Vector3(), qy: 0,
       yaw0: 0, spot: null, onGrip: o.onGrip || null, onDone: o.onDone || null, slow: 0, had: ch.pose && ch.pose !== "isleLoad" ? ch.pose : null, step: 0, u: 0 };
+    L.far = farOf(who, it.x, it.z, L.S);
     ch.pose = "isleLoad";
     LOADS.push(who);
     if (who.player && CBZ.player) CBZ.player.crouch = false;
@@ -221,7 +225,7 @@
     L.spot = spot; L.ph = "lower"; L.t = 0; L.slow = 0; L.onDone = o.onDone || null; L.onGrip = o.onDown || null;
     L.from.copy(L.p); L.yaw0 = L.qy;
     spotWorld(spot, _w);
-    L.B = bendFor(who, _w.y);
+    L.B = bendFor(who, _w.y); L.far = farOf(who, _w.x, _w.z, L.S);
     return true;
   }
   const _sq = new THREE.Quaternion(), _sv = new THREE.Vector3(), _ss = new THREE.Vector3(), _e = new THREE.Euler();
@@ -247,6 +251,7 @@
     const it = L.it, p = L.p.lengthSq() ? L.p : _w.set(it.x, it.y, it.z);
     const x = p.x, y = p.y, z = p.z, yaw = L.qy;
     letGo(who);
+    if (who.player && CBZ.islesGoods.aboard && CBZ.islesGoods.aboard(it)) return it;          // (in a boat there is only her deck to put it on)
     rest(it, x, y, z, yaw, null);
     it.fall = 0.01;
     if (it.own === "job") it.own = "job-left";
@@ -317,8 +322,8 @@
       const still = !(speed > 0.25);
       if (ch.body && still) {
         // knees and back share it: down to the thing, and up with it
-        const b = L.b, B = L.S.under ? 0.94 : 1;
-        ch.bob = damp(ch.bob || 0, -0.36 * b * B, 18, dt); ch.lean = damp(ch.lean || 0, 0.92 * b - (L.ph === "hold" ? 0.075 : 0), 16, dt); ch.sway = damp(ch.sway || 0, 0, 14, dt);
+        const b = L.b, B = L.S.under ? 0.94 : 1, out = (L.far || 0) * (L.ph === "reach" ? ease(L.k) : L.ph === "raise" ? 1 - ease(L.t / RAISE_T) : L.ph === "lower" ? ease(L.t / LOWER_T) : L.ph === "let" ? 1 : L.ph === "rise" ? 1 - ease(L.t / UP_T) : 0);
+        ch.bob = damp(ch.bob || 0, -0.36 * b * B - 0.06 * out, 18, dt); ch.lean = damp(ch.lean || 0, Math.max(0.92 * b, 0.62 * out) + 0.20 * b * out - (L.ph === "hold" ? 0.075 : 0), 16, dt); ch.sway = damp(ch.sway || 0, 0, 14, dt);
         ch.body.position.y = ch.bob; ch.body.rotation.x = ch.lean; ch.body.rotation.z = ch.sway; ch.body.rotation.y = damp(ch.body.rotation.y || 0, 0, 14, dt);
         if (ch.neck) ch.neck.rotation.x = damp(ch.neck.rotation.x || 0, b * 0.10, 12, dt);
         if (CBZ.lockCharacterHips) CBZ.lockCharacterHips(ch);

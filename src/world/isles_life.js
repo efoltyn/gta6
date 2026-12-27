@@ -37,7 +37,8 @@
   const CBZ = window.CBZ;
   if (!CBZ || !window.THREE || !CBZ.islesGoods) return;
   const THREE = window.THREE, g = CBZ.game, MODE = "archipelago", G = CBZ.islesGoods;
-  const HOME = "port-royal", BOARDS = 4, TIMBER = 120, HULL = "skiff", HULL_NAME = "Coastline Skiff 18";
+  const M = CBZ.islesMoves || null;
+  const HOME = "port-royal", BOARDS = 4, TIMBER = 120, TOW = 40, HULL = "skiff", HULL_NAME = "Coastline Skiff 18";
   const clamp = function (v, a, b) { return v < a ? a : v > b ? b : v; }, ease = G.ease, wrap = G.wrap;
   function on() { return g.mode === MODE; }
   function arena() { const A = CBZ.surv && CBZ.surv.arena; return on() && A && A.root && A.id ? A : null; }
@@ -57,7 +58,7 @@
   function save(why) { if (CBZ.islesSave && CBZ.islesSave.save) { try { CBZ.islesSave.save(why); } catch (e) {} } }
 
   /* ---- THE RECORD --------------------------------------------------------- */
-  function fresh() { return { v: 1, boat: { st: "hole", boards: 0, island: HOME, x: 0, z: 0, h: 0, deck: [] }, owed: TIMBER, due: null, mem: {}, mkt: {}, lost: null, loose: {}, trips: 0, dressed: false }; }
+  function fresh() { return { v: 1, boat: { st: "hole", boards: 0, island: HOME, x: 0, z: 0, h: 0, deck: [] }, owed: TIMBER, due: null, mem: {}, mkt: {}, lost: null, loose: {}, pots: [], trips: 0, dressed: false }; }
   let S = fresh();
   function num(v, d) { return typeof v === "number" && isFinite(v) ? v : d; }
   function snapshot() {
@@ -65,12 +66,15 @@
     return JSON.parse(JSON.stringify(S));
   }
   function restore(s) {
+    // (what stands on the quay was built from the other record: it is taken down here and built again from this one on the next frame)
+    if (live) { const c = B.car; leave(); if (c && !(CBZ.player && CBZ.player._vehicle === c)) adrift(c); }
     S = fresh();
     if (!s || s.v !== 1) return;
     const b = s.boat || {};
     S.boat.st = b.st === "sea" || b.st === "held" ? b.st : "hole"; S.boat.boards = clamp(b.boards | 0, 0, BOARDS);
     S.boat.island = typeof b.island === "string" ? b.island : HOME; S.boat.x = num(b.x, 0); S.boat.z = num(b.z, 0); S.boat.h = num(b.h, 0);
-    S.boat.deck = (Array.isArray(b.deck) ? b.deck : []).filter(function (d) { return d && G.GOODS[d.k] && d.i >= 0 && d.i < SLOTS.length; }).map(function (d) { return { k: d.k, i: d.i | 0 }; });
+    S.boat.deck = (Array.isArray(b.deck) ? b.deck : []).filter(function (d) { return d && G.GOODS[d.k] && d.i >= 0 && d.i < SLOTS.length; }).map(function (d) { return { k: d.k, i: d.i | 0, q: num(d.q, 0) }; });
+    S.pots = (Array.isArray(s.pots) ? s.pots : []).filter(function (p) { return p && typeof p.i === "string" && isFinite(p.x) && isFinite(p.z) && isFinite(p.t); }).slice(0, 12).map(function (p) { return { i: p.i, x: +p.x, z: +p.z, t: +p.t, n: p.n | 0 }; });
     S.owed = Math.max(0, num(s.owed, 0)); S.due = s.due == null ? null : num(s.due, null); S.trips = s.trips | 0; S.dressed = !!s.dressed;
     S.mem = s.mem && typeof s.mem === "object" ? s.mem : {}; S.mkt = s.mkt && typeof s.mkt === "object" ? s.mkt : {}; S.lost = s.lost && typeof s.lost === "object" ? s.lost : null; S.loose = s.loose && typeof s.loose === "object" ? s.loose : {};
   }
@@ -80,10 +84,10 @@
 
   // what you left standing about on this island is still there when you come back
   function keepLoose() {
-    const A = arena(); if (!A) return;
+    if (!live) return;                                  // (the island the things stand on: on the way out the arena is already the next one, or the sea)
     const L = [];
-    for (const it of G.items()) { if (it.own !== "mine" || it.held || it.on || it.fall || it.gone) continue; G.settle(it); L.push([it.kind, +it.x.toFixed(2), +it.y.toFixed(2), +it.z.toFixed(2), +it.obj.rotation.y.toFixed(2)]); if (L.length >= 30) break; }
-    S.loose[A.id] = L;
+    for (const it of G.items()) { if (it.own !== "mine" || it.held || it.on || it.fall || it.gone) continue; G.settle(it); L.push([it.kind, +it.x.toFixed(2), +it.y.toFixed(2), +it.z.toFixed(2), +it.obj.rotation.y.toFixed(2), it.q || 0]); if (L.length >= 30) break; }
+    S.loose[live.id] = L;
   }
 
   /* ======================================================================
@@ -117,14 +121,18 @@
   // something real happened to him: he is the town's until it is over
   function upset(q) { return q.dead || (q.ko || 0) > 0 || q.surrender || q.rage || q.restraint || q.hostage || (q.alarmed || 0) > 0 || (q.npcWanted | 0) > 0 || (q.char && q.char.handsUp); }
   function release(p, secs) {
-    const q = p.ped; p.it = null; p.off = secs || 25;
+    const q = p.ped; quit(p); p.off = secs || 25;
     if (!q) return;
     if (G.holding(q)) G.drop(q);
-    if (q.char) { q.char._nail = q.char._mend = q.char._crank = null; if (/^isle/.test(q.char.pose || "")) q.char.pose = null; }
-    if (q._npcAttached && CBZ.npcLife) CBZ.npcLife.detach(q, { parent: arena() && arena().root, state: "walk" });
-    if (!q.dead && CBZ.cityErrand) CBZ.cityErrand.free(q);
+    idle(q);
+    // a man in a boat stays in the boat, whatever he thinks of you: he has the water all round him
+    if (q._npcAttached && !(p.held && !q.dead) && CBZ.npcLife) { CBZ.npcLife.detach(q, { parent: root(), state: "walk" }); if (M) M.stand(q); }
+    if (!q.dead && !q._npcAttached && CBZ.cityErrand) CBZ.cityErrand.free(q);
   }
-  function letGone(p) { if (!p.ped) return; if (p.ped._npcAttached && CBZ.npcLife) CBZ.npcLife.detach(p.ped, { parent: arena() && arena().root }); if (G.holding(p.ped)) { const it = G.holding(p.ped); G.letGo(p.ped); G.remove(it); } if (CBZ.islandPeople) CBZ.islandPeople.despawn(p.ped); p.ped = null; p.it = null; }
+  // a script is ended, not forgotten: its own clean-up runs (a hand let go of the stone, a hammer put away)
+  function quit(p) { const it = p.it; p.it = null; if (it && it.return) { try { it.return(); } catch (e) {} } }
+  function idle(q) { const ch = q && q.char; if (!ch) return; ch._nail = ch._mend = ch._crank = ch._over = null; ch.crouch = false; if (/^isle/.test(ch.sitPose || "")) ch.sitPose = null; if (M) { M.drink(ch, null); M.haul(ch, null); } if (/^isle/.test(ch.pose || "") && ch.pose !== "isleLoad") ch.pose = null; if (M) M.hands(ch); }
+  function letGone(p) { if (!p.ped) return; quit(p); idle(p.ped); if (p.ped._npcAttached && CBZ.npcLife) CBZ.npcLife.detach(p.ped, { parent: root() }); if (G.holding(p.ped)) { const it = G.holding(p.ped); G.letGo(p.ped); G.remove(it); } if (CBZ.islandPeople) CBZ.islandPeople.despawn(p.ped); p.ped = null; p.it = null; }
 
   /* ---- A SCRIPT'S WORDS --------------------------------------------------- */
   function order(q, x, z, v, stop, face) { q.controlled = true; q.state = v > 0 ? "walk" : "idle"; q.pause = 0; q.path = null; q.finalGoal = null; q.moveOrder = { x: x, z: z, speed: v, stop: stop, face: face == null ? null : face, leg: false, t: CBZ.now || 1 }; }
@@ -313,7 +321,9 @@
   ];
   const B = { model: null, car: null, items: new Array(SLOTS.length).fill(null), sites: null, boards: [], hole: null, stand: null, cols: null, davit: null, job: null, nail: null, x: 0, y: 0, z: 0, yaw: Math.PI / 2, quay: null };
 
-  function quayOf(A) { const H = A && (A.harbour || (CBZ.island && CBZ.island.harbour)); return H ? (H.quay || (H.plan && H.plan.quay) || null) : null; }
+  // the harbor as it was planned (quay, jetties, light): the island's own record. The arena's `harbour` is only what was built on it
+  function harbourOf(A) { const I = A && (A.island || (CBZ.island && CBZ.island.arena === A ? CBZ.island : null)), H = I && I.harbour; return H && H.quay ? H : null; }
+  function quayOf(A) { const H = harbourOf(A); return H ? H.quay : null; }
   function site(A) { const q = quayOf(A); return q ? { q: q, top: q.top, x: q.x0 + 48, z: q.z1 - 5.6, wz: q.z1 + 2.15, px: q.x0 + 51.6, pz: q.z1 - 1.75, stackX: q.x0 + 57.6, stackZ: q.z1 - 12.4, sawX: q.x0 + 41.4, sawZ: q.z1 - 7.6 } : null; }
 
   // the hull she is, with her hole and whatever is nailed over it
@@ -453,8 +463,8 @@
     if (t > 1.7 && B.box) { if (CBZ.colliderRemoveMany) CBZ.colliderRemoveMany([B.box]); B.box = null; }
     const at = davitPose(turn, t < 1.6 ? k : 1, y);
     if (t >= 1.6) { const s = Math.sin(t * 1.7) * 0.025 * (1 - dn); m.position.set(at.x, y, at.z); m.rotation.set(s, B.yaw + Math.sin(t * 0.8) * 0.05 * Math.sin(Math.PI * clamp(turn, 0, 1)), s * 0.6); m.updateMatrixWorld(true); }
-    if (dn > 0.93 && !J.wet) { J.wet = true; sfx("splash"); if (CBZ.waterSplash) { try { CBZ.waterSplash(at.x, at.z, 0.8); } catch (e) {} } }
-    if (t >= 13.4) { afloat(at.x, at.z); J.done = true; B.job = null; if (ch) { ch._crank = null; if (ch.pose === "isleCrank") ch.pose = null; } G.pin = false; }
+    if (dn > 0.93 && !J.wet) { J.wet = true; sfx("splash"); if (CBZ.waterSplashAt) for (const s of [-1.7, 0, 1.7]) CBZ.waterSplashAt(at.x + s, sea, at.z + 0.2 * s, 1.1); }
+    if (t >= 13.4) { afloat(at.x, at.z); J.done = true; B.job = null; leaveCrank(w); G.pin = false; }
   }
   function crankSpot() { const L = B.davit && B.davit.L; return L ? { x: L.px + 0.10, z: L.pz - 0.86, yaw: 0 } : null; }
   function takeCrank(who) {
@@ -462,13 +472,13 @@
     if (!B.job) B.job = { t: 0, who: who };
     B.job.who = who; const ch = who.char; ch._crank = { a: B.davit.spin, hand: new THREE.Vector3(L.px, L.top + 1.25, L.pz - 0.4), axis: new THREE.Vector3(0, 0, -1), post: new THREE.Vector3(L.px + 0.13, L.top + 1.42, L.pz - 0.10) }; ch.pose = "isleCrank"; return true;
   }
-  function leaveCrank(who) { const ch = who && who.char; if (ch) { ch._crank = null; if (ch.pose === "isleCrank") ch.pose = null; } }
+  function leaveCrank(who) { const ch = who && who.char; if (ch) { ch._crank = null; if (ch.pose === "isleCrank") { ch.pose = null; if (M) M.hands(ch); } } }
 
   /* ---- AFLOAT ------------------------------------------------------------- */
   function afloat(x, z) {
     S.boat.st = "sea"; S.boat.island = HOME; S.boat.x = x; S.boat.z = z; S.boat.h = B.yaw; S.boat.deck = [];
     if (S.due == null && S.owed > 0) S.due = days() + 3;
-    dropModel(); putAfloat(); davitPose(1, 0); if (B.davit) B.davit.back = 1;
+    B.sunk = false; dropModel(); putAfloat(); davitPose(1, 0); if (B.davit) B.davit.back = 1;
     save("boat");
   }
   function dropModel() { if (B.model && B.model.parent) B.model.parent.remove(B.model); B.model = null; if (B.box) { if (CBZ.colliderRemoveMany) CBZ.colliderRemoveMany([B.box]); B.box = null; } }
@@ -488,13 +498,13 @@
     if (!B.sites) { const m = CBZ.marineHulls.build(HULL); if (m) hullSites(m); }
     if (B.sites) { const m = new THREE.Mesh(B.sites.holeGeo, B.holeMat); m.name = "isle-hole"; h.add(m); for (let i = 0; i < BOARDS; i++) boardOn(h, i); }
     for (let i = 0; i < SLOTS.length; i++) B.items[i] = null;
-    for (const d of S.boat.deck) { const it = G.item(d.k, Object.assign({ on: h, own: "mine", use: useDeck }, slotAt(d.i, G.GOODS[d.k]))); it.slot = d.i; B.items[d.i] = it; }
+    for (const d of S.boat.deck) { const it = G.item(d.k, Object.assign({ on: h, own: "mine", use: useDeck, q: d.q || 0 }, slotAt(d.i, G.GOODS[d.k]))); it.slot = d.i; B.items[d.i] = it; }
     stackDeck();
   }
   function slotAt(i, spec) { const s = SLOTS[i]; let y = s.y; if (s.over != null) { const u = B.items[s.over]; y = SLOTS[s.over].y + (u ? u.spec.h : 0.3); } return { x: s.x, y: y, z: s.z, yaw: 0 }; }
   function stackDeck() { for (let i = 0; i < SLOTS.length; i++) { const it = B.items[i]; if (it) it.under = null; } for (let i = 0; i < SLOTS.length; i++) if (SLOTS[i].over != null && B.items[i] && B.items[SLOTS[i].over]) B.items[SLOTS[i].over].under = B.items[i]; }
   function useDeck(it) { const c = B.car; if (!c || Math.abs(c.v || 0) > 1.2) return null; return { label: "Unload", before: function () { it.off = function () { B.items[it.slot] = null; it.slot = null; it.use = null; it.own = "mine"; S.boat.deck = S.boat.deck.filter(function (d) { return B.items[d.i]; }); stackDeck(); keepDeck(); }; return true; } }; }
-  function keepDeck() { S.boat.deck = []; for (let i = 0; i < SLOTS.length; i++) if (B.items[i] && !B.items[i].gone) S.boat.deck.push({ k: B.items[i].kind, i: i }); }
+  function keepDeck() { S.boat.deck = []; for (let i = 0; i < SLOTS.length; i++) if (B.items[i] && !B.items[i].gone) S.boat.deck.push({ k: B.items[i].kind, i: i, q: B.items[i].q || 0 }); }
   function freeSlot() { for (let i = 0; i < SLOTS.length; i++) { if (B.items[i]) continue; const o = SLOTS[i].over; if (o != null && (!B.items[o] || B.items[o].held || B.items[o].spec.h > 0.4)) continue; return i; } return -1; }
   G.spots(function (it, px, pz) {
     const c = B.car; if (!c || !B.dressed || it.kind === "board" || !c.pos || Math.hypot(c.pos.x - px, c.pos.z - pz) > 4.6 || Math.abs(c.v || 0) > 1.2) return null;
@@ -505,13 +515,20 @@
   });
   // the record follows her
   function track() { const c = B.car, A = arena(); if (!c || !A || !c.pos || c.dead) return; S.boat.x = +c.pos.x.toFixed(2); S.boat.z = +c.pos.z.toFixed(2); S.boat.h = +(c.heading || 0).toFixed(3); if (S.boat.island !== A.id) { S.boat.island = A.id; S.trips++; } }
+  function wrecked(c) { return !!((c.dead && !c._scrapped) || c._sinking || (c._stab && (c._stab.capsized || c._stab.flooded))); }
+  function emptyDeck() { for (let i = 0; i < SLOTS.length; i++) { if (B.items[i]) G.remove(B.items[i]); B.items[i] = null; } }
+  // left out between the islands while you went on without her: nobody tows an empty boat; she lies where the record last had her
+  function adrift(c) { emptyDeck(); B.car = null; B.dressed = false; if (CBZ.cityScrapCar && CBZ.cityCars.indexOf(c) >= 0) { try { CBZ.cityScrapCar(c); } catch (e) {} } }
+  function broughtIn(c, A) {
+    const L = site(A), d = S.boat.deck; adrift(c); S.boat.deck = d; S.boat.x = L.x; S.boat.z = L.wz; S.boat.h = B.yaw; S.boat.island = A.id; S.owed += TOW; if (S.due == null) S.due = days() + 3; knows("amos", "tow", 1); putAfloat(); save("boat brought in");
+  }
   function lostHer() {
     // gone down: her goods are gone, and by morning somebody has found her and she is back on the stand
-    for (let i = 0; i < SLOTS.length; i++) { if (B.items[i]) G.remove(B.items[i]); B.items[i] = null; }
+    emptyDeck(); B.sunk = false; B.dressed = false;
     S.boat.st = "hole"; S.boat.boards = 0; S.boat.deck = []; S.boat.island = HOME; S.owed += TIMBER; S.due = null; B.car = null; save("boat lost");
   }
   // the man who is owed for the timber takes her back up until he is paid
-  function seize() { for (let i = 0; i < SLOTS.length; i++) { if (B.items[i]) G.remove(B.items[i]); B.items[i] = null; } if (B.car && CBZ.cityScrapCar) { try { CBZ.cityScrapCar(B.car); } catch (e) {} } B.car = null; S.boat.st = "held"; S.boat.island = HOME; hoistOnStand(); davitPose(0, 0); save("boat held"); }
+  function seize() { emptyDeck(); B.dressed = false; if (B.car && CBZ.cityScrapCar) { try { CBZ.cityScrapCar(B.car); } catch (e) {} } B.car = null; S.boat.st = "held"; S.boat.island = HOME; hoistOnStand(); davitPose(0, 0); save("boat held"); }
 
   /* ---- NAILING A BOARD ON -------------------------------------------------- */
   const BLOWS = [[-0.57, 3], [0.57, 3]];
@@ -559,7 +576,7 @@
     }
     if (!K.posed) swing(null, K, dt); K.posed = 0;
   }
-  function endNail(N) { const ch = CBZ.playerChar; if (N.H.parent) N.H.parent.remove(N.H); if (ch) { ch._nail = null; if (ch.pose === "isleNail") ch.pose = null; } if (CBZ.charArmTo && CBZ.charArmTo.plantRelease && ch) CBZ.charArmTo.plantRelease(ch, "both"); B.nail = null; G.pin = false; }
+  function endNail(N) { const ch = CBZ.playerChar; if (N.H.parent) N.H.parent.remove(N.H); if (ch) { ch._nail = null; if (ch.pose === "isleNail") ch.pose = null; } if (M) M.hands(ch); B.nail = null; G.pin = false; }
 
   // the crank, when Amos is not there to turn it
   if (CBZ.islandFit && CBZ.islandFit.fixtures) CBZ.islandFit.fixtures("isle-davit", {
@@ -609,7 +626,8 @@
     live = A; ageT = 0;
     standUp(A);
     for (const f of COMING) { try { f(A); } catch (e) { console.error("[isles life]", e); } }
-    for (const r of S.loose[A.id] || []) if (G.GOODS[r[0]]) G.item(r[0], { x: r[1], y: r[2], z: r[3], yaw: r[4], own: "mine" });
+    for (const r of S.loose[A.id] || []) if (G.GOODS[r[0]]) G.item(r[0], { x: r[1], y: r[2], z: r[3], yaw: r[4], own: "mine", q: r[5] || 0 });
+    const c = B.car; if (c && CBZ.player._vehicle !== c && Math.hypot(c.pos.x - A.center.x, c.pos.z - A.center.z) > A.radius + 500) adrift(c);
     if (S.boat.st === "sea" && S.boat.island === A.id && !B.car) putAfloat();
   }
   function leave() {
@@ -642,8 +660,12 @@
       const c = B.car;
       if (c) {
         track();
-        if (CBZ.cityCars.indexOf(c) < 0) { B.car = null; B.dressed = false; if (c.dead || c._sinking) lostHer(); else { for (let i = 0; i < SLOTS.length; i++) if (B.items[i]) { G.remove(B.items[i]); B.items[i] = null; } } }
-        else if (c.dead || (c._stab && (c._stab.capsized || c._stab.flooded)) || c._sinking) { if (!near(c.pos.x, c.pos.z, 60)) { try { CBZ.cityScrapCar(c); } catch (e) {} lostHer(); } }
+        if (wrecked(c)) B.sunk = true;
+        // (taken off the water by the game is not lost: a new start, an island put away. She was seen to go down, or she is where she was)
+        if (CBZ.cityCars.indexOf(c) < 0) { emptyDeck(); B.car = null; B.dressed = false; if (B.sunk) lostHer(); }
+        // left lying off, and you somewhere else: a harbor sends somebody out for an empty boat, and that is paid for
+        else if (!B.sunk && CBZ.player._vehicle !== c && Math.hypot(c.pos.x - A.center.x, c.pos.z - A.center.z) > A.radius + 330 && !near(c.pos.x, c.pos.z, 300) && !near(site(A).x, site(A).wz, 60)) broughtIn(c, A);
+        else if (B.sunk) { if (!near(c.pos.x, c.pos.z, 60)) { try { CBZ.cityScrapCar(c); } catch (e) {} lostHer(); } }
         else if (S.owed > 0 && S.due != null && days() > S.due && A.id === HOME && CBZ.player._vehicle !== c && !near(c.pos.x, c.pos.z, 45) && !near(B.x, B.z, 45) && unseen(B.x, 2, B.z)) seize();
       } else if (S.boat.st === "sea" && S.boat.island === A.id) putAfloat();
       if (S.boat.st === "hole" && !B.model && A.id === HOME && unseen(B.x, 2, B.z)) hoistOnStand();
@@ -655,7 +677,7 @@
 
   CBZ.islesLife = {
     HOME: HOME, BOARDS: BOARDS, state: function () { return S; }, start: start, dress: dressMe, folk: folk, person: person, persons: function () { return FOLK; }, walk: walk, path: path, home: home, wait: wait, pose: pose, lift: lift, put: put, say: say, order: order,
-    mem: mem, like: like, knows: knows, hour: hour, days: days, near: near, unseen: unseen, pay: pay, earn: earn, save: save, arena: arena, sfx: sfx, hammer: hammer, hears: hearsYou, release: release, letGone: letGone, body: body, root: root, quay: quayOf, site: site,
+    mem: mem, like: like, knows: knows, hour: hour, days: days, near: near, unseen: unseen, pay: pay, earn: earn, save: save, arena: arena, sfx: sfx, hammer: hammer, hears: hearsYou, release: release, letGone: letGone, body: body, root: root, quay: quayOf, harbour: harbourOf, site: site,
     boat: { get car() { return B.car; }, get model() { return B.model; }, get job() { return B.job; }, nailing: function () { return !!B.nail; }, items: B.items, hull: hullOf, slots: SLOTS, crankSpot: crankSpot, takeCrank: takeCrank, leaveCrank: leaveCrank, keepDeck: keepDeck, stackDeck: stackDeck, raw: B, davitPose: davitPose, seize: seize, lost: lostHer },
     onIsle: function (a, b) { if (a) { COMING.push(a); if (live) a(live); } if (b) GOING.push(b); },
     snapshot: snapshot, restore: restore,
