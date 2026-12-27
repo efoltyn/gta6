@@ -473,30 +473,16 @@
     return raw25;
   }
   // the height in a square of n x n pieces at (u, v), 0..1, from its points q (n + 1 a row); G: which way it falls there
-  const across=(a,b,c,d,u,v)=>b+c>a+d?u+v<=1?a+(b-a)*u+(c-a)*v:d+(c-d)*(1-u)+(b-d)*(1-v):u>=v?a+(b-a)*u+(d-b)*v:a+(d-c)*u+(c-a)*v;
+  const X=D&&D.cell,across=X&&X.plain;
   function on(q,n,u,v){u*=n;v*=n;const i=min(n-1,floor(u)),j=min(n-1,floor(v)),o=j*(n+1)+i;return across(q[o],q[o+1],q[o+n+1],q[o+n+2],u-i,v-j);}
-  /* AND ALONG THE BRINK. Wherever one goes through a side of a small square (five metres) a point is set there, at the crest's own height, and the
-     square is cut from the one to the other: the crest is an edge of the mesh and no saw, from any side. A patch that has any is longer: behind its 25
-     heights stand the 20 sides that run east (four a row), then the 20 that run south (five a row): how far along, 0: none; and how high; from 105 on the metres to the brink at the 25.
-       parts(q, k, i, j)   small square (i, j), its points in PX, PY, PH: 0..3 the corners, 4 on the north side, 5 south, 6 west, 7 east; its
-                           triangles, three points each, in PT; how many */
-  const PX=[0,1,0,1,0,0,0,1],PY=[0,0,1,1,0,1,0,0],PH=[0,0,0,0,0,0,0,0],PT=new Uint8Array(24),RING=[0,4,1,7,3,5,2,6],ring=[0,0,0,0,0,0,0,0];
+  /* AND ALONG THE BRINK (world/dunes.js cell). A patch that has one is longer: behind its 25 heights stand the 20 sides that run east (four a
+     row), then the 20 that run south (five a row): how far along, 0: none; and how high; from 105 on the metres to the brink at the 25. */
   function parts(q,i,j){
-    const o=j*5+i,e=25+(j*4+i)*2,s=65+o*2,ts=PT;PH[0]=q[o];PH[1]=q[o+1];PH[2]=q[o+5];PH[3]=q[o+6];
-    PX[4]=q[e];PH[4]=q[e+1];PX[5]=q[e+8];PH[5]=q[e+9];PY[6]=q[s];PH[6]=q[s+1];PY[7]=q[s+2];PH[7]=q[s+3];
-    let n=0,cuts=0,first=-1,second=-1;for(let k=0;k<8;k++){const p=RING[k];if(p>3){if(!(p<6?PX[p]:PY[p]))continue;cuts++;if(first<0)first=n;else if(second<0)second=n;}ring[n++]=p;}
-    let t=0;const put=(a,b,c)=>{ts[t*3]=ring[a%n];ts[t*3+1]=ring[c%n];ts[t*3+2]=ring[b%n];t++;};
-    if(cuts===1||cuts>2)for(let k=1;k<n-1;k++)put(first,first+k,first+k+1);
-    else if(cuts===2){for(let k=first+1;k<second;k++)put(first,k,k+1);for(let k=second+1;k<first+n;k++)put(second,k,k+1);}
-    return t;
+    const o=j*5+i,e=25+(j*4+i)*2,s=65+o*2,H=X.H;H[0]=q[o];H[1]=q[o+1];H[2]=q[o+5];H[3]=q[o+6];
+    X.X[4]=q[e];H[4]=q[e+1];X.X[5]=q[e+8];H[5]=q[e+9];X.Y[6]=q[s];H[6]=q[s+1];X.Y[7]=q[s+2];H[7]=q[s+3];return X.split();
   }
   function onBrink(q,u,v){
-    u*=4;v*=4;const i=min(3,floor(u)),j=min(3,floor(v)),o=j*5+i;u-=i;v-=j;const n=q.length>25?parts(q,i,j):0;if(!n)return across(q[o],q[o+1],q[o+5],q[o+6],u,v);
-    let best=-1e9,y=0;for(let t=0;t<n;t++){
-      const a=PT[t*3],b=PT[t*3+1],c=PT[t*3+2],x0=PX[a],y0=PY[a],x1=PX[b]-x0,y1=PY[b]-y0,x2=PX[c]-x0,y2=PY[c]-y0,A=x1*y2-x2*y1,p=((u-x0)*y2-x2*(v-y0))/A,r=(x1*(v-y0)-(u-x0)*y1)/A,in_=min(p,r,1-p-r);
-      if(in_>best){best=in_;y=PH[a]+(PH[b]-PH[a])*p+(PH[c]-PH[a])*r;if(in_>=0)break;}
-    }
-    return y;
+    u*=4;v*=4;const i=min(3,floor(u)),j=min(3,floor(v)),o=j*5+i,n=q.length>25?parts(q,i,j):0;return n?X.on(n,u-i,v-j):across(q[o],q[o+1],q[o+5],q[o+6],u-i,v-j);
   }
   const DB=new Float32Array(25),DC=new Float32Array(25),BR={d:0,c:0,lee:0,nx:0,nz:0,up:0,big:0};
   const away=(i,j,a,b)=>{                                                          // metres from there to the brink, and how high that one is
@@ -506,7 +492,7 @@
     if(!brinkIn(i,j))return null;
     for(let b=0;b<5;b++)for(let a=0;a<5;a++){away(i,j,a,b);DB[b*5+a]=BR.d;DC[b*5+a]=BR.c;}
     let q=null;const side=(o,p,at,a,b,da,db)=>{
-      const d=DB[o],e=DB[p];if((d>0)===(e>0)||abs(d-e)>7||DC[o]<.3||DC[p]<.3)return;const t=max(.04,min(.96,d/(d-e)));
+      const d=DB[o],e=DB[p];const t=DC[o]<.3||DC[p]<.3?0:X.way(d,e,7);if(!t)return;
       if(!q){q=new Float32Array(130);q.set(h);q.set(DB,105);}q[at]=t;q[at+1]=max(min(h[o],h[p]),between(i,j,a+da*t,b+db*t));};
     const n0=cut(i,j-1)>1,n1=cut(i,j+1)>1,w0=cut(i-1,j)>1,w1=cut(i+1,j)>1;                          // (on a side shared with a coarser square nothing is set)
     for(let b=0;b<5;b++)for(let a=0;a<4;a++){if(!b&&!n0||b===4&&!n1)continue;const o=b*5+a;side(o,o+1,25+(b*4+a)*2,a,b,1,0);}
@@ -603,8 +589,7 @@
         if((big>0||small>0)&&Q>.5){
           // (across a brink the slope between two points is neither side's: up to it the back's own, behind it that of sand at rest)
           D.height(x,z,big,small,NOTE);const c=NOTE.c*Q,d=edge?0:NOTE.d,slip=edge?lee:d>0;
-          const w=smooth((c-.3)/.8)*(1-smooth((abs(d)-5)/2.5))*(slip?1-smooth((d*D.TS/c-.5)/.5):1-smooth((-d/(7*c)-.5)/.5));
-          if(w>0){const nx=NOTE.nx,nz=NOTE.nz,along=max(-.5,min(.5,-gx*nz+gz*nx)),up=slip?-Math.sqrt(D.TS*D.TS-along*along):NOTE.up;gx+=(up*nx-along*nz-gx)*w;gz+=(up*nz+along*nx-gz)*w;}}}
+          D.G.x=gx;D.G.z=gz;D.slope(NOTE,d,c,slip,5);gx=D.G.x;gz=D.G.z;}}
       const l=1/Math.hypot(gx,1,gz);N.push(s2(-gx*l),s2(l),s2(-gz*l),0);
       // (the colours of the survey, straight between its points)
       {const u=a/4-i,v=b/4-j,o=(j*21+i)*3;for(let k=0;k<3;k++)C4.push(b1((K20[o+k]*(1-u)+K20[o+3+k]*u)*(1-v)+(K20[o+63+k]*(1-u)+K20[o+66+k]*u)*v));C4.push(255);}
@@ -617,9 +602,9 @@
       for(let b=0;b<=n;b++)for(let a=0;a<=n;a++)id.push(point(i*4+a*s,j*4+b*s,h[b*w+a]));
       for(let b=0;b<n;b++)for(let a=0;a<n;a++){
         const m=c>1&&h.length>25?parts(h,a,b):0;
-        if(m){const T=PT.slice(0,m*3),Y=PH.slice(),X=PX.slice(),Z=PY.slice(),A=i*4+a,B=j*4+b;
+        if(m){const T=X.T.slice(0,m*3),Y=X.H.slice(),U=X.X.slice(),Z=X.Y.slice(),A=i*4+a,B=j*4+b;
           for(let t=0;t<T.length;t+=3){let lee=false;for(let k=2;k>=0;k--)if(T[t+k]<4)lee=h[105+(b+(T[t+k]>>1))*5+a+(T[t+k]&1)]>0;
-            for(let k=0;k<3;k++){const p=T[t+k];I.push(p<4?id[(b+(p>>1))*w+a+(p&1)]:point(p>5?A+(p-6):A+X[p],p>5?B+Z[p]:B+(p-4),Y[p],false,lee));}}
+            for(let k=0;k<3;k++){const p=T[t+k];I.push(p<4?id[(b+(p>>1))*w+a+(p&1)]:point(p>5?A+(p-6):A+U[p],p>5?B+Z[p]:B+(p-4),Y[p],false,lee));}}
           continue;}
         const o=b*w+a,A=id[o],B=id[o+1],G=id[o+w],H=id[o+w+1];
         if(!c||h[o+1]+h[o+w]>h[o]+h[o+w+1])I.push(A,G,B,B,G,H);else I.push(A,G,H,A,H,B);}

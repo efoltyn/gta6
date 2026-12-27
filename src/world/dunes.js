@@ -42,10 +42,6 @@
     return min(1, max(0.25, (sqrt(b * b - a * (hu * hu + hv * hv - TS * TS)) - b) / a));
   };
 
-  /* A MESH THAT CANNOT FOLLOW A BRINK (Gang City's lattice; Frontier's is cut along it, world.js) wants the last metres to it level, dunes.cap
-     of them, as many as lie between two of its points: one of each row lies on that level then, and so at the crest's own height. Without it a crest
-     against the sky is a saw. */
-  const cap = (hh) => D.cap * min(1, hh / 2.5);
   // one family of ridges at u along its wind, v across it. o: height h, signed metres to the brink d, that ridge's height c, keep (0: a great dune is here)
   function ridges(u, v, P, amp, o, au, av) {
     const { L, H, wm, am, wh, s, wf } = P, k0 = floor(u / L), lo = -wf * H * 1.2, hi = (H * 1.2) / TS + 6;
@@ -60,7 +56,7 @@
       const g = sqrt(1 + md * md), d = (r - m) / g, hv = av * full + amp * H * (ad * gap + (w > 0 && w < 1 ? a * 6 * w * (1 - w) / 0.24 * qd : 0)), T = d > 0 ? fall(md, mc, g, au * full, hv, d) : TS;
       keep *= 1 - (1 - (d <= 0 ? sm(8, 120, -d) : sm(4, 90, d - hh / T))) * sm(0, 14, hh);
       let y;
-      if (d <= 0) { const t = 1 + min(0, d + cap(hh)) / (wf * hh); if (t <= 0) continue; y = hh * t * t * (1.9 - 0.9 * t); }                    // the long back
+      if (d <= 0) { const t = 1 + d / (wf * hh); if (t <= 0) continue; y = hh * t * t * (1.9 - 0.9 * t); }                    // the long back
       else { y = hh - T * d; const e = min(4, 0.2 * hh); if (y < e) { const z = y + e; y = z > 0 ? z * z / (4 * e) : 0; } }    // straight down, and a short foot
       if (y > best) { best = y; bd = d; bh = hh; bm = md / g; bv = hv; }
     }
@@ -81,7 +77,7 @@
         const hh = amp * H * (0.25 + a) * f * (0.35 + 0.65 * f); if (hh < 0.02) continue;
         const md = 2 * horn * t, g = sqrt(1 + md * md), d = (u - base - (h1(j, s1 + 5) - 0.5) * 46 - horn * w * t * t) / g, T = d > 0 ? fall(md, 2 * horn / w, g, 0, -amp * H * (0.25 + a) * (0.35 + 1.3 * f) * 2 * t / w, d) : TS;
         let y;
-        if (d <= 0) { const q = 1 + min(0, d + cap(hh)) / (wf * hh); if (q <= 0) continue; y = hh * q * q * (1.9 - 0.9 * q); }
+        if (d <= 0) { const q = 1 + d / (wf * hh); if (q <= 0) continue; y = hh * q * q * (1.9 - 0.9 * q); }
         else { y = hh - T * d; const e = min(4, 0.2 * hh); if (y < e) { const z = y + e; y = z > 0 ? z * z / (4 * e) : 0; } }
         if (y > best) { best = y; bd = d; bh = hh; bm = md / g; }
       }
@@ -120,5 +116,45 @@
     }
     return n;
   }
-  const D = C.dunes = { WIND, SMALL_WIND: SW, TS, height, at, brinks, field: null, cap: 0 };
+  /* A SQUARE OF A MESH, CUT ALONG THE BRINK. Wherever one goes through a side of a square a point is set there, at the crest's own height, and the
+     square is cut from the one to the other: the crest is an edge of the mesh and no saw, from any side. Both worlds' meshes are cut by this and both
+     worlds' feet stand on it (frontier/world.js, city/biome_desert.js).
+       X, Y, H    the points: 0..3 the corners (0,0) (1,0) (0,1) (1,1), 4 on the north side, 5 south, 6 west, 7 east. The caller sets the
+                  heights, and X[4] X[5] Y[6] Y[7]: how far along that side, 0: no brink there
+       split()    how many triangles; T: their points, three each, wound to face up
+       on(n, u, v)  the height at (u, v) in those n
+       plain(a, b, c, d, u, v)  a square with no brink: cut across along the higher ground, so that a crest is a line there too
+       way(d, e, most)  how far along a side whose ends lie d and e metres from the brink it goes through, 0: it does not */
+  const cell = {
+    X: [0, 1, 0, 1, 0, 0, 0, 1], Y: [0, 0, 1, 1, 0, 1, 0, 0], H: [0, 0, 0, 0, 0, 0, 0, 0], T: new Uint8Array(24),
+    split() {
+      const { X, Y, T } = cell; let n = 0, cuts = 0, first = -1, second = -1;
+      for (let k = 0; k < 8; k++) { const p = RING[k]; if (p > 3) { if (!(p < 6 ? X[p] : Y[p])) continue; cuts++; if (first < 0) first = n; else if (second < 0) second = n; } ring[n++] = p; }
+      if (!cuts) return 0;
+      let t = 0; const put = (a, b, c) => { T[t * 3] = ring[a % n]; T[t * 3 + 1] = ring[c % n]; T[t * 3 + 2] = ring[b % n]; t++; };
+      if (cuts === 2) { for (let k = first + 1; k < second; k++) put(first, k, k + 1); for (let k = second + 1; k < first + n; k++) put(second, k, k + 1); }
+      else for (let k = 1; k < n - 1; k++) put(first, first + k, first + k + 1);
+      return t;
+    },
+    on(n, u, v) {
+      const { X, Y, H, T } = cell; let best = -1e9, y = 0;
+      for (let t = 0; t < n; t++) {
+        const a = T[t * 3], b = T[t * 3 + 1], c = T[t * 3 + 2], x0 = X[a], y0 = Y[a], x1 = X[b] - x0, y1 = Y[b] - y0, x2 = X[c] - x0, y2 = Y[c] - y0, A = x1 * y2 - x2 * y1;
+        const p = ((u - x0) * y2 - x2 * (v - y0)) / A, r = (x1 * (v - y0) - (u - x0) * y1) / A, i = min(p, r, 1 - p - r);
+        if (i > best) { best = i; y = H[a] + (H[b] - H[a]) * p + (H[c] - H[a]) * r; if (i >= 0) break; }
+      }
+      return y;
+    },
+    plain: (a, b, c, d, u, v) => b + c > a + d ? u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v) : u >= v ? a + (b - a) * u + (d - b) * v : a + (d - c) * u + (c - a) * v,
+    way: (d, e, most) => (d > 0) === (e > 0) || abs(d - e) > most ? 0 : max(0.04, min(0.96, d / (d - e))),
+  }, RING = [0, 4, 1, 7, 3, 5, 2, 6], ring = [0, 0, 0, 0, 0, 0, 0, 0];
+  /* THE SLOPE AT A POINT OF A MESH near a brink. (G.x, G.z) comes in as what the points round it say, `far` metres apart: across a brink that is
+     neither side's. Up to it the back's own is laid in, behind it (slip) that of sand at rest. o: what height() said there; c: that dune's height */
+  const G = { x: 0, z: 0 };
+  function slope(o, d, c, slip, far) {
+    const w = sm(0.3, 1.1, c) * (1 - sm(far, far * 1.5, abs(d))) * (slip ? 1 - sm(0.5, 1, d * TS / c) : 1 - sm(0.5, 1, -d / (7 * c))); if (!(w > 0)) return G;
+    const nx = o.nx, nz = o.nz, l = max(-0.5, min(0.5, -G.x * nz + G.z * nx)), up = slip ? -sqrt(TS * TS - l * l) : o.up;
+    G.x += (up * nx - l * nz - G.x) * w; G.z += (up * nz + l * nx - G.z) * w; return G;
+  }
+  const D = C.dunes = { WIND, SMALL_WIND: SW, TS, height, at, brinks, cell, slope, G, field: null };
 })(window.CBZ || (window.CBZ = {}));
