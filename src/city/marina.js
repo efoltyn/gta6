@@ -2040,6 +2040,7 @@
       const slab = [], line = [], kerb = [];
       const Y = 0.06;
       // the slab: the two bay rows and the aisle, and the throat to the road
+      if (CBZ.registerDrawnGround) CBZ.registerDrawnGround([{ x0: xa, x1: xa + MOD, z0: zc - len / 2 - 3, z1: zc + len / 2 + 3, y: Y }, { x0: Math.min(best.e, xa), x1: Math.max(best.e, xa), z0: zc - AISLE / 2 - 1, z1: zc + AISLE / 2 + 1, y: Y }], { name: "marina car park" });
       slab.push(new THREE.PlaneGeometry(MOD, len + 6).rotateX(-Math.PI / 2).translate(xa + MOD / 2, Y, zc));
       slab.push(new THREE.PlaneGeometry(xa - best.e, AISLE + 2).rotateX(-Math.PI / 2).translate((best.e + xa) / 2, Y, zc));
       for (let k = 0; k <= n; k++) {
@@ -2126,6 +2127,7 @@
       const P = function (w, d, x, z, y) { return new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2).translate(x, y, z); };
       // the apron, from the street's kerb to the head of the ramp
       conc.push(P(26, zs - 1.5 - e0, xr, (e0 + zs - 1.5) / 2, Y));
+      if (CBZ.registerDrawnGround) CBZ.registerDrawnGround([{ x0: xr - 13, x1: xr + 13, z0: e0, z1: zs - 1.5, y: Y }], { name: "slipway apron" });
       // the ramp: its sloping deck, the side walls following it down, and the faces under them
       {
         const g = new THREE.BufferGeometry();

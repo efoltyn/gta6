@@ -412,6 +412,10 @@
     if(grid[k]!==grid[k])grid[k]=elevation(i*step,j*step);
     return grid[k];
   }
+  // (drawn a finger under where one stands, not four and a half: feet hung over the grass. What lies on the land wins by the land's own
+  //  push back in depth, land.js landSkin.
+  //  In the sea it keeps the old depth: raised, the shallows would come up through the swell)
+  const drawn=y=>y-.01-.035*min(1,max(0,-y/.48));
   F.height=function(x,z){
     if(abs(x)>7000||abs(z)>4800)return 0;
     const top=F.mesaHeight?F.mesaHeight(x,z):0;
@@ -422,8 +426,8 @@
   F.meadowAt=(x,z)=>noise(x,z,64)*.7+noise(x,z,23)*.3;                                                  // (where weed grows: the paint here, the blades city/sea_life.js)
   // the drawn bottom under a point of the sea (F.height is the ground one stands on: never under zero)
   F.bedY=function(x,z){
-    x/=step;z/=step;const i=floor(x),j=floor(z),u=x-i,v=z-j,a=vertex(i,j),b=vertex(i+1,j),c=vertex(i,j+1),d=vertex(i+1,j+1);
-    return -.045+(u+v<=1?a+(b-a)*u+(c-a)*v:d+(c-d)*(1-u)+(b-d)*(1-v));
+    x/=step;z/=step;const i=floor(x),j=floor(z),u=x-i,v=z-j,a=drawn(vertex(i,j)),b=drawn(vertex(i+1,j)),c=drawn(vertex(i,j+1)),d=drawn(vertex(i+1,j+1));
+    return u+v<=1?a+(b-a)*u+(c-a)*v:d+(c-d)*(1-u)+(b-d)*(1-v);
   };
   /* THE DEEP. The land's own tiles end where the sea is some forty metres deep; past them there was no bottom at all. Squares of
      two hundred metres to the end of the sea, out of sight under the water unless one is in it, and a hem of them three metres
@@ -501,7 +505,7 @@
         // hand instead (x0.45-0.73, x0.55-1.2) and the hues stayed neon.
         if(y<-1){under=true;bedPaint(col,x,z,y);}
         if(C.groundLinear)C.groundLinear(col,col);
-        pos.push(x,y-.045,z);colors.push(col.r,col.g,col.b);uv.push(x/12,z/12);
+        pos.push(x,drawn(y),z);colors.push(col.r,col.g,col.b);uv.push(x/12,z/12);
       }
       const g=new THREE.BufferGeometry();
       for(const [k,p,n] of [["position",pos,3],["color",colors,3],["uv",uv,2]])g.setAttribute(k,new THREE.Float32BufferAttribute(p,n));

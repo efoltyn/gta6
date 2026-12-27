@@ -75,6 +75,9 @@
     }
     F.finishPaint(K,M,{lamp:false});
     // ---- the snow of the run: groomed, ribbed the way the machine leaves it
+    // (it is lifted clear of the land's own triangles, so one stands on it, not on the land under it)
+    {let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;for(const p of R.pts){x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);z0=Math.min(z0,p[1]);z1=Math.max(z1,p[1]);}
+      C.registerCityGroundHeight?.((x,z)=>{const p=F.pisteAt(x,z);return p&&p.d<R.half?F.height(x,z)-.05+.18*Math.min(1,(R.half-p.d)*4/R.half):0;},{name:"ski run "+i,minX:x0-R.half,maxX:x1+R.half,minZ:z0-R.half,maxZ:z1+R.half});}
     {const N=8,pos=[],uv=[],idx=[];for(let k=0;k<n;k++)for(let j=0;j<=N;j++){const o=(j/N*2-1)*R.half,p=off(k,o);pos.push(p[0],F.height(p[0],p[1])+(j===0||j===N?-.05:.13),p[1]);uv.push(o/2.4,R.cum[k]/9);if(k<n-1&&j<N){const a=k*(N+1)+j;idx.push(a,a+1,a+N+1,a+1,a+N+2,a+N+1);}}
       const w=64,h=32,d=new Uint8Array(w*h*4);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const r=(x%6<3?0:-11)+((x*7+y*13)%17)*.5-(y<2?7:0),e=(y*w+x)*4;d[e]=Math.min(255,234+r);d[e+1]=Math.min(255,239+r);d[e+2]=Math.min(255,247+r*.8);d[e+3]=255;}
       const tex=new THREE.DataTexture(d,w,h,THREE.RGBAFormat,THREE.UnsignedByteType);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.magFilter=THREE.LinearFilter;tex.minFilter=THREE.LinearMipmapLinearFilter;tex.generateMipmaps=true;if(THREE.SRGBColorSpace)tex.colorSpace=THREE.SRGBColorSpace;tex.needsUpdate=true;
