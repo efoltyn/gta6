@@ -206,6 +206,7 @@
     _lift = k;
     for (let i = 0; i < _selfLitMats.length; i++) _selfLitMats[i].emissiveIntensity = _selfLitMats[i]._cbzDayEi * k;
     if (CBZ.windowGlass) CBZ.windowGlass.night(n);
+    if (CBZ.shopSign) CBZ.shopSign.night(n);
   }
 
   /* GLASS SITS IN ITS FRAME, AT EVERY RANGE. A pane is 2 cm thick and the
@@ -12285,85 +12286,25 @@
     city.jewelryLot = jewelryLot;    // the smash-and-grab lot (city/jewelry.js stands the glass cases here)
   });
 
-  // pick black or white text for the best contrast against a sign colour
-  function readableText(hex) {
-    const r = (hex >> 16) & 255, g = (hex >> 8) & 255, b = hex & 255;
-    const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-    return lum > 0.55 ? "#15181d" : "#ffffff";
+  /* COLOURS A SIGN SHOP AND AN AWNING MAKER STOCK. A trade's colour is a bright mark for the map; paint, vinyl and canvas are not:
+     the same hue at a given lightness, its strength held down. */
+  function tone(hex, light, sat) {
+    const r = (hex >> 16 & 255) / 255, g = (hex >> 8 & 255) / 255, b = (hex & 255) / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), c = mx - mn;
+    const l0 = (mx + mn) / 2, s0 = c < 0.02 ? 0 : c / (1 - Math.abs(2 * l0 - 1) || 1), s = Math.min(s0, sat);
+    let h = 0; if (c >= 0.02) h = mx === r ? ((g - b) / c + 6) % 6 : mx === g ? (b - r) / c + 2 : (r - g) / c + 4;
+    const C = (1 - Math.abs(2 * light - 1)) * s, X = C * (1 - Math.abs(h % 2 - 1)), m = light - C / 2;
+    const q = h < 1 ? [C, X, 0] : h < 2 ? [X, C, 0] : h < 3 ? [0, C, X] : h < 4 ? [0, X, C] : h < 5 ? [X, 0, C] : [C, 0, X];
+    return Math.round((q[0] + m) * 255) << 16 | Math.round((q[1] + m) * 255) << 8 | Math.round((q[2] + m) * 255);
   }
-  // PAINTED FACADE SIGN: bold, high-contrast backlit signboard readable from
-  // across the avenue day and night. Dark rich slate/charcoal backing with
-  // bright trade-accent frame & glowing bold lettering so signs never wash out.
-  const signTexCache = new Map();
-  function hexCss6(n) { return "#" + ("000000" + ((n | 0) & 0xffffff).toString(16)).slice(-6); }
-  function signFaceTex(name, signHex, opts) {
-    opts = opts || {};
-    const compact = !!opts.compact;
-    const key = name + "|" + signHex + "|" + (compact ? "b" : "f");
-    let t = signTexCache.get(key); if (t) return t;
-    const W = compact ? 512 : 1024, H = compact ? 256 : 192;
-    const phoneHalf = CBZ.deviceClass === "phone";
-    const dw = phoneHalf ? (W >> 1) : W, dh = phoneHalf ? (H >> 1) : H;
-    const accent = hexCss6(signHex != null ? signHex : 0xffd166);
-    const label = String(name || "").toUpperCase();
-    const paint = function (x) {
-      x.save();
-      if (phoneHalf) x.scale(0.5, 0.5);
-      // Rich dark sign cabinet background so text ALWAYS has razor-sharp contrast
-      const gr = x.createLinearGradient(0, 0, 0, H);
-      gr.addColorStop(0, "#171c26");
-      gr.addColorStop(1, "#0d1017");
-      x.fillStyle = gr;
-      x.fillRect(0, 0, W, H);
-      // Bold trade-colour top/bottom accent bars & crisp inset border
-      x.fillStyle = accent;
-      x.fillRect(0, 0, W, compact ? 16 : 14);
-      x.fillRect(0, H - (compact ? 16 : 14), W, compact ? 16 : 14);
-      x.strokeStyle = accent;
-      x.lineWidth = compact ? 8 : 6;
-      x.strokeRect(10, 10, W - 20, H - 20);
-      x.textAlign = "center"; x.textBaseline = "middle";
-      if (compact) {
-        // Two-line wrap for projecting sidewalk blade signs
-        const words = label.split(/\s+/);
-        let l1 = label, l2 = "";
-        if (words.length >= 2 && label.length > 9) {
-          const mid = Math.ceil(words.length / 2);
-          l1 = words.slice(0, mid).join(" ");
-          l2 = words.slice(mid).join(" ");
-        }
-        const fit = function (str, startFs) {
-          let fs = startFs;
-          do { x.font = "900 " + fs + "px 'Helvetica Neue', Helvetica, Arial, sans-serif"; fs -= 4; }
-          while (x.measureText(str).width > W - 56 && fs > 24);
-        };
-        if (l2) {
-          fit(l1, 70);
-          x.fillStyle = "rgba(0,0,0,0.6)"; x.fillText(l1, W / 2 + 3, H * 0.36 + 3);
-          x.fillStyle = "#ffffff"; x.fillText(l1, W / 2, H * 0.36);
-          fit(l2, 62);
-          x.fillStyle = "rgba(0,0,0,0.6)"; x.fillText(l2, W / 2 + 3, H * 0.68 + 3);
-          x.fillStyle = accent; x.fillText(l2, W / 2, H * 0.68);
-        } else {
-          fit(l1, 84);
-          x.fillStyle = "rgba(0,0,0,0.6)"; x.fillText(l1, W / 2 + 3, H / 2 + 3);
-          x.fillStyle = "#ffffff"; x.fillText(l1, W / 2, H / 2);
-        }
-      } else {
-        let fs = 108;
-        do { x.font = "900 " + fs + "px 'Helvetica Neue', Helvetica, Arial, sans-serif"; fs -= 4; }
-        while (x.measureText(label).width > W - 80 && fs > 30);
-        // Subtle glow halo + crisp white uppercase lettering
-        x.fillStyle = "rgba(0,0,0,0.7)"; x.fillText(label, W / 2 + 4, H / 2 + 6);
-        x.fillStyle = "#ffffff"; x.fillText(label, W / 2, H / 2 + 2);
-      }
-      x.restore();
-    };
-    if (CBZ.lazyCanvasTexture) t = CBZ.lazyCanvasTexture(dw, dh, paint, { name: compact ? "shop-blade" : "shop-sign" });
-    else { const c = document.createElement("canvas"); c.width = dw; c.height = dh; paint(c.getContext("2d")); t = new THREE.CanvasTexture(c); if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t); }
-    t.anisotropy = 4;
-    if (THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
-    signTexCache.set(key, t); return t;
+  // what a front's sign is made of and painted (city/shop_signs.js makes it)
+  function signLook(kind, name, color) {
+    const style = CBZ.shopSign.kindFor(kind, name), h = CBZ.hash01(String(name).length * 3.1, String(name).charCodeAt(0) || 1, 0x7c1), pale = 0xf1ede2;
+    // (noon light in this city is worth about two: paint is mixed darker than it is to look)
+    if (style === "neon") return { style: style, panel: 0x0e0f12, face: tone(color, 0.58, 1), trim: 0x17181b };
+    if (style === "board") return { style: style, panel: tone(color, 0.075, 0.55), face: h < 0.6 ? 0xb8923f : 0xc9bd9f, trim: tone(color, 0.035, 0.5) };
+    if (style === "pin") return h < 0.5 ? { style: style, panel: 0x1d1e21, face: 0xa88748, trim: 0x17181b } : { style: style, panel: 0x857d6e, face: 0x171716, trim: 0x5d584d };
+    if (style === "box") return h < 0.5 ? { style: style, panel: 0xc9c4b6, face: tone(color, 0.17, 0.85), trim: tone(color, 0.28, 0.85), bar: true } : { style: style, panel: tone(color, 0.16, 0.85), face: 0xd8d3c4, trim: 0xc9c4b6, bar: true };
+    return h < 0.6 ? { style: style, panel: tone(color, 0.10, 0.5), face: 0xd9d5c8, trim: 0x101113 } : { style: style, panel: 0x7d7a72, face: tone(color, 0.24, 0.9), trim: 0x121314 };
   }
 
   // striped awning canvas, cached per colour and run direction: the stripes run
@@ -12372,10 +12313,10 @@
   function awningMat(hex, along) {
     const key = hex + (along ? "a" : "b");
     let m = awnMatCache.get(key); if (m) return m;
-    const base = "#" + ("000000" + shadeHex(hex, 0.85).toString(16)).slice(-6);
+    const base = "#" + ("000000" + hex.toString(16)).slice(-6);
     const paintAwn = function (x) {
       for (let i = 0; i < 8; i++) {
-        x.fillStyle = (i & 1) ? "#ece6d8" : base;
+        x.fillStyle = (i & 1) ? "#a8a294" : base;
         if (along) x.fillRect(0, i * 16, 128, 16); else x.fillRect(i * 16, 0, 16, 128);
       }
       x.fillStyle = "rgba(0,0,0,0.06)";                         // canvas weave
@@ -12423,8 +12364,19 @@
     const onx = -di.nx, onz = -di.nz;             // outward (street) normal
     // per-kind storefront variety: the awning band picks up the trade accent and
     // the neon trim glows that accent so each storefront reads differently.
-    const accent = kindAccent(kind);
-    const awnCol = (kind === "bank" || kind === "cityhall" || kind === "hospital") ? color : accent;
+    // (canvas comes in a few sober colours; every third shop has it striped)
+    const LOOK = signLook(kind, name, color), awnCol = tone(kindAccent(kind), 0.13, 0.55), striped = CBZ.hash01(b.cx || 0, b.cz || 0, 0xa3) < 0.34;
+    const onFront = function (m, y, out, across) {      // a sign's own frame: x along the front, z out to the street
+      m.position.set(di.x + onx * out + (along ? 0 : 1) * (across || 0), y, di.z + onz * out + (along ? 1 : 0) * (across || 0));
+      m.rotation.y = along ? (di.nx > 0 ? -Math.PI / 2 : Math.PI / 2) : di.nz > 0 ? Math.PI : 0;
+      m.userData.shopSign = true; b.group.add(m); return m;
+    };
+    const BGU = THREE.BufferGeometryUtils, merge = BGU && (BGU.mergeGeometries || BGU.mergeBufferGeometries);
+    const addMerged = function (list, m) {
+      if (!list.length) return [];
+      const geo = merge ? merge.call(BGU, list.map(function (g2) { return g2.index ? g2.toNonIndexed() : g2; }), false) : null;
+      return (geo ? [geo] : list).map(function (g2) { const me = new THREE.Mesh(g2, m); me.castShadow = false; me.receiveShadow = true; b.group.add(me); return me; });
+    };
     // CANOPY awning over the door (angled colour band, kind-tinted). The pitch
     // rotates about the FACADE-TANGENT axis (x for a ±z door, z for a ±x door —
     // the old axes were swapped, rolling the band sideways instead of pitching
@@ -12518,111 +12470,69 @@
           place(steelG, new THREE.BoxGeometry(...fx(0.1, 0.1, 0.02)), te, mountY, 0.01);   // wall plate
         }
       }
-      const BGU = THREE.BufferGeometryUtils;
-      const merge = BGU && (BGU.mergeGeometries || BGU.mergeBufferGeometries);
-      const addMerged = function (list, m) {
-        if (!list.length) return;
-        // the canvas boxes carry normals + uvs; the cheeks were given both
-        const geo = merge ? merge.call(BGU, list.map(function (g2) { return g2.index ? g2.toNonIndexed() : g2; }), false) : null;
-        const parts = geo ? [geo] : list;
-        for (const g2 of parts) { const me = new THREE.Mesh(g2, m); me.castShadow = false; me.receiveShadow = true; b.group.add(me); }
-      };
-      addMerged(canvasG, awningMat(awnCol, along));
+      addMerged(canvasG, striped ? awningMat(awnCol, along) : mat(awnCol));
       addMerged(valG, mat(shadeHex(awnCol, 0.78)));
       addMerged(steelG, mat(0x2b2e33));
     }
-    void accent;
     // A GRAMMAR THAT BUILT ITS OWN SIGN (facades/commercial.js: the dealer's
     // brand wall, the garage's parapet band) carries the name there; the
     // generic fascia below would be a second sign under the first.
     // THE NAME ON A SIDE WALL (a garage on a corner paints it along the top
     // of its flank: the grammar laid the band, b.kitFlankSigns says where)
-    if (b.kitFlankSigns && b.kitFlankSigns.length) {
-      const fm = new THREE.MeshBasicMaterial({ map: signFaceTex(name, color), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
-      for (const FS of b.kitFlankSigns) {
-        const sh = Math.max(0.5, FS.h), sw2 = Math.min(FS.w, sh * 5.3);
-        const n = FS.w > sw2 * 2.6 ? 2 : 1;
-        for (let i = 0; i < n; i++) {
-          const t = n === 1 ? 0 : (i ? 1 : -1) * FS.w / 4;
-          const pl = new THREE.Mesh(new THREE.PlaneGeometry(sw2, sh), fm);
-          const o = FS.proj + 0.02;
-          if (FS.s === 0) { pl.position.set(t, FS.y, -d / 2 - o); pl.rotation.y = Math.PI; }
-          else if (FS.s === 1) { pl.position.set(t, FS.y, d / 2 + o); }
-          else if (FS.s === 2) { pl.position.set(-w / 2 - o, FS.y, t); pl.rotation.y = -Math.PI / 2; }
-          else { pl.position.set(w / 2 + o, FS.y, t); pl.rotation.y = Math.PI / 2; }
-          pl.renderOrder = 2; pl.userData.shopSign = true; b.group.add(pl);
-        }
+    if (b.kitFlankSigns) for (const FS of b.kitFlankSigns) {
+      const sh = Math.max(0.5, FS.h), long = FS.w > sh * 12;
+      for (const t of long ? [-FS.w / 4, FS.w / 4] : [0]) {
+        const pl = CBZ.shopSign.mesh(Object.assign({}, LOOK, { text: name, w: Math.min(long ? FS.w * 0.46 : FS.w, sh * 8), h: sh, letter: sh * 0.55, back: 0.1 })), o = FS.proj + 0.08;
+        if (FS.s === 0) { pl.position.set(t, FS.y, -d / 2 - o); pl.rotation.y = Math.PI; }
+        else if (FS.s === 1) { pl.position.set(t, FS.y, d / 2 + o); }
+        else if (FS.s === 2) { pl.position.set(-w / 2 - o, FS.y, t); pl.rotation.y = -Math.PI / 2; }
+        else { pl.position.set(w / 2 + o, FS.y, t); pl.rotation.y = Math.PI / 2; }
+        pl.userData.shopSign = true; b.group.add(pl);
       }
     }
     const KS = b.kitSign;
     if (KS && KS.s === side) {
-      const ksH = Math.max(0.55, KS.h - 0.08), ksW = Math.min(KS.w, ksH * 5.6);
-      const ksMat = new THREE.MeshBasicMaterial({
-        map: signFaceTex(name, color),
-        polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
-      });
-      const ks = new THREE.Mesh(new THREE.PlaneGeometry(ksW, ksH), ksMat);
-      ks.position.set(di.x + onx * (KS.proj + 0.045), KS.y, di.z + onz * (KS.proj + 0.045));
-      if (along) ks.rotation.y = di.nx > 0 ? -Math.PI / 2 : Math.PI / 2;
-      else if (di.nz > 0) ks.rotation.y = Math.PI;
-      ks.renderOrder = 2; ks.userData.shopSign = true; b.group.add(ks);
+      const ksH = Math.max(0.55, KS.h - 0.04);
+      onFront(CBZ.shopSign.mesh(Object.assign({}, LOOK, { text: name, w: Math.min(KS.w, ksH * 9), h: ksH, letter: ksH * 0.56, back: 0.1 })), KS.y, KS.proj + 0.085);
       return;
     }
-    // FASCIA: bold illuminated signboard sitting cleanly below the 3.20 m
-    // ground-floor belt course/cornice and proud of all pilasters/door headers.
-    const fasY0 = 2.48, fasY1 = 3.16, fasH = fasY1 - fasY0, fasC = (fasY0 + fasY1) / 2;
-    const fasDepth = 0.42;
-    const fascia = new THREE.Mesh(new THREE.BoxGeometry(...fx(runW, fasH, fasDepth)), mat(shadeHex(color, 0.72)));
-    fascia.position.set(di.x + onx * (fasDepth / 2), fasC, di.z + onz * (fasDepth / 2));
-    b.group.add(fascia);
-    for (const ry of [fasY0 - 0.035, fasY1 + 0.035]) {
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(...fx(runW + 0.1, 0.07, fasDepth + 0.08)), mat(0x20242b));
-      cap.position.set(di.x + onx * (fasDepth / 2 + 0.02), ry, di.z + onz * (fasDepth / 2 + 0.02));
-      b.group.add(cap);
+    /* THE FASCIA, under the 3.20 m belt course and proud of every pilaster and door head: a board from pier to pier between a
+       console at each end, a rail below and a small cornice above it that throws the rain clear. The sign is its face. */
+    const fasY0 = 2.44, fasY1 = 3.19, OUT = 0.42, PNL = OUT - 0.075, fasC = (fasY0 + 0.05 + fasY1 - 0.09) / 2, plH = fasY1 - fasY0 - 0.14;
+    const tx = along ? 0 : 1, tz = along ? 1 : 0, wood = [], iron = [];
+    const slab = function (list, wid, hh, dd, t, y, out) { const g = new THREE.BoxGeometry(...fx(wid, hh, dd)); g.translate(di.x + onx * out + tx * t, y, di.z + onz * out + tz * t); list.push(g); return g; };
+    slab(wood, runW, fasY1 - fasY0, PNL, 0, (fasY0 + fasY1) / 2, PNL / 2);
+    slab(wood, runW, 0.05, 0.10, 0, fasY0 + 0.025, OUT - 0.04);                    // the rail
+    slab(wood, runW + 0.10, 0.04, OUT + 0.03, 0, fasY1 - 0.07, (OUT + 0.03) / 2);   // the cornice: a fillet, and the drip over it
+    slab(wood, runW + 0.16, 0.05, OUT + 0.06, 0, fasY1 - 0.025, (OUT + 0.06) / 2);
+    for (const sg of [-1, 1]) {                                                    // consoles
+      slab(wood, 0.20, fasY1 - fasY0 - 0.09, OUT + 0.012, sg * (runW / 2 - 0.10), (fasY0 + fasY1 - 0.09) / 2, (OUT + 0.012) / 2);
+      slab(wood, 0.12, plH - 0.22, 0.03, sg * (runW / 2 - 0.10), fasC, OUT + 0.02);
     }
-    // Full backlit sign cabinet face sitting cleanly 0.03 m proud of the fascia
-    // The plate is the upper part of the band, its lower edge at 2.57: from the street, at eye height, the awning's front edge
-    // (2.29 at its top) is under it by 0.18 m from 3 m and by 0.09 m from 2 m, where at 2.51 it was 0.12 and 0.06.
-    const plH = 0.56, plW = Math.min(runW - 0.24, Math.max(4.4, plH * 5.8)), plY = fasY1 - 0.03 - plH / 2;
-    const nameMat = new THREE.MeshBasicMaterial({
-      map: signFaceTex(name, color),
-      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
-    });
-    const plate = new THREE.Mesh(new THREE.PlaneGeometry(plW, plH), nameMat);
-    plate.position.set(di.x + onx * (fasDepth + 0.03), plY, di.z + onz * (fasDepth + 0.03));
-    if (along) plate.rotation.y = di.nx > 0 ? -Math.PI / 2 : Math.PI / 2;
-    else if (di.nz > 0) plate.rotation.y = Math.PI;
-    plate.renderOrder = 2; plate.userData.shopSign = true; b.group.add(plate);
+    const plW = runW - 0.40, letters = Math.min(plW - 0.4, Math.max(4.2, plH * 7.5)), lamps = LOOK.style === "board" && reach >= 0.8 ? Math.max(2, Math.round(plW / 1.9)) : 0;
+    const plate = onFront(CBZ.shopSign.mesh(Object.assign({}, LOOK, { text: name, w: plW, h: plH, letter: 0.32, maxText: letters, lamps: lamps, back: 0 })), fasC, LOOK.style === "letters" || LOOK.style === "pin" ? OUT - 0.008 : PNL + 0.012);
     b._namePlate = plate; b._nameBlade = [];
-
-    // PROJECTING DOUBLE-SIDED BLADE SIGN (readable looking down the sidewalk!)
-    if (runW >= 5.0 && reach >= 0.85) {
-      const tx = along ? 0 : 1, tz = along ? 1 : 0;
-      const bOff = Math.min(runW * 0.42, facade * 0.42);
-      const bOut = fasDepth + 0.62;
-      const bx = di.x + onx * bOut + tx * bOff, bz = di.z + onz * bOut + tz * bOff;
-      const bladeW = 1.05, bladeH = 0.56, bladeT = 0.09;
-      // Steel mounting bracket back to the fascia
-      const brk = new THREE.Mesh(new THREE.BoxGeometry(...fx(0.06, 0.08, 0.64)), mat(0x20242b));
-      brk.position.set(di.x + onx * (fasDepth + 0.31) + tx * bOff, fasC, di.z + onz * (fasDepth + 0.31) + tz * bOff);
-      b.group.add(brk);
-      const cab = new THREE.Mesh(new THREE.BoxGeometry(...fx(bladeT, bladeH + 0.06, bladeW + 0.06)), mat(0x1b2028));
-      cab.position.set(bx, fasC, bz);
-      b.group.add(cab); b._nameBlade.push(brk, cab);
-      const bMat = new THREE.MeshBasicMaterial({
-        map: signFaceTex(name, color, { compact: true }),
-        polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
-      });
-      const bGeo = new THREE.PlaneGeometry(bladeW, bladeH);
-      for (const s of [-1, 1]) {
-        const bf = new THREE.Mesh(bGeo, bMat);
-        bf.position.set(bx + tx * s * (bladeT / 2 + 0.012), fasC, bz + tz * s * (bladeT / 2 + 0.012));
-        // Face perpendicular to the building wall (along the sidewalk!)
-        bf.rotation.y = along ? (s > 0 ? 0 : Math.PI) : (s > 0 ? Math.PI / 2 : -Math.PI / 2);
-        bf.userData.shopSign = true; b._nameBlade.push(bf);
-        b.group.add(bf);
-      }
+    for (let i = 0; i < lamps; i++) {
+      // a swan neck over the board: up from the cornice, out, a shade looking back at the letters
+      const t = ((i + 0.5) / lamps - 0.5) * plW;
+      slab(iron, 0.022, 0.17, 0.022, t, fasY1 + 0.085, OUT - 0.02);
+      slab(iron, 0.022, 0.022, 0.27, t, fasY1 + 0.17, OUT + 0.104);
+      const g = new THREE.CylinderGeometry(0.03, 0.095, 0.10, CBZ.deviceClass === "phone" ? 6 : 10, 1, true), a = 0.5;
+      if (along) g.rotateZ(onx > 0 ? -a : a); else g.rotateX(onz > 0 ? a : -a);
+      g.translate(di.x + onx * (OUT + 0.23) + tx * t, fasY1 + 0.115, di.z + onz * (OUT + 0.23) + tz * t); iron.push(g);
     }
+
+    // THE BLADE, read from down the pavement: the same sign on a bracket (cut letters on a stone front have none)
+    if (runW >= 5.0 && reach >= 0.85 && LOOK.style !== "pin") {
+      const bT = 0.10, bW = Math.min(0.86, reach - 0.06 - OUT), bH = 0.62, bOff = Math.min(runW * 0.42, facade * 0.42), bOut = OUT + 0.05 + bW / 2, arm = [];
+      const bl = CBZ.shopSign.mesh(Object.assign({}, LOOK, { text: name, style: LOOK.style === "letters" ? "box" : LOOK.style, w: bW, h: bH, letter: 0.13, lines: 2, two: bT, maxText: bW - 0.12, bar: false, lamps: 0, font: LOOK.style === "letters" ? "grotesk" : null }));
+      onFront(bl, fasC, bOut, bOff); bl.rotation.y += Math.PI / 2;
+      for (const y of [fasC + bH / 2 - 0.03, fasC - bH / 2 + 0.05]) slab(arm, 0.03, 0.03, 0.07, bOff, y, OUT + 0.02);
+      slab(arm, 0.10, bH, 0.012, bOff, fasC, OUT + 0.006);
+      b._nameBlade.push(bl, ...addMerged(arm, mat(0x24272c)));
+    }
+    addMerged(wood, mat(shadeHex(LOOK.style === "box" ? 0x232529 : LOOK.panel, 0.86)));
+    addMerged(iron, mat(0x24272c));
     // (DISPLAY WINDOWS REMOVED: two raw glass boxes used to sit flush in the
     // wall here, their street faces EXACTLY coplanar with the facade — the
     // z-fighting panels the player filmed. makeBuilding already glazes the

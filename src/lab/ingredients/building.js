@@ -18,6 +18,7 @@
          doorSide 0 -z | 1 +z (default, the "front" camera) | 2 -x | 3 +x
          setback  the street's minimum build line (default 1.5, the downtown's)
          retail   true = a storefront ground storey (the shop program)
+         sign     [name, trade, its colour]: the trade's front over it (awnings, fascia, sign)
          color    the shell's wall colour
    handle: b (the cityMakeBuilding record), fit (cityFitShell's answer),
            measure() the spill numbers (see kits/building.js) */
@@ -26,7 +27,7 @@ CBZ.lab.ingredient("building", {
   // BufferGeometryUtils merges a shell's trim per colour (buildings.js falls
   // back to one mesh per piece without it: same look, ~10x the draws); the
   // facades glob is every registered grammar, so a new style is in on its own
-  files: ["src/core/wallskin.js", "src/city/window_glass.js", "src/city/facade_openings.js", "src/city/buildings.js", "src/city/facade_kit.js",
+  files: ["src/core/wallskin.js", "src/city/window_glass.js", "src/city/shop_signs.js", "src/city/facade_openings.js", "src/city/buildings.js", "src/city/facade_kit.js",
     "src/city/facades/*.js", "src/city/interiorlight.js"],
   make: function (W, o) {
     const THREE = window.THREE;
@@ -56,6 +57,7 @@ CBZ.lab.ingredient("building", {
     W.scene.add(root);
     const col0 = (CBZ.colliders || []).length, plat0 = (CBZ.platforms || []).length;
     const b = CBZ.cityMakeBuilding(root, cx, cz, fit.w, fit.d, storeys, o.color || 0x8a8f96, side, opts);
+    if (o.sign && CBZ.cityShopFront) CBZ.cityShopFront(b, side, fit.w, fit.d, o.sign[2] ? parseInt(o.sign[2], 16) : 0x5b6b7a, o.sign[0], o.sign[1]);
     if (CBZ.cityFlushPools) CBZ.cityFlushPools();
     const cols = (CBZ.colliders || []).slice(col0), plats = (CBZ.platforms || []).slice(plat0);
     const h = {

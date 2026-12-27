@@ -9,6 +9,7 @@
      door     0 -z | 1 +z (default) | 2 -x | 3 +x
      setback  the street's build line (default 1.5)
      retail   1 = a storefront ground storey
+     sign     Lock_%26_Load:guns:394b2e = that trade's front, with its name over the door (with retail=1)
      sky      day | dusk | night: the city's own light at that hour (core/lights.js's tables; default the lab's stage light),
               the lamps on in the rooms behind the windows after dark
      fit      0 = size the shell from the parcel alone, no fence (the pre-43abc8af
@@ -34,7 +35,7 @@ CBZ.lab.kit("building", {
     const street = W.add("street", { name: "street", lot: lot, road: P.road, footway: P.footway });
     W.add("building", {
       name: "building", street: street, style: P.style && P.style !== "none" ? P.style : null,
-      storeys: P.storeys, doorSide: P.door != null ? +P.door : 1, setback: P.setback, retail: P.retail === "1", fit: P.fit !== "0",
+      storeys: P.storeys, doorSide: P.door != null ? +P.door : 1, setback: P.setback, retail: P.retail === "1", sign: P.sign ? String(P.sign).replace(/\+|_/g, " ").split(":") : null, fit: P.fit !== "0",
       // color=8a3b26 — the street's wall colour (buildings.js STREET_STYLE.walls)
       color: P.color ? parseInt(String(P.color).replace(/^#|^0x/, ""), 16) : undefined,
     });
