@@ -57,6 +57,17 @@
     // collapse engine leaves its own pieces; this is where a cart cannot pass
     C.blocked = function (x, z) { for (const c of C.craters) if (c.r > 2.5 && near2(x, z, c.x, c.z) < (c.r + 0.6) * (c.r + 0.6)) return c; return null; };
 
+    // ============================================================ THE WINDOWS
+    // The town's own panes: seven shared materials. A drawn curtain is a black
+    // sheet behind the glass; a pane that has been blown out has none, so a
+    // broken house shows its rooms and a whole one shows nothing.
+    let PANES = null, drawn = 0; const CLOTH = new THREE.Color(0x07080a);
+    C.curtains = function (want, night, dt, rate) {
+      if (!PANES) { const S = new Set(); CBZ.scene.traverse(function (o) { const m = o.material; if (m && !Array.isArray(m) && m._cbzDayEi != null) S.add(m); }); if (!S.size) return; PANES = Array.from(S, function (m) { return { m: m, c: m.color.clone(), o: m.opacity }; }); }
+      drawn += clamp(want - drawn, -dt * rate, dt * rate);
+      for (const p of PANES) { p.m.color.copy(p.c).lerp(CLOTH, drawn); p.m.opacity = p.o + (0.97 - p.o) * drawn; p.m.emissiveIntensity = p.m._cbzDayEi * (1 - 0.86 * night) * (1 - drawn); }
+    };
+
     // ============================================================ THE WORKS
     // On the quay apron round the town, off every street.
     const R = G.townRect, BRICK = 0x6e4b3c, BRICK2 = 0x5b3f35, SLATE = 0x3a3e44, STEEL = 0x59616a, SOOT = 0x26221f, WIN = 0x1a2126;
@@ -461,7 +472,8 @@
     // ============================================================ THE PEOPLE WHO LIVE HERE
     // thirty of them, each with a front door. What became of them on the first
     // night is read off what became of the door.
-    (function () { for (let i = 0; i < 30 && LOTS.length; i++) { const L = LOTS[Math.floor(CBZ.hash01("home" + i) * LOTS.length)]; C.roster.push({ i: i, home: L, f: CBZ.hash01("sex" + i) < 0.5, state: "well" }); } })();
+    (function () { const mx = (R.minX + R.maxX) / 2, mz = (R.minZ + R.maxZ) / 2, NEAR = LOTS.slice().sort(function (a, b) { return near2(a.cx, a.cz, mx, mz) - near2(b.cx, b.cz, mx, mz); }); for (let i = 0; i < 30 && LOTS.length; i++) { const L = NEAR[Math.floor(Math.pow(CBZ.hash01("home" + i), 1.7) * LOTS.length)];      // (most of them live round the square)
+      C.roster.push({ i: i, home: L, f: CBZ.hash01("sex" + i) < 0.5, state: "well" }); } })();
     C.nightfall = function () {
       // a day has gone by: the fires are out or down to smoke, nobody has mended anything
       for (const f of C.fires) { f.h.stop(); if (f.lot) f.lot.fire = null; } C.fires.length = 0;

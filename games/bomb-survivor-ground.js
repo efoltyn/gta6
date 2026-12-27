@@ -266,7 +266,9 @@
       if (!me) return; let want = 66; cam.up.set(0, 1, 0);
       if (dawnT >= 0 && crane) {
         // stood behind you in the street a while; then up off it, and round, over what there is
-        const t = dawnT, u = clamp((t - 5) / 16, 0, 1), e = u * u * (3 - 2 * u), a = crane.a + t * 0.02 + e * 0.9, r = 7 + e * 250; cam.position.set(crane.x + (CEL.x - crane.x) * e + Math.sin(a) * r, 1.9 + e * 118, crane.z + (CEL.z - crane.z) * e + Math.cos(a) * r);
+        const t = dawnT, u = clamp((t - 5) / 16, 0, 1), e = u * u * (3 - 2 * u), a = crane.a + t * 0.012 + e * crane.da, r = 7 + e * 250, px = crane.x + (CEL.x - crane.x) * e + Math.sin(a) * r, pz = crane.z + (CEL.z - crane.z) * e + Math.cos(a) * r;
+        // (up over a roof before it gets to it: it feels a little way ahead)
+        let over = 1.9 + 118 * (1 - (1 - e) * (1 - e)); for (let k = 0; k < 3; k++) { const L = G.lotAt(px + Math.sin(a) * k * 5, pz + Math.cos(a) * k * 5, 2.5); if (L && !C.isDown(L)) over = Math.max(over, L.h + 7); } if (e > 0) crane.y += (over - crane.y) * Math.min(1, dt * 2.2); cam.position.set(px, crane.y, pz);
         cl.set(crane.lx + (CEL.x - crane.lx) * e, 1.5 + e * 6, crane.lz + (CEL.z - crane.lz) * e); cam.lookAt(cl); want = 58;
       } else if (me.gun) {
         // over the breech, down the barrels; the camera is on the mount, so it goes up and down with them
@@ -324,7 +326,10 @@
       // in the street, looking at the nearest house that is not there any more
       let L = null, bd = 1e9; for (const q of G.LOTS) if (C.isDown(q)) { const d = Math.hypot(q.door.x - me.pos.x, q.door.z - me.pos.z); if (d < bd) { bd = d; L = q; } }
       if (L && !me.dead) { me.pos.set(L.door.x + L.door.nx * 7, 0, L.door.z + L.door.nz * 7); me.pos.y = G.groundAt(me.pos.x, me.pos.z); me.yaw = Math.atan2(-L.door.nx, -L.door.nz); }
-      const s = Math.sin(me.yaw), c = Math.cos(me.yaw); crane = { x: me.pos.x, z: me.pos.z, lx: me.pos.x + s * 6, lz: me.pos.z + c * 6, a: me.yaw + Math.PI - 0.5 }; try { if (document.pointerLockElement) document.exitPointerLock(); } catch (e) {}
+      const s = Math.sin(me.yaw), c = Math.cos(me.yaw); crane = { x: me.pos.x, z: me.pos.z, lx: me.pos.x + s * 6, lz: me.pos.z + c * 6, a: me.yaw + Math.PI - 0.5, y: 1.9, da: 0 };
+      // behind you, on whichever side there is no wall; and away from the middle of town as it goes up
+      for (let k = 0; k < 17; k++) { const q = me.yaw + Math.PI + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.38, at = function (r, b) { return G.lotAt(crane.x + Math.sin(b) * r, crane.z + Math.cos(b) * r, 0.7); }; if (!at(7, q) && !at(4, q) && !at(7, q + 0.1)) { crane.a = q; break; } }
+      crane.da = wrap(Math.atan2(crane.x - CEL.x, crane.z - CEL.z) - crane.a); try { if (document.pointerLockElement) document.exitPointerLock(); } catch (e) {}
     }
     R.dawn = function () { fade(dawn); };
     function count() { const n = C.tally(); return { standing: n.standing, houses: n.houses, alive: n.alive, people: n.people, yours: C.log.you.houses, theirs: C.log.all.houses - C.log.you.houses, down: R.down, of: TOTAL, you: !me.dead, dug: F.dug, saved: F.saved }; }

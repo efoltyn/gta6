@@ -443,11 +443,16 @@
     "  float slick = texture2D(uNorm, p * 0.0011 + vec2(t * 0.0004, 0.0)).a;",
     "  float rough = mix(0.55, 1.2, smoothstep(0.25, 0.75, slick));",
     // distance fade per octave: the fine ones go first, no shimmer from altitude
-    "  float fC = 1.0 - smoothstep(120.0, 900.0, dist);",
-    "  float fD = 1.0 - smoothstep(25.0, 260.0, dist);",
+    // and at a glancing angle sooner: a pixel out there covers so many metres of
+    // water that a wave in it is a hatching pattern and not a wave
+    "  float foot = dist * dist / (max(toCam.y, 1.5) * 620.0);",
+    "  float fA = 1.0 - smoothstep(9.0, 60.0, foot);",
+    "  float fB = 1.0 - smoothstep(2.0, 13.0, foot);",
+    "  float fC = (1.0 - smoothstep(120.0, 900.0, dist)) * (1.0 - smoothstep(0.7, 4.0, foot));",
+    "  float fD = (1.0 - smoothstep(25.0, 260.0, dist)) * (1.0 - smoothstep(0.2, 1.2, foot));",
     "  float fAll = 1.0 / (1.0 + dist * 0.00035);",
     "  float calm = mix(0.55, 1.0, smoothstep(0.0, 30.0, off));",                 // water flattens in the lee of a wall
-    "  vec2 s = (sA * 0.85 + sB * 0.6 + sC * 0.5 * fC + sD * 0.35 * fD) * uWave * rough * fAll * calm;",
+    "  vec2 s = (sA * 0.85 * fA + sB * 0.6 * fB + sC * 0.5 * fC + sD * 0.35 * fD) * uWave * rough * fAll * calm;",
     "  vec3 N = normalize(vec3(-s.x, 1.0, -s.y));",
     // light
     "  vec3 L = normalize(uSunDir);",
@@ -455,7 +460,9 @@
     "  float cosT = clamp(dot(N, V), 0.0, 1.0);",
     "  float F = 0.02 + 0.98 * pow(1.0 - cosT, 5.0);",
     "  vec3 R = reflect(-V, N);",
-    "  R.y = abs(R.y);",
+    // the waves too small to see still tip the mirror: it shows sky from higher up, and the sun as a long smear
+    "  float lost = 1.0 - 0.5 * (fA + fB);",
+    "  R.y = abs(R.y) + 0.13 * lost;",
     "  vec3 sky = mix(uSkyBot, uSkyTop, pow(R.y, uSkyExp));",
     // water body: deep colour, lifted by light scattered up through wave faces
     "  float sunUp = clamp(L.y, 0.0, 1.0);",
@@ -467,7 +474,7 @@
     "  vec3 col = mix(body, sky, F * mix(0.85, 1.0, shadow));",
     // sun: tight glitter plus a broad sheen, both shadowed
     "  float rl = max(dot(R, L), 0.0);",
-    "  float spec = pow(rl, 900.0) * 7.0 + pow(rl, 90.0) * 0.35 + pow(rl, 12.0) * 0.05;",
+    "  float spec = pow(rl, 900.0) * 7.0 * (1.0 - lost) + pow(max(dot(normalize(vec3(R.x, R.y - 0.13 * lost, R.z)), L), 0.0), 60.0) * 0.5 * lost + pow(rl, 90.0) * 0.35 + pow(rl, 12.0) * 0.05;",
     "  col += uSunCol * spec * shadow * mix(0.35, 1.0, fAll);",
     // surf: a white edge at the wall and broken bands washing in
     "  float fwid = fw + dist * 0.004;",
@@ -834,7 +841,7 @@
     if (!SURF_U.bsRect.value) SURF_U.bsRect.value = new THREE.Vector4();
     SURF_U.bsRect.value.set((outer.minX + outer.maxX) / 2, (outer.minZ + outer.maxZ) / 2,
       (outer.maxX - outer.minX) / 2, (outer.maxZ - outer.minZ) / 2);
-    const m = new THREE.Mesh(mergeGeos(THREE, parts), surfaceMat(THREE, K.SETTS, { color: 0x56534d, roughness: 0.9 }));
+    const m = new THREE.Mesh(mergeGeos(THREE, parts), surfaceMat(THREE, K.SETTS, { color: 0x34322e, roughness: 0.9 }));
     m.name = "bombApron";
     m.receiveShadow = true;
     m.matrixAutoUpdate = false; m.updateMatrix();
@@ -1340,7 +1347,7 @@
   function flakKit(THREE) {
     if (FLAK) return FLAK;
     const M = {
-      paint: surfaceMat(THREE, K.PAINT, { color: 0x4d553f, roughness: 0.72, metalness: 0.2 }),
+      paint: surfaceMat(THREE, K.PAINT, { color: 0x272c1f, roughness: 0.72, metalness: 0.2 }),
       gunmetal: surfaceMat(THREE, K.PAINT, { color: 0x2b2d2b, roughness: 0.5, metalness: 0.35 }),
       wood: surfaceMat(THREE, K.WOOD, { color: 0x5b5a3a, roughness: 0.85 }),
       brass: new THREE.MeshStandardMaterial({ color: 0xa47e3a, roughness: 0.38, metalness: 0.45 }),
@@ -1697,7 +1704,7 @@
       const cam = CBZ.camera || camera;
       sea.follow(cam);
       if (cam) {
-        if (du) dome.position.set(cam.position.x, 0, cam.position.z);
+        if (du) { dome.position.set(cam.position.x, 0, cam.position.z); dome.updateMatrix(); dome.matrixWorld.copy(dome.matrix); }      // (settle() has frozen it with the rest of the world)
         sunV.copy(sunDir).transformDirection(cam.matrixWorldInverse);
         fx.uniforms.uSunV.value.copy(sunV);
       }

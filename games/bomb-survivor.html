@@ -156,7 +156,7 @@ const WORLD_SEED = Q.get("seed") || "talloran";
 CBZ.studio.PACKS.posture = CBZ.studio.PACKS.posture || { needs: ["people"], files: ["entities/moves_posture.js"], publishes: [] };
 const NEEDS = [
   "caps", "speech", "batch", "green", "people", "posture", "verbs", "ragdoll", "military", "militaryisland", "citycore",
-  "airbase", "air", "damage", "meshcol",
+  "oldtown", "airbase", "air", "damage", "meshcol",
 ];
 if (WANT_AIRPORT) NEEDS.push("airport");
 
@@ -223,9 +223,27 @@ CBZ.studio.raise("militaryisland");
 town = CBZ.studio.town({
   at: TOWN_AT, seed: WORLD_SEED, name: "Talloran",
   cols: 6, rows: 6, blockW: 42, blockD: 42, roadW: 14, density: 0.95,
-  // a harbour downtown, not a village: most blocks carry something with
-  // floors in it, and the core is a real cluster of towers
-  skyline: { minStoreys: 5, maxStoreys: 13, landmarkStoreys: 26, towerFrac: 0.5, megaChance: true, townMax: 8 },
+  // an old port: brick lofts and terraces, a stone bank, and a few blocks round
+  // the square tall enough to come down slowly. Low enough to see the sky from a gun
+  skyline: { minStoreys: 5, maxStoreys: 7, landmarkStoreys: 12, towerFrac: 0.16, megaChance: false, townMax: 5 },
+  prefabs: {
+    civic: [
+      { name: "Port Authority", w: 2, storeys: 6, color: 0x8a8478, lotKind: "shop", shopKind: "security", opts: { stairs: true, dress: { style: "stone" } } },
+      { name: "Talloran Savings", w: 2, storeys: 5, color: 0x7d786c, lotKind: "shop", shopKind: "security", opts: { stairs: true, dress: { style: "artdeco" } } },
+      { name: "Seamen's Hall", w: 1, storeys: 4, color: 0x6e4b3c, lotKind: "shop", shopKind: "hardware", opts: { stairs: true, dress: { style: "brick" } } },
+    ],
+    commercial: [
+      { name: "Bonded Stores", w: 3, storeys: 5, color: 0x6b4636, lotKind: "shop", shopKind: "hardware", opts: { stairs: true, dress: { style: "brick" } } },
+      { name: "Harbor Market", w: 2, storeys: 2, color: 0x70503f, lotKind: "shop", shopKind: "food", opts: { retail: true, dress: { style: "mainstreet" } } },
+      { name: "The Anchor", w: 2, storeys: 2, color: 0x5a4a3c, lotKind: "shop", shopKind: "bar", opts: { retail: true, dress: { style: "mainstreet" } } },
+      { name: "Chandler", w: 1, storeys: 3, color: 0x5f4a3e, lotKind: "shop", shopKind: "hardware", opts: { stairs: true, dress: { style: "brick" } } },
+    ],
+    residential: [
+      { name: "Quay Terrace", w: 3, storeys: 3, color: 0x6e4b3c, lotKind: "home", opts: { stairs: true, dress: { style: "brickhouse" } } },
+      { name: "Dock Cottages", w: 2, storeys: 2, color: 0x74543f, lotKind: "home", opts: { stairs: true, dress: { style: "brickhouse" } } },
+      { name: "Mill Street Flats", w: 2, storeys: 4, color: 0x5f4338, lotKind: "home", opts: { stairs: true, dress: { style: "brick" } } },
+    ],
+  },
   // asphalt is dark, concrete is grey, and nothing in a city is paper white
   palette: { ground: 0x686a6b, sidewalk: 0x93918c, road: 0x2e3033, plaza: 0x827c72, wood: 0x5a6470, accent: 0x8a94a0 },
 });
@@ -341,7 +359,7 @@ function lamps() {
   PANES.sky = CBZ.nightAmount = phase === "title" ? 0.7 : G.nightK; PANES.lit = !dark; CBZ.litAmount = dark ? 0 : 1;
 }
 function frame(dt) {
-  pt += dt; lamps(); G.snd.step(dt); G.snd.tick(dt);
+  pt += dt; lamps(); G.city.curtains(dark ? phase === "ground" && gr.phase() === "dawn" ? 0.35 : 1 : 0, PANES.sky, dt, phase === "air" ? 0.11 : phase === "ground" ? 0.06 : 9); G.snd.step(dt); G.snd.tick(dt);
   if (phase === "title") title(dt);
   else if (phase === "air") {
     G.ctlFly.step(dt); air.step(dt); if (pt < 1.2) black.style.opacity = String(clamp(1.2 - pt, 0, 1));
