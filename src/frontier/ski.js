@@ -27,7 +27,7 @@
   const lift=F.lift={state:"none",hill:null,chair:-1,s:0};
   // chair k at time t: which side of the cable it is on, how far along, and where
   function chair(H,k,t){const W=H.W,loop=2*W.L;let s=(k*loop/H.n+t*V)%loop;const up=s<W.L,d=up?s:loop-s,p=W.at(d),o=up?1.75:-1.75;return{up,d,x:p.x-W.u[1]*o,y:p.y-HANG,z:p.z+W.u[0]*o,ry:Math.atan2(W.u[0],W.u[1])+(up?0:Math.PI)};}
-  F.runGround=i=>{const R=F.skiRun(i),L=C.snowLook;return L?L.runGeometry({pts:R.pts,half:R.half,cols:L.columns(R.half,10),land:F.height,smooth:2.6}):null;};
+  F.runGround=i=>{const R=F.skiRun(i),L=C.snowLook;return L?L.runGeometry({name:"ski"+i,pts:R.pts,half:R.half,cols:L.columns(R.half,10),land:F.height,smooth:2.6,round:32}):null;};
   F.skiHill=(A,town,i)=>{
     const O=C.outskirts;if(!O?.Frame||!F.finishPaint)return;
     const W=F.liftLine(i),R=F.skiRun(i),L=O.mats(),K=new O.Frame(A.root,0,0,0,0),D=F.layoutOf(i).def.ski,ry=Math.atan2(W.u[0],W.u[1]);

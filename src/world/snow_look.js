@@ -24,6 +24,7 @@
 
      look.key, uniforms, decl, soft(), wind(), firmAt()     (what a material needs)
      look.strip(opts)      the material of a groomed run (frontier/ski.js, city/biome_snow.js)
+     look.onRun(x, z)      is that on a groomed run
      look.runGeometry(o)   its mesh, and at(x, z): the height of that mesh, for whoever stands on it
    ============================================================ */
 (function () {
@@ -191,7 +192,7 @@ void cbzSnowLight( inout vec3 direct, inout vec3 indirect, inout vec3 spec, vec3
      hollows of the land and shaved its edges, so the strip is the land smoothed, and lies on top of it. Its last metre
      and a half goes down into the snow beside it. at(x, z) is the height of these very triangles, -Infinity off them. */
   function runGeometry(o) {
-    const P = o.pts, n = P.length, half = o.half, land = o.land, C = o.cols, m = C.length, lift = o.lift == null ? 0.06 : o.lift, pos = new Float32Array(n * m * 3), run = new Float32Array(n * m * 4), idx = [];
+    const P = o.pts, n = P.length, half = o.half, land = o.land, C = o.cols, m = C.length, lift = o.lift == null ? 0.06 : o.lift, pos = new Float32Array(n * m * 3), run = new Float32Array(n * m * 4), idx = [], far = new Float32Array(n);
     let s = 0; const X = (k, j) => (k * m + j) * 3;
     for (let k = 0; k < n; k++) {
       const a = P[Math.max(0, k - 1)], b = P[Math.min(n - 1, k + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, sx = -(b[1] - a[1]) / l, sz = (b[0] - a[0]) / l; if (k) s += Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]);
@@ -201,8 +202,18 @@ void cbzSnowLight( inout vec3 direct, inout vec3 indirect, inout vec3 spec, vec3
           let q = 0, w = 0; for (let u = -2; u <= 2; u++) for (let v = -2; v <= 2; v++) { const g = (3 - Math.abs(u)) * (3 - Math.abs(v)); q += g * land(x + sx * u * o.smooth - sz * v * o.smooth, z + sz * u * o.smooth + sx * v * o.smooth); w += g; }
           y = Math.max(y, q / w) + lift;
         }
+        far[k] = s;
         pos[X(k, j)] = x; pos[X(k, j) + 1] = y; pos[X(k, j) + 2] = z; run[e] = c; run[e + 1] = s; run[e + 2] = sx; run[e + 3] = sz;
       }
+    }
+    /* A LAND IN FACETS HAS EDGES, AND A PISTE HAS NONE. Every crest is rounded to o.round metres by building up its sides
+       (never by cutting: the land would come through), and the hollows between are filled as far as the bank beside the
+       run allows: nothing at the rim, 0.8 m in the middle. */
+    if (o.round) for (let j = 1; j + 1 < m; j++) {
+      const y = new Float32Array(n), top = new Float32Array(n), most = 0.10 + 0.80 * sm(0, 6, half - 1.5 - Math.abs(C[j])); for (let k = 0; k < n; k++) y[k] = pos[X(k, j) + 1];
+      for (let k = 0; k < n; k++) { let b = y[k]; for (let q = k - 1; q >= 0 && far[k] - far[q] < 14; q--) b = Math.max(b, y[q] + (y[Math.min(n - 1, q + 1)] - y[Math.max(0, q - 1)]) / (far[Math.min(n - 1, q + 1)] - far[Math.max(0, q - 1)]) * (far[k] - far[q]) - (far[k] - far[q]) ** 2 / (2 * o.round)); for (let q = k + 1; q < n && far[q] - far[k] < 14; q++) b = Math.max(b, y[q] + (y[Math.min(n - 1, q + 1)] - y[Math.max(0, q - 1)]) / (far[Math.min(n - 1, q + 1)] - far[Math.max(0, q - 1)]) * (far[k] - far[q]) - (far[k] - far[q]) ** 2 / (2 * o.round)); top[k] = Math.min(b, y[k] + most); }
+      for (let t = 0; t < 40; t++) for (let k = 1; k + 1 < n; k++) { const a = (far[k + 1] - far[k]) / (far[k + 1] - far[k - 1]); top[k] = Math.min(y[k] + most, Math.max(y[k], top[k - 1] * a + top[k + 1] * (1 - a))); }
+      for (let k = 0; k < n; k++) pos[X(k, j) + 1] = top[k];
     }
     const tri = (a, b, c) => { const A = a * 3, B = b * 3, D = c * 3; (pos[B + 2] - pos[A + 2]) * (pos[D] - pos[A]) - (pos[B] - pos[A]) * (pos[D + 2] - pos[A + 2]) < 0 ? idx.push(a, c, b) : idx.push(a, b, c); };
     for (let k = 0; k + 1 < n; k++) for (let j = 0; j + 1 < m; j++) { const a = k * m + j; tri(a, a + 1, a + m); tri(a + 1, a + m + 1, a + m); }
@@ -234,9 +245,12 @@ void cbzSnowLight( inout vec3 direct, inout vec3 indirect, inout vec3 spec, vec3
       return best;
     }
     let geo = null; if (THREE) { geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(pos, 3)); geo.setAttribute("aRun", new THREE.BufferAttribute(run, 4)); geo.setIndex(new THREE.BufferAttribute(ix.slice(), 1)); geo.computeVertexNormals(); geo.computeBoundingSphere(); }
-    return { geo, at, minX: x0, maxX: x1, minZ: z0, maxZ: z1, length: s };
+    const G = { geo, at, minX: x0, maxX: x1, minZ: z0, maxZ: z1, length: s }; if (o.name) runs[o.name] = G; return G;
   }
-  /* across: 0, then the columns to the last metre and a half, then the rim */
+  // the runs there are, and whether (x, z) is on one: the board, the feet and the wheels ask (their firmAt takes it)
+  const runs = {};
+  function onRun(x, z) { for (const k in runs) { const r = runs[k]; if (x > r.minX && x < r.maxX && z > r.minZ && z < r.maxZ && r.at(x, z) > -Infinity) return true; } return false; }
+  /* across: the rim, then the columns to the last metre and a half, then the rim */
   function columns(half, inner) { const r = [-half, -(half - 1.5)], a = half - 1.5; for (let i = 1; i < inner; i++) r.push(-a + 2 * a * i / inner); r.push(a, half); return r; }
 
   /* The material of it. wrap(own, key) -> material lets a world put its own air round the hook (frontier/land.js highAir);
@@ -260,5 +274,5 @@ void cbzSnowLight( inout vec3 direct, inout vec3 indirect, inout vec3 spec, vec3
     return mat;
   }
 
-  const look = CBZ.snowLook = { key: "snow1", decl: DECL, get uniforms() { hook(); return U; }, soft, wind, firmAt, noise: N, strip, runGeometry, columns };
+  const look = CBZ.snowLook = { key: "snow1", decl: DECL, get uniforms() { hook(); return U; }, soft, wind, firmAt, noise: N, onRun, strip, runGeometry, columns };
 })();
