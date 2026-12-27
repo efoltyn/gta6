@@ -72,6 +72,9 @@
   /* ---- THE LINE, and the mouth in its bend */
   function side(B, S, sec, M, C, s) {
     A.rail(B, C.bright, S, sec, s, LINE, (t) => { const m = 1 - Math.abs(t - 0.50) * 1.35; return [0.014 + 0.012 * clamp(m, 0, 1), 0.008]; }, { n: 46, k: 5 });
+    // behind the line the quarter window is no window: a pane of the dark varnish closes its corner
+    { const E = A.skinAt(S, sec, s), Q = A.line(LINE, 90).filter((q) => q[1] > 9.3 && q[1] < 10.25 && q[0] < 0), zR = S.sideGlassR - 0.001, m = phone ? 3 : 6, R = []; for (let i = 0; i <= m; i++) { const t = lerp(9.46, 10.02, i / m), q = Q.reduce((x, y) => (Math.abs(y[1] - t) < Math.abs(x[1] - t) ? y : x)), z0 = clamp(q[0], zR + 0.001, S.doors[0].z0 - 0.005); R.push([0, 0.5, 1].map((k) => { const z = lerp(z0, zR, k); return add(E.at(z, t), E.out(z, t), 0.0055 * (1 - k) + 0.0005); })); }
+      A.grid(B, C.second, R, false, (i, j, q) => [q[0] * 0.5, q[1] - 0.4, q[2]]); }
     const L = pocket(B, S, sec, s, SLOT, 0.150, { wall: C.dark, floor: C.deep }), sk = A.skinAt(S, sec, s), out = L.out; void L;
     comb(B, C.rib, [[SLOT.z0 + 0.006, 5.02], [SLOT.z1 - 0.004, 5.02], [SLOT.z1 - 0.004, 6.98], [SLOT.z0 + 0.006, 6.98]].map((q) => [q[0], q[1] * 0.22]), phone ? 0.05 : 0.0260, 0.0042, (q) => add(sk.at(q[0], q[1] / 0.22), out, -0.050), 0, out);
     for (const t of [5.55, 6.35]) A.rod(B, C.bright, [0, 0.33, 0.66, 1].map((k) => add(sk.at(lerp(SLOT.z1, SLOT.z0, k), t + 0.08 * k), out, -0.014 - 0.012 * k)), [0.030, 0.0065], { n: 8, k: 6, up: [0, 1, 0] });
