@@ -29,7 +29,7 @@
      E.lamp(x, y, z, w, h, d, col)        a self-lit fitting (optional)
      E.fix(kind, x, y, z, nx, nz, o)      a fitting of world/wallfix.js (optional); o.flat: this far off the wall's plane,
                                           and the host finds the surface that is really there
-     E.number(x, y, z, nrm, text, h)      a house number (optional)
+     E.number(x, y, z, nrm, text, h, {t, w, top})   a house number, and the door it belongs to (optional)
      E.plat(x0, x1, z0, z1, top)          a walk surface (optional)
 
    THE ONE RULE THAT KILLS THE FLICKER: nothing this file emits shares a
