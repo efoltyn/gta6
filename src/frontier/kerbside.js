@@ -215,6 +215,17 @@
     for (let k = 0, t = -L + 0.7; k < (q.lite ? 2 : 4) && t < L - 2; k++) { const [hw, make] = AT[things[Math.floor(h(71 + k) * things.length)]]; w.T = t + hw; make(w); t += 2 * hw + 0.5 + h(81 + k) * 2.6; }
   }
 
+  // behind a house of flats: its court (city/facades/walkup.js flatCourt), where the ground there is free. No fence: the town's back ways run through
+  function court(q) {
+    const { l, K, lotHalf, lotDeep, nx, nz, tx, tz, out } = q; if (!C.flatCourt || !C.flatCourt.geometry) return;
+    const free = (d) => { for (let t = -lotHalf + 0.4; t <= lotHalf - 0.3; t += 1.5) for (let n = 0.7; n < d; n += 1.2) { const x = l.cx + tx * t - nx * (lotDeep + n), z = l.cz + tz * t - nz * (lotDeep + n); if (!q.clear(x, z, 0.6) || !q.open(x, z, 0.9)) return false; } return true; };
+    const d = [5.2, 3.8, 1.9].find(free); if (!d) return;
+    // (along the wall as the shell's own back face counts it is the other way about: the door is found by the shell's side of it)
+    const L = C.flatCourt({ w: lotHalf * 2 - 1, d, door: 0, h: q.h, lite: q.lite }), at = (t, a) => q.at(t, lotDeep + a), g = C.flatCourt.geometry(L.filter((p) => Math.abs(p.t) > 1.6 || p.a > 3), at, 0, Math.atan2(-nx, -nz));
+    if (g) { g.userData.tint = g.attributes.color.array; K.put("vc", g); }
+    for (const p of L) { const m = at(p.t, p.a); if (p.s && Math.abs(p.t) > 1.6) { const a = nx ? p.s[1] : p.s[0], b = nx ? p.s[0] : p.s[1]; K.solid(m[0] - a, m[0] + a, m[1] - b, m[1] + b, 0, p.s[2]); } out.push({ x: q.x0 + m[0], z: q.z0 + m[1], r: p.s ? 0.8 : 2.6 }); }
+  }
+
   F.kerbside = function* (K, A, town, lay, clear, tired) {
     const S = SET[town.id], out = []; if (!S) return out;
     const W = F.walks && F.walks(town.id), ways = (W ? W.edges : []).map(([a, b]) => { const p = W.nodes[a], q = W.nodes[b], l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; return [p[0], p[1], (q[0] - p[0]) / l, (q[1] - p[1]) / l, l]; }), cars = (F.parked || []).filter((c) => c.A === A);
@@ -222,13 +233,15 @@
     const open = (x, z, r) => ways.every((e) => { const t = Math.max(0, Math.min(e[4], (x - e[0]) * e[2] + (z - e[1]) * e[3])); return Math.hypot(x - e[0] - e[2] * t, z - e[1] - e[3] * t) > r; }) && !cars.some((c) => Math.hypot(c.x - x, c.z - z) < r + 2.9);
     const high = S.yard === "rails" || S.yard === "picket" ? 1.7 : 1.9, lite = C.deviceClass === "phone";
     for (const l of lay.lots.concat(lay.dead)) {
-      const f = l.front; if (!f) continue;
+      const flats = l.hulk ? l.hulk === "tenement" || l.hulk === "block" : l.pick && l.pick.lotKind === "home" && l.pick.storeys > 2;
+      const f = l.front || flats && { w: l.w - 1, d: l.d - 1 }; if (!f) continue;
       if (tired()) { yield; tired(true); }
       // one lot in its own terms: `at` is t along its front and n behind its middle, in the kit's frame
       const nx = l.door.nx, nz = l.door.nz, tx = -nz, tz = nx, cx = l.cx - town.x, cz = l.cz - town.z;
       const q = { K, S, l, f, out, clear, open, lite, high, nx, nz, tx, tz, cx, cz, dt: (l.door.x - l.cx) * tx + (l.door.z - l.cz) * tz, x0: town.x, z0: town.z, lane: lay.lanes.find((s) => s.name === l.street),
         half: (nx ? f.d : f.w) / 2, deep: (nx ? f.w : f.d) / 2, lotHalf: (nx ? l.d : l.w) / 2, lotDeep: (nx ? l.w : l.d) / 2,
         h: (k) => H(l.cx + k * 0.77, l.cz - k * 1.9, 0x6b), at: (t, n) => [cx + tx * t - nx * n, cz + tz * t - nz * n] };
+      if (flats) { court(q); continue; }
       byWall(q); atKerb(q); sideStubs(q); yard(q);
     }
     return out;

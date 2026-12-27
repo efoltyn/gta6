@@ -219,7 +219,7 @@
     }
     put(tier === "poor" ? 0x5f5c56 : 0x7c7870, dC - dH, dC + dH, gFront + 0.06, halfA, -0.2, 0.05);
     if (few || p.estate) return out;
-    const style = lineOf(p, tier), L = style === "wall" ? [0x8f8069, 0.1, 0.85] : style === "hedge" ? [0x2c4a22, 0.3, tier === "rich" ? 1.3 : 0.95] : style === "picket" ? [0xa9a69c, 0.03, 0.95] : null;
+    const style = lineOf(p, tier), L = style === "wall" ? [0x8f8069, 0.1, 0.85] : style === "hedge" ? [0x2c4a22, 0.3, tier === "rich" ? 1.3 : 0.95] : style === "picket" ? [0x7f8a6c, 0.03, 0.95] : null;
     if (L) {
       const fa = halfA - 0.35, gw = tier === "rich" ? 0.75 : 0.55, cut = [[dC - dH - 0.65, dC + dH + 0.65]], walk = Math.abs(doorT - dC) >= dH + 0.6;
       if (walk) cut.push([doorT - gw, doorT + gw]);

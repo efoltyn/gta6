@@ -29,7 +29,7 @@
   const H=(x,z,s)=>C.hash01?C.hash01(x,z,s):.5;
   const BRICKS=[0x6a3f31,0x5a3a30,0x74503c,0x54423a,0x5e4a40],WARE=[0x5b3c31,0x6b5a4c,0x4f4642],LET=["To Let","For Sale","Closed","To Let","Premises to Let"],BLOCK=[0x8a5c4a,0x9a7a62,0x7f6a5c,0x8d8577,0x754a3c,0xa08a70];
   F.derelictPlan=l=>{
-    const h=k=>H(l.cx+k*1.7,l.cz-k*2.3,0xc1),kind=l.hulk,flats={stairs:true,retail:false,storefront:false,dress:{style:"brick"}};
+    const h=k=>H(l.cx+k*1.7,l.cz-k*2.3,0xc1),kind=l.hulk,flats={stairs:true,retail:false,storefront:false,dress:{style:kind==="warehouse"?"brick":"walkup"}};
     if(kind==="warehouse")return{kind,storeys:2,fh:4.3,color:WARE[Math.floor(h(2)*3)],prog:"storage",opts:Object.assign({fh:4.3},flats)};
     if(kind==="block")return{kind,storeys:3+Math.floor(h(1)*3),fh:3.2,color:BLOCK[Math.floor(h(2)*6)],prog:"empty",opts:flats};
     if(kind==="tenement")return{kind,storeys:3+(h(1)<.45?1:0),fh:3.2,color:BRICKS[Math.floor(h(2)*5)],prog:"empty",opts:flats};

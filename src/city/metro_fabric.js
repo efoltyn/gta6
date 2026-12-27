@@ -3168,8 +3168,8 @@
      that is kept is the same box, same colour, at every level. */
   const KIT_LOD_R = [0, 40, 110, 180];
   const KIT_PX = 0.0011;          // one pixel, in metres per metre of distance
-  const KIT_FALL = { brickhouse: "brick", victorian: "brick", artdeco: "stone", stone: "brick", brutalist: "brick" };
-  const KIT_CORNICE = { brick: 1, stone: 1, victorian: 1, brickhouse: 1, brutalist: 1 };
+  const KIT_FALL = { brickhouse: "brick", victorian: "brick", artdeco: "stone", stone: "brick", brutalist: "brick", walkup: "brick" };
+  const KIT_CORNICE = { walkup: 1, brick: 1, stone: 1, victorian: 1, brickhouse: 1, brutalist: 1 };
   function isRow(b) { return b.type === "row" || ((b.type === "office" || b.type === "apt") && b.style === "row"); }
   /* THE SHEDS, SHOPS AND PUBLIC HALLS (city/facades/bigbuildings.js): which grammar, and what it must know of the building.
      Its bays are the ones painted here. */
@@ -3228,6 +3228,8 @@
         id = b.style === "deco" ? "artdeco" : b.style === "stone" ? (b.roof === "mansard" ? "victorian" : "stone")
           : b.style === "brick" ? (b.roof === "mansard" ? "victorian" : "brick") : b.style === "stucco" ? "brick"
           : b.style === "concrete" || b.style === "panel" ? "brutalist" : null;
+        // flats with nobody trading under them (facades/walkup.js)
+        if (b.type === "apt" && !b.shop && (id === "brick" || id === "stone")) id = "walkup";
       }
     }
     for (let guard = 0; id && guard < 8; guard++) {
@@ -3335,7 +3337,7 @@
       doorSide: pt.doorSide, slabCx: 0, slabCz: 0, slabW: pt.w - 0.6, slabD: pt.d - 0.6,
       garageGround: false, showroom: false, civic: null, dress: Object.assign({}, pt.own, { style: pt.style }), lite: !!pt.lite,
       grid: pt.grid, doorW: DOOR_W, doorH: pt.doorH, noDoor: pt.noDoor, doorTint: function (leaf, rail) { pt.paint = [leaf, rail]; },
-      pal: { wall: wall, stone: shade(wall, 1.14), dirt: 0x2a2420, kind: pt.style === "brick" || pt.style === "brickhouse" ? "brick" : "ashlar", id: null },
+      pal: { wall: wall, stone: shade(wall, 1.14), dirt: 0x2a2420, kind: pt.style === "brick" || pt.style === "brickhouse" || pt.style === "walkup" ? "brick" : "ashlar", id: null },
       color: wall, TRIM: shade(wall, 1.16), BASE: shade(wall, 0.6), PIL: shade(wall, 1.06), MULL: 0x39404a,
       hash: kitHash(pt.x, pt.z),
       dbox: bx, lbox: bx, plat: nop, disc: nop, plaque: nop, seal: nop,
