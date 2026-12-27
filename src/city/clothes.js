@@ -97,7 +97,7 @@
     return !C || C.CITY_PLAIN_CIVVIES == null || !!C.CITY_PLAIN_CIVVIES;
   }
   // ids that are "just a civilian in a shirt" — gated to PLAIN by the switch.
-  const CIVVIE_IDS = { basics: 1, civvies: 1, street: 1, hoodie: 1 };
+  const CIVVIE_IDS = { basics: 1, civvies: 1, street: 1 };
 
   // ============================================================
   //  BODY FIT — the painted atlas must land on the body it is DRESSING.
@@ -1134,7 +1134,7 @@
      (camo) instead of a solid one. Collar = the shirt's (parts.yoke). */
   function workVest(P, o) {
     const T = P.T, A = P.A, L = P.L, vc = hx(o.vest), sc = hx(o.shirt);
-    const hem = TORSO_ROW.waist + 0.02, edge = tone(o.vest, -0.22);
+    const hem = 0.985, edge = tone(o.vest, -0.22);
     if (o.under) o.under(T); else T.fill(sc);
     // the vest panels, cut round the arms (to the armpit) and open at the neck
     const ap = WORK_ROW.armpit;
@@ -1171,7 +1171,7 @@
     if (o.knee) L.rect("front", 0.16, 0.44, 0.68, 0.13, tone(o.legs, -0.12));   // work-jean knee
     limbHem(L, 0.94, o.legs);
     L.shade();
-    return { torso: 1, arms: 1, legs: 1, yoke: o.shirt };
+    return { out: 1, torso: 1, arms: 1, legs: 1, yoke: o.shirt };
   }
   const TAPE = "#c9ced0", TAPE_CORE = "#eef1ee";
 
@@ -1246,7 +1246,7 @@
     L.rect("side", 0.26, 0.22, 0.48, 0.16, tone(teal, -0.1));                  // cargo pocket
     limbHem(L, 0.94, (c && c.legs != null) ? c.legs : teal);
     L.shade();
-    return { torso: 1, legs: 1, sleeves: "short" };
+    return { out: 1, torso: 1, legs: 1, sleeves: "short" };
   };
 
   // ---- HOSPITAL: doctor — open WHITE COAT over teal scrub front + steth ----
@@ -2618,13 +2618,13 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     hemBand(T, hx(dark), 0, 0.22);                                              // two-tone shoulders
     T.rect("front", 0.48, 0.07, 0.04, 0.93, tone(shell, -0.38));                // zip
     T.rect("front", 0.1, 0.5, 0.28, 0.18, tone(shell, -0.2)); T.rect("front", 0.62, 0.5, 0.28, 0.18, tone(shell, -0.2));   // hand pockets
-    hemBand(T, tone(shell, -0.3), TORSO_ROW.waist - 0.01, 0.03);               // drawcord hem
+    hemBand(T, tone(shell, -0.3), 0.93, 0.03);                                 // drawcord hem
     T.shade();
     A.fill(hx(shell)); hemBand(A, hx(dark), 0, 0.28); hemBand(A, hx(dark), 0.9, 0.1); A.shade();
     const trou = (c && c.legs != null) ? c.legs : 0x3d4650;
     L.fill(hx(trou)); L.rect("side", 0.18, 0.3, 0.64, 0.2, hx(dark)); L.rect("front", 0.14, 0.44, 0.72, 0.14, tone(dark, 0.12));
     limbHem(L, 0.94, trou); L.shade();
-    return { torso: 1, arms: 1, legs: 1 };
+    return { out: 1, torso: 1, arms: 1, legs: 1 };
   };
 
   // plaid work shirt under denim bib overalls (straps crossed on the back)
@@ -2707,7 +2707,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     const T = P.T, A = P.A, L = P.L;
     T.fill(hx(body)); T.rect("front", 0.48, 0.07, 0.04, 0.93, tone(body, -0.35));
     hemBand(T, hx(accent), 0, 0.22);                                             // contrast shoulders
-    hemBand(T, tone(body, -0.28), TORSO_ROW.waist - 0.03, 0.06);                 // the powder skirt at the hem
+    hemBand(T, tone(body, -0.28));                                               // the powder skirt at the hem
     T.rect("front", 0.1, 0.5, 0.27, 0.16, tone(body, -0.18)); T.rect("front", 0.63, 0.5, 0.27, 0.16, tone(body, -0.18));
     if (patrol) for (const col of ["front", "back"]) {                           // the patrol cross, front and back
       T.rect(col, 0.46, 0.28, 0.08, 0.2, "#f2f0e8"); T.rect(col, 0.38, 0.345, 0.24, 0.07, "#f2f0e8");
@@ -2716,7 +2716,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     A.fill(hx(body)); hemBand(A, hx(accent), 0, 0.25); limbHem(A, 0.88, body); A.shade();
     const pant = (c && c.legs != null) ? c.legs : 0x202936;
     L.fill(hx(pant)); L.rect("front", 0.12, 0.42, 0.76, 0.16, tone(pant, 0.12)); hemBand(L, "#171b22", 0.86, 0.14); L.shade();
-    return { torso: 1, arms: 1, legs: 1 };
+    return { out: 1, torso: 1, arms: 1, legs: 1 };
   }
   PAINT.ski = function (P, c) { return skiShell(P, c, false); };
   PAINT.ski_patrol = function (P, c) { return skiShell(P, c, true); };
@@ -2812,17 +2812,14 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
   PAINT.athletic = function (P, c) {
     const blue = (c && c.torso != null) ? c.torso : 0x315f9b, white = (c && c.collar != null) ? c.collar : 0xe6e7e3;
     const T = P.T, A = P.A, L = P.L;
-    // warm-up jacket: zip to the hem, white chevron panels off the shoulders,
-    // a white rib hem ABOVE the tuck (it was at 0.86-0.96, inside the
-    // trousers). The piping was two stripes, one on the front face and one
-    // on the side face of the arm; it is one line down the side of the
-    // sleeve and the leg now, centred, like the tracksuit's.
+    // warm-up jacket: zip to the hem, white chevron panels off the shoulders, a
+    // white rib hem, one line down the side of the sleeve and the leg
     T.fill(hx(blue)); T.rect("front", 0.485, 0, 0.03, TORSO_ROW.hem, tone(blue, -0.32));
     hemBand(T, hx(white));
     T.poly("front", [[0.12, 0], [0.28, 0], [0.46, 0.48], [0.38, 0.55]], hx(white)); T.poly("front", [[0.88, 0], [0.72, 0], [0.54, 0.48], [0.62, 0.55]], hx(white)); T.shade();
     A.fill(hx(blue)); A.rect("side", 0.4, 0, 0.2, 1, hx(white)); A.shade();
     L.fill(hx((c && c.legs != null) ? c.legs : 0x1f2936)); L.rect("side", 0.4, 0, 0.2, 1, hx(white)); L.shade();
-    return { torso: 1, arms: 1, legs: 1 };
+    return { out: 1, torso: 1, arms: 1, legs: 1 };
   };
 
   // the pit crew and the driver wear one-piece fire suits (jumpsuit) with the
@@ -3525,7 +3522,6 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     }
     if (CIVVIE_IDS[id] && !rec.forcePaint) {         // the street nobody
       // PLAIN by default — let recolorRig paint flat shirt + jean legs + shoes.
-      // (a BOUGHT hoodie sets rec.forcePaint so the painted look still applies.)
       if (plainCivvies()) return null;
       return "basics|" + (c.torso != null ? c.torso | 0 : 0x8a939c);
     }
@@ -3808,7 +3804,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     // Stockings, shorts, bare shins and skirt lining are different surfaces.
     if (parts.legs && !parts.hem && !short && !(kind === "trade" && (c.shorts || c.skirt || c.skirtc != null))) {
       if (pressed) { press(P.L, "front", 0.50, 0.06, 0.505, 0.96, 8); press(P.L, "back", 0.50, 0.55, 0.505, 0.96, 4); }
-      if (jeans) { P.L.rect("side", 0.38, 0.015, 0.04, 0.93, "#f9c4823b"); P.L.rect("side", 0.58, 0.015, 0.04, 0.93, "#f9c48230"); }
+      if (jeans) { P.L.rect("side", 0.480, 0.015, 0.016, 0.95, "#10182838"); P.L.rect("side", 0.496, 0.015, 0.010, 0.95, "#e8eef818"); }
     }
     ctx.restore();
   }
@@ -5287,6 +5283,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     } else {
       T.fill(sc);
       if (collar) T.rect("front", fx(-0.012), 0.08, 0.024, TAILOR.tBelt - 0.08, tone(shirt, -0.12));   // placket
+      else hemBand(T, tone(shirt, -0.10), 0.972, 0.010);
       T.shade();
       A.fill(sc);
       if (collar) for (const col of ["front", "side", "back"]) A.rect(col, 0, 0.93, 1, 0.07, tone(shirt, -0.1));   // the cuff
@@ -5297,6 +5294,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     // (hips: the pelvis wears the trousers' own paint. It kept a FLAT tint of the
     // leg colour between a painted shirt and painted legs: a block of a
     // different cloth at the crotch on every street-clothes body.)
+    if (!collar && !has(c.bomber)) return { out: 1, torso: 1, sleeves: "short", legs: 1, fp: 1, neck: neck };      // (a T-shirt)
     return { out: neck.out, torso: 1, arms: 1, legs: 1, fp: 1, neck: neck };
   };
   // the recipe a list of composable ids adds up to (the last piece in a slot wins)

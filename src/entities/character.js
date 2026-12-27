@@ -4848,12 +4848,13 @@
     }
     return out.concat(band);
   }
+  // the inner side of the hanging arm at height y (a grown one's hangs away from him from the armpit down)
   function jacketArmIn(S) {
-    const tilt = Math.min(0, S.P.armOutZ || 0) - 0.02, R = S.R, pad = 0.004 * S.vs, lo = PAD_LO * shAxes(S, PAD_GROW).down;
+    const tilt = Math.min(0, S.P.armOutZ || 0) - 0.02, R = S.R, pad = 0.004 * S.vs, lo = PAD_LO * shAxes(S, PAD_GROW).down, away = S.AX - 0.36 * R;
     return function (y) {
       const h = y - S.shoulderY;
       if (h >= lo) return Infinity;                    // the pad (jacketPad) owns it
-      if (h <= 0) return S.AX - 0.88 * R + 1.25 * tilt * -h - pad;      // (the arm is 0.86 R across)
+      if (h <= 0) return S.kid ? S.AX - 0.88 * R + 1.25 * tilt * -h - pad : Math.min(away, S.AX - 0.88 * R - 0.145 * h) - pad;      // (the arm is 0.86 R across)
       // (an arm held out — armour pushes it, ch.armWear — tips the dome in)
       const q = h / R;
       return q >= 1 ? Infinity : S.AX - 0.88 * R * Math.sqrt(1 - q * q) - 0.35 * h - pad;
@@ -5025,6 +5026,8 @@
        from the shoulder down over the hips, straight from the chest. */
     const loose = spec.hem > 0 && (part === "waist" || part === "chest" && !(S.chestBot > S.base + 0.001)), hangs = spec.hem > 0 && (loose || part === "chest");
     const hangR = hangs ? S.at(S.base + (S.adultF ? 0.56 : 0.62) * S.sp) : null, hangK = S.adultF ? 0.90 : 0.955, hangIn = hangs ? jacketArmIn(S) : null;
+    // (and it does not go in at the waist with him: its side hangs partly on the line from the ribs to the hip)
+    const ribs = hangs && !S.kid ? S.full(S.base + 0.82 * S.sp) : null, hipSide = ribs ? { y: S.hipY + 3 * S.m, a: S.hipA(S.hipY + 3 * S.m) + 1.4 * S.m } : null, slack = ribs ? lerpN(0.46, 0.34, S.mus) : 0;
     if (part === "chest") { y0 = S.chestBot > S.base + 0.001 ? S.chestBot : yTuck; y1 = S.yTop; n = TORSO_COUNTS[S.chestBot > S.base + 0.001 ? "chestTop" : "chest"][far]; }
     else if (part === "waist") { y0 = Math.min(yTuck, S.chestBot - 0.02 * S.vs); y1 = S.chestBot + WAIST_TUCK; n = TORSO_COUNTS.waist[far]; }
     else { y0 = spec.y0; y1 = Math.min(spec.y1, S.yTop); n = TORSO_COUNTS[part][far]; }
@@ -5084,11 +5087,12 @@
         if (part === "jacket") r.y += off * 0.9 * sm01((r.k - 0.9) / 0.2);
         else if (r.k > 1) r.y += off * 0.9;
       }
-      if (hangs && y < hangR.y) {
+      if (hangs && y < (ribs || hangR).y) {
         const w = sm01((hangR.y - y) / (0.10 * S.sp)), a0 = r.a, low = y < S.pTop + 0.03, p = low ? S.pel(Math.max(S.pBot, Math.min(y, S.pTop))) : null, seat = low && S.gluteBack ? S.gluteBack(y) : 0;
         if (p) { r.a = Math.max(r.a, p.a); r.zf = Math.max(r.zf, p.zf); r.zb = Math.max(r.zb, p.zb + seat); }
         const body = r.a, cl = (0.016 + 0.010 * sm01((S.pTop + 0.02 - y) / 0.06)) * S.vs;
         r.a = Math.max(r.a + cl * w, lerpN(a0, hangR.a * hangK, w)); r.zf = Math.max(r.zf + cl * w, lerpN(r.zf, hangR.zf * (S.adultF ? 1.02 : 0.97), w)); r.zb = Math.max(r.zb + cl * w, lerpN(r.zb, hangR.zb * 0.93, w));
+        if (ribs && y > hipSide.y) r.a += Math.max(0, lerpN(hipSide.a, ribs.a, cl01((y - hipSide.y) / (ribs.y - hipSide.y))) - r.a) * slack * sm01((ribs.y - y) / (7 * S.m));
         if (y > S.hipY + 0.10 * S.pk) r.a = Math.max(body + 0.006 * S.vs, Math.min(r.a, hangIn(y)));      // (the arm hangs beside it)
         { const v = sm01((S.hipY + 0.24 * S.pk - y) / (0.17 * S.pk)); if (v > 0) { r.a = Math.max(r.a, lerpN(r.a, S.thighOut + 0.012 * S.vs, v)); r.zf = Math.max(r.zf, lerpN(r.zf, S.thighF + 0.020 * S.vs, v)); r.n = Math.max(r.n, lerpN(r.n, 2.8, v)); } }
       }
