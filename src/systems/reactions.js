@@ -131,7 +131,7 @@
   // (The HEAD SNAP of a punch lives on the rig now — entities/meleeposes.js,
   // driven by CBZ.verbs.react with the zone the fist actually found; the
   // additive neck whip that used to live here, and read every blow as a head
-  // shot, is gone. CBZ.reactPunch below forwards to it.)
+  // shot, is gone.)
   const AIM_RANGE2 = 60 * 60;   // shooters visibly track a mark inside 60u
   const AIM_HEAD_YAW = 0.75;    // believable neck turn cap
   const AIM_HEAD_PIT = 0.38;
