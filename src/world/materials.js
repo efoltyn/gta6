@@ -1274,7 +1274,7 @@
   // the asphalt shader's dry roughness floor 0.72: a broad sheen, not a
   // mirror. 0.35 was 5-19 % and, through the aggregate normals, read as
   // mottled blue gravel. WET 2.23 is the rain look, unchanged.
-  const DRY_ENV = 0.18, WET_ENV = 2.23;
+  const DRY_ENV = 0.18, WET_ENV = 2.23, DRY_RELIEF = 0.42;
 
   const roadMats = [];         // WeakRef<Material> — every material this factory produced
   const ASPH_WET = { value: 0 }; // shared wet factor for desktop Tier 3-4 puddle pooling
@@ -1313,6 +1313,7 @@
         metalness: DRY_METAL,
       });
       m._roadNormalScale = m.normalScale ? m.normalScale.x : 0;
+      if (m.normalScale) m.normalScale.multiplyScalar(DRY_RELIEF);
     }
     m._roadWet = true;
     m._roadBase = new THREE.Color(opts.color != null ? opts.color : DRY_COL);
@@ -1357,7 +1358,9 @@
       // than a dry one, so the same normal map has to flatten as it soaks —
       // otherwise rain makes the asphalt look like hammered metal.
       if (m._roadNormalScale && m.normalScale) {
-        const ns = m._roadNormalScale * (1 - wetK * 0.72);
+        // (dry it is less than half of it: under a low sun, looked at towards it, every stone of the relief threw a shadow and the
+        //  street was a dried-up lake; rain has the highlights to scatter, and keeps what it had)
+        const ns = m._roadNormalScale * (DRY_RELIEF + (0.28 - DRY_RELIEF) * wetK);
         m.normalScale.set(ns, ns);
       }
       // A wet surface reflects the sky far harder than a dry one.
