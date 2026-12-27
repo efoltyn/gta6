@@ -44,6 +44,8 @@
   const core = (R && R.core) || (typeof require === "function" ? require("./race_core.js") : null);
   const PH = (R && R.physics) || (typeof require === "function" ? require("./race_physics.js") : null);
   const AI = (R && R.ai) || (typeof require === "function" ? require("./race_ai.js") : null);
+  // the race page only (create {real:true}): what a night does to the cars, and the men in them
+  const part = (k, f) => (R ? R[k] : typeof require === "function" ? require(f) : null);
 
   const NAMES = ["Harlan", "Okafor", "Brandt", "Castillo", "Kessler", "Lindqvist", "Marchetti", "Pryce", "Tanaka", "Doyle", "Keane", "Sorensen"];
   const NUMBERS = [3, 8, 11, 22, 31, 42, 48, 54, 88, 91, 6, 99];
@@ -68,6 +70,9 @@
     const presets = AI.field(FIELD, o.seed || 17);
     const on = Object.assign({ lights() {}, flash() {}, finish() {}, results() {}, caution() {} }, o.on || {});
 
+    const WEAR = o.real ? part("wear", "./race_wear.js") : null, MEN = o.real ? part("men", "./race_men.js") : null;
+    const world = WEAR ? o.world || WEAR.world({ laps: LAPS, seed: o.seed || 17, stint: o.stint }) : null;
+    const men = MEN && world ? MEN.paddock(world) : null;
     const entries = [];
     for (let i = 0; i < FIELD; i++) {
       entries.push({ i, number: NUMBERS[i], name: NAMES[i % NAMES.length], player: false, car: null, driver: null, finishT: 0, place: i + 1, preset: presets[GRID_MIX[i] % presets.length] });
@@ -78,7 +83,7 @@
     const S = {
       phase: "idle", t: 0, lit: 0, holdT: 0, raceT: 0, doneT: 0, flag: "green",
       finishOrder: [], leaderLap: -1, leader: null, excite: 0, laps: LAPS, field: FIELD,
-      entries, me: null, on, ordinal,
+      entries, me: null, on, ordinal, world, men,
       hazards: [], caution: false, clearT: 0, trigger:0, duels:0, leadChanges:0, focusS:0,
     };
 
@@ -102,11 +107,13 @@
       return S.me;
     };
     function makeDriver(e) {
-      if (e.player) return AUTO ? AI.create(e.car, { skill: 0.9, aggression: 0.4, seed: 4242 }) : null;
-      return AI.create(e.car, Object.assign({ name:e.name, seed: 1000 + e.i * 7919 }, e.preset));
+      if (e.player) return AUTO ? AI.create(e.car, { skill: 0.9, aggression: 0.4, seed: 4242, men }) : null;
+      return AI.create(e.car, Object.assign({ name:e.name, seed: 1000 + e.i * 7919, men }, e.preset));
     }
 
     S.layGrid = function () {
+      if (world) world.reset(LAPS);
+      if (men) men.reset();
       for (const e of entries) {
         const index = Number.isInteger(e.gridSlot) && e.gridSlot>=0 && e.gridSlot<FIELD ? e.gridSlot : e.i;
         const slot = core.GRID.slot(index);
@@ -115,6 +122,7 @@
         e.loops=e.loops||new Float64Array(128);
         e.loops.fill(0); e.loop=-1;
         e.car = PH.createCar({ id: e.i, number: e.number, s: slot.s, u: slot.u, isPlayer: e.player, assist: e.player ? { stab: 0.5 } : undefined });
+        if (world) world.fit(e.car, { name: e.name });
         e.driver = makeDriver(e);
         e.finishT = 0; e.laps = 0; e.place = index + 1;
       }
