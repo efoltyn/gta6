@@ -7525,6 +7525,18 @@
         if (cityRetail && doorKind === "shop" && CBZ.cityInteriorGlow) E.glow(f.horiz ? 0 : f.out * f.halfN, (0.14 + doorTop) / 2, f.horiz ? f.out * f.halfN : 0, DOORW / 1.04, (doorTop - 0.14) / 1.04,
           f.horiz ? { x: 0, z: f.out } : { x: f.out, z: 0 }, { lit: true, warm: h01b(0x3a7) < 0.28 ? 0.8 : 0.22, clear: true, inset: 0.32, room: shopRoom(f, -DOORW / 2, DOORW / 2, 0.14, doorTop) });
       }
+      // two troughs beside the door, clear of the front's piers and plinths and of a drive-in: how far from its middle, 0 for nowhere
+      const troughAt = function (f) {
+        const near = function (t, half, c) { return Math.abs(t - c) < half + 0.62 || Math.abs(t + c) < half + 0.62; };
+        for (let c = DOORW / 2 + 1.5, end = Math.min((f.horiz ? w : d) / 2 - 1, DOORW / 2 + 3.4); c < end; c += 0.15) {
+          if (rollers.some((r) => r.s === f.s && near((r.t0 + r.t1) / 2, (r.t1 - r.t0) / 2, c))) continue;
+          if (!kitRecs.some((r) => {
+            const o = f.out * (f.horiz ? r[2] : r[0]) - f.halfN, deep = (f.horiz ? r[5] : r[3]) / 2;
+            return r[1] - r[4] / 2 < 1 && r[1] + r[4] / 2 > 0.15 && o + deep > 0.3 && o - deep < 0.9 && near(f.horiz ? r[0] : r[2], (f.horiz ? r[3] : r[5]) / 2, c);
+          })) return c;
+        }
+        return 0;
+      };
       doorFrontKit = FO.door(E, f, { t: 0, w: DOORW, y: DOOR_SILL, top: doorTop, leafTop: leafTop, leafW: DOORW - 0.16, recess: FO.DOOR.LEAF_RECESS, depth: WT * 0.5 },
         doorKind === "derelict" ? "house" : doorKind, {
           number: doorKind === "derelict" ? null : houseNo,
@@ -7539,8 +7551,8 @@
           // (a deep portal has it on its pier, not in the shade behind that)
           numberAt: kitDressedDef && kitDressedDef.portal && storeys >= 2 && doorKind !== "shop" ? kitDressedDef.portal : null,
           canopy: opts.nameOver || kitDressedDef && kitDressedDef.canopy === false ? false : undefined,         // the host letters the wall over this door
-          planters: (doorKind === "lobby" || doorKind === "office") && !opts.nameOver && !(kitDressedDef && (kitDressedDef.canopy === false || kitDressedDef.portal)) && !kitDoorDrawn &&
-            (f.horiz ? w : d) > 9 && !(opts.reach != null && opts.reach < 1.2) && h01b(0x5e1) < 0.6,
+          planters: (doorKind === "lobby" || doorKind === "office") && !opts.nameOver && !(kitDressedDef && (kitDressedDef.canopy === false || kitDressedDef.portal)) &&
+            !(opts.reach != null && opts.reach < 1.2) && h01b(0x5e1) < 0.6 ? troughAt(f) : 0,
         });
     }
     for (const roller of rollers) {
