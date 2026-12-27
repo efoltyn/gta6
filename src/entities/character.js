@@ -3440,21 +3440,33 @@
   }
   // every s-th of n corners, and the last
   const hairSteps = (n, s) => { const o = []; for (let i = 0; i < n; i += s) o.push(i); if (o[o.length - 1] !== n - 1) o.push(n - 1); return o; };
-  // a net of n columns of R corners each, wound to face out of the head. mid: every how many [columns, rows] the middle tier has of it (null: none)
+  // a net of n columns of R corners each, wound to face out of the head. mid: every how many [columns, rows] the middle tier has of it, or which rows (null: none)
   function hairMesh(Y, base, n, R, mid) {
     const P = Y.P, N = Y.N; let vote = 0;
     const tri = (a, b, c) => { const A = a * 3, B = b * 3, D = c * 3, ux = P[B] - P[A], uy = P[B + 1] - P[A + 1], uz = P[B + 2] - P[A + 2], wx = P[D] - P[A], wy = P[D + 1] - P[A + 1], wz = P[D + 2] - P[A + 2]; return (uy * wz - uz * wy) * N[A] + (uz * wx - ux * wz) * N[A + 1] + (ux * wy - uy * wx) * N[A + 2]; };
     for (let j = 0; j + 1 < n; j++) for (let i = 0; i + 1 < R; i++) { const a = base + j * R + i; vote += tri(a, a + R, a + 1); }
     for (let j = 0; j + 1 < n; j++) for (let i = 0; i + 1 < R; i++) { const a = base + j * R + i; if (vote > 0) Y.quad(a, a + R, a + 1, a + R + 1); else Y.quad(a, a + 1, a + R, a + R + 1); }
-    if (mid === null) return; const J = hairSteps(n, mid ? mid[0] : 1), K = hairSteps(R, mid ? mid[1] : 2);
+    if (mid === null) return; const J = hairSteps(n, mid ? mid[0] : 1), K = mid && mid[1].length ? mid[1] : hairSteps(R, mid ? mid[1] : 2);
     for (let j = 0; j + 1 < J.length; j++) for (let i = 0; i + 1 < K.length; i++) { const a = base + J[j] * R + K[i], b = base + J[j + 1] * R + K[i], c = base + J[j] * R + K[i + 1], d = base + J[j + 1] * R + K[i + 1]; if (vote > 0) Y.quadM(a, b, c, d); else Y.quadM(a, c, b, d); }
+  }
+  // hair bends, it has no corners: a station more on the same curve wherever a lock turns by more than a few degrees.
+  // at: where the ones it was given are in it
+  function hairFine(P) {
+    const n = P.length, out = [], at = [], bend = [0]; let was = null;
+    for (let i = 0; i < n; i++) { const t = i + 1 < n ? v3unit(v3add(P[i + 1].p, P[i].p, -1)) : null; if (was && t) bend.push(1 - v3dot(was, t)); was = t; } bend.push(0);
+    for (let i = 0; i < n; i++) {
+      at.push(out.length); out.push(P[i]); if (i === n - 1 || Math.max(bend[i], bend[i + 1]) < 0.006) continue;
+      const a = P[Math.max(0, i - 1)], b = P[i], c = P[i + 1], d = P[Math.min(n - 1, i + 2)], p = [0, 0, 0]; for (let e = 0; e < 3; e++) p[e] = (9 * (b.p[e] + c.p[e]) - a.p[e] - d.p[e]) / 16;
+      out.push({ p, n: v3unit(v3add(b.n, c.n, 1)), w: (b.w + c.w) / 2, deep: (b.deep + c.deep) / 2, thin: (b.thin + c.thin) / 2 });
+    }
+    return { out, at };
   }
   /* A LOCK along pts, [{p, n, w, deep, thin}] in metres. o: round how far its
      normal turns to its edges, edge how thin the two of them are, roll (radians:
      0 lies on the head, PI / 2 stands on edge), u where on the map it is cut
      from, kind; mid: a third corner across, raised by `bulge` of its breadth */
   function hairLock(Y, pts, o) {
-    const n = pts.length, base = Y.P.length / 3, wide = o.mid ? 3 : 2, kind = o.kind || STRAND, un = kind === COIL ? 0.30 : 0.06, uv = kind === COIL ? 0.30 : 0.25, edge = o.edge || [0.5, 0.5], rnd = o.round == null ? 0.4 : o.round; let v = o.v0 || 0;
+    const fine = hairFine(pts); pts = fine.out; const n = pts.length, base = Y.P.length / 3, wide = o.mid ? 3 : 2, kind = o.kind || STRAND, un = kind === COIL ? 0.30 : 0.06, uv = kind === COIL ? 0.30 : 0.25, edge = o.edge || [0.5, 0.5], rnd = o.round == null ? 0.4 : o.round; let v = o.v0 || 0;
     for (let i = 0; i < n; i++) {
       const q = pts[i], a = pts[Math.max(0, i - 1)].p, b = pts[Math.min(n - 1, i + 1)].p, t = v3unit(v3add(b, a, -1)); if (i) v += v3len(q.p, pts[i - 1].p) / uv;
       const m = v3unit(v3add(q.n, t, -v3dot(q.n, t) * 0.8)); let s = v3unit(v3x(m, t)); if (o.roll) { const c = Math.cos(o.roll), k = Math.sin(o.roll); s = [s[0] * c + m[0] * k, s[1] * c + m[1] * k, s[2] * c + m[2] * k]; }
@@ -3464,7 +3476,7 @@
       }
     }
     for (let i = 0; i + 1 < n; i++) for (let k = 0; k + 1 < wide; k++) { const a = base + i * wide + k; Y.quad(a, a + 1, a + wide, a + wide + 1); }
-    if (Y.locks++ % 2) return; const S = hairSteps(n, 2); for (let i = 0; i + 1 < S.length; i++) { const a = base + S[i] * wide, b = base + S[i + 1] * wide; Y.quadM(a, a + wide - 1, b, b + wide - 1); }
+    if (Y.locks++ % 2) return; const S = hairSteps(fine.at.length, 2); for (let i = 0; i + 1 < S.length; i++) { const a = base + fine.at[S[i]] * wide, b = base + fine.at[S[i + 1]] * wide; Y.quadM(a, a + wide - 1, b, b + wide - 1); }
   }
   // a smooth path through a few places: n points along a Catmull-Rom curve
   function hairPath(K, n) {
@@ -3611,17 +3623,19 @@
     };
     // the sheet itself: closed, thinning out where the locks take over
     D.sheet = function (Y, off, cut, deep, mid) {
-      const base = Y.P.length / 3, G2 = [], kind = o.kind || STRAND, un = kind === COIL ? 0.30 / o.scale : 0.06, uv = kind === COIL ? 0.30 / o.scale : 0.25; let u = 0, way = 1; for (let j = 0; j < W; j++) for (let i = 0; i < R; i++) { const p = o.far ? G[j * R + i] : D.pos(j, i); G2.push(off ? v3add(p, D.nor(j, i), off * (i ? 1 : 0.5) + (o.lump ? o.lump(j, i) : 0)) : p); }
+      const base = Y.P.length / 3, G2 = [], M2 = [], S = [], kind = o.kind || STRAND, un = kind === COIL ? 0.30 / o.scale : 0.06, uv = kind === COIL ? 0.30 / o.scale : 0.25; let u = 0, way = 1;
+      for (let i = 0; i < R; i++) { S.push(i); if (!o.far && i < (o.wave ? R - 1 : R1)) S.push(i + 0.5); } const RR = S.length, last = S.map((r, i) => i).filter((i) => S[i] % 1 === 0), mids = hairSteps(R, 2).map((i) => last[i]), i1 = last[R1];
+      for (let j = 0; j < W; j++) for (let i = 0; i < RR; i++) { const r = S[i], p = o.far ? G[j * R + i] : D.pos(j, r), n = r % 1 ? D.nor(j, r) : M[j * R + r]; M2.push(n); G2.push(off ? v3add(p, n, off * Math.min(1, 0.5 + r * 0.5) + (o.lump ? o.lump(j, r) : 0)) : p); }
       for (let j = 0; j < W; j++) {
-        if (j) { const w = v3len(G2[j * R + R1], G2[(j - 1) * R + R1]) / un; if (u + way * w > 1.5 || u + way * w < -0.5) way = -way; u += way * w; }
+        if (j) { const w = v3len(G2[j * RR + i1], G2[(j - 1) * RR + i1]) / un; if (u + way * w > 1.5 || u + way * w < -0.5) way = -way; u += way * w; }
         let v = 0;
-        for (let i = 0; i < R; i++) {
-          const k = j * R + i, r = i - (R - 1); if (i) v += v3len(G2[k], G2[k - 1]) / uv;
-          const thin = o.far ? 0 : Math.max(cut || 0, i === 0 ? 0.55 : 0, r > -3 ? [1, 0.62, 0.22][-r] : 0, (j === 0 || j === W - 1) ? 0.5 : 0);
-          Y.put(G2[k], M[k], u, v > 1.45 ? 1.45 : v, o.far ? o.farDeep || 0.15 : deep != null ? deep : o.deep == null ? 0.35 : o.deep, thin, v3add(G2[j * R + Math.min(R - 1, i + 1)], G2[j * R + Math.max(0, i - 1)], -1), kind);
+        for (let i = 0; i < RR; i++) {
+          const k = j * RR + i, left = R - 1 - S[i]; if (i) v += v3len(G2[k], G2[k - 1]) / uv;
+          const thin = o.far ? 0 : Math.max(cut || 0, i === 0 ? 0.55 : 0, left < 1 ? lerpN(1, 0.62, left) : left < 3 ? lerpN(0.62, 0, (left - 1) / 2) : 0, (j === 0 || j === W - 1) ? 0.5 : 0);
+          Y.put(G2[k], M2[k], u, v > 1.45 ? 1.45 : v, o.far ? o.farDeep || 0.15 : deep != null ? deep : o.deep == null ? 0.35 : o.deep, thin, v3add(G2[j * RR + Math.min(RR - 1, i + 1)], G2[j * RR + Math.max(0, i - 1)], -1), kind);
         }
       }
-      hairMesh(Y, base, W, R, mid);
+      hairMesh(Y, base, W, RR, mid === undefined && !o.far ? [1, mids] : mid);
     };
     return D;
   }

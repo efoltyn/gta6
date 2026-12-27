@@ -145,7 +145,7 @@
     "vec4 cbzStrands( vec2 uv, vec2 dx, vec2 dy, vec2 k, float sheet, inout float lv, inout float px ) {\n" +
     "\tuv *= k; dx *= k; dy *= k; px = 512.0 * length( vec2( dx.x, dy.x ) ); if ( sheet == 1.0 ) px = max( px, 256.0 * length( vec2( dx.y, dy.y ) ) );\n" +
     // (combed strands only grow wider, coils all ways, cropped hairs wider and half as much longer: a grain, not a fur)
-    "\tlv = clamp( log2( max( px, 0.01 ) / 1.4 ), 0.0, 4.0 ); float n = floor( lv ), a = sheet * ( sheet < 1.5 ? 1.0 : 0.2 ); vec2 z = exp2( - n * vec2( 1.0, a ) ), z2 = z * exp2( - vec2( 1.0, a ) );\n" +
+    "\tlv = clamp( log2( max( px, 0.01 ) / 2.2 ), 0.0, 4.0 ); float n = floor( lv ), a = sheet * ( sheet < 1.5 ? 1.0 : 0.2 ); vec2 z = exp2( - n * vec2( 1.0, a ) ), z2 = z * exp2( - vec2( 1.0, a ) );\n" +
     "\treturn mix( textureGrad( cbzHairMap, vec3( uv * z, sheet ), dx * z, dy * z ), textureGrad( cbzHairMap, vec3( uv * z2 + 0.37, sheet ), dx * z2, dy * z2 ), smoothstep( 0.2, 0.8, lv - n ) );\n}\n#endif\n" +
     // (warped sines, no lattice: a hash of floor() cells is only continuous if
     // floor and fract agree to the last bit, and where Metal's fast maths had
@@ -174,7 +174,7 @@
     "\tfloat grey = fair * ( 1.0 - smoothstep( 0.10, 0.32, 1.0 - min( c.r, min( c.g, c.b ) ) / max( c.r, 0.01 ) ) ) * ( 1.0 - 0.6 * cbzHFar );\n" +
     "\tc *= 1.0 - grey * ( 0.10 + 0.34 * smoothstep( 0.50, 0.85, mix( cbzH.a, 1.0 - cbzH.g, cbzCrop ) ) );\n" +
     "\tvec2 lp = vHairUv * ( kind > 0.5 ? vec2( 17.0, 3.0 ) : vec2( 70.0 ) ); float lock = cbzNoise( vec3( lp, 2.0 ) ) + 0.6 * cbzNoise( vec3( lp * 2.4 + 5.0, 7.0 ) ) - 0.8;\n" +
-    "\tc *= ( 1.0 + ( cbzH.g - 0.5 ) * mix( 1.5, 0.8, fair ) * ( 1.0 - 0.45 * cbzHFar ) ) * ( 1.0 + 0.34 * lock ) * ( 1.0 + 0.30 * ( 1.0 - cbzCrop ) * ( cbzH.a - 0.5 ) );\n" +
+    "\tc *= ( 1.0 + ( cbzH.g - 0.5 ) * mix( 1.4, 0.62, fair ) * ( 1.0 - 0.45 * cbzHFar ) ) * ( 1.0 + 0.34 * lock ) * ( 1.0 + mix( 0.30, 0.16, fair ) * ( 1.0 - cbzCrop ) * ( cbzH.a - 0.5 ) );\n" +
     "\tc = pow( max( c, vec3( 0.0 ) ), vec3( 1.0 + 0.45 * vBodyFx.x ) ) * ( 1.0 - 0.62 * vBodyFx.x );\n\treturn c;\n" +
     "\t#else\n" +
     "\tif ( near > 0.0 ) {\n" +
@@ -265,51 +265,50 @@
        b  how it leans across the comb, a  along it (0.5 flat); a on sheet 0:
           this hair's own number, for its colour and its shine */
   function paintHair() {
-    const W = 512, H = 256, N = W * H, out = new Uint8Array(N * 12), top = new Float32Array(N), tone = new Float32Array(N), lx = new Float32Array(N), ly = new Float32Array(N), TAU = Math.PI * 2;
-    let s = 20261227; const rnd = () => (s = s * 16807 % 2147483647) / 2147483647, rr = (a, b) => a + (b - a) * rnd();
-    const wx = (x) => ((x % W) + W) % W, wy = (y) => ((y % H) + H) % H;
-    const put = (x, y, h, t, a, b) => { const k = wy(y) * W + wx(x); if (h > top[k]) { top[k] = h; tone[k] = t; lx[k] = a; ly[k] = b; } };
-    const sheet = (n, gain) => {
-      const bins = new Uint32Array(4097); let sum = 0;
-      for (let k = 0; k < N; k++) { bins[Math.min(4095, top[k] * 4095 | 0) + 1]++; sum += tone[k]; }
-      for (let k = 0; k < 4096; k++) bins[k + 1] += bins[k];
-      const m = 0.5 * N / sum;
-      for (let k = 0, o = n * N * 4; k < N; k++) {
-        const q = Math.min(4095, top[k] * 4095 | 0), h = (bins[q] + bins[q + 1]) / 2 / N;
-        out[o++] = Math.round(h * 255); out[o++] = Math.max(0, Math.min(255, Math.round((0.5 + (tone[k] * m - 0.5) * gain) * 255)));
-        out[o++] = Math.round((lx[k] * 0.5 + 0.5) * 255); out[o++] = Math.round((ly[k] * 0.5 + 0.5) * 255);
-      }
-      top.fill(0); tone.fill(0.3); lx.fill(0); ly.fill(0);
+    const W = 512, H = 256, N = W * H, out = new Uint8Array(N * 12), O = new Uint32Array(out.buffer), top = new Float32Array(N), dot = new Uint32Array(N), TAU = Math.PI * 2, sin = Math.sin, cos = Math.cos, ceil = Math.ceil;
+    let s = 20261227; const rr = (a, b) => a + (b - a) * ((s = s * 16807 % 2147483647) / 2147483647);
+    // (a dot under way: how high its hair lies, and tone | lean | number in one word; bare 0.3 and flat)
+    const bare = 55 | 128 << 8 | 128 << 16, sheet = (n) => {
+      const bins = new Uint32Array(4097), rank = new Uint32Array(4096), tone = new Uint32Array(256); let sum = 0;
+      for (let k = 0; k < N; k++) { bins[(top[k] * 4095 | 0) + 1]++; sum += dot[k] & 255; }
+      for (let k = 0; k < 4096; k++) { bins[k + 1] += bins[k]; rank[k] = (bins[k] + bins[k + 1]) / 2 / N * 255 + 0.5; }
+      for (let k = 0; k < 256; k++) tone[k] = Math.min(255, k * 127.5 * N / sum + 0.5) << 8;
+      for (let k = 0, o = n * N; k < N; k++) O[o + k] = rank[top[k] * 4095 | 0] | tone[dot[k] & 255] | (dot[k] & 0xffff00) << 8;
+      top.fill(0); dot.fill(bare);
     };
-    tone.fill(0.3);
+    dot.fill(bare);
     // strands: locks of a few millimetres, their hairs drawing together and apart
-    const LOCKS = 40;
+    const LOCKS = 40, S1 = new Float32Array(H), C1 = new Float32Array(H), S2 = new Float32Array(H), C2 = new Float32Array(H);
+    for (let y = 0; y < H; y++) { const v = y / H * TAU; S1[y] = sin(v); C1[y] = cos(v); S2[y] = sin(2 * v); C2[y] = cos(2 * v); }
     for (let c = 0; c < LOCKS * 2; c++) {
-      const deep = c < LOCKS, x0 = W * (c + rr(-0.4, 0.4)) / LOCKS, a1 = rr(2, 9), p1 = rr(0, TAU), a2 = rr(1, 4), p2 = rr(0, TAU), ps = rr(0, TAU), wide = rr(6, 13), rank = rnd(), n = deep ? 14 : 5 + 9 * rnd() | 0;
+      const deep = c < LOCKS, x0 = W * (c + rr(-0.4, 0.4)) / LOCKS, a1 = rr(2, 9), p1 = rr(0, TAU), a2 = rr(1, 4), p2 = rr(0, TAU), ps = rr(0, TAU), wide = rr(6, 13), high = rr(0, 1), n = deep ? 14 : rr(5, 14) | 0;
       for (let i = 0; i < n; i++) {
-        const u = rr(-1, 1), own = rr(1, 5), po = rr(0, TAU), k1 = 1 + 2 * rnd() | 0, w = rr(0.7, 1.5), h = deep ? 0.02 + 0.30 * rnd() : 0.24 + 0.62 * (0.5 * rank + 0.5 * rnd()), b = rr(0.70, 1.30), id = rr(-1, 1);
+        const u = rr(-1, 1) * wide, own = rr(1, 5), po = rr(0, TAU), k = rr(0, 1) < 0.5 ? 1 : 0, w = rr(0.7, 1.5), h = deep ? rr(0.02, 0.32) : 0.24 + 0.31 * high + rr(0, 0.31), t0 = rr(0.70, 1.30) * (91 + 91 * h), id = (rr(0, 255) | 0) << 16;
+        const s1 = a1 * cos(p1) + 0.38 * u * cos(ps) + own * cos(po) * k, c1 = a1 * sin(p1) + 0.38 * u * sin(ps) + own * sin(po) * k, s2 = a2 * cos(p2) + own * cos(po) * (1 - k), c2 = a2 * sin(p2) + own * sin(po) * (1 - k), c0 = x0 + 0.62 * u;
         for (let y = 0; y < H; y++) {
-          const v = y / H * TAU, x = x0 + a1 * Math.sin(v + p1) + a2 * Math.sin(2 * v + p2) + u * wide * (0.62 + 0.38 * Math.sin(v + ps)) + own * Math.sin(k1 * v + po);
-          for (let q = Math.ceil(x - w); q <= x + w; q++) { const t = (q - x) / w, p = 1 - t * t; put(q, y, h + 0.12 * p, b * (0.50 + 0.50 * h) * (0.72 + 0.28 * p), t, id); }
+          const x = c0 + s1 * S1[y] + c1 * C1[y] + s2 * S2[y] + c2 * C2[y], e = x + w;
+          for (let q = ceil(x - w); q <= e; q++) { const t = (q - x) / w, p = 1 - t * t, z = h + 0.12 * p, o = y << 9 | q & 511; if (z > top[o]) { top[o] = z; dot[o] = t0 * (0.72 + 0.28 * p) | (t * 127 + 128) << 8 | id; } }
         }
       }
     }
-    sheet(0, 1.0);
+    sheet(0);
     // coils: rings and hooks of a wire, one side of each over the next
     for (let c = 0; c < 2600; c++) {
-      const x0 = rr(0, W), y0 = rr(0, H), R = rr(4.5, 11), E = rr(0.65, 1), tw = rr(0, TAU), a0 = rr(0, TAU), len = rr(0.55, 1.15) * TAU, h0 = rnd(), tilt = rr(0.1, 0.3), w = rr(1.0, 1.9), b = rr(0.75, 1.25), n = Math.ceil(len * R * 1.3), ct = Math.cos(tw), st = Math.sin(tw);
+      const x0 = rr(0, W), y0 = rr(0, H), R = rr(4.5, 11), E = rr(0.65, 1), tw = rr(0, TAU), a0 = rr(0, TAU), len = rr(0.55, 1.15) * TAU, h0 = rr(0.04, 0.60), tilt = rr(0.1, 0.28), w = rr(1.0, 1.9), t0 = rr(0.75, 1.25) * 182, n = ceil(len * R / 1.3), ct = cos(tw), st = sin(tw), dc = cos(len / n), ds = sin(len / n);
+      let ac = cos(a0), as = sin(a0);
       for (let i = 0; i <= n; i++) {
-        const a = a0 + len * i / n, r = R * (1 + 0.25 * i / n), ex = Math.cos(a) * r, ey = Math.sin(a) * r * E, x = x0 + ex * ct - ey * st, y = y0 + ex * st + ey * ct, h = 0.05 + 0.60 * h0 + tilt * (0.5 + 0.5 * Math.sin(a));
-        for (let q = Math.ceil(y - w); q <= y + w; q++) for (let p = Math.ceil(x - w); p <= x + w; p++) { const dx = (p - x) / w, dy = (q - y) / w, d = dx * dx + dy * dy; if (d < 1) put(p, q, h + 0.10 * (1 - d), b * (0.40 + 0.60 * h) * (0.62 + 0.38 * (1 - d)), dx, dy); }
+        const r = R * (1 + 0.25 * i / n), ex = ac * r, ey = as * r * E, x = x0 + ex * ct - ey * st, y = y0 + ex * st + ey * ct, h = h0 + tilt * (0.5 + 0.5 * as), t1 = t0 * (0.40 + 0.60 * h), xe = x + w, ye = y + w, was = ac;
+        ac = ac * dc - as * ds; as = as * dc + was * ds;
+        for (let q = ceil(y - w); q <= ye; q++) for (let p = ceil(x - w); p <= xe; p++) { const dx = (p - x) / w, dy = (q - y) / w, d = 1 - dx * dx - dy * dy; if (d <= 0) continue; const z = h + 0.10 * d, o = (q & 255) << 9 | p & 511; if (z > top[o]) { top[o] = z; dot[o] = t1 * (0.62 + 0.38 * d) | (dx * 127 + 128) << 8 | (dy * 127 + 128) << 16; } }
       }
     }
-    sheet(1, 1.0);
+    sheet(1);
     // cropped: every hair a short dash, most of them the way it is combed, no two on one spot
     for (let c = 0; c < 8192; c++) {
-      const x0 = ((c * 97) % 128 + rnd()) * 4, y0 = ((c / 128 | 0) + rnd()) * 4, a = rr(-0.5, 0.5) * rr(0.2, 1), len = rr(6, 17), w = rr(0.8, 1.5), h = 0.04 + 0.82 * rnd(), b = rr(0.75, 1.25), n = Math.ceil(len);
-      for (let i = 0; i <= n; i++) { const f = i / n, y = Math.round(y0 + f * len * Math.cos(a)), x = x0 + f * len * Math.sin(a) * 2.5, ww = w * (1.05 - 0.55 * f); for (let q = Math.ceil(x - ww); q <= x + ww; q++) { const t = (q - x) / ww, p = 1 - t * t; put(q, y, h + 0.12 * p, b * (0.55 + 0.45 * h) * (0.75 + 0.25 * p), t, f * 2 - 1); } }
+      const x0 = ((c * 97) % 128 + rr(0, 1)) * 4, y0 = ((c / 128 | 0) + rr(0, 1)) * 4, a = rr(-0.5, 0.5) * rr(0.2, 1), len = rr(6, 17), w = rr(0.8, 1.5), h = rr(0.04, 0.86), t0 = rr(0.75, 1.25) * (100 + 82 * h), n = ceil(len), lx = len * sin(a) * 2.5, ly = len * cos(a);
+      for (let i = 0; i <= n; i++) { const f = i / n, y = Math.round(y0 + f * ly) & 255, x = x0 + f * lx, ww = w * (1.05 - 0.55 * f), e = x + ww, id = (f * 254 | 0) << 16; for (let q = ceil(x - ww); q <= e; q++) { const t = (q - x) / ww, p = 1 - t * t, z = h + 0.12 * p, o = y << 9 | q & 511; if (z > top[o]) { top[o] = z; dot[o] = t0 * (0.75 + 0.25 * p) | (t * 127 + 128) << 8 | id; } } }
     }
-    sheet(2, 1.0);
+    sheet(2);
     return { W, H, data: out };
   }
   function hairMap() {
