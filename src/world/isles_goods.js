@@ -411,7 +411,7 @@
     const want = Math.atan2(x - who.pos.x, z - who.pos.z);
     if (who.player) gr.rotation.y += wrap(want - gr.rotation.y) * (1 - Math.exp(-14 * dt));
     else if (!who._npcAttached && CBZ.cityPedFaceYaw) CBZ.cityPedFaceYaw(who, want, 0.4);
-    else if (who._npcAttached) { const a = who._npcAttached.anchor; const py = who._npcAttached.parent.rotation ? who._npcAttached.parent.rotation.y : 0; a.yaw = (a.yaw || 0) + wrap(want - py - (a.yaw || 0)) * (1 - Math.exp(-9 * dt)); }
+    else if (who._npcAttached) { const a = who._npcAttached.anchor; who._npcAttached.parent.updateWorldMatrix(true, false); const py = _e.setFromRotationMatrix(who._npcAttached.parent.matrixWorld, "YXZ").y; a.yaw = (a.yaw || 0) + wrap(want - py - (a.yaw || 0)) * (1 - Math.exp(-9 * dt)); }
   }
   function finish(L, who) { const f = L.onDone; L.onDone = null; if (f) { try { f(L.it); } catch (e) { console.error("[isles goods]", e); } } }
   function beat(who, dt) {

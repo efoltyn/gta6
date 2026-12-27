@@ -17,7 +17,9 @@
    AMOS            built the davit your boat is lowered in with, planes his
                    boards when nobody needs him, wants paying for his timber.
    CUSTOMS         walks the quay by day and looks into boats. Rum with no
-                   duty stamp he takes, and there is a fine on it.
+                   duty stamp he takes, and there is a fine on it; a fine left
+                   to stand he takes in crates. Four cases over the jetty and
+                   he has heard of it, and comes down there at night.
    THE JETTY       after dark somebody stands at the end of it with cases that
                    have no stamp; on the islands that lack them somebody else
                    stands there and buys.
@@ -250,7 +252,7 @@
       }
     }
     if (it.kind === "dark" && Q.night && Q.night.buys && Q.night.p.ped && !(Q.night.p.off > 0) && Math.hypot(Q.jetty.x - px, Q.jetty.z - pz) < 4) {
-      const s = Q.night.pile.free(), n = DARK[Q.id]; if (s) { s.label = "Sell $" + n; s.reach = 3; s.done = function (q) { q.own = "night"; Q.night.pile.set(s.i, q); L.earn(n); L.like(Q.night.p.id, 1); L.say(Q.night.p, L.mem(Q.night.p.id).like > 4 ? "Same as ever. Go." : "Never saw you.", { act: "tell" }); }; out.push(s); }
+      const s = Q.night.pile.free(), n = DARK[Q.id]; if (s) { s.label = "Sell $" + n; s.reach = 3; s.done = function (q) { q.own = "night"; Q.night.pile.set(s.i, q); heardOf(); L.earn(n); L.like(Q.night.p.id, 1); L.say(Q.night.p, L.mem(Q.night.p.id).like > 4 ? "Same as ever. Go." : "Never saw you.", { act: "tell" }); }; out.push(s); }
     }
     return out;
   });
@@ -431,8 +433,9 @@
   // over her rail and the coping, up or down (isles_moves.js); then he is the quay's, or hers
   function step(p, b, x, up, lx, lz, yaw) { return M.over(p, { boat: b.group, rail: HULL.beam / 2, deck: 0.145, gunwale: 0.64, x: x, edge: Q.Z(0.6), top: Q.top, grp: Q.grp, root: Q.A.root, up: up, lx: lx, lz: lz, yaw: yaw }); }
   function* ashore(p, x, b) { return yield* step(p, b || F.b, x, true); }
-  function* aboard(p, lx, lz, sit) {
-    const b = F.b, x = b.x + lz; yield* L.walk(p, x, Q.Z(-0.75), { stop: 0.14, face: Math.PI });
+  // b: { group, x, h }: the boat of theirs, or yours when Customs goes down into her. She lies along the quay, whichever way she points
+  function* aboard(p, lx, lz, sit, b) {
+    b = b || F.b; const x = b.x + lz * Math.sin(b.h); yield* L.walk(p, x, Q.Z(-0.75), { stop: 0.14, face: Math.PI });
     if (!(yield* step(p, b, x, false, lx, lz, b.h))) return false;
     return yield* M.into(p, b.group, sit ? { x: lx, y: 0.145, z: lz, yaw: 0, cushionH: 0.30, floorBelow: 0 } : { x: lx, y: 0.145, z: lz, yaw: 0, pose: "stand", state: "idle" }, 0.6);
   }
@@ -602,12 +605,13 @@
 
   /* ---- CUSTOMS -------------------------------------------------------------------- */
   const FINE = 120;
-  function darkAboard() { const B = L.boat; if (!B.car) return []; return B.items.filter(function (i) { return i && !i.held && i.kind === "dark"; }); }
+  function darkAboard() { const B = L.boat; if (!B.car) return []; return B.items.filter(function (i) { return i && !i.held && !i.fined && i.kind === "dark"; }); }
   function sees(q, x, z, r) { const dx = x - q.pos.x, dz = z - q.pos.z, d = Math.hypot(dx, dz); if (d > r) return false; const y = q.group.rotation.y; if (d > 2.5 && (dx * Math.sin(y) + dz * Math.cos(y)) / d < 0.25) return false; return !(CBZ.wallBetween && CBZ.wallBetween(q.pos.x, q.pos.z, x, z, q.pos.y + 1.4)); }
   function customsDef(id, who) {
     const beat = [[22, -4], [40, -3.4], [60, -3.4], [78, -4], [96, -3.2], [114, -5], [96, -12.6], [66, -13.4], [38, -13.5]];
-    return { id: "customs:" + id, isle: id, name: who[0], gender: who[1], job: "customs officer", outfit: "mariner", at: function (h) { return Q && h >= 8 && h < 20 ? { x: Q.X(60), z: Q.Z(-3.6), yaw: Math.PI / 2 } : null; }, get from() { return { x: Q.X(37), z: Q.Z(-17.5) }; }, walkV: 1.15,
+    return { id: "customs:" + id, isle: id, name: who[0], gender: who[1], job: "customs officer", outfit: "mariner", at: function (h) { return !Q ? null : h >= 8 && h < 20 ? { x: Q.X(60), z: Q.Z(-3.6), yaw: Math.PI / 2 } : raid(id, h) ? { x: Q.X(37), z: Q.Z(-15), yaw: 0 } : null; }, get from() { return { x: Q.X(37), z: Q.Z(-17.5) }; }, walkV: 1.15,
       day: function* (p) {
+        p.raid = false; if (raid(id, L.hour())) { yield* raidJetty(p); return; }
         let i = p.leg | 0;
         while (L.hour() >= 7.9 && L.hour() < 20) {
           i = p.leg = ((p.leg | 0) + 1) % beat.length; const to = [Q.X(beat[i][0]), Q.Z(beat[i][1])], w = L.walk(p, to[0], to[1], { stop: 0.5 });
@@ -617,12 +621,15 @@
         yield* L.home(p, [[Q.X(37), Q.Z(-15)]]);
       },
       greet: function (p, m) { const f = L.knows(p.id, "fine") | 0; if (f) return "There is a fine on you. $" + f + "."; return m.like < -2 ? "I know your boat." : null; },
-      verb: function (p) { const f = L.knows(p.id, "fine") | 0; return f ? { label: "Pay $" + f, go: function () { if (!L.pay(f)) { L.say(p, "Then find it.", { act: "refuse" }); return; } L.knows(p.id, "fine", null); L.say(p, "Stamps cost less than I do.", { act: "tell" }); } } : null; } };
+      verb: function (p) { const f = L.knows(p.id, "fine") | 0; return f ? { label: "Pay $" + f, go: function () { if (!L.pay(f)) { L.say(p, "Then find it.", { act: "refuse" }); return; } L.knows(p.id, "fine", null); L.knows(p.id, "fineAt", null); L.say(p, "Stamps cost less than I do.", { act: "tell" }); } } : null; } };
   }
+  // a fine that has stood for two days: whatever is on your deck will do
+  function late(p) { return !!L.knows(p.id, "fine") && L.days() - (L.knows(p.id, "fineAt") || 0) > 2; }
   function* spot(p) {
     const q = p.ped, ME = G.me(), it = G.holding(ME), P = CBZ.player.pos;
+    if (it && it.kind === "rum" && !it.seen && it.own === "mine" && Math.hypot(P.x - q.pos.x, P.z - q.pos.z) < 3.4 && sees(q, P.x, P.z, 4)) { it.seen = true; L.say(p, "Stamped. Go on.", { act: "tell" }); }
     if (it && it.kind === "dark" && sees(q, P.x, P.z, 15)) { yield* stopYou(p, it); return true; }
-    const L2 = darkAboard(), c = L.boat.car; if (L2.length && c && Math.hypot(c.pos.x - q.pos.x, c.pos.z - q.pos.z) < 7.5 && Math.abs(c.v || 0) < 1) { yield* seize(p, L2); return true; }
+    const L2 = late(p) && alongside(L.boat.hull()) ? L.boat.items.filter(function (i) { return i && !i.held; }) : darkAboard(), c = L.boat.car; if (L2.length && c && Math.hypot(c.pos.x - q.pos.x, c.pos.z - q.pos.z) < 7.5 && Math.abs(c.v || 0) < 1) { yield* seize(p, L2); return true; }
     // one of his cases standing about on the quay
     for (const o of G.items()) if (o.kind === "dark" && !o.held && !o.on && !o.stack && !o.taken && sees(q, o.x, o.z, 9)) { yield* carryOff(p, o); return true; }
     return false;
@@ -636,25 +643,69 @@
     }
     if (!it.gone && !(it.held && it.held.player)) { yield* L.wait(p, 0.7); fine(p, FINE); yield* carryOff(p, it); }
   }
-  function fine(p, n) { L.knows(p.id, "fine", (L.knows(p.id, "fine") | 0) + n); L.like(p.id, -1); L.say(p, "No stamp. $" + n + " fine.", { act: "tell" }); }
-  function* carryOff(p, it) {
+  function fine(p, n) { if (!L.knows(p.id, "fine")) L.knows(p.id, "fineAt", +L.days().toFixed(3)); L.knows(p.id, "fine", (L.knows(p.id, "fine") | 0) + n); L.like(p.id, -1); L.say(p, "No stamp. $" + n + " fine.", { act: "tell" }); }
+  // up to the wall of the customs house with it, in rows of three. It is no safer there than anywhere he is not looking. `via`: the way off whatever he is standing on
+  function* lockUp(p, via) { const n = Q.seized = (Q.seized | 0) + 1; yield* L.path(p, (via || []).concat([[Q.X(38.5), Q.Z(-12)], [Q.X(36.4), Q.Z(-15.2)]])); const it = G.holding(p.ped); if (!(yield* L.put(p, { x: Q.X(35 - (n % 3) * 0.55), y: Q.top + (((n / 3) | 0) % 2) * 0.34, z: Q.Z(-15.9), yaw: Math.PI }))) return; it.locked = true; it.use = function () { return p.ped && !(p.off > 0) && Math.hypot(p.ped.pos.x - it.x, p.ped.pos.z - it.z) < 9 ? null : { label: "Take", before: function () { it.taken = it.locked = false; it.own = "mine"; it.use = null; stolen(it, p.id); return true; } }; }; }
+  function* carryOff(p, it, via) {
     it.taken = true; it.use = function () { return null; }; if (it.off) { const f = it.off; it.off = null; f(it); }
-    if (!(yield* L.lift(p, it))) { it.taken = false; it.use = null; return; } yield* L.path(p, [[Q.X(38.5), Q.Z(-12)], [Q.X(36.4), Q.Z(-15.2)]]); const n = Q.seized = (Q.seized | 0) + 1; yield* L.put(p, { x: Q.X(35 - (n % 3) * 0.55), y: Q.top + (((n / 3) | 0) % 2) * 0.34, z: Q.Z(-15.9), yaw: Math.PI });
+    if (!(yield* L.lift(p, it))) { it.taken = false; it.use = null; return; } it.own = "seized"; it.fined = true; yield* lockUp(p, via);
   }
+  // your boat, if she lies along the stone near enough to step down into
+  function alongside(h) { if (!h) return null; const yaw = M.yaw(h), e = h.matrixWorld.elements; return Math.abs(Math.abs(yaw) - Math.PI / 2) < 0.28 && e[14] > Q.Z(1.35) && e[14] < Q.Z(2.35) && e[12] > Q.X(4) && e[12] < Q.X(150) ? { group: h, x: e[12], h: yaw, side: yaw > 0 ? 1 : -1 } : null; }
+  /* HE GOES THROUGH YOUR BOAT. What has no stamp comes out of her, and there is
+     a fine on each; or, when you owe him from before, whatever there is until
+     it is paid. Down into her, three at a time up onto the stone, and off to
+     his wall with them. Where he cannot get down to her he counts, and writes. */
   function* seize(p, L2) {
-    const q = p.ped, c = L.boat.car; yield* L.walk(p, clamp(c.pos.x, Q.X(4), Q.X(150)), Math.min(Q.Z(-0.5), c.pos.z - 1), { stop: 0.6, face: Math.atan2(c.pos.x - q.pos.x, c.pos.z - q.pos.z) });
-    L.say(p, "Whose boat is this?", { act: "ask" }); yield* L.wait(p, 1.8); let n = 0;
-    for (const it of L2) { if (it.gone || it.held || it.on == null) continue; G.settle(it); if (Math.hypot(it.x - q.pos.x, it.z - q.pos.z) > 6) break; it.taken = true; it.use = function () { return null; }; const f = it.off, i = it.slot; const B = L.boat; if (!(yield* L.lift(p, it, { stay: true }))) continue; B.items[i] = null; B.stackDeck(); B.keepDeck(); it.own = "seized"; n++; yield* L.path(p, [[Q.X(38.5), Q.Z(-12)], [Q.X(36.4), Q.Z(-15.2)]]); const k = Q.seized = (Q.seized | 0) + 1; yield* L.put(p, { x: Q.X(35 - (k % 3) * 0.55), y: Q.top + (((k / 3) | 0) % 2) * 0.34, z: Q.Z(-15.9), yaw: Math.PI }); yield* L.walk(p, c.pos.x, Q.Z(-0.6), { stop: 1 }); }
-    if (n) fine(p, FINE * n);
+    const q = p.ped, c = L.boat.car, B = L.boat, owing = late(p), up1 = []; let n = 0, sum = 0;
+    yield* L.walk(p, clamp(c.pos.x, Q.X(4), Q.X(150)), Math.min(Q.Z(-0.75), c.pos.z - 1), { stop: 0.6, face: Math.atan2(c.pos.x - q.pos.x, c.pos.z - q.pos.z) });
+    L.say(p, owing ? "Two days. I will take it in crates." : "Whose boat is this?", { act: owing ? "tell" : "ask" }); yield* L.wait(p, 1.8);
+    const b = alongside(B.hull()); if (!b || B.car !== c || CBZ.player._vehicle === c) { for (const it of L2) if (!it.gone && !it.fined && it.kind === "dark" && it.on) { it.fined = true; n++; } if (n) fine(p, FINE * n); return; }
+    try {
+      if (!(yield* aboard(p, 0.10 * b.side, 0.12, false, b))) return;
+      // (what stands on another comes off it first)
+      for (const it of L2.slice().sort(function (a, d) { return d.slot - a.slot; })) {
+        if (it.gone || it.held || it.on !== b.group || up1.length >= 3 || !alongside(b.group)) continue;
+        const i = it.slot, use = it.use, at = it.obj.position, z = at.z > 0.12 ? 0.14 : 0.10; it.taken = true; it.use = function () { return null; };
+        yield* M.shift(p, at.x * 0.55, z, Math.atan2(at.x * 0.45, at.z - z)); if (!p.ped._npcAttached) return;
+        if (!(yield* L.lift(p, it, { stay: true }))) { it.taken = false; it.use = use; continue; }
+        B.items[i] = null; B.stackDeck(); B.keepDeck(); it.own = "seized"; n++; sum += it.kind === "dark" ? 0 : price(Q.id, it.kind) || POT;
+        yield* M.shift(p, 0.62 * b.side, 0.16, b.side * Math.PI / 2); const x = p.ped.pos.x + [0, 0.64, -0.64][up1.length]; up1.push(it); yield* L.put(p, { x: x, y: Q.top + 0.22, z: Q.Z(0.36), yaw: 0 }); snd("thud", x, Q.Z(0.36), 0.5);
+        if (owing && sum >= (L.knows(p.id, "fine") | 0)) break;
+      }
+      if (p.ped._npcAttached) yield* ashore(p, p.ped.pos.x + 1.3, b);
+      for (const it of up1) { if (it.gone || it.held) continue; yield* L.walk(p, it.x, Q.Z(-0.46), { stop: 0.14, face: 0 }); if (yield* L.lift(p, it, { stay: true })) yield* lockUp(p); }
+    } finally { for (const it of up1) if (!it.gone && !it.locked) { it.taken = false; it.use = null; } }          // (put off it, he leaves them where they are)
+    if (!n) return; L.save("customs"); if (!owing) { fine(p, FINE * n); return; }
+    const left = Math.max(0, (L.knows(p.id, "fine") | 0) - sum); L.knows(p.id, "fine", left || null); L.knows(p.id, "fineAt", left ? +L.days().toFixed(3) : null); L.say(p, left ? "That leaves $" + left + "." : "That settles it.", { act: "tell" });
+  }
+  /* WORD GETS ROUND. Every case that changes hands on the jetty is heard of,
+     and after four of them he comes down there himself one night. Whoever is
+     standing there sees him leave his door, if he is quick; the cases are not. */
+  function heardOf() { const k = "customs:" + Q.id; L.knows(k, "heard", (L.knows(k, "heard") | 0) + 1); }
+  function raid(id, h) { return !!(Q && Q.jetty && Q.id === id && h >= 22.4 && h < 23.8 && (L.knows("customs:" + id, "heard") | 0) >= 4); }
+  function* raidJetty(p) {
+    const J = Q.jetty, q = p.ped, off = [[J.x, J.z0 - 2]], w = L.path(p, [[J.x + 5, Q.Z(-7)], [J.x, J.z0 - 2], [J.x, J.z - 1.6]], { v: 2.4, stop: 0.6 }); L.knows(p.id, "heard", null); L.save("raid"); p.raid = true;
+    for (;;) { const r = w.next(p.now); if (r.done) break; yield; const it = G.holding(G.me()), P = CBZ.player.pos; if (it && it.kind === "dark" && sees(q, P.x, P.z, 18)) { yield* stopYou(p, it); break; } }
+    for (let k = 0; k < 4; k++) { const it = Q.night && Q.night.pile.top(); if (!it) break; if (!k) L.say(p, "Whose are these?", { act: "ask" }); else yield* L.path(p, [[J.x, J.z0 - 2], [J.x, J.z - 0.4]]); yield* carryOff(p, it, off); }
+    p.raid = false; yield* L.home(p, [[Q.X(37), Q.Z(-15)]]);
   }
 
   /* ---- AFTER DARK, THE WEST JETTY ---------------------------------------------------- */
   function nightDef(id, who) {
     const buys = !!DARK[id];
-    return { id: "night:" + id, isle: id, name: who[0], gender: who[1], job: "night hand", outfit: "hoodie", at: function (h) { return Q && Q.jetty && (h >= 21.5 || h < 3.6) ? { x: Q.jetty.x, z: Q.jetty.z, yaw: Math.PI } : null; }, get from() { return { x: Q.X(13), z: Q.Z(-14) }; },
-      wake: function (p) { Q.night = { p: p, buys: buys, pile: new Stack({ kind: "dark", x: Q.jetty.x, y: Q.jetty.y, z: Q.jetty.z + 0.95, cols: 2, high: 2, use: buys ? function () { return null; } : function (it) { return { label: "Buy $" + DARK.buy, before: function () { if (!L.pay(DARK.buy)) { L.say(p, "Cash.", { act: "refuse" }); return false; } it.own = "mine"; it.use = null; L.like(p.id, 0.5); return true; } }; } }) }; if (!buys) Q.night.pile.fill(4, "night"); },
-      day: function* (p) { yield* L.path(p, [[Q.jetty.x, Q.jetty.z0 - 2], [Q.jetty.x, Q.jetty.z]], { stop: 0.3 }); while (L.hour() >= 21.3 || L.hour() < 3.6) { const P = CBZ.player.pos, d = Math.hypot(P.x - p.ped.pos.x, P.z - p.ped.pos.z); yield* L.pose(p, d < 6 ? null : "foldarms", 1.4, d < 14 ? Math.atan2(P.x - p.ped.pos.x, P.z - p.ped.pos.z) : Math.PI + Math.sin(Q.t * 0.2) * 1.2); } yield* L.home(p, [[Q.jetty.x, Q.jetty.z0 - 2]]); },
-      greet: function (p, m) { if (m.like < -2) return "Not you."; if (buys) return m.like > 2 ? "Same price." : "I buy rum. The kind with no stamp."; return m.t.met ? "Not where Customs can see it." : (L.knows(p.id, "met", 1), "No stamp on these. They pay for that on Palm Cay."); } };
+    return { id: "night:" + id, isle: id, name: who[0], gender: who[1], job: "night hand", outfit: "hoodie", at: function (h) { return Q && Q.jetty && (h >= 21.5 || h < 3.6) && L.knows("night:" + id, "hid") !== Math.floor(L.days()) ? { x: Q.jetty.x, z: Q.jetty.z, yaw: Math.PI } : null; }, get from() { return { x: Q.X(13), z: Q.Z(-14) }; },
+      wake: function (p) { if (Q.night) Q.night.pile.clear(); Q.night = { p: p, buys: buys, pile: new Stack({ kind: "dark", x: Q.jetty.x, y: Q.jetty.y, z: Q.jetty.z + 0.95, cols: 2, high: 2, use: function (it) { if (!p.ped || p.ped.dead || L.knows(p.id, "hid") === Math.floor(L.days())) return { label: "Take", before: function () { it.own = "mine"; it.use = null; L.like(p.id, -2); return true; } }; return buys ? null : { label: "Buy $" + DARK.buy, before: function () { if (!L.pay(DARK.buy)) { L.say(p, "Cash.", { act: "refuse" }); return false; } it.own = "mine"; it.use = null; L.like(p.id, 0.5); heardOf(); return true; } }; } }) }; if (!buys) Q.night.pile.fill(4, "night"); },
+      day: function* (p) {
+        let ran = false; const J = Q.jetty, q = p.ped, cu = function () { const c = L.person("customs:" + id); return !!(c && c.raid && c.ped && Math.hypot(c.ped.pos.x - q.pos.x, c.ped.pos.z - q.pos.z) < 40); };
+        yield* L.path(p, [[J.x, J.z0 - 2], [J.x, J.z]], { stop: 0.3 });
+        while (L.hour() >= 21.3 || L.hour() < 3.6) {
+          if (cu()) { L.knows(p.id, "hid", Math.floor(L.days())); q.char.pose = null; L.say(p, "Customs! You never saw me.", { act: "tell" }); yield* L.wait(p, 0.35, 0.2); ran = true; yield* L.path(p, [[J.x, J.z0 - 2], [Q.X(13), Q.Z(-14)]], { v: 4.4, stop: 0.7 }); break; }
+          const P = CBZ.player.pos, d = Math.hypot(P.x - q.pos.x, P.z - q.pos.z); yield* L.pose(p, d < 6 ? null : "foldarms", 1.4, d < 14 ? Math.atan2(P.x - q.pos.x, P.z - q.pos.z) : Math.PI + Math.sin(Q.t * 0.2) * 1.2, cu);
+        }
+        yield* L.home(p, ran ? null : [[J.x, J.z0 - 2]]);
+      },
+      greet: function (p, m) { if (m.like < -2) return "Not you."; if ((L.knows("customs:" + id, "heard") | 0) >= 3) return "Customs has been asking. Be quick."; if (buys) return m.like > 2 ? "Same price." : "I buy rum. The kind with no stamp."; return m.t.met ? "Not where Customs can see it." : (L.knows(p.id, "met", 1), "No stamp on these. They pay for that on Palm Cay."); } };
   }
 
   /* ---- THE KEEPER OF THE LIGHT ------------------------------------------------------------ */
@@ -755,10 +806,10 @@
     const d = Math.floor(L.days()); if (marketDay !== d && (!near(Q.stall.x, Q.stall.z, 40) || (Q.shut && Q.tarps.every(function (t) { return t.k > 0.98; })))) { marketDay = d; restock(); }
     // nobody came to lift the tarp or draw it
     const h = L.hour(), open = h >= OPEN[0] && h < OPEN[1]; if (Q.shut === open && !near(Q.stall.x, Q.stall.z, 60)) { Q.shut = !open; for (const t of Q.tarps) { t.k = open ? 0 : 1; cover(t); } }
-    if (Q.night && !Q.night.p.ped) { Q.night.pile.clear(); Q.night = null; }
+    if (Q.night && !Q.night.p.ped && !near(Q.jetty.x, Q.jetty.z, 60)) { Q.night.pile.clear(); Q.night = null; }
   });
   function gone() {
-    if (!Q) return; if (Q.cols.length && CBZ.colliderRemoveMany) CBZ.colliderRemoveMany(Q.cols); for (const p of L.persons()) { p.held = false; p.in = false; if (p.hm && p.hm.parent) p.hm.parent.remove(p.hm); p.hm = null; p.seatG = null; p.pt = null; }
+    if (!Q) return; if (Q.cols.length && CBZ.colliderRemoveMany) CBZ.colliderRemoveMany(Q.cols); for (const p of L.persons()) { p.held = p.in = p.raid = false; if (p.hm && p.hm.parent) p.hm.parent.remove(p.hm); p.hm = null; p.seatG = null; p.pt = null; }
     if (Q.grp.parent) Q.grp.parent.remove(Q.grp); Q.grp.traverse(function (o) { if (o.geometry && !o.geometry._shared && !(o.parent && /^isle-boat/.test(o.parent.name || "")) && /^isle|^$/.test(o.name || "") && o.isMesh && o.material === G.material()) o.geometry.dispose(); }); if (Q.board) { Q.board.userData.tex.dispose(); Q.board.material.dispose(); }
     Q = null; F = null; T = null;
   }
