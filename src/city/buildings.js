@@ -7814,7 +7814,7 @@
       // THE SKIN (city/facade_openings.js): every opening cut in this shell,
       // the street door's kind and kit, the house number, and the window
       // pattern the distance proxy paints (core/farcull.js)
-      openings: openings, bays: bays, doorKind: doorKind, doorKit: doorFrontKit, houseNumber: doorKind === "derelict" ? null : houseNo,
+      openings: openings, holes: allHoles, bays: bays, doorKind: doorKind, doorKit: doorFrontKit, houseNumber: doorKind === "derelict" ? null : houseNo,
       facadePattern: FO.pattern(w, d, FH, storeys, openings),
       // the shell's own surfaces (structure + the window and door modules),
       // building-local [x0,x1,y0,y1,z0,z1]: planes a later dresser must not

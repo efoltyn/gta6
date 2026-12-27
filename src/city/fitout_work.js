@@ -1503,9 +1503,41 @@
     }
   }
 
+  /* THE WALLS OF A SHOP: the shell lined in the trade's finish round its windows and doors, the partitions of its back
+     rooms faced to match where they look on the floor, and those rooms' own shell walls plain painted. */
+  function shopFinishes(B, S, LK, rooms, backWalled) {
+    if (!B.lining) return;
+    const W = LK.wall, PLAIN = { tint: 0xdedace, skirt: 0x6a665e };
+    const grown = rooms.map(function (r) { return grow(r, 0.02); });
+    B.lining(Object.assign({ skip: grown }, W));
+    for (const r of rooms) {                                       // (behind the door: paint, no joinery)
+      for (const f of [["0", S.z0, "z0", "x"], ["1", S.z1, "z1", "x"], ["2", S.x0, "x0", "z"], ["3", S.x1, "x1", "z"]]) {
+        if (Math.abs(r[f[2]] - f[1]) > 0.15) continue;
+        const skip = f[3] === "x" ? [{ x0: -999, x1: r.x0 - 0.001, z0: -999, z1: 999 }, { x0: r.x1 + 0.001, x1: 999, z0: -999, z1: 999 }] : [{ z0: -999, z1: r.z0 - 0.001, x0: -999, x1: 999 }, { z0: r.z1 + 0.001, z1: 999, x0: -999, x1: 999 }];
+        B.lining(Object.assign({ sides: f[0], skip: skip }, PLAIN));
+      }
+    }
+    // a partition's face belongs to the shop where a point just off it is in no back room and inside the shell
+    for (const q of B.runs) for (const side of [1, -1]) {
+      const c = q.at + side * (q.t / 2 + 0.2), pts = [q.lo, q.hi];
+      if (q.axis === "x" ? (c < S.z0 || c > S.z1) : (c < S.x0 || c > S.x1)) continue;
+      for (const r of rooms) for (const e of q.axis === "x" ? [r.x0, r.x1] : [r.z0, r.z1]) for (const k of [e, e - T, e + T]) if (k > q.lo + 0.02 && k < q.hi - 0.02) pts.push(k);
+      pts.sort(function (a, d) { return a - d; });
+      let from = null;
+      for (let i = 0; i + 1 < pts.length; i++) {
+        const m = (pts[i] + pts[i + 1]) / 2, px = q.axis === "x" ? m : c, pz = q.axis === "x" ? c : m;
+        const out = !inAny(rooms, px, pz, T + 0.02);
+        if (out && from == null) from = pts[i];
+        if (from != null && (!out || i + 2 === pts.length)) { B.lining.run(q, side, from, out ? pts[i + 1] : pts[i], W); from = null; }
+      }
+    }
+  }
+
   function planShop(B) {
     const b = B.b, I = B.info || {}, kind = I.kind || "store";
     const S = shellFull(B);
+    const RM = CBZ.fitoutRooms || null, form = RM ? RM.formOf(B.lot, kind, I.name || b.name) : kind;
+    const LK = RM ? RM.look(form, B.h(5, 5, 0x100c)) : null;
     const door = I.door || b.localDoor;
     const wt = S.wt;
     if (!door || door.nx == null) {                         // no frame: the finishes only
@@ -1633,12 +1665,14 @@
     }
 
     // ---- floor, ceiling, light ----
-    const f = FLOOR[kind] || ["vinyl", 0xffffff];
+    const f = (LK && LK.floor) || FLOOR[kind] || ["vinyl", 0xffffff];
     const SR = { x0: S.x0, x1: S.x1, z0: S.z0, z1: S.z1 };
     if (!NO_FLOOR[kind]) floorPlane(B, SR, f[0], f[1]);
-    if (!NO_CEILING[kind]) floorPlane(B, SR, "ceiling", kind === "drugs" ? 0xc4bca9 : 0xffffff, 0, true);   // nicotine-yellowed in the trap house
+    if (LK) shopFinishes(B, S, LK, extraRooms, backWalled);
+    if (LK) RM.ceiling(B, SR, LK, extraRooms, false);
+    else if (!NO_CEILING[kind]) floorPlane(B, SR, "ceiling", kind === "drugs" ? 0xc4bca9 : 0xffffff, 0, true);   // nicotine-yellowed in the trap house
     const pend = [];
-    if (kind === "bar" || kind === "casino") {
+    if (K && (kind === "bar" || kind === "casino")) {
       // warm pendants over the counter; the eager neon owns the rest of the mood
       if (K) {
         const drop = pendantDrop(B, 2.25);
@@ -1648,6 +1682,9 @@
           pend.push(1);
         }
       }
+    }
+    if (LK) { /* (its fittings came with its ceiling) */ }
+    else if (kind === "bar" || kind === "casino") {
       troffers(B, SR, 4.2, function (x, z) { return inAny(extraRooms, x, z, 0.3); }, { kind: "dome", r: 4.5, i: 0.28, color: 0xffd9b0 });
     } else if (kind === "drugs") {
       troffers(B, SR, 3.6, function (x, z) { return inAny(extraRooms, x, z, 0.3); }, { kind: "bulb", r: 4.2, i: 0.45, color: 0xffe0a0, drop: 0.5 });
@@ -1663,13 +1700,11 @@
 
     // ---- the counter, dressed (flagship trades keep theirs) ----
     if (K && !FLAG_COUNTER[kind]) {
-      const clad = CLAD[kind] || [0xd9d4c8, 0x6a7078, 0xe8e4dc];
-      const kx = K.x, kz = K.z, kw = K.w, kd = K.d;
-      box(B, kx, y, kz, kw + 0.04, cTop - y, kd + 0.04, clad[0]);                       // cladding
-      box(B, kx, cTop, kz, kw + 0.1, 0.04, kd + 0.1, clad[2]);                          // worktop
-      // a kick band and a trim line on the customer face
-      F.span(B, cLat - hLat - 0.02, cLat + hLat + 0.02, cIn - hIn - 0.03, cIn - hIn - 0.02, y, 0.1, 0x2a2c30);
-      F.span(B, cLat - hLat - 0.02, cLat + hLat + 0.02, cIn - hIn - 0.03, cIn - hIn - 0.02, y + 0.62, 0.05, clad[1]);
+      if (!LK || !RM.counter(B, F, { cIn: cIn, cLat: cLat, hIn: hIn, hLat: hLat }, LK, cTop)) {
+        const clad = CLAD[kind] || [0xd9d4c8, 0x6a7078, 0xe8e4dc];
+        box(B, K.x, y, K.z, K.w + 0.04, cTop - y, K.d + 0.04, clad[0]);                 // cladding
+        box(B, K.x, cTop, K.z, K.w + 0.1, 0.04, K.d + 0.1, clad[2]);                    // worktop
+      }
       // the till the eager dresser stood on the counter is the register
       const rp = ept(hi2 - 2.8, -0.7, 0.4) || ept(hi2 - 2.8, 0, 0.4);
       const regLat = rp ? latOf(rp.x, rp.z) : cLat;
