@@ -333,6 +333,8 @@
             return B.loft && B.loft(list.map(function (q) { return { c: pt(q[1], q[2], q[0]), a: vec(A, q[3]), b: vec(D, q[4]) }; }), (o && o.seg) || (CBZ.deviceClass === "phone" ? 7 : 12), col, o);
           },
           tv: function (r, f, o) { return P.tv(L.a(r, f), L.v(r, f), fa, fv, o); },
+          // a piece of the office kit (city/office_kit.js) standing here, its front toward (dr, df): out of the frame's own unless told
+          piece: function (name, r, f, o, y, dr, df) { const n = df == null ? 1 : df, m = dr || 0; return !!B.kit && B.kit(name, F.X(L.a(r, f), L.v(r, f)), fy + (y || 0), F.Z(L.a(r, f), L.v(r, f)), P.yaw(m * ra + n * fa, m * rv + n * fv), o); },
           at: function (r, f, dr, df) { return P.at(L.a(r, f), L.v(r, f), dr * ra + df * fa, dr * rv + df * fv); },
         };
         return L;

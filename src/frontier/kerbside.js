@@ -39,8 +39,6 @@
     15: { at: ["logs", "logbench", "tub", "skis"], yard: "rails", back: ["logs", "sacks"] },
     16: { kerb: "steel", share: 0.6, at: ["planter", "planter", "slab"], yard: "block", back: ["bins", "sacks"] },
   };
-  // triangles by the dozen, [x, y, z] and the way each corner is lit, as one piece
-  function soup(K, key, P, N) { if (!P.length) return; const q = new THREE.BufferGeometry(); q.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); q.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); K.put(key, q); }
   /* A soft-edged length of mud or stone: prof(u) is its section [[across, up] ...] from one foot over the top to the other, at each
      of `us` along it; at(u, across) -> [x, z]; flip where (along, up, across) is left-handed. */
   function loft(K, key, at, us, prof, y0, flip) {

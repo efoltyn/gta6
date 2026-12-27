@@ -4390,7 +4390,7 @@
       const gapA = st.x - st.w / 2 - 0.2, gapB = st.x + st.w / 2 + 0.2;
       white.push(put(new THREE.BoxGeometry(W - 0.6, 0.45, 0.12), cx, MY - 0.2, zm - 0.3));
       const railSegs = W >= 80
-        ? [[x0 + 0.3, gapA], [gapB, st.x + 7 - 2.8], [st.x + 7 + 2.8, x1 - 0.3]]
+        ? [[x0 + 0.3, gapA], [gapB, st.x + 7 - 1.85], [st.x + 7 + 1.85, x1 - 0.3]]
         : [[x0 + 0.3, gapA], [gapB, x1 - 0.3]];
       for (const seg of railSegs) { yield* rest();
         if (seg[1] - seg[0] < 0.2) continue;

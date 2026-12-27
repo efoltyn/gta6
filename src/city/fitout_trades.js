@@ -55,6 +55,8 @@
       cyl: function (x, yb, z, r, h, col, o) {
         return P.box(x, yb, z, 2 * r, h, 2 * r, col, Object.assign({ shape: "cyl", seg: 10 }, o || {}));
       },
+      // one of the office kit's pieces standing here, its front the piece's own (city/office_kit.js)
+      kit: function (name, x, y, z, o) { const cu = P.u(x, z), cv = P.v(x, z); return !!B.kit && F.ax != null && B.kit(name, F.x(cu, cv), B.fy + y, F.z(cu, cv), Math.atan2(fu * F.ax + fv * F.nx, fu * F.az + fv * F.nz), o); },
       // a round bar lying along the piece's own x ("x") or z ("z"), centre y
       rod: function (x, y, z, len, r, axis, col, seg) {
         const cu = P.u(x, z), cv = P.v(x, z);
@@ -448,19 +450,7 @@
      painted walls round a counter. */
   const NEON = [0xff4a6a, 0x4ad0ff, 0xffb84a, 0x7cff8a];
   function onWall(B, F, s, u, v) { return Piece(B, F, s * u, v, -s, 0); }       // z = into the room
-  function jukebox(P) {
-    P.box(0, 0, 0.3, 0.9, 0.12, 0.56, 0x3a2418);                                          // plinth
-    P.box(0, 0.12, 0.3, 0.86, 0.92, 0.5, 0x7a2f22);                                       // cabinet
-    for (const a of [-1, 1]) { P.box(a * 0.39, 0.2, 0.565, 0.07, 1.06, 0.02, 0xffb84a, { glow: true }); P.box(a * 0.45, 0.1, 0.3, 0.03, 1.2, 0.54, CHROME); }
-    P.box(0, 0.24, 0.56, 0.6, 0.4, 0.02, WIRE);                                           // speaker cloth
-    for (let i = 0; i < 6; i++) P.box(0, 0.27 + i * 0.065, 0.575, 0.58, 0.012, 0.012, CHROME);
-    P.box(0, 0.7, 0.57, 0.64, 0.05, 0.05, CHROME);
-    P.box(0, 0.78, 0.555, 0.62, 0.26, 0.03, 0xf4e2b8, { glow: true });                    // the title cards
-    for (let i = 0; i < 4; i++) for (const a of [-1, 1]) P.box(a * 0.15, 0.81 + i * 0.055, 0.575, 0.26, 0.036, 0.006, i % 2 ? 0xb8352f : 0x35506a);
-    P.box(0, 1.04, 0.3, 0.8, 0.26, 0.46, 0x5a2018); P.box(0, 1.08, 0.545, 0.62, 0.17, 0.02, 0xff6a4a, { glow: true });
-    P.box(0, 1.3, 0.3, 0.62, 0.1, 0.42, 0x7a2f22); P.box(0, 1.4, 0.3, 0.4, 0.05, 0.36, CHROME);
-    P.solid(-0.46, 0.46, 0, 0.6, 1.4);
-  }
+  function jukebox(P) { P.kit("jukebox", 0, 0, 0); P.solid(-0.42, 0.42, 0, 0.6, 1.45); }
   function gumball(P) {
     P.cyl(0, 0, 0.2, 0.15, 0.05, IRON); P.cyl(0, 0.05, 0.2, 0.03, 0.7, IRON);
     P.box(0, 0.75, 0.2, 0.2, 0.22, 0.2, RED); P.box(0, 0.8, 0.305, 0.07, 0.09, 0.02, CHROME);
@@ -479,10 +469,8 @@
     P.box(0.19, yb + 0.21, 0.05, 0.11, 0.02, 0.02, col, g); P.box(0.19, yb + 0.1, 0.05, 0.11, 0.02, 0.02, col, g); P.box(0.24, yb + 0.1, 0.05, 0.02, 0.13, 0.02, col, g);
     for (const x of [-0.1, 0, 0.1]) P.box(x, yb + 0.33 + Math.abs(x) * 0.3, 0.05, 0.016, 0.13, 0.02, 0xfff2d8, g);
   }
-  function dartboard(P, yb) {
-    P.box(0, yb - 0.12, 0.015, 0.86, 0.86, 0.03, 0x3a2a1c); P.cyl(0, yb + 0.29, 0.05, 0.02, 0.02, RED);
-    for (let r = 4; r > 0; r--) for (const q of [0, 1]) P.box(0, yb + 0.31 - (q ? r * 0.057 : r * 0.04), 0.036 + (4 - r) * 0.004 + q * 0.001, 2 * (q ? r * 0.04 : r * 0.057), 2 * (q ? r * 0.057 : r * 0.04), 0.004, [0xb8352f, 0x1f2a22, 0xe9e2d0, 0x1f2a22][r - 1]);
-  }
+  // the board (its bull's eye at the regulation 1.73 m) on a panel that takes the misses
+  function dartboard(P) { P.box(0, 1.23, 0.012, 1.0, 1.0, 0.024, 0x3a2a1c); P.kit("dartboard", 0, 1.73, 0.025); }
   function dressWalls(B, F, ctx, bar) {
     const y = B.fy, Ti = ctx.Ti, K = ctx.K, wall = (s, v, half, yb, yt) => !(ctx.winSide && ctx.winSide(s, v - half, v + half, y + yb, y + yt));
     // the big piece: the first clear run of side wall by the front, on the side the hash picks
@@ -498,7 +486,7 @@
       if (!wall(s, v, 0.48, 1.35, 2.3) || (ctx.inRoom && ctx.inRoom(P.rect(-0.4, 0.4, 0, 0.2)))) continue;
       k++; last = v;
       if (ART && ART.hang) { ART.hang[(k - 1) % ART.hang.length](P, h0); continue; }
-      if (bar && k === 3) dartboard(P, 1.45); else if (k % 4 === 1) neonCup(P, 1.55, NEON[(h0 * 4) | 0]); else if (k % 4 === 3) clock(P, 1.85); else framed(P, 1.42, 0.62 + h0 * 0.3, 0.5, [0x7fa3bd, 0xc99a5a, 0x8d9c74, 0xb87a5c][(h0 * 4) | 0], h0);
+      if (bar && k === 3) dartboard(P); else if (k % 4 === 1) neonCup(P, 1.55, NEON[(h0 * 4) | 0]); else if (k % 4 === 3) clock(P, 1.85); else framed(P, 1.42, 0.62 + h0 * 0.3, 0.5, [0x7fa3bd, 0xc99a5a, 0x8d9c74, 0xb87a5c][(h0 * 4) | 0], h0);
     }
     // a machine for the change in your pocket, beside the way in
     if (!ART || ART.jukebox) for (const s of [-s0, s0]) { const u = s * 1.45, P = Piece(B, F, u, ctx.wt, 0, 1), R = P.rect(-0.2, 0.2, 0, 0.5); if (Math.abs(u) + 0.3 > Ti || !ctx.free(R) || (ctx.winFront && ctx.winFront(u - 0.2, u + 0.2, y + 0.1, y + 1.2))) continue; ctx.take(R); gumball(P); break; }
