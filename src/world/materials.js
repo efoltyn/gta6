@@ -1266,15 +1266,18 @@
   // renderer/weather present).
   const DRY_COL = 0x5b626c;   // matches CBZ.COL.ASPHALT_A's midtone
   const WET_COL = 0x24272c;   // darker, wet-slick asphalt
-  const DRY_ROUGH = 0.92, WET_ROUGH = 0.32;   // wetter = shinier (lower roughness)
+  const DRY_ROUGH = 0.92, WET_ROUGH = 0.4;   // wetter = shinier (lower roughness)
   const DRY_METAL = 0.02, WET_METAL = 0.12;   // a touch of metalness picks up envMap specular
   // Sky reflection strength. DRY 0.18 (plain-node model of r128's env BRDF,
   // driver's view N.V 0.1, day sky 0.75 vs sun+hemi diffuse on albedo 0.068):
   // 3 % of the diffuse on the 0.92 base, ~10 % in the polished wheel paths at
   // the asphalt shader's dry roughness floor 0.72: a broad sheen, not a
   // mirror. 0.35 was 5-19 % and, through the aggregate normals, read as
-  // mottled blue gravel. WET 2.23 is the rain look, unchanged.
-  const DRY_ENV = 0.18, WET_ENV = 2.23, DRY_RELIEF = 0.3;
+  // mottled blue gravel. WET 0.3: the sky a wet street gives back is drawn by
+  // the weather's coat (systems/weather.js: the storm's own sky, in films and
+  // puddles). This map is a clear day's: at 2.23, over what was left of the
+  // stones' relief, every road in the rain was crumpled blue foil.
+  const DRY_ENV = 0.18, WET_ENV = 0.3, DRY_RELIEF = 0.3;
 
   const roadMats = [];         // WeakRef<Material> — every material this factory produced
   const ASPH_WET = { value: 0 }; // shared wet factor for desktop Tier 3-4 puddle pooling
@@ -1359,8 +1362,8 @@
       // otherwise rain makes the asphalt look like hammered metal.
       if (m._roadNormalScale && m.normalScale) {
         // (dry it is less than half of it: under a low sun, looked at towards it, every stone of the relief threw a shadow and the
-        //  street was a dried-up lake; rain has the highlights to scatter, and keeps what it had)
-        const ns = m._roadNormalScale * (DRY_RELIEF + (0.28 - DRY_RELIEF) * wetK);
+        //  street was a dried-up lake; in the rain the film of water has all but filled it)
+        const ns = m._roadNormalScale * (DRY_RELIEF + (0.05 - DRY_RELIEF) * wetK);
         m.normalScale.set(ns, ns);
       }
       // A wet surface reflects the sky far harder than a dry one.
@@ -1675,7 +1678,7 @@
       }
       // AND IT DOES NOT MIRROR A LOW SUN EITHER. Seen flat, every surface of the light model becomes a full mirror (F90 = 1): the
       // sunlit half of a street was white. The stones of a dry road stand in one another's shade at that angle; three tenths of
-      // it is the glare a real one has. (`roughness`: the material's own, 0.92 dry and 0.32 in the rain, on every device.)
+      // it is the glare a real one has. (`roughness`: the material's own, 0.92 dry and 0.4 in the rain, on every device.)
       fs = fs.replace("#include <lights_physical_fragment>", "#include <lights_physical_fragment>\nmaterial.specularF90 *= mix(1.0, 0.3, smoothstep(0.4, 0.85, roughness));");
       sh.fragmentShader = fs;
     };
