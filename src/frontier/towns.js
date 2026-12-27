@@ -708,13 +708,13 @@
       { n: 2, bank: true, s: "mainstreet", m: "painted", st: [1, 2], c: [0xe8d3b4, 0x9fcac8, 0xe3a890], t: [0xf0ece0], shape: ["mission", "stepped", "flat"], w: 0.5, wd: [1.8], wk: ["gallery"], r: [0xa8b0b2] }] },
     // Coldwater: granite and dark brick under steep iron roofs
     6: { gap: 0.6, set: [0.6, 1.1], snow: 0.7, sign: SIGNS.trade, of: [
-      { n: 4, bank: true, s: "mainstreet", m: "stone", st: [2, 1, 3], c: [0x7c7d7c, 0x6e6c68, 0x8a8880], shape: ["pediment", "flat"], f: [0xd8d4c8, 0x2f3a33], awn: false },
+      { n: 4, bank: true, s: "mainstreet", m: "stone", st: [2, 1, 3], c: [0x7c7d7c, 0x57595c, 0xa39c8c, 0x7a6a5c], shape: ["pediment", "flat"], f: [0xd8d4c8, 0x2f3a33], awn: false },
       { n: 4, s: "mainstreet", m: "brick", st: [2, 1, 2], c: [0x5a3029, 0x4c3a34, 0x6c4636], k: [0x9aa09c, 0x2f3836], shape: ["stepped", "gable", "flat"], form: "gable", r: [0x4c5558, 0x5a4238], i: [0x23282b, 0x2c4438] },
-      { n: 3, s: "alpine", v: ["lodge"], st: [2, 1], c: [0x6e6c68, 0x7c7d7c], u: [0x5a6468, 0x4a5a4c, 0x6a5a48], t: [0xcfcabc], r: [0x4c5558, 0x3f4a48], w: 0.6, wd: [1.8] }] },
+      { n: 3, s: "alpine", v: ["lodge"], st: [2, 1], c: [0x6e6c68, 0x7c7d7c], u: [0x5a6468, 0x3f5244, 0x7a5c40, 0x8c9490], t: [0xcfcabc], r: [0x4c5558, 0x3f4a48], w: 0.6, wd: [1.8] }] },
     // Mesa Verde: earth, roof beams, turquoise frames, a portal down the street
     7: { gap: 0.5, set: [0.7, 1.4], sign: SIGNS.sun, of: [
-      { n: 8, s: "pueblo", v: ["pueblo", "pueblo", "mission"], st: [1, 2, 1], c: [0xa9764c, 0xb98a5e, 0x9c6844, 0xc49a6c, 0xad8260], t: [0x2f7f86, 0x3a5a8a, 0x2f7f86, 0x7a3a22], w: 0.75, wd: [2.0, 2.4] },
-      { n: 2, bank: true, s: "pueblo", v: ["territorial"], st: [2, 1], c: [0xc49a6c, 0xb98a5e], t: [0xe8e0cc], w: 0.5, wd: [2.0] }] },
+      { n: 8, s: "pueblo", v: ["pueblo", "pueblo", "mission"], st: [1, 2, 1], c: [0xa9764c, 0xc08f60, 0x8a5a3c, 0xd0a878, 0xb8906e], t: [0x2f7f86, 0x3a5a8a, 0x2f7f86, 0x7a3a22], w: 0.75, wd: [2.0, 2.4] },
+      { n: 2, bank: true, s: "pueblo", v: ["territorial"], st: [2, 1], c: [0xd0ae82, 0xa9764c], t: [0xe8e0cc], w: 0.5, wd: [2.0] }] },
     // Red Bluff: the bluff's own sandstone, and boards bought by the wagon
     8: { gap: 0.45, set: [0.6, 1.1], sign: SIGNS.west, of: [
       { n: 5, bank: true, s: "mainstreet", m: "stone", st: [2, 1, 2], c: [0x93492f, 0xa25a3a, 0x844030, 0xaf6d4a], t: [0xc99a74, 0xb8845c], shape: ["pediment", "flat", "stepped"], w: 0.5, wd: [1.9, 2.2], r: [0x7a5a48] },
@@ -722,16 +722,16 @@
     // Iron Pass: company brick black with soot, clapboard false fronts, rust
     9: { gap: 0.45, set: [0.6, 1.0], sign: SIGNS.west, of: [
       { n: 5, s: "mainstreet", m: "timber", st: [1, 2, 1], c: [0x6f7068, 0x5f4a3a, 0x7c6a4c, 0x4f5c5a, 0x8a7f6c], t: [0xb4aa92, 0x3a3029], r: [0x6e4634, 0x5c5a56, 0x7c5a44], form: "gable", shape: ["square", "crest", "stepped"], w: 0.75, wd: [1.8, 2.1] },
-      { n: 4, bank: true, s: "mainstreet", m: "brick", st: [2, 2, 3, 1], c: [0x4e2e26, 0x5c382c, 0x463430], k: [0x2f3230, 0x5a4a3c], f: [0x2a2f33, 0x4a5a52], i: [0x23282b, 0x3a3029], shape: ["flat", "stepped", "panel"] },
-      { n: 2, s: "harbour", v: ["tin"], st: [1, 2], c: [0x6c6a64, 0x7a6456], t: [0x33383a], r: [0x7c4a34, 0x5c5a56], a: [0x6a4a2a, 0x4a5a52] }] },
+      { n: 4, bank: true, s: "mainstreet", m: "brick", st: [2, 2, 3, 1], c: [0x4e2e26, 0x74432f, 0x3c3230, 0x866048], k: [0x2f3230, 0x5a4a3c], f: [0x2a2f33, 0x4a5a52], i: [0x23282b, 0x3a3029], shape: ["flat", "stepped", "panel"] },
+      { n: 2, s: "harbour", v: ["tin"], st: [1, 2], c: [0x6c6a64, 0x8a5e44, 0x9a968a], t: [0x33383a], r: [0x7c4a34, 0x5c5a56], a: [0x6a4a2a, 0x4a5a52] }] },
     // Marigold: gold money, painted fronts with bracketed cornices, iron galleries
     10: { gap: 0.3, set: [0.6, 0.95], sign: SIGNS.west, of: [
       { n: 7, bank: true, s: "mainstreet", m: "painted", st: [2, 2, 3, 1], c: [0xc9963e, 0x7f8f7a, 0xa8574a, 0xd8c48e, 0x6f8494, 0xb8735a, 0x8d6a82], t: [0xe6dcc0], k: [0xe2d4a8, 0x5a2a22, 0x2f4a44], shape: ["pediment", "stepped", "crest", "flat"], w: 0.6, wk: ["gallery", "flat", "shed"], wd: [1.9, 2.2], r: [0x8a5a44, 0x7a7d7a] },
       { n: 3, s: "mainstreet", m: "timber", st: [1, 2], c: [0xd2bf94, 0x8a3f30, 0x74867a], t: [0xe6dcc0, 0x5a3a2a], r: [0x8a5a44], form: "gable", shape: ["gable", "crest"], w: 0.9, wd: [1.9, 2.3] }] },
     // Copper Bend: what is left when the copper is gone: silver boards, rust
     11: { gap: 0.9, set: [0.8, 1.4], sign: SIGNS.west, of: [
-      { n: 6, s: "mainstreet", m: "timber", st: [1, 1, 2], c: [0x8f877a, 0x7a7064, 0x9c8c74, 0x6c6258], t: [0x5c5248, 0x7a6c5a], r: [0x7c4630, 0x8a5a40], form: "gable", shape: ["square", "stepped", "crest"], w: 0.75, wd: [1.8, 2.2] },
-      { n: 3, s: "harbour", v: ["tin"], st: [1], c: [0x8a6a54, 0x7f7f78], t: [0x4a3a30], r: [0x7c4630, 0x6a4030], a: [0x4f7f70, 0x5a4636] }] },
+      { n: 6, s: "mainstreet", m: "timber", st: [1, 1, 2], c: [0x8f877a, 0x665c52, 0xb09c7c, 0x7c5a44], t: [0x5c5248, 0x7a6c5a], r: [0x7c4630, 0x8a5a40], form: "gable", shape: ["square", "stepped", "crest"], w: 0.75, wd: [1.8, 2.2] },
+      { n: 3, s: "harbour", v: ["tin"], st: [1], c: [0x8f5c40, 0x7f7f78, 0xa7a398], t: [0x4a3a30], r: [0x7c4630, 0x6a4030], a: [0x4f7f70, 0x5a4636] }] },
     // Southport: iron sheds, hoists, brick warehouses gone to shops
     12: { gap: 0.6, set: [0.6, 1.1], sign: SIGNS.sea, of: [
       { n: 5, s: "harbour", v: ["tin"], st: [1, 2, 2], c: [0x5f7a80, 0x7f8a88, 0x8a5a44, 0x4f625a, 0x9a9484], t: [0x33393c, 0x2f4a5c], r: [0x7c4c38, 0x868c8e, 0x5c6264], a: [0xc9963a, 0x8f3a2e, 0x2f5f7a], w: 0.35, wd: [1.8] },
@@ -745,10 +745,10 @@
     14: { over: true, gap: 0.15, set: [0.6, 0.95], sign: SIGNS.trade, of: [
       { n: 6, s: "mainstreet", m: "brick", st: [2, 3, 3, 1], c: [0x6a3428, 0x7f4632, 0x8f6446, 0x573a32, 0x9a5a40], k: [0x2f3a36, 0xb8ae98, 0x4f4b44], f: [0x23292e, 0x2f3a33, 0xd8d2c2], i: [0x23282b, 0x2c4438, 0x5a2a22], shape: ["flat", "stepped", "pediment", "panel"] },
       { n: 3, s: "mainstreet", m: "painted", st: [2, 3, 2], c: [0xb8ac8e, 0x7d8f94, 0xa88a72, 0x98a58c], i: [0x2a2f33, 0x5a2a22], w: 0.25, wk: ["flat"], wd: [1.9], r: [0x3a4448] },
-      { n: 2, bank: true, s: "mainstreet", m: "stone", st: [3, 2], c: [0xa59a84, 0x918a7c], shape: ["balustrade", "flat"], w: 0.4, wk: ["arcade"], wd: [2.2], awn: false }] },
+      { n: 2, bank: true, s: "mainstreet", m: "stone", st: [3, 2], c: [0xb0a488, 0x857f73, 0x6b665f], shape: ["balustrade", "flat"], w: 0.4, wk: ["arcade"], wd: [2.2], awn: false }] },
     // Timberline: a ski village: limewash below, honey boards above, cut balconies
     15: { gap: 0.8, set: [0.9, 1.2], snow: 1, sign: SIGNS.hill, of: [
-      { n: 8, bank: true, s: "alpine", v: ["chalet"], st: [2, 2, 3, 1], c: [0xcfc6b2, 0xd8d2c4, 0xbfb49c, 0xc9b48e], u: [0x8a5a30, 0x9a6a3a, 0x6e4628, 0x7c5434], t: [0xa06c3a, 0x7a4e2c, 0x5a3a22], a: [0x8e2f26, 0x2f5a44, 0x2c4a6a, 0xa86a2a], r: [0x4a4844], w: 0.15, wd: [1.9] },
+      { n: 8, bank: true, s: "alpine", v: ["chalet"], st: [2, 2, 3, 1], c: [0xcfc6b2, 0xd8d2c4, 0xbfb49c, 0xc9b48e], u: [0x8a5a30, 0xa87a48, 0x5a3a24, 0x74502f], t: [0xa06c3a, 0x7a4e2c, 0x5a3a22], a: [0x8e2f26, 0x2f5a44, 0x2c4a6a, 0xa86a2a], r: [0x4a4844], w: 0.15, wd: [1.9] },
       { n: 2, s: "alpine", v: ["log"], st: [1, 2], c: [0x7d776c], u: [0x7c5230, 0x593823], r: [0x4a4844], w: 0.7, wd: [1.9] }] },
     // Port Dawn: poured concrete, glass, one bright colour to a building
     16: { over: true, gap: 0.5, set: [1.1, 1.5], sign: SIGNS.resort, of: [
@@ -768,6 +768,7 @@
   const AS_WRITTEN = { security: 1, bank: 1, guns: 1, pawn: 1, jewelry: 1, gym: 1, lodging: 1 };
   const OWN_BUILDING = { gas: 1, casino: 1, hospital: 1 };
   const SPEC = { variant: "v", upper: "u", trim: "t", roof: "r", accent: "a", iron: "i", corn: "k", frame: "f", shape: "shape", ridge: "ridge", form: "form" };
+  const apart = (a, b) => Math.hypot((a >> 16) - (b >> 16), (a >> 8 & 255) - (b >> 8 & 255), (a & 255) - (b & 255));
   const plainShop = (p, over) => p.lotKind === "shop" && !OWN_BUILDING[p.shopKind] && !p.civic && !p.opts.showroom && !p.opts.garageGround && (p.storeys || 1) <= 3 && (over || !p.opts.dress);
   function fronts(i, lots, dead) {
     const K = LOOK[i], sum = K.of.reduce((a, q) => a + q.n, 0), last = new Map();
@@ -781,6 +782,8 @@
       const any = (list, k) => list[Math.min(list.length - 1, Math.floor(h(k) * list.length))];
       // one of a list, but not what the shop next door has, nor the one beyond it when there is a third
       const one = (name, list, k) => { const free = list.filter((v) => !was.some((w, j) => w[name] === v && (j === 0 || list.length > 2))); return (got[name] = any(free.length ? free : list, k)); };
+      // the colour the eye reads the front by: clear of next door's whatever that is built of, or as far from it as the list goes
+      const shade = (name, list, k) => { if (!was.length) return (got.seen = one(name, list, k)); const far = (c) => apart(c, was[0].seen), free = list.filter((c) => far(c) >= 40 && c !== was[0].wall && !(was[1] && list.length > 2 && c === was[1].seen)); return (got.seen = free.length ? any(free, k) : list.reduce((a, c) => (far(c) > far(a) ? c : a))); };
 
       let r = h(1) * sum, Q = K.of.find((q) => (r -= q.n) < 0) || K.of[0];
       if (K.of.length > 1 && was.length === 2 && was.every((w) => w.Q === Q)) Q = K.of[(K.of.indexOf(Q) + 1) % K.of.length];
@@ -789,9 +792,9 @@
       const tall = Q.st.filter((n) => n > 1);
       const st = !l.pick ? 1 : AS_WRITTEN[kind] ? l.pick.storeys || 1 : one("st", kind === "bar" && tall.length ? tall : Q.st, 2);      // (a bar's blade hangs from its upper storey)
       got.st = st;
-      const wall = one("wall", Q.c, 3), sign = one("sign", K.sign, 6), fh = st > 2 ? 3.2 : one("fh", [3.2, 3.35, 3.5], 5);
+      const wall = (Q.u ? one : shade)("wall", Q.c, 3), sign = one("sign", K.sign, 6), fh = st > 2 ? 3.2 : one("fh", [3.2, 3.35, 3.5], 5);
       const D = { style: Q.s, front: true, sign: { bg: sign[0], fg: sign[1], face: sign[2] }, lift: one("lift", [0, 0.35, 0.7, 1], 4), side: K.gap + 0.4 };
-      for (const name in SPEC) { const v = Q[SPEC[name]]; if (v != null) D[name] = one(name, [].concat(v), 10 + name.length + name.charCodeAt(0)); }
+      for (const name in SPEC) { const v = Q[SPEC[name]]; if (v != null) D[name] = (name === "upper" ? shade : one)(name, [].concat(v), 10 + name.length + name.charCodeAt(0)); }
       if (Q.m) D.material = Q.m;
       if (Q.awn === false) D.awn = false;
       if (K.snow && h(41) < K.snow) D.snow = true;

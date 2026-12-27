@@ -12329,7 +12329,10 @@
     // per-kind storefront variety: the awning band picks up the trade accent and
     // the neon trim glows that accent so each storefront reads differently.
     const accent = kindAccent(kind);
-    const awnCol = (kind === "bank" || kind === "cityhall" || kind === "hospital") ? color : accent;
+    // (a grammar that paints its own board has its canvas from the same tins: the darker of the two)
+    const paint = b.kitSign && b.kitSign.paint, lum = (c) => (c >> 16) * 0.3 + (c >> 8 & 255) * 0.59 + (c & 255) * 0.11;
+    const awnCol = paint ? (lum(paint.bg) < lum(paint.fg) ? paint.bg : paint.fg)
+      : (kind === "bank" || kind === "cityhall" || kind === "hospital") ? color : accent;
     // CANOPY awning over the door (angled colour band, kind-tinted). The pitch
     // rotates about the FACADE-TANGENT axis (x for a ±z door, z for a ±x door —
     // the old axes were swapped, rolling the band sideways instead of pitching
