@@ -99,7 +99,9 @@
     } else if (by && !R.held) {
       // pushed: it goes where his hands go, and its nose swings a little behind them
       const want = by.group.rotation.y + (R.end < 0 ? 0 : Math.PI);
-      R.yaw += MV().wrap(want - R.yaw) * Math.min(1, dt * 6.5);
+      // (two meters of it does not spin on its wheels: he leans on the bar and steps round with it, and only then walks off)
+      const off = MV().wrap(want - R.yaw); R.yaw += clamp(off * Math.min(1, dt * 6.5), -1.7 * dt, 1.7 * dt);
+      if (Math.abs(off) > 0.35) { if (by._errand) by._errand.speed = Math.min(by._errand.speed, 0.7); by.group.rotation.y = pushYaw(R, R.end) + clamp(off, -0.5, 0.5); }
       const k = -R.end * (BAR + ARM);
       R.x = by.pos.x + Math.sin(R.yaw) * k; R.z = by.pos.z + Math.cos(R.yaw) * k;
       if (by.speed > 0.4 && (R.snd = (R.snd || 0) - dt) <= 0) { R.snd = 0.62; if (CBZ.sfxAt) CBZ.sfxAt("metal_hit", R.x, R.z, { volume: 0.05, pitch: 1.8 }); }
@@ -247,6 +249,7 @@
         return;
       case "out":
         if (!I || I.b.dead || I.b._inj !== I) { M.I = null; set("return"); return; }
+        { const a = I.b.life && I.b.life.act; if (a && (a.k === "carried" || a.k === "dragged")) { M.I = null; C.say(A, "That's it. Bring them to the camp!", 2); set("return"); return; } }
         if (!I.job && !I.done) {
           AID().woundAt(I, _p);
           if (C.go(A, _p.x, _p.z, { speed: 4.3 }) < 1.8) {

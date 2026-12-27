@@ -148,6 +148,14 @@
     for (const k of order) if (used.indexOf(k) < 0) return k;
     return -1;
   }
+  // out of his cot or off his bench first, if that is where he is
+  function join(b) {
+    const K = CBZ.survCamp;
+    if (b._svc === "camp" && K) { K.rouse(b, "boat"); if (b._svc !== "boat" && !K.rising(b)) return false; }
+    else { if (b._svc) C.free(b); if (!C.claim(b, "boat")) return false; }
+    line.push(b); return true;
+  }
+  function leave(b) { if (b._svc === "boat") C.free(b); else if (b._svc === "camp" && CBZ.survCamp) CBZ.survCamp.rouse(b, null); }
   // the hurt, then yours, then whoever is closest: ten of them set out for eight places
   function call() {
     const saved = (CBZ.survAid && CBZ.survAid.saved) || [], friends = CBZ.survAid && CBZ.survAid.friends, L = [];
@@ -156,27 +164,25 @@
       if (b._svc && b._svc !== "camp" && b._svc !== "friend") continue;
       if (!b._svc && !C.idle(b)) continue;
       const d = C.dist(b, pier.gx, pier.z1); if (d > 165) continue;
-      b._bw = d - (b.hp < 62 ? 70 : 0) - (saved.indexOf(b) >= 0 ? 45 : 0) - (friends && friends.has(b) ? 20 : 0); L.push(b);
+      b._bw = d - (b.hp < 62 || b.life && b.life.lame > 0.4 ? 70 : 0) - (saved.indexOf(b) >= 0 ? 45 : 0) - (friends && friends.has(b) ? 20 : 0); L.push(b);
     }
     L.sort((a, b) => a._bw - b._bw);
     for (const b of L) {
       if (line.length >= 10) break;
-      if (line.indexOf(b) >= 0) continue;
-      if (b._svc) C.free(b);
-      if (!C.claim(b, "boat")) continue;
-      line.push(b);
+      if (line.indexOf(b) >= 0 || !join(b)) continue;
       // nobody gets on a boat without the ones he came with
       const m = b.life && b.life.bond && b.life.bond.m;
-      if (m) for (const o of m) if (o !== b && line.length < 12 && line.indexOf(o) < 0 && !o.dead && (C.idle(o) || o._svc === "camp" || o._svc === "friend")) { if (o._svc) C.free(o); if (C.claim(o, "boat")) line.push(o); }
+      if (m) for (const o of m) if (o !== b && line.length < 12 && line.indexOf(o) < 0 && !o.dead && (C.idle(o) || o._svc === "camp" || o._svc === "friend")) join(o);
     }
   }
-  function drop(b) { const i = line.indexOf(b); if (i >= 0) line.splice(i, 1); if (b._svc === "boat") C.free(b); }
+  function drop(b) { const i = line.indexOf(b); if (i >= 0) line.splice(i, 1); leave(b); }
   // down the pier, in a line, back from the plank
   function queue(dt) {
     const y = pier.z1 - 1.0;
     let n = 0;
     for (let i = 0; i < line.length; i++) {
       const b = line[i];
+      if (!b.dead && b._svc === "camp" && CBZ.survCamp && CBZ.survCamp.rising(b)) { b._bq = 99; continue; }      // (getting up)
       if (b.dead || CBZ.bots.indexOf(b) < 0 || b._svc !== "boat" || b._inj && b._inj.state !== "up") { line.splice(i--, 1); if (b._svc === "boat") C.free(b); continue; }
       if (C.danger(b.pos.x, b.pos.z) > 0.6) { drop(b); i--; continue; }
       const far = b.pos.z < pier.z0 + 1.5 && Math.abs(b.pos.x - pier.mx) > 4, x = far ? pier.mx + (n & 1 ? 1.5 : -1.5) : pier.gx + (n & 1 ? 0.35 : -0.15), z = far ? pier.z0 - 3 : y - n * 0.85;      // (by the foot of the pier: the straight line is over the water)
@@ -306,7 +312,7 @@
         E.last = false;
         if (E.riders.some((r) => r.st === "off")) return;
         if (E.t < 1.9) return;
-        for (const b of line.slice()) { if (b._bq < 9) { C.free(b); b.pause = 3; } else C.free(b); } line.length = 0;
+        for (const b of line) { leave(b); if (b._bq < 9) b.pause = 3; } line.length = 0;             // (they stand and watch her go)
         solid(false); set("astern"); B.v = 0; B.gas = 0.6; if (CBZ.sfxAt) CBZ.sfxAt("horn", B.pos.x, B.pos.z, { volume: 1, pitch: 0.55 });
         return;
       case "astern": {                                                           // backward off the pier, her bow coming round to the sea

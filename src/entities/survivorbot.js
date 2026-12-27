@@ -142,7 +142,7 @@
     if (b.life && CBZ.survLife) CBZ.survLife.clean(b);
     if (ch.group.parent) ch.group.parent.remove(ch.group);
     b._rigSlot = null;
-    if (b.dead || b.hp < 100 || b._phys || ch._treated || ch.fall || b._bf || closet.size > 160) { disposeRigChar(ch); return; }
+    if (b.dead || b.hp < 100 || b._phys || ch._treated || ch._aidOn || ch.fall || b._bf || closet.size > 160) { disposeRigChar(ch); return; }
     setRigShadow(slot, false);
     ch.swimming = false; ch.sitting = false; ch.seatRef = null; ch.airPose = null; ch.hitReact = null;
     ch.lean = 0; ch.sway = 0; ch.headYaw = 0; ch._faceActor = null;

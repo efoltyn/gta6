@@ -714,7 +714,7 @@
         ctx.env.sunInt = 0.9 - 0.66 * mood; ctx.env.hemiInt = 0.78 - 0.16 * mood; ctx.env.hemiColor = 0x9fb0c6;
         ctx.env.deckDark = 0.6 + 0.38 * mood; ctx.env.gS = -0.10 * mood; ctx.env.gB = 0.03 * mood; ctx.env.gR = -0.02 * mood;
         const air = ctx.st.air || (ctx.st.air = { windDir: { x: 0, z: 0 }, fogColor: 0x3a4150 });
-        air.deck = 0; air.rain = 0.08 + 0.84 * mood; air.fog = 0.5 * mood; air.lightning = 0.25 + 0.75 * mood;
+        air.deck = 0; air.rain = 0.08 + 0.84 * mood; air.fog = 0.5 * mood; air.lightning = 0.25 + 0.75 * mood; air.bolts = true;
         CBZ.stormcell.air(dt, ctx, mood, air);
         weather(air);
         /* IN-CLOUD FLICKER. Most of a real storm's flashes never reach the

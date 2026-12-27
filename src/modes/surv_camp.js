@@ -239,25 +239,32 @@
   }
   // he is standing by the cots already (off the trolley)
   K.rest = function (b) { return K.send(b, 1); };
-  function drop(p, quick) {
+  function drop(p, quick, to) {
     const b = p.b, i = people.indexOf(p);
     if (i >= 0) people.splice(i, 1);
     if (p.spot && p.spot.who === b) p.spot.who = null;
     cupOff(p);
     if (b._svc !== "camp") return;
     b._bedfast = false;
-    if (quick || MV().posture(b) === "stand") return C.free(b);
+    if (quick || MV().posture(b) === "stand") { C.free(b); if (to) C.claim(b, to); return; }
     // he gets up as anybody gets up, and only then is he his own again
-    leaving.push({ b, t: 0 });
+    leaving.push({ b, t: 0, to: to || null });
     MV().stand(b, { onDone() {} });
   }
   const leaving = [];
+  /* called away from it (the boat): up the way anybody gets up, and then he is
+     `to`'s. null = never mind, he is his own man when he is on his feet. */
+  K.rouse = function (b, to) {
+    const p = rec(b); if (p) return drop(p, false, to);
+    for (const L of leaving) if (L.b === b) L.to = to || null;
+  };
+  K.rising = (b) => leaving.some((L) => L.b === b);
   function leaveTick(dt) {
     for (let i = leaving.length - 1; i >= 0; i--) {
       const L = leaving[i], b = L.b; L.t += dt;
       if (b.dead || b._svc !== "camp") { leaving.splice(i, 1); continue; }
       C.pose(b, dt, 0);
-      if (L.t > 3 || (MV().posture(b) === "stand" && !MV().busy(b)) || C.danger(b.pos.x, b.pos.z) > 0.7) { leaving.splice(i, 1); C.free(b); }
+      if (L.t > 3 || (MV().posture(b) === "stand" && !MV().busy(b)) || C.danger(b.pos.x, b.pos.z) > 0.7) { leaving.splice(i, 1); C.free(b); if (L.to) C.claim(b, L.to); }
     }
   }
 

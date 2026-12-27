@@ -159,6 +159,7 @@
     if (Number.isFinite(spec.fog)) drv.fog = Math.max(0, Math.min(1, +spec.fog));
     if (spec.fogColor != null) drv.fogColor = +spec.fogColor;
     if (Number.isFinite(spec.lightning)) drv.lightning = Math.max(0, Math.min(1, +spec.lightning));
+    drv.bolts = !!spec.bolts;            // (he throws his own, from where his storm is: no stray flash and thunder of ours on top)
     /* `clear`: 0..1, the cloud deck OPEN overhead here — a hurricane's eye.
        The overcast is normally rain-implied and clears over half a minute
        (WEATHER_SLOW_CLEAR), which would keep a grey lid over an eye that
@@ -599,7 +600,7 @@
     // branch targets 0.7+; 0.6 catches a storm easing in/out too) + a
     // deterministic (LCG, not Math.random) low-frequency roll + cooldown.
     const STORM = drv.lightning > 0.2 ? 0.25 : 0.6;
-    if (night && intensity > STORM && strikeCD <= 0 && !(CBZ.net && CBZ.net.noSim && CBZ.net.noSim())) {
+    if (night && !drv.bolts && intensity > STORM && strikeCD <= 0 && !(CBZ.net && CBZ.net.noSim && CBZ.net.noSim())) {
       // chance scales with how hard it's pouring
       const p = (intensity - STORM) * 0.7 * dt; // per-frame probability — kept low so strikes stay rare
       if (rng() < p) {
@@ -1517,7 +1518,7 @@
       if (drv.ashfall < 0.004) drv.ashfall = 0;
       drv.wind -= drv.wind * k; drv.fog -= drv.fog * k;
       drv.lightning -= drv.lightning * k;
-      drv.clear = 0; drv.deck = 0;
+      drv.clear = 0; drv.deck = 0; drv.bolts = false;
       // the flood recedes with the storm that made it; the snow it laid down
       // goes back to melting on its own clock rather than snapping away
       drv.pool -= drv.pool * k;

@@ -316,11 +316,7 @@
     });
     HI.define("crowbar", {
       build: () => held("crowbar"), have: () => g.mode === "survival" && on.bar, grip: { pose: "hold022", basis: [[0, 1, 0], [0, 0, 1], [1, 0, 0]], off: [0, 0, 0] },
-      use(d) {                                                              // under the slab with it, if there is a slab
-        const A = CBZ.survAid, p = P(); if (!d || !A || !A.list || !A.playerTreat) return false;
-        for (const I of A.list) if (I.kind === "pinned" && I.state === "down" && I.slab && Math.hypot(I.slab.x - p.pos.x, I.slab.z - p.pos.z) < 2.5) return !!A.playerTreat(I.b);
-        return false;
-      },
+      use(d) { return !!(d && CBZ.survLife && CBZ.survLife.lift()); },      // under the slab with it, if there is one
       tp(ch, prop, h, yaw) { const p = P(), fx = Math.sin(yaw), fz = Math.cos(yaw), s = Math.sin((ch.phase || 0)) * 0.05; h.set(p.pos.x + fx * (0.16 + s) - fz * 0.24, p.pos.y + 0.86, p.pos.z + fz * (0.16 + s) + fx * 0.24); },
     });
     HI.define("water", {
@@ -362,7 +358,7 @@
   K.spend = function (wound) {
     const V = CBZ.vitals;
     if (wound === "bleed") { if (V && V.bandages && V.bandages() > 0) { V.giveBandage(-1); return true; } return false; }
-    if (wound === "leg" || wound === "pinned") { if (on.splints > 0) { on.splints--; return true; } return false; }
+    if (wound === "leg") { if (on.splints > 0) { on.splints--; return true; } return false; }
     if (wound === "cold") { if (on.blanket) { on.blanket = false; dress(); return true; } return false; }
     return true;                                                          // (hands on a chest want nothing but hands)
   };

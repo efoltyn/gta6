@@ -624,6 +624,7 @@
     const a = L.act;
     if (a) { const D = ACT[a.k]; const held = D.think ? D.think(b, L, a) : true; if (held && L.act) { b.state = "act"; b.urg = 0; b.pause = 0; b.target.set(b.pos.x, 0, b.pos.z); } return held; }
     if (L.then) { const f = L.then; L.then = null; f(); if (L.act) return true; }
+    if (b._svc) { L.pose = null; L.pace = 1; L.face = L.glance = L.guard = null; stand(b); return true; }      // (on a job, between two steps of it: systems/surv_crew.js has him)
 
     L.pose = null; L.pace = 1; L.face = null; L.glance = null; L.guard = null;
     if (L.sup) return leading(b, L);
@@ -983,7 +984,7 @@
     const a = o.life && o.life.act, I = o._inj;
     if (I && I.lying) return I.state === "down" && !I.job && !(I.coming && coming(I.coming));
     if (!a) return false;
-    if (hurtA(a)) return !a.by && !(I && I.job);
+    if (hurtA(a)) return !a.by && !(I && (I.job || I.keep));                 // (keep: there is a trolley on its way for him)
     return a.k === "pinned" && a.trap.men.length < 3 || a.k === "cling" && a.water && a.grip > 2 && !a.by;
   }
   // hands on him, and then up and away with him; a sprain nobody can do much for is only the second part
@@ -1384,6 +1385,14 @@
     const a = o && o.life && o.life.act; if (!a || a.k !== "pinned" || a.trap.done) return;
     ME.life.act = { k: "dig", trap: a.trap, t: 0 }; if (a.trap.men.indexOf(ME) < 0) a.trap.men.push(ME); N.yours++;
   }
+  // the bar in your hand and something heavy in front of you (modes/surv_kit.js)
+  function liftNear() {
+    const p = ME.pos; let best = null, bd = 2.3;
+    if (!on() || ME.dead || ME.life.act || ME.life.sup) return false;
+    for (const t of traps) { const d = t.done || t.kind === "snow" ? 9 : Math.hypot(t.sx - p.x, t.sz - p.z); if (d < bd) { bd = d; best = t; } }
+    if (best) myLift(best.b);
+    return !!best;
+  }
   function myPull(o) {
     const a = o && o.life && o.life.act; if (!a || a.k !== "cling" || !a.water) return;
     if (a.by && a.by.life.go) dropGo(a.by.life);
@@ -1654,7 +1663,7 @@
     poses: (a) => !!(a && a.life && on()),
     // in the middle of something the ground does not get to walk him out of (systems/quake.js crowdTick)
     occupied: (a) => !!(a && a.life && on() && (a.life.sup || a.life.act && a.life.act.k !== "cover")),
-    mine: mine, me: () => ME, hurtSit: hurtSit, isHurt: (b) => hurtA(b.life && b.life.act), giveUp: giveUp, untie: untie, digSpot: digSpot, digAt: digAt, bury: bury,
+    mine: mine, me: () => ME, hurtSit: hurtSit, isHurt: (b) => hurtA(b.life && b.life.act), giveUp: giveUp, untie: untie, digSpot: digSpot, digAt: digAt, bury: bury, lift: liftNear,
     trap: trap, start: start, stop: stop, tie: tie, carry: carry, lay: lay, unroll: unroll, takeHold: takeHold, state: C, bonds: bonds, traps: traps,
     /* AS NUMBERS: what they have done this match, and what they are doing now */
     audit: function () {

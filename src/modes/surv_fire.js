@@ -318,8 +318,8 @@
       }
       case "dig": {
         const t = o.trap;
-        if (!t.done && !t.b.dead && F.t < 75) { if (F.t > 4 && !F.k) { F.k = 1; lines(N, t.kind === "snow" ? "Get the snow off him!" : "On three. Lift!"); } dig(L, t); return; }
-        if (!t.done) seen.set(t, F.clock + 40); else if (!t.b.dead) { F.dug = (F.dug || 0) + 1; lines(N, "He's out! Stay with him."); }
+        if (!t.done && !t.b.dead && F.t < 75 && C.danger(t.sx, t.sz) < 0.6) { if (F.t > 4 && !F.k) { F.k = 1; lines(N, t.kind === "snow" ? "Get that snow off! Dig!" : "On three. Lift!"); } dig(L, t); return; }
+        if (!t.done) seen.set(t, F.clock + 40); else if (!t.b.dead) { F.dug = (F.dug || 0) + 1; lines(N, "That's it, you're out! Stay still."); }
         for (const b of L) { const a = b.life && b.life.act; if (a && a.k === "dig") CBZ.survLife.stop(b); C.stop(b); }
         F.fire = null; set("away"); return;
       }

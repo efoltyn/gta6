@@ -152,7 +152,7 @@
   AID.treat = function (m, b, o) {
     const I = b && b._inj; if (!I || I.done || I.state !== "down" || I.job) return false;
     const me = m === CBZ.player;
-    if (!me && !(C.up(m))) return false;
+    if (!me && !C.up(m) || !I.lying && !(L0() && L0().isHurt(b))) return false;       // (he is on somebody's shoulder, or crawling)
     woundAt(I, _p); C.lieDir(b, _d);
     // his near side, square on
     const mp = m.pos, sx = _d.z, sz = -_d.x, sd = (mp.x - _p.x) * sx + (mp.z - _p.z) * sz >= 0 ? 1 : -1;
@@ -217,7 +217,7 @@
     const n = new THREE.Group();
     for (const x of [-0.075, 0.075]) { const w = new THREE.Mesh(K.box(0.018, 0.42, 0.06), K.wood); w.position.set(x, -0.2, 0); n.add(w); }
     for (const y of [-0.06, -0.2, -0.33]) { const c = new THREE.Mesh(wrapGeo(), K.gauze); c.position.y = y; c.scale.set(0.088, 0.05, 0.074); n.add(c); }
-    s.add(n); I.sp = n; splints.push(n);
+    s.add(n); I.sp = n; splints.push(n); I.b.char._aidOn = true;
   }
   let WG = null;
   function wrapGeo() { if (!WG) { WG = new THREE.CylinderGeometry(1, 1, 1, 12, 1, true); WG._shared = true; } return WG; }
@@ -242,7 +242,7 @@
     }
     if (B[0] === "board" && T.u > 0.55 && !I.sp) { splint(I); for (const c of I.sp.children) if (c.geometry === WG) c.visible = false; if (CBZ.sfxAt) CBZ.sfxAt("click", at.x, at.z, { volume: 0.4 }); }
     if (B[0] === "wrap" && I.sp) { let k = 0; for (const c of I.sp.children) if (c.geometry === WG) c.visible = T.u > (k++ + 0.7) / 3.2; }
-    if (B[0] === "wrapup" && T.u > 0.5 && !I.blanket) { I.blanket = true; if (CBZ.wornKit) { try { CBZ.wornKit.wear(b.char, "blanket"); } catch (e) {} } if (CBZ.sfxAt) CBZ.sfxAt("cloth", at.x, at.z, { volume: 0.6 }); }
+    if (B[0] === "wrapup" && T.u > 0.5 && !I.blanket) { I.blanket = b.char._aidOn = true; if (CBZ.wornKit) { try { CBZ.wornKit.wear(b.char, "blanket"); } catch (e) {} } if (CBZ.sfxAt) CBZ.sfxAt("cloth", at.x, at.z, { volume: 0.6 }); }
     if (B[0] === "push") { const n = Math.floor(T.t * PUSH); if (n !== T.n) { T.n = n; if (CBZ.sfxAt) CBZ.sfxAt("cloth", at.x, at.z, { volume: 0.22, pitch: 0.7 }); } }
     if (T.u >= 1) { T.ph++; T.t = 0; T.n = -1; if (T.ph >= BEATS[I.kind].length) finish(T, true); }
   }
@@ -428,6 +428,7 @@
   /* ---- the clock ----------------------------------------------------------------- */
   C.onMatch(function () {
     for (const I of list) if (I.b) I.b._inj = null;
+    for (const T of jobs) { if (T.roll && T.roll.parent) T.roll.parent.remove(T.roll); if (T.me) MV().stand(CBZ.player, { instant: true }); }
     for (const n of splints) if (n.parent) n.parent.remove(n);
     splints.length = list.length = jobs.length = rising.length = 0; clock = 0;
     AID.friends.clear(); AID.saved.length = 0; AID.lostN = AID.byYou = 0; fst.who = null;
