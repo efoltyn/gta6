@@ -473,10 +473,35 @@
     _soft[3] = CBZ.endOf(o);
     return _soft;
   };
+  /* NOTHING ENDS WHERE IT CAN STILL BE SEEN. Every kind of thing had a distance of its own, put down by whoever built it: a lamp
+     post ended at 274 m eleven points tall, a dumpster at 246, roof plant at 87, a camera's arm at 99, each dissolving in as
+     one came. The number in userData.drawDist is a wish: the pool goes on at least until one of it is a point across, or the
+     fog has it. How big one is: the middle one of its three measures times the longest (a mast's arm is long and thin, a sign
+     flat), its largest copy counting. userData.inside: a room's own things, behind a wall or a painted window: as the owner says.
+       CBZ.drawEnd(o)                 userData.drawDist, or farther (0: it has none) */
+  const _bs = THREE ? new THREE.Vector3() : null, _ends = new WeakMap();
+  let _endK = 0, _endF = 0, _endT = -1e9;
+  function endSize(o) {
+    let e = _ends.get(o); const g = o.geometry, M = o.instanceMatrix, n = o.isInstancedMesh ? o.count | 0 : 1, a = M && M.array;
+    if (e && e.g === g && e.n === n && (e.w > 3 || !M || e.v === M.version)) return e.s;
+    if (!e) _ends.set(o, e = { g: null, n: 0, v: 0, s: 0, w: 0 }); else if (M && e.v !== M.version) e.w++;      // (written over and over: things that move, and their size does not)
+    e.g = g; e.n = n; e.v = M ? M.version : 0;
+    if (!g || !g.attributes.position) return e.s; if (!g.boundingBox) { if (!g.attributes.position.array) return e.s; g.computeBoundingBox(); }
+    g.boundingBox.getSize(_bs); let x = 1, y = 1, z = 1;
+    if (o.isInstancedMesh) { if (!a || !n || a.length < 16) return e.s; x = y = z = 0; const step = Math.max(1, n >> 5); for (let i = 0; i < n; i += step) { const q = i * 16; x = Math.max(x, Math.hypot(a[q], a[q + 1], a[q + 2])); y = Math.max(y, Math.hypot(a[q + 4], a[q + 5], a[q + 6])); z = Math.max(z, Math.hypot(a[q + 8], a[q + 9], a[q + 10])); } }
+    x *= _bs.x; y *= _bs.y; z *= _bs.z; const hi = Math.max(x, y, z), lo = Math.min(x, y, z), mid = x + y + z - hi - lo;
+    return e.s = Math.sqrt(mid * hi);
+  }
+  CBZ.drawEnd = function (o) {
+    const u = o.userData, d = u ? +u.drawDist : 0; if (!(d > 0)) return 0; if (u.inside) return d;
+    const t = CBZ.now || 0; if (Math.abs(t - _endT) > 500 || !_endK) { _endT = t; const f = CBZ.scene && CBZ.scene.fog, c = CBZ.camera; _endF = f && f.far > 0 ? f.far : 0; _endK = (window.innerHeight || 800) / (2 * Math.tan((c && c.fov || 60) * Math.PI / 360)); }
+    if (!(_endF > d)) return d;
+    return Math.max(d, Math.min(_endF, Math.ceil(endSize(o) * _endK / 16) * 16));
+  };
   CBZ.endOf = function (o) {
     const u = o.userData;
     if (!u || (!u.drawDist && !u.softEnd && !u.packFar && !u.drawAir)) return 0;
-    let d = +u.drawDist > 0 ? +u.drawDist : 0; if (u.softEnd > 0 && !(d > 0 && d < u.softEnd)) d = u.softEnd;
+    let d = CBZ.drawEnd(o); if (u.softEnd > 0 && !(d > 0 && d < u.softEnd)) d = u.softEnd;
     if (u.packFar) { const f = CBZ.fitFar(); if (f < 1e8 && !(d > 0 && d < f)) d = f; }
     d = Math.ceil(d);
     const A = u.drawAir; if (!A || !CBZ.camera) return d;

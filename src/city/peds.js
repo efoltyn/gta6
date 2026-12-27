@@ -278,16 +278,16 @@
   let VIS_D2 = 95 * 95, SHADOW_D2 = 42 * 42;
   const CORPSE_VIS_D2 = 200 * 200;
   const LOD_IN2 = CBZ.isMobileDevice ? 13 * 13 : 26 * 26, LOD_OUT2 = CBZ.isMobileDevice ? 16 * 16 : 30 * 30;
-  /* A BODY IS DRAWN FOR AS LONG AS HE CAN BE MADE OUT: until he is six pixels tall, two hundred metres at the most, and
-     three hundred while he looks through a scope or a glass. A phone let go of him at fifty-two and showed the
-     crowd's light copy, or nobody. In ten-metre steps, so a running lens does not move the band about. */
-  let VIS_LOW = 95;
+  /* A BODY IS DRAWN FOR AS LONG AS HE CAN BE MADE OUT: until he is three points tall (two hundred metres on a phone), four
+     hundred metres at the most (a phone and a tablet: three). It was six points: a phone let go of him at ninety-eight metres, and whoever walked or drove up
+     a street saw its people dissolve into it one after another. In ten-metre steps, so a running lens does not move the band about. */
+  let VIS_LOW = 95; const SEE_MOST = CBZ.isMobileDevice ? 300 : 400;
   function glassOn() { return CBZ.camera.fov < 45 || !!(CBZ.fpsScoped && CBZ.fpsScoped()) || !!(CBZ.hmBinoculars && CBZ.hmBinoculars.active && CBZ.hmBinoculars.active()); }
   function seeFar() {
     let v = VIS_LOW; const cam = CBZ.camera;
     if (cam && cam.fov > 0) {
-      const six = 1.75 * (window.innerHeight || 800) / (2 * Math.tan(cam.fov * Math.PI / 360)) / 6;
-      v = Math.max(v, Math.round((glassOn() ? 300 : Math.min(six, 200)) / 10) * 10);
+      const three = 1.75 * (window.innerHeight || 800) / (2 * Math.tan(cam.fov * Math.PI / 360)) / 3;
+      v = Math.max(v, Math.round((glassOn() ? SEE_MOST : Math.min(three, SEE_MOST)) / 10) * 10);
     }
     if (v * v !== VIS_D2) VIS_D2 = v * v;
   }
@@ -3865,7 +3865,7 @@
     const cam = CBZ.camera;
     if (!eyesNow()) return;
     const cx = cam ? cam.position.x : _eyes[0], cz = cam ? cam.position.z : _eyes[1];
-    const hold = Math.sqrt(VIS_D2) * 1.6, hold2 = hold * hold;
+    const hold = Math.min(320, Math.sqrt(VIS_D2) * 1.6), hold2 = hold * hold;
     let builds = 0, walking = 0, errands = 0, next = null, nextD = 900, due = null, dueD = 1e12;
     const may = !_ahead && CBZ.inPieces && CBZ.isMobileDevice && g.state === "playing";
     for (let k = n - 1; k >= 0; k--) {
@@ -10051,7 +10051,7 @@
       // FAR-BAND STAGGER — only past preVisD2 (220+ m) on desktop so no nearby
       // invisible ped ever sleeps past their off-screen pre-reveal window.
       // (on a phone from the tier's own band, however far he is drawn; not whoever the scope is on)
-      const stagMinD2 = MOBILE_STAGGER ? Math.min(VIS_D2, VIS_LOW * VIS_LOW) : preVisD2;
+      const stagMinD2 = MOBILE_STAGGER ? Math.min(VIS_D2, VIS_LOW * VIS_LOW) : Math.min(preVisD2, 208 * 208);
       const inGlass = _glass && (p.pos.x - camx) * _cfx + (p.pos.z - camz) * _cfz > 0.93 * Math.sqrt(d2);
       // (`_quietT`: a house full of people who fight and search in rooms he is not in, city/president_storm.js: one
       // picture in three, on the time banked. The stamp runs out by itself.)

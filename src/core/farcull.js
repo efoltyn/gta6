@@ -676,7 +676,7 @@
     // terrain/sea/mountains/metro HLOD/impostors/keepFar bases to 11 km, while
     // capping tiny props and indoor clutter so 30 cm props don't draw from 4 km.)
     let R = isCovered ? Math.min(RV, RB) : RV;
-    const dd = o.userData && o.userData.drawDist;
+    const dd = CBZ.drawEnd ? CBZ.drawEnd(o) : o.userData && o.userData.drawDist;
     if (dd > 0) {
       R = Math.min(R, dd);
     } else if (P.air && isPoolSector) {
@@ -1221,7 +1221,7 @@
       return Math.min(baseReach, ud.drawDist || (CBZ.isMobileDevice ? 120 : 260));
     }
     if (CLUTTER_REACH_RE.test(nm)) {
-      return Math.min(baseReach, /rock|canopy/i.test(nm) ? (CBZ.isMobileDevice ? 460 : 900) : CBZ.isMobileDevice ? 320 : 620);
+      return Math.min(baseReach, CBZ.isMobileDevice ? 460 : 900);      // (a bush of a metre and a half went at 320 m, before the haze had it)
     }
     // Metro street trees (4 m tall) are sub-pixel past ~1.85 km and the ground
     // farCityMap already paints parks/lawns green; capping their 3D reach keeps

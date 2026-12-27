@@ -375,7 +375,7 @@
         if (!c.im.parent) { _dkChunks.splice(i, 1); continue; }
         if (!c.enabled) { if (c.im.visible) c.im.visible = false; continue; }
         const dx = c.cx - cp.x, dy = c.cy - cp.y, dz = c.cz - cp.z;
-        const lim = c.dist ? c.dist + c.r : Infinity;
+        const end = c.dist && CBZ.drawEnd ? CBZ.drawEnd(c.im) : c.dist, lim = end ? end + c.r : Infinity;
         const vis = (dx * dx + dy * dy + dz * dz) <= lim * lim;
         if (c.im.visible !== vis) c.im.visible = vis;
       }

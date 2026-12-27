@@ -2584,7 +2584,7 @@
   };
   function tend(M, slow) {
     const pl = CBZ.player, d = pl && pl.pos ? Math.hypot(pl.pos.x - M.x, pl.pos.z - M.z) : Infinity;
-    if (M.inside) M.inside.visible = d < (CBZ.sightTo ? CBZ.sightTo(1.5, 3) : 160);
+    if (M.inside) M.inside.visible = d < (CBZ.sightTo ? CBZ.sightTo(1.5, 1.5) : 160);
     if (!slow) return;
     if (d <= 200) lodgers(M);
     // (the cars in the bays stand there from where the haze closes)

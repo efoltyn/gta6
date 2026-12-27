@@ -36,7 +36,7 @@
   };
   const LATE = { bar: 1, club: 1, motel: 1, food: 1, casino: 1, stripclub: 1, hospital: 1, police: 1, gas: 1 };
   const WARM = 0xffd6a0, GAIN = 0.34;
-  const NEAR = CBZ.isMobileDevice ? 160 : 300;      // m: past that a nine-metre wash is a smear under a lit window
+  const NEAR = 300;      // m (a hundred and sixty on a phone: a wash of nine metres came on twenty points across)
   const one = [];
 
   // which of them are lit now: the pool by its colour, the sensor's list and the glass (wetmirror.js) by who is in it

@@ -810,12 +810,12 @@
      Until every part of a kind can be drawn the thing itself is, at any distance. */
   const plainOk = (K) => { for (let i = 0; i < K.L.length; i++) if (K.L[i].q.ok !== true) return false; return true; };
   function plainAsk() { PL.pools.forEach((q) => { const ok = q.im.parent === CBZ.scene && linked(q.im); if (ok !== q.ok) { q.ok = ok; V.epoch++; V.nonSunEp++; } }); }
-  const PLAIN_FAR = () => (window.innerHeight || 800) / (2 * Math.tan((CBZ.camera && CBZ.camera.fov || 60) * Math.PI / 360)) / 1.5;
+  const PLAIN_FAR = () => (window.innerHeight || 800) / (2 * Math.tan((CBZ.camera && CBZ.camera.fov || 60) * Math.PI / 360));
   CBZ.plainForms = {
     add: function (im, kind) {
       if (!phone() || !im || !im.isInstancedMesh || !im.instanceMatrix) return false;
       const K = plainKind(kind); im._cbzPlain = K; im.userData.packNear = kind.err; if (kind.above) im.userData.packAbove = 1;
-      // (its owner stops it at a distance: its plain form goes by its own size, a pixel and a half, and not all of a block with
+      // (its owner stops it at a distance: its plain form goes by its own size, a pixel, and not all of a block with
       // the block's nearest corner: roof plant of a whole street came and went at 220 m)
       const u = im.userData, dd = +u.drawDist || 0; if (dd > 0 && K.reach < 1e5) u.drawDist = Math.max(dd, Math.ceil(K.reach * PLAIN_FAR()));
       const S = im._cbzPlainOf = { end: dd > 0 && K.reach < 1e5, im: im, attr: im.instanceMatrix, col: im.instanceColor, n: im.count, K: K, st: false, x: NaN, y: 0, z: 0, got: 0 }; PL.src.push(S); PL.epoch = -1; im.addEventListener("dispose", plainGone); return true;
@@ -859,7 +859,7 @@
       const c = im._cellC; if (c) { ask5(c.x, c.y, c.z, c.r, 1e6); if (!seen(true, false)) continue; }
       const a = S.attr.array; if (!a) continue;      // (asked for only now: core/heldpack.js keeps packed what nobody reads)
       const tint = S.col && S.col.array, W = im.matrixWorld, e = W.elements, flat0 = isPlain(W);
-      const near = nearOf(K.err), far = K.reach * eph / (S.end ? 1.5 : MIN_PX), N2 = near * near, fMax = far < fog4 ? far : fog4, F2 = fMax * fMax, n = Math.min(S.n, a.length / 16);
+      const near = nearOf(K.err), far = K.reach * eph / (S.end ? 1 : MIN_PX), N2 = near * near, fMax = far < fog4 ? far : fog4, F2 = fMax * fMax, n = Math.min(S.n, a.length / 16);
       const above = K.above, ky = K.y, kr = K.r;
       for (let i = 0, o = 0; i < n; i++, o += 16) {
         let x = a[o + 12], y = a[o + 13], z = a[o + 14];
@@ -1767,7 +1767,7 @@
     const ver = M.version;
     S.whole += cnt * rec.tri;
     // (drawDist: how far its owner wants it seen. The pool is judged by its nearest corner, core/instcull.js; here each cluster is)
-    V.limit = Math.min(u.packFar ? V.far : 1e9, (u.drawAir || u.softEnd) && CBZ.endOf ? Math.ceil(CBZ.endOf(im) / 32) * 32 || 1e9 : u.drawDist || 1e9);
+    V.limit = Math.min(u.packFar ? V.far : 1e9, (u.drawAir || u.softEnd) && CBZ.endOf ? Math.ceil(CBZ.endOf(im) / 32) * 32 || 1e9 : u.drawDist ? (CBZ.drawEnd ? CBZ.drawEnd(im) : u.drawDist) : 1e9);
     V.flim = foggy(mat) ? V.fog : 1e9;
     const W = im.matrixWorld, eW = W.elements;
     const moved = (im.matrixAutoUpdate === false && im.matrixWorldNeedsUpdate === false && rec.W !== undefined)

@@ -575,7 +575,7 @@
     return { group: grp, cm: cm };
   }
 
-  const SIGN_N = CBZ.isMobileDevice ? 12 : 18, SIGN_R = CBZ.isMobileDevice ? 200 : 300;
+  const SIGN_N = 18, SIGN_R = 320;
   // a lot that just sold keeps its board for a while, with the SOLD rider on it
   const SOLD_SECS = 180;
   const soldT = new Map();

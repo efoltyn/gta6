@@ -27,7 +27,7 @@
   const CBZ = window.CBZ, THREE = window.THREE;
   if (!CBZ || !CBZ.clock || !THREE) return;
   const C = CBZ.clock;
-  const POOL = 4, STEP = 0.25, LOST = 80, NEVER = 600;
+  const POOL = 10, STEP = 0.25, LOST = 80, NEVER = 600;
   const sites = [];
   let acc = 0, geo = null, slots = null;
   const mats = Object.create(null);

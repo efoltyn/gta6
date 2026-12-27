@@ -3797,8 +3797,10 @@
   };
 
   /* THE WOUNDS OF A HOUSE WHOSE CUT WAS GIVEN BACK, made again: out of the
-     fight, seen from no nearer than this, before he is there. */
-  const scars = new Map(), SCAR_NEAR = 130;
+     fight, where the house still stands as its far copy (a phone draws the
+     house itself from two hundred metres). At a hundred and thirty one saw
+     the holes come. Given back past that and a little more (structFor). */
+  const scars = new Map(), SCAR_NEAR = PHONE ? 212 : 460;
   let scarT = 0;
   function reopen(S) {
     const R = scars.get(S.grp);
@@ -6263,7 +6265,7 @@
           if (v.standingReal <= 0) {
             const sc = 1e9 + d2;
             if (sc > bestScore) { bestScore = sc; best = v; bestRestore = false; }
-          } else if (v.ready && v.totalMass > 0 && v.standingMass >= v.totalMass * 0.95 && d2 > 160 * 160) {
+          } else if (v.ready && v.totalMass > 0 && v.standingMass >= v.totalMass * 0.95 && d2 > 235 * 235) {
             const sc = d2;
             if (sc > bestScore) { bestScore = sc; best = v; bestRestore = true; }
           }

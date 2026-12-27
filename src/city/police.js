@@ -2121,7 +2121,7 @@
       const near = !PL || !PL.pos ? true
         : ((chopper.pos.x - PL.pos.x) * (chopper.pos.x - PL.pos.x) +
            (chopper.pos.y - (PL.pos.y || 0)) * (chopper.pos.y - (PL.pos.y || 0)) +
-           (chopper.pos.z - PL.pos.z) * (chopper.pos.z - PL.pos.z)) < 120 * 120;
+           (chopper.pos.z - PL.pos.z) * (chopper.pos.z - PL.pos.z)) < 260 * 260;
       for (let i = 0; i < chopper.crew.length; i++) {
         const c = chopper.crew[i];
         if (!c.actor || c.actor.dead || c.actor.culled || c.actor._npcLifeDestroyed ||
@@ -4406,7 +4406,7 @@
         // a corpse across the map costs no draw call while it waits for EMS.
         else if (!c.culled && c.group) {
           const cdx = c.pos.x - camx, cdz = c.pos.z - camz;
-          c.group.visible = cdx * cdx + cdz * cdz < 200 * 200;   // a body you shot at range stays drawn
+          c.group.visible = cdx * cdx + cdz * cdz < 300 * 300;   // a body you shot at range stays drawn
         }
         continue;
       }

@@ -214,7 +214,7 @@
   let ready = 0;
   if (CBZ.onUpdate) CBZ.onUpdate(54.5, function (dt) {
     if (g.mode !== "city" || !CBZ.player || !CBZ.player.pos || !CBZ.outskirts || !CBZ.horses) return; const P = CBZ.player.pos; ready += dt; slow -= dt; if (slow <= 0 && ready > 1) { slow = .6; look(P); }
-    for (const H of LOTS.values()) { const d = Math.hypot(H.cx - P.x, H.cz - P.z); if (d < 230) { fill(H); live(H, dt, P); } else if (d > 270 && H.horses.length) { empty(H); H.sig = ""; } }
+    for (const H of LOTS.values()) { const d = Math.hypot(H.cx - P.x, H.cz - P.z); if (d < 330) { fill(H); live(H, dt, P); } else if (d > 370 && H.horses.length) { empty(H); H.sig = ""; } }
   });
   if (CBZ.onReset) CBZ.onReset(() => { for (const k of Array.from(LOTS.keys())) drop(k); PLAN.clear(); ready = 0; });
 

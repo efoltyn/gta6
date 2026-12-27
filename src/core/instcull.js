@@ -228,8 +228,9 @@
      the view itself would drop). */
   const _cp = new THREE.Vector3();
   function tooFar(object, f) {
-    const dd = object.userData && object.userData.drawDist;
+    let dd = object.userData && object.userData.drawDist;
     if (!(dd > 0)) return false;
+    if (CBZ.drawEnd) dd = CBZ.drawEnd(object);
     const C = window.CBZ && window.CBZ.camera;
     if (!C) return false;
     _cp.setFromMatrixPosition(C.matrixWorld);

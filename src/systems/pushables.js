@@ -444,11 +444,11 @@
     // around the camera). The sphere is kept current (poolBounds), so ask it.
     m.frustumCulled = true;
     m.userData.dynamic = true; m.userData.mover = true; m.userData.loosePool = true;
-    // Loose indoor chairs/stools are sub-pixel behind glazing past 62 m
-    // as far as a thing of its size shows (core/sight.js); behind a window the room's own veil says when
+    // until a point of the screen is all of it (core/sight.js); in a house the room's own veil says when, and it may end sooner
     const b = P.geo.boundingBox || (P.geo.computeBoundingBox(), P.geo.boundingBox), C = window.CBZ;
-    P.seen = C.sightTo ? Math.max(45, Math.min(320, C.sightTo(Math.max(b.max.y - b.min.y, 0.5 * Math.max(b.max.x - b.min.x, b.max.z - b.min.z))))) : 65;
-    m.userData.drawDist = P.seen; if (C.softEdge) C.softEdge(m.material);
+    const room = !!(P.parent.userData && P.parent.userData.bld) || /^furnish:/.test(P.gkey);
+    P.seen = C.sightTo ? Math.max(45, Math.min(room ? 320 : 700, C.sightTo(Math.max(b.max.y - b.min.y, 0.5 * Math.max(b.max.x - b.min.x, b.max.z - b.min.z)), room ? 2.5 : 1))) : 65;
+    m.userData.drawDist = P.seen; if (room) m.userData.inside = 1; if (C.softEdge) C.softEdge(m.material);
     if (P.far) m.castShadow = true;
     m.name = "loose:" + P.gkey;
     P.parent.add(m);

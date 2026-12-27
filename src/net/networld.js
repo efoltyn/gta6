@@ -151,6 +151,8 @@
   /* WHAT HE CAN SEE. A guest says which way he looks and how far off a body is drawn on his screen (a phone held
      sideways: a hundred metres; a desktop: two hundred). People go out to him from twenty-five metres further than that,
      not to all alike from a hundred and eighty; and nobody is put on the street, or taken off it, before his eyes. */
+  // (a car is four and a half metres long: at a hundred and eighty it came out of nowhere eight points across, before his eyes)
+  const CAR_SEE = 320;
   const eyes = new Map();    // guest id -> { x, z: which way, v: how far }
   net.onEv("eye", function (m) { if (net.isHost() && Number.isFinite(m.h)) eyes.set(m.id, { x: Math.sin(m.h), z: Math.cos(m.h), v: Math.max(95, Math.min(200, +m.v || 155)) }); });
   net.on("leave", function (m) { eyes.delete(m.id); });
@@ -346,7 +348,7 @@
       const v = eyes.has(gid) ? eyes.get(gid).v : 0;
       scopePass(_rowsPed, ents, gx, gz, now, pd, mp, metaCiv, gone, null, pilot, v);
       scopePass(_rowsCop, ents, gx, gz, now, cp, mp, metaCop, gone, _forced, null, v);
-      scopePass(_rowsCar, ents, gx, gz, now, cr, mc, carMeta, gone, _forced, pilot); // pinned cruisers ride with their cops
+      scopePass(_rowsCar, ents, gx, gz, now, cr, mc, carMeta, gone, _forced, pilot, CAR_SEE); // pinned cruisers ride with their cops
       // scoped entities the sim deleted outright (granted car, culled body)
       for (const nid of ents.keys())
         if (!_rowsPed.has(nid) && !_rowsCop.has(nid) && !_rowsCar.has(nid)) { ents.delete(nid); gone.push(nid); }
@@ -894,7 +896,7 @@
   }
   net.on("host", function () { eyeT = -1e9; });
   const PUP_BACK_D2 = 18 * 18, PUP_KO_SETTLED_D2 = 58 * 58, PUP_SHARE_D2 = 12 * 12;
-  const CAR_HIDE_D2 = 220 * 220, CAR_SHOW_D2 = 200 * 200;
+  const CAR_HIDE_D2 = 400 * 400, CAR_SHOW_D2 = 380 * 380;      // (past what the host tells of: whoever is told of is drawn)
   const _camFwd = new THREE.Vector3();
   let _puppetFrame = 0, lastReap = 0;
   function nearestWaiting() {

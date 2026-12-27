@@ -36,7 +36,7 @@
   if (!CBZ || !CBZ.onUpdate) return;
   const CFG = (CBZ.CONFIG = CBZ.CONFIG || {}); if (CFG.CAMP_TROLLEY == null) CFG.CAMP_TROLLEY = true;
   const CALL = 150, COAT = [0x4a4438, 0x5a5244, 0x3e3a33, 0x6b5d4a];
-  const PHONE = !!CBZ.isMobileDevice, ACTIVE = PHONE ? 90 : 130, SEEN = PHONE ? 140 : 300, PUSHED = PHONE ? 2 : 4;
+  const PHONE = !!CBZ.isMobileDevice, ACTIVE = PHONE ? 90 : 130, SEEN = 300, PUSHED = PHONE ? 2 : 4;
   const REACH = 0.46, BAR = 0.52, GRIP_Y = 1.02, GRIP_HALF = 0.17;       // m: chest to bar, bar to the cart's middle, the bar's height, a hand either side
   function hyp(x, z) { return Math.sqrt(x * x + z * z); }
   function h01(a, b, c) { return CBZ.hash01 ? CBZ.hash01(a, b, c) : 0.5; }
