@@ -686,6 +686,7 @@ CBZ.ragdollDriven = true;
 
 const NEED = ["caps", "speech", "people", "verbs", "ragdoll", "fx", "damage", "sound", "batch", "meshcol"];
 const ARMOURY = [
+  "entities/moves_posture.js", // sitting on the ground and going down on one knee, solved from the body's own legs
   "weapons/weapon-data.js",
   "weapons/weapon-scale.js",
   "systems/fphands.js",        // the one first-person hand (the gun kit closes it on every grip)
@@ -717,6 +718,10 @@ const WARLORD = [
   "warlord/mounts.js",     // horses, camels, technicals — campaign speed AND cavalry
   "warlord/territory.js",  // who owns what, and the map that shows it
   "warlord/campaign.js",   // riding it, and the parties that ride it too
+  "warlord/cast.js",       // men with errands: walk there, sit, eat, hammer, carry
+  "warlord/air.js",        // dust you can read from miles off, the storm wall, stars, false water
+  "warlord/march.js",      // water, heat, scouts, baggage, the men who fall behind
+  "warlord/camp.js",       // the halt for the night: tents, fires, the watch, the hurt
   "warlord/army.js",       // the roster, the encounter, the aftermath
   "warlord/gunplay.js",    // the engine's own shooting, mounted — not a fork
   "warlord/deaths.js",     // how a man falls — the four beats, and who gets the camera
@@ -724,6 +729,12 @@ const WARLORD = [
   "warlord/outpost.js",    // depots and camps
   "warlord/loadout.js",    // who carries what
   "warlord/events.js",     // everything else that can happen, and the endgame
+  "warlord/captains.js",   // your officers: temper, promises, quarrels, leaving, graves
+  "warlord/oasis.js",      // the four places lived in: work, stores, a headman, caravans, raiders
+  "warlord/finds.js",      // what the sand kept: caches, old fields, wrecks, a cistern
+  "warlord/envoys.js",     // rival warlords as people: riders, ransoms, bargains, insults
+  "warlord/road.js",       // the people you meet between places, and what an answer to them looks like
+  "warlord/ending.js",     // the day there is nobody left to fight
   "warlord/feel.js",       // sound, impact, and the mixer that makes 300 rifles a war
   "warlord/warnet.js",     // TRANSPORT: sockets, host election, snapshot/apply
   "warlord/match.js",      // the rival warlords: who they are, their columns, the handshake
@@ -734,7 +745,9 @@ const WARLORD = [
   "warlord/war/maps/island.js",        // the desert island, baked from desert.js
   "warlord/war/maps/mediterranean.js", // 218 BC
   "warlord/war/sim.js",                // the war, as things standing on a map
+  "warlord/war/age.js",                // bread, snow, elephants, sieges, ships, loyalty, the Senate
   "warlord/war/ai.js",                 // every other side, playing the same loop
+  "warlord/war/tableau.js",            // ships, elephants, carts, camps, siege works, the triumph
   "warlord/war/view.js",               // the painted relief map
   "warlord/war/ui.js",                 // menu, clock, HUD, orders, diplomacy
   "warlord/war/bridge.js",             // a map battle, fought for real in battle.js

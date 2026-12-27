@@ -414,7 +414,7 @@
     const due = W.payroll();
     if (S.gold >= due) {
       S.gold -= due;
-      W.log("dawn — paid $" + due + " in wages.");
+      W.log("dawn, paid $" + due + " in wages.");
     } else {
       /* UNPAID MEN LEAVE, and they leave from the BOTTOM: a veteran has
          somewhere to be and a levy has a farm.

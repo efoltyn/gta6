@@ -2503,6 +2503,45 @@
     return { coat: coat, base: base };
   }
 
+  /* AN ANIMAL WITH NOBODY ON IT. A kind may carry a suffix: "camel:bare" is
+     the saddled animal alone (his own rider is a real body in his own fit, or
+     he is standing on a picket line), "camel:led" is a baggage camel: water
+     skins down both flanks, the bedding roped over the saddle, no rider. */
+  function baseKind(kindId) { const c = String(kindId).indexOf(":"); return c < 0 ? kindId : kindId.slice(0, c); }
+  function modOf(kindId) { const c = String(kindId).indexOf(":"); return c < 0 ? "" : kindId.slice(c + 1); }
+  function packLoad(src, seat) {
+    const hide = kitMat(0x1b0e06), wet = kitMat(0x0f0804), cloth = kitMat(0x2b2010), red = kitMat(0x2a0806), rope = kitMat(0x1e1810);
+    const put = function (geo, mat, z) { const me = new THREE.Mesh(geo, mat); me.position.z = z || 0; src.add(me); return me; };
+    const y = seat.y;
+    for (let s = -1; s <= 1; s += 2) {
+      // the skin: a whole goat hide, neck forward, sagging with forty liters
+      put(loft([
+        { c: [0.62, y - 0.36], a: 0.05, b: 0.05 }, { c: [0.52, y - 0.42], a: 0.11, b: 0.11, bb: 0.14 },
+        { c: [0.25, y - 0.48], a: 0.17, b: 0.17, bb: 0.25 }, { c: [-0.1, y - 0.5], a: 0.19, b: 0.19, bb: 0.29 },
+        { c: [-0.42, y - 0.47], a: 0.16, b: 0.16, bb: 0.23 }, { c: [-0.6, y - 0.42], a: 0.07, b: 0.07, bb: 0.1 },
+      ], { seg: 12, bulge: 0.4 }), s > 0 ? hide : wet, s * 0.52);
+      // a sack of meal behind it, and the ropes both hang from
+      put(loft([
+        { c: [-0.66, y - 0.1], a: 0.1, b: 0.1 }, { c: [-0.74, y - 0.24], a: 0.16, b: 0.17 },
+        { c: [-0.84, y - 0.5], a: 0.17, b: 0.18 }, { c: [-0.88, y - 0.66], a: 0.11, b: 0.12 },
+      ], { seg: 10, bulge: 0.5 }), cloth, s * 0.42);
+      for (let k = 0; k < 2; k++) {
+        const x = k ? -0.3 : 0.34;
+        put(rbar([x, y + 0.12, -s * 0.06], [x, y - 0.4, s * 0.12], 0.014, 0.014, { lat: [1, 0, 0] }), rope, s * 0.4);
+      }
+    }
+    // the bedding: a rolled tent across the withers and a striped blanket over it
+    put(loft([
+      { c: [0.2, y + 0.02, -0.62], a: 0.12, b: 0.12 }, { c: [0.2, y + 0.14, -0.4], a: 0.16, b: 0.16 },
+      { c: [0.2, y + 0.2, 0], a: 0.17, b: 0.17 }, { c: [0.2, y + 0.14, 0.4], a: 0.16, b: 0.16 },
+      { c: [0.2, y + 0.02, 0.62], a: 0.12, b: 0.12 },
+    ], { seg: 12, lat: [1, 0, 0], bulge: 0.2 }), cloth);
+    put(loft([
+      { c: [-0.16, y + 0.06, -0.5], a: 0.1, b: 0.1 }, { c: [-0.16, y + 0.2, 0], a: 0.14, b: 0.14 },
+      { c: [-0.16, y + 0.06, 0.5], a: 0.1, b: 0.1 },
+    ], { seg: 10, lat: [1, 0, 0], bulge: 0.2 }), red);
+  }
+
   const baked = {};
   /* ONE BAKE PER KIND, EVER. The result is pure geometry — no scene, no
      materials that hold state — so it is shared by the campaign column, the
@@ -2515,6 +2554,8 @@
      discovered and swung by exactly the machinery that swings a horse's. */
   function bake(kindId) {
     if (baked[kindId]) return baked[kindId];
+    const mod = modOf(kindId), outId = kindId;
+    kindId = baseKind(kindId);
     const src = buildSource(kindId);
     src.updateMatrixWorld(true);
 
@@ -2529,7 +2570,8 @@
     }
 
     const stand = !!seat.stand;
-    const rider = (kindId === "__foot" || stand) ? buildWalker(stand ? 0 : 1.4) : buildRider(seat.w, true);
+    const rider = mod ? null : (kindId === "__foot" || stand) ? buildWalker(stand ? 0 : 1.4) : buildRider(seat.w, true);
+    if (mod === "led") { packLoad(src, seat); src.updateMatrixWorld(true); }
     if (rider) {
       /* mounted-riders.mjs's formula, verbatim, and it is the whole reason a
          rider is not floating: the hips go ON the saddle, so the group origin
@@ -2598,7 +2640,7 @@
        animal and rider both. Two piles, not four: a separate rider buffer
        bought nothing once the coat was split out, and cost a draw call. */
     out.riderBase = null;
-    baked[kindId] = out;
+    baked[outId] = out;
     return out;
   }
 
@@ -2658,7 +2700,7 @@
      in so many games. The before/after strip below is the check. */
   function Column(kindId, cap) {
     const b = bake(kindId);
-    this.kind = kindId;
+    this.kind = baseKind(kindId);
     this.cap = cap || 160;
     this.b = b;
     this.n = 0;
@@ -2686,7 +2728,7 @@
        same-side pair together, and that rolling gait is half of why a camel
        reads as a camel. Both fall out of front/left booleans, and so does a
        two-legged man, which the quadrant table could not express at all. */
-    const paceGait = kindId === "camel";
+    const paceGait = this.kind === "camel";
     this.offs = [0, 1, 2, 3].map(function (q) {
       const inf = (b.info && b.info[q]) || { front: true, left: true };
       return paceGait ? (inf.left ? 0 : Math.PI)
@@ -2698,6 +2740,7 @@
     this._q = new THREE.Quaternion();
     this._v = new THREE.Vector3();
     this._one = new THREE.Vector3(1, 1, 1);
+    this._s = new THREE.Vector3(1, 1, 1);
     this._c = new THREE.Color();
   }
   Column.prototype.addTo = function (parent) { parent.add(this.group); return this; };
@@ -2705,7 +2748,7 @@
   /* ONE CALL PER RIDER PER FRAME. campaign.js already owns the breadcrumb
      trail that makes a column bend through a wadi instead of cutting the
      corner, so it keeps that and hands us a place; we own the body. */
-  Column.prototype.place = function (x, y, z, yaw, speed, phase, tint, fall) {
+  Column.prototype.place = function (x, y, z, yaw, speed, phase, tint, fall, scale) {
     const i = this.n;
     if (i >= this.cap) return;
     /* A WALKING MAN IS NOT A HORSE WITH THE SPEED TURNED DOWN. The swing
@@ -2718,8 +2761,9 @@
     const amp = clamp((speed || 0) / (k.dash * 0.55), 0, 1) * 0.5;
     const bob = wheels ? 0 : Math.sin(phase * 2) * 0.045 * (amp > 0.02 ? 1 : 0);
     this._q.setFromAxisAngle({ x: 0, y: 1, z: 0 }, yaw);
-    this._v.set(x, y + bob, z);
-    this._m.compose(this._v, this._q, this._one);
+    const sc = scale || 1;
+    this._v.set(x, y + bob * sc, z);
+    this._m.compose(this._v, this._q, sc === 1 ? this._one : this._s.set(sc, sc, sc));
     /* A DOWNED MOUNT OR A KNOCKED MAN TIPS. One rotation about the body's own
        forward axis is enough — this is a still frame's worth of "he is on the
        ground", not a ragdoll. The real corpses are city/ragdoll.js's. */
@@ -2798,110 +2842,35 @@
     for (const k in columns) delete columns[k];
   };
 
-  /* ============================================================ THE CAMPAIGN COLUMN
-
-     WHAT campaign.js SHOULD CALL. It already owns the breadcrumb trail and
-     already draws its followers as two InstancedMeshes; the only thing it
-     needs from here is "this man is on a horse, you draw the box, I draw the
-     horse". So the contract is three calls around its existing loop:
-
-         W.mounts.beginFrame();
-         ... for each follower i:
-               if (W.mounts.rider(army[i], x, y, z, yaw, speed)) continue;
-               ... its own instanced box ...
-         W.mounts.endFrame();
-
-     rider() returns true when it took the man, which is the whole handshake.
-
-     AND IF IT NEVER CALLS, WE DRAW IT OURSELVES. Not as a nicety — the brief
-     is explicit that each half has to stand up without the other, and the
-     alternative is a player who buys forty horses and sees forty men walking.
-     The self-drive keeps its own breadcrumb trail off S.you and shuts itself
-     off the moment beginFrame() is called from outside, so the two can never
-     both be drawing. */
-  let extDrawT = -99;
-  const usedKinds = [];
-  M.beginFrame = function (external) {
-    if (external !== false) extDrawT = (CBZ.micro && CBZ.micro.elapsed) || 0;
-    usedKinds.length = 0;
-    for (const k in columns) if (columns[k]) { columns[k].begin(); }
+  /* ============================================================ THE CAMPAIGN
+     campaign.js owns the trail, the men and the frame; it asks here only for
+     the animals: beginFrame(), column(kind).place(...) per animal, endFrame().
+     This file used to keep a second breadcrumb trail and draw every mounted
+     man twice (once walking in campaign.js's column, once riding here). */
+  M.beginFrame = function () { for (const k in columns) if (columns[k]) columns[k].begin(); };
+  M.endFrame = function () { for (const k in columns) if (columns[k]) columns[k].end(); };
+  let campRoot = null;
+  M.root = function () {
+    if (!campRoot && CBZ.scene) {
+      campRoot = new THREE.Group();
+      campRoot.name = "warlordMountsRoot";
+      CBZ.scene.add(campRoot);
+    }
+    return campRoot;
   };
-  M.endFrame = function () {
-    for (const k in columns) if (columns[k]) columns[k].end();
+  /* A BAKE IS A HITCH (a cast rig settled for ninety frames, a saddle found by
+     raycast), so the kinds the campaign draws are warmed one at a time and a
+     kind is not drawn until its own bake is done. */
+  const WARM = ["camel:bare", "camel:led", "camel", "horse:bare", "horse", "technical", "technical:bare"];
+  let warmReady = false, warmAsked = false, warmT = 0;
+  M.warm = function (dt) {
+    if (OFF) return;
+    if (!warmAsked) { warmAsked = true; loadSpecies().then(function () { warmReady = true; }); }
+    if (!warmReady || (warmT += dt) < 0.35) return;
+    warmT = 0;
+    for (let i = 0; i < WARM.length; i++) if (!baked[WARM[i]]) { try { bake(WARM[i]); } catch (e) { WARM.splice(i, 1); console.warn("[warlord/mounts] bake", e); } return; }
   };
-  const TIER_TINT = { levy: 0x7d7458, raider: 0xa8552f, soldier: 0x5f7c53, veteran: 0xc8a34a };
-  M.rider = function (soldier, x, y, z, yaw, speed, parent) {
-    if (!M.isMounted(soldier)) return false;
-    const c = M.column(soldier.mount, parent || _root());
-    if (!c) return false;
-    const key = soldier.id == null ? 0 : soldier.id;
-    // phase is per-man and advances with the distance HE has covered, so a
-    // column is not forty animals stepping in lockstep
-    soldier._mphase = (soldier._mphase || W.hash01(key, 5, 9) * 6.28) + (speed || 0) * 0.055;
-    c.place(x, y, z, yaw, speed, soldier._mphase, TIER_TINT[soldier.tier] || 0x9c8f6d, 0);
-    return true;
-  };
-
-  let selfRoot = null;
-  function _root() {
-    if (!selfRoot && CBZ.scene) {
-      selfRoot = new THREE.Group();
-      selfRoot.name = "warlordMountsRoot";
-      CBZ.scene.add(selfRoot);
-    }
-    return selfRoot || CBZ.scene;
-  }
-
-  /* THE SELF-DRIVE. Its own breadcrumb trail, deliberately the same shape as
-     campaign.js's, because a follower riding YOUR position instead of where
-     you WERE cuts every corner and the column stops being a column. */
-  const crumbs = [];
-  const CRUMB_STEP = 3.2;
-  let lastX = null, lastZ = null;
-  function selfDrive(dt) {
-    if (OFF || !THREE || W.phase() !== "campaign") return;
-    /* THE PAD OWNS EVERY COLUMN WHEN IT IS UP. ?mounts=1 sets the campaign
-       phase so the rest of the page behaves, which means this would also run
-       — and beginFrame() zeroes EVERY column, including the pad's. It only
-       worked because of hook registration order, which is not a reason. */
-    if (pad) return;
-    const now = (CBZ.micro && CBZ.micro.elapsed) || 0;
-    if (now - extDrawT < 1.0) return;                 // somebody else is drawing
-    const D = W.desert;
-    if (!D || !D.heightAt) return;
-    const you = S.you;
-    if (lastX == null) { lastX = you.x; lastZ = you.z; }
-    const moved = Math.hypot(you.x - lastX, you.z - lastZ);
-    const speed = moved / Math.max(dt, 0.0001);
-    if (!crumbs.length || moved >= CRUMB_STEP) {
-      crumbs.push({ x: you.x, z: you.z });
-      if (crumbs.length > 220) crumbs.shift();
-      lastX = you.x; lastZ = you.z;
-    }
-    M.beginFrame(false);
-    let drew = 0;
-    if (you.mount && !NO_CAVALRY) {
-      const c = M.column(you.mount, _root());
-      if (c) {
-        you._mphase = (you._mphase || 0) + speed * 0.055;
-        c.place(you.x, D.heightAt(you.x, you.z), you.z, you.yaw, speed, you._mphase, 0xc46a33, 0);
-        drew++;
-      }
-    }
-    for (let i = 0; i < S.army.length && drew < 150; i++) {
-      const s = S.army[i];
-      if (!M.isMounted(s)) continue;
-      const back = 5 + i * 2.4;
-      const idx = crumbs.length - 1 - Math.floor(back / CRUMB_STEP);
-      const c = crumbs[idx < 0 ? 0 : idx];
-      if (!c) break;
-      const j1 = (W.hash01(i * 31 + 7, 3, 21) - 0.5) * 9.5;
-      const j2 = (W.hash01(i * 17 + 5, 9, 23) - 0.5) * 3.2;
-      const x = c.x + j1, z = c.z + j2;
-      if (M.rider(s, x, D.heightAt(x, z), z, you.yaw + (W.hash01(i, 1, 27) - 0.5) * 0.4, speed, _root())) drew++;
-    }
-    M.endFrame();
-  }
+  M.warmed = function (kindId) { return !!baked[kindId]; };
 
   /* ============================================================ THE DEMO
 
@@ -3226,7 +3195,6 @@
     W.on("newgame", function () {
       S.mounts = {};
       if (S.you) S.you.mount = null;
-      crumbs.length = 0; lastX = null; lastZ = null;
     });
     W.on("loaded", function () { stable(); });
     stable();
@@ -3237,17 +3205,8 @@
        assignment, or the debug pad, is what wakes it. */
     W.on("mounts:assigned", function () { loadSpecies(); });
 
-    if (!OFF && ctx.micro) {
-      ctx.micro.onFrame(function (dt) {
-        try { selfDrive(Math.min(0.05, dt)); } catch (e) {}
-      }, { order: 6, id: "warlord-mounts" });
-      /* THE BUFFERS ARE HIDDEN, NOT REBUILT, when another phase takes the
-         screen — the same rule campaign.js applies to 14 km of terrain, and
-         for the same reason: nothing changed. */
-      W.on("phase", function (t) {
-        if (selfRoot) selfRoot.visible = (t.to === "campaign");
-      });
-    }
+    // the buffers are hidden, not rebuilt, when another phase takes the screen
+    W.on("phase", function (t) { if (campRoot) campRoot.visible = (t.to === "campaign"); });
 
     if (ctx.Q && ctx.Q.get("mounts") === "1") {
       loadSpecies().then(function () {
@@ -3284,14 +3243,9 @@
                                     fewer days and fewer wages. 1.0 on foot.
        W.mounts.paceMul()           multiply RIDE_SPEED for the screen speed.
        W.mounts.bandPaceMul(band)   multiply BAND_SPEED / HUNT_SPEED per band.
-       around drawMen():
-         W.mounts.beginFrame();
-         for each follower i at (x,y,z,yaw,speed):
-             if (W.mounts.rider(army[i], x, y, z, yaw, speed)) continue;
-             ...its own instanced box...
-         W.mounts.endFrame();
-       (mounts self-draws the column if this handshake never happens, and
-        stands down the instant beginFrame() is called from outside.)
+       in drawMen(): beginFrame(), column(kind, M.root(), cap).place(...),
+       endFrame(). "camel:bare" / "horse:bare" is the saddled animal alone,
+       "camel:led" a baggage camel under its load.
 
      battle.js
        after makeMan(...):     W.mounts.battle.attach(m)

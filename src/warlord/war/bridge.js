@@ -92,6 +92,7 @@
     const mineBand = W.makeBand({ size: mineFig, faction: rosterFaction(G, b[mineKey === "att" ? "attOwner" : "defOwner"], mineA) });
     const theirBand = W.makeBand({ size: theirFig, faction: rosterFaction(G, b[theirKey === "att" ? "attOwner" : "defOwner"], theirA) });
     const TF = G.factions[theirA && theirA.free ? 0 : b[theirKey + "Owner"]];
+    theirBand.map = 1;            // not a fight the island's own captains, oases and warlords ever hear about
     theirBand.name = String((theirA && theirA.name) || (TF && TF.name) || "the enemy").toUpperCase();
     // their banner is their colour on the map
     if (TF && TF.colour != null) theirBand.colour = TF.colour;
