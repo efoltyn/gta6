@@ -173,5 +173,5 @@
   });
   C.cityPools={add,at,edge,ripple,occupy,carry,
     eyeDepth:pos=>occupied && at(pos,occupied)===occupied ? occupied.y-pos.y : -1,
-    reset:()=>{pools.clear(); occupied=swimmer=null;},list:()=>Array.from(pools).filter(sync)};
+    reset:()=>{pools.clear(); occupied=swimmer=null;},list:()=>Array.from(pools).filter(sync),all:()=>Array.from(pools)};
 })();
