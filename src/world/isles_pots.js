@@ -371,5 +371,5 @@
     if (r.done) { JOB = null; G.pin = false; }
   });
 
-  CBZ.islesPots = { HIS: HIS, floats: function () { return FL; }, busy: function () { return !!JOB; }, stop: stop, catchOf: catchOf, depth: depth, his: hisSpots };
+  CBZ.islesPots = { floats: function () { return FL; }, busy: function () { return !!JOB; }, stop: stop, catchOf: catchOf, his: hisSpots };
 })();

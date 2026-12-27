@@ -37,7 +37,6 @@
   const THREE = window.THREE, g = CBZ.game, MODE = "archipelago";
   const clamp = function (v, a, b) { return v < a ? a : v > b ? b : v; };
   const ease = function (t) { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
-  const damp = function (a, b, r, dt) { return a + (b - a) * (1 - Math.exp(-r * dt)); };
   function wrap(a) { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; }
   function on() { return g.mode === MODE; }
   function sfx(n, o) { if (CBZ.sfx) { try { CBZ.sfx(n, o); } catch (e) {} } }
@@ -586,5 +585,5 @@
   }
 
   CBZ.islesGoods = { GOODS: GOODS, mesh: mesh, item: item, items: function () { return ITEMS; }, lift: lift, put: put, drop: drop, holding: holding, busy: busy, me: me, spots: spots, rest: rest, settle: settle, remove: remove,
-    lobster: lobster, gear: gear, layGear: layGear, clear: clear, letGo: letGo, freeHands: freeHands, material: material, box: box, cyl: cyl, ball: ball, tint: tint, merge: merge, floorY: floorY, wrap: wrap, ease: ease, turnTo: turnTo, trunk: trunk, whole: whole };
+    lobster: lobster, gear: gear, clear: clear, letGo: letGo, freeHands: freeHands, material: material, box: box, cyl: cyl, ball: ball, tint: tint, merge: merge, floorY: floorY, wrap: wrap, ease: ease, turnTo: turnTo, trunk: trunk, whole: whole };
 })();

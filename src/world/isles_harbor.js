@@ -487,7 +487,6 @@
     if (!(yield* (i ? aboard(p, 0, 0.10, true) : aboard(p, 0.10, -1.42, true)))) return;
     p.held = p.in = true; while (F.state === "berth") { const m = crew()[1]; if (!i && L.hour() >= TRIP.out && (!m || !m.ped || m.in)) F.go = true; yield; }
   }
-  function netting(p, x) { return function* () { const nx = Q.X(x); yield* L.walk(p, nx, Q.Z(-3.8), { stop: 0.25 }); yield* mend(p, nx); }; }
   function* mend(p, nx) {
     const q = p.ped, z = Q.Z(-4.40); yield* L.walk(p, nx, z + 0.42, { stop: 0.15, face: Math.PI, give: true });
     if (CBZ.npcLife) { const seatG = new THREE.Group(); seatG.position.set(nx, Q.top, z); seatG.userData.dynamic = true; Q.grp.add(seatG); const N = { x: nx, y: Q.top + 1.02, z: z - 0.46, yaw: Math.PI, t: hash(nx, 1, 3) * 2, n: -1, dx: 0, dy: 0 }; p.seatG = seatG; q.char._mend = null; yield* M.into(p, seatG, { x: 0, y: 0, z: 0, yaw: Math.PI, cushionH: 0.43, floorBelow: 0 }, 0.7); if (!q._npcAttached) return; q.char._mend = N; q.char.sitPose = "isleMend";
@@ -819,5 +818,5 @@
   }
   L.onIsle(place, gone);
 
-  CBZ.islesHarbor = { price: price, short: shortOf, where: function () { return Q; }, boat: function () { return F; }, lost: function () { return T; }, startLost: function () { lostStart(L.state()); }, WORTH: WORTH, MAKES: MAKES, get TRIP() { return TRIP; } };
+  CBZ.islesHarbor = { price: price, short: shortOf, where: function () { return Q; }, boat: function () { return F; }, lost: function () { return T; }, WORTH: WORTH, MAKES: MAKES, get TRIP() { return TRIP; } };
 })();
