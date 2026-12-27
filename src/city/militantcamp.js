@@ -131,16 +131,7 @@
       return B.geo();
     });
   }
-  function bags() {          // a wall of sandbags, 2.4 m, breast high to a kneeling man
-    return once("bags", function () {
-      const B = CBZ.kerbBake();
-      for (let y = 0; y < 5; y++) for (let i = 0; i < 5 - (y & 1); i++) {
-        const c = (i * 7 + y * 3) % 3;
-        B.sph(0.27, 6, 4, [SAND, 0xa98f60, 0xc4ab7b][c], (i - 2 + (y & 1) * 0.5) * 0.5, 0.12 + y * 0.185, ((i * 5 + y) % 3 - 1) * 0.02, 1.02, 0.42, 0.72);
-      }
-      return B.geo();
-    });
-  }
+  function bags() { return CBZ.propModel("sandbags", { w: 2.4, n: 6, hex: SAND, seed: 3 }); }          // breast high to a kneeling man
   function tin() {           // corrugated sheet on two posts
     return once("tin", function () {
       const B = CBZ.kerbBake();
@@ -149,31 +140,9 @@
       return B.geo();
     });
   }
-  function tyres() {
-    return once("tyres", function () {
-      const B = CBZ.kerbBake();
-      for (let k = 0; k < 4; k++) B.cyl(0.36, 0.36, 0.22, 14, k & 1 ? 0x26241f : 0x1d1c1a, (k % 2) * 0.05, 0.12 + k * 0.225, (k % 3) * 0.03);
-      for (let k = 0; k < 2; k++) B.cyl(0.36, 0.36, 0.22, 14, 0x211f1c, 0.72, 0.12 + k * 0.225, 0.1);
-      return B.geo();
-    });
-  }
-  function drum(hex) {
-    return once("drum" + hex, function () {
-      const B = CBZ.kerbBake();
-      B.cyl(0.29, 0.29, 0.88, 14, hex, 0, 0.44, 0);
-      for (const y of [0.05, 0.3, 0.58, 0.84]) B.cyl(0.302, 0.302, 0.03, 14, 0x3c3a37, 0, y, 0);
-      B.cyl(0.04, 0.04, 0.03, 8, 0x2a2927, 0.16, 0.89, 0.06);
-      return B.geo();
-    });
-  }
-  function jerry() {
-    return once("jerry", function () {
-      const B = CBZ.kerbBake();
-      B.box(0.34, 0.42, 0.16, OLIVE, 0, 0.22, 0); B.box(0.2, 0.04, 0.05, OLIVE, -0.02, 0.47, 0); B.cyl(0.03, 0.03, 0.08, 8, STEEL, 0.12, 0.46, 0);
-      B.box(0.24, 0.26, 0.17, 0x4f5238, 0, 0.2, 0);
-      return B.geo();
-    });
-  }
+  function tyres() { return CBZ.propModel("tyres"); }
+  function drum(hex) { return CBZ.propModel("drum", { hex: hex, rust: 0.7 }); }
+  function jerry() { return CBZ.propModel("jerry", { hex: OLIVE }); }
   function crate(hex) {
     return once("crate" + hex, function () {
       const B = CBZ.kerbBake();

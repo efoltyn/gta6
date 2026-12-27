@@ -189,4 +189,137 @@
     for (const s of [-1, 1]) { const x = s * 0.19; b.tube([[x * 1.12, 0.008, -0.245], [x * 1.06, 0.22, -0.20], [x, 0.44, -0.175], [x, 0.62, -0.20], [x * 0.99, 0.79, -0.242], [x * 0.94, 0.835, -0.253], [x * 0.78, 0.86, -0.259], [0, 0.865, -0.261]], 0.0125, 6, FR, { g: G.enamel, caps: false }); b.tube([[x * 1.1, 0.008, 0.215], [x * 1.05, 0.24, 0.195], [x, 0.425, 0.185], [x * 0.98, 0.441, 0.165], [x * 0.98, 0.441, -0.17]], 0.0125, 6, FR, { g: G.enamel }); b.tube([[x * 1.05, 0.22, 0.194], [x * 1.05, 0.22, -0.198]], 0.007, 5, FR, P); for (const z of [-0.245, 0.215]) b.cyl(0.017, 0.018, 0.02, 7, 0x141517, x * 1.115, 0.010, z); }
     b.tube([[-0.2, 0.22, 0], [0.2, 0.22, 0]], 0.007, 5, FR, P); for (let i = 0; i < 7; i++) b.box(0.40, 0.012, 0.042, SL, 0, 0.455 + 0.004 * Math.abs(i - 3), 0.165 - i * 0.053, 0, 0, 0, { g: G.alu, clean: true }); for (let i = 0; i < 5; i++) b.box(0.372, 0.038, 0.010, SL, 0, 0.605 + i * 0.05, -0.183 - i * 0.0125, -0.25, 0, 0, { g: G.alu, clean: true });
   };
+
+  /* A MARKET PARASOL for a cafe table, 2.4 m across: eight panels drawn tight over their ribs and slack between them, a valance
+     cut in tongues, the ribs and their struts under it on a runner, a pin through the pole. */
+  X.parasol = function (b, o) {
+    const C = o.hex || 0xa83e38, D = dim(C, 0.86), W = 0x8a6a45, N = 8, R1 = 1.2, Y = 2.08, T = 2.56, S = 3; b.role("main", "metal");
+    b.lathe([[0.019, 0.72], [0.019, 2.60], [0.03, 2.60], [0.034, 2.625], [0.018, 2.66], [0.022, 2.685], [0, 2.70]], 8, W, 0, 0, 0, 0, 0, 0, { g: 0.3 }); b.lathe([[0.02, 1.80], [0.045, 1.81], [0.045, 1.87], [0.02, 1.88]], 8, 0x33383c, 0, 0, 0, 0, 0, 0, P); b.lathe([[0.02, 2.44], [0.045, 2.45], [0.045, 2.50], [0.02, 2.51]], 8, 0x33383c, 0, 0, 0, 0, 0, 0, P);
+    b.rod(-0.035, 1.79, 0, 0.035, 1.79, 0, 0.004, 5, 0xb9bdc0, CH);
+    ring(N, 1, function (x, z) { b.bar([x * 0.04, 2.475, z * 0.04], [x * (R1 - 0.03), Y - 0.016, z * (R1 - 0.03)], 0.013, 0.018, W, CL); b.bar([x * 0.04, 1.84, z * 0.04], [x * 0.62, 2.265, z * 0.62], 0.011, 0.014, W, CL); });
+    b.role("main", "plastic");
+    b.cloth(N * S, 4, function (u, v) {
+      const a = u * TAU, q = (u * N) % 1, sl = sin(PI * q), r = R1 * v * (1 - 0.052 * sl); return [sin(a) * r, T - (T - Y) * Math.pow(v, 1.06) - 0.045 * sl * v * v + 0.035 * (1 - v), cos(a) * r];
+    }, function (u, v) { return Math.floor(u * N + 0.01) % 2 && o.two ? o.two : v > 0.98 ? D : C; }, { clean: true, thick: 0.003 });
+    for (let i = 0; i < N; i++) b.cloth(4, 1, function (u, v) { const a = (i + u) / N * TAU, sl = sin(PI * u), r = R1 * (1 - 0.052 * sl) + 0.004, y = Y - 0.045 * sl; return [sin(a) * r, y - v * (0.075 + 0.05 * sl), cos(a) * r]; }, function (u, v) { return v > 0.5 ? D : C; }, { clean: true, thick: 0.003 });
+    b.lathe([[0.16, T - 0.052], [0.02, T + 0.05]], 8, D, 0, 0.012, 0, 0, 0, 0, CL);
+  };
+
+  /* A SHOP'S A-BOARD, 0.95 m: two framed leaves on brass hinges, a chain each side that stops them, rubber feet. (Its posters are laid in the
+     frames by city/props.js: 0.56 by 0.78, 28 mm out from the leaf's middle.) */
+  X.aframe = function (b) {
+    const WD = 0x4a3727, L = 0x5b4532, BK = 0x23262a; b.role("main", "wood");
+    for (const s of [1, -1]) {
+      b.at(0, 0.93, 0, -0.2 * s, 0, 0); for (const x of [-1, 1]) { b.box(0.042, 0.95, 0.036, WD, x * 0.302, -0.475, s * 0.019, 0, 0, 0, { g: 0.22, b: 0.005 }); b.box(0.046, 0.02, 0.04, BK, x * 0.302, -0.945, s * 0.019); }
+      for (const y of [-0.05, -0.892]) b.box(0.562, 0.05, 0.034, L, 0, y, s * 0.019, 0, 0, 0, { g: 0.22, b: 0.004 }); b.box(0.565, 0.80, 0.012, 0x2f2a25, 0, -0.47, s * 0.0165, 0, 0, 0, CL); b.back();
+    }
+    for (const x of [-0.2, 0.2]) { b.cyl(0.008, 0.008, 0.06, 6, 0xb08d45, x, 0.937, 0, 0, 0, HP, { g: G.brass }); for (const s of [1, -1]) b.box(0.06, 0.035, 0.003, 0xb08d45, x, 0.917, s * 0.012, -0.2 * s, 0, 0, { g: G.brass }); }
+    for (const x of [-0.328, 0.328]) { const L2 = []; for (let i = 0; i <= 8; i++) { const t = i / 8, z = -0.095 + 0.19 * t; L2.push([x, 0.43 - 0.05 * sin(PI * t), z]); } b.tube(L2, 0.0035, 4, 0x9a9fa3, { g: G.galv, caps: false }); }
+  };
+
+  /* A BUS SHELTER'S FRAME, 3.9 m: posts on bolted feet, a roof with a rolled edge and the light under it, clamps for the glass, the
+     poster's case with its lock at the far end, a timetable. (Its glass, posters and bench are city/props.js's.) */
+  X.busShelter = function (b) {
+    const A2 = 0x99a0a5, DK = 0x2f353b, RF = 0x3a4147; b.role("main", "metal");
+    for (const x of [-1.75, 1.75]) for (const z of [-0.62, 0.55]) { b.slab(round(0.08, 0.08, 0.018, 2), 2.31, A2, x, 1.155, z, HP, 0, 0, AL); b.box(0.17, 0.012, 0.17, A2, x, 0.006, z, 0, 0, 0, AL); b.slab(round(0.115, 0.115, 0.02, 2), 0.05, DK, x, 0.037, z, HP, 0, 0, P); for (const e of [-1, 1]) for (const f of [-1, 1]) b.bolt(0.011, 0x70767a, x + e * 0.068, 0.012, z + f * 0.068); }
+    b.slab([[-0.80, 2.315], [0.80, 2.315], [0.84, 2.322], [0.865, 2.35], [0.872, 2.39], [0.865, 2.43], [0.84, 2.458], [0.80, 2.465], [-0.78, 2.425], [-0.83, 2.41], [-0.85, 2.375], [-0.84, 2.335]].map(function (q) { return [-q[0], q[1]]; }), 3.96, RF, 0, 0, 0, 0, HP, 0, P);
+    b.box(3.86, 0.012, 1.40, 0xd8dbda, 0, 2.306, 0, 0, 0, 0, CL); b.box(3.2, 0.022, 0.12, 0xf6f3e4, 0, 2.292, 0.18, 0, 0, 0, CL); for (const e of [-1.62, 1.62]) b.box(0.05, 0.03, 0.14, DK, e, 2.29, 0.18, 0, 0, 0, CL);
+    b.box(1.5, 0.11, 0.006, 0x1f5c8e, -0.9, 2.39, 0.873, 0, 0, 0, CL); b.text("BUS STOP", 0.066, 0xf1f1ec, -0.9, 2.39, 0.879, 0, 0, 0, { w: 0.013 });
+    for (const y of [0.18, 2.215]) { b.box(3.42, 0.05, 0.05, A2, 0, y, -0.62, 0, 0, 0, AL); b.box(0.05, 0.05, 1.09, A2, -1.75, y, -0.035, 0, 0, 0, AL); }
+    for (const y of [0.55, 1.85]) for (const e of [-1, 1]) { b.box(0.05, 0.07, 0.066, DK, e * 1.69, y, -0.62, 0, 0, 0, P); b.cyl(0.012, 0.012, 0.074, 8, 0xc4c8ca, e * 1.69, y, -0.62, HP, 0, 0, CH); }
+    b.box(0.07, 0.05, 1.10, A2, 0, 2.29, -0.03, 0, 0, 0, AL);
+    // the case: a frame proud of the poster on both sides
+    b.at(1.80, 1.20, -0.035, 0, HP, 0); b.slab(round(1.17, 1.87, 0.05), 0.20, A2, 0, 0, 0, 0, 0, 0, { g: G.alu, holes: [round(1.03, 1.68, 0.02)] }); b.box(1.10, 1.78, 0.12, 0xdfe2e0, 0, 0, 0, 0, 0, 0, CL);
+    for (const s of [-1, 1]) { b.cyl(0.013, 0.013, 0.008, 10, 0xc4c8ca, 0, -0.89, s * 0.103, HP, 0, 0, CH); for (const x of [-0.4, 0.4]) b.box(0.07, 0.022, 0.012, DK, x, 0.89, s * 0.103, 0, 0, 0, P); } b.back();
+    // the timetable by the near post
+    b.slab(round(0.34, 0.5, 0.02), 0.03, DK, -1.42, 1.5, -0.585, 0, 0, 0, P); b.box(0.30, 0.46, 0.003, 0xe9e6db, -1.42, 1.5, -0.568, 0, 0, 0, CL); b.box(0.30, 0.055, 0.003, 0x1f5c8e, -1.42, 1.70, -0.566, 0, 0, 0, CL); for (let c = 0; c < 4; c++) for (let i = 0; i < 10; i++) if ((c * 3 + i * 5) % 8 !== 1) b.box(0.045, 0.007, 0.002, 0x74787b, -1.525 + c * 0.07, 1.65 - i * 0.032, -0.565, 0, 0, 0, CL);
+  };
+
+  /* A TRAFFIC CONE, 0.71 m: thin orange plastic on a black rubber foot, two bands of reflecting sheet, open at the top. */
+  X.cone = function (b) {
+    const OR = 0xe0561a, r = function (y) { return 0.135 - (y - 0.045) * 0.158; }, WH = 0xe9ebe9; b.role("main", "plastic");
+    b.slab(round(0.37, 0.37, 0.05, 2), 0.03, 0x1b1c1e, 0, 0.021, 0, HP, 0, 0, { g: 0.08, b: 0.005 }); for (const x of [-1, 1]) for (const z of [-1, 1]) b.box(0.07, 0.008, 0.07, 0x121314, x * 0.13, 0.004, z * 0.13);
+    b.lathe([[0.165, 0.036], [0.158, 0.044], [r(0.06), 0.06], [r(0.69), 0.69], [r(0.69) - 0.004, 0.702], [r(0.69) - 0.012, 0.70], [r(0.69) - 0.014, 0.60]], 14, OR, 0, 0, 0, 0, 0, 0, PL);
+    for (const q of [[0.27, 0.10], [0.45, 0.14]]) b.lathe([[r(q[0]) + 0.0035, q[0]], [r(q[0] + q[1]) + 0.0035, q[0] + q[1]]], 14, WH, 0, 0, 0, 0, 0, 0, { g: 0.44, clean: true });
+  };
+  X.cone.plain = { err: 0.05, reach: 0.4, r: 0.45, y: 0.35, parts: [{ box: [0.37, 0.035, 0.37], at: [0, 0.02, 0], hex: 0x1b1c1e }, { tube: [0.085, 0.66], at: [0, 0.37, 0], hex: 0xe27a4c }] };
+
+  /* A ROAD-CLOSED BOARD, 3 m along x: three reflecting planks in red and white slants on two uprights, each on a long foot held down by a sandbag, a lamp on top. */
+  X.roadBoard = function (b, o) {
+    const RED = 0xb3261f, WH = 0xe6e8e6, GV2 = 0x9aa0a3, W = 3.0, F = { clean: true, g: 0.42 }; b.role("main", "metal");
+    for (const y of [0.42, 0.72, 1.02]) { b.box(W, 0.20, 0.018, WH, 0, y, 0.035, 0, 0, 0, F); for (const f of [1, -1]) for (let i = 0; i < 10; i++) { const x = -W / 2 + 0.11 + i * 0.30, s = 0.10, L = [[Math.max(-W / 2, x - s), -0.098], [Math.min(W / 2, x + 0.15 - s), -0.098], [Math.min(W / 2, x + 0.15 + s), 0.098], [Math.max(-W / 2, x + s), 0.098]]; b.slab(L.map(function (q) { return [q[0] * f, q[1]]; }), 0.003, RED, 0, y, 0.035 + f * 0.0105, 0, 0, 0, F); } }
+    for (const s of [-1, 1]) { const x = s * 1.12; b.box(0.045, 1.10, 0.045, GV2, x, 0.58, 0, 0, 0, 0, GV); b.box(0.055, 0.045, 1.2, GV2, x, 0.045, 0, 0, 0, 0, GV); for (const e of [-1, 1]) { b.box(0.075, 0.022, 0.06, 0x1c1d1f, x, 0.011, e * 0.55); b.bar([x, 0.07, e * 0.24], [x, 0.30, e * 0.025], 0.02, 0.02, GV2, GV); } for (const y of [0.42, 0.72, 1.02]) b.bolt(0.012, 0x70767a, x, y, 0.047, HP);
+      b.blob(12, 8, function (q, y, z) { const n = 1 + 0.05 * sin(q * 9 + z * 5); return [q * 0.17 * n, y * 0.075, z * 0.27 * n]; }, 0x8a7a55, x, 0.115, -0.30, 0, 0.12 * s, 0, CL); b.cyl(0.02, 0.012, 0.05, 6, 0x7a6b49, x, 0.12, -0.585, HP, 0, 0, CL); }
+    b.box(0.11, 0.13, 0.07, 0x1f2123, 1.12, 1.19, 0, 0, 0, 0, { b: 0.012, clean: true }); b.lathe([[0.075, -0.03], [0.082, 0], [0.075, 0.03], [0, 0.036]], 12, 0xd98a1c, 1.12, 1.32, 0, HP, 0, 0, { g: 0.45, clean: true }); b.lathe([[0.075, -0.03], [0.082, 0], [0.075, 0.03], [0, 0.036]], 12, 0xd98a1c, 1.12, 1.32, 0, -HP, 0, 0, { g: 0.45, clean: true });
+  };
+  // a sandbag, 0.60 by 0.34 by 0.15: filled three quarters, laid flat and beaten, its neck folded under
+  const sandbag = function (b, C, x, y, z, ry, k) {
+    const q = function (t, e) { return Math.sign(t) * Math.pow(Math.abs(t), e); }, f = 1 + 0.05 * sin(k * 3.1); b.at(x, y, z, 0, ry, 0);
+    b.blob(11, 6, function (x, y, z) { const e = Math.abs(x), n = 0.012 * sin(x * 9 + z * 7 + k) + 0.008 * sin(z * 13 + k * 2); return [q(x, 0.62) * 0.305 * f, q(y, 0.75) * (0.086 - 0.024 * e * e) + n * (y > 0 ? 1 : 0.2), q(z, 0.62) * (0.176 - 0.022 * e * e)]; }, dim(C, 0.90 + 0.2 * Math.abs(sin(k * 12.9))), 0, 0.075, 0, 0, 0, 0, CL);
+    b.box(0.032, 0.05, 0.22, dim(C, 0.76), (k % 2 ? 1 : -1) * 0.300 * f, 0.068, 0, 0, 0, 0.3, CL); b.back();
+  };
+  /* A WALL OF THEM w long and n courses high (0.145 each), 0.62 thick: a course laid along it in two rows, the next laid across. */
+  X.sandbags = function (b, o) {
+    const w = o.w || 2.4, n = o.n || 7, C = o.hex || 0x9a8a62; let k = o.seed || 0; b.role("main", "cloth");
+    for (let j = 0; j < n; j++) { const y = j * 0.143, lean = j * 0.006; if (j % 2) { const m = Math.round(w / 0.35); for (let i = 0; i < m; i++) sandbag(b, C, -w / 2 + (i + 0.5) * w / m, y, 0, HP + 0.06 * sin(++k * 5), k); } else { const m = Math.round(w / 0.6); for (let i = 0; i < m; i++) for (const z of [-1, 1]) sandbag(b, C, -w / 2 + (i + 0.5) * w / m, y, z * (0.155 - lean), 0.05 * sin(++k * 7) + (z < 0 ? PI : 0), k); } }
+  };
+
+  // ---------------------------------------------------------------- a street camp
+  // a tarpaulin's own face: the squares it was folded in, paler along the creases
+  const TARP = function (C, nu, nv) { return function (u, v) { const a = Math.abs((u * nu) % 1 - 0.5), c = Math.abs((v * nv) % 1 - 0.5); return a > 0.44 || c > 0.44 ? dim(C, 1.16) : (Math.floor(u * nu) + Math.floor(v * nv)) % 2 ? dim(C, 0.93) : C; }; };
+  const PEG = function (b, x, z, a) { b.rod(x - sin(a) * 0.02, 0.0, z - cos(a) * 0.02, x + sin(a) * 0.05, 0.12, z + cos(a) * 0.05, 0.006, 5, 0x9aa0a6, GV); };
+  /* A TARPAULIN OVER A ROPE between two pairs of poles, pegged out: 2.1 m of it along x, open at +x with its flaps drawn back. */
+  X.campTent = function (b, o) {
+    const C = o.hex == null ? 0x1b3d7a : o.hex, D = dim(C, 0.82), L = 2.1, W = 0.68, H = 1.0, PO = 0x7c8288, RO = 0xb8af98;
+    b.role("main", "cloth");
+    b.cloth(14, 18, function (u, v) {
+      const s = v * 2 - 1, a = Math.abs(s) * 1.16, g = Math.sign(s), m = sin(PI * u), dr = 0.055 * m, wr = 0.012 * sin(u * 24 + a * 3) * Math.min(1, a) + 0.008 * sin(u * 11 - a * 9);
+      if (a <= 1) { const y = (H + 0.025 - dr) * (1 - a), b2 = 0.10 * sin(PI * a) * (0.35 + 0.65 * m); return [(u - 0.5) * (L + 0.08), Math.max(0.014, y - b2 * 0.55 + wr), g * (W * a - b2 * 0.55 + wr * 0.6)]; }
+      return [(u - 0.5) * (L + 0.08), 0.014 + 0.012 * Math.abs(sin(u * 19)), g * (W + (a - 1) * 1.05 + 0.02 * sin(u * 14))];
+    }, TARP(C, 5, 6), CL);
+    b.cloth(8, 6, function (u, v) { const s = u * 2 - 1, y = v * (H - 0.02); return [-L / 2 + 0.02 - 0.05 * sin(PI * v) * (1 - s * s) + 0.012 * sin(u * 16) * (1 - v), Math.max(0.012, y), s * W * (1 - v) * 0.98]; }, TARP(D, 2, 2), CL);
+    for (const s of [-1, 1]) { b.cloth(8, 6, function (u, v) { const k = (1 - v), f = 0.045 * sin(u * 15) * k; return [L / 2 + 0.015 + 0.05 * u + Math.abs(f), Math.max(0.012, v * (H - 0.03)), s * (W * k - u * 0.30 * Math.pow(k, 0.8) * (0.55 + 0.45 * Math.abs(v - 0.45) * 2))]; }, D, CL); b.tube([[L / 2 + 0.0, 0.46, s * 0.40], [L / 2 + 0.11, 0.45, s * 0.27], [L / 2 + 0.09, 0.44, s * 0.18]], 0.007, 5, RO, CL); }
+    b.role("keep", "metal");
+    for (const e of [-1, 1]) {
+      const x = e * (L / 2 - 0.02); for (const s of [-1, 1]) b.rod(x, 0, s * W * 0.95, x, H + 0.05, -s * 0.03, 0.011, 6, PO, GV); b.tor(0.022, 0.006, 5, 8, TAU, RO, x, H - 0.005, 0, 0, HP, 0, CL);
+      b.tube([[x, H + 0.0, 0], [e * (L / 2 + 0.35), H * 0.47, 0.01], [e * (L / 2 + 0.72), 0.07, 0]], 0.0045, 4, RO, CL); PEG(b, e * (L / 2 + 0.72), 0, e * HP); for (const s of [-1, 1]) PEG(b, e * (L / 2 - 0.02), s * (W + 0.14), s > 0 ? 0 : PI);
+    }
+    b.rod(-L / 2, H - 0.012, 0, L / 2, H - 0.012, 0, 0.005, 5, RO, CL);
+    b.cloth(8, 6, function (u, v) { return [-L / 2 + 0.06 + u * (L + 0.34), 0.014 + 0.010 * Math.abs(sin(u * 13 + v * 5)), (v - 0.5) * (2 * W - 0.14)]; }, 0x3a4336, CL);
+    // what is in it: a sleeping bag somebody got out of, a rucksack, a bag of clothes in the mouth
+    b.blob(14, 9, function (x, y, z) { return [x * 0.86, Math.max(-0.4, y) * (0.115 + 0.035 * sin(x * 9)) + 0.065, z * (0.23 + 0.025 * sin(x * 7))]; }, 0x6b2f2a, -0.14, 0.035, -0.21, 0, 0.04, 0, CL); b.blob(9, 7, function (x, y, z) { return [x * 0.14, Math.max(-0.6, y) * 0.07 + 0.045, z * 0.18]; }, 0xb9b3a4, -0.86, 0.04, -0.20, 0, 0, 0, CL);
+    b.blob(10, 8, function (x, y, z) { return [x * 0.24, y * 0.15, z * 0.13]; }, 0x2b2b2e, -0.55, 0.16, 0.22, 0, 0, 0, CL); b.box(0.20, 0.07, 0.17, 0x232327, -0.52, 0.29, 0.21, 0, 0, 0, { b: 0.02, clean: true }); b.blob(11, 8, function (x, y, z) { const r = 1 + 0.09 * sin(x * 8) * cos(z * 7); return [x * 0.20 * r, Math.max(-0.75, y) * 0.12 * r + 0.05, z * 0.16 * r]; }, 0x4d5a6e, 0.72, 0.07, 0.22, 0, 0, 0, CL);
+  };
+  /* THE CAMP'S HOME, a cabin a man stands up in: tarpaulins over a pipe frame, 2.6 by 2.2 m, 1.8 at the eaves, 2.3 at the ridge, the
+     door in the long side at +z with its flaps rolled up and tied; inside it a bed, a crate with a lantern, a chair. city/streetprops_kit.js has the numbers. */
+  X.campCabin = function (b, o) {
+    const C = o.hex == null ? 0x1b3d7a : o.hex, D = dim(C, 0.84), S = dim(C, 0.68), L = 2.6, W = 2.2, E = 1.8, R2 = 2.3, DW = 0.95, DH = 1.78, l = L / 2, w = W / 2, ST = 0x7c8288, RO = 0xb8af98;
+    b.role("main", "cloth");
+    // a wall hung between two corners: slack in the middle, in folds at the foot; out: the side it faces
+    const wall = function (ax, az, bx, bz, ox, oz, n, hex, h) { b.cloth(n, 7, function (u, v) { const q = -0.045 * sin(PI * u) * sin(PI * v) + 0.014 * sin(u * n * 2.3 + ax * 5) * (1 - v) * sin(PI * u); return [ax + (bx - ax) * u + ox * q, 0.012 + v * (h || E), az + (bz - az) * u + oz * q]; }, TARP(hex, Math.max(1, Math.round(n / 3)), 3), CL); };
+    wall(l, -w, -l, -w, 0, -1, 14, C); wall(-l, -w, -l, w, -1, 0, 12, D); wall(l, w, l, -w, 1, 0, 12, D); wall(-l, w, -DW / 2, w, 0, 1, 6, C); wall(DW / 2, w, l, w, 0, 1, 6, C);
+    b.box(DW + 0.02, E - DH + 0.05, 0.012, D, 0, (E + DH) / 2 + 0.02, w, 0, 0, 0, CL);
+    for (const e of [-1, 1]) b.cloth(8, 5, function (u, v) { const z = (u * 2 - 1) * w * (1 - v) * e; return [e * (l - 0.03 * sin(PI * v) * sin(PI * u)), E + v * (R2 - E), -z]; }, D, CL);
+    b.cloth(14, 16, function (u, v) { const s = v * 2 - 1, a = Math.abs(s) * 1.13, m = sin(PI * u), sl = sin(PI * Math.min(1, a)), y = R2 + 0.03 - (R2 - E) * a - 0.05 * sl * (0.4 + 0.6 * m) - 0.03 * m * (1 - a), hang = a > 1 ? (a - 1) * 0.55 : 0; return [(u - 0.5) * (L + 0.16), y - hang + (a > 1 ? 0.014 * sin(u * 31) : 0.006 * sin(u * 13 + a * 5)), Math.sign(s) * (w * Math.min(a, 1.03) + (a > 1 ? 0.012 * sin(u * 31) : 0))]; }, TARP(C, 5, 6), CL);
+    for (const e of [-1, 1]) { const x = e * (DW / 2 + 0.05); b.tube([[x, 0.10, w + 0.055], [x + e * 0.012, 0.6, w + 0.062], [x, 1.1, w + 0.058], [x + e * 0.02, 1.66, w + 0.05], [x + e * 0.02, 1.76, w + 0.02]], [0.052, 0.064, 0.055, 0.062, 0.04], 8, S, CL); for (const y of [0.55, 1.25]) b.tor(0.062, 0.006, 5, 9, TAU, RO, x + e * 0.008, y, w + 0.06, HP, 0, 0, CL); }
+    // the window in the back is mesh, taped round; a patch on the roof
+    b.box(0.72, 0.46, 0.05, 0x1d2124, 0.55, 1.28, -w + 0.01, 0, 0, 0, CL); for (const q of [[0, 0.24, 0.80, 0.05], [0, -0.24, 0.80, 0.05], [-0.375, 0, 0.05, 0.5], [0.375, 0, 0.05, 0.5]]) b.box(q[2], q[3], 0.058, 0x9aa1a4, 0.55 + q[0], 1.28 + q[1], -w + 0.01, 0, 0, 0, CL);
+    b.role("keep", "metal");
+    for (const x of [-1, 1]) for (const z of [-1, 1]) { b.cyl(0.017, 0.017, E, 7, ST, x * (l - 0.04), E / 2, z * (w - 0.04), 0, 0, 0, GV); b.rod(x * (l - 0.04), E, z * (w - 0.04), x * (l - 0.04), R2 - 0.035, 0, 0.015, 6, ST, GV); PEG(b, x * (l + 0.12), z * (w + 0.10), z > 0 ? 0 : PI); b.rod(x * l, E - 0.05, z * w, x * (l + 0.12), 0.1, z * (w + 0.10), 0.004, 4, RO, CL); }
+    for (const z of [-1, 1]) b.rod(-l + 0.03, E, z * (w - 0.04), l - 0.03, E, z * (w - 0.04), 0.015, 6, ST, GV); b.rod(-l + 0.02, R2 - 0.03, 0, l - 0.02, R2 - 0.03, 0, 0.017, 7, ST, GV);
+    for (const x of [-1, 1]) { b.tube([[x * l, R2 - 0.02, 0], [x * (l + 0.45), 1.08, 0], [x * (l + 0.88), 0.08, 0]], 0.0045, 4, RO, CL); PEG(b, x * (l + 0.88), 0, x * HP); }
+    b.box(L - 0.10, 0.012, W - 0.10, 0x3a4336, 0, 0.007, 0, 0, 0, 0, CL);
+    // the bed: a mattress on the ground, a bag thrown open on it, a pillow
+    const bx = -0.3, bz = -0.64; b.box(1.95, 0.17, 0.86, 0x9a9c98, bx, 0.098, bz, 0, 0, 0, { b: 0.035, clean: true }); for (const z of [-1, 1]) b.box(1.90, 0.008, 0.008, 0x6d7276, bx, 0.165, bz + z * 0.425, 0, 0, 0, CL);
+    b.cloth(9, 7, function (u, v) { return [bx - 0.38 + u * 1.32, 0.20 + 0.055 * sin(PI * v) + 0.02 * sin(u * 12 + v * 4) - (Math.abs(v - 0.5) > 0.42 ? 0.06 : 0), bz + 0.03 + (v - 0.5) * 0.80 + 0.02 * sin(u * 8)]; }, function (u) { return u < 0.13 ? 0xa06a4a : 0x6b2f2a; }, CL);
+    b.blob(11, 8, function (x, y, z) { const q = function (t) { return Math.sign(t) * Math.pow(Math.abs(t), 0.6); }; return [q(x) * 0.19, q(y) * 0.06 + 0.012 * sin(z * 6), q(z) * 0.27]; }, 0xc6beac, bx - 0.72, 0.245, bz, 0, 0.12, 0, CL);
+    // a crate on end, a lantern on it
+    for (const q of [[0, 0.17], [0, -0.17]]) for (let i = 0; i < 5; i++) b.box(0.42, 0.10, 0.012, i % 2 ? 0x8a6a48 : 0x7d5f40, 0.98, 0.06 + i * 0.12, -0.62 + q[1], 0, 0, 0, CL); for (const x of [-1, 1]) for (const z of [-1, 1]) b.box(0.03, 0.6, 0.03, 0x6e5236, 0.98 + x * 0.195, 0.3, -0.62 + z * 0.15, 0, 0, 0, CL); b.box(0.42, 0.014, 0.34, 0x8a6a48, 0.98, 0.603, -0.62, 0, 0, 0, CL);
+    b.lathe([[0.075, 0.61], [0.075, 0.635], [0.05, 0.65], [0.044, 0.665]], 10, 0x2b2d30, 0.98, 0, -0.62, 0, 0, 0, P); b.lathe([[0.044, 0.665], [0.054, 0.71], [0.044, 0.775]], 10, 0xffe0a0, 0.98, 0, -0.62, 0, 0, 0, CL); b.lathe([[0.054, 0.775], [0.05, 0.795], [0.022, 0.815], [0, 0.82]], 10, 0x2b2d30, 0.98, 0, -0.62, 0, 0, 0, P); b.tube(arc(0.98, 0.79, -0.62, 0.062, 0, PI, 7), 0.0035, 4, 0x8d9397, GV);
+    // a folding chair, a holdall, water
+    const sx = 0.72, sz = 0.40; for (const e of [-1, 1]) { b.rod(sx + e * 0.22, 0.01, sz - 0.21, sx + e * 0.22, 0.46, sz + 0.19, 0.010, 6, ST, GV); b.rod(sx + e * 0.22, 0.01, sz + 0.21, sx + e * 0.22, 0.46, sz - 0.19, 0.010, 6, ST, GV); b.rod(sx + e * 0.22, 0.46, sz + 0.19, sx + e * 0.22, 0.86, sz + 0.28, 0.010, 6, ST, GV); }
+    b.cloth(5, 4, function (u, v) { return [sx + (u - 0.5) * 0.44, 0.455 - 0.045 * sin(PI * u), sz - 0.19 + v * 0.38]; }, 0x2f4a6b, CL); b.cloth(5, 4, function (u, v) { return [sx + (u - 0.5) * 0.44, 0.56 + v * 0.29, sz + 0.215 + v * 0.063 + 0.04 * sin(PI * u)]; }, 0x2f4a6b, CL);
+    b.blob(13, 9, function (x, y, z) { const q = 1 + 0.05 * sin(x * 13); return [x * 0.33, Math.max(-0.85, y) * 0.17 * q, z * 0.17 * q]; }, 0x2b2b2e, -0.93, 0.15, 0.74, 0, 0, 0, CL); b.tube(arc(-0.93, 0.29, 0.74, 0.10, 0, PI, 6), 0.010, 5, 0x3b3b40, CL);
+    for (const d of [0, 0.23]) { const x = -0.36 + d; b.slab(round(0.17, 0.17, 0.035, 2), 0.24, 0x9cc3d4, x, 0.13, 0.85, HP, 0, 0, { g: 0.4 }); b.lathe([[0.07, 0.25], [0.022, 0.30], [0.022, 0.32]], 9, 0x9cc3d4, x, 0, 0.85, 0, 0, 0, { g: 0.4 }); b.cyl(0.024, 0.024, 0.022, 9, 0x2a62a8, x, 0.328, 0.85, 0, 0, 0, PL); }
+  };
 })();

@@ -676,10 +676,12 @@
   // Local frame for every kind: origin on the footway surface, +z faces the
   // WALK (the building side; where a person stands to use it), -z the road.
   let _kerbKit = null;
+  const PARASOLS = [{ hex: 0x96332e }, { hex: 0x2f6040 }, { hex: 0x274f7a }, { hex: 0xd8cfb8 }];
   function kerbKit() {
     if (_kerbKit) return _kerbKit;
     const K = {};      // (the things themselves: world/propmodels.js)
-    for (const k of ["hydrant", "mailbox", "bin", "meter", "bench", "grate", "busPole", "bikerack", "propane", "bistroTable", "bistroChair"]) K[k] = CBZ.propKind(k);
+    for (const k of ["hydrant", "mailbox", "bin", "meter", "bench", "grate", "busPole", "bikerack", "propane", "bistroTable", "bistroChair", "aframe", "busShelter", "cone"]) K[k] = CBZ.propKind(k);
+    PARASOLS.forEach(function (c, i) { K["parasol" + i] = CBZ.propKind("parasol", c); });
     K.newsVariants = CBZ.PROP_MODELS.newsbox.n; for (let v = 0; v < K.newsVariants; v++) K["newsbox" + v] = CBZ.propKind("newsbox", { v: v });
     _kerbKit = K;
     return K;
@@ -3222,17 +3224,13 @@
     }
 
     // ----- A-FRAME SIDEWALK BOARD: two framed ad panels, hinged at the top ---
-    const aFrameWoodM = smat(0x3b2f24);
     function aFrameSign(x, z, yaw, ad, y) {
       const g = new THREE.Group(); g.position.set(x, y || 0, z); g.rotation.y = yaw;
       const panelG = geo("aframePanel2", () => new THREE.PlaneGeometry(0.56, 0.78));
-      const railG = geo("aframeRail", () => new THREE.BoxGeometry(0.035, 0.98, 0.03));
-      const barG = geo("aframeBar", () => new THREE.BoxGeometry(0.62, 0.035, 0.03));
+      kitMesh(g, "aframe");
       for (const s of [1, -1]) {
         const lean = -0.2 * s;
         const leaf = new THREE.Group(); leaf.position.set(0, 0.93, 0); leaf.rotation.x = lean; g.add(leaf);
-        for (const lx of [-0.3, 0.3]) { const r = new THREE.Mesh(railG, aFrameWoodM); r.position.set(lx, -0.47, s * 0.0); leaf.add(r); }
-        for (const ly of [-0.05, -0.9]) { const bb = new THREE.Mesh(barG, aFrameWoodM); bb.position.set(0, ly, 0); leaf.add(bb); }
         const face = new THREE.Mesh(panelG, adMatFor(ad, { portrait: true }));
         face.position.set(0, -0.47, s * 0.028); face.rotation.y = s > 0 ? 0 : Math.PI;
         face.userData.adBoard = true; face.userData.dynamic = true;
@@ -3266,9 +3264,6 @@
     }
 
     // ----- PATIO SET: bistro table, two chairs, a parasol --------------------
-    const UMBRELLA = [0xb8423c, 0x3f7a4a, 0x2d5f8f, 0xc28f2c].map(function (c) {
-      const m = new THREE.MeshLambertMaterial({ color: c, side: THREE.DoubleSide }); m._shared = true; return m;
-    });
     function patioSet(x, z, yaw, y) {
       y = y || 0;
       const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = yaw;
@@ -3285,18 +3280,10 @@
           CBZ.propRegisterSeat(x + cx * cy + cz * sy, y, z - cx * sy + cz * cy, yaw + face, "patio", null, { cushion: 0.465, floorBelow: 0 });
         }
       }
-      // parasol: pole through the table, eight-panel canopy (seen from below
-      // too, so double-sided), a finial
-      const pole = new THREE.Mesh(geo("umbPole2", () => new THREE.CylinderGeometry(0.02, 0.02, 2.3, 6)), smat(0xb9bdc0));
-      pole.position.y = 1.15; g.add(pole);
-      const canopy = new THREE.Mesh(geo("umbTop2", () => new THREE.ConeGeometry(1.15, 0.38, 8, 1, true)),
-        UMBRELLA[((CBZ.hash01 ? CBZ.hash01(x, z, 0x77) : 0.5) * UMBRELLA.length) | 0]);
-      canopy.position.y = 2.12; canopy.castShadow = true; g.add(canopy);
-      const fin = new THREE.Mesh(geo("umbFinial", () => new THREE.SphereGeometry(0.035, 6, 4)), smat(0xb9bdc0));
-      fin.position.y = 2.33; g.add(fin);
+      const top = kitMesh(g, "parasol" + (((CBZ.hash01 ? CBZ.hash01(x, z, 0x77) : 0.5) * PARASOLS.length) | 0));
       root.add(g);
       city.streetProps.push({ x, z, type: "patio" });   // soft furniture, no collider
-      breakable(g, "patio", x, z, { kinds: [[canopy, "plastic"], [pole, "metal"]] });
+      breakable(g, "patio", x, z, { kinds: [[top[0], "metal"], [top[1], "plastic"]] });
       return g;
     }
 
@@ -3331,20 +3318,12 @@
     // ----- BUS SHELTER: brushed-aluminium frame, tinted roof with fascia,
     // glass back and one glass end, an ad lightbox on the other end, a real
     // bench inside, the stop's flag sign on a pole at the kerb end ---------
-    const shelterAluM = smat(0x8e959b), shelterRoofM = smat(0x3a4046);
     const glassM = new THREE.MeshLambertMaterial({ color: 0xa9c7d6, transparent: true, opacity: 0.22, depthWrite: false });
     glassM._shared = true;
     function busShelter(x, z, yaw, y) {
       y = y || 0;
       const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = yaw;
-      const postG = geo("shelterPost2", () => new THREE.BoxGeometry(0.08, 2.3, 0.08));
-      for (const px of [-1.75, 1.75]) for (const pz of [-0.62, 0.55]) { const p = new THREE.Mesh(postG, shelterAluM); p.position.set(px, 1.15, pz); g.add(p); }
-      const roof = new THREE.Mesh(geo("shelterRoof2", () => new THREE.BoxGeometry(3.9, 0.05, 1.6)), shelterRoofM);
-      roof.position.set(0, 2.36, -0.03); roof.castShadow = true; g.add(roof);
-      const fasciaG = geo("shelterFascia", () => new THREE.BoxGeometry(3.94, 0.16, 0.05));
-      for (const fz of [-0.84, 0.78]) { const f = new THREE.Mesh(fasciaG, shelterAluM); f.position.set(0, 2.32, fz); g.add(f); }
-      const railG = geo("shelterRail", () => new THREE.BoxGeometry(3.5, 0.05, 0.05));
-      for (const ry of [0.18, 2.2]) { const r = new THREE.Mesh(railG, shelterAluM); r.position.set(0, ry, -0.62); g.add(r); }
+      kitMesh(g, "busShelter");
       let back = null, endGlass = null;
       if (CBZ.addBreakableGlass) {
         const bRecs = CBZ.addBreakableGlass(g, {
@@ -3371,9 +3350,7 @@
           CBZ.propRegisterSeat(x + lx * cy + (-0.31) * sy, y, z - lx * sy + (-0.31) * cy, yaw, "bench", null, { cushion: 0.46, floorBelow: 0 });
         }
       }
-      // ad lightbox on the +x end: aluminium case, a poster on each face
-      const box = new THREE.Mesh(geo("shelterAdBox", () => new THREE.BoxGeometry(0.12, 1.85, 1.2)), shelterAluM);
-      box.position.set(1.8, 1.2, -0.04); g.add(box);
+      // a poster on each face of the case at the +x end
       const pick = pickAd(x, z, { allowWanted: false });
       const adM = adMatFor(pick.ad, { portrait: true });
       const adG = geo("shelterAd2", () => new THREE.PlaneGeometry(1.06, 1.7));
@@ -4333,23 +4310,14 @@
     const camps = CBZ.cityCamps = [];
     const campFires = [];                 // {flame, smoke, y0, ph} — flicker-driven below
     const GY = 0.09;                      // pavement top (sidewalk 0.08 / lot pad 0.10)
-    // ridge tent: a 3-sided prism (apex up, flat base on the pavement)
-    const tentG = geo("campTent", () => {
-      const t = new THREE.CylinderGeometry(1.0, 1.0, 2.1, 3, 1, false, Math.PI / 2);
-      t.rotateZ(Math.PI / 2);             // ridge runs along local x
-      t.translate(0, 0.5, 0);             // base edge sits at y=0
-      return t;
-    });
-    const flapG = geo("campFlap", () => new THREE.PlaneGeometry(0.55, 0.75));
     // PROPS_PURPOSE: sized so a ~1.8u character actually FITS lying on it —
     // these register as "bedroll" beds (vagrants sleep here; so can you).
     const cardG = geo("campCard", () => new THREE.BoxGeometry(0.95, 0.025, 1.9));
-    const barrelG = geo("campBarrel", () => new THREE.CylinderGeometry(0.34, 0.3, 0.95, 8));
     const emberG = geo("campEmber", () => new THREE.CircleGeometry(0.27, 8));
     const poolGeo = geo("campPool", () => new THREE.CircleGeometry(2.0, 12));
     const TARP_HEX = [0x0f2a5c, 0x26361e, 0x35383e];  // blue tarp, army surplus, grey sheet (dark: this light model lifts them a lot)
     const TARPS = TARP_HEX.map(function (c) { return smat(c); });
-    const flapM = smat(0x191c21), cardM = smat(0xa8895c), rustM = smat(0x5e3422);
+    const cardM = smat(0xa8895c);
     const emberM = smat(0xff7a22, { emissive: 0xff7a22, ei: 0.95 }); // the coals burn day & night
     // ONE warm pool material for every camp → flickering them all is a single write
     const firePoolM = new THREE.MeshBasicMaterial({ color: 0xff9a3c, transparent: true, opacity: 0, depthWrite: false });
@@ -4368,47 +4336,6 @@
     const smokeTexS = puffTex("rgba(205,210,220,0.8)", "rgba(205,210,220,0)");
 
     // Open-frame wire shopping cart: perimeter top/bottom rails + corner struts + caster wheels + tarp bundle
-    const cartM = smat(0x9aa0a8);
-    function shoppingCart(x, z, yaw) {
-      const g = new THREE.Group(); g.position.set(x, GY, z); g.rotation.y = yaw;
-      // the nesting wire cart from city/streetprops_kit.js (tapered wire
-      // basket, child seat, chassis on casters, gripped handle); the old
-      // one was a white box frame of 0.035 m bars
-      const KC = CBZ.streetPropKit && CBZ.streetHW ? (function () { try { return CBZ.streetPropKit.cart(); } catch (e) { return null; } })() : null;
-      if (KC) {
-        const cm = new THREE.Mesh(KC, CBZ.streetHW.hardwareMaterial(false)); cm.castShadow = true; g.add(cm);
-        const bag = new THREE.Mesh(geo("cartBag", () => new THREE.IcosahedronGeometry(0.28, 1)), TARPS[(rng() * TARPS.length) | 0]);
-        bag.position.set(0.04, 0.98, 0); bag.scale.set(1.25, 0.72, 0.85); g.add(bag);
-        const bag2 = new THREE.Mesh(geo("cartBag", () => new THREE.IcosahedronGeometry(0.28, 1)), smat(0x1c1d20));
-        bag2.position.set(0.05, 0.3, 0); bag2.scale.set(0.9, 0.35, 0.6); g.add(bag2);
-        root.add(g);
-        city.streetProps.push({ x, z, type: "cart" });
-        return;
-      }
-      const railX = geo("cartRailX", () => new THREE.BoxGeometry(0.84, 0.035, 0.035));
-      const railZ = geo("cartRailZ", () => new THREE.BoxGeometry(0.035, 0.035, 0.56));
-      const postG = geo("cartPost", () => new THREE.BoxGeometry(0.035, 0.88, 0.035));
-      for (const ry of [0.54, 0.78, 1.00]) {
-        for (const sz of [-0.27, 0.27]) { const m = new THREE.Mesh(railX, cartM); m.position.set(0, ry, sz); g.add(m); }
-        for (const sx of [-0.41, 0.41]) { const m = new THREE.Mesh(railZ, cartM); m.position.set(sx, ry, 0); g.add(m); }
-      }
-      for (const sx of [-0.40, 0.40]) for (const sz of [-0.26, 0.26]) {
-        const p = new THREE.Mesh(postG, cartM); p.position.set(sx, 0.56, sz); g.add(p);
-      }
-      const tray = new THREE.Mesh(geo("cartTray", () => new THREE.BoxGeometry(0.76, 0.03, 0.50)), cartM);
-      tray.position.y = 0.24; g.add(tray);
-      const bar = new THREE.Mesh(geo("cartBar", () => new THREE.CylinderGeometry(0.025, 0.025, 0.60, 8)), flapM);
-      bar.rotation.x = Math.PI / 2; bar.position.set(-0.50, 1.03, 0); g.add(bar);
-      const wheelG = geo("cartCaster", () => { const w = new THREE.CylinderGeometry(0.06, 0.06, 0.035, 8); w.rotateX(Math.PI / 2); return w; });
-      for (const sx of [-0.34, 0.34]) for (const sz of [-0.24, 0.24]) {
-        const w = new THREE.Mesh(wheelG, flapM); w.position.set(sx, 0.06, sz); g.add(w);
-      }
-      const bag = new THREE.Mesh(geo("cartBag", () => new THREE.IcosahedronGeometry(0.28, 1)), TARPS[(rng() * TARPS.length) | 0]);
-      bag.position.set(0.04, 0.84, 0); bag.scale.set(1.15, 0.72, 0.88); g.add(bag);
-      root.add(g);
-      city.streetProps.push({ x, z, type: "cart" });
-    }
-
     // the camp's shelter at p (on the pavement), its door turned to yaw: its
     // two meshes, its walls as colliders round the open doorway, a camera lid
     // under its roof, its mattress a bed
@@ -4492,40 +4419,20 @@
           try { geo = CBZ.streetPropKit.shelter(TARP_HEX[TARPS.indexOf(tarpM)]); } catch (e) { geo = null; }
           if (geo) { campShelter(geo, SHK, at(tOff + shT, 0.12 + SHK.D / 2), Math.atan2(F.nx, F.nz)); continue; }
         }
-        const KT = CBZ.streetPropKit ? (function () { try { return CBZ.streetPropKit.tent(); } catch (e) { return null; } })() : null;
-        let tent;
-        if (KT) {
-          // poles, sagging tarp, guy lines and pegs, ground sheet, the door
-          // end open with its flaps tied back and a bedroll inside
-          tent = new THREE.Group();
-          tent.position.set(p.x, GY, p.z); tent.rotation.y = tyaw + (fs > 0 ? 0 : Math.PI);
-          const KTc = CBZ.streetPropKit.tent(TARP_HEX[TARPS.indexOf(tarpM)]);
-          const tm = new THREE.Mesh(KTc.tarp, CBZ.streetHW.hardwareMaterial(false)); tm.castShadow = true; tent.add(tm);
-          const gm = new THREE.Mesh(KT.gear, CBZ.streetHW.hardwareMaterial(false)); gm.castShadow = true; tent.add(gm);
-          root.add(tent);
-          const col = solidCollider(p.x, p.z, 0.8, tent); breakable(tent, "tent", p.x, p.z, { cols: [col], keep: [gm] });
-          continue;
-        } else {
-          tent = new THREE.Mesh(tentG, tarpM);
-          tent.position.set(p.x, GY, p.z); tent.rotation.y = tyaw;
-          tent.castShadow = true; root.add(tent);
-          const fp = at(tt + fs * 1.04, band);
-          const flap = new THREE.Mesh(flapG, flapM);
-          flap.position.set(fp.x, GY + 0.42, fp.z);
-          flap.rotation.y = F.tx ? (fs > 0 ? Math.PI / 2 : -Math.PI / 2) : (fs > 0 ? 0 : Math.PI);
-          root.add(flap);
-        }
-        solidCollider(p.x, p.z, 0.8, tent);
+        const tent = new THREE.Group(), K = CBZ.streetPropKit.tent(TARP_HEX[TARPS.indexOf(tarpM)]), HM = CBZ.streetHW.hardwareMaterial(false);
+        tent.position.set(p.x, GY, p.z); tent.rotation.y = tyaw + (fs > 0 ? 0 : Math.PI);
+        const tm = new THREE.Mesh(K.tarp, HM), gm = new THREE.Mesh(K.gear, HM); tm.castShadow = gm.castShadow = tm.receiveShadow = gm.receiveShadow = true; tent.add(tm, gm);
+        root.add(tent);
+        breakable(tent, "tent", p.x, p.z, { cols: [solidCollider(p.x, p.z, 0.8, tent)], keep: [gm] });
       }
       // the FIRE BARREL out in front of the tents — strictly off the street
       const bp = at(tOff + (rng() - 0.5) * 1.4, 2.0);
       // a ribbed, rusted 55-gallon drum with vent holes, a grill bar and
       // charred wood in it (city/streetprops_kit.js); the coals sit on its ash
-      const KB = CBZ.streetPropKit && CBZ.streetHW ? (function () { try { return CBZ.streetPropKit.barrel(); } catch (e) { return null; } })() : null;
-      const barrel = KB ? new THREE.Mesh(KB, CBZ.streetHW.hardwareMaterial(false)) : new THREE.Mesh(barrelG, rustM);
-      barrel.position.set(bp.x, GY + (KB ? 0 : 0.48), bp.z); barrel.castShadow = true; root.add(barrel);
+      const barrel = new THREE.Mesh(CBZ.streetPropKit.barrel(), CBZ.streetHW.hardwareMaterial(false));
+      barrel.position.set(bp.x, GY, bp.z); barrel.castShadow = true; root.add(barrel);
       const ember = new THREE.Mesh(emberG, emberM);
-      ember.rotation.x = -Math.PI / 2; ember.position.set(bp.x, GY + (KB ? 0.785 : 0.93), bp.z); root.add(ember);
+      ember.rotation.x = -Math.PI / 2; ember.position.set(bp.x, GY + 0.785, bp.z); root.add(ember);
       const flame = new THREE.Sprite(flameM);
       flame.position.set(bp.x, GY + 1.28, bp.z); flame.scale.set(0.55, 0.7, 1); root.add(flame);
       // each wisp owns its material so it can FADE as it rises (≤3 mats total)
@@ -4569,10 +4476,9 @@
       }
       // a loaded SHOPPING CART parked at the end of the row (clear of curb/road)
       const cp = at(tOff + ((rng() < 0.5 && !SHK) ? -1 : 1) * 3.4, 1.65 + rng() * 0.35);
-      const cartYaw = rng() * 6.28, moves = !!(CBZ.campTrolley && CBZ.streetPropKit && CBZ.streetHW);
-      if (moves) rng(); else shoppingCart(cp.x, cp.z, cartYaw);      // (city/trolley.js pushes it; the draw is the baked one's tarpaulin)
+      const cartYaw = rng() * 6.28; rng();      // (city/trolley.js pushes it)
       const cc = at(tOff, 1.0);
-      camps.push({ x: cc.x, z: cc.z, r: 3.6, cart: moves ? { x: cp.x, z: cp.z, yaw: cartYaw, tx: F.tx, tz: F.tz } : null });      // (tx, tz: along the wall)        // anchor: vagrants/cops read this
+      camps.push({ x: cc.x, z: cc.z, r: 3.6, cart: { x: cp.x, z: cp.z, yaw: cartYaw, tx: F.tx, tz: F.tz } });      // (tx, tz: along the wall)        // anchor: vagrants/cops read this
       city.streetProps.push({ x: cc.x, z: cc.z, type: "camp" });
       return true;
     }
