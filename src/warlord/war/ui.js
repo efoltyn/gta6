@@ -165,6 +165,9 @@
   #wuEnd{position:fixed;inset:0;z-index:86;display:none;align-items:center;justify-content:center;background:rgba(8,6,4,.72);
     backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);color:#f4ecd8}
   #wuEnd.on{display:flex}
+  /* the triumph is worth watching: the page stands to one side of it */
+  #wuEnd.tri{background:none;backdrop-filter:none;-webkit-backdrop-filter:none;justify-content:flex-end;align-items:flex-end;padding:14px;pointer-events:none}
+  #wuEnd.tri .box{pointer-events:auto}
   #wuEnd .box{width:min(520px,calc(100% - 28px));padding:26px 24px}
   #wuEnd h2{margin:0 0 4px;font:800 clamp(30px,6vw,46px)/1 "Cinzel",Georgia,serif;letter-spacing:.08em}
   .wu-paper{margin:2px 0 12px;padding:12px 14px;border-radius:3px;background:linear-gradient(100deg,#e6d6ac,#d8c492);color:#2b1c0c;font:600 18px/1.3 "Cormorant Garamond",Georgia,serif;box-shadow:inset 0 0 18px rgba(90,55,15,.35)}
@@ -762,12 +765,12 @@
     if (!endEl) return;
     paused = true; paintClock();
     const L = AGE().goal(G).map(function (t) { return M.towns[t].name; }), F = G.factions[P], cap = M.factions[P - 1].capital;
-    if (cap >= 0) Vw().focus(M.towns[cap].tile);
+    if (cap >= 0) Vw().focus(M.towns[cap].tile, 9);
     endEl.innerHTML = '<div class="box wu-panel"><h2 class="win">THE WAR IS WON</h2>' +
       '<p>' + esc(L.length > 1 ? L.slice(0, -1).join(", ") + " and " + L[L.length - 1] : L[0]) + (L.length > 1 ? " belong" : " belongs") + ' to ' + esc(F.name) + '.</p>' + storyHtml(8) +
       '<div class="wu-verbs"><button class="wu-v hot" id="wuHome">GO HOME</button><button class="wu-v" id="wuOn">KEEP FIGHTING</button></div></div>';
-    endEl.classList.add("on");
-    endEl.querySelector("#wuOn").onclick = function () { endEl.classList.remove("on"); setPaused(false); };
+    endEl.classList.add("on", "tri");
+    endEl.querySelector("#wuOn").onclick = function () { endEl.classList.remove("on", "tri"); setPaused(false); };
     endEl.querySelector("#wuHome").onclick = function () { UI.stop(); UI.menu(); };
   }
   function battleCard(e) {
@@ -949,6 +952,7 @@
   function endGame() {
     if (!G || !G.over || !endEl) return;
     paused = true; paintClock();
+    endEl.classList.remove("tri");
     const won = G.over.win === P;
     const st = S().stats(G, P), F = G.factions[P];
     const winner = G.over.win ? G.factions[G.over.win] : null;
