@@ -315,9 +315,6 @@
     p.alarmed = 8; p.fear = Math.min(10, (p.fear || 0) + 2);
     CBZ.city.addCash(pay);
     CBZ.city.big("EXTORTED + " + money(pay));
-    // The payout can precede the next wardrobe tick on a newly boarded
-    // vessel. Remove only pieces that actually changed hands.
-    if (vals.length && p._bling) CBZ.cityBlingResyncPed?.(p);
     if (CBZ.citySayTopic) CBZ.citySayTopic(p, "mugged", { force: true });
     if (CBZ.cityRelShift) CBZ.cityRelShift(p, "extorted");
     CBZ.cityAlarm(p.pos.x, p.pos.z, 16, 1, CBZ.city.playerActor);

@@ -206,7 +206,7 @@ const cyl = (parent, r, len, m, x, y, z, rx, ry, rz) => { const o = new T.Mesh(n
   CBZ.gunReloadPose = () => reloadP >= 0 ? { active: true, p: reloadP, style: CBZ._style || "mag" } : { active: false };
   const armSrc = `
     const THREE = window.THREE; const CBZ = window.CBZ;
-    const mat = { skin: new THREE.MeshLambertMaterial() };
+    const mat = { skin: new THREE.MeshLambertMaterial() }, lookMat = (m) => m;
     const camera = new THREE.Group(); CBZ.camera = camera;
     const vm = new THREE.Group(); camera.add(vm);
     const gun = new THREE.Group();
@@ -214,7 +214,7 @@ const cyl = (parent, r, len, m, x, y, z, rx, ry, rz) => { const o = new T.Mesh(n
     let ddT = -1; const fps = { weapon: 0 }; const WEAPONS = [];
     let punchT = 0, vmPunch = 0, guardK = 0;
     const fistT = [{ vis: false }, { vis: false }];
-  ` + block(FPS, "  const FPH = CBZ.fpHands || null;", "  /* EVERY GUN IS BUILT WHEN IT IS FIRST NEEDED")
+  ` + block(FPS, "  const WRIST_LIM = ", "  const weaponModels = new Array") + block(FPS, "  const FPH = CBZ.fpHands || null;", "  /* EVERY GUN IS BUILT WHEN IT IS FIRST NEEDED")
     + block(FPS, "  const fists = new THREE.Group();", "  vm.add(gun, fists, fpArms);")
     + `  vm.add(gun, fists, fpArms); fists.visible = false;`
     + block(FPS, "  /* ---- THE ARMS, SOLVED EVERY FRAME", "  let aimHeld = false;")
@@ -612,7 +612,7 @@ console.log("COCKPIT (the pilot's hands on stick / yoke / throttle)");
 console.log("DRIVING (hands on the rim through full lock)");
 {
   const PC = read("src/city/playercars.js");
-  const src = "const THREE = window.THREE; const CBZ = window.CBZ;" + block(PC, "  const WHEEL_POSE =", "  /* shadeCabin") + "return CBZ.carCabinHands;";
+  const src = "const THREE = window.THREE; const CBZ = window.CBZ;" + block(PC, "  const WHEEL_POSE =", "  /* ====") + "return CBZ.carCabinHands;";
   const make = vm.runInContext("(function(){" + src + "})()", ctx);
   // the cabin dresses itself off the live body (fphands.dressOf), never off
   // the rig's painted atlas materials: a sleeved body, then the colours checked
@@ -658,7 +658,7 @@ console.log("HANDS ON THE LEDGE (fpPlants -> poseFpArms)");
 {
   const src = `
     const THREE = window.THREE; const CBZ = window.CBZ;
-    const mat = { skin: new THREE.MeshLambertMaterial() };
+    const mat = { skin: new THREE.MeshLambertMaterial() }, lookMat = (m) => m;
     const camera = new THREE.Group(); CBZ.camera = camera;
     const vm = new THREE.Group(); camera.add(vm);
     vm.position.set(0.12, -0.30, -0.66);
@@ -670,7 +670,7 @@ console.log("HANDS ON THE LEDGE (fpPlants -> poseFpArms)");
       { x: 0.10, y: -0.12, z: 0.20, roll: 0.9, bend: -0.2, vis: true, curl: "relaxed", hook: 0 },
       { x: -0.30, y: -0.14, z: 0.22, roll: 0.9, bend: -0.2, vis: true, curl: "relaxed", hook: 0 },
     ];
-  ` + block(FPS, "  const FPH = CBZ.fpHands || null;", "  /* EVERY GUN IS BUILT WHEN IT IS FIRST NEEDED")
+  ` + block(FPS, "  const WRIST_LIM = ", "  const weaponModels = new Array") + block(FPS, "  const FPH = CBZ.fpHands || null;", "  /* EVERY GUN IS BUILT WHEN IT IS FIRST NEEDED")
     + block(FPS, "  const fists = new THREE.Group();", "  vm.add(gun, fists, fpArms);")
     + `  vm.add(gun, fists, fpArms); fists.visible = true; vm.visible = true;`
     + block(FPS, "  /* ---- HANDS ON THE LEDGE, DOWN THE LENS", "  /* ---- THE ARMS, SOLVED EVERY FRAME")

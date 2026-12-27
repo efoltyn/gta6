@@ -295,6 +295,9 @@
     let m;
     if ((m = /^at:([-\d.]+),([-\d.]+),([-\d.]+):([-\d.]+),([-\d.]+),([-\d.]+)$/.exec(cam))) {
       c.position.set(+m[1], +m[2], +m[3]); c.lookAt(+m[4], +m[5], +m[6]);
+    } else if ((m = /^kit:(.+)$/.exec(cam)) && L.kit && L.kit.cam && (m = L.kit.cam(W, m[1]))) {      // (a cam only the kit can place: a corner of a room)
+      if (m.fov) { c.fov = m.fov; c.updateProjectionMatrix(); }
+      c.position.set(m.pos[0], m.pos[1], m.pos[2]); c.lookAt(m.look[0], m.look[1], m.look[2]);
     } else {
       let subj = W.subjects();
       if ((m = /^follow:(\w[\w-]*)/.exec(cam))) { const h = W.get(m[1]); if (h && h.obj) subj = [h.obj]; cam = "3q"; }

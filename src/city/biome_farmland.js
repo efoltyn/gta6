@@ -1176,7 +1176,7 @@
         }
       }
     }
-    buildInstanced(CBZ.propModel("roundBale"), CBZ.propMaterial(), baleMats, true);
+    { const bales = buildInstanced(CBZ.propModel("roundBale"), CBZ.propMaterial(), baleMats, true); if (bales) CBZ.propFar(bales); }
 
     // scarecrows: cross post + straw head, in a few cropped parcels
     let scareCount = 0;

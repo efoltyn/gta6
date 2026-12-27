@@ -78,6 +78,7 @@
     saetta: "coupe2", lido: "coupe2", obelisk: "state4", massiv: "rover4",
     spinnaker: "yacht4", schwinge: "sport2", menhir: "lounge4",
     couronne: "coupe2", artiglio: "coupe2", halcyon: "coupe2",
+    maratona: "coupe2", meridian: "coupe2",
     ferrari: "coupe2", enzo: "coupe2", aventador: "coupe2", veyron: "coupe2",
     porsche: "coupe4", muscle: "coupe4", lowrider: "coupe4",
     "tesla-s": "sedan5", kanzler: "salon4", vista: "sedan5", "tesla-3": "sedan5", "tesla-y": "sedan5", hatch: "sedan5",

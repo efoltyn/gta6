@@ -60,7 +60,7 @@
             for (const e of [-1, 1]) S.quoins(s * wa + e * ww / 2, wd, e, 1, 0.62, plate - 0.1, 0.36, 0.5, 0.05, "plain", stone);
             for (const y of [[-0.25, P.base(0.85, 0.1), EK.shade(stone, 0.9), "ashlar"], [plate - 0.3, P.cornice(0.24, 0.16), stone, "plain"]].concat(Array.from({ length: st - 1 }, (_, k) => [(k + 1) * FH - 0.12, P.string(0.2, 0.09), stone, "plain"]))) S.sweep([[s * wa - ww / 2, 0], [s * wa - ww / 2, wd], [s * wa + ww / 2, wd], [s * wa + ww / 2, 0]], y[0], y[1], y[3], y[2]);
             S.turn(s * wa, wd, 0, function () { H.bay(EK.plan.canted(0, bw, 1.15, 0.8), { k0: 0, k1: Math.min(1, st - 1), lay: "ashlar", col: stone, trim: stone, frame: LEAD, sill: 0.75, head: Math.min(FH - 0.45, 2.7), nx: 3, ny: 5, pier: 0.2, roof: "deck", balus: true, cornice: 0.24, panel: true }); });
-            if (st > 2) { const h = { t0: s * wa - 0.9, t1: s * wa + 0.9, y0: 2 * FH + 0.95, y1: 2 * FH + Math.min(FH - 0.45, 2.7) }; S.box(h.t0, h.t1, h.y0, h.y1, wd - 0.02, wd + 0.012, "plain", 0x20272c, "k"); H.mullions({ t0: h.t0, t1: h.t1, y0: h.y0, y1: h.y1 }, wd + 0.1, stone, { d: 0.09 }); S.surround(h, wd, 0.15, 0.09, stone, { sill: true }); const q = S.world(s * wa, (h.y0 + h.y1) / 2, wd + 0.014); if (S.pane) S.pane(q[0], q[1], q[2], 1.7, h.y1 - h.y0 - 0.1, S.f.nx, S.f.nz); }
+            if (st > 2) { const h = { t0: s * wa - 0.9, t1: s * wa + 0.9, y0: 2 * FH + 0.95, y1: 2 * FH + Math.min(FH - 0.45, 2.7) }; S.glass([[h.t0, h.y0], [h.t1, h.y0], [h.t1, h.y1], [h.t0, h.y1]], wd + 0.012, "glassw"); H.mullions({ t0: h.t0, t1: h.t1, y0: h.y0, y1: h.y1 }, wd + 0.1, stone, { d: 0.09 }); S.surround(h, wd, 0.15, 0.09, stone, { sill: true }); const q = S.world(s * wa, (h.y0 + h.y1) / 2, wd + 0.014); if (S.pane) S.pane(q[0], q[1], q[2], 1.7, h.y1 - h.y0 - 0.1, S.f.nx, S.f.nz); }
           }
           // the storeyed porch: an open arch below, an oriel above, its own gable
           const ph = Math.min(top, 2 * FH + 0.4), ah = { t0: -1.15, t1: 1.15, y0: -1, y1: 2.95, arch: 0.62, rev: 0.4 }, up = { t0: -1.15, t1: 1.15, y0: FH + 0.75, y1: FH + Math.min(FH - 0.45, 2.7) };
@@ -83,7 +83,7 @@
 
       // ---- the smaller house: oak framing over masonry, a great gable to the street
       const side = ctx.hash(0x3a07) < 0.5 ? -1 : 1, wide = W >= 8.8, gw = wide ? Math.min(W / 2 - 1.65, 5) : W, ga = wide ? side * (W / 2 - gw / 2 - 0.02) : 0, gd = 0.55, jet = st > 1 ? 0.28 : 0, plaster = spec.plaster || pk(0x3a08, [0xe4dac2, 0xded2b8, 0xe6e0d0]), framed = st > 1 && spec.walls !== "stone" || spec.walls === "timber";
-      H.set({ low: true, reach: { f: 2.3, r: 0.55, l: 0.55, b: 0.55 }, rise: 4 });
+      H.set({ low: true, reach: { f: 2.3, r: 0.88, l: 0.88, b: 0.65 }, rise: 4 });
       for (let k = 0; k < st; k++) {
         const g = { sill: 0.85, head: Math.min(FH - 0.42, 2.5), w: 1.5, per: 3.3, margin: 1.25 };
         if (wide) H.win("f", k, ga, Math.min(2.4, gw - 1.2), g.sill, g.head, { hid: true }); H.row("f", k, wide ? Object.assign({}, g, { a0: side < 0 ? ga + gw / 2 + 0.3 : -W / 2 + 0.7, a1: side < 0 ? W / 2 - 0.7 : ga - gw / 2 - 0.3, m: { clear: 0.35 } }) : Object.assign({}, g, { w: 1.2, n: 2 })); H.row("b", k, g); H.row("l", k, g); H.row("r", k, g);

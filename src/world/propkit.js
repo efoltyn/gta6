@@ -19,7 +19,7 @@
      CBZ.PROP_MODELS       name => (b, o) laying that thing into b, foot on y 0, front to +z, metres
      CBZ.propModel(name, o)   its geometry, made once
      CBZ.propKind(name, o)    the same with its roles: { whole, parts: [{ geo, role, kind }], plain }
-     CBZ.propStand(root, name, o, [[x, y, z, turn, scale] ...], { cast })   so many of it, one pool
+     CBZ.propPool(root, name, o, [[x, y, z, turn, scale] ...], { cast })   so many of it, one pool
 ============================================================ */
 (function () {
   "use strict";
@@ -34,7 +34,7 @@
   const A = new THREE.Vector3(), B = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
   const rgb = function (hex) { return [((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255]; };
   function Bake() { this.P = []; this.N = []; this.C = []; this.F = null; this.stack = []; this.roles = []; }
-  const D = Bake.prototype;
+  const D = Bake.prototype; D.phone = PHONE;
   // the frame the next parts are laid in (s: one scale or three); frames nest until back()
   D.at = function (x, y, z, rx, ry, rz, s) {
     const m = new THREE.Matrix4().compose(V.set(x || 0, y || 0, z || 0), Q.setFromEuler(E.set(rx || 0, ry || 0, rz || 0)), Array.isArray(s) ? S.set(s[0], s[1], s[2]) : S.set(s || 1, s || 1, s || 1));
@@ -218,27 +218,57 @@
   };
   const geoOf = function (P, N, C) { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(C, 3)); g.computeBoundingSphere(); return g; };
   D.geo = function (o) { this.shade(o && o.ao); return geoOf(this.P, this.N, this.C); };
+  /* WHAT NOBODY SEES of what was laid since `from` (b.P.length then): every triangle whose middle is in one of the boxes
+     [x0, y0, z0, x1, y1, z1], and with `under` those that lie face down. */
+  D.hide = function (from, boxes, under) {
+    const P = this.P, N = this.N, C = this.C; let k = from;
+    for (let i = from; i < P.length; i += 9) {
+      const x = (P[i] + P[i + 3] + P[i + 6]) / 3, y = (P[i + 1] + P[i + 4] + P[i + 7]) / 3, z = (P[i + 2] + P[i + 5] + P[i + 8]) / 3;
+      if ((under && N[i + 1] + N[i + 4] + N[i + 7] < -2.2) || boxes.some(function (q) { return x > q[0] && x < q[3] && y > q[1] && y < q[4] && z > q[2] && z < q[5]; })) continue;
+      if (k !== i) for (let j = 0; j < 9; j++) { P[k + j] = P[i + j]; N[k + j] = N[i + j]; C[k + j] = C[i + j]; }
+      k += 9;
+    }
+    P.length = N.length = C.length = k; return this;
+  };
   D.tris = function () { return this.P.length / 9; };
   CBZ.propBake = CBZ.kerbBake = function () { return new Bake(); };
 
   // ---------------------------------------------------------------- finished things
   const MAKE = CBZ.PROP_MODELS = Object.create(null), MADE = new Map(), KINDS = new Map();
   const bake = function (name, o) { const f = MAKE[name]; if (!f) { console.error("[props] no such thing:", name); return null; } const b = new Bake(); f(b, o || {}); return b.shade(f.ao); };
+  const plainOf = function (name, o) { const p = MAKE[name].plain; return typeof p === "function" ? p(o || {}) : p; };
   CBZ.propModel = function (name, o) {
     const k = name + (o ? JSON.stringify(o) : ""); let g = MADE.get(k); if (g) return g;
-    const b = bake(name, o); if (!b) return null; g = geoOf(b.P, b.N, b.C); g._shared = true; g.name = name; MADE.set(k, g); return g;
+    const b = bake(name, o); if (!b) return null; g = geoOf(b.P, b.N, b.C); g._shared = true; g.name = name; const p = plainOf(name, o); if (p) g.userData.plain = p; MADE.set(k, g); return g;
   };
   CBZ.propKind = function (name, o) {
     const k = name + (o ? JSON.stringify(o) : ""); let q = KINDS.get(k); if (q) return q;
     const b = bake(name, o); if (!b) return null; const R = b.roles.length ? b.roles : [{ at: 0, role: "main", kind: "metal" }]; R[0].at = 0;
     q = { whole: geoOf(b.P, b.N, b.C), parts: R.map(function (r, i) { const e = i + 1 < R.length ? R[i + 1].at : b.P.length; return { geo: geoOf(b.P.slice(r.at, e), b.N.slice(r.at, e), b.C.slice(r.at, e)), role: r.role, kind: r.kind }; }) };
-    const p = MAKE[name].plain; if (p) q.plain = typeof p === "function" ? p(o || {}) : p; KINDS.set(k, q); return q;
+    q.plain = plainOf(name, o); KINDS.set(k, q); return q;
   };
+  // a pool of a finished thing has that thing's plain form past a few metres on a phone (core/drawpack.js plainForms), if it has one
+  CBZ.propFar = function (im) { const p = im.geometry.userData.plain; if (p && CBZ.plainForms) CBZ.plainForms.add(im, p); return im; };
   // so many of one thing at [[x, y, z, turn, scale], ...]: one pool
-  CBZ.propStand = function (root, name, o, at, opt) {
+  CBZ.propPool = function (root, name, o, at, opt) {
     const g = CBZ.propModel(name, o); if (!g || !at.length) return null; const im = new THREE.InstancedMesh(g, CBZ.propMaterial(), at.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
     at.forEach(function (p, i) { im.setMatrixAt(i, m.compose(v.set(p[0], p[1], p[2]), q.setFromAxisAngle(up, p[3] || 0), s.setScalar(p[4] || 1))); });
-    im.name = name; im.castShadow = !!(opt && opt.cast); im.receiveShadow = true; im.instanceMatrix.needsUpdate = true; root.add(im); return im;
+    im.name = name; im.castShadow = !!(opt && opt.cast); im.receiveShadow = true; im.instanceMatrix.needsUpdate = true; root.add(im); return CBZ.propFar(im);
+  };
+  /* What stands about a place, laid down for good: L [[geometry, Matrix4], ...]. Five or more of one kind are a pool, the rest are one mesh. */
+  CBZ.propBatch = function (root, name, L) {
+    const kinds = new Map(), some = [], mat = CBZ.propMaterial(); for (const q of L) if (kinds.has(q[0])) kinds.get(q[0]).push(q[1]); else kinds.set(q[0], [q[1]]);
+    for (const [g, at] of kinds) { if (at.length < 5) { for (const m of at) some.push([g, m]); continue; }
+      const im = new THREE.InstancedMesh(g, mat, at.length); at.forEach(function (m, i) { im.setMatrixAt(i, m); }); im.name = name + " " + g.name; im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); root.add(im); CBZ.propFar(im); }
+    if (!some.length) return; const n = some.reduce(function (t, q) { return t + q[0].attributes.position.array.length; }, 0), A3 = [new Float32Array(n), new Float32Array(n), new Float32Array(n)]; let k = 0;
+    for (const q of some) { const g = q[0].clone().applyMatrix4(q[1]); ["position", "normal", "color"].forEach(function (a, i) { A3[i].set(g.attributes[a].array, k); }); k += g.attributes.position.array.length; g.dispose(); }
+    const G = new THREE.BufferGeometry(); ["position", "normal", "color"].forEach(function (a, i) { G.setAttribute(a, new THREE.BufferAttribute(A3[i], 3)); }); const m = new THREE.Mesh(G, mat); m.name = name; m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix(); root.add(m);
+  };
+  // a big thing seen from far off: the model near, the same with o.far from `away` metres (half that on a phone)
+  CBZ.propLOD = function (root, name, o, x, y, z, turn, away) {
+    const L = new THREE.LOD(); L.name = name; L.position.set(x, y, z); L.rotation.y = turn || 0; const far = away || 260;
+    [o, Object.assign({}, o, { far: 1 })].forEach(function (q, i) { const m = new THREE.Mesh(CBZ.propModel(name, q), CBZ.propMaterial()); m.name = name; m.castShadow = !i; m.receiveShadow = true; L.addLevel(m, i ? (CBZ.deviceClass === "phone" ? far / 2 : far) : 0); });
+    root.add(L); L.updateMatrixWorld(true); return L;
   };
   CBZ.propMaterial = function (two) { return CBZ.streetHW && CBZ.streetHW.hardwareMaterial ? CBZ.streetHW.hardwareMaterial(!!two) : new THREE.MeshLambertMaterial({ vertexColors: true, side: two ? THREE.DoubleSide : THREE.FrontSide }); };
 })();

@@ -134,8 +134,27 @@
          holes [{ side 0 both, b0, b1, z0, z1 }]   skin that is not there: whoever
                             asks for one fills it (a duct, a lamp's bowl)
          openNose openTail2 no flat cap at that end, the same way
+         street             the flank of an ordinary car: the line along it level over the
+                            arches, the arches round with a rolled lip, one skin from the
+                            hood over the shoulder down to that line
+         ends { n, t }      how the nose (n) and the tail (t) are bowed: { bow, p } how far
+                            the corners stand back and how late, prof [[y, back]..] the
+                            profile from the valance up. It makes `sweep` for them.
          open               no roof at all: a windscreen in its frame, and from there to the deck
                             line a hole one sits in (city/carlido.js). Doors end at the belt. */
+  function endSweep(S, W2, z0N, z0T) {
+    const end = (E) => {
+      if (!E) return null;
+      const f = mono(E.prof), p = E.p || 2.4, bow = E.bow || 0;
+      return (x, y) => bow * Math.pow(Math.min(1.05, x / W2), p) + f(y);
+    };
+    const N = end(S.ends.n), T = end(S.ends.t), zN = S.L / 2, zT = -zN;
+    return function (x, z, y) {
+      if (N && z > z0N) return -N(x, y) * Math.pow((z - z0N) / (zN - z0N), 1.35);
+      if (T && z < z0T) return T(x, y) * Math.pow((z0T - z) / (z0T - zT), 1.35);
+      return 0;
+    };
+  }
   function makeShape(S) {
     const L = S.L, halfL = L / 2, W2 = S.W / 2;
     const zN = halfL, zT = -halfL;
@@ -144,6 +163,7 @@
     const wy = S.wheelR;
     const rcN = S.rcNose, rcT = S.rcTail;
     const midZ = (zF + zR) / 2, wb = zF - zR;
+    if (S.ends && !S.sweep) S.sweep = endSweep(S, W2, zF + Ra + 0.04, zR - Ra - 0.04);
     // hood/deck EDGE height along z
     const edgeKeys = [[zT, S.yTail], [S.zDeck, S.yDeck], [S.zCowl, S.yCowl], [zN, S.yNose]]
       .concat(S.hoodKeys || [], S.deckKeys || [], S.beltKeys || []);
@@ -154,8 +174,11 @@
     const yBfn = function (z) {
       let y = S.yB;
       const fe = zF + Ra, re = zR - Ra;
-      if (z > fe) y += (S.noseLift || 0) * sstep((z - fe) / Math.max(0.1, zN - fe));
-      if (z < re) y += (S.tailLift || 0) * sstep((re - z) / Math.max(0.1, re - zT));
+      // (it has risen some way behind the wheel already: no heel hangs under the arch's end)
+      const h = S.street ? 0.45 : 0;
+      if (h) y += h * ((S.noseLift || 0) * sstep((z - zF) / Ra) + (S.tailLift || 0) * sstep((zR - z) / Ra));
+      if (z > fe) y += (1 - h) * (S.noseLift || 0) * sstep((z - fe) / Math.max(0.1, zN - fe));
+      if (z < re) y += (1 - h) * (S.tailLift || 0) * sstep((re - z) / Math.max(0.1, re - zT));
       return y;
     };
     // plan half-width with circular bumper corners and a gentle overhang taper
@@ -195,14 +218,33 @@
       let best = -1;
       for (const wz of [zF, zR]) {
         const dz = z - wz;
-        if (Math.abs(dz) < Ra) best = Math.max(best, wy + Math.sqrt(Ra * Ra - dz * dz));
+        if (Math.abs(dz) < Ra) best = Math.max(best, wy + (S.flat ? Ra * 0.97 * Math.min(1, (Ra - Math.abs(dz)) / (Ra * 0.40)) : Math.sqrt(Ra * Ra - dz * dz)));      // (the faceted one's is cut out of the sheet, three straight edges)
       }
       return best;
     }
     const trackHalf = S.trackHalf;
     const xInBase = trackHalf - S.wheelW / 2 - 0.05;
     const crownH = S.hoodCrown != null ? S.hoodCrown : 0.05, crownD = S.deckCrown != null ? S.deckCrown : 0.035;
-    const rC = S.roofCrown != null ? S.roofCrown : 0.05;
+    const rC = S.roofCrown != null ? S.roofCrown : 0.05, dome = S.street ? (S.dome != null ? S.dome : 0.008) : 0;
+    /* AN ORDINARY CAR'S FLANK. The line along it (M) stays at its height over
+       the arches instead of riding up round them; the arch is a round hole
+       with a rolled lip (Lip, R and F run round it as three close rings); the
+       door between the line and the sill is a shade hollow, so it takes the
+       ground's light below and the sky's above. */
+    const dish = S.dish != null ? S.dish : 0.012, sillH = S.sillH != null ? S.sillH : 0.095, clad = S.archTrim ? 0.075 : 0.05;
+    function flank(pts, z, q) {
+      const r = lerp(sillH, S.archTrim ? 0.03 : 0.018, q.a), lip = S.archTrim ? 0.014 : 0.007;
+      const yM0 = lerp(S.yB, q.yS, S.charY != null ? S.charY : 0.86);
+      const yM = Math.min(q.yS - 0.028, Math.max(yM0, q.inArch ? q.base + clad + 0.018 : yM0));
+      pts[P.Lip] = [q.hw - lerp(0.052, 0.010, q.a), q.base];
+      pts[P.R] = [q.hw + lerp(S.sillOut != null ? S.sillOut : -0.012, lip, q.a), q.base + r];
+      const over = S.archTrim ? sstep((z - zF - Ra * 0.8) / 0.12) + sstep((zR - Ra * 0.8 - z) / 0.12) : 0;      // (its cladding runs on round the bumpers)
+      let yF = S.archTrim && q.inArch ? q.base + clad : Math.max(lerp(q.yb, q.yS, lerp(0.44, S.cladEnd || 0.27, Math.min(1, over))), q.inArch ? q.base + clad : 0);      // (its cladding is one width all the way down the arch)
+      if (S.duct && z > S.duct.z0 - 0.02) yF = Math.max(yF, lerp(yF, yM - 0.05, sstep((z - S.duct.z0) / (S.duct.z1 - S.duct.z0)) * sstep((S.duct.z1 + 0.45 - z) / 0.4)));
+      yF = Math.min(yF, yM - 0.012);
+      pts[P.F] = [q.hw - dish * (1 - q.bm) + (S.archTrim ? lip * q.a * 0.8 : 0), yF];
+      pts[P.M] = [q.hw + q.cl * (1 - 0.35 * q.bm), yM];
+    }
 
     function section(z) {
       const hwP = planHalf(z);
@@ -247,8 +289,13 @@
       // group (cellGroup 9) keeps the break sharp.
       const cl = S.charLine != null ? S.charLine : 0.006;
       pts[P.M] = [hwLow + cl, Math.max(remap(yMr), pts[P.F][1] + 0.02)];
+      if (S.street) flank(pts, z, { hw: hwLow, hwS: hwS, yS: yS, yb: yb, base: base, a: aAmt, bm: Math.min(1, bm), ws: ws, inArch: inArch, cl: cl });
       pts[P.S] = [hwS, yS];
       pts[P.G0] = [xG0, ye];
+      if (S.street && !S.flat) {                 // the pan rolls up into the bumpers: no corner of it hangs below them
+        const t = clamp(1 - Math.min(zN - z, S.openTail ? 9 : z - zT) / 0.11, 0, 1), up = 0.05 * (1 - Math.sqrt(1 - t * t));
+        for (let i = P.C0; i <= P.Lip; i++) pts[i][1] += up;
+      }
       // greenhouse: lerp(surface under it, roof), per point
       const xb = xG0 - 0.012;
       pts[P.G0b] = [xG0 - 0.012 * g, top(xb) + 0.028 * g];
@@ -260,10 +307,13 @@
       ];
       for (let i = 0; i < 4; i++) {
         const rp = roofPts[i];
-        const by = top(rp[0]);
+        const by = top(rp[0]) + (i && dome ? dome * (1 - g) * sstep((z - S.zCowl + 0.02) / 0.3) * sstep((zN - z - 0.10) / 0.4) : 0);
         pts[P.G1 + i] = [rp[0], by + (rp[1] - by) * g];
       }
-      if (S.sculpt) { S.sculpt(z, pts, { a: aAmt, g: g, W2: W2, yb: yb, ye: ye }); return { pts: pts, g: g, z: z, hwLow: Math.max(pts[P.F][0], pts[P.M][0]), hwS: pts[P.S][0], yEdge: pts[P.G0][1], yB: yb, xG0: pts[P.G0][0], inArch: inArch }; }
+      if (S.sculpt) S.sculpt(z, pts, { a: aAmt, g: g, W2: W2, yb: yb, ye: ye });
+      // the arch's inner wall ends under the skin: where the hood lies low between two high wings it stood out of it
+      if (inArch) pts[P.Wi][1] = Math.max(yb, Math.min(pts[P.Wi][1], upperY({ pts: pts }, pts[P.Wi][0]) - 0.02));
+      if (S.sculpt) return { pts: pts, g: g, z: z, hwLow: Math.max(pts[P.F][0], pts[P.M][0]), hwS: pts[P.S][0], yEdge: pts[P.G0][1], yB: yb, xG0: pts[P.G0][0], inArch: inArch };
       return { pts: pts, g: g, z: z, hwLow: hwLow, hwS: hwS, yEdge: ye, yB: yb, xG0: xG0, inArch: inArch };
     }
     return {
@@ -287,12 +337,13 @@
       const yb = S.yB;
       const s0 = clamp((yb - S.wheelR) / SH.Ra, -0.99, 0.99);
       const th0 = Math.asin(s0);
-      const n = 10;
+      const n = S.street ? 24 : 10;
       for (let i = 0; i <= n; i++) {
         const th = th0 + (Math.PI - 2 * th0) * i / n;
         hard.push(wz + SH.Ra * Math.cos(th));
       }
       hard.push(wz + SH.Ra + 0.03, wz - SH.Ra - 0.03);
+      if (S.flat) hard.push(wz + SH.Ra * 0.6, wz - SH.Ra * 0.6);
     }
     // greenhouse hardpoints + interior samples of the rakes
     [S.zCowl, S.zRoofF, S.zRoofR, S.zDeck].forEach((z) => { if (z > zT && z < zN) hard.push(z); });
@@ -301,11 +352,12 @@
       soft.push(lerp(S.zDeck, S.zRoofR, i / 4));
     }
     (S.doors || []).forEach((d) => { hard.push(d.z0, d.z1); });
-    (S.pillars || []).forEach((z) => { hard.push(z - 0.045, z + 0.045); });
+    (S.pillars || []).forEach((z, i) => { const h = pillarHalf(S, i); hard.push(z - h, z + h); });
     if (S.sideGlassR != null) hard.push(S.sideGlassR);
     if (S.bed) hard.push(S.bed.z0, S.bed.z1);
     (S.extraStations || []).forEach((z) => soft.push(z));
     (S.holes || []).forEach((h) => { hard.push(h.z0, h.z1); });
+    if (S.ends) for (let i = 1; i < 5; i++) { soft.push(lerp(zN - S.rcNose, SH.zF + SH.Ra + 0.03, i / 5)); soft.push(lerp(zT + S.rcTail, SH.zR - SH.Ra - 0.03, i / 5)); }
     let all = hard.map((z) => ({ z: z, h: true })).concat(soft.map((z) => ({ z: z, h: false })));
     all = all.filter((s) => s.z >= zT - 1e-6 && s.z <= zN + 1e-6).sort((a, b) => a.z - b.z);
     const out = [];
@@ -325,6 +377,9 @@
     }
     return z;
   }
+
+  // half the width of black pillar i: the B-pillar 45 mm, the rest what the body says
+  const pillarHalf = (S, i) => (i && S.pillarW ? S.pillarW / 2 : 0.045);
 
   // keep the part of a closed 2D polygon where a*x + b*y + c >= 0 (one
   // Sutherland-Hodgman pass): the tail cap is cut along the lid's edges
@@ -385,6 +440,7 @@
     const l = Math.hypot(nx, ny, nz) || 1;
     return [nx / l, ny / l, nz / l];
   }
+  function unit(v) { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; }
   function triArea2(a, b, c) {
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
     const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
@@ -416,10 +472,10 @@
     const bed = S.bed || null;
     // black lower valance reach at each end: trucks and crossovers wear plastic
     // bumpers, a car wears painted ones (its black is the rocker lip only)
-    const Tend = S.valance != null ? S.valance : (S.archTrim ? 0.30 : 0);
+    const Tend = S.valance != null ? S.valance : (S.archTrim && !S.street ? 0.30 : 0);
 
     function sideGlassMat(zc) {
-      for (let i = 0; i < pillars.length; i++) if (Math.abs(zc - pillars[i]) < 0.045) return "trim";
+      for (let i = 0; i < pillars.length; i++) if (Math.abs(zc - pillars[i]) < pillarHalf(S, i)) return "trim";
       if (S.sideGlassR != null && zc < S.sideGlassR) return "paint";
       if (S.sideGlassF != null && zc > S.sideGlassF) return "paint";
       return "glass";
@@ -430,11 +486,13 @@
       const gg = Math.max(secs[s].g, secs[s + 1].g), gmin = Math.min(secs[s].g, secs[s + 1].g);
       const inArch = secs[s].inArch && secs[s + 1].inArch;
       if (b <= 2) return "under";
+      if (b === 3 && S.ends && (zc > SH.zF + SH.Ra || zc < SH.zR - SH.Ra)) return "trim";
       if (b === 3) return S.sillPaint || (inArch && !S.archTrim) ? "paint" : "trim";
+      if (b === 4 && S.street && S.archTrim) return inArch || (S.ends && (zc > SH.zF + SH.Ra || zc < SH.zR - SH.Ra)) ? "trim" : "paint";
       if (b === 4) return (zc > SH.zN - Tend || zc < SH.zT + Tend) ? "trim" : (inArch && S.archTrim ? "trim" : "paint");
       if (b <= 7) return "paint";
       if (gg < 0.02) return "paint";
-      if (b === 8) return "trim";
+      if (b === 8) return S.sideGlassR != null && zc < S.sideGlassR ? "paint" : "trim";      // (the moulding under the side glass ends with it)
       if (b === 9) return sideGlassMat(zc);
       if (b === 10) return S.blackPillars && gmin < 0.999 ? "trim" : "paintU";
       // 11, 12: roof / windshield / backlight
@@ -450,6 +508,7 @@
       if (S.crisp) return b <= 7 ? b : b === 12 && zc > zCowl ? 15 : b === 12 && zc < zDeck ? 14 : b === 12 ? 13 : zc < zDeck ? 10 : zc < zCowl ? 11 : 12;
       if (S.round && Math.max(secs[s].g, secs[s + 1].g) < 0.02) return 4;      // no edge anywhere: hammered over a wooden form
       if (b <= 5) return 4;
+      if (S.street) return b <= 7 || Math.max(secs[s].g, secs[s + 1].g) < 0.02 ? 4 : 7;      // hood, shoulder and flank are one skin: the light fades over the shoulder, no edge in it
       if (b === 6) return S.flat || S.soft ? 4 : 9;              // above the character line
       if (b === 7) return 5;
       const reg = zc < zDeck ? 0 : zc < zCowl ? 1 : 2;
@@ -518,7 +577,7 @@
       if (zc < lid.zDeck) return true;                                  // the deck
       return lid.kind === "gate" && b >= 11 && zc < lid.zHinge;         // the backlight
     }
-    const V = (s, p, side) => { const q = secs[s].pts[p]; return [side * q[0], q[1], zs[s] + (S.sweep ? S.sweep(q[0], zs[s]) : 0)]; };
+    const V = (s, p, side) => { const q = secs[s].pts[p]; return [side * q[0], q[1], zs[s] + (S.sweep ? S.sweep(q[0], zs[s], q[1]) : 0)]; };
 
     // pass 1: area-weighted smooth normals per (station, point, group, side)
     const nAcc = new Map();
@@ -553,8 +612,16 @@
     function normalAt(s, p, gid, side) {
       const a = nAcc.get(key(s, p, gid, side));
       if (!a) return [side, 0, 0];
-      const l = Math.hypot(a[0], a[1], a[2]) || 1;
-      return [a[0] / l, a[1] / l, a[2] / l];
+      const l = Math.hypot(a[0], a[1], a[2]) || 1, n = [a[0] / l, a[1] / l, a[2] / l];
+      if (!S.ends || (s !== 0 && s !== NS - 1)) return n;
+      // where the skin turns over onto the face at the end of the car there is no edge
+      const q = secs[s].pts[p], c = endN(side * q[0], q[1], s ? 1 : -1);
+      return n[0] * c[0] + n[1] * c[1] + n[2] * c[2] > 0.3 ? unit([n[0] + c[0], n[1] + c[1], n[2] + c[2]]) : n;
+    }
+    // the way the bowed face of an end looks at (x, y)
+    function endN(x, y, dir) {
+      const e = 0.008, z = dir > 0 ? SH.zN : SH.zT, D = (a, b) => S.sweep(Math.abs(a), z, b);
+      return unit([-(D(x + e, y) - D(x - e, y)) / (2 * e) * dir, -(D(x, y + e) - D(x, y - e)) / (2 * e) * dir, dir]);
     }
 
     // pass 2: emit body cells by material (door + bed cells skipped)
@@ -607,6 +674,8 @@
           // S.flat: faceted on purpose (the stainless wedge truck) — face normals
           const n = S.flat ? [null, null, null, null] : [q[4], q[5], q[6], q[7]].map((ix) => normalAt(ix[0], ix[1], gid, side));
           if (cellLid(s, b)) { lidCell(q, n, m === "paintU" ? "paint" : m); continue; }
+          // the wells close toward the cabin too: a tyre never shows past the end of the dash
+          if ((b === P.A || b === P.Wi) && (secs[s].inArch || secs[s + 1].inArch)) [[0, 2, 1], [0, 3, 2]].forEach((t) => { if (triArea2(q[t[0]], q[t[1]], q[t[2]]) > 1e-9) acc.under.tri(q[t[0]], q[t[1]], q[t[2]]); });
           const dst = m === "glass" ? gPanes[glassPaneKey(s, b, side)] : acc[m];
           if (triArea2(q[0], q[1], q[2]) > 1e-9) dst.tri(q[0], q[1], q[2], n[0], n[1], n[2]);
           if (triArea2(q[0], q[2], q[3]) > 1e-9) dst.tri(q[0], q[2], q[3], n[0], n[2], n[3]);
@@ -635,8 +704,48 @@
     }
     /* a flat end of a car whose ends bow (S.sweep): the same polygon, cut into upright
        strips a hand wide and laid on the bow, shaded as one curve */
-    const bowAt = (x, z) => S.sweep ? S.sweep(Math.abs(x), z) : 0;
+    const bowAt = (x, z, y) => S.sweep ? S.sweep(Math.abs(x), z, y) : 0;
+    /* the face of a car whose ends bow both ways (S.ends): the polygon cut into
+       tiles a hand wide, each corner laid on the bow. A corner on the rim lies on
+       the chord the shell's own edge is, and takes the shell's shading. */
+    function tiled(poly, z, dirZ, target, dz) {
+      const s = z < 0 ? 0 : NS - 1, ring = secs[s].pts, E = z < 0 ? S.ends.t : S.ends.n;
+      let x0 = 9, x1 = -9, y0 = 9, y1 = -9;
+      for (const q of poly) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); }
+      const cuts = (a, b, list) => { const o = [a]; list.sort((p, q) => p - q).forEach((v) => { if (v - o[o.length - 1] > 0.012 && b - v > 0.012) o.push(v); }); o.push(b); return o; };
+      const xl = [], yl = [lowY(s)];
+      for (let k = -9; k <= 9; k++) xl.push(k * 0.105);
+      E.prof.forEach((k, i) => { yl.push(k[0]); const n = E.prof[i + 1]; if (n && n[0] - k[0] > 0.09) yl.push((k[0] + n[0]) / 2); });
+      const X = cuts(x0, x1, xl), Y = cuts(y0, y1, yl), memo = new Map();
+      const at = function (q) {
+        const k = q[0].toFixed(5) + q[1].toFixed(5); let v = memo.get(k); if (v) return v;
+        const ax = Math.abs(q[0]), sd = q[0] < 0 ? -1 : 1; let zz = null, n = endN(q[0], q[1], dirZ);
+        for (let p = 0; p < NP - 1; p++) {
+          const a = ring[p], b = ring[p + 1], L2 = (b[0] - a[0]) * (b[0] - a[0]) + (b[1] - a[1]) * (b[1] - a[1]); if (L2 < 1e-8) continue;
+          const t = clamp(((ax - a[0]) * (b[0] - a[0]) + (q[1] - a[1]) * (b[1] - a[1])) / L2, 0, 1);
+          if (Math.hypot(ax - lerp(a[0], b[0], t), q[1] - lerp(a[1], b[1], t)) > 1e-4) continue;
+          zz = lerp(bowAt(a[0], z, a[1]), bowAt(b[0], z, b[1]), t);
+          if (p >= P.R) { const g = cellGroup(s ? NS - 2 : 0, p), u = normalAt(s, p, g, sd), w = normalAt(s, p + 1, g, sd), m = unit([lerp(u[0], w[0], t), lerp(u[1], w[1], t), lerp(u[2], w[2], t)]); if (m[0] * n[0] + m[1] * n[1] + m[2] * n[2] > 0.5) n = m; }
+          break;
+        }
+        v = { p: [q[0], q[1], z + (zz != null ? zz : bowAt(q[0], z, q[1])) + (dz || 0)], n: n }; memo.set(k, v); return v;
+      };
+      for (let i = 0; i + 1 < X.length; i++) {
+        const col = clipHalf(clipHalf(poly, 1, 0, -X[i]), -1, 0, X[i + 1]); if (col.length < 3) continue;
+        for (let j = 0; j + 1 < Y.length; j++) {
+          const c = clipHalf(clipHalf(col, 0, 1, -Y[j]), 0, -1, Y[j + 1]); if (c.length < 3) continue;
+          const to = typeof target === "function" ? target((Y[j] + Y[j + 1]) / 2) : target;
+          let tris; try { tris = THREE.ShapeUtils.triangulateShape(c.map((q) => new THREE.Vector2(q[0], q[1])), []); } catch (err) { continue; }
+          for (const t of tris) {
+            const a = at(c[t[0]]), b = at(c[t[1]]), d = at(c[t[2]]); if (triArea2(a.p, b.p, d.p) < 1e-9) continue;
+            const f = (b.p[0] - a.p[0]) * (d.p[1] - a.p[1]) - (b.p[1] - a.p[1]) * (d.p[0] - a.p[0]);
+            if (f * dirZ >= 0) to.tri(a.p, b.p, d.p, a.n, b.n, d.n); else to.tri(a.p, d.p, b.p, a.n, d.n, b.n);
+          }
+        }
+      }
+    }
     function bowed(poly, z, dirZ, target, dz) {
+      if (S.ends) return tiled(poly, z < 0 ? zs[0] : zs[NS - 1], dirZ, target, dz);
       if (typeof target === "function") { const yl = lowY(z < 0 ? 0 : NS - 1); for (const [half, y] of [[clipHalf(poly, 0, 1, -yl), yl + 1], [clipHalf(poly, 0, -1, yl), yl - 1]]) if (half && half.length > 2) bowed(half, z, dirZ, target(y), dz); return; }
       let x0 = 9, x1 = -9; for (const q of poly) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); }
       const n = Math.max(1, Math.ceil((x1 - x0) / 0.10)), e = 0.01;
@@ -665,7 +774,7 @@
         if (f[2] * dirZ >= 0) target.tri(a, b, c, n, n, n); else target.tri(a, c, b, n, n, n);
       }
     }
-    const lowY = (s) => secs[s].pts[P.R][1];
+    const lowY = (s) => secs[s].pts[S.street && S.archTrim ? P.F : P.R][1];
     if (!S.openNose) cap(NS - 1, 1, (cy) => cy < lowY(NS - 1) ? "trim" : "paint");
     if (!S.openTail && !S.openTail2 && !lid) cap(0, -1, (cy) => cy < lowY(0) ? "trim" : "paint");
     let lidOut = null;
@@ -697,7 +806,7 @@
       };
       const below = clipHalf(ring, 0, -1, yl);                 // y <= yl
       const above = clipHalf(ring, 0, 1, -yl);                 // y >= yl
-      const capM = (cy) => cy < lowY(0) && !S.sillPaint ? "trim" : "paint";
+      const capM = (cy) => cy < lowY(0) && (S.ends || !S.sillPaint) ? "trim" : "paint";
       triPoly(below, zT, -1, null, capM);
       triPoly(clipHalf(above, -1, 0, -xg), zT, -1, null, capM);   // x <= -xg: the right-hand post
       triPoly(clipHalf(above, 1, 0, -xg), zT, -1, null, capM);    // x >= xg: the left-hand post
@@ -706,20 +815,20 @@
       triPoly(face, zT + LID_T, 1, lacc.dark, null);              // its inner panel
       const J = 0.07, jt = acc.trim;
       // the lip under the lid's face, and the two jambs up the corner posts
-      const zg = zT + bowAt(xg, zT);
-      if (zg === zT) quadDir(jt, [-xg, yl, zT], [xg, yl, zT], [xg, yl, zT + J], [-xg, yl, zT + J], [0, 1, 0]);
-      else for (let i = 0; i < 12; i++) { const a = lerp(-xg, xg, i / 12), b = lerp(-xg, xg, (i + 1) / 12), za = zT + bowAt(a, zT), zb = zT + bowAt(b, zT); quadDir(jt, [a, yl, za], [b, yl, zb], [b, yl, zb + J], [a, yl, za + J], [0, 1, 0]); }
+      const zg = zT + bowAt(xg, zT, yl);
+      if (zg === zT && !S.ends) quadDir(jt, [-xg, yl, zT], [xg, yl, zT], [xg, yl, zT + J], [-xg, yl, zT + J], [0, 1, 0]);
+      else for (let i = 0; i < 12; i++) { const a = lerp(-xg, xg, i / 12), b = lerp(-xg, xg, (i + 1) / 12), za = zT + bowAt(a, zT, yl), zb = zT + bowAt(b, zT, yl); quadDir(jt, [a, yl, za], [b, yl, zb], [b, yl, zb + J], [a, yl, za + J], [0, 1, 0]); }
       const topAtX = (x) => upperY(secT, x);
       [1, -1].forEach(function (sd) {
         const x = sd * xg, yt = topAtX(xg);
-        quadDir(jt, [x, yl, zg], [x, yt, zg], [x, yt, zg + J], [x, yl, zg + J], [-sd, 0, 0]);
+        for (let i = 0, n = S.ends ? 5 : 1; i < n; i++) { const ya = lerp(yl, yt, i / n), yb = lerp(yl, yt, (i + 1) / n), za = zT + bowAt(xg, zT, ya), zb = zT + bowAt(xg, zT, yb); quadDir(jt, [x, ya, za], [x, yb, zb], [x, yb, zb + J], [x, ya, za + J], [-sd, 0, 0]); }
       });
 
       // ---- the trunk box (black, the body's `under` bucket) ----
       const floorY = S.floorY != null ? S.floorY : S.yB + 0.13;
-      const zA = zT + 0.03 + bowAt(secT.pts[P.G0][0], zT);
+      const zA = zT + 0.03 + bowAt(secT.pts[P.G0][0], zT, secT.pts[P.G0][1]);
       const zB = lid.kind === "boot" ? S.zDeck : S.zDeck + 0.12;
-      const zE = zT + 0.03, at = (x, y, z) => [x, y, z + bowAt(x, z)];      // (a tail that bows: the box bows with it, or its corners stand out through the skin)
+      const zE = zT + 0.03, at = (x, y, z) => [x, y, z + bowAt(x, z, y)];      // (a tail that bows: the box bows with it, or its corners stand out through the skin)
       const zl = [zE];
       for (let s = 0; s < NS; s++) if (zs[s] > zE + 0.02 && zs[s] < zB - 0.02) zl.push(zs[s]);
       zl.push(zB);
@@ -739,7 +848,7 @@
           const s0 = SH.section(z0).pts, s1 = SH.section(z1).pts;
           quadDir(U, at(sd * x0, floorY, z0), at(sd * x1, floorY, z1), at(sd * x1, wallTop(z1), z1), at(sd * x0, wallTop(z0), z0), [-sd, 0, 0]);   // side wall
           // the ledge from the wall's top out to the deck edge
-          const lo = S.sweep ? 0.022 : 0, b0 = bowAt(s0[P.G0][0], z0), b1 = bowAt(s1[P.G0][0], z1); quadDir(jt, at(sd * x0, wallTop(z0), z0), at(sd * x1, wallTop(z1), z1), [sd * s1[P.G0][0], s1[P.G0][1] - lo, z1 + b1], [sd * s0[P.G0][0], s0[P.G0][1] - lo, z0 + b0], [0, 1, 0]);      // (the skin stands behind its section where a tail bows)
+          const lo = S.sweep ? 0.022 : 0, b0 = bowAt(s0[P.G0][0], z0, s0[P.G0][1]), b1 = bowAt(s1[P.G0][0], z1, s1[P.G0][1]); quadDir(jt, at(sd * x0, wallTop(z0), z0), at(sd * x1, wallTop(z1), z1), [sd * s1[P.G0][0], s1[P.G0][1] - lo, z1 + b1], [sd * s0[P.G0][0], s0[P.G0][1] - lo, z0 + b0], [0, 1, 0]);      // (the skin stands behind its section where a tail bows)
         });
       }
       // the tail wall inside the face: full width under the lip, the posts above it
@@ -780,12 +889,27 @@
       const openRx = lid.kind === "gate" ? 1.32 : 1.22;
       return {
         kind: lid.kind,
-        geos: { paint: lacc.paint.geo(), glass: lacc.glass.geo(), dark: lacc.dark.geo() },
+        geos: { paint: lacc.paint.geo(), glass: lacc.glass.geo() },      // (dark: after addDetails, which trims the gate's glass)
         hinge: { y: lid.yHinge, z: lid.zHinge }, openRx: openRx,
         cutY: yl, halfX: xg, deckHalfX: secT.xG0,
         cavity: { z0: zA, z1: zB, halfX: Math.min(xwAt(zA), xwAt(zB)), floorY: floorY, tub: tub,
           topY: Math.min(wallTop(zA), wallTop(zB)) },
       };
+    }
+
+    // the scuttle: across the shell under the foot of the windscreen, facing the cabin, so what is
+    // ahead of it (the bonnet's underside, lamps, grille, wheels, road) is not seen over the dash
+    {
+      const sc = zs.reduce((m, z, i) => (Math.abs(z - S.zCowl) < Math.abs(zs[m] - S.zCowl) ? i : m), 0), z = zs[sc] + 0.008;
+      const poly = capPoly(sc).map((q) => [Math.sign(q[0]) * Math.max(0, Math.abs(q[0]) - 0.02), q[1]]), lid1 = secs[sc].pts;
+      const top = (x) => upperY(secs[sc], x) - 0.006;
+      poly.forEach((q) => { if (q[1] > lid1[P.S][1]) q[1] = Math.min(q[1], top(Math.abs(q[0]))); });
+      let tris = [];
+      try { tris = THREE.ShapeUtils.triangulateShape(poly.map((q) => new THREE.Vector2(q[0], q[1])), []); } catch (e) { tris = []; }
+      for (const t of tris) {
+        const [a, b, c] = t.map((k) => [poly[k][0], poly[k][1], z]);
+        if (faceN(a, b, c)[2] < 0) acc.under.tri(a, b, c); else acc.under.tri(a, c, b);
+      }
     }
 
     // pass 4: DOORS — leaves re-sampled from the same section, and jambs on the hole
@@ -887,6 +1011,8 @@
             let m = cellMat(s, b);
             const tgt = m === "glass" ? la.glass : (m === "trim" ? la.dark : la.paint);
             const nn = [4, 5, 6, 7].map(function (ti) {
+              // (the body's own shading at that station: no edge of light where door and wing meet)
+              if (S.street) { const z = lz[q[ti][0]]; let bs = s; while (bs < NS - 1 && zs[bs] < z - SHUT - 1e-4) bs++; if (Math.abs(zs[bs] - z) > SHUT + 1e-4 && bs > 0 && Math.abs(zs[bs - 1] - z) <= SHUT + 1e-4) bs--; return normalAt(bs, q[ti][1], cellGroup(s, b), side); }
               const ix = q[ti], v = lN.get(lkey(ix[0], ix[1], gid)) || [side, 0, 0];
               const l = Math.hypot(v[0], v[1], v[2]) || 1;
               return [v[0] / l, v[1] / l, v[2] / l];
@@ -977,7 +1103,8 @@
     }
 
     // pass 6: PANEL DETAIL — shut lines, cowl, wipers, antenna (trim bucket)
-    if (S.details !== false) addDetails(S, SH, acc.trim, doors, zs, lidOut);
+    if (S.details !== false) addDetails(S, SH, acc.trim, doors, zs, lidOut, acc.paint, lid && lacc.dark);
+    if (lidOut) lidOut.geos.dark = lacc.dark.geo();
 
     // Assemble body glass contiguously by pane so intact cars keep 1 draw call
     // while preserving exact [vertexStart, vertexCount] slices per window pane.
@@ -1042,19 +1169,20 @@
       rear: S.rearLid === "engine" && zr - zT > 0.4 ? { z0: zr - 0.03, z1: zT + (S.engineLip || 0.12), xk: 0.82, zw: zr - 0.055 } : null,
     };
   }
-  function addDetails(S, SH, out, doors, zs, lidOut) {
+  function addDetails(S, SH, out, doors, zs, lidOut, inner, onLid) {
     const sec = SH.section;
     const CUT = hoodCut(S, SH);
     const zN = SH.zN, zT = SH.zT, zF = SH.zF, zR = SH.zR, Ra = SH.Ra;
     const OFF = 0.0025, SEAM = 0.007;
     const sideX = sideXOf;
     const h = 0.01;
+    const sw = (x, z, y) => S.sweep ? S.sweep(Math.abs(x), z, y) : 0;
     function topPt(x, z) {
       const y = upperY(sec(z), x);
       const dx = (upperY(sec(z), x + h) - upperY(sec(z), x - h)) / (2 * h);
       const dz = (upperY(sec(z + h), x) - upperY(sec(z - h), x)) / (2 * h);
       const n = [-dx, 1, -dz], l = Math.hypot(n[0], n[1], n[2]);
-      return { p: [x, y, z + (S.sweep ? S.sweep(Math.abs(x), z) : 0)], n: [n[0] / l, n[1] / l, n[2] / l] };
+      return { p: [x, y, z + sw(x, z, y)], n: [n[0] / l, n[1] / l, n[2] / l] };
     }
     function sidePt(side, y, z) {
       const x = sideX(sec(z), y);
@@ -1062,11 +1190,17 @@
       const xy = (sideX(sec(z), y + h) - sideX(sec(z), y - h)) / (2 * h);
       const xz = (sideX(sec(z + h), y) - sideX(sec(z - h), y)) / (2 * h);
       const n = [side, -xy, -xz], l = Math.hypot(n[0], n[1], n[2]);
-      return { p: [side * x, y, z], n: [n[0] / l, n[1] / l, n[2] / l] };
+      return { p: [side * x, y, z + sw(x, z, y)], n: [n[0] / l, n[1] / l, n[2] / l] };
     }
-    const facePt = (x, y, z, dz) => ({ p: [x, y, z + (S.sweep ? S.sweep(Math.abs(x), dz > 0 ? zN : zT) : 0)], n: [0, 0, dz] });      // (on the bow of the end, if it has one)
+    // a point of the flat (or bowed) face of an end
+    const facePt = (x, y, z, dz) => {
+      if (!S.sweep) return { p: [x, y, z], n: [0, 0, dz] };
+      const e = 0.01, D = (a, b) => sw(a, z, b);
+      return { p: [x, y, z + D(x, y)], n: unit([-(D(x + e, y) - D(x - e, y)) / (2 * e) * dz, -(D(x, y + e) - D(x, y - e)) / (2 * e) * dz, dz]) };
+    };
     // a thin strip along a path of surface samples, lifted OFF along the normal
-    function strip(path, w, closed) {
+    function strip(path, w, closed, to) {
+      const out0 = to || out;
       path = path.filter(Boolean);
       const n = path.length;
       if (n < 2) return;
@@ -1088,12 +1222,12 @@
         const Nn = path[i].n, Nj = path[j].n;
         const a = L[i], b = R[i], c = R[j], d = L[j];
         const f = faceN(a, b, c);
-        if (f[0] * Nn[0] + f[1] * Nn[1] + f[2] * Nn[2] >= 0) { out.tri(a, b, c, Nn, Nn, Nj); out.tri(a, c, d, Nn, Nj, Nj); }
-        else { out.tri(a, c, b, Nn, Nj, Nn); out.tri(a, d, c, Nn, Nj, Nj); }
+        if (f[0] * Nn[0] + f[1] * Nn[1] + f[2] * Nn[2] >= 0) { out0.tri(a, b, c, Nn, Nn, Nj); out0.tri(a, c, d, Nn, Nj, Nj); }
+        else { out0.tri(a, c, b, Nn, Nj, Nn); out0.tri(a, d, c, Nn, Nj, Nj); }
       }
     }
     // a beam (box) from a to b with its height along `up` — wipers
-    function beam(a, b, up, w, hh) {
+    function beam(a, b, up, w, hh, to) {
       const t = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
       let s = [t[1] * up[2] - t[2] * up[1], t[2] * up[0] - t[0] * up[2], t[0] * up[1] - t[1] * up[0]];
       const sl = Math.hypot(s[0], s[1], s[2]) || 1; s = s.map((v) => v / sl * w / 2);
@@ -1102,7 +1236,7 @@
       for (const e of [a, b]) for (const k of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) c.push([e[0] + s[0] * k[0] + u[0] * k[1], e[1] + s[1] * k[0] + u[1] * k[1], e[2] + s[2] * k[0] + u[2] * k[1]]);
       const ctr = [(a[0] + b[0]) / 2 + u[0] / 2, (a[1] + b[1]) / 2 + u[1] / 2, (a[2] + b[2]) / 2 + u[2] / 2];
       const away = (q) => [2 * q[0] - ctr[0], 2 * q[1] - ctr[1], 2 * q[2] - ctr[2]];
-      const Q = (i, j, k, l) => { const m = [0, 1, 2].map((x) => (c[i][x] + c[k][x]) / 2); quadToward(out, c[i], c[j], c[k], c[l], away(m)); };
+      const Q = (i, j, k, l) => { const m = [0, 1, 2].map((x) => (c[i][x] + c[k][x]) / 2); quadToward(to || out, c[i], c[j], c[k], c[l], away(m)); };
       Q(3, 2, 6, 7); Q(0, 3, 7, 4); Q(1, 5, 6, 2); Q(0, 4, 5, 1); Q(0, 1, 2, 3); Q(4, 7, 6, 5);
     }
     const nSeg = (a, b, step) => Math.max(2, Math.ceil(Math.abs(b - a) / step));
@@ -1117,6 +1251,29 @@
       return a > b ? o.reverse() : o;
     };
     const glassFree = (z) => sec(z).g < 0.02;
+    // the rubber and the black border the screens sit in: down both posts and across the head and the foot of each
+    function glassTrim() {
+      const pane = function (za, zb, side, head, foot, to) {
+        const edge = (z) => sec(z).pts[P.R1][0], A = topPt(0, za).p, B = topPt(0, zb).p, run = Math.abs(zb - za) / Math.max(0.01, Math.hypot(zb - za, B[1] - A[1]));      // z per metre of glass
+        [1, -1].forEach((sd) => strip(zRange(za, zb, 0.2).map((z) => topPt(sd * (edge(z) + 0.005 - side / 2), z)), side, false, to));
+        [[za, zb, A[1] > B[1] ? head : foot], [zb, za, A[1] > B[1] ? foot : head]].forEach((e) => {
+          const z = e[0] + Math.sign(e[1] - e[0]) * run * e[2] / 2, x = edge(z);
+          strip(range(-x, x, 0.14).map((v) => topPt(v, z)), e[2], false, to);
+        });
+      };
+      if (S.zCowl - S.zRoofF > 0.2) pane(S.zRoofF, S.zCowl, 0.026, 0.026, 0.026);
+      if (S.open || S.openTail || S.bed && S.bed.sails) return;
+      const zb = S.backGlassR != null ? S.backGlassR : S.zDeck, gate = lidOut && lidOut.kind === "gate";
+      if (gate) pane(zb, S.zRoofR, 0.055, 0.045, 0.035, onLid);
+      else if (S.zRoofR - zb > 0.2) pane(zb, S.zRoofR, 0.026, 0.026, 0.026);
+      if (gate && S.rearWiper) {                      // parked along the foot of the glass, its spindle in the border
+        const n = topPt(0, (zb + S.zRoofR) / 2).n, H = topPt(0, S.zRoofR).p[1] - topPt(0, zb).p[1];
+        const on = (x, f, up) => { const q = topPt(x, lerp(zb, S.zRoofR, f)).p; return q.map((v, k) => v + n[k] * up); }, f0 = 0.02 / H, f1 = 0.085 / H;
+        beam(on(-0.018, f0, 0.002), on(0.018, f0, 0.002), n, 0.036, 0.026, onLid);
+        beam(on(0, f0, 0.016), on(0.21, f1, 0.010), n, 0.014, 0.012, onLid);
+        beam(on(0.03, f1, 0.003), on(0.40, f1 * 1.15, 0.003), n, 0.011, 0.014, onLid);
+      }
+    }
 
     // -- HOOD (or front lid): two lines inboard of the fender ridges and one
     //    across, where the lid meets the bumper cover
@@ -1129,9 +1286,11 @@
       // -- COWL: the dark grille panel between the hood's rear edge and the
       //    windscreen, the full width of the glass
       const xc = sec(S.zCowl + 0.01).xG0 * 0.93, zc0 = S.zCowl + 0.006, zc1 = zH0 - 0.004;
-      const xs = range(-xc, xc, 0.1);
+      // (it runs out to a point under each A-pillar: cut off square it was a grey plate lying on the wing)
+      const xs = [-xc, -xc * 0.97].concat(range(-xc * 0.92, xc * 0.92, 0.1), [xc * 0.97, xc]);
+      const zcF = (x) => lerp(zc1, zc0 + 0.004, Math.pow(Math.abs(x) / xc, 5));
       for (let i = 0; i + 1 < xs.length; i++) {
-        const A = topPt(xs[i], zc0), B = topPt(xs[i + 1], zc0), C = topPt(xs[i + 1], zc1), D = topPt(xs[i], zc1);
+        const A = topPt(xs[i], zc0), B = topPt(xs[i + 1], zc0), C = topPt(xs[i + 1], zcF(xs[i + 1])), D = topPt(xs[i], zcF(xs[i]));
         const lift = (q) => q.p.map((v, k) => v + q.n[k] * OFF);
         const a = lift(A), b = lift(B), c = lift(C), d = lift(D);
         const f = faceN(a, b, c);
@@ -1141,7 +1300,7 @@
       // cowl slats: three thin lines across it read as a grille at 5 m
       for (let k = 1; k <= 2; k++) {
         const z = lerp(zc0, zc1, k / 3);
-        strip(range(-xc * 0.9, xc * 0.9, 0.1).map((x) => { const q = topPt(x, z); q.p[1] += 0.002; return q; }), 0.004);
+        strip(range(-xc * 0.8, xc * 0.8, 0.1).map((x) => { const q = topPt(x, z); q.p[1] += 0.002; return q; }), 0.004);
       }
     }
 
@@ -1203,59 +1362,40 @@
       strip(range(-xe(zE1), xe(zE1), 0.08).map((x) => topPt(x, zE1)), SEAM);
     }
 
-    if (S.flat || S.sweep) return;   // the faceted wedge truck has no bumper covers, and a car of its own draws its own lines
+    if (S.street) glassTrim();
+    if (S.flat || (S.sweep && !S.ends)) return;   // the faceted wedge truck has no bumper covers, and a car of its own draws its own lines
 
-    // -- BUMPER COVERS meeting the fenders: up the flank ahead of the front
-    //    arch / behind the rear arch, then along toward the lamps
-    [[1, zF + Ra + 0.10, zN - Math.max(0.06, S.rcNose * 0.5), 0.60],
-     [-1, zR - Ra - 0.10, zT + Math.max(0.06, S.rcTail * 0.5), 0.55]].forEach(function (e) {
-      const end = e[0], zs0 = e[1], zs1 = e[2];
-      if ((zs1 - zs0) * end < 0.12) return;
-      const s0 = sec(zs0);
-      const y0 = s0.pts[P.R][1] + 0.02, y1 = lerp(s0.pts[P.R][1], s0.yEdge, e[3]);
-      [1, -1].forEach(function (sd) {
-        const up = range(y0, y1, 0.06).map((y) => sidePt(sd, y, zs0));
-        const run = zRange(zs0, zs1, 0.06).slice(1).map((z) => sidePt(sd, y1, z));
-        strip(up.concat(run), SEAM * 0.85);
+    // -- BUMPER COVERS meet the wings along one line, from the arch to the lamp it runs in
+    //    under (S.joint: height on the arch and at the lamp, front then rear)
+    [1, -1].forEach(function (end) {
+      const wz = end > 0 ? zF : zR, zE = end > 0 ? zN : zT, face = sec(zE - end * 0.02).pts, lo = face[P.R][1], hi = face[P.RC][1];
+      const J = S.joint || [0, 0, 0, 0], k = end > 0 ? 0 : 2, yA = J[k] || lerp(lo, S.wheelR + Ra, 0.62), yL = J[k + 1] || lerp(lo, hi, end > 0 ? 0.72 : 0.68) - 0.012;
+      const dy = yA - S.wheelR, z0 = wz + end * (Math.sqrt(Math.max(0, Ra * Ra - dy * dy)) + 0.012), run = [];
+      if ((zE - z0) * end < 0.15 || end < 0 && S.openTail) return;
+      zRange(z0, zE - end * 0.004, 0.05).forEach(function (z) {
+        const u = clamp((z - z0) / (zE - z0), 0, 1), y = lerp(yA, yL, sstep(u * 1.5));
+        if (sideX(sec(z), y) > S.W * 0.415) run.push([y, z]);
       });
+      [1, -1].forEach((sd) => strip(run.map((q) => sidePt(sd, q[0], q[1])), SEAM * 0.85));
     });
 
-    // -- SIDE INTAKE (mid-engine): the black scoop between the door and the
-    //    rear arch that breaks up the tall flat haunch every mid-engine car
-    //    would otherwise show; a wedge, deep at the arch, tapering forward
-    if (S.sideIntake) {
-      const dz = doors.filter((d) => d.row === 0).map((d) => d.z0);
-      const zA = zR + Ra + 0.03, zD = (dz.length ? Math.min.apply(null, dz) : zA + 0.5) - 0.03;
-      if (zD - zA > 0.25) {
-        const sA = sec(zA), sD = sec(zD);
-        const yTopA = sA.pts[P.S][1] - 0.09, yTopD = sD.pts[P.S][1] - 0.13;
-        const yBotA = SH.archY(zA - 0.001) > 0 ? Math.max(sA.pts[P.R][1] + 0.1, SH.archY(zA) + 0.02) : sA.pts[P.R][1] + 0.12;
-        const yBotD = lerp(sD.pts[P.R][1], yTopD, 0.62);
-        /* the patch must lie on the body's OWN chords or it dives under
-           them: its columns sit on the loft's stations and its rows break at
-           the section's F and M points (M, the character line, stands proud;
-           a row straddling it would cut in beneath the crease) */
-        const cols = [zD].concat(zs.filter((z) => z < zD - 0.01 && z > zA + 0.01).reverse(), [zA]);
-        const rowsAt = (z) => {
-          const u = (zD - z) / (zD - zA);
-          const yb = lerp(yBotD, yBotA, u * u), yt = lerp(yTopD, yTopA, u), p = sec(z).pts;
-          const yF = clamp(p[P.F][1], yb, yt), yM = clamp(p[P.M][1], yF, yt);
-          return [yb, lerp(yb, yF, 0.5), yF, lerp(yF, yM, 0.5), yM, lerp(yM, yt, 0.5), yt];
-        };
-        const NU = cols.length - 1, NV = 6;
-        [1, -1].forEach(function (sd) {
-          const G = cols.map((z) => rowsAt(z).map((y) => sidePt(sd, y, z)));
-          for (let i = 0; i < NU; i++) for (let j = 0; j < NV; j++) {
-            const q = [G[i][j], G[i + 1][j], G[i + 1][j + 1], G[i][j + 1]];
-            if (q.some((x) => !x)) continue;
-            if (Math.abs(q[0].p[1] - q[3].p[1]) < 1e-4 && Math.abs(q[1].p[1] - q[2].p[1]) < 1e-4) continue;   // collapsed row
-            const p = q.map((x) => x.p.map((v, k) => v + x.n[k] * OFF * 1.6));
-            const f = faceN(p[0], p[1], p[2]);
-            if (f[0] * sd >= 0) { out.tri(p[0], p[1], p[2], q[0].n, q[1].n, q[2].n); out.tri(p[0], p[2], p[3], q[0].n, q[2].n, q[3].n); }
-            else { out.tri(p[0], p[2], p[1], q[0].n, q[2].n, q[1].n); out.tri(p[0], p[3], p[2], q[0].n, q[3].n, q[2].n); }
-          }
-        });
-      }
+    /* -- THE DUCT ahead of the rear wheel of a mid-engined car: the skin between
+       F and M is left out there (S.holes) and this is what is behind it: a ramp
+       that leaves the door's rear edge flush and runs in, its sill and a lid, all but the
+       lid black as the mouth at its deep end (the sill in paint caught the sky and read as a shard) */
+    if (S.duct) {
+      const D = S.duct, cols = zs.filter((z) => z > D.z0 - 1e-4 && z < D.z1 + 1e-4).reverse(), deep = D.depth || 0.10;
+      [1, -1].forEach(function (sd) {
+        const at = (z, i, k) => { const p = sec(z).pts, u = sstep((D.z1 - z) / (D.z1 - D.z0) * 1.15), a = p[i]; return [sd * (a[0] - (k ? deep * u : 0)), a[1] + (k ? (i === P.F ? 0.012 : -0.012) * u : 0), z]; };
+        for (let i = 0; i + 1 < cols.length; i++) {
+          const a = cols[i], b = cols[i + 1], F0 = at(a, P.F, 1), F1 = at(b, P.F, 1), M0 = at(a, P.M, 1), M1 = at(b, P.M, 1);
+          quadDir(out, F0, F1, M1, M0, [sd, 0, 0]);
+          quadDir(out, at(a, P.F, 0), at(b, P.F, 0), F1, F0, [0, 1, 0]); quadDir(inner, at(a, P.M, 0), at(b, P.M, 0), M1, M0, [0, -1, 0]);
+        }
+        const z = cols[cols.length - 1], f = at(z, P.F, 1), m = at(z, P.M, 1), fo = at(z, P.F, 0), mo = at(z, P.M, 0), e = 0.012;
+        quadDir(out, [f[0], f[1], z + e], [fo[0], fo[1], z + e], [mo[0], mo[1], z + e], [m[0], m[1], z + e], [0, 0, 1]);
+        for (let k = 1; k < 4; k++) { const t = k / 4, a = [lerp(f[0], m[0], t), lerp(f[1], m[1], t), z + 0.03], b = [lerp(fo[0], mo[0], t) - sd * 0.012, lerp(fo[1], mo[1], t), z + 0.05]; beam(a, b, [0, 1, 0], 0.03, 0.006); }
+      });
     }
 
     // -- FUEL FLAP on the left rear quarter, above the arch
@@ -1317,7 +1457,7 @@
     const probe = sec(zTip - end * 0.6);
     const yLo = probe.yB + 0.02, yHi = probe.pts[P.RC][1] - 0.01;
     const xHi = SH.W2 - 0.01;
-    const xs = [], ys = [], z = [];
+    const xs = [], ys = [], z = [], raw = [], bow = B.hood && B.hood.S.ends ? B.hood.S.sweep : null;
     for (let i = 0; i < nx; i++) xs.push(xHi * i / (nx - 1));
     for (let j = 0; j < ny; j++) ys.push(lerp(yLo, yHi, j / (ny - 1)));
     // (the tip and the nineteen places of the march are the same for every point: worked out once, not ten thousand times)
@@ -1325,9 +1465,9 @@
     for (let t = 0.03; t <= 0.55; t += 0.03) march.push(sec(zTip - end * t).pts);
     for (let j = 0; j < ny; j++) {
       if (j) yield;
-      const row = [];
+      const row = [], own = [];                              // (own: without the bow of the end)
       for (let i = 0; i < nx; i++) {
-        if (inSection(tip, xs[i], ys[j])) { row.push(+zTip.toFixed(4)); continue; }
+        if (inSection(tip, xs[i], ys[j])) { own.push(zTip); row.push(+(zTip + (bow ? bow(xs[i], zTip, ys[j]) : 0)).toFixed(4)); continue; }
         // MARCH in from the tip, then bisect the step: the section is not
         // monotone along z (a point level with the wheel sits inside the
         // bumper corner, outside the arch, inside the door), so a plain
@@ -1336,16 +1476,27 @@
         for (let t = 0.03, k = 0; t <= 0.55; t += 0.03, k++) {         // a face part is never deeper than a bumper corner
           if (inSection(march[k], xs[i], ys[j])) { lo = t - 0.03; hi = t; break; }
         }
-        if (hi < 0) { row.push(null); continue; }
+        if (hi < 0) { row.push(null); own.push(null); continue; }
         for (let it = 0; it < 18; it++) {
           const m = (lo + hi) / 2;
           if (inSection(sec(zTip - end * m).pts, xs[i], ys[j])) hi = m; else lo = m;
         }
-        row.push(+(zTip - end * hi).toFixed(4));
+        const z1 = zTip - end * hi; own.push(+z1.toFixed(4)); row.push(+(z1 + (bow ? bow(xs[i], z1, ys[j]) : 0)).toFixed(4));
       }
-      z.push(row);
+      z.push(row); raw.push(own);
     }
-    return { xs: xs, ys: ys, z: z };
+    if (!bow) return { xs: xs, ys: ys, z: z };
+    /* THE BOW AS IT IS BUILT. The face itself is tiled along the profile (loftSteps
+       tiled), the corner runs straight from ring to ring of the flank: between R, F, M,
+       S and G0 it is a chord, and from the last tile to the rim it goes over to it. */
+    const rim = [P.R, P.F, P.M, P.S, P.G0].map((p) => tip[p]);
+    const built = function (x, zz, y) {
+      const own = bow(x, zz, y); if (y <= rim[0][1] || y >= rim[4][1]) return own;
+      let k = 0; while (k < 3 && y > rim[k + 1][1]) k++;
+      const a = rim[k], b = rim[k + 1], t = clamp((y - a[1]) / Math.max(1e-4, b[1] - a[1]), 0, 1), xr = lerp(a[0], b[0], t), xk = Math.floor((xr - 0.012) / 0.105) * 0.105, w = clamp((x - xk) / (xr - xk), 0, 1);
+      return w > 0 ? lerp(own, lerp(bow(Math.max(0, x + a[0] - xr), zz, a[1]), bow(Math.max(0, x + b[0] - xr), zz, b[1]), t), w) : own;
+    };
+    return { xs: xs, ys: ys, z: z, raw: raw, bow: built };
   }
   function lines(B, n) {
     const SH = B.shape, out = { top: [], belt: [], rock: [] };
@@ -1359,6 +1510,16 @@
     return out;
   }
 
-  CBZ.carBody = { mono: mono, loft: loft, loftSteps: loftSteps, faceGrid: faceGrid, faceGridSteps: faceGridSteps, lines: lines, P: P, makeShape: makeShape, upperY: upperY,
+  // a sheet through rows of points, smooth across all of them; `out` tells its outside
+  function sheetGeo(rows, out) {
+    const m = rows[0].length, pos = [], idx = [];
+    rows.forEach((r) => r.forEach((p) => pos.push(p[0], p[1], p[2])));
+    const a = rows[0][0], b = rows[rows.length >> 1][0], c = rows[rows.length >> 1][m >> 1], f = faceN(a, b, c), fl = f[0] * out[0] + f[1] * out[1] + f[2] * out[2] < 0;
+    for (let i = 0; i + 1 < rows.length; i++) for (let j = 0; j + 1 < m; j++) { const p = i * m + j, q = p + m; if (fl) idx.push(p, p + 1, q + 1, p, q + 1, q); else idx.push(p, q + 1, p + 1, p, q, q + 1); }
+    let g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+    g = g.toNonIndexed(); g._shared = true; return g;
+  }
+
+  CBZ.carBody = { mono: mono, loft: loft, loftSteps: loftSteps, faceGrid: faceGrid, faceGridSteps: faceGridSteps, lines: lines, P: P, makeShape: makeShape, upperY: upperY, sideX: sideXOf, sheet: sheetGeo,
     hoods: new Map() };       // style -> the hood of its template's loft (playercars.js makeProcedural files it)
 })();

@@ -68,8 +68,9 @@
   // =====================================================================
   const QUAY_Y = 0.1, SETBACK = 4;       // deck top (at grade: the land a yard stands on is y 0); quay face this far inland of the plan's shore
   const QCOL = { deck: 0x2e2d2a, face: 0x1a1a18, fender: 0x111111, cope: 0x4c4a45, iron: 0x141516 };
+  const UP = new THREE.Vector3(0, 1, 0);
   function begin(root) {
-    const geo = {}, cols = CBZ.colliders || null;
+    const geo = {}, cols = CBZ.colliders || null, props = [];
     const H = {
       lite: CBZ.facadeLite ? CBZ.facadeLite() : false,
       put: function (col, g) { (geo[col] || (geo[col] = [])).push(g); },
@@ -103,6 +104,11 @@
         g.setIndex(idx); g.computeVertexNormals();
         H.put(col, g);
       },
+      // a model of world/propkit.js, stood at (x, y, z) and turned ry; s one scale or three
+      prop: function (name, o, x, y, z, ry, s) {
+        const g = CBZ.propModel && CBZ.propModel(name, o); if (!g) return;
+        props.push([g, new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(UP, ry || 0), Array.isArray(s) ? new THREE.Vector3(s[0], s[1], s[2]) : new THREE.Vector3(s || 1, s || 1, s || 1))]);
+      },
       solid: function (x0, z0, x1, z1, y1, y0) { if (cols) cols.push({ minX: Math.min(x0, x1), maxX: Math.max(x0, x1), minZ: Math.min(z0, z1), maxZ: Math.max(z0, z1), y0: y0 || 0, y1: y1 }); },
       flush: function (name) {
         for (const col in geo) {
@@ -115,6 +121,7 @@
           m.name = name; root.add(m);
         }
         for (const k in geo) delete geo[k];
+        if (props.length) CBZ.propBatch(root, name + " gear", props); props.length = 0;
       },
     };
     return H;
@@ -149,15 +156,15 @@
     // quay that had neither costs it nothing more)
     if (H.lite && o.liteBare) return segs;
     H.sheet(QCOL.cope, cope, 0, 1, 0);
-    // the bollards, a cast-iron post with its cap 0.9 m in from the edge
+    // the bollards, 0.9 m in from the edge
     const every = (o.bollard || 12) * (H.lite ? 2 : 1);
-    let run = every / 2;
+    let run = every / 2, bn = 0;
     for (const sg of segs) {
       const a = sg[0], b = sg[1], L = Math.hypot(b.x - a.x, b.z - a.z);
       for (; run < L; run += every) {
         const t = run / L, x = a.x + (b.x - a.x) * t - sea.x * 0.9, z = a.z + (b.z - a.z) * t - sea.z * 0.9;
-        H.box(QCOL.iron, x, QUAY_Y + 0.3, z, 0.34, 0.6, 0.34);
-        H.box(QCOL.iron, x, QUAY_Y + 0.62, z, 0.5, 0.1, 0.5);
+        H.prop("quayBollard", bn++ % 3 === 1 ? { rope: 1 } : {}, x, QUAY_Y, z, Math.atan2(sea.x, sea.z));
+        H.solid(x - 0.25, z - 0.25, x + 0.25, z + 0.25, QUAY_Y + 0.58);
       }
       run -= L;
     }
@@ -307,16 +314,7 @@
 
     // ---- the cranes: legs on the quay, the boom out over the water,
     //      turned square to the quay face where each stands
-    // a square bar from one point to another
-    const _sa = new THREE.Vector3(), _sb = new THREE.Vector3(), _sq = new THREE.Quaternion();
-    const strut = function (col, a, b, t) {
-      _sa.set(a[0], a[1], a[2]); _sb.set(b[0], b[1], b[2]);
-      const L = _sa.distanceTo(_sb), g = new THREE.BoxGeometry(t, t, L);
-      _sq.setFromUnitVectors(new THREE.Vector3(0, 0, 1), _sb.clone().sub(_sa).normalize());
-      g.applyQuaternion(_sq); g.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
-      H.put(col, g);
-    };
-    const CRANES = [-3120, -3030, -2940, -2850];
+    const CRANES = [-3120, -3030, -2940, -2850], CRANE = { w: 9, gauge: 24, h: 31.5, y: 36, out: 40, back: -32, apex: 56, az: -8, hex: COL.red, boom: COL.white, trolley: 26, drop: 10 };
     for (const cx of CRANES) {
       const k = Math.max(0, Math.min(line.length - 2, Math.round((cx - X0) / 10)));
       const a = line[k], b = line[k + 1];
@@ -325,56 +323,9 @@
       const ux = Math.cos(ang), uz = Math.sin(ang), nx = -uz, nz = ux;   // n: out over the water (+z side)
       const at = function (u, v) { return { x: cx + ux * u + nx * v, z: zq + uz * u + nz * v }; };
       const rot = -ang;
-      // four legs + yellow safety bogie feet + diagonal portal bracing
-      for (const u of [-9, 9]) for (const v of [-6, -30]) {
-        const p = at(u, v);
-        box(COL.red, p.x, 16, p.z, 1.4, 32, 1.4, rot);
-        box(0xd9a21b, p.x, QUAY_Y + 0.9, p.z, 2.1, 1.6, 2.2, rot);      // safety bogie bumper
-        solid(p.x - 1, p.z - 1, p.x + 1, p.z + 1, 32);
-      }
-      // portal beams, sill beams, and side cross-bracing
-      for (const v of [-6, -30]) {
-        const p = at(0, v);
-        box(COL.red, p.x, 31.5, p.z, 20, 1.6, 1.6, rot);
-        box(COL.red, p.x, 9, p.z, 20, 1.1, 1.1, rot);
-        box(COL.red, p.x, 20.2, p.z, 20, 0.7, 0.7, rot);
-      }
-      for (const u of [-9, 9]) {
-        const p = at(u, -18);
-        box(COL.red, p.x, 31.5, p.z, 1.6, 1.6, 25, rot);
-        box(COL.red, p.x, 15.5, p.z, 0.8, 0.8, 25, rot);
-      }
-      // boom girder + underside trolley rail
-      const B = at(0, -30 + (72 / 2) - 22 + 14);
-      box(COL.white, B.x, 36, B.z, 3.2, 2.2, 72, rot);
-      box(COL.grey, B.x, 34.7, B.z, 2.0, 0.4, 72, rot);
-      /* THE TOP, AS A QUAY CRANE CARRIES IT. The stays were flat bars hung in
-         the air like stairs, the apex stood on two posts that stood on
-         nothing, nothing held the boom over the portal and the spreader hung
-         four metres under the cab by itself. Now: hangers carry the girder on
-         the two portal beams; an A-frame rises from the same beams to the
-         apex; two pairs of stays run from the apex out to the boom; the
-         spreader is on its ropes. */
-      const P3 = function (u, y, v) { const p = at(u, v); return [p.x, y, p.z]; };
-      const APEX = -14, YA = 56, BT = 37.1;                            // apex over v -14; the girder's top
-      for (const v of [-6, -30]) for (const u of [-1.25, 1.25]) { const p = at(u, v); box(COL.red, p.x, 33.6, p.z, 0.5, 2.7, 0.7, rot); }
-      for (const u of [-1, 1]) {
-        strut(COL.red, P3(u * 7.5, 32.2, -6), P3(u * 2.2, YA, APEX), 1.05);
-        strut(COL.red, P3(u * 7.5, 32.2, -30), P3(u * 2.2, YA, APEX), 0.85);
-        for (const v of [11, 31.5]) strut(COL.white, P3(u * 1.9, YA + 0.2, APEX), P3(u * 1.35, BT, v), 0.3);
-        for (const v of [11, 31.5]) { const p = at(u * 1.35, v); box(COL.red, p.x, BT + 0.1, p.z, 0.45, 0.6, 1.1, rot); }      // the lugs they pin to
-      }
-      { const p = at(0, APEX); box(COL.red, p.x, YA + 0.3, p.z, 6.2, 1.3, 1.7, rot); }
-      const M = at(0, -32);
-      box(COL.grey, M.x, 39.7, M.z, 8.2, 5.2, 10.2, rot);
-      box(COL.white, M.x, 42.4, M.z, 8.6, 0.35, 10.6, rot);
-      const T = at(0, 20);
-      box(COL.grey, T.x, 33.4, T.z, 4.2, 2.4, 5.2, rot);
-      box(0x203848, T.x, 31.6, T.z, 2.4, 1.3, 2.4, rot);                // glazed operator cab under trolley
-      box(0xd9a21b, T.x, 26.5, T.z, 11.5, 0.9, 2.5, rot);               // yellow spreader bar on its ropes
-      box(COL.red, T.x, 27.2, T.z, 3.6, 0.55, 1.9, rot);                // the headblock over it
-      for (const u of [-1.6, 1.6]) for (const v of [-0.8, 0.8]) strut(COL.rail, P3(u, 27.4, 20 + v), P3(u, 32.3, 20 + v), 0.07);
-      for (const u of [-5.5, 5.5]) for (const v of [-1.05, 1.05]) { const p = at(u, 20 + v); box(0xd9a21b, p.x, 25.85, p.z, 0.3, 0.5, 0.3, rot); }      // its corner locks
+      for (const u of [-9, 9]) for (const v of [-6, -30]) { const p = at(u, v); solid(p.x - 0.8, p.z - 0.8, p.x + 0.8, p.z + 0.8, 32); solid(p.x - 2.7, p.z - 0.6, p.x + 2.7, p.z + 0.6, 2.2); }
+      { const p = at(-10.35, -30); solid(p.x - 0.5, p.z - 3, p.x + 0.5, p.z + 3, 6); }      // the foot of its stairs
+      if (CBZ.propLOD) { const p = at(0, -6); CBZ.propLOD(root, "quayCrane", CRANE, p.x, QUAY_Y, p.z, rot); }
       // the rails the crane runs on
       for (const v of [-6, -30]) {
         const p = at(0, v); box(COL.rail, p.x, QUAY_Y + 0.05, p.z, 120, 0.12, 0.4, rot);
@@ -503,9 +454,7 @@
       if (colsX.length) { mx.push(colsX[0].x0 - 8); for (let i = 0; i + 1 < colsX.length; i++) mx.push((colsX[i].x1 + colsX[i + 1].x0) / 2); mx.push(colsX[colsX.length - 1].x1 + 8); }
       for (const x of mx) {
         const z = APRON_Z + 14;
-        box(COL.grey, x, 14, z, 0.6, 28, 0.6);
-        box(COL.grey, x, 28.2, z, 4.2, 0.4, 1.4);
-        box(COL.white, x, 27.85, z, 3.8, 0.3, 1.0);                       // the lamp heads' glass
+        H.prop("lightMast", { h: 28 }, x, QUAY_Y, z);
         solid(x - 0.4, z - 0.4, x + 0.4, z + 0.4, 28);
       }
     }
@@ -698,15 +647,10 @@
         (CBZ.platforms ||= []).push({ minX: gx - BW / 2 - pad, maxX: gx + BW / 2 + pad,
           minZ: zc - BL / 2 - pad, maxZ: zc + BL / 2 + pad, top });
       }
-      // the barriers: a post with a counterweight on the island, the arm out
-      // across its lane in red and white bands, resting on a fork post
+      // the barriers, from the island out across each lane
       for (const [z, sg] of [[zc - 3.6, -1], [zc + 3.6, 1]]) {
         const px = gx + sg * 1.4, armL = (GX1 - GX0) / 2 - 1.6;
-        box(GL.steel, px, QUAY_Y + 0.55, z, 0.35, 1.1, 0.35);
-        box(GL.steel, px - sg * 0.45, QUAY_Y + 1.0, z, 0.6, 0.3, 0.25);                         // the counterweight
-        for (let k = 0; k < 6; k++) box(k % 2 ? GL.white : GL.red, px + sg * (0.2 + armL * (k + 0.5) / 6), QUAY_Y + 1.0, z, armL / 6, 0.1, 0.08);
-        box(GL.steel, px + sg * (armL + 0.2), QUAY_Y + 0.45, z, 0.08, 0.9, 0.08);
-        box(GL.steel, px + sg * (armL + 0.2), QUAY_Y + 0.92, z, 0.18, 0.06, 0.08);
+        H.prop("liftBarrier", { len: Math.round(armL * 10) / 10 }, px, QUAY_Y, z, sg > 0 ? 0 : Math.PI); solid(px - 0.3, z - 0.42, px + 0.3, z + 0.42, QUAY_Y + 1.1);
       }
     }
     if (!LITE) {
@@ -716,6 +660,7 @@
         if (x1 - x0 < 3) continue;
         for (let x = x0; x <= x1 + 0.01; x += 3) box(COL.grey, x, QUAY_Y + 1.2, FZ, 0.08, 2.4, 0.08);
         for (const y of [0.15, 1.2, 2.35]) box(COL.grey, (x0 + x1) / 2, QUAY_Y + y, FZ, x1 - x0, 0.05, 0.05);
+        if (CBZ.baseKit && CBZ.baseKit.chainLink) CBZ.baseKit.chainLink(root, x0, FZ, x1, FZ, 2.2, QUAY_Y + 0.12);
         solid(x0, FZ - 0.1, x1, FZ + 0.1, 2.4);
       }
     }
@@ -993,47 +938,27 @@
       if (CBZ.markPlatformsDirty) CBZ.markPlatformsDirty();
     }
     // ---- the hard parts: crossing signals, buffer stops, light masts (one merged mesh a colour)
-    const H = begin(root), box = H.box, solid = H.solid;
-    const W = { post: 0xb8bcbf, board: 0xe8e8e2, red: 0xa21c14, black: 0x141516, steel: 0x3b4044, white: 0xd8d8d2, mast: 0x55595e, lens: 0xf0ecd8 };
+    const H = begin(root), solid = H.solid;
     for (const sg of [-1, 1]) {
       // a crossing signal on each approach, on the road's right-hand verge
       const z = BR.CROSS_Z + sg * (BR.CROSS_HW + 1.6), x = BR.XB - sg * 3.4;
-      box(W.post, x, 2.2, z, 0.14, 4.4, 0.14);
-      box(W.steel, x, 0.15, z, 0.6, 0.3, 0.6);
-      // the crossbuck and the light arm face the road's traffic (the road runs along x)
-      for (const r of [0.62, -0.62]) { const gb = new THREE.BoxGeometry(0.03, 0.24, 1.95); gb.rotateX(r); gb.translate(x, 3.95, z); H.put(W.board, gb); }
-      box(W.black, x, 2.85, z, 0.08, 0.1, 1.5);
-      for (const lz of [-0.62, 0.62]) { box(W.black, x, 2.85, z + lz, 0.12, 0.42, 0.42); box(W.red, x - sg * 0.07, 2.85, z + lz, 0.02, 0.3, 0.3); }
-      box(W.black, x, 4.35, z, 0.22, 0.18, 0.22);                                                   // the bell
+      H.prop("crossingSignal", {}, x, 0, z, -sg * Math.PI / 2);                  // (it faces the road's traffic: the road runs along x)
       solid(x - 0.3, z - 0.3, x + 0.3, z + 0.3, 4.4);
     }
     // buffer stops at the west end of each yard track
     for (let t = 0; t <= 2; t++) {
       const z = BR.ZY - t * BR.SP, x = BR.XW - 1.2;
-      for (const s of [-1, 1]) {
-        box(W.steel, x - 0.7, BED + 0.7, z + s * 0.75, 1.9, 0.18, 0.18, 0);
-        box(W.steel, x, BED + 0.55, z + s * 0.75, 0.25, 1.1, 0.25);
-      }
-      box(W.red, x + 0.25, BED + 1.05, z, 0.3, 0.5, 2.7);
-      for (let k = 0; k < 4; k++) box(W.white, x + 0.41, BED + 1.05, z - 1.1 + k * 0.72, 0.02, 0.5, 0.3);
-      for (const s of [-1, 1]) box(W.black, x + 0.45, BED + 1.05, z + s * 0.85, 0.3, 0.3, 0.3);   // the buffers
-      box(W.red, x + 0.1, BED + 1.55, z, 0.18, 0.18, 0.18);
+      H.prop("bufferStop", {}, x, BED, z, Math.PI / 2);
       solid(x - 1.6, z - 1.4, x + 0.6, z + 1.4, BED + 1.6);
     }
     // light masts between the yard and the Dock Road
     for (let x = BR.XW + 20; x < BR.XB - BR.RB; x += 70) {
       const z = BR.ZY + 6.2;
-      box(W.mast, x, 9, z, 0.45, 18, 0.45);
-      box(W.mast, x, 18.1, z, 3.4, 0.3, 1.1);
-      box(W.lens, x, 17.9, z, 3.1, 0.1, 0.9);
+      H.prop("lightMast", { h: 18 }, x, 0, z);
       solid(x - 0.3, z - 0.3, x + 0.3, z + 0.3, 18);
     }
-    // the reach stacker that works the cars (city/apronkit.js), on the strip between the lead and the Dock Road, facing the cars, its boom out over a wagon on track 1
-    if (CBZ.yardBodies) {
-      const RX = BR.XW + 120, RZ = BR.ZY + 9, g = CBZ.yardBodies.reachStacker(16.7, 0.31);
-      g.position.set(RX, 0, RZ); g.rotation.y = Math.PI; root.add(g); g.updateMatrixWorld(true);
-      solid(RX - 2.2, RZ - 3.8, RX + 2.2, RZ + 4.95, 4.2);
-    }
+    // the reach stacker that works the cars, between the lead and the Dock Road, its boom out over a wagon on track 1
+    { const RX = BR.XW + 120, RZ = BR.ZY + 9; H.prop("reachStacker", { l: 16.7, a: 0.31 }, RX, 0, RZ, Math.PI); solid(RX - 2.2, RZ - 3.8, RX + 2.2, RZ + 4.5, 4.2); }
     H.flush("kingsport-rail-hardware");
     // ---- the wagons: intermodal flat cars with their boxes, on yard tracks 1 and 2
     {

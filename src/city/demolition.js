@@ -523,13 +523,19 @@
     // orange/white construction barriers around the perimeter
     // water-filled site barriers, linked end to end round the lot (one gap
     // per side where the run doesn't divide evenly, as a real crew leaves it)
-    const hw = b.w / 2 - 0.6, hd = b.d / 2 - 0.6;
+    const solids = [], hw = b.w / 2 - 0.6, hd = b.d / 2 - 0.6;
     for (let s = 0; s < 4; s++) {
       const horiz = s < 2, sign = s % 2 ? 1 : -1;
       const span = (horiz ? b.w : b.d) - 1.2;
       const nSeg = Math.max(1, Math.floor(span / (BAR_L + 0.08)));
       const run = nSeg * (BAR_L + 0.08);
+      const gate = s === 0 && nSeg > 2 ? nSeg >> 1 : -1, cut = -run / 2 + gate * (BAR_L + 0.08);     // the way in: one barrier left out of one side
+      for (const [t0, t1] of gate < 0 ? [[-run / 2, run / 2]] : [[-run / 2, cut], [cut + BAR_L + 0.08, run / 2]]) {
+        const u = (t0 + t1) / 2, x = horiz ? b.ox + u : b.ox + sign * hw, z = horiz ? b.oz + sign * hd : b.oz + u, L = (t1 - t0) / 2;
+        solids.push({ minX: x - (horiz ? L : 0.22), maxX: x + (horiz ? L : 0.22), minZ: z - (horiz ? 0.22 : L), maxZ: z + (horiz ? 0.22 : L), y0: 0, y1: BAR_H });
+      }
       for (let i = 0; i < nSeg; i++) {
+        if (i === gate) { rng(); rng(); continue; }
         const t = -run / 2 + (i + 0.5) * (BAR_L + 0.08) + (rng() - 0.5) * 0.06;
         const x = horiz ? b.ox + t : b.ox + sign * hw;
         const z = horiz ? b.oz + sign * hd : b.oz + t;
@@ -537,7 +543,17 @@
         m.rotation.y += (rng() - 0.5) * 0.05;
       }
     }
-    return { group: g, cols: [] };
+    // what the next trade has had delivered, on the pad, clear of the way in (not when half a city is down at once)
+    if (CBZ.propBatch && ledger.size <= RUBBLE_DETAIL_CAP && b.w > 9 && b.d > 9) {
+      const L = [], M4 = THREE.Matrix4, put = function (name, o, u, v, turn, hx, hz, h) {
+        const x = b.ox + u * (b.w / 2 - 2.6), z = b.oz + v * (b.d / 2 - 2.6); L.push([CBZ.propModel(name, o), new M4().makeRotationY(turn).setPosition(x, 0.12, z)]);
+        solids.push({ minX: x - hx, maxX: x + hx, minZ: z - hz, maxZ: z + hz, y0: 0, y1: h });
+      };
+      put("heap", { rx: 1.6, h: 0.9, hex: 0x8f7a52, shovel: 1 }, -0.8, 0.7, 0.4, 0.9, 0.9, 0.7); put("mixer", {}, -0.15, 0.75, 2.6, 0.55, 0.55, 1.4); put("brickStack", { w: 1.1, h: 0.9, d: 1.1, pallet: 1 }, 0.55, 0.8, 0.1, 0.6, 0.6, 1);
+      put("brickStack", { w: 1.1, h: 0.9, d: 1.1, pallet: 1, n: 2 }, 0.95, 0.35, 1.5, 0.6, 0.6, 1); put("siteLoo", {}, 1, -0.6, -Math.PI / 2, 0.6, 0.6, 2.4); put("rebar", { l: 5 }, -1, -0.2, Math.PI / 2, 0.45, 2.5, 0.25); put("barrow", {}, -0.5, 0.25, 1.9, 0.4, 0.4, 0.6);
+      CBZ.propBatch(g, "site gear", L);
+    }
+    return { group: g, cols: [], solids: solids };
   }
 
   /* PHASE 4, THE HELD PAD: the rubble is gone and what is left is the lot an
@@ -596,48 +612,31 @@
     return { group: g, cols: [] };
   }
 
+  /* The building going up again: tube scaffold round all four sides, green net on some of its bays, and inside it the first storey poured
+     with the columns of the next standing out of its slab. The scaffold is one to four bays of one size to a piece, so that a street of
+     sites is a handful of geometries; from far off, or with half a city down, each piece is its plain form, posts to the ground. */
   function buildScaffold(rec) {
-    const lot = rec.lot, b = lot.building, g = new THREE.Group();
-    const H = Math.min(b.h * 0.75, b.FH * 3.2);                // frame climbs partway up
-    const hw = b.w / 2 - 0.5, hd = b.d / 2 - 0.5;
-    const POLE = 0x8a8577, PLANK = 0xa88c5f;
-    // Perimeter standards + ledgers + plank decks + one diagonal brace per
-    // face. MEMBER SIZES ARE VISUAL LOAD-BEARING: at street distance under
-    // low-res AA a 0.14u pole disappears and the plank lines read as a
-    // FLOATING roof frame (user-filmed). 0.32u posts + 0.2u ledger rails
-    // directly under every deck keep the frame visibly CONNECTED to the
-    // ground from any range this can be seen at.
-    for (let s = 0; s < 4; s++) {
-      const horiz = s < 2, sign = s % 2 ? 1 : -1;
-      const span = (horiz ? hw : hd) * 2;
-      const nP = Math.max(3, Math.round(span / 3.0) + 1);
-      for (let i = 0; i < nP; i++) {
-        const t = -span / 2 + i * (span / (nP - 1));
-        const x = horiz ? b.ox + t : b.ox + sign * hw;
-        const z = horiz ? b.oz + sign * hd : b.oz + t;
-        box(g, x, H / 2, z, 0.32, H, 0.32, POLE);              // standard (corner posts fall out of i=0/nP-1)
+    const lot = rec.lot, b = lot.building, g = new THREE.Group(), BAY = 2.4, LIFT = 2, DEEP = 1.2;
+    const lifts = Math.max(1, Math.min(5, Math.floor((Math.min(b.h * 0.75, b.FH * 3.2) - 0.6) / LIFT))), whole = ledger.size <= RUBBLE_DETAIL_CAP;
+    if (CBZ.propLOD) for (let s = 0; s < 4; s++) {
+      const horiz = s < 2, sign = s % 2 ? 1 : -1, off = (horiz ? b.d : b.w) / 2 - 0.5, turn = horiz ? (sign > 0 ? 0 : Math.PI) : sign * Math.PI / 2;
+      let bays = Math.max(1, Math.round(((horiz ? b.w : b.d - 2 * DEEP) - 0.4) / BAY)), t = -bays * BAY / 2;
+      for (let k = 0; bays > 0; k++) {
+        const n = Math.min(4, bays), u = t + n * BAY / 2, x = horiz ? b.ox + u : b.ox + sign * off, z = horiz ? b.oz + sign * off : b.oz + u; bays -= n; t += n * BAY;
+        const o = { bays: n, bay: BAY, lifts: lifts, lift: LIFT, d: DEEP, net: [0x5b36d, 0x36da9][(k + s) & 1] & ((1 << (n * lifts)) - 1), n: (k + s) & 1 };
+        if (whole) CBZ.propLOD(g, "scaffold", o, x, 0, z, turn, 90);
+        else { const m = new THREE.Mesh(CBZ.propModel("scaffold", Object.assign({ far: 1 }, o)), CBZ.propMaterial()); m.position.set(x, 0, z); m.rotation.y = turn; m.castShadow = m.receiveShadow = true; g.add(m); }
       }
-      for (let y = b.FH; y <= H - 0.3; y += b.FH) {
-        const x = horiz ? b.ox : b.ox + sign * hw;
-        const z = horiz ? b.oz + sign * hd : b.oz;
-        box(g, x, y - 0.16, z, horiz ? span : 0.2, 0.2, horiz ? 0.2 : span, POLE);   // ledger rail under the deck
-        box(g, x, y, z, horiz ? span : 1.0, 0.14, horiz ? 1.0 : span, PLANK);        // plank deck
-      }
-      // top cap rail ties the pole heads together (no orphan pole tips)
-      box(g, horiz ? b.ox : b.ox + sign * hw, H - 0.1, horiz ? b.oz + sign * hd : b.oz,
-        horiz ? span + 0.32 : 0.24, 0.2, horiz ? 0.24 : span + 0.32, POLE);
-      // one full-face diagonal brace — the single strongest "scaffold, not
-      // railing" cue a construction frame has
-      const bl = Math.hypot(span * 0.92, H * 0.92);
-      const brace = box(g, horiz ? b.ox : b.ox + sign * hw, H / 2, horiz ? b.oz + sign * hd : b.oz, 0.16, bl, 0.16, POLE);
-      if (horiz) brace.rotation.z = Math.atan2(span * 0.92, H * 0.92) * (sign === 1 ? 1 : -1);
-      else brace.rotation.x = Math.atan2(span * 0.92, H * 0.92) * (sign === 1 ? -1 : 1);
     }
-    // the rising CORE: a plain concrete storey-or-two inside the frame —
-    // the diegetic "they're getting somewhere" beat before the reveal
-    box(g, b.ox, b.FH * 0.5, b.oz, b.w - 2.4, b.FH, b.d - 2.4, 0x6a6e72);
-    const cols = [{ minX: b.ox - (b.w - 2.4) / 2, maxX: b.ox + (b.w - 2.4) / 2, minZ: b.oz - (b.d - 2.4) / 2, maxZ: b.oz + (b.d - 2.4) / 2, y0: 0, y1: b.FH }];
-    return { group: g, cols: [] , solids: cols };
+    const cw = b.w - 2.6, cd = b.d - 2.6;
+    box(g, b.ox, b.FH * 0.5 - 0.15, b.oz, cw, b.FH - 0.3, cd, 0x4d4f50); box(g, b.ox, b.FH - 0.15, b.oz, cw + 0.3, 0.3, cd + 0.3, 0x5a5c5c);
+    if (whole && CBZ.propPool) {
+      const at = [], nx = Math.max(1, Math.round(cw / 5)), nz = Math.max(1, Math.round(cd / 5));
+      for (let i = 0; i <= nx; i++) for (let k = 0; k <= nz; k++) at.push([b.ox + (i / nx - 0.5) * (cw - 0.6), b.FH, b.oz + (k / nz - 0.5) * (cd - 0.6)]);
+      CBZ.propPool(g, "columnStub", {}, at, { cast: true });
+    }
+    const cols = [{ minX: b.ox - cw / 2, maxX: b.ox + cw / 2, minZ: b.oz - cd / 2, maxZ: b.oz + cd / 2, y0: 0, y1: b.FH }];
+    return { group: g, cols: [], solids: cols };
   }
 
   // ---- phase transitions ---------------------------------------------------

@@ -20,7 +20,7 @@
     mesh.onBeforeRender = function (_,scene,camera,geometry,material) {
       const u=material.uniforms;
       if (occupied===p && material===mesh.material) refractPlayer(camera);
-      u.uPoolSize.value.set(w,d,round?1:0);
+      u.uPoolSize.value.set(w,d,round?(kind==="pond"?2:1):0);
       if (swimmer===p && occupied===p) {
         const pos=C.player.pos;
         u.uSwimmer.value=target.texture;

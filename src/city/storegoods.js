@@ -429,7 +429,7 @@
     const n = Math.max(0, Math.min(prof.lanes, Math.floor((maxOuter - 1.6) / (2 * W + AIS))));
     if (!n) return out;
     const pitch = (maxOuter - 1.6) / n;
-    for (const s of [-1, 1]) {
+    for (const s of prof.laneSide ? [prof.laneSide] : [-1, 1]) {       // (one side only: the other half of the floor is the trade's own pieces)
       for (let k = 0; k < n; k++) {
         const c = s * (1.6 + pitch * (k + 0.5));
         if (c + W > aLo && c - W < aHi) continue;
@@ -534,8 +534,9 @@
     if (!FX && typeof b.clearFloorPoint !== "function") return null;
     const F = frameOf(b);
     if (!F || (!FX && F.Ti < 3.2)) return null;
-    const trade = CBZ.shopTrade ? CBZ.shopTrade(lot) : null, room = trade && trade.room;
-    const prof = (typeof room === "object" && room) || PROFILE[room || kind] || DEFAULT_PROFILE;
+    const trade = CBZ.shopTrade ? CBZ.shopTrade(lot) : null, room = trade && trade.room, RM = CBZ.fitoutRooms;
+    // (the fit-out's room for this trade says first what floor it leaves the shelves)
+    const prof = (RM && RM.goodsProfile && RM.goodsProfile(lot, kind)) || (typeof room === "object" && room) || PROFILE[room || kind] || DEFAULT_PROFILE;
     const K = counterOf(b, F);
     const FY = ((b.floorTops && b.floorTops[0] != null) ? b.floorTops[0] : 0.14) + 0.06;
 
@@ -565,7 +566,8 @@
     // ---- the runs, the lanes, and what takes a slice of them ----
     if (FX) {
       plan.runs = (FX.runs || []).slice(); plan.lanes = (FX.lanes || []).slice(); plan.tables = [];
-      plan.cooler = FX.cooler || null; plan.coffee = FX.coffee || null;
+      plan.cooler = FX.cooler || null; plan.coffee = FX.coffee || null; plan.aisles = FX.aisles || null;
+      plan.racks = FX.racks || null;                        // (boards the shell drew itself, a checkout's rack of small things)
       if (FX.warmerTop != null && K && K.hLat > 1.2) plan.warmer = { l: K.cLat + (K.hLat - 0.52), d: K.cIn - K.hIn + 0.3, top: FX.warmerTop };
     } else {
     plan.runs = planWalls(plan, prof, F, b, K);
@@ -658,6 +660,7 @@
       board(plan, { kind: "table", d: (t.d0 + t.d1) / 2, l: t.c + t.fd * (TABLE.wid / 2 - 0.04), ax: "in", len: TABLE.len - 0.12,
         fd: t.fd, sd: TABLE.wid - 0.16, y: FY + TABLE.top, clr: 0.5, level: REAL_LEVEL });
     }
+    for (const r of plan.racks || []) board(plan, Object.assign({ kind: "rack", level: 0 }, r, { y: FY + r.y }));
     // Open both sides so the same stock can be seen through the window
     // and taken from the aisle. Ticket strips are on the aisle side.
     if (plan.window) {
@@ -757,7 +760,7 @@
 
   // fill boards with blocks of `names`, round robin, so every product shows
   // before any repeats; a product that does not fit a board is skipped there
-  function fillBoards(plan, boards, names, rowCap, seed, share) {
+  function fillBoards(plan, boards, names, rowCap, seed, share, even) {
     if (!names.length) return;
     // no one product takes the store: each has a ceiling on its units, so a
     // tray of gum cannot eat the budget a wall of water needed
@@ -769,18 +772,27 @@
       const bo = boards[bi];
       let pos = bo._pos != null ? bo._pos : -bo.len / 2 + 0.02;      // (after what seedBoards stood there)
       const end = bo.len / 2 - 0.02;
+      // every board has its share of what is left to draw, so the last ones down are as full as the first: what is dear to
+      // draw stands one deep and a little further apart, and gives way to something cheaper where the share is thin
+      const spare = Math.max(0, TRI_BUDGET * (share || 1) - plan.tris) / (boards.length - bi), was = plan.tris;
+      const rate = function (n, f) { return protoOf(n).tris * columnHeight(bo, n, f) / (f.fw + GAP); };
+      let least = Infinity; for (const n of names) { const f = fitOn(protoOf(n), bo); if (f && (had[n] | 0) < cap) least = Math.min(least, rate(n, f)); }
       let misses = 0;
       while (pos < end - 0.05 && misses < names.length && !overBudget(plan, share)) {
         const name = names[ptr % names.length];
         const P = protoOf(name), fit = fitOn(P, bo);
         if (!fit || fit.fw + GAP > end - pos || (had[name] | 0) >= cap) { ptr++; misses++; continue; }
-        const target = 0.26 + 0.34 * hash01(bi * 3.7 + pos, bo.y + seed, 0x2c9d);
+        const may = Math.max(1, spare - (plan.tris - was)) / (end - pos), per1 = rate(name, fit);
+        if (per1 > Math.max(may * 1.9, least * 1.6)) { ptr++; misses++; continue; }
+        if (per1 > may) fit.fw = Math.min(end - pos - GAP, fit.fw * Math.min(1.35, per1 / may));
+        // `even`: every block costs the same to draw, so a long floor is wide in cereal boxes and narrow in honey jars
+        const target = (0.26 + 0.34 * hash01(bi * 3.7 + pos, bo.y + seed, 0x2c9d)) * (even ? Math.min(2.4, even * (fit.fw + GAP) / (P.tris * columnHeight(bo, name, fit))) : 1);
         let n = Math.max(1, Math.round(target / (fit.fw + GAP)));
         if (fit.fw > 0.25) n = Math.min(n, 2);
         n = Math.min(n, Math.floor((end - pos) / (fit.fw + GAP)));
         if (fit.fw < 0.05) n = Math.min(n, 8);           // (a tray of the little things, not a metre of them)
         if (n < 1) { ptr++; misses++; continue; }
-        const rows = isLow ? 1 : rowsFor(fit, bo, rowCap);
+        const rows = isLow ? 1 : Math.min(rowsFor(fit, bo, rowCap), Math.max(1, Math.floor(may / per1)));
         // Reserve the whole facing before drawing it. A final stack of
         // blister packs used to overrun a phone's budget by thousands.
         const per = rows * columnHeight(bo, name, fit), k = share || 1;
@@ -833,7 +845,7 @@
       .sort(function (a, c) { return Math.abs(a.level - 2.4) - Math.abs(c.level - 2.4); });
     if (cold.length && coolBoards.length) {
       seedBoards(plan, coolBoards, cold);
-      fillBoards(plan, coolBoards, cold, 2, 7, 0.3);        // (a third of the store's budget at most)
+      fillBoards(plan, coolBoards, cold, plan.aisles ? 1 : 2, 7, plan.aisles ? 0.22 : 0.3, plan.aisles ? 2200 : 0);        // (a third of the store's budget at most)
       for (const sl of plan.slots) used.add(sl.name);
     }
     // the hot case on the counter: two tiers, three a tier
@@ -891,8 +903,17 @@
       }
       // The clerk sells any pair too big for a small store's fixtures.
     } else {
-      seedBoards(plan, pool, dry);
-      fillBoards(plan, pool, dry, 2, 13);
+      // A long floor (fixedPlan.aisles, the names each lane carries under its sign): one deep, the lanes that are
+      // cheap to draw first and each a fair share of what is left, so the boards are full from end to end.
+      const A = plan.aisles || [], dear = function (L) { let k = 0; for (const n of L) k += 1 / (protoOf(n).tris / protoOf(n).w); return L.length / k; };
+      const jobs = A.map(function (L, i) { return { on: pool.filter(function (bo) { return bo.lane && bo.lane === plan.lanes[i]; }), of: L.filter(has) }; }).filter(function (q) { return q.of.length; });
+      jobs.sort(function (a, c) { return dear(a.of) - dear(c.of); });
+      for (const L of new Set((plan.racks || []).map(function (r) { return r.names; }))) jobs.unshift({ on: pool.filter(function (bo) { return bo.kind === "rack" && bo.names === L; }), of: L.filter(has), few: 1 });
+      jobs.forEach(function (q, i) {
+        const now = Math.max(plan.tris / TRI_BUDGET, plan.units / UNIT_BUDGET);
+        seedBoards(plan, q.on, q.of); fillBoards(plan, q.on, q.of, 1, 13 + i, now + (1 - now) * (q.few ? 0.08 : 1 / (jobs.length - i)), 2200);
+      });
+      if (!A.length) { seedBoards(plan, pool, dry); fillBoards(plan, pool, dry, 2, 13); }
     }
     for (const sl of plan.slots) { const u = sl.units[0]; sl.lx = u.lx; sl.ly = u.ly; sl.lz = u.lz; }
   }

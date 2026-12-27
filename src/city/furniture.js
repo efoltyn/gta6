@@ -153,10 +153,6 @@
 
   const HALF_PI = Math.PI / 2;
   const EPS_CUSHION = 0.02;          // 2cm — the audit's mismatch tolerance
-  // Minimum AIR between a display's rear face and its bezel. The old screen
-  // boxes touched or intersected the bezel by 0-10mm, which depth-fought after
-  // batching. Physical separation survives every material/batch path.
-  const SCREEN_GAP = 0.025;
 
   // ---- THE PALETTE — existing colour buckets ONLY (interior_programs.js's P
   // and buildings.js's roomKit furniture sets). Minting a new hex here would
@@ -196,103 +192,19 @@
   const TONE_NAMES = ["warm", "cool", "exec", "clinic"];
 
   /* ---- SHAPES: the box stays the contract, the mesh gets its real form ------
-     OWNER (Opus 5.5 rebuild): every chair, sofa and bed was a stack of sharp
-     boxes — "a box with a colour". The BOX is not the problem: its numbers are
-     the contract every host, collider, seat anchor and the cushion audit read,
-     and every host draws only boxes. So a box keeps being drawn, with exactly
-     the numbers it always had, and a box tagged with a SHAPE has its geometry
-     swapped AFTER the host drew it, for a form that fits inside the same
-     extents:
-       round: b   a ROUNDED BOX — every edge eased by b metres (a 6 mm arris on
-                  a worktop, 3 cm of crown on a cushion, half its thickness on
-                  a pillow). 24 vertices, the SAME count as a BoxGeometry: the
-                  three vertices at each corner carry their own face's normal,
-                  so the bevel strips and corner facets shade as a curve.
-       cyl: t     a TURNED/ROUND part filling the box (legs, columns, stems,
-                  drums); t = top radius / bottom radius (1.25 = a leg that
-                  tapers to the floor); the wider end fills the box.
-     Both are symmetric under a quarter turn, so the pen's cardinal w/d swap
-     needs nothing from them. Geometries are cached by size: identical pieces
-     share one, which is what lets city/localinst.js pool them, and core/
-     batch.js bakes any geometry (it reads position/normal/index, not
-     "is it a box").
-     The swap only happens when the host handed back a Mesh whose drawn extents
-     ARE the box asked for (a clipped or substituted box keeps its box), and
-     only with FURNISH_DETAIL and FURNISH_SHAPES on: ?cfg_FURNISH_SHAPES=0 is
-     the one-line revert to the box world. Loose pieces (systems/pushables.js
-     recordGeo) bake the same shape into their instance geometry. */
+     Every host, collider, seat anchor and the cushion audit reads a piece as
+     boxes, and every host can draw a box. So a box is still what is asked for,
+     with the numbers it always had, and a box that names a SHAPE is drawn as
+     that form instead, filling the same extents (city/forms.js: round, cyl,
+     soft, pillow, lathe, form). A host that merges (city/fitout.js) reads the
+     shape off the options; one that hands its mesh back gets the geometry
+     changed under it, if the mesh really is the box that was asked for. Forms
+     are cached by size, so identical pieces share one. ?cfg_FURNISH_SHAPES=0
+     is the box world. */
   if (CBZ.CONFIG.FURNISH_SHAPES == null) CBZ.CONFIG.FURNISH_SHAPES = true;
-  function shapesOn() { return CBZ.CONFIG.FURNISH_SHAPES !== false && det() && !!window.THREE; }
-  const SHAPE_GEO = new Map();
-  function q3(v) { return Math.round(v * 1000); }
-  function roundBoxGeo(w, h, d, b) {
-    const T = window.THREE;
-    const hx = w / 2, hy = h / 2, hz = d / 2;
-    b = Math.max(0, Math.min(b, hx * 0.98, hy * 0.98, hz * 0.98));
-    const pos = [], nrm = [], idx = [];
-    // corner c: sx = bit0, sy = bit1, sz = bit2; vertex c*3 + axis
-    for (let c = 0; c < 8; c++) {
-      const sx = c & 1 ? 1 : -1, sy = c & 2 ? 1 : -1, sz = c & 4 ? 1 : -1;
-      pos.push(sx * hx, sy * (hy - b), sz * (hz - b)); nrm.push(sx, 0, 0);
-      pos.push(sx * (hx - b), sy * hy, sz * (hz - b)); nrm.push(0, sy, 0);
-      pos.push(sx * (hx - b), sy * (hy - b), sz * hz); nrm.push(0, 0, sz);
-    }
-    const V = function (sx, sy, sz, ax) { return (((sx > 0) | 0) + ((sy > 0) | 0) * 2 + ((sz > 0) | 0) * 4) * 3 + ax; };
-    // outward winding by test: the box is convex and centred, so a face's
-    // normal must point the way its centroid does
-    const tri = function (a, bb, c) {
-      const ax = pos[a * 3], ay = pos[a * 3 + 1], az = pos[a * 3 + 2];
-      const ux = pos[bb * 3] - ax, uy = pos[bb * 3 + 1] - ay, uz = pos[bb * 3 + 2] - az;
-      const vx = pos[c * 3] - ax, vy = pos[c * 3 + 1] - ay, vz = pos[c * 3 + 2] - az;
-      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-      const cx = ax + pos[bb * 3] + pos[c * 3], cy = ay + pos[bb * 3 + 1] + pos[c * 3 + 1], cz = az + pos[bb * 3 + 2] + pos[c * 3 + 2];
-      if (nx * cx + ny * cy + nz * cz < 0) idx.push(a, c, bb); else idx.push(a, bb, c);
-    };
-    const quad = function (a, bb, c, dd) { tri(a, bb, c); tri(a, c, dd); };
-    const S = [-1, 1];
-    for (const s of S) {
-      quad(V(s, -1, -1, 0), V(s, 1, -1, 0), V(s, 1, 1, 0), V(s, -1, 1, 0));     // X faces
-      quad(V(-1, s, -1, 1), V(1, s, -1, 1), V(1, s, 1, 1), V(-1, s, 1, 1));     // Y faces
-      quad(V(-1, -1, s, 2), V(1, -1, s, 2), V(1, 1, s, 2), V(-1, 1, s, 2));     // Z faces
-    }
-    if (b > 1e-5) {
-      for (const s of S) for (const t of S) {
-        quad(V(s, t, -1, 0), V(s, t, -1, 1), V(s, t, 1, 1), V(s, t, 1, 0));     // X|Y edges, along Z
-        quad(V(s, -1, t, 0), V(s, -1, t, 2), V(s, 1, t, 2), V(s, 1, t, 0));     // X|Z edges, along Y
-        quad(V(-1, s, t, 1), V(-1, s, t, 2), V(1, s, t, 2), V(1, s, t, 1));     // Y|Z edges, along X
-      }
-      for (let c = 0; c < 8; c++) tri(c * 3, c * 3 + 1, c * 3 + 2);              // corner facets
-    }
-    const g = new T.BufferGeometry();
-    g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
-    g.setAttribute("normal", new T.Float32BufferAttribute(nrm, 3));
-    g.setIndex(idx);
-    return g;
-  }
-  function cylGeo(w, h, d, taper) {
-    const T = window.THREE;
-    // taper = top radius / bottom radius; the wider end fills the box
-    const rt = taper >= 1 ? 0.5 : 0.5 * taper, rb = taper >= 1 ? 0.5 / taper : 0.5;
-    const g = new T.CylinderGeometry(rt, rb, 1, 10, 1, false);
-    if (g.attributes.uv) g.deleteAttribute("uv");
-    g.scale(w, h, d);
-    return g;
-  }
-  // the cached geometry for a shape spec at a size (or null: no shape)
-  function shapeGeo(s, w, h, d) {
-    if (!s || !(w > 0 && h > 0 && d > 0)) return null;
-    const k = (s.cyl != null ? "c" + q3(s.cyl) : "r" + q3(s.round || 0)) + "|" + q3(w) + "|" + q3(h) + "|" + q3(d);
-    let g = SHAPE_GEO.get(k);
-    if (!g) {
-      g = s.cyl != null ? cylGeo(w, h, d, Math.max(0.05, Math.min(1.5, +s.cyl))) : roundBoxGeo(w, h, d, +s.round || 0);
-      g.computeBoundingBox(); g.computeBoundingSphere();
-      g._shared = true;                 // survives every host teardown traversal
-      g._furnShape = k;
-      SHAPE_GEO.set(k, g);
-    }
-    return g;
-  }
-  CBZ.furnishShape = function (s, w, h, d) { return shapesOn() ? shapeGeo(s, w, h, d) : null; };
+  const FK = CBZ.forms || null;
+  function shapesOn() { return !!FK && CBZ.CONFIG.FURNISH_SHAPES !== false && det() && !!window.THREE; }
+  CBZ.furnishShape = function (s, w, h, d) { const G = shapesOn() ? FK.shape(s, w, h, d) : null; return G ? FK.geo(G) : null; };
   // swap a drawn box mesh's geometry for its shape, only if the host drew the
   // box it was asked for (a host that clipped, split or substituted it keeps it)
   function applyShape(m, s, w, h, d) {
@@ -307,7 +219,7 @@
     if (Math.abs(sx - w) > 0.002 || Math.abs(sy - h) > 0.002 || Math.abs(sz - d) > 0.002) return false;
     if (Math.abs(cx) > 1e-4 || Math.abs(cy) > 1e-4 || Math.abs(cz) > 1e-4) return false;
     if (m.rotation && (m.rotation.x || m.rotation.y || m.rotation.z)) return false;
-    const g = shapeGeo(s, w, h, d);
+    const G = FK.shape(s, w, h, d), g = G && FK.geo(G);
     if (!g) return false;
     m.geometry = g;
     m.scale.set(1, 1, 1);
@@ -380,6 +292,8 @@
     const swap = (Math.round(yaw / HALF_PI) & 1) === 1;
     const hostBox = typeof opts.box === "function" ? opts.box : null;
     const draw = hostBox || CBZ.addBox;
+    // a host that merges can stand a piece at any angle and says what it is made of; any other draws it square to the room
+    const fine = !!(hostBox && hostBox.finish) && shapesOn(), turn = hostBox && hostBox.turns && FK && Math.abs(Math.sin(2 * yaw)) > 0.02 ? yaw : 0;
     const ox = opts.ox || 0, oz = opts.oz || 0, oy = opts.oy || 0;
     // Solid unless the caller says otherwise; a host box gets the collider on
     // the same call that draws the box, so the host owns its lifetime.
@@ -403,6 +317,7 @@
     let nSolid = 0;
 
     const p = {
+      fine: fine,
       lot: opts.lot || null,
       seats: [],
       beds: [],
@@ -422,8 +337,11 @@
       // draw one box; returns its world/host TOP y (what the audit compares to)
       put: function (lat, up, fwd, across, h, deep, color, o) {
         const cy = y + up + h / 2;
-        const w = swap ? deep : across, d = swap ? across : deep;
+        const w = swap && !turn ? deep : across, d = swap && !turn ? across : deep;
         const oo = { cast: false };
+        if (turn) oo.turn = turn;
+        if (fine && o && o.mat) oo.mat = o.mat;
+        if (o && o.glass) oo.glass = true;
         if (o) {
           if (o.emissive != null) { oo.emissive = o.emissive; oo.ei = o.ei != null ? o.ei : 0.5; }
           if (o.cast) oo.cast = true;
@@ -441,14 +359,22 @@
         }
         // the SHAPE rides on the options too (furnShape: no host reads it but
         // pushables' recorder), and is applied to whatever mesh came back
-        const shp = o && (o.round != null || o.cyl != null) && shapesOn() ? { round: o.round, cyl: o.cyl } : null;
+        const shp = o && (o.round != null || o.cyl != null || o.soft != null || o.pillow || o.lathe || o.form) && shapesOn()
+          ? (o.form ? { form: o.form } : o.lathe ? { lathe: o.lathe, seg: o.seg } : o.pillow ? { pillow: 1 } : o.soft != null ? { soft: o.soft, crown: o.crown } : o.cyl != null ? { cyl: o.cyl, seg: o.seg } : { round: o.round }) : null;
         if (shp) oo.furnShape = shp;
         const m = draw(p.wx(lat, fwd), cy, p.wz(lat, fwd), w, h, d, color, oo);
         if (shp && m) applyShape(m, shp, w, h, d);
         if (m && m.isObject3D) p.parts.push(m);
         return cy + h / 2;
       },
-      /* A FORM OF ITS OWN (a tree): lists of four-cornered faces about (lat, up, fwd). A host that merges says how it takes faces
+      // one of city/forms.js's forms, its own origin at (lat, up, fwd), its front the piece's front
+      geo: function (lat, up, fwd, G, color, o) {
+        if (!G || !shapesOn()) return y + up;
+        const R = turn ? G : FK.quarter(G, Math.round(yaw / HALF_PI)), W = Math.max(0.002, G.x1 - G.x0), Dp = Math.max(0.002, G.z1 - G.z0), H = Math.max(0.002, G.y1 - G.y0);
+        return p.put(lat + G.cx, up + G.y0, fwd + G.cz, W, H, Dp, color, Object.assign({}, o, { form: R }));
+      },
+      /* A FORM OF ITS OWN (a tree, a pot): lists of four-cornered faces about (lat, up, fwd), twelve numbers of corners and three of the way
+         the face looks, or twelve, one way a corner, where it is round. A host that merges says how it takes faces
          (box.faces(list, hex, x, y, z)); one that hands its mesh back draws a small post there, and the post's geometry is changed for
          the form, so the mesh stays on that host's own books. false: neither, the caller draws it in boxes. */
       form: function (lat, up, fwd, post, F2, color) {
@@ -550,7 +476,7 @@
     // merged upward six lines below every call site: a caller handed a desk
     // whose `seats` includes the chair's anchor and whose `parts` did not
     // include the chair would be holding a contract that contradicts itself.
-    return { box: opts.box, ox: opts.ox, oz: opts.oz, oy: opts.oy, lot: opts.lot, tone: opts.tone, solid: opts.solid,
+    return { frameYaw: opts.frameYaw, box: opts.box, ox: opts.ox, oz: opts.oz, oy: opts.oy, lot: opts.lot, tone: opts.tone, solid: opts.solid,
       loose: opts.loose, _parts: parent ? parent.parts : null };
   }
 
@@ -560,227 +486,275 @@
   // padding under a standing foot (SOLID THAT FITS THE MESH, top of file)
   const SEAT_GIVE = 0.03;
   function seatBand(cushion) { return [0, cushion - SEAT_GIVE]; }
+  // what a part is made of, where the host can show it: timber, cloth
+  function wd(o) { return Object.assign({ mat: "grain" }, o); }
+  function cl(o) { return Object.assign({ mat: "uph" }, o); }
+  function dim(c, f) { const q = function (v) { return Math.max(0, Math.min(255, Math.round(v * f))); }; return (q((c >> 16) & 255) << 16) | (q((c >> 8) & 255) << 8) | q(c & 255); }
+  function vary(x, z, salt) { return CBZ.hash01 ? CBZ.hash01(x, z, salt) : 0.5; }
 
   // ======================================================================
   //  SEATING
   // ======================================================================
 
-  // CHAIR — four THIN legs, a seat frame, a pad that OVERHANGS the frame, and a
-  // back RAKED by the deckchair stagger trick (boxes are never rotated here, so
-  // a lean is drawn as three stacked panels each set a little further aft).
-  // Cushion 0.45 — unchanged, and it is the pad's real top, so the audit and
-  // entities/character.js's chair solve see exactly what is drawn.
-  //
-  // WHY THIS SHAPE: the old chair was a 0.06 post at each corner under a slab
-  // and one vertical slab behind it — the silhouette of a box, not a chair. The
-  // three things the eye actually uses to read "chair" are (a) legs thin enough
-  // to see the floor between, (b) a pad whose edge oversails the frame so the
-  // seat casts its own line, and (c) a back that is NOT vertical.
+  /* CHAIR: seat 0.45. opts.style
+       "slat"    a kitchen or dining chair: turned front legs, rear legs that
+                 lean back into the uprights, a bowed top rail, slats, a pad
+       "ladder"  the same frame with three bowed rails across the back
+       "spindle" a Windsor: a solid saddled seat, splayed legs, a comb back
+       "uph"     a parsons chair: upholstered seat and full back
+     The rear legs, the rails and the pad's edge standing past the frame are
+     what reads as a chair from across a room. */
   F.chair = function (x, y, z, yaw, opts) {
     const p = pen("chair", x, y, z, yaw, opts);
     // opts.frameCol: the wood/metal of the frame. A dining set is ONE timber:
     // F.table hands its own wood to the chairs round it, and a caller with no
     // opinion keeps the charcoal frame every office and cell chair has.
     const fc = opts && opts.frameCol != null ? opts.frameCol : P.chair;
-    const leg = fc, pad = p.col("cloth"), body = fc;
-    const D = det();
-    const legT = D ? 0.045 : 0.06;                                   // thinner legs read as legs
-    // Front legs stop under the seat; the REAR pair keep going as the back's
-    // uprights (one box each, not a leg plus a separate post 2 cm off it) —
-    // which is how a real chair is built and why the back never looks bolted on.
-    // (The front legs are TURNED — round, tapering to the floor; the rear
-    // uprights are square stock with eased arrises, because they are the back.)
-    for (let a = -1; a <= 1; a += 2) for (let b = -1; b <= 1; b += 2)
-      p.put(a * 0.205, 0, b * 0.205, legT, (D && b < 0) ? 0.89 : 0.37, legT, leg, D ? (b < 0 ? { round: 0.012 } : { cyl: 1.25 }) : null);
-    // the seat FRAME the pad sits proud of (0.44 vs the pad's 0.52 → a 4cm
-    // reveal on every side). It also ties the four legs together, which is what
-    // stops them reading as four unrelated sticks.
-    if (D) {
-      p.put(0, 0.37, 0, 0.44, 0.05, 0.44, leg, { round: 0.01 });
-      // an H-STRETCHER low between the legs: two side rails and the cross
-      // rail between them, the joinery that makes four legs one frame
-      for (let a = -1; a <= 1; a += 2) p.put(a * 0.205, 0.13, 0, 0.022, 0.024, 0.37, leg, { round: 0.008 });
-      p.put(0, 0.13, 0, 0.39, 0.022, 0.022, leg, { round: 0.008 });
+    const pad = p.col("cloth"), st = opts && opts.style || "slat", D = shapesOn();
+    let top;
+    if (!D) {
+      for (let a = -1; a <= 1; a += 2) for (let b = -1; b <= 1; b += 2) p.put(a * 0.205, 0, b * 0.205, 0.05, 0.37, 0.05, fc);
+      top = p.put(0, 0.37, 0, 0.50, 0.08, 0.50, pad, { solid: true, band: seatBand(0.45) });
+      p.put(0, 0.49, -0.21, 0.46, 0.40, 0.05, fc, { solid: true, band: [0, 0.89] });
+      p.seat(0, 0, yaw, "chair", 0.45, top);
+      return p.done(0.52, 0.52, 0.92, top);
     }
-    // The pad carries the seat's collider, floor to cushion (less the give),
-    // and the back carries its own: walk into it and it stops you.
-    const top = D
-      ? p.put(0, 0.39, 0, 0.52, 0.06, 0.52, pad, { solid: true, band: seatBand(0.45), round: 0.024 })   // cushion → 0.45, crowned
-      : p.put(0, 0.37, 0, 0.50, 0.08, 0.50, pad, { solid: true, band: seatBand(0.45) });  // cushion → 0.45
-    if (D) {
-      // AN OPEN BACK, the way a chair is joined: a top rail and a lower rail
-      // tenoned between the two rear uprights, two slats between them, and AIR
-      // round the slats. The old back was three solid panels stacked into a
-      // wall; the gaps are what make it read as a chair from across a room.
-      p.put(0, 0.79, -0.205, 0.41, 0.10, 0.035, body, { solid: true, band: [0, 0.89], round: 0.016 });   // top rail (the back's solid)
-      p.put(0, 0.53, -0.205, 0.41, 0.045, 0.03, body, { round: 0.01 });               // lower rail
-      for (let a = -1; a <= 1; a += 2)
-        p.put(a * 0.075, 0.575, -0.205, 0.04, 0.215, 0.022, body, { round: 0.008 });    // slats
-    } else {
-      p.put(0, 0.49, -0.21, 0.50, 0.55, 0.08, body, { solid: true, band: [0, 1.04] });   // backrest (legacy slab)
+    if (st === "uph") {
+      for (let a = -1; a <= 1; a += 2) { p.put(a * 0.2, 0, 0.2, 0.045, 0.31, 0.045, fc, wd({ lathe: "taper" })); p.geo(0, 0, 0, FK.tube("chRL" + a, [[a * 0.2, 0, -0.25, 0.018], [a * 0.2, 0.31, -0.205, 0.024]], 0.022, { seg: 6 }), fc, wd()); }
+      p.put(0, 0.29, 0, 0.47, 0.06, 0.46, pad, cl({ round: 0.012 }));                                   // the seat's rail, covered
+      top = p.put(0, 0.33, 0.01, 0.5, 0.12, 0.5, pad, cl({ solid: true, band: seatBand(0.45), soft: 0.035, crown: 0.02 }));
+      p.geo(0, 0.3, -0.225, FK.pose(FK.shape({ soft: 0.03, crown: 0.012 }, 0.47, 0.7, 0.09), -0.13, 0, 0), pad, cl({ solid: true, band: [0, 0.98] }));
+      p.seat(0, 0, yaw, "chair", 0.45, top);
+      return p.done(0.52, 0.6, 1.0, top);
+    }
+    if (st === "spindle") {
+      const leg = function (a, b) { return FK.tube("chW" + a + b, [[a * 0.215, 0, b * 0.22, 0.011], [a * 0.195, 0.16, b * 0.195, 0.017], [a * 0.165, 0.42, b * 0.155, 0.013]], 0.014, { seg: 6 }); };
+      for (let a = -1; a <= 1; a += 2) for (let b = -1; b <= 1; b += 2) p.geo(0, 0, 0, leg(a, b), fc, wd());
+      for (let a = -1; a <= 1; a += 2) p.geo(0, 0, 0, FK.tube("chWs" + a, [[a * 0.2, 0.15, -0.2, 0.007], [a * 0.2, 0.15, 0, 0.012], [a * 0.2, 0.15, 0.2, 0.007]], 0.01, { seg: 5 }), fc, wd());
+      p.geo(0, 0, 0, FK.tube("chWx", [[-0.2, 0.15, 0, 0.007], [0, 0.15, 0, 0.012], [0.2, 0.15, 0, 0.007]], 0.01, { seg: 5 }), fc, wd());
+      top = p.put(0, 0.405, 0, 0.46, 0.045, 0.44, fc, wd({ solid: true, band: seatBand(0.45), soft: 0.018, crown: 0.003 }));
+      for (let i = -3; i <= 3; i++) p.geo(0, 0, 0, FK.tube("chWp" + i, [[i * 0.05, 0.43, -0.175 - 0.01 * Math.abs(i) * -0.6, 0.007], [i * 0.056, 0.68, -0.225 + Math.abs(i) * 0.008, 0.009], [i * 0.062, 0.91, -0.28 + Math.abs(i) * 0.012, 0.006]], 0.008, { seg: 5 }), fc, wd());
+      p.geo(0, 0.93, -0.245, FK.plank(0.46, 0.075, 0.022, 0.04), fc, wd({ solid: true, band: [0, 0.95] }));
+      p.seat(0, 0, yaw, "chair", 0.45, top);
+      return p.done(0.50, 0.58, 0.97, top);
+    }
+    for (let a = -1; a <= 1; a += 2) {
+      p.put(a * 0.2, 0, 0.2, 0.042, 0.39, 0.042, fc, wd({ lathe: "taper" }));
+      p.geo(0, 0, 0, FK.loft("chBk" + a, [[0, 0, 0, { x: a * 0.2, z: -0.235 }], [0, 0.028, 0.034, { x: a * 0.2, z: -0.235, sharp: 1 }], [0.36, 0.034, 0.042, { x: a * 0.2, z: -0.205 }], [0.48, 0.034, 0.042, { x: a * 0.2, z: -0.206 }], [0.72, 0.03, 0.034, { x: a * 0.2, z: -0.232 }], [0.93, 0.024, 0.026, { x: a * 0.2, z: -0.272 }], [0.94, 0, 0, { x: a * 0.2, z: -0.274 }]], { e: 5, seg: 8, turn: 0.3927 }), fc, wd());
+      p.put(a * 0.2, 0.15, -0.01, 0.02, 0.026, 0.39, fc, wd({ round: 0.007 }));
+      p.put(a * 0.2, 0.345, -0.01, 0.022, 0.055, 0.38, fc, wd({ round: 0.004 }));                       // side rails of the seat
+    }
+    p.put(0, 0.15, 0.02, 0.38, 0.024, 0.02, fc, wd({ round: 0.007 }));
+    for (let b = -1; b <= 1; b += 2) p.put(0, 0.345, b * 0.2, 0.37, 0.055, 0.022, fc, wd({ round: 0.004 }));
+    top = p.put(0, 0.395, 0.005, 0.45, 0.055, 0.44, pad, cl({ solid: true, band: seatBand(0.45), soft: 0.02, crown: 0.012 }));
+    p.geo(0, 0.88, -0.262, FK.plank(0.39, 0.085, 0.022, 0.03), fc, wd({ solid: true, band: [0, 0.92] }));
+    if (st === "ladder") { p.geo(0, 0.73, -0.234, FK.plank(0.38, 0.055, 0.018, 0.024), fc, wd()); p.geo(0, 0.59, -0.217, FK.plank(0.38, 0.055, 0.018, 0.02), fc, wd()); }
+    else {
+      p.geo(0, 0.56, -0.213, FK.plank(0.38, 0.035, 0.018, 0.015), fc, wd());
+      for (let i = -1; i <= 1; i++) p.geo(0, 0, 0, FK.loft("chSl" + i, [[0.57, 0.036, 0.011, { x: i * 0.088, z: -0.224 }], [0.72, 0.042, 0.011, { x: i * 0.088, z: -0.258 }], [0.845, 0.036, 0.011, { x: i * 0.088, z: -0.279 }]], { e: 6, seg: 8, turn: 0.3927 }), fc, wd());
     }
     p.seat(0, 0, yaw, "chair", 0.45, top);
-    return p.done(0.52, D ? 0.55 : 0.50, 0.95, top);
+    return p.done(0.50, 0.55, 0.94, top);
   };
 
-  // TASK CHAIR — the office chair every desk has: a five-spoke base drawn as
-  // a cross of spokes with a caster under each end, a gas lift, a seat pan and
-  // a pad whose top is 0.45 (the SAME cushion and kind "chair" as F.chair, so
-  // the rig and every anchor reader see nothing new), a curved-looking back on
-  // its stem, and two armrests. yaw = the way the sitter looks.
+  // TASK CHAIR: five spokes on casters, a gas lift, a waterfall seat at 0.45
+  // (the same cushion and kind "chair" as F.chair), a curved back on its stem,
+  // two arms. yaw = the way the sitter looks.
   F.taskChair = function (x, y, z, yaw, opts) {
     const p = pen("taskChair", x, y, z, yaw, opts);
-    const pad = p.col("cloth"), frame = P.bezel;
-    const D = det();
-    p.put(0, 0.03, 0, 0.62, 0.03, 0.06, frame, D ? { round: 0.012 } : null);   // spokes
-    p.put(0, 0.03, 0, 0.06, 0.03, 0.62, frame, D ? { round: 0.012 } : null);
+    const pad = p.col("cloth"), frame = P.bezel, D = shapesOn();
+    if (D) for (let i = 0; i < 5; i++) {
+      const a = i * 1.2566 + 0.3, c = Math.cos(a), s = Math.sin(a);
+      p.geo(0, 0, 0, FK.tube("tcs" + i, [[c * 0.03, 0.085, s * 0.03, 0.022], [c * 0.16, 0.075, s * 0.16, 0.018], [c * 0.29, 0.056, s * 0.29, 0.013]], 0.018, { seg: 5 }), frame);
+      p.put(c * 0.285, 0, s * 0.285, 0.048, 0.05, 0.048, 0x0c0e11, { round: 0.02 });
+    } else { p.put(0, 0.03, 0, 0.62, 0.03, 0.06, frame); p.put(0, 0.03, 0, 0.06, 0.03, 0.62, frame); }
+    p.put(0, 0.07, 0, 0.05, 0.27, 0.05, P.shelf, D ? { cyl: 1 } : null);       // gas lift
+    if (D) p.put(0, 0.08, 0, 0.066, 0.14, 0.066, frame, { cyl: 0.85 });
+    p.put(0, 0.335, 0, 0.3, 0.035, 0.3, frame, D ? { round: 0.012 } : null);   // the plate under the seat
+    const top = p.put(0, 0.365, 0.01, 0.5, 0.085, 0.49, pad, cl({ solid: true, band: seatBand(0.45), soft: 0.035, crown: 0.014 }));
     if (D) {
-      p.put(0, 0.025, 0, 0.12, 0.045, 0.12, frame, { cyl: 0.8 });                // the hub the spokes join
+      p.geo(0, 0, 0, FK.tube("tcst", [[0, 0.35, -0.12], [0, 0.35, -0.25], [0, 0.42, -0.3], [0, 0.72, -0.305]], 0.017, { seg: 6 }), frame);
+      p.geo(0, 0.56, -0.262, FK.pose(FK.shape({ soft: 0.026, crown: 0.012 }, 0.45, 0.44, 0.07), -0.1, 0, 0), pad, cl({ solid: true, band: [0, 1.0] }));
       for (let a = -1; a <= 1; a += 2) {
-        p.put(a * 0.29, 0, 0, 0.05, 0.045, 0.05, frame, { round: 0.02 });       // twin-wheel casters
-        p.put(0, 0, a * 0.29, 0.05, 0.045, 0.05, frame, { round: 0.02 });
+        p.geo(0, 0, 0, FK.tube("tca" + a, [[a * 0.16, 0.35, -0.03], [a * 0.265, 0.37, -0.03], [a * 0.275, 0.6, -0.02]], 0.012, { seg: 6 }), frame);
+        p.put(a * 0.275, 0.6, 0.0, 0.065, 0.03, 0.26, frame, { round: 0.013 });
+      }
+    } else p.put(0, 0.5, -0.27, 0.46, 0.46, 0.06, pad, { solid: true, band: [0, 0.96] });
+    p.seat(0, 0, yaw, "chair", 0.45, top);
+    return p.done(0.62, 0.66, 1.0, top);
+  };
+
+  /* WHAT A SOFA IS: a sprung base on feet, loose seat cushions side by side,
+     back cushions that lean, a padded back frame, arms. One function for the
+     sofa and the armchair; `n` seat cushions. The cushion's crown is the
+     declared height. opts.arm / opts.legs / opts.pillow / opts.throw, else by
+     where it stands:
+       "track" a square padded arm    "roll" a scrolled arm on a panel
+       "slope" a thin arm that falls  "wood" a timber frame, cushions laid in */
+  const ARMS = ["track", "roll", "slope", "wood"];
+  function slopeForm(R, lh) { return FK.loft("sfs" + Math.round(lh * 100), R.map(function (r) { return [r[0], r[2], r[1], r[3]]; }), { axis: "z", e: 7, seg: 14, turn: 0.2244 }); }
+  function couch(p, x, z, L, n, seatH, opts) {
+    const cloth = p.col("cloth"), T = opts.tone && typeof opts.tone === "object" ? opts.tone : {}, r = vary(x, z, 0x50fa);
+    const arm = opts.arm || T.arm || ARMS[Math.floor(r * 3.4)], wood = T.frame != null ? T.frame : P.darkwood;
+    const aw = arm === "roll" ? 0.19 : arm === "track" ? 0.17 : arm === "slope" ? 0.13 : 0.07, inner = L - 2 * aw, deck = 0.28;
+    const legs = opts.legs || T.legs || (arm === "roll" ? "bun" : "taper"), lh = arm === "wood" ? 0.2 : legs === "bun" ? 0.09 : 0.13;
+    const feet = L > 1.9 ? [-1, 0, 1] : [-1, 1];
+    if (arm === "wood") {
+      for (let a = -1; a <= 1; a += 2) {
+        p.put(a * (L / 2 - 0.035), 0, 0.33, 0.045, 0.56, 0.045, wood, wd({ lathe: "taper" }));
+        p.geo(0, 0, 0, FK.tube("sfw" + a + Math.round(L * 100), [[a * (L / 2 - 0.035), 0, -0.4, 0.017], [a * (L / 2 - 0.035), 0.56, -0.33, 0.021]], 0.02, { seg: 6 }), wood, wd());
+        p.geo(a * (L / 2 - 0.035), 0.575, 0.0, FK.loft("sfr", [[-0.42, 0, 0], [-0.42, 0.028, 0.05, { sharp: 1 }], [-0.1, 0.028, 0.062], [0.3, 0.028, 0.078], [0.4, 0.024, 0.06, { sharp: 1 }], [0.4, 0, 0]], { axis: "z", e: 4, seg: 8 }), wood, wd({ solid: true, band: [0, 0.59] }));
+        p.put(a * (L / 2 - 0.035), 0.24, 0, 0.03, 0.055, 0.72, wood, wd({ round: 0.006 }));
+      }
+      p.put(0, 0.215, 0.35, L - 0.07, 0.065, 0.028, wood, wd({ round: 0.006 }));
+      p.put(0, 0.215, -0.33, L - 0.07, 0.065, 0.028, wood, wd({ round: 0.006 }));
+      p.put(0, 0.255, 0.01, L - 0.09, 0.03, 0.66, dim(cloth, 0.6), cl({ solid: true, band: seatBand(seatH) }));
+    } else {
+      for (const a of feet) for (let b = -1; b <= 1; b += 2)
+        p.put(a * (L / 2 - 0.09), 0, b * 0.34, legs === "bun" ? 0.085 : 0.05, lh, legs === "bun" ? 0.085 : 0.05, wood, wd(legs === "bun" ? { lathe: "bun" } : { lathe: "taper" }));
+      p.put(0, lh, 0.01, L - (arm === "track" ? 0.03 : 0.06), deck - lh, 0.8, cloth, cl({ solid: true, band: seatBand(seatH), round: 0.022 }));
+    }
+    // the seat: cushions with a line of shadow between them
+    const cw = (inner - 0.006 * (n - 1)) / n;
+    let top = 0;
+    for (let i = 0; i < n; i++) {
+      const lat = -inner / 2 + cw / 2 + i * (cw + 0.006);
+      const t = p.put(lat, seatH - 0.155, 0.055, cw, 0.155, 0.75, cloth, cl({ soft: 0.045, crown: 0.022 }));
+      if (!i) top = t;
+    }
+    // the back: its frame, and in front of it the cushions, leaning
+    if (arm !== "wood") p.put(0, lh + 0.02, -0.365, L - 0.03, 0.78 - lh, 0.115, cloth, cl({ solid: true, band: [0, 0.82], round: 0.05 }));
+    else p.put(0, 0.42, -0.365, L - 0.1, 0.05, 0.022, wood, wd({ solid: true, band: [0, 0.82], round: 0.008 })), p.put(0, 0.7, -0.4, L - 0.1, 0.05, 0.022, wood, wd({ round: 0.008 }));
+    const bh = arm === "wood" ? 0.47 : 0.44, bc = FK.pose(FK.shape({ soft: 0.05, crown: 0.034 }, cw, bh, 0.175), -0.17, 0, 0);
+    for (let i = 0; i < n; i++) p.geo(-inner / 2 + cw / 2 + i * (cw + 0.006), seatH + bh / 2 - 0.045, -0.235, bc, cloth, cl());
+    // the arms
+    for (let a = -1; a <= 1; a += 2) {
+      const al = a * (L / 2 - aw / 2);
+      if (arm === "track") p.put(al, lh, 0.015, aw, 0.6 - lh, 0.84, cloth, cl({ solid: true, band: [0, 0.6], soft: 0.035, crown: 0.01 }));
+      else if (arm === "slope") {
+const hi = function (fwd, w, up) { return [fwd, w, up - lh, { x: (up + lh) / 2 - 0.34 }]; };
+        const R = [[-0.42, 0, 0, hi(0, 0, 0.62)[3]], hi(-0.42, 0.13, 0.62), hi(-0.1, 0.13, 0.58), hi(0.3, 0.12, 0.5), hi(0.41, 0.11, 0.47), hi(0.42, 0.06, 0.4), [0.422, 0, 0, hi(0, 0, 0.44)[3]]];
+        R[1][3].sharp = 1;
+        p.geo(al, 0.34, 0, slopeForm(R, lh), cloth, cl({ solid: true, band: [0, 0.56] }));
+      } else if (arm === "roll") {
+        p.put(a * (L / 2 - 0.085), lh, 0.01, 0.13, 0.5 - lh, 0.82, cloth, cl({ solid: true, band: [0, 0.6], round: 0.02 }));
+        p.geo(a * (L / 2 - 0.095), 0.515, 0.015, FK.loft("sfroll", [[-0.415, 0, 0], [-0.415, 0.15, 0.15], [-0.38, 0.185, 0.17], [0.38, 0.19, 0.175], [0.418, 0.165, 0.15, { sharp: 1 }], [0.426, 0.1, 0.09], [0.428, 0, 0]], { axis: "z", e: 2, seg: 16 }), cloth, cl());
       }
     }
-    p.put(0, 0.06, 0, 0.05, 0.28, 0.05, P.shelf, D ? { cyl: 1 } : null);       // gas lift
-    if (D) p.put(0, 0.2, 0, 0.07, 0.14, 0.07, frame, { cyl: 1 });              // its bellows sleeve
-    p.put(0, 0.34, 0, 0.42, 0.04, 0.42, frame, D ? { round: 0.012 } : null);   // seat pan
-    const top = p.put(0, 0.38, 0.01, 0.5, 0.07, 0.5, pad, { solid: true, band: seatBand(0.45), round: D ? 0.03 : null });   // cushion → 0.45
-    p.put(0, 0.36, -0.25, 0.06, 0.18, 0.03, frame, D ? { round: 0.01 } : null);   // back stem, up to the back
-    p.put(0, 0.54, -0.27, 0.46, 0.42, 0.06, pad, { solid: true, band: [0, 0.96], round: D ? 0.028 : null });   // back 0.54..0.96
-    if (D) p.put(0, 0.58, -0.306, 0.4, 0.34, 0.012, frame, { round: 0.005 });  // its shell, ON the back (it sat 1 mm inside it: two backs fighting)
-    if (D) for (let a = -1; a <= 1; a += 2) {
-      p.put(a * 0.258, 0.40, -0.02, 0.044, 0.2, 0.034, frame, { round: 0.01 });  // arm post, out of the seat's edge (it stood 5 mm off it)
-      p.put(a * 0.27, 0.60, 0.0, 0.06, 0.03, 0.26, frame, { round: 0.013 });   // arm pad → 0.63
+    // somebody's cushions, and a blanket thrown over an arm
+    const pc = opts.pillow != null ? opts.pillow : T.pillow != null ? T.pillow : P.pillow, two = T.pillow2 != null ? T.pillow2 : pc;
+    if (pc !== false) {
+      const G = FK.shape({ pillow: 1 }, 0.44, 0.44, 0.15);
+      if (n > 1) for (let a = -1; a <= 1; a += 2) {
+        p.geo(a * (inner / 2 - 0.19), seatH + 0.2, -0.09, FK.pose(G, -0.32, -a * 0.42, a * 0.06), pc, cl());
+        if (L >= 2.05 && (a > 0 || r > 0.5)) p.geo(a * (inner / 2 - 0.47), seatH + 0.165, -0.06, FK.pose(FK.shape({ pillow: 1 }, 0.38, 0.38, 0.13), -0.4, -a * 0.12, -a * 0.1), two, cl());
+      } else if (r > 0.35) p.geo(0.03, seatH + 0.13, -0.08, FK.pose(FK.shape({ pillow: 1 }, 0.44, 0.3, 0.13), -0.3, 0.06, 0.03), pc, cl());
     }
-    p.seat(0, 0, yaw, "chair", 0.45, top);
-    return p.done(0.62, 0.62, 0.96, top);
-  };
+    const th = opts.throw != null ? opts.throw : T.throw;
+    if (th != null && th !== false && arm !== "wood") {
+      const a = r > 0.5 ? 1 : -1, at = arm === "slope" ? 0.53 : 0.605, w = aw + 0.03;
+      p.geo(a * (L / 2 - aw / 2), at, 0.12, FK.sheet("throw" + a + Math.round(w * 100) + Math.round(at * 100), 10, 6, function (u, v) {
+        const s = u * 0.86, out = 0.36, x0 = -w / 2; let X, Y;                 // down the outside, over, and a little way in
+        if (s < out) { X = x0; Y = -(out - s); } else if (s < out + w) { X = x0 + (s - out); Y = 0.012 * Math.sin((s - out) / w * 3.14); } else { X = w / 2; Y = -(s - out - w); }
+        if (Y < -0.17 && X > 0) Y = -0.17;
+        X += (X < 0 ? -1 : 1) * (s < out || s > out + w ? 0.006 + 0.012 * Math.sin(v * 13 + s * 6) * Math.min(1, -Y / 0.1) : 0);
+        return [-a * X, Y, (v - 0.5) * 0.5 + 0.01 * Math.sin(s * 17), 0.85 + 0.15 * Math.sin(v * 13 + 1)];
+      }, { two: true }), th, cl());
+    }
+    return top;
+  }
+  function plainCouch(p, L, n, seatH) {                        // (the box world: ?cfg_FURNISH_SHAPES=0)
+    const c = p.col("cloth"); let top;
+    p.put(0, 0.1, 0, L, seatH - 0.18, 0.85, c, { solid: true, band: seatBand(seatH) });
+    top = p.put(0, seatH - 0.08, 0.04, L - 0.3, 0.08, 0.74, c);
+    p.put(0, 0.34, -0.375, L, 0.48, 0.1, c, { solid: true, band: [0, 0.82] });
+    for (let a = -1; a <= 1; a += 2) p.put(a * (L / 2 - 0.08), 0.32, 0.02, 0.16, 0.26, 0.8, c, { solid: true, band: [0, 0.58] });
+    return top;
+  }
 
-  // ARMCHAIR — a ONE-SEAT sofa, and the documented gap in this kit: world/
-  // lounge.js and world/roombuild.js's lounge program both wanted one and both
-  // had to spell it as F.chair with a lie for a kind ("armchair" seat anchor on
-  // a 0.45 dining chair). Cushion 0.42 — the number city/propuse.js's SEAT_H
-  // already holds for kind "armchair", so the rig's pose and the drawn box
-  // agree without anybody editing a table.
+  /* ARMCHAIR: one seat at 0.42 (city/propuse.js SEAT_H for the kind).
+     opts.style "wing": a high back with wings, for beside a fire. */
   F.armchair = function (x, y, z, yaw, opts) {
     opts = opts || {};
-    const W = Math.max(0.70, opts.len != null ? +opts.len : 0.94);
+    const W = Math.max(0.70, opts.len != null ? +opts.len : 0.86);
     const p = pen("armchair", x, y, z, yaw, opts);
-    const cloth = p.col("cloth");
-    const D = det();
-    // short legs under the body, not a plinth: you see floor under a chair
-    for (let a = -1; a <= 1; a += 2) for (let b = -1; b <= 1; b += 2)
-      p.put(a * (W / 2 - 0.1), 0, b * 0.32, 0.05, 0.10, 0.05, P.darkwood, D ? { cyl: 1.35 } : null);   // tapered feet
-    p.put(0, 0.10, 0, W, 0.24, 0.88, cloth, { solid: true, band: seatBand(0.42), round: D ? 0.035 : null });   // body (the seat's solid)
-    const top = p.put(0, D ? 0.31 : 0.34, 0.04, W - 0.30, D ? 0.11 : 0.08, 0.72, cloth, D ? { round: 0.04 } : null);   // cushion → 0.42
-    p.put(0, 0.42, -0.34, W - 0.26, 0.40, 0.14, cloth, D ? { round: 0.06 } : null);   // back cushion → 0.82, plump
-    p.put(0, 0.34, -0.42, W, 0.48, 0.06, cloth, { solid: true, band: [0, 0.82], round: D ? 0.025 : null });   // back frame → 0.82
-    for (let a = -1; a <= 1; a += 2) {
-      p.put(a * (W / 2 - 0.08), 0.34, 0.02, 0.16, 0.22, 0.84, cloth, { solid: true, band: [0, D ? 0.61 : 0.56], round: D ? 0.04 : null });   // arm
-      if (D) p.put(a * (W / 2 - 0.08), 0.56, 0.02, 0.18, 0.05, 0.80, cloth, { round: 0.024 });  // soft arm pad → 0.61, rolled
-    }
+    let top, high = 0.84;
+    if (!shapesOn()) top = plainCouch(p, W, 1, 0.42);
+    else if (opts.style === "wing") {
+      const c = p.col("cloth"), T = opts.tone && typeof opts.tone === "object" ? opts.tone : {}, wood = T.frame != null ? T.frame : P.darkwood; high = 1.1;
+      for (let a = -1; a <= 1; a += 2) { p.put(a * (W / 2 - 0.09), 0, 0.31, 0.055, 0.17, 0.055, wood, wd({ lathe: "leg" })); p.put(a * (W / 2 - 0.1), 0, -0.3, 0.04, 0.17, 0.04, wood, wd({ lathe: "taper" })); }
+      p.put(0, 0.16, 0, W - 0.05, 0.14, 0.72, c, cl({ solid: true, band: seatBand(0.42), round: 0.02 }));
+      top = p.put(0, 0.27, 0.045, W - 0.28, 0.15, 0.68, c, cl({ soft: 0.045, crown: 0.022 }));
+      p.geo(0, 0.7, -0.3, FK.pose(FK.shape({ soft: 0.045, crown: 0.02 }, W - 0.2, 0.84, 0.15), -0.12, 0, 0), c, cl({ solid: true, band: [0, 1.1] }));
+      for (let a = -1; a <= 1; a += 2) {
+        p.put(a * (W / 2 - 0.075), 0.17, 0.02, 0.13, 0.36, 0.7, c, cl({ solid: true, band: [0, 0.6], round: 0.03 }));
+        p.geo(a * (W / 2 - 0.08), 0.545, 0.03, FK.loft("wgroll", [[-0.34, 0, 0], [-0.34, 0.12, 0.12], [-0.3, 0.145, 0.13], [0.32, 0.15, 0.135], [0.352, 0.12, 0.11, { sharp: 1 }], [0.36, 0, 0]], { axis: "z", seg: 14 }), c, cl());
+        p.geo(a * (W / 2 - 0.075), 0.82, -0.2, FK.pose(FK.shape({ soft: 0.03, crown: 0.012 }, 0.075, 0.5, 0.26), -0.12, 0, 0), c, cl());      // the wings
+      }
+      const pc = T.pillow; if (pc != null) p.geo(0.02, 0.54, -0.1, FK.pose(FK.shape({ pillow: 1 }, 0.42, 0.28, 0.12), -0.24, 0.05, 0.03), pc, cl());
+    } else top = couch(p, x, z, W, 1, 0.42, opts);
     p.seat(0, 0.04, yaw, "armchair", 0.42, top);
-    return p.done(W, 0.90, 0.82, top);
+    return p.done(W, 0.86, high, top);
   };
 
-  // STOOL — pedestal, foot ring, seat. Cushion 0.68 (counter height).
+  // STOOL: a counter stool, seat 0.68. A weighted disc, a column, a foot ring,
+  // an upholstered top; opts.style "wood": four splayed legs and a turned seat.
   F.stool = function (x, y, z, yaw, opts) {
-    const p = pen("stool", x, y, z, yaw, opts);
-    const D = det();
-    p.put(0, 0, 0, 0.42, 0.03, 0.42, P.chair, D ? { cyl: 0.9 } : null);              // weighted base disc
-    p.put(0, 0.03, 0, D ? 0.06 : 0.10, 0.57, D ? 0.06 : 0.10, D ? P.shelf : P.chair, D ? { cyl: 1 } : null);   // chrome column
-    p.put(0, 0.24, 0, 0.36, 0.022, 0.36, D ? P.shelf : P.chair, D ? { cyl: 1 } : null);   // foot ring
-    if (D) p.put(0, 0.565, 0, 0.30, 0.035, 0.30, P.chair, { cyl: 1.2 });          // seat bell
-    const top = p.put(0, 0.60, 0, 0.42, 0.08, 0.42, p.col("cloth"), { solid: true, band: [0, 0.68], cyl: D ? 1.04 : null }); // cushion → 0.68 (above a step: a jump)
+    const p = pen("stool", x, y, z, yaw, opts), D = shapesOn(), st = opts && opts.style;
+    let top;
+    if (D && st === "wood") {
+      const w = p.col("wood");
+      for (let a = -1; a <= 1; a += 2) for (let b = -1; b <= 1; b += 2) p.geo(0, 0, 0, FK.tube("stw" + a + b, [[a * 0.18, 0, b * 0.18, 0.013], [a * 0.12, 0.65, b * 0.12, 0.017]], 0.015, { seg: 6 }), w, wd());
+      for (let a = -1; a <= 1; a += 2) { p.put(a * 0.158, 0.23, 0, 0.018, 0.022, 0.31, w, wd({ round: 0.007 })); p.put(0, 0.3, a * 0.151, 0.29, 0.022, 0.018, w, wd({ round: 0.007 })); }
+      top = p.put(0, 0.635, 0, 0.36, 0.045, 0.36, w, wd({ solid: true, band: [0, 0.68], lathe: "seat" }));
+    } else {
+      p.put(0, 0, 0, 0.42, 0.028, 0.42, P.chair, D ? { lathe: "disc", seg: 20 } : null);
+      p.put(0, 0.025, 0, 0.05, 0.56, 0.05, P.shelf, D ? { cyl: 1 } : null);
+      if (D) p.geo(0, 0.24, 0, FK.tube("stR", function () { const o = []; for (let i = 0; i <= 16; i++) o.push([Math.cos(i * 0.3927) * 0.17, 0, Math.sin(i * 0.3927) * 0.17]); return o; }, 0.011, { seg: 6, open: true }), P.shelf); else p.put(0, 0.24, 0, 0.36, 0.022, 0.36, P.chair);
+      if (D) for (let a = 0; a < 2; a++) p.put(0, 0.232, 0, a ? 0.34 : 0.014, 0.014, a ? 0.014 : 0.34, P.shelf);
+      p.put(0, 0.56, 0, 0.3, 0.035, 0.3, P.chair, D ? { cyl: 1.25 } : null);
+      top = p.put(0, 0.59, 0, 0.4, 0.09, 0.4, p.col("cloth"), cl({ solid: true, band: [0, 0.68], lathe: D ? "cushion" : null }));
+    }
     p.seat(0, 0, yaw, "stool", 0.68, top);
     return p.done(0.42, 0.42, 0.68, top);
   };
 
-  // BENCH — plank seat on two end legs, optional back (opts.back:false drops
-  // it). opts.len (default 1.8) → floor(len/0.75) seat anchors, cushion 0.45.
+  // BENCH: slats on end frames, optional back (opts.back:false drops it).
+  // opts.len (default 1.8): floor(len/0.75) seat anchors, cushion 0.45.
   F.bench = function (x, y, z, yaw, opts) {
     opts = opts || {};
     const L = Math.max(0.8, opts.len != null ? +opts.len : 1.8);
     const back = opts.back !== false;
     const p = pen("bench", x, y, z, yaw, opts);
-    const wood = p.col("wood");
-    const DT = det();
+    const wood = p.col("wood"), D = shapesOn();
     for (let a = -1; a <= 1; a += 2) {
-      p.put(a * (L / 2 - 0.22), 0, 0, 0.10, 0.35, 0.42, P.chair, DT ? { round: 0.02 } : null);    // end legs
-      if (DT) p.put(a * (L / 2 - 0.22), 0.16, 0, 0.14, 0.06, 0.50, P.chair, { round: 0.02 });   // cast-iron foot
+      p.put(a * (L / 2 - 0.22), 0, 0, 0.10, 0.35, 0.42, P.chair, D ? { round: 0.02 } : null);    // end legs
+      if (D) p.put(a * (L / 2 - 0.22), 0, 0, 0.13, 0.05, 0.50, P.chair, { round: 0.02 });       // cast-iron foot
     }
-    // A bench is SLATS. Two boards with a 4cm gap between them at the identical
-    // height read as a park bench; one 0.48-deep plank reads as a shelf. Both
-    // sit at 0.35→0.45, so the declared cushion is still the drawn top.
-    // The COLLIDER stays on ONE box either way (a seat frame under the slats,
-    // height-gated to the same 0.45 the plank used to reach) so slatting the
-    // seat cannot double the bench's collider count.
-    if (DT) p.put(0, 0.29, 0, L - 0.06, 0.06, 0.48, P.chair, { solid: true, band: seatBand(0.45) });
-    const top = DT
-      ? p.put(0, 0.35, 0.11, L, 0.10, 0.22, wood, { round: 0.012 })                    // front slat → 0.45
-      : p.put(0, 0.35, 0, L, 0.10, 0.48, wood, { solid: true, band: seatBand(0.45) });  // plank → 0.45
-    if (DT) p.put(0, 0.35, -0.13, L, 0.10, 0.22, wood, { round: 0.012 });              // rear slat → 0.45
-    if (back && DT) {
-      p.put(0, 0.50, -0.19, L, 0.16, 0.07, wood, { round: 0.012 });                    // lower back rail
-      p.put(0, 0.72, -0.23, L, 0.16, 0.07, wood, { solid: true, band: [0, 0.88], round: 0.012 });   // upper back rail, stepped aft (the back's solid)
+    // The COLLIDER stays on ONE box (a seat frame under the slats) so slatting
+    // the seat cannot multiply the bench's colliders.
+    if (D) p.put(0, 0.35, 0, L - 0.08, 0.05, 0.44, P.chair, { solid: true, band: seatBand(0.45) });
+    let top;
+    if (D) for (let i = 0; i < 4; i++) { const t = p.put(0, 0.41, -0.18 + i * 0.12, L, 0.04, 0.108, wood, wd({ round: 0.008 })); if (!i) top = t; }
+    else top = p.put(0, 0.35, 0, L, 0.10, 0.48, wood, { solid: true, band: seatBand(0.45) });
+    if (back && D) {
+      p.put(0, 0.54, -0.205, L, 0.12, 0.035, wood, wd({ round: 0.01 }));
+      p.put(0, 0.70, -0.23, L, 0.12, 0.035, wood, wd({ solid: true, band: [0, 0.88], round: 0.01 }));
       for (let a = -1; a <= 1; a += 2)
-        p.put(a * (L / 2 - 0.22), 0.45, -0.21, 0.09, 0.45, 0.09, P.chair, { round: 0.02 });   // back uprights
-    } else if (back) {
-      p.put(0, 0.55, -0.20, L, 0.42, 0.08, wood, { solid: true, band: [0, 0.97] });   // backrest
-    }
+        p.put(a * (L / 2 - 0.22), 0.40, -0.245, 0.06, 0.46, 0.05, P.chair, { round: 0.015 });   // back uprights
+    } else if (back) p.put(0, 0.55, -0.20, L, 0.33, 0.08, wood, { solid: true, band: [0, 0.88] });
     const n = Math.max(1, Math.floor(L / 0.75));
-    for (let i = 0; i < n; i++)
-      p.seat(-L / 2 + L * (i + 0.5) / n, 0, yaw, "bench", 0.45, top);
-    return p.done(L, back ? 0.56 : 0.48, back ? 0.97 : 0.45, top);
+    for (let i = 0; i < n; i++) p.seat(-L / 2 + L * (i + 0.5) / n, 0, yaw, "bench", 0.45, top);
+    return p.done(L, back ? 0.56 : 0.48, back ? 0.88 : 0.45, top);
   };
 
-  // SOFA — dark plinth, upholstered body, seat cushion (0.40), 0.85 back, two
-  // arms. opts.len (default 2.4). Three seats; the sitters face AWAY from the
-  // back, i.e. along yaw.
+  // SOFA: opts.len (default 2.4), three seats at 0.40; the sitters face along
+  // yaw, away from the back. See couch() for its arms and cushions.
   F.sofa = function (x, y, z, yaw, opts) {
     opts = opts || {};
     const L = Math.max(1.2, opts.len != null ? +opts.len : 2.4);
     const p = pen("sofa", x, y, z, yaw, opts);
-    const cloth = p.col("cloth");
-    const D = det();
-    // short legs at the corners (and mid-span on a long sofa): the floor
-    // shows under it, which is the difference between a sofa and a block of
-    // upholstery sitting on the carpet
-    const foot = D ? { cyl: 1.4 } : null;                                     // turned feet, tapering down
-    for (let a = -1; a <= 1; a += 2) for (let b = -1; b <= 1; b += 2)
-      p.put(a * (L / 2 - 0.1), 0, b * 0.33, 0.05, 0.12, 0.05, P.darkwood, foot);
-    if (L > 1.9) for (let b = -1; b <= 1; b += 2) p.put(0, 0, b * 0.33, 0.05, 0.12, 0.05, P.darkwood, foot);
-    p.put(0, 0.12, 0, L, 0.22, 0.85, cloth, { solid: true, band: seatBand(0.40), round: D ? 0.035 : null });   // body (the seat's solid)
-    // THE SEAM IS THE WHOLE READ. A sofa is three cushions, and one 2.24-long
-    // slab is a bench with upholstery on it. Draw the cushion ONCE PER SEAT
-    // with a 3cm gap between, all at the identical 0.34→0.40 band, so the
-    // declared cushion is still the drawn top and `mismatched` stays 0. The
-    // FIRST cushion is the one handed to the audit; the others are its clones.
-    const inner = L - 0.16, GAP = 0.03;
-    const cw = D ? (inner - GAP * 2) / 3 : inner;
-    let top = 0;
-    for (let i = -1; i <= 1; i++) {
-      // a real seat cushion is ~12 cm of foam, crowned; it sinks 6 cm into
-      // the deck so the top is still the declared 0.40
-      const t = D ? p.put(i * (cw + GAP), 0.28, 0.03, cw, 0.12, 0.74, cloth, { round: 0.045 })
-        : p.put(0, 0.34, 0.03, cw, 0.06, 0.74, cloth);                           // cushion → 0.40
-      if (i === -1) top = t;
-      if (!D) break;
-    }
-    // The BACK is a hard frame with soft cushions in front of it, not one slab:
-    // the frame is what the arms and the top edge belong to, the cushions are
-    // what the shoulders touch, and the 4cm they stand proud is the difference
-    // between "sofa" and "padded wall".
-    p.put(0, 0.34, -0.375, L, 0.51, 0.10, cloth, { solid: true, band: [0, 0.85], round: D ? 0.04 : null });   // back frame → 0.85
-    if (D) for (let i = -1; i <= 1; i++)
-      p.put(i * (cw + GAP), 0.39, -0.28, cw, 0.38, 0.13, cloth, { round: 0.06 });   // back cushions → 0.77, plump
-    for (let a = -1; a <= 1; a += 2) {
-      p.put(a * (L / 2 - 0.09), 0.34, 0.02, 0.18, 0.24, 0.80, cloth, { solid: true, band: [0, D ? 0.63 : 0.58], round: D ? 0.05 : null });   // arm frame → 0.58
-      if (D) p.put(a * (L / 2 - 0.09), 0.58, 0.02, 0.20, 0.05, 0.76, cloth, { round: 0.024 }); // soft arm pad → 0.63, rolled
-      // a THROW PILLOW in each corner, against the arm and the back, in the
-      // contrast bucket: the one soft accent every lived-in sofa has
-      if (D && L >= 1.8) p.put(a * (L / 2 - 0.36), 0.40, -0.17, 0.36, 0.34, 0.12, P.pillow, { round: 0.055 });
-    }
+    const top = shapesOn() ? couch(p, x, z, L, L < 2.05 ? 2 : 3, 0.40, opts) : plainCouch(p, L, 3, 0.40);
     for (let i = -1; i <= 1; i++) p.seat(i * (L / 3), 0.03, yaw, "sofa", 0.40, top);
     return p.done(L, 0.85, 0.85, top);
   };
@@ -789,69 +763,80 @@
   //  SLEEPING
   // ======================================================================
 
-  // BED — yaw points from the mattress centre toward the PILLOW. Base + side
-  // rails, mattress (visible sheet colour), a DUVET with a turned-down fold at
-  // the head end, one or two pillows depending on the width, and a shaped
-  // headboard (posts + panel + cap). opts.len (2.1) · opts.wide (1.4).
-  // Mattress top 0.55 — the contract with the lying-body solve, unchanged.
-  //
-  // WHY THE FOLD: a made bed reads as made because of ONE line — the turn-down
-  // where the duvet is folded back over itself near the pillows. Without it a
-  // blanket box is indistinguishable from a second mattress. It costs one box.
-  // PILLOW COUNT IS DERIVED, not a knob: a mattress ≥1.15 wide is a double and
-  // gets two, anything narrower is a single and gets one, so a bunk, a cell cot
-  // and a master bed all come out right from the size the caller already passed.
+  /* BED: yaw points from the mattress's middle to the PILLOW. Mattress top
+     0.55; 24 cm of air under the rails, as under most beds: somebody can lie
+     there (city/hiding.js), and whoever does sees boots. opts.len (2.1) ·
+     opts.wide (1.4) · opts.two (a couple's: a half each) · opts.style:
+       "panel"  a joiner's bed: framed headboard between posts, a cap rail
+       "uph"    a padded headboard in upright channels, covered rails
+       "metal"  a tube frame with spindles
+       "four"   a four-poster: turned posts to 2.05 m and their rails
+     tone.duvet / linen / frame / throw (a blanket over the foot, or none). */
   F.bed = function (x, y, z, yaw, opts) {
     opts = opts || {};
     const L = Math.max(1.6, opts.len != null ? +opts.len : 2.1);
     const W = Math.max(0.8, opts.wide != null ? +opts.wide : 1.4);
     const p = pen("bed", x, y, z, yaw, opts);
-    const linen = p.col("linen"), frame = p.col("frame");
-    const D = det();
+    const linen = p.col("linen"), frame = p.col("frame"), T = opts.tone && typeof opts.tone === "object" ? opts.tone : {};
+    const D = shapesOn(), st = opts.style || "panel", hc = T.head != null ? T.head : st === "uph" ? dim(p.col("duvet"), 0.8) : frame;
+    const metal = st === "metal", RC = metal ? (T.metal != null ? T.metal : 0x2b2d31) : st === "uph" ? hc : frame, RO = metal ? {} : st === "uph" ? cl() : wd();
     if (D) {
-      // the frame stands on FEET with a shadow under its rails (the old base
-      // was a slab on the floor): four turned feet, the base set on them. There
-      // are 24 cm under it, as under most beds: somebody can lie there
-      // (city/hiding.js), and whoever does sees boots.
-      for (let a = -1; a <= 1; a += 2) for (let b = -1; b <= 1; b += 2)
-        p.put(a * (W / 2 - 0.07), 0, b * (L / 2 - 0.07), 0.07, 0.24, 0.07, frame, { cyl: 1.3 });
-      p.put(0, 0.24, 0, W, 0.09, L, frame, { solid: true, band: seatBand(0.55), round: 0.01 });    // base (the mattress's solid: a jump, not a step)
-      for (let a = -1; a <= 1; a += 2)
-        p.put(a * (W / 2 - 0.03), 0.25, 0, 0.06, 0.12, L, frame, { round: 0.012 });   // side rails
-      p.put(0, 0.25, -(L / 2 - 0.04), W, 0.18, 0.08, frame, { round: 0.014 });        // foot rail
-    } else {
-      p.put(0, 0, 0, W, 0.32, L, frame, { solid: true, band: seatBand(0.55) });       // base
-    }
-    const top = p.put(0, 0.32, 0, W - (D ? 0.14 : 0.08), 0.23, L - (D ? 0.16 : 0.10), linen, D ? { round: 0.045 } : null);   // mattress → 0.55, its welted edge
+      for (let a = -1; a <= 1; a += 2) if (st !== "four") p.put(a * (W / 2 - 0.05), 0, -(L / 2 - 0.05), metal ? 0.035 : 0.06, metal ? 0.5 : 0.24, metal ? 0.035 : 0.06, RC, Object.assign(metal ? { cyl: 1 } : { lathe: "taper" }, metal ? {} : wd()));
+      if (st !== "four" && !metal) for (let a = -1; a <= 1; a += 2) p.put(a * (W / 2 - 0.05), 0, L / 2 - 0.12, 0.06, 0.24, 0.06, RC, wd({ lathe: "taper" }));
+      p.put(0, 0.26, 0, W - 0.05, 0.06, L - 0.05, dim(RC, 0.7), { solid: true, band: seatBand(0.55) });                       // the slats (the mattress's solid: a jump, not a step)
+      for (let a = -1; a <= 1; a += 2) p.put(a * (W / 2 - 0.014), 0.24, 0, 0.028, metal ? 0.05 : 0.15, L - 0.03, RC, Object.assign({ round: 0.008 }, RO));
+      p.put(0, 0.24, -(L / 2 - 0.014), W, metal ? 0.05 : 0.15, 0.028, RC, Object.assign({ round: 0.008 }, RO));
+    } else p.put(0, 0, 0, W, 0.32, L, frame, { solid: true, band: seatBand(0.55) });
+    const top = p.put(0, 0.32, 0, W - (D ? 0.08 : 0.08), 0.23, L - (D ? 0.09 : 0.10), linen, D ? cl({ round: 0.05 }) : null);   // mattress → 0.55
     if (D) {
-      // THE DUVET DRAPES. A cover lies OVER the mattress and falls down its
-      // sides and foot to just above the rails, so from the room you see cloth
-      // hanging, not a thin slab laid on a second slab. Its top is still 0.61
-      // (the lying solve reads the mattress, 0.55, which is untouched).
-      const duv = p.col("duvet"), dFoot = -L / 2 + 0.06, dHead = L * 0.09;
-      p.put(0, 0.38, (dFoot + dHead) / 2, W - 0.08, 0.23, dHead - dFoot, duv, { round: 0.05 });   // duvet → 0.61, soft
-      p.put(0, 0.54, L * 0.17, W - 0.07, 0.12, 0.16, linen, { round: 0.045 });       // TURNED-DOWN fold → 0.66
-    } else {
-      p.put(0, 0.55, -L * 0.16, W - 0.04, 0.05, L * 0.55, P.blanket);             // folded blanket
-    }
-    if (D && W >= 1.15) {
-      for (let a = -1; a <= 1; a += 2)
-        p.put(a * (W * 0.22), 0.55, L / 2 - 0.34, W * 0.40, 0.14, 0.38, P.pillow, D ? { round: 0.06 } : null); // two pillows, plump
-    } else {
-      p.put(0, 0.55, L / 2 - 0.34, W - 0.34, 0.14, 0.38, P.pillow, D ? { round: 0.06 } : null);               // one pillow
-    }
+      // THE DUVET DRAPES: over the mattress and down its sides and foot to just
+      // above the rails. Its top is 0.61 (the lying solve reads the mattress).
+      const duv = p.col("duvet"), hw = (W - 0.08) / 2 + 0.012, z0 = -L / 2 + 0.03, z1 = L * 0.13, v = Math.floor(vary(x, z, 0xbed5) * 5);
+      p.geo(0, 0.61, 0, FK.drape(hw, z0, z1, 0.21, 0.2, v), duv, cl());
+      p.put(0, 0.535, z1 + 0.02, 2 * hw + 0.03, 0.1, 0.17, T.fold != null ? T.fold : linen, cl({ soft: 0.045, crown: 0.012 }));      // turned down over itself
+      if (T.throw != null) p.geo(0, 0.61, 0, FK.drape(hw, z0, z0 + 0.52, 0.17, 0.15, v, { z1: z1, side: 0.21, lift: 0.022 }), T.throw, cl());
+    } else p.put(0, 0.55, -L * 0.16, W - 0.04, 0.05, L * 0.55, P.blanket);
+    const pcol = T.pillow != null ? T.pillow : P.pillow;
     if (D) {
-      // SHAPED headboard: a recessed panel between two proud posts under a cap
-      // rail. Three boxes instead of one slab, and the whole reason a bed reads
-      // as furniture rather than a plinth when you walk in the door.
-      p.put(0, 0.12, L / 2 + 0.05, W - 0.12, 0.72, 0.09, P.head, { solid: true, band: [0, 0.93], round: 0.02 });   // panel → 0.84 (the headboard's solid)
-      // an UPHOLSTERED inset on the panel's face: the padded board you lean on
-      p.put(0, 0.58, L / 2 + 0.0, W - 0.30, 0.22, 0.04, P.head, { round: 0.018 });
-      for (let a = -1; a <= 1; a += 2)
-        p.put(a * (W / 2 + 0.01), 0, L / 2 + 0.0525, 0.10, 0.92, 0.115, frame, { round: 0.016 });   // posts → 0.92 (their backs 1.5 cm in from the cap rail's)
-      p.put(0, 0.84, L / 2 + 0.05, W + 0.14, 0.09, 0.15, P.head, { round: 0.025 });                 // cap rail → 0.93
+      const two = W >= 1.15, pw = two ? Math.min(0.72, W * 0.44) : Math.min(0.72, W - 0.16);
+      for (const a of two ? [-1, 1] : [0]) {
+        p.geo(a * W * 0.235, 0.625, L / 2 - 0.31, FK.pose(FK.shape({ pillow: 1 }, pw, 0.17, 0.46), 0.16, a * 0.05, 0), pcol, cl());
+        // (and those that are only for looks stand behind them, against the head)
+        if (W >= 1.55 && T.sham != null) p.geo(a * W * 0.225, 0.8, L / 2 - 0.13, FK.pose(FK.shape({ pillow: 1 }, 0.62, 0.52, 0.17), -0.3, 0, a * 0.03), T.sham, cl());
+      }
+      if (T.bolster != null) p.geo(0, 0.7, L / 2 - 0.55, FK.pose(FK.shape({ pillow: 1 }, 0.52, 0.32, 0.14), -0.55, 0.06, 0), T.bolster, cl());
+    } else if (W >= 1.15) for (let a = -1; a <= 1; a += 2) p.put(a * (W * 0.22), 0.55, L / 2 - 0.34, W * 0.40, 0.14, 0.38, P.pillow);
+    else p.put(0, 0.55, L / 2 - 0.34, W - 0.34, 0.14, 0.38, P.pillow);
+    // THE HEAD, all of it past L/2: the mattress ends there
+    let high = 0.95;
+    const hz = L / 2 + 0.045, HS = { solid: true, band: [0, 0.93] };
+    if (!D) p.put(0, 0.12, L / 2 + 0.06, W + 0.10, 0.83, 0.12, P.head, { solid: true, band: [0, 0.95] });
+    else if (st === "uph") {
+      high = 1.16; const n = Math.max(4, Math.round(W / 0.17)), w = (W + 0.06) / n;
+      p.put(0, 0.1, hz + 0.02, W + 0.06, 1.05, 0.05, dim(hc, 0.75), cl(Object.assign({ round: 0.015 }, HS)));
+      for (let i = 0; i < n; i++) p.put(-(W + 0.06) / 2 + w * (i + 0.5), 0.3, hz - 0.015, w, 0.86, 0.075, hc, cl({ soft: 0.03, crown: 0.02 }));
+    } else if (metal) {
+      high = 1.05;
+      for (const e of [-1, 1]) {
+        const zz = e > 0 ? hz : -(L / 2 - 0.05), hh = e > 0 ? 1.05 : 0.72, k = "bd" + e + Math.round(W * 100);
+        const q = W / 2 - 0.03; p.geo(0, 0, zz, FK.tube(k, [[-q, 0, 0], [-q, hh - 0.12, 0]].concat(FK.bend([-q, 0, 0], [-q, hh, 0], [0, hh, 0], 0.11, 4), FK.bend([0, hh, 0], [q, hh, 0], [q, 0, 0], 0.11, 4), [[q, hh - 0.12, 0], [q, 0, 0]]), 0.016, { seg: 7 }), RC, e > 0 ? HS : null);
+        p.put(0, hh - 0.2, zz, 2 * q, 0.018, 0.018, RC, { cyl: 1 }); p.put(0, 0.36, zz, 2 * q, 0.022, 0.022, RC, { round: 0.006 });
+        const n = Math.max(4, Math.round(W / 0.15)); for (let i = 1; i < n; i++) p.put(-q + 2 * q * i / n, 0.37, zz, 0.011, hh - 0.56, 0.011, RC, { cyl: 1, seg: 5 });
+      }
     } else {
-      p.put(0, 0.12, L / 2 + 0.06, W + 0.10, 0.83, 0.12, P.head, { solid: true, band: [0, 0.95] });   // headboard
+      const four = st === "four", ph = four ? 2.05 : 0.98; high = four ? 2.1 : 1.0;
+      for (let a = -1; a <= 1; a += 2) {
+        if (four) for (const zz of [hz, -(L / 2 - 0.03)]) { p.put(a * (W / 2 + 0.005), 0, zz, 0.085, 0.6, 0.085, frame, wd({ round: 0.008 })); p.put(a * (W / 2 + 0.005), 0.6, zz, 0.075, ph - 0.66, 0.075, frame, wd({ lathe: "post" })); p.put(a * (W / 2 + 0.005), ph - 0.06, zz, 0.075, 0.06, 0.075, frame, wd({ round: 0.006 })); p.put(a * (W / 2 + 0.005), ph, zz, 0.06, 0.1, 0.06, frame, wd({ lathe: "finial" })); }
+        else { p.put(a * (W / 2 + 0.005), 0, hz, 0.075, ph - 0.03, 0.075, frame, wd({ round: 0.008 })); p.put(a * (W / 2 + 0.005), ph - 0.03, hz, 0.07, 0.07, 0.07, frame, wd({ lathe: "knob" })); }
+      }
+      if (four) { for (let a = -1; a <= 1; a += 2) p.put(a * (W / 2 + 0.005), ph - 0.045, 0, 0.028, 0.032, L, frame, wd({ round: 0.006 })); for (const zz of [hz, -(L / 2 - 0.03)]) p.put(0, ph - 0.045, zz, W, 0.032, 0.028, frame, wd({ round: 0.006 })); }
+      // the head's frame and its fields: rails, stiles, panels set back in them
+      const n = W > 1.25 ? 3 : 2, iw = W - 0.065, fw = 0.07, hh = 0.93;
+      p.put(0, 0.42, hz, iw, 0.09, 0.034, frame, wd({ round: 0.005 }));
+      p.put(0, hh - 0.09, hz, iw, 0.09, 0.034, frame, wd(Object.assign({ round: 0.005 }, HS)));
+      p.put(0, 0.5, hz + 0.006, iw, hh - 0.58, 0.014, dim(frame, 1.06), wd());
+      for (let i = 0; i <= n; i++) p.put(-iw / 2 + fw / 2 + (iw - fw) * i / n, 0.5, hz, fw, hh - 0.58, 0.032, frame, wd({ round: 0.004 }));
+      p.put(0, hh, hz, W - 0.07, 0.03, 0.07, frame, wd({ round: 0.01 }));                                     // the cap
     }
     // (opts.two: a couple's. Each has a half of it, and a blanket)
     const half = opts.two && W >= 1.3 ? W * 0.24 : 0;
@@ -860,27 +845,26 @@
     /* WHAT THE BED IS MADE OF, for systems/bedcover.js: a sleeper gets a real
        cloth thrown over him, and the cloth has to land on THIS frame, mattress,
        duvet, fold, pillows and headboard, in THIS colour. Boxes are in the
-       bed's frame — u across, y up from the mattress top (0.55), v toward the
-       pillow — and every number is one the boxes above were drawn with. Filed
-       by world position too: a queued anchor (furnishers that run before
-       propuse.js) hands back no record to hang it on. */
+       bed's frame: u across, y up from the mattress top (0.55), v toward the
+       pillow. Filed by world position too: a queued anchor (furnishers that
+       run before propuse.js) hands back no record to hang it on. */
     if (!opts.noAnchor) {
       const B = [];
       const box = (hw, y0, y1, v0, v1, uc) => B.push([(uc || 0) - hw, (uc || 0) + hw, y0, y1, v0, v1]);
       if (D) {
-        box(W / 2, -0.31, -0.18, -L / 2, L / 2);                              // base + side rails
-        box((W - 0.14) / 2, -0.23, 0, -(L - 0.16) / 2, (L - 0.16) / 2);        // mattress
-        box((W - 0.08) / 2, -0.17, 0.06, -L / 2 + 0.06, L * 0.09);             // the baked duvet
-        box((W - 0.07) / 2, 0.01, 0.11, L * 0.17 - 0.08, L * 0.17 + 0.08);     // turn-down fold
-        box(W / 2 + 0.07, -0.43, 0.38, L / 2, L / 2 + 0.13);                   // headboard
+        box(W / 2, -0.31, -0.18, -L / 2, L / 2);                              // slats + rails
+        box((W - 0.08) / 2, -0.23, 0, -(L - 0.09) / 2, (L - 0.09) / 2);        // mattress
+        box((W - 0.08) / 2 + 0.02, -0.15, 0.06, -L / 2 + 0.03, L * 0.13);      // the baked duvet
+        box((W - 0.05) / 2, -0.01, 0.085, L * 0.13 - 0.065, L * 0.13 + 0.105);  // turn-down fold
+        box(W / 2 + 0.045, -0.43, high - 0.55, L / 2, L / 2 + 0.09);           // headboard
       } else {
         box(W / 2, -0.55, -0.23, -L / 2, L / 2);
         box((W - 0.08) / 2, -0.23, 0, -(L - 0.10) / 2, (L - 0.10) / 2);
         box((W - 0.04) / 2, 0, 0.05, -L * 0.435, L * 0.115);
         box((W + 0.10) / 2, -0.43, 0.40, L / 2, L / 2 + 0.12);
       }
-      if (D && W >= 1.15) for (let a = -1; a <= 1; a += 2) box(W * 0.20, 0, 0.14, L / 2 - 0.53, L / 2 - 0.15, a * W * 0.22);
-      else box((W - 0.34) / 2, 0, 0.14, L / 2 - 0.53, L / 2 - 0.15);
+      if (D && W >= 1.15) for (let a = -1; a <= 1; a += 2) box(Math.min(0.36, W * 0.22), 0, 0.14, L / 2 - 0.53, L / 2 - 0.1, a * W * 0.235);
+      else box(Math.min(0.36, (W - 0.16) / 2), 0, 0.14, L / 2 - 0.53, L / 2 - 0.1);
       const spec = {
         boxes: B, color: D ? p.col("duvet") : P.blanket,
         clothW: W + 0.52, foot: -L / 2 - 0.22, topMax: L / 2 - 0.45,   // over the sides and the foot, short of the pillows
@@ -891,7 +875,7 @@
       const wx0 = (opts.ox || 0) + x, wz0 = (opts.oz || 0) + z;
       (CBZ.bedCoverSpecs || (CBZ.bedCoverSpecs = new Map())).set(Math.round(wx0 * 20) + "," + Math.round(wz0 * 20), spec);
     }
-    return p.done(W, L + 0.12, 0.95, top);
+    return p.done(W, L + 0.12, high, top);
   };
 
   // LOUNGER — a flat sun bed: four short legs, a slatted deck at 0.34, and a
@@ -947,6 +931,8 @@
   };
 
   // ======================================================================
+
+  // ======================================================================
   //  WORK SURFACES
   // ======================================================================
 
@@ -966,79 +952,106 @@
       { emissive: P.screen, ei: 0.35, screen: CBZ.screens && CBZ.screens.pick(p.wx(lat, fwd), p.wz(lat, fwd), "office") });                                         // glass, chin below it
   }
 
-  // DESK — worktop 0.74, drawer pedestal, modesty panel, monitor facing the
-  // worker, and a CHAIR BEHIND IT facing the desk (yaw = the worker's look
-  // direction, so the desk's public face is the +forward side).
+
+  // a front in a frame: the slab at `fwd`, stiles and rails standing 5 mm off it (one shaker door or drawer), a pull on it
+  function front(p, lat, up, fwd, w, h, col, sgn, pull, hw) {
+    const D = shapesOn(), g = 0.0015;
+    if (D && h > 0.2 && w > 0.2) { const G = FK.panel(w - 2 * g, h - 2 * g, 0.023, { rail: Math.min(0.06, w * 0.2), deep: 0.007, bev: 0.002 }); p.geo(lat, up + h / 2, fwd, sgn < 0 ? FK.quarter(G, 2) : G, col, wd()); }
+    else p.put(lat, up + g, fwd + sgn * 0.008, w - 2 * g, h - 2 * g, 0.016, col, wd({ round: 0.002 }));
+    const F0 = fwd + sgn * (h > 0.2 ? 0.023 : 0.016), H = hw != null ? hw : P.shelf;
+    if (pull === "knob") p.put(lat, up + h / 2 - 0.014, F0 + sgn * 0.012, 0.028, 0.028, 0.024, H, D ? { soft: 0.011, crown: 0.002 } : null);
+    else if (pull && pull.bar) {
+      const v = pull.v, l = pull.bar, a = pull.lat || 0, u = pull.up != null ? pull.up : up + h / 2;
+      p.put(lat + a, v ? u - l / 2 : u - 0.005, F0 + sgn * 0.026, v ? 0.011 : l, v ? l : 0.011, 0.011, H, D ? { round: 0.0045 } : null);
+      if (!FK.low) for (let e = -1; e <= 1; e += 2) p.put(lat + a + (v ? 0 : e * (l / 2 - 0.02)), v ? u + e * (l / 2 - 0.02) - 0.004 : u - 0.004, F0 + sgn * 0.011, 0.008, 0.008, 0.024, H);
+    } else if (pull === "cup") p.put(lat, up + h / 2 - 0.012, F0 + sgn * 0.011, 0.085, 0.026, 0.022, H, D ? { round: 0.01 } : null);
+  }
+
+  /* DESK: worktop 0.74; yaw = the way the worker LOOKS, so its public face is
+     the +forward side and its task chair stands behind it. opts.style "home":
+     a timber writing table with drawers in its apron, a laptop's room on it
+     and a kitchen-table chair; else an office desk with a pedestal and a
+     monitor. opts.len (1.5) · opts.deep (0.75) · opts.screen false: no
+     monitor. */
   F.desk = function (x, y, z, yaw, opts) {
     opts = opts || {};
     const L = Math.max(1.0, opts.len != null ? +opts.len : 1.5);
-    const D = Math.max(0.6, opts.deep != null ? +opts.deep : 0.75);
-    const p = pen("desk", x, y, z, yaw, opts);
-    const DT = det();
-    p.put(-(L / 2 - 0.26), 0.02, 0, 0.46, 0.64, D - 0.10, P.desk, DT ? { round: 0.006 } : null);
-    if (DT) {
-      // THREE DRAWER FACES on the pedestal, facing the worker (-forward), each
-      // with a handle. A pedestal with no lines on it is a filing box; the
-      // horizontal splits are what say "desk" from across a room.
-      for (let i = 0; i < 3; i++) {
-        p.put(-(L / 2 - 0.26), 0.08 + i * 0.19, -(D - 0.10) / 2 - 0.012, 0.40, 0.17, 0.03, P.metalD, { round: 0.005 });
-        p.put(-(L / 2 - 0.26), 0.14 + i * 0.19, -(D - 0.10) / 2 - 0.035, 0.16, 0.03, 0.03, P.shelf, { round: 0.012 });
-      }
+    const D = Math.max(0.55, opts.deep != null ? +opts.deep : 0.75);
+    const p = pen("desk", x, y, z, yaw, opts), home = opts.style === "home";
+    const DT = det(), wood = home ? p.col("wood") : P.desk;
+    let top;
+    if (home && shapesOn()) {
+      for (let a = -1; a <= 1; a += 2) for (let b = -1; b <= 1; b += 2) p.put(a * (L / 2 - 0.06), 0, b * (D / 2 - 0.06), 0.05, 0.71, 0.05, wood, wd({ lathe: "taper" }));
+      p.put(0, 0.61, D / 2 - 0.045, L - 0.12, 0.1, 0.02, wood, wd()); for (let a = -1; a <= 1; a += 2) p.put(a * (L / 2 - 0.045), 0.61, 0, 0.02, 0.1, D - 0.12, wood, wd());
+      p.put(0, 0.61, -(D / 2 - 0.06), L - 0.12, 0.1, 0.02, dim(wood, 0.85), wd());
+      const n = L > 1.3 ? 3 : 2, w = (L - 0.16) / n; for (let i = 0; i < n; i++) front(p, -(L - 0.16) / 2 + w * (i + 0.5), 0.615, -(D / 2 - 0.05), w - 0.01, 0.09, wood, -1, "knob", 0xb08d4e);
+      top = p.put(0, 0.71, 0, L, 0.03, D, wood, wd({ solid: true, band: [0, 0.74], round: 0.007 }));
+    } else {
+      p.put(-(L / 2 - 0.26), 0.02, 0, 0.46, 0.66, D - 0.10, wood, DT ? { round: 0.006 } : null);
+      if (DT) for (let i = 0; i < 3; i++) front(p, -(L / 2 - 0.26), 0.06 + i * 0.2, -(D - 0.10) / 2, 0.44, 0.19, P.metalD, -1, { bar: 0.14, up: 0.06 + i * 0.2 + 0.14 });
+      p.put(L / 2 - 0.05, 0.02, 0, 0.04, 0.66, D - 0.14, P.chair, DT ? { round: 0.008 } : null);           // end leg
+      if (DT) p.put(L / 2 - 0.05, 0, 0, 0.07, 0.025, D - 0.08, P.chair, { round: 0.008 });                 // its foot rail
+      p.put(0, 0.22, D / 2 - 0.05, L - 0.14, 0.42, 0.018, wood, DT ? { round: 0.004 } : null);             // modesty panel
+      if (DT) p.put(0, 0.64, D / 2 - 0.05, L - 0.08, 0.04, 0.04, P.chair);
+      top = p.put(0, 0.71, 0, L, 0.03, D, P.worktop, { solid: true, band: [0, 0.74], round: DT ? 0.006 : null });   // (the whole desk is solid)
     }
-    p.put(L / 2 - 0.05, 0.02, 0, 0.08, 0.66, D - 0.14, P.chair, DT ? { round: 0.012 } : null);           // end leg
-    if (DT) p.put(L / 2 - 0.05, 0, 0, 0.10, 0.02, D - 0.10, P.chair, { round: 0.008 });                  // its foot rail
-    p.put(0, 0.16, D / 2 - 0.05, L - 0.14, DT ? 0.46 : 0.50, 0.06, P.desk, DT ? { round: 0.008 } : null);   // modesty panel (up to the apron rail, not behind it)
-    // APRON SHADOW: a dark recessed rail tucked under the worktop's front lip.
-    // The worktop already oversails it by 4cm, so the rail is never lit the way
-    // the top is and the top reads as a separate, floating slab.
-    if (DT) p.put(0, 0.62, D / 2 - 0.05, L - 0.08, 0.06, 0.06, P.chair);
-    const top = p.put(0, 0.68, 0, L, 0.06, D, P.worktop, { solid: true, band: [0, 0.74], round: DT ? 0.008 : null });   // worktop → 0.74 (the whole desk is solid)
-    if (DT) {
-      p.put(0, 0.74, -0.02, 0.44, 0.02, 0.15, P.bezel, { round: 0.006 });   // keyboard, worker side
-      p.put(0, 0.755, -0.02, 0.41, 0.004, 0.12, P.shelf);                    // its key field
-      p.put(0.32, 0.74, -0.03, 0.065, 0.03, 0.11, P.bezel, { round: 0.014 });   // mouse
-      p.put(-0.45, 0.74, -0.12, 0.08, 0.10, 0.08, P.pillow, { cyl: 1.12 });    // a mug
+    if (DT && opts.screen !== false && !home) {
+      p.put(0, 0.74, -0.02, 0.44, 0.018, 0.14, P.bezel, { round: 0.006 });   // keyboard, worker side
+      p.put(0, 0.754, -0.02, 0.41, 0.005, 0.12, P.shelf);
+      p.put(0.32, 0.74, -0.03, 0.062, 0.032, 0.11, P.bezel, { soft: 0.013, crown: 0.006 });   // mouse
+      p.put(-0.45, 0.74, -0.12, 0.08, 0.09, 0.08, P.pillow, { lathe: "mug" });
     }
-    monitor(p, 0, D / 2 - 0.22, 0.74, 0.60);
-    // the TASK chair behind the desk, facing it (= facing along yaw, over the top)
-    const so = sub(opts, p);
-    const cr = F.taskChair(p.wx(0, -(D / 2 + 0.42)), y, p.wz(0, -(D / 2 + 0.42)), yaw, so);
+    if (opts.screen !== false && !home) monitor(p, 0, D / 2 - 0.22, 0.74, 0.60);
+    // the chair behind the desk, facing it (along yaw, over the top)
+    const so = sub(opts, p); if (home) { so.frameCol = wood; so.style = opts.chair || "spindle"; }
+    const cr = (home ? F.chair : F.taskChair)(p.wx(0, -(D / 2 + 0.42)), y, p.wz(0, -(D / 2 + 0.42)), yaw, so);
     for (let i = 0; i < cr.seats.length; i++) p.seats.push(cr.seats[i]);
     return p.done(L, D + 0.94, 1.20, top);
   };
 
-  // TABLE — worktop 0.74 on an apron and four legs, with opts.seats (default 4)
-  // chairs ringed around it, every one facing the centre. opts.len / opts.deep.
+  /* TABLE: worktop 0.74 on an apron and four legs, opts.seats (default 4)
+     chairs ringed round it, every one facing the middle. opts.len / opts.deep;
+     opts.style "farm" (square tapering legs), "turned", "pedestal" (columns on
+     feet, for a long one), opts.chair the chairs' style. */
   F.table = function (x, y, z, yaw, opts) {
     opts = opts || {};
     const L = Math.max(0.8, opts.len != null ? +opts.len : 1.6);
     const D = Math.max(0.6, opts.deep != null ? +opts.deep : 0.9);
     const n = Math.max(0, opts.seats != null ? (opts.seats | 0) : 4);
     const p = pen("table", x, y, z, yaw, opts);
-    const wood = p.col("wood");
-    const DT = det();
-    // Legs run up to the underside of the top with the apron framed between
-    // them (a table is a frame and a board), and the board is 35 mm thick:
-    // the old 8 cm top on 8 cm posts over a slab apron was a butcher's block,
-    // which is exactly the "chunky blocks" read.
-    for (let a = -1; a <= 1; a += 2) for (let b = -1; b <= 1; b += 2)
-      p.put(a * (L / 2 - 0.09), 0, b * (D / 2 - 0.08), DT ? 0.055 : 0.08, DT ? 0.705 : 0.56, DT ? 0.055 : 0.08, wood, DT ? { cyl: 1.3 } : null);   // turned, tapering legs
-    if (DT) {
-      for (let b = -1; b <= 1; b += 2)
-        p.put(0, 0.61, b * (D / 2 - 0.08), L - 0.24, 0.09, 0.025, P.darkwood, { round: 0.005 });       // long aprons
-      for (let a = -1; a <= 1; a += 2)
-        p.put(a * (L / 2 - 0.09), 0.61, 0, 0.025, 0.09, D - 0.22, P.darkwood, { round: 0.005 });       // end aprons, between the legs (not into their tops)
-      p.put(0, 0.665, 0, L - 0.2, 0.03, D - 0.2, P.darkwood, { solid: true, band: [0, 0.74] });   // under-frame (collider)
+    const wood = p.col("wood"), DT = shapesOn(), st = opts.style || "farm";
+    let top;
+    if (!DT) {
+      for (let a = -1; a <= 1; a += 2) for (let b = -1; b <= 1; b += 2) p.put(a * (L / 2 - 0.09), 0, b * (D / 2 - 0.08), 0.06, 0.66, 0.06, wood);
+      p.put(0, 0.60, 0, L - 0.16, 0.08, D - 0.16, wood, { solid: true, band: [0, 0.74] });
+      top = p.put(0, 0.68, 0, L, 0.06, D, wood);
     } else {
-      p.put(0, 0.56, 0, L - 0.16, 0.10, D - 0.16, wood, { solid: true, band: [0, 0.74] });   // apron
+      if (st === "pedestal") {
+        const at = L > 1.5 ? [-1, 1] : [0];
+        for (const a of at) {
+          const lat = a * L * 0.27;
+          p.put(lat, 0.1, 0, 0.17, 0.56, 0.17, wood, wd({ lathe: "jar" })); p.put(lat, 0.64, 0, 0.3, 0.035, D * 0.6, wood, wd({ round: 0.01 }));
+          for (let b = -1; b <= 1; b += 2) p.geo(lat, 0, 0, FK.tube("ped" + b + Math.round(D * 20), [[0, 0.2, b * 0.05, 0.035], [0, 0.13, b * D * 0.2, 0.03], [0, 0.035, b * D * 0.36, 0.028], [0, 0.028, b * D * 0.41, 0.03]], 0.03, { seg: 7 }), wood, wd());
+          if (at.length < 2) for (let b = -1; b <= 1; b += 2) p.geo(0, 0, 0, FK.tube("pedx" + b + Math.round(L * 20), [[b * 0.05, 0.2, 0, 0.035], [b * L * 0.2, 0.13, 0, 0.03], [b * L * 0.34, 0.035, 0, 0.028], [b * L * 0.38, 0.028, 0, 0.03]], 0.03, { seg: 7 }), wood, wd());
+        }
+        if (at.length > 1) p.put(0, 0.17, 0, L * 0.54, 0.07, 0.045, wood, wd({ round: 0.01 }));
+      } else for (let a = -1; a <= 1; a += 2) for (let b = -1; b <= 1; b += 2) {
+        if (st === "turned") p.put(a * (L / 2 - 0.08), 0, b * (D / 2 - 0.08), 0.085, 0.71, 0.085, wood, wd({ lathe: "leg" }));
+        else p.geo(a * (L / 2 - 0.075), 0, b * (D / 2 - 0.075), FK.loft("farmleg", [[0, 0, 0], [0, 0.042, 0.042, { sharp: 1 }], [0.6, 0.07, 0.07, { sharp: 1 }], [0.71, 0.07, 0.07]], { e: 9, seg: 8, turn: 0.3927 }), wood, wd());
+      }
+      if (st !== "pedestal") {
+        for (let b = -1; b <= 1; b += 2) p.put(0, 0.605, b * (D / 2 - 0.065), L - 0.2, 0.1, 0.022, wood, wd({ round: 0.002 }));
+        for (let a = -1; a <= 1; a += 2) p.put(a * (L / 2 - 0.065), 0.605, 0, 0.022, 0.1, D - 0.2, wood, wd({ round: 0.002 }));
+      }
+      p.put(0, 0.69, 0, L - 0.16, 0.018, D - 0.16, dim(wood, 0.6), { solid: true, band: [0, 0.74] });   // the underside (and the collider)
+      top = p.put(0, 0.708, 0, L, 0.032, D, wood, wd({ round: 0.008 }));
     }
-    const top = DT ? p.put(0, 0.705, 0, L, 0.035, D, wood, { round: 0.01 }) : p.put(0, 0.66, 0, L, 0.08, D, wood);   // top → 0.74, eased edge
-    // ring: half the chairs down each long side, the remainder at the +x end
+    // ring: half the chairs down each long side, the rest at the ends
     // (opts.side 1 / -1: every chair on that one long side, the other against a wall)
     const one = opts.side > 0 ? 1 : opts.side < 0 ? -1 : 0;
-    const perSide = one ? n : Math.floor(n / 2), ends = one ? 0 : n - perSide * 2;
+    const perSide = one ? n : n >= 5 && L >= 1.9 ? Math.floor((n - (opts.heads ? 2 : 0)) / 2) : Math.floor(n / 2), ends = one ? 0 : n - perSide * 2;
     const so = sub(opts, p);
-    so.frameCol = opts.frameCol != null ? opts.frameCol : wood;          // the chairs are the table's set
+    so.frameCol = opts.frameCol != null ? opts.frameCol : wood; so.style = opts.chair;          // the chairs are the table's set
     const place = function (lat, fwd, face) {
       const cr = F.chair(p.wx(lat, fwd), y, p.wz(lat, fwd), face, so);
       for (let i = 0; i < cr.seats.length; i++) p.seats.push(cr.seats[i]);
@@ -1053,46 +1066,37 @@
     return p.done(L, D, 0.74, top);
   };
 
-  // COFFEE — the LOW OCCASIONAL TABLE, and the second documented hole in this
-  // kit: world/lounge.js left its coffee table as authored boxes with a comment
-  // saying so, and world/roombuild.js's lounge program had to fake one with a
-  // DINING-height F.table (0.74) parked in front of a 0.40 sofa cushion — a
-  // table taller than the seat backs of the people using it.
-  //
-  // Top 0.40: shin height, level with the sofa cushion it serves, which is the
-  // real-world relationship (a coffee table is drawn at seat height, never at
-  // worktop height). NO seats — nothing sits at one — and no `opts.seats` knob,
-  // because the ring belongs to F.table. opts.len (1.1) · opts.deep (0.60).
-  // A lower magazine shelf gives it the two-plane silhouette that reads as a
-  // piece of furniture rather than a low platform.
+  // COFFEE: the low table, its top level with the sofa cushion it serves
+  // (0.40), a shelf under it, no seats. opts.len (1.1) · opts.deep (0.60) ·
+  // opts.bare: nothing on it (else a stack of books and a bowl).
   F.coffee = function (x, y, z, yaw, opts) {
     opts = opts || {};
     const L = Math.max(0.6, opts.len != null ? +opts.len : 1.1);
     const D = Math.max(0.4, opts.deep != null ? +opts.deep : 0.60);
-    const p = pen("coffee", x, y, z, yaw, opts);
-    const wood = p.col("wood");
-    const DT = det();
+    const p = pen("coffee", x, y, z, yaw, opts), S = shapesOn();
+    const wood = p.col("wood"), v = vary(x, z, 0xc0f);
     for (let a = -1; a <= 1; a += 2) for (let b = -1; b <= 1; b += 2)
-      p.put(a * (L / 2 - 0.09), 0, b * (D / 2 - 0.08), 0.06, 0.35, 0.06, wood, DT ? { round: 0.014 } : null);
-    if (DT) p.put(0, 0.13, 0, L - 0.16, 0.04, D - 0.14, P.darkwood, { round: 0.008 });        // magazine shelf, housed in the legs
-    // The top oversails the legs by 9cm and carries a SHIN-HIGH collider only:
-    // a coffee table between a sofa and a screen is an obstacle you step round,
-    // never a wall, and never something the body can stand on.
-    const top = p.put(0, 0.35, 0, L, 0.05, D, wood, { solid: true, band: [0, 0.40], round: DT ? 0.012 : null });   // top → 0.40
-    if (DT) {
-      p.put(0, 0.30, 0, L - 0.10, 0.04, D - 0.12, P.darkwood);        // apron shadow under the lip (its top 1 cm below the legs', never in their plane)
-      // a book and a bowl on the top: a coffee table with nothing on it is a
-      // showroom
-      p.put(-L * 0.22, 0.40, 0.02, 0.24, 0.035, 0.17, P.linen, { round: 0.004 });
-      p.put(L * 0.2, 0.40, -0.03, 0.2, 0.06, 0.2, P.pot, { cyl: 1.6 });
+      p.put(a * (L / 2 - 0.055), 0, b * (D / 2 - 0.055), 0.05, 0.365, 0.05, wood, wd(v < 0.5 ? { lathe: "taper" } : { round: 0.006 }));
+    if (S) {
+      p.put(0, 0.12, 0, L - 0.1, 0.022, D - 0.1, wood, wd({ round: 0.004 }));        // the shelf, housed in the legs
+      for (let b = -1; b <= 1; b += 2) p.put(0, 0.3, b * (D / 2 - 0.05), L - 0.14, 0.062, 0.02, wood, wd());
+      for (let a = -1; a <= 1; a += 2) p.put(a * (L / 2 - 0.05), 0.3, 0, 0.02, 0.062, D - 0.14, wood, wd());
+    }
+    // a SHIN-HIGH collider only: an obstacle you step round, never a wall
+    const top = p.put(0, 0.37, 0, L, 0.03, D, wood, wd({ solid: true, band: [0, 0.40], round: 0.007 }));
+    if (S && !opts.bare) {
+      const t = 0.4, q = v < 0.5 ? 1 : -1;
+      p.put(-q * L * 0.2, t, 0.03, 0.26, 0.022, 0.19, 0x3c4a5a, { round: 0.003 }); p.geo(-q * L * 0.2 + 0.01, t + 0.022 + 0.0125, 0.02, FK.pose(FK.shape({ round: 0.003 }, 0.23, 0.025, 0.17), 0, 0.22, 0), 0xb9a27c);
+      p.put(q * L * 0.18, t, -0.03, 0.24, 0.075, 0.24, 0xd8d2c4, { lathe: "bowl" });
+      p.put(q * L * 0.02, t, D * 0.24, 0.075, 0.085, 0.075, 0xe9e6de, { lathe: "mug" });
+      if (L > 0.9) { p.put(0.12 * q, 0.142, 0, 0.3, 0.035, 0.22, 0x8a5a4a, { round: 0.003 }); p.put(0.12 * q, 0.177, 0.01, 0.27, 0.025, 0.2, 0xd9d2c0, { round: 0.003 }); }
     }
     return p.done(L, D, 0.40, top);
   };
 
-  // COUNTER — a SERVED-FROM counter: worktop 0.92, kick recess, customer-side
-  // bumper rail, and a till facing the staff side (-forward). opts.len (2.6).
-  // No seats unless opts.stools — then floor(len/0.9) stools on the customer
-  // side, each facing the counter.
+  // COUNTER: a SERVED-FROM counter: worktop 0.92, kick recess, panelled public
+  // face, a till facing the staff side (-forward). opts.len (2.6). opts.stools:
+  // floor(len/0.9) stools on the customer side, each facing the counter.
   F.counter = function (x, y, z, yaw, opts) {
     opts = opts || {};
     const L = Math.max(0.9, opts.len != null ? +opts.len : 2.6);
@@ -1100,18 +1104,18 @@
     const p = pen("counter", x, y, z, yaw, opts);
     p.put(0, 0, 0, L - 0.12, 0.12, D - 0.14, P.chair);                       // kick recess
     const DT = det();
-    p.put(0, 0.12, 0, L, 0.74, D, P.desk, { solid: true, band: [0, 0.92], round: DT ? 0.008 : null });      // body
+    p.put(0, 0.12, 0, L, 0.76, D, P.desk, { solid: true, band: [0, 0.92], round: DT ? 0.008 : null });      // body
     if (DT) {
-      // the customer face in PANELS (the shopfitter's joints), not one slab
       const np = Math.max(1, Math.round(L / 0.65)), pw = L / np;
-      for (let i = 1; i < np; i++) p.put(-L / 2 + pw * i, 0.16, D / 2 + 0.001, 0.008, 0.64, 0.006, P.chair);
+      for (let i = 0; i < np; i++) front(p, -L / 2 + pw * (i + 0.5), 0.15, D / 2, pw - 0.02, 0.68, P.desk, 1, null);
     }
-    const top = p.put(0, 0.86, 0, L + 0.08, 0.06, D + 0.10, P.worktop, DT ? { round: 0.012 } : null);      // worktop → 0.92
+    const top = p.put(0, 0.88, 0, L + 0.06, 0.04, D + 0.10, P.worktop, DT ? { round: 0.01 } : null);      // worktop → 0.92
     p.put(0, 0.60, D / 2 + 0.06, L, 0.06, 0.04, P.worktop, DT ? { round: 0.018 } : null);                  // customer-side rail
     if (DT) for (let a = -1; a <= 1; a += 2) p.put(a * (L / 2 - 0.15), 0.6, D / 2 + 0.025, 0.03, 0.03, 0.06, P.shelf, { round: 0.01 });   // its stand-offs, from the body to the rail
-    p.put(L / 2 - 0.42, 0.92, -0.05, 0.34, 0.22, 0.28, P.bezel, DT ? { round: 0.02 } : null);             // till
-    p.put(L / 2 - 0.42, 0.96, -0.19 - SCREEN_GAP - 0.01, 0.26, 0.14, 0.02, P.screen,
-      { emissive: P.screen, ei: 0.35, screen: "till" });                                  // staff-facing glass
+    p.put(L / 2 - 0.42, 0.92, -0.05, 0.34, 0.10, 0.30, P.bezel, DT ? { round: 0.015 } : null);            // till drawer
+    p.put(L / 2 - 0.42, 1.02, -0.02, 0.05, 0.08, 0.05, P.bezel);
+    p.put(L / 2 - 0.42, 1.06, -0.03, 0.32, 0.22, 0.03, P.bezel, DT ? { round: 0.01 } : null);
+    p.put(L / 2 - 0.42, 1.075, -0.03 - 0.0175, 0.29, 0.19, 0.004, P.screen, { emissive: P.screen, ei: 0.35, screen: "till" });   // staff-facing glass
     if (opts.stools) {
       const n = Math.max(1, Math.floor(L / 0.9));
       const so = sub(opts, p);
@@ -1121,7 +1125,7 @@
         for (let j = 0; j < sr.seats.length; j++) p.seats.push(sr.seats[j]);
       }
     }
-    return p.done(L + 0.08, D + 0.10, 1.14, top);
+    return p.done(L + 0.08, D + 0.10, 1.28, top);
   };
 
   // ======================================================================
@@ -1150,6 +1154,7 @@
     return p.done(L, D, H, top);
   };
 
+
   // LOCKER — opts.n (default 3) doors of 0.42 each, 1.9 tall.
   F.locker = function (x, y, z, yaw, opts) {
     opts = opts || {};
@@ -1175,33 +1180,30 @@
     return p.done(W, D, H, y + H);
   };
 
-  // WARDROBE — a home's hanging cupboard, the domestic twin of F.locker (which
-  // is steel, and in a bedroom reads as a locker room). Recessed plinth, a
-  // timber carcass, opts.n doors (default from the width) with a shadow gap
-  // between each, a bar pull per door and a cornice. opts.len (1.2) ·
-  // opts.h (2.0) · opts.deep (0.6). One full-height collider.
+
+  /* WARDROBE: a set-back plinth, a carcass, framed doors in pairs whose pulls
+     meet, a cornice. opts.len (1.2) · opts.h (2.0) · opts.deep (0.6) · opts.n
+     doors · opts.style "plain" (flush doors, no cornice). One full-height
+     collider; big enough to stand in (city/hiding.js). */
   F.wardrobe = function (x, y, z, yaw, opts) {
     opts = opts || {};
     const L = Math.max(0.6, opts.len != null ? +opts.len : 1.2);
     const H = Math.max(1.4, opts.h != null ? +opts.h : 2.0);
-    const D = Math.max(0.45, opts.deep != null ? +opts.deep : 0.6);
+    const D = Math.max(0.35, opts.deep != null ? +opts.deep : 0.6);
     const n = Math.max(1, opts.n != null ? (opts.n | 0) : Math.round(L / 0.5));
     const p = pen("wardrobe", x, y, z, yaw, opts);
-    const wood = p.col("wood");
-    p.put(0, 0, -0.02, L - 0.06, 0.08, D - 0.08, P.darkwood);                   // plinth, set back
-    p.put(0, 0.08, 0, L, H - 0.12, D, wood, { solid: true, band: [0, H], round: det() ? 0.006 : null });   // carcass
-    p.put(0, H - 0.04, 0.01, L + 0.04, 0.04, D + 0.03, wood, det() ? { round: 0.012 } : null);                   // cornice
-    const dw = L / n;
+    const wood = p.col("wood"), S = shapesOn(), plain = opts.style === "plain", hw = opts.pull != null ? opts.pull : 0xa8987a;
+    p.put(0, 0, -0.02, L - 0.03, 0.09, D - 0.07, dim(wood, 0.62), wd());
+    p.put(0, 0.09, -0.012, L, H - 0.12, D - 0.024, wood, wd({ solid: true, band: [0, H], round: S ? 0.004 : null }));   // carcass
+    if (S && !plain) { p.put(0, H - 0.075, 0, L + 0.02, 0.03, D + 0.01, wood, wd({ round: 0.004 })); p.put(0, H - 0.045, 0.005, L + 0.06, 0.045, D + 0.045, wood, wd({ round: 0.014 })); }
+    else p.put(0, H - 0.03, 0, L + 0.005, 0.03, D + 0.012, wood, wd({ round: S ? 0.003 : null }));
+    const dw = L / n, hi = plain ? H - 0.035 : H - 0.08;
     for (let i = 0; i < n; i++) {
-      const lat = -L / 2 + dw * (i + 0.5);
-      p.put(lat, 0.10, D / 2 + 0.006, dw - 0.008, H - 0.16, 0.012, wood, det() ? { round: 0.004 } : null);       // door face
-      if (det()) p.put(lat, 0.25, D / 2 + 0.013, dw - 0.12, H - 0.46, 0.006, wood, { round: 0.003 });   // the raised field of the door
-      const side = (i % 2 === 0) ? 1 : -1;                                     // pulls meet at the pair's joint
-      p.put(lat + side * (dw / 2 - 0.05), H * 0.42, D / 2 + 0.025, 0.018, 0.28, 0.02, P.shelf, det() ? { cyl: 1 } : null);
+      const lat = -L / 2 + dw * (i + 0.5), side = n === 1 ? 1 : (i % 2 === 0) ? 1 : -1, pull = { bar: plain ? 0.3 : 0.13, v: true, lat: side * (dw / 2 - 0.032), up: H * 0.5 };
+      if (plain) { p.put(lat, 0.1, D / 2 - 0.015, dw - 0.004, hi - 0.1, 0.018, wood, wd({ round: 0.002 })); if (S) p.put(lat + pull.lat, H * 0.42, D / 2 + 0.008, 0.012, 0.3, 0.022, hw, { round: 0.004 }); }
+      else front(p, lat, 0.1, D / 2 - 0.024, dw - 0.003, hi - 0.1, wood, 1, pull, hw);
     }
-    if (det()) for (let i = 1; i < n; i++)
-      p.put(-L / 2 + dw * i, 0.10, D / 2 + 0.004, 0.006, H - 0.16, 0.006, P.darkwood);   // the shadow gap
-    // big enough to stand in (city/hiding.js); filed where it stands in the world, a turned house's too
+    // filed where it stands in the world, a turned house's too
     if (!opts.noAnchor && CBZ.hideIn && L >= 0.85 && H >= 1.85 && D >= 0.48) {
       const an = opts.frameYaw || 0, ca = Math.cos(an), sa = Math.sin(an);
       CBZ.hideIn((opts.ox || 0) + x * ca + z * sa, y + (opts.oy || 0), (opts.oz || 0) - x * sa + z * ca, (yaw || 0) + an, L, D, H, opts.lot || null);
@@ -1209,31 +1211,75 @@
     return p.done(L, D + 0.04, H, y + H);
   };
 
-  // CREDENZA — the low storage piece under a boardroom screen or behind an
-  // executive desk: set-back plinth, a timber carcass, opts.n doors with shadow
-  // gaps and slim pulls, and a top that oversails by 2 cm. opts.len (1.8) ·
-  // opts.h (0.72) · opts.deep (0.48). No seats; a waist-high collider.
+  /* CREDENZA: the low storage piece: a sideboard, a chest of drawers, a hall
+     table. opts.len (1.8) · opts.h (0.72) · opts.deep (0.48) · opts.n doors ·
+     opts.style: "doors" (default), "drawers" (rows of drawers, opts.rows),
+     "both" (a drawer over each door), "legs" (raised on turned legs),
+     "console" (a slim table with one drawer row, open under). No seats. */
   F.credenza = function (x, y, z, yaw, opts) {
     opts = opts || {};
-    const L = Math.max(0.8, opts.len != null ? +opts.len : 1.8);
-    const H = Math.max(0.5, opts.h != null ? +opts.h : 0.72);
-    const D = Math.max(0.35, opts.deep != null ? +opts.deep : 0.48);
-    const n = Math.max(2, opts.n != null ? (opts.n | 0) : Math.round(L / 0.45));
-    const p = pen("credenza", x, y, z, yaw, opts);
-    const wood = p.col("wood");
-    p.put(0, 0, -0.03, L - 0.08, 0.07, D - 0.08, P.darkwood);                          // plinth
-    p.put(0, 0.07, 0, L - 0.02, H - 0.105, D - 0.02, wood, { solid: true, band: [0, H], round: det() ? 0.005 : null });   // carcass
-    const top = p.put(0, H - 0.035, 0, L + 0.02, 0.035, D + 0.01, wood, det() ? { round: 0.01 } : null);               // top → H
-    const dw = (L - 0.02) / n;
-    for (let i = 0; i < n; i++) {
-      const lat = -(L - 0.02) / 2 + dw * (i + 0.5);
-      p.put(lat, 0.08, (D - 0.02) / 2 + 0.004, dw - 0.008, H - 0.13, 0.01, wood, det() ? { round: 0.003 } : null);      // door
-      p.put(lat + ((i % 2) ? -1 : 1) * (dw / 2 - 0.04), H * 0.5, (D - 0.02) / 2 + 0.018, 0.012, 0.16, 0.014, P.shelf, det() ? { cyl: 1 } : null);
+    const L = Math.max(0.6, opts.len != null ? +opts.len : 1.8);
+    const H = Math.max(0.42, opts.h != null ? +opts.h : 0.72);
+    const D = Math.max(0.26, opts.deep != null ? +opts.deep : 0.48);
+    const n = Math.max(1, opts.n != null ? (opts.n | 0) : Math.round(L / 0.45));
+    const p = pen("credenza", x, y, z, yaw, opts), S = shapesOn();
+    const wood = p.col("wood"), st = opts.style || "doors", hw = opts.pull != null ? opts.pull : 0xa8987a, legs = st === "console" ? H - 0.16 : st === "legs" || opts.legs ? 0.14 : 0;
+    if (legs) for (let a = -1; a <= 1; a += 2) for (let b = -1; b <= 1; b += 2) p.put(a * (L / 2 - 0.05), 0, b * (D / 2 - 0.05), 0.042, legs + 0.01, 0.042, wood, wd({ lathe: st === "console" ? "leg" : "taper" }));
+    else p.put(0, 0, -0.02, L - 0.04, 0.07, D - 0.05, dim(wood, 0.62), wd());
+    const lo = legs || 0.07, fr = D / 2 - 0.018;
+    p.put(0, lo, -0.009, L - 0.02, H - 0.025 - lo, D - 0.034, wood, wd({ solid: true, band: [0, H], round: S ? 0.004 : null }));   // carcass
+    const top = p.put(0, H - 0.028, 0, L + 0.02, 0.028, D + 0.012, wood, wd({ round: S ? 0.007 : null }));
+    const iw = L - 0.03, hh = H - 0.034 - lo, dw = iw / n;
+    if (st === "drawers" || st === "console") {
+      const rows = st === "console" ? 1 : Math.max(2, opts.rows || Math.round(hh / 0.2));
+      for (let j = 0; j < rows; j++) for (let i = 0; i < n; i++) front(p, -iw / 2 + dw * (i + 0.5), lo + 0.004 + hh * j / rows, fr - 0.008, dw - 0.006, hh / rows - 0.006, wood, 1, dw > 0.5 ? { bar: 0.12 } : "knob", hw);
+    } else {
+      const dh = st === "both" ? 0.15 : 0;
+      for (let i = 0; i < n; i++) {
+        const lat = -iw / 2 + dw * (i + 0.5);
+        front(p, lat, lo + 0.004, fr - 0.008, dw - 0.004, hh - dh - 0.006, wood, 1, { bar: 0.1, v: true, lat: ((i % 2) ? -1 : 1) * (dw / 2 - 0.035), up: lo + (hh - dh) * 0.72 }, hw);
+        if (dh) front(p, lat, lo + hh - dh, fr - 0.008, dw - 0.004, dh - 0.004, wood, 1, "knob", hw);
+      }
     }
-    if (det()) for (let i = 1; i < n; i++)
-      p.put(-(L - 0.02) / 2 + dw * i, 0.08, (D - 0.02) / 2 + 0.004, 0.006, H - 0.13, 0.006, P.darkwood);   // 7 mm off the carcass
     return p.done(L + 0.02, D + 0.01, H, top);
   };
+
+  /* BOOKCASE: open shelves with somebody's books on them, a plinth, a cornice.
+     opts.len (1.0) · opts.h (1.9) · opts.deep (0.32) · opts.fill 0..1 how much
+     of it is books (the rest is boxes, a vase, a picture, air) · opts.base: a
+     cupboard below, that high · opts.seed. One full-height collider. */
+  F.bookcase = function (x, y, z, yaw, opts) {
+    opts = opts || {};
+    const L = Math.max(0.5, opts.len != null ? +opts.len : 1.0), H = Math.max(0.7, opts.h != null ? +opts.h : 1.9), D = Math.max(0.24, opts.deep != null ? +opts.deep : 0.32);
+    const p = pen("bookcase", x, y, z, yaw, opts), wood = p.col("wood"), S = shapesOn(), base = opts.base || 0, fill = opts.fill != null ? opts.fill : 0.8, seed = opts.seed != null ? opts.seed | 0 : Math.floor(vary(x, z, 0xb00c) * 9973);
+    const lo = base || 0.07, bays = Math.max(1, Math.round(L / 0.95)), bw = L / bays, ph = 0.022;
+    p.put(0, 0, -0.01, L - 0.02, base ? 0.08 : 0.065, D - 0.03, dim(wood, 0.7), wd());
+    p.put(0, 0.05, -D / 2 + 0.008, L - 0.02, H - 0.07, 0.012, dim(wood, 0.78), wd({ solid: true, band: [0, H], }));
+    if (base) { p.put(0, 0.08, -0.005 + 0.02, L, base - 0.11, D + 0.03, wood, wd()); for (let i = 0; i < bays * 2; i++) front(p, -L / 2 + bw / 2 * (i + 0.5), 0.085, D / 2 + 0.035, bw / 2 - 0.004, base - 0.125, wood, 1, "knob", 0xb08d4e); p.put(0, base - 0.028, 0.02, L + 0.02, 0.03, D + 0.09, wood, wd({ round: 0.006 })); }
+    for (let i = 0; i <= bays; i++) p.put(Math.max(-L / 2 + ph / 2, Math.min(L / 2 - ph / 2, -L / 2 + bw * i)), base || 0, 0, ph, H - 0.04 - (base || 0), D, wood, wd({ round: 0.002 }));
+    if (S) { p.put(0, H - 0.055, 0.004, L + 0.02, 0.025, D + 0.02, wood, wd({ round: 0.004 })); p.put(0, H - 0.03, 0.01, L + 0.05, 0.035, D + 0.05, wood, wd({ round: 0.011 })); } else p.put(0, H - 0.04, 0, L + 0.02, 0.04, D + 0.02, wood);
+    const rows = Math.max(2, Math.round((H - 0.06 - lo) / 0.34)), gap = (H - 0.06 - lo) / rows;
+    for (let j = 0; j < rows; j++) for (let i = 0; i < bays; i++) {
+      const lat = -L / 2 + bw * (i + 0.5), up = lo + gap * j, w = bw - ph - 0.006, q = (seed + j * 31 + i * 17) % 97, h01 = ((q * 53) % 97) / 97;
+      if (j || !base) p.put(lat, up, 0.004, w + 0.004, 0.02, D - 0.02, wood, wd({ round: 0.002 }));
+      if (!S || !p.fine) { if (h01 < fill) p.put(lat, up + 0.02, -0.01, w * 0.94, gap * 0.66, D * 0.66, [0x7b2f2a, 0x2f4a6b, 0x3d5a3a, 0x5b3a5e][q % 4]); continue; }
+      const y0 = up + 0.02, free = gap - 0.03;
+      if (h01 < fill * 0.72) p.geo(lat, y0, 0, FK.books(w, free, D - 0.05, q % 7, h01 < 0.18 ? 1 : 0), 0xffffff);
+      else if (h01 < fill) { p.geo(lat - w * 0.2, y0, 0, FK.books(w * 0.58, free, D - 0.05, q % 5, 0), 0xffffff); shelfThing(p, lat + w * 0.28, y0, free, q); }
+      else { shelfThing(p, lat - w * 0.22, y0, free, q); shelfThing(p, lat + w * 0.22, y0, free, q * 3 + 1); }
+    }
+    return p.done(L + 0.04, D + 0.04, H, y + H);
+  };
+  // what else stands on a shelf: a vase, a box, a bowl, a framed photograph, a stack laid flat, a clock
+  function shelfThing(p, lat, up, free, q) {
+    const k = q % 6, C = [0x8a9a86, 0xb7a58c, 0x5a6e7e, 0xc8bfae, 0x9a5a3c, 0x3a3f46][(q >> 2) % 6];
+    if (k === 0) p.put(lat, up, 0, 0.12, Math.min(free - 0.02, 0.24), 0.12, C, { lathe: "vase" });
+    else if (k === 1) { p.put(lat, up, 0, 0.26, Math.min(free - 0.02, 0.17), 0.2, C, cl({ round: 0.008 })); p.put(lat, up + 0.07, 0.101, 0.07, 0.03, 0.004, 0xe9e2d0); }
+    else if (k === 2) p.put(lat, up, 0, 0.2, 0.08, 0.2, C, { lathe: "bowl" });
+    else if (k === 3) { p.put(lat, up, 0.02, 0.16, Math.min(free - 0.03, 0.2), 0.016, 0x2a2622, wd({ round: 0.003 })); p.put(lat, up + 0.02, 0.0295, 0.12, Math.min(free - 0.07, 0.16), 0.002, C); }
+    else if (k === 4) for (let i = 0; i < 4; i++) p.put(lat + 0.01 * (i % 2), up + i * 0.029, 0, 0.23 - i * 0.012, 0.028, 0.17, [0x2f4a6b, 0xc9b98f, 0x7b2f2a, 0xe6dfd0][(i + q) % 4], { round: 0.002 });
+    else { p.put(lat, up, 0, 0.1, 0.03, 0.1, C, { cyl: 0.9 }); p.put(lat, up + 0.03, 0, 0.13, Math.min(free - 0.05, 0.14), 0.13, C, { lathe: "knob" }); }
+  }
 
   /* A FIG IN A POT, stem and leaves apart (two paints), four of them, in lists of four-cornered faces about the foot of the stem: [12 numbers of
      the corners, 3 of the way it faces]. A leaf is folded along its rib and has two sides; it faces out of the crown, so the crown is lit as
@@ -1255,30 +1301,67 @@
       dir = norm(dir); let side = cross(dir, [0, 1, 0]); side = Math.hypot(side[0], side[1], side[2]) < 0.05 ? [1, 0, 0] : norm(side); const up = cross(side, dir), W = L * 0.34;
       const pt = function (t, w, h) { return [o[0] + dir[0] * t * L + side[0] * w + up[0] * h, o[1] + dir[1] * t * L + side[1] * w + up[1] * h - 0.5 * L * t * t, o[2] + dir[2] * t * L + side[2] * w + up[2] * h]; };
       const mid = pt(0.55, 0, -0.02), tip = pt(1, 0, 0), l = pt(0.58, -W, 0.02), r = pt(0.58, W, 0.02), n = norm([mid[0] - heart[0], (mid[1] - heart[1]) * 0.8 + 0.3, mid[2] - heart[2]]);
+      if (!det() || FK.low) { put(leaf, o, l, tip, r, n); put(leaf, o, r, tip, l, n); return; }
       put(leaf, o, l, tip, mid, n); put(leaf, o, mid, tip, r, n); put(leaf, o, mid, tip, l, n); put(leaf, o, r, tip, mid, n);
     };
     const S = [[0, 0, 0], [0.02 * (rnd(1) - 0.5), 0.5, 0.03 * (rnd(2) - 0.5)], [0.09 * (rnd(3) - 0.5), 1.0, 0.09 * (rnd(4) - 0.5)], [0.1 * (rnd(5) - 0.5), 1.46, 0.1 * (rnd(6) - 0.5)]], R = [0.021, 0.017, 0.012, 0.006];
     for (let i = 0; i < 3; i++) bar(S[i], S[i + 1], R[i], R[i + 1], 5);
     const stem = function (y) { const i = y < 0.5 ? 0 : y < 1.0 ? 1 : 2; return lerp(S[i], S[i + 1], (y - S[i][1]) / (S[i + 1][1] - S[i][1])); };
-    const nl = det() ? 6 : 4;
+    const nl = det() && !(FK && FK.low) ? 5 : 4;
     for (let k = 0; k < 12; k++) {
       const y = 0.46 + k * 0.085, a = k * 2.39996 + rnd(20 + k) * 0.5, len = 0.1 + 0.2 * Math.sin(Math.PI * Math.min(1, (y - 0.25) / 1.4)) + 0.05 * rnd(30 + k), o = stem(y);
       const e = [o[0] + Math.cos(a) * len, y + 0.12 + 0.12 * rnd(40 + k), o[2] + Math.sin(a) * len]; bar(o, e, 0.008, 0.004, 3);
       for (let q = 0; q < nl; q++) { const t = 0.3 + 0.7 * q / (nl - 1), b = a + (q === nl - 1 ? 0 : (q & 1 ? 1 : -1) * (0.55 + 0.9 * rnd(k * 9 + q))); leafAt(lerp(o, e, t), [Math.cos(b), -0.55 + 1.3 * rnd(60 + k * 7 + q), Math.sin(b)], 0.24 + 0.06 * rnd(90 + k * 5 + q)); }
     }
     for (let q = 0; q < 7; q++) { const b = q * 2.4 + v, t = 0.7 + 0.05 * q; leafAt(lerp(S[2], S[3], Math.min(1, t)), [Math.cos(b), 0.15 + 0.2 * q, Math.sin(b)], 0.24); }
-    const geo = function (L) {
-      const T3 = window.THREE; if (!T3) return null; const n = L.length, P2 = new Float32Array(n * 12), N = new Float32Array(n * 12), I = new Uint16Array(n * 6);
-      for (let i = 0; i < n; i++) { for (let k = 0; k < 12; k++) { P2[i * 12 + k] = L[i][k]; N[i * 12 + k] = L[i][12 + k % 3]; } const b = i * 4; I.set([b, b + 1, b + 2, b, b + 2, b + 3], i * 6); }
-      const g = new T3.BufferGeometry(); g.setAttribute("position", new T3.BufferAttribute(P2, 3)); g.setAttribute("normal", new T3.BufferAttribute(N, 3)); g.setIndex(new T3.BufferAttribute(I, 1)); g._shared = true; g._furnShape = "ficus" + key; return g;
-    };
-    T = { wood: { faces: wood }, leaf: { faces: leaf } }; for (const k of ["wood", "leaf"]) T[k].geo = function () { return T[k].g || (T[k].g = geo(T[k].faces)); };
+    T = { wood: { faces: wood }, leaf: { faces: leaf } }; for (const k of ["wood", "leaf"]) T[k].geo = function () { return T[k].g || (T[k].g = facesGeo(T[k].faces, "ficus" + key)); };
     FICUS.set(key, T); return T;
+  }
+  /* A SNAKE PLANT, blades and their pale margins apart: a rosette of stiff blades out of one crown, each folded along its middle, turned a
+     little on itself, bent outwards and drawn to a point. */
+  const SNAKE = new Map();
+  function snake(v, s) {
+    const key = v + "|" + Math.round(s * 100); let T = SNAKE.get(key); if (T) return T;
+    const leaf = [], edge = [], full = det() && !FK.low, n = full ? 11 : 8, m = full ? 6 : 4, rnd = function (i) { const q = Math.sin(i * 127.1 + v * 311.7 + 9.1) * 43758.5453; return q - Math.floor(q); };
+    const W = [0.55, 0.85, 1, 0.95, 0.72, 0.4, 0.03], half = function (t) { const u = t * 6, i = Math.min(5, Math.floor(u)); return W[i] + (W[i + 1] - W[i]) * (u - i); };
+    const quad = function (L, a, b, c, d, n0, side) { const q = side > 0 ? [a, b, c, d] : [d, c, b, a]; L.push([].concat(q[0], q[1], q[2], q[3], [n0[0] * -side, n0[1] * -side, n0[2] * -side])); };
+    for (let i = 0; i < n; i++) {
+      const a = i * 2.39996 + rnd(i) * 0.4, r0 = (0.012 + 0.045 * Math.sqrt(i / n)) * s, H = (0.82 - 0.42 * i / n + 0.16 * rnd(i + 20)) * s, w0 = (0.026 + 0.012 * rnd(i + 40)) * s, lean = (0.03 + 0.2 * i / n) * s, tw = (rnd(i + 60) - 0.5) * 1.1;
+      const row = function (k) {
+        const t = k / m, f = a + HALF_PI + tw * t, R = r0 + lean * t * t, c = [Math.cos(a) * R, H * t, Math.sin(a) * R], u = [Math.cos(f), 0, Math.sin(f)], o = [Math.cos(f - HALF_PI), 0.12, Math.sin(f - HALF_PI)], w = w0 * half(t), d = w * 0.38;
+        const at = function (q) { return [c[0] + u[0] * w * q + o[0] * d * Math.abs(q), c[1], c[2] + u[2] * w * q + o[2] * d * Math.abs(q)]; };
+        return { l: at(-0.86), m: at(0), r: at(0.86), L: at(-1), R: at(1), nl: [o[0] + u[0] * 0.35, o[1], o[2] + u[2] * 0.35], nr: [o[0] - u[0] * 0.35, o[1], o[2] - u[2] * 0.35] };
+      };
+      for (let k = 0, p = row(0); k < m; k++) {
+        const q = row(k + 1);
+        for (const e of [1, -1]) { quad(leaf, p.l, p.m, q.m, q.l, p.nl, -e); quad(leaf, p.m, p.r, q.r, q.m, p.nr, -e); quad(edge, p.L, p.l, q.l, q.L, p.nl, -e); quad(edge, p.r, p.R, q.R, q.r, p.nr, -e); }
+        p = q;
+      }
+    }
+    T = { leaf: { faces: leaf }, edge: { faces: edge } }; for (const k of ["leaf", "edge"]) T[k].geo = function () { return T[k].g || (T[k].g = facesGeo(T[k].faces, "snake" + key)); };
+    SNAKE.set(key, T); return T;
+  }
+  function facesGeo(L, tag) {
+    const T3 = window.THREE; if (!T3) return null; const n = L.length, P2 = new Float32Array(n * 12), N = new Float32Array(n * 12), I = new Uint16Array(n * 6);
+    for (let i = 0; i < n; i++) { for (let k = 0; k < 12; k++) { P2[i * 12 + k] = L[i][k]; N[i * 12 + k] = L[i].length > 15 ? L[i][12 + k] : L[i][12 + k % 3]; } const b = i * 4; I.set([b, b + 1, b + 2, b, b + 2, b + 3], i * 6); }
+    const g = new T3.BufferGeometry(); g.setAttribute("position", new T3.BufferAttribute(P2, 3)); g.setAttribute("normal", new T3.BufferAttribute(N, 3)); g.setIndex(new T3.BufferAttribute(I, 1)); g._shared = true; g._furnShape = tag; return g;
+  }
+  // A TURNED POT and the earth in it, lists of faces as the plants are
+  const POTS = new Map();
+  function pot(w, h) {
+    const key = Math.round(w * 200) + "|" + Math.round(h * 200); let T = POTS.get(key); if (T) return T;
+    const n = det() && !FK.low ? 24 : 12, R = w / 2, clay = [], soil = [], out = [[0.70, 0], [0.72, 0.02], [0.95, 0.83], [1.06, 0.84], [1.09, 0.87], [1.09, 0.96], [1.06, 0.995], [1.0, 1], [0.95, 0.985], [0.93, 0.93]];
+    const P2 = function (q, a) { return [Math.sin(a) * q[0] * R, q[1] * h, Math.cos(a) * q[0] * R]; }, nm = function (i, a) { const p = out[Math.max(0, i - 1)], q = out[Math.min(out.length - 1, i + 1)], x = (q[1] - p[1]) * h, y = (p[0] - q[0]) * R, l = Math.hypot(x, y) || 1; return [Math.sin(a) * x / l, y / l, Math.cos(a) * x / l]; };
+    for (let j = 0; j < n; j++) {
+      const a = j / n * 2 * Math.PI, b = (j + 1) / n * 2 * Math.PI; for (let i = 0; i + 1 < out.length; i++) clay.push([].concat(P2(out[i], a), P2(out[i], b), P2(out[i + 1], b), P2(out[i + 1], a), nm(i, a), nm(i, b), nm(i + 1, b), nm(i + 1, a)));
+      if (j % 2 === 0) { const c = (j + 2) / n * 2 * Math.PI, q = [0.94, 0.94]; soil.push([].concat([0, h * 0.955, 0], P2(q, a), P2(q, b), P2(q, c), [0, 1, 0])); }
+    }
+    T = { clay: { faces: clay }, soil: { faces: soil } }; for (const k of ["clay", "soil"]) T[k].geo = function () { return T[k].g || (T[k].g = facesGeo(T[k].faces, "pot" + key)); };
+    POTS.set(key, T); return T;
   }
   // PLANTER — a potted plant, drawn as a plant and not as green cubes stacked
   // on a brown cube. opts.kind:
-  //   "snake"  sansevieria: stiff upright blades, which is the one plant whose
-  //            real shape IS axis-aligned plates (the default, desks and sills)
+  //   "snake"  sansevieria: a rosette of stiff blades (the default, desks and sills)
   //   "tree"   a ficus / fiddle-leaf in a big pot: trunk, and ~30 small leaf
   //            plates set round it in a phyllotaxis spiral, bushiest mid-height
   // opts.s scale (1 = a 0.95 m snake plant / a 1.7 m tree) · opts.pot colour.
@@ -1291,39 +1374,19 @@
     const potC = opts.pot != null ? opts.pot : P.pot;
     const h = function (i, k) { return CBZ.hash01 ? CBZ.hash01(x * 3.1 + i * 1.7, z * 2.3 - i * 0.9, 0x91A + k) : ((i * 0.618 + k * 0.31) % 1); };
     const pw = (tree ? 0.42 : 0.26) * Math.min(1.2, s), ph = (tree ? 0.44 : 0.28) * Math.min(1.2, s);
-    // a tapered pot: a narrower foot, the body, a rolled rim; soil inside it
-    const RP = det() && CBZ.CONFIG.FURNISH_SHAPES !== false;          // a ROUND pot (the shapes are on)
-    p.put(0, 0, 0, pw * 0.8, ph * 0.18, pw * 0.8, potC, RP ? { cyl: 1.12 } : null);
-    p.put(0, ph * 0.18, 0, pw, ph * 0.74, pw, potC, { solid: true, colH: ph * 0.74, cyl: RP ? 1.22 : null });
-    // the rolled rim is a RING round the soil (a solid lid of pot colour hid
-    // the soil 5 mm under its own top), the soil sits 1.5 cm down inside it
-    const ro = pw + 0.03, ri = pw - 0.02, rt = (ro - ri) / 2;
-    let soilTop;
-    if (RP) {
-      // round: a rolled rim drum, the soil a disc just proud inside its lip
-      p.put(0, ph * 0.92, 0, ro, ph * 0.08, ro, potC, { cyl: 1.04 });
-      soilTop = ph + 0.004;
-      p.put(0, soilTop - 0.01, 0, ri, 0.01, ri, P.soil, { cyl: 1 });
-    } else {
-      for (let a = -1; a <= 1; a += 2) {
-        p.put(0, ph * 0.92, a * (ri + rt) / 2, ro, ph * 0.08, rt, potC);
-        p.put(a * (ri + rt) / 2, ph * 0.92, 0, rt, ph * 0.08, ri, potC);
-      }
-      soilTop = Math.max(ph * 0.92 + 0.007, ph - 0.015);
-      p.put(0, soilTop - 0.01, 0, ri, 0.01, ri, P.soil);
+    // the pot: turned, foot to rolled rim, the soil a little down inside it, over the drum that is solid
+    p.put(0, 0.004, 0, pw * 0.64, ph * 0.9, pw * 0.64, potC, { solid: true, colH: ph * 0.92, cyl: 1 });
+    const T0 = pot(pw, ph), soilTop = ph * 0.94;
+    if (!(p.form(0, 0, 0, 0.03, T0.clay, potC) && p.form(0, 0, 0, 0.034, T0.soil, P.soil))) {      // (a host that only knows boxes)
+      p.put(0, ph * 0.1, 0, pw, ph * 0.8, pw, potC); p.put(0, ph * 0.9, 0, pw + 0.03, ph * 0.03, pw + 0.03, potC); p.put(0, ph * 0.93, 0, pw - 0.03, ph * 0.01, pw - 0.03, P.soil);
     }
     const y0 = soilTop;                                   // the stems and the trunk stand ON the soil
     const greens = [P.leaf, P.leaf2, P.leaf3];
     if (!tree) {
-      const n = 9;
-      for (let i = 0; i < n; i++) {
-        const a = i * 2.39996, r = (0.02 + (i % 3) * 0.035) * s;
-        const bh = (0.38 + 0.45 * h(i, 1)) * s, bw = (0.05 + 0.025 * h(i, 2)) * s;
-        const lat = Math.cos(a) * r, fwd = Math.sin(a) * r;
-        const across = (i & 1) ? bw : 0.012, deep = (i & 1) ? 0.012 : bw;
-        p.put(lat, y0, fwd, across, bh, deep, greens[i % 3]);
-        // the blade narrows toward its tip
-        p.put(lat, y0 + bh, fwd, across * ((i & 1) ? 0.55 : 1), bh * 0.18, deep * ((i & 1) ? 1 : 0.55), greens[i % 3]);
+      const T = snake(Math.floor(h(1, 1) * 3), s), g = greens[Math.floor(h(0, 1) * 3) % 3];
+      if (!(p.form(0, y0 - 0.01, 0, 0.03, T.leaf, g) && p.form(0, y0 - 0.01, 0, 0.034, T.edge, 0xb9b766))) {
+        // (a host that only knows boxes)
+        for (let i = 0; i < 9; i++) { const a = i * 2.39996, r = (0.02 + (i % 3) * 0.035) * s, bh = (0.38 + 0.45 * h(i, 1)) * s, bw = 0.06 * s; p.put(Math.cos(a) * r, y0, Math.sin(a) * r, i & 1 ? bw : 0.012, bh, i & 1 ? 0.012 : bw, greens[i % 3]); }
       }
       return p.done(pw + 0.03, pw + 0.03, y0 + 0.95 * s, y + ph);
     }
@@ -1343,30 +1406,44 @@
     return p.done(0.6 * s, 0.6 * s, y0 + TH, y + ph);
   };
 
-  // LAMP — base, pole, emissive shade. PURPOSE = light (no yaw: a lamp has no
-  // front). opts.h (default 1.55) · opts.ei (glow strength).
+
+  /* LAMP: a weighted base, a stem, a shade of cloth that is lit through and
+     open below, where the bulb's light falls out. No yaw. opts.h (1.55) ·
+     opts.ei · opts.col the metal, opts.shade its cloth, opts.style "drum" |
+     "bell" | "arc" (a stem that bows out over a chair, along +x). A lamp under
+     0.8 is a table lamp: a turned or ceramic body (opts.body its colour). */
   F.lamp = function (x, y, z, opts) {
     opts = opts || {};
-    const H = Math.max(0.4, opts.h != null ? +opts.h : 1.55);
-    const p = pen("lamp", x, y, z, 0, opts);
-    const ei = opts.ei != null ? +opts.ei : 0.6;
-    // a weighted disc, a thin stem, and a tapered DRUM shade: fabric that is
-    // lit through (a soft glow), open at the bottom where the bulb's light
-    // falls out (bright). The old one was a lit 34 cm cube on a post.
-    const RL = det() && CBZ.CONFIG.FURNISH_SHAPES !== false;
-    p.put(0, 0, 0, 0.30, 0.025, 0.30, P.chair, RL ? { cyl: 0.85 } : null);                              // base
-    p.put(0, 0.025, 0, 0.026, H - 0.30, 0.026, P.chair, RL ? { cyl: 1 } : null);                        // stem
-    p.put(0, H - 0.306, 0, 0.36, 0.006, 0.36, P.lamp, { emissive: P.lamp, ei: Math.min(1, ei * 1.5), cyl: RL ? 1 : null });   // open mouth
-    p.put(0, H - 0.30, 0, 0.40, 0.16, 0.40, P.lamp, { emissive: P.lamp, ei: ei * 0.55, cyl: RL ? 0.9 : null });                // drum
-    const top = p.put(0, H - 0.14, 0, 0.31, 0.14, 0.31, P.lamp, { emissive: P.lamp, ei: ei * 0.45, cyl: RL ? 0.8 : null });    // taper
-    return p.done(0.40, 0.40, H, top);
+    const H = Math.max(0.3, opts.h != null ? +opts.h : 1.55);
+    const p = pen("lamp", x, y, z, 0, opts), S = shapesOn();
+    const ei = opts.ei != null ? +opts.ei : 0.6, metal = opts.col != null ? opts.col : P.chair, cloth = opts.shade != null ? opts.shade : P.lamp, small = H < 0.8;
+    const r = vary(x, z, 0x1a3b), sw = small ? 0.28 : 0.4, sh = small ? 0.19 : 0.26, st = opts.style || (r < 0.5 ? "drum" : "bell");
+    const bulb = { emissive: 0xfff0cf, ei: Math.min(1, ei * 1.5) };
+    let top;
+    if (!S) {
+      p.put(0, 0, 0, sw * 0.7, 0.025, sw * 0.7, metal); p.put(0, 0.025, 0, 0.026, H - sh - 0.025, 0.026, metal);
+      top = p.put(0, H - sh, 0, sw, sh, sw, cloth, { emissive: P.lamp, ei: ei * 0.55 });
+      return p.done(sw, sw, H, top);
+    }
+    if (small) {
+      const bc = opts.body != null ? opts.body : [0x6f8791, 0xc9bda8, 0x8a5a44, 0x4c5a4c, 0xb08d4e][Math.floor(r * 5)];
+      p.put(0, 0, 0, 0.13, 0.016, 0.13, metal, { cyl: 0.94 }); p.put(0, 0.014, 0, 0.15, H - sh - 0.05, 0.15, bc, { lathe: r < 0.6 ? "jar" : "vase", seg: FK.low ? 8 : 11 }); p.put(0, H - sh - 0.05, 0, 0.018, 0.09, 0.018, metal, { cyl: 1 });
+    } else {
+      p.put(0, 0, 0, 0.28, 0.026, 0.28, metal, { lathe: "disc", seg: 18 });
+      p.put(0, 0.022, 0, 0.02, H - sh + 0.03, 0.02, metal, { cyl: 1 });
+      p.put(0, 0.022, 0, 0.045, 0.05, 0.045, metal, { cyl: 0.5 });
+    }
+    // the shade (cloth with light behind it), the bulb in it
+    top = p.put(0, H - sh, 0, sw, sh, sw, cloth, { emissive: P.lamp, ei: Math.min(0.33, ei * 0.5), lathe: st === "bell" ? "bell" : "drum", seg: 18 });
+    if (!FK.low) p.put(0, H - sh + 0.05, 0, 0.055, 0.075, 0.055, 0xfff0cf, Object.assign({ lathe: "knob" }, bulb));
+    p.put(0, H - sh + 0.02, 0, sw * 0.86, 0.003, sw * 0.86, 0xffe6b8, Object.assign({ cyl: 1, seg: FK.low ? 8 : 14 }, bulb));
+    return p.done(sw, sw, H, top);
   };
 
   // ======================================================================
-  //  BOSS DESK — OWNER ASK: a boss's office must read as A PLACE OF POWER.
-  //  Oversized desk (2.6 × 1.1) with a full modesty slab and twin pedestals,
-  //  a HIGH-BACK "throne" behind it (cushion 0.50, 1.30 back), and two LOWER
-  //  guest chairs facing it across the desk. Returns all three seat anchors:
+  //  BOSS DESK: a boss's office must read as A PLACE OF POWER. A big desk
+  //  (2.6 x 1.1) on twin pedestals with a panelled front, a HIGH-BACK "throne"
+  //  behind it (cushion 0.50, back to 1.30), two LOWER guest chairs across it.
   //  seats[0] = the throne, seats[1..2] = the guests.
   // ======================================================================
   F.bossDesk = function (x, y, z, yaw, opts) {
@@ -1374,36 +1451,35 @@
     const L = Math.max(1.8, opts.len != null ? +opts.len : 2.6);
     const D = Math.max(0.8, opts.deep != null ? +opts.deep : 1.1);
     const p = pen("bossDesk", x, y, z, yaw, opts);
-    const surf = p.col("wood"), cloth = p.col("cloth");
-    const DT = det();
+    const surf = p.col("wood"), cloth = p.col("cloth"), DT = shapesOn(), DK = P.darkwood, BR = 0xb08d4e;
     for (let a = -1; a <= 1; a += 2) {
-      p.put(a * (L / 2 - 0.32), 0, 0, 0.56, 0.66, D - 0.16, P.darkwood, DT ? { round: 0.01 } : null);
-      if (DT) for (let i = 0; i < 3; i++) {
-        // drawer fronts on the sitter's side, each with a brass pull
-        p.put(a * (L / 2 - 0.32), 0.07 + i * 0.2, -(D - 0.16) / 2 - 0.008, 0.5, 0.18, 0.02, P.darkwood, { round: 0.005 });
-        p.put(a * (L / 2 - 0.32), 0.15 + i * 0.2, -(D - 0.16) / 2 - 0.025, 0.14, 0.022, 0.022, P.lamp, { round: 0.009 });
-      }
+      const lat = a * (L / 2 - 0.32);
+      p.put(lat, 0, 0, 0.58, 0.07, D - 0.14, dim(DK, 0.7), wd({ round: 0.006 }));
+      p.put(lat, 0.07, 0, 0.56, 0.6, D - 0.18, DK, wd({ round: 0.006 }));
+      if (DT) { for (let i = 0; i < 3; i++) front(p, lat, 0.085 + i * 0.195, -(D - 0.18) / 2, 0.52, 0.185, DK, -1, { bar: 0.12 }, BR); front(p, lat, 0.085, (D - 0.18) / 2, 0.52, 0.575, DK, 1, null); }
     }
-    p.put(0, 0.06, D / 2 - 0.06, L - 0.20, 0.60, 0.10, P.darkwood, DT ? { round: 0.01 } : null);
-    const top = p.put(0, 0.66, 0, L, 0.08, D, surf, { solid: true, band: [0, 0.74], round: DT ? 0.014 : null });   // worktop → 0.74 (the whole desk is solid)
-    if (DT) p.put(-0.1, 0.74, -0.08, 0.62, 0.006, 0.42, P.chair, { round: 0.004 });   // the leather writing pad
-    p.put(0, 0.74, D / 2 - 0.10, 0.46, 0.05, 0.08, P.worktop, DT ? { round: 0.01 } : null);               // nameplate
+    p.put(0, 0.08, D / 2 - 0.12, L - 1.16, 0.58, 0.03, DK, wd());
+    if (DT) front(p, 0, 0.1, D / 2 - 0.105, L - 1.2, 0.54, DK, 1, null);
+    p.put(0, 0.665, 0, L - 0.08, 0.035, D - 0.08, DK, wd({ round: 0.01 }));
+    const top = p.put(0, 0.7, 0, L, 0.04, D, surf, wd({ solid: true, band: [0, 0.74], round: DT ? 0.013 : null }));   // worktop → 0.74 (the whole desk is solid)
+    if (DT) { p.put(-0.1, 0.74, -0.14, 0.7, 0.005, 0.48, 0x2f4238, { round: 0.002 }); p.put(-0.1, 0.7455, -0.14, 0.66, 0.0015, 0.44, 0x3a5146); p.put(-0.85, 0.74, 0.05, 0.1, 0.11, 0.1, 0x2a2622, { lathe: "mug" }); }
+    p.put(0, 0.74, D / 2 - 0.10, 0.3, 0.05, 0.05, BR, DT ? { round: 0.008 } : null);               // nameplate
     monitor(p, 0.55, D / 2 - 0.34, 0.74, 0.66);
-
-    // THE THRONE — high-back, on a pedestal column, behind the desk.
+    // THE THRONE: high-back, on a column and five feet, behind the desk.
     const tf = -(D / 2 + 0.52);
-    p.put(0, 0, tf, 0.54, 0.05, 0.54, P.chair, DT ? { cyl: 0.85 } : null);   // base
-    p.put(0, 0.05, tf, 0.14, 0.37, 0.14, P.chair, DT ? { cyl: 0.75 } : null);   // column
-    const tTop = p.put(0, 0.42, tf, 0.62, 0.08, 0.62, cloth, { solid: true, band: seatBand(0.50), round: DT ? 0.035 : null });   // cushion → 0.50
-    p.put(0, 0.50, tf - 0.27, 0.62, 0.80, 0.10, cloth, { solid: true, band: [0, 1.30], round: DT ? 0.045 : null });               // high back → 1.30
-    if (DT) for (let k = 0; k < 3; k++)
-      p.put(0, 0.62 + k * 0.22, tf - 0.21, 0.52, 0.19, 0.04, cloth, { round: 0.018 });    // the buttoned BOLSTERS down its face
-    for (let a = -1; a <= 1; a += 2)
-      p.put(a * 0.31, 0.50, tf, 0.08, 0.16, 0.48, cloth, DT ? { round: 0.035 } : null);                    // arms
+    if (DT) for (let i = 0; i < 5; i++) { const a = i * 1.2566 + 0.3, c = Math.cos(a), s = Math.sin(a); p.geo(0, 0, tf, FK.tube("tcs" + i, [[c * 0.03, 0.085, s * 0.03, 0.022], [c * 0.16, 0.075, s * 0.16, 0.018], [c * 0.29, 0.056, s * 0.29, 0.013]], 0.018, { seg: 5 }), DK, wd()); p.put(c * 0.285, 0, tf + s * 0.285, 0.048, 0.05, 0.048, 0x0c0e11, { round: 0.02 }); }
+    else p.put(0, 0, tf, 0.54, 0.05, 0.54, P.chair);
+    p.put(0, 0.05, tf, 0.07, 0.34, 0.07, P.chair, DT ? { cyl: 0.85 } : null);
+    p.put(0, 0.36, tf, 0.44, 0.05, 0.44, P.chair, DT ? { round: 0.015 } : null);
+    const tTop = p.put(0, 0.38, tf, 0.6, 0.12, 0.58, cloth, cl({ solid: true, band: seatBand(0.50), soft: 0.045, crown: 0.02 }));   // cushion → 0.50
+    if (DT) {
+      p.geo(0, 0.88, tf - 0.28, FK.pose(FK.shape({ soft: 0.045, crown: 0.012 }, 0.6, 0.86, 0.1), -0.09, 0, 0), cloth, cl({ solid: true, band: [0, 1.30] }));
+      for (let k = 0; k < 4; k++) p.geo(0, 0.6 + k * 0.185, tf - 0.205 - k * 0.0165, FK.pose(FK.shape({ soft: 0.03, crown: 0.02 }, 0.5, 0.175, 0.07), -0.09, 0, 0), cloth, cl());    // the BOLSTERS down its face
+      for (let a = -1; a <= 1; a += 2) { p.geo(0, 0, tf, FK.tube("thr" + a, [[a * 0.2, 0.39, 0.02], [a * 0.31, 0.42, 0.04], [a * 0.33, 0.68, 0.06]], 0.016, { seg: 6 }), P.shelf); p.put(a * 0.33, 0.68, tf - 0.02, 0.075, 0.045, 0.36, cloth, cl({ round: 0.02 })); }
+    } else p.put(0, 0.50, tf - 0.27, 0.62, 0.80, 0.10, cloth, { solid: true, band: [0, 1.30] });
     p.seat(0, tf, yaw, "throne", 0.50, tTop);                                // looks out over the desk
-
     // TWO LOWER GUEST CHAIRS, facing the desk across it.
-    const so = sub(opts, p), gf = D / 2 + 0.55;
+    const so = sub(opts, p), gf = D / 2 + 0.55; so.style = "uph"; so.frameCol = DK;
     for (let a = -1; a <= 1; a += 2) {
       const cr = F.chair(p.wx(a * 0.62, gf), y, p.wz(a * 0.62, gf), yaw + Math.PI, so);
       for (let i = 0; i < cr.seats.length; i++) p.seats.push(cr.seats[i]);
@@ -1447,7 +1523,7 @@
       const L = opts && opts.loose;
       const PB = CBZ.pushables;
       if (!L || !L.parent || opts.noAnchor || !PB || !PB.piece || CBZ.CONFIG.FURNISH_LOOSE === false) return fn(x, y, z, yaw, opts);
-      const key = "furnish:" + name + "|" + toneKey(opts.tone) + "|" + (opts.frameCol != null ? opts.frameCol : "") + "|" + (det() ? 1 : 0) + (shapesOn() ? "s" : "");
+      const key = "furnish:" + name + "|" + toneKey(opts.tone) + "|" + (opts.frameCol != null ? opts.frameCol : "") + "|" + (opts.style || "") + "|" + (det() ? 1 : 0) + (shapesOn() ? "s" : "");
       // the anchors and the contract at the real spot, drawing nothing
       const rec = fn(x, y, z, yaw, Object.assign({}, opts, { box: NOBOX, solid: false, loose: null, _parts: null }));
       const seat = rec && rec.seats && rec.seats[0];
@@ -1455,7 +1531,7 @@
         key: key,
         build: function (box) {
           fn(0, 0, 0, 0, { box: function (bx, by, bz, w, h, d, col, oo) { box(bx, by, bz, w, h, d, col, oo && oo.furnShape); return null; },
-            solid: false, tone: opts.tone, frameCol: opts.frameCol, noAnchor: true });
+            solid: false, tone: opts.tone, frameCol: opts.frameCol, style: opts.style, noAnchor: true });
         },
         parent: L.parent, material: L.material || null,
         ox: opts.ox || 0, oz: opts.oz || 0, oy: opts.oy || 0,

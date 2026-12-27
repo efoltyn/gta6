@@ -287,7 +287,7 @@
           business = { name, kind };
         }
         ownerId = "underworld";
-      } else if (b && b.shop || COMMERCIAL_BASE[kind] || kind === "gas" || kind === "carlot") {
+      } else if (b && b.shop || COMMERCIAL_BASE[kind] || kind === "gas" || kind === "carlot" || b && !b.home && /^(vacant|office)$/.test(kind)) {      // (an empty shop, a warehouse, a tower of offices: nobody lives there)
         category = "commercial";
         const base = COMMERCIAL_BASE[kind] || 30000;
         value = round500(base * (0.8 + 0.22 * storeys) * loc * noise);
@@ -330,7 +330,9 @@
       // frontier/renner.js, vane_will.js).
       const isPublic = publicLot(lot);
       if (isPublic) ownerId = "city";
-      const marketable = !isPublic && (!lot.private || !!lot.forSale);
+      // Nor beds that go with a post ("Guards' Quarters"), nor a business whose owner says no (city/motel.js).
+      const house = b && category === "residence" ? String(b.name || "") : "", hotel = HOTEL.test(house);
+      const marketable = !isPublic && (!lot.private || !!lot.forSale) && !QUARTERS.test(house) && !(category === "commercial" && stamp && stamp.type === "business" && stamp.buyable === false);
 
       const flavor = category === "residence" ? RES_FLAVOR[(rnd() * RES_FLAVOR.length) | 0]
         : category === "commercial" ? COM_FLAVOR[(rnd() * COM_FLAVOR.length) | 0] : "";
@@ -346,7 +348,7 @@
         flagship: !!(home && home.flagship),
         blurb: (home && home.blurb) || "",
         storeys, business, flavor,
-        occupant, occType, marketable, isPublic,
+        occupant, occType, marketable, isPublic, hotel,
         beta: 0.7 + rnd() * 0.6,            // stable per-lot market "beta"
         initialOwnerId: ownerId, ownerId,
         initialLegal: legal, initialCategory: category,   // restored on per-life reset
@@ -522,12 +524,13 @@
      villas about one in three, in a town about one house in six, none next door
      to another. A suburb deals its own (city/house_metro.js). The mark is
      lot.forSale either way. */
+  const HOTEL = /\bhotel\b/i, QUARTERS = /\b(quarters|bunkhouse|bunk|staff|barracks)\b/i;       // (a hotel lets its rooms and is nobody's house)
   const SALE_SHARE = 0.16, STREET_SHARE = 0.3, SALE_GAP = 42;
   // a dwelling with its own front door and a lawn or a stoop to stand a board
   // on: not a block of flats, a hotel, or the beds of a post or a works
   function yardHome(lot) {
     const b = lot && lot.building; if (!b || !b.home || lot.demolished) return false;
-    if (/^hotel\b|\b(quarters|bunkhouse|bunk|staff|tenement|walk-up|flats|apartments|buildings)\b/i.test(b.name || "")) return false;
+    if (HOTEL.test(b.name || "") || QUARTERS.test(b.name || "") || /\b(tenement|walk-up|flats|apartments|buildings)\b/i.test(b.name || "")) return false;
     if (lot.outskirtsId) return true;
     const H = CBZ.cityHome, st = b.storeys | 0;
     if (H && H.isHouse && !H.isHouse(lot)) return false;
@@ -668,7 +671,7 @@
     }
     return rec.ownerId;
   }
-  function canBuy(rec) { return !!rec && !rec.isPublic && rec.marketable !== false && !isOwned(rec); }         // (whoever rents it may buy it)
+  function canBuy(rec) { return !!rec && !rec.isPublic && rec.marketable !== false && !rec.hotel && !isOwned(rec); }         // (whoever rents it may buy it; a hotel only lets its rooms)
   function canRent(rec) { return !!rec && rec.legal && rec.marketable !== false && rec.category === "residence" && !!homeObj(rec) && !isOwned(rec) && !isRenting(rec); }
   function canFinance(rec) { return canBuy(rec) && rec.legal && buyPriceOf(rec) >= 8000; }
   // A side-effect-FREE financing quote for a listing — what the realtor (and the

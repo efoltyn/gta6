@@ -1349,6 +1349,7 @@
         if (!rec || !rec.lot) continue;
         const owned = !!(Z.isOwned && Z.isOwned(rec));
         if (rec.isPublic && !owned) continue;                 // (the public's own is on nobody's list)
+        if (rec.marketable === false && !owned && !(Z.leaseOf && Z.leaseOf(rec.lot))) continue;      // (nor is what its owner will not sell)
         if (rec.lot.metroHome && !owned) {
           const d = Math.hypot((rec.lot.cx || 0) - me.x, (rec.lot.cz || 0) - me.z);
           const p = (Z.buyPriceOf ? Z.buyPriceOf(rec) : rec.baseValue) | 0;
@@ -2301,7 +2302,6 @@
     land: { us: us, isPresident: isPresident, playerName: playerName, leaderOf: leaderOf, shortName: shortName, foreignCountries: foreignCountries, enemy: enemy, dissentStage: dissentStage, gangs: gangs,
       canWar: function () { const w = W(); try { return w && w.canWar ? w.canWar() : null; } catch (e) { return null; } }, decree: decree },
     markRead: function (app) { if (app in UNREAD) UNREAD[app] = 0; },
-    isPresident: isPresident,
     // Zillow & Carvana apps
     zillowWallet: zillowWallet,
     zillowList: zillowList,

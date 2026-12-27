@@ -139,7 +139,9 @@
   // Walk the car exactly as projectObject would: an invisible node hides its
   // subtree. Returns false for anything this module cannot reproduce.
   let _mover = false;                           // collect() for a MOVING car (acquire(c, true))
-  let _cabOff = false, _cabSeen = false;        // the cabin's far cut (playercars.js CBZ.cabinFar) for this acquire
+  let _cabOff = false, _cabSeen = false;        // this acquire takes the light cabin, not the whole one (playercars.js CBZ.cabinFar)
+  // does this car show its whole cabin at d2, as it did (was) or did not?
+  function cabWhole(c, d2, was) { const CF = CBZ.cabinFar, v = c.group.userData && c.group.userData.carVisual; return !!(CF && v && v.userData._cabinBuilt) && CF.whole(d2, was, CBZ.camera); }
   const _hid = [];                              // acquire scratch: nodes that were hidden (a dark lightbar, a parked door)
   // the seated blob (vehicles.js occGeo/occMat: one shared merged body per
   // variant, one shared material): a plain leaf mesh, poolable like any part
@@ -178,7 +180,7 @@
       const geo = o.geometry;
       if (!geo || !geo.isBufferGeometry || !geo.attributes.position) return false;
       if (!geo.attributes.position.count) { noteBare(o); return kids(o); }
-      if (geo._cbzFar) { _cabSeen = true; if (_cabOff) return true; }   // past the far cut: glass and body only
+      if (geo._cbzFar) { _cabSeen = true; if (!!geo._cbzFar.lite !== _cabOff) return true; }   // one cabin of the two
       if (geo.morphAttributes && geo.morphAttributes.position && geo.morphAttributes.position.length) return false;
       const m = o.material;
       if (Array.isArray(m)) {
@@ -327,7 +329,7 @@
     if (!t._cbzNew) for (let a = from, end = from + n; a < end;) { const b = Math.min(end, (Math.floor(a / w) + 1) * w); t.addUpdateRange(a * 4, (b - a) * 4); a = b; } t.needsUpdate = true;
   }
   const MAPS = ["map", "roughnessMap", "metalnessMap", "normalMap", "emissiveMap", "alphaMap", "aoMap", "bumpMap", "lightMap", "clearcoatMap", "clearcoatNormalMap", "clearcoatRoughnessMap", "specularMap"];
-  const wearsPicture = function (m) { for (let i = 0; i < MAPS.length; i++) if (m[MAPS[i]]) return true; return false; };
+  const wearsPicture = function (m) { if (m.userData.cabinCodes) return true; for (let i = 0; i < MAPS.length; i++) if (m[MAPS[i]]) return true; return false; };
   const FITS = { position: 1, normal: 1, uv: 1, uv1: 1, uv2: 1, color: 1, cbzEmis: 1, cbzSurf: 1 };
   /* WHAT A SHAPE IS NOW. A car's own panel (not _shared: city/crashdeform.js) is written into dent after dent and stays the same
      object, so the object alone does not say what stands in the texture. A number that only ever grows: a new array has a higher
@@ -1025,8 +1027,7 @@
     if (d2 >= bodyOf(c)) return false;                              // (its far form is what is seen of it out there: city/vehicles.js bodyD2)
     const wasVis = grp.visible; grp.visible = true;               // collect() walks what would draw
     _mover = !!mover;
-    const CF = CBZ.cabinFar;
-    _cabOff = !!CF && d2 > CF.out * CF.out; _cabSeen = false;
+    _cabOff = !cabWhole(c, d2, c._cabWas === true); _cabSeen = false;
     // the real car is captured at full detail; the pools pick the tier (carlod.js)
     if (CBZ.carLodRestore) CBZ.carLodRestore(c);
     const L = CBZ.carLod, lod = !!(L && L.wantLod(d2, false));
@@ -1207,7 +1208,7 @@
     rec.inView = view ? sphereInView(rec) : true; rec.out = 0;
     for (let i = 0; i < rec.entries.length; i++) { const e = rec.entries[i]; if (e.pool.sheet) sheetNew(e.pool, e, rec.inView); }
     rec.lod = lod; rec.lodPending = lodPending;
-    rec.cabOff = _cabOff; rec.hasCab = _cabSeen;
+    rec.cabOff = _cabOff; rec.hasCab = _cabSeen; c._cabWas = !_cabOff;
     _found.length = 0; _keys.length = 0; _sigs.length = 0; _geos.length = 0;
     grp.visible = false;
     c._proxy = true;
@@ -1337,7 +1338,8 @@
       if (grp.rotation.x !== rec.rx || grp.rotation.y !== rec.ry || grp.rotation.z !== rec.rz) return false;
     }
     const vis = (grp.userData && grp.userData.carVisual) || null;
-    if (vis !== rec.vis || (!rec.mover && grp.children.length !== rec.gch) || (vis && vis.children.length !== rec.vch)) return false;
+    if (vis && vis === rec.vis && vis.children.length !== rec.vch) { _rekeyMiss = true; return false; }      // (a cabin was hung in it, or a cockpit: back in the pools at once)
+    if (vis !== rec.vis || (!rec.mover && grp.children.length !== rec.gch)) return false;
     const sl = CBZ.cityCarSleepable;
     if (!rec.mover && sl && !sl(c)) return false;
     if (rec.mover && moverRefused(c, d2 != null ? d2 : carDist2(c))) return false;
@@ -1476,9 +1478,9 @@
       // far-tier LOD it was waiting on has landed: re-proxy on the right tier.
       // If the other tier's pools are still warming, acquire() refuses and the
       // car draws itself at full detail until vehicles.js re-proxies it.
-      const L = CBZ.carLod, CF = CBZ.cabinFar;
-      // ...or crossed the cabin's far cut (out, back in with a margin): re-proxy with/without it
-      const cabFlip = rec.hasCab && CF && (rec.cabOff ? d2 < CF.in * CF.in : d2 > CF.out * CF.out);
+      const L = CBZ.carLod;
+      // ...or has come where its other cabin is the one to show
+      const cabFlip = rec.hasCab && cabWhole(c, d2, !rec.cabOff) === rec.cabOff;
       if (swapBudget > 0 && (!c._proxySwF || frame - c._proxySwF > 20) && (cabFlip || (L && (L.wantLod(d2, rec.lod) !== rec.lod || (rec.lodPending && (frame & 63) === 0))))) {
         swapBudget--;
         c._proxySwF = frame;

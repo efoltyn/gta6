@@ -1312,15 +1312,38 @@ CBZ.arenaVenue = {
       return false;
     }
     ringSolid(D_OUT + 1.0, 2.0, PY, ROOF_Y, { pitch: 5.0, pool: "concrete", skip: facadePortal });
+    var openHW = {};                       // how wide each way in came out, chord by chord (half)
     // lintels ABOVE each portal so the facade reads continuous over the openings
     walkRing(D_OUT + 1.0, 5.0, function (s) {
       if (!facadePortal(s)) return;
+      openHW[s.side] = Math.max(openHW[s.side] || 0, Math.abs(s.key - (s.side.charAt(0) === "x" ? CZ : CX)) + s.len / 2);
       var y0 = PY + 5.6;
       put("concrete", { x: s.x, y: (y0 + ROOF_Y) / 2, z: s.z, sx: s.len + 0.1, sy: ROOF_Y - y0, sz: 2.0, ry: s.yaw });
     });
     // vertical fins
     walkRing(D_OUT + 2.15, 4.0, function (s) {
+      if (openHW[s.side] && Math.abs(s.key - (s.side.charAt(0) === "x" ? CZ : CX)) < openHW[s.side] + 0.9) return;
       put("steel", { x: s.x, y: (PY + ROOF_Y) / 2, z: s.z, sx: 0.5, sy: ROOF_Y - PY, sz: 0.6, ry: s.yaw });
+    });
+    // the drum's base and two bands of glass behind the fins: the concourse and the club level
+    walkRing(D_FACE + 0.06, 5.0, function (s) {
+      var band = function (pool, y0, y1, t) { put(pool, { x: s.x, y: (y0 + y1) / 2, z: s.z, sx: s.len + 0.05, sy: y1 - y0, sz: t, ry: s.yaw }); };
+      if (!facadePortal(s)) { band("dark", PY, PY + 0.9, 0.24); band("lampbox", PY + 2.2, PY + 4.6, 0.1); band("steel", PY + 2.05, PY + 2.2, 0.3); }
+      if (ROOF_Y - PY > 9.5) { band("lampbox", PY + 6.6, PY + 8.4, 0.1); band("steel", PY + 6.45, PY + 6.6, 0.3); }
+    });
+    // each side way in: a steel head and jambs, a canopy on four rods, lamps in its soffit
+    [["xp", CZ], ["zp", CX], ["zn", CX]].forEach(function (g) {
+      var H = openHW[g[0]], B = function (pool, k, d, y, along, h, deep) {
+        var p = straightPoint(g[0], d, g[1] + k), x = p.nx !== 0;
+        put(pool, { x: p.x, y: PY + y, z: p.z, sx: x ? deep : along, sy: h, sz: x ? along : deep });
+      };
+      for (var s = -1; s <= 1; s += 2) B("steel", s * (H + 0.24), D_FACE + 0.3, 2.9, 0.5, 5.8, 0.8);
+      B("steel", 0, D_FACE + 0.3, 5.75, 2 * H + 1, 0.5, 0.8);
+      B("dark", 0, D_FACE + 1.7, 4.7, 2 * H + 1.6, 0.22, 3.4);
+      B("rail", 0, D_FACE + 3.43, 4.7, 2 * H + 1.7, 0.5, 0.08);
+      for (var i = -3; i <= 3; i += 2) { B("lamp", i * H * 0.27, D_FACE + 1.7, 4.57, 1.0, 0.06, 0.4); B("steel", i * (H + 0.4) / 3, D_FACE + 3.1, 5.35, 0.07, 1.1, 0.07); }
+      B("steel", 0, D_FACE + 3.1, 5.92, 2 * H + 0.9, 0.1, 0.1);
+      for (var j = -1; j <= 1; j += 2) B("steel", j * (H + 0.4), D_FACE + 1.8, 5.92, 0.1, 0.1, 2.7);
     });
     // parapet
     walkRing(D_OUT + 1.0, 6.0, function (s) {
@@ -1375,7 +1398,7 @@ CBZ.arenaVenue = {
     });
     walkRing(D_OUT - 1.7, 9.0, function (s) {
       // never drop a column into a tunnel mouth
-      if (isStraight(s.side) && (vomGap(s, VOM_HW + 1.2) || gateGap(s, GATE_HW + 1.2))) return;
+      if (isStraight(s.side) && (vomGap(s, VOM_HW + 1.2) || gateGap(s, GATE_HW + 1.2) || facadePortal(s))) return;
       put("steel", { x: s.x, y: (PY + CONC_CEIL) / 2, z: s.z, sx: 0.7, sy: CONC_CEIL - PY, sz: 0.7, ry: s.yaw });
       solid(s.x - 0.45, s.z - 0.45, s.x + 0.45, s.z + 0.45, PY, CONC_CEIL);
     });

@@ -118,8 +118,8 @@
     const buildForest3DSteps = function () {
     let floorGeo, paintFloor, lakeX, lakeZ, lakeR, trailPts, inClearing, nearTrail, claimNature, openNature;
     let clearings, SOFT_RIM, RIM_GROW, rimCut, STEP, forestFeet;
-    let TREES2, KIT, SCENERY, FLOOK, FMIX, GRAM, trunkGeo, conGeo, roundGeo, ROUND_STACK, V2SINK;
-    let trunkMat, foliMat, roundMat, trees, roundTrees, raggedEdge, dummy;
+    let KIT, FLOOK, trunkGeo, V2SINK;
+    let trunkMat, foliMat, trees, roundTrees, raggedEdge, dummy;
     let trunkColors, foliColors, roundTrunkColors, roundColors;
     let N, trunkInst, coniferTrunkInst, treeShadows, crownPool, foliPool, spirePool;
     let RN, roundTrunkInst, roundPool, forestClump, lowerRoof, upperRoof, lowerRoofMesh, upperRoofMesh;
@@ -488,60 +488,15 @@
     //  once the player is far from this biome's whole footprint, and back on
     //  when they approach. O(1) per check (one distance test), not per-tree.
     // ================================================================
-    // SCENERY_VEGETATION is the new shared visual grammar. TREES_V2 still owns
-    // its original physical guarantees: every wood/crown chain is registered,
-    // bases are seated and only timber collides. If the shared kit is missing,
-    // the former V2 stacked-cone path remains a safe load-order fallback.
-    TREES2 = !!(CBZ.CONFIG && CBZ.CONFIG.TREES_V2 !== false && CBZ.treeRegisterTree);
+    // Every tree, sapling and thicket is the vegetation kit's (world/vegetation.js), coloured by world/forestlook.js; the wood/crown chain
+    // of each is registered with world/treeaudit.js, bases are seated and only timber collides.
     KIT = CBZ.vegetationKit;
-    SCENERY = !!(TREES2 && KIT && CBZ.CONFIG.SCENERY_VEGETATION !== false);
-    // THE FOREST LOOK BLOCK (world/forestlook.js). Redhollow is the game's
-    // flagship wood and it was drawn in ONE green with a ±0.15 jitter and a
-    // single crown silhouette — the two faults the owner's reference names
-    // first. Degrade-safe: without the block every line below falls back to
-    // exactly the colours and the single species this file already had.
-    FLOOK = (CBZ.CONFIG.FOREST_LOOK !== false) ? CBZ.forestLook : null;
-    FMIX = !!(FLOOK && CBZ.CONFIG.FOREST_SPECIES_MIX !== false);
-    if (TREES2 && CBZ.treeAuditResetSite) CBZ.treeAuditResetSite("forest");
-    // The scenery-scale kit remains the authoritative visual owner. The older
-    // one-tree grammar only supplies the flag-off fallback, where it adds roots
-    // without rescaling or replacing the newer metre-authored archetypes.
-    GRAM = !!(!SCENERY && TREES2 && CBZ.CONFIG &&
-      CBZ.CONFIG.TREES_ONE_GRAMMAR !== false && CBZ.treeCrownGeo);
-    trunkGeo = SCENERY ? KIT.geometry("mature-wood")
-      : (GRAM && CBZ.treeTrunkGeo
-        ? CBZ.treeTrunkGeo({ rTop: 0.22, rBase: 0.42, h: 1, seg: 5, site: "forest", spread: 2.25, flare: 1.45 })
-        : (function () { const g = new THREE.CylinderGeometry(0.22, 0.42, 1, 5); g.translate(0, 0.5, 0); return g; })());
-    conGeo = SCENERY ? KIT.geometry("mature-crown") : (function () {
-      if (!TREES2) return new THREE.ConeGeometry(1, 1, 6);         // unit cone; scaled per-instance
-      if (GRAM) return CBZ.treeCrownGeo({ tiers: 2, r: 1, h: 1, seg: 6, site: "forest" });
-      const merge = THREE.BufferGeometryUtils && THREE.BufferGeometryUtils.mergeBufferGeometries;
-      if (merge) {
-        // two stacked cones in unit space (total height 1, base at y=0);
-        // tier 2's base sinks 0.17 into tier 1 — connected by construction.
-        const a = new THREE.ConeGeometry(1.0, 0.62, 6); a.translate(0, 0.31, 0);
-        const b = new THREE.ConeGeometry(0.70, 0.55, 6); b.translate(0, 0.45 + 0.275, 0);
-        const g = merge([a, b], false);
-        if (g) return g;
-      }
-      return new THREE.ConeGeometry(1, 1, 6);
-    })();
-    ROUND_STACK = !!(!SCENERY && GRAM);
-    roundGeo = SCENERY ? KIT.geometry("subcanopy")
-      : (ROUND_STACK
-        ? CBZ.treeCrownGeo({ tiers: 2, r: 1, h: 1, seg: 6, taper: 0.64, site: "forest" })
-        : new THREE.IcosahedronGeometry(1, 0));
-    if (!TREES2) conGeo.translate(0, 0.5, 0);
-    if (!SCENERY && !ROUND_STACK) {
-      roundGeo.translate(0, 0.5, 0);
-      if (CBZ.treeGrammarLegacy) CBZ.treeGrammarLegacy("forest");
-    }
+    FLOOK = CBZ.forestLook;
+    if (CBZ.treeAuditResetSite) CBZ.treeAuditResetSite("forest");
+    trunkGeo = KIT.geometry("mature-wood");
     V2SINK = 0.2;             // trunk base below the floor plane (seated, not flush)
 
-    trunkMat = SCENERY ? KIT.material("mature-wood") : new THREE.MeshLambertMaterial({ color: 0xffffff });
-    foliMat = SCENERY ? KIT.material("mature-crown") : new THREE.MeshLambertMaterial({ color: 0xffffff });
-    roundMat = SCENERY ? KIT.material("subcanopy") : new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true });
-    trunkMat._shared = true; foliMat._shared = true; roundMat._shared = true;
+    trunkMat = KIT.material("mature-wood"); foliMat = KIT.material("mature-crown");
 
     // first pass: decide every tree's transform (so we know the exact count
     // before allocating the InstancedMesh buffers — InstancedMesh needs a
@@ -558,7 +513,7 @@
     const RH_KEEP = 0.55;
     function keepRH(x, z) {
       if (raggedEdge(x, z)) return false;
-      return !(FLOOK && FLOOK.grove) || FLOOK.grove("redhollow", x, z, RH_KEEP, { cell: 70, salt: 0x4f90 });
+      return FLOOK.grove("redhollow", x, z, RH_KEEP, { cell: 70, salt: 0x4f90 });
     }
     // THE WOOD HAS NO RULER EDGE (owner, of the flyover: "a square of trees on
     // a square floor"). The first cut wandered 25-190 m in from the rect, and
@@ -588,7 +543,7 @@
     // the biome grew, causing a 31% local-density regression. Scene-scale trees
     // keep a fixed physical spacing. 12.5m is the upper end of a mature stand;
     // detached roof patches below fill coverage without a collider per patch.
-    STEP = SCENERY ? 12.5 : 11 * Math.sqrt(FSC);
+    STEP = 12.5;
     dummy = new THREE.Object3D();
     const colTrunk = new THREE.Color(), colFoli = new THREE.Color();
     trunkColors = []; foliColors = [];
@@ -614,26 +569,25 @@
         // The small share is a real subcanopy storey. The rest are mature wood
         // with a heavy-tailed scale: most 21-33m, rare emergents near 42m.
         const speciesRoll = rng();
-        const broad = !SCENERY && speciesRoll < 0.12;
-        const round = SCENERY ? speciesRoll < 0.18 : (!broad && speciesRoll < 0.22);
+        const round = speciesRoll < 0.18;
         // WHICH SPECIES, from the shared patch mask — a POSITION hash, so it
         // consumes nothing from the stream above and the conifer stands here
         // line up with the ones the backcountry grows on the other side of
         // the biome's edge instead of stopping at it.
-        const conifer = !!(FMIX && FLOOK.species(x, z, { site: "forest" }).conifer);
+        const conifer = !!FLOOK.species(x, z, { site: "forest" }).conifer;
         const tShade = 0.34 + rng() * 0.18;
         colTrunk.setRGB(tShade, tShade * 0.66, tShade * 0.38);
 
         if (round) {
           // Sapling / subcanopy — still larger than a person, but clearly below
           // the roof. Its complete silhouette is hidden inside the forest mass.
-          const h = SCENERY ? 5.5 + rng() * 4.5 : 6 + rng() * 6;
-          const tr = SCENERY ? 0.8 + rng() * 0.5 : 0.32 + rng() * 0.22;
+          const h = 5.5 + rng() * 4.5;
+          const tr = 0.8 + rng() * 0.5;
           const rot = rng() * Math.PI * 2;
           const lean = (rng() - 0.5) * 0.08;
-          const folR = SCENERY ? 0.62 + rng() * 0.42 : h * (0.30 + rng() * 0.12);
-          const folH = SCENERY ? 0.72 + rng() * 0.36 : folR;
-          const folY = SCENERY ? h - 0.65 : h * (0.66 + rng() * 0.1);
+          const folR = 0.62 + rng() * 0.42;
+          const folH = 0.72 + rng() * 0.36;
+          const folY = h - 0.65;
           colFoli.setRGB(0.28 + rng() * 0.12, 0.44 + rng() * 0.16, 0.16 + rng() * 0.08);
           if (!keepRH(x, z)) continue;               // a glade (all draws already taken)
           roundTrees.push({ x, z, h, tr, rot, lean, folR, folH, folY });
@@ -642,16 +596,16 @@
           continue;
         }
 
-        const giant = SCENERY && rng() < 0.075;
-        const sc = SCENERY ? (giant ? 1.28 + rng() * 0.30 : 0.80 + rng() * 0.42) : 1;
-        const h = SCENERY ? KIT.nominal.matureWoodHeight * sc : (broad ? 6 + rng() * 5 : 9 + rng() * 12);
-        const tr = SCENERY ? sc : 0.5 + rng() * 0.4;
+        const giant = rng() < 0.075;
+        const sc = giant ? 1.28 + rng() * 0.30 : 0.80 + rng() * 0.42;
+        const h = KIT.nominal.matureWoodHeight * sc;
+        const tr = sc;
         const rot = rng() * Math.PI * 2;
         const lean = (rng() - 0.5) * 0.08;            // slight tilt
 
-        const folH = SCENERY ? sc * (0.90 + rng() * 0.16) : (broad ? h * 0.7 : h * 0.95);
-        const folR = SCENERY ? sc * (0.88 + rng() * 0.20) : (broad ? h * 0.42 : h * 0.30);
-        const folY = SCENERY ? KIT.nominal.matureCrownBase * sc : (broad ? h * 0.55 : h * 0.35);
+        const folH = sc * (0.90 + rng() * 0.16);
+        const folR = sc * (0.88 + rng() * 0.20);
+        const folY = KIT.nominal.matureCrownBase * sc;
 
         // COLOUR — one ramp for every wood in the game (world/forestlook.js).
         // The three rng draws are KEPT and PASSED IN rather than replaced:
@@ -660,14 +614,10 @@
         // The block turns them into a jitter on a field instead of being the
         // whole colour, which is the entire difference between "many greens"
         // and "green plus noise".
-        const j0 = rng(), j1 = rng(), j2 = rng();
-        if (SCENERY && FLOOK) {
-          FLOOK.tint(colFoli, x, z, {
-            conifer: conifer, j0: j0, j1: j1, closure: 0.92, alt: 0, sun: 0.42, site: "forest",
-          });
-        } else if (SCENERY) colFoli.setRGB(0.14 + j0 * 0.10, 0.32 + j1 * 0.15, 0.10 + j2 * 0.07);
-        else if (broad) colFoli.setRGB(0.30 + j0 * 0.18, 0.46 + j1 * 0.16, 0.16 + j2 * 0.10);
-        else colFoli.setRGB(0.10 + j0 * 0.08, 0.30 + j1 * 0.14, 0.13 + j2 * 0.08);
+        const j0 = rng(), j1 = rng(); rng();
+        FLOOK.tint(colFoli, x, z, {
+          conifer: conifer, j0: j0, j1: j1, closure: 0.92, alt: 0, sun: 0.42, site: "forest",
+        });
 
         if (!keepRH(x, z)) continue;                 // a glade (all draws already taken)
         trees.push({ x, z, h, tr, sc, rot, lean, folH, folR, folY, giant, conifer });
@@ -687,20 +637,20 @@
     // the rounded crown's 100, so the mix is cheaper than the monoculture.
     let nSpire = 0;
     for (let i = 0; i < N; i++) if (trees[i].conifer) nSpire++;
-    const spireGeo = (FMIX && nSpire) ? KIT.geometry("conifer-spire") : null;
+    const spireGeo = nSpire ? KIT.geometry("conifer-spire") : null;
     // A spire stands on the limbless spruce bole: the mature-wood limbs reach
     // 3.9-4.6 m out at 15-19 m, far past a 2-3 m wide spire — they were the
     // owner's "weird sticks sticking out" of every evergreen here.
-    const cTrunkGeo = spireGeo && SCENERY ? KIT.geometry("conifer-wood") : null;
+    const cTrunkGeo = spireGeo ? KIT.geometry("conifer-wood") : null;
     const nConBole = cTrunkGeo ? nSpire : 0;
     trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, Math.max(1, N - nConBole));
-    treeShadows = !SCENERY || (CBZ.qualityLevel == null ? 2 : CBZ.qualityLevel) >= 2;
+    treeShadows = (CBZ.qualityLevel == null ? 2 : CBZ.qualityLevel) >= 2;
     trunkInst.castShadow = treeShadows;
     trunkInst.receiveShadow = true;
-    trunkInst.name = SCENERY ? "redhollow-mature-wood" : "redhollow-tree-trunks";
+    trunkInst.name = "redhollow-mature-wood";
     trunkInst.frustumCulled = false;
     trunkInst.userData.vegetationLayer = "mature-wood";
-    trunkInst.userData.sceneryScale = SCENERY;
+    trunkInst.userData.sceneryScale = true;
     coniferTrunkInst = nConBole ? new THREE.InstancedMesh(cTrunkGeo, KIT.material("conifer-wood"), nConBole) : null;
     if (coniferTrunkInst) {
       coniferTrunkInst.castShadow = treeShadows;
@@ -708,7 +658,7 @@
       coniferTrunkInst.name = "redhollow-conifer-wood";
       coniferTrunkInst.frustumCulled = false;
       coniferTrunkInst.userData.vegetationLayer = "conifer-wood";
-      coniferTrunkInst.userData.sceneryScale = SCENERY;
+      coniferTrunkInst.userData.sceneryScale = true;
     }
     // colours follow the tree into whichever bole mesh it lands in
     const tColB = new Float32Array(Math.max(1, N - nConBole) * 3), tColC = new Float32Array(Math.max(1, nConBole) * 3);
@@ -739,11 +689,9 @@
        on the biome's edge agrees with the backcountry conifer across the
        seam. Every variant shares variant 0's bounding box by construction,
        so the folR/folH/folY scaling below and TREES_V2's connection law are
-       untouched. K is 1 at quality tier 0 and whenever the kit is absent, in
-       which case a pool is exactly the single InstancedMesh this was. */
-    crownPool = function (kind, baseGeo, list, nameBase, layer, mat) {
-      mat = mat || foliMat;
-      const K = (SCENERY && KIT.variantCount && baseGeo === null) ? KIT.variantCount(kind) : 1;
+       untouched. K is 1 at quality tier 0. */
+    crownPool = function (kind, list, nameBase) {
+      const K = KIT.variantCount(kind);
       const caps = new Array(K).fill(0);
       const vOf = K > 1
         ? function (x, z) { return KIT.variantAt(x, z, kind); }
@@ -753,17 +701,17 @@
       for (let v = 0; v < K; v++) {
         // a variant nobody drew builds nothing: no geometry, no mesh, no draw
         if (!caps[v]) { meshes.push(null); cols.push(null); bbs.push(null); continue; }
-        const g = K > 1 ? KIT.geometry(kind, v) : (baseGeo || KIT.geometry(kind));
-        const m = new THREE.InstancedMesh(g, mat, caps[v]);
+        const g = KIT.geometry(kind, v);
+        const m = new THREE.InstancedMesh(g, foliMat, caps[v]);
         m.name = nameBase + (K > 1 ? "-v" + v : "");
         m.castShadow = treeShadows; m.receiveShadow = true; m.frustumCulled = false;
-        if (treeShadows && SCENERY && KIT.depthMaterial && g.userData.leafCards) m.customDepthMaterial = KIT.depthMaterial(kind);
-        m.userData.vegetationLayer = layer || kind;
-        m.userData.sceneryScale = SCENERY;
+        if (treeShadows) m.customDepthMaterial = KIT.depthMaterial(kind);
+        m.userData.vegetationLayer = kind;
+        m.userData.sceneryScale = true;
         m.userData.vegetationVariant = v;
         meshes.push(m);
         cols.push(new Float32Array(caps[v] * 3));
-        bbs.push(TREES2 && CBZ.treeGeoBounds ? CBZ.treeGeoBounds(g) : null);
+        bbs.push(CBZ.treeGeoBounds(g));
       }
       return {
         kind: kind, K: K, meshes: meshes,
@@ -783,7 +731,7 @@
             meshes[v].instanceColor = new THREE.InstancedBufferAttribute(cols[v], 3);
             meshes[v].instanceMatrix.needsUpdate = true;
             root.add(meshes[v]);
-            if (KIT && KIT.noteUse) KIT.noteUse("forest", kind, v, n[v]);
+            KIT.noteUse("forest", kind, v, n[v]);
           }
         },
       };
@@ -792,27 +740,23 @@
     for (let i = 0; i < N; i++) {
       if (trees[i].conifer && spireGeo) spireList.push(trees[i]); else broadList.push(trees[i]);
     }
-    foliPool = crownPool("mature-crown", SCENERY ? null : conGeo, broadList,
-      SCENERY ? "redhollow-mature-crowns" : "redhollow-tree-foliage", "mature-crown");
-    spirePool = spireGeo
-      ? crownPool("conifer-spire", null, spireList, "redhollow-conifer-spires", "conifer-spire")
-      : null;
+    foliPool = crownPool("mature-crown", broadList, "redhollow-mature-crowns");
+    spirePool = spireGeo ? crownPool("conifer-spire", spireList, "redhollow-conifer-spires") : null;
 
-    const tbb = TREES2 && CBZ.treeGeoBounds ? CBZ.treeGeoBounds(trunkGeo) : null;
-    const ctbb = cTrunkGeo && TREES2 && CBZ.treeGeoBounds ? CBZ.treeGeoBounds(cTrunkGeo) : null;
+    const tbb = CBZ.treeGeoBounds(trunkGeo);
+    const ctbb = cTrunkGeo ? CBZ.treeGeoBounds(cTrunkGeo) : null;
     for (let i = 0; i < N; i++) {
       const t = trees[i];
       // trunk (V2: base sunk V2SINK below the floor, top unchanged at t.h)
-      dummy.position.set(t.x, TREES2 ? -V2SINK : 0, t.z);
+      dummy.position.set(t.x, -V2SINK, t.z);
       dummy.rotation.set(t.lean, t.rot, t.lean * 0.5);
-      if (SCENERY) dummy.scale.setScalar(t.sc);
-      else dummy.scale.set(t.tr, TREES2 ? t.h + V2SINK : t.h, t.tr);
+      dummy.scale.setScalar(t.sc);
       dummy.updateMatrix();
       const onC = (boleOf[i] & 1) === 1;
       (onC ? coniferTrunkInst : trunkInst).setMatrixAt(boleOf[i] >> 1, dummy.matrix);
       let parts = null;
       const bbT = onC ? ctbb : tbb;
-      if (TREES2 && bbT) {
+      if (bbT) {
         parts = [];
         CBZ.treeAabbPush(parts, dummy.matrix, bbT.min.x, bbT.min.y, bbT.min.z, bbT.max.x, bbT.max.y, bbT.max.z);
       }
@@ -846,7 +790,7 @@
     forestFeet = CBZ.treeFoot ? [] : null;
     if (forestFeet) for (let i = 0; i < N; i++) {
       const t = trees[i];
-      forestFeet.push(t.x, 0.02, t.z, SCENERY ? (t.conifer ? 2.2 : 3.0) * t.sc : Math.max(1.4, t.folR * 0.6), 0);
+      forestFeet.push(t.x, 0.02, t.z, (t.conifer ? 2.2 : 3.0) * t.sc, 0);
     }
     foliPool.finish();
     if (spirePool) spirePool.finish();
@@ -854,59 +798,35 @@
     }, function () {
     // ---- SUBCANOPY trees: a separate, lower storey beneath the detached roof.
     RN = roundTrees.length;
-    // (the scenery storey used a bare cylinder: a pole standing in the duff
-    // with no flare and no roots. Same grammar as every other trunk now.)
-    // (it was gated on GRAM, which is OFF whenever the scenery kit is on: the
-    // sentence above was not true and the storey stood on bare cylinders)
-    const roundTrunkGeo = CBZ.treeTrunkGeo
-      ? CBZ.treeTrunkGeo({ rTop: SCENERY ? 0.24 : 0.20, rBase: SCENERY ? 0.38 : 0.30, h: 1, seg: 5, roots: 3, spread: 2.4, flare: 1.4, site: "forest" })
-      : (function () {
-        const g = new THREE.CylinderGeometry(SCENERY ? 0.24 : 0.20, SCENERY ? 0.38 : 0.30, 1, 5);
-        g.translate(0, 0.5, 0);
-        return g;
-      })();
-    // the subcanopy bole wears the same painted bark as the mature wood (it
-    // was a plain white Lambert: smooth pale poles standing in the wood)
-    const roundTrunkMat = SCENERY ? KIT.material("mature-wood") : new THREE.MeshLambertMaterial({ color: 0xffffff });
-    roundTrunkMat._shared = true;
+    const roundTrunkGeo = CBZ.treeTrunkGeo({ rTop: 0.24, rBase: 0.38, h: 1, seg: 5, roots: 3, spread: 2.4, flare: 1.4, site: "forest" });
+    const roundTrunkMat = trunkMat;
     roundTrunkInst = new THREE.InstancedMesh(roundTrunkGeo, roundTrunkMat, RN);
     // The subcanopy storey is the one you actually brush past, so it gets the
-    // same variant pool the mature crowns do. `roundMat` is flat-shaded where
-    // the mature crown's is not, so this pool carries its own material.
-    roundPool = crownPool("subcanopy", SCENERY ? null : roundGeo, roundTrees,
-      SCENERY ? "redhollow-subcanopy-crowns" : "redhollow-round-crowns", "subcanopy", roundMat);
+    // same variant pool the mature crowns do.
+    roundPool = crownPool("subcanopy", roundTrees, "redhollow-subcanopy-crowns");
     roundTrunkInst.castShadow = treeShadows;
     roundTrunkInst.receiveShadow = true;
-    roundTrunkInst.name = SCENERY ? "redhollow-subcanopy-wood" : "redhollow-round-trunks";
+    roundTrunkInst.name = "redhollow-subcanopy-wood";
     roundTrunkInst.frustumCulled = false;
     roundTrunkInst.userData.vegetationLayer = "subcanopy-wood";
-    roundTrunkInst.userData.sceneryScale = SCENERY;
+    roundTrunkInst.userData.sceneryScale = true;
     roundTrunkInst.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(roundTrunkColors), 3);
-    const rtbb = TREES2 && CBZ.treeGeoBounds ? CBZ.treeGeoBounds(roundTrunkGeo) : null;
+    const rtbb = CBZ.treeGeoBounds(roundTrunkGeo);
     for (let i = 0; i < RN; i++) {
       const t = roundTrees[i];
-      dummy.position.set(t.x, TREES2 ? -V2SINK : 0, t.z);
+      dummy.position.set(t.x, -V2SINK, t.z);
       dummy.rotation.set(t.lean, t.rot, t.lean * 0.5);
-      dummy.scale.set(t.tr, TREES2 ? t.h + V2SINK : t.h, t.tr);
+      dummy.scale.set(t.tr, t.h + V2SINK, t.tr);
       dummy.updateMatrix();
       roundTrunkInst.setMatrixAt(i, dummy.matrix);
       let parts = null;
-      if (TREES2 && rtbb) {
+      if (rtbb) {
         parts = [];
         CBZ.treeAabbPush(parts, dummy.matrix, rtbb.min.x, rtbb.min.y, rtbb.min.z, rtbb.max.x, rtbb.max.y, rtbb.max.z);
       }
-      // CROWN VOLUME PRESERVED ACROSS THE SHAPE CHANGE. The blob was a unit
-      // sphere-ish geo (y[-0.5..1.5], radius 1) placed at folY and scaled
-      // uniformly by folR, so it filled y[folY-0.5folR, folY+1.5folR]. The
-      // stack is base-at-0/height-1, so it lands in the same volume from
-      // (folY - 0.5folR) with a Y-scale of 2folR — which is what keeps the
-      // trunk-top overlap (and therefore CBZ.treeAudit()'s chain) exactly
-      // where it was, instead of quietly lifting the canopy off the tree.
-      dummy.position.set(t.x, ROUND_STACK ? t.folY - 0.5 * t.folR : t.folY, t.z);
+      dummy.position.set(t.x, t.folY, t.z);
       dummy.rotation.set(t.lean, t.rot, t.lean * 0.5);
-      dummy.scale.set(t.folR,
-        SCENERY ? (t.folH || t.folR) : (ROUND_STACK ? t.folR * 2 : t.folR),
-        t.folR);
+      dummy.scale.set(t.folR, t.folH || t.folR, t.folR);
       dummy.updateMatrix();
       const rcbb = roundPool.add(t.x, t.z, dummy.matrix,
         roundColors[i * 3], roundColors[i * 3 + 1], roundColors[i * 3 + 2]);
@@ -919,7 +839,7 @@
     root.add(roundTrunkInst);
     roundPool.finish();
     if (forestFeet) {
-      for (let i = 0; i < RN; i++) forestFeet.push(roundTrees[i].x, 0.02, roundTrees[i].z, 1.5 * Math.max(0.8, roundTrees[i].tr * (SCENERY ? 1 : 2.6)), 0);
+      for (let i = 0; i < RN; i++) forestFeet.push(roundTrees[i].x, 0.02, roundTrees[i].z, 1.5 * Math.max(0.8, roundTrees[i].tr), 0);
       CBZ.treeFoot.add(root, forestFeet, { name: "redhollow" });
     }
 
@@ -995,10 +915,10 @@
       }
       return out;
     }
-    lowerRoof = SCENERY ? roofLayer(10.5, false, 0x4f30) : [];
-    upperRoof = SCENERY ? roofLayer(13.5, true, 0x4f40) : [];
+    lowerRoof = roofLayer(10.5, false, 0x4f30);
+    upperRoof = roofLayer(13.5, true, 0x4f40);
     function roofMesh(name, items, upper) {
-      if (!SCENERY || !items.length) return null;
+      if (!items.length) return null;
       return KIT.instanceLayer(root, {
         kind: "canopy-patch", name: name, owner: "forest",
         castShadow: false, receiveShadow: true,
@@ -1008,12 +928,10 @@
         // not. One `sun` argument to the shared ramp says so (world/
         // forestlook.js), replacing two hand-typed colour ladders here.
         color: function (c, p) {
-          if (FLOOK) {
-            FLOOK.tint(c, p.x, p.z, {
-              conifer: false, closure: upper ? 0.55 : 0.95, alt: 0,
-              sun: upper ? 0.72 : 0.24, j0: p.j0, j1: p.j1, site: "forest-roof",
-            });
-          } else c.setRGB(p.r, p.g, p.b);
+          FLOOK.tint(c, p.x, p.z, {
+            conifer: false, closure: upper ? 0.55 : 0.95, alt: 0,
+            sun: upper ? 0.72 : 0.24, j0: p.j0, j1: p.j1, site: "forest-roof",
+          });
         },
       }, items);
     }
@@ -1042,13 +960,13 @@
       for (let i = 0; i < N; i++) {
         const t = trees[i];
         // the spruce bole's base is 0.76 m, the mature bole's 0.82 m
-        const r = SCENERY ? (coniferTrunkInst && t.conifer ? 0.76 : 0.82) * t.sc : t.tr * 0.42 + 0.06;
+        const r = (coniferTrunkInst && t.conifer ? 0.76 : 0.82) * t.sc;
         CBZ.colliders.push({ minX: t.x - r, maxX: t.x + r, minZ: t.z - r, maxZ: t.z + r, y0: 0, y1: t.h, noCam: true });
         placed++;
       }
       for (let i = 0; i < RN; i++) {
         const t = roundTrees[i];
-        const r = t.tr * (SCENERY ? 0.38 : 0.30) + 0.05;
+        const r = t.tr * 0.38 + 0.05;
         CBZ.colliders.push({ minX: t.x - r, maxX: t.x + r, minZ: t.z - r, maxZ: t.z + r, y0: 0, y1: t.h, noCam: true });
         placed++;
       }
@@ -1073,41 +991,16 @@
     }, function () {
     // ================================================================
     //  GROUND DETAIL — ferns / bushes / rocks / fallen logs, INSTANCED.
-    //  Two instanced meshes: a leafy shrub clump and a small fractured
-    //  stone. Logs are a SMALL count so plain meshes ok.
-    //
-    //  OWNER: "there are little green and little gray rocks — these little
-    //  geometric things. Get rid of those... You can have small rocks, but
-    //  not these, like, boulders." Both of these WERE those things: the bush
-    //  was a unit IcosahedronGeometry (a green faceted ball) and the rock a
-    //  unit DodecahedronGeometry scaled to 0.5-1.5 m — a grey geometric solid
-    //  the size of a suitcase, sitting on the forest floor 260 times.
-    //    • the SHRUB joins the one tree grammar: a squat two-whorl cone
-    //      clump, authored in the blob's exact unit envelope (y[-0.85,0.85],
-    //      radius 0.85) so not one line of the placement loop moves.
-    //    • the STONE goes through world/rockscliffs.js — the ONE rock factory
-    //      in this game, whose scrape algorithm produces real planar fracture
-    //      facets instead of a smooth solid — and SHRINKS to boot-sized
-    //      (SMALL_ROCK below). Small rocks are allowed; boulders made of six
-    //      pentagons are not.
+    //  Two instanced meshes: the kit's thicket and a fractured field stone.
+    //  Logs are a SMALL count so plain meshes ok.
     // ================================================================
     // Near understory plus a separate hash-clumped thicket wall. The former
     // keeps the historical 900-item rng budget; the latter is additive and
     // position-hashed, so later logs/landmarks keep their seeded placement.
-    const bushGeo = SCENERY ? KIT.geometry("thicket")
-      : (GRAM && CBZ.treeCrownGeo
-        ? CBZ.treeCrownGeo({ tiers: 2, r: 0.85, h: 1.7, y0: -0.85, seg: 5, taper: 0.68, site: "forest-shrub" })
-        : new THREE.IcosahedronGeometry(1, 0));
-    const bushMat = SCENERY ? KIT.material("thicket") : new THREE.MeshLambertMaterial({ color: 0xffffff });
-    bushMat._shared = true;
-    // 0.28 turns the old 0.5-1.5 m geometric solid into a 0.28-0.84 m field
-    // stone standing at most ~0.5 m proud — around physics.js's 0.45 STEP_UP,
-    // i.e. scenery you walk over. These have never carried colliders and
-    // still do not.
-    const SMALL_ROCK = (!CBZ.CONFIG || CBZ.CONFIG.WILD_SMALL_ROCKS !== false) ? 0.28 : 1;
-    rockGeo = SMALL_ROCK !== 1 && CBZ.makeRock
-      ? CBZ.makeRock(1, 0x5F0235, 1, { scrapes: 9, depthMin: 0.06, depthMax: 0.34 })
-      : new THREE.DodecahedronGeometry(1, 0);
+    const bushGeo = KIT.geometry("thicket"), bushMat = foliMat;
+    // 0.28-0.84 m across, at most ~0.5 m proud (physics.js's STEP_UP is 0.45): scenery you walk over, no colliders
+    const SMALL_ROCK = 0.28;
+    rockGeo = CBZ.makeRock(1, 0x5F0235, 1, { scrapes: 9, depthMin: 0.06, depthMax: 0.34 });
     // makeRock bakes per-face colour (beds, fresh faces, lichen, soil foot)
     const rockMat = new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true, vertexColors: !!rockGeo.attributes.color }); rockMat._shared = true;
 
@@ -1137,14 +1030,14 @@
     bushInst = new THREE.InstancedMesh(bushGeo, bushMat, bushes.length);
     const rockInst = new THREE.InstancedMesh(rockGeo, rockMat, rocks.length);
     bushInst.castShadow = true; rockInst.castShadow = true;
-    if (SCENERY && KIT.depthMaterial && bushGeo.userData && bushGeo.userData.leafCards) bushInst.customDepthMaterial = KIT.depthMaterial("thicket");
+    bushInst.customDepthMaterial = KIT.depthMaterial("thicket");
     bushInst.receiveShadow = true; rockInst.receiveShadow = true;
     const bushCol = [], rockCol = [], bc = new THREE.Color(), rc = new THREE.Color();
     for (let i = 0; i < bushes.length; i++) {
       const b = bushes[i];
-      dummy.position.set(b.x, SCENERY ? 0.02 : b.s * 0.5, b.z);
+      dummy.position.set(b.x, 0.02, b.z);
       dummy.rotation.set(0, b.rot, 0);
-      dummy.scale.set(SCENERY ? b.s * 0.72 : b.s, SCENERY ? b.s * 0.58 : b.s * 0.7, SCENERY ? b.s * 0.72 : b.s);
+      dummy.scale.set(b.s * 0.72, b.s * 0.58, b.s * 0.72);
       dummy.updateMatrix(); bushInst.setMatrixAt(i, dummy.matrix);
       bc.setRGB(0.16 + rng() * 0.12, 0.34 + rng() * 0.16, 0.14 + rng() * 0.08);
       bushCol.push(bc.r, bc.g, bc.b);
@@ -1167,16 +1060,16 @@
     rockInst.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(rockCol), 3);
     bushInst.instanceMatrix.needsUpdate = true;
     rockInst.instanceMatrix.needsUpdate = true;
-    bushInst.name = SCENERY ? "redhollow-near-thicket" : "redhollow-bushes";
+    bushInst.name = "redhollow-near-thicket";
     rockInst.name = "redhollow-rocks";
     bushInst.frustumCulled = rockInst.frustumCulled = false;
-    bushInst.userData.vegetationLayer = SCENERY ? "near-thicket" : "bush";
-    bushInst.userData.sceneryScale = SCENERY;
+    bushInst.userData.vegetationLayer = "near-thicket";
+    bushInst.userData.sceneryScale = true;
     rockInst.userData.sceneryScale = true;     // horizon scenery (core/sight.js)
     root.add(bushInst); root.add(rockInst);
 
     const farThickets = [];
-    if (SCENERY) {
+    {
       const step = 11.5;
       for (let gx = MINX + step * 0.5; gx < MAXX; gx += step) {
         for (let gz = MINZ + step * 0.5; gz < MAXZ; gz += step) {
@@ -1198,7 +1091,7 @@
         }
       }
     }
-    farThicketMesh = SCENERY && farThickets.length ? KIT.instanceLayer(root, {
+    farThicketMesh = farThickets.length ? KIT.instanceLayer(root, {
       kind: "thicket", name: "redhollow-far-thicket", owner: "forest",
       castShadow: false, receiveShadow: true,
       color: function (c, p) { c.setRGB(p.r, p.g, p.b); },
@@ -1207,18 +1100,18 @@
     // Executable visual-scale facts for the browser regression. These are
     // authored-source metrics, not a screenshot heuristic: they directly state
     // whether the live build has mature height and independent forest storeys.
-    const matureTops = SCENERY ? trees.map(function (t) {
+    const matureTops = trees.map(function (t) {
       return t.folY + KIT.nominal.matureCrownHeight * t.folH;
-    }).sort(function (a, b) { return a - b; }) : [];
-    const patchArea = SCENERY ? lowerRoof.concat(upperRoof).reduce(function (sum, p) {
+    }).sort(function (a, b) { return a - b; });
+    const patchArea = lowerRoof.concat(upperRoof).reduce(function (sum, p) {
       const rr = KIT.nominal.canopyPatchRadius * Math.max(p.sx, p.sz);
       return sum + Math.PI * rr * rr;
-    }, 0) : 0;
+    }, 0);
     const usableArea = HX * 2 * HZ * 2 - Math.PI * LAKE_R * LAKE_R;
     CBZ.forestSceneryAudit = function () {
       const mid = matureTops.length ? matureTops[(matureTops.length / 2) | 0] : 0;
       return {
-        owner: "forest", enabled: SCENERY,
+        owner: "forest", enabled: true,
         matureTrees: N, subcanopyTrees: RN,
         lowerRoof: lowerRoof.length, upperRoof: upperRoof.length,
         nearThicket: bushes.length, farThicket: farThickets.length,
@@ -1227,7 +1120,7 @@
         emergentHeight: matureTops.length ? +matureTops[matureTops.length - 1].toFixed(2) : 0,
         roofCoveragePotential: usableArea > 0 ? +(patchArea / usableArea).toFixed(3) : 0,
         physicalTreeSpacing: STEP,
-        completeConeCrowns: SCENERY ? 0 : N,
+        completeConeCrowns: 0,
         crownVariants: foliPool.K,
         layers: [trunkInst, coniferTrunkInst].concat(foliPool.meshes, spirePool ? spirePool.meshes : [],
           [roundTrunkInst], roundPool.meshes, [lowerRoofMesh, upperRoofMesh, bushInst, farThicketMesh])
@@ -1543,7 +1436,7 @@
     tent(campX - 5, campZ - 3, 0xb5532e);
     tent(campX + 4, campZ + 4, 0x2e6db5);
     tent(campX - 2, campZ + 6, 0x4a7a32);
-    CBZ.propStand(root, "campfire", null, [[campX, 0, campZ, 0]], { cast: true });
+    CBZ.propPool(root, "campfire", null, [[campX, 0, campZ, 0]], { cast: true });
     if (CBZ.drumFire) CBZ.drumFire.at(root, campX, 0.08, campZ, 1.1);
     // (no caption floating 4 m over the fire: a campsite is read by its fire)
 

@@ -212,17 +212,11 @@
      gate; a plate riveted beside it that says which one of the two this is. The dials are
      true: revolutions, speed, and the small ones petrol, water, oil. */
   const DIAL = [["rpm", 0.094, 0.0, 9, 7], ["speed", 0.0, 0.0, 9, 3], ["water", -0.0, 0.0, 5, 0], ["oil", 0.0, 0.0, 5, 0], ["fuel", 0.0, 0.0, 5, 0]];
-  const PLAID = [[0.055, 0.105, 0.235], [0.105, 0.185, 0.345], [0.46, 0.45, 0.40], [0.42, 0.045, 0.040]];      // blue, a lighter blue, cream, a thread of red
-  function rug(B, C, at, w, h, nx, ny, to) {
-    // a tartan: what the warp is, laid over what the weft is
-    const warp = (i) => (i % 8 === 0 ? 3 : i % 8 === 4 ? 2 : (i % 8) < 4 ? 0 : 1);
-    for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const a = PLAID[warp(i)], b = PLAID[warp(j + 2)], m = { of: C.cloth.of, dye: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2] }, u = (k) => (k / nx - 0.5) * w, v = (k) => k / ny * h; B.quad(m, at(u(i), v(j)), at(u(i + 1), v(j)), at(u(i + 1), v(j + 1)), at(u(i), v(j + 1)), to); }
-  }
   function room(I, C) {
     const G = new THREE.Group(), B = new Bench(), W = I.wheel, fz = I.dashFaceZ, yd = I.dashTopY, hw = I.w / 2 - 0.085, z = fz - 0.034, n = thin ? 16 : 32;
     // the panel: painted like the car, a roll of hide over it
-    const y0 = yd - 0.110, y1 = yd + 0.012; B.quad(C.crackle, V(-hw, y0, z), V(hw, y0, z), V(hw, y1, z), V(-hw, y1, z), AFT); B.bar(C.bright, V(-hw, y0, z), V(hw, y0, z), 0.007, 0.007, AFT);
-    { const bump = (x) => 0.052 * Math.exp(-Math.pow((x - W.x) / 0.205, 6)), m = thin ? 10 : 22, R = [[0.012, 0.10], [0.022, 0.02], [0.016, -0.045], [-0.004, -0.050], [-0.010, -0.026]].map(([y, d]) => { const r = []; for (let i = 0; i <= m; i++) { const x = lerp(-hw, hw, i / m); r.push(V(x, yd + y + bump(x), z + d)); } return r; }); B.skin(C.hide, R, () => [0, 0.8, -0.6]); B.poly(C.crackle, (() => { const L = [[-hw, yd], [hw, yd]]; for (let i = m; i >= 0; i--) { const x = lerp(-hw, hw, i / m); L.push([x, yd + 0.004 + bump(x)]); } return L; })(), null, (q) => V(q[0], q[1], z - 0.0004), AFT); }
+    const y0 = yd - 0.150, y1 = yd + 0.012; B.quad(C.silver, V(-hw, y0, z), V(hw, y0, z), V(hw, y0, fz + 0.03), V(-hw, y0, fz + 0.03), [0, -1, 0]); B.quad(C.silver, V(-hw, y0, z), V(hw, y0, z), V(hw, y1, z), V(-hw, y1, z), AFT); B.bar(C.bright, V(-hw, y0, z), V(hw, y0, z), 0.007, 0.007, AFT);
+    { const bump = (x) => 0.052 * Math.exp(-Math.pow((x - W.x) / 0.205, 6)), m = thin ? 10 : 22, R = [[0.012, 0.10], [0.022, 0.02], [0.016, -0.045], [-0.004, -0.050], [-0.010, -0.026]].map(([y, d]) => { const r = []; for (let i = 0; i <= m; i++) { const x = lerp(-hw, hw, i / m); r.push(V(x, yd + y + bump(x), z + d)); } return r; }); B.skin(C.hide, R, () => [0, 0.8, -0.6]); B.poly(C.silver, (() => { const L = [[-hw, yd], [hw, yd]]; for (let i = m; i >= 0; i--) { const x = lerp(-hw, hw, i / m); L.push([x, yd + 0.004 + bump(x)]); } return L; })(), null, (q) => V(q[0], q[1], z - 0.0004), AFT); }
     const P5 = [["rpm", W.x + 0.088, yd - 0.012, 0.070, 10], ["speed", W.x - 0.088, yd - 0.012, 0.070, 10], ["water", 0.052, yd - 0.050, 0.036, 4], ["oil", -0.040, yd - 0.050, 0.036, 4], ["fuel", -0.132, yd - 0.050, 0.036, 4]];
     for (const [name, x, y, r, m] of P5) {
       const o = V(x, y, z - 0.004); B.lathe(C.bright, o, AFT, [[r * 1.17, 0], [r * 1.17, 0.014], [r * 1.07, 0.021], [r * 0.985, 0.012]], n); B.disc(C.dial, add(o, AFT, 0.003), AFT, r, n);
@@ -237,19 +231,11 @@
     { const x = -hw + 0.115, y = yd - 0.046, w = 0.060, h = 0.030; B.quad(C.brass, V(x - w, y - h, z - 0.002), V(x + w, y - h, z - 0.002), V(x + w, y + h, z - 0.002), V(x - w, y + h, z - 0.002), AFT); B.loop(C.dark, [V(x - w + 0.004, y - h + 0.004, z - 0.0025), V(x + w - 0.004, y - h + 0.004, z - 0.0025), V(x + w - 0.004, y + h - 0.004, z - 0.0025), V(x - w + 0.004, y + h - 0.004, z - 0.0025)], 0.0014, 0.001, AFT); for (const [sx, sy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) B.lathe(C.bright, V(x + sx * (w - 0.009), y + sy * (h - 0.009), z - 0.002), AFT, [[0.0035, 0], [0, 0.002]], 6);
       two(B, C.dark, V(x - 0.020, y, z - 0.003), 0.036, [-1, 0, 0], AFT, 0.0055); if (!thin) for (const dy of [0.012, 0, -0.012]) B.bar(C.dark, V(x + 0.045, y + dy, z - 0.0026), V(x + 0.010, y + dy, z - 0.0026), 0.0032, 0.0008, AFT); }
     // the gate and its lever, a ball of beech on it; the hand brake
-    { const q = I.seatLayout.seats[0], cz = q.z + 0.27, y = q.cushionY + 0.088, w = 0.056, l = 0.072; B.quad(C.bright, V(-w, y, cz - l), V(w, y, cz - l), V(w, y, cz + l), V(-w, y, cz + l), UP); for (const x of [-0.034, 0, 0.034]) B.bar(C.deep, V(x, y + 0.0015, cz - l * 0.72), V(x, y + 0.0015, cz + l * 0.72), 0.011, 0.001, UP); B.bar(C.deep, V(-0.034, y + 0.0015, cz), V(0.034, y + 0.0015, cz), 0.011, 0.001, UP);
+    { const q = I.seatLayout.seats[0], cz = q.z + 0.27, y = q.cushionY + 0.078, w = 0.056, l = 0.072; B.quad(C.bright, V(-w, y, cz - l), V(w, y, cz - l), V(w, y, cz + l), V(-w, y, cz + l), UP); for (const x of [-0.034, 0, 0.034]) B.bar(C.deep, V(x, y + 0.0015, cz - l * 0.72), V(x, y + 0.0015, cz + l * 0.72), 0.011, 0.001, UP); B.bar(C.deep, V(-0.034, y + 0.0015, cz), V(0.034, y + 0.0015, cz), 0.011, 0.001, UP);
       const a = V(0.002, y - 0.01, cz + 0.01), b = V(0.010, y + 0.190, cz - 0.035); B.tube(C.bright, a, b, 0.0065, 0.0050, thin ? 5 : 8); ball(B, C.wood, add(b, UP, 0.018), 0.026);
       B.tube(C.bright, V(-0.088, y - 0.04, cz - 0.12), V(-0.084, y + 0.075, cz + 0.05), 0.008, 0.008, thin ? 5 : 8); B.tube(C.hide, V(-0.086, y + 0.02, cz - 0.030), V(-0.084, y + 0.075, cz + 0.05), 0.0125, 0.0125, thin ? 5 : 8); }
-    // THE SEATS: a lap rug on back and cushion, hide round it, sewn
-    for (const q of I.seatLayout.seats) {
-      const T = 0.2, on = (u, y, d) => V(q.x + u, q.cushionY + y * Math.cos(T) + d * Math.sin(T), q.z - 0.22 - y * Math.sin(T) + d * Math.cos(T)), w = Math.min(0.235, q.w * 0.52);
-      rug(B, C, (u, v) => on(u, 0.045 + v, 0.0640), w, 0.355, thin ? 8 : 16, thin ? 12 : 24, FWD); rug(B, C, (u, v) => V(q.x + u, q.cushionY + 0.0175 - v * 0.010, q.z - 0.150 + v), w, 0.365, thin ? 8 : 16, thin ? 12 : 24, UP);
-      for (const s of [1, -1]) { B.bar(C.seam, on(s * w * 0.51, 0.045, 0.066), on(s * w * 0.51, 0.40, 0.066), 0.006, 0.006, FWD); B.bar(C.seam, V(q.x + s * w * 0.51, q.cushionY + 0.020, q.z - 0.150), V(q.x + s * w * 0.51, q.cushionY + 0.015, q.z + 0.215), 0.006, 0.006, UP); }
-      // a harness: three straps to a buckle, lying where he left it
-      const lap = (a, b, w2) => B.bar(C.belt, a, b, w2, 0.004, FWD); for (const s of [1, -1]) { lap(on(s * 0.070, 0.42, 0.072), on(s * 0.052, 0.10, 0.074), 0.042); }
-    }
     // two cases of saddle hide behind them, strapped
-    if (!thin) { const z1 = I.zRear + 0.16, y = I.cushionY + 0.10; for (const [x, w, h] of [[0.20, 0.17, 0.115], [-0.19, 0.18, 0.100]]) { const A = [x - w, x + w], Y = [y, y + 2 * h], Z = [z1 - 0.085, z1 + 0.085], c = (i, j, k) => V(A[i], Y[j], Z[k]); B.quad(C.strap, c(0, 0, 1), c(1, 0, 1), c(1, 1, 1), c(0, 1, 1), FWD); B.quad(C.strap, c(0, 1, 0), c(1, 1, 0), c(1, 1, 1), c(0, 1, 1), UP); B.quad(C.strap, c(0, 0, 0), c(0, 0, 1), c(0, 1, 1), c(0, 1, 0), [-1, 0, 0]); B.quad(C.strap, c(1, 0, 0), c(1, 0, 1), c(1, 1, 1), c(1, 1, 0), [1, 0, 0]); for (const u of [-0.55, 0.55]) { B.bar(C.hide, V(x + u * w, Y[0], Z[1] + 0.002), V(x + u * w, Y[1] + 0.002, Z[1] + 0.002), 0.024, 0.005, FWD); B.bar(C.hide, V(x + u * w, Y[1] + 0.002, Z[1]), V(x + u * w, Y[1] + 0.002, Z[0]), 0.024, 0.005, UP); B.bar(C.bright, V(x + u * w - 0.017, Y[1] - 0.045, Z[1] + 0.006), V(x + u * w + 0.017, Y[1] - 0.045, Z[1] + 0.006), 0.020, 0.004, FWD); } } }
+    if (!thin) { const z1 = I.zRear + 0.22, y = I.cushionY + 0.105; for (const [x, w, h] of [[0.20, 0.17, 0.115], [-0.19, 0.18, 0.100]]) { const A = [x - w, x + w], Y = [y, y + 2 * h], Z = [z1 - 0.085, z1 + 0.085], c = (i, j, k) => V(A[i], Y[j], Z[k]); B.quad(C.strap, c(0, 0, 1), c(1, 0, 1), c(1, 1, 1), c(0, 1, 1), FWD); B.quad(C.strap, c(0, 1, 0), c(1, 1, 0), c(1, 1, 1), c(0, 1, 1), UP); B.quad(C.strap, c(0, 0, 0), c(0, 0, 1), c(0, 1, 1), c(0, 1, 0), [-1, 0, 0]); B.quad(C.strap, c(1, 0, 0), c(1, 0, 1), c(1, 1, 1), c(1, 1, 0), [1, 0, 0]); for (const u of [-0.55, 0.55]) { B.bar(C.hide, V(x + u * w, Y[0], Z[1] + 0.002), V(x + u * w, Y[1] + 0.002, Z[1] + 0.002), 0.024, 0.005, FWD); B.bar(C.hide, V(x + u * w, Y[1] + 0.002, Z[1]), V(x + u * w, Y[1] + 0.002, Z[0]), 0.024, 0.005, UP); B.bar(C.bright, V(x + u * w - 0.017, Y[1] - 0.045, Z[1] + 0.006), V(x + u * w + 0.017, Y[1] - 0.045, Z[1] + 0.006), 0.020, 0.004, FWD); } } }
     B.hang(G); return G;
   }
   function ball(B, mat, o, r) { const R = [], m = thin ? 5 : 9; for (let i = 0; i <= m; i++) { const t = i / m * Math.PI, L = []; for (let j = 0; j <= m * 2; j++) { const v = j / (m * 2) * 6.28319; L.push(V(o[0] + Math.sin(t) * Math.cos(v) * r, o[1] + Math.cos(t) * r, o[2] + Math.sin(t) * Math.sin(v) * r)); } R.push(L); } B.skin(mat, R, o); }
@@ -308,16 +294,19 @@
   let set = null, slim = null;
   function mats(trim) {
     if (!set) set = {
-      deep: K.matte(0x040506), dark: K.matte(0x0c0d0f), hide: K.matte(0x15100d), strap: K.matte(0x34180a), crackle: K.matte(0x141619), bright: K.metal(0xd2d7dc), silver: K.lacquer(0xaab2b8), steel: K.metal(0x8f959a), cut: K.metal(0xe6eef5),
+      deep: K.matte(0x040506), dark: K.matte(0x0c0d0f), hide: K.dye(0x26201d), strap: K.matte(0x34180a), bright: K.metal(0xd2d7dc), silver: K.lacquer(0xaab2b8), steel: K.metal(0x8f959a), cut: K.metal(0xe6eef5),
       pipe: K.metal(0xb9bcc0), pipeHot: K.metal(0x8d8274), brass: K.metal(0xb08a42), red: K.lacquer(0x9c0f0d), amber: K.lacquer(0xc05a08), navy: K.lacquer(0x0c1a38), wood: K.lacquer(0x7a3c14),
-      dial: K.dye(0x050506), ink: K.dye(0xf2efe4), redInk: K.dye(0xc01810), cloth: K.dye(0xffffff), seam: K.dye(0x0b0f1a), belt: K.dye(0x4a4438), lens: K.lens(), glint: K.glint(),
+      dial: K.dye(0x050506), ink: K.dye(0xf2efe4), redInk: K.dye(0xc01810), belt: K.dye(0x4a4438), lens: K.lens(), glint: K.glint(),
     };
     if (thin && !slim) slim = Object.assign({}, set, { lens: null, glint: null }); if (thin && trim) slim.deep = slim.dark = trim; return thin ? slim : set;
   }
 
   CBZ.carHero.schwinge = {
     pit: (I) => room(I, mats()), live: live, voice: "eight", plateY: 0.378, handles: true, wheel: wheel, motor: { kind: "i8", draw: straight },
-    cabin: { tone: { struct: [0.20, 0.20, 0.22], door: [0.24, 0.23, 0.24], frame: [0.30, 0.30, 0.32], dash: [0.16, 0.16, 0.18], carpet: [0.20, 0.24, 0.34], head: [0.90, 0.86, 0.78], leather: [0.22, 0.18, 0.16], trim: [1.9, 1.9, 1.95], chrome: [2.9, 2.9, 3.0] }, seat: [0.28, 0.27, 0.30], insert: [0.20, 0.32, 0.60], seam: [0.9, 0.86, 0.72], badge: { tone: [2.0, 2.0, 2.1], sides: 18 }, radio: true, rim: [1.20, 0.52, 0.18], spokes: [2.5, 2.5, 2.6], low: 0.44, gate: true, gauges: true, spine: 0.24 },
+    // a lap rug on black buckets, a dash in the colour of the car, wood in his hands
+    cabin: { chair: "sport", short: 0.44, fill: "plain", hide: [0x221f1e, "hide"], insert: [0x1c3563, "plaid"], back: [0x1b1918, "hide"], thread: [0xd8cfb4, "thread"], top: [0x1c1918, "hide"], low: [0x24262a, "plastic"], band: [0xaab0b6, "gloss"], bandH: 0.080, shelf: 0.095,
+      gauge: "own", clocks: [["", 0.088, -0.012, 0.066], ["", -0.088, -0.012, 0.066]], vent: "none", mid: "bare", con: "manual", gate: true, spine: 0.24, wheel: "wood", rim: [0x8a4a1e, "wood"], spokes: [0xc9cdd1, "metal"], door: [0x24262a, "hide"], doorTop: [0x1c1918, "hide"], doorMid: [0x1c3563, "plaid"],
+      carpet: [0x1d2433, "cloth"], head: [0xc9c1ae, "cloth"], belt: [0x4a4438, "cloth"], harness: [0x5a5344, "cloth"], metal: [0xcdd2d7, "metal"], badge: { sides: 18, tone: [0xd2d6da, "metal"] } },
     spec: function (S) {
       S.sculpt = sculpt; S.sweep = sweep; S.soft = S.round = true; S.openNose = true; S.sillPaint = true; S.gull = true; S.trackHalf = 0.804 - S.wheelW / 2; S.hoodXk = 0.70; S.hoodLip = 0.30; S.lidCut = { y: 0.462, x: 0.285 }; S.jamb = 0.10;
       S.roofKeys = [[S.zRoofR, 1.172], [-0.28, 1.214], [S.zRoofF, 1.186]]; S.yNose = 0.535; S.yTail = 0.560; S.hoodKeys = [[0.90, 0.850], [1.38, 0.832], [1.74, 0.752], [2.02, 0.655], [2.10, 0.618], [2.15, 0.582]]; S.beltKeys = [[-0.05, 0.842], [-0.45, 0.838], [-0.95, 0.872]]; S.deckKeys = [[-1.70, 0.765], [-2.02, 0.672], [-2.11, 0.625]];

@@ -4366,7 +4366,7 @@
       const gapA = st.x - st.w / 2 - 0.2, gapB = st.x + st.w / 2 + 0.2;
       white.push(put(new THREE.BoxGeometry(W - 0.6, 0.45, 0.12), cx, MY - 0.2, zm - 0.3));
       const railSegs = W >= 80
-        ? [[x0 + 0.3, gapA], [gapB, st.x + 7 - 2.8], [st.x + 7 + 2.8, x1 - 0.3]]
+        ? [[x0 + 0.3, gapA], [gapB, st.x + 7 - 1.85], [st.x + 7 + 1.85, x1 - 0.3]]
         : [[x0 + 0.3, gapA], [gapB, x1 - 0.3]];
       for (const seg of railSegs) { yield* rest();
         if (seg[1] - seg[0] < 0.2) continue;
@@ -4634,7 +4634,9 @@
         x.fillText(txt, Wc / 2, Hc / 2 + 4);
       }, true);
       tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
-      const q = new THREE.PlaneGeometry(Math.min(W * 0.5, txt.length * 1.6), Math.min(W * 0.5, txt.length * 1.6) * 96 / 1024);
+      // (the capitals are half the sheet high: they fill two thirds of the fascia)
+      const nw = Math.min(W * 0.5, RT * 1.25 * 1024 / 96);
+      const q = new THREE.PlaneGeometry(nw, nw * 96 / 1024);
       q.translate(cx, yTop(rz1) - RT / 2, rz1 + 0.17);
       const m = new THREE.MeshLambertMaterial({ map: tex, transparent: true, alphaTest: 0.2, emissive: 0xffffff, emissiveMap: tex });
       P.glow(m, 0.2, 0.9, root);

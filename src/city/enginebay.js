@@ -123,7 +123,12 @@
     const xo = (z) => on(z, (s) => s.xG0) * C.xk, top = (x, z) => on(z, (s) => B.upperY(s, x));
     const wall = (z) => on(z, (s) => { const p = s.pts; let m = p[P.G0][0]; for (let i = P.R; i <= P.G0; i++) m = Math.min(m, p[i][0]); return m; }) - 0.05;
     const axle = end === "rear" ? SH.zR : SH.zF, arch = (z) => Math.abs(z - axle) < SH.Ra + 0.035, inner = SH.section(axle).pts[P.A][0] - 0.015;
-    return { box: false, dir: dir, z0: C.z0, z1: C.z1, zw: C.zw, ze: C.z1 + dir * 0.04, axle: axle, rail: 0, Ra: SH.Ra, zs: zs, bow: h.S.sweep || null,      // (a nose that bows takes the room under it along)
+    /* A nose or tail that is BOWED: everything here is asked and built in the straight
+       car of the loft's sections, bent on its way out (geoOf), and the car's own metal
+       is straightened to be cut. bend: how far back a point stands; straight: its z before. */
+    const sw = h.S.sweep, bend = sw ? (x, z, y) => sw(Math.abs(x), z, y) : null;
+    const straight = sw ? function (x, z, y) { let s = z; for (let i = 0; i < 4; i++) s = z - sw(Math.abs(x), s, y); return s; } : null;
+    return { bend: bend, straight: straight, box: false, dir: dir, z0: C.z0, z1: C.z1, zw: C.zw, ze: C.z1 + dir * 0.04, axle: axle, rail: 0, Ra: SH.Ra, zs: zs,
       cutX: xo, xo: xo, top: top, rim: (z) => top(xo(z), z), wall: wall,
       low: (z) => (arch(z) ? inner : Math.min(wall(z), xo(z) - 0.055)),
       // (the lip of the opening, on the body's own chords: down on the tray at the arch's ends)
@@ -203,7 +208,7 @@
   };
   Kit.prototype.pop = function () { this.m.copy(this.stack.pop()); this.nm.getNormalMatrix(this.m); return this; };
   Kit.prototype.v = function (C, p, n, r, g, b) {
-    _a.set(p[0], p[1], p[2]).applyMatrix4(this.m); if (this.bow) _a.z += this.bow(Math.abs(_a.x), _a.z); C.p.push(_a.x, _a.y, _a.z);
+    _a.set(p[0], p[1], p[2]).applyMatrix4(this.m); C.p.push(_a.x, _a.y, _a.z);
     _b.set(n[0], n[1], n[2]).applyMatrix3(this.nm).normalize(); C.n.push(_b.x, _b.y, _b.z);
     C.c.push(r, g, b); C.s.push(this.stain ? 1 : 0);
   };
@@ -544,7 +549,7 @@
     else for (let i = 1; i < 6; i++) add(lerp(lo, hi, i / 6));
     add(F.zMin); add(F.zMax);
     zs.sort((a, b) => a - b);
-    const Z = []; zs.forEach((z) => { if (!Z.length || z - Z[Z.length - 1] > 0.009) Z.push(z); });
+    const Z = []; zs.forEach((z) => { if (!Z.length || z - Z[Z.length - 1] > (PHONE ? 0.055 : 0.009)) Z.push(z); });
     const inHole = (z) => z >= F.zMin - 0.003 && z <= F.zMax + 0.003;
     const sec = Z.map(function (z) {
       const hole = inHole(z), xo = F.xo(z), r = F.rim(z) - (hole ? (F.box ? 0.004 : 0) : 0.022), sh = F.shelf(z), lw = Math.min(F.low(z), xo - 0.055);
@@ -699,7 +704,7 @@
     const topQ = F.q.top, CLR = 0.062;
     const out = { at: [0, 0, 0], parts: [] };
     const note = (name, x, y, z, hx, y0, hz) => out.parts.push([name, x, y, z, hx, y0, hz]);
-    if (!F.bare) { K.stain = boot; K.bow = F.bow; drawTub(K, F, boot); K.bow = null; K.stain = false; }                          // (a felt liner IS the wing: finish() leaves it where it lies)
+    if (!F.bare) { K.stain = boot; drawTub(K, F, boot); K.stain = false; }                          // (a felt liner IS the wing: finish() leaves it where it lies)
     const zA = F.zw + d * 0.05;
     // the lowest the lid comes over a box centred (x, z), half sizes hx hz
     const lid = (x, z, hx, hz) => { let y = 9; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) y = Math.min(y, topQ(x + i * hx, clamp(z + j * hz, lo, hi))); return y - CLR; };
@@ -895,14 +900,15 @@
         }
         C.c[o] = r * ao; C.c[o + 1] = g * ao; C.c[o + 2] = b * ao;
       }
-      geos[ch] = geoOf(C.p, C.n, C.c);
+      geos[ch] = geoOf(C.p, C.n, C.c, F.bend);
       tris += N / 3;
     }
     out.geos = geos; out.tris = tris;
     return out;
   }
-  function geoOf(p, n, c) {
+  function geoOf(p, n, c, bend) {
     const g = new THREE.BufferGeometry();
+    if (bend) for (let i = 0; i < p.length; i += 3) p[i + 2] += bend(p[i], p[i + 2], p[i + 1]);
     g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(p), 3));
     g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(n), 3));
     g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(c), 3));
@@ -917,7 +923,7 @@
      inside is the shell itself turned over (cutLid makes that one). */
   function buildUnder(F) {
     if (F.box) return null;
-    const K = new Kit(); K.bow = F.bow; const U = [-1, -0.985, -0.90, -0.86, -0.33, -0.29, -0.15, -0.11, 0.11, 0.15, 0.29, 0.33, 0.86, 0.90, 0.985, 1];
+    const K = new Kit(); const U = [-1, -0.985, -0.90, -0.86, -0.33, -0.29, -0.15, -0.11, 0.11, 0.15, 0.29, 0.33, 0.86, 0.90, 0.985, 1];
     const V = [0, 0.012, 0.09, 0.115, 0.46, 0.485, 0.575, 0.60, 0.87, 0.895, 0.988, 1];
     const rib = (u, v) => Math.abs(u) > 0.88 || (Math.abs(u) > 0.13 && Math.abs(u) < 0.31) || v < 0.10 || v > 0.88 || (v > 0.47 && v < 0.59);
     const depth = (u, v) => (Math.abs(u) > 0.999 || v < 0.001 || v > 0.999 ? 0.0 : Math.abs(u) > 0.98 || v < 0.02 || v > 0.98 ? 0.010 : rib(u, v) ? 0.042 : 0.020);
@@ -932,7 +938,7 @@
     [1, -1].forEach(function (s) { const x = s * (F.cutX(z0) - 0.075), y = F.top(x, z0) - 0.045; K.box("T", 0x1a1a1b, x - 0.012, x + 0.012, y - 0.018, y + 0.006, Math.min(z0 + d * 0.012, z0 + d * 0.20), Math.max(z0 + d * 0.012, z0 + d * 0.20), 0, true); });
     { const z = F.z1 - d * Math.min(0.055, F.len * 0.06), y = F.top(0, z) - 0.042; K.box("T", 0x55585b, -0.028, 0.028, y - 0.016, y, z - 0.006, z + 0.006, 0, true); }
     const C = K.ch.T;
-    return { geo: geoOf(C.p, C.n, C.c), tris: C.p.length / 9 };
+    return { geo: geoOf(C.p, C.n, C.c, F.bend), tris: C.p.length / 9 };
   }
 
   // ---- the caches: per body, engine and state; the ones nobody has open go first
@@ -1022,7 +1028,8 @@
       if (yh < (F.box ? q.rim(zm) : q.rim(zm) - 0.05) || Math.min(y0, y1, y2) > q.top(0, zm) + 0.45) continue;          // (nor what hangs half a metre over it: a tractor's sun visor went up with the hood)
       const x0 = e0 * R[a] + e4 * R[a + 1] + e8 * R[a + 2] + e12, x1 = e0 * R[b] + e4 * R[b + 1] + e8 * R[b + 2] + e12, x2 = e0 * R[c] + e4 * R[c + 1] + e8 * R[c + 2] + e12;
       if (x0 * x1 > 0 && x1 * x2 > 0 && Math.min(Math.abs(x0), Math.abs(x1), Math.abs(x2)) > q.cutX(zm) + 0.35) continue;
-      near.push(t); NP.push([x0, y0, z0, x1, y1, z1, x2, y2, z2]);
+      const s = F.straight;
+      near.push(t); NP.push(s ? [x0, y0, s(x0, z0, y0), x1, y1, s(x1, z1, y1), x2, y2, s(x2, z2, y2)] : [x0, y0, z0, x1, y1, z1, x2, y2, z2]);
     }
     if (!near.length) return null;
     /* A PART THAT STANDS ON THE HOOD IS NOT SAWN THROUGH. A scoop, a wing on
@@ -1113,7 +1120,7 @@
         if (rest) { base[o * 3] = rest[i * 3]; base[o * 3 + 1] = rest[i * 3 + 1]; base[o * 3 + 2] = rest[i * 3 + 2]; }
       }
       for (const p of polys) for (let i = 1; i + 1 < p.length; i++) for (const r of [p[0], p[i], p[i + 1]]) {
-        let k = 3; if (car) { car[o * 3] = r[0]; car[o * 3 + 1] = r[1]; car[o * 3 + 2] = r[2]; }
+        let k = 3; if (car) { car[o * 3] = r[0]; car[o * 3 + 1] = r[1]; car[o * 3 + 2] = r[2] + (F.bend ? F.bend(r[0], r[2], r[1]) : 0); }
         if (rest) { base[o * 3] = r[3]; base[o * 3 + 1] = r[4]; base[o * 3 + 2] = r[5]; k = 6; }
         for (let a = 0; a < attrs.length; a++) for (let n = 0; n < attrs[a].itemSize; n++) outA[a].setComponent(o, n, r[k++]);
         o++;

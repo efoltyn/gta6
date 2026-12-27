@@ -22,19 +22,20 @@
   const TIMBER = 0x5b4937, BOARD = 0x86704f, RUST = 0x7d4a2c, BLACK = 0x1b1c1e, STEEL = 0x6d7276;
 
   // ---------------------------------------------------------------- wood
-  // a length of trunk along z about (x, y, z): bark, two sawn faces with the heart in them
-  function log(b, x, y, z, len, r, i, bark) {
+  // a length of trunk along z about (x, y, z): bark, two sawn faces with the heart in them. core: buried in a pile, only its ends are seen
+  const log = CBZ.propLog = function (b, x, y, z, len, r, i, bark, core) {
     const h = bark || mix(0x5d4736, 0x77604a, R(i, 2)), s = 8, tw = R(i, 3) * TAU;
-    b.at(x, y, z, HP, tw, 0); b.lathe([[r * 0.98, -len / 2], [r * (0.96 + 0.08 * R(i, 5)), len * (R(i, 6) - 0.5) * 0.5], [r * 0.95, len / 2]], s, h, 0, 0, 0, 0, 0, 0, CL);
+    b.at(x, y, z, HP, tw, 0); if (!core) b.lathe([[r * 0.98, -len / 2], [r * (0.96 + 0.08 * R(i, 5)), len * (R(i, 6) - 0.5) * 0.5], [r * 0.95, len / 2]], s, h, 0, 0, 0, 0, 0, 0, CL);
     for (const e of [-1, 1]) b.lathe([[r * 0.97, 0], [r * 0.93, 0.008], [0, 0.008]], s, function (a, c, d) { const q = Math.hypot(a, d); return q > r * 0.95 ? dim(h, 0.8) : q > r * 0.5 ? 0xc4a272 : 0x9c7347; }, 0, e * len / 2, 0, e < 0 ? PI : 0, 0, 0, CL);
     b.back();
-  }
-  /* A RICK OF SAWLOGS, 4.6 m long, between four stakes on two bearers. */
+  };
+  /* A RICK OF SAWLOGS between stakes on two bearers. o: { l how long the logs, w how many on the ground, rows, r half a log's thickness, snow } */
   X.logs = function (b, o) {
-    for (const z of [-1.5, 1.5]) b.box(3.3, 0.14, 0.18, TIMBER, 0, 0.07, z); let n = 0;
-    for (let j = 0; j < 4; j++) for (let i = 0; i < 6 - j; i++) { const r = 0.205 + R(n, 7) * 0.03; log(b, (i - (5 - j) / 2) * 0.468, 0.365 + j * 0.398, (R(n, 8) - 0.5) * 0.3, 4.45 + R(n, 9) * 0.3, r, n++); }
-    for (const s of [-1, 1]) for (const q of [-1.5, 1.5]) { b.rod(s * 1.47, 0, q, s * 1.60, 1.55, q, 0.05, 7, 0x4e3d2e, CL); }
-    if (o.snow) for (let i = 0; i < 3; i++) b.blob(12, 6, function (x, y, z) { return [x * 0.27, Math.max(-0.02, y) * 0.13, z * 2.15 * (0.95 + 0.05 * sin(x * 9))]; }, 0xe4eaee, (i - 1) * 0.468, 1.78, 0, 0, 0, 0, CL);
+    const l = o.l || 4.6, w = o.w || 6, J = o.rows || 4, r0 = o.r || 0.218, p = r0 * 2.15, up = r0 * 1.83, zs = l * 0.33, hw = w * p / 2, top = 0.14 + r0 + (J - 1) * up; let n = 0;
+    for (const z of [-zs, zs]) b.box(hw * 2 + 0.5, 0.14, 0.18, TIMBER, 0, 0.07, z);
+    for (let j = 0; j < J; j++) for (let i = 0; i < w - j; i++) { const r = r0 * (0.94 + R(n, 7) * 0.14); log(b, (i - (w - 1 - j) / 2) * p, 0.14 + r0 + j * up, (R(n, 8) - 0.5) * 0.3, l * (0.97 + R(n, 9) * 0.065), r, n++, 0, i > 0 && i < w - 1 - j && j < J - 1); }
+    for (const s of [-1, 1]) for (const q of [-zs, zs]) b.rod(s * (hw + 0.07), 0, q, s * (hw + 0.20), top * 1.12, q, 0.05 + r0 * 0.05, 7, 0x4e3d2e, CL);
+    if (o.snow) for (let i = 0; i < w - J + 1; i++) b.blob(12, 6, function (x, y, z) { return [x * r0 * 1.24, Math.max(-0.02, y) * r0 * 0.6, z * l * 0.467 * (0.95 + 0.05 * sin(x * 9))]; }, 0xe4eaee, (i - (w - J) / 2) * p, top + r0 * 0.93, 0, 0, 0, 0, CL);
   };
   /* SPLIT WOOD in a row: a billet is a wedge of a round, bark on its back. o: { l long, h high } */
   X.woodstack = function (b, o) {
@@ -47,9 +48,17 @@
       const I = new THREE.Matrix4(); b.lay(S.b[0], S.b[1], I, bark, CL); if (S.c[0].length) b.lay(S.c[0], S.c[1], I, dim(face, 0.8), CL); b.lay(S.f[0], S.f[1], I, face, CL); x += w; n++; } }
     if (o.snow) b.blob(16, 5, function (x, y, z) { const f = function (q) { return Math.sign(q) * Math.pow(Math.abs(q), 0.4); }; return [f(x) * (L / 2 + 0.04), Math.max(0, y) * 0.12 * (1 + 0.2 * sin(x * 7)), f(z) * (D2 + 0.03)]; }, 0xe6ecf0, 0, H + 0.02, 0, 0, 0, 0, CL);
   };
+  X.woodstack.plain = function (o) { const L = o.l || 2.3, H = o.h || 1.0, q = [{ box: [L, H - 0.05, 0.70], at: [0, H / 2 + 0.02, 0], hex: 0x8d7555 }, { box: [L - 0.04, 0.03, 0.62], at: [0, H + 0.01, 0], hex: 0x6a584a, flat: 0.62 }]; if (o.snow) q.push({ box: [L, 0.1, 0.72], at: [0, H + 0.06, 0], hex: 0xe6ecf0 }); return { err: 0.07, reach: 0.9, r: Math.hypot(L, H) / 2 + 0.2, y: H / 2, parts: q }; };
   /* A SHIPPING CRATE of boards on battens. o: { w, h, d, hex, mark } */
   X.crate = function (b, o) {
     const w = o.w || 0.7, h = o.h || 0.55, d = o.d || 0.5, C = o.hex || 0x8f7049, t = 0.018, n = Math.max(2, Math.round(h / 0.16)), bh = h / n; let k = (o.n || 0) * 40;
+    // (plain: one of dozens along a street, laid into its one mesh: its courses, and the frame and brace of the side one sees)
+    if (o.plain) {
+      const e = Math.min(0.07, h * 0.17), m = CBZ.deviceClass === "phone" ? 2 : 3, q = h / m, a = Math.atan2(h - 2 * e, w - 2 * e);
+      for (let i = 0; i < m; i++) b.box(w - 0.012 * (i % 2), q - 0.006, d - 0.012 * (i % 2), rough(C, k++), 0, q * (i + 0.5), 0, 0, 0, 0, WD);
+      for (const s of [-1, 1]) b.box(e, h, 0.018, rough(C, k++), s * (w / 2 - e / 2), h / 2, d / 2 + 0.009, 0, 0, 0, WD);
+      if (h > 0.3) b.box(Math.hypot(w, h) - e * 3, e, 0.014, rough(C, k++), 0, h / 2, d / 2 + 0.007, 0, 0, a, WD); return;
+    }
     b.box(w - 0.05, h - 0.03, d - 0.05, 0x2e251a, 0, h / 2, 0, 0, 0, 0, CL);
     for (let i = 0; i < n; i++) { for (const s of [-1, 1]) { b.box(w, bh - 0.008, t, rough(C, k++), 0, bh * (i + 0.5), s * (d / 2 - t / 2), 0, 0, 0, WD); b.box(t, bh - 0.008, d - 2 * t, rough(C, k++), s * (w / 2 - t / 2), bh * (i + 0.5), 0, 0, 0, 0, WD); } }
     const m = Math.max(3, Math.round(d / 0.15)); for (let i = 0; i < m; i++) b.box(w, t, d / m - 0.008, rough(C, k++), 0, h - t / 2 + 0.001, (i + 0.5) * d / m - d / 2, 0, 0, 0, { clean: true });
@@ -61,14 +70,22 @@
     if (o.mark) b.text(o.mark, Math.min(0.10, h * 0.22), 0x2c241a, 0, h * 0.5, d / 2 + 0.006, 0, 0, 0, { fit: w - 0.2 });
   };
   /* a cask r at the belly and h high: staves, a head let in at each end, four hoops driven on towards the belly. For all that is
-     coopered: the powder keg, the barrel by a shop's wall, a brewery's rows of them. */
-  const cask = function (b, r, h, OAK, S, n) {
+     coopered: the powder keg, the barrel by a shop's wall. few: one of a cellar full, its hoops painted bands of the one skin. */
+  const cask = function (b, r, h, OAK, S, n, few) {
     const e = r * 0.80, st = function (x, y, z) { return dim(OAK, 0.80 + 0.36 * R(Math.floor((Math.atan2(x, z) + PI) / TAU * S * 1.0001), n)); }, head = function (x, y, z) { return Math.hypot(x, z) < e * 0.93 ? dim(mix(OAK, 0x9a7a54, 0.4), 0.80 + 0.30 * R(Math.floor(x / e * 3.5), n + 4)) : st(x, y, z); }, d = Math.min(0.03, h * 0.05), q = e - Math.min(0.022, r * 0.066);
+    if (few) return b.lathe(CBZ.deviceClass === "phone" ? [[0, 0], [e, 0], [r * 0.85, h * 0.07], [r * 0.98, h * 0.5], [r * 0.85, h * 0.93], [e, h], [0, h]] : [[0, 0], [e, 0], [r * 0.85, h * 0.07], [r * 0.945, h * 0.26], [r * 0.97, h * 0.32], [r * 0.97, h * 0.68], [r * 0.945, h * 0.74], [r * 0.85, h * 0.93], [e, h], [0, h]], S,
+      function (x, y, z) { const u = Math.abs(y / h - 0.5); return u > 0.499 ? dim(mix(OAK, 0x9a7a54, 0.4), 0.9) : u > 0.43 || u > 0.18 && u < 0.24 ? 0x35312e : st(x, y, z); }, 0, 0, 0, 0, 0, 0, { g: G.wood, hard: true });
     b.lathe([[0, d], [q, d], [q, 0], [e, 0], [r * 0.912, h * 0.19], [r * 0.989, h * 0.394], [r, h * 0.503], [r * 0.989, h * 0.611], [r * 0.912, h * 0.815], [e, h], [q, h], [q, h - d], [0, h - d]], S, head, 0, 0, 0, 0, 0, 0, { g: G.wood, hard: true });
     const at = function (y) { const P = [[0, 0.80], [0.19, 0.912], [0.394, 0.989], [0.503, 1], [0.611, 0.989], [0.815, 0.912], [1, 0.80]]; for (let i = 1; i < 7; i++) if (y <= P[i][0]) return r * (P[i - 1][1] + (P[i][1] - P[i - 1][1]) * (y - P[i - 1][0]) / (P[i][0] - P[i - 1][0])); return e; };
     for (const y of [0.055, 0.26, 0.665, 0.87]) { const w = Math.max(0.028, h * 0.045) / h, a = at(y), c = at(y + w); b.lathe([[a - 0.003, 0], [a + 0.0045, 0.0005], [c + 0.0045, w * h - 0.0005], [c - 0.003, w * h]], S, 0x35312e, 0, y * h, 0, 0, 0, 0, { g: G.cast, clean: true }); }
   };
-  X.barrel = function (b, o) { cask(b, o.r || 0.30, o.h || 0.88, o.hex || 0x6d5237, o.staves || 16, o.n || 1); };
+  X.barrel = function (b, o) {
+    if (o.plain) {
+      const S = CBZ.deviceClass === "phone" ? 8 : 11, r = 0.3, h = 0.88, C = o.hex || 0x6d5237, f = function (x, y, z) { return rough(C, Math.floor((Math.atan2(x, z) / TAU + 1) * S + 0.5) + (o.n || 0) * 31); };
+      b.lathe([[r * 0.8, 0], [r * 0.96, h * 0.27], [r, h * 0.5], [r * 0.96, h * 0.73], [r * 0.8, h], [r * 0.74, h], [r * 0.74, h - 0.03], [0, h - 0.03]], S, f, 0, 0, 0, 0, 0, 0, { g: G.wood, hard: true });
+      for (const [y, q] of [[0.06, 0.855], [0.25, 0.965], [0.7, 0.985], [0.89, 0.875]]) b.lathe([[r * q, 0], [r * q, 0.036]], S, 0x35312e, 0, y * h, 0, 0, 0, 0, { g: G.cast, clean: true }); return;
+    }
+    cask(b, o.r || 0.30, o.h || 0.88, o.hex || 0x6d5237, o.staves || 16, o.n || 1, o.stock); };
   // an ammunition box, 1.1 by 0.44 by 0.36: the crate's boards, rope at its ends, two hasps
   X.ammoBox = function (b, o) {
     X.crate(b, { w: 1.08, h: 0.342, d: 0.405, hex: o.hex || 0x5e5a3c, n: 2, mark: o.mark || "7.62 X 39" }); for (const s of [-1, 1]) { b.tube([[s * 0.545, 0.24, -0.09], [s * 0.575, 0.17, -0.07], [s * 0.580, 0.155, 0], [s * 0.575, 0.17, 0.07], [s * 0.545, 0.24, 0.09]], 0.011, 6, 0xb59a64, CL); b.box(0.045, 0.11, 0.008, 0x3d3f3a, s * 0.30, 0.30, 0.215, 0, 0, 0, GV); }
@@ -84,6 +101,10 @@
      gone where it is handled and where it stands. o: { hex, rust 0..1, open, n, mark } */
   X.drum = function (b, o) {
     const C = o.hex || 0x2f5577, k = o.rust == null ? 0.35 : o.rust, n = o.n || 0, r = 0.288;
+    if (o.plain) {
+      const S = CBZ.deviceClass === "phone" ? 8 : 12;
+      b.lathe([[r + 0.008, 0], [r, 0.05], [r, 0.265], [r + 0.014, 0.29], [r, 0.315], [r, 0.565], [r + 0.014, 0.59], [r, 0.615], [r, 0.84], [r + 0.009, 0.88], [r - 0.01, 0.862], [0, 0.862]], S, function (x, y, z) { const i = Math.floor((Math.atan2(x, z) / TAU + 1) * S) + n * 31; return R(i, 21 + Math.round(y * 12)) < k * (y < 0.06 || y > 0.8 ? 0.9 : 0.32) ? (R(i, 61) < 0.45 ? 0x4c2d1e : 0x6b3e26) : dim(C, 0.95 + 0.07 * R(i, 9)); }, 0, 0, 0, 0, 0, 0, { g: G.paint, hard: true }); return;
+    }
     // rust begins where water stands: along the ribs, round both rims, at the foot; from there it runs down in thin tongues
     const wet = function (y) { return y < 0.06 ? 0.95 : y < 0.12 ? 0.55 : Math.abs(y - 0.29) < 0.026 || Math.abs(y - 0.59) < 0.026 ? 0.8 : y > 0.852 ? 0.7 : 0; }, side = function (x, z) { return Math.floor((Math.atan2(x, z) / TAU + 1) * 16) + n * 31; };
     const paint = function (x, y, z) { const a = side(x, z), q = R(a, 21 + Math.round(y * 40)); return q < wet(y) * k * 1.25 ? (R(a, 61 + Math.round(y * 25)) < 0.45 ? 0x4c2d1e : 0x6b3e26) : dim(C, 0.95 + 0.07 * R(a, 9)); }, HD = { g: G.paint, hard: true };
@@ -115,12 +136,12 @@
     const C = o.hex, k = o.k == null ? 0.4 : o.k, s = o.n || 0;
     const col = function (x, y, z) { const q = R(Math.round(x * 5) + Math.round(z * 4) * 13 + Math.round(y * 6) * 5, s + 41); return q < k ? mix(C, RUST, 0.6 + 0.4 * R(Math.round(q * 99), s)) : dim(C, 0.9 + 0.12 * q); }, F = { g: 0.2, clean: true, crease: 0.75 };
     const hole = function (z) { return arc(z, 0.33, 0, 0.36, PI, 0, o.flat ? 4 : 8).map(function (p) { return [p[0], p[1]]; }); }, low = [[-2.12, 0.33]].concat(hole(-1.32), hole(1.36), [[2.12, 0.33], [2.17, 0.52], [2.10, 0.70], [1.95, 0.76], [0.98, 0.90], [-1.62, 0.93], [-2.10, 0.86], [-2.17, 0.60]]);
-    for (const e of [-1, 1]) b.slab(low, 0.10, col, e * 0.82, 0, 0, 0, -HP, 0, Object.assign({ b: 0.03 }, F));
+    for (const e of [-1, 1]) b.slab(low, 0.10, col, e * 0.82, 0, 0, 0, -HP, 0, Object.assign({ b: o.flat ? 0 : 0.03 }, F));
     // the lids between the wings, a hand's breadth lower at the seam, the pan, the firewall
     b.cloth(4, 4, function (u, v) { const x = (0.5 - u) * 1.58, z = 0.98 + v * 1.12; return [x, 0.905 - 0.135 * v * v - 0.03 * Math.pow(2 * u - 1, 4) + 0.025 * sin(u * PI) + (o.dent ? 0.05 * sin(u * 7 + v * 5) : 0), z]; }, function (u, v) { return col(u * 1.7, 0.9, 1 + v); }, { clean: true, g: 0.2, thick: 0.02 });
     b.cloth(4, 2, function (u, v) { return [(0.5 - u) * 1.58, 0.945 - 0.05 * v - 0.03 * Math.pow(2 * u - 1, 4), -1.55 - (1 - v) * 0.55]; }, function (u, v) { return col(u * 1.7, 0.9, -2 + v); }, { clean: true, g: 0.2, thick: 0.02 });
-    b.box(1.56, 0.05, 4.1, 0x2b231e, 0, 0.36, 0, 0, 0, 0, CL); b.box(1.56, 0.5, 0.05, 0x2f2722, 0, 0.62, 0.92, 0, 0, 0, CL); b.box(1.56, 0.42, 0.06, 0x2f2722, 0, 0.62, -1.5, 0, 0, 0, CL);
-    for (const e of [-1, 1]) { b.box(1.62, 0.20, 0.09, col, 0, 0.50, e * 2.13, 0, 0, 0, { b: 0.03, g: 0.2, clean: true }); } b.box(1.24, 0.13, 0.03, 0x15130f, 0, 0.68, 2.13, -0.15, 0, 0, CL); for (const e of [-1, 1]) b.lathe([[0.10, 0], [0.085, 0.02], [0.03, -0.02], [0, -0.02]], 10, 0x3a3531, e * 0.68, 0.67, 2.125, HP - 0.12, 0, 0, CL);
+    b.box(1.56, 0.05, 4.1, 0x2b231e, 0, 0.36, 0, 0, 0, 0, CL); if (!o.flat) { b.box(1.56, 0.5, 0.05, 0x2f2722, 0, 0.62, 0.92, 0, 0, 0, CL); b.box(1.56, 0.42, 0.06, 0x2f2722, 0, 0.62, -1.5, 0, 0, 0, CL); }
+    for (const e of [-1, 1]) { b.box(1.62, 0.20, 0.09, col, 0, 0.50, e * 2.13, 0, 0, 0, { b: o.flat ? 0 : 0.03, g: 0.2, clean: true }); } b.box(1.24, 0.13, 0.03, 0x15130f, 0, 0.68, 2.13, -0.15, 0, 0, CL); for (const e of [-1, 1]) b.lathe(o.flat ? [[0.10, 0], [0.085, 0.02], [0, -0.02]] : [[0.10, 0], [0.085, 0.02], [0.03, -0.02], [0, -0.02]], o.flat ? 7 : 10, 0x3a3531, e * 0.68, 0.67, 2.125, HP - 0.12, 0, 0, CL);
     if (!o.flat) {      // the cabin: a frame each side with two windows out of it, leaning in, and the roof on them
       const w = [[0.98, 0], [0.34, 0.50], [-1.10, 0.52], [-1.66, 0.03]], h = [[[0.72, 0.04], [0.30, 0.42], [-0.28, 0.43], [-0.28, 0.04]], [[-0.36, 0.04], [-0.36, 0.43], [-1.04, 0.43], [-1.42, 0.06]]]; for (const e of [-1, 1]) b.slab(w, 0.05, col, e * 0.755, 0.90, 0, 0, -HP, e * 0.20, Object.assign({ holes: h }, F));
       b.cloth(4, 4, function (u, v) { return [(0.5 - u) * 1.34, 1.418 + 0.045 * sin(u * PI) * (0.5 + 0.5 * sin(v * PI)) - (o.dent ? 0.13 * Math.exp(-((u - 0.4) * (u - 0.4) * 18 + (v - 0.6) * (v - 0.6) * 12)) : 0), 0.34 - (1 - v) * 1.46]; }, function (u, v) { return col(u * 1.4, 1.4, v * 1.5); }, { clean: true, g: 0.2, thick: 0.03 });
@@ -139,8 +160,9 @@
     const C = [0x5f7276, 0x7d4a2c, 0x37597a, 0x8c3b32, 0x4c6652, 0xb7ae98], n = o.n || 0;
     for (let r = 0; r < 2; r++) for (let j = 0; j < 4 - (r + n) % 2; j++) { const h = R(n + r * 7 + j, 31), g = R(j + n * 5 + r * 3, 32); b.at((r - 0.5) * 2.1 + (g - 0.5) * 0.12, 0.02 + j * 0.50, (g - 0.5) * 0.28, (h - 0.5) * 0.03, (h - 0.5) * 0.12 + (g > 0.5 ? PI : 0), (g - 0.5) * 0.04, [1.02 + g * 0.05, 0.50, 0.86]); shell(b, { hex: C[Math.floor(h * 6)], k: 0.35 + g * 0.35, n: j + r * 5 + n, flat: true, dent: true });
       // the roof, pressed down on what is left of the seats
-      b.cloth(6, 6, function (u, v) { return [(0.5 - u) * 1.45, 0.98 + 0.06 * sin(u * 9 + j) * sin(v * 7 + r) + 0.05 * R(Math.round(u * 6) * 9 + Math.round(v * 6), j), 0.55 - (1 - v) * 1.8]; }, C[Math.floor(h * 6)], { clean: true, g: 0.2, thick: 0.05 }); for (const e of [-1, 1]) tyre(b, e * 0.70, 0.34, 1.36 * (e > 0 ? 1 : -1), 0.28, 0.17, { n: 10, rz: HP }); b.back(); }
+      b.cloth(5, 4, function (u, v) { return [(0.5 - u) * 1.45, 0.98 + 0.06 * sin(u * 9 + j) * sin(v * 7 + r) + 0.05 * R(Math.round(u * 6) * 9 + Math.round(v * 6), j), 0.55 - (1 - v) * 1.8]; }, C[Math.floor(h * 6)], { clean: true, g: 0.2, thick: 0.05 }); for (const e of [-1, 1]) b.lathe([[0.16, -0.07], [0.27, -0.07], [0.28, 0], [0.27, 0.07], [0.16, 0.07]], 9, 0x232427, e * 0.70, 0.34, 1.36 * (e > 0 ? 1 : -1), 0, 0, HP, { g: G.rubber }); b.back(); }
   };
+  X.crushed.plain = function (o) { const n = o.n || 0, q = []; for (let r = 0; r < 2; r++) { const h = 4 - (r + n) % 2; for (let j = 0; j < h; j++) q.push({ box: [1.80, 0.27, 3.80], at: [(r - 0.5) * 2.1, 0.30 + j * 0.50, 0], hex: [0x6b7072, 0x80503a, 0x4c6078, 0x7c4a42, 0x66705a, 0x9c9484][Math.floor(R(n + r * 7 + j, 31) * 6)] }); q.push({ box: [1.50, h * 0.50 - 0.2, 3.4], at: [(r - 0.5) * 2.1, h * 0.25 - 0.05, 0], hex: 0x2b2420 }); } return { err: 0.10, reach: 1.9, r: 3.0, y: 1.0, parts: q }; };
   /* WHAT WAS CARRIED OUT AND LEFT: a cooker on its side with its door hanging, a tin bath, a rusted boiler, tins. */
   X.junk = function (b) {
     const EN = 0xc9c6ba; b.at(-0.05, 0.0, 0.05, 0, 0.3, 0.10); b.box(0.60, 0.80, 0.58, EN, 0, 0.44, 0, 0, 0, 0, { b: 0.012, g: G.enamel }); b.box(0.60, 0.13, 0.05, EN, 0, 0.90, -0.26, 0, 0, 0, { b: 0.01, g: G.enamel }); b.box(0.58, 0.012, 0.52, 0x3b3c3e, 0, 0.848, 0.02, 0, 0, 0, P); for (const q of [[-0.15, -0.10], [0.15, -0.10], [-0.15, 0.15], [0.15, 0.15]]) b.tor(0.07, 0.009, 4, 12, TAU, 0x1a1a1b, q[0], 0.86, q[1], HP, 0, 0);
@@ -242,30 +264,30 @@
 
   // ---------------------------------------------------------------- the water's edge
   const NET = 0x3c6a5b, NET2 = 0x7a6a45;
-  /* LOBSTER POTS, stacked: a slatted base, three hoops, netting drawn over them with its knots, the door on its cord. */
+  /* LOBSTER POTS, stacked (o.few: three of them and a buoy): a slatted base, three hoops, netting drawn over them with its knots, the door on its cord. */
   const pot = function (b, x, y, z, ry, s) {
-    b.at(x, y, z, 0, ry, 0); for (const q of [-0.21, 0, 0.21]) b.box(0.70, 0.022, 0.05, plank(0x7a6a4e, s++), 0, 0.011, q); for (const p of [-0.32, 0, 0.32]) b.box(0.045, 0.022, 0.50, plank(0x7a6a4e, s++), p, 0.033, 0); for (const p of [-0.33, 0, 0.33]) b.tube([[p, 0.04, -0.235], [p, 0.18, -0.235]].concat(arc(p, 0.18, 0, 0.235, PI, 0, 6, "zy").slice(1, -1), [[p, 0.18, 0.235], [p, 0.04, 0.235]]), 0.013, 5, 0x5e4c36, CL);
-    const skin = [[-0.228, 0.05], [-0.228, 0.18]].concat(arc(0, 0.18, 0, 0.228, PI, 0, 6).slice(1, -1).map(function (p) { return [p[0], p[1]]; }), [[0.228, 0.18], [0.228, 0.05]]), D = 0x26443b;
-    for (let i = 0; i < 6; i++) { const p = -0.27 + i * 0.108; b.tube(skin.map(function (q) { return [p, q[1], q[0]]; }), 0.0035, 3, NET, { caps: false, clean: true }); } skin.forEach(function (q, i) { if (i) b.rod(-0.33, q[1], q[0], 0.33, q[1], q[0], i % 2 ? 0.0035 : 0.008, 3, i % 2 ? NET : 0x6b5a40, CL); }); for (const p of [-0.335, 0.335]) b.slab(skin.map(function (q) { return [q[0] * 0.98, q[1]]; }), 0.004, D, p * 0.985, 0, 0, 0, -HP, 0, CL); b.lathe([[0.10, 0], [0.06, 0.10]], 8, 0x4b7568, 0.33, 0.20, 0, 0, 0, HP, { clean: true });
+    b.at(x, y, z, 0, ry, 0); for (const q of [-0.21, 0, 0.21]) b.box(0.70, 0.022, 0.05, plank(0x7a6a4e, s++), 0, 0.011, q); for (const p of [-0.32, 0, 0.32]) b.box(0.045, 0.022, 0.50, plank(0x7a6a4e, s++), p, 0.033, 0); for (const p of [-0.33, 0, 0.33]) b.tube([[p, 0.04, -0.235], [p, 0.18, -0.235]].concat(arc(p, 0.18, 0, 0.235, PI, 0, 5, "zy").slice(1, -1), [[p, 0.18, 0.235], [p, 0.04, 0.235]]), 0.013, 4, 0x5e4c36, CL);
+    const skin = [[-0.228, 0.05], [-0.228, 0.18]].concat(arc(0, 0.18, 0, 0.228, PI, 0, 5).slice(1, -1).map(function (p) { return [p[0], p[1]]; }), [[0.228, 0.18], [0.228, 0.05]]), D = 0x26443b;
+    for (let i = 0; i < 4; i++) { const p = -0.255 + i * 0.17; b.tube(skin.map(function (q) { return [p, q[1], q[0]]; }), 0.0035, 3, NET, { caps: false, clean: true }); } skin.forEach(function (q, i) { if (i) b.rod(-0.33, q[1], q[0], 0.33, q[1], q[0], i % 2 ? 0.0035 : 0.008, 3, i % 2 ? NET : 0x6b5a40, CL); }); for (const p of [-0.335, 0.335]) b.slab(skin.map(function (q) { return [q[0] * 0.98, q[1]]; }), 0.004, D, p * 0.985, 0, 0, 0, -HP, 0, CL); b.lathe([[0.10, 0], [0.06, 0.10]], 8, 0x4b7568, 0.33, 0.20, 0, 0, 0, HP, { clean: true });
     b.back();
   };
-  X.pots = function (b, o) { let s = o.n || 0; for (let j = 0; j < 3; j++) for (let i = 0; i < 4 - j; i++) pot(b, (i - (3 - j) / 2) * 0.76, j * 0.435, (R(i, j + s) - 0.5) * 0.06, (R(i, j + s + 5) - 0.5) * 0.12, i + j * 7); for (let i = 0; i < 5; i++) X.buoy(b.at(1.72 + (i % 3) * 0.10, 0.10 + (i > 2 ? 0.16 : 0), -0.25 + (i % 3) * 0.24 + (i > 2 ? 0.12 : 0), HP, 0.5 + i * 0.6, 0), { n: i }), b.back(); b.at(-1.75, 0, 0.1); coil(b, 0.24, 5, 0x9c8a5e); b.back(); };
+  X.pots = function (b, o) { let s = o.n || 0; if (o.few) { for (let i = 0; i < 3; i++) pot(b, i > 1 ? 0.02 : i * 0.8 - 0.4, i > 1 ? 0.435 : 0, 0, (R(i, s) - 0.5) * 0.12, i * 7 + s); b.at(0.3, 0.55, 0.30, 1.2, 0.4, 0); X.buoy(b, { n: s }); b.back(); return; } for (let j = 0; j < 3; j++) for (let i = 0; i < 4 - j; i++) pot(b, (i - (3 - j) / 2) * 0.76, j * 0.435, (R(i, j + s) - 0.5) * 0.06, (R(i, j + s + 5) - 0.5) * 0.12, i + j * 7); for (let i = 0; i < 5; i++) X.buoy(b.at(1.72 + (i % 3) * 0.10, 0.10 + (i > 2 ? 0.16 : 0), -0.25 + (i % 3) * 0.24 + (i > 2 ? 0.12 : 0), HP, 0.5 + i * 0.6, 0), { n: i }), b.back(); b.at(-1.75, 0, 0.1); coil(b, 0.24, 5, 0x9c8a5e); b.back(); };
   // a pot buoy: a foam bullet painted in its owner's bands on a stick, along y about its middle
   X.buoy = function (b, o) { const c = [[0xc85a28, 0xe4e0d2], [0xe0b43a, 0x2f5a8a], [0xe4e0d2, 0xa83a31]][(o.n || 0) % 3]; b.lathe([[0.02, -0.17], [0.075, -0.15], [0.09, -0.08], [0.09, 0.08], [0.06, 0.14], [0.02, 0.17]], 9, function (x, y) { return y > 0.0 ? c[0] : c[1]; }, 0, 0, 0, 0, 0, 0, CL); b.rod(0, -0.24, 0, 0, 0.36, 0, 0.012, 5, 0x8a7350, CL); };
   // rope laid down in a coil
   const coil = function (b, r, n, hex) { const L = []; for (let i = 0; i <= n * 9; i++) { const a = i / 9 * TAU, q = r * (0.82 + 0.18 * ((i / 9) % 2)); L.push([cos(a) * q, 0.018 + i / 9 * 0.022, sin(a) * q]); } b.tube(L, 0.016, 3, hex, CL); }; CBZ.propCoil = coil;
   /* NETS OVER A RAIL to dry, a heap of them at its foot with the corks still on. */
   X.nets = function (b) {
-    const W = 0x6b5a44; for (const s of [-1, 1]) { b.rod(s * 1.7, 0, 0.42, s * 1.7, 1.88, -0.04, 0.045, 7, W, CL); b.rod(s * 1.7, 0, -0.42, s * 1.7, 1.88, 0.04, 0.045, 7, W, CL); } b.rod(-1.95, 1.80, 0, 1.95, 1.80, 0, 0.05, 8, 0x7d6a50, CL);
+    const W = 0x6b5a44, NX = b.phone ? 11 : 18, NY = b.phone ? 4 : 7; for (const s of [-1, 1]) { b.rod(s * 1.7, 0, 0.42, s * 1.7, 1.88, -0.04, 0.045, 7, W, CL); b.rod(s * 1.7, 0, -0.42, s * 1.7, 1.88, 0.04, 0.045, 7, W, CL); } b.rod(-1.95, 1.80, 0, 1.95, 1.80, 0, 0.05, 8, 0x7d6a50, CL);
     // the net itself: cords one way and the other, sagging between its folds, thick enough to be seen
     const at = function (u, v, s) { const fold = 0.05 * sin(u * 24) + 0.03 * sin(u * 41), y = 1.86 - v * (1.25 + 0.16 * sin(u * 7 + s)); return [-1.5 + u * 3.0 + 0.04 * sin(v * 9), y, s * (0.055 + v * 0.30 + fold * v)]; };
-    for (const s of [-1, 1]) { for (let i = 0; i <= 22; i++) { const L = []; for (let k = 0; k <= 4; k++) L.push(at(i / 22, k / 4, s)); b.tube(L, 0.006, 3, i % 5 ? NET : 0x4d8070, { caps: false, clean: true }); } for (let k = 1; k <= 9; k++) { const L = []; for (let i = 0; i <= 16; i++) L.push(at(i / 16, k / 9, s)); b.tube(L, k === 9 ? 0.012 : 0.0055, 3, k === 9 ? 0x8d7a50 : NET, { caps: false, clean: true }); } }
+    for (const s of [-1, 1]) { for (let i = 0; i <= NX; i++) { const L = []; for (let k = 0; k <= 3; k++) L.push(at(i / NX, k / 3, s)); b.tube(L, 0.006, 3, i % 5 ? NET : 0x4d8070, { caps: false, clean: true }); } for (let k = 1; k <= NY; k++) { const L = []; for (let i = 0; i <= 11; i++) L.push(at(i / 11, k / NY, s)); b.tube(L, k === NY ? 0.012 : 0.0055, 3, k === NY ? 0x8d7a50 : NET, { caps: false, clean: true }); } }
     // what is not hung yet: flaked down in a heap, the same mesh over its own dark folds, loops of it slid out at the foot, the floats still on their line
     b.at(0.45, 0, 0.98); const top = function (x, z) { const q = Math.min(1, Math.hypot(x / 0.98, z / 0.62)); return 0.40 * Math.pow(1 - q * q, 0.75) * (1 + 0.20 * sin(x * 9 + z * 5) + 0.12 * sin(z * 17 - x * 6)); };
     b.cloth(14, 10, function (u, v) { const a = u * TAU, d = v; return [cos(a) * d * 0.94, Math.max(0.004, top(cos(a) * d * 0.94, sin(a) * d * 0.58) - 0.02), -sin(a) * d * 0.58]; }, function (u, v) { return R(Math.round(u * 14), 3 + Math.round(v * 10)) < 0.5 ? 0x1d332c : 0x27443a; }, { clean: true, hard: true, back: false });
-    for (let i = 0; i < 24; i++) { const h = i < 14, t = h ? (i / 13 - 0.5) * 1.8 : ((i - 14) / 9 - 0.5) * 1.1, half = h ? 0.62 * Math.sqrt(Math.max(0.04, 1 - Math.pow(t / 0.98, 2))) : 0.98 * Math.sqrt(Math.max(0.04, 1 - Math.pow(t / 0.62, 2))), L = []; for (let k = 0; k <= 8; k++) { const e = (k / 8 - 0.5) * 2 * half, w = 0.05 * sin(k * 1.7 + i * 2), x = h ? t + w : e, z = h ? e : t + w; L.push([x, top(x, z) + 0.012, z]); } b.tube(L, 0.007, 3, i % 4 ? NET : 0x5a8c7d, { caps: false, clean: true }); }
+    for (let i = 0; i < 18; i++) { const h = i < 11, t = h ? (i / 10 - 0.5) * 1.8 : ((i - 11) / 6 - 0.5) * 1.1, half = h ? 0.62 * Math.sqrt(Math.max(0.04, 1 - Math.pow(t / 0.98, 2))) : 0.98 * Math.sqrt(Math.max(0.04, 1 - Math.pow(t / 0.62, 2))), L = []; for (let k = 0; k <= 6; k++) { const e = (k / 6 - 0.5) * 2 * half, w = 0.05 * sin(k * 1.7 + i * 2), x = h ? t + w : e, z = h ? e : t + w; L.push([x, top(x, z) + 0.012, z]); } b.tube(L, 0.007, 3, i % 4 ? NET : 0x5a8c7d, { caps: false, clean: true }); }
     for (let i = 0; i < 9; i++) { const a = i * 0.72 + 0.3 * R(i, 5), c = cos(a), q = sin(a), l = 0.10 + 0.13 * R(i, 6), w = 0.16; b.tube([[(c - q * w) * 0.90, 0.02, (q + c * w) * 0.56], [c * (0.94 + l), 0.012, q * (0.60 + l)], [(c + q * w) * 0.90, 0.02, (q - c * w) * 0.56]], 0.007, 3, i % 2 ? NET : 0x5a8c7d, { caps: false, clean: true }); }
-    const line = []; for (let i = 0; i <= 26; i++) { const a = i * 0.52, d = 0.30 + 0.016 * i, x = cos(a) * d, z = sin(a) * d * 0.62; line.push([x, top(x, z) + 0.03, z]); } b.tube(line, 0.009, 4, 0x9a8659, CL); for (let i = 1; i < 26; i += 2) { const p = line[i], q = line[i + 1]; b.at(p[0], p[1] + 0.012, p[2], 0, Math.atan2(q[0] - p[0], q[2] - p[2]), 0); b.blob(7, 5, function (x, y, z) { return [x * 0.045, y * 0.045, z * 0.068]; }, i % 5 ? 0xc05a26 : 0xd9d3c0, 0, 0, 0, 0, 0, 0, CL); b.back(); } b.back();
+    const line = []; for (let i = 0; i <= 26; i++) { const a = i * 0.52, d = 0.30 + 0.016 * i, x = cos(a) * d, z = sin(a) * d * 0.62; line.push([x, top(x, z) + 0.03, z]); } b.tube(line, 0.009, 4, 0x9a8659, CL); for (let i = 1; i < 26; i += 3) { const p = line[i], q = line[i + 1]; b.at(p[0], p[1] + 0.012, p[2], 0, Math.atan2(q[0] - p[0], q[2] - p[2]), 0); b.blob(6, 4, function (x, y, z) { return [x * 0.05, y * 0.05, z * 0.072]; }, i % 5 ? 0xc05a26 : 0xd9d3c0, 0, 0, 0, 0, 0, 0, CL); b.back(); } b.back();
     b.at(-1.0, 0, 0.95); coil(b, 0.22, 4, 0xa08d60); b.back();
   };
   /* HERRING GULLS, standing about as if they paid for it. */
@@ -481,24 +503,26 @@
     for (const s of [-1, 1]) { b.box(0.30, 0.02, 0.40, 0x4b5052, s * 0.36, 0.62, -0.05, 0, 0, 0, GV); b.rod(s * 0.18, 0.95, -0.30, s * 0.26, 1.28, -0.22, 0.010, 5, IR2, GV); b.blob(6, 5, function () { return 0.022; }, 0x17181a, s * 0.262, 1.29, -0.22, 0, 0, 0, PL); } b.box(0.10, 0.05, 0.66, IR2, 0, 0.56, -1.22, 0, 0, 0, IR); b.cyl(0.018, 0.018, 0.14, 7, 0x8d9294, 0, 0.59, -1.48, 0, 0, 0, GV);
   };
   /* BALES, stacked as a stack stands: bound, the ends cut, the sides rough, straw working out of them. */
-  const bale = function (b, w, h, d, s) { const f = function (q) { return Math.sign(q) * Math.pow(Math.abs(q), 0.30); }; b.blob(12, 7, function (x, y, z) { const m = Math.max(Math.abs(x), Math.abs(y), Math.abs(z)) || 1, n = 1 + 0.035 * sin(x * 13 + s) * sin(z * 11 + y * 9) , c = Math.abs(Math.abs(x) - 0.42) < 0.10 ? 0.96 : 1; return [f(x / m * 0.999) * w / 2 * n, f(y / m) * h / 2 * n * c, f(z / m) * d / 2 * n * c]; }, function (x, y, z) { return mix(0xc7a95c, 0x9c7f3f, R(Math.round(x * 14) + Math.round(y * 14) * 5 + Math.round(z * 14) * 11, s)); }, 0, h / 2, 0, 0, 0, 0, CL); for (const e of [-1, 1]) { b.box(0.012, h * 0.985, d * 0.985, 0x8a4a30, e * w * 0.21, h / 2, 0, 0, 0, 0, CL); } for (let i = 0; i < 5; i++) { const e = i % 2 ? 1 : -1; b.rod((R(i, s) - 0.5) * w * 0.9, R(i, s + 1) * h, e * d * 0.47, (R(i, s) - 0.5) * w, R(i, s + 1) * h - 0.03, e * (d * 0.5 + 0.05), 0.003, 3, 0xcdb167, CL); } };
+  const bale = function (b, w, h, d, s, loose) { const f = function (q) { return Math.sign(q) * Math.pow(Math.abs(q), 0.30); }; b.blob(12, 7, function (x, y, z) { const m = Math.max(Math.abs(x), Math.abs(y), Math.abs(z)) || 1, n = 1 + 0.035 * sin(x * 13 + s) * sin(z * 11 + y * 9) , c = Math.abs(Math.abs(x) - 0.42) < 0.10 ? 0.96 : 1; return [f(x / m * 0.999) * w / 2 * n, f(y / m) * h / 2 * n * c, f(z / m) * d / 2 * n * c]; }, function (x, y, z) { return mix(0xc7a95c, 0x9c7f3f, R(Math.round(x * 14) + Math.round(y * 14) * 5 + Math.round(z * 14) * 11, s)); }, 0, h / 2, 0, 0, 0, 0, CL); for (const e of [-1, 1]) { b.box(0.012, h * 0.985, d * 0.985, 0x8a4a30, e * w * 0.21, h / 2, 0, 0, 0, 0, CL); } for (let i = 0; i < (loose || 5); i++) { const e = i % 2 ? 1 : -1; b.rod((R(i, s) - 0.5) * w * 0.9, R(i, s + 1) * h, e * d * 0.47, (R(i, s) - 0.5) * w, R(i, s + 1) * h - 0.03, e * (d * 0.5 + 0.05), 0.003, 3, 0xcdb167, CL); } };
   X.bale = function (b, o) { bale(b, 1.06, 0.45, 0.50, o.n || 0); };
-  X.bales = function (b, o) { let k = o.n || 0; for (let j = 0; j < 3; j++) for (let i = 0; i < 4 - j; i++) for (const z of [-0.5, 0.5]) { b.at((i - (3 - j) / 2) * 1.10 + (R(k, 3) - 0.5) * 0.06, j * 0.445, z * 0.98, 0, (R(k, 4) - 0.5) * 0.05, 0); bale(b, 1.07, 0.45, 0.92, k++); b.back(); } straws(b, 170, 2.6, 1.5, 7, 0xc7a95c); };
+  X.bales = function (b, o) { let k = o.n || 0; for (let j = 0; j < 3; j++) { const from = b.P.length, x = (4 - j) * 0.55 - 0.16, y = j * 0.445; for (let i = 0; i < 4 - j; i++) for (const z of [-0.5, 0.5]) { b.at((i - (3 - j) / 2) * 1.10 + (R(k, 3) - 0.5) * 0.06, j * 0.445, z * 0.98, 0, (R(k, 4) - 0.5) * 0.05, 0); bale(b, 1.07, 0.45, 0.92, k++, 2); b.back(); } b.hide(from, [[-x, y - 0.1, -0.82, x, y + 0.39, 0.82]].concat(j < 2 ? [[-x + 0.55, y, -0.82, x - 0.55, y + 0.6, 0.82]] : []), true); b.box(x * 2 - 0.1, 0.40, 1.60, 0x5d4a26, 0, y + 0.20, 0, 0, 0, 0, CL); } straws(b, 100, 2.6, 1.5, 7, 0xc7a95c); };
+  X.bales.plain = { err: 0.08, reach: 1.2, r: 2.5, y: 0.65, parts: [0, 1, 2].map(function (j) { return { box: [(4 - j) * 1.10 - 0.04, 0.44, 1.88], at: [0, 0.225 + j * 0.445, 0], hex: j === 1 ? 0xa88c4a : 0xb1954f }; }) };
   /* A ROUND BALE, 1.4 m by 1.5, as the baler dropped it: settled flat where it lies, its ends in the coil it was rolled in, net and
      twine round it, straw working out. Its axis along x. */
   X.roundBale = function (b) {
-    const HAY = 0xb0904c, N = 26, RR = 0.72, H2 = 0.75, at = function (a, r, x) { const y = cos(a) * r * 0.985, q = Math.max(0, -y - 0.60); return [x, 0.66 + Math.max(-0.655, y + q * 0.5), sin(a) * r * (1 + q * 0.5)]; };
+    const HAY = 0xb0904c, N = 20, RR = 0.72, H2 = 0.75, at = function (a, r, x) { const y = cos(a) * r * 0.985, q = Math.max(0, -y - 0.60); return [x, 0.66 + Math.max(-0.655, y + q * 0.5), sin(a) * r * (1 + q * 0.5)]; };
     // (rows in pairs: a hand's breadth of straw, lying the way it was rolled, then a cord of the net)
-    const V = [0]; for (let k = 0; k < 13; k++) { const c = (k + 0.5) / 13; V.push(c - 0.0045, c + 0.0045); } V.push(1);
+    const V = [0]; for (let k = 0; k < 9; k++) { const c = (k + 0.5) / 9; V.push(c - 0.0045, c + 0.0045); } V.push(1);
     b.cloth(N, V.length - 1, function (u, v) { const a = u * TAU, k = Math.round(v * (V.length - 1)), x = (V[k] - 0.5) * 2 * H2, e = Math.pow(Math.abs(x) / H2, 9), cord = k > 0 && k < V.length - 1; return at(a, RR * (1 - 0.075 * e) + 0.012 * sin(a * 9 + x * 5) + 0.008 * sin(a * 23 - x * 17) - (cord ? 0.007 : 0), x); },
-      function (u, v) { const k = Math.floor(v * (V.length - 1)); if (k % 2) return 0xd8d2bc; const c = Math.floor(u * N / 3 + R(k, 4) * 3); return dim(HAY, 0.84 + 0.26 * R(c * 17 + k, 8)); }, { clean: true, back: false, hard: true });
+      function (u, v) { const k = Math.floor(v * (V.length - 1)); if (k % 2) return 0xd8d2bc; const c = Math.floor(u * 8 + R(k, 4) * 3); return dim(HAY, 0.84 + 0.26 * R(c * 17 + k, 8)); }, { clean: true, back: false, hard: true });
     // the net's other cords, on the slant between those
-    for (let i = 0; i < 14; i++) { const a0 = i / 14 * TAU, s = i % 2 ? 1 : -1, L = []; for (let k = 0; k <= 5; k++) { const x = (k / 5 - 0.5) * 2 * H2 * 0.97, a = a0 + s * k * 0.21, p = at(a, RR + 0.004 + 0.012 * sin(a * 9 + x * 5) + 0.008 * sin(a * 23 - x * 17), x); L.push(p); } b.tube(L, 0.0035, 3, 0xd8d2bc, { clean: true, caps: false }); }
+    if (!b.phone) for (let i = 0; i < 10; i++) { const a0 = i / 10 * TAU, s = i % 2 ? 1 : -1, L = []; for (let k = 0; k <= 4; k++) { const x = (k / 4 - 0.5) * 2 * H2 * 0.97, a = a0 + s * k * 0.26, p = at(a, RR + 0.004 + 0.012 * sin(a * 9 + x * 5) + 0.008 * sin(a * 23 - x * 17), x); L.push(p); } b.tube(L, 0.0035, 3, 0xd8d2bc, { clean: true, caps: false }); }
     // the ends: a coil, each turn a little prouder or deeper than the last
-    for (const e of [-1, 1]) b.cloth(20, 13, function (u, v) { const a = -u * TAU * e, k = Math.round(v * 13); return at(a, RR * 0.93 * Math.max(0, v - 0.02 * sin(a * 3 + k)), e * (H2 - 0.02 + 0.02 * v + (k % 2 ? 0.012 : 0))); }, function (u, v) { const k = Math.floor(v * 13), c = Math.floor(u * N / 2 + R(k, 6) * 2); return dim(HAY, (k % 2 ? 0.94 : 0.66) + 0.24 * R(c * 13 + k, 9)); }, { clean: true, back: false, hard: true });
-    if (!b.phone) for (let i = 0; i < 90; i++) { const a = R(i, 1) * TAU, end = i % 3 === 0, x = end ? (i % 2 ? 1 : -1) * H2 * 0.985 : (R(i, 2) - 0.5) * 1.4, r = end ? 0.15 + R(i, 3) * 0.5 : RR, p = at(a, r, x); if (p[1] < 0.06) continue; const l = 0.05 + R(i, 4) * 0.09, q = at(a + (R(i, 5) - 0.5) * 0.5, r + (end ? 0 : l * 0.5), x + (end ? Math.sign(x) * l * 0.6 : (R(i, 6) - 0.5) * l * 2)); b.rod(p[0], p[1], p[2], q[0], q[1] - 0.01, q[2], 0.0028, 3, dim(0xcdb26c, 0.9 + 0.2 * R(i, 7)), { clean: true, caps: false }); }
-    straws(b, 110, 1.15, 0.95, 11, 0xc7a95c);
+    for (const e of [-1, 1]) b.cloth(16, 9, function (u, v) { const a = -u * TAU * e, k = Math.round(v * 9); return at(a, RR * 0.93 * Math.max(0, v - 0.02 * sin(a * 3 + k)), e * (H2 - 0.02 + 0.02 * v + (k % 2 ? 0.012 : 0))); }, function (u, v) { const k = Math.floor(v * 9), c = Math.floor(u * 12 + R(k, 6) * 2); return dim(HAY, (k % 2 ? 0.94 : 0.66) + 0.24 * R(c * 13 + k, 9)); }, { clean: true, back: false, hard: true });
+    if (!b.phone) for (let i = 0; i < 48; i++) { const a = R(i, 1) * TAU, end = i % 3 === 0, x = end ? (i % 2 ? 1 : -1) * H2 * 0.985 : (R(i, 2) - 0.5) * 1.4, r = end ? 0.15 + R(i, 3) * 0.5 : RR, p = at(a, r, x); if (p[1] < 0.06) continue; const l = 0.05 + R(i, 4) * 0.09, q = at(a + (R(i, 5) - 0.5) * 0.5, r + (end ? 0 : l * 0.5), x + (end ? Math.sign(x) * l * 0.6 : (R(i, 6) - 0.5) * l * 2)); b.rod(p[0], p[1], p[2], q[0], q[1] - 0.01, q[2], 0.0028, 3, dim(0xcdb26c, 0.9 + 0.2 * R(i, 7)), { clean: true, caps: false }); }
+    straws(b, b.phone ? 30 : 70, 1.15, 0.95, 11, 0xc7a95c);
   };
+  X.roundBale.plain = { err: 0.06, reach: 1.4, r: 1.05, y: 0.67, parts: [{ tube: [0.70, 1.48], at: [0, 0.67, 0], turn: [0, 0, HP], hex: 0xa98b4b }] };
   /* A CAMP FIRE: a ring of field stones black on their inner sides, a bed of ash, split logs burnt through in the middle and
      leaning together. The flames are the owner's (city/drumfire.js). o.pot: a tripod of poles and a kettle hung from it. */
   X.campfire = function (b, o) {
@@ -530,9 +554,9 @@
   /* WHAT A SCRAPPER PICKS THROUGH, 1.2 m across: a drum on its side, a rusted sheet slumped over it, a tyre, pipe, half a pallet. */
   X.scrapPile = function (b) {
     const RS = [0x7d4a2c, 0x5a3422, 0x93592f];
-    b.at(0.40, 0.20, -0.20, 0, 0.12, HP, 0.68); X.drum(b, { hex: 0x3f5c74, rust: 0.95, n: 9 }); b.back(); tyre(b, -0.34, 0.085, 0.36, 0.29, 0.17, { n: 14, ry: 0.4 });
+    b.at(0.40, 0.20, -0.20, 0, 0.12, HP, 0.68); X.drum(b, { hex: 0x3f5c74, rust: 0.95, n: 9 }); b.back(); tyre(b, -0.34, 0.085, 0.36, 0.29, 0.17, { n: 11, ry: 0.4 });
     // a roofing sheet, its foot on the ground and its back over the drum, bent where it lies on it
-    b.cloth(6, 21, function (u, v) { const x = -0.62 + 1.12 * u, y = u < 0.72 ? 0.012 + u * 0.565 : 0.419 + 0.02 * sin((u - 0.72) * 9) - Math.pow(u - 0.72, 2) * 0.9; return [x, y + 0.012 * sin(v * 7 * TAU), 0.08 - v * 0.56 - 0.05 * u]; }, function (u, v) { const q = R(Math.floor(u * 6) + Math.floor(v * 21) * 7, 3), e = Math.min(u, 1 - u, v, 1 - v); return q < 0.42 + (e < 0.12 ? 0.35 : 0) ? RS[Math.floor(q * 97) % 3] : dim(0x8b9092, 0.86 + 0.2 * R(Math.floor(v * 7), 5)); }, { clean: true, hard: true, thick: 0.003, g: 0.2 });
+    b.cloth(4, 21, function (u, v) { const x = -0.62 + 1.12 * u, y = u < 0.72 ? 0.012 + u * 0.565 : 0.419 + 0.02 * sin((u - 0.72) * 9) - Math.pow(u - 0.72, 2) * 0.9; return [x, y + 0.012 * sin(v * 7 * TAU), 0.08 - v * 0.56 - 0.05 * u]; }, function (u, v) { const q = R(Math.floor(u * 6) + Math.floor(v * 21) * 7, 3), e = Math.min(u, 1 - u, v, 1 - v); return q < 0.42 + (e < 0.12 ? 0.35 : 0) ? RS[Math.floor(q * 97) % 3] : dim(0x8b9092, 0.86 + 0.2 * R(Math.floor(v * 7), 5)); }, { clean: true, hard: true, thick: 0.003, g: 0.2 });
     // half a pallet stood against the drum's front
     b.at(0.52, 0.262, 0.165, 0.95, 0, 0); for (let i = 0; i < 5; i++) if (i !== 2) b.box(0.088, 0.018, i === 4 ? 0.40 : 0.62, rough(0x93815f, i), -0.18 + i * 0.1, 0, i === 4 ? -0.1 : 0, 0, 0, 0, WD); for (const z of [-0.26, 0.26]) b.box(0.46, 0.075, 0.045, rough(0x7a6548, 9), 0, -0.047, z, 0, 0, 0, WD); b.back();
     // pipe, angle iron and a bar thrown across the front
@@ -540,11 +564,12 @@
     b.tube([[0.74, 0.02, -0.46], [0.78, 0.02, -0.05], [0.80, 0.06, 0.16], [0.79, 0.30, 0.18]], 0.016, 7, 0xa9693c, { g: G.brass });
     // a wheel rim, a cog, a coil of fence wire, a paint tin, a bucket
     b.lathe([[0.17, 0], [0.19, 0.01], [0.17, 0.03], [0.17, 0.10], [0.19, 0.12], [0.175, 0.125], [0.155, 0.10], [0.155, 0.06], [0.05, 0.05], [0.03, 0.05]], 14, function (x, y, z) { return R(Math.round(x * 30), Math.round(z * 30)) < 0.5 ? 0x6b4530 : 0x7d8487; }, -0.32, 0.172, 0.35, 0.06, 0, 0.04, { g: 0.3, hard: true }); b.at(0.14, 0.02, 0.30, 0.12, 0.4, 0.3); b.lathe([[0.02, -0.012], [0.075, -0.012], [0.075, 0.012], [0.02, 0.012]], 10, 0x5c3a28, 0, 0, 0, 0, 0, 0, IR); for (let i = 0; i < 10; i++) { const a = i / 10 * TAU; b.box(0.022, 0.022, 0.022, 0x6b4530, cos(a) * 0.083, 0, sin(a) * 0.083, 0, -a, 0, IR); } b.back();
-    for (let i = 0; i < 4; i++) b.tor(0.105 - 0.006 * (i % 2), 0.005, 3, 14, TAU, i % 2 ? 0x8a8f91 : 0x74502f, -0.74 + 0.01 * i, 0.012 + 0.011 * i, 0.10 + 0.008 * (i % 3), HP + 0.05 * (i - 1.5), 0, 0, GV);
+    for (let i = 0; i < 3; i++) b.tor(0.105 - 0.006 * (i % 2), 0.006, 3, 11, TAU, i % 2 ? 0x8a8f91 : 0x74502f, -0.74 + 0.01 * i, 0.012 + 0.011 * i, 0.10 + 0.008 * (i % 3), HP + 0.05 * (i - 1.5), 0, 0, GV);
     b.lathe([[0.052, 0], [0.052, 0.115], [0.047, 0.113], [0.047, 0.02], [0, 0.02]], 10, function (x, y) { return y < 0.09 ? 0x8d9294 : 0xa63c30; }, -0.10, 0.052, 0.74, HP, 0, 0.7, { g: 0.4, hard: true }); b.lathe([[0.085, 0], [0.115, 0.20], [0.12, 0.205], [0.112, 0.20], [0.08, 0.012], [0, 0.012]], 12, function (x, y, z) { return R(Math.round(x * 20), Math.round(y * 20) + Math.round(z * 20) * 3) < 0.4 ? 0x6b3f28 : 0x8b9294; }, 0.80, 0.11, 0.46, HP + 0.12, 0.4, 0, { g: 0.3, hard: true });
     // the small stuff trodden in round it
     for (let i = 0; i < 26; i++) { const a = R(i, 4) * TAU, d = 0.55 + 0.45 * R(i, 5); b.box(0.03 + 0.08 * R(i, 1), 0.006 + 0.018 * R(i, 2), 0.02 + 0.04 * R(i, 3), [0x6d7276, 0x7d4a2c, 0x5a3422, 0x8a8f91, 0xa9693c][i % 5], cos(a) * d * 0.80, 0.008, 0.08 + sin(a) * d * 0.62, 0, R(i, 6) * 3, 0.15 * (R(i, 7) - 0.5), CL); }
   };
+  X.scrapPile.plain = { err: 0.06, reach: 0.6, r: 0.9, y: 0.25, parts: [{ tube: [0.20, 0.60], at: [0.40, 0.20, -0.20], turn: [0, 0.12, HP], hex: 0x6a4a36 }, { box: [1.12, 0.03, 0.56], at: [-0.06, 0.23, -0.20], turn: [0, 0, 0.36], hex: 0x7f7a74 }, { tube: [0.29, 0.17], at: [-0.34, 0.085, 0.36], hex: 0x232427 }, { box: [0.50, 0.40, 0.10], at: [0.52, 0.24, 0.17], turn: [-0.6, 0, 0], hex: 0x87765a }] };
   // ---------------------------------------------------------------- a man's load: 0.56 by 0.40, 0.37 high (frontier/goods.js carries them)
   const LW = 0.56, LD = 0.40, PINE = 0xb3905f;
   /* An open tray of thin sawn boards: two ends with a grip cut through, slats down the sides, a post in each corner. */

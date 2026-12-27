@@ -46,7 +46,7 @@
       const HP = CBZ.HOUSE_PARTS;
       if (!HP) return;
       const H = HP.begin(ctx, F);
-      const FH = H.FH, ST = H.ST, rTop = H.rTop, df = H.df;
+      const FH = H.FH, ST = H.ST, df = H.df;
       const set = H.pick(0x7c01, SETS);
       const body = H.tint(set[0], 0.08), trim = H.aged(set[1], 0.8), slate = set[2];
       const mat = ((body >> 16) & 255) - (body & 255) > 0x28 && H.hash(0x7c10) < 0.7 ? "brick" : "stucco";
@@ -54,6 +54,10 @@
       const iron = 0x26282a;
       const glass = F.glass(ctx, 0x1b232b);
       const mansard = ST >= 2 ? H.hash(0x7c02) < 0.72 : H.hash(0x7c02) < 0.4;
+      const cd = HP.clamp(H.unit * 0.055, 0.45, 0.75);         // how far the cornice flies
+      // where the cornice stands: on the shell's roof line, or as much higher as a low hip needs to pass over the shell's parapet
+      const cT = H.rTop + (mansard || ctx.grid || ctx.openRoof ? 0 : Math.max(0, H.PP - 0.09 - (cd + 0.05) * 0.36));
+      const mEave = Math.max(cd * 0.35, (H.PP - 0.14) / 3.4 + 0.08);             // (and the mansard's foot clears it)
       const SK = 0.06;
       const tall = ST >= 6;
 
@@ -75,7 +79,7 @@
 
       // ---- THE WALLS ----------------------------------------------------------------
       const corH = HP.clamp(FH * 0.24, 0.6, 1.0);            // the cornice's depth on the wall
-      const wallTop = rTop + 0.05;
+      const wallTop = cT + 0.05;
       if (ST >= 2) { H.skinAll(0.55, FH - 0.05, holes, H.free ? HP.shade(body, 0.7) : body, SK, { mat: "stucco", foot: true, eave: false }); H.skinAll(FH - 0.05, wallTop, holes, body, SK, { mat: mat, foot: false, eave: true }); }
       else H.skinAll(0.55, wallTop, holes, body, SK, { mat: mat, foot: true, eave: true });
       // a rusticated ground storey: courses of dressed stone, the joint sunk between them
@@ -89,7 +93,7 @@
         H.belt(k * FH - 0.05, k * FH + 0.13, holes, SK + 0.07, trim);
         H.belt(k * FH + 0.13, k * FH + 0.19, holes, SK + 0.04, trimD);
       }
-      H.quoins(0.55, rTop - corH - 0.1, 0.6, 0.34, SK + 0.05, trim, trimD);
+      H.quoins(0.55, cT - corH - 0.1, 0.6, 0.34, SK + 0.05, trim, trimD);
 
       // ---- WINDOW HOODS: segmental and bracketed cornice hoods, by floor ------------
       for (const op of holes) {
@@ -104,9 +108,8 @@
       }
 
       // ---- THE BRACKETED CORNICE ----------------------------------------------------
-      const cd = HP.clamp(H.unit * 0.055, 0.45, 0.75);         // how far it flies
-      const y0c = rTop - corH;
-      H.belt(y0c, rTop - 0.22, [], SK + 0.04, HP.shade(body, 0.95));     // the frieze
+      const y0c = cT - corH;
+      H.belt(y0c, cT - 0.22, [], SK + 0.04, HP.shade(body, 0.95));     // the frieze
       H.belt(y0c - 0.12, y0c, [], SK + 0.06, trim);
       for (const f of H.faces) {
         const n = Math.max(3, Math.round(f.span / 0.95));
@@ -114,7 +117,7 @@
           const t = -f.span / 2 + 0.25 + (f.span - 0.5) * i / n;
           for (const sg of [-1, 1]) {
             const tt = t + sg * 0.11;
-            const y1 = rTop - 0.22, hB = corH * 0.55, dB = cd * 0.75;
+            const y1 = cT - 0.22, hB = corH * 0.55, dB = cd * 0.75;
             if (H.free) {
               // a scroll sawn from a plank: deep under the eave, a foot down the wall
               const pr = [[0, y1], [dB, y1], [dB, y1 - 0.07], [dB * 0.62, y1 - hB * 0.42], [0.13, y1 - hB * 0.66], [0.1, y1 - hB], [0, y1 - hB]], sd = f.horiz ? [1, 0, 0] : [0, 0, 1];
@@ -127,13 +130,13 @@
           }
         }
       }
-      H.belt(rTop - 0.22, rTop - 0.08, [], SK + cd * 0.82, trim);
-      H.belt(rTop - 0.08, rTop + 0.06, [], SK + cd, trimD);
-      H.belt(rTop + 0.06, rTop + 0.14, [], SK + cd * 0.9, trim);
+      H.belt(cT - 0.22, cT - 0.08, [], SK + cd * 0.82, trim);
+      H.belt(cT - 0.08, cT + 0.06, [], SK + cd, trimD);
+      H.belt(cT + 0.06, cT + 0.14, [], SK + cd * 0.9, trim);
 
       // ---- THE ROOF -------------------------------------------------------------------
       const axis = df.horiz ? "x" : "z";
-      const rB = rTop + 0.14;
+      const rB = cT + 0.14;
       let topY;
       // a metro row or block (ctx.grid) is roofed by the fabric; only its
       // entrance is left to dress
@@ -143,14 +146,14 @@
         // the lower slope: near-vertical slate, bell-cast at the foot, sealing
         // the shell's parapet inside it
         const mh = HP.clamp(FH * 0.92, 2.5, 3.1);
-        const lower = H.roof({ kind: "hip", axis: axis, base: rB, pitch: 3.4, step: 0.15, eave: cd * 0.35, maxH: mh,
-          roof: slate, roof2: HP.shade(slate, 1.12), soffit: null, fascia: null, gutter: null, ridge: trimD, hipCaps: true });
+        const lower = H.roof({ kind: "hip", axis: axis, base: rB, pitch: 3.4, step: 0.15, eave: mEave, maxH: mh,
+          roof: slate, roof2: HP.shade(slate, 1.12), soffit: null, fascia: null, gutter: null, ridge: trimD, hipCaps: true, capMetal: true });
         const ru = lower.huTop, rv = lower.hvTop;
         const rect = axis === "x" ? { x0: -ru, x1: ru, z0: -rv, z1: rv } : { x0: -rv, x1: rv, z0: -ru, z1: ru };
         const yU = rB + Math.round(mh / 0.15) * 0.15;
         H.ab(rect.x0 - 0.1, rect.x1 + 0.1, yU, yU + 0.14, rect.z0 - 0.1, rect.z1 + 0.1, trim);       // the curb moulding
         const up = H.roof({ kind: "hip", axis: axis, rect: rect, base: yU + 0.14, pitch: 0.3, step: 0.1, eave: 0.0,
-          roof: HP.shade(slate, 0.92), roof2: HP.shade(slate, 0.85), ridge: iron });
+          roof: HP.shade(slate, 0.92), roof2: HP.shade(slate, 0.85), ridge: iron, capMetal: true });
         topY = up.top;
         // iron cresting round the curb
         for (const sx of [0, 1]) {
@@ -174,7 +177,7 @@
           const side = f.out;
           for (let i = 0; i < ops.length; i++) {
             if (ops.length > 2 && (i % 2) === 1 && f.s !== df.s) continue;
-            H.dormer({ base: rB, eave: cd * 0.35 }, along ? axis : (axis === "x" ? "z" : "x"), side, ops[i].t, 0.8, 1.2,
+            H.dormer({ base: rB, eave: mEave }, along ? axis : (axis === "x" ? "z" : "x"), side, ops[i].t, 0.8, 1.2,
               { cheek: trim, trim: trim, roof: slate, roof2: HP.shade(slate, 0.9), glass: glass },
               { pitch: 3.4, set: 0.12, dPitch: 0.75, kind: (i % 2) ? "hip" : "gable" });
           }
@@ -207,7 +210,7 @@
         }
       }
 
-      H.downpipes(SK, { y: rTop - 0.24, col: HP.shade(iron, 1.4) });
+      H.downpipes(SK, { y: cT - 0.24, col: HP.shade(iron, 1.4) });
       H.utilities(SK);
       entrance();
       function entrance() {

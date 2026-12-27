@@ -164,6 +164,9 @@
       H.solid(p.x - ex, p.z - ez, p.x + ex, p.z + ez, y1, y0);
     };
 
+    // a shared model on the deck, its front to the water
+    const stand = function (name, o, u, v, turn, y) { const p = at(u, v); H.prop(name, o, p.x, Y + (y || 0), p.z, ROT + Math.PI / 2 + (turn || 0)); };
+
     const segs = K.quay(H, line, function (p) { return { x: p.x - nx * D, z: p.z - nz * D }; }, { x: nx, z: nz }, { bollard: 10, minDepth: 8 });
     if (!segs.length) return;
     let lineMax = -Infinity; for (const p of line) lineMax = Math.max(lineMax, p.x);
@@ -185,8 +188,7 @@
       }
       const bp = at(u, -9);
       boat(bp.x, Y + 1.8, bp.z, ROT, 8, 2.8, C.hullBlue, false);          // hauled out, on its trailer
-      fbox(C.iron, u, Y + 0.35, -9, 7, 0.25, 2.2);                       // the trailer's frame
-      for (const sv of [-1.5, 1.5]) for (const su of [-1.2, 1.2]) fbox(C.iron, u + su, Y + 0.32, -9 + sv, 0.7, 0.64, 0.25);
+      stand("boatTrailer", null, u, -9);
       fsolid(u, -9, 9, 3.2, Y + 3);
     }
 
@@ -338,22 +340,12 @@
     {
       for (const s of [[8, -4], [-30, -6], [44, -18], [-52, -10]]) {
         const n = 3 + (Math.abs(Math.round(s[0] * 7 + s[1] * 3)) % 3);
-        for (let k = 0; k < n; k++) fbox(C.timber, s[0] + (k % 2) * 1.3, Y + 0.4 + Math.floor(k / 2) * 0.8, s[1], 1.2, 0.8, 1.2);
-        fsolid(s[0] + 0.6, s[1], 1.4, 2.6, Y + 1.6);
+        for (let k = 0; k < n; k++) stand("crate", { w: 1.1, h: 0.74, d: 1.1, n: k % 3, mark: k % 2 ? "" : "SKERRY" }, s[0] + (k % 2) * 1.24, s[1], (k % 3 - 1) * 0.07, Math.floor(k / 2) * 0.74);
+        fsolid(s[0] + 0.62, s[1], 1.2, 2.4, Y + (n > 4 ? 2.2 : 1.5));
       }
-      if (!LITE) {
-        for (const nu of [4, -24, 50]) {                                                  // the nets, heaped by the edge
-          fbox(C.net, nu, Y + 0.25, -4, 2.2, 0.5, 3.2);
-          fbox(C.net, nu + 0.2, Y + 0.6, -3.6, 1.4, 0.35, 1.8);
-        }
-        for (let k = 0; k < 8; k++) fbox(C.iron, uR - 34 + (k % 4) * 0.9, Y + 0.3 + Math.floor(k / 4) * 0.6, -14, 0.6, 0.6, 0.8);   // the pots
-        for (const lu of [-60, -20, 20, 58]) {                                            // the quay lamps
-          fbox(C.iron, lu, Y + 3, -3, 0.18, 6, 0.18);
-          fbox(C.iron, lu, Y + 6, -2.4, 1.4, 0.12, 0.12);
-          fbox(C.white, lu, Y + 5.85, -1.8, 0.3, 0.18, 0.5);
-          fsolid(lu, -3, 0.3, 0.3, Y + 6);
-        }
-      }
+      for (const nu of [4, -24, 50]) { stand("nets", null, nu, -4, Math.PI); fsolid(nu, -4, 0.9, 3.9, Y + 1.9); }
+      stand("pots", null, uR - 33, -14); fsolid(uR - 33, -14, 0.6, 3.2, Y + 1.4); stand("fishboxes", { n: 2 }, 11, -4.5); fsolid(11, -4.5, 0.6, 2.7, Y + 0.6);
+      for (const lu of [-60, -20, 20, 58]) { stand("mast", null, lu, -3); fsolid(lu, -3, 0.3, 0.3, Y + 6); }
     }
 
     // Multi-station lofted coastal fishing boat / trawler: flared hull with
