@@ -109,7 +109,7 @@ function begin(asBench) {
      goes up by `bounce` and its sky half is held where it was, so everything
      facing up (the ground itself) stays as it is and everything standing on it
      gets the light off it. Pale sand and snow give back the most. */
-  const PLACE = SKY[SET.map] || SKY.dunes, BOUNCE = { dunes: 2.6, snow: 1.9, grass: 2, forest: 1.8, arena: 1.8, water: 1 };
+  const PLACE = CBZ.npcwar.sky.place(SKY[SET.map] || SKY.dunes), BOUNCE = { dunes: 2.6, snow: 1.9, grass: 2, forest: 1.8, arena: 1.8, water: 1 };
   const kB = BOUNCE[SKY[SET.map] ? SET.map : "dunes"] || 2, LT = PLACE.lights;
   if (kB !== 1 && THREE.Color) {
     const hemi0 = LT.hemi, sky0 = LT.skyColor != null ? LT.skyColor : 0xbcd7f0;
@@ -117,11 +117,12 @@ function begin(asBench) {
   }
   CBZ.micro.boot(PLACE);
   CBZ.micro.pauseKey = null;                       // the clock is ours (Space)
-  sunRig((SKY[SET.map] || SKY.dunes).sunDir);
+  sunRig(PLACE.sunDir);
   if (!CBZ.groundAt) CBZ.groundAt = function (x, z) { return MAP ? MAP.groundAt(x, z) : 0; };
 
   MAP = buildMap(SET.map);
   fillLight(PLACE, SKY[SET.map] ? SET.map : "dunes");
+  CBZ.npcwar.sky.start();                         // (the hour and the weather: conditions.js)
   CBZ.npcwar.camoLift = { dunes: 1.6, snow: 1.3, city: 1.3 }[SKY[SET.map] ? SET.map : "dunes"] || 1;      // men.js liftCamo
   HOST = CBZ.battleHost.fromArena(MAP, CBZ.micro, CBZ.scene);
   STORE = CBZ.battleStore.create(Math.max(1024, SET.redN + SET.blueN));
@@ -133,7 +134,7 @@ function begin(asBench) {
   if (Q.get("settle") !== "0") CBZ.studio.settle(CBZ.scene);
   // the walkable map, once, off the colliders the ground just registered
   navBuild(MAP.cx, MAP.cz, { city: 330, island: 340, field: 540, arena: 150, dunes: 220, snow: 220, grass: 220, forest: 220, water: 200 }[SET.map] || 260);
-  AIR.on = SET.redS !== "none" || SET.blueS !== "none";
+  AIR.on = /bomber|nuke/.test(SET.redS + SET.blueS);
   // WHO HOLDS (ORDERS): the outnumbered men
   ORDER.red = ORDER.blue = "advance";
   if (!asBench && Q.get("hold") !== "0") {      // ?hold=0: the old meeting engagement, always
@@ -254,15 +255,14 @@ function urlLens() {
 const FILL = { dunes: 0.75, snow: 0.6, grass: 0.45, forest: 0.4, arena: 0.4, city: 0.45 };       // a share of the sun's own strength
 function landOnly(mat) {
   if (!mat || mat.userData.landOnly) return mat;
-  mat.userData.landOnly = true;
-  const prev = mat.onBeforeCompile, chunk = THREE.ShaderChunk && THREE.ShaderChunk.lights_fragment_begin;
+  mat.userData.landOnly = mat.userData.progKey = true;                 // (progKey: weather.js keeps this key under its coat)
+  const prev = mat.onBeforeCompile, k0 = mat.customProgramCacheKey ? mat.customProgramCacheKey() : "", chunk = THREE.ShaderChunk && THREE.ShaderChunk.lights_fragment_begin;
   if (typeof chunk !== "string") return mat;
   mat.onBeforeCompile = function (sh, r) {
     if (prev) prev.call(this, sh, r);
     sh.fragmentShader = sh.fragmentShader.replace("#include <lights_fragment_begin>", chunk.replace(/\bNUM_DIR_LIGHTS\b/g, "1"));
   };
-  const key = mat.customProgramCacheKey ? mat.customProgramCacheKey.bind(mat) : null;
-  mat.customProgramCacheKey = function () { return (key ? key() : "") + "|land"; };
+  mat.customProgramCacheKey = function () { return k0 + "|land"; };
   mat.needsUpdate = true;
   return mat;
 }
@@ -272,7 +272,7 @@ function fillLight(place, id) {
   CBZ.scene.traverse(function (o) { const L = o.isMesh && (Array.isArray(o.material) ? o.material : [o.material]); if (L) for (let i = 0; i < L.length; i++) if (L[i] && L[i].userData && L[i].userData.land) landOnly(L[i]); });
   CBZ.npcwar.landOnly = landOnly;                 // (a crater's own ground is made when it is dug: arenas/ground.js)
   const l = Math.hypot(d[0], d[2]) || 1;
-  const f = new THREE.DirectionalLight(id === "snow" ? 0xe8f0ff : id === "dunes" ? 0xffe6c6 : 0xf2efdc, sun.intensity * k);
+  const f = new THREE.DirectionalLight(place.fill || (id === "snow" ? 0xe8f0ff : id === "dunes" ? 0xffe6c6 : 0xf2efdc), place.fillI || sun.intensity * k);
   f.name = "fill";
   f.position.set(-d[0] / l * 100, 14, -d[2] / l * 100);      // (its target is the origin: a direction, not a place)
   f.updateMatrixWorld(); f.target.updateMatrixWorld();
@@ -295,6 +295,7 @@ function sunRig(dir) {
   if (dir) v.fromArray(dir);
   v.normalize();
   CBZ.npcwar.sunDir = v;
+  const aim = v;
   const D = 700;
   let lastSpan = 0;
   /* THE BUG THAT HID EVERY SHADOW ON THIS PAGE. studio.settle() freezes the
@@ -308,7 +309,7 @@ function sunRig(dir) {
   sun.target.userData.dynamic = true;
   sun.target.matrixAutoUpdate = true;
   CBZ.micro.onFrame(function () {
-    const f = cam.focus;
+    const f = cam.focus, v = CBZ.npcwar.sky.key || aim;      // (a flare has the light while it burns)
     sun.position.set(f.x + v.x * D, f.y + v.y * D, f.z + v.z * D);
     sun.target.position.set(f.x, f.y, f.z);
     sun.target.updateMatrix();
@@ -337,16 +338,17 @@ function sunRig(dir) {
        THE CLOUDS: a low sheet of fair weather cumulus and a high thin cirrus combed along the
        wind, seen in perspective on two planes overhead: bright on the sun's side, grey below,
        lost in the haze before they reach the horizon. How much of each is the place's own. */
-    const CL = { dunes: [0.0, 0.5], snow: [0.3, 0.75], grass: [0.56, 0.35], forest: [0.5, 0.3], water: [0.6, 0.4], island: [0.55, 0.35] }[SET.map] || [0.45, 0.4];
+    const LK = CBZ.npcwar.sky.look, CL = LK.cover || { dunes: [0.0, 0.5], snow: [0.3, 0.75], grass: [0.56, 0.35], forest: [0.5, 0.3], water: [0.6, 0.4], island: [0.55, 0.35] }[SET.map] || [0.45, 0.4];
     const U = dome.material.uniforms;
     U.sunDir = { value: v.clone() }; U.cloud = { value: new THREE.Vector3(CL[0], CL[1], 0) };
     U.deep = { value: SET.map === "water" ? 1 : 0 };
+    U.sunCol = { value: new THREE.Vector3().fromArray(LK.sun) }; U.cldCol = { value: new THREE.Vector3().fromArray(LK.cloud) }; U.hour = { value: new THREE.Vector3().fromArray(LK.hour) };
     dome.renderOrder = 900;
     dome.onBeforeRender = function () { U.cloud.value.z = (CBZ.now ? CBZ.now : performance.now() * 0.001) % 36000; };
     dome.material.vertexShader =
       "varying vec3 vW;void main(){vW=position;vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.0);gl_Position=vec4(p.xy,p.w*0.999999,p.w);}";
     dome.material.fragmentShader =
-      "uniform vec3 topColor;uniform vec3 bottomColor;uniform float offset;uniform float exponent;uniform vec3 sunDir;uniform vec3 cloud;uniform float deep;" +
+      "uniform vec3 topColor;uniform vec3 bottomColor;uniform float offset;uniform float exponent;uniform vec3 sunDir;uniform vec3 cloud;uniform float deep;uniform vec3 sunCol;uniform vec3 cldCol;uniform vec3 hour;" +
       "varying vec3 vW;" +
       "float sH(vec2 p){vec3 q=fract(vec3(p.xyx)*0.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}" +
       "float sN(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*f*(f*(f*6.0-15.0)+10.0);return mix(mix(sH(i),sH(i+vec2(1,0)),f.x),mix(sH(i+vec2(0,1)),sH(i+vec2(1,1)),f.x),f.y);}" +
@@ -355,20 +357,23 @@ function sunRig(dir) {
       "float cum(vec2 p){float b=sN(p*0.55+4.0)*0.5+sN(p*1.3)*0.5;float d=sF(p*2.2+vec2(3.0,9.0));return b*0.62+d*0.5-0.02;}" +
       "void main(){vec3 dir=normalize(vW);float h=normalize(dir*9000.0+vec3(0.0,offset,0.0)).y;" +
       "vec3 col=mix(bottomColor,topColor,pow(max(h,0.0),exponent));" +
-      "float s=max(dot(dir,sunDir),0.0);vec3 glow=vec3(1.0,0.66,0.36)*(pow(s,6.0)*0.32+pow(s,48.0)*0.5)*(1.0-max(h,0.0)*0.6);" +
+      "float s=max(dot(dir,sunDir),0.0);vec3 glow=sunCol*hour.x*(pow(s,6.0)*0.32+pow(s,48.0)*0.5)*(1.0-max(h,0.0)*0.6);" +
       "float disc=smoothstep(0.9993,0.9997,s);float veil=0.0;" +
       "if(dir.y>0.012){float far=smoothstep(0.02,0.2,dir.y);float t=cloud.z;" +
       // cirrus: long combed fibres, curling
       "vec2 q=dir.xz/(dir.y+0.09)*0.62+vec2(t*0.0007,0.0);q+=0.35*vec2(sN(q*0.9),sN(q*0.9+7.0));" +
       "float ci=sF(vec2(q.x*0.75+q.y*0.3,q.y*3.4-q.x*0.8))*sF(q*0.8+21.0)*2.4;ci=smoothstep(0.52,1.05,ci)*cloud.y*far;" +
-      "col=mix(col,mix(bottomColor*1.1,vec3(1.0),0.55),ci*0.75);veil=ci*0.5;" +
+      "col=mix(col,mix(bottomColor*1.1,cldCol,0.55),ci*0.75);veil=ci*0.5;" +
       // cumulus
       "if(cloud.x>0.01){vec2 p=dir.xz/(dir.y+0.05)*0.9+vec2(t*0.0022,t*0.0009);float c=cum(p),th=0.86-cloud.x*0.5;" +
       "float d=smoothstep(th,th+0.13,c);if(d>0.002){float up=cum(p+sunDir.xz*0.11+vec2(0.02));" +
       "float lit=clamp(0.62+(c-up)*3.4,0.0,1.0);float thick=smoothstep(th+0.02,th+0.3,c);" +
-      "vec3 cc=mix(mix(topColor,vec3(0.62,0.65,0.7),0.72),vec3(1.0,0.985,0.96),lit*(1.0-thick*0.42));cc+=vec3(1.0,0.8,0.55)*pow(s,14.0)*(1.0-thick)*0.5;" +
+      "vec3 cc=mix(mix(topColor,vec3(0.62,0.65,0.7),0.72),vec3(1.0,0.985,0.96),lit*(1.0-thick*0.42));cc=cc*cldCol+sunCol*hour.x*vec3(1.0,1.2,1.5)*pow(s,14.0)*(1.0-thick)*0.5;" +
       "cc=mix(bottomColor*1.04,cc,smoothstep(0.03,0.3,dir.y));col=mix(col,cc,d*far*0.96);veil=max(veil,d*far*0.92);}}}" +
-      "col+=glow*(1.0-veil*0.75);col=mix(col,vec3(1.0,0.95,0.84)*2.2,disc*(1.0-veil));" +
+      // the stars: one to a cell of the sky, few of them bright, none through cloud or down in the haze
+      "if(hour.y>0.01&&dir.y>0.0){vec3 sp=dir*150.0,sc=floor(sp);float r=sH(sc.xy+sc.z*17.31);if(r>0.972){vec3 off=fract(sp)-0.5;float b=(r-0.972)/0.028;" +
+      "float tw=0.8+0.2*sin(cloud.z*3.0+r*900.0);col+=mix(vec3(0.75,0.85,1.0),vec3(1.0,0.9,0.75),fract(r*413.0))*smoothstep(0.42,0.0,length(off))*(0.12+0.9*b*b*b)*tw*hour.y*(1.0-veil)*smoothstep(0.02,0.35,dir.y);}}" +
+      "col+=glow*(1.0-veil*0.75);col=mix(col,mix(vec3(1.0,0.95,0.84),sunCol+vec3(0.4),0.5)*2.2*max(hour.z,0.4),disc*step(0.01,hour.z)*(1.0-veil));" +
       // over the sea there is no sky below the horizon: there is the deep, and the water is painted over it
       "if(deep>0.5)col=mix(col,vec3(0.03,0.115,0.16),smoothstep(0.0,-0.02,dir.y));" +
       "gl_FragColor=vec4(col,1.0);}";
