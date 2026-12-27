@@ -61,6 +61,7 @@
     "tesla-3": { kotori: "i4", adler: "i4" }, "tesla-s": { bison: "v6" },
     "tesla-y": { bison: "v6" }, "tesla-x": { bison: "v6" }, porsche: { kotori: "v6", bison: "v8" },
   };
+  for (const st in CBZ.carHero || {}) { const m = CBZ.carHero[st].motor; if (m) ENGINE[st] = m.kind; }      // (a car with a file of its own says which, and may draw it: motor { kind, draw(K, stage), opt })
   const isRear = (k) => /^(flat6|mid)/.test(k || "");
   /* WHAT LIES UNDER WHICH LID. An engine behind the seats leaves a box in the nose; a body
      whose cover is at the back and whose engine stands in front (a Kaze, an Apex on the
@@ -122,7 +123,7 @@
     const xo = (z) => on(z, (s) => s.xG0) * C.xk, top = (x, z) => on(z, (s) => B.upperY(s, x));
     const wall = (z) => on(z, (s) => { const p = s.pts; let m = p[P.G0][0]; for (let i = P.R; i <= P.G0; i++) m = Math.min(m, p[i][0]); return m; }) - 0.05;
     const axle = end === "rear" ? SH.zR : SH.zF, arch = (z) => Math.abs(z - axle) < SH.Ra + 0.035, inner = SH.section(axle).pts[P.A][0] - 0.015;
-    return { box: false, dir: dir, z0: C.z0, z1: C.z1, zw: C.zw, ze: C.z1 + dir * 0.04, axle: axle, rail: 0, Ra: SH.Ra, zs: zs,
+    return { box: false, dir: dir, z0: C.z0, z1: C.z1, zw: C.zw, ze: C.z1 + dir * 0.04, axle: axle, rail: 0, Ra: SH.Ra, zs: zs, bow: h.S.sweep || null,      // (a nose that bows takes the room under it along)
       cutX: xo, xo: xo, top: top, rim: (z) => top(xo(z), z), wall: wall,
       low: (z) => (arch(z) ? inner : Math.min(wall(z), xo(z) - 0.055)),
       // (the lip of the opening, on the body's own chords: down on the tray at the arch's ends)
@@ -202,7 +203,7 @@
   };
   Kit.prototype.pop = function () { this.m.copy(this.stack.pop()); this.nm.getNormalMatrix(this.m); return this; };
   Kit.prototype.v = function (C, p, n, r, g, b) {
-    _a.set(p[0], p[1], p[2]).applyMatrix4(this.m); C.p.push(_a.x, _a.y, _a.z);
+    _a.set(p[0], p[1], p[2]).applyMatrix4(this.m); if (this.bow) _a.z += this.bow(Math.abs(_a.x), _a.z); C.p.push(_a.x, _a.y, _a.z);
     _b.set(n[0], n[1], n[2]).applyMatrix3(this.nm).normalize(); C.n.push(_b.x, _b.y, _b.z);
     C.c.push(r, g, b); C.s.push(this.stain ? 1 : 0);
   };
@@ -520,6 +521,7 @@
     mid12g: ["mid", { n: 6, crackle: 0x17181b }], v12: ["vee", { n: 6, cover: 0x2a2c30, rib: 0xc8ccd0, plen: 0xc2c5c8 }], v12c: ["v12old", {}], v8t: ["vee", { n: 4, cover: 0x1b1d20, rib: 0xa12018, hot: 1 }],
   };
 
+  for (const st in CBZ.carHero || {}) { const m = CBZ.carHero[st].motor; if (m && m.draw) { ENG[m.kind] = { draw: m.draw }; ENG_OF[m.kind] = [m.kind, m.opt || {}]; } }
   const sizes = new Map();
   function sizeOf(kind) {
     let S = sizes.get(kind); if (S) return S;
@@ -554,6 +556,13 @@
       const under = (x, y) => (F.box ? y : Math.min(y, F.top(x, z) - 0.009)), x3 = Math.min(xo - 0.05, F.wall(z));
       return [[xo, r], [xo, r - 0.02 * g], [xo - 0.036, under(xo - 0.036, r - 0.03 * g)], [x3, under(x3, y1)], [lw, under(lw, y1)], [lw, fl]];
     });
+    // on a phone a station that lies within 6 mm of the line past it is left out: a long bonnet has a dozen of them
+    if (PHONE) {
+      const keep = [0], n = Z.length - 1, edge = (i) => Math.abs(Z[i] - F.zMin) < 0.01 || Math.abs(Z[i] - F.zMax) < 0.01;
+      const straight = (a, b) => { for (let i = a + 1; i < b; i++) { const t = (Z[i] - Z[a]) / (Z[b] - Z[a]); if (edge(i) || sec[i].some((q, k) => Math.hypot(q[0] - lerp(sec[a][k][0], sec[b][k][0], t), q[1] - lerp(sec[a][k][1], sec[b][k][1], t)) > 0.006)) return false; } return true; };
+      for (let a = 0; a < n;) { let b = a + 1; while (b < n && straight(a, b + 1)) b++; keep.push(b); a = b; }
+      const z = keep.map((i) => Z[i]), q = keep.map((i) => sec[i]); Z.length = sec.length = 0; Z.push(...z); sec.push(...q);
+    }
     for (let i = 0; i + 1 < Z.length; i++) for (let k = 0; k < 5; k++) [1, -1].forEach(function (s) {
       const A = sec[i][k], B = sec[i][k + 1], C = sec[i + 1][k + 1], D = sec[i + 1][k];
       const up = k === 1 || k === 3;
@@ -604,7 +613,7 @@
       if (y1 - y0 < 0.012) return;
       K.cyl("T", WHITE, [x, y0, zt], [x, y1, zt], 0.088, 0.072, 14, 2);
       K.cyl("M", 0x2f3235, [x, y1, zt], [x, y1 + 0.006, zt], 0.04, 0.034, 10, 2);
-      for (let i = 0; i < 3; i++) { const t = i * 2.094 + 0.5; K.cyl("M", 0xb9b48a, [x + Math.cos(t) * 0.054, y1, zt + Math.sin(t) * 0.054], [x + Math.cos(t) * 0.054, y1 + 0.009, zt + Math.sin(t) * 0.054], 0.008, 0.007, 5, 2); }
+      if (!PHONE) for (let i = 0; i < 3; i++) { const t = i * 2.094 + 0.5; K.cyl("M", 0xb9b48a, [x + Math.cos(t) * 0.054, y1, zt + Math.sin(t) * 0.054], [x + Math.cos(t) * 0.054, y1 + 0.009, zt + Math.sin(t) * 0.054], 0.008, 0.007, 5, 2); }
     });
   }
 
@@ -690,7 +699,7 @@
     const topQ = F.q.top, CLR = 0.062;
     const out = { at: [0, 0, 0], parts: [] };
     const note = (name, x, y, z, hx, y0, hz) => out.parts.push([name, x, y, z, hx, y0, hz]);
-    if (!F.bare) { K.stain = boot; drawTub(K, F, boot); K.stain = false; }                          // (a felt liner IS the wing: finish() leaves it where it lies)
+    if (!F.bare) { K.stain = boot; K.bow = F.bow; drawTub(K, F, boot); K.bow = null; K.stain = false; }                          // (a felt liner IS the wing: finish() leaves it where it lies)
     const zA = F.zw + d * 0.05;
     // the lowest the lid comes over a box centred (x, z), half sizes hx hz
     const lid = (x, z, hx, hz) => { let y = 9; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) y = Math.min(y, topQ(x + i * hx, clamp(z + j * hz, lo, hi))); return y - CLR; };
@@ -908,7 +917,7 @@
      inside is the shell itself turned over (cutLid makes that one). */
   function buildUnder(F) {
     if (F.box) return null;
-    const K = new Kit(), U = [-1, -0.985, -0.90, -0.86, -0.33, -0.29, -0.15, -0.11, 0.11, 0.15, 0.29, 0.33, 0.86, 0.90, 0.985, 1];
+    const K = new Kit(); K.bow = F.bow; const U = [-1, -0.985, -0.90, -0.86, -0.33, -0.29, -0.15, -0.11, 0.11, 0.15, 0.29, 0.33, 0.86, 0.90, 0.985, 1];
     const V = [0, 0.012, 0.09, 0.115, 0.46, 0.485, 0.575, 0.60, 0.87, 0.895, 0.988, 1];
     const rib = (u, v) => Math.abs(u) > 0.88 || (Math.abs(u) > 0.13 && Math.abs(u) < 0.31) || v < 0.10 || v > 0.88 || (v > 0.47 && v < 0.59);
     const depth = (u, v) => (Math.abs(u) > 0.999 || v < 0.001 || v > 0.999 ? 0.0 : Math.abs(u) > 0.98 || v < 0.02 || v > 0.98 ? 0.010 : rib(u, v) ? 0.042 : 0.020);
