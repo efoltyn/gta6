@@ -429,7 +429,7 @@
          CBZ.player for real still pulls entities/player.js). */
       const PK = "player";
       if (!CBZ[PK]) CBZ[PK] = { pos: new THREE.Vector3(+P.obsX || 0, 0, +P.obsZ || 0), vel: new THREE.Vector3(), radius: 0.55, hp: 100, moveX: 0, moveZ: 0, speed: 0, grounded: true, observer: true };
-      if (k.setup) k.setup(W, P);
+      if (k.setup) await k.setup(W, P);
       // the kit's script: [[t, fn, label], ...]
       const sc = typeof k.script === "function" ? k.script(W, P) : (k.script || []);
       sc.forEach(function (a) { W.at(a[0], a[1], a[2]); });

@@ -88,7 +88,7 @@
     const D = F.D, W = F.W, tLo = F.tLo, tHi = F.tHi;
     if (!(D > 2.4 && W > 2.2)) return null;
     const hx = (U.x0 + U.x1) * 0.5, hz = (U.z0 + U.z1) * 0.5;
-    let tenant = tenantOf(H(hx * 3.7, hz * 2.3 + (U.floor | 0) * 1.9, 0x7E4A));
+    let tenant = U.tenant || tenantOf(H(hx * 3.7, hz * 2.3 + (U.floor | 0) * 1.9, 0x7E4A));
     // a half-let block (U.unlet: the share of its flats standing empty)
     if (U.unlet && H(hx * 1.31 + 3, hz * 0.77 - (U.n | 0), 0x7E4B) < U.unlet) tenant = "vacant";
     // A GUEST ROOM (U.hotel: a lodge's or a hotel's floor of rooms) is made up
@@ -764,6 +764,7 @@
      "residential" — the corridor and every flat off it
      ======================================================================== */
   CBZ.fitoutPlan("residential", function (B) {
+    B.home(3);
     const info = B.info || {}, units = info.units || [], C = info.corridor, fy = B.fy, ground = B.k === 0;
     if (C) {
       const along = C.alongX, c0 = C.cLo + 0.08, c1 = C.cHi - 0.08, r0 = C.runLo, r1 = C.runHi, S = FP.HALLS[(B.h(1, 2, 0x4A11) * 3) | 0], R = along ? { x0: r0, x1: r1, z0: c0, z1: c1 } : { x0: c0, x1: c1, z0: r0, z1: r1 };
@@ -816,34 +817,64 @@
   }
 
   /* ========================================================================
-     "flat" — the one-dwelling storey (buildings.js furnishApartmentFloor)
+     "flat": A STOREY TOO SMALL FOR A HALL OF FLATS (buildings.js
+     furnishApartmentFloor). What its stair leaves is a landing the width of
+     the stair's mouth, a flat beyond it and, where there is room beside the
+     stair, a bedsit: each planned and drawn as any flat is. d runs from the
+     stair out through its mouth, t across.
      ======================================================================== */
+  function smallStorey(b, k, y) {
+    const memo = b._small || (b._small = {}); if (k in memo) return memo[k];
+    const I = CBZ.interiorShellRect(b); return (memo[k] = I ? layStorey(I, (b.shaftRects || []).filter(function (q) { return !q.levels || q.levels.indexOf(k) >= 0 || q.levels.indexOf(k + 1) >= 0; }), b.keepRects || [], { floor: k, y: y }) : null);
+  }
+  // the flats' front doors, hung when the storey is built (the walls about them are drawn when you come near)
+  CBZ.fitoutSmallDoors = function (b, k, y) {
+    const Q = smallStorey(b, k, y), D = CBZ.cityUnitDoors; if (!Q || !D || !D.freeDoor) return;
+    Q.units.forEach(function (U) { const p = Q.F.P((U.n === 1 ? U.R.d0 - 0.08 : U.R.d1 + 0.08), 0), ax = U.alongX; try { D.freeDoor(b, y, ax ? U.door.x : p.x, ax ? p.z : U.door.z, ax, 1.1, 2.12, FP.HALLS[0].frame, -1, (ax ? U.inZ : U.inX) > 0 ? 1 : -1, "the flat's door", "sm" + k + U.n, { style: "state", house: true }); } catch (e) {} });
+  };
+  function layStorey(I, holes, mouths, rect) {
+    const near = function (L) { return L.filter(function (q) { return q.x1 > I.x0 + 0.1 && q.x0 < I.x1 - 0.1 && q.z1 > I.z0 + 0.1 && q.z0 < I.z1 - 0.1; }); }, S = near(holes)[0], K = S && near(mouths).find(function (q) { return q.x1 > S.x0 - 0.3 && q.x0 < S.x1 + 0.3 && q.z1 > S.z0 - 0.3 && q.z0 < S.z1 + 0.3; });
+    if (!S || !K) return null;
+    const kx = (K.x0 + K.x1) / 2, kz = (K.z0 + K.z1) / 2, vx = kx - (S.x0 + S.x1) / 2, vz = kz - (S.z0 + S.z1) / 2, alongX = Math.abs(vz) >= Math.abs(vx), inX = alongX ? 0 : Math.sign(vx) || 1, inZ = alongX ? Math.sign(vz) || 1 : 0;
+    const F = frame({ inX: inX, inZ: inZ, alongX: alongX, door: { x: kx, z: kz }, x0: I.x0, x1: I.x1, z0: I.z0, z1: I.z1 });
+    const span = function (R) { const a = { d: (R.x0 - kx) * inX + (R.z0 - kz) * inZ, t: alongX ? R.x0 - kx : R.z0 - kz }, c = { d: (R.x1 - kx) * inX + (R.z1 - kz) * inZ, t: alongX ? R.x1 - kx : R.z1 - kz }; return { d0: Math.min(a.d, c.d), d1: Math.max(a.d, c.d), t0: Math.min(a.t, c.t), t1: Math.max(a.t, c.t) }; };
+    const box = function (R) { const a = F.P(R.d0, R.t0), c = F.P(R.d1, R.t1); return { x0: Math.min(a.x, c.x), x1: Math.max(a.x, c.x), z0: Math.min(a.z, c.z), z1: Math.max(a.z, c.z) }; };
+    const i = span(I), h = span(S), T = 0.16; h.d0 = Math.max(h.d0, i.d0); h.t0 = Math.max(h.t0, i.t0); h.t1 = Math.min(h.t1, i.t1);
+    const out = { F: F, I: i, S: h, box: box, units: [], hall: { d0: h.d1, d1: Math.max(span(K).d1, h.d1 + 1.3), t0: i.t0, t1: i.t1 } }, mid = function (a, c) { return Math.max(a + 0.75, Math.min(c - 0.75, 0)); };
+    const unit = function (R, d, t, k, n) { const p = F.P(d, t); out.units.push(Object.assign(box(R), { id: "s" + rect.floor + "." + n, n: n, floor: rect.floor, y: rect.y, door: { x: p.x, z: p.z }, inX: inX * k, inZ: inZ * k, alongX: alongX, R: R, tenant: ["tidy", "elder", "family", "tidy"][(rect.floor + n) % 4] })); };
+    if (!rect.floor) { out.hall.d1 = i.d1; return out; }      // (on the street it is the way in)
+    if (i.d1 - out.hall.d1 - T > 2.6) unit({ d0: out.hall.d1 + T, d1: i.d1, t0: i.t0, t1: i.t1 }, out.hall.d1 + T, mid(i.t0, i.t1), 1, 1); else out.hall.d1 = i.d1;
+    [[i.t0, h.t0 - T], [h.t1 + T, i.t1]].forEach(function (q, n) { if (q[1] - q[0] > 2.3 && h.d1 - T - i.d0 > 2.6) unit({ d0: i.d0, d1: h.d1 - T, t0: q[0], t1: q[1] }, h.d1 - T, (q[0] + q[1]) / 2, -1, 2 + n); });
+    return out;
+  }
   CBZ.fitoutPlan("flat", function (B) {
-    const r = B.rect; if (!r) return;
-    const info = B.info || {}, fy = B.fy;
-    if (info.vacant) {
-      B.plane(r.x0, r.z0, r.x1, r.z1, fy, "concrete", 0xffffff);
-      B.plane(r.x0, r.z0, r.x1, r.z1, B.ceil - 0.01, "plaster", 0xe6e4df, { down: true, cell: 1.2, holes: B.holes("ceil") });
-      const cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2;
-      B.box(cx, fy + 0.005, cz, 2.6, 0.01, 1.8, 0xe0dccf, { faces: 4 });
-      B.box(cx + 0.4, fy + 0.13, cz - 0.3, 0.26, 0.26, 0.26, 0xd8d8d0);
-      B.light(cx, cz, { kind: "bulb", r: 7, i: 0.6 });
-      return;
+    B.home(3);
+    const I = CBZ.interiorShellRect(B.b), info = B.info || {}, fy = B.fy; if (!I || !B.rect) return;
+    const Q = smallStorey(B.b, B.k, B.y0), H3 = FP.HALLS[(H(B.b.ox || 0, B.b.oz || 0, 0x4A11) * 3) | 0], PLAIN = { cls: 0, trim: H3.trim, paint: H3.paint };
+    const glass = function (F, R, sides) { const W = {}; for (const w of sides) W[w] = { holes: FP.panes(B, F, R, w) }; return W; };
+    if (!Q) {                                              // no way up to it: a swept room behind its windows
+      const F = { P: function (d, t) { return { x: d, z: t }; }, yaw: function (dd, dt) { return Math.atan2(dd, dt); } }, R = { d0: I.x0, d1: I.x1, t0: I.z0, t1: I.z1 };
+      FP.shell(B, F, R, Object.assign({ floor: ["wood", 0xe2d6c4], walls: glass(F, R, ["front", "back", "lo", "hi"]) }, PLAIN)); B.light((I.x0 + I.x1) / 2, (I.z0 + I.z1) / 2, { kind: "bulb", r: 7, i: 0.6 }); return;
     }
-    const z = info.zones;
-    B.plane(r.x0, r.z0, r.x1, r.z1, fy, "wood", 0xffffff, { holes: z && z.bath ? [z.bath].concat(B.holes()) : B.holes() });
-    B.plane(r.x0, r.z0, r.x1, r.z1, B.ceil - 0.01, "plaster", 0xf6f4f0, { down: true, cell: 1.2, holes: B.holes("ceil") });
-    if (z && z.bath) B.plane(z.bath.x0, z.bath.z0, z.bath.x1, z.bath.z1, fy + 0.004, "tile", 0xffffff, { cell: 0.6 });
-    if (z && z.din) B.plane(z.din.x0, z.din.z0, z.din.x1, z.din.z1, fy + 0.004, "tile", 0xe8e4dc, { cell: 0.6 });
-    const rooms = z ? [z.liv, z.din, z.bed, z.bath] : [r];
-    for (let i = 0; i < rooms.length; i++) {
-      const R = rooms[i]; if (!R) continue;
-      B.light((R.x0 + R.x1) / 2, (R.z0 + R.z1) / 2, { kind: i === 0 ? "pendant" : "dome", drop: 0.5, r: 5, i: 0.6, rect: R });
-    }
-    if (z && z.liv) {
-      plant(B, z.liv.x0 + 0.45, z.liv.z0 + 0.45, fy, true, 3);
-      plant(B, z.liv.x0 + 0.35, z.liv.z1 - 0.35, fy, false, 5);
-    }
+    const F = Q.F, C = Q.hall, h = Q.S, ax = Q.units.length ? Q.units[0].alongX : Math.abs(F.P(0, 1).x - F.P(0, 0).x) > 0.5, plate = function (R) { const q = Q.box(R); FP.slab(B, q, fy, "terrazzo", 0xffffff); FP.slab(B, q, B.ceil - 0.01, "plaster", 0xf5f2ea, { down: true }); return q; };
+    // the landing, what no flat took beside the stair, and the walls the stair climbs between
+    const lands = [C], ends = glass(F, C, ["lo", "hi"]); if (!Q.units.some(function (U) { return U.n === 1; })) ends.back = glass(F, C, ["back"]).back;
+    [["lo", Q.I.t0, h.t0, 2], ["hi", h.t1, Q.I.t1, 3]].forEach(function (q) {
+      if (q[2] - q[1] < 0.3) return; const own = Q.units.find(function (U) { return U.n === q[3]; }); if (!own) lands.push({ d0: Q.I.d0, d1: h.d1, t0: q[1], t1: q[2], side: q[0] });
+    });
+    lands.forEach(function (R, i) { const q = plate(R); FP.shell(B, F, R, Object.assign({}, PLAIN, { floor: null, ceil: null, lit: false, walls: i ? glass(F, R, ["front", R.side]) : ends })); B.light((q.x0 + q.x1) / 2, (q.z0 + q.z1) / 2, { kind: "dome", r: 4.6, i: 0.5, rect: q }); });
+    FP.shell(B, F, h, Object.assign({}, PLAIN, { floor: null, ceil: null, skirt: null, lit: false, walls: glass(F, h, ["front"].concat(h.t0 - Q.I.t0 < 0.3 ? ["lo"] : [], Q.I.t1 - h.t1 < 0.3 ? ["hi"] : [])) }));
+    FP.open(B, lands.concat([h]).map(Q.box));
+    Q.units.forEach(function (U) {
+      const R = U.R, s = U.n === 1 ? 1 : -1, d = (s > 0 ? R.d0 : R.d1) - s * 0.08, face = d - s * 0.08, c = ax ? U.door.x : U.door.z, a = F.P(d, R.t0), e = F.P(d, R.t1), at = F.P(face, 0), W = { t: 0.15, noCasing: true, noSkirt: true, tint: H3.paint };
+      B.wall(ax ? "x" : "z", ax ? a.z : a.x, ax ? a.x : a.z, ax ? e.x : e.z, Object.assign({ gaps: [{ c: c, w: 1.14, h: 2.16 }] }, W));
+      const lo = Math.min(ax ? a.x : a.z, ax ? e.x : e.z), hi = Math.max(ax ? a.x : a.z, ax ? e.x : e.z), side = ax ? -U.inZ : -U.inX;
+      FP.hallWall(B, ax ? "x" : "z", ax ? at.z : at.x, lo, hi, side, Object.assign({ doors: [c] }, H3));
+      if (U.n > 1) { const t = U.n === 2 ? R.t1 + 0.08 : R.t0 - 0.08, p = F.P(R.d0, t), q = F.P(R.d1 + 0.16, t); B.wall(ax ? "z" : "x", ax ? p.x : p.z, ax ? p.z : p.x, ax ? q.z : q.x, W); }
+      const g = F.P(s > 0 ? R.d0 : R.d1, 0); FP.lining(FP.pen(B, ax ? c : g.x, ax ? g.z : c, Math.atan2(U.inX, U.inZ)).at(0, -0.08), -0.57, 0.57, B.y0 + 2.16 - fy, 0.16, H3.trim);
+      U.plan = CBZ.fitoutUnitPlan(U, 0); if (!U.plan) return; if (info.vacant) U.plan.tenant = "vacant";
+      drawUnit(B, U);
+    });
   });
 
   /* ========================================================================

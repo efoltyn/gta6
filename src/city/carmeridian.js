@@ -133,13 +133,11 @@
     if (H) { const t = A.tOf(sec, H.z, 0.735); A.rail(B, C.champ, S, sec, s, [[H.z + 0.030, t], [H.z - 0.020, t], [H.z - 0.110, t + 0.02]], [0.024, 0.007], { n: 8, k: 6 }); }
   }
 
-  /* ---- THE ROOM: a spine of the same metal down its middle, a clock at the head of it, a button under a lid */
+  // the room is a table (below); on the dash stands a clock that somebody has to wind
   function pit(I, C) {
-    const B = new Bench(), g = new THREE.Group(), yd = I.dashTopY, fz = I.dashFaceZ, up = [0, 1, 0], me = [0, 0, -1], q = I.seatLayout.seats[0], y = q.cushionY + 0.092, z0 = q.z - 0.10, z1 = fz - 0.030, n = phone ? 12 : 30;
-    A.rod(B, C.brushed, [V(0, y, z0), V(0, y + 0.010, lerp(z0, z1, 0.4)), V(0, y + 0.030, lerp(z0, z1, 0.78)), V(0, lerp(y, yd, 0.45), z1 + 0.004), V(0, yd - 0.045, z1 + 0.030)], [0.052, 0.016], { n: 18, k: 6, square: 4, up: (t) => (t > 0.7 ? [0, 0.35, -1] : up) });
-    { const o = V(0, yd + 0.012, z1 + 0.034), d = unit([0, 0.25, -1]); B.lathe(C.champ, o, d, [[0.046, -0.030], [0.049, 0.004], [0.045, 0.011], [0.041, 0.007]], n); B.disc(C.dial, add(o, d, 0.005), d, 0.041, n); for (let i = 0; i < 12; i++) { const a = i / 12 * 6.28319, u = unit([Math.sin(a), Math.cos(a), Math.cos(a) * 0.25]); B.bar(C.white, add(add(o, d, 0.0062), u, 0.031), add(add(o, d, 0.0062), u, 0.038), i % 3 ? 0.0018 : 0.0036, 0.0008, d); } for (const [a, r] of [[-0.95, 0.020], [1.05, 0.030]]) B.bar(C.white, add(o, d, 0.0075), add(add(o, d, 0.0075), unit([Math.sin(a), Math.cos(a), Math.cos(a) * 0.25]), r), 0.0026, 0.0008, d); }
-    const o = V(0, y + 0.018, lerp(z0, z1, 0.30)); B.lathe(C.champ, o, up, [[0.022, -0.004], [0.022, 0.007], [0.018, 0.009], [0.017, 0.005]], n); B.disc(C.red, add(o, up, 0.006), up, 0.017, n, 0.002);
-    { const l = V(0, y + 0.012, lerp(z0, z1, 0.52)); A.rod(B, C.champ, [l, add(l, [0, 0.045, -0.010]), add(l, [0, 0.070, -0.018])], (t) => 0.012 + 0.010 * t, { n: 6, k: 8 }); }
+    const B = new Bench(), g = new THREE.Group(), n = phone ? 12 : 30, o = V(0, I.dashTopY + 0.026, I.dashFaceZ + 0.010), d = unit([0, 0.25, -1]), hand = (a) => unit([Math.sin(a), Math.cos(a), Math.cos(a) * 0.25]);
+    B.lathe(C.champ, V(0, I.dashTopY - 0.022, o[2] + 0.012), [0, 1, 0], [[0.030, 0], [0.026, 0.010], [0.014, 0.022]], n); B.lathe(C.champ, o, d, [[0.030, -0.040], [0.044, -0.026], [0.049, 0.004], [0.045, 0.011], [0.041, 0.007]], n); B.disc(C.dial, add(o, d, 0.005), d, 0.041, n);
+    for (let i = 0; i < 12; i++) { const a = hand(i / 12 * 6.28319), c = add(o, d, 0.0062); B.bar(C.white, add(c, a, 0.031), add(c, a, 0.038), i % 3 ? 0.0018 : 0.0036, 0.0008, d); } for (const [a, r] of [[-0.95, 0.020], [1.05, 0.030]]) { const c = add(o, d, 0.0075); B.bar(C.white, c, add(c, hand(a), r), 0.0026, 0.0008, d); }
     B.hang(g); return g;
   }
 
@@ -155,8 +153,8 @@
 
   let set = null, slim = null;
   function mats(trim) {
-    if (!set) set = { deep: K.matte(0x040506), rib: K.matte(0x17191d), dark: K.matte(0x0c0d0f), rubber: K.matte(0x101113), hide: K.matte(0x6f4526), tan: K.matte(0x7a4e2c), shelf: K.matte(0x0f1d17), bag: K.dye(0x6e3b17), strap: K.dye(0x2a160b), champ: K.metal(0xa38c5c), brushed: K.metal(0x6a6458), bright: K.metal(0xcfd4d8), mirror: K.metal(0x9fb0bf), heat: K.metal(0x7d746c), enamel: K.lacquer(0x0c1f3a), red: K.lacquer(0x9c0f0d), dial: K.dye(0x08090b), white: K.dye(0xefe9da), carbon: K.lacquer(0x0f1013), lens: K.lens() };
-    if (!phone) return set; if (!slim) slim = Object.assign({}, set, { lens: null, tan: set.hide, shelf: set.hide, brushed: set.champ, bright: set.champ, heat: set.champ, red: set.enamel }); if (trim) slim.deep = slim.rib = slim.dark = slim.rubber = slim.carbon = trim; return slim;
+    if (!set) set = { deep: K.matte(0x040506), rib: K.matte(0x17191d), dark: K.matte(0x0c0d0f), rubber: K.matte(0x101113), hide: K.matte(0x6f4526), tan: K.matte(0x7a4e2c), shelf: K.matte(0x0f1d17), bag: K.dye(0x6e3b17), strap: K.dye(0x2a160b), champ: K.metal(0xa38c5c), brushed: K.metal(0x6a6458), bright: K.metal(0xcfd4d8), mirror: K.metal(0x9fb0bf), heat: K.metal(0x7d746c), enamel: K.lacquer(0x0c1f3a), dial: K.dye(0x08090b), white: K.dye(0xefe9da), carbon: K.lacquer(0x0f1013), lens: K.lens() };
+    if (!phone) return set; if (!slim) slim = Object.assign({}, set, { lens: null, tan: set.hide, shelf: set.hide, brushed: set.champ, bright: set.champ, heat: set.champ }); if (trim) slim.deep = slim.rib = slim.dark = slim.rubber = slim.carbon = trim; return slim;
   }
   const room = { chair: "sport", fill: "quilt", hide: [0x9a6534, "hide"], insert: [0x8a5528, "hide"], back: [0x173a2c, "hide"], thread: [0xe2cda2, "thread"], pipe: [0xcfc3a4, "metal"], top: [0x14271f, "hide"], low: [0x8a5528, "hide"], band: [0xcfc3a4, "metal"],
     gauge: "twin", lip: [0xcfc3a4, "metal"], vent: "round", mid: "bare", con: "bridge", gate: false, wheel: "three", rim: [0x14271f, "hide"], spokes: [0xcfc3a4, "metal"], door: [0x8a5528, "hide"], doorTop: [0x14271f, "hide"], doorMid: [0x9a6534, "quilt"],

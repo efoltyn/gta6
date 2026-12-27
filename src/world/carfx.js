@@ -249,6 +249,7 @@
     mat.clone = hookedClone;
     return mat;
   }
+  CBZ.envGrade = hookEnv;                 // for materials made elsewhere that mirror the same sky (city/carbench.js, city/caratelier.js)
   /* FOUR KINDS OF PAINT, told by the hex (multiplayer builds identical cars):
        metallic  what a real lot is full of: silver, greys, graphite, deep blue
                  and green, and a third of the bright colours

@@ -28,6 +28,15 @@
   F.siteSights=()=>LIST.filter(o=>o.name&&!o.unlisted).map(o=>{const p=turn(o,...(o.door||[0,-o.d/2]));return{x:p[0],z:p[1],label:o.name,icon:o.icon||"town",note:o.note||"",kind:"place"};});
   if(!window.THREE)return;
   const THREE=window.THREE,PHONE=C.deviceClass==="phone";
+  /* THE KIT'S FRAME, KEPT LIGHT: a round thing gets the sides its size shows, a thin bar no ends (they are always against something).
+     On a phone fewer still: a thin bar is three-sided, and what is no bigger than a thumb is left out. */
+  const sides=(n,r)=>{if(r>.9)return n;const m=Math.min(n,r<.03?5:r<.06?7:r<.12?9:n);return PHONE?Math.max(r<.06?3:5,Math.ceil(m*.6)):m;};
+  let LIGHT=null;const frame=O=>LIGHT||(LIGHT=class extends O.Frame{
+    cyl(k,x,y,z,a,b,h,n,...o){return super.cyl(k,x,y,z,a,b,h,sides(n||10,Math.max(a,b)),...o);}
+    rod(k,a,b,c,d,e,f,r,n){return super.rod(k,a,b,c,d,e,f,r,sides(n||8,r));}
+    bar(k,a,b,c,d,e,f,t,u){const v=Math.max(t,u||t);if(PHONE&&v<.075)return super.rod(k,a,b,c,d,e,f,v*.6,3);const g=super.bar(k,a,b,c,d,e,f,t,u);if(v<=.07&&g.index&&g.index.count===36)g.setIndex(new THREE.BufferAttribute(g.index.array.slice(0,24),1));return g;}
+    box(k,x,y,z,w,h,d,...o){if(PHONE){const a=Math.max(w,h,d),c=w+h+d-a-Math.min(w,h,d);if(a<.1||c<.026)return null;}return super.box(k,x,y,z,w,h,d,...o);}
+  });
 
   /* ---- SURFACES: one grey picture a kind, laid in metres, the colour from the material. ---- */
   const TILE={clap:[2.4,1.2],board:[1.2,2.4],brick:[1.8,1.2],stone:[3.2,1.6],rubble:[2.4,2.4],shingle:[2.4,1.2],seam:[1.8,1.8],corr:[.6,.6],plank:[1.6,3.2],tile:[1.2,1.2],adobe:[4,4],glazed:[.8,.8],mosaic:[.6,.6],rug:[1,1],log:[3,1.5]},PIC={},SKIN={};
@@ -62,8 +71,11 @@
     less=(P,R)=>{let L=[P];for(const [x0,x1,z0,z1] of R)L=L.flatMap(q=>{const m=clip(clip(q,0,x0,1),0,x1,-1);return[clip(q,0,x0,-1),clip(q,0,x1,1),clip(m,2,z0,-1),clip(m,2,z1,1)].filter(w=>w.length>2&&size(w)>.002);});return L;};
   // inside out: a shape seen from its other side
   const turned=G=>{const I=G.index,N=G.attributes.normal;for(let i=0;i<I.count;i+=3){const a=I.getX(i);I.setX(i,I.getX(i+2));I.setX(i+2,a);}for(let i=0;i<N.count;i++)N.setXYZ(i,-N.getX(i),-N.getY(i),-N.getZ(i));return G;};
+  // a shape that is a box but for its rounded edges (a chair's rail): from two steps off, a box. Its middle and size, or null
+  const boxy=q=>{if(q._boxy!==undefined)return q._boxy;const P=q.attributes.position,n=(q.index?q.index.count:P.count)/3;q.boundingBox||q.computeBoundingBox();const b=q.boundingBox,m=[b.min.x,b.min.y,b.min.z,b.max.x,b.max.y,b.max.z],e=PHONE?.05:.033;let ok=n>(PHONE?12:31);
+    for(let i=0;i<P.count&&ok;i++){let k=0;for(let a=0;a<3;a++){const v=P.array[i*3+a];if(v-m[a]<e||m[a+3]-v<e)k++;}ok=k>1;}return q._boxy=ok?[(m[0]+m[3])/2,(m[1]+m[4])/2,(m[2]+m[5])/2,m[3]-m[0],m[4]-m[1],m[5]-m[2]]:null;};
   class Hand{
-    constructor(A,o){const O=C.outskirts;this.A=A;this.o=o;this.L=O.mats();this.oy=o.y||0;this.K=new O.Frame(A.root,o.x,this.oy,o.z,(o.q||0)*PI/2);this.m={};this.flat={};this.B=null;this.rooms=[];}
+    constructor(A,o){const O=C.outskirts;this.A=A;this.o=o;this.L=O.mats();this.oy=o.y||0;this.K=new (frame(O))(A.root,o.x,this.oy,o.z,(o.q||0)*PI/2);this.m={};this.flat={};this.B=null;this.rooms=[];this.hull=[];}
     w(x,z){return turn(this.o,x,z);}
     // a paint, a textured skin, a light: paint("name",0xhex), paint("name",0xhex,"brick"), lamp("name",0xhex,strength)
     paint(k,hex,kind){this.m[k]=kind==="conc"?this.L.conc(hex):kind?skin(kind,hex):this.L.paint(hex);return k;}
@@ -71,7 +83,7 @@
     glow(k,hex,e,always){this.m[k]=this.L.glow(hex,e,always);this.flat[k]=false;return k;}
     // from corner to corner. on: 1 it stops a body, 2 one stands on it too, 3 stands on it only
     b(k,x0,x1,y0,y1,z0,z1,on){this.K.box(k,(x0+x1)/2,(y0+y1)/2,(z0+z1)/2,x1-x0,y1-y0,z1-z0);if(on&&on<3)this.K.solid(x0,x1,z0,z1,y0,y1);if(on>1)this.K.plat(x0,x1,z0,z1,y1);}
-    ball(k,x,y,z,r,n){const G=new THREE.SphereGeometry(r,n||12,Math.max(6,(n||12)>>1));G.translate(x,y,z);this.K.put(k,G);}
+    ball(k,x,y,z,r,n){n=sides(n||12,r);const G=new THREE.SphereGeometry(r,n,Math.max(4,n>>1));G.translate(x,y,z);this.K.put(k,G);}
     /* a boulder that has lain there: broad, low, rounded off, no two alike, a third of it in the ground. r its half width */
     boulder(k,x,z,r,seed){
       const G=new THREE.IcosahedronGeometry(1,2),P=G.attributes.position,n=seed||0,v=new THREE.Vector3(),cut=[];for(let i=0;i<5;i++){const a=H(i,n,111)*6.283,e=.15+.8*H(i,n,112);cut.push([Math.cos(a)*Math.cos(e),Math.sin(e),Math.sin(a)*Math.cos(e),.62+.24*H(i,n,113)]);}
@@ -150,7 +162,7 @@
        blind: 1, a window with its blind down and the room's wall run on behind it, where something stands against that wall}
        dado: [[paint, y0, y1, rail paint], ...], the inside in another colour between those heights with a rail along its top */
     wall(o){
-      const X=Math.abs(o.x1-o.x0)>Math.abs(o.z1-o.z0),a=X?Math.min(o.x0,o.x1):Math.min(o.z0,o.z1),b=X?Math.max(o.x0,o.x1):Math.max(o.z0,o.z1),at=X?o.z0:o.x0,t=o.t||.2,s=o.s,y0=o.y0||0,y1=o.y1,T=o.trim||"trim",K=this.K;
+      const X=Math.abs(o.x1-o.x0)>Math.abs(o.z1-o.z0),a=X?Math.min(o.x0,o.x1):Math.min(o.z0,o.z1),b=X?Math.max(o.x0,o.x1):Math.max(o.z0,o.z1),at=X?o.z0:o.x0,t=o.t||.2,s=o.s,y0=o.y0||0,y1=o.y1,T=o.trim||"trim",K=this.K;(this.cased||(this.cased=new Set())).add(T);
       const lo=Math.min(at,at+s*t),hi=Math.max(at,at+s*t),ia=at+s*t,ib=at+s*(t+.018),box=(k,u0,u1,h0,h1,v0,v1)=>{if(u1-u0<.004||h1-h0<.004)return;const p=Math.min(v0,v1),q=Math.max(v0,v1);X?this.b(k,u0,u1,h0,h1,p,q):this.b(k,p,q,h0,h1,u0,u1);};
       const L=(o.holes||[]).map(h=>Object.assign({},h,{a:h.c-h.w/2,b:h.c+h.w/2})).sort((p,q)=>p.a-q.a),[pa,pb]=o.pad||[0,0],lap=.003;
       // a wall is two skins, each with one grain, their pieces lapping by a hair; no piece has ends of its own (edge on, those show as threads at the joins)
@@ -160,7 +172,7 @@
         for(const [dk,d0,d1,rk] of o.dado||[]){if(d1<=h0||d0>=h1)continue;if(d0>y)skin(k,p,q,Math.max(y-lap,y0),d0,v,e);skin(dk,p,q,Math.max(h0-lap,d0),Math.min(h1,d1),v,e);if(rk&&d1<h1)box(rk,p+cut(u0,d1),q-cut(u1,d1),d1-.035,d1+.035,v,v+e*.026);y=Math.min(h1,d1);}
         if(y<h1)skin(k,p,q,Math.max(y-(y===h0?lap:0),y0),Math.min(h1+lap,y1),v,e);};
       const hull=(u0,u1,h0,h1,v,e)=>skin(o.k,Math.max(u0-lap,a),Math.min(u1+lap,b),Math.max(h0-lap,y0),Math.min(h1+lap,y1),v,e);
-      const part=(u0,u1,h0,h1)=>{if(u1-u0<.004||h1-h0<.004)return;if(o.dado&&o.k===o.in)line(o.k,u0,u1,h0,h1,at,-s);else hull(u0,u1,h0,h1,at,-s);o.in?line(o.in,u0,u1,h0,h1,ib,s):hull(u0,u1,h0,h1,ia,s);if(o.soft)return;X?K.solid(u0,u1,lo,hi,h0,h1):K.solid(lo,hi,u0,u1,h0,h1);};
+      const part=(u0,u1,h0,h1)=>{if(u1-u0<.004||h1-h0<.004)return;if(o.dado&&o.k===o.in)line(o.k,u0,u1,h0,h1,at,-s);else hull(u0,u1,h0,h1,at,-s);o.in?line(o.in,u0,u1,h0,h1,ib,s):hull(u0,u1,h0,h1,ia,s);{const p=Math.min(at,o.in?ib:ia),q=Math.max(at,o.in?ib:ia);this.hull.push(X?[u0,u1,h0,h1,p,q]:[p,q,h0,h1,u0,u1]);}if(o.soft)return;X?K.solid(u0,u1,lo,hi,h0,h1):K.solid(lo,hi,u0,u1,h0,h1);};
       const back=(u0,u1,h)=>{const m=at+s*t/2;box("shade",u0,u1,h.y0,h.y1,m+s*.035,m+s*.05);if(!this.m.shade)this.paint("shade",0xcfc6ae);if(o.in)line(o.in,u0,u1,h.y0,h.y1,ib,s);if(!o.soft)X?K.solid(u0,u1,lo,hi,h.y0,h.y1):K.solid(lo,hi,u0,u1,h.y0,h.y1);};
       const cols=[...new Set([a,b,...L.flatMap(h=>[h.a,h.b])])].sort((p,q)=>p-q);
       for(let i=1;i<cols.length;i++){const u=(cols[i-1]+cols[i])/2,mine=L.filter(h=>u>h.a&&u<h.b).sort((p,q)=>p.y0-q.y0);let y=y0;for(const h of mine){part(cols[i-1],cols[i],y,h.y0);if(h.blind)back(cols[i-1],cols[i],h);y=Math.max(y,h.y1);}part(cols[i-1],cols[i],y,y1);}
@@ -174,14 +186,14 @@
         if(h.is!=="slit"){
           // the reveal, and the casing outside and in
           const ro=at+out*.01,ri=h.blind?at+s*t/2:at+s*(t+.02);box(T,h.a-.001,h.a+.035,h.y0,h.y1,ro,ri);box(T,h.b-.035,h.b+.001,h.y0,h.y1,ro,ri);box(T,h.a,h.b,h.y1-.035,h.y1+.001,ro,ri);
-          for(const [v,e] of [[at,out],[ib,s]]){if(e===s&&(!o.in||h.blind))continue;const p=v,q=v+e*(e===s?.022:d);box(T,h.a-c,h.a,sill,h.y1+c,p,q);box(T,h.b,h.b+c,sill,h.y1+c,p,q);box(T,h.a,h.b,h.y1,h.y1+c,p,q);}
+          for(const [v,e] of [[at,out],[ib,s]]){if(e===s&&(!o.in||h.blind||PHONE&&!door))continue;const p=v,q=v+e*(e===s?.022:d);box(T,h.a-c,h.a,sill,h.y1+c,p,q);box(T,h.b,h.b+c,sill,h.y1+c,p,q);box(T,h.a,h.b,h.y1,h.y1+c,p,q);}
           if(h.hood)box(T,h.a-c-.08,h.b+c+.08,h.y1+c,h.y1+c+.09,at,at+out*.16);
-          if(!door){box(T,h.a-c-.05,h.b+c+.05,h.y0-.06,h.y0,at-s*0,at+out*.12);if(o.in&&!h.blind)box(T,h.a-c,h.b+c,h.y0-.04,h.y0,ib,ib+s*.06);box(T,h.a,h.b,h.y0,h.y0+.035,ro,ri);}
+          if(!door){box(T,h.a-c-.05,h.b+c+.05,h.y0-.06,h.y0,at-s*0,at+out*.12);if(o.in&&!h.blind&&!PHONE)box(T,h.a-c,h.b+c,h.y0-.04,h.y0,ib,ib+s*.06);box(T,h.a,h.b,h.y0,h.y0+.035,ro,ri);}
         }
         else{for(const [u,e] of [[h.a,1],[h.b,-1]])this.face(rk,[W(u,h.y0,at),W(u,h.y0,thick),W(u,h.y1,thick),W(u,h.y1,at)],D(e));for(const [y,e] of [[h.y0,1],[h.y1,-1]])this.face(rk,[W(h.a,y,at),W(h.b,y,at),W(h.b,y,thick),W(h.a,y,thick)],[0,e,0]);}
         const m=(lo+hi)/2,cx=(h.a+h.b)/2;
         if(h.is==="win"||h.is==="slit"||!h.is){
-          const [n,r]=h.panes||[1,2],cy=(h.y0+h.y1)/2,gk=o.glass||"glass";
+          const [n,r]=(h.panes||[1,2]).map(v=>PHONE?Math.min(2,v):v),cy=(h.y0+h.y1)/2,gk=o.glass||"glass";
           if(h.glass!==0)X?K.glaze(gk,cx,cy,m,h.w-.06,h.y1-h.y0-.06,.02):K.glaze(gk,m,cy,cx,.02,h.y1-h.y0-.06,h.w-.06);
           if(h.is!=="slit"){for(let i=1;i<n;i++){const u=h.a+h.w*i/n;box(h.bar||T,u-.018,u+.018,h.y0+.03,h.y1-.03,m-.028,m+.028);}for(let j=1;j<r;j++){const v=h.y0+(h.y1-h.y0)*j/r,q=r===2||j===r/2?.028:.018;box(h.bar||T,h.a+.03,h.b-.03,v-q,v+q,m-.032,m+.032);}}
         }else if(h.is==="door"||h.is==="pair")this.hang(X,at+s*Math.min(.07,t/2),h,o);
@@ -217,12 +229,12 @@
       if(o.closed===2)for(let i=0;i<n;i+=2){const p=s*g*i,q=s*g*Math.min(n,i+2),h=y0+r*i;if(h>y0+.3)X?K.solid(x+Math.min(p,q),x+Math.max(p,q),z-w/2,z+w/2,y0,h-.05):K.solid(x-w/2,x+w/2,z+Math.min(p,q),z+Math.max(p,q),y0,h-.05);}
       // (left as one climbs: +z when going up x+ ... the sign of the side)
       const lf=X?-s:s;(o.rail||[1,1]).forEach((on,i)=>{if(!on)return;const c=(i?1:-1)*lf*(X?1:-1)*-(w/2-.04),h=.95,rk=o.railKey||k;K.bar(rk,...P(0,y0+h+r*.5,c),...P(run,y1+h,c),.05,.07);
-        for(let j=0;j<=n;j+=(o.balus||2)){const a=Math.min(run,g*j+g*.4),yy=y0+(y1-y0)*a/run;K.bar(rk,...P(a,yy,c),...P(a,yy+h,c),.03);}
+        for(let j=0;j<=n;j+=PHONE?3:o.balus||2){const a=Math.min(run,g*j+g*.4),yy=y0+(y1-y0)*a/run;K.bar(rk,...P(a,yy,c),...P(a,yy+h,c),.03);}
         for(let j=0;j<n;j+=3){const a0=g*j,a1=Math.min(run,g*(j+3)),b0=y0+r*j,p=s*a0,q=s*a1;const e0=c<0?-w/2-.05:w/2-.02,e1=e0+.07;X?K.solid(x+Math.min(p,q),x+Math.max(p,q),z+e0,z+e1,b0,b0+r*3+h):K.solid(x+e0,x+e1,z+Math.min(p,q),z+Math.max(p,q),b0,b0+r*3+h);}});
       return{run,n};
     }
     // a railing round an edge: points [x,z], h high; bars every `gap`
-    rail(k,P,y,h,gap,t){h=h||1;gap=gap||.13;t=t||.022;const K=this.K;for(let i=0;i+1<P.length;i++){const [a,b]=[P[i],P[i+1]],l=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.max(1,Math.round(l/gap)),big=Math.max(1,Math.round(l/1.9));
+    rail(k,P,y,h,gap,t){h=h||1;gap=(gap||.13)*(PHONE&&(gap||.13)<.5?1.8:1);t=t||.022;const K=this.K;for(let i=0;i+1<P.length;i++){const [a,b]=[P[i],P[i+1]],l=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.max(1,Math.round(l/gap)),big=Math.max(1,Math.round(l/1.9));
       K.bar(k,a[0],y+h,a[1],b[0],y+h,b[1],.07,.05);if(gap<.9)K.bar(k,a[0],y+.1,a[1],b[0],y+.1,b[1],.04,.04);else K.bar(k,a[0],y+h*.52,a[1],b[0],y+h*.52,b[1],.05,.04);
       if(gap<.9)for(let j=1;j<n;j++){const u=j/n;K.bar(k,a[0]+(b[0]-a[0])*u,y+.1,a[1]+(b[1]-a[1])*u,a[0]+(b[0]-a[0])*u,y+h,a[1]+(b[1]-a[1])*u,t);}
       for(let j=0;j<=big;j++){const u=j/big,X=a[0]+(b[0]-a[0])*u,Z=a[1]+(b[1]-a[1])*u;K.bar(k,X,y,Z,X,y+h+.03,Z,.08);}
@@ -291,7 +303,7 @@
     lights(grp){
       if(!this.rooms.length)return;const P=[],K=[],I=[];
       for(const [x0,x1,y0,y1,z0,z1,L,c] of this.rooms){
-        const plane=(o,u,v,n,lu,lv)=>{const a=Math.max(2,Math.min(9,Math.round(lu/1.3))),b=Math.max(2,Math.min(9,Math.round(lv/1.1))),s=P.length/3;
+        const plane=(o,u,v,n,lu,lv)=>{const g=PHONE?2:1,a=Math.max(2,Math.min(9/g|0,Math.round(lu/1.7/g))),b=Math.max(2,Math.min(9/g|0,Math.round(lv/1.5/g))),s=P.length/3;
           for(let j=0;j<=b;j++)for(let i=0;i<=a;i++){const p=[0,1,2].map(k=>o[k]+u[k]*lu*i/a+v[k]*lv*j/b+n[k]*.03);let e=0;for(const q of L){const d=[q[0]-p[0],q[1]-p[1],q[2]-p[2]],r=d[0]*d[0]+d[1]*d[1]+d[2]*d[2],k=(d[0]*n[0]+d[1]*n[1]+d[2]*n[2])/Math.sqrt(r+.01);e+=(q[3]||1)*(.25+.75*Math.max(0,k))*3.2/(r+2.4);}e=Math.min(.62,e*.42);P.push(...p);K.push(c[0]*e,c[1]*e,c[2]*e);if(i<a&&j<b){const w=s+j*(a+1)+i;I.push(w,w+1,w+a+2,w,w+a+2,w+a+1);}}};
         const X=x1-x0,Y=y1-y0,Z=z1-z0;plane([x0,y0,z1],[1,0,0],[0,0,-1],[0,1,0],X,Z);plane([x0,y1,z0],[1,0,0],[0,0,1],[0,-1,0],X,Z);plane([x0,y0,z0],[1,0,0],[0,1,0],[0,0,1],X,Y);plane([x1,y0,z1],[-1,0,0],[0,1,0],[0,0,-1],X,Y);plane([x0,y0,z1],[0,0,-1],[0,1,0],[1,0,0],Z,Y);plane([x1,y0,z0],[0,0,1],[0,1,0],[-1,0,0],Z,Y);
       }
@@ -301,12 +313,14 @@
     }
     /* ---- FURNITURE: the city's own (city/furniture.js), into this house's one mesh; its seats are seats ---- */
     f(name,x,y,z,yaw,opts){
-      const P=C.furnish&&C.furnish[name];if(!P)return null;const K=this.K,odd=(this.o.q||0)%2,ry=K.ry,c=K.c,s=K.s,key=(hex,oo)=>{const k=(oo&&oo.emissive!=null?"!":"#")+(hex||0).toString(16);if(!this.m[k])k[0]==="!"?this.glow(k,oo.emissive,oo.ei||.5):this.paint(k,hex);return k;};
+      const P=C.furnish&&C.furnish[name];if(!P)return null;const G0=C.CONFIG,whole=G0.FURNISH_SHAPES,row=name==="chair"||name==="table";      // (chairs come by the dozen: their pads are plain ones)
+      const K=this.K,odd=(this.o.q||0)%2,ry=K.ry,c=K.c,s=K.s,key=(hex,oo)=>{const k=(oo&&oo.emissive!=null?"!":"#")+(hex||0).toString(16);if(!this.m[k])k[0]==="!"?this.glow(k,oo.emissive,oo.ei||.5):this.paint(k,hex);return k;};
       const box=(bx,by,bz,w,h,d,hex,oo)=>{
-        const dx=bx-K.ox,dz=bz-K.oz,X=dx*c-dz*s,Z=dx*s+dz*c,Y=by-K.oy,W=odd?d:w,D=odd?w:d,sh=oo&&oo.furnShape,q=sh&&C.furnishShape?C.furnishShape(sh,W,h,D):null;
-        if(q){const G=q.clone();G._shared=false;G.translate(X,Y,Z);K.put(key(hex,oo),G);}else K.box(key(hex,oo),X,Y,Z,W,h,D);
+        const dx=bx-K.ox,dz=bz-K.oz,X=dx*c-dz*s,Z=dx*s+dz*c,Y=by-K.oy,W=odd?d:w,D=odd?w:d,S0=oo&&oo.furnShape,sh=S0&&S0.soft!=null&&row?{round:Math.min(.03,W*.3,h*.3,D*.3)}:S0,big=Math.max(W,h,D),less=big>=.45&&big<.8?.44/big:1,q=sh&&C.furnishShape?C.furnishShape(sh,W*less,h*less,D*less):null;      // (a chair's cushion is rounded no finer than a small one's)
+        const R=q&&less===1&&!P.itemSize&&!q.attributes.position.isInterleavedBufferAttribute?boxy(q):null;if(R)K.box(key(hex,oo),X+R[0],Y+R[1],Z+R[2],R[3],R[4],R[5]);else if(q){const G=q.clone();G._shared=false;if(less<1)G.scale(1/less,1/less,1/less);G.translate(X,Y,Z);K.put(key(hex,oo),G);}else K.box(key(hex,oo),X,Y,Z,W,h,D);
         if(oo&&oo.solid)K.solid(X-W/2,X+W/2,Z-D/2,Z+D/2,(oo.y0==null?by-h/2:oo.y0)-K.oy,(oo.y1==null?by+h/2:oo.y1)-K.oy,{noStep:oo.noStep});return null;};
-      const p=this.w(x,z);return name==="lamp"?P(p[0],K.oy+y,p[1],Object.assign({box},opts)):P(p[0],K.oy+y,p[1],(yaw||0)+ry,Object.assign({box},opts));
+      const p=this.w(x,z);if(PHONE&&!/sofa|bed|armchair/.test(name))G0.FURNISH_SHAPES=false;                  // (a phone's chairs are the kit's plain ones)
+      try{return name==="lamp"?P(p[0],K.oy+y,p[1],Object.assign({box},opts)):P(p[0],K.oy+y,p[1],(yaw||0)+ry,Object.assign({box},opts));}finally{G0.FURNISH_SHAPES=whole;}
     }
     // a seat of one's own making; keep: the name crew asks for it by
     seat(x,y,z,face,kind,cushion,keep){const p=this.w(x,z),r=C.propRegisterSeat?C.propRegisterSeat(p[0],this.oy+y,p[1],face+this.K.ry,kind||"chair",null,cushion==null?null:{cushion,floorBelow:0}):null;if(keep)this.keep(keep,r);return r;}
@@ -348,7 +362,7 @@
       for(const [v,s] of [[X?x0:z0,-1],[X?x1:z1,1]])for(const [k,e] of [[o.gable,0],[o.gin||o.gable,.2]]){const d=s*(e?-1:1);this.face(k,Q.map(q=>P(mid+q[0],y+q[1],v-s*e)),X?[d,0,0]:[0,0,d]);}}
     chimney(k,x,z,y0,y1,w,d,cap){this.b(k,x-w/2,x+w/2,y0,y1,z-d/2,z+d/2,1);this.b(cap||k,x-w/2-.07,x+w/2+.07,y1,y1+.14,z-d/2-.07,z+d/2+.07);for(const s of [-1,1])this.K.cyl("pot",x,y1+.34,z+s*d*.2,.11,.13,.42,10);if(!this.m.pot)this.paint("pot",0x8d4a34);}
     // a barrel lying along x (or standing: up)
-    barrel(x,y,z,r,l,lie){const q=1+Math.floor(H(x,z+y*3,91)*3);this.model("barrel",{r,h:l,n:q,staves:lie?12:16},x,y,z,q,lie);}
+    barrel(x,y,z,r,l,lie){const q=1+Math.floor(H(x,z+y*3,91)*3);this.model("barrel",{r,h:l,n:q,staves:lie?14:16,stock:!!lie},x,y,z,q,lie);}
     bunk(x,y,z,q,levels){const P=this.sub(x,y,z,q),h=levels===1?.95:1.75;for(const a of [-.45,.45])for(const b of [-1,1])P.b("wood",a-.04,a+.04,0,h,b-.04,b+.04);for(let i=0;i<(levels||2);i++){const u=.32+i*.95;P.b("wood",-.46,.46,u,u+.1,-1,1,1);P.b("linen",-.42,.42,u+.1,u+.24,-.96,.96);P.b(i?"blanketB":"blanket",-.44,.44,u+.2,u+.27,-.975,.45);P.b("linen",-.32,.32,u+.24,u+.34,.58,.9);if(C.propRegisterBed){const w=this.w(P.X(0,0),P.Z(0,0)),d=this.K.dir(P.X(0,1)-P.X(0,0),P.Z(0,1)-P.Z(0,0));C.propRegisterBed(w[0],this.oy+y+u-.32,w[1],d[0],d[1],1.9,this.oy+y+u+.24,"bunk",null);}}for(const [k,c] of [["linen",0xd8d3c4],["blanket",0x6d2f2a],["blanketB",0x2f4458]])if(!this.m[k])this.paint(k,c);if(levels!==1)for(let i=0;i<4;i++)P.b("wood",.46,.5,.3+i*.36,.34+i*.36,.55,.95);}
     // what a kitchen has, along a wall: front to +z of its own
     stove(x,y,z,q){const P=this.sub(x,y,z,q);if(!this.m.cook)this.paints({cook:0x24262a,enam:0xd8d9d3,chrome:0xaeb3b7});P.b("enam",-.38,.38,.08,.9,-.32,.3,1);P.b("cook",-.38,.38,.9,.93,-.32,.3);P.b("cook",-.3,.3,.3,.66,.3,.312);P.b("chrome",-.3,.3,.71,.735,.325,.35);P.b("enam",-.38,.38,.93,1.12,-.32,-.26);for(const a of [-.19,.19])for(const b of [-.16,.14])P.cyl("chrome",a,.94,b,.1,.1,.02,12);for(let i=0;i<4;i++)P.cyl("cook",-.27+i*.18,.82,.315,.025,.025,.03,8,"z");}
@@ -365,7 +379,7 @@
       if(o.lamp!==false){if(!this.m.brassy)this.paints({shadeG:0x2f5a40,brassy:0xa98a45});P.cyl("brassy",-h+.3,.77,.18,.08,.09,.02,12);P.rod("brassy",-h+.3,.77,.18,-h+.3,1.06,.18,.01);P.cyl("shadeG",-h+.3,1.1,.12,.05,.1,.3,10,"x");}return P;}
     // fill: "books" or a function(P, x0, x1, y, i) for every board
     shelves(x,y,z,q,l,h,o){o=o||{};const P=this.sub(x,y,z,q),w=l/2,k=o.k||"wood",d=o.d||.3,n=o.n||Math.max(2,Math.round(h/.38)),m=Math.max(1,Math.round(l/1)),e=(q&1);for(let i=0;i<=m;i++){const a=-w+(l-.04)*i/m;P.b(k,a,a+.04,0,h,-d/2,d/2);}P.b(k,-w,w,0,h,-d/2-.02,-d/2);P.b(k,-w-.03,w+.03,h,h+.06,-d/2-.02,d/2+.03);P.b(k,-w,w,0,.08,-d/2,d/2-.02);P.solid(-w,w,-d/2,d/2,0,h);
-      for(let j=0;j<n;j++){const u=.08+(h-.1)*j/n;P.b(k,-w+.04,w-.04,u-.025,u,-d/2,d/2-.01);for(let i=0;i<m;i++){const a=-w+(l-.04)*i/m+.05,b=-w+(l-.04)*(i+1)/m-.01;if(typeof o.fill==="function")o.fill(P,a,b,u,j*m+i);else if(o.fill!==null){const b2=a+(b-a)*(.62+.38*H(i,j,x*7|0));const p=P.X(a,.02),r=P.X(b2,.02),u0=P.Z(a,.02),v=P.Z(b2,.02);if(e)this.books(Math.min(u0,v),Math.max(u0,v),y+u,p,.2,(j*7+i+(x*3|0)+(z*5|0)),1);else this.books(Math.min(p,r),Math.max(p,r),y+u,u0,.2,(j*7+i+(x*3|0)+(z*5|0)));}}}return P;}
+      for(let j=0;j<n;j++){const u=.08+(h-.1)*j/n;P.b(k,-w+.04,w-.04,u-.025,u,-d/2,d/2-.01);for(let i=0;i<m;i++){const a=-w+(l-.04)*i/m+.05,b=-w+(l-.04)*(i+1)/m-.01;if(typeof o.fill==="function")o.fill(P,a,b,u,j*m+i);else if(o.fill!==null){const b2=a+(b-a)*(.62+.38*H(i,j,x*7|0));const p=P.X(a,.02),r=P.X(b2,.02),u0=P.Z(a,.02),v=P.Z(b2,.02);const B={front:o.both?0:(q&3)===0||(q&3)===1?1:-1,top:u>1.5?0:1,big:o.big},s=j*7+i+(x*3|0)+(z*5|0);if(e)this.books(Math.min(u0,v),Math.max(u0,v),y+u,p,.2,s,1,B);else this.books(Math.min(p,r),Math.max(p,r),y+u,u0,.2,s,0,B);}}}return P;}
     pew(x,y,z,q,l,o){o=o||{};const P=this.sub(x,y,z,q),h=l/2,k=o.k||"wood";P.b(k,-h,h,.41,.46,-.24,.2,1);P.bar(k,-h,.72,-.27,h,.72,-.27,.05,.42);P.b(k,-h,h,.92,.97,-.33,-.25);P.solid(-h,h,-.32,-.22,0,.95);for(const a of [-h+.03,h-.03]){P.b(k,a-.03,a+.03,0,.62,-.3,.22);P.b(k,a-.03,a+.03,0,.95,-.32,-.24);P.b(k,a-.035,a+.035,.62,.66,-.3,.24);}const n=Math.max(1,Math.floor(l/.62));for(let i=0;i<n;i++)P.seat(-h+l*(i+.5)/n,.46,-.02,"bench",o.keep&&!i?o.keep:null);}
     // a clock: its dial painted (a board), its hands the game's own (core/clockface.js). z + is the way it looks; o: roman, lit, face, ink, range
     clock(x,y,z,yaw,r,o){
@@ -388,17 +402,40 @@
     // a lamp on a post
     lampPost(x,z,h,k){const K=this.K;K.cyl(k||"iron",x,h/2,z,.05,.08,h,8);K.cyl(k||"iron",x,.12,z,.13,.16,.24,10);K.cyl("lamp",x,h+.2,z,.17,.12,.4,12);K.cyl(k||"iron",x,h+.46,z,.03,.22,.14,12);K.solid(x-.1,x+.1,z-.1,z+.1,0,h);this.lampAt(x,h+.2,z);}
     // things people leave about: bottles, books, jars, crates, a clock
-    books(x0,x1,y,z,d,seed,along){let x=x0,i=0;const C5=["#7a2e25","#2f4a5e","#3d5a3a","#8a6a34","#5b4630","#c9bfa6","#46324f"];while(x<x1-.03){const w=.022+.035*H(i,seed,7),h=.19+.09*H(i,seed,8),k="bk"+Math.floor(H(i,seed,9)*7);if(!this.m[k])this.paint(k,parseInt(C5[+k.slice(2)].slice(1),16));if(H(i,seed,5)>.06)along?this.b(k,z-d/2,z+d/2,y,y+h,x,x+w-.003):this.b(k,x,x+w-.003,y,y+h,z-d/2,z+d/2);x+=w;i++;}}
+    /* a row of books from x0 to x1 (along: the row runs along z), standing at y. front: the side one sees, 1 or -1 (none: both); top: 0, too high to
+       look down on; big: ledgers. Only what shows of each is drawn: its spine, its head, and as much of its side as its neighbour leaves */
+    books(x0,x1,y,z,d,seed,along,o){
+      o=o||{};const C5=[0x7a2e25,0x2f4a5e,0x3d5a3a,0x8a6a34,0x5b4630,0xc9bfa6,0x46324f],R=[],Q={},wide=PHONE?3:1;let x=x0,S=0,from=0;      // (they come in sets: S the first of one)
+      for(let i=0;x<x1-.03;i++){if(!i||H(i,seed,6)>.62)S=i;const w=Math.min(x1-x,(o.big?.05+.055*H(S,seed,7):.026+.035*H(S,seed,7))*wide),h=o.big?.29+.012*Math.floor(5*H(S,seed,8)):.19+.018*Math.floor(6*H(S,seed,8));R.push([x,x+w-.003,H(i,seed,5)>.05||PHONE?h:0,Math.floor(H(S,seed,9)*7)]);x+=w;}
+      const quad=(k,P,n)=>{const q=Q[k]||(Q[k]=[[],[]]),V=along?p=>[p[2],p[1],p[0]]:p=>p,N=V(n),L=P.map(V),a=L[1].map((v,j)=>v-L[0][j]),b=L[2].map((v,j)=>v-L[0][j]),up=(a[1]*b[2]-a[2]*b[1])*N[0]+(a[2]*b[0]-a[0]*b[2])*N[1]+(a[0]*b[1]-a[1]*b[0])*N[2]>0;for(const j of up?[0,1,2,0,2,3]:[0,2,1,0,3,2]){q[0].push(...L[j]);q[1].push(...N);}};
+      R.forEach(([a,b,h,k],i)=>{if(!h)return;const t=y+h,p=z-d/2,q=z+d/2;for(const s of o.front?[o.front]:[-1,1]){const v=s<0?p:q;quad(k,[[a,y,v],[b,y,v],[b,t,v],[a,t,v]],[0,0,s]);}if(!i||R[i-1][2]!==h)from=a;if(o.top!==0&&!(R[i+1]&&R[i+1][2]===h))quad(5,[[from,t,p],[b,t,p],[b,t,q],[from,t,q]],[0,1,0]);
+        for(const [u,j,s] of [[a,i-1,-1],[b,i+1,1]]){const m=R[j]?R[j][2]:0;if(h-m>.008)quad(k,[[u,y+m,p],[u,y+m,q],[u,t,q],[u,t,p]],[s,0,0]);}});
+      for(const k in Q){const n="bk"+k,g=new THREE.BufferGeometry();if(!this.m[n])this.paint(n,C5[k]);g.setAttribute("position",new THREE.Float32BufferAttribute(Q[k][0],3));g.setAttribute("normal",new THREE.Float32BufferAttribute(Q[k][1],3));this.K.put(n,g);}
+    }
     crate(x,y,z,w,h,d,ry){this.model("crate",{w,h,d,n:1+Math.floor(H(x,z+y*3,92)*3)},x,y,z,ry);this.K.solid(x-w/2,x+w/2,z-d/2,z+d/2,y,y+h);}
     drum(hex,x,z,y){this.model("drum",{hex,rust:.4,n:1+Math.floor(H(x,z,93)*3)},x,y,z,H(x,z,94)*6);this.K.solid(x-.3,x+.3,z-.3,z+.3,y,y+.88);}
     pendant(x,y,z,drop,k,lit){const K=this.K;K.rod(k||"iron",x,y,z,x,y-drop,z,.012,5);K.cyl(k||"iron",x,y-drop-.06,z,.05,.2,.14,12,0,0,true);K.cyl(lit||"lamp",x,y-drop-.12,z,.1,.12,.05,10);}
     lantern(x,y,z,k,lit){const K=this.K;K.box(k||"iron",x,y+.2,z,.22,.04,.22);K.box(lit||"lamp",x,y,z,.13,.26,.13);K.box(k||"iron",x,y-.16,z,.18,.04,.18);for(const a of [-1,1])for(const b of [-1,1])K.box(k||"iron",x+a*.075,y,z+b*.075,.018,.32,.018);}
+    /* WHAT NOBODY CAN SEE is not drawn: the side of a box that lies wholly in another box or in a wall, or on the ground (on a phone
+       the thin edges of boards and casings go too) */
+    *hide(name,tired){
+      const all=this.o.hulls||(this.o.hulls={}),B=[],G=new Map(),k3=(x,z)=>Math.floor(x)*4096+Math.floor(z),put=m=>{for(let i=Math.floor(m[0]);i<=Math.floor(m[1]);i++)for(let j=Math.floor(m[4]);j<=Math.floor(m[5]);j++){const k=i*4096+j,l=G.get(k);l?l.push(m):G.set(k,[m]);}};
+      all[name]=this.hull;for(const k in all)for(const m of all[k])put(m);
+      for(const k in this.K.bk){const m=this.m[k];if(!m||m.transparent||m.opacity<1||m.alphaTest)continue;for(const g of this.K.bk[k]){
+        if(!g.index||g.index.count!==36||g.attributes.position.count!==24||g.userData.tint)continue;const p=g.attributes.position.array,b=[9e9,-9e9,9e9,-9e9,9e9,-9e9];for(let i=0;i<72;i++){const a=i%3*2;if(p[i]<b[a])b[a]=p[i];if(p[i]>b[a+1])b[a+1]=p[i];}
+        let square=true;for(let i=0;i<72&&square;i++){const a=i%3*2;square=p[i]-b[a]<1e-4||b[a+1]-p[i]<1e-4;}if(square){B.push([g,b,k]);put(b);}}if(tired()){yield;tired(true);}}
+      const e=.004,s=2e-4;for(let n=0;n<B.length;n++){const [g,b]=B[n],N=g.attributes.normal.array,I=g.index.array,L=[];
+        for(let f=0;f<6;f++){const a=[0,1,2].find(i=>Math.abs(N[f*12+i])>.5),w=N[f*12+a]>0?1:0,d=b[a*2+w]+(w?e:-e),u=(a+1)%3*2,v=(a+2)%3*2,c=[(b[0]+b[1])/2,0,(b[4]+b[5])/2];c[a]=d;
+          const gone=a===1&&!w&&d<.02||PHONE&&Math.min(b[u+1]-b[u],b[v+1]-b[v])<(this.cased&&this.cased.has(B[n][2])?.056:.028)&&b[a*2+1]-b[a*2]>.03||(G.get(k3(c[0],c[2]))||[]).some(o=>o!==b&&o[a*2]<d&&o[a*2+1]>d&&o[u]<=b[u]+s&&o[u+1]>=b[u+1]-s&&o[v]<=b[v]+s&&o[v+1]>=b[v+1]-s);if(!gone)for(let i=0;i<6;i++)L.push(I[f*6+i]);}
+        if(L.length<36){g.setIndex(L);if(!L.length)g.userData.none=true;}if(!(n&63)&&tired()){yield;tired(true);}}
+      for(const k in this.K.bk){const l=this.K.bk[k].filter(g=>!g.userData.none);if(l.length)this.K.bk[k]=l;else delete this.K.bk[k];}
+    }
     // set down in one go, by whoever stands inside a slice already
     stand(name){const it=this.finish(name,()=>false);let r=it.next();while(!r.done)r=it.next();return r.value;}
     *finish(name,tired){
       if(!this.m.glass)this.m.glass=this.L.glass();
       for(const k in this.K.bk)if(!this.m[k])console.error("[site] no paint for "+k+" at "+this.o.id);
-      const grp=yield* F.finishPaintSteps(this.K,this.m,this.flat,tired);grp.name=name;this.boards(grp);if(C.clock&&C.clock.hang)for(const q of this.dials||[])C.clock.hang(Object.assign({group:grp},q));yield;this.lights(grp);grp.updateMatrixWorld(true);return grp;
+      yield* this.hide(name,tired);const grp=yield* F.finishPaintSteps(this.K,this.m,this.flat,tired);grp.name=name;this.boards(grp);if(C.clock&&C.clock.hang)for(const q of this.dials||[])C.clock.hang(Object.assign({group:grp},q));yield;this.lights(grp);grp.updateMatrixWorld(true);return grp;
     }
   }
   const LIT=[];let MANY=null;

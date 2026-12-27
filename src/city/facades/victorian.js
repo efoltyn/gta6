@@ -101,7 +101,7 @@
         const f = op.f, seg = (op.k % 2) === 1;
         H.trim(op, { skin: SK, cw: 0.11, cp: 0.04, col: trim, head: seg ? "seg" : "cap", headCol: trim, key: seg ? trimD : null, archH: 0.22,
           sill: { h: 0.09, proj: 0.1, over: 0.06, col: trim } });
-        if (!tall || op.k === 0) for (const sg of [-1, 1]) {             // the sill's consoles
+        if ((!tall || op.k === 0) && !ctx.lite) for (const sg of [-1, 1]) {             // the sill's consoles
           const t = sg < 0 ? op.t0 - 0.06 : op.t1 + 0.06;
           H.mb(f, t - 0.05, t + 0.05, op.y0 - 0.38, op.y0 - 0.13, SK - 0.01, SK + 0.08, trim);
         }
@@ -112,13 +112,17 @@
       H.belt(y0c, cT - 0.22, [], SK + 0.04, HP.shade(body, 0.95));     // the frieze
       H.belt(y0c - 0.12, y0c, [], SK + 0.06, trim);
       for (const f of H.faces) {
-        const n = Math.max(3, Math.round(f.span / 0.95));
+        const n = Math.max(3, Math.round(f.span / (ctx.lite ? 1.5 : 0.95)));
         for (let i = 0; i <= n; i++) {
           const t = -f.span / 2 + 0.25 + (f.span - 0.5) * i / n;
-          for (const sg of [-1, 1]) {
+          for (const sg of ctx.lite ? [0] : [-1, 1]) {
             const tt = t + sg * 0.11;
             const y1 = cT - 0.22, hB = corH * 0.55, dB = cd * 0.75;
-            if (H.free) {
+            if (H.free && ctx.lite) {
+              const pr = [[0, y1], [dB, y1], [dB, y1 - 0.09], [0.1, y1 - hB], [0, y1 - hB]], sd = f.horiz ? [1, 0, 0] : [0, 0, 1], P = function (q, e) { return H.at(f, tt + e * 0.045, q[1], SK + q[0]); };
+              for (const e of [-1, 1]) H.mesh.poly(pr.map(function (q) { return P(q, e); }), sd.map(function (v) { return v * e; }), trim, 0.92);
+              H.mesh.poly([P(pr[2], -1), P(pr[2], 1), P(pr[3], 1), P(pr[3], -1)], [H.nrm(f)[0], -1, H.nrm(f)[2]], trim);
+            } else if (H.free) {
               // a scroll sawn from a plank: deep under the eave, a foot down the wall
               const pr = [[0, y1], [dB, y1], [dB, y1 - 0.07], [dB * 0.62, y1 - hB * 0.42], [0.13, y1 - hB * 0.66], [0.1, y1 - hB], [0, y1 - hB]], sd = f.horiz ? [1, 0, 0] : [0, 0, 1];
               for (const e of [-1, 1]) { const Q = pr.map(function (q) { return H.at(f, tt + e * 0.045, q[1], SK + q[0]); }), d = sd.map(function (v) { return v * e; }); H.mesh.poly([Q[0], Q[1], Q[2], Q[3], Q[4]], d, trim, 0.92); H.mesh.poly([Q[0], Q[4], Q[5], Q[6]], d, trim, 0.92); }
@@ -158,12 +162,13 @@
         // iron cresting round the curb
         for (const sx of [0, 1]) {
           const len = sx ? rect.z1 - rect.z0 : rect.x1 - rect.x0;
-          const n = Math.max(2, Math.round(len / 0.3));
+          const n = Math.max(2, Math.round(len / (ctx.lite ? 0.6 : 0.3)));
           for (const sg of [-1, 1]) {
             for (let i = 0; i <= n; i++) {
               const a = (sx ? rect.z0 : rect.x0) + len * i / n;
               const x = sx ? (sg < 0 ? rect.x0 : rect.x1) : a, z = sx ? a : (sg < 0 ? rect.z0 : rect.z1);
-              if (H.free) H.mesh.tube([x, yU + 0.14, z], [x, yU + (i % 2 ? 0.52 : 0.68), z], 0.016, i % 2 ? 0.016 : 0.003, iron, 4); else H.ab(x - 0.02, x + 0.02, yU + 0.14, yU + (i % 2 ? 0.5 : 0.62), z - 0.02, z + 0.02, iron);
+              if (H.free && ctx.lite) H.mesh.poly(sx ? [[x, yU + 0.14, z - 0.03], [x, yU + 0.14, z + 0.03], [x, yU + 0.62, z]] : [[x - 0.03, yU + 0.14, z], [x + 0.03, yU + 0.14, z], [x, yU + 0.62, z]], sx ? [sg, 0, 0] : [0, 0, sg], iron);
+              else if (H.free) H.mesh.tube([x, yU + 0.14, z], [x, yU + (i % 2 ? 0.52 : 0.68), z], 0.016, i % 2 ? 0.016 : 0.003, iron, 4); else H.ab(x - 0.02, x + 0.02, yU + 0.14, yU + (i % 2 ? 0.5 : 0.62), z - 0.02, z + 0.02, iron);
             }
             const x = sx ? (sg < 0 ? rect.x0 : rect.x1) : (rect.x0 + rect.x1) / 2, z = sx ? (rect.z0 + rect.z1) / 2 : (sg < 0 ? rect.z0 : rect.z1);
             H.ab(x - (sx ? 0.025 : len / 2), x + (sx ? 0.025 : len / 2), yU + 0.4, yU + 0.44, z - (sx ? len / 2 : 0.025), z + (sx ? len / 2 : 0.025), iron);

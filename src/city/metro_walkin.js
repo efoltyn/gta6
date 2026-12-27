@@ -39,7 +39,8 @@
          shed, works      racks (the storage program)
          car park         its decks, lit and empty
        Towers taller than the device can raise in one slice (TALL) stay
-       tile: a 70-storey shell is not built in a frame on a phone.
+       tile: a 70-storey shell is not built in a frame on a phone. The
+       tile's street door is drawn behind a locked grille there (sealed).
      THE BUDGET (as house_metro.js): on foot only, nearest door first, one
        build per decision, at most maxLive() at once (2 on a phone, 5 on a
        desktop), each an owner-held stream job (CBZ.streamOwnJob) so all it
@@ -59,6 +60,10 @@
   const CELL = 48, SCAN = 0.25;
   const PHONE = !!CBZ.isMobileDevice;
   const TALL = PHONE ? 14 : 80;            // storeys: a taller shell stays tile on this device
+  const fhOf = function (b) { return b.fh > 2.4 && b.fh < 8 ? +b.fh : 3.2; };
+  const storeysOf = function (b) { return Math.max(1, b.st > 0 ? Math.round(b.st) : Math.round(b.h / fhOf(b))); };
+  // one whose street door will never open here: its front is drawn shut (city/metro_fabric.js)
+  WI.sealed = function (b) { return storeysOf(b) > TALL; };
   const live = [], byB = new Map(), refused = new WeakSet(), IDX = new WeakMap(), SIDES = new WeakMap(), SH = new WeakMap();
   const DEMOLISHED = new WeakMap();
   const stats = { built: 0, freed: 0, refused: 0, lastMs: 0, maxMs: 0, byType: {} };
@@ -177,6 +182,9 @@
   // the plan's face letter ("n" is +z, "s" is -z, "e" +x, "w" -x)
   function frontOf(P, b, foot) {
     if (b.face === "n" || b.face === "s" || b.face === "e" || b.face === "w") return b.face;
+    // (the side its street front was drawn with a door on)
+    const drawn = CBZ.metroFabric && CBZ.metroFabric.doorFace ? CBZ.metroFabric.doorFace(P, b) : null;
+    if (drawn) return drawn;
     let C = SIDES.get(P); if (!C) { C = new Map(); SIDES.set(P, C); }
     if (C.has(b)) return C.get(b);
     let best = "s", bd = 1e9;
@@ -396,13 +404,14 @@
     // (a turned building is raised square round its own centre, its door to
     // +z, then everything it added is turned onto its avenue: house_metro.js's kit)
     const foot = rTurn != null && TK ? { w: vb.w, d: vb.d } : axisFoot(vb);
-    const fh = vb.fh > 2.4 && vb.fh < 8 ? +vb.fh : 3.2;
-    const storeys = Math.max(1, vb.st > 0 ? Math.round(vb.st) : Math.round(vb.h / fh));
+    const fh = fhOf(vb), storeys = storeysOf(vb);
     // (a shell is what can be raised: on the lot level, not a tower past TALL)
     if (!foot || Math.abs(+vb.y || 0) > 0.6 || !(vb.h > 2.5) || storeys > TALL || foot.w < 4 || foot.d < 4) { refused.add(b); stats.refused++; return null; }
     const face = rTurn != null ? "n" : frontOf(P, b, foot), side = SIDE[face];
     const prog = programOf(vb);
     const opts = { fh: fh, dress: dressFor(P, vb, storeys) };
+    const paint = P.doorPaint && P.doorPaint[i];
+    if (paint && paint[2]) opts.doorWood = paint[0]; else if (paint) opts.doorPaint = [nearHex(paint[0]), nearHex(paint[1])];
     if (vb.roof === "flat") opts.openRoof = true;
     else if (vb.roof === "mansard") opts.openRoof = false;
     if (vb.shop || vb.type === "strip" || vb.type === "mall" || prog === "shop" || prog === "cornershop") opts.retail = true;
@@ -425,6 +434,7 @@
       if (!built || !built.group) return;
       built.metroWalkin = true;
       built.name = b.name || null;
+      if (opts.dress && MF.shellSign) MF.shellSign(b, built, opts.dress.style);
       const dr = doorOf(P, b);
       if (dr) built.door = { x: dr.x + dr.nx * 0.6, z: dr.z + dr.nz * 0.6, nx: dr.nx, nz: dr.nz };
       if (e.X) built.frameYaw = rTurn;

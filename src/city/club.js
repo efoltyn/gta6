@@ -1224,7 +1224,7 @@
     // (lat, depth-from-door-wall) → world
     const W = function (lat, dep) { return { x: ox + tx * lat + inx * (dep - halfIn), z: oz + tz * lat + inz * (dep - halfIn) }; };
     const yawFace = function (dLat, dDep) { return Math.atan2(tx * dLat + inx * dDep, tz * dLat + inz * dDep); };
-    const k = KIT.create();
+    const k = KIT.create({ seen: true });            // (the colours are the ones meant, as the room round it)
     const at = function (lat, dep, dLat, dDep) { const p = W(lat, dep); k.frame(p.x, FF, p.z, yawFace(dLat, dDep)); return p; };
     const Tf = halfTan - wt, back = 2 * halfIn - wt;
     const occ = [];

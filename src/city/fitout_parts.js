@@ -46,7 +46,7 @@
       const T = (q.turn || 0) * m, ct = Math.cos(T), st = Math.sin(T), gx = mid ? 0 : G.cx, gz = mid ? 0 : G.cz, p = P(lx, lz), ox = gx * ct + gz * st, oz = -gx * st + gz * ct;
       const X = p.x + ox * c + oz * s, Z = p.z - ox * s + oz * c, Y = fy + y + (mid ? 0 : G.cy), r = Math.max(G.x1 - G.x0, G.z1 - G.z0) / 2;
       if (!free && !q.free && B.inCore && B.inCore(X - r, X + r, Z - r, Z + r)) return null;
-      const key = q.glow ? "glow" : q.glass ? "glass" : wood(q.mat, col) || "flat", bk = B.bucket(key), C = rgb(col);
+      const key = q.glow ? "glow" : q.glass ? "glass" : wood(q.mat, col) || "flat", bk = B.bucket(key), C = (B.paint || rgb)(col);
       const fn = function () { FK.emit(bk, G, X, Y, Z, yaw + T, C, SCALE[key] || 1, q); }, a = G.x1 - G.x0, e = G.y1 - G.y0, g = G.z1 - G.z0; fn.w = G.idx.length / 3; fn.s = Math.max(a * e, a * g, e * g); B.later.push(fn);      // (city/fitout.js lighten)
       return true;
     };
@@ -98,7 +98,7 @@
   function wall(B, axis, at, lo, hi, side, y0, y1, mat, tint, holes) {
     if (hi - lo < 0.02 || y1 - y0 < 0.02) return;
     holes = (holes || []).filter(function (h) { return h.a1 > lo && h.a0 < hi && h.y1 > y0 && h.y0 < y1; });
-    const bk = B.bucket(mat), sc = SCALE[mat] || 2, C = rgb(tint), off = at + side * 0.012, eu = [], ev = [], runX = axis === "x";
+    const bk = B.bucket(mat), sc = SCALE[mat] || 2, C = (B.paint || rgb)(tint), off = at + side * 0.012, eu = [], ev = [], runX = axis === "x";
     for (const h of holes) { eu.push(h.a0, h.a1); ev.push(h.y0, h.y1); }
     // (wound to face the room: along x with the room at +z the grid's own way round is right)
     const flip = runX ? side < 0 : side > 0;
@@ -114,7 +114,7 @@
   function slab(B, R, y, mat, tint, o) {
     o = o || {}; if (R.x1 - R.x0 < 0.02 || R.z1 - R.z0 < 0.02) return;
     const holes = (o.holes || B.holes(o.down ? "ceil" : null)).filter(function (h) { return h.x1 > R.x0 && h.x0 < R.x1 && h.z1 > R.z0 && h.z0 < R.z1; });
-    const bk = B.bucket(mat), sc = SCALE[mat] || 2, C = rgb(tint), ex = [], ez = [], up = o.down ? -1 : 1;
+    const bk = B.bucket(mat), sc = SCALE[mat] || 2, C = (B.paint || rgb)(tint), ex = [], ez = [], up = o.down ? -1 : 1;
     for (const h of holes) { ex.push(h.x0, h.x1); ez.push(h.z0, h.z1); }
     B.later.push(function () {
       const U = lines(R.x0, R.x1, ex, 0.95), V = lines(R.z0, R.z1, ez, 0.95); if (!o.down) V.reverse();
@@ -129,7 +129,7 @@
     const pf = FK.PROFILE[prof]; if (!pf) return;
     let L = [[lo, hi]];
     for (const g of gaps || []) { const N = []; for (const q of L) { if (g[1] <= q[0] || g[0] >= q[1]) { N.push(q); continue; } if (g[0] > q[0]) N.push([q[0], g[0]]); if (g[1] < q[1]) N.push([g[1], q[1]]); } L = N; }
-    const key = mat || "paint", bk = B.bucket(key), C = rgb(col), runX = axis === "x", off = at + side * 0.012;
+    const key = mat || "paint", bk = B.bucket(key), C = (B.paint || rgb)(col), runX = axis === "x", off = at + side * 0.012;
     for (const q of L) if (q[1] - q[0] > 0.04) B.later.push(function () { FK.moulding(bk, pf, runX ? [q[0], off] : [off, q[0]], runX ? [q[1], off] : [off, q[1]], runX ? 0 : side, runX ? side : 0, y, C, SCALE[key] || 1, 1.3); });
   }
   /* AN ARCHITRAVE round an opening lo..hi, up to `top`, on a wall face (a pen on
@@ -235,12 +235,18 @@
     if (S.floor) slab(B, Q, fy, S.floor[0], S.floor[1], { turn: S.floor[2] });
     if (S.ceil !== null) slab(B, Q, ceil - 0.01, "plaster", S.ceil == null ? (CL ? 0xf7f4ec : 0xeae4d4) : S.ceil, { down: true });
     const gaps = { x0: [], x1: [], z0: [], z1: [] }, up = S.up || "plaster", h = S.tile ? fy + S.tile.h : 0;
+    // where a wall turns away from the room (no other meets this end of it), its plaster goes on by its own thickness, to the edge of the next
+    const bend = function (w, v, r, hi) {
+      if (Math.abs(v - r) > 0.1) return 0.012;
+      const con = w === "front" || w === "back", N = S.walls && S.walls[con ? (hi ? "hi" : "lo") : hi ? "back" : "front"], far = w === "back" || w === "hi", e = con ? (far ? R.d1 : R.d0) : far ? R.t1 : R.t0, q = N && (far ? N.a1 : N.a0);
+      return N && (q == null || Math.abs(q - e) < 0.05) ? 0 : 0.012;
+    };
     for (const w of ["front", "back", "lo", "hi"]) {
       const V = S.walls && S.walls[w], con = w === "front" || w === "back", c = w === "front" ? R.d0 : w === "back" ? R.d1 : w === "lo" ? R.t0 : R.t1, r0 = con ? R.t0 : R.d0, r1 = con ? R.t1 : R.d1, sg = w === "front" || w === "lo" ? 1 : -1;
       const p0 = con ? F.P(c, 0) : F.P(0, c), p1 = con ? F.P(c, 1) : F.P(1, c), q = con ? F.P(c + sg, 0) : F.P(0, c + sg), runX = Math.abs(p1.x - p0.x) > 0.5, at = runX ? p0.z : p0.x, side = runX ? Math.sign(q.z - p0.z) : Math.sign(q.x - p0.x);
       const to = function (v) { return runX ? p0.x + (p1.x - p0.x) * v : p0.z + (p1.z - p0.z) * v; }, span = function (u, v) { const m = to(u), n = to(v); return m < n ? [m, n] : [n, m]; }, key = (runX ? "z" : "x") + (side > 0 ? 0 : 1);
       const a0 = V ? (V.a0 == null ? r0 : V.a0) : r1, a1 = V ? (V.a1 == null ? r1 : V.a1) : r1; if (a0 - r0 > 0.1) gaps[key].push(span(r0, a0)); if (r1 - a1 > 0.1) gaps[key].push(span(a1, r1)); if (!V || a1 - a0 < 0.05) continue;
-      const H0 = V.holes || [], hs = H0.map(function (g) { const m = span(g.a0, g.a1); return { a0: m[0], a1: m[1], y0: g.y0, y1: g.y1, bare: g.bare }; }), L = span(a0, a1), broken = function (y, yb) { return hs.filter(function (g) { return g.y0 < yb && g.y1 > y; }).map(function (g) { const k = g.bare ? 0 : W; return [g.a0 - k, g.a1 + k]; }); };
+      const H0 = V.holes || [], hs = H0.map(function (g) { const m = span(g.a0, g.a1); return { a0: m[0], a1: m[1], y0: g.y0, y1: g.y1, bare: g.bare }; }), L = span(a0 - bend(w, a0, r0, 0), a1 + bend(w, a1, r1, 1)), broken = function (y, yb) { return hs.filter(function (g) { return g.y0 < yb && g.y1 > y; }).map(function (g) { const k = g.bare ? 0 : W; return [g.a0 - k, g.a1 + k]; }); };
       if (h) { wall(B, runX ? "x" : "z", at, L[0], L[1], side, fy, h, S.tile.mat, S.tile.tint, hs); run(B, S.tile.cap || "bead", runX ? "x" : "z", at, L[0], L[1], side, h - 0.02, S.tile.tint, S.tile.mat, broken(h - 0.02, h + 0.04)); }
       wall(B, runX ? "x" : "z", at, L[0], L[1], side, h || fy, ceil - 0.01, up, S.paint, hs);
       if (!h && S.skirt !== null) run(B, S.skirt || ["board", "torus", "ogee"][CL], runX ? "x" : "z", at, L[0], L[1], side, fy, TR, "paint", broken(fy, fy + 0.1));

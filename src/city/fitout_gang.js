@@ -1027,18 +1027,23 @@
         lit(P, front, tu, tv, { kind: "cage", drop: 0.7, r: 3.8, i: 0.95 });
       }
       guard(P, Math.min(us - 1.0, 4.4), 1.3, -1, 0); guard(P, us - 1.2, -1.2, -1, 0);
+      // one room does for what the big house has five: the card table, the goods on their shelves, the guns, the beds
+      if (two) { dressGuards(P, front, "u0"); dressStore(P, front, "v0"); dressArmoury(P, front); dressBunks(P, front, "v1", { beds: "floor", n: 2 }); dressStash(P, rear); }
     } else if (kind === "kitchen") {
       front.fin = ["vinyl", 0xc2bcaa];
       dressLab(P, front, "u1");
-      if (rear) dressPack(P, rear, "u0");
+      if (two) { dressChem(P, front, "v0"); dressPack(P, front, "v1"); dressLockers(P, front); }
+      if (rear) { dressPack(P, rear, "u0"); dressStash(P, rear); }
     } else if (kind === "boss") {
       front.fin = ["wood", 0x7e6450];
       P.homely = true;
       dressBoss(P, front, "u1");
-      if (rear) dressBed(P, rear, "u0");
+      if (two) { dressDiner(P, front); dressGuards(P, front, "v0"); it(P, "gunrack", rAny(P, front, ["v0", "v1", "u0"], 1.45, 0.34, { front: 0.7 })); }
+      if (rear) { dressBed(P, rear, "u0"); dressBed(P, rear, "v1", { kids: true }); }
     } else {
       front.fin = ["wood", 0x9a8a78];
       dressBunks(P, front, "u1", { beds: "floor", n: 4 });
+      if (two) { dressGuards(P, front, "v0"); dressLockers(P, front); dressDiner(P, front); }
       if (rear) dressDay(P, rear, "u0");
     }
     for (let i = P.guards.length; i < 4; i++) {

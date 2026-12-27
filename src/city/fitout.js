@@ -229,7 +229,7 @@
                       //   grain    0.9 m of furniture timber, pale: the vertex colour is the wood
                       grain: 0.9 };
   const TEX_SIZE = { ceiling: 512, plank: 512, wood: 1024, brick: 512, concrete: 512, carpet: 512, gaming: 512, terrazzo: 512, marble: 512, stone: 512, parquet: 512, rug: 512 };
-  const MATS = {};
+  const MATS = {}, STILL = new Map();
   function rnd(seed) { let s = seed >>> 0; return function () { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
   function canvas(n) { const c = document.createElement("canvas"); c.width = c.height = n; return c; }
   function rgb(r, g, b) { return "rgb(" + Math.max(0, Math.min(255, r | 0)) + "," + Math.max(0, Math.min(255, g | 0)) + "," + Math.max(0, Math.min(255, b | 0)) + ")"; }
@@ -831,6 +831,15 @@
      the first fitted room does not stall on its compiles. The textured one
      uses the plaster skin (256 px), the cheapest; every textured key is the
      same program. */
+  /* The slope's share of that pull is a pixel's worth of depth: metres, on a face seen edge on, so the next room's walls came
+     through a partition as a dotted line. A floor whose own finish is all that stands before the bare wall behind it, 12 mm
+     off (B.still: homes), has only the constant step. The same picture and the same program. */
+  function stillMat(key) {
+    const m = texMat(key); if (!m.polygonOffset) return m;
+    let s = STILL.get(m); if (s) return s;
+    s = m.clone(); s.onBeforeCompile = m.onBeforeCompile; s.customProgramCacheKey = m.customProgramCacheKey; s.polygonOffsetFactor = m.polygonOffsetFactor + 1; s._shared = true;
+    STILL.set(m, s); return s;
+  }
   // the fit-out's surface (the mottle, the night self-light) on somebody
   // else's material: a door leaf hung in a fitted room lights like the room
   CBZ.fitoutShade = function (m) { if (m) m.onBeforeCompile = fitShader; return m; };
@@ -866,7 +875,7 @@
   /* WHAT A ROOM MAY WEIGH, in triangles, everything standing in it counted (its chairs, its kit). Round things get the sides
      their size asks for (off the true circle by TOL metres at most), and a room still over the line loses its smallest parts,
      the least seen for what they cost first, never one bigger than SPARE square metres on its largest face. */
-  const LIGHT = CBZ.deviceClass === "phone", ROOM_MOST = LIGHT ? 23800 : CBZ.isMobileDevice ? 39000 : 58500, TOL = LIGHT ? 0.007 : 0.0018, SPARE = LIGHT ? 0.11 : 0.02;
+  const LIGHT = CBZ.deviceClass === "phone", ROOM_MOST = LIGHT ? 23800 : CBZ.isMobileDevice ? 39000 : 58500, TOL = LIGHT ? 0.007 : 0.0018, SPARE = LIGHT ? 0.14 : 0.022;
   const sidesOf = function (r, asked) { return r <= TOL * 1.5 ? 4 : Math.max(4, Math.min(asked, Math.ceil(Math.PI / Math.acos(1 - TOL / r)))); };
   const bits = function (m) { let n = 0; for (; m; m >>= 1) n += m & 1; return n; };
   const cells = function (L, up) { return cuts(L / 2, up).length - 1; };
@@ -1601,7 +1610,7 @@
       if (G) {                                       // (its real form, city/forms.js, and what it is made of)
         if (inCore(lx - w / 2, lx + w / 2, lz - d / 2, lz + d / 2)) return true;
         const key = lit ? "glow" : o.glass ? "glass" : o.mat === "grain" && !FK.timber(color) ? "paint" : (o.mat || "flat"), bk = bucket(key);
-        part(function () { FK.emit(bk, G, lx, ly, lz, o.turn || 0, hexRGB(color), TEX_SCALE[key] || 1, o); }, G.idx.length / 3, w, h, d);
+        part(function () { FK.emit(bk, G, lx, ly, lz, o.turn || 0, paint(color), TEX_SCALE[key] || 1, o); }, G.idx.length / 3, w, h, d);
       } else box(lx, ly, lz, w, h, d, color, lit ? { glow: true } : null);
       // THE KIT'S COLLIDERS. This dropped o.solid on the floor, so every
       // fit-out sofa, bed, desk and chair was a picture you walked through.
@@ -1670,7 +1679,7 @@
     }
     // world <-> local helpers the planners need
     const B = {
-      bucket: bucket, later: later, inCore: inCore, rooms: [],       // for what draws itself (city/forms.js), and the rooms light lies in (city/roomshade.js)
+      bucket: bucket, later: later, inCore: inCore, paint: paint, rooms: [],       // for what draws itself (city/forms.js), and the rooms light lies in (city/roomshade.js)
       site: site, b: b, floor: floor, lot: site.lot, k: floor.k, y0: y0, fy: fy, ceil: ceil, FH: FH,
       ox: ox, oz: oz, rect: floor.rect, info: floor.info || {},
       box: box, beam: beam, loft: loft, drape: drape, plane: plane, wall: wall, skin: skin,
@@ -1881,9 +1890,9 @@
        being drawn, in the floor's group; then the group goes into the house, with its walls and whoever works there. It
        pauses every `ms` thousandths of a second: nothing of this is seen before its end (B.finish: all of it at once). */
     function lighten() {
-      let sum = 400; for (const f of later) sum += f.w || 60;
+      const MOST = B.most || ROOM_MOST; let sum = 400; for (const f of later) sum += f.w || 60;
       for (const m of FG.children) if (m.isMesh && m.geometry) { const q = m.geometry; sum += (q.index ? q.index.count : q.attributes.position.count) / 3 * (m.isInstancedMesh ? m.count : 1); }
-      if (sum <= ROOM_MOST) return;
+      if (sum <= MOST) return;
       const KIT = CBZ.storeFixtureKit;
       if (KIT && KIT.coarse) for (const m of FG.children.slice()) if (m.name === "kit" && !m.material.map) {
         const it = KIT.coarse(m, LIGHT ? 0.05 : 0.011, LIGHT ? 300 : 1500); let q = it.next(); while (!q.done) q = it.next(); if (!q.value) continue;
@@ -1891,10 +1900,10 @@
       }
       const least = LIGHT ? 5 : 7;
       // (first the small round ones lose a side or two, then the least of them go)
-      for (const f of later) if (sum > ROOM_MOST && f.per && f.s < SPARE && f.n > least) { sum -= (f.n - least) * f.per; f.n = least; f.w = least * f.per; }
+      for (const f of later) if (sum > MOST && f.per && f.s < SPARE && f.n > least) { sum -= (f.n - least) * f.per; f.n = least; f.w = least * f.per; }
       const can = []; for (let i = 0; i < later.length; i++) { const f = later[i]; if (f.w && f.s < SPARE) can.push(i); }
       can.sort(function (a, c) { return later[a].s / later[a].w - later[c].s / later[c].w || a - c; });
-      for (let i = 0; i < can.length && sum > ROOM_MOST; i++) { sum -= later[can[i]].w; later[can[i]] = null; }
+      for (let i = 0; i < can.length && sum > MOST; i++) { sum -= later[can[i]].w; later[can[i]] = null; }
     }
     // the kit's pieces come a mesh to a material each: one mesh a material for the room
     function joinKits(small) {
@@ -1922,6 +1931,9 @@
       }
       kits.length = 0;
     }
+    /* A home's floor says so: its finish needs no slope (stillMat), and it may weigh as much as a home of its class does, in
+       triangles before the unseen faces go (seenOnly takes a tenth to a third): 0 poor, 1 middling, 2 a mansion, 3 a floor of flats. */
+    B.home = function (cls) { B.still = true; B.most = (LIGHT ? [24000, 36000, 66000, 36000] : CBZ.isMobileDevice ? [39000, 48000, 86000, 48000] : [58500, 62000, 118000, 80000])[cls]; };
     B.finishSteps = function* (parent, ms) {
       const g = FG; let t0 = performance.now(); const long = function () { return performance.now() - t0 > ms; };
       g.name = "fitout:" + site.key + ":" + floor.k;
@@ -1974,7 +1986,7 @@
         geo.setIndex(new THREE.BufferAttribute(idx, 1));
         geo.computeBoundingSphere();
         if (small && CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(geo, ["position", "normal", "color", "uv", "fitL", "index"]);
-        const m = new THREE.Mesh(geo, texMat(key));
+        const m = new THREE.Mesh(geo, B.still ? stillMat(key) : texMat(key));
         m.castShadow = false; m.receiveShadow = key !== "glow" && key !== "screen" && key !== "glass" && key !== "shade";
         m.matrixAutoUpdate = false;
         if (small) m.raycast = _noopRaycast;

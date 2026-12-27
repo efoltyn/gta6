@@ -86,12 +86,13 @@
     wire();
     const D = KINDS[r.kind];
     if (!D) return null;
-    const w = r.w || D.w, d = r.d || D.d, side = r.side || 0, st = r.storeys || r.s || D.storeys || 1;
+    const side = r.side || 0, w = r.w || (side > 1 ? D.d : D.w), d = r.d || (side > 1 ? D.w : D.d), st = r.storeys || r.s || D.storeys || 1;
     const R = Object.assign({}, r, { w: w, d: d, side: side, storeys: st });
     if (D.raise) return yield* D.raise(env, R, D);
     const shop = shopOf(r.kind);
     const opts = Object.assign({ facade: "office", district: "commercial" }, D.shell ? D.shell(R) : null, r.opts || null);
     if (r.reach != null) opts.reach = r.reach;
+    if (D.back != null) opts.backDoor = { lat: D.back };         // a real leaf in the back wall, D.back metres across from the street door
     if (r.houseNumber != null) opts.houseNumber = r.houseNumber;
     const make = CBZ.cityMakeBuilding;
     const b = make.steps ? yield* make.steps(env.root, r.x, r.z, w, d, st, D.color, side, opts) : make(env.root, r.x, r.z, w, d, st, D.color, side, opts);
@@ -100,12 +101,8 @@
     lot.kind = shop.kind;
     lot.noBoard = true;                                 // (city/plots.js: nobody hawks it from the pavement)
     if (D.civic) lot.private = true;                    // the parish's, the trustees': not for sale at all
-    const lift = st >= 2 && CBZ.cityLiftPick && !D.noLift;
-    const plan0 = !lift && CBZ.civicRoomPlan ? CBZ.civicRoomPlan(b, r.kind) : null;
+    const plan = CBZ.civicRoomPlanLift ? CBZ.civicRoomPlanLift(b, r.kind, D.noLift ? 1 : st, D.lift) : null;
     lot.building = Object.assign({}, b, { shop: shop, name: D.name, sign: D.sign, side: side, door: door, venue: r.kind, trade: "venue-" + r.kind, keeperWear: D.wear || null });
-    // the lift's slot first where there is one: the plan is drawn round it
-    if (lift) { try { CBZ.cityLiftPick(lot.building, D.lift ? liftAt(b, D.lift) : null); } catch (e) { console.warn("[venue lift]", r.kind, e); } }
-    const plan = plan0 || (CBZ.civicRoomPlan ? CBZ.civicRoomPlan(lift ? lot.building : b, r.kind) : null);
     if (!plan) console.warn("[venue] no plan fits", r.kind, w, d);
     if (plan) {
       b._civicRoom = lot.building._civicRoom = plan;
@@ -130,10 +127,15 @@
     file(env, r, lot);
     return { b: b, lot: lot };
   }
-  // the slot asked for a lift: on the wall opposite the stair's, v metres in from the door (the end of an upper corridor)
-  function liftAt(b, v) {
-    const F = CBZ.civicRooms && CBZ.civicRooms.kit.frame(b); if (!F) return null;
-    const x = F.X(-F.Ti, v), z = F.Z(-F.Ti, v); return F.along ? { side: z < 0 ? 0 : 1, lat: x } : { side: x < 0 ? 2 : 3, lat: z };
+  /* THE BACK DOOR IN A GRAMMAR'S WALL: the holes to lay a face's cladding
+     round (F.cladAround), none on a face without one; and the hood over it. */
+  function backHoles(ctx, f) {
+    const d = ctx.backDoor; return d && d.s === f.s ? [{ t0: d.t - d.w / 2 - 0.06, t1: d.t + d.w / 2 + 0.06, y0: -1, y1: d.h + 0.06 }] : [];
+  }
+  function backHood(ctx, F, f, S, col) {
+    const d = ctx.backDoor; if (!d || d.s !== f.s) return;
+    for (const e of [-1, 1]) F.box(ctx, f, d.t + e * (d.w / 2 + 0.1), d.h / 2, 0.2, d.h, S + 0.05, col); F.box(ctx, f, d.t, d.h + 0.09, d.w + 0.4, 0.18, S + 0.05, col);
+    F.box(ctx, f, d.t, d.h + 0.22, d.w + 0.8, 0.08, S + 0.7, 0x4a4f55);
   }
   function file(env, r, lot) {
     if (!r.lot && env.lots) env.lots.push(lot);
@@ -389,7 +391,7 @@
   });
 
   CBZ.cityVenues = {
-    kinds: KINDS, add: add, raise: raise, shell: shellOf, shopOf: shopOf, lots: LOTS, file: file, wire: wire, door: doorPoint, side: HSIDE,
+    kinds: KINDS, add: add, raise: raise, backHoles: backHoles, backHood: backHood, shell: shellOf, shopOf: shopOf, lots: LOTS, file: file, wire: wire, door: doorPoint, side: HSIDE,
     sheet: sheet, sheets: SHEETS, over: over, cell: cell, daylit: daylit, boards: boards, boardOn: boardOn, faceOf: faceOf, words: words, boxes: boxes, wares: wares, limb: limb, orb: orb, loft: loft, statue: statue, paint: paint, solid: solid, deck: deck, lamps: lamps, floorAt: floorAt,
     pay: pay, say: say, zone: zone, pile: pile, prize: prize,
     lotOf: function (kind) { for (const l of LOTS) if (l.building && l.building.venue === kind && !l.demolished) return l; return null; },

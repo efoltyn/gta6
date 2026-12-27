@@ -270,6 +270,7 @@
     return best;
   }
   // flight feathers for one LOD: near draws every feather, far a few broad ones
+  const LEAN = !!CBZ.isMobileDevice;       // a phone's near bird: the same shapes, fewer sides
   function feathersOf(S, far) {
     const WG = S.wing, P = wingPts(S), out = [];
     const F = S.fold;
@@ -281,7 +282,7 @@
         ang: (WG.aA + 92 - 6 * (1 - t)) * DEG, len: WG.ter * (0.85 + 0.15 * t), order: 0.86 + 0.08 * (nT === 1 ? 0.5 : 1 - k / (nT - 1)), target: F.tTer });
     }
     // secondaries along the forearm, from the elbow out to the wrist
-    const nS = far ? 3 : WG.nSec;
+    const nS = far ? 3 : WG.nSec - (LEAN ? 1 : 0);
     for (let k = 0; k < nS; k++) {
       const t = (k + 0.5) / nS;
       out.push({ grp: "sec", lvl: 2, fi: t, base: [lerp(P.el[0], P.wr[0], t), lerp(P.el[1], P.wr[1], t)],
@@ -466,7 +467,7 @@
       for (const q of far ? [[0.12, 1.5], [1, 0]] : [[0.02, 1.62], [0.32, 1.2], [0.66, 0.95], [1, 0]])
         keys.push({ x: lerp(NK.base[0], NK.top[0], q[0]), y: lerp(NK.base[1], NK.top[1], q[0]), rt: q[1] ? NK.r * q[1] * 0.92 : H.h * 0.42, rb: q[1] ? NK.r * q[1] * lerp(1.18, 1, q[0]) : H.h * 0.42, w: q[1] ? NK.r * q[1] * 0.94 : H.w * 0.43, wts: one });
       const NL = Math.hypot(NK.top[0] - NK.base[0], NK.top[1] - NK.base[1]);
-      LK.sweep(G, keys, { S: nS(14), n: far ? 1 : 2, part: "neck", capRings: 0,
+      LK.sweep(G, keys, { S: LEAN ? nS(12) : nS(14), n: far || LEAN ? 1 : 2, part: "neck", capA: "open", capRings: 0,
         colour: rec(C.hackle != null ? C.hackle : C.head, plumeSh, function (x, y, z, ca, sa, R, t) { return [(1 - t) * NL / PL.neck[0], ca, sa, PL.neck[1]]; }) });
       const vx = NK.top[0] - NK.base[0], vy = NK.top[1] - NK.base[1], l2 = vx * vx + vy * vy;
       mark(n0, function (x, y) { return [clamp(((x - NK.base[0]) * vx + (y - NK.base[1]) * vy) / l2, 0, 1), CHAIN.neck, 0, 0]; });
@@ -553,7 +554,7 @@
         const ux = -Math.cos(TL.up), uy = Math.sin(TL.up);
         const ex = bx + ux * len, ey = by + uy * len - Math.abs(off) * roof * len * 0.35, ez = off * TL.half * (roof ? 1.4 : 1);
         const vUp = roof ? [0, Math.cos(roof * 0.9), off > 0 ? Math.sin(roof * 0.9) : -Math.sin(roof * 0.9)] : [0, 1, 0];
-        const keys = [], NKey = far ? (sickle ? 3 : 2) : (sickle ? 11 : 4);
+        const keys = [], NKey = far ? (sickle ? 3 : 2) : sickle ? (LEAN ? 6 : 11) : 4;
         for (let i = 0; i < NKey; i++) {
           const t = i / (NKey - 1);
           // a sickle arches up and over, then falls
@@ -683,12 +684,12 @@
      and a hen's whole wing; a gull's and a crow's primaries come out behind). */
   function buildShell(G, mark, S, C, s, far, K) {
     const LK = CBZ.loftKit, B = S.body, x0 = lerp(B[0][0], B[B.length - 1][0], S.chicken ? 0.8 : 0.84), x1 = lerp(B[0][0], B[B.length - 1][0], S.chicken ? 0.1 : 0.03), L = x0 - x1, n0 = G.n;
-    const keys = [], N = far ? 4 : 9, top = trunkAt(S, (x0 + x1) / 2)[1];
+    const keys = [], N = far ? 3 : LEAN ? 6 : 9, lay = LEAN || far ? 1.01 : 0.93, top = trunkAt(S, (x0 + x1) / 2)[1];
     for (let i = 0; i < N; i++) {
       const t = i / (N - 1), x = lerp(x0, x1, t), b = trunkAt(S, x);
       const h = top * (S.chicken ? 0.52 : 0.6) * Math.pow(Math.sin(PI * Math.min(1, 0.09 + 0.62 * Math.pow(t, 0.8) + 0.24 * t * t * t)), 0.75);
       const mid = trunkAt(S, Math.max(x, (x0 + x1) / 2));
-      keys.push({ x: x, y: lerp(b[0], mid[0], 0.6) + mid[1] * (S.chicken ? 0.2 : 0.3), z: s * (Math.max(b[2], mid[2] * lerp(1, 0.72, sstep(0.45, 1, t))) * 0.93 + S.fold.out * (S.chicken ? 0.1 : 0.6)), rt: h, rb: h, w: 0.009 * (1 - 0.55 * t), wts: [0, 1], up: [0, 1, 0], ft: t, bw: mid[2], bh: mid[1] });
+      keys.push({ x: x, y: lerp(b[0], mid[0], 0.6) + mid[1] * (S.chicken ? 0.2 : 0.3), z: s * (Math.max(b[2], mid[2] * lerp(1, 0.72, sstep(0.45, 1, t))) * lay + S.fold.out * (S.chicken ? 0.1 : 0.6)), rt: h, rb: h, w: 0.009 * (1 - 0.55 * t), wts: [0, 1], up: [0, 1, 0], ft: t, bw: mid[2], bh: mid[1] });
     }
     const prof = function (R, ca, sa, o) {
       // wrapped on the flank, thin at the rim
@@ -696,7 +697,7 @@
       o.u = v; o.f = 0; o.s = sa * R.w - Math.sign(R.z) * SIDE * R.bw * (1 - Math.sqrt(1 - k * k)) * 0.85;
     };
     const SIDE = -1;        // (going aft, the ring's side axis is the bird's left)
-    LK.sweep(G, keys, { S: far ? 6 : 14, n: 1, part: "wing", prof: prof, capLen: 0.3, capRings: 0,
+    LK.sweep(G, keys, { S: far ? 4 : LEAN ? 6 : 14, n: 1, part: "wing", prof: prof, capLen: 0.3, capRings: 0, capA: far ? "open" : "pole", capB: far ? "open" : "pole",
       colour: K.rec(function (x, y, z, ca, sa, R) {
         const q = R.ft + (1 - ca) * 0.1;
         return q < 0.62 ? (C.back != null && ca > 0.6 && S.rooster ? C.back : C.wing) : lin(S.feather("sec", 0.5, clamp((q - 0.62) / 0.4, 0, 1), true, C.raw));
@@ -721,7 +722,7 @@
         { x: kn[0], y: kn[1] + 0.006, z: z, rt: r[1] * 1.25, rb: r[1] * 1.25, w: r[1] * 1.2, wts: [0, 1] },
       ];
       const bodyCol = C.body;
-      LK.sweep(G, keys, { S: Sg, n: far ? 1 : 2, part: "leg", capRings: 0,
+      LK.sweep(G, keys, { S: Sg, n: far ? 1 : 2, part: "leg", capRings: 0, capA: "open",
         colour: K.rec(function (x, y) { return y > LG.bare ? bodyCol : (LG.feathered && y > kn[1] + 0.025 ? bodyCol : legCol); }, function (c, ca) { return c === legCol ? GLOSS.leg : K.plumeSh(c, ca); }, null) });
       mark(n0, function (x, y) { return [clamp((hip[1] + 0.012 - y) / 0.024, 0, 1), CHAIN.leg, s, 0]; });
     }
@@ -735,7 +736,7 @@
       ];
       // the scutes overlap down the shank
       const tarL = Math.hypot(kn[0] - an[0], kn[1] - an[1]);
-      LK.sweep(G, far ? [keys[0], keys[2]] : keys, { S: far ? 3 : 6, n: 1, part: "leg", capRings: 0,
+      LK.sweep(G, far ? [keys[0], keys[2]] : keys, { S: far ? 3 : 6, n: 1, part: "leg", capA: "open", capB: "open",
         colour: K.rec(legCol, GLOSS.leg, function (x, y, z, ca, sa, R, t) { return [t * tarL / K.PL.scute, ca, sa, -2]; }) });
       mark(n0, function (x, y) { return [1 + clamp((kn[1] + 0.006 - y) / 0.012, 0, 1), CHAIN.leg, s, 0]; });
       if (LG.spur && !far) {

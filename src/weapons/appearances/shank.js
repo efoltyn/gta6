@@ -49,7 +49,15 @@
   // the grind line: where the filed bevel meets the flat of the bar
   const GRIND = [[-0.0225, 0.100], [-0.015, 0.140], [-0.013, 0.200], [-0.009, 0.260], [-0.004, 0.310], [0.000, 0.345]];
 
+  const PLAINLY = !!CBZ.isMobileDevice;
   let LOCAL = null;
+  // the bar as it came: rust in blotches over scale, file scratches, one print in metres-scaled uv
+  function printed(THREE, w, h, draw) {
+    const c = typeof document !== "undefined" && document.createElement ? document.createElement("canvas") : null, x = c && c.getContext && c.getContext("2d");
+    if (!x) return null;
+    c.width = w; c.height = h; let q = 9973; draw(x, w, h, function () { q = (q * 16807) % 2147483647; return q / 2147483647; });
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(5, 5); t.anisotropy = 4; return t;
+  }
   function locals(THREE) {
     if (LOCAL) return LOCAL;
     /* These are DARK on purpose, and it was measured rather than chosen: a
@@ -57,10 +65,23 @@
        near-white is no silhouette at all. Scavenged bar stock is oxidised
        nearly black; the only bright thing on a shank is the few square
        centimetres somebody has actually ground. */
+    const rust = PLAINLY ? null : printed(THREE, 128, 128, function (g, w, h, r) {
+      g.fillStyle = "#c9ccd0"; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 26; i++) { g.fillStyle = "rgba(" + (i % 3 ? "150,88,48," : "60,56,56,") + (0.10 + r() * 0.22) + ")"; g.beginPath(); g.arc(r() * w, r() * h, 3 + r() * 13, 0, 7); g.fill(); }
+      for (let i = 0; i < 60; i++) { g.fillStyle = "rgba(255,255,255," + r() * 0.20 + ")"; g.fillRect(r() * w, r() * h, 6 + r() * 26, 1); }
+    }), filed = PLAINLY ? null : printed(THREE, 64, 128, function (g, w, h, r) {
+      g.fillStyle = "#dfe2e6"; g.fillRect(0, 0, w, h);
+      for (let y = 0; y < h; y += 2) { g.fillStyle = "rgba(" + (r() < 0.5 ? "30,34,40," : "255,255,255,") + (0.06 + r() * 0.26) + ")"; g.fillRect(0, y, w, 1); }
+    }), weave = PLAINLY ? null : printed(THREE, 64, 64, function (g, w, h, r) {
+      g.fillStyle = "#e6e2d6"; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < w; i += 4) { g.fillStyle = "rgba(60,52,38,0.24)"; g.fillRect(i, 0, 1, h); g.fillRect(0, i, w, 1); }
+      for (let i = 0; i < 9; i++) { g.fillStyle = "rgba(74,58,34," + (0.06 + r() * 0.12) + ")"; g.beginPath(); g.arc(r() * w, r() * h, 5 + r() * 12, 0, 7); g.fill(); }
+    });
+    if (weave) weave.repeat.set(8, 5);
     const mats = {
-      stock: new THREE.MeshLambertMaterial({ color: 0x3b424b }),
-      honed: new THREE.MeshPhongMaterial({ color: 0xb9c4cd, shininess: 70, specular: 0x9aa6b0 }),
-      wrap: new THREE.MeshLambertMaterial({ color: 0x6d6555 }),
+      stock: new THREE.MeshPhongMaterial({ color: rust ? 0x4a5058 : 0x3b424b, map: rust, shininess: 16, specular: 0x30343a }),
+      honed: new THREE.MeshPhongMaterial({ color: 0xb9c4cd, map: filed, shininess: 70, specular: 0x9aa6b0 }),
+      wrap: new THREE.MeshLambertMaterial({ color: weave ? 0x7d7462 : 0x6d6555, map: weave }),
       wrapDark: new THREE.MeshLambertMaterial({ color: 0x453f34 }),
       tape: new THREE.MeshPhongMaterial({ color: 0x17181a, shininess: 26, specular: 0x2a2c30 }),
     };
@@ -72,9 +93,11 @@
       return s;
     };
     // an outline in [x, forward] extruded through the blade's thickness (y)
-    const plate = (pts, thick, bev) => {
-      const g = new THREE.ExtrudeGeometry(shape(pts), {
-        depth: Math.max(0.0005, thick - 2 * bev), steps: 1, bevelEnabled: true,
+    const plate = (pts, thick, bev, hole) => {
+      const s = shape(pts); if (hole) s.holes.push(new THREE.Path(hole.map((p) => new THREE.Vector2(p[0], p[1]))));
+      if (PLAINLY) bev = 0;
+      const g = new THREE.ExtrudeGeometry(s, {
+        depth: Math.max(0.0005, thick - 2 * bev), steps: 1, bevelEnabled: bev > 0,
         bevelThickness: bev, bevelSize: bev * 1.1, bevelSegments: 1, curveSegments: 2,
       });
       g.translate(0, 0, -(thick - 2 * bev) / 2);
@@ -86,15 +109,28 @@
     const bar = [].concat(LEFT.slice(0, 4), GRIND.slice(1), [TIP], RIGHT);
     // the filed bevel: the left edge from the grind's start to the point, back up the grind line
     const bevel = [].concat(LEFT.slice(3), [TIP], GRIND.slice().reverse().slice(0, -1));
+    // the bolt hole it had when it was part of a bed, the filing never took it out
+    const hole = []; for (let i = 0; i < 10; i++) { const a = -i / 10 * Math.PI * 2; hole.push([0.005 + Math.cos(a) * 0.0062, 0.062 + Math.sin(a) * 0.0062]); }
+    // nicks along the filed edge, each its own bright bite
+    const nicks = [0.132, 0.176, 0.214, 0.247, 0.286];
     // the wrap: lumpy, fattest under the palm; [radius, along the handle]
-    const wrapPts = [[0, 0], [0.013, 0], [0.018, 0.006], [0.021, 0.022], [0.0235, 0.046], [0.0225, 0.070],
+    const wrapPts = PLAINLY ? [[0, 0], [0.018, 0.004], [0.0235, 0.046], [0.0240, 0.110], [0.018, 0.157], [0, WRAP_LEN]] : [[0, 0], [0.013, 0], [0.018, 0.006], [0.021, 0.022], [0.0235, 0.046], [0.0225, 0.070],
       [0.0245, 0.094], [0.0235, 0.120], [0.021, 0.142], [0.017, 0.157], [0.010, WRAP_LEN], [0, WRAP_LEN]];
-    const wrap = new THREE.LatheGeometry(wrapPts.map((p) => new THREE.Vector2(p[0], p[1])), 14);
+    let wrap = new THREE.LatheGeometry(wrapPts.map((p) => new THREE.Vector2(p[0], p[1])), PLAINLY ? 7 : 18);
+    // the strip's turns: each lies over the last, a slanting step in the cloth
+    if (!PLAINLY) {
+      const fine = [], P = wrapPts.slice(1, -1);
+      for (let i = 0; i <= 44; i++) { const y = i / 44 * WRAP_LEN; let k = 0; while (k < P.length - 2 && P[k + 1][1] < y) k++; const a = P[k], b = P[k + 1], t = Math.min(1, Math.max(0, (y - a[1]) / ((b[1] - a[1]) || 1))); fine.push([a[0] + (b[0] - a[0]) * t, y]); }
+      fine.unshift([0, 0]); fine.push([0, WRAP_LEN]);
+      wrap = new THREE.LatheGeometry(fine.map((p) => new THREE.Vector2(p[0], p[1])), 18);
+      const p = wrap.attributes.position;
+      for (let i = 0; i < p.count; i++) { const r = Math.hypot(p.getX(i), p.getZ(i)); if (r < 0.004) continue; const u = p.getY(i) / 0.0145 + Math.atan2(p.getZ(i), p.getX(i)) / (Math.PI * 2), s = 1 + (0.0020 * (u - Math.floor(u)) - 0.0008) / r; p.setX(i, p.getX(i) * s); p.setZ(i, p.getZ(i) * s); }
+    }
     wrap.rotateX(Math.PI / 2);          // lathe +y -> +z (toward the butt)
     wrap.computeVertexNormals();
     // one tape turn at unit radius, 1.3 cm-model wide; scaled per turn
     const band = new THREE.LatheGeometry([[0.93, 0], [1, 0.0015], [1, 0.0115], [0.93, 0.013]]
-      .map((p) => new THREE.Vector2(p[0], p[1])), 16);
+      .map((p) => new THREE.Vector2(p[0], p[1])), PLAINLY ? 7 : 18);
     band.rotateX(Math.PI / 2);
     band.computeVertexNormals();
     // the loose tail: a strip of sheet hanging off the butt, drawn as a side
@@ -107,9 +143,10 @@
     tail.computeVertexNormals();
     LOCAL = {
       mat: mats,
-      geo: { bar: plate(bar, 0.0105, 0.0022), bevel: plate(bevel, 0.0055, 0.0012), wrap: wrap, band: band, tail: tail },
+      geo: { nick: PLAINLY ? null : (function () { const g = new THREE.BufferGeometry(), v = []; for (const f of nicks) { let k = 0; while (k < LEFT.length - 2 && LEFT[k + 1][1] < f) k++; const a = LEFT[k], b = LEFT[k + 1], x = a[0] + (b[0] - a[0]) * (f - a[1]) / (b[1] - a[1]); for (const s of [1, -1]) { const y = 0.0031 * s, q = [[x - 0.0012, y, -f - 0.0028], [x - 0.0012, y, -f + 0.0026], [x + 0.0050, y, -f - 0.0006]]; if (s < 0) q.reverse(); for (const c of q) v.push(c[0], c[1], c[2]); } } g.setAttribute("position", new THREE.Float32BufferAttribute(v, 3)); g.computeVertexNormals(); return g; })(), bar: plate(bar, 0.0105, 0.0022, PLAINLY ? null : hole), bevel: plate(bevel, 0.0055, 0.0012), wrap: wrap, band: band, tail: tail },
     };
     Object.keys(LOCAL.mat).forEach((k) => { LOCAL.mat[k]._shared = true; });
+    if (!LOCAL.geo.nick) delete LOCAL.geo.nick;
     Object.keys(LOCAL.geo).forEach((k) => { LOCAL.geo[k]._shared = true; });
     return LOCAL;
   }
@@ -130,6 +167,7 @@
 
     part(g, THREE, G.bar, M.stock, 0, Y0, 0);
     part(g, THREE, G.bevel, M.honed, 0, Y0, 0);
+    if (G.nick) part(g, THREE, G.nick, M.tape, 0, Y0, 0);
 
     const wrap = part(g, THREE, G.wrap, M.wrap, 0, Y0, WRAP0);
     wrap.scale.set(OVAL[0], OVAL[1], 1);
@@ -295,18 +333,22 @@
 
   CBZ.weaponAppearance.shovel = function (ctx) {
     const K = kitFor(ctx), T = ctx.THREE, g = new T.Group();
+    const lean = !K.fine;
+    if (lean) { round(K, g, "shovel.shaft", -0.232, 0.700, 0.0165, 0.0180, 5, "hickory"); round(K, g, "shovel.socket", 0.600, 0.770, 0.0205, 0.0205, 5, "forged"); K.bar(g, "shovel.tee", [[-0.235, -0.058, 0.0145, 0.0145], [-0.235, 0.058, 0.0145, 0.0145]], 4, K.fin("hickory"), { rz: Math.PI / 2 }); }
+    else {
     K.lathe(g, "shovel.shaft", [[0.0150, -0.232], [0.0160, -0.100], [0.0168, 0.300], [0.0176, 0.640], [0.0170, 0.700]], K.seg(14), K.fin("hickory"), 0, 0, 0);
     K.lathe(g, "shovel.tee", [[0, -0.058], [0.0130, -0.058], [0.0152, -0.052], [0.0140, -0.020], [0.0146, 0], [0.0140, 0.020], [0.0152, 0.052], [0.0130, 0.058], [0, 0.058]], K.seg(12), K.fin("hickory"), 0, 0, 0.235, { axis: "y", rz: Math.PI / 2 });
     K.lathe(g, "shovel.ferrule", [[0.0164, -0.206], [0.0182, -0.204], [0.0190, -0.222]].reverse(), K.seg(12), K.fin("forged"), 0, 0, 0);
     K.lathe(g, "shovel.socket", [[0.0186, 0.600], [0.0200, 0.603], [0.0206, 0.720], [0.0190, 0.770]], K.seg(14), K.fin("forged"), 0, 0, 0);
+    }
     // the blade: a round-point plate, dished across and rising at the tip, the socket's crease running down it
-    const blade = CBZ.gunKit.sheet(T, "shovel.blade", 9, 8, function (u, w) {
+    const blade = CBZ.gunKit.sheet(T, "shovel.blade", lean ? 5 : 9, lean ? 3 : 8, function (u, w) {
       const f = lerp(0.745, 1.030, u), half = 0.0930 * (u < 0.10 ? lerp(0.90, 1, u / 0.10) : u < 0.52 ? 1 : Math.sqrt(Math.max(0, 1 - Math.pow((u - 0.52) / 0.485, 2)))), s = w * 2 - 1;
       return [s * half, 0.0020 + 0.0200 * s * s * (1 - u * 0.75) + 0.0400 * u * u - 0.0105 * Math.max(0, 1 - Math.abs(s) * 4.2) * Math.max(0, 1 - u * 1.5), -f];
     }, 0.0036);
     const m = ctx.box ? ctx.box(g, 1, 1, 1, K.fin("forged"), 0, 0, 0) : new T.Mesh(blade, K.fin("forged")); if (m) { m.geometry = blade; if (!m.parent) g.add(m); }
     // the treads a boot goes on, rolled over at the shoulders
-    for (const s of [-1, 1]) K.bar(g, "shovel.tread", [[0.742, 0.0150, 0.0300, 0.0045], [0.750, 0.0150, 0.0300, 0.0045]], 8, K.fin("edge"), { x: s * 0.052, y: 0.002 });
+    if (!lean) for (const s of [-1, 1]) K.bar(g, "shovel.tread", [[0.742, 0.0150, 0.0300, 0.0045], [0.750, 0.0150, 0.0300, 0.0045]], 8, K.fin("edge"), { x: s * 0.052, y: 0.002 });
     return finishMelee(ctx, K, g, [-1.030, 0.040], 0.08);
   };
 
@@ -329,5 +371,58 @@
     K.lathe(g, "baton.collar", [[0.0178, 0.020], [0.0212, 0.023], [0.0212, 0.057], [0.0178, 0.060]], n, K.fin("rubber"), 0, 0, 0);
     K.lathe(g, "baton.handle", [[0, -0.130], [0.0150, -0.130], [0.0184, -0.125], [0.0184, -0.117], [0.0148, -0.110], [0.0140, -0.070], [0.0150, -0.036], [0.0170, -0.010]], K.seg(14), K.fin("polymer"), 0, 0, -0.040, { axis: "y" });
     return finishMelee(ctx, K, g, [-0.47], 0.05);
+  };
+
+  /* A PHONE'S: the same things, same length, same grip and point, in a few
+     dozen triangles each: [point, grip z, draw]. */
+  const round = function (K, g, key, f0, f1, r0, r1, sides, fin, y) { K.bar(g, key, [[f0, y || 0, r0, r0], [f1, y || 0, r1, r1]], sides, K.fin(fin)); };
+  const PLAIN = {
+    bat: [[-0.70], 0.08, function (K, g) {
+      K.lathe(g, "bat.wood", [[0, -0.2225], [0.0272, -0.217], [0.0276, -0.208], [0.0142, -0.176], [0.0140, 0.080], [0.0215, 0.320], [0.0358, 0.580], [0.0338, 0.684], [0, 0.700]], 10, K.fin("ash"), 0, 0, 0);
+      K.lathe(g, "bat.tape", [[0.0163, -0.182], [0.0163, 0.080]], 10, K.fin("tape"), 0, 0, 0);
+    }],
+    knife: [[-0.2875], 0.06, function (K, g) {
+      K.blade(g, "knife", [[0.010, 0.0175, -0.0120, -0.0225, 0.0036], [0.196, 0.0175, -0.0110, -0.0226, 0.0036], [0.2875, -0.0030, -0.0032, -0.0034, 0.0002]], K.fin("forged"), K.fin("honed"));
+      K.prof(g, "knife.guard", [[0.006, -0.034], [0.020, -0.034], [0.020, 0.034], [0.006, 0.034]], 0.026, K.fin("parker"), { bevel: 0 });
+      K.bar(g, "knife.handle", [[0.008, 0, 0.0170, 0.0220], [-0.130, 0, 0.0170, 0.0220]], 4, K.fin("leather"));
+    }],
+    machete: [[-0.552, 0.004], 0.07, function (K, g) {
+      K.blade(g, "machete", [[0.000, 0.0165, -0.0150, -0.0200, 0.0032], [0.440, 0.0224, -0.0385, -0.0495, 0.0028], [0.530, 0.0168, -0.0235, -0.0330, 0.0023], [0.552, 0.0040, 0.0010, -0.0020, 0.0010]], K.fin("forged"), K.fin("honed"));
+      K.prof(g, "machete.grip", [[0.016, 0.0165], [-0.146, 0.0165], [-0.150, -0.0310], [-0.118, -0.0200], [0.016, -0.0190]], 0.0270, K.fin("hickory"), { bevel: 0 });
+    }],
+    katana: [[-0.934, 0.0525], 0.09, function (K, g) {
+      const mid = function (f) { const t = sat((f - 0.02) / 0.914); return 0.002 + 0.040 * t * t * (0.55 + 0.45 * t); }, secs = [];
+      for (let i = 0; i < 6; i++) { const f = 0.020 + 0.176 * i, m = mid(f), h = lerp(0.0150, 0.0110, i / 5); secs.push([f, m + h, m - h * 0.32, m - h, 0.0034, 0.0030]); }
+      secs.push([0.934, mid(0.934) + 0.0105, mid(0.934) + 0.0103, mid(0.934) + 0.0101, 0.0002]);
+      K.blade(g, "katana", secs, K.fin("edge"), K.fin("honed"));
+      K.prof(g, "katana.tsuba", K.arc(0, 0, 0.0435, 0, Math.PI * 2, 8).slice(0, -1), 0.0100, K.fin("iron"), { axis: "z", bevel: 0, z: -0.022 });
+      K.bar(g, "katana.tsuka", [[0.014, 0, 0.0150, 0.0195], [-0.271, 0, 0.0150, 0.0195]], 6, K.fin("cord"));
+    }],
+    sword: [[-0.88], 0.08, function (K, g) {
+      for (const s of [1, -1]) K.blade(g, "sword" + s, [[0.012, 0, 0.0062 * s, 0.0225 * s, 0.0028, 0.0047], [0.760, 0, 0.0030 * s, 0.0140 * s, 0.0046, 0.0047], [0.880, 0, 0.0002 * s, 0.0003 * s, 0.0002, 0.0002]], K.fin("edge"), K.fin("honed"));
+      K.prof(g, "sword.guard", [[0.002, 0], [0.018, -0.090], [0.034, -0.086], [0.027, 0], [0.034, 0.086], [0.018, 0.090]], 0.0230, K.fin("brass"), { bevel: 0 });
+      K.bar(g, "sword.grip", [[0.004, 0, 0.0145, 0.0185], [-0.190, 0, 0.0130, 0.0165]], 6, K.fin("leather"));
+      K.prof(g, "sword.pommel", K.arc(-0.207, 0, 0.0270, 0, Math.PI * 2, 8).slice(0, -1), 0.0240, K.fin("brass"), { bevel: 0 });
+    }],
+    hatchet: [[-0.37], 0.06, function (K, g) {
+      const bit = function (v) { v.x *= lerp(0.06, 1, sat((v.y + 0.112) / 0.144)); };
+      K.prof(g, "hatchet.haft", [[0.350, 0.0165], [-0.106, 0.0120], [-0.106, -0.0290], [0.350, -0.0200]], 0.0250, K.fin("hickory"), { bevel: 0 });
+      K.prof(g, "hatchet.head", [[0.264, 0.0320], [0.340, 0.0320], [0.360, -0.0880], [0.244, -0.0880]], 0.0400, K.fin("forged"), { bevel: 0, warp: bit });
+      K.prof(g, "hatchet.edge", [[0.244, -0.0880], [0.360, -0.0880], [0.370, -0.1120], [0.234, -0.1120]], 0.0400, K.fin("honed"), { bevel: 0, warp: bit });
+    }],
+    pickaxe: [[-0.69], 0.08, function (K, g) {
+      K.bar(g, "pick.haft", [[-0.160, 0, 0.0170, 0.0250], [0.680, 0, 0.0200, 0.0290]], 4, K.fin("hickory"));
+      K.bar(g, "pick.head", [[0.586, -0.272, 0.0030, 0.0030], [0.626, -0.140, 0.0150, 0.0190], [0.640, 0, 0.0300, 0.0360], [0.626, 0.140, 0.0180, 0.0170], [0.586, 0.272, 0.0320, 0.0020]], 4, K.fin("forged"));
+    }],
+    crowbar: [[-0.4790, -0.046], 0.04, function (K, g) {
+      K.bar(g, "crowbar.bar", [[-0.157, 0.0160, 0.0190, 0.0014], [-0.100, 0.0010, 0.0140, 0.0140], [0.433, 0, 0.0140, 0.0140], [0.479, -0.046, 0.0140, 0.0140], [0.432, -0.0960, 0.0190, 0.0030]], 4, K.fin("paintRed"));
+    }],
+    baton: [[-0.47], 0.05, function (K, g) {
+      round(K, g, "baton.shaft", -0.110, 0.470, 0.0180, 0.0176, 6, "polymer");
+      K.bar(g, "baton.handle", [[0.040, -0.010, 0.0170, 0.0170], [0.040, -0.104, 0.0145, 0.0145], [0.040, -0.114, 0.0190, 0.0190], [0.040, -0.130, 0.0180, 0.0180]], 6, K.fin("polymer"));
+    }],
+  };
+  if (CBZ.isMobileDevice) for (const id in PLAIN) CBZ.weaponAppearance[id] = function (ctx) {
+    const K = kitFor(ctx), g = new ctx.THREE.Group(), P = PLAIN[id]; P[2](K, g); return finishMelee(ctx, K, g, P[0], P[1]);
   };
 })();

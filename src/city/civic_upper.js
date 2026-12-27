@@ -829,10 +829,10 @@
       G.solid(-0.62, -0.62, 0.62, 0.62, 0, 1.05);
     }
     P.wallV(cR, c1, Bi, null, WT);
-    // in the corridor: a bench at the far end, a plant, the floor's directory by the stair, a bin, an extinguisher
-    const fe = Q.liftSide < 0 ? Ti - 0.9 : -Ti + 0.9;             // the end with no lift in it
-    P.furn("bench", fe, (c0 + c1) / 2, fe > 0 ? -1 : 1, 0, { len: 1.6 });
-    P.furn("planter", fe, c1 - 0.45, 0, -1, { kind: "tree", s: 0.9 });
+    // in the corridor: a bench against the end wall (the last room's door is just before it), a plant, the floor's directory by the stair, a bin, an extinguisher
+    const fe = Q.liftSide < 0 ? 1 : -1;                          // the end with no lift in it
+    P.furn("bench", fe * (Ti - 0.32), c1 - 0.95, -fe, 0, { len: 1.6 });
+    P.furn("planter", fe > 0 ? Ti - 0.45 : 1.05 - Ti, fe > 0 ? c1 + 0.45 : c1 - 0.45, 0, -1, { kind: "tree", s: 0.9 });
     { const Dn = P.at(cR + T / 2 + 0.01, c1 + min(1.2, (Q.S.v0 - c1) * 0.5), 1, 0);
       Dn.box(0, 0.02, 1.15, 0.9, 0.9, 0.04, 0x2a2f37); Dn.box(0, 0.045, 1.93, 0.8, 0.08, 0.006, C.brass);
       for (let i = 0; i < 5; i++) { Dn.box(-0.1, 0.045, 1.25 + i * 0.13, 0.5, 0.07, 0.006, 0xe8e4d8); Dn.box(0.3, 0.045, 1.25 + i * 0.13, 0.14, 0.07, 0.006, 0xc9c4b6); } }

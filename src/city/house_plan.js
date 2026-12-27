@@ -1124,12 +1124,23 @@
   /* ---- THE EAGER PASS --------------------------------------------------------- */
   const HOUSES = [];
   let SEQ = 0;
-  function drawWall(b, y0, h, L) {
+  function drawWall(b, y0, h, L, all) {
+    /* The drawn wall stands at least 3 cm behind the plaster on every side: 12 mm behind it, its bare edge showed through as a
+       dotted line. So one that ends in another stops a centimetre into it (at a corner of two, one does and the other goes on to
+       its drawn face), and one that ends at a doorway stops 2 cm short of the lining. */
+    const short = function (e, dir) {
+      for (const M of all) if (M !== L && M.axis !== L.axis && L.at > M.from - 0.02 && L.at < M.to + 0.02 && Math.abs(e - M.at) < PW / 2 + 0.03) {
+        const corner = L.at - M.from < PW || M.to - L.at < PW;
+        return Math.max(0, (e - M.at) * dir + (corner && L.axis === "z" ? -0.05 : 0.04));
+      }
+      return 0;
+    };
+    const s0 = short(L.from, -1), s1 = short(L.to, 1);
     const seg = function (a, c, ya, yb, solid) {
       if (c - a < 0.03 || yb - ya < 0.03) return;
-      const mid = (a + c) / 2, cy = (ya + yb) / 2;
-      if (L.axis === "x") b.lbox(mid, cy, L.at, c - a, yb - ya, PW, WALLC, { cast: false, solid: solid, shrink: [0, 0, 0, 0, 0.02, 0.02] });
-      else b.lbox(L.at, cy, mid, PW, yb - ya, c - a, WALLC, { cast: false, solid: solid, shrink: [0.02, 0.02, 0, 0, 0, 0] });
+      const mid = (a + c) / 2, cy = (ya + yb) / 2, jamb = solid && c - a > 0.1 ? 0.02 : solid ? 0 : -0.03, e0 = a === L.from ? s0 : jamb, e1 = c === L.to ? s1 : jamb, lift = solid ? 0 : 0.02;
+      if (L.axis === "x") b.lbox(mid, cy, L.at, c - a, yb - ya, PW, WALLC, { cast: false, solid: solid, shrink: [e0, e1, lift, 0, 0.02, 0.02] });
+      else b.lbox(L.at, cy, mid, PW, yb - ya, c - a, WALLC, { cast: false, solid: solid, shrink: [0.02, 0.02, lift, 0, e0, e1] });
     };
     let cur = L.from;
     for (const g of L.gaps) {
@@ -1276,11 +1287,9 @@
     plan.doors = [];
     for (const fl of plan.floors) {
       const h = fl.ceil - fl.y;
-      fl.local = [];
-      for (const wl of fl.walls) {
-        const L = wallLocal(F, wl);
-        fl.local.push(L);
-        try { drawWall(b, fl.y, h, L); } catch (e) {}
+      fl.local = fl.walls.map(function (wl) { return wallLocal(F, wl); });
+      for (const L of fl.local) {
+        try { drawWall(b, fl.y, h, L, fl.local); } catch (e) {}
         for (const g of L.gaps) {
           if (!g.door || !D || !D.freeDoor) continue;
           const runX = L.axis === "x";

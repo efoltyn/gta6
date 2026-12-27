@@ -32,7 +32,7 @@
     "  vec3 glQ = floor( glC * 8.0 + 0.5 );\n" +
     "  vGlH = fract( sin( vec4( dot( glQ, vec3( 0.1271, 0.3117, 0.0747 ) ), dot( glQ, vec3( 0.2695, 0.1833, 0.2461 ) ), dot( glQ, vec3( 0.1133, 0.2719, 0.1241 ) ), dot( glQ, vec3( 0.0373, 0.4591, 0.3013 ) ) ) ) * 4375.5453 );\n}\n";
 
-  const F_HEAD = "varying vec3 vGlP;\nvarying vec3 vGlN;\nvarying vec2 vGlU;\nflat varying vec4 vGlH;\nuniform float glNight;\nuniform float glIn;\n" + (LOW ? "#define GL_LOW\n" : "") +
+  const F_HEAD = "varying vec3 vGlP;\nvarying vec3 vGlN;\nvarying vec2 vGlU;\nflat varying vec4 vGlH;\nuniform float glNight;\nuniform float glIn;\n" + (LOW ? "#define GLASS_LOW\n" : "") +
     "float glHash( vec2 p ) { p = fract( p * vec2( 0.1031, 0.1130 ) ); float q = dot( p, p.yx + 33.33 ); return fract( ( p.x + p.y + q ) * ( p.x * 17.0 + q ) ); }\n" +
     "vec4 glPane() {\n" +
     "  vec3 n = normalize( vGlN ), T = vec3( n.z, 0.0, - n.x ), v = normalize( vGlP - cameraPosition );\n" +
@@ -47,7 +47,7 @@
     "#ifdef USE_FOG\n  hor = mix( fogColor, zen, 0.25 );\n#endif\n" +
     "  float up = max( r.y, 0.0 );\n" +
     "  vec3 col = mix( hor, zen, smoothstep( 0.0, 0.55, up ) );\n" +
-    "#ifndef GL_LOW\n" +
+    "#ifndef GLASS_LOW\n" +
     "  { vec2 q = r.xz / ( up + 0.18 ) * 1.4; float w = sin( q.x * 2.1 + sin( q.y * 1.7 ) ) * sin( q.y * 2.6 + sin( q.x * 1.3 + 1.0 ) ); col += ( hor + sun * 0.12 ) * 0.22 * smoothstep( 0.05, 0.7, w ) * smoothstep( 0.02, 0.3, up ); }\n" +
     "#endif\n" +
     // the row of houses over the way

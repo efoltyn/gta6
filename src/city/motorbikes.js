@@ -286,28 +286,22 @@
 
   const DIMS = { streetbike: [0.78, 1.2], superbike: [0.74, 1.15], enduro: [0.86, 1.25], rally: [0.86, 1.36] };
   function build(design) {
-    const K = CBZ.cityCarKit; if (!K) return null; design = A[design] ? design : "streetbike";
+    const K = CBZ.cityCarKit; if (!K) return null; design = A[design] ? design : "superbike";
     const root = new THREE.Group(), b = M.bag(), off = design === "enduro" || design === "rally";
     for (const [z, w] of [[FZ, off ? 0.105 : 0.12], [RZ, off ? 0.14 : 0.18]]) { const wheel = K.makeWheel(R, w, off ? "knobby" : "moto"); wheel.rotation.z = Math.PI / 2; wheel.position.set(0, AY, z); root.add(wheel); }
     const paint = K.paintMat("motorcycle", 0x16a0e0, { metalness: 0.4, roughness: 0.3 });
     const seat = A[design](b, root, K);
     b.build(root, { paint: paint, glass: K.glassMat(), front: K.lightFrontMat(), tail: K.lightTailMat() }, { name: "moto" });
     for (const o of root.children) if (o.name === "moto-glass") { o.renderOrder = 1; o.userData.carGlass = true; }
-    root.add(root.userData.leanRider = rider(seat, design));
+    root.add(rider(seat, design));
+    root.userData.leanRider = true;               // (a clone finds its own rider, "moto_rider", by name)
     root.userData.vehicleDims = { width: DIMS[design][0], length: 2.12, height: DIMS[design][1], wheelbase: 1.42 };
     return root;
   }
-  CBZ.motorbikes = { build: build, designs: Object.keys(A) };
-
-  // One of each is made; what is handed out are clones in their own paint. Whoever asks for a "motorcycle" gets these.
-  const made = {}, cars = CBZ.cityBuildPlayerCarVisual, steps = CBZ.cityCarTemplateSteps, is = (style) => style === "motorcycle" || style === "enduro" || style === "rally";
-  CBZ.cityBuildPlayerCarVisual = function (style, color, x, model) {
-    if (!is(style)) return cars.call(CBZ, style, color, x, model);
-    const d = A[style] ? style : model && A[model.designStyle] ? model.designStyle : "superbike", t = made[d] || (made[d] = build(d)); if (!t) return null;
-    const lean = t.userData.leanRider; t.userData.leanRider = null;        // (Object3D.clone writes userData out as JSON)
-    const v = t.clone(true); t.userData.leanRider = lean; v.userData.leanRider = v.getObjectByName("moto_rider");
-    if (color != null && CBZ.cityRecolorCarBody) CBZ.cityRecolorCarBody(v, color);
-    return v;
+  // playercars.js keeps one of each as a template and hands out clones in their own paint
+  CBZ.motorbikes = {
+    build: build, designs: Object.keys(A),
+    is: (style) => style === "motorcycle" || !!A[style],
+    designOf: (model) => (model && A[model.designStyle] ? model.designStyle : "superbike"),
   };
-  CBZ.cityCarTemplateSteps = function* (style) { if (!is(style)) yield* steps.call(CBZ, style); };
 })();

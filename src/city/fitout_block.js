@@ -355,7 +355,7 @@
 
   CBZ.fitoutPlan("residential", function (B) {
     const info = B.info || {}, P = info.plan;
-    if (!P || !P.halls) return prev ? prev(B) : undefined;
+    if (!P || !P.halls) return prev ? prev(B) : undefined; B.home(3);
     const props = CBZ.fitoutProps || {};
     const fy = B.fy, ground = B.k === 0;
     const units = info.units || [], rooms = info.rooms || [];

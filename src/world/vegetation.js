@@ -43,7 +43,6 @@
   if (!CBZ || !window.THREE) return;
   const THREE = window.THREE;
   const CFG = (CBZ.CONFIG = CBZ.CONFIG || {});
-  if (CFG.SCENERY_VEGETATION == null) CFG.SCENERY_VEGETATION = true;
   // VEG_VARIANTS — see "NO TWO TREES ARE THE SAME MESH" below. Off → every
   // archetype has exactly one variant.
   if (CFG.VEG_VARIANTS == null) CFG.VEG_VARIANTS = true;
@@ -877,7 +876,8 @@
   function spireCards(set, spec, rnd) {
     const R = spec.r, H = spec.h;
     const light = { axis: true, rx: R, up: 0.45 };
-    const levels = Math.max(7, Math.round(13 * cardDensity()));
+    const levels = Math.max(7, Math.round((spec.levels || 13) * cardDensity())), NEEDLE = [0.28, 0.39, 0.31];
+    let laid = 0;
     const per = cardDensity() < 0.75 ? 5 : 6;
     const span = H * 0.86;
     const step = span / levels;
@@ -902,13 +902,21 @@
         side.applyAxisAngle(dir, (rnd() < 0.5 ? 1 : -1) * (0.35 + rnd() * 0.45));
         const j = (rnd() - 0.5) * 0.10;
         tint[0] = (0.94 + 0.10 * t) * (1 + j); tint[1] = 1 + j * 0.4; tint[2] = (1.04 - 0.08 * t) * (1 - j * 0.5);
-        set.add(c, side, dir.clone().negate(), 0.5 + len * 0.85, len * 1.22, 2 + (k & 1), rnd() < 0.5, light, occ, tint);
+        if (spec.snow) for (let q = 0; q < 3; q++) tint[q] *= NEEDLE[q];
+        const w = spec.snow ? len * 0.95 : 0.5 + len * 0.85;
+        set.add(c, side, dir.clone().negate(), w, len * 1.22, 2 + (k & 1), rnd() < 0.5, light, occ, tint);
+        // snow lies along the top of every second bough, short of its tip (bough, snow, bough: every other card, the mid form, keeps a third of them white)
+        if (spec.snow && !(laid++ & 1)) {
+          const flat = new THREE.Vector3(-Math.sin(az), 0, Math.cos(az)).applyAxisAngle(dir, (rnd() - 0.5) * 0.5), s = 0.90 + 0.10 * t;
+          c.y += len * 0.07; c.addScaledVector(dir, -len * 0.04);
+          set.add(c, flat, dir.clone().negate(), w * 0.86, len * 1.04, 2 + (k & 1), rnd() < 0.5, { axis: true, rx: R, up: 1.1 }, 1, [2.05 * s, 1.52 * s, 2.15 * s]);
+        }
       }
     }
     const tipH = H * 0.11;
     for (let k = 0; k < 2; k++) {
       const a = k * Math.PI / 2 + 0.3;
-      set.add(new THREE.Vector3(0, H - tipH * 0.5, 0), new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), UP, R * 0.42, tipH, 2 + k, false, light, 1);
+      set.add(new THREE.Vector3(0, H - tipH * 0.5, 0), new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), UP, R * 0.42, tipH, 2 + k, false, light, 1, spec.snow ? (k ? [1.9, 1.45, 2.0] : NEEDLE) : null);
     }
   }
 
@@ -1014,10 +1022,10 @@
   // treeCrownGeo routes here with leaf:true. Cached by its numbers.
   function customCrown(o) {
     const spire = !!o.spire;
-    const key = "custom#" + (spire ? "s" : "b") + "#" + o.r + "#" + o.h + "#" + (o.n || 0) + "#" + (o.cards || 0) + "#" + (o.seed | 0) + (o.shape || "") + (o.even ? "even" : "");
+    const key = "custom#" + (spire ? "s" : "b") + "#" + o.r + "#" + o.h + "#" + (o.n || 0) + "#" + (o.cards || 0) + "#" + (o.seed | 0) + (o.shape || "") + (o.even ? "even" : "") + (o.snow ? "snow" : "") + (o.levels || "");
     if (cache[key]) return cache[key];
     const spec = {
-      spire: spire, r: o.r, h: o.h, n: o.n || 3, cards: o.cards || 9, shape: o.shape || "dome", even: !!o.even,
+      spire: spire, r: o.r, h: o.h, n: o.n || 3, cards: o.cards || 9, shape: o.shape || "dome", even: !!o.even, snow: !!o.snow, levels: o.levels,
       floor: o.floor == null ? 0.42 : o.floor, pow: o.pow == null ? 0.66 : o.pow,
     };
     const g = cardCrown(spec, (o.seed | 0) ^ 0x5eed);
@@ -1040,7 +1048,7 @@
   }, SHRUB = Object.create(null);
   function shrub(named) {
     if (SHRUB[named]) return SHRUB[named];
-    const kind = named.split(" ")[0], bloom = BLOOM[named.split(" ")[1]] || null, d = SHRUBS[kind] || SHRUBS.ball, rnd = vrng(0x51ab ^ (d.n * 977 + Math.round(d.h * 100))), set = new CardSet(), R = d.w / 2, H = d.h, loose = d.loose || 0;
+    const kind = named.split(" ")[0], bloom = BLOOM[named.split(" ")[1]] || null, lite = CBZ.deviceClass === "phone", d0 = SHRUBS[kind] || SHRUBS.ball, d = lite ? Object.assign({}, d0, { n: Math.ceil(d0.n * 0.5), card: d0.card * 1.35 }) : d0, rnd = vrng(0x51ab ^ (d.n * 977 + Math.round(d.h * 100))), set = new CardSet(), R = d.w / 2, H = d.h, loose = d.loose || 0;
     const p = new THREE.Vector3(), n = new THREE.Vector3(), at = {
       cone: function (i, k) { const t = 1 - Math.sqrt(1 - k * 0.985), a = i * GOLDEN, r = R * (0.92 * (1 - t) + 0.05); p.set(Math.cos(a) * r, H * (0.03 + 0.93 * t), Math.sin(a) * r); n.set(Math.cos(a), R / H, Math.sin(a)); },
       column: function (i, k) { const t = k, a = i * GOLDEN, r = R * (0.60 + 0.40 * Math.sin(Math.min(1, t * 2.6) * Math.PI / 2)) * Math.pow(1 - Math.pow(t, 2.6), 0.62) * 0.9; p.set(Math.cos(a) * r, H * (0.03 + 0.94 * t), Math.sin(a) * r); n.set(Math.cos(a), t * t * 0.9, Math.sin(a)); },
@@ -1064,10 +1072,10 @@
     }
     // blossoms, six to a cluster, the clusters on the sunny side of it (the instance's green is taken out of their colour again)
     if (bloom) {
-      const hx = new THREE.Color(d.hex), z = d.petal || 0.026, N = d.sprays || 16;
+      const hx = new THREE.Color(d.hex), z = (d.petal || 0.026) * (lite ? 2.1 : 1), N = Math.ceil((d.sprays || 16) * (lite ? 0.6 : 1));
       for (let i = 0; i < N; i++) {
         const k = (i + 0.5) / N, y = 0.96 - 1.05 * k, r = Math.sqrt(Math.max(0, 1 - y * y)), a = i * GOLDEN + 0.7 * rnd(), o = new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r), c = new THREE.Vector3(o.x * R * 1.0, H * 0.5 + o.y * H * 0.52, o.z * R * 1.0), F = frame(o, rnd() * 6.283), sh = 0.86 + 0.22 * rnd();
-        for (let j = 0; j < 6; j++) {
+        for (let j = 0; j < (lite ? 1 : 6); j++) {      // (a phone: one blossom, as big as the six)
           const b = j * 1.2566 + 0.5 * rnd(), e = j ? z * 0.95 : 0, m = o.clone().addScaledVector(F.ax, Math.cos(b) * (j ? 0.75 : 0.1)).addScaledVector(F.ay, Math.sin(b) * (j ? 0.75 : 0.1)).normalize(), q = c.clone().addScaledVector(F.ax, Math.cos(b) * e).addScaledVector(F.ay, Math.sin(b) * e).addScaledVector(o, j ? 0 : z * 0.5), G = frame(m, rnd() * 6.283), w = z * (0.52 + 0.14 * rnd());
           const Q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(function (t, l) { return q.clone().addScaledVector(G.ax, t[0] * w * (l & 1 ? 1.12 : 0.62)).addScaledVector(G.ay, t[1] * w * (l & 1 ? 1.12 : 0.62)).addScaledVector(m, l & 1 ? z * 0.3 : 0); }), t = sh * (j ? 0.80 + 0.24 * rnd() : 1.08);
           set.plain(Q, new THREE.Vector3(m.x, m.y + 0.35, m.z).normalize(), 1, [bloom[0] * t / hx.r, bloom[1] * t / hx.g, bloom[2] * t / hx.b]);
@@ -1111,7 +1119,7 @@
     const key = near.uuid;
     if (midCache[key] !== undefined) return midCache[key];
     const P = near.attributes.position, N = near.attributes.normal, T = near.attributes.uv, C = near.attributes.color;
-    const per = 12;                         // a card: front + back quad, non-indexed
+    const per = near.userData.thin ? 6 : 12;                         // a card: front + back quad, non-indexed (thin: the front alone)
     const cards = (P.count / per) | 0;
     if (near.index || !N || !T || !C || !near.userData.leafCards || cards < 4 || P.count % per) { midCache[key] = null; return null; }
     const keep = [];
@@ -1144,7 +1152,7 @@
     g.name = (near.name || "cbz-crown") + "-mid";
     g.userData.vegetationArchetype = near.userData.vegetationArchetype;
     g.userData.vegetationVariant = near.userData.vegetationVariant;
-    g.userData.leafCards = keep.length;
+    g.userData.leafCards = keep.length; g.userData.thin = near.userData.thin;
     g.userData.midOf = near.name || "";
     g._shared = true;
     midCache[key] = g;

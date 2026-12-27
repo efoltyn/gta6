@@ -142,8 +142,8 @@
       M.steel = new THREE.MeshStandardMaterial({ color: 0xd4dae0, metalness: 0.82, roughness: 0.22, envMapIntensity: 1.15 });
       M.steelRing = new THREE.MeshStandardMaterial({ color: 0x9fa7b0, metalness: 0.78, roughness: 0.34 });
       M.chrome = K && K.chromeMat ? K.chromeMat() : new THREE.MeshStandardMaterial({ color: 0xdfe4ea, metalness: 0.92, roughness: 0.14 });
-      M.dark = new THREE.MeshStandardMaterial({ color: 0x1e2228, metalness: 0.25, roughness: 0.78 });
-      M.chassis = new THREE.MeshStandardMaterial({ color: 0x262a31, metalness: 0.35, roughness: 0.72 });
+      M.dark = K && K.roleMat ? K.roleMat("body-trim", "plastic", 0x14171c) : new THREE.MeshStandardMaterial({ color: 0x1e2228, metalness: 0.25, roughness: 0.78 });
+      M.chassis = M.dark;
       M.brass = new THREE.MeshStandardMaterial({ color: 0xc89e3c, metalness: 0.75, roughness: 0.34 });
       M.glass = K && K.glassMat ? K.glassMat() : new THREE.MeshStandardMaterial({ color: 0x162632, metalness: 0.7, roughness: 0.12, transparent: true, opacity: 0.82 });
       M.head = K && K.lightFrontMat ? K.lightFrontMat() : new THREE.MeshStandardMaterial({ color: 0xfff6dd, emissive: 0xffe9b5, emissiveIntensity: 1.1 });
@@ -165,74 +165,23 @@
     const root = new THREE.Group();
     root.name = "fuel-tanker";
 
-    // ---- 1. HEAVY LADDER CHASSIS & BUMPER ----
+    // ---- 1. THE FRAME, AND THE TRACTOR ON IT (playercars.js: the one the semi wears) ----
+    const SH = K.shape, T = { cabB: 1.68, cabF: 3.23, hoodF: 4.54, steerZ: 3.92, R: 0.52 };
+    K.tractor(root, T, { paint: m.cab, glass: m.glass, trim: m.dark, chrome: m.chrome, alu: m.steelRing, deck: m.steelRing, head: m.head, marker: m.amber, stripe: m.accent });
     for (const s of [-1, 1]) {
-      put(root, cached("tk_rail", () => new THREE.BoxGeometry(0.16, 0.26, 9.2)), m.chassis, s * 0.48, 0.78, -0.05);
-      // saddle fuel tanks under cab steps
-      put(root, cached("tk_sad", () => new THREE.CylinderGeometry(0.26, 0.26, 1.35, 14)), m.steelRing, s * 1.02, 0.68, 2.35, Math.PI / 2, 0, 0);
-      // cab entry steps
-      put(root, cached("tk_stp", () => new THREE.BoxGeometry(0.24, 0.05, 0.78)), m.chrome, s * 1.16, 0.56, 2.45);
+      put(root, cached("tk_rail", () => new THREE.BoxGeometry(0.12, 0.26, 9.2)), m.chassis, s * 0.46, 0.72, -0.05);
+      // rolled fenders over the tandem's duals, one over each wheel, a flap behind them
+      for (const z of [-2.22, -3.58]) SH.arc(root, m.steelRing, 0.60, 0.70, 0.022, 0.10, Math.PI - 0.10, s * 0.93, 0.52, z, 18);
+      RB(root, m.steelRing, s * 0.58, s * 1.28, 1.10, 1.125, -2.98, -2.82, 0.008);
+      put(root, cached("tk_mud", () => new THREE.BoxGeometry(0.62, 0.58, 0.03)), m.dark, s * 0.94, 0.42, -4.36);
+      // the step up the side, between the cab's tank and the first wheel
+      RB(root, m.dark, s * 0.60, s * 1.14, 0.46, 0.98, -0.62, 0.86, 0.03); SH.RBX(root, m.steelRing, s * 1.135, s * 1.15, 0.52, 0.92, -0.56, 0.10, 0.01); SH.RBX(root, m.steelRing, s * 1.135, s * 1.15, 0.52, 0.92, 0.14, 0.80, 0.01);
+      for (const z of [0.02, 0.22]) RB(root, m.chrome, s * 1.15, s * 1.175, 0.70, 0.74, z - 0.05, z + 0.05, 0.008);
     }
-    // crossmembers
-    for (const cz of [-4.4, -2.9, -1.2, 0.6, 2.2, 4.1]) {
-      put(root, cached("tk_xmem", () => new THREE.BoxGeometry(1.12, 0.20, 0.16)), m.chassis, 0, 0.78, cz);
-    }
-    // polished stainless front bumper + rear ICC underride crash bar
-    RB(root, m.chrome, -1.28, 1.28, 0.44, 0.88, 4.62, 4.92, 0.05);
-    RB(root, m.dark, -1.24, 1.24, 0.48, 0.76, -4.92, -4.68, 0.03);
-    for (const s of [-1, 1]) {
-      put(root, cached("tk_mud", () => new THREE.BoxGeometry(0.62, 0.58, 0.05)), m.dark, s * 0.94, 0.42, -4.55);
-      // rear curved aluminum fender over tandem duals
-      put(root, cached("tk_fend", () => new THREE.BoxGeometry(0.72, 0.08, 2.85)), m.steelRing, s * 0.95, 1.24, -2.95);
-    }
-
-    // ---- 2. CONVENTIONAL HEAVY DAY-CAB TRACTOR (z: 1.75 .. 4.70) ----
-    // Hood & sloped nose
-    RB(root, m.cab, -0.92, 0.92, 0.96, 1.98, 3.20, 4.66, 0.08);
-    // Red racing/fleet stripe down hood & doors
-    RB(root, m.accent, -0.94, 0.94, 1.26, 1.48, 3.22, 4.68, 0.02);
-    // Front wheel fenders
-    for (const s of [-1, 1]) {
-      RB(root, m.cab, s * 0.90, s * 1.25, 0.88, 1.66, 3.25, 4.58, 0.07);
-      // headlights in chrome bezels + amber turn signals
-      put(root, cached("tk_hl", () => new THREE.BoxGeometry(0.32, 0.18, 0.08)), m.head, s * 0.98, 1.24, 4.61);
-      put(root, cached("tk_tlf", () => new THREE.BoxGeometry(0.14, 0.14, 0.08)), m.amber, s * 1.18, 1.24, 4.59);
-    }
-    // Chrome radiator grille + horizontal louvers
-    RB(root, m.chrome, -0.68, 0.68, 1.02, 1.90, 4.62, 4.72, 0.04);
-    for (let gy = 1.12; gy <= 1.80; gy += 0.13) {
-      put(root, cached("tk_gl", () => new THREE.BoxGeometry(1.18, 0.045, 0.06)), m.dark, 0, gy, 4.71);
-    }
-    // Cab lower body + doors
-    const DZ = [2.085, 3.020]; K.cabTub(root, m.cab, { x: 1.18, y0: 0.92, floor: 1.26, y1: 2.02, zB: 1.78, zF: 3.26, z0: DZ[0], z1: DZ[1] });
-    for (const s of [-1, 1]) for (const q of [[1.80, DZ[0] - 0.006], [DZ[1] + 0.006, 3.24]]) RB(root, m.accent, s * 1.17, s * 1.196, 1.24, 1.48, q[0], q[1], 0.006);
-    // the doors: the stripe runs over them
-    for (const s of [1, -1]) K.plateDoor(root, { id: s > 0 ? "FL" : "FR", side: s, x: 1.184, t: 0.07, z0: DZ[0], z1: DZ[1], zu: 2.955, y0: 0.975, y1: 2.668, belt: 2.005, paint: m.cab, glass: m.glass, dark: m.dark, chrome: m.chrome, pull: 1.72,
-      extra: function (g, X, Z) { RB(g, m.accent, X(-0.002), X(0.012), 1.24, 1.48, Z(DZ[0] + 0.006), Z(DZ[1] - 0.006), 0.004); } });
-    // Cab greenhouse (roof, rear bulkhead, pillars, tinted windshield + side glass)
-    RB(root, m.cab, -1.14, 1.14, 2.66, 2.94, 1.80, 3.10, 0.07);
-    RB(root, m.cab, -1.14, 1.14, 2.00, 2.72, 1.78, 2.04, 0.04);
-    for (const s of [-1, 1]) {
-      // A-pillars & B-pillars
-      put(root, cached("tk_ap", () => new THREE.BoxGeometry(0.10, 0.72, 0.12)), m.cab, s * 1.08, 2.34, 3.06, -0.22, 0, 0);
-      // West-Coast chrome mirrors on twin brackets
-      put(root, cached("tk_mir", () => new THREE.BoxGeometry(0.06, 0.44, 0.18)), m.chrome, s * 1.38, 2.28, 3.02);
-      put(root, cached("tk_mbr", () => new THREE.BoxGeometry(0.24, 0.03, 0.03)), m.chrome, s * 1.26, 2.46, 3.02);
-      put(root, cached("tk_mbr", () => new THREE.BoxGeometry(0.24, 0.03, 0.03)), m.chrome, s * 1.26, 2.10, 3.02);
-      // a grab handle behind each door
-      put(root, cached("tk_hdl", () => new THREE.BoxGeometry(0.05, 0.36, 0.04)), m.chrome, s * 1.20, 1.72, 2.02);
-      // Twin gleaming vertical chrome exhaust stacks behind cab!
-      put(root, cached("tk_exh", () => new THREE.CylinderGeometry(0.075, 0.08, 2.35, 12)), m.chrome, s * 1.06, 2.25, 1.62);
-      put(root, cached("tk_ext", () => new THREE.CylinderGeometry(0.075, 0.075, 0.32, 10)), m.chrome, s * 1.06, 3.48, 1.54, -0.45, 0, 0);
-    }
-    // Sloped front windshield + sun visor + 5 amber clearance lamps
-    put(root, cached("tk_ws", () => new THREE.BoxGeometry(2.04, 0.68, 0.06)), m.glass, 0, 2.34, 3.10, -0.22, 0, 0);
-    RB(root, m.chrome, -1.14, 1.14, 2.66, 2.76, 3.08, 3.26, 0.02);
-    for (let li = -2; li <= 2; li++) {
-      put(root, cached("tk_cl", () => new THREE.BoxGeometry(0.11, 0.06, 0.09)), m.amber, li * 0.42, 2.95, 3.08);
-    }
-    // the room: the one solver every cab uses (seats, wheel, dials; whoever drives it is seen)
-    K.dressCabin(root, { cabW: 2.20, zR: 1.95, zF: 3.16, zTR: 2.05, zTF: 3.02, roofW: 2.16, beltY: 2.015, roofY: 2.655, floorY: 1.285, rows: 1, seatLayout: "cab2", doorSpans: [DZ], doors: [1, -1].map((s) => ({ id: s > 0 ? "FL" : "FR", side: s, row: 0, z0: DZ[0], z1: DZ[1] })) });
+    for (const cz of [-4.4, -2.9, -1.2, 0.6]) put(root, cached("tk_xmem", () => new THREE.BoxGeometry(1.02, 0.20, 0.16)), m.chassis, 0, 0.72, cz);
+    // the crash bar at the back, on two struts, its lamps let into it
+    RB(root, m.dark, -1.24, 1.24, 0.50, 0.80, -4.90, -4.70, 0.04);
+    for (const s of [-1, 1]) RB(root, m.chassis, s * 0.40, s * 0.52, 0.56, 0.76, -4.74, -4.4, 0.01);
 
     // ---- 3. THE ICONIC POLISHED CYLINDRICAL FUEL TANK (z: -4.55 .. +1.35) ----
     const tankGroup = new THREE.Group();
@@ -254,7 +203,8 @@
     // Top aluminum grated catwalk + twin rollover safety coaming rails + 3 dome hatches
     put(tankGroup, cached("tk_cat", () => new THREE.BoxGeometry(0.76, 0.05, tankLen + 0.15)), m.steelRing, 0, tankY + tankR + 0.05, tankZ);
     for (const s of [-1, 1]) {
-      put(tankGroup, cached("tk_railT", () => new THREE.BoxGeometry(0.06, 0.16, tankLen + 0.2)), m.chrome, s * 0.44, tankY + tankR + 0.14, tankZ);
+      for (const y of [0.10, 0.22]) SH.CYLX(tankGroup, m.chrome, 0.018, tankLen + 0.2, s * 0.42, tankY + tankR + y, tankZ, "z", 8);
+      for (let i = 0; i <= 5; i++) SH.CYLX(tankGroup, m.chrome, 0.016, 0.20, s * 0.42, tankY + tankR + 0.12, tankZ - tankLen / 2 + i * tankLen / 5, "y", 6);
     }
     const hatchGeo = cached("tk_htch", () => new THREE.CylinderGeometry(0.28, 0.30, 0.16, 14));
     for (const hz of [-3.35, -1.62, 0.12]) {
@@ -367,10 +317,10 @@
     for (let ry = 1.05; ry <= 3.05; ry += 0.28) {
       put(tankGroup, cached("tk_rung", () => new THREE.CylinderGeometry(0.018, 0.018, 0.38, 6)), m.chrome, 0.52, ry, -4.64 + (ry - 2.05) * 0.12, 0, 0, Math.PI / 2);
     }
-    // Rear quad red LED taillights + amber markers
+    // the tail lamps: two red and an amber a side, round, each in its ring
     for (const s of [-1, 1]) {
-      put(tankGroup, cached("tk_rtl", () => new THREE.BoxGeometry(0.22, 0.14, 0.06)), m.tail, s * 0.88, 0.68, -4.93);
-      put(tankGroup, cached("tk_rtl2", () => new THREE.BoxGeometry(0.14, 0.14, 0.06)), m.amber, s * 1.10, 0.68, -4.93);
+      RB(tankGroup, m.chrome, s * 0.60, s * 1.16, 0.565, 0.735, -4.912, -4.890, 0.02);
+      [[1.07, m.amber], [0.88, m.tail], [0.69, m.tail]].forEach(function (q) { SH.CYLX(tankGroup, m.dark, 0.072, 0.03, s * q[0], 0.65, -4.914, "z", 18); SH.CYLX(tankGroup, q[1], 0.058, 0.03, s * q[0], 0.65, -4.922, "z", 16); });
     }
     root.add(tankGroup);
 
@@ -391,7 +341,7 @@
           }
         }
       };
-      addAxle(3.92, false);   // front steer axle
+      addAxle(T.steerZ, false);   // front steer axle
       addAxle(-2.22, true);   // rear tandem 1 (duals)
       addAxle(-3.58, true);   // rear tandem 2 (duals)
     }

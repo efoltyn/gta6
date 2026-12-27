@@ -808,7 +808,7 @@
     s.pos.x = p.x; s.pos.z = p.z; s.pos.y = y;
     if (s.group) { s.group.position.x = p.x; s.group.position.z = p.z; s.group.rotation.y = Math.atan2(S.deskFace.x, S.deskFace.z); }
     if (s.target && s.target.set) s.target.set(p.x, 0, p.z);
-    s.ambient = false; s._deskSergeant = true; s.name = "Desk Sergeant";
+    s.ambient = false; s._deskSergeant = true; s._rankWord = "Sergeant"; s.name = CBZ.cityBadgeName ? CBZ.cityBadgeName(s) : "Desk Sergeant";
     s._post = CBZ.cityPostStand
       ? CBZ.cityPostStand(s, { x: p.x, z: p.z, fx: S.deskFace.x, fz: S.deskFace.z, relaxed: true, kind: "watch", tag: "police:desk", job: "desk sergeant" })
       : { x: p.x, z: p.z, fx: S.deskFace.x, fz: S.deskFace.z, mount: null, mountT: 0, relaxed: true };

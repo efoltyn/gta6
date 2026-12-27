@@ -61,7 +61,7 @@
       [0.102, -0.162], [0.084, -0.140], [0.076, -0.080], [-0.030, -0.072], [-0.050, -0.042],
     ], 0.068, ss, { bevel: 0.004,
       holes: [[[0.244, -0.070], [0.252, -0.146], [0.110, -0.146], [0.096, -0.126], [0.092, -0.070]]] });
-    K.prof(g, "de.trigger", K.trigger(0.142, -0.096, -0.062), 0.014, mat.black, { bevel: 0.0014 });
+    K.pull(g, "de.trigger", 0.142, -0.096, -0.062, 0.014, mat.black, 0.0014);
     // big raked GRIP in black rubber + mag baseplate
     const R = 18 * Math.PI / 180;
     // (0.250 was a 10.4 cm grip: 3.7 cm of it bare under a life-size hand's

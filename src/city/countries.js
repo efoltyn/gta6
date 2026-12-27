@@ -273,7 +273,7 @@
           civic: [
             { name: "Solara Assembly", shopKind: "cityannex", storeys: 4, dress: "greekrev", color: 0xe6dccb },
             { name: "High Court of Solara", shopKind: "courthouse", storeys: 4, dress: "stone", color: 0xd8cbb2 },
-            { name: "Customs House", shopKind: "federal", storeys: 5, dress: "stone", color: 0xd2c4a6 },
+            { name: "Customs House", shopKind: "federal", storeys: 5, dress: "civichall", color: 0xd2c4a6 },
             { name: "Bank of Solara", shopKind: "bank", storeys: 6, dress: "artdeco", color: 0xd9cfbd },
             { name: "Harbour Board", shopKind: "federal", storeys: 6, dress: "artdeco", color: 0xcfc8b8 },
             { name: "State Library", shopKind: "library", storeys: 3, dress: "greekrev", color: 0xe3d9c6 },
