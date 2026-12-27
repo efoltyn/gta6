@@ -742,7 +742,7 @@
       { n: 5, s: "harbour", v: ["shingle"], st: [1, 2], c: [0xd8d5c8, 0xcfd2be, 0xd9cda4], t: [0x3f5f48, 0xeceadf, 0x4a3a2e], r: [0x5c6a60, 0x6e5a4c, 0x7e8486], ridge: ["in", "along"], w: 1, wd: [2.0, 2.3] },
       { n: 3, s: "mainstreet", m: "timber", st: [1, 2], c: [0x8a3226, 0xd8d5c8], t: [0xe6e2d4], r: [0x7e8486, 0x5c6a60], form: "gable", shape: ["gable", "stepped"], w: 1, wd: [2.0] }] },
     // Rivergate: river trade, tall brick lofts with iron fronts, painted stone on the square
-    14: { gap: 0.15, set: [0.45, 0.8], sign: SIGNS.trade, of: [
+    14: { over: true, gap: 0.15, set: [0.45, 0.8], sign: SIGNS.trade, of: [
       { n: 6, s: "mainstreet", m: "brick", st: [2, 3, 3, 1], c: [0x6a3428, 0x7f4632, 0x8f6446, 0x573a32, 0x9a5a40], k: [0x2f3a36, 0xb8ae98, 0x4f4b44], f: [0x23292e, 0x2f3a33, 0xd8d2c2], i: [0x23282b, 0x2c4438, 0x5a2a22], shape: ["flat", "stepped", "pediment", "panel"] },
       { n: 3, s: "mainstreet", m: "painted", st: [2, 3, 2], c: [0xb8ac8e, 0x7d8f94, 0xa88a72, 0x98a58c], i: [0x2a2f33, 0x5a2a22], w: 0.25, wk: ["flat"], wd: [1.9], r: [0x3a4448] },
       { n: 2, s: "mainstreet", m: "stone", st: [3, 2], c: [0xa59a84, 0x918a7c], shape: ["balustrade", "flat"], w: 0.4, wk: ["arcade"], wd: [2.2], awn: false }] },
@@ -751,7 +751,7 @@
       { n: 8, s: "alpine", v: ["chalet"], st: [2, 2, 3, 1], c: [0xcfc6b2, 0xd8d2c4, 0xbfb49c, 0xc9b48e], u: [0x8a5a30, 0x9a6a3a, 0x6e4628, 0x7c5434], t: [0xa06c3a, 0x7a4e2c, 0x5a3a22], a: [0x8e2f26, 0x2f5a44, 0x2c4a6a, 0xa86a2a], r: [0x4a4844], w: 0.15, wd: [1.9] },
       { n: 2, s: "alpine", v: ["log"], st: [1, 2], c: [0x7d776c], u: [0x7c5230, 0x593823], r: [0x4a4844], w: 0.7, wd: [1.9] }] },
     // Port Dawn: poured concrete, glass, one bright colour to a building
-    16: { gap: 0.5, set: [1.1, 1.5], sign: SIGNS.resort, of: [
+    16: { over: true, gap: 0.5, set: [1.1, 1.5], sign: SIGNS.resort, of: [
       { n: 9, s: "seafront", v: ["frame", "fins", "screen", "band"], st: [2, 3, 2, 1], c: [0xdedbd0, 0xc9b99a, 0xb9c3c2, 0xd2a78c, 0xa9a69c, 0xe2d6b8], a: [0xcf6a4a, 0x2f7f86, 0xdca83e, 0x2f5f7a, 0x5f7a5a, 0x9c5a7a], w: 0.45, wd: [1.8, 2.2] },
       { n: 2, s: "mainstreet", m: "painted", st: [2, 1], c: [0xd9b49a, 0x9fc0bc, 0xdcd0ae], t: [0xece8dc], shape: ["mission", "flat"], w: 0.4, wk: ["arcade"], wd: [2.0] }] },
   };
@@ -765,16 +765,18 @@
   function fronts(i, T, lots, dead) {
     const K = LOOK[i]; if (!K) return;
     const last = new Map(), sum = K.of.reduce((a, q) => a + q.n, 0);
-    for (const l of lots.concat(dead)) {
+    // (in the order they stand along the street, not the order they were cut in)
+    const at = (l) => (l.door.nx ? l.cz : l.cx), key = (l) => l.street + "|" + l.door.nx + "|" + l.door.nz;
+    for (const l of lots.concat(dead).sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : at(a) - at(b)))) {
       const p = l.pick, o = (p && p.opts) || {};
       if (p ? p.lotKind !== "shop" || p.shopKind === "gas" || p.shopKind === "casino" || p.shopKind === "hospital" || o.showroom || o.garageGround || p.civic || (p.storeys || 1) > 3 || (o.dress && !K.over) : l.hulk && l.hulk !== "shop") continue;
-      const h = (k) => C.hash01 ? C.hash01(l.cx + k * 1.31, l.cz - k * 2.17, 0xf3) : 0.5, side = l.street + "|" + l.door.nx + "|" + l.door.nz, was = last.get(side) || [];
+      const h = (k) => C.hash01 ? C.hash01(l.cx + k * 1.31, l.cz - k * 2.17, 0xf3) : 0.5, side = key(l), was = last.get(side) || [];
       // (what the two before it on this side have is dealt again only when there is nothing else)
       const one = (list, k, key) => { const free = list.filter((v) => !was.some((w, j) => w[key] === v && (j === 0 || list.length > 2))), q = free.length ? free : list; return q[Math.min(q.length - 1, Math.floor(h(k) * q.length))]; };
       let r = h(1) * sum, Q = K.of[0]; for (const q of K.of) { r -= q.n; if (r < 0) { Q = q; break; } }
       if (was[0] && was[1] && was[0].Q === Q && was[1].Q === Q && K.of.length > 1) Q = K.of[(K.of.indexOf(Q) + 1) % K.of.length];
       const across = l.door.nx ? l.d : l.w, deep = l.door.nx ? l.w : l.d, kind = p ? p.shopKind : null, m = { Q };
-      m.st = !p ? 1 : PLAIN[kind] ? p.storeys || 1 : one(Q.st, 2, "st");
+      m.st = !p ? 1 : PLAIN[kind] ? p.storeys || 1 : one(kind === "bar" && Q.st.some((n) => n > 1) ? Q.st.filter((n) => n > 1) : Q.st, 2, "st");      // (a bar's blade hangs from its upper storey)
       m.c = one(Q.c, 3, "c"); m.lift = one([0, 0.35, 0.7, 1], 4, "lift"); m.fh = m.st > 2 ? 3.2 : one([3.2, 3.35, 3.5], 5, "fh"); m.sg = one(K.sign, 6, "sg"); m.set = one(K.set, 7, "set");
       const D = { style: Q.s, front: true, sign: { bg: m.sg[0], fg: m.sg[1], face: m.sg[2] }, lift: m.lift };
       if (Q.m) D.material = Q.m; if (Q.awn === false) D.awn = false;
@@ -784,10 +786,13 @@
       // the walk: as deep as leaves ten metres of shop
       let walk = 0; if (Q.w && kind !== "bank" && h(42) < Q.w) { walk = Math.min(Q.wd[Math.floor(h(43) * Q.wd.length)], (deep - 10) / 2 - 0.2); if (walk < 1.45) walk = 0; }
       if (walk) { D.walk = { d: +walk.toFixed(2) }; if (Q.wk) { const k = Q.wk[Math.floor(h(44) * Q.wk.length)]; D.walk.kind = k === "gallery" && m.st < 2 ? "shed" : k; } }
-      const gap = K.gap, set = kind === "bank" ? 0.75 : walk ? walk + 0.2 : Math.min(m.set, (deep - 10) / 2); D.side = gap + 0.4;
+      const gap = K.gap; let set = kind === "bank" ? 0.75 : walk ? walk + 0.2 : Math.min(m.set, (deep - 10) / 2); if (was[0] && Math.abs(was[0].face - set) < 0.15) set += set > 1.6 ? -0.2 : 0.25; m.face = set; D.side = gap + 0.4;
       if (Q.s === "alpine" && !walk) D.reach = set + 0.5;
+      const gal = walk && m.st > 1 && (Q.s === "alpine" || m.v === "gallery" || (Q.s === "mainstreet" && D.walk.kind === "gallery")), jut = gal ? walk : Q.s === "alpine" && m.st > 1 ? 1.1 : m.v === "frame" && m.st > 1 ? 0.9 : m.v === "fins" || m.v === "screen" ? 0.42 : 0;
       const pitched = Q.s === "alpine" || Q.s === "harbour" || D.form === "gable", w = Math.max(8, across - 2 * gap), d = Math.max(8, deep - 2 * Math.max(0.3, set));
-      l.front = { wall: m.c, w: l.door.nx ? d : w, d: l.door.nx ? w : d, reach: Math.max(set, D.reach || 0, 1), roof: D.form === "hip" || (Q.s === "harbour" && Q.v[0] === "gallery" && D.form !== "gable") ? "hip" : pitched ? "gable" : "flat", walk, st: m.st, fh: m.fh, dress: D };
+      l.front = { wall: m.c, w: l.door.nx ? d : w, d: l.door.nx ? w : d, reach: Math.max(set, D.reach || 0, 1), roof: D.form === "hip" || (Q.s === "harbour" && Q.v[0] === "gallery" && D.form !== "gable") ? "hip" : pitched ? "gable" : "flat", walk, st: m.st, fh: m.fh, dress: D,
+        // where a blade sign hangs: how far the front juts out there, how high, how far in from its end
+        blade: [jut, m.st > 1 ? m.fh + 1.75 : 3.2, jut > 1.2 ? 0.1 : 0.85] };
       const opts = Object.assign({}, p ? p.opts : { retail: true, stairs: false }, { dress: D, fh: m.fh }); if (pitched || Q.s === "seafront" || Q.s === "pueblo") opts.openRoof = false;
       if (p) { p.opts = opts; p.storeys = m.st; } else l.front.opts = opts;
       m.w = walk; last.set(side, [m].concat(was).slice(0, 2));

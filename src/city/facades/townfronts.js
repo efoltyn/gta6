@@ -198,7 +198,8 @@
     if (o.snow) TP.lean(H, f, t0 - ov + 0.06, t1 + ov - 0.06, 0.12, yb + 0.2 + rise, out - 0.2, yb + 0.23, 0.08, SNOW);
     else if (o.ribs && !lite) for (let t = t0 + 0.2; t < t1; t += o.ribs) TP.lean(H, f, t - 0.025, t + 0.025, 0.04, yb + 0.15 + rise, out, yb + 0.15, 0.04, o.roof);
     if (!lite) for (let t = t0 + 0.4; t < t1; t += 1.5) TP.lean(H, f, t - 0.05, t + 0.05, 0.05, yb + 0.05 + rise, out - 0.08, yb + 0.04, 0.12, o.trim);
-    return { top: yb + 0.15 + rise, edge: yb, d: d };
+    // (a board for the name hangs on the lower floor's edge, under the rail)
+    return { top: yb + 0.15 + rise, edge: floors === 2 ? y - 0.06 : yb, d: d };
   };
   // a balustrade along f at n out: a rail, a foot rail, and between them sticks or cut boards
   TP.rail = function (H, f, a, b, n, y, col, fret) {
@@ -277,7 +278,6 @@
       H.dress({ cw: 0.12, cp: 0.03, col: TRIM, sill: { h: 0.08, proj: 0.1 }, shut: V === "chalet" ? { col: acc, w: 0.3 } : null, shutClip: function (a, b) { return a > -H.D / 2 && b < H.D / 2; }, only: function (w) { return w.k > 0 || w.s !== df.s; } });
       const eF = Math.max(0.7, Math.min(1.25, get(spec, "reach", 1.2))), R = TP.gable(H, { ridge: along ? "along" : "in", pitch: V === "chalet" ? 0.42 : 0.62, front: eF, back: 0.45, side: Math.min(side - 0.08, 0.9), roof: roof, wall: V === "lodge" ? upper : shade(upper, 0.94), trim: TRIM, proj: H.P, ribs: V === "log" ? 0 : 0.62, rib: shade(roof, 0.8), tails: TRIM, snow: snow });
       // the balcony: a floor on brackets, cut boards, flowers over the rail
-      let yS = null;
       const bd = W ? W.d : Math.min(1.1, eF);
       if (W) TP.walk(H, { d: W.d, y: 2.7, kind: H.ST > 1 ? "gallery" : "shed", post: 0.2, bay: 3.4, trim: TRIM, roof: roof, deck: 0x6b5138, rail: V === "chalet" ? shade(TRIM, 1.12) : TRIM, fret: V === "chalet", snow: snow });
       else if (H.ST > 1) {
@@ -289,14 +289,14 @@
       }
       if (H.ST > 1 && V === "chalet") for (const w of H.holes) if (w.s === df.s && w.k === 1) { const n = bd + 0.02; H.fb(df, w.t0 - 0.1, w.t1 + 0.1, up + 0.78, up + 1.0, n - 0.02, n + 0.2, DARK); H.fb(df, w.t0 - 0.06, w.t1 + 0.06, up + 1.0, up + 1.14, n, n + 0.18, acc); }
       // a truss in the gable, under the overhang
-      const fr = R.foot, yk = R.ridge;
+      const yk = R.ridge, fr = R.foot;
       if (!along && ctx.beam && !lite) {
-        const n = eF - 0.12, P0 = H.pt(df, 0, n), tie = Math.min(half - 0.5, (yk - fr - 0.4) * 1.1);
-        H.fb(df, -tie, tie, yk - 0.45 - tie * (V === "chalet" ? 0.42 : 0.62), yk - 0.25 - tie * (V === "chalet" ? 0.42 : 0.62), n - 0.08, n + 0.08, TRIM); H.fb(df, -0.09, 0.09, yk - 0.4 - tie * (V === "chalet" ? 0.42 : 0.62), yk - 0.3, n - 0.07, n + 0.07, TRIM); void P0;
+        const n = eF - 0.12, tie = Math.min(half - 0.5, (yk - fr - 0.4) * 1.1);
+        H.fb(df, -tie, tie, yk - 0.45 - tie * (V === "chalet" ? 0.42 : 0.62), yk - 0.25 - tie * (V === "chalet" ? 0.42 : 0.62), n - 0.08, n + 0.08, TRIM); H.fb(df, -0.09, 0.09, yk - 0.4 - tie * (V === "chalet" ? 0.42 : 0.62), yk - 0.3, n - 0.07, n + 0.07, TRIM);
       }
       // the name: on the gable, or on the front edge of the walk
       const paint = paintOf(ctx, spec, [[0x5a3a22, 0xf0e2bc, "serif"], [0x2f4a3c, 0xf0e2bc, "serif"], [0x7a2a22, 0xf4ead0, "slab"], [0xe8dcc0, 0x4a2a1a, "serif"]]);
-      if (W) { yS = 2.78; TP.sign(H, { y0: yS, y1: yS + 0.52, w: Math.min(5.2, half * 1.2), at: W.d - 0.02, paint: paint, awn: false }); }
+      if (W) { TP.sign(H, { y0: 2.78, y1: 3.3, w: Math.min(5.2, half * 1.2), at: W.d - 0.02, paint: paint, awn: false }); }
       else TP.sign(H, { y0: H.FH - 0.74, y1: H.FH - 0.18, w: Math.min(5.4, half * 1.4), at: 0.13, paint: paint, awn: false });
       // a chimney of the ground storey's stone
       const cs = H.sign(0x606), cf = H.faces.filter(function (f) { return f !== df && f.s !== (df.s ^ 1); })[cs < 0 ? 0 : 1], ct = -df.out * cf.span * 0.22;
@@ -332,12 +332,12 @@
       const eS = Math.min(side - 0.08, 0.55);
       let R = null;
       if (hip === "hip") R = H.roof({ kind: "hip", axis: H.W > H.D ? "x" : "z", base: H.eaveBase(0.5, Math.max(0.2, eS)), pitch: 0.5, step: 0.17, eave: Math.max(0.2, eS), roof: roof, roof2: shade(roof, 0.93), fascia: TRIM, ridge: TRIM, soffit: TRIM });
-      else R = TP.gable(H, { ridge: get(spec, "ridge", V === "shingle" ? "along" : "in"), pitch: V === "tin" ? 0.45 : 0.8, front: 0.5, back: 0.3, side: eS, roof: roof, wall: V === "tin" ? upper : upper, trim: TRIM, proj: P, ribs: V === "tin" ? 0.75 : 0.9, rib: shade(roof, 0.82) });
+      else R = TP.gable(H, { ridge: get(spec, "ridge", V === "shingle" ? "along" : "in"), pitch: V === "tin" ? 0.45 : 0.8, front: 0.5, back: 0.3, side: eS, roof: roof, wall: upper, trim: TRIM, proj: P, ribs: V === "tin" ? 0.75 : 0.9, rib: shade(roof, 0.82) });
       const ridge = hip === "hip" ? R.top : R.ridge, inn = hip !== "hip" && get(spec, "ridge", V === "shingle" ? "along" : "in") === "in";
       let yS = H.FH - 0.72, at = 0.13, awn = V !== "gallery";
       if (W) {
-        const w = TP.walk(H, { d: W.d, y: 2.7, kind: V === "gallery" && H.ST > 1 ? "gallery" : "shed", post: V === "tin" ? 0.22 : 0.15, bay: V === "tin" ? 4 : 2.6, trim: TRIM, roof: roof, deck: 0x8a7a64, rail: TRIM, ribs: 0.7 });
-        yS = 2.76; at = W.d - 0.02; awn = false; void w;
+        TP.walk(H, { d: W.d, y: 2.7, kind: V === "gallery" && H.ST > 1 ? "gallery" : "shed", post: V === "tin" ? 0.22 : 0.15, bay: V === "tin" ? 4 : 2.6, trim: TRIM, roof: roof, deck: 0x8a7a64, rail: TRIM, ribs: 0.7 });
+        yS = 2.76; at = W.d - 0.02; awn = false;
       }
       if (inn) {
         // the loft door in the gable, boarded, and the beam that hauled nets up to it
@@ -361,8 +361,7 @@
     build: function (ctx, F, spec) {
       const V = get(spec, "variant", choose(ctx, 0x631, ["pueblo", "territorial", "mission"])), WALL = ctx.color, W = get(spec, "walk", null), lite = ctx.lite;
       const TRIM = get(spec, "trim", choose(ctx, 0x632, [0x2f7f86, 0x3a5a8a, 0x6b4a2e, 0xe8e0cc])), WOOD = get(spec, "accent", 0x6e5038), WHITE = 0xe9e2d0;
-      const H = body(ctx, F, { base: WALL, upper: WALL, proj: 0.16, top: H0(ctx), win: { per: 3.8, w: 1.1, sill: 1.0, head: 2.2 } });
-      function H0(c) { return c.rTop + 0.02; }
+      const H = body(ctx, F, { base: WALL, upper: WALL, proj: 0.16, top: ctx.rTop + 0.02, win: { per: 3.8, w: 1.1, sill: 1.0, head: 2.2 } });
       const df = H.df, half = H.half, P = H.P, rT = H.rTop, pTop = rT + H.PP + 0.14;
       F.windowFrame(ctx, TRIM);
       for (const w of H.holes) {
@@ -385,7 +384,7 @@
       else { wallTop(df, cut, E, rT, pTop + 0.12); wallTop(df, -E, cut, rT, pTop + 0.12 + lift); brick(df, cut, E, pTop + 0.12); brick(df, -E, cut, pTop + 0.12 + lift); }
       for (const f of H.faces) { if (f === df) continue; const x = f.horiz === df.horiz, a = -f.span / 2 - (x ? P : 0), b = f.span / 2 + (x ? P : 0); wallTop(f, x ? a : a + 0.3, x ? b : b - 0.3, rT, pTop); brick(f, x ? a : a + 0.3, x ? b : b - 0.3, pTop); }
       // buttresses at the corners, thick at the foot
-      for (const s of [-1, 1]) for (const f of [df]) for (let i = 0; i < 4; i++) { const y = i * (H.FH * 0.92) / 4, k = 0.34 - i * 0.08; H.fb(f, s < 0 ? -E - 0.02 : half - 0.5 - k * 0.6, s < 0 ? -half + 0.5 + k * 0.6 : E + 0.02, y, y + H.FH * 0.23, 0, P + k, WALL); }
+      for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { const y = i * (H.FH * 0.92) / 4, k = 0.34 - i * 0.08; H.fb(df, s < 0 ? -E - 0.02 : half - 0.5 - k * 0.6, s < 0 ? -half + 0.5 + k * 0.6 : E + 0.02, y, y + H.FH * 0.23, 0, P + k, WALL); }
       if (V === "mission") {
         // a curved gable over the door with a bell in it
         const a = Math.min(2.6, half * 0.42), y0 = pTop + 0.1, n = lite ? 4 : 7;
@@ -440,7 +439,7 @@
         const s = H.sign(0x655), a = s > 0 ? half * 0.3 : -half + 0.1, b = s > 0 ? half - 0.1 : -half * 0.3, m = lite ? 0.8 : 0.44;
         for (let y = y0; y < y1 - 0.05; y += m) H.fb(df, a, b, y, y + 0.09, 0.3, 0.42, acc);
         for (let t = a; t <= b + 0.01; t += m) H.fb(df, t - 0.045, t + 0.045, y0, y1, 0.31, 0.41, acc);
-      } else for (let k = H.ST > 1 ? 1 : 1; k <= H.ST; k++) { const y = Math.min(k * H.FH + 0.18, rT + 0.1); H.fb(df, -half - 0.02, half + 0.02, y, y + 0.36, P, 0.18, acc); }
+      } else for (let k = 1; k <= H.ST; k++) { const y = Math.min(k * H.FH + 0.18, rT + 0.1); H.fb(df, -half - 0.02, half + 0.02, y, y + 0.36, P, 0.18, acc); }
       // the canopy: a thin slab out over the pavement, a lit strip under its edge
       const dC = W ? W.d : 1.0, yc = H.FH - 0.16;
       H.fb(df, -half, half, yc, yc + 0.16, 0, dC, TRIM); H.fb(df, -half + 0.2, half - 0.2, yc - 0.03, yc, dC - 0.35, dC - 0.25, 0xfff0d0);

@@ -2189,7 +2189,7 @@
     // farm town, not to a finance district's glass towers or a casino strip.
     const FRONTIER = { desert: 1, farmland: 1, forest: 1, village: 1, snow: 1 };
     const frontier = !comp || !comp.flavor || FRONTIER[comp.flavor] === 1;
-    const railN = frontier ? Math.min(8, lots.length) : 0;
+    const railN = frontier && !LAY ? Math.min(8, lots.length) : 0;      // (a drawn town's kerb: src/frontier/kerbside.js)
     if (railN > 0) {
       const railIM = new THREE.InstancedMesh(new THREE.BoxGeometry(3.2, 0.18, 0.18), cmat(WOOD), railN);
       const postIM = new THREE.InstancedMesh(new THREE.BoxGeometry(0.18, 1.1, 0.18), cmat(WOOD), railN * 2);
