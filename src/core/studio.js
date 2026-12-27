@@ -561,7 +561,7 @@
              "raised), so measure the footprint rather than assuming a centre",
       // buildStrongroom raises real shells; the capitol, the finca and the cliff house have pools
       needs: ["look", "citycore", "water"],
-      files: ["city/pools.js", "city/govcomplex.js"],
+      files: ["systems/stairs.js", "city/pools.js", "city/govcomplex.js"],
       publishes: ["govComplexes", "govComplexAudit"],
     },
     marina: {
