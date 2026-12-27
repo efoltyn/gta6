@@ -450,7 +450,7 @@
     if (ch._mountK < 0.004 && !ch.mount) ch._mountK = 0;
     const mounted = ch._mountK > 0;
     const act = punching || kicking || ch.blockT > 0 || ch.blockK > 0 || dodging || (fs && fs.on) ||
-      (hr && hr.on) || ch.staggerT > 0 || ch._clK > 0 || mounted || !!(ch._mStep && ch._mStep.on) || !!ch.tie || ch.tauntT > 0 || !!(ch.haul && ch.haul.k > 0) || !!(ch.pin && ch.pin.k > 0) || !!(ch.knf && ch.knf.k > 0);
+      (hr && hr.on) || ch.staggerT > 0 || ch._clK > 0 || mounted || !!(ch._mStep && ch._mStep.on) || !!ch.tie || ch.tauntT > 0 || !!(ch.haul && ch.haul.k > 0) || !!(ch.pin && ch.pin.k > 0) || !!(ch.knf && ch.knf.k > 0) || !!(ch.ward && ch.ward.k > 0);
     let mStepOn = false;
     /* A MAN WHO IS NOT FIGHTING DOES NOT SQUARE UP TO BE HIT. A reaction or
        a step on a body with no guard up (a bystander shot in the street, a
@@ -462,7 +462,7 @@
        A passive body reacts from the pose it was already in: every channel
        below starts at its current value and the reaction adds deltas. */
     // (latched at rest, so a guard that drops still fades out of its stance)
-    const fighting = ch.fightStance || held || punching || kicking || ch.blockT > 0 || ch.blockK > 0 || dodging || mounted || !!ch.tie || !!(ch.haul && ch.haul.on) || !!(ch.pin && ch.pin.on) || !!(ch.knf && ch.knf.on);
+    const fighting = ch.fightStance || held || punching || kicking || ch.blockT > 0 || ch.blockK > 0 || dodging || mounted || !!ch.tie || !!(ch.haul && ch.haul.on) || !!(ch.pin && ch.pin.on) || !!(ch.knf && ch.knf.on) || !!(ch.ward && ch.ward.on);
     if (fighting) ch._mPas = false;
     else if (!(ch._mK > 0.01)) ch._mPas = true;
     const passive = !!ch._mPas;
@@ -492,12 +492,13 @@
     // palms); when the fight is over they open back to the relaxed hang. An
     // armed hand belongs to the weapon code, so a carried gun or blade is
     // never touched here.
-    const kn = ch.knf && ch.knf.k > 0 ? ch.knf : null;
+    const kn = ch.knf && ch.knf.k > 0 ? ch.knf : null, wd = ch.ward && ch.ward.k > 0 ? ch.ward : null;
     if (typeof ch.setHandPose === "function") {
       const armed = ch.aimingPose || ch.carryPose || ch.bladeCarry || ch.armedR;
       const off = hard || ch.cuffed || passive || ch._mK < 0.25;
       let hand = off ? null : (punching && ch.punchKind === "shove") || (ch.haul && ch.haul.on && !ch.haul.pull) ? "open" : ch.tauntT > 0 && !punching && !(ch.blockT > 0) ? TAUNTS[ch.taunt].hand : "fist";
       // the hand without the knife in it is a hand, and so are both of a man who has one coming at him
+      if (!off && wd) hand = wd.over ? "grip" : "open";
       if (!off && (ch.knifeOut || ch.wary) && hand === "fist") hand = kn && (kn.atk ? kn.grab : kn.hands) > 0.8 ? "grip" : "open";
       if (hand !== (ch._mHand || null)) {
         if (hand) { ch.setHandPose("l", hand); if (!armed) ch.setHandPose("r", hand); }
@@ -777,6 +778,7 @@
     if (hl) haulPose(hl);
     if (pn) pinPose(ch, pn);
     if (kn) knifePose(kn, lx);
+    if (wd) wardPose(wd);
 
     // ================= PUNCH ===============================================
     if (punching) {
@@ -1088,6 +1090,7 @@
     if (pn) pinArms(ch, D, pn);
     if (S._k) punchArms(ch, D);
     if (kn) knifeArms(ch, D, kn);
+    if (wd) wardArms(ch, D, wd);
     if (kickK === "knee" && !(tieK > 0.3)) {                                       // the collar tie: both hands on his neck, hauling down
       aimLocal(ch, "head", "L", ch.kickAim || null, _A);
       WL.set(0.22, _A.y - 0.22 - 0.22 * ke, Math.max(D.faceZ + 0.30, _A.z - 0.30) - 0.08 * ke);
@@ -1498,6 +1501,7 @@
     S.bx = lerp(S.bx, 0.40 - 0.72 * p, k); S.by = lerp(S.by, s * (0.10 + 0.42 * p), k); S.hy = lerp(S.hy, s * 0.30 * p, k);
     S.bz += s * 0.12 * p * k; S.dl = lerp(S.dl, 0.12 + 0.12 * p, k); S.mZ = lerp(S.mZ, 0.10 - 0.26 * p, k);
     S.nx = lerp(S.nx, 0.10 + 0.25 * p, k);
+    if (H.deep > 0) { const q = k * H.deep; S.bx = lerp(S.bx, 1.02, q); S.by = lerp(S.by, s * 0.24, q); S.dl = lerp(S.dl, 0.40, q); S.mZ = lerp(S.mZ, 0.02, q); S.nx = lerp(S.nx, 0.40, q); }      // (down to a man on the floor)
     S.hL *= 1 - k; S.hR *= 1 - k; S.pzL = S.pzR = 0.12;
   }
   function haulArms(ch, D, H) {
@@ -1540,6 +1544,41 @@
       _t.set(s * (E.shX + 0.02), E.shY - 0.06, E.torsoD * 0.5 + 0.04); foe.body.localToWorld(_t); ch.body.worldToLocal(_t);
       (i ? WR : WL).lerp(_t, k); (i ? PR : PL).lerp(_t2.set(s * 0.9, -0.8, 0), k);
     }
+  }
+  /* GOT OUT FROM UNDER FIRE (ch.ward, V.shield). The one over him is bent along his back,
+     head up to see where they are going; the man under him is folded at the waist, chin in,
+     an arm over his head. low: neither of them is going anywhere, they are down on their
+     haunches under it. */
+  function wardPose(N) {
+    const k = N.k, q = N.low, s = N.side;
+    if (N.over) {
+      S.bx = lerp(S.bx, 0.56 + 0.20 * q, k); S.by = lerp(S.by, -0.26 * s, k); S.hy = lerp(S.hy, -0.10 * s, k); S.bz = lerp(S.bz, -0.10 * s, k);
+      S.nx = lerp(S.nx, -0.16 + 0.16 * q, k); S.ny = lerp(S.ny, 0, k); S.dl = lerp(S.dl, 0.12 + 0.34 * q, k); S.mZ = lerp(S.mZ, 0.04, k);
+    } else {
+      S.bx = lerp(S.bx, 0.96 + 0.10 * q, k); S.by = lerp(S.by, 0.10 * s, k); S.hy = lerp(S.hy, 0, k); S.bz = lerp(S.bz, 0, k);
+      S.nx = lerp(S.nx, 0.86, k); S.ny = lerp(S.ny, 0, k); S.dl = lerp(S.dl, 0.14 + 0.40 * q, k); S.mZ = lerp(S.mZ, -0.06, k);
+    }
+    S.hL *= 1 - k; S.hR *= 1 - k;
+    S.armK = Math.max(S.armK, k);
+  }
+  function wardArms(ch, D, N) {
+    const k = N.k, q = N.low, s = N.side;
+    if (!N.over) {
+      // the arm away from him over the crown, the other reaching for the ground ahead (both over his head once he is down)
+      _t.set(s * 0.07, D.headY + 0.02, D.faceZ + 0.02); _tw.set(-s * 0.24, D.shY - 0.44, 0.40);
+      _t2.set(-s * 0.07, D.headY - 0.02, D.faceZ - 0.02); _tw.lerp(_t2, q);
+      (s > 0 ? WL : WR).lerp(_t, k); (s > 0 ? WR : WL).lerp(_tw, k);
+      PL.lerp(_t2.set(0.7, 0.1, 0.8), k); PR.lerp(_t2.set(-0.7, 0.1, 0.8), k);
+      return;
+    }
+    const foe = N.foe;
+    if (!foe || !foe.body) return;
+    const E = dims(foe);
+    foe.body.updateWorldMatrix(true, false);
+    _t.set(s * 0.02, E.shY + 0.13, -0.13); foe.body.localToWorld(_t); ch.body.worldToLocal(_t);                                   // the nape
+    _tw.set(-s * 0.13, E.hipY + 0.06, -E.torsoD * 0.5 - 0.04); foe.body.localToWorld(_tw); ch.body.worldToLocal(_tw);             // the belt
+    (s > 0 ? WL : WR).lerp(_t, k); (s > 0 ? WR : WL).lerp(_tw, k);
+    PL.lerp(_t2.set(0.9, -0.5, -0.1), k); PR.lerp(_t2.set(-0.9, -0.5, -0.1), k);
   }
   /* A KNIFE GOING IN AND OUT OF ANOTHER MAN (ch.knf, systems/wrestle.js V.knife). The one who
      has it is bent in over it with a fistful of the other's collar, or of the back of his neck

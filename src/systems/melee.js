@@ -339,6 +339,8 @@
     this.role = "in"; this.roleT = 0; this.outT = 0; this.rd = 0; this.ra = 0; this.rk = 0; this.brg = 0; this.friend = null; this.calmT = 0;
     this.heat = 0; this.hideT = 0; this.wallT = 0; this.turnT = 0; this.near = 0; this.foe = null; this.hitBy = null; this.hitAt = -9;
     this.wall = { on: false, x: 0, z: 0, nx: 0, nz: 0 }; this.lean = 0;
+    this.sqT = -1; this.said = false;                                                              // (squaring up before the first blow: -1, not yet looked at)
+    this.mate = null; this.mateT = 0; this.lookT = this.rng();                                     // (one of his own on the floor he is getting up)
     this._o = null; this._land = null; this._whiff = null; this._block = null;
   }
   M.Fighter = Fighter;
@@ -381,6 +383,7 @@
     if (!B || B.dead() || !target) { this.leave(); return null; }
     if (B.down()) {
       this.state = "guard"; this.combo = null; this.feintT = 0; this.hideT = 0;
+      if (ch && ch.fall && ch.fall.on && !ch.fall.ko && !B.isPlayer) onFloor(a, nowS());
       const MP = MPf(), over = ringOf(a), f = ch && ch.fall;
       if (MP && MP.curl && over && over.m.length > 1 && f && f.phase === "down" && !f.ko) for (let i = 0; i < over.m.length; i++) if (over.m[i].rd < 1.7) { MP.curl(ch, 0.6); break; }
       return null;
@@ -452,12 +455,27 @@
     if (ch) ch.loose = this.calmT > 0 || this.role === "hang" ? 1 : Bt.down() ? 0.8 : this.role === "out" ? 0.55 : 0;
     this.lean = typeof V.leanTo === "function" && !Bt.down() ? Math.max(0, V.leanTo(target, ap)) : 0;      // (bent double he is nearer than his feet are)
 
+    if (this.mate && !mine) { const act = this.lift(B, dt); if (act !== undefined) return act; }
+    else if (o.perform && FLOOR.length && !mine && (this.role !== "in" || ring.m.length > 1 || dist > 2.6)) this.lookFor(B, dt);
     if (Bt.down()) return this.overHim(dt, dist, ux, uz, o, target, ring, mine, B, Bt);
     this.gnpLeft = null;
     if (!mine) B.face(Math.atan2(dx, dz), Math.min(1, dt * 8));
 
     if (many) { const act = this.beset(dt, on, B, c, o, mine); if (act !== undefined) return act; }
     else { this.near = 0; this.hideT = 0; if (this.heat > 0) this.heat -= 0.5 * dt; }
+
+    /* SQUARING UP. Nobody who has not been hit walks straight on to another man's fists.
+       They stop out of reach and each lets the other know what he thinks of him, until
+       one of them has had enough of that. A blow, or a step inside, ends it. */
+    if (this.sqT < 0) this.sqT = many || steel || shiv || o.square === false || !(dist > 1.9) || this.hitAt > 0 ? 0 : (0.4 + 1.6 * this.rng()) * (1.3 - this.aggr);
+    if (this.sqT > 0) {
+      if (dist < 3.2) this.sqT = Math.max(0, this.sqT - dt);
+      if (many || mine || this.hitAt > 0 || dist < 1.5) this.sqT = 0;
+      else {
+        if (!this.said && dist < 4.6) { this.said = true; if (this.rng() < 0.75) this.jeer(); }
+        return this.footwork(dt, dist, ux, uz, 2.15, o, target, ring);
+      }
+    }
 
     // ---- a feint is a blow pulled back before it is thrown
     if (this.feintT > 0) {
@@ -763,6 +781,35 @@
   Fighter.prototype.jeer = function (kind) {
     const ch = bod(this.a).ch, MP = MPf(), r = this.rng();
     if (ch && MP && MP.taunt && !(ch.tauntT > 0) && !this.weapon) MP.taunt(ch, kind || (r < 0.4 ? "what" : r < 0.72 ? "point" : "come"));
+  };
+  /* ONE OF HIS OWN ON THE FLOOR. The men who are down and awake, as each is ticked
+     (FLOOR); a man with nobody in his face goes over, gets hold of an arm and has him up. */
+  const FLOOR = [];
+  function onFloor(a, now) {
+    for (let i = FLOOR.length - 1; i >= 0; i--) { if (FLOOR[i].a === a) { FLOOR[i].t = now; return; } if (now - FLOOR[i].t > 0.6 || now < FLOOR[i].t) FLOOR.splice(i, 1); }
+    if (FLOOR.length < 12) FLOOR.push({ a, t: now, by: null });
+  }
+  const sameSide = (a, b) => a !== b && ((a.team != null && a.team === b.team) || (!!a.gang && a.gang === b.gang));
+  Fighter.prototype.lookFor = function (B, dt) {
+    if ((this.lookT -= dt) > 0 || typeof V.haul !== "function") return;
+    this.lookT = 0.5 + 0.4 * this.rng();
+    const now = nowS();
+    for (let i = 0; i < FLOOR.length; i++) {
+      const e = FLOOR[i], Bm = now - e.t < 0.4 && sameSide(this.a, e.a) ? bod(e.a) : null;
+      if (!Bm || !Bm.pos || (e.by && e.by !== this && e.by.mate === e) || Math.hypot(Bm.pos.x - B.pos.x, Bm.pos.z - B.pos.z) > 4.2 || this.rng() > 0.55) continue;
+      e.by = this; this.mate = e; this.mateT = 3; return;
+    }
+  };
+  const satOn = (t) => { const L = V.mounts; if (L) for (let i = 0; i < L.length; i++) if (L[i].t === t) return true; return false; };
+  Fighter.prototype.lift = function (B, dt) {
+    const e = this.mate, Bm = bod(e.a), now = nowS();
+    this.mateT -= dt;
+    if (!Bm || !Bm.pos || !Bm.down() || now - e.t > 0.4 || this.mateT <= 0 || this.hitAt > this.clock - 0.5 || satOn(e.a)) { this.mate = null; return undefined; }
+    const dx = Bm.pos.x - B.pos.x, dz = Bm.pos.z - B.pos.z, d = Math.hypot(dx, dz) || 1;
+    B.face(Math.atan2(dx, dz), 0.25);
+    if (d > 1.15) return this.rush(B, dx / d, dz / d, d - 0.95);
+    if (V.haul(this.a, e.a, { rng: this.rng, friend: true, up: true })) this.mate = null;
+    return null;
   };
   // enough: over to the friend who is still at it, and off him
   Fighter.prototype.pullOff = function (ring) {
