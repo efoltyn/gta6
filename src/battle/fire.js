@@ -592,6 +592,7 @@ function armsMuzzle(m, A, w, from, hx, hz, cd2) {
         pitch: (w.sfxPitch || 1) * (A.c.mm > 12 ? 0.82 : 1), delay: dCam / CBZ.ballistics.SOUND });
     } catch (e) {}
   }
+  if (cd2 < 90 * 90 && m.char && CBZ.soldier) CBZ.soldier.kick(m.char, Math.min(1, 0.2 + Math.sqrt(E) / 110));
   if (cd2 > 320 * 320 || fxBudget >= 34) return;
   fxBudget++;
   _mzDir.x = hx; _mzDir.y = 0; _mzDir.z = hz;
