@@ -1220,7 +1220,7 @@
         const shopFlavor = comp ? comp.flavor : (CBZ.settlementFlavorOf ? CBZ.settlementFlavorOf(cfg) : "generic");
         const townStyle = cfg.shopDress && storeysBase <= 4 ? { style: cfg.shopDress }
           : storeys <= 2 && !baseOpts0.showroom && !baseOpts0.garageGround && CBZ.facadeDef && CBZ.facadeDef("mainstreet")
-            ? { style: "mainstreet", flavor: shopFlavor, material: (pick.walls || (LAY && LAY.def && LAY.def.walls)) || undefined } : null;
+            ? { style: "mainstreet", flavor: shopFlavor } : null;
         /* A BLOCK OF FLATS IS NOT A HOUSE. Every home went through the house
            lot below, and the hotels on the resort's front, the tenements and
            the flats at Rivergate's gate, four to seven storeys on lots of
@@ -1240,7 +1240,7 @@
         // (a drawn town has dealt its fronts already, sizes, colours and all: src/frontier/towns.js fronts())
         const FRONT = isShop && lt.front && baseOpts.dress === lt.front.dress ? lt.front : null;
         const shellColor = FRONT ? FRONT.wall : baseOpts.dress && baseOpts.dress.style === "mainstreet" && CBZ.mainstreetWall
-          ? CBZ.mainstreetWall(lt.cx, lt.cz, shopFlavor, pick.walls || (LAY && LAY.def && LAY.def.walls)) : color;
+          ? CBZ.mainstreetWall(lt.cx, lt.cz, shopFlavor) : color;
         /* THE SHELL FITS ITS FACADE ON ITS OWN LOT. A town lot is its parcel
            (the footway runs round the block outside it, the next lot abuts
            it), and the shell used to be the lot less 0.75 m a side whatever
