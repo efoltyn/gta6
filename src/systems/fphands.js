@@ -367,13 +367,13 @@
   /* WHOSE HAND. w, d: how wide and how deep the flesh is on the same bones (the
      bones never change: a grasp solved for one is a grasp for all); bone: how
      far knuckles and joints stand out; cord: tendons and veins; line: skin
-     creases; nail: 0 = none (a glove). */
+     creases; nail: 0 = none (a glove); shine: oily (over 0) or dry and lined. */
   const KINDS = {
-    man: { w: 1, d: 1, bone: 1, cord: 1, line: 1, nail: 1, free: 0.9 },
-    woman: { w: 0.925, d: 0.94, bone: 0.55, cord: 0.35, line: 0.7, nail: 0.95, free: 2.4 },
-    child: { w: 1.03, d: 1.06, bone: 0, cord: 0, line: 0.6, nail: 0.92, free: 0.4 },
-    old: { w: 0.96, d: 0.90, bone: 1.7, cord: 2.0, line: 1.6, nail: 1, free: 1.0 },
-    glove: { w: 1.09, d: 1.10, bone: 0.45, cord: 0, line: 0.5, nail: 0, free: 0 },
+    man: { w: 1, d: 1, bone: 1, cord: 1, line: 1, nail: 1, free: 0.9, shine: -0.08 },
+    woman: { w: 0.925, d: 0.94, bone: 0.55, cord: 0.35, line: 0.7, nail: 0.95, free: 2.4, shine: 0.08 },
+    child: { w: 1.03, d: 1.06, bone: 0, cord: 0, line: 0.6, nail: 0.92, free: 0.4, shine: 0.06 },
+    old: { w: 0.96, d: 0.90, bone: 1.7, cord: 2.0, line: 1.6, nail: 1, free: 1.0, shine: -0.75 },
+    glove: { w: 1.09, d: 1.10, bone: 0.45, cord: 0, line: 0.5, nail: 0, free: 0, shine: 0 },
   };
   // the palm, wrist crease (0) to knuckles (1): half width, back, palm side
   const PALM_ROWS = through([[0, 31.6, 21.7, 21.7], [0.10, 32.2, 20.4, 21.2], [0.24, 35.2, 18.4, 19.4], [0.42, 39.2, 16.6, 16.0], [0.62, 41.6, 15.3, 13.6], [0.82, 42.3, 14.4, 13.4], [1, 41.8, 13.6, 14.0]]);
@@ -864,20 +864,23 @@
     return dark;
   }
   function buildSkin(side, pose, lod, kind) {
-    const T = drawSkin(lod, kind), p = resolvePose(pose), B = bendSkin(T, p), dark = shadeSkin(T, B, p._joints);
-    return handGeo(side, lod, T, B.P, B.N, function (v, F, o) { F[o] = T.X[v * 3] + dark[v] * 0.62; F[o + 1] = T.X[v * 3 + 1]; F[o + 2] = T.X[v * 3 + 2]; });
+    const T = drawSkin(lod, kind), p = resolvePose(pose), B = bendSkin(T, p), dark = shadeSkin(T, B, p._joints), glove = kind === "glove";
+    return handGeo(side, lod, T, B.P, B.N, function (v, q) { q[0] = T.X[v * 3] + dark[v] * 0.62; q[1] = T.X[v * 3 + 1]; q[2] = T.X[v * 3 + 2]; q[3] = q[2] > 0.85 ? 0.35 : T.K.shine * (1 - q[2]); }, glove);
   }
-  // corners in mm (right hand), their normals and their look [crease, blush, palm or nail] -> the mesh's geometry
-  const _fx = [0, 0, 0];
-  function handGeo(side, lod, cut, P, N, look) {
+  /* corners in mm (right hand), their normals and their look [how shut in,
+     blood, palm or nail, shine] -> the mesh's geometry. A glove is cloth to the
+     shader (world/materials.js), a hand is skin. */
+  const _fx = [0, 0, 0, 0];
+  function handGeo(side, lod, cut, P, N, look, glove) {
     const n = cut.src.length, sx = side < 0 ? -0.001 : 0.001, sn = side < 0 ? -1 : 1, q = new Float32Array(n * 3), m = new Float32Array(n * 3), F = new Uint8Array(n * 4);
     const by = function (v) { return Math.round(255 * (v < 0 ? 0 : v > 1 ? 1 : v)); };
     for (let i = 0; i < n; i++) {
       const v = cut.src[i], a = v * 3, o = i * 3;
       q[o] = P[a] * sx; q[o + 1] = P[a + 1] * 0.001; q[o + 2] = P[a + 2] * 0.001;
       m[o] = N[a] * sn; m[o + 1] = N[a + 1]; m[o + 2] = N[a + 2];
-      look(v, _fx, 0);
-      F[i * 4] = by(_fx[0]); F[i * 4 + 1] = by(_fx[1]); F[i * 4 + 3] = 128 - Math.round(63 * _fx[2]);
+      look(v, _fx);
+      if (glove || !CBZ.handRec) { F[i * 4] = by(_fx[0]); F[i * 4 + 3] = 128; }
+      else CBZ.handRec(_fx[0], _fx[1], _fx[2], _fx[3], F, i * 4);
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(q, 3));
@@ -892,7 +895,7 @@
   /* A HAND ACROSS THE STREET (72 triangles): the same outline with six columns,
      the four fingers one mitten bent by their mean, the thumb three-sided. A pose
      that holds the index out (`lone` 0) keeps it apart from the mitten. */
-  function farHand(side, pose) {
+  function farHand(side, pose, glove) {
     const p = resolvePose(pose), J = p._joints, lone = p.lone === 0, i0 = lone ? 1 : 0, P = [], X = [], F = [], Z = [];
     const add = function (x, y, z, dark, palm) { P.push(x, y, z); X.push(dark, 0, palm); return P.length / 3 - 1; };
     const ring = function (c, l, b, w, up, dn, dark) {
@@ -933,7 +936,7 @@
     const N = new Float32Array(P.length);
     normalsOf(P, F, N);
     const cut = cutChart(F, Z, function (v, z) { return z === "b" ? backOfHand(P[v * 3], P[v * 3 + 2]) : INK_BLANK; });
-    return handGeo(side, 2, cut, P, N, function (v, q) { q[0] = X[v * 3]; q[1] = 0; q[2] = X[v * 3 + 2]; });
+    return handGeo(side, 2, cut, P, N, function (v, q) { q[0] = X[v * 3]; q[1] = 0.1; q[2] = X[v * 3 + 2]; q[3] = 0; }, glove);
   }
   const GEO = {};
   /* A grasp's pose carries its own solved joints and used to be keyed by a
@@ -960,9 +963,9 @@
      body's, 2 = a far crowd's; kind = KINDS (whose hand). Shared and cached:
      never dispose it, never mutate it; size it with mesh.scale. */
   function bodyHandGeometry(side, pose, lod, kind) {
-    lod = lod == null ? 1 : Math.max(0, Math.min(2, lod | 0)); pose = pose || "relaxed"; kind = lod < 2 && KINDS[kind] ? kind : "man"; side = side < 0 ? -1 : 1;
+    lod = lod == null ? 1 : Math.max(0, Math.min(2, lod | 0)); pose = pose || "relaxed"; kind = KINDS[kind] && (lod < 2 || kind === "glove") ? kind : "man"; side = side < 0 ? -1 : 1;
     const key = (side < 0 ? "L:" : "R:") + poseKey(pose) + ":" + lod + kind;
-    return GEO[key] || (GEO[key] = lod >= 2 ? farHand(side, pose) : buildSkin(side, pose, lod, kind));
+    return GEO[key] || (GEO[key] = lod >= 2 ? farHand(side, pose, kind === "glove") : buildSkin(side, pose, lod, kind));
   }
   function handGeometry(side, pose, kind) { return bodyHandGeometry(side, pose, 0, kind); }
   /* THE FIRST-PERSON FOREARM. Unit length: +Z from the wrist (z 0) to the

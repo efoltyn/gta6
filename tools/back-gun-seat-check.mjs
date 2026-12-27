@@ -35,7 +35,7 @@ ctx.CBZ = { CONFIG: {}, game: { mode: "city" }, npcs: [], onUpdate() {}, onAlway
 const appFiles = readdirSync(new URL("src/weapons/appearances", ROOT)).filter((f) => f.endsWith(".js")).sort().map((f) => `src/weapons/appearances/${f}`);
 const FILES = [
   "src/vendor/three.r187.js", "src/config.js", "src/core/matrixskip.js", "src/world/materials.js",
-  "src/systems/fphands.js", "src/entities/footwear.js", "src/entities/character.js",
+  "src/systems/fphands.js", "src/entities/footwear.js", "src/entities/facedata.js", "src/entities/faces.js", "src/entities/character.js",
   "src/entities/headwear.js", "src/entities/heritage.js", "src/city/clothes.js", "src/city/outfits.js", "src/city/armor.js",
   "src/weapons/weapon-data.js", "src/weapons/weapon-scale.js", ...appFiles, "src/systems/actorweapons.js",
 ];
