@@ -75,7 +75,8 @@
       solid(ht, n0, n1, h, t) { t = t || 0; const a = g.X(t - ht, n0), b = g.X(t + ht, n1), c = g.Z(t - ht, n0), d = g.Z(t + ht, n1); K.solid(Math.min(a, b), Math.max(a, b), Math.min(c, d), Math.max(c, d), y0, y0 + h); },
       barrel(t, n) { g.cyl("kbWood", t, 0.22, n, 0.31, 0.44, 12, 0.25); g.cyl("kbWood", t, 0.66, n, 0.25, 0.44, 12, 0.31); for (const [y, r] of [[0.07, 0.268], [0.3, 0.302], [0.58, 0.302], [0.81, 0.268]]) g.cyl("kbIron", t, y, n, r, 0.045, 12); g.cyl("kbWoodB", t, 0.885, n, 0.22, 0.012, 12); g.solid(0.3, n - 0.3, n + 0.3, 0.9, t); },
       crate(t, y, n, s) { for (let j = 0; j < 3; j++) g.box(j % 2 ? "kbBoardB" : "kbBoard", t, y + s * (0.17 + j * 0.33), n, s, s * 0.29, s); for (const a of [-1, 1]) g.box("kbWoodB", t + a * s * 0.44, y + s / 2, n + s / 2 + 0.012, s * 0.12, s, 0.024); },
-      sack(t, y, n, a) { const q = P.box(0.5, 0.24, 0.34); q.rotateY(a + (nx ? Math.PI / 2 : 0)); q.translate(g.X(t, n), y0 + y, g.Z(t, n)); K.put("kbJute", q); g.box("kbRope", t + 0.24, y, n, 0.05, 0.12, 0.12); },
+      // (filled, so it bulges; flat where it lies; its ears tied at one end)
+      sack(t, y, n, a) { const q = P.ball(0.2, lite ? 7 : 10, lite ? 5 : 7), p = q.attributes.position; for (let i = 0; i < p.count; i++) { const f = (v, k) => Math.sign(v) * Math.pow(Math.abs(v) / 0.2, 0.6) * k; p.setXYZ(i, f(p.getX(i), 0.29), f(p.getY(i), 0.125), f(p.getZ(i), 0.19)); } q.computeVertexNormals(); q.rotateY(a + (nx ? Math.PI / 2 : 0)); q.translate(g.X(t, n), y0 + y, g.Z(t, n)); K.put("kbJute", q); g.cyl("kbRope", t + 0.3, y + 0.02, n, 0.035, 0.1, 6, 0.06, true); },
       pot(t, n, r, h, k) { g.cyl(k ? "kbTerraB" : "kbTerra", t, h / 2, n, r, h, 11, r * 0.66); g.cyl("kbTerra", t, h - 0.03, n, r * 1.1, 0.06, 11); g.green(t, h, n, r * 1.05, k); },
       green(t, y, n, r, fl) { const m = lite ? 3 : 6; for (let i = 0; i < m; i++) { const a = i / m * TAU + t * 3, q = P.ball(r * (0.5 + 0.12 * (i % 3)), 6, 4); q.scale(1, 0.86, 1); q.translate(g.X(t + Math.cos(a) * r * 0.45, n + Math.sin(a) * r * 0.45), y0 + y + r * (0.35 + 0.22 * (i % 2)), g.Z(t + Math.cos(a) * r * 0.45, n + Math.sin(a) * r * 0.45)); K.put(i % 2 ? "kbLeaf" : "kbLeafB", q); if (fl && !lite) for (let j = 0; j < 2; j++) g.box(["kbFlowA", "kbFlowB", "kbFlowC"][(i + (Math.abs(t * 10) | 0)) % 3], t + Math.cos(a + j) * r * 0.75, y + r * (0.75 + 0.2 * j), n + Math.sin(a + j) * r * 0.7, 0.06, 0.05, 0.06); } },
       creel(t, y, n) { g.box("kbWood", t, y + 0.03, n, 0.72, 0.05, 0.46); for (const s of [-0.34, 0, 0.34]) { g.box("kbWood", t + s, y + 0.2, n - 0.21, 0.035, 0.3, 0.03); g.box("kbWood", t + s, y + 0.2, n + 0.21, 0.035, 0.3, 0.03); g.box("kbWood", t + s, y + 0.355, n, 0.035, 0.03, 0.45); } for (const [a, b] of [[0.1, -0.225], [0.1, 0.225], [0.22, -0.225], [0.22, 0.225], [0.33, -0.225], [0.33, 0.225], [0.375, -0.1], [0.375, 0.1]]) g.box("kbNet", t, y + a, n + b, 0.72, 0.022, 0.022); g.cyl(t > 0 ? "kbFlowA" : "kbFlowB", t, y + 0.2, n, 0.07, 0.22, 8, 0.07, true); },
@@ -106,7 +107,7 @@
     const o = T / 2 + 0.03, top = kind === "picket" ? h * 0.6 : kind === "rails" ? 0.85 : h; K.solid(Math.min(ax, bx) - (alongX ? 0 : o), Math.max(ax, bx) + (alongX ? 0 : o), Math.min(az, bz) - (alongX ? o : 0), Math.max(az, bz) + (alongX ? o : 0), 0, top);
   }
   F.kerbside = function* (K, A, town, lay, clear, tired) {
-    const S = SET[town.id], out = [], lite = C.deviceClass === "phone", x0 = town.x, z0 = town.z; if (!S) return out;
+    const P0 = C.airfieldParts, S = SET[town.id], out = [], lite = C.deviceClass === "phone", x0 = town.x, z0 = town.z; if (!S) return out;
     const W = F.walks && F.walks(town.id), ways = (W ? W.edges : []).map(([a, b]) => { const p = W.nodes[a], q = W.nodes[b], l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; return [p[0], p[1], (q[0] - p[0]) / l, (q[1] - p[1]) / l, l]; });
     // off every path, and every parked car
     const open = (x, z, r) => ways.every((e) => { const t = Math.max(0, Math.min(e[4], (x - e[0]) * e[2] + (z - e[1]) * e[3])); return Math.hypot(x - e[0] - e[2] * t, z - e[1] - e[3] * t) > r; }) && !(F.parked || []).some((q) => q.A === A && Math.hypot(q.x - x, q.z - z) < r + 2.9);
@@ -117,9 +118,9 @@
       const cx = l.cx - x0, cz = l.cz - z0, wall = writer(K, cx + nx * deep, cz + nz * deep, nx, nz, f.walk ? 0.1 : 0, lite);
       // ---- by the wall, either side of the way in
       const list = kind === "bank" || kind === "security" || kind === "jewelry" ? S.at.filter((q) => /bench|tub|banco|planter|slab|logs/.test(q)) : S.at;
-      for (const s of [-1, 1]) if (list.length && h(3 + s) < (dead ? 0.4 : 0.72)) {
+      for (const s of [-1, 1]) if (list.length && h(3 + s) < (dead ? 0.4 : 0.9)) {
         const what = list[Math.floor(h(9 + s) * list.length)], [hw, make] = AT[what], lo = 1.95 + hw, hi = half - 0.45 - hw; if (hi < lo) continue;
-        wall.T = s * (lo + (hi - lo) * h(15 + s)); make(wall); if (!dead && what !== "logs" && hi - Math.abs(wall.T) > hw + 1 && h(21 + s) < 0.4) { const o = AT[list[Math.floor(h(27 + s) * list.length)]], t = Math.abs(wall.T) + hw + 0.25 + o[0]; if (t < half - 0.4 - o[0]) { wall.T = s * t; o[1](wall); } }
+        wall.T = s * (lo + (hi - lo) * h(15 + s)); make(wall); if (!dead && what !== "logs" && hi - Math.abs(wall.T) > hw + 1 && h(21 + s) < 0.65) { const next = list.filter((q) => q !== what), o = AT[next[Math.floor(h(27 + s) * next.length)] || what], t = Math.abs(wall.T) + hw + 0.25 + o[0]; if (t < half - 0.4 - o[0]) { wall.T = s * t; o[1](wall); } }
       }
       // ---- at the kerb: its own strip, a hand's breadth in from the edge of the street
       if (S.kerb && lane && l.laneGap > 1.9 && h(31) < S.share) {
@@ -128,7 +129,7 @@
         if (S.kerb === "hitch") for (const s of h(33) < 0.5 ? [-1, 1] : [1, -1]) {
           const t = s * Math.min(3.9, lotHalf - 1.7); if (Math.abs(t) < 3.1 || !free(t - 1.4, 0.4) || !free(t + 1.4, 0.4) || !free(t, 0.4)) continue;
           g.T = t; const L = town.id === 13 ? "kbWhite" : "kbWood"; for (const q of [-1.3, 1.3]) { g.box(L, q, 0.52, e, 0.13, 1.04, 0.13); if (!lite) g.box(L, q, 1.06, e, 0.17, 0.05, 0.17); } g.rod(L, -1.55, 0.9, e, 1.55, 0.9 + (town.id === 11 ? -0.12 : 0), e, 0.055, 8);
-          if (!lite) for (const q of [-0.6, 0.55]) g.ring("kbIron", q, 0.8, e + 0.02, 0.06, 0.012); g.solid(1.55, e - 0.1, e + 0.1, 1.0); put(t, 1.7);
+          if (!lite) for (const q of [-0.6, 0.55]) { const o = P0.ring(0.055, 0.01, 5, 10); if (nx) o.rotateY(Math.PI / 2); o.translate(g.X(q, e + 0.075), 0.86, g.Z(q, e + 0.075)); K.put("kbIron", o); } g.solid(1.55, e - 0.1, e + 0.1, 1.0); put(t, 1.7);
           const u = -s * Math.min(4.2, lotHalf - 1.4); if (h(35) < 0.35 && Math.abs(u) > 3 && free(u, 1)) { g.T = u; g.box("kbWoodB", 0, 0.3, e - 0.12, 1.7, 0.5, 0.05); g.box("kbWoodB", 0, 0.3, e + 0.32, 1.7, 0.5, 0.05); for (const q of [-0.84, 0.84]) g.box("kbWood", q, 0.3, e + 0.1, 0.05, 0.56, 0.5); g.box("kbWoodB", 0, 0.08, e + 0.1, 1.66, 0.06, 0.4); g.box("kbWater", 0, 0.47, e + 0.1, 1.62, 0.02, 0.38); g.solid(0.88, e - 0.16, e + 0.36, 0.56); put(u, 1.1); }
           break;
         } else if (S.kerb === "tubs") for (const s of [-1, 1]) { const t = s * 3.1; if (!free(t, 0.5)) continue; const w = writer(K, l.door.x - x0 + nx * (e - 0.45), l.door.z - z0 + nz * (e - 0.45), nx, nz, 0, lite); w.T = t; AT.tub[1](w); put(t, 0.5); }
