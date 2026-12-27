@@ -112,7 +112,7 @@
     "    float h = wkHash( id ), h2 = wkHash( id.yx + 7.3 );\n" +
     "    vec3 mortar = mix( vec3( 1.0, 0.92, 0.80 ) * clamp( 0.07 + lum * 1.15, 0.05, 0.36 ), base, 0.35 );\n" +
     "    vec3 br = max( ( base - 0.171 * mortar ) / 0.829, base * 0.45 );\n" +
-    "    br *= 1.0 + see * ( ( h - 0.5 ) * 0.42 - step( 0.93, h2 ) * 0.34 + 0.02 );\n" +
+    "    br *= 1.0 + see * ( ( h - 0.5 ) * 0.42 - step( 0.93, h2 ) * 0.34 + 0.02 ) * ( 1.0 - 0.55 * smoothstep( 0.15, 0.55, lum ) );\n" +
     "    br.r *= 1.0 + see * ( h2 - 0.5 ) * 0.16;\n" +
     "    br *= 0.90 + 0.20 * grain.r;\n" +
     "    float y = fract( p.y / 0.075 ) * 0.075, x = fract( u ) * 0.225;\n" +

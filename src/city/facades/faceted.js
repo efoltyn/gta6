@@ -56,6 +56,7 @@
       const tint = function (c) { return F.mix(c, ctx.color, 0.06); };
       const RIB = tint(PAL.rib), RIB_D = F.shade(RIB, 0.78), SPAND = tint(PAL.spand), BODY = tint(PAL.body);
       const STONE = tint(PAL.stone), STONE_D = F.shade(STONE, 0.7);
+      for (const c of [STONE, STONE_D, F.shade(STONE, 1.1)]) F.faced(ctx, c, "ashlar");
       F.windowFrame(ctx, PAL.frame);
       const faces = F.faces(ctx);
 

@@ -67,7 +67,7 @@
     label: "Radiator Crown",
     // WHAT IT IS MADE OF (city/collapse.js MATERIALS) — a radiator-crown tower is a riveted steel frame.
     structure: "steel",
-    skin: { field: "brick", trim: "stone" },
+    skin: { field: "brick", trim: "stone", dark: "stone" },
     crownsRoof: true,
     minStoreys: 14,
     window: "deco",

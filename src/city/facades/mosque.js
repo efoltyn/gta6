@@ -75,6 +75,7 @@
     structure: "stone",
     skin: { field: "ashlar", trim: "stone" },
     crownsRoof: true,
+    canopy: false,
     window: "lancet",
     build: function (ctx, F, spec) {
       const FH = ctx.FH, ST = Math.max(1, ctx.storeys | 0), H = ctx.rTop;
@@ -90,6 +91,12 @@
       const WW = tower ? 1.4 : 1.1, RISE = 1.1 * 0.55, PITCH = tower ? 2.6 : 3.0;
 
       const pointedHead = function (f, t, y, wid, ring) {
+        if (ctx.loft) {
+          // a tile tympanum in a ring of cut stone
+          F.voussoirs(ctx, f, t, y, wid, RISE, ring, 0.16, STONE, "pointed");
+          F.lunette(ctx, f, t, y, wid, RISE, 0.08, TILE2, "pointed");
+          return;
+        }
         const steps = 3;
         for (let i = 0; i < steps; i++) {
           const u = (i + 0.5) / steps;
@@ -189,6 +196,7 @@
           const tc = -inner + (i + 0.5) * pitch;
           if (Math.abs(tc) < portalHalf + pitch * 0.4) continue;
           const span = pitch - 0.4, rise = Math.min(roofY - spring - 0.2, span * 0.55);
+          if (F.spandrel(ctx, f, tc, spring + 0.2, span, rise, roofY + 0.02, pitch / 2, 0.3, STONE, "pointed", OUT - 0.15)) continue;
           for (let s = 0; s < 4; s++) {
             const u = (s + 0.5) / 4, hw = (span / 2) * (1 - u * 0.9);
             for (const sg of [-1, 1]) F.box(ctx, f, tc + sg * (hw + (pitch / 2 - hw) / 2), spring + 0.2 + u * rise, pitch / 2 - hw, rise / 4 + 0.02, 0.3, STONE, OUT - 0.15);
@@ -208,6 +216,7 @@
         const spr = Math.max(ent.head + 0.2, top - aw * 0.75);
         for (let L = 0; L < 2; L++) {
           const wid = aw - L * 0.36, rise = top - spr;
+          if (F.spandrel(ctx, f, 0, spr, wid, rise - 0.12 - L * 0.1, top, aw / 2, PO - 0.35 - L * 0.25, L === 1 ? TILE2 : STONE, "pointed")) continue;
           for (let s = 0; s < 5; s++) {
             const u = (s + 0.5) / 5, hw = (wid / 2) * (1 - u * 0.9);
             for (const sg of [-1, 1]) F.box(ctx, f, sg * (hw + (aw / 2 - hw) / 2), spr + u * rise, aw / 2 - hw, rise / 5 + 0.02, PO - 0.35 - L * 0.25, L === 1 ? TILE2 : STONE);

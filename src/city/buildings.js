@@ -2707,7 +2707,7 @@
      Which of the two a box is goes by its colour (the field's own, in any shade), what is dark or gilt is metal, and which way
      its joints run by its shape: a pier is laid in drums, a course is butted end to end, a block too small for a joint has none. */
   const FIELD_OF = { brick: "brick", stone: "ashlar", concrete: "concrete", steel: "metal", glassbox: "metal" };
-  function surfacesOf(def, refs, bare) {
+  function surfacesOf(def, refs, bare, told) {
     const WS = CBZ.wallSkin; if (!WS) return null;
     const K = WS.KIND, say = def && def.skin || null, house = !!(def && def.ownDoor);
     const field = say && say.field || (def ? FIELD_OF[def.structure] : bare) || "render";
@@ -2720,13 +2720,15 @@
       const r = ((col >> 16) & 255) / 255, g = ((col >> 8) & 255) / 255, b = (col & 255) / 255, l = skinLum(col) || 0.004;
       const own = hues.some(function (h) { return Math.abs(r / l - h[0]) + Math.abs(g / l - h[1]) + Math.abs(b / l - h[2]) < 0.34 && l / h[3] > 0.5 && l / h[3] < 1.9; });
       const gilt = r > g && g > b && b < r * 0.55 && g > r * 0.66 && l > 0.3;
-      q = own ? 0 : !house && (l < 0.2 || gilt) ? 2 : 1;
+      q = own ? 0 : !house && (l < 0.2 && !(say && say.dark === "stone") || gilt) ? 2 : 1;
       known.set(col, q); return q;
     };
     const kind = function (col, bw, bh, bd) {
-      const L = Math.max(bw, bd), q = sort(col), what = q === 2 ? "metal" : q ? trim : field;
+      const L = Math.max(bw, bd), q = sort(col), what = told && told[col] || (q === 2 ? "metal" : q ? trim : field);
       if (what === "metal") return K.metal;
       if (what === "render" || Math.max(L, bh) < 0.4) return K.render;
+      // a lintel, a hood, a sill course in the wall's own colour: one long stone standing well off the brick
+      if (what === "brick" && bh < 0.45 && Math.min(bw, bd) > 0.15) return L < 0.9 ? K.render : K.band;
       if (what === "brick") return bh < 0.07 ? K.render : K.brick;
       if (what === "concrete") return bh < 0.3 ? K.render : K.concrete;
       if (L < 0.9) return bh > 1.2 ? K.pier : K.render;
@@ -5912,7 +5914,7 @@
     const FO = CBZ.facadeOpenings;
     const kind = shellDoorKind(opts, dressDef, storeys, shellColorway(cx, cz, 0x888888, opts).facade);
     const doorReach = FO && FO.doorReach && kind !== "deck"
-      ? FO.doorReach(kind === "derelict" ? "house" : kind, { own: !!(dressDef && dressDef.ownDoor), light: kind !== "derelict" && kind !== "shop", canopy: opts.nameOver ? false : undefined }) : 0;
+      ? FO.doorReach(kind === "derelict" ? "house" : kind, { own: !!(dressDef && dressDef.ownDoor), light: kind !== "derelict" && kind !== "shop", canopy: opts.nameOver || dressDef && dressDef.canopy === false ? false : undefined }) : 0;
     // the facade's own depth at this size, per parcel (a grammar's details
     // are position-hashed: a brickhouse stoop varies 0.3 m lot to lot), per
     // style / storeys / program / door axis / 0.5 m of plan. ~0.4 ms a run.
@@ -6148,9 +6150,44 @@
       if (Math.hypot(x1 - x0, y1 - y0, z1 - z0) < 0.02) return;
       beamList.push([x0, y0, z0, x1, y1, z1, wid, dep, nx, nz, col]);
     }
+    /* A STONE WITH SLANTED SIDES (facade kit F.plate, F.mould, F.taper): what lies between two loops of as many corners,
+       [x, y, z] each, convex: a voussoir, a gable, a weathering, a cyma, a spire. `what`: { kind: a word of core/wallskin.js,
+       base: the first loop is seen too, sides: which of its sides are (0 none, 2 every other one; else all) }. Merged with the slanted members, per colour and kind. */
+    const loftList = [];
+    function loft(a, b, col, what) { if (a && b && a.length === b.length && a.length > 2) loftList.push([a, b, col, what || null]); }
+    function loftGeometry(a, b, base, sides) {
+      const n = a.length, P = [], N = [], I = [], c = [0, 0, 0];
+      for (const q of a) for (let i = 0; i < 3; i++) c[i] += q[i] / (2 * n);
+      for (const q of b) for (let i = 0; i < 3; i++) c[i] += q[i] / (2 * n);
+      const face = function (L) {
+        let x = 0, y = 0, z = 0, mx = 0, my = 0, mz = 0;
+        for (let i = 0; i < L.length; i++) {
+          const p = L[i], q = L[(i + 1) % L.length];
+          x += (p[1] - q[1]) * (p[2] + q[2]); y += (p[2] - q[2]) * (p[0] + q[0]); z += (p[0] - q[0]) * (p[1] + q[1]);
+          mx += p[0] / L.length; my += p[1] / L.length; mz += p[2] / L.length;
+        }
+        const len = Math.hypot(x, y, z); if (len < 1e-5) return;
+        const out = x * (mx - c[0]) + y * (my - c[1]) + z * (mz - c[2]) < 0 ? -1 : 1, k = P.length / 3;
+        for (const p of L) { P.push(p[0], p[1], p[2]); N.push(out * x / len, out * y / len, out * z / len); }
+        for (let i = 1; i < L.length - 1; i++) { if (out > 0) I.push(k, k + i, k + i + 1); else I.push(k, k + i + 1, k + i); }
+      };
+      face(b); if (base) face(a);
+      for (let i = 0; i < n; i++) { const j = (i + 1) % n; if (sides === 0 || sides === 2 && i % 2) continue; face([a[i], a[j], b[j], b[i]]); }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3));
+      g.setAttribute("uv", new THREE.Float32BufferAttribute(new Float32Array(P.length / 3 * 2), 2)); g.setIndex(I);
+      return g;
+    }
+    function loftKind(r) {
+      if (!surf) return 0;
+      if (r[3] && r[3].kind) return CBZ.wallSkin.KIND[r[3].kind] || 0;
+      const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+      for (const L of [r[0], r[1]]) for (const p of L) for (let i = 0; i < 3; i++) { if (p[i] < lo[i]) lo[i] = p[i]; if (p[i] > hi[i]) hi[i] = p[i]; }
+      return surf(r[2], hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
+    }
     const _bU = new THREE.Vector3(), _bV = new THREE.Vector3(), _bN = new THREE.Vector3(), _bM = new THREE.Matrix4();
     function flushBeams() {
-      if (!beamList.length) return;
+      if (!beamList.length && !loftList.length) return;
       const BGU = THREE.BufferGeometryUtils;
       const byCol = new Map();
       for (const r of beamList) {
@@ -6162,12 +6199,18 @@
         const g = new THREE.BoxGeometry(L, r[6], r[7]);
         _bM.makeBasis(_bU, _bV, _bN).setPosition((r[0] + r[3]) / 2, (r[1] + r[4]) / 2, (r[2] + r[5]) / 2);
         g.applyMatrix4(_bM);
-        let arr = byCol.get(r[10]); if (!arr) { arr = []; byCol.set(r[10], arr); }
+        const key = r[10] * 8 + (surf ? surf(r[10], 9, 0.2, 9) : 0);
+        let arr = byCol.get(key); if (!arr) { arr = []; byCol.set(key, arr); }
         arr.push(g);
       }
-      beamList.length = 0;
-      byCol.forEach(function (geos, col) {
-        const matD = skinMat(col, surf ? surf(col, 9, 0.2, 9) : 0);
+      for (const r of loftList) {
+        const key = r[2] * 8 + loftKind(r);
+        let arr = byCol.get(key); if (!arr) { arr = []; byCol.set(key, arr); }
+        arr.push(loftGeometry(r[0], r[1], !!(r[3] && r[3].base), r[3] ? r[3].sides : 1));
+      }
+      beamList.length = loftList.length = 0;
+      byCol.forEach(function (geos, key) {
+        const matD = skinMat(Math.floor(key / 8), key % 8);
         const geo = (BGU && BGU.mergeBufferGeometries && geos.length > 1) ? BGU.mergeBufferGeometries(geos) : null;
         const list = geo ? [geo] : geos;
         for (const g of list) {
@@ -6494,7 +6537,7 @@
       kitRecs.push([x, y, z, bw, bh, bd, col]);
     }
     const veneerRecs = [];                        // the masonry veneer tiles, fixed planes for the resolver
-    let kitDressedDef = null, kitDoorDrawn = false, kitGlass = null;
+    let kitDressedDef = null, kitDoorDrawn = false, kitGlass = null, kitFaced = null;
     // the grammar's own window decisions (facade_kit F.windowStyle / F.windowFrame)
     let kitWinStyle = null, kitWinFrame = null;
     // where the grammar built the trade's sign panel (F.signPanel): the shop's
@@ -6558,6 +6601,7 @@
         dbox: kitRec,
         lbox: kitRec,
         beam: beam,
+        loft: loft,
         // the shell's real doorway, so the kit's door carve cuts the hole the
         // door module frames (a transom door is taller)
         doorW: DOORW, doorH: doorTop,
@@ -6734,6 +6778,10 @@
         // a stair whose balcony had been cut away, a brace inside the neighbour)
         const beam0 = ctxC.beam;
         ctxC.beam = function (x0, y0, z0, x1, y1, z1) { if (inside(x0, z0, 0) && inside(x1, z1, 0)) return beam0.apply(this, arguments); };
+        ctxC.loft = function (a, b, col, what) {        // (its corners are drawn back to the line)
+          const back = function (p) { return [Math.max(-LXn, Math.min(LXp, p[0])), p[1], Math.max(-LZn, Math.min(LZp, p[2]))]; };
+          return loft(a.map(back), b.map(back), col, what);
+        };
         // how far a dressing may stand out from face s before the fence cuts it
         ctxC.room = function (s) { return PARTY && PARTY[s] ? 0 : RR; };
         const ad0 = ctxC.wallAd;
@@ -6804,6 +6852,7 @@
       kitDoorDrawn = !!(dressed && ctxC.__kitDoor);
       kitGlass = ctxC.__glass || null;
       kitWinStyle = ctxC.__winStyle || null;
+      kitFaced = ctxC.__faced || null;
       kitWinFrame = ctxC.__winFrame != null ? ctxC.__winFrame : null;
       kitSign = ctxC.__sign || null;
       kitFlankSigns = ctxC.__flankSigns || null;
@@ -6882,7 +6931,7 @@
     }
 
     const dressedKit = kitDressedDef;
-    surf = surfacesOf(dressedKit, [frontHex, color], bareWall);
+    surf = surfacesOf(dressedKit, [frontHex, color], bareWall, kitFaced);
     if (surf) wallOpt.skin = surf.wall;
 
     if (late()) { yield; pace(true); }
@@ -7468,7 +7517,7 @@
           lampSide: (h01b(0x1a3) < 0.5 ? 1 : -1),
           // (a deep portal has it on its pier, not in the shade behind that)
           numberAt: kitDressedDef && kitDressedDef.portal && storeys >= 2 && doorKind !== "shop" ? kitDressedDef.portal : null,
-          canopy: opts.nameOver ? false : undefined,         // the host letters the wall over this door
+          canopy: opts.nameOver || kitDressedDef && kitDressedDef.canopy === false ? false : undefined,         // the host letters the wall over this door
         });
     }
     for (const roller of rollers) {
@@ -7618,7 +7667,7 @@
     } else if (MASONRY) {
       // masonry corners are QUOINED (alternating long/short corner stones) by
       // bldMasonryDress — neither a fat pilaster nor a glass-tower hairline.
-    } else {
+    } else if (!dressedKit) {
       // glass tower: a HAIRLINE corner reveal (a thin pinstripe, not a cage
       // post) so the curtain-wall edge still catches light without framing the
       // building. 0.1×0.1 vs the old 0.5×0.5 — ~96% less corner geometry volume.
@@ -7647,21 +7696,23 @@
         dbox(cx0 + bhw + proj / 2, y, cz0, proj, th, bd + 2 * proj, c);   // +x
       };
       const belt = (y, proj, th, c) => beltAt(0, 0, w, d, y, proj, th, c);
+      // (A front out of the facade kit has its own courses and its own cornice: these are the bare shell's. Both together were a
+      //  dark belt across a gothic hall's window heads and a second cornice through every deco pier.)
       // ---- BASE: a two-step belt cornice capping the podium (storeys >= 3) ----
-      if (storeys >= 3) {
+      if (storeys >= 3 && !dressedKit) {
         const baseFloors = storeys >= 8 ? 2 : 1;
         const by = baseFloors * FH;
         belt(by - 0.03, 0.16, 0.30, BASE);        // deep lower course
         belt(by + 0.15, 0.10, 0.12, TRIM);        // upper lip
       }
       // ---- SHAFT: projecting string courses every N floors (storeys >= 4) ----
-      if (storeys >= 4) {
+      if (storeys >= 4 && !dressedKit) {
         const every = 3 + ((h01(0x57c) * 3) | 0);           // 3..5 floors apart
         const startF = storeys >= 8 ? 2 : 1;
         for (let L = startF + every; L < storeys; L += every) belt(L * FH - 0.02, 0.09, 0.16, TRIM);
       }
       // ---- MAIN ROOFLINE: a two-step projecting cornice under the parapet ----
-      if (storeys >= 2) {
+      if (storeys >= 2 && !dressedKit) {
         belt(rTop - 0.06, 0.14, 0.22, TRIM);
         belt(rTop + 0.12, 0.22, 0.14, shadeHex(color, 0.80));
       }
