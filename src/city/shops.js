@@ -1263,7 +1263,7 @@
       // THE SHOP ONLY REMEMBERS BEING ROBBED. `opts.rob` is what arms the
       // drop-more-often response, so collecting a wage out of the same drawer
       // does not make the keeper start banking hourly.
-      if ((opts.rob || opts.hand === 1) && (h.point === "register" || h.point === "safe")) {
+      if ((opts.rob || opts.hit || opts.hand === 1) && (h.point === "register" || h.point === "safe")) {
         const h = hitsNow(src);
         if (s.hitAt <= shiftOf(src, now)) { s.hits0 = s.hits; s.hitAt0 = s.hitAt; }      // (what it remembered when this shift began)
         s.hits = Math.min(6, h + 1); s.hitAt = now;
@@ -1883,12 +1883,14 @@
   const KIT_POINTS = [];            // world points published by KIT.till / downtown_rooms
   let _regArena = null, _regScanT = -1, _regId = 1;
   const TWK = function () { return CBZ.tillWork; };
-  const regRoot = function () { return (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene; };
+  // (off the city, the Isles, it is the place he stands in and not the city that is kept behind it)
+  const regRoot = function () { return (g && g.mode === "city" && CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || (CBZ.moneyWork && CBZ.moneyWork.root()) || CBZ.scene; };
   function regShow(rec) { const W = TWK(); if (W && !rec.mesh) W.show(rec, regRoot()); }
   function regHide(rec) { const W = TWK(); if (W && rec) W.hide(rec); }
 
   function forget(rec) {
     regHide(rec);
+    for (const q of KIT_POINTS) if (q._claimed && (q._claimed === rec.lot || q._claimed === rec.bankDrawer)) q._claimed = null;
     if (rec.lot && rec.lot._regSite === rec) rec.lot._regSite = null;
     if (rec.bankDrawer && rec.bankDrawer._regSite === rec) rec.bankDrawer._regSite = null;
   }
@@ -2096,7 +2098,7 @@
   /* Your own hands in it. Each handful is out of the ledger as they close on
      it; stop half way and the rest is still in the drawer. */
   function grabRegisterCash(rec) {
-    if (!rec) return false;
+    if (!rec || rec.job) return false;
     const lot = rec.lot, d = lot && lot.building && lot.building.door;
     popRegister(rec, false);
     if (!(regHasCash(rec) > 0)) { CBZ.city.note("Drawer's empty, nothing left in it.", 1.7); return false; }
@@ -2217,7 +2219,17 @@
   };
 
   if (CBZ.onUpdate) CBZ.onUpdate(38.55, function (dt) {
-    if (!g || g.mode !== "city") { if (REG_SITES.length) clearRegisters(); return; }
+    if (!g || g.mode !== "city") {
+      // no shops to walk past here, but on the Isles a clerk's till is made when it is asked for (forSource) and lasts while
+      // somebody is by it. (All of them went on every frame: his hands were in a drawer that was gone, and he had nothing for you.)
+      const p = CBZ.player && CBZ.player.pos, shops = !!(g && p && CBZ.economyMode && CBZ.economyMode(g.mode));
+      for (let i = REG_SITES.length - 1; i >= 0; i--) {
+        const r = REG_SITES[i];
+        if (!shops || r.lot || (!r.job && Math.hypot(r.x - p.x, r.z - p.z) > REG_OUT)) { forget(r); REG_SITES.splice(i, 1); }
+      }
+      _regArena = null;
+      return;
+    }
     const A = CBZ.cityArenaLive ? CBZ.cityArenaLive() : (CBZ.city && CBZ.city.arena);
     if (!A) return;
     if (A !== _regArena) {

@@ -319,12 +319,12 @@
           up(J.l, -1, P, fl + 1.16);
           if (rec.underCounter) {
             const s = smooth((u - 0.42) / 0.55) * sl;
-            if (u > 0.42 && !rec.drawn) { rec.drawn = true; rec.open = true; if (o.opened) o.opened(); sfx("click", rec.x, rec.z); }
+            if (u > 0.42 && !rec.drawn) { rec.drawn = true; rec.open = true; sfx("click", rec.x, rec.z); }
             if (rec.drawn) { rec.slide = s / sl; rec.vel = 0; }
             J.r.to(rec.x + rec.outX * (0.03 + s), rec.y - 0.012, rec.z + rec.outZ * (0.03 + s), rec.outX * 0.3, 0.9, rec.outZ * 0.3, fx, -0.35, fz, "card");
           } else {
             J.r.to(rec.x + fx * 0.10 + rx * 0.08, rec.y + 0.13, rec.z + fz * 0.10 + rz * 0.08, -fx, 0.7, -fz, fx, -0.5, fz, "point");
-            if (u > 0.75 && !rec.open) { if (o.open) o.open(); rec.open = true; rec.vel = 7.2; sfx("click", rec.x, rec.z); }
+            if (u > 0.75 && !rec.open) { rec.open = true; rec.vel = 7.2; sfx("click", rec.x, rec.z); }
           }
           shake(J.r, 1);
           if (u >= 1 && (rec.slide > 0.9 || u > 2.5)) { rec.drawn = false; ph = 2; }

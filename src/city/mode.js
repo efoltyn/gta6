@@ -583,7 +583,7 @@
     // on a phone in the air, where `far` (what the phone stands as itself)
     // stops at 1800 m and the air opens with the eye's height (core/sight.js).
     const SG = CBZ.sightPublish();
-    const airborne = SG.airborne;
+    const airborne = SG.airborne && !SG.onHill;
     if (CBZ.scene.fog) { CBZ.scene.fog.near = SG.near; CBZ.scene.fog.far = SG.horizon; }
     if (CBZ.camera) {
       // Distant landmarks (Mount Mercy, the metro HLOD tiles) get projection
