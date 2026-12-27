@@ -310,7 +310,7 @@
             const cm = M[front > 0 ? 1 : 2], k = cm.act === "pull" ? cm.k : 1, h = S.hub[r], a = smooth(k / 0.42), b = smooth((k - 0.38) / 0.62);
             w.x = h.x + side * (0.02 + 0.52 * a + 0.34 * b); w.z = h.z - front * 0.72 * b; w.y = HUBY + 0.05 * Math.sin(Math.PI * a) - (HUBY - 0.15) * b * b; w.ox = side * Math.cos(b * HALF); w.oy = Math.sin(b * HALF); w.oz = 0;
             if (k >= 1) { w.st = "ground"; w.y = 0.15; w.oy = 1; w.ox = 0; if (S.near < 70) sound("tire", wx(S, w.x, w.z), S.y, wz(S, w.x, w.z), 0.6); }
-          } else if (w.st === "roll" && m) { const c = Math.cos(m.yaw), s = Math.sin(m.yaw); follow(w, mx(m, -0.36, 0.34), HUBY, mz(m, -0.36, 0.34), -c, 0, s, dt, 12); w.roll += m.v * dt / HUBY; }
+          } else if (w.st === "roll" && m) { const c = Math.cos(m.yaw), s = Math.sin(m.yaw); follow(w, mx(m, -0.36, 0.34), HUBY, mz(m, -0.36, 0.34), -c, 0, s, dt, 12); w.roll -= m.v * dt / HUBY; }
           else if (w.st === "held" && m) carried(w, m, dt);
           else if (w.st === "lean") follow(w, w.x, HUBY, w.z, 0.94, 0.3, 0, dt, 9);
         } else if (m && (m.act === "carry" || m.act === "hold" || m.act === "hang" || w.st === "held")) {

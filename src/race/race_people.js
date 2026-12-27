@@ -23,6 +23,10 @@
                                 back of the hand faces, a = the way the fingers run.
                                 Say it every step: a hand nobody speaks for goes back
                                 to swinging by his side.
+     M.still                    his feet are on nothing: he does not walk, whatever he is moved by
+     M.leg(side, thigh, spread, shin)   this leg is where he puts it (thigh forward,
+                                shin folded back, radians), not where the gait would
+     M.hat(on)                  his helmet on his head, or off it (he has it somewhere)
      M.step(dt)                 poses the body. Call it once a frame, last.
    Nothing is ever snapped: every one of these is eased, so a job can change
    its mind between two frames and he follows it.
@@ -99,6 +103,10 @@
     dt = Math.min(dt, 0.1); speed = speed || 0;
     const P = ch.parts, still = 1 - clamp((speed - 0.25) / 0.9, 0, 1);
     if (M._sq > 0.01 && !(ch.kneelB > 0)) { const d = squatLegs(ch, M._sq * still); if (ch.model) { ch.model.position.y = (ch.model.userData._raceY || 0) - d.y; ch.model.position.z = -d.z; M._sunk = true; } }
+    for (let i = 0; i < 2; i++) {
+      const g = M.legs[i], leg = i ? P.rl : P.ll, low = leg && leg.userData.low; if (!(g.k > 0.01) || !low) continue;
+      leg.rotation.x += (-g.x - leg.rotation.x) * g.k; leg.rotation.z += ((i ? -1 : 1) * g.z - leg.rotation.z) * g.k; low.rotation.x += (g.low - low.rotation.x) * g.k;
+    }
     ch.body.rotation.x = M._lean; ch.body.rotation.y = M._twist; ch.body.rotation.z = M._side || 0;
     if (CBZ.lockCharacterHips) CBZ.lockCharacterHips(ch);
     ch.body.updateWorldMatrix(true, false);
@@ -133,11 +141,14 @@
   const _l = [0, 0, 0], _ln = [0, 0, 0], _la = [0, 0, 0];
 
   function Hand() { return { k: 0, on: false, x: 0, y: 0.9, z: 0.3, nx: 0, ny: 1, nz: 0, ax: 0, ay: 0, az: 1, tx: 0, ty: 0, tz: 0, tn: [0, 1, 0], ta: [0, 0, 1], pose: "grip" }; }
+  function Leg() { return { k: 0, on: false, x: 0, z: 0, low: 0, tx: 0, tz: 0, tl: 0 }; }
   function body(ch, g) {
     const M = {
       ch, g, x: 0, y: 0, z: 0, yaw: 0, speed: 0, kneel: 0, squat: 0, lean: 0, twist: 0, tuck: 0, nod: 0, turn: 0, vis: true,
       _kn: 0, _sq: 0, _lean: 0, _twist: 0, _tuck: 0, _nod: 0, _turn: 0, _px: null, _pz: 0, _side: 0, _sunk: false,
-      hands: [Hand(), Hand()],
+      hands: [Hand(), Hand()], legs: [Leg(), Leg()], act: "", hatOn: true,
+      leg(side, x, z, low) { const g = M.legs[side === "r" ? 1 : 0]; g.on = true; g.tx = x; g.tz = z; g.tl = low; },
+      hat(on) { if (on === M.hatOn) return; M.hatOn = on; if (CBZ.headwear) CBZ.headwear.setHidden(ch, "off", !on); },
       /* side "l" or "r"; p world point {x,y,z} or his own frame when own is set */
       reach(side, px, py, pz, nx, ny, nz, ax, ay, az, pose, own) {
         const h = M.hands[side === "r" ? 1 : 0]; h.on = true; h.pose = pose || "grip";
@@ -159,6 +170,11 @@
           }
           h.on = false;
         }
+        for (const q of M.legs) {
+          const r = Math.min(1, 16 * dt); q.k = clamp(q.k + (q.on ? 1 : -1) * dt * 8, 0, 1);
+          if (q.on) { q.x += (q.tx - q.x) * r; q.z += (q.tz - q.z) * r; q.low += (q.tl - q.low) * r; } else if (q.k === 0) { q.x = q.z = q.low = 0; }
+          q.on = false;
+        }
       },
       pose(dt, speed) {
         if (M._sunk && ch.model) { ch.model.position.y = ch.model.userData._raceY || 0; ch.model.position.z = 0; M._sunk = false; }
@@ -173,10 +189,7 @@
       },
       step(dt) {
         if (!(dt > 0)) return;
-        if (M._px == null) { M._px = M.x; M._pz = M.z; }
-        const v = Math.hypot(M.x - M._px, M.z - M._pz) / dt; M._px = M.x; M._pz = M.z;
-        M.speed = ease(M.speed, v > 12 ? 0 : v, 14, dt); if (M.speed < 0.05) M.speed = 0;
-        g.position.set(M.x, M.y, M.z); g.rotation.y = M.yaw; M.settle(dt);
+        track(M, dt); if (M.still) M.speed = 0; g.position.set(M.x, M.y, M.z); g.rotation.y = M.yaw; M.settle(dt);
         g.visible = M.vis; if (!M.vis) return;
         g.updateMatrixWorld(true);
         M.pose(dt, M.speed);
@@ -195,8 +208,45 @@
     M.away = () => { const i = men.indexOf(M); if (i >= 0) men.splice(i, 1); CBZ.stage.drop(g); };
     return M;
   };
-  // hang a thing on a part of him (a helmet in his hand, a radio on his ear)
   T.men = men;
+  T.hip = (M) => { const g = CBZ.gait && CBZ.gait.geo && M.ch ? CBZ.gait.geo(M.ch) : null; return g ? g.Lw : 0.9; };          // how high his hips are when he stands
+  /* somebody with no body of his own: the same words mean the same to him, and
+     the GPU crowd draws him (T.crowd below) with the clip nearest to it */
+  T.stand = function () {
+    const M = { x: 0, y: 0, z: 0, yaw: 0, speed: 0, kneel: 0, squat: 0, lean: 0, twist: 0, tuck: 0, nod: 0, turn: 0, vis: true, act: "", hatOn: true, ph: 0, _px: null, _pz: 0, vx: 0, vz: 0,
+      reach() {}, leg() {}, hat(on) { M.hatOn = on; }, put(x, y, z, yaw) { M.x = x; M.y = y; M.z = z; M.yaw = yaw; M._px = x; M._pz = z; M.speed = 0; }, away() {},
+      step(dt) { track(M, dt); } };
+    return M;
+  };
+  /* the same man in both: driven as data, and wearing whichever body is lent to
+     him (take) while anybody is near enough to see that it is one */
+  T.actor = function () {
+    const A = T.stand(), F = ["x", "y", "z", "yaw", "kneel", "squat", "lean", "twist", "tuck", "nod", "turn", "vis", "still"]; A.rig = null;
+    A.reach = function () { if (A.rig) A.rig.reach.apply(null, arguments); };
+    A.leg = function (a, b, c, d) { if (A.rig) A.rig.leg(a, b, c, d); };
+    A.hat = function (on) { A.hatOn = on; if (A.rig) A.rig.hat(on); };
+    A.take = function (r) { A.rig = r; r.owner = A; r.put(A.x, A.y, A.z, A.yaw); r.hat(A.hatOn); };
+    A.free = function () { const r = A.rig; if (r) { r.vis = false; r.g.visible = false; r.owner = null; A.rig = null; } };
+    A.step = function (dt) { track(A, dt); const r = A.rig; if (r) { for (const k of F) r[k] = A[k]; r.step(dt); } };
+    return A;
+  };
+  function track(M, dt) {                                                               // how fast he goes, for the feet
+    if (!(dt > 0)) return; if (M._px == null) { M._px = M.x; M._pz = M.z; }
+    M.vx = (M.x - M._px) / dt; M.vz = (M.z - M._pz) / dt; const v = Math.hypot(M.vx, M.vz); M._px = M.x; M._pz = M.z; if (v > 12) { M.vx = M.vz = 0; }
+    M.speed = ease(M.speed, v > 12 ? 0 : v, 14, dt); if (M.speed < 0.05) M.speed = 0; M.ph = (M.ph || 0) + M.speed * dt * 0.42;
+  }
+  /* a GPU layer for a few dozen of them: begin(), add(M, look, gear, clip), end(camera) */
+  T.crowd = function (name, cap) {
+    const G = CBZ.crowdGPU; if (!G) return null; const L = G.layer({ name, cap, parent: H.scene, maxDraw: 160 }); if (!L) return null; const C = {};
+    const get = (id) => C[id] || (C[id] = G.clip(id) || G.clip("idle"));
+    return {
+      begin() { L.begin(); }, end(cam) { L.commit(cam); },
+      add(M, look, gear, id, seed, scale) {
+        const gait = M.speed > 0.4, c = get(gait ? (M.speed > 2.5 ? "run" : "walk") : id), rate = gait ? M.speed * c.radPerM / 6.2832 : 1 / Math.max(0.2, c.period);
+        L.add(M.x, M.y, M.z, M.yaw, look, c.index, gait ? (M.ph || 0) - rate * G.now() : seed || 0, rate, scale || 1, gait ? M.vx || 0 : 0, gait ? M.vz || 0 : 0, gear);
+      },
+    };
+  };
 
   // ---- a man on his way somewhere -------------------------------------------------------------
   /* go(M, x, z, dt, o): walk or run him toward (x, z) and turn him into it.
@@ -213,6 +263,42 @@
     const dy = angle(face - M.yaw), rate = 4 + W.v * 2.2; M.yaw += clamp(dy, -rate * dt * 2, rate * dt * 2) * (Math.abs(dy) < 0.02 ? 0 : 1);
     if (there) W.v = 0;
     return there && (o == null || o.face == null || Math.abs(angle(o.face - M.yaw)) < 0.25);
+  };
+
+  /* the way round what is in between. blocks: [{x, z, yaw, hw, hl}], a car or a
+     truck each. Sets out.x, out.z to where he should head for now. */
+  T.way = function (M, x, z, blocks, out) {
+    out.x = x; out.z = z;
+    for (const b of blocks) {
+      if (!b) continue; const c = Math.cos(b.yaw), s = Math.sin(b.yaw), hw = b.hw + 0.34, hl = b.hl + 0.34;
+      const ax = c * (M.x - b.x) - s * (M.z - b.z), az = s * (M.x - b.x) + c * (M.z - b.z), bx = c * (out.x - b.x) - s * (out.z - b.z), bz = s * (out.x - b.x) + c * (out.z - b.z);
+      if (Math.abs(bx) < hw && Math.abs(bz) < hl) continue;                              // (he is wanted at it: he may go to it)
+      if (!cuts(ax, az, bx, bz, hw - 0.05, hl - 0.05)) continue;
+      let best = 1e9, qx = 0, qz = 0;
+      for (const i of [1, -1]) for (const j of [1, -1]) {
+        const px = i * (hw + 0.12), pz = j * (hl + 0.12); if (cuts(ax, az, px, pz, hw - 0.05, hl - 0.05)) continue;
+        const d = Math.hypot(px - ax, pz - az); if (d < 0.3) continue; const e = Math.hypot(bx - px, bz - pz) + (cuts(px, pz, bx, bz, hw - 0.05, hl - 0.05) ? 3 : 0);
+        if (d + e < best) { best = d + e; qx = px; qz = pz; }
+      }
+      if (best < 1e9) { out.x = b.x + c * qx + s * qz; out.z = b.z - s * qx + c * qz; }
+    }
+    return out;
+  };
+  function cuts(x0, z0, x1, z1, hw, hl) {                                                // does the straight line go through the box
+    let a = 0, b = 1; for (const [p, d, h] of [[x0, x1 - x0, hw], [z0, z1 - z0, hl]]) { if (Math.abs(d) < 1e-6) { if (Math.abs(p) > h) return false; continue; } let t0 = (-h - p) / d, t1 = (h - p) / d; if (t0 > t1) { const t = t0; t0 = t1; t1 = t; } a = Math.max(a, t0); b = Math.min(b, t1); if (a > b) return false; }
+    return b > a;
+  }
+  /* a helmet to hold: the one off his head (the same shell), its middle at the origin */
+  T.helmet = function (M, hex, accent) {
+    const g = new THREE.Group(); let h = null;
+    if (CBZ.headwear && CBZ.headwear.build) h = CBZ.headwear.build("race", { color: hex, accent, lod: 0 });
+    if (h) { let k = 1; if (M && M.ch && M.ch.head) { const v = new THREE.Vector3(); M.g.updateMatrixWorld(true); M.ch.head.getWorldScale(v); k = v.y || 1; } h.scale.multiplyScalar(k); h.position.y = -0.29 * k; g.add(h); }
+    else g.add(new THREE.Mesh(P.helmet(hex), T.propMat()));
+    g.visible = false; H.scene.add(g); return g;
+  };
+  T.keys = function (K, t, o) {                                                          // K: [[t, {a:..,b:..}], ...], eased between
+    let i = 0; while (i < K.length - 1 && t >= K[i + 1][0]) i++; const a = K[i], b = K[Math.min(i + 1, K.length - 1)], u = b === a ? 0 : clamp((t - a[0]) / (b[0] - a[0]), 0, 1), w = u * u * (3 - 2 * u);
+    for (const k in a[1]) o[k] = a[1][k] + (b[1][k] - a[1][k]) * w; return o;
   };
 
   // ---- what the many do: clips for the GPU crowd, posed by the same functions ------------------------
@@ -335,13 +421,14 @@
     const E = im.instanceMatrix.array; E.fill(0); (parent || H.scene).add(im); let dirty = true;
     return {
       mesh: im,
-      set(i, x, y, z, fx, fy, fz, ux, uy, uz) {
+      set(i, x, y, z, fx, fy, fz, ux, uy, uz, len) {                                      // (len: that many times as long along f)
         let l = Math.hypot(fx, fy, fz) || 1; fx /= l; fy /= l; fz /= l;
         let rx = uy * fz - uz * fy, ry = uz * fx - ux * fz, rz = ux * fy - uy * fx; l = Math.hypot(rx, ry, rz);
         if (l < 1e-5) { rx = Math.abs(fy) > 0.9 ? 1 : fz; ry = 0; rz = Math.abs(fy) > 0.9 ? 0 : -fx; l = Math.hypot(rx, ry, rz) || 1; }
         rx /= l; ry /= l; rz /= l;
         const o = i * 16; E[o] = rx; E[o + 1] = ry; E[o + 2] = rz; E[o + 3] = 0;
         E[o + 4] = fy * rz - fz * ry; E[o + 5] = fz * rx - fx * rz; E[o + 6] = fx * ry - fy * rx; E[o + 7] = 0;
+        if (len > 0) { fx *= len; fy *= len; fz *= len; }
         E[o + 8] = fx; E[o + 9] = fy; E[o + 10] = fz; E[o + 11] = 0; E[o + 12] = x; E[o + 13] = y; E[o + 14] = z; E[o + 15] = 1; dirty = true;
       },
       hide(i) { if (E[i * 16 + 15] === 0) return; for (let k = 0; k < 16; k++) E[i * 16 + k] = 0; dirty = true; },
