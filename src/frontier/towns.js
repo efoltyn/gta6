@@ -813,10 +813,10 @@
       for (const name in SPEC) { const v = Q[SPEC[name]]; if (v != null) D[name] = (name === "upper" ? shade : one)(name, [].concat(v), 10 + name.length + name.charCodeAt(0)); }
       if (Q.m) D.material = Q.m;
       const how = BUILT[Q.m || D.variant] || BUILT[Q.s], wood = one("wood", K.doors.filter((c) => apart(c[0], wall) > 48), 51);
-      D.lay = one("lay", how[1], 52);
+      D.lay = one("lay", l.pick ? how[1] : how[1].filter((v) => v !== "barn"), 52);      // (nobody leaves an empty barn open)
       D.door = { kind: kind === "bar" && Q.s !== "seafront" ? "pair" : kind === "bank" && Q.s !== "seafront" ? "panel" : one("doorKind", how[0], 53), paint: wood[0], trim: wood[1] };
       D.door.metal = { plank: 0x2b2b2d, carved: 0x2b2b2d, steel: 0xc4c8cc }[D.door.kind] || 0xa8843f;
-      if (K.wear != null) D.wear = Math.min(3, K.wear + (l.pick ? 0 : 1));
+      if (K.wear != null) D.wear = Math.min(D.material === "timber" ? 2 : 3, K.wear + (l.pick ? 0 : 1));      // (boards at 3 are bare)
       if (Q.awn === false || !l.pick) D.awn = false;
       if (K.snow && h(41) < K.snow) D.snow = true;
 

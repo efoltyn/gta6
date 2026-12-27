@@ -7558,6 +7558,8 @@
       const f = FACES[q.s], c = MAKE ? MAKE.paint : shadeHex(color, 0.6), tr = MAKE ? MAKE.trim : shadeHex(color, 0.4), nrm = f.horiz ? [0, f.out] : [f.out, 0];
       for (const sg of [-1, 1]) {
         const a = sg < 0 ? q.t0 - q.w - 0.03 : q.t1 + 0.03, b2 = a + q.w, n = Math.max(3, Math.round(q.w / 0.2)), pw = q.w / n, y0 = 0.16, y1 = q.y1 + 0.06;
+        const e0 = FO.at(f, a - 0.03, 0, 0.1, 0, 0, 0), e1 = FO.at(f, b2 + 0.03, 0, 0.14, 0, 0, 0);
+        fixRecs.push([Math.min(e0[0], e1[0]), Math.max(e0[0], e1[0]), y0, y1, Math.min(e0[2], e1[2]), Math.max(e0[2], e1[2])]);      // (no house number on a leaf)
         for (let i = 0; i < n; i++) FO.box(E, f, a + i * pw + 0.005, a + (i + 1) * pw - 0.005, y0, y1, 0.02, 0.06, shadeHex(c, 0.92 + 0.16 * ((i * 3 + 1) % 4) / 3));
         for (const y of [y0 + 0.12, y1 - 0.26]) FO.box(E, f, a + 0.03, b2 - 0.03, y, y + 0.14, 0.055, 0.085, tr);
         const p = FO.at(f, a + 0.1, y0 + 0.28, 0.068, 0, 0, 0), r = FO.at(f, b2 - 0.1, y1 - 0.28, 0.068, 0, 0, 0);

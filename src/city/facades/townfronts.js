@@ -213,13 +213,13 @@
     if (o.snow) TP.lean(H, f, t0 - ov + 0.06, t1 + ov - 0.06, 0.12, yb + 0.2 + rise, out - 0.2, yb + 0.23, 0.08, SNOW);
     else if (o.ribs && !(o.mat && H.free) && !lite) for (let t = t0 + 0.2; t < t1; t += o.ribs) TP.lean(H, f, t - 0.025, t + 0.025, 0.04, yb + 0.15 + rise, out, yb + 0.15, 0.04, o.roof);
     if (!lite) for (let t = t0 + 0.4; t < t1; t += 1.5) TP.lean(H, f, t - 0.05, t + 0.05, 0.05, yb + 0.05 + rise, out - 0.08, yb + 0.04, 0.12, o.trim);
-    // (under: the beam a board for the name hangs from)
-    return { top: yb + 0.15 + rise, d: d, under: y, roof: yb + 0.16, band: floors === 2 ? [y + 0.03, y + 0.55] : null };
+    // (under: the beam a board for the name hangs from; bay: what is clear between the braces before the door)
+    return { top: yb + 0.15 + rise, d: d, under: y, bay: 2 * Math.min.apply(null, ts.map(Math.abs)) - 1.2, roof: yb + 0.16, band: floors === 2 ? [y + 0.03, y + 0.55] : null };
   };
   /* THE NAME ON A COVERED WALK: on the band a gallery, an arcade or a flat roof has for it (W.band). A shed roof has none:
-     the board stands over it on two posts, or hangs under the beam on chains (o.hang), never astride its edge. */
+     the board stands over it on two posts, or hangs under the beam on chains (o.hang) where the bay before the door holds it, never astride its edge. */
   TP.walkSign = function (H, W, o) {
-    const g = W.band ? { y0: W.band[0], y1: W.band[1], at: W.d - 0.02 } : o.hang ? { y0: W.under - 0.5, y1: W.under - 0.12, w: Math.min(o.w, 3.4), at: W.d - 0.36, hung: W.under + 0.02 }
+    const g = W.band ? { y0: W.band[0], y1: W.band[1], at: W.d - 0.02 } : o.hang && W.bay > 2.2 ? { y0: W.under - 0.5, y1: W.under - 0.12, w: Math.min(o.w, W.bay, 3.4), at: W.d - 0.36, hung: W.under + 0.02 }
       : { y0: W.roof + 0.2, y1: W.roof + 0.74, at: W.d - 0.16, legs: W.roof - 0.1 };
     TP.sign(H, Object.assign({}, o, g, { awn: false }));
   };
