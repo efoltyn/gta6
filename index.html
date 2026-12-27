@@ -48,11 +48,13 @@
    same body classes state.js's setMode toggles go on now; setMode later
    re-applies them, so there is still one set of classes and one owner.
    The resolution mirrors src/config.js exactly (?mode= beats a page's
-   START_MODE, then the menu's remembered game); keep the two in step.
+   START_MODE, then the menu's remembered game, and Gang City for whoever has
+   none yet); keep the two in step.
    A page that goes straight into its game has no menu to show first: the shark's
    (modes/shark_title.js) and the President's (city/president_game.js) are under
    their loading screen from the first paint. CrazyGames rejected the build for
-   "a quick shot of another game at the start". On the others a PLAY pressed while
+   "a quick shot of another game at the start". On the others its first picture is
+   made while the page is read (L.warm), and a PLAY pressed while
    the scripts are still coming in puts it up, and systems/state.js goes on from there. */
 (function(){try{var C=window.CBZ||{},m=null;
 try{m=new URLSearchParams(location.search).get("mode");}catch(e){}
@@ -65,13 +67,13 @@ if(C.FRONTIER || new URLSearchParams(location.search).get("frontier")==="1"){
 if(!m){try{m=localStorage.getItem("cbz.hub.last");}catch(e){}}
 var L=C.loadScreen,q=new URLSearchParams(location.search);
 if(L&&q.get("president"))L.load("president",{cut:true,slot:"president.page",steps:[["page",6000],["rest",26000]]}).step("page");
-var cls={city:["mode-city"],survival:["mode-survival"],gungame:["mode-gungame"],sharksim:["mode-survival","mode-sharksim"],archipelago:["mode-survival","mode-archipelago"],escape:[]}[m];
-if(!cls)return;
+var K={city:["mode-city"],survival:["mode-survival"],gungame:["mode-gungame"],sharksim:["mode-survival","mode-sharksim"],archipelago:["mode-survival","mode-archipelago"],escape:[]},cls=K[m]||K[m="city"];
 for(var i=0;i<cls.length;i++)document.body.classList.add(cls[i]);
 if(!L)return;
 var id=m==="city"?(C.FRONTIER||q.get("frontier")==="1"?"frontier":C.STICK_LOOK||q.get("stick")==="1"?"stick":m):m;
 if(m==="sharksim"&&!L.up()){L.load(m,{cut:true,slot:"sharksim.page",steps:[["page",6000],["boot:reset",2500],["boot:frames",4000]]}).step("page");
 document.documentElement.classList.add("boot-sharksim");}
+else if(!L.up())L.warm(id);
 document.addEventListener("click",function(e){var t=e.target;if((window.CBZ||{}).bootComplete||!t.closest||!t.closest("#playBtn"))return;
 window.CBZ.playWanted=true;if(!L.up())L.load(id,{slot:id+".page",steps:[["page",4000],["rest",8000]]}).step("page");},true);}catch(e){}})();
 </script>

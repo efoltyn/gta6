@@ -61,12 +61,15 @@
     }
   }
 
+  // on a menu: the loading screen of what PLAY would load gets ready (core/loadscreen.js warm)
+  function cardAhead() { if (CBZ.bootMeter && g.state !== "playing" && g.state !== "paused") CBZ.bootMeter.ahead(g.mode); }
+
   function setState(s) {
-    if (s !== "playing" && s !== "paused" && CBZ.loadScreen) CBZ.loadScreen.warm();      // (its thread, for the next load)
     if (s !== "title") menuFree();
     else if (CBZ.jailHost && CBZ.jailHost.on) CBZ.jailHost.leave();
     if (s === "paused" && g.state !== "paused") pausedAt = performance.now();
     g.state = s;
+    cardAhead();
     document.body.classList.toggle("state-playing", s === "playing");
     // the ARENA modes (survival + gungame) share one pair of result cards
     // (#survwin/#survlose); each fills/relabels them at show time. The
@@ -127,6 +130,7 @@
     document.body.classList.toggle("mode-archipelago", g.mode === "archipelago");
     document.body.classList.toggle("mode-city", g.mode === "city");
     document.body.classList.toggle("mode-gungame", g.mode === "gungame");
+    cardAhead();
     const m = CBZ.modes[g.mode];
     if ((g.mode === "survival" || g.mode === "sharksim" || g.mode === "archipelago" || g.mode === "city" || g.mode === "gungame") && m && m.build) { try { yield* CBZ.stepped(m.build, m); } catch (e) { console.error("[mode build]", e); } }
     // GUN GAME borrows worlds it never builds: the prison stays visible when
@@ -839,7 +843,7 @@
     CBZ.loopHold = true;                                                 // (the title behind the card is not drawn any more: the card's picture gets those turns; run() lets go)
     const built = function () {
       waitForCheapFrames(function () {
-        CBZ.bootMeter.finish(function () { bootBusy = false; });
+        CBZ.bootMeter.finish(function () { bootBusy = false; setTimeout(cardAhead, 700); });       // (once the card is gone, if this was a tile's world and he is still on the menu)
       });
     };
     /* THE BUILD IN PIECES (config.js CBZ.steps). It was one task of 10 s in the city and 7

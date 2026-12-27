@@ -7,14 +7,17 @@
 
    HOW IT STAYS ALIVE. A world build takes the page's thread for
    seconds, and nothing the page itself draws moves meanwhile. So
-   the picture and the line are drawn by a thread of their own
+   the picture and the number are drawn by a thread of their own
    (workers/loadscene.js), which goes on while the page is inside a
-   builder and still hears postMessage from it. Under it, for a
-   browser that hands a worker's canvas over only when the page is
-   free: the picture drifts and a light runs along the line, both
-   as transform animations, which the compositor moves by itself.
-   No worker at all: the page draws the same picture whenever it
-   has a turn.
+   builder and still hears postMessage from it. A thread is no help
+   while the graphics process itself is stuck, in the shaders of
+   the scene behind the menu for one. So nothing waits for it: the
+   first picture is made while the menu is read (warm) and is part
+   of the card from its first paint; it drifts, the line fills and
+   a light runs along it as transform animations, which the
+   compositor moves by itself. The thread's picture begins with
+   that very frame and lies over it. No worker at all: the page
+   draws the picture whenever it has a turn.
 
    THE LINE IS HONEST. A load is a list of steps, each as long as
    it took on this machine the last time (localStorage, one table
@@ -25,9 +28,10 @@
    as far open as the load is done, the boat as near the port.
 
    WHAT IT COSTS. The picture is at most 0.9 million pixels (0.55
-   on a phone), so 3.6 MB a buffer (2.2), up to three of them,
-   while it is up. When it goes, the thread is ended and both
-   canvases are dropped: nothing is left in play. No bitmaps.
+   on a phone), so 3.6 MB a buffer (2.2): one while the menu is
+   read, up to four while the card is up. When it goes, the thread
+   is ended and the canvases are dropped: nothing is left in play.
+   No files with pictures.
 
    USE. On any page, first thing in <body>:
      <script src="../src/core/loadscreen.js" data-game="warlord"
@@ -46,6 +50,8 @@
                                  or .ready(cb): when frames are cheap
      CBZ.loadScreen.go(game, url) that game is on another page: the screen
                                  now, and the page opens with the same one
+     CBZ.loadScreen.warm(game)   a menu is read, and PLAY would be this
+                                 game: data-next="npcwar" on the tag says it
      CBZ.loadScreen.fail(o)      it did not work: { text, retry, back }
    index.html's games come through systems/bootprogress.js, which
    knows their steps.
@@ -94,15 +100,18 @@
 @font-face{font-family:Oswald;font-style:normal;font-weight:400 700;font-display:swap;src:url('${FONT}') format('woff2')}
 #bootload{position:fixed;inset:0;z-index:9000;display:none;overflow:hidden;contain:strict;background:var(--ls-ground);color:#fff;
   font:500 16px/1.4 system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none;cursor:default}
-#bootload .ls-pic{position:absolute;inset:0;width:100%;height:100%;display:block;transform-origin:62% 40%;animation:lsDrift 28s ease-in-out infinite alternate}
+#bootload .ls-pic{position:absolute;inset:0;transform-origin:62% 40%;animation:lsDrift 28s ease-in-out infinite alternate}
+#bootload canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 #bootload .ls-low{--side:clamp(20px,4.4vw,64px);position:absolute;left:0;right:0;bottom:0;
   padding:0 max(var(--side),env(safe-area-inset-right)) max(clamp(22px,5.4vh,56px),calc(env(safe-area-inset-bottom) + 14px)) max(var(--side),env(safe-area-inset-left))}
 #bootload .ls-name{display:inline-block;margin:0 0 clamp(6px,1.6vh,14px);font:700 clamp(40px,min(7.4vw,12vh),104px)/.94 Oswald,'Arial Narrow',Arial,sans-serif;
   letter-spacing:.01em;text-transform:uppercase;color:#fff;text-shadow:0 8px 34px rgba(0,0,0,.5);transform-origin:0 0;will-change:transform}
 #bootload .ls-name b{font-weight:700;color:var(--ls-accent)}
 #bootload .ls-line{position:relative;width:min(560px,100%);height:28px}
-#bootload .ls-line canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 #bootload .ls-run{position:absolute;left:0;right:54px;top:12px;height:4px;border-radius:2px;overflow:hidden}
+#bootload .ls-run b{display:block;height:100%;background:var(--ls-accent);transform-origin:0 0;transform:scaleX(0)}
+#bootload .ls-way{background:rgba(255,255,255,.2)}
+#bootload.paper .ls-way{background:rgba(26,28,34,.2)}
 #bootload .ls-run i{display:block;width:26%;height:100%;background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.5),rgba(255,255,255,0));animation:lsRun 2.1s linear infinite}
 #bootload .ls-say{display:none}
 #bootload.failed .ls-line{display:none}
@@ -125,7 +134,7 @@
 }
 @media (prefers-reduced-motion:reduce){
   #bootload .ls-pic,#bootload .ls-name{animation:none!important}
-  #bootload .ls-run{display:none}
+  #bootload .ls-run i{display:none}
   #bootload.in,#bootload.out{animation-duration:.01s}
 }`;
 
@@ -145,32 +154,42 @@
     card = make("div");
     card.id = "bootload";
     const low = make("div", "ls-low", card);
-    el = { name: make("div", "ls-name", low), line: make("div", "ls-line", low), say: make("div", "ls-say", low), pic: null, bar: null };
+    el = { name: make("div", "ls-name", low), line: make("div", "ls-line", low), say: make("div", "ls-say", low), fill: null, view: null, pic: null, bar: null, poster: null };
     el.name.setAttribute("aria-hidden", "true");
     el.say.setAttribute("role", "alert");
-    make("i", "", make("div", "ls-run", el.line));
+    el.fill = make("b", "", make("div", "ls-run ls-way", el.line));                  // (under the thread's own line)
+    make("i", "", make("div", "ls-run", el.line));                                   // (over it)
     (document.body || document.documentElement).appendChild(card);
-    let wait = 0;
-    addEventListener("resize", function () { clearTimeout(wait); wait = setTimeout(function () { if (up) tell("size", measure()); }, 60); });
     addEventListener("pageshow", function (e) { if (e.persisted) hide(); });          // (back to a page that was left through it)
   }
-  // both canvases' sizes, and how many pixels the picture may have
+  // the picture's size, and how many pixels it may have
+  function room() {
+    const w = innerWidth || 800, h = innerHeight || 600;
+    return { w: w, h: h, s: Math.min(window.devicePixelRatio || 1, Math.sqrt((PHONE ? 0.55e6 : 0.9e6) / (w * h))) };
+  }
+  // and the line's
   function measure() {
-    const w = innerWidth || 800, h = innerHeight || 600, line = el.line.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
-    return {
-      w: w, h: h, s: Math.min(dpr, Math.sqrt((PHONE ? 0.55e6 : 0.9e6) / (w * h))),
-      lw: Math.max(120, line.width || 300), lh: line.height || 28, ls: Math.min(dpr, 2),
-    };
+    const line = el.line.getBoundingClientRect();
+    return Object.assign(room(), { lw: Math.max(120, line.width || 300), lh: line.height || 28, ls: Math.min(window.devicePixelRatio || 1, 2) });
+  }
+  // the window has another shape now
+  let turning = 0;
+  addEventListener("resize", function () { clearTimeout(turning); turning = setTimeout(turned, 60); });
+  function turned() {
+    if (!up) { if (wish) warm(wish.split(",")[0]); return; }
+    if (el.poster) { el.poster.remove(); el.poster = null; }
+    tell("size", measure());
   }
   // a canvas is given away for good: every card gets two new ones
   function canvases() {
     unpaint();
-    el.pic = make("canvas", "ls-pic");
+    el.view = make("div", "ls-pic");
+    el.pic = make("canvas", "", el.view);
     el.bar = make("canvas");
-    card.insertBefore(el.pic, card.firstChild);
-    el.line.insertBefore(el.bar, el.line.firstChild);
+    card.insertBefore(el.view, card.firstChild);
+    el.line.insertBefore(el.bar, el.line.lastChild);
   }
-  function unpaint() { if (el.pic) { el.pic.remove(); el.bar.remove(); } el.pic = el.bar = null; }
+  function unpaint() { if (el.view) { el.view.remove(); el.bar.remove(); } el.view = el.pic = el.bar = el.poster = null; }
 
   // the menu's own name of this game, if it is on the page: the card's comes from where that one stands
   let from = null;
@@ -210,6 +229,7 @@
     try { w = new Worker(SCENES); } catch (e) { return null; }
     w.onmessage = function (e) {
       if (e.data.t === "up") w.up = true;
+      else if (e.data.t === "poster") keep(e.data);
       else if (e.data.t === "drawn") drawn = drawn || hand === w;
       else if (e.data.t === "tape") tape = { tape: e.data.tape, workerNow: e.data.now, pageNow: now() };
     };
@@ -222,18 +242,57 @@
     };
     return w;
   }
+  /* THE FIRST PICTURE, MADE AHEAD. While a menu is read its thread stands ready, and has drawn the picture the
+     card begins with: { id, w, h, clock, pic }. `clock` is the moment of the scene it shows; the thread goes on
+     from that one, so the moving picture comes out of this one without a jump. */
+  let poster = null, wish = "", clock = 0;
+  const moment = function () { return calm() ? 3.4 : (Date.now() % 36e5) / 1000; };
+  function warm(game) {
+    if (up) return;
+    if (!THREADS) { fetchScenes(); return; }
+    if (!spare) { spare = hire(); wish = ""; }
+    const r = room(), G = GAMES[game], w = G ? [game, r.w, r.h].join() : "";
+    if (!spare || !G || w === wish) return;
+    wish = w;
+    spare.postMessage(Object.assign({ t: "poster", id: game, paper: !!G.paper, clock: moment() }, r));
+  }
+  function forget() { if (poster) poster.pic.close(); poster = null; wish = ""; }
+  function keep(d) {
+    if (up ? d.id !== id || drawn || el.poster : [d.id, d.w, d.h].join() !== wish) { d.pic.close(); return; }       // (another one was chosen since)
+    if (poster) poster.pic.close();
+    poster = d;
+    if (up) hang();
+  }
+  // onto the card, under the canvas the thread draws on. True: it hangs there
+  function hang() {
+    const d = poster, r = room();
+    if (!d || d.id !== id || Math.abs((d.w * r.h) / (d.h * r.w) - 1) > 0.05) { forget(); return false; }        // (a phone's address bar comes and goes)
+    const c = document.createElement("canvas"), ctx = c.getContext("bitmaprenderer");
+    if (!ctx) { forget(); return false; }
+    c.width = d.pic.width;
+    c.height = d.pic.height;
+    ctx.transferFromImageBitmap(d.pic);
+    el.view.insertBefore(c, el.pic);
+    el.poster = c;
+    clock = d.clock;
+    poster = null;
+    wish = "";
+    return true;
+  }
+
   function look(G) {
-    return Object.assign({ id: id, accent: accent(G), paper: !!G.paper, ground: G.ground, still: calm(), font: FONT }, measure());
+    return Object.assign({ id: id, clock: clock, accent: accent(G), paper: !!G.paper, ground: G.ground, still: calm(), font: FONT }, measure());
   }
   function paint(G) {
     canvases();
     drawn = false;
-    const w = spare || hire();
+    clock = moment();
+    const there = hang(), w = spare || hire();
     spare = null;
     if (!w) { draw(); return; }
     try {
       const pic = el.pic.transferControlToOffscreen(), line = el.bar.transferControlToOffscreen();
-      w.postMessage(Object.assign({ t: "init", pic: pic, line: line, soft: w.up ? 0 : 280 }, look(G)), [pic, line]);
+      w.postMessage(Object.assign({ t: "init", pic: pic, line: line, soft: there || w.up ? 0 : 280 }, look(G)), [pic, line]);
       hand = w;
       by = "worker";
     } catch (e) { w.terminate(); canvases(); draw(); }
@@ -315,7 +374,19 @@
     low = Math.max(low, f0);
     seg = { f0: low, f1: Math.max(low, f1), d: ms, end: !!end, since: now() };
     tell("seg", seg);
+    pull();
     card.setAttribute("aria-valuenow", String(Math.round((end ? 1 : low) * 100)));
+  }
+  /* The same line once more, as an animation of the compositor's. The thread's lies over it and is as far or a
+     little further on; where the thread can show nothing, this one goes on. */
+  const MARKS = [0, 1, 1.5, 2, 3, 5, 8, 13, 20], LAST = [0, 0.25, 0.5, 0.75, 1];
+  let pulled = null;
+  function pull() {
+    const marks = seg.end ? LAST : MARKS, n = marks[marks.length - 1], was = pulled;
+    const to = function (u) { return "scaleX(" + along(seg, seg.since + u * seg.d).toFixed(4) + ")"; };
+    el.fill.style.transform = to(0);
+    pulled = seg.d > 0 && el.fill.animate ? el.fill.animate(marks.map(function (u) { return { offset: u / n, transform: to(u) }; }), { duration: n * seg.d, fill: "forwards" }) : null;
+    if (was) was.cancel();
   }
   const stretch = function (f0, f1, ms) { go(base + (1 - base) * f0, base + (1 - base) * f1, ms); };
   function close() { if (at >= 0) took[plan[at].k] = (took[plan[at].k] || 0) + now() - began; }
@@ -358,6 +429,7 @@
     slot = o.slot || game;
     base = low = 0;
     seg = { f0: 0, f1: 0, d: 0, since: now() };
+    pull();
     setPlan(o.steps, o.skip);
     find(G);
     el.name.textContent = G.name[0] + (G.joined ? "" : " ");
@@ -472,15 +544,17 @@
 
   /* fn, once the card is on the screen: from here on the page's thread may be gone for as long as it likes. The
      thread's first pictures have to have come through this one (a browser takes in a new canvas only when the page
-     has a turn; the ones after it go straight to the screen), so the fourth of them is waited for: about two
-     tenths of a second, while the card is still fading in. A load that is over in a second does not wait for it. */
+     has a turn; the ones after it go straight to the screen), so they are waited for, and two turns more: about two
+     tenths of a second, while the card is still fading in. A load that is over in a second does not wait for them,
+     and a second is all they get: the card's own first picture is up by then, and theirs comes in later. */
   function shown(fn) {
     const t0 = now();
-    let turns = 0;
+    let turns = 0, seen = 0;
     requestAnimationFrame(function wait() {
-      const t = now() - t0;                         // (a machine whose one frame takes half a second gets its few turns too)
-      if (hand && !drawn && total > 1500 && t < 2500 && (++turns < 6 || t < 1000)) { requestAnimationFrame(wait); return; }
-      requestAnimationFrame(function () { requestAnimationFrame(function () { fn(); }); });
+      const t = now() - t0;
+      turns++;
+      if (!seen && (!hand || drawn || total <= 1500)) seen = turns;
+      if (seen ? turns < seen + 2 : turns < 2 || t < 1000) requestAnimationFrame(wait); else fn();
     });
   }
   // the same; and if fn throws, that is said
@@ -503,7 +577,7 @@
   const LS = CBZ.loadScreen = {
     GAMES: GAMES, load: load, step: step, progress: progress, shown: shown, painted: painted, ready: ready, done: done, fail: fail, hide: hide,
     go: function (game, url) { load(game, { steps: [["open", 6e5]] }); step("open"); location.href = url; },
-    warm: function () { if (!THREADS) fetchScenes(); else if (!spare && !up) spare = hire(); },
+    warm: warm,
     up: function () { return up; },
     active: function () { return up && !leaving; },                    // (not yet on its way out)
     coming: function () { return up && now() < solid; },               // (it is fading in: what is under it is still seen)
@@ -517,10 +591,11 @@
   };
 
   // a page that is one game: its tag says which, and the card is there before the first paint.
-  // Any other page has a menu, and a thread is made ready while it is read (index.html's asks itself: systems/state.js)
-  const first = me && me.getAttribute && me.getAttribute("data-game");
-  if (!first) { addEventListener("load", function () { if (!CBZ.setState) setTimeout(LS.warm, 600); }); return; }
-  const steps = (me.getAttribute("data-steps") || "page 3000, frames 1500").split(",").map(function (q) { q = q.trim().split(/\s+/); return [q[0], +q[1]]; });
+  // Any other page has a menu, and what PLAY will want is made while it is read (index.html asks for it itself)
+  const said = function (k) { return (me && me.getAttribute && me.getAttribute(k)) || ""; }, first = said("data-game"), next = said("data-next");
+  if (next) addEventListener("load", function () { setTimeout(function () { warm(next); }, 300); });
+  if (!first) return;
+  const steps = (said("data-steps") || "page 3000, frames 1500").split(",").map(function (q) { q = q.trim().split(/\s+/); return [q[0], +q[1]]; });
   load(first, { cut: true, slot: first + ".page", steps: steps });
   step(steps[0][0]);
 })();

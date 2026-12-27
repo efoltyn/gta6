@@ -2668,7 +2668,7 @@
   // the line and its number, w by h CSS pixels: what is behind it, how far it is, a small light at its head
   function drawLine(c, w, h, s, p, look) {
     const T = 4,
-      L = w - 54,
+      L = w - 54, // (the groove it runs in, and the same line under it: core/loadscreen.js)
       y = h / 2,
       x = max(T, L * clamp(p, 0, 1)),
       ink = look.paper ? "26,28,34" : "255,255,255";
@@ -2681,7 +2681,6 @@
     };
     c.setTransform(s, 0, 0, s, 0, 0);
     c.clearRect(0, 0, w, h);
-    bar(L, "rgba(" + ink + ",.2)");
     bar(x, look.accent);
     if (!look.paper) glow(c, x, y, 13, "255,255,255", 0.6);
     c.fillStyle = "rgba(" + ink + ",.92)";
@@ -2719,7 +2718,9 @@
       cost = 0,
       gap = 0,
       last = 0,
-      count = 0;
+      count = 0,
+      beats = 0,
+      told = false;
 
     function fit() {
       set.pic.width = max(1, Math.round(set.w * set.s));
@@ -2737,7 +2738,7 @@
     }
     function picture(now) {
       if (set.still && abs(shown - drawn) <= 0.004) return; // (somebody who asked for no motion: it moves only with the load)
-      painter.frame(rough || pic, set.still ? 3.4 : (Date.now() % 36e5) / 1000, shown);
+      painter.frame(rough || pic, set.clock + (set.still ? 0 : (now - born) / 1000), shown);
       drawn = shown;
       pic.setTransform(1, 0, 0, 1, 0, 0);
       pic.globalAlpha = 1;
@@ -2776,7 +2777,12 @@
         tape.push([Math.round(now), Math.round(shown * 1000) / 10]);
       spare(performance.now() - now, last ? now - last : 0);
       last = now;
-      if (++count === 4 && onSeen) onSeen();
+      count++;
+      // (a beat of the screen's comes for a picture it has taken; the clock's say nothing)
+      if (!told && onSeen && (beats > 3 || (!beat && count > 3))) {
+        told = true;
+        onSeen();
+      }
     }
     /* The next one comes with the screen's own beat: that is held back while the last pictures are not on the
        screen yet, so a slow machine is never sent more than it can show (sent by the clock alone they queue up
@@ -2787,8 +2793,12 @@
       tick();
       timer = setTimeout(ask, every - 14);
     }
+    function onBeat() {
+      beats++;
+      on();
+    }
     function ask() {
-      if (beat) asked = requestAnimationFrame(on);
+      if (beat) asked = requestAnimationFrame(onBeat);
       timer = setTimeout(on, beat ? 220 : 0);
     }
     function rest() {
@@ -2854,6 +2864,14 @@
     if (d.t === "init") {
       show.init(d);
       lettering(d.font);
+    } else if (d.t === "poster") {
+      // the picture a card of this game begins with
+      const s = sheet(max(1, Math.round(d.w * d.s)), max(1, Math.round(d.h * d.s))),
+        p = Painter(d.id, d.paper);
+      p.size(d.w, d.h, d.s);
+      p.frame(s.getContext("2d"), d.clock, 0);
+      const pic = s.transferToImageBitmap();
+      self.postMessage({ t: "poster", id: d.id, w: d.w, h: d.h, clock: d.clock, pic: pic }, [pic]);
     } else if (d.t === "tape") self.postMessage({ t: "tape", tape: show.tape(), now: performance.now() });
     else show[d.t](d); // (size, seg)
   };

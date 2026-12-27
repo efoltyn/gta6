@@ -15,6 +15,7 @@
    core/prisonlazy.js, world/disaster_arena.js; systems/state.js
    for the start of the run and for the wait after the build.
 
+     CBZ.bootMeter.ahead(mode)            PLAY would load this one
      CBZ.bootMeter.show(mode, worldOnly)  card up, plan made
      CBZ.bootStep(key)                    this step begins
      CBZ.bootMeter.finish(cb)             fill, hand over, then cb()
@@ -75,6 +76,7 @@
   }
 
   CBZ.bootMeter = {
+    ahead: function (mode) { if (CFG.BOOT_METER !== false) LS.warm(gameOf(mode)); },       // (a menu is read, and PLAY would be this)
     show: show, hide: LS.hide, step: step, finish: LS.done, fail: LS.fail, active: LS.active,
     // "worker": it moves whatever this thread does; "dom": when this thread has a turn
     mode: function () { const m = LS.mode(); return m === "page" ? "dom" : m; },
