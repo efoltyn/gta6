@@ -42,6 +42,7 @@ DW.def(function () {
     const me = DW.me, N = B.winch, W = DW.sky; if (!me) return "idle"; const under = me.mode === "swim" && me.p.y < DW.surfY(me.p.x, me.p.z) - 0.6, near = B.dist(me.p) < 16;
     if (B.sunk) return "idle"; if (me.mode !== "swim" && (N.state === "on" || N.state === "down") && !M.order) { if (N.item && B.helmed && Math.abs(B.rec.v) > 1.4) { N.item.hook = false; N.item = null; } if (!N.item || M.t - (M.gaveUp || -99) > 40) M.order = "heave"; }    // nobody below: he gets the gear in
     if (me.mode !== "ladder" && B.anchor.drag > 0.35 && !B.helmed) return "scope"; if (me.mode === "ladder" || !(N.item && N.state === "up") && me.mode === "swim" && !under && near && B.L(me.p, _p).z < -5.5) return "ladder";
+    if (M.lost && under) return "recall";
     if (N.item && N.state === "up" || M.order === "lower" || M.order === "heave" || N.state === "down" || (N.state === "up")) return "winch";
     if (B.water > 0.22 && !(under && M.order === "haul")) return "pump"; if (M.order === "haul") return "haul";
     if (under) return "tend"; if (me.mode === "swim") return "watch"; if (B.helmed && Math.abs(B.rec.v) > 1) return W.squall > 0.45 ? "house" : "rail2"; return "idle";
@@ -75,12 +76,15 @@ DW.def(function () {
         // his watch says one thing, the bubbles another
         if (under) { const lim = me.kit.minutes * (1 / (1 + (-me.deep) / 18)) * 60; if (K.down > lim * 0.8 && !K.late) { K.late = true; M.pull(4); M.scared = Math.min(1, M.scared + 0.2); } if (K.down > 14 && M.t - K.bubbles > 26 && -me.p.y < 26 && DW.night() < 0.5) once("nobubbles", 30, () => { M.pull(1); M.wait = 9; }); if (M.wait > 0) { M.wait -= dt; if (me.answered) { M.wait = 0; me.answered = false; M.trust = Math.min(1, M.trust + 0.02); } else if (M.wait <= 0 && me.out) M.order = "haul"; } }
         break; }
+      // his line came up with nobody on it: three on the ladder with a shackle key, and again, so there is somewhere to swim to
+      case "recall": if (to("gate", dt, 2.1)) { crouch = 0.4; const c = M.jt % 5.2, k = c < 1.8 ? (c % 0.6) / 0.6 : 1, up = k < 0.55 ? sm(0, 0.55, k) : 1 - sm(0.55, 0.68, k); lean = 0.42 - 0.18 * up * (c < 1.8 ? 1 : 0); hand("l", 0.62, 1.42, -6.2, 0.9); hand("r", 1.18 - 0.10 * up, 1.05 + 0.42 * up, -6.42 + 0.16 * up, 1); const beat = c < 1.8 && k > 0.68 ? Math.floor(c / 0.6) : -1; if (beat >= 0 && beat !== M.beat) { B.W(1.24, -0.4, -6.9, _p); DW.snd.clank(_p, 2.4); DW.snd.clank(_p, 0.7, "air"); } M.beat = beat; } break;
       case "rail2": to("rail2", dt); hand("l", 1.3, 1.5, 0.5, 0.6); break;
       case "house": to("house", dt, 1.6); hand("l", 1.3, 2.3, 2.6, 0.7); break;
       default: { M.idle = (M.idle || 0) - dt; if (M.idle <= 0) { M.idle = 14 + Math.random() * 22; M.spot = IDLE[(Math.random() * IDLE.length) | 0]; } if (to(M.spot || "aft", dt, 1.1)) { if (M.spot === "bench") sit = 1; else if (M.spot === "rail") { hand("l", -1.73, 1.62, 0.45, 0.8); lean = 0.14; } } if (near() && M.spot !== "rail") face(lookAt(me), dt, 1.2); break; }
     }
     // something handed up to him: he has hold of it till it is set down
     if (M.take) { const it = M.take, q = it.mesh.position; if (it.swing >= 1 || it.state !== "deck") M.take = null; else if (Math.hypot(q.x - M.x, q.z - M.z) < 1.9 && q.y > 0.3) { face(Math.atan2(q.x - M.x, q.z - M.z), dt, 9); hand("l", q.x + 0.13, q.y, q.z, 1); hand("r", q.x - 0.13, q.y, q.z, 1); lean = 0.55 * c01(1.6 - q.y); } }
+    if (M.lost && !under) { M.lost = false; M.scared = Math.min(1, M.scared + 0.15); M.say(me.mode === "swim" ? "There! I see you!" : "Your line came up with nothing on it.", { force: true }); }
     if (M.point) { M.point.t -= dt; const a = M.point.a; B.L(a.p, _p); face(Math.atan2(_p.x - M.x, _p.z - M.z), dt, 7); const d = Math.hypot(_p.x - M.x, _p.z - M.z) || 1; hand("r", M.x + (_p.x - M.x) / d * 0.62, M.y + 1.35, M.z + (_p.z - M.z) / d * 0.62, sm(0, 0.4, 3.2 - M.point.t) * sm(0, 0.5, M.point.t)); if (M.point.t <= 0) M.point = null; }
     if (me) talk(dt, under);
     if (M.pullBack && !M.tug) { M.pull(M.pullBack); M.pullBack = 0; } if (M.tug) { const q = M.tug, was = q.t; q.t += dt; if (Math.floor(q.t / 0.55) > Math.floor(was / 0.55) || was === 0) { if (q.i < q.n) { q.i++; if (me && under && DW.line && DW.line.on) DW.line.jerk(q.n, q.i); } else M.tug = null; } const s = Math.max(0, Math.sin(q.t / 0.55 * 6.283)); if (M.tug) hand("r", -1.6 + 0.3 * s, 1.42 + 0.1 * s, 0.6, 1); }
@@ -94,5 +98,5 @@ DW.def(function () {
     if (rig.head && me) { M.look = Math.max(0, (M.look || 0) - dt); if (near() || M.look > 0) { const a = clamp(wrap(lookAt(me) - M.yaw), -1, 1); DW.lookTo(M, rig, a, M.job === "tend" ? 0.35 : 0, 5, dt); } else DW.lookTo(M, rig, 0, M.job === "tend" ? 0.35 : M.job === "winch" ? 0.15 : 0, 4, dt); }
   };
   const near = () => DW.me && DW.me.mode !== "swim" && B.dist(DW.me.p) < 8, lookAt = (me) => { B.L(me.p, _p); return Math.atan2(_p.x - M.x, _p.z - M.z); };
-  M.reset = function () { M.x = -0.4; M.z = -5.2; M.trust = 0.6; M.scared = 0; M.seen = {}; M.order = null; M.job = "idle"; M.said = -9; M.t = 0; M.know = { down: 0, bubbles: 0, last: 0, late: false }; M.tug = null; M.take = M.point = null; M.pullBack = M.yell = 0; M.gaveUp = -99; };
+  M.reset = function () { M.x = -0.4; M.z = -5.2; M.trust = 0.6; M.scared = 0; M.seen = {}; M.order = null; M.job = "idle"; M.said = -9; M.t = 0; M.know = { down: 0, bubbles: 0, last: 0, late: false }; M.tug = null; M.take = M.point = null; M.pullBack = M.yell = 0; M.lost = false; M.gaveUp = -99; };
 });

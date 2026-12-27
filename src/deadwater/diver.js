@@ -104,7 +104,7 @@ DW.def(function () {
   const rope = new DW.Rope(64, 0.0075, 0xd8d2bd, { sides: 4 }), L = DW.line = { on: false, max: 110, crumbs: [], pay: 0, len: 0, tw: 0, pulls: 0 }, rail = new V3(), tie = new V3(), last = new V3(); let popT = 0, seg = [];
   L.clip = function () { L.on = true; L.crumbs.length = 0; L.len = 0; rope.show(true); };
   L.off = function () { L.on = false; L.crumbs.length = 0; rope.show(false); };
-  L.cut = function (why) { if (!L.on) return; L.off(); L.parted = why || "cut"; S.clank(me.p, 0.25); me.fear = Math.min(1, me.fear + 0.25); if (me.mode === "swim") DW.mate.once("parted", 60, () => { DW.mate.lost = true; }); };
+  L.cut = function () { if (!L.on) return; L.off(); S.clank(me.p, 0.25); me.fear = Math.min(1, me.fear + 0.25); if (me.mode === "swim") DW.mate.lost = true; };
   L.jerk = function (n, i) { L.tw = 1; const a = anchorPt(); _a.copy(a).sub(me.p).normalize(); me.v.addScaledVector(_a, 0.30); me.jolt = Math.min(1, (me.jolt || 0) + 0.35); S.hiss({ bus: "body", dur: 0.09, f0: 900, f1: 300, gain: 0.16 }); L.heard = { n, t: me.clock }; if (n === 1 && i === 1) me.asked = 8; };
   const anchorPt = () => (L.crumbs.length ? L.crumbs[L.crumbs.length - 1] : rail); L.anchor = anchorPt;
   function lineStep(dt) {
@@ -114,7 +114,7 @@ DW.def(function () {
     }
     let len = 0, q = rail; for (const c of C) { len += q.distanceTo(c); q = c; } len += q.distanceTo(tie); L.pay = clamp((len - L.len) / Math.max(dt, 1e-3), -1.5, 1.5) * 0.3 + L.pay * 0.7; L.len = len;
     // the end of it
-    if (len > L.max && me.mode === "swim") { const over = len - L.max; _a.copy(anchorPt()).sub(tie).normalize(); const vn = me.v.dot(_a); if (vn < 0) me.v.addScaledVector(_a, -vn); me.p.addScaledVector(_a, Math.min(over, 0.5) * ez(5, dt)); L.taut = 0.4; if (over > 9) L.cut("run"); }
+    if (len > L.max && me.mode === "swim") { const over = len - L.max; _a.copy(anchorPt()).sub(tie).normalize(); const vn = me.v.dot(_a); if (vn < 0) me.v.addScaledVector(_a, -vn); me.p.addScaledVector(_a, Math.min(over, 0.5) * ez(5, dt)); L.taut = 0.4; if (over > 9) L.cut(); }
     L.taut = Math.max(0, (L.taut || 0) - dt);
     // drawn: hanging a little in each reach, bellied by the current, twitched when it is pulled
     seg.length = 0; q = rail; let acc = 0; for (const c of C) { const d = q.distanceTo(c); seg.push(q, c, acc, d); acc += d; q = c; } seg.push(q, tie, acc, q.distanceTo(tie)); acc += q.distanceTo(tie); const tight = L.taut > 0 || me.hauled > 0 ? 0 : 1; DW.current(me.p.x, -2, me.p.z, _cu); let i = 0;
@@ -220,7 +220,7 @@ DW.def(function () {
     // legs: a flutter in the open, a frog kick indoors where a flutter would bury you in silt
     const frog = me.tight && !fast && !me.follow; neutral(); const amp = me.afloat && !mv ? 0.22 : mv || me.fast ? (fast ? 0.46 : 0.30) : 0.05, hz = fast ? 1.65 : mv ? 1.0 : 0.45; kickPh += dt * hz * 6.283 * (me.out ? 0 : 1); me.effort += ((me.go * (fast ? 1 : 0.42) + (item ? item.kg / 60 : 0) + (w ? w.effort || 0.3 : 0)) - me.effort) * ez(0.7, dt); me.co2 = c01(me.co2 + (me.effort > 0.75 ? 0.075 : -0.09) * dt);
     if (me.hang) { W[N.llx] = -0.25; W[N.rlx] = -0.12; W[N.lkx] = 0.5; W[N.rkx] = 0.35; W[N.lfx] = W[N.rfx] = 0.4; }
-    else if (frog && mv) { frogT = (frogT + dt * 0.62) % 1; const rec = sm(0.40, 0.72, frogT) * (1 - sm(0.76, 0.90, frogT)), sn = sm(0.74, 0.90, frogT) * (1 - sm(0.93, 1.0, frogT)); for (const e of [0, 1]) { const z = e ? -1 : 1; W[e ? N.rlx : N.llx] = -0.62 * rec + 0.05; W[e ? N.rlz : N.llz] = z * (0.42 * rec + 0.46 * sn); W[e ? N.rkx : N.lkx] = 0.12 + 1.5 * rec; W[e ? N.rfx : N.lfx] = 0.55 - 0.8 * rec; } if (frogT > 0.76 && !me.snap) { me.snap = true; } if (frogT < 0.5) me.snap = false; }
+    else if (frog && mv) { frogT = (frogT + dt * 0.62) % 1; const rec = sm(0.40, 0.72, frogT) * (1 - sm(0.76, 0.90, frogT)), sn = sm(0.74, 0.90, frogT) * (1 - sm(0.93, 1.0, frogT)); for (const e of [0, 1]) { const z = e ? -1 : 1; W[e ? N.rlx : N.llx] = -0.62 * rec + 0.05; W[e ? N.rlz : N.llz] = z * (0.42 * rec + 0.46 * sn); W[e ? N.rkx : N.lkx] = 0.12 + 1.5 * rec; W[e ? N.rfx : N.lfx] = 0.55 - 0.8 * rec; } }
     else { const bend = mv ? 0 : me.afloat ? 0.2 : 0.75; for (const e of [0, 1]) { const f = kickPh + e * Math.PI, sF = Math.sin(f); W[e ? N.rlx : N.llx] = -amp * sF - (mv ? 0.02 : 0.10) - (w ? 0.25 : 0); W[e ? N.rkx : N.lkx] = 0.12 + bend * 0.9 + (w ? 0.5 : 0) + amp * 1.5 * Math.max(0, Math.cos(f + 0.5)); W[e ? N.rfx : N.lfx] = 0.42 + 0.7 * amp * Math.cos(f); W[e ? N.rlz : N.llz] = (e ? -1 : 1) * (0.05 + (mv ? 0 : 0.10)); } }
     // fins near the bottom lift it; so does backing into a corner of a cabin
     siltT -= dt * (0.25 + me.go) * (fast ? 2 : 1); if (siltT <= 0 && me.go > 0.1) { siltT = 0.55; _b.copy(p).addScaledVector(axis, -1.25); const low = _b.y - DW.bedY(_b.x, _b.z), fl = me.wreck ? DW.ray(_b.x, _b.y, _b.z, 0, -1, 0, 1.4) : 9, h = Math.min(low, fl); if (h < 1.25) DW.silt(_b.x, _b.y - h * 0.8, _b.z, (fast ? 1.1 : frog ? 0.22 : 0.55) * (1.25 - h)); if (fast) S.hiss({ bus: "wet", dur: 0.3, f0: 260, f1: 140, gain: 0.05, at: 0.4 }); }
@@ -259,7 +259,6 @@ DW.def(function () {
     const grip = (s, p) => { if (rig["_dw" + s] !== p) { rig["_dw" + s] = p; if (rig.setHandPose) rig.setHandPose(s, p); } }; grip("left", w || me.hang || me.carry || me.tug || me.follow > 0 || B.winch.held ? "fist" : "relaxed"); grip("right", lampM.visible || w ? "fist" : "relaxed");
   }
   me.handPoint = (out, s) => out.copy(me.hand[s || "l"]);
-  me.reachable = (q, r) => me.p.distanceTo(q) < r;
 
   // things worn that move with the head or the breath, after the pose is made
   const headRest = new THREE.Matrix4(), bodyRest = new THREE.Matrix4(), REST = { h: new THREE.Matrix4(), b: new THREE.Matrix4() }; let regIn = 0, maskOn = 0, finOn = 0;
@@ -267,11 +266,11 @@ DW.def(function () {
   const dress0 = me.dress; me.dress = function () { dress0(); rest(); readJ(); };
   function worn(dt) {
     headRest.multiplyMatrices(rig.head.matrixWorld, REST.h); bodyRest.multiplyMatrices(rig.body.matrixWorld, REST.b); const m = me.mode, on = m === "swim" || m === "roll" || m === "gunwale" && me.ready || m === "ladder" && me.t < 0.5 ? 1 : 0; regIn += (on - regIn) * ez(5, dt); maskOn += (on - maskOn) * ez(6, dt); me.head.set(0, 1.54, 0.09).applyMatrix4(headRest); me.eye = (me.eye || new V3()).set(0, 1.575, 0.075).applyMatrix4(headRest);
-    mask.rotation.x = -1.02 * (1 - maskOn); for (const f of fins) f.visible = finOn > 0.5; if (B.finRack) B.finRack.visible = finOn < 0.5;
+    if (m === "dock") finOn = 0; mask.rotation.x = -1.02 * (1 - maskOn); for (const f of fins) f.visible = finOn > 0.5; if (B.finRack) B.finRack.visible = finOn < 0.5;
     // the regulator: between the teeth, or hanging on its hose
     _a.set(0, 1.498, 0.118).applyMatrix4(headRest); _b.set(-0.07, 1.04, 0.19).applyMatrix4(bodyRest); _c.lerpVectors(_b, _a, regIn); _q.setFromRotationMatrix(headRest); _q2.setFromRotationMatrix(bodyRest); _q2.slerp(_q, regIn); _m.copy(g.matrixWorld).invert(); reg.position.copy(_c).applyMatrix4(_m); g.getWorldQuaternion(_q); reg.quaternion.copy(_q.invert().multiply(_q2));
     hose.show(true); const y1 = me.kit.tank === 1 ? 1.46 : 1.43; _a.set(-0.02, y1, -0.15).applyMatrix4(bodyRest); _b.set(-0.30, 1.42, -0.02).applyMatrix4(bodyRest); _d.set(-0.20, lerp(1.0, 1.44, regIn), 0.20).applyMatrix4(bodyRest); _e.set(-0.055, 0, 0.018).applyQuaternion(_q2).add(_c); hose.set((t, o) => { const u = 1 - t, a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t; o.x = a * _a.x + b * _b.x + c * _d.x + d * _e.x; o.y = a * _a.y + b * _b.y + c * _d.y + d * _e.y; o.z = a * _a.z + b * _b.z + c * _d.z + d * _e.z; }); hose.draw();
-    const air = clamp((me.mode === "swim" ? me.bcd / (1 + me.depth() / 10) : 2) / 11, 0, 1); wing.scale.x += (0.86 + 0.24 * air - wing.scale.x) * ez(4, dt); wing.scale.z = 0.8 + (wing.scale.x - 0.86) * 1.6; rig.body.scale.z = rig.body.scale.z || 1;
+    const air = clamp((me.mode === "swim" ? me.bcd / (1 + me.depth() / 10) : 2) / 11, 0, 1); wing.scale.x += (0.86 + 0.24 * air - wing.scale.x) * ez(4, dt); wing.scale.z = 0.8 + (wing.scale.x - 0.86) * 1.6;
     // the gauge turns to the eye
     gauge.updateWorldMatrix(true, false); _a.copy(CBZ.camera.position); if (camD > 0.9 && me.gauge < 0.4) _a.copy(me.eye); rig.low.la.worldToLocal(_a).sub(gauge.position); const want = Math.atan2(_a.x, _a.z); gauge.rotation.y += wrap(want - gauge.rotation.y) * ez(8, dt);
   }
@@ -287,7 +286,7 @@ DW.def(function () {
     g.position.lerpVectors(HP.from, HP.to, over); g.position.y += 0.20 * air - 0.10 * (dip + land); g.rotation.set(0, from.yaw + wrap(yaw - from.yaw) * sm(0, 0.35, t), 0, "YXZ"); rig.model.rotation.y *= 1 - ez(8, dt); axis.set(0, 1, 0); me.p.set(g.position.x, g.position.y + 1.15, g.position.z); me.wet = me.inside = me.overhead = me.tight = false; if (t > 0.70 && !HP.hit) { HP.hit = true; S.thud(me.p, 0.3, "air"); if (HP.boat && CBZ.hullHeelImpulse) CBZ.hullHeelImpulse(B.rec, 0.8, { x: Math.sign(HP.x || 1), z: 0, from: "step", dur: 0.2 }); }
     if (t >= 1) { HP.hit = false; me.b.x = HP.x; me.b.y = HP.y; me.b.z = HP.z; me.byaw = HP.yaw; me.mode = HP.mode; me.t = 0; }
   }
-  const deck = { floor: (x, z, y) => B.floorAt(x, z, y, 0.12), block: (p, r) => B.blockWalk(p, r), W: (x, y, z, o) => B.W(x, y, z, o), yaw: () => B.rec.heading, tilt: 1 }; me.ground = deck; me.deckGround = deck;
+  const deck = { floor: (x, z, y) => B.floorAt(x, z, y, 0.12), block: (p, r) => B.blockWalk(p, r), W: (x, y, z, o) => B.W(x, y, z, o), yaw: () => B.rec.heading, tilt: 1 }; me.ground = deck;
   function walk(dt, I, G) {
     const b = me.b, loc = me.yaw - G.yaw(), run = I.fast ? 1 : 0, tired = 1 - 0.25 * me.bends; let mx = Math.sin(loc) * I.my - Math.cos(loc) * I.mx, mz = Math.cos(loc) * I.my + Math.sin(loc) * I.mx; const l = Math.min(1, Math.hypot(mx, mz)); const sp = l * (run ? 2.6 : 1.45) * tired, tx = l > 0.05 ? mx / Math.hypot(mx, mz) * sp : 0, tz = l > 0.05 ? mz / Math.hypot(mx, mz) * sp : 0;
     me.wx = (me.wx || 0) + (tx - (me.wx || 0)) * ez(8, dt); me.wz = (me.wz || 0) + (tz - (me.wz || 0)) * ez(8, dt); const nx = b.x + me.wx * dt, nz = b.z + me.wz * dt; _f.set(nx, b.y, nz); G.block(_f, 0.24); let f = G.floor(_f.x, _f.z, b.y); if (f > -5) { b.x = _f.x; b.z = _f.z; } else { f = G.floor(_f.x, b.z, b.y); if (f > -5) b.x = _f.x; else { f = G.floor(b.x, _f.z, b.y); if (f > -5) b.z = _f.z; else f = b.y; } }
@@ -337,8 +336,8 @@ DW.def(function () {
     const slow = 1 + 0.35 * (me.kit.tank === 2) + 0.4 * me.shiver + 0.5 * me.bends; const t = me.t = me.t - dt + dt / slow, x = me.side || 1.05; if (!me.lad) { me.lad = B.L(me.p, new V3()); me.ladY = me.byaw - B.rec.heading; S.splash(me.p, 0.35); } neutral();
     const a = sm(0, 0.7, t), c = sm(0.7, 3.0, t), o = sm(3.0, 3.9, t), step = clamp((t - 0.7) / 2.3, 0, 1) * 4, s = Math.sin(step * Math.PI), fy = lerp(-1.55, 0.28, c), px = lerp(me.lad.x, x, a), pz = lerp(lerp(me.lad.z, -7.18, a), -5.55, o), py = lerp(lerp(me.lad.y - 1.05, fy, a), 0.60, o);
     const lift = Math.max(0, s), low = Math.max(0, -s); if (o <= 0) { W[N.llx] = -0.35 - 0.75 * lift; W[N.lkx] = 0.55 + 0.75 * lift; W[N.rlx] = -0.35 - 0.75 * low; W[N.rkx] = 0.55 + 0.75 * low; W[N.bx] = 0.28; W[N.nx] = -0.45; } else { const q = Math.sin(o * Math.PI); W[N.llx] = -0.9 * q; W[N.lkx] = 1.1 * q; W[N.rlx] = 0.15 * q; W[N.bx] = 0.45 * q; }
-    pose(dt, 9); g.rotation.set(lerp(1.5708 - me.climb, 0, a), B.rec.heading + me.ladY * (1 - a) + 0, 0, "YXZ"); rig.model.rotation.y *= 1 - ez(8, dt); B.W(px, py, pz, _a); g.position.copy(_a); me.p.set(_a.x, _a.y + 1.15, _a.z); axis.set(0, 1, 0); if (t > 0.45 && finOn > 0.5) { finOn = 0; }
-    if (o < 0.6) { const h = 0.28 - 0.0, up = c * 0.95; for (const e of [-1, 1]) { const alt = (e > 0 ? lift : low) * 0.16; B.W(x + e * 0.22, Math.min(h + up + 0.25 + alt - 0.2, 1.35), -6.80 + 0.35 * c, _b); me.reach(e > 0 ? "l" : "r", _b.x, _b.y, _b.z, a); } }
+    pose(dt, 9); g.rotation.set(lerp(1.5708 - me.climb, 0, a), B.rec.heading + me.ladY * (1 - a), 0, "YXZ"); rig.model.rotation.y *= 1 - ez(8, dt); B.W(px, py, pz, _a); g.position.copy(_a); me.p.set(_a.x, _a.y + 1.15, _a.z); axis.set(0, 1, 0); if (t > 0.45 && finOn > 0.5) { finOn = 0; }
+    if (o < 0.6) { const up = c * 0.95; for (const e of [-1, 1]) { const alt = (e > 0 ? lift : low) * 0.16; B.W(x + e * 0.22, Math.min(up + 0.33 + alt, 1.35), -6.80 + 0.35 * c, _b); me.reach(e > 0 ? "l" : "r", _b.x, _b.y, _b.z, a); } }
     if (Math.random() < dt * 24 * (1 - o)) DW.puff(me.p.x + (Math.random() - 0.5) * 0.5, me.p.y - 0.4 + Math.random() * 0.4, me.p.z + (Math.random() - 0.5) * 0.4, { air: true, gravity: 9.8, size: 0.025, life: 0.6, alpha: 0.6, hex: 0xdfeef0, vy: 0 });
     if (o >= 1) { me.lad = null; me.b.x = x; me.b.y = 0.6; me.b.z = -5.55; me.byaw = 0; me.to("deck"); me.ready = false; L.off(); me.wet = false; S.thud(me.p, 0.4, "air"); if (DW.onBoard) DW.onBoard(); }
   }
@@ -378,7 +377,6 @@ DW.def(function () {
     _d.copy(eye).add(_c); C.up.set(0, 1, 0); if (me.vertigo > 0 || me.out) { const r = me.out ? 0.6 * c01(me.outT / 2) : Math.sin(c * 1.9) * 0.55 * c01(me.vertigo / 5); C.up.addScaledVector(R, r); } C.lookAt(_d); const fov = m === "helm" ? 62 : lerp(68, 76, f) - (me.gauge > 0.5 ? 14 : 0) + (me.fast ? 3 : 0); shX += (fov - shX) * ez(5, dt); if (Math.abs(C.fov - shX) > 0.05) { C.fov = shX; C.updateProjectionMatrix(); } C.updateMatrixWorld(true); if (CBZ.player) CBZ.player.pos.copy(p);
     const hide = f > 0.55 || C.position.distanceTo(e) < 0.34; rig.neck.visible = !hide; reg.visible = !hide; hose.mesh.visible = !hide;
   }
-  me.camera = camera;
 
   // ---- one step of all of it --------------------------------------------------------------------------------
   me.clock = 0; let heartT = 0;

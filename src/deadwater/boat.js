@@ -17,7 +17,7 @@ DW.def(function () {
   const group = CBZ.marineHulls.build(KEY); group.name = "dw-boat"; group.rotation.order = "YXZ"; scene.add(group); group.updateMatrixWorld(true);
   const rec = { pos: new V3(), group, heading: 0, v: 0, vx: 0, vz: 0, _hullSpec: spec, player: false };
   const B = DW.boat = { rec, group, plan, hull: 1, water: 0, leak: 0, sunk: false, cargo: [], small: [], under: false, throttle: 0, steer: 0, ahead: 0 };
-  const inv = new THREE.Matrix4(), _a = new V3(), _b = new V3(), _d = new V3(), _cu = { x: 0, y: 0, z: 0 };
+  const inv = new THREE.Matrix4(), _a = new V3(), _d = new V3(), _cu = { x: 0, y: 0, z: 0 };
   B.W = (x, y, z, out) => (out || new V3()).set(x, y, z).applyMatrix4(group.matrixWorld);
   B.L = (p, out) => (out || new V3()).copy(p).applyMatrix4(inv);
   B.dist = (p) => Math.hypot(p.x - rec.pos.x, p.z - rec.pos.z);
@@ -63,7 +63,7 @@ DW.def(function () {
   }
 
   // ---- lines ------------------------------------------------------------------------
-  const rode = new DW.Rope(26, 0.022, 0xb9b39c, { sides: 5 }), down = new DW.Rope(24, 0.018, 0xd9c35a, { sides: 5 }), wire = new DW.Rope(22, 0.012, 0x7d8386, { sides: 4 }); B.wireRope = wire;
+  const rode = new DW.Rope(26, 0.022, 0xb9b39c, { sides: 5 }), down = new DW.Rope(24, 0.018, 0xd9c35a, { sides: 5 }), wire = new DW.Rope(22, 0.012, 0x7d8386, { sides: 4 });
   const bow = new V3(), sheave = new V3(); let swing = 0;
   B.anchor = { on: false, x: 0, y: 0, z: 0, scope: 0, bite: 0, drag: 0, load: 0 };
   B.shot = { on: false, x: 0, y: 0, z: 0, top: 0, hang: 5 };
@@ -151,13 +151,15 @@ DW.def(function () {
     if (tight && !it.lifted) { hookMesh.rotation.z = Math.sin(performance.now() * 0.05) * 0.03; }
   }
   const SLOTS = [[-0.52, -4.35], [-0.52, -3.1], [-0.52, -1.85], [-0.52, -0.6], [0.55, -3.7], [0.55, -2.2]];
-  B.land = function (it) { const i = SLOTS.findIndex((s, k) => !B.cargo.some((c) => c.slot === k)); N.item = null; N.state = "in"; N.quiet = true; it.hook = false; it.state = "deck"; it.slot = i < 0 ? 0 : i; B.cargo.push(it); it.swing = 0; it.from = B.L(it.p, new V3()); scene.remove(it.mesh); group.add(it.mesh); DW.snd.splash(it.p, 0.4); for (let k = 0; k < 14; k++) DW.puff(it.p.x + (Math.random() - 0.5), it.p.y - 0.3, it.p.z + (Math.random() - 0.5), { air: true, size: 0.1, life: 0.6, alpha: 0.4, gravity: 9, hex: 0xcfe2e6, vy: -0.5 }); if (DW.onAboard) DW.onAboard(it); };
+  // an empty place on the boards, or on top of the lowest stack
+  const stackY = (k) => { let h = 0; for (const c of B.cargo) if (!c.small && c.slot === k) h += c.low * 2; return h; };
+  B.land = function (it) { let i = 0; for (let k = 1; k < SLOTS.length; k++) if (stackY(k) < stackY(i) - 0.01) i = k; it.up = stackY(i); it.small = false; N.item = null; N.state = "in"; N.quiet = true; it.hook = false; it.state = "deck"; it.slot = i; B.cargo.push(it); it.swing = 0; it.from = B.L(it.p, new V3()); scene.remove(it.mesh); group.add(it.mesh); DW.snd.splash(it.p, 0.4); for (let k = 0; k < 14; k++) DW.puff(it.p.x + (Math.random() - 0.5), it.p.y - 0.3, it.p.z + (Math.random() - 0.5), { air: true, size: 0.1, life: 0.6, alpha: 0.4, gravity: 9, hex: 0xcfe2e6, vy: -0.5 }); if (DW.onAboard) DW.onAboard(it); };
   // a small thing handed over the side
   B.stow = function (it) { it.state = "deck"; it.small = true; B.cargo.push(it); it.swing = 0; const n = B.cargo.filter((c) => c.small).length - 1; it.at = [n % 2 ? 0.86 : -0.9, -0.3 - (n % 7) * 0.62]; scene.remove(it.mesh); it.from = B.L(it.p, new V3()); group.add(it.mesh); if (DW.onAboard) DW.onAboard(it); };
   function cargoStep(dt) {
     for (const it of B.cargo) {
-      const s = it.small ? it.at : SLOTS[it.slot], y = 0.6 + it.low; if (it.swing < 1) { const was = it.swing; it.swing = Math.min(1, it.swing + dt / (it.small ? 1.5 : 3.4)); const k = sm(it.small ? 0.22 : 0, it.small ? 0.8 : 0.62, it.swing), d = sm(0.55, 1, it.swing), hi = Math.max(it.from.y, it.small ? 1.35 : 1.5), up = sm(0, it.small ? 0.35 : 0.2, it.swing), sway = Math.sin(it.swing * 14) * 0.10 * (1 - it.swing); it.mesh.position.set(lerp(it.from.x, s[0], k) + sway, lerp(lerp(it.from.y, hi, up), y, d) + (it.small ? 0 : 0.5 * Math.sin(k * 3.14)), lerp(it.from.z, s[1], k)); it.mesh.rotation.set(0, lerp(it.mesh.rotation.y, it.small ? s[1] * 2 : 0.2, 0.05), sway * 0.6); if (was < 1 && it.swing >= 1) { B.W(s[0], y, s[1], _a); DW.snd.thud(_a, Math.min(1, 0.25 + it.kg / 400), "air"); if (it.kg > 60 && CBZ.hullHeelImpulse) CBZ.hullHeelImpulse(rec, it.kg * 0.02, { x: s[0], z: 0, from: "cargo", dur: 0.3 }); } }
-      B.L(it.p, _b); B.W(it.mesh.position.x, it.mesh.position.y, it.mesh.position.z, it.p);
+      const s = it.small ? it.at : SLOTS[it.slot], y = 0.6 + it.low + (it.small ? 0 : it.up); if (it.swing < 1) { const was = it.swing; it.swing = Math.min(1, it.swing + dt / (it.small ? 1.5 : 3.4)); const k = sm(it.small ? 0.22 : 0, it.small ? 0.8 : 0.62, it.swing), d = sm(0.55, 1, it.swing), hi = Math.max(it.from.y, it.small ? 1.35 : 1.5), up = sm(0, it.small ? 0.35 : 0.2, it.swing), sway = Math.sin(it.swing * 14) * 0.10 * (1 - it.swing); it.mesh.position.set(lerp(it.from.x, s[0], k) + sway, lerp(lerp(it.from.y, hi, up), y, d) + (it.small ? 0 : 0.5 * Math.sin(k * 3.14)), lerp(it.from.z, s[1], k)); it.mesh.rotation.set(0, lerp(it.mesh.rotation.y, it.small ? s[1] * 2 : 0.2, 0.05), sway * 0.6); if (was < 1 && it.swing >= 1) { B.W(s[0], y, s[1], _a); DW.snd.thud(_a, Math.min(1, 0.25 + it.kg / 400), "air"); if (it.kg > 60 && CBZ.hullHeelImpulse) CBZ.hullHeelImpulse(rec, it.kg * 0.02, { x: s[0], z: 0, from: "cargo", dur: 0.3 }); } }
+      B.W(it.mesh.position.x, it.mesh.position.y, it.mesh.position.z, it.p);
     }
   }
 
