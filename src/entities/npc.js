@@ -50,7 +50,6 @@
       behavior: opts.behavior || null,    // TEMPERAMENT (random if absent)
       forceNeutral: !!opts.forceNeutral,  // stay unaffiliated (a "loner")
       region: opts.region,            // [minX,maxX,minZ,maxZ] wander box
-      unit: opts.unit || null,        // the housing unit he lives in, when it is not the wing or the dorm
       target: new THREE.Vector3(opts.pos[0], 0, opts.pos[1]),
       pause: 0, speed: opts.speed || 2.2, bribed: 0,
       data: opts.data,
@@ -167,7 +166,6 @@
     }
     const L = n._lvl;                  // a stair route's corner (systems/navgrid.js)
     if (L && L.pts && L.i < L.pts.length - 1) return true;
-    if (n._life && n._life.leg) return true;      // in a file on the move (systems/prisonmove.js)
     const S = n._nav;
     if (S && S.pts && S.gx != null && CBZ.prisonNav && CBZ.prisonNav.owns(n)) {
       return Math.hypot(t.x - S.gx, t.z - S.gz) > 0.3;
@@ -756,21 +754,11 @@
     const BEH = ["defensive", "hothead", "opportunist", "pacifist", "predator", "bully", "protector", "unpredictable", "defensive", "pacifist"];
     // the crowd's faces come from the heritage catalogue (weighted), not from
     // two independent colour pools — see entities/heritage.js.
-    // open spawn boxes: north yard + south block (avoid the cell block z<-8)
-    // open spawn boxes: the two yards, and (2026-09-05) the ring's rooms and
-    // corridors, so the half of the map that had no bodies has bodies
-    // A NAMED BODY MUSTERS ON FOOT, so it spawns where it can walk to its bunk
-    // without a grille in the way: the two yards, or Housing Unit B and the
-    // corridor pocket outside it (world/corridors.js). The ring's rooms are
-    // the AMBIENT crowd's (entities/ambientstate.js), which travels by portal.
-    // (Unit B's men used to be strewn over the unit and two stretches of corridor
-    // outside it, each with a 14 m patch that ran through walls and a locked
-    // door: nobody lives in a corridor. The whole unit is their patch, and the
-    // yard call takes them down that corridor together: systems/prisonmove.js.)
-    const ZONES = [[-28, 28, -6, 50], [-42, 42, 56, 124], [-41, -30, -106, -78.5]];
+    // the two yards the wing and the dorm walk out to. Unit B's men are the
+    // ambient tier's, with a day of their own (systems/unitb.js).
+    const ZONES = [[-28, 28, -6, 50], [-42, 42, 56, 124]];
     for (let i = 0; i < count; i++) {
-      // 55% in the two old yards, the rest in Housing Unit B
-      const z = rr() < 0.55 ? ZONES[rr() < 0.42 ? 0 : 1] : ZONES[2], inB = z === ZONES[2];
+      const z = ZONES[rr() < 0.42 ? 0 : 1];
       let x = 0, zz = 0;
       // stood on floor, not in a wall or a table (each man used to take the one roll he got)
       for (let k = 0; k < 14; k++) {
@@ -779,7 +767,7 @@
         if (targetClear(x, zz, 0.6)) break;
       }
       makeNpc({
-        pos: [x, zz], region: inB ? ZONES[2].slice() : [x - 7, x + 7, zz - 7, zz + 7], unit: inB ? "B" : null, role: "inmate",
+        pos: [x, zz], region: [x - 7, x + 7, zz - 7, zz + 7], role: "inmate",
         speed: 1.5 + rr() * 1.6, forceNeutral: rr() < 0.72, behavior: BEH[(rr() * BEH.length) | 0],
         tagText: "Inmate", tagColor: "#cfe9ff",
         skin: crowdLook(rr),

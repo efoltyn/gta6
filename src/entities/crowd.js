@@ -17,6 +17,8 @@
   const CBZ = window.CBZ, S = CBZ.ambient;
   if (!CBZ || !S || !S.total || !THREE.InstancedMesh || !THREE.Points) return;
 
+  // what each of these men is doing with his day: systems/unitb.js
+  const U = CBZ.unitB || null;
   const TOTAL = S.total, RIG_CAP = S.rigCapacity, FIXED = 1 / 20;
   const ACT = S.ACTIVITY || { WALK: 0, STAND: 1, SOCIAL: 2, ACTION: 3, FIGHT: 4, FLEE: 5 };
   const ROLE_NAMES = ["drifter", "runner", "lookout", "enforcer", "trader", "mediator"];
@@ -177,7 +179,7 @@
     a.playerGrudge = (S.grudge[id] || 0) / 32;
     a.ratings.fighting = 28 + (S.nerve[id] || 50) * 0.45; a.ratings.toughness = 30 + (S.nerve[id] || 50) * 0.4;
     a._intimidInit = false; a.hasGun = undefined; a.intimidMode = null; a.poseHandsUp = false; a.poseAimBack = false;
-    a.aiState = "wander"; a.foe = null;
+    a.aiState = "wander"; a.foe = null; a.state = "walk"; S.posed[id] = 0;
     a.loadout = { cigs: S.cigs[id], items: S.item[id] ? [S.itemName(id)] : [] };
     if (CBZ.econ && CBZ.econ.pickOffer && !a.data.offer) a.data.offer = CBZ.econ.pickOffer("goods");
     setRigSkin(rig, S.skin[id], S.hair[id]);
@@ -186,11 +188,15 @@
     rig.group.position.set(S.posX[id], 0, S.posZ[id]);
     rig.phase = S.phase[id];
     rig.group.visible = true;
+    if (U) U.met(id, a);                                   // (asleep: into his bunk)
   }
+  if (U) U.actorOf = function (id) { const r = rigOf[id]; return r >= 0 ? facePool[r].actor : null; };
   function freeRig(e) {
     const a = e.actor, id = e.id;
     if (id >= 0) {
-      if (!S.dead[id]) { S.posX[id] = a.group.position.x; S.posZ[id] = a.group.position.z; }
+      if (U) U.leave(id, a);
+      S.posed[id] = 0;
+      if (!S.dead[id] && !S.parked[id]) { S.posX[id] = a.group.position.x; S.posZ[id] = a.group.position.z; }
       S.grudge[id] = Math.max(S.grudge[id], Math.min(255, ((a.playerGrudge || 0) * 32) | 0));
       S.downT[id] = Math.max(S.downT[id], a.ko || 0);
       S.phase[id] = e.rig.phase;
@@ -297,6 +303,20 @@
         a.foe = activity === ACT.FIGHT && partnerRig >= 0 ? facePool[partnerRig].actor : null;
       }
       const frozen = !!a.intimidMode || a.ko > 0;     // held at gunpoint / knocked out -> crowd sim lets go
+      /* THE FURNITURE HAS HIM (CBZ.moves: sat, lying, or on the way down or
+         up). His place is where that put him, and this file only reads it. */
+      if (U && U.posed(a) && !(a.ko > 0)) {
+        const q = rig.group.position;
+        S.posed[id] = 1;
+        S.posX[id] = S.prevX[id] = q.x; S.posZ[id] = S.prevZ[id] = q.z; S.heading[id] = rig.group.rotation.y;
+        S.velX[id] = S.velZ[id] = 0; if (motors[id]) CBZ.moves.reset(motors[id], q);
+        if (frozen) U.up(a, false); else U.rest(id, a, dt);
+        if (!CBZ.moves.busy(a)) { U.read(id, a); CBZ.animChar(rig, 0, dt); }
+        rig.group.visible = shown(id);
+        continue;
+      }
+      if (S.posed[id]) { S.posed[id] = 0; S.posX[id] = S.prevX[id] = rig.group.position.x; S.posZ[id] = S.prevZ[id] = rig.group.position.z; }
+      rig.group.visible = shown(id);
       if (!frozen) {
         const mm = motors[id];
         // the rig's legs animate the ground the body covered (CBZ.moves' m.gs),
@@ -307,19 +327,11 @@
         const bob = moving ? Math.abs(Math.sin(S.phase[id])) * 0.035 : 0;
         rig.group.position.set(S.prevX[id] + (S.posX[id] - S.prevX[id]) * alpha, bob, S.prevZ[id] + (S.posZ[id] - S.prevZ[id]) * alpha);
         rig.group.rotation.y = S.heading[id];
-        if (CBZ.animChar) CBZ.animChar(rig, moving ? moveSpeed : 0, dt);
-        // The promoted actor uses the same readable in-place vocabulary as
-        // its instanced counterpart. These writes happen after animChar so a
-        // held inmate cannot silently fall back into the walk-cycle pose.
-        if (rig.parts && activity === ACT.ACTION) {
-          const sw = Math.sin(S.phase[id]) * 0.32;
-          if (rig.parts.la) rig.parts.la.rotation.x = -0.78 + sw;
-          if (rig.parts.ra) rig.parts.ra.rotation.x = -0.78 - sw;
-        } else if (rig.parts && activity === ACT.FIGHT) {
-          const sw = Math.sin(S.phase[id]);
-          if (rig.parts.la) rig.parts.la.rotation.x = -0.45 - Math.max(0, -sw) * 1.05;
-          if (rig.parts.ra) rig.parts.ra.rotation.x = -0.45 - Math.max(0, sw) * 1.05;
-        }
+        // past sixty metres a man is a few pixels tall: every third frame is plenty
+        const fx = S.posX[id] - p.x, fz = S.posZ[id] - p.z;
+        a._adt = (a._adt || 0) + dt;
+        if (CBZ.animChar && (fx * fx + fz * fz < 3600 || (frame + i) % 3 === 0)) { CBZ.animChar(rig, moving ? moveSpeed : 0, Math.min(0.1, a._adt)); a._adt = 0; }
+        if (U) U.body(id, a, dt);
       } else {
         if (a.intimidMode) {
           // held at gunpoint: turn to the muzzle at a man's rate, and leave the
@@ -331,6 +343,16 @@
         if (CBZ.animChar) CBZ.animChar(rig, 0, dt);
       }
     }
+  }
+
+  /* FOUR CONCRETE WALLS. Unit B has one door and no windows, so its men are only
+     drawn for a camera in it, at its door, or up in the air over the plan. */
+  const UB = CBZ.prisonUnitB || null;
+  function shown(id) {
+    if (!UB || S.zone[id] !== 0 || S.trip[id]) return true;
+    if (CBZ.simView && CBZ.simView.active) return true;
+    const c = CBZ.camera && CBZ.camera.position;
+    return !c || (c.x > UB.x0 - 6 && c.x < UB.x1 + 6 && c.z > UB.z0 - 3 && c.z < UB.z1 + 12);
   }
 
   function desiredRigs() {
@@ -366,7 +388,7 @@
     if (!force) {
       for (let slot = 0; slot < activeCount; slot++) {
         const id = activeId[slot];
-        if (S.dead[id] || S.parked[id]) continue;
+        if (S.dead[id]) continue;
         if (!seatSafe(S.posX[id], S.posZ[id])) { selected[id] = 1; pinned++; }
       }
     }
@@ -374,7 +396,6 @@
     let size = 0;
     for (let id = 0; id < TOTAL; id++) {
       if (S.dead[id]) continue;                         // killed inmates leave the live crowd
-      if (S.parked[id]) continue;                       // locked down in a cell → never selected
       if (!S.explicit[id]) S.materialize(id, simTime);
       if (selected[id]) continue;                       // pinned visible actor already owns a slot
       // A new analytical row may only become a real body off camera. Existing
@@ -406,6 +427,7 @@
       const head = cellHead.get(key); cellNext[slot] = head == null ? -1 : head; cellHead.set(key, slot);
     }
   }
+  const ELBOW = 0.68;                 // shoulder to shoulder; men stand this close, and walk this close
   function separate() {
     rebuildGrid();
     for (let slot = 0; slot < activeCount; slot++) {
@@ -416,12 +438,18 @@
         let otherSlot = cellHead.get((cx + 32768) * 65536 + (cz + 32768));
         while (otherSlot != null && otherSlot >= 0 && seen++ < 14) {
           const other = activeId[otherSlot];
-          if (otherSlot > slot) {
+          if (otherSlot > slot && !S.dead[id] && !S.dead[other]) {
             const dx = x - S.posX[other], dz = z - S.posZ[other], d2 = dx * dx + dz * dz;
+            if (d2 > 0.0001 && d2 < ELBOW * ELBOW) {
+              // the furniture's man, and the one down on the floor, do not budge
+              const d = Math.sqrt(d2), ma = S.posed[id] || S.downT[id] > 0 ? 0 : 1, mb = S.posed[other] || S.downT[other] > 0 ? 0 : 1;
+              if (ma + mb) {
+                const push = (ELBOW - d) / d * 0.6 / (ma + mb);
+                S.posX[id] += dx * push * ma; S.posZ[id] += dz * push * ma;
+                S.posX[other] -= dx * push * mb; S.posZ[other] -= dz * push * mb;
+              }
+            }
             if (d2 > 0.0001 && d2 < 1.55 * 1.55) {
-              const d = Math.sqrt(d2), push = (1.55 - d) / d * 0.7;
-              S.posX[id] += dx * push; S.posZ[id] += dz * push;
-              S.posX[other] -= dx * push; S.posZ[other] -= dz * push;
               if (S.panic[id] > S.panic[other] + 0.18) S.panic[other] = Math.max(S.panic[other], S.panic[id] * 0.82);
               else if (S.panic[other] > S.panic[id] + 0.18) S.panic[id] = Math.max(S.panic[id], S.panic[other] * 0.82);
             }
@@ -430,6 +458,8 @@
         }
       }
     }
+    // and nobody is elbowed into a wall
+    if (U) for (let slot = 0; slot < activeCount; slot++) { const id = activeId[slot]; if (!S.posed[id] && !S.dead[id]) U.keep(id, S.prevX[id], S.prevZ[id]); }
   }
 
   // A restrained close-crowd scuffle director. Rich named inmates already run
@@ -459,21 +489,22 @@
     clearActivity(id);
   }
   function startScuffle() {
-    if (!schedOn() || activeCount < 2 || _jailAct === 0 || _jailAct === 2 || _jailAct === 5) return false;
+    if (activeCount < 2 || !U || !U.calm()) return false;       // (men in a line, at the count or in bed keep their hands down)
     for (let s = 0; s < activeCount; s++) {
       const id = activeId[(s + (frame % activeCount)) % activeCount];
-      if (S.dead[id] || S.parked[id] || S.downT[id] > 0 || S.panic[id] > 0.2 || S.activity[id] === ACT.FIGHT) continue;
+      if (S.dead[id] || S.posed[id] || S.trip[id] || S.downT[id] > 0 || S.panic[id] > 0.2 || S.activity[id] === ACT.FIGHT) continue;
       if ((S.nerve[id] || 0) < 62 || S.idHash(id, (simTime / 16) | 0) > 0.28) continue;
       let best = -1, bd = 6.5 * 6.5;
       for (let t = 0; t < activeCount; t++) {
         const other = activeId[t];
-        if (other === id || S.zone[other] !== S.zone[id] || S.dead[other] || S.parked[other] || S.downT[other] > 0 || S.activity[other] === ACT.FIGHT) continue;
+        if (other === id || S.zone[other] !== S.zone[id] || S.dead[other] || S.posed[other] || S.trip[other] || S.downT[other] > 0 || S.activity[other] === ACT.FIGHT) continue;
         // Rival crews are the usual spark; a very reactive loner can also start it.
         if (S.faction[id] === S.faction[other] && (S.reactivity[id] || 0) < 210) continue;
         const dx = S.posX[other] - S.posX[id], dz = S.posZ[other] - S.posZ[id], d2 = dx * dx + dz * dz;
-        if (d2 > 1.8 * 1.8 && d2 < bd) { bd = d2; best = other; }
+        if (d2 > 0.8 * 0.8 && d2 < bd && U.sees(S.zone[id], S.posX[id], S.posZ[id], S.posX[other], S.posZ[other])) { bd = d2; best = other; }
       }
       if (best < 0) continue;
+      U.drop(id); U.drop(best);
       const dur = 4.5 + S.idHash(id + best, 0xB4A1) * 3.5;
       S.activity[id] = S.activity[best] = ACT.FIGHT;
       S.activityT[id] = S.activityT[best] = dur;
@@ -489,6 +520,7 @@
   function motorOf(id) { return motors[id] || (motors[id] = CBZ.moves.motor(null)); }
   const _cp = { x: 0, z: 0 };
   const CMV = { speed: 1.4, stop: 0.3, leg: false, face: null, strafe: false, vffX: 0, vffZ: 0, lod: 2, accel: 0 };
+  const away = { x: 0, z: 0 };
 
   function fixedStep(dt) {
     const player = CBZ.player, armed = CBZ.playerArmed && CBZ.playerArmed();
@@ -500,10 +532,8 @@
     for (let z = 0; z < flowTTL.length; z++) if (flowTTL[z] > 0) flowTTL[z] = Math.max(0, flowTTL[z] - dt);
     for (let slot = 0; slot < activeCount; slot++) {
       const id = activeId[slot], zoneId = S.zone[id], zone = S.zones[zoneId];
-      // locked down mid-selection (parked before chooseNearby's next sweep):
-      // frozen at the bunk — the zone clamp below would otherwise drag the
-      // cell-block position back into the yard rectangle in plain sight.
-      if (S.parked[id]) continue;
+      // sat, or in his bunk: the furniture has him (syncFaceRigs reads him back)
+      if (S.posed[id] || S.parked[id] || S.dead[id]) { S.prevX[id] = S.posX[id]; S.prevZ[id] = S.posZ[id]; continue; }
       if (S.contactCD[id] > 0) S.contactCD[id] = Math.max(0, S.contactCD[id] - dt);
       // a promoted agent that's held at gunpoint / KO'd / dead is owned by the
       // rig + the interaction systems — don't let the crowd sim drag it around.
@@ -520,7 +550,7 @@
       if (S.activityT[id] > 0) S.activityT[id] = Math.max(0, S.activityT[id] - dt);
       if (activity === ACT.FIGHT) {
         const other = S.partner[id];
-        if (other < 0 || other >= TOTAL || S.dead[other] || S.parked[other] || S.downT[other] > 0 || S.partner[other] !== id) {
+        if (other < 0 || other >= TOTAL || S.dead[other] || S.posed[other] || S.downT[other] > 0 || S.partner[other] !== id) {
           clearActivity(id); activity = ACT.WALK;
         } else if (S.activityT[id] <= 0) {
           resolveScuffle(id, other); activity = ACT.WALK;
@@ -533,44 +563,39 @@
           }
         }
       }
-      if (S.panic[id] > 0.45 && activity !== ACT.FIGHT) { activity = S.activity[id] = ACT.FLEE; }
+      if (S.panic[id] > 0.45 && activity !== ACT.FIGHT && !S.trip[id]) { if (activity !== ACT.FLEE) { if (U) U.drop(id); S.brainT[id] = 0; } activity = S.activity[id] = ACT.FLEE; }
       else if (activity === ACT.FLEE && S.panic[id] <= 0.08) { activity = S.activity[id] = ACT.WALK; }
 
       S.brainT[id] -= dt;
+      const O = CMV;
+      O.accel = 0;
       let dx = S.goalX[id] - S.posX[id], dz = S.goalZ[id] - S.posZ[id];
-      if (activity !== ACT.FIGHT && (S.brainT[id] <= 0 || dx * dx + dz * dz < 0.8)) {
-        // NPC_SCHEDULES: the daily regime proposes this hour's goal — a lap
-        // corner, a chow-line slot, a stand-circle spot, a wall post. A HELD
-        // post (jg 2) re-arms the same point on a short brain timer, so the
-        // body walks there once and then STANDS (velocity decays at the goal)
-        // instead of brownian-pacing. No proposal → the old wander.
-        const jg = jailGoal(id, tempPoint);
-        if (jg) {
-          S.goalX[id] = tempPoint.x; S.goalZ[id] = tempPoint.z;
-          S.brainT[id] = jg === 2 ? 2.5 + S.rnd(id) * 2 : 4 + S.rnd(id) * 4;
-          S.activity[id] = tempPoint.activity == null ? ACT.WALK : tempPoint.activity;
-          S.activityHeading[id] = tempPoint.heading || 0;
-          if (S.activity[id] !== ACT.FIGHT) S.partner[id] = -1;
-        } else {
-          S.randomPoint(id, S.zone[id], tempPoint);
-          S.goalX[id] = tempPoint.x; S.goalZ[id] = tempPoint.z; S.brainT[id] = 2.4 + S.rnd(id) * 5.6;
-          S.activity[id] = ACT.WALK; S.partner[id] = -1;
+      if (activity === ACT.FLEE) {
+        // away from it, somewhere he can see a clear run to
+        if (S.brainT[id] <= 0 || dx * dx + dz * dz < 1) {
+          let bv = -1e9;
+          for (let k = 0; k < 7; k++) {
+            S.randomPoint(id, zoneId, tempPoint);
+            const w = Math.hypot(tempPoint.x - player.pos.x, tempPoint.z - player.pos.z) - Math.hypot(tempPoint.x - S.posX[id], tempPoint.z - S.posZ[id]) * 0.35;
+            if (w > bv && (!U || U.sees(zoneId, S.posX[id], S.posZ[id], tempPoint.x, tempPoint.z))) { bv = w; away.x = tempPoint.x; away.z = tempPoint.z; }
+          }
+          if (bv > -1e9) { S.goalX[id] = away.x; S.goalZ[id] = away.z; }
+          S.brainT[id] = 2.5 + S.rnd(id) * 2;
         }
-        activity = S.activity[id];
-        dx = S.goalX[id] - S.posX[id]; dz = S.goalZ[id] - S.posZ[id];
+        O.speed = S.speed[id] * 1.9; O.stop = 0.4; O.leg = true; O.face = null; O.strafe = false;
+      } else if (activity !== ACT.FIGHT && !(U && U.drive(id, dt, O))) {
+        // (no day to live: a tool that built the crowd without the unit)
+        O.speed = 0; O.stop = 0.4; O.leg = false; O.face = null; O.strafe = false; S.goalX[id] = S.posX[id]; S.goalZ[id] = S.posZ[id];
       }
-      const held =(activity === ACT.STAND || activity === ACT.SOCIAL || activity === ACT.ACTION) && dx * dx + dz * dz < 0.9;
-      const fightingClose = activity === ACT.FIGHT && dx * dx + dz * dz < 1.75 * 1.75;
-      /* THE STEP (CBZ.moves, the cheap LOD path). This was a velocity
-         chasing its want at 1 - 0.001^dt and a heading lerped at the same
-         rate: at the 20 Hz fixed step that is 29% of the angle per tick, so a
-         man re-rolling his goal behind him spun round in two frames, walked
-         at full pace into his post and stopped dead on it. Now he gets the
-         layer every AI body gets: accel-limited velocity, a braking arrival
-         at a post, a bounded yaw. The crowd's own pushes (the player's
-         personal space, a zone flow, a scare from CBZ.alertCrowd) are
-         FEED-FORWARD velocity on top of where he is going. */
-      const M = CBZ.moves, m = motorOf(id), O = CMV;
+      activity = S.activity[id];
+      dx = S.goalX[id] - S.posX[id]; dz = S.goalZ[id] - S.posZ[id];
+      const fightingClose = activity === ACT.FIGHT && dx * dx + dz * dz < 0.95 * 0.95;
+      if (activity === ACT.FIGHT) { O.speed = fightingClose ? 0 : S.speed[id] * 1.3; O.stop = 0.85; O.leg = false; O.face = Math.atan2(dx, dz); O.strafe = true; }
+      /* THE STEP (CBZ.moves, the cheap LOD path): accel-limited velocity, a
+         braking arrival, a bounded yaw. The pushes of the world round him (your
+         shoulder, a zone flow, a scare from CBZ.alertCrowd) are FEED-FORWARD
+         velocity on top of where he is going. */
+      const M = CBZ.moves, m = motorOf(id);
       m.vx = S.velX[id]; m.vz = S.velZ[id];         // honour impulses (systems/humancontact.js)
       let ffX = S.avoidX[id], ffZ = S.avoidZ[id];
       if (flowTTL[zoneId] > 0) {
@@ -578,18 +603,13 @@
         ffZ += flowZ[zoneId] * flowStrength[zoneId];
       }
       const px = S.posX[id] - player.pos.x, pz = S.posZ[id] - player.pos.z, pd2 = px * px + pz * pz;
-      if (pd2 < 3.1 * 3.1 && pd2 > 0.0001) {
-        const pd = Math.sqrt(pd2), give = (3.1 - pd) / pd * 3.6;
+      // room for you to get by: a man walking or stood about gives half a pace. (It
+      // was three metres at eleven metres a second: a yard that parted like water.)
+      if (pd2 < 1.1 * 1.1 && pd2 > 0.0001 && activity !== ACT.FIGHT) {
+        const pd = Math.sqrt(pd2), give = (1.1 - pd) / pd * 1.7;
         ffX += px * give; ffZ += pz * give;
-        if (armed && pd < 6) S.panic[id] = Math.max(S.panic[id], 0.72);
       }
-      const panicMul = 1 + Math.min(1, S.panic[id]) * 1.18;
-      const posted = activity === ACT.STAND || activity === ACT.SOCIAL || activity === ACT.ACTION;
-      O.speed = fightingClose ? 0 : S.speed[id] * panicMul * (activity === ACT.FIGHT ? 1.25 : 1);
-      O.stop = posted ? 0.45 : activity === ACT.FIGHT ? 1.6 : 0.3;
-      O.leg = activity === ACT.WALK || activity === ACT.FLEE;   // a stroll re-rolls short of its spot: walk through it
-      O.face = held ? S.activityHeading[id] : fightingClose ? Math.atan2(dx, dz) : null;
-      O.strafe = O.face != null;                     // the last half metre into a post is a side-step
+      if (armed && pd2 < 3.1 * 3.1) S.panic[id] = Math.max(S.panic[id], 0.72);
       O.vffX = ffX; O.vffZ = ffZ;
       O.lod = ri >= 0 ? 1 : 2;
       _cp.x = S.posX[id]; _cp.z = S.posZ[id];
@@ -599,8 +619,8 @@
       S.heading[id] = m.yaw;
       if (CBZ.humanContact) CBZ.humanContact.resolveAmbientPlayer(S, id, dt);
       if (S.downT[id] > 0 && ri >= 0) facePool[ri].actor.ko = Math.max(facePool[ri].actor.ko || 0, S.downT[id]);
-      S.posX[id] = Math.max(zone.x0, Math.min(zone.x1, S.posX[id]));
-      S.posZ[id] = Math.max(zone.z0, Math.min(zone.z1, S.posZ[id]));
+      if (U) U.keep(id, S.prevX[id], S.prevZ[id]);
+      else { S.posX[id] = Math.max(zone.x0, Math.min(zone.x1, S.posX[id])); S.posZ[id] = Math.max(zone.z0, Math.min(zone.z1, S.posZ[id])); }
       S.updateDensityCell(id);
       const moveSpeed = m.gs;
       if (activity === ACT.FIGHT || activity === ACT.ACTION) S.phase[id] += dt * (activity === ACT.FIGHT ? 8.5 : 3.2);
@@ -762,23 +782,6 @@
     societyWorker.postMessage({ type: "init", count: TOTAL, visible: activeCount, positions: first.positions, sharedPositionBuffers: S.sharedPositionBuffers, sharedPositionMeta: S.sharedPositionMeta, sharedIndex: first.sharedIndex, roles: S.role, factions: S.faction, nerve: S.nerve, empathy: S.empathy, greed: S.greed, facts: S.facts }, transfer);
   } catch (_) { societyWorker = null; }
 
-  // ============================================================
-  // NPC_SCHEDULES — the jail's DAILY REGIME (owner: "mobs of npcs especially
-  // in jail doing nothing… at night they should almost all be in bed").
-  // Simple math only: the hour comes off the canonical sun (S.jailHour), the
-  // regime is a 6-slot table (S.jailAct), and every agent's part in it is a
-  // pure hash of its id — no pathfinding. The compact typed activity fields
-  // in ambientstate.js let a post mean stand/talk/work instead of "arrive,
-  // immediately pick another random destination".
-  //   07-09 yard laps   09-12 stand-circles   12-13 chow line
-  //   13-18 mixed (circles / wall posts / wander)   18-21 wind-down
-  //   21-07 LOCKDOWN — ~85% march to the cells (parked, staggered), the
-  //   night-owl slice stays out. Dawn marches them back. Headcount unchanged.
-  // ============================================================
-  let _jailAct = 3, _schedAcc = 9, _lockOn = false, _lockStart = -1e9;
-  const LOCK_FRAC = 0.85;          // share of the crowd that beds down at night
-  const MARCH_WIN = 18;            // sim-seconds over which the march staggers
-  function schedOn() { return !!(CBZ.CONFIG && CBZ.CONFIG.NPC_SCHEDULES); }
   // may a body (dis)appear at (x,z) right now? Rejects close-and-on-camera
   // and anything inside peripheral range — mirrors city/crowd.js placeSafe.
   function seatSafe(x, z) {
@@ -791,96 +794,13 @@
     const yaw = (CBZ.cam ? CBZ.cam.yaw : 0), rd = Math.sqrt(d2) || 1;
     return ((rx / rd) * -Math.sin(yaw) + (rz / rd) * -Math.cos(yaw)) < 0.35;
   }
-  // this hour's goal for one agent. Returns 0 = no proposal (wander),
-  // 1 = far waypoint (lap corner), 2 = HELD post (queue/circle/wall).
-  function jailGoal(id, out) {
-    if (!schedOn()) return 0;
-    const act = _jailAct, zn = S.zones[S.zone[id]];
-    out.activity = ACT.WALK;
-    out.heading = S.heading[id];
-    if (act === 0) {               // morning laps: corner-to-corner circuits
-      const k = ((S.idHash(id, 0x2C0) * 4) | 0) + ((simTime / 30) | 0) & 3;
-      out.x = (k === 1 || k === 2) ? zn.x1 - 3 : zn.x0 + 3;
-      out.z = k >= 2 ? zn.z1 - 3 : zn.z0 + 3;
-      return 1;
-    }
-    if (act === 2 && S.zone[id] === 0 && (id & 3) === 0) {
-      // CHOW LINE: two columns along the mess hall's east wall (room is
-      // x[-29,-19] z[6,22]; the line forms OUTSIDE it at x≈-18, clear of the
-      // walls — the mass sim has no collider pass, so posts stay in the open).
-      const k = (id >> 2) % 26;
-      out.x = -18.1 + (k >= 13 ? 0.9 : 0);
-      out.z = 6.8 + (k % 13) * 1.6;
-      out.activity = ACT.ACTION;             // eat / lean over a tray in place
-      out.heading = Math.PI / 2;
-      return 2;
-    }
-    if (act === 1 || act === 3 || act === 4) {
-      const r = S.idHash(id, 0x2C4);
-      const socialCut = act === 4 ? 0.35 : 0.45;
-      const postCut = act === 4 ? 0.64 : 0.70;
-      const actionCut = act === 4 ? 0.82 : 0.84;
-      if (r < socialCut) {          // stand-circles: knots of small talk
-        const grp = (id % 10) + S.zone[id] * 16;
-        const cx = zn.x0 + 4 + S.idHash(grp, 0x2C1) * (zn.x1 - zn.x0 - 8);
-        const cz = zn.z0 + 4 + S.idHash(grp, 0x2C2) * (zn.z1 - zn.z0 - 8);
-        const a = S.idHash(id, 0x2C3) * Math.PI * 2;
-        out.x = cx + Math.cos(a) * 1.6; out.z = cz + Math.sin(a) * 1.6;
-        out.activity = ACT.SOCIAL;
-        out.heading = Math.atan2(cx - out.x, cz - out.z); // face the conversation
-        return 2;
-      }
-      if (r < postCut) {            // posted up along the west wall
-        const rows = Math.max(4, ((zn.z1 - zn.z0 - 4) / 1.5) | 0);
-        out.x = zn.x0 + 0.9;
-        out.z = zn.z0 + 2 + (id % rows) * 1.5;
-        out.activity = ACT.STAND;
-        out.heading = Math.PI / 2;  // look into the yard, not through the wall
-        return 2;
-      }
-      if (r < actionCut) {          // pushups / stretching / tending a work spot
-        const col = id % 5, row = ((id / 5) | 0) % 4;
-        out.x = zn.x0 + 5 + col * Math.max(2.2, (zn.x1 - zn.x0 - 10) / 5);
-        out.z = zn.z0 + 5 + row * Math.max(2.4, (zn.z1 - zn.z0 - 10) / 4);
-        out.activity = ACT.ACTION;
-        out.heading = (id & 1) ? 0 : Math.PI;
-        return 2;
-      }
-      return 0;                    // the rest wander — yard texture
-    }
-    return 0;                      // wind-down / lockdown leftovers: wander
-  }
-  // ~2Hz: advance the regime + run the staggered lockdown march in/out.
-  function jailRegimeTick() {
-    _jailAct = S.jailAct(S.jailHour());
-    const lock = _jailAct === 5;
-    if (lock !== _lockOn) { _lockOn = lock; _lockStart = simTime; }
-    for (let id = 0; id < TOTAL; id++) {
-      if (S.dead[id]) continue;
-      const delay = S.idHash(id, 0x1A11) * MARCH_WIN;
-      if (lock) {
-        if (S.parked[id]) continue;
-        if (S.idHash(id, 0x1A12) >= LOCK_FRAC) continue;   // night owls stay out
-        if (simTime - _lockStart < delay) continue;        // staggered lights-out
-        if (rigOf[id] >= 0) continue;                      // a real face-rig never blinks out
-        if (S.downT[id] > 0) continue;                     // KO'd bodies stay where they fell
-        if (!seatSafe(S.posX[id], S.posZ[id])) continue;   // never vanish on camera
-        S.park(id);
-      } else if (S.parked[id]) {
-        if (simTime - _lockStart < delay) continue;        // staggered march-out
-        S.randomPoint(id, S.zone[id], tempPoint);
-        if (!seatSafe(tempPoint.x, tempPoint.z)) continue; // seat in view → retry next tick
-        S.unpark(id, simTime, tempPoint.x, tempPoint.z);
-      }
-    }
-  }
 
   // Browser-test/read-only instrumentation for the exact failure this regime
   // fixes. Consumers can verify that the active jail contains held posts,
   // conversations, activities and bounded fights instead of inferring life
   // from a screenshot or merely counting bodies.
   CBZ.jailCrowdActivityStats = function () {
-    const out = { walk: 0, stand: 0, socialize: 0, action: 0, fight: 0, flee: 0, parked: 0, down: 0, active: activeCount, regime: _jailAct };
+    const out = { walk: 0, stand: 0, socialize: 0, action: 0, fight: 0, flee: 0, parked: 0, down: 0, active: activeCount, regime: U ? U.part() : null };
     for (let id = 0; id < TOTAL; id++) {
       if (S.dead[id]) continue;
       if (S.parked[id]) { out.parked++; continue; }
@@ -910,9 +830,7 @@
       const t0 = performance.now();
       simTime += dt * ((CBZ.simView && CBZ.simView.active) ? Math.min(16, societyStats.timeScale || 1) : 1);
       S.clock = simTime;
-      // the jail's daily regime — cheap (140 hash compares, 2Hz), runs even in
-      // overview so the sped-up sim shows the lockdown/march like everything else
-      if (schedOn()) { _schedAcc += dt; if (_schedAcc >= 0.5) { _schedAcc = 0; jailRegimeTick(); } }
+      if (U) U.tick(dt);
       if (!societyOverview) {
         selectAcc += dt; chooseNearby(false);
         fixedAcc = Math.min(FIXED * 3, fixedAcc + dt);
@@ -937,6 +855,7 @@
     freeAllRigs();                          // hand back all face-rigs
     if (S.respawnAll) S.respawnAll();       // revive the killed + re-roll pockets
     for (let slot = 0; slot < activeCount; slot++) { const id = activeId[slot]; S.demote(id, simTime); slotOf[id] = -1; }
+    if (U) U.reset();                       // every man where this hour has him
     activeCount = 0; selectAcc = 99; fixedAcc = societyAcc = 0; chooseNearby(true); refreshRenderMode(true);
     // resetGame still runs beneath the opaque title card. Allocate and place
     // the real rigs now, before setState("playing") exposes the prison.

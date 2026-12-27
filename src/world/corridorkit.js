@@ -570,6 +570,9 @@
       set: function (v) { d._by = "player"; d.setOpen(v); d._by = null; return d.open === !!v; },
       // a body's hand (systems/bodydoors.js): never books the port alarm
       npcSet: function (v) { d.setOpen(v); return d.open === !!v; },
+      // held open from control while a line walks through it (systems/unitb.js);
+      // let go, it swings shut by itself like any other time
+      hold: function (v) { d.hold = !!v; if (v && !d.open) d.setOpen(true); else if (!v && d.open) d.openT = Math.max(d.openT, Math.min(d.autoShut, 1e9) - 0.8); },
     });
     doors.push(d);
     return d;
@@ -704,7 +707,7 @@
     for (let i = 0; i < doors.length; i++) {
       const d = doors[i];
       if (d.blown && CBZ.breachClearBlown) CBZ.breachClearBlown("door:" + d.id);
-      d.blown = false; d.pending = false; d._by = null;
+      d.blown = false; d.pending = false; d._by = null; d.hold = false;
       for (const p of d.pivots) p.visible = true;
       d.t = 0; d.openT = 0;
       d.set.set(0);
@@ -748,7 +751,7 @@
       if (d.open && !d.blown) {
         d.openT += dt;
         const near = (P ? (P.x - d.x) * (P.x - d.x) + (P.z - d.z) * (P.z - d.z) < 3.2 * 3.2 : false) || !!staffFor(d);
-        if (d.openT > d.autoShut && !near) d.setOpen(false);
+        if (d.openT > d.autoShut && !near && !d.hold) d.setOpen(false);
       }
     }
   });

@@ -7,42 +7,45 @@
 ============================================================ */
 (function () {
   "use strict";
+  if (!window.CBZ) return;
+  /* BUILT WITH THE PRISON, like entities/crowd.js under it. This file used to
+     run while the page parsed, before there was a wing to count: prisonBeds()
+     did not exist yet, the subtraction below never happened, and the typed 140
+     won every time. 258 men were modelled for 120 bunks (measured 2026-12-27),
+     and the 140 were strewn over corridors no door would let them out of. */
+  (window.CBZ.definePrison || function (n, f) { f(); })("entities/ambientstate.js", function () {
   const CBZ = window.CBZ;
-  if (!CBZ) return;
 
-  /* THE AMBIENT TIER FILLS WHAT THE BUILDING HAS LEFT.
+  /* THESE ARE THE MEN OF HOUSING UNIT B.
 
-     This was `CBZ.MASS_CROWD | 0` — a constant in config.js, cut 900 -> 140
-     once already for the owner's "way too crowded", and answerable to nothing.
-     It is now the remainder of a subtraction: what the wing can sleep, at the
-     documented occupancy (world/cellblock.js's prisonBeds — read that block for
-     the Brown v. Plata figures), minus everybody the prison has ALREADY put on
-     its floor. Load order makes that subtraction honest rather than clever:
-     index.html runs cellblock (456), guards (528) and npc.js (535) before this
-     file (559), so CBZ.npcs and CBZ.guards are fully cast by the time we ask,
-     and the wing's own cell residents are one per cell by construction.
-
-     Consequences worth stating plainly, because they are the point:
-       · the rig cast alone now exceeds what the wing can sleep, so the ambient
-         tier lands at ZERO and entities/crowd.js bails at its own `!S.total`
-         guard. The prison you walk through is its NAMED cast — men with faces,
-         tempers and beef — instead of that cast plus 140 anonymous bodies.
-       · nobody can quietly type the number back up. Adding cells raises it
-         everywhere at once; that is the only lever, and it is a real one.
+     The count is what the beds leave over (world/cellblock.js prisonBeds: one
+     man to a mattress): every rack in the prison, less the named cast already on
+     the floor, less one resident for each cell that has one, less you. The
+     wing's seventy two are full of those, so what is left is Unit B's forty
+     eight (world/corridors.js), and these rows are the men who sleep there. Each
+     has a bunk of his own, a dayroom, the recreation yard, and a walk between
+     them with the corridor doors open ahead of the line: systems/unitb.js is
+     their day. Add a bunk and a man comes with it; nothing is typed.
      An EXPLICIT CBZ.MASS_CROWD (a tool presetting window.CBZ before config.js)
-     still wins —
-     an owner overruling the derivation is a decision, not a drift. */
+     still wins: somebody overruling the arithmetic is a decision. */
   const explicitPop = !!CBZ.MASS_CROWD_EXPLICIT;   // stamped by config.js
   const wing = CBZ.prisonBeds ? CBZ.prisonBeds() : null;
+  const UB = CBZ.prisonUnitB || null;      // (world/corridors.js, built before this)
   let derived = null;
   if (wing && !explicitPop) {
-    const housed = (CBZ.npcs ? CBZ.npcs.length : 0) + wing.cells;   // rigs on the floor + one resident per cell
-    derived = Math.max(0, wing.houses - housed);
+    // one man to an occupied cell; an empty one, and yours, are nobody's here
+    const cb = CBZ.cellblock && CBZ.cellblock.cells;
+    let residents = 0;
+    if (cb && cb.length) { for (const c of cb) if (c && !c.vacant && !c.owner) residents++; } else residents = wing.cells;
+    const left = wing.houses - ((CBZ.npcs ? CBZ.npcs.length : 0) + residents + 1);
+    let racks = 0;
+    for (const s of CBZ.prisonHousingStacks || []) if (s && s._housingUnit === "B" && s.bunk) racks += s.bunk.topBunk ? 2 : 1;
+    derived = Math.max(0, Math.min(left, racks));
   }
   const total = Math.max(0, (derived == null ? (CBZ.MASS_CROWD | 0) : derived) | 0);
   CBZ.prisonPopulationAudit = function () {
     const w = CBZ.prisonBeds ? CBZ.prisonBeds() : { beds: 0, houses: 0, cells: 0 };
-    const rigs = (CBZ.npcs || []).filter(function (n) { return n && !n.dead && !n.escaped; }).length;
+    const rigs = (CBZ.npcs || []).filter(function (n) { return n && !n._crowd && !n.dead && !n.escaped; }).length;   // (a row's rig is the row)
     const live = rigs + total;
     return { beds: w.beds, cells: w.cells, houses: w.houses, occupancyRule: w.occupancy,
       rigs: rigs, ambient: total, live: live, guards: (CBZ.guards || []).length,
@@ -51,20 +54,12 @@
   };
   const rigCapacity = Math.max(0, Math.min(total, (CBZ.CROWD_RIG_CAP || 1600) | 0));
   const canShare = !!(self.crossOriginIsolated && typeof SharedArrayBuffer !== "undefined");
+  /* 0 the unit (its aisle), 1 the recreation yard, 2 the way between them. A
+     row is in one of the first two, or on a trip down the third. */
   const ZONES = [
-    { x0: -27, x1: 27, z0: 5,  z1: 49 },
-    { x0: -18, x1: 18, z0: 56, z1: 78 },
-    { x0: -18, x1: 18, z0: 82, z1: 123 },
-    // the ring (2026-09-05): islands — a body assigned here stays here, the
-    // way a work detail does; the portal table below only knows 0/1/2
-    { x0: -106, x1: -52, z0: -94, z1: -18 },     // recreation yard
-    { x0: -110, x1: -72, z0: 0, z1: 40 },        // industries
-    { x0: 62, x1: 106, z0: 64, z1: 92 },         // kitchen
-    { x0: 66, x1: 106, z0: 106, z1: 124 },       // visitation
-    { x0: -41.5, x1: -38.5, z0: -60, z1: 40 },   // west spine
-    { x0: 38.5, x1: 41.5, z0: -60, z1: 40 },     // east spine
-    { x0: 48.5, x1: 51.5, z0: 50, z1: 112 },     // east spine, south leg
-    { x0: -42, x1: -29, z0: -105, z1: -79 },     // Housing Unit B
+    UB ? { x0: UB.x0 + 3.0, x1: UB.x1 - 3.0, z0: UB.z0 + 1.6, z1: UB.z1 - 1.6 } : { x0: -41, x1: -30, z0: -106.4, z1: -78.1 },
+    { x0: -110.5, x1: -47.2, z0: -98.6, z1: -13.2 },
+    { x0: -73.5, x1: -33.2, z0: -106.4, z1: 24.2 },
   ];
   const WORLD = CBZ.WORLD, DENSITY_CELL_SIZE = 8;
   const DENSITY_W = Math.ceil((WORLD.maxX - WORLD.minX) / DENSITY_CELL_SIZE);
@@ -111,7 +106,6 @@
     routeX0: array(Float32Array, total, true), routeZ0: array(Float32Array, total, true),
     routeX1: array(Float32Array, total, true), routeZ1: array(Float32Array, total, true),
     routeStart: array(Float64Array, total, true), routeArrival: array(Float64Array, total, true),
-    routeNextZone: array(Uint8Array, total, true),
     zone: array(Uint8Array, total, true), role: array(Uint8Array, total, true),
     faction: array(Int8Array, total, true), nerve: array(Uint8Array, total, true),
     empathy: array(Uint8Array, total, true), greed: array(Uint8Array, total, true),
@@ -131,11 +125,12 @@
     activityHeading: array(Float32Array, total),
     partner: array(Int32Array, total),
     strikeT: array(Float32Array, total),
-    // NPC_SCHEDULES night lockdown: 1 = "in their cell" — frozen at a per-id
-    // bunk spot inside the cell block, skipped by selection/sim (still a dot
-    // on the overview map, so the cells READ full at night). Not dead; dawn
-    // unparks them back into the yard, staggered — total count never changes.
+    // 1 = lying in his own bunk (systems/unitb.js). He stays where the bed is.
     parked: array(Uint8Array, total, true),
+    // the walk between the unit and the yard: 0 none, 1 going out, 2 coming
+    // back, how far along it he is (m), and whose body the furniture has
+    trip: array(Uint8Array, total), wayS: array(Float32Array, total),
+    posed: array(Uint8Array, total),
     skin: array(Uint32Array, total), hair: array(Uint32Array, total),
     // WOMEN IN THE CROWD (W3): per-agent female flag, rolled ~48% off the SAME
     // deterministic per-agent xorshift stream (rnd(id)) as skin/hair below —
@@ -212,46 +207,25 @@
   }
 
   const point = { x: 0, z: 0 };
-  function portalPoint(from, to, out) {
-    out.x = 0;
-    if (from === 0 && to === 1) out.z = 51;
-    else if (from === 1 && to === 0) out.z = 53;
-    else if (from === 1 && to === 2) out.z = 80;
-    else if (from === 2 && to === 1) out.z = 80;
-    else out.z = (ZONES[from].z0 + ZONES[from].z1) * 0.5;
-    return out;
-  }
   function planRoute(id, now, x, z) {
-    const zone = S.zone[id];
-    let nextZone = zone;
-    // Hidden movement is portal-to-portal. Only the current segment matters;
-    // intermediate invisible footsteps are never integrated frame by frame.
-    if (zone >= 3) nextZone = zone;                 // a ring island: nobody leaves
-    else if (rnd(id) < 0.11) {
-      if (zone === 0) nextZone = 1;
-      else if (zone === 2) nextZone = 1;
-      else nextZone = rnd(id) < 0.5 ? 0 : 2;
-    }
-    if (nextZone === zone) randomPoint(id, zone, point);
-    else portalPoint(zone, nextZone, point);
+    // Hidden movement stays in the room he is in; getting from one to the
+    // other is a trip, walked by systems/unitb.js whether he is drawn or not.
+    randomPoint(id, S.zone[id], point);
     const dx = point.x - x, dz = point.z - z;
     const travel = Math.max(0.75, Math.sqrt(dx * dx + dz * dz) / Math.max(0.25, S.speed[id]));
     S.routeX0[id] = x; S.routeZ0[id] = z;
     S.routeX1[id] = point.x; S.routeZ1[id] = point.z;
-    S.routeNextZone[id] = nextZone;
     S.routeStart[id] = now; S.routeArrival[id] = now + travel;
   }
 
   function materialize(id, now) {
-    if (S.parked[id]) return;          // in their cell — frozen at the bunk spot
-    if (S.explicit[id]) return;
+    if (S.parked[id] || S.trip[id] || S.explicit[id]) return;   // in his bunk, on the walk, or a body of his own
     let arrival = S.routeArrival[id];
     let loops = 0;
     // Resolve a few completed routes exactly. After a very large time skip,
     // invisible intermediate footsteps are deliberately regenerated lazily.
     while (arrival <= now && loops++ < 3) {
       const x = S.routeX1[id], z = S.routeZ1[id];
-      S.zone[id] = S.routeNextZone[id];
       planRoute(id, arrival, x, z);
       arrival = S.routeArrival[id];
     }
@@ -296,9 +270,10 @@
 
   for (let id = 0; id < total; id++) {
     S.rng[id] = (0x39d7f21 ^ Math.imul(id + 1, 2654435761)) >>> 0;
-    const zone = (rnd(id) * ZONES.length) | 0;
+    rnd(id);
+    const zone = 0;                                        // (systems/unitb.js puts him where his day has got to)
     S.zone[id] = zone;
-    S.speed[id] = 1.25 + rnd(id) * 1.35;
+    S.speed[id] = 1.05 + rnd(id) * 0.5;
     S.role[id] = rnd(id) < 0.10 ? 1 : rnd(id) < 0.18 ? 2 : rnd(id) < 0.27 ? 3 : rnd(id) < 0.36 ? 4 : rnd(id) < 0.44 ? 5 : 0;
     S.faction[id] = rnd(id) < 0.46 ? -1 : (rnd(id) < 0.5 ? 0 : 1);
     S.nerve[id] = (rnd(id) * 101) | 0; S.empathy[id] = (rnd(id) * 101) | 0; S.greed[id] = (rnd(id) * 101) | 0;
@@ -326,18 +301,6 @@
     S.cigs[id] = 0; S.item[id] = 0;
     return out;
   };
-  // ---- NPC_SCHEDULES: the jail's daily regime (simple math off the sun) ----
-  // Hour off the canonical sun arc (sunrise 6, noon 12 — same derivation as
-  // city/schedule.js:58; daynight.js runs onAlways so this is live in escape
-  // mode too, which previously kept NO hours at all).
-  S.jailHour = function () {
-    return CBZ.sunAngle != null ? (((CBZ.sunAngle / (Math.PI * 2)) * 24) + 6) % 24 : 12;
-  };
-  // activity regime by hour: 0 yard laps, 1 stand-circles, 2 chow line,
-  // 3 mixed (circles/wall-sits/wander), 4 wind-down, 5 LOCKDOWN (in cells)
-  S.jailAct = function (h) {
-    return h < 7 ? 5 : h < 9 ? 0 : h < 12 ? 1 : h < 13 ? 2 : h < 18 ? 3 : h < 21 ? 4 : 5;
-  };
   // order-independent per-id hash in [0,1) — CBZ.hashN when loaded (repo
   // convention), else a local avalanche so this file stands alone.
   S.idHash = function (id, salt) {
@@ -347,29 +310,15 @@
     return (x >>> 0) / 4294967296;
   };
   S.ACTIVITY = Object.freeze({ WALK: 0, STAND: 1, SOCIAL: 2, ACTION: 3, FIGHT: 4, FLEE: 5 });
-  // LOCKDOWN: freeze this agent at a per-id bunk spot inside the cell block
-  // (CBZ.WORLD.cellBlock) — off the zone graph, so it must be skipped by the
-  // sim/selection while parked (entities/crowd.js guards on S.parked).
-  const CELLS = (WORLD && WORLD.cellBlock) || { x0: -16, x1: 16, z0: -44, z1: -8 };
-  S.park = function (id) {
-    if (S.parked[id]) return;
-    S.parked[id] = 1; S.explicit[id] = 0;
-    S.posX[id] = CELLS.x0 + 2 + S.idHash(id, 0xCE11) * (CELLS.x1 - CELLS.x0 - 4);
-    S.posZ[id] = CELLS.z0 + 2 + S.idHash(id, 0xCE12) * (CELLS.z1 - CELLS.z0 - 4);
-    S.velX[id] = S.velZ[id] = S.panic[id] = 0;
+  // put him down somewhere, at rest, with nothing on his mind
+  S.place = function (id, zone, x, z, heading) {
+    S.zone[id] = zone; S.parked[id] = 0; S.trip[id] = 0;
+    S.posX[id] = S.prevX[id] = S.goalX[id] = x; S.posZ[id] = S.prevZ[id] = S.goalZ[id] = z;
+    if (heading != null) S.heading[id] = heading;
+    S.velX[id] = S.velZ[id] = S.avoidX[id] = S.avoidZ[id] = 0;
     S.activity[id] = 1; S.activityT[id] = 0; S.partner[id] = -1; S.strikeT[id] = 0;
     updateDensityCell(id);
-  };
-  // dawn: back into the yard. (x,z) optional — the caller pre-checks the seat
-  // against the player's view so nobody materializes on camera.
-  S.unpark = function (id, now, x, z) {
-    if (!S.parked[id]) return;
-    S.parked[id] = 0;
-    if (x == null) { randomPoint(id, S.zone[id], point); x = point.x; z = point.z; }
-    S.posX[id] = x; S.posZ[id] = z;
-    S.activity[id] = 0; S.activityT[id] = 0; S.partner[id] = -1; S.strikeT[id] = 0;
-    updateDensityCell(id);
-    planRoute(id, now, x, z);
+    if (!S.explicit[id]) planRoute(id, S.clock || 0, x, z);
   };
 
   // match restart: revive the killed, re-roll everyone's pockets fresh
@@ -377,13 +326,7 @@
     for (let id = 0; id < total; id++) {
       S.dead[id] = 0; S.grudge[id] = 0; S.downT[id] = 0; S.contactCD[id] = 0;
       S.activity[id] = 0; S.activityT[id] = 0; S.partner[id] = -1; S.strikeT[id] = 0;
-      if (S.parked[id]) {                 // lockdown doesn't survive a restart
-        S.parked[id] = 0;
-        randomPoint(id, S.zone[id], point);
-        S.posX[id] = point.x; S.posZ[id] = point.z;
-        updateDensityCell(id);
-        planRoute(id, 0, point.x, point.z);
-      }
+      S.parked[id] = S.trip[id] = S.posed[id] = 0; S.panic[id] = 0;
       rollInventory(id);
     }
   };
@@ -397,4 +340,5 @@
   S.demote = demote;
   S.snapshot = snapshot;
   CBZ.ambient = S;
+  });
 })();
