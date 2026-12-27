@@ -304,7 +304,7 @@
     "battle.html": ["npcwar", function () { return gone("menu"); }],
     "bomb-survivor.html": ["bombsurvivor", function () { return gone("gate"); }],
     "race.html": ["race", function () { return document.body.classList.contains("racing"); }],
-    "ocean.html": ["deadwater", function () { return gone("screenTitle"); }],
+    "ocean.html": ["deadwater", function () { return $("gate").classList.contains("off"); }],
     "warlord.html": ["warlord", function () { const W = CBZ.warlord, p = W && W.phase && W.phase(); return !!p && p !== "boot" && p !== "menu" && p !== "over"; }],
     // only its door: the game itself is index.html?president=... (city/president_game.js)
     "president.html": ["president", function () { return false; }],

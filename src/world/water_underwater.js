@@ -1715,7 +1715,8 @@
 
     out.c = c; out.kd = kd; out.eps = eps; out.lum = L;
     out.aniso = aniso; out.sil = sil;
-    out.r0 = Math.max(PLAY_FLOOR, (aLv / c) * PLAY_GAIN);
+    // a page can ask for clearer or thicker water (games/ocean.html)
+    out.r0 = Math.max(PLAY_FLOOR, (aLv / c) * PLAY_GAIN) * (CBZ.CONFIG.WATER_SIGHT_MUL || 1);
     return out;
   }
   const _sight = { c: C_SEA, kd: KD_SEA, eps: EPS_DAY, lum: 700, aniso: 0.36, sil: 0.40, r0: 36 };
