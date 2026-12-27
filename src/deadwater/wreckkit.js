@@ -77,7 +77,7 @@ DW.def(function () {
       this.root.position.set(x, DW.bedY(x, z) + (o.sink || 0), z); this.root.rotation.set(o.trim || 0, S.yaw + (o.yaw || 0), o.list || 0, "YXZ"); this.root.updateMatrixWorld(true);
       this.m = new DW.Mold(); this.rooms = []; this.open = []; this.sol = []; this.skin = []; this.loads = []; this.gates = []; this.loose = []; this.nets = []; this.rnd = DW.rng("wreck:" + key); this.live = [];
       this.up = new V3(0, 1, 0).transformDirection(this.root.matrixWorld.clone().invert());
-      this.P = {}; for (const k in PROPS) this.P[k] = (x, y, z, ry, a, b, c) => { const own = this.m.m; this.m.m = new THREE.Matrix4().compose(new V3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry || 0, 0)), _one); this.m.occ = this.occ(x, y + 0.6, z); PROPS[k](this, this.m, a, b, c); this.m.m = own; this.m.occ = 1; };
+      this.P = {}; for (const k in PROPS) this.P[k] = (x, y, z, ry, ...rest) => { const own = this.m.m; this.m.m = new THREE.Matrix4().compose(new V3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry || 0, 0)), _one); this.m.occ = this.occ(x, y + 0.6, z); PROPS[k](this, this.m, ...rest); this.m.m = own; this.m.occ = 1; };
     }
     // open water at a point of the wreck: 1 outside, falling off from the openings within
     occ(x, y, z) {
@@ -116,7 +116,7 @@ DW.def(function () {
         const hx = o.col((h0 + h1) / 2, S[i].t, sd); m.occ = 1;
         if (sd > 0) m.quad(A, B, C, D, hx); else m.quad(B, A, D, C, hx);
         const A2 = pt(i, j, sd, 1), B2 = pt(i + 1, j, sd, 1), C2 = pt(i + 1, j + 1, sd, 1), D2 = pt(i, j + 1, sd, 1); m.occ = this.occ(mid[0] * 0.9, mid[1] + 0.05, mid[2]);
-        if (sd > 0) m.quad(B2, A2, D2, C2, 0x6d5f50); else m.quad(A2, B2, C2, D2, 0x6d5f50); m.occ = 1;
+        if (sd > 0) m.quad(A2, D2, C2, B2, 0x6d5f50); else m.quad(B2, C2, D2, A2, 0x6d5f50); m.occ = 1;      // (the same diagonal as outside, or a twisted plate shows its lining)
         const ux = B[0] - A[0], uz = B[2] - A[2], uy = B[1] - A[1], vx = D[0] - A[0], vy = D[1] - A[1], vz = D[2] - A[2]; this.plate(mid, [ux, uy, uz], [vx, vy, vz], Math.max(Math.hypot(ux, uy, uz), Math.hypot(C[0] - D[0], C[1] - D[1], C[2] - D[2])), Math.max(Math.hypot(vx, vy, vz), Math.hypot(C[0] - B[0], C[1] - B[1], C[2] - B[2])), 0.10);
         if (this.rnd() < 0.5) this.skin.push([mid[0], mid[1], mid[2], sd * 0.9, 0.3, 0]);
       }
@@ -194,8 +194,8 @@ DW.def(function () {
       const m = this.m, r = this.rnd;
       m.age(this.up, this.o.age || {});
       // what has moved in: sponges, cup corals and tube worms on every open face
-      const K = Math.min(this.skin.length, this.o.growth || 90), col = [0xa8543c, 0xc4853a, 0x8d5f78, 0x7f8f52, 0xc9b27a, 0x4f6f66];
-      for (let i = 0; i < K; i++) { const s = this.skin[(r() * this.skin.length) | 0], k = 0.07 + r() * r() * 0.32, n = 1 + ((r() * 3) | 0); for (let e = 0; e < n; e++) m.lump(s[0] + s[3] * k * 0.4 + (r() - 0.5) * k * 2, s[1] + s[4] * k * 0.4 + (r() - 0.5) * k, s[2] + s[5] * k * 0.4 + (r() - 0.5) * k * 2, k, k * (0.6 + r()), k, col[(r() * 6) | 0], i * 13 + e, k > 0.25 ? 1 : 0); }
+      const K = Math.min(this.skin.length, this.o.growth || 90), col = [0x8d5140, 0xa27848, 0x7a5f6c, 0x71794f, 0xaa9a72, 0x54685f];
+      for (let i = 0; i < K; i++) { const s = this.skin[(r() * this.skin.length) | 0], k = 0.05 + r() * r() * 0.24, n = 1 + ((r() * 3) | 0); for (let e = 0; e < n; e++) m.lump(s[0] + s[3] * k * 0.4 + (r() - 0.5) * k * 2, s[1] + s[4] * k * 0.4 + (r() - 0.5) * k, s[2] + s[5] * k * 0.4 + (r() - 0.5) * k * 2, k, k * (0.6 + r()), k, col[(r() * 6) | 0], i * 13 + e, k > 0.25 ? 1 : 0); }
       const mesh = m.mesh(CBZ.waterCausticMaterial(DW.mat.steel)); this.mesh = mesh; this.root.add(mesh); this.m = null; this.skin = null;
       for (const s of this.sol) DW.addSolid(this.toSolid(s)); this.sol = null;
       this.root.traverse((o) => { o.matrixAutoUpdate = false; o.updateMatrix(); }); scene.add(this.root); this.root.updateMatrixWorld(true); this.r = this.site.len * 0.6 + 6;

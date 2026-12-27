@@ -9,9 +9,8 @@
 DW.def(function () {
   "use strict";
   const CBZ = window.CBZ, THREE = window.THREE, { clamp, c01, lerp, sm, ez, wrap } = DW, V3 = THREE.Vector3, B = DW.boat;
-  const g = CBZ.studio.cast("civilian", { color: 0x35545c, variant: 7, build: 1.02, uniform: { legs: 0x39424a, torso: 0x35545c, collar: 0x2b434a, arms: 0x35545c, shoes: 0x2a2a26, cap: 0x7a3b2c, capKind: "beanie" }, beard: true }), rig = g.userData.charRig;
+  const g = CBZ.studio.cast("civilian", { color: 0x35545c, variant: 7, uniform: { legs: 0x39424a, torso: 0x35545c, collar: 0x2b434a, arms: 0x35545c, shoes: 0x2a2a26, cap: 0x7a3b2c, capKind: "beanie" } }), rig = g.userData.charRig;
   B.group.add(g);
-  const apron = DW.toy((m) => { m.box(0.30, 0.42, 0.02, 0, 0, 0, 0xc28a2c); });
   const M = DW.mate = { g, rig, x: 0, z: -2, y: 0.6, yaw: Math.PI, job: "idle", spot: 0, t: 0, trust: 0.6, scared: 0, seen: {}, hand: 0, said: 0, know: { down: 0, bubbles: 0, last: 0, late: false }, tug: null, name: "Teo", k: { l: 0, r: 0 } };
   const _p = new V3(), _q = new V3(), _w = new V3(), T = { l: new V3(), r: new V3() }; let steer = null, sway = 0, tools = null;
   M.say = function (w, o) { o = o || {}; if (!o.force && M.t - M.said < (o.gap || 5)) return false; M.said = M.t; M.look = 1.6; CBZ.speech.say(rig.group || g, w, { secs: o.secs || Math.max(2.2, w.length * 0.065), force: !!o.force }); return true; };

@@ -89,6 +89,7 @@
   S.onProgress((p) => { bar.style.width = Math.round(p.frac * 88) + "%"; });
   S.need("people").then(() => {
     CBZ.micro.boot({ sky: false, lights: false, exposure: 1.5, fov: 68, near: 0.06, far: 2600 });
+    CBZ.scene.fog = new window.THREE.Fog(0xb9cfda, 90, 1500);
     return S.need("deadwater");
   }).then(() => new Promise((ok) => setTimeout(ok, 30))).then(() => {
     window.DW.build(); bar.style.width = "100%"; window.DW.ready = true;
