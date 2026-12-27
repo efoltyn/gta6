@@ -464,9 +464,9 @@
       kit.box(x, top + 0.01, zc, 0.2, 0.02, 0.18, 0x1c1e22, "metal");
       kit.cyl(x, top + 0.11, zc + 0.02, 0.014, 0.014, 0.18, 0x2a2d31, "metal");
       const a = 0.3, sy = top + 0.3, sz = zc + 0.03;
-      kit.box(x, sy, sz, 0.34, 0.24, 0.035, 0x1a1b1e, "gloss", a);
-      kit.box(x, sy + 0.019 * Math.sin(a), sz - 0.019 * Math.cos(a), 0.3, 0.2, 0.004, 0x2e4a66, "glow", a);
-      kit.box(x + 0.27, top + 0.055, zc, 0.14, 0.11, 0.18, 0xd6d6d2);                  // receipt printer
+      kit.pill(x, sy, sz, 0.34, 0.24, 0.035, 0x1a1b1e, "gloss", a, 2, 0.012);
+      kit.box(x, sy + 0.019 * Math.sin(a), sz - 0.019 * Math.cos(a), 0.31, 0.205, 0.004, CBZ.screens ? "till" : 0x2e4a66, CBZ.screens ? "screen" : "glow", a);
+      kit.pill(x + 0.27, top + 0.055, zc, 0.14, 0.11, 0.18, 0xd6d6d2, "gloss", 0, 2, 0.012);   // receipt printer
       kit.box(x + 0.27, top + 0.111, zc + 0.03, 0.1, 0.003, 0.012, 0x222222);           // paper slot
       kit.box(x + 0.27, top + 0.114, zc + 0.03, 0.08, 0.002, 0.03, 0xf4f2ea, "solid", -0.6);
       kit.box(x + 0.1, top - 0.1, -D / 2 - 0.033, 0.44, 0.11, 0.02, 0x2a2c30);           // cash drawer
@@ -478,7 +478,7 @@
       }
       const cx = x - 0.34, cz = D / 2 - 0.1;                                            // card reader
       kit.box(cx, top + 0.01, cz, 0.09, 0.02, 0.1, 0x1c1e22);
-      kit.box(cx, top + 0.045, cz + 0.01, 0.075, 0.03, 0.15, 0x24262a, "gloss", -0.35);
+      kit.pill(cx, top + 0.045, cz + 0.01, 0.075, 0.15, 0.03, 0x24262a, "gloss", -Math.PI / 2 - 0.35, 2, 0.012);
       kit.box(cx, top + 0.063, cz - 0.02, 0.055, 0.003, 0.04, 0x3f7fa6, "glow", -0.35);
       kit.box(cx, top + 0.071, cz + 0.035, 0.055, 0.003, 0.05, 0x8b9096, "solid", -0.35);
     }

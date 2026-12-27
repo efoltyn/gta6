@@ -961,7 +961,7 @@
   function stool(k, x, z, h, yaw, ff) {
     const VF = CBZ.cityVenueFixtures;
     k.frame(x, ff, z, yaw);
-    if (VF && VF.barStool) { VF.barStool(k, 0, 0, h, { pad: 0x5a1a1e, metal: 0x2a2620 }); return; }
+    if (VF && VF.barStool) { VF.barStool(k, 0, 0, h, { pad: 0x5a1a1e, metal: 0xb08a4a, back: true }); return; }
     k.cyl(0, h / 2, 0, 0.03, 0.03, h, 0xb08a4a, "metal", 0, 0, 0, 8);
     k.cyl(0, h - 0.03, 0, 0.19, 0.19, 0.06, 0x5a1a1e, "solid", 0, 0, 0, 16);
   }
@@ -1016,23 +1016,22 @@
     k.frame(T.x, ff, T.z, T.yaw);
     const noWheel = !!(opts && opts.noWheel);
     const Lh = 1.25, Dh = 0.6;
-    k.box(0, 0.36, 0, 2 * Lh - 0.2, 0.64, 2 * Dh - 0.2, 0x2a1c14, "gloss");    // cabinet
-    k.box(0, 0.04, 0, 2 * Lh - 0.3, 0.08, 2 * Dh - 0.3, 0x0e0c0a);
-    k.box(0, 0.715, 0, 2 * Lh, 0.07, 2 * Dh, 0x3a2618, "gloss");               // top frame
-    k.box(0.35, 0.752, 0, 2 * Lh - 0.9, 0.01, 2 * Dh - 0.16, FELT);            // layout felt
-    // the betting grid: 3 x 12 red/black with the zero at the wheel end
-    const gx0 = -0.2, cw = (2 * Lh - 1.1) / 12, ch = 0.22;
-    for (let r = 0; r < 3; r++) for (let c = 0; c < 12; c++) {
-      const n = c * 3 + (3 - r);
-      const red = [1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36].indexOf(n) >= 0;
-      k.box(gx0 + (c + 0.5) * cw, 0.759, (r - 1) * ch, cw - 0.012, 0.002, ch - 0.012, red ? 0x9a1c1c : 0x121214);
-    }
-    k.box(gx0 - 0.07, 0.759, 0, 0.1, 0.002, 3 * ch - 0.012, 0x1d7a3a);
-    // padded rail round the edge
+    // two carved pedestals on plinths, a rail between them, the apron, the top
+    const WD = 0x3a2114, WL = 0x4e2e1c, BR = 0xb08a4a, soft = mob ? 0 : 0.006, sgP = mob ? 14 : 26;
     for (const e of [-1, 1]) {
-      k.cyl(0, 0.79, e * Dh, 0.05, 0.05, 2 * Lh, 0x2a1410, "gloss", 0, 0, Math.PI / 2, mob ? 6 : 8);
-      k.cyl(e * Lh, 0.79, 0, 0.05, 0.05, 2 * Dh, 0x2a1410, "gloss", Math.PI / 2, 0, 0, mob ? 6 : 8);
+      const x = e * (Lh - 0.42); k.pill(x, 0.04, 0, 0.5, 0.9, 0.08, WD, "gloss", -Math.PI / 2, 3, 0.05, 0, 0, soft); k.pill(x, 0.1, 0, 0.4, 0.78, 0.05, WL, "gloss", -Math.PI / 2, 3, 0.05, 0, 0, soft);
+      for (const q of [-1, 1]) { k.lathe(x, 0.12, q * 0.24, [[0.1, 0], [0.105, 0.03], [0.07, 0.07], [0.062, 0.12], [0.092, 0.22], [0.1, 0.3], [0.075, 0.38], [0.055, 0.42], [0.08, 0.46], [0.09, 0.48]], WL, "gloss", sgP); k.torus(x, 0.565, q * 0.24, 0.058, 0.008, BR, "metal", Math.PI / 2, 0, 0, null, sgP); }
     }
+    k.box(0, 0.15, 0, 2 * Lh - 1.1, 0.06, 0.12, WD, "gloss");
+    k.box(0, 0.645, 0, 2 * Lh - 0.16, 0.1, 2 * Dh - 0.16, WL, "gloss"); for (const e of [-1, 1]) { k.box(0, 0.645, e * (Dh - 0.078), 2 * Lh - 0.3, 0.05, 0.008, WD, "gloss"); k.box(0, 0.605, e * (Dh - 0.076), 2 * Lh - 0.2, 0.008, 0.01, BR, "metal"); }
+    k.pill(0, 0.715, 0, 2 * Lh, 2 * Dh, 0.07, WD, "gloss", -Math.PI / 2, 4, 0.12);
+    k.box(0.45, 0.752, 0, 1.56, 0.01, 2 * Dh - 0.14, FELT);                   // layout felt
+    // the layout, printed: 3 x 12 numbers from x -0.2, the zero at the wheel
+    // end, the outside bets on the players' side (city/screens.js "rlfelt")
+    if (CBZ.screens) k.box(0.44, 0.7585, 0, 1.52, 0.003, 1.04, "rlfelt", "print");
+    // padded rail round the edge
+    const RP = []; for (let i = 0; i <= (mob ? 24 : 44); i++) { const a = i / (mob ? 24 : 44) * Math.PI * 2, c = Math.cos(a), s1 = Math.sin(a), p = 0.16; RP.push([Math.sign(c) * Math.pow(Math.abs(c), p) * Lh, 0.785, Math.sign(s1) * Math.pow(Math.abs(s1), p) * Dh]); }
+    k.tube(RP, 0.048, 0x2a1410, "gloss", mob ? 60 : 140, mob ? 6 : 9);
     // the wheel: wood bowl, pocket ring, cone and turret
     const wx = -Lh + 0.48;
     const wSeg = mob ? 18 : 28;

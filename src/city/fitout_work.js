@@ -319,19 +319,10 @@
     P.span(B, 1.2, 1.21, 0.451, 0.46, y + 0.2, 0.55, 0x6a6f74);                   // cabinet door seam
   }
   function waterCooler(B, P) {                   // len 0.45, dep 0.45
-    const y = B.fy;
-    P.span(B, 0.07, 0.39, 0.06, 0.38, y, 1.0, C.white);
-    P.span(B, 0.1, 0.36, 0.09, 0.35, y + 1.0, 0.42, C.water);
-    P.span(B, 0.16, 0.3, 0.15, 0.29, y + 1.42, 0.04, 0x5f8fb5);
-    P.span(B, 0.1, 0.2, 0.38, 0.43, y + 0.82, 0.05, C.blue);                      // cold tap
-    P.span(B, 0.26, 0.36, 0.38, 0.43, y + 0.82, 0.05, C.red);                     // hot tap
-    P.span(B, 0.12, 0.34, 0.38, 0.44, y + 0.55, 0.02, C.grey);                    // drip tray
+    B.kit("watercooler", P.x(0.23, 0.02), B.fy, P.z(0.23, 0.02), P.yaw(0, 1));
   }
   function extinguisher(B, P) {                  // len 0.3, dep 0.22
-    const y = B.fy;
-    P.span(B, 0.02, 0.28, 0.0, 0.02, y + 0.35, 0.62, 0x9a9ea2);                   // wall plate
-    P.span(B, 0.07, 0.23, 0.03, 0.19, y + 0.42, 0.5, C.red);                      // cylinder
-    P.span(B, 0.11, 0.19, 0.07, 0.15, y + 0.92, 0.08, C.dark);                    // head
+    B.kit("extinguisher", P.x(0.15, 0.005), B.fy + 0.35, P.z(0.15, 0.005), P.yaw(0, 1));
   }
   function shelfUnit(B, x, z, yaw, len, salt) {
     // bare boards. (The rows of anonymous taped cartons on them were stock
@@ -341,9 +332,7 @@
     return B.furn("shelf", x, z, yaw, { len: len, deep: 0.45, h: 2.0 });
   }
   function mopBucket(B, x, z) {
-    box(B, x, B.fy, z, 0.36, 0.32, 0.3, C.yellow);
-    box(B, x + 0.1, B.fy + 0.32, z, 0.12, 0.1, 0.26, 0x9a8a3a);                   // wringer
-    box(B, x - 0.06, B.fy + 0.1, z, 0.03, 1.25, 0.03, 0x8a6a3a);                  // handle
+    B.kit("mopbucket", x, B.fy, z, 0);
   }
   function stepladder(B, x, z, alongX) {
     const W = alongX ? function (a, b) { return [a, b]; } : function (a, b) { return [b, a]; };

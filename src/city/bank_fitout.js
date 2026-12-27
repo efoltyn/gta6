@@ -246,20 +246,24 @@
     k.box(x - 0.05, y + 0.17, z + 0.132, 0.12, 0.05, 0.004, 0x3adf6a, "glow");
     for (let i = 0; i < 3; i++) k.box(x + 0.06 + i * 0.03, y + 0.17, z + 0.133, 0.02, 0.02, 0.006, 0x4b525a, "solid");
   };
-  // a canvas money bag: weighted flat-bottomed treasury sack, bank stripe,
-  // gathered pleated neck, twin twine wrap, lead security seal and manifest tag
+  // a canvas money bag: it sags where the coin lies, its neck is gathered in
+  // pleats under a cord with a lead seal, and it carries a tag and two stripes
   K.moneyBag = function (k, x, y, z, s) {
     s = s || 1;
-    const DUCK = 0xc2b394, DUCKD = 0xa89878;
-    k.cyl(x, y + 0.025 * s, z, 0.162 * s, 0.142 * s, 0.05 * s, DUCKD, "solid", 0, 0, 0, 14);
-    k.sphere(x, y + 0.145 * s, z, 0.165 * s, DUCK, "solid", 1.0, 0.86, 0.92);
-    k.cyl(x, y + 0.135 * s, z, 0.166 * s, 0.168 * s, 0.022 * s, NAVY, "solid", 0, 0, 0, 16);
-    k.cyl(x, y + 0.275 * s, z, 0.042 * s, 0.115 * s, 0.105 * s, DUCK, "solid", 0, 0, 0, 12);
-    k.cyl(x, y + 0.355 * s, z, 0.078 * s, 0.042 * s, 0.07 * s, DUCKD, "solid", 0, 0, 0, 12);
-    k.torus(x, y + 0.312 * s, z, 0.045 * s, 0.0085 * s, 0x6b4a2a, "solid", Math.PI / 2, 0, 0, null, 12);
-    k.torus(x, y + 0.324 * s, z, 0.046 * s, 0.0075 * s, 0x5c3e22, "solid", Math.PI / 2, 0.08, 0, null, 12);
-    k.cyl(x + 0.05 * s, y + 0.27 * s, z + 0.045 * s, 0.013 * s, 0.013 * s, 0.007, 0x7d8188, "metal", Math.PI / 2, 0, 0, 10);
-    k.box(x + 0.015 * s, y + 0.245 * s, z + 0.075 * s, 0.045 * s, 0.072 * s, 0.004, PAPER, "solid", 0.22, 0.2, 0);
+    const DUCK = 0xc2b394, T = window.THREE, mob = !!CBZ.isMobileDevice, seg = mob ? 14 : 28, ry = (x * 7.3 + z * 3.1) % 3;
+    const cloth = function (pts, c, r0) {
+      const g = new T.LatheGeometry(pts.map(function (p) { return new T.Vector2(Math.max(0.0005, p[0]), p[1]); }), seg), P = g.attributes.position;
+      for (let i = 0; i < P.count; i++) {
+        const px = P.getX(i), py = P.getY(i), pz = P.getZ(i), a = Math.atan2(pz, px);
+        const neck = Math.max(0, 1 - Math.abs(py - 0.3) / 0.1), low = Math.max(0, 1 - py / 0.2), f = 1 + neck * 0.16 * Math.cos(a * 9) + low * 0.05 * Math.sin(a * 2 + 0.7) + 0.025 * Math.sin(a * 5 + py * 30);
+        P.setXYZ(i, px * f, py + (py > 0.33 ? 0.008 * Math.cos(a * 9 + 1) : 0), pz * f * 0.94);
+      }
+      g.computeVertexNormals(); k.push(g, c, "solid", x, y, z, 0, ry, 0, s, s, s);
+    };
+    cloth([[0, 0], [0.13, 0], [0.163, 0.018], [0.178, 0.06], [0.176, 0.12], [0.16, 0.18], [0.128, 0.23], [0.088, 0.265], [0.052, 0.29], [0.042, 0.308], [0.05, 0.328], [0.074, 0.36], [0.086, 0.392], [0.078, 0.394], [0.05, 0.35], [0, 0.338]], DUCK);
+    cloth([[0.1772, 0.086], [0.1795, 0.092], [0.179, 0.106], [0.1765, 0.112]], NAVY); cloth([[0.1722, 0.142], [0.1738, 0.147], [0.1722, 0.154], [0.169, 0.158]], NAVY);
+    k.torus(x, y + 0.302 * s, z, 0.047 * s, 0.006 * s, 0x6b4a2a, "solid", Math.PI / 2, 0, 0, null, 18); k.torus(x, y + 0.314 * s, z, 0.047 * s, 0.006 * s, 0x5c3e22, "solid", Math.PI / 2, 0.08, 0, null, 18);
+    k.cyl(x + 0.05 * s, y + 0.272 * s, z + 0.06 * s, 0.013 * s, 0.013 * s, 0.007, 0x7d8188, "metal", Math.PI / 2 - 0.5, 0, 0, 14); k.box(x + 0.005 * s, y + 0.238 * s, z + 0.121 * s, 0.045 * s, 0.072 * s, 0.003, PAPER, "solid", -0.62, 0, 0.08);
   };
   // ---- THE COUNTING TABLE of the cash room --------------------------------
   // A steel table with an undershelf, the note counter, strapped bundles in

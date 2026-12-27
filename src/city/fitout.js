@@ -1287,6 +1287,8 @@
       },
       fixture: function (x, z, o) { o = o || {}; fixture(x, z, o.kind || "panel", o, o.color == null ? 0xfff1d6 : o.color); },
       pieces: pieces,
+      // a piece of the office kit (city/office_kit.js) in this floor's group; the caller's solid() stands for it
+      kit: function (name, x, y, z, yaw, o) { return !!(CBZ.officeKit && CBZ.officeKit.put(FG, name, x, y, z, yaw, o)); },
       // SOMEBODY IN THE ROOM. spec {x, z (local), face, job, seat|bed (a propuse
       // record, e.g. B.furn("sofa").seats[0].rec), when: "day"|"night"|null,
       // opts}. Declared through citystaff.js (a real ped minted only while you

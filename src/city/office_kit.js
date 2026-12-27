@@ -178,6 +178,11 @@
     }
     return host;
   }
+  // the same piece stood straight in a group: no box host and no collider (the caller owns those)
+  function put(parent, name, x, y, z, yaw, o) {
+    const P = CBZ.officeKit[name], host = function () { return { parent: parent, isPiece: true }; };
+    return !!(P && parent && P(host, x, y, z, Math.sin(yaw || 0), Math.cos(yaw || 0), o || {}));
+  }
   const face = function (fx, fz) { return Math.atan2(fx, fz); };
   const few = function () { return !!CBZ.isMobileDevice; };
   const glowOf = function (hex) { return CBZ.screens ? CBZ.screens.lamp(hex) : hex; };
@@ -509,8 +514,7 @@
         if (!load || i === 4 && v % 2) continue;
         let u = -W / 2 + 0.06; const top = i === 4 ? 0.3 : 0.4;
         while (u < W / 2 - 0.2) { const t = r(); if (t < 0.12) { u += 0.18; continue; }
-          if (t < 0.5) { const w = 0.33; if (u + w > W / 2 - 0.05) break; const ac = r() < 0.8 ? 0xe2dccb : 0xb58a5a; k.box(u + w / 2, yy + 0.137, 0.02 + r() * 0.03, w, 0.262, 0.4, ac); k.box(u + w / 2, yy + 0.235, 0.02, w + 0.008, 0.066, 0.412, ac); k.box(u + w / 2, yy + 0.12, 0.234, 0.13, 0.08, 0.002, 0xffffff); k.box(u + w / 2, yy + 0.13, 0.2355, 0.09, 0.008, 0.001, 0x44474b); k.box(u + w / 2, yy + 0.11, 0.2355, 0.07, 0.006, 0.001, 0x44474b); k.box(u + w / 2, yy + 0.192, 0.2345, 0.08, 0.022, 0.002, 0x2a2622); u += w + 0.02 + r() * 0.03; }
-          else if (t < 0.78) { const w = 0.3 + r() * 0.18, h = 0.2 + r() * (top - 0.22), d = 0.34 + r() * 0.12; if (u + w > W / 2 - 0.05) break; carton(k, u + w / 2, yy + 0.007, 0.02, w, h, d, (r() - 0.5) * 0.08, [0xb58a5a, 0xa87d4e, 0xc29a68][(r() * 3) | 0]); u += w + 0.03; }
+          if (t < 0.6) { const w = 0.33; if (u + w > W / 2 - 0.05) break; const ac = r() < 0.8 ? 0xe2dccb : 0xb58a5a; k.box(u + w / 2, yy + 0.137, 0.02 + r() * 0.03, w, 0.262, 0.4, ac); k.box(u + w / 2, yy + 0.235, 0.02, w + 0.008, 0.066, 0.412, ac); k.box(u + w / 2, yy + 0.12, 0.234, 0.13, 0.08, 0.002, 0xffffff); k.box(u + w / 2, yy + 0.13, 0.2355, 0.09, 0.008, 0.001, 0x44474b); k.box(u + w / 2, yy + 0.11, 0.2355, 0.07, 0.006, 0.001, 0x44474b); k.box(u + w / 2, yy + 0.192, 0.2345, 0.08, 0.022, 0.002, 0x2a2622); u += w + 0.02 + r() * 0.03; }
           else { const n = 4 + (r() * 4 | 0), c = [0x1f2a3a, 0x6e1f22, 0x23402e, 0x2a2c30][(r() * 4) | 0]; for (let j = 0; j < n && u < W / 2 - 0.12; j++) { k.box(u + 0.036, yy + 0.166, 0.04, 0.07, 0.318, 0.285, c); k.box(u + 0.036, yy + 0.2, 0.1835, 0.05, 0.13, 0.002, 0xf2efe6); k.box(u + 0.036, yy + 0.07, 0.1835, 0.02, 0.02, 0.002, 0x0d0e10); u += 0.074; } u += 0.04; } } }
     }, x, y, z, face(fx, fz), [[0, 0, 0, W, 2.0, D]]);
   }
@@ -947,7 +951,33 @@
     return true;
   }
 
-  CBZ.officeKit = { frame: frame, stand: stand, lectern: lectern, scanner: scanner, arch: arch, gate: gate, console: console1,
+  // a bottled water cooler, 0.33 m square and 1.42 m to the top of its bottle, back to -z
+  function watercooler(box, x, y, z, fx, fz) {
+    return !!stand(box, "watercooler", function (k) {
+      const W = 0xe9ecec, D = 0x2a2e33, sg = few() ? 14 : 26, Z = 0.19, sf = few() ? 0 : 0.012;
+      k.pill(0, 0.5, Z, 0.32, 0.98, 0.32, W, "gloss", 0, 3, 0.03, 0, 0, sf); k.box(0, 0.02, Z, 0.29, 0.04, 0.29, D); k.box(0, 0.775, Z + 0.163, 0.24, 0.25, 0.006, D, "gloss");
+      for (const e of [-1, 1]) { const c = e < 0 ? 0x2b6fc4 : 0xc7342b, u = e * 0.062; k.cyl(u, 0.86, Z + 0.185, 0.014, 0.014, 0.05, 0xd8dcde, "gloss", Math.PI / 2, 0, 0, 12); k.cyl(u, 0.838, Z + 0.2, 0.009, 0.011, 0.04, 0xd8dcde, "gloss", 0, 0, 0, 10); k.pill(u, 0.885, Z + 0.2, 0.024, 0.014, 0.05, c, "gloss", -0.25, 2, 0.005); }
+      k.pill(0, 0.672, Z + 0.2, 0.2, 0.02, 0.08, D, "gloss", 0, 2, 0.006); for (let i = 0; i < 7; i++) k.box(-0.075 + i * 0.025, 0.684, Z + 0.205, 0.006, 0.003, 0.058, 0x9aa1a7, "metal");
+      k.box(0, 0.36, Z + 0.1605, 0.27, 0.52, 0.004, 0xdde1e2, "gloss"); k.cyl(0.105, 0.6, Z + 0.166, 0.006, 0.006, 0.01, glowOf(0x37d67a), "glow", Math.PI / 2, 0, 0, 8);
+      k.lathe(0, 0.985, Z, [[0.13, 0], [0.125, 0.018], [0.08, 0.026], [0.066, 0.026]], W, "gloss", sg);
+      const B = [[0.03, 0], [0.034, 0.03], [0.07, 0.06], [0.118, 0.085], [0.132, 0.11], [0.132, 0.16], [0.126, 0.17], [0.126, 0.18], [0.132, 0.19], [0.132, 0.25], [0.126, 0.26], [0.126, 0.27], [0.132, 0.28], [0.132, 0.36], [0.122, 0.395], [0.09, 0.41], [0, 0.402]];
+      k.lathe(0, 1.0, Z, B, 0x9cc9e4, "glass", sg); k.lathe(0, 1.004, Z, B.slice(0, 11).map(function (p) { return [p[0] * 0.965, p[1]]; }).concat([[0, 0.26]]), 0xb4d6ea, "gloss", sg);
+      k.cyl(0.187, 0.62, Z - 0.02, 0.041, 0.041, 0.36, 0xd8dcde, "glass", 0, 0, 0, 14); k.lathe(0.187, 0.42, Z - 0.02, [[0.026, 0], [0.036, 0.085], [0.038, 0.088], [0.038, 0.3]], 0xf4f4f0, "solid", 14); k.box(0.166, 0.62, Z - 0.02, 0.012, 0.3, 0.05, W, "gloss");
+    }, x, y, z, face(fx, fz), [[0, 0.19, 0, 0.32, 1.0, 0.32]]);
+  }
+  // a janitor's bucket on castors with its press and a mop standing in it
+  function mopbucket(box, x, y, z, fx, fz) {
+    return !!stand(box, "mopbucket", function (k) {
+      const Y = 0xe0b21c, G = 0x8a9097, sg = few() ? 12 : 22, D = 0x1c1e21;
+      const tub = function (pts, c, kind) { const g = new window.THREE.LatheGeometry(pts.map(function (p) { return new window.THREE.Vector2(p[0], p[1]); }), sg); k.push(g, c, kind || "gloss", 0, 0.075, 0, 0, 0, 0, 1.32, 1, 1); };
+      tub([[0.0005, 0], [0.115, 0], [0.125, 0.012], [0.15, 0.27], [0.162, 0.275], [0.162, 0.287], [0.146, 0.287], [0.128, 0.14], [0.0005, 0.14]], Y); tub([[0.0005, 0.2], [0.139, 0.2]], 0x6d7a78, "gloss");
+      for (const a of [-1, 1]) for (const b of [-1, 1]) { k.cyl(a * 0.115, 0.03, b * 0.075, 0.028, 0.028, 0.018, D, "solid", 0, 0, Math.PI / 2, 12); k.box(a * 0.115, 0.065, b * 0.075, 0.03, 0.02, 0.03, G, "metal"); }
+      k.box(0.115, 0.4, 0, 0.13, 0.1, 0.25, Y, "gloss"); k.box(0.115, 0.452, 0, 0.1, 0.006, 0.21, D); for (const e of [-1, 1]) k.box(0.115, 0.33, e * 0.128, 0.05, 0.14, 0.01, G, "metal"); k.tube([[0.16, 0.4, 0.14], [0.2, 0.6, 0.14], [0.22, 0.75, 0.13], [0.225, 0.76, 0.02]], 0.009, G, "metal", 10, 6); k.cyl(0.225, 0.76, -0.02, 0.014, 0.014, 0.09, D, "solid", Math.PI / 2, 0, 0, 10);
+      k.cyl(-0.075, 0.92, 0, 0.012, 0.012, 1.3, 0xb68b52, "solid", 0, 0, 0.09, 10); k.box(-0.013, 0.29, 0, 0.05, 0.05, 0.12, 0x2b5a8c, "gloss", 0, 0, 0.09);
+      for (let i = 0; i < (few() ? 7 : 14); i++) { const a = i * 2.4, r = 0.03 + (i % 4) * 0.012; k.tube([[-0.01, 0.275, (i % 5 - 2) * 0.02], [-0.01 + Math.cos(a) * r, 0.22, Math.sin(a) * r * 1.4], [-0.01 + Math.cos(a) * (r + 0.045), 0.212, Math.sin(a) * (r + 0.05)]], 0.008, i % 3 ? 0xd9d3c2 : 0xc4bda8, "solid", 5, 4); }
+    }, x, y, z, face(fx, fz), [[0, 0, 0, 0.4, 0.45, 0.32]]);
+  }
+  CBZ.officeKit = { put: put, watercooler: watercooler, mopbucket: mopbucket, frame: frame, stand: stand, lectern: lectern, scanner: scanner, arch: arch, gate: gate, console: console1,
     extinguisher: extinguisher, snake: snake, filing: filing, lockers: lockers, deskwork: deskwork, carton: carton, rackbay: rackbay,
     toilet: toilet, vanity: vanity, stall: stall, pantry: pantry, chiller: chiller, switchgear: switchgear, airhandler: airhandler,
     fumehood: fumehood, microscope: microscope, glassware: glassware, crate: crate, settle: settle,

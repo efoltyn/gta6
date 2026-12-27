@@ -802,22 +802,25 @@
     // glassware stack and a till on the worktop
     for (let i = 0; i < 8; i++) k.cyl(-L / 2 + 0.25 + (i % 4) * 0.09, 0.99 + Math.floor(i / 4) * 0.13, 0.33, 0.035, 0.028, 0.12, 0xdcecf2, "glass", 0, 0, 0, 8);
     k.box(L / 2 - 0.35, 1.02, 0.3, 0.32, 0.16, 0.26, 0x1c1e22, "gloss");
-    k.box(L / 2 - 0.35, 1.18, 0.33, 0.28, 0.18, 0.02, 0x2e4a66, "glow", -0.3);
+    k.pill(L / 2 - 0.35, 1.19, 0.33, 0.31, 0.21, 0.018, 0x101215, "gloss", -0.3, 2, 0.01); k.box(L / 2 - 0.35, 1.1935, 0.3405, 0.28, 0.18, 0.003, CBZ.screens ? "till" : 0x2e4a66, CBZ.screens ? "screen" : "glow", -0.3);
   }
-  // a bar stool: five-star base, gas column, foot ring, round cushion. seatY
+  // a bar stool: spun base, column, foot ring on three spokes, a buttoned round
+  // cushion with its welt; o.back adds the low curved back (behind = -z). seatY
   // is the cushion TOP (propuse's declared number).
   function barStool(k, x, z, seatY, o) {
     o = o || {};
-    const metal = o.metal || 0x2a2c30, pad = o.pad || 0x3a1e1a;
-    k.cyl(x, 0.015, z, 0.2, 0.22, 0.03, metal, "metal", 0, 0, 0, 10);
-    k.cyl(x, (seatY - 0.08) / 2, z, 0.025, 0.03, seatY - 0.08, 0xc9ced4, "metal");
-    k.torus(x, seatY * 0.4, z, 0.17, 0.011, 0xc9ced4, "metal", Math.PI / 2, 0, 0, null, 12);
-    for (let i = 0; i < 4; i++) {
-      const a = i * Math.PI / 2;
-      k.box(x + Math.cos(a) * 0.085, seatY * 0.4, z + Math.sin(a) * 0.085, 0.17, 0.012, 0.012, 0xc9ced4, "metal", 0, -a, 0);
-    }
-    k.cyl(x, seatY - 0.06, z, 0.12, 0.1, 0.04, metal, "metal", 0, 0, 0, 10);
-    k.cyl(x, seatY - 0.03, z, 0.19, 0.19, 0.06, pad, "solid", 0, 0, 0, 12);
+    const CH = 0xc9ced4, pad = o.pad || 0x3a1e1a, sg = CBZ.isMobileDevice ? 12 : 22, yr = seatY * 0.4;
+    k.lathe(x, 0, z, [[0.215, 0], [0.218, 0.008], [0.205, 0.016], [0.1, 0.03], [0.045, 0.05], [0.032, 0.085], [0.03, 0.13]], o.metal && o.metal !== 0x2a2c30 ? o.metal : CH, "metal", sg);
+    k.cyl(x, (seatY - 0.09) / 2, z, 0.024, 0.024, seatY - 0.1, CH, "metal", 0, 0, 0, sg >> 1);
+    k.torus(x, yr, z, 0.17, 0.011, CH, "metal", Math.PI / 2, 0, 0, null, sg);
+    for (let i = 0; i < 3; i++) { const a = i * Math.PI * 2 / 3 + Math.PI / 6; k.cyl(x + Math.cos(a) * 0.095, yr, z + Math.sin(a) * 0.095, 0.007, 0.007, 0.15, CH, "metal", 0, -a, Math.PI / 2, 6); }
+    k.lathe(x, seatY - 0.09, z, [[0.03, 0], [0.075, 0.004], [0.15, 0.018], [0.172, 0.03]], 0x1c1d20, "metal", sg);
+    k.lathe(x, seatY - 0.068, z, [[0.16, 0], [0.183, 0.006], [0.192, 0.022], [0.19, 0.04], [0.176, 0.056], [0.13, 0.066], [0.06, 0.068], [0.012, 0.064], [0, 0.063]], pad, "gloss", sg);
+    k.torus(x, seatY - 0.026, z, 0.19, 0.0035, CH, "metal", Math.PI / 2, 0, 0, null, sg);
+    if (!o.back) return;
+    const arc = new THREE.TorusGeometry(0.178, 0.022, 8, CBZ.isMobileDevice ? 8 : 16, 2.3); arc.rotateZ(Math.PI / 2 - 1.15); arc.scale(1, 1, 4.4); arc.rotateX(-Math.PI / 2);
+    k.push(arc, pad, "gloss", x, seatY + 0.17, z - 0.012);
+    for (const e of [-1, 1]) k.tube([[x + e * 0.1, seatY - 0.075, z - 0.13], [x + e * 0.115, seatY - 0.03, z - 0.2], [x + e * 0.11, seatY + 0.1, z - 0.185]], 0.009, CH, "metal", 8, 7);
   }
   CBZ.cityVenueFixtures = { backBar: backBar, barStool: barStool, BOTTLES: BOTTLES };
 

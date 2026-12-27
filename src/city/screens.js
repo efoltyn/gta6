@@ -16,10 +16,12 @@
   "use strict";
   const CBZ = window.CBZ, THREE = window.THREE;
   if (!CBZ || !THREE) return;
-  const CW = 384, CH = 240, COLS = 4, ROWS = 8, MH = 96, W = CW * COLS, H = CH * ROWS + MH;
+  const CW = 384, CH = 240, COLS = 4, ROWS = 10, MH = 96, W = CW * COLS, H = CH * ROWS + MH;
   const CELLS = ["desk", "sheet", "mail", "doc", "chart", "map", "cctv", "net", "cam1", "cam2", "radar", "vitals", "bag", "film", "till", "atm",
     "slot0", "slot1", "slot2", "slot3", "art0", "art1", "art2", "art3", "pays", "login", "plan", "world", "slide", "depart", "wboard", "pins"];
   const TOPS = ["top0", "top1", "top2", "top3"];
+  // name: [column, row, columns, rows]. "rlfelt" is a roulette layout, drawn for the 1.52 x 1.04 m of cloth it covers
+  const MORE = { rlfelt: [0, 8, 2, 2], ticket: [2, 8, 1, 1], panel: [3, 8, 1, 1], scope: [2, 9, 1, 1], pump: [3, 9, 1, 1] };
   const SETS = {
     office: ["desk", "sheet", "mail", "doc", "sheet", "chart"],
     ops: ["map", "net", "chart", "cam1", "world", "sheet", "cam2"],
@@ -250,6 +252,38 @@
       line(g, "#c21f1a", 1.8, [at[0], at[5], at[1]]); line(g, "#c21f1a", 1.8, [at[5], at[2], at[6]]); line(g, "#c21f1a", 1.8, [at[4], at[5]]); at.forEach(function (q) { disc(g, "#d8241c", q[0], q[1], 3.6); disc(g, "#ff8a7a", q[0] - 1, q[1] - 1, 1.2); });
     },
   });
+  const RED = [1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36];
+  Object.assign(PAINT, {
+    rlfelt: function (g) {
+      const X = function (x) { return (x + 0.32) / 1.52 * 768; }, Y = function (z) { return (z + 0.52) / 1.04 * 480; }, cw = 1.4 / 12, ch = 0.22, LN = "#e9dfae", F = "Georgia, serif";
+      box(g, "#1d5e3a", 0, 0, 768, 480); for (let i = 0; i < 2600; i++) box(g, i % 2 ? "rgba(255,255,255,0.025)" : "rgba(0,0,0,0.05)", (i * 97.3) % 768, (i * 53.9) % 480, 2, 2);
+      const cell = function (x0, z0, x1, z1) { g.strokeStyle = LN; g.lineWidth = 2.6; g.strokeRect(X(x0), Y(z0), X(x1) - X(x0), Y(z1) - Y(z0)); };
+      g.textBaseline = "middle"; g.textAlign = "center";
+      for (let n = 1; n <= 36; n++) { const c = Math.floor((n - 1) / 3), r = 3 - (n - c * 3), x = -0.2 + c * cw, z = -0.33 + r * ch, mx = X(x + cw / 2), my = Y(z + ch / 2); cell(x, z, x + cw, z + ch); g.fillStyle = RED.indexOf(n) >= 0 ? "#a51c1c" : "#131315"; g.beginPath(); g.ellipse(mx, my, 24, 41, 0, 0, 7); g.fill(); g.fillStyle = "#fbf6e2"; g.font = "700 31px " + F; g.fillText(String(n), mx, my + 1); }
+      g.strokeStyle = LN; g.beginPath(); g.moveTo(X(-0.2), Y(-0.33)); g.lineTo(X(-0.25), Y(-0.33)); g.quadraticCurveTo(X(-0.315), Y(-0.2), X(-0.315), Y(0)); g.quadraticCurveTo(X(-0.315), Y(0.2), X(-0.25), Y(0.33)); g.lineTo(X(-0.2), Y(0.33)); g.closePath(); g.fillStyle = "#17794a"; g.fill(); g.stroke(); g.fillStyle = "#fbf6e2"; g.font = "700 38px " + F; g.fillText("0", X(-0.257), Y(0));
+      ["1st 12", "2nd 12", "3rd 12"].forEach(function (t, i) { cell(-0.2 + i * cw * 4, -0.51, -0.2 + (i + 1) * cw * 4, -0.33); g.fillStyle = LN; g.font = "italic 700 34px " + F; g.fillText(t, X(-0.2 + (i + 0.5) * cw * 4), Y(-0.42)); });
+      ["1-18", "EVEN", "", "", "ODD", "19-36"].forEach(function (t, i) { const x = -0.2 + i * cw * 2, mx = X(x + cw), my = Y(0.42); cell(x, 0.33, x + cw * 2, 0.51); if (t) { g.fillStyle = LN; g.font = "700 28px " + F; g.fillText(t, mx, my); } else { g.fillStyle = i === 2 ? "#a51c1c" : "#131315"; g.beginPath(); g.moveTo(mx - 44, my); g.lineTo(mx, my - 30); g.lineTo(mx + 44, my); g.lineTo(mx, my + 30); g.closePath(); g.fill(); g.strokeStyle = LN; g.lineWidth = 2; g.stroke(); } });
+    },
+    ticket: function (g) {
+      box(g, "#0f3a66", 0, 0, CW, CH); box(g, "#ffffff", 0, 0, CW, 34); disc(g, "#0f6fc0", 22, 17, 11); text(g, "M", 22, 22, "#ffffff", "800 14px sans-serif", "center"); text(g, "Tickets", 42, 23, "#123a66", "700 17px sans-serif"); text(g, "14:20", CW - 10, 23, "#123a66", "600 14px sans-serif", "right");
+      [["Single ride", "$2.75", "#1f8a4c"], ["Day pass", "$8.00", "#c2571a"], ["Week pass", "$29.00", "#7a2f9a"], ["Top up card", "", "#1f6fb0"]].forEach(function (t, i) { const x = 14 + (i % 2) * 182, y = 48 + ((i / 2) | 0) * 78; box(g, "rgba(0,0,0,0.3)", x + 3, y + 3, 172, 66); box(g, t[2], x, y, 172, 66); text(g, t[0], x + 12, y + 28, "#ffffff", "700 17px sans-serif"); text(g, t[1] || "Touch to add", x + 12, y + 52, "rgba(255,255,255,0.9)", "600 15px sans-serif"); });
+      box(g, "#0a2746", 0, CH - 30, CW, 30); text(g, "Cards and notes taken. Change is given in coins.", 14, CH - 11, "#cfe2f4", "12px sans-serif");
+    },
+    panel: function (g) {
+      box(g, "#0c1418", 0, 0, CW, CH); box(g, "#123024", 14, 14, CW - 28, 62); text(g, "SYSTEM READY", 28, 42, "#7dffb0", "700 22px monospace"); text(g, "ALL ZONES CLOSED   21C", 28, 64, "#4fc987", "13px monospace");
+      ["1 Front door", "2 Back door", "3 Safe room", "4 Glass", "5 Motion", "6 Smoke"].forEach(function (t, i) { const x = 18 + (i % 2) * 178, y = 100 + ((i / 2) | 0) * 32; disc(g, i === 4 ? "#ffb03a" : "#46e07a", x + 6, y - 4, 5); text(g, t, x + 20, y, "#cfe0e6", "14px sans-serif"); });
+      [["ARM", "#a5281f"], ["STAY", "#7a5a14"], ["OFF", "#1f6a3f"]].forEach(function (b, i) { box(g, b[1], 14 + i * 122, 196, 112, 32); text(g, b[0], 70 + i * 122, 217, "#ffffff", "700 15px sans-serif", "center"); });
+    },
+    scope: function (g) {
+      box(g, "#04120c", 0, 0, CW, CH); g.strokeStyle = "rgba(90,200,140,0.28)"; g.lineWidth = 1; for (let i = 0; i <= 10; i++) { g.beginPath(); g.moveTo(10 + i * 30, 10); g.lineTo(10 + i * 30, 230); g.stroke(); } for (let j = 0; j <= 8; j++) { g.beginPath(); g.moveTo(10, 10 + j * 27.5); g.lineTo(310, 10 + j * 27.5); g.stroke(); }
+      const A = [], B = []; for (let x = 0; x <= 300; x += 2) { A.push([10 + x, 78 - 42 * Math.sin(x * 0.063) * (0.7 + 0.3 * Math.sin(x * 0.011))]); B.push([10 + x, 176 - ((x / 50 | 0) % 2 ? 26 : -18) + 1.5 * Math.sin(x)]); } line(g, "#ffe25a", 2.4, A); line(g, "#5ad8ff", 2, B);
+      [["CH1", "2.0V", "#ffe25a"], ["CH2", "5.0V", "#5ad8ff"], ["TIME", "1ms", "#d8e6df"], ["FREQ", "412Hz", "#d8e6df"]].forEach(function (t, i) { box(g, "#0d2219", 318, 12 + i * 56, 58, 48); text(g, t[0], 324, 30 + i * 56, t[2], "700 11px monospace"); text(g, t[1], 324, 50 + i * 56, "#e8f4ee", "12px monospace"); });
+    },
+    pump: function (g) {
+      box(g, "#0b1722", 0, 0, CW, CH); text(g, "INFUSION", 16, 28, "#8fb6d6", "700 14px sans-serif"); text(g, "A", CW - 16, 28, "#46e07a", "800 18px sans-serif", "right"); text(g, "125", 20, 112, "#ffffff", "700 76px sans-serif"); text(g, "mL/h", 178, 112, "#9fc0d8", "22px sans-serif"); text(g, "VTBI 480 mL", 20, 150, "#cfe0ee", "18px sans-serif"); text(g, "3 h 50 min left", 20, 176, "#cfe0ee", "18px sans-serif");
+      box(g, "#1c3448", 20, 196, CW - 40, 16); box(g, "#46b0e0", 20, 196, (CW - 40) * 0.42, 16); for (let i = 0; i < 3; i++) { g.fillStyle = "#46e07a"; g.beginPath(); g.moveTo(272 + i * 28, 62); g.lineTo(290 + i * 28, 76); g.lineTo(272 + i * 28, 90); g.fill(); }
+    },
+  });
   const MARQ = [["DIAMOND SEVENS", "#8a0f1c", "#ffd76a"], ["RIVER QUEEN", "#0f4a8a", "#ffe9a8"], ["MIDNIGHT GOLD", "#4a1a72", "#ffcf5a"], ["LUCKY ORCHARD", "#16663a", "#fff08a"]];
 
   function* paint(g) {
@@ -257,6 +291,7 @@
       g.save(); g.translate((i % COLS) * CW, ((i / COLS) | 0) * CH); g.beginPath(); g.rect(0, 0, CW, CH); g.clip();
       PAINT[CELLS[i]](g, rng(71 + i * 37)); g.restore(); yield;
     }
+    for (const n in MORE) { const q = MORE[n]; g.save(); g.translate(q[0] * CW, q[1] * CH); g.beginPath(); g.rect(0, 0, q[2] * CW, q[3] * CH); g.clip(); PAINT[n](g, rng(977)); g.restore(); yield; }
     MARQ.forEach(function (m, i) {
       g.save(); g.translate(i * CW, CH * ROWS); g.beginPath(); g.rect(0, 0, CW, MH); g.clip();
       const gr = g.createRadialGradient(CW / 2, MH / 2, 8, CW / 2, MH / 2, 210); gr.addColorStop(0, m[1]); gr.addColorStop(1, "#0a0508"); g.fillStyle = gr; g.fillRect(0, 0, CW, MH);
@@ -277,10 +312,11 @@
   function mat() { if (!_mat) { _mat = new THREE.MeshBasicMaterial({ map: tex(), vertexColors: true }); _mat.name = "screens"; _mat._shared = true; } return _mat; }
   function print() { if (!_print) { _print = new THREE.MeshLambertMaterial({ map: tex(), vertexColors: true }); _print.name = "screens:print"; _print._shared = true; } return _print; }
   function uv(name) {
-    let i = CELLS.indexOf(name), y0, y1, x0; const p = 1.5;
-    if (i >= 0) { x0 = (i % COLS) * CW; y0 = ((i / COLS) | 0) * CH; y1 = y0 + CH; }
+    let i = CELLS.indexOf(name), y0, y1, x0, w = CW; const p = 1.5, q = MORE[name];
+    if (q) { x0 = q[0] * CW; y0 = q[1] * CH; w = q[2] * CW; y1 = y0 + q[3] * CH; }
+    else if (i >= 0) { x0 = (i % COLS) * CW; y0 = ((i / COLS) | 0) * CH; y1 = y0 + CH; }
     else { i = Math.max(0, TOPS.indexOf(name)); x0 = i * CW; y0 = CH * ROWS; y1 = H; }
-    return [(x0 + p) / W, 1 - (y1 - p) / H, (x0 + CW - p) / W, 1 - (y0 + p) / H];
+    return [(x0 + p) / W, 1 - (y1 - p) / H, (x0 + w - p) / W, 1 - (y0 + p) / H];
   }
   // a part's corners moved from the unit square into its picture
   function map(arr, name) { const q = uv(name); for (let i = 0; i < arr.length; i += 2) { arr[i] = q[0] + (q[2] - q[0]) * arr[i]; arr[i + 1] = q[1] + (q[3] - q[1]) * arr[i + 1]; } return arr; }
@@ -297,5 +333,5 @@
   }
   // a lamp's colour as it should look: an unlit vertex colour is brightened on its way to the glass, and a red LED came out pink
   function lamp(hex) { const f = function (v) { return Math.round(255 * Math.pow(v / 255, 2.2)); }; return (f(hex >> 16 & 255) << 16) | (f(hex >> 8 & 255) << 8) | f(hex & 255); }
-  CBZ.screens = { lamp: lamp, mat: mat, print: print, uv: uv, map: map, box: boxOf, pick: pick, SETS: SETS, names: CELLS.concat(TOPS) };
+  CBZ.screens = { lamp: lamp, mat: mat, print: print, uv: uv, map: map, box: boxOf, pick: pick, SETS: SETS, names: CELLS.concat(TOPS, Object.keys(MORE)) };
 })();

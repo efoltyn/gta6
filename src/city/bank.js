@@ -2006,58 +2006,47 @@
     const leaf = new THREE.Group();
     leaf.position.set(S2 * DW / 2, 0, 0);
     pivot.add(leaf);
-    /* THE LEAF READS BY CONTRAST, NOT BY SIZE. The first pass drew the door in
-       the same grey as the partition it sits in and the whole assembly went
-       flat: a big slab you had to be told was a door. Real vault doors are
-       nearly black machined steel inside a BRIGHT polished architrave, so the
-       face goes dark, every edge that catches light gets a light bevel, and
-       the boss/wheel/plate stack rises off it in three steps. */
-    const doorMat = (CBZ.mat ? CBZ.mat(0x323a45) : M2.steelD);
-    vbox(leaf, DW - 0.06, DH - 0.06, T, doorMat, 0, DH / 2, 0);
-    // the bevel: a slightly larger, lighter plate BEHIND the face, so every
-    // silhouette edge of the leaf is outlined against the dark centre.
-    vbox(leaf, DW + 0.02, DH + 0.02, T - 0.10, M2.steelL, 0, DH / 2, -0.02);
-    vbox(leaf, DW + 0.10, 0.09, T + 0.06, M2.steelL, 0, DH - 0.03, 0);   // head cap
-    vbox(leaf, DW + 0.10, 0.09, T + 0.06, M2.steelL, 0, 0.05, 0);        // toe cap
-    // a recessed inner panel — the step every armoured door has around its boss
-    vbox(leaf, DW - 0.42, DH - 0.44, 0.06, M2.steel, 0, DH * 0.50, T / 2 + 0.02);
-    // THE BOSS + THE WHEEL — the two shapes that say "vault" at a glance.
-    const bossR = Math.min(0.86, DW * 0.40, DH * 0.30);
-    vcyl(leaf, bossR, bossR, 0.13, 24, M2.steelL, 0, DH * 0.52, T / 2 + 0.09, Math.PI / 2, 0, 0);
-    vcyl(leaf, bossR * 0.80, bossR * 0.80, 0.09, 24, M2.steel, 0, DH * 0.52, T / 2 + 0.16, Math.PI / 2, 0, 0);
-    vcyl(leaf, bossR * 0.58, bossR * 0.58, 0.08, 24, M2.steelD, 0, DH * 0.52, T / 2 + 0.21, Math.PI / 2, 0, 0);
-    const wheel = new THREE.Group();
-    wheel.position.set(0, DH * 0.52, T / 2 + 0.30);
-    const wr = bossR * 0.62;
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(wr, 0.052, 6, 22), M2.brass);
-    wheel.add(ring);
-    for (let i = 0; i < 4; i++) {
-      const a = i * Math.PI / 4;
-      vbox(wheel, wr * 2, 0.055, 0.055, M2.brass, 0, 0, 0, 0, 0, a);
+    /* A NARROW VAULT'S DOOR: a dark steel leaf (its own mesh, it glows when it
+       is cut) stepped on all four edges like a bank door, a bright frame of
+       countersunk screws round a recessed panel, two dials, a pressure handle,
+       a spoked wheel; its bolts stand out of the closing edges and draw back,
+       and inside is the boltwork behind its plate. */
+    const doorMat = (CBZ.mat ? CBZ.mat(0x323a45) : M2.steelD), KIT = CBZ.storeFixtureKit;
+    const LITE = 0x9aa5b3, MID = 0x5d6672, DRK = 0x30363f, BRASS = 0xcaa64a, CY = DH * 0.52, Zf = T / 2;
+    vbox(leaf, DW - 0.04, DH - 0.04, T - 0.12, doorMat, 0, DH / 2, 0.02);
+    const k = KIT.create().frame(0, 0, 0, 0);
+    k.pill(0, DH / 2, Zf - 0.02, DW + 0.03, DH + 0.02, 0.07, MID, "metal", 0, 3, 0.04, 0, 0, 0.012);
+    k.pill(0, DH / 2, -Zf + 0.05, DW - 0.12, DH - 0.14, 0.05, LITE, "metal", 0, 3, 0.03);
+    k.pill(0, DH / 2, -Zf + 0.02, DW - 0.24, DH - 0.26, 0.05, MID, "metal", 0, 3, 0.03);
+    k.pill(0, DH / 2, Zf + 0.018, DW - 0.26, DH - 0.28, 0.012, DRK, "gloss", 0, 3, 0.06);
+    for (const e of [-1, 1]) {
+      k.box(e * (DW / 2 - 0.12), DH / 2, Zf + 0.022, 0.03, DH - 0.24, 0.016, LITE, "metal"); k.box(0, DH / 2 + e * (DH / 2 - 0.13), Zf + 0.022, DW - 0.24, 0.03, 0.016, LITE, "metal");
+      for (let i = 0; i < 7; i++) { const y = 0.16 + i * (DH - 0.32) / 6; k.cyl(e * (DW / 2 - 0.05), y, Zf + 0.02, 0.022, 0.022, 0.014, LITE, "metal", Math.PI / 2, 0, 0, 12); k.box(e * (DW / 2 - 0.05), y, Zf + 0.0275, 0.026, 0.005, 0.002, DRK, "solid", 0, 0, i * 0.7); }
+      const dx = e * DW * 0.2, dy = CY + DH * 0.2;                                          // the two dials
+      k.lathe(dx, dy, Zf + 0.02, [[0.1, 0], [0.1, 0.014], [0.088, 0.024], [0.076, 0.026], [0.07, 0.055], [0.05, 0.062], [0, 0.062]], DRK, "gloss", 28, Math.PI / 2); k.torus(dx, dy, Zf + 0.043, 0.094, 0.004, LITE, "metal", 0, 0, 0, null, 28);
+      for (let i = 0; i < 20; i++) { const a = i * Math.PI / 10; k.box(dx + Math.sin(a) * 0.082, dy + Math.cos(a) * 0.082, Zf + 0.0455, 0.003, i % 5 ? 0.008 : 0.014, 0.002, 0xe9edf2, "solid", 0, 0, -a); }
+      k.box(dx, dy + 0.108, Zf + 0.03, 0.008, 0.02, 0.012, 0xc22f24, "gloss"); k.cyl(dx, dy, Zf + 0.09, 0.024, 0.026, 0.02, LITE, "metal", Math.PI / 2, 0, 0, 16);
     }
-    vcyl(wheel, 0.10, 0.10, 0.16, 12, M2.brass, 0, 0, -0.04, Math.PI / 2, 0, 0);
-    leaf.add(wheel);
-    // BOLTWORK: six lugs around the rim. They stand PROUD of the leaf edge, so
-    // when the door swings you see the bolts that were holding it — the single
-    // detail that makes an open vault door read as unlocked rather than ajar.
-    const lugs = [];
-    for (let i = 0; i < 6; i++) {
-      const t = (i / 5 - 0.5);
-      const side = i % 2 ? 1 : -1;
-      const lug = vcyl(leaf, 0.075, 0.075, 0.46, 10, M2.steelL,
-        side * (DW / 2 - 0.03), DH * (0.22 + 0.28 * Math.abs(t) + (i > 2 ? 0.22 : 0)), 0,
-        0, 0, Math.PI / 2);
-      lugs.push(lug);
-    }
-    // the hinge column: three barrels stacked up the pivot edge
-    for (let i = 0; i < 3; i++) {
-      vcyl(pivot, 0.16, 0.16, 0.34, 12, M2.steelD, 0, DH * (0.16 + i * 0.34), 0);
-    }
-    vbox(pivot, 0.26, DH, 0.26, M2.steelD, 0, DH / 2, 0);
-    // a recessed brass maker's plate down at handle height — the first draft
-    // floated it above the wheel where it read as a stray yellow stripe.
-    vbox(leaf, DW * 0.30, 0.11, 0.02, M2.steelD, 0, DH * 0.175, T / 2 + 0.005);
-    vbox(leaf, DW * 0.26, 0.075, 0.03, M2.brass, 0, DH * 0.175, T / 2 + 0.02);
+    k.lathe(0, CY, Zf + 0.015, [[0.23, 0], [0.23, 0.02], [0.2, 0.035], [0.13, 0.04], [0.11, 0.09], [0.06, 0.1], [0.045, 0.2], [0, 0.2]], MID, "metal", 32, Math.PI / 2);
+    k.box(0, CY - DH * 0.2, Zf + 0.03, 0.34, 0.08, 0.03, MID, "metal"); for (const e of [-1, 1]) k.box(e * 0.13, CY - DH * 0.2, Zf + 0.065, 0.03, 0.045, 0.07, LITE, "metal"); k.cyl(0, CY - DH * 0.2, Zf + 0.1, 0.017, 0.017, 0.36, BRASS, "metal", 0, 0, Math.PI / 2, 12);
+    k.pill(0, DH * 0.17, Zf + 0.026, 0.3, 0.09, 0.008, BRASS, "metal", 0, 2, 0.012); k.box(0, DH * 0.17 + 0.012, Zf + 0.031, 0.2, 0.012, 0.002, DRK); k.box(0, DH * 0.17 - 0.014, Zf + 0.031, 0.14, 0.008, 0.002, DRK);
+    // the inside: the boltwork's cage, its throw bars and the release
+    k.pill(0, CY, -Zf - 0.012, DW * 0.42, DH * 0.42, 0.03, LITE, "metal", 0, 3, 0.03); for (const e of [-1, 1]) for (const q of [-1, 0, 1]) k.cyl(e * DW * 0.3, CY + q * DH * 0.15, -Zf - 0.02, 0.02, 0.02, DW * 0.24, BRASS, "metal", 0, 0, Math.PI / 2, 10);
+    k.torus(0, CY, -Zf - 0.09, 0.12, 0.013, BRASS, "metal", 0, 0, 0, null, 24); k.cyl(0, CY, -Zf - 0.05, 0.02, 0.026, 0.09, LITE, "metal", Math.PI / 2, 0, 0, 12); k.cyl(0, CY, -Zf - 0.09, 0.009, 0.009, 0.24, BRASS, "metal", 0, 0, 0, 8); k.cyl(0, CY, -Zf - 0.09, 0.009, 0.009, 0.24, BRASS, "metal", 0, 0, Math.PI / 2, 8);
+    k.build(leaf);
+    const wheel = new THREE.Group(), wr = 0.21, kw = KIT.create().frame(0, 0, 0, 0);
+    wheel.position.set(0, CY, Zf + 0.23);
+    kw.torus(0, 0, 0, wr, 0.017, BRASS, "metal", 0, 0, 0, null, 36); kw.lathe(0, 0, -0.035, [[0.05, 0], [0.056, 0.02], [0.05, 0.055], [0.03, 0.07], [0, 0.072]], BRASS, "metal", 20, Math.PI / 2);
+    for (let i = 0; i < 5; i++) { const a = i * Math.PI * 0.4; kw.cyl(Math.cos(a) * wr * 0.55, Math.sin(a) * wr * 0.55, 0, 0.011, 0.014, wr * 0.95, BRASS, "metal", 0, 0, a - Math.PI / 2, 10); kw.cyl(Math.cos(a) * (wr + 0.05), Math.sin(a) * (wr + 0.05), 0, 0.017, 0.012, 0.08, BRASS, "metal", 0, 0, a - Math.PI / 2, 10); }
+    kw.build(wheel); leaf.add(wheel);
+    // the bolts, both closing edges: out into the jamb when shut
+    const lugs = [], lg = new THREE.CylinderGeometry(0.045, 0.045, 0.3, 16); lg.rotateZ(Math.PI / 2);
+    for (let i = 0; i < 6; i++) { const m = new THREE.Mesh(lg, M2.steelL); m.position.set((i % 2 ? 1 : -1) * (DW / 2 - 0.08), DH * (0.2 + 0.3 * (i >> 1)), -0.03); leaf.add(m); lugs.push(m); }
+    // the hinge: three knuckles on a pin, a strap from each onto the leaf
+    const kh = KIT.create().frame(0, 0, 0, 0);
+    kh.cyl(0, DH / 2, 0.06, 0.05, 0.05, DH * 0.92, DRK, "metal", 0, 0, 0, 14);
+    for (let i = 0; i < 3; i++) { const y = DH * (0.16 + i * 0.34); kh.cyl(0, y, 0.06, 0.1, 0.1, 0.3, MID, "metal", 0, 0, 0, 20); for (const q of [-1, 1]) kh.cyl(0, y + q * 0.16, 0.06, 0.085, 0.1, 0.03, LITE, "metal", 0, 0, 0, 20); kh.box(S2 * 0.17, y, Zf + 0.02, 0.3, 0.16, 0.04, MID, "metal"); for (const q of [0.1, 0.25]) kh.cyl(S2 * q, y, Zf + 0.045, 0.02, 0.02, 0.014, LITE, "metal", Math.PI / 2, 0, 0, 6); }
+    kh.build(pivot);
     v.leaf = leaf; v.wheel = wheel; v.doorMat = doorMat; v.lugs = lugs; v.pivot = pivot;
     return pivot;
   }
