@@ -546,8 +546,7 @@
     g.setAttribute("bodyFx", new THREE.BufferAttribute(fx, 4, true)); g.setAttribute("hatFab", new THREE.BufferAttribute(fab, 4, true)); g.setAttribute("hatSm", new THREE.BufferAttribute(sm, 4));
     g.userData.shade = sh;
     if (part.hang) { const H = g.userData.hang = new Float32Array(n * 4).fill(-1); part.hang.forEach((v, i) => { H[i] = v; }); }      // (faces.js carry)
-    g.computeBoundingBox(); g.computeBoundingSphere();
-    g._shared = true;
+    FC.bounds(g); g._shared = true;
     return g;
   }
 
@@ -1582,9 +1581,9 @@
     });
     sheet(P("main"), S, G, OUTM, { fab: FAB.felt, wrap: true, pole: true, sh: (i, j, p) => (j ? 0.97 : 0.8) + 0.05 * noise3(p[0] / 22, p[1] / 22, p[2] / 22) });
     // its edge
-    const h = plain ? 7 : 11, pts = A.map((a) => S.off(a, B(a) + h / 2, 2.4)), nr = pts.map((p) => V.norm([p[0], 8, p[2]]));
-    strip(P(plain ? "main" : "trim"), S, pts, nr, [0, 1, 0], h, 2.6, { fab: plain ? FAB.felt : FAB.leather, sh: plain ? 0.9 : 1.1 }, true);
-    hem(P(plain || far ? "under" : "trim"), S, A.map((a) => S.off(a, B(a), 2.8)), 2, { fab: plain ? FAB.cotton : FAB.leather }, 7);
+    const h = plain ? 7 : 11, lo = A.map((a) => S.off(a, B(a), 2.0)), hi = A.map((a) => S.off(a, B(a) + h, 2.4)), lean = lo.map((p, i) => V.norm(V.sub(hi[i], p))), nr = lo.map((p, i) => { const o = [p[0], 0, p[2]]; return V.norm(V.sub(o, V.mul(lean[i], V.dot(o, lean[i])))); });
+    strip(P(plain ? "main" : "trim"), S, lo.map((p, i) => V.lerp(p, hi[i], 0.5)), nr, (i) => lean[i], h, 2.6, { fab: plain ? FAB.felt : FAB.leather, sh: plain ? 0.9 : 1.1 }, true);
+    hem(P(plain || far ? "under" : "trim"), S, A.map((a) => S.off(a, B(a), 4.0)), 2, { fab: plain ? FAB.cotton : FAB.leather }, 7);
     if (!plain) {
       const a = 0.40, i = Math.round(a / TAU * n), j = Q(lod, 4, 2), p = V.mul(V.add(G[j][i], G[j + 1][i]), 0.5), e = V.sub(G[j + 1][i], G[j][i]), s = V.sub(G[j][i + 1], G[j][i - 1]), q = V.norm(V.cross(s, e)), z = V.dot(q, V.sub(p, MIDP)) < 0 ? V.mul(q, -1) : q;
       capBadge(P("metal"), S, lod, V.add(p, V.mul(z, 0.8)), z, "crest", 0.82);
@@ -1708,11 +1707,6 @@
     const edge = G[D].map((p, i) => Math.hypot(p[0], p[2]));
     for (let j = 0; j <= U; j++) G.push(cols.map((a, i) => { let p = C.at(a, j || open(a) > 0.02 ? j / U : 0.35 / U); if (!j) p = S.over(p, o.gap + 0.4); const r = Math.hypot(p[0], p[2]), k = open(a) > 0.02 ? 0 : (edge[i] - r) * bell(j / U / 0.35); return k > 0 ? [p[0] * (1 + k / r), p[1], p[2] * (1 + k / r)] : p; }));
     sheet(P("main"), S, G, OUTM, { fab: o.fab, wrap: true, pole: true, skip: (i, j) => j === D && Math.abs(wrapA((cols[i] + cols[i + 1]) / 2)) < sa, sh: o.sh });
-    // its inner side, coarser: past a temple or a jaw one looks in at that
-    if (!lod) {
-      const n = cols.length - 1, I = [-12, -9, -6, -4, -2].concat(Array.from({ length: inN * 2 + 1 }, (_, i) => i), [2, 4, 6, 9, 12].map((i) => inN * 2 + i)), J = [D - 6, D - 3, D - 1, D, D + 1, D + 2, D + 4, D + 7, D + U - 1].filter((j) => j > tuck);
-      sheet(P("main"), S, J.map((j) => I.map((i) => { const p = G[j][((i % n) + n) % n], d = V.norm(V.sub(MIDP, p)); return [p[0] + d[0], p[1] + d[1], p[2] + d[2]]; })), (i, j, p) => V.sub(MIDP, p), { fab: o.fab, skip: (i, j) => J[j] === D && I[i] >= 0 && I[i + 1] <= inN * 2, sh: 0.5 });
-    }
     // the hole's own edge, a roll of the same
     const L = [], nr = [];
     for (let i = 0; i <= inN * 2; i++) L.push(G[D][i]); for (let i = inN * 2; i >= 0; i--) L.push(G[D + 1][i]);
@@ -2324,7 +2318,7 @@
       "\t\tfloat l = ( 1.0 - smoothstep( 0.28, 0.50 + w, r ) ) * min( 1.0, 0.9 / w ) * on, q = ( 1.0 - smoothstep( 0.4, 1.7 + w, r ) ) * min( 1.0, 1.6 / w ) * on;\n" +
       "\t\tl *= mix( smoothstep( -0.45, 0.0, sin( vHatSm.y * 2.1 ) ), 0.70, smoothstep( 0.5, 1.5, u ) );\n" +
       "\t\tc *= 1.0 - 0.34 * g - 0.18 * q;\n\t\tc = mix( c, c * 1.30 + 0.012, l );\n" +
-      "\t\tcbzHatH += 0.00034 * l - 0.00040 * q - 0.0009 * g;\n\t\tdiffuseColor.rgb = c;\n\t}\n#endif\n";
+      "\t\tcbzHatH += 0.00034 * l - 0.00040 * q - 0.0009 * g;\n\t\t#ifdef DOUBLE_SIDED\n\t\tc *= gl_FrontFacing ? 1.0 : 0.42;\n\t\t#endif\n\t\tdiffuseColor.rgb = c;\n\t}\n#endif\n";
     SC.normal_fragment_maps += "\n#if " + HAT_ON + " && ! defined( FLAT_SHADED )\n\t{\n" +
       "\t\tvec3 sx = dFdx( - vViewPosition ), sy = dFdy( - vViewPosition ), r1 = cross( sy, normal ), r2 = cross( normal, sx );\n\t\tfloat det = dot( sx, r1 );\n" +
       "\t\tvec3 g = ( dFdx( cbzHatH ) * r1 + dFdy( cbzHatH ) * r2 ) * ( sign( det ) / max( abs( det ), 1.0e-9 ) );\n" +
@@ -2386,12 +2380,15 @@
     const r = 9 / (name === "net" ? 45 : 180); T.repeat.set(r, r);          // (the weave's tile is nine millimetres: FAB.print)
     return (_prints[name] = T);
   }
+  // (one looks into these past a temple or a jaw: their cloth has an inner side, darker)
+  const SEEN_INTO = { balaclava: 1, hijab: 1 };
   // cloth in a colour; its corners carry the light and dark of it. far: without weave or stitches, so a crowd's hats go in one list (core/drawpack.js)
   function clothMat(hex, far, kind) {
     const pr = PRINTS[kind], ink = pr && printed(pr[0]);
     if (far && ink) { const c = _pc.setHex(hex), k = 0.30 * c.r + 0.59 * c.g + 0.11 * c.b > 0.5 ? 0.13 : 0.86; hex = c.lerp(_pk.setRGB(k, k, k), pr[1]).getHex(); }
-    const k = hex + (far ? "|f" : ink ? "|" + pr[0] : ""); let m = _mats.get(k); if (m) return m;
+    const two = !far && SEEN_INTO[kind], k = hex + (far ? "|f" : ink ? "|" + pr[0] : two ? "|2" : ""); let m = _mats.get(k); if (m) return m;
     m = new THREE.MeshLambertMaterial({ color: hex, vertexColors: true, specularMap: far ? null : fabrics(), alphaMap: far ? null : ink });
+    if (two) { m.side = THREE.DoubleSide; m.shadowSide = THREE.BackSide; }
     if (CBZ.lookMat) CBZ.lookMat(m);
     m.name = far ? "hat far" : "hat"; m._shared = true; _mats.set(k, m); return m;
   }
@@ -2477,7 +2474,7 @@
     set("position", p, 3); set("normal", n, 3); set("uv", u, 2); set("color", c, 3); set("bodyFx", fx, 4, true);
     if (weave) { set("hatFab", fab, 4, true); set("hatSm", sm, 4); }
     g.setIndex(new THREE.BufferAttribute(ix, 1));
-    g.computeBoundingBox(); g.computeBoundingSphere(); g._shared = true; g.name = "hat~" + E.kind; g.userData.parts = parts; if (hang) g.userData.hang = hang;
+    FC.bounds(g); g._shared = true; g.name = "hat~" + E.kind; g.userData.parts = parts; if (hang) g.userData.hang = hang;
     return (B[key] = g);
   }
   const matOf = (kind, d, o, far) => (d.how === "hard" ? hardOf(kind, d.role, o) : clothMat(d.how === "own" ? roleHex(kind, "main", o) : 0xffffff, far, kind));
@@ -2525,7 +2522,7 @@
     for (let i = 0; i < n; i++) { P[i * 3] = p.getX(i); P[i * 3 + 1] = p.getY(i) - HC[1]; P[i * 3 + 2] = p.getZ(i); Q[i * 3] = q.getX(i); Q[i * 3 + 1] = q.getY(i); Q[i * 3 + 2] = q.getZ(i); }
     const [c, s] = FC.twist(P, Q, U);
     M.position = had.concat(FC.nods(P).map(put), put(c[0]), put(s[0])); M.normal = had.map(() => none).concat(none, none, none, put(c[1]), put(s[1]));
-    g.morphTargetsRelative = true; g.userData.neck = true; g.boundingSphere.radius += 0.1; return g;
+    g.morphTargetsRelative = true; g.userData.neck = true; return FC.bounds(g, 0.12);
   }
   const RIGID = { ballistic: 1, pasgt: 1, b6b47: 1, riot: 1, moto: 1, race: 1, jockey: 1 };      // (on pads; a hard hat's cradle is drawn up to the head)
   function onFace(rig, entry, d, g, lod) {
@@ -2625,7 +2622,7 @@
     for (const n in src.attributes) out.setAttribute(n, n === "position" ? src.attributes.position.clone() : src.attributes[n]);
     out.setIndex(src.index); out.userData = Object.assign({}, geo.userData, { on: null }); out._shared = true;      // (on: which skin each corner lies on, faces.js carry)
     if (pressed) out.attributes.position.applyMatrix4(unit.L); else { pressHair(out.attributes.position, cover, form, k, tails, wide); if (cut) offSkin(cut, out.attributes.position, cover, form, k, tails, wide); }
-    out.computeBoundingBox(); out.computeBoundingSphere();
+    FC.bounds(out);
     // (its middle tier draws the same corners by a shorter list: character.js hairMid)
     const mid = src._cbzMid ? CBZ.human.hairMid(out, src._cbzMid.index) : null;
     if (pressed) { out._cbzUnit = { geo: pressed, L: unit.L }; if (mid) mid._cbzUnit = { geo: pressed._cbzMid || pressed, L: unit.L }; }
@@ -2760,7 +2757,7 @@
       let u = g; if (!U && Math.abs(k - 1) > 1e-6) { u = HAIR_UNIT.get(g); if (!u) { u = g.clone(); u.attributes.position.array.forEach((v, i, a) => { a[i] = v / k; }); HAIR_UNIT.set(g, u); } }
       const o = FC.carry(u, form, R.id, false, 26), P = o.attributes.position.array; if (k !== 1) for (let i = 0; i < P.length; i++) P[i] *= k;
       for (const n in g.attributes) if (n !== "position") o.setAttribute(n, g.attributes[n]);
-      o.setIndex(g.index); o.computeBoundingBox(); o.computeBoundingSphere();
+      o.setIndex(g.index); FC.bounds(o);
       if (g._cbzMid && CBZ.human.hairMid) CBZ.human.hairMid(o, g._cbzMid.index);
       return o;
     });
