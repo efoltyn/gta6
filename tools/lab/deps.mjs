@@ -60,6 +60,9 @@ const SCANNER_VERSION = 8;
           in and the file guards them in ways the scanner cannot see)
    Every entry carries its reason. */
 export const OVERRIDES = {
+  // both feature-detect the shape kit and draw plain boxes without it (which the disaster page is allowed to)
+  "src/city/furniture.js": { needs: ["src/city/forms.js"] },
+  "src/city/fitout.js": { needs: ["src/city/forms.js", "src/city/roomshade.js"] },
 };
 // A UNIT FILE'S BUILD KIT. src/units/manifest.js names the shared kit each
 // vehicle lofts on (`needs`: city/mil_air.js for the airframes,

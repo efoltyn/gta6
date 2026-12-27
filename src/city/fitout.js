@@ -213,7 +213,9 @@
                       //   oil      a 1.2 m canvas of brushed paint (the portraits)
                       //   uph      0.5 m of upholstery weave (sofas, chairs): a tight
                       //            basket weave, no folds, no figure
-                      marble: 1.2, parquet: 1.2, veneer: 1.6, paint: 0.8, fabric: 0.6, rug: 2.4, oil: 1.2, uph: 0.5 };
+                      marble: 1.2, parquet: 1.2, veneer: 1.6, paint: 0.8, fabric: 0.6, rug: 2.4, oil: 1.2, uph: 0.5,
+                      //   grain    0.9 m of furniture timber, pale: the vertex colour is the wood
+                      grain: 0.9 };
   const TEX_SIZE = { wood: 1024, brick: 512, concrete: 512, carpet: 512, terrazzo: 512, marble: 512, parquet: 512, rug: 512 };
   const MATS = {};
   function rnd(seed) { let s = seed >>> 0; return function () { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
@@ -356,11 +358,11 @@
     plaster: function (x, n) {                       // painted plaster: near-white, the tint is the paint
       x.fillStyle = "#f4f4f2"; x.fillRect(0, 0, n, n);
       const r = rnd(70);
-      for (let i = 0; i < 14; i++) blot(x, n, r() * n, r() * n, 20 + r() * 60, r() < 0.5 ? "0,0,0" : "255,255,255", 0.012 + r() * 0.014);
-      noise(x, n, 0, 0.05, 7000, 2.2, 71);            // roller stipple
+      for (let i = 0; i < 10; i++) blot(x, n, r() * n, r() * n, 40 + r() * 70, r() < 0.5 ? "0,0,0" : "255,255,255", 0.006 + r() * 0.008);
+      noise(x, n, 0, 0.022, 9000, 1.0, 71);           // roller stipple: a millimetre, and hardly there
     },
     subway: function (x, n) {                        // 15 x 7.5 cm gloss subway tile, 3 mm grout
-      x.fillStyle = "#b3b6b5"; x.fillRect(0, 0, n, n);
+      x.fillStyle = "#cfd0cc"; x.fillRect(0, 0, n, n);
       const rows = 6, cols = 3, th = n / rows, tw = n / cols, r = rnd(76);
       for (let j = 0; j < rows; j++) for (let i = -1; i < cols; i++) {
         const off = (j & 1) ? tw / 2 : 0, t = 238 + ((r() * 12) | 0);
@@ -463,6 +465,16 @@
       for (let i = 0; i < 26; i++) blot(x, n, r() * n, r() * n, 10 + r() * 40, r() < 0.5 ? "70,40,18" : "255,236,200", 0.04 + r() * 0.05);
       for (let i = 0; i < 300; i++) { x.fillStyle = "rgba(255,240,215,0.10)"; wrapFill(x, n, r() * n, r() * n, 3 + r() * 6, 0.8); }   // ray fleck
       noise(x, n, 0, 0.04, 4000, 1.0, 322);
+    },
+    grain: function (x, n) {                         // furniture timber, the grain up v: pale, so any wood is a tint of it
+      x.fillStyle = "#efe9e0"; x.fillRect(0, 0, n, n);
+      const r = rnd(327);
+      for (let i = 0; i < 90; i++) { x.fillStyle = "rgba(74,46,22," + (0.03 + r() * 0.09).toFixed(3) + ")"; wrapFill(x, n, r() * n, 0, 0.7 + r() * 2.4, n); }
+      for (let i = 0; i < 7; i++) {                  // the cathedral figure: a few long nested arches
+        const cx = r() * n, w = 8 + r() * 12, y0 = r() * n, h = n * (0.4 + r() * 0.3);
+        for (let k = 0; k < 5; k++) for (let oy = -n; oy <= n; oy += n) { x.strokeStyle = "rgba(80,48,22," + (0.10 - k * 0.014).toFixed(3) + ")"; x.lineWidth = 1.1; x.beginPath(); x.ellipse(cx, y0 + oy, w * (1 - k * 0.17), h * (1 - k * 0.13) / 2, 0, 0, Math.PI * 2); x.stroke(); }
+      }
+      for (let i = 0; i < 500; i++) { x.fillStyle = "rgba(60,36,16,0.10)"; wrapFill(x, n, r() * n, r() * n, 0.8, 4 + r() * 12); }     // pores
     },
     paint: function (x, n) {                         // eggshell on joinery: almost smooth, a faint brush lay
       x.fillStyle = "#f6f5f1"; x.fillRect(0, 0, n, n);
@@ -575,12 +587,14 @@
     sh.uniforms.uFitLit = FIT_LIT;
     sh.uniforms.uFitDark = FIT_DARK; sh.uniforms.uFitDarkY = FIT_DARK_Y;
     sh.vertexShader = sh.vertexShader
-      .replace("void main() {", FIT_ON_HEAD + "varying vec3 vFitW;\nvoid main() {")
+      .replace("void main() {", FIT_ON_HEAD + "varying vec3 vFitW;\nattribute vec4 fitL;\nvarying vec4 vFitL;\nvoid main() {\n\tvFitL = fitL;")
       .replace("#include <project_vertex>", "#include <project_vertex>\n\tvFitW = (modelMatrix * vec4(transformed, 1.0)).xyz;" + FIT_ON);
     sh.fragmentShader = "#define CBZ_SELF_LIT\n" + sh.fragmentShader      // (its share of the room's light is uFitLit: core/renderer.js cbzRoom)
-      .replace("void main() {", FIT_NOISE + "uniform float uFitLit;\nvarying float vFitOn;\nvarying vec3 vFitW;\nvoid main() {")
+      .replace("void main() {", FIT_NOISE + "uniform float uFitLit;\nvarying float vFitOn;\nvarying vec3 vFitW;\nvarying vec4 vFitL;\nvoid main() {")
       .replace("#include <color_fragment>", "#include <color_fragment>\n\tdiffuseColor.rgb *= fitMottle(vFitW);")
-      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += diffuseColor.rgb * uFitLit * vFitOn;");
+      // fitL (city/roomshade.js): day, lamp, warmth of this corner; w = 1, or no such attribute: evenly lit, as baked into its colour
+      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += diffuseColor.rgb * uFitLit * vFitOn * (vFitL.w > 0.5 ? vec3(1.0) : vFitL.y * 2.0 * mix(vec3(1.0), vec3(1.08, 0.86, 0.60), vFitL.z));")
+      .replace("#include <aomap_fragment>", "#include <aomap_fragment>\n\tif (vFitL.w < 0.5) { reflectedLight.indirectDiffuse *= vFitL.x * 2.0; reflectedLight.directDiffuse *= min(1.0, vFitL.x * 2.6); }");
   }
   // the LOOSE pieces' material (chairs and stools in their instance pools):
   // white vertex colour like every fit-out bucket, the same surface program
@@ -596,6 +610,7 @@
   }
   // the decals' canvases (B.decal): registered once by whoever paints them
   const DECALS = Object.create(null);
+  CBZ.fitoutMat = function (key, m) { MATS[key] = m; };             // a material of somebody else's as one more bucket (city/roomshade.js)
   CBZ.fitoutDecalTex = function (id, tex) { if (id && tex) DECALS[id] = tex; return DECALS[id] || null; };
   function texMat(key) {
     if (MATS[key]) return MATS[key];
@@ -654,7 +669,7 @@
   CBZ.fitoutShade = function (m) { if (m) m.onBeforeCompile = fitShader; return m; };
   CBZ.fitoutWarmObjects = function () {
     const g = new THREE.BoxGeometry(0.01, 0.01, 0.01);
-    const out = ["flat", "glow", "glass", "plaster"].map(function (k) { try { return new THREE.Mesh(g, texMat(k)); } catch (e) { return null; } }).filter(Boolean);
+    const out = ["flat", "glow", "glass", "plaster"].concat(CBZ.roomShade && CBZ.roomShade.mat() ? ["shade"] : []).map(function (k) { try { return new THREE.Mesh(g, texMat(k)); } catch (e) { return null; } }).filter(Boolean);
     // the loose pieces (chairs, stools): the same surface, instanced
     try { const im = new THREE.InstancedMesh(g, looseMat(), 1); im.setMatrixAt(0, new THREE.Matrix4()); out.push(im); } catch (e) {}
     // the buildings' own lamps (city/buildings.js emisMat), as they are drawn: single, pooled, shaded
@@ -1206,19 +1221,26 @@
     // (ei ~0.3) is lit by the lamp's baked source like any other surface, so
     // it reads as cloth with light behind it and not as a glowing block.
     function kitBox(lx, ly, lz, w, h, d, color, o) {
-      box(lx, ly, lz, w, h, d, color, o && o.emissive != null && (o.ei == null || o.ei >= 0.34) ? { glow: true } : null);
+      const lit = o && o.emissive != null && (o.ei == null || o.ei >= 0.34), FK = CBZ.forms, G = FK && o && (o.furnShape || o.mat || o.turn) ? FK.shape(o.furnShape || { round: 0 }, w, h, d) : null;
+      if (G) {                                       // (its real form, city/forms.js, and what it is made of)
+        if (inCore(lx - w / 2, lx + w / 2, lz - d / 2, lz + d / 2)) return true;
+        const key = lit ? "glow" : o.glass ? "glass" : (o.mat || "flat"), bk = bucket(key);
+        later.push(function () { FK.emit(bk, G, lx, ly, lz, o.turn || 0, hexRGB(color), TEX_SCALE[key] || 1, o); });
+      } else box(lx, ly, lz, w, h, d, color, lit ? { glow: true } : null);
       // THE KIT'S COLLIDERS. This dropped o.solid on the floor, so every
       // fit-out sofa, bed, desk and chair was a picture you walked through.
       // The kit hands its own band (a seat is solid floor-to-cushion, its
       // back and arms higher); solid() ledgers it with the floor's colliders,
       // so it dies with the floor like every wall here.
       if (o && o.solid) {
-        const c = solid(lx - w / 2, lx + w / 2, lz - d / 2, lz + d / 2,
+        const T = o.turn || 0, tc = Math.abs(Math.cos(T)), ts = Math.abs(Math.sin(T)), rx = (w * tc + d * ts) / 2, rz = (w * ts + d * tc) / 2;
+        const c = solid(lx - rx, lx + rx, lz - rz, lz + rz,
           o.y0 != null ? o.y0 : ly - h / 2, o.y1 != null ? o.y1 : ly + h / 2);
         if (c && o.noStep) c.noStep = true;   // furniture: a blocker, never a stair
       }
       return true;
     }
+    kitBox.turns = kitBox.finish = true;           // (a piece may stand at any angle here, and says what it is made of)
     // four-cornered faces about a point (city/furniture.js form: a tree in a pot): straight into the floor's one paint
     kitBox.faces = function (list, hex, X, Y, Z) {
       const bk = bucket("flat");
@@ -1262,10 +1284,12 @@
       const yy = o && o.atY != null ? o.atY : fy;           // a piece on a sill or a worktop
       try { r = name === "lamp" ? F.lamp(x, yy, z, oo) : F[name](x, yy, z, yaw || 0, oo); } catch (e) { r = null; }
       if (r) pieces.push({ tag: name, x: x, z: z, w: r.w, d: r.d, yaw: yaw || 0 });
+      if (r && yy === fy && CBZ.roomShade) CBZ.roomShade.piece(B, name, x, z, yaw || 0, r);
       return r;
     }
     // world <-> local helpers the planners need
     const B = {
+      bucket: bucket, later: later, rooms: [],       // for what draws itself (city/forms.js), and the rooms light lies in (city/roomshade.js)
       site: site, b: b, floor: floor, lot: site.lot, k: floor.k, y0: y0, fy: fy, ceil: ceil, FH: FH,
       ox: ox, oz: oz, rect: floor.rect, info: floor.info || {},
       box: box, beam: beam, plane: plane, wall: wall, skin: skin, light: light, lamp: lamp, furn: furn, solid: solid, loose: loose,
@@ -1430,7 +1454,8 @@
       g.visible = false;
       for (let i = 0; i < later.length; i++) { later[i](); if ((i & 7) === 7 && long()) { yield; t0 = performance.now(); } }
       later.length = 0;
-      const meshes = [], lit = binLights(lights), amb = floor.info && floor.info.amb != null ? floor.info.amb : AMB, small = !!CBZ.isMobileDevice;
+      const meshes = [], lit = binLights(lights), amb = floor.info && floor.info.amb != null ? floor.info.amb : AMB, small = !!CBZ.isMobileDevice,
+        SH = B.rooms.length && CBZ.roomShade ? CBZ.roomShade.begin(B.rooms, B.windows()) : null;
       for (const key in buckets) {
         const bk = buckets[key];
         if (!bk.idx.length) continue;
@@ -1438,10 +1463,12 @@
         const n = bk.pos.length / 3, big = n > 65535;
         const pos = new Float32Array(bk.pos), nor = new Float32Array(bk.nor), col = new Float32Array(bk.col), uv = bk.tex ? new Float32Array(bk.uv) : null, idx = big ? new Uint32Array(bk.idx) : new Uint16Array(bk.idx);
         buckets[key] = null;
+        const fit = SH && key !== "glow" && key !== "shade" ? new Uint8Array(n * 4) : null;
         const qn = small ? new Int8Array(n * 3) : null, qc = small ? new Uint8Array(n * 3) : null;
         for (let a = 0; a < n; a += 600) {
           const e = Math.min(n, a + 600);
-          if (key !== "glow") bake(pos, nor, col, a, e, lit, fy, ceil, amb);
+          if (fit) SH(pos, nor, fit, a, e, lit, BIN);
+          else if (key !== "glow") bake(pos, nor, col, a, e, lit, fy, ceil, amb);
           if (small) for (let qi = a * 3; qi < e * 3; qi++) {
             const nv = Math.round(nor[qi] * 127); qn[qi] = nv < -127 ? -127 : (nv > 127 ? 127 : nv);
             const cv = Math.round(col[qi] * 255); qc[qi] = cv < 0 ? 0 : (cv > 255 ? 255 : cv);
@@ -1453,14 +1480,15 @@
         geo.setAttribute("normal", small ? new THREE.BufferAttribute(qn, 3, true) : new THREE.BufferAttribute(nor, 3));
         geo.setAttribute("color", small ? new THREE.BufferAttribute(qc, 3, true) : new THREE.BufferAttribute(col, 3));
         if (uv) geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+        if (fit) geo.setAttribute("fitL", new THREE.BufferAttribute(fit, 4, true));
         geo.setIndex(new THREE.BufferAttribute(idx, 1));
         geo.computeBoundingSphere();
-        if (small && CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(geo, ["position", "normal", "color", "uv", "index"]);
+        if (small && CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(geo, ["position", "normal", "color", "uv", "fitL", "index"]);
         const m = new THREE.Mesh(geo, texMat(key));
-        m.castShadow = false; m.receiveShadow = key !== "glow" && key !== "glass";
+        m.castShadow = false; m.receiveShadow = key !== "glow" && key !== "glass" && key !== "shade";
         m.matrixAutoUpdate = false;
         if (small) m.raycast = _noopRaycast;
-        if (key === "glass") m.renderOrder = 2;
+        if (key === "glass") m.renderOrder = 2; else if (key === "shade") m.renderOrder = 1;
         g.add(m);
         meshes.push(m);
       }

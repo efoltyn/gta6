@@ -179,7 +179,9 @@ const CITY_SHARED_CORE = new Set([
   'src/city/worldmap.js',
   'src/city/structural.js',
   'src/city/stuntjumps.js',
+  'src/city/forms.js',
   'src/city/furniture.js',
+  'src/city/roomshade.js',
   'src/city/fitout.js',
   'src/city/los.js',
 ]);
