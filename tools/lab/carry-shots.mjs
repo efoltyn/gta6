@@ -19,6 +19,7 @@ const out = path.resolve(arg("--out", path.join(os.tmpdir(), "carry-shots"))), o
 const one = (thing, views, t = 0.9) => views.split(" ").map((v) => [thing, v, t]);
 const film = (thing, view, times) => times.map((t) => [thing, view, t]);
 const OBJ = "m_phone,m_briefcase,m_attache,m_suitup,m_moneybag,m_backpack,m_boutique,m_handbag,m_cardbox,m_crate,m_parceloop,m_toolbag,m_gascan,m_coffeecup,m_portrait,m_crowbar,m_guitarcase,m_guitaropen,m_umbrella,m_tray";
+const EYES = "parceloop,backpack,tray,umbrella,guitarcase,guitar,item_toolbag,item_paperbag,item_beer,item_clipboard,item_portrait,item_medbag";
 const PAGES = [
   // (who somebody is goes by his place in the list)
   { q: { things: "phoneread,carton,briefcase,duffel,worn_rucksack,backpack,gascan,crate,tray" }, size: [480, 640], sheets: {
@@ -33,6 +34,7 @@ const PAGES = [
   { q: { things: "parceloop,carton", act: "give", gap: 6 }, size: [560, 560], sheets: { giving: film("parceloop", "two", [0.15, 1.1, 1.58, 2.8]), "giving-a-box": film("carton", "two", [0.15, 0.62, 1.1, 2.4]) } },
   { q: { things: "mbag5,duffel", act: "off", side: "r", now: 1 }, size: [300, 450], sheets: { "bag-coming-off": [...film("mbag5", "right", [0.15, 0.35, 0.48, 0.6, 0.72, 0.84, 1.2]), ...film("mbag5", "b34", [0.15, 0.35, 0.48, 0.6, 0.72, 0.84, 1.2])] }, cols: 7 },
   { q: { things: "carton,briefcase,coffee,crate,gascan,shopping" }, size: [640, 400], sheets: { "first-person": "carton,briefcase,coffee,crate,gascan,shopping".split(",").map((m) => [m, "eyes-0.45", 0.9]) }, cols: 3 },
+  { q: { things: EYES }, size: [640, 400], sheets: { "first-person-more": EYES.split(",").map((m) => [m, "eyes-0.45", 0.9]) }, cols: 4 },
   { q: { things: OBJ, floor: 200 }, size: [520, 420], sheets: { objects: OBJ.split(",").map((m) => [m, "obj35", 0.05]) }, cols: 4 },
 ];
 // where the camera stands: degrees round him from straight ahead, its height, how far off, the height it looks at (eyes-0.45: out of
