@@ -34,7 +34,7 @@
   let KIT=null;
   function kit(A){
     if(KIT)return KIT;const O=C.outskirts;if(!O?.Frame||!F.finishPaint)return null;
-    const L=O.mats(),K=new O.Frame(A.root,0,0,0,0),SOL=[];K.solid=(...v)=>{SOL.push(v);return{};};
+    const L=O.mats(),K=new O.Frame(A.root,0,0,0,0),SOL=[],FLOOR=[];K.solid=(...v)=>{SOL.push(v);return{};};K.plat=(...v)=>{FLOOR.push(v);return{};};      /* (drawn once at nought: each post stands on its own) */
     for(const s of [-1,1]){
       F.hut(K,{x:-1.2,z:s*13.6,w:3.2,d:2.2,h:2.7,face:s>0?"z+":"z-",at:0,dw:.95,dh:2.1,wall:"wallB",leaf:"post",iron:"post",floor:"post",windows:[["back",0,2.4,1.275,2.225]]});K.box("roofB",-1.2,2.78,s*13.4,3.8,.16,3);K.box("lampB",-1.2,2.67,s*12.3,1.6,.08,.16);
       K.box("yellow",GX,.6,s*12.1,.6,1.2,.6);K.solid(GX-.3,GX+.3,s*12.1-.3,s*12.1+.3,0,1.2);
@@ -48,7 +48,7 @@
     for(const z of [-9,-3,3,9])K.box("steelB",0,5.75,z,14.6,.22,.16);for(const x of [-7.6,7.6])for(const z of [-6.5,-2.2,2.2,6.5])K.box("steelB",x,7.1,z,.14,2,.12);
     const parts=K=>{const grp=F.finishPaint(K,PAINTS(L),{lampB:false}),out=grp.children.filter(m=>m.geometry).map(m=>({geo:m.geometry,mat:m.material,cast:m.castShadow}));A.root.remove(grp);return out;};
     const K2=new O.Frame(A.root,0,0,0,0);for(let k=0;k<8;k++)K2.box(k%2?"whiteB":"redB",.7+k*1.4,0,0,1.4,.17,.1);K2.box("post",-.6,0,0,1.1,.4,.3);
-    return KIT={parts:parts(K),arm:parts(K2)[0],SOL};
+    return KIT={parts:parts(K),arm:parts(K2)[0],SOL,FLOOR};
   }
   const PAINTS=L=>({dark:L.paint(0x1c1d1f),post:L.paint(0x3c3632),wallB:L.paint(0x9a917d),roofB:L.paint(0x4a4e50),glassB:L.paint(0x22303a),lampB:L.glow(0xfff0cf,1),yellow:L.paint(0xb98a24),whiteB:L.paint(0xcfccc2),redB:L.paint(0x97302a),steelB:L.paint(0x6a7074)});
   /* EVERY COUNTRY'S NAME ON ONE PICTURE, seventeen strips of it, and one plate a name. */
@@ -67,7 +67,7 @@
     const T=kit(A);if(!T||!F.lands)return null;const ry=dx?0:-Math.PI/2,K=new C.outskirts.Frame(A.root,X,0,Z,ry),grp=new THREE.Group(),P={A,X,Z,dx,dz,a,b,arms:[],men:[null,null],wait:[0,0],t:0,paid:0,word:0};
     grp.name="border post";grp.position.set(X,0,Z);grp.rotation.y=ry;
     const add=(geo,mat,cast)=>{const m=new THREE.Mesh(geo,mat);m.castShadow=!!cast;m.receiveShadow=true;m.matrixAutoUpdate=false;grp.add(m);return m;};
-    for(const q of T.parts)add(q.geo,q.mat,q.cast);for(const v of T.SOL)K.solid(...v);
+    for(const q of T.parts)add(q.geo,q.mat,q.cast);for(const v of T.SOL)K.solid(...v);for(const v of T.FLOOR)K.plat(...v);
     // what one comes into, over the road
     for(const s of [-1,1]){const m=add(sign(s<0?b:a),SIGN.mat);m.name="border sign";m.position.set(s*7.72,7.35,0);m.rotation.y=s*Math.PI/2;m.updateMatrix();}
     A.root.add(grp);grp.updateMatrixWorld(true);

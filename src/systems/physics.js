@@ -2130,7 +2130,9 @@
     let bandY1 = band.y1;
     let rise = bandY1 - feet;
     const maxRise = height + Math.max(0.48, Math.min(0.72, height * 0.34));
-    if (rise > maxRise) return travNo("above-reach");        // hands cannot reach the top
+    // (c.foot: how high its foot of masonry is. One foot up on that and the hands are that much higher: the
+    // railing round the mansion, 3.4 m, which nobody could get over)
+    if (rise > maxRise + (c.foot || 0)) return travNo("above-reach");        // hands cannot reach the top
 
     const expanded = traversalRay(c, ap, dirX, dirZ, radius);
     if (!expanded || expanded.enter > reach) return travNo("out-of-reach");
@@ -2700,7 +2702,7 @@
       } else if (hit.landOnTop && hit.rise <= TRAV_VAULT_RISE) {
         duration = Math.max(0.46, Math.min(0.84, 0.34 + hit.rise * 0.34));
       } else {
-        duration = Math.min(1.36, 0.96 + hit.rise * 0.15);
+        duration = hit.rise > 2.6 ? Math.min(2.2, 0.75 + hit.rise * 0.4) : Math.min(1.36, 0.96 + hit.rise * 0.15);
       }
     } else if (style === "lazy") {
       // Two-beat lazy / hood-slide vault carries sprint momentum across wide

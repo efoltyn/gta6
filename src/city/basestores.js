@@ -108,7 +108,10 @@
     if(!S.bunk.length || Math.abs(p.y)>1.9)return false;
     for(const k of S.bunk){
       if(k.open || k.t.destroyed || Math.abs(p.x-k.x)>12 || Math.abs(p.z-k.z)>16)continue;
-      const d=doorAt(k);
+      // doorAt is a sound cue out on the apron. The closed steel hangs
+      // at the hinge line, and either leaf can be struck across its width.
+      if(Math.abs(p.x-k.x)>k.o.room.door)continue;
+      const d={x:p.x,z:k.z+k.o.leaves[0].position.z};
       if(CBZ.doorContact(k,d.x,d.z,kick,!!book().bunk[k.i].broke,7,()=>{
         book().bunk[k.i].broke=1;
         openUp(k,true);

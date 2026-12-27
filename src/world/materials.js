@@ -1301,13 +1301,15 @@
        age            low-frequency mottle, 4-20 m
        patches        rectangular utility cuts (fresh, blacker, crisp
                       sealed seams) and big older overlay patches
-       cracks         a meandering hairline network plus, on high tiers,
-                      block cracking (Voronoi edges); some runs tar-sealed
-                      (a wider, darker, glossier band)
-       lanes (opt)    wheel-path polish, the lane-centre oil-drip band and
+       cracks         on streets (gutter > 0): one crack across half the road
+                      every 25 m or so, some of them poured shut with tar, and
+                      now and then a pipe trench cut across. On high tiers,
+                      small patches of fatigue cracking (a hand's width a
+                      cell) in the wheel paths
+       lanes (opt)    dark wheel paths, the lane-centre oil-drip band and
                       longitudinal joint cracks on the lane lines
-       gutter (opt)   a concrete gutter pan with its joint line, and the
-                      dirt band that water leaves beside it
+       gutter (opt)   a light, stained concrete gutter pan with its joints,
+                      and the dirt band that water leaves beside it
 
      SIGNATURE (stable — highways.js calls it too):
        CBZ.asphaltDetail(material, {
@@ -1323,8 +1325,12 @@
                             `asphaltLane` = (u, e, w):
                               u  signed lateral metres from the centreline
                               e  metres to the nearest kerb / road edge
-                              w  0..1 weight of the lane effects (fade it to
-                                 0 inside a junction box)
+                              w  weight of the lane effects: |w| 0..1 (fade
+                                 it to 0 inside a junction box), 1..2 = where
+                                 cars stand at a stop line (more oil). Its SIGN
+                                 is the way the street runs: + along z, - along
+                                 x; keep |w| at 0.5 where it runs neither way
+                                 (what lies ACROSS a road then stays off it)
                             `median` (m) is subtracted from |u| in the shader;
                             pass 0 if u is already median-relative.
          gutter:      0     gutter-pan width in metres (needs `lanes`)
@@ -1335,7 +1341,8 @@
      keeps darkening it exactly as before. Chains any existing
      onBeforeCompile and sets a stable customProgramCacheKey. Quality tier
      picks the grain/crack variant (tier 0 keeps patches, cracks, lanes and
-     gutter; it drops only the finest grain and the Voronoi block cracks).
+     gutter; it drops the soft grain noise and the fatigue cracks, and keeps the
+     single stones at a walker's feet).
      ============================================================ */
   const ASPH_FUNCS = [
     "varying vec3 vAsW;",
@@ -1387,6 +1394,10 @@
     "    t *= 1.0 + fine * step(0.955, asHash(floor(p * 34.0))) * 0.3;",
     "#endif",
     "  }",
+    "#else",
+    // the phone's grain: one hash, only under your feet
+    "  float nearK = 1.0 - smoothstep(4.0, 15.0, vAsD);",
+    "  if (nearK > 0.001) t *= 1.0 + nearK * ((asHash(floor(p * 26.0)) - 0.5) * 0.22);",
     "#endif",
     // ---- patches: big old overlays, then the fresh utility cuts over them
     "  vec3 pb = asPatch(p, vec2(41.0, 27.0), vec2(7.0, 4.0), vec2(19.0, 10.0), 0.30 * ASPH_PATCHY, 29.0);",
@@ -1400,26 +1411,24 @@
     "  float seam = max(pa.y, pb.y * 0.7) * mid;",
     "  t *= 1.0 - 0.40 * seam; rough *= 1.0 - 0.35 * seam;",
     // ---- cracks. OWNER (2026-09-30): "roads have fake curved lines going
-    // through". They were this block's hairline network: the 0.5 ISOLINE of
-    // a 5.5 m noise field (asIsoDist), i.e. closed loops and S-curves in
-    // dark ink plus a 4-7 cm black "tar seal" band riding the same curves,
-    // laid over half of every road in world space with no idea where the
-    // lanes, kerbs or junctions were, and visible to 480 m. The baked
-    // textures lost the same contour-line cracks earlier (the "squiggles",
-    // see bakeGround); the shader kept them. Asphalt does not crack in
-    // smooth curves: it cracks along the paving joints (lane lines, below),
-    // across the road, and into polygonal blocks where it is old. So: the
-    // isoline network is gone; block cracking (straight Voronoi edges, top
-    // tier) stays; the sealant now runs where road crews actually pour it,
-    // along the lane joints.
+    // through": never draw the contour of a noise field as a crack, it is a
+    // closed loop. And never a net over the whole road: cells metres across
+    // are dried mud. Asphalt cracks ACROSS the road and along the paving
+    // joints (both below, they need the lanes), and where wheels have worn it
+    // out into cells of a hand's width.
     "#if ASPH_Q > 1",
     "  float blk = 0.0;",
-    "  float blkFade = 1.0 - smoothstep(40.0, 90.0, vAsD);",
-    "  if (blkFade > 0.001 && mid > 0.001) {",
-    "    float bmask = smoothstep(0.58, 0.72, asNoise(p / 15.0 + 7.0)) * ASPH_CRACKY * (1.0 - pa.x);",
+    "  float blkFade = 1.0 - smoothstep(14.0, 32.0, vAsD);",
+    "  if (blkFade > 0.001) {",
+    "    float bmask = smoothstep(0.74, 0.84, asNoise(p / 7.0 + 7.0)) * min(ASPH_CRACKY, 1.0) * (1.0 - pa.x);",
+    "#ifdef ASPH_LANES",
+    "    float bf = mod(max(abs(vAsLane.x) - ASPH_MEDIAN * 0.5, 0.0), ASPH_LANEW) / ASPH_LANEW;",
+    "    bmask *= smoothstep(0.17, 0.09, abs(abs(bf - 0.5) - 0.23)) * min(abs(vAsLane.z), 1.0);",
+    "#endif",
     "    if (bmask > 0.01) {",
-    "      float bd = asCellEdge(p / 2.6) * 2.6;",
-    "      blk = bmask * (1.0 - smoothstep(wEff, wEff * 1.8, bd)) * wK * blkFade;",
+    "      float bd = asCellEdge(p / 0.24) * 0.24;",
+    "      float bw = max(0.004, vAsD * 0.0011);",
+    "      blk = bmask * (1.0 - smoothstep(bw, bw * 1.8, bd)) * (0.004 / bw) * blkFade;",
     "    }",
     "  }",
     "  if (uAsphWet > 0.05 && mid > 0.001) {",
@@ -1435,14 +1444,19 @@
     "  t *= 1.0 - 0.55 * crack; rough *= 1.0 - 0.15 * crack;",
     "#ifdef ASPH_LANES",
     "  float au = abs(vAsLane.x) - ASPH_MEDIAN * 0.5;",
-    "  float lw = clamp(vAsLane.z, 0.0, 1.0);",
+    "  float lwA = abs(vAsLane.z);",
+    "  float lw = min(lwA, 1.0);",
+    "  float idle = clamp(lwA - 1.0, 0.0, 1.0);",
     "  float inL = step(0.0, au) * step(au, ASPH_LANEW * ASPH_NLANES) * lw;",
     "  float f = mod(max(au, 0.0), ASPH_LANEW);",
     "  float wp = exp(-asSq((f - ASPH_LANEW * 0.27) / 0.34)) + exp(-asSq((f - ASPH_LANEW * 0.73) / 0.34));",
     "  float pol = wp * inL * (0.55 + 0.45 * asNoise(p / 30.0 + 2.0));",
-    "  t *= 1.0 + 0.17 * pol; rough *= 1.0 - 0.30 * pol;",
+    // tyres leave rubber and close the surface: a wheel path is darker and smoother
+    "  t *= 1.0 - (0.13 + 0.05 * idle) * pol; rough *= 1.0 - 0.30 * pol;",
     "  float oilB = exp(-asSq((f - ASPH_LANEW * 0.5) / 0.42)) * inL;",
     "  float drip = oilB * (0.5 * smoothstep(0.35, 0.8, asNoise(p * 1.7 + 13.0)) + 0.5 * fine * step(0.82, asHash(floor(p * 3.0 + 0.5))));",
+    // where cars stand at the lights the drips have run together
+    "  drip = min(drip * (1.0 + 0.6 * idle) + oilB * idle * (0.25 + 0.45 * asNoise(p * vec2(0.8) + 17.0)), 1.5);",
     "  t *= 1.0 - 0.24 * drip; rough *= 1.0 - 0.32 * drip; tint = mix(tint, vec3(0.94, 0.96, 1.03), drip * 0.5);",
     // longitudinal joint cracks where the paver's passes met (lane lines):
     // straight, wandering at most 2 cm over ~4 m, broken into runs; some runs
@@ -1458,6 +1472,31 @@
     "#if ASPH_GUTTER > 0",
     "  float gw = ASPH_GUTTERW;",
     "  float pan = 1.0 - step(gw, ke);",
+    // ACROSS THE ROAD: an 11 m cell of each half holds one thing or nothing:
+    // an open crack, one poured shut with tar, or a trench dug for a pipe
+    "  float ax = smoothstep(0.55, 0.95, lwA);",
+    "  if (ax > 0.001 && mid > 0.001) {",
+    "    bool alongZ = vAsLane.z > 0.0;",
+    "    float sA = (alongZ ? p.y : p.x) / 11.0, sK = floor(sA);",
+    "    float line = floor(((alongZ ? p.x : p.y) - vAsLane.x + 13.37) / 40.0);",
+    "    vec2 r2 = asHash2(vec2(sK + 0.5, line * 3.0 + (vAsLane.x < 0.0 ? 0.25 : 1.75) + (alongZ ? 91.0 : 0.0)));",
+    "    float kind = r2.y / max(min(ASPH_CRACKY, 1.0), 0.01);",
+    "    if (kind < 0.50) {",
+    "      float sD = (sA - sK - 0.25 - 0.5 * r2.x) * 11.0;",
+    "      if (kind < 0.40) {",
+    "        float wob = (asNoise(vec2(vAsLane.x * 0.7, sK * 7.0 + 0.5)) - 0.5) * 0.55 + (asNoise(vec2(vAsLane.x * 4.0, sK * 5.0 + 0.5)) - 0.5) * 0.10;",
+    "        float tarX = step(0.20, kind);",
+    "        float hw = mix(0.005, 0.030, tarX), hE = max(hw, vAsD * 0.0011);",
+    "        float reach = 1.0 - smoothstep(-0.4, 0.4, abs(vAsLane.x) - 2.5 - 9.0 * fract(r2.x * 7.0));",
+    "        float cx = (1.0 - smoothstep(hE * 0.8, hE * 1.7, abs(sD - wob))) * min(1.0, hw / hE + 0.10) * reach * ax * mid * (1.0 - pa.x);",
+    "        t *= 1.0 - mix(0.55, 0.42, tarX) * cx; rough *= 1.0 - 0.40 * tarX * cx;",
+    "      } else {",
+    "        float tw = abs(sD) - 0.40;",
+    "        t *= 1.0 - 0.20 * step(tw, 0.0) * ax;",
+    "        t *= 1.0 - 0.32 * (1.0 - smoothstep(0.018, 0.05 + vAsD * 0.0011, abs(tw))) * ax * mid;",
+    "      }",
+    "    }",
+    "  }",
     // water leaves a dirt band on the asphalt beside the pan
     "  float grime = (1.0 - smoothstep(0.0, 1.2, ke - gw)) * (1.0 - pan);",
     "  t *= 1.0 - 0.24 * grime * (0.55 + 0.45 * asNoise(p * 0.9 + 8.0));",
@@ -1466,6 +1505,8 @@
     "  vec3 col = vec3(0.068, 0.067, 0.066) * ASPH_TONE * t * tint;",
     "#if defined(ASPH_LANES) && ASPH_GUTTER > 0",
     "  vec3 panCol = vec3(0.215, 0.208, 0.196) * (0.84 + 0.22 * asNoise(p * 0.8 + 21.0));",
+    // rust and leaf stains that came down with the water
+    "  panCol *= mix(vec3(1.0), vec3(0.70, 0.64, 0.56), 0.75 * smoothstep(0.56, 0.80, asNoise(p * 0.37 + 4.0)));",
     "  panCol *= 1.0 + fine * (asNoise(p * 16.0) - 0.5) * 0.22;",
     "  panCol *= 1.0 - 0.38 * (1.0 - smoothstep(0.0, 0.16, ke)) * (0.6 + 0.4 * asNoise(p * 1.3));",   // silt at the kerb root
     // transverse pan joints every 3 m (x+z runs along either street axis)

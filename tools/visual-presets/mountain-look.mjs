@@ -1,43 +1,23 @@
 /* ============================================================
-   tools/visual-presets/mountain-look.mjs
+   tools/visual-presets/mountain-look.mjs: the Mercy Range (city/snow_range.js)
+   against photographs of coastal Alaska: slopes that rise green and give way
+   to rock and then to snow, snow that lies in the gullies and is off the ribs,
+   and one ridge behind the other, each paler than the last.
 
-   THE MOUNTAINS, AGAINST THE REFERENCE PHOTOGRAPHS.
+   No camera is typed: the stage looks for the summit in the game's own height
+   functions and stands where the ground lets it see. The after side stands
+   where the before side stood, as long as one can see from there.
 
-   The owner's references are coastal Alaska: fjord walls that rise DENSE
-   GREEN straight out of the sea with the green climbing surprisingly high;
-   snow that lives in gullies and couloirs as white streaks and irregular
-   blobs rather than as a flat cap, broken near the summits by dark rock
-   ribs; exposed rock that is grey-brown and lives on the ridgelines and the
-   steep faces; and — the loudest cue of all — several overlapping ridgelines
-   receding in depth, the far range pale desaturated blue-white against
-   darker foreground headlands.
-
-   Each subject frames exactly one of those claims, and every framing is
-   FOUND rather than typed: the stage scans the game's own published height
-   oracles (CBZ.greaterSnowTerrainHeightAt / CBZ.snowTerrainHeightAt) for the
-   real summits of the seed, then poses the camera off those coordinates. A
-   preset with hard-coded mountain positions is a preset that photographs the
-   sky the first time somebody moves the snow island.
-
-   Staging: one boot per side, seed pinned, rAF frozen, CBZ.stepSim as the
-   only clock — so the two sides sample identical simulated seconds and the
-   only difference in the frame is the terrain look.
-
-   Run:
-     node tools/visual-compare.mjs --preset mountain-look \
-       --before https://efoltyn.github.io/gta6/ --no-open
-   Iterate one side while building:
-     node tools/visual-compare.mjs --preset mountain-look --only after \
-       --subjects flank --no-open --keep-going
+     node tools/visual-compare.mjs --preset mountain-look --before URL --no-open
+     node tools/visual-compare.mjs --preset mountain-look --only after --subjects flank --no-open --keep-going
 ============================================================ */
 
 export default {
   id: "mountain-look",
   title: "The mountains: green flanks, snow in the gullies, ranges receding",
   description:
-    "Four framings of the game's real ranges against the Alaskan-fjord references: a mid-distance " +
-    "flank showing the green-to-rock-to-snow gradient, a summit snowfield, a steep couloir face, " +
-    "and a coastal panorama of overlapping ridgelines receding into haze.",
+    "The Mercy Range from five places: a whole flank from its foot, the summit from the air, a steep " +
+    "face from below, the range over water, and from the plain with one ridge behind the other.",
   beforeLabel: "BEFORE · DEPLOYED",
   afterLabel: "AFTER · LOCAL",
   viewport: { width: 1280, height: 720 },
@@ -46,22 +26,11 @@ export default {
   stageTimeoutMs: 900000,
   method:
     "One city boot per side at seed 90210. The rAF loop is frozen after boot and CBZ.stepSim(1/60) " +
-    "is the only clock. Summits are LOCATED by scanning the game's own exported height oracles, so " +
-    "both sides frame the same real geometry; no vertex, region or layout value is touched by this " +
-    "wave, so the two sides differ only in surface colour and atmospheric treatment.",
-  metricsNote:
-    "snowGullyContrast is the mean difference in snow coverage between CONCAVE (couloir) and CONVEX " +
-    "(spine) ground sampled at matched altitude on the Greater Mercy Range, evaluated through the " +
-    "game's own CBZ.mtnSnowCover with the range's shipped parameters. A range whose snow is a pure " +
-    "altitude band scores ~0 by construction — that number IS the difference between a contour cap " +
-    "and streaks in the gullies. snowCoverMean is printed beside it so a build cannot win by simply " +
-    "burying the range in more snow.",
+    "is the only clock.",
   metrics: {
-    snowGullyContrast: { label: "Gully-vs-spine snow contrast", unit: "0-1", better: "higher" },
-    snowCoverMean: { label: "Mean snow coverage", unit: "0-1", better: "higher" },
     drawCalls: { label: "Draw calls", unit: "", better: "lower" },
     triangles: { label: "Triangles (frame)", unit: "", better: "lower" },
-    massifTris: { label: "Massif triangles drawn (both ranges)", unit: "", better: "lower" },
+    massifTris: { label: "Triangles of the mountains themselves", unit: "", better: "lower" },
   },
   defaultFocus:
     "Look at WHERE the white is (gullies and hollows, not a band), whether the green climbs the " +
@@ -239,13 +208,7 @@ export default {
         render() { try { CBZ.renderer.render(CBZ.scene, CBZ.camera); } catch (_) {} },
       };
 
-      // ---- THE NEAREST WATER, AND FROM WHICH BEARING ----------------------
-      // MEASURED (probe, seed 90210): the world's ranges are INLAND. The one
-      // range that stood in the sea — world/terrain_overhaul.js's offshore
-      // skyline — is switched off by owner order (TERRAIN_DARK_RANGE), so
-      // CBZ.terrainHeight is identically 0 everywhere and there is no coastal
-      // massif to photograph. The honest substitute is the nearest open water
-      // to the hero summit, found by sweeping bearings rather than assumed.
+      // the open water that is nearest to the summit
       let water = null;
       if (typeof CBZ.cityWaterAt === "function") {
         for (let k = 0; k < 36; k++) {
@@ -268,21 +231,12 @@ export default {
 
     const camera = CBZ.camera;
     camera.aspect = input.width / input.height;
-    // THE AFTER SIDE FRAMES WHAT THE BEFORE SIDE FOUND. A wave that touches
-    // the height field (crest crags, benches) moves the tallest sample and
-    // the steepest bearing, and a summit scan run fresh on each side then
-    // photographs two different mountains. ba hands the before capture's
-    // stage record over as input.referenceStage; its summit and camera are
-    // reused verbatim so the only difference in the pair is the look.
     const ref = input.referenceStage && input.referenceStage.ok ? input.referenceStage : null;
     const hero = (ref && ref.summit && Number.isFinite(ref.summit.h)) ? ref.summit : S.hero;
     const face = S.face;
     const seaY = CBZ.SEA_Y != null ? CBZ.SEA_Y : -0.48;
 
-    // Put the PLAYER where the camera is looking from, so streaming, LOD and
-    // the on-foot fog regime are the ones a player would actually see. (An
-    // airborne player yanks fog.far to 4200 and would hide the very
-    // atmospheric recession subject 04 exists to photograph.)
+    // (streaming, detail and fog are those of where the player is)
     const standAt = (x, z, y) => {
       try {
         if (CBZ.player && CBZ.player.pos && CBZ.player.pos.set) {
@@ -294,8 +248,7 @@ export default {
       } catch (_) {}
     };
 
-    // THE GROUND, ALL OF IT: the tallest of every height oracle at (x,z), so a
-    // camera is never tested against one range while standing inside another.
+    // the highest of the height functions
     const groundAt = (x, z) => {
       let g = 0;
       for (const f of [S.gH, S.mH, CBZ.floorAt]) {
@@ -317,66 +270,49 @@ export default {
       }
       return true;
     };
-    // Step back down the face bearing (away from the summit) in 45 m steps,
-    // standing 26 m over the ground, until the view is clear; if nothing on
-    // the bearing clears within ~2.2 km, climb from the last spot instead.
-    const footCam = (t, d0) => {
+    // Back down the face from d0 metres off the summit, up metres over the
+    // ground, until one can see t; if one never can, up from the last place.
+    const footCam = (t, d0, up) => {
       let p = null;
       for (let k = 0; k <= 40; k++) {
         const d = d0 + k * 45, x = hero.x + face.bx * d, z = hero.z + face.bz * d;
-        p = { x, y: groundAt(x, z) + 26, z };
+        p = { x, y: groundAt(x, z) + up, z };
         if (clearView(p, t)) return p;
       }
       for (let k = 0; k < 30 && !clearView(p, t); k++) p.y += 20;
       return p;
     };
-    let camPos = { x: 0, y: 100, z: 0 }, look = { x: hero.x, y: hero.h * 0.5, z: hero.z };
-    if (shot === "flank") {
-      // 900 m off the chosen face at a third of the summit height: the whole
-      // vertical sequence (waterline/foot → forest → rock → snow) in one frame.
-      const d = 900;
-      camPos = { x: hero.x + face.bx * d, y: hero.h * 0.34, z: hero.z + face.bz * d };
-      look = { x: hero.x, y: hero.h * 0.60, z: hero.z };
-      camera.fov = 42;
-    } else if (shot === "summit") {
-      const d = 340;
-      camPos = { x: hero.x + face.bx * d, y: hero.h + 90, z: hero.z + face.bz * d };
-      look = { x: hero.x, y: hero.h - 30, z: hero.z };
-      camera.fov = 46;
-    } else if (shot === "couloir") {
-      // At the foot of the face, looking up it, from OPEN GROUND. The old
-      // camera stood a fixed 430 m out at the hero oracle's height + 26 m,
-      // which only asked the hero's own range: the south-facing bearing runs
-      // toward Mount Mercy (and other lobes), and once Mercy became a crest of
-      // aretes that spot could be inside rock. footCam walks back down the
-      // face bearing until the eye is over the ground of EVERY oracle and
-      // nothing stands between it and the face.
-      look = { x: hero.x, y: hero.h * 0.92, z: hero.z };
-      camPos = footCam(look, 430);
-      camera.fov = 55;
-    } else if (shot === "from-water") {
-      const W = S.water;
-      if (!W) return { ok: false, err: "no open water within 12 km of the hero summit" };
-      // 340 m out over the water on the far side of the shoreline, eye height
-      // just above the surface — a boat's view back at the range.
-      camPos = { x: W.x + W.bx * 340, y: seaY + 9, z: W.z + W.bz * 340 };
-      look = { x: hero.x, y: hero.h * 0.40, z: hero.z };
-      camera.fov = 52;
-    } else {
-      // PANORAMA: stand south of the hero range, low, so Mount Mercy (the
-      // mid-ground headland) and the Greater Range behind it are both in
-      // frame at different distances — the layering IS the subject.
-      const d = 3300;
-      camPos = { x: hero.x + 240, y: seaY + 110, z: hero.z + d };
-      look = { x: hero.x, y: hero.h * 0.62, z: hero.z };
-      camera.fov = 48;
-    }
+    let camPos, look, air = false;
+    const place = () => {
+      if (shot === "flank") {
+        look = { x: hero.x, y: hero.h * 0.72, z: hero.z };
+        camPos = footCam(look, 900, 5);
+        camera.fov = 46;
+      } else if (shot === "summit") {
+        look = { x: hero.x, y: hero.h - 40, z: hero.z };
+        camPos = { x: hero.x + face.bx * 420, y: hero.h + 60, z: hero.z + face.bz * 420 };
+        for (let k = 0; k < 20 && !clearView(camPos, look); k++) camPos.y += 20;
+        air = true; camera.fov = 52;
+      } else if (shot === "couloir") {
+        look = { x: hero.x, y: hero.h * 0.92, z: hero.z };
+        camPos = footCam(look, 430, 26);
+        camera.fov = 55;
+      } else if (shot === "from-water") {
+        const W = S.water;
+        camPos = { x: W.x + W.bx * 340, y: seaY + 9, z: W.z + W.bz * 340 };
+        look = { x: hero.x, y: hero.h * 0.40, z: hero.z };
+        camera.fov = 52;
+      } else {
+        // from the plain south of it: Mount Mercy before the high range
+        camPos = { x: hero.x + 240, y: seaY + 110, z: hero.z + 3300 };
+        look = { x: hero.x, y: hero.h * 0.62, z: hero.z };
+        air = true; camera.fov = 48;
+      }
+    };
+    if (shot === "from-water" && !S.water) return { ok: false, err: "no open water within 12 km of the hero summit" };
+    place();
 
-    // The player must not be dropped INTO the sea: world/water_underwater.js
-    // eases every terrain material's fog scale to 1.0 while the eye is under,
-    // which would wash the whole frame and photograph the water system rather
-    // than the mountain. So a camera standing off the coast walks its player
-    // inland until the field says land.
+    // (a player in the sea has the eye of one: fog. He walks inland until it is dry)
     let standX = camPos.x, standZ = camPos.z;
     if (shot === "from-water") {
       const dx = hero.x - camPos.x, dz = hero.z - camPos.z;
@@ -393,71 +329,17 @@ export default {
       else if (shot !== "from-water") { standX = camPos.x; standZ = camPos.z; }
       if (ref.fov) camera.fov = ref.fov;
     }
-    // The before side's camera is reused verbatim only while it still sees:
-    // a wave that reshapes the terrain can put that exact spot inside rock,
-    // and a frame of the inside of a mountain compares nothing.
-    if (shot === "couloir" && !clearView(camPos, look)) {
-      camPos = footCam(look, 430);
-      standX = camPos.x; standZ = camPos.z;
-    }
+    if (shot !== "from-water" && !clearView(camPos, look)) { place(); standX = camPos.x; standZ = camPos.z; }
     standAt(standX, standZ, camPos.y);
     for (let i = 0; i < 60; i++) tick();
 
     camera.position.set(camPos.x, camPos.y, camPos.z);
     camera.lookAt(look.x, look.y, look.z);
-    // Distant-landmark projection room: the on-foot far plane is derived from
-    // CBZ.cityDistantLandmarkFar, and a 4.2 km panorama needs all of it.
+    // (from the air one sees as far as a pilot does: core/sight.js)
+    if (air && CBZ.scene.fog && CBZ.sightAirFar) { CBZ.scene.fog.far = CBZ.sightAirFar(Math.max(120, camPos.y)); CBZ.scene.fog.near = Math.round(CBZ.scene.fog.far * 0.22); }
     camera.far = Math.max(camera.far, 9000);
     camera.updateProjectionMatrix();
     syncSky();
-
-    // ---- METRICS: gully-vs-spine contrast through the game's OWN model ----
-    // Concavity is computed HERE (a plain Laplacian) rather than through
-    // CBZ.mtnConcavity, so the deployed build — which has no such export —
-    // is measured by exactly the same yardstick.
-    let contrast = 0, coverMean = 0, samples = 0;
-    try {
-      const hAt = S.hero === S.great ? S.gH : S.mH;
-      const opts = { line: 46, band: 130, aspect: 70, wob: 40, shed0: 0.14, shed1: 0.54, salt: 0x6e47 };
-      const conc = (x, z, e) => {
-        const h = hAt(x, z);
-        const lap = (hAt(x + e, z) + hAt(x - e, z) + hAt(x, z + e) + hAt(x, z - e)) * 0.25 - h;
-        const k = lap / (e * 0.05);
-        return k / (1 + Math.abs(k));
-      };
-      const slopeAt = (x, z, e) => {
-        const dx = hAt(x + e, z) - hAt(x - e, z), dz = hAt(x, z + e) - hAt(x, z - e);
-        const g = Math.hypot(dx, dz) / (2 * e);
-        return 1 - 1 / Math.sqrt(1 + g * g);
-      };
-      const R = 900;
-      for (let k = 0; k < 720 && samples < 260; k++) {
-        // deterministic lattice around the hero summit — no rng, both sides
-        // sample identical coordinates
-        const a = (k * 137.508) * Math.PI / 180;
-        const r = 40 + (k % 30) * (R / 30);
-        const x = hero.x + Math.cos(a) * r, z = hero.z + Math.sin(a) * r;
-        const y = hAt(x, z);
-        if (!(y > 40)) continue;
-        const c = conc(x, z, 30);
-        if (Math.abs(c) < 0.12) continue;
-        const s = slopeAt(x, z, 30);
-        const cov = CBZ.mtnSnowCover
-          ? CBZ.mtnSnowCover(x, z, y, s, 0.6, Object.assign({}, opts, {
-              concave: c, gully: 74, spine: 0.58, patch: 0.85, patchCell: 190,
-            }))
-          : 0;
-        const covFlat = CBZ.mtnSnowCover
-          ? CBZ.mtnSnowCover(x, z, y, s, 0.6, Object.assign({}, opts, {
-              concave: -c, gully: 74, spine: 0.58, patch: 0.85, patchCell: 190,
-            }))
-          : 0;
-        contrast += Math.abs(cov - covFlat);
-        coverMean += cov;
-        samples++;
-      }
-      if (samples) { contrast /= samples; coverMean /= samples; }
-    } catch (_) { /* a metric must never sink the shot */ }
 
     // ---- HUD off, render ----
     const canvas = CBZ.renderer && CBZ.renderer.domElement;
@@ -494,19 +376,15 @@ export default {
       fov: camera.fov,
       face: { bx: face.bx, bz: face.bz },
       fogFar: CBZ.scene && CBZ.scene.fog ? Math.round(CBZ.scene.fog.far) : null,
-      metricSamples: samples,
       metrics: {
-        snowGullyContrast: Number(contrast.toFixed(4)),
-        snowCoverMean: Number(coverMean.toFixed(4)),
         drawCalls: Number(info.calls || 0),
         triangles: Number(info.triangles || 0),
-        // the two alpine meshes as drawn this frame (far LOD or full grid)
         massifTris: (function () {
           let t = 0;
           CBZ.scene.traverse(function (o) {
-            if (!o.isMesh || !o.visible || !/mount-mercy-earth-terrain|greater-mercy-rounded-alpine-range/.test(o.name || "")) return;
-            const g = o.geometry;
-            t += (g.index ? g.index.count : g.attributes.position.count) / 3;
+            if (!o.isMesh || !o.visible || !/^Mercy Range$|mount-mercy-earth-terrain|greater-mercy-rounded-alpine-range/.test(o.name || "")) return;
+            const g = o.geometry, n = g.index ? g.index.count : g.attributes.position.count;
+            t += Math.min(n, g.drawRange.count) / 3;
           });
           return Math.round(t);
         })(),
