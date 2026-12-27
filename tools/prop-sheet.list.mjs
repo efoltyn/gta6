@@ -21,7 +21,11 @@ export const LIST = [
   // (the one garden: city/facades/house_skin.js)
   ...[["hedge", "w.hedge([-2.4,0],[2.4,0],0,1.15,{green:0})"], ["hedge low", "w.hedge([-1.8,0],[1.8,0],0,.7,{w:.5,green:1})"], ["hedge parterre", "w.hedge([-2.7,0],[2.7,0],0,1.6,{w:1.6,green:2})"], ["ball", "w.bush(0,0,0,.5,.96,'ball',5,0)"], ["cone", "w.bush(0,0,0,.48,1.75,'cone',5,0)"], ["column", "w.bush(0,0,0,.56,3.4,'column',5,0)"], ["loose", "w.bush(0,0,0,.5,.8,'loose',5,1)"], ["spike", "w.bush(0,0,0,.4,.6,'spike',5,0)"]]
     .map(([n, e]) => ["garden " + n, `(function(){const g=new THREE.Group();CBZ.houseSkin.garden(g,"x",function(w){${e}});return g})()`]),
-  ["shrub scrub", `(function(){const V=CBZ.vegetationKit,m=V.leaves(V.shrub("scrub").geometry,0x9a8f6c);return new THREE.Mesh(m.geometry,m.material)})()`],
+  // (what city/props.js puts together of several: the shelter with its panes, bench and poster; a parasol through its table)
+  ["set busShelter", `(function(){const g=new THREE.Group(),k=(n,z)=>{const m=${vc('CBZ.propModel(n)')};m.position.z=z||0;g.add(m)},p=(w,h,x,y,z,ry,m)=>{const q=new THREE.Mesh(new THREE.PlaneGeometry(w,h),m);q.position.set(x,y,z);q.rotation.y=ry;g.add(q)},gl=new THREE.MeshLambertMaterial({color:0xa9c7d6,transparent:true,opacity:.3,side:2,depthWrite:false}),ad=new THREE.MeshLambertMaterial({color:0x2f5f86});k("busShelter");k("bench",-.33);p(3.42,1.98,0,1.19,-.62,0,gl);p(1.1,1.98,-1.75,1.19,-.04,Math.PI/2,gl);p(1.06,1.7,1.72,1.2,-.04,-Math.PI/2,ad);p(1.06,1.7,1.88,1.2,-.04,Math.PI/2,ad);return g})()`],
+  ["set tumbleweed", `(function(){const g=new THREE.Group(),m=${vc('CBZ.propModel("tumbleweed")')};m.position.y=.38;m.rotation.set(.7,0,.4);g.add(m);return g})()`],
+  ["set patio", `(function(){const g=new THREE.Group();for(const n of ["bistroTable","parasol"])g.add(${vc('CBZ.propModel(n)')});return g})()`],
+  ["shrub scrub", `(function(){const V=CBZ.vegetationKit,m=V.leaves(V.shrub("scrub").geometry,0xb09f98);return new THREE.Mesh(m.geometry,m.material)})()`],
   ...["post", "board"].map((k) => ["farm " + k, `new THREE.Mesh(CBZ.farmKit.${k}(),CBZ.farmKit.material(${{ post: "0x6e5132", board: "0x9b7b4e" }[k]}))`]),
   ...["hedge", "hedgeTree"].map((k) => ["farm " + k, `(function(){const g=new THREE.Group();for(const p of CBZ.farmKit.${k}())g.add(new THREE.Mesh(p.geo,p.mat));return g})()`]),
   ["yard poor", YARD("poor", "chain", 11)], ["yard poor open", YARD("poor", "open", 57)], ["yard mid", YARD("mid", "hedge", 23)], ["yard mid picket", YARD("mid", "picket", 95)], ["yard rich", YARD("rich", "hedge", 41)],

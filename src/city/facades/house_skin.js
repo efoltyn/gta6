@@ -114,7 +114,7 @@
     "    for ( int i = 0; i < 3; i ++ ) {",
     "      float fi = float( i ); vec2 ax = i == 0 ? vec2( 0.96, 0.28 ) : i == 1 ? vec2( 0.60, 0.80 ) : vec2( 0.80, -0.60 ), q = vec2( dot( p, ax ), dot( p, vec2( -ax.y, ax.x ) ) ) * ( 17.0 - 2.5 * fi ) + vec2( 3.7, 8.1 ) * fi, c = floor( q ); q -= c + 0.5;",
     "      float h = hsk1( c + 19.0 * fi ), h2 = hsk1( c.yx + 7.0 + 31.0 * fi ), t = 6.2832 * h, e = wear > 0.5 && fi > 1.5 && h2 > 0.84 ? 1.0 : 0.0; q = vec2( cos( t ) * q.x - sin( t ) * q.y, sin( t ) * q.x + cos( t ) * q.y );",
-    "      float d = mix( abs( q.y ) - 0.31 * ( 1.0 - 4.0 * q.x * q.x ), length( q ) - 0.36, e ), hit = 1.0 - smoothstep( -0.02, 0.02 + 8.0 * s, d );",
+    "      float g = 0.66 + 0.34 * fract( h * 7.31 + h2 * 3.7 ), d = mix( abs( q.y ) - 0.31 * g * ( 1.0 - 4.0 * q.x * q.x / ( g * g ) ), length( q ) - 0.36, e ) + ( fi > 0.5 && h > 0.72 && e < 0.5 ? 1.0 : 0.0 ), hit = 1.0 - smoothstep( -0.02, 0.02 + 8.0 * s, d );",
     "      lf = mix( lf, mix( col * ( 0.22 + 0.07 * fi ) * ( 0.62 + 0.86 * h2 ) * ( 1.0 + 0.30 * ( 1.0 - smoothstep( 0.0, 0.05, abs( q.y ) ) ) ), fl * ( 0.6 + 1.4 * length( q ) ), e ), hit ); tl = mix( tl, vec2( h2 - 0.5, h - 0.5 ) * 1.3, hit ); }",
     "    col = mix( mix( col * 0.24, fl, wear > 0.5 ? 0.06 : 0.0 ), lf, a ) * ( 1.0 + 0.3 * ( hskN( p * 2.1 ) - 0.5 ) ); b = tl * a; }",
     "  else {",                                                                     // BOARDS, ROUGH
@@ -158,7 +158,7 @@
       sh.fragmentShader = sh.fragmentShader.replace("void main() {", GLSL + "\nvoid main() {")
         .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n\thouseSkin( diffuseColor.rgb, normal );");
     };
-    m.customProgramCacheKey = function () { return "house-skin-6"; };
+    m.customProgramCacheKey = function () { return "house-skin-7"; };
     return (MATERIAL = CBZ.softEdge ? (CBZ.softEdge(m), m) : m);
   }
 
@@ -233,8 +233,8 @@
         for (let i = 1; i < 5; i++) { tri(host, F[0], F[i], F[i + 1], MAT.leaf, hex, null); for (const v of [F[0], F[i], F[i + 1]]) vt([v[0] + ex * m0 * k, v[1] - m0, v[2] + ez * m0 * k], UPN, g, 0.4); }
       }
       const big = o.loose ? 0.1 : 0.06;
-      for (let i = 0, m = Math.round(L * (o.loose ? 11 : 7) * Math.max(1, hw / 0.4)); i < m; i++) {
-        const u = L * h01(P[0] + i, P[1], 0x7ec), v = (2 * h01(P[0], P[1] + i, 0x7ee) - 1) * (hw - 0.02), an = h01(P[0] + i, P[1] + i, 0x7ef) * 6.2832, l = h01(P[0] - i, P[1], 0x7f0);
+      for (let i = 0, m = Math.round(L * (o.loose ? 15 : 11) * Math.max(1, hw / 0.4)); i < m; i++) {
+        const u = L * h01(P[0] + i, P[1], 0x7ec), v0 = 2 * h01(P[0], P[1] + i, 0x7ee) - 1, v = (i % 3 ? Math.sign(v0) * (1 - 0.18 * v0 * v0) : v0) * (hw - 0.02), an = h01(P[0] + i, P[1] + i, 0x7ef) * 6.2832, l = h01(P[0] - i, P[1], 0x7f0);
         sprig(at(u, h - (Math.abs(v) > hw - r ? 0.04 : 0.01), v), [Math.cos(an) * 0.6, 0.8, Math.sin(an) * 0.6], big + 0.07 * l, g, 0.9 + 0.5 * l, l);
       }
       // and out of the sides and the ends, fewer and shorter

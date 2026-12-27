@@ -809,7 +809,7 @@
       return tint;
     }
     // NO CLUMP HANGS BY ITSELF: each is drawn in until it overlaps one already there, a low bush's further than a tree's, which shows some sky
-    const placed = [], hold = spec.sink ? 0.55 : 0.80;
+    const placed = [], hold = spec.sink ? 0.55 : spec.even ? 0.66 : 0.80;
     const tie = function (c, r) {
       let best = null, gap = 0;
       for (const q of placed) { const g = Math.hypot(c.x - q.x, c.y - q.y, c.z - q.z) - hold * (r + q.r); if (!best || g < gap) { best = q; gap = g; } }
@@ -1026,7 +1026,7 @@
   const SHRUBS = {
     cone: { w: 0.96, h: 1.75, d: 0.96, hex: 0x566c47, n: 44, card: 0.33 },
     ball: { w: 1, h: 0.96, d: 1, hex: 0x5f7848, n: 34, card: 0.38 }, column: { w: 1.1, h: 3.4, d: 1.1, hex: 0x54684a, n: 62, card: 0.52 },
-    bush: { w: 1, h: 0.86, d: 1, hex: 0x6d8650, n: 30, card: 0.46, loose: 0.5 }, scrub: { w: 1.5, h: 0.72, d: 1.5, hex: 0x9a8f6c, n: 30, card: 0.44, loose: 0.75 },
+    bush: { w: 1, h: 0.86, d: 1, hex: 0x6d8650, n: 30, card: 0.46, loose: 0.5 }, scrub: { w: 1.4, h: 0.66, d: 1.4, hex: 0xb09f98, n: 34, card: 0.40, loose: 0.75 },
   }, SHRUB = Object.create(null);
   function shrub(kind) {
     if (SHRUB[kind]) return SHRUB[kind];
@@ -1037,12 +1037,15 @@
       ball: function (i, k) { const y = 1 - 1.72 * k, r = Math.sqrt(Math.max(0, 1 - y * y)), a = i * GOLDEN; n.set(Math.cos(a) * r, y, Math.sin(a) * r); p.set(n.x * R * 0.92, H * 0.5 + y * H * 0.47, n.z * R * 0.92); },
     }[d.loose ? "ball" : kind] || null;
     const tint = [1, 1, 1], tone = function (y) { const j = (rnd() - 0.5) * 0.18, up = y / H; tint[0] = (0.90 + 0.16 * up) * (1 + j); tint[1] = 1 + j * 0.5; tint[2] = (1.04 - 0.14 * up) * (1 - j * 0.4); return tint; };
-    for (let i = 0; i < d.n; i++) {
+    if (kind === "scrub") for (let i = 0; i < d.n; i++) {       // dry brush: every spray on its own stem out of one root, air between
+      const a = i * GOLDEN, el = 0.10 + 1.15 * Math.pow((i + 0.5) / d.n, 1.4), dir = new THREE.Vector3(Math.cos(a) * Math.cos(el), Math.sin(el), Math.sin(a) * Math.cos(el)), l = (R * Math.cos(el) + H * Math.sin(el)) * (0.80 + 0.28 * rnd()), side = new THREE.Vector3(-Math.sin(a), 0, Math.cos(a)).applyAxisAngle(dir, (rnd() - 0.5) * 2.2);
+      p.copy(dir).multiplyScalar(l * 0.5); p.y += 0.01; set.add(p, side, dir, d.card * (0.8 + 0.4 * rnd()), l, i & 1, rnd() < 0.5, { x: 0, y: H * 0.3, z: 0, rx: R, ry: H, up: 0.35 }, 0.66 + 0.34 * rnd(), tone(p.y));
+    } else for (let i = 0; i < d.n; i++) {
       at(i, (i + 0.5) / d.n); n.normalize(); if (loose) p.multiplyScalar(1 - loose * 0.42 * rnd());
       const lie = 0.24 + loose * 1.3, m = randomUnit(rnd).multiplyScalar(lie).add(n).normalize(), f = frame(m, rnd() * 6.283), s = d.card * (0.86 + 0.34 * rnd());
       set.add(p, f.ax, f.ay, s, s, i & 1, rnd() < 0.5, { x: 0, y: H * 0.4, z: 0, rx: R, ry: H * 0.6, up: 0.16, cx: p.x - n.x, cy: p.y - n.y, cz: p.z - n.z, cr: 1, cw: loose ? 0.6 : 0.88 }, 0.80 + 0.20 * rnd(), tone(p.y));
     }
-    const dark = { x: 0, y: 0, z: 0, rx: R, ry: H, up: 0.4 }, core = loose ? 3 : 5;
+    const dark = { x: 0, y: 0, z: 0, rx: R, ry: H, up: 0.4 }, core = kind === "scrub" ? 0 : loose ? 3 : 5;
     for (let i = 0; i < core; i++) {
       const a = i * GOLDEN, u = (i + 0.5) / core, up = kind === "cone" || kind === "column"; p.set(0, H * (up ? 0.10 + 0.72 * u : 0.36 + 0.1 * u), 0); n.set(Math.cos(a), 0.15, Math.sin(a));
       const f = frame(n.normalize(), i * 1.6), s = (up ? d.w * (1.05 - 0.75 * u) : d.w * 0.74); set.add(p, f.ax, f.ay, s, s, i & 1, false, dark, 0.42, tone(p.y));

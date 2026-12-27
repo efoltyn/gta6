@@ -185,7 +185,7 @@
   F.site({id:"observatory",name:"Kestrel Ridge Observatory",note:"open to visitors by day, to the sky by night",icon:"observatory",town:6,x:-170,z:230,q:2,y:34,bank:15,level:6,w:92,d:26,door:[0,-6],
     *shell(S){
       const K=S.K,{f,R,x:dx,z:dz,h,n,s:M}=OB;
-      S.paints({white:[0xe6e2d6,"stone"],plain:0xe3dfd3,lime:[0xe6e0cf,"adobe"],trim:0xcfc8b8,stone:[0xa79c86,"rubble"],pave:[0xb8ae9a,"conc"],copper:0x6f9a86,copperD:0x55806d,iron:0x2a2d2f,bronze:0x6d5230,steel:0x8d9499,lead:[0x7e8280,"seam"],hedge:0x4a5f38,cream:0xe9dfc8});S.glow("lamp",0xffd9a0,1.2);
+      S.paints({white:[0xe6e2d6,"stone"],plain:0xe3dfd3,lime:[0xe6e0cf,"adobe"],trim:0xcfc8b8,stone:[0xa79c86,"rubble"],pave:[0xb8ae9a,"conc"],copper:0x6f9a86,copperD:0x55806d,iron:0x2a2d2f,bronze:0x6d5230,steel:0x8d9499,lead:[0x7e8280,"seam"],cream:0xe9dfc8});S.glow("lamp",0xffd9a0,1.2);
       // ---- the terrace: a wall of the hill's own stone, a walk along the edge of it
       const X0=-28,X1=26,Z0=-12.4,Z1=11.6;S.b("stone",X0,X1,-7,0,Z0,Z0+.6);S.b("stone",X0,X0+.6,-7,0,Z0,Z1);S.b("stone",X0,X1,-7,0,Z1-.6,Z1);S.b("pave",X0,X1,-.12,.06,Z0,Z1);K.plat(X0,X1,Z0,Z1,.06);
       const par=(a,b,c,d)=>{S.b("stone",a,b,.06,.86,c,d,1);S.b("plain",a-.05,b+.05,.86,.96,c-.05,d+.05);};par(X0,X1,Z0,Z0+.4);par(X0,X0+.4,Z0+.4,Z1);par(X0+.4,X1,Z1-.4,Z1);for(const x of [-28,-14,0,13,25.6]){S.b("plain",x-.05,x+.45,.06,1.2,Z0-.05,Z0+.45);S.ball("plain",x+.2,1.38,Z0+.2,.2,12);}
@@ -208,7 +208,7 @@
       for(let i=0;i<2;i++)S.b("plain",-3.0,3.0,.06,.21+i*.15,-7.2-.72+i*.36,-7.2-.36+i*.36,2);S.board(0,4.15,-7.11,5.9,.44,PI,(x,W,hh)=>T(x,"KESTREL RIDGE OBSERVATORY",W/2,hh*.56,W*.97,hh*.86,"#5a4a2f","700 $px Georgia, 'Times New Roman', serif"),{clear:1});
       for(const x of [-2.0,2.0]){S.lantern(x,2.6,a.z0-.2);}S.lampAt(0,2.6,-5.6);for(const [x,z] of [[-12.4,-9.2],[12.6,-9.2],[22.6,-6]])S.lampPost(x,z,2.8,"iron");
       // box hedges, and the drive's end with its two posts
-      for(const [x0,x1] of [[-9.9,-3.8],[3.8,13]]){S.b("hedge",x0,x1,.06,.62,-5.5,-4.8,1);}for(const z of [-9.8,-2.2]){S.b("stone",X1-.1,X1+.8,-2,1.5,z-.4,z+.4,1);S.b("plain",X1-.2,X1+.9,1.5,1.62,z-.5,z+.5);S.ball("plain",X1+.35,1.86,z,.25,12);}par(X1-.4,X1,Z0+.4,-10.2);par(X1-.4,X1,-1.8,Z1-.4);
+      const box=[[-9.9,-3.8],[3.8,13]];for(const [x0,x1] of box)K.solid(x0,x1,-5.5,-4.8,.06,.62);C.houseSkin.garden(S.A.root,"observatory-hedge",g=>{for(const [x0,x1] of box)g.hedge(S.w(x0,-5.15),S.w(x1,-5.15),S.oy+.06,.56,{w:.7,green:0x4a5f38});});for(const z of [-9.8,-2.2]){S.b("stone",X1-.1,X1+.8,-2,1.5,z-.4,z+.4,1);S.b("plain",X1-.2,X1+.9,1.5,1.62,z-.5,z+.5);S.ball("plain",X1+.35,1.86,z,.25,12);}par(X1-.4,X1,Z0+.4,-10.2);par(X1-.4,X1,-1.8,Z1-.4);
       S.b("steel",18,19.6,.06,1.3,7.2,8.6,1);S.b("iron",18.1,19.5,1.3,1.36,7.3,8.5);for(let i=0;i<5;i++)S.b("iron",18.2,19.4,.4+i*.16,.46+i*.16,7.17,7.2);K.cyl("steel",22.4,2.4,8.2,.04,.05,4.7,8);K.cyl("plain",22.4,4.8,8.2,.12,.12,.02,8);for(let i=0;i<3;i++){const q=i*2.1;K.rod("iron",22.4,4.86,8.2,22.4+Math.sin(q)*.24,4.86,8.2+Math.cos(q)*.24,.01,4);S.ball("iron",22.4+Math.sin(q)*.26,4.86,8.2+Math.cos(q)*.26,.05,8);}
     },
     *rooms(S){
