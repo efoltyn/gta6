@@ -1615,6 +1615,7 @@
     const dist = Math.hypot(b.x - a.x, b.z - a.z);
     CR.ductT = Math.max(2.4, Math.min(4.2, dist / 4));
     CBZ.crawling = true;
+    if (CBZ.prisonPartner) CBZ.prisonPartner.follow(vent);          // whoever is with you, if he has the nerve
     VW.vent = null;
     player._doorArc = true; player._doorArcOwner = "vent";
     CR.fp = !!(CBZ.fpsActive && CBZ.fpsActive());
@@ -1722,19 +1723,22 @@
     const l = pc.parts && pc.parts[side], k = pc.low && pc.low[side]; if (!l || !k || !(w > 0)) return;
     l.rotation.x += (rx - l.rotation.x) * w; l.rotation.z += (0 - l.rotation.z) * w; k.rotation.x += (kn - k.rotation.x) * w;
   }
-  function shaft(m, f, v, ox, oz, dt) {
+  function shaft(m, f, v, ox, oz, dt, who) {                    // (who: a man going down it after you, systems/prisonpartner.js)
     const r = (m.size || 1.4) * 0.5, press = smooth(0, 0.45, v), knee = smooth(0.42, 0.66, v), up = smooth(0.68, 1, v);
     const d = (r - 0.36) + 0.20 * knee + (0.36 + 0.45 - 0.20) * up, y = f - 1.95 + 0.33 * smooth(0, 0.25, v) + 0.88 * press + 0.30 * knee + 0.44 * up;
-    CR.yaw = yawTo(ox, oz);
-    pose(m.x + ox * d, y, m.z + oz * d, CR.yaw, 0, false, dt, true);
-    const pc = CBZ.playerChar, A = CBZ.charArmTo; if (!pc || !pc.parts || !pc.body) return;
+    const yaw = yawTo(ox, oz), pc = who ? who.char : CBZ.playerChar, A = CBZ.charArmTo;
+    if (who) {
+      who.group.position.set(m.x + ox * d, y, m.z + oz * d); who.group.rotation.y = yaw;
+      if (CBZ.animChar) CBZ.animChar(pc, 0, dt);
+    } else { CR.yaw = yaw; pose(m.x + ox * d, y, m.z + oz * d, yaw, 0, false, dt, true); }
+    if (!pc || !pc.parts || !pc.body) return;
     const hold = smooth(0.0, 0.08, v) * (1 - smooth(0.76, 0.90, v)), lean = 0.12 + 0.34 * press + 0.42 * knee, legs = 1 - smooth(0.84, 1, v);
     pc.body.rotation.x += (lean * (1 - up) - pc.body.rotation.x) * legs; if (CBZ.lockCharacterHips) CBZ.lockCharacterHips(pc);
     // one knee comes up onto the edge, then that foot; the other leg hangs, and follows
     shaftLeg(pc, "ll", -0.12 - 1.55 * knee + 0.95 * up, 0.25 + 1.75 * knee - 1.05 * up, legs);
     shaftLeg(pc, "rl", 0.10 - 0.05 * press - 0.55 * up, 0.35 + 0.25 * knee + 0.45 * up, legs);
     if (hold > 0.01 && A) {
-      const sy = Math.sin(CR.yaw), cy = Math.cos(CR.yaw), q = r + 0.07;
+      const sy = Math.sin(yaw), cy = Math.cos(yaw), q = r + 0.07;
       const at = function (s) { return _ch.set(m.x + ox * q + cy * 0.25 * s, f + 0.06, m.z + oz * q - sy * 0.25 * s); };
       pc.group.updateMatrixWorld(true);
       try { A(pc, at(1), "l", hold); A(pc, at(-1), "r", hold); } catch (e) {}
@@ -1839,6 +1843,7 @@
   CBZ.prisonVentCrawl = function () { crawlVent(armedVent); };
   CBZ.prisonVentWork = function () { ventWorkStart(armedVent); };
   CBZ.prisonCrawl = crawlVent;             // (the hole in your wall: systems/prisonwork.js)
+  CBZ.prisonCrawlKit = { shaft: shaft, landAt: landAt, HEAD: HEAD, V: CRAWL_V };
   CBZ.prisonVentState = function () {
     return { crawling: CR.on, phase: CR.ph, from: CR.from && CR.from.name, to: CR.to && CR.to.name,
       work: VW.vent ? { vent: VW.vent.name, screws: +(VW.vent.screws || 0).toFixed(2), bent: +(VW.vent.bent || 0).toFixed(2), tool: VW.tool } : null };

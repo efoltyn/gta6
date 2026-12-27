@@ -138,7 +138,9 @@
     const t = g.elapsed || 0;
     const best = CBZ.bestEscape ? CBZ.bestEscape() : 0;
     const where = beat ? "Out of " + beat : "Out";
-    return where + " in " + fmt(t) + (best && t < best ? ". A new best." : ".");
+    // the men who came over with you (systems/prisonpartner.js)
+    const with_ = CBZ.prisonPartner ? CBZ.prisonPartner.names() : "";
+    return where + " in " + fmt(t) + (with_ ? " with " + with_ : "") + (best && t < best ? ". A new best." : ".");
   }
   function loseLine(reason) {
     if (reason === "dead") return String(g._deathLine || "Dead").replace(/\.*$/, ".");

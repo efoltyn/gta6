@@ -245,7 +245,7 @@
     // riding (a car seat, a chopper, a van's bench), climbing, or the verlet's
     if (a.inCar || a.driving || a._vehicle || a._npcAttached || a._airPilot || a._swatPassenger ||
       a._climb || a._ladder || a._ragSlot != null || a._parked || a.culled || a.removed || a.despawned) return true;
-    if (a._traversal) return true;
+    if (a._traversal || a._belly) return true;         // (_belly: crawling through a hole, systems/prisonpartner.js)
     if (a.enterT > 0) return true;                     // "inside" a building, hidden
     return furnitureHeld(a);
   }

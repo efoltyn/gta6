@@ -3890,29 +3890,17 @@
             break;
           }
         }
-        const px = CBZ.player.pos.x, pz = CBZ.player.pos.z;
-        const side = (n.personality && n.personality.loyalty > 0.5) ? -1 : 1;
-        n.target.set(px + side * 2.2, 0, pz + 1.7);
+        // behind your shoulder, on watch while you work, or through the hole
+        // after you (systems/prisonpartner.js)
+        if (CBZ.prisonPartner) return CBZ.prisonPartner.step(n, dt);
+        n.target.set(CBZ.player.pos.x + 1.6, 0, CBZ.player.pos.z + 1.7);
         return n.baseSpeed * 1.25;
       }
       case "diversion": {
-        n.diversionT -= dt;
-        const gd = nearestGuard(n);
-        if (!gd || n.diversionT <= 0) {
-          n.aiState = "flee"; n.fleeT = 2.0 + rng() * 1.5; n.aiTimer = 0;
-          break;
-        }
-        n.target.set(gd.group.position.x, 0, gd.group.position.z);
-        const d = dist(n, gd);
-        if (d < 3.1) {
-          const dx = n.group.position.x - gd.group.position.x;
-          const dz = n.group.position.z - gd.group.position.z;
-          gd.group.rotation.y = CBZ.moves.face(CBZ.moves.motor(gd), gd.group.rotation.y, Math.atan2(dx, dz), dt);
-          gd.alert = Math.max(gd.alert || 0, 0.7);
-          gd.hunt = Math.max(0, (gd.hunt || 0) - dt * 2.2);
-          if (rng() < 0.035) emote(n, "!");
-        }
-        return n.baseSpeed * 1.55;
+        // he walks up to a screw and keeps him talking (systems/prisonpartner.js)
+        const sp = CBZ.prisonPartner ? CBZ.prisonPartner.stallStep(n, dt) : null;
+        if (sp == null) { if (n.aiState === "diversion") n.aiState = "wander"; n.aiTimer = 0.2; break; }
+        return sp;
       }
       case "socialize": {
         const p = n.social;
@@ -5205,7 +5193,6 @@
     divert(n) {
       if (!alive(n) || !nearestGuard(n)) return false;
       n.aiState = "diversion";
-      n.diversionT = 8;
       n.foe = null;
       coolWanted(12);
       return true;

@@ -194,7 +194,7 @@
     }
     for (let i = 0; i < CBZ.npcs.length; i++) {
       const n = CBZ.npcs[i];
-      if (!standing(n) || n._crowd) continue;
+      if (!standing(n) || n._crowd || n._belly) continue;      // (_belly: he is inside the hole, systems/prisonpartner.js)
       if (furnitureHeld(n)) { stampRest(n); continue; }
       if (vaultOn && !inVerb(n) && traverse(n, dt)) continue;
       list.push(n);

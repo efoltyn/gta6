@@ -365,9 +365,19 @@
   }
 
   // flat on his belly, the flap held up and off him with one hand, and through
+  /* The way under, for whoever goes under it: where he lies down and how far
+     he crawls, his body up over the bottom wire, and the flap bent back ahead
+     of him and dropping behind his boots. */
+  const OUT = 0.90, RUN = 2.04;
+  const PASS = WR.pass = {
+    OUT: OUT, RUN: RUN,
+    lift: function (adv) { return 0.075 * ease(adv / 0.4) * (1 - ease((adv - 1.55) / 0.4)); },
+    bend: function (th0, sg, t, adv) { return th0 + (-sg * 1.95 - th0) * (0.10 * ease(t / 0.4) + 0.90 * ease(adv / 0.78)) * (1 - 0.90 * ease((adv - 1.52) / 0.42)); },
+    out: function (C, sg) { C.hold = false; C.side = -sg; C.v = 0; C.felt = null; },
+  };
   function underJob(C, sg) {
-    const fx = -C.nx * sg, fz = -C.nz * sg, OUT = 0.90, RUN = 2.04, y0 = P().pos.y || 0, shut = C.tie > 0.2, pre = shut ? 0.7 + 1.1 * C.tie : 0;
-    const th0 = C.th, want = -sg * 1.95, right = -fz * C.ux + fx * C.uz;
+    const fx = -C.nx * sg, fz = -C.nz * sg, y0 = P().pos.y || 0, shut = C.tie > 0.2, pre = shut ? 0.7 + 1.1 * C.tie : 0;
+    const th0 = C.th, right = -fz * C.ux + fx * C.uz;
     let adv = 0, drag = -1, freed = !shut;
     return {
       id: "wire-under", face: faceOf(C, sg), posture: "prone", y: y0, dx: 0, dz: 0, C: C,
@@ -391,10 +401,8 @@
           adv = Math.min(RUN, adv + j.v * dt);
         }
         j.dx = fx * adv; j.dz = fz * adv;
-        // up over the bottom wire: chest, belly, knees
-        j.y = y0 + 0.075 * ease(adv / 0.4) * (1 - ease((adv - 1.55) / 0.4));
-        // he bends it back ahead of him as he goes, and it comes down behind his boots
-        C.th = th0 + (want - th0) * (0.10 * ease(t / 0.4) + 0.90 * ease(adv / 0.78)) * (1 - 0.90 * ease((adv - 1.52) / 0.42));
+        j.y = y0 + PASS.lift(adv);
+        C.th = PASS.bend(th0, sg, t, adv);
         // shoved away by its corner, then held off him with the other forearm until his shoulders are past it
         if (adv < 0.26) { hh.on = true; hh.kind = "handle"; hh.stiff = 26; flapAt(C, 0.03, 0.20, hh.p); hh.axis.set(0, 1, 0); hh.n.set(C.nx * sg, 0.2, C.nz * sg).normalize(); }
         else if (adv < 0.95) { ot.on = true; ot.kind = "palm"; ot.stiff = 14; flapAt(C, 0.26, 0.30, ot.p); ot.n.set(-C.ux, 0.15, -C.uz).normalize(); ot.along.set(fx, 0.35, fz).normalize(); }
@@ -404,7 +412,7 @@
         return adv >= RUN;
       },
       onEnd: function () {
-        C.hold = false; C.side = -sg; C.v = 0; C.felt = null;
+        PASS.out(C, sg);
         // stopped halfway (shot, dragged): he is on one side of it or the other
         const p = P(), off = (p.pos.x - C.x) * C.nx + (p.pos.z - C.z) * C.nz;
         if (Math.abs(off) < 0.5) { const to = (off < 0 ? -1 : 1) * 0.52 - off; p.pos.x += C.nx * to; p.pos.z += C.nz * to; }
@@ -717,6 +725,7 @@
     show(null);
   }
   WR.reset = reset;
+  WR.flapAt = flapAt;
   WR.audit = function () {
     return { runs: runs().filter((r) => r.solid && r.h >= 3.3).length, job: Wk() && Wk().job(), finder: F ? F.st : null, wire: runs().filter(isWire).length,
       cuts: cuts.map((c) => ({ x: +c.mx.toFixed(1), z: +c.mz.toFixed(1), n: c.n, open: c.open, tie: +c.tie.toFixed(2), th: +c.th.toFixed(2), found: c.found, mended: c.mended })) };
