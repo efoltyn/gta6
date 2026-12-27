@@ -1537,7 +1537,7 @@
       if (b.swim && b.state === "look" && b._coastFace) { const y = Math.atan2(b._lookX - b.pos.x, b._lookZ - b.pos.z), r = b.group.rotation; r.y += clamp(wrap(y - r.y), -2.4 * dt, 2.4 * dt); }
       if (near && d2 < 70 * 70 && b.char) overlay(b, c, dt);
     }
-    while (leavers.length) { const b = leavers.pop(); if (!b.dead && CBZ.survivorBotLeave) CBZ.survivorBotLeave(b); }
+    while (leavers.length) { const b = leavers.pop(); if (!b.dead && CBZ.dropSurvivorBot) CBZ.dropSurvivorBot(b); }
     looseBoards(dt); drawBoards();
     // the guard's board goes back to the tower when nobody is using it
     const Y = boards[4];

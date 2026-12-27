@@ -635,11 +635,13 @@
     if (b._survBrain && BR) { BR.unregister(b); b._survBrain = false; }
     shelve(b);
   }
-  // Shark Sim: somebody who has walked off the beach and gone home
-  CBZ.survivorBotLeave = function (b) {
-    const i = CBZ.bots.indexOf(b); if (i < 0) return;
+  // one of them, gone from the world for good: he walked home off the beach
+  // (world/coast_people.js), or left with the boat he was in (world/isles_sea.js)
+  CBZ.dropSurvivorBot = function (b) {
+    const i = CBZ.bots.indexOf(b); if (i < 0) return false;
     dropBot(b); CBZ.bots.splice(i, 1);
-    if (b.group.parent) b.group.parent.remove(b.group);
+    if (b.group && b.group.parent) b.group.parent.remove(b.group);
+    return true;
   };
   CBZ.survNearestThreat = nearestThreat;
   CBZ.clearSurvivorBots = function () {

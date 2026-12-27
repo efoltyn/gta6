@@ -98,6 +98,8 @@
      city hangs it off the city arena. Either way it is the group the world is
      reset by, so a craft never outlives its match. */
   function sceneRoot() {
+    // (among the Isles a boat outlives the island it works off: world/isles_sea.js)
+    if (CBZ.islesSea && CBZ.islesSea.root) return CBZ.islesSea.root;
     const A = (CBZ.surv && CBZ.surv.arena) || null;
     if (A && A.root) return A.root;
     if (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) return CBZ.city.arena.root;

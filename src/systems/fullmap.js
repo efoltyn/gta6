@@ -1449,11 +1449,15 @@
   }
   const ISLE_MPP = 4;
   const isleArt = new Map();   // id -> { cv, ext, T }
+  // (a color of the ground as the chart's paper takes it)
+  function chartInk(c, k) { return [0, 1, 2].map(function (i) { return Math.min(255, 255 * k * Math.pow(Math.max(0, c[i]), 0.45)); }); }
+  // any piece of land on this sea: an island with its plan, or one of the
+  // small places between them (world/isles_wild.js), which have only a shape
   function isleArtFor(I) {
-    const T = I.terrain; if (!T || typeof T.groundAt !== "function") return null;
+    const T = I.terrain || I.chart; if (!T || typeof T.groundAt !== "function") return null;
     const have = isleArt.get(I.id);
     if (have && have.T === T) return have;
-    const ext = isleExtent(I);
+    const ext = I.terrain ? isleExtent(I) : I.ext;
     const w = Math.max(8, Math.ceil((ext.x1 - ext.x0) / ISLE_MPP)), h = Math.max(8, Math.ceil((ext.z1 - ext.z0) / ISLE_MPP));
     const sea = isFinite(T.oceanY) ? T.oceanY : 0;
     const H0 = new Float32Array(w * h);
@@ -1467,7 +1471,10 @@
     }
     const c = document.createElement("canvas"); c.width = w; c.height = h;
     const g = c.getContext("2d"), img = g.createImageData(w, h), d = img.data;
-    const sand = [196, 178, 128], lowG = [86, 122, 64], highG = [70, 98, 56], rock = [128, 118, 102];
+    // each island's own beach and stone, so the black one and the white one can be told apart
+    const OWN = T.plan && T.plan.land || {};
+    const sand = OWN.sand ? chartInk(OWN.sand, 1.04) : [196, 178, 128], rock = OWN.rock ? chartInk(OWN.rock, 1.12) : [128, 118, 102];
+    const lowG = I.chart ? sand : [86, 122, 64], highG = I.chart ? rock : [70, 98, 56];
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
       const k = j * w + i, y = H0[k], q = k * 4;
       if (y <= 0.05) {
@@ -1534,6 +1541,35 @@
     P._mapVenues = out;
     return out;
   }
+  // the small places, as something the painter above can take
+  let wildLand = null;
+  function islesWildList() {
+    const W0 = CBZ.islesWild, L = W0 && W0.places, first = islesList()[0];
+    if (!L || !first || !first.terrain || L[0].wx == null) return [];
+    if (wildLand && wildLand.at === L[0].wx) return wildLand;
+    const sea = isFinite(first.terrain.oceanY) ? first.terrain.oceanY : 0;
+    wildLand = L.map(function (p) {
+      const r = p.R + 20, ground = function (x, z) { const y = W0.groundAt(x, z); return y == null ? -60 : y; };
+      return { id: "wild:" + p.id, x: p.wx, z: p.wz, R: p.R, ext: { x0: p.wx - r, x1: p.wx + r, z0: p.wz - r, z1: p.wz + r }, chart: { groundAt: ground, oceanY: sea } };
+    });
+    wildLand.at = L[0].wx;
+    return wildLand;
+  }
+  // the ferries' tracks: one path in world meters, stroked through the view
+  let ferryPath = null;
+  function ferryRoutes() {
+    const S = CBZ.islesSea, L = S && S.lines && S.lines();
+    if (!L || !L.length) return null;
+    if (ferryPath && ferryPath.of === L) return ferryPath.path;
+    const path = new Path2D();
+    for (const l of L) for (const g of l.legs || []) {
+      const q = g.q; path.moveTo(q.x[0], q.z[0]);
+      for (let i = 4; i < q.n - 1; i += 4) path.lineTo(q.x[i], q.z[i]);
+      path.lineTo(q.x[q.n - 1], q.z[q.n - 1]);
+    }
+    ferryPath = { of: L, path: path };
+    return path;
+  }
   let isleArtBudget = 0;
   function drawIsles(p) {
     const L = islesList();
@@ -1542,6 +1578,24 @@
     isleArtBudget = 2;   // at most two islands painted per frame: the chart fills in, never stalls
     ctx.save();
     ctx.imageSmoothingEnabled = true;
+    // the ferries' tracks under the land, dashed, as a chart prints them
+    const routes = ferryRoutes();
+    if (routes) {
+      const b = p.bounds, sc = p.sc;
+      ctx.save();
+      ctx.translate(p.left - b.minX * sc, p.top - b.minZ * sc); ctx.scale(sc, sc);
+      ctx.setLineDash([7 / sc, 5 / sc]); ctx.lineWidth = 1.1 / sc; ctx.lineJoin = "round";
+      ctx.strokeStyle = "rgba(222,232,240,.42)"; ctx.stroke(routes);
+      ctx.restore();
+    }
+    // (the small places have no name on it: a shape on the paper is all there is)
+    for (const I of islesWildList()) {
+      const e = I.ext, sx0 = p.x(e.x0), sx1 = p.x(e.x1), sy0 = p.z(e.z0), sy1 = p.z(e.z1);
+      if (sx1 < 0 || sx0 > W || sy1 < 0 || sy0 > H) continue;
+      let art = isleArt.get(I.id);
+      if ((!art || art.T !== I.chart) && isleArtBudget > 0) { isleArtBudget--; try { art = isleArtFor(I); } catch (err) { art = null; } }
+      if (art) ctx.drawImage(art.cv, sx0, sy0, sx1 - sx0, sy1 - sy0);
+    }
     for (const I of L) {
       const e = isleExtent(I);
       const sx0 = p.x(e.x0), sx1 = p.x(e.x1), sy0 = p.z(e.z0), sy1 = p.z(e.z1);
