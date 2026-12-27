@@ -8,6 +8,7 @@
      f.sterndrive(x, y, z, hp) -> the same
      f.bucket(x, y, z, floor)   a helm chair, y the top of its cushion       f.cushion(w, h, d, x, y, z, o)
      f.wheel(x, y, z, r, rx, from)   f.levers(x, y, z, n)   f.display(x, y, z, w, h, rx)   f.cleat(x, y, z, ry)
+     f.helm({ x, y, z, w, d, h, wheels, n, mon, F, levers })   a whole console stood on floor y, its aft face at z, a wheel at each x in wheels
      f.windscreen(half, h, lean)   half: its foot from the middle to its port end, [[x, y, z], ...]
      f.well(z0, z1, x, floor, topAt)   the moulded lining of an open cockpit
      f.hatch(x, y, z, r)   f.planks(w, d, x, y, z)   f.b is the bag      f.done() puts the meshes into root
@@ -83,6 +84,25 @@
     f.switches = function (x, y, z, n, rx) { b.push(x, y, z, rx); b.box("black", n * 0.036 + 0.02, 0.05, 0.012, 0, 0, 0, { r: 0.004 }); for (let i = 0; i < n; i++) b.box(i % 3 ? "steel" : "red", 0.016, 0.026, 0.012, (i - (n - 1) / 2) * 0.036, 0, -0.006, { r: 0 }); b.pop(); };
 
     // one bent pane with its frame; lean: how far it falls back a metre of height
+    /* A CONSOLE YOU STAND OR SIT ABAFT OF: lockers under, a dash leaning to whoever steers, a padded brow. n displays share
+       it with the wheels; mon stands them on the brow instead, at a ship's size. */
+    f.helm = function (o) {
+      const h = o.h || 0.95, w = o.w, F = o.F || GEL, D = o.dash || [0x1b1d21, "side"], a = Math.atan2(0.22, 0.27), sa = Math.sin(a), ca = Math.cos(a), at = (t, out) => [h - 0.27 + 0.27 * t + out * sa, -0.05 + 0.22 * t - out * ca], wheels = o.wheels || [0], n = o.n || 0;
+      b.push(o.x || 0, o.y, o.z); b.plate(F, [[0.09, 0], [0.09, 0.1], [0, 0.13], [0, h - 0.31], [-0.05, h - 0.27], [0.17, h], [o.d, h], [o.d, 0]], 0, w, { bevel: 0.012 }); b.box("black", w - 0.06, 0.09, 0.012, 0, 0.05, 0.088, { r: 0 });
+      { const q = at(0.5, 0.002); b.push(0, q[0], q[1], a); b.box(D, w - 0.07, 0.31, 0.014, 0, 0, 0, { r: 0.006 }); b.pop(); } b.box(D, w - 0.03, 0.045, o.d - 0.2, 0, h + 0.018, 0.18 + (o.d - 0.2) / 2, { r: 0.018 }); b.limb(D, [-w / 2 + 0.05, h + 0.025, 0.17], [w / 2 - 0.05, h + 0.025, 0.17], 0.036, 0.036, 10);
+      const m = Math.max(1, Math.round(w / 0.62)), pw = (w - 0.1) / m; for (let i = 0; i < m; i++) { const x = -w / 2 + 0.05 + pw * (i + 0.5), ph = h - 0.31 - 0.13 - 0.07, py = 0.165 + ph / 2; b.box("hole", pw - 0.05, ph, 0.005, x, py, -0.001, { r: 0 }); b.box(F, pw - 0.064, ph - 0.014, 0.014, x, py, -0.004, { r: 0.004 }); b.cyl("chrome", 0.017, 0.012, x + (i % 2 ? -1 : 1) * (pw / 2 - 0.075), py + ph * 0.3, -0.014, "z", { seg: 12 }); }
+      for (const x of wheels) {
+        const c = at(0.3, 0.17); f.wheel(x, c[0], c[1], o.r || 0.185, a - PI / 2, [x, at(0.3, 0)[0], at(0.3, 0)[1]]); for (const s of [-1, 1]) f.dial(x + s * 0.07, at(0.83, 0.014)[0], at(0.83, 0.014)[1], 0.038, a);
+        const q = at(0.2, 0.014); if (w > 1.2) f.switches(x - 0.36, q[0], q[1], 5, a); if (o.levers !== 0) f.levers(x + 0.31, h + 0.075, 0.25, o.levers || 2); b.rod("chrome", [x - 0.24, 0.24, -0.1], [x + 0.24, 0.24, -0.1], 0.014, 0.014, 8); for (const s of [-1, 1]) b.rod("chrome", [x + s * 0.2, 0.24, -0.1], [x + s * 0.2, 0.24, 0], 0.01, 0.01, 6);
+        b.lathe("black", [[0.055, 0], [0.055, 0.03], [0.047, 0.055], [0.028, 0.075], [0, 0.082]], x, h + 0.036, 0.27, "y", { seg: 14 }); b.torus("chrome", 0.055, 0.005, x, h + 0.044, 0.27, "y", { seg: 14, tube: 4 });
+      }
+      const slot = (w - 0.12) / Math.max(1, n); for (let i = 0; i < n; i++) {
+        const x = -w / 2 + 0.06 + slot * (i + 0.5), near = wheels.some((q) => Math.abs(q - x) < 0.14 + Math.min(0.42, slot * 0.8) / 2); if (o.mon) { const mw = Math.min(0.8, slot * 0.82), mh = Math.min(0.36, mw * 0.56); b.box("castDk", 0.07, 0.12, 0.05, x, h + 0.07, 0.34, { r: 0.006 }); f.display(x, h + 0.12 + mh / 2, 0.31, mw, mh, 0.12); }
+        if (!near) { const q = at(o.mon ? 0.62 : 0.55, 0.018); if (o.mon) f.switches(x, q[0], q[1], Math.max(3, Math.min(9, Math.floor(slot / 0.055))), a); else f.display(x, q[0], q[1], Math.min(0.42, slot * 0.8), 0.2, a); }
+      }
+      b.pop();
+    };
+
     f.windscreen = function (half, h, lean, o) {
       o = o || {}; const L = []; for (let i = half.length - 1; i > 0; i--) L.push([-half[i][0], half[i][1], half[i][2], i]); for (let i = 0; i < half.length; i++) L.push([half[i][0], half[i][1], half[i][2], i]);
       const rows = L.map(function (p, i) { const a = L[Math.max(0, i - 1)], c = L[Math.min(L.length - 1, i + 1)], tx = c[0] - a[0], tz = c[2] - a[2], l = Math.hypot(tx, tz) || 1, H = h.length ? h[p[3]] : h, at = (k, out) => [p[0] - (-tz / l) * (lean * H * k - out), p[1] + H * k, p[2] - (tx / l) * (lean * H * k - out)]; return [at(0, 0), at(0.5, H * 0.03), at(1, 0)]; });

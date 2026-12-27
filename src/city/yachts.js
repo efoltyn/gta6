@@ -798,26 +798,11 @@
     // LOA, so on the 156 m ship it became a monolithic room-sized slab.
     const consoleZ = bZ - clamp(0.032 * L, 1.65, 4.25);
     const consoleW = Math.min(bHB * 1.62, 10.5);
-    // the console: a cabinet to knee height, a raked instrument face over it
-    // and a coaming along its top (it was one 0.8 m block)
-    K.addFixtureBox(b, "bridge-console", consoleW, 0.62, 0.82, 0, bY + 0.41, consoleZ, dark);
-    K.addBox(b, consoleW, 0.5, 0.08, 0, bY + 0.88, consoleZ - 0.18, dark).rotation.x = 0.55;
-    K.addBox(b, consoleW + 0.06, 0.05, 0.22, 0, bY + 1.13, consoleZ + 0.02, chrome);
-    K.addBox(b, consoleW - 0.1, 0.04, 0.3, 0, bY + 0.74, consoleZ - 0.45, liner);
-    const nDisplay = clamp(Math.round(consoleW / 1.75), 3, 6);
-    for (let i = 0; i < nDisplay; i++) {
-      const x = nDisplay === 1 ? 0 : -consoleW * 0.38 + (consoleW * 0.76 * i) / (nDisplay - 1);
-      K.addScreen(b, x, bY + 1.08, consoleZ - 0.43, Math.min(1.25, consoleW / nDisplay * 0.78), 0.48, 0, screen);
-    }
-    (K.addWheel ? K.addWheel(b, "helm-wheel", 0.28, 0, bY + 1.08, consoleZ - 0.54, chrome, 3) : K.addFixtureCyl(b, "helm-wheel", 0.28, 0.07, 0, bY + 1.08, consoleZ - 0.54, dark, 12)).rotation.x = Math.PI / 2;
+    { const f = K.fittings(b); f.helm({ y: bY + 0.10, z: consoleZ - 0.41, w: consoleW, d: 0.84, h: 1.0, wheels: [0], n: clamp(Math.round(consoleW / 1.3), 3, 7), mon: true }); f.fixture(6); }
     [-1.0, 1.0].forEach(function (x) {
       K.addSeat(b, x, bY + 0.10, consoleZ - 1.25, 0, pad, chrome);
     });
     K.addTable(b, bHB - 0.81, bY + 0.15, consoleZ - 1.45, 1.15, 1.45, wood, chrome);
-    for (const side of [-1, 1]) {
-      K.addBox(b, 0.045, 0.26, 0.045, side * 0.42, bY + 0.88, consoleZ - 0.55, chrome);
-      K.addBox(b, 0.115, 0.085, 0.07, side * 0.42, bY + 1.02, consoleZ - 0.55, dark);
-    }
     K.addCabinet(b, -bHB * 0.78, bY + 0.10, consoleZ - 1.20, Math.min(0.72, bHB * 0.18), 0.92, 2.2, liner);
     K.addFixtureBox(b, "bridge-light", Math.min(1.8, bHB * 0.40), 0.04, 0.34, 0, bY + S.deckH - 0.34, consoleZ - 0.4, warm);
     // bridge wings — the overhangs a big ship berths from
@@ -1532,18 +1517,8 @@
     K.addBox(b, W * 0.82, 0.16, 3.75, 0, SHEER + 2.96, 3.02, house);                  // roof overhang
     K.addBox(b, W * 0.71, 0.14, 3.40, 0, SHEER + 0.17, 2.95, teak);                    // wheelhouse sole
     K.addBox(b, W * 0.58, 0.05, 2.0, 0, SHEER + 2.70, 3.0, liner);                   // headliner
-    K.addFixtureBox(b, "helm-console", 3.15, 0.56, 0.58, 0, SHEER + 0.47, 4.05, dark);
-    K.addBox(b, 3.15, 0.42, 0.07, 0, SHEER + 0.88, 3.86, dark).rotation.x = 0.55;   // the raked instrument face
-    K.addBox(b, 3.2, 0.05, 0.2, 0, SHEER + 1.08, 4.06, chrome);
-    [-0.78, 0, 0.78].forEach(function (x) {
-      K.addScreen(b, x, SHEER + 1.08, 3.75, 0.62, 0.36, 0, screen);
-    });
-    (K.addWheel ? K.addWheel(b, "helm-wheel", 0.30, -0.48, SHEER + 1.20, 3.72, dark, 6, 6) : K.addFixtureCyl(b, "helm-wheel", 0.30, 0.07, -0.48, SHEER + 1.20, 3.72, dark, 12)).rotation.x = Math.PI / 2;
-    [-0.06, 0.10].forEach(function (x) {
-      const lever = K.addFixtureBox(b, "engine-lever", 0.055, 0.30, 0.055, x, SHEER + 1.04, 3.62, chrome);
-      lever.rotation.x = -0.28;
-    });
-    K.addSeat(b, -0.82, SHEER + 0.22, 3.05, 0, pad, chrome);
+    { const f = K.fittings(b); f.helm({ y: SHEER + 0.24, z: 3.76, w: 3.15, d: 0.6, h: 0.95, wheels: [-0.48], n: 4, mon: true, F: [0xcfc9b8, "satin"] }); f.fixture(6); }
+    K.addSeat(b, -0.48, SHEER + 0.24, 3.05, 0, pad, chrome);
     K.addCabinet(b, -1.66, SHEER + 0.22, 2.05, 0.42, 0.92, 1.2, liner);
     K.addFixtureBox(b, "wheelhouse-light", 0.88, 0.04, 0.28, 0, SHEER + 2.62, 3.0, warm);
     // GANTRY over the stern ramp + net drum + outriggers. Every spar begins at
@@ -1733,10 +1708,9 @@
     // back to the saloon's aft face.
     K.addStairs(b, 1.39, 0.78, -3.76, 1, SHEER + 0.06, SHEER + 2.26, 6, chrome, true);
     K.addBox(b, W * 0.62, 0.12, 3.8, 0, SHEER + 2.20, 0.3, teak);
-    K.addPrism(b, 1.7, [[1.5, SHEER + 2.20], [1.6, SHEER + 3.05], [2.3, SHEER + 3.08], [2.4, SHEER + 2.20]], 0, dark);
-    K.addScreen(b, 0.46, SHEER + 3.15, 1.56, 0.56, 0.26, 0, screen);
-    K.addWheel(b, "helm-wheel", 0.20, 0, SHEER + 2.96, 1.48, chrome, 3).rotation.x = Math.PI / 2;
-    [0.55, -0.55].forEach(function (x) { K.addBox(b, 0.48, 0.16, 0.48, x, SHEER + 2.40, -0.4, pad); });
+    const f = K.fittings(b), fy = SHEER + 2.26; f.helm({ y: fy, z: 0.2, w: 1.7, d: 0.8, h: 0.9, wheels: [0], n: 3 });
+    f.windscreen([[0, fy + 0.955, 0.92], [0.58, fy + 0.955, 0.87], [0.78, fy + 0.955, 0.62], [0.8, fy + 0.955, 0.42]], [0.42, 0.40, 0.33, 0.2], 0.35, { posts: [0, 0.28, 0.72, 1] });
+    for (const x of [-0.56, 0, 0.56]) f.bucket(x, fy + 0.55, -0.42, fy);
     K.addRail(b, 1.30, -1.0, 2.2, SHEER + 2.26, chrome, 1.4);
     K.addRail(b, -1.30, -1.0, 2.2, SHEER + 2.26, chrome, 1.4);
     for (const side of [1, -1]) {
@@ -1749,8 +1723,7 @@
       yield;
     }
     K.addBox(b, 1.9, 0.10, 1.7, 0, SHEER + 4.8, 0.5, grey);                          // tower platform
-    K.addBox(b, 0.9, 0.55, 0.10, 0, SHEER + 5.12, 1.24, dark);                        // tower helm
-    K.addScreen(b, 0, SHEER + 5.18, 1.17, 0.50, 0.24, 0, screen);
+    f.helm({ y: SHEER + 4.85, z: 0.92, w: 0.86, d: 0.36, h: 0.9, wheels: [0], n: 0, levers: 1 });       // the tower's own
     K.addSeat(b, 0, SHEER + 4.86, 0.20, 0, pad, chrome);
     b.userData.marineFixtureCount += 7;                                                  // cockpit + flybridge work fittings
     // twin shafts on P-brackets, rudders and trim tabs — a convertible's
