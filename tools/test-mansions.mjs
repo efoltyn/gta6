@@ -27,6 +27,28 @@ if (process.argv[2] === "--land") {
   list.forEach((D, i) => { const c = clashes(D, { ...T, boxes: T.boxes.concat(list.slice(0, i).map(landOf)) }, 25); if (c.length) { bad++; G.print("  FAIL " + D.id + " at " + D.x + ", " + D.z + ": " + c.join("; ")); } });
   G.print("  the ground of " + (list.length - bad) + " of " + list.length + " in " + (front ? "Frontier" : "Gang City") + " is free (" + T.boxes.length + " places, " + T.ways.length + " roads)"); process.exit(bad ? 1 : 0);
 }
+if (process.argv[2] === "--walk") {
+  const { loadGame } = await import("./lib/city-node.mjs"), { nans, walkHouse } = await import("./lib/house-walk.mjs"), front = process.argv[3] === "frontier", one = process.argv[4];
+  const G = loadGame({ device: "desktop", frontier: front, search: "" }), C = G.CBZ, M = C.mansions, T = G.THREE, world = () => { const root = new T.Group(); root.userData = {}; return { root, lots: [], homeLots: [], roads: [] }; }; C.game.mode = "city"; C.sliceAt = null; let bad = 0, n = 0, ways = 0;
+  const report = (id, root, B, from, o) => {
+    const N = nans(root), V = walkHouse(C, B, { from, o }), L = N.map((q) => "no position: " + q).concat(V.bad); n++; ways += V.doors; if (L.length) bad++;
+    G.print((L.length ? "  FAIL " : "  ") + id.padEnd(16) + V.rooms + " rooms, " + V.doors + " doorways, " + N.length + " NaN, " + V.bad.length + " unreachable"); for (const q of L) G.print("       " + q);
+  };
+  const fit = (b, name) => { for (let k = 0; k < b._house.floors.length; k++) C.fitoutBuildNow(b, k); return { name, b, plan: b._house }; };
+  for (const [i, D] of M[front ? "frontier" : "city"].entries()) {
+    if (one && one !== D.id) continue; const x = i * 400, A = world(), rec = { id: D.id, name: D.name, x, z: 0, q: 0, D, A, lot: { cx: x, cz: 0, w: 100, d: 100, i: 600 + i, j: 100, wealth: 1, outskirtsId: "mansion_" + D.id } }, E = new M.Estate(rec, false), B = [];
+    M.drain(D.build(E)); M.drain(M.finish(E)); for (const id in E.blocks) { const q = E.blocks[id]; if (!q.b) continue; if (q.o.main) C.cityHouse.furnish(q.b, rec.lot); B.push(fit(q.b, id)); }
+    const f = E.blocks.main, d = f.o.door || "F"; report(D.id, A.root, B, E.w(f.x + (d === "L" ? -f.w / 2 - 1.6 : d === "R" ? f.w / 2 + 1.6 : 0), f.z + (d === "F" ? -f.d / 2 - 1.6 : d === "B" ? f.d / 2 + 1.6 : 0)), [x, 0]);
+  }
+  // the houses that stood here before them and are furnished with the same rooms (src/frontier/estate_rooms.js)
+  const F = C.frontier, old = (id, A, lot) => { const b = lot.building, d = b.door; report(id, A.root, [fit(b, "main")], [d.x + (d.nx ? 3.2 * Math.sign(d.x - b.ox) : 0), d.z + (d.nz ? 3.2 * Math.sign(d.z - b.oz) : 0)], [b.ox, b.oz]); };
+  if (front) {
+    if (!one || one === "renner") { const A = world(); F.southEstate(A); for (const k in F.renner.built.shells) if (F.renner.built.shells[k].building._house) old("renner " + k, A, F.renner.built.shells[k]); }
+    if (!one || one === "vane") { const A = world(); F.westEstate(A); old("vane house", A, F.vane.built.shells.house); }
+    if (!one || one === "seats") for (const k of [1, 2, 3]) { const A = world(); C.colliders.length = C.platforms.length = 0; F.realm.size = () => k; F.seatsStand(A); for (const s of F.seats) if (s && (k === 3 || s.i === k)) old("seat " + s.i + " size " + k, A, s.lot); }
+  }
+  G.print("  " + (n - bad) + " of " + n + " houses in " + (front ? "Frontier" : "Gang City") + " are walked through whole (" + ways + " doorways)"); process.exit(bad ? 1 : 0);
+}
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."), only = process.argv[2];
 const read = (f) => fs.readFileSync(path.join(ROOT, f), "utf8");
 globalThis.window = globalThis; globalThis.self = globalThis;

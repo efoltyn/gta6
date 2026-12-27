@@ -1166,7 +1166,13 @@
         if (!rec.held && now - rec.at >= T_REBUILT) {
           const w = townOf(rec);
           if (w === "here") rebuild(rec);
-          else if (w === "gone") { clearPhaseProps(rec); CBZ.ruins.drop(rec.k, false); ledger.delete(rec.k); }
+          else if (w === "gone") {
+            // (its town is built anew: the house on it is raised whole, and is for sale again if it was)
+            clearPhaseProps(rec); CBZ.ruins.drop(rec.k, false); ledger.delete(rec.k);
+            const l = rec.lot, b = l && l.building, h = b && b.home; if (l) l.demolished = false;
+            if (b && CBZ.clearBuildingDown) CBZ.clearBuildingDown(l, b);
+            if (h && h._demoListed != null) { h.listed = h._demoListed; h._demoListed = null; }
+          }
           else if (!rec.healed) { rec.healed = true; clearPhaseProps(rec); CBZ.ruins.drop(rec.k, false); }
         }
         else setPhase(rec, phaseFor(rec));
