@@ -1595,7 +1595,7 @@
     "      float rk = 0.4 * smoothstep(0.25, 0.6, cbzSNoise(bp * 0.19 + 3.3)) * (1.0 - smoothstep(0.03, 0.06, fp)), rs = (r.x * 1.6 - 0.8) * rk;",
     "      lit = max(0.0, 1.0 - rs * dot(L.xz, cbzBedR) / max(0.25, L.y)) * inversesqrt(1.0 + rs * rs); sky2 = 1.0 + (r.y - 0.667) * 0.9 * rk;",
     "    }",
-    "    float c = 1.0 + (cbzCaustic(uCaustic, bp, t, max(0.0, lod + 5.75)) - 1.0) * smoothstep(0.05, 0.7, depth) * (1.0 - 0.45 * smoothstep(0.5, 1.6, depth)) * exp(-0.30 * depth) * (1.0 - 0.8 * smoothstep(0.05, 0.25, fp));",
+    "    float c = 1.0 + (min(3.0, cbzCaustic(uCaustic, bp, t, max(1.6, lod + 6.4))) - 1.0) * 0.55 * smoothstep(0.05, 0.6, depth) * (1.0 - smoothstep(0.7, 1.7, depth)) * (1.0 - cbzStill) * (1.0 - 0.8 * smoothstep(0.05, 0.25, fp));",
     "    bedEst = uKeyRad * max(L.y, 0.0) * lit * c + uSkyAmb * sky2;",
     "  }",
     "  bedEst *= vec3(0.25, 0.225, 0.175);",
@@ -1626,7 +1626,10 @@
     "  vec3 H = normalize(uGlintDir + V);",
     "  float nh = max(dot(N, H), 0.0), vh = max(dot(V, H), 0.05), nl = max(dot(N, uGlintDir), 0.0);",
     "  float spec = 3.14159265 * cbzGGX(nh, m2) * cbzSchlick(vh) * nl / (4.0 * vh * vh);",
-    "  if (spec > 0.004) col += uGlintRad * spec * cbzSparks(P.xz, eyeD * uPixAng, fp, t);",
+    // (its own path and nothing beside it: how steep a facet has to be to send it here, against how steep this sea's are)
+    "  spec *= 1.0 - smoothstep(0.17, 0.36, sqrt(max(0.0, 1.0 - H.y * H.y)) / max(H.y, 0.05));",
+    // (by the eye a glint is a shape on a ripple, which the normal draws; only farther off is it a point)
+    "  if (spec > 0.004) col += uGlintRad * spec * mix(1.0, cbzSparks(P.xz, eyeD * uPixAng, fp, t), smoothstep(9.0, 40.0, eyeD));",
     // (no foam, no look at it: it was four noises and two pictures for every pixel of the sea)
     "  float foA = 0.0;",
     "  if (foam > 0.002) {",
@@ -2571,6 +2574,8 @@
       kind !== "city" ? "  float still = 0.0;" : "  float still = max(0.0, 1.0 - field.a * 4.0) * (1.0 - fresh) * (1.0 - smoothstep(0.1, 0.5, uSwash.w));",
       // (a town's beach on a channel is a beach: clean water over its own sand)
       kind === "city" ? "  still *= 1.0 - smoothstep(0.02, 0.45, sOp) * (1.0 - smoothstep(24.0, 70.0, sF.x));" : "",
+      // off a stone wall the bed is silt and rubble, stirred up
+      kind === "city" ? "  still = max(still, 0.55 * (1.0 - smoothstep(2.0, 8.0, sF.w)) * (1.0 - fresh));" : "",
       "  float rip = mix(max(calm, 0.8), 0.6, still);",
       "  float lane = 1.0;",
       "  if (still > 0.01) lane = mix(1.0, mix(0.35, 1.45, smoothstep(0.25, 0.75, cbzSNoise(sp * 0.13 + uWindDir * (uSeaTime * 0.06)))), still);",
@@ -4400,7 +4405,9 @@
         // light that has crossed cd metres of water no longer focuses: the
         // web dims, and right at the waterline there is no lens yet
         "  float cbzCk = exp( -cbzCd * 0.22 ) * smoothstep( 0.05, 0.7, cbzCd ) * uCauSun.w * ( 1.0 - 0.8 * smoothstep( 1.4, 3.8, cbzCl ) );\n" +
-        "  gl_FragColor.rgb *= 1.0 + ( cbzCaustic( uCauTex, cbzCp, uCauTime, cbzCl ) - 1.0 ) * cbzCk;\n" +
+        // (from above the water a net on a deeper bed is lost in the ripples over it)
+        "  if ( uCauWet < 0.5 ) cbzCk *= 0.55 * ( 1.0 - smoothstep( 0.8, 1.9, cbzCd ) );\n" +
+        "  gl_FragColor.rgb *= 1.0 + ( min( uCauWet < 0.5 ? 3.0 : 6.0, cbzCaustic( uCauTex, cbzCp, uCauTime, uCauWet < 0.5 ? max( 1.4, cbzCl + 0.6 ) : cbzCl ) ) - 1.0 ) * cbzCk;\n" +
         // SEEN FROM THE AIR A DEEP BED IS NOT THERE. Near the eye the sheet lets things show as if through two and a half metres
         // (a swimmer's legs): the rest of the column, down to this bed and up again, is taken here. Without it the open sea by a
         // swimmer's shoulder was as pale as the sand sixty metres down.
