@@ -3476,7 +3476,7 @@
     const fit = drv.car === car ? drv.fit : fitSeatedRig(ch, seat ? { cushionY: seat.cushionY, floorY: ci.floorY, eye: seat.eye, roofY: seat.roofY } : ci);
     P.driving = false; P._vehicle = null;                  // (the chair stays his: carseats.js asks cityDeadAtWheel)
     if (CBZ.carAudio) CBZ.carAudio.stop();
-    if (car._skid && !driven) car._skid.on = false;
+    if (!driven) liftWheels(car);
     if (CBZ.cityDemotePlayerCar && !npcRide) CBZ.cityDemotePlayerCar(car);
     releaseDriver();                                       // (the first person's hidden head and hands come back)
     if (CBZ.cityPaxRelease) CBZ.cityPaxRelease(car);
@@ -7524,7 +7524,7 @@
     P.driving = false; P._vehicle = null;
     if (car && CBZ.carSeats) CBZ.carSeats.releaseRef(car, P);
     if (CBZ.carAudio) CBZ.carAudio.stop();    // key off — the engine voice dies with the seat
-    if (car && car._skid && !npcRide) car._skid.on = false;
+    if (car && !npcRide) liftWheels(car);
     if (car && !npcRide) {
       car.player = false; car.v = 0; car.vx = car.vz = 0; car.ai = false;
       car._playerLeft = true;             // nobody steers it now: a hit shoves it (order-37 slide)

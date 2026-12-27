@@ -79,12 +79,8 @@
   /* OPEN COUNTRY IN FRONTIER is what it is painted as, not the rectangle on the map it lies in: the paint
      (frontier/world.js) goes by the climate, snow over grass and sand by how cold and how dry it is, and by
      height. In the rectangle's corners a car had desert sand under it on a green meadow. */
-  // Gang City's ski run, as it is drawn (city/biome_snow.js skiRun)
-  let mercy = null;
-  function onRun(B, x, z) {
-    const L = B.snowLook; if (L && L.onRun) return !!L.onRun(x, z);
-    if (B.frontier) { const q = B.frontier.pisteAt ? B.frontier.pisteAt(x, z) : null; return !!q && q.d < 14; }
-    if (!B.snowRunXAt) return false; if (!mercy) mercy = B.worldOff && B.worldOff("snow") || { dx: 0, dz: 0 }; const u = z - (mercy.dz || 0); return u > -1680 && u < -1295 && Math.abs(x - B.snowRunXAt(z)) < 13; }
+  // a groomed run, in either world (world/snow_look.js has the very triangles)
+  const onRun = (B, x, z) => !!(B.snowLook && B.snowLook.onRun(x, z));
   const ss = (a, b, v) => { v = (v - a) / (b - a); v = v < 0 ? 0 : v > 1 ? 1 : v; return v * v * (3 - 2 * v); };
   function country(B, F, x, z) {
     if (F.airportAt && F.airportAt(x, z) || F.baseAt && F.baseAt(x, z) >= 0) return "asphalt";

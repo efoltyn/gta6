@@ -476,7 +476,8 @@
       // the working edge alone in a clean turn, the whole base when he runs flat, a scraped band when he slides
       const carve = g.sand ? .30 : g.firm < .45 ? .35-.47*g.firm : g.firm < .88 ? .14-.186*(g.firm-.45) : .06;
       const flat = carve+(Math.max(.28,carve)-carve)*(1-T), slid = smooth(.09,.26,v.skid), w = flat+(1.5*v.skid+.25-flat)*slid, inside = .12*T*(1-slid)*into, dx = -tz*inside, dz = tx*inside;
-      M.line(pen,"board",x+dx,at(dx,dz),z+dz,Math.atan2(v.vx,v.vz),w,v.thump ? 1.6 : .55+.45*Math.max(T,slid),-into*Math.max(T*.6,slid)*(Math.abs(turn) > .06 || slid > .2 ? 1 : 0),0);
+      const down = M.line(pen,"board",x+dx,at(dx,dz),z+dz,Math.atan2(v.vx,v.vz),w,v.thump ? 1.6 : .55+.45*Math.max(T,slid),-into*Math.max(T*.6,slid)*(Math.abs(turn) > .06 || slid > .2 ? 1 : 0),0);
+      if (down == null) pen = -1;                                                     // (somebody else has that pen: a new one, next frame)
     }
     // Out of the outside of the turn, up and along. A clean carve on a groomed run throws nothing.
     const cut = Math.max(0,v.skid-(g.firm > .8 && g.snow ? .10 : 0)) + (g.soft > .5 ? .10*T+.02 : 0) + (v.thump ? .5 : 0), amount = Math.min(1,cut*sp*g.soft*.32+(g.firm > .97 ? v.skid*sp*.02 : 0));
@@ -484,7 +485,7 @@
     const out = Math.abs(v.slip) > .12 ? (v.slip > 0 ? 1 : -1) : into, ox = tz*out, oz = -tx*out, fore = .25+.6*v.skid;      // (outward: away from the side the nose has gone to)
     if (amount > .03 && clods >= 1 && CBZ.hoofDirt?.fling) {
       clods -= 1; const u = sp*(.34+.2*amount), dx = ox*.16, dz = oz*.16, long = (((x*7.13+z*3.71)%1+1)%1-.5)*1.2, hx = v.dirX*long, hz = v.dirZ*long;
-      CBZ.hoofDirt.fling(g.snow && g.firm >= .8 ? "packed" : g.kind,x+dx+hx,at(dx+hx,dz+hz)+.03,z+dz+hz,(ox*.8+tx*fore)*u,(g.sand ? .5+u*.16 : .9+u*(.18+.24*g.soft)),(oz*.8+tz*fore)*u,.5+u*.22,3+Math.round(7*amount),g.firm > .97 ? .35 : g.sand ? .7 : .6+.7*g.soft);
+      CBZ.hoofDirt.fling(g.kind,x+dx+hx,at(dx+hx,dz+hz)+.03,z+dz+hz,(ox*.8+tx*fore)*u,(g.sand ? .5+u*.16 : .9+u*(.18+.24*g.soft)),(oz*.8+tz*fore)*u,.5+u*.22,3+Math.round(7*amount),g.firm > .97 ? .35 : g.sand ? .7 : .6+.7*g.soft);
     }
     // what is fine enough hangs behind him: powder a man high, sand only where a wind takes it
     const powder = g.snow*smooth(.25,.8,g.soft)*amount, W = CBZ.weatherWind?.(), dusty = g.sand*amount*smooth(5,9,W?.speed || 0);
@@ -564,22 +565,24 @@
       P.pos.y > 3 && !P._mountedAnimal && !ch.sitting && !ch.cuffed && !P.prone && !P._traversal && !CBZ.cityHasGun?.() && Math.abs(P.pos.y - floorAt(P.pos.x,P.pos.z)) < .4;
   // a dune is a run where it falls steeply enough to slide: under him, or a few steps ahead over the brink
   const steep = (x,z) => { const a = floorAt(x+1.5,z)-floorAt(x-1.5,z), b = floorAt(x,z+1.5)-floorAt(x,z-1.5); return a*a+b*b > .56; };      // (3 m x tan 14 deg, squared)
-  const duneAsk = { x:1e9, z:1e9, yaw:0, is:false };
+  const duneAsk = { x:1e9, z:1e9, yaw:0, is:false, sand:false };
   function onDune() {
     const p = P.pos, yaw = ch.group.rotation.y, D = duneAsk;
     if (Math.abs(p.x-D.x)+Math.abs(p.z-D.z) < .7 && Math.abs(yaw-D.yaw) < .2) return D.is;
     D.x = p.x; D.z = p.z; D.yaw = yaw; const ax = p.x+Math.sin(yaw)*8, az = p.z+Math.cos(yaw)*8;
-    D.is = (steep(p.x,p.z) || (steep(ax,az) && floorAt(ax,az) < p.y)) && (CBZ.surfaceAt ? CBZ.surfaceAt(p.x,p.z).kind : CBZ.ground?.at(p.x,p.z)) === "sand";
+    const falls = steep(p.x,p.z) || (steep(ax,az) && floorAt(ax,az) < p.y);
+    D.sand = (falls || inSnow()) && CBZ.ground?.lying(CBZ.ground.at(p.x,p.z)) === "sand"; D.is = falls && D.sand;
     return D.is;
   }
-  function canStrap() { return free() && (inSnow() || onDune()); }
+  // (sand under him makes it a dune, whatever the country is called: the desert runs up to the snow's foot)
+  function canStrap() { return free() && (onDune() || inSnow() && !duneAsk.sand); }
   function wire() {
     if (!CBZ.interactions?.registerZone) return false;
     CBZ.interactions.registerZone({
       id:"snowboard-stance", kind:"snowboard", thumb:"last", near:1, radius:1, prio:-2, driving:false,
       find:()=> (state.mounted ? state.grounded && speed() < 3 : canStrap()) ? P : null,
       options:[{ id:"strap-board", thumb:true, slot:"e",
-        label:()=>state.mounted ? "Unstrap" : inSnow() ? "Snowboard" : "Sandboard",
+        label:()=>state.mounted ? "Unstrap" : duneAsk.sand ? "Sandboard" : "Snowboard",
         onSelect:()=>state.mounted ? dismount(false) : canStrap() && mount() }]
     });
     return true;
