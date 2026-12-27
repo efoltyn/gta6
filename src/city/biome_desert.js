@@ -94,7 +94,7 @@
   const SAND_PALE = 0xdcc99f;             // sun-bleached dune crest
   const ROCK_GREY = 0x8c7d68;             // boulders
   const CACTUS    = 0x4f7a43;             // saguaro green
-  const SCRUB     = 0x8f9070;             // dry desert brush
+  const SCRUB     = 0x9a8f6c;             // dry desert brush
   const LINE_PALE = 0xc9bf8e;             // sun-faded center line
   const BONE      = 0xe9e2cf;             // bleached bone
 
@@ -1756,7 +1756,7 @@
     //  6) DEAD SCRUB + TUMBLEWEEDS, one InstancedMesh each. No
     //     colliders (you brush right through dry brush).
     // =====================================================================
-    const VK = CBZ.vegetationKit, scrub = VK.leaves(VK.customCrown({ r: 0.62, h: 0.86, n: 3, cards: 7, shape: "ellipsoid", even: true, floor: 0.5, pow: 0.7, seed: 41 }), SCRUB);
+    const VK = CBZ.vegetationKit, scrub = VK.leaves(VK.shrub("scrub").geometry, SCRUB);
     const scrubIM = new THREE.InstancedMesh(scrub.geometry, scrub.material, 110 * SCAT);
     for (let i = 0; i < 110 * SCAT; i++) {
       const sx = rr(MINX + 8, MAXX - 8), sz = rr(MINZ + 8, MAXZ - 8);

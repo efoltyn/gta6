@@ -276,44 +276,6 @@
     });
   }
 
-  /* CLIPPED HEDGE: a box hedge as a gardener leaves it - a slightly
-     battered (narrower at the top) body, a rounded crown, and a surface that
-     bulges and dips where the shoots grow back, not a flat slab. One
-     subdivided box, its vertices pushed out by a smooth hash noise. Runs
-     along x, base at y=0, UVs in metres / `tile`. */
-  function hedge(len, H, D, tile) {
-    const key = "hedge|" + len.toFixed(2) + "|" + H + "|" + D + "|" + tile;
-    return once(key, function () {
-      const nx = Math.max(4, Math.round(len / 0.22));
-      const g = new THREE.BoxGeometry(len, H, D, nx, 6, 4);
-      const pos = g.attributes.position, uv = g.attributes.uv;
-      const n3 = function (x, y, z) {
-        const v = Math.sin(x * 7.1 + z * 3.3) * Math.cos(y * 6.3 + x * 2.1) + 0.6 * Math.sin(x * 15.7 + y * 11.3 + z * 9.1);
-        return v * 0.5;
-      };
-      // every displacement is a function of the ORIGINAL position only, so
-      // the coincident corner vertices of two box faces move together and
-      // no crack opens along an edge
-      for (let i = 0; i < pos.count; i++) {
-        const x0 = pos.getX(i), y0 = pos.getY(i) + H / 2, z0 = pos.getZ(i);
-        const t = y0 / H;                                // 0 at the root, 1 at the crown
-        let half = D / 2 * (1 - 0.12 * t);               // battered sides
-        if (t > 0.72) { const u = (t - 0.72) / 0.28; half *= Math.sqrt(Math.max(0, 1 - u * u * 0.85)); }   // rounded crown
-        const zr = z0 / (D / 2);                         // -1..1 across
-        const z = zr * half;
-        let y = y0;
-        if (t > 0.999) y = H - 0.05 * zr * zr;           // the crown domes over
-        const ex = Math.pow(Math.abs(x0) / (len / 2), 8) * Math.sign(x0);
-        const ey = t > 0.999 ? 1 : 0;
-        const bump = (0.05 + 0.04 * t) * n3(x0, y0, z0) * Math.min(1, t * 8);
-        pos.setXYZ(i, x0 + ex * bump, y + ey * bump, z + zr * bump);
-      }
-      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * len / tile, uv.getY(i) * Math.max(H, D) / tile);
-      g.computeVertexNormals();
-      return g;
-    });
-  }
-
   /* BARK SHADE. CBZ.treeTrunkGeo (world/treeaudit.js) returns a bole with no
      `color` attribute, but the vegetation kit's bark material draws with
      vertexColors on, and WebGL feeds a missing attribute as (0,0,0): every
@@ -335,5 +297,5 @@
     return g;
   }
 
-  CBZ.streetPropKit = { hedge: hedge, billboard: billboard, tent: tent, shelter: shelter, SHELTER: SHELTER, barrel: barrel, cart: cart, strut: strut, barkShade: barkShade };
+  CBZ.streetPropKit = { billboard: billboard, tent: tent, shelter: shelter, SHELTER: SHELTER, barrel: barrel, cart: cart, strut: strut, barkShade: barkShade };
 })();

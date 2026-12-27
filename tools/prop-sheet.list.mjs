@@ -1,9 +1,13 @@
 /* The builders tools/prop-sheet.mjs --lab draws: [name, expression giving an Object3D, note]. Every thing of CBZ.PROP_MODELS
    (world/propkit.js) is drawn without being named here. */
-export const FILES = ["src/world/treeaudit.js", "src/world/vegetation.js", "src/world/propkit.js", "src/world/propmodels.js", "src/world/propmodels_country.js", "src/city/props.js", "src/world/detail_kit.js", "src/world/street_furniture.js", "src/city/street_hardware.js", "src/world/utility_lines.js", "src/city/biome_farmland.js", "src/city/streetprops_kit.js"];
+export const FILES = ["src/world/treeaudit.js", "src/world/vegetation.js", "src/world/propkit.js", "src/world/propmodels.js", "src/world/propmodels_country.js", "src/world/propmodels_yard.js", "src/city/props.js", "src/world/detail_kit.js", "src/world/street_furniture.js", "src/city/street_hardware.js", "src/world/utility_lines.js", "src/city/biome_farmland.js", "src/city/streetprops_kit.js", "src/world/island_dressing.js", "src/world/prisonkit.js", "src/city/house_yard.js"];
+// a whole house lot, laid by city/house_yard.js, a plain block where the house stands; userData.look: the two boxes to look at
+const YARD = (tier, style, at) => `(function(){const H=CBZ.houseLot,g=new THREE.Group(),p=H.plan({cx:${at},cz:0,w:24,d:32,nx:0,nz:1,want:{w:11,d:9}}),r=H.dress(g,Object.assign({},p,{y:0,tier:"${tier}",style:"${style}",storeys:1,back:null}));
+  const by={};for(const k of (r&&r.rec&&r.rec.skin)||[])(by[k.kind]||(by[k.kind]=[])).push(k);for(const n in by)if(n!=="link")CBZ.vegetationKit.shrubs(g,n,by[n].map(k=>[k.x,k.y,k.z,k.yaw,k.sx,k.sy,k.sz]));else{const q=new THREE.PlaneGeometry(1,1);q.translate(.5,.5,0);const u=q.attributes.uv;for(let i=0;i<u.count;i++)u.setXY(i,u.getX(i)/2,u.getY(i)*.6);for(const k of by.link){const m=new THREE.Mesh(q,CBZ.prisonKit.skin("chainlink",0xb9c0c7));m.position.set(k.x,k.y,k.z);m.rotation.y=k.yaw;m.scale.set(k.sx,k.sy,1);g.add(m)}}
+  const b=new THREE.Mesh(new THREE.BoxGeometry(p.w,3,p.d),new THREE.MeshLambertMaterial({color:0xb9ae98}));b.position.set(p.x,1.5,p.z);g.add(b);const o=new THREE.Group();g.position.x=-(${at});o.add(g);o.userData.look=[[[-11,0,p.z+p.d/2],[1,2,15.5]],[[-8,0,-14],[8,2,p.z-p.d/2]]];return o})()`;
 const vc = (geo) => `new THREE.Mesh(${geo},new THREE.MeshLambertMaterial({vertexColors:true}))`;
 // (what comes in several: [its options, ...])
-const VARIANTS = { campfire: ["", "{pot:1}"], channelBuoy: ["{can:1,n:2}", "{n:1}"], newsbox: ["{v:0}", "{v:1}", "{v:2}"], logs: ["", "{snow:1}"], woodstack: ["", "{snow:1}"], crate: ["", "{w:1.1,h:0.8,d:0.8,mark:'FRAGILE'}"], parasol: ["{hex:0x96332e}", "{hex:0xd8cfb8}"], drum: ["{mark:'OIL'}", "{open:1,rust:0.9}"], wreck: ["{n:0}", "{n:1}", "{n:2}"] };
+const VARIANTS = { washing: ["", "{w:3.2,pipe:1,n:1}"], houseBox: ["", "{hex:0xb8b6ae,no:\"1207\"}"], wheelieBin: ["{no:\"14\"}", "{hex:0x4a4d50,lid:0x2a5a92}"], yardChair: ["", "{pad:0xc9c0a8}"], campfire: ["", "{pot:1}"], channelBuoy: ["{can:1,n:2}", "{n:1}"], newsbox: ["{v:0}", "{v:1}", "{v:2}"], logs: ["", "{snow:1}"], woodstack: ["", "{snow:1}"], crate: ["", "{w:1.1,h:0.8,d:0.8,mark:'FRAGILE'}"], parasol: ["{hex:0x96332e}", "{hex:0xd8cfb8}"], drum: ["{mark:'OIL'}", "{open:1,rust:0.9}"], wreck: ["{n:0}", "{n:1}", "{n:2}"] };
 export const MODELS = (names) => names.flatMap((k) => (VARIANTS[k] || [""]).map((o) => [k + (o ? " " + o : ""), vc(`CBZ.propModel("${k}"${o ? "," + o : ""})`)]));
 export const LIST = [
   ...["signPost", "bollard", "drain", "dumpster", "bags", "bike", "litter"].map((k) => ["street " + k, vc(`CBZ.streetFurnitureProtos.${k}()`)]),
@@ -14,8 +18,8 @@ export const LIST = [
   ["lamp street", vc(`CBZ.streetHW.luminaire(CBZ.lampMast({ poleH: 8, reach: 2.8, rise: 0.35, poleR: 0.1 }), true, "sheet")`)],
   ...["pole", "transformer", "pad", "cabinet", "mastArm", "lampHead"].map((k) => ["utility " + k, vc(`CBZ.utilityProtos.${k}()`)]),
   ...["tent().tarp", "shelter(0x3f6e9e).tarp", "barrel()", "cart()"].map((k) => ["kit " + k.replace(/[(].*/, ""), vc(`CBZ.streetPropKit.${k}`)]),
-  ["desert scrub", `(function(){const V=CBZ.vegetationKit,L=V.leaves(V.customCrown({ r: 0.62, h: 0.86, n: 3, cards: 7, shape: "ellipsoid", even: true, floor: 0.5, pow: 0.7, seed: 41 }),0x8f9070);return new THREE.Mesh(L.geometry,L.material)})()`],
-  ["kit hedge", "new THREE.Mesh(CBZ.streetPropKit.hedge(3,1.2,0.7,1),new THREE.MeshLambertMaterial({color:0x4b6237}))"],
+  ...["hedge", "cone", "ball", "column", "bush", "scrub"].map((k) => ["shrub " + k, `(function(){const g=new THREE.Group(),V=CBZ.vegetationKit;V.shrubs(g,"${k}",${k === "hedge" ? "[[-1.2,0,0],[0,0,0],[1.2,0,0]]" : "[[0,0,0]]"});return g})()`]),
   ...["post", "board"].map((k) => ["farm " + k, `new THREE.Mesh(CBZ.farmKit.${k}(),CBZ.farmKit.material(${{ post: "0x6e5132", board: "0x9b7b4e" }[k]}))`]),
   ...["hedge", "hedgeTree"].map((k) => ["farm " + k, `(function(){const g=new THREE.Group();for(const p of CBZ.farmKit.${k}())g.add(new THREE.Mesh(p.geo,p.mat));return g})()`]),
+  ["yard poor", YARD("poor", "chain", 11)], ["yard poor open", YARD("poor", "open", 57)], ["yard mid", YARD("mid", "hedge", 23)], ["yard mid picket", YARD("mid", "picket", 95)], ["yard rich", YARD("rich", "hedge", 41)],
 ];

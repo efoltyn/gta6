@@ -77,7 +77,7 @@ window.__propSheet = (function () {
     o = o || {}; const W = o.w || 300, H = o.h || 250, cols = o.cols || 4, yaws = o.yaws || [0.6, 3.7], rows = Math.ceil(items.length / cols), cv = document.createElement("canvas"), cw = W * yaws.length; cv.width = cols * (cw + 6); cv.height = rows * (H + 34); const x = cv.getContext("2d"); x.fillStyle = "#17181a"; x.fillRect(0, 0, cv.width, cv.height); const s = studio();
     items.forEach((it, i) => {
       const px = (i % cols) * (cw + 6), py = Math.floor(i / cols) * (H + 34); while (s.hold.children.length) s.hold.remove(s.hold.children[0]);
-      let err = ""; try { it.fill(s.hold); s.hold.updateMatrixWorld(true); const bx = it.box ? it.box.clone() : new T.Box3().setFromObject(s.hold); yaws.forEach((q, k) => draw(x, px + k * W, py + 34, W, H, bx, q, k ? 0.42 : 0.2, o.zoom)); } catch (e) { err = String(e.message || e).slice(0, 80); }
+      let err = ""; try { it.fill(s.hold); s.hold.updateMatrixWorld(true); const bx = it.box ? it.box.clone() : new T.Box3().setFromObject(s.hold); const L = s.hold.children[0] && s.hold.children[0].userData.look; yaws.forEach((q, k) => { const f = L && L[k], b = f ? new T.Box3(new T.Vector3(...f[0]), new T.Vector3(...f[1])) : bx; draw(x, px + k * W, py + 34, W, H, b, q, f ? 0.16 : k ? 0.42 : 0.2, o.zoom); }); } catch (e) { err = String(e.message || e).slice(0, 80); }
       x.font = "bold 13px sans-serif"; x.fillStyle = err ? "#ff7766" : "#ffd878"; x.fillText((it.id != null ? it.id + "  " : "") + it.name.slice(0, 62), px + 4, py + 14); x.font = "12px sans-serif"; x.fillStyle = "#c8ccd0"; x.fillText(err || it.note || "", px + 4, py + 29);
     });
     while (s.hold.children.length) s.hold.remove(s.hold.children[0]); return cv.toDataURL("image/jpeg", 0.86);

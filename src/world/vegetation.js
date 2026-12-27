@@ -1010,6 +1010,50 @@
     return g;
   }
 
+  /* WHAT IS CUT TO A SHAPE, OR GROWS LOW: one unit each, its foot on y 0, in the leaf cards of every tree. The cards lie in the
+     surface the shears left, so the outline is sharp from across a road and leaves from a step away; a few dark ones stand inside,
+     and nobody sees through it. A card's light is the surface's own, not a ball's: a hedge has two sides and a top.
+     shrub(kind) => { geometry, w, h, d, hex }; hedge is a bay to be set end to end along x and drawn to length. */
+  const SHRUBS = {
+    hedge: { w: 1.2, h: 1.15, d: 0.78, hex: 0x62794a, n: 52, card: 0.42 }, cone: { w: 0.96, h: 1.75, d: 0.96, hex: 0x566c47, n: 44, card: 0.33 },
+    ball: { w: 1, h: 0.96, d: 1, hex: 0x5f7848, n: 34, card: 0.38 }, column: { w: 1.1, h: 3.4, d: 1.1, hex: 0x54684a, n: 62, card: 0.52 },
+    bush: { w: 1, h: 0.86, d: 1, hex: 0x6d8650, n: 30, card: 0.46, loose: 0.5 }, scrub: { w: 1.5, h: 0.72, d: 1.5, hex: 0x9a8f6c, n: 30, card: 0.44, loose: 0.75 },
+  }, SHRUB = Object.create(null);
+  function shrub(kind) {
+    if (SHRUB[kind]) return SHRUB[kind];
+    const d = SHRUBS[kind] || SHRUBS.ball, rnd = vrng(0x51ab ^ (d.n * 977 + Math.round(d.h * 100))), set = new CardSet(), R = d.w / 2, H = d.h, loose = d.loose || 0;
+    const p = new THREE.Vector3(), n = new THREE.Vector3(), at = {
+      hedge: function (i, k) {
+        const side = d.h * d.w, top = d.d * d.w, end = d.d * d.h * 0.45, q = k * (2 * side + top + 2 * end), x = (rnd() - 0.5) * d.w, y = H * (0.06 + 0.9 * rnd()), z = (rnd() - 0.5) * d.d * 0.92;
+        if (q < 2 * side) { const s = i % 2 ? 1 : -1, b = 1 - 0.14 * y / H; p.set(x, y, s * d.d * 0.46 * b); n.set(0, 0.12, s); } else if (q < 2 * side + top) { p.set(x, H * 0.95, z * 0.86); n.set(0, 1, z * 0.7); } else { const s = i % 2 ? 1 : -1; p.set(s * d.w * 0.44, y, z); n.set(s, 0.1, 0); }
+      },
+      cone: function (i, k) { const t = 1 - Math.sqrt(1 - k * 0.985), a = i * GOLDEN, r = R * (0.92 * (1 - t) + 0.05); p.set(Math.cos(a) * r, H * (0.03 + 0.93 * t), Math.sin(a) * r); n.set(Math.cos(a), R / H, Math.sin(a)); },
+      column: function (i, k) { const t = k, a = i * GOLDEN, r = R * (0.60 + 0.40 * Math.sin(Math.min(1, t * 2.6) * Math.PI / 2)) * Math.pow(1 - Math.pow(t, 2.6), 0.62) * 0.9; p.set(Math.cos(a) * r, H * (0.03 + 0.94 * t), Math.sin(a) * r); n.set(Math.cos(a), t * t * 0.9, Math.sin(a)); },
+      ball: function (i, k) { const y = 1 - 1.72 * k, r = Math.sqrt(Math.max(0, 1 - y * y)), a = i * GOLDEN; n.set(Math.cos(a) * r, y, Math.sin(a) * r); p.set(n.x * R * 0.92, H * 0.5 + y * H * 0.47, n.z * R * 0.92); },
+    }[d.loose ? "ball" : kind] || null;
+    const tint = [1, 1, 1], tone = function (y) { const j = (rnd() - 0.5) * 0.18, up = y / H; tint[0] = (0.90 + 0.16 * up) * (1 + j); tint[1] = 1 + j * 0.5; tint[2] = (1.04 - 0.14 * up) * (1 - j * 0.4); return tint; };
+    for (let i = 0; i < d.n; i++) {
+      at(i, (i + 0.5) / d.n); n.normalize(); if (loose) p.multiplyScalar(1 - loose * 0.42 * rnd());
+      const lie = 0.24 + loose * 1.3, m = randomUnit(rnd).multiplyScalar(lie).add(n).normalize(), f = frame(m, rnd() * 6.283), s = d.card * (0.86 + 0.34 * rnd());
+      set.add(p, f.ax, f.ay, s, s, i & 1, rnd() < 0.5, { x: 0, y: H * 0.4, z: 0, rx: R, ry: H * 0.6, up: 0.16, cx: p.x - n.x, cy: p.y - n.y, cz: p.z - n.z, cr: 1, cw: loose ? 0.6 : 0.88 }, 0.80 + 0.20 * rnd(), tone(p.y));
+    }
+    const dark = { x: 0, y: 0, z: 0, rx: R, ry: H, up: 0.4 }, core = kind === "hedge" ? 4 : loose ? 3 : 5;
+    for (let i = 0; i < core; i++) {
+      const a = i * GOLDEN, u = (i + 0.5) / core, up = kind === "cone" || kind === "column"; if (kind === "hedge") { p.set((i % 2 ? 0.24 : -0.24) * d.w, H * (i < 2 ? 0.34 : 0.68), 0); n.set(0.1, 0.1, 1); } else { p.set(0, H * (up ? 0.10 + 0.72 * u : 0.36 + 0.1 * u), 0); n.set(Math.cos(a), 0.15, Math.sin(a)); }
+      const f = frame(n.normalize(), i * 1.6), s = (kind === "hedge" ? 0.82 : up ? d.w * (1.05 - 0.75 * u) : d.w * 0.74); set.add(p, f.ax, f.ay, s, s, i & 1, false, dark, 0.42, tone(p.y));
+    }
+    const g = set.geometry(), occ = g.userData.occlusion, tn = g.userData.tint; delete g.userData.occlusion; delete g.userData.tint;
+    shadeByHeight(g, 0.50, 0.75, occ, tn); g.name = "cbz-shrub-" + kind; g._shared = true; g.userData.vegetationArchetype = "custom-crown";
+    return (SHRUB[kind] = { geometry: g, w: d.w, h: d.h, d: d.d, hex: d.hex });
+  }
+  // so many of a kind at [[x, y, z, turn, sx, sy, sz], ...] in one pool, each a little off the others' green
+  function shrubs(root, kind, list, hex, cast) {
+    if (!root || !list.length) return null; const S = shrub(kind), L = leaves(S.geometry, null), im = new THREE.InstancedMesh(L.geometry, L.material, list.length), o = new THREE.Object3D(), c = new THREE.Color(), base = hex == null ? S.hex : hex;
+    list.forEach(function (q, i) { o.position.set(q[0], q[1], q[2]); o.rotation.set(0, q[3] || 0, 0); o.scale.set(q[4] || 1, q[5] || q[4] || 1, q[6] || q[4] || 1); o.updateMatrix(); im.setMatrixAt(i, o.matrix); im.setColorAt(i, c.setHex(base).multiplyScalar(0.9 + 0.2 * CBZ.hash01(q[0], q[2], 0x5b))); });
+    im.name = "shrub-" + kind; im.castShadow = !!cast; im.receiveShadow = true; const dm = cast && depthMaterial("foliage"); if (dm) im.customDepthMaterial = dm;
+    im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; if (im.computeBoundingSphere) im.computeBoundingSphere(); root.add(im); return im;
+  }
+
   /* ======================================================================
      THE MID FORM — the same tree, simplified, for the middle distance
      (world/treelod.js owns the distances and the crossfades; past them the
@@ -1392,6 +1436,8 @@
     midOf: midOf,
     thin: thin, thinMaterial: thinMaterial, leaves: leaves,
     customCrown: customCrown,
+    shrub: shrub,
+    shrubs: shrubs,
     planted: planted,
     material: material,
     depthMaterial: depthMaterial,

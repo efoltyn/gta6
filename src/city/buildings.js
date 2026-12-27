@@ -12964,29 +12964,14 @@
         }
       }
     }
-    // HEDGES: clipped box with a rounded top, leafy texture, broken at the mouths
-    const hedgeM = parkMat(0x6f9a5a, "grass");
+    // HEDGES, clipped and broken at the mouths: a dark body, the leaves on it (world/vegetation.js)
+    const hedgeM = parkMat(0x1b260d), leafed = [];
     const hw = lw / 2 - 0.9, hd = ld / 2 - 0.9, gap = 2.6;
-    function hedge(len, x, z, alongX) {
-      // a clipped hedge with a rounded, lumpy crown (city/streetprops_kit.js);
-      // the old one was a flat slab with a half-cylinder laid on it
-      const HK = CBZ.streetPropKit && CBZ.streetPropKit.hedge;
-      if (HK) {
-        const hg = HK(len, 0.82, 0.62, 1.5);
-        add(hg, hedgeM, x, Y, z, { cast: true, ry: alongX ? 0 : Math.PI / 2 });
-        return;
-      }
-      const body = new THREE.BoxGeometry(alongX ? len : 0.6, 0.55, alongX ? 0.6 : len);
-      uvMetres(body, 1.5, 1.5);
-      add(body, hedgeM, x, Y + 0.275, z, { cast: true });
-      const top = new THREE.CylinderGeometry(0.3, 0.3, len, 10, 1, false, -Math.PI / 2, Math.PI);
-      uvMetres(top, 1.5, len / 1.2);
-      // the half-cylinder is the +z half about +y; lay it down so its axis
-      // runs along the hedge and the round side faces up
-      top.rotateX(-Math.PI / 2);                 // axis -> z, round side -> +y
-      if (alongX) top.rotateY(Math.PI / 2);      // axis -> x
-      add(top, hedgeM, x, Y + 0.55, z, { cast: true });
-    }
+    const hedge = function (len, x, z, alongX) {
+      const n = Math.max(1, Math.round(len / 1.3)), ry = alongX ? 0 : Math.PI / 2;
+      add(new THREE.BoxGeometry(len - 0.1, 0.70, 0.40), hedgeM, x, Y + 0.35, z, { cast: true, ry: ry });
+      for (let i = 0; i < n; i++) { const t = ((i + 0.5) / n - 0.5) * len; leafed.push([alongX ? x + t : x, Y, alongX ? z : z + t, ry + (i & 1 ? Math.PI : 0), len / n / 1.16, 0.74, 0.80]); }
+    };
     for (const s of [-1, 1]) {
       const L = hw - gap / 2, Ld = hd - gap / 2;
       for (const e of [-1, 1]) {
@@ -12994,6 +12979,7 @@
         hedge(Ld, cx + s * hw, cz + e * (gap / 2 + Ld / 2), false);
       }
     }
+    if (CBZ.vegetationKit) CBZ.vegetationKit.shrubs(root, "hedge", leafed);
     // RAILING at the lot edge: 0.75 m steel pickets on two rails, gaps at the
     // path mouths, one merged vertex-coloured mesh per park
     if (CBZ.kerbBake && VCM) {

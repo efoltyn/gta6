@@ -1972,15 +1972,16 @@
       const a = WL(cx, cz), f = WL(cx + dx, cz + dz);
       M.stalls.push({ x: a.x, z: a.z, heading: Math.atan2(f.x - a.x, f.z - a.z) });
     }
-    // a bed of shrubs inside a kerb
+    // a bed of shrubs inside a kerb: the dark of each here, its leaves when the rest is merged
+    const leafed = [];
     function planter(x0, z0, x1, z1, shrubs) {
       const k = 0.15;
       S.box("concrete", x1 - x0, 0.16, k, (x0 + x1) / 2, 0.08, z0 + k / 2); S.box("concrete", x1 - x0, 0.16, k, (x0 + x1) / 2, 0.08, z1 - k / 2);
       S.box("concrete", k, 0.16, z1 - z0 - 2 * k, x0 + k / 2, 0.08, (z0 + z1) / 2); S.box("concrete", k, 0.16, z1 - z0 - 2 * k, x1 - k / 2, 0.08, (z0 + z1) / 2);
       S.add(flatGeo(x0 + k, x1 - k, z0 + k, z1 - k), "mulch", 0, 0.11, 0);
       for (const s of shrubs || []) {
-        const g = new THREE.SphereGeometry(s[2], 10, 7); g.scale(1, s[3] || 0.8, 1);
-        S.add(g, "hedge", s[0], 0.1 + s[2] * (s[3] || 0.8) * 0.8, s[1]);
+        const h = s[2] * (s[3] || 0.8) * 1.7, g = new THREE.SphereGeometry(s[2] * 0.7, 9, 6, 0, Math.PI * 2, 0, Math.PI * 0.6); g.scale(1, h * 0.42 / s[2] / 0.7, 1);
+        S.add(g, "hedge", s[0], 0.1 + h * 0.4, s[1]); leafed.push([s[0], 0.08, s[1], s[0] * 3.1, s[2] * 2.1, h / 0.86, s[2] * 2.1]);
       }
     }
 
@@ -2094,6 +2095,7 @@
     if (tired()) { yield; tired(true); }
     yield* S.finishSteps(G, own, { frozen: true, cast: true }, tired);
     if (CBZ.mergeStaticSubtree) CBZ.mergeStaticSubtree(G, "motel-merged", { allowFrozen: true, skipNames: /cityMotelRooms|door|neon|sign|glass/i });
+    if (leafed.length && CBZ.vegetationKit) CBZ.vegetationKit.shrubs(G, "bush", leafed, null, true);
     // the other rooms' insides: their own group, drawn only from close by (the tick below)
     const inside = new THREE.Group();
     inside.name = "cityMotelRooms";

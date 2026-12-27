@@ -224,7 +224,7 @@
   const M = {
     stone: 0xd6d2c4, stoneD: 0xb8b3a3, stoneDk: 0x8f8b7d, marble: 0xe6e3d8,
     paving: 0x9a9a94, concrete: 0xa8aaa6, concreteD: 0x86888a, asphalt: 0x33373b,
-    lawn: 0x55693b, lawnD: 0x46583a, hedge: 0x33512f, gravel: 0x7d7767,
+    lawn: 0x55693b, lawnD: 0x46583a, gravel: 0x7d7767,
     dirt: 0x7f6a4c, water: 0x2f6f9e, pool: 0x3fa4c8, paint: 0xd8d8c8,
     steel: 0x5a6068, steelD: 0x3c4046, fence: 0x9aa0a6, fenceP: 0x6a7077,
     dark: 0x202327, warn: 0xd4a017, red: 0xb43a32, glassSteel: 0x39444f,
@@ -463,8 +463,10 @@
   // per instance off the drawn InstancedMesh by systems/meshcollider.js so
   // the box can never drift from the hedge. Park hedges stay brushable
   // decoys — those line public walks where a chase must not snag.
-  function hedges(root, geo, pts, yFn) {
-    const im = repeat(root, geo, M.hedge, pts, yFn);
+  function hedges(root, w, h, d, pts) {
+    const im = repeat(root, bg(w - 0.24, h * 0.9, d - 0.24), EST.hedgeIn, pts, function () { return h * 0.45; }), n = Math.round(w / 1.35), bays = [];
+    for (const p of pts) for (let i = 0; i < n; i++) bays.push([p.x + ((i + 0.5) / n - 0.5) * w, 0, p.z, i & 1 ? Math.PI : 0, w / n / 1.16, h / 1.12, d / 0.80]);
+    CBZ.vegetationKit.shrubs(root, "hedge", bays);
     if (im && CBZ.solidFromMesh) CBZ.solidFromMesh(im, { noCam: true, ref: null, tag: "gov-hedge" });
     return im;
   }
@@ -2395,8 +2397,8 @@
      kerb or the slab it names, and the node check in the commit measures it.
      ==================================================================== */
   const EST = {
-    iron: 0x1c1f23, gilt: 0xb99347, kerb: 0xc2beb3, hedge: 0x2d4a29, hedgeD: 0x274225,
-    topiary: 0x315530, urn: 0xcfc8b8, bark: 0x6b5a48,
+    iron: 0x1c1f23, gilt: 0xb99347, kerb: 0xc2beb3, hedge: 0x62794a, hedgeD: 0x566c42, hedgeIn: 0x1b260d,
+    urn: 0xcfc8b8, bark: 0x6b5a48,
   };
   // what a tier gets when its spec does not say
   const EST_TIER = {
@@ -2658,42 +2660,43 @@
     g.computeVertexNormals();
     return (_hedgeG = g);
   }
-  // hedge runs: list of {u0, v0, u1, v1, h, w} (axis-aligned); collected, then one draw
+  // hedge runs: list of {u0, v0, u1, v1, h, w} (axis-aligned); collected, then two draws: the dark body, the leaves on it
   function hedgeRuns(F, runs, hex) {
-    const items = [];
+    const items = [], bays = [], V = CBZ.vegetationKit;
     for (const r of runs) {
       const alongU = Math.abs(r.u1 - r.u0) >= Math.abs(r.v1 - r.v0);
       const len = alongU ? Math.abs(r.u1 - r.u0) : Math.abs(r.v1 - r.v0);
       if (len < 0.3) continue;
       const q = F.p((r.u0 + r.u1) / 2, (r.v0 + r.v1) / 2);
-      items.push({ x: q.x, y: 0, z: q.z, ry: F.rot + (alongU ? 0 : Math.PI / 2), sx: len, sy: r.h, sz: r.w });
+      const ry = F.rot + (alongU ? 0 : Math.PI / 2), n = Math.max(1, Math.round(len / 1.45));
+      items.push({ x: q.x, y: 0, z: q.z, ry: ry, sx: len - 0.1, sy: r.h * 0.86, sz: r.w * 0.66 });
+      for (let i = 0; i < n; i++) { const f = (i + 0.5) / n, b = F.p(r.u0 + (r.u1 - r.u0) * f, r.v0 + (r.v1 - r.v0) * f); bays.push([b.x, 0, b.z, ry + (i & 1 ? Math.PI : 0), len / n / 1.16, r.h / 1.12, r.w / 0.80]); }
       F.col((r.u0 + r.u1) / 2, (r.v0 + r.v1) / 2, alongU ? len : r.w, alongU ? r.w : len, 0, r.h);
     }
-    instances(F.root, hedgeGeo(), cm(hex || EST.hedge), items);
+    instances(F.root, hedgeGeo(), cm(EST.hedgeIn), items);
+    V.shrubs(F.root, "hedge", bays, hex);
   }
   let _urnG = null;
-  function urnGeos() {
+  function urnGeo() {
     if (_urnG) return _urnG;
     const urn = mergeGeos([
       (function () { const g = new THREE.BoxGeometry(0.8, 0.5, 0.8); g.translate(0, 0.25, 0); return g; })(),
       (function () { const g = new THREE.BoxGeometry(0.9, 0.08, 0.9); g.translate(0, 0.54, 0); return g; })(),
       lathe([[0, 0.58], [0.26, 0.58], [0.26, 0.64], [0.14, 0.72], [0.12, 0.84], [0.3, 0.94], [0.44, 1.12], [0.47, 1.3], [0.52, 1.34], [0.52, 1.4], [0.4, 1.4], [0, 1.36]], 18),
     ]);
-    const shrub = new THREE.SphereGeometry(0.46, 12, 9); shrub.translate(0, 1.66, 0);
-    return (_urnG = { urn: urn, shrub: shrub });
+    return (_urnG = urn);
   }
   function urns(F, pts) {
     if (!pts.length) return;
-    const G = urnGeos(), W = pts.map(function (p) { return F.p(p[0], p[1]); });
-    repeat(F.root, G.urn, EST.urn, W, function () { return 0; });
-    repeat(F.root, G.shrub, EST.topiary, W, function () { return 0; });
+    const W = pts.map(function (p) { return F.p(p[0], p[1]); });
+    repeat(F.root, urnGeo(), EST.urn, W, function () { return 0; });
+    CBZ.vegetationKit.shrubs(F.root, "ball", W.map(function (w, i) { return [w.x, 1.30, w.z, i * 1.7, 0.96]; }), null, true);
     for (const w of W) col(w.x, w.z, 0.8, 0.8, 0, 1.4);
   }
   function topiary(F, pts) {
     if (!pts.length) return;
-    const g = new THREE.ConeGeometry(0.42, 1.5, 12); g.translate(0, 0.75, 0);
     const W = pts.map(function (p) { return F.p(p[0], p[1]); });
-    repeat(F.root, g, EST.topiary, W, function () { return 0; });
+    CBZ.vegetationKit.shrubs(F.root, "cone", W.map(function (w, i) { return [w.x, 0, w.z, i * 1.3, 0.95]; }), null, true);
     for (const w of W) col(w.x, w.z, 0.6, 0.6, 0, 1.5);
   }
   /* WHERE A SEAT OF GOVERNMENT HAS ITS TREES, before it is built and after: a phone builds the Capitol when its player comes
@@ -4410,7 +4413,8 @@
     // ---- the vehicle lane's west edge: a planter from the wall to the lane
     const planterZ = gz - 2.0;
     box(root, cx - 9.4, 0.45, planterZ, 7.2, 0.9, 0.8, M.stoneD);
-    box(root, cx - 9.4, 0.93, planterZ, 7.0, 0.08, 0.6, M.hedge, { cast: false });
+    box(root, cx - 9.4, 0.91, planterZ, 7.0, 0.04, 0.6, 0x2b2118, { cast: false });
+    { const bed = []; for (let i = 0; i < 8; i++) bed.push([cx - 12.6 + i * 0.91, 0.88, planterZ + (i & 1 ? 0.06 : -0.06), i * 2.1, 0.92, 0.72, 0.74]); CBZ.vegetationKit.shrubs(root, "bush", bed); }
     col(cx - 9.4, planterZ, 7.2, 0.8, 0, 0.95);
     // the return to the wall, flush to the west pier so the planter's end is not a doorway
     box(root, cx - 12.6, 0.45, gz - 1.0, 0.8, 0.9, 2.0, M.stoneD);
@@ -6195,7 +6199,7 @@
         // the stock the money pretends to come from
         const hedge = [];
         for (let i = 0; i < 13; i++) hedge.push({ x: cx - 80 + i * 6.2, z: cz - 78 });
-        hedges(root, bg(5.4, 1.6, 1.6), hedge, function () { return 0.8; });
+        hedges(root, 5.4, 1.6, 1.6, hedge);
         return { gate: { x: R.minX, z: cz }, seat: main };
       },
     },
