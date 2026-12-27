@@ -94,16 +94,15 @@ run("entities/career_build");run("entities/player");assert.equal(C.playerChar.sk
 assert.equal(C.playerChar.stature,preview.L.own.stature);
 assert.equal(C.playerChar.physique,preview.L.own.physique);
 console.log("President gate, editor controls, portrait request and saved model passed");
+// whose loading screen it is, and which steps it is told of (the screen itself: tools/boot-meter-check.mjs)
+let shown=null; C.loadScreen={GAMES:{city:1,frontier:1,escape:1},load(id,o){shown={id,o};},active:()=>false}; doc.documentElement={classList:{contains:()=>false}};
 run("systems/bootprogress");
 for(const frontier of [true,false]){
   C.FRONTIER=frontier;
   C.bootMeter.show("city");
-  const card=doc.body.children.find(c=>c.id==="bootload");
-  assert.equal(card.children[0].textContent,frontier?"Frontier":"Gang City");
-  for(const k of ["city:core","city:pop","city:traffic","boot:frames"])C.bootStep(k);
-  assert.equal(card.children.at(-1).textContent,"Drawing the first frames");
-  const log=C.bootMeter.log();
-  assert.ok(log.length===4 && log.every((e,i)=>!i||e.at>=log[i-1].at));
-  C.bootMeter.hide();
+  assert.equal(shown.id,frontier?"frontier":"city");
+  const keys=shown.o.steps.map(s=>s[0]);
+  assert.ok(["city:core","city:pop","city:traffic","boot:frames"].every((k,i,a)=>keys.indexOf(k)>=0 && (!i||keys.indexOf(k)>keys.indexOf(a[i-1]))));
+  assert.ok(shown.o.steps.every(s=>s[1]>0));
 }
-console.log("Both loading identities and monotonic progress passed");
+console.log("Both loading identities and their steps passed");

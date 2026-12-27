@@ -652,7 +652,7 @@
   const me = document.currentScript, SRC = (me && me.src) || "src/core/loadscreen.js", ROOT = SRC.replace(/src\/core\/loadscreen\.js.*$/, "");
   const FONT = ROOT + "assets/fonts/oswald-latin-var.woff2", KEY = "cbz.load.v2";
   const PHONE = Math.min(screen.width || 9999, screen.height || 9999) < 600, media = function (q) { try { return matchMedia(q).matches; } catch (e) { return false; } };
-  let closed = 0, hand = null, spare = null, local = null, card = null, el = {}, id = "", up = false, gone = 0, failed = false, workerTape = null;
+  let by = "off", closed = 0, hand = null, spare = null, local = null, card = null, el = {}, id = "", up = false, gone = 0, failed = false, workerTape = null;
 
   const CSS =
     "@font-face{font-family:Oswald;font-style:normal;font-weight:400 700;font-display:swap;src:url('" + FONT + "') format('woff2')}" +
@@ -703,7 +703,7 @@
   }
   function canvases() { for (const k of ["pic", "bar"]) { if (el[k]) el[k].remove(); el[k] = document.createElement("canvas"); } el.pic.className = "ls-pic"; card.insertBefore(el.pic, card.firstChild); el.line.insertBefore(el.bar, el.line.firstChild); }
   function draw() {                 // nobody else to do it: here, when there is a turn
-    const G = GAMES[id]; local = Show(); local.init(Object.assign({ id: id, pic: el.pic, line: el.bar, still: media("(prefers-reduced-motion: reduce)"), accent: accent(G), face: true }, measure())); local.seg(Object.assign({}, seg)); return local;
+    const G = GAMES[id]; by = "page"; local = Show(); local.init(Object.assign({ id: id, pic: el.pic, line: el.bar, still: media("(prefers-reduced-motion: reduce)"), accent: accent(G), face: true }, measure())); local.seg(Object.assign({}, seg)); return local;
   }
   // the menu's name of this game, if it is on the page: where it stands, and in which colour
   let from = null; const flat = function (s) { return String(s || "").replace(/\s+/g, "").toLowerCase(); };
@@ -742,7 +742,7 @@
     card.style.setProperty("--ls-ground", G.ground); card.style.setProperty("--ls-accent", accent(G)); card.className = "ls-" + game + (G.paper ? " paper" : ""); card.setAttribute("aria-label", "Loading " + G.name.join(G.joined ? "" : " "));
     card.style.display = "block"; canvases(); el.say.textContent = "";
     glide(); if (!o.cut) { card.classList.add("in"); closed = performance.now() + 250; }
-    const w = spare || hire(); spare = null; hand = w; local = null; seg = { f0: 0, f1: 0, d: 0, t: began };
+    const w = spare || hire(); spare = null; hand = w; local = null; by = "worker"; seg = { f0: 0, f1: 0, d: 0, t: began };
     if (w) {
       try { const a = el.pic.transferControlToOffscreen(), b = el.bar.transferControlToOffscreen(); w.postMessage(Object.assign({ t: "init", id: game, pic: a, line: b, still: media("(prefers-reduced-motion: reduce)"), accent: accent(G), font: FONT, soft: w.up ? 0 : 280, ground: G.ground }, measure()), [a, b]); }
       catch (e) { try { w.terminate(); } catch (x) {} hand = null; canvases(); draw(); }
@@ -775,7 +775,8 @@
     // the line is full, and the first moment of the game is behind it already
     gone = setTimeout(function () { card.classList.remove("in"); card.classList.add("out"); gone = setTimeout(hide, 470); if (cb) cb(); }, ms);
   }
-  function drop() { if (hand) { try { hand.terminate(); } catch (e) {} } hand = null; if (local) local.stop(); local = null; if (el.pic) { el.pic.remove(); el.bar.remove(); el.pic = el.bar = null; } }
+  // (its last word is its tape, tools/boot-meter-check.mjs: what it showed, and when)
+  function drop() { const w = hand; if (w) { try { w.postMessage({ t: "tape" }); } catch (e) {} setTimeout(function () { w.terminate(); }, 250); } hand = null; if (local) local.stop(); local = null; if (el.pic) { el.pic.remove(); el.bar.remove(); el.pic = el.bar = null; } }
   function hide() { clearTimeout(gone); gone = 0; if (!card) return; card.style.display = "none"; card.classList.remove("in", "out", "failed"); up = false; failed = false; drop(); }
   // it did not work: said plainly, with a way on
   function fail(o) {
@@ -790,7 +791,7 @@
     warm: function () { if (!spare && !hand && !up) spare = hire(); },
     active: function () { return up && !gone; }, up: function () { return up; },
     coming: function () { return up && performance.now() < closed; },              // (it is fading in: what is under it is still seen)
-    mode: function () { return hand ? "worker" : local ? "page" : "off"; },
+    mode: function () { return by; },                                             // who draws it, or drew the last one: "worker" or "page"
     go: function (game, url) { load(game, { steps: [["open", 6e5]] }).step("open"); location.href = url; },
     // the card is on the screen now: here is the thread. (It threw: that is said.)
     painted: function (fn) { requestAnimationFrame(function () { requestAnimationFrame(function () { try { fn(); } catch (e) { fail(); throw e; } }); }); },
