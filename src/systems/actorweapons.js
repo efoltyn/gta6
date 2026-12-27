@@ -2787,7 +2787,7 @@
     function drawn(a) { return !!(a && a._gd && a._gd.lv >= 2); }
     function aiming(a) {
       const r = a && a._gd;
-      return !!(r && r.lv >= 2 && T - r.aimT < 1.6 && !a._gunLowered && !a._losBlocked);
+      return !!(r && r.lv >= 2 && T - r.aimT < 1.6 && !a._gunLowered && !a._losBlocked && !(a._muzzleDown > CBZ.now));
     }
     // how far up his gun is (poseList's blend, 0 low .. 1 on the mark); null
     // when the city pose pass has not posed this body lately (culled, far on a
@@ -2826,7 +2826,8 @@
     if (!ch || !prop) return;
     if (CBZ.holds.hands(prop, { view: "tp" }) >= 2) {
       let ok = false;
-      try { ok = GH.lowReady(ch, prop) || !!prop.userData._low; } catch (e) { ok = false; }
+      // (folded down behind something the muzzle goes up past his face: down is into the floor)
+      try { ok = (ch._sDuck > 0.5 && GH.carry(ch, prop, "high")) || GH.lowReady(ch, prop) || !!prop.userData._low; } catch (e) { ok = false; }
       if (!ok) setReadyPose(ch, prop);
       return;
     }
