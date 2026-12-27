@@ -26,7 +26,7 @@
       spec = spec || {};
       const pk = (s, L) => L[Math.min(L.length - 1, (ctx.hash(s) * L.length) | 0)], P = EK.prof, sh = EK.shade;
       const body = spec.stucco || spec.body || pk(0x9a01, STUCCO), tile = spec.roof || pk(0x9a02, TILE), stone = spec.stone || 0xd3c4a4;
-      const H = EK.house(ctx, { wall: body, roof: tile, win: "industrial", frame: WOOD }), W = H.W, D = H.D, FH = H.FH, st = H.st, top = H.top, SK = H.SK, grand = W >= 15.5, one = st === 1;
+      const H = EK.house(ctx, { keep: spec && spec.keep, wall: body, roof: tile, win: "industrial", frame: WOOD, own: { lay: "stucco", trim: stone, rl: "tile", kind: "gable" } }), W = H.W, D = H.D, FH = H.FH, st = H.st, top = H.top, SK = H.SK, grand = W >= 15.5, one = st === 1;
       const side = spec.towerSide || (ctx.hash(0x9a03) < 0.5 ? -1 : 1), plate = top + 0.22, tails = { tails: WOOD, soffit: 0x7a5a3e, fascia: WOOD, trim: body, caps: tile, capLay: "tile", capR: 0.12 };
       // the wing (a gable to the street) on one side, the tower on the other, the arcade between them
       const ww = grand ? W * 0.31 : Math.min(W / 2 - 1.5, 4.6), wa = -side * (W / 2 - ww / 2), wd = grand ? 2.6 : 1.3, wing = ww > 2.6, tr = 2.0, tw = grand && !one && spec.tower !== false, ta = side * (W / 2 - 1.5), tc = 0.95;

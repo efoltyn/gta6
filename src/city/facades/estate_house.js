@@ -28,6 +28,8 @@
     const W = horiz ? ctx.w : ctx.d, D = horiz ? ctx.d : ctx.w, FH = ctx.FH, st = ctx.storeys, top = ctx.rTop, SK = o.skin != null ? o.skin : 0.08;
     const S = EK.sheet({ ground: 0 }), faces = {};
     S.low = S.low || !!o.low;
+    // its colours and stuffs, for the garage and the garden built after it (city/facades/house_parts.js palAt)
+    if (o.own && C.HOUSE_PARTS && C.FACADE_F) try { C.HOUSE_PARTS.begin(ctx, C.FACADE_F).publish({ body: o.wall, trim: o.own.trim, roof: o.roof, flat: !!o.own.flat, own: o.own }); } catch (e) { /* a host with no faces to give */ }
     const H = { ctx: ctx, S: S, W: W, D: D, FH: FH, st: st, top: top, SK: SK, faces: faces, ops: [], live: !!fine, hash: ctx.hash, crown: [], col: o.wall };
     // ---- the four walls
     (function () {
@@ -46,11 +48,16 @@
     H.doorW = DW * 2; H.doorH = DH;
 
     /* ---- THE WINDOWS. op: { f, k, t0, t1, y0, y1 (metres above the ground), arch, style, ... whatever the design hangs on it } */
+    /* o.keep { f: [a...], b: [a...], side: [metres in from the front] }: where the rooms' walls will meet this one. A window that would
+       stand across such a place moves off it */
+    const KP = { f: [], r: [], b: [], l: [] }; if (o.keep) { for (const f of ["f", "b"]) KP[f] = o.keep[f] || []; for (const d of o.keep.side || []) { KP.r.push(d - D / 2); KP.l.push(D / 2 - d); } }
+    const clear = function (f, a, w) { const e = w / 2 + 0.16, hit = (x) => KP[f].some((p) => Math.abs(p - x) < e - 1e-4), T = [a]; if (!hit(a)) return a; for (const p of KP[f]) T.push(p - e, p + e); T.sort((p, q) => Math.abs(p - a) - Math.abs(q - a)); for (const x of T) if (!hit(x)) return x; return a; };
     H.win = function (f, k, a, w, sill, head, m) {
-      const F = faces[f], y0 = Math.max(k * FH + sill, k * FH + 0.3), y1 = Math.min(k * FH + head, (k + 1) * FH - 0.3), e = F.span / 2 - (F.nx ? 0.75 : 0.35);
+      a = clear(f, a, w); const F = faces[f], y0 = Math.max(k * FH + sill, k * FH + 0.3), y1 = Math.min(k * FH + head, (k + 1) * FH - 0.3), e = F.span / 2 - (F.nx ? 0.75 : 0.35);
       const op = Object.assign({ f: f, k: k, t0: Math.max(-e, a - w / 2), t1: Math.min(e, a + w / 2), y0: y0, y1: y1, style: o.win || "house" }, m);
       if (op.t1 - op.t0 < 0.5 || y1 - y0 < 0.5) return null;
       if (f === "f" && k === 0 && op.t0 < DW + (op.clear != null ? op.clear : 0.75) && op.t1 > -DW - (op.clear != null ? op.clear : 0.75)) return null;
+      if (o.keep && H.ops.some((p) => p.f === f && p.k === k && p.t0 < op.t1 + 0.15 && p.t1 > op.t0 - 0.15)) return null;      // (two pushed onto one place)
       H.ops.push(op); return op;
     };
     // n of them (or one every `per` metres), evenly between the margins; odd: one on the axis; at: the exact places

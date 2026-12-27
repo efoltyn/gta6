@@ -741,7 +741,8 @@
       bx(A.paint, g1 + (p.gs > 0 ? -0.6 : 0.1), g1 + (p.gs > 0 ? -0.5 : 0.2), y0 + 1.7, y0 + 2.0, gFront, gFront + 0.06, COL.steelDark, {});
       // the roof: the house's own carpentry, a gable whose end faces the street
       const HP = CBZ.HOUSE_PARTS, F = CBZ.FACADE_F;
-      if (HP && F && !pal.flat) {
+      if (p.estate) { /* its walls and roof are the house's: city/estates.js grounds */ }
+      else if (HP && F && !pal.flat) {
         const gctx = {
           w: G.w, d: G.d, storeys: 1, FH: gh, rTop: gh, pp: 0, doorSide: 1, noDoor: true, ox: 0, oz: 0,
           hash: function (s) { return h01(p.cx, p.cz, s + 0x7d3); },
@@ -843,14 +844,14 @@
           const t = dC + sd*(driveHalf-.12);
           bx(A.mason,t-.08,t+.08,y0+.045,y0+.055,gFront+.05,halfA-.1,COL.capstone,{ drop:59 });
           const treeT = doorT + sd*Math.min(7,p.hw*.37);
-          if (p.front >= 6 && p.hw >= 13 && Math.abs(treeT)<halfT-1.25 && Math.abs(treeT-dC)>driveHalf+1.2) {
+          if (!p.estate && p.front >= 6 && p.hw >= 13 && Math.abs(treeT)<halfT-1.25 && Math.abs(treeT-dC)>driveHalf+1.2) {
             const a = (halfA+hA1+3)/2;
             bx(A.soil,treeT-1.03,treeT+1.03,y0-.02,y0+.035,a-.88,a+.88,COL.mulch,{});
             cypress(treeT,a,3.45+hs*.8);
           }
         }
       } else if (h01(p.cx, p.cz, 0x7d6) < 0.6 && Math.abs(doorT - dEdge) > 1.2) { const R = W(doorT, hA1 + 1.0), S = W(dEdge, hA1 + 1.0); K.pathSeg(R[0], R[1], S[0], S[1], 1.0); }
-      if (tier === "rich") {
+      if (tier === "rich" && !p.estate) {
         // low lanterns either side of the walk
         for (const aa of [hA1 + 1.4, (hA1 + halfA) / 2, halfA - 1.2]) for (const sd of [-1, 1]) {
           const q = W(doorT + sd * 1.0, aa);
@@ -863,7 +864,7 @@
 
     // ---- UNDER THE WINDOWS: a planted bed along the house front ----------------------
     {
-      const bands = [[hT0 + 0.3, doorT - 1.25], [doorT + 1.25, hT1 - 0.3]];
+      const bands = p.estate ? [] : [[hT0 + 0.3, doorT - 1.25], [doorT + 1.25, hT1 - 0.3]];      // (an estate's own garden: city/estates.js grounds)
       let bi = 0;
       for (const bd of bands) {
         bi++;

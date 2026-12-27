@@ -5827,7 +5827,7 @@
      Returns { w, d, setback, need }. Pure: no rng, no scene graph. */
   // WHAT KIND OF STREET DOOR a shell gets (facade_openings FO.door kinds)
   const TOWNHOUSE_STYLES = { brickhouse: 1, queenanne: 1, victorian: 1 };
-  const HOUSE_STYLES = { terracevilla: 1, manor: 1, ranch: 1, techhouse: 1, plantation: 1, greekrev: 1, spanish: 1, romanvilla: 1, machiya: 1, desertmod: 1, adobe: 1, metrohouse: 1, trailer: 1 };
+  const HOUSE_STYLES = { terracevilla: 1, manor: 1, ranch: 1, techhouse: 1, plantation: 1, greekrev: 1, spanish: 1, romanvilla: 1, georgian: 1, grandvictorian: 1, chalet: 1, hacienda: 1, machiya: 1, desertmod: 1, adobe: 1, metrohouse: 1, trailer: 1 };
   function shellDoorKind(opts, dressDef, storeys, FACADE) {
     if (opts.garageGround) return "deck";          // the drive-in bays on every face are its entrances
     if (opts.showroom || opts.retail || opts.storefront) return "shop";
@@ -7806,7 +7806,7 @@
       // lives on skin.hex and is forwarded to metro.js BUILT HLOD separately).
       wallColor: gradeHex(color), masonry: MASONRY ? (MPAL ? MPAL.id : true) : null,
       isHouse: !!(opts.house || (dressedId && HOUSE_STYLES[dressedId])),
-      roofKind: dressedId && HOUSE_STYLES[dressedId] ? (dressedId === "adobe" || dressedId === "desertmod" || dressedId === "techhouse" || dressedId === "terracevilla" ? "flat" : (dressedId === "ranch" || dressedId === "manor" || dressedId === "spanish" || dressedId === "plantation" ? "hip" : "gable")) : (dressedId === "victorian" ? "mansard" : "flat"),
+      roofKind: dressedId && HOUSE_STYLES[dressedId] ? (dressedId === "adobe" || dressedId === "desertmod" || dressedId === "techhouse" || dressedId === "terracevilla" || dressedId === "hacienda" ? "flat" : (dressedId === "ranch" || dressedId === "manor" || dressedId === "spanish" || dressedId === "plantation" || dressedId === "romanvilla" || dressedId === "georgian" || dressedId === "grandvictorian" ? "hip" : "gable")) : (dressedId === "victorian" ? "mansard" : "flat"),
       skin,                                          // the visible wall skin per face (CBZ.citySkin)   // the FINAL wall colour/colourway (masonry overrides the caller's), so exterior dressers match the shell
       boarded: !!opts.boarded, office: !!opts.office, parapetH: pp, roofCrown: crownRect, roofCrowned, openRoof, crownBoxes: crownBoxesOut, colliders: cols, platforms: plats, windows, losMeshes, doors: doorRecs,
       // interiors furnish through this: their swatches are their own (o.raw), not the shell's grade
@@ -10908,9 +10908,9 @@
     const occupied = city.lots.concat(city.annex && city.annex.lots || []);
     const metros=(CBZ.metroCities || []).concat(CBZ.metroCountryside || []);
     const specs = [
-      ["Ivory Ridge Mansion","greekrev",0xf4efe1,24,16,2,4200000,"18 North Ridge Drive"],
-      ["Foxglove Hall","manor",0xb48b73,20,16,3,3650000,"62 Foxglove Lane"],
-      ["Villa Solana","romanvilla",0xe5c697,22,18,2,2950000,"27 Sunset Terrace"],
+      ["Ivory Ridge Mansion","greekrev",0xf4efe1,24,16,2,4200000,"18 North Ridge Drive",{garden:"formal"}],
+      ["Foxglove Hall","manor",0xb48b73,20,16,3,3650000,"62 Foxglove Lane",{garden:"yew",walls:"brick"}],
+      ["Villa Solana","romanvilla",0xe5c697,22,18,2,2950000,"27 Sunset Terrace",{garden:"south",design:"belvedere",stucco:0xd3a868}],
       ["Royale Casino","casino",0xcc9a37,18,16,2,0,"310 Bay Road"],
       ["Crown Bank","bank",0x487fd7,16,14,2,0,"84 Valley Parkway"],
       ["Royale Casino","casino",0xcc9a37,18,16,2,0,"711 Ridge Road"],
@@ -10920,14 +10920,14 @@
     // homes share a single pass over the streets, including on a phone.
     const existing = specs.length;
     if (CBZ.cityEstate) specs.push(
-      ["Glasswater House","terracevilla",0xe2e5e0,23,17,2,4800000,"15 Glasswater Lane"],
-      ["Villa Alba","spanish",0xe7c591,21,15,2,3350000,"91 Alba Drive"],
-      ["Copper Falls","terracevilla",0xb3aca1,20,16,3,6200000,"72 Copper Falls Road"],
-      ["Hawthorn Court","queenanne",0x71889a,19,15,3,3900000,"12 Hawthorn Court"],
-      ["The Cypresses","romanvilla",0xeac691,23,16,2,4300000,"31 Cypress Crescent"],
-      ["Slate House","terracevilla",0x71828d,22,15,2,4050000,"58 Slate Heights"],
-      ["Linden Hall","greekrev",0xeee4cd,21,17,2,3850000,"8 Linden Terrace"],
-      ["The Overlook","terracevilla",0xe4dfd4,24,17,3,6950000,"40 Overlook Drive"]
+      ["Glasswater House","terracevilla",0xe2e5e0,23,17,2,4800000,"15 Glasswater Lane",{garden:"modern",design:"pavilion"}],
+      ["Villa Alba","spanish",0xe7c591,21,15,2,3350000,"91 Alba Drive",{garden:"south"}],
+      ["Copper Falls","terracevilla",0xb3aca1,20,16,3,6200000,"72 Copper Falls Road",{garden:"modern",design:"prairie",fh:3.4}],
+      ["Hawthorn Court","grandvictorian",0x71889a,19,15,3,3900000,"12 Hawthorn Court",{garden:"cottage",design:"queenanne"}],
+      ["The Cypresses","romanvilla",0xeac691,23,16,2,4300000,"31 Cypress Crescent",{garden:"south",design:"palladian",reach:5}],
+      ["Slate House","terracevilla",0x71828d,22,15,2,4050000,"58 Slate Heights",{garden:"modern",design:"barns"}],
+      ["Linden Hall","georgian",0xeee4cd,21,17,2,3850000,"8 Linden Terrace",{garden:"formal",design:"georgian",reach:2.4}],
+      ["The Overlook","terracevilla",0xe4dfd4,24,17,3,6950000,"40 Overlook Drive",{garden:"modern",design:"terraces",reach:4.6,fh:3.4}]
     );
     let nextStreet=0, attempts=0;
     // Reserve the entire garden against a flat street. The lot normal points
@@ -11036,7 +11036,7 @@
         }
       }
     }
-    const place = function ([name,style,color,w,d,st,price,address],i) {
+    const place = function ([name,style,color,w,d,st,price,address,look],i) {      // look: what the grammar is told (city/facades/), its garden (city/estates.js)
       let lot=estateSite(w,d,price ? (i>=existing?{extra:true}:null) : {commercial:true,minDist:210});
       if (!price && !lot) for (let radius=210; radius<=1050 && !lot; radius+=32) {
         for (let k=0;k<36;k++) {
@@ -11064,11 +11064,11 @@
       if (yard) { w=yard.w; d=yard.d; }
       else if (lot.bw && lot.bd) { w=lot.bw; d=lot.bd; }
       const door=doorInfo(x,z,w,d,side);
-      const dress={style:price?style:style==="bank"?"stone":"artdeco"};
+      const dress={style:price?style:style==="bank"?"stone":"artdeco",...look},fh=look?look.fh||(st>2?3.3:3.6):null;
       // Keep the kitchen or dining room connected to the garden, as in town.
-      const backDoor=price && CBZ.cityHouse?.backDoor?.(w,d,st,side,x,z,null,{cx:lot.cx,cz:lot.cz,wealth:1});
+      const backDoor=price && CBZ.cityHouse?.backDoor?.(w,d,st,side,x,z,fh,{cx:lot.cx,cz:lot.cz,wealth:1});
       const b=CBZ.cityMakeBuilding(city.root,x,z,w,d,st,price?color:0xd4cabc,side,
-        {facade:"office",dress,stairs:price?false:undefined,retail:!price,house:!!price,backDoor});
+        {facade:"office",dress,fh:fh||undefined,stairs:price?false:undefined,retail:!price,house:!!price,backDoor});
       if (!b) return;
       lot.building=b;
       b.name=name; b.side=side; b.sign=color;
@@ -11077,9 +11077,10 @@
         lot.wealth=1;
         b.home={id:lot.outskirtsId,name,price,tier:5,listed:true,owned:false,door:b.door,
           floorY:0,beds:4,sqft:Math.round(w*d*st*10.76),blurb:name+" · Private estate with "+st+" furnished floors."};
-        if (style==="terracevilla") CBZ.cityEstate.dress(b,"mansion");
         if (CBZ.cityHouse) CBZ.cityHouse.furnish(b,lot);
-        CBZ.houseLot.dress(city.root,{...yard,verge,y:lot.y!=null?lot.y:0.03,storeys:st,wealth:1,tier:"rich",lot});
+        const land={...yard,verge,y:lot.y!=null?lot.y:0.03,storeys:st,wealth:1,tier:"rich",lot,estate:!!CBZ.cityEstate.grounds,style:"wall"};
+        CBZ.houseLot.dress(city.root,land);
+        if (land.estate) CBZ.cityEstate.grounds(city.root,land,b,look);
         city.homeLots.push(lot);
       } else {
         lot.chain=style==="casino" ? "royale" : "crown";

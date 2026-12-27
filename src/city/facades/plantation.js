@@ -26,7 +26,7 @@
       spec = spec || {};
       const pk = (s, L) => L[Math.min(L.length - 1, (ctx.hash(s) * L.length) | 0)], P = EK.prof;
       const isle = spec.climate ? spec.climate === "island" : ctx.hash(0x5101) < 0.4, body = spec.body || pk(0x5102, isle ? TROPIC : WALLS), white = spec.trim || 0xe6e2d6, roof = spec.roof || (isle ? 0x9aa5a6 : pk(0x5103, [0x565b60, 0x5e5349])), shut = spec.shut || pk(0x5104, SHUT);
-      const H = EK.house(ctx, { wall: body, roof: roof, win: "sash", frame: white }), W = H.W, D = H.D, FH = H.FH, st = H.st, top = H.top, SK = H.SK, grand = W >= 15.5;
+      const H = EK.house(ctx, { keep: spec && spec.keep, wall: body, roof: roof, win: "sash", frame: white, own: { lay: isle ? "clap" : "stucco", trim: white, rl: isle ? "seam" : "slate" } }), W = H.W, D = H.D, FH = H.FH, st = H.st, top = H.top, SK = H.SK, grand = W >= 15.5;
       const g = spec.gallery || (grand ? 3.0 : Math.max(1.9, Math.min(2.4, W * 0.2))), wrap = spec.wrap != null ? spec.wrap : grand, sw = wrap ? g * 0.82 : 0, deck = 0.14;
       H.set({ low: !grand, reach: { f: g + 0.9, r: sw + 0.8, l: sw + 0.8, b: wrap && spec.back !== false ? sw + 0.8 : 0.7 }, rise: 4 });
       const bays = Math.max(3, Math.round(W / (grand ? 3.0 : 2.7))) | 1;

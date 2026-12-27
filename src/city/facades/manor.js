@@ -26,7 +26,7 @@
       spec = spec || {};
       const pk = (s, L) => L[Math.min(L.length - 1, (ctx.hash(s) * L.length) | 0)], P = EK.prof;
       const kind = spec.walls || (ctx.hash(0x3a01) < 0.4 ? "stone" : "brick"), stone = spec.stone || STONE, lay = kind === "stone" ? "rubble" : "brick", body = spec.body || (kind === "stone" ? pk(0x3a02, RUBBLE) : pk(0x3a03, BRICKS)), roof = spec.roof || pk(0x3a04, SLATE);
-      const H = EK.house(ctx, { wall: body, roof: roof, win: "industrial", frame: LEAD }), W = H.W, D = H.D, FH = H.FH, st = H.st, top = H.top, SK = H.SK;
+      const H = EK.house(ctx, { keep: spec && spec.keep, wall: body, roof: roof, win: "industrial", frame: LEAD, own: { lay: lay, trim: stone, rl: "slate", kind: "gable" } }), W = H.W, D = H.D, FH = H.FH, st = H.st, top = H.top, SK = H.SK;
       const grand = W >= 15.5, oak = 0x4a3a2c;
       H.tint(spec.door || 0x5a3c26, 0x3a281a);
 

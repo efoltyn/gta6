@@ -44,6 +44,62 @@
   if(!C.registerFacade||!C.estateKit||!C.estateKit.house)return;
   const EK=C.estateKit,P=EK.prof,sh=EK.shade,METAL=0x24292c;
 
+  /* THE GROUNDS of a private estate, over what city/house_yard.js laid (its walls, gates, drive, garage room and doors, pool): the
+     garage gets the house's own walls and roof, the front garden is planted by q.garden: "formal" | "yew" | "south" | "modern" | "cottage".
+     p: CBZ.houseLot.plan's result with y; b: the house. One mesh. */
+  C.cityEstate.grounds=function(root,p,b,q){
+    q=q||{};const S=EK.sheet({ground:0}),y0=p.y||0,T0=(C.HOUSE_PARTS&&C.HOUSE_PARTS.palAt(p.x,p.z))||{body:0xd8d2c4,trim:0xe6e0d2,roof:0x55595e},O=T0.own||{lay:"stucco",trim:T0.trim,rl:"slate"},kind=q.garden||"formal",lite=EK.lite;
+    const A=t=>-t,aD=A(p.doorT!=null?p.doorT:p.t),hF=p.a+p.hd/2,fa=p.lotA/2-.35,half=p.lotT/2,dA=A(p.driveAt),dH=p.driveHalf,G=p.garage,seed=Math.round(p.cx*3+p.cz*7),rnd=i=>C.hash01?C.hash01(p.cx+i*1.7,p.cz-i*.9,0x9e1):.5;
+    const solid=(a0,a1,b0,b1,c0,c1)=>{const u=S.world(a0,0,c0),v=S.world(a1,0,c1),r={minX:Math.min(u[0],v[0]),maxX:Math.max(u[0],v[0]),minZ:Math.min(u[2],v[2]),maxZ:Math.max(u[2],v[2]),y0:y0+b0,y1:y0+b1,ref:null,dressing:"garden"};(C.colliders||[]).push(r);cols.push(r);},cols=[];
+    S.low=lite;
+    S.at(p.cx,y0,p.cz,-p.tx,-p.tz,p.nx,p.nz,()=>{
+      // ---- the garage: its room and its doors stand; this is what they wear
+      const R=b&&b._yard&&b._yard.rec;
+      if(G&&R&&R.doors&&R.doors.length){
+        const g0=A(G.t+G.w/2),g1=A(G.t-G.w/2),c1=hF-.3,c0=c1-G.d,h=3.15,e=.07,col=O.col!=null?O.col:T0.body,tr=O.trim,hs=R.doors.map(d=>{const a=(d.x-p.cx)*-p.tx+(d.z-p.cz)*-p.tz;return{t0:a-d.w/2,t1:a+d.w/2,y0:-1,y1:2.22,rev:.1,door:true};}),inn=p.t>G.t?0:1,hx=inn?g1:g0;   // (which end is against the house)
+        S.wall(g0-(inn?e:0),g1+(inn?0:e),-.2,h,hs,c1+e,O.lay,col,{revCol:tr});S.turn(g1+(inn?0:e),(c0+c1)/2,-Math.PI/2,()=>{if(!inn)S.wall(-(c1-c0)/2-e,(c1-c0)/2+e,-.2,h,[],0,O.lay,col);});S.turn(g0-(inn?e:0),(c0+c1)/2,Math.PI/2,()=>{if(inn)S.wall(-(c1-c0)/2-e,(c1-c0)/2+e,-.2,h,[],0,O.lay,col);});S.turn((g0+g1)/2,c0-e,Math.PI,()=>S.wall(-(g1-g0)/2,(g1-g0)/2,-.2,h,[],0,O.lay,col));
+        for(const d of hs)S.surround({t0:d.t0,t1:d.t1,y0:0,y1:2.22},c1+e,.2,.08,tr,{foot:0,key:!O.flat&&kind!=="modern"});
+        for(const x of [g0+.35,(g0+g1)/2,g1-.35])if(!hs.some(d=>x>d.t0-.25&&x<d.t1+.25)){S.box(x-.05,x+.05,1.75,2.05,c1+e,c1+e+.12,"plain",0x1d1f21,"k");}
+        const over=.38,r0=g0+(inn?0:over+.16),r1=g1-(inn?over+.16:0),lid=[[g0,h],[g1,h]];
+        S.poly([[g0-e,h,c1+e],[g1+e,h,c1+e],[g1+e,h,c0-e],[g0-e,h,c0-e]],"seam",sh(T0.roof,.8));
+        if(O.flat){S.box(g0-(inn?.3:0),g1+(inn?0:.3),h,h+.3,c0-.2,c1+.55,"plain",kind==="modern"?T0.body:col);S.box(g0-(inn?.3:0),g1+(inn?0:.3),h+.3,h+.36,c0-.2,c1+.55,"plain",tr);}
+        else if(O.kind==="gable"){const rs=(r1-r0)/2*.8;S.gable(r0,r1,c0-e,c1+e,h,rs,O.rl,T0.roof,{over:over,verge:.32,vergeB:.2,trim:tr,soffit:tr,wallLay:O.gable?O.gable[0]:O.lay,wallCol:O.gable?O.gable[1]:col,wallC:.001,caps:sh(T0.roof,1.15),capLay:O.rl==="tile"?"tile":undefined,capR:O.rl==="tile"?.12:undefined,board:.22});const m=(r0+r1)/2,oy=h+rs*.42;S.sash(m-.38,m+.38,oy-.42,oy+.42,c1+e+.07,{deep:.05,arch:.38,frame:tr,nx:2,ny:2,sill:true,room:false});S.surround({t0:m-.38,t1:m+.38,y0:oy-.42,y1:oy+.42,arch:.38},c1+e,.12,.09,tr,{});}
+        else{S.sweep([[g0-e,c0-e],[g0-e,c1+e],[g1+e,c1+e],[g1+e,c0-e]],h-.3,P.cornice(.3,.18),"plain",tr,{open:true});S.hip(r0,r1,c0-e,c1+e,h,[[-over,.02],[(r1-r0)/2,((r1-r0)/2+over)*(O.rl==="tile"?.42:.6)]],O.rl,T0.roof,{hips:O.rl==="tile"?T0.roof:sh(T0.roof,1.2),capLay:O.rl==="tile"?"tile":undefined,capR:O.rl==="tile"?.12:undefined,soffit:tr,fascia:tr});}
+      }
+      // ---- the garden's two halves, either side of the walk
+      const reach=q.reach||3.6,c0=hF+reach+.55,c1=fa-1.0,GREEN=0x3f5a2e,BOX=0x34502a,walk=1.35,L0=-half+.75,L1=half-.75,halves=[];
+      for(const s of [-1,1]){let lo=s<0?L0:aD+walk,hi=s<0?aD-walk:L1;if(dA>lo-dH&&dA<hi+dH){if(Math.abs(dA-aD)<dH+walk)continue;if(dA>aD)hi=Math.min(hi,dA-dH-.5);else lo=Math.max(lo,dA+dH+.5);}if(hi-lo>1.8)halves.push([lo,hi,s]);}
+      const FL={formal:[0xe8e4dc,0xc86a86],yew:[0xb03a48,0xd9c24a],south:[0x7a5fa0,0xd8773a],cottage:[0xd884a0,0x7088c8],modern:[0xc9b887,0xa8a06a]}[kind];
+      const flowers=(a0,a1,z0,z1,k,cl)=>{const n=Math.max(1,Math.round((a1-a0)/.5)),m=Math.max(1,Math.round((z1-z0)/.5));for(let i=0;i<n;i++)for(let j=0;j<m;j++)S.blob(a0+(a1-a0)*(i+.5)/n+(rnd(i*9+j+k)-.5)*.14,.13,z0+(z1-z0)*(j+.5)/m+(rnd(j*7+i+k)-.5)*.14,.2,.2,(i+j)%3?sh(cl,.85+.3*rnd(i+j*3+k)):GREEN,i*5+j+k,{rough:.45});};
+      const soil=(a0,a1,z0,z1)=>S.box(a0,a1,-.05,.035,z0,z1,"plain",0x40332a,"b");
+      const tree=(a,c,h,r,cl,k)=>{S.rod([a,-.1,c],[a+.1,h*.5,c],.13,8,"wood",0x5c4a3a,.09);for(let i=0;i<3;i++){const t=i*2.1+k;S.rod([a+.08,h*.36,c],[a+Math.cos(t)*r*.6,h*.68,c+Math.sin(t)*r*.6],.06,6,"wood",0x5c4a3a,.03);}for(let i=0;i<6;i++){const t=i*2.4+k,u=i<5?.55:0;S.blob(a+Math.cos(t)*r*u,h*(.66+.11*(i%3)),c+Math.sin(t)*r*u,r*.62,r*.5,sh(cl,.88+.05*i),k*7+i,{rough:.34});}solid(a-.16,a+.16,0,2.4,c-.16,c+.16);};
+      const fountain=(a,c,cl,tile)=>{const w=1.45;S.lathe(a,c,-.05,[[w,0],[w,.42],[w+.1,.44],[w+.1,.56],[w-.18,.56],[w-.18,.3]],24,"plain",cl);S.floor(EK.arc(a,c,w-.16,6.2832,0,24).slice(0,-1).reverse(),.36,"plain",tile||0x2f5a62);S.lathe(a,c,.3,[[.2,0],[.16,.1],[.12,.5],[.2,.62],[.7,.78],[.76,.86],[.66,.86],[.2,.74]],18,"plain",cl);S.lathe(a,c,1.02,[[.1,0],[.08,.3],[.12,.38],[.36,.48],[.38,.53],[.3,.53],[.06,.48],[.05,.7],[.09,.8],[0,.95]],14,"plain",cl);solid(a-w*.75,a+w*.75,0,.5,c-w,c+w);solid(a-w,a+w,0,.5,c-w*.75,c+w*.75);};
+      const frame=(a0,a1,z0,z1,h,w)=>{S.hedge(a0,a1,z0,z0+w,0,h,BOX);S.hedge(a0,a1,z1-w,z1,0,h,BOX);S.hedge(a0,a0+w,z0+w,z1-w,0,h,BOX);S.hedge(a1-w,a1,z0+w,z1-w,0,h,BOX);solid(a0,a1,0,h,z0,z0+w);solid(a0,a1,0,h,z1-w,z1);solid(a0,a0+w,0,h,z0,z1);solid(a1-w,a1,0,h,z0,z1);};
+      if(c1-c0>2)halves.forEach(([lo,hi,s],n)=>{
+        const w=hi-lo,m=(lo+hi)/2,cm=(c0+c1)/2,big=w===Math.max(...halves.map(v=>v[1]-v[0]));
+        if(kind==="modern"){
+          if(big&&w>5){const a0=s<0?hi-Math.min(w-1.6,8.5):lo+.2,a1=s<0?hi-.2:lo+Math.min(w-1.6,8.5),z0=cm-.95,z1=cm+.95;S.box(a0-.3,a1+.3,-.05,.14,z0-.3,z0,"plain",0x2c2f31,"b");S.box(a0-.3,a1+.3,-.05,.14,z1,z1+.3,"plain",0x2c2f31,"b");S.box(a0-.3,a0,-.05,.14,z0,z1,"plain",0x2c2f31,"b");S.box(a1,a1+.3,-.05,.14,z0,z1,"plain",0x2c2f31,"b");S.poly([[a0,.09,z1],[a1,.09,z1],[a1,.09,z0],[a0,.09,z0]],"plain",0x35545c);for(let i=0;i<3;i++)S.box(a0+1+i*1.1,a0+1.8+i*1.1,.05,.17,z0-.1,z1+.1,"slab",0xbdb5a5,"b");}
+          for(let i=0;i<(lite?2:4);i++){const a=lo+w*(.12+.76*rnd(i+n*5)),c=c1-.5-rnd(i*3+n)*.7,r=.28+.4*rnd(i*7+n);S.blob(a,r*.4,c,r,r*.62,0x8d897f,i+n*4,{rough:.3});}
+          const g=Math.round(w/(lite?1.1:.55));for(let i=0;i<g;i++){const a=lo+w*(i+.5)/g,c=c1+.25+(rnd(i+n)-.5)*.3,h=.6+.4*rnd(i*3+n);for(let k=0;k<5;k++){const t=k*1.26+i;S.poly([[a-.05,0,c],[a+.05,0,c],[a+Math.cos(t)*.3,h,c+Math.sin(t)*.25]],"leaf",sh(FL[k%2],.9+.2*rnd(k+i)));S.poly([[a+.05,0,c],[a-.05,0,c],[a+Math.cos(t)*.3,h,c+Math.sin(t)*.25]],"leaf",sh(FL[k%2],.8));}}
+          tree(big?(s<0?lo+1.6:hi-1.6):m,c0+.9,6.2,1.7,0x5d7a3c,n+3);return;
+        }
+        if(kind==="cottage"){
+          soil(lo+.1,hi-.1,c1-.9,c1+.35);flowers(lo+.3,hi-.3,c1-.75,c1+.2,n*31,FL[n%2]);for(let i=0,k=Math.round(w/1.5);i<k;i++)S.blob(lo+w*(i+.5)/k,.42,c0-.1,.62,.52,i%2?0x7d95cf:0xd9a5bd,i+n*9,{rough:.4});if(w>4)tree(m,cm,6.6,2.0,n?0x4f6f38:0x6a7f3d,n+5);return;
+        }
+        // a box parterre: a frame, a cross of beds, something in the middle, a figure at each corner
+        const a0=big&&w>10?(s<0?hi-10:lo):lo+.1,a1=big&&w>10?(s<0?hi:lo+10):hi-.1,W=a1-a0,am=(a0+a1)/2,tight=W<4.2;soil(a0+.1,a1-.1,c0+.1,c1-.1);frame(a0,a1,c0,c1,.42,.34);
+        if(!tight){const r=1.75;for(const x of [-1,1])for(const z of [-1,1]){const u0=x<0?a0+.6:am+r*.55,u1=x<0?am-r*.55:a1-.6,v0=z<0?c0+.55:cm+.35,v1=z<0?cm-.35:c1-.55;if(u1-u0>.6&&v1-v0>.5)flowers(u0,u1,v0,v1,(x+3)*13+(z+3)*5+n,FL[(x*z>0)?0:1]);}
+          if(big){S.floor(EK.arc(am,cm,1.95,6.2832,0,20).slice(0,-1).reverse(),.045,"gravel",0xc2b391);fountain(am,cm,q.stone||0xd6ccb4,kind==="south"?0x2f6f7a:null);}else S.topiary(am,cm,0,2.6,kind==="yew"?"tiers":"cone",BOX,n);}
+        else flowers(a0+.55,a1-.55,c0+.55,c1-.55,n*17,FL[n%2]);
+        for(const x of [a0+.5,a1-.5])for(const z of tight?[c1-.5]:[c0+.5,c1-.5]){if(kind==="south"){S.lathe(x,z,.0,[[.2,0],[.34,.2],[.4,.5],[.3,.72],[.22,.8],[.26,.86],[.18,.86]],12,"plain",0xa86844);S.blob(x,1.05,z,.34,.3,0x6b7f55,x*3+z,{rough:.4});}else S.topiary(x,z,0,kind==="yew"?2.3:1.7,kind==="yew"?"column":"ball",BOX,x+z);}
+      });
+      // the gate end of the walk: a pair of plinths with urns; along the far side a rank of trees
+      if(kind!=="modern"&&kind!=="cottage")for(const s of [-1,1]){const a=aD+s*1.25,c=fa-.75;S.box(a-.26,a+.26,-.1,.72,c-.26,c+.26,"plain",q.stone||0xd6ccb4,"b");S.sweep([[a-.26,c-.26],[a-.26,c+.26],[a+.26,c+.26],[a+.26,c-.26]],.66,P.cap(.1,.05),"plain",q.stone||0xd6ccb4,{closed:true});S.urn(a,c,.76,.62,q.stone||0xd6ccb4,kind==="south"?0x6b7f55:FL[1]);solid(a-.26,a+.26,0,1.2,c-.26,c+.26);}
+      {const far=dA>0?-half+.7:half-.7,z0=hF-p.hd*.55,z1=c0-1.2,n=Math.max(2,Math.round((z1-z0)/2.3));if(Math.abs(far-A(p.t))>p.hw/2+1.35)for(let i=0;i<=n;i++){const c=z0+(z1-z0)*i/n;if(kind==="south")S.cypress(far,c,0,5.6+rnd(i)*1.2,0x3a5330,i+3);else if(kind==="modern"){S.rod([far,0,c],[far+.1,4.4,c],.05,6,"plain",0xd9d6cc,.03);S.blob(far+.05,4.1,c,.6,1.4,0x6f8a48,i+8,{rough:.3});}else if(kind==="yew")S.topiary(far,c,0,3.1,"cone",0x2f4a2b,i);else{S.rod([far,0,c],[far,1.9,c],.07,7,"wood",0x5c4a3a);S.box(far-.5,far+.5,1.7,3.9,c-.95,c+.95,"leaf",sh(GREEN,1.0+.1*rnd(i)));}}}
+    });
+    const m=S.mesh("estate-grounds");if(!m)return null;root.add(m);for(const c of cols)c.ref=m;return m;
+  };
+
   // a stainless cable rail along a plan path
   function cables(S,path,y,h,col){
     S.sweep(path,y+h-.04,[[-.03,0],[.03,0],[.03,.035],[-.03,.035]],"plain",col,{loop:true});
@@ -90,7 +146,7 @@
     /* THE GLASS PAVILION: an upper storey as one white frame, thrown out over the garden front on thin columns, all glass below;
        a blade of stone runs through the house and out over the water */
     pavilion(ctx,q){
-      const white=q.body||0xe2e0da,stone=q.stone||0xb8a68a,wood=q.wood||0x9a6a42,H=EK.house(ctx,{wall:white,roof:0x6e7376,win:"curtain",frame:METAL}),{W,D,FH,st,top,SK}=H,L=W/2,big=W>=15,d=big?3.1:1.9;
+      const white=q.body||0xe2e0da,stone=q.stone||0xb8a68a,wood=q.wood||0x9a6a42,H=EK.house(ctx,{wall:white,roof:0x6e7376,win:"curtain",frame:METAL,own:{lay:"stucco",trim:wood,flat:true}}),{W,D,FH,st,top,SK}=H,L=W/2,big=W>=15,d=big?3.1:1.9;
       H.set({low:!big,reach:{f:d+.7,r:1.2,l:.7,b:big?2.6:1.6},rise:1});
       const s=ctx.hash(0xaf21)<.5?-1:1,sa=s*(L-(big?3.6:2.2));
       for(let k=0;k<st;k++){
@@ -102,7 +158,7 @@
         H.wall(-.25,top+.5,"stucco",white,{rev:METAL});H.each(p=>glazed(H,S,p));
         H.ring(-.25,[[.02,0],[.02,.36]],"plain",0x4a4f52,{});
         for(let k=1;k<st;k++){
-          const y=k*FH+.04,y1=k===st-1?top+.42:(k+1)*FH-.16,r=[-L-.5,L+.5,0,d];
+          const y=k*FH+.02,y1=k===st-1?top+.42:(k+1)*FH-.16,r=[-L-.5,L+.5,0,d];
           slab(H,S,r,y,.4,white,{under:wood,lip:sh(white,1.03),rail:[[r[0]+.5,d-.1],[r[1]-.5,d-.1]]});
           if(k===st-1){S.box(r[0],r[0]+.42,y,y1,0,d,"stucco",white,"bt");S.box(r[1]-.42,r[1],y,y1,0,d,"stucco",white,"bt");H.solid(r[0],r[0]+.42,y,y1,0,d);H.solid(r[1]-.42,r[1],y,y1,0,d);}
         }
@@ -121,7 +177,7 @@
     },
     /* THE OVERLOOK: three decks slid over one another to the view, a stair tower of travertine, a thin roof on slender posts */
     terraces(ctx,q){
-      const white=q.body||0xe6e3dc,trav=q.stone||0xcdbb9b,wood=q.wood||0x8c5d3a,H=EK.house(ctx,{wall:white,roof:0x767a7c,win:"curtain",frame:METAL}),{W,D,FH,st,top,SK}=H,L=W/2,big=W>=15,s=ctx.hash(0xaf22)<.5?-1:1,d0=big?4.2:2.3;
+      const white=q.body||0xe6e3dc,trav=q.stone||0xcdbb9b,wood=q.wood||0x8c5d3a,H=EK.house(ctx,{wall:white,roof:0x767a7c,win:"curtain",frame:METAL,own:{lay:"stucco",trim:wood,flat:true}}),{W,D,FH,st,top,SK}=H,L=W/2,big=W>=15,s=ctx.hash(0xaf22)<.5?-1:1,d0=big?4.2:2.3;
       H.set({low:!big,reach:{f:d0+.6,r:big?2.2:1.2,l:big?2.2:1.2,b:1.6},rise:1});
       const tw=big?3.4:2.2,ta=s*(L-tw/2+.4);
       for(let k=0;k<st;k++){
@@ -132,7 +188,7 @@
       H.paint(S=>{
         H.wall(-.25,top+.45,"stucco",white,{rev:METAL});H.each(p=>glazed(H,S,p));H.ring(-.25,[[.02,0],[.02,.36]],"plain",0x4a4f52,{});
         for(let k=1;k<=st;k++){
-          const roof=k===st,y=roof?top+.55:k*FH+.04,slide=(k%2?1:-1)*s*(big?1.5:.7)*(roof?.4:1),d=roof?d0*.86:k%2?d0:d0*.7,r=[-L-.4+Math.min(0,slide),L+.4+Math.max(0,slide),0,d];if(s>0)r[1]=Math.min(r[1],ta-tw/2);else r[0]=Math.max(r[0],ta+tw/2);
+          const roof=k===st,y=roof?top+.55:k*FH+.02,slide=(k%2?1:-1)*s*(big?1.5:.7)*(roof?.4:1),d=roof?d0*.86:k%2?d0:d0*.7,r=[-L-.4+Math.min(0,slide),L+.4+Math.max(0,slide),0,d];if(s>0)r[1]=Math.min(r[1],ta-tw/2);else r[0]=Math.max(r[0],ta+tw/2);
           slab(H,S,r,y,roof?.3:.42,white,{under:wood,lip:roof?METAL:sh(white,1.03),roof:roof,rail:roof?null:RAIL(r)});
           if(!roof){ // a planter built into the edge, its plants over it
             const p0=s>0?r[0]+.3:r[1]-(big?5:2.8),p1=p0+(big?4.7:2.5);S.box(p0,p1,y,y+.42,d-.78,d-.2,"plain",sh(white,.95),"b");S.box(p0+.05,p1-.05,y+.4,y+.43,d-.73,d-.25,"plain",0x3c3026);if(!EK.lite)spill(S,p0+.1,p1-.1,d-.4,y+.52,k*31);}
@@ -151,7 +207,7 @@
     },
     /* COPPER FALLS: fieldstone piers, ribbons of casement between them, balconies held out over nothing, low copper hips over all */
     prairie(ctx,q){
-      const rock=q.stone||0xa8977c,plaster=q.body||0xd8caa8,cop=q.roof||0x6f8f80,wood=q.wood||0x6e4a30,H=EK.house(ctx,{wall:plaster,roof:cop,win:"curtain",frame:0x4a3526}),{W,D,FH,st,top,SK}=H,L=W/2,big=W>=15,s=ctx.hash(0xaf23)<.5?-1:1,d=big?3.4:1.9,ov=big?1.9:1.1;
+      const rock=q.stone||0xa8977c,plaster=q.body||0xd8caa8,cop=q.roof||0x6f8f80,wood=q.wood||0x6e4a30,H=EK.house(ctx,{wall:plaster,roof:cop,win:"curtain",frame:0x4a3526,own:{lay:"rubble",col:rock,trim:wood,rl:"seam"}}),{W,D,FH,st,top,SK}=H,L=W/2,big=W>=15,s=ctx.hash(0xaf23)<.5?-1:1,d=big?3.4:1.9,ov=big?1.9:1.1;
       H.set({low:!big,reach:{f:Math.max(d+.6,ov+.2),r:ov+.2,l:ov+.2,b:ov+.2},rise:2.6});
       const pierX=big?[-L+.7,-L*.34,L*.34,L-.7]:[-L+.6,L-.6],hit=(a,w)=>pierX.some(x=>Math.abs(x-a)<w/2+.55);
       for(let k=0;k<st;k++){
@@ -169,7 +225,7 @@
         for(const x of pierX){S.box(x-.55,x+.55,-.25,top+.1,0,.62,"rubble",rock,"bk");S.box(x-.62,x+.62,FH*st-.55,FH*st-.4,0,.68,"plain",sh(rock,1.2),"k");H.solid(x-.55,x+.55,-.2,top,0,.62);}
         // the balconies: plastered parapets, one above the other and not in line
         for(let k=1;k<st;k++){
-          const e=k%2?1:.62,x0=s*(k%2?0:L*.12)-(L-.2)*e,x1=s*(k%2?0:L*.12)+(L-.2)*e,dd=k%2?d:d*.72,y=k*FH+.02;
+          const e=k%2?1:.62,x0=s*(k%2?0:L*.12)-(L-.2)*e,x1=s*(k%2?0:L*.12)+(L-.2)*e,dd=k%2?d:d*.72,y=k*FH+.01;
           S.box(x0,x1,y-.36,y,0,dd,"plain",plaster,"bk");S.poly([[x0,y-.36,0],[x1,y-.36,0],[x1,y-.36,dd],[x0,y-.36,dd]],"boards",wood);S.poly([[x0,y+.01,dd],[x1,y+.01,dd],[x1,y+.01,0],[x0,y+.01,0]],"flags",0xb0a48e);H.plat(x0,x1,0,dd,y+.01);
           const R=[[x0,0],[x0,dd],[x1,dd],[x1,0]];S.sweep(R,y-.36,[[0,0],[0,1.16],[.05,1.17],[.05,1.27],[-.29,1.27],[-.29,1.17],[-.24,1.16],[-.24,.36]],"stucco",plaster,{open:false});S.sweep(R,y+.8,[[.012,0],[.055,0],[.055,.11],[.012,.11]],"plain",sh(plaster,1.08),{open:true});
           for(const c of [[x0,x1,dd-.24,dd],[x0,x0+.24,0,dd],[x1-.24,x1,0,dd]])H.solid(c[0],c[1],y,y+.9,c[2],c[3]);
@@ -187,7 +243,7 @@
     },
     /* SLATE HOUSE: two sharp gabled barns side by side, slate from the ground to the ridge, their street ends all glass; cedar between */
     barns(ctx,q){
-      const slate=q.body||0x575e66,wood=q.wood||0xa5764a,H=EK.house(ctx,{wall:slate,roof:slate,win:"curtain",frame:METAL}),{W,D,FH,st,top,SK}=H,L=W/2,big=W>=15,d=big?1.5:.7,bw=big?W*.36:W*.5-1.35;
+      const slate=q.body||0x575e66,wood=q.wood||0xa5764a,H=EK.house(ctx,{wall:slate,roof:slate,win:"curtain",frame:METAL,own:{lay:"slate",trim:wood,rl:"slate",kind:"gable"}}),{W,D,FH,st,top,SK}=H,L=W/2,big=W>=15,d=big?1.5:.7,bw=big?W*.36:W*.5-1.35;
       H.set({low:!big,reach:{f:d+1.6,r:.4,l:.4,b:.4},rise:4});
       const xa=[-(L-bw/2),L-bw/2],rise=bw/2*1.3;
       for(let k=0;k<st;k++){
@@ -214,7 +270,8 @@
         }
         // between them: cedar, a flat steel roof, the way in under it
         const m0=xa[0]+bw/2,m1=xa[1]-bw/2;S.wall(m0,m1,FH-.1,plate+.35,H.holes("f"),SK+.05,"boards",wood,{rot:true,revCol:METAL});S.box(m0,m1,plate+.3,plate+.5,-D-SK,d+.1,"plain",METAL,"b");S.poly([[m0,plate+.3,-.1],[m1,plate+.3,-.1],[m1,plate+.3,d+.1],[m0,plate+.3,d+.1]],"boards",wood);
-        entry(H,S,wood,Math.min(1.9,(m1-m0)/2-.1),{y:Math.min(2.6,FH-.3)});
+        if(st>1){const r=[m0+.02,m1-.02,0,d+.05];slab(H,S,r,FH+.02,.26,0x5a5f61,{under:wood,lip:METAL,rail:[[r[0],d-.05],[r[1],d-.05]]});H.solid(r[0],r[1],FH,FH+1,d-.1,d+.02);}
+        entry(H,S,wood,Math.min(1.9,(m1-m0)/2-.1),{y:Math.min(2.6,FH-.3),canopy:st<2});
       });
     }
   };
