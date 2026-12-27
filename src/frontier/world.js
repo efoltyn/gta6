@@ -403,9 +403,9 @@
       if(raw){WHITE=north*(1-.45*stand);col.lerp(P.sc.copy(P.dry).lerp(P.conifer,.25+.45*stand),.72*north);}
       else{P.sc.copy(P.winter).lerp(P.winterShade,.35-.35*n).lerp(P.conifer,stand*.72);col.lerp(P.sc,north);}
     }
-    // the ground a town has worn round itself (towns.js `earth`: slag, trodden snow)
+    // the ground a town has worn round itself (towns.js `earth`: slag). In the snow country it lies under trodden snow, with holes
     const own=F.earthAt?F.earthAt(x,z):null;
-    if(own){const k=own.k*(.82+.3*n);col.lerp(P.sc.setHex(own.hex).multiplyScalar(.9+.22*n),k);WHITE*=1-min(1,k);}
+    if(own){const k=own.k*(.82+.3*n);col.lerp(P.sc.setHex(own.hex).multiplyScalar(.9+.22*n),k);WHITE*=1-min(1,k)*(1-.7*north);}
     // the mountain: flank, treeline, rock, snow
     const m=smooth((y-18)/50)*(1-dry*(1-north));                                                        // (a dune of sixty metres is no mountain)
     if(m>0){
