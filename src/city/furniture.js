@@ -786,7 +786,7 @@ const hi = function (fwd, w, up) { return [fwd, w, up - lh, { x: (up + lh) / 2 -
       for (let a = -1; a <= 1; a += 2) p.put(a * (W / 2 - 0.014), 0.24, 0, 0.028, metal ? 0.05 : 0.15, L - 0.03, RC, Object.assign({ round: 0.008 }, RO));
       p.put(0, 0.24, -(L / 2 - 0.014), W, metal ? 0.05 : 0.15, 0.028, RC, Object.assign({ round: 0.008 }, RO));
     } else p.put(0, 0, 0, W, 0.32, L, frame, { solid: true, band: seatBand(0.55) });
-    const top = p.put(0, 0.32, 0, W - (D ? 0.08 : 0.08), 0.23, L - (D ? 0.09 : 0.10), linen, D ? cl({ soft: 0.05, crown: 0.006 }) : null);   // mattress → 0.55
+    const top = p.put(0, 0.32, 0, W - (D ? 0.08 : 0.08), 0.23, L - (D ? 0.09 : 0.10), linen, D ? cl({ round: 0.05 }) : null);   // mattress → 0.55
     if (D) {
       // THE DUVET DRAPES: over the mattress and down its sides and foot to just
       // above the rails. Its top is 0.61 (the lying solve reads the mattress).
@@ -955,17 +955,14 @@ const hi = function (fwd, w, up) { return [fwd, w, up - lh, { x: (up + lh) / 2 -
   // a front in a frame: the slab at `fwd`, stiles and rails standing 5 mm off it (one shaker door or drawer), a pull on it
   function front(p, lat, up, fwd, w, h, col, sgn, pull, hw) {
     const D = shapesOn(), g = 0.0015;
-    p.put(lat, up + g, fwd + sgn * 0.008, w - 2 * g, h - 2 * g, 0.016, col, wd({ round: 0.002 }));
-    if (D && h > 0.2 && w > 0.2) {
-      const s = Math.min(0.06, w * 0.2), f = fwd + sgn * 0.0195;
-      for (let a = -1; a <= 1; a += 2) { p.put(lat + a * (w / 2 - s / 2 - g), up + g, f, s, h - 2 * g, 0.007, col, wd({ round: 0.002 })); p.put(lat, a > 0 ? up + h - s - g : up + g, f, w - 2 * s, s, 0.007, col, wd({ round: 0.002 })); }
-    }
+    if (D && h > 0.2 && w > 0.2) { const G = FK.panel(w - 2 * g, h - 2 * g, 0.023, { rail: Math.min(0.06, w * 0.2), deep: 0.007, bev: 0.002 }); p.geo(lat, up + h / 2, fwd, sgn < 0 ? FK.quarter(G, 2) : G, col, wd()); }
+    else p.put(lat, up + g, fwd + sgn * 0.008, w - 2 * g, h - 2 * g, 0.016, col, wd({ round: 0.002 }));
     const F0 = fwd + sgn * (h > 0.2 ? 0.023 : 0.016), H = hw != null ? hw : P.shelf;
     if (pull === "knob") p.put(lat, up + h / 2 - 0.014, F0 + sgn * 0.012, 0.028, 0.028, 0.024, H, D ? { soft: 0.011, crown: 0.002 } : null);
     else if (pull && pull.bar) {
       const v = pull.v, l = pull.bar, a = pull.lat || 0, u = pull.up != null ? pull.up : up + h / 2;
       p.put(lat + a, v ? u - l / 2 : u - 0.005, F0 + sgn * 0.026, v ? 0.011 : l, v ? l : 0.011, 0.011, H, D ? { round: 0.0045 } : null);
-      for (let e = -1; e <= 1; e += 2) p.put(lat + a + (v ? 0 : e * (l / 2 - 0.02)), v ? u + e * (l / 2 - 0.02) - 0.004 : u - 0.004, F0 + sgn * 0.011, 0.008, 0.008, 0.024, H);
+      if (!FK.low) for (let e = -1; e <= 1; e += 2) p.put(lat + a + (v ? 0 : e * (l / 2 - 0.02)), v ? u + e * (l / 2 - 0.02) - 0.004 : u - 0.004, F0 + sgn * 0.011, 0.008, 0.008, 0.024, H);
     } else if (pull === "cup") p.put(lat, up + h / 2 - 0.012, F0 + sgn * 0.011, 0.085, 0.026, 0.022, H, D ? { round: 0.01 } : null);
   }
 
@@ -1303,12 +1300,13 @@ const hi = function (fwd, w, up) { return [fwd, w, up - lh, { x: (up + lh) / 2 -
       dir = norm(dir); let side = cross(dir, [0, 1, 0]); side = Math.hypot(side[0], side[1], side[2]) < 0.05 ? [1, 0, 0] : norm(side); const up = cross(side, dir), W = L * 0.34;
       const pt = function (t, w, h) { return [o[0] + dir[0] * t * L + side[0] * w + up[0] * h, o[1] + dir[1] * t * L + side[1] * w + up[1] * h - 0.5 * L * t * t, o[2] + dir[2] * t * L + side[2] * w + up[2] * h]; };
       const mid = pt(0.55, 0, -0.02), tip = pt(1, 0, 0), l = pt(0.58, -W, 0.02), r = pt(0.58, W, 0.02), n = norm([mid[0] - heart[0], (mid[1] - heart[1]) * 0.8 + 0.3, mid[2] - heart[2]]);
+      if (!det() || FK.low) { put(leaf, o, l, tip, r, n); put(leaf, o, r, tip, l, n); return; }
       put(leaf, o, l, tip, mid, n); put(leaf, o, mid, tip, r, n); put(leaf, o, mid, tip, l, n); put(leaf, o, r, tip, mid, n);
     };
     const S = [[0, 0, 0], [0.02 * (rnd(1) - 0.5), 0.5, 0.03 * (rnd(2) - 0.5)], [0.09 * (rnd(3) - 0.5), 1.0, 0.09 * (rnd(4) - 0.5)], [0.1 * (rnd(5) - 0.5), 1.46, 0.1 * (rnd(6) - 0.5)]], R = [0.021, 0.017, 0.012, 0.006];
     for (let i = 0; i < 3; i++) bar(S[i], S[i + 1], R[i], R[i + 1], 5);
     const stem = function (y) { const i = y < 0.5 ? 0 : y < 1.0 ? 1 : 2; return lerp(S[i], S[i + 1], (y - S[i][1]) / (S[i + 1][1] - S[i][1])); };
-    const nl = det() ? 6 : 4;
+    const nl = det() && !(FK && FK.low) ? 5 : 4;
     for (let k = 0; k < 12; k++) {
       const y = 0.46 + k * 0.085, a = k * 2.39996 + rnd(20 + k) * 0.5, len = 0.1 + 0.2 * Math.sin(Math.PI * Math.min(1, (y - 0.25) / 1.4)) + 0.05 * rnd(30 + k), o = stem(y);
       const e = [o[0] + Math.cos(a) * len, y + 0.12 + 0.12 * rnd(40 + k), o[2] + Math.sin(a) * len]; bar(o, e, 0.008, 0.004, 3);
@@ -1413,16 +1411,16 @@ const hi = function (fwd, w, up) { return [fwd, w, up - lh, { x: (up + lh) / 2 -
     }
     if (small) {
       const bc = opts.body != null ? opts.body : [0x6f8791, 0xc9bda8, 0x8a5a44, 0x4c5a4c, 0xb08d4e][Math.floor(r * 5)];
-      p.put(0, 0, 0, 0.13, 0.016, 0.13, metal, { cyl: 0.94 }); p.put(0, 0.014, 0, 0.15, H - sh - 0.05, 0.15, bc, { lathe: r < 0.6 ? "jar" : "vase" }); p.put(0, H - sh - 0.05, 0, 0.018, 0.09, 0.018, metal, { cyl: 1 });
+      p.put(0, 0, 0, 0.13, 0.016, 0.13, metal, { cyl: 0.94 }); p.put(0, 0.014, 0, 0.15, H - sh - 0.05, 0.15, bc, { lathe: r < 0.6 ? "jar" : "vase", seg: FK.low ? 8 : 11 }); p.put(0, H - sh - 0.05, 0, 0.018, 0.09, 0.018, metal, { cyl: 1 });
     } else {
       p.put(0, 0, 0, 0.28, 0.026, 0.28, metal, { lathe: "disc", seg: 18 });
       p.put(0, 0.022, 0, 0.02, H - sh + 0.03, 0.02, metal, { cyl: 1 });
       p.put(0, 0.022, 0, 0.045, 0.05, 0.045, metal, { cyl: 0.5 });
     }
     // the shade (cloth with light behind it), the bulb in it
-    top = p.put(0, H - sh, 0, sw, sh, sw, cloth, { emissive: P.lamp, ei: Math.min(0.33, ei * 0.5), lathe: st === "bell" ? "bell" : "drum", seg: 20 });
-    p.put(0, H - sh + 0.05, 0, 0.055, 0.075, 0.055, 0xfff0cf, Object.assign({ lathe: "knob" }, bulb));
-    p.put(0, H - sh + 0.02, 0, sw * 0.86, 0.003, sw * 0.86, 0xffe6b8, Object.assign({ cyl: 1, seg: 16 }, bulb));
+    top = p.put(0, H - sh, 0, sw, sh, sw, cloth, { emissive: P.lamp, ei: Math.min(0.33, ei * 0.5), lathe: st === "bell" ? "bell" : "drum", seg: 18 });
+    if (!FK.low) p.put(0, H - sh + 0.05, 0, 0.055, 0.075, 0.055, 0xfff0cf, Object.assign({ lathe: "knob" }, bulb));
+    p.put(0, H - sh + 0.02, 0, sw * 0.86, 0.003, sw * 0.86, 0xffe6b8, Object.assign({ cyl: 1, seg: FK.low ? 8 : 14 }, bulb));
     return p.done(sw, sw, H, top);
   };
 

@@ -940,9 +940,10 @@
       return false;
     }
     function inCore(x0, x1, z0, z1) { return hits(SHAFTS, x0, x1, z0, z1) || hits(MOUTHS, x0, x1, z0, z1); }
+    const FULL = [];                 // the square bodies nothing is seen through: x0 x1 y0 y1 z0 z1 (seenOnly)
     function bucket(key) {
       let k = buckets[key];
-      if (!k) k = buckets[key] = { key: key, pos: [], nor: [], col: [], uv: [], idx: [], tex: key !== "flat" && key !== "set" && key !== "glow" && key !== "glass" };
+      if (!k) k = buckets[key] = { key: key, pos: [], nor: [], col: [], uv: [], idx: [], full: key === "glass" || key === "glow" || key === "set" ? null : FULL, tex: key !== "flat" && key !== "set" && key !== "glow" && key !== "glass" };
       return k;
     }
     // WHAT STANDS IN THE ROOM'S LIGHT: every body drawn here, and what others stood on this floor (B.shade: a counter, a run of
@@ -978,6 +979,7 @@
       const bk = bucket(key);
       const hw = w / 2, hh = h / 2, hd = d / 2;
       if (!o.glow && !o.glass) shade(x - rx, x + rx, y - hh, y + hh, z - rz, z + rz, yaw ? 0.75 : 1);
+      if (bk.full && o.faces == null && Math.min(w, h, d) > 0.007 && Math.abs(Math.sin(2 * yaw)) < 0.002) bk.full.push(x - rx, x + rx, y - hh, y + hh, z - rz, z + rz);
       later.push(function () {
       const c = paint(color == null ? 0xffffff : color);
       const sc = bk.tex ? (o.uv || TEX_SCALE[key] || 2) : 1;
@@ -999,7 +1001,7 @@
         const cxp = x + lcx * cy + lcz * sy, cyp = y + ny * hh, czp = z - lcx * sy + lcz * cy;
         const base = bk.pos.length / 3;
         // (light and shade are laid at the corners: a wall or a counter is cut into cells for them to lie on)
-        const us = cuts(uh, false), vs = cuts(vh, !ny && vh > 0.7), nu = us.length;
+        const thin = Math.min(uh, vh) < THIN, us = thin ? CUT1 : cuts(uh, false), vs = thin ? CUT1 : cuts(vh, !ny && vh > 0.7), nu = us.length;      // (a board's edge, a casing: not)
         for (let b2 = 0; b2 < vs.length; b2++) for (let a = 0; a < nu; a++) {
           const su = us[a], sv = vs[b2];
           const px = cxp + ux * su * uh + vx * sv * vh;
@@ -1819,6 +1821,51 @@
       return CBZ.clock.hang(Object.assign({ group: FG, x: x, y: y, z: z, yaw: yaw || 0 }, o || {}));
     };
 
+    /* What nobody in the floor's rooms can see is not kept: a face that looks straight down from under the knee (not over a stair's hole,
+       where one comes up from below), one that looks into the wall it stands against (B.rooms: where the walls are), and one that
+       lies on a square body or stands in it: the foot of a cup, the back of a drawer's front, a shelf's ends. */
+    let fullAt = null;
+    function inFull(x0, x1, y0, y1, z0, z1) {
+      if (!fullAt) {
+        fullAt = new Map();
+        for (let i = 0; i < FULL.length; i += 6) for (let a = Math.floor(FULL[i] * 2); a <= Math.floor(FULL[i + 1] * 2); a++) for (let c = Math.floor(FULL[i + 4] * 2); c <= Math.floor(FULL[i + 5] * 2); c++) { const k = a * 4096 + c, L = fullAt.get(k); if (L) L.push(i); else fullAt.set(k, [i]); }
+      }
+      const L = fullAt.get(Math.floor((x0 + x1)) * 4096 + Math.floor((z0 + z1))); if (!L) return false;
+      for (let j = 0; j < L.length; j++) { const i = L[j]; if (FULL[i + 2] <= y0 && FULL[i + 3] >= y1 && FULL[i] <= x0 && FULL[i + 1] >= x1 && FULL[i + 4] <= z0 && FULL[i + 5] >= z1) return true; }
+      return false;
+    }
+    function* seenOnly(bk, ms) {
+      const P = bk.pos, I = bk.idx, small = !!CBZ.isMobileDevice, low = fy + (small ? 1 : 0.76), out = [], R = B.rooms, W = small ? 0.3 : 0.07;      // (nobody stands within 0.3 m of a wall; only the big screen's curtains have backs)
+      let last = null, t0 = performance.now();
+      for (let i = 0; i < I.length; i += 3) {
+        if (i % 6000 === 5997 && performance.now() - t0 > ms) { yield; t0 = performance.now(); }
+        const a = I[i] * 3, b = I[i + 1] * 3, c = I[i + 2] * 3, x = P[a], y = P[a + 1], z = P[a + 2];
+        const ux = P[b] - x, uy = P[b + 1] - y, uz = P[b + 2] - z, vx = P[c] - x, vy = P[c + 1] - y, vz = P[c + 2] - z;
+        const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = Math.hypot(nx, ny, nz) * 0.95; if (l < 1e-12) continue;
+        if (ny < -l) { if (y < low && P[b + 1] < low && P[c + 1] < low && !hits(HOLES, x - 0.1, x + 0.1, z - 0.1, z + 0.1)) continue; }
+        else if (R.length && (nx > l || nx < -l || nz > l || nz < -l)) {
+          const mx = (x + P[b] + P[c]) / 3, mz = (z + P[b + 2] + P[c + 2]) / 3, on = function (r) { return mx > r.x0 && mx < r.x1 && mz > r.z0 && mz < r.z1; };
+          if (!last || !on(last)) last = R.find(on) || null;
+          if (last && (nx > l && last.x1 - mx < W || nx < -l && mx - last.x0 < W || nz > l && last.z1 - mz < W || nz < -l && mz - last.z0 < W)) continue;
+        }
+        if (nx > l || nx < -l || ny > l || ny < -l || nz > l || nz < -l) {
+          const ax = nx > l ? 0.005 : nx < -l ? -0.005 : 0, ay = ny > l ? 0.005 : ny < -l ? -0.005 : 0, az = nz > l ? 0.005 : nz < -l ? -0.005 : 0, e = 0.002;
+          if (inFull(Math.min(x, P[b], P[c]) + ax + e, Math.max(x, P[b], P[c]) + ax - e, Math.min(y, P[b + 1], P[c + 1]) + ay + e, Math.max(y, P[b + 1], P[c + 1]) + ay - e, Math.min(z, P[b + 2], P[c + 2]) + az + e, Math.max(z, P[b + 2], P[c + 2]) + az - e)) continue;
+        }
+        out.push(I[i], I[i + 1], I[i + 2]);
+      }
+      if (out.length === I.length) return;
+      const n = P.length / 3, to = new Int32Array(n).fill(-1); let m = 0;
+      for (let i = 0; i < out.length; i++) { const v = out[i]; if (to[v] < 0) to[v] = -2; }
+      for (let v = 0; v < n; v++) if (to[v] === -2) {
+        for (let k = 0; k < 3; k++) { P[m * 3 + k] = P[v * 3 + k]; bk.nor[m * 3 + k] = bk.nor[v * 3 + k]; bk.col[m * 3 + k] = bk.col[v * 3 + k]; }
+        if (bk.tex) { bk.uv[m * 2] = bk.uv[v * 2]; bk.uv[m * 2 + 1] = bk.uv[v * 2 + 1]; }
+        to[v] = m++;
+      }
+      P.length = bk.nor.length = bk.col.length = m * 3; if (bk.tex) bk.uv.length = m * 2;
+      for (let i = 0; i < out.length; i++) out[i] = to[out[i]];
+      bk.idx = out;
+    }
     /* ---- FINISH: corners, light, meshes; in steps ----
        What the plan put on the list is made (`later`), each material's corners are lit and packed, and its mesh stands, without
        being drawn, in the floor's group; then the group goes into the house, with its walls and whoever works there. It
@@ -1846,6 +1893,8 @@
       for (const key in buckets) {
         const bk = buckets[key];
         if (!bk.idx.length) continue;
+        if (key !== "shade" && key !== "screen") yield* seenOnly(bk, ms);
+        if (!bk.idx.length) { buckets[key] = null; continue; }
         if (long()) { yield; t0 = performance.now(); }
         const n = bk.pos.length / 3, big = n > 65535;
         const pos = new Float32Array(bk.pos), nor = new Float32Array(bk.nor), col = new Float32Array(bk.col), uv = bk.tex ? new Float32Array(bk.uv) : null, idx = big ? new Uint32Array(bk.idx) : new Uint16Array(bk.idx);
@@ -2058,7 +2107,7 @@
     out.push(1);
     return (CUTS[k] = out);
   }
-  const CUT1 = [-1, 1];
+  const CUT1 = [-1, 1], THIN = CBZ.isMobileDevice ? 0.06 : 0.03;
   // (the corners from..to of one mesh)
   function bake(pos, nor, col, from, to, grid, fy, ceil, amb, occ) {
     for (let v = from; v < to; v++) {

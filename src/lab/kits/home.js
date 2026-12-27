@@ -50,6 +50,7 @@ CBZ.lab.kit("home", {
     if (!night) { const f = new THREE.DirectionalLight(0x8a7f68, 0.34); f.position.set(at[0] - 30, -34, at[1] - 22); f.target.position.set(at[0], 6, at[1]); W.scene.add(f, f.target); f.target.updateMatrixWorld(true); }
     CBZ.nightAmount = night ? 1 : 0;
     if (CBZ.player && CBZ.player.pos) CBZ.player.pos.set(at[0], plan.floors[0].y, at[1]);      // (the fit-out frees a house nobody is near)
+    if (CBZ.camera) { CBZ.camera.position.set(at[0], plan.floors[0].y + 1.6, at[1]); CBZ.camera.updateMatrixWorld(true); }      // (and loose chairs are not drawn 65 m from the eye: the stage's stands at the origin)
     W.scene.background = new THREE.Color(night ? 0x0b0f1a : 0xb9cfe2);
     if (CBZ.renderer) CBZ.renderer.toneMappingExposure = 1.16 * (night ? 0.7 : 0.94);
   },
