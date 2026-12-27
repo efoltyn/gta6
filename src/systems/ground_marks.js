@@ -239,6 +239,7 @@ varying vec4 vMk;                // the picture's u v, its layer, the depth in m
 varying vec4 vMs;                // metres to one picture along and across, how much of it all is left, the bank
 varying vec4 vMw;                // what the wind left of the depth: here, of the rim; the stuff; mirrored or not
 varying vec3 vMN, vMT, vViewPosition;
+varying vec2 vMh;               // how high the dunes stand to the east and to the west, tangents
 #include <common>
 #include <fog_pars_vertex>
 #include <shadowmap_pars_vertex>
@@ -247,7 +248,7 @@ void main() {
   vec3 ring = id < ${BASE[1]}.0 ? vec3( 0.0, ${RING[0]}.0, uHead.x ) : id < ${BASE[2]}.0 ? vec3( ${BASE[1]}.0, ${RING[1]}.0, uHead.y ) : vec3( ${BASE[2]}.0, ${RING[2]}.0, uHead.z );
   float old = mod( ring.z - 1.0 - ( id - ring.x ) + ring.y, ring.y ) / ring.y;
   float pk = iD.x, lay = mod( pk, 32.0 ), cls = mod( floor( pk / 32.0 ), 8.0 ), q0 = mod( floor( pk / 256.0 ), 256.0 ) / 255.0, q1 = floor( pk / 65536.0 ) / 255.0;
-  float age = uClock.x - iD.z, per = uPer[ int( lay + 0.5 ) ];
+  float hz = floor( iD.y / 32.0 ), age = uClock.x - iD.z, per = uPer[ int( lay + 0.5 ) ];
   vec4 E = s < 0.5 ? iA : iB; float yaw = s < 0.5 ? iC.x : iC.y, tilt = s < 0.5 ? iC.z : iC.w, mir = E.w < 0.0 ? -1.0 : 1.0, aw = abs( E.w ), hw = floor( aw ) * 1e-4, lean = fract( aw ) * 2.02 - 1.01;
   vec3 side = vec3( cos( yaw ), tilt, -sin( yaw ) ), way = iB.xyz - iA.xyz; float len = max( length( way ), 1e-3 );
   vec3 transformed = E.xyz + side * hw * t;
@@ -265,7 +266,8 @@ void main() {
   vec3 along = way / len, up3 = cross( along, side ); up3 *= up3.y < 0.0 ? -1.0 : 1.0; up3 = normalize( up3 );
   vec3 fwd = normalize( vec3( sin( yaw ), way.y / len, cos( yaw ) ) );
   vMN = ( viewMatrix * vec4( up3, 0.0 ) ).xyz; vMT = ( viewMatrix * vec4( fwd, 0.0 ) ).xyz;
-  vMk = vec4( per > 0.0 ? ( iD.y + s * len ) / per : s, 0.5 + 0.5 * t * mir, lay, dep );
+  vMk = vec4( per > 0.0 ? ( iD.y - hz * 32.0 + s * len ) / per : s, 0.5 + 0.5 * t * mir, lay, dep );
+  vMh = vec2( floor( hz / 32.0 ), mod( hz, 32.0 ) ) / 31.0;
   vMs = vec4( per > 0.0 ? per : len, hw * 2.0, keep, lean );
   vMw = vec4( left, lip, cls, mir );
   vViewPosition = -mvPosition.xyz;
@@ -283,18 +285,19 @@ void main() {
 uniform highp sampler2DArray uRelief;
 varying vec4 vMk, vMs, vMw;
 varying vec3 vMN, vMT, vViewPosition;
+varying vec2 vMh;
 #include <common>
 #include <packing>
 #include <fog_pars_fragment>
 #include <bsdfs>
 #include <lights_pars_begin>
 #include <shadowmap_pars_fragment>
-struct MarkMaterial { vec3 n1; vec3 sun; float self; vec3 diffuseColor; };        // (diffuseColor: core/renderer.js asks it for the lamps)
+struct MarkMaterial { vec3 n1; vec3 sun; float self; float over; vec3 diffuseColor; };        // (diffuseColor: core/renderer.js asks it for the lamps)
 // every light twice over: on the ground as it was (directDiffuse), on the ground as it is (directSpecular)
 void RE_Direct_Mark( const in IncidentLight dl, const in vec3 gp, const in vec3 gn, const in vec3 gv, const in vec3 gc, const in MarkMaterial m, inout ReflectedLight r ) {
-  float c0 = dot( gn, dl.direction ), c1 = dot( m.n1, dl.direction );
-  r.directDiffuse += max( c0, 0.0 ) * dl.color;
-  r.directSpecular += max( c1, 0.0 ) * smoothstep( -0.03, 0.05, c0 ) * ( dot( dl.direction, m.sun ) > 0.9995 ? m.self : 1.0 ) * dl.color;
+  float c0 = dot( gn, dl.direction ), c1 = dot( m.n1, dl.direction ); bool isSun = dot( dl.direction, m.sun ) > 0.9995; vec3 lit = isSun ? dl.color * m.over : dl.color;
+  r.directDiffuse += max( c0, 0.0 ) * lit;
+  r.directSpecular += max( c1, 0.0 ) * smoothstep( -0.03, 0.05, c0 ) * ( isSun ? m.self : 1.0 ) * lit;
 }
 void RE_IndirectDiffuse_Mark( const in vec3 irr, const in vec3 gp, const in vec3 gn, const in vec3 gv, const in vec3 gc, const in MarkMaterial m, inout ReflectedLight r ) { r.indirectDiffuse += irr; }
 #define RE_Direct RE_Direct_Mark
@@ -321,8 +324,8 @@ void main() {
   vec2 sl = r1.rg * ${STEEP}.0 * kk * dep / dim * flip; float m = length( sl ), top = snow > 0.5 ? 2.5 : cls < 0.5 ? 0.67 : 1.2;
   sl /= max( 1.0, m / top );
   vec3 normal = N, nonPerturbedNormal = N;                      // (what the game's own light chunks ask for)
-  vec3 alb = snow > 0.5 ? vec3( 0.87, 0.89, 0.91 ) : cls < 0.5 ? vec3( 0.60, 0.33, 0.14 ) : cls < 2.5 ? vec3( 0.20, 0.15, 0.10 ) : vec3( 0.07 );
-  MarkMaterial material; material.diffuseColor = alb; material.n1 = normalize( N - T * sl.x - B * sl.y ); material.self = 1.0; material.sun = vec3( 0.0 );
+  vec3 alb = snow > 0.5 ? vec3( 0.87, 0.89, 0.91 ) : cls < 0.5 ? vec3( 0.45, 0.28, 0.15 ) : cls < 2.5 ? vec3( 0.20, 0.15, 0.10 ) : vec3( 0.07 );
+  MarkMaterial material; material.diffuseColor = alb; material.n1 = normalize( N - T * sl.x - B * sl.y ); material.self = 1.0; material.over = 1.0; material.sun = vec3( 0.0 );
   vec2 far2 = vec2( 0.0 );
   #if NUM_DIR_LIGHTS > 0
   {
@@ -335,6 +338,9 @@ void main() {
     float over = max( ( ha - hm ) / ( reach * 0.36 ), ( hb - hm ) / reach );
     material.self = 1.0 - ( snow > 0.5 ? 0.80 : 0.94 ) * smoothstep( -0.04, 0.10 + 0.22 * tanE, over - tanE );
     far2 = to / max( tanE, 0.14 );
+    // behind a dune the evening sun is gone from the ground (world/sand_look.js cbzDuneShade, the same line), and from what is in it
+    vec3 Lw = inverseTransformDirection( L, viewMatrix ); float hor = Lw.x > 0.0 ? vMh.x : vMh.y;
+    if ( hor > 0.0 ) material.over = smoothstep( -0.035, 0.03, Lw.y / max( length( Lw.xz ), 0.001 ) - hor );
   }
   #endif
   ReflectedLight reflectedLight = ReflectedLight( vec3( 0.0 ), vec3( 0.0 ), vec3( 0.0 ), vec3( 0.0 ) );
@@ -433,8 +439,18 @@ void main() {
   const q8 = (d) => min(255, Math.round(Math.sqrt(max(0, d) * 2) * 255));
   const edge = (hw, lean, mir) => (floor(min(3, hw) * 1e4) + min(.985, max(.005, (lean + 1.01) / 2.02))) * mir;
   function take(who) { const r = who === 0 ? 0 : who === 2 ? 2 : 1, i = BASE[r] + head[r]; head[r] = (head[r] + 1) % RING[r]; owner[i] = -1; return i; }
+  /* THE DUNES' LONG SHADOW is in the ground's own light and in no shadow map, so a mark has to know of it: how high the sand stands to the
+     east and to the west of it. Asked once every four metres and kept: whoever walks on asks twenty heights for five steps. */
+  const HK = new Int32Array(256).fill(-1), HV = new Int16Array(256), AWAY = [10, 20, 35, 55, 80, 115, 165, 235, 330], FIELD = { big: 0, small: 0 };
+  function dunesRound(x, z) {
+    const D = CBZ.dunes; if (!D || !D.field) return 0;
+    const i = floor(x / 4), j = floor(z / 4), k = (i & 32767) << 15 | j & 32767, q = (i * 7 + j * 19) & 255; if (HK[q] === k) return HV[q];
+    const X = i * 4 + 2, Z = j * 4 + 2; let e = 0, w = 0; HK[q] = k; D.field(X, Z, FIELD);
+    if (FIELD.big > .02 || FIELD.small > .02) { const y = H(X, Z); for (let n = 0; n < 9; n++) { const d = AWAY[n]; e = max(e, (H(X + d, Z) - y) / d); w = max(w, (H(X - d, Z) - y) / d); } }
+    return HV[q] = Math.round(min(1, e) * 31) * 32 + Math.round(min(1, w) * 31);
+  }
   function stamp(i, lay, cls, d0, d1, u0, back) {
-    const o = i * STRIDE; A[o + 12] = lay + cls * 32 + q8(d0) * 256 + q8(d1) * 65536; A[o + 13] = u0; A[o + 14] = now - (back || 0);
+    const o = i * STRIDE; A[o + 12] = lay + cls * 32 + q8(d0) * 256 + q8(d1) * 65536; A[o + 13] = u0 + (cls === SAND ? dunesRound(A[o + 4], A[o + 6]) * 32 : 0); A[o + 14] = now - (back || 0);
     A[o + 15] = cls === SNOW || cls === LYING ? snowW : sandW;
     lastAt = now; lastSand = sandW; lastSnow = snowW; mesh.visible = true; send(i);
   }
@@ -554,7 +570,7 @@ void main() {
       const n = P.u - a.u, wide = abs(P.hw - a.hw), k = n > .5 && look ? H((a.x + x) / 2, (a.z + z) / 2) + over : 0;
       cut = n > (hard ? 3 : 4.5) || abs(turn(yaw, a.yaw)) > .10 || wide > .3 * a.hw || abs(P.tilt - a.tilt) > .25 || abs(P.lean - a.lean) > .4 || n > .5 && look && abs(k + LIFT - (a.y + P.y) / 2) > .006;
     }
-    if (cut) { if (b.u > a.u) { put(a, b); s.short = false; } s.id = -1; s.lay = L; s.cls = G.cls; const per = PER[L]; const u = a.u % (per * 64); P.u -= a.u - u; a.u = u; }
+    if (cut) { if (b.u > a.u) { put(a, b); s.short = false; } s.id = -1; s.lay = L; s.cls = G.cls; const per = PER[L]; const u = a.u % (per * 4); P.u -= a.u - u; a.u = u; }
     put(b, P); lay(s); return true;
   }
   function pen(k) { const s = k >= 0 ? pens[k % PENS] : null; return s && s.used && s.gen === floor(k / PENS) ? s : null; }
@@ -579,12 +595,12 @@ void main() {
   }
   if (CBZ.onAlways) CBZ.onAlways(49.97, tick);
   function reset() {
-    for (const s of pens) { s.on = false; s.id = -1; } head[0] = head[1] = head[2] = 0; owner.fill(-1); lastAt = -1e9;
+    for (const s of pens) { s.on = false; s.id = -1; } head[0] = head[1] = head[2] = 0; owner.fill(-1); HK.fill(-1); lastAt = -1e9;
     if (!A) return; for (let i = 0; i < CAP; i++) A[i * STRIDE + 14] = 1e9; buf.updateRanges.length = 0; buf.needsUpdate = true; mesh.visible = false;
   }
   function audit() {
     let live = 0; if (A) for (let i = 0; i < CAP; i++) if (A[i * STRIDE + 14] <= now) live++;
     return { live: live, draws: mesh && mesh.visible ? 1 : 0, bytes: { buffer: CAP * STRIDE * 4, texture: Math.round(DATA.length * 4 / 3) }, pens: pens.reduce((n, s) => n + (s.used ? 1 : 0), 0) };
   }
-  CBZ.marks = { print, line, slot, lift, free, reset, audit, DEPTH, tick, _: { get mesh() { return mesh; }, get A() { return A; }, build, RING, BASE, head, pens, W_, L_, PER, STRIDE, LIFT, H, layer, DATA, TW, TH, LAYERS } };
+  CBZ.marks = { print, line, slot, lift, free, reset, audit };
 })();
