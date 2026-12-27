@@ -346,7 +346,7 @@
   // ONE entry point for "somebody just died here" — the wrap calls it, the
   // sweep calls it for the death sites that never route through a wrap.
   function onDeath(a) {
-    if (!a || !a.pos || a._morgueSeen) return;
+    if (!a || !a.pos || a._morgueSeen || a._asRow) return;      // (_asRow: there is no body, peds.js dieAsRow)
     a._morgueSeen = true;
     a._morgueDeathAt = g.elapsed || 0;
     if (CBZ.dayTime) a._fell = CBZ.dayTime();  // (by the town's clock: carriedIn, below)
