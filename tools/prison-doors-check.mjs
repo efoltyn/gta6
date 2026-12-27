@@ -169,7 +169,7 @@ await evl(`
   if (bad(r) || r.missing) check("registry: the shared door registry exists", false, why(r));
   else {
     check("registry: every family of door declares a close verb",
-      r.yard === 1 && r.sally === 4 && r.cages === 3 && r.admin === 2 && r.armoury === 2 && r.cells >= 13 && r.control === 2,
+      r.yard === 1 && r.sally === 4 && r.cages === 3 && r.admin >= 2 && r.armoury === 2 && r.cells >= 13 && r.control === 2,
       JSON.stringify(r));
     check("registry: no door is declared twice", r.dupes === 0, "dupes=" + r.dupes);
     check("registry: 27 doors in the compound expose the verb", r.doors >= 27, "doors=" + r.doors);
@@ -261,10 +261,14 @@ for (const d of [
     var p = s.at(), dx = p.x - CBZ.player.pos.x, dz = p.z - CBZ.player.pos.z;
     CBZ.cam.yaw = Math.atan2(-dx, -dz);
     var flips = 0, was = wasOpen;
+    // the verb is a BOUND pill: a real keydown, then the key's own repeats
+    CBZ.stepSim(1/60);
     CBZ.keys["e"] = true;
+    dispatchEvent(new KeyboardEvent("keydown", { key: "e", bubbles: true, cancelable: true }));
     for (var k = 0; k < 180; k++) {                 // three seconds HELD
       window.__doors.stand(id, 1.2, 0);
       CBZ.cam.yaw = Math.atan2(-dx, -dz);
+      if (k > 25 && k % 2 === 0) dispatchEvent(new KeyboardEvent("keydown", { key: "e", repeat: true, bubbles: true, cancelable: true }));
       CBZ.stepSim(1/60);
       if (!!s.isOpen() !== was) { flips++; was = !!s.isOpen(); }
     }

@@ -383,13 +383,9 @@
   const armory = {
     gate, lamp, set: doorSet, slab: gateSlab, reader: reader, open: false, t: 0, slots: [],
     collider: CK.leafCollider(doorSet, DZ0, DZ1, 0, DOOR_H, gateSlab || gate),   // the leaf's slab, floor to head
-    _colIn: false,
+    x: WALL_X, z: (DZ0 + DZ1) / 2,
   };
-  armory.collider.door = true;
-  if (CBZ.colliderAdd) CBZ.colliderAdd(armory.collider);
-  else { CBZ.colliders.push(armory.collider); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
-  armory._colIn = true;
-  if (CBZ.losBlockers && gateSlab) CBZ.losBlockers.push(gateSlab);
+  CK.hang(armory, { cols: [armory.collider], slabs: [gateSlab], pose: doorSet.set });   // the one body every leaf has
 
   // ------------------------------------------------------------------
   //  THE RACK — a weapon is supported by the hardware it is displayed on.
@@ -567,6 +563,12 @@
      Flag false → the exact five-and-one the room shipped with.
      ================================================================== */
   const FULL = SPINE && CBZ.CONFIG.PRISON_ARMORY_FULL_RACK !== false;
+  /* WHAT THIS ROOM DOES NOT ISSUE. A weapon roster is not an armory's stock
+     list: no prison signs out a baseball bat, a katana or a pickaxe, and the
+     ones sold only in the city (`cityOnly`) were never here. Blades and clubs
+     get in the way they really do, through the yard, the tool crib and the
+     kitchen's knife cage. The officer's baton is the one club on the wall. */
+  armory.notIssued = { shank: 1, bat: 1, knife: 1, machete: 1, sword: 1, katana: 1, hatchet: 1, pickaxe: 1, crowbar: 1 };
 
   const rackData = [
     // ---- TOP row: shelfY is the physical top each model is seated onto ----
@@ -582,7 +584,8 @@
       { id: "revolver", z: -3.0, shelfY: 0.62, name: ".357 MAGNUM" },
       { id: "ak47", z: -1.0, shelfY: 0.62, name: "AK-47" },
       { id: "uzi", z: 1.0, shelfY: 0.62, name: "MICRO UZI" },
-      { id: "deagle", z: 3.0, shelfY: 0.62, name: ".50 DESERT EAGLE" }
+      { id: "deagle", z: 3.0, shelfY: 0.62, name: ".50 DESERT EAGLE" },
+      { id: "baton", z: 5.0, shelfY: 0.62, name: "BATON" }
     );
   }
 
@@ -968,9 +971,8 @@
     inner.leaf = leaf2;
     inner.lamp = cageLamp;
     inner.collider = { minX: GX0, maxX: GX1, minZ: CZ1 - 0.09, maxZ: CZ1 + 0.09, ref: leaf2, y0: 0, y1: CH, door: true };
-    if (CBZ.colliderAdd) CBZ.colliderAdd(inner.collider);
-    else { CBZ.colliders.push(inner.collider); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
-    inner._colIn = true;
+    inner.x = (GX0 + GX1) / 2; inner.z = CZ1;
+    CK.hang(inner, { cols: [inner.collider], pose: function (u) { pivot.rotation.y = -u * Math.PI / 2; } });   // out into the room, square to the front
 
     // ---- what is actually IN the cage. Rule (c): a CATEGORY, not a number.
     // The rack gives you a sidearm, a pump, a carbine, an SMG and a taser —
@@ -1093,75 +1095,39 @@
     addBox(23.40, 0.062, -1.55, 3.60, 0.006, 0.1, 0xb89a2a, { cast: false });
   }
 
-  function innerColSet(on) {
-    if (!inner.collider) return;
-    if (on) {
-      if (inner._colIn) return;
-      if (CBZ.colliderAdd) CBZ.colliderAdd(inner.collider);
-      else { if (CBZ.colliders.indexOf(inner.collider) === -1) { CBZ.colliders.push(inner.collider); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); } }
-      inner._colIn = true;
-    } else {
-      if (!inner._colIn) return;
-      if (CBZ.colliderRemove) CBZ.colliderRemove(inner.collider);
-      else { const i = CBZ.colliders.indexOf(inner.collider); if (i >= 0) { CBZ.colliders.splice(i, 1); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); } }
-      inner._colIn = false;
-    }
-  }
-  inner.setOpen = function (v, quiet) {
+  inner.setOpen = function (v, quiet, by) {
     if (!inner.gate) return false;
     v = !!v;
     if (v === inner.open) return v;
     inner.open = v;
     if (v) {
-      // solid until the leaf has swung 40% clear (the tick below), like every door
       if (inner.lamp) { inner.lamp.material.color.setHex(0x39ff88); inner.lamp.material.emissive.setHex(0x14c258); }
       if (CBZ.prisonPromptClear) CBZ.prisonPromptClear("gunroom-cage");
     } else {
-      inner.saw = 0;          // the leaf swings home in the tick below
-      innerColSet(true);
+      inner.saw = 0;
       if (inner.lamp) { inner.lamp.material.color.setHex(0xffb347); inner.lamp.material.emissive.setHex(0xff7a1a); }
     }
-    if (!quiet) {
-      if (v) CBZ.sfx("key");
-      CBZ.sfx(v ? "door_open" : "door_close");
-    }
+    inner.shutHard = !v && by === "player";
+    if (v && !quiet && CBZ.worldSfx) CBZ.worldSfx("key", inner.x, inner.z, { y: 1.3, ref: 6, volume: 0.6 });
+    inner.go(v, quiet);
     return v;
   };
 
-  /* ---- ONE OWNER FOR THE OUTER GATE'S STATE -------------------------------
-     The tick below used to inline the open — flip the flag, splice the
-     collider, paint the lamp, ring the cue — as five statements inside an
-     `if (L.open)`. That is precisely why this door had no close: the verb
-     existed only as a branch. Same five statements, named, and they now run
-     BOTH ways. systems/state.js's reset calls armory.reset(). */
-  armory.solid = function (on) {
-    on = !!on;
-    if (on === armory._colIn) return;
-    if (on) {
-      if (CBZ.colliderAdd) CBZ.colliderAdd(armory.collider);
-      else { const i = CBZ.colliders.indexOf(armory.collider); if (i < 0) { CBZ.colliders.push(armory.collider); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); } }
-    } else {
-      if (CBZ.colliderRemove) CBZ.colliderRemove(armory.collider);
-      else { const i = CBZ.colliders.indexOf(armory.collider); if (i >= 0) { CBZ.colliders.splice(i, 1); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); } }
-    }
-    armory._colIn = on;
-    const L = CBZ.losBlockers, sl = armory.slab;
-    if (L && sl) { const li = L.indexOf(sl); if (on && li < 0) L.push(sl); else if (!on && li >= 0) L.splice(li, 1); }
-  };
-  armory.setOpen = function (v, quiet) {
+  // the outer gate's state: the flag, the lamp and the leaf move together,
+  // both ways. systems/state.js's reset calls armory.reset().
+  armory.setOpen = function (v, quiet, by) {
     v = !!v;
     if (v === armory.open) return v;
     armory.open = v;
-    if (!v) armory.solid(true);            // shut is solid at once; open clears as it swings (tick)
+    armory.shutHard = !v && by === "player";
+    armory.go(v, quiet);
     armory.lamp.material.color.setHex(v ? 0x39ff88 : 0xff3b3b);
     armory.lamp.material.emissive.setHex(v ? 0x14c258 : 0xff0000);
-    if (!quiet && CBZ.sfx) CBZ.sfx(v ? "door_open" : "door_close");
     return v;
   };
   // a new run: shut, home, red (systems/state.js calls this)
   armory.reset = function () {
-    armory.open = false; armory.t = 0; armory.set.set(0);
-    armory.solid(true);
+    armory.open = false; armory.snap(false);
     armory.lamp.material.color.setHex(0xff3b3b); armory.lamp.material.emissive.setHex(0xff0000);
   };
 
@@ -1179,7 +1145,7 @@
     // a.resetSlots() at the end of its armory block), so the inner cage rides
     // the existing seam and systems/state.js needs no edit at all.
     inner.setOpen(false, true);
-    inner.t = 0; if (inner.gate) inner.gate.rotation.y = 0;   // a reset snaps home (behind the fade)
+    if (inner.snap) inner.snap(false);         // a reset snaps home (behind the fade)
     inner.sawMsg = 0; inner.heard = false;
   };
 
@@ -1202,34 +1168,9 @@
       CBZ.cityLockRegister("prison-armory");
       if (inner.gate) CBZ.cityLockRegister("prison-armory-cage");
     }
-    /* THE LEAF TRAVELS BOTH WAYS. This ramp used to live inside the "already
-       open" branch and only ever counted UP, so a gate that closed would have
-       stayed drawn in its pocket six metres overhead. Same 1.6 rate, same
-       authored rate, one direction added; the leaf SWINGS now. */
-    {
-      const want = armory.open ? 1 : 0;
-      if (armory.t !== want) {
-        const step = dt * 1.6;
-        armory.t = want > armory.t ? Math.min(want, armory.t + step) : Math.max(want, armory.t - step);
-        armory.set.set(armory.t);
-        // solid until the leaf has swung 40% clear (it used to vanish from
-        // the physics the frame the reader went green)
-        if (armory.open && armory.t >= 0.4) armory.solid(false);
-      }
-    }
-    /* THE CAGE LEAF SWINGS WHATEVER THE OUTER DOOR IS DOING. It used to swing
-       only inside the "armory fully open" branch, so a cage unlocked with the
-       armory door pulled shut behind you went see-through (collider gone, leaf
-       still across the mouth). Both ways at 1.9, solid until 40% clear. */
-    if (inner.gate) {
-      const want = inner.open ? 1 : 0;
-      if (inner.t !== want) {
-        const step = dt * 1.9;
-        inner.t = want > inner.t ? Math.min(want, inner.t + step) : Math.max(want, inner.t - step);
-        inner.gate.rotation.y = -inner.t * Math.PI / 2;   // swings out into the room, square to the front
-        if (inner.open && inner.t >= 0.4 && inner._colIn) innerColSet(false);
-      }
-    }
+    // both leaves swing whatever the other is doing (corridorkit.js hang)
+    armory.move(dt);
+    if (inner.gate) inner.move(dt);
     if (!armory.open) {
       const dx = CBZ.player.pos.x - 19, dz = CBZ.player.pos.z - 1;
       // LAW 3 (systems/interactions.js): a gate the player shut himself is not
@@ -1455,7 +1396,7 @@
     isOpen: function () { return !!armory.open; },
     permanent: function () { return false; },
     canUse: function () { return !!(CBZ.game && (CBZ.game.hasKey || (CBZ.prisonStaffKey ? CBZ.prisonStaffKey() : CBZ.game.role === "cop"))); },
-    set: function (v) { armory.setOpen(v); return armory.open === !!v; },
+    set: function (v, by) { armory.setOpen(v, false, by); return armory.open === !!v; },
   });
   if (inner.gate) {
     (CBZ._prisonDoorSpecs || (CBZ._prisonDoorSpecs = [])).push({
@@ -1476,7 +1417,7 @@
         if (CBZ.prisonStaffKey && CBZ.prisonStaffKey()) return true;
         return !!(inner.sawed || (econ && econ.hasItem && econ.hasItem("Gun-Room Key")));
       },
-      set: function (v) { inner.setOpen(v); return inner.open === !!v; },
+      set: function (v, by) { inner.setOpen(v, false, by); return inner.open === !!v; },
     });
   }
 

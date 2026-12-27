@@ -1234,34 +1234,18 @@
     d.lamp = cfg.lamp || hold.lamp || null;
     // the leaf's own slab, floor to frame head (world/corridorkit.js leafCollider)
     d.collider = CK.leafCollider(d.set, cfg.x0, cfg.x1, FL, cfg.h || DH, d.slabs[0] || d.pivots[0]);   // (the set's h is the head's height, from 0)
-    d.collider.door = true;
-    if (CBZ.colliderAdd) CBZ.colliderAdd(d.collider);
-    else { CBZ.colliders.push(d.collider); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
-    d._colIn = true;
-    if (CBZ.losBlockers) for (const s of d.slabs) CBZ.losBlockers.push(s);
-    d.setOpen = function (v, quiet) {
+    CK.hang(d, { cols: [d.collider], slabs: d.slabs, pose: d.set.set });
+    d.setOpen = function (v, quiet, by) {
       v = !!v;
       if (v === d.open) return v;
       d.open = v;
-      if (v && d._colIn) {
-        if (CBZ.colliderRemove) CBZ.colliderRemove(d.collider);
-        else { const i = CBZ.colliders.indexOf(d.collider); if (i >= 0) { CBZ.colliders.splice(i, 1); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); } }
-        d._colIn = false;
-      } else if (!v && !d._colIn) {
-        if (CBZ.colliderAdd) CBZ.colliderAdd(d.collider);
-        else { CBZ.colliders.push(d.collider); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
-        d._colIn = true;
-      }
-      if (CBZ.losBlockers) for (const s of d.slabs) {
-        const li = CBZ.losBlockers.indexOf(s);
-        if (v && li >= 0) CBZ.losBlockers.splice(li, 1);
-        else if (!v && li < 0) CBZ.losBlockers.push(s);
-      }
+      d.shutHard = !v && by === "player";
+      d.go(v, quiet);
+      if (v && d.blown) d.solid(false);
       if (d.lamp) {
         d.lamp.material.color.setHex(v ? 0x39ff88 : 0xff3b3b);
         d.lamp.material.emissive.setHex(v ? 0x14c258 : 0xff0000);
       }
-      if (!quiet && CBZ.worldSfx) CBZ.worldSfx(v ? "door_open" : "door_close", d.x, d.z, { ref: 10 });
       if (!v) d.picked = 0;
       return v;
     };
@@ -1269,7 +1253,7 @@
       // the leaf goes as its own steel, off the charge (systems/breach.js)
       if (CBZ.breachBlowOut) CBZ.breachBlowOut(d.pivots, hit, { owner: "door:" + d.id, lb: hit && hit.lb });
       for (const p of d.pivots) p.visible = false;
-      d.setOpen(true); d.blown = true;
+      d.blown = true; d.setOpen(true); d.solid(false);
     };
     /* ---- AND A WAY TO SHUT IT: the shared registry in
        systems/interactions.js. The credential is the tick's own test: the
@@ -1306,7 +1290,7 @@
         }
         return !!(d.pick && d.open && hasItem("Lockpick"));
       },
-      set: function (v) { d.setOpen(v); return d.open === !!v; },
+      set: function (v, by) { d.setOpen(v, false, by); return d.open === !!v; },
     });
     doors.push(d);
     return d;
@@ -1675,14 +1659,7 @@
 
     // ---- the leaves swing (the physical half of "open") ----
     for (let i = 0; i < doors.length; i++) {
-      const d = doors[i];
-      const want = d.open ? 1 : 0;
-      if (d.t !== want) {
-        // (one leaf's weight for every door in the game: systems/bodydoors.js swing)
-        if (CBZ.bodyDoors && CBZ.bodyDoors.swing) CBZ.bodyDoors.swing(d, want, dt); else d.t += (want - d.t) * Math.min(1, dt * 4.4);
-        if (Math.abs(want - d.t) < 0.01 && !(want === 1 && Math.abs(d.tv || 0) > 0.12)) d.t = want;
-        d.set.set(d.t);
-      }
+      doors[i].move(dt);                     // one leaf's weight for every door (corridorkit.js hang)
     }
     if (SAFE.open && SAFE.pivot.rotation.y > -1.7) SAFE.pivot.rotation.y -= dt * 2.6;
     if (CASE.open && CASE.t < 1) { CASE.t = Math.min(1, CASE.t + dt * 2.2); CASE.pivot.rotation.y = -CASE.t * 1.75; }
@@ -1893,7 +1870,7 @@
       d.blown = false; d.picked = 0; d.shutT = 0;
       d.setOpen(false, true);
       for (const p of d.pivots) p.visible = true;
-      d.t = 0; d.set.set(0);
+      d.snap(false);
     }
     SAFE.open = false; SAFE.picked = 0; SAFE.pivot.rotation.y = 0; SAFE.stocked = false;
     CASE.open = false; CASE.picked = 0; CASE.t = 0; CASE.pivot.rotation.y = 0; CASE.laid = false; CASE.gun = null; CASE.taken = false;
