@@ -119,7 +119,7 @@
     "    float r = floor( p.y / 0.19 ), h = hskC( vec2( r, floor( p.x / 2.9 + hsk1( vec2( r, 4.0 ) ) ) ), 0.19, s ); k = 1.0 + 0.24 * ( h - 0.5 ) - 0.62 * hskL( p.y + 0.012, 0.19, 0.012, s ) - 0.45 * mid * hskL( p.x + 2.9 * hsk1( vec2( r, 4.0 ) ), 2.9, 0.007, s ) + mid * 0.16 * ( hskN( vec2( p.x * 2.4, p.y * 62.0 ) ) - 0.5 ); }",
     "  col *= k;",
     // paint that has had its time: off the boards in flakes, the wood grey under it
-    "  if ( wear > 1.5 && ( id > 1.5 && id < 3.5 || id > 9.5 && id < 10.5 ) ) { float f = hskN( p * vec2( 2.2, 9.0 ) ) * 0.55 + hskN( p * vec2( 14.0, 60.0 ) ) * 0.45; col = mix( col, vec3( 0.44, 0.41, 0.37 ) * ( 0.7 + 0.5 * hskN( vec2( p.x * 3.0, p.y * 80.0 ) ) ), mid * 0.85 * smoothstep( 0.80 - 0.09 * wear, 0.86 - 0.09 * wear, f ) ); }",
+    "  if ( wear > 1.5 && ( id > 1.5 && id < 3.5 || id > 9.5 && id < 10.5 ) ) { float f = hskN( p * vec2( 2.2, 9.0 ) ) * 0.55 + hskN( p * vec2( 14.0, 60.0 ) ) * 0.45; col = mix( col, vec3( 0.44, 0.41, 0.37 ) * ( 0.7 + 0.5 * hskN( vec2( p.x * 3.0, p.y * 80.0 ) ) ), mid * 0.75 * smoothstep( 0.80 - 0.07 * wear, 0.88 - 0.07 * wear, f ) ); }",
     "  if ( zone > 0.5 ) { float t = clamp( vHk.w, 0.0, 1.0 );",
     "    if ( zone < 1.5 ) col *= 1.0 - 0.40 * t * t;",
     "    else if ( zone < 3.5 ) { float a = 1.0 - t + 0.45 * ( hskN( p * vec2( 2.6, 5.0 ) ) - 0.5 ); col = mix( col, col * vec3( 0.52, 0.47, 0.40 ), ( 0.42 + 0.14 * wear ) * smoothstep( 0.15, 1.0, a ) ); }",
@@ -156,7 +156,7 @@
       sh.fragmentShader = sh.fragmentShader.replace("void main() {", GLSL + "\nvoid main() {")
         .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n\thouseSkin( diffuseColor.rgb, normal );");
     };
-    m.customProgramCacheKey = function () { return "house-skin-4"; };
+    m.customProgramCacheKey = function () { return "house-skin-5"; };
     return (MATERIAL = CBZ.softEdge ? (CBZ.softEdge(m), m) : m);
   }
 

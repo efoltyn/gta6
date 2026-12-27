@@ -1265,7 +1265,7 @@
           // a poor street mostly parks on a bare drive; one with money builds a
           // double garage and keeps a garden behind the house
           garage: !SHACK && !TRAILER && storeys <= 3 && (hTier !== "poor" || (CBZ.hash01 ? CBZ.hash01(lt.cx, lt.cz, 0x9a8) : 0) < 0.4),
-          garageW: hTier === "rich" ? CBZ.houseLot.GARAGE2 : undefined,
+          garageW: hTier === "rich" ? CBZ.houseLot.GARAGE2 : undefined, tier: hTier,
           rear: hTier === "rich" && (lt.door.nx ? lt.w : lt.d) >= 24 ? 6.5 : undefined,
         }) : null;
         // a house (not a block that happens to stand on a house lot): its own

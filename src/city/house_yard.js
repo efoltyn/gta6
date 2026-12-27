@@ -74,7 +74,8 @@
   HL.GARAGE_D = 6.6;       // garage depth
   HL.DRIVE = 5.4;          // city/approach.js DRIVE_W: the driveway the lot gets
 
-  // the plan of the lot whose house stands at (x, z), or null: garage, the face (0 -z, 1 +z, 2 -x, 3 +x) its garage wing is built against, or -1
+  // the plan of the lot whose house stands at (x, z), or null: garage, the face (0 -z, 1 +z, 2 -x, 3 +x) its garage wing is built against, or -1;
+  // tier, what its people have ("poor" | "mid" | "rich"), where the town said
   const PLANS = new Map(), planKey = function (x, z) { return Math.round(x * 4) + "," + Math.round(z * 4); };
   HL.plannedAt = function (x, z) { return PLANS.get(planKey(x, z)) || null; };
 
@@ -162,7 +163,7 @@
     const a = lotA / 2 - front - hd / 2;                        // the house face is `front` behind the lot line
     const x = o.cx + tx * t + nx * a, z = o.cz + tz * t + nz * a;
     const w = Math.abs(nx) > 0.5 ? hd : hw, d = Math.abs(nx) > 0.5 ? hw : hd;
-    PLANS.set(planKey(x, z), { garage: garage ? (Math.abs(nx) > 0.5 ? (tz * (garage.t - t) > 0 ? 1 : 0) : (tx * (garage.t - t) > 0 ? 3 : 2)) : -1 });
+    PLANS.set(planKey(x, z), { garage: garage ? (Math.abs(nx) > 0.5 ? (tz * (garage.t - t) > 0 ? 1 : 0) : (tx * (garage.t - t) > 0 ? 3 : 2)) : -1, tier: o.tier || null });
     return { x: x, z: z, w: w, d: d, hw: hw, hd: hd, t: t, a: a, front: front, garage: garage, gs: gs, driveAt: driveAt, driveHalf: driveHalf,
       tx: tx, tz: tz, nx: nx, nz: nz, lotT: lotT, lotA: lotA, cx: o.cx, cz: o.cz };
   };
@@ -205,12 +206,13 @@
   const POOLS = Object.create(null);
   const LEAF_R = 90, CAR_R = 75;
   const M4 = new THREE.Matrix4(), QT = new THREE.Quaternion(), V1 = new THREE.Vector3(), V2 = new THREE.Vector3(), CL = new THREE.Color(), UP = new THREE.Vector3(0, 1, 0);
-  // [x0, x1, y0, y1, z0, z1, shade] boxes -> one geometry (white, shaded per box)
+  // [x0, x1, y0, y1, z0, z1, shade, turn] boxes -> one geometry (white, shaded per box; turned about its own middle in the leaf's plane)
   function boxesGeo(list) {
     const n = list.length, P = new Float32Array(n * 72), N = new Float32Array(n * 72), C = new Float32Array(n * 72), I = new Uint16Array(n * 36);
     let v = 0, ii = 0;
     for (const b of list) {
       const g = new THREE.BoxGeometry(b[1] - b[0], b[3] - b[2], b[5] - b[4]);
+      if (b[7]) g.rotateZ(b[7]);
       g.translate((b[0] + b[1]) / 2, (b[2] + b[3]) / 2, (b[4] + b[5]) / 2);
       P.set(g.attributes.position.array, v * 3); N.set(g.attributes.normal.array, v * 3);
       const sh = b[6] == null ? 1 : b[6];
@@ -235,8 +237,11 @@
     },
     chain: function () {
       const L = [[0, 1, 0.06, 0.095, -0.018, 0.018], [0, 1, 1.14, 1.175, -0.018, 0.018], [0, 0.036, 0.06, 1.175, -0.018, 0.018], [0.964, 1, 0.06, 1.175, -0.018, 0.018]];
-      for (let u = 0.2; u < 0.9; u += 0.175) L.push([u - 0.005, u + 0.005, 0.09, 1.14, -0.005, 0.005, 0.8]);
-      for (const y of [0.4, 0.78]) L.push([0.03, 0.97, y - 0.005, y + 0.005, -0.005, 0.005, 0.8]);
+      const x0 = 0.03, x1 = 0.97, y0 = 0.09, y1 = 1.145, h = y1 - y0;
+      for (const e of [1, -1]) for (let s = x0 - h + 0.17; s < x1 - 0.05; s += 0.28) {
+        const a = Math.max(x0, s), b = Math.min(x1, s + h), l = (b - a) * Math.SQRT2 / 2, yc = y0 + (a + b) / 2 - s, xc = e > 0 ? (a + b) / 2 : x0 + x1 - (a + b) / 2;
+        if (b - a > 0.05) L.push([xc - l, xc + l, yc - 0.004, yc + 0.004, -0.004, 0.004, 0.8, e * Math.PI / 4]);
+      }
       return boxesGeo(L);
     },
     iron: function () {
@@ -524,6 +529,8 @@
   }
   if (CBZ.onUpdate) CBZ.onUpdate(40.9, function (dt) { try { moversTick(dt || 0.016); } catch (e) { if (window.console) console.warn("[house lot movers]", e); } });
   HL.movers = function () { return RECS; };
+  // every gate and garage door hung now (the lab has no player to come near them)
+  HL.hang = function () { for (const r of RECS) if (!r.on && (r.gate || r.doors) && attached(r)) recOn(r); };
 
   let _mat = null;
   function yardMat() {
@@ -888,7 +895,7 @@
             H.mb(df, h.t0 - 0.16, h.t1 + 0.16, dh + 0.17, dh + 0.2, SK, SK + 0.07, pal.trim);
           }
           {
-            // a lantern on the outer pier: its back plate, its glass under a cap
+            // a lantern on the pier by the house: its back plate, its glass under a cap
             const o = (p.gs > 0 ? -1 : 1) * sg, t = o * (Math.max.apply(null, holes.map(function (h) { return o * (o > 0 ? h.t1 : h.t0); })) + 0.245), bl = 0x24272b;
             H.mb(df, t - 0.05, t + 0.05, 1.76, 2.06, SK, SK + 0.02, bl);
             H.mb(df, t - 0.012, t + 0.012, 2.02, 2.04, SK + 0.02, SK + 0.13, bl);

@@ -42,7 +42,7 @@ CBZ.lab.kit("houses", {
       const p = HL.plan({ cx: cx + dx, cz: 0, w: LW, d: LD, nx: 0, nz: 1,
         want: SH ? { w: 6.6, d: 5.6 } : TR ? { w: Math.min(16, LW - 2 * HL.SIDE), d: 8.6 } : { w: Math.min(tier === "poor" ? 10.4 : tier === "rich" ? 13.5 : 12.5, LW - 2 * HL.SIDE), d: Math.min(tier === "poor" ? 9.2 : 11.5, LD * (st >= 2 ? 0.6 : 0.55)) },
         minW: SH ? 6 : TR ? 11 : undefined, minD: SH ? 5.2 : TR ? 8.4 : st >= 2 ? 9 : 8,
-        garage: !TR && !SH && st <= 3 && (tier !== "poor" || CBZ.hash01(cx + dx, 0, 0x9a8) < 0.4), garageW: tier === "rich" ? HL.GARAGE2 : undefined });
+        garage: !TR && !SH && st <= 3 && (tier !== "poor" || CBZ.hash01(cx + dx, 0, 0x9a8) < 0.4), garageW: tier === "rich" ? HL.GARAGE2 : undefined, tier: tier });
       if (/^metrohouse/.test(style)) { this.metro(holder, rows, cx + dx, st, tier, style.split(":")[1] || "wood", i); root.position.x = -dx; continue; }
       const b = CBZ.cityMakeBuilding(holder, p.x, p.z, p.w, p.d, st, 0x8a8f96, 1, { stairs: false, retail: false, storefront: false, showroom: false, fh: TR ? 2.8 : undefined, dress: { style: style },
         backDoor: st >= 2 ? { t: p.w * 0.22 } : undefined });
@@ -54,6 +54,7 @@ CBZ.lab.kit("houses", {
       root.position.x = -dx;
       rows.push({ style: style, worn: b.dressStyle, storeys: st, tier: tier, w: +p.w.toFixed(1), d: +p.d.toFixed(1), garage: !!p.garage, draws: all[0], tris: all[1], shellDraws: shell[0], shellTris: shell[1], yard: !!yr });
     }
+    if (HL.hang) { HL.hang(); W.scene.traverse(function (o) { if (o.isInstancedMesh && /^house-lot-/.test(o.name)) { o.position.x = -seed * 137; o.updateMatrix(); } }); }
     this.S = S;
   },
   metro: function (holder, rows, x, st, tier, mode, i) {

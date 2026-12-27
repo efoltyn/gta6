@@ -254,8 +254,12 @@
     H.free = !!(ctx.late && ctx.part && ctx.crown && SK && !ctx.grid);
     const mesh = H.mesh = H.free ? Mesh3() : null;
     // how this house is kept: 0 painted last spring .. 3 let go
-    // (a big house has a gardener and a man for the roof)
-    H.wear = (function (h) { return h < 0.34 ? 0 : h < 0.70 ? 1 : h < 0.90 ? 2 : 3; })(H.hash(0x3ea7) * (H.W * H.D > 240 ? 0.7 : 1));
+    // (money keeps a house painted, and on a poor street one in seven still is)
+    H.wear = (function (h) {
+      const t = H.plan && H.plan.tier;
+      h = H.W * H.D > 240 || t === "rich" ? h * 0.74 : t === "poor" ? 0.22 + 0.78 * h : h;
+      return h < 0.34 ? 0 : h < 0.70 ? 1 : h < 0.90 ? 2 : 3;
+    })(H.hash(0x3ea7));
     const covers = [], last = [];
     H.late = function (fn) { if (H.free) last.push(fn); };
 
