@@ -1337,7 +1337,7 @@
      0..1.27 m so a body is stopped by it at the height it actually exists.
      CBZ.cellblockAudit().spawnBlocked is the ratchet that says this did not
      land on top of CBZ.SPAWN; it must stay 0. */
-  function toiletSink(x, z, nx, nz) {
+  function toiletSink(x, z, nx, nz, cell) {
     const side = Math.abs(nx) > 0.5;
     const bw = side ? 0.52 : 0.66, bd = side ? 0.66 : 0.52;
     if (HONEST) solid(Math.min(x - bw / 2, x + nx * 0.26 - (side ? 0.08 : 0.33)),
@@ -1380,6 +1380,11 @@
       b.rotateX(Math.PI / 2);
       place(b, steelD, a * 0.2, 1.16, 0.165);
     }
+    // it is plumbed in (world/prisonworks.js): the right button is the basin's,
+    // the left one flushes
+    const at = (lat, y, depth) => ({ x: x + tx * lat + nx * depth, y: y + LIFT, z: z + tz * lat + nz * depth });
+    (CBZ.prisonPlumbing || (CBZ.prisonPlumbing = [])).push({ x: x, z: z, y: LIFT, out: { x: -nx, z: -nz }, bowl: Object.assign(at(0, 0.47, -0.06), { r: 0.185 }),
+      spout: at(0, 1.20, 0.10), basinY: 1.035 + LIFT, btn: at(0.2, 1.16, 0.153), flushBtn: at(-0.2, 1.16, 0.153), cell: cell || null });
   }
 
   // a shelf + its two brackets, sized along the wall it hangs on. (inx,inz)
@@ -1531,7 +1536,7 @@
     // TOILET + SINK at the back corner opposite the bunk, its back to masonry.
     const tx = north ? c.x + (c.hx - 0.55) : backX;
     const tz = north ? backZ : c.z + (c.hz - 0.55);
-    toiletSink(tx, tz, inx, inz);
+    toiletSink(tx, tz, inx, inz, c);
     // the shelf/mirror over the sink — one shelf, and everything small sits ON it.
     // Both are hung on the WALL: `tx,tz` is the unit's centre, BACK_IN off the
     // masonry, and the mirror used to be placed from it — a steel plate
@@ -2081,6 +2086,7 @@
       dress(arm, C_STEEL_D, wx + 0.21, 2.20, zz);                                        // arm
       const rose = new THREE.CylinderGeometry(0.07, 0.035, 0.05, 18); rose.rotateZ(-0.25);
       dress(rose, C_STEEL, wx + 0.39, 2.12, zz);                                         // rose
+      (CBZ.prisonPlumbing || (CBZ.prisonPlumbing = [])).push({ x: wx, z: zz, y: 0.024, out: { x: 1, z: 0 }, head: { x: wx + 0.41, y: 2.09, z: zz }, btn: { x: wx + 0.12, y: 1.15, z: zz }, cell: null });
     }
     // the bench: a solid plinth with a seat anchor, not a plank in mid-air.
     const bz = cz - d / 2 + 0.45;
@@ -2306,6 +2312,9 @@
     hook.translate(wx(0.13), fy - 0.2, fz); push(hook, CHROME);                    // bucket hook
     box(wx(0.06), fy - 0.18, fz, 0.1, 0.012, 0.012, CHROME);
     for (const dz of [-0.1, 0.1]) cylY(wx(0.025), (fy + 2.45) / 2, fz + dz, 0.011, 2.45 - fy, 0xb87333);   // copper risers
+
+    (CBZ.prisonPlumbing || (CBZ.prisonPlumbing = [])).push({ x: wx(0.05), z: fz, y: 0, out: { x: side, z: 0 }, spout: { x: wx(0.19), y: fy - 0.14, z: fz }, basinY: 0.06,
+      btn: { x: wx(0.07), y: fy + 0.07, z: fz + 0.1 }, valve: true, wide: 0.011, loud: 0.5, cell: null });
 
     // ---- conduit: two EMT runs under the soffit, a pull box, a drop ----
     // the runs come in from the far end and stop in a pull box at the mouth
