@@ -308,7 +308,7 @@
       };
     },
 
-    /* THE STORM. Its front comes over the island with the load, and behind the island the sea stands up. */
+    /* THE STORM. With the load its front comes over the island, the sea stands up behind it and the mountain opens. */
     survival: function (W, H) {
       const hz = H * 0.55,
         r = rng(77),
@@ -344,8 +344,9 @@
           u = t - slot * 2.7 - 0.25 - hash(slot) * 1.1,
           fl = u < 0 ? 0 : max(0, 1 - u / 0.13) + 0.75 * max(0, 1 - abs(u - 0.24) / 0.09),
           bx = W * mix(0.12, 0.92, hash(slot + 5)),
-          wh = H * mix(0.01, 0.3, Math.pow(p, 1.5));
-        c.fillStyle = down(c, 0, hz, 0, "#070b10", 0.55, "#1c2a30", 1, "#4a5d58");
+          wh = H * mix(0.045, 0.33, Math.pow(p, 1.15)),
+          heat = mix(0.25, 1, p) * (0.86 + 0.14 * sin(t * 5.3) * sin(t * 2.1));
+        c.fillStyle = down(c, 0, hz, 0, "#070b10", 0.5, "#1f2f36", 1, "#6d857b");
         c.fillRect(0, 0, W, hz + 2);
         const sc = frac(t * 0.014) * cw;
         c.globalAlpha = mix(0.45, 1, ease(p * 1.3)); // (the front thickens as it comes)
@@ -436,6 +437,35 @@
           }
           c.stroke();
         }
+        // what comes out of the mountain, and its light on the cloud and on the wave behind it
+        const mx = ix + is * 0.245,
+          my = by - is * 0.46;
+        for (let i = 0; i < 16; i++) {
+          const u = frac(i / 16 + t * 0.05);
+          glow(
+            c,
+            mx + u * u * W * 0.13 + sin(i * 2.1 + t * 0.3) * u * is * 0.07,
+            my - u * H * 0.36,
+            is * mix(0.05, 0.3, u),
+            u < 0.22 ? "96,44,26" : "20,22,26",
+            0.8 * (1 - u) * mix(0.5, 1, p),
+          );
+        }
+        light(c, function () {
+          glow(c, mx, my - is * 0.03, is * 0.75, "255,92,36", 0.5 * heat);
+          c.fillStyle = "rgb(255,176,84)";
+          for (let i = 0; i < 22; i++) {
+            const T = 0.9 + hash(i) * 0.9,
+              n = Math.floor(t / T + hash(i + 5)),
+              u = frac(t / T + hash(i + 5)),
+              a = (hash(n * 3 + i) - 0.5) * 1.1,
+              v = is * (0.2 + 0.3 * hash(n + i * 7)) * mix(0.5, 1, p),
+              z = is * 0.011 * (1 - u * 0.6);
+            c.globalAlpha = (1 - u) * heat;
+            c.fillRect(mx + sin(a) * v * u + u * u * is * 0.1, my - cos(a) * v * u * 1.5 + is * 0.4 * u * u, z, z);
+          }
+          c.globalAlpha = 1;
+        });
         // the island: a cone, a town, palms that lie down in the wind
         c.fillStyle = "#04070a";
         c.beginPath();
@@ -446,6 +476,25 @@
         c.quadraticCurveTo(ix + is * 0.5, by - is * 0.1, ix + is * 0.92, by);
         c.closePath();
         c.fill();
+        // the glowing streams come down it as far as the load is
+        c.save();
+        c.clip();
+        c.lineCap = c.lineJoin = "round";
+        for (const w of [0.05, 0.016]) {
+          c.strokeStyle = w > 0.02 ? "rgba(226,58,20," + 0.4 * heat + ")" : "rgba(255,170,84," + 0.95 * heat + ")";
+          for (let i = 0; i < 3; i++) {
+            const far = mix(0.05, 0.36 + 0.1 * hash(i + 2), ease(p * 1.1 - i * 0.07));
+            c.lineWidth = is * w * (1 - i * 0.2);
+            c.beginPath();
+            for (let k = 0; k <= 9; k++) {
+              const u = (k / 9) * far;
+              c.lineTo(mx + is * ((i - 1) * 0.03 + u * [-0.62, 0.12, 0.66][i] + 0.013 * sin(u * 46 + i * 2)), my + is * u * 0.92);
+            }
+            c.stroke();
+          }
+        }
+        c.restore();
+        c.fillStyle = "#04070a";
         for (const h of houses) c.fillRect(ix + h[0] * is, by - is * (0.05 + h[1]), h[2] * is, is * (0.06 + h[1]));
         for (const h of houses)
           for (let k = 0; k < 5; k++)
@@ -1599,12 +1648,48 @@
       const ground = function (x) {
         return hz + H * 0.01 * sin((x / W) * 9 + 1) - H * 0.012;
       };
+      // a tank, its tracks on y, h tall, its gun to the side f; kick: how far the gun has come back
+      const tank = function (c, x, y, h, f, kick, body, edge) {
+        const X = function (v) {
+          return x + f * v * h;
+        };
+        c.fillStyle = body;
+        c.beginPath();
+        poly(c, [
+          X(-1.25),
+          y - h * 0.34,
+          X(1.1),
+          y - h * 0.34,
+          X(1.38),
+          y - h * 0.2,
+          X(1.12),
+          y,
+          X(-1.12),
+          y,
+          X(-1.36),
+          y - h * 0.16,
+        ]);
+        poly(c, [X(-1.2), y - h * 0.32, X(-1.12), y - h * 0.6, X(0.86), y - h * 0.6, X(1.3), y - h * 0.32]);
+        poly(c, [X(-0.72), y - h * 0.58, X(-0.62), y - h * 0.95, X(0.34), y - h * 0.95, X(0.62), y - h * 0.58]);
+        c.fill();
+        c.fillRect(min(X(0.4 - kick), X(1.95 - kick)), y - h * 0.83, h * 1.55, h * 0.09);
+        c.fillRect(X(-0.2) - h * 0.14, y - h * 1.06, h * 0.28, h * 0.12);
+        c.fillStyle = edge;
+        c.fillRect(min(X(-0.62), X(0.34)), y - h * 0.955, h * 0.96, h * 0.035);
+        c.fillRect(min(X(0.62), X(0.86)), y - h * 0.61, h * 0.24, h * 0.035);
+      };
+      // [side, how far ahead of the edge, how big, when it fires]
+      const TANKS = [
+        [0, 0.05, 0.05, 1.1],
+        [0, 0.17, 0.062, 0],
+        [1, 0.15, 0.05, 1.7],
+      ];
       return function (c, t, p) {
         c.fillStyle = down(c, 0, hz, 0, "#10131d", 0.45, "#3b2a30", 0.78, "#a3552f", 1, "#f4aa5a");
         c.fillRect(0, 0, W, hz + 2);
         // the guns behind the hills
         light(c, function () {
-          glow(c, W * 0.5, hz, max(W, H) * 0.45, "255,150,70", 0.45);
+          glow(c, W * 0.5, hz, max(W, H) * 0.45, "255,150,70", 0.5);
           for (let i = 0; i < 4; i++) {
             const T = 2.1 + i * 0.7,
               n = Math.floor(t / T + i * 0.27),
@@ -1643,6 +1728,29 @@
           c.ellipse(W * hash(i + 50), y, H * mix(0.02, 0.09, d), H * mix(0.003, 0.012, d), 0, 0, TAU);
           c.fill();
         }
+        // the dust they walk in, lit from behind: they stand out against it
+        light(c, function () {
+          for (let i = 0; i < 14; i++) {
+            const s = i % 2,
+              d = hash(i + 31),
+              g = mix(0, 0.34, clamp(p * 0.8 + hash(i + 11) * 0.3, 0, 1)) + sin(t * 0.2 + i) * 0.02;
+            glow(c, W * (s ? 1 - g : g), mix(hz + H * 0.01, near - H * 0.07, d), H * mix(0.1, 0.24, d), "214,112,56", 0.24);
+          }
+        });
+        // the tanks, on the skyline
+        for (const k of TANKS) {
+          const f = k[0] ? -1 : 1,
+            h = min(H, W * 1.1) * k[2],
+            go = k[1] + 0.13 * p,
+            x = W * (k[0] ? 1 - go : go),
+            y = ground(x) + h * 0.12 + sin(t * 6 + k[3]) * h * 0.012,
+            u = frac(t / 3.7 + k[3]) * 3.7;
+          tank(c, x, y, h, f, 0.3 * max(0, 1 - u / 0.5), k[0] ? "#2a1512" : "#171a26", "rgba(255,190,112,.75)");
+          if (u < 0.5)
+            light(c, function () {
+              glow(c, x + f * h * 2.05, y - h * 0.79, h * mix(1.5, 0.7, u / 0.5), "255,214,140", 1 - u / 0.5);
+            });
+        }
         // both sides come on, as far as the load is; the muzzles (m[6], m[7]) are where the rounds begin
         for (const m of men) {
           const f = m[0] ? -1 : 1,
@@ -1650,7 +1758,7 @@
             y = mix(hz + H * 0.012, near, d),
             h = H * mix(0.045, 0.2, d),
             step = t * (4.4 + m[2]) + m[3] * 9;
-          const go = mix(-0.08, 0.33, clamp(p * 0.8 + m[2] * 0.36 - 0.05, 0, 1)) + (m[3] - 0.5) * 0.14,
+          const go = mix(0, 0.31, clamp(p * 0.8 + m[2] * 0.3, 0, 1)) + (m[3] - 0.5) * 0.22,
             x = W * (m[0] ? 1 - go : go);
           m[6] = x + f * h * 0.6;
           m[7] = y - h * 0.665;
@@ -1668,6 +1776,11 @@
           c.fillStyle = m[5];
           c.fillRect(x - h * 0.115 + f * h * 0.015, y - h * 1.015, h * 0.23, h * 0.085);
           c.fillRect(x - h * 0.13 + f * h * 0.03, y - h * 0.945, h * 0.26, h * 0.022);
+          // the edge of him that is toward the fire
+          const e = x < fireX ? 1 : -1;
+          c.fillStyle = "rgba(255,170,92," + mix(0.75, 0.4, m[1]) + ")";
+          c.fillRect(x + e * h * 0.115 - h * 0.012, y - h * 0.775, h * 0.024, h * 0.3);
+          c.fillRect(x + f * h * 0.015 + e * h * 0.09 - h * 0.011, y - h * 0.93, h * 0.022, h * 0.135);
         }
         light(c, function () {
           c.lineCap = "round";
