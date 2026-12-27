@@ -15,7 +15,7 @@ varying float vCbzSoft;
 `+SC.clipping_planes_pars_fragment,SC.clipping_planes_fragment=`#ifdef CBZ_SOFT
 if ( vCbzSoft > 0.0 && cbzDither( gl_FragCoord.xy ) < vCbzSoft ) discard;
 #endif
-`+SC.clipping_planes_fragment}CBZ.softEdge=function(m){return Array.isArray(m)?(m.forEach(CBZ.softEdge),m):(!m||m.isShaderMaterial||m.defines&&m.defines.CBZ_SOFT!==void 0||(m.defines=Object.assign({},m.defines,{CBZ_SOFT:""}),m.version>0&&(m.needsUpdate=!0)),m)},CBZ.sightFade=function(mat,which,o){if(!mat||mat.userData&&mat.userData._cbzSightFade)return mat;o=o||{};const far=which==="far",anchor=o.anchor==="instance"||o.anchor==="object"?o.anchor:"world",swapU=o.swap||U.cbzSightSwap,readyU=o.ready||ONE,RM=o.readyMap&&o.readyMap.map?o.readyMap:null,idAttr=RM?RM.attr||"aFarId":null;mat.userData=mat.userData||{},mat.userData._cbzSightFade=which,far&&o.cover&&(mat.polygonOffset=!0,mat.polygonOffsetFactor=Math.min(mat.polygonOffsetFactor||0,-1),mat.polygonOffsetUnits=Math.min(mat.polygonOffsetUnits||0,-4));const tag="|fade-"+which+"-"+anchor+(RM?"-rm":""),cull=THREE&&THREE.InstancedMesh&&THREE.InstancedMesh.cbzCull;cull&&cull.materialOk&&cull.materialOk(mat)&&(mat.userData.cbzInstanceBounded=!0);const prev=mat.onBeforeCompile,ownKey=Object.prototype.hasOwnProperty.call(mat,"customProgramCacheKey")?mat.customProgramCacheKey:null,prevSrc=prev?String(prev):"";return mat.customProgramCacheKey=function(){return(ownKey?ownKey.call(this):prevSrc)+tag},mat.onBeforeCompile=function(sh,r){if(prev&&prev.call(this,sh,r),sh.vertexShader.indexOf("#include <project_vertex>")<0||sh.fragmentShader.indexOf("#include <clipping_planes_fragment>")<0)return;sh.uniforms.cbzSightEye=U.cbzSightEye,sh.uniforms.cbzSightBand=U.cbzSightBand,sh.uniforms.cbzFadeSwap=swapU,sh.uniforms.cbzFadeReady=readyU,RM&&(sh.uniforms.cbzReadyMap=RM.map,sh.uniforms.cbzReadySize=RM.size);const head=`uniform vec3 cbzSightEye;
+`+SC.clipping_planes_fragment}CBZ.softEdge=function(m){return Array.isArray(m)?(m.forEach(CBZ.softEdge),m):(!m||m.isShaderMaterial||m.defines&&m.defines.CBZ_SOFT!==void 0||(m.defines=Object.assign({},m.defines,{CBZ_SOFT:""}),m.version>0&&(m.needsUpdate=!0)),m)},CBZ.sightFade=function(mat,which,o){if(!mat||mat.userData&&mat.userData._cbzSightFade)return mat;o=o||{};const far=which==="far",anchor=o.anchor==="instance"||o.anchor==="object"?o.anchor:"world",swapU=o.swap||U.cbzSightSwap,bandU=o.band||U.cbzSightBand,readyU=o.ready||ONE,RM=o.readyMap&&o.readyMap.map?o.readyMap:null,idAttr=RM?RM.attr||"aFarId":null;mat.userData=mat.userData||{},mat.userData._cbzSightFade=which,far&&o.cover&&(mat.polygonOffset=!0,mat.polygonOffsetFactor=Math.min(mat.polygonOffsetFactor||0,-1),mat.polygonOffsetUnits=Math.min(mat.polygonOffsetUnits||0,-4));const ball=!!o.ball&&anchor!=="world",tag="|fade-"+which+"-"+anchor+(ball?"-ball":"")+(RM?"-rm":""),cull=THREE&&THREE.InstancedMesh&&THREE.InstancedMesh.cbzCull;cull&&cull.materialOk&&cull.materialOk(mat)&&(mat.userData.cbzInstanceBounded=!0);const prev=mat.onBeforeCompile,ownKey=Object.prototype.hasOwnProperty.call(mat,"customProgramCacheKey")?mat.customProgramCacheKey:null,prevSrc=prev?String(prev):"";return mat.customProgramCacheKey=function(){return(ownKey?ownKey.call(this):prevSrc)+tag},mat.onBeforeCompile=function(sh,r){if(prev&&prev.call(this,sh,r),sh.vertexShader.indexOf("#include <project_vertex>")<0||sh.fragmentShader.indexOf("#include <clipping_planes_fragment>")<0)return;sh.uniforms.cbzSightEye=U.cbzSightEye,sh.uniforms.cbzSightBand=bandU,sh.uniforms.cbzFadeSwap=swapU,sh.uniforms.cbzFadeReady=readyU,RM&&(sh.uniforms.cbzReadyMap=RM.map,sh.uniforms.cbzReadySize=RM.size);const head=`uniform vec3 cbzSightEye;
 uniform float cbzSightBand;
 uniform float cbzFadeSwap;
 uniform float cbzFadeReady;
@@ -27,11 +27,11 @@ uniform float cbzFadeReady;
 #endif
 `):(vHead+=`varying float vCbzT;
 `,vBody=(anchor==="instance"?`#ifdef USE_INSTANCING
-  vec2 cbzRoot = ( modelMatrix * instanceMatrix * vec4( 0.0, 0.0, 0.0, 1.0 ) ).xz;
+  vec3 cbzRoot = ( modelMatrix * instanceMatrix * vec4( 0.0, 0.0, 0.0, 1.0 ) ).xyz;
 #else
-`:"")+`  vec2 cbzRoot = ( modelMatrix * vec4( 0.0, 0.0, 0.0, 1.0 ) ).xz;
+`:"")+`  vec3 cbzRoot = ( modelMatrix * vec4( 0.0, 0.0, 0.0, 1.0 ) ).xyz;
 `+(anchor==="instance"?`#endif
-`:"")+"  vCbzT = "+fadeOf("length( cbzRoot - cbzSightEye.xz )")+`;
+`:"")+"  vCbzT = "+fadeOf(ball?"distance( cbzRoot, cbzSightEye )":"length( cbzRoot.xz - cbzSightEye.xz )")+`;
 `+(far?`  if ( vCbzT <= 0.0 ) gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 );
 `:`  if ( vCbzT >= 1.0 ) gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 );
 `)),RM&&(vHead+="attribute float "+idAttr+`;
