@@ -9,7 +9,7 @@
    season after the last night. The other nine have them too, and they
    remember who put them in the wall.
 
-   weekend.open({ names, numbers, sponsors, storage })
+   weekend.open({ names, sponsors, me, storage })
      .night          { n, of, name, laps, purse }
      .deal(entries, men)  what a new night does to the field: who starts where,
                      and what each of them still has against you (race_men.js
@@ -18,7 +18,7 @@
                      damage, like(slot): what he thinks of you, -1..1 }
                      -> { place, purse, sponsor: {name, want, pay, won}, bill,
                           points, table, champion }
-     .bill()  .fix()  .crewCost()  .hire()  .crewK()  .next()
+     .bill()  .fix()  .crewCost()  .hire()  .crewK()  .times()  .qualified(t)
    One number is never two things: `cash` is what he has, now.
 ============================================================ */
 (function (root) {

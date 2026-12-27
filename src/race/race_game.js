@@ -421,10 +421,8 @@
   }
   function lamps() {
     document.body.classList.add("racing");
-    const nt = night(); RULES.laps = nt ? nt.laps : RULES.laps;
-    showRace(nt ? nt.name : RULES.laps + " laps", RULES.laps);
-    SES.begin();
-    if (WK) WK.bend(me.car);
+    const nt = night(); showRace(nt ? nt.name : RULES.laps + " laps", RULES.laps);
+    SES.begin(true);
     S.told = false;
     me.visual.setCockpit(CAMS[camMode] === "cockpit");
     S.phase = "run"; S.board = SES.board();

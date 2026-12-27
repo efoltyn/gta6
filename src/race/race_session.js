@@ -17,7 +17,7 @@
                            finishT, place }]
      session.me         the player's entry (or null)
      session.layGrid()  every car in its grid box, standing still
-     session.begin()    lay the grid and start the lights
+     session.begin()    lay the grid and start the lights (true: it is laid already)
      session.step(dt, input)   input = the player's RAW {steer, throttle,
                         brake} (steer +1 = LEFT); the assist is applied
                         here so every surface steers the same car
@@ -124,7 +124,7 @@
     }
 
     S.layGrid = function () {
-      if (world) world.reset(LAPS);
+      if (world) { LAPS = S.laps = clamp(o.laps || 8, 1, 60); world.reset(LAPS); }
       if (men) men.reset(!S.alone && (S.phase === "race" || S.phase === "done"));              // (a night has gone by since: half forgotten)
       S.alone = false;
       // the draw: nobody has qualified, so it is out of a hat (you keep your place in the middle of it)
@@ -162,9 +162,9 @@
     };
 
     S.extend = function (n) { LAPS += Math.max(0, n | 0); S.laps = LAPS; if (world) world.laps = LAPS; };
-    S.begin = function () {
-      LAPS = S.laps = clamp(o.laps || 8, 1, 60);
-      S.layGrid();
+    // laid: the grid is, already, and it is the one everybody has just walked down
+    S.begin = function (laid) {
+      if (!laid || S.phase !== "idle") { LAPS = S.laps = clamp(o.laps || 8, 1, 60); S.layGrid(); }
       S.phase = "grid"; S.t = 0; S.lit = 0; S.raceT = 0; S.doneT = 0;
       S.holdT = 0.4 + ((Date.now() % 1000) / 1000) * 1.1;   // the unpredictable wait with all five lit
       on.lights(0, false);
