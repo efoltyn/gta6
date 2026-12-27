@@ -9889,7 +9889,9 @@
         const ez = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); }, eb = ez(kb / 0.58), ef = ez((kb - 0.36) / 0.64);
         const leg = (x, y) => { const dy = hipH - y, D = Math.min(0.9995 * (T + S), Math.sqrt(x * x + dy * dy)); KL.k = Math.acos(Math.max(-0.9, Math.min(1, (D * D - T * T - S * S) / (2 * T * S)))); KL.a = Math.atan2(x, dy) + Math.atan2(S * Math.sin(KL.k), T + S * Math.cos(KL.k)); };
         leg(KL.xb * eb, gg.ha + (KL.toe - gg.ha) * eb + 0.20 * Math.sin(Math.PI * eb)); al = KL.a; kl = KL.k;
-        leg(KL.xf * ef, gg.ha + 0.18 * Math.sin(Math.PI * ef)); ar = KL.a; kr = KL.k;
+        if (ch.kneelBoth) leg(KL.xb * ef, gg.ha + (KL.toe - gg.ha) * ef + 0.18 * Math.sin(Math.PI * ef));        // (the other knee comes down beside it)
+        else leg(KL.xf * ef, gg.ha + 0.18 * Math.sin(Math.PI * ef));
+        ar = KL.a; kr = KL.k;
       }
       if (ch.parts.ll) { ch.parts.ll.rotation.x = -al; ch.parts.ll.rotation.z = 0.04 * kb; ch.parts.ll.rotation.y = 0; ch.parts.ll.scale.y = 1; }
       if (ch.parts.rl) { ch.parts.rl.rotation.x = -ar; ch.parts.rl.rotation.z = -0.05 * kb; ch.parts.rl.rotation.y = 0; ch.parts.rl.scale.y = 1; }

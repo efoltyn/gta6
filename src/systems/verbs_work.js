@@ -17,7 +17,8 @@
        spec.broken(J)     a reason of the caller's own to stop, or null
      J.body   {kneel 0..1, drop m, stride rad (how far his feet are apart, one ahead), lean rad, leanMax rad, twist rad | null, roll rad, look Vector3 | null}
               lean is the least he bends; he bends further if a hand does not reach
-              (arms: how much of his reach he is content to use, 0.86)
+              (arms: how much of his reach he is content to use, 0.86;
+              own: the trunk and the legs stay his animation's, the hands are the job's)
      J.l, J.r a hand: .to(x, y, z, bx, by, bz, fx, fy, fz, pose), the back of the
               hand facing b and the fingers pointing along f (world); .knee(); .off()
      J.near   nobody has to be shown him when this is false
@@ -139,6 +140,8 @@
       ch.kneelB = c.kneel > 0.002 ? smooth(c.kneel) : 0;        // animChar puts the legs and the hips there
       J.knelt = ch.kneelB > 0;
       const drop = c.drop.x * w * (1 - c.kneel);
+      if (J.body.own) { c.lean.x = ch.body.rotation.x; c.lean.v = 0; }        // (where the job's stance would take over from)
+      else {
       if (!J.knelt && (drop > 0.002 || J.sunk)) {
         const a = w, st = (J.body.stride || 0.12) * Math.min(1, drop / 0.12);
         for (let i = 0; i < 2; i++) {
@@ -162,6 +165,7 @@
         ch.neck.rotation.y = lerp(ch.neck.rotation.y, c.ny.x, w);
       }
       if (CBZ.lockCharacterHips) CBZ.lockCharacterHips(ch);
+      }
     }
     if (!CA || !CA.plant) return;
     ch.group.updateMatrixWorld(true);
@@ -279,7 +283,7 @@
     const J = {
       actor: pl ? CBZ.player : actor, isP: pl, B: B, spec: spec, key: spec.key || "work", t: 0, w: 0, done: false, leaving: false,
       at: spec.at || null, there: !spec.at, near: true, focus: spec.focus || null, side: null, lensOff: false, lensY: null, lensP: 0, lensF: false, hp: pl ? CBZ.player.hp : actor.hp, hadCtl: null, knelt: false, sunk: false, quick: 0, stuck: 0,
-      body: { kneel: 0, drop: 0, stride: 0, lean: 0.05, leanMax: 1.15, twist: null, roll: 0, look: null },
+      body: { kneel: 0, drop: 0, stride: 0, lean: 0.05, leanMax: 1.15, twist: null, roll: 0, look: null, own: false },
       c: { kneel: 0, drop: S(), lean: S(), tw: S(), roll: S(), nx: S(), ny: S(), twist: 0, sink: 0 },
       l: null, r: null, stop: null, seed: 0,
     };

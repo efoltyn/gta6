@@ -1071,7 +1071,7 @@
       this._sweepGoal = this._sweepAt = this._thief = this._passed = this._part = this._farGunOf = this._farLong = this._handOver = this._holster =
       this.seekPlayer = this._benchLot = this._tellW = this._tellPose = this._tellKind = this._tellT = this.robbable = this._campFolk =
       this._aiding = this._occupyPass = this._iopts = this._local = this._cr = this._crT = this._tellOff = this._tellFace = this._foldUntil =
-      this._chinRoll = this._vfS = this._keepBusy = this._fell = this._missed = this._askT = this._vHurryMul = this._vHurryT = this._rkLoot =
+      this._aimT = this._roomHeld = this._hrX = this._hrZ = this._hrRan = this._chinRoll = this._vfS = this._keepBusy = this._fell = this._missed = this._askT = this._vHurryMul = this._vHurryT = this._rkLoot =
       this._njCarjack = this._baseSpeed0 = this._jackTryT = this._mugFleeT = this._burnBy = this._burnAt = this._guardHitAt = this._pHitT = this._vSayT = this._vP =
       this._seat = this._snitchTurn = this._vFaceAt = this._lawShotT = this._needsMedic = this._morgueInScene = this._emgClaimed = this._morgueKeep =
       this._called = this._morgueClaimed = this._turnRest = this.huntPlayer = this._interiorRobber = this._turning = this._orderWas =
@@ -8317,6 +8317,8 @@
         CBZ.cityScare(ped, CBZ.city && CBZ.city.playerActor ? CBZ.city.playerActor : P, { seat: true });
       } else {
         // meek/scared: throw hands up + freeze. markGunpoint owns the full state.
+        // Each at his own moment: a start, a look at it, and then the hands.
+        if (!ped.surrender && (ped._aimT = (ped._aimT || 0) + dt) < 0.10 + 0.55 * roleHash(ped, 0xA19)) { ped.poseCower = Math.max(ped.poseCower || 0, 0.25); ped.pause = Math.max(ped.pause || 0, 0.3); ped.speed = 0; return; }
         markGunpoint(ped, 0.4);
       }
     } else if (ped._covered) {
@@ -8375,7 +8377,7 @@
   // window), letting it return to whatever it was doing.
   function _relaxGunpoint(ped, dt) {
     if ((ped._coverGrace -= dt) > 0) return;
-    ped._covered = false; ped._coverGrace = 0;
+    ped._covered = false; ped._coverGrace = 0; ped._aimT = 0;
     ped.poseAimBack = false;
     // RELEASE: fully tear down the surrender state, NOT gated on surrenderT.
     // markGunpoint re-arms surrenderT every aimed frame, so a ped actually held
@@ -8389,7 +8391,12 @@
       ped.surrender = false;
       ped.surrenderT = 0;
       if (ped.char) { ped.char.handsUp = false; ped.char.surrender = false; }
-      if (ped.state === "surrender") ped.state = "walk";
+      if (ped.state === "surrender") {
+        ped.state = "walk";
+        // (he had a gun on him a second ago: he does not stroll on, he gets away from it)
+        const P = CBZ.player;
+        if (!ped.staffPost && !ped.vendor && P && P.pos) { vAway(ped, P.pos.x, P.pos.z, 16, 3); vHurry(ped, 1.6, 5); }
+      }
     }
   }
   // Drop every held pose. This is the branch the sweep takes whenever you are

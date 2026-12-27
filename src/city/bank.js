@@ -1183,10 +1183,10 @@
       // the GLASS partition above the counter — registered as real city glass so
       // a heist round shatters it like any window (the bank's a target, after all).
       if (CBZ.cityRegisterGlass) {
-        CBZ.cityRegisterGlass(group, rc.x + inx * 0.02, 1.75, rc.z + inz * 0.02, rgw - 0.1, 1.1, rgd - 0.1, 0, 0, { solid: true, laminated: true });
+        CBZ.cityRegisterGlass(group, rc.x + inx * 0.02, 1.80, rc.z + inz * 0.02, rgw - 0.1, 1.0, rgd - 0.1, 0, 0, { solid: true, laminated: true });   // (its foot is over the deal trays: money and hands go under it)
       } else {
-        const gl = box(rgw - 0.1, 1.1, rgd - 0.1, m.glass);
-        gl.position.set(rc.x, 1.75, rc.z); group.add(gl);
+        const gl = box(rgw - 0.1, 1.0, rgd - 0.1, m.glass);
+        gl.position.set(rc.x, 1.80, rc.z); group.add(gl);
       }
     }
     // (no "teller" point in the air: the tellers are people, posted at their windows below)
@@ -4709,7 +4709,7 @@
         const dr = declareDrawer(lot, i, px, pz);
         if (dr) {
           dr.y = v.y;
-          dr.drawerPos = { x: px - v.inx * 0.40, y: v.y + floorFinish() + 0.60, z: pz - v.inz * 0.40, outX: v.inx, outZ: v.inz };
+          dr.drawerPos = { x: px - v.inx * 0.40, y: planned ? v.y + floorFinish() + 0.60 : 0.70, z: pz - v.inz * 0.40, outX: v.inx, outZ: v.inz };
           dr.lot = lot; if (planned) dr.spotAt = dealTray(dr.drawerPos);
           DRAWERS.push(dr);
         }

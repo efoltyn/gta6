@@ -520,7 +520,7 @@
     if (hostile) hostile.length = 0;
     for (let i = 0; i < peds.length; i++) {
       const p = peds[i];
-      if (!p || p.dead || !p.pos || p.kind === "cop" || p.companion || p.recruited || p.controlled && !p._keepBusy || p._parked) continue;
+      if (!p || p.dead || !p.pos || p.kind === "cop" || p.companion || p.recruited || p.controlled && !p._keepBusy && !p._roomHeld || p._parked) continue;
       const dx = Math.abs(p.pos.x - r.cx), dz = Math.abs(p.pos.z - r.cz);
       if (hostile && p.rage && dx < R + 30 && dz < R + 30) {
         const q = p.rage;
@@ -720,12 +720,20 @@
       post(m, role, spot);
     }
   }
+  // the customers hear about it, each in his own time, and get down (city/heldroom.js)
+  const GUN = { x: 0, y: 1.35, z: 0, door: null };
+  function tellRoom() {
+    const HR = CBZ.heldRoom, P = Pl();
+    if (!HR || !(CBZ.cityHasGun && CBZ.cityHasGun()) && !scene.men.some(function (m) { return m.armed && m._stick && m._stick.role === "cover"; })) return;
+    GUN.x = P.pos.x; GUN.z = P.pos.z; GUN.y = (P.pos.y || 0) + 1.35; GUN.door = doorOf(scene.lot);
+    for (let i = 0; i < scene.room.length; i++) { const p = scene.room[i]; if (!p._keepCalm && !p.gang) HR.hear(p, GUN, 1.4); }
+  }
   // per frame: the men at their posts hold them the way the job says
   function hold(dt) {
     const GD = CBZ.gunDiscipline, room = scene.room, t = nowS();
     scene.markT -= dt;
     const mark = scene.markT <= 0;
-    if (mark) scene.markT = 0.3;
+    if (mark) { scene.markT = 0.3; tellRoom(); }
     let lookout = null;
     for (let i = 0; i < scene.men.length; i++) {
       const m = scene.men[i], st = m._stick;
@@ -768,8 +776,8 @@
         if (CBZ.clearLineOfFire && !CBZ.clearLineOfFire(m.pos.x, (m.pos.y || 0) + 1.5, m.pos.z, p.pos.x, (p.pos.y || 0) + 1.4, p.pos.z)) continue;
         const score = d + (p === st.tgt ? -1.5 : 0);            // (he stays on the one he is on unless somebody is clearly nearer)
         if (score < bd) { bd = score; best = p; }
-        // a keeper with his hands on the vault's lock at your order: watched, not re-posed
-        if (p._keepBusy) { p._stickCov = t; continue; }
+        // a keeper with his hands on the vault's lock at your order, a customer on the floor: watched, not re-posed
+        if (p._keepBusy || p._roomHeld && p.controlled) { p._stickCov = t; any = true; continue; }
         // an armed man does not put his hands up for anybody (peds.js); the rest do, and stay put
         if (CBZ.cityMarkGunpoint && CBZ.cityMarkGunpoint(p, 1.1)) {
           p._stickCov = t; any = true;
