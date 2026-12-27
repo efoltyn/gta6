@@ -342,6 +342,24 @@
     const d = H[id] || H.mixed, skin = pick(d.skins, u);
     return { heritage: H[id] ? id : "mixed", skin: tone ? toneOf(skin) : skin, hair: pick(d.hair, v) };
   }
+  /* ONE OF THE CROWD, of two numbers 0..1: a stand, a square, a dance floor. Skin off the one ramp, the hair of the same people,
+     one head in ten gone grey (v under .9: nobody has). Every place that fills with people had a list of skins and a list of
+     hair of its own and drew from each: blond curls on a dark face, and all of them orange. This is the only list. */
+  function townFolk(u, v, yard) { const T = townLook(u, Math.min(0.999, v / 0.9), true, yard); if (v > 0.9) T.hair = heritageGrey(T.hair, v > 0.96 ? 2 : 1); return T; }
+  /* SOMEBODY, by a number or a word: who stands in a uniform, behind a counter, at the controls. His people, skin, hair and its
+     cut, what grows on his chin, his age and a face of his own: all makeCharacter asks for, and the same word is the same
+     person on every machine. (One skin and one hair typed in is ONE MAN: every officer, medic, guard and pilot of the game had
+     the same face.) o: {fem: of a hundred how many are women, or true/false; age: [from, to]; duty: hair and chin as a service
+     lets him wear them; name: he has one, and is of the people whose name it is; heritage; named: give him one} */
+  const DUTY = new Set("buzz crop short fade swept slick receding balding cornrows bun lowbun pixie".split(" "));
+  function somebody(key, o) {
+    o = o || {}; let n = typeof key === "number" ? key | 0 : 2166136261 | 0; if (typeof key !== "number") for (const c of String(key)) n = Math.imul(n ^ c.charCodeAt(0), 16777619);
+    const u = (k) => unit(n + k * 7919), fem = typeof o.fem === "boolean" ? o.fem : u(1) * 100 < (o.fem || 0), A = o.age || [22, 56], age = Math.round(A[0] + u(2) * (A[1] - A[0]));
+    const L = heritageLook(o.heritage || (o.name && CBZ.heritageOfName(o.name)) || townLook(u(3), 0).heritage, u(4), u(5)), her = L.heritage, grey = u(6) < (age - 40) / 30 ? (age > 61 ? 2 : 1) : 0;
+    let cut, k = 0; do cut = cutOf(her, n + 104729 * k, { fem, age }); while (o.duty && !DUTY.has(cut) && ++k < 16); if (o.duty && !DUTY.has(cut)) cut = fem ? "bun" : "crop";
+    const chin = fem || age < 20 ? undefined : heritageBeard(her, n), who = { heritage: her, skin: L.skin, hair: grey ? heritageGrey(L.hair, grey) : L.hair, build: fem ? "f" : "m", age, face: (u(7) * 61) | 0, hairStyle: cut, beard: o.duty && chin && chin !== "stubble" && chin !== "moustache" ? undefined : chin };
+    if (o.named) who.name = CBZ.townName(u(8), u(9), fem, her, n); return who;
+  }
   // his hair's colour, of a number 0..1; how he has it cut; what grows on his chin (a man out in the world is no convict: fewer shaved heads)
   const heritageHair = (id, u) => pick((H[id] || H.mixed).hair, u);
   // ..gone grey (1) or white (2): never one flat white, what he had is still in it
@@ -472,7 +490,7 @@
   /* AND THE OTHER WAY ROUND: somebody who comes with a name (a shopkeeper, a
      contact, a widow) is the child of the people whose name it is. The surname
      says it, a first name if that says nothing; null for a name of no people. */
-  const ALSO = { latino: "Reyes Delgado Silva Salazar Diaz Vega Cruz Lopez Garcia Martinez Hernandez Gonzalez Perez Ramirez Moreno Serrano Rojas Fuentes Duarte Carlos Miguel Jorge Diego Mateo Sofia Rosa", black: "Okafor Adeyemi Mensah Abara Okonkwo Osei Banda Ndlovu Diallo Chukwu Mwangi Kamau Jefferson Robinson Jackson Kwame Kofi Amara Esi", easteuro: "Volkov Petrov Kowalski Ivanov Sokolov Dmitri Sergei Boris Vladimir Ivan Olga", eastasian: "Watanabe Takahashi Lee Wei Sakura Yui", mideast: "Hassan Omar Ali Ahmed Fatima", southasian: "Kaur Gupta Reddy Iyer Kapoor Ravi Sanjay Anil", white: "Dimitriou Fontaine Murphy Walsh Kelly Sullivan Marchetti Moretti Andersson Fischer Weber Schmidt Karlsson" };
+  const ALSO = { latino: "Mendez Vasquez Soto Reyes Delgado Silva Salazar Diaz Vega Cruz Lopez Garcia Martinez Hernandez Gonzalez Perez Ramirez Moreno Serrano Rojas Fuentes Duarte Carlos Miguel Jorge Diego Mateo Sofia Rosa", black: "Oduya Dlamini Tillman Okafor Adeyemi Mensah Abara Okonkwo Osei Banda Ndlovu Diallo Chukwu Mwangi Kamau Jefferson Robinson Jackson Kwame Kofi Amara Esi", easteuro: "Volkov Petrov Kowalski Ivanov Sokolov Dmitri Sergei Boris Vladimir Ivan Olga", eastasian: "Ito Watanabe Takahashi Lee Wei Sakura Yui Yuki", islander: "Kai", mideast: "Hassan Omar Ali Ahmed Fatima Tariq", southasian: "Kaur Gupta Reddy Iyer Kapoor Ravi Sanjay Anil Indira", white: "Dimitriou Fontaine Murphy Walsh Kelly Sullivan Marchetti Moretti Andersson Fischer Weber Schmidt Karlsson Morrow Whitaker Ferris Harlan Greer Abernathy Bell Kincaid Malone Kane Marrow Docherty Lindqvist Saoirse Liam Finn Soren", carlatino: "Castellano" };
   let whose = null;
   CBZ.heritageOfName = function (name) {
     if (!name) return null;
@@ -485,6 +503,9 @@
     const w = String(name).replace(/[^A-Za-z' -]/g, " ").trim().split(/\s+/), last = w.length > 1 ? w[w.length - 1] : "";
     return (last && whose.last.get(last)) || whose.first.get(w[0]) || (w.length === 1 && whose.last.get(w[0])) || null;
   };
+  /* is it a woman's? of a first name, or of both (lobbies and bots come with a name and no more) */
+  const HERS = new Set("Mia Ava Zoe Ivy Ada Cleo Yuki Nina Wren Iris Vera Luna Ona Lux Esme Faye Indira Pia Suki Mara Tess Anya Lena Quinn Dahlia Noor Vivi Saoirse Wynn Sol Fatima Olga Sofia Rosa Sakura Yui Amara Esi".split(" "));
+  CBZ.nameIsHers = (name) => { if (!HERS.all) { HERS.all = 1; for (const id in PEOPLES) for (const P of PEOPLES[id]) for (const w of P[1]) if (!P[0].includes(w)) HERS.add(w); } return HERS.has(String(name || "").trim().split(/\s+/)[0]); };
   CBZ.heritageName = heritageName;
   CBZ.HERITAGE_NAMES = NAMES;
 
@@ -497,6 +518,8 @@
   CBZ.heritageRoll = heritageRoll;
   CBZ.heritageLike = heritageLike;
   CBZ.townLook = townLook;
+  CBZ.townFolk = townFolk;
+  CBZ.somebody = somebody;
   CBZ.heritageLook = heritageLook;
   CBZ.heritageHair = heritageHair;
   CBZ.heritageGrey = heritageGrey;

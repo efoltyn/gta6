@@ -70,12 +70,8 @@ CBZ.lab.kit("walkers", {
       if (shoes && CBZ.footwear) CBZ.footwear.restyle(ch, { footwear: shoes }, { shoes: 0x17151a });
       if (CBZ.walkStyle) CBZ.walkStyle.know(ch, { age: age, tough: trait === "tough" ? 0.9 : 0, tired: trait === "tired" ? 1 : 0, drunk: trait === "drunk" ? 1 : 0, soldier: f[3] === "soldier" ? 1 : 0, style: P.style || (WALK[trait] ? trait : null), seed: +P.seed * 31 + i });
       if (trait === "phone" && CBZ.setCharPose) CBZ.setCharPose(ch, "phoneWalk");
-      if (trait === "case" && CBZ.handCarry) CBZ.handCarry(ch, briefcase(), "l");
+      if (trait === "case") CBZ.carry(ch, CBZ.carry.model("briefcase"), { side: "l", now: true });
       return ch;
-    }
-    function briefcase() {
-      const g = new THREE.Group(), m = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.30, 0.42), new THREE.MeshLambertMaterial({ color: 0x3a2a1a }));
-      m.position.y = -0.19; m.castShadow = true; g.add(m); return g;
     }
     let seq = 0;
     function person(spec, x, z, yaw, o) {

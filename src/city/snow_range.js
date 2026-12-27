@@ -8,11 +8,14 @@
 
      CBZ.mercy
        .carve(lots)         a generator: the shape. lots: [{ cx, cz, hx, hz }], world frame, whatever else must stay level
-       .relief(x, z)        metres over the plate (0: not the range); .normal(x, z, out)
+       .relief(x, z)        metres over the plate (0: not the range); .height(x, z) the ground there; .normal(x, z, out)
        .lay(root)           a generator: the picture. When the plate is there
+       .wood(root, clear)   a generator: its firs, after lay. clear(x, z): none here. .plant(root, name, list, o) any other firs
+       .ice(root)           the frozen lake
        .woodAt(x, z)        how much wood a place carries, .snowAt(x, z) how much snow lies there, 0..1 (after lay)
        .run                 { x(z), y(z), z0, z1, half }: the piste's middle line, its height, world frame
-       .lift, .cabin        where the chairlift and the hunter's cabin stand (the plan's frame: the world less dx, dz)              */
+       .lift, .cabin        where the chairlift and the hunter's cabin stand (the plan's frame: the world less dx, dz)
+       .summits             [{ x, z }], world frame                                                                                 */
 (function (C) {
   "use strict";
   if (!C || !C.mtnCarve) return;
@@ -21,18 +24,22 @@
   // (everything below is in the plan's frame; the world plan may set the whole country down somewhere else)
   const OFF = (C.worldOff && C.worldOff("snow")) || { dx: 0, dz: 0 }, DX = OFF.dx, DZ = OFF.dz;
   const FINE = 5, PARCEL = 400, PX = 8, PZ = 8, X0 = -1450, Z0 = -4100, NX = PX * 80 + 1, NZ = PZ * 80 + 1, HX = (NX + 1) >> 1, HZ = (NZ + 1) >> 1;
-  // the high range's ground, and Mount Mercy's before it
-  const GREAT = { x0: -1450, x1: 1750, z0: -4100, z1: -1879 }, MERCY = { x0: -196, x1: 896, z0: -1879, z1: -1021 };
+  // Mount Mercy's ground (the snow country's, world/worldplan.js), and the high range's behind it
+  const FOOT = (C.worldFoot && C.worldFoot("snow")) || { cx: 350 + DX, cz: -1450 + DZ, hx: 546, hz: 429 };
+  const MERCY = { x0: FOOT.cx - FOOT.hx - DX, x1: FOOT.cx + FOOT.hx - DX, z0: FOOT.cz - FOOT.hz - DZ, z1: FOOT.cz + FOOT.hz - DZ }, GREAT = { x0: -1450, x1: 1750, z0: -4100, z1: MERCY.z0 };
+  const world = (b) => ({ minX: b.x0 + DX, maxX: b.x1 + DX, minZ: b.z0 + DZ, maxZ: b.z1 + DZ });
+  C.mtnMercyBounds = world(MERCY); C.mtnGreatBounds = world(GREAT);
 
   // ---- what must stay as it is --------------------------------------------------
-  const RUN = { z0: -1705, z1: -1275, half: 11 }, JUMPS = [[-1392, 2.8, 11], [-1472, 4.2, 14], [-1553, 5.5, 16], [-1622, 3.7, 12]];
+  const RUN = { z0: -1705, z1: -1275, half: 11 }, JUMPS = [[-1390, 2.4, 20], [-1470, 3.0, 22], [-1555, 3.4, 24], [-1620, 2.6, 20]];
   const down = (z) => cl((-z - 1290) / 400), runX = (z) => { const t = down(z); return 470 + sin(t * PI * 1.35) * 9 + sin(t * PI * 3.2) * 3; };
-  // the graded trail: every knuckle a slow rise and a quicker fall, so that a board leaves the snow at its lip
-  function runY(z) { let y = 1.4 + 113 * Math.pow(down(z), 1.28); for (const [at, a, w] of JUMPS) { const d = (z - at) / w; y += a * exp(-0.5 * d * d) * (d > 0 ? 0.72 : 1); } return y; }
+  // the graded trail, and its kickers [lip, how high, how long a run-up]: the snow curls up to the lip and falls away behind it
+  function runY(z) { let y = 1.4 + 113 * Math.pow(down(z), 1.28); for (const [at, a, l] of JUMPS) { const d = z - at; if (d > -l && d < 12) y += a * Math.pow(d <= 0 ? 1 + d / l : 1 - d / 12, 2); } return y; }
   // base and top station; the cable's height over the ground at each; how far under it the line is cleared
+  const LAKE = { x: 180, z: -1380, r: 91 };
   const LIFT = { bx: 300, bz: -1275, tx: 470, tz: -1655, baseY: 12.6, topY: 18.6, clear: 10 }, CABIN = { x: 700, z: -1385 };
   // level ground: [x, z, half width, half depth, the metres it takes to be mountain again] or, round, [x, z, radius, 0, metres]
-  const LEVEL = [[180, -1380, 91, 0, 35], [360, -1250, 31, 25, 34], [640, -1230, 146, 106, 90], [470, -1125, 9, 114, 30], [500, -1230, 39, 9, 30], [415, -1230, 63, 10, 24], [CABIN.x, CABIN.z, 18, 15, 24], [LIFT.bx, LIFT.bz, 26, 22, 28]];
+  const LEVEL = [[LAKE.x, LAKE.z, LAKE.r, 0, 35], [360, -1250, 31, 25, 34], [640, -1230, 146, 106, 90], [470, -1125, 9, 114, 30], [500, -1230, 39, 9, 30], [415, -1230, 63, 10, 24], [CABIN.x, CABIN.z, 18, 15, 24], [LIFT.bx, LIFT.bz, 26, 22, 28]];
   let level = LEVEL;
   const off = (f, x, z) => (f[3] ? hypot(max(0, abs(x - f[0]) - f[2]), max(0, abs(z - f[1]) - f[3])) : max(0, hypot(x - f[0], z - f[1]) - f[2]));
 
@@ -151,15 +158,15 @@
     const X = (x - G.x0) / FINE, Z = (z - G.z0) / FINE; if (!A || !(X >= 0 && Z >= 0 && X < NX - 1 && Z < NZ - 1)) return -14;
     const i = floor(X), j = floor(Z), u = X - i, v = Z - j, k = j * NX + i, b = A[k + 1], c = A[k + NX]; return u + v <= 1 ? A[k] + (b - A[k]) * u + (c - A[k]) * v : A[k + NX + 1] + (c - A[k + NX + 1]) * (1 - u) + (b - A[k + NX + 1]) * (1 - v);
   }
-  const relief = (x, z) => { const h = read(REL, x, z); return h > 0 ? h : 0; };
-  function normal(x, z, out) { const e = FINE, g = (a, b) => read(G.h || REL, a, b); return out.set((g(x - e, z) - g(x + e, z)) / (2 * e), 1, (g(x, z - e) - g(x, z + e)) / (2 * e)).normalize(); }
+  const relief = (x, z) => { const h = read(REL, x, z); return h > 0 ? h : 0; }, plate = (x, z) => (C.countryReliefAt ? max(0, C.countryReliefAt(x, z)) : 0);
+  const height = (x, z) => { const h = read(REL, x, z), p = plate(x, z); return h > 0 ? max(p, G.h ? read(G.h, x, z) : p + h) : p; };
+  function normal(x, z, out) { const e = 0.75, g = (a, b) => read(G.h || REL, a, b); return out.set((g(x - e, z) - g(x + e, z)) / (2 * e), 1, (g(x, z - e) - g(x, z + e)) / (2 * e)).normalize(); }
 
   // ---- the picture --------------------------------------------------------------
   let LAND = null;
   const snowAt = (x, z) => { const i = Math.round((x - G.x0) / FINE), j = Math.round((z - G.z0) / FINE); return G.snow && i >= 0 && j >= 0 && i < NX && j < NZ ? G.snow[j * NX + i] / 255 : 0; };
   function* lay(root) {
     if (!REL || !C.rangeLand || G.h) return;
-    const plate = (x, z) => (C.countryReliefAt ? max(0, C.countryReliefAt(x, z)) : 0);
     G.h = new Float32Array(NX * NZ); for (let j = 0; j < NZ; j++) { for (let i = 0; i < NX; i++) G.h[j * NX + i] = plate(G.x0 + i * FINE, G.z0 + j * FINE) + REL[j * NX + i]; if (!(j & 63)) yield; }
     const L = C.landSkin, pts = []; for (let z = RUN.z1 + 14; z >= RUN.z0 - 4; z -= 9) pts.push([runX(z) + DX, z + DZ]); const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
     const run = L.run({ pts, cum, half: RUN.half + 1 }), here = (x, z) => relief(x, z);
@@ -178,6 +185,75 @@
     M.look = LAND.look; M.shade = LAND.shade;
   }
 
-  const M = (C.mercy = { carve, relief, normal, lay, snowAt, woodAt: (x, z) => (LAND && LAND.woodAt(x, z)) || 0, field: G, cabin: CABIN, lift: LIFT, dx: DX, dz: DZ, summits: HORNS, great: GREAT, room: (x, z) => room(x - DX, z - DZ),
+  // ---- its firs -----------------------------------------------------------------
+  const H = (x, z, s) => (C.hash01 ? C.hash01(x, z, s) : N(x, z, 1, s));
+  /* The woods' own fir (world/vegetation.js), narrow as it grows in the cold: a bole and a spire of boughs, one and the same tree
+     from near to far (world/treelod.js). list: [{ x, y, z, h }]. o.solid: one cannot walk through it, o.site: world/treeaudit.js */
+  function* plant(root, name, list, o) {
+    const K = C.vegetationKit, n = list.length; o = o || {}; if (!K || !n) return;
+    const leaf = K.leaves(K.geometry("conifer-spire")), bole = new THREE.InstancedMesh(K.geometry("conifer-wood"), K.material("conifer-wood"), n), crown = new THREE.InstancedMesh(leaf.geometry, leaf.material, n);
+    const cB = new Float32Array(n * 3), cC = new Float32Array(n * 3), feet = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), col = new THREE.Color(), L = C.forestLook;
+    const box = (g) => { if (!g.boundingBox) g.computeBoundingBox(); return g.boundingBox; }, boxes = [box(bole.geometry), box(crown.geometry)];
+    const part = (P, b) => C.treeAabbPush(P, m, b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z);
+    for (let i = 0; i < n; i++) {
+      if ((i & 63) === 63) yield;
+      const { x, y, z, h } = list[i], w = h / 28 * 0.85, r = h * (0.135 + 0.055 * H(x, z, 0x91)) / 3.15, e = 0.76 * w, under = min(y, height(x - e, z), height(x + e, z), height(x, z - e), height(x, z + e)), P = o.site && C.treeRegisterTree ? [] : null;
+      q.setFromAxisAngle(Y, H(x, z, 0x92) * 2 * PI);
+      m.compose(p.set(x, under - 0.3, z), q, s.set(w, (y + h * 0.97 - under + 0.3) / 28, w)); bole.setMatrixAt(i, m); if (P) part(P, boxes[0]);
+      m.compose(p.set(x, y + h * 0.05, z), q, s.set(r, h * 0.95 / 23, r)); crown.setMatrixAt(i, m); if (P) { part(P, boxes[1]); C.treeRegisterTree(o.site, under, P); }
+      const white = 0.34 * snowAt(x, z); if (L) { L.tint(col, x, z, { conifer: true, closure: 0.8, alt: cl(h < 12 ? 1 : 0.4), sun: 0.5, site: "mountain" }); } else col.setRGB(0.13, 0.30, 0.22);
+      cC.set([mix(col.r, 0.62, white), mix(col.g, 0.68, white), mix(col.b, 0.74, white)], i * 3);
+      if (L) L.bark(col, x, z, { conifer: true }); else col.setRGB(0.26, 0.21, 0.17); cB.set([col.r, col.g, col.b], i * 3);
+      feet.push(x, y, z, max(1.2, r * 3.15 * 0.9), 0);
+      if (o.solid && C.colliders) C.colliders.push({ minX: x - e, maxX: x + e, minZ: z - e, maxZ: z + e, y0: 0, y1: y + h * 0.4, ref: null });
+    }
+    bole.instanceColor = new THREE.InstancedBufferAttribute(cB, 3); crown.instanceColor = new THREE.InstancedBufferAttribute(cC, 3); crown.customDepthMaterial = K.depthMaterial("conifer-spire") || undefined;
+    for (const [I, k] of [[bole, "boles"], [crown, "crowns"]]) { I.name = name + "-" + k; I.castShadow = true; I.receiveShadow = true; I.frustumCulled = false; I.userData.sceneryScale = true; I.userData.forestBelt = name; root.add(I); }
+    yield;
+    if (C.treeLod) C.treeLod.adopt({ parts: [{ im: bole, slot: 1, mid: K.midGeometry("conifer-wood") }, { im: crown, slot: 0 }], name, key: "mercy-firs", root, size: 256 });
+    if (C.treeFoot) C.treeFoot.add(root, feet, { name, heightAt: height, fogScale: 0.08 });
+  }
+  /* THE WOOD OF THE RANGE, where the picture has it painted: thick at the foot, small and far apart toward the line where it ends.
+     None on the run, under the lift's cable, and where clear(x, z) says so. */
+  function* wood(root, clear) {
+    if (!LAND) return 0;
+    const step = (C.deviceClass === "phone" ? 14 : 11) / Math.sqrt(max(0.1, C.forestLook && C.forestLook.density ? C.forestLook.density("mountain") : 1)), list = [], lx = LIFT.tx - LIFT.bx, lz = LIFT.tz - LIFT.bz, ll = hypot(lx, lz);
+    for (let j = 0, nz = floor(G.d / step); j < nz; j++) {
+      for (let i = 0, nx = floor(G.w / step); i < nx; i++) {
+        const x = G.x0 + (i + 0.5 + 0.9 * (H(i, j, 0x71) - 0.5)) * step, z = G.z0 + (j + 0.5 + 0.9 * (H(i, j, 0x72) - 0.5)) * step, w = LAND.woodAt(x, z); if (!w || w < 0.35 + 0.4 * H(i, j, 0x73)) continue;
+        const ax = x - DX, az = z - DZ, far = abs((ax - LIFT.bx) * lz - (az - LIFT.bz) * lx) / ll, t = ((ax - LIFT.bx) * lx + (az - LIFT.bz) * lz) / (ll * ll);
+        if (t > -0.05 && t < 1.05 && far < 9 || az > RUN.z0 - 30 && az < RUN.z1 + 20 && abs(ax - runX(az)) < 24 + 8 * H(i, j, 0x74) || clear && clear(x, z)) continue;
+        const y = relief(x, z); list.push({ x, y: height(x, z), z, h: (10 + 11 * H(i, j, 0x75)) * (1 - 0.62 * sm(70, 230, y + 30 * (H(i, j, 0x76) - 0.5))) });
+      }
+      if (!(j & 3)) yield;
+    }
+    yield* plant(root, "mercy-wood", list); return list.length;
+  }
+
+  // ---- the lake -----------------------------------------------------------------
+  /* It is still frozen while the meadows round it are green: grey ice with old snow on it in patches, cracks that froze again
+     white, and dark along the shore, where it melts first. */
+  function ice(root) {
+    const n = 256, px = new Uint8Array(n * n * 4), at = (i, j, p, s) => H(((i % p) + p) % p, ((j % p) + p) % p, s);
+    // how near the edge between two cells of p to the tile: a crack
+    const crack = (u, v, p, s) => { const a = u * p, b = v * p, i = floor(a), j = floor(b); let d = 9, e = 9; for (let l = -1; l < 2; l++) for (let k = -1; k < 2; k++) { const q = hypot(i + k + at(i + k, j + l, p, s) - a, j + l + at(i + k, j + l, p, s + 1) - b); if (q < d) { e = d; d = q; } else if (q < e) e = q; } return e - d; };
+    const soft = (u, v, p, s) => { const a = u * p, b = v * p, i = floor(a), j = floor(b), f = sm(0, 1, a - i), g = sm(0, 1, b - j); return mix(mix(at(i, j, p, s), at(i + 1, j, p, s), f), mix(at(i, j + 1, p, s), at(i + 1, j + 1, p, s), f), g); };
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const w = 0.03, u = x / n + w * (soft(x / n, y / n, 7, 5) - 0.5), v = y / n + w * (soft(x / n, y / n, 7, 6) - 0.5), old = sm(0.5, 0.72, soft(u, v, 4, 1) * 0.6 + soft(u, v, 11, 2) * 0.3 + soft(u, v, 31, 3) * 0.1), c = max(1 - sm(0, 0.035, crack(u, v, 4, 11)), 0.6 * (1 - sm(0, 0.05, crack(u, v, 11, 21)))), g = 0.40 + 0.10 * (soft(u, v, 23, 4) - 0.5), k = (y * n + x) * 4;
+      const t = max(old, c * 0.75); px[k] = 255 * mix(g * 0.86, 0.90, t); px[k + 1] = 255 * mix(g * 1.0, 0.93, t); px[k + 2] = 255 * mix(g * 1.08, 0.96, t); px[k + 3] = 255;
+    }
+    const map = new THREE.DataTexture(px, n, n, THREE.RGBAFormat); map.wrapS = map.wrapT = THREE.RepeatWrapping; map.magFilter = THREE.LinearFilter; map.minFilter = THREE.LinearMipmapLinearFilter; map.generateMipmaps = true; map.anisotropy = 4; map.name = "mercy-lake"; map.needsUpdate = true;
+    const RING = [0, 0.18, 0.36, 0.52, 0.66, 0.77, 0.85, 0.905, 0.94, 0.97, 1], Q = 72, pos = [], col = [], uv = [], idx = [];
+    RING.forEach((f, r) => { for (let i = 0; i <= Q; i++) {
+      const a = i % Q / Q * 2 * PI, cx = Math.cos(a), cz = sin(a), R = LAKE.r * (0.90 + 0.12 * (N(cx * 90 + 400, cz * 90, 40, 97) - 0.5) + 0.05), x = cx * R * f, z = cz * R * f, rim = sm(0.86, 0.95, f + 0.10 * (N(x + 900, z, 11, 98) - 0.5)), t = 0.74 + 0.5 * N(x + 300, z + 700, 34, 99);
+      pos.push(x, 0.05 - 0.09 * sm(0.965, 1, f), z); uv.push(x / 23, z / 23); col.push(mix(0.60 * t, 0.10, rim), mix(0.68 * t, 0.135, rim), mix(0.74 * t, 0.15, rim));
+      if (r && i < Q) { const k = r * (Q + 1) + i, u = k - Q - 1; idx.push(u, k + 1, k, u, u + 1, k + 1); }
+    } });
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
+    const m = new THREE.MeshPhongMaterial({ vertexColors: true, map, specular: 0x2c363c, shininess: 70, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }); if (C.terrainFogScale) C.terrainFogScale(m, 0.08);
+    const I = new THREE.Mesh(g, m); I.name = "mercy-lake-ice"; I.position.set(LAKE.x + DX, 0, LAKE.z + DZ); I.receiveShadow = true; I.matrixAutoUpdate = false; I.updateMatrix(); I.userData.terrain = true; root.add(I); return I;
+  }
+
+  const M = (C.mercy = { carve, relief, height, normal, lay, wood, plant, ice, snowAt, woodAt: (x, z) => (LAND && LAND.woodAt(x, z)) || 0, field: G, cabin: CABIN, lift: LIFT, lake: { x: LAKE.x + DX, z: LAKE.z + DZ, r: LAKE.r }, dx: DX, dz: DZ, summits: HORNS.map(([x, z]) => ({ x: x + DX, z: z + DZ })), room: (x, z) => room(x - DX, z - DZ),
     run: { x: (z) => runX(z - DZ) + DX, y: (z) => runY(z - DZ), z0: RUN.z0 + DZ, z1: RUN.z1 + DZ, half: RUN.half } });
 })(window.CBZ);

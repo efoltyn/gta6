@@ -14,7 +14,7 @@
                 hairs of tools/visual-presets/people-anatomy.mjs when unsaid
        --view   front threeq side threeqback back threeql (comma list = rows)
        --frame  body | figure | chest | face | hips | arm | play
-       --fit    gym | swim | tee | long | <a wardrobe id: suit, police, ...>
+       --fit    gym | swim | tee | long | <a wardrobe id: suit, police, ...>[+<worn kit>]
        --pose   rest | aim | up | run | arms | flex | walk | stride | sit | squat | idle | gait:<m/s>:<s>
        --lod 2  the far tier;  --lod 3  the middle one (light body, real face on fewer lines);  --clay  one grey material (shape only)
        --size WxH (per page row, default 1280x800);  --ss 2 supersampling
@@ -94,6 +94,8 @@ export function lookFor(spec, i, fit) {
   return c;
 }
 export function dress(CBZ, ch, fit) {
+  const [id, kit] = fit.split("+");
+  if (kit) { dress(CBZ, ch, id); CBZ.wornKit.wear(ch, kit); return; }
   if (/^(gym|swim|tee|long|flat)$/.test(fit)) return;
   if (fit === "street") { const c = { legs: 0x39414f, torso: 0xf2f2f2, collar: 0xf2f2f2, arms: 0xf2f2f2, shoes: 0x2b2b2b }; CBZ.cityRecolorRig(ch, c, { id: "civvies", colors: c, composite: { shirt: 0xf2f2f2, legs: 0x39414f, items: [] } }); return; }
   const rec = CBZ.cityOutfitCatalog()[fit];

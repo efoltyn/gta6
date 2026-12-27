@@ -60,7 +60,7 @@
     // wrapped around the character's neck (especially in the portrait card).
     // The atlas owns the small neckline cutout; only the actual arms use skin.
     wifebeater: { id: "wifebeater", name: "Ribbed Tank",   tier: "street", who: "corner regulars",   price: 8,    drip: 1,
-                 colors: { legs: 0x35383f, torso: 0xe6e3d9, collar: 0xe6e3d9, arms: 0xcf9a72, shoes: 0x2b2b2b } },
+                 colors: { legs: 0x35383f, torso: 0xe6e3d9, collar: 0xe6e3d9, arms: 0xc99b80, shoes: 0x2b2b2b } },
     puffer:    { id: "puffer", worn: "gilet", wornHex: 0x1d1f26, name: "Block Puffer",     tier: "street", who: "corner crews",     price: 220,  drip: 4,
                  colors: { legs: 0x20242c, torso: 0x1d1f26, collar: 0x14161b, arms: 0x1d1f26, shoes: 0x101216 } },
     denim_jacket: { id: "denim_jacket", name: "Denim Jacket", tier: "street", who: "the block",      price: 160,  drip: 3,
@@ -1173,7 +1173,7 @@
     for (const c of cast) {
       yield;
       try {
-        const sex = r() < 0.48 ? "f" : "m", skin = of([0xf0c39a, 0xe8b58c, 0xc08a5a, 0x8a5a3a, 0x6b4a32, 0xd8a177]), hair = of([0x2a2018, 0x4a3526, 0x121315, 0x7a4a2e]), shirt = (r() * 0xffffff) | 0, seed = (r() * 1e9) | 0;
+        const sex = r() < 0.48 ? "f" : "m", who = CBZ.townLook ? CBZ.townLook(r(), r()) : { skin: 0xba8b6f, hair: 0x2a2018 }, skin = who.skin, hair = who.hair, shirt = (r() * 0xffffff) | 0, seed = (r() * 1e9) | 0;
         const ch = MC({ legs: 0x2a3446, torso: shirt, collar: shirt, arms: shirt, skin: skin, hair: hair, shoes: 0x2b2b2b, shortSleeve: r() < 0.45, build: sex, longHair: sex === "f" && r() < 0.6,
           hairStyle: hairStyleFor({ seed: seed, sex: sex, band: "adult", job: c.job, archetype: c.archetype }) });
         yield;

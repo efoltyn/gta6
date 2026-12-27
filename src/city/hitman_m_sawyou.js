@@ -577,7 +577,7 @@
     const tx = pl0.tx, tz = pl0.tz;                            // across your line of sight
     const face0 = Math.atan2(tx, tz);                          // the two of them face each other, in profile to the roof
     const seed = ((CBZ.WORLD_SEED | 0) ^ (today() * 7919) ^ 0x51a7) >>> 0;
-    const coat = 0x2b2e34, legs = 0x22252b, skin = 0xd9b08c;
+    const coat = 0x2b2e34, legs = 0x22252b, skin = 0xd9af98;
     const mark = spawn(NAME, m.x - tx * 0.62, m.z - tz * 0.62, seed + 1, { outfit: coat, skin: skin, hp: 125 });
     const buyer = spawn("the buyer", m.x + tx * 0.62, m.z + tz * 0.62, seed + 2, { outfit: coat, skin: skin });
     if (!mark || !buyer) { release(mark, true); release(buyer, true); return null; }

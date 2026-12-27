@@ -329,10 +329,13 @@
     if (!travel(dt)) return;
     const floor = floorAt(p.x,p.z);
     const expected = p.y + v.vy*dt, gap = expected-floor-RIDE_Y;
-    if (v.grounded && gap > 0.045 && speed() > 4) {
+    // A kicker: the snow runs flat, and in front of the nose it falls away further than knees can follow.
+    const fast = speed() > 4, nose = fast ? 1.6/speed() : 0;
+    const lip = fast && v.vy > -.2*speed() && expected + v.vy*nose - floorAt(p.x+v.vx*nose,p.z+v.vz*nose) - RIDE_Y > .64;
+    if (v.grounded && fast && (gap > 0.045 || lip && gap > -0.06)) {
       v.grounded = false; v.airT = dt; v.airSpin = 0;
     }
-    if (!v.grounded && gap > 0) { p.y = expected; return; }
+    if (!v.grounded && (gap > 0 || lip && gap > -0.06)) { p.y = Math.max(expected,floor+RIDE_Y); return; }
     p.y = floor+RIDE_Y;
     v.lastGround = floor;
     normalAt(p.x,p.z,up);

@@ -44,7 +44,7 @@ CBZ.lab.kit("fpgun", {
       const t = i * span, id = W.guns[i];
       out.push([t + 0.01, function () { CBZ.fpsSetAim(/^ads/.test(P.do)); if (i && id) CBZ.unlockWeapon(id, { select: true }); }, id || "bare hands"]);
       if (P.do === "tour") out.push([t + 0.7, function () { CBZ.fpsSetAim(true); }, "sights"]);
-      if (P.do === "reload") out.push([t + 0.65, function () { const r = CBZ.fps.rounds; if (r && r[CBZ.fps.weapon] > 1) r[CBZ.fps.weapon] = 1; }, "nearly empty"], [t + 0.7, function () { CBZ.fpsReload(); }, "reload"]);
+      if (P.do === "reload") out.push([t + 0.65, function () { const r = CBZ.fps.rounds; if (r) r[CBZ.fps.weapon] = r[CBZ.fps.weapon] > 1 ? 1 : 0; }, "nearly empty"], [t + 0.7, function () { CBZ.fpsReload(); }, "reload"]);
       if (/fire$/.test(P.do)) out.push([t + 0.7, function () { CBZ.fpsFire(); }, "fire"]);
     }
     return out;

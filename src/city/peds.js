@@ -1084,9 +1084,9 @@
       this._propSleepS = this._casinoVerbs = this._gWasPlay = this._clubDest = this._clubGoingIn = this._first = this._stands = this._firstRows =
       this._inCoverList = this._coverDone = this._bumHunter = this._bumKit = this._unmasked = this._lvlTitle = this._bumHunt = this._bumHp =
       this._scareCD = this._scareT = this._queueAt = this._rigKeep = this._recHold = this._kneelTo = this._aidTo = this._hospAsk = this._byYou =
-      this._koLooted = this._armorLoot = this._pickingUp = this._holstered = this._gunHidden = this._claimDesk = this._routSaid = this._phoneProp =
+      this._koLooted = this._armorLoot = this._pickingUp = this._holstered = this._gunHidden = this._claimDesk = this._routSaid =
       this._glanceY = this._glanceNk = this._vendetta = this._swapWired = this._routT = this._hurtNext = this._coverGrace = this._covered =
-      this._gpSeen = this._laneT = this._noKey = this._phoneFrame = this._cbCourage0 = this._cbStareNext = this._cbStareBackT = this._cbStareBX =
+      this._gpSeen = this._laneT = this._noKey = this._cbCourage0 = this._cbStareNext = this._cbStareBackT = this._cbStareBX =
       this._cbStareBZ = this._hireAggr = this._drewFor = this._cbzArc = this._cbzClaim = this._boardOwn = this._cbzSeat = this._cbzNoSeat =
       this._cbzTaking = this._cbzHeldBag = this._cbzDriving = this._vipTagText = this._vipTagMat = this._vipFit0 = this._lvlCol = this._benchT =
       this._benchBurned = this._endorseAsked = this._sqCovT = this._sqCov = this._sqRole = this._sqOwn = this._squadHold = this._sqWantCover =
@@ -6328,82 +6328,6 @@
   if (CBZ.CONFIG && CBZ.CONFIG.CITY_GESTURE_LEGIBILITY == null) CBZ.CONFIG.CITY_GESTURE_LEGIBILITY = true;
   function legible() { return !CBZ.CONFIG || CBZ.CONFIG.CITY_GESTURE_LEGIBILITY !== false; }
 
-  // ---- THE PHONE ITSELF ------------------------------------------------------
-  //  ONE geometry pair and ONE material pair for the entire city — a phone is a
-  //  phone — tagged `_shared` so the rig-disposal traversals (clearCityPeds,
-  //  removeVendor) skip them exactly the way they already skip every other
-  //  shared cache entry. CBZ.mat() hands back a FRESH material per call (cmat()
-  //  is the cached one), so these two are ours to keep and are never mutated
-  //  after they are built: no global cache is touched, and no other prop in the
-  //  city can be tinted by an emissive we set here.
-  //
-  //  The per-ped part is a Group parented under character.js's right-hand
-  //  SOCKET (`ch.sockets.rightHand`, a child of the elbow node), so it rides
-  //  whatever the arm pose does for free — no per-frame transform, no second
-  //  animation path, no chance of the prop and the hand disagreeing. Built once
-  //  on demand and then shown/hidden; a witness who dials twice builds once.
-  let _phGeo = null, _phScrGeo = null, _phMat = null, _phScrMat = null;
-  function phoneAssets() {
-    if (_phGeo) return;
-    // SIZED TO THE CHARACTER, NOT TO A TAPE MEASURE. A real 142 mm handset is
-    // correct and unreadable: these bodies are stylised up — the head alone is
-    // most of half a metre — so a life-size phone disappears inside a fist that
-    // is itself the size of a real forearm. The storyboard (visual:npc-gestures)
-    // caught it as a dark splinter you had to be told was a phone. Scaled to
-    // read at conversational distance instead, which is the only distance this
-    // gesture is ever seen from.
-    _phGeo = new THREE.BoxGeometry(0.150, 0.285, 0.034); _phGeo._shared = true;
-    _phScrGeo = new THREE.BoxGeometry(0.115, 0.225, 0.007); _phScrGeo._shared = true;
-    _phMat = CBZ.mat(0x15181e); _phMat._shared = true;
-    // a screen is a LIT surface, which is the whole reason a phone reads at
-    // dusk from across a street. Faint on purpose — this is a handset, not a
-    // torch, and the city's night look is not ours to brighten.
-    _phScrMat = CBZ.mat(0xbfe2ff, { emissive: 0x3f78a8, ei: 0.85 }); _phScrMat._shared = true;
-  }
-  function phoneOf(ped) {
-    const ch = ped.char;
-    const sock = ch && ch.sockets && (ch.sockets.rightHand || ch.sockets.weapon);
-    if (!sock) return null;                       // gore took the arm — no hand, no phone
-    const cap = ch.parts && ch.parts.ra && ch.parts.ra.userData && ch.parts.ra.userData.cap;
-    const seat = CBZ.human && CBZ.human.phoneSeat && cap && cap.userData.fit ? cap : null;
-    const cur = ped._phoneProp;
-    if (cur && cur.parent === (seat || sock)) return cur;   // same rig, same hand: reuse
-    phoneAssets();
-    const grp = new THREE.Group();
-    const shell = new THREE.Mesh(_phGeo, _phMat);
-    const screen = new THREE.Mesh(_phScrGeo, _phScrMat);
-    screen.position.z = 0.021;                    // proud of the shell face — never coplanar
-    grp.add(shell, screen);
-    // gripped in the fist and STRADDLING it, long axis continuing the forearm —
-    // the way a handset actually sits in a hand, earpiece proud of the knuckles
-    // and mouthpiece below them. At the ear that lands the phone against the
-    // head; in the two-handed film pose the same transform reads as a phone
-    // held up at you, which is why there is only one transform.
-    // …and carried further PROUD of the knuckles for the same reason: seated
-    // deep in the fist, the hand block ate everything but one edge of it.
-    grp.position.set(0.024, 0.000, 0.050);
-    // …and turned a quarter round in the grip. Growing it did nothing at first
-    // and the storyboard said why: with the slab's face along the socket's z,
-    // the hand-to-EAR rotation (ra -0.55/-0.55/-0.35, elbow -2.35) carries that
-    // face straight down the view axis, so a phone three times bigger was still
-    // photographed as a 3 cm dark splinter above a fist. A quarter turn puts
-    // the broad face across the head — the plate the whole gesture depends on —
-    // and the earpiece/mouthpiece axis is unchanged, so the grip still reads.
-    grp.rotation.y = Math.PI / 2;
-    grp.visible = false;
-    // IN THE PALM (entities/character.js phoneSeat): the body's phone hold turns
-    // the HAND to the cheek / the eyes, so the handset rides the hand, glass
-    // out of the palm. Its size stays the legible one (rig units -> the hand's
-    // own frame: / fit.s). No hand mesh (a stub rig): the old socket seat.
-    if (seat) CBZ.human.phoneSeat(ch, grp, { arm: "r", scale: 1 / cap.userData.fit.s });   // (box z = the glass, y = the long axis)
-    else sock.add(grp);
-    ped._phoneProp = grp;
-    return grp;
-  }
-
-  // (whoever poses the arm himself, an airport's traveller reading his: held there for this frame)
-  CBZ.cityPhoneInHand = function (ped) { const ph = ped && ped.char ? phoneOf(ped) : null; if (ph) { ph.visible = true; ped._phoneFrame = frame; if (ped.group) ped.group._cbzInstancedAll = false; } return ph; };
-
   // HEAD YAW IS A SHARED CHANNEL. systems/reactions.js (hyOff) and
   // systems/facial.js (addYaw) both ADD their offset and subtract the same
   // number back; anybody who assigns it absolutely bakes a permanent crick into
@@ -9098,7 +9022,7 @@
     const Mv = CBZ.moves;
     const m = Mv.motor(ped);
     const _px0 = ped.pos.x, _pz0 = ped.pos.z;
-    const limpMul = ped.char && ped.char.limpSpeedMul != null ? ped.char.limpSpeedMul : 1;
+    const limpMul = (ped.char && ped.char.limpSpeedMul != null ? ped.char.limpSpeedMul : 1) * (ped.char && ped.char.loadKg > 2 && CBZ.gait ? CBZ.gait.loadMul(ped.char) : 1);
     const cmdSpd = spd > 0 ? spd * limpMul : 0;
     const routed = !order && !along && !!(CBZ.pedNav && CBZ.pedNav.owns(ped));
     // a WAYPOINT is passed at speed; only a real destination is braked into
@@ -9672,7 +9596,6 @@
     // The roster can shrink under a cursor parked past its new end (crowd.js
     // recycles pooled rigs); a stale cursor must wrap, never index nothing.
     const _pedsLen = peds.length;
-    const _framePrev = frame - 1;
     const _nearBudD2 = CBZ.deviceClass === "phone"
       ? ((P0 && P0.driving) ? 20 * 20 : 26 * 26)
       : (_mpActive ? 34 * 34 : ANIM_D2);
@@ -9682,7 +9605,6 @@
     for (let i = 0; i < _pedsLen; i++) {
       const p = peds[i];
       if (p._parked) {
-        if (p._phoneProp && p._phoneProp.visible && p._phoneFrame !== _framePrev) p._phoneProp.visible = false;
         continue;     // pooled crowd-promotion ped waiting off-map; not in play
       }
       if (p._on && p._on.on) walkBack(p);
@@ -9744,17 +9666,6 @@
           if (bdx * bdx + bdz * bdz < _nearBudD2) decide = true;
         }
       }
-      // A PROP MUST NOT OUTLIVE ITS GESTURE. The tell block at the bottom of
-      // this loop stamps `_phoneFrame` on every frame it wants the phone drawn;
-      // anything that stops the gesture — the call landing, a bullet, a KO, an
-      // arm torn off, gunpoint, a cull, walking out of the visible band, or
-      // simply being skipped by one of the `continue`s below — stops the stamp,
-      // and the handset goes away on the next frame WITHOUT every one of those
-      // paths having to know a phone exists. Costs one truthy compare per ped
-      // for the whole crowd: a body that has never dialed carries no field.
-      // The mesh is never destroyed here — it is the same group we show again
-      // next time, and the rig-disposal traversal collects it with the body.
-      if (p._phoneProp && p._phoneProp.visible && p._phoneFrame !== _framePrev) p._phoneProp.visible = false;
       // A live-spawned rig stays suppressed until its moving position is safely
       // outside the padded camera view. It may simulate while hidden, so when
       // the player later turns around they find a person already living there,
@@ -10212,12 +10123,6 @@
       //      (owner's rule: you SEE someone see you — no popup tells you). ----
       // (guard ra/la individually — gore can strip a whole arm off the rig,
       //  and a one-armed witness must not crash the frame loop)
-      // a body that was on the phone and is not calling any more lets go
-      // (whatever took the arms: a gun, a fall, a cuff, the end of the call)
-      if (p.char && p.char._phoneHold && CBZ.human && CBZ.human.phoneHold &&
-          !(vis && p.enterT <= 0 && !p.dead && p.ko <= 0 && !p.armed && (p.reportState === "phone" || p._onCall === true || p.state === "film"))) {
-        CBZ.human.phoneHold.release(p.char, "r"); CBZ.human.phoneHold.release(p.char, "l");
-      }
       if (vis && p.enterT <= 0 && !p.dead && p.ko <= 0 && !p._traversal &&
           p.char && !p.char.traversePose && p.char.parts && p.char.parts.ra) {
         const ch = p.char, J = ch.low || {};
@@ -10225,26 +10130,12 @@
           // (armed peds skip these — their weapon-ready pose owns the arms,
           //  and an armed witness draws instead of dialing anyway)
           const LEG = legible();
-          // THE PHONE IS HELD BY THE BODY (entities/character.js THE PHONE
-          // HOLD): the hand-typed Euler that lived here put the fist 47 cm out
-          // beside the head at chin height. A body that stops calling lets go.
-          const HP = CBZ.human && CBZ.human.phoneHold;
+          // THE PHONE is in his hand for as long as it is asked for
+          // (entities/carry.js): he stops calling, and puts it away himself.
           const onCall = p.reportState === "phone" || p._onCall === true;      // (_onCall: a call that is nobody's report, city/president_rings.js)
-          const callMode = onCall ? "ear" : (p.state === "film" && ch.parts.la ? "film" : null);
-          if (HP && ch._phoneHold && ch._phoneHold !== callMode) { HP.release(ch, "r"); HP.release(ch, "l"); }
           if (onCall) {
-            if (HP) HP(ch, "ear", { arm: "r" });
-            else {
-              ch.parts.ra.rotation.set(-0.55, -0.55, -0.35);   // hand to ear
-              if (J.ra) J.ra.rotation.x = -2.35;
-              if (ch.neck) ch.neck.rotation.z = 0.10;          // head leans into the call
-            }
+            CBZ.carry.phone(ch, "ear");
             if (LEG) {
-              // PUT A PHONE IN THE HAND. This arm has been going up empty since
-              // the day it shipped, which is why it read as a salute: an ear
-              // and an empty fist is not a phone call to anybody watching.
-              const ph = phoneOf(p);
-              if (ph) { ph.visible = true; p._phoneFrame = frame; }
               // …and the glance back over the turned shoulder. ch.breath is
               // animChar's own per-frame clock (already advanced this frame),
               // and the phase is the body's own hash, so a street of callers
@@ -10279,22 +10170,7 @@
               if (J.ra) J.ra.rotation.x = -0.02;             // arm straight to the fingertip
               if (ch.neck) ch.neck.rotation.z = 0;           // head up, talking to the officer
             }
-          } else if (p.state === "film" && ch.parts.la) {
-            if (HP) { HP(ch, "film", { arm: "r" }); HP(ch, "film", { arm: "l", support: true }); }
-            else {
-              ch.parts.ra.rotation.set(-1.30, -0.18, -0.10);   // phone held up, two hands
-              if (J.ra) J.ra.rotation.x = -0.55;
-              ch.parts.la.rotation.set(-1.15, 0.22, 0.15);
-              if (J.la) J.la.rotation.x = -0.75;
-            }
-            if (LEG) {
-              // the gawker's hands were cupped around nothing too. Same prop,
-              // same socket, same lifecycle — a phone held up at you IS the
-              // gesture, and there is no second one to maintain.
-              const ph = phoneOf(p);
-              if (ph) { ph.visible = true; p._phoneFrame = frame; }
-            }
-          }
+          } else if (p.state === "film" && ch.parts.la) CBZ.carry.phone(ch, "film", { both: roleHash(p, 0x5f11) < 0.45 });
         }
       }
       // Unlock pedinstance.js quickWalk() (17-joint path instead of full 50-node walk)
@@ -10306,12 +10182,12 @@
           !p.weapon && !p.armed && p.state !== "fight" && p.state !== "flee" && p.state !== "film" && p.state !== "surrender") {
         p._poseHeld = false;
       } else if (vis && !p.dead && !(p.ko > 0) && !p.weapon && !p.armed &&
-          !p._phoneProp && !p._vt && !p.inCar && !p._ragActive &&
+          !p._vt && !p.inCar && !p._ragActive &&
           !p.controlled && !p._traversal && !p.reportState && !p._onCall &&
           !(p.posePoint > 0) && !(p.alarmed > 0) && !(p.npcHeat > 0) && !p.rage &&
           p.state !== "fight" && p.state !== "flee" && p.state !== "film" && p.state !== "surrender" &&
           !(CBZ.body && CBZ.body.busy && CBZ.body.busy(p)) &&
-          p.char && p.char._ab === "locomotion" && !p.char._phoneHold &&
+          p.char && !p.char._phone && p.char._ab === "locomotion" &&
           !p.char.handsUp && !p.char.surrender && !p.char.aimingPose &&
           !p.char.legGone && !(p.char._hurt && p.char._hurt.on) &&
           !(p.char._mounts && p.char._mounts.length)) {

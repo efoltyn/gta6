@@ -1946,7 +1946,7 @@
       return CBZ.waterBakeField({ cx: cx, cz: cz, half: R + 700, size: size, seaY: OCEAN_Y,
         groundAt: function (x, z) { return groundHeightAt(x, z); },
         beachAt: function (x, z) { return CD(x, z) < R ? 1 : seabedAt(x, z); },
-        solidAt: PLAN ? function (x, z) { return PLAN.madeAt(x, z) > OCEAN_Y - 0.4; } : null });
+        solidAt: PLAN ? function (x, z) { return PLAN.madeAt(x, z) > OCEAN_Y - 0.4; } : null, slope: 0.107 });
     };
     if (!SHARED && sharedWater && CBZ.waterBakeField && CBZ.waterSetField) {
       CBZ.waterSetField(ocean, bakeShore(512));

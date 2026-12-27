@@ -1889,6 +1889,7 @@
       u.uClarity.value.x = translucentOn() && !u.noClarity ? 1 : 0;
       u.uClarity.value.z = CLARITY_NEAR; u.uClarity.value.w = CLARITY_FAR;
     }
+    if (u.pond) return;
     veilDrive(u);
     causticDrive(u);
   };
@@ -2562,7 +2563,7 @@
          makes of the depth there. */
       kind !== "city" ? "  float still = 0.0;" : "  float still = max(0.0, 1.0 - field.a * 4.0) * (1.0 - fresh) * (1.0 - smoothstep(0.1, 0.5, uSwash.w));",
       // (a town's beach on a channel is a beach: clean water over its own sand)
-      kind === "city" ? "  still *= 1.0 - cbzBeachK(sE0) * (1.0 - smoothstep(24.0, 70.0, sF.x));" : "",
+      kind === "city" ? "  still *= 1.0 - smoothstep(0.02, 0.45, sE0) * (1.0 - smoothstep(24.0, 70.0, sF.x));" : "",
       "  float rip = mix(max(calm, 0.8), 0.6, still);",
       "  float lane = 1.0;",
       "  if (still > 0.01) lane = mix(1.0, mix(0.35, 1.45, smoothstep(0.25, 0.75, cbzSNoise(sp * 0.13 + uWindDir * (uSeaTime * 0.06)))), still);",

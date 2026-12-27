@@ -427,6 +427,7 @@
 
   CBZ.muzzleFlash = function (pos, opts) {
     opts = opts || {};
+    if (CBZ.gunHold) CBZ.gunHold.shotFrom(pos, opts.shooter);
     const s = takeFlash();
     s.position.set(pos.x, pos.y, pos.z);
     const base = opts.scale || 1;
@@ -665,6 +666,7 @@
   CBZ.tracer = function (from, to, opts) {
     opts = opts || {};
     if (!from || !to) return null;
+    if (CBZ.gunHold) CBZ.gunHold.shotFrom(from, opts.shooter);              // (his finger, and the kick through his arms)
     if (!opts.suppressed && CBZ.cityHearRound) CBZ.cityHearRound(from, opts);      // (every gun in the city, whoever holds it: city/law.js)
     // ---- is this round travelling AT the player? Closest approach of the
     // shot segment to the player's chest line (inc 0..1). It drives the

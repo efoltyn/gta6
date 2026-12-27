@@ -337,7 +337,7 @@
       if (look.eye != null) body.eye = look.eye;
       body.heritage = look.heritage; body.face = look.face;
       if (!fem) body.hairStyle = look.bald ? "buzz" : "short";       // an anchor is clean-shaven and groomed
-    } else { body.skin = 0xc9a07a; body.hair = 0x2a1f18; }
+    } else { body.skin = 0xcc9e83; body.hair = 0x2a1f18; }
     if (fem) {
       body.longHair = true;
       body.hairStyle = CBZ.cityHairStyleFor ? (CBZ.cityHairStyleFor({ seed: 41, sex: "f", band: "adult", job: "news anchor" }) || "long") : "long";
@@ -993,7 +993,7 @@
   }
   function* standPieces(key) {
     standScene(); const D = STANDS[key], fem = D.build === "f", look = CBZ.heritageRoll ? CBZ.heritageRoll(null, D.seed, { build: D.build }) : null;
-    const body = { build: D.build, legs: 0x1d2433, torso: 0x1d2433, collar: 0x1d2433, arms: 0x1d2433, shoes: 0x16161a, skin: look ? look.skin : 0xc9a07a, hair: look ? look.hair : 0x2a1f18 };
+    const body = { build: D.build, legs: 0x1d2433, torso: 0x1d2433, collar: 0x1d2433, arms: 0x1d2433, shoes: 0x16161a, skin: look ? look.skin : 0xcc9e83, hair: look ? look.hair : 0x2a1f18 };
     if (look) { if (look.eye != null) body.eye = look.eye; body.heritage = look.heritage; body.face = look.face; }
     if (fem) { body.longHair = true; body.hairStyle = D.hairStyle || "long"; } else body.hairStyle = look && look.bald ? "buzz" : D.hairStyle || "short";
     const ch = CBZ.human.build(body); if (!ch || !ch.group) throw new Error("nobody to stand there"); yield;

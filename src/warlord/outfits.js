@@ -320,7 +320,7 @@
   const BORROWED = {
     // ---- the bandits: city/outfits.js street + money racks ----
     homeless:     { legs: 0x3a3026, torso: 0x4a4236, collar: 0x6b5a48, arms: 0x4a4236, shoes: 0x2b241c },
-    wifebeater:   { legs: 0x35383f, torso: 0xe6e3d9, collar: 0xe6e3d9, arms: 0xcf9a72, shoes: 0x2b2b2b },
+    wifebeater:   { legs: 0x35383f, torso: 0xe6e3d9, collar: 0xe6e3d9, arms: 0xc99b80, shoes: 0x2b2b2b },
     basics:       { legs: 0x39414f, torso: 0x8a939c, collar: 0x6d7682, arms: 0x8a939c, shoes: 0x2b2b2b },
     hoodie:       { legs: 0x23262e, torso: 0x3a3f4a, collar: 0x2a2e36, arms: 0x3a3f4a, shoes: 0x191b20 },
     graphic_tee:  { legs: 0x39414f, torso: 0x7a3b3b, collar: 0xe9eaec, arms: 0x7a3b3b, shoes: 0x2b2b2b },
@@ -1702,7 +1702,7 @@
     }
     // the head instance is the HAT when he has one, and skin-ish when he does
     // not: at strategic zoom the head speck is the tier read.
-    const head = det.head === "none" ? mix(0xc9a07a, DUST, 0.25) : headColour(rec, det);
+    const head = det.head === "none" ? mix(0xcc9e83, DUST, 0.25) : headColour(rec, det);
     return { body: body, head: head, accent: det.accent, fit: rec.id, tier: det.rank };
   }
 
