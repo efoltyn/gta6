@@ -745,29 +745,16 @@
   //  grown to a field tree's size: three instanced draws for the town.
   //  o: { root, y, list: [{ x, z, s (scale) }], conifer }
   // ===================================================================
-  const _treeGeo = {};
   function trees(o) {
-    if (!o.list || !o.list.length || !CBZ.treeCrownGeo || !CBZ.treeTrunkGeo) return null;
-    const VK = CBZ.vegetationKit || null, cmat = CBZ.cmat || CBZ.mat;
-    const key = o.conifer ? "c" : "b";
-    let G = _treeGeo[key];
-    if (!G) {
-      let tg = CBZ.treeTrunkGeo({ rTop: 0.09, rBase: 0.15, h: 2.9, seg: 7, roots: 4, rise: 0.18, dip: 0.04, spread: 1.6, flare: 1.4, uvRepeat: 3, site: "street" });
-      if (tg && CBZ.streetPropKit && CBZ.streetPropKit.barkShade) tg = CBZ.streetPropKit.barkShade(tg);
-      const cg = CBZ.treeCrownGeo(o.conifer ? { tiers: 3, r: 1.05, h: 3.9, seg: 7, site: "street", leaf: !!VK, cards: 12 }
-                                            : { tiers: 2, r: 1.25, h: 2.7, seg: 7, taper: 0.66, site: "street", leaf: !!VK, cards: 12 });
-      if (!tg || !cg) return null;
-      G = _treeGeo[key] = { tg: tg, cg0: cg, cg: VK && VK.leaves ? VK.leaves(cg).geometry : cg };
-    }
-    const trunkM = VK ? VK.material("wood", 0x8c6a48) : cmat(0x6e4a2c);
-    const leaf = function (c) { return VK.leaves ? VK.leaves(G.cg0 || G.cg, c).material : VK.material("foliage", c); };
-    const crownMs = VK ? [leaf(o.conifer ? 0x47744f : 0x5f9a4c), leaf(o.conifer ? 0x52805a : 0x76a856)] : [cmat(0x3f7d3a), cmat(0x4f9942)];
+    const VK = CBZ.vegetationKit;
+    if (!o.list || !o.list.length || !VK || !VK.planted) return null;
+    const PT = VK.planted(o.conifer ? "fir" : "street"), trunkM = VK.material("wood", PT.bark), crownMs = PT.hex.map(function (c) { return VK.leaves(PT.crown, c).material; });
     const n = o.list.length, pick = o.list.map(function (t) { return h01(t.x, t.z, 0x7e2) < 0.5 ? 0 : 1; });
     /* Each town draws its own copy. The crown is the vegetation kit's cached
        card cloud, the very object the street trees of every town and of
        downtown draw: a streamed town that is freed disposes the geometry of
        whatever it holds, and it held that one. */
-    const tg = G.tg.clone(), cg = G.cg.clone();
+    const tg = PT.wood.clone(), cg = VK.leaves(PT.crown).geometry.clone();
     const tIM = new THREE.InstancedMesh(tg, trunkM, n);
     const cIM = [0, 1].map(function (ci) { return new THREE.InstancedMesh(cg, crownMs[ci], Math.max(1, pick.filter(function (p) { return p === ci; }).length)); });
     const d = new THREE.Object3D(), used = [0, 0];
@@ -775,7 +762,7 @@
       const t = o.list[i], sc = (t.s || 1.9) * (0.9 + 0.25 * h01(t.x, t.z, 0x7e3)), y = o.y || 0;
       d.position.set(t.x, y, t.z); d.rotation.set(0, h01(t.x, t.z, 0x7e1) * 6.283, 0); d.scale.set(sc, sc, sc); d.updateMatrix();
       tIM.setMatrixAt(i, d.matrix);
-      d.position.y = y + 2.3 * sc; d.updateMatrix();
+      d.position.y = y + PT.seat * sc; d.updateMatrix();
       cIM[pick[i]].setMatrixAt(used[pick[i]]++, d.matrix);
       if (CBZ.colliders) CBZ.colliders.push({ minX: t.x - 0.2 * sc, maxX: t.x + 0.2 * sc, minZ: t.z - 0.2 * sc, maxZ: t.z + 0.2 * sc, y0: 0, y1: 2.6 * sc, noCam: true });
     }
@@ -791,10 +778,11 @@
   // the same trees from afar, before the town is built (world/far_stand.js); o as above
   function farTrees(root, o) {
     if (!CBZ.farStand || !o || !o.list || !o.list.length) return null;
+    const PT = CBZ.vegetationKit && CBZ.vegetationKit.planted && CBZ.vegetationKit.planted(o.conifer ? "fir" : "street"); if (!PT) return null;
     return CBZ.farStand.trees(o.key, root, o.list.map(function (t) {
       const sc = (t.s || 1.9) * (0.9 + 0.25 * h01(t.x, t.z, 0x7e3)), a = h01(t.x, t.z, 0x7e2) < 0.5;
-      return { x: t.x, y: o.y || 0, z: t.z, h: 2.3 * sc, top: (2.3 + (o.conifer ? 3.9 : 2.7)) * sc, r: (o.conifer ? 1.05 : 1.25) * sc, bole: 0.13 * sc, conifer: !!o.conifer,
-        hex: o.conifer ? (a ? 0x47744f : 0x52805a) : a ? 0x5f9a4c : 0x76a856, ry: h01(t.x, t.z, 0x7e1) * 6.283 };
+      return { x: t.x, y: o.y || 0, z: t.z, h: PT.seat * sc, top: (PT.seat + PT.h) * sc, r: PT.r * sc, bole: PT.bole * sc, conifer: PT.conifer,
+        hex: PT.hex[a ? 0 : 1], ry: h01(t.x, t.z, 0x7e1) * 6.283 };
     }));
   }
 

@@ -4186,22 +4186,9 @@
   /* TRAFFIC CONES + WHEEL CHOCKS: instanced. */
   P.cones = function (parent, pts) {
     if (!pts.length) return null;
-    const body = new THREE.CylinderGeometry(0.035, 0.16, 0.7, 10, 1, true);
-    body.translate(0, 0.37, 0);
-    const base = new THREE.BoxGeometry(0.38, 0.03, 0.38);
-    base.translate(0, 0.015, 0);
-    const bands = mergeGeos([
-      put(new THREE.CylinderGeometry(0.078, 0.101, 0.1, 10, 1, true), 0, 0.5, 0),
-      put(new THREE.CylinderGeometry(0.118, 0.138, 0.08, 10, 1, true), 0, 0.27, 0),
-    ]);
-    const list = pts.map(function (p) { return [p[0], p[1], "w", 0.05, 0]; });
-    const out = [];
-    for (const spec of [[body, 0xf0561c], [base, 0x1d1f22], [bands, 0xeef0f2]]) {
-      if (!spec[0]) continue;
-      const im = instanceAt(spec[0], cmat(spec[1]), list, 0.05);
-      parent.add(im); out.push(im);
-    }
-    return out;
+    const im = instanceAt(CBZ.propModel("cone"), CBZ.propMaterial(), pts.map(function (p) { return [p[0], p[1], "w", 0.05, p[0] * 1.7 + p[1]]; }), 0.05);
+    parent.add(im);
+    return [im];
   };
   P.chocks = function (parent, pts) {
     if (!pts.length) return null;

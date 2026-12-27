@@ -4172,12 +4172,10 @@
     const L = CBZ.cityCars; if (L) { const i = L.indexOf(c); if (i >= 0) L.splice(i, 1); }
     if (c.group && c.group.parent) c.group.parent.remove(c.group);
   }
-  let _coneGeo = null;
   function cones(grp, pts) {
-    if (!_coneGeo) _coneGeo = new THREE.ConeGeometry(0.17, 0.52, 7);
     for (let i = 0; i < pts.length; i++) {
-      const m = new THREE.Mesh(_coneGeo, cm(0xff6a1a));
-      m.position.set(pts[i][0], (CBZ.floorAt ? CBZ.floorAt(pts[i][0], pts[i][1]) : 0) + 0.26, pts[i][1]);
+      const m = new THREE.Mesh(CBZ.propModel("cone"), CBZ.propMaterial());
+      m.position.set(pts[i][0], CBZ.floorAt ? CBZ.floorAt(pts[i][0], pts[i][1]) : 0, pts[i][1]);
       grp.add(m);
     }
   }

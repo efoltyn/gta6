@@ -671,17 +671,13 @@
   let treeKit = null;
   function drain(it) { let r = it.next(); while (!r.done) r = it.next(); return r.value; }
   function* trees(root, P, floorAt) {
-    if (!P.trees.length || !CBZ.treeCrownGeo || !CBZ.treeTrunkGeo) return [];
     const VK = CBZ.vegetationKit;
+    if (!P.trees.length || !VK || !VK.planted) return [];
     if (!treeKit) {
-      const crownS = CBZ.treeCrownGeo({ tiers: 2, r: 1.5, h: 3.1, seg: 7, taper: 0.66, site: "metro-street", leaf: !!VK, cards: 12 }); yield;
-      const crownL = CBZ.treeCrownGeo({ tiers: 2, r: 2.6, h: 4.6, seg: 7, taper: 0.7, site: "metro-park", leaf: !!VK, cards: 16 }); yield;
+      const S = VK.planted("street"); yield; const L = VK.planted("big"); yield;
       treeKit = {
-        // barkShade: the bole has no colour attribute and the bark material reads one (black trunks otherwise)
-        trunk: (function (g) { return CBZ.streetPropKit ? CBZ.streetPropKit.barkShade(g) : g; })(CBZ.treeTrunkGeo({ rTop: 0.1, rBase: 0.17, h: 3.2, seg: 7, roots: 4, rise: 0.18, dip: 0.04, spread: 1.6, flare: 1.4, uvRepeat: 3, site: "metro" })),
-        crownS: crownS, crownL: crownL,
-        trunkM: VK ? VK.material("wood", 0x8c6a48) : new THREE.MeshLambertMaterial({ color: 0x6e4a2c }),
-        crownM: VK ? [VK.material("foliage", 0x5f9a4c), VK.material("foliage", 0x6f9e50)] : [new THREE.MeshLambertMaterial({ color: 0x3f7d3a }), new THREE.MeshLambertMaterial({ color: 0x4f9942 })],
+        S: S, L: L, trunk: S.wood, crownS: S.crown, crownL: L.crown,
+        trunkM: VK.material("wood", S.bark), crownM: S.hex.map(function (c) { return VK.material("foliage", c); }),
       };
     }
     yield;
@@ -693,11 +689,11 @@
       for (const k of ["crownS", "crownL"]) {
         yield;
         const one = VK.thin(treeKit[k]), half = one && VK.midOf(treeKit[k]), far = half && VK.thin(half); if (!one || !far) continue;
-        one2[k] = one; const h = k === "crownL" ? 4.6 : 3.1, r = k === "crownL" ? 2.6 : 1.5;
-        farKit[k] = [0x5f9a4c, 0x6f9e50].map(function (c) { return { err: r * 0.09, reach: 1e6, r: r + 1.2, y: h / 2, parts: [{ geo: far, mat: VK.thinMaterial(), key: "metro-" + k, hex: c, srgb: true }] }; });
+        one2[k] = one; const K = k === "crownL" ? treeKit.L : treeKit.S, h = K.h, r = K.r;
+        farKit[k] = K.hex.map(function (c) { return { err: r * 0.09, reach: 1e6, r: r + 1.2, y: h / 2, parts: [{ geo: far, mat: VK.thinMaterial(), key: "metro-" + k, hex: c, srgb: true }] }; });
       }
       Object.assign(treeKit, one2); treeKit.far = farKit;
-      treeKit.thinM = [VK.thinMaterial(0x5f9a4c), VK.thinMaterial(0x6f9e50)];
+      treeKit.thinM = treeKit.S.hex.map(function (c) { return VK.thinMaterial(c); });
     }
     const big = function (k) { return k === "park" || k === "avenue" || k === "hedge"; };
     const lists = { trunk: [], s0: [], s1: [], l0: [], l1: [] };
@@ -720,8 +716,8 @@
       const ry = hsh(t.x, t.z, 0x7e1) * 6.283;
       const y = groundAt(t.x, t.z);
       // seated 4 cm under the surface: the root flare meets the ground
-      lists.trunk.push([t.x, y - 0.04, t.z, ry, sc * (L ? 1.35 : 1)]);
-      lists[(L ? "l" : "s") + ci].push([t.x, y + (L ? 3.4 : 2.6) * sc, t.z, ry, sc]);
+      lists.trunk.push([t.x, y - 0.04, t.z, ry, sc * (L ? treeKit.L.grown : 1)]);
+      lists[(L ? "l" : "s") + ci].push([t.x, y - 0.04 + (L ? treeKit.L : treeKit.S).seat * sc, t.z, ry, sc]);
       // contact: the crown's footprint in shade, and a mulch ring round every
       // planted tree (a hedgerow stands in rough grass, no ring)
       // (a street tree stands ~1 m off the kerb: its disc is kept on the footway)
@@ -749,7 +745,7 @@
       if (far) CBZ.plainForms.add(im, far);
     }
     // (the same bark as the kerb's trees, city/props.js: two lengths of it)
-    yield* pool("trunks", treeKit.trunk, treeKit.trunkM, lists.trunk, true, treeKit.far && { err: 0.05, reach: 0.4, r: 1.8, y: 1.6, parts: [{ tube: [0.15, 1.6], at: [0, 0.8, 0], rgb: [0.089, 0.0435, 0.0163] }, { tube: [0.118, 1.7], at: [0, 2.35, 0], rgb: [0.0998, 0.0488, 0.0183] }] });
+    yield* pool("trunks", treeKit.trunk, treeKit.trunkM, lists.trunk, true, treeKit.far && { err: 0.05, reach: 0.4, r: 1.8, y: 1.6, parts: [{ tube: [0.105, 1.6], at: [0, 0.8, 0], rgb: [0.096, 0.078, 0.059] }, { tube: [0.082, 1.5], at: [0, 2.3, 0], rgb: [0.092, 0.075, 0.056] }] });
     const crown = function (name, k, i, items) { const F = treeKit.far && treeKit.far[k]; return pool(name, treeKit[k], F ? treeKit.thinM[i] : treeKit.crownM[i], items, true, F && F[i]); };
     yield* crown("crowns-s0", "crownS", 0, lists.s0);
     yield* crown("crowns-s1", "crownS", 1, lists.s1);
