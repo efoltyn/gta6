@@ -136,11 +136,7 @@
   function lens(A, i) {
     const R = room(), b = B; CC.run(function* () {
       yield 1.5 + i; const from = [A.lens, R.lobby, R.out]; if (!(yield* CC.comeS(A, from))) return; CC.carry(A.p, "camera"); yield* CC.walkS(A, A.lens);
-      while (B && CC.fit(A)) {
-        const on = B.st === "ask" || B.st === "enter" || B.st === "end", who = B.you ? P().pos : B.boss && B.boss.p && B.boss.p.pos; if (who) CC.turn(A, who);
-        if (!on || !who || rnd() < 0.2) { CC.carry(A.p, "camera"); yield 1.2 + rnd() * 2; continue; }
-        CC.carry(A.p, "cameraUp"); yield 0.8 + rnd() * 0.8; const k = B && B.st === "enter" ? 5 : 1 + Math.floor(rnd() * 3); for (let j = 0; j < k && CC.live(A); j++) { CC.sfx("click", A.p.pos, 0.35); yield 0.16 + rnd() * 0.12; } yield 0.6 + rnd() * 1.8;
-      }
+      yield* CC.filmS(A, function () { return B === b ? { at: b.you ? P().pos : b.boss && b.boss.p && b.boss.p.pos, hot: b.st === "enter" ? 2 : b.st === "ask" || b.st === "end" ? 1 : 0 } : null; });
     }, { name: "lens", keep: function () { return B === b; } });
   }
   // you come round the lectern: the room gets up, she says one word, it sits

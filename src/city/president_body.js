@@ -376,6 +376,8 @@
   /* A HANDSHAKE: they stand a metre apart, the hands meet between them, three times up
      and down, and let go. Yours too, if one of them is you. */
   const CLASP = 1.02;
+  // you, as a body the hands can be asked of
+  function you() { const c = CBZ.playerChar; return c && c.group ? { pos: CBZ.player.pos, char: c, group: c.group } : null; }
   function shake(p, q, o) {
     o = o || {}; let n = 0; const end = function () { if (++n === 2 && o.end) o.end(); }; if (!p || !q || !p.pos || !q.pos) { if (o.end) o.end(); return; }
     const hand = function (a, b) {
@@ -383,7 +385,7 @@
       return touch(a, { arm: "r", into: 0.42, hold: 0.95, out: 0.45, f: dir, n: function (out) { dir(out); return out.set(-out.z, 0.05, out.x); },
         at: function (out, R) { const u = R.t - R.into, y = ((a.pos.y || 0) + (b.pos.y || 0)) / 2 + CLASP + (u > 0 && u < 0.85 ? Math.sin(u * 22) * 0.022 * (1 - u) : 0); out.set((a.pos.x + b.pos.x) / 2, y, (a.pos.z + b.pos.z) / 2); }, end: end });
     };
-    const A = p === CBZ.player ? { pos: p.pos, char: CBZ.playerChar, group: CBZ.playerChar && CBZ.playerChar.group } : p, B = q === CBZ.player ? { pos: q.pos, char: CBZ.playerChar, group: CBZ.playerChar && CBZ.playerChar.group } : q;
+    const A = p === CBZ.player ? you() || p : p, B = q === CBZ.player ? you() || q : q;
     hand(A, B); hand(B, A); sfx("cloth", p.pos, 0.3);
   }
 
@@ -544,7 +546,7 @@
     }
   }
   // inside a scene: `yield* walkS(A, to)` and he is there
-  function* walkS(A, to, o) { let d = 0; walk(A, to, function (ok) { d = ok ? 1 : -1; }, o); yield [function () { return d || !live(A); }, 75]; return d > 0; }
+  function* walkS(A, to, o) { let d = 0; walk(A, to, function (ok) { d = ok ? 1 : -1; }, o); yield [function () { return d || !live(A); }, (o && o.max) || 75]; return d > 0; }
   // he comes into the house at the first of these spots nobody is looking at; false: somebody was, all that time
   function* comeS(A, spots, secs) { const till = Math.ceil((secs || 30) / 0.7); for (let n = 0; n < till && !come(A, spots); n++) yield 0.7; return live(A); }
   function* sitS(A, seat, o) { let d = 0; sit(A, seat, function (ok) { d = ok ? 1 : -1; }, o); yield [function () { return d || !live(A); }, 75]; if (d > 0 && !(o && o.instant)) yield 1.0; return d > 0; }
@@ -553,6 +555,29 @@
 
   /* the same with his hands: `yield* byHand(function (end) { take(A.p, ..., { end: end }); })`, and he has it */
   function* byHand(start, max) { let d = false; start(function () { d = true; }); yield [function () { return d; }, max || 4]; return d; }
+
+  /* A CAMERA AT WORK. see() is asked every time he looks: null when he is done, else { at: who it is about, hot }:
+     0 nothing (the camera is down), 1 something (up more often than not, a picture or two), 2 the moment itself. */
+  function* filmS(A, see) {
+    while (fit(A)) {
+      const v = see(); if (!v) return; if (v.at) turn(A, v.at);
+      if (!v.at || v.hot < 1 || (v.hot < 2 && Math.random() < 0.3)) { carry(A.p, "camera"); yield 1.0 + Math.random() * 1.9; continue; }
+      carry(A.p, "cameraUp"); yield v.hot > 1 ? 0.25 : 0.9;
+      for (let n = v.hot > 1 ? 7 : 1 + Math.floor(Math.random() * 3); n > 0 && live(A); n--) { sfx("click", A.p.pos, 0.38); yield 0.11 + Math.random() * 0.11; }
+      yield 0.3 + Math.random() * (v.hot > 1 ? 0.5 : 1.8);
+    }
+  }
+
+  /* SOMEBODY COMES TO TELL YOU: the Staff Secretary if you are in your office, else the house's own aide.
+     o: { id, topic, line, yes, no, ifIgnored }; still(): is it still so by the time he gets there? */
+  function summon(o, still) {
+    const O = PO(), w = CBZ.presWing; if (!O) return; const said = function (q) { return q && q.reply ? Object.assign({}, q, { reply: adr(q.reply) }) : q; };
+    const tell = function (V) {
+      const ok = (!still || still()) && O.offer({ id: o.id, topic: o.topic || "schedule", via: "aide", urgent: true, who: { name: V ? V.name : "Your aide", role: "aide" }, body: V && V.p || undefined, expires: 90, line: adr(o.line), yes: said(o.yes), no: said(o.no), ifIgnored: o.ifIgnored });
+      if (!ok && V && w) w.takeBack(V.p);
+    };
+    if (w && here()) w.fetch(tell); else tell(null);
+  }
 
   /* A COUNTRY, AS PEOPLE SAY IT: the map's short names are cut to fit a map. */
   const LONG = [[/^N\. /, "North "], [/^S\. /, "South "], [/^W\. /, "West "], [/^Eq\. /, "Equatorial "], [/ Rep\.$/, " Republic"], [/ Is\.$/, " Islands"], [/^New Hamp\.$/, "New Hampshire"], [/^CAR$/, "Central African Republic"], [/^PNG$/, "Papua New Guinea"]];
@@ -596,7 +621,7 @@
   const here = function () { const O = PO(); try { const a = O && O.audit ? O.audit() : null; return !!(a && a.inOffice); } catch (e) { return false; } };
 
   // the house is in the middle of something with you in it
-  const taken = function () { const a = CBZ.presCabinet, b = CBZ.presPresser, c = CBZ.presSitroom, d = CBZ.presSign; return !!((a && a.state()) || (b && b.on()) || (c && c.on() && c.inside()) || (d && d.on())); };
+  const taken = function () { const a = CBZ.presCabinet, b = CBZ.presPresser, c = CBZ.presSitroom, d = CBZ.presSign, e = CBZ.presVisit; return !!((a && a.state()) || (b && b.on()) || (c && c.on() && c.inside()) || (d && d.on()) || (e && e.on())); };
 
   const mood = function (A, m, secs) { const ch = chOf(A.p); if (ch && CBZ.faceMood) CBZ.faceMood(ch, m, 1, (secs || 6) * 1000); };
 
@@ -618,7 +643,7 @@
   CBZ.presCast = {
     run: run, walkS: walkS, sitS: sitS, standS: standS, sayS: sayS, hire: hire, come: come, adopt: adopt, release: release, vanish: vanish, go: go, walk: walk, turn: turn, sit: sit, stand: stand, upYet: upYet,
     pose: setPose, pulse: pulse, say: say, talkT: talkT, live: live, fit: fit, carry: carry, drop: drop, holding: holding, layDown: layDown, take: take, give: give, knock: knock, shake: shake, touch: touch, point: point, setDown: setDown, wipe: wipe, chOf: chOf, named: named, vary: vary, adr: adr, ask: ask, askS: askS, hush: hush, taken: taken,
-    kit: kit, byHand: byHand, comeS: comeS, clear: clear, off: off, beside: beside, outside: outside, mood: mood, free: free, put: put, room: room, seats: seats, near: near, unseen: unseen, seated: seated, quiet: quiet, busy: busy, here: here, sfx: sfx, hyp: hyp, playing: playing, fwd: fwd,
+    kit: kit, byHand: byHand, comeS: comeS, filmS: filmS, summon: summon, you: you, clear: clear, off: off, beside: beside, outside: outside, mood: mood, free: free, put: put, room: room, seats: seats, near: near, unseen: unseen, seated: seated, quiet: quiet, busy: busy, here: here, sfx: sfx, hyp: hyp, playing: playing, fwd: fwd,
     list: LIST, log: LOG, tasks: function () { return TASKS.map(function (t) { return t.name + ":" + t.t.toFixed(0); }); }, handErr: function () { return REACH.map(function (r) { return r.err; }); },
     audit: function () { return { cast: LIST.map(function (A) { return [A.key, A.st, A.p ? [+A.p.pos.x.toFixed(1), +(A.p.pos.y || 0).toFixed(1), +A.p.pos.z.toFixed(1)] : null, holding(A.p)]; }), tasks: TASKS.map(function (t) { return t.name; }), props: made, reach: REACH.length }; },
   };

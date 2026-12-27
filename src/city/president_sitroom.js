@@ -209,10 +209,9 @@
   const WHAT = ["There was shooting on the line, sir.", "The Bureau found a spy ring, sir.", "Somebody took one of our ships, sir.", "We lost a drone, sir. It didn't fall down by itself."];
   function fetch(c) {
     c.fetched = true; if (c.k === "incident" && MEM.last && (CBZ.now || 0) - MEM.last < 540000) return; MEM.last = CBZ.now || 0;      // (small things wait for the next time you go down)
-    const O = PO(); if (!O) return; MEM.asked[c.k + ":" + c.foe] = today();
-    const ask = function (V) { if (C !== c || c.done) return; O.offer({ id: "house:watch:" + c.k + ":" + c.day, topic: "security", via: "aide", urgent: true, who: { name: V ? V.name : "Your aide", role: "aide" }, body: V && V.p || undefined, expires: 90, line: CC.adr(c.k === "incident" && c.e && WHAT[c.e.kind | 0] ? WHAT[c.e.kind | 0] + " The watch has it downstairs." : LINES[c.k] || LINES.incident),
-      yes: { label: "I'm coming", reply: CC.adr("They're all in there, sir."), run: function () {} }, no: { label: "Tell the General to handle it", reply: "I'll tell him.", run: function () { c.brief = true; } } }); };
-    if (CBZ.presWing && CC.here()) CBZ.presWing.fetch(ask); else ask(null);
+    MEM.asked[c.k + ":" + c.foe] = today();
+    CC.summon({ id: "house:watch:" + c.k + ":" + c.day, topic: "security", line: c.k === "incident" && c.e && WHAT[c.e.kind | 0] ? WHAT[c.e.kind | 0] + " The watch has it downstairs." : LINES[c.k] || LINES.incident,
+      yes: { label: "I'm coming", reply: "They're all in there, sir." }, no: { label: "Tell the General to handle it", reply: "I'll tell him.", run: function () { c.brief = true; } } }, function () { return C === c && !c.done; });
   }
   let tick = 2, retry = 0;
   CBZ.onUpdate(42.0, function (dt) {

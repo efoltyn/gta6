@@ -23,8 +23,6 @@
   const CBZ = window.CBZ, THREE = window.THREE, CC = CBZ && CBZ.presCast;
   if (!CC || CBZ.presSign) return;
   const { PG, PO, WW, P, hour, rnd, LIGHT, smooth, print } = CC.kit;
-  // you, as a body the hands can be asked of
-  const mine = function () { const c = CBZ.playerChar; return c && c.group ? { pos: P().pos, char: c, group: c.group } : null; };
 
   // ================================================================= THE PEN
   const UP = new THREE.Vector3(0, 1, 0);
@@ -38,7 +36,7 @@
     // the name takes its time, the line under it does not
     let t = LEAD; for (const s of S) { s.t0 = t; s.d = s === S[0] ? 1.15 : 0.30; t += s.d + GAP; s.i = 1; }
     const m = CC.put("pen", K.world(S[0].p[0][0], S[0].p[0][1], 0.05), 0), h = H = { kind: "pen", f: f, K: K, A: A, m: m, dir: dir, S: S, t: 0, T: t - GAP + LIFT, tip: new THREE.Vector3(), n: new THREE.Vector3().copy(A.x).multiplyScalar(0.72).addScaledVector(UP, 0.62).addScaledVector(A.z, 0.10).normalize(), fdir: dir.clone().negate(), sc: K.cv.getContext("2d") };
-    m.quaternion.setFromUnitVectors(UP, dir); tipAt(h); seatPen(h); const b = mine();
+    m.quaternion.setFromUnitVectors(UP, dir); tipAt(h); seatPen(h); const b = CC.you();
     if (b) h.R = CC.touch(b, { arm: "r", into: LEAD * 0.9, hold: h.T - LEAD * 0.9 - 0.05, out: 0.45, grip: "card", n: h.n, f: h.fdir, at: function (out) { out.copy(h.tip).addScaledVector(h.dir, 0.034); } });
     return h.T;
   }
@@ -58,7 +56,7 @@
 
   // ---- the stamp: up, a look at it, down hard, and off
   function stamp(f, K) {
-    if (H) end(H); const A = axes(K), at = K.world(K.stamp[0], K.stamp[1], 0.0005); if (!A || !at) return 0; const from = at.clone().addScaledVector(A.x, 0.17).addScaledVector(A.z, 0.20).addScaledVector(UP, 0.05), m = CC.put("stamp", from, 0), h = H = { kind: "stamp", f: f, K: K, m: m, at: at, from: from, t: 0, T: 1.25, tip: from.clone(), hit: false, yaw: Math.atan2(A.z.x, A.z.z) + 0.18, A: A }, b = mine();
+    if (H) end(H); const A = axes(K), at = K.world(K.stamp[0], K.stamp[1], 0.0005); if (!A || !at) return 0; const from = at.clone().addScaledVector(A.x, 0.17).addScaledVector(A.z, 0.20).addScaledVector(UP, 0.05), m = CC.put("stamp", from, 0), h = H = { kind: "stamp", f: f, K: K, m: m, at: at, from: from, t: 0, T: 1.25, tip: from.clone(), hit: false, yaw: Math.atan2(A.z.x, A.z.z) + 0.18, A: A }, b = CC.you();
     m.rotation.y = h.yaw; if (b) h.R = CC.touch(b, { arm: "r", into: 0.30, hold: 0.70, out: 0.42, grip: "cupover", n: { x: 0, y: 1, z: 0 }, f: { x: -A.z.x, y: -0.25, z: -A.z.z }, at: function (out) { out.copy(h.m.position); out.y += 0.088; } }); return h.T;
   }
   function stampAt(h) {
@@ -110,10 +108,7 @@
     const R = WW().rooms(); CC.run(function* () {
       yield i * 0.9; const O2 = R.door.out2; if (!(yield* CC.comeS(A, [{ x: O2.x + (i % 2) * 0.8, y: R.y, z: O2.z + 0.7 * (i >> 1) }, { x: R.outer.x, y: R.y, z: R.outer.z + i * 0.7 - 1 }, { x: R.lobby.x, y: R.lobby.y, z: R.lobby.z + i * 0.7 - 1 }, R.out]))) return;
       const lens = c.lens.indexOf(A) >= 0; if (lens) CC.carry(A.p, "camera"); if (yield* CC.walkS(A, A.spot)) { A.in = true; if (!lens) { CC.pulse(A, "presLapels", 0.9); } } else A.in = CC.live(A);
-      while (lens && C === c && CC.fit(A)) {
-        CC.turn(A, P().pos); const hot = c.flash > 0 || c.st === "read"; if (c.st === "in" || (!hot && rnd() < 0.45)) { CC.carry(A.p, "camera"); yield 1.0 + rnd() * 1.8; continue; }
-        CC.carry(A.p, "cameraUp"); yield hot ? 0.25 : 0.9; const k = c.flash > 0 ? 7 : 1 + Math.floor(rnd() * 2); for (let j = 0; j < k && CC.live(A); j++) { CC.sfx("click", A.p.pos, 0.4); yield 0.11 + rnd() * 0.09; } if (c.flash > 0) c.flash--; yield 0.3 + rnd() * (hot ? 0.5 : 1.8);
-      }
+      if (lens) yield* CC.filmS(A, function () { return C === c ? { at: P().pos, hot: c.flash > 0 ? (c.flash--, 2) : c.st === "in" ? 0 : 1 } : null; });
     }, { name: "signing in", keep: function () { return C === c; } });
   }
   const other = function (c, A) { return c.men.find(function (B) { return B !== A && CC.fit(B); }) || null; };
@@ -129,7 +124,7 @@
   function around(p, r, y) { const O = PO(); let best = null, bd = 9; for (let i = 0; i < 16; i++) { const a = i * 0.3927, q = { x: p.x + Math.cos(a) * r, y: y, z: p.z + Math.sin(a) * r }; if (!O.standableAt(q.x, q.z, y, 0.24)) continue; const d = C && C.men[0] && C.men[0].p ? CC.hyp(q, C.men[0].p.pos) : 0; if (d < bd) { bd = d; best = q; } } return best; }
   // from your fingers to his: the pen is held by both a moment
   function handPen(A, done) {
-    const b = mine(), p = P().pos, q = A.p.pos, dx = q.x - p.x, dz = q.z - p.z, l = Math.hypot(dx, dz) || 1, F = { x: dx / l, y: 0.05, z: dz / l }, G = { x: -F.x, y: 0.05, z: -F.z }, mid = { x: p.x + dx * 0.5, y: (p.y || 0) + (P()._propSeat ? 0.92 : 1.12), z: p.z + dz * 0.5 }, m = CC.put("pen", mid, 0); m.quaternion.setFromUnitVectors(UP, new THREE.Vector3(-F.z, 0.25, F.x).normalize());
+    const b = CC.you(), p = P().pos, q = A.p.pos, dx = q.x - p.x, dz = q.z - p.z, l = Math.hypot(dx, dz) || 1, F = { x: dx / l, y: 0.05, z: dz / l }, G = { x: -F.x, y: 0.05, z: -F.z }, mid = { x: p.x + dx * 0.5, y: (p.y || 0) + (P()._propSeat ? 0.92 : 1.12), z: p.z + dz * 0.5 }, m = CC.put("pen", mid, 0); m.quaternion.setFromUnitVectors(UP, new THREE.Vector3(-F.z, 0.25, F.x).normalize());
     const mv = new THREE.Vector3(mid.x, mid.y, mid.z), st = new THREE.Vector3(p.x + F.x * 0.24, mid.y - 0.10, p.z + F.z * 0.24), fin = new THREE.Vector3(q.x - F.x * 0.16, (q.y || 0) + 1.28, q.z - F.z * 0.16);
     if (b) CC.touch(b, { arm: "r", into: 0.55, hold: 0.45, out: 0.5, grip: "card", n: { x: -F.z, y: 0.5, z: F.x }, f: F, at: function (out, R) { out.lerpVectors(st, mv, Math.min(1, R.t / 0.55)); if (!R.hit) m.position.copy(out); } });
     CC.touch(A.p, { arm: "r", into: 0.80, hold: 0.55, out: 0.45, grip: "card", n: { x: -G.z, y: 0.5, z: G.x }, f: G, at: function (out, R) { const u = Math.max(0, R.t - R.into - 0.12) / 0.43; out.lerpVectors(mv, fin, smooth(u)); if (R.hit && u > 0) m.position.copy(out); }, end: function () { CC.free(m); done(); } });

@@ -106,13 +106,10 @@
   const holds = function (role) { if (M && M.lent[role]) return true; const h = GIVEBACK[role]; return !!h && CC.playing() && !(CC.unseen(h) || (GIVEBACK[role] = null)); };
   const GIVEBACK = {};
   function invite(why) {
-    if (MEM.asked === today() && !why) return false; const O = PO(), R = room(); if (!O || !R || M) return false;
+    if ((MEM.asked === today() && !why) || M || !room()) return false;
     MEM.asked = today();
-    const ask = function (V) {
-      O.offer({ id: "house:cabinet:" + today() + (why || ""), topic: "schedule", via: "aide", urgent: true, who: { name: V ? V.name : "Your aide", role: "aide" }, body: V && V.p || undefined, expires: 90,
-        line: CC.adr("The cabinet is coming in downstairs, sir. They start when you sit down."), yes: { label: "On my way", reply: CC.adr("I'll tell them, sir."), run: function () { begin(true); } }, no: { label: "Start without me", reply: "I'll let the Vice President know.", run: function () { begin(false); } } });
-    };
-    if (CBZ.presWing && CC.here()) CBZ.presWing.fetch(ask); else ask(null);
+    CC.summon({ id: "house:cabinet:" + today() + (why || ""), line: "The cabinet is coming in downstairs, sir. They start when you sit down.",
+      yes: { label: "On my way", reply: "I'll tell them, sir.", run: function () { begin(true); } }, no: { label: "Start without me", reply: "I'll let the Vice President know.", run: function () { begin(false); } } });
     return true;
   }
   // yes: you are coming down; else the Vice President has the chair
