@@ -15,12 +15,13 @@
    the fall line, steps along the beds, the grain of the rock. The same numbers give the same mountain on every machine.
 
      R = value of the generator CBZ.mtnCarve(spec)       (a phone builds it in slices)
-     R.at(x, z, out)    out.h metres; out.rock, out.scree, out.flow 0..1
+     R.at(x, z, out)    out.h metres; out.rock, out.scree, out.flow, out.snow 0..1
      R.high(x, z, r)    the highest ground within r, off the finest grid
 
    spec   { x0, z0, w, d       the ground it covers
             lift(x, z, out)    out.up 0..1, out.hard (1: rock as it is), out.near (0 beside a mouth, 1 far from any), out.bed
-                               (metres: which bed crops out here)
+                               (metres: which bed crops out here), out.line (metres: how much higher than elsewhere rock begins)
+            snow(x, z, h, gx, gz, flow)    how deep the snow lies there, 0..1 (what is under it is smooth)
             salt, cells [40,20,10], turns [..] and the numbers in STOCK below that a range wants otherwise }                    */
 (function () {
   "use strict";
@@ -39,24 +40,24 @@
     cells: [40, 20, 10], turns: [60, 20, 7], salt: 1,
     warp: 26, warpCell: 420,                                  // the grids are bent, so nothing follows their lines
     cut: 0.0046, step: 60, late: 0.09,                        // how fast water cuts; the time of a turn; the last grid's share of it
-    foot: [0.38, 0.80], soak: [9000, 200],                    // beside a mouth, far from any: the steepest low ground, the ground (m2) that feeds no gully
-    wall: 1.72, soft: 0.70, firm: 1.9, bed: 46,               // the steepest rock, the soft and the firm beds' share of it, a pair of beds in metres
-    rock: [50, 170],                                          // where low ground ends, over how many metres rock takes over
+    foot: [0.36, 0.64], soak: [9000, 200],                    // beside a mouth, far from any: the steepest low ground, the ground (m2) that feeds no gully
+    wall: 1.7, soft: 0.70, firm: 1.9, bed: 46,               // the steepest rock, the soft and the firm beds' share of it, a pair of beds in metres
+    rock: [70, 170],                                          // where low ground ends, over how many metres rock takes over
     ice: { cell: 20, head: 36000, trunk: 140000, snout: 130, stair: 160, flat: 0.4, lip: 24, narrow: 0.0046, wide: 0.0019 },
-    stones: { cliff: 1.1, low: 50, deep: 8, most: 20, lie: 0.7, run: 70, thick: 9 },
-    ribs: [[58, 6.5], [24, 2.6]], ledge: [19, 0.55], grain: 2.2,
+    stones: { cliff: 1.1, low: 70, deep: 8, most: 20, lie: 0.7, run: 70, thick: 9 },
+    ribs: [[58, 6.5], [24, 2.6]], ledge: [19, 0.55], grain: 2.2, wind: [0.94, 0.34],
   };
   const DI = [1, 0, -1, 0, 1, -1, -1, 1], DJ = [0, 1, 0, -1, 1, 1, -1, -1], BUCKETS = 4096, FALL = 0.5;
 
   function* fill(P, L, G0, bend) {
     const s = P.cells[L], nx = floor(P.w / s) + 1, nz = floor(P.d / s) + 1, N = nx * nz, jit = [0.42, 0.36, 0.2][L] || 0.15;
-    const G = { s, nx, nz, N, x0: P.x0, z0: P.z0, z: new Float32Array(N), up: new Float32Array(N), hard: new Float32Array(N), near: new Float32Array(N), bed: new Float32Array(N), jx: new Float32Array(N), jz: new Float32Array(N),
+    const G = { s, nx, nz, N, x0: P.x0, z0: P.z0, z: new Float32Array(N), up: new Float32Array(N), hard: new Float32Array(N), near: new Float32Array(N), bed: new Float32Array(N), line: new Float32Array(N), jx: new Float32Array(N), jz: new Float32Array(N),
       to: new Int32Array(N), far: new Float32Array(N), area: new Float32Array(N), order: new Int32Array(N), when: new Int32Array(N), from: new Int32Array(N), next: new Int32Array(N), level: new Float32Array(N), count: 0, mouths: 0 };
-    const o = { up: 0, hard: 1, near: 1, bed: 0 }, q = { x: 0, z: 0 };
+    const o = { up: 0, hard: 1, near: 1, bed: 0, line: 0 }, q = { x: 0, z: 0 };
     for (let j = 0; j < nz; j++) {
       for (let i = 0; i < nx; i++) {
         const k = j * nx + i, px = P.x0 + i * s, pz = P.z0 + j * s; bend.back(px, pz, q); P.lift(q.x, q.z, o);
-        const edge = i === 0 || j === 0 || i === nx - 1 || j === nz - 1; G.up[k] = edge ? 0 : o.up; G.hard[k] = o.hard; G.near[k] = o.near; G.bed[k] = o.bed;
+        const edge = i === 0 || j === 0 || i === nx - 1 || j === nz - 1; G.up[k] = edge ? 0 : o.up; G.hard[k] = o.hard; G.near[k] = o.near; G.bed[k] = o.bed; G.line[k] = o.line;
         G.jx[k] = (hash(i, j, P.salt + 11 + L) - 0.5) * 2 * jit; G.jz[k] = (hash(i, j, P.salt + 17 + L) - 0.5) * 2 * jit;
         if (!(G.up[k] > 0)) continue; const h = hash(i, j, P.salt + 23);
         if (!G0) { G.z[k] = 40 * o.up + 14 * h; continue; }
@@ -94,7 +95,7 @@
 
   // the steepest the ground stands at k, at height h
   function stands(P, G, k, h) {
-    const hi = sm((h - P.rock[0]) / P.rock[1]), foot = mix(P.foot[0], P.foot[1], G.near[k]); if (hi <= 0) return foot;
+    const hi = sm((h - P.rock[0] - G.line[k]) / P.rock[1]), foot = mix(P.foot[0], P.foot[1], G.near[k]); if (hi <= 0) return foot;
     const b = (h + G.bed[k]) / P.bed, f = b - floor(b), firm = sm((abs(f - 0.5) * 2 - 0.42) / 0.26);
     return mix(foot, G.hard[k] * P.wall * mix(P.soft, P.firm, firm), hi);
   }
@@ -169,7 +170,7 @@
       const a = (gx[k] = (soft[k + 1] - soft[k - 1]) / (2 * s)), b = (gz[k] = (soft[k + nx] - soft[k - nx]) / (2 * s)), sl = hypot(a, b);
       rock[k] = sm((sl - 0.62) / 0.36) * sm((z[k] - P.rock[0] * 0.8) / 50) * (1 - scree[k]); flow[k] = sm((Math.log(G.area[k] / (s * s)) - 1.6) / 4.2);
     }
-    for (const k of ["up", "hard", "near", "bed", "jx", "jz", "to", "far", "area", "order", "when", "from", "next", "level"]) G[k] = null;
+    for (const k of ["up", "hard", "near", "bed", "line", "jx", "jz", "to", "far", "area", "order", "when", "from", "next", "level"]) G[k] = null;
     const line = (A, k, f, g) => (A[k] * (1 - f) + A[k + 1] * f) * (1 - g) + (A[k + nx] * (1 - f) + A[k + nx + 1] * f) * g;
     const cub = (a, b, c, d, t) => b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
     /* RIBS: every cell has a wave whose crests run down the slope as it lies there; a point has the mean of the nine around it.
@@ -187,18 +188,20 @@
     const p = { x: 0, z: 0 }, [bedT, bedK] = P.ledge;
     const R = { x0, z0, w: P.w, d: P.d, s, nx, nz, z,
       at(x, y, o) {
-        bend.to(x, y, p); const X = p.x - x0, Y = p.z - z0, u = X / s, v = Y / s, i = floor(u), j = floor(v); o.h = o.rock = o.scree = o.flow = 0; if (i < 1 || j < 1 || i > nx - 3 || j > nz - 3) return o;
+        bend.to(x, y, p); const X = p.x - x0, Y = p.z - z0, u = X / s, v = Y / s, i = floor(u), j = floor(v); o.h = o.rock = o.scree = o.flow = o.snow = 0; if (i < 1 || j < 1 || i > nx - 3 || j > nz - 3) return o;
         const f = u - i, g = v - j, k = j * nx + i, a = k - nx, c = k + nx, d = c + nx;
         if (z[k] + z[k + 1] + z[c] + z[c + 1] === 0) return o;
         let h = cub(cub(z[a - 1], z[a], z[a + 1], z[a + 2], f), cub(z[k - 1], z[k], z[k + 1], z[k + 2], f), cub(z[c - 1], z[c], z[c + 1], z[c + 2], f), cub(z[d - 1], z[d], z[d + 1], z[d + 2], f), g); if (h <= 0) return o;
-        const rk = line(rock, k, f, g), lies = line(scree, k, f, g), low = sm((h - 14) / 50) * (1 - lies * 0.7), much = rk + (1 - rk) * low * 0.16; o.scree = lies; o.flow = line(flow, k, f, g);
+        const rk = line(rock, k, f, g), lies = line(scree, k, f, g), fl = line(flow, k, f, g), deep = P.snow ? P.snow(x, y, h, line(gx, k, f, g), line(gz, k, f, g), fl) : 0;
+        const low = sm((h - 14) / 50) * (1 - lies * 0.7), much = (rk + (1 - rk) * low * 0.16) * (1 - deep * 0.8); o.scree = lies * (1 - deep); o.flow = fl; o.snow = deep;
         if (much > 0.004) {
           const bold = 0.35 + 1.25 * noise(x, y, 150, salt + 77); for (const q of RIBS) h += much * bold * q.tall * ribs(q, X, Y);
           if (rk > 0.004) {
             const b = (h + P.tilt(x, y)) / bedT, q = b - floor(b), t = q < 0.62 ? q * 0.45 : 0.279 + (q - 0.62) * 1.8974;
-            h += rk * ((t - q) * bedT * bedK * (0.3 + noise(x, y, 70, salt + 79)) + (noise(x, y, 11, salt + 83) - 0.5) * P.grain);
+            h += rk * (1 - deep * 0.85) * ((t - q) * bedT * bedK * (0.3 + noise(x, y, 70, salt + 79)) + (noise(x, y, 11, salt + 83) - 0.5) * P.grain);
           } else h += low * (noise(x, y, 17, salt + 85) - 0.5) * 0.9;
         }
+        if (deep > 0.02) { const [a, b] = P.wind; h += deep * (noise((x * a + y * b) / 2.8, y * a - x * b, 15, salt + 89) - 0.5) * 1.3; }      // (drifts, long with the wind)
         o.h = h > 0 ? h : 0; o.rock = rk; return o;
       },
       high(x, y, r) { bend.to(x, y, p); const a = max(0, floor((p.x - r - x0) / s)), b = min(nx - 1, floor((p.x + r - x0) / s)), c = max(0, floor((p.z - r - z0) / s)), d = min(nz - 1, floor((p.z + r - z0) / s)); let h = 0; for (let j = c; j <= d; j++) for (let i = a; i <= b; i++) h = max(h, z[j * nx + i]); return h; } };

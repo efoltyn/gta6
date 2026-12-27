@@ -58,8 +58,7 @@
   F.landNoise=()=>TEX||(TEX=dataTex(bytes(),N,N,false));
 
   // ---- the mountains ----------------------------------------------------------
-  const LAND_GLSL=`
-{
+  const GROUND_GLSL=`
   vec3 lp=vLandW; float ly=lp.y; vec2 clim=climate(lp.xz);
   // the ground at your feet: clods, tufts, trodden snow (the mips take it away with distance)
   // (snow, clean or trodden to slush, is what has no colour of its own)
@@ -109,7 +108,7 @@
     diffuseColor.rgb*=mix(vec3(1.0),(1.0+vec3(0.085,0.075,0.055)*ridge)*mix(vec3(0.86,0.90,0.96),vec3(1.03),smoothstep(0.30,0.62,r3)),white);
     }
   }
-  vec3 ln=normalize(vLandN); float sl=1.0-clamp(ln.y,0.0,1.0);
+`, LAND_GLSL="\n{"+GROUND_GLSL+`  vec3 ln=normalize(vLandN); float sl=1.0-clamp(ln.y,0.0,1.0);
   if(ly>2.0&&(sl>0.03||ly>14.0)){
     vec2 an=abs(ln.xz); float wx=smoothstep(0.35,0.65,an.x/(an.x+an.y+1e-4));   // (blend what is SEEN from each side, never the two coordinates: they are kilometres apart)
     float fr=smoothstep(150.0,650.0,eye);
@@ -143,6 +142,7 @@
     diffuseColor.rgb=base*(1.0+fr*0.62*dot(ln.xz,normalize(uCbzHazeSun.xz+vec2(-0.55,-0.10)))*smoothstep(20.0,90.0,ly));
   }
 }`+(F.farRoadsGLSL||"");                                                    // (and the roads over all of it, far_roads.js)
+  F.groundGLSL=GROUND_GLSL;                                                  // (the range has a skin of its own over the same ground: range_land.js)
   // where the mountain carries wood, 0..1: painted dark from afar, and planted there (trees.js F.highWood)
   const woodOf=(x,z,y,sl,north,m1r,m2r,a1r,a2r,gu)=>sm(14,24,y)*sm(30,68,y+(m1r-.5)*46)*(1-sm(1250,1800,F.climate(x,z).e)*(1-north))*(1-sm(-34,22,y-228+34*north-(a1r-.5)*120-(gu-.5)*90))*(1-sm(.25,.38,sl+(a2r-.5)*.12))*sm(.30,.44,m1r*.42+m2r*.58);
   F.woodAt=(x,z)=>{
@@ -223,6 +223,13 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").ind
     };
     m.customProgramCacheKey=function(){return(key?key.call(this):"")+"|valley";};m.needsUpdate=true;return m;
   };
+  // what every skin of this land asks the card for: where the pixel lies, the weather there, the noise, the roads
+  F.landAsk=sh=>{
+    sh.uniforms.uLandN={value:F.landNoise()};F.climU(sh);if(F.farRoadsU)Object.assign(sh.uniforms,F.farRoadsU());{const q=F.cliff;sh.uniforms.uCliff={value:new THREE.Vector3(q?q.x:0,q?q.z:0,q?q.reach:1)};sh.uniforms.uCliffC={value:q?new THREE.Vector3(...q.tint):new THREE.Vector3(1,1,1)};}
+    sh.vertexShader=sh.vertexShader.replace("#include <common>","#include <common>\nvarying vec3 vLandW;\nvarying vec3 vLandN;")
+      .replace("#include <project_vertex>","#include <project_vertex>\nvLandW=(modelMatrix*vec4(transformed,1.0)).xyz-uShift;\nvLandN=mat3(modelMatrix)*objectNormal;");
+    sh.fragmentShader=sh.fragmentShader.replace("#include <common>","#include <common>\n"+F.climGLSL+(F.farRoadsDecl||"")+"uniform vec3 uShift;\nuniform sampler2D uLandN;\nuniform vec3 uCliff;\nuniform vec3 uCliffC;\nuniform vec3 uCbzHazeSun;\nvarying vec3 vLandW;\nvarying vec3 vLandN;\n// (a side is looked at from the way it faces: both ways only in between)\nvec4 landTwo(vec2 a,vec2 b,float w){return w<0.02?texture2D(uLandN,a):w>0.98?texture2D(uLandN,b):mix(texture2D(uLandN,a),texture2D(uLandN,b),w);}");
+  };
   /* Frontier's land material: the survey's point colours (linear), rock and snow
      over them per pixel. world.js paints its points without either (paint raw). */
   F.landSkin=(opts,seen)=>{                                                          // (seen: it stands out of the land, and dissolves before the fog's end as a tree does)
@@ -232,11 +239,7 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").ind
     m.name="frontier-land";m.userData.soft=soft;(F.landMats||(F.landMats=[])).push(m);
     m.userData._cbzFogScaled=true;return F.highAir(m,sh=>{
       if(sh.vertexShader.indexOf("#include <project_vertex>")<0||sh.fragmentShader.indexOf("#include <color_fragment>")<0)return;
-      sh.uniforms.uLandN={value:F.landNoise()};F.climU(sh);if(F.farRoadsU)Object.assign(sh.uniforms,F.farRoadsU());{const q=F.cliff;sh.uniforms.uCliff={value:new THREE.Vector3(q?q.x:0,q?q.z:0,q?q.reach:1)};sh.uniforms.uCliffC={value:q?new THREE.Vector3(...q.tint):new THREE.Vector3(1,1,1)};}
-      sh.vertexShader=sh.vertexShader.replace("#include <common>","#include <common>\nvarying vec3 vLandW;\nvarying vec3 vLandN;")
-        .replace("#include <project_vertex>","#include <project_vertex>\nvLandW=(modelMatrix*vec4(transformed,1.0)).xyz-uShift;\nvLandN=mat3(modelMatrix)*objectNormal;");
-      sh.fragmentShader=sh.fragmentShader.replace("#include <common>","#include <common>\n"+F.climGLSL+(F.farRoadsDecl||"")+"uniform vec3 uShift;\nuniform sampler2D uLandN;\nuniform vec3 uCliff;\nuniform vec3 uCliffC;\nuniform vec3 uCbzHazeSun;\nvarying vec3 vLandW;\nvarying vec3 vLandN;\n// (a side is looked at from the way it faces: both ways only in between)\nvec4 landTwo(vec2 a,vec2 b,float w){return w<0.02?texture2D(uLandN,a):w>0.98?texture2D(uLandN,b):mix(texture2D(uLandN,a),texture2D(uLandN,b),w);}")
-        .replace("#include <color_fragment>","#include <color_fragment>"+LAND_GLSL);
+      F.landAsk(sh);sh.fragmentShader=sh.fragmentShader.replace("#include <color_fragment>","#include <color_fragment>"+LAND_GLSL);
     },"frontier-land-11"+(seen?"s":""),seen,true);
   };
 
