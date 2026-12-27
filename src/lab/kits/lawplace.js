@@ -36,8 +36,9 @@ CBZ.lab.kit("lawplace", {
   },
   frame: function (W) { return W._added; },
   probe: function (W) {
+    const T0 = window.THREE;
     let d = 0, t = 0; for (const a of W._added) a.traverse(function (o) { if (!o.isMesh || !o.visible || !o.geometry) return; d++; const g = o.geometry; t += (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); });
-    if (CBZ.lab.params.list) { const L = []; for (const a of W._added) a.traverse(function (o) { if (o.isMesh && o.visible && o.geometry) L.push(Math.round((o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3) + " " + (o.name || o.parent.name || o.parent.type) + "/" + o.geometry.type.replace("Geometry", "")); }); console.error("MESHES " + L.sort(function (x, y) { return parseInt(y, 10) - parseInt(x, 10); }).slice(0, 60).join(", ")); }
+    if (CBZ.lab.params.list) { const L = []; for (const a of W._added) a.traverse(function (o) { if (o.isMesh && o.visible && o.geometry) L.push(Math.round((o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3) + " " + (o.name || o.parent.name || o.parent.type) + "/" + o.geometry.type.replace("Geometry", "") + (function () { const b = new T0.Box3().setFromObject(o); return " [" + [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z].map(function (v) { return v.toFixed(1); }).join(" ") + "]"; })()); }); console.error("MESHES " + L.sort(function (x, y) { return parseInt(y, 10) - parseInt(x, 10); }).slice(0, 60).join(", ")); }
     return { ok: d > 0, summary: W._name + ": " + d + " draws, " + Math.round(t) + " tris", data: { draws: d, tris: Math.round(t), solids: CBZ.lab.params.solids ? (CBZ.colliders || []).map(function (c) { return { x0: c.minX, x1: c.maxX, z0: c.minZ, z1: c.maxZ, y0: c.y0 == null ? 0 : c.y0, y1: c.y1 == null ? 9 : c.y1, door: !!c.door }; }) : 0 } };
   },
 });

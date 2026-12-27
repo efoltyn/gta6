@@ -77,7 +77,7 @@
       list:(ctx,px,pz)=>{const D=P.D,L=P.life,o=[];if(!D||!L)return null;const q=L.gateman;if(q&&!q.dead&&!q.rage&&!(L.alarm>0)&&Math.hypot(q.pos.x-px,q.pos.z-pz)<6&&(D.book==="you"||D.hunt||D.owed>0&&D.hunt))o.push({who:"gate",ped:q,x:q.pos.x,y:1.3,z:q.pos.z});
         if(D.squeeze&&day()>=D.squeeze.next){envelope=envelope||spot("THE ANCHOR & CHAIN");const v=envelope&&envelope.building.vendor;if(v&&!v.dead&&Math.hypot(v.pos.x-px,v.pos.z-pz)<4.5)o.push({who:"bar",ped:v,x:v.pos.x,y:1.2,z:v.pos.z});}
         if(D.book==="you"&&F.lawPlan){const s=F.lawPlan(RIVER);if(s&&Math.hypot(s.x-px,s.z-pz)<7)o.push({who:"law",x:s.x,y:1.2,z:s.z});}return o.length?o:null;},
-      reach:r=>r.who==="law"?6:5.2,dot:()=>-.4,name:r=>({gate:"Gate guard",bar:"Barkeeper",law:"City Marshal"})[r.who],
+      reach:r=>r.who==="law"?6:5.2,dot:()=>-.4,name:r=>r.ped&&C.cityPersonTitle&&C.cityPersonTitle(r.ped)||(r.who==="law"?"Marshal Quill":r.ped&&r.ped.name||""),
       verbs:[
         {id:"renner-return",slot:"e",prio:12,label:()=>"Return ledger",canShow:r=>r.who==="gate"&&P.D.book==="you"&&!P.D.gone,onSelect:r=>{const D=P.D;D.book="his";D.hunt=null;D.squeeze=null;D.owed=0;D.guard=null;P.life.shownOut=0;pay(2500);say(r.ped,"Wait here. ... He says thank you. And that you never saw it.");save();}},
         {id:"renner-squeeze",slot:"q",prio:12,bad:true,label:()=>"Blackmail him",canShow:r=>r.who==="gate"&&P.D.book==="you"&&!P.D.squeeze&&!P.D.gone,onSelect:r=>{const D=P.D;D.squeeze={next:day()+1,n:0};D.hunt=null;say(r.ped,"I'll tell him. The Anchor and Chain, from tomorrow. Ask at the bar.");save();}},

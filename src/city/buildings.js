@@ -5581,7 +5581,7 @@
     { kind: "bank",     name: "Meridian Trust",  sign: 0x5b8bff, storeys: 2 },
     { kind: "hardware", name: "Hammer & Nail Hardware", sign: 0xffd166, storeys: 1, retail: true },
     { kind: "gym",      name: "Iron Temple Gym", sign: 0x66d9c0, storeys: 1, retail: true },
-    { kind: "security", name: "Sentinel Security", sign: 0x49566b, storeys: 1 },
+    { kind: "security", name: "Bayfront Security", sign: 0x49566b, storeys: 1 },
     { kind: "hospital", name: "City Hospital",   sign: 0xe8e8ee, storeys: 2, hospital: true },
     { kind: "barber",   name: "Fresh Cuts",      sign: 0x6bb6ff, storeys: 1, retail: true },
     // SHADES — the sunglass store. Its whole stock is the glasses slot

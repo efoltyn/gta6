@@ -876,7 +876,7 @@
     const start = route[0];
     const face = opts.face != null ? opts.face : 0;
     const h = ctx.npc({
-      role: "guard", name: opts.name || "Sentry", post: "pinned", pose: "stand",
+      role: "guard", post: "pinned", pose: "stand",
       at: [start[0], start[1]], face,
     });
     if (h.ped) h.ped._rankWord = "Private";
@@ -895,16 +895,16 @@
   function* spawnBaseGuards(ctx) {               // (a man a step: each is dressed as he is made)
     // motor pool ring — makes the vehicle theft hot
     const R = site("guards", {});
-    makeGuard(ctx, R.motor || [[-150, -90], [-70, -90], [-70, -40], [-150, -40]], { name: "Motor Pool Sentry", speed: 2.7 }); yield;
+    makeGuard(ctx, R.motor || [[-150, -90], [-70, -90], [-70, -40], [-150, -40]], { speed: 2.7 }); yield;
     // prototype approach — makes the photo hard
-    makeGuard(ctx, R.proto || [[-120, -160], [-120, -100], [-200, -100], [-200, -160]], { name: "Hangar Sentry", speed: 2.6 }); yield;
+    makeGuard(ctx, R.proto || [[-120, -160], [-120, -100], [-200, -100], [-200, -160]], { speed: 2.6 }); yield;
     // comms/central
-    makeGuard(ctx, R.signals || [[40, -150], [120, -150], [120, -60], [40, -60]], { name: "Signals Sentry", speed: 2.8 }); yield;
+    makeGuard(ctx, R.signals || [[40, -150], [120, -150], [120, -60], [40, -60]], { speed: 2.8 }); yield;
     // central yard rover
-    makeGuard(ctx, R.yard || [[0, 60], [80, 60], [80, -10], [0, -10]], { name: "Yard Sentry", speed: 2.9 }); yield;
+    makeGuard(ctx, R.yard || [[0, 60], [80, 60], [80, -10], [0, -10]], { speed: 2.9 }); yield;
     // GATE post — stationed, scanning into the base
     const gp = (R.gate && R.gate[0]) || [210, -8];
-    makeGuard(ctx, [gp], { name: "Gate Sentry", mode: "post", station: gp, face: -Math.PI / 2, viewDist: GATE_VIEW_DIST }); yield;
+    makeGuard(ctx, [gp], { mode: "post", station: gp, face: -Math.PI / 2, viewDist: GATE_VIEW_DIST }); yield;
     // THE TURNKEY: walks out from the cell door and back. Coming in he is
     // looking straight through the bars; going out his back is to them, and
     // that is when a lock gets picked. The beat is longer than he can see
@@ -912,7 +912,7 @@
     // the side of the block before he is looking at the door again.
     const bc = V.brigCell;
     if (bc) {
-      const tk = makeGuard(ctx, [[bc.lx + 0.4, bc.lz + 4.6], [bc.lx + 0.4, bc.lz + 32]], { name: "Brig Sentry", speed: 2.2 });
+      const tk = makeGuard(ctx, [[bc.lx + 0.4, bc.lz + 4.6], [bc.lx + 0.4, bc.lz + 32]], { speed: 2.2 });
       if (tk) { tk.turnkey = true; V.turnkey = tk; }
     }
     V.baseGuardCount = V.guards.length;

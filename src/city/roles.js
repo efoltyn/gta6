@@ -183,7 +183,7 @@
   }
   // the rank a name already carries: "Sgt. Kowalczyk", "Desk Sergeant", "Captain Ruiz"
   function namedRank(own) {
-    const w = own.split(/\s+/), a = ABBR[w[0].toLowerCase()], l = w[w.length - 1];
+    const w = own.replace(/^Police (?=Chief)/, "").split(/\s+/), a = ABBR[w[0].toLowerCase()], l = w[w.length - 1];
     if (a) return a;
     const r = w.length > 1 && RANKED.test(w[0]) ? w[0] : RANKED.test(l) ? l : "";
     return r ? cap(r.toLowerCase()) : "";
@@ -192,10 +192,10 @@
   // what his job makes him, the first line that fits
   const JOB_RANK = [
     [/^(sheriff'?s )?deputy$/, "Deputy"], [/^(sheriff|sergeant|detective|lieutenant)$/, ""], [/^(park |forest )?ranger$/, "Ranger"], [/^(prison )?warden$/, "Warden"],
-    [/^(harbou?r|us air|us|federal|town) marshal$/, "Marshal"], [/^(honou?r guard|sentry)$/, "Private"],
+    [/^(city|harbou?r|us air|us|federal|town) marshal$/, "Marshal"], [/^honou?r guard$/, "Private"], [/^bailiff$/, ""],
     [/^(secret service( agent)?|federal agent|bureau agent|fbi agent|close protection|protective detail|counter-sniper)$/, "Agent"],
     [/^(bodyguard|doorman|bouncer)$/, ""],
-    [/^((police|uniformed division|border|customs|prison|correctional|corrections|security) )?officer$|^([a-z]+ )?(guard|security)$/, "Officer"],
+    [/^((police|uniformed division|border|customs|harbou?r|prison|correctional|corrections|security) )?officer$|^([a-z' -]+ )?(guard|security|sentry)$|^(border|harbou?r|street|night) patrol$/, "Officer"],
   ];
   // rank and surname of anyone in uniform, or "" for whoever wears none
   function badge(p) {
@@ -209,10 +209,11 @@
     if (p._rankWord) return p._rankWord + " " + badgeSurname(p);
     if (p.kind === "warden") return "Warden " + badgeSurname(p);
     if (p.kind === "guard") return (n || "Officer") + " " + badgeSurname(p);
-    if (p.archetype === "gangster" || p.gang) return "";      // (a gang's soldier and its lieutenant have no badge)
+    // a gang's soldier, a lieutenant of the mob, a rich man's henchman: no badge
+    if (p.archetype === "gangster" || p.gang || p.faction && !/^(security|police|state)$/.test(p.faction)) return "";
     const J = String(jobOf(p) || p.job || "").toLowerCase();
     let rank = CBZ.cityMilitaryTitle ? CBZ.cityMilitaryTitle(p) || "" : "";
-    if (rank || /^(soldier|marine)\b/.test(J)) rank = n || rank || "Private";
+    if (rank || /^(soldier|marine)\b/.test(J)) rank = n || p.milRank && rank || "Soldier";       // (no stripes known: "Soldier Lund")
     for (let i = 0; !rank && i < JOB_RANK.length; i++) if (JOB_RANK[i][0].test(J)) rank = n || JOB_RANK[i][1] || cap(J);
     if (!rank && (ABBR[own.split(/\s+/)[0].toLowerCase()] || p.kind === "security" && !J)) rank = n || "Officer";
     return rank ? rank + " " + badgeSurname(p) : "";
@@ -242,7 +243,7 @@
     if (p.kind === "cop") return badge(p);
     if (p.vendor) {
       // (behind a sheriff's desk, or a security firm's, he has a badge on; anybody else is what he does there)
-      return badge(p) || (CBZ.shopKeeper ? CBZ.shopKeeper(p.vendor) : "Store owner");
+      return badge(p) || (CBZ.shopKeeper ? CBZ.shopKeeper(p.vendor) : "Clerk");
     }
     const seat = seatOf(p);
     if (seat && CBZ.officialdom.titleOf) {
@@ -254,7 +255,7 @@
     // (in uniform, known or not: "Officer Walsh")
     if (role !== "crew") { const b = badge(p); if (b) return b; }
     if (p.nameKnown && p.name) return String(p.name);      // you know him
-    if (role === "security" && jobOf(p)) return cap(jobOf(p));      // a lifeguard, a pit boss, an enforcer
+    if (role === "security" && p.name) return String(p.name);      // an enforcer, a loader, a lifeguard: no rank, his name
     const r = pedRole(p);
     if (r) return r;
     const isKid = !!(p.child || (p.band && p.band !== "adult") || (CBZ.isProtectedActor && CBZ.isProtectedActor(p)));
