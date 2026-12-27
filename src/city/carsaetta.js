@@ -461,7 +461,7 @@
           headlamp(B, S, loft.section, s, version, M, A);
           sidework(B, S, loft.section, s, version, M, A);
         }
-        C.cityCarKit.addMirrors(root, loft.section, S.doors[0].z1 - 0.11, version === versions.vortice ? A.graphite : M.paint, A.graphite, 0.92, A.chrome);
+        C.cityCarKit.addMirrors(root, loft.section, S.doors[0].z1 - 0.11, version === versions.vortice ? M.trim : M.paint, M.trim, 0.92, M.chrome);
         ends(B, S, version, M, A);
         if (style === "vortice") airfoil(B, S, loft.section, M, A);
         B.hang(root);
