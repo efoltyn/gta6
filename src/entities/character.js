@@ -2838,7 +2838,7 @@
      how far it stands off the widest place, end(aa) the height a line ends at, under
      how far the ends turn in, flare, back (behind the shoulders below the neck),
      fall how many corners a line has below the skull, wave(c, y) [sideways, out].
-     pos / nor(c, r): place and normal at line c, corner r, between them and past the end. */
+     */
   // how far forward any of it still is at a height: past the jaw it goes back over the shoulder's edge and down behind it
   const AHEAD = [[-0.24, -0.335], [-0.16, -0.280], [-0.10, -0.225], [-0.060, -0.150], [-0.02, -0.055], [0.04, 0.045], [0.09, 0.120], [0.15, 0.260]];
   function hairDrape(o) {
@@ -2871,26 +2871,30 @@
         G.push([x * HM[0], y * HM[1], z * HM[2]]);
       }
     }
-    // (straight from line to line, round along them)
-    const at = (A, c, r) => { const j = Math.max(0, Math.min(W - 2, Math.floor(c))), i = Math.max(0, Math.min(R - 2, Math.floor(r))), f = Math.max(0, Math.min(1, c - j)), g = r - i;
-      if (g > 1 || i === 0) return v3mix(v3mix(A[j * R + i], A[j * R + i + 1], g), v3mix(A[(j + 1) * R + i], A[(j + 1) * R + i + 1], g), f);
-      const g2 = g * g, g3 = g2 * g, k = [-g3 + 2 * g2 - g, 3 * g3 - 5 * g2 + 2, -3 * g3 + 4 * g2 + g, g3 - g2], q = [0, 0, 0];
-      for (let e = 0; e < 4; e++) { const m = Math.min(R - 1, i + e - 1), a = A[j * R + m], b = A[(j + 1) * R + m]; for (let x = 0; x < 3; x++) q[x] += 0.5 * k[e] * (a[x] + (b[x] - a[x]) * f); } return q;
+    // the place or the normal at (c, r), straight from line to line and round along them; d: which way it runs there
+    const at = (A, c, r, d) => {
+      const j = Math.max(0, Math.min(W - 2, Math.floor(c))), i = Math.max(0, Math.min(R - 2, Math.floor(r))), f = Math.max(0, Math.min(1, c - j)), g = r - i, o = j * R + i, q = [0, 0, 0], n3 = Math.min(R - 1, i + 2) - i;
+      let k0 = 0, k1 = 1 - g, k2 = g, k3 = 0, e0 = 0, e1 = -1, e2 = 1, e3 = 0;
+      if (g <= 1 && i > 0) { const g2 = g * g, g3 = g2 * g; k0 = 0.5 * (2 * g2 - g3 - g); k1 = 0.5 * (3 * g3 - 5 * g2 + 2); k2 = 0.5 * (4 * g2 - 3 * g3 + g); k3 = 0.5 * (g3 - g2); e0 = 2 * g - 1.5 * g2 - 0.5; e1 = 4.5 * g2 - 5 * g; e2 = 4 * g - 4.5 * g2 + 0.5; e3 = 1.5 * g2 - g; }
+      const a = A[o], b = A[o + 1], z = i ? A[o - 1] : a, y = A[o + n3], a1 = A[o + R], b1 = A[o + R + 1], z1 = i ? A[o + R - 1] : a1, y1 = A[o + R + n3];
+      for (let x = 0; x < 3; x++) { const p0 = z[x] + (z1[x] - z[x]) * f, p1 = a[x] + (a1[x] - a[x]) * f, p2 = b[x] + (b1[x] - b[x]) * f, p3 = y[x] + (y1[x] - y[x]) * f; q[x] = k0 * p0 + k1 * p1 + k2 * p2 + k3 * p3; if (d) d[x] = e0 * p0 + e1 * p1 + e2 * p2 + e3 * p3; }
+      return q;
     };
     for (let j = 0; j < W; j++) for (let i = 0; i < R; i++) {
       const g = G[j * R + i], out = v3unit([g[0] / HM[0] / HM[0], (Math.max(g[1], HC[1]) - HC[1]) / HM[1] / HM[1], g[2] / HM[2] / HM[2]]), a = v3add(G[Math.min(W - 1, j + 1) * R + i], G[Math.max(0, j - 1) * R + i], -1), b = v3add(G[j * R + Math.min(R - 1, i + 1)], G[j * R + Math.max(0, i - 1)], -1); let n = v3x(a, b); const l = Math.sqrt(v3dot(n, n));
       if (l < 1e-9 || i === 0) { M.push(out); continue; } n = [n[0] / l, n[1] / l, n[2] / l]; if (v3dot(n, out) < 0) n = [-n[0], -n[1], -n[2]]; M.push(v3unit(v3mix(out, n, 0.6)));
     }
-    const D = { W, N, R, R1, nor: (c, r) => v3unit(at(M, c, Math.min(R - 1, r))) };
-    D.pos = (c, r) => {
-      let p = at(G, c, r); if (!o.wave) return p;
-      const w = o.wave(c, p[1]), n = D.nor(c, r), t = v3unit(v3add(at(G, c, r + 0.1), at(G, c, r - 0.1), -1)); return v3add(v3add(p, v3unit(v3x(n, t)), w[0]), n, w[1]);
+    // place, normal and the way across at line c, corner r, between them and past the end
+    const D = { W, N, R, R1 };
+    D.spot = (c, r) => {
+      const t = [0, 0, 0], n = v3unit(at(M, c, Math.min(R - 1, r))), p = at(G, c, r, t), s = v3unit(v3x(n, t)); if (!o.wave) return [p, n, s];
+      const w = o.wave(c, p[1]); return [v3add(v3add(p, s, w[0]), n, w[1]), n, s];
     };
     // the sheet itself: closed, thinning out where the locks take over
     D.sheet = function (Y, off, cut, deep, mid) {
       const base = Y.P.length / 3, G2 = [], M2 = [], S = [], kind = o.kind || STRAND, un = kind === COIL ? 0.30 / o.scale : 0.06, uv = kind === COIL ? 0.30 / o.scale : 0.25; let u = 0, way = 1;
       for (let i = 0; i < R; i++) { S.push(i); if (!o.far && i < (o.wave ? R - 1 : R1)) S.push(i + 0.5); } const RR = S.length, last = S.map((r, i) => i).filter((i) => S[i] % 1 === 0), mids = hairSteps(R, 2).map((i) => last[i]), i1 = last[R1];
-      for (let j = 0; j < W; j++) for (let i = 0; i < RR; i++) { const r = S[i], p = o.far ? G[j * R + i] : D.pos(j, r), n = r % 1 ? D.nor(j, r) : M[j * R + r]; M2.push(n); G2.push(off ? v3add(p, n, off * Math.min(1, 0.5 + r * 0.5) + (o.lump ? o.lump(j, r) : 0)) : p); }
+      for (let j = 0; j < W; j++) for (let i = 0; i < RR; i++) { const r = S[i], q = o.far ? [G[j * R + i], M[j * R + i]] : D.spot(j, r), p = q[0], n = r % 1 ? q[1] : M[j * R + r]; M2.push(n); G2.push(off ? v3add(p, n, off * Math.min(1, 0.5 + r * 0.5) + (o.lump ? o.lump(j, r) : 0)) : p); }
       for (let j = 0; j < W; j++) {
         if (j) { const w = v3len(G2[j * RR + i1], G2[(j - 1) * RR + i1]) / un; if (u + way * w > 1.5 || u + way * w < -0.5) way = -way; u += way * w; }
         let v = 0;
@@ -2909,8 +2913,8 @@
   function drapeLock(Y, D, o) {
     const K = o.k || 8, pts = [];
     for (let i = 0; i <= K; i++) {
-      const q = i / K, c = o.c + (o.drift || 0) * q, r = lerpN(o.r0, o.r1, q), n = D.nor(c, r); let p = v3add(D.pos(c, r), n, lerpN(o.from || 0, o.to || 0, sm01(q * 1.5)));
-      if (o.sway) { const t = v3unit(v3add(D.pos(c, r + 0.1), D.pos(c, r - 0.1), -1)); p = v3add(p, v3unit(v3x(n, t)), o.sway * Math.sin((o.ph || 0) + q * (o.turns || 3)) * sm01(q * 2)); }
+      const q = i / K, c = o.c + (o.drift || 0) * q, [p0, n, s] = D.spot(c, lerpN(o.r0, o.r1, q)); let p = v3add(p0, n, lerpN(o.from || 0, o.to || 0, sm01(q * 1.5)));
+      if (o.sway) { p = v3add(p, s, o.sway * Math.sin((o.ph || 0) + q * (o.turns || 3)) * sm01(q * 2)); }
       pts.push(lockAt(o, p, n, q));
     }
     hairLock(Y, pts, o);
@@ -3166,7 +3170,7 @@
       const D = hangRopes(far, partRoot(0.070, "m", 0.72, 0.004).root), N = far ? 14 : 46;
       for (let i = 0; i < N; i++) {
         const c = (i + 0.5 + dice(-0.2, 0.2)) / N * (D.W - 1), u = 1 - Math.abs(c - D.N) / D.N, t = i % 3, r = dice(0.0042, 0.0056) * (far ? 2.5 : 1), k = far ? 5 : 13, r0 = t * 1.4 + dice(0, 0.4), r1 = D.R - 1 - dice(0, 1.1), pts = [], ph = dice(0, 6.28), w = 1.2 * dice(-0.3, 0.3);
-        for (let q = 0; q <= k; q++) { const s = Math.pow(q / k, 1.25), x = c + w * s, y = lerpN(r0, r1, s), n = D.nor(x, y); pts.push(v3add(v3add(D.pos(x, y), n, (0.004 + (2 - t) * 0.0036) * sm01(s / 0.30) + 0.0015 * Math.sin(ph + s * 7)), [1, 0, 0], 0.0015 * Math.sin(ph * 2 + s * 9))); }
+        for (let q = 0; q <= k; q++) { const s = Math.pow(q / k, 1.25), x = c + w * s, y = lerpN(r0, r1, s), [p, n] = D.spot(x, y); pts.push(v3add(v3add(p, n, (0.004 + (2 - t) * 0.0036) * sm01(s / 0.30) + 0.0015 * Math.sin(ph + s * 7)), [1, 0, 0], 0.0015 * Math.sin(ph * 2 + s * 9))); }
         hairRope(Y, pts, (s, i) => r * (0.75 + 0.25 * sm01(s / 0.2)) * (1 - 0.55 * sm01((s - 0.93) / 0.07)) * (1 + 0.10 * Math.sin(ph + i * 2.4)), { seg: far ? 3 : 4, mid: 3, kind: far ? CROPPED : COIL, twist: 0.6, u: dice(0, 0.8), v0: dice(0, 0.8), deep: (s, i, q) => 0.28 * (1 - sm01(s / 0.3)) + 0.12 });
       }
     },
@@ -3177,7 +3181,7 @@
       const D = hangRopes(far, partRoot(0.002, "f", 0.72, 0.004).root, true), N = far ? 14 : 52;
       for (let i = 0; i < N; i++) {
         const c = (i + 0.5 + dice(-0.15, 0.15)) / N * (D.W - 1), t = i % 3, r = 0.0036 * (far ? 2.7 : 1), r0 = t * 1.5 + dice(0, 0.3), r1 = D.R - 1 - dice(0, 0.5), k = far ? 5 : 15, pts = [], w = dice(-0.3, 0.3), ph = dice(0, 6.28);
-        for (let q = 0; q <= k; q++) { const s = q / k, x = c + w * s, y = lerpN(r0, r1, s); pts.push(v3add(D.pos(x, y), D.nor(x, y), (0.003 + (2 - t) * 0.0030) * sm01(s / 0.26) + 0.001 * Math.sin(ph + s * 5))); }
+        for (let q = 0; q <= k; q++) { const s = q / k, x = c + w * s, y = lerpN(r0, r1, s), [p, n] = D.spot(x, y); pts.push(v3add(p, n, (0.003 + (2 - t) * 0.0030) * sm01(s / 0.26) + 0.001 * Math.sin(ph + s * 5))); }
         if (far) hairRope(Y, pts, () => r, { seg: 3, deep: 0.15 }); else plait(Y, pts, r, { flat: 0.8, end: 0.5, u: dice(0, 0.8), seg: 3, mid: 3 });
       }
     },
@@ -3201,10 +3205,10 @@
       const D = hairDrape({ far, farDeep: 0.31, n: 15, front: 0.86, root: pr.root, kind: far ? CROPPED : COIL, scale: 0.44, lump, T: (d) => hairT(0.020, 0.022, 0.024, 0.016, d), partT: 0.45, hang: 0.017, end: (aa) => 0.030 - 0.090 * sm01((aa - 1.45) / 0.9), flare: 0.010, edge: 0.3, drift: -0.08, fall: 6, back: true });
       D.sheet(Y, 0, 0, 0.62); if (far) return;
       D.sheet(Y, 0.0055, 0.40, 0.25);
-      for (let i = 0; i < 230; i++) { const c = (i * 0.7548777 + 0.1) % 1 * (D.W - 1), r = lerpN(1.2, D.R - 2, (i * 0.5698403 + 0.4) % 1), n = D.nor(c, r); hairTuft(Y, dice, v3add(D.pos(c, r), n, 0.004), n, { h: 0.014, w: 0.030, thin: 0.42, scale: 0.44 }, i); }
+      for (let i = 0; i < 230; i++) { const c = (i * 0.7548777 + 0.1) % 1 * (D.W - 1), r = lerpN(1.2, D.R - 2, (i * 0.5698403 + 0.4) % 1), [p, n] = D.spot(c, r); hairTuft(Y, dice, v3add(p, n, 0.004), n, { h: 0.014, w: 0.030, thin: 0.42, scale: 0.44 }, i); }
       for (let i = 0; i < 64; i++) {
         const c = (i + dice(0, 1)) / 64 * (D.W - 1), r1 = D.R - 1 + dice(-1.2, 0.7), r0 = Math.max(0.5, r1 - dice(3, 6));
-        curl(Y, (s) => { const r = lerpN(r0, r1, s); return [D.pos(c, r), D.nor(c, r)]; }, { out: dice(-0.002, 0.010), r: dice(0.0035, 0.0060), turns: dice(1.6, 3.0), w: dice(0.006, 0.009), ph: dice(0, 6.28), u: dice(0, 1), deep: 0.30, thinTip: 0.75 });
+        curl(Y, (s) => D.spot(c, lerpN(r0, r1, s)), { out: dice(-0.002, 0.010), r: dice(0.0035, 0.0060), turns: dice(1.6, 3.0), w: dice(0.006, 0.009), ph: dice(0, 6.28), u: dice(0, 1), deep: 0.30, thinTip: 0.75 });
       }
     },
     // close at the nape, longer over the brow and swept aside, wisps before the ear
@@ -3349,9 +3353,9 @@
       g.setAttribute("position", pos); g.setAttribute("normal", U.normal); g.setAttribute("uv", U.uv); g.setAttribute("bodyFx", U.bodyFx); g.setIndex(unit.index);
       if (S < 0.53) hairChildFit(g, S, yk ? yoke : null);
       for (let i = 0; i < P.length; i++) P[i] *= k;
-      if (!far) hairFollowMorph(g, k, yk ? yoke : null);
+      const moves = far ? 0 : hairFollowMorph(g, k, yk ? yoke : null);
       const one = S >= 0.53 && !g.morphAttributes.position, M = unit._midIx ? hairMid(g, unit._midIx) : null;
-      g.computeBoundingBox(); g.computeBoundingSphere(); if (M) { M.boundingBox = g.boundingBox; M.boundingSphere = g.boundingSphere; }
+      FC.bounds(g, moves); if (M) { M.boundingBox = g.boundingBox; M.boundingSphere = g.boundingSphere; }
       // (that is the only thing between two grown people's cut: the crowd's sets draw the one shape, pedinstance.js _cbzUnit,
       // and a hat presses it once, headwear.js _cbzSize)
       if (S >= 0.53) { const L = new THREE.Matrix4().makeScale(k, k, k), mid = M && (unit._cbzMid || hairMid(unit, unit._midIx)); g._cbzSize = { geo: unit, L }; if (one) { g._cbzUnit = g._cbzSize; if (M) M._cbzUnit = { geo: mid, L }; } }
@@ -3443,52 +3447,26 @@
     const neck = Math.hypot(x, z + 0.025) - 0.185;
     return Math.min(skull, y < 0.20 ? neck : 1);
   }
+  // (how far any of it is moved by them, 0 for hair that does not hang)
   function hairFollowMorph(g, k, yoke) {
-    const pos = g.attributes.position, n = pos.count;
-    const W = new Float32Array(n), yT = yoke ? yoke.top : hairYokeTop(k * 0.60);
-    let hangs = false, top = -9;
+    const P = g.attributes.position.array, n = P.length / 3, W = new Float32Array(n), S = k * 0.60, yT = yoke ? yoke.top : hairYokeTop(S), F = HAIR_FOLLOW; let hangs = false, top = -9, far = 0;
     for (let i = 0; i < n; i++) {
-      const x = pos.getX(i) / k, y = pos.getY(i) / k, z = pos.getZ(i) / k;
-      W[i] = hairFollowW(x, y, z, k * 0.60, yoke); if (W[i] > 0.5 && y > top) top = y;
-      if (!hangs && W[i] > 0.5 && y < yT + 0.03 && hairHeadDist(x, y, z) > 0.035) hangs = true;
+      const x = P[i * 3] / k, y = P[i * 3 + 1] / k, z = P[i * 3 + 2] / k, w = W[i] = hairFollowW(x, y, z, S, yoke); if (w <= 0.5) continue;
+      if (y > top) top = y; if (!hangs && y < yT + 0.03 && hairHeadDist(x, y, z) > 0.035) hangs = true;
     }
-    if (!hangs) return;
-    const tp = [];
-    const F = HAIR_FOLLOW;
-    // yaw targets: a neck yaw of +a is undone by R_y(-a * w)
-    for (const a of [F.max / 2, F.max, -F.max / 2, -F.max]) {
-      const dp = new Float32Array(n * 3);
-      for (let i = 0; i < n; i++) {
-        const w = W[i]; if (!w) continue;
-        const c = Math.cos(-a * w), s = Math.sin(-a * w), x = pos.getX(i), z = pos.getZ(i);
-        dp[i * 3] = c * x + s * z - x; dp[i * 3 + 2] = -s * x + c * z - z;
-      }
-      tp.push(new THREE.BufferAttribute(dp, 3));
+    if (!hangs) return 0;
+    const T = [0, 1, 2, 3, 4, 5, 6, 7].map(() => new Float32Array(n * 3)), sl = Math.sin(SWAY.lift), cl = 1 - Math.cos(SWAY.lift);
+    for (let i = 0, j = 0; i < n; i++, j += 3) {
+      const w = W[i]; if (!w) continue; const x = P[j], y = P[j + 1], z = P[j + 2];
+      // a neck turned by a is turned back by -a * w; tipped back by b, forward by b * w
+      for (let h = 0; h < 4; h++) { const a = F.max * [-0.5, -1, 0.5, 1][h] * w, c = Math.cos(a), s = Math.sin(a), dx = c * x + s * z - x, dz = c * z - s * x - z; T[h][j] = dx; T[h][j + 2] = dz; far = Math.max(far, dx * dx + dz * dz); }
+      for (let h = 0; h < 2; h++) { const b = F.pitch * (h ? 1 : 0.5) * w, c = Math.cos(b), s = Math.sin(b); T[4 + h][j + 1] = c * y - s * z - y; T[4 + h][j + 2] = s * y + c * z - z; }
+      // off the body by SWAY.lift, turning on the place where it leaves the head: every other lock of it, and the ones between (what hangs by the face stays there)
+      const r = Math.sqrt(x * x + z * z) || 1, a = Math.atan2(x, z), d = Math.max(0, top * k - y), m = w * d * sm01(d / (0.10 * k)) * sm01((0.04 - z / k) / 0.18), q = 0.5 * Math.sin(a * 5 + 2.2 * Math.sin(a * 2 + 1));
+      for (let h = 0; h < 2; h++) { const l = m * (h ? 0.5 - q : 0.5 + q); T[6 + h][j] = x / r * sl * l; T[6 + h][j + 1] = cl * l; T[6 + h][j + 2] = z / r * sl * l; }
+      far = Math.max(far, SWAY.most * SWAY.most * m * m * (sl * sl + cl * cl));
     }
-    // pitch targets: the head tipped BACK (neck x < 0) is undone by R_x(+b * w)
-    for (const b of [F.pitch / 2, F.pitch]) {
-      const dp = new Float32Array(n * 3);
-      for (let i = 0; i < n; i++) {
-        const w = W[i]; if (!w) continue;
-        const c = Math.cos(b * w), s = Math.sin(b * w), y = pos.getY(i), z = pos.getZ(i);
-        dp[i * 3 + 1] = c * y - s * z - y; dp[i * 3 + 2] = s * y + c * z - z;
-      }
-      tp.push(new THREE.BufferAttribute(dp, 3));
-    }
-    // off the body by SWAY.lift, turning on the place where it leaves the head: every other lock of it, and the ones between
-    for (const h of [1, -1]) {
-      const dp = new Float32Array(n * 3), sl = Math.sin(SWAY.lift), cl = 1 - Math.cos(SWAY.lift);
-      for (let i = 0; i < n; i++) {
-        const w = W[i]; if (!w) continue;
-        const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), r = Math.hypot(x, z) || 1, a = Math.atan2(x, z), d = Math.max(0, top * k - y);
-        const m = w * d * sm01(d / (0.10 * k)) * sm01((0.04 - z / k) / 0.18) * (0.5 + 0.5 * h * Math.sin(a * 5 + 2.2 * Math.sin(a * 2 + 1)));      // (what hangs by the face stays there)
-        dp[i * 3] = x / r * sl * m; dp[i * 3 + 1] = cl * m; dp[i * 3 + 2] = z / r * sl * m;
-      }
-      tp.push(new THREE.BufferAttribute(dp, 3));
-    }
-    g.morphAttributes.position = tp;
-    g.morphTargetsRelative = true;
-    g.userData.hairFollow = true;
+    g.morphAttributes.position = T.map((t) => new THREE.BufferAttribute(t, 3)); g.morphTargetsRelative = true; g.userData.hairFollow = true; return Math.sqrt(far);
   }
   /* AND IT SWAYS. The length that hangs is two weights on strings behind the neck, moved on by the game's own clock when the
      mesh is drawn (CBZ.now): where he goes they come after, so it lifts off the back when he runs, drops or stands in the

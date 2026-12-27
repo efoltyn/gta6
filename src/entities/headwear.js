@@ -2489,7 +2489,7 @@
     for (const n in src.attributes) out.setAttribute(n, n === "position" ? src.attributes.position.clone() : src.attributes[n]);
     out.setIndex(src.index); out.userData = Object.assign({}, geo.userData, { on: null }); out._shared = true;      // (on: which skin each corner lies on, faces.js carry)
     if (pressed) out.attributes.position.applyMatrix4(unit.L); else { pressHair(out.attributes.position, cover, form, k, tails, wide); if (cut) offSkin(cut, out.attributes.position, cover, form, k, tails, wide); }
-    out.computeBoundingBox(); out.computeBoundingSphere();
+    FC.bounds(out);
     // (its middle tier draws the same corners by a shorter list: character.js hairMid)
     const mid = src._cbzMid ? CBZ.human.hairMid(out, src._cbzMid.index) : null;
     if (pressed) { out._cbzUnit = { geo: pressed, L: unit.L }; if (mid) mid._cbzUnit = { geo: pressed._cbzMid || pressed, L: unit.L }; }
@@ -2624,7 +2624,7 @@
       let u = g; if (!U && Math.abs(k - 1) > 1e-6) { u = HAIR_UNIT.get(g); if (!u) { u = g.clone(); u.attributes.position.array.forEach((v, i, a) => { a[i] = v / k; }); HAIR_UNIT.set(g, u); } }
       const o = FC.carry(u, form, R.id, false, 26), P = o.attributes.position.array; if (k !== 1) for (let i = 0; i < P.length; i++) P[i] *= k;
       for (const n in g.attributes) if (n !== "position") o.setAttribute(n, g.attributes[n]);
-      o.setIndex(g.index); o.computeBoundingBox(); o.computeBoundingSphere();
+      o.setIndex(g.index); FC.bounds(o);
       if (g._cbzMid && CBZ.human.hairMid) CBZ.human.hairMid(o, g._cbzMid.index);
       return o;
     });
