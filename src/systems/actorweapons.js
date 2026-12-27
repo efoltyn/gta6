@@ -2145,14 +2145,6 @@
     ch.setHandPose("r", !prop || !prop.visible ? "relaxed"
       : (prop.userData && prop.userData.weaponMelee ? "grip" : "pistol"));
   }
-  /* which way what he has in his fist points, in the world (entities/carry.js wield put it there): false when there is nothing in it */
-  function fistAxis(ch, out) {
-    const p = ch && ch._wield && ch._wield.prop;
-    if (!p || !p.visible || !p.parent) return false;
-    p.updateWorldMatrix(true, false);
-    out.set(0, 0, -1).transformDirection(p.matrixWorld);
-    return true;
-  }
   function syncActorWeapon(actor) {
     const prop = syncActorWeaponProp(actor);
     gripHand(actor, prop);
@@ -2940,7 +2932,6 @@
 
   CBZ.weaponIdFromName = normalizeWeaponId;
   CBZ.buildActorWeapon = buildActorWeapon;
-  CBZ.fistAxis = fistAxis;
   CBZ.syncActorWeapon = syncActorWeapon;
   CBZ.actorHolster = actorHolster;
   CBZ.actorMuzzle = actorMuzzle;

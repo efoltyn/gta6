@@ -100,7 +100,7 @@
   }
   function hpRatio(B) { return B && typeof B.hpRatio === "function" ? B.hpRatio() : 1; }
   function condOf(a) { return typeof V.condition === "function" ? V.condition(a) : null; }
-  function reach(kind, a) { return typeof V.reachOf === "function" ? V.reachOf(kind, a) : 1.25; }
+  function reach(kind, a, w) { return typeof V.reachOf === "function" ? V.reachOf(kind, a, w) : 1.25; }
   function nowS() { return typeof V.strikeClock === "function" ? V.strikeClock() : (CBZ.now || 0) / 1000; }
 
   function mulberry(seed) {
@@ -292,6 +292,7 @@
   function weaponClass(w) {
     if (!w) return null;
     const k = w.kind || "";
+    if (k === "hatchet" || k === "pickaxe") return "bat";                      // (an edge on the end of a handle: it is swung)
     if (w.blade || k === "knife" || k === "shank") return "knife";
     if (k === "rifle" || k === "carbine" || k === "ak47" || k === "gun") return "rifle";
     return "bat";
@@ -456,7 +457,7 @@
     if (this.calmT > 0) this.calmT -= dt;
     if (this.stuckT > 0) this.stuckT -= dt;
     const shiv = !!V.isShiv && V.isShiv(this.weapon), steel = !this.weapon && !Bt.down() && !!V.isShiv && V.isShiv(heldBy(target));
-    if (ch) { ch.knifeOut = shiv ? 1 : 0; ch.armedR = this.weapon ? 1 : 0; ch.wary = steel ? 1 : 0; }
+    if (ch) { V.armed(ch, this.weapon); ch.wary = steel ? 1 : 0; }
     if (ch) ch.loose = this.calmT > 0 || this.role === "hang" ? 1 : Bt.down() ? 0.8 : this.role === "out" ? 0.55 : 0;
     if (ch) this.lookRound(ch, dt, Bt.down() ? 1.5 : this.role === "hang" ? 1.1 : this.role === "out" ? 0.6 : 0);
     this.lean = typeof V.leanTo === "function" && !Bt.down() ? Math.max(0, V.leanTo(target, ap)) : 0;      // (bent double he is nearer than his feet are)
@@ -539,7 +540,7 @@
     // ---- OFFENCE
     const rJab = reach("jab", a), rClose = reach("upper", a) + 0.15, rKick = reach("kick", a) + 0.55;
     const wcls = weaponClass(this.weapon);
-    const rWeap = wcls === "bat" ? reach("bat", a) : wcls === "rifle" ? reach("butt", a) : wcls === "knife" ? reach("slash", a) : rJab;
+    const rWeap = wcls === "bat" ? reach("bat", a, this.weapon) : wcls === "rifle" ? reach("butt", a) : wcls === "knife" ? reach("slash", a, this.weapon) : rJab;
     const near0 = dist - this.lean;
     const rWant = shiv ? 1.75 : wcls ? rWeap - 0.1 : this.style === "kicker" ? rJab + 0.4 : this.style === "brawler" ? rJab - 0.15 : rJab;
     if (this.role !== "in" && !many) {

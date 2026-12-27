@@ -320,7 +320,7 @@
   // hy: where the hips face, apart from the chest (by). hL hR: how much of each hand is still at its
   // guard, which is a place by the FACE: the chest turns under it (homeHands). upL upR: shoulders lifted
   const GUARD0 = { deep: 0.08, wide: 0, low: 0, pace: 1 };    // a fighting stance nobody has made his own: how deep, how open the arms, how low the hands, how restless
-  const S = { dl: 0, mZ: 0, mX: 0, mYaw: 0, bx: 0, by: 0, bz: 0, hy: 0, nx: 0, ny: 0, pzL: 0, pzR: 0, upL: 0, upR: 0, hL: 0, hR: 0, rollL: 0, rollR: 0, armK: 1, legK: 1, kickSide: null, aL: 1, aR: 1, _ah: 0, _ahK: 0, prL: 0, prR: 0 };
+  const S = { dl: 0, mZ: 0, mX: 0, mYaw: 0, bx: 0, by: 0, bz: 0, hy: 0, nx: 0, ny: 0, pzL: 0, pzR: 0, upL: 0, upR: 0, hL: 0, hR: 0, rollL: 0, rollR: 0, wk: 0, w2: 0, wl: 0, wf: 0, armK: 1, legK: 1, kickSide: null, aL: 1, aR: 1, _ah: 0, _ahK: 0, prL: 0, prR: 0 };
   const G0L = new THREE.Vector3(), G0R = new THREE.Vector3(), _hq = new THREE.Quaternion();
   function homeHands(ch, D) {
     if (!(S.hL > 0.01 || S.hR > 0.01) || !ch.neck) return;
@@ -345,6 +345,48 @@
   const WL = new THREE.Vector3(), WR = new THREE.Vector3(), PL = new THREE.Vector3(), PR = new THREE.Vector3();
   const FL = new THREE.Vector3(), FR = new THREE.Vector3(), QL = new THREE.Vector3(), QR = new THREE.Vector3();
   const _A = new THREE.Vector3(), _C = new THREE.Vector3(), _t = new THREE.Vector3(), _t2 = new THREE.Vector3();
+
+  /* WHAT HE SWINGS IS AIMED BY ITS FAR END (ch.armedR: 1 it is in his right fist, 2 both go on it;
+     entities/carry.js has it there, ch._wield). WD: the way it should point, in the chest's frame, and
+     S.wk how much that matters now; S.w2 how much of the second hand is on it; S.wl how far from his
+     fist the part that does the work is, and S.wf how much that part has to be at WT. The hand goes
+     where that puts it, the forearm turns over and the wrist gives until the thing lies that way. */
+  const WD = new THREE.Vector3(), WT = new THREE.Vector3();
+  const _w0 = new THREE.Vector3(), _w1 = new THREE.Vector3(), _w2 = new THREE.Vector3(), _w3 = new THREE.Vector3(), _h0 = new THREE.Vector3(), _h1 = new THREE.Vector3(), _h2 = new THREE.Vector3(), _qh = new THREE.Quaternion();
+  function heldOf(ch) { const W = ch.armedR ? ch._wield : null; return W && W.prop.visible && W.prop.parent ? W : null; }
+  // the forearm turned over (low's y) so that what the fist holds comes as near w as it can. -> how far across at the wrist that takes, rad
+  function turnOver(part, az, square, w, k) {
+    const low = part.userData.low, e = low.rotation.x, c = Math.cos(e), s = Math.sin(e);
+    _h2.copy(w).applyQuaternion(_qh.copy(part.quaternion).invert());
+    const y = _h2.y * c + _h2.z * s, z = _h2.z * c - _h2.y * s, off = Math.acos(clamp(-y, -1, 1));
+    let r = Math.atan2(_h2.x, z) - az; if (r > Math.PI) r -= 2 * Math.PI; else if (r < -Math.PI) r += 2 * Math.PI;
+    low.rotation.y = lerp(low.rotation.y, clamp(r, -1.5, 1.5), k * sstep(0.08, 0.35, Math.sin(off)));      // (in line with the forearm its turn is nothing to it)
+    return clamp(square - off, -0.80, 0.95);
+  }
+  // a point in the forearm's frame, in the chest's
+  function ofArm(part, v) { const low = part.userData.low; return v.applyEuler(low.rotation).add(low.position).applyQuaternion(part.quaternion).add(part.position); }
+  function layHeld(ch, D, W, k) {
+    const C = CBZ.carry, part = ch.parts.ra, ext = S._k && S._k.ext != null && S._side === "R" ? S._k.ext : null;
+    for (let i = 0; ; i++) {
+      W.over = lerp(W.F.rest, turnOver(part, W.az, W.square, WD, k * S.wk), k * S.wk);
+      C.wield(ch, W.prop);
+      if (i > 1 || !(S.wf > 0.01)) break;
+      C.held(ch, S.wl, _h0); ofArm(part, _h0);
+      WR.addScaledVector(_h0.sub(WT), -S.wf);
+      solveArm(ch, "R", WR, PR, 0, S.pzR, k * S.aR, ext, S.upR);
+    }
+    if (S.w2 < 0.01) return;
+    // the second fist, under the first: its middle is out past the wrist and in the palm, so it is solved, looked at and solved again
+    const pl = ch.parts.la; C.held(ch, -W.F.two, _h0); ofArm(part, _h0);
+    _w3.set(0, 0, -1).applyQuaternion(W.prop.quaternion).applyEuler(part.userData.low.rotation).applyQuaternion(part.quaternion);
+    _h1.copy(_h0); _w2.copy(PL).lerp(_w1.set(0.75, -0.75, -0.15), S.w2);
+    for (let i = 0; i < 3; i++) {
+      _w0.copy(WL).lerp(_h1, S.w2);
+      solveArm(ch, "L", _w0, _w2, 0, S.pzL, k, null, S.upL);
+      const o = turnOver(pl, -W.az, W.square, _w3, k * S.w2); if (!C.second(ch, o, k * S.w2, _w1)) return;
+      if (i < 2) _h1.add(_h0).sub(ofArm(pl, _w1));
+    }
+  }
 
   function isOn(o) { return !!(o && o.on); }
   function fallActive(ch) { return isOn(ch.fall); }
@@ -512,6 +554,7 @@
       if (!off && wd) hand = wd.over ? "grip" : "open";
       if (!off && (ch.knifeOut || ch.wary) && hand === "fist") hand = kn && (kn.atk ? kn.grab : kn.hands) > 0.8 ? "grip" : "open";
       if (hand === "fist" && !punching && ch._looseK > 0.6 && ch._looseV < 0.3) hand = "relaxed";
+      if (ch._2h > 0.5 && ch._wield && ch._wield.G2 && hand) hand = ch._wield.G2.pose;
       if (hand !== (ch._mHand || null)) {
         if (hand) { ch.setHandPose("l", hand); if (!armed) ch.setHandPose("r", hand); }
         else if (!fallActive(ch)) { ch.setHandPose("l", "relaxed"); if (!armed) ch.setHandPose("r", "relaxed"); }
@@ -519,8 +562,10 @@
       }
     }
     if (ch._press && (hard || ch._mK < 0.003) && !(ch.fall && ch.fall.on && ch.fall.prs)) letGo(ch, 3);
+    const HW = heldOf(ch);
     if (ch._mK < 0.003) {
       ch._mK = 0;
+      if (ch._wield && ch._wield.over != null) { ch._wield.over = null; ch._2h = ch._arK = 0; CBZ.carry.wield(ch, ch._wield.prop); }
       if (!modelIdle(ch) && !fallActive(ch)) setModel(ch, 0, 0, 0, 0);
       return;
     }
@@ -543,7 +588,7 @@
       S.bx = b0.x - ch.lean * mv; S.by = hr?.on && hr.shot ? yGait : b0.y; S.bz = b0.z - ch.sway * mv;
       S.nx = (n0 ? n0.x : 0) + S.bx * 0.5; S.ny = (n0 ? n0.y : 0) + S.by * 0.8;
       S.pzL = ch.parts.la ? ch.parts.la.position.z : 0; S.pzR = ch.parts.ra ? ch.parts.ra.position.z : 0;
-      S.hy = 0.55 * S.by; S.hL = S.hR = S.upL = S.upR = 0;
+      S.hy = 0.55 * S.by; S.hL = S.hR = S.upL = S.upR = 0; S.wk = S.w2 = S.wf = 0;
       S.rollL = 0; S.rollR = 0;
       S.armK = 0; S.legK = 1 - mv; S.kickSide = null; S.aL = S.aR = 1; S._ah = 0; S.prL = S.prR = 0;
       const hang = D.shY - (D.l1 + D.l2) * 0.93;
@@ -639,10 +684,25 @@
       const q = Math.sin(ch.fightPh * 2.2 + 1), j = Math.pow(Math.max(0, Math.sin(ch.fightPh * 3.7)), 6);
       S.bx += 0.15 * kf; S.dl += 0.07 * kf; S.nx -= 0.10 * kf;
       _t.set(lx * (0.03 + 0.05 * w1), D.shY - 0.13 + 0.05 * q, D.torsoD * 0.5 + 0.17 + 0.05 * w3 + 0.10 * paw); leadW.lerp(_t, kf);
-      _t.set(-lx * 0.35, D.shY - 0.42 + 0.02 * w2, 0.17 + 0.12 * j); rearW.lerp(_t, kf);
-      (lead === "L" ? PL : PR).lerp(_t2.set(lx * 0.8, -0.8, -0.1), kf); (lead === "L" ? PR : PL).lerp(_t2.set(-lx * 0.45, -0.3, -1), kf);
+      _t.set(-lx * 0.33, D.shY - 0.45 + 0.02 * w2, 0.43 + 0.08 * j); rearW.lerp(_t, kf);
+      (lead === "L" ? PL : PR).lerp(_t2.set(lx * 0.8, -0.8, -0.1), kf); (lead === "L" ? PR : PL).lerp(_t2.set(-lx * 0.18, -0.25, -1), kf);
       if (lead === "L") { S.hL *= 1 - 0.6 * kf; S.hR *= 1 - kf; } else { S.hR *= 1 - 0.6 * kf; S.hL *= 1 - kf; }
       S.upL *= 1 - 0.6 * kf; S.upR *= 1 - 0.6 * kf;
+    }
+    /* A CLUB OR A LONG BLADE waits over the shoulder on its own side, clear of his head, the elbow
+       under it, both hands on it if it is that long; else the empty one is out in front. Round the
+       outside he lets it hang, or it lies on his shoulder. */
+    const cb = HW && !ch.knifeOut ? 1 : 0, ar = ch._arK = damp(ch._arK || 0, cb, 7, mdt);
+    const on2 = cb && ch.armedR > 1 && lo < 0.5 && !(hr && hr.on) && !(ch.staggerT > 0) && !(ch._clK > 0.2) && !(ch.tauntT > 0) && !kn && !wd && !(ch.haul && ch.haul.on) && !(ch.pin && ch.pin.on) && !ch.tie;
+    S.w2 = ch._2h = damp(ch._2h || 0, on2 ? 1 : 0, 11, mdt); S.wf = 0; S.wl = HW ? (ch._wLen || HW.tip) / D.scale : 0;
+    S.wk = HW ? Math.max(ar * (1 - lo), kf) : 0;
+    if (S.wk > 0.01) {
+      if (ar > kf) {
+        const two = ch.armedR > 1, q1 = Math.sin(ch.fightPh * 1.9 + 2), q2 = Math.sin(ch.fightPh * 2.7 + 1);
+        _t.set((two ? -0.26 : -0.43) - 0.02 * q1, D.shY + (two ? 0 : 0.14) + 0.03 * q2, (two ? 0.40 : 0.27) + 0.02 * q1); WR.lerp(_t, S.wk);
+        PR.lerp(two ? _t2.set(-0.70, -0.90, -0.10) : _t2.set(-0.45, -1, -0.10), S.wk); S.hR *= 1 - S.wk; if (two) S.hL *= 1 - S.wk;
+        WD.set(-0.10 + 0.05 * q1, 0.88, -0.42 + 0.09 * q2).normalize();
+      } else WD.set(0.12 + 0.05 * w1, 0.16 + 0.06 * w2, 1).normalize();
     }
     /* ...AND ONE COMING AT HIM (ch.wary). Nobody boxes that either: both hands open and out
        where they can catch the arm, everything that can be cut held back behind them,
@@ -829,8 +889,9 @@
       const side = ch.punchArm === "l" ? "L" : "R";
       const sx = side === "L" ? 1 : -1, byDir = -sx, hv = 1 + 0.12 * V[1];
       // ---- from the ground up ----
-      S.by += byDir * (k.hip * hv * db - k.wind * w);
-      S.hy += byDir * (k.hip * hv * 0.86 * dh - 0.55 * k.wind * w);
+      const bh = k.path === "slash" && !((ch._mSwingN || 0) & 1) ? -0.55 : 1;      // (a cut from across him unwinds the other way)
+      S.by += byDir * (k.hip * hv * db - k.wind * w) * bh;
+      S.hy += byDir * (k.hip * hv * 0.86 * dh - 0.55 * k.wind * w) * bh;
       if (both) { const q = Math.max(w, db); S.by = lerp(S.by, 0, q); S.hy = lerp(S.hy, 0, q); }     // two hands square the shoulders
       S.mZ += k.fwd * dh;                                         // the weight rolls onto the lead leg
       if (k.side) {                                               // and the head leaves the line it was on
@@ -883,6 +944,7 @@
       // the aim is resolved AFTER the body is posed (see below); stash the
       // parameters for the arm pass
       S._p = p; S._d = d; S._w = w; S._k = k; S._side = side; S._sx = sx; S._both = both;
+      if (HW && side === "R" && (k.path === "swing" || k.path === "slash" || k.path === "stab")) { S.wk = 1; if (k.path === "stab") S.wl = HW.tip / D.scale; }
       if (!both) {
         // the guard hand comes in to the jaw as the other goes (a tired man's comes down instead)
         O.z -= (0.03 + 0.05 * (k.hip > 0.5 ? 1 : 0)) * db;
@@ -1152,13 +1214,14 @@
     const armK = ch.cuffed ? 0 : K * S.armK;     // wrists locked behind him: the strike never moves them
     if (armK > 0.002) {
       const ext = S._k && S._k.ext != null && !S._both ? S._k.ext : null;
-      // (one arm holding the other: the one that is held goes first)
-      const l1st = S._ah >= 0;
+      // (one arm holding the other: the one that is held goes first; and the one with the club, that the other fist is to join)
+      const lays = !!HW && S.wk > 0.01, l1st = S._ah >= 0 && !lays;
       if (l1st) solveArm(ch, "L", WL, PL, S.rollL, S.pzL, armK * S.aL, S._side === "L" ? ext : null, S.upL);
       else solveArm(ch, "R", WR, PR, S.rollR, S.pzR, armK * S.aR, S._side === "R" ? ext : null, S.upR);
+      if (lays) layHeld(ch, D, HW, armK);
       if (S._ah) holdOn(ch, D, b);
       if (l1st) solveArm(ch, "R", WR, PR, S.rollR, S.pzR, armK * S.aR, S._side === "R" ? ext : null, S.upR);
-      else solveArm(ch, "L", WL, PL, S.rollL, S.pzL, armK * S.aL, S._side === "L" ? ext : null, S.upL);
+      else if (!(lays && S.w2 > 0.01)) solveArm(ch, "L", WL, PL, S.rollL, S.pzL, armK * S.aL, S._side === "L" ? ext : null, S.upL);
       if (S._ah || S.prL > 0 || S.prR > 0 || ch._press) pressHands(ch, b, K);
     }
 
@@ -1191,6 +1254,39 @@
     const r = -_poleYaw;
     if (r) { const c = Math.cos(r), sn = Math.sin(r), x = v.x, z = v.z; v.x = x * c + z * sn; v.z = -x * sn + z * c; }
   }
+
+  /* WHAT IS SWUNG GOES ROUND FIVE PLACES: cocked, coming round with the far end trailing, on him, past
+     him, and spent. Each: where the fist is (y over the shoulders), the way the thing points, the way the
+     elbow points; the chest's frame, in the right hand. The one on him is worked out from where he is:
+     its first three say from where on the chest it is aimed, the next two how the far end lies off that line. */
+  const ROUNDS = {
+    two: [[-0.40, 0.08, 0.24, -0.16, 0.84, -0.52, -0.85, -0.45, -0.30], [-0.25, -0.12, 0.46, -0.96, 0.20, -0.10, -0.50, -1, -0.10], [-0.16, -0.18, 0.06, -0.10, 0.04, 0, -0.40, -1, 0.10],
+      [0.16, -0.08, 0.50, 0.88, 0.14, 0.42, -0.45, -0.60, 0.50], [0.26, 0.06, 0.34, 0.55, 0.55, -0.62, -0.45, -0.20, 0.80]],
+    one: [[-0.48, 0.24, 0.14, 0.20, 0.70, -0.68, -0.80, -0.55, -0.45], [-0.38, 0.27, 0.40, -0.08, 0.90, -0.36, -0.75, -0.55, 0], [-0.24, 0.02, 0.06, -0.10, 0.30, 0, -0.60, -0.80, 0.05],
+      [0.04, -0.24, 0.54, 0.42, -0.42, 0.80, -0.60, -0.55, 0.30], [0.20, -0.46, 0.40, 0.80, -0.55, 0.22, -0.65, -0.30, 0.40]],
+    cut: [[-0.52, 0.15, 0.18, -0.34, 0.74, -0.58, -0.80, -0.50, -0.50], [-0.43, 0.06, 0.44, -0.82, 0.55, 0.08, -0.85, -0.50, -0.20], [-0.24, -0.10, 0.06, -0.26, 0.20, 0, -0.75, -0.75, -0.10],
+      [0.04, -0.22, 0.56, 0.62, -0.10, 0.78, -0.65, -0.65, 0.20], [0.20, -0.42, 0.42, 0.92, -0.32, 0.22, -0.65, -0.45, 0.40]],
+    back: [[0.12, 0.05, 0.38, 0.55, 0.78, -0.30, -0.65, -0.30, 0.70], [0.00, 0.03, 0.50, 0.86, 0.44, 0.25, -0.70, -0.30, 0.60], [-0.24, -0.10, 0.06, 0.24, 0.16, 0, -0.80, -0.50, 0.20],
+      [-0.32, -0.16, 0.58, -0.60, 0.00, 0.80, -0.75, -0.65, -0.10], [-0.52, -0.32, 0.42, -0.92, -0.14, 0.36, -0.80, -0.55, -0.40]],
+  };
+  const _rk = new Float32Array(9);
+  // s of the way round (0 cocked .. 2 on him .. 4 spent), R.ld of the way out of his guard: into WR, WD and PR
+  function roundTo(R, D, s) {
+    const i = s >= 3.999 ? 3 : s | 0, t = clamp01(s - i), t2 = t * t, t3 = t2 * t, K = R.K, at = (n) => (n === 2 ? R.m : K[n < 0 ? 0 : n > 4 ? 4 : n]);
+    const a = at(i - 1), b = at(i), c = at(i + 1), d = at(i + 2);
+    for (let j = 0; j < 9; j++) _rk[j] = lerp(R.g[j], 0.5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t2 + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t3), R.ld);
+    WR.set(_rk[0], D.shY + _rk[1], _rk[2]); WD.set(_rk[3], _rk[4], _rk[5]).normalize(); PR.set(_rk[6], _rk[7], _rk[8]);
+  }
+  /* The blow has met him part of the way through this frame, at drive d of it (systems/verbs_strike.js swept
+     it there): what he swings is drawn where it met him, and stays there. */
+  MP.meet = function (ch, d) {
+    const HW = heldOf(ch), R = ch._sw; if (!HW || !R || !R.K || R.K === ROUNDS.cut || R.K === ROUNDS.back || !(ch._mK > 0.5)) return;
+    const D = dims(ch); roundTo(R, D, 2 * Math.pow(d, 0.72));
+    S._k = null; S._side = "R"; S.wk = 1; S.wf = 0; S.w2 = ch._2h || 0; S.wl = ch._wLen / D.scale; S.aR = S.aL = 1; S.upR = S.upL = R.up; S.pzR = S.pzL = R.pz;
+    if (S.w2 < 0.01) { solveArm(ch, "R", WR, PR, 0, R.pz, 1, null, R.up); layHeld(ch, D, HW, 1); return; }
+    WL.copy(WR); PL.set(0.5, -1, 0);
+    solveArm(ch, "R", WR, PR, 0, R.pz, 1, null, R.up); layHeld(ch, D, HW, 1);
+  };
 
   // ---- the punching arm(s), once the body is posed ----
   function punchArms(ch, D) {
@@ -1236,18 +1332,26 @@
         P.set(sx * 0.8, 0.7, -0.3);
         break;
       }
-      case "swing": {
-        // two hands on the handle: cocked by the rear ear, then the hips and
-        // shoulders sling it FLAT through the line; the lead hand rides the
-        // handle under the rear one the whole way
-        _t.set(sx * 0.36, D.shY + 0.12, -0.16);
-        _C.copy(W).lerp(_t, chamber * (1 - d));
-        W.copy(_C).lerp(aim, d);
-        const sweep = Math.sin(Math.PI * d);
-        W.x += sx * 0.34 * sweep; W.z -= 0.12 * sweep;
-        P.set(sx * 0.9, 0.30 * chamber + 0.20 * d, -0.40);
-        const O = side === "L" ? WR : WL;
-        O.copy(W); O.y -= 0.07; O.x -= sx * 0.04; O.z -= 0.04;
+      case "swing": case "slash": {
+        // a cut goes the one way and the next one back; a club always comes round off his own shoulder
+        const cut = k.path === "slash", met = ch.punchLandP >= 0 && !cut, two = ch.armedR > 1;
+        const R = ch._sw || (ch._sw = { g: new Float32Array(9), m: new Float32Array(9), K: null, ld: 0, up: 0, pz: 0 });
+        const ks = R.K = cut && ((ch._mSwingN || 0) & 1) === 0 ? ROUNDS.back : two ? ROUNDS.two : cut ? ROUNDS.cut : ROUNDS.one;
+        R.g[0] = W.x; R.g[1] = W.y - D.shY; R.g[2] = W.z; R.g[3] = WD.x; R.g[4] = WD.y; R.g[5] = WD.z; R.g[6] = PR.x; R.g[7] = PR.y; R.g[8] = PR.z;
+        // the third place: the line from his chest to the mark, the far end a little behind it still, the hands short of it by the length of the thing
+        const c = ks[2];
+        _h0.set(c[0], D.shY + c[1], c[2]); _w2.copy(aim).sub(_h0).normalize(); _w2.x += c[3]; _w2.y += c[4] + 0.10 * V[4]; _w2.normalize();
+        _h1.copy(aim).addScaledVector(_w2, -S.wl); if (_h1.z < 0.38) _h1.z = 0.38;
+        R.m[0] = _h1.x; R.m[1] = _h1.y - D.shY; R.m[2] = _h1.z; R.m[3] = _w2.x; R.m[4] = _w2.y; R.m[5] = _w2.z; R.m[6] = c[6]; R.m[7] = c[7]; R.m[8] = c[8];
+        const x = clamp01((p - BEAT.impact) / 0.24), home = sstep(0.68, 1, p);
+        R.ld = sstep(0, 0.18, p) * (1 - home); R.up = S.upR; R.pz = S.pzR;
+        // (one that landed stays where it met him a moment, and is thrown back off him)
+        const q = met ? ch._mLandD * Math.min(1, driveOf(p) / driveOf(BEAT.bounce)) : driveOf(p), out = met || p < BEAT.impact;
+        roundTo(R, D, out ? 2 * Math.pow(q, 0.72) : 2 + 2 * x * (2 - x));
+        S.wf = met ? 0 : out ? Math.pow(q, 6) : Math.pow(1 - x, 4); WT.copy(aim);
+        // (and it comes home round the front of him, not through his own face)
+        if (home > 0) { const o = Math.sin(Math.PI * home); W.z += 0.08 * o; WD.z += 0.95 * o; WD.normalize(); }
+        if (!two) { WL.lerp(_t.set(0.20, D.shY - 0.24, 0.42), 0.75 * R.ld); PL.lerp(_t2.set(0.45, -1, -0.10), R.ld); }          // (the empty hand in front of his own chest)
         break;
       }
       case "elbow": {
@@ -1259,31 +1363,25 @@
         break;
       }
       case "stab": {
-        // from beside the hip with the elbow right back, in along the line of the forearm, and out the way it came
-        _C.set(sx * 0.35, D.shY - 0.40, 0.07);
-        W.lerp(_C, chamber * (1 - d));
-        _t.copy(W);
-        W.copy(_t).lerp(aim, Math.pow(d, 1.15));
-        W.y -= 0.05 * Math.sin(Math.PI * d);
-        P.set(sx * 0.5, -0.45, -1);
+        /* from beside the hip with the elbow right back, in along the line of the forearm, and out the way it came. The point is
+           what is aimed: it meets his shirt a third of the way short of the end of the arm and goes on in */
+        _C.set(sx * 0.32, D.shY - 0.38, 0.23);
+        const bk = chamber * (1 - d) * (1 - sstep(0.80, 1, p));
+        W.lerp(_C, bk);
+        _w0.set(sx * 0.20, D.shY - 0.36, 0.1); _w2.copy(aim).sub(_w0).normalize();
+        const dd = S.wk > 0.9 ? driveOf(p) : d;                     // (it does not stop at his skin)
+        if (S.wk > 0.9) {
+          _t.copy(aim).addScaledVector(_w2, 0.10 / D.scale - S.wl); if (_t.z < 0.30) _t.z = 0.30;
+          _w3.copy(WD); WD.copy(_w3).lerp(_w2, Math.max(0.7 * chamber * (1 - sstep(0.80, 1, p)), dd)).normalize();
+          S.wf = Math.pow(dd, 4); WT.copy(aim).addScaledVector(_w2, 0.10 / D.scale);
+        } else _t.copy(aim);
+        W.lerp(_t, Math.pow(dd, 1.15));
+        W.y -= 0.05 * Math.sin(Math.PI * dd);
+        P.set(sx * lerp(0.20, 0.5, dd), -0.40, -1);
         // the free hand is already out there, hooking him onto it
         const O = side === "L" ? WR : WL, by = 1 - sstep(0.62, 0.82, aim.z);
         _t2.set(-sx * lerp(0.04, 0.16, by), lerp(D.shY - 0.12, Math.max(aim.y + 0.28, D.shY - 0.30), by), lerp(D.torsoD * 0.5 + 0.13, aim.z - 0.12, by));
         O.lerp(_t2, Math.max(d, 0.7 * chamber));
-        break;
-      }
-      case "slash": {
-        /* drawn across him from one side to the other, the arm long and the point leading; the
-           next one goes back the way this one came (V[5]'s sign: the count of his swings) */
-        const back = ((ch._mSwingN || 0) & 1) ? -1 : 1;
-        const q = sstep(0.16, 0.43, p) * 0.5 + sstep(0.43, 0.66, p) * 0.5, on2 = sstep(0.04, 0.24, p) * (1 - sstep(0.68, 1, p));
-        const a = (q * 2 - 1) * back, r = Math.max(0.40, Math.hypot(aim.x, aim.z));
-        const th = Math.atan2(aim.x, aim.z) - sx * a * 0.95;
-        _t.set(Math.sin(th) * r, aim.y - (0.30 + 0.16 * V[4]) * a * back + 0.06, Math.cos(th) * r * (0.82 + 0.18 * Math.cos(a)));
-        W.lerp(_t, on2);
-        P.set(sx * 0.9, -0.45, -0.35);
-        const O = side === "L" ? WR : WL;
-        _t2.set(-sx * 0.20, D.shY - 0.24, 0.40); O.lerp(_t2, 0.8 * on2);
         break;
       }
       case "shove": {
