@@ -303,11 +303,12 @@
     m.position.set(x, y, z); m.userData.transient = true;
     root.add(m); WADS.push({ grp: m, t: 120 });
   }
-  // the red smoke comes out of it for a while, wherever it is taken
+  // the red smoke comes out of it for a while, wherever it is taken: about a man who stands, behind one who runs
   let pour = null;
-  function pourAt(f) {
-    const b = pour.bag, who = b && !b.dead ? (b.carried ? Pl() : b._cbzBy) : null, p = who && who.pos;
-    if (p) { f.x = p.x; f.y = (p.y || 0) + 0.75; f.z = p.z; } else if (b && !b.dead) { f.x = b.x; f.y = (b.y || 0) + 0.15; f.z = b.z; }
+  function pourAt(f, k) {
+    const b = pour.bag, who = b && !b.dead ? (b.carried ? Pl() : b._cbzBy) : null, p = who && who.pos || (b && !b.dead ? b : null);
+    if (!p) return;
+    f.x += (p.x - f.x) * k; f.z += (p.z - f.z) * k; f.y += ((p.y || 0) + (who ? 0.8 : 0.15) - f.y) * k;
   }
   function dyeBurst() {
     const d = J.dye, P = Pl(), B = CBZ.cashBags;
@@ -342,7 +343,10 @@
     }
     if (!(burn > 0)) return;
     const SB = CBZ.smokeBodies;
-    if (SB && SB.bank) { pour = { bag: bag, t: 6.5, f: { x: at.x, y: at.y - 0.5, z: at.z, gone: false } }; pourAt(pour.f); try { SB.bank({ x: pour.f.x, y: pour.f.y, z: pour.f.z, color: "red", ttl: 6.5, R: 1.5, follow: pour.f }); } catch (e) { pour = null; } }
+    if (SB && SB.bank) {
+      pour = { bag: bag, t: 6.5, f: { x: at.x, y: at.y, z: at.z, gone: false } }; pourAt(pour.f, 1);
+      try { SB.bank({ x: pour.f.x, y: pour.f.y, z: pour.f.z, color: "red", ttl: 6.5, R: 1.2, H: 1.0, k: 1.1, follow: pour.f }); } catch (e) { pour = null; }
+    }
     else if (CBZ.cityDustKick) { try { CBZ.cityDustKick(at.x, at.y, at.z, 1.1, 0xc8281e); } catch (e) {} }
     if (CBZ.sfx) { try { CBZ.sfx("report"); } catch (e) {} }
     if (CBZ.shake) { try { CBZ.shake(0.3); } catch (e) {} }
@@ -892,7 +896,7 @@
       const w = WADS[i]; w.t -= dt;
       if (w.t <= 0 || !w.grp.parent) { if (w.grp.parent) w.grp.parent.remove(w.grp); if (w.grp.dispose) w.grp.dispose(); WADS.splice(i, 1); }
     }
-    if (pour) { pourAt(pour.f); if ((pour.t -= dt) <= 0) { pour.f.gone = true; pour = null; } }
+    if (pour) { pourAt(pour.f, 1 - Math.exp(-2.4 * dt)); if ((pour.t -= dt) <= 0) { pour.f.gone = true; pour = null; } }
 
     // ---- the take ----
     const dead = !!P.dead, busted = !!g.busted;

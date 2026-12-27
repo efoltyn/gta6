@@ -783,10 +783,10 @@
     let ph = 0, u = 0, his = !out;
     if (!out) mesh.visible = false;
     return V.work(CBZ.player, {
-      key: "stash", focus: look, at: o.keep ? null : { x: K.x - K.fx * off + K.fz * 0.12, z: K.z - K.fz * off - K.fx * 0.12, yaw: yaw }, calm: true, broken: o.broken,
+      key: "stash", focus: look, at: { x: K.x - K.fx * off + K.fz * 0.12, z: K.z - K.fz * off - K.fx * 0.12, yaw: yaw }, calm: true, broken: o.broken,
       tick: function (J, dt) {
         const b = J.body, P = J.B.pos; b.kneel = low ? 1 : 0; b.look = look; b.leanMax = low ? 1.2 : 0.95; b.lean = low ? 0.16 : 0.08;
-        if (o.also) o.also(J, dt); else rest(J, low);
+        rest(J, low);
         if (ph === 0) {
           if (out) C.copy(A); else breast(P, K, floor, low, C);
           single(J, C, K, "scoop", 0.030);

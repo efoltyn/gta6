@@ -33,7 +33,8 @@
            how    insider | key | ear | pry | drill | hand | blast   (the safe)
            stop   s: he breaks off then
            tier   branch | reserve
-           fp     1: through the player's own eyes
+           fp     1: through the player's own eyes (0, room: from behind him with
+                  the gun out too, where the game would go to his eyes)
            front  1 | 0: the bag in front of him, or beside him
            liftAt s: he shuts the bag and shoulders it then (load, vault)
            runAt  s: he runs off with it (stow, dye), until stopAt
@@ -45,7 +46,7 @@ CBZ.lab.kit("heist", {
   files: ["src/city/economy.js", "src/city/shops.js", "src/city/bank.js", "src/city/bank_fitout.js", "src/city/boltwork.js", "src/city/boxwork.js", "src/city/tillwork.js", "src/city/inventory.js",
     "src/city/itemicons.js", "src/city/itemassets.js", "src/city/keepers.js", "src/city/keys.js", "src/city/stickup.js", "src/systems/interactions.js", "src/city/interactions.js",
     "src/systems/fphands.js", "src/systems/verbs.js", "src/systems/verbs_pickup.js", "src/systems/verbs_work.js", "src/city/moneywork.js", "src/city/heldroom.js", "src/city/crewbags.js", "src/city/roomsafe.js", "src/city/cashstore.js", "src/city/carseats.js", "src/city/enginebay.js", "src/city/cartrunk.js", "src/systems/spatialgrid.js", "src/city/shopfloor.js", "src/city/gunstore.js", "src/entities/poses.js", "src/entities/carry.js", "src/entities/wornkit.js", "src/city/carryitems.js", "src/entities/npclife.js", "src/entities/footwear.js",
-    "src/systems/volfx.js", "src/systems/breach.js", "src/systems/fpsmode.js", "src/systems/camera.js"],
+    "src/systems/smokeair.js", "src/systems/smokebodies.js", "src/systems/volfx.js", "src/systems/breach.js", "src/systems/fpsmode.js", "src/systems/camera.js"],
   mode: "city",
   depth: 0,
   params: { beat: "vault", who: "player", grade: "floor", tier: "branch" },
@@ -84,7 +85,7 @@ CBZ.lab.kit("heist", {
     W.box = box;
     const counter = beat === "drawer" || beat === "till" || beat === "room";
     const bankish = beat === "drawer" || beat === "room";
-    const lot = W.lot = { kind: /^(vault|blast|load|crew|boxes)$/.test(beat) ? "bank" : beat === "till" ? "store" : "office", cx: 0, cz: 0, building: { w: HW, d: HW, wt: 0.3, FH: FH, ox: 0, oz: 0, name: "Harbour Trust", group: hall, floorTops: [0], door: { x: 0, z: -HW / 2, nx: 0, nz: 1 }, lbox: box } };
+    const lot = W.lot = { kind: /^(vault|blast|load|crew|boxes|dye)$/.test(beat) ? "bank" : beat === "till" ? "store" : "office", cx: 0, cz: 0, building: { w: HW, d: HW, wt: 0.3, FH: FH, ox: 0, oz: 0, name: "Harbour Trust", group: hall, floorTops: [0], door: { x: 0, z: -HW / 2, nx: 0, nz: 1 }, lbox: box } };
     city.arena.lots.push(lot); city.arena.shopLots.push(lot);
     box(0, -0.047, 0, HW, 0.1, HW, 0x8d877c);
     if (beat !== "bags" && beat !== "safes") {
@@ -288,6 +289,7 @@ CBZ.lab.kit("heist", {
     if (beat === "room") {
       const off = +P.off || 9, T = W.people[0], pp = CBZ.player.pos;
       s.push([0.5, function () { W.get("pistol").aimAt(W.get("teller")); }, "levels it at the teller"]);
+      if (P.fp != null) s.push([0.06, function () { CBZ.setFPS(!!+P.fp); }, null], [0.56, function () { CBZ.setFPS(!!+P.fp); }, null]);
       for (let t = 0.5; t < off; t += 0.25) s.push([t, function () {
         T._covered = true; T.surrender = T.poseHandsUp = true; T.surrenderT = 0.6; T.state = "surrender"; T.char.handsUp = true;
         if (CBZ.heldRoom) W.people.forEach(function (p) { CBZ.heldRoom.hear(p, { x: pp.x, z: pp.z, door: { x: 0, z: -7 } }, 0.9); });

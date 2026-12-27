@@ -1101,7 +1101,7 @@
      that turned a pimp's recruit into a "worker" who paid you every six
      seconds from wherever he happened to be.) */
   CBZ.cityRecruit = function (ped) {
-    if (!ped || ped.dead || ped.vendor || ped.recruited || !CBZ.cityPlayerGangEnlist) return false;
+    if (!ped || ped.dead || ped.child || ped.vendor || ped.recruited || !CBZ.cityPlayerGangEnlist) return false;
     if (ped.gang && ped.gang !== "player" && CBZ.cityGangById) {
       const from = CBZ.cityGangById(ped.gang);
       if (from && from.members) { const i = from.members.indexOf(ped); if (i >= 0) from.members.splice(i, 1); }
