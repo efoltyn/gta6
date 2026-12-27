@@ -125,7 +125,6 @@
   };
   let _aimCacheStamp = -1, _aimCacheWeapon = -1, _aimCacheRange = -1, _aimCacheArmed = false, _aimCacheMode = "", _aimCacheShoulder = false, _aimCacheYaw = NaN, _aimCachePitch = NaN, _aimCacheHit = null;
   let _aimCacheCx = NaN, _aimCacheCy = NaN, _aimCacheCz = NaN, _aimCacheFx = 0, _aimCacheFy = 0, _aimCacheFz = 0, _aimCacheReuses = 0, _aimCacheLastStamp = -1;
-  let _crossW = "", _crossH = "", _crossL = "", _crossT = "";
   const shotDir = new THREE.Vector3();
   const tmp = new THREE.Vector3();
   const tmp2 = new THREE.Vector3();
@@ -2908,6 +2907,17 @@
     if (!_crossEl || !_crossEl.isConnected) _crossEl = document.getElementById("crosshair");
     return _crossEl;
   }
+  /* WHERE THE RETICLE STANDS AND HOW WIDE IT IS, written only here. It has a layer of its own (css/hud.css) and is moved by
+     its transform: moved by left/top it was painted anew into the page's layer at every step, and an iPhone left the last one
+     standing beside it, so there were two. */
+  let _crossAt = "", _crossSize = "", _crossOf = null;
+  function placeCross(el, px, xPct, yPct) {
+    if (el !== _crossOf) { _crossOf = el; _crossAt = _crossSize = ""; }
+    const size = Math.round(px) + "px";
+    if (size !== _crossSize) { el.style.width = el.style.height = size; _crossSize = size; }
+    const at = "translate3d(" + ((xPct - 50) * window.innerWidth / 100).toFixed(1) + "px," + ((yPct - 50) * window.innerHeight / 100).toFixed(1) + "px,0) translate(-50%,-50%)";
+    if (at !== _crossAt) { el.style.transform = at; _crossAt = at; }
+  }
   function ammoHudEl() {
     if (!_ammoEl || !_ammoEl.isConnected) _ammoEl = document.getElementById("ammo");
     return _ammoEl;
@@ -3014,8 +3024,8 @@
     hitMarkerT = hitMarkerDur;
     const cross = crossEl();
     if (cross) {
-      hitMarker.wrap.style.left = cross.style.left || "50%";
-      hitMarker.wrap.style.top = cross.style.top || "50%";
+      hitMarker.wrap.style.left = reticleState.x + "%";
+      hitMarker.wrap.style.top = reticleState.y + "%";
     }
     hitMarker.wrap.style.display = "block";
     hitMarker.wrap.style.opacity = "1";
@@ -6564,10 +6574,7 @@
     const isArmorReticle = !!(cross && crossShow && !aiming && armorGun());
     if (cross && isArmorReticle !== _crossArmor) { cross.classList.toggle("armor", isArmorReticle); _crossArmor = isArmorReticle; }
     if (isArmorReticle) {
-      cross.style.left = "50%";
-      cross.style.top = "50%";
-      cross.style.width = "34px";
-      cross.style.height = "34px";
+      placeCross(cross, 34, 50, 50);
       const hasLock = !!(CBZ.lockonTarget && CBZ.lockonTarget());
       if (hasLock !== _crossLocked) { cross.classList.toggle("locked", hasLock); _crossLocked = hasLock; }
       if (_crossHot !== false) { cross.classList.remove("hot"); _crossHot = false; }
@@ -7054,9 +7061,6 @@
       const tangent = Math.tan((CBZ.camera.fov || 75) * Math.PI / 360);
       const diameter = isArmed && !w.melee ? shotCone(w, recoil, bloom) * window.innerHeight / tangent : 0;
       const size = isArmed ? Math.min(112, Math.max(14, diameter + 4) + (fps.reloading > 0 ? 6 : 0)) : 18;
-      const sizeStr = size.toFixed(1) + "px";
-      if (sizeStr !== _crossW) { cross.style.width = sizeStr; _crossW = sizeStr; }
-      if (sizeStr !== _crossH) { cross.style.height = sizeStr; _crossH = sizeStr; }
       reticleState.conePx = size;
 
       // Throttle passive reticle raycasts (aimedActor + camera/muzzle resolveShot)
@@ -7129,12 +7133,7 @@
         _retLastProt = childUnaided(aim && aim.actor) || childUnaided(muzzleHit && muzzleHit.actor);
       }
 
-      if (isArmed && CBZ.camera) {
-        const sxStr = _retLastSX === 50 ? "50%" : _retLastSX.toFixed(2) + "%";
-        const syStr = _retLastSY === 50 ? "50%" : _retLastSY.toFixed(2) + "%";
-        if (sxStr !== _crossL) { cross.style.left = sxStr; _crossL = sxStr; }
-        if (syStr !== _crossT) { cross.style.top = syStr; _crossT = syStr; }
-      }
+      placeCross(cross, size, _retLastSX, _retLastSY);
       reticleState.x = _retLastSX; reticleState.y = _retLastSY;
       reticleState.blocked = _retLastBlocked;
       reticleState.target = _retLastTarget;
