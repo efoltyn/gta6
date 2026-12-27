@@ -43,7 +43,6 @@
   if (!CBZ || !window.THREE) return;
   const THREE = window.THREE;
   const CFG = (CBZ.CONFIG = CBZ.CONFIG || {});
-  if (CFG.SCENERY_VEGETATION == null) CFG.SCENERY_VEGETATION = true;
   // VEG_VARIANTS — see "NO TWO TREES ARE THE SAME MESH" below. Off → every
   // archetype has exactly one variant.
   if (CFG.VEG_VARIANTS == null) CFG.VEG_VARIANTS = true;
@@ -877,7 +876,8 @@
   function spireCards(set, spec, rnd) {
     const R = spec.r, H = spec.h;
     const light = { axis: true, rx: R, up: 0.45 };
-    const levels = Math.max(7, Math.round(13 * cardDensity()));
+    const levels = Math.max(7, Math.round((spec.levels || 13) * cardDensity())), NEEDLE = [0.24, 0.42, 0.33];
+    let laid = 0;
     const per = cardDensity() < 0.75 ? 5 : 6;
     const span = H * 0.86;
     const step = span / levels;
@@ -902,13 +902,21 @@
         side.applyAxisAngle(dir, (rnd() < 0.5 ? 1 : -1) * (0.35 + rnd() * 0.45));
         const j = (rnd() - 0.5) * 0.10;
         tint[0] = (0.94 + 0.10 * t) * (1 + j); tint[1] = 1 + j * 0.4; tint[2] = (1.04 - 0.08 * t) * (1 - j * 0.5);
-        set.add(c, side, dir.clone().negate(), 0.5 + len * 0.85, len * 1.22, 2 + (k & 1), rnd() < 0.5, light, occ, tint);
+        if (spec.snow) for (let q = 0; q < 3; q++) tint[q] *= NEEDLE[q];
+        const w = spec.snow ? len * 0.95 : 0.5 + len * 0.85;
+        set.add(c, side, dir.clone().negate(), w, len * 1.22, 2 + (k & 1), rnd() < 0.5, light, occ, tint);
+        // snow lies along the top of every second bough, short of its tip (bough, snow, bough: every other card, the mid form, keeps a third of them white)
+        if (spec.snow && !(laid++ & 1)) {
+          const flat = new THREE.Vector3(-Math.sin(az), 0, Math.cos(az)).applyAxisAngle(dir, (rnd() - 0.5) * 0.5), s = 0.90 + 0.10 * t;
+          c.y += len * 0.07; c.addScaledVector(dir, -len * 0.04);
+          set.add(c, flat, dir.clone().negate(), w * 0.86, len * 1.04, 2 + (k & 1), rnd() < 0.5, { axis: true, rx: R, up: 1.1 }, 1, [2.05 * s, 1.52 * s, 2.15 * s]);
+        }
       }
     }
     const tipH = H * 0.11;
     for (let k = 0; k < 2; k++) {
       const a = k * Math.PI / 2 + 0.3;
-      set.add(new THREE.Vector3(0, H - tipH * 0.5, 0), new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), UP, R * 0.42, tipH, 2 + k, false, light, 1);
+      set.add(new THREE.Vector3(0, H - tipH * 0.5, 0), new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), UP, R * 0.42, tipH, 2 + k, false, light, 1, spec.snow ? (k ? [1.9, 1.45, 2.0] : NEEDLE) : null);
     }
   }
 
@@ -1014,10 +1022,10 @@
   // treeCrownGeo routes here with leaf:true. Cached by its numbers.
   function customCrown(o) {
     const spire = !!o.spire;
-    const key = "custom#" + (spire ? "s" : "b") + "#" + o.r + "#" + o.h + "#" + (o.n || 0) + "#" + (o.cards || 0) + "#" + (o.seed | 0) + (o.shape || "") + (o.even ? "even" : "");
+    const key = "custom#" + (spire ? "s" : "b") + "#" + o.r + "#" + o.h + "#" + (o.n || 0) + "#" + (o.cards || 0) + "#" + (o.seed | 0) + (o.shape || "") + (o.even ? "even" : "") + (o.snow ? "snow" : "") + (o.levels || "");
     if (cache[key]) return cache[key];
     const spec = {
-      spire: spire, r: o.r, h: o.h, n: o.n || 3, cards: o.cards || 9, shape: o.shape || "dome", even: !!o.even,
+      spire: spire, r: o.r, h: o.h, n: o.n || 3, cards: o.cards || 9, shape: o.shape || "dome", even: !!o.even, snow: !!o.snow, levels: o.levels,
       floor: o.floor == null ? 0.42 : o.floor, pow: o.pow == null ? 0.66 : o.pow,
     };
     const g = cardCrown(spec, (o.seed | 0) ^ 0x5eed);
@@ -1111,7 +1119,7 @@
     const key = near.uuid;
     if (midCache[key] !== undefined) return midCache[key];
     const P = near.attributes.position, N = near.attributes.normal, T = near.attributes.uv, C = near.attributes.color;
-    const per = 12;                         // a card: front + back quad, non-indexed
+    const per = near.userData.thin ? 6 : 12;                         // a card: front + back quad, non-indexed (thin: the front alone)
     const cards = (P.count / per) | 0;
     if (near.index || !N || !T || !C || !near.userData.leafCards || cards < 4 || P.count % per) { midCache[key] = null; return null; }
     const keep = [];
@@ -1144,7 +1152,7 @@
     g.name = (near.name || "cbz-crown") + "-mid";
     g.userData.vegetationArchetype = near.userData.vegetationArchetype;
     g.userData.vegetationVariant = near.userData.vegetationVariant;
-    g.userData.leafCards = keep.length;
+    g.userData.leafCards = keep.length; g.userData.thin = near.userData.thin;
     g.userData.midOf = near.name || "";
     g._shared = true;
     midCache[key] = g;
