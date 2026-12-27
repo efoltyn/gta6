@@ -701,6 +701,9 @@ export function dropSetForMode(mode, allScripts, sourceRoot) {
     addDir('src/battle/');
   }
 
+  // The island's houses are furnished from these: a page with the rooms has what stands in them
+  if (!drop.has('src/world/island_rooms.js')) for (const f of ['src/city/forms.js', 'src/city/furniture.js', 'src/city/fitout_parts.js', 'src/city/fitout_plans.js']) drop.delete(f);
+
   // Never drop core/vendor/config/main
   for (const f of [...drop]) {
     if (f.startsWith('src/vendor/') || f.startsWith('src/core/') || f === 'src/config.js' || f === 'src/main.js') {

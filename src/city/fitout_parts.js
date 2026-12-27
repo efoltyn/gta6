@@ -68,9 +68,12 @@
     f.furn = function (name, lx, lz, turn, q) { const p = P(lx, lz); return B.furn(name, p.x, p.z, yaw + (turn || 0) * m, q); };
     return f;
   }
-  // a pen on a wall of a (d, t) frame: at (d, t), out toward (dd, dt), +x the way (ld, lt) runs
+  /* A (d, t) FRAME is anything with P(d, t): where that spot is in the building. Which way (dd, dt) looks in it follows from
+     P, so no builder has to say it twice (the island's rooms and the hideout's stalls did not, and threw). */
+  function yawOf(F, dd, dt) { const p = F.P(0, 0), q = F.P(dd, dt), r = function (v) { return Math.round(v * 1e6) / 1e6 + 0; }; return Math.atan2(r(q.x - p.x), r(q.z - p.z)); }
+  // a pen on a wall of such a frame: at (d, t), out toward (dd, dt), +x the way (ld, lt) runs
   function penAt(B, F, d, t, dd, dt, ld, lt) {
-    const p = F.P(d, t), yaw = F.yaw(dd, dt), q = F.P(d + (ld || 0), t + (lt || 0)), along = (q.x - p.x) * Math.cos(yaw) - (q.z - p.z) * Math.sin(yaw);
+    const p = F.P(d, t), yaw = yawOf(F, dd, dt), q = F.P(d + (ld || 0), t + (lt || 0)), along = (q.x - p.x) * Math.cos(yaw) - (q.z - p.z) * Math.sin(yaw);
     return pen(B, p.x, p.z, yaw, { m: along < -0.01 ? -1 : 1 });
   }
 
@@ -824,12 +827,12 @@
 
   /* ======================================================================== KNOWN BY THESE NAMES ELSEWHERE */
   // a WC against the wall at d = 0 of the frame, facing +d, at lateral t
-  function toilet(B, F, t, lidUp, o) { const p = F.P(0, t); return wc(B, p.x, p.z, F.yaw(1, 0), Object.assign({ lid: !!lidUp }, o || {})); }
+  function toilet(B, F, t, lidUp, o) { const p = F.P(0, t); return wc(B, p.x, p.z, yawOf(F, 1, 0), Object.assign({ lid: !!lidUp }, o || {})); }
   // a basin and its cabinet on a wall along d at lateral tWall, opening toward s
   function vanity(B, F, dC, tWall, s, o) { o = o || {}; basin(penAt(B, F, dC, tWall, 0, s, 1, 0), 0, o.w || 0.6, o.tier || "mid", o); }
   // a bedside table (its top returned), its drawer toward (dirD, dirT)
   function nightstand(B, F, d, t, col, dirD, dirT, o) {
-    o = o || {}; const p = F.P(d, t), f = pen(B, p.x, p.z, F.yaw(dirD || 0, dirT || 0)), k = o.style || "drawer", M = { mat: "grain" }, W = 0.44, D = 0.38;
+    o = o || {}; const p = F.P(d, t), f = pen(B, p.x, p.z, yawOf(F, dirD || 0, dirT || 0)), k = o.style || "drawer", M = { mat: "grain" }, W = 0.44, D = 0.38;
     if (k === "round") { f.stand({ lathe: "post", seg: 12 }, 0, 0.03, 0, 0.07, 0.47, 0.07, col, M); for (let i = 0; i < 3; i++) { const a = i * 2.094 + 0.5; f.tube([[0, 0.12, 0], [Math.cos(a) * 0.1, 0.07, Math.sin(a) * 0.1], [Math.cos(a) * 0.17, 0.012, Math.sin(a) * 0.17]], 0.014, col, { seg: 6, mat: "grain" }); } f.put({ lathe: "seat", seg: 20 }, 0, 0.507, 0, 0.46, 0.026, 0.46, col, M); f.solid(-0.2, 0.2, -0.2, 0.2, 0.52); return B.fy + 0.52; }
     for (const a of [-1, 1]) for (const b of [-1, 1]) f.stand({ lathe: "taper", seg: 8 }, a * (W / 2 - 0.035), 0, b * (D / 2 - 0.035), 0.036, 0.16, 0.036, col, M);
     f(0, 0.33, 0, W - 0.02, 0.345, D - 0.02, col, M); f.put({ round: 0.006 }, 0, 0.51, 0, W + 0.02, 0.022, D + 0.02, col, M); front(f, 0, 0.43, D / 2 - 0.01, W - 0.03, 0.13, col, { style: "slab", mat: "grain", metal: BRASS });

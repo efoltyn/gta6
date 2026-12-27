@@ -534,9 +534,7 @@
       const FP = CBZ.fitoutProps;
       if (FP && FP.toilet) {
         const at = function (a, v, da, dv) {                                         // the (depth, across) frame a home's WC is drawn in
-          return { P: function (d, q) { return { x: P.X(a + da * d + dv * q, v + dv * d + da * q), z: P.Z(a + da * d + dv * q, v + dv * d + da * q) }; },
-            yaw: function (dd, dt) { return P.yaw(da * dd + dv * dt, dv * dd + da * dt); },
-            wx: function (sd, st) { return abs(P.X(da, dv) - P.X(0, 0)) > 0.5 ? sd : st; }, wz: function (sd, st) { return abs(P.X(da, dv) - P.X(0, 0)) > 0.5 ? st : sd; } };
+          return { P: function (d, q) { return { x: P.X(a + da * d + dv * q, v + dv * d + da * q), z: P.Z(a + da * d + dv * q, v + dv * d + da * q) }; } };
         };
         try { FP.toilet(B, at(Ti - 0.45, Bi - 0.02, 0, -1), 0, false); } catch (e) { if (window.console) console.warn("[law office] wc", e); }
       }
