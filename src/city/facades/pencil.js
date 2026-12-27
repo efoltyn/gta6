@@ -45,6 +45,7 @@
     label: "Supertall Slim",
     // WHAT IT IS MADE OF (city/collapse.js MATERIALS) — a pencil tower is a concrete exoskeleton.
     structure: "concrete",
+    skin: { field: "concrete", trim: "concrete" },
     crownsRoof: true,
     minStoreys: 20,
     window: "lobby",

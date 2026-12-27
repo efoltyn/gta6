@@ -68,6 +68,7 @@
   CBZ.registerFacade("postmodern", {
     label: "Broken Pediment",
     structure: "concrete",
+    skin: { field: "ashlar", trim: "stone" },
     crownsRoof: true,
     minStoreys: 14,
     window: "deco",
@@ -236,8 +237,23 @@
           let gap = 0;
           if (yc > ny - nr) gap = yc < ny ? Math.sqrt(Math.max(0, nr * nr - (ny - yc) * (ny - yc))) : nr;
           const col = c % 3 === 0 ? TRIM : WALL;
+          // (the sides of a course lean with the gable and with the notch)
+          const lean = (yy) => {
+            let g = 0;
+            if (yy > ny - nr) g = yy < ny ? Math.sqrt(Math.max(0, nr * nr - (ny - yy) * (ny - yy))) : nr;
+            return [gap > 0.05 ? g : 0, Math.max(0.02, (span / 2) * (1 - (yy - y0) / rise) + 0.15)];
+          };
           const put = (a, b) => {
             if (b - a < 0.1) return;
+            if (ctx.loft) {
+              const lo = lean(yb), hi = lean(yb + ch), sg = a < 0 && b < 0 ? -1 : 1, two = a < 0 && b > 0;
+              const loop = (yy, e) => {
+                const p = two ? -e[1] : sg * Math.min(e[0], e[1]), q = sg * e[1], D = deep / 2 - 0.1;
+                return (along ? [[p, yy, -D], [q, yy, -D], [q, yy, D], [p, yy, D]] : [[-D, yy, p], [-D, yy, q], [D, yy, q], [D, yy, p]]);
+              };
+              ctx.loft(loop(yb, lo), loop(yb + ch, hi), col, { base: true });
+              return;
+            }
             if (along) ctx.dbox((a + b) / 2, yc, 0, b - a, ch + 0.01, deep - 0.2, col);
             else ctx.dbox(0, yc, (a + b) / 2, deep - 0.2, ch + 0.01, b - a, col);
           };

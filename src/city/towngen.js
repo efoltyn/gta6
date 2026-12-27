@@ -1107,7 +1107,7 @@
          beside it, which one saw through the porch's posts, goes. */
       const pList0 = [], plate = b && b._namePlate;
       if (plate && plate.parent === grp && !yaw) {
-        const pw = plate.geometry.parameters.width, ph = plate.geometry.parameters.height, W1 = Math.min(W, pw + 0.24), y = CANOPY_TOP + 0.06 + ph / 2;
+        const pw = plate.userData.cutTo(Math.min(W - 0.24, plate.userData.textWidth + 0.7)), ph = 0.61, W1 = Math.min(W, pw + 0.24), y = CANOPY_TOP + 0.06 + ph / 2;
         if (W1 > pw) {
           frontBox(pList0, f.x + f.nx * (D - 0.09) - gx, y - gy, f.z + f.nz * (D - 0.09) - gz, f.alongZ ? 0.1 : W1, ph + 0.12, f.alongZ ? W1 : 0.1);
           plate.position.set(f.x + f.nx * (D - 0.015) - gx, y - gy, f.z + f.nz * (D - 0.015) - gz);

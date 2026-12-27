@@ -205,6 +205,9 @@
     if (k === _lift || (n > 0 && n < 1 && Math.abs(k - _lift) < 0.01)) return;
     _lift = k;
     for (let i = 0; i < _selfLitMats.length; i++) _selfLitMats[i].emissiveIntensity = _selfLitMats[i]._cbzDayEi * k;
+    if (CBZ.windowGlass) CBZ.windowGlass.night(n);
+    if (CBZ.shopSign) CBZ.shopSign.night(n);
+    if (CBZ.wallSkin) CBZ.wallSkin.night(n);
   }
 
   /* GLASS SITS IN ITS FRAME, AT EVERY RANGE. A pane is 2 cm thick and the
@@ -246,6 +249,7 @@
     ];
     _tintMats.forEach(seatGlass);
     _tintMats.forEach(selfLit);
+    if (CBZ.windowGlass) for (const m of _tintMats) { CBZ.windowGlass.wear(m); if (m._cbzTwin) CBZ.windowGlass.wear(m._cbzTwin); }      // (the sky and the houses opposite in it: city/window_glass.js)
     return _tintMats;
   }
   // VIEW glass: the pane you stand behind to look at the city. The default
@@ -317,6 +321,7 @@
   function turnedGlass(m) {
     let q = _turned.get(m); if (q) return q;
     q = CBZ.shape.paneMat(m); _turned.set(m, q);
+    if (m._cbzGlassWorn) CBZ.windowGlass.wear(q);
     if (m._cbzDayEi != null) { q.emissiveIntensity = m._cbzDayEi; selfLit(q); }
     return q;
   }
@@ -2548,7 +2553,8 @@
     return m;
   }
   const _vcMats = new Map();
-  function vcMat(col) {
+  function vcMat(col, kind) {
+    if (kind && CBZ.wallSkin) return CBZ.wallSkin.mat(col, kind, true);
     let m = _vcMats.get(col);
     if (!m) {
       m = new THREE.MeshLambertMaterial({ color: col, vertexColors: true });
@@ -2698,6 +2704,43 @@
     brick: ["brick", "brick"], masonry: ["brick", "brick"], stone: ["ashlar", "rock"],
     adobe: [null, "dirt"], timber: [null, "wood"],
   };
+  /* WHAT EACH BOX OF A FRONT IS MADE OF (core/wallskin.js draws it: bond, courses, joints, weather). A grammar says it in two
+     words, skin: { field, trim } beside its structure: the field is the wall between the windows, the trim what is laid on it.
+     Which of the two a box is goes by its colour (the field's own, in any shade), what is dark or gilt is metal, and which way
+     its joints run by its shape: a pier is laid in drums, a course is butted end to end, a block too small for a joint has none. */
+  const FIELD_OF = { brick: "brick", stone: "ashlar", concrete: "concrete", steel: "metal", glassbox: "metal" };
+  function surfacesOf(def, refs, bare, told) {
+    const WS = CBZ.wallSkin; if (!WS) return null;
+    const K = WS.KIND, say = def && def.skin || null, house = !!(def && def.ownDoor);
+    const field = say && say.field || (def ? FIELD_OF[def.structure] : bare) || "render";
+    const trim = say && say.trim || (house || field === "render" ? "render" : field === "metal" ? "metal" : "stone");
+    const hues = [];
+    for (const h of refs) if (h != null) { const l = skinLum(h) || 0.004; hues.push([((h >> 16) & 255) / 255 / l, ((h >> 8) & 255) / 255 / l, (h & 255) / 255 / l, l]); }
+    const known = new Map();
+    const sort = function (col) {                  // 0 the field, 1 the trim, 2 metal
+      let q = known.get(col); if (q != null) return q;
+      const r = ((col >> 16) & 255) / 255, g = ((col >> 8) & 255) / 255, b = (col & 255) / 255, l = skinLum(col) || 0.004;
+      const own = hues.some(function (h) { return Math.abs(r / l - h[0]) + Math.abs(g / l - h[1]) + Math.abs(b / l - h[2]) < 0.34 && l / h[3] > 0.5 && l / h[3] < 1.9; });
+      const gilt = r > g && g > b && b < r * 0.55 && g > r * 0.66 && l > 0.3;
+      q = own ? 0 : !house && (l < 0.2 && !(say && say.dark === "stone") || gilt) ? 2 : 1;
+      known.set(col, q); return q;
+    };
+    const kind = function (col, bw, bh, bd) {
+      const L = Math.max(bw, bd), q = sort(col), what = told && told[col] || (q === 2 ? "metal" : q ? trim : field);
+      if (what === "metal") return K.metal;
+      if (what === "render" || Math.max(L, bh) < 0.4) return K.render;
+      // a lintel, a hood, a sill course in the wall's own colour: one long stone standing well off the brick
+      if (what === "brick" && bh < 0.45 && Math.min(bw, bd) > 0.15) return L < 0.9 ? K.render : K.band;
+      if (what === "brick") return bh < 0.07 ? K.render : K.brick;
+      if (what === "concrete") return bh < 0.3 ? K.render : K.concrete;
+      if (L < 0.9) return bh > 1.2 ? K.pier : K.render;
+      return bh > 0.9 ? K.ashlar : K.band;
+    };
+    kind.wall = K[field] || K.render;
+    return kind;
+  }
+  function skinMat(col, kind) { return kind && CBZ.wallSkin ? CBZ.wallSkin.mat(gradeHex(col), kind) : CBZ.cmat ? CBZ.cmat(gradeHex(col)) : mat(gradeHex(col)); }
+
   /* The skin material of building b at world (wx, wz) — the face nearest the
      point — or its dominant skin with no point. null = no skin recorded (the
      shell is what shows): keep the caller's own material. */
@@ -5876,7 +5919,7 @@
     const FO = CBZ.facadeOpenings;
     const kind = shellDoorKind(opts, dressDef, storeys, shellColorway(cx, cz, 0x888888, opts).facade);
     const doorReach = FO && FO.doorReach && kind !== "deck"
-      ? FO.doorReach(kind === "derelict" ? "house" : kind, { own: !!(dressDef && dressDef.ownDoor), light: kind !== "derelict" && kind !== "shop", canopy: opts.nameOver ? false : undefined }) : 0;
+      ? FO.doorReach(kind === "derelict" ? "house" : kind, { own: !!(dressDef && dressDef.ownDoor), light: kind !== "derelict" && kind !== "shop", canopy: opts.nameOver || dressDef && dressDef.canopy === false ? false : undefined }) : 0;
     // the facade's own depth at this size, per parcel (a grammar's details
     // are position-hashed: a brickhouse stoop varies 0.3 m lot to lot), per
     // style / storeys / program / door axis / 0.5 m of plan. ~0.4 ms a run.
@@ -6106,14 +6149,58 @@
        `wid` across it in the face, `dep` along the face normal (nx, nz).
        Merged per colour into one mesh at the flush, like the deco boxes. */
     const beamList = [];
+    // A CROWN IS FLOODLIT: what a tall front of an ornamental kind carries over its last storey
+    const FLOOD = { artdeco: 1, sunburst: 1, neogothic: 1, ziggurat: 1, pyramid: 1, postmodern: 1, pencil: 1, stone: 1 };
+    let litFrom = null;
+    function crownLit(y) {
+      if (litFrom == null) litFrom = CBZ.wallSkin && dressDef && FLOOD[dressDef.id] && storeys >= 8 && (CBZ.hash01 ? CBZ.hash01(ox, oz, 0x4c7) : 0) < 0.72 ? rTop - 1.2 : Infinity;
+      return y >= litFrom ? CBZ.wallSkin.LIT : 0;
+    }
+    let surf = null;                              // which material a box of the front is (surfacesOf), once the facade has run
     function beam(x0, y0, z0, x1, y1, z1, wid, dep, nx, nz, col) {
       if (!(wid > 0) || !(dep > 0) || !Number.isFinite(x0 + y0 + z0 + x1 + y1 + z1)) return;
       if (Math.hypot(x1 - x0, y1 - y0, z1 - z0) < 0.02) return;
       beamList.push([x0, y0, z0, x1, y1, z1, wid, dep, nx, nz, col]);
     }
+    /* A STONE WITH SLANTED SIDES (facade kit F.plate, F.mould, F.taper): what lies between two loops of as many corners,
+       [x, y, z] each, convex: a voussoir, a gable, a weathering, a cyma, a spire. `what`: { kind: a word of core/wallskin.js,
+       base: the first loop is seen too, sides: which of its sides are (0 none, 2 every other one; else all) }. Merged with the slanted members, per colour and kind. */
+    const loftList = [], putList = [];            // (putList: whole shapes, [geometry in the building's frame, colour])
+    function loft(a, b, col, what) { if (a && b && a.length === b.length && a.length > 2) loftList.push([a, b, col, what || null]); }
+    function loftGeometry(a, b, base, sides) {
+      const n = a.length, P = [], N = [], I = [], c = [0, 0, 0];
+      for (const q of a) for (let i = 0; i < 3; i++) c[i] += q[i] / (2 * n);
+      for (const q of b) for (let i = 0; i < 3; i++) c[i] += q[i] / (2 * n);
+      const face = function (L) {
+        let x = 0, y = 0, z = 0, mx = 0, my = 0, mz = 0;
+        for (let i = 0; i < L.length; i++) {
+          const p = L[i], q = L[(i + 1) % L.length];
+          x += (p[1] - q[1]) * (p[2] + q[2]); y += (p[2] - q[2]) * (p[0] + q[0]); z += (p[0] - q[0]) * (p[1] + q[1]);
+          mx += p[0] / L.length; my += p[1] / L.length; mz += p[2] / L.length;
+        }
+        const len = Math.hypot(x, y, z); if (len < 1e-5) return;
+        const out = x * (mx - c[0]) + y * (my - c[1]) + z * (mz - c[2]) < 0 ? -1 : 1, k = P.length / 3;
+        for (const p of L) { P.push(p[0], p[1], p[2]); N.push(out * x / len, out * y / len, out * z / len); }
+        for (let i = 1; i < L.length - 1; i++) { if (out > 0) I.push(k, k + i, k + i + 1); else I.push(k, k + i + 1, k + i); }
+      };
+      face(b); if (base) face(a);
+      for (let i = 0; i < n; i++) { const j = (i + 1) % n; if (sides === 0 || sides === 2 && i % 2) continue; face([a[i], a[j], b[j], b[i]]); }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3));
+      g.setAttribute("uv", new THREE.Float32BufferAttribute(new Float32Array(P.length / 3 * 2), 2)); g.setIndex(I);
+      return g;
+    }
+    function loftKind(r) {
+      if (!surf) return 0;
+      const up = Math.min(r[0][0][1], r[1][0][1]);
+      if (r[3] && r[3].kind) return (CBZ.wallSkin.KIND[r[3].kind] || 0) | crownLit(up);
+      const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+      for (const L of [r[0], r[1]]) for (const p of L) for (let i = 0; i < 3; i++) { if (p[i] < lo[i]) lo[i] = p[i]; if (p[i] > hi[i]) hi[i] = p[i]; }
+      return surf(r[2], hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) | crownLit(up);
+    }
     const _bU = new THREE.Vector3(), _bV = new THREE.Vector3(), _bN = new THREE.Vector3(), _bM = new THREE.Matrix4();
     function flushBeams() {
-      if (!beamList.length) return;
+      if (!beamList.length && !loftList.length && !putList.length) return;
       const BGU = THREE.BufferGeometryUtils;
       const byCol = new Map();
       for (const r of beamList) {
@@ -6125,12 +6212,23 @@
         const g = new THREE.BoxGeometry(L, r[6], r[7]);
         _bM.makeBasis(_bU, _bV, _bN).setPosition((r[0] + r[3]) / 2, (r[1] + r[4]) / 2, (r[2] + r[5]) / 2);
         g.applyMatrix4(_bM);
-        let arr = byCol.get(r[10]); if (!arr) { arr = []; byCol.set(r[10], arr); }
+        const key = r[10] * 16 + (surf ? surf(r[10], 9, 0.2, 9) | crownLit(Math.min(r[1], r[4])) : 0);
+        let arr = byCol.get(key); if (!arr) { arr = []; byCol.set(key, arr); }
         arr.push(g);
       }
-      beamList.length = 0;
-      byCol.forEach(function (geos, col) {
-        const matD = CBZ.cmat ? CBZ.cmat(gradeHex(col)) : mat(gradeHex(col));
+      for (const r of loftList) {
+        const key = r[2] * 16 + loftKind(r);
+        let arr = byCol.get(key); if (!arr) { arr = []; byCol.set(key, arr); }
+        arr.push(loftGeometry(r[0], r[1], !!(r[3] && r[3].base), r[3] ? r[3].sides : 1));
+      }
+      for (const r of putList) {
+        const g = r[0]; if (!g.index) { const I = []; for (let i = 0; i < g.attributes.position.count; i++) I.push(i); g.setIndex(I); }
+        const key = r[1] * 16; let arr = byCol.get(key); if (!arr) { arr = []; byCol.set(key, arr); }
+        arr.push(g);
+      }
+      beamList.length = loftList.length = putList.length = 0;
+      byCol.forEach(function (geos, key) {
+        const matD = skinMat(Math.floor(key / 16), key % 16);
         const geo = (BGU && BGU.mergeBufferGeometries && geos.length > 1) ? BGU.mergeBufferGeometries(geos) : null;
         const list = geo ? [geo] : geos;
         for (const g of list) {
@@ -6154,14 +6252,15 @@
           const p = { minX: ox + r[0] - r[3] / 2, maxX: ox + r[0] + r[3] / 2, minZ: oz + r[2] - r[5] / 2, maxZ: oz + r[2] + r[5] / 2, top: top };
           CBZ.platforms.push(p); plats.push(p);
         }
-        let arr = decoGeos.get(r[6]);
-        if (!arr) { arr = []; decoGeos.set(r[6], arr); }
+        const key = r[6] * 16 + (surf ? surf(r[6], r[3], r[4], r[5]) | crownLit(r[1] - r[4] / 2) : 0);
+        let arr = decoGeos.get(key);
+        if (!arr) { arr = []; decoGeos.set(key, arr); }
         arr.push(r[0], r[1], r[2], r[3], r[4], r[5]);
       }
       for (const r of decoList) decoFixed.push([r[0] - r[3] / 2, r[0] + r[3] / 2, r[1] - r[4] / 2, r[1] + r[4] / 2, r[2] - r[5] / 2, r[2] + r[5] / 2]);
       decoList.length = 0;
-      decoGeos.forEach(function (boxes, col) {
-        const matD = CBZ.cmat ? CBZ.cmat(gradeHex(col)) : mat(gradeHex(col));
+      decoGeos.forEach(function (boxes, key) {
+        const matD = skinMat(Math.floor(key / 16), key % 16);
         const n = boxes.length / 6;
         if (BGU && BGU.mergeBufferGeometries && n > 1) {
           const m = new THREE.Mesh(mergedBoxGeometry(boxes, n), matD);
@@ -6358,7 +6457,7 @@
       if (o.emissive) mm = emisMat(col, o.emissive, o.ei || 0.5, !!o.los);
       // the shell's own paint is graded (gradeHex); a caller furnishing the
       // inside through the record's lbox (o.raw, see `built.lbox`) keeps its swatch
-      else { const gc = o.raw ? col : gradeHex(col); mm = o.mat || (o.los ? vcMat(gc) : CBZ.cmat(gc)); }
+      else { const gc = o.raw ? col : gradeHex(col); mm = o.mat || (o.los ? vcMat(gc, o.skin) : CBZ.cmat(gc)); }
       const m = CBZ.Piece ? new CBZ.Piece(unitBoxGeo(!!o.los, ly - bh / 2 <= 0.2), mm, lx, ly, lz, bw, bh, bd) : new THREE.Mesh(unitBoxGeo(!!o.los, ly - bh / 2 <= 0.2), mm);      // (core/piece.js: hidden once it is merged)
       if (!m.isPiece) { m.position.set(lx, ly, lz); m.scale.set(bw, bh, bd); }
       // o.shrink [-x, +x, -y, +y, -z, +z]: the DRAWN box stands that far in
@@ -6466,7 +6565,7 @@
       kitRecs.push([x, y, z, bw, bh, bd, col]);
     }
     const veneerRecs = [];                        // the masonry veneer tiles, fixed planes for the resolver
-    let kitDressedDef = null, kitDoorDrawn = false, kitGlass = null, kitBlind = null;
+    let kitDressedDef = null, kitDoorDrawn = false, kitGlass = null, kitBlind = null, kitFaced = null;
     // the grammar's own window decisions (facade_kit F.windowStyle / F.windowFrame)
     let kitWinStyle = null, kitWinFrame = null;
     // where the grammar built the trade's sign panel (F.signPanel): the shop's
@@ -6478,7 +6577,7 @@
     let roofCrowned = false, dressedId = null, crownBoxesOut = [];
     // the visible wall skin (see THE SKIN). A masonry shell with its textured
     // veneer: every face is that brick/ashlar; the facade kit overrides below.
-    let skin = null;
+    let skin = null, frontHex = null;
     if (MPAL) {
       const mk = MPAL.kind === "ashlar" ? "ashlar" : "brick";
       const sw = gradeHex(MPAL.wall);
@@ -6486,10 +6585,12 @@
         kind: mk === "ashlar" ? "rock" : "brick", masonry: VENEER_ON ? MPAL.id : null };
     }
     let civicOrderRec = null;
+    const bareWall = MPAL ? (MPAL.kind === "ashlar" ? "ashlar" : "brick") : civicF ? "ashlar" : "render";
+    surf = surfacesOf(dressDef, [color], bareWall);       // (for what is stood up while the facade runs; the boxes are told apart by the front it made)
     {
       const bhash = (salt) => (CBZ.hash01 ? CBZ.hash01(ox, oz, salt) : 0.42);
       const addMesh = (geo, col, lx, ly, lz, emissive) => {
-        const mm = emissive ? doorLampMat(col, 1.2) : (CBZ.cmat ? CBZ.cmat(gradeHex(col)) : mat(gradeHex(col)));
+        const mm = emissive ? doorLampMat(col, 1.2) : skinMat(col, surf ? surf(col, 0.5, 3, 0.5) | crownLit(ly) : 0);
         const m = new THREE.Mesh(geo, mm);
         m.position.set(lx, ly, lz);
         m._cbzExterior = true;
@@ -6529,6 +6630,7 @@
         lbox: kitRec,
         late: kitLate,                               // f(holes), called once every opening is known: what a grammar lays on a wall round them
         beam: beam,
+        loft: loft,
         // the shell's real doorway, so the kit's door carve cuts the hole the
         // door module frames (a transom door is taller)
         doorW: DOORW, doorH: doorTop,
@@ -6706,6 +6808,10 @@
         // a stair whose balcony had been cut away, a brace inside the neighbour)
         const beam0 = ctxC.beam;
         ctxC.beam = function (x0, y0, z0, x1, y1, z1) { if (inside(x0, z0, 0) && inside(x1, z1, 0)) return beam0.apply(this, arguments); };
+        ctxC.loft = function (a, b, col, what) {        // (its corners are drawn back to the line)
+          const back = function (p) { return [Math.max(-LXn, Math.min(LXp, p[0])), p[1], Math.max(-LZn, Math.min(LZp, p[2]))]; };
+          return loft(a.map(back), b.map(back), col, what);
+        };
         // how far a dressing may stand out from face s before the fence cuts it
         ctxC.room = function (s) { return PARTY && PARTY[s] ? 0 : RR; };
         const ad0 = ctxC.wallAd;
@@ -6746,7 +6852,6 @@
           }
         }
         if (CBZ.bldMasonryDress) CBZ.bldMasonryDress(ctxC);
-        if (CBZ.bldGhostSign && punched) CBZ.bldGhostSign(ctxC);
       }
       if (civicF && civicSpec) {
         if (CBZ.bldCivicOrder) CBZ.bldCivicOrder(ctxC);
@@ -6778,6 +6883,7 @@
       kitGlass = ctxC.__glass || null;
       kitBlind = ctxC.__blind || null;
       kitWinStyle = ctxC.__winStyle || null;
+      kitFaced = ctxC.__faced || null;
       kitWinFrame = ctxC.__winFrame != null ? ctxC.__winFrame : null;
       kitSign = ctxC.__sign || null;
       kitFlankSigns = ctxC.__flankSigns || null;
@@ -6786,6 +6892,7 @@
       if (dressed) {
         const pk = skinPick(skinAcc, w, d, storeys * FH);
         if (pk) {
+          frontHex = pk.hex;
           const sm = SKIN_OF_STRUCTURE[dressed.structure] || [null, "concrete"];
           skin = { faces: pk.faces.map(function (c) { return c == null ? null : gradeHex(c); }), hex: gradeHex(pk.hex), pattern: sm[0], kind: sm[1], masonry: null,
             mean: skinMean(skinAcc, w, d, storeys * FH, gradeHex(color)) };
@@ -6855,6 +6962,10 @@
     }
 
     const dressedKit = kitDressedDef;
+    surf = surfacesOf(dressedKit, [frontHex, color], bareWall, kitFaced);
+    if (surf) wallOpt.skin = surf.wall;
+    // between the bars of a metal front its own metal shows, not the paint of a shell nobody sees (the rooms keep that: _cbzWallIn)
+    const shellHex = surf && surf.wall === CBZ.wallSkin.KIND.metal && frontHex != null ? shadeHex(frontHex, 0.8) : color;
 
     if (late()) { yield; pace(true); }
     // ---- 2. THE OPENINGS ------------------------------------------------------
@@ -7202,8 +7313,10 @@
     const doorHole = (!opts.garageGround && !opts.showroom) ? { s: doorSide, k: 0, t0: -DOORW / 2, t1: DOORW / 2, y0: 0, y1: doorTop, door: true } : null;
     function wallPiece(f, a0, a1, y0, y1) {
       const n = f.out * (f.halfN - WT / 2);
-      if (f.horiz) lbox((a0 + a1) / 2, (y0 + y1) / 2, n, a1 - a0, y1 - y0, WT, color, wallOpt);
-      else lbox(n, (y0 + y1) / 2, (a0 + a1) / 2, WT, y1 - y0, a1 - a0, color, wallOpt);
+      const m = f.horiz ? lbox((a0 + a1) / 2, (y0 + y1) / 2, n, a1 - a0, y1 - y0, WT, shellHex, wallOpt)
+        : lbox(n, (y0 + y1) / 2, (a0 + a1) / 2, WT, y1 - y0, a1 - a0, shellHex, wallOpt);
+      m._cbzWallOut = f.s;                         // (core/batch.js: the side towards the room is plaster)
+      if (shellHex !== color) m._cbzWallIn = gradeHex(color);
       const nlo = f.out > 0 ? f.halfN - WT : -f.halfN, nhi = nlo + WT;
       wallBoxes.push(f.horiz ? [a0, a1, y0, y1, nlo, nhi] : [nlo, nhi, y0, y1, a0, a1]);
     }
@@ -7304,6 +7417,10 @@
       },
       lamp: function (x, y, z, bw, bh, bd, col) { lbox(x, y, z, bw, bh, bd, col, { mat: doorLampMat(col, 1.25), cast: false }); },
       fix: function (kind, x, y, z, nx, nz, o) { if (o && o.flat) numWant.push([x, y, z, { x: nx, z: nz }, kind, 0.2, o]); else fix(kind, x, y, z, nx, nz, o); },
+      rod: function (p, q, thick, col) { beam(p[0], p[1], p[2], q[0], q[1], q[2], thick, thick, q[0] === p[0] ? 1 : 0, q[0] === p[0] ? 0 : 1, col); },
+      loft: loft,
+      put: function (geo, col, x, y, z) { geo.translate(x, y, z); putList.push([geo, col]); },
+      solid: function (x0, x1, z0, z1, y0, y1) { const c = { minX: ox + x0, maxX: ox + x1, minZ: oz + z0, maxZ: oz + z1, y0: y0, y1: y1, ref: null, noBreach: true }; CBZ.colliders.push(c); cols.push(c); },
       number: function (x, y, z, nrm, text, hh) { numWant.push([x, y, z, nrm, String(text), hh || 0.18]); },      // (hung when the front is finished: hangNumbers)
       plat: function (x0, x1, z0, z1, top) {
         const p = { minX: ox + x0, maxX: ox + x1, minZ: oz + z0, maxZ: oz + z1, top: top };
@@ -7428,11 +7545,23 @@
         if (cityRetail && doorKind === "shop" && CBZ.cityInteriorGlow) E.glow(f.horiz ? 0 : f.out * f.halfN, (0.14 + doorTop) / 2, f.horiz ? f.out * f.halfN : 0, DOORW / 1.04, (doorTop - 0.14) / 1.04,
           f.horiz ? { x: 0, z: f.out } : { x: f.out, z: 0 }, { lit: true, warm: h01b(0x3a7) < 0.28 ? 0.8 : 0.22, clear: true, inset: 0.32, room: shopRoom(f, -DOORW / 2, DOORW / 2, 0.14, doorTop) });
       }
+      // two troughs beside the door, clear of the front's piers and plinths and of a drive-in: how far from its middle, 0 for nowhere
+      const troughAt = function (f) {
+        const near = function (t, half, c) { return Math.abs(t - c) < half + 0.62 || Math.abs(t + c) < half + 0.62; };
+        for (let c = DOORW / 2 + 1.5, end = Math.min((f.horiz ? w : d) / 2 - 1, DOORW / 2 + 3.4); c < end; c += 0.15) {
+          if (rollers.some((r) => r.s === f.s && near((r.t0 + r.t1) / 2, (r.t1 - r.t0) / 2, c))) continue;
+          if (!kitRecs.some((r) => {
+            const o = f.out * (f.horiz ? r[2] : r[0]) - f.halfN, deep = (f.horiz ? r[5] : r[3]) / 2;
+            return r[1] - r[4] / 2 < 1 && r[1] + r[4] / 2 > 0.15 && o + deep > 0.3 && o - deep < 0.9 && near(f.horiz ? r[0] : r[2], (f.horiz ? r[3] : r[5]) / 2, c);
+          })) return c;
+        }
+        return 0;
+      };
       doorFrontKit = FO.door(E, f, { t: 0, w: DOORW, y: DOOR_SILL, top: doorTop, leafTop: leafTop, leafW: DOORW - 0.16, recess: FO.DOOR.LEAF_RECESS, depth: WT * 0.5 },
         doorKind === "derelict" ? "house" : doorKind, {
           number: doorKind === "derelict" ? null : houseNo,
           frameCol: doorKind === "derelict" ? 0x2b2824 : (doorKind === "office" || doorKind === "shop" ? 0x24282d : shadeHex(color, 0.45)),
-          numberOver: doorKind === "shop",
+          numberOver: doorKind === "shop", canopyCol: kitWinFrame != null && skinLum(kitWinFrame) < 0.35 ? kitWinFrame : undefined,
           stoneCol: WPAL.stone, cheekCol: shadeHex(color, 0.92),
           light: doorKind !== "derelict" && doorKind !== "shop",
           // a grammar that built its own doorcase and stoop keeps them
@@ -7441,7 +7570,9 @@
           lampSide: (h01b(0x1a3) < 0.5 ? 1 : -1),
           // (a deep portal has it on its pier, not in the shade behind that)
           numberAt: kitDressedDef && kitDressedDef.portal && storeys >= 2 && doorKind !== "shop" ? kitDressedDef.portal : null,
-          canopy: opts.nameOver ? false : undefined,         // the host letters the wall over this door
+          canopy: opts.nameOver || kitDressedDef && kitDressedDef.canopy === false ? false : undefined,         // the host letters the wall over this door
+          planters: (doorKind === "lobby" || doorKind === "office") && !opts.nameOver && !(kitDressedDef && (kitDressedDef.canopy === false || kitDressedDef.portal)) &&
+            !(opts.reach != null && opts.reach < 1.2) && h01b(0x5e1) < 0.6 ? troughAt(f) : 0,
         });
     }
     for (const roller of rollers) {
@@ -7506,13 +7637,13 @@
     // colour (it was one fixed grey band on every building in the city), with
     // a metal coping that oversails both faces, and on the roof side the
     // membrane turned up the wall as base flashing with its termination bar.
-    const PARC = shadeHex(color, 0.94), FLASHC = 0x4d4a45, TBAR = 0x7c8084;
+    const PARC = shadeHex(shellHex, 0.94), FLASHC = 0x4d4a45, TBAR = 0x7c8084;
     // The +-z runs are FULL building width: they used to span only the slab,
     // which left a WT x WT notch out of the parapet at all four corners.
-    lbox(0, rTop + pp / 2, d / 2 - WT / 2, w, pp, WT, PARC, { los: true });
-    lbox(w / 2 - WT / 2, rTop + pp / 2, slabCz, WT, pp, slabD, PARC, { los: true });
-    lbox(0, rTop + pp / 2, -d / 2 + WT / 2, w, pp, WT, PARC, { los: true });
-    lbox(-w / 2 + WT / 2, rTop + pp / 2, slabCz, WT, pp, slabD, PARC, { los: true });
+    lbox(0, rTop + pp / 2, d / 2 - WT / 2, w, pp, WT, PARC, { los: true, skin: wallOpt.skin });
+    lbox(w / 2 - WT / 2, rTop + pp / 2, slabCz, WT, pp, slabD, PARC, { los: true, skin: wallOpt.skin });
+    lbox(0, rTop + pp / 2, -d / 2 + WT / 2, w, pp, WT, PARC, { los: true, skin: wallOpt.skin });
+    lbox(-w / 2 + WT / 2, rTop + pp / 2, slabCz, WT, pp, slabD, PARC, { los: true, skin: wallOpt.skin });
     // a house that wears its own grammar has its own foot, corners and eaves (and, pitched, no parapet to cope or flash)
     const HOMELY = !!(dressedId && (HOUSE_STYLES[dressedId] || (TOWNHOUSE_STYLES[dressedId] && storeys <= 4)));
     const PITCHED = HOMELY && roofCrowned && !openRoof && !/^(adobe|desertmod|techhouse|terracevilla)$/.test(dressedId);
@@ -7596,7 +7727,7 @@
     } else if (MASONRY) {
       // masonry corners are QUOINED (alternating long/short corner stones) by
       // bldMasonryDress — neither a fat pilaster nor a glass-tower hairline.
-    } else if (!HOMELY) {
+    } else if (!dressedKit) {
       // glass tower: a HAIRLINE corner reveal (a thin pinstripe, not a cage
       // post) so the curtain-wall edge still catches light without framing the
       // building. 0.1×0.1 vs the old 0.5×0.5 — ~96% less corner geometry volume.
@@ -7625,21 +7756,23 @@
         dbox(cx0 + bhw + proj / 2, y, cz0, proj, th, bd + 2 * proj, c);   // +x
       };
       const belt = (y, proj, th, c) => beltAt(0, 0, w, d, y, proj, th, c);
+      // (A front out of the facade kit has its own courses and its own cornice: these are the bare shell's. Both together were a
+      //  dark belt across a gothic hall's window heads and a second cornice through every deco pier.)
       // ---- BASE: a two-step belt cornice capping the podium (storeys >= 3) ----
-      if (storeys >= 3 && !OWNFRONT && !HOMELY) {
+      if (storeys >= 3 && !OWNFRONT && !dressedKit) {
         const baseFloors = storeys >= 8 ? 2 : 1;
         const by = baseFloors * FH;
         belt(by - 0.03, 0.16, 0.30, BASE);        // deep lower course
         belt(by + 0.15, 0.10, 0.12, TRIM);        // upper lip
       }
       // ---- SHAFT: projecting string courses every N floors (storeys >= 4) ----
-      if (storeys >= 4) {
+      if (storeys >= 4 && !dressedKit) {
         const every = 3 + ((h01(0x57c) * 3) | 0);           // 3..5 floors apart
         const startF = storeys >= 8 ? 2 : 1;
         for (let L = startF + every; L < storeys; L += every) belt(L * FH - 0.02, 0.09, 0.16, TRIM);
       }
       // ---- MAIN ROOFLINE: a two-step projecting cornice under the parapet ----
-      if (storeys >= 2 && !OWNFRONT && !HOMELY) {
+      if (storeys >= 2 && !OWNFRONT && !dressedKit) {
         belt(rTop - 0.06, 0.14, 0.22, TRIM);
         belt(rTop + 0.12, 0.22, 0.14, shadeHex(color, 0.80));
       }
@@ -12225,85 +12358,27 @@
     city.jewelryLot = jewelryLot;    // the smash-and-grab lot (city/jewelry.js stands the glass cases here)
   });
 
-  // pick black or white text for the best contrast against a sign colour
-  function readableText(hex) {
-    const r = (hex >> 16) & 255, g = (hex >> 8) & 255, b = hex & 255;
-    const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-    return lum > 0.55 ? "#15181d" : "#ffffff";
+  /* COLOURS A SIGN SHOP AND AN AWNING MAKER STOCK. A trade's colour is a bright mark for the map; paint, vinyl and canvas are not:
+     the same hue at a given lightness, its strength held down. */
+  function tone(hex, light, sat) {
+    const r = (hex >> 16 & 255) / 255, g = (hex >> 8 & 255) / 255, b = (hex & 255) / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), c = mx - mn;
+    const l0 = (mx + mn) / 2, s0 = c < 0.02 ? 0 : c / (1 - Math.abs(2 * l0 - 1) || 1), s = Math.min(s0, sat);
+    let h = 0; if (c >= 0.02) h = mx === r ? ((g - b) / c + 6) % 6 : mx === g ? (b - r) / c + 2 : (r - g) / c + 4;
+    const C = (1 - Math.abs(2 * light - 1)) * s, X = C * (1 - Math.abs(h % 2 - 1)), m = light - C / 2;
+    const q = h < 1 ? [C, X, 0] : h < 2 ? [X, C, 0] : h < 3 ? [0, C, X] : h < 4 ? [0, X, C] : h < 5 ? [X, 0, C] : [C, 0, X];
+    return Math.round((q[0] + m) * 255) << 16 | Math.round((q[1] + m) * 255) << 8 | Math.round((q[2] + m) * 255);
   }
-  // PAINTED FACADE SIGN: bold, high-contrast backlit signboard readable from
-  // across the avenue day and night. Dark rich slate/charcoal backing with
-  // bright trade-accent frame & glowing bold lettering so signs never wash out.
-  const signTexCache = new Map();
-  function hexCss6(n) { return "#" + ("000000" + ((n | 0) & 0xffffff).toString(16)).slice(-6); }
-  function signFaceTex(name, signHex, opts) {
-    opts = opts || {};
-    const compact = !!opts.compact;
-    const key = name + "|" + signHex + "|" + (compact ? "b" : "f");
-    let t = signTexCache.get(key); if (t) return t;
-    const W = compact ? 512 : 1024, H = compact ? 256 : 192;
-    const phoneHalf = CBZ.deviceClass === "phone";
-    const dw = phoneHalf ? (W >> 1) : W, dh = phoneHalf ? (H >> 1) : H;
-    const accent = hexCss6(signHex != null ? signHex : 0xffd166);
-    const label = String(name || "").toUpperCase();
-    const paint = function (x) {
-      x.save();
-      if (phoneHalf) x.scale(0.5, 0.5);
-      // Rich dark sign cabinet background so text ALWAYS has razor-sharp contrast
-      const gr = x.createLinearGradient(0, 0, 0, H);
-      gr.addColorStop(0, "#171c26");
-      gr.addColorStop(1, "#0d1017");
-      x.fillStyle = gr;
-      x.fillRect(0, 0, W, H);
-      // Bold trade-colour top/bottom accent bars & crisp inset border
-      x.fillStyle = accent;
-      x.fillRect(0, 0, W, compact ? 16 : 14);
-      x.fillRect(0, H - (compact ? 16 : 14), W, compact ? 16 : 14);
-      x.strokeStyle = accent;
-      x.lineWidth = compact ? 8 : 6;
-      x.strokeRect(10, 10, W - 20, H - 20);
-      x.textAlign = "center"; x.textBaseline = "middle";
-      if (compact) {
-        // Two-line wrap for projecting sidewalk blade signs
-        const words = label.split(/\s+/);
-        let l1 = label, l2 = "";
-        if (words.length >= 2 && label.length > 9) {
-          const mid = Math.ceil(words.length / 2);
-          l1 = words.slice(0, mid).join(" ");
-          l2 = words.slice(mid).join(" ");
-        }
-        const fit = function (str, startFs) {
-          let fs = startFs;
-          do { x.font = "900 " + fs + "px 'Helvetica Neue', Helvetica, Arial, sans-serif"; fs -= 4; }
-          while (x.measureText(str).width > W - 56 && fs > 24);
-        };
-        if (l2) {
-          fit(l1, 70);
-          x.fillStyle = "rgba(0,0,0,0.6)"; x.fillText(l1, W / 2 + 3, H * 0.36 + 3);
-          x.fillStyle = "#ffffff"; x.fillText(l1, W / 2, H * 0.36);
-          fit(l2, 62);
-          x.fillStyle = "rgba(0,0,0,0.6)"; x.fillText(l2, W / 2 + 3, H * 0.68 + 3);
-          x.fillStyle = accent; x.fillText(l2, W / 2, H * 0.68);
-        } else {
-          fit(l1, 84);
-          x.fillStyle = "rgba(0,0,0,0.6)"; x.fillText(l1, W / 2 + 3, H / 2 + 3);
-          x.fillStyle = "#ffffff"; x.fillText(l1, W / 2, H / 2);
-        }
-      } else {
-        let fs = 108;
-        do { x.font = "900 " + fs + "px 'Helvetica Neue', Helvetica, Arial, sans-serif"; fs -= 4; }
-        while (x.measureText(label).width > W - 80 && fs > 30);
-        // Subtle glow halo + crisp white uppercase lettering
-        x.fillStyle = "rgba(0,0,0,0.7)"; x.fillText(label, W / 2 + 4, H / 2 + 6);
-        x.fillStyle = "#ffffff"; x.fillText(label, W / 2, H / 2 + 2);
-      }
-      x.restore();
-    };
-    if (CBZ.lazyCanvasTexture) t = CBZ.lazyCanvasTexture(dw, dh, paint, { name: compact ? "shop-blade" : "shop-sign" });
-    else { const c = document.createElement("canvas"); c.width = dw; c.height = dh; paint(c.getContext("2d")); t = new THREE.CanvasTexture(c); if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t); }
-    t.anisotropy = 4;
-    if (THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
-    signTexCache.set(key, t); return t;
+  // a tin of paint as it is named (a town's list, facades/townfronts.js), as deep as it stands in this light
+  function inShade(hex) { const q = (n) => Math.round(255 * Math.pow((hex >> n & 255) / 255, 2.2)) << n; return q(16) | q(8) | q(0); }
+  // what a front's sign is made of and painted (city/shop_signs.js makes it)
+  function signLook(kind, name, color) {
+    const style = CBZ.shopSign.kindFor(kind, name), h = CBZ.hash01(String(name).length * 3.1, String(name).charCodeAt(0) || 1, 0x7c1), pale = 0xf1ede2;
+    // (noon light in this city is worth about two: paint is mixed darker than it is to look)
+    if (style === "neon") return { style: style, panel: 0x0e0f12, face: tone(color, 0.58, 1), trim: 0x17181b };
+    if (style === "board") return { style: style, panel: tone(color, 0.075, 0.55), face: h < 0.6 ? 0xb8923f : 0xc9bd9f, trim: tone(color, 0.035, 0.5) };
+    if (style === "pin") return h < 0.5 ? { style: style, panel: 0x1d1e21, face: 0xa88748, trim: 0x17181b } : { style: style, panel: 0x857d6e, face: 0x171716, trim: 0x5d584d };
+    if (style === "box") return h < 0.5 ? { style: style, panel: 0xc9c4b6, face: tone(color, 0.17, 0.85), trim: tone(color, 0.28, 0.85), bar: true } : { style: style, panel: tone(color, 0.16, 0.85), face: 0xd8d3c4, trim: 0xc9c4b6, bar: true };
+    return h < 0.6 ? { style: style, panel: tone(color, 0.10, 0.5), face: 0xd9d5c8, trim: 0x101113 } : { style: style, panel: 0x7d7a72, face: tone(color, 0.24, 0.9), trim: 0x121314 };
   }
 
   // striped awning canvas, cached per colour and run direction: the stripes run
@@ -12312,10 +12387,10 @@
   function awningMat(hex, along) {
     const key = hex + (along ? "a" : "b");
     let m = awnMatCache.get(key); if (m) return m;
-    const base = "#" + ("000000" + shadeHex(hex, 0.85).toString(16)).slice(-6);
+    const base = "#" + ("000000" + hex.toString(16)).slice(-6);
     const paintAwn = function (x) {
       for (let i = 0; i < 8; i++) {
-        x.fillStyle = (i & 1) ? "#ece6d8" : base;
+        x.fillStyle = (i & 1) ? "#a8a294" : base;
         if (along) x.fillRect(0, i * 16, 128, 16); else x.fillRect(i * 16, 0, 16, 128);
       }
       x.fillStyle = "rgba(0,0,0,0.06)";                         // canvas weave
@@ -12363,11 +12438,21 @@
     const onx = -di.nx, onz = -di.nz;             // outward (street) normal
     // per-kind storefront variety: the awning band picks up the trade accent and
     // the neon trim glows that accent so each storefront reads differently.
-    const accent = kindAccent(kind);
-    // (a grammar that paints its own board has its canvas from the same tins: the darker of the two)
-    const paint = b.kitSign && b.kitSign.paint, lum = (c) => (c >> 16) * 0.3 + (c >> 8 & 255) * 0.59 + (c & 255) * 0.11;
-    const awnCol = paint ? (lum(paint.bg) < lum(paint.fg) ? paint.bg : paint.fg)
-      : (kind === "bank" || kind === "cityhall" || kind === "hospital") ? color : accent;
+    // (canvas comes in a few sober colours; every third shop has it striped)
+    const LOOK = signLook(kind, name, color), paint = b.kitSign && b.kitSign.paint, lum = (c) => (c >> 16) * 0.3 + (c >> 8 & 255) * 0.59 + (c & 255) * 0.11,
+      // (a front that paints its own board has its canvas from the same tins: the darker of the two)
+      awnCol = tone(paint ? (lum(paint.bg) < lum(paint.fg) ? paint.bg : paint.fg) : kindAccent(kind), 0.12, 0.45), striped = CBZ.hash01(b.cx || 0, b.cz || 0, 0xa3) < 0.34;
+    const onFront = function (m, y, out, across) {      // a sign's own frame: x along the front, z out to the street
+      m.position.set(di.x + onx * out + (along ? 0 : 1) * (across || 0), y, di.z + onz * out + (along ? 1 : 0) * (across || 0));
+      m.rotation.y = along ? (di.nx > 0 ? -Math.PI / 2 : Math.PI / 2) : di.nz > 0 ? Math.PI : 0;
+      m.userData.shopSign = true; b.group.add(m); return m;
+    };
+    const BGU = THREE.BufferGeometryUtils, merge = BGU && (BGU.mergeGeometries || BGU.mergeBufferGeometries);
+    const addMerged = function (list, m) {
+      if (!list.length) return [];
+      const geo = merge ? merge.call(BGU, list.map(function (g2) { return g2.index ? g2.toNonIndexed() : g2; }), false) : null;
+      return (geo ? [geo] : list).map(function (g2) { const me = new THREE.Mesh(g2, m); me.castShadow = false; me.receiveShadow = true; b.group.add(me); return me; });
+    };
     // CANOPY awning over the door (angled colour band, kind-tinted). The pitch
     // rotates about the FACADE-TANGENT axis (x for a ±z door, z for a ±x door —
     // the old axes were swapped, rolling the band sideways instead of pitching
@@ -12435,7 +12520,7 @@
         // the cheeks: a triangle of canvas at each end, wall to front edge
         for (const te of [t0 + 0.012, t1 - 0.012]) {
           const ch = new THREE.BufferGeometry();
-          const P = [[0, railY], [vOff, railY - drop], [vOff, railY - drop - 0.16], [0, railY - 0.5]];
+          const P = [[0, railY], [vOff, railY - drop], [vOff, railY - drop - 0.16], [0, railY - drop - 0.16]];
           const v = [];
           const pt = function (o, y) { return [di.x + onx * o + tx * te, y, di.z + onz * o + tz * te]; };
           const quad = [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2];          // both windings: seen from either side
@@ -12461,112 +12546,70 @@
           place(steelG, new THREE.BoxGeometry(...fx(0.1, 0.1, 0.02)), te, mountY, 0.01);   // wall plate
         }
       }
-      const BGU = THREE.BufferGeometryUtils;
-      const merge = BGU && (BGU.mergeGeometries || BGU.mergeBufferGeometries);
-      const addMerged = function (list, m) {
-        if (!list.length) return;
-        // the canvas boxes carry normals + uvs; the cheeks were given both
-        const geo = merge ? merge.call(BGU, list.map(function (g2) { return g2.index ? g2.toNonIndexed() : g2; }), false) : null;
-        const parts = geo ? [geo] : list;
-        for (const g2 of parts) { const me = new THREE.Mesh(g2, m); me.castShadow = false; me.receiveShadow = true; b.group.add(me); }
-      };
-      addMerged(canvasG, awningMat(awnCol, along));
+      addMerged(canvasG, striped ? awningMat(awnCol, along) : mat(awnCol));
       addMerged(valG, mat(shadeHex(awnCol, 0.78)));
       addMerged(steelG, mat(0x2b2e33));
     }
-    void accent;
     // A GRAMMAR THAT BUILT ITS OWN SIGN (facades/commercial.js: the dealer's
     // brand wall, the garage's parapet band) carries the name there; the
     // generic fascia below would be a second sign under the first.
     // THE NAME ON A SIDE WALL (a garage on a corner paints it along the top
     // of its flank: the grammar laid the band, b.kitFlankSigns says where)
-    if (b.kitFlankSigns && b.kitFlankSigns.length) {
-      const fm = new THREE.MeshBasicMaterial({ map: signFaceTex(name, color), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
-      for (const FS of b.kitFlankSigns) {
-        const sh = Math.max(0.5, FS.h), sw2 = Math.min(FS.w, sh * 5.3);
-        const n = FS.w > sw2 * 2.6 ? 2 : 1;
-        for (let i = 0; i < n; i++) {
-          const t = n === 1 ? 0 : (i ? 1 : -1) * FS.w / 4;
-          const pl = new THREE.Mesh(new THREE.PlaneGeometry(sw2, sh), fm);
-          const o = FS.proj + 0.02;
-          if (FS.s === 0) { pl.position.set(t, FS.y, -d / 2 - o); pl.rotation.y = Math.PI; }
-          else if (FS.s === 1) { pl.position.set(t, FS.y, d / 2 + o); }
-          else if (FS.s === 2) { pl.position.set(-w / 2 - o, FS.y, t); pl.rotation.y = -Math.PI / 2; }
-          else { pl.position.set(w / 2 + o, FS.y, t); pl.rotation.y = Math.PI / 2; }
-          pl.renderOrder = 2; pl.userData.shopSign = true; b.group.add(pl);
-        }
+    if (b.kitFlankSigns) for (const FS of b.kitFlankSigns) {
+      const sh = Math.max(0.5, FS.h), long = FS.w > sh * 12;
+      for (const t of long ? [-FS.w / 4, FS.w / 4] : [0]) {
+        const pl = CBZ.shopSign.mesh(Object.assign({}, LOOK, { text: name, w: Math.min(long ? FS.w * 0.46 : FS.w, sh * 8), h: sh, letter: sh * 0.55, back: 0.1 })), o = FS.proj + 0.08;
+        if (FS.s === 0) { pl.position.set(t, FS.y, -d / 2 - o); pl.rotation.y = Math.PI; }
+        else if (FS.s === 1) { pl.position.set(t, FS.y, d / 2 + o); }
+        else if (FS.s === 2) { pl.position.set(-w / 2 - o, FS.y, t); pl.rotation.y = -Math.PI / 2; }
+        else { pl.position.set(w / 2 + o, FS.y, t); pl.rotation.y = Math.PI / 2; }
+        pl.userData.shopSign = true; b.group.add(pl);
       }
     }
     const KS = b.kitSign;
     if (KS && KS.s === side) {
-      const ksH = KS.paint ? KS.h - 0.08 : Math.max(0.55, KS.h - 0.08), ksW = KS.paint ? KS.w : Math.min(KS.w, ksH * 5.6);
-      const ksMat = KS.paint && CBZ.paintedSignMat ? CBZ.paintedSignMat(name, KS.paint, ksW / ksH) : new THREE.MeshBasicMaterial({
-        map: signFaceTex(name, color),
-        polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
-      });
-      const ks = new THREE.Mesh(new THREE.PlaneGeometry(ksW, ksH), ksMat);
-      ks.position.set(di.x + onx * (KS.proj + 0.045), KS.y, di.z + onz * (KS.proj + 0.045));
-      if (along) ks.rotation.y = di.nx > 0 ? -Math.PI / 2 : Math.PI / 2;
-      else if (di.nz > 0) ks.rotation.y = Math.PI;
-      ks.renderOrder = 2; ks.userData.shopSign = true; b.group.add(ks);
+      const ksH = KS.paint ? KS.h - 0.06 : Math.max(0.55, KS.h - 0.04), ksW = KS.paint ? KS.w : Math.min(KS.w, ksH * 9), P = KS.paint;
+      const look = P ? { style: "board", font: P.face, panel: inShade(P.bg), face: inShade(P.fg), trim: shadeHex(inShade(P.bg), 0.55), lamps: 2, letter: ksH * 0.6 } : Object.assign({}, LOOK, { letter: ksH * 0.56 });
+      onFront(CBZ.shopSign.mesh(Object.assign(look, { text: name, w: ksW, h: ksH, back: P ? 0 : 0.1 })), KS.y, KS.proj + (P ? 0.045 : 0.085));
       return;
     }
-    // FASCIA: bold illuminated signboard sitting cleanly below the 3.20 m
-    // ground-floor belt course/cornice and proud of all pilasters/door headers.
-    const fasY0 = 2.48, fasY1 = 3.16, fasH = fasY1 - fasY0, fasC = (fasY0 + fasY1) / 2;
-    const fasDepth = 0.42;
-    const fascia = new THREE.Mesh(new THREE.BoxGeometry(...fx(runW, fasH, fasDepth)), mat(shadeHex(color, 0.72)));
-    fascia.position.set(di.x + onx * (fasDepth / 2), fasC, di.z + onz * (fasDepth / 2));
-    b.group.add(fascia);
-    for (const ry of [fasY0 - 0.035, fasY1 + 0.035]) {
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(...fx(runW + 0.1, 0.07, fasDepth + 0.08)), mat(0x20242b));
-      cap.position.set(di.x + onx * (fasDepth / 2 + 0.02), ry, di.z + onz * (fasDepth / 2 + 0.02));
-      b.group.add(cap);
+    /* THE FASCIA, under the 3.20 m belt course and proud of every pilaster and door head: a board from pier to pier between a
+       console at each end, a rail below and a small cornice above it that throws the rain clear. The sign is its face. */
+    const fasY0 = 2.44, fasY1 = 3.19, OUT = 0.42, PNL = OUT - 0.075, fasC = (fasY0 + 0.05 + fasY1 - 0.09) / 2, plH = fasY1 - fasY0 - 0.14;
+    const tx = along ? 0 : 1, tz = along ? 1 : 0, wood = [], iron = [];
+    const slab = function (list, wid, hh, dd, t, y, out) { const g = new THREE.BoxGeometry(...fx(wid, hh, dd)); g.translate(di.x + onx * out + tx * t, y, di.z + onz * out + tz * t); list.push(g); return g; };
+    slab(wood, runW, fasY1 - fasY0, PNL, 0, (fasY0 + fasY1) / 2, PNL / 2);
+    slab(wood, runW, 0.05, 0.10, 0, fasY0 + 0.025, OUT - 0.04);                    // the rail
+    slab(wood, runW + 0.10, 0.04, OUT + 0.03, 0, fasY1 - 0.07, (OUT + 0.03) / 2);   // the cornice: a fillet, and the drip over it
+    slab(wood, runW + 0.16, 0.05, OUT + 0.06, 0, fasY1 - 0.025, (OUT + 0.06) / 2);
+    for (const sg of [-1, 1]) {                                                    // consoles
+      slab(wood, 0.20, fasY1 - fasY0 - 0.09, OUT + 0.012, sg * (runW / 2 - 0.10), (fasY0 + fasY1 - 0.09) / 2, (OUT + 0.012) / 2);
+      slab(wood, 0.12, plH - 0.22, 0.03, sg * (runW / 2 - 0.10), fasC, OUT + 0.02);
     }
-    // Full backlit sign cabinet face sitting cleanly 0.03 m proud of the fascia
-    // The plate is the upper part of the band, its lower edge at 2.57: from the street, at eye height, the awning's front edge
-    // (2.29 at its top) is under it by 0.18 m from 3 m and by 0.09 m from 2 m, where at 2.51 it was 0.12 and 0.06.
-    const plH = 0.56, plW = Math.min(runW - 0.24, Math.max(4.4, plH * 5.8)), plY = fasY1 - 0.03 - plH / 2;
-    const nameMat = new THREE.MeshBasicMaterial({
-      map: signFaceTex(name, color),
-      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
-    });
-    const plate = new THREE.Mesh(new THREE.PlaneGeometry(plW, plH), nameMat);
-    plate.position.set(di.x + onx * (fasDepth + 0.03), plY, di.z + onz * (fasDepth + 0.03));
-    if (along) plate.rotation.y = di.nx > 0 ? -Math.PI / 2 : Math.PI / 2;
-    else if (di.nz > 0) plate.rotation.y = Math.PI;
-    plate.renderOrder = 2; plate.userData.shopSign = true; b.group.add(plate);
+    const plW = runW - 0.40, letters = Math.min(plW - 0.4, Math.max(4.2, plH * 7.5)), lamps = LOOK.style === "board" && reach >= 0.8 ? Math.max(2, Math.round(plW / 1.9)) : 0;
+    const plate = onFront(CBZ.shopSign.mesh(Object.assign({}, LOOK, { text: name, w: plW, h: plH, letter: 0.32, maxText: letters, lamps: lamps, back: 0 })), fasC, LOOK.style === "letters" || LOOK.style === "pin" ? OUT - 0.008 : PNL + 0.012);
     b._namePlate = plate; b._nameBlade = [];
-
-    // PROJECTING DOUBLE-SIDED BLADE SIGN (readable looking down the sidewalk!)
-    if (runW >= 5.0 && reach >= 0.85) {
-      const tx = along ? 0 : 1, tz = along ? 1 : 0;
-      const bOff = Math.min(runW * 0.42, facade * 0.42);
-      const bOut = fasDepth + 0.62;
-      const bx = di.x + onx * bOut + tx * bOff, bz = di.z + onz * bOut + tz * bOff;
-      const bladeW = 1.05, bladeH = 0.56, bladeT = 0.09;
-      if (CBZ.wallFix) {               // it hangs from an iron arm on the wall, over the fascia's cap
-        const arm = new THREE.Mesh(CBZ.wallFix.proto("bladeArm"), CBZ.wallFix.material());
-        arm.position.set(di.x + tx * bOff, fasC + bladeH / 2 + 0.17, di.z + tz * bOff); arm.rotation.y = Math.atan2(onx, onz);
-        arm.castShadow = false; arm.receiveShadow = true; b.group.add(arm); b._nameBlade.push(arm);
-      }
-      const cab = new THREE.Mesh(new THREE.BoxGeometry(...fx(bladeT, bladeH + 0.06, bladeW + 0.06)), mat(0x1b2028));
-      cab.position.set(bx, fasC, bz);
-      b.group.add(cab); b._nameBlade.push(cab);
-      const bMat = new THREE.MeshBasicMaterial({
-        map: signFaceTex(name, color, { compact: true }),
-        polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
-      });
-      const bGeo = new THREE.PlaneGeometry(bladeW, bladeH);
-      for (const s of [-1, 1]) {
-        const bf = new THREE.Mesh(bGeo, bMat);
-        bf.position.set(bx + tx * s * (bladeT / 2 + 0.012), fasC, bz + tz * s * (bladeT / 2 + 0.012));
-        // Face perpendicular to the building wall (along the sidewalk!)
-        bf.rotation.y = along ? (s > 0 ? 0 : Math.PI) : (s > 0 ? Math.PI / 2 : -Math.PI / 2);
-        bf.userData.shopSign = true; b._nameBlade.push(bf);
-        b.group.add(bf);
-      }
+    for (let i = 0; i < lamps; i++) {
+      // a swan neck over the board: up from the cornice, out, a shade looking back at the letters
+      const t = ((i + 0.5) / lamps - 0.5) * plW;
+      slab(iron, 0.022, 0.17, 0.022, t, fasY1 + 0.085, OUT - 0.02);
+      slab(iron, 0.022, 0.022, 0.27, t, fasY1 + 0.17, OUT + 0.104);
+      const g = new THREE.CylinderGeometry(0.03, 0.095, 0.10, CBZ.deviceClass === "phone" ? 6 : 10, 1, true), a = 0.5;
+      if (along) g.rotateZ(onx > 0 ? -a : a); else g.rotateX(onz > 0 ? a : -a);
+      g.translate(di.x + onx * (OUT + 0.23) + tx * t, fasY1 + 0.115, di.z + onz * (OUT + 0.23) + tz * t); iron.push(g);
     }
+
+    // THE BLADE, read from down the pavement: the same sign on a bracket (cut letters on a stone front have none)
+    if (runW >= 5.0 && reach >= 0.85 && LOOK.style !== "pin") {
+      const bT = 0.10, bW = Math.min(0.86, reach - 0.06 - OUT), bH = 0.62, bOff = Math.min(runW * 0.42, facade * 0.42), bOut = OUT + 0.05 + bW / 2, arm = [];
+      const bl = CBZ.shopSign.mesh(Object.assign({}, LOOK, { text: name, style: LOOK.style === "letters" ? "box" : LOOK.style, w: bW, h: bH, letter: 0.13, lines: 2, two: bT, maxText: bW - 0.12, bar: false, lamps: 0, font: LOOK.style === "letters" ? "grotesk" : null }));
+      onFront(bl, fasC, bOut, bOff); bl.rotation.y += Math.PI / 2;
+      for (const y of [fasC + bH / 2 - 0.03, fasC - bH / 2 + 0.05]) slab(arm, 0.03, 0.03, 0.07, bOff, y, OUT + 0.02);
+      slab(arm, 0.10, bH, 0.012, bOff, fasC, OUT + 0.006);
+      b._nameBlade.push(bl, ...addMerged(arm, mat(0x24272c)));
+    }
+    addMerged(wood, mat(shadeHex(LOOK.style === "box" ? 0x232529 : LOOK.panel, 0.86)));
+    addMerged(iron, mat(0x24272c));
     // (DISPLAY WINDOWS REMOVED: two raw glass boxes used to sit flush in the
     // wall here, their street faces EXACTLY coplanar with the facade — the
     // z-fighting panels the player filmed. makeBuilding already glazes the

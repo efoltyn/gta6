@@ -1049,7 +1049,7 @@
     // DAY: light through the window, strongest by the glass, gone with depth;
     // the ceiling only sees the bounce off the floor
     "  float depth = -p.z;",
-    "  float day = 0.10 + 0.55 * exp(-depth * 0.42);",
+    "  float day = 0.06 + 0.40 * exp(-depth * 0.50);",
     "  if (face == 1) day *= 0.55;",
     "  if (face == 2 || (face == 4 && n.y > 0.5)) day *= 1.25;",
     // NIGHT: the ceiling fitting, inverse-square
@@ -1066,8 +1066,8 @@
     "    float bl = H * 0.5 - H * (0.12 + 0.6 * fract(h.w * 13.0));",
     "    if (vRoomP.y > bl) {",
     "      float sl = 0.82 + 0.18 * smoothstep(0.35, 0.5, fract(vRoomP.y / 0.05));",
-    "      vec3 bc = vec3(0.70, 0.69, 0.66) * sl;",
-    "      col = bc * (0.45 * (1.0 - uGlow) + lampOn * uGlow * 0.55 * lampCol + 0.015);",
+    "      vec3 bc = (h.x < 0.55 ? vec3(0.68, 0.67, 0.63) : h.x < 0.8 ? vec3(0.60, 0.52, 0.40) : vec3(0.30, 0.31, 0.33)) * sl;",
+    "      col = bc * (0.38 * (1.0 - uGlow) + lampOn * uGlow * 0.55 * lampCol + 0.015);",
     "    }",
     "  }",
     "  return col;",
@@ -1123,7 +1123,7 @@
     "  }",
     "  float e = min(min(p.x - lx, rx - p.x), p.z + D); e = min(e, min(p.y - fy, cy - p.y) + (n.y != 0.0 ? 9.0 : 0.0));",
     "  float ao = 0.62 + 0.38 * smoothstep(0.0, 0.5, max(e, 0.0));",
-    "  float day = (0.24 + 0.46 * exp(p.z * 0.26)) * (n.y > 0.5 ? 1.2 : n.y < -0.5 ? 0.6 : 1.0);",
+    "  float day = (0.13 + 0.34 * exp(p.z * 0.30)) * (n.y > 0.5 ? 1.2 : n.y < -0.5 ? 0.6 : 1.0);",
     "  float lamp = (n.y > 0.5 ? 0.62 : n.y < -0.5 ? 0.30 : 0.50) * lampOn;",
     "  vec3 lampCol = mix(vec3(0.90, 0.96, 1.0), vec3(1.0, 0.84, 0.62), uWarm);",
     "  vec3 col = alb * ao * (day * (1.0 - uGlow) + lamp * mix(0.55, 1.0, uGlow) * lampCol + 0.012);",

@@ -174,6 +174,7 @@
   CBZ.registerFacade("garage", {
     label: "Service Garage",
     structure: "masonry",
+    skin: { field: "render", trim: "metal" },
     crownsRoof: true,
     maxStoreys: 2,
     window: "industrial",

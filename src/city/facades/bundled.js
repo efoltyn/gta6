@@ -64,6 +64,7 @@
       const tint = function (c) { return F.mix(c, ctx.color, 0.05); };
       const METAL = tint(PAL.metal), METAL_L = tint(PAL.metalL), SPAND = tint(PAL.spand), BODY = tint(PAL.body), STONE = tint(PAL.stone);
       F.windowFrame(ctx, PAL.frame);
+      F.faced(ctx, STONE, "ashlar");
       const faces = F.faces(ctx);
 
       const FIN = 0.6, CM = 0.6, MOD = 1.5;
@@ -109,7 +110,7 @@
         for (const t of [-j, j]) F.rib(ctx, f, t, yPod, H + 0.4, FIN, 0.30, METAL);
         for (let k = pod + 1; k <= ST; k++) {
           const y0 = k * FH - SP_DN, y1 = Math.min(k * FH + SP_UP, H);
-          if (y1 - y0 > 0.05) F.band(ctx, f, (y0 + y1) / 2, y1 - y0, 0.05, SPAND, 0.05);
+          F.sheetBand(ctx, f, y0, y1, SPAND, METAL_L);
         }
         for (const sg of segs(f.span)) mullions(f, sg[0], sg[1], yPod + SP_UP, H);
         // the louvred belts: deep blades over the whole band, a dark back
