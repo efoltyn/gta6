@@ -3543,6 +3543,7 @@
   // Landmarks and HOME/casinos never dedup away. Drawn live at fixed size.
   function poiKindOf(lot) {
     const b = lot.building;
+    if (CBZ.cityLawOffice && CBZ.cityLawOffice(lot)) return "police";       // (a sheriff's office is a "security" shell)
     return (b && b.shop && b.shop.kind) || lot.kind || null;
   }
   // Screen-space declutter distances. SAME-KIND icons inside MERGE_PX collapse

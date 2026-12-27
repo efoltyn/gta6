@@ -190,7 +190,7 @@
     if (k === "armored") return "armored";
     if (k === "jewelry") return "jewelry";
     if (k === "bar" || k === "pawn") return "liquor";
-    if (k === "food" || k === "gas") return "store";
+    if (k === "food" || k === "gas" || k === "store") return "store";
     return "robbery";
   }
   function newJob(lot, kind) {

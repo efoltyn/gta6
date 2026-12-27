@@ -63,6 +63,7 @@
       const tint = function (c) { return F.mix(c, ctx.color, 0.05); };
       const METAL = tint(PAL.metal), METAL_L = tint(PAL.metalL), SPAND = tint(PAL.spand), STONE = tint(PAL.stone);
       F.windowFrame(ctx, PAL.frame);
+      F.faced(ctx, STONE, "ashlar");
       const faces = F.faces(ctx);
 
       const CW = 1.6;                                  // corner megacolumn, per face
@@ -96,7 +97,7 @@
         for (let k = pod; k <= ST; k++) {
           if (tieK.has(k)) continue;                     // the tie is laid below
           const y0 = k * FH - SP_DN, y1 = Math.min(k * FH + SP_UP, H);
-          if (y1 - y0 > 0.05) F.band(ctx, f, (y0 + y1) / 2, y1 - y0, 0.05, SPAND, 0.05);
+          F.sheetBand(ctx, f, y0, y1, SPAND, METAL_L);
         }
         const a = -f.span / 2 + CW, b = f.span / 2 - CW;
         // (a phone keeps every other mullion: the module still reads, at half the ribs)

@@ -129,6 +129,7 @@
     fur: { k: 0.5, len: 0.0042, tufts: 0.5, ruff: 1, pants: 1, tail: 1, back: 0.6, belly: 0.6, cheek: 0, elbow: 0.5 },
     sex: { lin: 0.94, girth: 0.93 },
   };
+  const LEAN = !!CBZ.isMobileDevice;       // a phone's near dog: the same parts, fewer sides
   const ROWS = Object.create(null);
   function deep(base, over) {
     const o = {};
@@ -152,7 +153,7 @@
     chestD: 0.49, ribW: 0.2, shW: 0.175, loinW: 0.162, croupW: 0.166, tuck: 0.075, croupH: 0.95, croupSlope: 0.44, hipD: 0.2,
     neckL: 0.36, neckR: 0.13, neckAng: 0.74, ruff: 1.15,
     headL: 0.4, muzK: 0.5, skullW: 0.27, skullH: 0.3, muzW: 0.12, muzH: 0.255, stop: 0.065, flews: 0.025, headAng: -0.34,
-    ear: { type: "prick", L: 0.52, W: 0.31, tip: 0.9, cup: 0.42, th: 0.02, out: 0.18, fwd: 0.08, at: 0.14 },
+    ear: { type: "prick", L: 0.47, W: 0.35, tip: 0.8, cup: 0.42, th: 0.02, out: 0.18, fwd: 0.08, at: 0.14 },
     tail: { type: "brush", L: 0.7, R: 0.055, bush: 1.32, rest: 1.25, curl: 0.38 },
     leg: { lay: 0.55, humA: 0.74, pastA: 0.4, femA: 1.12, tibA: 0.8, mtA: 1.5, bone: 1.05, paw: 1.05, track: 0.1 },
     fur: { k: 0.55, len: 0.0042, tufts: 0.45, ruff: 1, pants: 1.2, tail: 1.1, back: 0.35, belly: 0.6, cheek: 0.2, elbow: 0.6 },
@@ -160,7 +161,7 @@
       blacktan: { pattern: "saddle", base: 0xb27338, back: 0x1d1916, cape: 0x221d19, under: 0xc58c50, bib: 0xbd8244, mask: 0x171411, muzzleTop: 0x201b18,
         cheek: 0xb87a3e, crown: 0x2b231d, brow: 0xc2884a, chin: 0x2a241f, earBack: 0x1c1816, earIn: 0x7e6252, earRim: 0x141210,
         tailTop: 0x1b1715, tailUnder: 0xad7640, tailTip: 0x141210, leg: 0xbb7d42, paw: 0xc58b4e, pants: 0xc99355, eye: 0x3d2410,
-        grizzle: 0.18, tip: 0x15120f, band: 0xd59b5c },
+        grizzle: 0.08, tip: 0x15120f, band: 0xd59b5c },
       sable: { pattern: "agouti", base: 0x8e7454, back: 0x3d332a, cape: 0x342b23, under: 0xc0a17c, bib: 0xbf9e76, mask: 0x1b1714, muzzleTop: 0x2a231d,
         cheek: 0x9c8058, crown: 0x4a3c30, brow: 0xb09270, chin: 0x3a3028, earBack: 0x2a231d, earIn: 0x7a6252, earRim: 0x161310,
         tailTop: 0x3a3129, tailUnder: 0xa48a66, tailTip: 0x141210, leg: 0xa88a62, paw: 0xb2966c, pants: 0xb89a74, eye: 0x3d2410,
@@ -226,7 +227,7 @@
     chestD: 0.5, ribW: 0.21, shW: 0.18, loinW: 0.15, croupW: 0.165, tuck: 0.07, croupH: 0.98, croupSlope: 0.28, hipD: 0.21,
     neckL: 0.36, neckR: 0.135, neckAng: 0.72,
     headL: 0.4, muzK: 0.47, skullW: 0.3, skullH: 0.31, muzW: 0.14, muzH: 0.29, stop: 0.09, flews: 0.06, cheek: 1.05, headAng: -0.3,
-    ear: { type: "drop", L: 0.45, W: 0.35, tip: 0.25, cup: 0.12, th: 0.028, out: 0.1, fwd: 0, at: 0.18 },
+    ear: { type: "drop", L: 0.5, W: 0.34, tip: 0.25, cup: 0.12, th: 0.028, out: 0.1, fwd: 0, at: 0.18 },
     tail: { type: "otter", L: 0.66, R: 0.058, bush: 1, rest: 0.8, curl: 0.1 },
     leg: { bone: 1.15, paw: 1.05, track: 0.115 },
     fur: { k: 0.3, len: 0.003, tufts: 0.04, ruff: 0, pants: 0.6, tail: 0.6, back: 0, belly: 0.3, cheek: 0, elbow: 0 },
@@ -1146,7 +1147,7 @@
         case "nose": return NOSE; case "nostril": return lin(0x060505); case "tooth": return TOOTH; case "tongue": return TONGUE;
         case "pad": return PAD; case "claw": return CLAW; case "lid": return LID; case "pupil": return PUPIL;
         case "iris": return C.eye != null ? C.eye : lin(0x4a2c14);
-        case "sclera": return lin(0x2a1a12);
+        case "sclera": return lin(0x2a1a12); case "glint": return 0xffffff;
         case "collar": return COLLAR;
         case "gum": return GUM; case "mouth": return MOUTH; case "lip": return LIP;
       }
@@ -1157,17 +1158,18 @@
         case "torso": {
           const backK = sstep(0.05, 0.6, up);
           if (pat === "saddle") {
-            const sadX = sstep(xBack - 0.02 * K, xBack + 0.1 * K, x) * (1 - sstep(xWith + 0.02 * K, xWith + 0.12 * K, x));
-            c = mixHex(base, back, sstep(-0.12, 0.25, up) * sadX);
+            const sadX = sstep(xBack - 0.06 * K, xBack + 0.03 * K, x) * (1 - sstep(xWith + 0.02 * K, xWith + 0.12 * K, x));
+            c = mixHex(base, back, sstep(-0.3, 0.12, up) * sadX);
             if (x > xWith - 0.04 * K) c = mixHex(c, C.cape != null ? C.cape : back, sstep(0.25, 0.65, up) * sstep(xWith - 0.04 * K, xWith + 0.06 * K, x));
             c = mixHex(c, under, sstep(0.25, 0.75, down));
           } else if (pat === "agouti" || pat === "fox") {
             const sadX = sstep(xBack - 0.08 * K, xBack + 0.06 * K, x) * (1 - sstep(xSh + 0.02 * K, xSh + 0.1 * K, x));
             c = mixHex(base, back, backK * (0.35 + 0.65 * sadX));
             if (C.cape != null && x > xWith - 0.1 * K) c = mixHex(c, C.cape, backK * sstep(xWith - 0.1 * K, xWith + 0.02 * K, x) * 0.8);
-            c = mixHex(c, under, sstep(0.2, 0.62, down));
+            // (the haunch keeps its colour outside: pale only between the legs)
+            const seat = sstep(D.hip.x + 0.14 * K, D.hip.x + 0.04 * K, x), gap = sstep(0.075 * K, 0.03 * K, Math.abs(z));
+            c = mixHex(c, under, sstep(0.2, 0.62, down) * lerp(1, gap, seat));
             if (x > xSh - 0.03 * K && C.bib != null) c = mixHex(c, C.bib, sstep(-0.1, -0.55, up) * sstep(xSh - 0.03 * K, xSh + 0.06 * K, x));
-            if (x < D.hip.x + 0.06 * K && down > 0.2) c = mixHex(c, under, 0.7);
           } else {
             c = mixHex(base, back, backK * 0.6);
             c = mixHex(c, under, sstep(0.3, 0.8, down));
@@ -1219,7 +1221,7 @@
         }
         case "jaw": {
           if (aux === 3) return LIP;
-          if (up > 0.55) return t > 0.82 ? GUM : MOUTH;
+          if (up > 0.55) return t > 0.82 ? GUM : mixHex(LIP, MOUTH, sstep(0.25, 0.6, t));
           c = C.chin != null ? C.chin : (C.mask != null && (pat === "masked" || pat === "saddle") ? C.mask : under);
           if (pat === "points") c = C.tan;
           if (C.chest && pat !== "masked") c = mixHex(c, white, C.chest * 0.6);
@@ -1258,12 +1260,12 @@
           const outer = (z >= 0 ? sa : -sa) > 0;
           c = C.leg != null ? C.leg : base;
           if (pat === "saddle") {
-            // the saddle runs down the outside of the thigh and the upper arm
-            const yTop = front ? D.elb.y + 0.04 * K : D.stf.y + 0.02 * K;
-            c = mixHex(c, back, sstep(yTop, yTop + 0.1 * K, y) * (outer ? 0.75 : 0.35));
+            // the saddle runs a little way down the outside of the thigh and the blade
+            const yTop = front ? D.shj.y + 0.06 * K : D.stf.y + 0.1 * K;
+            c = mixHex(c, back, sstep(yTop, yTop + 0.11 * K, y) * (front ? 0.6 : outer ? 1 : 0.3));
           } else if (pat === "agouti" || pat === "fox") {
             c = mixHex(base, c, sstep(front ? D.elb.y + 0.06 * K : D.stf.y + 0.04 * K, front ? D.elb.y - 0.06 * K : D.hock.y + 0.04 * K, y));
-            if (!front && C.pants != null && ca < -0.3 && y > D.hock.y) c = mixHex(c, C.pants, 0.6);
+            if (!front && C.pants != null && y > D.hock.y) c = mixHex(c, C.pants, 0.6 * sstep(-0.1, -0.6, ca) * sstep(D.hip.y - 0.02 * K, D.stf.y + 0.04 * K, y));
           } else if (pat === "points") {
             c = mixHex(base, C.tan, sstep(front ? D.elb.y : D.stf.y, front ? D.wri.y + 0.05 * K : D.hock.y + 0.05 * K, y));
           } else {
@@ -1379,6 +1381,7 @@
     // ---- HEAD: occiput -> cranium -> zygoma -> orbit/brow -> stop -> muzzle
     //      -> nose leather. Keys in head space (u along the axis, v up).
     lay("head", () => headShape(G, D, near, furOf));
+    noseShape(G, D, near);
     jawShape(G, D, near);
     if (near) eyes(G, D, near);
     ears(G, D, near, furOf);
@@ -1386,7 +1389,7 @@
     for (let L = 0; L < 4; L++) { paw(G, D, L, (L % 2 ? 1 : -1) * (L < 2 ? D.zF : D.zH), L % 2 ? 1 : -1, near); lay("leg" + L, () => legShape(G, D, L, near, furOf, tuftK, S_L, stepL)); }
     sew(G, SK, K);
     if (near) collarShape(G, D, near);
-    if (tuftK > 0) LK.tufts(G, { seed: (R.id.length * 131 + 7) | 0, lift: 0.5 });
+    if (tuftK > 0) G.sewn.locks = LK.tufts(G, { seed: (R.id.length * 131 + 7) | 0, lift: 0.24, long: 1.5, thin: 0.8 });
     const radius = Wt * 1.6 + D.tailL * 0.6;
     return { G: G, bs: [0, Wt * 0.55, 0, radius] };
   }
@@ -1408,11 +1411,13 @@
       [stopU + (1 - stopU) * 0.18, 0.16 * mh + 0.012 - R.stop * 0.25, -0.095 * mh, R.muzW * 1.08, { fl: R.flews * 0.8, muz: 1 }],
       [stopU + (1 - stopU) * 0.55, 0.142 * mh - R.stop * 0.2, -0.09 * mh, R.muzW * 1.0, { fl: R.flews, muz: 1 }],
       [stopU + (1 - stopU) * 0.84, 0.128 * mh - R.stop * 0.15, -0.082 * mh, R.muzW * 0.92, { fl: R.flews * 0.85, muz: 1 }],
-      [0.965, 0.118 * mh - R.stop * 0.12, -0.07 * mh, R.muzW * 0.8, { fl: R.flews * 0.5, muz: 1, nose: 1 }],
-      [1.0, 0.1 * mh - R.stop * 0.1, -0.045 * mh, R.muzW * 0.66, { muz: 1, nose: 1 }],
+      [0.955, 0.12 * mh - R.stop * 0.13, -0.074 * mh, R.muzW * 0.84, { fl: R.flews * 0.6, muz: 1 }],
+      [0.99, 0.106 * mh - R.stop * 0.12, -0.056 * mh, R.muzW * 0.7, { fl: R.flews * 0.2, muz: 1 }],
     ];
     // the stop: the forehead steps down to the muzzle top
-    keys[5][1] = lerp(keys[4][1], keys[6][1], 0.42) + 0.0;
+    keys[5][1] = lerp(keys[4][1], keys[6][1], 0.42);
+    // a dog's muzzle is deep to its end, a wild one's draws to a point
+    if (R.kind === "dog") for (let i = 7; i < 11; i++) keys[i][1] += [0.008, 0.016, 0.022, 0.024][i - 7] * mh;
     keys[4][1] = keys[4][1] + R.stop * 0.1;
     const HK = [];
     for (let i = 0; i < keys.length; i++) {
@@ -1420,7 +1425,7 @@
       const vc = (vt + vb) / 2;
       const p = D.hs(u, vc);
       HK.push(Object.assign({ x: p.x, y: p.y, rt: (vt - vb) / 2, rb: (vt - vb) / 2, w: wv, sq: ex.muz ? 0.9 : 1, wts: [HD, 1],
-        eyeD: 0, brow: 0, fl: 0, chk: 0, crest: 0, nose: 0, muz: 0, hu: u }, ex));
+        eyeD: 0, brow: 0, fl: 0, chk: 0, crest: 0, muz: 0, hu: u }, ex));
     }
     const eyeA = D.eyeA, flS = 0.68, flP = Math.log(0.5) / Math.log(flS);
     const eyeR = D.eyeR;
@@ -1447,8 +1452,6 @@
       }
       // the cranial crest (wolves)
       if (Rr.crest && ca > 0.85) u += Rr.crest * 0.012 * hl * Math.pow(ca, 30);
-      // nostrils: two dents on the front-sides of the nose leather
-      if (Rr.nose >= 0.99 && ca > -0.3 && ca < 0.5 && abs(sa) > 0.5 && abs(sa) < 0.95) { u *= 0.96; s *= 0.96; }
       out.u = u; out.s = s; out.f = 0;
     };
     // the colour context: the lip band and palate get their own aux
@@ -1471,17 +1474,19 @@
         return null;
       } : null,
     });
-    // the lip / palate / nose tissues ride the context's aux and tag
-    retag(G, sw0, function (Rr, ca, sa, t) {
-      const a = lipAux(Rr, ca, sa);
-      if (Rr.nose >= 0.5 && t > 0.93) {
-        if (Rr.nose >= 0.99 && ca > -0.3 && ca < 0.5 && abs(sa) > 0.5 && abs(sa) < 0.95) return ["nostril", 0];
-        if (ca > -0.55) return ["nose", 0];
-      }
-      return [null, a];
-    });
+    retag(G, sw0, function (Rr, ca, sa) { return [null, lipAux(Rr, ca, sa)]; });
     D.headKeys = HK;
     return sw0;
+  }
+  // the nose leather: a broad pad on the top front of the muzzle, a nostril
+  // opening forward and out on each side of it
+  function noseShape(G, D, near) {
+    const LK = CBZ.loftKit, R = D.row, hl = D.hl, k = D.headKeys[D.headKeys.length - 1], HD = [BN.head, 1];
+    const w = k.w * 0.74, h = (k.rt + k.rb) * 0.34, v = k.rt * 0.62, up = [D.n.x, D.n.y, 0], fw = [D.u.x, D.u.y, 0];
+    const at = function (u, q, z) { return [k.x + D.u.x * u + D.n.x * q, k.y + D.u.y * u + D.n.y * q, z]; };
+    LK.blob(G, at(0.012 * hl, v, 0), [0.05 * hl, h, w], { fwd: fw, up: up, wts: HD, part: "head", tag: "nose", S: near ? (LEAN ? 8 : 12) : 5, rings: near ? (LEAN ? 2 : 5) : 1 });
+    if (!near) return;
+    for (let s = -1; s <= 1; s += 2) LK.blob(G, at(0.046 * hl, v + h * 0.08, s * w * 0.5), [0.012 * hl, h * 0.36, w * 0.24], { fwd: [D.u.x, D.u.y, s * 0.7], up: up, wts: HD, part: "head", tag: "nostril", S: LEAN ? 4 : 6, rings: LEAN ? 1 : 2 });
   }
   /* SEWN: where two pieces meet both rise to the smooth union of the two, take
      its normal and each other's bones (city/wildlife/beast_kit.js weld): the
@@ -1493,7 +1498,7 @@
       const q = SK[k]; if (!q || !q.sw) continue;
       const sw = q.sw, R = sw.rings.map(function (r, i) { return { c: [r.x, r.y, r.z || 0], U: sw.U[i], Sd: sw.Sd[i], T: sw.T[i], ru: r.rt, rd: r.rb, w: r.w, sk: -(r.keel || 0) * 0.32, wts: r.wts, t: i / (sw.rings.length - 1) }; });
       const V = [], I = [];
-      for (let i = q.i0; i < q.n; i++) { const w = []; for (let j = 0; j < 4; j++) if (G.sw[i * 4 + j] > 0) w.push(G.si[i * 4 + j], G.sw[i * 4 + j]); V.push({ x: G.p[i * 3], y: G.p[i * 3 + 1], z: G.p[i * 3 + 2], wts: w, r: { wts: w }, h: 0 }); }
+      for (let i = q.i0; i < q.n; i++) { const w = []; for (let j = 0; j < 4; j++) if (G.sw[i * 4 + j] > 0) w.push(G.si[i * 4 + j], G.sw[i * 4 + j]); V.push({ x: G.p[i * 3], y: G.p[i * 3 + 1], z: G.p[i * 3 + 2], wts: w, r: { wts: w }, h: 0, fx: G.fu && G.fu[i * 4], fy: G.fu && G.fu[i * 4 + 1], fz: G.fu && G.fu[i * 4 + 2] }); }
       for (let i = q.ix0; i < q.ix1; i++) I.push(G.ix[i] - q.i0);
       L[k] = { R: R, V: V, I: I, q: q, part: k.slice(0, 3) === "leg" ? (k[3] < 2 ? "legF" : "legH") : k };
     }
@@ -1501,14 +1506,22 @@
     const w = function (a, b, k, share) { if (L[a] && L[b]) BK.weld(L[a], L[b], k * K, share == null ? 1 : share); };
     w("torso", "neck", 0.085); w("neck", "head", 0.05, 0.6); w("torso", "tail", 0.035);
     w("torso", "leg0", 0.085, 0.55); w("torso", "leg1", 0.085, 0.55); w("torso", "leg2", 0.09, 0.8); w("torso", "leg3", 0.09, 0.8);
-    const gone = new Set(), both = G.sewn = new Map();
+    const gone = new Set(), both = G.sewn = new Map(), skin = both.skin = [], at = new Map(); both.r = 0.045 * K;
     for (const k in L) {
-      const A = L[k], i0 = A.q.i0; BK.normals(A);
+      BK.normals(L[k]);
+      for (const v of L[k].V) if (v.h) { const h = v.h, nx = lerp(v.nx, v.wn[0], h), ny = lerp(v.ny, v.wn[1], h), nz = lerp(v.nz, v.wn[2], h), l = hypot(nx, ny, nz) || 1; v.nx = nx / l; v.ny = ny / l; v.nz = nz / l; }
+    }
+    BK.settle(Object.keys(L).map(function (k) { return L[k].V; }));
+    for (const k in L) {
+      const A = L[k], i0 = A.q.i0;
       for (let i = 0; i < A.V.length; i++) {
-        const v = A.V[i], n = i0 + i; if (!v.h && !v.in) continue;
+        const v = A.V[i], n = i0 + i; at.set(n, v);
+        if (!v.in && !G.cx[n * 6 + 1] && !G.cx[n * 6 + 5]) skin.push({ x: v.x, y: v.y, z: v.z, i: n, h: v.h });
+        if (!v.h && !v.in) continue;
         G.p[n * 3] = v.x; G.p[n * 3 + 1] = v.y; G.p[n * 3 + 2] = v.z;
         if (v.h) {
-          const h = v.h, nx = lerp(v.nx, v.wn[0], h), ny = lerp(v.ny, v.wn[1], h), nz = lerp(v.nz, v.wn[2], h), l = hypot(nx, ny, nz) || 1; G.normalAt(n, nx / l, ny / l, nz / l);
+          G.normalAt(n, v.nx, v.ny, v.nz);
+          if (G.fu) { G.fu[n * 4] = v.fx; G.fu[n * 4 + 1] = v.fy; G.fu[n * 4 + 2] = v.fz; }
           for (let j = 0; j < 4; j++) { G.si[n * 4 + j] = j * 2 < v.wts.length ? v.wts[j * 2] : 0; G.sw[n * 4 + j] = j * 2 < v.wts.length ? v.wts[j * 2 + 1] : 0; }
         }
         if (v.on && v.h > 0.02) both.set(n, [v.on[0].part, v.on[1], v.on[2], v.on[3], v.h]);      // (and each other's coat)
@@ -1517,7 +1530,7 @@
     }
     const ix = []; for (let i = 0; i < G.ix.length; i += 3) if (!(gone.has(G.ix[i]) && gone.has(G.ix[i + 1]) && gone.has(G.ix[i + 2]))) ix.push(G.ix[i], G.ix[i + 1], G.ix[i + 2]);
     G.ix = ix;
-    if (G.tuftRoots) G.tuftRoots = G.tuftRoots.filter(function (r) { if (gone.has(r.i)) return false; r.x = G.p[r.i * 3]; r.y = G.p[r.i * 3 + 1]; r.z = G.p[r.i * 3 + 2]; return true; });
+    if (G.tuftRoots) G.tuftRoots = G.tuftRoots.filter(function (r) { if (gone.has(r.i)) return false; const v = at.get(r.i); if (v) { r.x = v.x; r.y = v.y; r.z = v.z; r.rx = v.nx; r.ry = v.ny; r.rz = v.nz; } return true; });
   }
   // rewrite the tag / aux of a sweep's ring vertices after the fact
   function retag(G, sw, fn) {
@@ -1532,12 +1545,6 @@
         if (res[0]) G.cx[c + 1] = G.tagId(res[0]);
         if (res[1]) G.cx[c + 5] = res[1];
       }
-    }
-    // the END cap (two rings and the pole, the last vertices the sweep made)
-    // belongs to the nose; the start cap is the back of the skull
-    if (sw.rings[N - 1].nose) {
-      const nid = G.tagId("nose");
-      for (let vi = G.n - (2 * S + 1); vi < G.n; vi++) G.cx[vi * 6 + 1] = nid;
     }
   }
 
@@ -1578,7 +1585,7 @@
           wts:q.j===1 ? [BN.lowerTeeth,1] : q.j===0 ? [BN.upperTeeth,1] : [BN.upperTeeth,1-q.j,BN.lowerTeeth,q.j],
           tag:"oral_"+q.color};
       });
-      LK.sweep(G,keys,{S:sides,n:1,part:"oral",capLen:.3});
+      LK.sweep(G,keys,{S:LEAN && sides > 5 ? sides - 1 : sides,n:1,part:"oral",capLen:.3});
     });
   }
 
@@ -1611,13 +1618,14 @@
       const tP = G.tagId(R.slit ? "iris" : "pupil"), tI = G.tagId("iris"), tS = G.tagId("sclera");
       for (let vi = v0; vi < G.n; vi++) {
         const d = ((G.p[vi * 3] - c[0]) * f[0] + (G.p[vi * 3 + 1] - c[1]) * f[1] + (G.p[vi * 3 + 2] - c[2]) * f[2]) / er;
-        G.cx[vi * 6 + 1] = d > 0.95 ? tP : d > 0.5 ? tI : tS;
+        G.cx[vi * 6 + 1] = d > 0.85 ? tP : d > 0.3 ? tI : tS;
       }
       if (R.slit) {
         // the fox's vertical slit, a thin dark lens on the iris
         const pc = [c[0] + f[0] * er * 0.97, c[1] + f[1] * er * 0.97, c[2] + f[2] * er * 0.97];
         LK.blob(G, pc, [er * 0.08, er * 0.52, er * 0.1], { fwd: f, up: [D.n.x, D.n.y, 0], wts: [HD, 1], part: "eye", tag: "pupil", S: 6, rings: 2 });
       }
+      if (!LEAN) LK.blob(G, [c[0] + f[0] * er * 0.9 + D.n.x * er * 0.42, c[1] + f[1] * er * 0.9 + D.n.y * er * 0.42, c[2] + f[2] * er * 0.9], [er * 0.13, er * 0.13, er * 0.13], { wts: [HD, 1], part: "eye", tag: "glint", S: 4, rings: 1 });
       // the lid: an almond rim round the visible ball, dark skin
       const up = [D.n.x, D.n.y, 0];
       const side = LK.cross3(f, up); LK.norm3(side);
@@ -1634,58 +1642,53 @@
     }
   }
 
-  // ---- ears: a thin cupped shell (thickness, a concave front, a rounded or
-  //      pointed tip); prick stands up and out, rose folds back, drop hangs
+  // ---- ears: a thin cupped shell (thickness, a concave front). Prick: stands
+  //      up and out, the cup open forward and to the side. Rose: up and out
+  //      for half its length, then the tip folds over forward. Drop: out over
+  //      the edge of the skull and down along the cheek, inner side to the head.
   function ears(G, D, near, furOf) {
     const LK = CBZ.loftKit, R = D.row, E = R.ear, hl = D.hl;
-    const L = E.L * hl, bw = E.W * hl * 0.5, th = Math.max(0.004, E.th * hl * 0.5);
+    const L = E.L * hl, bw = E.W * hl * 0.5, th = Math.max(0.004, E.th * hl * 0.5), n = near ? (LEAN ? 7 : 8) : 4;
+    // the skull there (dims() put the ear's base on it): half width, half height, the middle's v
+    const kw = R.skullW * hl * 1.03, kh = 0.205 * hl * (R.skullH / 0.3), kv = 0.1 * hl, a0 = Math.asin(0.55);
     for (let s = -1; s <= 1; s += 2) {
       const bone = s < 0 ? BN.earL : BN.earR;
       const base = { x: D.earPm.x, y: D.earPm.y, z: s * D.earPm.z };
-      // the ear's own frame: `ax` runs base -> tip, `fw` is where the cup faces
-      let path = [], fwds = [];
-      const n = near ? 7 : 4;
-      if (E.type === "prick") {
-        // standing on the vertical at the natural head carriage (a hair back,
-        // or forward by `fwd`), out by `out`; the cup faces forward and out
-        const lean = E.fwd - 0.08, ux = sin(lean), uy = cos(lean);
-        for (let i = 0; i < n; i++) {
-          const t = i / (n - 1);
-          const outA = E.out * (0.6 + 0.4 * t);
-          path.push([base.x + ux * L * t * cos(outA) - 0.02 * L * t * t, base.y + uy * L * t * cos(outA), base.z + s * L * t * sin(outA)]);
-          fwds.push([1, 0.1, s * 0.35]);
-        }
-      } else if (E.type === "rose") {
-        // up a third, then folded back and down along the skull
-        for (let i = 0; i < n; i++) {
-          const t = i / (n - 1), a = t < 0.4 ? 0 : (t - 0.4) / 0.6 * 1.9;
-          const ux = -sin(a) * 0.55, uy = cos(a);
-          const r0 = L * t;
-          path.push([base.x + D.u.x * ux * r0 + D.n.x * uy * r0 * 0.75, base.y + D.u.y * ux * r0 + D.n.y * uy * r0 * 0.75, base.z + s * (0.012 * hl + L * t * sin(E.out) * 0.8)]);
-          fwds.push([D.u.x * cos(a) + D.n.x * sin(a), D.u.y * cos(a) + D.n.y * sin(a), s * 0.5]);
-        }
-      } else {
-        // drop: out over the skull's edge, then down along the cheek
-        for (let i = 0; i < n; i++) {
-          const t = i / (n - 1);
-          const outK = sstep(0, 0.35, t), downK = sstep(0.15, 1, t);
-          path.push([base.x + D.u.x * L * 0.08 * t, base.y + D.n.y * 0.02 * L - downK * L * 0.95 + D.n.y * 0.05 * L * (1 - downK),
-            base.z + s * (0.03 * hl + outK * 0.08 * hl + 0.02 * hl * t)]);
-          fwds.push([0, 0, -s]);     // the inner face lies against the head
+      const path = [], fwds = [];
+      const add = function (u, v, z) { path.push([base.x + D.u.x * u + D.n.x * v, base.y + D.u.y * u + D.n.y * v, base.z + z]); };
+      const face = function (u, v, z) { fwds.push([D.u.x * u + D.n.x * v, D.u.y * u + D.n.y * v, z]); };
+      for (let i = 0; i < n; i++) {
+        const t = i / (n - 1);
+        if (E.type === "prick") {
+          // (upright at the head's natural carriage, a hair back or forward by `fwd`)
+          const lean = E.fwd - 0.08, o = E.out * (0.6 + 0.4 * t);
+          path.push([base.x + (sin(lean) * cos(o) - 0.02 * t) * L * t, base.y + (cos(lean) * cos(o) * t - 0.05) * L, base.z + s * L * t * sin(o)]);
+          fwds.push([0.8, 0.1, s * 0.6]);
+        } else if (E.type === "rose") {
+          const h = L / 24; let u = 0, v = -0.04 * L, z = 0;
+          for (let q = 0; q < t * 24 - 1e-6; q++) { const a = 2.15 * sstep(0.3, 0.85, (q + 0.5) / 24), c = cos(a) * h, d = sin(a) * h; u += 0.62 * d; v += 0.7 * c - 0.55 * d; z += 0.62 * c + 0.45 * d; }
+          add(u, v, s * z);
+          const a = 2.15 * sstep(0.3, 0.85, t); face(0.62 * cos(a) + 0.2, -0.7 * sin(a) - 0.4 * cos(a), s * (0.4 * cos(a) - 0.62 * sin(a)));
+        } else {
+          // round the skull as far as its side, then straight down
+          const arc = 0.9 * (kw + kh) * 0.5 * (HALF - a0), d = L * t, a = a0 + (HALF - a0) * Math.min(1, d / arc), fall = Math.max(0, d - arc), off = 1.02 + 0.07 * sstep(0, 0.3, t);
+          const z = kw * off * sin(a) - D.earPm.z - fall * 0.06, v = kv + kh * off * cos(a) - D.earP.v;
+          path.push([base.x + D.u.x * L * 0.1 * t + D.n.x * v, base.y + D.u.y * L * 0.1 * t + D.n.y * v - fall, base.z + s * z]);
+          fwds.push([0, -cos(a) - 0.001, -s * sin(a)]);
         }
       }
       const K2 = [];
       for (let i = 0; i < n; i++) {
         const t = i / (n - 1), p = path[i];
-        const tipR = E.tip;
-        // breadth: a triangle (prick), a rounded leaf (drop)
-        let wq = E.type === "drop" ? (0.75 + 0.35 * sin(PI * Math.min(1, t * 1.15))) * (1 - sstep(0.75, 1, t) * 0.75) : Math.pow(Math.max(0.02, 1 - t), 0.85) * (1 - tipR * 0.3) + (1 - tipR) * 0.25 * sin(PI * t);
-        if (t > 0.98) wq *= 0.4;
-        K2.push({ x: p[0], y: p[1], z: p[2], rt: th * (1 - t * 0.45), rb: th * (1 - t * 0.45), w: Math.max(th * 1.1, bw * wq), cup: E.cup * (1 - t * 0.5),
-          up: fwds[i], wts: t < 0.12 ? [BN.head, 0.4, bone, 0.6] : [bone, 1], et: t });
+        // breadth: a leaf that keeps its width and rounds in to the point
+        // (prick, rose), a rounded flap (drop)
+        const wq = E.type === "drop" ? (0.72 + 0.34 * sstep(0, 0.45, t)) * sqrt(Math.max(0.05, 1 - Math.pow(sstep(0.5, 1.04, t), 2)))
+          : (0.86 + 0.2 * sin(PI * Math.min(1, t * 1.6))) * Math.pow(Math.max(0, 1 - Math.pow(t, 1.35 + (1 - E.tip) * 1.6)), 0.8) + 0.05 + (1 - E.tip) * 0.1;
+        K2.push({ x: p[0], y: p[1], z: p[2], rt: th * (1 - t * 0.45), rb: th * (1 - t * 0.45), w: Math.max(th * 1.1, bw * wq), cup: E.cup * (1 - t * 0.5) * (E.type === "drop" ? sstep(0, 0.3, t) : 1),
+          up: fwds[i], wts: t < 0.12 ? [BN.head, 0.4, bone, 0.6] : [bone, 1] });
       }
       const prof = function (Rr, ca, sa, out) {
-        out.u = Rr.rt * ca - Rr.cup * Rr.w * 0.45 * (1 - sa * sa);
+        out.u = Rr.rt * ca - Rr.cup * Rr.w * 0.6 * (1 - sa * sa);
         out.s = Rr.w * sa; out.f = 0;
       };
       LK.sweep(G, K2, { S: near ? 10 : 5, n: 1, prof: prof, part: "ear", capA: "pole", capLen: 0.3, capRings: near ? 1 : 0, side: [0, 0, s],
@@ -1911,6 +1914,12 @@
         const c = fn(part, x, y, z, ca, sa, tag, t, aux), b = aux || tag ? null : both.get(i);
         return b ? mixHex(c, fn(b[0], x, y, z, b[1], b[2], "", b[3], 0), b[4]) : c;
       } : fn, sh.bs);
+      const col = g.attributes.color.array;
+      if (both) {
+        CBZ.beastKit.soak(both.skin, col, both.r);
+        // a lock of hair is the colour of the skin it grows from, its tip half the guard hair's
+        for (const q of both.locks || []) for (let j = 0; j < 4; j++) for (let c = 0; c < 3; c++) { const o = (q[0] + j) * 3 + c, k = col[q[1] * 3 + c]; col[o] = j < 3 ? k : lerp(k, col[o], 0.5); }
+      }
       packCanidColor(g);
       _geos.set(key, g);
     }

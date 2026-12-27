@@ -61,7 +61,7 @@
 
   // ---------------------------------------------------------------- registry
   const lots = [];
-  /* rec: { id, stalls: [{ x, z, h, y? }], door: { x, z } | null, cap?, fill?(dn, stall) }
+  /* rec: { id, stalls: [{ x, z, h, y?, model? }], door: { x, z } | null, cap?, fill?(dn, stall) }
      h is the heading the car faces (this game's forward is (sin h, cos h));
      y the deck a stall stands on in a multi-storey (omitted: the ground). */
   function register(rec) {
@@ -128,14 +128,15 @@
   }
   function park(L, s) {
     const hx = s.x + (s.y || 0) * 7.1;                              // (a deck above is another bay)
-    const m = CBZ.cityParkedModelAt ? CBZ.cityParkedModelAt(hx, s.z) : null;   // (vehicles.js: weighted the way cars are owned)
-    if (m && m.livery) return;                                       // a taxi waits on a rank, not in a bay
+    const own = s.model || null;                                     // a bay that is a certain car's (city/buses.js), square in it
+    const m = own || (CBZ.cityParkedModelAt ? CBZ.cityParkedModelAt(hx, s.z) : null);   // (vehicles.js: weighted the way cars are owned)
+    if (!own && m && m.livery) return;                                       // a taxi waits on a rank, not in a bay
     // most drive in nose first; one in seven backed in
-    const h = s.h + (hash(hx, s.z, 0x7c3) < 0.14 ? Math.PI : 0) + (hash(hx, s.z, 0x7c4) - 0.5) * 0.06;
-    const j = (hash(hx, s.z, 0x7c5) - 0.5) * 0.24;                 // a little off the bay's centreline
+    const h = own ? s.h : s.h + (hash(hx, s.z, 0x7c3) < 0.14 ? Math.PI : 0) + (hash(hx, s.z, 0x7c4) - 0.5) * 0.06;
+    const j = own ? 0 : (hash(hx, s.z, 0x7c5) - 0.5) * 0.24;                 // a little off the bay's centreline
     const x = s.x + Math.cos(s.h) * j, z = s.z - Math.sin(s.h) * j;
     let c = null;
-    try { c = CBZ.cityAddParkedCar(x, z, h, m ? { modelName: m.name } : {}); } catch (e) { c = null; }
+    try { c = CBZ.cityAddParkedCar(x, z, h, own ? { model: own, color: own.color } : m ? { modelName: m.name } : {}); } catch (e) { c = null; }
     if (!c) return;
     c._carPark = L.id;
     if (s.y != null && s.y > 0.5) {

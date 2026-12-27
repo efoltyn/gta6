@@ -131,16 +131,7 @@
       return B.geo();
     });
   }
-  function bags() {          // a wall of sandbags, 2.4 m, breast high to a kneeling man
-    return once("bags", function () {
-      const B = CBZ.kerbBake();
-      for (let y = 0; y < 5; y++) for (let i = 0; i < 5 - (y & 1); i++) {
-        const c = (i * 7 + y * 3) % 3;
-        B.sph(0.27, 6, 4, [SAND, 0xa98f60, 0xc4ab7b][c], (i - 2 + (y & 1) * 0.5) * 0.5, 0.12 + y * 0.185, ((i * 5 + y) % 3 - 1) * 0.02, 1.02, 0.42, 0.72);
-      }
-      return B.geo();
-    });
-  }
+  function bags() { return CBZ.propModel("sandbags", { w: 2.4, n: 6, hex: SAND, seed: 3 }); }          // breast high to a kneeling man
   function tin() {           // corrugated sheet on two posts
     return once("tin", function () {
       const B = CBZ.kerbBake();
@@ -149,51 +140,11 @@
       return B.geo();
     });
   }
-  function tyres() {
-    return once("tyres", function () {
-      const B = CBZ.kerbBake();
-      for (let k = 0; k < 4; k++) B.cyl(0.36, 0.36, 0.22, 14, k & 1 ? 0x26241f : 0x1d1c1a, (k % 2) * 0.05, 0.12 + k * 0.225, (k % 3) * 0.03);
-      for (let k = 0; k < 2; k++) B.cyl(0.36, 0.36, 0.22, 14, 0x211f1c, 0.72, 0.12 + k * 0.225, 0.1);
-      return B.geo();
-    });
-  }
-  function drum(hex) {
-    return once("drum" + hex, function () {
-      const B = CBZ.kerbBake();
-      B.cyl(0.29, 0.29, 0.88, 14, hex, 0, 0.44, 0);
-      for (const y of [0.05, 0.3, 0.58, 0.84]) B.cyl(0.302, 0.302, 0.03, 14, 0x3c3a37, 0, y, 0);
-      B.cyl(0.04, 0.04, 0.03, 8, 0x2a2927, 0.16, 0.89, 0.06);
-      return B.geo();
-    });
-  }
-  function jerry() {
-    return once("jerry", function () {
-      const B = CBZ.kerbBake();
-      B.box(0.34, 0.42, 0.16, OLIVE, 0, 0.22, 0); B.box(0.2, 0.04, 0.05, OLIVE, -0.02, 0.47, 0); B.cyl(0.03, 0.03, 0.08, 8, STEEL, 0.12, 0.46, 0);
-      B.box(0.24, 0.26, 0.17, 0x4f5238, 0, 0.2, 0);
-      return B.geo();
-    });
-  }
-  function crate(hex) {
-    return once("crate" + hex, function () {
-      const B = CBZ.kerbBake();
-      B.box(1.1, 0.34, 0.44, hex, 0, 0.18, 0); B.box(1.14, 0.05, 0.48, 0x55492f, 0, 0.36, 0);
-      for (const s of [-1, 1]) { B.box(0.06, 0.36, 0.47, 0x4a3f28, s * 0.38, 0.18, 0); B.box(0.03, 0.05, 0.16, 0xb59a64, s * 0.565, 0.24, 0); }
-      return B.geo();
-    });
-  }
-  function firePit() {
-    return once("fire", function () {
-      const B = CBZ.kerbBake();
-      for (let i = 0; i < 10; i++) { const a = i * PI / 5; B.sph(0.17, 6, 5, [0x7d7466, 0x6b6357, 0x8c8272][i % 3], Math.cos(a) * 0.62, 0.08, Math.sin(a) * 0.62, 1.1, 0.75, 0.9); }
-      B.cyl(0.52, 0.56, 0.05, 14, 0x211c18, 0, 0.03, 0);
-      for (let i = 0; i < 5; i++) { const a = i * 1.257; B.cyl(0.045, 0.05, 0.72, 7, i & 1 ? 0x3a2a1c : 0x241a12, Math.cos(a) * 0.16, 0.2, Math.sin(a) * 0.16, 0.9 * Math.sin(a), 0, -0.9 * Math.cos(a)); }
-      // the pot on its three legs
-      for (let i = 0; i < 3; i++) { const a = i * 2.094 + 0.4; B.cyl(0.018, 0.018, 1.25, 5, 0x3b3936, Math.cos(a) * 0.36, 0.58, Math.sin(a) * 0.36, 0.55 * Math.sin(a), 0, -0.55 * Math.cos(a)); }
-      B.cyl(0.19, 0.15, 0.22, 12, 0x24211f, 0, 0.62, 0);
-      return B.geo();
-    });
-  }
+  function tyres() { return once("tyres", function () { const g = CBZ.propModel("tyres").clone(); g.translate(-0.43, 0, -0.2); return g; }); }
+  function drum(hex) { return CBZ.propModel("drum", { hex: hex, rust: 0.7 }); }
+  function jerry() { return CBZ.propModel("jerry", { hex: OLIVE }); }
+  function crate(hex) { return CBZ.propModel("ammoBox", { hex: hex }); }
+  function firePit() { return CBZ.propModel("campfire", { pot: 1 }); }
   function mast() {          // 13 m of lattice, three guys, a whip and a dipole
     return once("mast", function () {
       const B = CBZ.kerbBake(), H = 13, n = 11;
@@ -483,7 +434,7 @@
     const N = 15, A0 = 0.112, SP = 0.776, RW = 21.3;
     for (let i = 0; i < N; i++) {
       const a = (A0 + SP * (i + 0.5) / N) * 2 * PI, R = RW + (rng() - 0.5) * 0.9, lx = Math.sin(a) * R, lz = Math.cos(a) * R, k = i % 5, g = a + SP * PI / N;
-      if (k === 4) { put(solid, tin(), lx, lz, a - 0.05, { box: [1.1, 0.12, 1.9], tag: "tin" }); const q = turn(lx, lz, a, 2.1, 0); put(solid, tyres(), q[0], q[1], rng() * 6, { box: [0.75, 0.5, 1.0], tag: "tyres" }); const w = turn(lx, lz, a, -2.2, 0.3); put(solid, bags(), w[0], w[1], a, { box: [1.25, 0.24, 1.0], tag: "bags" }); }
+      if (k === 4) { put(solid, tin(), lx, lz, a - 0.05, { box: [1.1, 0.12, 1.9], tag: "tin" }); const q = turn(lx, lz, a, 2.1, 0); put(solid, tyres(), q[0], q[1], rng() * 6, { box: [0.76, 0.89, 0.8], tag: "tyres" }); const w = turn(lx, lz, a, -2.2, 0.3); put(solid, bags(), w[0], w[1], a, { box: [1.25, 0.24, 1.0], tag: "bags" }); }
       else {
         const y = a + (rng() - 0.5) * 0.22, side = i === 7 || i === 13;
         if (side) put(solid, hulk(i & 1), lx, lz, y, { y: 0.88, roll: -HP + 0.06, box: [2.3, 0.75, 1.75], tag: "wreck" });

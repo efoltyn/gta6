@@ -90,7 +90,8 @@
       const svc = flanks.length ? flanks[Math.min(flanks.length - 1, (ctx.hash(0x7e02) * flanks.length) | 0)] : null;
       const others = svc ? flanks.filter((f) => f !== svc) : [];
       const stairF = !onGrid && ST >= 3 && others.length ? others[Math.min(others.length - 1, (ctx.hash(0x7e03) * others.length) | 0)] : null;
-      const side = ctx.hash(0x7e04) < 0.5 ? -1 : 1;
+      // (the end of the wall the tower stands at: never before the shell's back door)
+      const bd = ctx.backDoor, side = bd && svc && bd.s === svc.s && bd.t ? -Math.sign(bd.t) : bd && stairF && bd.s === stairF.s && bd.t ? Math.sign(bd.t) : ctx.hash(0x7e04) < 0.5 ? -1 : 1;
       const SW = svc ? Math.min(3.0, Math.max(2.0, svc.span * 0.2)) : 0;        // pod tower width
       const LW = svc ? Math.min(2.1, Math.max(1.6, svc.span * 0.14)) : 0;       // lift shaft width
       const tSvc = svc ? side * (svc.span / 2 - 0.5 - SW / 2) : 0;

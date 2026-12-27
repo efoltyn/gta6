@@ -3044,7 +3044,7 @@
     const cx = gp.x + o.x * (dApron - 0.5) + t.x * 1.8, cz = gp.z + o.z * (dApron - 0.5) + t.z * 1.8;
     const cap = postCop(cx, cz, o.x, o.z, "prespublic:riotcaptain");
     if (cap) {
-      cap.name = "Riot Captain";
+      cap._rankWord = "Captain"; cap.name = CBZ.cityBadgeName ? CBZ.cityBadgeName(cap) : "Riot Captain";
       cap.nameKnown = true;
       cap._protRole = "captain";
       PROT.captain = cap;
@@ -3610,7 +3610,7 @@
       const o = PROT.pen.out, t = PROT.pen.along, dApron = Math.max(2.0, (PROT.pen.barricadeD || 6.5) - 2.0);
       const cx = gp.x + o.x * (dApron - 0.5) + t.x * 1.8, cz = gp.z + o.z * (dApron - 0.5) + t.z * 1.8;
       const cap = postCop(cx, cz, o.x, o.z, "prespublic:riotcaptain");
-      if (cap) { cap.name = "Riot Captain"; cap.nameKnown = true; cap._protRole = "captain"; PROT.captain = cap; wireCaptain(cap); }
+      if (cap) { cap._rankWord = "Captain"; cap.name = CBZ.cityBadgeName ? CBZ.cityBadgeName(cap) : "Riot Captain"; cap.nameKnown = true; cap._protRole = "captain"; PROT.captain = cap; wireCaptain(cap); }
     }
     if (PROT.mob) {
       // the crowd owns its bodies; this file only decides whether a line stands at the gate
@@ -4172,12 +4172,10 @@
     const L = CBZ.cityCars; if (L) { const i = L.indexOf(c); if (i >= 0) L.splice(i, 1); }
     if (c.group && c.group.parent) c.group.parent.remove(c.group);
   }
-  let _coneGeo = null;
   function cones(grp, pts) {
-    if (!_coneGeo) _coneGeo = new THREE.ConeGeometry(0.17, 0.52, 7);
     for (let i = 0; i < pts.length; i++) {
-      const m = new THREE.Mesh(_coneGeo, cm(0xff6a1a));
-      m.position.set(pts[i][0], (CBZ.floorAt ? CBZ.floorAt(pts[i][0], pts[i][1]) : 0) + 0.26, pts[i][1]);
+      const m = new THREE.Mesh(CBZ.propModel("cone"), CBZ.propMaterial());
+      m.position.set(pts[i][0], CBZ.floorAt ? CBZ.floorAt(pts[i][0], pts[i][1]) : 0, pts[i][1]);
       grp.add(m);
     }
   }

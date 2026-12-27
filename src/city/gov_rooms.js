@@ -447,46 +447,17 @@
      control box and its lamps. The X-ray: a roller bed in and out, the
      tunnel with lead-curtain strips at both mouths, the operator's screen.
      `sd` the line's depth, `lC` the axis; people walk along +d. */
+  // the walk-through arch and the baggage belt are the office kit's
   function detector(K, F, d, l) {
     const P = penAt(F, d, l, F.faceOut, 0);
-    for (const s of [-1, 1]) {
-      const a = s * 0.44;
-      P.box(C.steelD, a, 0, 0, 0.2, 0.03, 0.72);                        // base plate
-      P.box(0xd9dcdf, a, 0.03, 0, 0.11, 2.02, 0.58);                    // the panel
-      P.box(C.steel, a, 0.03, 0.29, 0.13, 2.02, 0.02);                  // its edge trims
-      P.box(C.steel, a, 0.03, -0.29, 0.13, 2.02, 0.02);
-      P.box(0x8f979f, a - s * 0.057, 0.5, 0, 0.004, 1.3, 0.3);          // the coil zone's inner face
-      solid(F, P, a, 0, 0.07, 0.3, 0, 2.05);
-    }
-    P.box(0xd9dcdf, 0, 2.05, 0, 0.99, 0.2, 0.58);                       // header
-    P.box(C.dark, 0, 2.09, -0.292, 0.36, 0.11, 0.008);                  // control face (entry side)
-    glow(K, P, C.green, 1.1, -0.1, 2.145, -0.3, 0.05, 0.03, 0.01);
-    glow(K, P, 0xd43a2a, 0.5, 0.1, 2.145, -0.3, 0.05, 0.03, 0.01);
+    if (CBZ.officeKit) CBZ.officeKit.put(F.h.b.group, "arch", P.wx(0, 0), P.y, P.wz(0, 0), P.yaw + Math.PI);
+    for (const s of [-1, 1]) solid(F, P, s * 0.47, 0, 0.07, 0.3, 0, 2.05);
     P.box(C.rubber, 0, 0, 0, 0.74, 0.006, 0.9);                         // the mat
   }
   function xray(K, F, d, l) {
     const P = penAt(F, d, l, F.faceOut, 0);
-    // frames and roller beds in and out
-    for (const sf of [-1, 1]) {
-      const f = sf * 1.25;
-      for (const a of [-0.3, 0.3]) for (const e of [-0.5, 0.5]) P.box(C.steelD, a, 0, f + e, 0.04, 0.7, 0.04);
-      P.box(C.steelD, 0, 0.66, f, 0.68, 0.05, 1.1);
-      for (let i = 0; i < 9; i++) P.rod(C.chrome, -0.3, 0.74, f - 0.48 + i * 0.12, 0.3, 0.74, f - 0.48 + i * 0.12, 0.024, 6);
-    }
-    // the tunnel: a cabinet on a plinth, the mouth through it, curtain strips
-    P.box(C.steelD, 0, 0, 0, 0.86, 0.12, 1.5);
-    P.box(0xd9dcdf, 0, 0.12, 0, 0.84, 0.58, 1.46);
-    for (const a of [-0.36, 0.36]) P.box(0xd9dcdf, a, 0.7, 0, 0.12, 0.62, 1.46);
-    P.box(0xd9dcdf, 0, 1.24, 0, 0.84, 0.16, 1.46);
-    P.box(C.rubber, 0, 0.7, 0, 0.6, 0.02, 1.48);                         // the belt
-    for (const sf of [-1, 1]) for (let i = 0; i < 6; i++) P.box(0x3a3f45, -0.25 + i * 0.1, 0.78, sf * 0.72, 0.085, 0.46, 0.008);
-    P.box(0x2f6f9e, 0, 1.3, 0, 0.5, 0.012, 0.3);                         // maker's panel on top
-    // the operator's side: a screen on an arm, a keypad shelf
-    P.rod(C.steelD, 0.44, 1.2, 0.3, 0.62, 1.42, 0.3, 0.02, 6);
-    P.box(C.dark, 0.66, 1.3, 0.3, 0.05, 0.3, 0.44);
-    glow(K, P, C.screen, 0.7, 0.632, 1.45, 0.3, 0.008, 0.24, 0.38);
-    P.box(C.steelD, 0.52, 0.98, 0.3, 0.2, 0.03, 0.36);
-    solid(F, P, 0, 0, 0.44, 1.8, 0, 1.4);
+    if (CBZ.officeKit) CBZ.officeKit.put(F.h.b.group, "scanner", P.wx(0, 0), P.y, P.wz(0, 0), P.yaw - Math.PI / 2);   // its belt along f, the operator at +a
+    solid(F, P, 0, 0, 0.44, 1.95, 0, 1.4);
   }
   function screening(K, F, sd, lC, half, anchors) {
     xray(K, F, sd, lC + 3.0);

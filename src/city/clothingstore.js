@@ -78,9 +78,12 @@
   }
   // what a TAILOR stocks: the cut pieces (lookOf's types), not the streetwear
   const TAILORED = { suit: 1, blazer: 1, tie: 1, bowtie: 1, collar: 1, trousers: 1 };
-  function partitionStock(tailor, seed) {
+  function partitionStock(tailor, seed, lot) {
     const e = econ();
-    const list = (e && e.itemsByTag) ? e.itemsByTag("clothing") : [];
+    let list = (e && e.itemsByTag) ? e.itemsByTag("clothing") : [];
+    // (a shop with a trade of its own hangs its own: city/trades.js. A ski shop has no dinner jackets)
+    const trade = lot && CBZ.shopTrade ? CBZ.shopTrade(lot, "clothing") : null;
+    if (trade) { const own = e.stockFor("clothing", lot), L = list.filter(function (it) { return own.indexOf(it.name) >= 0; }); if (L.length >= 6) list = L; }
     const wall = [], jackets = [], tux = [];
     for (let i = 0; i < list.length; i++) {
       const it = list[i];
@@ -625,7 +628,7 @@
       S.cols.push(r);
     };
 
-    const { wall, forms, tux } = partitionStock(S.tailor, h01(cs.cx, cs.cz, "selection"));
+    const { wall, forms, tux } = partitionStock(S.tailor, h01(cs.cx, cs.cz, "selection"), S.lot);
     const darkForms = S.tailor || h01(cs.cx, cs.cz, "formtone") > 0.5;
     const looks = {};
     const lookFor = function (vid) { return looks[vid] || (looks[vid] = lookOf(vid)); };
@@ -1366,7 +1369,8 @@
       if (!b || !b.shop || b.shop.kind !== "clothing" || !b.shopPlan || !b.group || !b.group.parent || isHostDown(L, b)) continue;
       if (Math.hypot(P.pos.x - L.cx, P.pos.z - L.cz) > TOWN_MAKE_R) continue;
       try {
-        const S = newStore({ arena: arena });
+        const trade = CBZ.shopTrade ? CBZ.shopTrade(L) : null, tailor = !!(trade && trade.tailor);
+        const S = newStore({ arena: arena, tailor: tailor, mult: tailor ? 1.4 : 1 });
         frameStore(S, L);
         S.cx = S.cs.cx; S.cz = S.cs.cz; S.built = true;
         STORES.push(S);

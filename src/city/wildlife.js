@@ -334,7 +334,13 @@
     return out;
   }
 
+  // (no herd begins inside the walls of a great house: set down by the nearer side of them)
   function regionPoint(reg, r) {
+    const p = regionPoint0(reg, r), L = CBZ.mansionLand && CBZ.mansionLand(p.x, p.z, 14);
+    if (L) p.x = p.x < (L.minX + L.maxX) / 2 ? L.minX - 16 : L.maxX + 16;
+    return p;
+  }
+  function regionPoint0(reg, r) {
     // a random point comfortably inside a region (rect or circle)
     if (reg.kind === "circle") {
       const a = r() * Math.PI * 2, rad = Math.sqrt(r()) * Math.max(4, reg.r - 14);

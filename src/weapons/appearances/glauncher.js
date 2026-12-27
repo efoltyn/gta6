@@ -41,7 +41,7 @@
 
   // the six-tube cluster's outline: each tube's outer arc between the points
   // where it meets its neighbours (the deep flutes between tubes)
-  function clusterSection() {
+  function clusterSection(n) {
     const d = CH_R * Math.cos(Math.PI / 6), h = Math.sqrt(TUBE_R * TUBE_R - (CH_R * Math.sin(Math.PI / 6)) ** 2);
     const q = d + h;                   // outer meeting point, from the axis
     const pts = [];
@@ -52,22 +52,22 @@
       const m1 = [q * Math.cos(a + Math.PI / 6), q * Math.sin(a + Math.PI / 6)];
       let g0 = Math.atan2(m0[1] - cy, m0[0] - cx), g1 = Math.atan2(m1[1] - cy, m1[0] - cx);
       while (g1 < g0) g1 += Math.PI * 2;
-      for (let s = 0; s < 10; s++) { const gg = g0 + (g1 - g0) * (s / 10); pts.push([cx + TUBE_R * Math.cos(gg), cy + TUBE_R * Math.sin(gg)]); }
+      for (let s = 0; s < n; s++) { const gg = g0 + (g1 - g0) * (s / n); pts.push([cx + TUBE_R * Math.cos(gg), cy + TUBE_R * Math.sin(gg)]); }
     }
     return pts;
   }
-  function chamberHoles() {
+  function chamberHoles(n) {
     const out = [];
     for (let i = 0; i < 6; i++) {
       const a = Math.PI / 2 + i * Math.PI / 3;
-      out.push(arcPts(CH_R * Math.cos(a), CH_R * Math.sin(a), BORE_R, 0, Math.PI * 2 * (15 / 16), 15));
+      out.push(arcPts(CH_R * Math.cos(a), CH_R * Math.sin(a), BORE_R, 0, Math.PI * 2 * ((n - 1) / n), n - 1));
     }
     return out;
   }
 
   CBZ.weaponAppearance.glauncher = function (ctx) {
     const { THREE, cyl, mat } = ctx;
-    const K = CBZ.gunKit(ctx);
+    const K = CBZ.gunKit(ctx, true), LEAN = !K.fine;
     const park = K.fin("parker"), tan = K.fin("mglTan"), rubber = K.fin("rubber"), od = K.fin("odStock");
     const g = new THREE.Group();
 
@@ -83,12 +83,11 @@
     K.prof(g, "mgl.recv", PS([[255, 4], [268, 26], [333, 26], [333, -80], [335, -86], [333, -118], [326, -124],
       [282, -124], [276, -116], [272, -80], [262, -62], [255, -38]]), 50 * S, park,
     { bevel: 2 * S, holes: [PS([[328, -88], [328, -113], [322, -118], [292, -118], [286, -108], [288, -88]])] });
-    K.prof(g, "mgl.trig", PS([[310, -80], [316, -80], [315, -92], [312, -103], [307, -108], [308, -101], [310.5, -92]]),
-      7 * S, K.fin("blued"), { bevel: 0.8 * S });
+    K.pull(g, "mgl.trig", P(314, 0)[0], Yb(-91), Yb(-78), 8 * S, K.fin("blued"), 0.8 * S);
     const R = 20 * Math.PI / 180, gd = 48 * S, gl = 105 * S, gf = P(290, -80);
     const gp = K.grip(gf[0], gf[1], gd, gl, R, { grooves: 3, swellB: 3 * S });
     K.prof(g, "mgl.grip", gp, 32 * S, tan, { bevel: 2.5 * S });
-    const b0 = gp[8], b1 = gp[9];
+    const b0 = gp[gp.length / 2 - 1], b1 = gp[gp.length / 2];
     // the grip's bottom plug: a lip a touch proud of the straps
     const gd0 = [-Math.sin(R), -Math.cos(R)], gn0 = [Math.cos(R), -Math.sin(R)];
     const off = (b, a, n) => [b[0] + gd0[0] * a * S + gn0[0] * n * S, b[1] + gd0[1] * a * S + gn0[1] * n * S];
@@ -96,22 +95,22 @@
 
     // FRAME PLATES + TOP STRAP + RAIL (the cylinder hangs between them)
     const rearPlate = arcPts(0, 0, 66, 110 * Math.PI / 180, 430 * Math.PI / 180, 28).concat([[22.6, 81], [-22.6, 81]]);
-    K.prof(g, "mgl.rplate", MM(rearPlate), 14 * S, park, { axis: "z", bevel: 1.5 * S, y: Yb(CYL_Y), z: Z(338) });
+    K.prof(g, "mgl.rplate", MM(LEAN ? rearPlate.filter(function (p, i) { return i % 2 === 0 || i > 27; }) : rearPlate), 14 * S, park, { axis: "z", bevel: 1.5 * S, y: Yb(CYL_Y), z: Z(338) });
     const frontPlate = arcPts(0, 45, 36, -0.2, Math.PI + 0.2, 14).concat(arcPts(0, 0, 30, Math.PI, Math.PI * 2, 10));
     K.prof(g, "mgl.fplate", MM(frontPlate), 14 * S, park, { axis: "z", bevel: 1.5 * S, y: Yb(CYL_Y), z: Z(489) });
     K.prof(g, "mgl.strap", PS([[268, 26], [496, 26], [496, 36], [268, 36]]), 36 * S, park, { bevel: 1.5 * S });
     const r0 = P(272, 36), r1 = P(494, 36);
-    K.prof(g, "mgl.rail", K.rail(r0[0], r1[0], r0[1], 4 * S, 4 * S, 10 * S), 21 * S, park, { bevel: 0.6 * S });
+    K.prof(g, "mgl.rail", LEAN ? PS([[272, 36], [494, 36], [494, 44], [272, 44]]) : K.rail(r0[0], r1[0], r0[1], 4 * S, 4 * S, 10 * S), 21 * S, park, { bevel: 0.6 * S });
     // axle knob (the cylinder release) on the front plate
     K.prof(g, "mgl.knob", MM(K.ribs(13, 11.5, 12)), 12 * S, K.fin("blued"), { axis: "z", bevel: 0.6 * S, y: Yb(CYL_Y), z: Z(502) });
 
     // THE CYLINDER: six hollow chamber tubes (the deep flutes between them),
     // a 40mm round seated in each
-    K.tag(K.prof(g, "mgl.cyl", MM(clusterSection()), 131 * S, park, { axis: "z", bevel: 0, holes: chamberHoles().map(MM), y: Yb(CYL_Y), z: Z(412.5) }), "part_cylinder");
+    K.tag(K.prof(g, "mgl.cyl", MM(clusterSection(LEAN ? 4 : 10)), 131 * S, park, { axis: "z", bevel: 0, holes: chamberHoles(LEAN ? 8 : 16).map(MM), y: Yb(CYL_Y), z: Z(412.5) }), "part_cylinder");
     const round = LA([[0, 380], [20, 380], [20, 452], [19, 460], [15, 466], [8, 469.5], [0, 470]]);
     for (let i = 0; i < 6; i++) {
       const a = Math.PI / 2 + i * Math.PI / 3;
-      K.tag(K.lathe(g, "mgl.round", round, 10, od, CH_R * Math.cos(a) * S, Yb(CYL_Y + CH_R * Math.sin(a)), 0), "part_cylinder");
+      K.tag(K.lathe(g, "mgl.round", round, 12, i % 2 ? K.fin("brass") : od, CH_R * Math.cos(a) * S, Yb(CYL_Y + CH_R * Math.sin(a)), 0), "part_cylinder");
     }
 
     // BARREL: short, fat, hollow — the 40mm bore reads from the front
@@ -124,7 +123,7 @@
     K.lathe(g, "mgl.band2", LA([[27, 0], [31, 2], [31, 12], [27, 14]].map((p) => [p[0], p[1] + 688])), 20, park, 0, Y0, 0);
     K.prof(g, "mgl.railBlk", PS([[536, -20], [700, -20], [700, -30], [536, -30]]), 24 * S, park, { bevel: 1 * S });
     const u0 = P(538, 0), u1 = P(698, 0);
-    K.prof(g, "mgl.railLo", K.rail(u0[0], u1[0], 0, 4 * S, 4 * S, 10 * S), 21 * S, park, { bevel: 0.6 * S, y: Yb(-30) - 0 * S, rz: Math.PI });
+    K.prof(g, "mgl.railLo", LEAN ? [[u0[0], 0], [u1[0], 0], [u1[0], 8 * S], [u0[0], 8 * S]] : K.rail(u0[0], u1[0], 0, 4 * S, 4 * S, 10 * S), 21 * S, park, { bevel: 0.6 * S, y: Yb(-30) - 0 * S, rz: Math.PI });
 
     // VERTICAL FOREGRIP: rail clamp + a finger-grooved grip, raked like a
     // pistol grip (top forward)
@@ -144,6 +143,42 @@
         MM([[-9, 4], [9, 4], [9, 16], [-9, 16]]), MM([[-9, 21], [9, 21], [9, 30], [-9, 30]]), MM([[-9, 34], [9, 34], [9, 38], [-9, 38]])] });
     K.prof(g, "mgl.post", MM([[-14, 0], [14, 0], [14, 30], [10, 30], [10, 8], [2, 8], [2, 29], [-2, 29], [-2, 8], [-10, 8], [-10, 30], [-14, 30]]),
       8 * S, mat.black, { axis: "z", bevel: 0.4 * S, y: Yb(48.5), z: Z(486) });
+
+    if (K.fine) {
+      const dull = K.fin("edge"), blued = K.fin("blued"), H = function (f, y, r, x, slot) { const p = P(f, y); return [p[0], p[1], r * S, x * S, slot]; };
+      // RECEIVER: the lightening cut pressed in each side, its pins and screws, the crossbolt safety with its marks
+      K.prof(g, "mgl.recvCut", PS([[266, 6], [272, 20], [322, 20], [326, 14], [326, -34], [318, -42], [272, -42], [264, -30]]), 52.4 * S, park, { bevel: 1 * S,
+        holes: [PS([[270, 4], [269, -28], [274, -37], [316, -37], [321, -31], [321, 12], [318, 15], [275, 15]])] });
+      K.heads(g, "mgl", [H(278, 26.5, 2.6, 25), H(326, -72, 3.2, 25), H(284, -76, 3.2, 25), H(330, -104, 2.4, 25), H(262, -44, 2.6, 25, 0.5)], dull);
+      K.lathe(g, "mgl.safety", [[0, -28], [4.2, -28], [4.2, 28], [0, 28]].map(function (p) { return [p[0] * S, p[1] * S]; }), 12, blued, 0, P(300, -66)[1], -P(300, -66)[0], { axis: "y", rz: Math.PI / 2 });
+      K.heads(g, "mgl.red", [H(309, -66, 1.4, 25)], K.fin("redInsert")); K.heads(g, "mgl.white", [H(291, -66, 1.4, 25)], K.fin("whiteDot"));
+      // FRAME: bolts through both plates and the strap, the pawl that turns the cylinder, its release on the left
+      K.heads(g, "mgl.strapScrew", [H(338, 31, 2.8, 18, 0.4), H(489, 31, 2.8, 18, 1.2), H(414, 31, 2.8, 18, 0.9)], dull);
+      const bolt = [[0, 0], [4.4, 0], [4.4, 3], [3.4, 4], [0, 4]].map(function (p) { return [p[0] * S, (p[1] + 496 - F0) * S]; });
+      for (const q of [[-20, 4], [20, 4], [-24, -34], [24, -34], [0, -72]]) K.lathe(g, "mgl.plateBolt", bolt, 6, dull, q[0] * S, Yb(q[1]), 0);
+      K.prof(g, "mgl.release", PS([[336, -8], [354, -10], [358, -18], [348, -24], [336, -22]]), 5 * S, blued, { bevel: 1 * S, x: -31 * S });
+      // each chamber's rim turned proud at the back, where the case head sits
+      for (let i = 0; i < 6; i++) { const a = Math.PI / 2 + i * Math.PI / 3; K.tag(K.lathe(g, "mgl.rim", LA([[23.6, 348], [25, 349], [25, 354], [23.6, 355]]), 18, blued, CH_R * Math.cos(a) * S, Yb(CYL_Y + CH_R * Math.sin(a)), 0), "part_cylinder"); }
+      // GRIPS: cut panels, a screw each; the plates' own finish differs from the steel
+      K.prof(g, "mgl.gripPanel", K.panel(gp, 1, 7, 0.16, 0.84), 33.4 * S, K.fin("stippleTan"), { bevel: 0.7 * S });
+      const vg = K.grip(vf[0], vf[1], (VD - 2 * VB) * S, 112 * S, VR, { grooves: 3, swellB: 1.5 * S });
+      K.prof(g, "mgl.vPanel", K.panel(vg, 1, 7, 0.08, 0.92), 35.2 * S, K.fin("stippleTan"), { bevel: 0.7 * S });
+      const sc = K.gripCentre(gf[0], gf[1], gd, R, 52 * S); K.heads(g, "mgl.gripScrew", [[-sc[2], sc[1], 3.4 * S, 16.4 * S, 0.6]], dull);
+      K.heads(g, "mgl.clampScrew", [H(630, -42, 2.6, 15, 0.7), H(650, -42, 2.6, 15, 1.1)], dull);
+      // STOCK: its ribs, the QD cup, the two screws of the pad, the tube's row of stops
+      K.prof(g, "mgl.stockRibs", [PS([[20, 1], [138, -9], [142, -14], [20, -5]]), PS([[20, -13], [60, -16], [60, -21], [20, -19]]), PS([[20, -27], [60, -29], [60, -34], [20, -33]])], 46 * S, tan, { bevel: 0.8 * S });
+      K.heads(g, "mgl.stockCup", [H(104, -24, 5.2, 22)], blued); K.heads(g, "mgl.stockCup2", [H(104, -24, 3.0, 24.4)], mat.black);
+      K.heads(g, "mgl.padScrew", [H(16, 2, 2.4, 22, 0.8), H(16, -88, 2.4, 22, 0.3)], dull);
+      const stops = []; for (let i = 0; i < 4; i++) stops.push(PS([[166 + i * 20, -36.6], [174 + i * 20, -36.6], [174 + i * 20, -39], [166 + i * 20, -39]]));
+      K.prof(g, "mgl.stops", stops, 8 * S, mat.black, { bevel: 0 });
+      // BARREL: three shallow turned grooves, the bands' screws, a bright worn crown
+      for (const f of [582, 606, 630]) K.lathe(g, "mgl.groove", LA([[27, 0], [27.5, 1], [27.5, 5], [27, 6]].map((p) => [p[0], p[1] + F0])), 24, blued, 0, Y0, Z(f));
+      K.heads(g, "mgl.bandScrew", [H(537, 0, 2.6, 30.4, 0.3), H(695, 0, 2.6, 30.4, 1.0)], dull);
+      K.lathe(g, "mgl.crown", LA([[29.6, 768], [30.4, 769], [30.4, 774], [29.6, 775]]), 24, blued, 0, Y0, 0);
+      // SIGHT: range marks up the ladder's rails, the wings' pin
+      const marks = []; for (let i = 0; i < 6; i++) for (const s of [-1, 1]) marks.push(MM([[s * 10 - 1.4, 6 + i * 6], [s * 10 + 1.4, 6 + i * 6], [s * 10 + 1.4, 6.8 + i * 6], [s * 10 - 1.4, 6.8 + i * 6]]));
+      K.prof(g, "mgl.leafMarks", marks, 3.6 * S, K.fin("whiteDot"), { axis: "z", bevel: 0, y: Yb(52), z: Z(303) });
+    }
 
     // the hand on the fire grip (top centre a few mm down the grip)
     const ax = [-Math.sin(R), -Math.cos(R)], nr = [Math.cos(R), -Math.sin(R)];

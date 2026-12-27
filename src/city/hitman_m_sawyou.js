@@ -108,7 +108,7 @@
      pavement in front of that door. Scored, then one of the best picked by
      the day, and the pick is written in the job's ledger row so a reload
      stands the same two men in front of the same door. */
-  const NO_ROOF = { cityhall: 1, courthouse: 1, federal: 1, dmv: 1, hospital: 1, bank: 1, security: 1, transit: 1, postoffice: 1, airfield: 1 };
+  const NO_ROOF = { cityhall: 1, courthouse: 1, federal: 1, dmv: 1, hospital: 1, bank: 1, security: 1, transit: 1, postoffice: 1, airfield: 1, hotel: 1 };
   const MEET_KINDS = { park: 1, food: 1, bar: 1, club: 1, casino: 1, clothing: 1, pawn: 1, jewelry: 1, eyewear: 1, electronics: 1, pharmacy: 1, barber: 1, gym: 1, transit: 1, realtor: 1, postoffice: 1, hardware: 1, bank: 1, drugs: 1 };
   function roofEyes(l) {
     const b = l.building, hw = b.w / 2 - 1.3, hd = b.d / 2 - 1.3, y = b.h + 1.55;
@@ -311,35 +311,22 @@
     removeNow(p);
   }
 
-  /* the grey case: a box with a handle, in whichever hand holds it */
-  let caseGeo = null, caseMat = null, gripMat = null;
+  /* the case, hanging by its handle from the left fist of whoever has it (entities/character.js handCarry) */
   function buildCase() {
-    if (!caseGeo) {
-      caseGeo = new THREE.BoxGeometry(0.44, 0.31, 0.1); caseGeo._shared = true;
-      caseMat = new THREE.MeshLambertMaterial({ color: 0x7c8187 }); caseMat._shared = true;
-      gripMat = new THREE.MeshLambertMaterial({ color: 0x1b1c1e }); gripMat._shared = true;
-    }
-    const grp = new THREE.Group();
-    const body = new THREE.Mesh(caseGeo, caseMat); body.position.set(0, -0.2, 0); body.castShadow = true; grp.add(body);
-    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.035, 0.03), gripMat); grip.position.set(0, -0.03, 0); grp.add(grip);
-    grp.userData.transient = true;
-    return grp;
+    const c = CBZ.itemCarried ? CBZ.itemCarried("briefcase") : null; if (c) c.userData.transient = true;
+    return c;
   }
+  function caseLetGo(M) { const ch = M.caseWith && M.caseWith.char; if (ch && ch.handCarry && ch.handCarry.obj === M.caseG) CBZ.handCarry(ch, null); M.caseWith = null; }
   function caseTo(M, ped) {
-    const sock = ped && ped.char && ped.char.sockets ? ped.char.sockets.leftHand : null;
-    if (!M.caseG || !sock) return;
-    if (M.caseG.parent) M.caseG.parent.remove(M.caseG);
-    sock.add(M.caseG);
-    M.caseG.position.set(0, 0, 0); M.caseG.rotation.set(0, Math.PI / 2, 0);
-    M.caseWith = ped;
+    if (!M.caseG || !CBZ.handCarry || !ped || !ped.char) return;
+    caseLetGo(M);
+    if (CBZ.handCarry(ped.char, M.caseG, "l")) M.caseWith = ped;
   }
   function caseDrop(M) {
     const c = M.caseG; if (!c || !c.parent) return;
-    const A = arena(); const w = new THREE.Vector3();
-    c.getWorldPosition(w);
-    c.parent.remove(c);
-    if (A && A.root) { A.root.add(c); c.position.set(w.x, groundY(w.x, w.z, w.y) + 0.36, w.z); c.rotation.set(Math.PI / 2, 0, 0.4); }
-    M.caseWith = null;
+    const A = arena(), w = new THREE.Vector3();
+    c.getWorldPosition(w); caseLetGo(M); c.parent.remove(c);
+    if (A && A.root) { c.scale.setScalar(1); A.root.add(c); c.position.set(w.x, groundY(w.x, w.z, w.y) + 0.06, w.z); c.rotation.set(0, 0.4, Math.PI / 2, "YXZ"); }     // on its side
   }
   function blade(ped) {
     const sock = ped && ped.char && ped.char.sockets ? ped.char.sockets.rightHand : null;
@@ -626,7 +613,7 @@
   function end(M, hard) {
     if (LIVE && LIVE.M === M) LIVE = null;
     if (M.ride && M.ride.cancel) { try { M.ride.cancel(); } catch (e) {} }
-    if (M.caseG) { if (M.caseG.parent) M.caseG.parent.remove(M.caseG); M.caseG = null; }
+    if (M.caseG) { caseLetGo(M); if (M.caseG.parent) M.caseG.parent.remove(M.caseG); M.caseG = null; }
     release(M.mark, hard); release(M.buyer, hard);
   }
   // the buyer is nobody: when it goes wrong he takes the case and runs

@@ -5,8 +5,7 @@
                                   tied to them
      F.havens()                  [{ town, name, x, z, piers: [{ x, z, dx, dz, len, w }], quay, sea }]: where a boat can lie, in the
                                   world's metres; a pier runs from its foot (x, z) out along (dx, dz); sea: open water before it
-     F.lighthouse(A, town, at)    stands with the town, seen from far off; its
-                                  beam goes round after dark                     */
+     (its lighthouse: sites_shore.js)                                             */
 (function(C){
   "use strict";
   const F=C&&C.frontier;
@@ -114,8 +113,7 @@
     function post(t,light){
       K.box("white",x(t),.95,z(t),.09,1.1,.09);
       if(!light)return;
-      K.box("steel",x(t),2.4,z(t),.08,2.6,.08);
-      K.box("lampOn",x(t),3.78,z(t),.26,.26,.26);
+      F.stand(K,"pierLamp",{h:3.5,hex:0x9b988c},x(t),.4,z(t));K.box("lampOn",x(t),3.715,z(t),.14,.21,.14);
       F.lightAt?.(A,X+x(t),4.2,Z+z(t),0);
     }
     function rail(a,b){
@@ -149,14 +147,13 @@
     };};
     // ---- the quay: a coping of dressed stone where the ground stops, its wall going down, bollards, ladders, tyres
     const rim=D.beach||D.port?[]:F.rim(lay).map(p=>[p[0]-x0,p[1]-z0]);
-    let run=0;
     for(let i=0;i+1<rim.length;i++){
       if(tired()){yield;tired(true);}
       const [ax,az]=rim[i],[cx,cz]=rim[i+1],L=Math.hypot(cx-ax,cz-az),ry=Math.atan2(-(cz-az),cx-ax),mx=(ax+cx)/2,mz=(az+cz)/2,T=thing(mx,mz,ry,0);
       T.box("stone",0,.09,0,L+.05,.3,1.25);T.box("stoneB",0,-1.75,.5,L+.05,3.4,.35);K.plat(mx-L/2,mx+L/2,mz-.625,mz+.625,.24,ry);                       // (+z is the water: the street goes round it clockwise)
-      run+=L;if(i%4===1){T.cyl("iron",0,.45,.1,.15,.5,12);T.cyl("iron",0,.7,.1,.22,.09,12);}
-      if(i%6===3){for(const s of [-.2,.2])T.box("iron",s,-1.1,.72,.05,2.7,.05);for(let k=0;k<7;k++)T.box("iron",0,-.05-k*.36,.72,.4,.04,.04);}
-      if(i%3===0)T.ring("tyre",.3,-.42,.78,.36,.13,0,0);
+      if(i%4===1){const c=Math.cos(ry),q=Math.sin(ry),bx=mx+.1*q,bz=mz+.1*c;F.stand(K,"quayBollard",i%8===1?{rope:1}:null,bx,.24,bz,ry);K.solid(bx-.28,bx+.28,bz-.28,bz+.28,.24,.86);}
+      if(i%6===3){for(const s of [-.2,.2]){T.cyl("iron",s,-1.1,.76,.022,2.9,7);T.box("iron",s,.2,.62,.05,.02,.3);}for(let k=0;k<9;k++)T.cyl("iron",0,.1-k*.3,.76,.014,.4,6,0,Math.PI/2);}
+      if(i%3===0){const c=Math.cos(ry),q=Math.sin(ry),a=.3,b=.71;F.stand(K,"oneTyre",null,mx+a*c+b*q,-.42,mz-a*q+b*c,ry,Math.PI/2);T.cyl("rope",a,-.02,.74,.014,.5,5);}
     }
     if(D.kerbs)yield* kerbs(K,lay,x0,z0,tired);
     // ---- out of the water for the winter: on blocks and shored up, the ladder still against her
@@ -188,8 +185,8 @@
           K.cyl("tideweed",x,-.5,z,.165,.2,.5,9);for(let j=0;j<4;j++){const h=H(x*7+j,z*5,0xc1),a=h*19;K.cyl("mussel",x+Math.sin(a)*.07,-.85-j*.32-h*.2,z+Math.cos(a)*.07,.15+.05*h,.17+.04*h,.3,7);}K.solid(x-.17,x+.17,z-.17,z+.17,top,up?1.2:top+.02);}}
       const xa=px+dx*-1,xb=px+dx*len,za=pz+dz*-1,zb=pz+dz*len;K.plat(Math.min(xa,xb)-(dx?0:w/2),Math.max(xa,xb)+(dx?0:w/2),Math.min(za,zb)-(dz?0:w/2),Math.max(za,zb)+(dz?0:w/2),top);
       K.box("joist",px+dx*-.7,.14,pz+dz*-.7,dx?1.1:w,.28,dz?1.1:w);
-      for(const t of [len*.35,len*.8]){if(!clear(1,t))continue;K.box("fishbox",px+dx*t+(dz?w/2-.5:0),top+.17,pz+dz*t+(dx?w/2-.5:0),.75,.34,.5);}
-      F.lightAt?.(A,x0+px+dx*(len-2),4.2,z0+pz+dz*(len-2),0);K.cyl("pile",px+dx*(len-1.2)+(dz?1.3:0),2.4,pz+dz*(len-1.2)+(dx?1.3:0),.07,.08,4.2,8);K.box("lampOn",px+dx*(len-1.2)+(dz?1.3:0),4.4,pz+dz*(len-1.2)+(dx?1.3:0),.28,.26,.28);
+      for(const t of [len*.35,len*.8]){if(!clear(1,t))continue;const x=px+dx*t+(dz?w/2-.42:0),z=pz+dz*t+(dx?w/2-.42:0),k=t>len*.5;F.stand(K,k?"ropeCoil":"fishboxes",k?null:{n:i},x,top,z,dz?Math.PI/2:0);if(!k)K.solid(x-(dz?.3:1.3),x+(dz?.3:1.3),z-(dx?.3:1.3),z+(dx?.3:1.3),top,top+.6);}
+      F.lightAt?.(A,x0+px+dx*(len-2),4.2,z0+pz+dz*(len-2),0);{const x=px+dx*(len-1.2)+(dz?1.3:0),z=pz+dz*(len-1.2)+(dx?1.3:0);F.stand(K,"pierLamp",{h:4.1},x,top,z);K.box("lampOn",x,top+3.915,z,.14,.21,.14);}
     }
     // a pleasure pier: a rail and a string of lamps down both sides
     for(const [i,q] of (D.piers||[]).entries())if(q[5]&&q[5]<20)for(const s of [-1,1]){
@@ -202,27 +199,6 @@
     }
   };
   F.harbourPaints=L=>({stone:L.conc(0x9a968b),kerbA:L.paint(0x8d8a81),kerbB:L.paint(0x77756e),stoneB:L.conc(0x6d6a62),iron:L.paint(0x26282b),pile:L.paint(0x4c4034),rope:L.paint(0xa3916c),tideweed:L.paint(0x3d4a22),mussel:L.paint(0x23262c),hullA:L.paint(0x27506a),hullB:L.paint(0x7d2f28),hullC:L.paint(0x2f5a47),deck:L.paint(0x7a6a55),wood:L.paint(0x7a5c3d),netA:L.paint(0x2c5a52),netB:L.paint(0x3c6b7a),float:L.paint(0xc95f22),fishbox:L.paint(0x3f7f93)});
-  const BEAMS=[];
-  F.lighthouse=(A,town,at)=>{
-    const O=C.outskirts;if(!O?.Frame)return;
-    const L=O.mats(),K=new O.Frame(A.root,town.x+at.x,0,town.z+at.z,0),R=y=>3.1-1.05*y/21;
-    K.cyl("rock",0,.5,0,4.4,5.2,1.2,18);for(let i=0;i<7;i++){const y=1+i*3;K.cyl(i%2?"red":"white",0,y+1.5,0,R(y+3),R(y),3,24);}
-    for(let i=0;i<4;i++)K.box("dark",0,4.2+i*4.6,R(4.2+i*4.6)-.03,.5,.85,.14);K.box("red",0,2.1,R(2)+.02,1.0,2.1,.12);
-    K.cyl("dark",0,22.1,0,3.0,2.6,.26,24);for(let i=0;i<16;i++){const a=i/16*6.2832;K.rod("dark",Math.cos(a)*2.85,22.2,Math.sin(a)*2.85,Math.cos(a)*2.85,23.2,Math.sin(a)*2.85,.03,5);}K.cyl("dark",0,23.2,0,2.88,2.88,.05,24);
-    K.cyl("lantern",0,23.6,0,1.35,1.35,2.5,12,0,0,true);for(let i=0;i<12;i++){const a=i/12*6.2832;K.rod("dark",Math.cos(a)*1.38,22.3,Math.sin(a)*1.38,Math.cos(a)*1.38,24.9,Math.sin(a)*1.38,.04,5);}K.cyl("lampOn",0,23.6,0,.42,.42,1.3,10);K.cyl("red",0,25.6,0,.12,1.75,1.5,16);K.cyl("dark",0,26.6,0,.05,.05,1.2,6);
-    // the keeper's house beside it
-    K.box("white",7.4,1.7,1.5,6,3.4,5);const g=new THREE.CylinderGeometry(.01,3.1,2,4,1);g.rotateY(Math.PI/4);g.scale(1.42,1,1.2);g.translate(7.4,4.4,1.5);K.put("roof",g);K.box("dark",7.4,1.1,4.02,1,2.1,.06);for(const s of [-1,1])K.box("lampDim",7.4+s*1.9,1.9,4.02,.9,1,.05);K.box("stoneB",9.4,5.1,1.5,.6,1.5,.6);
-    K.solid(-3.2,3.2,-3.2,3.2,0,24);K.solid(4.4,10.4,-1,4,0,3.6);
-    K.finish({rock:L.conc(0x6a665d),white:L.paint(0xd9d6cc),red:L.paint(0x9c3327),dark:L.paint(0x25272a),lantern:L.glass(),lampOn:L.glow(0xffe6b0,1.4),lampDim:L.glow(0xffcf8a,.35),roof:L.paint(0x4a4e52),stoneB:L.conc(0x7a4638)},{lantern:false});
-    F.lightAt?.(A,town.x+at.x+5,4.6,town.z+at.z+6,0);
-    const b=new THREE.Group();b.position.set(town.x+at.x,23.6,town.z+at.z);b.name="lighthouse beam";b.userData.dynamic=true;b.visible=false;
-    const mat=new THREE.MeshBasicMaterial({color:0xfff0cc,transparent:true,opacity:.0,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,fog:false});
-    for(const s of [0,Math.PI]){const c=new THREE.CylinderGeometry(9,.5,170,14,1,true);c.rotateX(Math.PI/2);c.translate(0,0,85);c.rotateY(s);const m=new THREE.Mesh(c,mat);m.frustumCulled=false;b.add(m);}
-    A.root.add(b);BEAMS.push({b,mat,A});
-  };
-  C.onUpdate&&C.onUpdate(41.95,dt=>{
-    const n=C.nightAmount||0;for(const q of BEAMS){const on=n>.15&&C.city?.arena===q.A;if(q.b.visible!==on)q.b.visible=on;if(on){q.b.rotation.y+=dt*.52;q.mat.opacity=.055*Math.min(1,n*1.3);}}
-  });
   /* WHERE A BOAT OF YOURS LIES. There was no marina in this country, so one bought on the phone came
      to the world's middle: a yacht on the highway south of Juniper, paid for. Now: alongside a pier of
      Cape Harbor or Lantern Key, where one steps in off the planks; what is too long for a pier lies at

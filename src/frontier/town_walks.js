@@ -40,7 +40,7 @@
      before it; a place in the open is empty but for its hour. busy(h) gives what stands there then:
        kind  QUEUE, CHAT, SMOKE, BROWSE, BUS (city/streetlife.js)    n  how many    kids  how many of them children
        pull  people come here from the other streets                then  "in" or "home" when it is over     */
-  const HOURS={food:[6.5,21.5],bar:[11,2],casino:[16,4],bank:[9,16],clothing:[9,19],electronics:[9,19],jewelry:[10,18],hardware:[7,18],pawn:[9.5,18],guns:[9.5,18],barber:[9,18],pharmacy:[8,20],chop:[7.5,18],carlot:[9,18],realtor:[9,17],eyewear:[9,18],gym:[6,22]};
+  const HOURS={food:[6.5,21.5],store:[7,21],bar:[11,2],casino:[16,4],bank:[9,16],clothing:[9,19],electronics:[9,19],jewelry:[10,18],hardware:[7,18],pawn:[9.5,18],guns:[9.5,18],barber:[9,18],pharmacy:[8,20],chop:[7.5,18],carlot:[9,18],realtor:[9,17],eyewear:[9,18],gym:[6,22]};
   const at=L=>h=>{for(const [a,b,kind,n,o] of L)if(h>=a&&h<b)return Object.assign({kind,n,pull:true},o);return null;};
   const BUSY={bank:at([[8.8,9.6,"QUEUE",4],[12,13.3,"QUEUE",4]]),bar:at([[17,19,"CHAT",3],[19,24,"SMOKE",3],[0,1.6,"SMOKE",3]])};
   const OWN={

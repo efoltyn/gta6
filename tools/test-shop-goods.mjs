@@ -57,7 +57,7 @@ for (const [index,kind] of ["food","store","pharmacy","hardware"].entries()){
   if(index<2){
     const pickup=C.verbs.pickup;
     C.verbs.pickup=(actor,obj,o)=>{o.onTaken();o.onDone();};
-    for(const name of ["Dog Food","Fresh Meat"]){
+    for(const name of index?["Dog Food","Fresh Meat"]:["Soda","Water"]){          // (a kitchen sells no dog food)
       const sl=p.slots.find(s=>s.name===name);
       assert.ok(sl,name);
       const l0=sl.left,c0=E.count(name),cash=money();

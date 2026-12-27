@@ -54,6 +54,8 @@ async function bake() {
         const pb = document.getElementById('playBtn'); if (pb) pb.click(); } return false; })()`;
     if (!await rig.wait(PLAY, 900000, 500)) throw new Error("the city never started");
     await rig.wait("!(CBZ.bootMeter && CBZ.bootMeter.active())", 300000, 300);
+    // the city itself need not be drawn: on a software renderer it left the studio one picture a second
+    await rig.evl("CBZ.renderer && (CBZ.renderer.render = function () {}), 1");
     const asked = await rig.evl(`(() => {
       if (CBZ.deviceClass === "phone") throw new Error("booted as a phone: the studio is off there");
       let n = 0;
@@ -68,11 +70,12 @@ async function bake() {
     })()`);
     console.log("asked the studio for " + asked + " faces");
     // the studio photographs one per idle slice; wait until its queue is empty and stays empty
-    let still = 0;
+    let still = 0, said = 0;
     const until = Date.now() + 15 * 60000;
     while (still < 4 && Date.now() < until) {
       await new Promise((r) => setTimeout(r, 500));
-      still = (await rig.evl("CBZ.iconStudio.pending()")) === 0 ? still + 1 : 0;
+      const left = await rig.evl("CBZ.iconStudio.pending()"); still = left === 0 ? still + 1 : 0;
+      if (Date.now() - said > 20000) { said = Date.now(); console.log(left + " to go"); }
     }
     if (still < 4) throw new Error("the studio never finished its queue");
     // each photograph (a blob URL in the page) re-encoded as WebP, base64

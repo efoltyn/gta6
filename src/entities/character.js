@@ -8026,8 +8026,8 @@
        CBZ.human.phoneSeat(rig, prop, {arm, scale})  the handset in that palm
      The handset's convention (city/phone.js, city/peds.js): long axis +Y,
      glass +Z. Seated: long axis up the hand toward the wrist, glass out of
-     the palm, back in the cupped fingers (fpHands "hold034"). */
-  const PHONE_POSE = "hold034";
+     the palm, back in the cupped fingers (fpHands "hold34"). */
+  const PHONE_POSE = "hold34";
   const _phS = new THREE.Vector3(), _phE = new THREE.Vector3(), _phW = new THREE.Vector3(), _phF = new THREE.Vector3();
   const _phN = new THREE.Vector3(), _phV = new THREE.Vector3(), _phX = new THREE.Vector3(), _phY = new THREE.Vector3(), _phZ = new THREE.Vector3();
   const _phM = new THREE.Matrix4(), _phQ = new THREE.Quaternion(), _phBQ = new THREE.Quaternion(), _phLQ = new THREE.Quaternion();
