@@ -10062,9 +10062,8 @@
      "flat"). One building in three of them stands empty. */
   function furnishApartmentFloorBody(b, baseY) {
     const Y = baseY || 0, k = roomKit(b, baseY), lv = Math.round(Y / (b.FH || FH));
-    // what the street sees of it until then: a floor, and a light against the slab
+    // what the street sees of it until then: a light against the slab
     b.lbox((k.xLo + k.xHi) / 2, Y + (b.FH || FH) - 0.205, 0, 1.8, 0.01, 0.5, 0xffd9a0, { emissive: 0xffd9a0, ei: 0.4, cast: false });
-    b.lbox((k.xLo + k.xHi) / 2, Y + 0.02, 0, Math.max(1, k.xHi - k.xLo), 0.04, k.zHi - k.zLo, 0x33373f, { cast: false });
     if (!CBZ.fitoutDeclare) return;
     CBZ.fitoutDeclare(b, Y, "flat", CBZ.interiorFloorRoom ? CBZ.interiorFloorRoom(b, lv) : null, { vacant: CBZ.hash01(b.ox || 0, b.oz || 0, 0x0A97) < 0.34 });
     if (CBZ.fitoutSmallDoors) CBZ.fitoutSmallDoors(b, lv, Y);

@@ -88,7 +88,7 @@
     const D = F.D, W = F.W, tLo = F.tLo, tHi = F.tHi;
     if (!(D > 2.4 && W > 2.2)) return null;
     const hx = (U.x0 + U.x1) * 0.5, hz = (U.z0 + U.z1) * 0.5;
-    let tenant = tenantOf(H(hx * 3.7, hz * 2.3 + (U.floor | 0) * 1.9, 0x7E4A));
+    let tenant = U.tenant || tenantOf(H(hx * 3.7, hz * 2.3 + (U.floor | 0) * 1.9, 0x7E4A));
     // a half-let block (U.unlet: the share of its flats standing empty)
     if (U.unlet && H(hx * 1.31 + 3, hz * 0.77 - (U.n | 0), 0x7E4B) < U.unlet) tenant = "vacant";
     // A GUEST ROOM (U.hotel: a lodge's or a hotel's floor of rooms) is made up
@@ -840,7 +840,7 @@
     const box = function (R) { const a = F.P(R.d0, R.t0), c = F.P(R.d1, R.t1); return { x0: Math.min(a.x, c.x), x1: Math.max(a.x, c.x), z0: Math.min(a.z, c.z), z1: Math.max(a.z, c.z) }; };
     const i = span(I), h = span(S), T = 0.16; h.d0 = Math.max(h.d0, i.d0); h.t0 = Math.max(h.t0, i.t0); h.t1 = Math.min(h.t1, i.t1);
     const out = { F: F, I: i, S: h, box: box, units: [], hall: { d0: h.d1, d1: Math.max(span(K).d1, h.d1 + 1.3), t0: i.t0, t1: i.t1 } }, mid = function (a, c) { return Math.max(a + 0.75, Math.min(c - 0.75, 0)); };
-    const unit = function (R, d, t, k, n) { const p = F.P(d, t); out.units.push(Object.assign(box(R), { id: "s" + rect.floor + "." + n, n: n, floor: rect.floor, y: rect.y, door: { x: p.x, z: p.z }, inX: inX * k, inZ: inZ * k, alongX: alongX, R: R })); };
+    const unit = function (R, d, t, k, n) { const p = F.P(d, t); out.units.push(Object.assign(box(R), { id: "s" + rect.floor + "." + n, n: n, floor: rect.floor, y: rect.y, door: { x: p.x, z: p.z }, inX: inX * k, inZ: inZ * k, alongX: alongX, R: R, tenant: ["tidy", "elder", "family", "tidy"][(rect.floor + n) % 4] })); };
     if (!rect.floor) { out.hall.d1 = i.d1; return out; }      // (on the street it is the way in)
     if (i.d1 - out.hall.d1 - T > 2.6) unit({ d0: out.hall.d1 + T, d1: i.d1, t0: i.t0, t1: i.t1 }, out.hall.d1 + T, mid(i.t0, i.t1), 1, 1); else out.hall.d1 = i.d1;
     [[i.t0, h.t0 - T], [h.t1 + T, i.t1]].forEach(function (q, n) { if (q[1] - q[0] > 2.3 && h.d1 - T - i.d0 > 2.6) unit({ d0: i.d0, d1: h.d1 - T, t0: q[0], t1: q[1] }, h.d1 - T, (q[0] + q[1]) / 2, -1, 2 + n); });
