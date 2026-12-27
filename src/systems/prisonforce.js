@@ -118,12 +118,19 @@
   }
   /* One frame of spray from `noz` along `dir`: everybody whose eyes are in
      the cone, as far along as the stream has got, with nothing in between. */
-  const R = { by: null, noz: null, dir: null, far: 0, dt: 0 };
+  const R = { by: null, noz: null, dir: null, far: 0, stop: 0, dt: 0 };
+  // the first head it runs into: nobody behind that one gets any
+  function stops(a) {
+    if (!a || a === R.by || a.dead || a.escaped) return;
+    const p = posOf(a), noz = R.noz; if (!p || Math.abs(p.x - noz.x) > RANGE || Math.abs(p.z - noz.z) > RANGE || !eyes(a, _a)) return;
+    _b.copy(_a).sub(noz); const al = _b.dot(R.dir); if (al < 0.25 || al >= R.stop) return;
+    if (_b.lengthSq() - al * al < 0.026) R.stop = al;
+  }
   function touch(a) {
     if (!a || a === R.by || a.dead || a.escaped) return;
     const p = posOf(a), noz = R.noz; if (!p || Math.abs(p.x - noz.x) > RANGE + 1 || Math.abs(p.z - noz.z) > RANGE + 1) return;
     if (!eyes(a, _a)) return;
-    _b.copy(_a).sub(noz); const al = _b.dot(R.dir); if (al < 0.25 || al > R.far) return;
+    _b.copy(_a).sub(noz); const al = _b.dot(R.dir); if (al < 0.25 || al > R.far || al > R.stop + 0.35) return;
     const off = Math.sqrt(Math.max(0, _b.lengthSq() - al * al)), w = 0.13 + al * 0.075; if (off > w) return;
     const V = CBZ.verbs; if (V && V.lineBlocked && V.lineBlocked(noz.x, (p.y || 0) + 0.1, noz.z, p.x, p.z)) return;
     // (turned away, it is his neck that gets it)
@@ -135,6 +142,7 @@
   function reach(by, noz, dir, far, dt) {
     R.by = by; R.noz = noz; R.dir = dir; R.far = far; R.dt = dt;
     const G = CBZ.guards || [], L = CBZ.npcs || [];
+    R.stop = far; for (let i = 0; i < L.length; i++) stops(L[i]); for (let i = 0; i < G.length; i++) stops(G[i]); if (CBZ.player && !CBZ.player.dead) stops(CBZ.player);
     for (let i = 0; i < L.length; i++) touch(L[i]);
     for (let i = 0; i < G.length; i++) touch(G[i]);
     if (CBZ.player && !CBZ.player.dead) touch(CBZ.player);

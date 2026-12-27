@@ -197,16 +197,20 @@
     if (desk) { add("log", w.log * 1.6, DESK.log); if (!deskMug) add("mug", w.coffee * 1.8, DESK.mug); } else add("log2", w.log * 0.6);
     if (w.lean) { const W = wallNear(g, 3.2); if (W) add("lean", w.lean, W); }
     if (w.door) { const c = lockNear(g, 7); if (c) add("door", w.door, c); }
-    if (w.talk) { const o = nearest(p.x, p.z, 11, (q) => q !== g && free(q) && !q._post && Math.abs((q.group.position.y || 0) - (p.y || 0)) < 1); if (o) add("talk", w.talk * 1.6, o); }
+    if (w.talk && clock() - talkAt > 16 && clock() - (g._talkAt || -999) > 110) { const o = nearest(p.x, p.z, 11, (q) => q !== g && free(q) && !q._post && clock() - (q._talkAt || -999) > 60 && Math.abs((q.group.position.y || 0) - (p.y || 0)) < 1); if (o) add("talk", w.talk * 1.6, o); }
     let sum = 0; for (const q of opts) sum += q[1];
     let r = Math.random() * sum, c = opts[0]; for (const q of opts) { r -= q[1]; if (r <= 0) { c = q; break; } }
     const secs = (5 + Math.random() * 5) * T.linger;
     if (c[0] === "talk") {
-      const a = begin(g, "talk", { with: c[2], secs: 12, lines: pick(TALK), first: true });
+      talkAt = g._talkAt = c[2]._talkAt = clock();
+      const a = begin(g, "talk", { with: c[2], secs: 12, lines: chat(), first: true });
       const o = begin(c[2], "talk", { with: g, secs: 12, lines: a.lines, first: false }); o.wait = true; return a;
     }
     return begin(g, c[0], { secs: secs, d: c[2], x: c[2] && c[2].sx, z: c[2] && c[2].sz });
   }
+  // (nobody says what the last lot said)
+  let talkAt = -99, talkN = (Math.random() * 97) | 0;
+  function chat() { talkN += 5; return TALK[talkN % TALK.length]; }
   const _o3 = new V3();
   // his eyes while he stands: you if he sees you, else slowly along whatever is in front of him
   function watch(g, S) {
@@ -246,7 +250,7 @@
       }
       stand(g, dt); face(g, op.x, op.z, 0.002, dt); if (d < 5) CBZ.guardLookAt(g, op.x, op.z);
       if (S.ph === 1 && S.first && S.t > 0.5) { S.ph = 2; say(g, S.lines[0], 1.9, false); later(2.1, function () { if (o._post && o._post.with === g && able(o)) say(o, S.lines[1], 1.9, false); }); }
-      if (S.first && S.ph === 2 && S.t > 5.4) { S.ph = 3; if (Math.random() < 0.6) { const L = pick(TALK); say(o, L[0], 1.8, false); later(2.0, function () { if (g._post === S && able(g)) say(g, L[1], 1.8, false); }); } }
+      if (S.first && S.ph === 2 && S.t > 5.4) { S.ph = 3; if (Math.random() < 0.6) { const L = chat(); say(o, L[0], 1.8, false); later(2.0, function () { if (g._post === S && able(g)) say(g, L[1], 1.8, false); }); } }
       return S.t < 6 + 4 * temper(g).linger;
     }
     if (S.kind === "door") {
@@ -381,7 +385,7 @@
   function relieve(a, b) {
     endPost(a); endPost(b);
     const J = { ph: 0, t: 0, walk: 0, lines: pick(RELIEF), a: a, b: b, done: false };
-    const mk = (me, him, giver) => ({ kind: "relief", soft: true, step: (g, dt) => relief(J, g, him, giver, dt), end: function () { if (!J.done) { J.done = true; if (him._job && him._job.J === J) dropJob(him); } const B = OB(); if (B) B.stop(me, "hands"); }, J: J });
+    const mk = (me, him, giver) => ({ kind: "relief", soft: true, step: (g, dt) => relief(J, g, him, giver, dt), end: function () { if (!J.done) { J.done = true; if (him._job && him._job.J === J) dropJob(him); } const B = OB(); if (B) { B.stop(me, "hands"); if (J.ring) { B.give(J.ring); J.ring = null; } } }, J: J });
     a._job = mk(a, b, true); b._job = mk(b, a, false);
   }
   function relief(J, g, o, giver, dt) {
@@ -506,12 +510,23 @@
     for (let i = 0; i < L.length; i++) {
       const g = L[i]; if (!g) continue;
       if (g._post) { g._post.spill = false; endPost(g); } if (g._job) dropJob(g);
-      g._micUp = false; g._postWi = null; g._postNext = 0; g._tried = null; g._lockFace = null;
+      g._micUp = false; g._talkAt = null; g._postWi = null; g._postNext = 0; g._tried = null; g._lockFace = null;
       if (g._wp0) { g.waypoints = g._wp0.wps; g.start = g._wp0.start; g._wp0 = null; }
     }
     if (B) B.clear();
-    calls.length = 0; soon.length = 0; shiftDone = -1; mugOnDesk(false);
+    calls.length = 0; soon.length = 0; talkAt = -99; shiftDone = -1; mugOnDesk(false);
     for (const q of litter) { if (B && q.o.userData.kind) B.give(q.o); else if (q.o.parent) q.o.parent.remove(q.o); } litter.length = 0;
+  }
+  /* GOING TO LOOK, in the dark: stood at the place he heard it, the torch comes
+     up beside his head and goes where his eyes go. The spot itself first, then
+     along the floor, into the corners, up the wall and back. */
+  const looks = (a) => { const I = a.investigate || a._chase; return !!(I && I.atPt && a.flashlightPresented && !a._job && !a._duty && !a._spraying); };
+  function torchLook(g) {
+    const B = OB(), I = g.investigate || g._chase, p = g.group.position, u = I.scan || 0, at = g._tAt || (g._tAt = new THREE.Vector3());
+    const own = !I.i && u < 0.9 && I.x != null && Math.hypot(I.x - p.x, I.z - p.z) > 0.8, a = g.group.rotation.y + (g._lookWant || 0), r = 3.2 + 1.6 * Math.sin(u * 1.3);
+    const tx = own ? I.x : p.x + Math.sin(a) * r, tz = own ? I.z : p.z + Math.cos(a) * r, ty = (p.y || 0) + (own ? 0.25 : 0.15 + 1.5 * Math.max(0, Math.sin(u * 1.9 + 0.6)));
+    const s = B.on(g, "torch"); if (!s) at.set(tx, ty, tz); else { at.x += (tx - at.x) * 0.12; at.y += (ty - at.y) * 0.08; at.z += (tz - at.z) * 0.12; }
+    if (!s) B.start(g, "torch", { at: at, keep: looks });
   }
   const newRun = CBZ.jailBoost ? CBZ.jailBoost.newRunWatcher(0.5) : null;
   CBZ.onUpdate(19.2, function (dt) {
@@ -524,6 +539,7 @@
       const g = L[i]; if (!g) continue;
       // something louder came along: what he was doing is dropped where he stood
       if (g._post && t - g._post.tick > 260) endPost(g);
+      if (g.flashlightPresented && looks(g) && able(g) && OB() && toYou(g) < 55) torchLook(g);
       if (g._job && g._job.tick != null && t - g._job.tick > 400) dropJob(g);
       if (g._lockFace) { if (t > g._lockFace.till) g._lockFace = null; else if (able(g) && (g._navWait || 0) > 0) CBZ.guardFaceTo(g, g._lockFace.x, g._lockFace.z, 0.002, dt); }
     }
