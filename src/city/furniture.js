@@ -344,6 +344,7 @@
         if (o && o.glass) oo.glass = true;
         if (o) {
           if (o.emissive != null) { oo.emissive = o.emissive; oo.ei = o.ei != null ? o.ei : 0.5; }
+          if (o.screen) oo.screen = o.screen;      // (its picture, city/screens.js)
           if (o.cast) oo.cast = true;
           if (o.solid && solidOn) {
             // o.band = [lo, hi] above the floor: the collider's own band, so

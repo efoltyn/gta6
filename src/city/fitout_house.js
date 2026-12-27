@@ -178,7 +178,7 @@
 
     // ---- what a room keeps clear, and what stands where ------------------------
     const prep = function (r) {
-      r._keep = [];
+      r._keep = []; r._hung = [];
       for (const dr of r.doors) {
         // (a room to let is small: its door's leaf, hung to fold back on the
         // shower room's wall, needs only its own swing)

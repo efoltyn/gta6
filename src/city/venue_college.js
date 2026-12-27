@@ -196,7 +196,7 @@
   function build(P, Q, B) {
     const F = Q.F, Ti = Q.Ti, Bi = Q.Bi, w0 = F.wt, cR = Q.colR, c0 = Q.ln.c0, c1 = Q.ln.c1, hh = Q.hh, aO = Q.aO, WT = { tint: LK.wall }, G = [], ls = Q.liftSide;
     K.finish(P, -Ti, c0 - T / 2, Ti, c1 - T / 2, "terrazzo", 0xe6dfd0, { mod: 3.6 }); K.finish(P, -hh, w0, hh, c0 - T / 2, "terrazzo", 0xe6dfd0, { mod: 3.4 }); K.finish(P, cR + T / 2, c1 - T / 2, Ti, Q.S.v0, "terrazzo", 0xe6dfd0, { mod: 4 });
-    U.band(P, Q, [["common", 1]], -1, c0, w0, -Ti, -hh, LK, B, 0, 1); U.band(P, Q, [["computing", 1]], -1, c0, w0, hh, Ti, LK, B, 0, 2); for (const e of [-1, 1]) P.wallV(e * hh, w0, c0 + T / 2, null, WT);
+    U.band(P, Q, [["common", 1, { single: 1 }]], -1, c0, w0, -Ti, -hh, LK, B, 0, 1); U.band(P, Q, [["computing", 1, { single: 1 }]], -1, c0, w0, hh, Ti, LK, B, 0, 2); for (const e of [-1, 1]) P.wallV(e * hh, w0, c0 + T / 2, null, WT);
     U.band(P, Q, [["assembly", 1]], 1, c1, Bi, -Ti, aO, LK, B, 0, 3); P.wallV(aO, c1, Bi, null, WT); P.wallV(cR, c1, Bi, null, WT); P.wallA(c1, aO, cR, [{ c: Q.hc, w: 3.2, h: 2.3 }, { c: cR - 0.8, w: 0.95, leaf: { hinge: 1, side: 1, color: LK.leaf } }], WT);
     // the names over the doors, on the corridor's side
     { const over = function (a, v, dv, i) { G.push(bd(P.at(a, v + dv * (T / 2 + 0.012), 0, dv), PX.plate(i), 0, 0, 2.55, 1.5, 0.27)); }; over(Q.hc, c1, -1, 0); over(-hh - 0.95 - 0.3, c0, 1, 1); over(Ti - 0.95 - (ls > 0 ? 2.4 : 0.3), c0, 1, 2); over((-Ti + aO) / 2, c1, -1, 3); }
