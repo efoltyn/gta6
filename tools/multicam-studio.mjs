@@ -24,7 +24,7 @@
                                         Multiple angles render ONE composite
                                         tiled split-screen frame via WebGL
                                         setViewport + setScissor!
-     --size WxH                         Output/tile dimensions (default: 320x200,
+     --size WxH                         Output/tile dimensions (default: 480x300,
                                         homes 480x300: they hang in a window)
      --out dir                          Output directory (default: assets/catalog)
      --contact-sheet                    Also write contact-sheet-*.png grids
@@ -114,7 +114,7 @@ const ANGLES = getOpt("--angles", "front34")
   .filter(Boolean);
 if (!ANGLES.length) ANGLES.push("front34");
 
-const SIZE = parseSize(getOpt("--size", "320x200"), 320, 200);
+const SIZE = parseSize(getOpt("--size", "480x300"), 480, 300);
 const HOME_SIZE = parseSize(getOpt("--size", "480x300"), 480, 300);
 const GAMES = { city: ["city"], frontier: ["frontier"] }[getOpt("--game", "both").toLowerCase()] || ["city", "frontier"];
 const PREFIX = { city: "city-", frontier: "front-" };        // homephoto.js key()
