@@ -64,7 +64,7 @@ DW.def(function () {
 
   // ---- lines ------------------------------------------------------------------------
   const rode = new DW.Rope(26, 0.022, 0xb9b39c, { sides: 5 }), down = new DW.Rope(24, 0.018, 0xd9c35a, { sides: 5 }), wire = new DW.Rope(22, 0.012, 0x7d8386, { sides: 4 }); B.wireRope = wire;
-  const bow = new V3(), sheave = new V3();
+  const bow = new V3(), sheave = new V3(); let swing = 0;
   B.anchor = { on: false, x: 0, y: 0, z: 0, scope: 0, bite: 0, drag: 0, load: 0 };
   B.shot = { on: false, x: 0, y: 0, z: 0, top: 0, hang: 5 };
   const anchorMesh = DW.toy((m) => { m.cyl([0, 0, 0], [0, 1.0, 0], 0.035, 0.03, 7, 0x8d9192); m.pipe([[-0.42, 0.24, 0], [-0.24, 0.02, 0], [0.24, 0.02, 0], [0.42, 0.24, 0]], 0.035, 0x8d9192, 7); for (const s of [-1, 1]) m.box(0.16, 0.03, 0.2, s * 0.44, 0.26, 0, 0x8d9192, 0, 0, s * 0.7); }); anchorMesh.visible = false; scene.add(anchorMesh);
@@ -90,15 +90,19 @@ DW.def(function () {
       else if (A.scope < A.want) A.scope = Math.min(A.want, A.scope + 1.6 * dt * (0.25 + W.wind * 0.12));      // she falls back and the rode runs out after her
       const dx = A.x - bow.x, dz = A.z - bow.z, h = Math.max(0.5, bow.y - A.y), d = Math.hypot(dx, dz), S = A.scope, flat = Math.sqrt(Math.max(0, S * S - h * h));
       if (!A.fall && (d > flat * 0.82 || A.up)) {
-        const over = Math.max(0, d - flat * 0.82), pull = Math.min(3.2, 0.10 * over + 0.02 * over * over); A.load = pull; const ux = dx / (d || 1), uz = dz / (d || 1);
+        const over = Math.max(0, d - flat * 0.82), pull = Math.min(3.2, 0.10 * over + 0.02 * over * over); const strain = pull + 0.0022 * W.wind * W.wind * (0.4 + 0.6 * bside); A.load = strain; const ux = dx / (d || 1), uz = dz / (d || 1);
         // sand holds with the rode lying along it; rock gives nothing until a fluke finds a crack
         const scope = S / h, soft = 0.62 + 0.38 * DW.noise(A.x / 17, A.z / 17, 31), hold = 1.15 * clamp((scope - 1) / 2.6, 0.06, 1) * soft * (0.35 + 0.65 * A.bite);
-        if (pull > hold && !A.up) { const slip = Math.min(1.4, (pull - hold) * 2.2); A.x -= ux * slip * dt; A.z -= uz * slip * dt; A.y = DW.bedY(A.x, A.z) + 0.05; A.bite = Math.max(0, A.bite - dt * 0.25); A.drag = Math.min(1, A.drag + dt * 0.5); if (Math.random() < dt * 5) { DW.puff(A.x, A.y + 0.2, A.z, { size: 0.5, grow: 0.4, life: 5, alpha: 0.35, vy: 0.2 }); DW.snd.groan(bow, 0.12); } fx = ux * hold; fz = uz * hold; }
+        if (strain > hold && !A.up) { const slip = Math.min(1.4, (strain - hold) * 2.2); A.x -= ux * slip * dt; A.z -= uz * slip * dt; A.y = DW.bedY(A.x, A.z) + 0.05; A.bite = Math.max(0, A.bite - dt * 0.25); A.drag = Math.min(1, A.drag + dt * 0.5); if (Math.random() < dt * 5) { DW.puff(A.x, A.y + 0.2, A.z, { size: 0.5, grow: 0.4, life: 5, alpha: 0.35, vy: 0.2 }); DW.snd.groan(bow, 0.12); } fx = ux * hold; fz = uz * hold; }
         else { A.bite = Math.min(1, A.bite + dt * 0.12 * (pull > 0.02 ? 1 : 0.2)); A.drag = Math.max(0, A.drag - dt * 0.12); fx = ux * pull; fz = uz * pull; }
         if (A.up) { fx = ux * 0.35; fz = uz * 0.35; }
         rec._impVx += fx * dt; rec._impVz += fz * dt; const rx = bow.x - rec.pos.x, rz = bow.z - rec.pos.z; rec._impYaw = (rec._impYaw || 0) + clamp((rz * fx - rx * fz) / 12, -0.5, 0.5) * dt;
         const rel = ((rec.vx || 0) * ux + (rec.vz || 0) * uz); if (rel < 0) { rec._impVx -= ux * rel * 0.8 * dt; rec._impVz -= uz * rel * 0.8 * dt; }
-      }
+        // the tide carries the hull bodily, and what stops that is the rode, not the hull's own drag
+        if (!A.up && over > 0) { const k = Math.min(1.3, 0.28 * over) * (A.drag > 0.1 ? 0.35 : 1) * dt; rec.pos.x += ux * k; rec.pos.z += uz * k; }
+        // and swings her head up to it, sheering a little from side to side in a breeze
+        if (!B.helmed && !A.up) { swing += dt; rec.heading += clamp(wrap(Math.atan2(ux, uz) + 0.2 * c01(W.wind / 16) * Math.sin(swing * 0.23) - rec.heading), -0.6, 0.6) * (0.05 + 0.10 * c01(strain)) * dt; }
+      } else A.drag = Math.max(0, A.drag - dt * 0.12);
       if (A.up && A.scope < h * 1.02) { A.y += 2.2 * dt; A.x += (bow.x - A.x) * ez(1.2, dt); A.z += (bow.z - A.z) * ez(1.2, dt); if (A.y > bow.y - 0.7) { A.on = A.up = false; anchorMesh.visible = false; rode.show(false); DW.snd.clank(bow, 0.8, "air"); } }
       anchorMesh.position.set(A.x, A.y, A.z); anchorMesh.rotation.set(A.fall || A.up && A.scope < h ? 0 : 1.2, Math.atan2(bow.x - A.x, bow.z - A.z), 0, "YXZ");
       const lie = c01((S - Math.hypot(d, h)) / 12), bd = (x, z) => DW.bedY(x, z) + 0.04; rode.set((t, o) => { const e = 1 - t, k = lie > 0.02 ? c01((t - lie * 0.55) / (1 - lie * 0.55)) : t; o.x = lerp(A.x, bow.x, t); o.z = lerp(A.z, bow.z, t); o.y = Math.max(bd(o.x, o.z), lerp(A.y + 0.4 * e, bow.y, Math.pow(k, 1 + 1.4 * lie))); }); rode.draw();
@@ -118,7 +122,7 @@ DW.def(function () {
   /* THE WIRE GOES ROUND CORNERS. Taken into a ship it is led by the way you
      swam in with it, and what it hauls comes out by that way. */
   const lead = () => (N.path.length ? N.path[N.path.length - 1] : sheave), run = () => { let l = 0, q = sheave; for (const c of N.path) { l += q.distanceTo(c); q = c; } return l; };
-  function leadStep(tip, dt, laying) { const a = lead(), P = N.path; if (P.length && tip.distanceTo(a) < 0.55 && !laying) { P.pop(); return; } seeT -= dt; if (seeT > 0) return; seeT = 0.09; if (!DW.sees(a, tip)) { if (laying && P.length < 14 && seen.lengthSq() > 0 && DW.sees(a, seen)) P.push(seen.clone()); } else { seen.copy(tip); if (P.length) { const b = P.length > 1 ? P[P.length - 2] : sheave; if (DW.sees(b, tip)) P.pop(); } } }
+  function leadStep(tip, dt, laying) { const a = lead(), P = N.path; if (P.length && tip.distanceTo(a) < 0.55 && !laying) { P.pop(); return; } seeT -= dt; if (seeT > 0) return; seeT = 0.09; if (!DW.sees(a, tip)) { if (laying && P.length < 20 && seen.lengthSq() > 0 && seen.distanceToSquared(a) > 0.09 && DW.sees(a, seen)) P.push(seen.clone()); } else { seen.copy(tip); if (P.length) { const b = P.length > 1 ? P[P.length - 2] : sheave; if (DW.sees(b, tip)) P.pop(); } } }
   B.lower = function (depth) { if (N.state === "in" || N.state === "up") { N.state = "down"; N.want = Math.min(130, depth); } };
   B.heave = function () { if (N.state === "in" || N.state === "up") return; N.state = "up"; N.held = false; };
   const itemTop = (it, out) => out.set(it.p.x, it.p.y + it.r * 0.9 + (it.bag ? 0.25 : 0), it.p.z);
@@ -126,11 +130,11 @@ DW.def(function () {
     B.W(SHEAVE[0], SHEAVE[1] - 0.12, SHEAVE[2], sheave); N.speed = 0; const it = N.item, H = N.hook, me = DW.me;
     if (N.state === "in") { N.len = 1.0; N.path.length = 0; seen.set(0, 0, 0); }
     const hands = N.crew;                                             // the drum turns only with somebody on the lever
-    if (N.state === "down" && hands && !N.held) { if (N.len < N.want) { N.speed = 1.5; N.len += 1.5 * dt; } }
-    if (N.held && me) { leadStep(H, dt, true); const d = H.distanceTo(lead()) + run() + 1.5; if (d > N.len) { N.speed = 1.2; N.len += Math.min(3.2 * dt, d - N.len); } }
+    if (N.state === "down" && hands && !N.held) { if (N.len < N.want && N.len - H.distanceTo(sheave) < 4) { N.speed = 1.5; N.len += 1.5 * dt; } else N.state = "on"; }
+    if (N.held && me) { leadStep(me.p, dt, true); const d = H.distanceTo(lead()) + run() + 1.5; if (d > N.len) { N.speed = 1.2; N.len += Math.min(3.2 * dt, d - N.len); } }
     if (N.state === "up" && hands) { const w = it ? DW.netWeight(it) : 8, over = w / N.max; N.speed = it ? -Math.max(0.12, 0.95 * (1 - 0.6 * over)) : -2.2; if (it && over > 1 && !it.lifted) { N.speed = 0; N.stall = (N.stall || 0) + dt; } else { N.stall = 0; N.len = Math.max(0.55, N.len + N.speed * dt); } }
     // the hook itself, or what hangs on it
-    if (it) { itemTop(it, _a); leadStep(_a, dt, false); const T = lead(), d = Math.max(0.05, _a.distanceTo(T)); let over = d + run() - N.len; N.strain = 0; if (over > 0.8) { N.len += over - 0.8; over = 0.8; N.snag += dt; if (N.snag > 0.5) { N.strain = 1.3; if (DW.jobs) DW.jobs.rumble(_a, 0.5 * dt); } } else N.snag = 0; if (over > 0) { N.strain = Math.max(N.strain, Math.min(1.6, DW.netWeight(it) / N.max * c01(over * 6))); const ux = (T.x - _a.x) / d, uy = (T.y - _a.y) / d, uz = (T.z - _a.z) / d, vn = it.v.x * ux + it.v.y * uy + it.v.z * uz; if (DW.netWeight(it) < N.max * 1.05 || it.lifted) { it.wake = true; const st = Math.min(over * 0.8, 1.6 * dt); it.p.x += ux * st; it.p.y += uy * st; it.p.z += uz * st; if (vn < 0) { it.v.x -= ux * vn; it.v.y -= uy * vn; it.v.z -= uz * vn; } const pull = Math.min(1.2, -N.speed); if (pull > 0 && vn < pull) { it.v.x += ux * (pull - Math.max(0, vn)) * 0.5; it.v.y += uy * (pull - Math.max(0, vn)) * 0.5; it.v.z += uz * (pull - Math.max(0, vn)) * 0.5; } } } H.copy(_a); H.y += 0.18; if (N.strain > 0.3) CBZ.hullHeelImpulse && CBZ.hullHeelImpulse(rec, N.strain * dt * 6, { x: 0, z: -1, from: "winch", dur: dt }); if (it.state === "lost" || it.state === "gone") { N.item = null; N.state = N.state === "up" ? "up" : "on"; } }
+    if (it) { itemTop(it, _a); leadStep(_a, dt, false); const T = lead(), d = Math.max(0.05, _a.distanceTo(T)); let over = d + run() - N.len; N.strain = 0; if (it.lifted && over > -0.06) N.strain = Math.min(1.2, DW.netWeight(it) / N.max); if (over > 0.8) { N.len += over - 0.8; over = 0.8; N.snag += dt; if (N.snag > 0.5) { N.strain = 1.3; if (DW.jobs) DW.jobs.rumble(_a, 0.5 * dt); } } else N.snag = 0; if (over > 0) { N.strain = Math.max(N.strain, Math.min(1.6, DW.netWeight(it) / N.max * c01(over * 6))); const ux = (T.x - _a.x) / d, uy = (T.y - _a.y) / d, uz = (T.z - _a.z) / d, vn = it.v.x * ux + it.v.y * uy + it.v.z * uz; if (DW.netWeight(it) < N.max * 1.05 || it.lifted) { it.wake = true; const st = Math.min(over * 0.8, 1.6 * dt); it.p.x += ux * st; it.p.y += uy * st; it.p.z += uz * st; if (vn < 0) { it.v.x -= ux * vn; it.v.y -= uy * vn; it.v.z -= uz * vn; } const pull = Math.min(1.2, -N.speed); if (pull > 0 && vn < pull) { it.v.x += ux * (pull - Math.max(0, vn)) * 0.5; it.v.y += uy * (pull - Math.max(0, vn)) * 0.5; it.v.z += uz * (pull - Math.max(0, vn)) * 0.5; } } } H.copy(_a); H.y += 0.18; if (N.strain > 0.3) CBZ.hullHeelImpulse && CBZ.hullHeelImpulse(rec, N.strain * dt * 6, { x: 0, z: -1, from: "winch", dur: dt }); if (it.state === "lost" || it.state === "gone") { N.item = null; N.state = N.state === "up" ? "up" : "on"; } }
     else if (N.held && me) { me.handPoint(H); }
     else {
       const wet = H.y < DW.surfY(H.x, H.z), dr = Math.exp(-(wet ? 2.2 : 0.5) * dt); N.v.y -= (wet ? 7.6 : 9.8) * dt; N.v.multiplyScalar(dr); if (wet) { DW.current(H.x, H.y, H.z, _cu); H.x += _cu.x * dt * 0.7; H.z += _cu.z * dt * 0.7; } H.addScaledVector(N.v, dt);

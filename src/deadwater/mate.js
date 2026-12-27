@@ -40,9 +40,10 @@ DW.def(function () {
 
   function think() {
     const me = DW.me, N = B.winch, W = DW.sky; if (!me) return "idle"; const under = me.mode === "swim" && me.p.y < DW.surfY(me.p.x, me.p.z) - 0.6, near = B.dist(me.p) < 16;
-    if (B.sunk) return "idle"; if (me.mode === "ladder" || me.mode === "swim" && !under && near && B.L(me.p, _p).z < -5.5) return "ladder";
+    if (B.sunk) return "idle"; if (me.mode !== "swim" && (N.state === "on" || N.state === "down") && !M.order) { if (N.item && B.helmed && Math.abs(B.rec.v) > 1.4) { N.item.hook = false; N.item = null; } if (!N.item || M.t - (M.gaveUp || -99) > 40) M.order = "heave"; }    // nobody below: he gets the gear in
+    if (me.mode !== "ladder" && B.anchor.drag > 0.35 && !B.helmed) return "scope"; if (me.mode === "ladder" || !(N.item && N.state === "up") && me.mode === "swim" && !under && near && B.L(me.p, _p).z < -5.5) return "ladder";
     if (N.item && N.state === "up" || M.order === "lower" || M.order === "heave" || N.state === "down" || (N.state === "up")) return "winch";
-    if (B.anchor.drag > 0.35 && !B.helmed) return "scope"; if (B.water > 0.22 && !(under && M.order === "haul")) return "pump"; if (M.order === "haul") return "haul"; if (B.patching) return "idle";
+    if (B.water > 0.22 && !(under && M.order === "haul")) return "pump"; if (M.order === "haul") return "haul"; if (B.patching) return "idle";
     if (under) return "tend"; if (me.mode === "swim") return "watch"; if (B.helmed && Math.abs(B.rec.v) > 1) return W.squall > 0.45 ? "house" : "rail2"; return "idle";
   }
   const IDLE = ["rail", "aft", "bench", "stern"];
@@ -65,7 +66,7 @@ DW.def(function () {
     switch (M.job) {
       case "ladder": if (to("gate", dt, 1.8) || M.z < -5.2) { crouch = 0.55; lean = 0.5; if (me.mode === "ladder" || B.L(me.p, _p).z > -8.6) { me.handPoint(_q, "l"); B.L(_q, _p); _p.y = Math.max(_p.y, 0.35); hand("l", clamp(_p.x, -0.6, 1.3), clamp(_p.y, 0.4, 1.7), clamp(_p.z, -7.1, -6.2), 0.9); } hand("r", 1.24, 1.55, -6.0, 0.8); } break;
       case "winch": if (to("winch", dt, 1.7)) { N.crew = true; hand("r", 0.76, 1.30, -5.37, 1); lean = 0.12; face(2.7, dt); if (M.order === "lower") { M.order = null; B.lower(Math.max(8, -(me ? me.p.y : -20) + 4 + 3)); } else if (M.order === "heave") { M.order = null; if (N.state === "down" || N.state === "on" || N.held) B.heave(); else if (N.item) B.heave(); }
-          if (N.stall > 1.4) once("heavy", 40, () => { M.say("Too heavy for her. Needs a bag on it."); M.pull(1); N.state = "on"; }); if (N.item && N.item.lifted && N.item.p.y > -3) once("up" + N.item.id, 1e9, () => M.say(N.item.def.gold ? "Oh, look at that. Look at that." : ["There she is.", "Easy. Easy now.", "That's a good one."][(M.t | 0) % 3])); } break;
+          if (N.snag > 2.6 && N.item) { N.snag = 0; N.state = "on"; N.item.jam = true; M.pull(1); once("caught", 50, () => M.say("She's caught on something down there.")); } if (N.stall > 1.4) { N.stall = 0; N.state = "on"; M.pull(1); M.gaveUp = M.t; once("heavy", 40, () => M.say("Too heavy for her. Needs a bag on it.")); } if (N.item && N.item.lifted && N.item.p.y > -3) once("up" + N.item.id, 1e9, () => M.say(N.item.def.gold ? "Oh, look at that. Look at that." : ["There she is.", "Easy. Easy now.", "That's a good one."][(M.t | 0) % 3])); } break;
       case "scope": { if (to("helm", dt, 1.9)) { const A = B.anchor; once("drag", 60, () => { M.say("She's dragging! Giving her more line.", { force: true }); if (under) M.pull(1); }); if (A.want < 200) { A.want = Math.min(200, A.want + 9 * dt); } B.mateHelm = true; B.throttle = A.drag > 0.6 ? 0.3 : 0.12; B.steer = clamp(-wrap(Math.atan2(A.x - B.rec.pos.x, A.z - B.rec.pos.z) - B.rec.heading) * 3, -1, 1); hand("l", -0.80, 2.2, 3.36); hand("r", -0.44, 2.2, 3.36); } break; }
       case "pump": if (to("pump", dt, 1.8)) { const s = Math.sin(M.t * 7); hand("r", 1.2, 1.18 + s * 0.12, 0.95); hand("l", 1.26, 1.16 + s * 0.12, 0.9); lean = 0.35 + s * 0.12; B.pump(dt * 0.6); if (B.leak > 0) B.leak = Math.max(0, B.leak - dt * 0.00006); once("pump", 90, () => M.say(B.water > 0.6 ? "I can't keep up with it!" : "She's making water.", { force: true })); } break;
       case "haul": to("rail", dt, 2); if (me) me.hauled = 0.4; { const s = (M.t * 1.5) % 1; hand("l", -1.72, 1.45 + 0.1 * s, 0.5 + 0.0); hand("r", -1.35 - 0.35 * s, 1.35, 0.72); lean = 0.25 - 0.4 * s; } if (!under) M.order = null; break;
@@ -88,8 +89,8 @@ DW.def(function () {
     M.low = (M.low || 0) + (Math.max(crouch, sit * 1.5) - (M.low || 0)) * ez(5, dt); M.bend = (M.bend || 0) + (lean - (M.bend || 0)) * ez(5, dt); const q = M.low; if (q > 0.01) for (const s of ["ll", "rl"]) { const L = rig.parts[s]; L.rotation.x = lerp(L.rotation.x, -0.95 * q, Math.min(1, q * 2)); if (L.userData.low) L.userData.low.rotation.x = lerp(L.userData.low.rotation.x, 1.35 * q, Math.min(1, q * 2)); }
     const spine = rig.body; if (spine) spine.rotation.x += M.bend; g.updateMatrixWorld(true);
     for (const s of ["l", "r"]) { if (!M["w" + s]) M.k[s] = 0; const e = M["e" + s] = (M["e" + s] || 0) + ((M["w" + s] ? M.k[s] : 0) - (M["e" + s] || 0)) * ez(9, dt); if (e > 0.02) CBZ.charArmTo(rig, T[s], s, e); }
-    if (rig.head && me) { const dx = me.mode === "swim" && K.at ? 0 : 0; M.look = Math.max(0, (M.look || 0) - dt); if (near() || M.look > 0) { const a = clamp(wrap(lookAt(me) - M.yaw), -1, 1); rig.head.rotation.y += (a - rig.head.rotation.y) * ez(5, dt); } if (M.job === "tend") rig.head.rotation.x = 0.35; }
+    if (rig.head && me) { M.look = Math.max(0, (M.look || 0) - dt); if (near() || M.look > 0) { const a = clamp(wrap(lookAt(me) - M.yaw), -1, 1); rig.head.rotation.y += (a - rig.head.rotation.y) * ez(5, dt); } if (M.job === "tend") rig.head.rotation.x = 0.35; }
   };
   const near = () => DW.me && DW.me.mode !== "swim" && B.dist(DW.me.p) < 8, lookAt = (me) => { B.L(me.p, _p); return Math.atan2(_p.x - M.x, _p.z - M.z); };
-  M.reset = function () { M.x = -0.4; M.z = -5.2; M.trust = 0.6; M.scared = 0; M.seen = {}; M.order = null; M.job = "idle"; M.said = -9; M.t = 0; M.know = { down: 0, bubbles: 0, last: 0, late: false }; M.tug = null; M.pullBack = 0; };
+  M.reset = function () { M.x = -0.4; M.z = -5.2; M.trust = 0.6; M.scared = 0; M.seen = {}; M.order = null; M.job = "idle"; M.said = -9; M.t = 0; M.know = { down: 0, bubbles: 0, last: 0, late: false }; M.tug = null; M.pullBack = 0; M.gaveUp = -99; };
 });
