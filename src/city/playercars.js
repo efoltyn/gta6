@@ -843,7 +843,6 @@
     }
     return m;
   };
-  // the body builders still read these two (roof tumble, pillar trims)
   // which style dressCabin is dressing right now (makeProcedural sets it), so
   // a body that does not pass `seatLayout` still gets its class's seats
   let _cabinStyle = null;
