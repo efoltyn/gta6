@@ -9,6 +9,7 @@
                              for a strip through one stride
                    street    a pavement 4.4 m wide, `n` people both ways, some
                              in twos (n=26, seed=)
+                   hill      up, down and across a slope (deg=18), sink= cm it gives (snow, sand)
                    bump      YOU walk or run (run=1) into one (who=one), a pair
                              (pair), somebody walking at you (oncoming), a
                              standing crowd (crowd), a man's back (back)
@@ -183,6 +184,16 @@ CBZ.lab.kit("walkers", {
       for (let i = 0; i < n; i++) step(n * tread + 1.6 + i * tread, n * tread + 1.6 + (i + 1) * tread, (n - i) * rise);
       if (CBZ.markPlatformsDirty) CBZ.markPlatformsDirty();
       (P.who != null ? [cast[+P.who % cast.length]] : cast.slice(0, 4)).forEach(function (c, i, L) { const a = person(c, -1.6 - i * 0.2, L.length > 1 ? (i - 1.5) * 1.3 : 0, YAW, { leg: true }); go(a, 60, a.pos.z, pace(P.who != null ? +P.who : i)); });
+    } else if (S === "hill") {
+      // one up, one down, a third across the run of it; sink: cm the ground gives (snow, sand)
+      const k = Math.tan((+P.deg || 18) * Math.PI / 180), sink = (+P.sink || 0) / 100, at = function (x) { return Math.max(0, (x + 9) * k); };
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(26 * Math.hypot(1, k), 14), new THREE.MeshLambertMaterial({ color: sink > 0.07 ? 0xe9eef4 : sink ? 0xc9ab74 : 0x7d8a5a }));
+      m.geometry.rotateX(-Math.PI / 2); m.rotation.z = Math.atan(k); m.position.set(4, 13 * k, 0); m.receiveShadow = true; W.scene.add(m);
+      CBZ.groundAt = CBZ.walkGroundAt = at;
+      if (sink) { CBZ.game.mode = "city"; CBZ.ground = Object.assign(CBZ.ground || {}, { sink: function () { return sink; } }); }
+      const up = person(cast[+P.a || 0], -3, 0.7, YAW, { leg: true }), down = person(cast[P.b != null ? +P.b : 4], 6, -0.9, -YAW, { leg: true }), side = person(cast[6], 1, 4, Math.PI, { leg: true });
+      for (const a of [up, down, side]) a.pos.y = at(a.pos.x);
+      go(up, 60, 0.7, +P.speed || 1.0); go(down, -60, -0.9, +P.speed || 1.1); go(side, 1, -40, +P.speed || 1.0);
     } else if (S === "gesture") {
       // one of each: braced, thrown back / on / aside, sorry, what was that, a hand to the shoulder, giving way, an arm drawn in
       const J = CBZ.jostle, who = [0, 1, 6, 5, 2, 4, 3, 0, 1], from = { pos: new THREE.Vector3(0, 0, 60) };

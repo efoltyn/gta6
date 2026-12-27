@@ -592,7 +592,7 @@
     // (the start's and the stop's own: jx, his balance, which the caller adds as it is)
     // (up a hill or a stair he leans into it; down a hill back; down a stair he stays over his feet and looks at them)
     const hill = G.hill || 0, onStair = G.stair && G.moving;
-    out.lean = hill * (!G.moving ? 0.15 : onStair && hill < 0 ? -0.05 : 0.42) * fwd;
+    out.lean = hill * (!G.moving ? 0.15 : onStair ? hill < 0 ? -0.05 : 0.42 : hill < 0 ? 0.32 : 0.56) * fwd;
     out.look = damp(G.look || 0, G.moving ? (hill < 0 ? -hill * (onStair ? 0.55 : 0.35) : hill * 0.2) : 0, 5, G.dtB || 0); G.look = out.look;
     out.jx = G.jx; out.jz = G.jz; out.jy = G.jy;
     out.lean += ch.loadLean || 0; out.tip = ch.loadTip || 0;
