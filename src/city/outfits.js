@@ -3110,7 +3110,7 @@
       { cut: "tee", torso: 0xd8c08a, legs: DENIM, denim: 1, wear: 1, foot: "sneaker", hat: "bucket", hatHex: 0xb8a57a, worn: "bibapron", wornHex: 0x4a6a4a }], f: [
       { cut: "tee", torso: 0xb85a3a, legs: DENIM, denim: 1, wear: 1, foot: "sneaker", hat: "sun", hatHex: 0xd8bf86, worn: "bibapron", wornHex: 0xe2d8bc },
       { cut: "shirt", torso: 0x4a6a7a, legs: 0x4a4438, wear: 1, foot: "work", worn: "bibapron", wornHex: 0x9a9f8c, groom: { hair: "bun" } }] },
-    { re: /bookkeeper|librarian|importer|shipbroker|sorter|tally clerk|dispatcher|town clerk|harbour clerk|\bkeeper of the books/, name: "Office Cardigan", who: "the ledger", tier: "work", m: [
+    { re: /bookkeeper|librarian|importer|shipbroker|sorter|tally clerk|dispatcher|(?:town|harbour|court) clerk|\bkeeper of the books/, name: "Office Cardigan", who: "the ledger", tier: "work", m: [
       { cut: "cardi", torso: 0x4a5a4c, collar: 0xe6e2d4, accent: 0x6a2f33, tie: 1, legs: 0x4a4438, foot: "loafer", groom: { life: 4 } }], f: [
       { cut: "cardi", torso: 0x7a4a56, collar: 0xf0ece0, legs: 0x33363e, foot: "court", groom: { hair: "bun" } }] },
     { re: /\bclerk\b|cashier|retail|ticket (seller|clerk)|kind:(gas|electronics|transit|drugstore)/, name: "Shop Polo", who: "the till", tier: "work", m: [

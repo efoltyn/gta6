@@ -105,7 +105,7 @@
         ],
         commercial: [
           { name: "BULLION JEWELERS", storeys: 2, color: 0x7a6a3a, shopKind: "jewelry", opts: RET, lotKind: "shop", w: 2 },
-          { name: "SENTINEL SECURITY", storeys: 3, color: 0x4a5260, shopKind: "security", opts: { retail: true, facade: "office" }, lotKind: "shop", w: 2 },
+          { name: "BAYFRONT SECURITY", storeys: 3, color: 0x4a5260, shopKind: "security", opts: { retail: true, facade: "office" }, lotKind: "shop", w: 2 },
           { name: "TICKER ELECTRONICS", storeys: 2, color: 0x40566a, shopKind: "electronics", opts: RET, lotKind: "shop", w: 2 },
           { name: "EXCHANGE FITNESS", storeys: 2, color: 0x4a5a52, shopKind: "gym", opts: RET, lotKind: "shop", w: 1 },
           { name: "MERIDIAN OPTICS", storeys: 1, color: 0x3a4450, shopKind: "eyewear", opts: RET, lotKind: "shop", w: 1 },
