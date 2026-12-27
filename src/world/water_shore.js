@@ -381,6 +381,8 @@
      THE SURF, twice: JS and GLSL, term for term
      ============================================================ */
   const AL = [[0.093, 0.061, 0.618034, 0.22], [-0.121, 0.171, 0.414214, 0.16], [0.31, -0.24, 0.732051, 0.10]];
+  // broken water is lumps that rise and fall as it runs: bearing, rate, height, the mesh they need
+  const RG = [[0.62, 0.55, 1.0471976, 0.15, 2.6], [-1.15, 0.95, -1.5707963, 0.13, 1.4], [1.9, 2.1, 2.0943951, 0.11, 0.75]];
   function sfC(d) { return Math.sqrt(SB * Math.max(d, 0) + SH); }
   function sfA(d) { return d > 0 ? K2 * (Math.sqrt(SB * d + SH) - RSH) : d / RSH; }
   // the lag of the crests along the beach: the swell reaches one end first
@@ -400,11 +402,17 @@
     for (let i = 0; i < 3; i++) al += AL[i][3] * Math.sin(px * AL[i][0] + pz * AL[i][1] + 6.2831853 * fract(m * AL[i][2]));
     return (0.45 + 0.55 * set + 0.25 * (fract(m * 0.7548777 + 0.31) - 0.5)) * al;
   }
+  // how much taller or lower the broken crest is just here
+  function sfRag(n, px, pz, t, sp) {
+    let r = 0; n -= Math.floor(n / NW) * NW;
+    for (let i = 0; i < 3; i++) { const a = RG[i], k = 1 - smooth(0.6 * a[4], a[4], sp); if (k > 0) r += a[3] * k * Math.sin(px * a[0] + pz * a[1] + t * a[2] + n * (2.1 + i)); }
+    return r;
+  }
   const _sz = { H: 0, B: 0, q: 0 };
-  function sfSize(d, amp, ex, o) {
+  function sfSize(d, amp, ex, rag, o) {
     const Hs = U.uShoreW.value.x * ex * amp * (1 - smooth(D0, D1, d)) * Math.exp(0.6 * Math.min(d, 0));
     const q = Hs / (GAMMA * (BETA * Math.max(d, 0) + 0.6 * H0)), q2 = q * q;
-    o.H = Hs / Math.sqrt(Math.sqrt(1 + q2 * q2)); o.B = smooth(0.80, 1.30, q); o.q = q;
+    o.B = smooth(0.80, 1.30, q); o.q = q; o.H = Hs / Math.sqrt(Math.sqrt(1 + q2 * q2)) * (1 + o.B * rag);
     return o;
   }
   const _wv = { h: 0, s: 0, shift: 0, x: 0, f: 0 };
@@ -436,18 +444,18 @@
     if (!(k > 0)) return out;
     const px = x - F.nx * F.d, pz = z - F.nz * F.d, lag = sfLag(px, pz), res = 0.7 * sp;
     let d = F.d;
-    const n0 = Math.floor(sfTheta(d, lag, t) + 0.5), amp = sfAmp(n0, px, pz);
+    const n0 = Math.floor(sfTheta(d, lag, t) + 0.5), amp = sfAmp(n0, px, pz), rag = sfRag(n0, px, pz, t, sp);
     if (!param) {
       let lo = d, hi = d + 1.4;
       for (let i = 0; i < 7; i++) {
         const m = 0.5 * (lo + hi);
-        const S = sfSize(m, amp, F.ex, _sz), w = sfWave(m, sfTheta(m, lag, t), S, F.ex, res, _wv);
+        const S = sfSize(m, amp, F.ex, rag, _sz), w = sfWave(m, sfTheta(m, lag, t), S, F.ex, res, _wv);
         if (m - w.shift * k < F.d) lo = m; else hi = m;
       }
       d = 0.5 * (lo + hi);
     }
     const th = sfTheta(d, lag, t), n = Math.floor(th + 0.5);
-    const S = sfSize(d, n === n0 ? amp : sfAmp(n, px, pz), F.ex, _sz), w = sfWave(d, th, S, F.ex, res, _wv);
+    const S = sfSize(d, n === n0 ? amp : sfAmp(n, px, pz), F.ex, n === n0 ? rag : sfRag(n, px, pz, t, sp), _sz), w = sfWave(d, th, S, F.ex, res, _wv);
     const c = sfC(d), a = SWX * F.nx + SWZ * F.nz, tx = (SWX - a * F.nx) * c / CDEEP, tz = (SWZ - a * F.nz) * c / CDEEP;
     out.h = w.h * k; out.sx = w.s * k * (F.nx - tx); out.sz = w.s * k * (F.nz - tz);
     out.dx = -F.nx * w.shift * k; out.dz = -F.nz * w.shift * k;
@@ -516,11 +524,17 @@
       "  float al = 1.0 + " + alg + ";",
       "  return (0.45 + 0.55 * set + 0.25 * (fract(m * 0.7548777 + 0.31) - 0.5)) * al;",
       "}",
+      // how much taller or lower the broken crest is just here, and how that changes along it
+      "vec3 cbzSfRag(float n, vec2 Pi, float t, float sp) {",
+      "  vec3 r = vec3(0.0); float a, k; n -= floor(n / " + gn(NW) + ") * " + gn(NW) + ";",
+      RG.map(function (a, i) { return "  k = " + gn(a[3]) + " * (1.0 - smoothstep(" + gn(0.6 * a[4]) + ", " + gn(a[4]) + ", sp)); a = dot(Pi, vec2(" + gn(a[0]) + ", " + gn(a[1]) + ")) + t * " + gn(a[2]) + " + n * " + gn(2.1 + i) + "; r += k * vec3(sin(a), cos(a) * vec2(" + gn(a[0]) + ", " + gn(a[1]) + "));"; }).join("\n"),
+      "  return r;",
+      "}",
       // (height, broken 0..1, how steep: 1 is breaking)
-      "vec3 cbzSfSize(float d, float amp, float ex) {",
+      "vec3 cbzSfSize(float d, float amp, float ex, float rag) {",
       "  float Hs = uShoreW.x * ex * amp * (1.0 - smoothstep(" + gn(D0) + ", " + gn(D1) + ", d)) * exp(0.6 * min(d, 0.0));",
       "  float q = Hs / (" + gn(GAMMA) + " * (" + gn(BETA) + " * max(d, 0.0) + " + gn(0.6 * H0) + ")), q2 = q * q;",
-      "  return vec3(Hs * inversesqrt(sqrt(1.0 + q2 * q2)), smoothstep(0.80, 1.30, q), q);",
+      "  float B = smoothstep(0.80, 1.30, q); return vec3(Hs * inversesqrt(sqrt(1.0 + q2 * q2)) * (1.0 + B * rag), B, q);",
       "}",
       // the crest nearest this spot: (height, slope toward the sea, lean toward the beach, metres behind the crest); f: 0..1 up it
       "vec4 cbzSfWave(float d, float th, vec3 S, float ex, float res, out float f) {",
@@ -542,7 +556,7 @@
       "  if (ex < 0.004 || F.x > " + gn(D1) + " || F.x < -8.0) return vec3(0.0);",
       "  float k = cbzSfLod(F.x, sp); if (k <= 0.0) return vec3(0.0);",
       "  vec2 Pi = p - F.yz * F.x; float th = cbzSfTheta(F.x, cbzSfLag(Pi), t), f;",
-      "  vec4 w = cbzSfWave(F.x, th, cbzSfSize(F.x, cbzSfAmp(floor(th + 0.5), Pi), ex), ex, 0.7 * sp, f);",
+      "  float n = floor(th + 0.5); vec4 w = cbzSfWave(F.x, th, cbzSfSize(F.x, cbzSfAmp(n, Pi), ex, cbzSfRag(n, Pi, t, sp).x), ex, 0.7 * sp, f);",
       "  return vec3(-F.y * w.z, w.x, -F.z * w.z) * k;",
       "}",
       "float cbzSurfCalm(float d, float ex) { float e = min(1.0, ex * 1.6); return 1.0 - e * (1.0 - smoothstep(6.0, 60.0, d)) * 0.62 - e * (1.0 - smoothstep(-1.0, 7.0, d)) * 0.28; }",
@@ -558,9 +572,9 @@
       "vec4 cbzSurfPix(vec2 p, vec4 F, float ex, float t, float fp, out vec2 sl, out vec2 ap) {",
       "  vec2 Pi = p - F.yz * F.x;",
       "  float th = cbzSfTheta(F.x, cbzSfLag(Pi), t), n = floor(th + 0.5), a = (th - n) * " + gn(T) + ", f;",
-      "  vec3 S = cbzSfSize(F.x, cbzSfAmp(n, Pi), ex), S0 = cbzSfSize(F.x, cbzSfAmp(n - 1.0, Pi), ex);",
+      "  vec3 rg = cbzSfRag(n, Pi, t, fp), S = cbzSfSize(F.x, cbzSfAmp(n, Pi), ex, rg.x), S0 = cbzSfSize(F.x, cbzSfAmp(n - 1.0, Pi), ex, 0.0);",
       "  vec4 w = cbzSfWave(F.x, th, S, ex, 0.7 * fp, f);",
-      "  sl = cbzSfDir(F.x, F.yz) * w.y;",
+      "  sl = cbzSfDir(F.x, F.yz) * w.y + (rg.yz - F.yz * dot(rg.yz, F.yz)) * (S.x * S.y * f);",
       "  float fw = 0.85 * S.x + 0.12, hn = fract(n * 0.61803) * 61.0;",
       "  ap = p - F.yz * (F.x - w.w) + hn;",
       // the foot of the front and the tail behind it are ragged; whole stretches carry more foam than others
@@ -880,7 +894,9 @@
           "#ifdef SH_STRIP",
           "  float bk = cbzBeachK(cbzShE0);",
           "  if (F.x > 900.0 || F.x < -mix(" + gn(IN0 + 4.5) + ", " + gn(IN1 + 5) + ", bk)) discard;",
-          "  shUp = mix(shUp, -F.x, bk);",
+          "  shUp = mix(shUp, -F.x, bk); float gy = uShoreY + cbzBeachY(F.x, cbzShE0).x;",      // (not its own height: the skirts hang below it)
+          "#else",
+          "  float gy = vShW.y;",
           "#endif",
           "  vec3 shE = cameraPosition - vShW; float shD = length(shE);",
           "  shFp = max(shD * uPixAng / max(shE.y / shD, 0.08), 0.0005);",
@@ -905,9 +921,9 @@
           "    shFilm = sw.x; shWet = sw.y; shFoam = sw.z; damp = sw.w;",
           "  }",
           // what a flood stood on, or a drawdown laid bare
-          "  float mk = 1.0 - smoothstep(-0.25, 0.0, vShW.y - uShoreMark); shWet = max(shWet, mk); damp = max(damp, mk);",
+          "  float mk = 1.0 - smoothstep(-0.25, 0.0, gy - uShoreMark); shWet = max(shWet, mk); damp = max(damp, mk);",
           "  float under = smoothstep(0.0, -1.5, shUp), soak = max(damp * 0.72, shWet);",
-          "  vec3 mul; cbzSand(vShW.xz, shFp, uSandK.x * (1.0 - 0.85 * shWet * (1.0 - under)), uSandK.y * (1.0 - damp), normalize(F.yz + vec2(0.35, 0.1)), mul, shSl);",
+          "  vec3 mul; cbzSand(vShW.xz, shFp, uSandK.x * mix(0.20 * (1.0 - 0.85 * shWet), 0.5, under), uSandK.y * (1.0 - damp), normalize(F.yz + vec2(0.35, 0.1)), mul, shSl);",
           "  mul = mix(mul, vec3(1.0) + (mul - 1.0) * 0.45, soak);",
           "  shSl *= mix(1.0, 0.16, shWet * (1.0 - under)) * shK;",
           // water in the pores: darker and a little redder, and the grain goes quiet
@@ -1030,20 +1046,20 @@
      (cbzBeachY). o: { parent, field, sand, ready(material) }. */
   const strips = { uStripB: { value: new THREE.Vector4(0, 0, 0, 0) } };    // the box it covers: the country gives way there
   CBZ.shoreStrip = function (o) {
-    const f = o.field, C = CBZ.deviceClass === "phone" ? 8 : 16, MAX = 160, n = C + 3, P = new Float32Array(n * n * 3), I = [];
-    const at = function (i) { return Math.max(0, Math.min(C, i - 1)) / C; };
+    const f = o.field, C = CBZ.deviceClass === "phone" ? 8 : 16, MAX = 160, n = C + 1, P = [], I = [];
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      const q = (j * n + i) * 3, rim = i === 0 || j === 0 || i === n - 1 || j === n - 1;
-      P[q] = at(i); P[q + 1] = rim ? 1 : 0; P[q + 2] = at(j);          // (a skirt hides the seams between sizes)
-      if (i < n - 1 && j < n - 1) {
-        const a = j * n + i, b = a + n, c = a + 1, d = b + 1;
-        I.push(a, b, c, c, b, d);
-        if (i === 0 || j === 0 || i === n - 2 || j === n - 2) I.push(a, c, b, c, d, b);
-      }
+      P.push(i / C, 0, j / C);
+      if (i < C && j < C) { const a = j * n + i; I.push(a, a + n, a + 1, a + 1, a + n, a + n + 1); }
+    }
+    // a skirt hangs a finger under each edge, for the seams between sizes
+    for (let e = 0; e < 4; e++) for (let i = 0; i < n; i++) {
+      const u = i / C, x = e === 0 ? u : e === 1 ? 1 : e === 2 ? 1 - u : 0, z = e === 0 ? 0 : e === 1 ? u : e === 2 ? 1 : 1 - u, a = P.length / 3;
+      P.push(x, 0.02, z, x, 1, z);
+      if (i < C) I.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
     }
     const g = new THREE.InstancedBufferGeometry(), T = new Float32Array(MAX * 3), it = new THREE.InstancedBufferAttribute(T, 3);
     it.setUsage(THREE.DynamicDrawUsage); it._cbzKeep = true;       // (written again as the eye moves)
-    g.setAttribute("position", new THREE.BufferAttribute(P, 3));
+    g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
     g.setAttribute("iTile", it);
     g.setIndex(I);
     g.instanceCount = 0;
@@ -1119,7 +1135,7 @@
           "    vec3 E = cameraPosition - vShW; float D = length(E), fp = max(D * uPixAng / max(E.y / D, 0.08), 0.0005);",
           "    float n = cbzFray(p), aw = 0.05 + min(0.4, fp), w = (-F.x - " + gn(IN1 + 0.5) + ") / 12.0 + (cbzSdN(p * 0.045) - 0.5) * 0.7 * smoothstep(" + gn(IN1) + ", " + gn(IN1 + 6) + ", -F.x);",
           "    float k = bk * (1.0 - smoothstep(n - aw, n + aw, w * 1.4 - 0.2));",
-          "    vec3 mul; cbzSand(p, fp, 0.8, 0.45, normalize(F.yz + vec2(0.35, 0.1)), mul, shSl);",
+          "    vec3 mul; cbzSand(p, fp, 0.16, 0.45, normalize(F.yz + vec2(0.35, 0.1)), mul, shSl);",
           "    diffuseColor.rgb = mix(diffuseColor.rgb, uShSand * mul, k); shSl *= k;",
           "  }",
           "}",
