@@ -205,7 +205,7 @@
     dark_bay: { body: 0x3f2518, back: 0x281711, belly: 0x5e3d28, point: 0x100d0c, pts: 1, mane: 0x0f0c0b, skin: 0x241d1b },
     chestnut: { body: 0x7d411f, back: 0x5f2f16, belly: 0x965a32, point: 0x6f3718, pts: .4, mane: 0x7e3f1b, skin: 0x5d4035 },
     sorrel: { body: 0x9a5529, back: 0x7f421e, belly: 0xb47444, point: 0x9a5226, pts: .2, mane: 0xb98350, skin: 0x7a5647 },
-    black: { body: 0x352e2b, back: 0x292422, belly: 0x443a35, point: 0x211d1c, pts: 1, mane: 0x1b1817, skin: 0x25211f },
+    black: { body: 0x352e2b, back: 0x292422, belly: 0x443a35, point: 0x211d1c, pts: 1, mane: 0x110f0e, skin: 0x25211f },
     grey: { body: 0x7b7877, back: 0x64615f, belly: 0x9b9793, point: 0x3d3a39, pts: .85, mane: 0x8f8b86, skin: 0x2c2928, dapple: .8 },
     white: { body: 0xbdb9b1, back: 0xb2aea6, belly: 0xc6c2ba, point: 0x9f9a94, pts: .3, mane: 0xbcb8b0, skin: 0x4a4442, fleck: .5 },
     palomino: { body: 0xc08d42, back: 0xab7833, belly: 0xd9b271, point: 0xb58a4a, pts: .2, mane: 0xeee4cb, skin: 0x5b4a40 },

@@ -72,7 +72,7 @@
   function draw() {
     const h = mine(), P = CBZ.cityPaper; if (!h || !P) return false; const B = S().breed(h.breed), s = suit(h), R = h.race, D = CBZ.derby, e = D && D.day && CBZ.courses && CBZ.courses.horse ? D.state("horse") : null, inn = e && e.mine && e.mine.rec === h.id;
     const sex = h.sex === "mare" && h.age < 4 ? "filly" : h.sex === "stallion" && h.age < 4 ? "colt" : h.sex, L = [];
-    L.push({ k: "NAME", v: writing ? text : h.name, pen: true, caret: writing && lit, tap: write });
+    L.push({ k: "NAME", v: writing ? text : h.name, ghost: writing && !text ? h.name : "", pen: true, caret: writing && lit, tap: write });
     L.push({ k: "BREED", v: B.name + " " + sex + ", " + h.age }, { k: "COLOUR", v: cap(String(h.coat).replace(/_/g, " ")) + (h.marks && h.marks.face ? ", " + h.marks.face : "") }, { k: "RACING", v: R.starts ? R.starts + (R.starts === 1 ? " start, " : " starts, ") + R.wins + (R.wins === 1 ? " win, " : " wins, ") + usd(R.earned) : "Never run" });
     if (runs(h)) L.push({ art: { h: 214, draw: function (c, x, y, w, _h, hit) {
       c.fillStyle = "#6a6458"; c.font = "600 20px Helvetica, Arial, sans-serif"; c.textAlign = "left"; c.fillText("YOUR COLOURS", x, y + 20); silks(c, s, x - 14, y + 30, 184); c.textBaseline = "middle"; const X = x + 190, name = (v) => COLOURS[at(v)][0];
