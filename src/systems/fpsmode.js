@@ -3615,16 +3615,23 @@
       }
       const gp = a.group.position, gy = gp.y || 0;
       // ASSISTED-radius pre-pass (superset of the bare spheres — see above)
-      let hd = sphereEntry(origin, dir, gp.x, gy + HEAD_Y, gp.z, hrA, maxT);
-      let td = sphereEntry(origin, dir, gp.x, gy + TORSO_Y, gp.z, brA, maxT);
-      let ld = sphereEntry(origin, dir, gp.x, gy + LEG_Y, gp.z, brA * 0.82, maxT);
+      // (on a knee, bent down, leaning out, flat: entities/soldier.js. His head is where it is
+      // drawn, and there is nothing in the air above it)
+      let tx = gp.x, tz = gp.z, hY = gy + HEAD_Y, tY = gy + TORSO_Y, lY = gy + LEG_Y, hX = tx, hZ = tz;
+      if (a.char && a.char.head && CBZ.soldier && CBZ.soldier.folded(a.char)) {
+        const he = a.char.head.matrixWorld.elements, up = Math.max(0.2, he[13] - gy);
+        hX = he[12]; hY = he[13]; hZ = he[14]; tx = (hX + tx) / 2; tz = (hZ + tz) / 2; tY = gy + up * 0.56; lY = gy + Math.min(LEG_Y, up * 0.28);
+      }
+      let hd = sphereEntry(origin, dir, hX, hY, hZ, hrA, maxT);
+      let td = sphereEntry(origin, dir, tx, tY, tz, brA, maxT);
+      let ld = sphereEntry(origin, dir, gp.x, lY, gp.z, brA * 0.82, maxT);
       if (!((hd >= 0 && hd < _ahBestDist) || (td >= 0 && td < _ahBestDist) || (ld >= 0 && ld < _ahBestDist))) continue;
       if (childUnaided(a)) {
         aimChildSkips++;
         // protected: re-test at the bare silhouette — only a literal hit counts
-        hd = sphereEntry(origin, dir, gp.x, gy + HEAD_Y, gp.z, hrRaw, maxT);
-        td = sphereEntry(origin, dir, gp.x, gy + TORSO_Y, gp.z, brRaw, maxT);
-        ld = sphereEntry(origin, dir, gp.x, gy + LEG_Y, gp.z, brRaw * 0.82, maxT);
+        hd = sphereEntry(origin, dir, hX, hY, hZ, hrRaw, maxT);
+        td = sphereEntry(origin, dir, tx, tY, tz, brRaw, maxT);
+        ld = sphereEntry(origin, dir, gp.x, lY, gp.z, brRaw * 0.82, maxT);
       }
       // HEAD first — small high sphere, takes priority
       if (hd >= 0 && hd < _ahBestDist) { _ahBestActor = a; _ahBestDist = hd; _ahBestHead = true; _ahBestOcc = false; continue; }
@@ -6447,6 +6454,8 @@
   // every frame, so a lock releases instantly if a record becomes protected
   // (crowd pooling recycles ped records; nothing here may be cached).
   function lockValid(a) { return a && !a.dead && (a.ko || 0) <= 0 && !a.escaped && a.group && a.group.visible !== false && !childUnaided(a); }
+  // the middle of him: lower on a man who is down on a knee or folded behind something
+  function midY(a) { const gy = a.group.position.y || 0, ch = a.char; return ch && ch.head && CBZ.soldier && CBZ.soldier.folded(ch) ? gy + Math.max(0.2, ch.head.matrixWorld.elements[13] - gy) * 0.62 : gy + TORSO_Y; }
   function pickLockActor(eye, fwd, range, coneCos) {
     _lockCands.length = 0;
     const consider = function (list) {
@@ -6454,8 +6463,8 @@
       for (let i = 0; i < list.length; i++) {
         const a = list[i];
         if (!lockValid(a)) continue;
-        const gp = a.group.position, gy = gp.y || 0;
-        const tx = gp.x - eye.x, ty = (gy + TORSO_Y) - eye.y, tz = gp.z - eye.z;
+        const gp = a.group.position;
+        const tx = gp.x - eye.x, ty = midY(a) - eye.y, tz = gp.z - eye.z;
         const dist = Math.hypot(tx, ty, tz); if (dist < 0.6 || dist > range) continue;
         const dot = (tx * fwd.x + ty * fwd.y + tz * fwd.z) / dist;
         if (dot < coneCos) continue;                       // outside the acquire cone
@@ -6493,8 +6502,8 @@
       lockTarget = pickLockActor(_lockEye, _lockDir, 55, Math.cos(0.45));   // ~26° cone, 55m
     }
     if (!lockValid(lockTarget)) return;
-    const gp = lockTarget.group.position, gy = gp.y || 0;
-    const dx = gp.x - _lockEye.x, dy = (gy + TORSO_Y) - _lockEye.y, dz = gp.z - _lockEye.z;
+    const gp = lockTarget.group.position;
+    const dx = gp.x - _lockEye.x, dy = midY(lockTarget) - _lockEye.y, dz = gp.z - _lockEye.z;
     const dlen = Math.hypot(dx, dy, dz) || 1;
     let dHead = Math.atan2(dx / dlen, dz / dlen) - Math.atan2(_lockDir.x, _lockDir.z);
     while (dHead > Math.PI) dHead -= 2 * Math.PI; while (dHead < -Math.PI) dHead += 2 * Math.PI;

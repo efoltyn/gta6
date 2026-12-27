@@ -723,12 +723,7 @@
     const f = ch && ch.fall;
     if (!f || !f.on) return;
     f.on = false; f.phase = ""; f.hold = false;
-    const m = ch.model;
-    if (m) {
-      m.position.y -= ch._mMy || 0; m.position.z -= ch._mMz || 0; m.position.x -= ch._mMx || 0;
-      m.rotation.y -= ch._mMr || 0;
-    }
-    ch._mMy = ch._mMz = ch._mMx = ch._mMr = 0;
+    if (CBZ.meleePoses) CBZ.meleePoses.letModel(ch);
   }
   function disown(a, tok) {
     const p = a && a._phys;

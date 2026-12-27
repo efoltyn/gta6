@@ -683,6 +683,7 @@
       const tInc = closestApproachInc(from, to, ta.x, (ta.y || 0) + 1.4, ta.z);
       if (tInc >= SUPPRESS_THRESH) noteSuppressed(opts.targetActor, tInc);
     }
+    if (!opts.flight && CBZ.combatIQ && CBZ.combatIQ.roundPast) CBZ.combatIQ.roundPast(from, to, mine ? P : opts.shooter);
 
     // ---- THE CITY REACTS to the round itself (props.js: lamps shatter,
     // hydrants geyser; cityevents.js: a gunshot is a wide sharp scare;

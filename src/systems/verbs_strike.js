@@ -1378,8 +1378,10 @@
      with it, match after match (tools/probes/disaster-leak.mjs: falls[49],
      moves[95] by the seventh match). */
   function gone(ch) { const g = ch && ch.group; return !g || !g.parent; }
+  // (behind his gun on one knee, or flat: nobody is knocked along on that)
+  function onKnee(ch) { return !!ch && (ch._sKn > 0.3 || ch._proneB > 0.4); }
   function reel(a, B, ch, dx, dz, n, D, dur) {
-    if (!(n > 0) || !B || !B.pos) return;
+    if (!(n > 0) || !B || !B.pos || onKnee(ch)) return;
     const l = Math.hypot(dx, dz) || 1;
     dx /= l; dz /= l;
     for (let i = 0; i < reels.length; i++) {
@@ -1726,7 +1728,7 @@
       const w = sways[i], ch = w.ch;
       w.on -= dt; w.next -= dt;
       if (w.on <= 0 || gone(ch) || w.B.dead() || w.B.down()) { sways.splice(i, 1); continue; }
-      if (w.next > 0) continue;
+      if (w.next > 0 || onKnee(ch)) continue;
       const r = swayRand(ch), q = swayRand(w), G = ch._gv;
       w.next = 0.55 + 0.75 * r; w.n++;
       if ((ch.footStep && ch.footStep.on) || ch.punchT > 0 || ch.kickT > 0 || (ch._abSpd || 0) > 0.3 || (G && Math.hypot(G.vx || 0, G.vz || 0) > 0.4) || (V.holdOf && V.holdOf(w.a)) || strikeOf(w.a)) continue;
@@ -1823,7 +1825,7 @@
       if (!legHit && zone !== "head") holdsIt(t, B, ch, "hole", 0.7 + 0.5 * k, 0.6, dx, dz);
       return;
     }
-    if (R.load >= SHOT_KD || (legHit && (E >= SHOT_LEG_DOWN || mv > 0.5))) {
+    if (R.load >= SHOT_KD || (legHit && (E >= SHOT_LEG_DOWN || mv > 0.5)) || (E >= 1.1 && ch._sKn > 0.3)) {
       R.load = 0;
       V.knockdown(t, { dir: { x: px, z: pz }, power: Math.min(1, 0.45 + 0.3 * E), ko: false, dur: 1.2, noKo });
       return;

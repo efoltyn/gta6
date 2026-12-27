@@ -308,6 +308,13 @@
     m.rotation.y += mYaw - (ch._mMr || 0); ch._mMr = mYaw;
   }
   function modelIdle(ch) { return !ch._mMy && !ch._mMz && !ch._mMx && !ch._mMr; }
+  // ...given back, for whoever writes the model's place outright from here
+  const letModel = MP.letModel = function (ch) {
+    const m = ch.model;
+    if (!m || modelIdle(ch)) return;
+    m.position.y -= ch._mMy || 0; m.position.z -= ch._mMz || 0; m.position.x -= ch._mMx || 0; m.rotation.y -= ch._mMr || 0;
+    ch._mMy = ch._mMz = ch._mMx = ch._mMr = 0;
+  };
 
   // ---- per-frame scratch (the whole pose target lives here) ----
   // hy: where the hips face, apart from the chest (by). hL hR: how much of each hand is still at its
@@ -2781,6 +2788,51 @@
   /* ============================================================
      HOOK 2 — MP.react: falls, the head snap, the taser. Runs LAST.
      ============================================================ */
+  const HS = { x: 0, y: 0, z: 0 };
+  function headSnap(hr) {
+    const amt = hr.amt == null ? 1 : hr.amt, t = hr.t, lx = hr.lx || 0, lz = hr.lz == null ? -1 : hr.lz;
+    HS.x = HS.y = HS.z = 0;
+    if (hr.kind === "snap") {
+      const h = impulse(t, 0.045, 6.5) * amt;
+      if (hr.blow === "hook") { HS.y = lx * 1.15 * h; HS.z = -lx * 0.32 * h; HS.x = -0.16 * h; }
+      else if (hr.blow === "upper") { HS.x = -1.00 * h; HS.z = -lx * 0.10 * h; }
+      else { HS.x = lz * 0.92 * h; HS.y = lx * 0.42 * h; HS.z = -lx * 0.20 * h; }       // a straight drives the head back along the line
+    } else if (hr.kind === "fold") {
+      HS.x = 0.25 * sstep(0, 0.08, t) * (1 - sstep(0.3, hr.dur, t)) * amt;
+    } else if (hr.kind === "stagger") {
+      const s = sstep(0, 0.05, t) * (1 - sstep(0.2, hr.dur, t));
+      HS.x = lz * 0.35 * s * amt; HS.y = lx * 0.2 * s * amt;
+    }
+    return !!(HS.x || HS.y || HS.z);
+  }
+  /* A BODY SOME OTHER POSE HAS WHOLE (on one knee, prone: character.js returns before the
+     strike layer). What this layer had left on it is given back and its clocks run on; what
+     a blow or a round is doing to his trunk just now comes back for that pose to add
+     (bx by bz, nx ny nz; null: nothing). */
+  const CLOCKS = ["punchT", "kickT", "blockT", "dodgeT", "staggerT", "clutchT", "tauntT"];
+  MP.still = function (ch, dt) {
+    letModel(ch);
+    if (ch.neck) {
+      const n = ch.neck.rotation;
+      n.x -= (ch._rNx || 0) + (ch._mPnx || 0); n.y -= (ch._rNy || 0) + (ch._mPny || 0); n.z -= ch._rNz || 0;
+    }
+    ch._rNx = ch._rNy = ch._rNz = ch._mPnx = ch._mPny = 0;
+    if (ch._press) letGo(ch, 3);
+    ch._mK = 0; ch._mOwn = ch._mFtS = false;
+    let mdt = dt;
+    if (ch.freezeT > 0) { ch.freezeT = Math.max(0, ch.freezeT - (CBZ.wallDt != null ? Math.min(0.1, CBZ.wallDt) : dt)); mdt = 0; }
+    for (let i = 0; i < CLOCKS.length; i++) if (ch[CLOCKS[i]] > 0) ch[CLOCKS[i]] -= mdt;
+    if (ch.footStep) ch.footStep.on = false;
+    const hr = ch.hitReact;
+    if (!hr || !hr.on) return null;
+    hr.t += mdt;
+    if (hr.t >= hr.dur) { hr.on = false; return null; }
+    S.dl = S.mZ = S.mX = S.mYaw = S.bx = S.by = S.bz = S.hy = S.nx = S.ny = S.nz = S.pzL = S.pzR = S.upL = S.upR = 0;
+    S.hL = S.hR = S.rollL = S.rollR = S.armK = S._ah = S.prL = S.prR = 0; S.legK = 0; S.aL = S.aR = 1;
+    reactBody(ch, hr, dims(ch), "L", true);
+    if (headSnap(hr)) { S.nx += HS.x; S.ny += HS.y; S.nz = HS.z; }
+    return S;
+  };
   MP.react = function (ch, dt, moving, J) {
     const mdt = ch._mdt != null ? ch._mdt : dt;
     ch._mdt = null;
@@ -2870,25 +2922,9 @@
 
     // ---- HEAD SNAP: additive, backed out next frame by MP.strike ----
     const hr = ch.hitReact;
-    if (hr && hr.on && ch.neck && !(f && f.on)) {
-      const amt = hr.amt == null ? 1 : hr.amt, t = hr.t;
-      const lx = hr.lx || 0, lz = hr.lz == null ? -1 : hr.lz;
-      let ox = 0, oy = 0, oz = 0;
-      if (hr.kind === "snap") {
-        const h = impulse(t, 0.045, 6.5) * amt;
-        if (hr.blow === "hook") { oy = lx * 1.15 * h; oz = -lx * 0.32 * h; ox = -0.16 * h; }
-        else if (hr.blow === "upper") { ox = -1.00 * h; oz = -lx * 0.10 * h; }
-        else { ox = lz * 0.92 * h; oy = lx * 0.42 * h; oz = -lx * 0.20 * h; }       // a straight drives the head back along the line
-      } else if (hr.kind === "fold") {
-        ox = 0.25 * sstep(0, 0.08, t) * (1 - sstep(0.3, hr.dur, t)) * amt;
-      } else if (hr.kind === "stagger") {
-        const s = sstep(0, 0.05, t) * (1 - sstep(0.2, hr.dur, t));
-        ox = lz * 0.35 * s * amt; oy = lx * 0.2 * s * amt;
-      }
-      if (ox || oy || oz) {
-        ch.neck.rotation.x += ox; ch.neck.rotation.y += oy; ch.neck.rotation.z += oz;
-        ch._rNx = ox; ch._rNy = oy; ch._rNz = oz;
-      }
+    if (hr && hr.on && ch.neck && !(f && f.on) && headSnap(hr)) {
+      ch.neck.rotation.x += HS.x; ch.neck.rotation.y += HS.y; ch.neck.rotation.z += HS.z;
+      ch._rNx = HS.x; ch._rNy = HS.y; ch._rNz = HS.z;
     }
 
     if (!(f && f.on)) hurtPose(ch, mdt, moving);
