@@ -2393,13 +2393,15 @@
     // (CBZ.gunHold.ready — shouldered and bladed for a long gun, a two-hand
     // isosceles for a pistol, the off hand free on a one-handed taser).
     if (prop && prop.visible && !ud.weaponMelee && GH.ready(ch, prop, true)) return;
-    // A BLADE OR A CLUB at somebody: the elbow stays bent. A blade is held out before the belt, a club is up beside his head.
-    if (ud.fist && ch.parts.ra) {
-      const club = !/knife|shank|machete/.test(ud.weaponId || ""), r = ch.parts.ra, l = r.userData.low;
-      r.rotation.set(club ? -0.42 : -0.50, 0.10, club ? -0.20 : -0.10); r.position.z = 0; if (l) l.rotation.set(club ? -1.85 : -1.05, 0, 0);
+    /* SOMETHING TO HIT OR STAB WITH is not presented like a pistol at the end of a
+       straight arm: a club is cocked by the shoulder, a blade waits back at the hip. */
+    if (ud.weaponMelee && ch.parts.ra) {
+      const ra = ch.parts.ra, thrust = ud.weaponId === "knife" || ud.weaponId === "shank";
+      ra.rotation.set(thrust ? 0.36 : -0.42, 0, thrust ? -0.24 : -0.40); ra.position.z = 0;
+      if (ra.userData.low) ra.userData.low.rotation.set(thrust ? -1.45 : -1.95, 0, 0);
       return;
     }
-    // Anything the solve cannot take (a blade, a rig without hands) keeps the
+    // Anything the solve cannot take (a rig without hands) keeps the
     // old fixed forward pose.
     const slot = ud.weaponSlot || "pistol";
     const longGun = slot === "long" || slot === "rifle" || slot === "auto";
@@ -2672,7 +2674,7 @@
       if (!ok) setReadyPose(ch, prop);
       return;
     }
-    if (ch.setHandPose) ch.setHandPose("r", "pistol");
+    if (ch.setHandPose && !(prop.userData && prop.userData.weaponMelee)) ch.setHandPose("r", "pistol");
   }
 
   // every frame (AFTER the walk animation), force any actor whose gun is OUT

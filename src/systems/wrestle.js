@@ -23,8 +23,14 @@
      V.haul(a, b, o)           a fistful of his sleeve and collar, and pull: b comes
                                a step or two with it, off his balance, and is let go.
                                o.friend: his own man, dragged off somebody
+                               o.up: his own man, off the floor and onto his feet
      V.pin(a, b)               from behind: both his arms, held, while somebody else
                                hits him. He heaves, and in the end gets loose
+     V.shield(a, b, o)         a over b: a hand on the back of his neck, the other in his
+                               belt, folded down under him and hurried along. b walks
+                               himself (it is not a grip: his steering, or your input, is
+                               his own); a keeps against his back. session.low: down on
+                               the spot. V.unshield(a) lets him up; V.wardOf(a)
      V.knife(a, b, o)          a short blade: the last two steps in one go, the free hand
                                on his collar, and it goes in and out beside a's hip until
                                he tears loose, gets hold of the wrist, or goes down
@@ -159,7 +165,7 @@
     // collar (the back of it from behind, a handful of the front of the shirt from the front)
     const yaw = B.yaw(), c = Math.cos(yaw), sn = Math.sin(yaw), lx = -(dx * c - dz * sn), lz = -(dx * sn + dz * c);
     rec.foe = B.ch; rec.on = true; rec.pull = 0; rec.k = Math.min(rec.k, 0.3); rec.side = lx >= 0 ? 1 : -1; rec.back = lz < 0.15; rec.s = rng() < 0.5 ? -1 : 1;
-    const H = { a, b, A, B, rec, t: 0, hold: 0.26 + 0.22 * rng(), friend: !!(o && o.friend), pulled: false, turns: o && o.friend ? 2 : 1 + (rng() < 0.4 ? 1 : 0), rng };
+    const H = { a, b, A, B, rec, t: 0, hold: 0.26 + 0.22 * rng(), friend: !!(o && o.friend), up: !!(o && o.up), pulled: false, turns: o && o.friend ? 2 : 1 + (rng() < 0.4 ? 1 : 0), rng };
     hauls.push(H);
     AU.hauls = (AU.hauls || 0) + 1;
     return H;
@@ -171,6 +177,7 @@
     const dx = B.pos.x - A.pos.x, dz = B.pos.z - A.pos.z, d = Math.hypot(dx, dz) || 1e-3;
     if (lost || d > 1.75 || H.t > 2.6 || H.done) { r.on = false; hauls.splice(i, 1); return; }
     r.k = Math.min(1, r.k + dt * 7);
+    r.deep = H.up ? clamp((r.deep || 0) + (H.pulled ? -2.6 : 6) * dt, 0, 1) : 0;
     A.face(Math.atan2(dx, dz), 1 - Math.exp(-10 * dt));
     if (!H.pulled) {
       // up to him, and hold
@@ -178,6 +185,7 @@
       if (r.k >= 1 && H.t > H.hold) {
         H.pulled = true; H.pt = 0;
         const ux = -dx / d, uz = -dz / d;
+        if (H.up) { H.turns = 1; if (B.down() && typeof V.getUp === "function") V.getUp(H.b); return; }
         if (H.friend) {
           if (V.mountOf && V.mountOf(H.b)) V.dismount(H.b);
           if (typeof V.cancelStrike === "function") V.cancelStrike(H.b);
@@ -193,7 +201,7 @@
     } else {
       H.pt += dt;
       r.pull = Math.min(1, r.pull + dt * 5.5);
-      if (H.pt > 0.55) {
+      if (H.pt > (H.up ? 1.1 : 0.55)) {
         if (--H.turns > 0) { H.pulled = false; H.t = 0; r.pull = 0.35; H.hold = 0.18 + 0.2 * H.rng(); }
         else H.done = true;
       }
@@ -238,6 +246,42 @@
     put(B, B.pos.x - fx * 0.25 * dt + fz * hv * 0.5 * dt, B.pos.z - fz * 0.25 * dt - fx * hv * 0.5 * dt, 1.5 * dt);
     put(A, B.pos.x - fx * 0.40 * s, B.pos.z - fz * 0.40 * s, 2.6 * dt);
     B.face(yaw, 1); A.face(yaw, 1 - Math.exp(-14 * dt));
+  }
+  /* ---- GETTING HIM OUT OF THERE ---------------------------------------------- */
+  const wards = [];
+  function wardOf(a) { for (let i = 0; i < wards.length; i++) if (wards[i].a === a) return wards[i]; return null; }
+  V.wardOf = wardOf;
+  const wardRec = (ch, over) => { const r = ch.ward || (ch.ward = { foe: null, k: 0, on: false, live: false, over: false, low: 0, side: 1 }); r.over = over; r.on = true; return r; };
+  V.shield = function (a, b, o) {
+    const had = wardOf(a);
+    if (had) return had.b === b ? had : null;
+    const A = bod(a), B = bod(b);
+    if (a === b || !free(a, A) || holdOf(a) || !upright(B) || tieOf(b) || wards.length > 5) return null;
+    if (B.ch.ward && B.ch.ward.on) return null;
+    const dx = B.pos.x - A.pos.x, dz = B.pos.z - A.pos.z;
+    if (Math.hypot(dx, dz) > 1.6 || Math.abs((A.pos.y || 0) - (B.pos.y || 0)) > 0.8) return null;
+    if (typeof V.cancelStrike === "function") V.cancelStrike(a);
+    const yaw = B.yaw(), ra = wardRec(A.ch, true), rb = wardRec(B.ch, false);
+    // on whichever side of him he came up (his right: -x of his own frame)
+    const side = (o && o.side) || (-dx * Math.cos(yaw) + dz * Math.sin(yaw) > 0 ? -1 : 1);
+    ra.foe = B.ch; rb.foe = A.ch; ra.side = rb.side = side;
+    const W = { a, b, A, B, ra, rb, k: 0, low: !!(o && o.low), over: false };
+    wards.push(W);
+    AU.shields = (AU.shields || 0) + 1;
+    return W;
+  };
+  V.unshield = function (a) { const W = wardOf(a); if (W) W.over = true; return !!W; };
+  function stepWard(W, dt, i) {
+    const A = W.A, B = W.B, hr = A.ch && A.ch.hitReact;
+    const d = A.pos && B.pos ? Math.hypot(B.pos.x - A.pos.x, B.pos.z - A.pos.z) : 9;
+    if (W.over || !upright(A) || !upright(B) || d > 2.1 || (hr && hr.on && hr.t < 0.05 && hr.stagger)) { W.ra.on = W.rb.on = false; wards.splice(i, 1); return; }
+    W.k = Math.min(1, W.k + dt * 3.6);
+    W.ra.k = W.rb.k = Math.max(W.ra.k, W.k * W.k * (3 - 2 * W.k));
+    const q = W.ra.low = W.rb.low = W.ra.low + ((W.low ? 1 : 0) - W.ra.low) * (1 - Math.exp(-7 * dt));
+    const yaw = B.yaw(), fx = Math.sin(yaw), fz = Math.cos(yaw), s = (scaleOf(A.ch) + scaleOf(B.ch)) / 1.4, sd = W.ra.side;
+    const back = (0.44 - 0.16 * q) * s, out = 0.17 * s * sd;
+    put(A, B.pos.x - fx * back - fz * out, B.pos.z - fz * back + fx * out, 6.2 * dt);
+    A.face(yaw + sd * 0.12, 1 - Math.exp(-12 * dt));
   }
   /* ---- A KNIFE. Nobody fences with one. ------------------------------------- */
   const knives = [], _kp = new THREE.Vector3();
@@ -297,7 +341,7 @@
     ra.t = K.t; ra.k = Math.min(1, ra.k + dt * 7);
     if (K.phase === "in") {
       A.face(Math.atan2(dx, dz), 1 - Math.exp(-14 * dt));
-      ra.grab = clamp((1.35 * s - d) / (0.45 * s), 0, 1);
+      ra.grab = clamp((1.10 * s - d) / (0.24 * s), 0, 1);              // (the hand goes out when he is there to be caught hold of, not before)
       put(A, B.pos.x - ux * 0.74 * s, B.pos.z - uz * 0.74 * s, Math.min(4.6, 2.4 + 12 * K.t) * dt);
       if (d < 1.25 * s && !K.rb) { K.rb = knf(B.ch, A.ch, false); track(K.rb); K.rb.tw = K.rng() < 0.5 ? -0.5 : 0.5; }
       if (K.rb) { K.rb.k = Math.min(0.7, K.rb.k + dt * 6); K.rb.hands = Math.min(0.5, K.rb.hands + dt * 3); }
@@ -357,6 +401,7 @@
       const r = loose[i];
       if (r.on) continue;
       r.k = Math.max(0, r.k - dt * 5); r.pull = r.pull ? Math.max(0, r.pull - dt * 5) : 0;
+      if (r.grab > 0) r.grab = Math.max(0, r.grab - dt * 9);
       if (r.k <= 0) { loose.splice(i, 1); r.live = false; }
     }
   }
@@ -460,6 +505,7 @@
     for (let i = hauls.length - 1; i >= 0; i--) { track(hauls[i].rec); stepHaul(hauls[i], dt, i); }
     for (let i = pins.length - 1; i >= 0; i--) { track(pins[i].ra); track(pins[i].rb); stepPin(pins[i], dt, i); }
     for (let i = knives.length - 1; i >= 0; i--) { track(knives[i].ra); stepKnife(knives[i], dt, i); }
+    for (let i = wards.length - 1; i >= 0; i--) { track(wards[i].ra); track(wards[i].rb); stepWard(wards[i], dt, i); }
     if (loose.length) fadeHolds(dt);
     for (let i = fades.length - 1; i >= 0; i--) {
       const ch = fades[i], t = ch.tie;
@@ -479,12 +525,13 @@
     if (N && (N.a === b || N.b === b)) return true;
     const K = knives.length ? knifeOf(a) : null;
     if (K && (K.a === b || K.b === b)) return true;
+    for (let i = 0; i < wards.length; i++) if ((wards[i].a === a && wards[i].b === b) || (wards[i].a === b && wards[i].b === a)) return true;
     const S = a._verbS;
     return !!S && S === b._verbS;
   };
   // somebody (or something he is doing to somebody) has his feet: his own steering is off
-  function holdOf(a) { return (pins.length && pinOf(a)) || (hauls.length && haulOf(a)) || (knives.length && knifeOf(a)) || null; }
-  V.holdOf = holdOf;                                      // (the pin, the haul or the knife he is in, either end of it)
+  function holdOf(a) { return (pins.length && pinOf(a)) || (hauls.length && haulOf(a)) || (knives.length && knifeOf(a)) || (wards.length && wardOf(a)) || null; }
+  V.holdOf = holdOf;                                      // (the pin, the haul or the knife he is in, either end of it; the man he is covering)
   V.engaged = function (a) { return !!(a._gnpOn || a._verbS || (ties.length && tieOf(a)) || holdOf(a)); };
   if (CBZ.onUpdate) CBZ.onUpdate(85.5, update);
 })();

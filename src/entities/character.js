@@ -2318,7 +2318,7 @@
     const R = rig.faceRest, m = rig.skinSlots && rig.skinSlots.beard && rig.skinSlots.beard[0]; if (!m || !R || !R.beard || !m.geometry || !m.geometry._shared) return;
     let g = R.near && !R.mid ? nearFace(R.id).beard(R.beard) : crowdBeard(R.beard, R.id, R.form, R.near ? 2 : 1); if (rig._hairMid && g._cbzMid) g = g._cbzMid;
     if (m.geometry !== g) { m.geometry = g; m.updateMorphTargets(); if (!g.morphAttributes.position) m.morphTargetInfluences = undefined; }
-    if (beardNear(R.beard)) m.visible = !!R.near && !R.mid && !rig._hairMid;
+    if (beardNear(R.beard)) showNow(m, !!R.near && !R.mid && !rig._hairMid);
   }
   /* A beard is not quite the colour of the hair over it: warmer where hair is
      brown or fair, and it goes grey first (old: 0 .. 1) */
@@ -6648,7 +6648,7 @@
     this._lieAim = this._lnK = this._lnN = this._lnPose = this._lnV = this._mHand = this._mHold = this._mKLandE = this._mLandD = this._mountGo =
     this._mountHalfW = this._mountOn = this._mountR = this._mountTop = this._mounts = this._people = this._peopleBrowY = this._peopleHeadBox =
     this._phone = this._brolly = this._pubHype = this._pubPh = this._pubProp = this._reached = this._sAct = this._sArmHurt = this._sBlind = this._sCrawlK =
-    this._sDL = this._sLegsGone = this._sNeckY = this._sTorsoHurt = this._saluting = this._stick = this._stickHead = this._stickHint = this._stickJ =
+    this._sDL = this._sLegsGone = this._sLies = this._sNeckY = this._sTorsoHurt = this._saluting = this._stick = this._stickHead = this._stickHint = this._stickJ =
     this._swimHat = this._swims = this._treated = this._vp = this._walk = this.airPose = this.beardStyle = this.blockAt = this.blockHitT =
     this.blockK = this.clean = this.dodgeDir = this.dodgeDur = this.dodgeKind = this.fightPh = this.freezeT = this.gHit = this.gaitDir =
     this._wornLoad = this._carry = this._carryHome = this._carryM = this._carryLook = this._nod = this.loadLean = this.loadTip = this.heritage = this.ink = this.koT = this.leanAt = this.leanTilt = this.legGone = this.legHurt = this.mount = this.reachAmt =
@@ -10012,19 +10012,26 @@
       let kl = KL.kk * kb, kr = KL.kf * kb, al = KL.ak * kb, ar = KL.af * kb;
       const gg = CBZ.gait && CBZ.gait.geo ? CBZ.gait.geo(ch) : null;
       if (gg) {
-        const T = gg.T, S = gg.S, hipH = (KL.hipStand + (ch.postureSink != null ? ch.postureSink : KL.sink * kb)) / gg.s;
+        const T = gg.T, S = gg.S, hipH = (KL.hipStand + (ch.postureSink != null ? ch.postureSink : KL.sink * kb)) / gg.s + ch.body.position.y;
         if (KL.of !== gg) {
           // where the two ankles are once he is down (model units: ahead of the hip, over the ground)
           const h0 = (KL.hipStand + KL.sink) / gg.s, fl = (gg.foot.userData.flex || [-0.35, 0.7])[0], aF = Math.acos(Math.max(-0.6, Math.min(1, (h0 - gg.ha - S * Math.cos(0.06)) / T)));
           let q = 1.9, y = gg.ha;
-          for (let i = 0; i < 5; i++) { const p = Math.min(1.9, q + fl); y = gg.tf * Math.sin(p) + gg.ha * Math.cos(p); q = Math.acos(Math.max(-0.8, Math.min(1, (h0 - T * Math.cos(KL.ak) - y) / S))); }
+          for (let i = 0; i < 5; i++) { const p = Math.min(1.9, q + fl); y = (gg.tf + 0.13 * gg.D) * Math.sin(p) + gg.ha * Math.cos(p); q = Math.acos(Math.max(-0.8, Math.min(1, (h0 - T * Math.cos(KL.ak) - y) / S))); }
           KL.toe = y; KL.ky = h0 - T * Math.cos(KL.ak); KL.xb = T * Math.sin(KL.ak) - S * Math.sin(q); KL.xf = T * Math.sin(aF) - S * Math.sin(0.06); KL.of = gg;
         }
         // the back foot goes first, then the front one, each through the air; a foot not yet asked stands where it stood
         const ez = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); }, eb = ez(kb / 0.58), ef = ez((kb - 0.36) / 0.64);
         const leg = (x, y) => { const dy = hipH - y, D = Math.min(0.9995 * (T + S), Math.sqrt(x * x + dy * dy)); KL.k = Math.acos(Math.max(-0.9, Math.min(1, (D * D - T * T - S * S) / (2 * T * S)))); KL.a = Math.atan2(x, dy) + Math.atan2(S * Math.sin(KL.k), T + S * Math.cos(KL.k)); };
-        const yb = gg.ha + (KL.toe - gg.ha) * eb + 0.20 * Math.sin(Math.PI * eb);
-        leg(KL.xb * eb, yb); al = KL.a; kl = KL.k;
+        // (a shin that leans further over its foot than the ankle gives has him up on the toe, and the toe stays where it is)
+        const give = -(gg.foot.userData.flex || [-0.35, 0.7])[0];
+        const put = (x, y) => {
+          leg(x, y);
+          for (let i = 0; i < 3; i++) { const p = Math.min(1.55, KL.k - KL.a - give), h = (gg.tf + 0.13 * gg.D * Math.max(0, Math.min(1, (p - 0.5) / 0.8))) * Math.sin(p) + gg.ha * Math.cos(p);      // (upright on its tip a shoe is longer than up to the ball)
+            if (p <= 0 || (!i && h <= y)) return y; leg(x + (y > h ? 0 : gg.tf * (1 - Math.cos(p)) + gg.ha * Math.sin(p)), Math.max(y, h)); KL.y = Math.max(y, h); }
+          return KL.y;
+        };
+        const yb = put(KL.xb * eb, gg.ha + (KL.toe - gg.ha) * eb + 0.20 * Math.sin(Math.PI * eb)); al = KL.a; kl = KL.k;
         // lower than that (behind something): the knee stays on the ground and the hips go back over the heel
         let back = 0;
         const both = Math.min(1, +ch.kneelBoth || 0);
@@ -10038,7 +10045,7 @@
         // (the front foot comes in half of that way: a boot's shaft does not give enough to stay flat out there)
         const xf = KL.xf * ef + 0.5 * back, yf = gg.ha + 0.18 * Math.sin(Math.PI * ef) + 0.05 * Math.sin(Math.PI * Math.min(1, back / 0.36));
         // (on both knees: that foot goes back beside the other one)
-        leg(xf + (KL.xb * ef - xf) * both, yf + (KL.toe - gg.ha) * ef * both + (0.18 * Math.sin(Math.PI * ef) - (yf - gg.ha)) * both + 0.10 * Math.sin(Math.PI * both));
+        put(xf + (KL.xb * ef - xf) * both, yf + (KL.toe - gg.ha) * ef * both + (0.18 * Math.sin(Math.PI * ef) - (yf - gg.ha)) * both + 0.10 * Math.sin(Math.PI * both));
         ar = KL.a; kr = KL.k;
       }
       if (ch.parts.ll) { ch.parts.ll.rotation.x = -al; ch.parts.ll.rotation.z = 0.04 * kb; ch.parts.ll.rotation.y = 0; ch.parts.ll.scale.y = 1; }

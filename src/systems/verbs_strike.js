@@ -155,8 +155,8 @@
      trunk blows are thrown from 7 cm (x 1/0.92) nearer. The front kick is
      back at 1.28: the same ~25-30 degree knee at contact, on the shirt.) */
   const REACH = {
-    jab: 1.28, cross: 1.30, hook: 1.00, upper: 0.80, body: 1.05, bodyStraight: 1.05, overhand: 1.42,
-    elbow: 0.92, headbutt: 0.74, stab: 0.90, shove: 1.10, front: 1.28, round: 1.09, low: 1.15, knee: 0.57,
+    jab: 1.28, cross: 1.30, hook: 1.00, upper: 0.87, body: 1.05, bodyStraight: 1.13, overhand: 1.42,
+    elbow: 0.92, headbutt: 0.74, stab: 1.05, shove: 1.10, front: 1.28, round: 1.09, low: 1.06, knee: 0.57,
     gnp: 1.0, gnpElbow: 0.9, hammer: 1.0,
     // a man on the floor (V.groundKick): measured to the spot on him the foot
     // goes to, not to his root. The stomp comes down just in front of the
@@ -164,8 +164,10 @@
     stomp: 0.52, soccer: 0.74,
     // with a weapon in the hand the reach is the weapon's (the contact point
     // is carried out along the forearm by weapon.len, see WEAPON below)
-    bat: 1.80, slash: 1.30, butt: 1.40,
+    bat: 1.70, slash: 1.30, butt: 1.40,
   };
+  // ...without the weapon, for what is swung and what is put in him
+  const ARMS = { bat: 1.18, slash: 1.10, stab: 0.86 };
   const POWER = {
     jab: 0.35, cross: 0.75, hook: 0.82, upper: 0.82, body: 0.70, bodyStraight: 0.62, overhand: 0.92,
     elbow: 0.80, headbutt: 0.85, stab: 0.55, shove: 0.55, front: 0.72, round: 0.95, low: 0.62, knee: 0.88,
@@ -212,24 +214,25 @@
   const _pk0 = { Ba: null, kind: null, att: null };
   const ZONE_MUL = { jaw: 1.3, head: 1.0, liver: 1.25, body: 0.8, legs: 0.6 };
   const FIST_R = 0.05;                      // m: the striking surface (knuckles, elbow point, shin)
-  /* WEAPONS: what a held thing adds to a blow. len = how far past the hand
-     the striking part sits (the contact point is carried out along the
-     forearm by it), force = how much more of the swing arrives (a bat's head
+  /* WEAPONS: what a held thing adds to a blow. len = how far up it from the
+     middle of his fist the part that does the work is (m, on the drawn thing:
+     weapons/appearances/handtools.js), tip = where it ends, two = swung with
+     both hands, force = how much more of the swing arrives (a bat's head
      is moving and heavy; a knife adds nothing to the push, it cuts). The
      caller's opts.weapon may carry its own len/force; kind picks the row. */
   const WEAPON = {
-    bat:     { len: 0.55, force: 1.6, r: 0.06 },
-    pipe:    { len: 0.45, force: 1.5, r: 0.05 },
-    club:    { len: 0.45, force: 1.5, r: 0.05 },
-    crowbar: { len: 0.48, force: 1.5, r: 0.04 },
-    baton:   { len: 0.42, force: 1.35, r: 0.04 },
-    pickaxe: { len: 0.60, force: 1.65, r: 0.05, blade: true },
-    hatchet: { len: 0.34, force: 1.45, r: 0.04, blade: true, sever: true },
-    knife:   { len: 0.16, force: 1.0, r: 0.02, blade: true },
-    shank:   { len: 0.12, force: 1.0, r: 0.02, blade: true },
-    machete: { len: 0.48, force: 1.35, r: 0.035, blade: true, sever: true },
-    sword:   { len: 0.86, force: 1.55, r: 0.04, blade: true, sever: true },
-    katana:  { len: 0.92, force: 1.50, r: 0.035, blade: true, sever: true },
+    bat:     { len: 0.52, tip: 0.67, two: true, force: 1.6, r: 0.045 },
+    pipe:    { len: 0.45, tip: 0.60, two: true, force: 1.5, r: 0.04 },
+    club:    { len: 0.45, tip: 0.60, two: true, force: 1.5, r: 0.045 },
+    crowbar: { len: 0.35, tip: 0.41, force: 1.5, r: 0.03 },
+    baton:   { len: 0.37, tip: 0.45, force: 1.35, r: 0.03 },
+    pickaxe: { len: 0.50, tip: 0.53, two: true, force: 1.65, r: 0.04, blade: true },
+    hatchet: { len: 0.25, tip: 0.29, force: 1.45, r: 0.04, blade: true, sever: true },
+    knife:   { len: 0.16, tip: 0.23, force: 1.0, r: 0.02, blade: true },
+    shank:   { len: 0.12, tip: 0.17, force: 1.0, r: 0.02, blade: true },
+    machete: { len: 0.36, tip: 0.51, force: 1.35, r: 0.03, blade: true, sever: true },
+    sword:   { len: 0.58, tip: 0.87, force: 1.55, r: 0.03, blade: true, sever: true },
+    katana:  { len: 0.56, tip: 0.80, two: true, force: 1.50, r: 0.03, blade: true, sever: true },
     rifle:   { len: 0.30, force: 1.4, r: 0.06 },
   };
   // a short blade: something to put in a man, not to swing at him
@@ -241,11 +244,17 @@
     if (!w) return null;
     const row = WEAPON[w.kind] || null;
     return {
-      len: w.len != null ? w.len : row ? row.len : (w.blade ? 0.12 : 0.3),
+      len: lenOf(w), tip: row && row.tip || 0,
       force: w.force != null ? w.force : row ? row.force : (w.blade ? 1 : 1.3),
       r: row ? row.r : 0.04,
     };
   }
+  function lenOf(w) { return w.len != null ? w.len : WEAPON[w.kind] ? WEAPON[w.kind].len : w.blade ? 0.12 : 0.3; }
+  // what is in his hands, told to the pose (entities/meleeposes.js): a short blade kept by the hip, or something to swing, in one hand or both
+  V.armed = function (ch, w) {
+    const row = w ? WEAPON[w.kind] : null;
+    ch.knifeOut = isShiv(w) ? 1 : 0; ch.armedR = w ? (row && row.two ? 2 : 1) : 0; ch._wLen = w ? lenOf(w) : 0;
+  };
   function kindOf(kind) {
     if (kind === "kick" || kind === "teep" || kind === "pushKick") return "front";
     if (kind === "roundKick" || kind === "roundhouse") return "round";
@@ -260,10 +269,11 @@
   function isKick(k) { return k === "front" || k === "round" || k === "low" || k === "knee" || k === "stomp" || k === "soccer"; }
   function isFloorKick(k) { return k === "stomp" || k === "soccer"; }
   V.powerOf = function (kind) { return POWER[kindOf(kind)] || 0.6; };
-  V.reachOf = function (kind, a) {
-    const k = kindOf(kind), B = a ? bod(a) : null;
+  // (w: what he hits with. A swing reaches as far as his arms and it together)
+  V.reachOf = function (kind, a, w) {
+    const k = kindOf(kind), B = a ? bod(a) : null, arms = w ? ARMS[k] : 0, row = arms ? WEAPON[w.kind] : null;
     const s = B && B.ch ? scaleOf(B.ch) / 0.7 : 1;
-    return (REACH[k] || 1.2) * s;
+    return (arms ? arms + (k === "stab" && row && row.tip || lenOf(w)) : REACH[k] || 1.2) * s;
   };
 
   // ---- the pool ----
@@ -290,7 +300,7 @@
 
   const CAND = [];
   const EMPTY = {};
-  const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _sh = new THREE.Vector3();
+  const _v = new THREE.Vector3(), _w = new THREE.Vector3();
 
   /* ---- ZONES of a rig, refreshed at most once per frame ---- */
   let frameN = 0;
@@ -483,7 +493,7 @@
         if (kind === "shove") ch.setHandPose(full ? "l" : "both", "open");
         else if (!full || S.arm === "l") ch.setHandPose(S.arm, S.weapon ? CBZ.carry && CBZ.carry.wielding(ch) || "grip" : "fist");
       }
-      if (!kick) { ch.knifeOut = isShiv(S.weapon) ? 1 : 0; ch.armedR = S.weapon ? 1 : 0; }
+      if (!kick) V.armed(ch, S.weapon);
     }
     // ---- square up, and step in if he is out of reach ----
     const T = S.aimT;
@@ -537,7 +547,7 @@
             fs0.world = true; fs0.wx = -dx / d * backD / scaleOf(ch); fs0.wz = -dz / d * backD / scaleOf(ch);
             kickWait(stepT, 0.9);                                 // both feet are back and down
           }
-          const need = backD > 0.03 ? 0 : d + pend + chin - V.reachOf(kind, att) * 0.92;
+          const need = backD > 0.03 ? 0 : d + pend + chin - V.reachOf(kind, att, S.weapon) * 0.92;
           const maxL = opts.maxLunge != null ? opts.maxLunge : (Ba.isPlayer ? 0.75 : 0.45);
           /* (NOT INTO A MAN WHO IS DOWN. A standing blow at a man on the floor
              or on one knee cannot land (he is kicked or mounted, V.groundKick
@@ -594,7 +604,7 @@
     // (opts.faceYaw: where he is LOOKING, when the body has not turned there yet)
     const Ba = S.Ba, ap = Ba.pos, yaw = opts.faceYaw != null ? opts.faceYaw : Ba.yaw();
     const fx = Math.sin(yaw), fz = Math.cos(yaw);
-    const range = V.reachOf(S.kind, S.att) + (opts.maxLunge != null ? opts.maxLunge : 0.75) + 0.15;
+    const range = V.reachOf(S.kind, S.att, S.weapon) + (opts.maxLunge != null ? opts.maxLunge : 0.75) + 0.15;
     let best = null, bs = 1e9;
     for (let i = 0; i < CAND.length; i++) {
       const c = CAND[i];
@@ -673,7 +683,7 @@
       if (S.kick) { ch.kickLandP = S.p; ch._mKLandE = MP.kickDrive ? MP.kickDrive(S.p) : Math.sin(clamp01((S.p - 0.22) / 0.5) * Math.PI); }
       else {
         ch.punchLandP = S.p; ch._mLandD = MP.drive(S.p);
-        if (blocked) ch.punchT = Math.min(ch.punchT, ch.punchDur * (1 - (MP.BEAT.bounce || MP.BEAT.recover)));
+        if (blocked && (S.kind !== "slash" || res.parried)) ch.punchT = Math.min(ch.punchT, ch.punchDur * (1 - (MP.BEAT.bounce || MP.BEAT.recover)));
       }
     }
     if (!blocked && Bt.ch) { const b = Bt.ch._blow || (Bt.ch._blow = {}); b.kind = S.kind; b.arm = S.arm === "l" || S.arm === "L" ? "l" : "r"; b.zone = zone; b.at = CBZ.now; }      // (how he goes down, if he does: meleeposes.js blowFall)
@@ -1171,6 +1181,7 @@
   // PART order: 3/5 upper arms, 4/6 forearm + fist, 7/9 thighs, 8/10 shins,
   // 11/12 feet, 2 head; the first of each pair is his left)
   function strikeSegs(S) {
+    if (S.far) return 0;                    // (what he holds meets him, not the arm behind it)
     const L = S.arm === "l";
     switch (S.kind) {
       case "front": case "stomp": return 1 << (L ? 11 : 12);
@@ -1182,15 +1193,28 @@
       default: return 1 << (L ? 4 : 6);
     }
   }
+  const _sv = new THREE.Vector3(), _half = new THREE.Vector3(), _w3 = new THREE.Vector3(), lerp = (a, b, k) => a + (b - a) * k;
+  let _hitC = null;
+  // whom a point of radius r touches: the man it is meant for, else anybody else the swing passes through (CAND). -> the zone, and he is _hitC
+  function testAt(S, P, r) {
+    let z = null;
+    if (S.tgt) { z = testTarget(S, S.tgt, P, r); _hitC = S.tgt; return z; }
+    if (S.aimT && (z = testTarget(S, S.aimT, P, r))) { _hitC = S.aimT; return z; }
+    for (let i = 0; i < CAND.length; i++) if ((z = testTarget(S, CAND[i], P, r))) { _hitC = CAND[i]; return z; }
+    return null;
+  }
   const HIT_SKIN = 0.015;   // m: how near a surface counts as touching it (the limb is backed out by the same)
   function contact(S, ch, MP) {
-    MP.strikePoint(ch, S.kind, S.arm, _v);
+    // the weapon meets him, not the hand (the point goes in to the hilt: what meets him is a hand short of it)
+    const far = !!S.wrow && !S.kick && S.arm !== "l" && !!CBZ.carry && CBZ.carry.along(ch, S.kind === "stab" && S.wrow.tip ? S.wrow.tip - 0.03 : S.wrow.len, _v);
+    S.far = far;
+    if (!far) MP.strikePoint(ch, S.kind, S.arm, _v);
     const drv = S.kick ? (MP.kickDrive ? MP.kickDrive(S.p) : 1) : MP.drive(S.p);
     S._hd = 0; S._hOn = false;
     let r = FIST_R * (scaleOf(ch) / 0.7) * (S.kick ? 1.3 : 1);
-    if (S.wrow && !S.kick && S.wrow.len > 0) {
-      // the weapon meets him, not the hand: carry the point out along the
-      // forearm (elbow -> wrist) by the weapon's length
+    if (far) r = S.wrow.r;
+    else if (S.wrow && !S.kick && S.wrow.len > 0) {
+      // (nothing drawn in the fist: the point is carried out along the forearm by its length)
       const low = S.arm === "l" ? ch.low && ch.low.la : ch.low && ch.low.ra;
       if (low) {
         low.getWorldPosition(_el);
@@ -1200,15 +1224,21 @@
       }
       r = Math.max(r, S.wrow.r);
     }
-    let hit = null, zone = null;
-    if (S.tgt) { zone = testTarget(S, S.tgt, _v, r); if (zone) hit = S.tgt; }
-    else if (S.opts.candidates) {
-      if (!CAND.length) { try { S.opts.candidates(CAND); } catch (e) { CAND.length = 0; } }
-      // the aimed man first, then anybody else the swing passes through
-      if (S.aimT) { zone = testTarget(S, S.aimT, _v, r); if (zone) hit = S.aimT; }
-      for (let i = 0; !hit && i < CAND.length; i++) { zone = testTarget(S, CAND[i], _v, r); if (zone) hit = CAND[i]; }
-      CAND.length = 0;
+    let hit = null, zone = null, met = 1;
+    if (!S.tgt && S.opts.candidates && !CAND.length) { try { S.opts.candidates(CAND); } catch (e) { CAND.length = 0; } }
+    /* THE END OF A CLUB COVERS THE WIDTH OF A HEAD BETWEEN TWO FRAMES. The way it came since the last one is
+       walked in steps no wider than a hand, and half way down it too, for the man who is nearer than that. */
+    const swept = far && S.pvOk && drv > S.pd && !!CBZ.bodyParts, n = swept ? Math.min(8, Math.ceil(Math.hypot(_v.x - S.pvx, _v.y - S.pvy, _v.z - S.pvz) / 0.07)) || 1 : 1;
+    if (far) CBZ.carry.along(ch, S.wrow.len * 0.5, _half);
+    _sv.copy(_v);
+    for (let i = 1; !hit && i <= n; i++) {
+      const f = met = i / n;
+      if (n > 1) _v.set(lerp(S.pvx, _sv.x, f), lerp(S.pvy, _sv.y, f), lerp(S.pvz, _sv.z, f));
+      if ((zone = testAt(S, _v, r))) hit = _hitC;
+      else if (swept && S.kind !== "stab") { _w3.set(lerp(S.phx, _half.x, f), lerp(S.phy, _half.y, f), lerp(S.phz, _half.z, f)); if ((zone = testAt(S, _w3, r))) { hit = _hitC; _v.copy(_w3); } }
     }
+    CAND.length = 0;
+    if (far) { S.phx = _half.x; S.phy = _half.y; S.phz = _half.z; }
     if (!hit) { S.pvx = _v.x; S.pvy = _v.y; S.pvz = _v.z; S.pd = drv; S.pvOk = true; return; }
     /* IT STOPS AT HIS SURFACE. The limb is found S._hd inside the part on
        this frame; last frame it was outside, at drive S.pd. How far the
@@ -1219,7 +1249,8 @@
        pose is put right by the part pass, which pushes the hand or foot
        out and re-solves the limb.) */
     let landD = -1;
-    if (S._hOn) {
+    if (swept && S.kind !== "stab") { landD = Math.max(S.pd, S.pd + (drv - S.pd) * (met - 0.5 / n)); if (S._hOn) _v.set(S._hsx, S._hsy, S._hsz); }
+    else if (S._hOn) {
       if (S._hd > 0 && S.pvOk && drv > S.pd + 1e-4) {
         const sp = Math.hypot(_v.x - S.pvx, _v.y - S.pvy, _v.z - S.pvz) / (drv - S.pd);
         if (sp > 1e-3) landD = Math.max(S.pd, drv - S._hd / sp);
@@ -1240,7 +1271,7 @@
     }
     resolveOn(S, hit, zone, _v, blocked);
     if (S._hOn && S.landed && CBZ.bodyParts) {
-      if (landD >= 0) { if (S.kick) ch._mKLandE = landD; else ch._mLandD = landD; }
+      if (landD >= 0) { if (S.kick) ch._mKLandE = landD; else { ch._mLandD = landD; if (swept && MP.meet) MP.meet(ch, landD); } }
       CBZ.bodyParts.count("strike");
     }
   }
@@ -1260,7 +1291,7 @@
     const d = Math.hypot(Bt.pos.x - ap.x, Bt.pos.z - ap.z);
     // a body wider than a man is reached at its hide, not its middle
     const extra = Bt.ch ? 0 : Math.max(0, (T.rad || 0.45) - 0.45);
-    if (d > V.reachOf(S.kind, S.att) + 0.1 + extra) { whiff(S); return; }
+    if (d > V.reachOf(S.kind, S.att, S.weapon) + 0.1 + extra) { whiff(S); return; }
     _w.set(Bt.pos.x, (Bt.pos.y || 0) + (S.level === "body" ? 1.0 : S.level === "legs" ? 0.5 : 1.45), Bt.pos.z);
     resolveOn(S, T, S.level === "body" ? "body" : S.level === "legs" ? "legs" : "head", _w, false);
   }

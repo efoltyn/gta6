@@ -690,15 +690,16 @@
      trained side goes on to the next one nearer the mark, in the moment
      another of them is up and firing; the men with the turn see somebody in
      the open and keep it going for him (pk.movingT, IQ.slot). */
+  const withHim = (a, o) => o._iqTgt === a._iqTgt || (a.team != null && o.team === a.team) || (!!a.gang && o.gang === a.gang) || (a.kind === "cop" && o.kind === "cop");
   function bound(a, tgt, p, tx, tz) {
     const now = nowMs();
     if (a._iqBound > now) { if (a._iqPlant) a._iqBound = 0; else packOf(tgt).movingT = now + 500; return; }
-    if (p.disc < 0.5 || (a._iqSpell | 0) < 2 + (trait(a, 0x1B0D) * 3 | 0) || (a._iqSupp || 0) > 0 || a._holdAt || a.guard || a._iqLoad > now || !(a._iqDown > now)) return;
+    if (p.disc < 0.5 || (a._iqSpell | 0) < 1 + (trait(a, 0x1B0D) * 2 | 0) || (a._iqSupp || 0) > 0 || a._holdAt || a.guard || a._iqLoad > now || !(a._iqDown > now)) return;
     let up = false;
-    for (let i = 0; i < LIST.length && !up; i++) { const o = LIST[i]; up = o !== a && !o.dead && o._iqTgt === tgt && (o._iqDo === "peek" || o._iqDo === "fire") && (o._iqFiredT || 0) > 0; }
+    for (let i = 0; i < LIST.length && !up; i++) { const o = LIST[i]; up = o !== a && !o.dead && (o._iqDo === "peek" || o._iqDo === "fire") && (o._iqFiredT || 0) > 0 && withHim(a, o); }
     if (!up || !a._iqCov) return;
     a._iqSpell = 0;
-    if (IQ.cover(a, tx, tz, { force: true, not: a._iqCov.ref, lo: Math.max(6, p.lo * 0.7) })) { a._iqBound = now + 4200; a._iqDown = 0; packOf(tgt).movingT = now + 900; }
+    if (IQ.cover(a, tx, tz, { force: true, not: a._iqCov.ref, lo: Math.max(6, p.lo * 0.7) })) { a._iqBound = now + 4200; a._iqDown = a._iqFiredT = 0; packOf(tgt).movingT = now + 900; }
   }
   // is this fighter currently standing in the cover it chose?
   IQ.inCover = function (a) {
@@ -1118,11 +1119,31 @@
     // stride short of the raw position — measured as men standing still at
     // their spot, firing, while the stricter 1.05 latch never granted "planted".
     // (a place behind a wall is that place, to a hand: a stride short of it he is in front of the corner)
-    const d = Math.hypot(a.pos.x - x, a.pos.z - z), snug = cls === "cover" && cityMode();
+    const d = Math.hypot(a.pos.x - x, a.pos.z - z), snug = (cls === "cover" || P.snug) && cityMode();
     a._iqPlant = d < (snug ? (a._iqPlant ? 0.45 : 0.26) : a._iqPlant ? 1.7 : 1.35);
     if (a._iqPlant || (snug && d < 2.2)) a.target.set(x, a.target.y || 0, z);
     else { const s = separate(a, x, z, tgt); a.target.set(s.x, a.target.y || 0, s.z); }
     a._iqPosF = nowMs();
+  }
+
+  /* IN THE OPEN NOBODY STANDS STILL TO BE SHOT AT. With nothing to get behind and somebody
+     shooting back he fires a burst or two and is three or four steps to one side of where he
+     was, a little further off if they are close, then to the other side. */
+  function sidestep(a, tgt) {
+    const px = a.pos.x, pz = a.pos.z, fy = a.pos.y || 0, dx = tgt.pos.x - px, dz = tgt.pos.z - pz, d = Math.hypot(dx, dz) || 1, len = 2.2 + 1.7 * rng();
+    for (let i = 0; i < 4; i++) {                                // (his mates to both sides of him: a second row, behind them)
+      const back = i > 1 ? 2.3 : d < 7 ? 0.9 : 0, s = (a._iqSide = a._iqSide ? -a._iqSide : trait(a, 0x51DE) < 0.5 ? 1 : -1) * len / d, x = px - dz * s - dx / d * back, z = pz + dx * s - dz / d * back;
+      if (!taken(a, x, z) && !pointBlocked(x, z, a, fy) && !fireBlocked(x, z, tgt.pos.x, tgt.pos.z, fy) && !walkBlocked(px, pz, x, z, a, fy)) return { x: x, z: z, tx: tgt.pos.x, tz: tgt.pos.z, cls: "fire", snug: true };
+    }
+    return null;
+  }
+  // somebody stands there already, or is on his way there
+  function taken(a, x, z) {
+    for (let i = 0; i < LIST.length; i++) {
+      const o = LIST[i], P = o._iqPos; if (o === a || o.dead || !o.pos) continue;
+      if (Math.hypot(o.pos.x - x, o.pos.z - z) < 1.8 || (P && Math.hypot(P.x - x, P.z - z) < 1.8)) return true;
+    }
+    return false;
   }
 
   // ---- the band-position driver (called from posture's main branch) --------
@@ -1141,6 +1162,12 @@
     // immediately.
     if (!P && a._iqPosDry && (a._iqRepoT || 0) > 0) return false;
     let pick = !P || P.cls !== cls;
+    const open = cls === "fire" && armedThreat(tgt) && Math.hypot(tx - a.pos.x, tz - a.pos.z) < 26;
+    if (open && P && !pick && a._iqPlant && (a._iqRepoT || 0) <= 0) {
+      a._iqRepoT = (1.4 + trait(a, 0xF7A1) * 1.2 + rng() * 1.2) * (a._iqKn ? 1.8 : 1);
+      const Q = sidestep(a, tgt);
+      if (Q) P = a._iqPos = Q;
+    }
     if (P && !pick) {
       if (Math.hypot(tx - P.tx, tz - P.tz) > Math.max(4.5, tol * 1.7)) pick = true;      // mark displaced
       else if ((a._iqRepoT || 0) <= 0) pick = true;                                      // scheduled displacement
@@ -1169,7 +1196,7 @@
       }
       P = a._iqPos = { x: cand.x, z: cand.z, tx: tx, tz: tz, cls: cls };
       a._iqPosDry = false;
-      a._iqRepoT = cls === "flank" ? 2.4 + trait(a, 0xF7A1) * 1.8 : 5.5 + trait(a, 0xF7A1) * 4.5;
+      a._iqRepoT = cls === "flank" ? 2.4 + trait(a, 0xF7A1) * 1.8 : (open ? 1.2 : 5.5) + trait(a, 0xF7A1) * (open ? 1.8 : 4.5);
     }
     driveToPos(a, P.x, P.z, tgt, P.cls);
     return true;
@@ -1221,7 +1248,7 @@
   };
   IQ.planted = function (a) { return !!(a && a._iqPlant); };
   // how near he has to get to where he is going: a place behind a wall is that place, to a hand
-  IQ.arrive = function (a) { return a && a._iqPos && a._iqPos.cls === "cover" ? 0.2 : 0.9; };
+  IQ.arrive = function (a) { return a && a._iqPos && (a._iqPos.cls === "cover" || a._iqPos.snug) ? 0.2 : 0.9; };
   // behind something by choice: he has not lost sight of the mark, he has put a wall in front of it
   IQ.dug = function (a) { return !!(a && a._iqPos && a._iqPos.cls === "cover" && a._iqCov && a._iqPosF && nowMs() - a._iqPosF < 300 && (a.lostT || 0) < 6); };
   // does the position system own this body's steering right now? squadai's
@@ -1773,7 +1800,7 @@
   function enlist(a) { if (!a._iqIn) { a._iqIn = true; LIST.push(a); } }
   function bodyFree(a, ch) {
     const o = a.owner || a, ph = o._phys;
-    return !(o.dead || o.ko > 0 || o.inCar || o._npcAttached || o.surrender || o.surrenderT > 0 || o.restraint || o._parked || ch.sitting || ch.lying || ch.riding || ch.cuffed || ch.surrender || ch.handsUp ||
+    return !(o.dead || o.ko > 0 || ch.verbHold || o.inCar || o._npcAttached || o.surrender || o.surrenderT > 0 || o.restraint || o._parked || ch.sitting || ch.lying || ch.riding || ch.cuffed || ch.surrender || ch.handsUp ||
       ch.traversePose || (ch.fall && ch.fall.on) || (ch.kneelB > 0 && !(ch._sKn > 0)) || (ph && (ph.down > 0 || ph.air || ph.heldBy)));
   }
   function letBody(a, ch) {
@@ -1807,7 +1834,7 @@
       if (!out) down = true;
       if (supp && !out) duck = K.low ? 1 : 0.35;
     } else if (go) {
-      if (armed && dist < 60 && (supp || slot !== "fire" || (a.hp != null && a.hp < a.maxHp * 0.6))) st = "rush";
+      if (armed && dist < 60 && (supp || slot !== "fire" || (P && P.snug) || (a.hp != null && a.hp < a.maxHp * 0.6))) st = "rush";
       if (supp) duck = 0.3;
       if (spd > 2.6) down = true;
     } else if (a._iqDuck) {
@@ -1950,7 +1977,7 @@
       if (!a._iqM) { a._iqM = { st: "real", t: 0, side: 1, n: 0 }; _bouts++; }
       a._iqM.st = "real";
       return ML.bout(a, tgt, dt, { skill: iq, aggression: a.aggr != null ? a.aggr : 0.3 + 0.6 * iq,
-        onLand: opts.onLand || null, quit: opts.quit, weapon: opts.weapon });
+        onLand: opts.onLand || null, quit: opts.quit, mercy: opts.mercy, weapon: opts.weapon });
     }
     const reach = opts.reach != null ? opts.reach : 1.85;
     const dx = tgt.pos.x - a.pos.x, dz = tgt.pos.z - a.pos.z;

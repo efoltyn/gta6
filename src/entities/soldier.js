@@ -177,6 +177,7 @@
       if (ch._sDuck) ch._sDuck = 0;
       if (ch._sR) { ch._sR = ch._sOver = 0; if (ch.fightLow < 0) ch.fightLow = 0; }
       if (ch._sKn) knee(ch, false, false, dt);
+      if (ch._sLies) { ch._sLies = false; ch.crouch = ch.pronePose = false; }        // (low because he was told to: nobody tells him now)
       return;
     }
     const cover = S.cover;
@@ -189,9 +190,15 @@
     if (ch._sDuck < 0.005) ch._sDuck = 0;
     const spd = ch._abSpd || 0;
     ch._sStill = spd < (ch._sKn ? 0.55 : 0.3) ? (ch._sStill || 0) + dt : 0;
-    if (S.arms || ch._sKn) knee(ch, !!S.arms && stance !== "rush" && (low || stance === "kneel") && ch._sStill > (ch._sKn ? 0 : 0.08) && !ch._sLegsGone && !ch.legGone && !(ch.fall && ch.fall.on) && !(A && (A.kind === "dive" || A.kind === "vault" || A.kind === "stumble")), low, dt);
-    ch.crouch = low && !(ch._sKn > 0) || !!ch._sLegsGone;
+    if (stance === "prone" && ch._sKn > 0 && ch.model && CBZ.charProneSink) {       // (from the knee onto his belly: on down from where his hips are)
+      ch._proneB = Math.max(ch._proneB || 0, clamp01(-ch.model.position.y / (CBZ.charProneSink(ch) || 0.5)));
+      ch._sKn = ch.kneelB = 0; ch.postureSink = null;
+    }
+    const up = stance !== "prone" && !ch._sLegsGone && ch._proneB > 0.12;               // (off his belly he comes up into a crouch, and out of that onto a knee)
+    if (S.arms || ch._sKn) knee(ch, !!S.arms && !up && stance !== "rush" && (low || stance === "kneel") && ch._sStill > (ch._sKn ? 0 : 0.08) && !ch._sLegsGone && !ch.legGone && !(ch.fall && ch.fall.on) && !(A && (A.kind === "dive" || A.kind === "vault" || A.kind === "stumble")), low, dt);
+    ch.crouch = (low || up && stance === "kneel") && !(ch._sKn > 0) || !!ch._sLegsGone;
     ch.pronePose = stance === "prone" || !!ch._sLegsGone;
+    ch._sLies = ch.crouch || ch.pronePose;
     ch._proneFast = A && A.kind === "dive" ? 1 : 0;
   }
 
@@ -201,15 +208,32 @@
      not there. The legs are the rig's own kneel (character.js, ch.kneelB); this
      is only when, how fast, and how far down he sits on that heel. */
   const DOWN_S = 0.40, UP_S = 0.24, FROM_CROUCH = 0.58;      // (a crouch is that much of the way down)
+  function sinkAt(ch, k) {
+    const MV = CBZ.moves, e = sstep(0, 1, k);
+    if (!MV || !MV.kneelLegs) return 0;
+    return MV.kneelLegs(ch, ch._kneelSol || (ch._kneelSol = {})).sink * e * (1 + 0.42 * (ch._sDuck || 0)) - lowBy(ch, 0) * scaleOf(ch) * (1 - e);
+  }
+  // how much lower than upright he stands behind his gun (rig units), m: how much of him is on the move
+  function lowBy(ch, m) {
+    const s = 1 - m;
+    return (ch._sR || 0) * (Math.max(0.075 * s + 0.045 * m, (ch._sOver || 0) * s) + 0.20 * (ch._sDuck || 0));
+  }
+  // a crouch has his hips down on the body, a knee has them down on the model: one takes over from the other at one height
+  function swap(ch, y) {
+    const m = ch.model, b = ch.body;
+    if (!m || !b) return;
+    b.position.y += (m.position.y - y) / scaleOf(ch); ch.bob = b.position.y - (ch._hipCompY || 0);
+    m.position.y = y;
+  }
   function knee(ch, want, low, dt) {
     let k = ch._sKn || 0;
     if (want) {
-      if (!k) k = FROM_CROUCH * clamp01(ch._cb || 0);
+      if (!k && ch._cb > 0.02) { k = FROM_CROUCH * clamp01(ch._cb); swap(ch, sinkAt(ch, k)); }
       k = Math.min(1, k + dt / DOWN_S);
     } else {
       if (!k) return;
       k -= dt / UP_S;
-      if (low && k <= FROM_CROUCH) { ch._cb = 1; k = 0; }
+      if (low && k <= FROM_CROUCH) { ch._cb = ch._cbY = 1; k = 0; swap(ch, ch._mMy || 0); }
       if (k < 0) k = 0;
     }
     // something else has him all at once (he is going down): out of the pose he is drawn in
@@ -218,13 +242,12 @@
       k = 0;
       if (ch._seatSunk && ch.model) { ch._mMy = ch.model.position.y; ch._mMz = ch.model.position.z; ch._seatSunk = 0; }
     }
+    // up again: he stands on the feet he rose on
+    if (!k && ch._sKn && !low && ch._gv && !(ch.fall && ch.fall.on)) { ch._gv.init = false; ch._gv.w = 1; ch._gFeetNow = true; }
     ch._sKn = k;
     ch.kneelB = k;
-    const MV = CBZ.moves;
-    if (k > 0 && MV && MV.kneelLegs) {
-      const KL = MV.kneelLegs(ch, ch._kneelSol || (ch._kneelSol = {}));
-      ch.postureSink = KL.sink * sstep(0, 1, k) * (1 + 0.42 * (ch._sDuck || 0));
-    } else { ch._sKn = 0; ch.kneelB = 0; ch.postureSink = null; }
+    if (k > 0 && CBZ.moves && CBZ.moves.kneelLegs) ch.postureSink = sinkAt(ch, k);
+    else { ch._sKn = 0; ch.kneelB = 0; ch.postureSink = null; }
   }
   function rooted(ch) { return !!(ch && ch._sKn > 0.12); }
   function scaleOf(ch) { return (ch.group && ch.group.userData && ch.group.userData.humanScale) || 0.7; }
@@ -237,6 +260,19 @@
      torso's bob/lean/sway, before the falls). Everything is a damp toward
      an absolute target or a delta the next frame's locomotion overwrites. */
   const _p = THREE ? new THREE.Vector3() : null, _q = THREE ? new THREE.Quaternion() : null;
+  // up off his belly: on both knees first, the shins along the ground behind him, until his hips are high enough
+  // for a foot to come through under them (swung straight under him the legs went half a metre into the ground)
+  function offBelly(ch, P, J, dt) {
+    const f = ch.profile, up = (f && f.legUp) || 0.48;
+    if (!P.ll || !P.rl || !J.ll || !J.rl || !ch.model) return;
+    const c = (P.ll.position.y + ch.model.position.y / scaleOf(ch) - 0.20) / up, w = (1 - sstep(1.0, 1.35, c)) * (dt ? 1 - sstep(0.85, 0.98, ch._proneB) : 1);
+    if (!(w > 0)) return;
+    const a = c < 1 ? Math.acos(Math.max(0, c)) : 0, th = Math.min(1.46, a + (dt ? 0.16 : 0.40)), wt = dt ? w * (1 - Math.exp(-26 * dt)) : w, wk = dt ? w * 0.6 : w;
+    for (const k of ["ll", "rl"]) {
+      const t = P[k].rotation, n = J[k].rotation;
+      t.x += (th - t.x) * wt; n.x += (Math.min(2.4, Math.PI / 2 - (dt ? t.x : a) + (dt ? 0.25 : 0.5)) - n.x) * wk;
+    }
+  }
   function pose(ch, dt, moving, J, speed) {
     const S = st(ch), A = act(ch);
     const P = ch.parts || {};
@@ -271,6 +307,7 @@
     }
 
     if (ch.wade > 0) wading(ch, ch.wade, speed);
+    if (ch._proneB > 0.02 && !ch.pronePose && ch !== CBZ.playerChar) offBelly(ch, P, J);
     // ---- STANCE: the rush (a bound's low run): folded over the rifle, his eyes up
     if (S && S.stance === "rush" && ch.body) {
       const q = Math.min(1, speed / 3);
@@ -403,7 +440,7 @@
     ch._sOver = damp(ch._sOver || 0, wantOver, 8, dt);
     ch.breath = ch.breath || 0;
     const w = Math.sin(ch.breath * 1.9);
-    const drop = k * (Math.max(0.075 * s + 0.045 * m, ch._sOver * s) + 0.20 * d + 0.006 * w);
+    const drop = lowBy(ch, m) + k * 0.006 * w;
     if (ch.model) add(ch, ch.model.position, "y", -drop * sc);
     ch._sLow = drop * sc;
     if (!ch.fightStance) ch.fightLow = moving ? 0 : over ? -0.2 : -0.75;
@@ -650,6 +687,7 @@
      actually moving. */
   const CRAWL_STRIDE = 0.5;
   function crawl(ch, dt, speed, J) {
+    if (ch.model && ch !== CBZ.playerChar) offBelly(ch, ch.parts, J, dt);          // (the same way down)
     const P = ch.parts;
     if (!P || !P.ll || !P.rl) return;
     // (he is crawling when he is actually covering ground: a man holding still

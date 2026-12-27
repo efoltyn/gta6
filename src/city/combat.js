@@ -168,10 +168,10 @@
       return { post: 1.1, kb: 1.1, bleed: 0.95, reach: 0.86, name: "blade", kind: "sword", sever: true };
     if (n.indexOf("machete") >= 0)
       return { post: 0.95, kb: 0.95, bleed: 0.85, reach: 0.48, name: "blade", kind: "machete", sever: true };
-    if (n.indexOf("hatchet") >= 0 || n.indexOf("axe") >= 0)
-      return { post: 1.4, kb: 1.3, bleed: 0.75, reach: 0.34, name: "blade", kind: "hatchet", sever: true };
     if (n.indexOf("pickaxe") >= 0)
       return { post: 1.6, kb: 1.4, bleed: 0.55, reach: 0.60, name: "blade", kind: "pickaxe", sever: false };
+    if (n.indexOf("hatchet") >= 0 || n.indexOf("axe") >= 0)
+      return { post: 1.4, kb: 1.3, bleed: 0.75, reach: 0.34, name: "blade", kind: "hatchet", sever: true };
     if (n.indexOf("knife") >= 0 || n.indexOf("blade") >= 0 || n.indexOf("shank") >= 0 || n.indexOf("shiv") >= 0)
       return { post: 0.7, kb: 0.8, bleed: 0.6, reach: 0.16, name: "blade", kind: "knife", sever: false };
     if (n.indexOf("baton") >= 0)
@@ -410,14 +410,6 @@
     if (CBZ.cityMedics) for (const m of CBZ.cityMedics) consider(m);
     if (CBZ.cityArmy) for (const s of CBZ.cityArmy) consider(s);
     return best;
-  }
-
-  // a clean, GTA-style stagger pop on the player when you eat a block/counter
-  function selfStagger(t) {
-    staggerT = Math.max(staggerT, t);
-    P.stun = Math.max(P.stun || 0, t * 0.8);
-    if (CBZ.shake) CBZ.shake(0.28);
-    if (CBZ.sfx) CBZ.sfx("step");
   }
 
   // build the PLAYER's posture (eating blocks, counters, heavy blows). Cap it

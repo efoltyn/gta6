@@ -862,15 +862,19 @@
   }
   /* WHAT IS SWUNG (weapons/appearances/handtools.js; its model's userData.fist), on the right hand's socket. The handle
      slants through the closed fist from the heel of the hand to the root of the index, the working end out past the
-     thumb, its edge the way the knuckles look. With a blow the wrist goes over and it comes into line with the forearm. */
+     thumb, its edge the way the knuckles look. With a blow the wrist goes over and it comes into line with the forearm.
+     W.over says how far (rad: 0 as the fist holds it, W.square in line), when whoever moves the arm has a say in where the
+     thing points (entities/meleeposes.js); az: which side of the forearm it is on before that turns over. */
   const SLANT = 0.62, OVER = 0.55, SLIP = 0.40, SLANTED = new QT().setFromRotationMatrix(new M4().makeBasis(new V3(0, 1, 0), new V3(-Math.sin(SLANT), 0, Math.cos(SLANT)), new V3(Math.cos(SLANT), 0, Math.sin(SLANT))));
-  function fistGrip(prop, S, u) {
-    const F = prop.userData.fist, b = F.box.map((v) => v * u), z = Math.round(S * 50) / 50, o = (F.at || ORIGIN).map((v) => v * u), t = (F.roll ? b[1] : b[0]) / z;
-    return clasp("w:" + (prop.userData.weaponId || prop.name) + ":" + Math.round(z * 100) + ":" + Math.round(u * 100), z, -1, [F.round ? { r: b[0], h: b[2], ax: 2, at: o } : { box: b, at: o }], o, [0, -(0.0145 + t), -0.083 + 0.10 * Math.max(0, t - 0.030)], F.roll ? mul(SLANTED, turn(AXES[2], F.roll)) : SLANTED, "wrap");
+  const SLANTED2 = new QT().setFromRotationMatrix(new M4().makeBasis(new V3(0, 1, 0), new V3(-Math.sin(SLANT), 0, -Math.cos(SLANT)), new V3(-Math.cos(SLANT), 0, Math.sin(SLANT)))), PRE = 0.08;
+  function fistGrip(prop, S, u, s) {
+    const F = prop.userData.fist, b = F.box.map((v) => v * u), z = Math.round(S * 50) / 50, a = F.at || ORIGIN, o = [a[0] * u, a[1] * u, (a[2] + (s > 0 ? F.two : 0)) * u], t = (F.roll ? b[1] : b[0]) / z;
+    return clasp((s > 0 ? "w2:" : "w:") + (prop.userData.weaponId || prop.name) + ":" + Math.round(z * 100) + ":" + Math.round(u * 100), z, s > 0 ? 1 : -1, [F.round ? { r: b[0], h: b[2], ax: 2, at: o } : { box: b, at: o }], o, [0, -(0.0145 + t), -0.083 + 0.10 * Math.max(0, t - 0.030)], s > 0 ? SLANTED2 : F.roll ? mul(SLANTED, turn(AXES[2], F.roll)) : SLANTED, "wrap");
   }
   carry.wield = function (ch, prop) {
     const cap = ch && ch.parts && ch.parts.ra && ch.parts.ra.userData.cap, F = prop && prop.userData.fist; if (!F || !prop.parent || !cap || !cap.userData.fit || !CBZ.fpHands || !CBZ.fpHands.grasp) return false;
-    let W = ch._wield; if (!W || W.prop !== prop || W.z !== prop.scale.x) { const k = (ch.group && ch.group.userData && ch.group.userData.humanScale) || 0.7, S = cap.userData.fit.s, u = prop.scale.x; W = ch._wield = { prop, z: u, G: fistGrip(prop, S * k, u * k), F }; }
+    let W = ch._wield; if (!W || W.prop !== prop || W.z !== prop.scale.x) { const k = (ch.group && ch.group.userData && ch.group.userData.humanScale) || 0.7, S = cap.userData.fit.s, u = prop.scale.x; W = ch._wield = { prop, z: u, G: fistGrip(prop, S * k, u * k, -1), G2: null, F, over: null, square: Math.PI / 2 - SLANT, az: 0, tip: 0 };
+      wielded(ch, W); _a.set(0, 0, -1).applyQuaternion(prop.quaternion); W.az = Math.atan2(_a.x, _a.z); const t = prop.userData.meleeTip; W.tip = t ? Math.abs(t.z - (F.at || ORIGIN)[2]) * u * k : 0.3; }
     wielded(ch, W); return true;
   };
   // the pose his fist has round it, if it is his fist's now
@@ -881,12 +885,31 @@
     if (!cap.userData._planted && !carry.busy(ch, "r")) {
       if (cap.userData.handPose !== W.G.pose) CBZ.charSetHandPose(ch, "r", W.G.pose);
       const back = p >= 0 && p < 0.30 ? 0.30 * Math.sin(p / 0.30 * Math.PI) : 0;
-      cap.position.set(0, cap.userData.fit.wristY, 0); cap.quaternion.copy(BASE.ra).premultiply(_q.setFromAxisAngle(Y, -0.08)).multiply(_q.setFromAxisAngle(Y, back - W.F.rest - (OVER - W.F.rest) * go));
+      cap.position.set(0, cap.userData.fit.wristY, 0); cap.quaternion.copy(BASE.ra).premultiply(_q.setFromAxisAngle(Y, -PRE)).multiply(_q.setFromAxisAngle(Y, W.over != null ? -bend(W.over) : back - W.F.rest - (OVER - W.F.rest) * go));
     }
-    const s = cap.userData.fit.s, o = W.F.at || ORIGIN; _q3.copy(cap.quaternion).multiply(_q.setFromAxisAngle(Y, -SLIP * go)); prop.quaternion.copy(_q3).multiply(W.G.q);
+    const s = cap.userData.fit.s, o = W.F.at || ORIGIN; _q3.copy(cap.quaternion).multiply(_q.setFromAxisAngle(Y, W.over != null ? bend(W.over) - W.over : -SLIP * go)); prop.quaternion.copy(_q3).multiply(W.G.q);
     prop.position.fromArray(W.G.c).multiplyScalar(s).applyQuaternion(cap.quaternion).add(cap.position).sub(_a.fromArray(o).multiplyScalar(prop.scale.x).applyQuaternion(prop.quaternion));
     for (let n = prop.parent; n && n !== cap.parent; n = n.parent) prop.position.sub(n.position);
   }
+  // the wrist's share of it; what is left the handle gives in the fist
+  const bend = (o) => cl(o, -0.42, 0.65);
+  /* THE OTHER FIST, under the first on a handle long enough for both (userData.fist.two: how far down, m): turned `over` at
+     the wrist like the first, by k of the way. -> where the middle of it is in the forearm's frame, or null when there is
+     no room for it. */
+  carry.second = function (ch, over, k, out) {
+    const W = ch._wield, cap = W && W.F.two && ch.parts.la && ch.parts.la.userData.cap; if (!cap || !cap.userData.fit) return null;
+    if (!W.G2) { const h = (ch.group && ch.group.userData && ch.group.userData.humanScale) || 0.7; W.G2 = fistGrip(W.prop, cap.userData.fit.s * h, W.z * h, 1); }
+    cap.position.set(0, cap.userData.fit.wristY, 0); _q3.copy(BASE.la).premultiply(_q.setFromAxisAngle(Y, PRE)).multiply(_q.setFromAxisAngle(Y, bend(over)));
+    if (k >= 1) cap.quaternion.copy(_q3); else cap.quaternion.copy(REST.la).slerp(_q3, k);
+    return out.set(-W.G2.c[0], W.G2.c[1], W.G2.c[2]).multiplyScalar(cap.userData.fit.s).applyQuaternion(cap.quaternion).add(cap.position);
+  };
+  // a point on what he wields, m metres up it from his fist (less than none: down it), in the forearm's frame or in the world; false when there is nothing in it
+  carry.held = function (ch, m, out) {
+    const W = ch && ch._wield, p = W && W.prop; if (!p || !p.visible || !p.parent) return false;
+    const a = W.F.at || ORIGIN, u = p.scale.x * ((ch.group && ch.group.userData && ch.group.userData.humanScale) || 0.7);
+    out.set(a[0], a[1], a[2] - m / u).multiplyScalar(p.scale.x).applyQuaternion(p.quaternion).add(p.position); for (let n = p.parent, l = ch.low.ra; n && n !== l; n = n.parent) out.add(n.position); return true;
+  };
+  carry.along = function (ch, m, out) { if (!carry.held(ch, m, out)) return false; ch.low.ra.localToWorld(out); return true; };
   /* animChar, when everything else has had the arms: the ones that hold something. */
   carry.arms = function (ch, dt, speed, again) {
     if (ch._carryHome && !again) home(ch, dt);

@@ -11,7 +11,9 @@
 
    userData.fist is what entities/carry.js wield() closes a hand on: box, the half
    sizes of the handle there; rest, how far his wrist goes over toward it when he
-   only carries it (a long blade is held up off the ground: less than none).
+   only carries it (a long blade is held up off the ground: less than none); at,
+   where up the handle that fist is; two, how far down it from there the other
+   one goes when he swings it with both.
 
      CBZ.handTools.of(name)       which one an item's name means
      CBZ.handTools.mesh(kind)     it, in the frame above
@@ -158,9 +160,9 @@
   };
   /* the handle where the fist is, in half sizes; how far over his wrist is while he only carries it */
   const FIST = {
-    bat: { box: [0.0136, 0.0136, 0.10], round: 1, rest: -0.06 }, crowbar: { box: [0.0095, 0.0095, 0.09], round: 1, rest: 0.10 }, baton: { box: [0.0150, 0.0150, 0.08], round: 1, rest: 0.06 },
-    knife: { box: [0.0100, 0.0148, 0.055], rest: 0.22 }, machete: { box: [0.0112, 0.0166, 0.06], rest: 0.02 }, katana: { box: [0.0114, 0.0166, 0.09], rest: -0.16 }, sword: { box: [0.0125, 0.0150, 0.05], rest: -0.14 },
-    hatchet: { box: [0.0100, 0.0154, 0.07], rest: 0.10 }, pickaxe: { box: [0.0125, 0.0168, 0.15], rest: 0 }, shovel: { box: [0.0150, 0.0150, 0.15], round: 1, rest: 0 },
+    bat: { at: [0, 0, -0.092], box: [0.0136, 0.0136, 0.10], round: 1, rest: -0.06, two: 0.094 }, crowbar: { box: [0.0095, 0.0095, 0.09], round: 1, rest: 0.10 }, baton: { box: [0.0150, 0.0150, 0.08], round: 1, rest: 0.06 },
+    knife: { box: [0.0100, 0.0148, 0.055], rest: 0.22 }, machete: { box: [0.0112, 0.0166, 0.06], rest: 0.02 }, katana: { box: [0.0114, 0.0166, 0.09], rest: -0.16, two: 0.135 }, sword: { box: [0.0125, 0.0150, 0.05], rest: -0.14 },
+    hatchet: { box: [0.0100, 0.0154, 0.07], rest: 0.10 }, pickaxe: { at: [0, 0, -0.08], box: [0.0125, 0.0168, 0.15], rest: 0, two: 0.21 }, shovel: { at: [0, 0, -0.10], box: [0.0150, 0.0150, 0.15], round: 1, rest: 0, two: 0.27 },
   };
   const GEO = Object.create(null), DOWN = Object.create(null); let MAT = null;
   function geometry(kind) {

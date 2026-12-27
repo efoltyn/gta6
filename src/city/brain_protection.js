@@ -340,6 +340,7 @@
   }
   function release(q) {
     if (!q) return;
+    if (CBZ.verbs && CBZ.verbs.unshield) CBZ.verbs.unshield(q);
     const PR = CBZ.protection;
     if (q.moveOrder && !(q._powerCop && q._post)) { if (PR && PR.release) PR.release(q); else q.moveOrder = null; }
     q._det = null; q._detailBrain = null; q._detTurn = null;
@@ -737,6 +738,33 @@
     return !!t.armed;
   }
 
+  /* ---- 7b. HANDS ON HIM (systems/wrestle.js V.shield) ----------------------
+     The CP over his back, a hand on his neck and one in his belt: down on the
+     spot while it is still being worked out, then along with him wherever he
+     is taken. It is no grip: whoever walks the man still walks him, and a
+     player who is the man keeps his own feet. Not on a man with his own gun up. */
+  function handsOn(D, env) {
+    const V = CBZ.verbs, q = D.cp, pr = env.principal;
+    if (!V || !V.shield || !V.wardOf) return false;
+    const hot = D.phase === "cover" || D.phase === "evac";
+    if (D.ward && (D.ward !== q || !hot)) { V.unshield(D.ward); D.ward = null; }
+    if (!hot || !alive(q) || !alive(pr)) return false;
+    const pl = isPlayer(pr), P0 = CBZ.player;
+    const busy = pl ? !!(P0 && (P0.driving || P0._vehicle || P0.swimming || (CBZ.cityHasGun && CBZ.cityHasGun()))) : !!(pr.inCar || (pr.ko || 0) > 0);
+    let W = V.wardOf(q);
+    if (busy) { if (W) V.unshield(q); D.ward = null; return false; }
+    if (!W) {
+      const m = memberOf(D, q), p = P(q);
+      if ((m.epoch === D.epoch && D.phaseT < m.react) || hyp(p.x, p.z, D.px, D.pz) > 1.35) return false;
+      W = V.shield(q, pr);
+      if (!W) return false;
+      D.ward = q;
+      if (q.moveOrder && CBZ.protection && CBZ.protection.release) CBZ.protection.release(q);
+    }
+    W.low = D.phase === "cover" && D.spd < 0.7;
+    return true;
+  }
+
   // ---- 8. the words (one shout per man per event, never in chorus) ------
   function voice(D, env) {
     if (D.phase === "normal") return;
@@ -783,11 +811,11 @@
         // agent pinned him on the lawn outside the West Wing and yanked him a
         // metre (tools/president-walkout.mjs, all four runs). The player is
         // told (the line below); only an NPC principal is taken down.
-        const verb = isPlayer(principal) ? true
+        const verb = isPlayer(principal) || (CBZ.verbs && CBZ.verbs.shield) ? true
           : (A.verb("grab", D.cp, principal, { from: from, push: "down" }) || A.verb("escort", D.cp, principal, { from: from }));
         // no verbs library and no executor for his body: he still ducks
         if (!verb && principal && !isPlayer(principal)) EXEC.posture(principal, "cower");
-      } else if (principal && !isPlayer(principal)) A.verb("escort", D.cp, principal, { to: env.safe || null });
+      } else if (principal && !isPlayer(principal) && !(CBZ.verbs && CBZ.verbs.shield)) A.verb("escort", D.cp, principal, { to: env.safe || null });
       const line = isPlayer(principal)
         ? (D.phase === "evac" ? "Sir, with me. Inside, now." : "Down! Stay down, sir!")
         : (D.phase === "evac" ? "Moving! Moving! Get him out!" : "I've got him! Stay down!");
@@ -886,12 +914,14 @@
     let count = 0;
     for (let i = 0; i < D.active.length; i++) { const q = D.active[i]; if (q !== D.cp && !q._carries && D.engagers.indexOf(q) < 0) count++; }
     let idx = 0;
+    const held = handsOn(D, env);
     if (D.spotted && (D.spotted.dead || D.t - (D.spottedT || 0) > 1.5)) D.spotted = null;
     for (let i = 0; i < D.active.length; i++) {
       const q = D.active[i];
       if (D.engagers.indexOf(q) >= 0) continue;
       const m = memberOf(D, q);
       q._detailBrain = D.key;
+      if (held && q === D.cp) { m.init = true; q.state = "walk"; q.speed = D.spd; continue; }
       driveMember(D, q, m, q === D.cp || q._carries ? 0 : idx, count, dt, env);
       if (q !== D.cp && !q._carries) idx++;
     }
@@ -913,6 +943,7 @@
     for (let i = 0; i < D.engagers.length; i++) { const q = D.engagers[i]; if (q && disengage) { try { disengage(q); } catch (e) {} } }
     D.engagers.length = 0; D.screen.length = 0;
     endChallenge(D, brain());
+    if (D.ward) { CBZ.verbs.unshield(D.ward); D.ward = null; }
     D.phase = "normal"; D.phaseT = 0; D.threat = null; D.hasT = false; D.hostile = false; D.wasHot = false;
     D.spotted = null; D.shouted = false; D.cpSaid = false; D.rosterDirty = true;
     for (let i = 0; i < D.roster.length; i++) {

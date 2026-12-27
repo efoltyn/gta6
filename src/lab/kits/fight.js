@@ -9,11 +9,13 @@
    to the fight, an hp gauge.
 
    params: red, blue   how many a side (default 1 v 1)
-           rw, bw      what they hold: fists | knife | bat | a gun by name
+           rw, bw      what they hold: fists | knife | shank | machete | katana |
+                       hatchet | bat | baton | crowbar | a gun by name
                        (Pistol, AK-47, SMG, Rifle ...): a man with a gun fights
                        on the city's gun brain (systems/combat_iq.js), its gun
                        discipline and arms (systems/actorweapons.js) and shows
                        it with his body (entities/soldier.js)
+           (rw=bat/fists/knife: the first a bat, the second his fists, ...)
            map         what stands between them, "x:z:w:d:h" boxes split by "/"
                        or a named set: street, yard
            show        no fight: red stands in these states, left to right:
@@ -21,7 +23,9 @@
                        wall), over (up over it), left, right (out round a
                        corner), pinned, prone, reload, wade, wadeover (in
                        water to the thigh, gun across the chest / over the
-                       head); a trailing ~s.s walks him at that speed
+                       head); a trailing ~s.s walks him at that speed,
+                       and prone~0~1.3~kneel has him go over into another
+                       state at 1.3 s
            rs, bs      skill 0..1 (default .5)
            ra, ba      aggression 0..1 (default .7)
            gap         metres between the sides at the start (default 2.4)
@@ -30,12 +34,14 @@
            tired       0..1: they start this winded
            rl, bl      what a side wears (an outfit id: police, soldier, hoodie ...)
            wall        metres behind blue: a brick wall to be backed up against
-           track       r0, b0 ...: the orbit cameras stay on that man
+           track       r0, b0 ...: the orbit cameras stay on that man; all: on
+                       the middle of everybody
            bend        pitch:turn:side[:hips] rad: every trunk held there
            do          a list of  t:who:what  orders instead of the fighters:
                        what = a blow (jab cross hook upper body overhand elbow
-                       stab slash bat front round low knee ...), block, slip,
-                       shot-<zone>, miss-<blow>, stand; who = r0, b0 ...
+                       stab slash bat front round low knee ...), guard, block, slip,
+                       shot-<zone>, miss-<blow>, floor-<sore>[:back|face]
+                       (put down, awake); who = r0, b0 ...
    probe:  blows thrown and landed, knockdowns, the longest foot skid. */
 CBZ.lab.kit("fight", {
   about: "people fighting hand to hand on the shipped melee layer: one on one, a crowd on one man, two gangs, knives and bats; or a scripted list of blows",
@@ -44,7 +50,7 @@ CBZ.lab.kit("fight", {
     "src/systems/grapple.js", "src/systems/verbs.js", "src/entities/verbposes.js", "src/entities/meleeposes.js", "src/systems/humancontact.js",
     "src/systems/verbs_strike.js", "src/systems/wrestle.js", "src/entities/riflefight.js", "src/entities/bladefight.js", "src/systems/melee.js",
     "src/systems/bodyfall.js", "src/systems/reactions.js", "src/systems/wounds.js", "src/systems/gore.js", "src/systems/combat_iq.js", "src/systems/actorweapons.js", "src/systems/gunhands.js", "src/systems/aitactics.js", "src/systems/gunfx.js", "src/entities/soldier.js",
-    "src/weapons/weapon-data.js", "src/weapons/weapon-scale.js", "src/weapons/appearances/*.js"],
+    "src/weapons/weapon-data.js", "src/weapons/weapon-scale.js", "src/weapons/appearances/*.js", "src/entities/carry.js"],
   symbols: ["human", "animChar", "cityOutfitCatalog", "cityApplyClothes", "verbs", "melee", "bodyParts"],
   params: { red: 1, blue: 1 },
   duration: 8,
@@ -58,7 +64,8 @@ CBZ.lab.kit("fight", {
     };
     const SKIN = [0xf3d2bd, 0xe8b996, 0xd4a07a, 0xb98262, 0x9a6648, 0x7a4c34, 0x5c3826, 0x3e271b];
     const HAIR = [0x1a1410, 0x3a2418, 0x0e0c0a, 0x2b2018], GREY = 0x8a8a8a;
-    const WEAPON = { knife: { kind: "knife", blade: true, mass: 0.3 }, bat: { kind: "bat", mass: 1 } };
+    const WEAPON = { knife: { kind: "knife", blade: true, mass: 0.3 }, shank: { kind: "shank", blade: true, mass: 0.1 }, machete: { kind: "machete", blade: true, sever: true, mass: 0.6 },
+      katana: { kind: "katana", blade: true, sever: true, mass: 1.1 }, hatchet: { kind: "hatchet", blade: true, sever: true, mass: 0.8 }, bat: { kind: "bat", mass: 1 }, baton: { kind: "baton", mass: 0.6 }, crowbar: { kind: "crowbar", mass: 1.6 } };
     const V = CBZ.verbs, IQ = CBZ.combatIQ, rnd = CBZ.lab.rand;
     const MAP = { street: "-5.2:-1.6:0.45:3.6:0.95/-1.6:-3.6:1.9:4.4:1.35/-4.6:4.4:1.3:1.3:2.4/5.4:1.8:0.45:3.6:0.95/1.9:3.8:1.9:4.4:1.35/5.0:-4.0:1.3:1.3:2.4/0.2:0.2:0.45:2.6:0.95",
       yard: "-4:-1.5:2.6:0.45:0.95/-3.4:2.6:1.5:1.5:2.4/3.6:-2.8:1.5:1.5:2.4/4.2:1.8:2.6:0.45:0.95" };
@@ -89,10 +96,10 @@ CBZ.lab.kit("fight", {
         ch.phase = rnd() * 6; ch.breath = rnd() * 6;
         const hp = +(P[k + "hp"] || P.hp || 100);
         const a = { char: ch, group: ch.group, pos: ch.group.position, target: ch.group.position.clone(), hp: hp, maxHp: hp, name: side + i, dead: false, speed: 0, team: side, faction: side, ko: 0, aggr: +(P[k + "a"] || 0.7) };
-        const w = P[k + "w"] && P[k + "w"] !== "fists" ? P[k + "w"] : null;
+        const wl = String(P[k + "w"] || "fists").split("/"), w = wl[i % wl.length] !== "fists" ? wl[i % wl.length] : null;
         a.weaponSpec = w ? WEAPON[w] || null : null;
         a.gun = !!w && !a.weaponSpec;
-        if (w) { a.armed = true; a.weapon = w === "knife" ? "Knife" : w === "bat" ? "Bat" : w; CBZ.syncActorWeapon(a); }
+        if (w) { a.armed = true; a.weapon = a.weaponSpec ? w[0].toUpperCase() + w.slice(1) : w; CBZ.syncActorWeapon(a); }
         if (a.gun) {
           a._roleSeedX = i * 13.7 + si * 101; a._roleSeedZ = CBZ.lab.seed * 3.1 + i; a.state = "fight"; a.attackCD = rnd() * 0.5;
           if (P[k + "t"]) { a.swat = P[k + "t"] === "swat"; a.kind = P[k + "t"]; }
@@ -117,7 +124,7 @@ CBZ.lab.kit("fight", {
     if (W.armedMen.length) { CBZ.game.mode = "city"; CBZ.cityPeds = W.men; CBZ.cityCops = []; }
     if (P.show) W.men.forEach(function (m, i) {
       const s = String(P.show).split(",")[i] || "aim", f = s.split("~"), g = m.group;
-      m.show = f[0]; m.walk = +f[1] || 0; m.x0 = (i - (W.men.length - 1) / 2) * 1.9; g.position.set(m.x0, 0, 0); g.rotation.y = Math.PI / 2;
+      m.show = f[0]; m.walk = +f[1] || 0; m.next = f[3] ? { t: +f[2], show: f[3] } : null; m.x0 = (i - (W.men.length - 1) / 2) * 1.9; g.position.set(m.x0, 0, 0); g.rotation.y = Math.PI / 2;
       const low = m.show === "wall" || m.show === "over", side = m.show === "left" ? 1 : m.show === "right" ? -1 : 0;
       if (m.show.indexOf("wade") === 0 && !W.water) {
         W.water = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ color: 0x35606b, roughness: 0.25, transparent: true, opacity: 0.55 }));
@@ -198,6 +205,7 @@ CBZ.lab.kit("fight", {
       wade: { low: 1, wade: 0.9 }, wadeover: { low: 1, wade: 1, over: 1 },
     };
     const showMan = function (m, dt) {
+      if (m.next && (m.showT = (m.showT || 0) + dt) >= m.next.t) { m.show = m.next.show; m.next = null; }
       const s = SHOW[m.show] || {}, ch = m.char, S = ch.soldier || (ch.soldier = { carry: null, stance: "stand", cover: null, arms: true, ready: true, late: true });
       S.stance = s.st || "stand"; S.cover = s.cover || null; S.duck = s.duck || 0; S.wade = s.wade || 0; S.over = !!s.over;
       m.speed = m.walk; m.group.position.x += m.walk * dt;
@@ -227,6 +235,15 @@ CBZ.lab.kit("fight", {
                 m.group.rotation.y += dy * Math.min(1, dt * 8);
               }
             }
+          } else {                                  // nobody left: his guard comes down, he steps back off the man on the floor, and after a while he goes
+            if (ch.fightStance) m.F.leave();
+            m.won = (m.won || 0) + dt;
+            let q = null, qd = 1.6;
+            for (const o of W.men) if (o !== m && V.body(o).down()) { const d = Math.hypot(o.pos.x - m.pos.x, o.pos.z - m.pos.z); if (d < qd) { qd = d; q = o; } }
+            const off = m.won > 5.4, a = off ? m.group.rotation.y : q ? Math.atan2(m.pos.x - q.pos.x, m.pos.z - q.pos.z) : 0;
+            spd = m._v = off ? Math.min(1.3, m._v + 2 * dt) : q && m.won > 0.7 ? Math.min(0.7, m._v + 2 * dt) : 0;
+            m.pos.x += Math.sin(a) * spd * dt; m.pos.z += Math.cos(a) * spd * dt;
+            if (off && m.won < 6.8) m.group.rotation.y += (m.seed & 1 ? 1.5 : -1.5) * dt;
           }
         }
         if (!spd) m._v = 0;
@@ -255,10 +272,11 @@ CBZ.lab.kit("fight", {
     });
     if (P.show) CBZ.onUpdate(36.2, function (dt) { for (const m of W.men) if (CBZ.soldier && CBZ.soldier.late) CBZ.soldier.late(m.char, dt); });
     if (P.track) {
-      const on = W.men.filter(function (m) { return m.name[0] === String(P.track)[0]; })[+String(P.track).slice(1) || 0];
+      const one = W.men.filter(function (m) { return m.name[0] === String(P.track)[0]; })[+String(P.track).slice(1) || 0];
+      const mid = new THREE.Vector3(), on = P.track === "all" ? { get pos() { mid.set(0, 0, 0); for (const m of W.men) mid.addScaledVector(m.pos, 1 / W.men.length); return mid; } } : one;
       W.eye = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), new THREE.MeshBasicMaterial()); W.eye.visible = false;
       W.eye.position.set(on.pos.x, 0.95, on.pos.z); W.scene.add(W.eye);
-      CBZ.onUpdate(95, function (dt) { const k = 1 - Math.exp(-(P.show ? 14 : 2.2) * dt); W.eye.position.x += (on.pos.x - W.eye.position.x) * k; W.eye.position.z += (on.pos.z - W.eye.position.z) * k; });
+      CBZ.onUpdate(95, function (dt) { const k = 1 - Math.exp(-(P.show || P.track === "all" ? 14 : 2.2) * dt); W.eye.position.x += (on.pos.x - W.eye.position.x) * k; W.eye.position.z += (on.pos.z - W.eye.position.z) * k; });
     }
     let kdSeen = 0;
     W.every(function () {
@@ -283,7 +301,7 @@ CBZ.lab.kit("fight", {
         if (what === "block") return V.block(m, +arg || 1);
         if (what === "slip" || what === "duck" || what === "pull") return V.slip(m, +arg || 1, what);
         if (what === "cover") return V.cover ? V.cover(m, +arg || 1) : V.block(m, +arg || 1, true);
-        if (what === "guard") return V.guard ? V.guard(m, e) : 0;
+        if (what === "guard") { if (m.weaponSpec && V.armed) V.armed(m.char, m.weaponSpec); return V.guard(m, arg !== "off"); }
         if (what === "cond") { const c = V.condition(m); c.wind = +arg; c.gst = 0.5 * arg; return 0; }
         if (q[0] === "shot") {
           // shot-<head|chest|gut|armL|armR|legL|legR>[:calibre], from the other man
@@ -295,6 +313,10 @@ CBZ.lab.kit("fight", {
           const dx = m.pos.x - e.pos.x, dz = m.pos.z - e.pos.z, l = Math.hypot(dx, dz) || 1;
           at.x -= dx / l * 0.1; at.z -= dz / l * 0.1;
           return V.shot(m, { dir: { x: dx / l, z: dz / l }, point: at, head: z === "head", cal: +arg || 1, wkey: "rifle", dist: l });
+        }
+        if (q[0] === "floor") {
+          const b = m.char._blow || (m.char._blow = {}); b.zone = q[1] || "none"; b.at = CBZ.now; b.kind = "cross"; b.arm = "r";
+          return V.knockdown(m, { ko: false, variant: arg || "back", dur: 6 });
         }
         const miss = q[0] === "miss", kind = miss ? q[1] : q[0];
         return V.strike(m, miss ? null : e, { kind: kind, arm: arg || undefined, heavy: q[2] === "heavy", weapon: m.weaponSpec, onLand: W.onLand });

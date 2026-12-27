@@ -100,7 +100,7 @@
   }
   function hpRatio(B) { return B && typeof B.hpRatio === "function" ? B.hpRatio() : 1; }
   function condOf(a) { return typeof V.condition === "function" ? V.condition(a) : null; }
-  function reach(kind, a) { return typeof V.reachOf === "function" ? V.reachOf(kind, a) : 1.25; }
+  function reach(kind, a, w) { return typeof V.reachOf === "function" ? V.reachOf(kind, a, w) : 1.25; }
   function nowS() { return typeof V.strikeClock === "function" ? V.strikeClock() : (CBZ.now || 0) / 1000; }
 
   function mulberry(seed) {
@@ -292,6 +292,7 @@
   function weaponClass(w) {
     if (!w) return null;
     const k = w.kind || "";
+    if (k === "hatchet" || k === "pickaxe") return "bat";                      // (an edge on the end of a handle: it is swung)
     if (w.blade || k === "knife" || k === "shank") return "knife";
     if (k === "rifle" || k === "carbine" || k === "ak47" || k === "gun") return "rifle";
     return "bat";
@@ -312,6 +313,10 @@
     // outside, a brawler swings wide and shoots tackles
     const r = this.rng();
     this.style = o.style || (this.skill > 0.6 ? (r < 0.55 ? "boxer" : "kicker") : this.aggr > 0.6 && r < 0.45 ? "brawler" : r < 0.3 ? "kicker" : "boxer");
+    // and how he stands: a schooled man low on his legs with his hands at his face, one who
+    // never learned it taller, his elbows out and his hands wherever they are
+    const c0 = bod(a), q = (r * 7.31) % 1, green = clamp01(1.15 - 1.3 * this.skill);
+    if (c0 && c0.ch) c0.ch.gd = { deep: 0.085 - 0.03 * green + 0.03 * (q - 0.5), wide: clamp01(green * (0.35 + 0.9 * ((q * 5.7) % 1)) + (this.style === "brawler" ? 0.25 : 0)), low: clamp01((this.style === "kicker" ? 0.35 : 0) + 0.8 * green * ((q * 3.3) % 1)), pace: 0.84 + 0.34 * ((q * 3.3) % 1) };
     // his chin (how much it takes to switch him off) is his, off the same seed
     if (a._chinRoll == null && !(a.chin > 0)) { try { a._chinRoll = this.rng(); } catch (e) { /* frozen */ } }
     this.state = "guard";
@@ -333,12 +338,15 @@
     this.weapon = o.weapon || null;
     this.goT = 0.3 + 0.9 * this.rng(); this.stuckT = 0; this.dareT = 0;                             // (till he goes in with the knife; since one went into him; bold enough to go for the man who has it)
     this.grapple = o.grapple != null ? o.grapple : a.grapple != null ? a.grapple : 0;             // how readily he takes hold of a man (0: never; the page sets a.grapple)
-    this.gnpLeft = null;
+    this.gnpLeft = null; this.wonT = 0;
     // his place in a crowd round one man (direct), and what a crowd round him has done to him (beset)
     this.bold = 0.5 * this.aggr + 0.35 * this.nerve + 0.25 * this.rng(); this.far = this.rng();
     this.role = "in"; this.roleT = 0; this.outT = 0; this.rd = 0; this.ra = 0; this.rk = 0; this.brg = 0; this.friend = null; this.calmT = 0;
     this.heat = 0; this.hideT = 0; this.wallT = 0; this.turnT = 0; this.near = 0; this.foe = null; this.hitBy = null; this.hitAt = -9;
     this.wall = { on: false, x: 0, z: 0, nx: 0, nz: 0 }; this.lean = 0;
+    this.sqT = -1; this.said = false;                                                              // (squaring up before the first blow: -1, not yet looked at)
+    this.mate = null; this.mateT = 0; this.lookT = this.rng();                                     // (one of his own on the floor he is getting up)
+    this.glT = 0.4 + q;                                                                            // (till he looks round)
     this._o = null; this._land = null; this._whiff = null; this._block = null;
   }
   M.Fighter = Fighter;
@@ -351,7 +359,7 @@
     return n;
   };
   Fighter.prototype.telegraph = function () { return typeof V.telegraphOf === "function" ? V.telegraphOf(this.a, this.tel) : null; };
-  Fighter.prototype.leave = function () { leaveRing(this); this.target = null; const B = bod(this.a), ch = B && B.ch; if (ch) ch.wary = ch.knifeOut = 0; };
+  Fighter.prototype.leave = function () { leaveRing(this); this.target = null; const B = bod(this.a), ch = B && B.ch; if (ch) { ch.wary = ch.knifeOut = ch.glance = ch.loose = 0; if (!B.isPlayer) ch.fightStance = false; } };
 
   // HAS HE HAD ENOUGH? Checked about once a second; once he has decided he
   // stays decided. Hurt, outnumbered, been on the floor — against his nerve.
@@ -381,6 +389,7 @@
     if (!B || B.dead() || !target) { this.leave(); return null; }
     if (B.down()) {
       this.state = "guard"; this.combo = null; this.feintT = 0; this.hideT = 0;
+      if (ch && ch.fall && ch.fall.on && !ch.fall.ko && !B.isPlayer) onFloor(a, nowS());
       const MP = MPf(), over = ringOf(a), f = ch && ch.fall;
       if (MP && MP.curl && over && over.m.length > 1 && f && f.phase === "down" && !f.ko) for (let i = 0; i < over.m.length; i++) if (over.m[i].rd < 1.7) { MP.curl(ch, 0.6); break; }
       return null;
@@ -448,16 +457,32 @@
     if (this.calmT > 0) this.calmT -= dt;
     if (this.stuckT > 0) this.stuckT -= dt;
     const shiv = !!V.isShiv && V.isShiv(this.weapon), steel = !this.weapon && !Bt.down() && !!V.isShiv && V.isShiv(heldBy(target));
-    if (ch) { ch.knifeOut = shiv ? 1 : 0; ch.armedR = this.weapon ? 1 : 0; ch.wary = steel ? 1 : 0; }
+    if (ch) { V.armed(ch, this.weapon); ch.wary = steel ? 1 : 0; }
     if (ch) ch.loose = this.calmT > 0 || this.role === "hang" ? 1 : Bt.down() ? 0.8 : this.role === "out" ? 0.55 : 0;
+    if (ch) this.lookRound(ch, dt, Bt.down() ? 1.5 : this.role === "hang" ? 1.1 : this.role === "out" ? 0.6 : 0);
     this.lean = typeof V.leanTo === "function" && !Bt.down() ? Math.max(0, V.leanTo(target, ap)) : 0;      // (bent double he is nearer than his feet are)
 
+    if (this.mate && !mine) { const act = this.lift(B, dt); if (act !== undefined) return act; }
+    else if (o.perform && FLOOR.length && !mine && (this.role !== "in" || ring.m.length > 1 || dist > 2.6)) this.lookFor(B, dt);
     if (Bt.down()) return this.overHim(dt, dist, ux, uz, o, target, ring, mine, B, Bt);
-    this.gnpLeft = null;
+    this.gnpLeft = null; this.wonT = 0;
     if (!mine) B.face(Math.atan2(dx, dz), Math.min(1, dt * 8));
 
     if (many) { const act = this.beset(dt, on, B, c, o, mine); if (act !== undefined) return act; }
     else { this.near = 0; this.hideT = 0; if (this.heat > 0) this.heat -= 0.5 * dt; }
+
+    /* SQUARING UP. Nobody who has not been hit walks straight on to another man's fists.
+       They stop out of reach and each lets the other know what he thinks of him, until
+       one of them has had enough of that. A blow, or a step inside, ends it. */
+    if (this.sqT < 0) this.sqT = many || steel || shiv || o.square === false || !(dist > 1.9) || this.hitAt > 0 ? 0 : (0.4 + 1.6 * this.rng()) * (1.3 - this.aggr);
+    if (this.sqT > 0) {
+      if (dist < 3.2) this.sqT = Math.max(0, this.sqT - dt);
+      if (many || mine || this.hitAt > 0 || dist < 1.5) this.sqT = 0;
+      else {
+        if (!this.said && dist < 4.6) { this.said = true; if (this.rng() < 0.75) this.jeer(); }
+        return this.footwork(dt, dist, ux, uz, 2.15, o, target, ring);
+      }
+    }
 
     // ---- a feint is a blow pulled back before it is thrown
     if (this.feintT > 0) {
@@ -515,7 +540,7 @@
     // ---- OFFENCE
     const rJab = reach("jab", a), rClose = reach("upper", a) + 0.15, rKick = reach("kick", a) + 0.55;
     const wcls = weaponClass(this.weapon);
-    const rWeap = wcls === "bat" ? reach("bat", a) : wcls === "rifle" ? reach("butt", a) : wcls === "knife" ? reach("slash", a) : rJab;
+    const rWeap = wcls === "bat" ? reach("bat", a, this.weapon) : wcls === "rifle" ? reach("butt", a) : wcls === "knife" ? reach("slash", a, this.weapon) : rJab;
     const near0 = dist - this.lean;
     const rWant = shiv ? 1.75 : wcls ? rWeap - 0.1 : this.style === "kicker" ? rJab + 0.4 : this.style === "brawler" ? rJab - 0.15 : rJab;
     if (this.role !== "in" && !many) {
@@ -636,8 +661,14 @@
       if (!mine && crowd && this.role === "hang" && ring.downT > 1.4 && this.rng() < 0.45 * dt) this.jeer("calm");
       return this.footwork(dt, dist, ux, uz, 1.45, o, target, ring);
     }
-    if (this.gnpLeft == null) this.gnpLeft = Bt.isPlayer ? (1 + (this.rng() < 0.35 ? 1 : 0)) : (3 + ((this.rng() * (3 + 4 * this.aggr)) | 0));
-    if (this.gnpLeft <= 0 || typeof V.groundStrike !== "function") { this.roleT = 0; return this.footwork(dt, dist, ux, uz, 1.5, o, target, ring); }
+    if (this.gnpLeft == null) this.gnpLeft = Bt.isPlayer ? (1 + (this.rng() < 0.35 ? 1 : 0)) : o.mercy && hf && hf.ko && !crowd ? (this.rng() < 0.2 + 0.5 * this.aggr ? 1 + ((this.rng() * 3) | 0) : 0) : (3 + ((this.rng() * (3 + 4 * this.aggr)) | 0));
+    if (this.gnpLeft <= 0 || typeof V.groundStrike !== "function") {
+      this.roleT = 0;
+      // he is out cold and that was enough: a street fight ends there (o.mercy: the page's own word that it does)
+      if (o.mercy && hf && hf.ko && !Bt.isPlayer && (this.wonT += dt) > 1.0 + 2.2 * this.far) { this.leave(); A.type = "won"; return A; }
+      if (dist > 1.2 && this.rng() < 0.35 * dt) this.jeer(this.rng() < 0.6 ? "come" : "point");      // get up
+      return this.footwork(dt, dist, ux, uz, 1.5, o, target, ring);
+    }
     const rising = !!(hf && hf.on && hf.phase === "getup") && !Bt.isPlayer && !B.isPlayer;
     const knee = (hf && hf.on && !hf.ko && !Bt.isPlayer && !B.isPlayer && (hf.variant === "kneel" || hf.variant === "liver")) || (rising && crowd);
     if (rising && dist < 0.85) return this.rush(B, -ux, -uz, 1.0 - dist);          // room for him to come up into
@@ -760,9 +791,45 @@
     if (dist > 1.7 && this.rng() < (role === "hang" ? 0.12 : 0.22) * dt) this.jeer();
     return this.footwork(dt, dist, ux, uz, want, o, target, ring);
   };
+  // the man he is on has all of his eyes; a man who is down, or somebody else's, does not (`much`: how often he looks up from him)
+  Fighter.prototype.lookRound = function (ch, dt, much) {
+    if (!much) { ch.glance = 0; return; }
+    if ((this.glT -= dt) > 0) return;
+    if (ch.glance) { ch.glance = 0; this.glT = (1.0 + 2.4 * this.rng()) / much; }
+    else { ch.glance = (this.rng() < 0.5 ? -1 : 1) * (0.45 + 0.6 * this.rng()); this.glT = 0.35 + 0.6 * this.rng(); }
+  };
   Fighter.prototype.jeer = function (kind) {
     const ch = bod(this.a).ch, MP = MPf(), r = this.rng();
     if (ch && MP && MP.taunt && !(ch.tauntT > 0) && !this.weapon) MP.taunt(ch, kind || (r < 0.4 ? "what" : r < 0.72 ? "point" : "come"));
+  };
+  /* ONE OF HIS OWN ON THE FLOOR. The men who are down and awake, as each is ticked
+     (FLOOR); a man with nobody in his face goes over, gets hold of an arm and has him up. */
+  const FLOOR = [];
+  function onFloor(a, now) {
+    for (let i = FLOOR.length - 1; i >= 0; i--) { if (FLOOR[i].a === a) { FLOOR[i].t = now; return; } if (now - FLOOR[i].t > 0.6 || now < FLOOR[i].t) FLOOR.splice(i, 1); }
+    if (FLOOR.length < 12) FLOOR.push({ a, t: now, by: null });
+  }
+  const sameSide = (a, b) => a !== b && ((a.team != null && a.team === b.team) || (!!a.gang && a.gang === b.gang));
+  Fighter.prototype.lookFor = function (B, dt) {
+    if ((this.lookT -= dt) > 0 || typeof V.haul !== "function") return;
+    this.lookT = 0.5 + 0.4 * this.rng();
+    const now = nowS();
+    for (let i = 0; i < FLOOR.length; i++) {
+      const e = FLOOR[i], Bm = now - e.t < 0.4 && sameSide(this.a, e.a) ? bod(e.a) : null;
+      if (!Bm || !Bm.pos || (e.by && e.by !== this && e.by.mate === e) || Math.hypot(Bm.pos.x - B.pos.x, Bm.pos.z - B.pos.z) > 4.2 || this.rng() > 0.55) continue;
+      e.by = this; this.mate = e; this.mateT = 3; return;
+    }
+  };
+  const satOn = (t) => { const L = V.mounts; if (L) for (let i = 0; i < L.length; i++) if (L[i].t === t) return true; return false; };
+  Fighter.prototype.lift = function (B, dt) {
+    const e = this.mate, Bm = bod(e.a), now = nowS();
+    this.mateT -= dt;
+    if (!Bm || !Bm.pos || !Bm.down() || now - e.t > 0.4 || this.mateT <= 0 || this.hitAt > this.clock - 0.5 || satOn(e.a)) { this.mate = null; return undefined; }
+    const dx = Bm.pos.x - B.pos.x, dz = Bm.pos.z - B.pos.z, d = Math.hypot(dx, dz) || 1;
+    B.face(Math.atan2(dx, dz), 0.25);
+    if (d > 1.15) return this.rush(B, dx / d, dz / d, d - 0.95);
+    if (V.haul(this.a, e.a, { rng: this.rng, friend: true, up: true })) this.mate = null;
+    return null;
   };
   // enough: over to the friend who is still at it, and off him
   Fighter.prototype.pullOff = function (ring) {
@@ -995,7 +1062,7 @@
     } else if (dist < want - 0.25) { A.type = "step"; A.x = -ux; A.z = -uz; A.dir = -1; A.d = Math.min(0.45, want - dist + 0.05); }   // inside his range: back out to it
     else if (el > 0.25 && el < 3.5) { A.type = "step"; A.x = ex / el; A.z = ez / el; A.dir = (ex * ux + ez * uz) / el > 0.3 ? 1 : 0; A.d = Math.min(0.5, Math.max(0.28, el * 0.6)); }
     else if (el >= 3.5) { A.type = "walk"; A.x = ex / el; A.z = ez / el; A.dir = 1; this.stepCD = 0.2; return A; }
-    else if (this.rng() < 0.3) { const s = this.rng() < 0.5 ? 1 : -1; A.type = "step"; A.x = uz * s; A.z = -ux * s; A.dir = 0; }   // circle
+    else if (this.rng() < (Bt.down() ? 0.6 : 0.3)) { const s = this.rng() < (this.far > 0.5 ? 0.75 : 0.25) ? 1 : -1; A.type = "step"; A.x = uz * s; A.z = -ux * s; A.dir = 0; }   // circle, mostly his own way round
     else return null;
     this.stepCD = (0.40 + this.rng() * 0.35) * (1.25 - 0.4 * this.skill) * (el > 0.9 ? 0.7 : 1);
     return this.perform(o, target);
@@ -1063,7 +1130,7 @@
     bo.user = o.onLand || null;
     // giving up is opt-in: a page with its own morale (NPC War routs whole
     // armies through CBZ.brain) keeps that decision; the street opts in
-    bo.quit = !!o.quit;
+    bo.quit = !!o.quit; bo.mercy = !!o.mercy;
     bo.weapon = o.weapon !== undefined ? o.weapon : null;
     const act = F.tick(dt, tgt, bo);
     const B = bod(a);
