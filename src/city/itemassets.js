@@ -78,6 +78,7 @@
   // and its cache key carries the count, so the hero geometry is untouched.
   // CBZ.itemAssetBaked(..., { lod: 0.5 }) is the one way in.
   let LOD = 1;
+  const PHONE = !!CBZ.isMobileDevice;       // a phone's tools are plain solids, a few hundred triangles at most
   function sg(n, min) { return LOD >= 1 ? n : Math.max(min || 3, Math.round(n * LOD)); }
   function G(key, make) {
     let g = GEO.get(key);
@@ -1137,7 +1138,12 @@
     // A COMBINATION WRENCH lying flat: open jaws cocked 15 degrees at one end, a
     // twelve-point ring at the other, the shank between them forged with a groove
     tool: function (g, C) {
-      const K = toolKit(), s = M(STEEL); if (!K) { bx(g, s, 0.022, 0.008, 0.240, 0, 0.004, 0); return; }
+      const K = toolKit(), s = M(STEEL);
+      if (!K || PHONE) {
+        bx(g, s, 0.018, 0.008, 0.190, 0, 0.004, 0); to(g, s, 0.0145, 0.0042, 0, 0.0042, -0.106, LZ, 0, 0);
+        bx(g, s, 0.044, 0.0084, 0.022, 0, 0.0042, 0.092, 0, -0.26, 0); for (const e of [-1, 1]) bx(g, s, 0.013, 0.0084, 0.030, e * 0.0150 - 0.0056, 0.0042, 0.1130 + e * 0.004, 0, -0.26, 0);
+        return;
+      }
       const R = 0.0265, w = 0.0105, tilt = -0.26, cy0 = 0.100, sh = 0.0088, rr = 0.0185, ry0 = -0.106, out = [], at = function (u, v) { return [u * Math.cos(tilt) - v * Math.sin(tilt), cy0 + u * Math.sin(tilt) + v * Math.cos(tilt)]; };
       const a0 = Math.asin(w / R), join = Math.asin(sh / R), rj = Math.asin(sh / rr);
       const arc = function (cx, cy, r, from, to, n) { for (let i = 0; i <= n; i++) { const a = from + (to - from) * i / n; out.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]); } };
@@ -2844,7 +2850,15 @@
     // the lens with its rings and glass, facing +Z.
     camera: function (g) {
       const K = toolKit(), t = about(g), body = S(0x26272b), skin = S(0x35373b), ring = S(0x3a3c42), glass = S(0x24324a), red = S(0xc8262e), chrome = S(0x9aa3ad), dark = S(0x111214);
-      if (!K) { bx(g, body, 0.135, 0.085, 0.060, 0, 0.0425, 0); cy(g, dark, 0.034, 0.034, 0.075, 0, 0.044, 0.068, LZ, 0, 0, 18); return; }
+      if (!K || PHONE) {
+        bx(g, body, 0.138, 0.084, 0.056, 0, 0.0440, 0); bx(g, skin, 0.034, 0.086, 0.074, 0.053, 0.0450, 0.006); bx(g, body, 0.060, 0.026, 0.052, -0.008, 0.098, -0.003);
+        cy(g, ring, 0.014, 0.014, 0.009, -0.046, 0.0905, -0.002, 0, 0, 0, 12); cy(g, chrome, 0.006, 0.006, 0.006, 0.050, 0.0920, 0.026, 0, 0, 0, 8);
+        cy(g, dark, 0.034, 0.034, 0.088, -0.008, 0.046, 0.068, LZ, 0, 0, 16); cy(g, ring, 0.0355, 0.0355, 0.020, -0.008, 0.046, 0.060, LZ, 0, 0, 16);
+        cy(g, red, 0.0345, 0.0345, 0.002, -0.008, 0.046, 0.098, LZ, 0, 0, 16); cy(g, glass, 0.027, 0.027, 0.002, -0.008, 0.046, 0.1125, LZ, 0, 0, 16);
+        bx(g, glass, 0.0660, 0.0440, 0.0020, -0.0120, 0.0370, -0.0285);
+        return;
+      }
+      const n = sg(36, 14), R = sg(28, 14);          // (a shelf's are coarser)
       // the body from the front, its shoulders rounded off; the leather round it; the grip swelling out ahead of the shutter
       K.prof(t, "cam.body", [[-0.066, 0.002], [0.066, 0.002], [0.069, 0.010], [0.069, 0.074], [0.060, 0.086], [-0.058, 0.086], [-0.069, 0.076], [-0.069, 0.010]], 0.050, body, { axis: "z", bevel: 0.0040 });
       K.prof(t, "cam.skin", [[-0.0685, 0.014], [0.0685, 0.014], [0.0685, 0.064], [-0.0685, 0.064]], 0.0512, skin, { axis: "z", bevel: 0.0006 });
@@ -2853,15 +2867,15 @@
       K.prof(t, "cam.prism", [[-0.032, 0.080], [0.032, 0.080], [0.028, 0.098], [0.018, 0.112], [-0.018, 0.112], [-0.028, 0.098]], 0.052, body, { axis: "z", bevel: 0.0040, x: 0.008, z: 0.003 });
       K.prof(t, "cam.shoe", [[-0.0105, 0.1115], [0.0105, 0.1115], [0.0105, 0.1155], [0.0070, 0.1155], [0.0070, 0.1135], [-0.0070, 0.1135], [-0.0070, 0.1155], [-0.0105, 0.1155]], 0.018, chrome, { axis: "z", bevel: 0, x: 0.008, z: 0.012 });
       // top plate: mode dial, shutter in its collar, a command dial
-      K.prof(t, "cam.dial", K.ribs(0.0140, 0.0130, 20), 0.0090, ring, { axis: "z", bevel: 0.0010, rx: Math.PI / 2, x: 0.0460, y: 0.0905, z: 0.002 });
+      K.prof(t, "cam.dial" + n, K.ribs(0.0140, 0.0130, sg(20, 10)), 0.0090, ring, { axis: "z", bevel: 0.0010, rx: Math.PI / 2, x: 0.0460, y: 0.0905, z: 0.002 });
       cy(t, chrome, 0.0105, 0.0105, 0.0008, 0.0460, 0.0953, 0.002, 0, 0, 0, 16);
       cy(t, ring, 0.0085, 0.0095, 0.0060, -0.0500, 0.0890, -0.026, 0.25, 0, 0, 14); cy(t, chrome, 0.0058, 0.0058, 0.0040, -0.0500, 0.0930, -0.027, 0.25, 0, 0, 14);
       // the lens: mount, focus and zoom rings knurled, the red line, the glass sunk in its barrel
       const LX0 = 0.008, LY = 0.046;
-      K.lathe(t, "cam.lens", [[0.0340, 0.020], [0.0340, 0.030], [0.0320, 0.031], [0.0320, 0.036], [0.0338, 0.037], [0.0338, 0.092], [0.0352, 0.096], [0.0352, 0.112], [0.0330, 0.1135], [0.0290, 0.1135], [0.0260, 0.1040], [0.0220, 0.1000]], 28, dark, LX0, LY, 0);
-      K.prof(t, "cam.zoom", K.ribs(0.0354, 0.0342, 36), 0.0200, ring, { axis: "z", bevel: 0.0008, x: LX0, y: LY, z: -0.0520 });
-      K.prof(t, "cam.focus", K.ribs(0.0350, 0.0341, 36), 0.0120, ring, { axis: "z", bevel: 0.0008, x: LX0, y: LY, z: -0.0780 });
-      K.lathe(t, "cam.red", [[0.0353, 0.0970], [0.0356, 0.0972], [0.0356, 0.0988], [0.0353, 0.0990]], 28, red, LX0, LY, 0);
+      K.lathe(t, "cam.lens" + R, [[0.0340, 0.020], [0.0340, 0.030], [0.0320, 0.031], [0.0320, 0.036], [0.0338, 0.037], [0.0338, 0.092], [0.0352, 0.096], [0.0352, 0.112], [0.0330, 0.1135], [0.0290, 0.1135], [0.0260, 0.1040], [0.0220, 0.1000]], R, dark, LX0, LY, 0);
+      K.prof(t, "cam.zoom" + n, K.ribs(0.0354, 0.0342, n), 0.0200, ring, { axis: "z", bevel: 0.0008, x: LX0, y: LY, z: -0.0520 });
+      K.prof(t, "cam.focus" + n, K.ribs(0.0350, 0.0341, n), 0.0120, ring, { axis: "z", bevel: 0.0008, x: LX0, y: LY, z: -0.0780 });
+      K.lathe(t, "cam.red" + R, [[0.0353, 0.0970], [0.0356, 0.0972], [0.0356, 0.0988], [0.0353, 0.0990]], R, red, LX0, LY, 0);
       K.lathe(t, "cam.glass", [[0.0265, 0.0990], [0.0200, 0.1035], [0.0100, 0.1060], [0, 0.1068]], 20, glass, LX0, LY, 0);
       // the back: the screen, the eyepiece, a row of keys; lugs for the strap
       bx(t, dark, 0.0720, 0.0480, 0.0030, 0.0120, 0.0370, 0.0262); bx(t, glass, 0.0640, 0.0420, 0.0010, 0.0120, 0.0370, 0.0282);
@@ -2935,7 +2949,13 @@
     // Z, the black grip, the trigger, the chuck and the bit.
     drill: function (g) {
       const K = toolKit(), yel = S(0xe0a81c), black = S(0x1d1f22), chrome = S(0xb4bac0);
-      if (!K) { bx(g, black, 0.078, 0.060, 0.120, 0, 0.030, -0.010); cy(g, yel, 0.036, 0.036, 0.150, 0, 0.215, -0.005, LZ, 0, 0, 14); return; }
+      if (!K || PHONE) {
+        bx(g, black, 0.074, 0.042, 0.142, 0, 0.022, -0.002); bx(g, yel, 0.070, 0.026, 0.136, 0, 0.057, -0.002);
+        bx(g, black, 0.046, 0.120, 0.052, 0, 0.125, -0.018, -0.12, 0, 0); bx(g, black, 0.016, 0.034, 0.018, 0, 0.146, 0.028);
+        cy(g, yel, 0.0355, 0.0355, 0.134, 0, 0.198, -0.021, LZ, 0, 0, 14); cy(g, black, 0.030, 0.030, 0.020, 0, 0.198, 0.056, LZ, 0, 0, 12);
+        cy(g, black, 0.012, 0.022, 0.046, 0, 0.198, 0.090, LZ, 0, 0, 12); cy(g, chrome, 0.003, 0.003, 0.076, 0, 0.198, 0.151, LZ, 0, 0, 6);
+        return;
+      }
       const t = about(g), rub = K.fin("rubber"), Y = 0.198;
       // the battery slid on under the grip, its latch and the seam
       K.prof(t, "drill.pack", [[-0.066, 0.002], [0.062, 0.002], [0.070, 0.012], [0.070, 0.042], [-0.074, 0.042], [-0.074, 0.012]], 0.074, black, { bevel: 0.0060 });
@@ -2964,7 +2984,11 @@
        in an angler's hands and on the rests, city/beach.js on the pier's rail. */
     fishrod: function (g) {
       const K = toolKit(), blank = S(0x2c3a36), cork = S(0xb98d5c), black = S(0x17181a), chrome = S(0xb4bac0), wrap = S(0x8c2f26), TIP = 2.150;
-      if (!K) { cy(g, blank, 0.0020, 0.0090, 2.600, 0, 0.850, 0, 0, 0, 0, 6); return; }
+      if (!K || PHONE) {
+        cy(g, blank, 0.0020, 0.0070, TIP - 0.2, 0, 0.2 + (TIP - 0.2) / 2, 0, 0, 0, 0, 4); cy(g, cork, 0.0120, 0.0150, 0.660, 0, -0.122, 0, 0, 0, 0, 5);
+        cy(g, black, 0.0240, 0.0240, 0.058, 0, 0.040, 0.050, 0, 0, 0, 6); bx(g, chrome, 0.060, 0.008, 0.046, -0.030, -0.006, 0.075);
+        return;
+      }
       const turned = function (key, pts, seg, m) { seg = sg(seg, 5); K.lathe(g, "rod." + key + seg, pts, seg, m, 0, 0, 0, { axis: "y" }); };
       turned("butt", [[0, -0.452], [0.0140, -0.450], [0.0156, -0.440], [0.0156, -0.412], [0.0140, -0.408]], 12, black);
       turned("rear", [[0.0136, -0.410], [0.0142, -0.320], [0.0128, -0.220], [0.0142, -0.130], [0.0124, -0.100]], 12, cork);
@@ -2994,6 +3018,7 @@
     // THE REST it stands in: a post off a foot plate, a rubbered fork, a cup behind for the butt
     rodrest: function (g) {
       const steel = S(0x4a5057), rub = S(0x17181a), post = 0.400;
+      if (PHONE) { bx(g, steel, 0.022, post, 0.022, 0, post / 2, 0); bx(g, rub, 0.060, 0.030, 0.014, 0, post + 0.008, 0); bx(g, steel, 0.030, 0.008, 0.420, 0, 0.004, -0.200); bx(g, rub, 0.044, 0.066, 0.044, 0, 0.044, -0.394, 0.8, 0, 0); return; }
       bx(g, steel, 0.120, 0.008, 0.120, 0, 0.004, 0); for (const a of [-1, 1]) for (const b of [-1, 1]) cy(g, S(0x9aa3ad), 0.006, 0.006, 0.006, a * 0.045, 0.011, b * 0.045, 0, 0, 0, 6);
       cy(g, steel, 0.0110, 0.0110, post, 0, 0.008 + post / 2, 0, 0, 0, 0, 12);
       for (const e of [-1, 1]) { cy(g, steel, 0.0060, 0.0060, 0.0560, e * 0.0200, post + 0.030, 0, 0, 0, -e * 0.45, 8); cy(g, rub, 0.0084, 0.0084, 0.0280, e * 0.0265, post + 0.046, 0, 0, 0, -e * 0.45, 8); }

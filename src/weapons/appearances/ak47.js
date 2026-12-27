@@ -46,7 +46,7 @@
     // SELECTOR lever down the right flank + charging handle on the carrier
     box(g, 0.005, 0.020, 0.150, K.fin("edge"), 0.036, 0.020, -0.135, -0.06);
     K.tag(cyl(g, 0.011, 0.050, blued, 0.050, 0.050, -0.285, 0, 0, Math.PI / 2), "part_charge");
-    K.prof(g, "ak.trigger", K.trigger(0.158, -0.062, -0.038), 0.011, mat.black, { bevel: 0.0012 });
+    K.pull(g, "ak.trigger", 0.158, -0.062, -0.038, 0.011, mat.black, 0.0012);
     if (K.fine) {
       // riveted together: the trunnions front and rear, the guard's strap, the axis pins of the action;
       // the guide pressed in over the magazine; the cover's stiffening ribs; the magazine's catch
