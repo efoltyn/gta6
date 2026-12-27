@@ -98,7 +98,7 @@
       for (let p = Math.max(0, Math.floor(u - 0.6)); p <= Math.min(NX, Math.ceil(u + 0.6)); p++) for (let q = Math.max(0, Math.floor(v - 0.8)); q <= Math.min(NA, Math.ceil(v + 0.8)); q++) if (r > R[p][q]) R[p][q] = r;
     }
     for (let p = 0; p <= NX; p++) for (let q = 0; q <= NA; q++) if (!R[p][q]) R[p][q] = R[Math.min(NX, p + 1)][q] || R[p][Math.max(0, q - 1)] || 0.3;
-    const base = D.pos.length / 3, c = new THREE.Color(hex), t = new THREE.Color(trim), g = (x1 - x0) * 0.022 + 0.004;
+    const base = D.pos.length / 3, look = CBZ.lookColor || ((q) => q), c = look(new THREE.Color(hex)), t = look(new THREE.Color(trim)), g = (x1 - x0) * 0.022 + 0.004;
     for (let p = 0; p <= NX; p++) for (let q = 0; q <= NA; q++) {
       const a = (q / NA * 2 - 1) * span, r = R[p][q] + g, e = p === 0 || p === NX || q === 0 || q === NA ? t : c;
       D.pos.push(x0 + (x1 - x0) * p / NX, cy + Math.cos(a) * r, Math.sin(a) * r); D.col.push(e.r, e.g, e.b); D.si.push(bone, 0, 0, 0); D.sw.push(1, 0, 0, 0);

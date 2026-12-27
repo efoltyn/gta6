@@ -51,7 +51,7 @@
   }
   const wrap = (a) => { while (a > PI) a -= 2 * PI; while (a < -PI) a += 2 * PI; return a; };
   const seen = (m) => A.camDist2(m.pos) < 120 * 120;
-  const free = (m) => { m.own = null; m.formed = false; m.group.rotation.set(0, m.yaw, 0, "XYZ"); m.seatX = null; m.thinkAt = A.now() + 0.1; m.lastThink = A.now(); m.target.set(m.pos.x, 0, m.pos.z); m.slot = "hold"; m.speed = 0; if (m.char) { m.char.crouch = false; if (m.char.pose === "tend" || m.char.pose === "pubDrag") m.char.pose = null; } };
+  const free = (m) => { sling(m, false, 0, true); m.own = null; m.formed = false; m.group.rotation.set(0, m.yaw, 0, "XYZ"); m.seatX = null; m.thinkAt = A.now() + 0.1; m.lastThink = A.now(); m.target.set(m.pos.x, 0, m.pos.z); m.slot = "hold"; m.speed = 0; if (m.char) { m.char.crouch = false; if (m.char.pose === "tend" || m.char.pose === "pubDrag") m.char.pose = null; } if (isAfter && up(m) && m.team === (won ? "mine" : "them")) settle(m); };
   const rise = (m) => { const ch = m.char; if (ch && ch.fall) { if (CBZ.rigEase) CBZ.rigEase(ch, m.group); ch.fall = null; } if (ch) ch.pose = null; };
   L.rise = rise;
   const anim = (m, sp, dt) => { if (m.char && CBZ.animChar) CBZ.animChar(m.char, sp, Math.min(0.2, dt)); };
@@ -80,6 +80,14 @@
     for (const u of A.units()) if (u.side === s) { if (u.heard == null) u.heard = s._was || "hold"; u.told = false; u.passAt = 0; }
     s._was = s.order; if (src) { snd("shout", src, 1.1); if (src !== you) say(src, CRY[s.order] || CRY.hold, "chief", 2); }
   };
+  /* THEIR CAPTAIN GOES DOWN and for a while nobody is running it: no new order
+     comes, the men who saw it lose heart, and somebody says his name. */
+  L.fell = function (m) {
+    if (!A || m.isYou || !m.side || m.side.chief !== m) return; const s = m.side; s.chief = null; s.mute = t + 6 + A.rnd() * 5; s.moraleMalus = (s.moraleMalus || 0) + 0.07;
+    let b = null, bd = 26; for (const q of A.men()) if (up(q) && q.team === m.team && !q.isYou && !q.own) { const d = hyp(q.pos.x - m.pos.x, q.pos.z - m.pos.z); if (d < bd) { bd = d; b = q; } if (d < 12) q.nerveT = t; }
+    const n = m.s && m.s.name ? String(m.s.name).split(" ")[0] : "the captain"; if (b) { say(b, ["They got " + n + "!", n + " is down!", n + "! Get up, " + n + "!"], "chiefdown" + s.key, 4, 2.2); snd("shout", b, 1.2, true); }
+  };
+  L.mute = (s) => !!A && t < (s.mute || 0);
   // whoever is running the other side
   function chief(s) { if (s.chief && up(s.chief) && !s.chief.routed) return s.chief; let b = null; for (const u of A.units()) if (u.side === s) { const l = leaderOf(u); if (l && (!b || l.maxHp > b.maxHp)) b = l; } s.chief = b; return b; }
   function hear() {
@@ -111,6 +119,7 @@
      (onto his face), dead, lie (seconds before he gets up), then(m) */
   L.throwDown = function (m, o) {
     if (!m || !m.char || !m.group || !CBZ.meleePoses) return false; const M = CBZ.meleePoses, v = o.front ? "face" : "back", T = 0.42 + 0.35 * Math.min(1.4, (o.y0 || 0) + (o.up || 0));
+    if (m.aid) dropAid(m); m._catch = null; if (m.char.fall) rise(m);
     m.thr = { t: 0, T, vx: o.vx || 0, vz: o.vz || 0, y0: o.y0 || 0, up: o.up || 0, front: !!o.front, dead: !!o.dead, lie: T + (o.lie || 1.1), gt: (M.fallTimes ? M.fallTimes(v, "", 1).getup : 1.5) + 0.05, then: o.then, land: o.land };
     m.own = THROWN; m.formed = false; m.tgt = null; m.speed = 0; m.char.riding = null; m.char.crouch = false; m.char.pronePose = false; m._mv = null;
     M.startFall(m.char, { variant: v, side: A.rnd() < 0.5 ? -1 : 1, ko: !!o.dead, hold: true, rate: clamp(1 / (T + 0.35), 0.8, 1.7) }); if (o.dead) m.fall = { done: true, posed: true, tier: 0 }; return true;
@@ -148,7 +157,7 @@
     },
     pose(m, dt) { const D = m.downed; if (D.ph === "gone" && (D.g = (D.g || 0) + dt) > 1.2) return; lay(m); if (m.char) m.char.fidget = D.dead ? 0 : m.char.fidget; anim(m, m.speed || 0, dt); },
   };
-  function gone(m) { const D = m.downed; D.dead = true; D.saved = false; D.ph = "gone"; D.by = null; m.onShot = null; if (m.char) { m.char.handsUp = false; if (m.char.fall) m.char.fall.ko = true; } A.lost(m); if (D.help) dropAid(D.help); }
+  function gone(m) { const D = m.downed; D.dead = true; D.saved = false; D.ph = "gone"; D.by = null; m.onShot = null; if (m.char) { m.char.handsUp = false; if (m.char.fall) m.char.fall.ko = true; else lie(m, "face", true); } A.lost(m); if (D.help) dropAid(D.help); }
   // a round into a man who was already down
   function finished(point, dir, o) { const m = this, D = m.downed; if (!D || D.dead || !A) return; D.bleed -= o && o.head ? 1e3 : 40; if (D.bleed <= 0 || D.saved) gone(m); }
   // your own hand on it
@@ -186,15 +195,36 @@
         if (a.way > a.need) { a.ph = "tie"; a.t = 0; m.speed = 0; }
       } else if (a.ph === "tie") {                      // round to his side, down on a knee, both hands on it
         if (a.t < 1.4) { const r = c.yaw + PI / 2; walk(m, c.pos.x - Math.sin(c.yaw) * 0.9 + Math.sin(r) * 0.72, c.pos.z - Math.cos(c.yaw) * 0.9 + Math.cos(r) * 0.72, 1.7, dt, 0.15); } else { m.speed = 0; const w = Math.atan2(c.pos.x - Math.sin(c.yaw) * 0.9 - m.pos.x, c.pos.z - Math.cos(c.yaw) * 0.9 - m.pos.z); m.yaw += clamp(wrap(w - m.yaw), -4 * dt, 4 * dt); }
-        if (a.t > 5) { D.saved = true; D.ph = "lie"; D.pt = 1e9; if (m.team === "mine") say(m, TIED, "tied", 6); m.aid = null; s._helpers = Math.max(0, (s._helpers || 1) - 1); D.help = null; free(m); if (isAfter) settle(m); }
+        if (a.t > 5) { D.saved = true; D.ph = "lie"; D.pt = 1e9; if (m.team === "mine") say(m, TIED, "tied", 6); m.aid = null; s._helpers = Math.max(0, (s._helpers || 1) - 1); D.help = null; free(m); }
       }
     },
     pose(m, dt) {
-      const a = m.aid, ch = m.char; if (!a || !ch) { anim(m, m.speed, dt); return; } gunAway(m, a.ph !== "go"); ch.pose = a.ph === "take" || a.ph === "drag" ? "pubDrag" : a.ph === "tie" && a.t > 1.4 ? "tend" : null; ch.crouch = a.ph === "tie" && a.t > 1.4;
-      if (m.speed < 0.05 || a.ph === "drag") A.seat(m, dt); anim(m, m.speed || 0, dt); if (a.ph === "tie" && a.t > 4.95) gunAway(m, false);
+      const a = m.aid, ch = m.char; if (!a || !ch) { anim(m, m.speed, dt); return; } sling(m, a.ph !== "go", dt); ch.pose = a.ph === "take" || a.ph === "drag" ? "pubDrag" : a.ph === "tie" && a.t > 1.4 ? "tend" : null; ch.crouch = a.ph === "tie" && a.t > 1.4;
+      if (m.speed < 0.05 || a.ph === "drag") A.seat(m, dt); anim(m, m.speed || 0, dt);
     },
   };
-  function gunAway(m, on) { if (m._weaponProp && !!m._gunAway !== on) { m._gunAway = on; if (CBZ.actorHolster) CBZ.actorHolster(m, on); } if (!on && m._weaponProp) m._weaponProp.visible = true; }
+  /* THE RIFLE GOES ON HIS BACK (a sidearm in its holster) and comes round again:
+     the hand goes over the shoulder, and the gun changes places when it is
+     there. now: no time for the reach, he is about to fire. */
+  function sling(m, on, dt, now) {
+    const P = m._weaponProp, ch = m.char; if (!P || !ch || !CBZ.charMounts || !!m._slung === on) { if (m._slT) m._slT = 0; return; }
+    if (!now) { if (!m._slT) { m._slT = 0.34; if (CBZ.charReach) CBZ.charReach(ch, { arm: "r", dur: 0.6, high: 0.92, side: -1, kind: "holster-back" }); return; } m._slT -= dt; if (m._slT > 0) return; } m._slT = 0;
+    if (on) { const long = !CBZ.holds || !CBZ.holds.hands || CBZ.holds.hands(P, { view: "tp" }) >= 2, M = CBZ.charMounts(ch), seat = M && (long ? M.back : M.hip); if (!seat || !P.parent) return; m._slung = { at: P.parent, p: P.position.clone(), q: P.quaternion.clone() }; seat.add(P); P.position.set(0, 0, 0); P.rotation.set(0, 0, 0); if (CBZ.charMountSeat) CBZ.charMountSeat(seat, P, P.position); P.visible = true; }
+    else { const S = m._slung; m._slung = null; S.at.add(P); P.position.copy(S.p); P.quaternion.copy(S.q); P.visible = true; }
+  }
+  L.sling = sling;
+
+  /* WHAT GETS IN A MAN'S EYES. A low sun behind the man he is shooting at, and
+     the dust forty hooves or a rocket have just put up between them. A round
+     from the line is worth that much less: L.sight(m, tgt) is what is left. */
+  const DUST = []; let di = 0;
+  L.haze = function (x, z, r) { const d = DUST[di] || (DUST[di] = { x: 0, z: 0, r: 0, t: 0 }); di = (di + 1) % 24; d.x = x; d.z = z; d.r = r; d.t = t; };
+  L.sight = function (m, q) {
+    if (!A) return 1; let k = 1; const dx = q.pos.x - m.pos.x, dz = q.pos.z - m.pos.z, d = hyp(dx, dz) || 1, S = CBZ.sun && CBZ.sun.position;
+    if (S && S.y > 0) { const C = CBZ.sun.target ? CBZ.sun.target.position : _v.set(0, 0, 0), sx = S.x - C.x, sy = S.y - C.y, sz = S.z - C.z, h = hyp(sx, sz) || 1; if (sy / h < 0.5) k -= 0.45 * clamp((dx * sx + dz * sz) / (d * h) * 5 - 4, 0, 1) * (1 - sy / h * 2); }
+    for (const p of DUST) { const a = t - p.t; if (a > 5 || a < 0) continue; const u = clamp(((p.x - m.pos.x) * dx + (p.z - m.pos.z) * dz) / (d * d), 0, 1), e = hyp(m.pos.x + dx * u - p.x, m.pos.z + dz * u - p.z); if (e < p.r && u > 0.04) { k *= 0.55 + 0.45 * a / 5; if (k < 0.3) return 0.3; } }
+    return k;
+  };
 
   // ============================================================ he has had enough
   const YIELD = ["Don't shoot! Don't shoot!", "I'm done! I'm done!", "Take it! Take the gun!", "Please! No more!"];
@@ -209,7 +239,7 @@
     if (!up(m) || m.isYou || !m.char || m.own && !m.own.lets) return false; if (m.aid) dropAid(m); rise(m); m.dead = true; m.gaveUp = true; m.onShot = shotKneeling; m.gave = { t: -A.rnd() * 0.5, look: to || null }; m.own = GIVE; m.formed = false; m.tgt = null; m.routed = false; m.speed = 0; prisoners.push(m); A.taken(m); say(m, YIELD, "yield" + m.team, 3); snd("shout", m, 0.6, true); return true;
   };
   // killed while he was busy with one of these: true if he is already falling
-  L.died = function (m) { if (m.own === THROWN && m.thr) { m.thr.dead = true; m.thr.still = false; if (m.char && m.char.fall) { m.char.fall.ko = true; m.char.fall.hold = true; } m.fall = { done: true, posed: true, tier: 0 }; return true; } if (m.aid) dropAid(m); if (m.char && m.char.fall) m.char.fall = null; m._catch = null; m.own = null; return false; };
+  L.died = function (m) { if (m.char) m.char.riding = null; if (m.own === THROWN && m.thr && !m.thr.rise) { m.thr.dead = true; m.thr.still = false; if (m.char && m.char.fall) { m.char.fall.ko = true; m.char.fall.hold = true; } m.fall = { done: true, posed: true, tier: 0 }; return true; } if (m.aid) dropAid(m); if (m.char && m.char.fall) m.char.fall = null; m._catch = null; m.thr = null; m.own = null; return false; };
   function surrenders() {
     for (const m of A.men()) { if (noQuarter[m.team] || !m.routed || !up(m) || m.isYou || m.own) continue; let foe = null, fd = 11, near = 0; for (const q of A.men()) { if (q === m || !up(q)) continue; const d = hyp(q.pos.x - m.pos.x, q.pos.z - m.pos.z); if (q.team !== m.team) { if (d < fd && !q.routed) { fd = d; foe = q; } } else if (d < 8 && !q.isYou) near++; } if (foe && near < 3 && A.rnd() < 0.5) L.giveUp(m, foe); }
   }
@@ -219,12 +249,12 @@
   const REST = {
     lets: true,
     step(m, dt) {
-      const r = m.rest; r.t += dt; if (r.k === "guard") { const p = r.p, a = p.gave ? p.yaw + r.side : m.yaw, d = walk(m, p.pos.x + Math.sin(a) * 2.7, p.pos.z + Math.cos(a) * 2.7, 3.2, dt, 0.5); if (d < 0.8) { m.speed = 0; const w = Math.atan2(p.pos.x - m.pos.x, p.pos.z - m.pos.z); m.yaw += clamp(wrap(w - m.yaw), -4 * dt, 4 * dt); r.on = true; if ((r.sayT = (r.sayT || 1) - dt) < 0) { r.sayT = 14 + A.rnd() * 12; if (m.team === "mine") say(m, STAY, "stay", 9); } } return; }
+      const r = m.rest; r.t += dt; if (r.k === "guard" && !r.p.gaveUp) { settle(m, "stroll"); return; } if (r.k === "guard") { const p = r.p, a = p.gave ? p.yaw + r.side : m.yaw, d = walk(m, p.pos.x + Math.sin(a) * 2.7, p.pos.z + Math.cos(a) * 2.7, 3.2, dt, 0.5); if (d < 0.8) { m.speed = 0; const w = Math.atan2(p.pos.x - m.pos.x, p.pos.z - m.pos.z); m.yaw += clamp(wrap(w - m.yaw), -4 * dt, 4 * dt); r.on = true; if ((r.sayT = (r.sayT || 1) - dt) < 0) { r.sayT = 14 + A.rnd() * 12; if (m.team === "mine") say(m, STAY, "stay", 9); } } return; }
       if (r.k === "stroll") { if (walk(m, r.x, r.z, 1.35, dt, 0.8) < 1.1 || r.t > r.T) { r.k = A.rnd() < 0.55 ? "sit" : "stand"; r.t = 0; r.T = 9 + A.rnd() * 16; } return; }
       m.speed = 0; if (r.t > r.T) { if (r.k === "sit") { if (!r.up) { r.up = true; if (m.char.fall) CBZ.meleePoses.getUp(m.char); r.T += 1.8; return; } m.char.fall = null; r.up = false; } r.k = "stroll"; r.t = 0; r.T = 14; const a = A.rnd() * PI * 2, d = 4 + A.rnd() * 7; r.x = m.pos.x + Math.sin(a) * d; r.z = m.pos.z + Math.cos(a) * d; }
     },
     pose(m, dt) {
-      const r = m.rest, ch = m.char; if (!ch) return; if (!(m.speed > 0.05)) A.seat(m, dt); if (r.k === "sit" && !r.sat) { r.sat = true; CBZ.meleePoses.startFall(ch, { variant: "back", style: "hurt", side: 1, ko: false, hold: true, rate: 0.62 }); } if (r.k !== "sit") r.sat = false; ch.pose = r.k === "cheer" ? (m.i % 2 ? "pubFist" : "pubCheer") : null; if (r.k === "cheer") gunAway(m, true); else if (r.k !== "sit") gunAway(m, false); anim(m, m.speed || 0, dt); if (r.k === "guard" && r.on && m._weaponProp && CBZ.gunHold && CBZ.gunHold.ready) CBZ.gunHold.ready(ch, m._weaponProp, true);
+      const r = m.rest, ch = m.char; if (!ch) return; if (!(m.speed > 0.05)) A.seat(m, dt); if (r.k === "sit" && !r.sat) { r.sat = true; CBZ.meleePoses.startFall(ch, { variant: "back", style: "hurt", side: 1, ko: false, hold: true, rate: 0.62 }); } if (r.k !== "sit") r.sat = false; ch.pose = r.k === "cheer" ? (m.i % 2 ? "pubFist" : "pubCheer") : null; sling(m, r.k !== "guard", dt); anim(m, m.speed || 0, dt); if (r.k === "guard" && r.on && m._weaponProp && CBZ.gunHold && CBZ.gunHold.ready) CBZ.gunHold.ready(ch, m._weaponProp, true);
     },
   };
   function settle(m, k) { if (!m.char || m.ride) return; m.rest = { k: k || (A.rnd() < 0.35 ? "cheer" : "stroll"), t: 0, T: 3 + A.rnd() * 5, x: m.pos.x + (A.rnd() - 0.5) * 10, z: m.pos.z + (A.rnd() - 0.5) * 10 }; m.own = REST; m.tgt = null; m.char.crouch = false; }
@@ -243,7 +273,7 @@
   };
   // the dead and the taken among them, for the report: {hurt:[records], ...} per side
   L.count = function (team) { const o = { saved: [], open: [], taken: [] }; for (const m of hurts) if (m.team === team && m.s && !m.downed.dead) (m.downed.saved ? o.saved : o.open).push(m.s); for (const m of prisoners) if (m.team === team && m.s) o.taken.push(m.s); return o; };
-  L.begin = function (api) { A = api; hurts = []; prisoners = []; t = 0; thinkT = 1; sayAt = 0; isAfter = false; won = false; noQuarter.mine = noQuarter.them = false; for (const k in said) delete said[k]; for (const k of ["mine", "them"]) A.sides[k]._was = A.sides[k].order; if (W.fieldSound) W.fieldSound.ear(() => { const y = A && A.you(); return y ? y.pos : CBZ.camera.position; }); };
+  L.begin = function (api) { A = api; hurts = []; prisoners = []; t = 0; thinkT = 1; sayAt = 0; isAfter = false; won = false; noQuarter.mine = noQuarter.them = false; DUST.length = 0; di = 0; chief(A.sides.them); for (const k in said) delete said[k]; for (const k of ["mine", "them"]) A.sides[k]._was = A.sides[k].order; if (W.fieldSound) W.fieldSound.ear(() => { const y = A && A.you(); return y ? y.pos : CBZ.camera.position; }); };
   L.end = function () { if (W.fieldSound) W.fieldSound.ear(null); A = null; hurts = []; prisoners = []; isAfter = false; };
   L.state = () => ({ hurts, prisoners, after: isAfter, t });
 })();

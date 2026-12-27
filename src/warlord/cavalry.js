@@ -60,7 +60,7 @@
       for (let k = 0, i = 0; i < ride.length; k++, i += per) troop(side, ride.slice(i, i + per), (k & 1 ? -1 : 1), x0 + side.dir * (4 + 9 * (k >> 1)), k & 1 ? z0 : z1);
       tech.forEach(function (m, i) { const s = i & 1 ? -1 : 1; troop(side, [m], s, x0 + side.dir * 16, s > 0 ? z1 + 6 : z0 - 6, true); });
     }
-    const nh = horses.filter((h) => h.kind === "horse").length; if (nh && B) { herd = B.herd("horse", A.scene, nh + 1); if (!herd) for (const h of horses) if (h.rider) { h.rider.own = null; h.rider.ride = null; } }
+    const nh = horses.filter((h) => h.kind === "horse").length; if (nh && B) { herd = B.herd("horse", A.scene, nh + 1); if (!herd) for (const h of horses) if (h.kind === "horse") { const m = h.rider; h.rider = null; h.st = "gone"; if (m) { leave(m); m.own = null; m.formed = false; m.seatX = null; } } }
     for (const k of ["camel", "technical"]) { const c = horses.filter((h) => h.kind === k).length; if (c && W.mounts.Column) { try { cols[k] = new W.mounts.Column(k, c, true); cols[k].addTo(A.scene); } catch (e) { console.warn("[warlord/cavalry]", e); } } }
   };
   function troop(side, men, wing, x, z, car) {
@@ -68,7 +68,7 @@
     men.forEach(function (m, i) {
       const s = slot(T, i), yaw = T.yaw, h = horseOf(m, m.s.mount, T.x + Math.sin(yaw) * s.f - Math.cos(yaw) * s.r, T.z + Math.cos(yaw) * s.f + Math.sin(yaw) * s.r, yaw);
       MB().attach(m);
-      if (m.unit) { const k = m.unit.men.indexOf(m); if (k >= 0) m.unit.men.splice(k, 1); } m.unit = T.u; m.formed = false; m.own = RIDE; m.ride = h; h.T = T; h.k = i; m.rad = car ? 1.5 : 0.85; seatAt(m);
+      if (m.unit) { const k = m.unit.men.indexOf(m); if (k >= 0) m.unit.men.splice(k, 1); } m.unit = T.u; m.formed = false; m.own = RIDE; m.ride = h; h.T = T; h.k = i; m.rad = car ? 1.5 : 0.85; if (W.line && !car) W.line.sling(m, true, 0, true); seatAt(m);
     });
   }
   const slot = (T, i) => { const n = T.men.length, per = n > 7 ? Math.ceil(n / 2) : n, row = (i / per) | 0, col = i % per, wide = Math.min(per, n - row * per); return { f: -row * 4.2, r: (col - (wide - 1) / 2) * 2.3 }; };
@@ -119,18 +119,17 @@
   function wheel(T) { const a = T.yaw; T.st = "wheel"; T.t0 = t; T.gx = T.cx + Math.sin(a) * 26; T.gz = T.cz + Math.cos(a) * 26 + T.wing * 14; T.pace = 5; T.foe = null; }
 
   // ============================================================ one man and his horse
-  const seatP = { x: 0, y: 0, z: 0, stand: false };
   function seatAt(m) {                                 // his feet, if he had them on the ground, are this far down from where he sits
     const h = m.ride, G = m.group; let sx = 0, sy = 1.5, sz = 0; if (h.kind === "horse") { const s = B && B.seat ? B.seat("horse", h._c || "stand", h._ph || 0) : null; if (s) { sx = s.x; sy = s.y; sz = s.z; } } else { const s = W.mounts.seatOf ? W.mounts.seatOf(h.kind) : null; if (s) { sy = s.y; sz = s.x || 0; } }
     const cr = Math.cos(h.roll), sr = Math.sin(h.roll), x1 = sx * cr - sy * sr, y1 = sx * sr + sy * cr, cp = Math.cos(h.pitch), sp = Math.sin(h.pitch), y2 = y1 * cp - sz * sp, z2 = y1 * sp + sz * cp, c = Math.cos(h.yaw), q = Math.sin(h.yaw);
     const hip = h.kind === "technical" ? 0 : (m._hip || (m._hip = ((m.char && m.char.hipY) || 1.28) * ((G.userData && G.userData.humanScale) || 0.7)));
-    m.pos.x = h.x + x1 * c + z2 * q; m.pos.z = h.z - x1 * q + z2 * c; m.pos.y = h.y + y2 - hip; seatP.y = m.pos.y - h.y;
+    m.pos.x = h.x + x1 * c + z2 * q; m.pos.z = h.z - x1 * q + z2 * c; m.pos.y = h.y + y2 - hip; 
   }
   const RIDE = {
     step(m, dt) {
       const h = m.ride, T = h.T; if (!h || h.st === "dead") { m.own = null; return; }
       if (m.reloadT > 0) { m.reloadT -= dt; if (m.reloadT <= 0) m.mag = m.magSize; } m.cool -= dt; h.t += dt;
-      if (simThink(m)) A.rout(m); if (m.routed && !A.quiet()) { h.flee = true; }
+      if (simThink(m)) A.rout(m); h.flee = m.routed && !A.quiet();
       if (h.st === "rear") { h.v = Math.max(0, h.v - 9 * dt); if (h.t > 1.6) { h.st = "ok"; h.fear *= 0.4; } } else {
         let gx, gz, sp, want; const s = slot(T, T.men.indexOf(m) < 0 ? h.k : T.men.indexOf(m));
         if (h.flee) { want = m.side.dir > 0 ? PI / 2 : -PI / 2; want += 0.3 * Math.sin(h.i * 5.1); sp = h.K.dash * 0.72; if (Math.abs(h.x - A.cx()) > A.R() * 1.05 && (!A.inSight(m) || Math.abs(h.x - A.cx()) > A.R() * 1.3)) { h.st = "gone"; A.left(m); return; } }
@@ -179,12 +178,14 @@
     if (A.quiet() || h.flee && A.rnd() < 0.7 || m.reloadT > 0 || h.st === "rear") return;
     if (!m.tgt || !up(m.tgt) || m.tgt.own && !m.tgt.ride || (h.tgT = (h.tgT || 0) - dt) < 0) { h.tgT = 0.7; m.tgt = A.pick(m, h.v > 5 ? 55 : 95); m.sees = m.tgt ? A.los(m, m.tgt) : false; }
     const q = m.tgt; if (!q || !m.sees || m.cool > 0) return; const d = hyp(q.pos.x - h.x, q.pos.z - h.z), a = Math.abs(wrap(Math.atan2(q.pos.x - h.x, q.pos.z - h.z) - h.yaw)); if (h.kind !== "technical" && a > 1.7) return;
-    A.fire(m, q, d, dt, 1 - 0.5 * Math.min(1, h.v / 9)); if (m.mag <= 0) m.reloadT = 2.6;
+    if (m._slung && W.line) W.line.sling(m, false, 0, true); A.fire(m, q, d, dt, 1 - 0.5 * Math.min(1, h.v / 9)); if (m.mag <= 0) m.reloadT = 2.6;
   }
+  // reins in both hands and the rifle across his back, until there is something to shoot at
+  function carry(m, dt, busy) { if (m.ride.kind === "technical") return; m._idle = busy ? 0 : (m._idle || 0) + dt; if (W.line) W.line.sling(m, m._idle > 1.4, dt, busy && m.cool < 0.15); }
   function aimFrom(m, h, dt, max) {
     const ch = m.char, q = m.tgt, on = q && up(q) && m.sees && !A.quiet() && (m.reloadT || 0) <= 0; let a = 0; if (on) { a = wrap(Math.atan2(q.pos.x - m.pos.x, q.pos.z - m.pos.z) - h.yaw); if (Math.abs(a) > max) a = null; }
     m._twist = (m._twist || 0) + (((a == null ? 0 : a) - (m._twist || 0)) * Math.min(1, 8 * dt)); if (ch.body) { if (h.kind === "technical") { m.group.rotation.set(0, h.yaw + m._twist, 0); m.yaw = h.yaw; } else ch.body.rotation.y += clamp(m._twist, -1.35, 1.35); }
-    if (on && a != null && m._weaponProp && CBZ.gunHold && CBZ.gunHold.ready) { m._weaponProp.visible = true; CBZ.gunHold.ready(ch, m._weaponProp, true); }
+    carry(m, dt, on && a != null); if (on && a != null && !m._slung && m._weaponProp && CBZ.gunHold && CBZ.gunHold.ready) { m._weaponProp.visible = true; CBZ.gunHold.ready(ch, m._weaponProp, true); }
   }
 
   // ============================================================ what a round does to them
@@ -206,7 +207,7 @@
   function off(m, h, v, lift) {                         // out of the saddle
     const y0 = Math.max(0.2, m.pos.y - A.ground(m.pos.x, m.pos.z)), s = Math.sin(h.yaw), c = Math.cos(h.yaw), k = (A.rnd() - 0.5) * 2.4; leave(m); m.yaw = h.yaw; if (W.line) W.line.throwDown(m, { vx: s * v - c * k, vz: c * v + s * k, y0, up: lift, front: v > 0, lie: 1.2 + A.rnd() * 1.4 }); else m.own = null; if (m.team === "mine") snd("shout", m.pos, 0.8, true);
   }
-  function leave(m) { const h = m.ride, T = h && h.T; m.ride = null; m.rad = 0.45; m._twist = 0; m.routed = m.routed && !A.quiet(); if (m.char) { m.char.riding = null; if (m.char.body) m.char.body.rotation.y = 0; } if (T) { const i = T.men.indexOf(m); if (i >= 0) T.men.splice(i, 1); } let u = null, bd = 1e9; for (const q of A.units()) if (!q.troop && q.side === m.side && q.live) { const d = hyp(q.x - m.pos.x, q.z - m.pos.z); if (d < bd) { bd = d; u = q; } } m.unit = u; if (u) { m.sqSlot = u.men.length % 10; u.men.push(m); } m.mount = null; }
+  function leave(m) { if (W.line) W.line.sling(m, false, 0, true); const h = m.ride, T = h && h.T; m.ride = null; m.rad = 0.45; m._twist = 0; m.routed = m.routed && !A.quiet(); if (m.char) { m.char.riding = null; if (m.char.body) m.char.body.rotation.y = 0; } if (T) { const i = T.men.indexOf(m); if (i >= 0) T.men.splice(i, 1); } let u = null, bd = 1e9; for (const q of A.units()) if (!q.troop && q.side === m.side && q.live) { const d = hyp(q.x - m.pos.x, q.z - m.pos.z); if (d < bd) { bd = d; u = q; } } m.unit = u; if (u) { m.sqSlot = u.men.length % 10; u.men.push(m); } m.mount = null; }
   C.unhorse = function (m, imp) {
     const h = m && m.ride; if (!A || !h || m.own !== RIDE) return false; h.rider = null; const y0 = Math.max(0.2, m.pos.y - A.ground(m.pos.x, m.pos.z)), s = Math.sin(h.yaw), c = Math.cos(h.yaw), k = A.rnd() < 0.5 ? -1 : 1, T = h.T; h.of = m; let dx = 0, dz = 0; if (imp && imp.by && imp.by.pos) { dx = m.pos.x - imp.by.pos.x; dz = m.pos.z - imp.by.pos.z; const l = hyp(dx, dz) || 1; dx /= l; dz /= l; }
     m.ride = null; if (m.char) m.char.riding = null; if (T) { const i = T.men.indexOf(m); if (i >= 0) T.men.splice(i, 1); } m.yaw = h.yaw; const back = dx * s + dz * c < 0.2;
@@ -229,10 +230,10 @@
       else if (k.ph === "stand") { m.speed = 0; h.v = 0; }
       else { const u = Math.min(1, k.t / 0.85), e = u * u * (3 - 2 * u); m.ride = h; seatAt(m); const X = m.pos.x, Y = m.pos.y, Z = m.pos.z; m.ride = null; m.pos.x = k.x + (X - k.x) * e; m.pos.z = k.z + (Z - k.z) * e; m.pos.y = k.y + (Y - k.y) * Math.sin(u * PI / 2) + 0.12 * Math.sin(PI * u); m.yaw = turn(m.yaw, h.yaw, 3.4 * dt); if (u >= 1) mountUp(m, h); }
     },
-    pose(m, dt) { const k = m._catch, ch = m.char; if (!ch) return; m.group.rotation.set(0, m.yaw, 0); if (k && k.ph === "up") { ch.riding = { width: 0.62, moving: false, phase: 0, airborne: false }; } CBZ.animChar(ch, m.speed || 0, dt); },
+    pose(m, dt) { const k = m._catch, ch = m.char; if (!ch) return; m.group.rotation.set(0, m.yaw, 0); if (W.line) W.line.sling(m, true, dt); if (k && k.ph === "up") { ch.riding = { width: 0.62, moving: false, phase: 0, airborne: false }; } CBZ.animChar(ch, m.speed || 0, dt); },
   };
   function claim(m, h) { if (h.of && h.of !== m && h.of.s && h.of.s.mount === h.kind) h.of.s.mount = null; if (m.s && !m.s.mount) m.s.mount = h.kind; h.team = m.team; h.of = m; }
-  function drop(m) { m._catch = null; m.own = null; m.formed = false; m.seatX = null; m.group.rotation.set(0, m.yaw, 0, "XYZ"); m.thinkAt = A.now(); m.target.set(m.pos.x, 0, m.pos.z); if (m.char) m.char.riding = null; }
+  function drop(m) { if (W.line) W.line.sling(m, false, 0, true); m._catch = null; m.own = null; m.formed = false; m.seatX = null; m.group.rotation.set(0, m.yaw, 0, "XYZ"); m.thinkAt = A.now(); m.target.set(m.pos.x, 0, m.pos.z); if (m.char) m.char.riding = null; }
   function mountUp(m, h) {
     claim(m, h); m._catch = null; h.by = null; h.rider = m; h.st = "ok"; h.fear = 0.2; h.flee = false; h.bolt = 0; let T = null, bd = 1e9; for (const q of troops) if (!q.dead && !q.car && q.side === m.side) { const d = hyp(q.x - h.x, q.z - h.z); if (d < bd) { bd = d; T = q; } }
     if (!T) { T = { side: m.side, wing: h.z > m.side.comZ ? 1 : -1, men: [], n0: 1, st: "wait", x: h.x, z: h.z, yaw: h.yaw, v: 0, u: { side: m.side, key: m.side.key, men: [], live: 1, troop: true, heard: m.side.order, told: true, fireT: -1, formed: false, sq: 0, x: h.x, z: h.z, form: "line" }, rash: 0.2, runs: 1 }; troops.push(T); A.units().push(T.u); } if (m.unit && !m.unit.troop) { const i = m.unit.men.indexOf(m); if (i >= 0) m.unit.men.splice(i, 1); } T.men.push(m); T.u.men = T.men; T.n0 = Math.max(T.n0, T.men.length); m.unit = T.u; h.T = T; h.k = T.men.length - 1; m.ride = h; m.own = RIDE; m.rad = 0.85; m._rode = true; m.mount = { kind: h.kind, hp: h.hp, maxHp: h.hp0, dead: false, phase: 0, t: 0 };
@@ -260,6 +261,7 @@
       if (!herd) continue; const c = gait(h), K = B.clip("horse", c) || {}; if (h._c !== c) { h._c0 = h._c; h._p0 = h._ph || 0; h._w = h._c ? 1 : 0; h._c = c; if (K.once) h._ph = 0; } if (h._w > 0) h._w = Math.max(0, h._w - dt / 0.22);
       if (c === "rear") h._ph = Math.min(1, h.t / 1.6); else if (c === "kick") h._ph = h.st === "dead" ? 0.02 : h.t < 0.6 ? 0.02 : frac((h.t - 0.6) * (1.0 - 0.09 * h.t)); else if (K.stride) h._ph = frac((h._ph || 0) + dt * h.v / K.stride); else h._ph = frac((h._ph || h.i * 0.37) + dt / (K.T || 2));
       const k = Math.min(1, Math.abs(h.roll) / 1.5), lies = h.st === "fall" || h.st === "dead", upY = lies ? 0.30 * k : 0, sx = lies ? 0.62 * k * (Math.sign(h.roll) || 1) : 0; herd.add(h.x + Math.cos(h.yaw) * sx, h.y + upY, h.z - Math.sin(h.yaw) * sx, h.yaw, h.pitch, h.roll, h.coat, h._c, h._ph, h._c0, h._p0, h._w, h.tint, upY);
+      if (h.v > 7 && (h.hz = (h.hz || 0) - dt) <= 0) { h.hz = 0.9; if (W.line) W.line.haze(h.x, h.z, 2.6); }
       if (h.v > 4 && Math.random() < dt * h.v * 0.35 && CBZ.bulletImpact && A.camDist2(h) < 5000) { _v.set(h.x - Math.sin(h.yaw) * 0.8, h.y + 0.05, h.z - Math.cos(h.yaw) * 0.8); try { CBZ.bulletImpact(_v, { x: 0, y: 1, z: 0 }, { kind: "dust", power: 0.9 }); } catch (e) {} }
     }
     if (herd) herd.commit(); for (const k in cols) cols[k].end();

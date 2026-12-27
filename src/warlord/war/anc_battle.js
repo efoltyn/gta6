@@ -506,6 +506,6 @@
       FS.ear(() => B && B.you); buildHud(); wake(); micro.onFrame(frame, { order: 30, id: "ancient-battle" }); if (!O.coarse && micro.lock) micro.lock(); return true;
     });
   }
-  A.__f = frame; A.stop = teardown; A.freeze = (on) => { frozen = !!on; }; A.advance = (sec) => { if (live) advance(sec); }; A.order = (k, who) => { if (who) Y.who = who; order(k); };
+
   A.state = () => ({ B, F, Y, layer, herd, K });
 })();

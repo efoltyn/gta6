@@ -1858,6 +1858,7 @@
   function enemyCommand() {
     if (enemyLocked) return;
     const s = SIDES.them, foe = SIDES.mine;
+    if (LN() && LN().mute(s)) return;             // their captain is down and nobody has taken it yet
     let o = "hold";
     if (s.morale < 0.45) o = "fallback";
     else if (s.powerNow > foe.powerNow * 1.25 || s.alive > foe.alive * 1.4) o = "charge";
@@ -2637,6 +2638,7 @@
      discipline, derived damage. This only draws the round and applies the
      number it was handed. */
   function fireShot(m, tgt, r) {
+    if (LN()) r.hit *= LN().sight(m, tgt);           // the sun behind him, the dust between
     const w = CBZ.weaponById(m.wid);
     m.mag--; m.lastShotT = simT;
     m.side.shots++;
@@ -2842,6 +2844,7 @@
        loop this page does not run, and the pose landed before the fall). What
        is left here is what a BATTLE owns: that he died, who gets the credit,
        and that his rifle is now on the sand. */
+    if (LN()) LN().fell(m);
     if (!lives) layDown(m, imp);
     dropGunOf(m);
     m.armed = false;
@@ -2868,7 +2871,7 @@
     if (prop && CBZ.weaponPhysics && CBZ.weaponPhysics.drop) {
       safe(function () {
         scene.attach(prop);
-        m._weaponProp = null; m._weaponPropId = null;
+        m._weaponProp = null; m._weaponPropId = null; m._slung = null;
         CBZ.weaponPhysics.drop(prop, {
           vx: (lcg() - 0.5) * 2.4, vy: 1.6 + lcg(), vz: (lcg() - 0.5) * 2.4,
           source: "warlord-death",
