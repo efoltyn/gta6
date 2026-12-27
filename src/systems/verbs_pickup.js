@@ -600,12 +600,19 @@
       if (CBZ.lockCharacterHips) CBZ.lockCharacterHips(ch);
     }
   }
-  // whoever reaches something low (low 0 .. 1: how far down), w of the way; w 0: up again
+  /* UP TO A PLACE AND DOWN TO IT, for a thing that is put on there by hand (systems/helditems.js): at, a point in
+     the world, w of the way; w 0: up again. Before the arm is put to it. */
   let ST = null;
-  V.stoop = function (ch, low, w) {
-    if (!ST || ST.ch !== ch) { if (w <= 0) return; ST = { ch, C: { two: false }, hand: "r", side: 1, drop: 0, lean: 0, wroteModel: false }; }
-    if (w > 0) { ST.drop = 0.30 * low; ST.lean = 0.15 + 0.62 * low; }
-    if (w > 0 || ST.wroteModel) bend(ST, w); if (w <= 0) ST = null;
+  V.stoop = function (actor, at, w) {
+    if (!(w > 0) || !at) { if (ST && ST.wroteModel) bend(ST, 0); ST = null; return; }
+    if (!ST || ST.actor !== actor || Math.hypot(ST.point.x - at.x, ST.point.y - at.y, ST.point.z - at.z) > 0.25) {
+      const B = bodyOf(actor), was = ST; if (!B || !B.ch || !B.pos) return;
+      ST = { actor, B, ch: B.ch, C: { two: false, G: { kg: 2, deep: 0.1 } }, hand: "r", side: -1, opts: {}, moving: (actor.speed || 0) > MOVING, point: new THREE.Vector3(at.x, at.y, at.z), step: new THREE.Vector3(), stepFrom: new THREE.Vector3(), stepLen: 0, yaw0: 0, yawT: 0, drop: 0, lean: 0, u: was ? 1 : 0, wroteModel: !!was && was.wroteModel };
+      planBody(ST);
+    }
+    const u = smooth(Math.min(1, w / 0.85)), g = ST.ch.group, p = ST.B.pos;
+    if (u > ST.u) { const d = u - ST.u; p.x += ST.step.x * d; p.z += ST.step.z * d; if (g.position !== p) { g.position.x += ST.step.x * d; g.position.z += ST.step.z * d; } g.rotation.y += angDiff(ST.yaw0, ST.yawT) * d; ST.u = u; }
+    bend(ST, w); ST.ch.group.updateMatrixWorld(true);
   };
   // write the body, then the arm onto its target
   function poseBody(P, reassert) {

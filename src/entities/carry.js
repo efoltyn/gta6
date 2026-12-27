@@ -666,7 +666,7 @@
     const H = pick(ch, obj); if (!H) return false; if (!G) { H.near = null; if (H.own) { H.own = false; H.T = 0.3; } return true; }
     const i = 1 - k; H.near = { H, G, k: i, W: new M4().compose(G.x, G.q, worldS(obj)) }; if (lens) return true;              // (nobody sees his body)
     const R = carry.aim(ch, obj, G); H.from = { P: R.P, Q: R.Q, S: R.S, la: R.la || grabArm(ch, "la"), ra: R.ra || grabArm(ch, "ra") }; H.glue = H.via = null; H.own = true; H.dir = 1; H.bent = H.bent0 = 0; H.k = i;
-    for (const key of ["la", "ra"]) if (R[key]) { const side = key === "la" ? "l" : "r"; carry.poseArm(ch, side, R[key], sm(k)); if (k > 0.5) CBZ.charSetHandPose(ch, side, R[key].pose); }
+    for (const key of ["la", "ra"]) if (R[key]) { const side = key === "la" ? "l" : "r"; if (k > 0.5) CBZ.charSetHandPose(ch, side, R[key].pose); carry.poseArm(ch, side, R[key], sm(k)); }      // (new fingers put the wrist straight)
     place(H); return true;
   };
 
