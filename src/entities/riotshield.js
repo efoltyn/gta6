@@ -103,7 +103,7 @@
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
     return { g, idx, face, wall };
   }
-  const RUBBER = 0x141517, STEEL = 0x4a4f55, FOAM = 0x1d1e20, WEB = 0x2a2d30, GRIPC = 0x17181a, BOLT = 0x6a7076;
+  const RUBBER = 0x07080a, STEEL = 0x1a1c1f, FOAM = 0x0b0b0c, WEB = 0x0f1012, GRIPC = 0x08090a, BOLT = 0x2c2f33;   // (as light: colour management is off, 0x14 is a mid grey in the sun)
   const _c = new THREE.Color(), _m = new M4(), _m2 = new M4(), _e = new THREE.Euler();
   // solid parts in one colour each, in one mesh
   function Parts() {
@@ -163,14 +163,14 @@
     { const a = Math.PI * 1.32; on(box(0.052, 0.030, 0.007), GRIPC, place(at0, -Math.sin(a) * (r + 0.003), Math.cos(a) * (r + 0.003), a, 0, 0)); }
     // the bolts: washers and domes on the face, nuts behind
     const bolts = [[gx, gy - 0.088], [gx, gy + 0.088], [gx, gy - 0.052], [gx, gy + 0.052]]; for (const x of [mid - 0.045, mid + 0.045]) { _q0.set(x, 0, 0.07).applyMatrix4(A); for (const s of [-1, 1]) bolts.push([_q0.x, _q0.y + s * 0.026]); }
-    for (const b of bolts) { const an = b[0] / K.R, f = at(K, b[0], b[1], 0.0015, new V3()); add(rod(0.0100, 0.0016, 10), K.win ? 0x2a2c2f : STEEL, place(f.x, f.y, f.z, Math.PI / 2, 0, -an)); at(K, b[0], b[1], 0.0040, f); add(new THREE.SphereGeometry(0.0068, 8, 3, 0, Math.PI * 2, 0, Math.PI / 2), K.win ? 0x33363a : BOLT, place(f.x, f.y, f.z - 0.0015, Math.PI / 2, 0, -an)); }
+    for (const b of bolts) { const an = b[0] / K.R, f = at(K, b[0], b[1], 0.0015, new V3()); add(rod(0.0100, 0.0016, 10), K.win ? 0x101113 : STEEL, place(f.x, f.y, f.z, Math.PI / 2, 0, -an)); at(K, b[0], b[1], 0.0040, f); add(new THREE.SphereGeometry(0.0068, 8, 3, 0, Math.PI * 2, 0, Math.PI / 2), K.win ? 0x33363a : BOLT, place(f.x, f.y, f.z - 0.0015, Math.PI / 2, 0, -an)); }
     R.win = R.length;
     if (K.win) {
       // the frame of the window, proud of the face, its screws, and the foam behind the panel
       const [s0, s1, y0, y1] = K.win, bar = (s, y, w, h, d, t, c) => { const a = s / K.R, f = at(K, s, y, d, new V3()); add(box(w, h, t), c, place(f.x, f.y, f.z, 0, a, 0)); };
-      for (const [d, t] of [[0.004, 0.012], [-K.t - 0.004, 0.012]]) { bar(0, y0 - 0.011, s1 - s0 + 0.044, 0.024, d, t, 0x202226); bar(0, y1 + 0.011, s1 - s0 + 0.044, 0.024, d, t, 0x202226); bar(s0 - 0.011, (y0 + y1) / 2, 0.024, y1 - y0, d, t, 0x202226); bar(s1 + 0.011, (y0 + y1) / 2, 0.024, y1 - y0, d, t, 0x202226); }
-      for (let i = 0; i < 6; i++) for (const y of [y0 - 0.011, y1 + 0.011]) bar(lerp(s0 - 0.008, s1 + 0.008, i / 5), y, 0.009, 0.009, 0.0108, 0.003, 0x565b61);
-      bar(0.02, -0.18, 0.36, 0.30, -K.t - 0.006, 0.012, 0x26282b);
+      for (const [d, t] of [[0.004, 0.012], [-K.t - 0.004, 0.012]]) { bar(0, y0 - 0.011, s1 - s0 + 0.044, 0.024, d, t, 0x0c0d0f); bar(0, y1 + 0.011, s1 - s0 + 0.044, 0.024, d, t, 0x0c0d0f); bar(s0 - 0.011, (y0 + y1) / 2, 0.024, y1 - y0, d, t, 0x0c0d0f); bar(s1 + 0.011, (y0 + y1) / 2, 0.024, y1 - y0, d, t, 0x0c0d0f); }
+      for (let i = 0; i < 6; i++) for (const y of [y0 - 0.011, y1 + 0.011]) bar(lerp(s0 - 0.008, s1 + 0.008, i / 5), y, 0.009, 0.009, 0.0108, 0.003, 0x24272a);
+      bar(0.02, -0.18, 0.36, 0.30, -K.t - 0.006, 0.012, 0x0d0e0f);
     }
     return R;
   }
@@ -228,9 +228,9 @@
       edge(0, 0, e, 0, 0, 0, e, H); edge(W, 0, W - e, 0, W - e, 0, e, H); edge(0, 0, 0, e, 0, 0, W, e); edge(0, H * 0.97, 0, H * 0.97 - e, 0, H * 0.97 - e, W, e);
       for (let i = 0; i < 16; i++) { const px = rnd() * W, py = H * (0.3 + rnd() * 0.7), r = 30 + rnd() * 90, g = x.createRadialGradient(px, py, 0, px, py, r); g.addColorStop(0, "rgba(226,236,238," + (0.03 + rnd() * 0.06) + ")"); g.addColorStop(1, "rgba(226,236,238,0)"); x.fillStyle = g; x.fillRect(px - r, py - r, r * 2, r * 2); }
     } else {
-      x.fillStyle = "#1b1d20"; x.fillRect(0, 0, W, H);
-      for (let i = 0; i < 9000; i++) { const v = 22 + rnd() * 26 | 0; x.fillStyle = "rgba(" + v + "," + (v + 1) + "," + (v + 3) + ",0.6)"; x.fillRect(rnd() * W, rnd() * H, 1.5, 1.5); }
-      for (let i = 0; i < 30; i++) { const s = rnd() < 0.5, px = s ? (rnd() < 0.5 ? rnd() * 16 : W - rnd() * 16) : rnd() * W, py = s ? rnd() * H : (rnd() < 0.3 ? rnd() * 18 : H * 0.97 - rnd() * 40); x.fillStyle = "rgba(96,99,102," + (0.10 + rnd() * 0.25) + ")"; x.beginPath(); x.ellipse(px, py, 2 + rnd() * 12, 1 + rnd() * 5, rnd() * 3, 0, 7); x.fill(); }
+      x.fillStyle = "#0b0c0e"; x.fillRect(0, 0, W, H);
+      for (let i = 0; i < 9000; i++) { const v = 8 + rnd() * 13 | 0; x.fillStyle = "rgba(" + v + "," + (v + 1) + "," + (v + 3) + ",0.6)"; x.fillRect(rnd() * W, rnd() * H, 1.5, 1.5); }
+      for (let i = 0; i < 30; i++) { const s = rnd() < 0.5, px = s ? (rnd() < 0.5 ? rnd() * 16 : W - rnd() * 16) : rnd() * W, py = s ? rnd() * H : (rnd() < 0.3 ? rnd() * 18 : H * 0.97 - rnd() * 40); x.fillStyle = "rgba(54,56,58," + (0.10 + rnd() * 0.25) + ")"; x.beginPath(); x.ellipse(px, py, 2 + rnd() * 12, 1 + rnd() * 5, rnd() * 3, 0, 7); x.fill(); }
     }
     // scuffs: many short fine ones, more of them low down and at the edges; a few long
     x.lineCap = "round";
@@ -277,9 +277,9 @@
         #if NUM_HEMI_LIGHTS > 0
           for ( int i = 0; i < NUM_HEMI_LIGHTS; i ++ ) rsL += mix( hemisphereLights[ i ].groundColor, hemisphereLights[ i ].skyColor, 0.7 );
         #endif
-        vec3 rsE = rsL * ( mix( 0.16, 0.72, rsS ) + 0.35 * rsB ) * ( ${(0.045 * k).toFixed(3)} + ${(0.85 * k).toFixed(3)} * rsF ) + totalSpecular;
+        vec3 rsE = rsL * ( mix( 0.16, 0.72, rsS ) + 0.35 * rsB ) * ( ${(0.045 * k).toFixed(3)} + ${(0.85 * k).toFixed(3)} * rsF ) + reflectedLight.directSpecular;
         float rsA = clamp( max( rsE.r, max( rsE.g, rsE.b ) ), 0., 0.92 ), rsT = diffuseColor.a + rsA * ( 1. - diffuseColor.a );
-        outgoingLight = ( totalDiffuse * diffuseColor.a + rsE ) / max( rsT, 0.001 ); diffuseColor.a = rsT;
+        outgoingLight = ( ( reflectedLight.directDiffuse + reflectedLight.indirectDiffuse ) * diffuseColor.a + rsE ) / max( rsT, 0.001 ); diffuseColor.a = rsT;
         #include <opaque_fragment>`);
     };
     m.customProgramCacheKey = () => "riotshield" + k; return m;
@@ -288,10 +288,10 @@
   const keep = (m) => { m._shared = true; return m; };
   function matOf(kind, text) {
     const key = kind + "|" + text; if (MAT[key]) return MAT[key];
-    const K = KINDS[kind]; MAT.solid = MAT.solid || keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.05 }));
-    MAT.marks = MAT.marks || keep(new THREE.MeshStandardMaterial({ map: marksMap(), transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, roughness: 0.35, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-    const sheet = keep(K.win ? new THREE.MeshStandardMaterial({ map: paint(kind, text), roughness: 0.7, metalness: 0.02 }) : glassy(new THREE.MeshStandardMaterial({ map: paint(kind, text), transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, roughness: 0.16, metalness: 0 }), 1));
-    if (K.win) MAT.pane = MAT.pane || keep(glassy(new THREE.MeshStandardMaterial({ color: 0x6f8a86, transparent: true, opacity: 0.30, depthWrite: false, roughness: 0.12 }), 1.2));
+    const K = KINDS[kind]; MAT.solid = MAT.solid || keep(new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 24, specular: 0x0f1011 }));
+    MAT.marks = MAT.marks || keep(new THREE.MeshLambertMaterial({ map: marksMap(), transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    const sheet = keep(K.win ? new THREE.MeshPhongMaterial({ map: paint(kind, text), shininess: 22, specular: 0x0c0d0e }) : glassy(new THREE.MeshPhongMaterial({ map: paint(kind, text), transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, shininess: 110, specular: 0x3a3c3e }), 1));
+    if (K.win) MAT.pane = MAT.pane || keep(glassy(new THREE.MeshPhongMaterial({ color: 0x6f8a86, transparent: true, opacity: 0.30, depthWrite: false, shininess: 110, specular: 0x3a3c3e }), 1.2));
     return (MAT[key] = { sheet, solid: MAT.solid, marks: MAT.marks, pane: MAT.pane });
   }
 
