@@ -812,7 +812,8 @@
   /* THE WINDOWS. o: { group, ox, oz, gy, w, d, storeys, fh, wt, doorHalf,
      list, recs (the facade's deco boxes, local [x,y,z,w,h,d,col], CUT in
      place), walls (the shell's wall meshes, see cutWall), dbox (deco
-     emitter), frameCol, sillCol, sillStain, tower }. */
+     emitter), frameCol, sillCol, sillStain, tower, stated (the windows, when
+     the grammar said them outright: no scan) }. */
   function* glazeBuilding(o) {
     const THREE_ = window.THREE;
     const G = islandGlassMats();
@@ -887,7 +888,7 @@
     const FOP = CBZ.facadeOpenings;
     const scanO = { w: o.w, d: o.d, storeys: o.storeys, fh: o.fh, doorSide: 0,
       doorHalf: o.doorHalf, tower: !!o.tower, isGlass: o.isGlass || isGlassHex, skip: o.skip || null };
-    const found = !FOP ? [] : FOP.scanSteps ? yield* FOP.scanSteps(o.recs, scanO, late) : FOP.scan(o.recs, scanO);
+    const found = o.stated ? o.stated : !FOP ? [] : FOP.scanSteps ? yield* FOP.scanSteps(o.recs, scanO, late) : FOP.scan(o.recs, scanO);
     for (const op of found) {
       if (late()) yield 0;
       const f = faces[op.s];
@@ -923,7 +924,7 @@
             else frames.push([f.out * n, y, t * f.tz, proj, hh, len, col]);
           };
           const isPhone = CBZ.deviceClass === "phone";
-          const fc = shop ? 0x2a2a2c : o.frameCol;
+          const fc = shop && !o.stated ? 0x2a2a2c : o.frameCol;
           fb(tm, v1 - FW / 2, u1 - u0, FW, FP, fc);
           fb(tm, v0 + FW / 2, u1 - u0, FW, FP, fc);
           fb(u0 + FW / 2, (v0 + v1) / 2, FW, v1 - v0, FP, fc);
@@ -1100,9 +1101,24 @@
       return m;
     }
 
+    /* A GRAMMAR THAT BUILDS ITS OWN SKIN (city/facades/estate_kit.js): it
+       states its windows, and draws itself as one mesh once they are settled.
+       The lot line holds for it too: what stands past it is pressed onto it. */
+    const fine = {
+      openings: [], roofed: false, finish: null, clad: function () {}, pane: null,
+      add: function (m) {
+        if (F) {
+          const pa = m.geometry.attributes.position, a = pa.array;
+          for (let i = 0; i < a.length; i += 3) { a[i] = Math.min(F.x1, Math.max(F.x0, a[i])); a[i + 2] = Math.min(F.z1, Math.max(F.z0, a[i + 2])); }
+          m.geometry.computeBoundingSphere();
+        }
+        group.add(m); return m;
+      },
+    };
     // the host's numbers (world/island_building.js: the SAME ctx the shell
     // plan probed the crown with before the stairs were laid), plus emitters
     const ctx = Object.assign(IB.facadeCtx(o), {
+      fine: o.tower ? null : fine, doorW: DOORW, doorH: o.fh - 0.7,
       dbox: dbox,
       // A facade never needs a collider on this island — the arena's own walls
       // already carry them — so lbox is deliberately the deco path too.
@@ -1149,6 +1165,8 @@
     const def = dressed ? (CBZ.dressFacadeSteps ? yield* CBZ.dressFacadeSteps(ctx) : CBZ.dressFacade(ctx)) : null;
     inFacadeGrammar = false;
     if (!def) lift = null;
+    const drawn = !!(def && fine.finish);
+    const stated = drawn ? fine.openings.filter(function (q) { return !(o.winSkip && o.winSkip({ s: q.s }, q.k)); }).map(function (q) { return Object.assign({ bare: false }, q); }) : null;
     yield 0;
 
     // ---- the windows, read off what the grammar left open ------------------
@@ -1159,12 +1177,13 @@
     const panes = yield* glazeBuilding({
       group: group, ox: ox, oz: oz, gy: gy, w: o.w, d: o.d, storeys: o.storeys,
       fh: o.fh, wt: o.wt, doorHalf: o.doorHalf || 1.3, list: o.glassList, recs: recs, walls: o.walls,
-      tower: !!o.tower, dbox: dbox, frameCol: frameCol, skip: o.winSkip || null,
+      tower: !!o.tower, dbox: dbox, frameCol: frameCol, skip: o.winSkip || null, stated: stated,
       // the grammar's declared glass (F.glass), or a dark cool panel
       isGlass: function (c) { return (ctx.__glass && ctx.__glass.has(c >>> 0)) || isGlassHex(c); },
       sillCol: shadeHex(0xd6cfbf, 0.94 + fh * 0.1),
       sillStain: shadeHex(o.color, 0.72),
     });
+    if (drawn) { fine.finish(stated, { front: { s: 0, t0: -DOORW / 2, t1: DOORW / 2, y1: o.fh - 0.7 }, back: null }); }
     yield 0;
 
     // ---- flush: one mesh per colour (flat [x,y,z,w,h,d,...] boxes) ----

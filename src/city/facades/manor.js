@@ -22,7 +22,7 @@
     ownDoor: true,
     maxStoreys: 4,
     build: function (ctx, F, spec) {
-      const EK = CBZ.estateKit; if (!EK || !EK.house) return;
+      const EK = CBZ.greatHouse; if (!EK || !EK.house) return;
       spec = spec || {};
       const pk = (s, L) => L[Math.min(L.length - 1, (ctx.hash(s) * L.length) | 0)], P = EK.prof;
       const kind = spec.walls || (ctx.hash(0x3a01) < 0.4 ? "stone" : "brick"), stone = spec.stone || STONE, lay = kind === "stone" ? "rubble" : "brick", body = spec.body || (kind === "stone" ? pk(0x3a02, RUBBLE) : pk(0x3a03, BRICKS)), roof = spec.roof || pk(0x3a04, SLATE);

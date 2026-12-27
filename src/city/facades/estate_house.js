@@ -1,10 +1,10 @@
 /* ============================================================
-   city/facades/estate_house.js — COMPOSING A GREAT HOUSE (CBZ.estateKit.house).
+   city/facades/estate_house.js — COMPOSING A GREAT HOUSE (CBZ.greatHouse.house).
 
    estate_kit.js knows how to cut a moulding; this knows what a house is made
    of. A facade grammar (city/facades/*.js) opens one:
 
-     const H = CBZ.estateKit.house(ctx, { wall: hex, roof: hex, reach: {f, r, b, l} });
+     const H = CBZ.greatHouse.house(ctx, { wall: hex, roof: hex, reach: {f, r, b, l} });
      H.row("f", 0, { n: 5, w: 1.1, ... });     // its windows, said outright
      H.paint(function (S) { ... });            // everything else, drawn once the host has settled the holes
 
@@ -17,7 +17,7 @@
 ============================================================ */
 (function () {
   "use strict";
-  const C = window.CBZ, EK = C && C.estateKit;
+  const C = window.CBZ, EK = C && C.greatHouse;
   if (!EK) return;
   const P = EK.prof, sh = EK.shade, KEYS = ["f", "r", "b", "l"];
   const LAMP = 0xffd9a0;
@@ -407,7 +407,7 @@
         H.ops = H.ops.filter((p) => kept.has(p)).concat(hostHoles, doors.front ? hold : []);
         if (doors.back) { const F = faces.b; H.ops.push({ f: "b", k: 0, t0: Math.min(doors.back.t0 * F.sg, doors.back.t1 * F.sg), t1: Math.max(doors.back.t0 * F.sg, doors.back.t1 * F.sg), y0: -1, y1: doors.back.y1, door: true, back: true, rev: 0.02 }); }
         S.pane = fine.pane;
-        H.on("f", function () { fn(S, H); });
+        try { H.on("f", function () { fn(S, H); }); } catch (e) { console.warn("great house: " + (e && e.stack || e)); }      // (what is drawn so far still stands)
         const m = S.mesh("house"); if (m) fine.add(m);
         H.mesh = m; H.S = null;
       };

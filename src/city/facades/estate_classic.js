@@ -16,7 +16,7 @@
   "use strict";
   const CBZ = window.CBZ;
   if (!CBZ || !CBZ.registerFacade) return;
-  const mk = function (spec) { const EK = CBZ.estateKit; return EK && EK.house ? { EK: EK, P: EK.prof, sh: EK.shade, q: spec || {} } : null; };
+  const mk = function (spec) { const EK = CBZ.greatHouse; return EK && EK.house ? { EK: EK, P: EK.prof, sh: EK.shade, q: spec || {} } : null; };
 
   const CLASSIC = {
     georgian: { lay: "brick", body: 0x9a5a48, trim: 0xe4dfd2, roof: 0x5b6066, shut: 0x232b28, door: 0x1f2f3a, pitch: 0.62, eave: 0.42 },

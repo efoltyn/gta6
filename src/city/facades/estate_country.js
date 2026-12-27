@@ -15,7 +15,7 @@
   "use strict";
   const CBZ = window.CBZ;
   if (!CBZ || !CBZ.registerFacade) return;
-  const mk = function (spec) { const EK = CBZ.estateKit; return EK && EK.house ? { EK: EK, P: EK.prof, sh: EK.shade, q: spec || {} } : null; };
+  const mk = function (spec) { const EK = CBZ.greatHouse; return EK && EK.house ? { EK: EK, P: EK.prof, sh: EK.shade, q: spec || {} } : null; };
 
   const HILL = {
     chalet: { foot: "stucco", footCol: 0xe2dccb, up: "wood", upCol: 0x8a5a36, beam: 0x5a3820, roof: 0x6b6258, roofLay: "shingle", shut: 0x3f5f44, trim: 0xe8e0cc },

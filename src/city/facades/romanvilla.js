@@ -23,7 +23,7 @@
     ownDoor: true,
     maxStoreys: 4,
     build: function (ctx, F, spec) {
-      const EK = CBZ.estateKit; if (!EK || !EK.house) return;
+      const EK = CBZ.greatHouse; if (!EK || !EK.house) return;
       spec = spec || {};
       const pk = (s, L) => L[Math.min(L.length - 1, (ctx.hash(s) * L.length) | 0)], P = EK.prof, sh = EK.shade;
       const pal = spec.design === "palladian", body = spec.stucco || spec.body || (pal ? 0xd9ccae : pk(0x7a01, STUCCO)), stone = spec.stone || (pal ? 0xe2d8c0 : 0xdccfb2), tile = spec.roof || pk(0x7a02, TILE), shut = spec.shutters === false ? null : spec.shut || pk(0x7a03, SHUT);

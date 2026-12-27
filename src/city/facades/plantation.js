@@ -22,7 +22,7 @@
     ownDoor: true,
     maxStoreys: 3,
     build: function (ctx, F, spec) {
-      const EK = CBZ.estateKit; if (!EK || !EK.house) return;
+      const EK = CBZ.greatHouse; if (!EK || !EK.house) return;
       spec = spec || {};
       const pk = (s, L) => L[Math.min(L.length - 1, (ctx.hash(s) * L.length) | 0)], P = EK.prof;
       const isle = spec.climate ? spec.climate === "island" : ctx.hash(0x5101) < 0.4, body = spec.body || pk(0x5102, isle ? TROPIC : WALLS), white = spec.trim || 0xe6e2d6, roof = spec.roof || (isle ? 0x9aa5a6 : pk(0x5103, [0x565b60, 0x5e5349])), shut = spec.shut || pk(0x5104, SHUT);

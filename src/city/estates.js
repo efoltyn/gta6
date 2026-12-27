@@ -41,8 +41,8 @@
     return {w:Math.min(23,w-7.5),d:Math.min(17,d*.53)};
   }
   C.cityEstate={plan,dress,lot};
-  if(!C.registerFacade||!C.estateKit||!C.estateKit.house)return;
-  const EK=C.estateKit,P=EK.prof,sh=EK.shade,METAL=0x24292c;
+  if(!C.registerFacade||!C.greatHouse||!C.greatHouse.house)return;
+  const EK=C.greatHouse,P=EK.prof,sh=EK.shade,METAL=0x24292c;
 
   /* THE GROUNDS of a private estate, over what city/house_yard.js laid (its walls, gates, drive, garage room and doors, pool): the
      garage gets the house's own walls and roof, the front garden is planted by q.garden: "formal" | "yew" | "south" | "modern" | "cottage".

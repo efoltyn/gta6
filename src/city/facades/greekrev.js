@@ -23,7 +23,7 @@
     ownDoor: true,
     maxStoreys: 4,
     build: function (ctx, F, spec) {
-      const EK = CBZ.estateKit; if (!EK || !EK.house) return;
+      const EK = CBZ.greatHouse; if (!EK || !EK.house) return;
       spec = spec || {};
       const pk = (s, L) => L[Math.min(L.length - 1, (ctx.hash(s) * L.length) | 0)], P = EK.prof;
       const white = spec.body || pk(0x6e01, WHITE), roof = spec.roof || pk(0x6e02, ROOF), wallC = spec.wall || white, lay = spec.lay || "stucco";
@@ -50,7 +50,7 @@
         H.on("f", function () { S.eaves([[-W / 2 - SK, SK], [W / 2 + SK, SK], [W / 2 + SK, -D - SK], [-W / 2 - SK, -D - SK]], true, y1 + eh * 0.74 + 0.13, 0.06, { dentils: white, soffit: white, fasciaH: 0.02 }); });
         H.each(function (p) {
           S.surround(p, SK, 0.13, 0.05, white, { sill: true, hood: grand && p.k === 0 ? "flat" : null, consoles: !S.low, hoodD: 0.24, frieze: 0.1 });
-          if (shut != null && (p.f === "f" || p.f === "b" || !lite)) S.shutters(p, SK, shut, { off: 0.16, w: Math.min(0.46, ww * 0.42) });
+          if (shut != null && (p.f === "f" || p.f === "b" || !EK.lite)) S.shutters(p, SK, shut, { off: 0.16, w: Math.min(0.46, ww * 0.42) });
         });
         const steps = "wide";
         if (grand) {

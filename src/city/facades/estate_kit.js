@@ -22,7 +22,7 @@
   "use strict";
   const C = window.CBZ, THREE = window.THREE;
   if (!C || !THREE) return;
-  const EK = C.estateKit = {};
+  const EK = C.greatHouse = {};
   const PHONE = C.deviceClass === "phone", SMALL = !!C.isMobileDevice;
   EK.lite = PHONE;
 
