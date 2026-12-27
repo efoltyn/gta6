@@ -245,7 +245,7 @@
       nod(ch, dt, 0.18);
     },
   };
-  ["wlCarry", "wlJar", "wlLead", "wlBound", "wlShield", "wlBowl"].forEach(function (k) { ROWS[k].carry = true; });
+  ["wlCarry", "wlJar", "wlLead", "wlBound", "wlShield", "wlBowl", "wlPoint"].forEach(function (k) { ROWS[k].carry = true; });
   if (CBZ.charPoses) for (const k in ROWS) CBZ.charPoses[k] = ROWS[k];
 
   /* ============================================================ THE THINGS
@@ -302,7 +302,7 @@
     stand: { way: 1 }, idle: { way: 1 },
     talk: { pose: "talk" }, listen: { pose: "foldarms" }, hip: { pose: "handHip" }, table: { pose: "table" },
     scold: { pose: "wlScold" }, plead: { pose: "wlPlead" }, bow: { pose: "wlBow" }, clap: { pose: "wlClap" },
-    point: { pose: "wlPoint" }, shade: { pose: "wlShade" }, warm: { pose: "wlWarm" },
+    point: { pose: "wlPoint", walk: 1 }, shade: { pose: "wlShade" }, warm: { pose: "wlWarm" },
     haul: { pose: "wlHaul" }, raise: { pose: "wlRaise" }, dig: { pose: "wlDig", has: ["shovel"] },
     groom: { pose: "wlGroom", has: ["brush"] }, pour: { pose: "wlPour", has: ["skin"] },
     carry: { pose: "wlCarry", has: ["bundle"], walk: 1 }, lug: { pose: "wlCarry", has: ["sack"], walk: 1 },
@@ -500,6 +500,8 @@
       key: o.key, s: o.s, band: o.band || null, group: o.group || "",
       x: o.x, z: o.z, yaw: o.yaw || 0, spd: 0, act: o.act || "stand", next: null, low: 0, roll: 0, k: 0, lift: 0,
       to: null, pace: PACE, then: null, done: null, onBeat: null, mount: null, limp: o.s && o.s.wounded ? 0.5 : 0, t: 0, wait: 0,
+      rush: 0,                                   // over ten meters off he jogs it at this
+
     };
     // someone first seen already sitting is already sitting
     const A = ACTS[a.act] || NONE;
@@ -573,7 +575,7 @@
         const L = Math.sqrt(dx * dx + dz * dz) || 1; dx /= L; dz /= L;
       }
       const face = turn(a, Math.atan2(dx, dz), dt * 6.5);
-      const v = a.pace * (a.limp ? 0.72 : 1) * (face > 1.1 ? 0.25 : 1) * Math.min(1, d / 0.7 + 0.25);
+      const v = (a.rush && d > 11 ? Math.max(a.pace, a.rush) : a.pace) * (a.limp ? 0.72 : 1) * (face > 1.1 ? 0.25 : 1) * Math.min(1, d / 0.7 + 0.25);
       a.spd = damp(a.spd, v, 6, dt);
       const s = Math.min(d, a.spd * dt);
       a.x += Math.sin(a.yaw) * s * (face > 0.5 ? 0.4 : 0.15) + dx * s * (face > 0.5 ? 0.6 : 0.85);
@@ -725,7 +727,7 @@
   }
 
   /* ============================================================ MODULE */
-  W.module("cast", {
+  W.module("cast", Object.assign(X, {
     needs: ["campaign"],
     boot: function (ctx) {
       W.campaign.extras.unshift(X.step);
@@ -734,5 +736,5 @@
       W.on("newgame", wipe);
       X.wipe = wipe;
     },
-  });
+  }));
 })();

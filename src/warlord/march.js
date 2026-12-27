@@ -371,13 +371,15 @@
     C.away[best.id] = 1;
     const a = X.man({ key: "a" + best.id, s: best, x: p.x, z: p.z, yaw: p.yaw, group: "scout" });
     a.mount = best.mount || null;
-    const sc = { a: a, s: best, side: side, st: "out", t: 0 };
+    const sc = { a: a, s: best, side: side, st: "", t: 0 };
     scouts.push(sc);
     out(sc);
   }
   function out(sc) {
-    sc.st = "out"; sc.t = 0;
+    if (sc.st !== "out") sc.t = 0;
+    sc.st = "out";
     X.go(sc.a, sc.a.x, sc.a.z, { pace: 20, near: 5, then: "shade", track: function (a) {
+      a.to.near = C.speed() > 1 ? 0.4 : 6;                 // he rides out there for as long as you ride, and stops where he is when you stop
       const g = goingT > 0.5 ? 1 : 0.6, y = S.you.yaw + sc.side * 0.42, R = (sc.side > 0 ? 92 : 72) * g + 14;
       a.pace = Math.max(9, C.speed() * 1.45 + 2);
       const x = S.you.x + Math.sin(y) * R, z = S.you.z + Math.cos(y) * R;
@@ -398,7 +400,7 @@
         const y = S.you.yaw + sc.side * 0.42, d = Math.hypot(a.x - S.you.x - Math.sin(y) * 90, a.z - S.you.z - Math.cos(y) * 90);
         if (C.speed() > 1 && (d > 26 || goingT > 0.6)) out(sc);
       }
-      if (sc.st === "tell" && !a.to && sc.t > sc.hold) out(sc);
+      if (sc.st === "tell" && sc.t > sc.hold) out(sc);
     }
     if (C.speed() > 2) scoutUp();
   }
@@ -448,6 +450,8 @@
     }, then: "point", done: function (q) {
       sc.st = "tell"; sc.t = 0; sc.hold = 1.6 + lines.length * 2.4;
       const p = where(); q.face = Math.atan2(p.x - q.x, p.z - q.z);
+      // you did not stop for it, so he keeps up and points while he runs
+      if (C.speed() > 1) X.go(q, q.x, q.z, { pace: 17, near: 0.4, as: "point", then: "point", track: function (w) { w.to.near = C.speed() > 1 ? 0.3 : 3; w.pace = Math.max(3, C.speed() * 1.15 + 1.5); const y = S.you.yaw + 0.75; return { x: S.you.x + Math.sin(y) * 3.6, z: S.you.z + Math.cos(y) * 3.6 }; } });
       X.talk(lines.map(function (l, i) { return [q, l, i ? "point" : "point"]; }), function () { q.face = null; });
       W.emit("march:report", { lines: lines });
     } });
@@ -513,7 +517,7 @@
       W.emit("march:song", { by: singer });
       return;
     }
-    if (C.speed() < 1) { singing = 0; return; }
+    if (C.speed() < 1 || f.dry > 0 || storm() > 0.1) { singing = 0; return; }
     noteT -= dt;
     if (noteT > 0) return;
     const ans = noteI & 1, p = singer && at[singer.id] || S.you;
@@ -547,7 +551,7 @@
     const f = F(), st = storm(), moving = C.speed() > 1.5;
     if (f.dry > 3.2 && moving && S.army.length > 1) {
       dropT -= dh * (f.dry > 8 ? 2 : 1);
-      if (dropT <= 0) { dropT = 0.45 + Math.random() * 0.5; const s = pickNext(); if (s) fall(s, "thirst"); }
+      if (dropT <= 0) { dropT = 0.6 + Math.random() * 0.7; const s = pickNext(); if (s) fall(s, "thirst"); }
     } else if (st > 0.6 && moving && S.army.length > 3) {
       dropT -= dh;
       if (dropT <= 0) {
@@ -603,9 +607,18 @@
     setPace();
     const busy = ctx.verbsOpen && ctx.verbsOpen(), inCamp = W.camp && W.camp.on && W.camp.on();
     if (!inCamp) { stepWater(g); stepScouts(g); look(g); stepDrop(g, dh); stepSong(dt); }
-    stepFallen(g, dh);
+    stepFallen(g, dh); sweep(dt);
     if (sp > 3 && !busy) youDust(dt);
     chip();
+  }
+  /* NOBODY IS EVER LOST TO THE BOOKKEEPING: a man marked away with no body out
+     there doing something goes back in the file. */
+  let sweepT = 0;
+  function sweep(dt) {
+    if ((sweepT -= dt) > 0) return; sweepT = 2;
+    const out = {};
+    for (let i = 0; i < X.people.length; i++) out[X.people[i].key] = 1;
+    for (const k in C.away) if (!out["a" + k]) { delete C.away[k]; delete C.slotOf[k]; }
   }
   let dT = 0;
   function youDust(dt) { dT -= dt; if (dT <= 0 && W.sand && W.sand.puff) { dT = 0.12; const p = at[(S.army[(Math.random() * Math.min(60, S.army.length)) | 0] || {}).id]; if (p) W.sand.puff(p.x, gy(p.x, p.z) + 0.1, p.z, { amt: 0.5 }); } }
@@ -633,7 +646,7 @@
     return { water: Math.round(M.water()), cap: M.cap(), hours: Math.round(M.hoursLeft() * 10) / 10, dry: Math.round(f.dry * 10) / 10, camels: f.camels, lost: f.lost.length, scouts: scouts.map(function (s) { return s.st; }), fallen: X.of("fallen").length, singing: singing > 0, pace: Math.round(C.pace * 100) / 100, away: Object.keys(C.away).length };
   };
 
-  W.module("march", {
+  W.module("march", Object.assign(M, {
     needs: ["campaign", "cast"],
     boot: function (c) {
       ctx = c; C = W.campaign; X = W.cast;
@@ -644,5 +657,5 @@
       W.on("loaded", function () { X.wipe(); reset(); });
       W.on("phase:leave:campaign", function () { gather(); if (ropes) ropes.visible = false; });
     },
-  });
+  }));
 })();

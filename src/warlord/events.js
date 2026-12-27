@@ -2235,61 +2235,6 @@
     },
   });
 
-  /* ---- 6. the schism. The brief's other example. This is the loyalty system
-       poking its head above the surface before the mutiny does. */
-  add({
-    id: "schism", tag: "IN YOUR OWN CAMP",
-    weight: function () {
-      if (size() < 14) return 0;
-      const l = loyalty();
-      return l < 62 ? 0.9 + (62 - l) / 40 : 0.15;
-    },
-    build: function () {
-      const lead = ringleader();
-      const cut = faction(W.range(0.22, 0.38));
-      const n = cut.length;
-      const bribe = Math.round(n * 14 + W.payroll() * 3);
-      const name = lead ? lead.name : "a veteran";
-      return {
-        title: 'HE WANTS A <em>THIRD</em> OF THE ARMY',
-        sub: (lead ? W.tier(lead.tier).label + " " + name : "A VETERAN").toUpperCase(),
-        body: esc(name) + ' and ' + n + ' men are packed and facing south.',
-        choices: [
-          { key: "let", label: "LET THEM WALK", cls: "",
-            hint: "-" + men(n),
-            run: function () {
-              for (let i = 0; i < cut.length; i++) W.removeSoldier(cut[i].id, false);
-              W.log(esc(name) + " took " + n + " men south. Nobody stopped him.", "bad");
-              loyMove(+10, "you let them go, and the rest saw it");
-              ev().unrest = 0;
-              reconcile();
-            } },
-          { key: "pay", label: "BUY HIM BACK", cls: "hot", enabled: S.gold >= bribe,
-            hint: "-$" + bribe + " · LOYALTY UP",
-            run: function () {
-              if (!W.pay(bribe)) return;
-              for (let i = 0; i < cut.length; i++) {
-                const id = cut[i].id;
-                ev().base[id] = clamp((ev().base[id] || BASE_UNKNOWN) + 0.2, 0, 0.95);
-              }
-              W.log("paid $" + bribe + " to keep " + n + " men and the man who was taking them.", "good");
-              loyMove(+13, "money is an argument");
-              ev().unrest = 0;
-            } },
-          { key: "kill", label: "SHOOT HIM IN FRONT OF THEM", cls: "bad",
-            hint: "LOYALTY DOWN HARD",
-            run: function () {
-              if (lead) { W.removeSoldier(lead.id, true); bury(lead, "executed by you"); }
-              S.stats.executed += 1;
-              W.log("shot " + esc(name) + " in front of the column.", "bad");
-              loyMove(-16, "you shot one of your own");
-              ev().unrest = Math.max(0, ev().unrest - 1);
-            } },
-        ],
-      };
-    },
-  });
-
   /* ---- 9. the chained column. */
   add({
     id: "column", tag: "ON THE ROAD",
@@ -2690,54 +2635,6 @@
     },
   });
 
-  /* ---- 16. bad water. The wounded are a resource you can lose. */
-  add({
-    id: "sick", tag: "IN THE COLUMN",
-    weight: function () {
-      const hurt = S.army.filter(function (s) { return s.wounded; }).length;
-      return hurt >= 3 ? 1.1 : 0;
-    },
-    build: function () {
-      const hurt = S.army.filter(function (s) { return s.wounded; });
-      const price = Math.round(hurt.length * 32 + 40);
-      return {
-        title: 'SOMETHING IN THE <em>WATER</em>',
-        sub: hurt.length + " MEN DOWN IN THE TRUCKS",
-        body: 'The wounded got worse overnight and now it is not just the wounded. ' +
-              'There is a woman two valleys over who sells the right powders and she knows ' +
-              'exactly how much you need them.',
-        choices: [
-          { key: "buy", label: "BUY THE MEDICINE", cls: "hot", enabled: S.gold >= price,
-            hint: "-$" + price + " · " + hurt.length + " BACK ON THEIR FEET",
-            run: function () {
-              if (!W.pay(price)) return;
-              for (let i = 0; i < hurt.length; i++) { hurt[i].wounded = false; hurt[i].hp = hurt[i].maxHp; }
-              W.log("paid $" + price + " for medicine. " + hurt.length + " men stood up.", "good");
-              loyMove(+8, "you spent money on the hurt");
-            } },
-          { key: "leave", label: "LEAVE THEM AT THE NEXT WELL", cls: "",
-            hint: "-" + men(hurt.length) + " · LOYALTY DOWN",
-            run: function () {
-              for (let i = 0; i < hurt.length; i++) { bury(hurt[i], "left behind sick"); W.removeSoldier(hurt[i].id, true); }
-              W.log("left " + hurt.length + " sick men at a well.", "bad");
-              loyMove(-12, "you left the hurt behind");
-              reconcile();
-            } },
-          { key: "ride", label: "CARRY THEM AND RIDE", cls: "",
-            hint: "FREE · HALF OF THEM DIE",
-            run: function () {
-              let d = 0;
-              for (let i = 0; i < hurt.length; i++) if (W.chance(0.45)) { bury(hurt[i], "fever"); W.removeSoldier(hurt[i].id, true); d++; }
-              S.stats.lost += d;
-              W.log("carried the sick. " + d + " of them died in the trucks.", "bad");
-              loyMove(-2, "at least you carried them");
-              reconcile();
-            } },
-        ],
-      };
-    },
-  });
-
   /* ---- 17. a defector out of a band you have already beaten. */
   add({
     id: "defector", tag: "A RIDER COMES IN",
@@ -2860,54 +2757,6 @@
               // the rider says the threat over his own head as he goes; the
               // dust lines above are the columns turning. No toast.
               if (rider) { talk(rider, ["Then he comes for you."]); rideOff(rider); }   // on foot, as promised
-            } },
-        ],
-      };
-    },
-  });
-
-  /* ---- 19. the ringleader warning. NOT weighted — loyalty fires this one
-       directly, because a mutiny you were not warned about is a bug report. */
-  add({
-    id: "ringleader", tag: "TONIGHT, IN THE CAMP", weight: function () { return 0; },
-    build: function () {
-      const lead = ringleader();
-      const cut = faction(0.45);
-      const bonus = Math.round(W.payroll() * 4 + cut.length * 12);
-      const name = lead ? lead.name : "somebody";
-      return {
-        title: 'THEY ARE <em>DECIDING</em>',
-        sub: "LOYALTY " + loyalty() + " — " + mood().label,
-        body: 'There is a fire on the far side of the camp with ' + cut.length + ' men around it ' +
-              'and ' + esc(name) + ' in the middle of them, and when you walk over the talking stops. ' +
-              'This is the last night this is a conversation.',
-        choices: [
-          { key: "pay", label: "PAY A BONUS TO EVERY MAN", cls: "hot", enabled: S.gold >= bonus,
-            hint: "-$" + bonus + " · LOYALTY UP HARD",
-            run: function () {
-              if (!W.pay(bonus)) return;
-              W.log("paid $" + bonus + " out to the whole column in one night.", "good");
-              loyMove(+26, "silver, in every hand, tonight");
-              ev().unrest = 0;
-            } },
-          { key: "kill", label: "TAKE " + (lead ? lead.name.toUpperCase() : "HIM") + " OUT OF THE CAMP", cls: "bad",
-            hint: "LOYALTY DOWN · IT MIGHT HOLD",
-            run: function () {
-              if (lead) { bury(lead, "executed by you"); W.removeSoldier(lead.id, true); }
-              S.stats.executed += 1;
-              W.log("walked " + esc(name) + " out of the camp. He did not walk back.", "bad");
-              loyMove(-9, "you killed the man they were listening to");
-              ev().unrest = Math.max(0, ev().unrest - 2);
-              reconcile();
-            } },
-          { key: "let", label: "OPEN THE GATE", cls: "",
-            hint: "-" + men(cut.length),
-            run: function () {
-              for (let i = 0; i < cut.length; i++) W.removeSoldier(cut[i].id, false);
-              W.log(cut.length + " men walked out of camp at first light. Nobody stopped them.", "bad");
-              loyMove(+22, "the ones who stayed, stayed on purpose");
-              ev().unrest = 0;
-              reconcile();
             } },
         ],
       };
@@ -3751,7 +3600,7 @@
       else if (v.loy > 34) v.unrest = 0;
       if (v.loy < 26 && v.unrest === 0 && S.day - (v.warned || 0) > 5 && canOpen() && !FLAG_NOEVENTS) {
         v.warned = S.day;
-        fire("ringleader");
+        if (W.captains) W.captains.trouble();
       } else if (v.unrest >= 1 && canOpen() && W.chance(mutinyRisk())) {
         /* canOpen() GATES THE ROLL, not just the card. W.dawn() is also called
            from outpost.js's rest and from this file's own caravan card, and a
@@ -3762,7 +3611,7 @@
         mutiny();
       } else if (v.unrest >= 1 && S.day - (v.warned || 0) > 3 && canOpen() && !FLAG_NOEVENTS) {
         v.warned = S.day;
-        fire("ringleader");
+        if (W.captains) W.captains.trouble();
       }
     }
 
@@ -3963,6 +3812,9 @@
 
   /* ============================================================ API */
   E.loyalty = loyalty;
+  E.ringleader = ringleader; E.followers = faction; E.bury = bury; E.spawnNear = spawnBandNear; E.gunFor = gunFor;
+  E.join = join;                // men who walk in from somewhere, with a bond of their own
+  E.calm = function (d) { const v = ev(); v.unrest = d === 0 ? 0 : Math.max(0, v.unrest + d); };
   E.nudge = loyMove;            // march, camp, captains: what the men saw moves the same bar
   E.mood = function () { return mood().label; };
   E.bondOf = bondOf;

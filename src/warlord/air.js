@@ -279,7 +279,7 @@
     return { puffs: live, storm: Math.round(A.storm() * 100) / 100, front: f ? Math.round(f.d) : null, stars: !!(stars && stars.visible), mirage: !!A.mirage() };
   };
 
-  W.module("air", {
+  W.module("air", Object.assign(A, {
     needs: ["campaign", "desert"],
     boot: function (ctx) {
       root = new THREE.Group(); root.name = "warlordAir"; CBZ.scene.add(root);
@@ -296,5 +296,5 @@
       const wipe = function () { last.clear(); D.life.fill(9); D.span.fill(1); if (mir) { mir.on = false; mir.k = 0; } };
       W.on("newgame", wipe); W.on("phase:leave:campaign", wipe);
     },
-  });
+  }));
 })();

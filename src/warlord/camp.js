@@ -452,6 +452,23 @@
     }
   }
 
+  /* THE ONES WHO WENT DOWN ON THE LAST MILE are within a walk of the fires:
+     somebody goes out with water and brings them in. */
+  function bringIn() {
+    const L = M.fallen();
+    for (let i = 0; i < L.length; i++) {
+      const v = L[i];
+      if (v.claimed && !v.claimed.out && v.claimed.role === "fetch") continue;
+      if (v.st !== "down" || Math.hypot(v.x - cp.x, v.z - cp.z) > 330) continue;
+      const a = nearestFree(v.x, v.z);
+      if (!a) return;
+      v.claimed = a; a.role = "fetch"; leaveSeat(a);
+      const y = toward(a.x, a.z, v.x, v.z);
+      X.run(a, [{ x: v.x - Math.sin(y) * 0.85, z: v.z - Math.cos(y) * 0.85, yaw: y, as: "bucket", act: "tend", pace: 2, secs: 4.2, start: function () { X.act(v, "sitDrink"); X.say(a, pick(["Slowly. Small sips.", "There you are.", "Up you get."])); }, end: function () { v.group = "camp"; v.st = null; v.why = null; v.claimed = null; v.gait = 1; v.rush = 0; X.act(v, "stand"); if (cp.men.indexOf(v) < 0) cp.men.push(v); W.emit("march:saved", { s: v.s }); } }], function () { a.role = null; });
+      return;
+    }
+  }
+
   /* ============================================================ THE EVENING */
   function seatFor(a, f0) {
     let best = null, bd = 1e9, bf = null;
@@ -665,7 +682,7 @@
   /* ============================================================ YOU, IN IT */
   function fireNear() {
     if (!cp) return null;
-    for (let i = 0; i < cp.fires.length; i++) { const f = cp.fires[i]; if (f.lit > 0.3 && Math.hypot(f.x - S.you.x, f.z - S.you.z) < 7) return f; }
+    for (let i = 0; i < cp.fires.length; i++) { const f = cp.fires[i]; if (f.lit > 0.3 && Math.hypot(f.x - S.you.x, f.z - S.you.z) < 9) return f; }
     return null;
   }
   function sitDown() {
@@ -715,7 +732,7 @@
       const p = were[s.id] || M.where(s.id), back = 4 + i * 0.7;
       C.away[s.id] = 1;
       const a = X.man({ key: "a" + s.id, s: s, x: p ? p.x : S.you.x - Math.sin(S.you.yaw) * back, z: p ? p.z : S.you.z - Math.cos(S.you.yaw) * back, yaw: p ? p.yaw : S.you.yaw, group: "camp" });
-      a.gait = 1.3 + W.hash01(s.id, 4, 19) * 0.45; a.wait = W.hash01(s.id, 6, 23) * 1.8; a.mount = null;
+      a.gait = 1.3 + W.hash01(s.id, 4, 19) * 0.45; a.wait = W.hash01(s.id, 6, 23) * 1.8; a.mount = null; a.rush = 3 + W.hash01(s.id, 8, 29) * 0.8;
       cp.men.push(a);
     }
     C.youFoot = true;
@@ -827,9 +844,10 @@
       if (cp.phase === "night" && !cp.relieved && S.hour > 1 && S.hour < 4) relieve();
     }
     for (let i = 0; i < cp.men.length; i++) if (cp.men[i].bunk) cp.men[i].lift = 0.09 * smooth(cp.men[i].roll);
-    sickbay(dt); stepLines(dt); watchOut();
+    sickbay(dt); stepLines(dt); watchOut(); bringIn();
     // after the work, the evening; before the last tent is up nobody sits who could carry
     const spare = cp.phase !== "pitch" || cp.t > 12;
+    if (cp.phase !== "pitch") for (let i = 0; i < cp.men.length; i++) cp.men[i].rush = 0;
     if (spare) for (let i = 0; i < cp.men.length; i++) { const a = cp.men[i]; if (!a.out && free(a) && !a.to && !(a.next)) { if (cp.phase === "pitch" && cp.tents.some(function (t) { return pitchUnit(t); })) break; idleMan(a); } }
     if (cp.phase === "evening" && !cp.sleep) evenings(dt);
     if (cp.sleep) { cp.st = Math.min(1, (cp.st || 0) + dt / 2.5); C.hourRate = 1 + 13 * smooth(cp.st); if (cp.phase !== "pitch" && S.hour > 5.55 && S.hour < 9) { cp.sleep = 0; C.hourRate = 1; if (cp.solo) finish(); else K.strike("dawn"); } }
@@ -1002,7 +1020,7 @@
     return { on: true, phase: cp.phase, t: Math.round(cp.t), men: cp.men.length, tents: cp.tents.length, up: cp.tents.filter(function (t) { return t.st === 3; }).length, fires: cp.fires.length, lit: cp.fires.filter(function (f) { return f.lit > 0.2; }).length, acts: acts, beasts: cp.beasts.length, posts: cp.posts.filter(function (p) { return p.who; }).length, tired: Math.round(K.tired()), slept: Math.round(sleptH * 10) / 10, halted: camps.length, hour: Math.round(S.hour * 10) / 10 };
   };
 
-  W.module("camp", {
+  W.module("camp", Object.assign(K, {
     needs: ["campaign", "cast", "march", "props"],
     boot: function (c) {
       ctx = c; C = W.campaign; X = W.cast; M = W.march; P = W.props;
@@ -1017,5 +1035,5 @@
       W.on("phase:leave:campaign", function () { clear(); while (camps.length) dropBand(camps[0].b); if (glow) glow.mesh.visible = false; paint(); });
       W.on("phase:campaign", function () { paint(); });
     },
-  });
+  }));
 })();
