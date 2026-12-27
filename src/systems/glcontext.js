@@ -223,7 +223,9 @@
       if (!CBZ.bootComplete || !g || g.state !== "title" || !play) return;
       clearInterval(poll);
       if (g.mode !== want && CBZ.setMode) { try { CBZ.setMode(want); } catch (e) {} }
-      play.click(); say("");
+      play.click();
+      // (the city is built now: the word stays until the loading card or the game itself is there)
+      const up = setInterval(function () { if (CBZ.cardUp || g.state === "playing" || Date.now() - t0 > 90000) { clearInterval(up); if (!contextLost) say(""); } }, 200);
     }, 250);
   })();
 
