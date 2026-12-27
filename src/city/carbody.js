@@ -235,7 +235,8 @@
       const yM = Math.min(q.yS - 0.028, Math.max(yM0, q.inArch ? q.base + clad + 0.018 : yM0));
       pts[P.Lip] = [q.hw - lerp(0.052, 0.010, q.a), q.base];
       pts[P.R] = [q.hw + lerp(S.sillOut != null ? S.sillOut : -0.012, lip, q.a), q.base + r];
-      let yF = Math.max(lerp(q.yb, q.yS, 0.44), q.inArch ? q.base + clad : 0);
+      const over = S.archTrim ? sstep((z - zF - Ra * 0.8) / 0.12) + sstep((zR - Ra * 0.8 - z) / 0.12) : 0;      // (its cladding runs on round the bumpers)
+      let yF = Math.max(lerp(q.yb, q.yS, lerp(0.44, S.cladEnd || 0.27, Math.min(1, over))), q.inArch ? q.base + clad : 0);
       if (S.duct && z > S.duct.z0 - 0.02) yF = Math.max(yF, lerp(yF, yM - 0.05, sstep((z - S.duct.z0) / (S.duct.z1 - S.duct.z0)) * sstep((S.duct.z1 + 0.45 - z) / 0.4)));
       yF = Math.min(yF, yM - 0.012);
       pts[P.F] = [q.hw - dish * (1 - q.bm) + (S.archTrim ? lip * q.a * 0.8 : 0), yF];
@@ -457,7 +458,7 @@
     const bed = S.bed || null;
     // black lower valance reach at each end: trucks and crossovers wear plastic
     // bumpers, a car wears painted ones (its black is the rocker lip only)
-    const Tend = S.valance != null ? S.valance : (S.archTrim ? 0.30 : 0);
+    const Tend = S.valance != null ? S.valance : (S.archTrim && !S.street ? 0.30 : 0);
 
     function sideGlassMat(zc) {
       for (let i = 0; i < pillars.length; i++) if (Math.abs(zc - pillars[i]) < 0.045) return "trim";
@@ -473,6 +474,7 @@
       if (b <= 2) return "under";
       if (b === 3 && S.ends && (zc > SH.zF + SH.Ra || zc < SH.zR - SH.Ra)) return "trim";
       if (b === 3) return S.sillPaint || (inArch && !S.archTrim) ? "paint" : "trim";
+      if (b === 4 && S.street && S.archTrim) return inArch || (S.ends && (zc > SH.zF + SH.Ra || zc < SH.zR - SH.Ra)) ? "trim" : "paint";
       if (b === 4) return (zc > SH.zN - Tend || zc < SH.zT + Tend) ? "trim" : (inArch && S.archTrim ? "trim" : "paint");
       if (b <= 7) return "paint";
       if (gg < 0.02) return "paint";
@@ -747,7 +749,7 @@
         if (f[2] * dirZ >= 0) target.tri(a, b, c, n, n, n); else target.tri(a, c, b, n, n, n);
       }
     }
-    const lowY = (s) => secs[s].pts[P.R][1];
+    const lowY = (s) => secs[s].pts[S.street && S.archTrim ? P.F : P.R][1];
     if (!S.openNose) cap(NS - 1, 1, (cy) => cy < lowY(NS - 1) ? "trim" : "paint");
     if (!S.openTail && !S.openTail2 && !lid) cap(0, -1, (cy) => cy < lowY(0) ? "trim" : "paint");
     let lidOut = null;
@@ -779,7 +781,7 @@
       };
       const below = clipHalf(ring, 0, -1, yl);                 // y <= yl
       const above = clipHalf(ring, 0, 1, -yl);                 // y >= yl
-      const capM = (cy) => cy < lowY(0) && !S.sillPaint ? "trim" : "paint";
+      const capM = (cy) => cy < lowY(0) && (S.ends || !S.sillPaint) ? "trim" : "paint";
       triPoly(below, zT, -1, null, capM);
       triPoly(clipHalf(above, -1, 0, -xg), zT, -1, null, capM);   // x <= -xg: the right-hand post
       triPoly(clipHalf(above, 1, 0, -xg), zT, -1, null, capM);    // x >= xg: the left-hand post

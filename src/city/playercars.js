@@ -2548,42 +2548,40 @@
     m.userData.noSeal = true;
     return m;
   }
-  // wing mirror: arm + a pod that is wider at the glass than at the arm
-  /* WING MIRRORS, on the door at the A-pillar base: a short black stalk out
-     of the belt and a rounded housing (~0.22 x 0.12 x 0.10) in body colour,
-     its flat back the dark glass. The old pod was a paint-coloured slab
-     standing on the fender, and read as a block hovering off the hood. */
-  let mirrorGeo = null, mirrorGlassGeo = null;
-  function mirrorGeos() {
-    if (mirrorGeo) return;
-    const g = new THREE.SphereGeometry(1, 20, 12);
-    g.scale(0.11, 0.06, 0.055);
-    const p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) if (p.getZ(i) < -0.012) p.setZ(i, -0.012);   // the flat back the glass sits in
-    g.computeVertexNormals();
-    // smooth normals come from the INDEXED sphere; recomputing them after
-    // toNonIndexed() gave every triangle its own face normal (a faceted blob)
-    mirrorGeo = g.toNonIndexed(); mirrorGeo._shared = true;
-    mirrorGlassGeo = new THREE.BoxGeometry(0.19, 0.095, 0.006); mirrorGlassGeo._shared = true;
+  /* WING MIRRORS, at the foot of the A-pillar: a strut out of the belt and a
+     housing drawn through six rings, blunt ahead, square behind where the glass
+     lies a finger deep in its rim. The upper shell in the car's paint, the lower
+     and the rim black, an indicator across its front. */
+  const mirrorKit = new Map();
+  function mirrorGeos(side) {
+    let K = mirrorKit.get(side); if (K) return K;
+    const RINGS = [[0.074, 0.030, 0.018, -0.012], [0.066, 0.070, 0.040, -0.005], [0.040, 0.100, 0.058, 0], [0.000, 0.112, 0.066, 0], [-0.034, 0.112, 0.067, 0], [-0.042, 0.106, 0.061, 0], [-0.030, 0.100, 0.055, 0]], N = 16, paintP = [], darkP = [], glassP = [];
+    // (x: outboard +; the outer end is the taller and falls back a little)
+    const pt = (r, i) => { const a = i / N * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), e = 0.62, x = Math.sign(c) * Math.pow(Math.abs(c), e) * r[1], y = Math.sign(s) * Math.pow(Math.abs(s), e) * r[2] * (1 + 0.14 * x / 0.11); return [side * (x + r[3]), y, r[0] - 0.10 * Math.max(0, x) * (r[0] > -0.02 ? 1 : 0.35)]; };
+    const put = (L, a, b, c) => { if (side < 0) L.push(...a, ...c, ...b); else L.push(...a, ...b, ...c); };
+    for (let k = 0; k + 1 < RINGS.length; k++) for (let i = 0; i < N; i++) {
+      const a = pt(RINGS[k], i), b = pt(RINGS[k], i + 1), c = pt(RINGS[k + 1], i + 1), d = pt(RINGS[k + 1], i), L = k >= 4 || (i >= N / 2 + 1 && i < N - 1) ? darkP : paintP;
+      put(L, a, c, b); put(L, a, d, c);
+    }
+    const f = [side * RINGS[0][3], 0, RINGS[0][0] + 0.004], g = [0, 0, -0.030];
+    for (let i = 0; i < N; i++) { put(paintP, f, pt(RINGS[0], i), pt(RINGS[0], i + 1)); put(glassP, g, pt(RINGS[6], i + 1), pt(RINGS[6], i)); }
+    const mk = (L) => {                                    // (smooth across the triangles of one heap)
+      let q = new THREE.BufferGeometry(); q.setAttribute("position", new THREE.Float32BufferAttribute(L, 3)); const n = new Map(), p = q.attributes.position, key = (i) => Math.round(p.getX(i) * 1e4) + "|" + Math.round(p.getY(i) * 1e4) + "|" + Math.round(p.getZ(i) * 1e4);
+      q.computeVertexNormals(); const nn = q.attributes.normal; for (let i = 0; i < p.count; i++) { const v = n.get(key(i)) || [0, 0, 0]; v[0] += nn.getX(i); v[1] += nn.getY(i); v[2] += nn.getZ(i); n.set(key(i), v); }
+      for (let i = 0; i < p.count; i++) { const v = n.get(key(i)), l = Math.hypot(v[0], v[1], v[2]) || 1; nn.setXYZ(i, v[0] / l, v[1] / l, v[2] / l); } q._shared = true; return q; };
+    K = { paint: mk(paintP), dark: mk(darkP), glass: mk(glassP) }; mirrorKit.set(side, K); return K;
   }
   function addMirrors(root, sec, zM, paint, trim, k) {
-    mirrorGeos();
     k = k || 1;
     const s = sec(zM), P = CBZ.carBody.P;
     const xg = s.pts[P.G0][0], xs = s.pts[P.S][0], y0 = s.pts[P.G0][1];
     [1, -1].forEach(function (side) {
-      const armOut = xs + 0.04;
-      const arm = addShaped(root, armOut - (xg - 0.02), 0.03, 0.05, side * ((armOut + xg - 0.02) / 2), y0 + 0.035, zM, trim);
-      arm.rotation.z = side * 0.18;
-      const cx = side * (armOut + 0.10 * k), cy = y0 + 0.075, cz = zM - 0.005;
-      const h = new THREE.Mesh(mirrorGeo, paint);
-      h.position.set(cx, cy, cz); h.scale.setScalar(k); h.rotation.y = side * -0.12;
-      h.castShadow = false; h.userData.noSeal = true;
-      root.add(h);
-      const gl = new THREE.Mesh(mirrorGlassGeo, trim);
-      gl.position.set(cx - side * 0.004, cy, cz - 0.014 * k); gl.scale.setScalar(k); gl.rotation.y = side * -0.12;
-      gl.castShadow = false; gl.userData.noSeal = true;
-      root.add(gl);
+      const cx = side * (xs + 0.052 + 0.112 * k), cy = y0 + 0.088 * k, G = mirrorGeos(side);
+      const arm = addShaped(root, 0.10, 0.028, 0.055, side * (xs + 0.018), y0 + 0.034, zM + 0.002, trim, { noseDrop: 0.010 }); arm.rotation.z = side * 0.42;
+      const foot = addShaped(root, 0.05, 0.022, 0.095, side * ((xg + xs) / 2 - 0.004), y0 + 0.010, zM, trim, { noseDrop: 0.008, tailDrop: 0.008 }); foot.rotation.z = side * -0.35;
+      [[G.paint, paint], [G.dark, trim], [G.glass, chromeMat()]].forEach(function (q) {
+        const m = new THREE.Mesh(q[0], q[1]); m.position.set(cx, cy, zM - 0.005); m.scale.setScalar(k); m.rotation.y = side * -0.10; m.castShadow = false; m.userData.noSeal = true; root.add(m);
+      });
     });
   }
 
@@ -2652,29 +2650,18 @@
     if (!(CBZ.carHero && CBZ.carHero[style] && CBZ.carHero[style].dress)) addMirrors(root, B.section, fd ? fd.z1 - 0.1 : S.zCowl - 0.12, paint, trim);
     // per-model accents that ride the shell
     const top = (z) => B.section(z).pts[P.RC][1];
-    const wingZ = -b.L / 2 + 0.22;
-    if (style === "porsche" || style === "enzo") {
-      const yT = top(wingZ);
-      const span = b.W * (style === "enzo" ? 0.9 : 0.78);
-      [1, -1].forEach(function (sd) { addShaped(root, 0.04, 0.10, 0.08, sd * span * 0.38, yT + 0.05, wingZ + 0.02, trim); });
-      addShaped(root, span, 0.035, 0.24, 0, yT + 0.115, wingZ, style === "porsche" ? paint : trim, { noseDrop: 0.02 });
+    const CP = CBZ.carParts;
+    if (CP && CP.deckLip) {
+      if (style === "porsche") CP.rearWing(root, S, paint, trim, { w: b.W * 0.40, chord: 0.26, rise: 0.115, z: 0.30, bow: 0.10, feet: [0.62] });
+      if (style === "enzo") CP.rearWing(root, S, trim, trim, { w: b.W * 0.40, chord: 0.22, rise: 0.105, z: 0.20, bow: 0.07, feet: [0.70] });
+      if (style === "muscle") CP.deckLip(root, S, paint, { h: 0.045, d: 0.20, w: 0.94 });
+      if (style === "ferrari") CP.deckLip(root, S, paint, { h: 0.022, d: 0.14, w: 0.88 });
+      if (style === "hatch" || style === "suv" || style === "tesla-x" || style === "interceptor") CP.roofLip(root, S, paint, { d: style === "hatch" ? 0.17 : 0.12 });
+      if (style === "suv" || style === "tesla-x") CP.roofRails(root, S, CP.railMat());
     }
     if (style === "muscle") {
       const zS = S.zCowl + 0.55;
       addShaped(root, 0.62, 0.075, 0.70, 0, top(zS) + 0.02, zS, trim, { noseDrop: 0.06, topTaper: 0.12 });   // hood scoop
-      addShaped(root, b.W * 0.8, 0.03, 0.14, 0, top(-b.L / 2 + 0.1) + 0.03, -b.L / 2 + 0.1, paint, { tailDrop: -0.03 });  // ducktail lip
-    }
-    if (style === "hatch") {
-      const zS = S.zRoofR - 0.02;
-      addShaped(root, (xRail - 0.02) * 2, 0.04, 0.18, 0, top(zS) + 0.012, zS - 0.04, paint, { tailDrop: 0.03 });   // roof spoiler
-    }
-    if (style === "suv" || style === "tesla-x") {
-      // roof rails on low feet
-      const rl = (S.zRoofF - S.zRoofR) * 0.84, rz = (S.zRoofF + S.zRoofR) / 2;
-      const rail = sharedMat("suv-rail", 0x596069, { emissive: 0x1a1d22, ei: 0.3 });
-      [1, -1].forEach(function (sd) {
-        addShaped(root, 0.05, 0.05, rl, sd * (xRail - 0.07), S.yRoof - S.roofCrown + 0.035, rz, rail, { noseDrop: 0.02, tailDrop: 0.02 });
-      });
     }
     if (b.bed) makeBedDetails(root, S, B, trim, paint);
     if (style === "cybertruck") {
@@ -2763,10 +2750,14 @@
       addShaped(root, xw * 2 - 0.04, 0.018, 0.05, 0, bed.floorY + 0.009, bed.z0 + blen * (i + 0.5) / n, trim);   // floor ribs
     }
     if (!sails) [1, -1].forEach(function (sd) {
-      addShaped(root, 0.075, 0.025, blen + 0.02, sd * (mid.pts[P.S][0] - 0.03), mid.yEdge + 0.012, bz, trim);    // rail caps
+      for (let i = 0; i < 4; i++) {                                                                              // rail caps, along the bend of the rail
+        const a = B.section(bed.z0 + blen * i / 4), c = B.section(bed.z0 + blen * (i + 1) / 4), xa = a.pts[P.G0][0], xc = c.pts[P.G0][0];
+        const m = addShaped(root, 0.075, 0.02, blen / 4 + 0.006, sd * ((xa + xc) / 2 + 0.006), (a.yEdge + c.yEdge) / 2 + 0.008, bed.z0 + blen * (i + 0.5) / 4, trim);
+        m.rotation.y = sd * Math.atan2(xc - xa, blen / 4); m.rotation.x = -Math.atan2(c.yEdge - a.yEdge, blen / 4);
+      }
     });
-    const tail = B.section(-S.L / 2 + 0.03);
-    addShaped(root, tail.xG0 * 1.2, 0.05, 0.03, 0, tail.yEdge - 0.08, -S.L / 2 - 0.004, trim);                  // tailgate handle
+    const yh = B.section(-S.L / 2 + 0.03).yEdge - 0.10, zh = -S.L / 2 + (S.sweep ? S.sweep(0.1, -S.L / 2, yh) : 0);
+    addShaped(root, 0.34, 0.075, 0.012, 0, yh, zh - 0.002, trim); addShaped(root, 0.24, 0.030, 0.026, 0, yh + 0.004, zh - 0.010, trim);      // the tailgate's handle in its plate
   }
 
   /* ============================================================

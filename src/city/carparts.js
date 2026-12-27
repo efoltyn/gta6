@@ -465,6 +465,29 @@
     return geoOf(pos, nor);
   }
 
+  /* THE FLANGE round an opening in a painted bumper: the skin swells out to the
+     mouth on a soft shoulder `w` wide, so the frame in it lies in the bumper and
+     not on it. In the car's own paint. */
+  function flangeGeo(ctx, end, loop, w, D) {
+    const n = loop.length, pos = [], nor = []; let cx = 0, cy = 0;
+    loop.forEach((p) => { cx += p[0] / n; cy += p[1] / n; });
+    const rows = [[w, 0.0012, 0], [w * 0.42, D * 0.72, 0.75], [0.004, D, 0.25], [-0.004, D - 0.004, -0.9]].map((r) => loop.map(function (p, i) {
+      const a = loop[(i + n - 1) % n], b = loop[(i + 1) % n]; let dx = b[1] - a[1], dy = a[0] - b[0]; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
+      if (dx * (p[0] - cx) + dy * (p[1] - cy) < 0) { dx = -dx; dy = -dy; }
+      const q = surfPt(ctx, end, p[0] + dx * r[0], p[1] + dy * r[0], r[1]);
+      return { p: q.p, n: nrm3([q.n[0] + dx * r[2], q.n[1] + dy * r[2], q.n[2]]) };
+    }));
+    for (let k = 0; k + 1 < rows.length; k++) for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n, A = rows[k][i], B = rows[k][j], C = rows[k + 1][j], E = rows[k + 1][i];
+      for (const T of [[A, B, C], [A, C, E]]) {
+        const u = T[1].p.map((v, q) => v - T[0].p[q]), v = T[2].p.map((v, q) => v - T[0].p[q]), f = cross3(u, v), m = [0, 1, 2].map((q) => T[0].n[q] + T[1].n[q] + T[2].n[q]);
+        if (Math.hypot(f[0], f[1], f[2]) < 1e-9) continue;
+        const O = f[0] * m[0] + f[1] * m[1] + f[2] * m[2] < 0 ? [T[0], T[2], T[1]] : T;
+        for (const t of O) { pos.push(t.p[0], t.p[1], t.p[2]); nor.push(t.n[0], t.n[1], t.n[2]); }
+      }
+    }
+    return geoOf(pos, nor);
+  }
   /* RIBS: slats, mesh strands, fins — each a thin box-section strip laid
      along a polyline on the fascia (two sides + a top face; the ends are
      buried in the frame). One geometry for any number of strands. */
@@ -576,12 +599,12 @@
   function cell(root, ctx, F, f0, f1, g0, g1, off, mat) {
     addGeo(root, skinPatch(ctx, F.end, quadMap(F.P(f0, g0), F.P(f1, g0), F.P(f1, g1), F.P(f0, g1)), 2, 1, off), mat);
   }
-  // a projector: a chrome reflector bowl (concave), a black barrel ring, the
-  // lit lens; `halo` adds a lit ring round the bowl (the angel eye)
+  // a projector: a chrome reflector bowl (concave), a black barrel ring, a dark
+  // glass eye with the light in the middle of it; `halo` adds a lit ring round it
   function projector(root, ctx, end, c, R, halo) {
     addGeo(root, skinPatch(ctx, end, ringMap(c[0], c[1], R * 0.62, R), 12, 1, (u, v) => 0.004 + 0.008 * v), reflector());
-    addGeo(root, skinPatch(ctx, end, ringMap(c[0], c[1], R * 0.5, R * 0.62), 12, 1, 0.011), blackM());
-    addGeo(root, skinPatch(ctx, end, disc(c[0], c[1], R * 0.5, R * 0.5), 12, 1, 0.0125), head());
+    addGeo(root, skinPatch(ctx, end, ringMap(c[0], c[1], R * 0.36, R * 0.62), 12, 1, (u, v) => 0.0115 - 0.002 * v), holeM());
+    addGeo(root, skinPatch(ctx, end, disc(c[0], c[1], R * 0.36, R * 0.36), 10, 1, 0.012), head());
     if (halo) addGeo(root, skinPatch(ctx, end, ringMap(c[0], c[1], R * 1.0, R * 1.0 + Math.max(0.008, R * 0.14)), 14, 1, 0.0135), head());
   }
   /* HEADLAMP. o: side, xi, xo (|x|), y, slant, hi, ho, round,
@@ -593,10 +616,10 @@
        vanes    [f..] thin chrome dividers across the housing          */
   function headLamp(root, ctx, o) {
     clampOuter(ctx, 1, o);
-    const F = lampFrame(o, 1), D = o.depth || 0.024;
+    const F = lampFrame(o, 1), D = o.depth || (ctx.fz ? 0.015 : 0.024);
     const nu = F.len > 0.36 ? 14 : 10;
     addGeo(root, skinPatch(ctx, 1, F.map, nu, 2, 0.004), o.chrome ? reflector() : blackM());
-    addGeo(root, wallGeo(ctx, 1, loopOf(F.map, nu, 2), 0, D, { out: true, lip: 0.009 }), blackM());
+    addGeo(root, wallGeo(ctx, 1, loopOf(F.map, nu, 2), 0, D, { out: true, lip: 0.007 }), blackM());
     (o.vanes || []).forEach(function (f) { stroke(root, ctx, 1, [F.P(f, -0.34), F.P(f + 0.02, 0.34)], 0.006, 0.007, reflector()); });
     (o.proj || []).forEach(function (f) { projector(root, ctx, 1, F.P(f, o.projG || -0.04), F.hMin * (o.projR || 0.3), o.halo); });
     (o.leds || []).forEach(function (f) {
@@ -604,7 +627,7 @@
       addGeo(root, skinPatch(ctx, 1, quadMap([c[0] - hw - 0.006, c[1] - hh - 0.006], [c[0] + hw + 0.006, c[1] - hh - 0.006], [c[0] + hw + 0.006, c[1] + hh + 0.006], [c[0] - hw - 0.006, c[1] + hh + 0.006]), 1, 1, 0.008), reflector());
       addGeo(root, skinPatch(ctx, 1, quadMap([c[0] - hw, c[1] - hh], [c[0] + hw, c[1] - hh], [c[0] + hw, c[1] + hh], [c[0] - hw, c[1] + hh]), 1, 1, 0.0125), head());
     });
-    (o.drl || []).forEach(function (pl) { stroke(root, ctx, 1, pl.map((q) => F.P(q[0], q[1])), o.drlT || 0.012, 0.014, head()); });
+    (o.drl || []).forEach(function (pl) { stroke(root, ctx, 1, pl.map((q) => F.P(q[0], q[1])), o.drlT || 0.012, D * 0.62, head()); });
     if (o.amber) cell(root, ctx, F, o.amber[0], o.amber[1], o.amber[2], o.amber[3], 0.01, amber());
     addGeo(root, skinPatch(ctx, 1, F.map, nu, 2, dome(D, 0.006)), lensM());
   }
@@ -613,7 +636,7 @@
      an amber indicator and a white reverse cell, the clear lens on top. */
   function tailLamp(root, ctx, o) {
     clampOuter(ctx, -1, o);
-    const F = lampFrame(o, -1), D = o.depth || 0.018;
+    const F = lampFrame(o, -1), D = o.depth || (ctx.rz ? 0.013 : 0.018);
     const nu = F.len > 0.36 ? 14 : 10;
     addGeo(root, skinPatch(ctx, -1, F.map, nu, 2, 0.004), tailLens());
     addGeo(root, wallGeo(ctx, -1, loopOf(F.map, nu, 2), 0, D, { out: true, lip: 0.007 }), blackM());
@@ -731,9 +754,13 @@
     else o.w = Math.max(0.04, Math.min(o.w, lim - (Math.abs(o.x) - o.w / 2)));
     const xin = Math.abs(o.x) < 0.02 ? -o.w / 2 : o.x - sg * o.w / 2, xout = Math.abs(o.x) < 0.02 ? o.w / 2 : xin + sg * o.w;
     const map = o.map ? o.map(xin, xout, yIn, hIn) : band(xin, xout, yIn, yOut, hIn, hOut, o.round == null ? 0.35 : o.round);
-    const D = o.depth || 0.032, nu = Math.max((o.round || 0) > 0.7 ? 12 : 6, Math.min(12, Math.ceil(o.w / 0.08)));
+    // (in paint the mouth is moulded in; a chrome frame, a truck's plastic or a body without a skin stands on it)
+    const soft = !o.chrome && ctx.loft && ctx.paint && o.flange !== 0, D = soft ? Math.min(o.depth || 0.032, 0.026) : Math.min(o.depth || 0.032, ctx.fz ? 0.026 : 1), nu = Math.max((o.round || 0) > 0.7 ? 12 : 6, Math.min(12, Math.ceil(o.w / 0.08)));
     addGeo(root, skinPatch(ctx, end, map, nu, 2, 0.003), holeM());
-    addGeo(root, wallGeo(ctx, end, loopOf(map, nu, 2), 0, D, { in: true, out: true, lip: o.bezel == null ? 0.01 : o.bezel }), o.chrome ? reflector() : blackM());
+    if (soft) {
+      addGeo(root, flangeGeo(ctx, end, loopOf(map, nu, 2), o.flange || clampN(Math.min(hIn, o.w) * 0.35, 0.014, 0.034), D), ctx.paint);
+      addGeo(root, wallGeo(ctx, end, loopOf(map, nu, 2), 0, D - 0.003, { in: true }), blackM());
+    } else addGeo(root, wallGeo(ctx, end, loopOf(map, nu, 2), 0, D, { in: true, out: true, lip: o.bezel == null ? 0.01 : o.bezel }), o.chrome ? reflector() : blackM());
     (o.fill || []).forEach(function (fl) {
       let lines = lattice(map, o.w, Math.max(hIn, hOut), fl.k, fl.p || 0.04);
       if (o.holes) lines = cutHoles(lines, o.holes);
@@ -773,6 +800,14 @@
   // clear of a grille fill behind it
   function plate(root, ctx, end, y, proud) {
     const p = proud || 0;
+    if (!p && ctx.loft && ctx.paint && ctx.fz) {                   // a painted panel has a place for it: a shallow tray, the plate on its floor, a lamp over it
+      const map = quadMap([-0.285, y - 0.082], [0.285, y - 0.082], [0.285, y + 0.082], [-0.285, y + 0.082]);
+      addGeo(root, skinPatch(ctx, end, map, 6, 1, 0.0022), blackM());
+      addGeo(root, flangeGeo(ctx, end, loopOf(map, 6, 1), 0.022, 0.013), ctx.paint);
+      put(slab(root, 0.52, 0.12, 0.006, 0.01, plateM()), ctx, end, 0, y, 0.011);
+      if (end < 0) put(slab(root, 0.16, 0.012, 0.010, 0.004, blackM()), ctx, end, 0, y + 0.074, 0.016);
+      return;
+    }
     put(slab(root, 0.56, 0.16, 0.03 + p, 0.012, blackM()), ctx, end, 0, y, 0.004 + p);
     put(slab(root, 0.52, 0.12, 0.02, 0.01, plateM()), ctx, end, 0, y, 0.014 + p);
   }
@@ -1234,6 +1269,72 @@
     return T[z < T[0][0] ? 0 : T.length - 1][1];
   }
 
+  /* ---- WHAT STANDS ON THE SHELL: lips, wings and rails -------------------
+     All of it is laid along the body's own section (S: a loft's spec), so a lip
+     follows the bow of the tail and a rail the crown of the roof. */
+  function shellTop(S) {
+    const SH = CBZ.carBody.makeShape(S), up = CBZ.carBody.upperY, memo = new Map();
+    const sec = (z) => { const k = Math.round(z * 1000); let q = memo.get(k); if (!q) memo.set(k, q = SH.section(z)); return q; };
+    return { sec: sec, P: CBZ.carBody.P, SH: SH, at: (x, z) => { const y = up(sec(z), x); return [x, y, z + (S.sweep ? S.sweep(Math.abs(x), z, y) : 0)]; } };
+  }
+  // a sheet through rows of points, smooth across all of them; `out` tells its outside
+  function sheetGeo(rows, out) {
+    const m = rows[0].length, pos = [], idx = [];
+    rows.forEach((r) => r.forEach((p) => pos.push(p[0], p[1], p[2])));
+    const a = rows[0][0], b = rows[rows.length >> 1][0], c = rows[rows.length >> 1][m >> 1], f = cross3([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]]), fl = f[0] * out[0] + f[1] * out[1] + f[2] * out[2] < 0;
+    for (let i = 0; i + 1 < rows.length; i++) for (let j = 0; j + 1 < m; j++) { const p = i * m + j, q = p + m; if (fl) idx.push(p, p + 1, q + 1, p, q + 1, q); else idx.push(p, q + 1, p + 1, p, q, q + 1); }
+    let g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+    g = g.toNonIndexed(); g._shared = true; return g;
+  }
+  // a blade: at each x a top line and an under line, front to back, closed at the ends
+  function blade(root, mat, under, xs, top, bot) {
+    const T = xs.map(top), U = xs.map(bot);
+    addGeo(root, sheetGeo(T, [0, 1, 0]), mat); addGeo(root, sheetGeo(U, [0, -1, 0]), under);
+    addGeo(root, sheetGeo(T.map((r, i) => [r[r.length - 1], U[i][U[i].length - 1]]), [0, 0, -1]), mat);                      // the edge at the back
+    [0, xs.length - 1].forEach((i) => addGeo(root, sheetGeo(T[i].map((p, k) => [p, U[i][Math.min(k, U[i].length - 1)]]), [i ? 1 : -1, 0, 0]), mat));
+  }
+  const across = (w, n) => { const o = []; for (let i = 0; i <= n; i++) o.push(-w + 2 * w * i / n); return o; };
+  // a lip on the trailing edge of the deck, rising `h` over it
+  function deckLip(root, S, mat, o) {
+    o = o || {}; const K = shellTop(S), zT = -S.L / 2, w = K.sec(zT + 0.02).xG0 * (o.w || 0.90), h = o.h || 0.035, d = o.d || 0.17;
+    const e = (x) => 1 - Math.pow(Math.abs(x) / w, 6) * 0.9;
+    blade(root, mat, mat, across(w, 10), (x) => [[d, 0.001], [d * 0.55, h * 0.30], [d * 0.2, h * 0.82], [0.004, h]].map((q) => { const p = K.at(x, zT + q[0]); return [p[0], p[1] + q[1] * e(x), p[2]]; }),
+      (x) => [[d, -0.004], [d * 0.55, -0.004], [d * 0.2, -0.004], [0.004, -0.004]].map((q) => { const p = K.at(x, zT + q[0]); return [p[0], p[1] + q[1], p[2] + 0.006]; }));
+  }
+  // the brow of a hatchback: the roof runs on over the backlight, the third brake lamp in its edge
+  function roofLip(root, S, mat, o) {
+    o = o || {}; const K = shellTop(S), z0 = S.zRoofR, w = K.sec(z0).pts[K.P.R1][0] * 0.99, d = o.d || 0.17, e = (x) => 1 - Math.pow(Math.abs(x) / w, 4) * 0.35;
+    const y0 = (x) => K.at(x, z0 + 0.045)[1], fall = (K.at(0, z0 + 0.045)[1] - K.at(0, z0 + 0.3)[1]) / 0.255;
+    const T = (x) => [[0.045, 0.002], [0, 0.010], [-d * 0.5 * e(x), 0.013], [-d * e(x), 0.006]].map((q) => [x, y0(x) + (0.045 - q[0]) * Math.min(0, fall) * 0.7 + q[1], z0 + q[0]]);
+    const U = (x) => [[0.045, -0.006], [0, -0.012], [-d * 0.5 * e(x), -0.022], [-d * e(x), -0.020]].map((q) => [x, y0(x) + (0.045 - q[0]) * Math.min(0, fall) * 0.7 + q[1], z0 + q[0] + (q[0] < -0.1 ? 0.010 : 0)]);
+    blade(root, mat, mat, across(w, 8), T, U);
+    const xs = across(0.17, 4); addGeo(root, sheetGeo(xs.map((x) => { const a = T(x)[3], b = U(x)[3]; return [[x, a[1] - 0.006, a[2] - 0.0025], [x, b[1] + 0.006, b[2] - 0.0025]]; }), [0, 0, -1]), tail());
+  }
+  // a wing: an aerofoil that bows with the tail, on two feet, with ends turned down
+  function rearWing(root, S, mat, foot, o) {
+    const K = shellTop(S), zT = -S.L / 2 + (o.z || 0.20), w = o.w, c = o.chord || 0.24, r = o.rise || 0.13, yb = K.at(0, zT)[1] + r;
+    const at = (x) => { const u = Math.abs(x) / w; return { y: yb - (o.drop || 0.03) * u * u, z: zT + (o.bow || 0.05) * u * u, k: 1 - 0.25 * Math.pow(u, 5) }; };
+    const prof = (x, L) => { const q = at(x); return L.map((p) => [x, q.y + p[1], q.z + (p[0] - 0.5) * c * q.k * -1]); };
+    blade(root, mat, foot, across(w, 10), (x) => prof(x, [[0, 0], [0.10, 0.016], [0.35, 0.020], [0.7, 0.012], [1, 0.030]]), (x) => prof(x, [[0, 0], [0.10, -0.010], [0.35, -0.014], [0.7, -0.008], [1, 0.022]]));
+    (o.feet || [0.55]).forEach((f) => [1, -1].forEach(function (sd) {
+      const x = sd * w * f, q = at(x), a = K.at(x, zT + c * 0.42), b = K.at(x, zT - c * 0.20), t = 0.013;
+      [1, -1].forEach((e) => addGeo(root, sheetGeo([[[x + e * t, a[1] - 0.01, a[2]], [x + e * t, q.y - 0.006, zT + c * 0.18]], [[x + e * t, b[1] - 0.01, b[2]], [x + e * t, q.y - 0.006, zT - c * 0.24]]], [e, 0, 0]), foot));
+      addGeo(root, sheetGeo([[[x - t, a[1] - 0.01, a[2]], [x - t, q.y - 0.006, zT + c * 0.18]], [[x + t, a[1] - 0.01, a[2]], [x + t, q.y - 0.006, zT + c * 0.18]]], [0, 0, 1]), foot);
+      addGeo(root, sheetGeo([[[x - t, b[1] - 0.01, b[2]], [x - t, q.y - 0.006, zT - c * 0.24]], [[x + t, b[1] - 0.01, b[2]], [x + t, q.y - 0.006, zT - c * 0.24]]], [0, 0, -1]), foot);
+    }));
+  }
+  // rails along the edges of the roof: they follow its bow, and stand on it at both ends
+  function roofRails(root, S, mat) {
+    const K = shellTop(S), P = K.P, a = S.zRoofR + 0.10, b = S.zRoofF - 0.16, n = 10, t = 0.016;
+    [1, -1].forEach(function (sd) {
+      const line = []; for (let i = 0; i <= n; i++) { const u = i / n, z = a + (b - a) * u, p = K.sec(z).pts, x = p[P.R1][0] + 0.002; line.push([sd * x, CBZ.carBody.upperY(K.sec(z), x) + 0.036 * Math.min(1, Math.min(u, 1 - u) * n * 0.85) + 0.002, z]); }
+      const ring = [[1, 0], [0.7, 0.75], [-0.7, 0.75], [-1, 0], [-0.7, -0.75], [0.7, -0.75], [1, 0]];
+      addGeo(root, sheetGeo(line.map((p) => ring.map((q) => [p[0] + q[0] * t, p[1] + q[1] * t, p[2]])), [sd > 0 ? 1 : 1, 0.2, 0]), mat);
+      [0.36, 0.66].forEach((u) => { const i = Math.round(u * n), p = line[i], y = p[1] - 0.05; add(root, 0.018, 0.05, 0.07, p[0], y + 0.022, p[2], mat).userData.noSeal = true; });
+    });
+  }
+  const shellOf = (ctx) => { const H = ctx && ctx.loft && CBZ.carBody && CBZ.carBody.hoods && CBZ.carBody.hoods.get(ctx.style); return H ? H.S : null; };
+
   // ---- ROOF ACCESSORIES ----------------------------------------------------
   const extr = new Map();
   // a trapezoid prism across x: the taxi sign / lightbar body
@@ -1283,10 +1384,11 @@
     const m = new THREE.Mesh(cabKit.face, CBZ.cabLamp.on); m.name = "cab_lamp"; m.position.set(0, ctx.roofY + 0.025, z); m.userData.noSeal = m.userData.cabLamp = true; root.add(m);
     for (const s of [1, -1]) { const g = new THREE.Group(); g.name = s > 0 ? "cab_blink_l" : "cab_blink_r"; g.visible = false; g.userData.cabLamp = true; for (const e of [1, -1]) { const b = new THREE.Mesh(cabKit.eye, cabKit.amber), bz = e > 0 ? ctx.frontZ - 0.34 : ctx.rearZ + 0.34; b.position.set(s * ctx.w / 2 * (e > 0 ? 0.95 : 0.985), 0.70, bz); b.userData.noSeal = true; g.add(b); } root.add(g); }
   }
+  const railM = () => L("cp-rail", 0x8f979f, { emissive: 0x1a1d22, ei: 0.3 });
   function addRoofRails(root, ctx) {
-    const railM = L("cp-rail", 0x8f979f, { emissive: 0x1a1d22, ei: 0.3 });
+    const S = shellOf(ctx); if (S) return roofRails(root, S, railM());
     [1, -1].forEach(function (side) {
-      add(root, 0.05, 0.05, (ctx.roofLen || ctx.len * 0.36) * 0.86, side * (ctx.roofW || ctx.w * 0.8) * 0.44, ctx.roofY + 0.01, ctx.roofZ || 0, railM).userData.noSeal = true;
+      add(root, 0.05, 0.05, (ctx.roofLen || ctx.len * 0.36) * 0.86, side * (ctx.roofW || ctx.w * 0.8) * 0.44, ctx.roofY + 0.01, ctx.roofZ || 0, railM()).userData.noSeal = true;
     });
   }
 
@@ -1304,8 +1406,7 @@
     if (model.livery === "police" && CBZ.emergencyKit) CBZ.emergencyKit.policeLivery(root, ctx, model);
     if (model.livery === "taxi" || ds === "cab") { addTaxiSign(root, ctx); const H = CBZ.carHero && CBZ.carHero[ctx.style]; if (H && H.livery) H.livery(root, ctx); }
     if (ds === "surge" && ctx.paint) {
-      const z = ctx.rearZ + 0.1;
-      add(root, ctx.w * 0.55, 0.03, 0.1, 0, topAt(ctx, z) + 0.02, z, ctx.paint).userData.noSeal = true;   // lip spoiler
+      const S = shellOf(ctx); if (S) deckLip(root, S, ctx.paint, { h: 0.022, d: 0.12, w: 0.86 });
     } else if (ds === "kaze") {
       // a lip over the rear glass: bent as the roof is and standing on it (it was a straight plank that touched it in the middle)
       const K = CBZ.carBench, H = CBZ.carBody && CBZ.carBody.hoods && CBZ.carBody.hoods.get(ctx.style), z = (ctx.roofZ || 0) - (ctx.roofLen || 1) * 0.5 + 0.03;
@@ -1407,7 +1508,7 @@
     applyModelIdentity: applyModelIdentity,
     applyBoxIdentity: applyBoxIdentity,
     addTaxiSign: addTaxiSign,
-    addRoofRails: addRoofRails,
+    addRoofRails: addRoofRails, roofRails: roofRails, railMat: railM, deckLip: deckLip, roofLip: roofLip, rearWing: rearWing,
     addBumpers: addBumpers,
     // the on-skin placement verbs, for liveries built outside this file
     // (city/emergencykit.js) so nothing re-derives the fascia grid

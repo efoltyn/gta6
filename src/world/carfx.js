@@ -1101,9 +1101,9 @@
       // black trim: SATIN, dielectric — a soft sheen, never a mirror
       return shared("plastic", function () {
         return new THREE.MeshStandardMaterial({
-          color: 0x17191c,
+          color: 0x0b0c0e,                             // (the renderer lifts it: this is what photographs as black plastic)
           metalness: num(opts.metalness, 0.0),
-          roughness: num(opts.roughness, 0.52),
+          roughness: num(opts.roughness, 0.46),
           envMap: CBZ.ENV || null,
           envMapIntensity: num(opts.envMapIntensity, 1.0),
         });
