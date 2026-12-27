@@ -160,14 +160,14 @@
   }
   let near=null;
   function through(P,s){                                                                       // he takes the arm with him
-    const m=P.arms[s<0?0:1];if(m.broke)return;m.broke=1;m.col.y0=-2;m.col.y1=-1;C.markCollidersDirty?.();if(C.sfxAt)C.sfxAt("crash",P.X,P.Z);if(C.cityAddStars)C.cityAddStars(1,"Ran the border");
+    const m=P.arms[s<0?0:1];if(m.broke)return;m.broke=1;m.col.y0=-2;m.col.y1=-1;if(C.sfxAt)C.sfxAt("crash",P.X,P.Z);if(C.cityAddStars)C.cityAddStars(1,"Ran the border");
   }
   C.onUpdate&&C.onUpdate(41.97,dt=>{
     if(g.mode!=="city")return;const you=C.player,p=you&&you.pos;if(!p||!F.lands)return;near=null;
     for(const P of POSTS){
       if(C.city?.arena!==P.A)continue;const d=hyp(p.x-P.X,p.z-P.Z);if(d>720&&!P.men[0]&&!P.men[1]&&!P.side)continue;const [u,v]=local(P,p);
       if((P.t-=dt)<=0){
-        P.t=.3;men(P.A,P,d);if(d>240)for(const a of P.arms)if(a.broke){a.broke=0;a.a=0;a.g.rotation.set(0,a.y0,0);a.col.y0=.7;a.col.y1=1.4;C.markCollidersDirty?.();}
+        P.t=.3;men(P.A,P,d);if(d>240)for(const a of P.arms)if(a.broke){a.broke=0;a.a=0;a.g.rotation.set(0,a.y0,0);a.col.y0=.7;a.col.y1=1.4;}
         const here=abs(u-GX)<24&&abs(v)<15&&!you._aircraft&&Math.abs(p.y||0)<4,r=arrive(P,u,v,here);let need=0;P.rule=r;
         if(here&&!r)need=1;
         // (traffic is let through as well, from as far as the arms can be seen, and whoever stands before them too: they lifted only with you
@@ -191,7 +191,7 @@
       for(const a of P.arms){
         if(a.broke){if(a.broke<2){a.broke=Math.min(2,a.broke+dt*2.4);const k=a.broke-1;a.g.rotation.set(0,a.y0+a.s*1.25*k,-.09*k);}continue;}
         const was=a.a;a.a+=Math.max(-dt*.75,Math.min(dt*1.1,a.want-a.a));if(a.a===was)continue;
-        a.g.rotation.z=a.a*1.38;const shut=a.a<.45,y1=shut?1.4:-1;if(a.col.y1!==y1){a.col.y0=shut?.7:-2;a.col.y1=y1;C.markCollidersDirty?.();}
+        a.g.rotation.z=a.a*1.38;const shut=a.a<.45,y1=shut?1.4:-1;if(a.col.y1!==y1){a.col.y0=shut?.7:-2;a.col.y1=y1;}      // (its heights are asked of the box itself: nothing to file anew. Each lift of an arm sorted all the walls of the world again, a tenth of a second)
       }
     }
     wire();
