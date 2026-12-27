@@ -256,6 +256,16 @@
      torso's bob/lean/sway, before the falls). Everything is a damp toward
      an absolute target or a delta the next frame's locomotion overwrites. */
   const _p = THREE ? new THREE.Vector3() : null, _q = THREE ? new THREE.Quaternion() : null;
+  // up off his belly: on both knees first, the shins along the ground behind him, until his hips are high enough
+  // for a foot to come through under them (swung straight under him the legs went half a metre into the ground)
+  function offBelly(ch, P, J) {
+    const f = ch.profile, up = (f && f.legUp) || 0.48;
+    if (!P.ll || !P.rl || !J.ll || !J.rl || !ch.model) return;
+    const c = (P.ll.position.y + ch.model.position.y / scaleOf(ch) - 0.20) / up, w = 1 - sstep(1.0, 1.35, c);
+    if (!(w > 0)) return;
+    const a = c < 1 ? Math.acos(Math.max(0, c)) : 0, th = Math.min(1.46, a + 0.16), kn = Math.PI / 2 - a + 0.3;
+    for (const k of ["ll", "rl"]) { P[k].rotation.x += (th - P[k].rotation.x) * w; J[k].rotation.x += (kn - J[k].rotation.x) * w; }
+  }
   function pose(ch, dt, moving, J, speed) {
     const S = st(ch), A = act(ch);
     const P = ch.parts || {};
@@ -290,6 +300,7 @@
     }
 
     if (ch.wade > 0) wading(ch, ch.wade, speed);
+    if (ch._proneB > 0.02 && !ch.pronePose && ch !== CBZ.playerChar) offBelly(ch, P, J);
     // ---- STANCE: the rush (a bound's low run): folded over the rifle, his eyes up
     if (S && S.stance === "rush" && ch.body) {
       const q = Math.min(1, speed / 3);
