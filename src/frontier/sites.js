@@ -164,6 +164,8 @@
       const back=(u0,u1,h)=>{const m=at+s*t/2;box("shade",u0,u1,h.y0,h.y1,m+s*.035,m+s*.05);if(!this.m.shade)this.paint("shade",0xcfc6ae);if(o.in)line(o.in,u0,u1,h.y0,h.y1,ib,s);if(!o.soft)X?K.solid(u0,u1,lo,hi,h.y0,h.y1):K.solid(lo,hi,u0,u1,h.y0,h.y1);};
       const cols=[...new Set([a,b,...L.flatMap(h=>[h.a,h.b])])].sort((p,q)=>p-q);
       for(let i=1;i<cols.length;i++){const u=(cols[i-1]+cols[i])/2,mine=L.filter(h=>u>h.a&&u<h.b).sort((p,q)=>p.y0-q.y0);let y=y0;for(const h of mine){part(cols[i-1],cols[i],y,h.y0);if(h.blind)back(cols[i-1],cols[i],h);y=Math.max(y,h.y1);}part(cols[i-1],cols[i],y,y1);}
+      // (a threshold is stood on the whole way through the wall, whatever the floors to both sides of it come to)
+      if(!o.soft)for(const h of L)if(h.y0>.02&&(h.is==="door"||h.is==="pair"||h.is==="open"||h.is==="roll")){const p=lo-.06,q=hi+.06;X?K.plat(h.a,h.b,p,q,h.y0):K.plat(p,q,h.a,h.b,h.y0);}
       const out=-s,rk=o.in||o.k,c=o.case==null?.11:o.case,W=(u,y,v)=>X?[u,y,v]:[v,y,u],D=e=>X?[e,0,0]:[0,0,e],thick=o.in?ib:ia;
       if(o.ends!==0)for(const [u,e] of [[a,-1],[b,1]])this.face(o.k,[W(u,y0,at),W(u,y0,ia),W(u,y1,ia),W(u,y1,at)],D(e));
       for(const [y,e] of [[y0,-1],[y1,1]]){let u=a;for(const h of [...L.filter(h=>e<0?h.y0<=y0+.01:h.y1>=y1-.01),null]){const v=h?h.a:b;if(v-u>.01)this.face(e<0?rk:o.k,[W(u,y,at),W(v,y,at),W(v,y,thick),W(u,y,thick)],[0,e,0]);if(h)u=h.b;}}
@@ -203,9 +205,10 @@
     }
     // (a floor in several pieces: they lap by two hairs, and so does the ceiling under them)
     floor(k,x0,x1,z0,z1,y,t,under){const e=.002;this.b(k,x0-e,x1+e,y-(t||.12),y,z0-e,z1+e);if(under)this.b(under,x0-e,x1+e,y-(t||.12)-.02,y-(t||.12),z0-e,z1+e);this.K.plat(x0,x1,z0,z1,y);}
-    /* STAIRS THAT CLIMB, up along `to` ("x+","x-","z+","z-") from (x,z), the middle of the foot. rail: [left, right] as one goes up */
+    /* STAIRS THAT CLIMB, up along `to` ("x+","x-","z+","z-") from (x,z), the middle of the foot. rail: [left, right] as one goes up.
+       A body is .76 m wide: none is narrower than .96, and a rail stops one at the edge of the tread, not at its bar */
     stair(o){
-      const {x,z,to,w,y0,y1}=o,n=Math.max(1,Math.round((y1-y0)/(o.riser||.178))),run=o.run||n*.27,g=run/n,r=(y1-y0)/n,X=to[0]==="x",s=to[1]==="+"?1:-1,k=o.k||"wood",tk=o.tread||k,K=this.K;
+      const {x,z,to,y0,y1}=o,w=Math.max(.96,o.w),n=Math.max(1,Math.round((y1-y0)/(o.riser||.178))),run=o.run||n*.27,g=run/n,r=(y1-y0)/n,X=to[0]==="x",s=to[1]==="+"?1:-1,k=o.k||"wood",tk=o.tread||k,K=this.K;
       const box=(key,a0,a1,h0,h1,c0,c1)=>{const p=Math.min(s*a0,s*a1),q=Math.max(s*a0,s*a1);X?this.b(key,x+p,x+q,h0,h1,z+c0,z+c1):this.b(key,x+c0,x+c1,h0,h1,z+p,z+q);};
       const pl=(a0,a1,top)=>{const p=Math.min(s*a0,s*a1),q=Math.max(s*a0,s*a1);X?K.plat(x+p,x+q,z-w/2,z+w/2,top):K.plat(x-w/2,x+w/2,z+p,z+q,top);};
       for(let i=0;i<n;i++){const top=y0+r*(i+1);if(i<n-1||o.last!==false){box(tk,g*i-.025,g*(i+1),top-.04,top,-w/2,w/2);pl(g*i,g*(i+1)+.01,top);}if(o.closed)box(k,g*i,g*(i+1),o.closed===2?y0:top-r-.02,top-.04,-w/2+.02,w/2-.02);else if(o.riserKey)box(o.riserKey,g*i,g*i+.02,top-r,top-.04,-w/2+.02,w/2-.02);}
@@ -215,7 +218,7 @@
       // (left as one climbs: +z when going up x+ ... the sign of the side)
       const lf=X?-s:s;(o.rail||[1,1]).forEach((on,i)=>{if(!on)return;const c=(i?1:-1)*lf*(X?1:-1)*-(w/2-.04),h=.95,rk=o.railKey||k;K.bar(rk,...P(0,y0+h+r*.5,c),...P(run,y1+h,c),.05,.07);
         for(let j=0;j<=n;j+=(o.balus||2)){const a=Math.min(run,g*j+g*.4),yy=y0+(y1-y0)*a/run;K.bar(rk,...P(a,yy,c),...P(a,yy+h,c),.03);}
-        for(let j=0;j<n;j+=3){const a0=g*j,a1=Math.min(run,g*(j+3)),b0=y0+r*j,p=s*a0,q=s*a1;X?K.solid(x+Math.min(p,q),x+Math.max(p,q),z+c-.04,z+c+.04,b0,b0+r*3+h):K.solid(x+c-.04,x+c+.04,z+Math.min(p,q),z+Math.max(p,q),b0,b0+r*3+h);}});
+        for(let j=0;j<n;j+=3){const a0=g*j,a1=Math.min(run,g*(j+3)),b0=y0+r*j,p=s*a0,q=s*a1;const e0=c<0?-w/2-.05:w/2-.02,e1=e0+.07;X?K.solid(x+Math.min(p,q),x+Math.max(p,q),z+e0,z+e1,b0,b0+r*3+h):K.solid(x+e0,x+e1,z+Math.min(p,q),z+Math.max(p,q),b0,b0+r*3+h);}});
       return{run,n};
     }
     // a railing round an edge: points [x,z], h high; bars every `gap`
@@ -224,15 +227,18 @@
       if(gap<.9)for(let j=1;j<n;j++){const u=j/n;K.bar(k,a[0]+(b[0]-a[0])*u,y+.1,a[1]+(b[1]-a[1])*u,a[0]+(b[0]-a[0])*u,y+h,a[1]+(b[1]-a[1])*u,t);}
       for(let j=0;j<=big;j++){const u=j/big,X=a[0]+(b[0]-a[0])*u,Z=a[1]+(b[1]-a[1])*u;K.bar(k,X,y,Z,X,y+h+.03,Z,.08);}
       K.solid(Math.min(a[0],b[0])-.04,Math.max(a[0],b[0])+.04,Math.min(a[1],b[1])-.04,Math.max(a[1],b[1])+.04,y,y+h);}}
-    // a round wall that stops a body: squares along it (openings: [from, to] in turns)
-    ring(x,z,r,t,y0,y1,open,step){const n=Math.max(12,Math.round(r*(step||5)));for(let i=0;i<n;i++){const u=(i+.5)/n;if((open||[]).some(([a,b])=>u>a&&u<b))continue;const a=u*2*PI,s=Math.max(t/2,r*PI/n*.75),X=x+Math.sin(a)*(r-t/2),Z=z+Math.cos(a)*(r-t/2);this.K.solid(X-s,X+s,Z-s,Z+s,y0,y1);}}
+    // a solid that lies along a round wall: 2h long, 2d thick, at the angle a, r out from the middle
+    along(x,z,a,r,h,d,y0,y1){const K=this.K,s=Math.sin(a),c=Math.cos(a),X=x+s*r,Z=z+c*r,ex=Math.abs(c)*h+Math.abs(s)*d,ez=Math.abs(s)*h+Math.abs(c)*d,q=K.solid(X-ex,X+ex,Z-ez,Z+ez,y0,y1);
+      return Object.assign(q,{yaw:K.ry+a,cx:(q.minX+q.maxX)/2,cz:(q.minZ+q.maxZ)/2,hw:h,hd:d});}
+    // a round wall that stops a body: lengths along it (openings: [from, to] in turns)
+    ring(x,z,r,t,y0,y1,open,step){const n=Math.max(12,Math.round(r*(step||5)));for(let i=0;i<n;i++){const u=(i+.5)/n;if((open||[]).some(([a,b])=>u>a&&u<b))continue;this.along(x,z,u*2*PI,r-t/2,r*Math.tan(PI/n)+.01,Math.max(.05,t/2),y0,y1);}}
     /* A ROUND WALL one can go inside: n flat lengths of it, r0 at the foot, r1 at the head (outside), t thick. holes: {i: [which lengths, 0 at +z,
        on towards +x], y0, y1, is: "win" | "open"} */
     roundWall(o){
       const {x,z,y0,y1,k}=o,n=o.n||24,t=o.t||.25,T=o.trim||"trim",K=this.K,R=(y,i)=>o.r0+((o.r1==null?o.r0:o.r1)-o.r0)*(y-y0)/(y1-y0)-i*t,P=(a,y,i)=>[x+Math.sin(a)*R(y,i),y,z+Math.cos(a)*R(y,i)];
       for(let j=0;j<n;j++){
         const a=(j-.5)/n*2*PI,b=(j+.5)/n*2*PI,m=j/n*2*PI,u=[Math.sin(a),0,Math.cos(a)],v=[Math.sin(b),0,Math.cos(b)],un=u.map(q=>-q),vn=v.map(q=>-q),mine=(o.holes||[]).filter(h=>h.i.includes(j)).sort((p,q)=>p.y0-q.y0);
-        const stop=(p,q)=>{const c=R((p+q)/2,.5),h=PI*c/n,ex=Math.abs(Math.cos(m))*h+Math.abs(Math.sin(m))*t/2,ez=Math.abs(Math.sin(m))*h+Math.abs(Math.cos(m))*t/2,X=x+Math.sin(m)*c,Z=z+Math.cos(m)*c;K.solid(X-ex,X+ex,Z-ez,Z+ez,p,q);};
+        const stop=(p,q)=>{const c=R((p+q)/2,.5);this.along(x,z,m,c*Math.cos(PI/n),c*Math.sin(PI/n),t/2,p,q);};
         const part=(p,q)=>{if(q-p<.01)return;this.face(k,[P(a,p,0),P(b,p,0),P(b,q,0),P(a,q,0)],[Math.sin(m),0,Math.cos(m)],[u,v,v,u]);if(o.in)this.face(o.in,[P(a,p,1),P(b,p,1),P(b,q,1),P(a,q,1)],[-Math.sin(m),0,-Math.cos(m)],[un,vn,vn,un]);stop(p,q);};
         let y=y0;for(const h of mine){
           part(y,h.y0);y=h.y1;for(const [w,s] of [[h.y0,1],[h.y1,-1]])if(w>y0+.01||s<0)this.face(T,[P(a,w,-.03/t),P(b,w,-.03/t),P(b,w,1),P(a,w,1)],[0,s,0]);
@@ -369,13 +375,13 @@
       (this.dials=this.dials||[]).push({x,y,z,yaw,r,range:o.range||18,d1:o.off||Math.max(.02,r*.04),d2:(o.off||Math.max(.02,r*.04))*1.4,col:parseInt(ink.slice(1),16)});
     }
     /* STAIRS THAT GO ROUND IN A TOWER, x0..x1 by z0..z1 inside its walls: up the west wall to a landing in the corner, on along the front wall,
-       and off at the other corner onto the floor above, which this lays with the well left out and railed */
+       and off at the other corner onto the floor above, which this lays with the well left out and railed. more: another round goes up from there */
     towerStair(o){
-      const {x0,x1,z0,z1,y0,y1,k}=o,w=o.w||.95,T=o.tread||k,m=(y0+y1)/2,run=Math.min(z1-z0-w-.1,o.run||4),rn=Math.min(x1-x0-2*w,o.run||4),fl=o.floor||T;
-      this.stair({x:x0+w/2,z:z0+w+run,to:"z-",w,y0,y1:m,run,k,tread:T,rail:[0,1],riser:o.riser||.2});this.floor(T,x0,x0+w,z0,z0+w,m,.09);this.rail(k,[[x0+w,z0+w],[x0+w+.001,z0+w-.12]],m,.95,1.2);
+      const {x0,x1,z0,z1,y0,y1,k}=o,w=Math.max(.96,o.w||0),T=o.tread||k,m=(y0+y1)/2,run=Math.min(z1-z0-w-.82,o.run||4),rn=Math.min(x1-x0-2*w,o.run||4),fl=o.floor||T;
+      this.stair({x:x0+w/2,z:z0+w+run,to:"z-",w,y0,y1:m,run,k,tread:T,rail:[0,1],riser:o.riser||.2});this.floor(T,x0,x0+w,z0,z0+w,m,.09);this.rail(k,[[x0+w,z0+w],[x0+w+.001,z0+w-.01]],m,.95,1.2);
       this.stair({x:x0+w,z:z0+w/2,to:"x+",w,y0:m,y1,run:rn,k,tread:T,rail:[0,1],riser:o.riser||.2});
       const e=x0+w+rn,h=y1-m<2.2?1.2:0;this.floor(fl,x0+w,x1,z0+w,z1,y1,.12,o.under);if(!h||z1-z0-w-h>.2)this.floor(fl,x0,x0+w,z0+w+h,z1,y1,.12,o.under);this.floor(fl,e,x1,z0,z0+w,y1,.12,o.under);
-      this.rail(k,[[x0+w,z0+w+h],[x0+w,z0+w],[e,z0+w]],y1,.95,1.1);if(h)this.rail(k,[[x0,z0+w+h],[x0+w,z0+w+h]],y1,.95,1.1);else this.rail(k,[[x0,z0+w],[x0+w,z0+w]],y1,.95,1.1);
+      this.rail(k,[[x0+w,z0+w+h],[x0+w,z0+w],[e,z0+w]],y1,.95,1.1);if(o.more)return;if(h)this.rail(k,[[x0,z0+w+h],[x0+w,z0+w+h]],y1,.95,1.1);else this.rail(k,[[x0,z0+w],[x0+w,z0+w]],y1,.95,1.1);
     }
     // the nation's flag, from a pole at (x,z), its head at y
     flag(x,z,y,fly){const p=this.w(x,z);if(C.flags&&C.flags.hand)C.flags.hand(this.A.root,{x:p[0]+.05,top:this.oy+y,z:p[1],fly:fly||1.5,id:C.flags.nationAt(p[0],p[1])});}
