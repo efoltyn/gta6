@@ -61,6 +61,13 @@
         (B[key] || (B[key] = [])).push(g);
         return pen;
       },
+      // a lit display with a picture of city/screens.js on it
+      screen: function (name, w, h, d, x, y, z, ry, rx, rz) {
+        if (!CBZ.screens) return pen.box("screen", w, h, d, x, y, z, ry, rx, rz);
+        const g = new THREE.BoxGeometry(w, h, d); CBZ.screens.map(g.attributes.uv.array, name);
+        g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(72).fill(1), 3));
+        return pen.add("pic", g, x, y, z, ry, rx, rz);
+      },
       box: function (key, w, h, d, x, y, z, ry, rx, rz) { return pen.add(key, new THREE.BoxGeometry(w, h, d), x, y, z, ry, rx, rz); },
       // a box whose texture runs in metres (walls, tops)
       tbox: function (key, w, h, d, x, y, z, ry) { return pen.add(key, P.boxM(w, h, d, 1), x, y, z, ry); },
@@ -157,13 +164,13 @@
     pen.cyl("rubber", 0.17, 0.17, 0.07, x, h - 0.035, z, 12);
   }
   // a flat monitor on a stand, its screen facing the frame's +z
-  function monitor(pen, x, y, z, ry, w) {
+  function monitor(pen, x, y, z, ry, w, pic) {
     w = w || 0.5;
     pen.push(x, y, z, ry);
     pen.box("frame", 0.2, 0.012, 0.16, 0, 0.006, 0);
     pen.box("frame", 0.03, 0.14, 0.02, 0, 0.08, -0.02);
     pen.box("frame", w, w * 0.6, 0.03, 0, 0.14 + w * 0.3, 0);
-    pen.box("screen", w - 0.04, w * 0.6 - 0.04, 0.006, 0, 0.14 + w * 0.3, 0.017);
+    pen.screen(pic || "desk", w - 0.04, w * 0.6 - 0.04, 0.006, 0, 0.14 + w * 0.3, 0.017);
     pen.pop();
   }
   // a wheeled suitcase standing on its wheels (front = +z), or lying on its back: the one people pull (city/carryitems.js), its
@@ -433,7 +440,7 @@
     pen.box("frame", 0.14, 0.02, 0.38, XR - 1.02, 1.005, -0.75);
     for (const dz of [-0.26, 0.26]) { yield* rest();
       pen.box("frame", 0.04, 0.32, 0.48, XR - 0.76, 1.42, -0.75 + dz);
-      pen.box("screen", 0.006, 0.28, 0.44, XR - 0.783, 1.42, -0.75 + dz);
+      pen.screen("bag", 0.006, 0.28, 0.44, XR - 0.783, 1.42, -0.75 + dz);
     }
     stool(pen, XR - 1.5, -0.75, 0.72);
     // the walk-through arch: two panels on foot plates, the head unit, zone lights on the far edge
@@ -650,19 +657,21 @@
 
   /* ---- A BAG CART (the dolly the tug pulls). frame: tow bar toward +x ---- */
   function bagCart(pen, ctx, seed) {
-    pen.box("frame", 2.7, 0.08, 1.4, 0, 0.5, 0);
-    pen.box("steel", 2.6, 0.06, 0.08, 0, 0.43, 0);
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-      pen.cyl("rubber", 0.2, 0.2, 0.12, sx * 0.95, 0.2, sz * 0.62, 12, Math.PI / 2);
-      pen.cyl("steel", 0.08, 0.08, 0.13, sx * 0.95, 0.2, sz * 0.62, 8, Math.PI / 2);
-      pen.box("steel", 0.05, 1.25, 0.05, sx * 1.3, 1.16, sz * 0.66);
-    }
-    for (const sx of [-1, 1]) pen.box("steel", 0.05, 0.05, 1.37, sx * 1.3, 1.78, 0);
-    for (const sz of [-1, 1]) pen.box("steel", 2.65, 0.05, 0.05, 0, 1.78, sz * 0.66);
-    pen.box("shell", 2.7, 0.03, 1.42, 0, 1.82, 0);                            // the canvas top
-    pen.box("shell", 0.03, 1.2, 1.36, -1.32, 1.18, 0);                        // closed end
-    pen.box("steel", 0.9, 0.05, 0.05, 1.8, 0.4, 0);                           // tow bar
-    pen.cyl("steel", 0.06, 0.06, 0.03, 2.26, 0.4, 0, 8);
+    const bent = function (w, h, d, sx, sz, fn) { const g = new THREE.BoxGeometry(w, h, d, sx, 1, sz), p = g.attributes.position; for (let i = 0; i < p.count; i++) fn(p, i); g.computeVertexNormals(); return g; };
+    // a deck in a channel frame, on a fixed axle and one that turns under the tow bar
+    pen.box("frame", 2.6, 0.05, 1.32, 0, 0.51, 0);
+    for (const s of [-1, 1]) { pen.box("steel", 2.7, 0.11, 0.05, 0, 0.495, s * 0.68); pen.box("steel", 0.05, 0.11, 1.32, s * 1.325, 0.495, 0); pen.box("frame", 0.12, 0.12, 0.9, s * 0.92, 0.4, 0); pen.box("frame", 2.4, 0.08, 0.06, 0, 0.45, s * 0.3); }
+    pen.cyl("frame", 0.26, 0.26, 0.05, 0.92, 0.46, 0, 14);
+    for (const sx of [-1, 1]) { pen.cyl("steel", 0.03, 0.03, 1.2, sx * 0.92, 0.2, 0, 6, Math.PI / 2); for (const sz of [-1, 1]) {
+      pen.cyl("rubber", 0.2, 0.2, 0.12, sx * 0.92, 0.2, sz * 0.6, 16, Math.PI / 2); pen.cyl("steel", 0.125, 0.125, 0.126, sx * 0.92, 0.2, sz * 0.6, 12, Math.PI / 2); pen.cyl("frame", 0.05, 0.05, 0.15, sx * 0.92, 0.2, sz * 0.6, 8, Math.PI / 2);
+      pen.box("frame", 0.1, 0.22, 0.03, sx * 0.92, 0.3, sz * 0.5); pen.tube("steel", 0.024, 1.28, sx * 1.3, 1.17, sz * 0.66, 6); } }
+    for (const s of [-1, 1]) pen.box("steel", 1.02, 0.045, 0.04, 1.5, 0.36, s * 0.13, s * 0.24);                          // the tow bar: an A, its eye
+    pen.add("steel", new THREE.TorusGeometry(0.055, 0.016, 5, 12), 2.05, 0.36, 0, 0, Math.PI / 2);
+    // the canvas: a roof that sheds water, one end closed in folds, the sides rolled up under the eaves in their straps
+    pen.add("shell", bent(2.78, 0.03, 1.48, 1, 6, function (p, i) { const z = p.getZ(i) / 0.74; p.setY(i, p.getY(i) + 0.11 * (1 - z * z)); }), 0, 1.8, 0);
+    pen.add("shell", bent(0.03, 1.22, 1.3, 1, 10, function (p, i) { p.setX(i, p.getX(i) + 0.022 * Math.sin(p.getZ(i) * 24)); }), -1.3, 1.18, 0);
+    for (const s of [-1, 1]) { pen.tube("steel", 0.02, 2.6, 0, 1.79, s * 0.68, 6, 0, Math.PI / 2); pen.cyl("shell", 0.055, 0.055, 2.5, 0, 1.72, s * 0.7, 8, 0, Math.PI / 2); for (const x of [-0.8, 0, 0.8]) pen.box("frame", 0.04, 0.13, 0.125, x, 1.725, s * 0.7);
+      for (const y of [0.66, 0.8]) pen.tube("steel", 0.014, 2.6, 0, y, s * 0.66, 5, 0, Math.PI / 2); }
     for (let i = 0; i < 5; i++) suitcase(pen, BAGS[(i + seed) % 4], -0.9 + i * 0.45, 0.54, (i % 2 ? 0.25 : -0.22), Math.PI / 2 + (i % 2 ? 0.1 : -0.12), i % 3 === 0, 1);
     if (ctx) pen.solid(ctx, 0, 0, 2.7, 1.4, 0, 1.85);
   }
@@ -910,7 +919,7 @@
       pen.box("frame", 0.5, 0.03, 0.42, 0, 0.015, 0.02);
       pen.box("pale", 0.42, 1.12, 0.22, 0, 0.59, -0.04);
       pen.box("frame", 0.46, 0.38, 0.07, 0, 1.3, 0.04, 0, -0.35);
-      pen.box("screen", 0.4, 0.32, 0.008, 0, 1.313, 0.076, 0, -0.35);
+      pen.screen("login", 0.4, 0.32, 0.008, 0, 1.313, 0.076, 0, -0.35);
       pen.box("frame", 0.3, 0.03, 0.15, 0, 0.98, 0.14);                       // the passport shelf
       pen.box("frame", 0.22, 0.02, 0.02, 0, 0.8, 0.075);                      // where the pass comes out
       pen.box("frame", 0.07, 0.11, 0.03, 0.15, 0.62, 0.075);                  // card reader
@@ -1385,11 +1394,11 @@
       conc: P.concreteMat(), clad: P.cladMat(0x7d858c), glass: P.glassMat(0.36),
       yellow: cmat(0xc79a1c), red: cmat(0xa02c22),
       bagA: cmat(0x16181c), bagB: cmat(0x13253b), bagC: cmat(0x3d1616), bagD: cmat(0x262e1f),
-      lit: P.lamp(0xfff4dc, 0.35, 1.25, root), screen: P.lamp(0x8fc4e8, 0.55, 1.0, root),
+      lit: P.lamp(0xfff4dc, 0.35, 1.25, root), screen: P.lamp(0x8fc4e8, 0.55, 1.0, root), pic: CBZ.screens ? CBZ.screens.mat() : null,
     };
     for (const k of Object.keys(B)) { yield* rest();
       if (k === "sign" || k === "mural" || k === "fids" || k === "plates" || k === "menu" || !B[k].length) continue;
-      yield* P.merged(G, B[k], M[k] || cmat(0x808080), { cast: k !== "glass" && k !== "lit" && k !== "screen", receive: k !== "glass" });
+      yield* P.merged(G, B[k], M[k] || cmat(0x808080), { cast: k !== "glass" && k !== "lit" && k !== "screen" && k !== "pic", receive: k !== "glass" && k !== "pic" });
     }
     if (B.sign && B.sign.length) {
       const tex = signs.texture();

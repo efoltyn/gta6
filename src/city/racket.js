@@ -153,7 +153,7 @@
   // a gun counter or a car lot can be leaned on even without a stick-up
   // drawer). No cityTill in the build → the whole system idles.
   function racketable(lot) {
-    if (!lot || lot.demolished || !lot.building || !lot.building.shop) return false;
+    if (!lot || lot.demolished || !lot.building || !lot.building.shop || lot.kind === "hospital" || lot.kind === "transit") return false;
     if (!CBZ.cityTill || !CBZ.cityTill.flow) return false;
     if (lot._rkFlow == null) { try { lot._rkFlow = CBZ.cityTill.flow(lot) || 0; } catch (e) { lot._rkFlow = 0; } }
     return lot._rkFlow > 0;

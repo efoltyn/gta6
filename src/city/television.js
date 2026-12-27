@@ -241,9 +241,10 @@
     cam.updateMatrixWorld(); fr.setFromProjectionMatrix(pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); cp.setFromMatrixPosition(cam.matrixWorld);
     for (let i = SETS.length - 1; i >= 0; i--) {
       const o = SETS[i], e = o.matrixWorld.elements, x = e[12], y = e[13], z = e[14], d = Math.hypot(x - P.pos.x, z - P.pos.z);
-      if (d > NEAR && !(x === 0 && z === 0)) { if ((i & 15) === (Math.floor(CLOCK * 4) & 15) && !attached(o)) SETS.splice(i, 1); continue; }
+      const big = o.userData.tv.o.big || 0;      // (a cinema's screen: seen and watched from this far)
+      if (d > (big || NEAR) && !(x === 0 && z === 0)) { if ((i & 15) === (Math.floor(CLOCK * 4) & 15) && !attached(o)) SETS.splice(i, 1); continue; }
       if (!attached(o)) { SETS.splice(i, 1); continue; }
-      if (o.visible === false || Math.abs(y - P.pos.y) > STOREY || d > NEAR) continue;
+      if (o.visible === false || Math.abs(y - P.pos.y) > (big ? 7 : STOREY) || d > (big || NEAR)) continue;
       const st = stateOf(o); follow(st); dress(o, st); st.d = d; st.x = x; st.y = y; st.z = z;
       const sx = Math.hypot(e[0], e[1], e[2]), sy = Math.hypot(e[4], e[5], e[6]), l = Math.hypot(e[8], e[9], e[10]) || 1; st.w = sx; st.h = sy; st.nx = e[8] / l; st.nz = e[10] / l;
       ROOM.push(o);
@@ -376,7 +377,7 @@
   const WATCH = { o: null };
   const airing = function () { return CH.filter(function (d) { return d !== LIVE; }); };
   function before(st) {
-    const P = CBZ.player && CBZ.player.pos; if (!P || Math.abs((st.y || 0) - (P.y || 0)) > 3) return false;
+    const P = CBZ.player && CBZ.player.pos; if (!P || Math.abs((st.y || 0) - (P.y || 0)) > (st.o.big ? 7 : 3)) return false;
     const dx = st.x - P.x, dz = st.z - P.z, d = Math.hypot(dx, dz) || 0.01, yaw = CBZ.cam ? CBZ.cam.yaw : 0;
     return dx * st.nx + dz * st.nz < -0.12 * d && (dx * -Math.sin(yaw) + dz * -Math.cos(yaw)) / d > 0.2;
   }
@@ -385,7 +386,7 @@
     const seat = CBZ.player && CBZ.player._propSeat || null; if (!seat) { WATCH.o = satAt = null; return; }
     if (WATCH.o && ROOM.indexOf(WATCH.o) >= 0) return;
     WATCH.o = null;
-    for (const o of ROOM) { const st = o.userData.tv; if (st.d > 6.4) break; if (!before(st)) continue; if (!st.on && satAt !== seat) power(o, true); satAt = seat; if (st.on) WATCH.o = o; return; }
+    for (const o of ROOM) { const st = o.userData.tv; if (st.d > (st.o.big || 6.4)) continue; if (!before(st)) continue; if (!st.on && satAt !== seat) power(o, true); satAt = seat; if (st.on) WATCH.o = o; return; }
   }
 
   /* ========================================================================
@@ -435,7 +436,7 @@
   function hush() { for (const n of S.keep) { try { n.stop(); } catch (e) {} } S.keep.length = 0; S.kind = null; }
   function hear() {
     const ac = CBZ.getAudioCtx ? CBZ.getAudioCtx() : null; if (!ac || ac.state !== "running") return;
-    let o = WATCH.o; if (!o) for (const q of ROOM) { const st = q.userData.tv; if (st.d > HEAR) break; if (st.on && !st.mute && Math.abs(st.y - (CBZ.player.pos.y || 0)) < 2.8) { o = q; break; } }
+    let o = WATCH.o; if (!o) for (const q of ROOM) { const st = q.userData.tv; if (st.d > (st.o.big || HEAR)) continue; if (st.on && !st.mute && Math.abs(st.y - (CBZ.player.pos.y || 0)) < (st.o.big ? 7 : 2.8)) { o = q; break; } }
     const st = o && o.userData.tv, d = st && st.on && !st.mute ? (LIVE.spec ? LIVE : BY[st.ch]) : null, kind = d && g.state === "playing" ? (onAir(d) ? (d.sound ? d.sound(E) : null) : "tone") : null;
     if (!kind) { if (S.kind) { hush(); if (S.bus) S.bus.gain.setTargetAtTime(0, ac.currentTime, 0.06); } return; }
     if (S.ac !== ac) { S.ac = ac; S.bus = ac.createGain(); const hp = ac.createBiquadFilter(), lp = ac.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 230; lp.type = "lowpass"; lp.frequency.value = 3300; S.bus.connect(hp); hp.connect(lp); lp.connect(CBZ.audioSfxBus && CBZ.audioSfxBus() || ac.destination); S.bus.gain.value = 0; }

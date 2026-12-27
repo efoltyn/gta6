@@ -61,7 +61,7 @@
   function pedMeta(p, isCop) {
     return {
       l: lookOf(p) || undefined, g: p.weapon || undefined, mb: p._mob && CBZ.mobNet ? CBZ.mobNet.tag(p) : undefined,      // (one of a crowd: which, and which one of it)
-      i: p.nid, nm: isCop ? (p.swat ? "SWAT" : "Officer") : (p.name || "Citizen"),
+      i: p.nid, nm: isCop ? (CBZ.cityBadgeName && CBZ.cityBadgeName(p) || p.name || "Officer") : (p.name || "Citizen"),
       o: p.outfit != null ? p.outfit : 0x555a66, s: p.skin != null ? p.skin : 0xba8b6f,
       c: isCop ? 1 : 0, sw: p.swat ? 1 : 0,
     };

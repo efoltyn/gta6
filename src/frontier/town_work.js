@@ -14,7 +14,7 @@
   "use strict";
   const F=C&&C.frontier;if(!F||!F.layoutOf)return;
   const H=(x,z,s)=>C.hash01?C.hash01(x,z,s):.5,g=C.game||{},hyp=Math.hypot;
-  const blank=wait=>({phase:"",t:0,wait,n:0,car:null,man:null,two:null,job:null,trip:0,stack:[]}),WANTS={food:1,bar:1,hardware:1,clothing:1,electronics:1,pharmacy:1,pawn:1,jewelry:1},CALLS=Object.assign({bank:1,barber:1,eyewear:1,gym:1,hospital:1},WANTS);
+  const blank=wait=>({phase:"",t:0,wait,n:0,car:null,man:null,two:null,job:null,trip:0,stack:[]}),WANTS={food:1,store:1,bar:1,hardware:1,clothing:1,electronics:1,pharmacy:1,pawn:1,jewelry:1},CALLS=Object.assign({bank:1,barber:1,eyewear:1,gym:1,hospital:1},WANTS);
   const hour=()=>C.cityHour?C.cityHour():12,safe=(x,z,d)=>!C.npcMintSafe||C.npcMintSafe(x,z,d),unseen=p=>!C.leave||!C.leave.unseen||C.leave.unseen(p);
   // the town he stands in, or none
   const townAt=(x,z)=>{for(const T of C.walkTowns||[]){const R=T.rect;if(R&&x>R.minX-40&&x<R.maxX+40&&z>R.minZ-40&&z<R.maxZ+40)return T.id;}return -1;};
@@ -77,7 +77,7 @@
     // (it never stands where it is made, a street corner with traffic: it drives from its first moment. Far off nobody
     // needs a man at the wheel, a phone has no cabin for him there; crew() puts him in when there is one)
     const old=V.stack.splice(0);if(F.keepBoxes&&!VISIT)F.keepBoxes(old);else for(const b of old)if(b.parent)b.parent.remove(b);c._crewIn=true;      /* (what is in them, and at whose door they stay: city/nightgoods.js) */
-    Object.assign(V,{car:c,man:null,two:null,pair:VISIT&&H(V.n*5.1+j.z,j.x,0xa7)<.55,buys:VISIT&&/food|hardware|clothing|electronics|pharmacy|pawn/.test(j.lot.pick.shopKind)&&H(V.n*7.3+j.x,j.z,0xa8)<.6,job:j,town:i,phase:"go",why:"",t:0,trip:0,last:j.name,still:0,warned:false,ask:1.2,px:c.pos.x,pz:c.pos.z,trips:2+((H(j.x,V.n,0xa4)*3)|0)});F.streetDrive(c,V.town,{x:j.x,z:j.z,via:j.via},10,1.6);
+    Object.assign(V,{car:c,man:null,two:null,pair:VISIT&&H(V.n*5.1+j.z,j.x,0xa7)<.55,buys:VISIT&&/food|store|hardware|clothing|electronics|pharmacy|pawn/.test(j.lot.pick.shopKind)&&H(V.n*7.3+j.x,j.z,0xa8)<.6,job:j,town:i,phase:"go",why:"",t:0,trip:0,last:j.name,still:0,warned:false,ask:1.2,px:c.pos.x,pz:c.pos.z,trips:2+((H(j.x,V.n,0xa4)*3)|0)});F.streetDrive(c,V.town,{x:j.x,z:j.z,via:j.via},10,1.6);
   }
   const hire=(x,z)=>{const m=C.cityPostNpc(x,z,VISIT?{src:"a visitor",archetype:"resident",kind:"civilian",aggr:.15,wealth:.35+.4*H(V.n,x,0xa9)}:{src:"the van",job:"delivery driver",archetype:"laborer",kind:"civilian",outfit:"coveralls",aggr:.25,wealth:.3});if(m)m.controlled=true;return m;};
   // the man in the painted driver's place, once there is a cabin; or, if the van stopped where nobody sees it, beside it

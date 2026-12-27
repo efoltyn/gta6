@@ -1332,8 +1332,12 @@
       bench(pierX - 2.2, top, headZ1 + 4.8, Math.PI, 2.0);
       // two rods leaning on the head rail mark real fishing stations
       for (const rx of [pierX - headW / 2 + 1.2, pierX + headW / 2 - 2.0]) {
-        const rod = CBZ.itemAssetBaked && CBZ.itemAssetBaked(null, null, null, { kind: "fishrod", lod: 0.6 });
-        if (rod) { rod.position.set(rx, top + 0.37, headZ1 + 1.15); rod.rotation.x = -0.5; rod.castShadow = false; rod.userData.beach = "rod"; root.add(rod); }
+        // (butt on the deck, the blank over the rail, its tip out past it)
+        const rod = CBZ.itemAssetBaked && CBZ.itemAssetBaked("fishrod", null, null, { kind: "fishrod", lod: CBZ.isMobileDevice ? 0.3 : 0.7 });
+        if (rod) {
+          rod.position.set(rx + 0.55, top + 0.30, headZ1 + 1.01); rod.rotation.set(-0.9, Math.PI, 0); rod.castShadow = false;
+          rod.userData.beach = "rod"; root.add(rod);
+        }
         anglerSpots.push({ x: rx, z: headZ1 + 1.5, face: Math.PI, y: top });
         if (CBZ.fishSpotRegister) {
           CBZ.fishSpotRegister(rx, headZ1 + 1.5, {

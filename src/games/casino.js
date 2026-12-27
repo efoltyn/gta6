@@ -1132,7 +1132,8 @@
       carpet.rotation.x = -Math.PI / 2; carpet.position.y = ff - 0.005; carpet.receiveShadow = true; g.add(carpet);
     }
     if (venue.kind === "dev") ctx.light(0, 4.5, 0, 0xffca72, 1.1, 18);
-    const k = KIT ? KIT.create() : null;
+    const k = KIT ? KIT.create({ seen: true }) : null;       // (the colours are the ones meant, as on the city's other casino floors)
+    const seen = function (hex) { const c = new THREE.Color(hex); return c.convertSRGBToLinear(); };
     const printMat = new THREE.MeshLambertMaterial({ map: feltPrint(ctx), transparent: true, depthWrite: false });
     const printGeo = new THREE.PlaneGeometry(1.25, 0.49);
     const key = lot ? Math.round(lot.cx) + "_" + Math.round(lot.cz) : "dev";
@@ -1399,13 +1400,13 @@
               const grp = new THREE.Group();
               const G = D.leafGeometry ? D.leafGeometry(Lw, Hh, hf) : null;
               if (G) {
-                const woodMat = new THREE.MeshPhongMaterial({ color: 0x2c1b12, specular: 0x2a2018, shininess: 28 });
-                const goldMat = new THREE.MeshPhongMaterial({ color: TRIM, specular: 0xffe6a8, shininess: 72 });
+                const woodMat = new THREE.MeshPhongMaterial({ color: seen(0x3c2418), specular: 0x120c08, shininess: 28 });
+                const goldMat = new THREE.MeshPhongMaterial({ color: seen(TRIM), specular: 0x7a6a40, shininess: 72 });
                 const wm = new THREE.Mesh(G.wood, woodMat); wm.receiveShadow = true;
                 const bm = new THREE.Mesh(G.brass, goldMat); bm.receiveShadow = true;
                 grp.add(wm, bm);
               } else {
-                const slab = new THREE.Mesh(new THREE.BoxGeometry(Lw, Hh, 0.045), new THREE.MeshLambertMaterial({ color: DK }));
+                const slab = new THREE.Mesh(new THREE.BoxGeometry(Lw, Hh, 0.045), new THREE.MeshLambertMaterial({ color: seen(DK) }));
                 slab.position.set(Lw / 2, Hh / 2, 0);
                 grp.add(slab);
               }

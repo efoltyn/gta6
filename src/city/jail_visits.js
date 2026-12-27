@@ -122,9 +122,9 @@
     return r.visits>1?"Did you bring the bail money?":"Please get me out of here.";
   }
   const cost=r=>2500*(1+(r.charges||[]).length)+(r.status==="convicted"?7500:0);
-  function free(r,pardon){
+  function free(r,pardon,fee){                 // (fee: a bondsman puts up the rest, city/civic.js)
     if(!eligible(r)||!access(r).ok||pardon&&!pres())return false;
-    const price=pardon?0:cost(r);
+    const price=pardon?0:fee??cost(r);
     if((g.cash||0)<price)return false;
     if(!C.FRONTIER)U.endVisit(r.id);
     const done=U.release(r.id,{how:pardon?"pardoned":"bail",body:false});

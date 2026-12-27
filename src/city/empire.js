@@ -87,7 +87,7 @@
   function resaleOf(car, lot) {
     const m = modelOf(car);
     const owns = !!(lot && CBZ.cityOwnsLot && CBZ.cityOwnsLot(lot));
-    const v = (m.value || 0) * (owns ? RESALE_OWN : RESALE) * (1 + turfFrac() * 0.18) *
+    const v = (car.owned || !CBZ.carWorth ? m.value || 0 : CBZ.carWorth.street(m.value || 0)) * (owns ? RESALE_OWN : RESALE) * (1 + turfFrac() * 0.18) *
       demandMul(m.name) * conditionOf(car) * (car.owned ? 1 : HOT_FACTOR);
     return Math.max(1, Math.round(v));
   }

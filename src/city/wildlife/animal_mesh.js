@@ -269,8 +269,11 @@
     "}",
     "float wl = P.x > 0. ? ( P.z < 0. ? uLegs.x : uLegs.y ) : ( P.z < 0. ? uLegs.z : uLegs.w ); w = max( w, step( .02, wl ) * smoothstep( wl + .008, wl - .006, P.y + e * .35 + .02 * sin( P.x * 60. + P.z * 40. ) ) * step( P.y, .5 ) );",
     "if ( uMix.w > 0. ) { vec3 r = vec3( P.x, P.y, P.z * 1.3 ) + uSeed; float m = texture2D( tNoise, r.xy * .55 + r.z * .37 ).r * .6 + texture2D( tNoise, r.zy * .8 + r.x * .5 ).r * .4; w = max( w, uMix.w * smoothstep( .008, -.008, abs( 0. ) + .485 - m + ( n2.r - .5 ) * .03 ) ); }",
-    // a zebra
-    "if ( uMix2.y > 0. ) { float bodyS = P.x * 21. - ( P.y - .8 ) * 3. * sign( P.x ), hq = ( P.y * 24. + P.x * 9. ), nkS = ( P.x - P.y * .72 ) * 19. + P.y * 26. * .9, lg = P.y * 62.; float s = mix( bodyS, hq, smoothstep( -.16, -.30, P.x ) ); s = mix( s, ( P.x * .72 + P.y * .69 ) * 27., smoothstep( .28, .40, P.x ) ); s = mix( lg, s, smoothstep( .48, .60, P.y ) ); s = mix( s, ( t * 24. + a * 16. ), hd * smoothstep( -.02, .1, t ) ); s += ( n1.r - .5 ) * 5.; float bl = smoothstep( -.18, .18, sin( s ) + .1 ); bl *= smoothstep( -.9, -.55, up ) + step( P.y, .5 ); c = mix( c, cPoint, clamp( bl, 0., 1. ) ); }",
+    // a zebra: each part has its own run of stripes (upright on the ribs, swept round the quarters, across the neck, ringed on the legs, fine on the face); where two meet the bars fork
+    "if ( uMix2.y > 0. ) { float wb = ( n1.r - .5 ) * 2.6 + ( n2.r - .5 ) * .7; vec4 k = vec4( smoothstep( -.17, -.33, P.x ), smoothstep( .30, .43, P.x ), smoothstep( .63, .50, P.y ), hd * smoothstep( -.03, .06, t ) );",
+    "  float s = sin( P.x * 58. - ( P.y - .8 ) * 9. * clamp( P.x * 5., -1., 1. ) + wb ); s = mix( s, sin( P.y * 44. + P.x * 25. + wb ), k.x ); s = mix( s, sin( ( P.x * .56 + P.y * .83 ) * 62. + wb ), k.y ); s = mix( s, sin( P.y * 96. + wb * 1.3 ), k.z ); s = mix( s, sin( t * 58. + a * 30. * ( .5 - t ) + wb * .7 ), k.w );",
+    "  float bl = smoothstep( -.17, .17, s + .06 - .35 * k.z * smoothstep( .3, .5, P.y ) ) * max( smoothstep( -.92, -.6, up ), step( P.y, .5 ) );",
+    "  bl = max( bl, smoothstep( .018, .010, az ) * smoothstep( .5, .8, up ) * ( 1. - hd ) ); bl = max( bl, k.w * smoothstep( .80, .90, t ) ); c = mix( c, cPoint, clamp( bl, 0., 1. ) ); }",
     "c = mix( c, vec3( .54, .52, .48 ) * ( .88 + .18 * n1.r ) * ( .9 + .2 * hairN ), w );",
     // bare skin, pink under white; horn
     "vec3 sk = mix( cSkin * ( .8 + .5 * n2.a ), vec3( .47, .27, .22 ), w * hd ); float bare = M.b * ( vMark.x < .5 ? 1. : 0. );",

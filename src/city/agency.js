@@ -1747,7 +1747,7 @@
     if (mt.kind === "meet2") {
       for (let i = 0; i < 2; i++) {
         const fx = Math.sin(S.face), fz = Math.cos(S.face);
-        const q = spawn("Bureau man", S.x - fx * 5 + (i ? 1 : -1) * fz * 3.4, S.z - fz * 5 - (i ? 1 : -1) * fx * 3.4, { job: "close protection", armed: true, weapon: "SMG", aggr: 0.4, post: true, face: S.face, gender: "m" });
+        const q = spawn("Agent", S.x - fx * 5 + (i ? 1 : -1) * fz * 3.4, S.z - fz * 5 - (i ? 1 : -1) * fx * 3.4, { job: "close protection", armed: true, weapon: "SMG", aggr: 0.4, post: true, face: S.face, gender: "m" });
         if (q) mt.men.push(q);
       }
     }
@@ -2414,7 +2414,7 @@
     if (mt.voss) photograph("voss", mt.voss);
     for (let i = 0; i < 3; i++) {
       const ang = i * 2.1 + 0.4;
-      const q = spawn("Bureau man", e.x + Math.cos(ang) * 9, e.z + Math.sin(ang) * 9, { job: "close protection", armed: true, weapon: i === 0 ? "Rifle" : "SMG", aggr: 0.4, post: true, gender: "m" });
+      const q = spawn("Agent", e.x + Math.cos(ang) * 9, e.z + Math.sin(ang) * 9, { job: "close protection", armed: true, weapon: i === 0 ? "Rifle" : "SMG", aggr: 0.4, post: true, gender: "m" });
       if (q) mt.men.push(q);
     }
     RT.meet = mt;

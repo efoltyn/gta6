@@ -130,7 +130,7 @@
       m.userData.uLit = { value: lit ? 1 : 0 };
       m.userData.uWarm = { value: warm ? 1 : 0 };
       m.onBeforeCompile = function (sh, rd) { roomShader.call(m, sh, rd); };
-      m.customProgramCacheKey = function () { return "cityRoomWindow4"; };
+      m.customProgramCacheKey = function () { return "cityRoomWindow5"; };
       // (its opacity is the veil's, below: laid over the real room after every solid thing, still writing its depth)
       m.blending = THREE.CustomBlending; m.blendSrc = THREE.SrcAlphaFactor; m.blendDst = THREE.OneMinusSrcAlphaFactor;
       m.blendSrcAlpha = THREE.OneFactor; m.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
@@ -346,9 +346,10 @@
     if (opts.keep) KEEP[key + ":" + idx] = true; else delete KEEP[key + ":" + idx];
     /* A SHOP'S OWN ROOM (opts.room): { sill, over, deep, left, right, look }, metres from this pane's edges and middle to the
        floor, the ceiling, the back wall and the side walls of the room that is really there, so all the panes of a front look
-       into the same one; look 0..15 what sort of a shop. The rest of the windows have rooms from their place (roomColor). */
+       into the same one; look 0..15 what sort of a shop. The rest of the windows have rooms from their place (roomColor): a home's,
+       or with opts.office a floor of desks. */
     var ro = opts.room, ra = im.geometry.attributes.aRoom, rq = idx * 4;
-    ra.array[rq] = opts.clear ? 1 : 0; ra.array[rq + 1] = ro ? packRoomSize(ro) : 0; ra.array[rq + 2] = ro ? -Math.max(0.3, ro.left) : 0; ra.array[rq + 3] = ro ? Math.max(0.3, ro.right) : 0;
+    ra.array[rq] = opts.clear ? 1 : 0; ra.array[rq + 1] = ro ? packRoomSize(ro) : 0; ra.array[rq + 2] = ro ? -Math.max(0.3, ro.left) : opts.office ? 1 : 0; ra.array[rq + 3] = ro ? Math.max(0.3, ro.right) : 0;
     roomSent(ra, rq, 4);
     made.push([key, idx, ++SEQ, GEN, false]);           // layer, place, number, world, gone
     im.instanceMatrix.needsUpdate = true;
@@ -976,6 +977,7 @@
     "}",
   ].join("\n");
   var ROOM_FRAG_HEAD = [
+    "#define ROOM_ROWS " + (PHONE ? 1 : 3),
     "varying vec3 vRoomP;", "varying vec3 vRoomV;", "varying vec2 vRoomS;", "varying vec4 vRoomH;", "varying vec3 vRoomW;", "varying float vRoomLamp;",
     "uniform float uGlow;", "uniform float uLit;", "uniform float uWarm;", "uniform vec3 uGlowEye;", "uniform float uGlowMaxDist;", "uniform vec2 uVeil;", "varying vec4 vRoomT;", "varying vec3 vRoomU;",
     // ray vs axis-aligned box, entering from outside: t of the near face (or -1)
@@ -997,10 +999,11 @@
     "  r.z = min(r.z, -1e-3);",                              // always into the room
     "  r.x = abs(r.x) < 1e-4 ? 1e-4 : r.x; r.y = abs(r.y) < 1e-4 ? 1e-4 : r.y;",
     // the room: wider than its window, floor under the sill, ceiling over the head
-    "  float hw = max(W * 0.5 + 0.9 + h.x * 1.2, 1.7);",
+    "  bool office = vRoomT.z > 0.5;",
+    "  float hw = office ? W * 0.5 + 3.5 + h.x * 3.0 : max(W * 0.5 + 0.9 + h.x * 1.2, 1.7);",
     "  float sill = clamp(3.1 - H - 0.3, 0.05, 1.0);",
     "  float fy = -H * 0.5 - sill, cy = H * 0.5 + 0.3;",
-    "  float D = 4.0 + h.y * 3.5;",
+    "  float D = office ? 7.5 + h.y * 4.0 : 4.0 + h.y * 3.5;",
     "  float cx = (h.w - 0.5) * 0.8;",                        // the room is not centred on every window
     "  float lx = -hw + cx, rx = hw + cx;",
     "  vec3 ir = 1.0 / r;",
@@ -1012,34 +1015,68 @@
     "  int face = t == tz ? 0 : (t == ty ? (r.y > 0.0 ? 1 : 2) : 3);",   // 0 back, 1 ceiling, 2 floor, 3 side
     // palettes (linear): walls, floors
     "  vec3 wallA = mix(vec3(0.62, 0.60, 0.56), vec3(0.55, 0.58, 0.60), step(0.5, h.z));",
-    "  wallA = mix(wallA, vec3(0.60, 0.52, 0.42), step(0.82, h.z));",
-    "  vec3 flr = mix(vec3(0.28, 0.17, 0.09), vec3(0.32, 0.31, 0.30), step(0.45, fract(h.z * 7.0)));",
-    "  flr = mix(flr, vec3(0.18, 0.20, 0.25), step(0.8, fract(h.z * 7.0)));",
-    "  vec3 alb; vec3 n;",
+    "  if (! office) wallA = mix(wallA, h.w < 0.5 ? vec3(0.60, 0.52, 0.42) : vec3(0.42, 0.48, 0.44), step(0.7, h.z));",
+    "  float fz = fract(h.z * 7.0);",
+    "  vec3 flr = office ? mix(vec3(0.17, 0.18, 0.20), vec3(0.25, 0.24, 0.22), step(0.5, fz)) : mix(vec3(0.28, 0.17, 0.09), vec3(0.32, 0.30, 0.27), step(0.6, fz));",
+    "  vec3 alb, n, self = vec3(0.0); bool fitting = false;",
     "  if (face == 0) { alb = wallA * 0.92; n = vec3(0.0, 0.0, 1.0); }",
     "  else if (face == 1) { alb = vec3(0.78, 0.77, 0.74); n = vec3(0.0, -1.0, 0.0); }",
-    "  else if (face == 2) { alb = flr; n = vec3(0.0, 1.0, 0.0); }",
+    "  else if (face == 2) { alb = flr * (0.9 + 0.1 * step(0.5, fract(p.x * (! office && fz < 0.6 ? 5.0 : 1.6)))); n = vec3(0.0, 1.0, 0.0); }",
     "  else { alb = wallA; n = vec3(-sign(r.x), 0.0, 0.0); }",
-    // floor boards / tiles: a faint grain along the depth
-    "  if (face == 2) alb *= 0.9 + 0.1 * step(0.5, fract(p.x * (fract(h.z * 7.0) < 0.45 ? 5.0 : 1.6)));",
-    // skirting and a door or a picture on the back wall
     "  if (face != 1 && p.y < fy + 0.09) alb = vec3(0.70, 0.69, 0.66);",
+    // a door in its frame on the back wall, or a picture in one
     "  if (face == 0) {",
-    "    float dx = lx + 0.5 + h.w * (rx - lx - 1.9);",
-    "    if (h.x > 0.45 && p.x > dx && p.x < dx + 0.9 && p.y < fy + 2.05) alb = mix(vec3(0.30, 0.20, 0.12), vec3(0.75, 0.74, 0.70), step(0.7, h.x));",
-    "    else if (h.x <= 0.45 && abs(p.x - cx) < 0.45 && abs(p.y - (fy + 1.55)) < 0.32) alb = vec3(0.12, 0.13, 0.15) + 0.25 * vec3(h.y, h.w, h.z);",
+    "    float dx = lx + 0.95 + h.w * (rx - lx - 1.9), q = abs(p.x - dx), hy = p.y - fy;",
+    "    if (h.x > 0.45 && q < 0.53 && hy < 2.13) { alb = q > 0.45 || hy > 2.05 ? vec3(0.72, 0.71, 0.68) : mix(vec3(0.30, 0.20, 0.12), vec3(0.68, 0.67, 0.63), step(0.7, h.x));",
+    "      vec2 g = vec2(abs(q - 0.22), abs(hy > 1.05 ? hy - 1.5 : hy - 0.55)); if (q < 0.45 && g.x < 0.15 && g.y < 0.36) alb *= g.x > 0.13 || g.y > 0.34 ? 0.6 : 0.9; }",
+    "    else if (h.x <= 0.45) { vec2 g = vec2(abs(p.x - cx), abs(hy - 1.6)); if (g.x < 0.50 && g.y < 0.36) alb = g.x > 0.45 || g.y > 0.31 ? vec3(0.10, 0.08, 0.06) : mix(vec3(0.62), 0.15 + 0.4 * vec3(h.y, h.w, h.z), step(0.12, g.x + 0.3 * sin(hy * 9.0 + h.y * 6.0) * g.y)); }",
     "  }",
-    // ceiling fitting
-    "  float lampZ = -D * 0.45;",
-    "  bool fitting = face == 1 && abs(p.x - cx) < 0.6 && abs(p.z - lampZ) < 0.3;",
-    // one piece of furniture: a desk, a sofa on the back wall, or a tall unit on a side
-    "  float kind = fract(h.y * 11.0);",
-    "  vec3 blo, bhi, fcol;",
-    "  if (kind < 0.4) { float bx = cx + (h.w - 0.5) * (hw - 1.0); blo = vec3(bx - 0.75, fy, -D * 0.55 - 0.4); bhi = vec3(bx + 0.75, fy + 0.75, -D * 0.55 + 0.4); fcol = vec3(0.24, 0.16, 0.10); }",
-    "  else if (kind < 0.75) { blo = vec3(cx - 1.1, fy, -D); bhi = vec3(cx + 1.1, fy + 0.85, -D + 0.85); fcol = mix(vec3(0.20, 0.22, 0.26), vec3(0.35, 0.26, 0.20), h.w); }",
-    "  else { float sx2 = h.x > 0.5 ? rx - 0.45 : lx; blo = vec3(sx2, fy, -D * 0.7); bhi = vec3(sx2 + 0.45, fy + 1.9, -D * 0.7 + 1.0); fcol = vec3(0.45, 0.42, 0.38); }",
-    "  vec3 bn; float tb = roomBox(o, r, blo, bhi, bn);",
-    "  if (tb > 0.0 && tb < t) { t = tb; p = o + r * t; n = bn; alb = fcol * (bn.y > 0.5 ? 1.15 : 0.85); fitting = false; face = 4; }",
+    "  if (office) {",
+    /* A FLOOR OF DESKS: rows of them across the room, each a front, a top with paper on it, the back of a screen and a chair;
+       tiles in the ceiling, and a light in every fourth */
+    "    vec2 c4 = fract(vec2((p.x - cx) / 2.4 + 0.5, p.z / 2.4));",
+    "    if (face == 1) { fitting = abs(c4.x - 0.5) < 0.13 && abs(c4.y - 0.5) < 0.25; vec2 g = fract(vec2((p.x - cx) / 0.6, p.z / 0.6)); if (g.x < 0.05 || g.y < 0.05) alb *= 0.8; }",
+    "    if (face == 2 && p.z < -1.7) { float d1 = mod(-p.z - 1.7, 2.7); alb *= 1.0 - 0.5 * smoothstep(-0.1, 0.15, d1) * smoothstep(1.5, 0.9, d1); }",
+    "    for (int i = 0; i < ROOM_ROWS; i++) {",
+    "      float zi = -1.7 - 2.7 * float(i), k = h.w * 3.0 + 0.37 * float(i); if (zi < -D + 1.4) break;",
+    "      vec3 q = o + r * ((zi - 1.15) * ir.z); float hy = q.y - fy, u = (q.x - cx) / 1.7 + k, f = abs(fract(u) - 0.45), tq = (zi - 1.15) * ir.z;",
+    "      bool in1 = abs(q.x - cx) < hw - 0.5;",
+    "      if (tq < t && in1 && f < 0.14 && hy > 0.42 && hy < 1.02 && fract(sin(floor(u) * 78.2 + h.z * 9.0) * 43.7) > 0.25) { t = tq; p = q; n = vec3(0.0, 0.0, 1.0); alb = vec3(0.07, 0.075, 0.085) * (0.7 + hy * 0.6); face = 4; fitting = false; }",
+    "      tq = (fy + 0.74 - o.y) * ir.y; q = o + r * tq; u = (q.x - cx) / 1.7 + k; f = fract(u);",
+    "      if (tq > 0.0 && tq < t && abs(q.x - cx) < hw - 0.5 && q.z < zi && q.z > zi - 0.8 && f < 0.90) { t = tq; p = q; n = vec3(0.0, 1.0, 0.0); alb = vec3(0.46, 0.40, 0.32); if (abs(f - 0.72) < 0.07 && abs(q.z - zi + 0.45) < 0.14 || abs(f - 0.13) < 0.05 && abs(q.z - zi + 0.3) < 0.12) alb = vec3(0.80); face = 4; fitting = false; }",
+    "      tq = zi * ir.z; q = o + r * tq; hy = q.y - fy; u = (q.x - cx) / 1.7 + k; f = fract(u);",
+    "      if (tq < t && abs(q.x - cx) < hw - 0.5) {",
+    "        bool front = hy < 0.74 && hy > 0.10 && f < 0.90, scr = hy > 0.84 && hy < 1.18 && abs(f - 0.45) < 0.17 || hy >= 0.74 && hy <= 0.84 && abs(f - 0.45) < 0.025;",
+    "        if (front || scr) { t = tq; p = q; n = vec3(0.0, 0.0, 1.0); alb = front ? vec3(0.36, 0.35, 0.33) * (hy > 0.70 ? 0.7 : 0.75 + 0.35 * hy) : vec3(0.05); face = 4; fitting = false; }",
+    "      }",
+    "    }",
+    "  } else {",
+    // A HOME: a sofa with its cushions under the picture and a lamp beside it; or a table and chairs under a pendant; or shelves of books
+    "    float kind = fract(h.y * 11.0); vec3 cloth = mix(mix(vec3(0.16, 0.20, 0.26), vec3(0.34, 0.24, 0.17), step(0.4, h.w)), vec3(0.20, 0.27, 0.20), step(0.75, h.w)), bn; float tb;",
+    "    fitting = face == 1 && length(p.xz - vec2(cx, -D * 0.45)) < 0.24;",
+    "    if (kind < 0.7) {",
+    "      float sx = cx + (h.x - 0.5) * 0.6;",
+    "      if (face == 2) alb *= mix(1.0, 0.55, smoothstep(0.35, 0.0, max(abs(p.x - sx) - 1.1, p.z + D - 1.0)));",
+    "      if (face == 2 && abs(p.x - sx) < 1.3 && abs(p.z + D - 2.0) < 0.75) alb = mix(vec3(0.40, 0.34, 0.27), cloth * 1.3, step(0.12, min(1.3 - abs(p.x - sx), 0.75 - abs(p.z + D - 2.0))));",
+    "      tb = roomBox(o, r, vec3(sx - 1.05, fy + 0.06, -D), vec3(sx + 1.05, fy + 0.84, -D + 0.30), bn);",
+    "      if (tb > 0.0 && tb < t) { t = tb; p = o + r * t; n = bn; float f = abs(fract((p.x - sx) / 0.86 + 0.5) - 0.5); alb = cloth * (bn.z > 0.5 ? 1.0 - 0.5 * smoothstep(0.46, 0.5, f) : 1.15); if (bn.z > 0.5 && abs(abs(p.x - sx) - 0.66) < 0.19 && p.y - fy > 0.42 && p.y - fy < 0.76) alb = 0.25 + 0.35 * h.zyx; face = 4; fitting = false; }",
+    "      tb = roomBox(o, r, vec3(sx - 0.87, fy + 0.10, -D), vec3(sx + 0.87, fy + 0.43, -D + 0.92), bn);",
+    "      if (tb > 0.0 && tb < t) { t = tb; p = o + r * t; n = bn; float f = abs(fract((p.x - sx) / 0.86 + 0.5) - 0.5); alb = cloth * (1.0 - 0.45 * smoothstep(0.46, 0.5, f)) * (bn.y > 0.5 ? 1.2 : 0.65 + 0.7 * (p.y - fy)); face = 4; fitting = false; }",
+    "      for (int i = 0; i < 2; i++) { float ax = sx + (i == 0 ? -0.96 : 0.96); tb = roomBox(o, r, vec3(ax - 0.10, fy + 0.04, -D), vec3(ax + 0.10, fy + 0.62, -D + 0.94), bn);",
+    "        if (tb > 0.0 && tb < t) { t = tb; p = o + r * t; n = bn; alb = cloth * (bn.y > 0.5 ? 1.25 : 0.65 + 0.5 * (p.y - fy)); face = 4; fitting = false; } }",
+    "      vec3 q = o + r * ((-D + 0.45) * ir.z); vec2 g = vec2(abs(q.x - sx - 1.42), q.y - fy); float tq = (-D + 0.45) * ir.z;",
+    "      if (tq < t && (g.x < 0.012 && g.y < 1.4 || g.y > 1.32 && g.y < 1.60 && g.x < 0.21 - 0.22 * (g.y - 1.32))) { t = tq; p = q; n = vec3(0.0, 0.0, 1.0); alb = g.y > 1.32 ? vec3(0.72, 0.64, 0.50) : vec3(0.06); if (g.y > 1.32) self = vec3(1.0, 0.68, 0.36) * 1.3 * lampOn * uGlow; face = 4; fitting = false; }",
+    "    } else {",
+    "      float sx = h.x > 0.5 ? rx - 0.36 : lx, tx1 = cx + (h.w - 0.5) * 0.8, tz1 = -D * 0.52;",
+    "      tb = roomBox(o, r, vec3(sx, fy, -D * 0.78), vec3(sx + 0.36, fy + 2.0, -D * 0.78 + 1.7), bn);",
+    "      if (tb > 0.0 && tb < t) { t = tb; p = o + r * t; n = bn; float hy = p.y - fy, up = fract(hy / 0.33), b = floor(hy / 0.33), i = floor(p.z / 0.045), k = fract(sin(i * 12.9 + b * 78.2) * 437.5); alb = abs(bn.x) > 0.5 ? (up < 0.08 ? vec3(0.30, 0.21, 0.13) : up > 0.62 + 0.25 * k || k < 0.1 ? vec3(0.09, 0.07, 0.05) : mix(vec3(0.40, 0.16, 0.12), vec3(0.18, 0.26, 0.34), fract(k * 7.0)) * (0.6 + 0.7 * fract(k * 3.0))) : vec3(0.30, 0.21, 0.13); face = 4; fitting = false; }",
+    "      if (face == 2) alb *= mix(1.0, 0.6, smoothstep(1.2, 0.7, length((p.xz - vec2(tx1, tz1)) * vec2(0.8, 1.2))));",
+    "      for (int i = 0; i < 2; i++) { float ax = tx1 + (i == 0 ? -0.36 : 0.36); tb = roomBox(o, r, vec3(ax - 0.21, fy + 0.42, tz1 + 0.50), vec3(ax + 0.21, fy + 0.92, tz1 + 0.54), bn);",
+    "        if (tb > 0.0 && tb < t) { t = tb; p = o + r * t; n = bn; alb = vec3(0.26, 0.17, 0.10) * (abs(fract((p.x - ax) / 0.10) - 0.5) < 0.28 ? 1.0 : 0.45); face = 4; fitting = false; } }",
+    "      tb = roomBox(o, r, vec3(tx1 - 0.75, fy + 0.70, tz1 - 0.42), vec3(tx1 + 0.75, fy + 0.75, tz1 + 0.42), bn);",
+    "      if (tb > 0.0 && tb < t) { t = tb; p = o + r * t; n = bn; alb = vec3(0.36, 0.24, 0.14) * (bn.y > 0.5 ? 1.2 : 0.7); if (bn.y > 0.5 && length(p.xz - vec2(tx1, tz1)) < 0.14) alb = vec3(0.55, 0.50, 0.42); face = 4; fitting = false; }",
+    "    }",
+    "  }",
     // corner shadow (ambient occlusion at the room's edges)
     "  float e = min(min(p.x - lx, rx - p.x), min(min(p.y - fy, cy - p.y), p.z + D));",
     "  if (face == 0) e = min(min(p.x - lx, rx - p.x), min(p.y - fy, cy - p.y));",
@@ -1049,33 +1086,41 @@
     // DAY: light through the window, strongest by the glass, gone with depth;
     // the ceiling only sees the bounce off the floor
     "  float depth = -p.z;",
-    "  float day = 0.10 + 0.55 * exp(-depth * 0.42);",
+    "  float day = 0.06 + 0.40 * exp(-depth * 0.50);",
     "  if (face == 1) day *= 0.55;",
     "  if (face == 2 || (face == 4 && n.y > 0.5)) day *= 1.25;",
     // NIGHT: the ceiling fitting, inverse-square
-    "  vec3 lp = vec3(cx, cy - 0.05, lampZ);",
+    "  vec3 lp = vec3(cx, cy - 0.05, -D * 0.45);",
     "  vec3 dl = lp - p; float d2 = dot(dl, dl);",
     "  float lam = max(dot(n, dl * inversesqrt(max(d2, 1e-4))), 0.0);",
     "  if (face == 1) lam = 0.35;",
-    "  float lamp = (2.2 * lam + 0.25) / (1.0 + d2 * 0.35);",
+    "  float lamp = office ? (n.y > 0.5 ? 0.70 : n.y < -0.5 ? 0.34 : 0.50) : (2.2 * lam + 0.25) / (1.0 + d2 * 0.35);",      // (an office is lit all over)
     "  vec3 lampCol = mix(vec3(0.85, 0.92, 1.0), vec3(1.0, 0.78, 0.50), uWarm);",
     "  vec3 col = alb * ao * (day * (1.0 - uGlow) * vec3(1.0, 0.99, 0.97) + lamp * lampOn * uGlow * lampCol + 0.012);",
-    "  if (fitting) col = mix(vec3(0.55), lampCol * 3.0, lampOn * uGlow);",
+    "  if (fitting) col = mix(vec3(office ? 0.30 : 0.45), lampCol * (office ? 1.7 : 3.0), max(lampOn * uGlow, office ? 0.35 * lampOn : 0.0));",
+    "  col += self * 0.6;",
+    // CURTAINS at a home's window, drawn back to its sides: folds in the window's own plane
+    "  if (! office && h.w <= 0.62 && h.z > 0.25) {",
+    "    float dr = W * (0.10 + 0.13 * fract(h.w * 17.0)), q = W * 0.5 - abs(vRoomP.x) + 0.02 * sin(vRoomP.y * 3.0 + h.x * 6.0);",
+    "    if (q < dr) { vec3 cc = h.x < 0.4 ? vec3(0.70, 0.67, 0.60) : h.x < 0.7 ? vec3(0.42, 0.40, 0.36) : 0.22 + 0.30 * h.yzw; col = cc * (0.62 + 0.38 * sin(vRoomP.x * 52.0 + 1.5 * sin(vRoomP.x * 17.0))) * (0.36 * (1.0 - uGlow) + lampOn * uGlow * 0.42 * lampCol + 0.015); }",
+    "  }",
     // BLINDS on some windows, drawn down part way: slats in the window plane
     "  if (h.w > 0.62) {",
     "    float bl = H * 0.5 - H * (0.12 + 0.6 * fract(h.w * 13.0));",
     "    if (vRoomP.y > bl) {",
     "      float sl = 0.82 + 0.18 * smoothstep(0.35, 0.5, fract(vRoomP.y / 0.05));",
-    "      vec3 bc = vec3(0.70, 0.69, 0.66) * sl;",
-    "      col = bc * (0.45 * (1.0 - uGlow) + lampOn * uGlow * 0.55 * lampCol + 0.015);",
+    "      vec3 bc = (h.x < 0.55 ? vec3(0.68, 0.67, 0.63) : h.x < 0.8 ? vec3(0.60, 0.52, 0.40) : vec3(0.30, 0.31, 0.33)) * sl;",
+    "      col = bc * (0.38 * (1.0 - uGlow) + lampOn * uGlow * 0.55 * lampCol + 0.015);",
     "    }",
     "  }",
     "  return col;",
     "}",
     /* A SHOP, looked into from the street: the real room's box, a tiled or a boarded floor, a counter before the back wall,
-       rows of ceiling lights that are on while it is open, by day as well. By its look (0..15, cityInteriorGlowLook): under 10
-       boards of goods along the walls and stands down the middle; 10 to 12 a bar or a place to eat, bottles behind a long
-       counter and seats down both sides; from 13 a desk and a row of chairs. */
+       rows of ceiling lights that are on while it is open, by day as well. By its look (0..15, cityInteriorGlowLook): under 9
+       boards of goods along the walls and stands down the middle; 9 glass cases with a lamp in each; 10 to 12 a bar or a place
+       to eat, bottles behind a long counter and seats down both sides; 13 a desk and a row of chairs; 14 a shop to let,
+       an old counter on a dirty floor; 15 the hall of a
+       tower or a hotel, a stone floor, a desk before a timber wall, the lifts. */
     "vec3 goods(vec2 q, float row, float s) {",               // q: along the wall, height over the floor; one board every 0.42 m
     // (one sort of a thing stands beside its like for half a metre or more: a shelf is stretches of colour, not confetti)
     "  float b = floor(q.y / row), run = 0.55 + 0.5 * fract(b * 0.618 + s), k = floor(q.x / run + b * 0.37), i = floor(q.x / 0.13);",
@@ -1092,42 +1137,59 @@
     "  vec3 ir = 1.0 / r;",
     "  float tx = ((r.x > 0.0 ? rx : lx) - o.x) * ir.x, ty = ((r.y > 0.0 ? cy : fy) - o.y) * ir.y, tz = (-D - o.z) * ir.z;",
     "  float t = min(min(tx, ty), tz);",
-    "  vec3 p = o + r * t, n, alb;",
+    "  vec3 p = o + r * t, n, alb, self = vec3(0.0);",
     "  float h = p.y - fy, mid = (lx + rx) * 0.5, wide = rx - lx;",
-    "  bool lampHere = false, eats = s > 0.625 && s < 0.8125, desk = s >= 0.8125;",
-    "  float cw = min(eats ? 3.4 : 1.9, wide * 0.3), cx = mid + (s2 - 0.5) * wide * 0.3;",
-    "  vec3 wall = eats ? mix(vec3(0.66, 0.55, 0.42), vec3(0.62, 0.60, 0.54), step(0.5, s2)) : mix(vec3(0.66, 0.64, 0.60), vec3(0.56, 0.61, 0.61), step(0.5, s2));",
+    "  bool lampHere = false, cases = s > 0.5625 && s < 0.625, eats = s > 0.625 && s < 0.8125, hall = s > 0.9375, toLet = s > 0.875 && s < 0.9375, desk = s >= 0.8125 && s < 0.875, bare = desk || hall || toLet;",
+    "  float cw = min(eats ? 3.4 : hall ? 1.5 : 1.9, wide * 0.3), cx = hall ? mid : mid + (s2 - 0.5) * wide * 0.3;",
+    "  vec3 wall = eats ? mix(vec3(0.66, 0.55, 0.42), vec3(0.62, 0.60, 0.54), step(0.5, s2)) : hall ? vec3(0.60, 0.57, 0.51) : mix(vec3(0.66, 0.64, 0.60), vec3(0.56, 0.61, 0.61), step(0.5, s2));",
     "  if (t == ty && r.y > 0.0) {",
     "    n = vec3(0.0, -1.0, 0.0); alb = vec3(0.62, 0.62, 0.60);",
-    "    vec2 g = fract(vec2(p.x / 2.4, p.z / 2.7)); lampHere = g.x > 0.3 && g.x < 0.8 && g.y > 0.35 && g.y < 0.6;",
+    "    vec2 g = fract(vec2(p.x / 2.4, p.z / 2.7)); lampHere = hall ? length(g - 0.5) < 0.07 : g.x > 0.3 && g.x < 0.8 && g.y > 0.35 && g.y < 0.6;",
     "  } else if (t == ty) {",
-    "    n = vec3(0.0, 1.0, 0.0); vec2 g = fract(p.xz / 0.6);",
-    "    alb = s3 < 0.45 || eats ? vec3(0.27, 0.17, 0.10) * (0.85 + 0.3 * step(0.5, fract(p.x * 3.1))) : vec3(0.44, 0.43, 0.41) * (g.x < 0.03 || g.y < 0.03 ? 0.75 : 1.0);",
+    "    n = vec3(0.0, 1.0, 0.0); vec2 g = fract(p.xz / (hall ? 1.2 : 0.6));",
+    "    alb = (s3 < 0.45 || eats) && ! hall ? vec3(0.27, 0.17, 0.10) * (0.85 + 0.3 * step(0.5, fract(p.x * 3.1))) : vec3(0.44, 0.43, 0.41) * (g.x < 0.03 || g.y < 0.03 ? 0.75 : 1.0);",
+    // (a hall's stone is polished: the lamps and the wall stand in it on their heads)
+    "    if (hall) { vec3 q = p + vec3(r.x, -r.y, r.z) * ((-D - p.z) * ir.z); float m = q.y - fy; alb = mix(alb, m < 2.4 && abs(q.x - mid) < 2.3 ? vec3(0.30, 0.20, 0.12) : wall, 0.35 * smoothstep(0.75, 0.1, abs(r.y))); }",
     "  } else {",
     "    bool back = t == tz; n = back ? vec3(0.0, 0.0, 1.0) : vec3(-sign(r.x), 0.0, 0.0);",
-    "    alb = h > 2.15 || h < 0.12 || desk || (back ? eats && abs(p.x - cx) > cw : eats || p.z > -1.3) ? wall : goods(vec2(back ? p.x : p.z, h - 0.12), 0.42, s);",
+    "    alb = h > 2.15 || h < 0.12 || bare || (back ? eats && abs(p.x - cx) > cw : eats || p.z > -1.3) ? wall : cases ? (h < 0.9 ? wall * 0.55 : goods(vec2(back ? p.x : p.z, h - 0.12), 0.62, s) * 1.25) : goods(vec2(back ? p.x : p.z, h - 0.12), 0.42, s);",
     // (a dado below, and a board or a picture every few metres above it)
     "    if ((eats || desk) && h < 1.0) alb *= 0.72;",
-    "    if ((eats || desk) && h > 1.35 && h < 1.95 && (back ? abs(p.x - cx) > cw : true) && fract((back ? p.x : p.z) / 2.7 + s2) < 0.3) alb = mix(vec3(0.14, 0.12, 0.10), vec3(0.34, 0.36, 0.38), s3);",
+    "    if ((eats || desk) && h > 1.35 && h < 1.95 && (back ? abs(p.x - cx) > cw : true) && fract((back ? p.x : p.z) / 2.7 + s2) < 0.3) { vec2 g = vec2(abs(fract((back ? p.x : p.z) / 2.7 + s2) - 0.15) * 2.7, abs(h - 1.65)); alb = g.x > 0.375 || g.y > 0.27 ? vec3(0.10, 0.08, 0.06) : g.x > 0.29 || g.y > 0.19 ? vec3(0.62, 0.60, 0.55) : mix(vec3(0.16, 0.22, 0.24), vec3(0.42, 0.34, 0.22), smoothstep(-0.10, 0.10, h - 1.62 + 0.05 * sin(g.x * 14.0))); }",
+    // A HALL: timber slats behind the desk under a line of light, a pair of lifts either side of them, stone round the rest
+    "    if (hall && back) { float q = abs(p.x - mid);",
+    "      if (q < 2.3 && h < 2.5) { alb = vec3(0.34, 0.21, 0.12) * (fract(p.x / 0.11) < 0.3 ? 0.35 : 1.0) * (0.8 + 0.4 * fract(sin(floor(p.x / 0.11) * 12.9) * 43.7)); if (h > 2.44) self = vec3(1.0, 0.82, 0.58) * 0.8 * lampOn; }",
+    "      else { float g = abs(abs(q - 3.7) - 0.0); if (g < 0.72 && h < 2.32) alb = g > 0.62 || h > 2.22 ? vec3(0.14, 0.14, 0.15) : vec3(0.48, 0.48, 0.47) * (g < 0.012 ? 0.3 : 0.75 + 0.35 * g + 0.10 * sin(p.x * 60.0)); else if (abs(q - 6.7) < 1.05 && abs(h - 1.62) < 0.68) { vec2 k = vec2((p.x - mid - sign(p.x - mid) * 6.7), h - 1.62); alb = max(abs(k.x) / 1.05, abs(k.y) / 0.68) > 0.95 ? vec3(0.09, 0.08, 0.07) : mix(mix(vec3(0.58, 0.52, 0.42), vec3(0.20, 0.30, 0.34), smoothstep(-0.25, 0.25, k.y + 0.22 * sin(k.x * 3.1 + s2 * 6.0))), vec3(0.60, 0.26, 0.12), smoothstep(0.05, 0.0, length(k - vec2(0.35, 0.18)) - 0.17)); } else if (abs(q - 4.6) < 0.05 && abs(h - 1.1) < 0.09) self = vec3(0.9, 0.35, 0.12) * lampOn; } }",
+    "    if (hall && ! back && h > 0.12) alb *= fract(p.z / 1.2) < 0.012 || fract(h / 0.8) < 0.016 ? 0.6 : 0.92 + 0.14 * fract(sin(floor(p.z / 1.2) * 7.1 + floor(h / 0.8) * 3.3) * 43.7);",
     "  }",
     "  vec3 bn; float tb;",
-    "  tb = roomBox(o, r, vec3(cx - cw, fy, -D + 1.1), vec3(cx + cw, fy + 1.02, -D + 1.75), bn);",
-    "  if (tb > 0.0 && tb < t) { t = tb; p = o + r * t; n = bn; lampHere = false; alb = bn.y > 0.5 ? vec3(0.42, 0.40, 0.36) : mix(vec3(0.20, 0.13, 0.08), vec3(0.24, 0.26, 0.28), step(0.5, s3)); }",
-    "  if (D > 6.0) for (int i = 0; i < 2; i++) {",
-    "    float gx = mid + (i == 0 ? -1.0 : 1.0) * wide * (eats || desk ? 0.5 : 0.19), gh = eats ? 0.92 : desk ? 0.5 : 1.36, gw = eats ? 0.9 : desk ? 0.55 : 0.4;",
-    "    tb = roomBox(o, r, vec3(gx - gw, fy, -D + 3.4), vec3(gx + gw, fy + gh, -2.1), bn);",
+    "  float cd = hall ? 1.9 : 1.1; if (n.y > 0.5) alb *= mix(1.0, 0.55, smoothstep(0.3, 0.0, max(abs(p.x - cx) - cw, abs(p.z + D - cd - 0.32) - 0.32)));",      // (what stands on it shades the floor)
+    "  tb = roomBox(o, r, vec3(cx - cw, fy, -D + cd), vec3(cx + cw, fy + 1.02, -D + cd + 0.65), bn);",
+    "  if (tb > 0.0 && tb < t) {",
+    "    t = tb; p = o + r * t; n = bn; lampHere = false; h = p.y - fy; self = vec3(0.0);",
+    "    alb = bn.y > 0.5 ? vec3(0.42, 0.40, 0.36) : (hall ? vec3(0.40, 0.38, 0.35) : mix(vec3(0.20, 0.13, 0.08), vec3(0.24, 0.26, 0.28), step(0.5, s3))) * (fract((p.x - cx) / 0.62) < 0.03 || h < 0.10 ? 0.5 : 0.8 + 0.3 * h);",
+    "  }",
+    // the till on the counter, a screen on the desk
+    "  { float tq = (-D + cd + 0.3) * ir.z; vec3 q = o + r * tq; vec2 g = vec2(abs(q.x - cx - cw * 0.45), q.y - fy - 1.02); if (! toLet && tq < t && g.y > 0.0 && (g.y > 0.08 && g.y < 0.38 && g.x < 0.24 || g.y <= 0.08 && g.x < 0.05)) { t = tq; p = q; n = vec3(0.0, 0.0, 1.0); alb = vec3(0.05); lampHere = false; self = vec3(0.0); } }",
+    "  if (toLet) alb *= 0.62; else if (D > 6.0) for (int i = 0; i < 2; i++) {",
+    "    float gx = mid + (i == 0 ? -1.0 : 1.0) * wide * (hall ? 0.27 : eats || desk ? 0.5 : 0.19), gh = cases ? 1.05 : eats ? 0.92 : bare ? 0.44 : 1.36, gw = cases ? 0.34 : eats ? 0.9 : bare ? 0.55 : 0.4;",
+    "    float z0 = hall ? max(-4.6, -D + 3.4) : -D + 3.4;",
+    "    if (n.y > 0.5 && p.y < fy + 0.01) alb *= mix(1.0, 0.5, smoothstep(0.35, 0.0, max(abs(p.x - gx) - gw, max(z0 - p.z, p.z + 2.1))));",
+    "    tb = roomBox(o, r, vec3(gx - gw, fy, z0), vec3(gx + gw, fy + gh, -2.1), bn);",
     "    if (tb > 0.0 && tb < t) {",
-    "      t = tb; p = o + r * t; n = bn; lampHere = false; h = p.y - fy;",
-    "      alb = eats || desk ? mix(vec3(0.24, 0.09, 0.07), vec3(0.13, 0.17, 0.20), step(0.5, s2)) * (bn.y > 0.5 ? 1.2 : 0.9) : bn.y > 0.5 ? vec3(0.36, 0.35, 0.33) : goods(vec2(abs(bn.x) > 0.5 ? p.z : p.x, h), 0.44, s2);",
+    "      t = tb; p = o + r * t; n = bn; lampHere = false; h = p.y - fy; self = vec3(0.0); float u = abs(bn.x) > 0.5 ? p.z : p.x;",
+    "      if (cases) { alb = bn.y < 0.5 && h < 0.62 ? mix(vec3(0.20, 0.13, 0.08), vec3(0.50), step(0.5, s3)) * (0.7 + 0.5 * h) : bn.y < 0.5 && (h > 1.02 || h < 0.65 || fract(u / 1.5) < 0.02) ? vec3(0.55) : 0.10 + 0.9 * goods(vec2(u * 2.6, bn.y > 0.5 ? (p.x - gx) * 2.0 + 0.8 : h - 0.62), 0.40, s2); if (h > 0.62) self = alb * 0.7 * lampOn; }",      // glass cases, a lamp in each
+    "      else if (eats || bare) { float f = fract(u / (bare ? 0.7 : 1.3)); alb = mix(hall ? vec3(0.28, 0.20, 0.13) : vec3(0.24, 0.09, 0.07), vec3(0.13, 0.17, 0.20), step(0.5, s2)) * (bn.y > 0.5 ? 1.25 : 0.6 + 0.6 * h) * (f < 0.05 ? 0.45 : 1.0); }",
+    "      else alb = bn.y > 0.5 ? vec3(0.36, 0.35, 0.33) : goods(vec2(u, h), 0.44, s2);",
     "    }",
     "  }",
     "  float e = min(min(p.x - lx, rx - p.x), p.z + D); e = min(e, min(p.y - fy, cy - p.y) + (n.y != 0.0 ? 9.0 : 0.0));",
     "  float ao = 0.62 + 0.38 * smoothstep(0.0, 0.5, max(e, 0.0));",
-    "  float day = (0.24 + 0.46 * exp(p.z * 0.26)) * (n.y > 0.5 ? 1.2 : n.y < -0.5 ? 0.6 : 1.0);",
+    "  float day = (0.13 + 0.34 * exp(p.z * 0.30)) * (n.y > 0.5 ? 1.2 : n.y < -0.5 ? 0.6 : 1.0);",
     "  float lamp = (n.y > 0.5 ? 0.62 : n.y < -0.5 ? 0.30 : 0.50) * lampOn;",
     "  vec3 lampCol = mix(vec3(0.90, 0.96, 1.0), vec3(1.0, 0.84, 0.62), uWarm);",
     "  vec3 col = alb * ao * (day * (1.0 - uGlow) + lamp * mix(0.55, 1.0, uGlow) * lampCol + 0.012);",
-    "  if (lampHere) col = mix(vec3(0.42), lampCol * 1.6, lampOn);",
+    "  col += self * mix(0.35, 0.8, uGlow); if (lampHere) col = mix(vec3(0.42), lampCol * 1.6, lampOn);",
     "  return col;",
     "}",
   ].join("\n");

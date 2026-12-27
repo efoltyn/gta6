@@ -232,11 +232,11 @@
       const go = (a) => new V3().fromArray(a).applyQuaternion(q).toArray();
       return one(s, { p, n: go([s * 0.90, 0, 0.44]), f: go([-s * 0.52, 0, 0.85]), pose: hookOf(B, h.r), e: [s * 0.40, -0.74, -0.54], give: 0.8 }, { at: h.grip, c: p, q });
     },
-    // a fishing rod, tip up and out over the water; the other hand at the reel
+    // a fishing rod, tip up and out over the water, the reel under it; the other hand on its crank
     rod(B, h, s) {
-      const y = B.hip + 0.16, p = [s * 0.13, y, B.front(y, y + 0.08) + 0.16], tilt = 0.62, q = turn(X, tilt), up = new V3(0, 1, 0).applyQuaternion(q);
+      const y = B.hip + 0.16, p = [s * 0.13, y, B.front(y, y + 0.08) + 0.16], q = turn(X, h.lean), K = new V3(-s * h.crank[0], h.crank[1], h.crank[2]).applyQuaternion(q);
       const o = one(s, { p, n: [s * 0.86, 0.10, 0.10], f: [-s * 0.35, -0.42, 0.62], pose: hookOf(B, h.r), e: [s * 0.35, 0.10, -0.93], give: 0.9 }, { at: h.grip, c: p, q });
-      return one(-s, { p: [p[0] + up.x * -0.12, p[1] - up.y * 0.12 + 0.012, p[2] - up.z * 0.12 + 0.052], n: [-s * 0.80, -0.35, 0.05], f: [s * 0.60, 0.05, 0.72], pose: hookOf(B, 0.010), e: [-s * 0.40, 0.05, -0.92], give: 0.9 }, o);
+      return one(-s, { p: [p[0] + K.x - s * 0.012, p[1] + K.y, p[2] + K.z], n: [-s * 0.34, 0.86, 0.06], f: [s * 0.30, -0.30, 0.82], pose: hookOf(B, 0.010), e: [-s * 0.46, 0.02, -0.88], give: 0.9 }, o);
     },
     /* A GUITAR AS IT IS PLAYED (h.play: the places on it): its back against his belly, the neck up and away to the other
        side with that hand round it from below, this arm over its body and the hand before the strings. */
@@ -1227,8 +1227,8 @@
   carry.fpTo = function (vm, T, handR, handL, side, node, at, C, w) {
     const U = lensFrame(vm, handR), i = side === "l" ? 1 : 0; node.updateWorldMatrix(true, false); _F0.p.copy(at).applyMatrix4(node.matrixWorld).applyMatrix4(_cm); _F0.q.copy(HALF); _F0.s = U; lensHand(T[i], i ? handL : handR, i ? "la" : "ra", _F0, C, w);
   };
-  // the lens's own copy of a part of what he holds
-  carry.fpPart = function (ch, obj, part) { const H = pick(ch, obj), q = H && H.vm && H.vm.visible && H.vmParts.find((x) => x[0] === part); return q ? q[1] : null; };
+  // the lens's own copy of what he holds, or of a part of it
+  carry.fpPart = function (ch, obj, part) { const H = pick(ch, obj); if (!H || !H.vm || !H.vm.visible) return null; const q = part ? H.vmParts.find((x) => x[0] === part) : null; return part ? (q ? q[1] : null) : H.vm; };
   // the hands on their way to it where it lies, or back from it
   carry.fpReach = function (vm, T, handR, handL, on, w) {
     const G = on.G, U = lensFrame(vm, handR), M = lensAt(on.W, G, U, _F0); for (const key of ["la", "ra"]) if (G[key]) { const i = key === "la" ? 1 : 0, C = (on.on || (on.on = {}))[key] || (on.on[key] = onIt(G[key], G.x, G.q)); lensHand(T[i], i ? handL : handR, key, M, C, w); if (w < 0.8) T[i].curl = "open"; }

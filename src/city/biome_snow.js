@@ -126,6 +126,8 @@
       if (!b || !Number.isFinite(+lot.cx) || !Number.isFinite(+lot.cz)) continue;
       out.push({ cx: +lot.cx, cz: +lot.cz, hx: Math.max(8, +lot.w || +b.w || +b.width || 12) / 2 + 10, hz: Math.max(8, +lot.d || +b.d || +b.depth || 12) / 2 + 10 });
     }
+    // (and under a great house, its garden and the road to its gate: city/mansions.js)
+    for (const L of CBZ.mansions ? CBZ.mansions.lands() : []) out.push({ cx: (L.minX + L.maxX) / 2, cz: (L.minZ + L.maxZ) / 2, hx: (L.maxX - L.minX) / 2 + 14, hz: (L.maxZ - L.minZ) / 2 + 14 });
     return out;
   }
 
@@ -161,6 +163,7 @@
     // ---- PINECREST, the resort village (recipe in citytemplates.js), on the
     // level ground under the slopes. No tree, no rock in it.
     const HAS_TOWN = typeof CBZ.buildTown === "function" && !!(CBZ.CITY_TEMPLATES && CBZ.CITY_TEMPLATES.pinecrest);
+    const estate = function (x, z) { return !!(CBZ.mansionLand && CBZ.mansionLand(x, z, 4)); };      // (the garden of a great house)
     function inTown(x, z) {
       // (the village runs on past its last street: houses, lanes, the chapel,
       // up to 37 m out, city/townplan.js. Its own grid is 8 m inside TOWN in x
@@ -224,7 +227,7 @@
     // from afar it is a few squares.
     const _snowStream = !!(CBZ.isMobileDevice && CBZ.slice && CBZ.slice.stream && CBZ.sliceAt);
     const noTrees = function (x, z) {
-      if (Math.hypot(x - MERCY.lake.x, z - MERCY.lake.z) < 104 || inTown(x, z)) return true;
+      if (Math.hypot(x - MERCY.lake.x, z - MERCY.lake.z) < 104 || inTown(x, z) || estate(x, z)) return true;
       if (Math.abs(x - CW_CX) < 26 && z > MAXZ - 120) return true;
       return !!layout && !layout.canPlaceNature(x, z, 1.4, { pad: 0.2, but: "massif" });
     };
@@ -252,7 +255,7 @@
     const firs = (function* () {
       const list = [], up = new THREE.Vector3();
       for (const p of CBZ.cityScatterInRegion({ kind: "rect", minX: MINX, maxX: MAXX, minZ: MINZ, maxZ: MAXZ }, 130, rng, 60)) {
-        if (Math.hypot(p.x - MERCY.lake.x, p.z - MERCY.lake.z) < 104 || Math.abs(p.x - CW_CX) < 26 && p.z > MAXZ - 120 || inTown(p.x, p.z)) continue;
+        if (Math.hypot(p.x - MERCY.lake.x, p.z - MERCY.lake.z) < 104 || Math.abs(p.x - CW_CX) < 26 && p.z > MAXZ - 120 || inTown(p.x, p.z) || estate(p.x, p.z)) continue;
         if (MERCY.normal(p.x, p.z, up).y < 0.69 || !claimNature(p.x, p.z, 2.2)) continue;
         list.push({ x: p.x, z: p.z, y: heightAt(p.x, p.z), h: 7 + rng() * 11 });
       }
@@ -269,7 +272,7 @@
       const lx = 360 + DX, lz = -1250 + DZ, w = 22, d = 16, storeys = 2;
       let b = null;
       if (CBZ.cityMakeBuilding) {
-        b = CBZ.cityMakeBuilding(root, lx, lz, w, d, storeys, COL.timber, 0, { stairs: true });
+        b = CBZ.cityMakeBuilding(root, lx, lz, w, d, storeys, COL.timber, 0, { stairs: true, house: true, houseNumber: false, dress: { style: "chalet", design: "lodge" } });
         // Upstairs are the guest rooms; the ground floor is the lodge itself
         // (below). It used to be stamped with the same flats as upstairs:
         // bedrooms and kitchenettes off a corridor, no lobby, no hearth.

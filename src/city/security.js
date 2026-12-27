@@ -12,7 +12,9 @@
 
   let _s = 91337;
   function rng() { _s = (_s * 1103515245 + 12345) & 0x7fffffff; return _s / 0x7fffffff; }
-  const POSTS = { bank: 2, guns: 1, jewelry: 1, security: 2, carlot: 1, pawn: 1 };
+  // who can afford a man at the door. (A country town's gun shop, pawnbroker and car lot each had one: a hundred and four
+  // of them in Frontier, and two more stood on the step of every sheriff's office, beside the deputies.)
+  const POSTS = { bank: 2, guns: 1, jewelry: 1, security: 2, carlot: 1 }, COUNTRY = { bank: 1, jewelry: 1, security: 2 };
   CBZ.citySecurity = CBZ.citySecurity || [];
 
   // THE SHARED POST (city/occupy.js). It is exactly the four lines this file
@@ -37,7 +39,7 @@
     _s = 91337;
     CBZ.citySecurity.length = 0;
     for (const lot of A.shopLots || []) {
-      const count = POSTS[lot.kind] || 0;
+      const count = CBZ.cityLawOffice && CBZ.cityLawOffice(lot) ? 0 : (CBZ.frontier ? COUNTRY : POSTS)[lot.kind] || 0;
       const d = lot.building && lot.building.door;
       if (!d) continue;
       for (let i = 0; i < count; i++) {
@@ -55,7 +57,7 @@
           job: "private security", behavior: "defensive", reactivity: 0.78,
           guard: { x, z }, homeGuard: { x, z }, outfit: 0x4d6275, wealth: 0.46,
           aggr: 0.7 + rng() * 0.1, armed, weapon: armed ? "Pistol" : null,
-          hp: 135, name: "Sentinel Guard",
+          hp: 135, name: CBZ.cityMintName ? CBZ.cityMintName(rng, i & 1 ? "f" : "m") : "Ray Walsh", gender: i & 1 ? "f" : "m",
         });
         if (!ped) continue;
         ped.protectLot = lot;

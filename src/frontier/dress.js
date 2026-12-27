@@ -173,19 +173,9 @@
           last=pins;
         }
       }
-      // a boardwalk in front of every shop on the main street, or gravel in front of a road's
-      for(const l of all){
-        if(tired()){yield;tired(true);}
-        const shop=!l.pick||l.pick.lotKind!=="home";if(!shop||(l.pick&&l.pick.shopKind==="gas"))continue;
-        const nx=l.door.nx,nz=l.door.nz,run=nx?l.d:l.w,ex=X(l.door.x),ez=Z(l.door.z),put=(k,o,y,w,h,d)=>K.box(k,ex+nx*o,y,ez+nz*o,nx?d:w,h,nx?w:d);
-        if(D.boards){
-          const deep=Math.min(2.3,l.laneGap+.5),o=deep/2-.7,hr=run/2-.65;put("joist",o,.07,run-1.3,.13,deep);
-          for(let q=0;q<Math.round((run-1.2)/.32);q++){const c=-run/2+.76+q*.32;K.box(q%3?"plank":"plankB",ex+nx*o+(nx?0:c),.148,ez+nz*o+(nx?c:0),nx?deep+.06:.29,.026,nx?.29:deep+.06);}
-          const cx=ex+nx*o,cz=ez+nz*o;K.plat(cx-(nx?deep/2:hr),cx+(nx?deep/2:hr),cz-(nx?hr:deep/2),cz+(nx?hr:deep/2),.16);
-        }
-      }
+      const curb=F.kerbside?yield* F.kerbside(K,A,town,lay,clear,tired):[];                // before, beside and behind the shops (kerbside.js)
       if(D.stack){smelter(K,D.stack);yield;tired(true);}
-      F.forecourtDress?.(K,A,town,lay,clear);if(tired()){yield;tired(true);}
+      F.forecourtDress?.(K,A,town,lay,clear);F.lawBay?.(K,A,town.id,x0,z0);if(tired()){yield;tired(true);}
       if(D.auction){F.auctionDress?.(K,A,town,D.auction);yield;tired(true);}
       if(D.mine){
         const m=D.mine;
@@ -193,16 +183,16 @@
       }
       if(D.woods&&D.woods.kind==="firSnow")for(const s of lay.lanes){berm(K,s);if(tired()){yield;tired(true);}}
       walls();
-      if(F.streetLife)yield* F.streetLife(K,A,town,lay,(x,z,r)=>clear(x,z,r)&&!(r>=1.2&&(named(x,z,r)||lettered(x,z,r)))&&poles.every(q=>Math.hypot(q.x-x,q.z-z)>r+.4)&&!(D.stack&&Math.hypot(x-x0-D.stack.x,z-z0-D.stack.z)<4+r)&&F.routes.every(([a,b,u,v])=>x<Math.min(a,u)-12-r||x>Math.max(a,u)+12+r||z<Math.min(b,v)-12-r||z>Math.max(b,v)+12+r),tired);
+      if(F.streetLife)yield* F.streetLife(K,A,town,lay,(x,z,r)=>clear(x,z,r)&&curb.every(q=>Math.hypot(q.x-x,q.z-z)>q.r+r)&&!(r>=1.2&&(named(x,z,r)||lettered(x,z,r)))&&poles.every(q=>Math.hypot(q.x-x,q.z-z)>r+.4)&&!(D.stack&&Math.hypot(x-x0-D.stack.x,z-z0-D.stack.z)<4+r)&&F.routes.every(([a,b,u,v])=>x<Math.min(a,u)-12-r||x>Math.max(a,u)+12+r||z<Math.min(b,v)-12-r||z>Math.max(b,v)+12+r),tired);
       for(const q of [].concat(D.ghost||[]))ghost(q);
       if(D.bay&&F.harbour)yield* F.harbour(K,A,town,lay,tired);
       if(D.wheel){F.resortNight?.(K,A,town,lay);yield;tired(true);}
       if(D.mill)mill(K,D.mill);
       if(tired()){yield;tired(true);}
       let br=null;if(K.bk.berm||K.bk.bermB)for(const it=F.streetSkinSteps("trodden");;){const q=it.next();if(q.done){br=q.value;break;}if(tired()){yield;tired(true);}}                // (the trodden snow's picture: only where the plough threw some up)
-      const own=Object.assign({},F.harbourPaints?.(L),F.streetPaints?.(L)),snowy=hex=>new THREE.MeshLambertMaterial({color:hex,map:br.map});
-      yield* F.finishPaintSteps(K,{...own,pole:L.paint(0x4a3d30),pin:L.paint(0x8f979a),can:L.paint(0x747b7e),wire:L.paint(0x16171a),joist:L.paint(0x3f372d),plank:L.paint(0x71624c),plankB:L.paint(0x5e513f),tinM:L.paint(0x9aa0a2),redM:L.paint(0x9a2f24),...(br?{berm:snowy(0xf0f2f5),bermB:snowy(0xc9c4bb)}:{}),
-        brick:L.paint(0x7a4030),brickDk:L.paint(0x4d2d24),rust:L.paint(0x6e4430),steel:L.paint(0x4c4744),slag:L.paint(0x171615),conc:L.conc(0x7d766b)},{wire:false,ember:false,snow:false,berm:false,bermB:false,paper:false,paperB:false},tired);
+      const own=Object.assign({},F.harbourPaints?.(L),F.streetPaints?.(L),F.kerbPaints?.(L)),snowy=hex=>new THREE.MeshLambertMaterial({color:hex,map:br.map});
+      yield* F.finishPaintSteps(K,{...own,pole:L.paint(0x4a3d30),pin:L.paint(0x8f979a),can:L.paint(0x747b7e),wire:L.paint(0x16171a),tinM:L.paint(0x9aa0a2),redM:L.paint(0x9a2f24),...(br?{berm:snowy(0xf0f2f5),bermB:snowy(0xc9c4bb)}:{}),
+        brick:L.paint(0x7a4030),brickDk:L.paint(0x4d2d24),rust:L.paint(0x6e4430),steel:L.paint(0x4c4744),slag:L.paint(0x171615),conc:L.conc(0x7d766b),...(K.bk.chain?{chain:F.chain()}:{})},{wire:false,chain:false,ember:false,snow:false,berm:false,bermB:false,paper:false,paperB:false},tired);
     };
     const whole=()=>{const it=raise();while(!it.next().done);};
     // the snow the plough threw up: long low banks along both edges of a street,

@@ -160,10 +160,10 @@
     const RBX = SH.RBX, CYLX = SH.CYLX, rod = SH.rod, bar = SH.bar, arc = SH.arc, put = SH.put;
     const root = new THREE.Group();
     const paint = K.paintMat("armored", 0x3a3f45, { metalness: 0.32, roughness: 0.5, envMapIntensity: 0.6 });
-    const plate = K.roleMat("cit-plate", "plastic", 0x4a5158);
+    const plate = K.sharedMat("cit-plate", 0x474d53);      // (not the "plastic" role: that is one black whatever colour it is asked for)
     const dark = K.roleMat("cit-dark", "plastic", 0x17191c);
     const rubber = K.roleMat("cit-rubber", "plastic", 0x111214);
-    const gold = K.roleMat("cit-gold", "plastic", 0xd9a520, { emissive: 0x3a2a05, ei: 0.4 });
+    const gold = K.sharedMat("cit-gold", 0xd9a520, { emissive: 0x3a2a05, ei: 0.4 });
     const chrome = K.chromeMat(), glass = K.glassMat();
     const head = K.lightFrontMat(), tail = K.lightTailMat();
     const amber = K.sharedMat("semi-marker", 0xffb347, { emissive: 0xffa028, ei: 0.7 });
@@ -186,9 +186,11 @@
     RBX(root, dark, -0.55, 0.55, 0.87, 1.37, A.hoodF - 0.06, A.hoodF + 0.05, 0.01);
     for (let i = 0; i < 6; i++) { const y = 0.92 + i * 0.085; RBX(root, plate, -0.53, 0.53, y - 0.012, y + 0.012, A.hoodF + 0.03, A.hoodF + 0.06, 0.005); }
     sides(function (s) {
-      RBX(root, dark, s * 0.64, s * 0.90, 1.04, 1.30, A.hoodF - 0.10, A.hoodF + 0.02, 0.03);
-      RBX(root, head, s * 0.67, s * 0.87, 1.08, 1.26, A.hoodF - 0.02, A.hoodF + 0.03, 0.02);
-      RBX(root, amber, s * 0.67, s * 0.87, 0.95, 1.01, A.hoodF - 0.04, A.hoodF + 0.02, 0.01);
+      RBX(root, dark, s * 0.63, s * 0.91, 0.92, 1.31, A.hoodF - 0.10, A.hoodF + 0.01, 0.03);
+      for (const y of [0.925, 1.035, 1.30]) RBX(root, plate, s * 0.63, s * 0.91, y - 0.014, y + 0.014, A.hoodF - 0.02, A.hoodF + 0.055, 0.008);
+      for (const x of [0.635, 0.905]) RBX(root, plate, s * (x - 0.014), s * (x + 0.014), 0.92, 1.31, A.hoodF - 0.02, A.hoodF + 0.055, 0.008);
+      CYLX(root, chrome, 0.112, 0.03, s * 0.77, 1.168, A.hoodF + 0.005, "z", 22); CYLX(root, head, 0.090, 0.03, s * 0.77, 1.168, A.hoodF + 0.015, "z", 20);
+      RBX(root, amber, s * 0.66, s * 0.88, 0.955, 1.005, A.hoodF, A.hoodF + 0.025, 0.01);
       // fender over the steer wheel + liner
       arc(root, paint, A.R + 0.08, 0.36, 0.05, -0.05, Math.PI + 0.2, s * 1.0, A.R, A.zF, 22);
       arc(root, dark, A.R + 0.05, 0.30, 0.02, 0.05, Math.PI, s * 0.98, A.R, A.zF, 16);
@@ -205,8 +207,8 @@
       RBX(root, paint, s * (cx - 0.10), s * cx, 1.70, 2.52, A.cabB, 0.62, 0.02);
       RBX(root, paint, s * (cx - 0.10), s * cx, 2.30, 2.52, 0.60, 1.46, 0.02);
       // the door: as thick as a hand is wide, its glass no bigger than it must be, the port in it
-      K.plateDoor(root, { id: s > 0 ? "FL" : "FR", side: s, x: cx + 0.004, t: 0.105, z0: DZ[0], z1: DZ[1], zu: 1.425, y0: 1.045, y1: 2.302, belt: 1.80, win0: 1.845, win1: 2.225, paint: paint, glass: glass, dark: dark, chrome: chrome, hinge: plate, pull: 1.64,
-        extra: function (g, X, Z) { CYLX(g, plate, 0.07, 0.03, X(0.004), 1.50, Z(1.05), "x", 16); CYLX(g, dark, 0.04, 0.035, X(0.006), 1.50, Z(1.05), "x", 14); for (const z of [0.70, 1.49]) for (const y of [1.12, 1.36, 1.74]) CYLX(g, plate, 0.012, 0.012, X(0.005), y, Z(z), "x", 6); } });
+      K.plateDoor(root, { id: s > 0 ? "FL" : "FR", side: s, x: cx + 0.004, t: 0.105, z0: DZ[0], z1: DZ[1], zu: 1.425, y0: 1.045, y1: 2.302, belt: 1.80, win0: 1.845, win1: 2.225, paint: paint, glass: glass, dark: dark, chrome: chrome, hinge: dark, pull: 1.64,
+        extra: function (g, X, Z) { CYLX(g, chrome, 0.07, 0.03, X(0.004), 1.50, Z(1.05), "x", 16); CYLX(g, dark, 0.04, 0.035, X(0.006), 1.50, Z(1.05), "x", 14); for (const z of [0.70, 1.49]) for (const y of [1.12, 1.36, 1.74]) CYLX(g, chrome, 0.012, 0.012, X(0.005), y, Z(z), "x", 6); } });
       bar(root, paint, [s * (cx - 0.06), 1.70, A.cabF - 0.04], [s * (cx - 0.06), 2.56, 1.40], 0.14, 0.14);
       // step, grab handle, marker
       RBX(root, dark, s * 0.88, s * 1.12, 0.62, 0.66, 0.70, 1.20, 0.01);
@@ -262,6 +264,13 @@
     });
     RBX(root, plate, -hw + 0.11, hw - 0.11, BAY.y0, A.top - 0.11, bB + BAY.deep, bB + BAY.deep + 0.04, 0.01);
     RBX(root, dark, -hw + 0.1, hw - 0.1, 0.80, A.boxBot + 0.02, bB + 0.1, bF - 0.1, 0.01);  // sub-frame
+    // steel angle up its four corners and round its roof, a skirt rail at its foot
+    sides(function (s) {
+      for (const z of [bF - 0.03, bB + 0.03]) RBX(root, plate, s * (hw - 0.085), s * (hw + 0.012), A.boxBot + 0.02, A.top - 0.03, z - 0.045, z + 0.045, 0.03);
+      RBX(root, plate, s * (hw - 0.085), s * (hw + 0.012), A.top - 0.08, A.top + 0.012, bB - 0.005, bF + 0.005, 0.03);
+      RBX(root, plate, s * (hw - 0.03), s * (hw + 0.022), A.boxBot - 0.01, A.boxBot + 0.08, bB, bF, 0.01);
+    });
+    for (const z of [bF - 0.03, bB + 0.03]) RBX(root, plate, -hw + 0.02, hw - 0.02, A.top - 0.08, A.top + 0.012, z - 0.045, z + 0.045, 0.03);
     sides(function (s) {
       // well liner + steel arch trim over the rear duals
       arc(root, dark, A.R + 0.06, 0.62, 0.02, 0.0, Math.PI, s * 0.92, A.R, A.zR, 18);
@@ -454,7 +463,6 @@
       const gz = truck.pos.z + sz * off + sx * side;
       const guard = CBZ.citySpawnCop(gx, gz, false);   // armored-crew guard = a beat-cop rig
       if (guard) {
-        guard.name = "Guard";
         guard.armoredGuard = true;
         guard.hp = Math.max(guard.hp || 0, 130);       // a touch hardier than a beat cop
         truck.armoredGuards.push(guard);

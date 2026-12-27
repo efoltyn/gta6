@@ -775,7 +775,8 @@
   /* THE WINDOWS. o: { group, ox, oz, gy, w, d, storeys, fh, wt, doorHalf,
      list, recs (the facade's deco boxes, local [x,y,z,w,h,d,col], CUT in
      place), walls (the shell's wall meshes, see cutWall), dbox (deco
-     emitter), frameCol, sillCol, sillStain, tower }. */
+     emitter), frameCol, sillCol, sillStain, tower, stated (the windows, when
+     the grammar said them outright: no scan) }. */
   function* glazeBuilding(o) {
     const THREE_ = window.THREE;
     const G = islandGlassMats();
@@ -849,8 +850,8 @@
        2/3); this file's faces run u = t * tx (or tz). */
     const FOP = CBZ.facadeOpenings;
     const scanO = { w: o.w, d: o.d, storeys: o.storeys, fh: o.fh, doorSide: 0,
-      doorHalf: o.doorHalf, tower: !!o.tower, isGlass: o.isGlass || isGlassHex, skip: o.skip || null };
-    const found = !FOP ? [] : FOP.scanSteps ? yield* FOP.scanSteps(o.recs, scanO, late) : FOP.scan(o.recs, scanO);
+      doorHalf: o.doorHalf, tower: !!o.tower, isGlass: o.isGlass || isGlassHex, skip: o.skip || null, shut: o.shut || null };
+    const found = o.stated ? o.stated : !FOP ? [] : FOP.scanSteps ? yield* FOP.scanSteps(o.recs, scanO, late) : FOP.scan(o.recs, scanO);
     for (const op of found) {
       if (late()) yield 0;
       const f = faces[op.s];
@@ -886,7 +887,7 @@
             else frames.push([f.out * n, y, t * f.tz, proj, hh, len, col]);
           };
           const isPhone = CBZ.deviceClass === "phone";
-          const fc = shop ? 0x2a2a2c : o.frameCol;
+          const fc = shop && !o.stated ? 0x2a2a2c : o.frameCol;
           fb(tm, v1 - FW / 2, u1 - u0, FW, FP, fc);
           fb(tm, v0 + FW / 2, u1 - u0, FW, FP, fc);
           fb(u0 + FW / 2, (v0 + v1) / 2, FW, v1 - v0, FP, fc);
@@ -1063,9 +1064,24 @@
       return m;
     }
 
+    /* A GRAMMAR THAT BUILDS ITS OWN SKIN (city/facades/estate_kit.js): it
+       states its windows, and draws itself as one mesh once they are settled.
+       The lot line holds for it too: what stands past it is pressed onto it. */
+    const fine = {
+      openings: [], roofed: false, finish: null, clad: function () {}, pane: null,
+      add: function (m) {
+        if (F) {
+          const pa = m.geometry.attributes.position, a = pa.array;
+          for (let i = 0; i < a.length; i += 3) { a[i] = Math.min(F.x1, Math.max(F.x0, a[i])); a[i + 2] = Math.min(F.z1, Math.max(F.z0, a[i + 2])); }
+          m.geometry.computeBoundingSphere();
+        }
+        group.add(m); return m;
+      },
+    };
     // the host's numbers (world/island_building.js: the SAME ctx the shell
     // plan probed the crown with before the stairs were laid), plus emitters
     const ctx = Object.assign(IB.facadeCtx(o), {
+      fine: o.tower ? null : fine, doorW: DOORW, doorH: o.fh - 0.7,
       dbox: dbox,
       // A facade never needs a collider on this island — the arena's own walls
       // already carry them — so lbox is deliberately the deco path too.
@@ -1087,6 +1103,7 @@
         if (inFence(lx - r, lx + r, lz - r, lz + r)) addMesh(new THREE.SphereGeometry(r, isMob ? 14 : 20, isMob ? 7 : 10, 0, Math.PI * 2, 0, Math.PI / 2), col, lx, ly, lz);
       },
       lamp: function (lx, ly, lz, r, col) { if (inFence(lx - r, lx + r, lz - r, lz + r)) addMesh(new THREE.SphereGeometry(r, 8, 6), col, lx, ly, lz, true); },
+      fix: function (kind, lx, ly, lz, nx, nz, q) { const r = q && q.out || 0.25; if (CBZ.wallFix && inFence(lx + nx * r, lx + nx * r, lz + nz * r, lz + nz * r)) CBZ.wallFix.fit(group, kind, ox + lx, gy + ly, oz + lz, nx, nz, q); },
       disc: function () {},                 // clock faces: civic only, not here
       plaque: function () {}, seal: function () {},
     });
@@ -1112,6 +1129,8 @@
     const def = dressed ? (CBZ.dressFacadeSteps ? yield* CBZ.dressFacadeSteps(ctx) : CBZ.dressFacade(ctx)) : null;
     inFacadeGrammar = false;
     if (!def) lift = null;
+    const drawn = !!(def && fine.finish);
+    const stated = drawn ? fine.openings.filter(function (q) { return !(o.winSkip && o.winSkip({ s: q.s }, q.k)); }).map(function (q) { return Object.assign({ bare: false }, q); }) : null;
     yield 0;
 
     // ---- the windows, read off what the grammar left open ------------------
@@ -1122,12 +1141,14 @@
     const panes = yield* glazeBuilding({
       group: group, ox: ox, oz: oz, gy: gy, w: o.w, d: o.d, storeys: o.storeys,
       fh: o.fh, wt: o.wt, doorHalf: o.doorHalf || 1.3, list: o.glassList, recs: recs, walls: o.walls,
-      tower: !!o.tower, dbox: dbox, frameCol: frameCol, skip: o.winSkip || null,
+      tower: !!o.tower, dbox: dbox, frameCol: frameCol, skip: o.winSkip || null, stated: stated,
       // the grammar's declared glass (F.glass), or a dark cool panel
+      shut: ctx.__shut || null,
       isGlass: function (c) { return (ctx.__glass && ctx.__glass.has(c >>> 0)) || isGlassHex(c); },
       sillCol: shadeHex(0xd6cfbf, 0.94 + fh * 0.1),
       sillStain: shadeHex(o.color, 0.72),
     });
+    if (drawn) { fine.finish(stated, { front: { s: 0, t0: -DOORW / 2, t1: DOORW / 2, y1: o.fh - 0.7 }, back: null }); }
     yield 0;
 
     // ---- flush: one mesh per colour (flat [x,y,z,w,h,d,...] boxes) ----
@@ -1190,6 +1211,7 @@
       const byCol = new Map();
       for (let i = 0; i < shellNow; i++) {
         const it = o.shellMerge[i];
+        if (drawn && fine.roofed && o.edge && o.edge.has(it)) continue;      // its own roof comes down over the walls: no parapet through the eaves
         const k = it[6] + (it[7] ? "|los" : "");
         let b = byCol.get(k);
         if (!b) { b = { col: it[6], los: it[7], flat: [] }; byCol.set(k, b); }
@@ -3048,6 +3070,27 @@
           quad(key, a, b, c, d, n, col);
         }
       }
+      /* THE SHARED PARTS OF A ROOM (city/furniture.js, city/fitout_parts.js) in this kit. forms(key): the bucket as
+         city/forms.js fills one. piece(): what those parts ask of a builder's box: one that may stand at any angle (o.yaw,
+         o.turn), a turned leg or a bar on its side (o.shape), a rounded or shaped body (o.furnShape). All of it is plain
+         paint here, or light: a grain or a weave each would be a draw a house. */
+      function forms(key) { const k = B(key === "glow" ? "glow" : "flat"); return k.forms || (k.forms = { pos: k.p, nor: k.n, col: k.c, uv: k.u, idx: k.i, tex: k.tex }); }
+      const TURN = [[1, 2, 16, 32], [32, 16, 1, 2], [2, 1, 32, 16], [16, 32, 2, 1]];      // where +x -x +z -z look after a quarter turn
+      function piece(x, y, z, w, h, d, col, o, mask) {
+        const FK = CBZ.forms, yaw = o.yaw || o.turn || 0, key = o.glow || o.emissive != null ? "glow" : "flat", s = o.furnShape;
+        const plain = CBZ.deviceClass === "phone" && (s && s.round > 0 && s.round < 0.03 || Math.max(w, h, d) < 0.05), tp = o.taper > 0 ? o.taper : 1;
+        const G = !FK || plain ? null : s ? FK.shape(s, w, h, d) : o.shape === "cyl" ? FK.shape({ cyl: 1 / tp, seg: o.seg || 12 }, w * Math.max(1, tp), h, d * Math.max(1, tp))
+          : o.shape === "hcyl" ? FK.pose(FK.shape({ cyl: 1, seg: o.seg || 12 }, h, w, d), 0, 0, Math.PI / 2) : null;
+        if (G) { FK.emit(forms(key), G, x, y, z, yaw, hexRGB(col), 1, o); return; }
+        const q = Math.round(yaw / (Math.PI / 2)), m = mask == null ? 63 : mask;
+        if (Math.abs(yaw - q * Math.PI / 2) < 0.01) {
+          const T = TURN[(q % 4 + 4) % 4], odd = q & 1;
+          box(key, x, y, z, odd ? d : w, h, odd ? w : d, col, (m & 12) | (m & 1 ? T[0] : 0) | (m & 2 ? T[1] : 0) | (m & 16 ? T[2] : 0) | (m & 32 ? T[3] : 0));
+          return;
+        }
+        const c = Math.cos(yaw), n = Math.sin(yaw), at = function (a, b, e) { const lx = a * w / 2, lz = b * d / 2; return [x + lx * c + lz * n, y + e * h / 2, z - lx * n + lz * c]; };
+        hexa(key, [at(-1, -1, -1), at(1, -1, -1), at(1, 1, -1), at(-1, 1, -1), at(-1, -1, 1), at(1, -1, 1), at(1, 1, 1), at(-1, 1, 1)], col);
+      }
       // a flat regular polygon (a dome light's diffuser, a fan grille)
       function disc(key, cx, cy, cz, r, seg, down, col) {
         const k = B(key), base = k.p.length / 3, C = hexRGB(col), s = k.tex ? inScale(key) : 1;
@@ -3141,7 +3184,7 @@
       // how many index entries each bucket holds now: a floor's furniture is
       // the run between two marks (world/island_venue.js clear() folds it away)
       function mark() { const o = {}; for (const key in bk) o[key] = bk[key].i.length; return o; }
-      return { quad: quad, box: box, hexa: hexa, disc: disc, plane: plane, light: light,
+      return { quad: quad, box: box, piece: piece, forms: forms, hexa: hexa, disc: disc, plane: plane, light: light,
         floorLit: floorLit, ceilLit: ceilLit, flush: flush, flushSteps: flushSteps, lights: lights, mark: mark };
     }
 
@@ -3239,10 +3282,10 @@
       const host = function (x, y, z, w, h, d, color, o) {
         const col = remap && remap[color] != null ? remap[color] : color;
         const onFloor = y - h / 2 <= floorY + 0.01;
-        if (o && o.emissive != null) K.box("glow", x, y, z, w, h, d, col, onFloor ? 63 & ~8 : 63);
-        else K.box("flat", x, y, z, w, h, d, col, onFloor ? 63 & ~8 : 63);
+        K.piece(x, y, z, w, h, d, col, o || {}, onFloor ? 63 & ~8 : 63);
         if (o && o.solid) {
-          const c = { minX: ox + x - w / 2, maxX: ox + x + w / 2, minZ: oz + z - d / 2, maxZ: oz + z + d / 2,
+          const T = o.turn || 0, tc = Math.abs(Math.cos(T)), ts = Math.abs(Math.sin(T)), rx = (w * tc + d * ts) / 2, rz = (w * ts + d * tc) / 2;
+          const c = { minX: ox + x - rx, maxX: ox + x + rx, minZ: oz + z - rz, maxZ: oz + z + rz,
             ref: null, y0: gy + (o.y0 != null ? o.y0 : y - h / 2), y1: gy + (o.y1 != null ? o.y1 : y + h / 2) };
           if (o.noStep) c.noStep = true;
           if (outCols) outCols.push(c);
@@ -3250,6 +3293,7 @@
         }
         return true;
       };
+      host.turns = true;                        // (a chair may stand at any angle)
       // (a tree in a pot, city/furniture.js form: faces about a point, each seen from the side it is wound to)
       host.faces = function (list, hex, X, Y, Z) {
         for (const q of list) {
@@ -3501,6 +3545,7 @@
         holes: holes, doorHalf: DOORW / 2, use: H.use || null, kind: H.kind || null, name: H.name || null,
       }) : [];
       const FP = CBZ.fitoutProps || null;
+      if (H.meta) H.meta.storeys = storeysPlan;
       // a shop's sales floor, published (world/island_people.js puts its
       // customers there, never in the stockroom)
       if (H.meta && storeysPlan[0] && storeysPlan[0].prog === "shop") {
@@ -3523,6 +3568,7 @@
           dry: dry, fy: fy, FP: FP, tone: tone, salt: (hh(0x1a40 + L) * 997) | 0,
           paint: L === 0 ? paint0 : paintUp, trim: IN_TRIM, leaf: tone.frame,
           box: dry ? noop : function (key, x, y, z, w2, h2, d2, col, mask) { K.box(key, x, y, z, w2, h2, d2, col, mask == null ? 63 : mask); },
+          piece: dry ? noop : K.piece, forms: dry ? null : K.forms,
           light: dry ? noop : function (x, y, z, r, i) { K.light(x, y, z, r, i); },
           furn: dry ? noop : function (name, x, z, yaw, o) {
             const y = o && o.atY != null ? o.atY : fy;
@@ -4934,12 +4980,13 @@
       // THE ROOF EDGE: a parapet in the wall's own finish under a stone
       // coping, solid, on every edge the plan says (over the slab; round the
       // strip too where no bulkhead stands there)
-      const PPH = IB.PPH;
+      const PPH = IB.PPH, roofEdge = new Set();
       const parapet = function (x0, x1, z0, z1) {
         const cxp = (x0 + x1) / 2, czp = (z0 + z1) / 2, pw = x1 - x0, pd = z1 - z0;
         if (pw < 0.05 || pd < 0.05) return;
         shellMerge.push([cxp, rTop + PPH / 2, czp, pw, PPH, pd, color, true]);
         shellMerge.push([cxp, rTop + PPH + 0.03, czp, pw + (pw > pd ? 0 : 0.08), 0.06, pd + (pw > pd ? 0.08 : 0), 0xc9c2b4, false]);
+        roofEdge.add(shellMerge[shellMerge.length - 1]).add(shellMerge[shellMerge.length - 2]);
         const c = { minX: ox + x0, maxX: ox + x1, minZ: oz + z0, maxZ: oz + z1, ref: null, y0: gy + rTop, y1: gy + rTop + PPH + 0.06 };
         CBZ.colliders.push(c); cols.push(c);
       };
@@ -4993,7 +5040,7 @@
         group: bgroup, ox: ox, oz: oz, gy: gy, w: w, d: d, storeys: storeys,
         fh: FH, wt: WT, rTop: rTop, pp: 0.7, doorSide: 0,   // the door is on -z
         color: color, style: style, plats: plats,
-        shellMerge: shellMerge, glassList: glassList, doorHalf: DOORW / 2 + 0.35, walls: walls,
+        shellMerge: shellMerge, edge: roofEdge, glassList: glassList, doorHalf: DOORW / 2 + 0.35, walls: walls,
         fence: localFence(bo.lot, ox, oz, yaw),
         keepClear: fireBay ? [fireBay] : null,
         winSkip: fireBay ? function (f, k) { return f.s === 3 && k * FH < fireBay.y1 - 1.0; } : null,
@@ -5119,6 +5166,7 @@
           // from a shop floor): its room-side edge, the mode, the ceiling
           paint: inMeta.paint != null ? inMeta.paint : null,
           sales: inMeta.sales || null,
+          storeys: inMeta.storeys || [],        // each storey's rooms: { L, fy, ceil, rooms: [{ kind, x0, x1, z0, z1 }] }, from this building's middle
           stair: PL.flights.length ? { sEdge: sEdge, mode: PL.mode, ixMin: ixMin, izMin: izMin, izMax: izMax, lane: IB.LANE,
             approach: PL.approach ? { z0: PL.approach.z0, z1: PL.approach.z1 } : null, ceil: FH - 0.2 } : null,
         },

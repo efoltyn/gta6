@@ -1,63 +1,12 @@
 /* ============================================================
-   world/lounge.js — the cops' lounge on the east side of the yard.
-   Couches, a coffee machine, a TV. Off-limits, naturally.
+   world/lounge.js — the dayroom on the east side of the yard, with a staff
+   corner: couch, armchair and coffee table (CBZ.furnish), the set on its
+   bracket, a coffee station, a card table, a book shelf, vending. It is
+   off-limits except on the REC beat of the day (systems/capture.js DAY_BEAT).
 
-   NO-DECOY FIX (the doctrine world/clutter.js's header already set: every
-   prop a body can meet must be solid). The couch, the armchair, the coffee
-   table and the coffee machine were all drawn with `addBox(..., {})` —
-   opts.solid defaults FALSY (world/materials.js:196), so you walked
-   straight through the entire room. They are real bodies now.
-
-   FURNITURE VOCABULARY. The seating routes through CBZ.furnish
-   (city/furniture.js) — the ONE shared kit — which owns the geometry AND
-   registers the propuse sit anchors, so a cop can actually be sat on that
-   couch. Feature-detected: when the kit is absent the authored boxes below
-   run instead, solid and with their own seat anchors, so the room is
-   correct either way. The layout, footprint and palette are unchanged:
-   this is an authored prison space, not a generated one.
-
-   LOAD ORDER — CORRECTED 2026-08-15, MEASURED AT RUNTIME. This header used
-   to say the kit "currently parses AFTER this file" and that the authored
-   fallback was therefore what ran. That has not been true since the kit
-   moved: index.html tags city/furniture.js at :482 (its own comment names
-   "lounge.js / cafeteria.js / clutter.js" as the consumers it must precede)
-   and this file at :567. CBZ.furnish IS up when this file parses, so the
-   KIT PATH is what draws the couch, the armchair and the coffee table, and
-   the authored blocks below are the degrade path only.
-
-   What is still true is the OTHER half of the gap, and it is the half that
-   matters: city/propuse.js is at :1007, so CBZ.propRegisterSeat is absent
-   when the kit runs and city/furniture.js's p.seat() (:303) has no queue
-   fallback — it returns a null record. The anchors survive only because the
-   kit still reports them on `rec.seats` and reseat() below re-files every
-   one of them through CBZ.roomSeatAnchor (world/roombuild.js:141), the
-   queue-and-flush shim. Delete the reseat() calls and this room silently
-   loses every seat in it. tools/visual-presets/prison-yard-props.mjs prints
-   `furnish`, `seatAnchors` and `kitSeatsQueued` per run so the next reader
-   does not have to take this paragraph's word for it.
-
-   ------------------------------------------------------------------
-   PRISON_DRESS_V2 (2026-07-30) — IT IS THE DAYROOM NOW, AND THAT IS
-   WHAT THE GAME ALREADY DECIDED.
-   ------------------------------------------------------------------
-   systems/capture.js's DAY_BEAT calls this room by name on the sentence
-   rotation: "REC — the lounge is open" (:276). The block empties in here
-   every fourth beat, so a two-couch staff break room with nothing to do in
-   it is the wrong room for the beat the game is running. It reads as a
-   DAYROOM with a staff corner now: phone bank, card table, notice board,
-   book shelf, vending machine — with the coffee machine, the STAFF ONLY
-   band and the couch/armchair/TV untouched, because the joke that this is
-   the screws' room and you are in it is the point.
-
-   THE TV WAS FLOATING. `addBox(21.0, 2.6, 33, ...)` sat 1.75 m clear of
-   the west wall it claimed to be mounted on (inner face x = 19.25) — a
-   television hanging in mid-air. It is on a real bracket now, and the
-   armchair's aim angle DERIVES from the same TV_X/TV_Z pair instead of
-   re-typing the old floating coordinates, so the two can never disagree
-   again.
-
-   Everything new comes from CBZ.prisonDress (world/cafeteria.js) — the
-   shared prison-fitting vocabulary — never re-authored here.
+   Seats: city/propuse.js parses long after this file, so the kit's own seat
+   registration finds nobody. reseat() files each of them again through
+   CBZ.roomSeatAnchor, which queues; without it the room has no seats.
 ============================================================ */
 (function () {
   "use strict";
@@ -102,7 +51,6 @@
   // Always invoke THROUGH the namespace (never a detached reference) so a kit
   // implemented with `this` still works, and swallow a throw so a broken kit
   // degrades to the authored boxes instead of killing the room.
-  // -> null = the kit didn't draw it, use the fallback.
   function kit(name, x, y, z, yaw, o) {
     const F = CBZ.furnish;
     if (!F || typeof F[name] !== "function") return null;
@@ -136,49 +84,18 @@
   // the TV on the west wall. Footprint x 26.9..28.35 → centre 27.63.
   const COUCH_Z = 37, COUCH_X = 27.63, COUCH_LEN = 4.0, COUCH_FACE = -HALF;
   const fSofa = kit("sofa", COUCH_X, 0, COUCH_Z, COUCH_FACE, { len: COUCH_LEN, solid: true, tone: 0x2b3a67 });
-  let seated = false;
-  if (fSofa) {
-    seated = reseat(fSofa.rec, COUCH_FACE, "sofa");
-  } else {
-    addBox(27.5, 0.6, COUCH_Z, 1.2, 0.7, COUCH_LEN, 0x2b3a67, { solid: true });   // seat (SOLID)
-    addBox(28.1, 1.1, COUCH_Z, 0.5, 1.0, COUCH_LEN, 0x223057, { cast: false });   // back
-  }
-  // three sit spots down the couch — only if the kit didn't already report its
-  // own (reseat() returns false when it reported none).
-  // cushion 0.95 = the authored seat block's real top (centre 0.60 + half of
-  // 0.70). NOT propuse's 0.40 "sofa" default — that would bury the body inside
-  // this chunky block; the declared number always describes the drawn mesh.
-  if (!seated) for (const dz of [-1.3, 0, 1.3]) seat(27.4, COUCH_Z + dz, COUCH_FACE, "sofa", 0.95);
+  if (fSofa) reseat(fSofa.rec, COUCH_FACE, "sofa");
 
-  // ---- where the television actually is ----------------------------------
-  // ONE source of truth for the screen: the set, its bracket and every seat
-  // aimed at it all read these two numbers. TV_X sits against the west wall's
-  // inner face (19.25) under the flag; flag off restores the old floating
-  // 21.0 so the revert is exact.
+  // where the television is: the set, its bracket and the seats aimed at it all read these
   const TV_Z = 33, TV_X = 19.55, TV_Y = 1.95;
 
   // ---- armchair, angled at the TV ---------------------------------------
   const CHAIR_X = 24.5, CHAIR_Z = 41.5;
   const CHAIR_FACE = Math.atan2(TV_X - CHAIR_X, TV_Z - CHAIR_Z);   // look at the screen
-  // F.armchair is the real piece since the interiors wave; older kits fall
-  // through kit()'s null to the raked chair, then to the authored block.
-  const fChair = kit("armchair", CHAIR_X, 0, CHAIR_Z, CHAIR_FACE, { solid: true, tone: 0x2b3a67 })
-    || kit("chair", CHAIR_X, 0, CHAIR_Z, CHAIR_FACE, { solid: true, tone: 0x2b3a67, kind: "armchair" });
-  let chaired = false;
-  if (fChair) {
-    chaired = reseat(fChair.rec, CHAIR_FACE, "armchair");
-  } else {
-    addBox(CHAIR_X, 0.6, CHAIR_Z, 1.3, 0.7, 1.3, 0x2b3a67, { solid: true });      // SOLID
-  }
-  if (!chaired) seat(CHAIR_X, CHAIR_Z, CHAIR_FACE, "armchair", 0.95);   // block top 0.60 + 0.35
+  const fChair = kit("armchair", CHAIR_X, 0, CHAIR_Z, CHAIR_FACE, { solid: true, tone: 0x2b3a67 });
+  if (fChair) reseat(fChair.rec, CHAIR_FACE, "armchair");
 
-  // coffee table + mug. F.coffee exists since the interiors wave (top 0.40,
-  // shin-high collider of its own); the authored boxes stay as the degrade
-  // path for a stale kit, height-gated (y0/y1) so it's a shin-high obstacle
-  // in the walking line between the couch and the TV, not a full-height pillar.
-  if (!kit("coffee", 25.5, 0, 37, 0, { len: 1.6, deep: 1.2 })) {
-    addBox(25.5, 0.45, 37, 1.6, 0.12, 1.2, 0x3c424d, { solid: true, y0: 0, y1: 0.55 });
-  }
+  kit("coffee", 25.5, 0, 37, 0, { len: 1.6, deep: 1.2 });
   // a mug ON the table (it was a 22 cm white block hovering 11 cm over it)
   (function mug() {
     const m = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.04, 0.1, 12), CBZ.cmat(0xece8df));
@@ -187,19 +104,13 @@
 
   // the wall-mounted TV: the game's one set (city/television.js) on its
   // bracket off the west wall's inner face (19.25), facing the couch, and it
-  // is on NEWS ONE, the real news of the city outside the wall. (It used to
-  // be a dark slab "just off": the dayroom TV is the one thing in here that
-  // shows you the world.)
+  // is on NEWS ONE, the real news of the city outside the wall.
   const TV = CBZ.tv;
   if (TV) {
     const tv = TV.set({ w: 1.6, mount: "wall" });
     tv.position.set(19.25 + tv.userData.tv.depth, TV_Y, TV_Z);
     tv.rotation.y = HALF;                                   // faces +x, into the room
     (CBZ.prisonRoot || CBZ.scene).add(tv);
-  } else {
-    addBox(TV_X, TV_Y, TV_Z, 0.1, 1.05, 1.8, 0x0a0d12, {});
-    addBox(TV_X + 0.056, TV_Y, TV_Z, 0.012, 0.97, 1.72, 0x1c2a36,
-      { emissive: 0x0f2230, ei: 0.6, cast: false });
   }
 
   // coffee station in the corner: a base cabinet with a laminate top, the

@@ -1364,16 +1364,16 @@
   function personHeading(p) {
     let name = String(p.name || p.data && p.data.name || "").trim();
     if (p._congress) name = name.replace(/^(?:(?:Republican|Democratic) Leader|Senator|Representative)\s+/i, "");
+    const state = p._stateStaff || p._presStaff || p._presOfficer || p._presOffice || p._protOff, plain = p._cover && (!CBZ.citySeesThrough || !CBZ.citySeesThrough(p)) || CBZ.cityPlainclothes && CBZ.cityPlainclothes(p);
+    // (in uniform, on his feet or not: "Officer Walsh", city/roles.js)
+    if (!state && !plain && CBZ.cityBadgeName) { const b = CBZ.cityBadgeName(p); if (b) return b; }
     if (p.dead || p.restraint || p._custody || p.detained || p.jailed || p.arrested) return name;
-    if (p._cover && (!CBZ.citySeesThrough || !CBZ.citySeesThrough(p)) || CBZ.cityPlainclothes && CBZ.cityPlainclothes(p)) return name || "Stranger";
+    if (plain) return name || "Stranger";
     let title = CBZ.officeTitle && CBZ.officeTitle(p);
     if (title === "CEO" || !title && (p.isCompanyOwner || p._bilFounder)) return name.replace(/^CEO\s+/i, "");
     // Cabinet bodies can carry a military costume and a generated rank
     // even as they walk out after dismissal. Only the appointment counts.
-    if (!title && !p._stateStaff && !p._presStaff && !p._presOfficer && !p._presOffice && !p._protOff) {
-      if (/^secret service(?: agent)?$/i.test(p.job) || p._protUnit === "mansion") title = "Agent";
-      else if (CBZ.cityMilitaryTitle) title = CBZ.cityMilitaryTitle(p);
-    }
+    if (!title && !state && p._protUnit === "mansion") title = "Agent";
     if (!title) return name;
     title = title === "VP" ? "Vice President" : title.replace(/\bSecretary\b/g, "Sec");
     if (!name || name === title) return title;

@@ -371,12 +371,12 @@ console.log("COCKPIT (the pilot's hands on stick / yoke / throttle)");
 console.log("DRIVING (hands on the rim through full lock)");
 {
   const PC = read("src/city/playercars.js");
-  const src = "const THREE = window.THREE; const CBZ = window.CBZ;" + cut("  let CABIN_SKIN = null;", "  /* shadeCabin", PC) + "return { make: CBZ.carCabinHands, rimGrasp };";
+  const src = "const THREE = window.THREE; const CBZ = window.CBZ;" + cut("  let CABIN_SKIN = null;", "  /* ============================================================\n     ROAD BODIES", PC) + "return { make: CBZ.carCabinHands, rimGrasp };";
   const { make, rimGrasp } = vm.runInContext("(function(){" + src + "})()", ctx);
   const hands = make(0.18);
   const spin = new T.Group(); spin.add(hands);
   const S = [new T.Vector3(-0.20, 0.04, -0.50), new T.Vector3(0.20, 0.04, -0.50)];
-  for (const [R, tube] of [[0.17, 0.017], [0.18, 0.024], [0.19, 0.024], [0.225, 0.024]]) {
+  for (const [R, tube] of [[0.17, 0.0175], [0.18, 0.0135], [0.19, 0.0175], [0.225, 0.016]]) {
     const G = rimGrasp(H, R, tube, H.bodyHandK()), far = 1000 * Math.max(...G.contacts.tips.map(Math.abs), Math.abs(G.contacts.thumb)), deep = G.rest.deep;
     check(far < 3 && deep < 2.5, `rim ${R}/${tube}: every finger lies on the tube (worst ${far.toFixed(1)} mm off, the palm ${deep.toFixed(1)} mm in)`);
   }

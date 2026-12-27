@@ -730,7 +730,7 @@
           const gd = det.memberPedRefs[i]; if (!gd || gd.dead) continue;
           const rel = CBZ.cityRel ? CBZ.cityRel(gd) : null;
           if (rel && rel.grudge > 50) {
-            const nm = gd.name || "a guard";
+            const nm = CBZ.cityBadgeName && CBZ.cityBadgeName(gd) || gd.name || "a guard";
             dropMember(det, gd);
             if (CBZ.cityFeed) CBZ.cityFeed("" + nm + " walks off the detail, the grudge finally won.", "#ff9e6b");
           }
@@ -783,7 +783,7 @@
     // transient form. The original three-field write is the degrade fallback.
     if (CBZ.citySurrender) CBZ.citySurrender(ped, { hold: SUBORN_WINDOW, fear: 0, panic: false });
     else { ped.surrender = true; ped.poseHandsUp = true; ped.rage = null; }
-    if (CBZ.cityFeed) CBZ.cityFeed("" + (ped.name || "A guard") + " steps aside for " + SUBORN_WINDOW + "s.", "#7ed957");
+    if (CBZ.cityFeed) CBZ.cityFeed("" + (CBZ.cityBadgeName && CBZ.cityBadgeName(ped) || ped.name || "A guard") + " steps aside for " + SUBORN_WINDOW + "s.", "#7ed957");
     return { ok: true, cost, seconds: SUBORN_WINDOW };
   }
   function subornPrice(ped) {

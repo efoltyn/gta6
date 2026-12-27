@@ -60,11 +60,7 @@
   //  RELIEF_EROSION — derivative-damped ("Quilez erosion") octaves + domain
   //   warp + per-octave domain rotation replace the plain value-fbm hill core
   //   in countryHeightAt, giving weathered ridgelines and meandering valleys.
-  //  FOREST_V2 — the backcountry dressing becomes an ecological instanced
-  //   forest: squashed-icosphere blob canopy with baked AO, per-instance
-  //   colour, and slope/treeline/clearing rejection sampling.
   if (CFG.CONTINENT_RELIEF_EROSION == null) CFG.CONTINENT_RELIEF_EROSION = true;
-  if (CFG.CONTINENT_FOREST_V2 == null) CFG.CONTINENT_FOREST_V2 = true;
   //  (RELIEF_MACRO and the rim law are retired: see THE LANDFORM in the builder.)
   //  LANDCOVER_V2 — smooth multi-scale land-use fields replace the hashed
   //   22/90u colour cells whose hard edges dissolved into orange/green
@@ -564,6 +560,7 @@
 
     function insideAnything(x, z, margin) {
       margin = margin || 0;
+      if (CBZ.mansionLand && CBZ.mansionLand(x, z, margin)) return true;      // a great house's grounds are gardened
       if (isFinite(city.minX) &&
           x > city.minX - margin && x < city.maxX + margin &&
           z > city.minZ - margin && z < city.maxZ + margin) return true;
@@ -2608,14 +2605,6 @@
     // of being one constant. Everything remains hash01-driven: no sequential
     // stream exists here, so adding or removing a stem re-deals nothing.
     const FLOOK = CBZ.forestLook;
-    // CARPET implies the whole scenery-scale stack (the kit's metre-authored
-    // archetypes, TREES_V2's seating law and FOREST_V2's ecology), because it
-    // reads VKIT.nominal for its heights and registers every stem with
-    // world/treeaudit.js. Any one of those flags off = the previous world,
-    // which is what makes each of them a real one-line revert.
-    const CARPET = !!(FLOOK && CFG.FOREST_LOOK !== false && CFG.FOREST_CANOPY_CARPET !== false &&
-      CBZ.vegetationKit && CFG.SCENERY_VEGETATION !== false &&
-      CFG.CONTINENT_FOREST_V2 !== false && CFG.TREES_V2 !== false && CBZ.treeRegisterTree);
     // The relief ceiling this builder can actually produce, MEASURED (a 64x64
     // scan of its own height function), never a typed metre constant — the
     // altitude gradient is expressed as a fraction of it, so terrain work
@@ -2631,21 +2620,20 @@
        hit refills stemList / scrubList and skips both passes; the planting
        (transforms, colliders, tree audit, chunks) runs as always. The field
        stones' cells ride along (rk: the stone pass reads only their x, z).
-       Only the CARPET world is baked. The forest look's audit counters are
-       not replayed. */
+       The forest look's audit counters are not replayed. */
     const TREE_ROLES = ["stand", "riparian", "hedgerow", "avenue", "specimen"];
     let TREE_SIG = null, TREE_BAKE = null;
-    if (CARPET && PLATE_SIG && CBZ.bakeSig && CBZ.bakeGet) {
+    if (PLATE_SIG && CBZ.bakeSig && CBZ.bakeGet) {
       try {
         TREE_SIG = CBZ.bakeSig("trees1|" + PLATE_SIG + "|" + CBZ.bakeHash({ city: [city.minX, city.maxX, city.minZ, city.maxZ],
-          vk: !!CBZ.vegetationKit, tr: !!CBZ.treeRegisterTree, bd: !!CBZ.biomeBlendDominantAt, h: !!CBZ.hash01 }));
+          est: CBZ.mansions ? CBZ.mansions.lands() : 0, vk: !!CBZ.vegetationKit, tr: !!CBZ.treeRegisterTree, bd: !!CBZ.biomeBlendDominantAt, h: !!CBZ.hash01 }));
         TREE_BAKE = CBZ.bakeGet("continent-trees", TREE_SIG);
         if (TREE_BAKE && !(TREE_BAKE.st && TREE_BAKE.st.length % 8 === 0 && TREE_BAKE.sc && TREE_BAKE.sc.length % 5 === 0 && TREE_BAKE.m && TREE_BAKE.m.length === 10 &&
           TREE_BAKE.rk && TREE_BAKE.rk.length === TREE_BAKE.m[1] * 2)) TREE_BAKE = null;
       } catch (e) { TREE_SIG = null; TREE_BAKE = null; }
     }
     let reliefTop = TREE_BAKE ? TREE_BAKE.m[2] : 0;
-    if (CARPET && !TREE_BAKE) {
+    if (!TREE_BAKE) {
       for (let i = 0; i <= 64; i++) {
         for (let j = 0; j <= 64; j++) {
           const y = reliefAt(minX + (maxX - minX) * (i / 64), minZ + (maxZ - minZ) * (j / 64));
@@ -2678,11 +2666,8 @@
         }
         // `bareOk` keeps the (opt-in) field-stone scatter on its old cells.
         const bareOk = h <= Math.max(0.08, Math.min(0.84, density));
-        // CARPET: every cell is judged by the placement plan below (stand
-        // edge, treeline, riparian, specimen...), never by a flat accept
-        // coin — a coin per cell is exactly the "random scatter" the owner
-        // rejected. Legacy path keeps its coin.
-        if (!CARPET && h > Math.max(0.08, Math.min(0.84, density))) continue;
+        // Every cell is judged by the placement plan below (stand edge,
+        // treeline, riparian, specimen...), never by a flat accept coin.
         const jx = gx + ((CBZ.hash01 ? CBZ.hash01(gx, gz, 8804) : 0.5) - 0.5) * CELL * 0.8;
         const jz = gz + ((CBZ.hash01 ? CBZ.hash01(gx, gz, 8805) : 0.5) - 0.5) * CELL * 0.8;
         if (insideAnything(jx, jz, 14)) continue;            // never dress a place
@@ -2694,13 +2679,10 @@
         // over a removed triangle and appear to grow straight out of the sea.
         if (insideAuthoredSurface(jx, jz, 12)) continue;
         if (COAST && shoreField(jx, jz) < 16) continue;      // never dress the water/sand
-        // FOREST_V2 ecological rejection (adopted from the reference forest —
-        // see tools/adoption-terrain-forest.md): slope limit / treeline fade /
-        // clearing mask. All hash01/noise2, so adding these gates shifts NO
-        // other placement (nothing rides a sequential rng stream). Steep ground
-        // is kept but flagged so the build turns it into scree, not trees.
+        // slope, altitude and gully, all from the same height function the tree
+        // will stand on; steep ground is kept but flagged, so it gets scree.
         let steep = false, closure = 0, storey = "canopy", grad = null, slopeV = 0, curvV = 0;
-        if (CFG.CONTINENT_FOREST_V2 !== false) {
+        {
           const reliefY = reliefAt(jx, jz);
           const e = 4;                                        // slope: 2-tap finite diff of the SAME height fn the prop sits on
           const sxg = reliefAt(jx + e, jz) - reliefAt(jx - e, jz);
@@ -2708,7 +2690,7 @@
           const slope = Math.sqrt(sxg * sxg + szg * szg) / (2 * e);   // rise/run
           steep = slope > 0.85;                               // ridge faces -> rock, not tree
           slopeV = slope;
-          if (CARPET) {
+          {
             // CURVATURE, at gully scale (18 m) and normalised by the relief
             // ceiling so it means the same thing in flat country and in
             // mountains: negative in a concave draw, positive on a convex
@@ -2728,12 +2710,6 @@
             // "none" is NOT dropped any more: open meadow is where the plan
             // decides on a lone specimen or a hilltop clump (or nothing).
             grad = { gx: sxg / (2 * e), gz: szg / (2 * e), alt: reliefY / altRef };
-          } else {
-            const treeline = smooth01((22 - reliefY) / 7);    // canopy thins out on the high ridges
-            const clearing = noise2(jx, jz, 240, 8815);       // low-freq meadow/clearing field
-            const keep = steep ? 0.55 : treeline * smooth01((clearing - 0.30) / 0.22);
-            const die = CBZ.hash01 ? CBZ.hash01(jx, jz, 8816) : 0.5;
-            if (die > 0.05 + keep * 0.9) continue;            // clearing / treeline reject
           }
         }
         // `bareOk` is what keeps the STONE scatter exactly where it was: the
@@ -2752,78 +2728,15 @@
       for (let i = 0; i < R.length; i += 2) spots.push({ x: R[i], z: R[i + 1], h: 1, cover: null, steep: false, c: 0, storey: "rock", grad: null, bare: true, slope: 0, curv: 0 });
     }
     if (spots.length || (TREE_BAKE && TREE_BAKE.m[0] > 0)) {
-      const V2 = CFG.CONTINENT_FOREST_V2 !== false;
       const VKIT = CBZ.vegetationKit;
-      const SCENERY = !!(V2 && VKIT && CFG.SCENERY_VEGETATION !== false);
-      // TREES_V2 (config.js): the blob-canopy tree was physically impossible
-      // at the margins — the trunk sank only 0.06 into relief that allows
-      // ~40° slopes (the downhill edge floated), and the blob's base pole
-      // touched the trunk top at literally ONE POINT (zero embed). V2 seats
-      // the trunk below the LOWEST footprint sample and sinks the blob base
-      // 0.55·sc into the trunk top, then registers every tree with
-      // world/treeaudit.js. Same 3 InstancedMeshes; zero new hash01/rng
-      // structure (hash-driven placement is untouched).
-      const TREES2 = V2 && !!(CFG.TREES_V2 !== false && CBZ.treeRegisterTree);
-      if (TREES2 && CBZ.treeAuditResetSite) CBZ.treeAuditResetSite("continent");
+      if (CBZ.treeAuditResetSite) CBZ.treeAuditResetSite("continent");
       const dummy = new THREE.Object3D();
       const col = new THREE.Color();
       function isTreeSpot(s) {
-        if (V2 && s.steep) return false;                     // steep ground -> scree, never a tree
+        if (s.steep) return false;                     // steep ground -> scree, never a tree
         if (s.cover && (s.cover.biome === "forest" || s.cover.biome === "snow")) return true;
         if (s.cover && s.cover.biome === "desert") return false;
         return s.h < (s.cover && s.cover.biome === "farmland" ? 0.14 : 0.24);
-      }
-      // ONE TREE GRAMMAR (world/treeaudit.js §2). OWNER: "there's a type of
-      // tree that's this weird geometric shit with a very thin trunk... and
-      // that's the same type of tree that we have on MOST TERRAIN. That type
-      // sucks... the type that has two cones looks nice, and that needs to
-      // replace the other trees in the game."
-      //
-      // "Most terrain" IS THIS FILE. The Backcountry underlay is the biggest
-      // vegetated region in the world and every tree on it was a squashed
-      // icosahedron teardrop on a BOX. The blob is retired; the canopy is now
-      // the shared two-whorl cone stack, authored in the blob's own unit
-      // envelope (base y=0, tip y=1, max radius 1) so every placement number
-      // below — and therefore CBZ.treeAudit()'s trunk/canopy overlap — is
-      // untouched. The AO ramp the blob baked into its `color` attribute is
-      // carried over by the factory (`ao:true`), so canopyMat keeps
-      // vertexColors and the one-draw-call depth read survives the swap.
-      // The BOX TRUNK is likewise replaced by the shared tapered bole, which
-      // brings the roots with it: 0.34-0.86 m of timber standing out of the
-      // ground with nothing holding it there was the "not connected to the
-      // ground" half of the same complaint.
-      // Deliberately ANDed with V2: CONTINENT_FOREST_V2=false is this file's
-      // documented one-line revert to the pre-blob backcountry (a plain cone
-      // on a centred box), and a half-applied grammar would leave that path
-      // with a base-at-0 bole positioned as if it were still centred — i.e.
-      // every trunk half-buried. One flag reverts one world.
-      const GRAM = !!(V2 && CFG.TREES_ONE_GRAMMAR !== false && CBZ.treeCrownGeo);
-      // Blob canopy (LEGACY, flag-off path): a low-poly squashed icosahedron
-      // (20 faces, non-indexed -> flat-shaded chunky facets = voxel look)
-      // tapered into a teardrop with a small baked lump, base at y=0. A
-      // dark-underside -> bright-crown AO ramp is baked into the vertex
-      // `color` attribute; per-instance green rides `instanceColor` (r128:
-      // vColor = color(AO) *= instanceColor).
-      function blobCanopyGeo() {
-        if (CBZ.treeGrammarLegacy) CBZ.treeGrammarLegacy("continent");
-        const g = new THREE.IcosahedronGeometry(1, 0);
-        const pos = g.attributes.position, N = pos.count;
-        const colors = new Float32Array(N * 3);
-        for (let i = 0; i < N; i++) {
-          const ux = pos.getX(i), uy = pos.getY(i), uz = pos.getZ(i);
-          const hh = (uy + 1) / 2;                            // 0 base .. 1 crown
-          const taper = 1 - 0.60 * hh;
-          const lump = 1 + 0.16 * Math.sin(ux * 3.1) * Math.sin(uy * 2.7 + 1.3) * Math.sin(uz * 3.5 + 2.1);
-          const r = taper * lump;
-          pos.setXYZ(i, ux * r, hh, uz * r);                 // base y=0, crown y~1
-          const ao = 0.55 + 0.45 * hh;
-          colors[i * 3] = ao; colors[i * 3 + 1] = ao; colors[i * 3 + 2] = ao;
-        }
-        pos.needsUpdate = true;
-        g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-        g.computeVertexNormals();
-        g.computeBoundingSphere();
-        return g;
       }
       // ---- THE PLACEMENT PLAN ----------------------------------------
       // OWNER 2026-09-29: "theres too many trees lol" / "rn they are just
@@ -2853,7 +2766,7 @@
       // specimen} and CBZ.CONFIG.TREE_CLUSTER (world/forestlook.js).
       const stemList = [], scrubList = [];
       const planStats = { stand: 0, riparian: 0, hedgerow: 0, avenue: 0, specimen: 0, clump: 0, rejected: 0 };
-      if (CARPET && TREE_BAKE) {
+      if (TREE_BAKE) {
         // the baked plan: the same stems and shrubs in the same order
         const S = TREE_BAKE.st, K = TREE_BAKE.sc, M = TREE_BAKE.m;
         for (let i = 0; i < S.length; i += 8) {
@@ -2864,7 +2777,7 @@
         for (let i = 0; i < K.length; i += 5) scrubList.push({ x: K[i], z: K[i + 1], grad: K[i + 2] !== K[i + 2] ? null : { gx: K[i + 2], gz: K[i + 3], alt: K[i + 4] } });
         planStats.stand = M[3]; planStats.riparian = M[4]; planStats.hedgerow = M[5]; planStats.avenue = M[6];
         planStats.specimen = M[7]; planStats.clump = M[8]; planStats.rejected = M[9];
-      } else if (CARPET) {
+      } else {
         const DEN = FLOOK.density, CK = FLOOK.cluster();
         const H01 = CBZ.hash01 || function () { return 0.5; };
         // ---- spacing: an 8 m bucket grid of planted trunks
@@ -3201,10 +3114,7 @@
           }
         }
       }
-      const nTree = CARPET ? stemList.length : spots.filter(isTreeSpot).length;
-      const nRock = Math.max(1, CARPET
-        ? (TREE_BAKE ? TREE_BAKE.m[1] : spots.filter(function (s) { return s.bare && s.storey !== "scrub" && s.storey !== "none" && !isTreeSpot(s); }).length)
-        : spots.length - nTree);
+      const nRock = Math.max(1, TREE_BAKE ? TREE_BAKE.m[1] : spots.filter(function (s) { return s.bare && s.storey !== "scrub" && s.storey !== "none" && !isTreeSpot(s); }).length);
       if (TREE_SIG && !TREE_BAKE && CBZ.bakePut) {
         const S = new Float64Array(stemList.length * 8), K = new Float64Array(scrubList.length * 5);
         for (let i = 0; i < stemList.length; i++) {
@@ -3226,67 +3136,18 @@
       // Backcountry is the kit's landscape consumer: same metre-authored scale
       // and irregular mass as Redhollow, but the lighter landscape archetypes
       // avoid multiplying close-detail roots/limbs across ~10k far cells.
-      const TRUNK_BASED = !!(SCENERY || (GRAM && CBZ.treeTrunkGeo));
-      const trunkG = SCENERY ? VKIT.geometry("landscape-wood")
-        : (TRUNK_BASED
-          ? CBZ.treeTrunkGeo({ rTop: 0.19, rBase: 0.30, h: 1, seg: 5, roots: 4, spread: 2.4, flare: 1.5, site: "continent" })
-          : new THREE.BoxGeometry(0.5, 2.6, 0.5));
-      const canopyG = SCENERY ? VKIT.geometry("landscape-crown")
-        : (GRAM
-          ? CBZ.treeCrownGeo({ tiers: 2, r: 1, h: 1, seg: 6, taper: 0.71, ao: true, aoLow: 0.55, site: "continent" })
-          : (V2 ? blobCanopyGeo() : new THREE.ConeGeometry(2.0, 4.4, 6)));
-      // ---- BACKCOUNTRY BOULDERS: GONE (WILD_ROCK_SCATTER, default false) ---
-      // OWNER: "in the wilderness there are little green and little gray rocks
-      // — these little geometric things. Get rid of those... You can have
-      // small rocks, but not these, like, boulders." A BoxGeometry(1.6,1.1,
-      // 1.4) under a scale of 0.8-1.5 is a 1.3-2.4 m grey CUBE, one per
-      // non-tree cell across the entire Backcountry — the literal object in
-      // the complaint, and the most geometric thing in the wilderness.
-      // It becomes a genuinely SMALL fractured stone through
-      // world/rockscliffs.js — the ONE rock factory in this game, whose
-      // scrape algorithm chips real planar fracture facets instead of
-      // presenting six flat sides. SMALL_ROCK is the linear shrink; at 0.30
-      // the boulder becomes a 0.4-0.7 m stone standing ~0.35 m proud, which
-      // is UNDER physics.js's 0.45 STEP_UP — so it also stops being a thing
-      // you have to steer around, and its collider goes with it (see below).
-      // Placement is 100% hash01-driven here, so removing/keeping instances
-      // cannot re-deal anything: there is no sequential stream to disturb.
-      const BIG_ROCKS = CFG.WILD_ROCK_SCATTER === true;
-      // Both sizes are opt-in. Empty country is preferable to a repeated field
-      // of geometric stones, especially where this underlay crosses the desert.
-      const SMALL_ROCK = BIG_ROCKS ? 1 : (CFG.WILD_SMALL_ROCKS === true ? 0.30 : 0);
-      const rockG = (SMALL_ROCK && SMALL_ROCK !== 1 && CBZ.makeRock)
-        ? CBZ.makeRock(0.8, 0x8CA117, 1, { scrapes: 9, depthMin: 0.06, depthMax: 0.34 })
-        : new THREE.BoxGeometry(1.6, 1.1, 1.4);
-      const trunkMat = SCENERY ? VKIT.material("landscape-wood")
-        : new THREE.MeshLambertMaterial(V2 ? { color: 0xffffff } : { color: 0x6b4a2a });
-      const canopyMat = SCENERY ? VKIT.material("landscape-crown") : new THREE.MeshLambertMaterial(V2
-        ? { color: 0xffffff, vertexColors: true, flatShading: true }
-        : { color: 0x3f7a3f });
-      const rockMat = new THREE.MeshLambertMaterial(V2 ? { color: 0xffffff, flatShading: true, vertexColors: !!rockG.attributes.color } : { color: 0x8b8f96 });
+      const trunkG = VKIT.geometry("landscape-wood"), canopyG = VKIT.geometry("landscape-crown");
+      const trunkMat = VKIT.material("landscape-wood"), canopyMat = VKIT.material("landscape-crown");
+      // field stones: the one rock factory's fractured stone, 0.4-0.7 m across and under physics.js's 0.45 STEP_UP, so no collider
+      const STONES = CFG.WILD_SMALL_ROCKS === true && !!CBZ.makeRock;
+      const rockG = STONES ? CBZ.makeRock(0.8, 0x8CA117, 1, { scrapes: 9, depthMin: 0.06, depthMax: 0.34 }) : null;
+      const rockMat = new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true, vertexColors: !!(rockG && rockG.attributes.color) });
       if (CBZ.terrainFogScale) CBZ.terrainFogScale(rockMat, 0.10);
-      if (trunkG) trunkG._shared = true;
-      if (canopyG) canopyG._shared = true;
-      const trunks = new THREE.InstancedMesh(trunkG, trunkMat, Math.max(1, CARPET ? 1 : nTree));
-      const canopies = new THREE.InstancedMesh(canopyG, canopyMat, Math.max(1, CARPET ? 1 : nTree));
-      const rocks = new THREE.InstancedMesh(rockG, rockMat, nRock);
-      trunks.name = "backcountry-tree-trunks";
-      canopies.name = "backcountry-tree-canopies";
-      rocks.name = "backcountry-rocks";
-      const tCol = V2 && !CARPET ? new Float32Array(Math.max(1, nTree) * 3) : null;
-      const cCol = V2 && !CARPET ? new Float32Array(Math.max(1, nTree) * 3) : null;
-      const rCol = V2 ? new Float32Array(nRock * 3) : null;
-      const tbb = TREES2 && CBZ.treeGeoBounds ? CBZ.treeGeoBounds(trunkG) : null;
-      const cbb = TREES2 && CBZ.treeGeoBounds ? CBZ.treeGeoBounds(canopyG) : null;
-      const spireG = CARPET && VKIT ? VKIT.geometry("conifer-spire") : null;
-      const scrubG = CARPET && VKIT ? VKIT.geometry("krummholz") : null;
-      const sbb = spireG && TREES2 && CBZ.treeGeoBounds ? CBZ.treeGeoBounds(spireG) : null;
-      const cTrunkG = CARPET && VKIT && spireG ? VKIT.geometry("conifer-wood") : null;
-      if (spireG) spireG._shared = true;
-      if (scrubG) scrubG._shared = true;
-      if (cTrunkG) cTrunkG._shared = true;
-      const cTrunkMat = cTrunkG ? VKIT.material("conifer-wood") : null;
-      const ctbb = cTrunkG && TREES2 && CBZ.treeGeoBounds ? CBZ.treeGeoBounds(cTrunkG) : null;
+      trunkG._shared = canopyG._shared = true;
+      const box = CBZ.treeGeoBounds || function () { return null; }, tbb = box(trunkG), cbb = box(canopyG);
+      const spireG = VKIT.geometry("conifer-spire"), scrubG = VKIT.geometry("krummholz"), cTrunkG = VKIT.geometry("conifer-wood");
+      const sbb = box(spireG), ctbb = box(cTrunkG), cTrunkMat = VKIT.material("conifer-wood");
+      spireG._shared = scrubG._shared = cTrunkG._shared = true;
 
       /* ---- CHUNKS -------------------------------------------------------
          One InstancedMesh spanning 14.5 x 13 km cannot be frustum-culled by
@@ -3308,28 +3169,22 @@
         return c;
       }
       let nCone = 0, nBroad = 0;
-      if (CARPET) {
-        for (let i = 0; i < stemList.length; i++) {
-          const st = stemList[i];
-          chunkAt(st.x, st.z).stems.push(st);
-          if (st.conifer) nCone++; else nBroad++;
-        }
-        for (let i = 0; i < scrubList.length; i++) chunkAt(scrubList[i].x, scrubList[i].z).scrub.push(scrubList[i]);
+      for (let i = 0; i < stemList.length; i++) {
+        const st = stemList[i];
+        chunkAt(st.x, st.z).stems.push(st);
+        if (st.conifer) nCone++; else nBroad++;
       }
+      for (let i = 0; i < scrubList.length; i++) chunkAt(scrubList[i].x, scrubList[i].z).scrub.push(scrubList[i]);
       // ---- SOLIDITY: a tree you can DRIVE THROUGH is the worst decoy an open
-      // world can ship, and until now every one of these trunks and every one
-      // of these boulders was pure silhouette. They stand on ground THIS FILE
+      // world can ship. They stand on ground THIS FILE
       // registers as a real walkable region ("The Backcountry", biome `wilds`),
       // so they are not scenery the way the offshore backdrop range is.
       //
       // WHAT GETS A COLLIDER, AND WHAT DELIBERATELY DOES NOT:
       //   • the TRUNK does — it is the part a body and a bumper actually meet,
       //     and it is what city/props.js's planterTree has always collided.
-      //   • the CANOPY does NOT. Its blob is 3.8-7 m across; collide it and the
-      //     backcountry becomes a wall instead of a wood. Foliage is brushed
-      //     through, timber is not.
-      //   • a ROCK does, whole — it is a 1.3-2.4 m boulder and there is nothing
-      //     soft about it.
+      //   • the CANOPY does NOT: collide it and the backcountry becomes a
+      //     wall instead of a wood. Foliage is brushed through, timber is not.
       // PERF: the placement grid is CELL = 46 m, so a tree and its neighbour can
       // never share an 8 m broadphase bucket — every one of these lands in a
       // bucket of its own and the per-frame query cost is unchanged. One AABB
@@ -3520,12 +3375,11 @@
          band cull over core/farcull.js's cells). The contact layer (tree
          feet) belongs to the boot set: it is the same at every distance. */
       const TL = CBZ.treeLod;
-      const LODK = !!(SCENERY && VKIT && VKIT.midGeometry && TL);
+      const LODK = !!TL;
       const nearCrownMat = LODK ? TL.fade(canopyMat, "near") : canopyMat;
       const nearTrunkMat = LODK ? TL.fade(trunkMat, "near") : trunkMat;
-      const nearCTrunkMat = LODK && cTrunkMat ? TL.fade(cTrunkMat, "near") : cTrunkMat;
+      const nearCTrunkMat = LODK ? TL.fade(cTrunkMat, "near") : cTrunkMat;
       function chunkVariant(ch, kind) {
-        if (!SCENERY || !VKIT || !VKIT.variantAt) return 0;
         return VKIT.variantAt(ch.cx, ch.cz, kind);
       }
       function finishPool(m, colors, layer, nameTag) {
@@ -3687,7 +3541,7 @@
       const forestChunks = [];
       let forestMeshes = 0;
       const _spawnX = CBZ.slice ? CBZ.slice.x : 0, _spawnZ = CBZ.slice ? CBZ.slice.z : -700;
-      if (CARPET) {
+      {
         for (const ch of chunkMap.values()) {
           const nT = ch.stems.length;
           if (!nT && !ch.scrub.length) continue;
@@ -3724,7 +3578,6 @@
              impostors use the same pick, so a tree keeps its crown across
              every hand-over. */
           function chunkGeo(kind, base) {
-            if (!SCENERY || !VKIT || !VKIT.variantAt) return base;
             const v = chunkVariant(ch, kind);
             // Variant 0 is noted too — the audit's question is "how many
             // variants did this site actually draw".
@@ -3758,7 +3611,7 @@
             // every variant shares variant 0's bounding box by construction,
             // but the audit chain is proved from the geometry that actually
             // draws — never from a stand-in.
-            C.cbb = g === canopyG ? cbb : (TREES2 && CBZ.treeGeoBounds ? CBZ.treeGeoBounds(g) : null);
+            C.cbb = g === canopyG ? cbb : box(g);
             C.cCol = new Float32Array(nBroadCrown * 3);
             C.canopies.name = "backcountry-tree-canopies";
             C.canopies.userData.forestColors = C.cCol;
@@ -3767,7 +3620,7 @@
           if (spires) {
             const g = chunkGeo("conifer-spire", spireG);
             C.spires = new THREE.InstancedMesh(g, nearCrownMat, cone);
-            C.sbb = g === spireG ? sbb : (TREES2 && CBZ.treeGeoBounds ? CBZ.treeGeoBounds(g) : null);
+            C.sbb = g === spireG ? sbb : box(g);
             C.sCol = new Float32Array(cone * 3);
             C.spires.name = "backcountry-conifer-spires";
             C.spires.userData.forestColors = C.sCol;
@@ -3878,142 +3731,36 @@
         });
       }
 
-      for (const s of spots) {
-        if (CARPET && (isTreeSpot(s) || s.storey === "scrub" || s.storey === "none" || !s.bare)) continue;   // planted above
-        const scale = 0.8 + (CBZ.hash01 ? CBZ.hash01(s.x, s.z, 8806) : 0.5) * 0.7;
-        const rot = (CBZ.hash01 ? CBZ.hash01(s.x, s.z, 8807) : 0.3) * Math.PI * 2;
-        if (isTreeSpot(s)) {
-          const gy = reliefAt(s.x, s.z);
-          if (V2) {
-            const hs = CBZ.hash01 ? CBZ.hash01(s.x, s.z, 8808) : 0.5;
-            const sc = SCENERY ? 0.75 + hs * hs * 0.78 : 0.75 + hs * hs * 1.15;
-            const trunkH = SCENERY ? VKIT.nominal.matureWoodHeight * sc : 2.6 * sc;
-            const trunkTop = gy + trunkH - 0.06;
-            let seatRef = gy - 0.06, parts = null;
-            if (TREES2) {
-              // SEATED: base below the lowest footprint sample on the slope
-              const gu = CBZ.treeGroundUnder(reliefAt, s.x, s.z, Math.max((SCENERY ? 0.82 : 0.32) * sc, 0.6));
-              seatRef = Math.min(gy, gu.min);
-              const seatY = seatRef - 0.25;
-              const span = trunkTop - seatY;
-              // BASE-AT-0 bole vs CENTRED box — see TRUNK_BASED above. Both
-              // land the top at trunkTop, which is what the canopy and the
-              // audit chain are keyed to.
-              dummy.position.set(s.x, TRUNK_BASED ? seatY : (seatY + trunkTop) / 2, s.z);
-              dummy.rotation.set(0, rot, 0);
-              if (SCENERY) dummy.scale.setScalar(sc);
-              else dummy.scale.set(sc * 0.9, TRUNK_BASED ? span : span / 2.6, sc * 0.9);
-            } else {
-              dummy.position.set(s.x, TRUNK_BASED ? gy - 0.06 : gy + trunkH * 0.5 - 0.06, s.z);
-              dummy.rotation.set(0, rot, 0);
-              if (SCENERY) dummy.scale.setScalar(sc);
-              else dummy.scale.set(sc * 0.9, TRUNK_BASED ? trunkH : sc, sc * 0.9);
-            }
-            dummy.updateMatrix(); trunks.setMatrixAt(ti, dummy.matrix);
-            // Height-gated timber, not the former infinite vertical column.
-            const trunkR = SCENERY ? 0.76 * sc : (TRUNK_BASED ? 0.30 * sc * 0.9 : 0.25 * sc * 0.9);
-            solidAt(s.x, s.z, trunkR, trunkR, TRUNK_BASED ? 0 : rot, trunks,
-              TREES2 ? seatRef - 0.25 : gy - 0.06, trunkTop);
-            solids++;
-            if (TREES2 && tbb) {
-              parts = [];
-              CBZ.treeAabbPush(parts, dummy.matrix, tbb.min.x, tbb.min.y, tbb.min.z, tbb.max.x, tbb.max.y, tbb.max.z);
-            }
-            const crownJ = CBZ.hash01 ? CBZ.hash01(s.x, s.z, 8809) : 0.5;
-            const cr = SCENERY ? sc * (0.88 + crownJ * 0.22) : (1.9 + hs * 1.1) * (0.85 + crownJ * 0.3);
-            const ch = SCENERY ? sc * (0.90 + hs * 0.16) : 3.6 + hs * 2.0;
-            // blob base: V2-legacy sat ON the trunk top (a one-point touch);
-            // the law sinks it 0.55·sc INTO the trunk so the top is embedded.
-            dummy.position.set(s.x, SCENERY ? gy + VKIT.nominal.matureCrownBase * sc : (TREES2 ? trunkTop - 0.55 * sc : gy + trunkH - 0.06), s.z);
-            dummy.rotation.set(0, rot, 0);
-            dummy.scale.set(cr, ch, cr);
-            dummy.updateMatrix(); canopies.setMatrixAt(ti, dummy.matrix);
-            if (parts && cbb) {
-              CBZ.treeAabbPush(parts, dummy.matrix, cbb.min.x, cbb.min.y, cbb.min.z, cbb.max.x, cbb.max.y, cbb.max.z);
-              CBZ.treeRegisterTree("continent", seatRef, parts);
-            }
-            // per-instance colour: low-freq regional green drift + hash jitter
-            const drift = noise2(s.x, s.z, 520, 8817);
-            const gr = CBZ.hash01 ? CBZ.hash01(s.x, s.z, 8818) : 0.5;
-            let baseG = 0.46 + drift * 0.14;
-            if (s.cover && s.cover.biome === "snow") baseG -= 0.10; // darker, cooler up high
-            col.setRGB(0.16 + gr * 0.10, baseG + (gr - 0.5) * 0.10, 0.13 + gr * 0.06);
-            cCol[ti * 3] = col.r; cCol[ti * 3 + 1] = col.g; cCol[ti * 3 + 2] = col.b;
-            const bk = 0.30 + gr * 0.16;
-            col.setRGB(bk, bk * 0.62, bk * 0.38);
-            tCol[ti * 3] = col.r; tCol[ti * 3 + 1] = col.g; tCol[ti * 3 + 2] = col.b;
-          } else {
-            dummy.position.set(s.x, gy + 1.3 * scale - 0.06, s.z); dummy.rotation.set(0, rot, 0); dummy.scale.setScalar(scale);
-            dummy.updateMatrix(); trunks.setMatrixAt(ti, dummy.matrix);
-            solidAt(s.x, s.z, 0.25 * scale, 0.25 * scale, rot, trunks, gy - 0.06, gy + 2.6 * scale - 0.06);
-            solids++;
-            dummy.position.y = (2.6 + 2.15) * scale - 0.06;
-            dummy.updateMatrix(); canopies.setMatrixAt(ti, dummy.matrix);
-          }
-          ti++;
-        } else {
-          if (!SMALL_ROCK) continue;
-          if (SMALL_ROCK && SMALL_ROCK !== 1) {
-            // SMALL FRACTURED FIELD STONE — 0.4-0.7 m across, squashed,
-            // sitting partly IN the soil, standing at most ~0.35 m proud.
-            // That ceiling is not taste: physics.js's STEP_UP is 0.45, so a
-            // stone under it is something you walk over. NO COLLIDER for
-            // exactly that reason — an AABB on a thing you step over is a
-            // snag, not a landmark. (`solids` therefore falls by one per
-            // stone; CBZ.solidityAudit() reports it and the drop is the
-            // boulders leaving, not the world going soft.)
-            const rs = scale * SMALL_ROCK;               // geo radius 0.8 -> 0.19..0.36 m
-            const halfY = 0.8 * rs * 0.62;
-            dummy.position.set(s.x, reliefAt(s.x, s.z) + halfY * 0.55, s.z);
-            dummy.rotation.set((CBZ.hash01 ? CBZ.hash01(s.x, s.z, 8821) : 0.5) * 0.7 - 0.35, rot, 0);
-            dummy.scale.set(rs, rs * 0.62, rs);
-            dummy.updateMatrix(); rocks.setMatrixAt(ri, dummy.matrix);
-          } else {
-            dummy.position.set(s.x, reliefAt(s.x, s.z) + 0.45 * scale - 0.06, s.z); dummy.rotation.set(0, rot, 0); dummy.scale.setScalar(scale);
-            dummy.updateMatrix(); rocks.setMatrixAt(ri, dummy.matrix);
-            // the whole rock: a 1.6 x 1.4 box under `scale` (0.8-1.5), so 1.3-2.4 m
-            // of boulder standing 1.2-1.65 m proud — well over physics.js's 0.45
-            // STEP_UP, i.e. a thing you go around, not over.
-            const rockY = reliefAt(s.x, s.z) - 0.06;
-            solidAt(s.x, s.z, 0.8 * scale, 0.7 * scale, rot, rocks, rockY, rockY + 1.1 * scale);
-            solids++;
-          }
-          if (V2) {
-            const hs = CBZ.hash01 ? CBZ.hash01(s.x, s.z, 8819) : 0.5;
-            const g = 0.42 + hs * 0.22;                      // grey with a warm-brown hint
-            col.setRGB(g, g * (0.94 + hs * 0.08), g * 0.9);
-            rCol[ri * 3] = col.r; rCol[ri * 3 + 1] = col.g; rCol[ri * 3 + 2] = col.b;
-          }
+      if (STONES) {
+        const rocks = new THREE.InstancedMesh(rockG, rockMat, nRock), rCol = new Float32Array(nRock * 3);
+        for (const s of spots) {
+          if (isTreeSpot(s) || s.storey === "scrub" || s.storey === "none" || !s.bare) continue;   // planted above
+          const scale = 0.8 + (CBZ.hash01 ? CBZ.hash01(s.x, s.z, 8806) : 0.5) * 0.7;
+          const rot = (CBZ.hash01 ? CBZ.hash01(s.x, s.z, 8807) : 0.3) * Math.PI * 2;
+          const rs = scale * 0.30, halfY = 0.8 * rs * 0.62;            // squashed, sitting partly in the soil
+          dummy.position.set(s.x, reliefAt(s.x, s.z) + halfY * 0.55, s.z);
+          dummy.rotation.set((CBZ.hash01 ? CBZ.hash01(s.x, s.z, 8821) : 0.5) * 0.7 - 0.35, rot, 0);
+          dummy.scale.set(rs, rs * 0.62, rs);
+          dummy.updateMatrix(); rocks.setMatrixAt(ri, dummy.matrix);
+          const hs = CBZ.hash01 ? CBZ.hash01(s.x, s.z, 8819) : 0.5, g = 0.42 + hs * 0.22;                      // grey with a warm-brown hint
+          rCol[ri * 3] = g; rCol[ri * 3 + 1] = g * (0.94 + hs * 0.08); rCol[ri * 3 + 2] = g * 0.9;
           ri++;
         }
-      }
-      rocks.count = ri;
-      if (V2) rocks.instanceColor = new THREE.InstancedBufferAttribute(rCol, 3);
-      rocks.instanceMatrix.needsUpdate = true;
-      rocks.frustumCulled = false;
-      rocks.userData.terrain = true;
-      rocks.userData.sceneryScale = true;
-      city.root.add(rocks);
-      if (!CARPET) {
-        trunks.count = canopies.count = ti;
-        if (V2) {
-          trunks.instanceColor = new THREE.InstancedBufferAttribute(tCol, 3);
-          canopies.instanceColor = new THREE.InstancedBufferAttribute(cCol, 3);
-        }
-        trunks.instanceMatrix.needsUpdate = canopies.instanceMatrix.needsUpdate = true;
-        trunks.frustumCulled = canopies.frustumCulled = false;
-        trunks.userData.terrain = canopies.userData.terrain = true;
-        trunks.userData.vegetationLayer = SCENERY ? "landscape-wood" : "backcountry-trunk";
-        canopies.userData.vegetationLayer = SCENERY ? "landscape-crown" : "backcountry-crown";
-        trunks.userData.sceneryScale = canopies.userData.sceneryScale = SCENERY;
-        city.root.add(trunks, canopies);
+        rocks.name = "backcountry-rocks";
+        rocks.count = ri;
+        rocks.instanceColor = new THREE.InstancedBufferAttribute(rCol, 3);
+        rocks.instanceMatrix.needsUpdate = true;
+        rocks.frustumCulled = false;
+        rocks.userData.terrain = true;
+        rocks.userData.sceneryScale = true;
+        city.root.add(rocks);
       }
       // published for CBZ.solidityAudit() (city/props.js) — the ONE number that
       // says the backcountry is timber and stone rather than a painted backdrop.
       CBZ.backcountrySolids = {
-        trees: ti, rocks: ri, solids: solids, on: SOLID_BC, sceneryScale: SCENERY,
+        trees: ti, rocks: ri, solids: solids, on: SOLID_BC, sceneryScale: true,
         conifers: nCone, broadleaf: nBroad, scrub: scrubList.length,
-        carpet: CARPET, reliefTop: reliefTop, chunks: forestChunks.length, meshes: forestMeshes,
+        carpet: true, reliefTop: reliefTop, chunks: forestChunks.length, meshes: forestMeshes,
         plan: planStats,                  // trees per reason: stand / riparian / hedgerow / avenue / specimen
       };
     }

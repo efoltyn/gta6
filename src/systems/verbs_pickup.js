@@ -199,37 +199,18 @@
     }
     return c;
   }
-  let _standMats = null;
+  // nothing of the game's own to copy: the item registry's model of the kind (city/itemassets.js), a small parcel for one it does not know
+  const STAND = { card: "keycard", cash: "wallet", bag: "handbag", box: "parcel" };
   function standIn(kind) {
-    if (!_standMats) {
-      _standMats = {
-        card: new THREE.MeshLambertMaterial({ color: 0xf0efe8 }),
-        cash: new THREE.MeshLambertMaterial({ color: 0x5f8f55 }),
-        gun: new THREE.MeshLambertMaterial({ color: 0x1d2126 }),
-        bag: new THREE.MeshLambertMaterial({ color: 0x2c2f33 }),
-        key: new THREE.MeshLambertMaterial({ color: 0xc9a13a }),
-        box: new THREE.MeshLambertMaterial({ color: 0x8a6d4a }),
-      };
-    }
-    const dims = {
-      card: [0.086, 0.003, 0.054], cash: [0.156, 0.014, 0.066], gun: [0.20, 0.13, 0.035],
-      bag: [0.30, 0.22, 0.16], key: [0.06, 0.006, 0.025], box: [0.12, 0.08, 0.10],
-    };
-    const k = dims[kind] ? kind : "box";
-    const d = dims[k];
-    const g = new THREE.Group();
-    const m = new THREE.Mesh(new THREE.BoxGeometry(d[0], d[1], d[2]), _standMats[k]);
-    m.userData._pickupOwnGeo = true;
-    g.add(m);
-    return g;
+    const g = new THREE.Group(), k = STAND[kind] || kind, make = function (q) { try { return q === "gun" ? CBZ.itemAsset(null, null, { kind: q }) : CBZ.itemAssetBaked(null, null, null, { kind: q }); } catch (e) { return null; } };
+    const o = CBZ.itemAssetBaked && (make(k) || make("parcel")); if (!o) return g;
+    if (o.geometry) { o.geometry.computeBoundingSphere(); o.scale.setScalar(Math.min(1, (k === "parcel" ? 0.1 : 0.2) / o.geometry.boundingSphere.radius)); }   // no more than a hand can lift
+    o.castShadow = false; g.add(o); return g;
   }
   function disposeCopy(P) {
     const c = P.proxy;
     if (!c) return;
     if (c.parent) c.parent.remove(c);
-    c.traverse(function (o) {
-      if (o.userData && o.userData._pickupOwnGeo && o.geometry) o.geometry.dispose();
-    });
     for (let i = 0; i < P.fpMats.length; i++) P.fpMats[i].dispose();
     P.fpMats.length = 0;
     P.proxy = null;

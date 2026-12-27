@@ -45,6 +45,10 @@
   const BODY = 0.18;                                        // the body's own share, beside its parts'
   const SIDE = { FL: "left", RL: "left", FR: "right", RR: "right" };
 
+  /* A car that cost what a street of houses costs cannot be sold round a corner: there are
+     three men who could pay it and all three know whose it is. Up to KNOWN a buyer without
+     papers looks at the car, over it he pays a fiftieth. */
+  const KNOWN = 3.5e6, street = (v) => (v > KNOWN ? KNOWN + (v - KNOWN) / 50 : v);
   // how good is it, 0..1; null: it is not there
   function motorCond(hp, burnt, P) { if (P && P.motor) return null; if (burnt) return 0.03; return hp >= 85 ? 1 : hp <= 0 ? 0.10 : 0.10 + 0.90 * Math.pow(hp / 85, 1.3); }
   function cond(kind, n, s) {
@@ -72,7 +76,7 @@
     return clamp(1 - ((C.front || 0) + (C.rear || 0) + (C.left || 0) + (C.right || 0)) / 1.1 - (P ? P.roof * 0.6 : 0), 0.05, 1);
   }
   function look(s) {
-    const value = s.value || 3000, R = Object.assign({}, RATE, s.rate), rate = s.owned ? R.owned : R.stolen, parts = [];
+    const value = street(s.value || 3000), R = Object.assign({}, RATE, s.rate), rate = s.owned ? R.owned : R.stolen, parts = [];
     // a two-door car has the same worth in it as a four-door: its doors are the bigger ones
     const n = ids(s), each = {}; let all = BODY; for (const id of n) { const k = id.split(":")[0]; each[k] = (each[k] || 0) + 1; }
     const share = (k) => (k === "door" ? 0.20 / Math.max(1, each.door) : PART[k].share);
@@ -95,7 +99,7 @@
   // the word for it, for a card
   function word(pct, onFire) { return onFire ? "on fire" : pct > 0.93 ? "clean" : pct > 0.7 ? "dented" : pct > 0.42 ? "wrecked" : pct > 0.2 ? "barely running" : "totaled"; }
 
-  const API = { PART: PART, RATE: RATE, NAMES: NAMES, look: look, word: word };
+  const API = { PART: PART, RATE: RATE, NAMES: NAMES, look: look, word: word, street: street };
   if (root.CBZ) root.CBZ.carWorth = API;
   if (typeof module !== "undefined" && module.exports) module.exports = API;
 })(typeof window !== "undefined" ? window : globalThis);

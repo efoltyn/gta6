@@ -163,6 +163,11 @@
   }
 
   function installShader(mat) {
+    worldShader(mat);
+    if (mat._cbzWallSkin && CBZ.wallSkin) CBZ.wallSkin.wear(mat);        // a building's walls: brick, stone, concrete (core/wallskin.js)
+    return mat;
+  }
+  function worldShader(mat) {
     const tex = getDetailTex();
     const wantDetail = !!tex;
     const wantAO = !!(CBZ.CONFIG.GFX_CONTACT_AO);
@@ -276,6 +281,7 @@
     out._shared = true;
     out._cbzPbr = true;
     out._cbzPromoted = true;
+    out._cbzWallSkin = !!src._cbzWallSkin;
     installShader(out);
     promoted.set(src, out);
     registerPbr(out);

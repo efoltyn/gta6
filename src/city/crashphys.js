@@ -66,6 +66,14 @@
     lido:    { own: true, kg: 1090, h: 0.48, t: 1.38, K: 0.60, b: 0.46, bare: true },
     obelisk: { own: true, kg: 2750, h: 0.60, t: 1.73, K: 1.25, b: 0.52 },
     massiv:  { own: true, kg: 2680, h: 0.86, t: 1.70, K: 2.1, b: 0.72 },
+    spinnaker: { own: true, kg: 2960, h: 0.56, t: 1.76, K: 1.20, b: 0.52, bare: true },
+    schwinge:  { own: true, kg: 1117, h: 0.46, t: 1.40, K: 0.75, b: 0.44 },
+    menhir:    { own: true, kg: 2740, h: 0.76, t: 1.71, K: 1.60, b: 0.66 },
+    couronne: { own: true, kg: 1995, h: 0.44, t: 1.74, K: 1.62, b: 0.45 },
+    artiglio: { own: true, kg: 1340, h: 0.38, t: 1.74, K: 1.66, b: 0.40 },
+    halcyon:  { own: true, kg: 2180, h: 0.50, t: 1.56, K: 0.85, b: 0.50 },
+    maratona: { own: true, kg: 960, h: 0.44, t: 1.44, K: 0.62, b: 0.44 },
+    meridian: { own: true, kg: 1690, h: 0.45, t: 1.68, K: 1.35, b: 0.46, bare: true },
   };
   const DEF = BODY.sedan;
   const body = (kind) => BODY[kind] || DEF;

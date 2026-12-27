@@ -125,9 +125,6 @@
     const nx = site.vertical ? -site.side : 0, nz = site.vertical ? 0 : -site.side;
 
     const loose = grp.userData.loose = [];
-    const coneMat = cmat(0xff6a1a), bandMat = cmat(0xf0f0f0);
-    const coneGeo = new THREE.ConeGeometry(0.17, 0.52, 7);
-    const bandGeo = new THREE.CylinderGeometry(0.14, 0.16, 0.07, 7);
     for (let i = 0; i < 6; i++) {
       // Start out in the live lane and taper back to the shoulder over ~22m.
       // `into` is metres toward the centreline (nx/nz point at the road), so
@@ -138,11 +135,8 @@
       const into = (1 - u) * site.halfW * 0.55;
       const cx = site.x + ax * along + nx * into;
       const cz = site.z + az * along + nz * into;
-      const cone = new THREE.Mesh(coneGeo, coneMat);
       const one = new THREE.Group(); one.position.set(cx, 0, cz); grp.add(one);
-      cone.position.set(0, 0.26, 0); cone.castShadow = false; one.add(cone);
-      const band = new THREE.Mesh(bandGeo, bandMat);
-      band.position.set(0, 0.28, 0); one.add(band);
+      one.add(new THREE.Mesh(CBZ.propModel("cone"), CBZ.propMaterial()));
       if (CBZ.looseBody) { const b = CBZ.looseBody.take(one, { mass: 3.2, cone: true, stay: true }); if (b) loose.push(b); }      // (a car that takes the taper at speed takes the cones along)
     }
 
@@ -153,17 +147,8 @@
     // officers, which is the only place a barrier board is any use.
     const barW = 3.0;
     const bx = site.x + nx * 1.4, bz = site.z + nz * 1.4;
-    const plank = new THREE.Mesh(
-      new THREE.BoxGeometry(site.vertical ? 0.14 : barW, 0.34, site.vertical ? barW : 0.14),
-      cmat(0xd8452f));
-    plank.position.set(bx, 0.86, bz); grp.add(plank);
-    const plank2 = new THREE.Mesh(plank.geometry, cmat(0xf0f0f0));
-    plank2.position.set(bx, 0.52, bz); grp.add(plank2);
-    for (let s = -1; s <= 1; s += 2) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.72, 0.1), cmat(0x3a3f47));
-      leg.position.set(bx + ax * s * (barW / 2 - 0.2), 0.36, bz + az * s * (barW / 2 - 0.2));
-      grp.add(leg);
-    }
+    const plank = new THREE.Mesh(CBZ.propModel("roadBoard"), CBZ.propMaterial());
+    plank.position.set(bx, 0, bz); plank.rotation.y = Math.atan2(nx, nz); plank.castShadow = plank.receiveShadow = true; grp.add(plank);
     CBZ.colliders.push({
       minX: bx - (site.vertical ? 0.4 : barW / 2), maxX: bx + (site.vertical ? 0.4 : barW / 2),
       minZ: bz - (site.vertical ? barW / 2 : 0.4), maxZ: bz + (site.vertical ? barW / 2 : 0.4),
