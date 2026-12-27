@@ -271,7 +271,7 @@
       const lot = rec.lot; if (!lot || lot.metroHome || rec.isPublic) continue;
       const land = rec.category === "land" || lot.isLandParcel, home = rec.category === "residence";
       if (!(land && !lot.survey || home && (rec.homeListed || Z.onMarket(rec)) || rec.category === "commercial" && town.has(lot) && Z.canBuyLot(lot))) continue;
-      out.push({ key: key(lot), id: "zl:" + rec.id, name: rec.name, address: rec.address, badge: land ? "LAND" : home ? "HOME" : "BIZ", x: lot.cx, z: lot.cz });
+      out.push({ key: key(lot), id: "zl:" + rec.id, name: rec.name, address: rec.address, badge: land ? "LAND" : home ? "HOME" : "BIZ", trade: lot.building && lot.building.fuelStation ? "gas" : lot.kind || "", x: lot.cx, z: lot.cz });
     }
     const spots = S && S.spots ? S.spots() || [] : [];
     for (const s of spots) if (s.prop) out.push({ key: idKey("st:" + s.prop.id), id: "st:" + s.prop.id, name: s.prop.name, badge: s.prop.kind === "hangar" ? "HANGAR" : s.prop.kind === "compound" ? "VAULT" : "GARAGE", x: s.x, z: s.z });

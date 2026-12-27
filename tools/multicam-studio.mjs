@@ -34,7 +34,7 @@
      --gpu auto|hw|swiftshader          GPU mode (default: auto)
      --swiftshader                      Alias for --gpu swiftshader
      --url http://127.0.0.1:8000/       Reuse an existing dev server
-     --only <substring>                 Filter items by id or name substring
+     --only <a|b|..>                    Only items whose id, key or name holds one of these (trade:gas = every filling station)
      --limit N                          Max items per target
      --timeout SEC                      Boot timeout seconds (default: 150)
      --help                             Show this help
@@ -1061,7 +1061,7 @@ export const IN_PAGE_STUDIO = String.raw`(function () {
     for (const w of list) {
       if (seen[w.key]) continue;
       seen[w.key] = true;
-      out.push({ id: w.id, slug: w.key, name: w.address ? w.name + ", " + w.address : w.name, badge: w.badge,
+      out.push({ id: w.id, slug: w.key, name: w.address ? w.name + ", " + w.address : w.name, badge: w.badge, trade: w.trade || "",
         category: w.badge === "BIZ" ? "biz" : w.badge === "LAND" ? "land" : w.badge === "HOME" ? "homes" : "storage",
         source: w.id.startsWith("st:") ? "storage" : w.id.startsWith("spire:") ? "spire" : "zillow",
         x: w.x || 0, z: w.z || 0, propId: w.id.startsWith("st:") ? w.id.slice(3) : null });
@@ -1757,7 +1757,7 @@ export async function main() {
     let catalog = await chrome.evaluate("__multicam.getCarvanaCatalog()");
     if (ONLY_FILTER) {
       catalog = catalog.filter((it) =>
-        it.id.toLowerCase().includes(ONLY_FILTER) || it.name.toLowerCase().includes(ONLY_FILTER)
+        ONLY_FILTER.split("|").some((f) => it.id.toLowerCase().includes(f) || String(it.slug || "").includes(f) || f === "trade:" + it.trade || it.name.toLowerCase().includes(f))
       );
     }
     if (LIMIT > 0) catalog = catalog.slice(0, LIMIT);
@@ -1848,7 +1848,7 @@ export async function main() {
     let catalog = await chrome.evaluate("__multicam.getZillowCatalog()");
     if (ONLY_FILTER) {
       catalog = catalog.filter((it) =>
-        it.id.toLowerCase().includes(ONLY_FILTER) || it.name.toLowerCase().includes(ONLY_FILTER)
+        ONLY_FILTER.split("|").some((f) => it.id.toLowerCase().includes(f) || String(it.slug || "").includes(f) || f === "trade:" + it.trade || it.name.toLowerCase().includes(f))
       );
     }
     if (LIMIT > 0) catalog = catalog.slice(0, LIMIT);
