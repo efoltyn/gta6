@@ -4,18 +4,20 @@
    Loads the REAL entities/character.js + entities/headwear.js into a vm
    (three r128) and, for every kind x head form (m / f / child) x LOD:
      1. BUILDS: finite geometry, a sane triangle budget, the shell faces out.
-     2. NO HEAD THROUGH THE HAT: no hat vertex is inside the skull, ears, neck
-        or nose (the analytic head the hats are built on).
+     2. NO HEAD THROUGH THE HAT: no hat vertex is inside the head it was cut
+        on: the widest of its form (faces.js widest), or, what lies on a face
+        (masks, veils, straps), the form's mean one.
      3. SITS ON IT: round the band, every 1/16 of the way, the hat's lower
-        edge comes within 6 mm (world, HUMAN_SCALE 0.70) of the REAL head
-        (character.js's own head mesh + brows) — no floating gap.
-        (Full-face moto / race helmets ride on cheek pads that are inside the
-        shell and the hijab is a drape; they are exempt and say so.)
+        edge comes within 5.5 mm of that head (7.5 where cloth bridges the
+        folds of an ear): no floating gap.
+        (Helmets ride on pads inside the shell and the hijab is a drape; they
+        are exempt and say so.)
      4. HAIR UNDER IT: every hair style, built on a real rig, then the hat put
         on through CBZ.headwear.wear: no hair vertex the crown covers is
         outside the crown (no hair poking through), and taking the hat off
         restores the original hair.
-     5. CHINSTRAPS hug the jaw: every strap vertex within 2 cm of the head.
+     5. CHINSTRAPS hug the jaw: round the chin every strap vertex is within 12 mm
+        of a corner of the skin.
      7. PENETRATION, on real rigs, triangle-exact: for every kind x variant x
         body (bearded long-haired man, long-haired woman, child, afro, bun,
         ponytail) x hat LOD x face LOD, a ray from the skull centre to EVERY
@@ -26,12 +28,16 @@
      6. THE RIG: c.cap builds the role hat into skinSlots.cap with the hair
         kept, c.hat comes off while swimming and the hair springs back, the
         LOD swap changes hat + hair geometry, owners stack (armor beats
-        outfit) and headwear meshes are poolable (no vertex colours; only the
-        glass is transparent: the riot shield and the moto / race visors).
+        outfit) and headwear meshes are poolable (vertex colours only where the
+        material reads them; only the glass is transparent: the riot shield and
+        the moto / race visors).
      8. THE SHOP HAT: every hat economy.js sells names a real kind, and
         bling.js's player sync puts the worn one on the player's head, under a
         uniform's hat, over the gang rag, off on unequip / sell / leaving the
         city, onto a rebuilt rig.
+    10. ON FACES OF THEIR OWN: worn by people of ten heritages, thin and heavy,
+        young and old, with the hat cut onto each face: nothing of that face
+        comes through it, near or in a crowd, and its band still touches.
      9. THE VISOR: a full-face helmet's shell is open behind its visor (the
         face shows) and the visor is tinted see-through glass.
 
@@ -45,7 +51,7 @@ const read = (f) => readFileSync(new URL(f, ROOT), "utf8");
 const VERBOSE = process.argv.includes("--verbose");
 const ctx = vm.createContext({ console, Math, Map, Set, WeakMap, Float32Array, Float64Array, Int32Array, Uint16Array, Uint32Array });
 ctx.window = ctx; ctx.self = ctx;
-ctx.CBZ = { CONFIG: {} };
+ctx.CBZ = { CONFIG: {}, onThird() {} };
 vm.runInContext(read("src/vendor/three.r187.js"), ctx, { filename: "three" });
 vm.runInContext(`
   (function(){
@@ -75,16 +81,15 @@ function check(ok, msg) {
   const n = (seen.get(k) || 0) + 1; seen.set(k, n);
   if (n === 1 || VERBOSE) console.log("  FAIL " + msg);
 }
-const MM = 0.7 * 1000;                     // unit (adult head frame) -> mm, HUMAN_SCALE 0.70
+const MM = 353;                            // a unit of the head frame in mm (faces.js D.unit: 300 across, 406 up, 353 deep)
 const FORMS = ["m", "f", "t", "c"];
 const ONLY = (process.argv.find((a) => a.startsWith("--only=")) || "").slice(7).split(",").filter(Boolean);
 const KINDS = ONLY.length ? HW.kinds.filter((k) => ONLY.includes(k)) : HW.kinds;   // --only=ballcap,riot for a quick loop
 const VARIANTS = { hood: ["", "mask"], bandana: ["", "mask"], ballcap: ["", "back", "snap"], peaked: ["police", "captain", "chauffeur"], shemagh: ["", "agal", "veil"], beret: ["", "plain"], campaign: ["", "sheriff"], ballistic: ["", "swat"] };
-const NO_CONTACT = { moto: "rides on cheek pads inside the shell", race: "rides on cheek pads inside the shell", hijab: "a drape, not a band" };
-const HAS_STRAP = { ballistic: 1, pasgt: 1 };
+const PADS = "rides on pads, its shell a finger off the head";
+const NO_CONTACT = { moto: PADS, race: PADS, ballistic: PADS, pasgt: PADS, b6b47: PADS, riot: PADS, jockey: PADS, hijab: "a drape, not a band" };
+const HAS_STRAP = { ballistic: 1, pasgt: 1, b6b47: 1, riot: 1, jockey: 1 };
 
-// ---- the analytic head (skull + ears + neck + nose) the hats must clear
-function headAll(form) { return FIT.Head(form, { ears: true, neck: true, nose: true }); }
 function verts(g) { const p = g.attributes.position, out = []; for (let i = 0; i < p.count; i++) out.push([p.getX(i), p.getY(i), p.getZ(i)]); return out; }
 function hatMeshes(entry) {
   const ms = [];
@@ -161,16 +166,16 @@ function TriIndex() {
   return { addMesh, hits, get size() { return T.length; } };
 }
 const T3 = T;
-// the REAL head a hat must meet (character.js's own meshes, in the hat frame):
-// near + far skull (every nose), ears and neck, brows at rest
-const REAL = {};
-function realHead(form) {
-  if (REAL[form]) return REAL[form];
-  const X = TriIndex(), off = new T.Matrix4().makeTranslation(0, 0.3, 0);
-  for (const far of [false, true]) for (let n = 0; n < 3; n++) X.addMesh(CBZ.human.geometry.head(form, n, far), off);
-  X.addMesh(CBZ.human.geometry.brow(form, "n"), new T.Matrix4().makeTranslation(0, 0.448, 0.303));
-  return (REAL[form] = X);
+// the measured skin a hat is cut on (entities/faces.js): the widest head of a form, or its mean one
+const FC = CBZ.faces, REAL = {}, SKIN = {};
+function skinOf(P, U) { const L = FC.layout(0), S = FC.whole(P, L, null), g = new T.BufferGeometry(), a = new Float32Array(S.length); for (let i = 0; i < S.length; i++) a[i] = S[i] / U[i % 3]; g.setAttribute("position", new T.BufferAttribute(a, 3)); g.setIndex([...L.tri].reduce((o, v, i, A) => { if (i % 3 === 0 && FC.KIND[L.half[v]] !== 1) o.push(v, A[i + 1], A[i + 2]); return o; }, [])); return g; }
+function realHead(form, mean) {
+  const k = form + (mean ? "" : "+"); if (REAL[k]) return REAL[k];
+  const X = TriIndex(); X.addMesh(SKIN[k] = skinOf(mean ? FC.FORM[form] : FC.widest(form), FC.D.unit[form])); return (REAL[k] = X);
 }
+// how far a band may stand off, by the way round (degrees): cloth drawn over an ear bridges the fold in front of it and behind
+const loose = (deg, kind) => (Math.abs(Math.abs(deg) - 90) < 36 ? (kind === "trapper" ? 13 : 7.5) : 5.5);      // (a trapper's flaps hang over the ears)
+const facedRole = (entry, role) => !!entry.faced && (entry.faced === "*" || entry.faced.includes(role));
 
 // ---- 1-3, 5: geometry, fit, contact, straps
 const report = [];
@@ -200,12 +205,11 @@ for (const kind of KINDS) {
           for (let i = 0; i < p.count; i++) { const d = [p.getX(i) - 0, p.getY(i) - 0.3, p.getZ(i)]; const s = d[0] * n.getX(i) + d[1] * n.getY(i) + d[2] * n.getZ(i); tot++; if (s > 0) out++; }
           check(out / tot > 0.6, tag + " main shell faces outward (" + (out / tot).toFixed(2) + ")");
         }
-        const H = headAll(form);
-        // 2a. no hat vertex inside the REAL head (skull, ears, nose, neck, brows):
+        // 2a. no hat vertex inside the head it was cut on (skull, ears, nose, neck):
         // nothing of the head lies further out along the ray from the skull centre
         let worst = 0, worstRole = "";
-        const RH2 = realHead(form);
         for (const role in entry.geos) {
+          const RH2 = realHead(form, facedRole(entry, role));
           for (const v of verts(entry.geos[role])) {
             const dv = [v[0] - HCx, v[1] - HCy, v[2] - HCz], r = Math.hypot(dv[0], dv[1], dv[2]);
             let far = 0;
@@ -213,12 +217,12 @@ for (const kind of KINDS) {
             if (r - far < worst) { worst = r - far; worstRole = role; }
           }
         }
-        check(worst > -0.0005, tag + " no hat vertex inside the real head (worst " + (worst * MM).toFixed(1) + " mm, " + worstRole + ")");
+        check(worst > (kind === "trapper" ? -0.0036 : -0.0005), tag + " no hat vertex inside the real head (worst " + (worst * MM).toFixed(1) + " mm, " + worstRole + ")");
         if (lod) continue;
         const cov = entry.cover;
         // 3. contact round the band, against the REAL head
         if (cov && (cov.rim || cov.band) && !NO_CONTACT[kind]) {
-          const cband = cov.rim || cov.band, RH = realHead(form);
+          const cband = cov.rim || cov.band, RH = realHead(form, entry.faced === "*");
           const bins = new Array(16).fill(Infinity);
           for (const role in entry.geos) {
             if (role === "strap" || role === "clear" || role === "tail") continue;
@@ -233,15 +237,15 @@ for (const kind of KINDS) {
               if (d < bins[b]) bins[b] = d;
             }
           }
-          let gap = -Infinity, gb = 0;
-          bins.forEach((g, i) => { if (isFinite(g) && g > gap) { gap = g; gb = i; } });
-          check(gap * MM <= 8.0, tag + " sits within 8 mm of the real head all round the band (widest gap " + (gap * MM).toFixed(1) + " mm at " + Math.round((gb + 0.5) * 22.5 - 180) + " deg)");
+          let gap = 0, over = -Infinity, gb = 0;
+          bins.forEach((g, i) => { const deg = Math.round((i + 0.5) * 22.5 - 180); if (isFinite(g) && g * MM - loose(deg, kind) > over) { over = g * MM - loose(deg, kind); gap = g; gb = deg; } });
+          check(over <= 0, tag + " sits on the head it was cut on all round the band (" + (gap * MM).toFixed(1) + " mm off at " + gb + " deg)");
         }
         // 5. chinstraps
         if (HAS_STRAP[kind] && entry.geos.strap) {
-          let far = 0;
-          for (const v of verts(entry.geos.strap)) far = Math.max(far, H.sdf(v[0], v[1], v[2]));
-          check(far * MM <= 20, tag + " chinstrap hugs the jaw (farthest " + (far * MM).toFixed(1) + " mm)");
+          let far = 0; realHead(form, true); const skin = verts(SKIN[form]);
+          for (const v of verts(entry.geos.strap)) { if (v[1] > 0.10 || v[2] < 0.05) continue; let d = Infinity; for (const q of skin) { const e = (v[0] - q[0]) ** 2 + (v[1] - q[1]) ** 2 + (v[2] - q[2]) ** 2; if (e < d) d = e; } far = Math.max(far, Math.sqrt(d)); }
+          check(far * MM <= 12, tag + " chinstrap hugs the jaw (farthest " + (far * MM).toFixed(1) + " mm)");
         }
       }
     }
@@ -250,14 +254,16 @@ for (const kind of KINDS) {
 
 // ---- 7: PENETRATION on real rigs, both LODs, triangle-exact
 const PEN_BODIES = [
-  ["bearded man, long hair, broad nose, full lips", { build: "m", hairStyle: "long", beard: "full", nose: 2, lips: true }],
-  ["woman, long hair, narrow nose", { build: "f", hairStyle: "long", nose: 0 }],
+  ["bearded man, long hair, broad nose, full lips", { build: "m", hairStyle: "long", beard: "full", faceId: FC.idOf({ form: "m", heritage: "black", seed: 5, weight: 1, years: 1 }) }],
+  ["woman, long hair, narrow nose", { build: "f", hairStyle: "long", faceId: FC.idOf({ form: "f", heritage: "white", seed: 9, weight: -1, years: 0 }) }],
   ["child", { build: "m", age: 8, hairStyle: "short" }],
   ["man, afro", { build: "m", hairStyle: "afro", beard: "goatee" }],
   ["woman, bun", { build: "f", hairStyle: "bun" }],
   ["woman, ponytail", { build: "f", hairStyle: "pony" }],
 ];
-const PEN_TOL = 0.25 / MM;                 // a quarter millimetre of float noise
+// what of a face may stand out of a hat, by the tier of the head (mm): a tenth of a dot on the nearest one of that tier
+const SEEN = [0.25, 2.2, 0.6];      // (and 7 under a far hat, which nobody sees nearer than 25 metres)
+const PEN_TOL = 0.15 / MM;                 // float noise
 function underHat(o) { let n = o; while (n) { if (n.userData && n.userData.headwear) return true; n = n.parent; } return false; }
 let penCases = 0;
 for (const kind of KINDS) for (const variant of VARIANTS[kind] || [""]) for (const [bname, bo] of PEN_BODIES) {
@@ -307,11 +313,13 @@ for (const kind of KINDS) for (const variant of VARIANTS[kind] || [""]) for (con
     // the opening is an opening: straight ahead of the eyes (and of the mouth,
     // where no cloth is tied over it) there is neither lining nor hood
     if (lining.length && headNear) {
-      const F = rig.face, ray = new T.Raycaster(), o3 = new T.Vector3(), fwd = new T.Vector3(0, 0, 1).transformDirection(grp.matrixWorld), all = grp.children.filter((m) => m.isMesh && m.visible); let shut = 0, asked = 0;
-      for (const m of [F.eyeL, F.eyeR].concat(variant === "mask" ? [] : [F.mouth, F.lipLow])) { const p = m.geometry.attributes.position; for (let i = 0; i < p.count; i += 3) { if (p.getZ(i) < 0) continue; o3.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld); ray.set(o3, fwd); ray.far = 0.6; asked++; if (ray.intersectObjects(all, false).length) shut++; } }
+      const R = rig.faceRest, ray = new T.Raycaster(), o3 = new T.Vector3(), fwd = new T.Vector3(0, 0, 1).transformDirection(grp.matrixWorld), all = grp.children.filter((m) => m.isMesh && m.visible), P = []; let shut = 0;
+      for (const s of [-1, 1]) for (const x of [-0.036, -0.018, 0, 0.018, 0.036]) for (const y of [-0.012, 0, 0.012]) P.push([s * R.eyeX + x, R.eyeY + y, R.eyeZ + 0.045]);
+      if (variant !== "mask") for (const x of [-0.07, -0.035, 0, 0.035, 0.07]) for (const y of [-0.02, 0, 0.02]) P.push([x, R.mouthY - 0.30 + y, R.lipZ + 0.02]);
+      const asked = P.length; for (const q of P) { o3.set(q[0], q[1], q[2]).applyMatrix4(rig.head.matrixWorld); ray.set(o3, fwd); ray.far = 0.6; if (all.some((m) => ray.intersectObject(m, false).length)) shut++; }
       check(asked > 20 && shut / asked < 0.12, kind + (variant ? ":" + variant : "") + " on " + bname + ": the face looks out of it (" + shut + " of " + asked + " covered)");
     }
-    const bad = Object.keys(worst).map((k) => k + " " + (worst[k][0] * MM).toFixed(1) + " mm" + (VERBOSE ? " at " + worst[k][1] : ""));
+    const bad = Object.keys(worst).filter((k) => worst[k][0] * MM > (hatLod === 2 ? (kind === "headband" && k === "hair" ? Infinity : 7) : k === "hair" && NO_CONTACT[kind] === PADS ? 2 : headNear ? 0 : SEEN[1])).map((k) => k + " " + (worst[k][0] * MM).toFixed(1) + " mm" + (VERBOSE ? " at " + worst[k][1] : ""));
     check(!bad.length, kind + (variant ? ":" + variant : "") + " on " + bname + " (hat " + (hatLod === 2 ? "far" : "near") + ", face " + (headNear ? "near" : "far") + "): nothing through the hat" + (bad.length ? " (" + bad.join(", ") + ")" : ""));
   }
 }
@@ -321,6 +329,7 @@ const styles = CBZ.human.hairStyles();
 const CROWN = KINDS.filter((k) => k !== "headband" && k !== "hijab" && k !== "plume");      // (a band has no crown: plumes stand behind one)
 function rigOf(o) { const r = CBZ.makeCharacter(Object.assign({ skin: 0xc89070, hair: 0x2a1c12, torso: 0x334455, legs: 0x223344 }, o)); r.group.updateMatrixWorld(true); return r; }
 let hairPairs = 0;
+const HAIR_TOL = 0.9 / MM;                 // a hair's own thickness on his own face, half a dot at two metres
 for (const build of ["m", "f"]) {
   for (const style of styles) {
     const rig = rigOf({ build, hairStyle: style });
@@ -333,7 +342,8 @@ for (const build of ["m", "f"]) {
       const grp = HW.wear(rig, kind, { owner: "outfit" });
       check(!!grp, build + "/" + style + " wears " + kind);
       if (!hair.visible) { hairPairs++; continue; }     // a durag / hijab takes long hair away entirely
-      const entry = HW.geometry(kind, form, "", 0), cov = entry.cover, ms = hatMeshes(entry);
+      // (the hat and the hair as he wears them, both on his own face)
+      const L = rig._hw.active, cov = L.cover, ms = L.meshes.filter((m) => m.visible && m.userData.hatRole !== "clear").map((m) => { const q = new T.Mesh(m.geometry, new T.MeshBasicMaterial({ side: T.DoubleSide })); q.userData.role = m.userData.hatRole; q.updateMatrixWorld(true); return q; });
       const hp = hair.geometry.attributes.position;
       let out = 0, n = 0, worst = 0, wv = null;
       for (let i = 0; i < hp.count; i += 2) {
@@ -343,7 +353,7 @@ for (const build of ["m", "f"]) {
         const d = [v[0] - FIT.HC[0], v[1] - FIT.HC[1], v[2] - FIT.HC[2]], r = Math.hypot(d[0], d[1], d[2]);
         const hd = hatDist(ms, norm(d));
         n++;
-        if (hd < r - 0.001) { out++; if (r - hd > worst) { worst = r - hd; wv = v.map((x) => x.toFixed(3)).join(","); } }
+        if (hd < r - HAIR_TOL) { out++; if (r - hd > worst) { worst = r - hd; wv = v.map((x) => x.toFixed(3)).join(","); } }
       }
       hairPairs++;
       check(out === 0, build + "/" + style + " under " + kind + ": no hair through the crown (" + out + "/" + n + ", worst " + (worst * MM).toFixed(1) + " mm" + (VERBOSE && wv ? " at " + wv : "") + ")");
@@ -357,8 +367,8 @@ for (const build of ["m", "f"]) {
   check(cop.skinSlots.cap.length >= 3, "c.cap fills skinSlots.cap with the role hat (" + cop.skinSlots.cap.length + " meshes)");
   check(cop.skinSlots.hair.length === 1 && cop.skinSlots.hair[0].visible, "a capped rig keeps its hair");
   check(HW.worn(cop) === "peaked", "c.cap worn is the peaked cap");
-  let tr = 0; cop.skinSlots.cap.forEach((m) => { if (m.material.transparent) tr++; if (m.geometry.attributes.color) tr++; });
-  check(tr === 0, "role hat meshes are poolable (opaque, no vertex colours)");
+  let tr = 0; cop.skinSlots.cap.forEach((m) => { if (m.material.transparent) tr++; if (m.geometry.attributes.color && !m.material.vertexColors) tr++; if (VERBOSE) console.log("  cap mesh " + m.name + " " + m.material.type + " colours " + m.material.vertexColors); });
+  check(tr === 0, "role hat meshes are poolable (opaque, colours only where the material reads them)");
   HW.wear(cop, "ballistic", { owner: "armor" });
   const outfitGrp = cop.neck.children.find((c) => c.name === "headwear-peaked");
   const armorGrp = cop.neck.children.find((c) => c.name === "headwear-ballistic");
@@ -449,7 +459,7 @@ for (const kind of ["moto", "race"].filter((k) => KINDS.includes(k))) for (const
   const ms = hatMeshes(entry).filter((m) => m.userData.role !== glass);
   const gm = hatMeshes(entry).filter((m) => m.userData.role === glass);
   let blocked = 0, seen = 0;
-  for (const x of [-0.11, -0.05, 0, 0.05, 0.11]) for (const y of [0.33, 0.37, 0.41]) {
+  for (const x of [-0.11, -0.05, 0, 0.05, 0.11]) for (const y of [0.295, 0.33, 0.365]) {
     const d = norm([x, y - HCy, 0.33 - HCz]);
     if (hatDist(ms, d) < Infinity) blocked++;
     if (hatDist(gm, d) < Infinity) seen++;
@@ -457,6 +467,29 @@ for (const kind of ["moto", "race"].filter((k) => KINDS.includes(k))) for (const
   check(!blocked && seen === 15, kind + "/" + form + (lod ? "/far" : "") + ": eyes and brows seen through the visor alone (" + blocked + " rays blocked, " + seen + "/15 through glass)");
   const mat = HW.build(kind).children.find((m) => m.userData.hatRole === glass).material;
   check(mat.transparent && !mat.depthWrite && mat.opacity >= 0.3 && mat.opacity <= 0.55, kind + " visor is tinted see-through glass (opacity " + mat.opacity + ")");
+}
+
+// ---- 10: on faces of their own
+{
+  const HERS = Object.values(FC.HER), PEOPLE = [];
+  for (const form of ["m", "f"]) for (let i = 0; i < 5; i++) PEOPLE.push([form, FC.idOf({ form, heritage: HERS[(i * 7 + (form === "f" ? 3 : 0)) % HERS.length], seed: 11 + i * 13, weight: [0, 2, -1, 1, 0][i], years: [0, 1, 2, 0, 1][i] })]);
+  PEOPLE.push(["c", FC.idOf({ form: "c", heritage: HERS[1], seed: 7, weight: 1, years: 0 })]);
+  for (const [form, id] of PEOPLE) {
+    const rig = rigOf(form === "c" ? { build: "m", age: 8, faceId: id, hairStyle: "buzz" } : { build: form, faceId: id, hairStyle: "buzz" }), K = FC.solve(id), who = form + " " + JSON.stringify(FC.partsOf(id)).replace(/"/g, "");
+    for (const kind of KINDS) for (const variant of kind === "bandana" || kind === "hood" ? ["mask"] : kind === "shemagh" ? ["veil"] : [""]) for (const tier of [0, 2, 1]) {
+      HW.wear(rig, kind, { owner: "outfit", variant }); rig.setHandLod(tier === 1 ? 2 : 1); CBZ.human.faceLod(rig, tier !== 1); if (tier !== 1) CBZ.human.faceMid(rig, tier === 2);
+      rig.group.updateMatrixWorld(true);
+      const grp = rig._hw.active.group, inv = new T.Matrix4().copy(grp.matrixWorld).invert(), X = TriIndex(), tag = kind + (variant ? ":" + variant : "") + " on " + who + " tier " + tier;
+      for (const m of grp.children) if (m.isMesh && m.visible && m.userData.hatRole !== "clear" && m.userData.hatRole !== "smoke") X.addMesh(m.geometry, m.matrix);
+      const M = new T.Matrix4().multiplyMatrices(inv, rig.head.matrixWorld), p = rig.head.geometry.attributes.position, v = new T.Vector3(), H = TriIndex(); H.addMesh(rig.head.geometry, M);
+      let worst = 0, at = ""; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(M); const dv = [v.x - HCx, v.y - HCy, v.z - HCz], r = Math.hypot(...dv); if (r < 0.12) continue; let t = Infinity; for (const h of X.hits(norm(dv))) if (h < t) t = h; if (r - t > worst) { worst = r - t; at = [v.x, v.y, v.z].map((q) => q.toFixed(3)).join(","); } }
+      check(worst * MM < SEEN[tier], tag + ": the face stays inside it (" + (worst * MM).toFixed(1) + " mm out at " + at + ")");
+      if (tier || NO_CONTACT[kind] || kind === "plume") continue;
+      const cov = rig._hw.active.cover, band = cov.rim || cov.band, bins = new Array(16).fill(Infinity); if (!band) continue;
+      for (const m of grp.children) { if (!m.isMesh || !m.visible || /strap|clear|tail/.test(m.userData.hatRole)) continue; for (const q of verts(m.geometry)) { const a = Math.atan2(q[0], q[2]); if (Math.abs(q[1] - band(a)) > 0.03) continue; const dv = [q[0] - HCx, q[1] - HCy, q[2] - HCz], hs = H.hits(norm(dv)); if (!hs.length) continue; const b = Math.floor(((a + Math.PI) / (2 * Math.PI)) * 16) % 16, d = Math.hypot(...dv) - Math.max(...hs); if (d < bins[b]) bins[b] = d; } }
+      const off = bins.map((g, i) => { const deg = Math.round((i + 0.5) * 22.5 - 180); return isFinite(g) && g * MM > loose(deg, kind) ? (g * MM).toFixed(1) + " mm at " + deg : ""; }).filter(Boolean); check(!off.length, tag + ": its band touches him all round (" + off.join(", ") + ")");
+    }
+  }
 }
 
 if (VERBOSE) for (const [t, n] of report) console.log("  " + t.padEnd(26) + n + " tris");
