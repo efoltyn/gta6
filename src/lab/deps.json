@@ -604,7 +604,7 @@
 {"f":"src/city/carcouronne.js","k":"cae0ce8d6276","d":[],"s":[],"m":{"carHero":["couronne"]},"h":{"carHero":[]},"l":["carHero"],"o":603,"x":0},
 {"f":"src/city/carartiglio.js","k":"58058f05a75e","d":[],"s":[],"m":{"carHero":["artiglio"]},"h":{"carHero":[]},"l":["carHero"],"o":604,"x":0},
 {"f":"src/city/carhalcyon.js","k":"951e07d16dc9","d":[],"s":[],"m":{"carHero":["halcyon"]},"h":{"carHero":[]},"l":["carHero"],"o":605,"x":0},
-{"f":"src/city/carmaratona.js","k":"57b22698542b","d":[],"s":[],"m":{"carHero":["maratona"]},"h":{"carHero":[]},"l":["carHero"],"o":606,"x":0},
+{"f":"src/city/carmaratona.js","k":"1850e56ba244","d":[],"s":[],"m":{"carHero":["maratona"]},"h":{"carHero":[]},"l":["carHero"],"o":606,"x":0},
 {"f":"src/city/carmeridian.js","k":"e1f5ac051f07","d":[],"s":[],"m":{"carHero":["meridian"]},"h":{"carHero":[]},"l":["carHero"],"o":607,"x":0},
 {"f":"src/city/carwheels.js","k":"1297865dcfcb","d":["carWheelCacheTrim","carWheelSteer","carWheels"],"s":[],"m":{"carWheels":["STYLES","caliperGeo","steel","steer","swap","tagSteer","wheelGeo","wheelMat"]},"h":{},"l":[],"o":608,"x":0},
 {"f":"src/city/machinekit.js","k":"aeed24b0b7f5","d":["machine"],"s":[],"m":{"machine":["FIN","bag","few","hardMat","hoops","outline","surf","wheelGeo"]},"h":{},"l":[],"o":609,"x":0},
