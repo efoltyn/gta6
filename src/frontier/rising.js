@@ -89,7 +89,10 @@
     // one of the guards is their man: he has put eight of them out by the road. (They are crates: whoever is there first has them)
     for(let k=0;k<8;k++){const q=b.at(17+(k%4)*.72,-13.6),y=max(0,F.height(q.x,q.z)),e=L.put(q.x,y+(k>>2)*L.H,q.z,{id:k%2?"ammo":"rifles",of:"arms"});if(e)R.theft.pile.push(e);}R.theft.left=R.theft.pile.length;for(const m of r.crew)m.baseSpeed=3.7;return true;}
   function theft(dt){
-    const T=R.theft,r=T.r,c=r.car,men=V.live(r);T.t+=dt;const end=l=>{R.theft=null;for(const b of T.pile)if(!b.dead&&!b.carried&&!b.car)L.gone(b);V.leave(r,null);if(T.r2)V.leave(T.r2,null);if(l)gone(T.i,l);};if(T.r2&&!T.r2.there&&D(T.r2.car.pos,T.b.at(4,-27))<9){T.r2.there=1;V.halt(T.r2.car);}if(!men.length||c.player||T.st==="in"&&T.t>40&&!T.got.rifles&&!T.got.ammo&&!men.some(m=>D(m.pos,T.door)<34)){end(null);wire("Four men tried the ammunition store of "+short(T.i)+"'s army. The guards were awake.");return;}
+    const T=R.theft,r=T.r,c=r.car,men=V.live(r);T.t+=dt;const end=l=>{R.theft=null;for(const b of T.pile)if(!b.dead&&!b.carried&&!b.car)L.gone(b);V.leave(r,null);if(T.r2)V.leave(T.r2,null);if(l)gone(T.i,l);};
+    // you are gone: what nobody watches goes as it goes on any other night, if one of them was still on his feet
+    if(T.up&&!c.player&&D(c.pos,me())>420&&unseen(c.pos)){end(T.st==="off"?{rifles:T.got.rifles*3,ammo:T.got.ammo*3}:HAUL(T.i));return;}T.up=men.length;
+    if(T.r2&&!T.r2.there&&D(T.r2.car.pos,T.b.at(4,-27))<9){T.r2.there=1;V.halt(T.r2.car);}if(!men.length||c.player||T.st==="in"&&T.t>40&&!T.got.rifles&&!T.got.ammo&&!men.some(m=>D(m.pos,T.door)<34)){end(null);wire("Four men tried the ammunition store of "+short(T.i)+"'s army. The guards were awake.");return;}
     const G=(T.b.men||[]).map(q=>q.p).filter(p=>ok(p)&&D(p.pos,c.pos)<75);
     if(T.st==="come"){if(D(c.pos,T.to)<6||T.t>12&&Math.abs(c.v||0)<.4&&D(c.pos,T.to)<30||T.t>35){V.halt(c);T.st="in";T.t=0;const h=c.heading||0,s=(T.door.x-c.pos.x)*cos(h)-(T.door.z-c.pos.z)*sin(h)>0?1:-1;men.forEach((m,k)=>{V.out(r,m,s);if(!m.dead&&m.pos.set)m.pos.set(m.pos.x+sin(h)*(k-1)*1.3,m.pos.y,m.pos.z+cos(h)*(k-1)*1.3);m._loot=null;});/* (on the side of the crates: their own truck is not in the way) */say(men[0],"There, by the road. He kept his word.",2.6);}return;}
     if(T.st==="in"){
@@ -101,7 +104,7 @@
         else if(q.leg===1){const b=q.b;F.roadmen.pose(m,"stand");if(b&&b.by===m){L.down(b,m.pos.x,(m.pos.y||0)+1,m.pos.z,b.rot);if(L.hand(b,c,L.place(c),0))T.got[b.goods.id]=(T.got[b.goods.id]||0)+1;}q.leg=0;q.b=null;}});
       const n=T.got.rifles+T.got.ammo;if(T.left<=0&&n&&men.every(m=>!m._loot||m._loot.leg!==1)||heard_&&n>3||T.t>95){for(const m of men){F.roadmen.fell(m);F.roadmen.pose(m,"stand");m._loot=null;}if(!n){end(null);return;}T.st="off";T.t=0;say(men[0],"Enough! In, in!",2);if(T.r2&&V.driver(T.r2)){const q=T.b.at(28,-900);V.go(T.r2.car,{x:max(-3400,min(4800,q.x)),z:max(-3700,min(2700,q.z))},20);}men.forEach((m,k)=>V.aboard(r,m,["driver","shotgun","rearR","rearL"][k]));const a=T.b.at(28,-900);V.go(c,{x:max(-3400,min(4800,a.x)),z:max(-3700,min(2700,a.z))},20);}
       return;}
-    if(!V.driver(r)){if(men[0]&&T.t<60)V.aboard(r,men[0],"driver");}if(D(c.pos,me())>420&&unseen(c.pos)||T.t>140&&unseen(c.pos))end({rifles:T.got.rifles*3,ammo:T.got.ammo*3});}
+    if(!V.driver(r)){if(men[0]&&T.t<60)V.aboard(r,men[0],"driver");}if(T.t>140&&unseen(c.pos))end({rifles:T.got.rifles*3,ammo:T.got.ammo*3});}
 
   // ================================================================ each day: who breaks in, who rises, and where the Kites drive to
   // (nobody is liked every week: some rulers have a bad one, and yours is as bad as you made it)
