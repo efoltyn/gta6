@@ -1313,7 +1313,7 @@
     library: ["carpet", 0x9ab09a], realtor: ["wood", 0xffffff], firestation: ["concrete", 0xc8c2b8],
     electronics: ["vinyl", 0xf4f4f4], pharmacy: ["vinyl", 0xf2f4f2], hardware: ["concrete", 0xe0dace], security: ["vinyl", 0xccd0d6],
     pawn: ["vinyl", 0xd8ccb8], gas: ["vinyl", 0xffffff], raceway: ["vinyl", 0xd8dce6],
-    carlot: ["terrazzo", 0xdadddf],
+    carlot: ["terrazzo", 0xb6babd],
   };
   // trades whose counter a flagship file dresses (never touched here)
   const FLAG_COUNTER = { guns: 1, jewelry: 1, pawn: 1, bank: 1, casino: 1, realtor: 1, carlot: 1, chop: 1, clothing: 1, raceway: 1 };
