@@ -1,13 +1,11 @@
 /* ============================================================
-   entities/eyewear.js — SUNGLASSES THAT ARE WORN, NOT STUCK ON.
+   entities/eyewear.js — SUNGLASSES, SPECTACLES AND GOGGLES.
 
-   OWNER (on an iPad): "The sunglasses look terrible. The side frames of the
-   sunglasses go into the head."
-
-   Every pair in the game comes from here (street pairs and the player's, the
-   detail's shades, a soldier's eye protection, ski goggles, the shop shelf).
-   They are cut in the millimetres of the face they go on (entities/faces.js):
-   a real aviator's lens is 58 by 50 and its wire 1.2, so that is what is cut.
+   Every pair in the game comes from here: what the player and the street
+   wear, what people need to see with, a bodyguard's shades, a soldier's eye
+   protection, ski goggles, the shelf in the shop. They are cut in the
+   millimetres of the face they go on (entities/faces.js): a real aviator's
+   lens is 58 by 50 and its wire 1.2, so that is what is cut.
 
    THE FIT, once for a pair and a face:
      · THE FRONT is a bent sheet, leant the way a brow and a cheek lean, set
@@ -26,9 +24,11 @@
    API (CBZ.eyewear):
      make(rig, style)         -> Mesh to add to rig.neck (null if no head)
      faceDress(rig)           what he wears, cut for the head he has on now
+     specs(rig, outfit)       the spectacles he needs, if he does
+     sync(rig)                which of several pairs shows
      styleFor(nameOrLook)     -> style for an item name / bling look
      geometry(style, form | face id, far), fit(style, form | face id, far)
-     display(name, low), icon(name), sync(rig), STYLES, SHAPES
+     display(name, low), icon(name), STYLES, SHAPES
 ============================================================ */
 (function () {
   "use strict";
@@ -89,6 +89,17 @@
       o: ring(20, 25.5, 15.5), dbl: 19, y: -3, rx: 170, ry: 190, lean: 8, bulge: 1.5, hinge: 5,
       rim: { wire: 0.66 }, bridge: "single", pads: true, arm: { wire: 0.72, sleeve: 44 },
     },
+    // what people read in: a low rectangle of acetate; a round-shouldered pair of wire
+    oblong: {
+      o: [[-25, 9.4], [-20.4, 14.6], [-8, 16.2], [8, 16.6], [20, 15.8], [25.4, 11.4], [26, 3], [24.2, -7.4], [18.4, -14.4], [6, -16.6], [-8, -16.6], [-18.4, -13.6], [-24, -5]],
+      dbl: 18, y: -3.5, rx: 230, ry: 320, lean: 8, bulge: 0.9, hinge: 9.5,
+      rim: { top: 3.0, side: 3.2, bottom: 2.2, nose: 2.6, flare: 1.4, thick: 3.6 }, bridge: "keyhole", deep: 7, arm: { t: 1.7, h0: 4.4, h1: 2.6 }, pins: true,
+    },
+    panto: {
+      o: [[-22.4, 8], [-17, 16.4], [-7, 20.2], [5, 20.6], [16, 17.2], [22.6, 9], [23.6, 0], [20.8, -10], [14, -17.6], [4, -21.2], [-6, -21], [-15, -16], [-20.8, -7]],
+      dbl: 21, y: -3, rx: 230, ry: 260, lean: 8, bulge: 1.2, hinge: 8.5,
+      rim: { wire: 0.58 }, bridge: "single", pads: true, arm: { wire: 0.68, sleeve: 44 },
+    },
     // one pane from temple to temple: out from the nose, its lower and its upper edge about the eye line
     racer: {
       pane: [[0, 7, 21], [6, 2, 21.2], [11, -7, 21.4], [17, -17.5, 21.6], [25, -24.6, 21.6], [36, -27.6, 21], [47, -25.4, 19.6], [57, -19, 17], [64, -9.6, 13.4], [68, -1, 9.4]],
@@ -117,6 +128,12 @@
     eyepro: { shape: "shooter", frame: "matte", lens: "eyepro" },
     // the goggles a breacher pulls down over a hood
     breach: { shape: "snow", frame: "matte", lens: "smoke" },
+    // spectacles, to see with (specsOf: who has which)
+    reader: { shape: "oblong", frame: "acetate", lens: "clear" },
+    horn: { shape: "wayfarer", frame: "tortoise", lens: "clear" },
+    wire: { shape: "panto", frame: "gold", lens: "clear" },
+    steel: { shape: "panto", frame: "titanium", lens: "clear" },
+    cat: { shape: "cateye", frame: "plum", lens: "clear" },
   };
   // A finish and cut are independent. The same die fits many pairs.
   const catalog = [
@@ -170,7 +187,7 @@
   const FRAME = {
     gold: [0xe2b85a, 0.86, 0.20], chrome: [0xdfe5ea, 0.92, 0.12], copper: [0xe09a78, 0.86, 0.20], titanium: [0x85878c, 0.86, 0.34],
     acetate: [0x060607, 0, 0.14], matte: [0x0d0e10, 0, 0.55], tortoise: [0x5a2c0e, 0, 0.16, 1], honey: [0x4c2108, 0, 0.15],
-    bone: [0xc4b89e, 0, 0.24], wine: [0x3a0812, 0, 0.16], navy: [0x0e1c36, 0, 0.30],
+    bone: [0xc4b89e, 0, 0.24], wine: [0x3a0812, 0, 0.16], navy: [0x0e1c36, 0, 0.30], plum: [0x1a0509, 0, 0.16],
     sleeve: [0x120f0d, 0, 0.34], pad: [0xb9b2a2, 0, 0.24], rubber: [0x101113, 0, 0.72], foam: [0x0c0d0f, 0, 0.95], strap: [0x121316, 0, 0.86], pin: [0xcfd4d8, 1, 0.22],
   };
   const GLASS = {
@@ -178,6 +195,8 @@
     g15: { top: [0x030704, 0.94], low: [0x0a120a, 0.78], back: 0xbccbc2, f0: 0.11 },
     amber: { top: [0x1c0b02, 0.90], low: [0x4a2407, 0.52], back: 0xd8c4a4, f0: 0.10 },
     rose: { top: [0x2a0912, 0.84], low: [0x6a1c2e, 0.42], back: 0xe0b9c4, f0: 0.10 },
+    // (coated: what it throws back is faint and a little green)
+    clear: { top: [0xf2f6f4, 0.035], low: [0xf2f6f4, 0.03], back: 0xc4e0d2, aslant: 0xb8c4ea, f0: 0.055, clear: true },
     eyepro: { top: [0x22282a, 0.30], low: [0x2a3234, 0.20], back: 0xcfdae0, f0: 0.10 },
     mirror: { top: [0x0a0f18, 0.98], low: [0x121a24, 0.95], back: 0xa9c6ea, aslant: 0x9a9ae0, f0: 0.70 },
     sportMirror: { top: [0x041214, 0.98], low: [0x06201e, 0.96], back: 0x3fc0b0, aslant: 0x3c74d8, f0: 0.72 },
@@ -609,15 +628,15 @@
 
   /* ---- IN A CROWD: the front as two dark lenses in a rim, two bars for arms */
   function crowdPair(P, Fi, style) {
-    const SH = Fi.SH, g = GLASS[style.lens], f = look(style.frame), dark = { c: f.x[2] ? [0.30, 0.16, 0.07] : f.c.map((v) => v * (f.x[0] ? 0.86 : 1)), x: [0, 1, 0] };
+    const SH = Fi.SH, g = GLASS[style.lens], f = look(style.frame), dark = { c: f.x[2] ? [0.22, 0.115, 0.045] : f.c.map((v) => v * (f.x[0] ? 0.86 : 1)), x: [0, 1, 0] };
     // (what is thrown back is part of a far lens' colour, the sky in its upper half; what shows through it is skin)
     const tone = (y, top, low) => { const q = glassLook(g, y, top, low), b = rgb(g.back), k = g.f0 * (0.16 + 0.62 * sm((y - lerp(low, top, 0.42)) / Math.max(1, (top - low) * 0.5))); return { c: q.c.map((v, j) => Math.min(1, v * q.a + (1 - q.a) * [0.52, 0.36, 0.28][j] + b[j] * k)), x: [0, 1, 0] }; };
     const flat = (A, B, L) => { for (const s of [0, 1]) { const v = [A[0], A[1], B[1], B[0]].map((q) => P.v(q, L)); if (s) P.q(v[0], v[1], v[2], v[3]); else P.q(v[3], v[2], v[1], v[0]); } };
     let H;
     if (SH.o) {
       const O = outlineOf(SH, 12), N = outward(O), top = Math.max(...O.map((p) => p[1])), low = -Math.max(...O.map((p) => -p[1])), w = (i) => (SH.rim.half ? (N[i][1] > 0.02 ? 3.0 : 0.01) : Math.max(1.7, rimWidth(SH.rim, N[i])));
-      const at = (p, up) => Fi.on(Fi.lx + p[0], Fi.ly + p[1], up), c = P.v(at([0, 0], SH.bulge + 0.6), tone(0, top, low)), a = O.map((p) => P.v(at(p, 0.4), tone(p[1], top, low))), b = O.map((p, i) => P.v(at(p, 0.6), dark)), e = O.map((p, i) => P.v(at([p[0] + N[i][0] * w(i), p[1] + N[i][1] * w(i)], 0.4), dark));
-      for (let i = 0; i < O.length; i++) { const j = (i + 1) % O.length; P.t(c, a[i], a[j]); P.q(b[i], e[i], e[j], b[j]); }
+      const at = (p, up) => Fi.on(Fi.lx + p[0], Fi.ly + p[1], up), c = g.clear ? 0 : P.v(at([0, 0], SH.bulge + 0.6), tone(0, top, low)), a = g.clear ? null : O.map((p) => P.v(at(p, 0.4), tone(p[1], top, low))), b = O.map((p, i) => P.v(at(p, 0.6), dark)), e = O.map((p, i) => P.v(at([p[0] + N[i][0] * w(i), p[1] + N[i][1] * w(i)], 0.4), dark));
+      for (let i = 0; i < O.length; i++) { const j = (i + 1) % O.length; if (a) P.t(c, a[i], a[j]); P.q(b[i], e[i], e[j], b[j]); }
       const yb = SH.rim.half || SH.bridge === "double" ? top * 0.72 : top * 0.42, xb = Math.min(...O.map((p) => p[0])), hb = SH.rim.thick ? 3.2 : 1.6, za = Math.max(Fi.zf(0, Fi.ly + yb) + 0.8, Fi.F.z(0, Fi.ly + yb) + 1.6), xi = Fi.lx + xb + 2.5;
       const v = [[0, Fi.ly + yb + 1 + hb, za], [0, Fi.ly + yb + 1 - hb, za], [xi, Fi.ly + yb - hb, za], [xi, Fi.ly + yb + hb, za]].map((q) => P.v(q, dark)); P.q(v[0], v[1], v[2], v[3]);
     } else {
@@ -755,11 +774,30 @@ float ewNoise(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 
     if (!st || !rig || !rig.neck || !CBZ.faces || typeof CBZ.charHeadSurface !== "function") return null;
     const m = new THREE.Mesh(new THREE.BufferGeometry(), null);
     m.scale.setScalar(CBZ.charHeadSurface(rig).hk || 1);
-    m.name = "eyewear"; m.castShadow = false; m.receiveShadow = false; m.userData.eyewear = st; m.userData.clothingPart = "eyewear";
+    m.name = "eyewear"; m._ewRig = rig; m.castShadow = false; m.receiveShadow = false; m.userData.eyewear = st; m.userData.clothingPart = "eyewear";
     dress(rig, m); rig._ew = true;
     return m;
   }
-  function faceDress(rig) { if (rig && rig.neck) for (const o of rig.neck.children) if (o.userData.eyewear && o.isMesh) dress(rig, o); }
+  function faceDress(rig) { if (rig && rig.neck) { for (const o of rig.neck.children) if (o.userData.eyewear && o.isMesh) dress(rig, o); if (rig._specs) sync(rig); } }
+
+  /* WHO NEEDS THEM TO SEE: one grown person in ten, one in five past forty, nearly every second of the old. His face says so, and which:
+     the same person has the same pair wherever he is met. Nobody has them on a job that takes them off, and the player wears what he bought. */
+  const SPECS = { m: ["reader", "horn", "steel", "wire", "reader"], f: ["cat", "wire", "horn", "reader", "steel"] };
+  const WITHOUT = /^(gang|swat|tactical|soldier|militant|pilot|firefighter|lifeguard|athletic|racer|jockey|wingsuit|stage|ski)/;
+  function specsOf(rig, rec) {
+    const id = rig && rig.faceRest && rig.faceRest.id; if (id == null || rig === CBZ.playerChar || !CBZ.faces) return null;
+    if (rec && (rec.gang || (rec.kit && rec.kit.shades) || WITHOUT.test(rec.id || ""))) return null;
+    const p = CBZ.faces.partsOf(id); if (p.form === "c") return null;
+    const h = Math.imul(id ^ (id >>> 9) ^ 0x51ed, 0x9e3779b1) >>> 0;
+    return (h >>> 12) % 100 < [10, 20, 45, 45][p.years] ? SPECS[p.form === "f" ? "f" : "m"][(h >>> 4) % 5] : null;
+  }
+  // called when somebody is dressed (city/outfits.js detailKit)
+  function specs(rig, rec) {
+    if (!rig || !rig.neck) return;
+    const want = specsOf(rig, rec), cur = rig._specs; if (!cur && !want || cur && cur.parent === rig.neck && cur.userData.eyewear === want) return;
+    if (cur && cur.parent) cur.parent.remove(cur);
+    rig._specs = want ? make(rig, want) : null; if (rig._specs) { rig.neck.add(rig._specs); sync(rig); }
+  }
 
   // on a shelf: the pair as it is worn, or, by the hundred, its small shape
   function display(name, low) {
@@ -790,16 +828,20 @@ float ewNoise(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-76 -76 152 152"><defs><linearGradient id="t" x2="0" y2="1"><stop stop-color="' + hex(g.f0 > 0.4 ? g.aslant || g.back : g.top[0]) + '"/><stop offset=".38" stop-color="' + hex(g.f0 > 0.4 ? g.back : g.top[0]) + '"/><stop offset=".5" stop-color="' + hex(g.back) + '"/><stop offset=".56" stop-color="' + hex(g.low[0]) + '"/><stop offset="1" stop-color="' + hex(g.low[0]) + '"/></linearGradient></defs><g stroke-linejoin="round">' + bridge + lens + "</g></svg>";
     return (cards[id] = "data:image/svg+xml," + encodeURIComponent(svg));
   }
-  // A newly issued pair hides street glasses until the kit comes off.
+  // what is over the face leaves no room for spectacles
+  const overFace = (rig) => { const L = rig._hw && rig._hw.active; return !!L && (/^(balaclava|moto|race|riot|firehat)$/.test(L.kind) || /mask|veil/.test(L.variant || "")); };
+  // Issued kit hides what he wears in the street until it comes off, and any other pair or a mask his spectacles.
   function sync(rig) {
     if (!rig || !rig.neck) return;
     const combat = rig._combatKit && rig._combatKit.eyewear, uniform = rig._detailShades;
     const top = combat && combat.parent === rig.neck ? combat : uniform && uniform.parent === rig.neck ? uniform : null;
-    for (const o of rig.neck.children) if (o.userData && o.userData.eyewear) o.visible = !top || o === top;
+    const own = rig._specs; let other = false;
+    for (const o of rig.neck.children) if (o.userData && o.userData.eyewear && o !== own) { o.visible = !top || o === top; other = other || o.visible; }
+    if (own) own.visible = !other && !overFace(rig);
   }
 
   CBZ.eyewear = {
-    version: 3, LOOK_STYLE, sync, display, icon, STYLES, SHAPES, styleFor, make, faceDress, geometry, materials, fit,
+    version: 3, LOOK_STYLE, sync, specs, display, icon, STYLES, SHAPES, styleFor, make, faceDress, geometry, materials, fit,
     // for tools/eyewear-check.mjs
     _face: faceOf,
   };

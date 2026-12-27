@@ -1206,13 +1206,13 @@
   }
   /* SEWN AND SOFT: a fisherman's bucket of cotton, a woman's sun hat of straw. A crown pulled on, a brim that hangs from it */
   function buildSoftBrim(lod, form, kind) {
-    const S = skullOf(form), P = parts(), far = !!lod, sun = kind === "sun", B = sun ? seat(S, 22, 14, 2) : seat(S, 15, 8, -8), n = Q(lod, 48, 24), A = turns(n), rows = Q(lod, 11, 6), fab = sun ? FAB.straw : FAB.twill;
+    const S = skullOf(form), P = parts(), far = !!lod, sun = kind === "sun", B = sun ? seat(S, 22, 14, 2) : seat(S, 23, 9, -7), n = Q(lod, 48, 24), A = turns(n), rows = Q(lod, 11, 6), fab = sun ? FAB.straw : FAB.twill;
     const C = crownOf(S, { B: B, gap: sun ? 4 : 5, rise: sun ? 17 : 13, z: -3, min: 5, n: sun ? 2.5 : 3.7, bump: (a, t, p) => (sun ? 0 : (far ? 0.5 : 1) * 2.4 * noise3(p[0] / 30 + 4, p[1] / 22, p[2] / 30) * Math.sin(PI * Math.min(1, t * 1.6))) });
     // (the bucket: a wall, sewn to a round top)
     const tS = Math.round(rows * 0.60) / rows, G = []; for (let j = 0; j <= rows; j++) G.push(A.map((a) => C.at(a, j / rows)));
     sheet(P("main"), S, G, OUTM, { fab: fab, wrap: true, pole: true, sm: far || sun ? null : (i, j, p, q) => { return [q.m - CLen(G, i, rows * tS), q.l, 3.2, -9]; }, sh: (i, j, p) => (j ? 1 : 0.86) * (0.96 + 0.07 * noise3(p[0] / 24, p[1] / 24, p[2] / 24)) });
     const W = sun ? 128 : 60, K = Q(lod, sun ? 9 : 7, 4), M = []; for (let j = 0; j <= K; j++) M.push([]);
-    A.forEach((a, i) => { const q = C.at(a, 0), l = Math.hypot(q[0], q[2]), nx = q[0] / 6100, nz = q[2] / 9600, h = Math.hypot(nx, nz); let d = -1, y = 0; const wave = sun ? 0.16 * Math.sin(3 * a + 0.8) + 0.10 * Math.sin(5 * a + 2) : 0.10 * Math.sin(2 * a + 0.6) + 0.07 * Math.sin(5 * a + 1); for (let j = 0; j <= K; j++) { const s = (j + 0.5) / K; M[j].push([q[0] + nx / h * d, q[1] + 0.6 + y, q[2] + nz / h * d]); const t = sun ? -0.10 - 0.26 * s + wave * s * 1.5 : lerp(-0.62, -0.86, s) + (Math.cos(a) > 0 ? 0.16 * Math.cos(a) : 0) + wave * s; d += Math.cos(t) * W / K; y += Math.sin(t) * W / K; } });
+    A.forEach((a, i) => { const q = C.at(a, 0), l = Math.hypot(q[0], q[2]), nx = q[0] / 6100, nz = q[2] / 9600, h = Math.hypot(nx, nz); let d = -1, y = 0; const wave = sun ? 0.16 * Math.sin(3 * a + 0.8) + 0.10 * Math.sin(5 * a + 2) : 0.10 * Math.sin(2 * a + 0.6) + 0.07 * Math.sin(5 * a + 1); for (let j = 0; j <= K; j++) { const s = (j + 0.5) / K; M[j].push([q[0] + nx / h * d, q[1] + 0.6 + y, q[2] + nz / h * d]); const t = sun ? -0.10 - 0.26 * s + wave * s * 1.5 : lerp(-0.62, -0.86, s) + (Math.cos(a) > 0 ? 0.27 * Math.cos(a) : 0) + wave * s; d += Math.cos(t) * W / K; y += Math.sin(t) * W / K; } });
     for (const r of M) r[n] = r[0].slice();
     leaf(P, S, M.map((r, j) => r.map((p) => (j ? S.over(p, 3) : p))), { th: sun ? 2.2 : 2.8, wrap: true, fab: fab, round: Q(lod, 3, 2), roles: { top: "main", under: "under", edge: "main" }, stitch: far || sun ? 0 : 7, first: 4, sh: (i, j) => [0.72, 0.92][j] || 1, underSh: (i, j) => [0.5, 0.7, 0.86][j] || 0.96 });
     hem(P("under"), S, G[0].map((p) => [p[0], p[1] - 1, p[2]]), 1.4, { fab: FAB.cotton }, 12);
@@ -1432,6 +1432,16 @@
     if (lod) return;
     for (const f of [0.30, 0.62]) { const L = []; for (let i = 0; i < n; i++) L.push([at(i, f * TAU, 0.86), V.norm(V.sub(at(i, f * TAU, 1.6), pts[i])), V.norm(V.sub(at(i, f * TAU, 1), pts[i]))]); fringe(part, S, L, r * 0.95, A); }
   }
+  /* A PELT over the sheet G (its rows from the bottom up): blades of fur laid the way it is brushed, down and a little outward,
+     each over the roots of the ones below it, dark where it grows and light at its tip */
+  function pelt(part, S, G, hint, o) {
+    const J = G.length - 1, K = G[0].length - 1, at = (u, v) => { const x = u * K, y = v * J, i = Math.min(K - 1, x | 0), j = Math.min(J - 1, y | 0), f = x - i, g = y - j; return V.lerp(V.lerp(G[j][i], G[j][i + 1], f), V.lerp(G[j + 1][i], G[j + 1][i + 1], f), g); };
+    let k = 0; for (let r = 0; r < o.rows; r++) for (let c = 0; c < o.cols; c++, k++) {
+      const v = cl01((r + 0.5 + 0.7 * (lat(k, r, 31) - 0.5)) / o.rows), u = cl01((c + (r & 1) * 0.5 + 0.8 * (lat(k, c, 32) - 0.5)) / o.cols), p = at(u, v), q = at(Math.min(1, u + 0.01), v), w = at(u, Math.max(0, v - 0.02)), X = V.norm(V.sub(q, p)), N = V.norm(hint(p)), D0 = V.sub(w, p), D = V.norm(V.add(V.norm(D0), V.mul(X, (u - 0.5) * 0.9 + 0.8 * (lat(k, r, 33) - 0.5))));
+      const l = o.len * (0.7 + 0.6 * lat(k, r, 34)), b = o.wide * (0.75 + 0.5 * lat(k, r, 35)), sh = 0.92 + 0.16 * lat(k, r, 36), W = V.norm(V.cross(N, D)), pt = (t, e, up) => [0, 1, 2].map((x) => p[x] + D[x] * l * t + W[x] * b * e + N[x] * up), lift = o.lift * (0.6 + 0.8 * lat(k, r, 37));
+      sheet(part, S, [[pt(0, -0.5, -0.4), pt(0, 0.5, -0.4)], [pt(0.5, -0.42, lift * 0.8), pt(0.5, 0.42, lift * 0.8)], [pt(1, 0, lift), pt(1, 0, lift)]], () => N, { fab: FAB.wool, sh: (i, j) => sh * [0.70, 0.97, 1.10][j] });
+    }
+  }
   /* THE LOCKS ON AN EDGE of fur: L[i] = [a point of the edge, out of it, the way the fur looks there]; short blades close together,
      each leaning a little its own way */
   function fringe(part, S, L, len, A) {
@@ -1464,7 +1474,7 @@
     if (!far) {
       const lock = (j, i, x, y) => { const p = face[j][i], z = V.norm([p[0], 0, p[2]]), t = [z[2], 0, -z[0]]; return [p, V.norm([t[0] * x, y, t[2] * x]), z]; }, round_ = [];
       for (let i = 0; i <= K; i++) round_.push(lock(J, i, (i / K * 2 - 1) * 0.6, 1)); for (let j = J - 1; j > 0; j--) round_.push(lock(j, K, 1, (j / J * 2 - 1) * 0.7)); for (let i = K; i >= 0; i--) round_.push(lock(0, i, (i / K * 2 - 1) * 0.6, -1)); for (let j = 1; j <= J; j++) round_.push(lock(j, 0, -1, (j / J * 2 - 1) * 0.7));
-      fringe(P("accent"), S, round_, 8.5); for (const j of [2, 4]) { const L = []; for (let i = 1; i < K; i++) L.push(lock(j, i, 0.2, -1)); fringe(P("accent"), S, L.map((q) => [V.add(q[0], V.mul(q[2], 0.4)), V.norm(V.add(q[1], V.mul(q[2], 0.45))), q[2]]), 7); }
+      fringe(P("accent"), S, round_, 8.5); pelt(P("accent"), S, face, (p) => [p[0], 6, p[2]], { rows: 11, cols: 44, len: 14, wide: 4.8, lift: 1.5 });
     }
     // the skirt: the flaps and the nape
     const c0 = 1.04, N = Q(lod, 34, 16), R = Q(lod, 7, 4), low = (a) => { const w = Math.abs(wrapA(a)); return 86 - 50 * bell((w - 1.42) / 0.36); }, skirt = [], lines = A.length;

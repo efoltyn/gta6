@@ -943,7 +943,7 @@
       sheen(s.shoes, !!c.gloss);
       // a composite is never a gang fit → make sure no stale bandana lingers
       if (ch._bandana && CBZ.cityAttachBandana) CBZ.cityAttachBandana(ch, null);
-      detailKit(ch, null);
+      detailKit(ch, null); CBZ.eyewear?.specs?.(ch, rec);
       if (CBZ.dutyKit) CBZ.dutyKit.wear(ch, null);
       // (what he put together in his closet has a collar, a tie and lapels like anybody's: a President's own suit was the only one without)
       sewOn(ch, fixOf(ch._compRec, ch), null, {}, null);
@@ -1030,7 +1030,7 @@
       else if (ch._bandana) CBZ.cityAttachBandana(ch, null);
     }
     // the protective detail's sunglasses + earpiece; any other fit strips them
-    detailKit(ch, rec && rec.kit);
+    detailKit(ch, rec && rec.kit); CBZ.eyewear?.specs?.(ch, rec);
     if (CBZ.charGloves) CBZ.charGloves(ch, c.gloves);
     // Role headwear is still the rig's existing cap slot: cheap silhouette,
     // no parallel prop system. Every following outfit explicitly clears it.
