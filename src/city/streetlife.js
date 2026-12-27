@@ -961,8 +961,9 @@
   }
   // skin and hair of one person, of two numbers (entities/heritage.js): dark hair on a dark face, and grey on one head in nine; whose they are, and his cut
   const COLOURS = { skin: 0, hair: 0, heritage: null };
-  function coloursOf(profile, a, b) {
-    const T = profile || !CBZ.townLook ? null : CBZ.townLook(a, b < 0.89 ? b / 0.89 : 0.5, true);
+  // (her: known already, a resident by the name on his door)
+  function coloursOf(profile, a, b, her) {
+    const v = b < 0.89 ? b / 0.89 : 0.5, T = her && CBZ.heritageLook ? CBZ.heritageLook(her, a, v, true) : profile || !CBZ.townLook ? null : CBZ.townLook(a, v, true); if (T) profile = null;
     COLOURS.skin = profile ? profile.skin(a) : T ? T.skin : 0xba8b6f; COLOURS.hair = b >= 0.89 ? (b < 0.96 ? 0x55524e : 0xb9b1a6) : profile ? profile.hair(b / 0.89) : T ? T.hair : 0x1a1410;
     if (profile && b < 0.89 && CBZ.cityHairColorFor) COLOURS.hair = CBZ.cityHairColorFor(COLOURS.hair, COLOURS.skin, (b * 37) % 1);
     COLOURS.heritage = T ? T.heritage : CBZ.heritageLike ? CBZ.heritageLike(COLOURS.skin, COLOURS.hair, Math.floor(a * 65536)) : null;
@@ -975,7 +976,7 @@
     // Visitors use this street's mix, residents keep their own even when dressed at home.
     // Keep the same two random draws for anonymous walkers and none for named residents.
     const profile = f ? f.profile : mix.profile, a = f ? f.a : rnd(), b = f ? f.b : rnd();
-    const skin = coloursOf(profile, a, b).skin, hair = COLOURS.hair, cut = cutOf(fem, kid, a, b), her = COLOURS.heritage;
+    const skin = coloursOf(profile, a, b, f && f.her).skin, hair = COLOURS.hair, cut = cutOf(fem, kid, a, b), her = COLOURS.heritage;
     if (f) kind = KIND.SOLO;
     let shirt, pants, shoes = rnd() < 0.3 ? 0xd8d8d8 : 0x2b2b2b, sleeve;
     const night = inH(h, 20, 5);
@@ -2483,7 +2484,8 @@
   }
   // who: his key where he is somebody (city/residents.js): his face is his own and not that of the day's clothes
   const faceSeed = (k) => { let h = 2166136261; for (let i = 0; i < k.length; i++) h = Math.imul(h ^ k.charCodeAt(i), 16777619); return h | 0; };
-  function paintRig(ped, look, who) {
+  // nth: which of all who have this look, for his name
+  function paintRig(ped, look, who, nth) {
     const ch = ped.char; if (!ch) return;
     const C = CBZ.crowdGPU, L = C && C.lookOf ? C.lookOf(look) : null;
     if (!L) return;
@@ -2493,11 +2495,16 @@
     // his skin: painted AND recorded (ch.skinTone), or the first hit snaps
     // the face back to the pooled rig's placeholder tan (CBZ.charSetSkin)
     if (CBZ.charSetSkin) CBZ.charSetSkin(ch, L.skin);
-    if (CBZ.human && CBZ.human.faceAs) CBZ.human.faceAs(ch, { skin: L.skin, hair: L.hair, heritage: L.heritage || undefined, years: { elder: 1, old: 2 }[C.greyed(L.hair)] | 0, bodySeed: who ? faceSeed(String(who)) : look * 40503 });       // (and a face that goes with it)
+    // (and a face that goes with it; and that is who he is from now on: a mugshot, an obituary, a cell ask ch.look)
+    const n = who ? faceSeed(String(who)) : look * 40503 | 0, her = L.heritage || (CBZ.heritageLike ? CBZ.heritageLike(L.skin, L.hair, n) : undefined), own = { skin: L.skin, hair: L.hair, heritage: her, years: { elder: 1, old: 2 }[C.greyed(L.hair)] | 0, bodySeed: n };
+    if (CBZ.human && CBZ.human.faceAs) CBZ.human.faceAs(ch, own);
+    if (ch.look) ch.look = Object.assign({}, ch.look, { face: undefined, faceId: undefined, eye: undefined, lip: undefined, age: ch.child ? ch.look.age : undefined, hairStyle: L.hairStyle || ch.look.hairStyle }, own);
     ped.skin = L.skin;
     C.dressRig(ch, look);
     if (CBZ.cityLookShape && !ch.child) CBZ.cityLookShape(ch, L);
     ped.outfit = L.shirt;
+    // and a name of his own people: a lent body kept the one it was born with, and the dark-haired man at the crossing was called Sven Keller
+    if (!who && !ped.nameKnown && CBZ.cityMintName) ped.name = CBZ.cityMintName(CBZ.seedStream("passer:" + look + ":" + (nth | 0)), ped.gender, her, n);
   }
   CBZ.paintPerson = paintRig;                      // (a real body made up as a painted one: a driver too, city/vehicles.js occPromoteSeat)
   function assign(ent, r) {
@@ -2523,7 +2530,7 @@
     if (CBZ.moves && CBZ.moves.motor) {
       try { const mv = CBZ.moves.motor(ped); CBZ.moves.reset(mv, ped.pos); mv.vx = S.vx[r]; mv.vz = S.vz[r]; mv.speed = sp; mv.gs = sp; mv.yaw = S.yaw[r]; } catch (e) {}
     }
-    paintRig(ped, S.look[r], mRes[r]);
+    ped.nameKnown = false; paintRig(ped, S.look[r], mRes[r], r);
     // (who he is, for every file that asks it of where he was born: the pool is all born on one spot)
     ped._roleSeedX = r + seedOf(r) * 100; ped._roleSeedZ = (S.look[r] | 0) * 1.7;
     if (ped.char) { ped._way = ped.char.standWay = waitOf(r); ped.char.standSide = -1; if (CBZ.stands) CBZ.stands.clear(ped.char, sp > 0.25 ? 0 : -1); }
