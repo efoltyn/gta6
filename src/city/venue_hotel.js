@@ -29,7 +29,7 @@
   function plates() {
     return V.sheet("hotel-plates", 512, 512, function (c) {
       c.fillStyle = "#5a3c28"; c.fillRect(0, 0, 512, 512);
-      for (let k = 0; k < 8; k++) for (let i = 0; i < 8; i++) { const x = i * 64, y = k * 32; c.fillStyle = "#b8934a"; c.fillRect(x + 1, y + 1, 62, 30); V.words(c, (k + 2) + "0" + (i + 1), x + 6, y + 3, 52, 27, "#2a1c10", "Georgia, serif"); }
+      for (let k = 0; k < 8; k++) for (let i = 0; i < 8; i++) { const x = i * 64, y = k * 32; c.fillStyle = "#b8934a"; c.fillRect(x + 1, y + 1, 62, 30); V.words(c, (k + 1) + "0" + (i + 1), x + 6, y + 3, 52, 27, "#2a1c10", "Georgia, serif"); }
       const pic = [["#cfd9dc", "#5b7f94", "#2f5a6e"], ["#e6d3b0", "#b8793f", "#6a4a2e"], ["#d9e0cf", "#7f9a6a", "#4a6a44"], ["#e9d9cf", "#c98a78", "#7a4048"]];
       for (let i = 0; i < 4; i++) { const x = i * 128; c.fillStyle = pic[i][0]; c.fillRect(x, 260, 128, 100); c.fillStyle = pic[i][1]; c.beginPath(); c.moveTo(x, 330); c.quadraticCurveTo(x + 40, 290 + i * 6, x + 70, 322); c.quadraticCurveTo(x + 100, 300, x + 128, 326); c.lineTo(x + 128, 360); c.lineTo(x, 360); c.fill(); c.fillStyle = pic[i][2]; c.fillRect(x, 344, 128, 16); c.beginPath(); c.arc(x + 88 - i * 14, 286, 9, 0, 7); c.fill(); }
       c.fillStyle = "#22304a"; c.fillRect(0, 366, 256, 60); V.words(c, "RECEPTION", 10, 370, 236, 52, "#e8c987", "Georgia, serif"); c.fillStyle = "#f0e8d6"; c.fillRect(260, 366, 250, 140); V.words(c, "Rooms from $120", 270, 372, 230, 34, "#5a3c28", "Georgia, serif"); V.words(c, "Suites $420", 270, 408, 230, 34, "#5a3c28", "Georgia, serif"); V.words(c, "Check out at noon", 270, 452, 230, 30, "#7a2430", "Georgia, serif", { weight: "italic" });
@@ -123,7 +123,7 @@
     const info = B.info || {}, k = info.floor | 0, n = info.floors | 0, F = Q.F, Ti = Q.Ti, Bi = Q.Bi, cR = Q.colR, R = rooms(Q), c0 = R.ln.c0, c1 = R.ln.c1, SH = plates(), wd = [], top = k === n - 1;
     const W = { tint: 0xe9dfc8 }, leaf = function (d) { return { hinge: 1, side: d, color: 0x5a3c28 }; };
     P.plane(-Ti, c0, Ti, c1, "carpet", RED); P.plane(cR + T / 2, c1, Ti, Q.S.v0, "carpet", RED); P.box(0, (c0 + c1) / 2, 0.003, 2 * Ti - 0.6, 0.01, 0.1, 0xa8803a); P.ceiling(-Ti, c0, Ti, c1, 0xf4eddc); P.ceiling(cR, c1, Ti, Q.S.v0, 0xf4eddc); for (let a = -9; a <= 9.1; a += 6) P.light(a, (c0 + c1) / 2, { kind: "dome", r: 5, i: 0.5, color: 0xffdca4 });
-    const door = function (q) { return q.dir < 0 ? q.a1 - 0.95 : q.a1 - 0.95; };
+    const door = function (q) { return q.a1 - 0.95; };
     P.wallA(c0, -Ti, Ti, R.list.filter(function (q) { return q.dir < 0; }).map(function (q) { return { c: door(q), w: 0.95, leaf: leaf(-1) }; }), W); P.wallA(c1, -Ti, cR, R.list.filter(function (q) { return q.dir > 0; }).map(function (q) { return { c: door(q), w: 0.95, leaf: leaf(1) }; }), W); P.wallV(cR, c1, Bi, null, W);
     const lf = Q.L, liftIn = function (a, v) { return lf && a > lf.a0 - 0.6 && a < lf.a1 + 0.6 && v > lf.v0 - 0.6 && v < lf.v1 + 0.6; };
     for (const q of R.list) { const vo = q.wall + q.dir * q.deep; if (q.i % 4 !== 0 || q.dir > 0 && q.i !== 4) { P.wallV(q.a0, min(q.wall, vo), max(q.wall, vo), null, W); } room(P, Q, B, q, k, top, door(q), liftIn); const dv = -q.dir, a = door(q) - 0.72; P.box(a, q.wall + dv * (T / 2 + 0.012), 1.44, 0.3, 0.17, 0.016, WAL); if (SH) wd.push(bd(P, B, F, [(q.i % 8) * 64, ((k - 1) % 8) * 32, 64, 32], a, q.wall + dv * (T / 2 + 0.028), 1.525, 0.25, 0.125, 0, dv)); }
@@ -148,20 +148,26 @@
     // the wall it faces: a desk and chair, the television, the wardrobe by the door; a chair at the window; curtains
     const tx = sd * (h - 0.28); L.box(tx, bf, 0.42, 0.5, 0.36, 1.7, WAL); for (const e of [-0.42, 0.42]) L.box(tx - sd * 0.255, bf + e, 0.48, 0.015, 0.26, 0.76, 0x6a4830); for (const e of [-0.78, 0.78]) L.box(tx, bf + e, 0, 0.44, 0.42, 0.06, WAL); L.solid(tx - 0.25, bf - 0.85, tx + 0.25, bf + 0.85, 0, 0.8); const tv = L.at(sd * (h - 0.06), bf, -sd, 0); if (tv.tv) tv.tv(0, 0, { w: suite ? 1.3 : 1.0, y: 1.3 });
     const df = bf + 2.1; if (df + 0.7 < D) { L.box(tx, df, 0.72, 0.54, 0.04, 1.2, WAL); for (const e of [-0.56, 0.56]) L.box(tx, df + e, 0, 0.5, 0.72, 0.05, WAL); L.solid(tx - 0.27, df - 0.6, tx + 0.27, df + 0.6, 0, 0.76); L.furn("chair", tx - sd * 0.62, df, sd, 0, {}); L.box(tx, df - 0.2, 0.76, 0.3, 0.02, 0.22, CREAM); }
-    { const wf = 1.55, wx = sd * (h - 0.3); if (Math.abs(dr - wx) > 0.75 || true) { L.box(sd * (h - 0.3), wf + 0.65, 0, 0.58, 2.1, 1.1, WAL); L.box(sd * (h - 0.595), wf + 0.65, 0.08, 0.015, 1.94, 0.02, INK); for (const e of [-0.06, 0.06]) L.box(sd * (h - 0.61), wf + 0.65 + e, 1.0, 0.03, 0.16, 0.02, BRASS); L.solid(sd * (h - 0.01), wf + 0.1, sd * (h - 0.6), wf + 1.2, 0, 2.1); } }
-    if (D - bd0 > 5.0) { L.furn("armchair", -sd * (h - 0.8), D - 1.0, sd, -0.4 < 0 ? 0 : 0, {}); L.cyl(-sd * (h - 1.9), D - 0.9, 0, 0.44, 0.03, BRASS, { seg: 14 }); L.cyl(-sd * (h - 1.9), D - 0.9, 0.03, 0.05, 0.5, BRASS, { seg: 8 }); L.cyl(-sd * (h - 1.9), D - 0.9, 0.53, 0.5, 0.03, WAL, { seg: 16 }); }
+    { const wf = 1.55; L.box(sd * (h - 0.3), wf + 0.65, 0, 0.58, 2.1, 1.1, WAL); L.box(sd * (h - 0.595), wf + 0.65, 0.08, 0.015, 1.94, 0.02, INK); for (const e of [-0.06, 0.06]) L.box(sd * (h - 0.61), wf + 0.65 + e, 1.0, 0.03, 0.16, 0.02, BRASS); L.solid(sd * (h - 0.01), wf + 0.1, sd * (h - 0.6), wf + 1.2, 0, 2.1); }
+    if (D - bd0 > 5.0) { L.furn("armchair", -sd * (h - 0.8), D - 1.0, sd, 0, {}); L.cyl(-sd * (h - 1.9), D - 0.9, 0, 0.44, 0.03, BRASS, { seg: 14 }); L.cyl(-sd * (h - 1.9), D - 0.9, 0.03, 0.05, 0.5, BRASS, { seg: 8 }); L.cyl(-sd * (h - 1.9), D - 0.9, 0.53, 0.5, 0.03, WAL, { seg: 16 }); }
     if (suite) { L.box(-sd * (h - 1.9), D - 0.9, 0.56, 0.2, 0.26, 0.2, 0xb9c3c9); L.cyl(-sd * (h - 1.9), D - 0.9, 0.6, 0.08, 0.34, 0x2a4a30, { seg: 8 }); }
-    for (const e of [-1, 1]) { L.box(e * (h - 0.22), D - 0.12, 0.05, 0.36, P.H - 0.3, 0.12, tone); for (let i = 0; i < 3; i++) L.box(e * (h - 0.11 - i * 0.12), D - 0.19, 0.05, 0.05, P.H - 0.3, 0.05, tone); } L.box(0, D - 0.12, P.H - 0.24, W - 0.06, 0.04, 0.04, BRASS); void s; void F;
+    for (const e of [-1, 1]) { L.box(e * (h - 0.22), D - 0.12, 0.05, 0.36, P.H - 0.3, 0.12, tone); for (let i = 0; i < 3; i++) L.box(e * (h - 0.11 - i * 0.12), D - 0.19, 0.05, 0.05, P.H - 0.3, 0.05, tone); } L.box(0, D - 0.12, P.H - 0.24, W - 0.06, 0.04, 0.04, BRASS);
   }
 
   /* ---- THE KEY. game._halcyon { k, i, until }: the room, and the morning it ends (dayTime, noon at 0.25). */
   const now = function () { return CBZ.dayTime ? CBZ.dayTime() : 0; };
   function key() { const g = CBZ.game, q = g && g._halcyon; if (!q) return null; if (now() > q.until || q.until - now() > 2.5) { g._halcyon = null; return null; } return q; }
   function mine(bed, k, i) { if (bed) bed.isMine = function () { const q = key(); return !!(q && q.k === k && q.i === i); }; }
-  const no = function (q) { return (q.k + 1) + "0" + (q.i + 1); };
+  const no = function (q) { return q.k + "0" + (q.i + 1); };
   const FLOOR = ["", "First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh"];
+  // the rooms the desk lets: not one the lift's shaft stands in (it may have no space for its bed)
+  function lets(lot) {
+    const Q = lot && lot.building._civicRoom, f = Q && Q.L, all = [0, 1, 2, 3, 4, 5, 6]; if (!f || Q.Ti == null) return all;
+    const L = rooms(Q).list.filter(function (q) { const e = q.wall + q.dir * q.deep; return q.a1 < f.a0 - 0.6 || q.a0 > f.a1 + 0.6 || max(q.wall, e) < f.v0 - 0.6 || min(q.wall, e) > f.v1 + 0.6; }).map(function (q) { return q.i; });
+    return L.length ? L : all;
+  }
   function rent(v, suite) {
-    const lot = V.lotOf("hotel"), n = lot ? lot.building.storeys || 7 : 7, t = now(), k = suite ? n - 1 : 1 + ((Math.floor(t * 7) * 5 + 2) % (n - 2)), i = (Math.floor(t * 11) * 3 + 1) % 7;
+    const lot = V.lotOf("hotel"), n = lot ? lot.building.storeys || 7 : 7, t = now(), k = suite ? n - 1 : 1 + ((Math.floor(t * 7) * 5 + 2) % (n - 2)), L = lets(lot), i = L[(Math.floor(t * 11) * 3 + 1) % L.length];
     if (!V.pay(v, suite ? SUITE : RATE, "We ask for the night in advance.")) return;
     const d = Math.floor(t), ph = t - d; let until = d + NOON + (ph < NOON ? 0 : 1); if (until - t < 0.25) until += 1;
     CBZ.game._halcyon = { k: k, i: i, until: until }; V.say(v, "Room " + no(CBZ.game._halcyon) + ". " + (FLOOR[k] || "Top") + " floor. It is yours until noon.");

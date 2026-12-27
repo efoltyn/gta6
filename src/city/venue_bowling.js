@@ -167,7 +167,7 @@
   const ROWV = 0.264, HEAD = LANE - 0.86;
   const SPOTS = []; for (let r = 0; r < 4; r++) for (let i = 0; i <= r; i++) SPOTS.push([(i - r / 2) * 0.3048, HEAD + r * ROWV]);
   const HOUSE = [1, 6];
-  let paint = null, MM = null, QQ = null, VP = null, VS = null, UP = null, AX = null;
+  let paint = null; const MM = new THREE.Matrix4(), QQ = new THREE.Quaternion(), VP = new THREE.Vector3(), VS = new THREE.Vector3(1, 1, 1), AX = new THREE.Vector3();
   function game(P, Q, B) {
     const F = Q.F, pins = new THREE.InstancedMesh(pinGeo(1, CBZ.deviceClass === "phone" ? 7 : 12), paint || (paint = shared(new THREE.MeshLambertMaterial({ color: 0xf6f2e8 }))), LANES * 10);
     const neck = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.0245, 0.0265, 0.02, 10), shared(new THREE.MeshLambertMaterial({ color: 0xc23a2c })), LANES * 10);
@@ -185,9 +185,8 @@
   function fresh() { return SPOTS.map(function (q) { return { u: q[0], s: q[1], vu: 0, vs: 0, down: false, tilt: 0, du: 0, ds: 1, gone: false }; }); }
   function world(rec, lane, u, s, y, out) { const a = rec.Q.lane[lane] + u, v = FOUL + s; out.set(rec.F.X(a, v), rec.B.fy + y, rec.F.Z(a, v)); return out; }
   function draw(rec, L) {
-    if (!MM) { MM = new THREE.Matrix4(); QQ = new THREE.Quaternion(); VP = new THREE.Vector3(); VS = new THREE.Vector3(1, 1, 1); AX = new THREE.Vector3(); }
     for (let k = 0; k < 10; k++) {
-      const p = L.pins[k], F = rec.F; AX.set(F.X(p.ds, 0) - F.X(0, 0), 0, F.Z(p.ds, 0) - F.Z(0, 0));
+      const p = L.pins[k], F = rec.F;
       // it tips about the axis square to the way it was sent
       const fx = F.X(p.du, p.ds) - F.X(0, 0), fz = F.Z(p.du, p.ds) - F.Z(0, 0); AX.set(fz, 0, -fx).normalize(); QQ.setFromAxisAngle(AX, p.tilt);
       VS.setScalar(p.gone ? 0.0001 : 1); world(rec, L.i, p.u, p.s, 0.032 + Math.sin(p.tilt) * 0.055, VP); MM.compose(VP, QQ, VS); rec.pins.setMatrixAt(L.i * 10 + k, MM);
@@ -213,12 +212,12 @@
         if (p.gone) continue;
         if (b && !b.gutter) { const du = p.u - b.u, ds = p.s - b.s, d = Math.hypot(du, ds), R = BALLR + PINR; if (d < R && d > 1e-5) {
           const nu = du / d, ns = ds / d, rv = (b.vu - p.vu) * nu + (b.vs - p.vs) * ns; if (rv > 0) { const j = 1.7 * rv / (1 / 6.8 + 1 / 1.55); b.vu -= j / 6.8 * nu; b.vs -= j / 6.8 * ns; p.vu += j / 1.55 * nu; p.vs += j / 1.55 * ns; knock(p, p.vu, p.vs); if (CBZ.sfx && !L.hit) { L.hit = true; CBZ.sfx("clank"); } } p.u = b.u + nu * R; p.s = b.s + ns * R; } }
-        const sp = Math.hypot(p.vu, p.vs); if (sp > 0.01) { p.u += p.vu * h; p.s += p.vs * h; const f = max(0, 1 - 1.5 * h); p.vu *= f; p.vs *= f; }
+        const sp = Math.hypot(p.vu, p.vs); if (sp > 0.01) { p.u += p.vu * h; p.s += p.vs * h; const f = max(0, 1 - 2.2 * h); p.vu *= f; p.vs *= f; }
         if (p.down) p.tilt = min(Math.PI / 2, p.tilt + (2 + sp * 1.6) * h * 3);
-        if (Math.abs(p.u) > LW / 2 + GUT - PINR) { p.u = Math.sign(p.u) * (LW / 2 + GUT - PINR); p.vu *= -0.45; } if (p.s > LANE + 0.45) { p.s = LANE + 0.45; p.vs = 0; p.vu *= 0.3; p.gone = p.tilt > 1.5; }
+        if (Math.abs(p.u) > LW / 2 + GUT - PINR) { p.u = Math.sign(p.u) * (LW / 2 + GUT - PINR); p.vu *= -0.3; } if (p.s > LANE + 0.45) { p.s = LANE + 0.45; p.vs = 0; p.vu *= 0.3; p.gone = p.tilt > 1.5; }
       }
-      // a struck pin sweeps the ones beside it: standing they touch at their bellies, falling it reaches its own length
-      for (let i = 0; i < 10; i++) for (let k = 0; k < 10; k++) { const p = L.pins[i], o = L.pins[k]; if (i === k || p.gone || o.gone || !p.down || Math.hypot(p.vu, p.vs) < 0.25) continue; const reach = o.down ? 2 * PINR : 2 * PINR + min(0.19, Math.sin(p.tilt) * 0.19), du = o.u - p.u, ds = o.s - p.s, d = Math.hypot(du, ds); if (d >= reach || d < 1e-5) continue; const nu = du / d, ns = ds / d, rv = (p.vu - o.vu) * nu + (p.vs - o.vs) * ns; if (rv > 0.1) { const j = 0.8 * rv; p.vu -= j * nu; p.vs -= j * ns; o.vu += j * nu; o.vs += j * ns; knock(o, o.vu, o.vs); } }
+      // a struck pin takes the ones beside it: standing they touch at their bellies, falling it reaches a little further
+      for (let i = 0; i < 10; i++) for (let k = 0; k < 10; k++) { const p = L.pins[i], o = L.pins[k]; if (i === k || p.gone || o.gone || !p.down || Math.hypot(p.vu, p.vs) < 0.6) continue; const reach = o.down ? 2 * PINR : 2 * PINR + Math.sin(p.tilt) * 0.05, du = o.u - p.u, ds = o.s - p.s, d = Math.hypot(du, ds); if (d >= reach || d < 1e-5) continue; const nu = du / d, ns = ds / d, rv = (p.vu - o.vu) * nu + (p.vs - o.vs) * ns; if (rv > 0.1) { const j = 0.75 * rv; p.vu -= j * nu; p.vs -= j * ns; o.vu += j * nu; o.vs += j * ns; knock(o, o.vu, o.vs); } }
     }
     if (b) {
       if (b.s > LANE + 0.5) { b.m.visible = false; L.ball = null; L.done = b; }
@@ -232,7 +231,7 @@
   function score() {
     const r = LIVE.rec, m = r && r.mon; if (!m) return; const c = m.userData.cv.getContext("2d"), run = tally(G.throws);
     c.fillStyle = "#0f2c33"; c.fillRect(0, 0, 512, 128); c.fillStyle = "#e2603f"; c.fillRect(0, 0, 512, 30); V.words(c, "LANE " + (G.lane + 1), 10, 2, 150, 26, "#fff3d6", "Arial", { align: "left" }); V.words(c, G.over ? "FINAL " + (run[9] || 0) : "FRAME " + min(10, G.frames.length + 1), 340, 2, 160, 26, "#fff3d6", "Arial");
-    for (let i = 0; i < 10; i++) { const x = 6 + i * 50; c.fillStyle = i === G.frames.length ? "#2a7f86" : "#e9e4d4"; c.fillRect(x, 38, 47, 82); const f = G.frames[i] || (i === G.frames.length ? G.cur || [] : []); let t = ""; for (let k = 0; k < f.length; k++) t += (f[k] === 10 && (k === 0 || i === 9) ? "X" : k && f[k] + f[k - 1] === 10 && f[k - 1] !== 10 ? "/" : f[k] === 0 ? "-" : f[k]) + " "; V.words(c, t.trim(), x + 2, 42, 43, 32, "#16161a", "Arial"); if (run[i] != null) V.words(c, String(run[i]), x + 2, 80, 43, 34, "#a5321c", "Arial"); }
+    for (let i = 0; i < 10; i++) { const x = 6 + i * 50; c.fillStyle = i === G.frames.length ? "#2a7f86" : "#e9e4d4"; c.fillRect(x, 38, 47, 82); const f = G.frames[i] || (i === G.frames.length ? G.cur || [] : []); let t = "", up = 0; for (let k = 0; k < f.length; k++) { const all = up + f[k] === 10; t += (all ? up || k && f[k - 1] === 0 ? "/" : "X" : f[k] === 0 ? "-" : f[k]) + " "; up = all ? 0 : f[k]; } V.words(c, t.trim(), x + 2, 42, 43, 32, "#16161a", "Arial"); if (run[i] != null) V.words(c, String(run[i]), x + 2, 80, 43, 34, "#a5321c", "Arial"); }
     m.userData.tex.needsUpdate = true;
   }
   function hangMon(rec, lane) { const v = world(rec, lane, 0, 0.34, 2.88, rec.mon.position); rec.mon.rotation.y = rec.P.yaw(0, -1); rec.mon.visible = true; return v; }
@@ -241,7 +240,7 @@
     if (!G.cur) G.cur = []; G.cur.push(now); G.throws.push(now); L.stood = n;
     let end = false, rack = false;
     if (!last) { end = n === 10 || G.cur.length === 2; rack = end; }
-    else { rack = n === 10 || G.cur.length === 2 && n < 10; end = G.cur.length === 3 || G.cur.length === 2 && G.cur[0] + G.cur[1] < 10; }
+    else { rack = n === 10; end = G.cur.length === 3 || G.cur.length === 2 && G.cur[0] + G.cur[1] < 10; }
     for (const p of L.pins) if (p.down) p.gone = true;
     if (rack || end) { L.pins = fresh(); L.stood = 0; }
     if (end) { G.frames.push(G.cur); G.cur = null; }
@@ -279,7 +278,7 @@
     const folds = 8, cw = 14.4, cd = 3.4, y0 = 3.55, up = 0.85, st = cw / folds;
     for (let i = 0; i < folds; i++) {
       const g = new THREE.BoxGeometry(Math.hypot(st, up) + 0.04, 0.12, cd), sg = i % 2 ? -1 : 1; g.rotateZ(sg * Math.atan2(up, st)); if (!hz) g.rotateY(Math.PI / 2); const q = f.at(-cw / 2 + (i + 0.5) * st, y0 + up / 2, cd / 2 + 0.1);
-      if (s === 0 || s === 3) { /* the fold is symmetric: a mirrored run reads the same */ } list.push({ geo: g, x: q.x, y: q.y, z: q.z, color: WHITE });
+      list.push({ geo: g, x: q.x, y: q.y, z: q.z, color: WHITE });
       const e = new THREE.BoxGeometry(Math.hypot(st, up) + 0.04, 0.16, 0.07); e.rotateZ(sg * Math.atan2(up, st)); if (!hz) e.rotateY(Math.PI / 2); const q2 = f.at(-cw / 2 + (i + 0.5) * st, y0 + up / 2, cd + 0.12); list.push({ geo: e, x: q2.x, y: q2.y, z: q2.z, color: i % 2 ? TEAL : CORAL });
     }
     for (let i = 0; i <= folds; i += 2) { const t = -cw / 2 + i * st, a = f.at(t, 0, cd - 0.35), c = f.at(t, 0, cd - 0.85); const g = new THREE.CylinderGeometry(0.06, 0.06, y0 + 0.1, 10); g.rotateX(hz ? (s === 1 ? 0.13 : -0.13) : 0); if (!hz) g.rotateZ(s === 3 ? -0.13 : 0.13); list.push({ geo: g, x: (a.x + c.x) / 2, y: y0 / 2 + 0.02, z: (a.z + c.z) / 2, color: 0xd2d6da }); V.solid(b, b.ox + c.x - 0.1, b.ox + c.x + 0.1, b.oz + c.z - 0.1, b.oz + c.z + 0.1, 0, y0); }
