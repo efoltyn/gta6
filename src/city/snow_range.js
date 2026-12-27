@@ -90,13 +90,17 @@
   }
   // how cold it is, 0..1: the south faces over the village the least
   const coldAt = (x, z) => 0.86 + 0.10 * sm(-1650, -3300, z);
-  /* THE SKI HILL. Round the run the whole slope is snow, from the summit to the valley, thinning out over sixty metres and more in
-     a wandering edge, and into patches where the slope runs out on the valley floor: a white strip down a green hill is a carpet, and
-     off it one rode on grass. */
-  const hill = (x, z) => 1 - sm(85, 170, hypot(x - runX(z), 1.4 * max(0, -1700 - z, z + 1270)) + 46 * (N(x, z, 60, 93) - 0.5));
-  // how much snow a place is given, however steep it is; h: metres over the plate
+  /* THE SKI HILL. Round the run the whole slope is snow, from the summit to the valley: a white strip down a green hill is a
+     carpet, and off it one rode on grass. Away from the run it has holes, then it is patches; longest it lies in the hollows.
+     So it goes toward the valley floor as well, but for the ground beside the run. 1 all snow .. 0 none; h: metres over the plate */
+  function hill(x, z, h, flow) {
+    const off = hypot(x - runX(z), 1.4 * max(0, -1700 - z, z + 1270)); if (off > 270 || h < 0.3) return 0;
+    const wide = 1 - sm(40, 200, off + 100 * (N(x, z, 90, 93) - 0.5) + 44 * (N(x, z, 31, 94) - 0.5) - 60 * flow), n = 26 * (N(x, z, 44, 97) - 0.5) + 12 * (N(x, z, 14, 92) - 0.5), beside = exp(-Math.pow(max(0, off - 14) / 26, 2));
+    return min(wide, max(sm(-2, 27, h + n + 14 * flow), 0.9 * beside)) * sm(0.3, mix(4.5, 1.2, beside), h);
+  }
+  // how much snow a place is given, however steep it is
   function given(x, z, h, gx, gz, flow, cold) {
-    const on = hill(x, z) * sm(0.5, 9, h + 12 * (N(x, z, 27, 94) - 0.5) + 5 * (N(x, z, 9, 92) - 0.5)), line = mix(360, 45, cold) + 110 * (N(x, z, 190, 61) - 0.5) - 80 * flow; if (h < line - 120) return on;
+    const on = hill(x, z, h, flow), line = mix(360, 45, cold) + 110 * (N(x, z, 190, 61) - 0.5) - 80 * flow; if (h < line - 120) return on;
     const l = hypot(gx, gz) + 1e-4, sun = max(0, -gz / l), lee = -(gx * 0.94 + gz * 0.34) / l; return max(on, sm(-70, 70, h - line - 60 * sun * (1 - cold * 0.6) + 45 * lee));
   }
   const SPEC = { x0: X0 - 10, z0: Z0 - 10, w: 3220, d: 3140, salt: 47, tilt: beds,
@@ -110,7 +114,7 @@
     },
     snow(x, z, h, gx, gz, flow) {
       const g = given(x, z, h, gx, gz, flow, coldAt(x, z)); if (!g) return 0; const l = hypot(gx, gz) + 1e-4;
-      return max(g * (1 - sm(0, 0.5, l - 0.60 - 0.30 * flow + 0.13 * (gx * 0.94 + gz * 0.34) / l + 0.30 * (N(x, z, 70, 62) - 0.5))), hill(x, z) * (1 - 0.75 * sm(0.34, 0.56, 1 - 1 / hypot(1, l))));
+      return max(g * (1 - sm(0, 0.5, l - 0.60 - 0.30 * flow + 0.13 * (gx * 0.94 + gz * 0.34) / l + 0.30 * (N(x, z, 70, 62) - 0.5))), hill(x, z, h, flow) * (1 - 0.75 * sm(0.34, 0.56, 1 - 1 / hypot(1, l))));
     } };
   /* THE RUN AND THE LIFT ARE LAID INTO IT. The run comes down a wide spur of snow off the col; beside it the ground may stand no
      higher than a skier can see over. The line of the lift is cleared under its cable. */
@@ -135,7 +139,7 @@
   function sign(lots) {
     if (!C.bakeSig) return null;
     const g = []; for (let z = Z0; z < Z0 + G.d; z += 160) for (let x = X0; x < X0 + G.w; x += 160) { SPEC.lift(x, z, OUT); g.push(OUT.up, OUT.hard, OUT.line, room(x, z)); }
-    return C.bakeSig("mercy-ground|2|" + C.bakeHash({ l: lots, r: RUN, j: JUMPS, i: LIFT }) + "|" + C.bakeHashArr(new Float32Array(g)));
+    return C.bakeSig("mercy-ground|3|" + C.bakeHash({ l: lots, r: RUN, j: JUMPS, i: LIFT }) + "|" + C.bakeHashArr(new Float32Array(g)));
   }
   const OUT = { h: 0, rock: 0, scree: 0, flow: 0, snow: 0, up: 0, hard: 0, near: 0, bed: 0, line: 0 };
   function* carve(lots) {
@@ -147,7 +151,7 @@
       for (let j = 0; j < NZ; j++) {
         for (let i = 0; i < NX; i++) {
           const x = X0 + i * FINE, z = Z0 + j * FINE, k = j * NX + i, r = room(x, z); if (r < -60) { REL[k] = -14; continue; }
-          let on = 1; R.at(x, z, OUT); let h = works(x, z, OUT.h); for (const f of level) { const d = off(f, x, z); if (d < f[4]) on *= sm(0, f[4], d); } h *= on;
+          let on = 1; R.at(x, z, OUT); let h = works(x, z, OUT.h); for (const f of level) { const d = off(f, x, z); if (d < f[4]) on *= sm(0, f[4], d); } on = max(on, (1 - sm(RUN.half + 2, RUN.half + mix(20, 70, sm(-1330, -1410, z)), abs(x - runX(z)))) * sm(-1254, -1276, z)); h *= on;
           REL[k] = h > 0.6 || r > 25 ? h : mix(h, max(-14, min(-0.4, r * 0.22)), 1 - sm(0.05, 0.6, h));                      // (where it ends it goes on under the plate)
           G.snow[k] = 255 * OUT.snow * on; if (!((i | j) & 1)) { const e = (j >> 1) * HX + (i >> 1); G.scree[e] = 255 * OUT.scree * on; G.flow[e] = 255 * OUT.flow * on; }
         }

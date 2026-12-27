@@ -177,9 +177,10 @@ void rockAt(vec3 p,float bed,float s,vec2 o,float wx,float up,float k,inout vec3
   // the rock, in four sizes: the small ones where they can be seen, the great one from afar
   vec2 an=abs(N.xz), rel=vec2(0.0); float wx=smoothstep(0.35,0.65,an.x/(an.x+an.y+1e-4)), up=smoothstep(0.64,0.84,N.y), far=smoothstep(260.0,900.0,eye), bed=ly+lp.x*0.21-lp.z*0.12+(texture2D(uLandN,lp.xz/760.0).r-0.5)*30.0; vec3 g=vec3(0.0);
   if(far>0.01)rockAt(lp,bed+9.0,167.0,vec2(1.0,0.0),wx,up,far*0.8,g,rel);
-  rockAt(lp,bed,43.0,vec2(1.0,0.0),wx,up,1.0-0.2*far,g,rel);
-  if(eye<900.0)rockAt(lp,bed+2.7,9.7,vec2(0.788,0.616),wx,up,0.85*(1.0-smoothstep(350.0,900.0,eye)),g,rel);
-  if(eye<150.0)rockAt(lp,bed+1.3,2.3,vec2(0.423,-0.906),wx,up,0.7*(1.0-smoothstep(45.0,150.0,eye)),g,rel);
+  // (drawn out of line by the wide noise: from afar one counts its rows else)
+  rockAt(lp+38.0*vec3(k2.r-0.5,0.0,k2.g-0.5),bed,43.0,vec2(1.0,0.0),wx,up,1.0-0.2*far-0.35*smoothstep(900.0,2200.0,eye),g,rel);
+  if(eye<900.0)rockAt(lp,bed+2.7,9.7,vec2(0.996,0.087),wx,up,0.85*(1.0-smoothstep(350.0,900.0,eye)),g,rel);
+  if(eye<150.0)rockAt(lp,bed+1.3,2.3,vec2(0.985,-0.174),wx,up,0.7*(1.0-smoothstep(45.0,150.0,eye)),g,rel);
   vec3 Nr=normalize(N-1.5*(g-N*dot(g,N)));
   float rk=smoothstep(0.58,0.80,st+(k1.r-0.5)*0.34+rel.x*0.30-0.10*smoothstep(-0.2,0.5,hollow));
   float sc=smoothstep(0.30,0.60,rb.r+rel.x*0.30+(k3.b-0.5)*0.2)*(1.0-rk);
@@ -209,14 +210,14 @@ void rockAt(vec3 p,float bed,float s,vec2 o,float wx,float up,float k,inout vec3
 #ifdef CBZ_SNOW
   if(sn>0.02){
     // (the wind works it where it can stand; on a steep face it has slid, and is smooth)
-    vec3 sd=vec3(0.0); cbzSnow(snow,sd,lp,N,eye,1.0,0.0); Ns=normalize(N+(1.0-rk*0.5)*(1.0-0.75*smoothstep(0.30,0.70,st))*sd); Ns=normalize(Ns+g*(4.0*sn*(1.0-sn)*0.7*(1.0-smoothstep(25.0,110.0,eye))/(length(g)+0.15)));
+    float slid=smoothstep(0.30,0.70,st)*smoothstep(8.0,45.0,eye); vec3 sd=vec3(0.0); cbzSnow(snow,sd,lp,N,eye,1.0,0.0); snow=mix(snow,${V3(.43,.455,.485)}*(0.94+0.12*k1.r),0.6*slid*(1.0-cbzSnI)); cbzSnA=mix(cbzSnA,1.0,0.6*slid); Ns=normalize(N+(1.0-rk*0.5)*(1.0-0.70*slid)*sd); Ns=normalize(Ns+g*(4.0*sn*(1.0-sn)*0.7*(1.0-smoothstep(25.0,110.0,eye))/(length(g)+0.15)));
   }
 #endif
   base=mix(base,snow,sn)`+(host.same?"*(1.0+hem*landRim*vec3(0.62,0.56,0.46))":"")+`;
   { vec3 dn=Ns-N; cbzSnowA=sn; landRun(base,dn,lp,N,eye); Ns=normalize(N+dn); sn=max(sn,cbzSnowA); }
   rgN=normalize(mix(mix(N+lean,Nr,max(rk,sc*0.75)),Ns,sn)); cbzSnD=vec3(0.0);
   rgHem=hem*(1.0-rk)`+(host.same?"":"*(1.0-sn)")+`;
-  rgLit=vec3(rangeShade(lp,eye),min(1.0,rc.a*2.0)*(1.0-0.42*max(hollow,0.0))*(1.0-0.45*rk*clamp(0.3-rel.x,0.0,1.0)),sn);
+  rgLit=vec3(rangeShade(lp,eye),min(1.0,rc.a*2.0)*(1.0-0.42*max(hollow,0.0))*(1.0-0.45*rk*(1.0-sn)*clamp(0.3-rel.x,0.0,1.0)),sn);
   // (in the shade as well one side of a rock is lighter than the other: the sky is not as bright all round)
   rgLit.y*=(1.0+0.38*(1.0-rgLit.x))*(1.0+0.9*(1.0-rgLit.x)*dot(rgN-N,normalize(vec3(-uRgSun.z,0.5,uRgSun.x)))); rgLit.y=mix(rgLit.y,1.0,rgHem);`+(host.same?"":" rgLit.x=mix(rgLit.x,1.0,rgHem);")+`
   diffuseColor.rgb=base;
