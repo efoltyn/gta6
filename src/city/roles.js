@@ -169,8 +169,7 @@
   }
   /* A UNIFORM HAS A NAME ON IT: rank and surname, "Officer Walsh", "Deputy Ruiz", "Sergeant Doyle".
      Whoever wears one is called that everywhere (over his head, on the verb card, in the kill feed, in the obituaries),
-     and the surname stays his. What a man guards is not his name: a hundred and twenty-seven men in the two games were
-     called "Sentinel Guard", and every deputy in Cape Harbor was "Harbour guard". */
+     and the surname stays his. What a man guards is not his name. */
   const COP_NAMES = ["Ruiz", "Doyle", "Okafor", "Brennan", "Castillo", "Haines", "Novak", "Pryor", "Delgado", "Walsh", "Kimura", "Ferreira", "Lund", "Abara", "Mercer", "Szabo",
     "Tate", "Holloway", "Nguyen", "Pruitt", "Salcedo", "Brandt", "McCabe", "Ortega", "Whitlock", "Dunne", "Farrow", "Bishop", "Costa", "Keller", "Moreno", "Sandoval", "Griggs", "Teague", "Yates", "Vance", "Lomax", "Quintero", "Hobbs", "Rourke", "Barlow"];
   let copSeq = 0;
