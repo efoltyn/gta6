@@ -1179,7 +1179,7 @@
 
   /* HOW EACH OF THEM WALKS (entities/gait.js walkStyle; entities/crowdgpu.js has a clip of each): grey hair says his years, the
      errand and the company he is in say the rest. The body he gets when you come near walks the same way. */
-  const LIKES = ["easy", "brisk", "loose", "tough", "heavy", "tired", "old", "elder", "heels", "prim"];
+  const LIKES = ["easy", "brisk", "loose", "tough", "heavy", "tired", "old", "elder", "heels", "prim", "drunk"], DRUNK = LIKES.length - 1;
   const GOES = [];
   GOES[KIND.SOLO] = [["brisk", "easy", "loose", "tired", "heavy", "easy", "tough", "brisk"], ["easy", "brisk", "heels", "prim", "brisk", "tired", "easy", "heavy"]];
   GOES[KIND.COUPLE] = [["easy", "easy", "loose", "heavy", "tough"], ["easy", "heels", "easy", "prim"]];
@@ -1190,6 +1190,8 @@
   function likeOf(kind, r) {
     const C = CBZ.crowdGPU, L = !mKid[r] && C && C.lookOf ? C.lookOf(S.look[r]) : null; if (!L) return 0;
     const years = C.greyed && C.greyed(L.hair); if (years) return LIKES.indexOf(years);
+    // (late, one in ten or so on his way home has had too many)
+    if (inH(HOUR, 21.5, 4.5) && kind !== KIND.FAMILY && kind !== KIND.WORK && (seedOf(r) * 31.7) % 1 < (inH(HOUR, 23, 4) ? 0.16 : 0.07)) return DRUNK;
     const of = (GOES[kind] || GOES[KIND.SOLO])[L.build === "f" ? 1 : 0]; return LIKES.indexOf(of[Math.floor(seedOf(r) * 97) % of.length]);
   }
   // his walk far off: the clip and how fast it runs a metre
@@ -1688,7 +1690,8 @@
   }
   function slotTarget(g, r) {
     const fx = gFX[g], fz = gFZ[g], rx = -fz, rz = fx;
-    const lat = gLat[g] + mLat[r], fwd = mFwd[r];
+    let lat = gLat[g] + mLat[r], fwd = mFwd[r];
+    if (mLike[r] === DRUNK && gMode[g] === MODE.WALK) { const t = CLOCK + r * 2.7; lat += 0.17 * Math.sin(t * 1.1) + 0.10 * Math.sin(t * 1.9 + 1.3); fwd += 0.12 * Math.sin(t * 0.8); }      // (he cannot hold a line)
     mTX[r] = gX[g] + fx * fwd + rx * lat;
     mTZ[r] = gZ[g] + fz * fwd + rz * lat;
     mTY[r] = gY[g];
@@ -2641,7 +2644,8 @@
     o.face = standing && d <= 0.35 ? mFace[r] : undefined;
     // the activity's gesture on the real body
     if (CBZ.setCharPose && ped.char) {
-      const want = standing && d <= 0.5 ? (mStand[r] === 1 ? "talk" : mStand[r] === 2 ? "phone" : mStand[r] === 3 ? "smoke" : "stand") : "stand";
+      const tel = gMode[g] === MODE.FLEE ? 0 : mPhone[r];
+      const want = standing && d <= 0.5 ? (mStand[r] === 1 ? "talk" : mStand[r] === 2 || (tel && gMode[g] === MODE.WAIT) ? "phone" : mStand[r] === 3 ? "smoke" : "stand") : tel ? (tel === 2 ? "readWalk" : "phoneWalk") : "stand";
       if (ped._streetPose !== want) { ped._streetPose = want; CBZ.setCharPose(ped.char, want); }
     }
   }

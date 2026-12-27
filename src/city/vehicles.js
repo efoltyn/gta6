@@ -8649,7 +8649,7 @@
         if (car._waterT > GRACE + BAIL) {
           // driver bails: the car is a drowned wreck for good
           car.dead = true;
-          car.group.position.set(car.pos.x, sinkY, car.pos.z);
+          car.group.position.set(car.pos.x, sinkY + Math.min(0, car._terrY || 0), car.pos.z);
           CBZ.cityExitVehicle();
           CBZ.city && CBZ.city.note("The car went under, swim!", 2.0);
           return;
@@ -8669,7 +8669,7 @@
     // attitude belongs to the jump.
     let terrY = 0;
     if (!marine && !(noWater && onWater)) terrY = terrainSeat(car, true, dt);
-    else { car._terrY = 0; car._terrPitch = 0; car._terrRoll = 0; }
+    else { terrY = car._terrY = marine ? 0 : Math.min(0, car._terrY || 0); car._terrPitch = 0; car._terrRoll = 0; }      // (off a beach he goes in as deep as the sand took him, not up a step first)
     // A bad landing may have ejected the player. Do not seat or hide
     // the player a second time after throwYou has released the driver.
     if (!P.driving || P._vehicle !== car || P.dead) return;

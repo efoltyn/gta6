@@ -1877,7 +1877,7 @@
       if (S.safe && TL && TL.declare && TL.holds && TL.take && TL.points && TL.points(lot).indexOf("safe") >= 0) {
         TL.declare(S.safe, { name: S.safe.name, kind: "safe", point: "safe",
           amount: function () { return TL.holds(lot, { point: "safe" }).amount || 0; },
-          drain: function (n) { TL.take(lot, { point: "safe", max: n, by: "player", rob: true }); } });
+          drain: function (n) { TL.take(lot, { point: "safe", max: n, by: "player", hit: S.safe.how !== "owner" && S.safe._crimeT == null }); } });
         lot._realSafe = S.safe;                            // (city/shops.js: no "crack the safe" verb at the counter)
       }
     }

@@ -98,7 +98,6 @@
     // Materialized location. Hidden rows may be stale until materialize().
     posX: array(Float32Array, total, true), posZ: array(Float32Array, total, true),
     prevX: array(Float32Array, total), prevZ: array(Float32Array, total),
-    velX: array(Float32Array, total), velZ: array(Float32Array, total),
     heading: array(Float32Array, total), phase: array(Float32Array, total),
     speed: array(Float32Array, total), brainT: array(Float32Array, total),
     panic: array(Float32Array, total), avoidX: array(Float32Array, total), avoidZ: array(Float32Array, total),
@@ -114,7 +113,7 @@
     // One compact contact-reaction spectrum, independent from inventory and
     // combat ratings. Grudges persist when an agent demotes back to math-only.
     reactivity: array(Uint8Array, total, true), grudge: array(Uint8Array, total, true),
-    downT: array(Float32Array, total), contactCD: array(Float32Array, total),
+    downT: array(Float32Array, total),
     item: array(Uint8Array, total, true), cigs: array(Uint8Array, total, true),
     dead: array(Uint8Array, total, true),   // 1 = killed by the player; removed from the live crowd
     // Explicit close-crowd activity. Movement used to be inferred solely from
@@ -125,7 +124,6 @@
     activityT: array(Float32Array, total),
     activityHeading: array(Float32Array, total),
     partner: array(Int32Array, total),
-    strikeT: array(Float32Array, total),
     // NPC_SCHEDULES night lockdown: 1 = "in their cell" — frozen at a per-id
     // bunk spot inside the cell block, skipped by selection/sim (still a dot
     // on the overview map, so the cells READ full at night). Not dead; dawn
@@ -137,6 +135,7 @@
     // never Math.random, so a materialized agent's silhouette is stable across
     // demote/promote/save-load like every other rolled trait here. Read by
     // entities/crowd.js's renderRigs() to vary the instanced put() scale args.
+    heritage: [],                        // whose people he is (entities/heritage.js), a word
     fem: array(Uint8Array, total),
     rng: array(Uint32Array, total), explicit: array(Uint8Array, total),
     densityCellSize: DENSITY_CELL_SIZE, densityWidth: DENSITY_W, densityHeight: DENSITY_H,
@@ -268,7 +267,7 @@
     materialize(id, now);
     S.explicit[id] = 1;
     S.prevX[id] = S.posX[id]; S.prevZ[id] = S.posZ[id];
-    S.velX[id] = S.velZ[id] = S.avoidX[id] = S.avoidZ[id] = 0;
+    S.avoidX[id] = S.avoidZ[id] = 0;
     randomPoint(id, S.zone[id], point);
     S.goalX[id] = point.x; S.goalZ[id] = point.z;
     S.brainT[id] = 1 + rnd(id) * 3;
@@ -293,12 +292,12 @@
     S.rng[id] = (0x39d7f21 ^ Math.imul(id + 1, 2654435761)) >>> 0;
     const zone = (rnd(id) * ZONES.length) | 0;
     S.zone[id] = zone;
-    S.speed[id] = 1.25 + rnd(id) * 1.35;
+    S.speed[id] = 1.0 + rnd(id) * 0.6;          // m/s, unseen; near you his own walk's (entities/gait.js)
     S.role[id] = rnd(id) < 0.10 ? 1 : rnd(id) < 0.18 ? 2 : rnd(id) < 0.27 ? 3 : rnd(id) < 0.36 ? 4 : rnd(id) < 0.44 ? 5 : 0;
     S.faction[id] = rnd(id) < 0.46 ? -1 : (rnd(id) < 0.5 ? 0 : 1);
     S.nerve[id] = (rnd(id) * 101) | 0; S.empathy[id] = (rnd(id) * 101) | 0; S.greed[id] = (rnd(id) * 101) | 0;
     S.reactivity[id] = (rnd(id) * 256) | 0;
-    S.mood[id] = 50; { const u = rnd(id), T = lookOf(u, rnd(id)); S.skin[id] = T.skin; S.hair[id] = T.hair; }
+    S.mood[id] = 50; { const u = rnd(id), T = lookOf(u, rnd(id)); S.skin[id] = T.skin; S.hair[id] = T.hair; S.heritage[id] = T.heritage; }
     rnd(id); S.fem[id] = 0;   // a men's prison: no women among the inmates (the roll is still drawn so every other trait of each inmate stays as it was)
     rollInventory(id);
     S.partner[id] = -1;
@@ -351,8 +350,8 @@
     S.parked[id] = 1; S.explicit[id] = 0;
     S.posX[id] = CELLS.x0 + 2 + S.idHash(id, 0xCE11) * (CELLS.x1 - CELLS.x0 - 4);
     S.posZ[id] = CELLS.z0 + 2 + S.idHash(id, 0xCE12) * (CELLS.z1 - CELLS.z0 - 4);
-    S.velX[id] = S.velZ[id] = S.panic[id] = 0;
-    S.activity[id] = 1; S.activityT[id] = 0; S.partner[id] = -1; S.strikeT[id] = 0;
+    S.panic[id] = 0;
+    S.activity[id] = 1; S.activityT[id] = 0; S.partner[id] = -1;
     updateDensityCell(id);
   };
   // dawn: back into the yard. (x,z) optional — the caller pre-checks the seat
@@ -362,7 +361,7 @@
     S.parked[id] = 0;
     if (x == null) { randomPoint(id, S.zone[id], point); x = point.x; z = point.z; }
     S.posX[id] = x; S.posZ[id] = z;
-    S.activity[id] = 0; S.activityT[id] = 0; S.partner[id] = -1; S.strikeT[id] = 0;
+    S.activity[id] = 0; S.activityT[id] = 0; S.partner[id] = -1;
     updateDensityCell(id);
     planRoute(id, now, x, z);
   };
@@ -370,8 +369,8 @@
   // match restart: revive the killed, re-roll everyone's pockets fresh
   S.respawnAll = function () {
     for (let id = 0; id < total; id++) {
-      S.dead[id] = 0; S.grudge[id] = 0; S.downT[id] = 0; S.contactCD[id] = 0;
-      S.activity[id] = 0; S.activityT[id] = 0; S.partner[id] = -1; S.strikeT[id] = 0;
+      S.dead[id] = 0; S.grudge[id] = 0; S.downT[id] = 0;
+      S.activity[id] = 0; S.activityT[id] = 0; S.partner[id] = -1;
       if (S.parked[id]) {                 // lockdown doesn't survive a restart
         S.parked[id] = 0;
         randomPoint(id, S.zone[id], point);

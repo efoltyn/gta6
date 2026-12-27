@@ -48,7 +48,7 @@
         reuses kinship.js's `kinWave` row for the same reason.
      4. HOW HE STANDS (not a tell: everybody, all the time). His weight on one
         leg, and hands in the pockets, arms folded, a hand on the hip, hands
-        behind the back .. dealt by temper, age and purse (WAYS below), worn by
+        behind the back .. dealt by temper, age and purse (poses.js wayOf), worn by
         animChar under everything else (entities/poses.js STANDS).
 
    THE WAY SOMEBODY STANDS IS A CHARACTER TRAIT, NOT A DIE: CBZ.hash01 off the
@@ -351,24 +351,9 @@
      purse, and always the same one for the same person. This was two rows of idling, for
      fourteen people at a time; everybody else stood to attention. It is no tell and it
      takes no pose slot: animChar wears it under everything else, for everybody. */
-  const WAYS = {
-    kid:     [["easy", 0.62], ["pocket", 0.14], ["back", 0.14], ["front", 0.10]],
-    oldMan:  [["back", 0.46], ["front", 0.18], ["pocket", 0.14], ["folded", 0.10], ["easy", 0.12]],
-    oldWoman:[["front", 0.50], ["folded", 0.20], ["easy", 0.20], ["back", 0.10]],
-    broke:   [["pockets", 0.60], ["folded", 0.22], ["easy", 0.18]],
-    hot:     [["wide", 0.40], ["folded", 0.28], ["hip", 0.14], ["pockets", 0.18]],
-    manMid:  [["folded", 0.28], ["pocket", 0.24], ["pockets", 0.18], ["easy", 0.16], ["hip", 0.14]],
-    womanMid:[["folded", 0.30], ["hip", 0.28], ["easy", 0.22], ["pocket", 0.20]],
-    manMild: [["easy", 0.28], ["pocket", 0.24], ["pockets", 0.18], ["front", 0.14], ["back", 0.16]],
-    womanMild:[["easy", 0.28], ["front", 0.28], ["folded", 0.16], ["hip", 0.14], ["pocket", 0.14]],
-  };
   function wayOf(p) {
-    const ch = p.char, age = p.ageYears, a = p.aggr || 0, f = p.gender === "f";
-    const row = p.child || ch.child || (age != null && age < 13) ? "kid" : age != null && age >= 55 ? (f ? "oldWoman" : "oldMan") : a >= 0.55 ? "hot"
-      : (p.wealth != null ? p.wealth : 0.5) <= 0.18 || (p.cash != null ? p.cash : 99) <= 14 ? "broke" : a >= 0.3 ? (f ? "womanMid" : "manMid") : (f ? "womanMild" : "manMild");
-    let h = pedHash(p, 0x7E11);
-    for (const w of WAYS[row]) if ((h -= w[1]) < 0) return w[0];
-    return "easy";
+    return !CBZ.stands ? "easy" : CBZ.stands.wayOf(pedHash(p, 0x7E11), { kid: p.child || p.char.child, age: p.ageYears, f: p.gender === "f", hot: p.aggr,
+      broke: (p.wealth != null ? p.wealth : 0.5) <= 0.18 || (p.cash != null ? p.cash : 99) <= 14 });
   }
   function deal(p) {
     const ch = p && p.char; if (!ch || !ch.parts || p.dead) return;
