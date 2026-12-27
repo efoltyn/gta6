@@ -225,7 +225,7 @@
         // the guard on his round, and his torch
         const g = frac(t / 13 + 0.62) * 2 - 0.5,
           gx = mix(W * 1.05, -W * 0.05, g),
-          gh = H * 0.42,
+          gh = min(H * 0.42, W * 0.8),
           gy = fy - (fy - wy) * 0.35;
         if (g > -0.2 && g < 1.2) {
           c.save();                                   // (his shadow, away from the lamp, on the wall alone)

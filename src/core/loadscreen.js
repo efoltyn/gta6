@@ -375,6 +375,7 @@
     glide();
     if (!o.cut) { card.classList.add("in"); solid = now() + FADE_IN + 10; }
     paint(G);
+    watch();
     if (!plan.length) stretch(0, 0.9, 6000);
     return LS;
   }
@@ -436,6 +437,24 @@
     drop();
   }
 
+  /* A page that does not come. The card is up while its scripts are still arriving; one of them threw, and in a
+     quarter of a minute that this thread was free nothing has moved: then that is said. Not once the game goes
+     through steps of its own (`before`): it is there, and it says for itself when it cannot. */
+  let threw = false, watching = 0;
+  const oops = function () { threw = true; };
+  addEventListener("error", oops);
+  addEventListener("unhandledrejection", oops);
+  function watch() {
+    if (watching || document.readyState === "complete") return;
+    let seen = null, quiet = 0;
+    watching = setInterval(function () {
+      if (!up || failed || before) { clearInterval(watching); return; }
+      quiet = seg === seen ? quiet + 1 : 0;
+      seen = seg;
+      if (threw && quiet > 15 && document.readyState === "complete") fail();
+    }, 1000);
+  }
+
   // it did not work: said plainly, with a way on
   function fail(o) {
     o = o || {};
@@ -454,11 +473,11 @@
   /* fn, once the card is on the screen: from here on the page's thread may be gone for as long as it likes. The
      thread's first pictures have to have come through this one (a browser takes in a new canvas only when the page
      has a turn; the ones after it go straight to the screen), so the fourth of them is waited for: about two
-     tenths of a second, while the card is still fading in. */
+     tenths of a second, while the card is still fading in. A load that is over in a second does not wait for it. */
   function shown(fn) {
     const t0 = now();
     requestAnimationFrame(function wait() {
-      if (hand && !drawn && now() - t0 < 1000) { requestAnimationFrame(wait); return; }
+      if (hand && !drawn && total > 1500 && now() - t0 < 1000) { requestAnimationFrame(wait); return; }
       requestAnimationFrame(function () { requestAnimationFrame(function () { fn(); }); });
     });
   }
@@ -496,21 +515,10 @@
   };
 
   // a page that is one game: its tag says which, and the card is there before the first paint.
-  // Any other page has a menu, and a thread is made ready while it is read
+  // Any other page has a menu, and a thread is made ready while it is read (index.html's asks itself: systems/state.js)
   const first = me && me.getAttribute && me.getAttribute("data-game");
-  if (!first) { addEventListener("load", function () { setTimeout(LS.warm, 1200); }); return; }
+  if (!first) { addEventListener("load", function () { if (!CBZ.setState) setTimeout(LS.warm, 600); }); return; }
   const steps = (me.getAttribute("data-steps") || "page 3000, frames 1500").split(",").map(function (q) { q = q.trim().split(/\s+/); return [q[0], +q[1]]; });
   load(first, { cut: true, slot: first + ".page", steps: steps });
   step(steps[0][0]);
-  // (the page threw, and in a quarter of a minute that it was free nothing has moved since: it is not coming)
-  let threw = false, seen = null, quiet = 0;
-  const oops = function () { threw = true; };
-  addEventListener("error", oops);
-  addEventListener("unhandledrejection", oops);
-  const watch = setInterval(function () {
-    if (!up || failed) { clearInterval(watch); return; }
-    quiet = seg === seen ? quiet + 1 : 0;
-    seen = seg;
-    if (threw && quiet > 15 && document.readyState === "complete") fail();
-  }, 1000);
 })();

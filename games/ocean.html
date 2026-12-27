@@ -245,7 +245,7 @@
    simChain(seconds) steps the FULL sim headless at 30 Hz and returns event
    counts, so the check can PROVE orcas kill sharks and dolphins repel them.
    ========================================================================== */
-(function () {
+CBZ.loadScreen.painted(function () {          // (built in one go: not before the loading picture is on the screen)
 "use strict";
 
 /* ---------------------------------------------------------------- utils -- */
@@ -2167,7 +2167,7 @@ loop();
 if (/[?&]boot=1/.test(location.search)) startGame();
 window.__ocean.ready = true;
 CBZ.loadScreen.ready();
-})();
+});
 </script>
 </body>
 </html>

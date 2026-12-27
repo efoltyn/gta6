@@ -22,7 +22,8 @@
    URL: ?laps=N  ?q=low|high  ?cam=cockpit  ?auto=1 (you drive as an AI
    too; a demo/attract mode)  ?go=1 (skip the tap-to-race card).
 ============================================================ */
-(function () {
+// (the track is built in one go: not before the loading picture is on the screen)
+(window.CBZ && window.CBZ.loadScreen ? window.CBZ.loadScreen.painted : function (f) { f(); })(function () {
   "use strict";
   const CBZ = window.CBZ = window.CBZ || {};
   const R = CBZ.race = CBZ.race || {};
@@ -423,5 +424,5 @@
   if (Q.get("go") === "1" || AUTO) setTimeout(begin, 50);
   window.__raceReady = true;
   requestAnimationFrame(frame);
-  if (window.CBZ && CBZ.loadScreen) CBZ.loadScreen.ready();
-})();
+  if (CBZ.loadScreen) CBZ.loadScreen.ready();
+});

@@ -209,7 +209,7 @@ if (WANT_AIRPORT) NEEDS.push("airport");
 
 const LOADS = window.CBZ.loadScreen, FILES = CBZ.studio.plan(NEEDS).files.length; let filesIn = 0;
 CBZ.studio.onProgress(function () { LOADS.progress(++filesIn / FILES); });
-CBZ.studio.need(NEEDS).then(function () {
+Promise.all([CBZ.studio.need(NEEDS), new Promise(LOADS.shown)]).then(function () {
 const CBZ = window.CBZ, THREE = window.THREE;
 const el = function (id) { return document.getElementById(id); };
 

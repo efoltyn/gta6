@@ -62,8 +62,8 @@
   }
 
   function setState(s) {
-    if (s !== "title") menuFree();
     if (s !== "playing" && s !== "paused" && CBZ.loadScreen) CBZ.loadScreen.warm();      // (its thread, for the next load)
+    if (s !== "title") menuFree();
     else if (CBZ.jailHost && CBZ.jailHost.on) CBZ.jailHost.leave();
     if (s === "paused" && g.state !== "paused") pausedAt = performance.now();
     g.state = s;
@@ -823,12 +823,10 @@
     })();
   }
 
-  // One presented heavy operation: paint the meter, hand the thread over only
-  // once it is actually on screen, hold it until frames are cheap again.
-  // Two frames, not one: the first flushes style/layout, the second only runs
-  // after the compositor has PAINTED the card. Handing the thread over on the
-  // first frame draws nothing and we are back to a frozen blank page. ~32 ms,
-  // so pointer-lock user activation survives it.
+  // One presented heavy operation: paint the card, hand the thread over only
+  // once it is actually on screen (core/loadscreen.js shown(): a fraction of a
+  // second, so the press still counts as his for pointer lock), hold it until
+  // frames are cheap again.
   // `gate` (optional, a promise): waited out BEHIND the card before the work
   // runs: the city's shipped terrain bakes (core/bakecache.js CBZ.
   // bakeShipReady, capped), which the one synchronous build cannot use if
