@@ -534,8 +534,9 @@
     if (!FX && typeof b.clearFloorPoint !== "function") return null;
     const F = frameOf(b);
     if (!F || (!FX && F.Ti < 3.2)) return null;
-    const trade = CBZ.shopTrade ? CBZ.shopTrade(lot) : null, room = trade && trade.room;
-    const prof = (typeof room === "object" && room) || PROFILE[room || kind] || DEFAULT_PROFILE;
+    const trade = CBZ.shopTrade ? CBZ.shopTrade(lot) : null, room = trade && trade.room, RM = CBZ.fitoutRooms;
+    // (the fit-out's room for this trade says first what floor it leaves the shelves)
+    const prof = (RM && RM.goodsProfile && RM.goodsProfile(lot, kind)) || (typeof room === "object" && room) || PROFILE[room || kind] || DEFAULT_PROFILE;
     const K = counterOf(b, F);
     const FY = ((b.floorTops && b.floorTops[0] != null) ? b.floorTops[0] : 0.14) + 0.06;
 
@@ -769,18 +770,26 @@
       const bo = boards[bi];
       let pos = bo._pos != null ? bo._pos : -bo.len / 2 + 0.02;      // (after what seedBoards stood there)
       const end = bo.len / 2 - 0.02;
+      // every board has its share of what is left to draw, so the last ones down are as full as the first: what is dear to
+      // draw stands one deep and a little further apart, and gives way to something cheaper where the share is thin
+      const spare = Math.max(0, TRI_BUDGET * (share || 1) - plan.tris) / (boards.length - bi), was = plan.tris;
+      const rate = function (n, f) { return protoOf(n).tris * columnHeight(bo, n, f) / (f.fw + GAP); };
+      let least = Infinity; for (const n of names) { const f = fitOn(protoOf(n), bo); if (f && (had[n] | 0) < cap) least = Math.min(least, rate(n, f)); }
       let misses = 0;
       while (pos < end - 0.05 && misses < names.length && !overBudget(plan, share)) {
         const name = names[ptr % names.length];
         const P = protoOf(name), fit = fitOn(P, bo);
         if (!fit || fit.fw + GAP > end - pos || (had[name] | 0) >= cap) { ptr++; misses++; continue; }
+        const may = Math.max(1, spare - (plan.tris - was)) / (end - pos), per1 = rate(name, fit);
+        if (per1 > Math.max(may * 1.9, least * 1.6)) { ptr++; misses++; continue; }
+        if (per1 > may) fit.fw = Math.min(end - pos - GAP, fit.fw * Math.min(1.35, per1 / may));
         const target = 0.26 + 0.34 * hash01(bi * 3.7 + pos, bo.y + seed, 0x2c9d);
         let n = Math.max(1, Math.round(target / (fit.fw + GAP)));
         if (fit.fw > 0.25) n = Math.min(n, 2);
         n = Math.min(n, Math.floor((end - pos) / (fit.fw + GAP)));
         if (fit.fw < 0.05) n = Math.min(n, 8);           // (a tray of the little things, not a metre of them)
         if (n < 1) { ptr++; misses++; continue; }
-        const rows = isLow ? 1 : rowsFor(fit, bo, rowCap);
+        const rows = isLow ? 1 : Math.min(rowsFor(fit, bo, rowCap), Math.max(1, Math.floor(may / per1)));
         // Reserve the whole facing before drawing it. A final stack of
         // blister packs used to overrun a phone's budget by thousands.
         const per = rows * columnHeight(bo, name, fit), k = share || 1;
