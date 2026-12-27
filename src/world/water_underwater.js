@@ -613,7 +613,7 @@
   // ============================================================
   //  IN-WORLD FX (built lazily on the first dive)
   // ============================================================
-  // simulation.js owns render layer 1 (its exclusive overview mask). Layer 2
+  // Render layer 1 is not ours. Layer 2
   // is ours: the planar mirror and every CCTV camera keep the default mask, so
   // none of this can leak into another render pass.
   const FX_LAYER = 2;
@@ -2228,9 +2228,7 @@
     // last frame's tumble comes back off first if nothing rewrote the lens
     if (wobApplied && cam.quaternion.equals(_wobAfter)) cam.quaternion.multiply(_wobInv);
     wobApplied = false;
-    // Our in-world FX live on layer 2. simulation.js's overview takes the
-    // camera's mask exclusively (layers.set(1)); only re-enable ours while the
-    // camera is in its normal mask, so we never break that.
+    // Our in-world FX live on layer 2: on whenever the camera sees the world.
     if (fxRoot && (cam.layers.mask & 1)) cam.layers.enable(FX_LAYER);
 
     if (off()) { camFov = 0; return; }

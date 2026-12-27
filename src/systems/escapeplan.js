@@ -485,7 +485,7 @@
       "body.touch.escape-plan-live:not(.escape-plan-open) #planBtn{display:block;}",
       "body.touch #escapePlan,body.touch #planBtn{left:calc(70px + env(safe-area-inset-left,0px));}",
       "body.touch #escapePlan{width:min(300px,calc(100vw - 90px));}",
-      "body.full-map-open #escapePlan,body.full-map-open #planBtn,body.sim-view #planBtn{display:none!important;}",
+      "body.full-map-open #escapePlan,body.full-map-open #planBtn{display:none!important;}",
     ].join("\n");
     document.head.appendChild(st);
   }

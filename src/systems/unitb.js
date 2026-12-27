@@ -290,7 +290,7 @@
   }
   // through the far door: he peels off after a few metres, not all on one spot
   function there(id) { const R = men[id], dir = S.trip[id]; return S.wayS[id] > (dir === 1 ? LEN - FRONT[2] + 0.5 : LEN - FRONT[1] + 1) + R.stag * 17; }
-  function arrive(id) { const R = men[id]; S.zone[id] = S.trip[id] === 1 ? YARD : DORM; S.trip[id] = 0; R.slot = -1; R.j = null; R.path = null; if (!S.explicit[id]) S.place(id, S.zone[id], S.posX[id], S.posZ[id], S.heading[id]); }
+  function arrive(id) { const R = men[id]; S.zone[id] = S.trip[id] === 1 ? YARD : DORM; S.trip[id] = 0; R.slot = -1; R.j = null; R.path = null; if (!S.explicit[id]) { const A = ROOM[S.zone[id]].at, q = A[(rnd() * A.length) | 0]; S.place(id, S.zone[id], q[0], q[1], rnd() * 6.28); } }   // (nobody to watch him spread out)
 
   /* ============================================================
      WHAT THERE IS TO DO
@@ -412,6 +412,24 @@
     }
     return job(R, "still", S.posX[id], S.posZ[id], S.heading[id], 3 + rnd() * 3);
   }
+  /* SOMETHING HAPPENED OVER THERE. Everybody near enough who can see it stops
+     and turns to it; the ones with no stomach for it back off a few steps, the
+     hard ones drift in close. A man in a line, asleep, or at the count only
+     turns his head, which he does by being stood there. */
+  function look(x, z, r, secs, a, b) {
+    if (!live) return;
+    for (let id = 0; id < N; id++) {
+      const R = men[id];
+      if (id === a || id === b || !S.explicit[id] || S.dead[id] || S.posed[id] || S.parked[id] || S.trip[id] || S.downT[id] > 0 || S.panic[id] > 0.45 || S.activity[id] === ACT.FIGHT) continue;
+      if (R.j && (R.j.k === "line" || R.j.k === "count" || R.j.k === "ball")) continue;
+      const dx = x - S.posX[id], dz = z - S.posZ[id], d = Math.hypot(dx, dz); if (d > r || d < 0.4 || !sees(S.zone[id], S.posX[id], S.posZ[id], x, z)) continue;
+      drop(R);
+      const want = S.nerve[id] > 60 ? Math.min(d, 2.6 + R.stag) : S.nerve[id] < 30 ? Math.max(d, 6.5) : d, k = (d - want) / d;
+      let gx = S.posX[id] + dx * k, gz = S.posZ[id] + dz * k; if (!clear(S.zone[id], gx, gz, 0.4)) { gx = S.posX[id]; gz = S.posZ[id]; }
+      if (!job(R, "look", gx, gz, Math.atan2(x - gx, z - gz), secs * (0.7 + 0.6 * R.stag))) continue;
+      R.j.lag = 0.15 + 0.5 * R.stag; R.j.ex = x; R.j.ez = z;                 // he has to notice first
+    }
+  }
   function drop(R) {
     if (R.seat) { if (R.seat._ub === R.id) R.seat._ub = null; R.seat = null; }
     if (R.j && R.j.k === "ball") ball.leave(R);
@@ -440,6 +458,7 @@
     else if (R.j && !inLine && wants(id) && R.slot >= 0) drop(R);
     if (!R.j && !choose(R)) { S.goalX[id] = S.posX[id]; S.goalZ[id] = S.posZ[id]; O.speed = 0; S.activity[id] = ACT.STAND; return true; }
     const j = R.j;
+    if (j.lag > 0) { j.lag -= dt; return drive0(id, O); }
     if (!R.at) {
       const last = R.pi >= R.path.length - 1, p = R.path[R.pi], d = Math.hypot(p[0] - S.posX[id], p[1] - S.posZ[id]);
       if (last ? d < 0.3 : d < 0.6) { if (last) { R.at = true; R.t = 0; } else { R.pi++; R.best = 1e9; } }
@@ -447,11 +466,12 @@
       if (d < R.best - 0.05) { R.best = d; R.stuck = 0; } else { R.stuck += dt; if (R.stuck > 1.1) { const q = route(S.zone[id], S.posX[id], S.posZ[id], j.x, j.z); if (q && !R.again) { R.again = true; R.path = q; R.pi = 0; R.best = 1e9; R.stuck = 0; } else { R.again = false; if (d < 1.2 && last) { R.at = true; R.t = 0; } else { drop(R); } return drive0(id, O); } } }
       S.activity[id] = ACT.WALK; S.goalX[id] = p[0]; S.goalZ[id] = p[1];
       O.speed = j.k === "line" ? (M.gone ? 2.4 : 1.7) : j.k === "ball" ? 2.4 : S.speed[id]; O.leg = !last;
+      if (j.k === "look") { O.face = Math.atan2(j.ex - S.posX[id], j.ez - S.posZ[id]); O.strafe = true; O.speed = 0.9; }     // (eyes on it the whole way)
       return true;
     }
     R.again = false; R.t += dt; R.wind = Math.min(1, R.wind + dt * (j.k === "seat" || j.k === "bed" ? 0.012 : 0.006));
     O.face = j.yaw; O.strafe = true; O.speed = 1.1; O.stop = 0.1;
-    S.goalX[id] = j.x; S.goalZ[id] = j.z; S.activityHeading[id] = j.yaw; S.activity[id] = ACT.STAND;
+    S.goalX[id] = j.x; S.goalZ[id] = j.z; S.activity[id] = ACT.STAND;
     if (j.k === "line") {
       if (M.gone && wants(id)) { S.trip[id] = M.dir; S.wayS[id] = R.s0; R.j = null; R.at = false; return drive(id, dt, O); }
       return true;
@@ -759,7 +779,7 @@
   // a man with no body still goes where the line goes and lies where he sleeps
   function hidden(id, dt) {
     const R = men[id];
-    if (S.trip[id]) { S.wayS[id] += paceOf(id) * dt; along(S.trip[id], S.wayS[id], R.lane, _a); S.posX[id] = _a.x; S.posZ[id] = _a.z; S.heading[id] = Math.atan2(_a.hx, _a.hz); S.updateDensityCell(id); if (there(id)) arrive(id); return; }
+    if (S.trip[id]) { S.wayS[id] += paceOf(id) * dt; along(S.trip[id], S.wayS[id], R.lane, _a); S.posX[id] = _a.x; S.posZ[id] = _a.z; S.heading[id] = Math.atan2(_a.hx, _a.hz); if (there(id)) arrive(id); return; }
     if (wants(id) && R.slot >= 0) {
       S.parked[id] = 0; along(M.dir, R.s0, R.lane, _a);
       if (unseen(_a.x, _a.z)) { S.place(id, S.zone[id], _a.x, _a.z, Math.atan2(_a.hx, _a.hz)); if (M.gone) { S.trip[id] = M.dir; S.wayS[id] = R.s0; } }
@@ -771,7 +791,7 @@
   }
 
   CBZ.unitB = {
-    drive: drive, keep: keep, body: body, rest: rest, read: readTick, posed: posed, up: up, leave: leave, met: met, drop: function (id) { drop(men[id]); }, clear: clear, sees: function (z, a, b, c, d) { return live && sees(z, a, b, c, d); },
+    drive: drive, keep: keep, body: body, rest: rest, read: readTick, posed: posed, up: up, leave: leave, met: met, drop: function (id) { drop(men[id]); }, look: look, clear: clear, sees: function (z, a, b, c, d) { return live && sees(z, a, b, c, d); },
     tick: tick, reset: reset, actorOf: function () { return null; },             // (entities/crowd.js answers this one: the rig a row is wearing)
     calm: function () { return part === PART.yard || part === PART.day || part === PART.eve; }, part: function () { return part.id; }, ready: function () { return live; },
     men: men, ball: ball, move: M, along: along, doors: DOORS, len: LEN,

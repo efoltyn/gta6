@@ -1,9 +1,9 @@
 /* ============================================================
-   entities/ambientstate.js - compact ambient population store.
+   entities/ambientstate.js: THE MEN OF HOUSING UNIT B, as numbers.
 
-   Full NPC rigs are scarce render slots. Ambient inhabitants are numeric rows
-   in typed arrays. Hidden movement is an analytical route segment and costs
-   nothing per frame: position is materialized only when a query needs it.
+   One row each in typed arrays (CBZ.ambient): who he is, what he carries, what
+   he holds against you, where he is and what he is doing. systems/unitb.js
+   decides his day; entities/crowd.js walks him and gives the near ones bodies.
 ============================================================ */
 (function () {
   "use strict";
@@ -16,22 +16,17 @@
   (window.CBZ.definePrison || function (n, f) { f(); })("entities/ambientstate.js", function () {
   const CBZ = window.CBZ;
 
-  /* THESE ARE THE MEN OF HOUSING UNIT B.
-
-     The count is what the beds leave over (world/cellblock.js prisonBeds: one
+  /* HOW MANY is what the beds leave over (world/cellblock.js prisonBeds: one
      man to a mattress): every rack in the prison, less the named cast already on
      the floor, less one resident for each cell that has one, less you. The
      wing's seventy two are full of those, so what is left is Unit B's forty
-     eight (world/corridors.js), and these rows are the men who sleep there. Each
-     has a bunk of his own, a dayroom, the recreation yard, and a walk between
-     them with the corridor doors open ahead of the line: systems/unitb.js is
-     their day. Add a bunk and a man comes with it; nothing is typed.
-     An EXPLICIT CBZ.MASS_CROWD (a tool presetting window.CBZ before config.js)
+     eight (world/corridors.js). Add a bunk and a man comes with it; nothing is
+     typed. An EXPLICIT CBZ.MASS_CROWD (a tool setting it before config.js)
      still wins: somebody overruling the arithmetic is a decision. */
   const explicitPop = !!CBZ.MASS_CROWD_EXPLICIT;   // stamped by config.js
   const wing = CBZ.prisonBeds ? CBZ.prisonBeds() : null;
   const UB = CBZ.prisonUnitB || null;      // (world/corridors.js, built before this)
-  let derived = null;
+  let total = explicitPop ? CBZ.MASS_CROWD | 0 : 0;
   if (wing && !explicitPop) {
     // one man to an occupied cell; an empty one, and yours, are nobody's here
     const cb = CBZ.cellblock && CBZ.cellblock.cells;
@@ -40,9 +35,9 @@
     const left = wing.houses - ((CBZ.npcs ? CBZ.npcs.length : 0) + residents + 1);
     let racks = 0;
     for (const s of CBZ.prisonHousingStacks || []) if (s && s._housingUnit === "B" && s.bunk) racks += s.bunk.topBunk ? 2 : 1;
-    derived = Math.max(0, Math.min(left, racks));
+    total = Math.min(left, racks);
   }
-  const total = Math.max(0, (derived == null ? (CBZ.MASS_CROWD | 0) : derived) | 0);
+  total = Math.max(0, total);
   CBZ.prisonPopulationAudit = function () {
     const w = CBZ.prisonBeds ? CBZ.prisonBeds() : { beds: 0, houses: 0, cells: 0 };
     const rigs = (CBZ.npcs || []).filter(function (n) { return n && !n._crowd && !n.dead && !n.escaped; }).length;   // (a row's rig is the row)
@@ -50,10 +45,8 @@
     return { beds: w.beds, cells: w.cells, houses: w.houses, occupancyRule: w.occupancy,
       rigs: rigs, ambient: total, live: live, guards: (CBZ.guards || []).length,
       occupancy: w.beds ? +(live / w.beds).toFixed(2) : 0,
-      derived: derived != null, explicit: !!explicitPop };
+      derived: !!wing && !explicitPop, explicit: explicitPop };
   };
-  const rigCapacity = Math.max(0, Math.min(total, (CBZ.CROWD_RIG_CAP || 1600) | 0));
-  const canShare = !!(self.crossOriginIsolated && typeof SharedArrayBuffer !== "undefined");
   /* 0 the unit (its aisle), 1 the recreation yard, 2 the way between them. A
      row is in one of the first two, or on a trip down the third. */
   const ZONES = [
@@ -61,131 +54,61 @@
     { x0: -110.5, x1: -47.2, z0: -98.6, z1: -13.2 },
     { x0: -73.5, x1: -33.2, z0: -106.4, z1: 24.2 },
   ];
-  const WORLD = CBZ.WORLD, DENSITY_CELL_SIZE = 8;
-  const DENSITY_W = Math.ceil((WORLD.maxX - WORLD.minX) / DENSITY_CELL_SIZE);
-  const DENSITY_H = Math.ceil((WORLD.maxZ - WORLD.minZ) / DENSITY_CELL_SIZE);
-  // a real human range — pale/white → tan → light brown → medium → dark brown.
-  // (The "black faces" were a render bug, not the palette; this just adds spread.)
   const SKIN = [
-    0xffe0c4, 0xf6cdaa, 0xf0c39a,   // pale / white
-    0xe6b98e, 0xd8a177, 0xc99a6a,   // tan / light brown
-    0xb5825a, 0xa8744a, 0x8a5a3a,   // medium brown
-    0x6f4a30, 0x573b26,             // dark brown
+    0xffe0c4, 0xf6cdaa, 0xf0c39a,   // pale
+    0xe6b98e, 0xd8a177, 0xc99a6a,   // tan
+    0xb5825a, 0xa8744a, 0x8a5a3a,   // brown
+    0x6f4a30, 0x573b26,             // dark
   ];
   const HAIR = [0x2a2018, 0x4a3526, 0x121315, 0xb9b1a6, 0x7a4a2e, 0x222222, 0xdedede, 0x3a1f12];
-
-  // ---- per-agent INVENTORY: every inmate persistently carries something, and
-  //      a greedy few wear a VISIBLE valuable you can spot across the yard and
-  //      go take. item id 0 = nothing. Names map to the real economy.js ITEMS so
-  //      looting a promoted agent grants exactly what you saw. ----
+  // what is in his pockets, under the names systems/economy.js knows them by
   const ITEM_NAMES = [null, "Gold Chain", "Luxury Watch", "Gold Tooth", "Cash Roll", "Shiv", "Brass Knuckles", "Pruno Hooch", "Lighter", "Stolen Wallet"];
-  const ITEM_VISIBLE = { 1: 0xffd451, 2: 0xd6dde8, 3: 0xffe27a, 4: 0x57c264 }; // chain=gold watch=silver tooth=gold cash=green
-  // ---- generated NAMES so a spotted inmate has a stable identity to remember ----
   const FIRST = ["Vince", "Mack", "Tank", "Slim", "Rico", "Bones", "Duke", "Cole", "Knox", "Ray",
     "Gus", "Moe", "Dex", "Hank", "Lou", "Sal", "Tre", "Cyrus", "Web", "Jet",
     "Boon", "Cash", "Gunner", "Hex", "Ozzy", "Pike", "Roscoe", "Snake", "Vic", "Wolf"];
   const LAST = ["the Knife", "Two-Time", "Knuckles", "the Wall", "Switchblade", "Sr.", "the Rat", "Goldtooth",
     "the Ghost", "Sticks", "the Bull", "Lefty", "the Snake", "Iron", "the Greek", "Dimes", "the Saint", "Razor"];
 
-  function array(Type, length, shared) {
-    if (shared && canShare) return new Type(new SharedArrayBuffer(Type.BYTES_PER_ELEMENT * length));
-    return new Type(length);
-  }
-  function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
-
+  const f32 = () => new Float32Array(total), u8 = () => new Uint8Array(total), u32 = () => new Uint32Array(total);
   const S = {
-    total, rigCapacity, shared: canShare, zones: ZONES,
-    // Materialized location. Hidden rows may be stale until materialize().
-    posX: array(Float32Array, total, true), posZ: array(Float32Array, total, true),
-    prevX: array(Float32Array, total), prevZ: array(Float32Array, total),
-    velX: array(Float32Array, total), velZ: array(Float32Array, total),
-    heading: array(Float32Array, total), phase: array(Float32Array, total),
-    speed: array(Float32Array, total), brainT: array(Float32Array, total),
-    panic: array(Float32Array, total), avoidX: array(Float32Array, total), avoidZ: array(Float32Array, total),
-    goalX: array(Float32Array, total), goalZ: array(Float32Array, total),
-    routeX0: array(Float32Array, total, true), routeZ0: array(Float32Array, total, true),
-    routeX1: array(Float32Array, total, true), routeZ1: array(Float32Array, total, true),
-    routeStart: array(Float64Array, total, true), routeArrival: array(Float64Array, total, true),
-    zone: array(Uint8Array, total, true), role: array(Uint8Array, total, true),
-    faction: array(Int8Array, total, true), nerve: array(Uint8Array, total, true),
-    empathy: array(Uint8Array, total, true), greed: array(Uint8Array, total, true),
-    mood: array(Uint8Array, total, true), facts: array(Uint32Array, total, true),
-    // One compact contact-reaction spectrum, independent from inventory and
-    // combat ratings. Grudges persist when an agent demotes back to math-only.
-    reactivity: array(Uint8Array, total, true), grudge: array(Uint8Array, total, true),
-    downT: array(Float32Array, total), contactCD: array(Float32Array, total),
-    item: array(Uint8Array, total, true), cigs: array(Uint8Array, total, true),
-    dead: array(Uint8Array, total, true),   // 1 = killed by the player; removed from the live crowd
-    // Explicit close-crowd activity. Movement used to be inferred solely from
-    // a changing goal, which made the jail read as one perpetual random run.
-    // These compact rows let the renderer/sim agree on what a person is doing:
-    // 0 walk, 1 stand, 2 socialize, 3 action/workout, 4 fight, 5 flee.
-    activity: array(Uint8Array, total, true),
-    activityT: array(Float32Array, total),
-    activityHeading: array(Float32Array, total),
-    partner: array(Int32Array, total),
-    strikeT: array(Float32Array, total),
-    // 1 = lying in his own bunk (systems/unitb.js). He stays where the bed is.
-    parked: array(Uint8Array, total, true),
-    // the walk between the unit and the yard: 0 none, 1 going out, 2 coming
-    // back, how far along it he is (m), and whose body the furniture has
-    trip: array(Uint8Array, total), wayS: array(Float32Array, total),
-    posed: array(Uint8Array, total),
-    skin: array(Uint32Array, total), hair: array(Uint32Array, total),
-    // WOMEN IN THE CROWD (W3): per-agent female flag, rolled ~48% off the SAME
-    // deterministic per-agent xorshift stream (rnd(id)) as skin/hair below —
-    // never Math.random, so a materialized agent's silhouette is stable across
-    // demote/promote/save-load like every other rolled trait here. Read by
-    // entities/crowd.js's renderRigs() to vary the instanced put() scale args.
-    fem: array(Uint8Array, total),
-    rng: array(Uint32Array, total), explicit: array(Uint8Array, total),
-    densityCellSize: DENSITY_CELL_SIZE, densityWidth: DENSITY_W, densityHeight: DENSITY_H,
-    densityCell: array(Uint16Array, total),
-    densityPopulation: array(Uint32Array, DENSITY_W * DENSITY_H),
-    densityFaction: array(Int32Array, DENSITY_W * DENSITY_H),
-    sharedPositionBuffers: canShare ? [
-      array(Float32Array, total * 2, true),
-      array(Float32Array, total * 2, true),
-    ] : null,
-    sharedPositionMeta: canShare ? array(Int32Array, 2, true) : null,
+    total: total, zones: ZONES, clock: 0,
+    // where he is, where he was a step ago, where he is going
+    posX: f32(), posZ: f32(), prevX: f32(), prevZ: f32(), velX: f32(), velZ: f32(), goalX: f32(), goalZ: f32(),
+    heading: f32(), phase: f32(), speed: f32(), zone: u8(),
+    // who he is
+    faction: new Int8Array(total), nerve: u8(), greed: u8(), reactivity: u8(), skin: u32(), hair: u32(), item: u8(), cigs: u8(),
+    // what has been done to him
+    grudge: u8(), panic: f32(), downT: f32(), contactCD: f32(), avoidX: f32(), avoidZ: f32(), brainT: f32(), dead: u8(),
+    // what he is doing (ACTIVITY), with whom, for how much longer
+    activity: u8(), activityT: f32(), partner: new Int32Array(total), strikeT: f32(),
+    // 1 = lying in his own bunk; the furniture has his body
+    parked: u8(), posed: u8(),
+    // the walk between the unit and the yard: 0 none, 1 out, 2 back; how far along (m)
+    trip: u8(), wayS: f32(),
+    explicit: u8(),                                        // 1 = entities/crowd.js is stepping him, body and all
+    ACTIVITY: Object.freeze({ WALK: 0, STAND: 1, SOCIAL: 2, ACTION: 3, FIGHT: 4, FLEE: 5 }),
   };
-
-  // inventory: a few cigs always, plus a greed-weighted chance of a real item.
-  // The greedy/high-roller minority wear a VISIBLE valuable worth crossing the
-  // yard for; everyone else carries shivs/booze/wallet flavour.
-  function rollInventory(id) {
+  const rng = u32();
+  function rnd(id) {
+    let x = rng[id] || ((0x9e3779b9 ^ (id * 2654435761)) >>> 0);
+    x ^= x << 13; x ^= x >>> 17; x ^= x << 5;
+    rng[id] = x >>> 0;
+    return (x >>> 0) / 4294967296;
+  }
+  // a few cigs always, and a greed-weighted chance of something worth taking
+  function pockets(id) {
     S.cigs[id] = 1 + ((rnd(id) * 6) | 0);
     const roll = rnd(id), gw = S.greed[id] / 100;
     S.item[id] =
-      roll < 0.030 + gw * 0.04 ? 1 :          // Gold Chain (the trophy)
-      roll < 0.060 + gw * 0.03 ? 2 :          // Luxury Watch
-      roll < 0.090 ? 3 :                      // Gold Tooth
-      roll < 0.150 + gw * 0.05 ? 4 :          // Cash Roll
-      roll < 0.300 ? 5 :                      // Shiv
-      roll < 0.360 ? 6 :                      // Brass Knuckles
-      roll < 0.520 ? (rnd(id) < 0.5 ? 7 : 8) : // Pruno / Lighter
-      roll < 0.600 ? 9 : 0;                   // Stolen Wallet / nothing
+      roll < 0.030 + gw * 0.04 ? 1 :          // chain
+      roll < 0.060 + gw * 0.03 ? 2 :          // watch
+      roll < 0.090 ? 3 :                      // tooth
+      roll < 0.150 + gw * 0.05 ? 4 :          // cash
+      roll < 0.300 ? 5 :                      // shiv
+      roll < 0.360 ? 6 :                      // knuckles
+      roll < 0.520 ? (rnd(id) < 0.5 ? 7 : 8) : // pruno, lighter
+      roll < 0.600 ? 9 : 0;                   // wallet
   }
-
-  function rnd(id) {
-    let x = S.rng[id] || ((0x9e3779b9 ^ (id * 2654435761)) >>> 0);
-    x ^= x << 13; x ^= x >>> 17; x ^= x << 5;
-    S.rng[id] = x >>> 0;
-    return (x >>> 0) / 4294967296;
-  }
-  function densityCellOf(x, z) {
-    const cx = Math.max(0, Math.min(DENSITY_W - 1, Math.floor((x - WORLD.minX) / DENSITY_CELL_SIZE)));
-    const cz = Math.max(0, Math.min(DENSITY_H - 1, Math.floor((z - WORLD.minZ) / DENSITY_CELL_SIZE)));
-    return cz * DENSITY_W + cx;
-  }
-  function updateDensityCell(id) {
-    const cell = densityCellOf(S.posX[id], S.posZ[id]), encoded = cell + 1, old = S.densityCell[id];
-    if (old === encoded) return;
-    if (old) { S.densityPopulation[old - 1]--; S.densityFaction[old - 1] -= S.faction[id]; }
-    S.densityCell[id] = encoded;
-    S.densityPopulation[cell]++; S.densityFaction[cell] += S.faction[id];
-  }
-
   function pointClear(x, z, pad) {
     const cols = CBZ.colliders;
     for (let i = 0; i < cols.length; i++) {
@@ -194,122 +117,16 @@
     }
     return true;
   }
-
-  function randomPoint(id, zoneId, out) {
+  // somewhere to stand in that room
+  S.randomPoint = function (id, zoneId, out) {
     const z = ZONES[zoneId];
     for (let i = 0; i < 10; i++) {
-      const x = z.x0 + rnd(id) * (z.x1 - z.x0);
-      const zz = z.z0 + rnd(id) * (z.z1 - z.z0);
-      if (pointClear(x, zz, 0.52)) { out.x = x; out.z = zz; return out; }
+      out.x = z.x0 + rnd(id) * (z.x1 - z.x0); out.z = z.z0 + rnd(id) * (z.z1 - z.z0);
+      if (pointClear(out.x, out.z, 0.52)) return out;
     }
     out.x = (z.x0 + z.x1) * 0.5; out.z = (z.z0 + z.z1) * 0.5;
     return out;
-  }
-
-  const point = { x: 0, z: 0 };
-  function planRoute(id, now, x, z) {
-    // Hidden movement stays in the room he is in; getting from one to the
-    // other is a trip, walked by systems/unitb.js whether he is drawn or not.
-    randomPoint(id, S.zone[id], point);
-    const dx = point.x - x, dz = point.z - z;
-    const travel = Math.max(0.75, Math.sqrt(dx * dx + dz * dz) / Math.max(0.25, S.speed[id]));
-    S.routeX0[id] = x; S.routeZ0[id] = z;
-    S.routeX1[id] = point.x; S.routeZ1[id] = point.z;
-    S.routeStart[id] = now; S.routeArrival[id] = now + travel;
-  }
-
-  function materialize(id, now) {
-    if (S.parked[id] || S.trip[id] || S.explicit[id]) return;   // in his bunk, on the walk, or a body of his own
-    let arrival = S.routeArrival[id];
-    let loops = 0;
-    // Resolve a few completed routes exactly. After a very large time skip,
-    // invisible intermediate footsteps are deliberately regenerated lazily.
-    while (arrival <= now && loops++ < 3) {
-      const x = S.routeX1[id], z = S.routeZ1[id];
-      planRoute(id, arrival, x, z);
-      arrival = S.routeArrival[id];
-    }
-    if (arrival <= now) {
-      randomPoint(id, S.zone[id], point);
-      S.posX[id] = point.x; S.posZ[id] = point.z;
-      updateDensityCell(id);
-      planRoute(id, now, point.x, point.z);
-      return;
-    }
-    const span = Math.max(0.001, arrival - S.routeStart[id]);
-    const t = clamp((now - S.routeStart[id]) / span, 0, 1);
-    S.posX[id] = S.routeX0[id] + (S.routeX1[id] - S.routeX0[id]) * t;
-    S.posZ[id] = S.routeZ0[id] + (S.routeZ1[id] - S.routeZ0[id]) * t;
-    updateDensityCell(id);
-  }
-
-  function promote(id, now) {
-    materialize(id, now);
-    S.explicit[id] = 1;
-    S.prevX[id] = S.posX[id]; S.prevZ[id] = S.posZ[id];
-    S.velX[id] = S.velZ[id] = S.avoidX[id] = S.avoidZ[id] = 0;
-    randomPoint(id, S.zone[id], point);
-    S.goalX[id] = point.x; S.goalZ[id] = point.z;
-    S.brainT[id] = 1 + rnd(id) * 3;
-  }
-
-  function demote(id, now) {
-    if (!S.explicit[id]) return;
-    S.explicit[id] = 0;
-    planRoute(id, now, S.posX[id], S.posZ[id]);
-  }
-
-  function snapshot(now, into) {
-    const out = into || new Float32Array(total * 2);
-    for (let id = 0; id < total; id++) {
-      materialize(id, now);
-      out[id * 2] = S.posX[id]; out[id * 2 + 1] = S.posZ[id];
-    }
-    return out;
-  }
-
-  for (let id = 0; id < total; id++) {
-    S.rng[id] = (0x39d7f21 ^ Math.imul(id + 1, 2654435761)) >>> 0;
-    rnd(id);
-    const zone = 0;                                        // (systems/unitb.js puts him where his day has got to)
-    S.zone[id] = zone;
-    S.speed[id] = 1.05 + rnd(id) * 0.5;
-    S.role[id] = rnd(id) < 0.10 ? 1 : rnd(id) < 0.18 ? 2 : rnd(id) < 0.27 ? 3 : rnd(id) < 0.36 ? 4 : rnd(id) < 0.44 ? 5 : 0;
-    S.faction[id] = rnd(id) < 0.46 ? -1 : (rnd(id) < 0.5 ? 0 : 1);
-    S.nerve[id] = (rnd(id) * 101) | 0; S.empathy[id] = (rnd(id) * 101) | 0; S.greed[id] = (rnd(id) * 101) | 0;
-    S.reactivity[id] = (rnd(id) * 256) | 0;
-    S.mood[id] = 50; S.skin[id] = SKIN[(rnd(id) * SKIN.length) | 0]; S.hair[id] = HAIR[(rnd(id) * HAIR.length) | 0];
-    rnd(id); S.fem[id] = 0;   // a men's prison: no women among the inmates (the roll is still drawn so every other trait of each inmate stays as it was)
-    rollInventory(id);
-    S.partner[id] = -1;
-    randomPoint(id, zone, point);
-    S.posX[id] = point.x; S.posZ[id] = point.z;
-    updateDensityCell(id);
-    planRoute(id, 0, point.x, point.z);
-  }
-
-  // ---- identity + inventory accessors (used by crowd.js render + future loot) ----
-  S.itemName = function (id) { return ITEM_NAMES[S.item[id]] || null; };
-  S.itemColor = function (id) { return ITEM_VISIBLE[S.item[id]] || 0; };  // 0 = nothing worn
-  S.nameOf = function (id) {
-    // deterministic from the id so a spotted inmate is the SAME person next time
-    return FIRST[(id * 2654435761 >>> 0) % FIRST.length] + " " + LAST[(id * 40503 >>> 0) % LAST.length];
   };
-  // grant + clear what an agent carries (a stickup / takedown loots them once)
-  S.loot = function (id) {
-    const out = { cigs: S.cigs[id], item: S.itemName(id) };
-    S.cigs[id] = 0; S.item[id] = 0;
-    return out;
-  };
-  // order-independent per-id hash in [0,1) — CBZ.hashN when loaded (repo
-  // convention), else a local avalanche so this file stands alone.
-  S.idHash = function (id, salt) {
-    if (CBZ.hashN) return CBZ.hashN(id | 0, salt | 0) / 4294967296;
-    let x = ((id + 1) * 2654435761 ^ (salt | 0)) >>> 0;
-    x ^= x << 13; x ^= x >>> 17; x ^= x << 5;
-    return (x >>> 0) / 4294967296;
-  };
-  S.ACTIVITY = Object.freeze({ WALK: 0, STAND: 1, SOCIAL: 2, ACTION: 3, FIGHT: 4, FLEE: 5 });
   // put him down somewhere, at rest, with nothing on his mind
   S.place = function (id, zone, x, z, heading) {
     S.zone[id] = zone; S.parked[id] = 0; S.trip[id] = 0;
@@ -317,28 +134,32 @@
     if (heading != null) S.heading[id] = heading;
     S.velX[id] = S.velZ[id] = S.avoidX[id] = S.avoidZ[id] = 0;
     S.activity[id] = 1; S.activityT[id] = 0; S.partner[id] = -1; S.strikeT[id] = 0;
-    updateDensityCell(id);
-    if (!S.explicit[id]) planRoute(id, S.clock || 0, x, z);
   };
-
-  // match restart: revive the killed, re-roll everyone's pockets fresh
+  const pt = { x: 0, z: 0 };
+  for (let id = 0; id < total; id++) {
+    rng[id] = (0x39d7f21 ^ Math.imul(id + 1, 2654435761)) >>> 0;
+    rnd(id);
+    S.speed[id] = 1.05 + rnd(id) * 0.5;
+    S.faction[id] = rnd(id) < 0.46 ? -1 : (rnd(id) < 0.5 ? 0 : 1);
+    S.nerve[id] = (rnd(id) * 101) | 0; S.greed[id] = (rnd(id) * 101) | 0; S.reactivity[id] = (rnd(id) * 256) | 0;
+    S.skin[id] = SKIN[(rnd(id) * SKIN.length) | 0]; S.hair[id] = HAIR[(rnd(id) * HAIR.length) | 0];
+    pockets(id);
+    S.randomPoint(id, 0, pt); S.place(id, 0, pt.x, pt.z, 0);   // (systems/unitb.js puts him where his day has got to)
+  }
+  S.rnd = rnd;
+  S.itemName = function (id) { return ITEM_NAMES[S.item[id]] || null; };
+  // off his number, so a man you met is the same man tomorrow
+  S.nameOf = function (id) { return FIRST[(id * 2654435761 >>> 0) % FIRST.length] + " " + LAST[(id * 40503 >>> 0) % LAST.length]; };
+  S.idHash = function (id, salt) { return CBZ.hashN(id | 0, salt | 0) / 4294967296; };   // [0,1), his alone
+  // a new run: the killed are back, and every pocket is dealt again
   S.respawnAll = function () {
     for (let id = 0; id < total; id++) {
-      S.dead[id] = 0; S.grudge[id] = 0; S.downT[id] = 0; S.contactCD[id] = 0;
-      S.activity[id] = 0; S.activityT[id] = 0; S.partner[id] = -1; S.strikeT[id] = 0;
-      S.parked[id] = S.trip[id] = S.posed[id] = 0; S.panic[id] = 0;
-      rollInventory(id);
+      S.dead[id] = S.grudge[id] = S.downT[id] = S.contactCD[id] = S.panic[id] = 0;
+      S.activity[id] = S.activityT[id] = S.strikeT[id] = 0; S.partner[id] = -1;
+      S.parked[id] = S.trip[id] = S.posed[id] = 0;
+      pockets(id);
     }
   };
-
-  S.rnd = rnd;
-  S.randomPoint = randomPoint;
-  S.planRoute = planRoute;
-  S.updateDensityCell = updateDensityCell;
-  S.materialize = materialize;
-  S.promote = promote;
-  S.demote = demote;
-  S.snapshot = snapshot;
   CBZ.ambient = S;
   });
 })();

@@ -83,7 +83,7 @@
     if (m.isSpriteMaterial || m.isPointsMaterial || m.isLineBasicMaterial || m.isShaderMaterial && m.transparent) return false;
     return true;
   }
-  const SKIP_NAME = /glass|window|pane|glow|light-pool|lightpool|lens|beam|halo|shaft|crown|canopy|foliage|leaf|leaves|hedge|bush|water|sea\b|ocean|wake|spray|smoke|fog|cloud|sky|shadow|decal|screen-crack|simulation-map/i;
+  const SKIP_NAME = /glass|window|pane|glow|light-pool|lightpool|lens|beam|halo|shaft|crown|canopy|foliage|leaf|leaves|hedge|bush|water|sea\b|ocean|wake|spray|smoke|fog|cloud|sky|shadow|decal|screen-crack/i;
   function skipObj(o) {
     const u = o.userData;
     if (u && (u.fx || u.transient || u.decal || u.goreDecal || u.noHit || u.charRig || u.occupant ||

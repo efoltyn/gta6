@@ -762,7 +762,6 @@
     map.opening = false;
     if (CBZ.game.state !== "playing" && CBZ.game.state !== "paused") return false;
     if (!PICK && launcherContext() && CBZ.cityArmorPick?.()) return true;
-    if (CBZ.simView && CBZ.simView.active && CBZ.setSimulationView) CBZ.setSimulationView(false);
     map.active = map.opening = true;
     // MUTUAL EXCLUSION with the phone(s): the map and a raised handset never
     // share the screen. map.active is set first so their close() paths skip
@@ -1091,13 +1090,11 @@
       ctx.fillRect(p.x(c.minX), p.z(c.minZ), Math.max(1, (c.maxX - c.minX) * p.sc), Math.max(1, (c.maxZ - c.minZ) * p.sc));
     }
     for (const n of CBZ.npcs || []) {
-      if (!n.escaped) dot(n.group.position.x, n.group.position.z, p, n.dead ? "rgba(145,145,145,.48)" : "#d9d2c4", 2.4);
+      if (!n.escaped && !n._crowd) dot(n.group.position.x, n.group.position.z, p, n.dead ? "rgba(145,145,145,.48)" : "#d9d2c4", 2.4);
     }
     const ambient = CBZ.ambient;
-    const step = ambient ? Math.max(1, Math.ceil(ambient.total / 420)) : 1;
-    for (let i = 0; ambient && i < ambient.total; i += step) {
-      ambient.materialize(i, ambient.clock || 0);
-      dot(ambient.posX[i], ambient.posZ[i], p, "rgba(217,210,196,.38)", 1.35);
+    for (let i = 0; ambient && i < ambient.total; i++) {
+      if (!ambient.dead[i]) dot(ambient.posX[i], ambient.posZ[i], p, "rgba(217,210,196,.38)", 1.35);
     }
     for (const g of CBZ.guards || []) if (!g.dead) dot(g.group.position.x, g.group.position.z, p, g.hunt > 0 ? "#ff3146" : "#ffd451", 3);
     if (CBZ.keycard && !CBZ.keycard.collected) dot(CBZ.keycard.group.position.x, CBZ.keycard.group.position.z, p, "#39ff88", 4);
