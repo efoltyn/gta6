@@ -526,7 +526,7 @@
       for (let a = -1; a <= 1; a += 2) { p.put(a * 0.2, 0, 0.2, 0.045, 0.31, 0.045, fc, wd({ lathe: "taper" })); p.geo(0, 0, 0, FK.tube("chRL" + a, [[a * 0.2, 0, -0.25, 0.018], [a * 0.2, 0.31, -0.205, 0.024]], 0.022, { seg: 6 }), fc, wd()); }
       p.put(0, 0.29, 0, 0.47, 0.06, 0.46, pad, cl({ round: 0.012 }));                                   // the seat's rail, covered
       top = p.put(0, 0.33, 0.01, 0.5, 0.12, 0.5, pad, cl({ solid: true, band: seatBand(0.45), soft: 0.035, crown: 0.02 }));
-      p.geo(0, 0.3, -0.225, FK.pose(FK.shape({ soft: 0.03, crown: 0.012 }, 0.47, 0.7, 0.09), -0.13, 0, 0), pad, cl({ solid: true, band: [0, 0.98] }));
+      p.geo(0, 0.65, -0.255, FK.pose(FK.shape({ soft: 0.03, crown: 0.012 }, 0.47, 0.7, 0.09), -0.13, 0, 0), pad, cl({ solid: true, band: [0, 0.98] }));
       p.seat(0, 0, yaw, "chair", 0.45, top);
       return p.done(0.52, 0.6, 1.0, top);
     }
@@ -1295,7 +1295,8 @@ const hi = function (fwd, w, up) { return [fwd, w, up - lh, { x: (up + lh) / 2 -
     const wood = [], leaf = [], rnd = function (i) { const q = Math.sin(i * 127.1 + v * 311.7) * 43758.5453; return q - Math.floor(q); };
     const norm = function (a) { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }, lerp = function (a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; };
     const cross = function (a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; };
-    const put = function (L, a, b, c, d, n) { L.push([a[0] * s, a[1] * s, a[2] * s, b[0] * s, b[1] * s, b[2] * s, c[0] * s, c[1] * s, c[2] * s, d[0] * s, d[1] * s, d[2] * s, n[0], n[1], n[2]]); };
+    const near = function (p) { const r = Math.hypot(p[0], p[2]), k = r > 0.3 ? (0.3 + (r - 0.3) * 0.42) / r : 1; return [p[0] * k, p[1], p[2] * k]; };      // (0.45 m at the widest: it stands that far off a wall)
+    const put = function (L, a, b, c, d, n) { a = near(a); b = near(b); c = near(c); d = near(d); L.push([a[0] * s, a[1] * s, a[2] * s, b[0] * s, b[1] * s, b[2] * s, c[0] * s, c[1] * s, c[2] * s, d[0] * s, d[1] * s, d[2] * s, n[0], n[1], n[2]]); };
     const bar = function (a, b, r0, r1, k) {                    // a round-ish stick of k sides
       const u = norm([b[0] - a[0], b[1] - a[1], b[2] - a[2]]), e = norm(cross(u, Math.abs(u[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0])), f = cross(u, e);
       const at = function (o, r, w) { return [o[0] + (e[0] * Math.cos(w) + f[0] * Math.sin(w)) * r, o[1] + (e[1] * Math.cos(w) + f[1] * Math.sin(w)) * r, o[2] + (e[2] * Math.cos(w) + f[2] * Math.sin(w)) * r]; };

@@ -227,8 +227,11 @@
                       //   rubber   gym flooring: black crumb with flecks, butt-jointed metre tiles
                       rubber: 2.0,
                       //   grain    0.9 m of furniture timber, pale: the vertex colour is the wood
-                      grain: 0.9 };
-  const TEX_SIZE = { ceiling: 512, plank: 512, wood: 1024, brick: 512, concrete: 512, carpet: 512, gaming: 512, terrazzo: 512, marble: 512, stone: 512, parquet: 512, rug: 512 };
+                      //   lozenge  honed stone in two tones, 24 cm squares laid on the diagonal: an entrance hall's
+                      grain: 0.9, lozenge: 1.36,
+                      //   cabochon 45 cm squares of pale stone, a small dark one set where four corners meet
+                      cabochon: 1.35 };
+  const TEX_SIZE = { ceiling: 512, plank: 512, wood: 1024, brick: 512, concrete: 512, carpet: 512, gaming: 512, terrazzo: 512, marble: 512, stone: 512, parquet: 512, rug: 512, lozenge: 512, cabochon: 512 };
   const MATS = {}, STILL = new Map();
   function rnd(seed) { let s = seed >>> 0; return function () { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
   function canvas(n) { const c = document.createElement("canvas"); c.width = c.height = n; return c; }
@@ -374,6 +377,30 @@
       }
       x.fillStyle = "rgba(20,18,16,0.45)";
       for (let k = 0; k < c; k++) { x.fillRect(k * q, 0, 1, n); x.fillRect(0, k * q, n, 1); }
+    },
+    lozenge: function (x, n) {                       // the middles stand on a grid of eighths: even ones pale, odd ones dark
+      const h = n / 8, rd = function (p, q) { return rnd(341 + (p % 8) * 31 + (q % 8) * 263); };       // (a square that runs over the edge is the same one on the other side)
+      for (let p = 0; p <= 8; p++) for (let q = p & 1; q <= 8; q += 2) {
+        const dark = p & 1, r = rd(p, q); r(); r(); const t = (r() - 0.5) * 14;
+        x.save(); x.translate(p * h, q * h); x.beginPath(); x.moveTo(0, -h); x.lineTo(h, 0); x.lineTo(0, h); x.lineTo(-h, 0); x.closePath(); x.clip();
+        x.fillStyle = dark ? rgb(104 + t, 100 + t, 95 + t) : rgb(229 + t * 0.6, 223 + t * 0.6, 211 + t * 0.6); x.fillRect(-h, -h, h * 2, h * 2);
+        for (let k = 0; k < 4; k++) blot(x, n, (r() - 0.5) * h * 1.4, (r() - 0.5) * h * 1.4, h * (0.3 + r() * 0.6), r() < 0.5 ? "60,54,48" : "255,250,240", 0.03 + r() * 0.05);
+        for (let v = 0; v < 3; v++) { let a = r() * 6.28, X = (r() - 0.5) * h, Y = (r() - 0.5) * h; x.strokeStyle = (dark ? "rgba(214,206,194," : "rgba(122,112,100,") + (0.08 + r() * 0.16).toFixed(3) + ")"; x.lineWidth = 0.5 + r(); x.beginPath(); x.moveTo(X, Y); for (let i = 0; i < 12; i++) { a += (r() - 0.5) * 0.9; X += Math.cos(a) * h * 0.13; Y += Math.sin(a) * h * 0.13; x.lineTo(X, Y); } x.stroke(); }
+        x.strokeStyle = "rgba(62,56,50,0.5)"; x.lineWidth = 1.6; x.beginPath(); x.moveTo(0, -h); x.lineTo(h, 0); x.lineTo(0, h); x.lineTo(-h, 0); x.closePath(); x.stroke(); x.restore();
+      }
+      noise(x, n, 0, 0.03, 5000, 1.1, 342);
+    },
+    cabochon: function (x, n) {
+      const q = n / 3, vein = function (r, X, Y, L, c) { let a = r() * 6.28; x.strokeStyle = c; x.lineWidth = 0.5 + r() * 1.1; x.beginPath(); x.moveTo(X, Y); for (let i = 0; i < 14; i++) { a += (r() - 0.5) * 0.8; X += Math.cos(a) * L; Y += Math.sin(a) * L; x.lineTo(X, Y); } x.stroke(); };
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
+        const r = rnd(351 + i * 57 + j * 211); r(); r(); const t = (r() - 0.5) * 16; x.save(); x.beginPath(); x.rect(i * q, j * q, q, q); x.clip(); x.fillStyle = rgb(236 + t, 231 + t, 221 + t * 0.9); x.fillRect(i * q, j * q, q, q);
+        for (let k = 0; k < 5; k++) blot(x, n, (i + r()) * q, (j + r()) * q, q * (0.16 + r() * 0.3), r() < 0.55 ? "120,106,88" : "255,252,244", 0.04 + r() * 0.05); for (let v = 0; v < 3; v++) vein(r, (i + r()) * q, (j + r()) * q, q * 0.07, "rgba(120,106,90," + (0.1 + r() * 0.2).toFixed(3) + ")"); x.restore();
+        x.strokeStyle = "rgba(84,76,64,0.6)"; x.lineWidth = 1.5; x.strokeRect(i * q, j * q, q, q);
+      }
+      for (let i = 0; i <= 3; i++) for (let j = 0; j <= 3; j++) {
+        const h = q * 0.205, r = rnd(371 + (i % 3) * 57 + (j % 3) * 211); r(); const t = (r() - 0.5) * 12; x.save(); x.translate(i * q, j * q); x.beginPath(); x.moveTo(0, -h); x.lineTo(h, 0); x.lineTo(0, h); x.lineTo(-h, 0); x.closePath(); x.fillStyle = rgb(62 + t, 66 + t, 62 + t); x.fill(); x.strokeStyle = "rgba(84,76,64,0.7)"; x.lineWidth = 1.5; x.stroke(); x.clip(); vein(r, -h / 2, 0, h * 0.14, "rgba(214,210,196,0.3)"); x.restore();
+      }
+      noise(x, n, 0, 0.03, 5000, 1.1, 352);
     },
     concrete: function (x, n) {                      // sealed slab: cloud, aggregate, trowel, joints
       x.fillStyle = "#8f8d87"; x.fillRect(0, 0, n, n);
@@ -696,7 +723,7 @@
   const FIT_LIT = { value: 0.12 };
   /* A POLISHED FLOOR gives back the ceiling at a low angle (Schlick), and that is most of what tells waxed vinyl, terrazzo and
      glazed tile from paper. How much, per finish; walls and everything upright get none. */
-  const GLOSS = { checker: 0.55, vinyl: 0.42, tile: 0.55, terrazzo: 0.62, marble: 0.7, stone: 0.45, wood: 0.34, parquet: 0.42, quarry: 0.3, hex: 0.32, concrete: 0.2, plank: 0.08, rubber: 0.06 };
+  const GLOSS = { checker: 0.55, lozenge: 0.6, cabochon: 0.62, vinyl: 0.42, tile: 0.55, terrazzo: 0.62, marble: 0.7, stone: 0.45, wood: 0.34, parquet: 0.42, quarry: 0.3, hex: 0.32, concrete: 0.2, plank: 0.08, rubber: 0.06 };
   /* A HOUSE WITH NO LIGHT ON (city/household.js, systems/nightsight.js): up to
      fourteen boxes (x0 z0 x1 z1, and floor and lid: a flat or a room is dark, the one
      beside it is not) in which the rooms give off nothing and the lamps are out. Asked at the vertices: a room is all in or all out. */

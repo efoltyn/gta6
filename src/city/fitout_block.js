@@ -325,15 +325,7 @@
       f(-w / 2 + (c + 0.5) * w / 12, yc + h / 2 - 0.1 - (r + 0.5) * (h - 0.12) / 6, 0.019, w / 12 - 0.02, 0.05, 0.002, MARK[i % 3]);
     }
   }
-  /* ---- A COAT STAND: a weighted foot, a pole, four pegs, a coat and a hat. */
-  function coatStand(B, x, z) {
-    const f = at(B, x, z, 0);
-    f.post(0, 0.02, 0, 0.42, 0.04, 0x3a2e24);
-    f.post(0, 0.9, 0, 0.045, 1.74, 0x3a2e24);
-    for (let i = 0; i < 4; i++) { const a = i * PI / 2 + 0.4; f(Math.cos(a) * 0.1, 1.68, Math.sin(a) * 0.1, 0.2, 0.025, 0.025, 0x3a2e24, { yaw: -a }); }
-    f(0.13, 1.3, 0.05, 0.12, 0.74, 0.34, 0x2c3440);                                          // a coat
-    f.post(-0.02, 1.8, 0, 0.3, 0.02, 0x5a4a3a); f.post(-0.02, 1.86, 0, 0.17, 0.1, 0x5a4a3a); // a hat on top
-  }
+  function coatStand(B, x, z) { const P = props(); if (P.coatStand) P.coatStand(P.pen(B, x, z, 0), 0x5a3a26, [0x2c3440]); }
   /* ========================================================================
      THE STOREY
      ======================================================================== */

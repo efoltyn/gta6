@@ -21,7 +21,7 @@
      An English country house: a brick block of seven bays under a hipped slate roof, a pediment on four columns, and two
      pavilions held out on low links. The library fills the west one from floor to cornice; the kitchen is in the east. */
   L.push({
-    id: "ashcombe", name: "Ashcombe Park", address: "1 Ashcombe Lane", price: 38500000, beds: 8, baths: 5, sqft: 16400,
+    id: "ashcombe", manner: "georgian", name: "Ashcombe Park", address: "1 Ashcombe Lane", price: 38500000, beds: 8, baths: 5, sqft: 16400,
     blurb: "A Georgian country house of seven bays between two pavilions, 5 baths, a library two storeys high, lime avenue, coach house for five cars, parterre, tennis and pool.",
     x: 2500, z: -1804, q: 3, land: [-50, 50, -50, 50], gate: [0, -49, 5.4], main: { x: 0, z: 10, w: 26, d: 15, st: 2, fh: 4.2, door: "F", wall: ["brick", 0xa4573f] },
     *build(E) {
@@ -118,7 +118,7 @@
      A Mediterranean villa on the shore: limewashed walls under low clay roofs, a tower with an open top, two wings of one storey
      round the forecourt, and on the sea side a loggia of six arches that carries the terrace of the bedrooms. */
   L.push({
-    id: "miramar", name: "Casa Miramar", address: "8 Playa Larga", price: 27800000, beds: 4, baths: 4, sqft: 8700,
+    id: "miramar", manner: "villa", name: "Casa Miramar", address: "8 Playa Larga", price: 27800000, beds: 4, baths: 4, sqft: 8700,
     blurb: "A shore villa with a tower, a loggia of six arches and a bedroom terrace over it, 4 baths, cinema, pool on the beach side with its own bar, five-car garage and a landing stage.",
     x: 1244, z: -36, q: 0, land: [-46, 46, -46, 46], gate: [0, -45, 5], main: { x: 0, z: 6, w: 22, d: 11, st: 2, fh: 3.7, door: "F", wall: ["stucco", 0xecdcbc] },
     *build(E) {
@@ -175,7 +175,7 @@
      Concrete and glass: a two-storey spine of board-marked concrete, a hall of glass to one side of it, a long low wing to the
      other, and slabs that run out past the walls until they are terraces, the biggest of them over the edge of the pool. */
   L.push({
-    id: "ledge", name: "The Glass Ledge", address: "2 Breakwater Drive", price: 46000000, beds: 4, baths: 4, sqft: 11000,
+    id: "ledge", manner: "modern", name: "The Glass Ledge", address: "2 Breakwater Drive", price: 46000000, beds: 4, baths: 4, sqft: 11000,
     blurb: "Board-marked concrete and glass on the shore: a deck held out over the pool on two posts, a glass hall to the sea, gym and sauna, a walled motor court with four bays, a helipad.",
     x: 4172, z: -3076, q: 1, land: [-46, 46, -46, 46], gate: [14, -45, 5.4], main: { x: 0, z: 8, w: 14, d: 20, st: 2, fh: 3.7, door: "F", wall: ["concrete", 0xbdb9b0] },
     *build(E) {
@@ -224,7 +224,7 @@
      A French chateau: a corps de logis under a mansard, a pavilion with a roof of its own at each end, two low wings that make
      the court of honour, and a round tower with a slate cap at each corner of the garden front. */
   L.push({
-    id: "verrieres", name: "Château Verrières", address: "17 Redhollow Chase", price: 89000000, beds: 4, baths: 4, sqft: 13100,
+    id: "verrieres", manner: "palace", name: "Château Verrières", address: "17 Redhollow Chase", price: 89000000, beds: 4, baths: 4, sqft: 13100,
     blurb: "A château in pale stone with four roofs of blue slate, a court of honour, an orangery hung as a gallery, library, cinema and 4 baths; canal, broderie, a stable court with five coach doors, tennis and pool.",
     x: -3020, z: -2876, q: 1, land: [-50, 50, -50, 50], gate: [0, -49, 6], main: { x: 0, z: 12, w: 22, d: 12, st: 2, fh: 4, door: "F", wall: ["ashlar", 0xe6d8b8] },
     *build(E) {
@@ -295,7 +295,7 @@
      Mid-century modern: a long glass room under one low gable that sails out over the terrace, a stone chimney through it, a flat
      roofed kitchen wing, a bedroom block of two low storeys, a breezeway to the carport side. */
   L.push({
-    id: "halloran", name: "The Halloran House", address: "44 Larkspur Terrace", price: 14200000, beds: 4, baths: 4, sqft: 8000,
+    id: "halloran", manner: "modern", name: "The Halloran House", address: "44 Larkspur Terrace", price: 14200000, beds: 4, baths: 4, sqft: 8000,
     blurb: "A 1958 post-and-beam spread on an acre and a half: glass gables, a stone hearth wall, breezeway, sunken fire pit, pool with a cabana, guest casita, four-car garage, 4 baths.",
     x: -1452, z: -956, q: 3, land: [-48, 48, -46, 46], gate: [17, -45, 5.4], main: { x: 0, z: 6, w: 20, d: 12, st: 1, fh: 4.4, door: "F", wall: ["rubble", 0xa89478] },
     *build(E) {
@@ -348,7 +348,7 @@
      White boxes on the water: three storeys in the middle, two and one beside them, each roof the terrace of the next; thin
      slabs, a screen of teak fins, travertine at the foot, palms, a pool along the quay and a dock. */
   L.push({
-    id: "nacar", name: "Villa Nácar", address: "1 Isla Nácar", price: 64000000, beds: 4, baths: 4, sqft: 11700,
+    id: "nacar", manner: "modern", name: "Villa Nácar", address: "1 Isla Nácar", price: 64000000, beds: 4, baths: 4, sqft: 11700,
     blurb: "A white waterfront villa on three levels with two roof terraces, a spa on one and an outdoor kitchen on the other, cinema, gym, 4 baths, a 25 metre pool, five-car gallery garage and a 26 metre dock.",
     x: 1260, z: 3068, q: 1, land: [-46, 46, -46, 46], gate: [0, -45, 5.6], main: { x: 0, z: 8, w: 16, d: 14, st: 3, fh: 3.6, door: "F", wall: ["stucco", 0xf5f3ed] },
     *build(E) {
@@ -401,7 +401,7 @@
      A Tudor pile: brick below and black timber above, two cross gables of different depth, a great hall by itself at one end, a
      stair turret under a cap, and chimneys that stand taller than anything else in the wood. */
   L.push({
-    id: "blackthorn", name: "Blackthorn", address: "Redhollow Woods, The Ride", price: 33500000, beds: 4, baths: 4, sqft: 11900,
+    id: "blackthorn", manner: "tudor", name: "Blackthorn", address: "Redhollow Woods, The Ride", price: 33500000, beds: 4, baths: 4, sqft: 11900,
     blurb: "A Tudor house of brick and timber in the woods with a great hall open to its roof, library, billiard room, 4 baths, a walled garden, five coach doors, a stable and a gate lodge.",
     x: -3164, z: -3116, q: 3, land: [-50, 50, -50, 50], gate: [6, -49, 5], main: { x: 0, z: 9, w: 20, d: 11, st: 2, fh: 3.5, door: "F", wall: ["brick", 0x8a4a38] },
     *build(E) {
@@ -465,7 +465,7 @@
      A collector's house of raw concrete: a windowless gallery lit from lanterns in its roof, a two-storey block whose upper half
      steps out on beams, a tower for the studies, all round a court with a sheet of black water and sculpture in it. */
   L.push({
-    id: "ravenel", name: "Ravenel Court", address: "300 Ravenel Cut", price: 41000000, beds: 4, baths: 4, sqft: 13300,
+    id: "ravenel", manner: "modern", name: "Ravenel Court", address: "300 Ravenel Cut", price: 41000000, beds: 4, baths: 4, sqft: 13300,
     blurb: "A brutalist house built round its pictures: two top-lit galleries, a sculpture court, a library tower with a bedroom on top, 4 baths, a 25 metre lap pool, four-car concrete garage, curator's flat and a helipad.",
     x: 574, z: -620, q: 2, land: [-48, 48, -46, 46], gate: [8, -45, 5.6], main: { x: 0, z: 6, w: 18, d: 16, st: 2, fh: 3.9, door: "F", wall: ["concrete", 0xa9a59c] },
     *build(E) {
@@ -522,7 +522,7 @@
      In the Japanese manner: dark posts and white panels under deep hipped and gabled roofs, a raised walk all round, a house of
      baths and one of guests about a court of raked gravel, a pond with a bridge, a tea house among pines and maples. */
   L.push({
-    id: "tsukimi", name: "Tsukimi House", address: "9 Mount Mercy Heights", price: 29500000, beds: 4, baths: 4, sqft: 8100,
+    id: "tsukimi", manner: "japan", name: "Tsukimi House", address: "9 Mount Mercy Heights", price: 29500000, beds: 4, baths: 4, sqft: 8100,
     blurb: "Post-and-panel pavilions under slate roofs round a raked garden: tatami rooms, a bath house with sauna, 4 baths, tea house, koi pond, black lap pool, and a storehouse garage for four.",
     x: 804, z: -3644, q: 1, land: [-48, 48, -46, 46], gate: [0, -45, 5.2], main: { x: 0, z: 4, w: 18, d: 12, st: 2, fh: 3.3, door: "F", wall: ["stucco", 0xf0eadb] },
     *build(E) {

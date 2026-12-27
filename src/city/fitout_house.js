@@ -81,6 +81,23 @@
   const WOODS = [[0xa58a68, 0x8a6a48, 0x6b4a30, 0xb5936a], [0x8a6a48, 0x5d4029, 0xa58a68, 0xc2a077, 0x4a3524], [0x4a2f1e, 0x3e2e22, 0x6b4229, 0x573620]];
   const PICS = [["hills", "sea", "poster", "sepia", "oak", "fern"], ["hills", "sea", "peaks", "blocks", "arcs", "fern", "oak", "strokes", "fruit"], ["oak", "sea", "sitter", "fruit", "hills", "peaks", "oak"]], TALL = { sitter: 1, fern: 1, poster: 1 };
   const OPP = { front: "back", back: "front", lo: "hi", hi: "lo" };
+  /* THE MANNER OF A RICH HOUSE: a mansion says its own (plan.manner, city/mansion_designs.js), a house in the street has it from the
+     front it wears. floor of the entrance hall, how it is laid; stone [pale, dark, a third], as seen; dado wood | none (else painted panels);
+     rail of the stair: turned | slat | rod; light over the hall's middle, metal; trim, crown, frame and pics where they are not the class's. */
+  const MANNERS = {
+    palace: { floor: "inlaid", stone: [0xe9dec8, 0x3b4942, 0xa8744c], light: "chandelier", clock: "arch", top: 0xe6dfd0 },
+    georgian: { floor: "lozenge", stone: [0xe0d6c2, 0x5b554d], tint: 0xe2d8c8, light: "lantern", clock: "arch" },
+    victorian: { floor: "lozenge", stone: [0xdcc7a6, 0x6e4636], tint: 0xe0c4a0, light: "chandelier", clock: "arch", dado: "wood" },
+    villa: { floor: "clay", stone: [0xe4d6bb, 0x4a6e70, 0xb98a54], light: "lantern", metal: 0x2b2723, frame: "wood", dado: "none", beams: true, runner: "kilim" },
+    tudor: { floor: "flags", stone: [0xa09683, 0x8f8676, 0xada28c, 0x857c6c, 0x998e7a], light: "corona", metal: 0x26241f, dado: "wood", trim: 0x5b4231, crown: false, clock: "flat", beams: true },
+    lodge: { floor: "flags", stone: [0x9c8f7a, 0x8a7e6b, 0xa99a82, 0x7f7463], light: "corona", metal: 0x26241f, dado: "none", frame: "wood", trim: 0x7a5636, crown: false, beams: true },
+    cottage: { floor: "boards", boards: ["wood", 0xdcc3a4], edge: 0x7a6250, light: "lantern", clock: "flat", frame: "wood" },
+    japan: { floor: "genkan", boards: ["wood", 0x77604f], stone: [0x5d6060, 0x525556, 0x686a68, 0x575a5b], light: "paper", metal: 0x26201b, dado: "none", rail: "slat", trim: 0x46352a, crown: false, frame: "wood", pics: ["strokes", "peaks", "fern", "sea"], bare: true },
+    modern: { floor: "slabs", stones: [0x928676, 0x7b7872, 0x867c6e], light: "hoops", metal: 0x2b2d30, dado: "none", rail: "rod", crown: false, frame: "thin", pics: ["blocks", "strokes", "arcs", "blocks"], bare: true },
+  };
+  // the renderer takes a colour for light (city/fitout.js seenRGB): a stone typed as it is seen comes out so
+  const asSeen = function (c) { const q = function (v) { v = (v & 255) / 255; return Math.round(255 * Math.pow((v + 0.055) / 1.055, 2.4)); }; return q(c >> 16) << 16 | q(c >> 8) << 8 | q(c); };
+  const FRONTS = [[/gothic/, "tudor"], [/romanvilla|spanish|adobe/, "villa"], [/victorian|queenanne/, "victorian"], [/machiya|pagoda/, "japan"], [/desertmod|techhouse|intl|brutalist|hightech|postmodern/, "modern"], [/ranch|trailer/, "cottage"], [/greekrev/, "palace"]];
 
   CBZ.fitoutPlan("house", function (B) {
     const info = B.info || {}, plan = info.house;
@@ -92,10 +109,12 @@
     const G = FP.frame(F.U);                              // the same frame, as the flat's parts take it
     const salt = Math.round(plan.ox * 3.1 + plan.oz * 7.7) + k * 13;
     const pick = function (arr, s) { return arr[(H(plan.ox + s, plan.oz - s * 0.7, 0x7E50 + s) * arr.length) | 0]; };
-    const WL = pick(WALLS[CL], 1), CO = pick(CLOTHS[CL], 3), TRIM = plan.trim != null ? plan.trim : CL === 1 && pick([0, 0, 0, 1], 8) ? 0xe3d9c4 : T.trim, METAL = CL === 2 ? 0xb8924a : pick([0x2b2b2c, 0xb7bdc2, 0xb8924a], 9);
+    const front0 = String(B.b && B.b.dressStyle || ""), byFront = FRONTS.filter(function (q) { return q[0].test(front0); })[0];
+    const MAN = CL !== 2 || info.unit || /^(inn|flats|bunkhouse|flop)/.test(plan.use || "") ? null : MANNERS[plan.manner] || MANNERS[byFront ? byFront[1] : "georgian"], CROWN = MAN && MAN.crown === false ? null : T.crown, ART = MAN && MAN.pics || PICS[CL];
+    const WL = pick(WALLS[CL], 1), CO = pick(CLOTHS[CL], 3), TRIM = plan.trim != null ? plan.trim : MAN && MAN.trim != null ? MAN.trim : CL === 1 && pick([0, 0, 0, 1], 8) ? 0xe3d9c4 : T.trim, METAL = CL === 2 ? MAN && MAN.metal || 0xb8924a : pick([0x2b2b2c, 0xb7bdc2, 0xb8924a], 9);
     const look = { paint: WL[0], dine: WL[1], study: WL[2], accent: CO[1], sofa: CO[0], second: CO[2], linen: pick(DUVETS[CL], 4), curtain: CO[3], rugKind: CO[4], rug: CO[5] == null ? 0x8a4a3a : CO[5], wood: pick(WOODS[CL], 6), metal: METAL,
       sofaStyle: pick([["track", "wood", "roll"], ["track", "roll", "slope", "track"], ["roll", "slope"]][CL], 10), chair: pick([["slat", "ladder"], ["slat", "spindle", "ladder", "uph"], ["uph"]][CL], 11), table: pick([["farm"], ["farm", "turned", "pedestal"], ["pedestal", "turned"]][CL], 12),
-      bed: pick([["metal", "panel"], ["panel", "uph", "panel"], ["four", "uph", "panel"]][CL], 13), frame: pick([["thin", "wood"], ["black", "wood", "white"], ["gilt"]][CL], 14), shade: pick([[0xe9dcb8], [0xf0e6d0, 0x3f5f63, 0xd8b06a, 0xf3efe4], [0xf3ead6]][CL], 15), pend: pick(["drum", "cone", "globe"], 16) };
+      bed: pick([["metal", "panel"], ["panel", "uph", "panel"], ["four", "uph", "panel"]][CL], 13), frame: MAN && MAN.frame || pick([["thin", "wood"], ["black", "wood", "white"], ["gilt"]][CL], 14), shade: pick([[0xe9dcb8], [0xf0e6d0, 0x3f5f63, 0xd8b06a, 0xf3efe4], [0xf3ead6]][CL], 15), pend: pick(["drum", "cone", "globe"], 16) };
     // (nobody else lives where he does, by deed or by the week, nor where somebody is waiting for a tenant: city/landlady.js)
     const own0 = plan.lot && plan.lot.building && plan.lot.building.home, owned = !!(plan.lot && (CBZ.cityHomeLives ? CBZ.cityHomeLives(plan.lot) : CBZ.cityOwnsLot && CBZ.cityOwnsLot(plan.lot)) || own0 && own0.vacant);
     const HH = plan.use === "house" && !info.unit ? CBZ.household : null, isUp = function () { return HH.up(B.ox, B.oz); }, isAbed = function () { return HH.asleep(B.ox, B.oz); };
@@ -346,7 +365,9 @@
     /* A FITTING over (d, t) and its light. kind: the class's own (T.light) unless it says; a rose of plaster round its hook */
     const lightAt = function (r, d, t, o) {
       const p = F.P(d, t), q = Object.assign({ kind: T.light, drop: 0.5, r: 4.8, i: 0.62, rect: loc(r), shade: look.shade, style: PEND[r.type] || look.pend, metal: METAL }, r.type === "kitchen" ? { shade: ENAMEL } : null, o || {}), top = ceil - fy;
-      if (q.kind === "chandelier") { q.drop = q.over ? Math.max(0.1, top - 1.62 - 0.5) : Math.max(0.06, Math.min(1.1, top - 2.12 - 0.52)); q.grand = q.grand == null ? CL === 2 && top > 2.7 : q.grand; q.i *= 1.15; if (!q.over && top < 2.62) q.kind = "dome"; }
+      if (q.kind === "chandelier" && MAN && (MAN.light === "hoops" || MAN.light === "paper")) q.kind = MAN.light;
+      if (q.kind === "hoops") q.drop = Math.max(0.08, Math.min(1.2, top - (q.over ? 1.62 : 2.42)), top - 3.3); else if (q.kind === "paper") q.drop = Math.max(0.06, Math.min(0.9, top - (q.over ? 1.6 : 2.1) - (q.wide || 0.62) * 0.82)); else if (q.kind === "lantern") q.drop = Math.max(0.06, Math.min(q.drop, top - 2.1 - 0.4 * (q.size || 1)));
+      else if (q.kind === "chandelier") { q.drop = q.over ? Math.max(0.1, top - 1.62 - 0.5) : Math.max(0.06, Math.min(1.1, top - 2.12 - 0.52)); q.grand = q.grand == null ? CL === 2 && top > 2.7 : q.grand; q.i *= 1.15; if (!q.over && top < 2.62) q.kind = "dome"; }
       else if (q.kind === "pendant") q.drop = q.over ? Math.max(0.15, top - 1.55 - 0.25) : Math.max(0.05, Math.min(q.drop, top - 2.08 - 0.26));
       if (CL && (q.kind === "pendant" || q.kind === "chandelier")) FP.rose(B, p.x, p.z, CL === 2 ? 0.7 : 0.42, 0xf6f3ec);
       B.light(p.x, p.z, q); return q;
@@ -367,7 +388,7 @@
        Not across a window or a door. */
     const art = function (r, w, a, y, wide, high, seed, o) {
       if (!clearOf(r, w, a, wide)) return false;
-      const L = PICS[CL].filter(function (c) { return !!TALL[c] === high > wide * 1.15; }), s = typeof seed === "number" ? seed % 97 : 0, cell = o && o.cell || L[Math.floor(H(salt + s, a * 3.7 + r.d0, 0xA27) * L.length)] || "sea";
+      const L = ART.filter(function (c) { return !!TALL[c] === high > wide * 1.15; }), s = typeof seed === "number" ? seed % 97 : 0, used = r._art || (r._art = {}), n0 = Math.floor(H(salt + s, a * 3.7 + r.d0, 0xA27) * L.length); let cell = o && o.cell || L[n0] || "sea"; for (let i = 1; i < L.length && used[cell] && !(o && o.cell); i++) cell = L[(n0 + i) % L.length]; used[cell] = 1;
       hung(r, w, a, wide); FP.picture(wp(r, w), a, y - fy, wide, high, { cell: cell, frame: o && o.frame || look.frame, mount: o && o.mount != null ? o.mount : CL === 1 && high < 0.75 });
       return true;
     };
@@ -376,18 +397,25 @@
       const S = [[0, 0.02, 0.42, 0.52], [-0.42, 0.14, 0.3, 0.24], [-0.4, -0.16, 0.26, 0.32], [0.41, -0.1, 0.32, 0.26], [0.39, 0.2, 0.24, 0.3], [0.74, 0.04, 0.26, 0.34], [-0.73, 0.02, 0.24, 0.3]]; let n = 0;
       for (let i = 0; i < S.length; i++) { const q = S[i]; if (Math.abs(q[0]) + q[2] / 2 > wide / 2) continue; if (art(r, w, a + q[0], y + q[1], q[2], q[3], seed + i * 7, { frame: i % 3 ? look.frame === "gilt" ? "black" : look.frame : "wood", mount: true })) n++; } return n;
     };
+    // the stretches [from, to] of wall w with no window, door, picture or piece of furniture at it; `cm` how far off a window and off what hangs there
+    const stretches = function (r, w, cm, by) {
+      const W = wallOf(r, w), cut = [], out = [];
+      for (const q of winsOn(r, w)) cut.push([q.a0 - cm, q.a1 + cm]); for (const q of r.doors) if (q.wall === w) cut.push([q.a - q.w / 2 - 0.15, q.a + q.w / 2 + 0.15]);
+      for (const q of r._hung || []) if (q.w === w) cut.push([q.a0 - by, q.a1 + by]);
+      for (const q of r._keep) { const off = W.d != null ? (W.dd > 0 ? q.d0 - W.d : W.d - q.d1) : (W.dt > 0 ? q.t0 - W.t : W.t - q.t1); if (off < 0.12) cut.push(W.d != null ? [q.t0 - 0.1, q.t1 + 0.1] : [q.d0 - 0.1, q.d1 + 0.1]); }
+      cut.sort(function (a, c) { return a[0] - c[0]; }); cut.push([W.hi, W.hi]); let u = W.lo; for (const c of cut) { if (c[0] - u > 0.3) out.push([u, c[0]]); u = Math.max(u, c[1]); } return out;
+    };
+    // a large picture with its foot over the panelling; lit: a brass lamp over the frame
+    const framed = function (r, w, a, wide, high, seed, lit) { const y = 1.16 + high / 2; if (!art(r, w, a, fy + y, wide, high, seed)) return false; if (lit && !FK.low) FP.barLight(wp(r, w), a, y + high / 2 + 0.1, Math.min(0.5, wide * 0.45), MAN && MAN.metal || 0xb8924a); return true; };
     /* NO LONG WALL LEFT BARE: where 2.4 m of one has no window, door, picture or tall piece, something hangs there
-       (in a kitchen now and then a shelf of jars) */
+       (in a kitchen now and then a shelf of jars); in a rich house it is as large as the wall can carry, a lamp over it in a hall */
     const bareWalls = function (r) {
       if (!/^(living|kitchen|dining|bed|hall|landing|foyer|study|great|studio|flatliv|flatstudio)$/.test(r.type)) return;
       for (const w of ["lo", "hi", "back", "front"]) {
-        const W = wallOf(r, w), cut = [];
-        for (const q of winsOn(r, w)) cut.push([q.a0 - 0.4, q.a1 + 0.4]); for (const q of r.doors) if (q.wall === w) cut.push([q.a - q.w / 2 - 0.15, q.a + q.w / 2 + 0.15]);
-        for (const q of r._hung || []) if (q.w === w) cut.push([q.a0 - 0.25, q.a1 + 0.25]);
-        for (const q of r._keep) { const off = W.d != null ? (W.dd > 0 ? q.d0 - W.d : W.d - q.d1) : (W.dt > 0 ? q.t0 - W.t : W.t - q.t1); if (off < 0.12 && !q.low) cut.push(W.d != null ? [q.t0 - 0.1, q.t1 + 0.1] : [q.d0 - 0.1, q.d1 + 0.1]); }
-        if (r.openSide === w) continue; cut.sort(function (a, c) { return a[0] - c[0]; }); cut.push([W.hi, W.hi]); let u = W.lo;
-        for (const c of cut) {
-          const L = c[0] - u, m = (u + c[0]) / 2; u = Math.max(u, c[1]); if (L < 2.4) continue;
+        if (r.openSide === w) continue;
+        for (const c of stretches(r, w, 0.4, 0.25)) {
+          const L = c[1] - c[0], m = (c[0] + c[1]) / 2; if (L < (MAN ? 1.7 : 2.4)) continue;
+          if (MAN && r.type !== "kitchen") { const n = L > 4.6 ? 2 : 1, wide = clamp(L / n * 0.46, 0.8, 1.5), high = Math.min(wide * 0.7, ceil - fy - 1.72); for (let i = 0; i < n; i++) framed(r, w, m + (i - (n - 1) / 2) * L / 2, wide, high, 41 + w.length * 3 + i * 5, /^(hall|landing|foyer)$/.test(r.type)); continue; }
           if (r.type === "kitchen" && coin(r, w.length + 60, 0.6) && clearOf(r, w, m, 1.1)) { jarShelf(wp(r, w).at(m, 0.012), Math.min(1.2, L - 1), 1.5, salt + w.length); hung(r, w, m, 1.2); continue; }
           for (const e of L > 4.4 ? [-L / 4, L / 4] : [0]) art(r, w, m + e, fy + 1.62, CL ? 0.86 : 0.55, CL ? 0.62 : 0.42, 41 + w.length * 3 + Math.round(e));
         }
@@ -411,7 +439,7 @@
       const Q = { d0: d - 0.25, d1: d + 0.25, t0: t - 0.25, t1: t + 0.25 }; if (!free(r, Q) || splits(r, Q)) return false; r._keep.push(Q); const y = FP.nightstand(B, F, d, t, look.wood, 1, 0, { style: "round" }), p = F.P(d, t);
       if (lit) FP.tableLamp(B, p.x, p.z, y, { rect: loc(r), shade: look.shade, h: 0.5 }); else FP.things.mug(fp(d, t, 1, 0, y), 0.05, 0, 0.04, salt); return true;
     };
-    const plantAt = function (r, w, a, big, s) { const c = at(r, w, a, 0.42), Q = { d0: c.d - 0.3, d1: c.d + 0.3, t0: c.t - 0.3, t1: c.t + 0.3 }; if (!free(r, Q) || splits(r, Q)) return false; r._keep.push(Q); const p = F.P(c.d, c.t); FP.plant(B, p.x, p.z, fy, big, salt + (s || 0)); return true; };
+    const plantAt = function (r, w, a, big, s) { const c = at(r, w, a, 0.47), Q = { d0: c.d - 0.3, d1: c.d + 0.3, t0: c.t - 0.3, t1: c.t + 0.3 }; if (!free(r, Q) || splits(r, Q)) return false; r._keep.push(Q); const p = F.P(c.d, c.t); FP.plant(B, p.x, p.z, fy, big, salt + (s || 0)); return true; };
     // what warms a room, under its window (or wherever there is wall): the flat's old iron, a pressed panel, a grille in the skirting
     const warm = function (r, w0) {
       const L = w0 ? [w0] : ["lo", "hi", "back", "front"].filter(function (w) { return r.ext[w]; }), iron = CL === 0 || pick([0, 1, 1], 23) === 0 && CL === 1;
@@ -426,7 +454,7 @@
     const WET = { bath: 1, wc: 1, ensuite: 1 };
     const OAK = pick([[["vinyl", 0xc9b28a], ["vinyl", 0xb7b29c], ["vinyl", 0xbf9f7c], ["wood", 0x9c9288]], [["wood", 0xd4defc], ["wood", 0xe6e0e4], ["wood", 0xa9a4b4], ["wood", 0xc4bccb]], [["parquet", 0xf4eee6], ["parquet", 0xc9b2a0], ["wood", 0x9a8478]]][CL], 30);
     const CARPET = pick([[["rug", 0xa39880], ["rug", 0x8b9386], ["rug", 0xa08a7a]], [["rug", 0xd9d0c0], ["rug", 0xb9c0bd], OAK, OAK], [["rug", 0xe6ddcb], ["rug", 0xbdb6ab], OAK]][CL], 31);
-    const TILE = pick([[["vinyl", 0xc6cfc4], ["checker", 0xe2ddd0], ["vinyl", 0xd6c6a8]], [["tile", 0xffffff], ["checker", 0xf4f1ea], ["tile", 0xd9cbb8], ["tile", 0xc4ccca]], [["marble", 0xffffff], ["checker", 0xffffff], ["marble", 0xe9e0d2]]][CL], 32);
+    const TILE = pick([[["vinyl", 0xc6cfc4], ["checker", 0xe2ddd0], ["vinyl", 0xd6c6a8]], [["tile", 0xffffff], ["checker", 0xf4f1ea], ["tile", 0xd9cbb8], ["tile", 0xc4ccca]], [["marble", 0xffffff], ["lozenge", 0xffffff], ["marble", 0xe9e0d2]]][CL], 32);
     const KIT = pick([[["vinyl", 0xc9c2ac], ["checker", 0xdcd6c6], ["vinyl", 0xb4bcae]], [["tile", 0xd8c0a2], ["tile", 0xe6e1d6], OAK, ["checker", 0xeeeae0]], [["marble", 0xf2efe9], ["tile", 0xd3bfa6], OAK]][CL], 33);
     const floorOf = function (r) {
       if (r.floor) return r.floor;                         // (a room of a house drawn by hand says its own)
@@ -436,8 +464,29 @@
       if (r.type === "store") return CL ? OAK : ["concrete", 0xd8d4cc];
       if (r.type === "corridor" && plan.use === "inn") return ["rug", 0x7a5a5c];
       if (r.type === "corridor" && plan.use === "flats" && k === 0) return ["terrazzo", 0xf6f3ec];
-      if (r.type === "foyer" || r.type === "hall" && CL === 2 && k === 0) return CL ? TILE : OAK;
-      return OAK;
+      if (r.type === "foyer" && !MAN) return CL ? TILE : OAK;
+      return MAN && MAN.boards && /^(hall|landing|foyer)$/.test(r.type) ? MAN.boards : OAK;
+    };
+    // where a hall's middle is: its light, the wheel in its floor, its table or its rug. walk: the floor beside the stair [t0, t1]; ahead: the way out at the back, straight on from the front door
+    const middle = function (r) {
+      if (r._mid) return r._mid; const S = plan.stair, st = S && S.lane[0] < r.t1 - 0.05 && S.lane[1] > r.t0 + 0.05, W = !st ? [r.t0, r.t1] : S.open > 0 ? [S.lane[1], r.t1] : [r.t0, S.lane[0]];
+      const entry = k === 0 && r.ext.front && r.t0 < 0.8 && r.t1 > -0.8, on = entry && r.doors.filter(function (q) { return q.wall === "back" && Math.abs(q.a) < 1 && q.a > W[0] && q.a < W[1]; }).sort(function (a, c) { return Math.abs(a.a) - Math.abs(c.a); })[0];
+      const wc = (W[0] + W[1]) / 2, t = on && Math.min(on.a - W[0], W[1] - on.a) > 1.45 ? on.a : wc;
+      return (r._mid = { d: (r.d0 + r.d1) / 2, t: t, wc: wc, walk: W, stair: st, entry: entry, ahead: on || null });
+    };
+    /* THE FLOOR OF THE ENTRANCE HALL, as the house's manner has it laid: marble inside a border with a wheel of cut stone in the
+       middle, squares set on the diagonal, clay, flags, or dark boards behind a square of slate at the door */
+    const hallFloor = function (r) {
+      const R = loc(r), Q = middle(r), c = F.P(Q.d, Q.t), m = (MAN.stone || []).map(asSeen), room = Math.min(Q.t - Q.walk[0], Q.walk[1] - Q.t, (r.d1 - r.d0) / 2 - 1.2);
+      if (MAN.floor === "inlaid") return FP.laid(B, R, fy, ["cabochon", 0xe9dcc4], [[0.24, "stone", m[0]], [0.13, "stone", m[1]], [0.05, "stone", m[0]], [0.04, "stone", m[2]]], { inlay: { x: c.x, z: c.z, half: Math.min(1.55, room - 0.5), cols: { light: m[2], dark: shade(m[2], 0.72), ground: m[0], ring: m[1], line: m[2], corner: shade(m[0], 0.93) } } });
+      if (MAN.floor === "lozenge") return FP.laid(B, R, fy, ["lozenge", MAN.tint], [[0.14, "stone", m[0]], [0.1, "stone", m[1]], [0.06, "stone", m[0]]]);
+      if (MAN.floor === "clay") return FP.laid(B, R, fy, ["quarry", 0xc6ccb4], [[0.16, "stone", m[0]], [0.05, "stone", m[1]]], { inlay: { x: c.x, z: c.z, half: Math.min(0.95, room - 0.5), cols: { light: m[2], dark: m[1], ground: m[0], ring: m[1], line: m[0], corner: shade(m[2], 0.86) } } });
+      if (MAN.floor === "flags") return FP.laid(B, R, fy, null, null, { flags: m });
+      if (MAN.floor === "slabs") return FP.laid(B, R, fy, ["marble", asSeen(pick(MAN.stones, 48))], null);
+      const long = r.d1 - r.d0 > r.t1 - r.t0, turn = F.alongX !== long, b = MAN.boards;
+      if (MAN.floor === "boards" || !Q.entry) return FP.laid(B, R, fy, b, MAN.edge ? [[0.22, b[0], b[1]], [0.07, "wood", MAN.edge]] : null, { turn: turn });
+      const g0 = Math.max(r.t0, -1.5), g1 = Math.min(Q.walk[1], 1.5), G = F.R(r.d0, r.d0 + 1.5, g0, g1); FP.slab(B, R, fy, b[0], b[1], { turn: turn, holes: B.holes(null).concat([G]) }); FP.laid(B, G, fy, null, null, { flags: m });
+      hb(r.d0 + 1.5, fy + 0.006, (g0 + g1) / 2, 0.13, 0.024, g1 - g0 + 0.13, MAN.trim, { mat: "paint" }); for (const e of [g0, g1]) hb(r.d0 + 0.75, fy + 0.006, e, 1.5, 0.024, 0.1, MAN.trim, { mat: "paint" });
     };
     /* (laid room by room, floor and ceiling: a room's light falls on its own surfaces only. The
        ceiling runs on into the walls' thickness, over the doors' heads.) */
@@ -446,7 +495,7 @@
       const f = floorOf(r), long = r.d1 - r.d0 > r.t1 - r.t0, turn = (f[0] === "wood") && F.alongX !== long, P = parts(r).map(loc), OS = r.openSide && r.type === "foyer" ? r.openSide : null;
       P.forEach(function (R, i) {
         if (!(R.x1 - R.x0 > 0.02 && R.z1 - R.z0 > 0.02)) return;
-        FP.slab(B, R, fy, f[0], f[1], { turn: turn });
+        if (MAN && k === 0 && P.length === 1 && (r.type === "hall" || r.type === "foyer") && !r.floor) hallFloor(r); else FP.slab(B, R, fy, f[0], f[1], { turn: turn });
         FP.slab(B, { x0: R.x0 - PW / 2, x1: R.x1 + PW / 2, z0: R.z0 - PW / 2, z1: R.z1 + PW / 2 }, ceil - 0.01, "plaster", r.ceilTint || (CL ? 0xf7f4ec : 0xeae4d4), { down: true });
         // where light lies in it: open where the room's own parts meet
         const g = { x0: [], x1: [], z0: [], z1: [] };
@@ -478,7 +527,8 @@
     const finish = function (r) {
       if (r._fin) return r._fin; const p = paintOf(r), up = { mat: "plaster", tint: p, h: 0 };
       if (WET[r.type]) return (r._fin = CL === 2 ? { mat: "marble", tint: WETTILE, h: 1.15, cap: "rail", capCol: 0xf4f1ea, capMat: "marble", up: "plaster", upTint: p, tile: true } : { mat: "subway", tint: WETTILE, h: 1.2, cap: "bead", capCol: WETTILE, up: "plaster", upTint: p, tile: true });
-      if (r.dado === false) return (r._fin = up);
+      if (r.dado === false || MAN && MAN.dado === "none") return (r._fin = up);
+      if (MAN && MAN.dado === "wood" && /^(hall|foyer|landing)$/.test(r.type)) return (r._fin = { mat: "veneer", tint: null, h: 0.92, cap: "rail", panel: true, wood: true, up: "plaster", upTint: p });
       if (CL === 2 && /^(dining|study|hall|foyer|landing|living|library|greathall)$/.test(r.type) && (r.type !== "living" || pick([0, 1], 37))) return (r._fin = { mat: "paint", tint: r.type === "study" ? null : TRIM, h: r.type === "dining" ? 1.05 : 0.92, cap: "rail", panel: true, wood: r.type === "study", up: r.type === "dining" || r.type === "bed" ? "fabric" : "plaster", upTint: p });
       if (CL === 1 && (r.type === "dining" || r.type === "foyer") && pick([0, 1, 1], 38)) return (r._fin = { mat: "paint", tint: TRIM, h: 0.95, cap: "rail", panel: "board", up: "plaster", upTint: p });
       if (CL === 2 && r.type === "bed" && r.master) return (r._fin = { h: 0, mat: "fabric", tint: p });
@@ -498,7 +548,7 @@
         for (const s of S) { const L = s[1] - s[0]; if (L < 0.22) continue; const n = Math.max(1, Math.round(L / (N.panel === "board" ? 0.42 : 0.72))), w = L / n, y0p = 0.2, hp = N.h - 0.05 - y0p; for (let i = 0; i < n; i++) pf.form(FK.panel(w - (N.panel === "board" ? 0.006 : 0.05), hp, 0.014, { rail: N.panel === "board" ? 0.045 : 0.04, deep: 0.01, bev: N.panel === "board" ? 0.004 : 0.016, raise: N.panel !== "board" && CL === 2 && !CBZ.forms.low }), s[0] + w * (i + 0.5), y0p + hp / 2, 0.0125, tc, { mat: tm }); }
       }
       if (!N.tile) FP.run(B, T.skirt, axis, f0, a, c, side, fy, tc, tm, foot);
-      if (T.crown && !(CBZ.deviceClass === "phone" && CL < 2)) FP.run(B, T.crown, axis, f0, a, c, side, ceil - 0.01, 0xf6f2e8, "paint", holes.filter(function (q) { return q.y1 > ceil - 0.15; }).map(function (q) { return [q.a0, q.a1]; }));
+      if (CROWN && !(CBZ.deviceClass === "phone" && CL < 2)) FP.run(B, CROWN, axis, f0, a, c, side, ceil - 0.01, 0xf6f2e8, "paint", holes.filter(function (q) { return q.y1 > ceil - 0.15; }).map(function (q) { return [q.a0, q.a1]; }));
     };
     const CW = [0.06, 0.075, 0.1][CL];                     // a casing's width
     const cuts = [];
@@ -568,7 +618,7 @@
         if (a1 - a0 < 0.3) return;
         const strip = r._keep && r._keep.some(function (q) { if (q.door || q.way || q.spot) return false; const W = wallOf(r, w), off = W.d != null ? (W.dd > 0 ? q.d0 - W.d : W.d - q.d1) : (W.dt > 0 ? q.t0 - W.t : W.t - q.t1), u0 = W.d != null ? q.t0 : q.d0, u1 = W.d != null ? q.t1 : q.d1; return off < 0.2 && (u1 > a0 - 0.35 && u0 < a0 + 0.2 || u1 > a1 - 0.2 && u0 < a1 + 0.35); });
         if (/roller|slats|roman/.test(kind)) { for (const q of g.items) { const b0 = Math.max(lo + 0.03, q.a0), b1 = Math.min(hi - 0.03, q.a1); if (b1 - b0 > 0.25) FP.blind(pf, b0, b1, q.y0 - fy, q.y1 - fy, kind === "roman" ? 0.3 : 0.28 + 0.25 * H(v, q.a0, 0x3B1), kind === "slats" ? pick([0xe9e4d6, 0xb58a58, 0xf2f0ea], 41) : kind === "roman" ? look.curtain : FP.mixHex(look.curtain, 0xf4efe2, 0.55), kind); } return; }
-        const top = Math.min(ceil - (T.crown ? 0.2 : 0.09), g.y1 + 0.17) - fy, foot = strip ? Math.max(0.03, g.y0 - fy - 0.16) : 0.025;
+        const top = Math.min(ceil - (CROWN ? 0.2 : 0.09), g.y1 + 0.17) - fy, foot = strip ? Math.max(0.03, g.y0 - fy - 0.16) : 0.025;
         FP.curtains(pf, a0, a1, top, foot, s || look.curtain, { kind: kind, seed: v % 9, tie: kind === "drape" && !strip, trim: TRIM, rod: kind === "drape" ? 0xb8924a : METAL === 0xb7bdc2 ? 0x3a3532 : METAL, room: [lo, hi] });
       });
     };
@@ -604,14 +654,70 @@
     const innerOf = function (r) { return OPP[outerOf(r)]; };
     const coin = function (r, s, p) { return H(salt + r.d0 * 3.1 + s, r.t0 * 5.3 - s, 0xC01) < p; };
 
+    // THE STAIR IN A ROOM: nothing stands on its lane or against the wall under it, nor on the floor at its foot and its head
+    const stairKeep = function (r) {
+      r._art = null;      // (a floor is built again when one comes back: its pictures are chosen afresh)
+      const S = plan.stair; if (!S || S.lane[0] > r.t1 - 0.05 || S.lane[1] < r.t0 + 0.05 || S.dS > r.d1 - 0.05 || S.dT < r.d0 + 0.05) return;
+      r._keep.push({ d0: S.dS - 0.05, d1: S.dT + 0.05, t0: S.lane[0], t1: S.lane[1] });
+      if (k + 1 < plan.st) r._keep.push({ d0: Math.max(r.d0, S.dS - 0.95), d1: S.dS - 0.05, t0: S.lane[0], t1: S.lane[1], way: true }); if (k) r._keep.push({ d0: S.dT + 0.05, d1: Math.min(r.d1, S.dT + 0.95), t0: S.lane[0], t1: S.lane[1], way: true });
+    };
+    // how far (d, t) is off the lines one walks from the front door: to every other door and to the foot of the stair
+    const offLines = function (r, d, t) {
+      const Q = middle(r), S = plan.stair; let best = 9; if (!Q.entry) return best;
+      const to = r.doors.filter(function (q) { return q.wall !== "front" && !(Q.stair && (q.a > S.lane[0] && q.a < S.lane[1] && q.wall === "back")); }).map(function (q) { return at(r, q.wall, q.a, 0); }); if (Q.stair) to.push({ d: S.dS - 0.4, t: (S.lane[0] + S.lane[1]) / 2 });
+      for (const e of to) { const u = e.d - r.d0, v = e.t, w = clamp(((d - r.d0) * u + t * v) / (u * u + v * v || 1), 0, 1); best = Math.min(best, Math.hypot(d - r.d0 - u * w, t - v * w)); } return best;
+    };
+    /* THE HALL OF A RICH HOUSE, on every storey: the light and what lies under it in the middle, then along the walls the
+       console under its glass between two chairs, a chest under a picture, the clock, the coats by the door, something green */
+    const grandHall = function (r) {
+      const Q = middle(r), W = Q.walk, len = r.d1 - r.d0, wide = W[1] - W[0], top = ceil - fy, G0 = k === 0, far = Q.stair ? (plan.stair.open > 0 ? "hi" : "lo") : r.doors.filter(function (q) { return q.wall === "lo"; }).length > r.doors.filter(function (q) { return q.wall === "hi"; }).length ? "hi" : "lo";
+      const L = { r: clamp(Math.max(len, wide) * 0.62, 4.6, 8), i: 0.72 }, lit = G0 ? MAN.light : MAN.light === "hoops" || MAN.light === "paper" ? MAN.light : "lantern", room = Math.min(wide, len);
+      if (top < 2.7 && lit !== "paper") lightAt(r, Q.d, Q.t, { kind: "dome", r: L.r }); else lightAt(r, Q.d, Q.t, Object.assign(L, { kind: lit === "corona" ? "chandelier" : lit, grand: lit === "chandelier", wide: lit === "corona" ? clamp(room * 0.2, 0.9, 1.4) : lit === "paper" ? 0.66 : clamp(room * 0.19, 0.95, 1.35), n: FK.low ? 6 : 8, size: 1.7, drop: 0.9 }));
+      if (G0 && MAN.beams) { const n = Math.max(2, Math.round(len / 1.7)), tw = [Math.max(r.t0, W[0]), W[1]]; for (let i = 0; i < n; i++) { const d = r.d0 + len * (i + 0.5) / n; if (Math.abs(d - Q.d) > 0.16) hb(d, ceil - 0.08, (tw[0] + tw[1]) / 2, 0.18, 0.16, tw[1] - tw[0], shade(look.wood, 0.95), { mat: "grain", faces: 59, free: true }); }
+        if (Q.stair) hb(Q.d, ceil - 0.095, plan.stair.open > 0 ? W[0] + 0.1 : W[1] - 0.1, len, 0.19, 0.2, shade(look.wood, 0.9), { mat: "grain", faces: 59, free: true }); }
+      if (Q.entry) mat(r.d0 + 0.45, 0, 0.6, Math.min(1.3, wide - 0.3), 0x5d4a36);
+      // the middle: a table with flowers where it stands clear of every line walked, else a rug; and a runner to the way out ahead
+      const inlay = G0 && (MAN.floor === "inlaid" || MAN.floor === "clay"), h = inlay ? Math.min(MAN.floor === "clay" ? 0.95 : 1.55, Math.min(Q.t - W[0], W[1] - Q.t, len / 2 - 1.2) - 0.5) : 0, cloth = MAN.runner || "persian", sorts = MAN.bare ? "bordered" : cloth, dye = MAN.bare ? pick([0x3a4650, 0x6d5a48, 0x4c5a50], 49) : look.rug;
+      let table = null; if (G0 && wide > 5 && len > 5.5) for (const q of [[0, 0], [0.5, 0], [-0.5, 0], [1, 0], [-1, 0], [0, -0.5], [0, 0.5]]) { const d = Q.d + q[0], t = Q.t + q[1]; if (inlay && (q[0] || q[1]) || offLines(r, d, t) < 1.05 || !island(r, d, t, 1.2, 1.2)) continue; table = { d: d, t: t }; FP.hallTable(fp(d, t, 1, 0), 1.2, look.wood, salt, { stone: MAN.top, h: FK.low ? 0.38 : 0.42, vase: MAN.light === "hoops" ? 0x2b2d30 : undefined }); break; }
+      if (table && !inlay) { const q = clamp(wide - 5.2, 2.6, 3.4); rug(table.d, table.t, q, q, dye, sorts); }
+      if (Q.ahead) { const a = Q.ahead.a, w = clamp(Math.min(a - W[0], W[1] - a) * 2 - 1.7, 0.9, 1.4), P = inlay && Math.abs(a - Q.t) < h ? [[r.d0 + 1.05, Q.d - h - 0.12], [Q.d + h + 0.12, r.d1 - 0.75]] : [[r.d0 + 1.05, r.d1 - 0.75]]; if (MAN.floor !== "genkan") { if (!table || Math.abs(table.t - a) > 1.4 + w / 2) for (const q of P) if (q[1] - q[0] > 1.5) rug((q[0] + q[1]) / 2, a, q[1] - q[0], w, dye, sorts); } else rug((r.d0 + 1.9 + r.d1 - 0.75) / 2, a, r.d1 - r.d0 - 2.65, 0.95, dye, sorts); }
+      else if (!table && !inlay && wide > 1.9) rug(Q.d, Q.wc, clamp(len - 3.4, 1.8, 4.4), clamp(wide - 2.2, 0.9, 3), dye, sorts);
+      // the longest stretch of a wall that is free to the floor
+      const free1 = function (ws, least) { let b = null; for (const w of ws) for (const q of stretches(r, w, 0.12, 0.12)) { const lo = Math.max(q[0], w === "front" || w === "back" ? W[0] : r.d0), hi = Math.min(q[1], w === "front" || w === "back" ? W[1] : r.d1); if (hi - lo > least && (!b || hi - lo > b.n)) b = { w: w, a: (lo + hi) / 2, n: hi - lo }; } return b; };
+      const side = [far, "back", "front", OPP[far]], deep = wide > 3.4 ? 0.42 : wide > 2.4 ? 0.34 : 0.28, frame = MAN.bare ? "black" : "gilt";
+      // the console
+      const g = free1([far], 1.35) || free1(side, 1.35), cl = g ? clamp(g.n * 0.42, 1.15, 1.8) : 0, C = g && put(r, g.w, g.a, cl, deep, 0.5, { noWin: true });
+      if (C) {
+        kit("credenza", C, { len: cl, h: 0.82, deep: deep, n: cl > 1.4 ? 3 : 2, style: MAN.bare ? "legs" : "console", tone: TC }); const f = pp(C, fy + 0.82), mh = Math.min(1.3, top - 1.5); mirror(r, C.wall, C.a, fy + 1.0 + mh / 2, MAN.bare ? mh * 0.8 : clamp(cl * 0.6, 0.7, 1), mh, { frame: frame });
+        for (const e of cl > 1.3 ? [-1, 1] : [-1]) { const q = f.P(e * (cl / 2 - 0.17), 0.01); FP.tableLamp(B, q.x, q.z, fy + 0.82, { rect: loc(r), r: 2.8, i: 0.42, shade: look.shade, h: 0.52, base: C.wall === "lo" ? 0x3f6076 : 0xb8924a }); }
+        if (table || MAN.bare) { TH.bowl(f, 0, 0, 0.02, salt, { d: 0.26, empty: true }); } else TH.flowers(f, 0, 0, 0.01, salt + 5, { h: 0.27, n: FK.low ? 5 : 10 });
+        f.put({ round: 0.001 }, cl * 0.24, 0.004, 0.06, 0.2, 0.006, 0.11, 0xf2ecda, { turn: 0.3 }); f.put({ round: 0.001 }, cl * 0.25, 0.01, 0.05, 0.18, 0.005, 0.1, 0xd9e2e6, { turn: -0.2 });
+        if (wide > 2.6) for (const e of [-1, 1]) { const q = put(r, C.wall, C.a + e * (cl / 2 + 0.46), 0.54, 0.55, 0.35); if (q) { if (Math.abs(q.a - C.a - e * (cl / 2 + 0.46)) > 0.5) { r._keep.pop(); r._sg = null; continue; } B.furn("chair", q.x, q.z, q.yaw, { style: MAN.dado === "wood" || MAN.beams ? "ladder" : "uph", tone: TC, frameCol: look.wood }); } }
+      }
+      // the coats: a stand by the door, or in a Japanese house the shoe chest at the step
+      if (Q.entry) {
+        const cc = pick(FP.COATS, 13);
+        if (MAN.floor === "genkan") { for (const w of [far, "front"]) { const P = put(r, w, w === "front" ? Q.wc : r.d0 + 1, 1.1, 0.34, 0.4, { noWin: true }); if (!P) continue; kit("credenza", P, { len: 1.1, h: 0.95, deep: 0.34, n: 3, tone: TC }); TH.flowers(pp(P, fy + 0.95), 0.3, 0, 0, salt + 9, { h: 0.2, n: 4, col: 0x2b2d30 }); framed(r, P.wall, P.a, 0.9, 0.62, 5, true); break; } for (const e of [[-0.7, 0x2a2420], [-0.4, 0x6a3a22]]) { const p = F.P(r.d0 + 1.2, e[0]); FP.shoes(B, p.x, fy, p.z, dirL(-1, 0).x, dirL(-1, 0).z, e[1]); } }
+        else for (const e of [[0.5, -1.5], [0.5, 1.5], [0.5, W[0] + 0.45], [0.5, W[1] - 0.45], [1.8, W[0] + 0.4], [1.8, W[1] - 0.4]]) { const R0 = { d0: r.d0 + e[0] - 0.27, d1: r.d0 + e[0] + 0.27, t0: e[1] - 0.27, t1: e[1] + 0.27 }; if (R0.t0 < W[0] || R0.t1 > W[1] || !free(r, R0) || splits(r, R0)) continue; r._keep.push(R0); FP.coatStand(fp(r.d0 + e[0], e[1], 1, 0), look.wood, [cc]); if (e[0] < 1) hung(r, "front", e[1], 0.5); break; }
+      }
+      // the clock, where it is seen from the door
+      if (MAN.clock && G0 && top > 2.35) for (const w of ["back", far, "front", OPP[far]]) { const s1 = free1([w], 0.75); if (!s1 || s1.n > 2.6 && w === far) continue; const P = put(r, w, w === "back" ? (s1.a > Q.t ? s1.a - s1.n / 2 + 0.4 : s1.a + s1.n / 2 - 0.4) : s1.a, 0.56, 0.3, 0.45, { noWin: true, tall: 2.3 }); if (!P) continue; FP.longClock(wp(r, w), P.a, look.wood, { top: MAN.clock }); hung(r, w, P.a, 0.5); break; }
+      // a chest under a large picture
+      const s2 = free1(side, 1.75), D = s2 && put(r, s2.w, s2.a, clamp(s2.n * 0.55, 1.1, 1.7), wide > 3.4 ? 0.46 : 0.36, 0.5, { noWin: true });
+      if (D) { const cw = clamp(s2.n * 0.55, 1.1, 1.7); kit("credenza", D, { len: cw, h: 0.88, deep: wide > 3.4 ? 0.46 : 0.36, n: 3, style: MAN.floor === "genkan" ? "drawers" : "both", tone: TC }); const f = pp(D, fy + 0.88); if (!FK.low) { TH.candle(f, -cw * 0.36, 0, 0, 0.3); TH.candle(f, -cw * 0.27, 0, -0.06, 0.24); } if (C && !table) TH.bowl(f, cw * 0.2, 0, 0, salt + 3); else TH.flowers(f, cw * 0.22, 0, 0, salt + 7, { h: 0.25, n: FK.low ? 4 : 9 }); const pw = clamp(cw * 0.85, 0.9, 1.4), ph = Math.min(pw * 0.68, top - 1.9); if (art(r, D.wall, D.a, fy + 1.3 + ph / 2, pw, ph, 33) && !FK.low) FP.barLight(wp(r, D.wall), D.a, 1.3 + ph + 0.1, 0.45, METAL); }
+      if (G0 && MAN.bare && MAN.rail === "rod" && CBZ.cityPenthouse && CBZ.cityPenthouse.props) for (const e of [[r.d1 - 0.75, W[0] + 0.7], [r.d1 - 0.75, W[1] - 0.7], [r.d0 + 0.75, W[0] + 0.7]]) if (offLines(r, e[0], e[1]) > 0.9 && free(r, { d0: e[0] - 0.4, d1: e[0] + 0.4, t0: e[1] - 0.4, t1: e[1] + 0.4 })) { const p = F.P(e[0], e[1]); r._keep.push({ d0: e[0] - 0.3, d1: e[0] + 0.3, t0: e[1] - 0.3, t1: e[1] + 0.3 }); CBZ.cityPenthouse.props.plinth(B, p.x, p.z); break; }
+      // and somewhere to sit in the far half of a wide one
+      if (G0 && wide > 7.4 && !FK.low) { const spots = []; for (let d = r.d0 + 2; d < r.d1 - 1.6; d += 0.4) for (let t = W[0] + 1.8; t < W[1] - 1.8; t += 0.4) for (const a of [0, 1]) if (offLines(r, d, t) > (a ? 1.5 : 1.9)) spots.push([d, t, a, table ? -Math.hypot(d - table.d, t - table.t) : 0]); spots.sort(function (p, q) { return p[3] - q[3]; }); for (const q of spots) if ((!table || q[3] < -2.6) && sittingPair(r, q[0], q[1], dye, !!q[2])) { floorLamp(r, q[0] + (q[2] ? 1.4 : -0.95), q[1] + (q[2] ? -0.95 : 1.4), { r: 3, i: 0.4 }); break; } }
+      let green = 0; for (const e of [["back", W[0] + 0.45], ["back", W[1] - 0.45], ["front", W[0] + 0.45], ["front", W[1] - 0.45]]) if (green < (FK.low ? 1 : 2) && plantAt(r, e[0], e[1], true, 3 + green * 4)) green++;
+      warm(r, "front");
+    };
     const R_hall = function (r) {
+      if (MAN && Math.min(middle(r).walk[1] - middle(r).walk[0], r.d1 - r.d0) > 1.9 && (middle(r).walk[1] - middle(r).walk[0]) * (r.d1 - r.d0) > 11) return grandHall(r);
       // the walk: the way in and on to the passage stays clear
-      const stair = plan.stair, s = plan.s;
-      const walk = stair ? (s > 0 ? [stair.lane[1], r.t1] : [r.t0, stair.lane[0]]) : [r.t0, r.t1];
-      const wc = (walk[0] + walk[1]) / 2, ww = walk[1] - walk[0], far = s > 0 ? "hi" : "lo";
-      if (k === 0) mat(0.42, clamp(0, r.t0 + 0.5, r.t1 - 0.5), 0.5, Math.min(0.9, r.t1 - r.t0 - 0.2));
-      const rl = Math.min(r.d1 - 1.4, 2.8); if (rl > 1.1) rug(Math.min(r.d1 - 0.3, 2.4) / 2 + (k ? 0.5 : 0.95), wc, rl, clamp(ww - 0.4, 0.6, 0.95), look.rug, CL ? "persian" : null);
-      lightAt(r, Math.min(1.6, r.d1 * 0.3), wc, { kind: CL === 2 && k === 0 ? "lantern" : "dome", drop: 0.4, r: 4.6 });
+      const Q = middle(r), stair = Q.stair, s = plan.s, walk = Q.walk, wc = Q.wc, ww = walk[1] - walk[0], far = s > 0 ? "hi" : "lo", d0 = r.d0;
+      if (Q.entry) mat(d0 + 0.42, clamp(0, r.t0 + 0.5, r.t1 - 0.5), 0.5, Math.min(0.9, r.t1 - r.t0 - 0.2));
+      const from = d0 + (Q.entry ? 0.8 : 0.45), rl = Math.min(r.d1 - 0.45 - from, 2.8); if (rl > 0.9) rug(from + rl / 2, wc, rl, clamp(ww - 0.4, 0.6, 0.95), look.rug, CL ? "persian" : null);
+      lightAt(r, d0 + Math.min(1.6, (r.d1 - d0) * 0.3), wc, { kind: CL === 2 && k === 0 ? "lantern" : "dome", drop: 0.4, r: 4.6 });
       if (r.cor) {
         const c = r.cor, cm = (c.d0 + c.d1) / 2;
         lightAt({ d0: c.d0, d1: c.d1, t0: c.t0, t1: c.t1 }, cm, (c.t0 + c.t1) / 2, { kind: "dome", r: 4.2, i: 0.5 });
@@ -621,21 +727,20 @@
         // the gallery: a plant at the window over the front door, a chair under it, the family on the wall
         plantAt(r, "front", wc + (stair && s > 0 ? 0.45 : -0.45), true, 3);
         const ch = CL ? put(r, "front", wc, 0.55, 0.55, 0.6) : null; if (ch) B.furn("chair", ch.x, ch.z, ch.yaw, { style: CL === 2 ? "uph" : look.chair, tone: TC, frameCol: look.wood });
-        if (r.d1 - r.d0 > 2) gallery(r, far, clamp(r.d0 + 1.6, r.d0 + 0.9, r.d1 - 0.9), fy + 1.62, 1.9, 5);
+        if (r.d1 - d0 > 2) gallery(r, far, clamp(d0 + 1.6, d0 + 0.9, r.d1 - 0.9), fy + 1.62, 1.9, 5);
         return;
       }
       const w = stair ? far : s > 0 ? "lo" : "hi", livW = OPP[w];
-      // the wall by the door: a console under a mirror with the post and the keys on it, coats and shoes across from it
-      const P = put(r, w, stair ? 0.95 : 1.25, CL ? 1.0 : 0.9, CL ? 0.34 : 0.3, 0.1, { gap: 0.02 });
+      // the wall by the door: a narrow table under a glass with the post and the keys on it (narrower again where the way past it is), coats and shoes across from it
+      let P = null, deep = 0; for (const q of CL ? [0.34, 0.24] : [0.3, 0.22]) if (!P && (P = put(r, w, d0 + (stair ? 0.95 : 1.25), CL ? 1.0 : 0.9, q, 0.1, { gap: 0.02 }))) deep = q;
       if (P) {
-        kit("credenza", P, { len: CL ? 1.0 : 0.9, h: 0.8, deep: CL ? 0.32 : 0.28, n: 2, style: CL ? "console" : "drawers", tone: TC });
+        kit("credenza", P, { len: CL ? 1.0 : 0.9, h: 0.8, deep: Math.max(0.26, deep - 0.02), n: 2, style: CL ? "console" : "drawers", tone: TC });
         const f = pp(P, fy + 0.8); mirror(r, w, P.a, fy + 1.55, CL === 2 ? 0.75 : 0.62, CL === 2 ? 1.05 : 0.62);
         const lp = f.P(-0.3, 0); FP.tableLamp(B, lp.x, lp.z, fy + 0.8, { rect: loc(r), r: 2.4, i: 0.4, shade: look.shade }); TH.bowl(f, 0.22, 0, 0.02, salt, { d: 0.19, empty: true }); f.put({ round: 0.001 }, 0.02, 0.004, 0.03, 0.2, 0.006, 0.11, 0xf2ecda, { turn: 0.3 }); f.put({ round: 0.001 }, 0.04, 0.01, 0.02, 0.18, 0.005, 0.1, 0xd9e2e6, { turn: -0.2 });
       }
-      const cc = pick(FP.COATS, 13), c2 = pick(FP.COATS, 14), ra = stair ? (P ? P.a + 1.15 : 1.0) : 0.72, rw0 = stair ? w : livW;
-      const L = ["lo", "hi", "front"].indexOf(rw0) >= 0 ? [[rw0, ra], ["front", wc + (s > 0 ? 1 : -1) * 0.95], [OPP[rw0], 0.75]] : [[rw0, ra]];
-      for (const q of L) { if (!clearOf(r, q[0], q[1], 0.7) || q[0] !== "front" && stair && q[0] === OPP[w]) continue; coatRail(r, q[0], q[1], fy + 1.72, 0.66, 4, CL ? [{ col: cc }, { col: c2, peg: 2, long: CL === 2 }] : [{ col: cc, peg: 1 }]); shoePair(r, q[0], q[1] - 0.2, 0.2, 0x2a2420); shoePair(r, q[0], q[1] + 0.12, 0.2, CL ? 0x6a3a22 : 0x5a4a3a, { boots: CL < 2 }); if (CL) umbrella(r, q[0], q[1] + 0.42); break; }
-      if (!stair && r.d1 - r.d0 > 3.2) gallery(r, w, clamp(P ? P.a + 1.6 : 2.4, 1, r.d1 - 0.9), fy + 1.6, 1.5, 9);
+      const cc = pick(FP.COATS, 13), c2 = pick(FP.COATS, 14), ra = stair ? (P ? P.a + 1.15 : d0 + 1.0) : d0 + 0.72, rw0 = stair ? w : livW;
+      for (const q of [[rw0, ra], ["front", wc + (s > 0 ? 1 : -1) * 0.95], [OPP[rw0], d0 + 0.75]]) { if (!clearOf(r, q[0], q[1], 0.7) || q[0] !== "front" && stair && q[0] === OPP[w]) continue; coatRail(r, q[0], q[1], fy + 1.72, 0.66, 4, CL ? [{ col: cc }, { col: c2, peg: 2, long: CL === 2 }] : [{ col: cc, peg: 1 }]); hung(r, q[0], q[1], 0.7); shoePair(r, q[0], q[1] - 0.2, 0.2, 0x2a2420); shoePair(r, q[0], q[1] + 0.12, 0.2, CL ? 0x6a3a22 : 0x5a4a3a, { boots: CL < 2 }); if (CL) umbrella(r, q[0], q[1] + 0.42); break; }
+      if (!stair && r.d1 - d0 > 3.2) gallery(r, w, clamp(P ? P.a + 1.6 : d0 + 2.4, d0 + 1, r.d1 - 0.9), fy + 1.6, 1.5, 9);
       if (stair) warm(r, "front");
     };
     const umbrella = function (r, w, a) { const c = at(r, w, a, 0.18), p = F.P(c.d, c.t), f = FP.pen(B, p.x, p.z, 0); if (!free(r, { d0: c.d - 0.14, d1: c.d + 0.14, t0: c.t - 0.14, t1: c.t + 0.14 })) return; f.stand({ lathe: "pot", seg: 12 }, 0, 0, 0, 0.23, 0.48, 0.23, 0x5b7480); f.tube([[0.02, 0.05, 0], [0.05, 0.72, 0.01], [0.055, 0.82, 0.01], [0.02, 0.86, 0.01], [-0.005, 0.82, 0.01]], 0.011, 0x5a3a22, { seg: 6 }); f.put({ form: FK.pose(FK.shape({ cyl: 0.35, seg: 8 }, 0.075, 0.5, 0.075), 0, 0, -0.06) }, 0.03, 0.42, 0, 1, 1, 1, 0x23262e); };
@@ -656,7 +761,7 @@
     /* A FIRE on wall w about `a` (city/fitout_parts.js fireplace): its breast,
        what is on the mantel and over it. o.free: the caller has seen to its floor */
     const fireplace = function (r, w, a, o) {
-      o = o || {}; const f = wp(r, w), V = FP.fireplace(f, a, plan.tier, { wall: r._fin && r._fin.up === "fabric" ? paintOf(r) : paintOf(r), rect: loc(r), seed: salt, crown: T.crown ? TRIM : null, style: o.style, w: o.w });
+      o = o || {}; const f = wp(r, w), V = FP.fireplace(f, a, plan.tier, { wall: r._fin && r._fin.up === "fabric" ? paintOf(r) : paintOf(r), rect: loc(r), seed: salt, crown: CROWN ? TRIM : null, style: o.style, w: o.w });
       const g = f.at(a, V.deep + 0.1, 0, V.shelf), top = ceil - fy, hgt = Math.min(1.0, top - V.shelf - 0.45), q = wp(r, w).at(a, V.deep - 0.004);
       if (o.over) o.over(q.at(0, 0, 0, V.shelf + 0.1 + hgt / 2), hgt);      // (the caller's own picture, `hgt` the height there is for it)
       else if (CL === 2 ? coin(r, 61, 0.5) : coin(r, 61, 0.35)) FP.mirror(q, 0, V.shelf + 0.1 + hgt / 2, Math.min(1.25, hgt * 1.3), hgt, { frame: CL === 2 ? "gilt" : "wood" }); else FP.picture(q, 0, V.shelf + 0.12 + hgt / 2, Math.min(1.3, hgt * 1.35), hgt, { cell: pick(CL === 2 ? ["oak", "sea", "hills"] : ["hills", "sea", "peaks"], 62), frame: look.frame });
@@ -670,19 +775,18 @@
 
     // THE ENTRY of a narrow house: a mat, coats on their hooks and shoes under them, a slim console where there is wall for it
     const R_foyer = function (r) {
-      const dc = (r.d0 + r.d1) / 2, tc = (r.t0 + r.t1) / 2;
-      mat(Math.min(0.42, dc), clamp(0, r.t0 + 0.5, r.t1 - 0.5), 0.5, 0.9);
-      lightAt(r, dc, tc, { kind: CL === 2 ? "lantern" : "dome", drop: 0.3, r: 3.8, i: 0.6 });
-      const sideW = r.openSide ? OPP[r.openSide] : (plan.s > 0 ? "hi" : "lo"), cc = pick(FP.COATS, 13), c2 = pick(FP.COATS, 14), len = r.d1 - r.d0;
-      if (len >= 1.1) {
-        const a = clamp(0.7, r.d0 + 0.4, r.d1 - 0.4);
-        if (clearOf(r, sideW, a, 0.6)) { coatRail(r, sideW, a, fy + 1.72, 0.58, 3, CL ? [{ col: cc }, { col: c2, peg: 2 }] : [{ col: cc, peg: 1 }]); shoePair(r, sideW, a - 0.12, 0.2, 0x2a2420); shoePair(r, sideW, a + 0.14, 0.2, 0x6a3a22); }
-        if (len > 1.7) mirror(r, sideW, clamp(1.45, r.d0 + 0.4, r.d1 - 0.35), fy + 1.5, 0.5, 0.8);
-      }
-      if (!r.openSide && r.t1 - r.t0 >= 3.6) {
-        const P = put(r, OPP[sideW], clamp(0.7, r.d0 + 0.45, r.d1 - 0.45), 0.75, 0.3, 0, { gap: 0.02 });
-        if (P) { kit("credenza", P, { len: 0.75, h: 0.78, deep: 0.3, n: 2, style: "console", tone: TC }); TH.vase(pp(P, fy + 0.78), 0.1, 0, 0, salt); mirror(r, P.wall, P.a, fy + 1.5, 0.5, 0.75); }
-      }
+      if (MAN && (r.d1 - r.d0) * (r.t1 - r.t0) > 11) return grandHall(r);
+      const dc = (r.d0 + r.d1) / 2, tc = (r.t0 + r.t1) / 2, wide = r.t1 - r.t0, len = r.d1 - r.d0, near = clamp(0, r.t0 + 0.5, r.t1 - 0.5), cc = pick(FP.COATS, 13), c2 = pick(FP.COATS, 14);
+      mat(Math.min(r.d0 + 0.42, dc), near, 0.5, 0.9);
+      lightAt(r, dc, wide > 5 ? near : tc, { kind: CL === 2 ? "lantern" : "dome", drop: 0.3, r: 3.8, i: 0.6 });
+      const sideW = r.openSide ? OPP[r.openSide] : (plan.s > 0 ? "hi" : "lo"), sa = clamp(r.d0 + 0.7, r.d0 + 0.4, r.d1 - 0.4);
+      // the coats within an arm's reach of the door: on the wall one faces if the lobby is wide, else on its side
+      const by = wide >= 3.6 && !r.openSide ? [["back", near + 1.3], ["back", near - 1.3], ["back", near + 1.9], ["back", near - 1.9], [sideW, sa]] : len >= 1.1 ? [[sideW, sa]] : []; let hook = null;
+      for (const q of by) if (!hook && clearOf(r, q[0], q[1], 0.7)) { hook = q; coatRail(r, q[0], q[1], fy + 1.72, 0.58, 3, CL ? [{ col: cc }, { col: c2, peg: 2 }] : [{ col: cc, peg: 1 }]); hung(r, q[0], q[1], 0.7); shoePair(r, q[0], q[1] - 0.12, 0.2, 0x2a2420); shoePair(r, q[0], q[1] + 0.14, 0.2, 0x6a3a22); }
+      // and a narrow table under a glass
+      const T1 = wide >= 3.6 && !r.openSide ? [["back", near - 1.5], ["back", near + 1.5], ["back", near - 2.2], ["back", near + 2.2], [OPP[sideW], sa]] : []; let P = null;
+      for (const q of T1) if (!P && clearOf(r, q[0], q[1], 0.8)) { P = put(r, q[0], q[1], 0.75, q[0] === "back" ? 0.24 : 0.3, 0, { gap: 0.02 }); if (P) { kit("credenza", P, { len: 0.75, h: 0.78, deep: q[0] === "back" ? 0.24 : 0.3, n: 2, style: "console", tone: TC }); TH.vase(pp(P, fy + 0.78), 0.18, 0, 0, salt); TH.bowl(pp(P, fy + 0.78), -0.16, 0, 0, salt, { d: 0.16, empty: true }); mirror(r, P.wall, P.a, fy + 1.5, 0.5, 0.75); } }
+      if (!P && len > 1.7) mirror(r, sideW, clamp(r.d0 + 1.45, r.d0 + 0.4, r.d1 - 0.35), fy + 1.5, 0.5, 0.8);
     };
 
     // A larger room needs a second use. Reserve each group as one piece
@@ -1756,12 +1860,12 @@
     };
 
     // rooms a house of its own brings along (CBZ.houseRooms[type], frontier/estate_rooms.js), with everything this file draws by
-    const OWN = CBZ.houseRooms || {}, KITBAG = { B: B, F: F, FP: FP, plan: plan, k: k, fl: fl, fy: fy, ceil: ceil, T: T, look: look, tone: tone, shade: shade, hb: hb, rw: rw, at: at, put: put, free: free,
+    const OWN = CBZ.houseRooms || {}, KITBAG = { man: MAN, B: B, F: F, FP: FP, plan: plan, k: k, fl: fl, fy: fy, ceil: ceil, T: T, look: look, tone: tone, shade: shade, hb: hb, rw: rw, at: at, put: put, free: free,
       kit: kit, light: lightAt, rug: rug, art: art, bookcase: bookcase, fireplace: fireplace, tableSet: tableSet, winsOn: winsOn, wallOf: wallOf, loc: loc, H: H, salt: salt,
       wp: wp, fp: fp, pp: pp, face: face, TC: TC, TH: TH, CL: CL, mirror: mirror, floorLamp: floorLamp, plantAt: plantAt, hearth: hearth, onTable: onTable, onBoard: onBoard, layTable: layTable, clearOf: clearOf, OPP: OPP };
     let bedIdx = 0;
     for (const r of fl.rooms) {
-      prep(r);
+      prep(r); stairKeep(r);
       // the light switch, on the handle side of the room's first door (it works: city/household.js)
       { const q = r.doors[0], W = q && wallOf(r, q.wall); if (q) for (const e of [1, -1]) { const a = q.a + e * (q.w / 2 + 0.24); if (a < W.lo + 0.08 || a > W.hi - 0.08 || winsOn(r, q.wall).some(function (v) { return v.a1 > a - 0.1 && v.a0 < a + 0.1; })) continue; rw(r, q.wall, a, fy + 1.18, 0.026, 0.085, 0.13, 0.012, 0xf4f2ec); rw(r, q.wall, a, fy + 1.18, 0.035, 0.022, 0.045, 0.01, 0xd8d5cc); break; } }
       try {
@@ -1795,21 +1899,23 @@
     // ---- 5. THE STAIR'S JOINERY ---------------------------------------------------
     const S = plan.stair;
     if (S) {
-      const OAK = shade(look.wood, 1.12), PNT = 0xf1eee7;
+      const OAK = shade(look.wood, 1.12), RAIL = MAN && MAN.rail, DARK = MAN && MAN.trim != null ? MAN.trim : null, PNT = DARK != null ? DARK : 0xf1eee7;
       const tc = (S.lane[0] + S.lane[1]) / 2, lw = S.lane[1] - S.lane[0];
       const sg = S.open;                                   // the walk is on this side of the lane
-      const inner = S.inner - sg * 0.02, wallT = S.wall + sg * 0.012;
+      const hall = fl.rooms.filter(function (q) { return q.t0 < tc && q.t1 > tc && q.d0 < S.dT && q.d1 > S.dS; })[0];
+      const inner = S.inner - sg * 0.02, wallF = !hall ? S.wall : sg > 0 ? Math.max(S.wall, hall.t0) : Math.min(S.wall, hall.t1), wallT = wallF + sg * 0.012;      // (the lane may run on into the wall)
       const PM = { mat: "paint" }, bar = function (d0, ya, t0, d1, yb, t1, sv, sl, col, o) { const p = F.P(d0, t0), q = F.P(d1, t1); B.beam(p.x, ya, p.z, q.x, yb, q.z, sv, sl, col, o || PM); };
       const FREE = { free: true, faces: 63, mat: "paint" }, FG = { free: true, mat: "grain" };
       const sp = FP.penAt(B, F, 0, 0, 0, 1, 1, 0);          // the stair's own pen: +x up the flight (d), +z along t
       // a turned newel under a cap and a ball (a square one with a flat cap in a poor house); y from the floor
       const newel = function (d, y, h) {
-        const Y = y - fy; if (CL === 0) { sp(d, Y + h / 2, inner, 0.09, h, 0.09, PNT, FREE); sp.put({ round: 0.008 }, d, Y + h + 0.012, inner, 0.12, 0.028, 0.12, OAK, FG); return; }
+        const Y = y - fy; if (RAIL) { sp(d, Y + h / 2, inner, RAIL === "rod" ? 0.045 : 0.1, h, RAIL === "rod" ? 0.045 : 0.1, RAIL === "rod" ? METAL : PNT, FREE); if (RAIL === "slat") sp.put({ round: 0.006 }, d, Y + h + 0.01, inner, 0.13, 0.025, 0.13, PNT, FREE); return; }
+        if (CL === 0) { sp(d, Y + h / 2, inner, 0.09, h, 0.09, PNT, FREE); sp.put({ round: 0.008 }, d, Y + h + 0.012, inner, 0.12, 0.028, 0.12, OAK, FG); return; }
         sp.put({ round: 0.005 }, d, Y + 0.16, inner, 0.105, 0.32, 0.105, CL === 2 ? OAK : PNT, CL === 2 ? FG : FREE); sp.put({ lathe: "post", seg: CBZ.forms.low ? 8 : 14 }, d, Y + 0.32 + (h - 0.54) / 2, inner, 0.1, h - 0.54, 0.1, CL === 2 ? OAK : PNT, CL === 2 ? FG : FREE);
         sp.put({ round: 0.005 }, d, Y + h - 0.11, inner, 0.105, 0.22, 0.105, CL === 2 ? OAK : PNT, CL === 2 ? FG : FREE); sp.put({ round: 0.01 }, d, Y + h + 0.012, inner, 0.135, 0.026, 0.135, OAK, FG); sp.put({ lathe: "acorn", seg: CBZ.forms.low ? 8 : 14 }, d, Y + h + 0.083, inner, 0.096, 0.118, 0.096, OAK, FG);
       };
       // one baluster, foot on y
-      const balus = function (d, y, t, h) { const Y = y - fy; if (CL === 0) sp(d, Y + h / 2, t, 0.026, h, 0.026, PNT, FREE); else sp.put({ lathe: "balus", seg: CBZ.forms.low ? 5 : 6 }, d, Y + h / 2, t, CL === 2 ? 0.052 : 0.044, h, CL === 2 ? 0.052 : 0.044, PNT, FREE); };
+      const balus = function (d, y, t, h) { const Y = y - fy; if (RAIL === "rod") sp.post(d, Y + h / 2, t, 0.014, h, METAL, { free: true, seg: 5 }); else if (RAIL) sp(d, Y + h / 2, t, 0.03, h, 0.045, PNT, FREE); else if (CL === 0) sp(d, Y + h / 2, t, 0.026, h, 0.026, PNT, FREE); else sp.put({ lathe: "balus", seg: CBZ.forms.low ? 5 : 6 }, d, Y + h / 2, t, CL === 2 ? 0.052 : 0.044, h, CL === 2 ? 0.052 : 0.044, PNT, FREE); };
       // a handrail through points [d, y, t], round and in the hand
       const hand = function (L) { const G = CBZ.forms.tube(null, L.map(function (q) { return [q[0], q[1] - fy, q[2]]; }), 0.031, { seg: CBZ.forms.low ? 6 : 9 }); sp.form(G, 0, 0, 0, OAK, FG); };
       for (const ft of S.flights) {
@@ -1825,9 +1931,15 @@
           // balusters: two to a tread (one in a poor house)
           for (let j = 1; j < S.n; j++) for (const q of CL ? [0.27, 0.77] : [0.5]) { const dc = S.dS + (j - 1 + q) * S.g, y = yN(dc) + 0.06, h = yN(dc) + 0.875 - y; balus(dc, y, inner, h); }
           // a runner up the middle, held by a rod at each riser
-          if (CL) { const cw = lw * 0.62, cc = FP.mixHex(look.second, 0x2a2624, 0.12); for (let j = 1; j < S.n; j++) { const top = ft.y0 + j * ft.rise - fy, d0 = S.dS + (j - 1) * S.g; sp(d0 + S.g / 2 - 0.006, top + 0.009, tc, S.g + 0.036, 0.01, cw, cc, { mat: "rug", free: true, faces: CBZ.forms.low ? 6 : 63 }); sp(d0 - 0.029, top - ft.rise / 2 + 0.004, tc, 0.01, ft.rise + 0.006, cw, cc, { mat: "rug", free: true, faces: CBZ.forms.low ? 2 : 63 }); if (CL === 2) sp.put({ form: CBZ.forms.pose(CBZ.forms.shape({ cyl: 1, seg: 6 }, 0.012, cw + 0.06, 0.012), Math.PI / 2, 0, 0) }, d0 - 0.036, top - ft.rise + 0.02, tc, 1, 1, 1, 0xb8924a, { free: true }); } }
+          if (CL && !(MAN && MAN.bare)) { const cw = lw * 0.62, cc = FP.mixHex(look.second, 0x2a2624, 0.12); for (let j = 1; j < S.n; j++) { const top = ft.y0 + j * ft.rise - fy, d0 = S.dS + (j - 1) * S.g; sp(d0 + S.g / 2 - 0.006, top + 0.009, tc, S.g + 0.036, 0.01, cw, cc, { mat: "rug", free: true, faces: CBZ.forms.low ? 6 : 63 }); sp(d0 - 0.029, top - ft.rise / 2 + 0.004, tc, 0.01, ft.rise + 0.006, cw, cc, { mat: "rug", free: true, faces: CBZ.forms.low ? 2 : 63 }); if (CL === 2) sp.put({ form: CBZ.forms.pose(CBZ.forms.shape({ cyl: 1, seg: 6 }, 0.012, cw + 0.06, 0.012), Math.PI / 2, 0, 0) }, d0 - 0.036, top - ft.rise + 0.02, tc, 1, 1, 1, 0xb8924a, { free: true }); } }
           // the pictures climb with it
-          for (let i = 0; i < 4; i++) { const d = S.dS + (S.dT - S.dS) * (0.16 + i * 0.22), y = yN(d) + 1.42; if (y + 0.35 > ft.y1 + (k + 1 < plan.st ? 0.9 : -0.3) || winsOn({ t0: S.lane[0], t1: S.lane[1] }, sg > 0 ? "lo" : "hi", true).some(function (q) { return q.a1 > d - 0.35 && q.a0 < d + 0.35; })) continue; const q = FP.penAt(B, F, 0, S.wall + sg * 0.013, 0, sg, 1, 0), h = [0.5, 0.36, 0.46, 0.34][i], w = [0.38, 0.46, 0.34, 0.44][i]; FP.picture(q, d, y - fy, w, h, { cell: pick(PICS[CL], 50 + i), frame: i % 2 && look.frame !== "gilt" ? "wood" : look.frame, mount: true }); }
+          const sw = sg > 0 ? "lo" : "hi", open = [];      // (what breaks that wall: windows if it is the house's own, doors)
+          if (!hall || hall.ext[sw]) winsOn({ t0: S.lane[0], t1: S.lane[1] }, sw, true).forEach(function (q) { open.push([q.a0, q.a1]); }); if (hall) hall.doors.forEach(function (q) { if (q.wall === sw) open.push([q.a - q.w / 2, q.a + q.w / 2]); });
+          for (let i = 0; i < 4; i++) {
+            const d = S.dS + (S.dT - S.dS) * (0.16 + i * 0.22), h = MAN ? [0.78, 0.6, 0.78, 0.6][i] : [0.5, 0.36, 0.46, 0.34][i], w = MAN ? [0.6, 0.76, 0.6, 0.76][i] : [0.38, 0.46, 0.34, 0.44][i], y = yN(d) + 1.42 + (MAN ? 0.1 : 0);
+            if (y + h / 2 > ceil - 0.08 && (y - h / 2 < ft.y1 + 0.1 || k + 1 >= plan.st) || y - h / 2 > ft.y1 + 0.7 || open.some(function (q) { return q[1] > d - w / 2 - 0.1 && q[0] < d + w / 2 + 0.1; })) continue;
+            FP.picture(FP.penAt(B, F, 0, wallF + sg * 0.013, 0, sg, 1, 0, true), d, y - fy, w, h, { cell: pick(ART, 50 + i), frame: i % 2 && look.frame !== "gilt" ? "wood" : look.frame, mount: true });
+          }
           if (k === 0) {
             // under the flight: panelled in, a cupboard door in its high end
             const under = function (d) { return yN(d) - 0.31; };
