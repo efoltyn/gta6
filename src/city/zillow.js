@@ -517,11 +517,12 @@
   /* ---- WHAT IS ON THE MARKET TODAY -------------------------------------------
      Any house can be bought by asking (the agent, the phone). A few are UP FOR
      SALE: those have the agency's board on the lawn (city/plots.js) and their
-     picture in its window (city/realtor_office.js). The named homes and the
-     mansions always are; in a town about one house in six, none next door to
-     another. A suburb deals its own (city/house_metro.js). The mark is
+     picture in its window (city/realtor_office.js). A home that is the only one
+     of its name always is, the mansions among them; of a street of the same
+     villas about one in three, in a town about one house in six, none next door
+     to another. A suburb deals its own (city/house_metro.js). The mark is
      lot.forSale either way. */
-  const SALE_SHARE = 0.16, SALE_GAP = 42;
+  const SALE_SHARE = 0.16, STREET_SHARE = 0.3, SALE_GAP = 42;
   // a dwelling with its own front door and a lawn or a stoop to stand a board
   // on: not a block of flats, a hotel, or the beds of a post or a works
   function yardHome(lot) {
@@ -534,18 +535,17 @@
   }
   function openMarket(listings) {
     const H01 = CBZ.hash01; if (typeof H01 !== "function") return;
-    const towns = new Map();
+    const towns = new Map(), streets = new Map();
     for (const rec of listings) {
       const lot = rec.lot;
       if (rec.category !== "residence" || !rec.marketable || lot.private || lot.metroHome || !yardHome(lot)) continue;
-      if (rec.homeListed || lot.outskirtsId) { lot.forSale = true; continue; }
-      const t = String(lot.town || lot.district || ""), l = towns.get(t);
-      if (l) l.push(rec); else towns.set(t, [rec]);
+      const named = rec.homeListed || lot.outskirtsId, m = named ? streets : towns, t = named ? rec.name : String(lot.town || lot.district || ""), l = m.get(t);
+      if (l) l.push(rec); else m.set(t, [rec]);
     }
-    for (const l of towns.values()) {
+    for (const m of [streets, towns]) for (const l of m.values()) {
       const roll = function (r) { return H01(r.lot.cx, r.lot.cz, 0x5a1e); };
       l.sort(function (a, b) { return roll(a) - roll(b); });
-      const want = Math.max(1, Math.round(l.length * SALE_SHARE)), up = [];
+      const want = Math.max(1, Math.round(l.length * (m === streets ? STREET_SHARE : SALE_SHARE))), up = [];
       for (const r of l) {
         if (up.length >= want) break;
         if (up.some(function (q) { return Math.hypot(q.lot.cx - r.lot.cx, q.lot.cz - r.lot.cz) < SALE_GAP; })) continue;
