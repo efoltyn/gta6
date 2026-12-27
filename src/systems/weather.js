@@ -1065,7 +1065,8 @@
     // source is identical for every material, so without a key that carries
     // the PREVIOUS hook, a plain material would silently reuse the compiled
     // program of one that had also been fog-scaled or day-tinted.
-    const prevSrc = prev ? String(prev) : "none";
+    // (and the name it had: two hooks can be one source text. In the first rain the country's ground took the asphalt's program)
+    const prevSrc = prev ? String(prev) : "none", had = Object.prototype.hasOwnProperty.call(mat, "customProgramCacheKey") ? mat.customProgramCacheKey : null;
     mat.onBeforeCompile = function (sh) {
       if (prev) prev.call(this, sh);
       let vs = sh.vertexShader;
@@ -1104,7 +1105,7 @@
         "float cbzCn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(cbzCh(i), cbzCh(i + vec2(1.0, 0.0)), f.x), mix(cbzCh(i + vec2(0.0, 1.0)), cbzCh(i + vec2(1.0, 1.0)), f.x), f.y); }\n" +
         fs.replace(anchor, COAT_FS + anchor);
     };
-    mat.customProgramCacheKey = function () { return "cbzCoat|" + prevSrc; };
+    mat.customProgramCacheKey = function () { return "cbzCoat|" + (had ? had.call(mat) + "|" : "") + prevSrc; };
     mat.needsUpdate = true;
     mat.userData = mat.userData || {};
     mat.userData._cbzCoat = 1;
