@@ -106,9 +106,9 @@
       }
       for (let i = 0; i < 150; i++) { g.fillStyle = "rgba(0,0,0," + (0.16 + r() * 0.24) + ")"; g.fillRect(r() * w, r() * h, 3 + r() * 11, 0.8); }     // pores
     } },
-    stipple: { w: 64, h: 64, per: [0.075, 0.075], draw: function (g, w, h, r) {
-      g.fillStyle = "#cfcfcf"; g.fillRect(0, 0, w, h);
-      for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const X = x * 4 + (y % 2) * 2 + r() * 1.4, Y = y * 4 + r() * 1.4; g.fillStyle = "rgba(255,255,255,0.75)"; g.fillRect(X, Y, 1.7, 1.7); g.fillStyle = "rgba(0,0,0,0.42)"; g.fillRect(X + 1, Y + 1.6, 1.9, 1.3); }
+    stipple: { w: 64, h: 64, per: [0.064, 0.064], draw: function (g, w, h, r) {
+      g.fillStyle = "#d2d2d2"; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 520; i++) { const X = Math.floor(r() * w), Y = Math.floor(r() * h); g.fillStyle = "rgba(255,255,255,0.36)"; g.fillRect(X, Y, 1, 1); g.fillStyle = "rgba(0,0,0,0.17)"; g.fillRect((X + 1) % w, (Y + 1) % h, 2, 1); }
     } },
     checker: { w: 64, h: 64, per: [0.052, 0.052], draw: function (g, w, h) {
       g.fillStyle = "#e6e6e6"; g.fillRect(0, 0, w, h); g.lineWidth = 3.2; g.strokeStyle = "rgba(0,0,0,0.62)";
@@ -155,10 +155,10 @@
     rubber: [0x17181a, 0, 0, 0, "stipple"],             // butt pads, grip panels
     checkered: [0x1c1d1f, 0, 0, 0, "checker"],          // a moulded grip panel, cut in diamonds
     edge: [0x8d969f, 48, 0x6a7078],                     // worn steel on high edges
-    akWood: [0xa1521f, 14, 0x3a2010, 0, "grain"],       // Soviet laminate, reddish lacquer
+    akWood: [0x9c4719, 16, 0x3e2010, 0, "grain"],       // Soviet laminate, reddish lacquer
     walnut: [0x74482a, 14, 0x2c1a0c, 0, "grain"],       // shotgun walnut
     odStock: [0x565b46, 0, 0, 0, "stipple"],            // M24 synthetic, olive drab
-    stainless: [0xa9afb5, 60, 0x9a9fa6, 0, "brushed"],  // Desert Eagle brushed stainless
+    stainless: [0x90969c, 60, 0x9a9fa6, 0, "brushed"],  // Desert Eagle brushed stainless
     forged: [0x4a5057, 20, 0x3c434a, 0, "scale"],       // tool heads, spines: hammered and left dark
     honed: [0xc3cad1, 80, 0xbfc8d0, 0, "brushed"],      // a ground edge, a polished blade
     hickory: [0xa67843, 8, 0x2a2014, 0, "grain"],       // tool handles
@@ -173,7 +173,7 @@
     redDot: [0xff2a1e, 0, 0, 0xff2a1e],    // reflex dot / emitter
     lens: [0x1d2a33, 80, 0x8fb4cc],        // dark coated glass
     royalBlue: [0x131c30, 70, 0x6f86b8],   // Colt Royal Blue (Python)
-    walnutCheck: [0x2e1b0e, 0, 0, 0],      // cut checkering between the diamonds
+    walnutCheck: [0x2e1b0e, 0, 0, 0, "checker"],      // cut checkering between the diamonds
     redInsert: [0xd01e14, 0, 0, 0x3a0604], // red ramp-sight insert
     caseBrass: [0xc99a3e, 40, 0x7a5a20],   // cartridge case heads
     mglTan: [0x7a6d4e, 0, 0, 0],           // MGL flat dark earth polymer
@@ -204,13 +204,14 @@
   /* EVERY FACE'S PRINT, in model units: u runs along the gun (or up a part
      that stands), v across. Reads a cut profile's faces off their normals and
      a turned part's off its angle. */
-  function flatUV(g) {
+  function flatUV(g, up) {
     const P = g.attributes.position, N = g.attributes.normal, uv = new Float32Array(P.count * 2);
     for (let t = 0; t < P.count; t += 3) {
       let nx = 0, ny = 0, nz = 0; for (let k = 0; k < 3; k++) { nx += N.getX(t + k); ny += N.getY(t + k); nz += N.getZ(t + k); }
       nx = Math.abs(nx); ny = Math.abs(ny); nz = Math.abs(nz);
       for (let k = 0; k < 3; k++) { const i = t + k; uv[i * 2] = nz > nx && nz > ny ? P.getX(i) : -P.getZ(i); uv[i * 2 + 1] = nx >= ny || nz > ny ? P.getY(i) : P.getX(i); }
     }
+    if (up) for (let i = 0; i < uv.length; i += 2) { const u = uv[i]; uv[i] = uv[i + 1]; uv[i + 1] = u; }
     g.setAttribute("uv", new g.attributes.position.constructor(uv, 2));
   }
   function roundUV(g, r, along) {
@@ -252,27 +253,40 @@
      units, forward = -z (toward the muzzle). `shapes` may hold several
      outlines (serration ribs), `holes` cuts windows (trigger guards). axis
      "z" instead extrudes a FRONT profile ([x, y]) along the barrel. o.warp(v)
-     moves each finished corner (model space): a wedge, a taper. */
+     moves each finished corner (model space): a wedge, a taper.
+     o.plus: more cut plates in the same mesh, [[outline(s), width, bevel, x],
+     ...] (ribs pressed into a magazine). o.upright: the print runs up the
+     part instead of along it (a grip's grain). */
   function prof(ctx, parent, key, outlines, width, material, o) {
     o = o || {};
     const THREE = ctx.THREE, bevel = o.bevel == null ? 0.004 : o.bevel;
     const geo = cachedGeo("prof:" + key, function () {
       const list = Array.isArray(outlines[0][0]) ? outlines : [outlines];
-      const shapes = list.map(function (pts, i) {
-        const s = pathOf(THREE, THREE.Shape, pts);
-        if (i === 0 && o.holes) o.holes.forEach(function (h) { s.holes.push(pathOf(THREE, THREE.Path, h)); });
-        return s;
-      });
-      const depth = Math.max(0.001, width - 2 * bevel);
-      const g = new THREE.ExtrudeGeometry(shapes, {
-        depth: depth, steps: 1, bevelEnabled: bevel > 0,
-        bevelThickness: bevel, bevelSize: bevel, bevelSegments: 1, curveSegments: 4,
-      });
-      g.translate(0, 0, -depth / 2);
+      const plate = function (list, width, bevel, holes, x) {
+        const shapes = list.map(function (pts, i) {
+          const s = pathOf(THREE, THREE.Shape, pts);
+          if (i === 0 && holes) holes.forEach(function (h) { s.holes.push(pathOf(THREE, THREE.Path, h)); });
+          return s;
+        });
+        const depth = Math.max(0.001, width - 2 * bevel);
+        const e = new THREE.ExtrudeGeometry(shapes, {
+          depth: depth, steps: 1, bevelEnabled: bevel > 0,
+          bevelThickness: bevel, bevelSize: bevel, bevelSegments: 1, curveSegments: 4,
+        });
+        e.translate(0, 0, -depth / 2 + (x || 0));
+        return e;
+      };
+      let g = plate(list, width, bevel, o.holes, 0);
+      if (o.plus) {
+        const all = [g].concat(o.plus.map(function (q) { return plate(Array.isArray(q[0][0][0]) ? q[0] : [q[0]], q[1], q[2] || 0, null, q[3]); }));
+        const P = new Float32Array(all.reduce(function (n, e) { return n + e.attributes.position.array.length; }, 0)); let at = 0;
+        for (const e of all) { P.set(e.attributes.position.array, at); at += e.attributes.position.array.length; e.dispose(); }
+        g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(P, 3));
+      }
       if (o.axis !== "z") g.rotateY(Math.PI / 2);   // shape x → -z (forward), extrusion → x
       else g.rotateY(Math.PI);                      // front profile: extrude toward the muzzle
       if (o.warp) { const P = g.attributes.position, v = new THREE.Vector3(); for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i); o.warp(v); P.setXYZ(i, v.x, v.y, v.z); } }
-      softNormals(g); flatUV(g);
+      softNormals(g); flatUV(g, o.upright);
       // the exact shape rides the geometry: a first-person thumb closes on
       // the drawn frame, not on its bounding box (fphands.solidsOf)
       g.userData.profile = { list: list, holes: o.holes || null, width: width, bevel: bevel, axis: o.axis === "z" ? "z" : "x" };
@@ -674,6 +688,34 @@
   }
   GA.bake = bake;
 
+  /* Shapes the guns share. trigger: a curved blade whose FRONT face sits at
+     forward fFace, height y. gripCentre: the firing hand's centre, `t` down a
+     K.grip outline's axis, mid-depth. panel: the field of a grip outline from
+     step i0 to i1 down it, u0..u1 from front strap to back. strips: bands that
+     follow a magazine, `us` [[u0, u1], ...] across it, between its two edges. */
+  function triggerBlade(fFace, y, top) {
+    return [[fFace - 0.009, top], [fFace - 0.001, top], [fFace, y + 0.010], [fFace + 0.001, y],
+      [fFace + 0.004, y - 0.012], [fFace + 0.010, y - 0.020], [fFace + 0.006, y - 0.023],
+      [fFace - 0.004, y - 0.013], [fFace - 0.008, y], [fFace - 0.010, y + 0.012]];
+  }
+  function gripCentre(ff, fy, depth, rake, t) {
+    const s = Math.sin(rake), c = Math.cos(rake);
+    return [0, fy + s * depth / 2 - c * t, -(ff - c * depth / 2 - s * t)];
+  }
+  const mixPt = function (a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; };
+  function strips(front, back, us, i0, i1) {
+    return us.map(function (u) {
+      const a = [], b = []; for (let i = i0; i <= i1; i++) { a.push(mixPt(front[i], back[i], u[0])); b.push(mixPt(front[i], back[i], u[1])); }
+      return a.concat(b.reverse());
+    });
+  }
+  function panelOf(gp, i0, i1, u0, u1) {
+    const n = gp.length / 2, F = gp.slice(0, n), B = gp.slice(n).reverse(), c = 0.10, o = strips(F, B, [[u0, u1]], i0, i1)[0], m = o.length / 2;
+    // its four corners clipped
+    const cut = function (i, j) { return mixPt(o[i], o[j], c); }, last = o.length - 1;
+    return [cut(0, last), cut(0, 1)].concat(o.slice(1, m - 1), [cut(m - 1, m - 2), cut(m - 1, m), cut(m, m - 1), cut(m, m + 1)], o.slice(m + 1, last), [cut(last, last - 1), cut(last, 0)]);
+  }
+
   CBZ.gunKit = function (ctx) {
     return {
       // stamps the anchors (the builder's last call), then bakes a no-hand /
@@ -701,6 +743,10 @@
       grip: gripOutline,
       rail: railOutline,
       ribs: ribbedRing,
+      trigger: triggerBlade,
+      gripCentre: gripCentre,
+      strips: strips,
+      panel: panelOf,
     };
   };
 
@@ -764,7 +810,7 @@
       holes: [[[0.214, -0.038], [0.222, -0.088], [0.120, -0.088], [0.104, -0.040]]] });
     box(g, 0.050, 0.006, 0.110, mat.black, 0, -0.034, -0.320);          // rail slot shadow
     // trigger blade with its safety tongue
-    box(g, 0.012, 0.050, 0.012, mat.black, 0, -0.062, -0.124, -0.28);
+    K.prof(g, "g17.trigger", K.trigger(0.130, -0.064, -0.034), 0.014, mat.black, { bevel: 0.0014, plus: K.fine ? [[K.trigger(0.1322, -0.064, -0.046), 0.005]] : null });
 
     // GRIP: 22-degree rake, finger grooves on the front strap, beavertail
     const R = 22 * Math.PI / 180, dx = -Math.sin(R), dy = -Math.cos(R), nx = Math.cos(R), ny = -Math.sin(R);
@@ -783,6 +829,23 @@
     }
     K.prof(g, "g17.grip", [[-0.040, -0.014], [-0.022, -0.002], [0.080, -0.006]]
       .concat(front).concat(back.reverse()).concat([[-0.046, -0.028]]), 0.068, poly, { bevel: 0.005 });
+    if (K.fine) {
+      const dull = K.fin("parker");
+      // the grip's moulded checkering; on the left the slide stop and the magazine catch;
+      // the takedown catch and three pins through the frame; the plate closing the slide's back
+      K.prof(g, "g17.panel", K.panel(front.concat(back), 1, 5, 0.12, 0.84), 0.0692, K.fin("checkered"), { bevel: 0.0008 });
+      K.prof(g, "g17.stop", [[0.140, -0.004], [0.226, -0.004], [0.233, -0.010], [0.226, -0.016], [0.172, -0.016], [0.160, -0.020], [0.140, -0.016]], 0.0060, dull, { bevel: 0.0012, x: -0.0290,
+        plus: [[[[0.146, -0.0055], [0.150, -0.0055], [0.150, -0.0145], [0.146, -0.0145]], 0.0068], [[[0.154, -0.0055], [0.158, -0.0055], [0.158, -0.0145], [0.154, -0.0145]], 0.0068]] });
+      K.prof(g, "g17.catch", [[0.066, -0.066], [0.084, -0.060], [0.081, -0.046], [0.064, -0.050]], 0.0064, mat.black, { bevel: 0.0012, x: -0.0350 });
+      K.prof(g, "g17.takedown", [[0.256, -0.003], [0.276, -0.003], [0.276, -0.013], [0.256, -0.013]], 0.0580, dull, { bevel: 0.0010 });
+      K.heads(g, "g17", [[0.034, -0.030, 0.0050, 0.0340], [0.118, -0.018, 0.0050, 0.0270], [0.240, -0.018, 0.0050, 0.0270]], dull);
+      K.tag(box(g, 0.042, 0.046, 0.002, poly, 0, 0.032, 0.0092), "part_slide");
+      // the barrel's hood filling the port, its crown in the slide's nose, the recoil spring's guide under it
+      K.tag(K.prof(g, "g17.hood", [[0.134, 0.050], [0.206, 0.050], [0.206, 0.0705], [0.140, 0.0705], [0.134, 0.0660]], 0.0235, K.fin("edge"), { bevel: 0.0012, x: 0.0132 }), "part_slide");
+      K.tag(K.tube(g, 0.0168, 0.0168, 0.006, 16, K.fin("edge"), 0, 0.036, -0.4185), "part_slide");
+      K.tube(g, 0.0070, 0.0070, 0.006, 10, dull, 0, 0.0140, -0.4175);
+      box(g, 0.0546, 0.010, 0.012, mat.black, 0, -0.026, -0.352);        // the rail's cross slot
+    }
     // magazine baseplate, square to the grip
     const bx = (front[6][0] + back[0][0]) / 2, by = (front[6][1] + back[0][1]) / 2;
     K.tag(box(g, 0.072, 0.016, 0.118, mat.black, 0, by - 0.004, -bx + 0.004, -R), "part_mag");

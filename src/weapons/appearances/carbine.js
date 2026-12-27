@@ -37,17 +37,6 @@
     }
     return ctx.mat[key];
   }
-  // a curved trigger blade whose FRONT face sits at forward fFace, height y
-  function triggerBlade(fFace, y, top) {
-    return [[fFace - 0.009, top], [fFace - 0.001, top], [fFace, y + 0.010], [fFace + 0.001, y],
-      [fFace + 0.004, y - 0.012], [fFace + 0.010, y - 0.020], [fFace + 0.006, y - 0.023],
-      [fFace - 0.004, y - 0.013], [fFace - 0.008, y], [fFace - 0.010, y + 0.012]];
-  }
-  // the firing hand's centre, `t` down the kit grip outline's axis, mid-depth
-  function gripCentre(ff, fy, depth, rake, t) {
-    const s = Math.sin(rake), c = Math.cos(rake);
-    return [0, fy + s * depth / 2 - c * t, -(ff - c * depth / 2 - s * t)];
-  }
 
   CBZ.weaponAppearance.carbine = function (ctx) {
     const { THREE, box, cyl, mat } = ctx;
@@ -79,7 +68,7 @@
       [-0.030, -0.052], [-0.072, -0.018],
     ], 0.058, parker, { bevel: 0.004,
       holes: [[[0.192, -0.030], [0.192, -0.092], [0.094, -0.092], [0.084, -0.064], [0.100, -0.030]]] });
-    K.prof(g, "m4.trig", triggerBlade(0.134, -0.060, -0.024), 0.010, mat.black, { bevel: 0.001 });
+    K.prof(g, "m4.trig", K.trigger(0.134, -0.060, -0.024), 0.010, mat.black, { bevel: 0.001 });
     cyl(g, 0.008, 0.062, blued, 0, -0.030, -0.214, 0, 0, Math.PI / 2);  // mag release / pin
     // A2 pistol grip with its finger nub
     const R = 25 * Math.PI / 180;
@@ -93,7 +82,8 @@
       mf.push([0.340 + sweep, y]);
       mb.push([0.224 + sweep * 1.15, y]);
     }
-    K.tag(K.prof(g, "m4.mag", mf.concat(mb.reverse()), 0.046, mat.dark, { bevel: 0.003 }), "part_mag");
+    const ribbed = K.fine ? [[K.strips(mf, mb, [[0.10, 0.17], [0.34, 0.41], [0.60, 0.67], [0.84, 0.91]], 2, 5), 0.0488, 0.0010]] : null;
+    K.tag(K.prof(g, "m4.mag", mf.concat(mb.reverse()), 0.046, mat.dark, { bevel: 0.003, plus: ribbed }), "part_mag");
     K.tag(K.prof(g, "m4.floor", [[0.250, -0.314], [0.376, -0.312], [0.382, -0.322], [0.374, -0.334], [0.256, -0.336], [0.246, -0.326]],
       0.054, mat.black, { bevel: 0.003 }), "part_mag");
 
@@ -178,6 +168,20 @@
     K.prof(g, "m4.padx", [[-0.324 - SX, 0.082], [-0.344 - SX, 0.080], [-0.348 - SX, 0.070], [-0.348 - SX, -0.094], [-0.344 - SX, -0.104], [-0.324 - SX, -0.100]],
       0.062, K.fin("rubber"), { bevel: 0.003 });
 
+    if (K.fine) {
+      // the pins that hold upper to lower and carry the action; left: selector and bolt catch; the fence
+      // round the magazine catch; the grip's checkering; the castle nut; the stock's ribs and its slot
+      K.heads(g, "m4", [[0.330, -0.010, 0.0064, 0.0290], [-0.044, -0.010, 0.0064, 0.0290], [0.112, -0.014, 0.0046, 0.0290], [0.164, -0.006, 0.0046, 0.0290]], blued);
+      K.prof(g, "m4.selector", [[0.026, -0.028], [0.036, -0.036], [0.048, -0.030], [0.092, -0.022], [0.092, -0.014], [0.050, -0.012], [0.036, -0.012], [0.026, -0.018]], 0.0060, mat.black, { bevel: 0.0014, x: -0.0315 });
+      K.prof(g, "m4.catch", [[0.218, 0.002], [0.250, 0.002], [0.250, -0.014], [0.240, -0.020], [0.238, -0.044], [0.226, -0.044], [0.224, -0.018], [0.218, -0.012]], 0.0060, mat.black, { bevel: 0.0014, x: -0.0315 });
+      K.prof(g, "m4.fence", [[0.196, -0.012], [0.236, -0.012], [0.250, -0.024], [0.250, -0.050], [0.244, -0.050], [0.242, -0.028], [0.232, -0.018], [0.196, -0.018]], 0.0050, parker, { bevel: 0.0012, x: 0.0305 });
+      K.prof(g, "m4.panel", K.panel(K.grip(0.074, -0.050, 0.074, 0.170, R, { swellF: 0.010, swellB: 0.004 }), 1, 7, 0.16, 0.84), 0.0532, K.fin("checkered"), { bevel: 0.0008 });
+      K.prof(g, "m4.nut", K.ribs(0.0310, 0.0270, 10), 0.014, parker, { axis: "z", bevel: 0.0012, y: BORE + 0.004, z: 0.0850 });
+      K.prof(g, "m4.stockRibs", [0.062, 0.040, 0.018].map(function (y, i) { const a = -0.146 - i * 0.012 - SX; return [[a, y + 0.0040], [-0.314 - SX, y + 0.0040], [-0.314 - SX, y - 0.0040], [a, y - 0.0040]]; }), 0.0600, poly, { bevel: 0.0014 });
+      K.prof(g, "m4.stockSlot", [[-0.236 - SX, -0.008], [-0.304 - SX, -0.008], [-0.304 - SX, -0.068]], 0.0588, mat.black, { bevel: 0 });
+      // the bolt behind the half-open door, and the barrel nut's flash at the handguard's foot
+      K.prof(g, "m4.bolt", [[0.100, 0.0585], [0.190, 0.0585], [0.190, 0.0665], [0.100, 0.0665]], 0.0040, K.fin("edge"), { bevel: 0.0008, x: 0.0300 });
+    }
     // the firing hand on the A2 grip
     K.hand(g, { at: [-0.040, -0.036], rake: R, gripW: 0.052, gripD: 0.074, trigger: [-0.060, -0.126] });
 
@@ -195,7 +199,7 @@
     // THE ANCHORS (contract: sidearm.js); sight/lens/optic from the holo
     K.anchors(g, {
       k: 1.8,
-      grip: { pos: gripCentre(0.074, -0.050, 0.074, R, 0.075), rake: R },
+      grip: { pos: K.gripCentre(0.074, -0.050, 0.074, R, 0.075), rake: R },
       trigger: [0, -0.060, -0.135],
       support: { pos: [0, BORE, -0.580], kind: "guard", len: 0.32 },
       mag: { pos: [0, -0.170, -0.290], well: [0, -0.030, -0.282] },
