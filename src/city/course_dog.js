@@ -288,8 +288,8 @@
 
   // whoever has nowhere else to be of a Tuesday night
   function looks(CG) {
-    const L2 = [], TOP2 = [0x4a4f57, 0x6a5a48, 0x2d3a4a, 0x5f3a34, 0x8a8f8c, 0x3f4f3f, 0x9a8a70, 0x232528, 0x7a2f2c], BOT = [0x2f3a4c, 0x4a5058, 0x232528, 0x6a624f], SK = [0xf0c9a4, 0xc68642, 0x8d5524, 0xe0ac69], HR = [0x2a1d16, 0x4a2f1c, 0x9a9a98, 0xc9c4ba, 0x8a6236];
-    for (let i = 0; i < 22; i++) { const f = hash(i, 60) < 0.25, hat = !f && hash(i, 66) < 0.3, pick = (A, s) => A[(hash(i, s) * A.length) | 0]; L2.push({ id: CG.look({ civilian: true, hatted: hat, build: f ? "f" : "m", skin: pick(SK, 62), shirt: pick(TOP2, 61), pants: pick(BOT, 63), hair: pick(HR, 64), shoes: 0x2a2622, sleeve: hash(i, 65) < 0.75 ? pick(TOP2, 61) : pick(SK, 62) }), gear: hat ? CG.gearCode({ helmet: [0x4a4338, 0x2a2c30, 0x6a5a42][i % 3], brim: 1 }) : 0 }); } return L2;
+    const L2 = [], TOP2 = [0x4a4f57, 0x6a5a48, 0x2d3a4a, 0x5f3a34, 0x8a8f8c, 0x3f4f3f, 0x9a8a70, 0x232528, 0x7a2f2c], BOT = [0x2f3a4c, 0x4a5058, 0x232528, 0x6a624f];
+    for (let i = 0; i < 22; i++) { const f = hash(i, 60) < 0.25, hat = !f && hash(i, 66) < 0.3, pick = (A, s) => A[(hash(i, s) * A.length) | 0], who = CBZ.townFolk ? CBZ.townFolk(hash(i, 62), hash(i, 64)) : { skin: 0xba8b6f, hair: 0x2a2018 }; L2.push({ id: CG.look({ civilian: true, hatted: hat, build: f ? "f" : "m", skin: who.skin, shirt: pick(TOP2, 61), pants: pick(BOT, 63), hair: who.hair, shoes: 0x2a2622, sleeve: hash(i, 65) < 0.75 ? pick(TOP2, 61) : who.skin }), gear: hat ? CG.gearCode({ helmet: [0x4a4338, 0x2a2c30, 0x6a5a42][i % 3], brim: 1 }) : 0 }); } return L2;
   }
 
   function* far(C, F) { yield* ground(C, F); yield* rails(C, F); yield* stand(C, F); yield* yard(C, F); yield* traps(C, F); }

@@ -147,7 +147,6 @@
   //  GEOMETRY — local frames, world points, and the cabin query
   // ============================================================
   const _v = new THREE.Vector3(), _v2 = new THREE.Vector3();
-  const _mp = new THREE.Vector3(), _mq = new THREE.Quaternion(), _ms = new THREE.Vector3();
 
   /* The frame every anchor in this file is expressed in. For a car that is
      `carVisual` when one exists (vehicles.js:1299 does the same and says why),
@@ -1231,6 +1230,7 @@
       return true;
     },
     squadBoard: squadBoard, squadAlight: squadAlight,
+    takeBag: takeBag,                 // (ped, bag): he bends to it and it goes up on his shoulder
     /* THE PULL-OUT'S BEATS (city/pullout.js): the same door spec the player,
        a companion and a carjack victim go through, for any body at any seat
        of any car. opts: jack/clear/shut/waitMax/run (see carSpec). */
@@ -1994,9 +1994,9 @@
   //  `CBZ.cashBags` is player-only by construction (one global `_carried`,
   //  mounted on `CBZ.playerChar`), so we do not pretend otherwise: we claim a
   //  loose bag with its own public `carried` flag — which is exactly the flag
-  //  the bag physics loop already skips on — and mount it on the NPC's rig
-  //  with the same shoulder solve inventory.js uses. Nothing is minted, no
-  //  value moves, and the bag is still the same physical object.
+  //  the bag physics loop already skips on — and he carries it as you do
+  //  (entities/carry.js). Nothing is minted, no value moves, and the bag is
+  //  still the same physical object.
   // ============================================================
   function bagList() {
     if (!CBZ.cashBags || !CBZ.cashBags.list) return [];
@@ -2014,28 +2014,7 @@
     }
     return best;
   }
-  function mountBag(ped, bag) {
-    const ch = ped.char;
-    const host = (ch && ch.body) || (ch && ch.group) || null;
-    if (!host || !bag.mesh) return false;
-    host.add(bag.mesh);
-    if (ch.group) ch.group.updateMatrixWorld(true); else host.updateMatrixWorld(true);
-    host.matrixWorld.decompose(_mp, _mq, _ms);
-    const declared = (ch.group && ch.group.userData && ch.group.userData.humanScale) || 0;
-    const hostScale = declared > 0.01 ? declared : (Math.abs(_ms.x) > 1e-4 ? _ms.x : 1);
-    bag.mesh.scale.setScalar((bag.mesh.userData._bagScale || 1) / hostScale);
-    const sh = ch && ch.parts && ch.parts.ra;
-    if (sh) {
-      sh.getWorldPosition(_v);
-      host.worldToLocal(_v);
-      const side = _v.x >= 0 ? 1 : -1;
-      bag.mesh.position.set(_v.x + side * 0.12 / hostScale, _v.y - 0.34 / hostScale, _v.z - 0.20 / hostScale);
-    } else {
-      bag.mesh.position.set(0.30 / hostScale, 0.95 / hostScale, -0.10 / hostScale);
-    }
-    bag.mesh.rotation.set(0.08, -0.20, -0.46);
-    return true;
-  }
+  function mountBag(ped, bag) { return CBZ.cashBags.mount(bag, ped.char); }
   /* HE PICKS IT UP WITH HIS HAND (systems/verbs_pickup.js): the bag is his
      the moment he reaches for it (nobody else goes for it), he bends to it,
      it comes off the ground in his hand, and it goes up onto his shoulder
@@ -2050,16 +2029,16 @@
       ped._cbzTaking = null;
       if (bag._cbzBy !== ped || bag.dead) return;
       bag.mesh.visible = true;
-      if (ped.dead || !mountBag(ped, bag)) {
+      if (ped.dead || !(CBZ.carry && CBZ.carry.has(ped.char, bag.mesh)) && !mountBag(ped, bag)) {
         // he went down (or has no body): the bag stays where it lay
+        if (CBZ.carry && CBZ.carry.who(bag.mesh)) CBZ.carry.drop(ped.char, bag.mesh);
         bag.carried = false; bag.held = false; bag._cbzBy = null;
         return;
       }
       ped._cbzHeldBag = bag;
-      if (CBZ.setCharPose) { try { CBZ.setCharPose(ped.char, "haul"); } catch (e) {} }
       TALLY.bagsCarriedByNpcs++;
     };
-    if (CBZ.verbs && CBZ.verbs.pickup) CBZ.verbs.pickup(ped, bag.mesh, { pose: "grip", keep: true, onDone: shoulder });
+    if (CBZ.verbs && CBZ.verbs.pickup) CBZ.verbs.pickup(ped, bag.mesh, { carry: CBZ.cashBags.hold(bag, ped.char), onDone: shoulder });
     else shoulder();
     return true;
   }
@@ -2072,21 +2051,21 @@
     const bag = ped && ped._cbzHeldBag;
     if (!bag) return false;
     const hold = CBZ.vehicleHoldOf ? CBZ.vehicleHoldOf(veh) : null;
-    if (bag.mesh && bag.mesh.parent) bag.mesh.parent.remove(bag.mesh);
+    CBZ.cashBags.offBody(bag);
     if (hold && hold.latchCargo) {
       const f = hold._hold && hold._hold.floor;
       const w = f ? worldOf(veh, f.x || 0, f.top + 0.14, (f.z || 0) + (TALLY.bagsStowed % 5) * 0.8 - 1.6, _v) : null;
       const root = (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene;
       if (root) root.add(bag.mesh);
       if (w) { bag.x = w.x; bag.y = w.y; bag.z = w.z; bag.mesh.position.set(w.x, w.y, w.z); }
-      bag.mesh.scale.setScalar(bag.mesh.userData._bagScale || 1);
+      CBZ.cashBags.fit(bag);
       bag.carried = false; bag.held = true;
       try { hold.latchCargo(bag); } catch (e) {}
     } else {
       const grp = veh.group || veh;
       const seat = ped._cbzSeat && ped._cbzSeat.seat;
       grp.add(bag.mesh);
-      bag.mesh.scale.setScalar(bag.mesh.userData._bagScale || 1);
+      CBZ.cashBags.fit(bag);
       bag.mesh.position.set(seat ? seat.x * 0.5 : 0, seat ? Math.max(0.06, seat.y - 0.34) : 0.28, seat ? seat.z - 0.22 : -0.6);
       bag.mesh.rotation.set(0, 0, 0);
       bag.carried = true;                       // the bag loop skips it; we mirror x/z below
@@ -2094,7 +2073,6 @@
     }
     bag._cbzBy = null;
     ped._cbzHeldBag = null;
-    if (CBZ.setCharPose) { try { CBZ.setCharPose(ped.char, "stand"); } catch (e) {} }
     TALLY.bagsStowed++;
     if (CBZ.cityRelShift) { try { CBZ.cityRelShift(ped, "ranWork", 0.6); } catch (e) {} }
     return true;

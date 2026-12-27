@@ -191,6 +191,22 @@
     POSES["trig" + n] = { wrap: R, along: true, index: [0.62, 0.62, 0.30], cup: 0.005, stub: 0 };
     POSES["hold" + n] = { wrap: R, along: true, cup: 0.006, stub: 0 };
   });
+  /* THINGS CARRIED (entities/carry.js). hookNN: a handle, a strap, the neck of a sack, the
+     hand closed right round it (NN: its radius in the hand's own mm).
+     ledge: the underside of a box, the palm on its side, the fingers under it, the thumb up
+     the side. neck: the neck of a bottle that hangs from thumb and two fingers. cig: a
+     cigarette between the first two. */
+  const HOOK_RADII = [0.006, 0.009, 0.012, 0.016, 0.021, 0.028, 0.037];
+  HOOK_RADII.forEach(function (R) { POSES["hook" + Math.round(R * 1000)] = { wrap: R, cup: 0.006, stub: 0 }; });
+  POSES.ledge = { flex: [[1.24, 0.20, 0.12], [1.27, 0.20, 0.12], [1.30, 0.20, 0.12], [1.32, 0.20, 0.12]], thumb: [[-0.74, -0.05, -0.67], [-0.50, -0.02, -0.86], [-0.40, 0, -0.92]], cup: 0.002, stub: 0 };
+  POSES.neck = { flex: [[0.12, 0.20, 0.12], [0.14, 0.22, 0.12], [0.95, 1.25, 0.70], [1.10, 1.40, 0.75]], thumb: [[-0.017, -0.028, -0.028], [0.008, -0.018, -0.026], [0.014, -0.001, -0.023]], cup: 0.003, stub: 0 };
+  POSES.cig = { flex: [[0.20, 0.26, 0.14], [0.26, 0.30, 0.16], [0.62, 0.80, 0.40], [0.72, 0.90, 0.45]], thumb: T_REST, cup: 0.003, stub: 0 };
+  const LEDGE = [0, -0.0165, -0.084], NECK = [-0.020, -0.032, -0.100], CIG_AT = [-0.019, -0.015, -0.148];
+  function hookPose(R) {
+    let best = HOOK_RADII[0];
+    for (let i = 1; i < HOOK_RADII.length; i++) if (Math.abs(HOOK_RADII[i] - R) < Math.abs(best - R)) best = HOOK_RADII[i];
+    return "hook" + Math.round(best * 1000);
+  }
   // the hold pose of `kind` ("trig" | "hold") whose wrap radius is nearest R (hand metres)
   function holdPose(kind, R) {
     let best = HOLD_RADII[0];
@@ -256,12 +272,16 @@
        plant  the palm's contact plane (heel + finger pads)
        point  the index finger's pad, at the very tip of the straight finger
        card   the pinch a card is held in
+       ledge  the edge of a box the fingers are under; neck  the axis of a bottle's; cig  a cigarette's
        a wrap pose (grip, wheel, support...)  the axis of what it closes round */
   let _pointTip = null;
   function contactOf(p, out) {
     out = out || new THREE.Vector3();
     if (p === "plant" || p == null) return out.set(PLANT_CONTACT[0], PLANT_CONTACT[1], PLANT_CONTACT[2]);
     if (p === "card") return out.set(CARD_PINCH[0], CARD_PINCH[1], CARD_PINCH[2]);
+    if (p === "ledge") return out.set(LEDGE[0], LEDGE[1], LEDGE[2]);
+    if (p === "neck") return out.set(NECK[0], NECK[1], NECK[2]);
+    if (p === "cig") return out.set(CIG_AT[0], CIG_AT[1], CIG_AT[2]);
     if (p === "point") {
       if (!_pointTip) {
         const f = FINGERS[0], ch = resolvePose("point")._joints.fingers[0];
@@ -1395,8 +1415,8 @@
      EYES, in the first-person camera's frame (+x right, +y up, -z ahead) and
      in HAND METRES (the caller scales by its hand scale k, as it does the
      bones), measured off the rig itself: the arm pivot (rig.parts.ra / la,
-     the joint the upper-arm loft hangs from) against the midpoint of the two
-     eyeballs (rig.face.eyeL / eyeR), through the rig's REST transforms
+     the joint the upper-arm loft hangs from) against the point between his
+     two eyes (character.js charHeadSurface), through the rig's REST transforms
      (positions and scales; no animated rotation of the neck, head or arms),
      so a man, a woman and a child each see their arms from where their own
      shoulders are. null with no body (the caller keeps its constants).
@@ -1411,14 +1431,13 @@
   function bodyShoulder(side, ch) {
     ch = ch === undefined ? CBZ.playerChar : ch;
     const src = bodyArmSource(ch, side < 0 ? -1 : 1);
-    const f = ch && ch.face, body = src && src.part.parent;
-    if (!src || !f || !f.eyeL || !f.eyeR || !body) return null;
+    const S = ch && ch.faceRest && CBZ.charHeadSurface ? CBZ.charHeadSurface(ch) : null, body = src && src.part.parent;
+    if (!src || !S || !ch.neck || !body) return null;
     const key = "_fpShoulder" + (side < 0 ? "L" : "R");
     const c = ch[key];
     if (c && c.part === src.part && c.s === src.mpr) return c.v;
-    // the eyes' midpoint and the shoulder joint, both in the body's frame (rig units)
-    const e = _shV.set(0, 0, 0).applyMatrix4(restTo(f.eyeL, body, _shM)).clone();
-    e.add(new THREE.Vector3().applyMatrix4(restTo(f.eyeR, body, _shM))).multiplyScalar(0.5);
+    // the point between the eyes (in the neck's frame) and the shoulder joint, both in the body's frame (rig units)
+    const e = _shV.set(0, S.eye.y * S.hk, (S.eye.front - S.eye.r) * S.hk).applyMatrix4(restTo(ch.neck, body, _shM)).clone();
     const sp = src.part.position.clone();          // the arm pivot sits in the body's frame
     const d = sp.sub(e).multiplyScalar(src.mpr);        // rig units -> metres (the caller's k is per metre)
     // body frame: +X the body's left (the semantic right arm is at -X), +Z
@@ -1626,8 +1645,9 @@
     const c = dx * P.axis.x + dy * P.axis.y + dz * P.axis.z;
     const qx = Math.abs(a) - (P.hw - P.rc), qy = Math.abs(b) - (P.hh - P.rc);
     const qz = P.hl === Infinity ? -1e9 : Math.abs(c) - Math.max(0, P.hl - P.rc);
-    const ox = Math.max(qx, 0), oy = Math.max(qy, 0), oz = Math.max(qz, 0);
-    return Math.hypot(ox, oy, oz) + Math.min(Math.max(qx, qy, qz), 0) - P.rc;
+    if (qx <= 0 && qy <= 0 && qz <= 0) return Math.max(qx, qy, qz) - P.rc;
+    const ox = qx > 0 ? qx : 0, oy = qy > 0 ? qy : 0, oz = qz > 0 ? qz : 0;
+    return Math.sqrt(ox * ox + oy * oy + oz * oz) - P.rc;                 // (asked some hundred thousand times for one grip)
   }
   function makePrism(pr) {
     const axis = pr.axis.clone().normalize();
@@ -1807,7 +1827,8 @@
                    line, how hard]; without them `palm` is drawn onto `at`
        from        the way it comes in from (mm, caller's space)
        bore, trigger   a firing hand: which way the barrel points, the blade's face
-       thumb       "along" (forward beside the gun, along `bore`) | "wrap" */
+       thumb       "along" (forward beside the gun, along `bore`) | "wrap" | "over" | "face" | "rim"
+       flat        it lies on the fingers: they may be all but straight */
   const _gM = new THREE.Matrix4(), _gX = new THREE.Vector3(), _gY = new THREE.Vector3(), _gZ = new THREE.Vector3(), _gv = new THREE.Vector3();
   function feeler(spec, q, near) {
     const s = spec.k / 1000, sd = spec.side < 0 ? -1 : 1, P = makePrism(spec.prism), caps = spec.caps || null;
@@ -1843,7 +1864,8 @@
     const a = c[0], b = c[1], ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], l = ux * ux + uy * uy + uz * uz;
     let t = l > 0 ? ((x - a[0]) * ux + (y - a[1]) * uy + (z - a[2]) * uz) / l : 0;
     t = t < 0 ? 0 : t > 1 ? 1 : t;
-    return Math.hypot(x - a[0] - ux * t, y - a[1] - uy * t, z - a[2] - uz * t) - c[2];
+    x -= a[0] + ux * t; y -= a[1] + uy * t; z -= a[2] + uz * t;
+    return Math.sqrt(x * x + y * y + z * z) - c[2];
   }
   // the skin a grip is taken with: palm, heel, ball of the thumb and the web, as they lie with the thumb so
   function palmSkin(joints) {
@@ -1959,7 +1981,7 @@
   const PALM_FLESH = [[-22, 2, -14], [-24, 2, -80], 14], PALM_FLESH2 = [[4, 2, -14], [4, 2, -84], 14], PALM_FLESH3 = [[27, 2, -14], [27, 2, -74], 14];
   /* one finger closed: every pad as near the thing as its joints let it come.
      like: the finger beside it, which it follows where there is nothing to hold */
-  function closeFinger(F, own, i, lean, like) {
+  function closeFinger(F, own, i, lean, like, flat) {
     const C = new Float64Array(12), k = FINGERS[i].r * 1000 / 9.4, a = [0, 0, 0];
     const cost = function (x) {
       a[0] = x[0]; a[1] = x[1]; a[2] = x[2];
@@ -1973,7 +1995,7 @@
       return c;
     };
     let best = null, bc = Infinity;
-    for (let sp = -0.2; sp < 0.3; sp += 0.2) for (let a0 = 0.1; a0 < 1.55; a0 += 0.2) for (let a1 = 0.3; a1 < 1.85; a1 += 0.3) {
+    for (let sp = -0.2; sp < 0.3; sp += 0.2) for (let a0 = flat ? -0.1 : 0.1; a0 < 1.55; a0 += 0.2) for (let a1 = flat ? 0.05 : 0.3; a1 < 1.85; a1 += 0.3) {
       const x = [a0, a1, 0.18 + 0.5 * a1, lean + sp], c = cost(x);
       if (c < bc) { bc = c; best = x; }
     }
@@ -2056,7 +2078,9 @@
   const chainM = function (C) { return [0, 1, 2, 3].map(function (j) { return [C[j * 3] / 1000, C[j * 3 + 1] / 1000, C[j * 3 + 2] / 1000]; }); };
   const boneCap = function (C, j, r) { return [[C[j * 3], C[j * 3 + 1], C[j * 3 + 2]], [C[j * 3 + 3], C[j * 3 + 4], C[j * 3 + 5]], r]; };
   // how a thumb lies before it is asked to: forward beside a gun, round a bar to meet the fingers, over the top of a stock's wrist
-  const T_LIE = { along: [[-0.42, -0.56, -0.71], [-0.10, -0.46, -0.88], [0.02, -0.34, -0.94]], wrap: [[-0.34, -0.68, -0.65], [0.22, -0.74, -0.63], [0.72, -0.34, -0.60]], over: [[-0.55, -0.42, -0.72], [0.02, -0.94, -0.34], [0.86, -0.30, -0.40]] };
+  const T_LIE = { along: [[-0.42, -0.56, -0.71], [-0.10, -0.46, -0.88], [0.02, -0.34, -0.94]], wrap: [[-0.34, -0.68, -0.65], [0.22, -0.74, -0.63], [0.72, -0.34, -0.60]], over: [[-0.55, -0.42, -0.72], [0.02, -0.94, -0.34], [0.86, -0.30, -0.40]],
+    // of a flat thing lying in the hand: round its near edge on to its face; along that edge
+    face: [[-0.60, -0.50, -0.62], [-0.10, -0.62, -0.78], [0.55, -0.22, -0.80]], rim: [[-0.62, -0.36, -0.70], [-0.18, -0.28, -0.94], [0.04, -0.14, -0.99]] };
   function grasp(spec) {
     const side = spec.side < 0 ? -1 : 1, k = spec.k;
     _gY.copy(spec.n).normalize();
@@ -2081,8 +2105,8 @@
     const closeAll = function () {
       const own = flesh.concat([boneCap(th, 0, 13), boneCap(th, 1, 10.5)]);
       let like = null;
-      for (let i = 1; i < 4; i++) { fing[i] = closeFinger(F, own, i, across * 0.6 + FINGER_CONVERGE * (1.5 - i), like); like = fing[i].x; }
-      if (!first) fing[0] = closeFinger(F, own, 0, across * 0.6 + FINGER_CONVERGE * 1.5, fing[1].x);
+      for (let i = 1; i < 4; i++) { fing[i] = closeFinger(F, own, i, across * 0.6 + FINGER_CONVERGE * (1.5 - i), like, spec.flat); like = fing[i].x; }
+      if (!first) fing[0] = closeFinger(F, own, 0, across * 0.6 + FINGER_CONVERGE * 1.5, fing[1].x, spec.flat);
     };
     const thumb = function () {
       const own = []; for (let i = first; i < 4; i++) for (let j = 0; j < 3; j++) own.push(boneCap(fing[i].C, j, 9 * FINGERS[i].r / 0.0094));
@@ -2374,7 +2398,7 @@
     fallback = fallback || {};
     const s = (ch && ch.skinSlots) || null;
     const arm = (CBZ.cityArmColors && CBZ.cityArmColors(ch)) || null;
-    const skin = (ch && ch.skinTone != null) ? ch.skinTone : (arm && arm.skin != null ? arm.skin : (fallback.skin != null ? fallback.skin : 0xd6a57e));
+    const skin = (ch && ch.skinTone != null) ? ch.skinTone : (arm && arm.skin != null ? arm.skin : (fallback.skin != null ? fallback.skin : 0xd2a68c));
     const hand = (arm && arm.skin != null) ? arm.skin : (readHex(s && s.hands) != null ? readHex(s && s.hands) : skin);
     let fore = arm && arm.sleeve != null ? arm.sleeve : readHex(s && s.armsLower);
     if (fore == null) fore = fallback.sleeve != null ? fallback.sleeve : skin;
@@ -2394,7 +2418,7 @@
     orientGrip, orientAlong, makeArm, poseArm, dressOf, resolvePose,
     bodyArmLens, bodyHandK, bodyTwin, bodyHandMaterial, bodyArmSource, bodyShoulder,
     grasp, graspHand, closeHand, fireGraspSpec, supportGraspSpec, registerPose,
-    solidsOf, solidsSdf, prismSdf, holdPose, slabHold, HOLD_RADII, TORCH, torchMount,
+    solidsOf, solidsSdf, prismSdf, holdPose, hookPose, slabHold, HOLD_RADII, HOOK_RADII, TORCH, torchMount,
     math: { solveElbow, flexForWrap, fingerChain, segDist, clampFore, foreHalf, stubRings },
     WRIST, FORE_NOM, FORE_DOME, CUFF_PROFILE,
     KINDS, ELBOW: { R: ELBOW_R, W: ELBOW_W, H: ELBOW_H }, UPPER_R0, UPPER_R1,

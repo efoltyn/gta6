@@ -14,8 +14,8 @@
                 hairs of tools/visual-presets/people-anatomy.mjs when unsaid
        --view   front threeq side threeqback back threeql (comma list = rows)
        --frame  body | figure | chest | face | hips | arm | play
-       --fit    gym | swim | tee | long | <a wardrobe id: suit, police, ...>
-       --pose   rest | aim | up | run | arms | flex | walk
+       --fit    gym | swim | tee | long | <a wardrobe id: suit, police, ...>[+<worn kit>]
+       --pose   rest | aim | up | run | arms | flex | walk | stride | sit | squat | idle | gait:<m/s>:<s>
        --lod 2  the far tier;  --lod 3  the middle one (light body, real face on fewer lines);  --clay  one grey material (shape only)
        --size WxH (per page row, default 1280x800);  --ss 2 supersampling
 
@@ -58,7 +58,7 @@ const read = (f) => readFileSync(new URL(f, ROOT), "utf8");
 
 // ---- the world: the rig, and the wardrobe on it ----------------------------
 const FILES = ["src/vendor/three.r187.js", "src/config.js", "src/world/materials.js", "src/systems/fphands.js",
-  "src/entities/tattoo.js", "src/entities/footwear.js", "src/entities/facedata.js", "src/entities/faces.js", "src/entities/character.js", "src/entities/headwear.js", "src/entities/heritage.js",
+  "src/entities/tattoo.js", "src/entities/footwear.js", "src/entities/facedata.js", "src/entities/faces.js", "src/entities/character.js", "src/entities/gait.js", "src/entities/headwear.js", "src/entities/heritage.js",
   "src/city/clothes.js", "src/city/outfits.js", "src/entities/dutykit.js", "src/entities/wornkit.js", "src/city/armor.js", "src/systems/prisonoutfits.js"];
 export function loadPeople(extra) {
   const ctx = vm.createContext({ console, Math, setTimeout, clearTimeout, performance });
@@ -69,7 +69,7 @@ export function loadPeople(extra) {
   ctx.addEventListener = () => {}; ctx.requestAnimationFrame = () => 0;
   ctx.CBZ = { CONFIG: {}, game: { mode: "city" }, npcs: [], onUpdate() {}, onAlways() {}, onReset() {}, onModeEnter() {} };
   ctx.CBZ.tattoo = { lazy: false };
-  for (const f of FILES.concat(extra || [])) vm.runInContext(read(f), ctx, { filename: f });
+  for (const f of FILES.concat(extra || [])) { let src; try { src = read(f); } catch (e) { if (process.env.RIG_SRC && e.code === "ENOENT") continue; throw e; } vm.runInContext(src, ctx, { filename: f }); }      // (an older tree has not every file)
   return ctx;
 }
 
@@ -94,19 +94,26 @@ export function lookFor(spec, i, fit) {
   return c;
 }
 export function dress(CBZ, ch, fit) {
+  const [id, kit] = fit.split("+");
+  if (kit) { dress(CBZ, ch, id); CBZ.wornKit.wear(ch, kit); return; }
   if (/^(gym|swim|tee|long|flat)$/.test(fit)) return;
   if (fit === "street") { const c = { legs: 0x39414f, torso: 0xf2f2f2, collar: 0xf2f2f2, arms: 0xf2f2f2, shoes: 0x2b2b2b }; CBZ.cityRecolorRig(ch, c, { id: "civvies", colors: c, composite: { shirt: 0xf2f2f2, legs: 0x39414f, items: [] } }); return; }
   const rec = CBZ.cityOutfitCatalog()[fit];
   if (!rec) throw new Error("no outfit " + fit);
   CBZ.cityRecolorRig(ch, rec.colors, rec);
 }
-export function pose(ch, name) {
+export function pose(ch, name, CBZ) {
+  // the game's own standing, walking and running: idle | gait:<m/s>:<how long he has been at it, s>
+  if (name === "idle" || /^gait:/.test(name)) { const [, v, t] = name.split(":"); for (let i = 0, n = Math.round((+t || 2) * 60); i < n; i++) CBZ.animChar(ch, +v || 0, 1 / 60); return; }
   const p = ch.parts, L = p.la, R = p.ra, lo = (q, x) => { q.userData.low.rotation.x = x; };
   if (name === "aim") { L.rotation.set(-1.45, 0, -0.35); lo(L, -0.25); R.rotation.set(-1.35, 0, 0.18); lo(R, -0.35); }
   else if (name === "up") { L.rotation.set(-2.9, 0, 0.25); R.rotation.set(-2.9, 0, -0.25); lo(L, -0.2); lo(R, -0.2); }
   else if (name === "run") { L.rotation.x = 0.85; lo(L, -1.5); R.rotation.x = -0.75; lo(R, -1.6); p.ll.rotation.x = -0.9; lo(p.ll, 1.1); p.rl.rotation.x = 0.45; lo(p.rl, 0.5); }
   else if (name === "walk") { L.rotation.x = 0.34; lo(L, -0.25); R.rotation.x = -0.38; lo(R, -0.35); p.ll.rotation.x = -0.45; lo(p.ll, 0.15); p.rl.rotation.x = 0.36; lo(p.rl, 0.2); }
   else if (name === "arms") { L.rotation.z = 1.25; R.rotation.x = -1.35; R.rotation.z = -0.12; }
+  else if (name === "sit") { for (const s of [1, -1]) { const l = s > 0 ? p.rl : p.ll, a = s > 0 ? R : L; l.rotation.x = -1.5; l.rotation.z -= s * 0.02; lo(l, 1.5); a.rotation.x = -0.55; lo(a, -0.75); } }
+  else if (name === "squat") { for (const s of [1, -1]) { const l = s > 0 ? p.rl : p.ll, a = s > 0 ? R : L; l.rotation.x = -1.75; l.rotation.z += s * 0.22; lo(l, 2.05); a.rotation.x = -1.35; lo(a, -0.3); } ch.body.rotation.x = 0.42; ch.model.position.y -= 0.40; }
+  else if (name === "stride") { p.ll.rotation.x = -0.62; lo(p.ll, 0.35); p.rl.rotation.x = 0.42; lo(p.rl, 0.35); L.rotation.x = 0.5; lo(L, -0.35); R.rotation.x = -0.5; lo(R, -0.45); }
   else if (name === "flex") { L.rotation.z = 1.45; lo(L, -1.9); R.rotation.x = -0.5; lo(R, -1.5); }
 }
 
@@ -271,7 +278,7 @@ export function draw(THREE, scene, cam, o) {
 const YAW = { front: 0, threeq: -0.70, threeql: 0.70, side: -Math.PI / 2, threeqback: Math.PI - 0.75, back: Math.PI };
 const FRAME = {        // [gap between people, camera y, look y, distance, fov, head-height alignment or null]
   body: [0.86, 1.02, 0.92, 4.4, 30, null], figure: [0.82, 1.20, 1.15, 3.2, 30, null], chest: [0.86, 1.46, 1.36, 2.3, 30, 1.62], arm: [0.7, 1.30, 1.22, 1.5, 30, 1.62],
-  face: [0.42, 1.60, 1.585, 1.25, 30, 1.60], head: [0.40, 1.60, 1.60, 0.85, 30, 1.60], hips: [0.78, 0.98, 0.86, 2.4, 30, null], play: [0.95, 1.95, 1.05, 3.6, 42, null],
+  face: [0.42, 1.60, 1.585, 1.25, 30, 1.60], head: [0.40, 1.60, 1.60, 0.85, 30, 1.60], hips: [0.78, 0.98, 0.86, 2.4, 30, null], legs: [0.62, 0.62, 0.42, 1.75, 30, null], play: [0.95, 1.95, 1.05, 3.6, 42, null],
 };
 /* page(P, {who, views, frame, fit, pose, w, h, ...}) -> rgb of the stacked views */
 export function page(P, o) {
@@ -279,7 +286,7 @@ export function page(P, o) {
   const people = o.who.map((s, i) => {
     const ch = CBZ.makeCharacter(typeof s === "string" ? lookFor(s, i, fit) : s);
     dress(CBZ, ch, fit);
-    if (o.pose) pose(ch, o.pose);
+    if (o.pose) pose(ch, o.pose, P.CBZ);
     if (o.lod === 2) { ch.setHandLod(2); CBZ.human.faceLod(ch, false); }
     if (o.lod === 3) { ch.setHandLod(2); CBZ.human.faceMid(ch, true); }
     if (o.each) o.each(ch, i);

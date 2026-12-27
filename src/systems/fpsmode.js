@@ -467,7 +467,7 @@
     polymer: new THREE.MeshLambertMaterial({ color: 0x232a24 }),
     brass: new THREE.MeshLambertMaterial({ color: 0xd6a33b, emissive: 0x2b1600, emissiveIntensity: 0.2 }),
     redShell: new THREE.MeshLambertMaterial({ color: 0x9d2523, emissive: 0x210000, emissiveIntensity: 0.12 }),
-    skin: lookMat(new THREE.MeshLambertMaterial({ color: 0xf0c39a })),   // the player's skin (entities/player.js)
+    skin: lookMat(new THREE.MeshLambertMaterial({ color: 0xe8c4b4 })),   // the player's skin (entities/player.js)
   };
 
   function box(parent, sx, sy, sz, mat, x, y, z, rx, ry, rz) {
@@ -900,7 +900,7 @@
   // the live body every frame by fphands.dressOf (heritage skin comes through
   // the rig). The jumpsuit literals are only the floor with no body at all.
   const FIST_SLEEVE_FALLBACK = 0xff7a1a;
-  const FIST_SKIN_FALLBACK = 0xf0c39a;
+  const FIST_SKIN_FALLBACK = 0xe8c4b4;
   const fistSleeve = lookMat(new THREE.MeshLambertMaterial({ color: FIST_SLEEVE_FALLBACK }));
   const fistUpper = lookMat(new THREE.MeshLambertMaterial({ color: FIST_SLEEVE_FALLBACK }));
   const HAND_K = 1.9;                 // FP hand size (the viewmodel world is ~2x real)
@@ -3629,16 +3629,23 @@
       }
       const gp = a.group.position, gy = gp.y || 0;
       // ASSISTED-radius pre-pass (superset of the bare spheres — see above)
-      let hd = sphereEntry(origin, dir, gp.x, gy + HEAD_Y, gp.z, hrA, maxT);
-      let td = sphereEntry(origin, dir, gp.x, gy + TORSO_Y, gp.z, brA, maxT);
-      let ld = sphereEntry(origin, dir, gp.x, gy + LEG_Y, gp.z, brA * 0.82, maxT);
+      // (on a knee, bent down, leaning out, flat: entities/soldier.js. His head is where it is
+      // drawn, and there is nothing in the air above it)
+      let tx = gp.x, tz = gp.z, hY = gy + HEAD_Y, tY = gy + TORSO_Y, lY = gy + LEG_Y, hX = tx, hZ = tz;
+      if (a.char && a.char.head && CBZ.soldier && CBZ.soldier.folded(a.char)) {
+        const he = a.char.head.matrixWorld.elements, up = Math.max(0.2, he[13] - gy);
+        hX = he[12]; hY = he[13]; hZ = he[14]; tx = (hX + tx) / 2; tz = (hZ + tz) / 2; tY = gy + up * 0.56; lY = gy + Math.min(LEG_Y, up * 0.28);
+      }
+      let hd = sphereEntry(origin, dir, hX, hY, hZ, hrA, maxT);
+      let td = sphereEntry(origin, dir, tx, tY, tz, brA, maxT);
+      let ld = sphereEntry(origin, dir, gp.x, lY, gp.z, brA * 0.82, maxT);
       if (!((hd >= 0 && hd < _ahBestDist) || (td >= 0 && td < _ahBestDist) || (ld >= 0 && ld < _ahBestDist))) continue;
       if (childUnaided(a)) {
         aimChildSkips++;
         // protected: re-test at the bare silhouette — only a literal hit counts
-        hd = sphereEntry(origin, dir, gp.x, gy + HEAD_Y, gp.z, hrRaw, maxT);
-        td = sphereEntry(origin, dir, gp.x, gy + TORSO_Y, gp.z, brRaw, maxT);
-        ld = sphereEntry(origin, dir, gp.x, gy + LEG_Y, gp.z, brRaw * 0.82, maxT);
+        hd = sphereEntry(origin, dir, hX, hY, hZ, hrRaw, maxT);
+        td = sphereEntry(origin, dir, tx, tY, tz, brRaw, maxT);
+        ld = sphereEntry(origin, dir, gp.x, lY, gp.z, brRaw * 0.82, maxT);
       }
       // HEAD first — small high sphere, takes priority
       if (hd >= 0 && hd < _ahBestDist) { _ahBestActor = a; _ahBestDist = hd; _ahBestHead = true; _ahBestOcc = false; continue; }
@@ -4876,14 +4883,8 @@
           // Completely drained body: dry cloth/flesh puff instead of infinite red spray
           CBZ.bulletImpact(hit.point, { x: -shotDir.x, y: 0.35, z: -shotDir.z }, { kind: "dust", color: 0x6b5a52, power: 0.35 });
         }
-        // Only a muzzle-close shotgun headshot can sever even post-mortem
-        // (gore.js's decap read), guarded so one head only severs once. Live kills
-        // route this through cityKillPed's killCtx; a corpse has no kill ctx, so we
-        // drive the public sever directly. Non-heavy guns never reach here.
-        if (CBZ.game.mode === "city" && hit.head && !w.nonlethal && !hit.corpse._decapped
-            && CBZ.goreSever && w.key === "shotgun" && hit.dist <= 5.5) {
-          if (CBZ.goreSever(hit.corpse, "head", { dir: shotDir })) hit.corpse._decapped = true;
-        }
+        // what this gun does to a head it does to a dead man's too (gore.js)
+        if (hit.head && !w.nonlethal && CBZ.goreHead) CBZ.goreHead(hit.corpse, { dir: shotDir, point: hit.point, wkey: w.key, dist: hit.dist });
       } else if (hit.crowdRow != null) {
         // a person in a crowd (crowdstore.js): the round lands, the people round them run
         acc.hitSomething = true;
@@ -6273,6 +6274,8 @@
     return { id: slot, first: false, count };
   };
   CBZ.fpsActive = function () { return fps.active; };
+  // the lens' pitch, up positive; given one, it goes there (systems/verbs_work.js looks down at the work)
+  CBZ.fpsPitch = function (v) { if (v != null) fps.fp = Math.max(-1.3, Math.min(1.3, v)); return fps.fp; };
   CBZ.fpsSetActive = codeSetView;                     // programmatic FP enter/exit (holds until the hands change)
   // ---- gamepad + weapon-mod hooks ----
   // let a controller (systems/gamepad.js) drive ADS the same as holding RMB.
@@ -6462,6 +6465,8 @@
   // every frame, so a lock releases instantly if a record becomes protected
   // (crowd pooling recycles ped records; nothing here may be cached).
   function lockValid(a) { return a && !a.dead && (a.ko || 0) <= 0 && !a.escaped && a.group && a.group.visible !== false && !childUnaided(a); }
+  // the middle of him: lower on a man who is down on a knee or folded behind something
+  function midY(a) { const gy = a.group.position.y || 0, ch = a.char; return ch && ch.head && CBZ.soldier && CBZ.soldier.folded(ch) ? gy + Math.max(0.2, ch.head.matrixWorld.elements[13] - gy) * 0.62 : gy + TORSO_Y; }
   function pickLockActor(eye, fwd, range, coneCos) {
     _lockCands.length = 0;
     const consider = function (list) {
@@ -6469,8 +6474,8 @@
       for (let i = 0; i < list.length; i++) {
         const a = list[i];
         if (!lockValid(a)) continue;
-        const gp = a.group.position, gy = gp.y || 0;
-        const tx = gp.x - eye.x, ty = (gy + TORSO_Y) - eye.y, tz = gp.z - eye.z;
+        const gp = a.group.position;
+        const tx = gp.x - eye.x, ty = midY(a) - eye.y, tz = gp.z - eye.z;
         const dist = Math.hypot(tx, ty, tz); if (dist < 0.6 || dist > range) continue;
         const dot = (tx * fwd.x + ty * fwd.y + tz * fwd.z) / dist;
         if (dot < coneCos) continue;                       // outside the acquire cone
@@ -6508,8 +6513,8 @@
       lockTarget = pickLockActor(_lockEye, _lockDir, 55, Math.cos(0.45));   // ~26° cone, 55m
     }
     if (!lockValid(lockTarget)) return;
-    const gp = lockTarget.group.position, gy = gp.y || 0;
-    const dx = gp.x - _lockEye.x, dy = (gy + TORSO_Y) - _lockEye.y, dz = gp.z - _lockEye.z;
+    const gp = lockTarget.group.position;
+    const dx = gp.x - _lockEye.x, dy = midY(lockTarget) - _lockEye.y, dz = gp.z - _lockEye.z;
     const dlen = Math.hypot(dx, dy, dz) || 1;
     let dHead = Math.atan2(dx / dlen, dz / dlen) - Math.atan2(_lockDir.x, _lockDir.z);
     while (dHead > Math.PI) dHead -= 2 * Math.PI; while (dHead < -Math.PI) dHead += 2 * Math.PI;
@@ -6717,7 +6722,7 @@
       // a car door beat (CBZ.moves board/alight) carries the head down into
       // the cabin and back out: the lens rides the head, not a fixed 1.65 m
       const carEye = CBZ.moves && CBZ.moves.eyeY ? CBZ.moves.eyeY(p) : null;
-      eye.set(p.pos.x, carEye != null ? carEye : p.pos.y + eyeH + bobY, p.pos.z).addScaledVector(right, bobX);
+      eye.set(p.pos.x, carEye != null ? carEye : p.pos.y + eyeH + bobY - (CBZ.verbs && CBZ.verbs.fpDip ? CBZ.verbs.fpDip() : 0), p.pos.z).addScaledVector(right, bobX);
       CBZ.camera.position.copy(eye);
       tmp.copy(eye).add(fwd);
       CBZ.camera.lookAt(tmp);
@@ -7016,10 +7021,11 @@
     const fpStowingGun = fps.active && fpSwapT > 0 && !!fpSwapFrom && !fpSwapTo && fpSwapP < 0.80;
     // TAKING A THING (systems/verbs_pickup.js): for its beat a pickup owns one
     // hand's wrist target; a held gun dips out of frame and comes back after.
-    const pick = CBZ.verbs && CBZ.verbs.fpPickup ? CBZ.verbs.fpPickup(vm, fistT, handR, handL, armed() || fpStowingGun) : null;
-    // the charge / detonator / frag in the right hand owns its wrist target
-    // (systems/helditems.js), unless a pickup has the hand this beat
     fistT[0].handW = 0; fistT[1].handW = 0;          // a holder sets its hand frame every frame it holds
+    const pick = CBZ.verbs && CBZ.verbs.fpPickup ? CBZ.verbs.fpPickup(vm, fistT, handR, handL, armed() || fpStowingGun) : null;
+    // what he carries, and what he holds to use (entities/carry.js), in the hands nothing else has this beat
+    if (CBZ.carry && !(pick && pick.carry)) CBZ.carry.fp(armed() || fpStowingGun ? null : vm, fistT, handR, handL, null, pick ? pick.side : CBZ.heldItem && CBZ.heldItem.current() === "phone" ? "r" : null);
+    // the phone before his eyes; the other hand at a frag's ring (systems/helditems.js)
     if (CBZ.heldItem) CBZ.heldItem.fpHold(pick ? null : vm, fistT, pick ? null : handR, handL);
     if (CBZ.smokeLungs) CBZ.smokeLungs.fpArm(fistT);              // a sleeve over the mouth
     // a vault / mantle puts the bare hands on the obstacle (after the fists' own pose)

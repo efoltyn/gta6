@@ -1389,21 +1389,21 @@
 
     // ---- CAST: real city peds (deferred: they need the live arena) ----
     // RED and BLUE are the house's two corners; who boxes out of them changes bout to bout.
-    queue({ role: "boxer", name: "Red Corner", outfit: 0xb81f2c, skin: 0xc98d5f,
+    queue({ role: "boxer", name: "Red Corner", outfit: 0xb81f2c, skin: 0xbf9073,
       at: CORNER.red, face: Math.PI / 4, post: "pinned", pose: "stand" }, "fA", R.y);
-    queue({ role: "boxer", name: "Blue Corner", outfit: 0x1f3fae, skin: 0x8a5c3a,
+    queue({ role: "boxer", name: "Blue Corner", outfit: 0x1f3fae, skin: 0x865d46,
       at: CORNER.blue, face: -3 * Math.PI / 4, post: "pinned", pose: "stand" }, "fB", R.y);
-    queue({ role: "referee", name: "Ray Okafor", outfit: 0xdedede, skin: 0xd8a878,
+    queue({ role: "referee", name: "Ray Okafor", outfit: 0xdedede, skin: 0x6b4937,
       at: REF_HOME, face: 3 * Math.PI / 4, post: "pinned", pose: "stand",
       dialogue: ["Protect yourself at all times.", "I stop it when I stop it."] }, "ref", R.y);
     for (let i = 0; i < 3; i++) queue({ role: "judge", name: ["Judge Halloran", "Judge Petrov", "Judge Amara"][i], outfit: 0x1c2230,
       at: [-(i - 1) * 1.7, TZ - 0.75], face: 0, post: "pinned", pose: "sit", seatRef: { cushion: 0.505, floorBelow: 0 },
       dialogue: ["I score what I see.", "Don't look at me. Look at him."] }, "judge", R.deck);
-    queue({ role: "bookmaker", name: "Lou Sabella", outfit: 0x6e1524, skin: 0xcaa06e,
+    queue({ role: "bookmaker", name: "Lou Sabella", outfit: 0x6e1524, skin: 0xdfb7a3,
       at: [wx - 1.25, wz], face: -Math.PI / 2, post: "pinned", pose: "stand" }, "bookie", R.deck);
-    queue({ role: "cutman", name: "Doc Paredes", outfit: 0xe4e4e4, skin: 0x9c6b41,
+    queue({ role: "cutman", name: "Doc Paredes", outfit: 0xe4e4e4, skin: 0xba8b6f,
       at: CUT_POST, face: Math.PI / 2, post: "pinned", pose: "stand" }, "cutman", R.deck);
-    queue({ role: "promoter", name: "Mickey Dunne", outfit: 0x2a2f3a, skin: 0xb98a62,
+    queue({ role: "promoter", name: "Mickey Dunne", outfit: 0x2a2f3a, skin: 0xe8c4b4,
       at: [2.5, AP + 2.1], face: 0.2, post: "pinned", pose: "stand" }, "promoter", R.deck);
 
     // the belt: its plaque is a card you can read
@@ -1479,7 +1479,7 @@
   function trunks(h, col, boots) {
     const p = pedOf(h);
     if (!p || !p.char || !CBZ.cityRecolorRig) return;
-    const skin = p.skin ?? 0xc08a5a;
+    const skin = p.skin ?? 0xba8b6f;
     const colors = {cut:"tank", shorts:1, sheer:1, socks:0xf0e9df, torso:col,
       collar:0xf4efe6, legs:col, arms:skin, forearms:skin, shoes:boots, gloves:col};
     CBZ.cityRecolorRig(p.char, colors, {id:"trade", colors, leg:"loose",

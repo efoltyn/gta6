@@ -128,8 +128,9 @@
     g.position.copy(b.pos); g.rotation.set(0, b.group.rotation.y, 0); g.visible = true;
     b._rigSlot = slot; b.char = slot.ch; b.group = g; b.pos = g.position;
     if (root && g.parent !== root) root.add(g);
-    // the same person every match has the same stride: nobody marches in step
+    // the same person every match has the same stride and his own walk: nobody marches in step
     slot.ch.phase = b.reactivity * 6.283;
+    if (CBZ.walkStyle) CBZ.walkStyle.know(slot.ch, { seed: b.reactivity * 997 });
     return slot;
   }
   /* A rig goes back in the closet only as it was made. A body that fell, was
@@ -318,16 +319,11 @@
 
   // what a hundred people on a holiday island have on: worn cotton and denim,
   // with the odd loud shirt (it was fourteen neons, top and trousers alike)
-  const SKIN = [0xf0c39a, 0xe8b58c, 0xc08a5a, 0x8a5a3a, 0x6b4a32, 0xd8a177, 0xf2cbb0];
-  const HAIR = [0x2a2018, 0x4a3526, 0x121315, 0x7a4a2e, 0x222222, 0x3a261a, 0x94764e, 0x743c24, 0xb9b1a6];
   const OUTFIT = [0xd4d1c8, 0xe0d4ba, 0x989b9e, 0x3b3e43, 0x1f2023, 0x243049, 0x4b6584, 0x7a9dbd, 0x5b5f3a, 0x2f4d3a,
                   0x2f6f73, 0x6d2430, 0x9c2f2b, 0xa4532f, 0xbf8f35, 0x553a5c, 0xb87f86, 0xd9772b];
   const PANTS = [0x3a4f6e, 0x2a374f, 0x1f2738, 0x202124, 0x57595d, 0x94805d, 0x4c4b38, 0x4a3a2c];
   function pick(a, r) { return a[(r * a.length) | 0]; }
-  // half the island is women: it was a hundred men, thirty of them called Mia
-  const WOMEN = new Set(["Mia", "Ava", "Zoe", "Ivy", "Ada", "Cleo", "Yuki", "Nina", "Wren", "Iris", "Vera", "Luna", "Ona", "Lux", "Esme", "Faye",
-    "Indira", "Pia", "Suki", "Mara", "Tess", "Anya", "Lena", "Quinn", "Dahlia", "Noor", "Vivi", "Saoirse", "Wynn", "Sol"]);
-  const HAIR_F = ["long", "long", "pony", "bob", "bun"], BEARD = ["stubble", "stubble", "full", "goatee"];
+  // half the island is women: it was a hundred men, thirty of them called Mia (whose name: entities/heritage.js nameIsHers, and he is of the people it is from)
 
   // ---- survivor NAMES (so the lobby reads like 100 real players, not props) ----
   const FIRST = [
@@ -343,14 +339,9 @@
 
   function makeBot(x, z, r, root) {
     const outfit = pick(OUTFIT, r());
-    const skin = pick(SKIN, r());
-    const name = pickName(r), fem = WOMEN.has(name.split(" ")[0]);
-    const swim = CBZ.beachSwimwear ? CBZ.beachSwimwear(r, skin, HAIR) : null;   // Shark Sim: swimwear (city/beach.js)
-    const spec = swim || {
-      legs: pick(PANTS, r()), torso: outfit, collar: outfit, arms: outfit,
-      skin: skin, hair: pick(HAIR, r()), shoes: 0x2b2b2b, build: fem ? "f" : "m",
-      hairStyle: fem ? pick(HAIR_F, r()) : undefined, beard: !fem && r() < 0.3 ? pick(BEARD, r()) : undefined,
-    };
+    const name = pickName(r), who = CBZ.somebody((r() * 0x7fffffff) | 0, { name: name, fem: CBZ.nameIsHers(name), age: [19, 66] }), skin = who.skin;
+    const swim = CBZ.beachSwimwear ? CBZ.beachSwimwear(r, who) : null;   // Shark Sim: swimwear (city/beach.js)
+    const spec = swim || Object.assign({ legs: pick(PANTS, r()), torso: outfit, collar: outfit, arms: outfit, shoes: 0x2b2b2b }, who);
     const gy = CBZ.surv ? CBZ.surv.floorAt(x, z) : 0;
     const at = new THREE.Group();                    // where he stands until his own rig carries it (wearRig, below)
     at.position.set(x, gy, z);
@@ -559,8 +550,12 @@
     }
     crowdReset();
     for (let i = 0; i < CBZ.bots.length; i++) joinBrain(CBZ.bots[i]);
-    // one spare body of every build among them practises the walks (gait.js practise)
-    if (CBZ.gait && CBZ.gait.practise) for (let i = 0; i < CBZ.bots.length; i++) if (CBZ.gait.shareKey(CBZ.bots[i].char)) CBZ.gait.practise(makeCharacter(CBZ.bots[i]._spec));
+    // spare bodies practise the walks most of them have (gait.js practise; the rest are learnt from the crowd)
+    if (CBZ.gait && CBZ.gait.practise) {
+      const many = new Map();
+      for (const b of CBZ.bots) { const k = CBZ.gait.shareKey(b.char); if (k) { const m = many.get(k); if (m) m.n++; else many.set(k, { n: 1, b }); } }
+      for (const m of [...many.values()].sort((p, q) => q.n - p.n).slice(0, 4)) CBZ.gait.practise(makeCharacter(m.b._spec), m.b.char.gait);
+    }
     CBZ.crowdReady(350);
     woundsReady();
   };
@@ -1846,7 +1841,12 @@
   function prepare() {
     if (!CBZ.gait || !CBZ.gait.practise) return;
     _titleT++;
-    if (_titleT === 41 || _titleT === 42) { CBZ.gait.practise(makeCharacter({ build: _titleT === 41 ? "m" : "f", torso: 0x445566, arms: 0x445566, legs: 0x223344, shoes: 0x2b2b2b, skin: 0xc08a5a, hair: 0x221a14 })); return; }
+    if (_titleT === 41 || _titleT === 42) {
+      // (the plain walk of each build: it stands in for every other until that one is known)
+      const ch = makeCharacter({ build: _titleT === 41 ? "m" : "f", torso: 0x445566, arms: 0x445566, legs: 0x223344, shoes: 0x2b2b2b, skin: 0xba8b6f, hair: 0x221a14 });
+      if (CBZ.walkStyle) CBZ.walkStyle.know(ch, { style: "easy", seed: 1 });
+      CBZ.gait.practise(ch); return;
+    }
     // the falls first: the first blast has nobody to borrow one from
     if (rehearseFall()) return;
     if (!CBZ.gait.practiseStep(24)) _titleT = -1;

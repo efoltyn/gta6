@@ -723,12 +723,7 @@
     const f = ch && ch.fall;
     if (!f || !f.on) return;
     f.on = false; f.phase = ""; f.hold = false;
-    const m = ch.model;
-    if (m) {
-      m.position.y -= ch._mMy || 0; m.position.z -= ch._mMz || 0; m.position.x -= ch._mMx || 0;
-      m.rotation.y -= ch._mMr || 0;
-    }
-    ch._mMy = ch._mMz = ch._mMx = ch._mMr = 0;
+    if (CBZ.meleePoses) CBZ.meleePoses.letModel(ch);
   }
   function disown(a, tok) {
     const p = a && a._phys;
@@ -818,7 +813,9 @@
     if (typeof V.knockdown === "function" && V.knockdown !== ownKnock && B.ch) {
       try {
         if (lying) rootToHips(B);
-        V.knockdown(a, { dir: dir, dur: dur, variant: lying ? "back" : undefined });
+        // (thrown, tackled, set down: he has had the wind knocked out of him, he is not out cold.
+        // Long counts are: choked out, dropped from a height)
+        V.knockdown(a, { dir: dir, dur: dur, variant: lying ? "back" : undefined, ko: dur >= 2.2 });
         const f = B.ch.fall, MP = CBZ.meleePoses;
         if (lying && f && f.on && MP && MP.fallTimes) { f.t = MP.fallTimes(f.variant || "back").fall; f.phase = "down"; }
         // (and he is posed lying NOW: this frame is drawn, and between the hands that let go of him and the fall

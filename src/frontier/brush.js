@@ -57,9 +57,9 @@
       const x=x0+a+STEP*.5,z=z0+b+STEP*.5,k=F.brushAt(x,z);if(!k)continue;
       const u=H(x,z,0x7b1),v=H(z,x,0x7b2),X=x+(u-.5)*1.5,Z=z+(v-.5)*1.5;
       if(F.coast(X,Z)<30||F.roadGap(X,Z)<19||F.clearance(X,Z)<8)continue;const y=F.height(X,Z);if(y>90||abs(F.height(X+3,Z)-y)>1.9||abs(F.height(X,Z+3)-y)>1.9)continue;
-      if(F.reservedAt&&F.reservedAt(X,Z,3)||(F.cuts||[]).some(c=>c(X,Z)))continue;
-      const cl=F.climate(X,Z),sand=sm(1350,1750,cl.e+(u-.5)*300),cold=1-sm(-2150,-1750,cl.s),kind=u*7%1<sand*.86?1:v*5%1<.26+.4*cold?2:0;
-      L.push([X,y,Z,(.55+min(1,k*9)*.55+.4*v)*(kind===2?.8:1),kind,.78+.42*(u*13%1),u*6.28]);
+      if(F.reservedAt&&F.reservedAt(X,Z,3)||(F.cuts||[]).some(c=>c(X,Z)))continue;const run=F.pisteAt&&F.pisteAt(X,Z);if(run&&run.k>.4)continue;
+      const cl=F.climate(X,Z),sand=sm(1350,1750,cl.e+(u-.5)*300),cold=1-sm(-2150,-1750,cl.s),kind=u*7%1<sand*.86?1:v*5%1<.26+.4*cold?2:cold>.4?1:0;if(u*11%1<cold*.6)continue;
+      L.push([X,y,Z,(.55+min(1,k*9)*.55+.4*v)*(kind===2?.8:1)*(1-.3*cold),kind,(.78+.42*(u*13%1))*(1-.35*cold),u*6.28]);
     }
     return L;
   }

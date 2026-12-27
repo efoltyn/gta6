@@ -1444,7 +1444,7 @@
        takes each of the town's guns in hand behind the loading card (CBZ.beforePlay). */
     let dummy = null;
     function prepare(id) {
-      if (!dummy) { const ch = CBZ.makeCharacter && CBZ.makeCharacter({ build: "m", torso: 0x2c3440, collar: 0x2c3440, arms: 0x2c3440, legs: 0x23272e, shoes: 0x2b2b2b, skin: 0xcf9a72, hair: 0x2a2018 }); if (!ch || !ch.sockets) return false; dummy = { char: ch, group: ch.group }; }
+      if (!dummy) { const ch = CBZ.makeCharacter && CBZ.makeCharacter({ build: "m", torso: 0x2c3440, collar: 0x2c3440, arms: 0x2c3440, legs: 0x23272e, shoes: 0x2b2b2b, skin: 0xc99b80, hair: 0x2a2018 }); if (!ch || !ch.sockets) return false; dummy = { char: ch, group: ch.group }; }
       const at = socketOf(dummy), prop = at && buildActorWeapon(id); if (!prop) return false;
       at.add(prop); solves = 0;
       let ok = false; try { ok = ready(dummy.char, prop, true); } finally { solves = 0; at.remove(prop); }
@@ -2611,7 +2611,7 @@
     function drawn(a) { return !!(a && a._gd && a._gd.lv >= 2); }
     function aiming(a) {
       const r = a && a._gd;
-      return !!(r && r.lv >= 2 && T - r.aimT < 1.6 && !a._gunLowered && !a._losBlocked);
+      return !!(r && r.lv >= 2 && T - r.aimT < 1.6 && !a._gunLowered && !a._losBlocked && !(a._muzzleDown > CBZ.now));
     }
     // how far up his gun is (poseList's blend, 0 low .. 1 on the mark); null
     // when the city pose pass has not posed this body lately (culled, far on a
@@ -2650,7 +2650,8 @@
     if (!ch || !prop) return;
     if (CBZ.holds.hands(prop, { view: "tp" }) >= 2) {
       let ok = false;
-      try { ok = GH.lowReady(ch, prop) || !!prop.userData._low; } catch (e) { ok = false; }
+      // (folded down behind something the muzzle goes up past his face: down is into the floor)
+      try { ok = (ch._sDuck > 0.5 && GH.carry(ch, prop, "high")) || GH.lowReady(ch, prop) || !!prop.userData._low; } catch (e) { ok = false; }
       if (!ok) setReadyPose(ch, prop);
       return;
     }

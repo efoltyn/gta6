@@ -45,7 +45,7 @@
         return o.length?o:null;},
       reach:()=>3.6,dot:()=>-.1,name:r=>r.who==="her"?"Honora Vane":"",
       verbs:[
-        {id:"vane-safe",slot:"q",prio:12,bad:true,label:()=>"Demand money",canShow:r=>r.who==="her"&&!!sf&&!sf.open&&D.safe>0,onSelect:r=>{D.heard=true;save();if(!(C.cityHasGun&&C.cityHasGun())){say(r.ped,"From you? Get out, boy.",3);return;}say(r.ped,"The library. Take it and go.",3.6);if(C.citySafeOpen)C.citySafeOpen(sf,"key");}},
+        {id:"vane-safe",slot:"q",prio:12,bad:true,label:()=>"Demand money",canShow:r=>r.who==="her"&&!!sf&&!sf.open&&!sf.told&&D.safe>0,onSelect:r=>{D.heard=true;save();if(!(C.cityHasGun&&C.cityHasGun())){say(r.ped,"From you? Get out, boy.",3);return;}say(r.ped,"The library. Take it and go.",3.6);sf.told=true;}},
         {id:"vane-take",slot:"e",prio:10,bad:true,label:r=>r.what==="silver"?"Take silver":r.what==="jewels"?"Take pearls":"Take painting",canShow:r=>r.who==="take",onSelect:r=>{P.taken(r.what);add(GOODS[r.what][0],1);if(C.cityCrime){try{C.cityCrime(140,{x:C.player.pos.x,z:C.player.pos.z,type:"burglary"});}catch(e){}}redraw(r.what);}},
       ]});
   }

@@ -1049,63 +1049,23 @@
   }
 
   /* ================================================================ grill
-     Iced caps over the teeth themselves: a child of each teeth strip, so it
-     shows exactly when the teeth show (the mouth opens to talk / snarl) and
-     rides their pose; drawn a hair in front with a depth bias. Face units:
-     character.js TEETH_W 0.100, TEETH_H 0.014 (read off the strip's bounds). */
-  const _grillGeo = new Map();
-  function grillGeo(up, w, h) {
-    const key = (up ? "U" : "L") + w.toFixed(4) + h.toFixed(4);
-    if (_grillGeo.has(key)) return _grillGeo.get(key);
-    const geo = new Geo();
-    const n = 8, gap = w * 0.012, cw = (w - gap * (n - 1)) / n;
-    for (let i = 0; i < n; i++) {
-      const x0 = -w / 2 + i * (cw + gap), xc = x0 + cw / 2, t = xc / (w / 2);
-      const hh = h * (1 - 0.35 * t * t) * (i === 3 || i === 4 ? 1.06 : 1);
-      // one cap: a rounded plate following the arch
-      const pts = [];
-      const seg = 6;
-      for (let k = 0; k <= seg; k++) {
-        const u = k / seg, x = x0 + cw * u, tt = x / (w / 2);
-        pts.push([x, 0, -0.006 * tt * tt + 0.0024]);
-      }
-      const bot = up ? -hh : hh, base = geo.v;
-      for (let k = 0; k <= seg; k++) {
-        const p = pts[k], bulge = Math.sin(k / seg * PI) * 0.0009;
-        const nx = (k / seg - 0.5) * 0.6;
-        geo.vert(p[0], up ? -hh * 0.06 : hh * 0.06, p[2] + bulge * 0.6, nx, 0.2 * (up ? 1 : -1), 1);
-        geo.vert(p[0], (up ? -hh * 0.5 : hh * 0.5), p[2] + bulge, nx, 0, 1);
-        geo.vert(p[0], bot * 0.97, p[2] + bulge * 0.5, nx, 0.3 * (up ? -1 : 1), 1);
-      }
-      for (let k = 0; k < seg; k++) {
-        const r0 = base + k * 3, r1 = base + (k + 1) * 3;
-        for (let j = 0; j < 2; j++) {
-          if (up) { geo.tri(r0 + j, r1 + j + 1, r1 + j); geo.tri(r0 + j, r0 + j + 1, r1 + j + 1); }
-          else { geo.tri(r0 + j, r1 + j, r1 + j + 1); geo.tri(r0 + j, r1 + j + 1, r0 + j + 1); }
-        }
-      }
-    }
-    // normalise the per-vertex normals we hand-set
-    for (let k = 0; k < geo.n.length; k += 3) { const v = vnorm([geo.n[k], geo.n[k + 1], geo.n[k + 2]]); geo.n[k] = v[0]; geo.n[k + 1] = v[1]; geo.n[k + 2] = v[2]; }
-    const g = geo.build();
-    _grillGeo.set(key, g);
-    return g;
+     Iced caps on the teeth themselves: the middle eight, each a shell a hair
+     over its own tooth (entities/faces.js teeth), so they stand on his arch,
+     show exactly when his teeth show (he talks, he snarls) and ride his jaw.
+     In metres, which is what a stone's size is in (the mesh is scaled back to
+     the head's units); real: about their own middle, for a counter. */
+  const _grillOf = new WeakMap(); let _grillReal = null;
+  function grillGeo(teeth, real) {
+    if (real ? _grillReal : _grillOf.has(teeth)) return real ? _grillReal : _grillOf.get(teeth);
+    const P = teeth.attributes.position, N = teeth.attributes.normal, X = teeth.index.array, U = CBZ.faces.D.unit.m, geo = new Geo(), at = new Map();
+    const cap = (v) => v < 300 && (v / 25 | 0) % 6 < 4 && v % 5 < 3;      // (a tooth is 5 columns of 5: tip, middle, neck, and two of gum)
+    const put = (v) => { let k = at.get(v); if (k == null) { const n = [N.getX(v), N.getY(v), N.getZ(v)], q = [P.getX(v) + n[0] * 0.45 / U[0], P.getY(v) + n[1] * 0.45 / U[1], P.getZ(v) + n[2] * 0.45 / U[2]]; at.set(v, k = geo.vert(q[0] * U[0] / 1000, (q[1] + (real ? 0.30 : 0)) * U[1] / 1000 - (real ? 0.0436 : 0), q[2] * U[2] / 1000 - (real ? 0.096 : 0), n[0], n[1], n[2])); } return k; };
+    for (let i = 0; i < X.length; i += 3) if (cap(X[i]) && cap(X[i + 1]) && cap(X[i + 2])) geo.tri(put(X[i]), put(X[i + 1]), put(X[i + 2]));
+    const g = geo.build(); if (real) _grillReal = g; else _grillOf.set(teeth, g); return g;
   }
   function grill(rig) {
-    const M = rig && rig.mouthIn;
-    if (!M || !M.teethUp) return [];
-    const out = [];
-    for (const t of [M.teethUp, M.teethLow]) {
-      if (!t || !t.geometry) continue;
-      const up = t === M.teethUp;
-      if (!t.geometry.boundingBox) t.geometry.computeBoundingBox();
-      const bb = t.geometry.boundingBox;
-      const w = Math.max(0.02, bb.max.x - bb.min.x), h = Math.max(0.004, bb.max.y - bb.min.y);
-      const m = tag(new THREE.Mesh(grillGeo(up, w, h), matBiased("ice")));
-      m.name = "jewel-grill";
-      t.add(m);
-      out.push(m);
-    }
+    const M = rig && rig.mouthIn, out = [];
+    if (M) for (const t of [M.teethUp, M.teethLow]) if (t && t.geometry) { const m = tag(new THREE.Mesh(grillGeo(t.geometry), matBiased("ice"))), U = CBZ.faces.D.unit.m; m.name = "jewel-grill"; m.scale.set(1000 / U[0], 1000 / U[1], 1000 / U[2]); t.add(m); out.push(m); }
     return out;
   }
 
@@ -1251,10 +1211,7 @@
   }
   function displayGrill() {
     const grp = new THREE.Group();
-    const w = 0.052, h = 0.009;
-    const m = tag(new THREE.Mesh(grillGeo(true, w, h), mat("ice")));
-    m.position.set(0, h + 0.002, 0);
-    grp.add(m);
+    if (CBZ.faces) { const m = tag(new THREE.Mesh(grillGeo(CBZ.faces.teeth("m", false, [1, 1, 1]), true), mat("ice"))); m.position.y = 0.002; grp.add(m); }
     return grp;
   }
   function displayTiara() {

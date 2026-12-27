@@ -133,21 +133,29 @@
      A hand is drawn in metres, so its grain is the same size down the player's
      own lens as on a body.
      HAIR has a material of its own (hairMat, the define CBZ_HAIR: it may drop
-     pixels, and nothing else on a body should pay for that) and writes in z
-     which edge of its lock a vertex is on, in y how near the end it is: the
-     strands are drawn between the two, long noise down the lock, light and dark
-     and in relief, so a lock is a thousand hairs and not a ribbon.
+     pixels, and nothing else on a body should pay for that) and reads the same
+     record in its own way: x how deep in the hair this is, y how thin it grows
+     here (0 closed .. 1 bare skin), z and w the way it is combed, in the frame
+     hairFrame lays round the normal; the length of that says what grows: 1
+     combed strands, 0.66 cropped, 0.33 coils. uv is its place on the hair map
+     (paintHair): 6 cm to the unit across the strands and 25 cm along them (coils:
+     30 cm both ways). Between 1 and 0.66 the strands thin out over cropped hair.
      CBZ.bodyDetailJS is the same arithmetic for tools/rig-render.mjs. */
-  const FX_VPARS = "\n#ifdef CBZ_LOOK\n\tattribute vec4 bodyFx;\n\tvarying vec4 vBodyFx;\n\tvarying vec3 vBodyP;\n#endif\n";
+  const HAIR_PARS = "\t#ifdef CBZ_HAIR\n\t\tvarying vec4 vHairT;\n\t\tvarying vec2 vHairUv;\n\t#endif\n";
+  const FX_VPARS = "\n#ifdef CBZ_LOOK\n\tattribute vec4 bodyFx;\n\tvarying vec4 vBodyFx;\n\tvarying vec3 vBodyP;\n" + HAIR_PARS + "#endif\n";
   // position in metres in the part's own axes, whatever scale it is drawn at
   // (a pooled limb is a unit shape under its instance matrix)
-  // (CBZ.lookVertex(record, scale, place): the same lines for a corner that comes out of a table, core/drawpack.js)
-  CBZ.lookVertex = (rec, size, at) => {
+  // (CBZ.lookVertex(record, scale, place, normal, turn, uv): the same lines for a corner that comes out of a table,
+  // core/drawpack.js; turn( ) brings a direction of the shape into the eye's axes)
+  CBZ.lookVertex = (rec, size, at, nrm, turn, uv) => {
     const w = rec + ".w", hand = "( " + w + " > 0.77 && " + w + " < 0.98 )";
     return "\tvBodyFx = " + w + " > 0.25 && " + w + " < 0.76 ? vec4( " + rec + ".xyz, ( " + w + " - 0.502 ) * 4.0 ) : " +
       w + " > 0.01 && " + w + " < 0.26 ? vec4( " + rec + ".x, " + rec + ".y * 2.0 - 1.0, " + rec + ".z, 4.0 + ( " + w + " - 0.13 ) * 9.5 ) : " +
       hand + " ? vec4( " + rec + ".x, " + rec + ".y * 2.0 - 1.0, 2.0 + " + rec + ".z, 4.0 + ( " + w + " - 0.875 ) * 10.0 ) : vec4( 0.0 );\n" +
-      size + "\tvBodyP = " + at + " * ( " + hand + " ? vec3( 1.0 ) : cbzS );\n";
+      size + "\tvBodyP = " + at + " * ( " + hand + " ? vec3( 1.0 ) : cbzS );\n" +
+      "\t#ifdef CBZ_HAIR\n\t{ vec3 hn = " + nrm + "; float ha = 1.0 / max( 1.0 + hn.y, 0.02 ), hb = - hn.x * hn.z * ha; vec2 hq = vec2( vBodyFx.z * 2.0 - 1.0, vBodyFx.w );\n" +
+      "\t\tvec3 ht = vec3( 1.0 - hn.x * hn.x * ha, - hn.x, hb ) * hq.x + vec3( hb, - hn.z, 1.0 - hn.z * hn.z * ha ) * hq.y;\n" +
+      "\t\tvHairT = vec4( normalize( " + turn("ht") + " + 1.0e-5 ), length( hq ) ); vHairUv = " + uv + "; }\n\t#endif\n";
   };
   CBZ.skinRec = (shut, blood, shine) => [shut || 0, 0.5 + 0.5 * (blood || 0), 0.30, 0.13 + 0.105 * (shine || 0)].map((v) => Math.max(0, Math.min(255, Math.round(255 * v))));
   const byte = (v) => v <= 0 ? 0 : v >= 1 ? 255 : (255 * v + 0.5) | 0;
@@ -156,9 +164,16 @@
   };
   const FX_VERT = "\n#ifdef CBZ_LOOK\n" + CBZ.lookVertex("bodyFx",
     "\tvec3 cbzS = vec3( length( modelMatrix[ 0 ].xyz ), length( modelMatrix[ 1 ].xyz ), length( modelMatrix[ 2 ].xyz ) );\n" +
-    "\t#ifdef USE_INSTANCING\n\t\tcbzS *= vec3( length( instanceMatrix[ 0 ].xyz ), length( instanceMatrix[ 1 ].xyz ), length( instanceMatrix[ 2 ].xyz ) );\n\t#endif\n", "position" ) + "#endif\n";
+    "\t#ifdef USE_INSTANCING\n\t\tcbzS *= vec3( length( instanceMatrix[ 0 ].xyz ), length( instanceMatrix[ 1 ].xyz ), length( instanceMatrix[ 2 ].xyz ) );\n\t\tmat3 cbzTurn = mat3( modelViewMatrix ) * mat3( instanceMatrix );\n\t#else\n\t\tmat3 cbzTurn = mat3( modelViewMatrix );\n\t#endif\n",
+    "position", "normal", (t) => "cbzTurn * " + t, "uv") + "#endif\n";
   const FX_FPARS = "\n#ifdef CBZ_LOOK\n" +
-    "varying vec4 vBodyFx;\nvarying vec3 vBodyP;\nfloat cbzFold = 0.0;\n" +
+    "varying vec4 vBodyFx;\nvarying vec3 vBodyP;\nfloat cbzFold = 0.0;\n" + HAIR_PARS +
+    "#ifdef CBZ_HAIR\nuniform highp sampler2DArray cbzHairMap;\nvec4 cbzH = vec4( 0.5 );\nfloat cbzHA = 1.0, cbzHFar = 0.0, cbzCrop = 0.0, cbzFair = 0.0;\nvec3 cbzHT = vec3( 0.0, 1.0, 0.0 );\n" +
+    "vec4 cbzStrands( vec2 uv, vec2 dx, vec2 dy, vec2 k, float sheet, inout float lv, inout float px ) {\n" +
+    "\tuv *= k; dx *= k; dy *= k; px = 512.0 * length( vec2( dx.x, dy.x ) ); if ( sheet == 1.0 ) px = max( px, 256.0 * length( vec2( dx.y, dy.y ) ) );\n" +
+    // (combed strands only grow wider, coils all ways, cropped hairs wider and half as much longer: a grain, not a fur)
+    "\tlv = clamp( log2( max( px, 0.01 ) / 2.2 ), 0.0, 4.0 ); float n = floor( lv ), a = sheet * ( sheet < 1.5 ? 1.0 : 0.2 ); vec2 z = exp2( - n * vec2( 1.0, a ) ), z2 = z * exp2( - vec2( 1.0, a ) );\n" +
+    "\treturn mix( textureGrad( cbzHairMap, vec3( uv * z, sheet ), dx * z, dy * z ), textureGrad( cbzHairMap, vec3( uv * z2 + 0.37, sheet ), dx * z2, dy * z2 ), smoothstep( 0.2, 0.8, lv - n ) );\n}\n#endif\n" +
     // (warped sines, no lattice: a hash of floor() cells is only continuous if
     // floor and fract agree to the last bit, and where Metal's fast maths had
     // them disagree a pixel at a cell's edge drew the wrong cell, dashed lines
@@ -166,7 +181,7 @@
     "float cbzNoise( vec3 p ) { vec3 q = p + 1.3 * sin( p.yzx * 1.31 + vec3( 1.7, 4.1, 2.3 ) ); return 0.5 + 0.1667 * ( sin( q.x * 2.3 ) + sin( q.y * 2.7 + 1.3 ) + sin( q.z * 2.1 + 2.9 ) ); }\n" +
     // fine: how many metres of it a dot of the screen covers. What is smaller than that is not there
     // cbzGrain: six waves that cross every way, -1..1, p in radians: no direction, no repeat an eye finds
-    "#ifndef CBZ_HAIR\nfloat cbzGrain( vec3 p ) { vec3 s = sin( vec3( dot( p, vec3( 0.82, 0.41, -0.40 ) ), dot( p, vec3( -0.35, 0.77, 0.53 ) ), dot( p, vec3( 0.44, -0.56, 0.70 ) ) ) + vec3( 0.3, 1.9, 4.1 ) ) + sin( vec3( dot( p, vec3( 0.14, 1.07, -0.33 ) ), dot( p, vec3( -0.65, -0.07, 0.64 ) ), dot( p, vec3( 0.68, 0.53, 0.64 ) ) ) + vec3( 2.2, 5.1, 0.7 ) ); return ( s.x + s.y + s.z ) * 0.36; }\n" +
+    "#ifndef CBZ_HAIR\nfloat cbzGrain( vec3 p ) { p += 2.1 * sin( p.yzx * 0.31 + vec3( 0.0, 2.1, 4.2 ) ) + 1.3 * sin( p.zxy * 0.73 + vec3( 1.0, 3.7, 5.3 ) ); vec3 s = sin( vec3( dot( p, vec3( 0.82, 0.41, -0.40 ) ), dot( p, vec3( -0.35, 0.77, 0.53 ) ), dot( p, vec3( 0.44, -0.56, 0.70 ) ) ) + vec3( 0.3, 1.9, 4.1 ) ) + sin( vec3( dot( p, vec3( 0.14, 1.07, -0.33 ) ), dot( p, vec3( -0.65, -0.07, 0.64 ) ), dot( p, vec3( 0.68, 0.53, 0.64 ) ) ) + vec3( 2.2, 5.1, 0.7 ) ); return ( s.x + s.y + s.z ) * 0.36; }\n" +
     "vec3 cbzSkin( vec3 c, float near, float fine ) {\n" +
     "\tfloat fair = smoothstep( 0.24, 0.74, dot( c, vec3( 0.30, 0.59, 0.11 ) ) ), bl = max( 0.0, vBodyFx.y ), ha = 0.72 * smoothstep( 0.22, 0.62, - vBodyFx.y ) + 0.40 * max( 0.0, - vBodyFx.y ) * ( 1.0 - smoothstep( 0.22, 0.62, - vBodyFx.y ) ), dry = max( 0.0, 4.0 - vBodyFx.w ), hd = step( 1.5, vBodyFx.z ), pk = hd * ( vBodyFx.z - 2.0 ), nl = smoothstep( 0.80, 1.0, pk ), lz = mix( vBodyFx.z, 0.30, hd ), lip = smoothstep( 0.455, 0.545, lz );\n" +
     // (a fair skin in the sun is not white: what is picked for it is its colour in shade)
@@ -177,7 +192,9 @@
     "\t\tfloat a = cbzNoise( vBodyP * 24.0 + 5.0 ) - 0.5, b = cbzNoise( vBodyP * 92.0 ) - 0.5;\n" +
     "\t\tc *= 1.0 + near * ( vec3( 0.010, 0.075, 0.085 ) * a + vec3( 0.030, 0.055, 0.060 ) * b );\n" +
     "\t\tfloat spots = clamp( ( 0.30 - lz ) * 3.4, 0.0, 1.0 );\n" +
-    "\t\tif ( spots > 0.0 ) c *= mix( vec3( 1.0 ), vec3( 0.80, 0.64, 0.52 ), near * spots * mix( 0.30, smoothstep( 0.42, 0.78, cbzGrain( vBodyP * 1150.0 ) ), 1.0 - smoothstep( 0.3, 1.0, fine * 420.0 ) ) );\n" +
+    // (freckles are dots, big ones and small ones, thick in one place and thin in the next: three waves multiplied, bent so that no row is left)
+    "\t\tif ( spots > 0.0 ) { vec3 q = vBodyP * 900.0 + 1.5 * sin( vBodyP.yzx * 390.0 + vec3( 0.4, 2.7, 5.0 ) ) + 1.9 * sin( vBodyP.zxy * 171.0 + vec3( 3.1, 0.9, 4.4 ) ); float d = sin( q.x ) * sin( q.y ) * sin( q.z ), m = 0.50 - 0.75 * a - 0.45 * b;\n" +
+    "\t\t\tc *= mix( vec3( 1.0 ), vec3( 0.80, 0.63, 0.51 ), near * spots * mix( 0.12, smoothstep( m, m + 0.22, d ), 1.0 - smoothstep( 0.4, 1.3, fine * 420.0 ) ) ); }\n" +
     // its grain, and the lines of a life across the brow, beside the eyes, round the neck
     "\t\tfloat p1 = 1.0 - smoothstep( 0.30, 0.95, fine * 900.0 ), p2 = 1.0 - smoothstep( 0.35, 1.1, fine * 430.0 );\n" +
     "\t\tif ( p1 > 0.0 ) { float g = cbzGrain( vBodyP * 4300.0 ); cbzFold += p1 * g * 0.0085; c *= 1.0 + p1 * 0.020 * g; }\n" +
@@ -185,44 +202,76 @@
     "\t\tif ( dry > 0.02 && p2 > 0.0 ) { vec3 q = hd > 0.5 ? vBodyP.xzy : vBodyP; float w = 0.5 + 0.5 * sin( q.y * 690.0 + 7.0 * cbzNoise( q * vec3( 15.0, 11.0, 15.0 ) + 2.0 ) + 1.6 * cbzNoise( q * vec3( 60.0, 30.0, 60.0 ) ) ); w *= w; w *= w;\n" +
     "\t\t\tw *= p2 * dry * smoothstep( 0.28, 0.58, cbzNoise( q * vec3( 26.0, 90.0, 26.0 ) + 4.0 ) ); cbzFold -= 0.20 * w; c *= 1.0 - vec3( 0.16, 0.22, 0.24 ) * w; }\n" +
     "\t}\n" +
-    "\tif ( ha > 0.0 ) { float w = 1.0 - smoothstep( 0.35, 1.2, fine * 1500.0 ), d = w > 0.0 ? mix( 0.5, smoothstep( -0.25, 0.55, cbzGrain( vBodyP * 3900.0 ) ), w * near ) : 0.5; c = mix( c, c * vec3( 0.44, 0.45, 0.50 ), min( 1.0, ha * ( 0.40 + 1.2 * d ) ) ); }\n" +
+    "\tif ( ha > 0.0 ) { float w = 1.0 - smoothstep( 0.35, 1.2, fine * 1500.0 ), d = w > 0.0 ? mix( 0.5, smoothstep( -0.25, 0.55, cbzGrain( vBodyP * 3900.0 ) ), w * near ) : 0.5; \n" +
+    // (its colour: black and grey, brown, red or fair, out of the head's own record)
+    "\t\tfloat t = 3.0 * clamp( ( lz - 0.302 ) / 0.14, 0.0, 1.0 ); vec3 root = t < 1.0 ? mix( vec3( 0.44, 0.45, 0.50 ), vec3( 0.54, 0.46, 0.43 ), t ) : t < 2.0 ? mix( vec3( 0.54, 0.46, 0.43 ), vec3( 0.76, 0.53, 0.40 ), t - 1.0 ) : mix( vec3( 0.76, 0.53, 0.40 ), vec3( 0.88, 0.76, 0.58 ), t - 2.0 );\n" +
+    "\t\tc = mix( c, c * root, min( 1.0, ha * ( 0.40 + 1.2 * d ) ) ); }\n" +
     "\tc *= mix( vec3( 1.0 ), mix( vec3( 1.01, 0.90, 0.88 ), vec3( 1.05, 0.79, 0.76 ), fair ), bl * ( 1.0 - lip ) );\n" +
     // lips are thin skin, redder the more blood is in them: a fair one's red, a dark one's browner and only a little lighter underneath; over a half of blood they are painted
-    "\tif ( lip > 0.0 ) c = mix( c, mix( c * mix( vec3( 1.0 ), mix( vec3( 1.02, 0.84, 0.86 ), vec3( 0.90, 0.63, 0.62 ), fair ), 0.58 + 0.42 * smoothstep( 0.05, 0.32, bl ) ), mix( c * vec3( 0.78, 0.40, 0.42 ), vec3( 0.26, 0.07, 0.10 ), smoothstep( 0.6, 0.85, bl ) ), 0.80 * smoothstep( 0.42, 0.56, bl ) ), lip );\n" +
+    "\tif ( lip > 0.0 ) c = mix( c, mix( c * mix( vec3( 1.0 ), mix( vec3( 1.00, 0.83, 0.88 ), vec3( 0.90, 0.62, 0.66 ), fair ), 0.58 + 0.42 * smoothstep( 0.05, 0.32, bl ) ), mix( c * vec3( 0.78, 0.40, 0.42 ), vec3( 0.26, 0.07, 0.10 ), smoothstep( 0.6, 0.85, bl ) ), 0.80 * smoothstep( 0.42, 0.56, bl ) ), lip );\n" +
     "\tc = mix( c, vec3( 0.22, 0.07, 0.07 ), step( 0.975, vBodyFx.x ) );\n" +
-    "\treturn pow( max( c, vec3( 0.0 ) ), vec3( 1.0 + 0.60 * vBodyFx.x ) ) * ( vec3( 1.0 ) - vec3( 0.38, 0.42, 0.42 ) * vBodyFx.x );\n}\n#endif\n" +
+    "\treturn pow( max( c, vec3( 0.0 ) ), vec3( 1.0 + 0.36 * vBodyFx.x ) ) * ( vec3( 1.0 ) - vec3( 0.50, 0.50, 0.48 ) * vBodyFx.x );\n}\n#endif\n" +
     "vec3 cbzSurface( vec3 c, float dist ) {\n" +
     "\tfloat near = 1.0 - smoothstep( 7.0, 14.0, dist );\n" +
     "\t#if ! defined( CBZ_HAIR )\n\tfloat grain = length( fwidth( vBodyP ) );\n\tif ( vBodyFx.w > 2.0 ) return cbzSkin( c, near, grain );\n\t#endif\n" +
-    // A STRAND THINNER THAN THREE DOTS OF THE SCREEN IS NOT DRAWN. It was: whatever
-    // the noise said at each dot, so hair was a cloud of them, over every lock and
-    // at every end. wide: how many strands' breadths one dot covers. Where there
-    // are too many the noise is its own mean, so an end is where it is at any distance.
     "\t#ifdef CBZ_HAIR\n" +
-    "\tfloat q = ( vBodyP.x + vBodyP.z ) * 14.0, wide = fwidth( vBodyFx.z ) * 9.0 + fwidth( vBodyP.y ) * 14.0 + fwidth( q ), fine = length( fwidth( vBodyP ) );\n" +
-    "\tif ( vBodyFx.y > 0.02 && vBodyFx.y > 0.42 + 0.60 * mix( 0.5, cbzNoise( vec3( vBodyFx.z * 9.0, vBodyP.y * 3.0, q * 1.3 ) ), 1.0 - smoothstep( 0.45, 1.3, wide ) ) ) discard;\n" +
-    "\t#endif\n" +
+    // Which sheet of the map, and how large it lies here. A strand is never finer than a dot of the screen: from a
+    // way off it is the sheet at twice, four times its size that is read, one running into the next, so hair is hair
+    // at any distance and not one flat tone (nor a cloud of dots)
+    "\tfloat kind = vHairT.w, lv = 0.0, px = 0.0, str = kind < 0.5 ? 0.0 : smoothstep( 0.68, 0.98, kind ); vec2 dx = dFdx( vHairUv ), dy = dFdy( vHairUv ); cbzH = vec4( 0.0 );\n" +
+    "\tif ( str > 0.0 ) cbzH = cbzStrands( vHairUv, dx, dy, vec2( 1.0 ), 0.0, lv, px );\n" +
+    "\tif ( cbzH.r < 1.0 - str ) { cbzH = kind > 0.5 ? cbzStrands( vHairUv, dx, dy, vec2( 1.5, 5.0 ), 2.0, lv, px ) : cbzStrands( vHairUv, dx, dy, vec2( 3.0, 6.0 ), 1.0, lv, px ); cbzCrop = 1.0; }\n" +
+    "\tcbzHFar = smoothstep( 1.0, 6.0, lv ) + 0.4 * smoothstep( 20.0, 60.0, px );\n" +
+    "\tfloat lum = dot( c, vec3( 0.30, 0.59, 0.11 ) ), fair = cbzFair = smoothstep( 0.06, 0.40, lum );\n" +
+    // it grows thin: the lowest hairs go first, and whole ones (cropped, the skin shows through fair hair more than through dark)
+    "\tfloat thin = vBodyFx.y, w = max( fwidth( cbzH.r ), 0.04 ); thin += 0.30 * fair * cbzCrop * step( 0.008, thin ) * ( 1.0 - thin );\n" +
+    "\tif ( thin > 0.008 ) { cbzHA = clamp( ( cbzH.r - thin * ( 1.0 + w ) ) / w + 1.0, 0.0, 1.0 );\n" +
+    // (cropped hair finer than the screen is a shade on the skin; a dot has four samples and so five shades of it, and
+    // the hairs' own order goes over the steps between them)
+    "\t\t#ifdef ALPHA_TO_COVERAGE\n\t\tcbzHA = saturate( mix( cbzHA, 1.0 - thin + ( cbzH.r - 0.5 ) * 0.5, 0.85 * cbzCrop * step( 0.5, kind ) * smoothstep( 0.2, 2.2, lv ) ) );\n\t\tif ( cbzHA < 0.10 ) discard;\n" +
+    "\t\t#else\n\t\tif ( cbzHA < 0.5 ) discard;\n\t\t#endif\n\t}\n" +
+    // (light goes through many hairs before it comes out again, and is the more their colour for it: brown in the sun is no khaki)
+    "\tvec3 hue = c / max( max( c.r, max( c.g, c.b ) ), 0.004 ); \n\tfloat sat = 1.0 - min( hue.r, min( hue.g, hue.b ) ); c *= pow( hue, vec3( ( 0.24 - 0.18 * smoothstep( 0.52, 0.70, sat ) ) * ( 1.0 - 0.6 * fair ) ) ) * 1.04;\n" +
+    // (grey hair is white hairs among dark ones)
+    "\tfloat grey = fair * ( 1.0 - smoothstep( 0.10, 0.32, sat ) ) * ( 1.0 - 0.6 * cbzHFar );\n" +
+    "\tc *= 1.0 - grey * ( 0.10 + 0.34 * smoothstep( 0.50, 0.85, mix( cbzH.a, 1.0 - cbzH.g, cbzCrop ) ) );\n" +
+    "\tvec2 lp = vHairUv * ( kind > 0.5 ? vec2( 17.0, 3.0 ) : vec2( 70.0 ) ); float lock = cbzNoise( vec3( lp, 2.0 ) ) + 0.6 * cbzNoise( vec3( lp * 2.4 + 5.0, 7.0 ) ) - 0.8;\n" +
+    "\tc *= ( 1.0 + ( cbzH.g - 0.5 ) * mix( 1.4, 0.62, fair ) * ( 1.0 - 0.45 * cbzHFar ) ) * ( 1.0 + 0.34 * lock ) * ( 1.0 + mix( 0.30, 0.16, fair ) * ( 1.0 - cbzCrop ) * ( cbzH.a - 0.5 ) );\n" +
+    // (deep in fair hair it is brown, never black: the light still comes through)
+    "\tc = pow( max( c, vec3( 0.0 ) ), vec3( 1.0 + 0.45 * vBodyFx.x ) ) * ( vec3( 1.0 ) - vBodyFx.x * mix( vec3( 0.62 ), vec3( 0.36, 0.42, 0.44 ), fair ) );\n\treturn c;\n" +
+    "\t#else\n" +
     "\tif ( near > 0.0 ) {\n" +
-    "\t\t#ifdef CBZ_HAIR\n" +
-    "\t\tfloat s = mix( 0.5, cbzNoise( vec3( vBodyFx.z * 9.0, vBodyP.y * 14.0, q ) ), 1.0 - smoothstep( 0.5, 1.5, wide ) ), t = mix( 0.5, cbzNoise( vec3( vBodyFx.z * 26.0 + 7.0, vBodyP.y * 22.0, q * 1.7 ) ), 1.0 - smoothstep( 0.2, 0.6, wide ) );\n" +
-    // (tight curls: little rings that run into each other, no way they are combed. sin alone, no lattice)
-    "\t\tif ( vBodyFx.w > 0.1 ) { vec3 r = vBodyP * 220.0 + 1.9 * sin( vBodyP.yzx * 97.0 + vec3( 0.7, 2.9, 5.1 ) ); float w = 1.0 - smoothstep( 0.7, 2.2, fine * 220.0 );\n" +
-    "\t\t\tfloat u = abs( sin( r.x + 1.3 * sin( r.y ) ) + sin( r.y + 1.3 * sin( r.z ) ) + sin( r.z + 1.3 * sin( r.x ) ) ) * 0.62; s = mix( 0.42, min( 1.0, u ) * 0.92 - 0.02, w ); t = s; }\n" +
-    // (fair hair is fine and lets the light through: at a dark head's contrast
-    // blonde and red read as straw)
-    "\t\tfloat fair = 1.0 - 0.55 * smoothstep( 0.035, 0.16, dot( c, vec3( 0.30, 0.59, 0.11 ) ) );\n" +
-    "\t\tc *= mix( 1.0, 1.02 + fair * ( 0.40 * s + 0.24 * t - 0.32 ), near );\n\t\tcbzFold = ( 0.55 * s + 0.45 * t ) * 0.30 * near * fair;\n" +
-    "\t\t#else\n" +
     "\t\tc *= 1.0 + near * 0.030 * ( cbzNoise( vBodyP * 62.0 ) - 0.5 );\n" +
     "\t\tfloat a = vBodyP.y * 135.0 + ( vBodyP.x - vBodyP.z ) * 46.0 + 11.0 * cbzNoise( vBodyP * vec3( 11.0, 14.0, 11.0 ) + 3.7 );\n" +
     "\t\tfloat r = 0.5 + 0.5 * sin( a ); r *= r;\n" +
     "\t\tfloat m = smoothstep( 0.30, 0.72, cbzNoise( vBodyP * 7.0 + 11.0 ) ) * vBodyFx.z * near;\n" +
     "\t\tcbzFold = r * m;\n\t\tc *= 1.0 - 0.11 * ( m - cbzFold );\n" +
-    "\t\t#endif\n\t}\n" +
+    "\t}\n" +
     "\tc = pow( max( c, vec3( 0.0 ) ), vec3( 1.0 + 0.60 * vBodyFx.x ) ) * ( 1.0 - 0.40 * vBodyFx.x );\n" +
-    "\t#ifdef CBZ_HAIR\n\treturn c;\n\t#else\n\treturn c * mix( vec3( 1.0 ), vec3( 1.05, 0.80, 0.77 ), clamp( vBodyFx.y, 0.0, 1.0 ) );\n\t#endif\n}\n" +
+    "\treturn c * mix( vec3( 1.0 ), vec3( 1.05, 0.80, 0.77 ), clamp( vBodyFx.y, 0.0, 1.0 ) );\n\t#endif\n}\n" +
     "#endif\n";
-  const FX_NORMAL = "\n#if defined( CBZ_LOOK ) && ! defined( FLAT_SHADED )\n\t{\n" +      // (no branch: a derivative taken inside one is undefined along its edge)
+  // (hair: the normal is the whole head of hair's, whichever side of a lock is seen; each strand is round, and lies along cbzHT)
+  const HAIR_NORMAL = "\n#ifdef CBZ_HAIR\n\t{\n" +
+    "\t\t#ifdef DOUBLE_SIDED\n\t\tnormal *= faceDirection;\n\t\t#endif\n" +
+    "\t\tvec3 T = normalize( vHairT.xyz - normal * dot( vHairT.xyz, normal ) + 1.0e-5 ), B = cross( normal, T ); float m = 1.0 - 0.8 * cbzHFar, coil = vHairT.w < 0.5 ? 1.0 : 0.0;\n" +
+    "\t\tnormal = normalize( normal + B * ( cbzH.b - 0.5 ) * mix( 0.9, 1.3, coil ) * m + T * ( cbzH.a - 0.5 ) * 1.3 * coil * m );\n" +
+    "\t\tcbzHT = normalize( T - normal * dot( T, normal ) );\n\t}\n#endif\n";
+  /* LIGHT ON HAIR (every lamp and the sun, Kajiya and Kay as Scheuermann laid it
+     out): it goes in and round, so the shade begins past the edge; the first
+     gloss is the light's own colour, thrown toward the root, the second went
+     through the hair, wears its colour and falls toward the tip; the strands
+     stand at a little angle each, which breaks both. Against the light the thin
+     ends glow. Coils point every way: no band, a glint here and there. */
+  const HAIR_LIGHT = "\n#ifdef CBZ_HAIR\nfloat cbzLobe( vec3 t, vec3 h, float e ) { float d = dot( normalize( t ), h ); return smoothstep( - 1.0, 0.0, d ) * pow( max( 0.0, 1.0 - d * d ), e ); }\n" +
+    "void RE_Direct_Hair( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in LambertMaterial material, inout ReflectedLight reflectedLight ) {\n" +
+    "\tvec3 L = directLight.direction, H = normalize( L + geometryViewDir ); float nl = dot( geometryNormal, L ), open = 1.0 - 0.8 * vBodyFx.x, j = ( cbzH.a - 0.5 ) * 0.34;\n" +
+    "\tvec3 lit = ( material.diffuseColor + max( 0.0, 0.013 - 0.05 * material.diffuseColor.g ) * open * ( 0.4 + 1.2 * cbzH.g ) * max( cbzCrop, step( vHairT.w, 0.5 ) ) * vec3( 1.08, 1.0, 0.84 ) ) * saturate( ( nl + 0.28 + 0.30 * cbzFair ) / ( 1.28 + 0.30 * cbzFair ) );\n" +
+    "\tif ( vHairT.w > 0.5 ) { float on = saturate( nl * 1.4 + 0.30 ) * open * ( 0.35 + 1.3 * cbzH.g ) * ( 1.0 - 0.6 * cbzCrop );\n" +
+    "\t\tlit += on * ( vec3( 0.045 ) * cbzLobe( cbzHT + geometryNormal * ( j - 0.10 ), H, 70.0 ) + ( material.diffuseColor * ( 0.95 - 0.5 * dot( material.diffuseColor, vec3( 0.333 ) ) ) + 0.012 ) * cbzLobe( cbzHT + geometryNormal * ( j + 0.16 ), H, 13.0 ) );\n" +
+    "\t} else lit += ( vec3( 0.022 ) + material.diffuseColor * 0.35 ) * open * pow( saturate( dot( geometryNormal, H ) ), 9.0 ) * cbzH.g;\n" +
+    "\tfloat thru = pow( saturate( - dot( geometryViewDir, L ) ), 5.0 ) * ( 0.25 + 0.75 * vBodyFx.y ) * open; lit += thru * 0.8 * sqrt( material.diffuseColor );\n" +
+    "\treflectedLight.directDiffuse += directLight.color * BRDF_Lambert( lit );\n}\n#undef RE_Direct\n#define RE_Direct RE_Direct_Hair\n#endif\n";
+  const FX_NORMAL = HAIR_NORMAL + "\n#if defined( CBZ_LOOK ) && ! defined( FLAT_SHADED ) && ! defined( CBZ_HAIR )\n\t{\n" +      // (no branch: a derivative taken inside one is undefined along its edge)
     "\t\tfloat h = cbzFold * 0.0036;\n" +
     "\t\tvec3 sx = dFdx( - vViewPosition ), sy = dFdy( - vViewPosition ), r1 = cross( sy, normal ), r2 = cross( normal, sx );\n" +
     "\t\tfloat det = dot( sx, r1 );\n" +
@@ -233,25 +282,29 @@
     "\t{\n\t\tvec3 cV = normalize( vViewPosition ), cH = normalize( cV + vec3( 0.0, 0.75, 0.35 ) );\n" +
     "\t\tfloat e = 1.0 - saturate( dot( normal, cV ) ); e *= e; float k = 0.55 * e * e;\n" +
     // the light a face has: a soft gloss from over the lens on the bridge of the
-    // nose, the cheekbones, the lower lip (bodyFx.w); on hair a band across the
-    // strands, broken up by them
+    // nose, the cheekbones, the lower lip (bodyFx.w); hair has the sky's own
+    // gloss, across the strands, as bright as the sky is
     "\t\t#ifdef CBZ_HAIR\n" +
-    "\t\tvec3 cT = normalize( vec3( 0.0, 1.0, 0.0 ) - normal * normal.y + 1.0e-4 ); float d = dot( cT, cH ) + 0.35 * ( cbzFold - 0.12 );\n" +
-    "\t\tk += 0.85 * pow( max( 0.0, 1.0 - d * d ), 14.0 ) * saturate( normal.z + 0.2 );\n" +
+    "\t\tfloat back = dot( normalize( vNormal ), cV ); k *= 0.4;\n" +
+    // (cropped hair and coils throw light every way: black ones are grey by day, not a hole)
+    "\t\toutgoingLight += reflectedLight.indirectDiffuse / max( diffuseColor.rgb, vec3( 0.004 ) ) * max( 0.0, 0.018 - 0.07 * diffuseColor.g ) * max( cbzCrop, step( vHairT.w, 0.5 ) ) * ( 1.0 - 0.8 * vBodyFx.x ) * ( 0.4 + 1.2 * cbzH.g ) * vec3( 1.08, 1.0, 0.84 );\n" +
+    "\t\tif ( vHairT.w > 0.5 ) { vec3 cU = normalize( cV + ( viewMatrix * vec4( 0.0, 1.1, 0.0, 0.0 ) ).xyz ); float d = dot( normalize( cbzHT + normal * ( ( cbzH.a - 0.5 ) * 0.34 + 0.05 ) ), cU );\n" +
+    "\t\t\toutgoingLight += reflectedLight.indirectDiffuse / max( diffuseColor.rgb, vec3( 0.004 ) ) * ( vec3( 0.040 ) + 0.40 * diffuseColor.rgb ) * pow( max( 0.0, 1.0 - d * d ), 16.0 ) * ( 1.0 - 0.9 * vBodyFx.x ) * ( 0.3 + 1.4 * cbzH.g ) * ( 1.0 - 0.6 * cbzCrop ); }\n" +
+    "\t\toutgoingLight *= mix( vec3( 0.42 ) + cbzFair * vec3( 0.40, 0.34, 0.28 ), vec3( 1.0 ), smoothstep( - 0.35, 0.05, back ) );\n" +
     "\t\t#else\n" +
     "\t\tk += ( vBodyFx.w > 2.0 ? 0.30 * max( 0.0, vBodyFx.w - 4.0 ) : clamp( vBodyFx.w, 0.0, 1.0 ) * 0.55 ) * pow( saturate( dot( normal, cH ) ), 14.0 );\n" +
     "\t\t#endif\n\t\toutgoingLight *= 1.0 + k;\n" +
-    // the sky in a wet eye: a soft bright place over the iris, as bright as what the eye stands in
+    // the sky in a wet eye: a window of it on the upper half of the iris, a little to one side, as bright as what the eye stands in
     "\t\t#if defined( CBZ_EYE ) && defined( LAMBERT )\n\t\tvec3 cR = reflect( - cV, normal ); float up = dot( cR, normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ) );\n" +
-    "\t\toutgoingLight += ( reflectedLight.indirectDiffuse + 0.35 * reflectedLight.directDiffuse ) / max( material.diffuseColor, vec3( 0.04 ) ) * ( 0.020 + 0.16 * smoothstep( 0.30, 0.62, up ) * ( 1.0 - smoothstep( 0.72, 0.95, up ) ) + 0.25 * e * e );\n\t\t#endif\n" +
+    "\t\toutgoingLight += ( reflectedLight.indirectDiffuse + 0.35 * reflectedLight.directDiffuse ) / max( material.diffuseColor, vec3( 0.004 ) ) * ( 0.004 + 0.24 * smoothstep( 0.24, 0.32, up ) * ( 1.0 - smoothstep( 0.52, 0.62, up ) ) * ( 1.0 - smoothstep( 0.13, 0.21, abs( cR.x + 0.24 ) ) ) + 0.20 * e * e );\n\t\t#endif\n" +
     "\t}\n#endif\n";
   // the light on skin and on an eye (three's own Lambert else)
   const FX_DIRECT = "\tfloat dotNL = saturate( dot( geometryNormal, directLight.direction ) );\n" +
     "\t#if defined( CBZ_LOOK ) && ! defined( CBZ_HAIR )\n\tif ( vBodyFx.w > 2.0 ) {\n" +
     "\t\tfloat sh = vBodyFx.w - 4.0, ro = 0.50 - 0.13 * clamp( sh, 0.0, 1.0 ) + 0.14 * max( 0.0, - sh ) - 0.10 * ( vBodyFx.z < 1.5 ? smoothstep( 0.455, 0.60, vBodyFx.z ) : smoothstep( 2.80, 2.86, vBodyFx.z ) ), a2 = ro * ro * ro * ro;\n" +
     "\t\tvec3 hv = normalize( directLight.direction + geometryViewDir ); float nh = saturate( dot( geometryNormal, hv ) ), lh = saturate( dot( directLight.direction, hv ) ), d = nh * nh * ( a2 - 1.0 ) + 1.0001, f5 = 1.0 - lh;\n" +
-    "\t\tf5 *= f5 * f5 * f5 * f5; float oil = ( 0.030 + 0.97 * f5 ) * a2 / ( 4.0 * d * d * max( 0.1, lh * lh ) * ( ro + 0.5 ) ) * ( 1.0 - 0.8 * vBodyFx.x ) * ( 1.0 - 0.95 * smoothstep( 0.1, 0.6, - vBodyFx.y ) );\n" +
-    "\t\treflectedLight.directDiffuse += directLight.color * ( pow( vec3( dotNL ), vec3( 0.84, 0.97, 1.0 ) ) * BRDF_Lambert( material.diffuseColor ) + dotNL * oil * RECIPROCAL_PI );\n\t\treturn;\n\t}\n\t#endif\n" +
+    "\t\tf5 *= f5 * f5 * f5 * f5; float oil = ( 0.030 + 0.97 * f5 ) * a2 / ( 4.0 * d * d * max( 0.1, lh * lh ) * ( ro + 0.5 ) ) * ( 1.0 - vBodyFx.x ) * ( 1.0 - 0.3 * vBodyFx.x ) * ( 1.0 - 0.95 * smoothstep( 0.1, 0.6, - vBodyFx.y ) );\n" +
+    "\t\treflectedLight.directDiffuse += directLight.color * ( pow( vec3( dotNL ), vec3( 0.90, 0.99, 1.0 ) ) * BRDF_Lambert( material.diffuseColor ) + dotNL * oil * RECIPROCAL_PI );\n\t\treturn;\n\t}\n\t#endif\n" +
     "\t#ifdef CBZ_EYE\n\t{ float nh = saturate( dot( geometryNormal, normalize( directLight.direction + geometryViewDir ) ) ); reflectedLight.directDiffuse += directLight.color * RECIPROCAL_PI * step( 0.02, dotNL ) * ( 1.5 * smoothstep( 0.9975, 0.9992, nh ) + 0.10 * pow( nh, 80.0 ) ); }\n\t#endif\n";
   (function () {                                      // the same arithmetic, for a picture without a GPU
     const mx = (a, b, t) => a + (b - a) * t, ss = (a, b, v) => { v = Math.max(0, Math.min(1, (v - a) / (b - a))); return v * v * (3 - 2 * v); };
@@ -289,17 +342,81 @@
     };
     CBZ.bodyDetailJS.cut = cut;
   })();
+  /* THE HAIR MAP: what hair is up close, painted once, in code. Three sheets that
+     tile, 512 x 256: 0 combed strands (6 cm across, 25 cm along), 1 tight
+     coils (10 x 5 cm), 2 cropped hair, a day to a few millimetres long (4 x 5 cm).
+       r  which hair lies on top, evenly spread 0..1: showing r > t leaves the
+          share 1 - t of them, and whole ones, down to a point
+       g  its tone (0.5 the mean): darker the deeper it lies and at its edges
+       b  how it leans across the comb, a  along it (0.5 flat); a on sheet 0:
+          this hair's own number, for its colour and its shine */
+  function paintHair() {
+    const W = 512, H = 256, N = W * H, out = new Uint8Array(N * 12), O = new Uint32Array(out.buffer), top = new Float32Array(N), dot = new Uint32Array(N), TAU = Math.PI * 2, sin = Math.sin, cos = Math.cos, ceil = Math.ceil;
+    let s = 20261227; const rr = (a, b) => a + (b - a) * ((s = s * 16807 % 2147483647) / 2147483647);
+    // (a dot under way: how high its hair lies, and tone | lean | number in one word; bare 0.3 and flat)
+    const bare = 55 | 128 << 8 | 128 << 16, sheet = (n) => {
+      const bins = new Uint32Array(4097), rank = new Uint32Array(4096), tone = new Uint32Array(256); let sum = 0;
+      for (let k = 0; k < N; k++) { bins[(top[k] * 4095 | 0) + 1]++; sum += dot[k] & 255; }
+      for (let k = 0; k < 4096; k++) { bins[k + 1] += bins[k]; rank[k] = (bins[k] + bins[k + 1]) / 2 / N * 255 + 0.5; }
+      for (let k = 0; k < 256; k++) tone[k] = Math.min(255, k * 127.5 * N / sum + 0.5) << 8;
+      for (let k = 0, o = n * N; k < N; k++) O[o + k] = rank[top[k] * 4095 | 0] | tone[dot[k] & 255] | (dot[k] & 0xffff00) << 8;
+      top.fill(0); dot.fill(bare);
+    };
+    dot.fill(bare);
+    // strands: locks of a few millimetres, their hairs drawing together and apart
+    const LOCKS = 40, S1 = new Float32Array(H), C1 = new Float32Array(H), S2 = new Float32Array(H), C2 = new Float32Array(H);
+    for (let y = 0; y < H; y++) { const v = y / H * TAU; S1[y] = sin(v); C1[y] = cos(v); S2[y] = sin(2 * v); C2[y] = cos(2 * v); }
+    for (let c = 0; c < LOCKS * 2; c++) {
+      const deep = c < LOCKS, x0 = W * (c + rr(-0.4, 0.4)) / LOCKS, a1 = rr(2, 9), p1 = rr(0, TAU), a2 = rr(1, 4), p2 = rr(0, TAU), ps = rr(0, TAU), wide = rr(6, 13), high = rr(0, 1), n = deep ? 14 : rr(5, 14) | 0;
+      for (let i = 0; i < n; i++) {
+        const u = rr(-1, 1) * wide, own = rr(1, 5), po = rr(0, TAU), k = rr(0, 1) < 0.5 ? 1 : 0, w = rr(0.7, 1.5), h = deep ? rr(0.02, 0.32) : 0.24 + 0.31 * high + rr(0, 0.31), t0 = rr(0.70, 1.30) * (91 + 91 * h), id = (rr(0, 255) | 0) << 16;
+        const s1 = a1 * cos(p1) + 0.38 * u * cos(ps) + own * cos(po) * k, c1 = a1 * sin(p1) + 0.38 * u * sin(ps) + own * sin(po) * k, s2 = a2 * cos(p2) + own * cos(po) * (1 - k), c2 = a2 * sin(p2) + own * sin(po) * (1 - k), c0 = x0 + 0.62 * u;
+        for (let y = 0; y < H; y++) {
+          const x = c0 + s1 * S1[y] + c1 * C1[y] + s2 * S2[y] + c2 * C2[y], e = x + w;
+          for (let q = ceil(x - w); q <= e; q++) { const t = (q - x) / w, p = 1 - t * t, z = h + 0.12 * p, o = y << 9 | q & 511; if (z > top[o]) { top[o] = z; dot[o] = t0 * (0.72 + 0.28 * p) | (t * 127 + 128) << 8 | id; } }
+        }
+      }
+    }
+    sheet(0);
+    // coils: rings and hooks of a wire, one side of each over the next
+    for (let c = 0; c < 2600; c++) {
+      const x0 = rr(0, W), y0 = rr(0, H), R = rr(4.5, 11), E = rr(0.65, 1), tw = rr(0, TAU), a0 = rr(0, TAU), len = rr(0.55, 1.15) * TAU, h0 = rr(0.04, 0.60), tilt = rr(0.1, 0.28), w = rr(1.0, 1.9), t0 = rr(0.75, 1.25) * 182, n = ceil(len * R / 1.3), ct = cos(tw), st = sin(tw), dc = cos(len / n), ds = sin(len / n);
+      let ac = cos(a0), as = sin(a0);
+      for (let i = 0; i <= n; i++) {
+        const r = R * (1 + 0.25 * i / n), ex = ac * r, ey = as * r * E, x = x0 + ex * ct - ey * st, y = y0 + ex * st + ey * ct, h = h0 + tilt * (0.5 + 0.5 * as), t1 = t0 * (0.40 + 0.60 * h), xe = x + w, ye = y + w, was = ac;
+        ac = ac * dc - as * ds; as = as * dc + was * ds;
+        for (let q = ceil(y - w); q <= ye; q++) for (let p = ceil(x - w); p <= xe; p++) { const dx = (p - x) / w, dy = (q - y) / w, d = 1 - dx * dx - dy * dy; if (d <= 0) continue; const z = h + 0.10 * d, o = (q & 255) << 9 | p & 511; if (z > top[o]) { top[o] = z; dot[o] = t1 * (0.62 + 0.38 * d) | (dx * 127 + 128) << 8 | (dy * 127 + 128) << 16; } }
+      }
+    }
+    sheet(1);
+    // cropped: every hair a short dash, most of them the way it is combed, no two on one spot
+    for (let c = 0; c < 8192; c++) {
+      const x0 = ((c * 97) % 128 + rr(0, 1)) * 4, y0 = ((c / 128 | 0) + rr(0, 1)) * 4, a = rr(-0.5, 0.5) * rr(0.2, 1), len = rr(6, 17), w = rr(0.8, 1.5), h = rr(0.04, 0.86), t0 = rr(0.75, 1.25) * (100 + 82 * h), n = ceil(len), lx = len * sin(a) * 2.5, ly = len * cos(a);
+      for (let i = 0; i <= n; i++) { const f = i / n, y = Math.round(y0 + f * ly) & 255, x = x0 + f * lx, ww = w * (1.05 - 0.55 * f), e = x + ww, id = (f * 254 | 0) << 16; for (let q = ceil(x - ww); q <= e; q++) { const t = (q - x) / ww, p = 1 - t * t, z = h + 0.12 * p, o = y << 9 | q & 511; if (z > top[o]) { top[o] = z; dot[o] = t0 * (0.75 + 0.25 * p) | (t * 127 + 128) << 8 | id; } } }
+    }
+    sheet(2);
+    return { W, H, data: out };
+  }
+  function hairMap() {
+    const M = paintHair(), t = new THREE.DataArrayTexture(M.data, M.W, M.H, 3);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
+    t.clone = function () { return this; };      // (three copies a material kind's uniforms for every material: this one is everybody's)
+    THREE.ShaderLib.lambert.uniforms.cbzHairMap = { value: t };
+    CBZ.hairMap = M;
+  }
   const lookOn = (function installLook() {
     const SC = THREE.ShaderChunk;
     if (!SC || typeof SC.color_pars_fragment !== "string" || typeof SC.color_fragment !== "string") return false;
     if (SC.color_pars_fragment.indexOf("cbzLook") < 0) {
       SC.color_pars_fragment += "\n" + LOOK_GLSL + FX_FPARS;
-      SC.color_fragment += "\n#ifdef CBZ_LOOK\n\t#if defined( LAMBERT ) || defined( STANDARD )\n\t\tdiffuseColor.rgb = cbzSurface( diffuseColor.rgb, length( vViewPosition ) );\n\t#endif\n\tdiffuseColor.rgb = cbzLook( diffuseColor.rgb );\n#endif";
+      SC.color_fragment += "\n#ifdef CBZ_LOOK\n\t#if defined( LAMBERT ) || defined( STANDARD )\n\t\tdiffuseColor.rgb = cbzSurface( diffuseColor.rgb, length( vViewPosition ) );\n\t#endif\n\tdiffuseColor.rgb = cbzLook( diffuseColor.rgb );\n\t#ifdef CBZ_HAIR\n\t\tdiffuseColor.rgb += vec3( 0.0115, 0.0102, 0.0098 ); diffuseColor.a = cbzHA;\n\t#endif\n#endif";
       SC.color_pars_vertex += FX_VPARS;
       SC.color_vertex += FX_VERT;
       SC.normal_fragment_maps += FX_NORMAL;
       SC.lights_lambert_pars_fragment = SC.lights_lambert_pars_fragment.replace("\tfloat dotNL = saturate( dot( geometryNormal, directLight.direction ) );\n", FX_DIRECT);
       SC.opaque_fragment = FX_OUT + SC.opaque_fragment;
+      SC.lights_lambert_pars_fragment += HAIR_LIGHT;
+      hairMap();
       // The whole lit world runs it too while CBZ.setWorldLook(1) is on
       // (core/renderer.js): the disaster island. At the LAST point before
       // lighting, because the ground, the roads and the mountains mix their
@@ -335,11 +452,20 @@
     col.r += (look1(col.r) - col.r) * k; col.g += (look1(col.g) - col.g) * k; col.b += (look1(col.b) - col.b) * k;
     return col;
   };
-  // hair: the look mark plus strands, a feathered edge and a sheen band
+  // How much of a dot a hair covers goes to the card as its alpha, and the canvas must keep its own: under 1 the page
+  // behind the game shines through every head of hair (and a picture taken of it comes out green). Set on each renderer
+  // the first time it draws one.
+  const HAIR_OFF = new THREE.Color(0);
+  function hairCover(r) {
+    const st = r.state, set = st && st.setMaterial; if (!set || st._cbzCover) return; st._cbzCover = true;
+    st.setMaterial = function (m, cw) { set(m, cw); if (m.alphaToCoverage) st.setBlending(THREE.CustomBlending, THREE.AddEquation, THREE.OneFactor, THREE.ZeroFactor, THREE.AddEquation, THREE.OneFactor, THREE.OneMinusSrcAlphaFactor, HAIR_OFF, 0, false); };
+  }
+  // hair: the look mark, and the shader above. Its edges are drawn with the
+  // screen's own samples where it has them
   function hairMat(m) {
     if (!m || m._cbzHair || !lookOn || m.isShaderMaterial) return m;
     m.defines = Object.assign({}, m.defines, { CBZ_HAIR: "" });
-    m._cbzHair = true;
+    m._cbzHair = true; m.side = THREE.DoubleSide; m.shadowSide = THREE.BackSide; m.alphaToCoverage = true; m.onBeforeRender = hairCover;
     m.needsUpdate = true;
     return lookMat(m);
   }

@@ -60,7 +60,7 @@
     // wrapped around the character's neck (especially in the portrait card).
     // The atlas owns the small neckline cutout; only the actual arms use skin.
     wifebeater: { id: "wifebeater", name: "Ribbed Tank",   tier: "street", who: "corner regulars",   price: 8,    drip: 1,
-                 colors: { legs: 0x35383f, torso: 0xe6e3d9, collar: 0xe6e3d9, arms: 0xcf9a72, shoes: 0x2b2b2b } },
+                 colors: { legs: 0x35383f, torso: 0xe6e3d9, collar: 0xe6e3d9, arms: 0xc99b80, shoes: 0x2b2b2b } },
     puffer:    { id: "puffer", worn: "gilet", wornHex: 0x1d1f26, name: "Block Puffer",     tier: "street", who: "corner crews",     price: 220,  drip: 4,
                  colors: { legs: 0x20242c, torso: 0x1d1f26, collar: 0x14161b, arms: 0x1d1f26, shoes: 0x101216 } },
     denim_jacket: { id: "denim_jacket", name: "Denim Jacket", tier: "street", who: "the block",      price: 160,  drip: 3,
@@ -939,6 +939,7 @@
     if (rec && rec.composite && CBZ.cityApplyComposite) {
       CBZ.cityApplyComposite(ch, rec.composite);
       if (rec.western) paint(s.shoes, c.shoes); if (CBZ.chaps && ch._chaps) CBZ.chaps.wear(ch, null);
+      if (CBZ.humanDressed) CBZ.humanDressed(ch);
       sheen(s.shoes, !!c.gloss);
       // a composite is never a gang fit → make sure no stale bandana lingers
       if (ch._bandana && CBZ.cityAttachBandana) CBZ.cityAttachBandana(ch, null);
@@ -1016,6 +1017,7 @@
       }
       paint(s.collar, yokeHex);
     }
+    if (CBZ.humanDressed) CBZ.humanDressed(ch);               // (arms, legs and chest: bare or in cloth, entities/character.js)
     paint(s.shoes, c.shoes != null ? c.shoes : 0x2b2b2b);
     sheen(s.shoes, !!c.gloss);
     if (CBZ.footwear && CBZ.footwear.eachFoot) CBZ.footwear.eachFoot(ch);      // (one boot, and something else)
@@ -1137,7 +1139,8 @@
   let aheadOf = false;
   const aheadSteps = function* () {
     const HU = CBZ.human, HW = CBZ.headwear;
-    if (HU && HU.skinAhead) { for (const f of ["m", "f", "t"]) for (const tier of [2, 0]) yield* HU.skinAhead(f, tier); for (const f of ["m", "f"]) for (const n of [0, 1, 2]) { HU.geometry.head(f, n, 2, 0); yield; } }
+    // the heads a street is full of (a near face is one man's own, and made for him)
+    if (HU && HU.geometry && CBZ.faces) for (const tier of [1, 2]) for (const form of ["m", "f", "t"]) for (const heritage of CBZ.faces.HER) { HU.geometry.head(CBZ.faces.idOf({ form, heritage, seed: 61 }), 0, tier, 0, 0); yield; }
     if (HW && HW.ahead) yield* HW.ahead(CBZ.deviceClass === "phone" ? HATS_AHEAD.slice(0, 9) : HATS_AHEAD);
   };
   CBZ.cityHatsAhead = aheadSteps;
@@ -1170,7 +1173,7 @@
     for (const c of cast) {
       yield;
       try {
-        const sex = r() < 0.48 ? "f" : "m", skin = of([0xf0c39a, 0xe8b58c, 0xc08a5a, 0x8a5a3a, 0x6b4a32, 0xd8a177]), hair = of([0x2a2018, 0x4a3526, 0x121315, 0x7a4a2e]), shirt = (r() * 0xffffff) | 0, seed = (r() * 1e9) | 0;
+        const sex = r() < 0.48 ? "f" : "m", who = CBZ.townLook ? CBZ.townLook(r(), r()) : { skin: 0xba8b6f, hair: 0x2a2018 }, skin = who.skin, hair = who.hair, shirt = (r() * 0xffffff) | 0, seed = (r() * 1e9) | 0;
         const ch = MC({ legs: 0x2a3446, torso: shirt, collar: shirt, arms: shirt, skin: skin, hair: hair, shoes: 0x2b2b2b, shortSleeve: r() < 0.45, build: sex, longHair: sex === "f" && r() < 0.6,
           hairStyle: hairStyleFor({ seed: seed, sex: sex, band: "adult", job: c.job, archetype: c.archetype }) });
         yield;
@@ -2478,31 +2481,22 @@
   // cue there is — it reads from behind, which no garment detail does. This is
   // the natural place to pick it: the caster already knows sex, age and job,
   // and character.js takes `hairStyle` but deliberately owns no RNG.
-  //   CBZ.cityHairStyleFor(spec) → one of character.js's HAIR_STYLES keys.
-  // Jobs that legally tie hair back (kitchen, medical, uniformed services) get
-  // a bun or a ponytail — free realism, and it keeps long hair off a fry cook.
+  //   CBZ.cityHairStyleFor(spec) → one of character.js's HAIR_STYLES keys: what his people
+  // wear at his age (character.js hairPick), unless his work ties it back or shears it.
   const TIED_BACK = /chef|line cook|cook\b|kitchen|nurse|scrubs|doctor|surgeon|paramedic|ambulance|\bems\b|waiter|waitress|server|barista|soldier|military|firefight/i;
   const SHORN = /police|officer|soldier|military|marine|swat|\barmy|troop|sergeant|lieutenant|colonel|sheriff|\bguard\b/i;      // (asked of his kind too: a soldier is often no job but an archetype)
   const served = (spec) => (spec.job || "") + " " + (spec.archetype || "") + " " + (spec.kind || "");
   function hairStyleFor(spec) {
     if (!on("CITY_HAIR_CASTING")) return null;
     spec = spec || {};
-    const seed = Math.abs((spec.seed | 0) || 0), band = bandOf(spec), fem = isFem(spec);
-    const job = spec.job || "";
+    const seed = Math.abs((spec.seed | 0) || 0), band = bandOf(spec), fem = isFem(spec), grown = band === "adult" || band === "teen", coily = spec.heritage ? /^(black|caribbean)$/.test(spec.heritage) : deepSkin(spec.skin);
     if (band === "baby") return "buzz";                       // barely any hair yet
-    if (fem) {
-      if (band === "toddler") return pickBy(["pigtail", "bob", "bob"], seed, 131);
-      if (band === "child" || band === "preteen") return pickBy(["pigtail", "bob", "pony", "bun", "pony"], seed, 137);
-      if (TIED_BACK.test(job) || SHORN.test(served(spec)) || spec.cop) return pickBy(["bun", "pony"], seed, 139);
-      if (deepSkin(spec.skin)) return pickBy(["curly", "afro", "locs", "bun", "curly", "long", "pony", "bob"], seed, 141);
-      // adults + teens: long/pony/bun dominate — the silhouette cue — with a
-      // bob for variety and a rare crop so short-haired women exist too.
-      return pickBy(["long", "long", "pony", "bun", "bob", "pony", "long", "crop"], seed, 141);
-    }
-    if (band !== "adult") return pickBy(["crop", "crop", "short", "buzz"], seed, 143);
-    if (SHORN.test(served(spec)) || spec.cop || spec.kind === "cop" || spec.swat) return "buzz";
-    if (deepSkin(spec.skin)) return pickBy(["buzz", "curly", "buzz", "afro", "crop", "locs"], seed, 149);
-    return pickBy(["short", "short", "short", "crop", "crop", "crop", "buzz", "curly"], seed, 149);
+    if (band === "toddler") return pickBy(coily ? ["curly", "buzz", "curly"] : fem ? ["pigtail", "bob", "bob"] : ["crop", "short", "crop"], seed, 131);
+    if (grown && fem && (TIED_BACK.test(spec.job || "") || SHORN.test(served(spec)) || spec.cop)) return pickBy(coily ? ["bun", "lowbun", "cornrows", "lowbun"] : ["bun", "lowbun", "ponylow", "pony"], seed, 139);
+    if (grown && !fem && (SHORN.test(served(spec)) || spec.cop || spec.kind === "cop" || spec.swat)) return pickBy(["buzz", "fade", "buzz", "crop"], seed, 149);
+    if (!CBZ.hairPick) return fem ? "long" : "short";
+    const age = spec.age != null && isFinite(spec.age) ? spec.age : { child: 8, preteen: 11, teen: 16 }[band] || 30;
+    return CBZ.hairPick({ heritage: spec.heritage, skin: spec.skin, fem: fem, age: age, roll: h32(seed, 141) | 0 });
   }
   CBZ.cityHairStyleFor = hairStyleFor;
   /* THE HEAD GOES WITH THE SKIN. The colour of the hair was dealt without asking whose it
@@ -2522,6 +2516,7 @@
   };
   CBZ.cityBeardFor = function (spec) {                       // c.beard for makeCharacter, or nothing (two in five have a day's growth anyway)
     if (!spec || isFem(spec) || bandOf(spec) !== "adult" || spec.cop || spec.kind === "cop" || SHORN.test(served(spec)) || /chef|cook|nurse|doctor|pilot|secret service|butler|valet|president|minister|senator|mayor|official|anchor/i.test(spec.job || "")) return undefined;
+    if (spec.heritage && CBZ.heritageBeard) return CBZ.heritageBeard(spec.heritage, spec.seed | 0);
     const k = rollBy(Math.abs(spec.seed | 0), 263); return k < 4 ? "full" : k < 9 ? "boxed" : k < 16 ? "goatee" : k < 21 ? "moustache" : k < 29 ? "stubble" : undefined;
   };
 

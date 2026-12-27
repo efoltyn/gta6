@@ -310,8 +310,8 @@
     k.box(x + w * 0.28, y + 0.037, z + 0.2, 0.088, 0.039, 0.007, tab, "solid");
   };
 
-  // ---- THE CASH CART: a caged trolley on four castors ---------------------
-  // deck at `deckY`, a middle shelf, wire sides, a push bar on the +X end.
+  // ---- THE CASH CART: a trolley on four castors ----------------------------
+  // deck at `deckY`, a middle shelf, two wire ends, a push bar on the +X end.
   // The caller loads it (the bricks are city/itemassets.js's).
   K.cashCart = function (k, L, Wd) {
     L = L || 0.9; Wd = Wd || 0.6;
@@ -325,19 +325,21 @@
     }
     k.box(0, y0, 0, L, 0.035, Wd, 0x6d7681, "metal");                                       // deck
     k.box(0, y0 + 0.5, 0, L - 0.04, 0.025, Wd - 0.04, 0x6d7681, "metal");                  // shelf
+    // open along both long sides, which is where it is loaded and emptied from:
+    // a lip on each board, and a strap across the top hooked back to its post
     for (const sz of [-1, 1]) {
-      k.box(0, y0 + H, sz * (Wd / 2 - 0.015), L, 0.03, 0.03, STEEL, "metal");
-      k.box(0, y0 + 0.27, sz * (Wd / 2 - 0.015), L, 0.012, 0.012, STEEL, "metal");
-      k.box(0, y0 + 0.77, sz * (Wd / 2 - 0.015), L, 0.012, 0.012, STEEL, "metal");
-      for (let i = 1; i < 7; i++) k.box(-L / 2 + i * L / 7, y0 + H / 2, sz * (Wd / 2 - 0.015), 0.008, H, 0.008, STEEL, "metal");
+      k.box(0, y0 + 0.03, sz * (Wd / 2 - 0.006), L - 0.06, 0.03, 0.008, STEEL, "metal");
+      k.box(0, y0 + 0.516, sz * (Wd / 2 - 0.022), L - 0.06, 0.022, 0.008, STEEL, "metal");
+      k.box(L / 2 - 0.034, y0 + 0.86, sz * (Wd / 2 - 0.006), 0.01, 0.22, 0.03, 0x1a1b1e, "solid");
     }
     k.box(-L / 2 + 0.015, y0 + H, 0, 0.03, 0.03, Wd, STEEL, "metal");
     for (let i = 1; i < 5; i++) k.box(-L / 2 + 0.015, y0 + H / 2, -Wd / 2 + i * Wd / 5, 0.008, H, 0.008, STEEL, "metal");
     k.box(-L / 2 + 0.015, y0 + 0.27, 0, 0.012, 0.012, Wd, STEEL, "metal");
     k.box(-L / 2 + 0.015, y0 + 0.77, 0, 0.012, 0.012, Wd, STEEL, "metal");
-    // the gate end: two hinged halves standing open a hand
     k.box(L / 2 - 0.015, y0 + H, 0, 0.03, 0.03, Wd, STEEL, "metal");
-    for (const sz of [-1, 1]) k.box(L / 2 + 0.07, y0 + 0.5, sz * (Wd / 2 - 0.02), 0.16, 0.012, 0.012, STEEL, "metal", 0, sz * 0.5, 0);
+    for (let i = 1; i < 5; i++) k.box(L / 2 - 0.015, y0 + H / 2, -Wd / 2 + i * Wd / 5, 0.008, H, 0.008, STEEL, "metal");
+    k.box(L / 2 - 0.015, y0 + 0.27, 0, 0.012, 0.012, Wd, STEEL, "metal");
+    k.box(L / 2 - 0.015, y0 + 0.77, 0, 0.012, 0.012, Wd, STEEL, "metal");
     // the push bar
     for (const sz of [-1, 1]) k.box(L / 2 + 0.09, y0 + H - 0.06, sz * (Wd / 2 - 0.05), 0.2, 0.025, 0.025, STEEL, "metal");
     k.cyl(L / 2 + 0.19, y0 + H - 0.06, 0, 0.018, 0.018, Wd - 0.06, 0x1a1b1e, "gloss", Math.PI / 2, 0, 0, 8);

@@ -56,6 +56,7 @@
   const NEAR_PX = 7.5, FAR_PX = 6.2;                 // the real head from this tall; the light one under that (hysteresis)
   // the real head on fewer lines (character.js faceMid), as big as he is to the eye
   const MID_ON = CBZ.deviceClass === "phone" ? 26 : 27, MID_OFF = MID_ON + 4;
+  const HAIR_ON = 52, HAIR_OFF = 58;                // under this tall his hair and beard are the middle tier's (character.js hairTier)
   const LIVE_PX = 14;                               // blinks and gaze every frame from this tall
   const TRACK_DIST = 8;                             // the player is "noticed" inside this
   const SPEAK_RATE = 14;                            // characters per second of a spoken line
@@ -228,6 +229,7 @@
   // WHAT HE SAYS SHOWS IN HIS FACE, unless he is in the middle of something worse
   const SAY_MOOD = { offer: "smile", greet: "smile", thanks: "smile", threaten: "angry", grieve: "grief", stop: "stern", refuse: "stern" };
 
+  function bumpedBy(rig) { const T = rig._jos; return !!(T && T.on && T.look > 0 && T.t > T.lookAt && T.by); }
   // what is this person looking at? writes st.tgt, returns true, or false for "nothing"
   function pickTarget(rig, a, st, mood, now) {
     // a face on camera plays to its lens: eye contact, whatever else is near
@@ -237,6 +239,8 @@
       st.tgt.set(e[12], e[13], e[14]);
       return true;
     }
+    // whoever has just knocked into him, before anybody (entities/jostle.js)
+    if (bumpedBy(rig) && headPoint(rig._jos.by, st.tgt)) return true;
     // the fight / the threat
     if (a && (mood === "angry" || mood === "fear")) {
       const foe = a.rage || a.foe || a.attacker || a.threat || a.mem;
@@ -316,8 +320,9 @@
     }
 
     // ---- gaze ----
-    if (M.look) {
-      if (now >= st.nextPick) {
+    const bump = bumpedBy(rig);                             // (he looks right round at him, and goes on looking as he goes)
+    if (M.look || bump) {
+      if (now >= st.nextPick || bump) {
         const had = st.hasTgt;
         st.hasTgt = pickTarget(rig, a, st, mood, now);
         st.nextPick = now + (mood === "fear" ? 180 : 300) + Math.random() * 500;
@@ -339,8 +344,9 @@
       if (dz > 18) {
         wantYaw = Math.atan2(dx, dz);
         wantPitch = Math.atan2(dy, hz);
-        wantVerge = Math.min(0.12, Math.atan2(R.K.eye[0], Math.sqrt(dx * dx + dy * dy + dz * dz)));
-      } else st.hasTgt = false;                             // it went behind him
+        wantVerge = Math.min(0.12, Math.atan2(R.K.eye[0] * 0.00108, Math.sqrt(dx * dx + dy * dy + dz * dz)));      // (his eyes are in the head's millimetres)
+      } else if (bump) wantYaw = dx > 0 ? 0.5 : -0.5;
+      else st.hasTgt = false;                               // it went behind him
     }
     // micro-saccades: a live stare is never perfectly still
     if (now >= st.nextSacc) {
@@ -399,8 +405,8 @@
       neck.rotation.y -= st.addYaw + st.gy;
       neck.rotation.z -= st.gz;
       st.gx = st.gy = st.gz = 0;
-      if (you && (rig.aimingPose || rig.carryPose || rig.riding || rig.swimming || rig.skydiving || (rig.fall && rig.fall.on) || !(CBZ.speech && CBZ.speech.speakers && CBZ.speech.speakers().length))) st.hasTgt = false;
-      st.look = damp(st.look, st.hasTgt ? 1 : 0, 5, dt);
+      if (you && (rig.aimingPose || rig.carryPose || rig.riding || rig.swimming || rig.skydiving || (rig.fall && rig.fall.on) || !bump && !(CBZ.speech && CBZ.speech.speakers && CBZ.speech.speakers().length))) st.hasTgt = false;
+      st.look = damp(st.look, st.hasTgt ? 1 : 0, bump ? 10 : 5, dt);
       let yawOff = 0, pitchOff = 0;
       if (st.look > 0.002 && neck.parent && neck.parent.matrixWorld) {
         _m.copy(neck.parent.matrixWorld).invert();
@@ -408,12 +414,12 @@
         const dx = _v.x - neck.position.x, dz = _v.z - neck.position.z;
         const dy = _v.y - (neck.position.y + (rig.profile ? rig.profile.headSize * 0.55 * (rig.profile.headK || 1) : 0.33));   // the eye line, as the head is drawn
         const hz = Math.sqrt(dx * dx + dz * dz) || 1e-4;
-        if (dz > -0.2) {
-          yawOff = Math.max(-0.6, Math.min(0.6, Math.atan2(dx, dz) * 0.7)) * st.look;
+        if (dz > -0.2 || bump) {
+          yawOff = (bump ? Math.max(-1.15, Math.min(1.15, Math.atan2(dx, dz))) : Math.max(-0.6, Math.min(0.6, Math.atan2(dx, dz) * 0.7))) * st.look;
           pitchOff = Math.max(-0.24, Math.min(0.24, -Math.atan2(dy, hz) * 0.55)) * st.look;
         }
       }
-      st.addYaw = damp(st.addYaw, yawOff, 6, dt);
+      st.addYaw = damp(st.addYaw, yawOff, bump ? 11 : 6, dt);
       st.addPitch = damp(st.addPitch, pitchOff, 6, dt);
       if (part && M.look) {
         const u = since, k = part.kind, env = (a0, len) => { const q = (u - a0) / len; return q > 0 && q < 1 ? Math.sin(q * Math.PI) : 0; };
@@ -466,7 +472,7 @@
     if (!CBZ.programTicket || !rig.head || !HU().geometry) return true;
     if (nearAsk === undefined) {
       const R = rig.faceRest, o = Object.create(rig.head);
-      o.geometry = HU().geometry.head(R.id, null, 0, (R.shade | 0) + 8 * (R.grown | 0)); o.morphTargetInfluences = undefined; o.updateMorphTargets();
+      o.geometry = HU().geometry.head(R.id, null, 0, HU().headShade(R)); o.morphTargetInfluences = undefined; o.updateMorphTargets();
       nearAsk = CBZ.programTicket(o);
     }
     if (!CBZ.programLinked(nearAsk)) return false;
@@ -492,6 +498,7 @@
       const R = rig.faceRest;
       if (px >= NEAR_PX && !R.near) { if (!R.mid && HU().faceMid && !nearHeadReady(rig)) HU().faceMid(rig, true); HU().faceLod(rig, true); promoted = true; }
       if (R.mid && px * eyeK > (rig.inCrowd ? 44 : MID_OFF) && HU().faceMid && nearHeadReady(rig)) { HU().faceMid(rig, false); promoted = true; }
+      if (rig._hairMid && px * eyeK > HAIR_OFF) { HU().hairTier(rig, false); promoted = true; }
     }
     return promoted;
   }
@@ -558,6 +565,7 @@
       // (what the last picture made of him; an unmeasured face waits for its first measure rather than running full-rate at px=99)
       const px = rig._pxAt != null ? rig._px : (rig.faceCamera ? 99 : 0);
       if ((rig._tierAt == null || ((i + frame) & 7) === 0) && rig._autoLod && !rig._lodExt && rig._pxAt != null) rig._autoLod(true);
+      if (!rig._hairMid && px > 0 && px * eyeK < HAIR_ON && H.hairTier && !rig.faceCamera) H.hairTier(rig, true);
       if (R.near) {
         if (px > 0 && px < FAR_PX) { releaseNeck(rig); H.faceLod(rig, false); continue; }
         // (one of a crowd packed round you: the middle head from seven metres, city/mob.js)
