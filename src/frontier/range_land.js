@@ -40,7 +40,7 @@
     for(let y=0;y<N;y++)for(let x=0;x<N;x++){const k=y*N+x,l=y*N;B[k*4]=byte(127.5+(H[l+(x+1)%N]-H[l+(x+N-1)%N])*500);B[k*4+1]=byte(127.5+(H[(y+1)%N*N+x]-H[(y+N-1)%N*N+x])*500);B[k*4+2]=255*(H[k]-lo)/(hi-lo);B[k*4+3]=byte(127.5+T[k]*150);}
     return B;
   }
-  const isRange=(p,r)=>p>=0&&r>=0&&p<G.px&&r<G.pz&&G.relief(p,r);
+  const isRange=(p,r)=>p>=0&&r>=0&&p<G.px&&r<G.pz&&G.rugged(p,r);
   function* pictures(tone){
     const {h:H,nx:NX,nz:NZ}=G,FN=G.parcel/G.fine;
     // (what borders on the range, two points deep, so that it faces the right way at its hem)
@@ -130,41 +130,45 @@ void rockAt(vec3 p,float bed,float s,float wx,float up,float k,inout vec3 g,inou
   vec4 ra=texture2D(uRgA,${at(1)}), rb=texture2D(uRgB,${at(2)}), k1=texture2D(uLandN,lp.xz/57.0+0.13), k2=texture2D(uLandN,vec2(lp.x+lp.z*0.4,lp.z-lp.x*0.4)/211.0), k3=texture2D(uLandN,lp.xz/19.0+0.4);
   vec3 N=vec3(ra.r*2.0-1.0,0.0,ra.g*2.0-1.0); N.y=sqrt(max(0.02,1.0-dot(N,N))); N=normalize(N);
   float st=length(N.xz)/N.y, hollow=ra.a*2.0-1.0, give=rb.a, run=rb.b;
-  // the rock, in three sizes; the small ones only where they can be seen
-  vec2 an=abs(N.xz), rel=vec2(0.0); float wx=smoothstep(0.35,0.65,an.x/(an.x+an.y+1e-4)), up=smoothstep(0.74,0.90,N.y), bed=ly+lp.x*0.21-lp.z*0.12+(k1.r-0.5)*8.0; vec3 g=vec3(0.0);
-  rockAt(lp,bed,43.0,wx,up,1.0,g,rel);
+  // the rock, in four sizes: the small ones where they can be seen, the great one from afar
+  vec2 an=abs(N.xz), rel=vec2(0.0); float wx=smoothstep(0.35,0.65,an.x/(an.x+an.y+1e-4)), up=smoothstep(0.72,0.90,N.y), far=smoothstep(260.0,900.0,eye), bed=ly+lp.x*0.21-lp.z*0.12+(texture2D(uLandN,lp.xz/760.0).r-0.5)*30.0; vec3 g=vec3(0.0);
+  if(far>0.01)rockAt(lp,bed+9.0,167.0,wx,up,far*0.8,g,rel);
+  rockAt(lp,bed,43.0,wx,up,1.0-0.2*far,g,rel);
   if(eye<900.0)rockAt(lp,bed+2.7,9.7,wx,up,0.85*(1.0-smoothstep(350.0,900.0,eye)),g,rel);
   if(eye<150.0)rockAt(lp,bed+1.3,2.3,wx,up,0.7*(1.0-smoothstep(45.0,150.0,eye)),g,rel);
   vec3 Nr=normalize(N-1.5*(g-N*dot(g,N)));
   float rk=smoothstep(0.58,0.80,st+(k1.r-0.5)*0.34+rel.x*0.30-0.10*smoothstep(-0.2,0.5,hollow));
   float sc=smoothstep(0.30,0.60,rb.r+rel.x*0.30+(k3.b-0.5)*0.2)*(1.0-rk);
   float fir=smoothstep(0.30,0.56,rb.g+(k3.b-0.5)*0.42+(k3.r-0.5)*0.30)*(1.0-rk);
-  // how deep the snow is: what the place is given, less what the slope lets go; a step in a cliff holds a little
-  float deep=ra.b*1.5+give*(1.35*smoothstep(0.56,0.80,N.y)+0.95*rk*smoothstep(0.60,0.84,Nr.y)*(0.4+0.6*k1.r))-0.55*max(0.0,-hollow)*(1.0-0.5*give);
-  float sn=smoothstep(0.50,0.86,deep-rel.x*0.70-(k3.r-0.5)*0.34);
+  // how deep the snow is: what the place is given, less what the slope lets go. A step in a cliff holds a little, a chute more, a crack a trace
+  float deep=ra.b*1.45+give*(1.15*smoothstep(0.50,0.78,N.y)+0.90*rk*smoothstep(0.58,0.84,Nr.y)*(0.35+0.65*k2.r)+0.55*smoothstep(0.42,0.75,run)*smoothstep(0.42,0.60,N.y))-0.55*max(0.0,-hollow)*(1.0-0.5*give);
+  float fray=rel.x*0.62+(k3.r-0.5)*0.34, sn=smoothstep(0.50,0.80,deep-fray); sn=max(sn,rk*0.55*smoothstep(0.24,0.60,deep)*smoothstep(-0.05,0.30,(k3.b-0.5)*0.7-rel.x));
   float soil=(1.0-rk)*(1.0-sn)*(1.0-sc);
   if(soil>0.02){`+F.groundGLSL+`
   }
   vec3 base=diffuseColor.rgb;
-  float band=texture2D(uLandN,vec2(0.37+(lp.x+lp.z)*0.0004,bed/83.0)).r, body=k2.r*0.42+band*0.24+k1.r*0.14;
-  vec3 rock=mix(${V3(.098,.096,.098)},${V3(.232,.217,.194)},smoothstep(0.22,0.62,body+rel.y*0.42));
-  rock=mix(rock,${V3(.196,.152,.112)},smoothstep(0.55,0.80,k2.b*0.4+k1.b*0.2+band*0.4)*0.45);
-  rock*=0.62+0.76*clamp(rel.x*0.8+0.5,0.0,1.0); rock*=1.0-0.34*smoothstep(0.35,0.75,run)*smoothstep(0.35,0.65,k3.r);
+  float band=texture2D(uLandN,vec2(0.37+(lp.x+lp.z)*0.0004,bed/118.0)).r, wet=landTwo(vec2(lp.x/29.0,ly/310.0),vec2(lp.z/29.0,ly/310.0),wx).r;
+  vec3 rock=mix(${V3(.062,.062,.066)},${V3(.236,.220,.196)},smoothstep(0.24,0.64,band*0.42+k2.r*0.32+k1.r*0.14+rel.y*0.40));
+  rock=mix(rock,${V3(.190,.148,.110)},smoothstep(0.55,0.80,k2.b*0.4+k1.b*0.2+band*0.4)*0.40);
+  rock*=(0.58+0.84*clamp(rel.x*0.8+0.5,0.0,1.0))*(1.0-0.34*smoothstep(0.52,0.80,wet)*smoothstep(0.9,1.7,st));
   vec3 loose=mix(${V3(.150,.142,.130)},${V3(.262,.246,.222)},clamp(rel.x*0.9+0.5,0.0,1.0))*(0.84+0.32*k1.b);
   float cold=smoothstep(0.0,1.0,(-climate(lp.xz).y-1615.0)/590.0);
   vec3 trees=mix(${V3(.018,.034,.020)},${V3(.044,.060,.054)},cold*0.6)*(0.55+0.95*k3.b);
   base=mix(mix(base,loose,sc),rock,rk); base=mix(base,trees,fir*mix(0.40,0.95,fr));
   sn*=1.0-0.72*fir*fr;
-  vec3 snow=${V3(.80,.825,.865)}*(0.94+0.10*k1.b);
-  base=mix(base,snow,sn);
-  vec3 Ns=N;
-  if(eye<220.0&&sn>0.02){                                                                                // (the wind lays it in ridges)
-    vec2 wd=vec2(lp.x*0.94+lp.z*0.34,lp.z*0.94-lp.x*0.34); float n0=texture2D(uLandN,wd/vec2(23.0,4.6)).r, n1=texture2D(uLandN,(wd+vec2(0.0,0.30))/vec2(23.0,4.6)).r, n2=texture2D(uLandN,(wd+vec2(0.8,0.0))/vec2(23.0,4.6)).r;
-    vec2 d=vec2(n2-n0,(n1-n0)*1.6)*(1.0-smoothstep(60.0,220.0,eye))*1.5; Ns=normalize(N-vec3(d.x*0.94-d.y*0.34,0.0,d.x*0.34+d.y*0.94));
+  vec3 Ns=N, snow=${V3(.60,.640,.695)}; float lie=(1.0-rk*0.5);
+  if(sn>0.02){
+    vec4 sw=snowAt(lp.xz,eye); snow*=mix(vec3(0.90,0.94,1.0),vec3(1.05),smoothstep(0.30,0.68,sw.b)); snow+=sw.a;
+    Ns=normalize(N-lie*vec3(sw.r,0.0,sw.g));
+    if(eye<160.0){                                                                                       // (it has a thickness: its edge is a lip)
+      vec3 px=dFdx(lp), py=dFdy(lp), r1=cross(py,N), r2=cross(N,px); float det=dot(px,r1); vec3 gr=(dFdx(sn)*r1+dFdy(sn)*r2)*sign(det)*0.30/max(abs(det),1e-5);
+      Ns=normalize(Ns-gr*min(1.0,0.9/(length(gr)+1e-4))*(1.0-smoothstep(60.0,160.0,eye)));
+    }
   }
-  rgN=normalize(mix(mix(N,Nr,max(rk,sc*0.75)),Ns,sn));
+  base=mix(base,snow,sn);
+  rgN=normalize(mix(mix(N-landDip*soil,Nr,max(rk,sc*0.75)),Ns,sn));
   vec4 rc=texture2D(uRgC,${at(4)}); float hz=dot(texture2D(uRgD,${at(4)}),uRgWA)+dot(texture2D(uRgE,${at(4)}),uRgWB);
-  rgLit=vec3(smoothstep(hz-0.03,hz+0.045,uRgSun.w),rc.a*(1.0-0.42*max(hollow,0.0))*(1.0-0.30*rk*clamp(0.3-rel.x,0.0,1.0)),sn);
+  rgLit=vec3(smoothstep(hz-0.03,hz+0.045,uRgSun.w),rc.a*(1.0-0.42*max(hollow,0.0))*(1.0-0.45*rk*clamp(0.3-rel.x,0.0,1.0)),sn);
   diffuseColor.rgb=base;
 }`+(F.farRoadsGLSL||"");
   function skin(opts){

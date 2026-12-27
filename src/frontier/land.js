@@ -54,6 +54,24 @@
     // the card has it: a phone does not keep a second copy (a tool that draws in Node does)
     t.onUpdate=()=>{if(!C.keepTextures&&PHONE()&&t.image){t.image={data:null,width:w,height:h};t.onUpdate=null;C.freedStaticArrays=true;}};return t;
   }
+  // snow the wind has worked: soft drifts, sastrugi drawn out with it (along u), ripples across it where it is loose, grain. Slopes (r, g), height, grain
+  function snowBytes(){
+    const {abs,min,max,floor,PI}=Math,H=new Float32Array(N*N),T=new Float32Array(N*N),B=new Uint8Array(N*N*4),mod=(a,n)=>(a%n+n)%n,byte=v=>v<0?0:v>255?255:v,fade=t=>t*t*(3-2*t);
+    const h=(i,j,s)=>{let v=Math.imul(i+s*131,1376312589)^Math.imul(j-s*57,1013904223);v=Math.imul(v^v>>>16,2246822519);return((v^v>>>13)>>>0)/4294967296;};
+    const vn=(u,v,p,q,s)=>{u*=p;v*=q;const i=floor(u),j=floor(v),a=fade(u-i),b=fade(v-j),i0=mod(i,p),i1=mod(i+1,p),j0=mod(j,q),j1=mod(j+1,q);return mix(mix(h(i0,j0,s),h(i1,j0,s),a),mix(h(i0,j1,s),h(i1,j1,s),a),b)-.5;};
+    for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+      const u=x/N,v=y/N,w=v+vn(u,v,3,4,1)*.11+vn(u,v,7,9,2)*.03,l=u+vn(u,v,3,5,3)*.08;
+      const drift=vn(l,w,2,5,4)*1.1+vn(l,w,4,11,5)*.6;let ridge=0;
+      for(const [p,q,a,s] of [[3,14,.62,6],[6,27,.30,7],[11,52,.13,8]]){const r=1-2*abs(vn(l,w,p,q,s));ridge+=a*r*r*r;}
+      const bare=sm(-.25,.2,vn(u,v,3,3,9)),rip=Math.sin((u*34+vn(u,v,5,9,10)*2.6)*2*PI)*.045*sm(.05,.3,vn(u,v,4,4,11)+.12);
+      H[y*N+x]=drift+ridge*(.35+.65*bare)+rip*(1-.6*bare)+vn(u,v,64,64,12)*.05;T[y*N+x]=vn(u,v,128,128,13)+vn(u,v,64,64,14)*.6;
+    }
+    let lo=9,hi=-9;for(const z of H){lo=min(lo,z);hi=max(hi,z);}
+    for(let y=0;y<N;y++)for(let x=0;x<N;x++){const k=y*N+x,l=y*N;B[k*4]=byte(127.5+(H[l+(x+1)%N]-H[l+(x+N-1)%N])*620);B[k*4+1]=byte(127.5+(H[(y+1)%N*N+x]-H[(y+N-1)%N*N+x])*620);B[k*4+2]=255*(H[k]-lo)/(hi-lo);B[k*4+3]=byte(127.5+T[k]*150);}
+    return B;
+  }
+  let SNOW=null;
+  F.snowTile=()=>SNOW||(SNOW=dataTex(snowBytes(),N,N,false));
   F.landSample=S;
   F.landNoise=()=>TEX||(TEX=dataTex(bytes(),N,N,false));
 
@@ -101,11 +119,8 @@
     float brush=clamp(k1+k2*0.8+k3*0.55,0.0,0.92);
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(0.36,0.52,0.12)))*vec3(1.16,1.02,0.58),grass*0.45);     // (rough pasture, not a lawn)
     diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(0.050,0.062,0.028),vec3(0.105,0.100,0.056),sand)*(0.45+0.6*t1.b+0.6*fray),brush*(1.0-0.40*white));
-    // snow: ridges along the wind, a blue hollow behind each
-    if(white>0.01){
-    vec2 wd=vec2(lp.x*0.94+lp.z*0.34,lp.z*0.94-lp.x*0.34); float r1=texture2D(uLandN,wd/vec2(26.0,5.2)).r, r2=texture2D(uLandN,(wd+vec2(0.0,0.42))/vec2(26.0,5.2)).r, r3=texture2D(uLandN,wd/vec2(210.0,58.0)).r;
-    float ridge=clamp((r2-r1)*5.0,-1.0,1.0)*(1.0-smoothstep(50.0,190.0,eye));
-    diffuseColor.rgb*=mix(vec3(1.0),(1.0+vec3(0.085,0.075,0.055)*ridge)*mix(vec3(0.86,0.90,0.96),vec3(1.03),smoothstep(0.30,0.62,r3)),white);
+    // snow: as the wind has laid it
+    if(white>0.01){vec4 sw=snowAt(lp.xz,eye); landDip=white*vec3(sw.r,0.0,sw.g); diffuseColor.rgb=diffuseColor.rgb*mix(vec3(1.0),mix(vec3(0.88,0.92,0.99),vec3(1.05),smoothstep(0.30,0.68,sw.b)),white)+white*sw.a;
     }
   }
 `, LAND_GLSL="\n{"+GROUND_GLSL+`  vec3 ln=normalize(vLandN); float sl=1.0-clamp(ln.y,0.0,1.0);
@@ -223,12 +238,26 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").ind
     };
     m.customProgramCacheKey=function(){return(key?key.call(this):"")+"|valley";};m.needsUpdate=true;return m;
   };
+  /* SNOW THE WIND HAS WORKED (F.snowTile): drifts and sastrugi in three sizes, each gone before its repeats can be counted. xz of
+     the answer: how it leans (metres a metre, off the ground's own slope); b its height, 0..1; a the glitter of single crystals,
+     each of which looks its own way and flashes when the eye and the sun stand right for it. */
+  const SNOW_GLSL=`vec3 landDip=vec3(0.0);
+vec4 snowAt(vec2 p,float eye){
+  vec2 w=vec2(p.x*0.94+p.y*0.34,p.y*0.94-p.x*0.34); vec4 a=texture2D(uSnowT,w/61.0+0.17)-0.5, b=eye<330.0?texture2D(uSnowT,w/14.3)-0.5:vec4(0.0), c=eye<60.0?texture2D(uSnowT,w/3.7+0.31)-0.5:vec4(0.0);
+  vec2 d=a.rg*0.42*(1.0-smoothstep(500.0,1400.0,eye))+b.rg*0.80*(1.0-smoothstep(90.0,330.0,eye))+c.rg*0.46*(1.0-smoothstep(16.0,60.0,eye)); float gl=0.0;
+  if(eye<34.0){
+    vec2 i=floor(p*38.0); vec3 h=fract(vec3(i.xyx)*vec3(0.1031,0.1030,0.0973)); h+=dot(h,h.yxz+33.33); h=fract((h.xxy+h.yzz)*h.zyx);
+    vec3 v=normalize(cameraPosition-uShift-vLandW); gl=pow(max(0.0,dot(normalize(v+normalize(uCbzHazeSun+vec3(0.0,0.02,0.0))),normalize(vec3(h.x-0.5,0.35,h.y-0.5)))),900.0)*step(0.55,h.z)*(1.0-smoothstep(12.0,34.0,eye))*3.0;
+  }
+  return vec4(d.x*0.94-d.y*0.34,d.x*0.34+d.y*0.94,0.5+a.b*0.6+b.b*0.5+c.b*0.25+(b.a+c.a)*0.10,gl);
+}
+`;
   // what every skin of this land asks the card for: where the pixel lies, the weather there, the noise, the roads
   F.landAsk=sh=>{
-    sh.uniforms.uLandN={value:F.landNoise()};F.climU(sh);if(F.farRoadsU)Object.assign(sh.uniforms,F.farRoadsU());{const q=F.cliff;sh.uniforms.uCliff={value:new THREE.Vector3(q?q.x:0,q?q.z:0,q?q.reach:1)};sh.uniforms.uCliffC={value:q?new THREE.Vector3(...q.tint):new THREE.Vector3(1,1,1)};}
+    sh.uniforms.uLandN={value:F.landNoise()};sh.uniforms.uSnowT={value:F.snowTile()};F.climU(sh);if(F.farRoadsU)Object.assign(sh.uniforms,F.farRoadsU());{const q=F.cliff;sh.uniforms.uCliff={value:new THREE.Vector3(q?q.x:0,q?q.z:0,q?q.reach:1)};sh.uniforms.uCliffC={value:q?new THREE.Vector3(...q.tint):new THREE.Vector3(1,1,1)};}
     sh.vertexShader=sh.vertexShader.replace("#include <common>","#include <common>\nvarying vec3 vLandW;\nvarying vec3 vLandN;")
       .replace("#include <project_vertex>","#include <project_vertex>\nvLandW=(modelMatrix*vec4(transformed,1.0)).xyz-uShift;\nvLandN=mat3(modelMatrix)*objectNormal;");
-    sh.fragmentShader=sh.fragmentShader.replace("#include <common>","#include <common>\n"+F.climGLSL+(F.farRoadsDecl||"")+"uniform vec3 uShift;\nuniform sampler2D uLandN;\nuniform vec3 uCliff;\nuniform vec3 uCliffC;\nuniform vec3 uCbzHazeSun;\nvarying vec3 vLandW;\nvarying vec3 vLandN;\n// (a side is looked at from the way it faces: both ways only in between)\nvec4 landTwo(vec2 a,vec2 b,float w){return w<0.02?texture2D(uLandN,a):w>0.98?texture2D(uLandN,b):mix(texture2D(uLandN,a),texture2D(uLandN,b),w);}");
+    sh.fragmentShader=sh.fragmentShader.replace("#include <common>","#include <common>\n"+F.climGLSL+(F.farRoadsDecl||"")+"uniform vec3 uShift;\nuniform sampler2D uLandN;\nuniform sampler2D uSnowT;\nuniform vec3 uCliff;\nuniform vec3 uCliffC;\nuniform vec3 uCbzHazeSun;\nvarying vec3 vLandW;\nvarying vec3 vLandN;\n// (a side is looked at from the way it faces: both ways only in between)\nvec4 landTwo(vec2 a,vec2 b,float w){return w<0.02?texture2D(uLandN,a):w>0.98?texture2D(uLandN,b):mix(texture2D(uLandN,a),texture2D(uLandN,b),w);}\n"+SNOW_GLSL);
   };
   /* Frontier's land material: the survey's point colours (linear), rock and snow
      over them per pixel. world.js paints its points without either (paint raw). */
@@ -239,8 +268,8 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").ind
     m.name="frontier-land";m.userData.soft=soft;(F.landMats||(F.landMats=[])).push(m);
     m.userData._cbzFogScaled=true;return F.highAir(m,sh=>{
       if(sh.vertexShader.indexOf("#include <project_vertex>")<0||sh.fragmentShader.indexOf("#include <color_fragment>")<0)return;
-      F.landAsk(sh);sh.fragmentShader=sh.fragmentShader.replace("#include <color_fragment>","#include <color_fragment>"+LAND_GLSL);
-    },"frontier-land-11"+(seen?"s":""),seen,true);
+      F.landAsk(sh);sh.fragmentShader=sh.fragmentShader.replace("#include <color_fragment>","#include <color_fragment>"+LAND_GLSL).replace("#include <normal_fragment_maps>","#include <normal_fragment_maps>\nnormal=normalize(normal-(viewMatrix*vec4(landDip,0.0)).xyz);");
+    },"frontier-land-12"+(seen?"s":""),seen,true);
   };
 
   /* THE MOUNTAIN STANDS TO ITS TOP. On the ground the camera drew 1400 m and no further, so from a town one saw where that

@@ -26,7 +26,7 @@
 (function () {
   "use strict";
   const CBZ = (window.CBZ = window.CBZ || {});
-  const { floor, min, max, abs, sqrt, cos, hypot } = Math, FAR = 1e9;
+  const { floor, min, max, abs, sqrt, sin, cos, hypot } = Math, FAR = 1e9;
   const sm = (t) => (t = t < 0 ? 0 : t > 1 ? 1 : t, t * t * (3 - 2 * t));
   const mix = (a, b, t) => a + (b - a) * t;
   function hash(i, j, s) { let v = Math.imul(i + s * 131, 1376312589) ^ Math.imul(j - s * 57, 1013904223); v = Math.imul(v ^ (v >>> 16), 2246822519); return ((v ^ (v >>> 13)) >>> 0) / 4294967296; }
@@ -41,7 +41,7 @@
     warp: 26, warpCell: 420,                                  // the grids are bent, so nothing follows their lines
     cut: 0.0046, step: 60, late: 0.09,                        // how fast water cuts; the time of a turn; the last grid's share of it
     foot: [0.36, 0.64], soak: [9000, 200],                    // beside a mouth, far from any: the steepest low ground, the ground (m2) that feeds no gully
-    wall: 1.7, soft: 0.70, firm: 1.9, bed: 46,               // the steepest rock, the soft and the firm beds' share of it, a pair of beds in metres
+    wall: 1.62, soft: 0.62, firm: 1.9, bed: 46, blunt: 0.12,  // the steepest rock, the soft and the firm beds' share of it, a pair of beds in metres; how sharp a crest stands (1/m)
     rock: [70, 170],                                          // where low ground ends, over how many metres rock takes over
     ice: { cell: 20, head: 36000, trunk: 140000, snout: 130, stair: 160, flat: 0.4, lip: 24, narrow: 0.0046, wide: 0.0019 },
     stones: { cliff: 1.1, low: 70, deep: 8, most: 20, lie: 0.7, run: 70, thick: 9 },
@@ -96,7 +96,7 @@
   // the steepest the ground stands at k, at height h
   function stands(P, G, k, h) {
     const hi = sm((h - P.rock[0] - G.line[k]) / P.rock[1]), foot = mix(P.foot[0], P.foot[1], G.near[k]); if (hi <= 0) return foot;
-    const b = (h + G.bed[k]) / P.bed, f = b - floor(b), firm = sm((abs(f - 0.5) * 2 - 0.42) / 0.26);
+    const t = h + G.bed[k], b = t / P.bed + 0.4 * sin(t / 71) + 0.13 * sin(t / 29), f = b - floor(b), firm = sm((abs(f - 0.5) * 2 - 0.42) / 0.26);
     return mix(foot, G.hard[k] * P.wall * mix(P.soft, P.firm, firm), hi);
   }
   function wear(P, G, dt) {
@@ -129,6 +129,12 @@
     for (let k = 0; k < N; k++) small[k] = min(small[k], big[k]);
     for (let j = 1; j < nz - 1; j++) for (let k = j * nx + 1; k < j * nx + nx - 1; k++) { const h = (small[k] * 4 + (small[k - 1] + small[k + 1] + small[k - nx] + small[k + nx]) * 2 + small[k - nx - 1] + small[k - nx + 1] + small[k + nx - 1] + small[k + nx + 1]) / 16; if (h < z[k]) z[k] = max(0, h); }
   }
+  // frost takes the needles: a crest is as sharp as a bowl turned over, no sharper
+  function blunt(P, G) {
+    const { nx, nz, N, s, z } = G, a = P.blunt * s * s, f = Float32Array.from(z);
+    for (let turn = 0; turn < 2; turn++) { for (let j = 0; j < nz; j++) bowlsAlong(f, j * nx, 1, nx, a); for (let i = 0; i < nx; i++) bowlsAlong(f, i, nx, nz, a); for (let k = 0; k < N; k++) f[k] = -f[k]; }
+    for (let k = 0; k < N; k++) z[k] = min(z[k], max(0, f[k]));
+  }
   function stones(P, G) {
     const S = P.stones, { nx, nz, N, s, z, up, to, far, area, order, count, mouths } = G, e = new Float32Array(N).fill(-FAR), top = new Float32Array(N), lies = new Float32Array(N);
     for (let q = mouths; q < count; q++) {
@@ -157,6 +163,7 @@
       const last = L === P.cells.length - 1; G = yield* fill(P, L, G, bend);
       for (let n = 0; n < P.turns[L]; n++) { route(G); wear(P, G, last ? P.step * P.late : P.step); if (last || !(n & 7)) yield; }
       if (P.ice && G.s === P.ice.cell) { route(G); hollow(P, G); yield; }
+      if (last && P.blunt) { blunt(P, G); yield; }
       if (last && P.stones) { route(G); scree = stones(P, G); yield; }
     }
     return field(P, G, scree || new Float32Array(G.N), bend);

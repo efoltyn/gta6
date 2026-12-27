@@ -315,6 +315,15 @@
     [520,-2300,.8,260],[900,-1990,.9,300],[1480,-2130,.8,280],[1960,-2290,.85,300],[720,-3330,.5,240],[1330,-3380,.55,240],[1760,-3420,.4,220]];
   const horn=(x,z)=>{let m=0;for(const [a,b,s,r] of HORNS){const d=((x-a)*(x-a)+(z-b)*(z-b))/(r*r);if(d<2.5){const v=s*Math.exp(-d*1.6);m+=v-m*v;}}return m;};
   const beds=(x,z)=>x*.21-z*.12+40*C.mtnGrain(x,z,300,9);
+  // where the rock is broken: straight lines across the range, some of them through a crest. Water finds them, and they are its gullies
+  function broken(x,z){
+    let m=0;const w=70*(C.mtnGrain(x,z,260,51)-.5);
+    for(const [a,b,gap,s] of [[.966,.259,170,52],[.891,-.454,240,53]]){
+      const u=x*a+z*b+w,v=z*a-x*b,i=floor(u/gap),j=floor(v/900+C.mtnGrain(i*7.3,0,1,s)),r=C.mtnGrain(i,j,1,s+4);if(r<.34)continue;
+      const d=abs(u-(i+.24+.52*C.mtnGrain(i,j,1,s+8))*gap);m=max(m,r*(1-smooth(d/(14+26*r))));
+    }
+    return m;
+  }
   let RANGE=null;
   F.rangeSteps=function*(){
     if(RANGE||!C.mtnCarve)return RANGE;
@@ -322,7 +331,7 @@
       const line=z+2380+310*sin(x/770)+180*cos(x/350),env=smooth((1-abs(line)/1150)*1.6)*smooth((x+3170)/700)*smooth((2780-x)/700);
       const reach=env>0&&coast(x,z)>60?farOff(x,z):0,near=smooth((reach-45)*(F.valleyAt&&reach>45?F.valleyAt(x,z):1)/420),q=horn(x,z);
       o.up=reach>45?env*(.06+.94*near)*(.5+C.mtnGrain(x,z,520,5))*(1.0+1.7*q):0;if(o.up<.004)o.up=0;
-      o.hard=(.50+.62*C.mtnGrain(x,z,120,7)+.55*C.mtnGrain(x,z,330,8))*(.88+.45*q);o.near=near;o.bed=beds(x,z);o.line=190*(C.mtnGrain(x,z,410,6)-.42);
+      o.hard=(.56+.52*C.mtnGrain(x,z,120,7)+.50*C.mtnGrain(x,z,330,8))*(.90+.36*q)*(1-.5*broken(x,z));o.near=near;o.bed=beds(x,z);o.line=190*(C.mtnGrain(x,z,410,6)-.42);
     }});
     return RANGE||(RANGE=r);
   };
@@ -457,7 +466,7 @@
     const k=(j+HJ)*HW+i+HI;
     if(grid[k]!==grid[k]){
       const x=i*step-RX,z=j*step-RZ;
-      grid[k]=x>=0&&z>=0&&x<=RW&&z<=RD&&relief(min(PX-1,floor(x/PARCEL)),min(PZ-1,floor(z/PARCEL)))?G5.h[z/FINE*NX+x/FINE]:elevation(i*step,j*step);
+      grid[k]=x>=0&&z>=0&&x<=RW&&z<=RD&&rugged(min(PX-1,floor(x/PARCEL)),min(PZ-1,floor(z/PARCEL)))?G5.h[z/FINE*NX+x/FINE]:elevation(i*step,j*step);
     }
     return grid[k];
   }
@@ -466,11 +475,11 @@
        F.rangeField   { x0, z0, w, d, parcel, fine, nx, nz     the ground it covers, its points
                         h, snow                                a height and the snow lying there (0..255), every point
                         scree, flow                            loose stone, the water that comes down (0..255), every second one
-                        relief(p, r) }                         is parcel p, r a mountain? (surveys it if nobody has)            */
+                        rugged(p, r) }                         is parcel p, r a mountain? (surveys it if nobody has)            */
   const PARCEL=400,FINE=5,FN=PARCEL/FINE,PX=RW/PARCEL,PZ=RD/PARCEL,NX=PX*FN+1,NZ=PZ*FN+1,HX=NX+1>>1,HZ=NZ+1>>1,DONE=new Uint8Array(PX*PZ);
-  const G5=F.rangeField={x0:RX,z0:RZ,w:RW,d:RD,parcel:PARCEL,fine:FINE,nx:NX,nz:NZ,hx:HX,hz:HZ,px:PX,pz:PZ,h:null,snow:null,scree:null,flow:null,relief};
+  const G5=F.rangeField={x0:RX,z0:RZ,w:RW,d:RD,parcel:PARCEL,fine:FINE,nx:NX,nz:NZ,hx:HX,hz:HZ,px:PX,pz:PZ,h:null,snow:null,scree:null,flow:null,rugged};
   const plain=(p,r)=>p<0||r<0||p>=PX||r>=PZ||!C.mtnCarve||F.range().high(RX+(p+.5)*PARCEL,RZ+(r+.5)*PARCEL,PARCEL/2+45)<.3;
-  function relief(p,r){const n=r*PX+p;if(!DONE[n])DONE[n]=plain(p,r)?1:(survey(p,r),2);return DONE[n]===2;}
+  function rugged(p,r){const n=r*PX+p;if(!DONE[n])DONE[n]=plain(p,r)?1:(survey(p,r),2);return DONE[n]===2;}
   function survey(p,r){
     if(!G5.h){G5.h=new Float32Array(NX*NZ);G5.snow=new Uint8Array(NX*NZ);G5.scree=new Uint8Array(HX*HZ);G5.flow=new Uint8Array(HX*HZ);}
     const R=F.range(),x0=RX+p*PARCEL,z0=RZ+r*PARCEL,n=PARCEL/step,q=step/FINE,m=n+1,L=new Float32Array(m*m),K=new Float32Array(m*m),N=new Float32Array(m*m),H=G5.h;let cut=false;
@@ -493,7 +502,7 @@
   F.height=function(x,z){
     if(abs(x)>7000||abs(z)>4800)return 0;
     const top=F.mesaHeight?F.mesaHeight(x,z):0;
-    if(x>=RX&&z>=RZ&&x<RX+RW&&z<RZ+RD&&relief(floor((x-RX)/PARCEL),floor((z-RZ)/PARCEL))){
+    if(x>=RX&&z>=RZ&&x<RX+RW&&z<RZ+RD&&rugged(floor((x-RX)/PARCEL),floor((z-RZ)/PARCEL))){
       const X=(x-RX)/FINE,Z=(z-RZ)/FINE,i=min(NX-2,floor(X)),j=min(NZ-2,floor(Z)),u=X-i,v=Z-j,H=G5.h,k=j*NX+i,a=H[k],b=H[k+1],c=H[k+NX],d=H[k+NX+1];
       return max(0,top,u+v<=1?a+(b-a)*u+(c-a)*v:d+(c-d)*(1-u)+(b-d)*(1-v));
     }
@@ -556,7 +565,7 @@
     for(let bx=-280;bx<340;bx+=20){yield;for(let bz=-220;bz<180;bz+=20){
       if(coast(bx*step+200,bz*step+200)<-480)continue;
       yield;have.add(bx/20+","+bz/20);let under=false;
-      if(drawn&&bx*step>=RX&&bz*step>=RZ&&bx*step<RX+RW&&bz*step<RZ+RD&&relief((bx*step-RX)/PARCEL,(bz*step-RZ)/PARCEL))continue;                 // (range_land.js)
+      if(drawn&&bx*step>=RX&&bz*step>=RZ&&bx*step<RX+RW&&bz*step<RZ+RD&&rugged((bx*step-RX)/PARCEL,(bz*step-RZ)/PARCEL))continue;                 // (range_land.js)
       const pos=[], colors=[],uv=[];
       for(let j=0;j<=20;j++)for(let i=0;i<=20;i++){
         const u=bx+i,v=bz+j,x=u*step,z=v*step,y=vertex(u,v);
