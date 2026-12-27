@@ -425,6 +425,8 @@
     if (turn) for (const t of turn) { mp.push(attr(t[0], 3)); mn.push(attr(t[1], 3)); }
     g.morphTargetsRelative = true; g.morphAttributes.position = mp; g.morphAttributes.normal = mn; return g;
   }
+  // the neck's three: how far each point under the chin goes with a nod, a tilt, a lift; its base stays in the body. on(i): it is the neck's
+  function nods(P, on) { const n = P.length / 3; return [0, 1, 2].map((a) => { const d = new Float32Array(n * 3); for (let i = 0; i < n; i++) if (!on || on(i)) d[i * 3 + a] = Math.max(0, -0.30 - P[i * 3 + 1]); return d; }); }
   /* A NECK TWISTS. Its foot is seated in the collar, behind the axis the head turns on: a neck that turned whole swung out through
      the shirt by three centimetres. From the hairline and the under side of the jaw down to the neckline each point is turned back by
      more of the head's turn: these two, worth cos - 1 and sin of it (character.js neckWeights). (w * w on the first: halfway round, the
@@ -443,10 +445,8 @@
   function head(id, tier, shade, look) {
     const g = GRADE[tier], L = layout(g);
     if (!g) {
-      const m = moves(id), K = m.K, c = (w) => corners(w[0], w[1], L, K.U), rest = c(m.rest), G = geometry(rest[0], rest[1], L.uv.slice(), L.idx.slice(), record(K, L, shade | 0)), n = L.src.length, neck = [];
-      // the neck's three: how far each point under the chin goes with a nod, a tilt, a lift; its base stays in the body
-      for (let a = 0; a < 3; a++) { const d = new Float32Array(n * 3); for (let i = 0; i < n; i++) if (KIND[L.half[L.src[i]]] === 2) d[i * 3 + a] = Math.max(0, -0.30 - rest[0][i * 3 + 1]); neck.push(attr(d, 3)); }
-      moving(G, rest, m.does.map(c), neck, twist(rest[0], rest[1], K.U)); return boxed(G);
+      const m = moves(id), K = m.K, c = (w) => corners(w[0], w[1], L, K.U), rest = c(m.rest), G = geometry(rest[0], rest[1], L.uv.slice(), L.idx.slice(), record(K, L, shade | 0));
+      moving(G, rest, m.does.map(c), nods(rest[0], (i) => KIND[L.half[L.src[i]]] === 2).map((d) => attr(d, 3)), twist(rest[0], rest[1], K.U)); return boxed(G);
     }
     const K = solve(id), P = K.P.slice(), [a0, b0] = look & 1 ? [0, 0] : lidRest(K); for (const [k, w] of [["shut", look & 1 ? 1 : 0], ["half", Math.min(1, a0 * 2)], ["squint", b0], ["jaw", look & 2 ? 0.55 : 0], ["fear", look & 2 ? 0.6 : 0]]) if (w) { const W = wayOf(K, k); for (let j = 0; j < W.idx.length; j++) { const v = W.idx[j]; if (v < N) for (let a = 0; a < 3; a++) P[v * 3 + a] += W.d[j * 3 + a] * w; } }
     const F = whole(P, L, K.off), Nr = normals(F, L.tri, L.nf), [p, q] = corners(F, Nr, L, K.U), R = record(K, L, shade | 0, g === 2), X = [[], [], [], [], []], o = [], U = K.U;
@@ -579,7 +579,8 @@
   function eyesAt(mesh, K) { const k = K.eye[3] / E0[3]; mesh.position.set(0, K.eye[1] / K.U[1] - 0.30, K.eye[2] / K.U[2]); mesh.scale.set(K.eye[0] / E0[0] * D.unit.m[0] / K.U[0], k, k * D.unit.m[2] / K.U[2]); }
   /* A BEARD, A MASK, made for a form's own head, carried onto one face: every corner goes as far as the skin under it does, at rest and in
      each of CARRY, so a beard hangs on the jaw it grows on. g: in head units, y up from the chin. form "+m": it was cut on the widest head of the
-     form (a hat). loose: what stands more than 8 mm off the skin follows it less, and what is that much farther out not at all (a brim). */
+     form (a hat). loose: what stands more than 8 mm off the skin follows it less, and what is that much farther out not at all (a brim).
+     g.userData.hang, four numbers a corner: what hangs free goes as far as the skin at that place x, y, z does, times the fourth (under 0: see above) */
   const CARRY = DO.slice(AT.smile - 3), _und = {};
   // the box and the ball round a shape, `more` wider for what it moves by (three.js walks every corner of every moving part of it, twice)
   function bounds(G, more) {
@@ -596,9 +597,9 @@
   }
   function carry(g, form, id, alive, loose) {
     const own = form[form.length - 1], K = solve(id), U = D.unit[own], B = form === own ? FORM[own] : widest(own), T = TRI[0], p = g.attributes.position, n = p.count, W = underOf(own), bind = g.userData.on || (g.userData.on = (() => {
-      const o = new Float32Array(n * 6); for (let i = 0; i < n; i++) {
-        const x = Math.abs(p.getX(i)) * U[0], y = p.getY(i) * U[1] - 90, z = p.getZ(i) * U[2] - 8, a = W.ang(x, y, z), cx = Math.max(0, Math.min(W.n - 1, a[0] * W.n | 0)), cy = Math.max(0, Math.min(W.n - 1, a[1] * W.n | 0)); let t = W.G[cy * W.n + cx]; for (let r = 1; t < 0 && r < 20; r++) for (let d = -r; d <= r && t < 0; d++) { const X = Math.max(0, Math.min(W.n - 1, cx + d)); t = W.G[Math.min(W.n - 1, cy + r) * W.n + X]; if (t < 0) t = W.G[Math.max(0, cy - r) * W.n + X]; }
-        let skin = 0; const l = Math.hypot(x, y, z) || 1, q = [0, 1, 2].map((k) => { const v = T[t + k] * 3, X = B[v], Y = B[v + 1] - 90, Z = B[v + 2] - 8, m = Math.hypot(X, Y, Z), e = Math.hypot(X / m - x / l, Y / m - y / l, Z / m - z / l), w = 1 / (e + 0.004); skin += w * m; return w; }), s = q[0] + q[1] + q[2], h = loose ? 1 - sm((l - skin / s - 8) / loose) : 1; for (let k = 0; k < 3; k++) { o[i * 6 + k] = T[t + k]; o[i * 6 + 3 + k] = q[k] / s * h; } } return o; })());
+      const H = g.userData.hang, o = new Float32Array(n * 6); for (let i = 0; i < n; i++) {
+        const far = H && H[i * 4 + 3] >= 0 ? H[i * 4 + 3] : -1, x = Math.abs(far < 0 ? p.getX(i) : H[i * 4]) * U[0], y = (far < 0 ? p.getY(i) : H[i * 4 + 1]) * U[1] - 90, z = (far < 0 ? p.getZ(i) : H[i * 4 + 2]) * U[2] - 8, a = W.ang(x, y, z), cx = Math.max(0, Math.min(W.n - 1, a[0] * W.n | 0)), cy = Math.max(0, Math.min(W.n - 1, a[1] * W.n | 0)); let t = W.G[cy * W.n + cx]; for (let r = 1; t < 0 && r < 20; r++) for (let d = -r; d <= r && t < 0; d++) { const X = Math.max(0, Math.min(W.n - 1, cx + d)); t = W.G[Math.min(W.n - 1, cy + r) * W.n + X]; if (t < 0) t = W.G[Math.max(0, cy - r) * W.n + X]; }
+        let skin = 0; const l = Math.hypot(x, y, z) || 1, q = [0, 1, 2].map((k) => { const v = T[t + k] * 3, X = B[v], Y = B[v + 1] - 90, Z = B[v + 2] - 8, m = Math.hypot(X, Y, Z), e = Math.hypot(X / m - x / l, Y / m - y / l, Z / m - z / l), w = 1 / (e + 0.004); skin += w * m; return w; }), s = q[0] + q[1] + q[2], h = far >= 0 ? far : loose ? 1 - sm((l - skin / s - 8) / loose) : 1; for (let k = 0; k < 3; k++) { o[i * 6 + k] = T[t + k]; o[i * 6 + 3 + k] = q[k] / s * h; } } return o; })());
     const E = whole(K.P, layout(0), K.off), F = whole(B, layout(0), null), L = layout(0).left, P = new Float32Array(n * 3), go = (D1, scale) => { const A = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const right = p.getX(i) >= 0; for (let k = 0; k < 3; k++) { const v = bind[i * 6 + k], w = bind[i * 6 + 3 + k], o = (right ? v : L[v]) * 3; A[i * 3] += w * D1[o] / scale[0]; A[i * 3 + 1] += w * D1[o + 1] / scale[1]; A[i * 3 + 2] += w * D1[o + 2] / scale[2]; } } return A; };
     const D0 = new Float32Array(E.length); for (let i = 0; i < D0.length; i++) D0[i] = E[i] - F[i]; const A = go(D0, K.U); for (let i = 0; i < n; i++) { P[i * 3] = p.getX(i) + A[i * 3]; P[i * 3 + 1] = p.getY(i) + A[i * 3 + 1]; P[i * 3 + 2] = p.getZ(i) + A[i * 3 + 2]; }
     const G = new THREE.BufferGeometry(); for (const k in g.attributes) if (k !== "position") G.setAttribute(k, g.attributes[k]); G.setAttribute("position", attr(P, 3)); G.setIndex(g.index); G.userData = Object.assign({}, g.userData);
@@ -608,5 +609,5 @@
   // the jaw open by w (1 all the way): what hangs on it, as a matrix in the head's units
   function jawTurn(m, K, w) { const [y0, z0, a0] = D.jaw, a = a0 * w, c = Math.cos(a), s = Math.sin(a), Uy = K.U[1], Uz = K.U[2], dy = y0 / Uy - 0.30, dz = z0 / Uz; m.set(1, 0, 0, 0, 0, c, -s * Uz / Uy, dy - c * dy + s * Uz / Uy * dz, 0, s * Uy / Uz, c, dz - s * Uy / Uz * dy - c * dz, 0, 0, 0, 1); return m; }
 
-  CBZ.faces = { lidRest, DOWN, widest, bounds, carry, CARRY, crowdEyes, eyesAt, teethZ, painted, solid, level, record, hooks, head, brows, lashes, hairs, eyeball, ballAt, eyeCanvas, teeth, jawTurn, moves, pins, onPin, lidEdge, EYE_MAP, IRIS, D, N, COUNT, KIND, FORM, HER: HID, idOf, partsOf, midOf, farOf, solve, layout, whole, normals, corners, lidWays, wayOf, change, DO, AT, under, bytes, M0, SHUT, MID, dice, gs, sm, cl, lerp };
+  CBZ.faces = { lidRest, DOWN, widest, bounds, carry, CARRY, nods, twist, crowdEyes, eyesAt, teethZ, painted, solid, level, record, hooks, head, brows, lashes, hairs, eyeball, ballAt, eyeCanvas, teeth, jawTurn, moves, pins, onPin, lidEdge, EYE_MAP, IRIS, D, N, COUNT, KIND, FORM, HER: HID, idOf, partsOf, midOf, farOf, solve, layout, whole, normals, corners, lidWays, wayOf, change, DO, AT, under, bytes, M0, SHUT, MID, dice, gs, sm, cl, lerp };
 })();

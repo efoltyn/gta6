@@ -189,6 +189,7 @@
     if (mesh.userData && mesh.userData.wristwatch) { if (CBZ.wristwatch) CBZ.wristwatch.detach(mesh); return; }
     if (mesh.userData && mesh.userData.jewelPiece) { if (CBZ.jewel) CBZ.jewel.release(mesh); else if (mesh.parent) mesh.parent.remove(mesh); return; }
     if (mesh.parent) mesh.parent.remove(mesh);            // eyewear: shared geometry + materials, the mesh is just dropped
+    if (mesh._ewRig && CBZ.eyewear) CBZ.eyewear.sync(mesh._ewRig);
   }
 
   // Landmarks in the forearm (ELBOW group) frame for the rig being dressed
