@@ -10529,7 +10529,10 @@
     // cab either: the taxi is left out of the line-up.
     const DP = (kind === "carlot" && groundFloor && CBZ.shopPlans && CBZ.shopPlans.dealer) ? CBZ.shopPlans.dealer(b, door) : null;
     if (DP) {
-      const stock = cars ? cars.filter(function (m) { return !/\b(cab|taxi)\b/i.test(String((m && m.name) || "")); }) : null;
+      // nor a cargo van among them. Premium Autos in the city shows what its name says, the dearest first: the ordinary ones stand on its forecourt.
+      const floor = cars ? cars.filter(function (m) { return m && !m.single && m.body !== "van" && !/\b(cab|taxi)\b/i.test(String(m.name || "")); }) : null;
+      const dear = floor && !CBZ.FRONTIER ? floor.filter(function (m) { return m.value >= 60000; }).sort(function (p, q) { return q.value - p.value; }) : null;
+      const stock = dear && dear.length > 3 ? dear : floor;
       for (let i = 0; i < DP.spots.length && placed < MAXPF; i++) {
         const sp = DP.spots[i], lx = DP.lx(sp.u, sp.v), lz = DP.lz(sp.u, sp.v);
         if (b.clearFloorPoint && !b.clearFloorPoint(lx, lz, 1.8)) continue;
