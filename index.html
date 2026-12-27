@@ -1447,10 +1447,10 @@ document.body.appendChild(b);}}catch(e){}})();
      the landmass registry so rendering, swimmers, boats and aquatic wildlife
      all consult the same coast instead of inventing separate radius tests. -->
 <script src="src/city/waterfield.js?v=sea1+sw3+mem1220b+mem1220e+sl1+tsn4"></script>
-<script src="src/city/highways.js?v=war1226a+roads1227"></script>
+<script src="src/city/highways.js?v=roads-look+roads1227"></script>
 <!-- WHERE A NETWORK ROUTE CROSSES WATER: the bridge (approach fill, abutments,
      girders on pile bents, railings) and the lift highways.js gives the deck. -->
-<script src="src/city/roadbridges.js?v=l3d2+gnd1209+roads1227"></script>
+<script src="src/city/roadbridges.js?v=roads-look+gnd1209+roads1227"></script>
 <!-- THE HIGHWAY NETWORK AS DATA: the named-route table +
      builder. Loads right after the ribbon builder it drives; registers its
      own landmass pass (order 91 — after every causeway, before the
@@ -1458,7 +1458,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/highwaynet.js?v=war1226a+l3d3rd+roads1227"></script>
 <!-- THE INTERCHANGE: the R5/R1 flyover (planned by highwaynet at order 91,
      built in highways.js's late pass at 97.5). -->
-<script src="src/city/interchange.js?v=perf1223k+l3d3rd+roads1227"></script>
+<script src="src/city/interchange.js?v=roads-look+l3d3rd+roads1227"></script>
 <!-- 4d-3. SIMS-STYLE WORLD FOUNDATION: asset catalog + occupancy/anti-overlap
      placement + per-biome town generator (loaded before biome/island builders). -->
 <script src="src/city/assets.js?v=nodash1"></script>
