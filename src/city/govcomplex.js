@@ -1320,14 +1320,14 @@
   function lampRow(root, pts) {
     if (!pts.length) return;
     const G = lampGeos();
-    repeat(root, G.iron, 0x24282c, pts, function () { return 0; });
-    repeat(root, G.glass, M.lampHead, pts, function () { return 0; }, null, { emissive: M.lampHead, ei: 0.85 });
+    repeat(root, G.iron, 0x24282c, pts);
+    repeat(root, G.glass, M.lampHead, pts, null, null, { emissive: M.lampHead, ei: 0.85 });
     // SOLID. Every OTHER standing object this kit makes — the flagpole, the
     // watchtower legs, the comms tower, the floodlight masts — takes a col();
     // the lamp standards lining the ceremonial approaches never did, so the
     // avenue you drove up was the one thing on the estate you could drive
     // through. city/towngen.js already collides its own town lamp posts.
-    for (let i = 0; i < pts.length; i++) { col(pts[i].x, pts[i].z, 0.52, 0.52, 0, 4.4); ESTATE_LAMPS.push({ x: pts[i].x, y: (pts[i].y || 0) + 4.59, z: pts[i].z, wide: 13 }); }
+    for (let i = 0; i < pts.length; i++) { const y = pts[i].y || 0; col(pts[i].x, pts[i].z, 0.52, 0.52, y, y + 4.4); ESTATE_LAMPS.push({ x: pts[i].x, y: (pts[i].y || 0) + 4.59, z: pts[i].z, wide: 13 }); }
   }
 
   /* ====================================================================
@@ -2544,10 +2544,17 @@
     }
     return gatePts;
   }
-  // the cut stone and slate of the gate in one mesh (city/facades/estate_kit.js): its piers, the lodges' roofs, the blocking course of the booth
+  // what the great-house kit (city/facades/estate_kit.js) draws outside a house, in the world's own axes: one mesh
+  function kitWork(root, name, fn) {
+    const EK = CBZ.greatHouse; if (!EK || !EK.sheet) return null;
+    const S = EK.sheet({ ground: 0 }); S.low = EK.lite; fn(S, EK);
+    const m = S.mesh(name); if (m) root.add(m);
+    return m;
+  }
+  // the cut stone and slate of the gate: its piers, the lodges' roofs, the blocking course of the booth
   function gateStone(root, list, name) {
-    const EK = CBZ.greatHouse; if (!EK || !list.length) return;
-    const S = EK.sheet({ ground: 0 }), P = EK.prof, st = 0xe4dfd2, dk = 0xc9c3b4, CL = { closed: true };
+    if (list.length) kitWork(root, name, function (S, EK) {
+    const P = EK.prof, st = 0xe4dfd2, dk = 0xc9c3b4, CL = { closed: true };
     const ring = function (r, q) { return [[-r, q || r], [r, q || r], [r, -(q || r)], [-r, -(q || r)]]; };
     const hip = function (y, r, y2, r2, lay, hex) { const a = ring(r), b = ring(r2); for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; S.poly([[a[j][0], y, a[j][1]], [a[i][0], y, a[i][1]], [b[i][0], y2, b[i][1]], [b[j][0], y2, b[j][1]]].reverse(), lay, hex); } };
     for (const o of list) S.at(o.x, o.y || 0, o.z, 1, 0, 0, 1, function () {
@@ -2566,7 +2573,7 @@
         for (const c of ring(r - 0.16, q - 0.16)) { S.box(c[0] - 0.17, c[0] + 0.17, 0, 0.3, c[1] - 0.17, c[1] + 0.17, "plain", st, "b"); S.lathe(c[0], c[1], 0.3, [[0.1, 0], [0.06, 0.05], [0.15, 0.17], [0.15, 0.25], [0.08, 0.34], [0, 0.37]], 8, "plain", st); }
       }
     });
-    const m = S.mesh(name); if (m) root.add(m);
+    });
   }
   // chain-link and masonry keep the existing kit (perimeter()); this picks
   function estatePerimeter(F, T) {
@@ -5494,8 +5501,25 @@
         pad(root, R, M.gravel, "compound", "gravel");
         perimeter(root, R, { style: "wall", h: 3.6, thick: 0.6, hex: M.concreteD, gate: 2, gateW: 16 });
         gatehouse(root, R.minX + 6, cz, false, M.concreteD, { gateHalf: 8 });
-        const main = yield* civic(root, cx + 14, cz - 28, 34, 24, 2, M.brick, 1, null, "The House");
+        const F = estateFrame(c, 1); F.eg = _curEG;
+        // THE HOUSE: a brick Tudor pile behind a wall, bought with cash and kept like a bishop's; a court to turn the cars in before it
+        const main = yield* civic(root, cx + 14, cz - 28, 34, 24, 2, M.brick, 1, null, "The House",
+          { fh: 3.6, houseNumber: false, openRoof: false, dress: { style: "manor", walls: "brick" } });
         c.main = main;
+        slab(root, cx + 14, cz - 37, 72, 50, M.lawn, YG);
+        slab(root, cx - 12.5, cz - 8.2, 19, 7.6, M.lawn, YG); slab(root, cx + 40.5, cz - 2, 19, 20, M.lawn, YG);
+        slab(root, cx + 14, cz - 14, 5, 4, M.paving, YS);
+        slab(root, cx + 14, cz - 2, 34, 20, M.stoneD, YS);
+        fountain(root, cx + 14, cz - 2);
+        kerbRect(F, -3, -12, 31, 8, [{ edge: "s", c: 14, w: 5.2 }, { edge: "w", c: 0, w: 8.4 }], ["n"]);
+        // (the hedge that keeps the lorries out of the drawing room's view)
+        hedgeRuns(F, [{ u0: -3, v0: 8.6, u1: 9.4, v1: 8.6, h: 1.9, w: 1.0 }, { u0: 18.6, v0: 8.6, u1: 31, v1: 8.6, h: 1.9, w: 1.0 },
+          { u0: -20, v0: -12.4, u1: -3.8, v1: -12.4, h: 0.9, w: 0.7 }, { u0: 31.8, v0: -12.4, u1: 48, v1: -12.4, h: 0.9, w: 0.7 },
+          { u0: -20, v0: -12.8, u1: -20, v1: -58, h: 1.7, w: 0.9 }, { u0: 48, v0: -12.8, u1: 48, v1: -58, h: 1.7, w: 0.9 }], 0);
+        topiary(F, [[10, -14], [18, -14], [-1, -14], [29, -14]]);
+        urns(F, [[10.4, -11], [17.6, -11]]);
+        lampRow(root, [F.p(-1.4, -10.4), F.p(29.4, -10.4), F.p(-1.4, 6.4), F.p(29.4, 6.4)]);
+        trees(F, [[-13, -22], [-13, -40], [-6, -54], [14, -56], [34, -54], [42, -38], [42, -20], [40, -4], [-34, -9], [-52, -9], [-52, 9], [-34, -32], [-54, -34], [64, -30], [64, 2]], true);
         yield;
         // the yard: a shed big enough to hide a truck in, open hardstanding and
         // floodlights. Primitive container boxes do not substitute for detail.
@@ -5505,13 +5529,8 @@
         yield* block(root, cx - 30, cz + 28, 36, 22, 1, M.concreteD, 3, { facade: "office", showroom: true, fh: 5.0, dress: { style: "garage", accent: M.steelD } });
         slab(root, cx + 18, cz + 24, 48, 32, M.asphalt, YG);
         yield;
-        // internal asphalt drive: west gate -> house front -> service hardstanding
-        {
-          const jx = cx + 10;
-          slab(root, (R.minX + jx) / 2, cz, jx - R.minX, 8, M.asphalt, YG);
-          slab(root, cx + 14, cz - 4, 8, 24, M.asphalt, YG);
-          slab(root, cx + 22, cz - 12, 8, 8, M.asphalt, YG);
-        }
+        // the drive: west gate -> the court, which opens on the service hardstanding
+        slab(root, (R.minX + cx - 3) / 2, cz, cx - 3 - R.minX, 8, M.asphalt, YG);
         for (const p of [[R.minX + 14, R.minZ + 14], [R.maxX - 14, R.minZ + 14], [R.minX + 14, R.maxZ - 14], [R.maxX - 14, R.maxZ - 14]]) {
           floodMast(root, p[0], p[1], 9.0);
         }
@@ -5542,18 +5561,11 @@
         perimeter(root, R, { style: "wall", h: 3.0, thick: 0.55, hex: M.adobe, gate: 2, gateW: 16 });
         gatehouse(root, R.minX + 6, cz, false, M.adobe, { gateHalf: 8 });
         yield;
-        // the hacienda: a main house with two wings round a walled courtyard
-        const main = yield* civic(root, cx + 8, cz - 34, 44, 26, 2, M.adobe, 1, null, "La Casa Grande");
+        const F = estateFrame(c, 1); F.eg = _curEG;
+        // THE HACIENDA: an arcaded house of white stucco and clay tile, two adobe wings and a wall with a belfry gate, round a court
+        const main = yield* civic(root, cx + 8, cz - 31, 44, 20, 2, M.adobe, 1, null, "La Casa Grande",
+          { fh: 3.6, houseNumber: false, openRoof: false, dress: { style: "spanish", stucco: 0xe4d6bb, roof: M.tileRoof, dado: 0xa9573a, towerSide: 1 } });
         c.main = main;
-        const wallTop = main && main.b ? main.b.storeys * main.b.FH : 6.4;
-        const roofH = (main && main.b && main.b.parapetH ? main.b.parapetH : 0.7) + 0.35;
-        // a tiled roof, hipped, on its eaves (it was one flat slab of clay the size of the house)
-        box(root, cx + 8, wallTop + roofH - 0.1, cz - 34, 46.6, 0.2, 28.6, M.timber, { cast: false });
-        if (CBZ.civicShapes) {
-          const rf = new THREE.Mesh(CBZ.civicShapes.hipped(47.4, 29.4, 22, 0.5, wallTop + roofH, wallTop + roofH + 4.6), cm(M.tileRoof));
-          rf.position.set(cx + 8, 0, cz - 34); rf.castShadow = true; rf.matrixAutoUpdate = false; rf.updateMatrix(); root.add(rf);
-          box(root, cx + 8, wallTop + roofH + 4.62, cz - 34, 22.4, 0.24, 0.7, shadeX(M.tileRoof, 0.86), { cast: false });
-        }
         yield;
         // (adobe: thick rounded stucco, vigas, a portal on log posts; the
         // default brick walk-up made the courtyard two tenements)
@@ -5570,6 +5582,35 @@
           slab(root, cx + 8, cz + 16.5, 8, 5, M.asphalt, YG);
         }
         CBZ.cityPools.add(root,"courtyard",cx+8,YM,cz-2,14,14,2.4,true);
+        yield;
+        const cypress = [[-1.2, 17.6], [17.2, 17.6], [-6, 17.6], [22, 17.6], [-17, -23], [33.6, -23], [-17, -38], [33.6, -38]], pots = [[-2.6, -12], [18.6, -12], [-2.6, 8], [18.6, 8], [3.2, 12.4], [12.8, 12.4]];
+        kitWork(root, "finca-court", function (S, EK) {
+          const st = 0xe4d6bb, tile = M.tileRoof, wood = 0x4e3524, P = EK.prof;
+          const cap = function (a0, a1, w, y) { for (const e of [0, 1]) S.turn((a0 + a1) / 2, 0, e * Math.PI, function () { const h = (a1 - a0) / 2; S.poly([[-h, y, w], [h, y, w], [h, y + 0.34, 0], [-h, y + 0.34, 0]], "tile", tile); S.poly([[-h, y - 0.06, w - 0.12], [h, y - 0.06, w - 0.12], [h, y, w], [-h, y, w]], "plain", wood); }); S.cap([a0, y + 0.32, 0], [a1, y + 0.32, 0], 0.1, tile, "tile"); };
+          S.at(cx + 8, 0, cz + 14.4, 1, 0, 0, 1, function () {
+            for (const w of [[-28, -5], [5, 28]]) { S.box(w[0], w[1], -0.1, 2.5, -0.25, 0.25, "stucco", st, "b"); S.box(w[0], w[1], -0.1, 0.5, -0.29, 0.29, "stucco", 0xa9573a, "b"); cap(w[0], w[1], 0.48, 2.5); }
+            // the gate: a round arch eight metres wide, three bells over it
+            const hs = [{ t0: -4, t1: 4, y0: -1, y1: 5.1, arch: 1.9 }], bells = [-1.5, 0, 1.5].map(function (a, i) { return { t0: a - 0.48, t1: a + 0.48, y0: 6.5, y1: i === 1 ? 8.1 : 7.7, arch: 0.48 }; });
+            for (const e of [0, 1]) S.turn(0, 0, e * Math.PI, function () {
+              S.wall(-5.4, 5.4, -0.1, 6.0, hs, 0.45, "stucco", st, { rev: 0.45 }); S.wall(-2.4, 2.4, 6.0, 8.5, bells, 0.3, "stucco", st, { rev: 0.3 });
+              S.rake([[-4, 0]].concat(EK.arc(0, 3.2, 4, Math.PI, 0, 20, 1.9), [[4, 0]]), 0.45, P.archi(0.4, 0.08), "plain", 0xcdb894); for (const s of [-1, 1]) S.box(Math.min(s * 4, s * 5.45), Math.max(s * 4, s * 5.45), -0.1, 0.6, 0.45, 0.5, "stucco", 0xa9573a, "kb");
+            });
+            for (const s of [-1, 1]) { S.box(s < 0 ? -5.4 : 5.39, s < 0 ? -5.39 : 5.4, -0.1, 6.0, -0.45, 0.45, "stucco", st, "tbfk"); S.box(s < 0 ? -2.4 : 2.39, s < 0 ? -2.39 : 2.4, 6.0, 8.5, -0.3, 0.3, "stucco", st, "tbfk"); cap(s < 0 ? -5.6 : 2.4, s < 0 ? -2.4 : 5.6, 0.7, 6.0); }
+            cap(-2.7, 2.7, 0.55, 8.5); S.box(-0.035, 0.035, 8.8, 9.7, -0.035, 0.035, "plain", 0x1e1f22, "b"); S.box(-0.24, 0.24, 9.32, 9.39, -0.03, 0.03, "plain", 0x1e1f22);
+            for (const b of bells) { const a = (b.t0 + b.t1) / 2, y = b.y1 - 0.92; S.box(b.t0, b.t1, y + 0.55, y + 0.63, -0.05, 0.05, "wood", wood); S.lathe(a, 0, y, [[0.27, 0], [0.25, 0.05], [0.17, 0.2], [0.14, 0.42], [0.05, 0.52], [0.03, 0.56]], 10, "plain", 0x8a6a34); }
+          });
+          S.at(cx, 0, cz, 1, 0, 0, 1, function () {
+            cypress.forEach(function (p, i) { S.cypress(p[0], p[1], 0.04, 6.2 + (i % 3) * 0.7, 0x3c5230, i + 3); });
+            pots.forEach(function (p, i) { S.lathe(p[0], p[1], YS, [[0.3, 0], [0.42, 0.25], [0.46, 0.5], [0.4, 0.62], [0.47, 0.66], [0.47, 0.74], [0.4, 0.74], [0.38, 0.66], [0, 0.66]], 12, "plain", 0xb0623f); S.rosette(p[0], p[1], YS + 0.64, 0.8, 15, 0.9, 0x71865c, i + 1); });
+            // the terrace beside the pool: benches of tiled masonry
+            for (const s of [-1, 1]) { const x = 8 + s * 14.6; S.box(x - 0.28, x + 0.28, YS, 0.5, -7, 3, "stucco", st, "b"); S.box(x - 0.31, x + 0.31, 0.5, 0.56, -7.05, 3.05, "flags", 0xb5795a, "b"); for (let i = 0; i < 5; i++) S.bloom(x + s * 0.9, 0.55, -6 + i * 2, 0.55, 0.5, 0x4c6b3a, 0xb0386a, i * 7 + 2); }
+          });
+        });
+        for (const w of [[-8.5, 23], [24.5, 23]]) col(cx + w[0], cz + 14.4, w[1], 0.5, 0, 2.8);
+        for (const e of [-1, 1]) { col(cx + 8 + e * 4.7, cz + 14.4, 1.4, 0.9, 0, 8.5); col(cx + 8 + e * 14.6, cz - 2, 0.6, 10, 0, 0.55); }
+        for (const p of cypress) col(cx + p[0], cz + p[1], 0.5, 0.5, 0, 4);
+        for (const p of pots) col(cx + p[0], cz + p[1], 0.9, 0.9, 0, 0.8);
+        trees(F, [[-26, -44], [44, -44], [8, -56], [-12, -60], [30, -60], [66, -20], [66, 6], [-70, -30], [-70, -56]], true);
         yield;
         // the airstrip, along the southern boundary
         slab(root, cx, cz + 74, 190, 22, M.asphalt, YG);           // z +63..+85
@@ -5616,11 +5657,13 @@
         // can walk down, stepping away from the house toward the view, shifted
         // slightly east so the west-side access drive passes completely clear.
         // Heights 1.8 / 1.2 / 0.6 — never zero, never negative.
+        const F = estateFrame(c, 1), TER = [];
         for (let i = 0; i < 3; i++) {
           const w = 100 - i * 16, d = 34, hgt = 1.8 - i * 0.6;
           const z0 = cz + 4 + i * 22;                              // z +4 / +26 / +48
-          box(root, cx + 5, hgt / 2, z0, w, hgt, d, M.stone, { cast: false });
+          TER.push({ a0: 5 - w / 2, a1: 5 + w / 2, c0: 4 + i * 22 - d / 2, c1: 4 + i * 22 + d / 2, y: hgt });
           plat(cx + 5, z0, w, d, hgt);
+          col(cx + 5, z0, w, d, 0, hgt - 0.05);
         }
         yield;
         // Central 8 m-wide stone stair steps (0.15 m rises) connecting ground -> 0.6 -> 1.2 -> 1.8
@@ -5636,6 +5679,8 @@
             plat(cx, sz, 8, Math.abs(flt.dz), top);
           }
         }
+        // and one from the motor court up to the pool
+        for (let i = 0; i < 12; i++) { const top = (i + 1) * 0.15, sz = cz - 13 - (11.5 - i) * 0.4; box(root, cx + 27, top / 2, sz, 6, top, 0.4, M.stone, { cast: false }); plat(cx + 27, sz, 6, 0.4, top); }
         yield;
         // West-side concrete access drive (7 m wide at x = cx - 58):
         // south gate apron -> round terrace west ends -> desertmod garage & house motor court
@@ -5644,7 +5689,9 @@
         slab(root, cx - 58, cz + 23.25, 7, 87.5, M.concrete, YG);
         slab(root, cx - 18.25, cz - 17, 72.5, 7, M.concrete, YG);
         slab(root, cx - 29, cz - 28.25, 14, 15.5, M.concrete, YG);
-        const main = yield* civic(root, cx, cz - 32, 46, 22, 2, M.glassSteel, 1, null, "The Cliff House");
+        // THE HOUSE: fieldstone piers, bands of glass between them and balconies thrown out over the terraces, under one low copper roof
+        const main = yield* civic(root, cx, cz - 32, 46, 22, 2, M.glassSteel, 1, null, "The Cliff House",
+          { fh: 3.6, houseNumber: false, openRoof: false, dress: { style: "terracevilla", design: "prairie" } });
         c.main = main;
         yield;
         // the garage in the house's own modern grammar (a deep fascia, glass,
@@ -5654,7 +5701,32 @@
         // the infinity pool, cut into the TOP terrace (whose deck is at 1.8)
         // and finished with a marble lip at the terrace edge
         CBZ.cityPools.add(root,"infinity",cx,1.84,cz+2,34,12,2.6);
-        box(root, cx, 1.9, cz + 9.2, 34, 0.2, 0.5, M.marble, { cast: false });
+        const beds = [[-46, 1.8, -12.4, -20, -11.6], [31, 1.8, -12.4, 54, -11.6], [-36, 1.2, 40.4, -8, 41.2], [18, 1.2, 40.4, 46, 41.2], [-28, 0.6, 62.4, -8, 63.2], [18, 0.6, 62.4, 38, 63.2]];
+        kitWork(root, "cliff-terraces", function (S, EK) {
+          const rock = 0xa8977c, cop = 0xcfc6b2, wood = 0x7a5534, P = EK.prof;
+          S.at(cx, 0, cz, 1, 0, 0, 1, function () {
+            TER.forEach(function (t, i) {
+              const n = TER[i - 1], c0 = n ? n.c1 : t.c0;                                          // (what the terrace above does not stand on)
+              S.box(t.a0, t.a1, -0.1, t.y - 0.1, t.c0, t.c1, "rubble", rock, "tb"); S.box(t.a0 - 0.08, t.a1 + 0.08, t.y - 0.1, t.y - 0.012, t.c0 - 0.08, t.c1 + 0.08, "plain", cop, "b");
+              S.poly([[t.a0, t.y, t.c1], [t.a1, t.y, t.c1], [t.a1, t.y, c0], [t.a0, t.y, c0]], "flags", 0xc4bba8);
+            });
+            for (const b of beds) { S.box(b[0], b[3], b[1], b[1] + 0.42, b[2], b[4], "rubble", rock, "b"); S.box(b[0] - 0.04, b[3] + 0.04, b[1] + 0.42, b[1] + 0.48, b[2] - 0.04, b[4] + 0.04, "plain", cop, "b"); S.hedge(b[0] + 0.12, b[3] - 0.12, b[2] + 0.12, b[4] - 0.12, b[1] + 0.46, 0.42, 0x5a7044); }
+            // the pool's lip, the loungers along it, a pergola over a long table
+            S.box(-17.3, 17.3, 1.78, 2.0, 8.9, 9.5, "plain", 0xe6e3d8, "b");
+            for (let i = 0; i < 6; i++) { const x = -14 + i * 4.6; S.box(x - 0.34, x + 0.34, 2.08, 2.16, -7.6, -6.2, "plain", 0xf0ece2); S.beam([x, 2.1, -7.6], [x, 2.62, -8.3], 0.68, 0.08, "plain", 0xf0ece2); for (const u of [-0.28, 0.28]) for (const v of [-7.5, -6.3]) S.box(x + u - 0.03, x + u + 0.03, 1.8, 2.08, v - 0.03, v + 0.03, "wood", wood, "tb"); }
+            for (const x of [26, 31, 36, 41]) for (const z of [-3, 3]) S.box(x - 0.14, x + 0.14, 1.8, 4.4, z - 0.14, z + 0.14, "wood", wood, "tb", { rot: true });
+            for (const z of [-3, 3]) S.box(25.2, 41.8, 4.4, 4.66, z - 0.1, z + 0.1, "wood", wood); for (let i = 0; i < 25; i++) { const x = 25.5 + i * 0.665; S.box(x - 0.04, x + 0.04, 4.66, 4.84, -3.7, 3.7, "wood", wood, "b"); }
+            S.box(29, 38, 2.5, 2.57, -0.55, 0.55, "wood", 0x9a7048); for (const x of [30, 33.5, 37]) S.box(x - 0.08, x + 0.08, 1.8, 2.5, -0.4, 0.4, "wood", wood, "tb"); for (const z of [-1.1, 1.1]) { S.box(29.3, 37.7, 2.2, 2.27, z - 0.19, z + 0.19, "wood", 0x9a7048); for (const x of [30, 37]) S.box(x - 0.05, x + 0.05, 1.8, 2.2, z - 0.15, z + 0.15, "wood", wood, "tb"); }
+          });
+        });
+        for (const b of beds) col(cx + (b[0] + b[3]) / 2, cz + (b[2] + b[4]) / 2, b[3] - b[0], 0.8, b[1], b[1] + 0.86);
+        for (const x of [26, 31, 36, 41]) for (const z of [-3, 3]) col(cx + x, cz + z, 0.28, 0.28, 1.8, 4.4);
+        col(cx + 33.5, cz, 9, 1.1, 1.8, 2.57);
+        for (let i = 0; i < 6; i++) col(cx - 14 + i * 4.6, cz - 7.1, 0.7, 2.2, 1.8, 2.3);
+        slab(root, cx - 22, cz + 31, 28, 14, M.lawn, 1.2 + 0.02); slab(root, cx + 27, cz + 31, 38, 14, M.lawn, 1.2 + 0.02);
+        slab(root, cx - 18, cz + 53, 20, 14, M.lawn, 0.6 + 0.02); slab(root, cx + 23, cz + 53, 28, 14, M.lawn, 0.6 + 0.02);
+        for (const g of [[-70.5, -38, 17, 70], [53, -45, 52, 56], [-23, -61.5, 100, 27]]) slab(root, cx + g[0], cz + g[1], g[2], g[3], M.lawn, YG);
+        trees(F, [[-72, -10], [-72, -28], [-72, -46], [-72, -64], [-44, -58], [-22, -62], [0, -58], [36, -62], [56, -50], [70, -34], [40, -34], [70, -62]], true);
         helipad(root, cx + 58, cz + 44, 11);
         yield;
         // a low glass/steel screen rather than a wall: the security here is
@@ -5662,7 +5734,7 @@
         perimeter(root, R, { style: "fence", h: 2.4, hex: 0x7f8c94, gate: 1, gateW: 16, glass: true });
         gatehouse(root, cx, R.maxZ - 6, true, M.stoneD, { gateHalf: 8 });
         const lamps = [];
-        for (let i = 0; i < 4; i++) { lamps.push({ x: cx - 14, z: cz + 30 + i * 10 }); lamps.push({ x: cx + 14, z: cz + 30 + i * 10 }); }
+        for (const q of [[30, 1.2], [38, 1.2], [50, 0.6], [60, 0.6]]) for (const u of [-14, 14]) lamps.push({ x: cx + u, y: q[1], z: cz + q[0] });
         lampRow(root, lamps);
         return { gate: { x: cx, z: R.maxZ }, seat: main };
       },
