@@ -427,7 +427,13 @@
     const fromY = (car.player || car._indoorCar) ? (car._terrY != null ? car._terrY : (car.pos.y || 0)) : null;
     if (near) {
       // right vector = (fz, -fx) with this file's (sin,cos) forward convention
-      const rx = fz, rz = -fx, px = car.pos.x, pz = car.pos.z;
+      const rx = fz, rz = -fx, px = car.pos.x, pz = car.pos.z, held = car._seatHeld;
+      /* (one of the many in traffic asks under all seven points of him in every fourth picture; between them under his middle,
+         and the slope he stands on is the one he had a metre ago) */
+      if (held && car.ai && !car._offGround && !car._crash && dt > 0 && dt < 0.05 && ++held.n < 4 && Math.abs(held.h - h) < 0.03) {
+        gC = groundY(px, pz, fromY, car); const m = gC + held.o, a = held.f * half, b = held.l * halfW;
+        fL = m + a + b; fR = m + a - b; bL = m - a + b; bR = m - a - b; gN = gC + held.f * halfL; gT = gC - held.f * halfL;
+      } else {
       fL = groundY(px + fx * half + rx * halfW, pz + fz * half + rz * halfW, fromY, car);
       fR = groundY(px + fx * half - rx * halfW, pz + fz * half - rz * halfW, fromY, car);
       bL = groundY(px - fx * half + rx * halfW, pz - fz * half + rz * halfW, fromY, car);
@@ -435,6 +441,8 @@
       gC = groundY(px, pz, fromY, car);
       gN = groundY(px + fx * halfL, pz + fz * halfL, fromY, car);
       gT = groundY(px - fx * halfL, pz - fz * halfL, fromY, car);
+      if (car.ai && !car.player) { const H = held || (car._seatHeld = { n: 0, h: 0, o: 0, f: 0, l: 0 }); H.n = 0; H.h = h; H.f = ((fL + fR) - (bL + bR)) / (half * 4); H.l = ((fL + bL) - (fR + bR)) / (halfW * 4); H.o = (fL + fR + bL + bR) * 0.25 - gC; }
+      }
       gy = (fL + fR + bL + bR) * 0.25;
       const tanF = ((fL + fR) - (bL + bR)) * 0.5 / (half * 2);     // rise per metre forward
       const tanL = ((fL + bL) - (fR + bR)) * 0.5 / (halfW * 2);    // rise per metre to the left (+r)
@@ -11708,7 +11716,7 @@
       const cc = all[i];
       if (cc && !cc._deferred && !cc._shed && !cc.dead) { active++; if (movingCar(cc) && (phone || cc._rush)) moving++; }          // (on a desktop the budget is the rush hour's: its other traffic always has bodies)
     }
-    const due2 = dueD2(), most = phone ? PHONE_TRAFFIC_BODIES : 120;
+    const due2 = dueD2(), most = phone ? PHONE_TRAFFIC_BODIES + (CBZ.trafficRush ? Math.min(14, CBZ.trafficRush() / 20 | 0) : 0) : 120;      // (twenty-eight on a full highway: with fourteen, seven of those within sixty metres had none)
     const slow = phone && dt > 0.035, DY = CBZ.FRONTIER ? 140 : 20;            // (a road up a hill is above you, not a floor above you)
     const maxBuilds = slow ? 0 : (phone ? 1 : 2);
     const n = Math.min(24, _phoneDeferred.length);
@@ -11728,12 +11736,7 @@
       const dy = Math.abs((c.pos.y || 0) - py);
       // (its look is begun well before the car is due: lookReady)
       const ship = hullRing(c), ship2 = ship * ship, goes = lead && movingCar(c), ready = d2 < (goes ? ahead2 : Math.max(LOOK_AHEAD2, ship2 * 1.3)) && dy < DY ? lookReady(c.model) : false;
-      if (goes) {
-        // the nearest moving car in this slice that is due a body
-        if (d2 < (byForm(c) ? due2 : lead2) && dy < DY && d2 < bestD2 && (ready || d2 < 28 * 28)) { best = c; bestD2 = d2; }
-        _phoneDefCursor++;
-        continue;
-      }
+      if (goes) { _phoneDefCursor++; continue; }          // (the moving ones: below)
       // (Frontier: ten PARKED ones, whatever drives by. Its far form is good to sixty metres, not to twenty-four)
       if (d2 < Math.max(PHONE_DEF_WAKE2, ship2) && dy < DY && (ready || d2 < 12 * 12) && (ship2 > 0 || (CBZ.FRONTIER ? active - moving : active) < PHONE_MAX_ACTIVE || (d2 < PHONE_DEF_NEAR2 && dy < 12))) {
         // (a slow phone built none at all: a parked car beside you stayed a thing you ran into and could not see. One every TRAFFIC_SLOW_GAP, as the moving ones have it)
@@ -11747,6 +11750,13 @@
       } else {
         _phoneDefCursor++;
       }
+    }
+    // the nearest moving car of all that are due a body (of a slice of twenty-four it was one at a hundred metres, and one at thirty had none)
+    if (builds < maxBuilds || slow) for (let i = 0; i < _phoneDeferred.length; i++) {
+      const c = _phoneDeferred[i]; if (!c || c.dead || !c._deferred || !c.group || !c.group.parent || !movingCar(c) || !lead) continue;
+      const ax = c.pos.x - camx, az = c.pos.z - camz, bx = c.pos.x - px, bz = c.pos.z - pz, d2 = Math.min(ax * ax + az * az, bx * bx + bz * bz);
+      if (d2 >= bestD2 || d2 >= lead2 || Math.abs((c.pos.y || 0) - py) >= DY || d2 >= due2 && byForm(c) || !(d2 < 28 * 28 || lookReady(c.model))) continue;
+      best = c; bestD2 = d2;
     }
     /* THE BODIES BELONG TO THE NEAREST. Fourteen had theirs until they were two hundred metres past the
        fog; whoever came meanwhile had none, stood before you unseen for a minute, and appeared at thirty

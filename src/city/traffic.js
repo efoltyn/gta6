@@ -684,17 +684,23 @@
      ?cfg_RUSH_HOUR=1 is always, 0 is never. CBZ.rushAudit() says what there is. */
   const RUSH_MOST = { phone: 300, tablet: 320, desktop: 420 }[CBZ.deviceClass] || 420, RUSH_GAP = 20, RUSH_TICK = 0.25;
   const rushLane = new Map(), rushSeg = [], rushEye = [], rushNear = [], rushFree = [], rushTail = [], rushSpot = {};
-  let rushT = 0, rushN = 0, rushKm = 0, rushGap = 0, rushPut = 0, rushGone = 0;
+  let rushFit = 1, rushWork = 12, rushT = 0, rushN = 0, rushKm = 0, rushGap = 0, rushPut = 0, rushGone = 0;
   // (on a highway full of people nobody goes over the middle to get past, nor turns round on it: two who did stood across both sides)
   function fullRoad(c) { return rushN > 40 && c.road.district === "highway" && lanesPerDir(c.road) > 1; }
-  CBZ.trafficFull = fullRoad;
+  function rushMost() { return +CBZ.CONFIG.RUSH_MOST || Math.round(RUSH_MOST * rushFit); }
+  CBZ.trafficFull = fullRoad; CBZ.trafficRush = function () { return rushN; };
   function rushLevel() {
     const f = CBZ.CONFIG.RUSH_HOUR; if (f != null && f !== true) return Math.max(0, Math.min(1, +f || 0));
     const h = CBZ.citySunHour ? CBZ.citySunHour() : 12;
     return Math.max(0, Math.min(1, Math.max(Math.min(h - 6.5, 10 - h), Math.min(h - 15.5, 20 - h))));
   }
   function rush(A, ring) {
-    const level = rushLevel(), MOST = +CBZ.CONFIG.RUSH_MOST || RUSH_MOST; if (!level && !rushN) return;
+    const level = rushLevel(); if (!level && !rushN) { rushFit = 1; rushWork = 12; return; }
+    /* AS MANY AS THE MACHINE CARRIES. The figures above are what a good phone does; one that is at it for more than 24 ms a
+       picture, for seconds on end, is given fewer (down to a third), and more again when it has room: they go where nobody
+       sees them go. A figure somebody set (?cfg_RUSH_MOST) is that figure. */
+    if (!CBZ.cardUp) { rushWork += (Math.min(60, CBZ.frameWorkMs || 12) - rushWork) / 16; rushFit = Math.max(0.35, Math.min(1, rushFit + (rushWork > 24 ? -0.02 : rushWork < 19 ? 0.01 : 0))); }
+    const MOST = rushMost();
     // whose road it is: where he looks from, and where each guest stands
     const cam = CBZ.camera.position, P = CBZ.player.pos, card = !!CBZ.cardUp; rushEye.length = rushSeg.length = rushFree.length = rushTail.length = 0; rushLane.clear(); rushKm = 0;
     rushEye.push([cam.x, cam.z, ring.drawR + ring.pad + 90]);
@@ -765,9 +771,9 @@
     if (rushN) for (let i = CBZ.cityCars.length - 1; i >= 0; i--) { const c = CBZ.cityCars[i]; if (c && c._rushOff) { c._rushOff = false; rushN--; rushGone++; CBZ.cityScrapCar(c); } }
   }
   function rushPutOne(r, x, z, lane, idx, d, ring) {
-    let c = rushFree.pop() || (rushN >= (+CBZ.CONFIG.RUSH_MOST || RUSH_MOST) ? rushTail.pop() : null); const h = r.vertical ? (d > 0 ? 0 : Math.PI) : (d > 0 ? Math.PI / 2 : -Math.PI / 2);
+    let c = rushFree.pop() || (rushN >= rushMost() ? rushTail.pop() : null); const h = r.vertical ? (d > 0 ? 0 : Math.PI) : (d > 0 ? Math.PI / 2 : -Math.PI / 2);
     if (!c) {
-      if (rushN >= (+CBZ.CONFIG.RUSH_MOST || RUSH_MOST) || !CBZ.cityMakeCarNote) return false;
+      if (rushN >= rushMost() || !CBZ.cityMakeCarNote) return false;
       const E = CBZ.cityEcon; try { c = CBZ.cityMakeCarNote(x, z, h, !!r.vertical, E && E.pickCar ? E.pickCar(Math.random() < 0.08) : null, 0.15 + Math.random() * 0.3); } catch (e) { return false; }
       if (!c) return false;
       c._rush = true; c.ai = true; c._cruiseTuned = true; rushN++;
@@ -779,7 +785,7 @@
     logSpawn(S, "rush", ring); rushPut++;
     return true;
   }
-  CBZ.rushAudit = function () { return { level: +rushLevel().toFixed(2), cars: rushN, laneKm: +rushKm.toFixed(2), gap: Math.round(rushGap), put: rushPut, gone: rushGone, most: RUSH_MOST }; };
+  CBZ.rushAudit = function () { return { level: +rushLevel().toFixed(2), cars: rushN, laneKm: +rushKm.toFixed(2), gap: Math.round(rushGap), put: rushPut, gone: rushGone, most: rushMost(), work: +rushWork.toFixed(1) }; };
 
   /* ---- THE ISLAND'S OWN FLEET -------------------------------------------
      An island town (world/island_town.js) starts with no traffic at all: the
