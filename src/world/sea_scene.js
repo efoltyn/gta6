@@ -336,6 +336,7 @@
     S.groups.push({ x: cx, z: cz, r: r, list: list });
     for (const o of list) S.obstacles.push(o);
   }
+  S.addGroup = obstacleGroup;
   function blockedAt(x, z, pad) {
     const G = S.groups;
     pad = pad || 0;
@@ -372,6 +373,7 @@
       return (lo + hi) / 2;
     }
 
+    S.waterlineAt = waterlineAt;          // (modes/shark_life.js and world/shark_floor.js lay their own ground out from the same line)
     AIR.on = true;
     const root = new THREE.Group();
     root.name = "shark-sea-scene";

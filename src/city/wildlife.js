@@ -1269,6 +1269,7 @@
     const dmg = Math.max(1, Math.round((w && w.damage || 20) * (hit && hit.head ? (w && w.headMult || 2) : 1) * fall));
     a.hitCount++;
     a.hp -= dmg;
+    if (a.species.onHit) { try { a.species.onHit(a, dmg, w && w.by || null); } catch (e) {} }
     a._hitAt = hit && hit.point ? { x: hit.point.x, y: hit.point.y, z: hit.point.z } : null;    // (beast_move: it flinches from there, and limps on a hit leg)
     /* SOMETHING IS BITING THE THING YOU ARE RIDING. This is the single funnel
        every damage class already arrives through (see the long note further
@@ -4517,6 +4518,11 @@
         if (LIVE()) { if (a.swim) animateSwim(a, dt); else if (!a.snake) gaitAnimate(a, dt); }
         continue;
       }
+      // ---- A SPECIES WITH ITS OWN LIFE (modes/shark_life.js: seals that haul
+      //      out, rays that lie under the sand): it moves the body, all of it.
+      //      Or one animal for a moment (a.brain: two sharks squaring up).
+      //      True back means it moved the body this frame.
+      if ((a.brain && a.brain(a, dt, P)) || (sp.brain && sp.brain(a, dt, P))) continue;
       // ---- SNAKES slither (own locomotion + strike/rear/constrict logic) --
       if (a.snake) { snakeTick(a, dt, P); continue; }
       // ---- aquatic: water-mask navigation + synced wave/depth lanes -------
@@ -5026,8 +5032,11 @@
      comes out fully native — traits, rig, roster, dynamic tag — so combat,
      predation and the mount system cannot tell it from a seeded one. Bulk
      stocking stays cityWildlifeStock; this is one body at a time. */
+  /* `id` may be a species ROW instead of a name: an animal one mode keeps for
+     itself (city/wildlife/reef_animals.js). A row in the shared table is drawn
+     into every seeded sea and forest on the map; this one is not in the table. */
   CBZ.cityWildlifeSpawnAt = function (id, x, z, opts) {       // opts.horse: the horse it is (buildCtx)
-    const sp = (CBZ.WILDLIFE_SPECIES || {})[id];
+    const sp = id && id.build ? id : (CBZ.WILDLIFE_SPECIES || {})[id];
     if (!sp || !root) return null;
     return makeActor(sp, x, z, opts);
   };

@@ -588,6 +588,7 @@
   // ============================================================
   function alive(a) {
     if (!a || a.dead || a.external || !a.species || !a.species.aquatic || !a.group) return false;
+    if (a._ashore) return false;                    // hauled out on a rock, or under the sand: no shark can have it
     // A tamed or ridden animal is the player's and the sea leaves it alone —
     // EXCEPT when it says otherwise: modes/shark_sim.js marks the player's
     // own shark `huntable`, because being mobbed by the pod is that game's

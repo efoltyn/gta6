@@ -1670,6 +1670,13 @@
         else if (fast) considerBiteTarget(c, "ram", mouth, best.d, best);
       }
     }
+    // NOTHING ALIVE IN REACH: meat that is dead already (modes/shark_scent.js's whale)
+    const dead = !best.target && CBZ.marineCarrion;
+    if (dead) for (let i = 0; i < dead.length; i++) {
+      const c = dead[i]; if (!c || !c.group || !c._carrion || !(c._carrion.food > 0)) continue;
+      const d = biteDistance(c, mouth);
+      if (d <= best.d && inBiteFront(mouth, biteV)) { best.target = c; best.kind = "carrion"; best.d = d; }
+    }
     return best;
   }
 
@@ -1814,7 +1821,7 @@
   }
 
   function damageBiteTarget(a, target, kind) {
-    if (!target || target.dead) return false;
+    if (!target || (target.dead && kind !== "carrion")) return false;
     if (g.mode === "city" && CBZ.net?.noSim?.() && (kind !== "animal" || !CBZ.animalCare.personal(target))) return false;
     // LIVE SIZE, not the species constant — the same correction liveScale()
     // exists for. Everything below (the knockback, the splash, the shake, the
@@ -1857,7 +1864,7 @@
        only an animal-on-animal fight is contested.
 
        ?cfg_BITE_ANGLES=0 puts the flat bite back. */
-    const contest = (typeof CBZ.biteContest === "function")
+    const contest = (kind !== "carrion" && typeof CBZ.biteContest === "function")
       ? CBZ.biteContest(a, target, { point: biteV, style: "lunge" }) : null;
     // THE ANSWER WON. Something turned into your charge, bit first, and the
     // thing it bit was you: the swing plays out and bills nothing.
@@ -1994,6 +2001,10 @@
       target.v = Math.max(0, (target.v || 0) * 0.35);
       if (CBZ.doHitstop) { try { CBZ.doHitstop(0.045); } catch (e) {} }
       AQUATIC_AUDIT.shipBites++;
+    } else if (kind === "carrion") {
+      // a mouthful out of a carcass: whoever laid it down owns what is left of it
+      target._carrion.bite(a, { point: _biteAt, dir: _biteDir, jaw: jawR });
+      if (ride.water) ride.water.v *= 0.25;                       // the teeth are in, and it is thirty tonnes
     } else if (kind === "ram") {
       /* THE SHOULDER-CHECK. No bite lands — the swing plays out and the hull
          takes the moment. This is what a shark too small to bite a boat does
@@ -2007,7 +2018,7 @@
     AQUATIC_AUDIT.lastCollider = biteHullActive ? "marine-hull-obb" : "full-body-box";
     // Ships keep their structural physics owner. Bodies get one brief anchor
     // from this exact contacted surface to the mouth's authored lower seat.
-    if (kind !== "ship" && kind !== "ram" && ride.clampT <= 0) beginBiteGrip(a, target, kind);
+    if (kind !== "ship" && kind !== "ram" && kind !== "carrion" && ride.clampT <= 0) beginBiteGrip(a, target, kind);
     if (CBZ.waterRippleAt) CBZ.waterRippleAt(biteV.x, biteV.z, Math.min(2.6, 0.7 + scale * 0.7));
     if (CBZ.sfx) { try { CBZ.sfx("hit", { volume: Math.min(1.2, 0.55 + scale * 0.18) }); } catch (e) {} }
     /* ---- ONE MOUTHFUL, ONE SMALL JOLT ----------------------------------
@@ -2374,7 +2385,7 @@
   function engulfable(a, t, kind) {
     if (CBZ.CONFIG.BITE_ENGULF === false) return false;
     if (!t || !t.group || !t.group.parent) return false;
-    if (kind === "ram") return false;
+    if (kind === "ram" || kind === "carrion") return false;
     /* A HULL USED TO BE EXEMPT FROM THE MOUTH FULL STOP. That was correct
        while every boat was a 6 m runabout and "engulf" meant a fish; it is
        wrong for a 4 m kayak in front of a megalodon. world/sea_craft.js owns

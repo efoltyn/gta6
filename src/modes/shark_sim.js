@@ -1456,8 +1456,6 @@
   let restartBtn = null;
   function restartMatch() {
     if (g.mode !== "sharksim" || !CBZ.startRun) return;
-    // setup() only runs when sim.on is false: stand the old match down first
-    if (sim.needsTeardown) teardown();
     try { CBZ.startRun(); } catch (e) { console.error("[shark restart]", e); }
   }
   function buildChrome() {
@@ -1724,6 +1722,13 @@
          is gated g.mode === "survival" (systems/disasters.js), so no
          disaster ever fires in this mode. The shark side of the match stands
          up one frame later, in the onAlways(94) hook's setup(). */
+      /* THE OLD MATCH STANDS DOWN FIRST, whoever asked for the new one. Only
+         the pause card's Restart used to do it; a second PLAY (the page starts
+         itself on a direct link, and a tap on PLAY lands after that) reset the
+         island under a live match, survival put the castaway back on the
+         inland lawn, and the shark, still mounted to him, hung in the air over
+         the grass for the rest of the run. */
+      if (sim.on || sim.needsTeardown) teardown();
       const m = CBZ.modes.survival;
       if (m && m.reset) m.reset(game);
     },
