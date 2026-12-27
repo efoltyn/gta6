@@ -17,7 +17,7 @@ CBZ.lab.kit("town-row", {
   duration: 0.3,
   setup: function (W, P) {
     const THREE = window.THREE, COL = { color: 1, upper: 1, trim: 1, roof: 1, frame: 1, accent: 1, iron: 1, corn: 1, bg: 1, fg: 1, dpaint: 1, dtrim: 1 }, list = String(P.row || "mainstreet/st:2").split(",").map(function (s) {
-      const q = s.split("/"), o = { style: q[0], front: true, side: 0.7 }, r = { st: 1, w: 14, d: 12, color: 0x9a8a70, name: "Hardware & Feed", kind: "hardware", set: 0, gap: 1.4 };
+      const q = s.split("/"), o = { style: q[0], front: true, side: 0.7 }, r = { st: 1, w: 14, d: 12, color: 0x9a8a70, name: "Hardware & Feed", kind: "hardware", set: 0, gap: 1.4, dt: 0 };
       for (const kv of q.slice(1)) { const i = kv.indexOf(":"), k = kv.slice(0, i), v = decodeURIComponent(kv.slice(i + 1)), n = COL[k] ? parseInt(v, 16) : isNaN(+v) ? v : +v; if (k in r || k === "fh" || k === "let") r[k] = n; else if (k === "door") o.door = Object.assign({ paint: 0x2f4a3c, trim: 0xcdbb8a, metal: { plank: 0x2b2b2d, carved: 0x2b2b2d, steel: 0xc4c8cc }[v] || 0xa8843f }, o.door, { kind: v }); else if (k === "dpaint" || k === "dtrim") o.door = Object.assign(o.door || {}, { [k.slice(1)]: n }); else if (k === "walk") o.walk = Object.assign(o.walk || {}, { d: n }); else if (k === "walkkind") o.walk = Object.assign(o.walk || {}, { kind: n }); else if (k === "next") o.next = v.split("~").map(Number); else if (k === "bg" || k === "fg" || k === "face") o.sign = Object.assign(o.sign || {}, { [k]: n }); else o[k] = n === "false" ? false : n; }
       return Object.assign(r, { dress: o });
     });
@@ -26,7 +26,7 @@ CBZ.lab.kit("town-row", {
     const mode = CBZ.game.mode; CBZ.game.mode = "city";      // (a shop's glass, its painted room and its lining are the city's)
     for (const r of list) {
       x += (r.w + r.gap) / 2;
-      const z = -r.set - r.d / 2, o = { retail: true, dress: r.dress, reach: 2.6, openRoof: false }; if (r.fh) o.fh = r.fh; if (r.let) o.vacant = true;
+      const z = -r.set - r.d / 2, o = { retail: true, dress: r.dress, reach: 2.6, openRoof: false }; if (r.fh) o.fh = r.fh; if (r.let) o.vacant = true; if (r.dt) o.doorT = r.dt;
       const b = CBZ.cityMakeBuilding(root, x, z, r.w, r.d, r.st, r.color, 1, o);
       if (P.sign !== "0") CBZ.cityShopFront(b, 1, r.w, r.d, 0x9a5a3a, r.name, r.kind);
       let n = 0, t = 0; b.group.traverse(function (m) { if (m.isMesh && m.geometry) { n++; t += (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3; } });

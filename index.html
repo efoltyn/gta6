@@ -1353,6 +1353,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- office equipment built from its parts (server racks, the drinks machine, ...): interior_programs.js asks for them at build time -->
 <script src="src/city/office_kit.js?v=l3d1205+cash1210"></script>
 <script src="src/city/rec_kit.js?v=1"></script>
+<script src="src/city/public_kit.js?v=1"></script>
+<script src="src/city/gang_kit.js?v=1"></script>
 <!-- KEYS ARE THINGS PEOPLE CARRY (city/keys.js). A key is an ordinary
      inventory item; an NPC's keys live on the NPC and every existing way to
      take something off a person moves them. MUST load before city/buildings.js
@@ -1415,6 +1417,7 @@ document.body.appendChild(b);}}catch(e){}})();
      for. They declare maxStoreys so FACADE_KIT_CITY never hands a mansion
      grammar to a tower. -->
 <script src="src/city/facades/greekrev.js?v=fw41"></script>
+<script src="src/city/facades/executive.js?v=fw41"></script>
 <script src="src/city/facades/romanvilla.js?v=ft1331"></script>
 <script src="src/city/facades/spanish.js?v=ft1331"></script>
 <script src="src/city/facades/manor.js?v=house1020b"></script>
@@ -1722,6 +1725,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/world/propmodels.js?v=prop1227"></script>
 <script src="src/world/propmodels_country.js?v=prop1227"></script>
 <script src="src/world/propmodels_yard.js?v=prop1227"></script>
+<script src="src/world/propmodels_works.js?v=prop1227"></script>
 <script src="src/city/trolley.js?v=trolley1222q"></script>
 <script src="src/city/props.js?v=roads-99+brk2+tsn6+sign1226+career1226"></script>
 <script src="src/city/streetprops_kit.js?v=l3d1205+l3d3h+sign1226+career1226"></script>
@@ -1861,12 +1865,16 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/carcouronne.js"></script>
 <script src="src/city/carartiglio.js"></script>
 <script src="src/city/carhalcyon.js"></script>
+<script src="src/city/carmaratona.js"></script>
+<script src="src/city/carmeridian.js"></script>
 <script src="src/city/carwheels.js?v=r42a+motion1226"></script>
+<script src="src/city/machinekit.js?v=mach1"></script>
 <!-- city/carseats.js: the ONE seat model (layouts per body, doors, the
      per-car occupancy map). Before playercars.js (dressCabin upholsters its
      seats) and vehicles.js / boarding.js / passengerseat.js (all read it). -->
 <script src="src/city/carseats.js?v=cars5+slump1209+crash4"></script>
 <script src="src/city/playercars.js?v=cars5+slice1224+crash4+aviation1226+motion1226"></script>
+<script src="src/city/motorbikes.js?v=mach1"></script>
 <!-- systems/volfx.js: the volumetric fireball / smoke / fire (raymarched boxes
      fitted to the room) + spark streaks, and THE shared 3D noise atlas
      (CBZ.volNoise) that city/nukefx.js also marches. Before crashfx (its
@@ -2163,6 +2171,7 @@ document.body.appendChild(b);}}catch(e){}})();
      enterable, drivable and damageable like anything else — never scenery.
      After roadrules.js (the access law) and island_airport.js (the apron
      geometry it works). Revert with ?cfg_AIRSIDE_TRAFFIC=0. -->
+<script src="src/city/apronkit.js?v=mach1"></script>
 <script src="src/city/airside.js?v=perf1224v+air24+pieces1"></script>
 <!-- THE AIRLINE (systems/airline.js): airliners with a timetable, each always somewhere on it; near, the real hull of
      island_airport.js. ticketing.js sells the seats, airport_life.js has the travellers, the search and the gates.
@@ -2333,6 +2342,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/venue_brewery.js?v=1"></script>
 <script src="src/city/venue_hotel.js?v=1"></script>
 <script src="src/city/venue_grounds.js?v=1"></script>
+<script src="src/city/venue_carpark.js?v=1"></script>
+<script src="src/city/venue_college.js?v=1"></script>
 <script src="src/city/firehouse.js?v=civic1206"></script>
 <script src="src/city/park_kit.js?v=civic1206"></script>
 <!-- the seats of power, inside: gov_rooms.js is the civic rooms' furniture built from its parts (members' desks, the
@@ -3313,6 +3324,8 @@ document.body.appendChild(b);}}catch(e){}})();
      reads but THREE — but it MUST parse before water_hulls.js, whose builders
      call it at build() time. -->
 <script src="src/world/hull_loft.js?v=loft1"></script>
+<!-- WHAT IS BOLTED TO A BOAT: motors, seats, consoles, screens, drawn with city/machinekit.js. Before water_hulls.js. -->
+<script src="src/world/boatparts.js?v=mach1"></script>
 <script src="src/world/water_hulls.js?v=slices1+slice1224+harbor1226+raids1226+freedom1226"></script>
 <script src="src/city/naval.js?v=landing1226"></script>
 <script src="src/city/marine_police.js?v=raids1226+dawn1226"></script>
@@ -3401,7 +3414,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/land.js?v=sand1227b+sea1224d+jail4+ends1224+sl1+career1226+sand1227"></script>
 <script src="src/frontier/flora.js?v=sand1227b+marks1227"></script>
 <script src="src/frontier/trees.js?v=sand1227b+brk2+jun1224+career1226+marks1227"></script>
-<script src="src/frontier/brush.js?v=sand1227b+sand1227"></script>
+<script src="src/frontier/brush.js?v=blast1227c+sand1227"></script>
 <script src="src/frontier/towns.js?v=horse1227+dawn1224+dawn1+jun1224+ends1224+career1226+harbor1226"></script>
 <script src="src/frontier/far_walls.js?v=juniper1224+dawn1224+jun1224+ends1224+career1226"></script>
 <script src="src/frontier/far_car_shapes.js?v=sp1224a+career1226"></script>
@@ -3453,7 +3466,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/mesas.js?v=sand1227b+sand1227"></script>
 <script src="src/frontier/nation.js?v=juniper1224+dawn1224+jun1224"></script>
 <script src="src/frontier/kerbside.js?v=1"></script>
-<script src="src/frontier/street.js?v=blast1227+sl1+win1226+career1226"></script>
+<script src="src/frontier/street.js?v=blast1227c+sl1+win1226+career1226"></script>
 <script src="src/frontier/street_hats.js?v=hats1"></script>
 <script src="src/frontier/harbour.js?v=roads-look3+dawn1224+sea1224e+sl1+harbor1226"></script>
 <script src="src/frontier/marina.js?v=+sea1224e+sl1+win1226+career1226+harbor1226"></script>

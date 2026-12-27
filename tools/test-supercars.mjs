@@ -12,6 +12,8 @@ const coupes = [
   ["Vitesse Couronne", "couronne", "mid16w", 4800000, 2, "y"],
   ["Falcone Artiglio", "artiglio", "mid8h", 3600000, 2, "x"],
   ["Albion Halcyon", "halcyon", "long8", 13000000, 2, "y"],
+  ["Falcone Maratona", "maratona", "v12c", 52000000, 2, "y"],
+  ["Adler Meridian", "meridian", "v12", 7900000, 2, "y"],
 ];
 const grand = [
   ["Albion Menhir", "menhir", "v12", 620000, 4, "y"],

@@ -273,7 +273,6 @@
     // The site is not this file's to choose; its footprint is.
     clearFootprint(venue);
     V_clearT = [2, 15, 45];
-    const B = (x, y, z, w, h, d, col, ry) => ctx.box(g, x, y, z, w, h, d, ctx.mat(col), ry);
     const wallRun = (x, y, z, w, h, d, col) => { B(x, y, z, w, h, d, col || PAL.wall); ctx.solid(x - w / 2, z - d / 2, x + w / 2, z + d / 2); };
     /* PRECINCT 13 (2026-10-31 rebuild). The shell stays the shell (walls are
        walls), but everything a player handles or reads is now a real object
@@ -288,7 +287,9 @@
        doghouse, the bondsman's safe, and a sedan for the getaway. ~10 draw
        calls for everything static. */
     const K = CBZ.storeFixtureKit;
-    const k = K ? K.create() : null;
+    const k = K ? stationKit() : null;
+    const B = (x, y, z, w, h, d, col) => { if (k) { k.frame(0, 0, 0, 0); k.box(x, y, z, w, h, d, col, "solid"); } else ctx.box(g, x, y, z, w, h, d, ctx.mat(col)); };
+    const print = printer(ctx);   // every sign, poster and board of the station on one sheet
     const chain = chainLinkMat();
     const meshGeos = [];          // chain-link panels, merged into one mesh at the end
     const linkPanel = (x0, z0, x1, z1, y0, y1) => {
@@ -332,7 +333,7 @@
     const plate = (x, y, z, w, h, bg, fg, lines, ry, o) => {
       o = o || {};
       const ch = 128, cw = Math.max(64, Math.min(1024, Math.round(ch * w / h)));
-      const tex = ctx.canvasTex(cw, ch, (cc, W2, H2) => {
+      print.add(x, y, z, w, h, ry, cw, ch, true, (cc, W2, H2) => {
         cc.fillStyle = bg; cc.fillRect(0, 0, W2, H2);
         if (o.border) { cc.strokeStyle = o.border; cc.lineWidth = 6; cc.strokeRect(5, 5, W2 - 10, H2 - 10); }
         cc.fillStyle = fg; cc.textAlign = "center"; cc.textBaseline = "middle";
@@ -345,9 +346,6 @@
       });
       const nx = Math.round(Math.sin(ry || 0)), nz = Math.round(Math.cos(ry || 0));
       W(x - nx * 0.022, y, z - nz * 0.022, nz ? w + 0.08 : 0.04, h + 0.08, nz ? 0.04 : w + 0.08, o.frame || 0x1c1e22);
-      const face = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex }));
-      face.position.set(x, y, z); if (ry) face.rotation.y = ry; g.add(face);
-      return face;
     };
     // the suspended ceiling: the rooms are 3.8 m high under it (they were 5 m,
     // a warehouse's height, with every sign and screen hung at half of it)
@@ -380,10 +378,14 @@
        fall shut behind whoever came through (streetDoors below). They stood swung in for good, drawn into the wall's own mesh. */
     const DR = CBZ.cityUnitDoors, doorsHang = !!(DR && DR.add); if (V_front) for (const d of V_front) if (DR && DR.remove) DR.remove(d); V_front = null;
     if (doorsHang) {
-      const alu = new THREE.MeshLambertMaterial({ color: ALU }), bar = new THREE.MeshLambertMaterial({ color: 0xb9bec4 }), pane = new THREE.MeshPhongMaterial({ color: 0x9fb4bd, specular: 0xffffff, transparent: true, opacity: 0.24, shininess: 120, depthWrite: false });
-      const leaf = (Lw, Hh) => { const q = new THREE.Group(), p = (w, h, d, x, y, z, m) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); q.add(o); return o; }; for (const x of [0.045, Lw - 0.045]) p(0.09, Hh, 0.045, x, Hh / 2, 0, alu); p(Lw - 0.18, 0.22, 0.045, Lw / 2, 0.11, 0, alu); p(Lw - 0.18, 0.09, 0.045, Lw / 2, Hh - 0.045, 0, alu); p(Lw - 0.18, Hh - 0.31, 0.014, Lw / 2, 0.22 + (Hh - 0.31) / 2, 0, pane).renderOrder = 1; for (const s of [-1, 1]) { p(Lw - 0.24, 0.035, 0.03, Lw / 2, 0.93, s * 0.075, bar); for (const x of [0.16, Lw - 0.16]) p(0.03, 0.03, 0.06, x, 0.93, s * 0.045, bar); } return q; };
+      const BAR = 0xb9bec4, leaf = (Lw, Hh) => {
+        const l = [[Lw - 0.18, 0.22, 0.045, Lw / 2, 0.11, 0, ALU], [Lw - 0.18, 0.09, 0.045, Lw / 2, Hh - 0.045, 0, ALU]];
+        for (const x of [0.045, Lw - 0.045]) l.push([0.09, Hh, 0.045, x, Hh / 2, 0, ALU]);
+        for (const e of [-1, 1]) { l.push([Lw - 0.24, 0.035, 0.03, Lw / 2, 0.93, e * 0.075, BAR]); for (const x of [0.16, Lw - 0.16]) l.push([0.03, 0.03, 0.06, x, 0.93, e * 0.045, BAR]); }   // the push bars
+        return leafFrom(Lw, Hh, l, [[Lw - 0.18, Hh - 0.31, 0.014, Lw / 2, 0.22 + (Hh - 0.31) / 2, 0]]);
+      };
       const O = venue.origin; V_front = [];
-      for (const e of [-1, 1]) { const col = ctx.solid(Math.min(e * 0.01, e * 1.09), 9.97, Math.max(e * 0.01, e * 1.09), 10.03, 0, 2.38); if (!col) continue; col.door = true; const d = DR.add({ id: "precinct:" + Math.round(O.x) + ":" + Math.round(O.z) + ":" + e, label: "Police", x: O.x + e * 0.529, z: O.z + 10, floorY: (g.position.y || 0) + 0.12, col, runX: true, w: 1.122, h: 2.26, hex: ALU, hinge: e, side: -1, root: g, free: true, leaf }); if (d) V_front.push(d); }
+      for (const e of [-1, 1]) { const col = ctx.solid(Math.min(e * 0.01, e * 1.09), 9.97, Math.max(e * 0.01, e * 1.09), 10.03, 0, 2.38); if (!col) continue; col.door = true; const d = DR.add({ id: "precinct:" + Math.round(O.x) + ":" + Math.round(O.z) + ":" + e, label: "Police", x: O.x + e * 0.529, z: O.z + 10, floorY: (g.position.y || 0) + 0.12, col, runX: true, w: 1.122, h: 2.26, hex: ALU, hinge: e, side: -1, root: g, free: true, leaf }); if (d) { d.at = { x: 0, z: 10, runX: true, w: 2.2 }; V_front.push(d); } }
     }
     for (const e of [-1, 1]) {
       W(e * 1.56, 1.3, 10, 0.86, 2.1, 0.02, 0, "glass");                                   // sidelight
@@ -463,26 +465,22 @@
     // the spine behind the booking room (the rear corridor and the fire door are behind it)
     wallRun(0, WALL_H / 2, -14, 8, WALL_H, T);
 
-    /* ---- THE PLAN (2026-12-05) -------------------------------------------
-       The station was ONE 32 x 30 m hall. From the street door you looked
-       across the detectives' desks at the evidence cage; the "cell" was a
-       4 m screen of bars with both ends open; the interrogation "room" had
-       no fourth wall; the bail clerk stood at a counter in the open with a
-       beam hanging in the air over her. Now it is rooms:
+    /* ---- THE PLAN --------------------------------------------------------
          PUBLIC   the lobby across the front (the desk, the bail window in its
-                  booth, the visitors' benches and the wanted board in the
-                  east alcove), shut off by a wall behind the sergeant and a
-                  rail with a gate between the two counters
-         STAFF    through the gate: the booking room (prints, the mugshot
-                  wall, property lockers, the bench with the cuff rail)
-         WEST     through the door in its wall: the detectives' room, the
-                  break corner, records, and the evidence cage at the back,
-                  out of sight of everybody who is not police
-         EAST     the cell corridor off the booking room: two barred cells
-                  with sliding doors, and at its end the interrogation room,
-                  now a box with a door, watched through the glass from the
-                  rear corridor
-       Every post, aisle and prop the heist runs on is where it was. */
+                  booth, the benches, the wanted board in the east alcove),
+                  shut off by a wall behind the sergeant and a rail with a
+                  gate between the two counters
+         STAFF    through the gate: the booking room (its counter, prints and
+                  photographs in their bay, the property lockers, the bench
+                  with the cuff rail, two desks to write it up at)
+         WEST     the detectives' room: the lieutenant's glazed office, the
+                  briefing table, the break corner, records, and the evidence
+                  cage at the back, out of sight of whoever is not police
+         EAST     the cell corridor: two barred cells, at its end the
+                  interview room, watched through the glass from the rear
+                  corridor, and the room it is recorded in
+         BACK     lockers and stores along the rear corridor, the armory
+       What stands in them: furnish(). Every post, aisle and prop the heist runs on is where it was. */
     // a partition between two points on one axis, with cased doorways
     const partition = (x0, z0, x1, z1, gaps, col) => {
       const alongX = Math.abs(x1 - x0) > Math.abs(z1 - z0);
@@ -514,27 +512,39 @@
       }
       run(cur, a1);
     };
-    // a steel door standing open against its wall: hinge at (hx, hz), the leaf lying along (dx, dz)
-    const openDoor = (hx, hz, dx, dz, w, col) => {
-      const cx = hx + dx * w / 2, cz = hz + dz * w / 2;
-      W(cx, 1.06, cz, dx ? w : 0.045, 2.1, dz ? w : 0.045, col || 0x4a525e, "metal");
-      W(cx + dx * (w / 2 - 0.12) + (dz ? 0.04 : 0), 1.05, cz + dz * (w / 2 - 0.12) + (dx ? 0.04 : 0), 0.05, 0.14, 0.05, 0xb9bec4, "metal");   // the lever
-      W(cx + (dz ? 0.03 : 0), 1.5, cz + (dx ? 0.03 : 0), dx ? 0.28 : 0.012, 0.5, dz ? 0.28 : 0.012, 0x26303a, "gloss");                       // wired vision panel
+    /* A DOOR HANGS: a leaf on its hinge in a doorway w wide centred (x, z), registered with the city's doors (a hand opens it,
+       streetDoors() closes it behind whoever went through and opens it before staff and prisoners). side: which way it swings. */
+    const hang = (id, label, x, z, runX, w, h, hinge, side, leaf, at) => {
+      if (!doorsHang) return;
+      const e = w / 2, col = ctx.solid(runX ? x - e : x - 0.04, runX ? z - 0.04 : z - e, runX ? x + e : x + 0.04, runX ? z + 0.04 : z + e, 0, h);
+      if (!col) return;
+      col.door = true;
+      const O = venue.origin, d = DR.add({ id: "precinct-" + id + ":" + Math.round(O.x) + ":" + Math.round(O.z), label: label, x: O.x + x, z: O.z + z, floorY: (g.position.y || 0) + 0.12,
+        col: col, runX: runX, w: w, h: h, hex: 0x4a525e, hinge: hinge, side: side, root: g, free: true, leaf: leaf || steelLeaf });
+      if (d) { d.at = at || { x: x, z: z, runX: runX, w: w }; V_front.push(d); }
     };
     // PUBLIC / STAFF
     partition(-15.7, 3.4, -8.6, 3.4);                         // the lobby's wall west of the desk
     partition(-8.7, 1.2, -8.7, 3.4);                          // the desk's return
     partition(-8.7, 1.2, -1.6, 1.2);                          // the wall behind the sergeant
-    partition(-1.6, -13.7, -1.6, 1.2, [{ at: -3.0, w: 1.6 }]);   // the detectives' room: its wall, its door
+    partition(-1.6, -13.7, -1.6, 1.2, [{ at: -3.0, w: 1.12 }]);   // the detectives' room: its wall, its door
     partition(6.4, 0.6, 6.4, 3.5, [{ at: 2.0, w: 1.1 }]);     // the bail booth: the clerk's door
     partition(6.4, 0.6, 10, 0.6);
-    partition(10, -11, 10, 3.5, [{ at: -9.5, w: 1.4 }]);      // the alcove's wall, then the cell corridor's with its way in
+    partition(10, -11, 10, 3.5, [{ at: -9.5, w: 1.3 }]);      // the alcove's wall, then the cell corridor's with its way in
     partition(10, -4, 15.7, -4);                              // the end of the public floor
     partition(12.1, -8, 15.7, -8);                            // between the two cells
     partition(6.25, -11, 15.7, -11, [{ at: 11, w: 1.1 }]);    // the interrogation room's fourth wall
-    openDoor(10.45, -11.1, 0, -1, 1.0);                       // its door, open into the room
-    B(6, CEIL / 2, -18.35, 0.5, CEIL, 2.7, PAL.wall); ctx.solid(5.75, -19.7, 6.25, -17);   // and the gap beside the glass
-    openDoor(6.5, 1.45, 1, 0, 0.98);                          // the clerk's door, open into her booth
+    partition(6.25, -17.6, 15.7, -17.6);                      // its back wall; behind it the armory, off the rear corridor
+    partition(6, -19.7, 6, -17, [{ at: -18.65, w: 1.06 }]);
+    partition(13.55, -17.5, 13.55, -11.1, [{ at: -12.4, w: 0.98 }]);   // the room the interviews are recorded in
+    partition(4, -13.7, 4, -10.8);                            // photographs and prints stand in their own bay
+    hang("detectives", "Detectives", -1.6, -3.0, false, 1.1, 2.12, 1, 1, glazedLeaf);
+    hang("bail", "Bail office", 6.4, 2.0, false, 1.08, 2.12, 1, 1, glazedLeaf);
+    hang("holding", "Holding", 10, -9.5, false, 1.28, 2.12, 1, -1, steelLeaf);
+    hang("interview", "Interview", 11, -11, true, 1.08, 2.12, -1, -1, steelLeaf);
+    hang("recording", "Recording", 13.55, -12.4, false, 0.96, 2.12, 1, 1, steelLeaf);
+    hang("armory", "Armory", 6, -18.65, false, 1.04, 2.12, 1, 1, steelLeaf);
+    for (const e of [-1, 1]) hang("gate" + e, "Gate", 2.4 + e * 0.425, 3.4, true, 0.84, 0.98, e, -1, gateLeaf, { x: 2.4, z: 3.4, runX: true, w: 1.7 });
     /* THE RAIL: the classic precinct bar between the desk and the bail booth,
        with a gate in it. You may walk through (the heist needs you to), but
        it is the line, and it says so. */
@@ -549,13 +559,6 @@
         ctx.solid(x0, RZ - 0.08, x1, RZ + 0.08, 0, 1.1);
       };
       rail(-3.46, 1.55); rail(3.25, 6.3);
-      // the gate: two half leaves on spring hinges, standing open to the staff side
-      for (const e of [-1, 1]) {
-        const hx = e < 0 ? 1.55 : 3.25;
-        W(hx, 0.6, RZ - 0.4, 0.035, 0.7, 0.78, PAL.desk, "gloss");
-        W(hx, 0.98, RZ - 0.4, 0.05, 0.05, 0.8, RAILC, "gloss");
-        W(hx, 0.22, RZ - 0.4, 0.05, 0.05, 0.8, STEEL, "metal");
-      }
       plate(4.75, 0.62, RZ + 0.045, 1.5, 0.26, "#101722", "#e8b23a", ["POLICE PERSONNEL ONLY"]);
     }
     if (k) {
@@ -655,7 +658,7 @@
     // a framed cork board on the alcove's east wall: a header and the posters
     // pinned under it (the old header was a card facing INTO the wall)
     {
-      const tex = ctx.canvasTex(512, 320, (cc, w, h) => {
+      print.add(15.625, 2.0, 0, 2.6, 1.6, -Math.PI / 2, 512, 320, false, (cc, w, h) => {
         cc.fillStyle = "#8a6a44"; cc.fillRect(0, 0, w, h);
         for (let i = 0; i < 900; i++) { cc.fillStyle = (i % 3) ? "rgba(60,40,20,.25)" : "rgba(190,150,100,.3)"; cc.fillRect((i * 97) % w, (i * 53) % h, 2, 2); }
         cc.fillStyle = "#12161d"; cc.fillRect(0, 0, w, 58);
@@ -673,8 +676,6 @@
         }
       });
       W(15.66, 2.0, 0, 0.06, 1.74, 2.76, 0x3a2e24);                                    // the frame
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.6), new THREE.MeshLambertMaterial({ map: tex }));
-      m.position.set(15.625, 2.0, 0); m.rotation.y = -Math.PI / 2; g.add(m);
     }
 
     // ---- BULLPEN (west): coffee machine + break fridge + Reyes' case file ----
@@ -702,11 +703,11 @@
     V.coffeeLamp = ctx.box(g, -14.25, 1.5, -1.7, 0.03, 0.03, 0.03, new THREE.MeshBasicMaterial({ color: 0xd23b2a }));
     ctx.solid(-15.25, -3.1, -13.95, -0.9); ctx.solid(-15.2, -5.8, -14, -4.6);
     // Reyes' desk + the case FILE tray (the case number lives here)
-    deskCluster(ctx, g, k, -10, -6, 0);
-    deskCluster(ctx, g, k, -12.6, -9.4, 0);      // Voss
-    deskCluster(ctx, g, k, -9, -9.4, 0);         // Mercer, off the cage
+    deskCluster(ctx, k, -10, -6, 0);
+    deskCluster(ctx, k, -12.6, -9.4, 0);      // Voss
+    deskCluster(ctx, k, -9, -9.4, 0);         // Mercer, off the cage
     if (k) {
-      k.frame(-10.6, 0, -6.4, 0);
+      k.frame(-10.6, 0.1, -6.4, 0);
       k.box(0, 0.79, 0, 0.36, 0.04, 0.28, 0x2a2d33, "metal");                          // the tray
       for (let i = 0; i < 4; i++) k.box(0.01 * i, 0.815 + i * 0.012, 0.005 * i, 0.32, 0.01, 0.24, [0xd8b870, 0xe8d8a0, 0xd8b870, 0xc8a860][i], "solid", 0, 0.06 * i, 0);
     }
@@ -833,7 +834,7 @@
     ctx.solid(14.0, -7.9, 14.6, -7.3); ctx.solid(14.0, -10.9, 14.6, -10.3);
     plate(9.855, 2.55, -9.5, 1.3, 0.3, "#0c0f14", "#c8ccd4", ["HOLDING"], -Math.PI / 2);
     plate(11, 2.5, -10.855, 1.2, 0.26, "#0c0f14", "#c8ccd4", ["INTERVIEW 1"]);
-    plate(-1.455, 2.5, -3.0, 1.7, 0.28, "#0c0f14", "#c8ccd4", ["DETECTIVES   PROPERTY"], Math.PI / 2);
+    plate(-1.455, 2.5, -3.0, 1.3, 0.28, "#0c0f14", "#c8ccd4", ["DETECTIVES"], Math.PI / 2);
 
     // ---- BOOKING (through the gate): prints, the mugshot wall, the property
     //      lockers, and the bench you wait on with one wrist on the rail.
@@ -878,7 +879,7 @@
     }
     {
       // the height chart: a printed board on the wall, a line every two inches
-      const tex = ctx.canvasTex(128, 512, (cc, w, h) => {
+      print.add(2.6, 1.6256, -13.672, 0.8, 0.8128, 0, 128, 512, false, (cc, w, h) => {
         cc.fillStyle = "#f2f0e6"; cc.fillRect(0, 0, w, h);
         cc.fillStyle = "#16181b"; cc.font = "bold 22px Arial"; cc.textAlign = "left"; cc.textBaseline = "middle";
         // the board shows 4'0" (bottom) to 6'8" (top): 32 inches over its height
@@ -889,12 +890,10 @@
         }
       });
       W(2.6, 1.625, -13.685, 0.86, 0.87, 0.02, 0x1c1e22);
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.8128), new THREE.MeshLambertMaterial({ map: tex }));
-      m.position.set(2.6, 1.6256, -13.672); g.add(m);
     }
     ctx.solid(-1.45, -10.32, -0.72, -8.68); ctx.solid(-1.22, -13.7, 0.82, -13.22); ctx.solid(2.3, -11.6, 2.9, -11.0);
     ctx.solid(9.4, -3.52, 9.9, -0.48, 0, 0.5);
-    plate(-1.455, 2.5, -9.5, 1.3, 0.3, "#0c1118", "#e8b23a", ["BOOKING"], Math.PI / 2);
+    plate(-1.455, 2.5, -9.5, 1.3, 0.3, "#0c1118", "#e8b23a", ["FINGERPRINTS"], Math.PI / 2);
 
     // ---- THE PUBLIC FLOOR: benches for whoever is waiting, the flags behind the desk
     if (k) {
@@ -1027,7 +1026,8 @@
       } }
     V.extract = { x: CAR[0], z: CAR[1], r: 3.6 };
 
-    if (k) k.build(g);
+    if (k) { furnish(ctx, venue, g, k, W, plate, partition, hang, print); k.build(g); }
+    print.build(g);
     if (meshGeos.length && THREE.BufferGeometryUtils && THREE.BufferGeometryUtils.mergeBufferGeometries) {
       const merged = THREE.BufferGeometryUtils.mergeBufferGeometries(meshGeos, false);
       meshGeos.forEach((gg) => gg.dispose());
@@ -1096,27 +1096,374 @@
     grp.traverse(function (o) { if (o.isMesh) o.userData.pedInstSkip = true; });
     return grp;
   }
-  function deskCluster(ctx, g, k, x, z, ry) {
+  /* ONE SHEET FOR EVERYTHING PRINTED: the signs (lit, they are read across a hall) and the papers on the walls (in the room's
+     light) are cells of one texture, two draws for the station. add(): the middle of the face, metres, the way it looks, its
+     cell in pixels, and who paints it. */
+  function printer(ctx) {
+    const items = [], few = CBZ.deviceClass === "phone" ? 0.5 : 1;
+    return {
+      add: function (x, y, z, w, h, ry, cw, ch, lit, draw) { items.push({ x: x, y: y, z: z, w: w, h: h, ry: ry || 0, cw: cw, ch: ch, lit: lit, draw: draw }); },
+      build: function (g) {
+        if (!items.length) return;
+        const S = 2048, G = 4; let px = G, py = G, row = 0;
+        for (const q of items.slice().sort((a, b) => b.ch - a.ch)) {
+          if (px + q.cw + G > S) { px = G; py += row + G; row = 0; }
+          q.u = px; q.v = py; px += q.cw + G; row = Math.max(row, q.ch);
+        }
+        let H = 256; while (H < py + row + G) H *= 2;
+        const tex = ctx.canvasTex(S * few, H * few, (cc) => {
+          cc.scale(few, few);
+          for (const q of items) { cc.save(); cc.translate(q.u, q.v); cc.beginPath(); cc.rect(0, 0, q.cw, q.ch); cc.clip(); q.draw(cc, q.cw, q.ch); cc.restore(); }
+        });
+        for (const lit of [true, false]) {
+          const L = items.filter((q) => q.lit === lit); if (!L.length) continue;
+          const pos = [], nor = [], uv = [], idx = [];
+          for (const q of L) {
+            const c = Math.cos(q.ry), s = Math.sin(q.ry), n = pos.length / 3;
+            for (const e of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+              pos.push(q.x + e[0] * q.w / 2 * c, q.y + e[1] * q.h / 2, q.z - e[0] * q.w / 2 * s); nor.push(s, 0, c);
+              uv.push((q.u + (e[0] > 0 ? q.cw : 0)) / S, 1 - (q.v + (e[1] < 0 ? q.ch : 0)) / H);
+            }
+            idx.push(n, n + 1, n + 2, n, n + 2, n + 3);
+          }
+          const geo = new THREE.BufferGeometry();
+          geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx);
+          const m = new THREE.Mesh(geo, lit ? new THREE.MeshBasicMaterial({ map: tex }) : new THREE.MeshLambertMaterial({ map: tex }));
+          m.name = lit ? "signs" : "papers"; m.castShadow = false; g.add(m);
+        }
+      },
+    };
+  }
+
+  // the merged kit the station is drawn with. A phone is spared what is smaller than a hand, and round things get six sides.
+  function stationKit() {
+    const k = CBZ.storeFixtureKit.create(); if (CBZ.deviceClass !== "phone") return k;
+    const box = k.box, cyl = k.cyl, torus = k.torus;
+    k.box = function (x, y, z, w, h, d, col, kind, rx, ry, rz) { const m = Math.max(w, h, d); return m < 0.24 || w * h + h * d + w * d < 0.022 ? this : box.call(this, x, y, z, w, h, d, col, kind, rx, ry, rz); };
+    k.cyl = function (x, y, z, a, b, h, col, kind, rx, ry, rz, seg) { return Math.max(a * 2, b * 2, h) < 0.17 ? this : cyl.call(this, x, y, z, a, b, h, col, kind, rx, ry, rz, Math.max(a, b) < 0.05 ? 4 : Math.min(6, seg || 6)); };
+    k.torus = function (x, y, z, r) { return r < 0.06 ? this : torus.apply(this, arguments); };
+    // nobody sees the underside of a desk, the top of a locker over his head or the four-millimetre edge of a notice
+    const build = k.build, A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
+    k.build = function (root) {
+      for (const n in this.parts) (this.parts[n] || []).forEach(function (g, at, list) {
+        const P = g.attributes.position, I = g.index, keep = [];
+        for (let i = 0, N = I ? I.count : P.count; i < N; i += 3) {
+          const a = I ? I.getX(i) : i, b = I ? I.getX(i + 1) : i + 1, c = I ? I.getX(i + 2) : i + 2;
+          A.fromBufferAttribute(P, a); B.fromBufferAttribute(P, b); C.fromBufferAttribute(P, c);
+          const lo = Math.min(A.y, B.y, C.y), hi = Math.max(A.y, B.y, C.y); B.sub(A); C.sub(A); B.cross(C); const L = B.length();
+          if (L < 0.008 || B.y < -0.9 * L && hi < 1.3 || B.y > 0.9 * L && lo > 2.1) continue;
+          keep.push(a, b, c);
+        }
+        g.setIndex(keep); if (!I) { list[at] = g.toNonIndexed(); g.dispose(); }
+      });
+      return build.call(this, root);
+    };
+    return k;
+  }
+
+  /* THE LEAVES of the rooms' doors (hinge edge at x = 0, the foot at y = 0): steel with a wired light, a half-glazed one, the
+     rail's waist-high gate. */
+  function leafFrom(L, H, boxes, panes) {
+    const K = CBZ.civicRooms && CBZ.civicRooms.kit;
+    if (K && K.leafOf) return K.leafOf(boxes, panes);
+    const m = new THREE.Mesh(new THREE.BoxGeometry(L, H, 0.045), new THREE.MeshLambertMaterial({ color: boxes[0][6] })), G = new THREE.Group();
+    m.position.set(L / 2, H / 2, 0); G.add(m); return G;
+  }
+  function steelLeaf(L, H) {
+    const c = 0x5a646e, m = 0xb9bec4;
+    return leafFrom(L, H, [[L, H, 0.045, L / 2, H / 2, 0, c], [0.2, 0.62, 0.052, L * 0.68, 1.5, 0, 0x2a2f36], [0.15, 0.57, 0.056, L * 0.68, 1.5, 0, 0x7f97a4],
+      [L - 0.06, 0.26, 0.05, L / 2, 0.17, 0, 0x8f959b], [0.05, 0.22, 0.06, L - 0.09, 1.02, 0, 0x2a2f36], [0.15, 0.028, 0.15, L - 0.12, 1.05, 0, m]]);
+  }
+  function glazedLeaf(L, H) {
+    const c = 0x6d5b41, d = 0x5a4a34, m = 0xb9bec4, t = 0.045;
+    return leafFrom(L, H, [[0.11, H, t, 0.055, H / 2, 0, c], [0.11, H, t, L - 0.055, H / 2, 0, c], [L - 0.2, 0.12, t, L / 2, H - 0.06, 0, c], [L - 0.2, 0.22, t, L / 2, 0.11, 0, c], [L - 0.2, 0.13, t, L / 2, 0.97, 0, c],
+      [L - 0.2, 0.7, 0.02, L / 2, 0.56, 0, d], [0.05, 0.22, 0.055, L - 0.06, 1.0, 0, m], [0.14, 0.026, 0.14, L - 0.1, 1.03, 0, m]], [[L - 0.21, H - 1.14, 0.01, L / 2, (H - 0.12 + 1.035) / 2, 0]]);
+  }
+  function gateLeaf(L, H) {
+    const c = 0x6d5b41, s = 0x525a64, l = [[L, 0.06, 0.09, L / 2, H - 0.03, 0, c], [L - 0.06, 0.05, 0.04, L / 2, 0.14, 0, s], [L - 0.1, H - 0.28, 0.028, L / 2, H / 2 + 0.02, 0, 0x7a6849]];
+    for (const x of [0.025, L - 0.025]) l.push([0.05, H - 0.1, 0.05, x, H / 2, 0, s]);
+    return leafFrom(L, H, l);
+  }
+
+  /* A PIECE'S OWN FRAME in the station: origin (x, z), its front toward (fx, fz); r to its right along the wall, f out of it,
+     heights over the floor. The town halls' and the law offices' pieces (city/civic_rooms.js kit, city/lawoffice.js pieces)
+     draw through one of these, so a precinct has the same bench, the same locker and the same gun rack. */
+  const FLOOR = 0.12;
+  function pieces(ctx, venue, g, k, print) {
+    const few = CBZ.deviceClass === "phone", o0 = venue.origin, y0 = (g.position.y || 0) + FLOOR;
+    const at = function (x, z, fx, fz) {
+      const c = fz, s = fx, yaw = Math.atan2(fx, fz), X = (r, f) => x + r * c + f * s, Z = (r, f) => z - r * s + f * c;
+      const kind = (o) => o && o.glow ? "glow" : o && o.glass ? "glass" : "solid";
+      const dust = (a, b, d) => few && (Math.max(a, b, d) < 0.2 || a * b + b * d + a * d < 0.016);
+      const F = () => k.frame(x, FLOOR, z, yaw), sg = (o) => few ? Math.min(6, (o && o.seg) || 6) : (o && o.seg) || 12;
+      const L = {
+        a: X, v: Z, fa: fx, fv: fz,
+        box: function (r, f, y, w, h, d, col, o) { if (dust(w, h, d)) return; if (o && o.faces) { sides(k, X(r, f), FLOOR + y + h / 2, Z(r, f), fx ? d : w, h, fx ? w : d, col, o.faces, kind(o)); return; } F(); if (o && o.screen && CBZ.screens) k.box(r, y + h / 2, f, w, h, d, o.screen, "screen"); else k.box(r, y + h / 2, f, w, h, d, col, kind(o)); },
+        rot: function (r, f, y, w, h, d, ang, col, o) { if (dust(w, h, d)) return; F(); k.box(r, y + h / 2, f, w, h, d, col, kind(o), 0, -ang, 0); },
+        cyl: function (r, f, y, dia, h, col, o) { if (dust(dia, h, dia)) return; F(); k.cyl(r, y + h / 2, f, dia / 2, dia / 2 * ((o && o.taper) || 1), h, col, kind(o), 0, 0, 0, sg(o)); },
+        hcylR: function (r, f, y, len, dia, col, o) { if (dust(len, dia, dia)) return; F(); k.cyl(r, y, f, dia / 2, dia / 2, len, col, kind(o), 0, 0, Math.PI / 2, sg(o)); },
+        hcylF: function (r, f, y, len, dia, col, o) { if (dust(len, dia, dia)) return; F(); k.cyl(r, y, f, dia / 2, dia / 2, len, col, kind(o), Math.PI / 2, 0, 0, sg(o)); },
+        beam: function (r0, f0, a0, r1, f1, a1, sv, sl, col, o) {
+          const d = new THREE.Vector3(r1 - r0, a1 - a0, f1 - f0), len = d.length(); if (len < 1e-4 || dust(len, sv, sl)) return; d.divideScalar(len);
+          const side = new THREE.Vector3(-d.z, 0, d.x); if (side.lengthSq() < 1e-6) side.set(0, 0, 1); side.normalize();
+          const up = new THREE.Vector3().crossVectors(side, d), M = new THREE.Matrix4().makeBasis(d, up, side); M.setPosition((r0 + r1) / 2, (a0 + a1) / 2, (f0 + f1) / 2);
+          F(); M.premultiply(k.F); k.put(new THREE.BoxGeometry(len, sv, sl), M, col, kind(o), true);
+        },
+        solid: function (r0, f0, r1, f1, a, b) { const xa = X(r0, f0), xb = X(r1, f1), za = Z(r0, f0), zb = Z(r1, f1); return ctx.solid(Math.min(xa, xb), Math.min(za, zb), Math.max(xa, xb), Math.max(za, zb), FLOOR + (a || 0), FLOOR + (b == null ? 1 : b)); },
+        seat: function (r, f, dr, df, what, cushion) {
+          if (!CBZ.propRegisterSeat) return;
+          let q = null; try { q = CBZ.propRegisterSeat(o0.x + X(r, f), y0, o0.z + Z(r, f), Math.atan2(dr * c + df * s, -dr * s + df * c), what || "chair", null, { cushion: cushion == null ? 0.45 : cushion }); } catch (e) {}
+          if (q) q._precinct = true;                                   // (clearFootprint leaves the station's own)
+        },
+        furn: function (name, r, f, dr, df) { if (/chair/i.test(name)) officeChair(k, X(r, f), Z(r, f), Math.atan2(dr * c + df * s, -dr * s + df * c), FLOOR - 0.1); },
+        at: function (r, f, dr, df) { return at(X(r, f), Z(r, f), Math.round(dr * c + df * s), Math.round(-dr * s + df * c)); },
+      };
+      // a clock: the dial on the station's sheet, the hands the game's (core/clockface.js)
+      L.P = { X: (a) => a, Z: (a, b) => b, fy: FLOOR, hang: function (hx, hz, a, b, y, o) {
+        print.add(hx + a * o.face, FLOOR + y, hz + b * o.face, o.r * 1.96, o.r * 1.96, Math.atan2(a, b), 96, 96, false, (cc, w) => {
+          cc.fillStyle = "#f4f2ea"; cc.fillRect(0, 0, w, w); cc.translate(w / 2, w / 2); cc.fillStyle = "#1c1d20"; cc.textAlign = "center"; cc.textBaseline = "middle"; cc.font = "bold 13px Arial";
+          for (let i = 1; i <= 12; i++) { const t = i * Math.PI / 6; cc.fillText(String(i), Math.sin(t) * 35, -Math.cos(t) * 35 + 1); }
+        });
+        if (CBZ.clock && CBZ.clock.hang) CBZ.clock.hang(Object.assign({ group: g, x: hx, y: FLOOR + y, z: hz, yaw: Math.atan2(a, b) }, o));
+      } };
+      return L;
+    };
+    return at;
+  }
+  // a box of which only some sides are ever seen (bits as city/fitout.js: +x 1, -x 2, top 4, foot 8, +z 16, -z 32)
+  const _I = new THREE.Matrix4();
+  function sides(k, x, y, z, w, h, d, col, bits, kind) {
+    const a = w / 2, b = h / 2, c = d / 2, pos = [], nor = [];
+    const quad = (p, q, r, t, n) => { for (const v of [p, q, r, p, r, t]) { pos.push(x + v[0], y + v[1], z + v[2]); nor.push(n[0], n[1], n[2]); } };
+    if (bits & 1) quad([a, -b, c], [a, -b, -c], [a, b, -c], [a, b, c], [1, 0, 0]);
+    if (bits & 2) quad([-a, -b, -c], [-a, -b, c], [-a, b, c], [-a, b, -c], [-1, 0, 0]);
+    if (bits & 4) quad([-a, b, c], [a, b, c], [a, b, -c], [-a, b, -c], [0, 1, 0]);
+    if (bits & 8) quad([-a, -b, -c], [a, -b, -c], [a, -b, c], [-a, -b, c], [0, -1, 0]);
+    if (bits & 16) quad([-a, -b, c], [a, -b, c], [a, b, c], [-a, b, c], [0, 0, 1]);
+    if (bits & 32) quad([a, -b, -c], [-a, -b, -c], [-a, b, -c], [a, b, -c], [0, 0, -1]);
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+    k.put(g, _I, col, kind, true);
+  }
+  // five-star base, gas lift, seat, back; whoever sits looks along yaw
+  function officeChair(k, x, z, yaw, y, col) {
+    const c = col || 0x2a3a4c, few = CBZ.deviceClass === "phone"; k.frame(x, y || 0, z, yaw);
+    for (let i = 0; i < 5; i++) { const a = i * 1.2566; k.box(Math.sin(a) * 0.17, 0.06, Math.cos(a) * 0.17, 0.05, 0.03, 0.34, 0x1a1c20, "metal", 0, a, 0); }
+    k.cyl(0, 0.25, 0, 0.025, 0.025, 0.4, 0x8a9098, "metal", 0, 0, 0, few ? 5 : 8);
+    k.box(0, 0.47, 0, 0.5, 0.08, 0.48, c, "gloss"); k.box(0, 0.8, -0.23, 0.46, 0.52, 0.06, c, "gloss", -0.12);
+    if (!few) for (const e of [-1, 1]) { k.box(e * 0.27, 0.58, -0.02, 0.03, 0.2, 0.04, 0x1a1c20, "metal"); k.box(e * 0.27, 0.69, -0.02, 0.06, 0.03, 0.28, 0x1a1c20); }
+  }
+  // a steel-framed visitor's chair; whoever sits looks along yaw
+  function sideChair(k, x, z, yaw, col) {
+    k.frame(x, FLOOR, z, yaw);
+    k.box(0, 0.44, 0, 0.44, 0.04, 0.42, col || 0x3a3e46, "gloss"); k.box(0, 0.7, -0.21, 0.44, 0.34, 0.03, col || 0x3a3e46, "gloss", -0.1);
+    for (const e of [-1, 1]) for (const f of [-1, 1]) k.box(e * 0.2, 0.21, f * 0.18, 0.025, 0.42, 0.025, 0x5a5e66, "metal");
+    for (const e of [-1, 1]) k.box(e * 0.2, 0.56, -0.19, 0.025, 0.26, 0.025, 0x5a5e66, "metal");
+  }
+  /* A DESK AT WORK: his chair on local +z, the screen and what lies on the top (ry in quarter turns: the collider follows it).
+     The top is 0.73 m over the floor; it was sunk into the slab to the height of a coffee table. */
+  function deskCluster(ctx, k, x, z, ry, n) {
+    const c = Math.round(Math.cos(ry)), s = Math.round(Math.sin(ry)), L = CBZ.lawOffice && CBZ.lawOffice.pieces;
     if (k) {
-      k.frame(x, 0, z, ry);
-      k.box(0, 0.74, 0, 1.6, 0.03, 0.8, PAL.desktop, "gloss");                          // the top
-      k.box(0.52, 0.36, 0, 0.42, 0.7, 0.74, PAL.desk, "gloss");                          // drawer pedestal
+      k.frame(x, 0.1, z, ry);
+      k.box(0, 0.74, 0, 1.6, 0.03, 0.8, PAL.desktop, "gloss");
+      k.box(0.52, 0.37, 0, 0.42, 0.7, 0.74, PAL.desk, "gloss");                          // drawer pedestal
       for (let i = 0; i < 3; i++) { k.box(0.52, 0.15 + i * 0.22, 0.375, 0.38, 0.19, 0.01, 0x7a6849, "gloss"); k.box(0.52, 0.2 + i * 0.22, 0.385, 0.12, 0.015, 0.012, 0x8a9098, "metal"); }
-      k.box(-0.76, 0.36, 0, 0.03, 0.72, 0.74, PAL.desk, "gloss");
+      k.box(-0.76, 0.37, 0, 0.03, 0.72, 0.74, PAL.desk, "gloss");
       k.box(-0.1, 0.4, -0.38, 1.2, 0.6, 0.02, PAL.desk, "gloss");                        // modesty panel
-      k.box(-0.2, 0.765, -0.2, 0.22, 0.02, 0.16, 0x1a1c20, "metal");                     // monitor
-      k.box(-0.2, 0.98, -0.22, 0.56, 0.34, 0.04, 0x1a1c20, "metal");
-      k.box(-0.2, 0.98, -0.198, 0.52, 0.3, 0.004, 0x3a5a7a, "glow");
-      k.box(-0.2, 0.765, 0.12, 0.44, 0.02, 0.15, 0x2a2d33, "solid");                     // keyboard
-      // the office chair: five-star base, gas lift, seat, back
-      for (let i = 0; i < 5; i++) { const a = i * 1.2566; k.box(Math.sin(a) * 0.17, 0.06, 0.75 + Math.cos(a) * 0.17, 0.05, 0.03, 0.34, 0x1a1c20, "metal", 0, a, 0); }
-      k.cyl(0, 0.25, 0.75, 0.025, 0.025, 0.4, 0x8a9098, "metal", 0, 0, 0, 8);
-      k.box(0, 0.47, 0.75, 0.5, 0.08, 0.48, 0x2a3a4c, "gloss");
-      k.box(0, 0.8, 0.98, 0.46, 0.52, 0.06, 0x2a3a4c, "gloss", 0.12);
+      k.box(-0.2, 0.765, -0.2, 0.22, 0.02, 0.16, 0x1a1c20, "metal"); k.box(-0.2, 0.83, -0.23, 0.05, 0.12, 0.03, 0x1a1c20, "metal");   // monitor
+      k.box(-0.2, 1.0, -0.22, 0.56, 0.34, 0.035, 0x1a1c20, "metal");
+      if (CBZ.screens) k.box(-0.2, 1.0, -0.2, 0.52, 0.3, 0.004, CBZ.screens.pick(x, z, "office"), "screen"); else k.box(-0.2, 1.0, -0.2, 0.52, 0.3, 0.004, 0x3a5a7a, "glow");
+      k.box(-0.2, 0.765, 0.12, 0.44, 0.02, 0.15, 0x2a2d33, "solid"); k.box(0.12, 0.766, 0.12, 0.06, 0.02, 0.1, 0x2a2d33);   // keyboard, mouse
+      const f = Math.floor(Math.abs(x * 7 + z * 3)) % 3;                                  // the files he has out, the tray, the phone, a lamp or a cup
+      if (x !== -10) { k.box(0.52, 0.765, 0.02, 0.24, 0.02, 0.31, [0xd8b870, 0xc8a860, 0xe8d8a0][f], "solid", 0, 0.18); k.box(0.52, 0.778, 0.02, 0.2, 0.006, 0.28, 0xf2eedc, "solid", 0, 0.12); }
+      k.box(-0.62, 0.785, 0.16, 0.2, 0.05, 0.18, 0x1a1c20, "gloss"); k.box(-0.67, 0.825, 0.16, 0.05, 0.035, 0.19, 0x121316, "gloss");
+      if (f !== 1) k.cyl(0.24, 0.805, 0.24, 0.04, 0.036, 0.1, [0x3f6f8f, 0, 0xb3544a][f], "gloss", 0, 0, 0, 10);
+      if (f !== 2) { k.cyl(0.66, 0.762, -0.27, 0.08, 0.09, 0.02, 0x1c1e22, "metal", 0, 0, 0, 12); k.cyl(0.66, 0.92, -0.27, 0.01, 0.01, 0.3, 0x1c1e22, "metal", 0, 0, 0, 6); k.cyl(0.6, 1.08, -0.22, 0.03, 0.09, 0.1, 0x2f5a44, "gloss", 0.4, 0, 0.3, 12); }
+      officeChair(k, x + 0.75 * s, z + 0.75 * c, ry + Math.PI, 0);
     }
     // the desk itself: its chair is where a body SITS, and a body inside a
     // collider is pushed out of it (systems/bodymove.js)
-    ctx.solid(x - 0.85, z - 0.45, x + 0.85, z + 0.45);
+    const hx = c ? 0.85 : 0.45, hz = c ? 0.45 : 0.85; ctx.solid(x - hx, z - hz, x + hx, z + hz);
+  }
+
+  /* WHAT THE ROOMS HOLD. The walls stood and the rooms were bare: three desks in a hall of two hundred square metres, a booking
+     room with a table and a tripod, an interview room that was a table in a barn. Every post, aisle and point of the heist
+     (POSTS, NODE, deckerWalk, the zones) and the way a prisoner is brought (CBZ.cityPrecinct) stays clear of all this. */
+  function furnish(ctx, venue, g, k, W, plate, partition, hang, print) {
+    const at = pieces(ctx, venue, g, k, print), few = CBZ.deviceClass === "phone", CR = CBZ.civicRooms && CBZ.civicRooms.kit, LP = CBZ.lawOffice && CBZ.lawOffice.pieces, OK = CBZ.officeKit;
+    const look = { wall: PAL.wall, wood: 0x6d5b41, top: 0x84765a, seat: 0x34465c }, STEEL = 0x8f959b, DARK = 0x1c1e22, PAPER = 0xf2eedc;
+    const box = (x, y, z, w, h, d, col, o) => { o = o || {}; W(x, y, z, w, h, d, col, o.glow ? "glow" : "solid"); if (o.solid) ctx.solid(x - w / 2, z - d / 2, x + w / 2, z + d / 2, y - h / 2, y + h / 2); };
+    // a paper, map or board on a wall: a frame, the sheet in it
+    const board = (x, y, z, w, h, ry, cw, ch, frame, draw) => { const nx = Math.round(Math.sin(ry)), nz = Math.round(Math.cos(ry)); W(x - nx * 0.014, y, z - nz * 0.014, nz ? w + 0.09 : 0.026, h + 0.09, nz ? 0.026 : w + 0.09, frame, "solid"); print.add(x, y, z, w, h, ry, cw, ch, false, draw); };
+    const bin = (x, z) => { k.frame(x, FLOOR, z, 0); k.cyl(0, 0.2, 0, 0.16, 0.13, 0.4, 0x4a4f56, "solid", 0, 0, 0, few ? 6 : 12); k.cyl(0, 0.41, 0, 0.165, 0.165, 0.02, DARK, "solid", 0, 0, 0, few ? 6 : 12); };
+    const extinguisher = (x, z, fx, fz) => { if (LP) LP.extinguisher(at(x, z, fx, fz)); };
+    const clock = (x, z, fx, fz, y) => { if (CR) CR.wallClock(at(x, z, fx, fz), 0, y); };
+    const rnd = (i, s) => CBZ.hash01 ? CBZ.hash01(i * 3.7, s * 1.9, 0x13) : (i * 0.37 + s * 0.61) % 1;
+    // the ceiling's own camera, a smoked dome with its eye turned to what it watches (city/cctv.js)
+    const dome = (x, z, yaw) => { const G = CBZ.cctvGeo; if (!G || !G.dome || few) return; const m = new THREE.Matrix4().makeTranslation(x, CEIL - 0.001, z); k.put(G.dome(yaw, -0.7), m, 0xffffff, "gloss", true, true); };
+    // a glazed office wall: wainscot, glass to the head, mullions; one doorway
+    const glazed = (x0, z0, x1, z1, gap) => {
+      const run = Math.abs(x1 - x0) > 0.1, s0 = run ? Math.min(x0, x1) : Math.min(z0, z1), s1 = run ? Math.max(x0, x1) : Math.max(z0, z1), q = run ? z0 : x0;
+      const b = (a0, a1, ya, yb, t, col, kind) => { const m = (a0 + a1) / 2; W(run ? m : q, (ya + yb) / 2, run ? q : m, run ? a1 - a0 : t, yb - ya, run ? t : a1 - a0, col, kind || "solid"); };
+      const legs = gap ? [[s0, gap.at - gap.w / 2], [gap.at + gap.w / 2, s1]] : [[s0, s1]];
+      b(s0, s1, 2.45, CEIL, 0.1, PAL.wall);
+      for (const l of legs) {
+        b(l[0], l[1], 0, 1.0, 0.1, PAL.wain); b(l[0], l[1], 1.0, 1.05, 0.14, look.wood); b(l[0], l[1], 1.05, 2.42, 0.012, 0, "glass"); b(l[0], l[1], 2.4, 2.46, 0.13, look.wood);
+        const n = Math.max(1, Math.round((l[1] - l[0]) / 1.0)); for (let i = 0; i <= n; i++) { const a = l[0] + 0.03 + (l[1] - l[0] - 0.06) * i / n; b(a - 0.03, a + 0.03, 1.05, 2.4, 0.1, look.wood); }
+        if (run) ctx.solid(l[0], q - 0.06, l[1], q + 0.06); else ctx.solid(q - 0.06, l[0], q + 0.06, l[1]);
+      }
+      if (gap) { b(gap.at - gap.w / 2 - 0.06, gap.at - gap.w / 2, 0, 2.46, 0.14, look.wood); b(gap.at + gap.w / 2, gap.at + gap.w / 2 + 0.06, 0, 2.46, 0.14, look.wood); b(gap.at - gap.w / 2, gap.at + gap.w / 2, 2.13, 2.42, 0.012, 0, "glass"); b(gap.at - gap.w / 2, gap.at + gap.w / 2, 2.1, 2.15, 0.12, look.wood); }
+    };
+    const sheet = (cc, x, y, w, h, tint) => { cc.fillStyle = "rgba(0,0,0,.25)"; cc.fillRect(x + 3, y + 3, w, h); cc.fillStyle = tint; cc.fillRect(x, y, w, h); };
+    const lines = (cc, x, y, w, n, gap, col) => { cc.fillStyle = col || "#6a6a66"; for (let i = 0; i < n; i++) cc.fillRect(x, y + i * gap, w * (0.6 + 0.4 * rnd(i + x, 4)), 2); };
+    const cork = (cc, w, h) => { cc.fillStyle = "#a98452"; cc.fillRect(0, 0, w, h); for (let i = 0; i < 500; i++) { cc.fillStyle = i % 2 ? "rgba(80,50,25,.22)" : "rgba(225,195,145,.25)"; cc.fillRect(rnd(i, 1) * w, rnd(i, 2) * h, 2, 2); } };
+
+    // the ceiling is a grid with tiles in it, not a lid
+    if (!few) { for (let x = -15; x <= 15.01; x += 1.2) W(x, CEIL - 0.004, -5, 0.025, 0.012, 29.4, 0xb4b8b2); for (let z = -19.4; z <= 9.41; z += 1.2) W(0, CEIL - 0.006, z, 31.4, 0.012, 0.025, 0xb4b8b2); }
+
+    // ------------------------------------------------ THE LOBBY
+    if (CR) {
+      CR.seatRow(at(-12.2, 7.15, 0, 1), few ? 4 : 7, look.seat); CR.seatRow(at(-12.2, 6.55, 0, -1), few ? 4 : 7, look.seat);
+      CR.seatRow(at(7.3, 9.24, 0, -1), 5, look.seat); CR.seatRow(at(10.9, 9.24, 0, -1), 4, look.seat);
+      if (!few) CR.writingDesk(at(-15.32, 5.6, 1, 0), 1.5);
+      clock(-3.0, 1.31, 0, 1, 2.9);
+    }
+    if (OK && OK.vending) OK.vending(function (x, y, z, w, h, d, col, o) { return ctx.box(g, x, y, z, w, h, d, ctx.mat(col)); }, -15.27, FLOOR, 8.7, 1, 0, {});
+    ctx.solid(-15.7, 8.18, -14.85, 9.22);
+    bin(-15.4, 7.8); bin(3.1, 9.3); bin(10.45, 1.6);
+    box(0, FLOOR + 0.008, 8.95, 2.0, 0.016, 1.2, 0x2c2f31);                                // the mat
+    box(8.2, FLOOR + 0.004, 4.55, 2.4, 0.008, 0.06, 0xd9b23a);                             // wait behind the line
+    board(-12.2, 2.05, 3.515, 2.3, 1.15, 0, 512, 256, 0x5a4a34, (cc, w, h) => {            // the neighbourhood's board, over the bench
+      cork(cc, w, h); cc.textAlign = "center";
+      sheet(cc, 16, 18, 112, 150, "#f4f2ea"); cc.fillStyle = "#1b2a44"; cc.fillRect(16, 18, 112, 34); cc.fillStyle = "#fff"; cc.font = "bold 15px Arial"; cc.fillText("NIGHT WATCH", 72, 41); lines(cc, 28, 66, 88, 9, 10);
+      sheet(cc, 146, 26, 128, 96, "#fbe9a6"); cc.fillStyle = "#1d1b19"; cc.font = "bold 19px Arial"; cc.fillText("LOST CAT", 210, 52); cc.fillStyle = "#55483c"; cc.beginPath(); cc.ellipse(206, 88, 26, 14, 0, 0, 7); cc.fill(); cc.beginPath(); cc.arc(234, 76, 11, 0, 7); cc.fill();
+      sheet(cc, 292, 16, 92, 128, "#e9eef4"); cc.fillStyle = "#8c1f1a"; cc.font = "bold 14px Arial"; cc.fillText("STOLEN", 338, 38); cc.fillText("BICYCLES", 338, 54); lines(cc, 302, 68, 72, 7, 10);
+      sheet(cc, 400, 22, 96, 118, "#eef2e6"); cc.fillStyle = "#2a5a34"; cc.font = "bold 13px Arial"; cc.fillText("YOUTH", 448, 44); cc.fillText("BOXING", 448, 60); lines(cc, 410, 74, 76, 6, 10);
+      sheet(cc, 146, 140, 124, 96, "#f4f2ea"); lines(cc, 156, 154, 104, 8, 10); sheet(cc, 24, 184, 96, 54, "#dfe8f2"); lines(cc, 32, 196, 80, 4, 10); sheet(cc, 296, 160, 180, 78, "#f7f4e8"); cc.fillStyle = "#1b2a44"; cc.font = "bold 16px Arial"; cc.fillText("PERMITS  MON  WED", 386, 184); lines(cc, 308, 196, 156, 4, 10);
+    });
+    board(14.1, 2.05, -3.885, 2.2, 1.3, 0, 512, 304, 0x3a2e24, (cc, w, h) => {              // the men and women who did not come home
+      cc.fillStyle = "#1b2a44"; cc.fillRect(0, 0, w, h); cc.strokeStyle = "#c9a24a"; cc.lineWidth = 4; cc.strokeRect(8, 8, w - 16, h - 16); cc.textAlign = "center"; cc.fillStyle = "#e8d8a0"; cc.font = "bold 28px Georgia"; cc.fillText("END OF WATCH", w / 2, 44);
+      const N = ["A. MORENO", "J. KOVAC", "R. TIBBS", "L. ANSARI", "P. DOYLE", "M. OYELA", "S. BRANDT", "T. RUIZ"], SK = ["#c49a78", "#dcb08c", "#7a5640", "#b98d6c", "#e0b896", "#5c4030", "#d8a882", "#a87a58"];
+      for (let i = 0; i < 8; i++) { const x = 42 + (i % 4) * 112, y = 62 + Math.floor(i / 4) * 116; cc.fillStyle = "#c9a24a"; cc.fillRect(x - 3, y - 3, 78, 86); cc.fillStyle = "#8a98a4"; cc.fillRect(x, y, 72, 80); cc.fillStyle = "#1c2636"; cc.beginPath(); cc.ellipse(x + 36, y + 80, 30, 24, 0, Math.PI, 0); cc.fill(); cc.fillStyle = SK[i]; cc.beginPath(); cc.ellipse(x + 36, y + 40, 13, 17, 0, 0, 7); cc.fill(); cc.fillStyle = "#16202e"; cc.fillRect(x + 19, y + 20, 34, 9); cc.fillStyle = "#e8d8a0"; cc.font = "11px Arial"; cc.fillText(N[i], x + 36, y + 96); }
+    });
+    extinguisher(9.88 + 0.22, 2.3, 1, 0);
+
+    // ------------------------------------------------ BOOKING
+    {
+      // the counter a prisoner is brought to: one leg faces him as he comes from the gate, the other the way to the cells
+      const KF = CBZ.storeFixtureKit, dress = { clad: PAL.desk, trim: 0x8a9098, work: 0x2a2d33, kick: 0x16181c, cladKind: "gloss" };
+      k.frame(5.75, 0, -1.55, 0); const top = KF.dressCounter(k, 3.4, 0.72, 1.1, 0, dress);
+      for (const mx of [-0.55, 0.75]) { k.box(mx, top + 0.02, -0.12, 0.2, 0.02, 0.15, DARK, "metal"); k.box(mx, top + 0.09, -0.1, 0.04, 0.14, 0.03, DARK, "metal"); k.box(mx, top + 0.24, -0.1, 0.5, 0.3, 0.035, DARK, "metal"); k.box(mx, top + 0.24, -0.12, 0.46, 0.26, 0.004, CBZ.screens ? CBZ.screens.pick(mx, 3, "office") : 0x3a5a7a, CBZ.screens ? "screen" : "glow", 0, Math.PI, 0); k.box(mx, top + 0.012, -0.28, 0.42, 0.02, 0.13, 0x2a2d33); }
+      k.box(0.1, top + 0.03, 0.12, 0.42, 0.06, 0.3, 0x8a9098, "metal"); k.box(0.1, top + 0.062, 0.12, 0.38, 0.004, 0.26, 0x3a3e46);     // what was in his pockets
+      k.box(0.02, top + 0.075, 0.1, 0.1, 0.02, 0.08, 0x4a3224); k.torus(0.2, top + 0.07, 0.14, 0.03, 0.004, 0xd8b84a, "metal", Math.PI / 2, 0, 0); k.box(0.12, top + 0.072, 0.2, 0.07, 0.01, 0.13, 0x16181b, "gloss");
+      k.box(1.35, top + 0.01, 0.05, 0.22, 0.012, 0.3, PAPER); k.box(1.35, top + 0.02, 0.05, 0.2, 0.008, 0.28, 0xe8d8a0, "solid", 0, 0.1); k.box(-1.3, top + 0.035, -0.05, 0.2, 0.06, 0.18, DARK, "gloss");
+      ctx.solid(4.0, -1.95, 7.5, -1.12, 0, 1.2);
+      k.frame(4.35, 0, -2.9, -Math.PI / 2); KF.dressCounter(k, 2.0, 0.72, 1.1, 0, dress);
+      k.box(-0.7, top + 0.1, -0.05, 0.3, 0.2, 0.28, 0x2a2d33, "gloss"); k.box(-0.7, top + 0.21, 0.0, 0.18, 0.004, 0.14, 0x58e0a0, "glow");      // a second print scanner
+      for (let i = 0; i < 3; i++) k.box(0.45 + i * 0.02, top + 0.02 + i * 0.03, -0.02, 0.32, 0.028, 0.24, [0xd8b870, 0xe8d8a0, 0xc8a860][i], "solid", 0, 0.05 * i);
+      ctx.solid(3.98, -3.92, 4.74, -1.9, 0, 1.2);
+      officeChair(k, 5.3, -2.55, 0, 0); officeChair(k, 6.6, -2.6, 0.3, 0);
+      box(6.95, FLOOR + 0.36, -3.95, 0.5, 0.72, 0.62, 0x7b828a, { solid: true }); for (let i = 0; i < 2; i++) box(6.95, FLOOR + 0.2 + i * 0.34, -3.63, 0.44, 0.3, 0.012, STEEL);   // files, behind them
+      for (const e of [-0.75, 0.75]) W(5.75 + e, 3.45, -1.45, 0.02, 0.7, 0.02, STEEL, "metal");
+      plate(5.75, 2.92, -1.42, 1.9, 0.4, "#0c1118", "#e8b23a", ["BOOKING"]); plate(5.75, 2.92, -1.47, 1.9, 0.4, "#0c1118", "#e8b23a", ["BOOKING"], Math.PI);
+      // his things are locked up across the room, his picture is taken in the bay
+      lockerBank(k, -1.24, -6.5, Math.PI / 2, 6); ctx.solid(-1.5, -7.72, -0.98, -5.28);
+      plate(-1.47, 2.42, -6.5, 1.7, 0.24, "#0c0f14", "#c8ccd4", ["PRISONER PROPERTY"], Math.PI / 2);
+      box(2.6, FLOOR + 0.004, -12.6, 0.9, 0.008, 0.06, 0xd9b23a);
+      plate(3.88, 2.3, -12.2, 1.1, 0.24, "#0c0f14", "#c8ccd4", ["STAND ON THE LINE"], -Math.PI / 2);
+      extinguisher(4.12, -11.4, 1, 0); bin(-1.2, -8.35); bin(9.6, -4.3);
+      // two desks along the cells' wall where the arrest is written up, the board of who is in
+      deskCluster(ctx, k, 9.45, -5.3, -Math.PI / 2); deskCluster(ctx, k, 9.45, -7.35, -Math.PI / 2);
+      board(9.885, 2.1, -6.3, 1.9, 1.0, -Math.PI / 2, 512, 270, STEEL, (cc, w, h) => {
+        cc.fillStyle = "#f6f7f5"; cc.fillRect(0, 0, w, h); cc.fillStyle = "#1b2a44"; cc.font = "bold 24px Arial"; cc.textAlign = "left"; cc.fillText("IN CUSTODY", 18, 34);
+        cc.fillStyle = "#9aa0a6"; for (let i = 0; i < 6; i++) cc.fillRect(14, 50 + i * 36, w - 28, 2); for (const x of [90, 300, 400]) cc.fillRect(x, 50, 2, 200);
+        cc.fillStyle = "#3a3f46"; cc.font = "bold 15px Arial"; ["CELL", "NAME", "IN", "OUT"].forEach((t, i) => cc.fillText(t, [22, 100, 310, 410][i], 76));
+        cc.fillStyle = "#1f3f7a"; cc.font = "italic 20px Georgia"; [["1", "Decker", "02:10", ""], ["2", "", "", ""]].forEach((r, i) => r.forEach((t, j) => cc.fillText(t, [36, 104, 312, 412][j], 112 + i * 36)));
+      });
+      // guns stay out of the cells: the little lockers by the way in, and what everybody is told
+      { const L = at(8.75, -10.9, 0, 1); L.box(0, 0.12, 1.0, 1.0, 0.62, 0.22, 0x55606e); for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) { L.box(-0.375 + i * 0.25, 0.235, 1.03 + j * 0.3, 0.22, 0.26, 0.012, 0x66727f); L.box(-0.3 + i * 0.25, 0.25, 1.14 + j * 0.3, 0.02, 0.05, 0.02, 0xd8b84a); } }
+      plate(8.75, 2.05, -10.885, 1.3, 0.34, "#8c1f1a", "#fff4e0", ["NO WEAPONS", "PAST THIS POINT"]);
+      board(7.05, 1.95, -10.885, 1.05, 1.3, 0, 320, 396, 0x2a2d31, (cc, w, h) => {
+        cc.fillStyle = "#f4f2ea"; cc.fillRect(0, 0, w, h); cc.fillStyle = "#1b2a44"; cc.fillRect(0, 0, w, 62); cc.fillStyle = "#fff"; cc.textAlign = "center"; cc.font = "bold 30px Arial"; cc.fillText("YOUR RIGHTS", w / 2, 42);
+        cc.fillStyle = "#22262b"; cc.font = "19px Arial"; ["You may keep silent.", "What you say can be", "used against you.", "You may have a lawyer", "with you.", "If you cannot pay one,", "one is given to you.", "You may make one call."].forEach((t, i) => cc.fillText(t, w / 2, 102 + i * 36));
+      });
+      if (LP && !few) { // the shift's papers by the detectives' door
+        board(-1.485, 1.95, -0.4, 1.5, 1.0, Math.PI / 2, 384, 256, 0x5a4a34, (cc, w, h) => { cork(cc, w, h); for (let i = 0; i < 8; i++) { const x = 14 + (i % 4) * 92, y = 14 + Math.floor(i / 4) * 120; sheet(cc, x, y + (i * 7) % 9, 78, 100, ["#f4f2ea", "#fbe9a6", "#e9eef4", "#f4f2ea"][i % 4]); lines(cc, x + 8, y + 18, 62, 7, 11); } });
+      }
+      dome(2.2, -7.2, 0); dome(-1.5, 5.4, 0);
+    }
+
+    // ------------------------------------------------ THE DETECTIVES
+    {
+      // the lieutenant sees his room through glass
+      glazed(-6.2, -1.95, -1.7, -1.95, { at: -5.5, w: 0.98 }); glazed(-6.2, -1.95, -6.2, 1.1);
+      hang("lieutenant", "Lieutenant", -5.5, -1.95, true, 0.96, 2.1, -1, 1, glazedLeaf);
+      plate(-4.0, 2.25, -2.0, 1.2, 0.2, "#0c0f14", "#e8d8a0", ["LT. HALLORAN"], Math.PI);
+      deskCluster(ctx, k, -3.3, -0.4, Math.PI / 2); sideChair(k, -4.55, -0.75, Math.PI / 2); sideChair(k, -4.55, 0.0, Math.PI / 2);
+      if (CR) { if (!few) CR.bookcase(at(-4.7, 1.09, 0, -1), 1.6, 5); CR.fileCab(at(-2.15, 1.09, 0, -1), 0); }
+      ctx.solid(-2.4, 0.55, -1.9, 1.1, 0, 1.45); clock(-1.71, -0.6, -1, 0, 2.6);
+      // two pairs, face to face
+      for (const z of [-5.6, -8.4]) { deskCluster(ctx, k, -5.0, z, -Math.PI / 2); deskCluster(ctx, k, -4.14, z, Math.PI / 2); box(-4.57, FLOOR + 0.98, z, 0.03, 0.42, 1.5, 0x4a5f70); }
+      if (LP) { LP.lateralFiles(at(-1.71, -7.0, -1, 0), 2); LP.caseBoard(at(-14.75, 0.9, 1, 0)); }
+      if (CR) for (let i = 0; i < 3; i++) { CR.fileCab(at(-1.71, -9.3 - i * 0.48, -1, 0), 0); } ctx.solid(-2.25, -10.55, -1.7, -9.05, 0, 1.45);
+      board(-1.715, 1.95, -7.0, 1.7, 0.95, -Math.PI / 2, 512, 288, 0x5a4a34, (cc, w, h) => {      // the case they are all on
+        cork(cc, w, h); const F = [[60, 60], [190, 40], [320, 70], [130, 170], [270, 180], [420, 150]];
+        cc.strokeStyle = "#b02a22"; cc.lineWidth = 2; for (const e of [[0, 1], [1, 2], [0, 3], [3, 4], [2, 4], [2, 5]]) { cc.beginPath(); cc.moveTo(F[e[0]][0] + 24, F[e[0]][1] + 6); cc.lineTo(F[e[1]][0] + 24, F[e[1]][1] + 6); cc.stroke(); }
+        F.forEach((q, i) => { sheet(cc, q[0], q[1], 52, 64, "#f4f2ea"); cc.fillStyle = "#8a948f"; cc.fillRect(q[0] + 5, q[1] + 5, 42, 42); cc.fillStyle = ["#c49a78", "#7a5640", "#dcb08c"][i % 3]; cc.beginPath(); cc.ellipse(q[0] + 26, q[1] + 26, 9, 12, 0, 0, 7); cc.fill(); cc.fillStyle = "#33404c"; cc.fillRect(q[0] + 12, q[1] + 38, 28, 9); });
+        sheet(cc, 400, 26, 90, 80, "#fbe9a6"); lines(cc, 410, 42, 70, 5, 12); sheet(cc, 24, 200, 74, 60, "#e9eef4"); lines(cc, 32, 214, 58, 3, 12);
+      });
+      extinguisher(-1.71, -4.2, -1, 0); bin(-6.3, -4.4); bin(-11.3, -4.9); bin(-7.9, -10.2);
+      if (CR) CR.bookcase(at(-15.69, -10.6, 1, 0), 1.7, 11);
+      // the morning's table by the west wall, the precinct's streets and the week over it
+      k.frame(-11.9, FLOOR, 1.45, 0); k.box(0, 0.72, 0, 2.8, 0.04, 1.1, PAL.desktop, "gloss"); for (const e of [-1, 1]) { k.box(e * 1.05, 0.35, 0, 0.08, 0.7, 0.7, 0x3a3e46, "metal"); k.box(e * 1.05, 0.02, 0, 0.1, 0.04, 0.9, 0x3a3e46, "metal"); }
+      k.box(0.2, 0.745, 0, 0.8, 0.004, 0.56, 0xe9e2c8, "solid", 0, 0.15); for (const q of [[-0.9, 0.25, 0.2], [-0.7, -0.3, -0.3], [1.0, 0.2, 0.1], [0.95, -0.28, 0.5]]) { k.box(q[0], 0.75, q[1], 0.22, 0.012, 0.3, q[2] > 0.15 ? 0xd8b870 : PAPER, "solid", 0, q[2]); }
+      if (!few) for (const q of [[-0.45, 0.35], [0.7, 0.38], [0.55, -0.4]]) k.cyl(q[0], 0.79, q[1], 0.038, 0.034, 0.1, 0xe8e4d8, "solid", 0, 0, 0, 10);
+      ctx.solid(-13.3, 0.9, -10.5, 2.0, 0, 0.9);
+      for (const x of [-12.8, -11.9, -11.0]) { sideChair(k, x, 0.55, 0, 0x2a3a4c); sideChair(k, x, 2.35, Math.PI, 0x2a3a4c); }
+      const seatAt = at(-11.9, 1.45, 0, 1); for (const r of [-0.9, 0, 0.9]) { seatAt.seat(r, -0.9, 0, 1, "chair", 0.46); seatAt.seat(r, 0.9, 0, -1, "chair", 0.46); }
+      board(-13.1, 2.05, 3.285, 2.1, 1.35, Math.PI, 512, 330, 0x3a3e46, (cc, w, h) => {           // the precinct, street by street
+        cc.fillStyle = "#e8e4d6"; cc.fillRect(0, 0, w, h); cc.fillStyle = "#a9c6d4"; cc.beginPath(); cc.moveTo(0, h); cc.lineTo(0, 236); cc.bezierCurveTo(120, 210, 200, 300, 330, h); cc.fill(); cc.fillStyle = "#b9cf9f"; cc.fillRect(296, 60, 74, 56); cc.fillRect(70, 150, 44, 34);
+        cc.strokeStyle = "#fff"; cc.lineWidth = 5; for (let i = 1; i < 12; i++) { cc.beginPath(); cc.moveTo(i * 44, 0); cc.lineTo(i * 44 + 14, h); cc.stroke(); } for (let i = 1; i < 8; i++) { cc.beginPath(); cc.moveTo(0, i * 42); cc.lineTo(w, i * 42 - 12); cc.stroke(); }
+        cc.strokeStyle = "#e0a030"; cc.lineWidth = 8; cc.beginPath(); cc.moveTo(0, 60); cc.lineTo(220, 110); cc.lineTo(w, 90); cc.stroke(); cc.strokeStyle = "#8c1f1a"; cc.lineWidth = 4; cc.setLineDash([12, 7]); cc.strokeRect(44, 30, 360, 226); cc.setLineDash([]);
+        for (let i = 0; i < 14; i++) { cc.fillStyle = ["#c0392b", "#2f6fb0", "#e0b020"][i % 3]; cc.beginPath(); cc.arc(60 + rnd(i, 11) * 330, 44 + rnd(i, 12) * 200, 6, 0, 7); cc.fill(); }
+        cc.fillStyle = "#f7f4e8"; cc.fillRect(w - 150, h - 56, 140, 46); cc.fillStyle = "#1b2a44"; cc.font = "bold 20px Arial"; cc.textAlign = "center"; cc.fillText("PRECINCT 13", w - 80, h - 27);
+      });
+      board(-10.5, 2.05, 3.285, 1.8, 1.2, Math.PI, 448, 298, STEEL, (cc, w, h) => {
+        cc.fillStyle = "#f6f7f5"; cc.fillRect(0, 0, w, h); cc.fillStyle = "#8c1f1a"; cc.font = "bold 24px Arial"; cc.textAlign = "left"; cc.fillText("OPEN CASES", 16, 34); cc.fillStyle = "#1f3f7a"; cc.font = "italic 19px Georgia";
+        ["Reyes    E-3312, docks", "Voss     2 burglaries, 9th", "Mercer   court Thursday", "Pye      car park, plates"].forEach((t, i) => cc.fillText(t, 20, 78 + i * 34)); cc.strokeStyle = "#8c1f1a"; cc.lineWidth = 3; cc.beginPath(); cc.ellipse(120, 72, 112, 18, -0.03, 0, 7); cc.stroke(); lines(cc, 20, 226, 300, 4, 15, "#2f7a46");
+      });
+      plate(-5.4, 2.95, -11.9, 2.0, 0.34, "#0c1118", "#e8b23a", ["PROPERTY AND EVIDENCE"]); for (const e of [-0.8, 0.8]) W(-5.4 + e, 3.47, -11.92, 0.02, 0.66, 0.02, STEEL, "metal");
+      dome(-6.2, -12.0, -2.4);
+    }
+
+    // ------------------------------------------------ THE INTERVIEW ROOM, and the one it is recorded in
+    {
+      const pad = (x, z, fx) => { for (let j = 0; j < 2; j++) W(x, 1.62 + j * 0.86, z, fx ? 0.05 : 1.1, 0.8, fx ? 1.1 : 0.05, j ? 0x7c8790 : 0x66717b); };
+      for (let i = 0; i < 5; i++) pad(7.2 + i * 1.2, -17.47, 0); for (let i = 0; i < 3; i++) pad(13.42, -14.0 - i * 1.2, 1);
+      k.frame(11.45, FLOOR, -15.1, 0); k.box(0, 0.69, 0, 0.26, 0.07, 0.18, DARK, "gloss"); k.box(-0.06, 0.728, 0, 0.1, 0.004, 0.08, 0x3a4a5a, "glow"); k.box(0.09, 0.73, 0.02, 0.02, 0.01, 0.02, 0xd23b2a, "glow");        // the recorder is running
+      k.box(-0.95, 0.665, 0.22, 0.24, 0.012, 0.31, 0xd8b870, "solid", 0, 0.2); k.box(-0.95, 0.675, 0.22, 0.2, 0.006, 0.28, PAPER, "solid", 0, 0.14);
+      W(11, CEIL - 0.5, -15, 1.3, 0.07, 0.3, 0x2a2d31); W(11, CEIL - 0.54, -15, 1.2, 0.012, 0.22, 0xfff2d8, "glow"); for (const e of [-0.55, 0.55]) W(11 + e, CEIL - 0.24, -15, 0.012, 0.48, 0.012, STEEL, "metal");       // the lamp over the table
+      sideChair(k, 7.0, -16.9, 0.6); bin(6.6, -11.45); clock(13.44, -13.45, -1, 0, 2.5); dome(7.2, -16.6, -2.4);
+      deskCluster(ctx, k, 15.22, -14.3, -Math.PI / 2);
+      if (OK && OK.serverRack && !few) { OK.serverRack(function (x, y, z, w, h, d, col) { W(x, y, z, w, h, d, col); return true; }, 14.7, FLOOR, -16.85, 0, 1, {}); ctx.solid(14.35, -17.4, 15.05, -16.3); }
+      if (CR && !few) CR.shelving(at(15.1, -11.11, 0, -1), 1.1, "evidence", 9);
+      plate(13.44, 2.45, -12.4, 0.9, 0.2, "#0c0f14", "#c8ccd4", ["RECORDING"], -Math.PI / 2);
+    }
+
+    // ------------------------------------------------ THE CELLS' CORRIDOR
+    plate(11.88, 3.67, -5.1, 0.34, 0.2, "#e8e4d4", "#16181b", ["1"], -Math.PI / 2); plate(11.88, 3.67, -9.2, 0.34, 0.2, "#e8e4d4", "#16181b", ["2"], -Math.PI / 2);
+    box(11.55, FLOOR + 0.004, -7.5, 0.06, 0.008, 6.8, 0xd9b23a);
+    { const L = at(11, -4.11, 0, -1); L.box(0, 0.05, 1.15, 0.24, 0.36, 0.1, 0x3a3e46); L.box(-0.05, 0.12, 1.17, 0.06, 0.24, 0.05, DARK); L.box(0.05, 0.105, 1.3, 0.09, 0.12, 0.01, STEEL); plate(11, 1.85, -4.12, 0.7, 0.18, "#0c0f14", "#c8ccd4", ["ONE CALL"], Math.PI); }
+    dome(11, -7.5, 0);
+
+    // ------------------------------------------------ THE BACK: the men's lockers, the armory, the stores
+    lockerBank(k, -0.4, -14.55, Math.PI, few ? 6 : 10); ctx.solid(-2.4, -14.8, 1.6, -14.3); slatBench(k, 0.6, -15.75, Math.PI, 2.4); ctx.solid(-0.6, -16.05, 1.8, -15.45, 0, 0.5);
+    extinguisher(2.35, -19.69, 0, 1); lockerBank(k, 4.35, -14.55, Math.PI, 4); ctx.solid(3.55, -14.8, 5.15, -14.3);
+    if (CR) { if (!few) { CR.shelving(at(-9.6, -19.69, 0, 1), 2.6, "evidence", 21); CR.shelving(at(-13.2, -19.69, 0, 1), 2.6, "evidence", 33); } CR.shelving(at(15.69, -18.65, -1, 0), 1.5, "evidence", 41); }
+    plate(5.88, 2.42, -18.65, 0.9, 0.24, "#8c1f1a", "#fff4e0", ["ARMORY"], -Math.PI / 2);
+    if (LP) { LP.gunRack(at(9.2, -19.69, 0, 1), few ? 1.6 : 3.2, LP.COL); if (!few) LP.gunRack(at(12.9, -19.69, 0, 1), 2.6, LP.COL); }
+    lockerBank(k, 10.6, -17.94, Math.PI, few ? 4 : 8); ctx.solid(9.0, -18.2, 12.2, -17.7);
+    k.frame(0, 0, 0, 0);
   }
   function cageWall(ctx, k, linkPanel, x, z, w, d) {
     const along = w > d, len = Math.max(w || 0, d || 0);
@@ -1163,7 +1510,7 @@
     for (const zz of [dA, dB]) W(x, 1.75, zz, 0.07, 3.44, 0.07, PAL.bars, "metal"); // the door posts
     const door = new THREE.Group();
     door.userData.mover = true;                                                      // it slides (core/staticfreeze.js)
-    const K = CBZ.storeFixtureKit, kd = K ? K.create() : null;
+    const K = CBZ.storeFixtureKit, kd = K ? stationKit() : null;
     if (kd) {
       kd.frame(0, 0, 0, 0);
       for (const e of [-0.5, 0.5]) kd.box(0, 1.7, e, 0.05, 3.24, 0.05, 0x4a525e, "metal");          // stiles
@@ -2050,7 +2397,7 @@
     const path = (cx > 12 && cz > -8.1) ? CELL_OUT.concat([[8.5, -9.5]])
       : cz < -11 ? ((cx < 12.5 && cz < -14.4) ? [[12.95, -15.9], [12.95, -13.4]] : []).concat([[11, -12.2], [11, -9.5], [8.5, -9.5]])
       : cx > 10 ? [[11, -9.5], [8.5, -9.5]] : [[8.5, -9.5]];
-    path.push(LOBBY);
+    path.push([1.4, -2.2], LOBBY);              // round the booking counter
     deckerWalk(path, "stand", null, "I'm out. Get me outta here.");
   }
 
@@ -2289,13 +2636,31 @@
     };
   };
 
-  /* A closer on each leaf: it shuts when nobody has been in the doorway for a moment, whoever opened it. And whoever is led or
-     carried through on somebody else's feet (city/custody.js) has it opened for him. */
+  /* A closer on each leaf of the station (the street doors, the rooms', the rail's gate): it shuts when nobody has been in the
+     doorway for a moment, whoever opened it. Staff walk through, and whoever is led or carried on somebody else's feet
+     (city/custody.js): the door opens before them. */
   let V_front = null, frontT = 0;
+  const NEAR = [];
   function streetDoors(dt) {
-    const U = CBZ.cityUnitDoors; if (!V_front || !U || (frontT += dt) < 0.12) return; const t = frontT; frontT = 0; const o = V.origin, P = CBZ.player;
-    let wide = Math.hypot(P.pos.x - o.x, P.pos.z - o.z - 10) < 1.7 && !P.driving, who = null; for (const L of [CBZ.cityPeds, CBZ.cityCops]) if (L) for (let i = 0; i < L.length; i++) { const p = L[i]; if (!p || p.culled || !p.pos || p.inCar) continue; const x = p.pos.x - o.x, z = p.pos.z - o.z - 10; if (x > -1.3 && x < 1.3 && z > -1.7 && z < 1.7) { wide = true; if (!p.dead && Math.abs(z) < 1.25) who = p; } }
-    for (const d of V_front) { if (d.open) { d._idle = wide ? 0 : (d._idle || 0) + t; if (d._idle > 0.7) { d._idle = 0; U.setOpen(d, false, "body"); } } else if (who && !d.pendingShut) { d._idle = 0; U.setOpen(d, true, "body", who); } }
+    const U = CBZ.cityUnitDoors; if (!V_front || !U || (frontT += dt) < 0.12) return;
+    const t = frontT, o = V.origin, P = CBZ.player; frontT = 0; NEAR.length = 0;
+    if (Math.hypot(P.pos.x - o.x, P.pos.z - o.z + 5) > 45) return;
+    for (const L of [CBZ.cityPeds, CBZ.cityCops]) if (L) for (let i = 0; i < L.length; i++) {
+      const p = L[i]; if (!p || p.culled || !p.pos || p.inCar) continue;
+      const x = p.pos.x - o.x, z = p.pos.z - o.z; if (x > -17 && x < 17 && z > -22 && z < 12) NEAR.push(p);
+    }
+    for (const d of V_front) {
+      const q = d.at, H = q.w / 2 + 0.25; let wide = false, who = null;
+      const by = function (p, dead) {
+        const x = p.pos.x - o.x - q.x, z = p.pos.z - o.z - q.z, u = Math.abs(q.runX ? x : z), n = Math.abs(q.runX ? z : x);
+        if (u > H || n > 1.7) return;
+        wide = true; if (!dead && n < 1.25) who = p;
+      };
+      if (!P.driving) by(P, true);
+      for (const p of NEAR) by(p, p.dead);
+      if (d.open) { d._idle = wide ? 0 : (d._idle || 0) + t; if (d._idle > 0.7) { d._idle = 0; U.setOpen(d, false, "body"); } }
+      else if (who && !d.pendingShut) { d._idle = 0; U.setOpen(d, true, "body", who); }
+    }
   }
   function update(ctx, dt) {
     if (!V || (V._venue && ctx.venue !== V._venue)) return;

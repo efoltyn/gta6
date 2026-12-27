@@ -76,14 +76,19 @@
   // front left open (a control room's racks are on show) with its two
   // mounting rails, and the equipment in it: servers of 1U and 2U with pale
   // drive caddies and status lights, a patch panel with its cables, blanking
-  // plates where a unit was pulled. o.solid draws the side panels solid.
+  // plates where a unit was pulled. o.solid: it stands in the way.
   function serverRack(box, x, y, z, fx, fz, o) {
-    o = o || {};
+    o = o || {}; const W = o.w || 0.6, D = o.d || 1.0, H = o.h || 2.0;
+    return !!stand(box, ["rack", W, D, H, o.seed].join("|"), function (k) {
+      rackParts(function (px, py, pz, w, h, d, c, q) { k.box(px, py, pz, w, h, d, q && q.emissive ? glowOf(c) : c, q && q.emissive ? "glow" : "gloss"); return null; }, 0, 0, 0, 0, 1, o);
+    }, x, y, z, face(fx, fz), o.solid ? [[0, 0, 0, W, H, D]] : null);
+  }
+  function rackParts(box, x, y, z, fx, fz, o) {
     const F = frame(box, x, y, z, fx, fz);
     const W = o.w || 0.6, D = o.d || 1.0, H = o.h || 2.0;
     const hw = W / 2, hd = D / 2;
     const s = o.seed != null ? o.seed : 0.37;
-    const lo = { cast: false }, so = { cast: false, solid: !!o.solid };
+    const lo = { cast: false };
     // plinth and four feet
     for (const a of [-1, 1]) for (const e of [-1, 1]) F.b(a * (hw - 0.05), e * (hd - 0.06), 0, 0.05, 0.03, 0.05, K.rail, lo);
     F.b(0, 0, 0.03, W - 0.02, 0.07, D - 0.04, K.rackSteel, lo);
@@ -93,7 +98,7 @@
     F.b(0, 0, H - 0.04, W, 0.04, D, K.rackSteel, lo);
     F.b(0, -hd + 0.16, H, 0.3, 0.012, 0.12, K.blank, lo);
     // side panels, recessed between the posts, and the rear panel
-    for (const a of [-1, 1]) F.b(a * (hw - 0.012), 0, 0.1, 0.012, H - 0.14, D - 0.08, K.rackSide, so);
+    for (const a of [-1, 1]) F.b(a * (hw - 0.012), 0, 0.1, 0.012, H - 0.14, D - 0.08, K.rackSide, lo);
     F.b(0, -hd + 0.012, 0.1, W - 0.08, H - 0.14, 0.012, K.rackSide, lo);
     // the two front mounting rails, 19 inch apart, a little behind the front
     const railV = hd - 0.09;
@@ -174,9 +179,22 @@
     const THREE = window.THREE;
     for (const m of M) {
       const q = new THREE.Mesh(m.geometry, m.material); q.castShadow = false; q.receiveShadow = m.receiveShadow; q.renderOrder = m.renderOrder;
-      q.position.set(x, y, z); q.rotation.y = yaw || 0; host.add(q);
+      q.position.set(x, y, z); q.rotation.y = yaw || 0; q._piece = true; host.add(q);
     }
     return host;
+  }
+  // the pieces standing in a finished group: three or more alike become one instanced draw, and none of them moves again
+  function gather(group) {
+    const THREE = window.THREE, by = new Map();
+    for (const m of group.children) if (m._piece && !m.isInstancedMesh) { const q = m.geometry.uuid + m.material.uuid; if (by.has(q)) by.get(q).push(m); else by.set(q, [m]); }
+    by.forEach(function (L) {
+      for (const m of L) { m.updateMatrix(); m.matrixAutoUpdate = false; }
+      if (L.length < 3) return;
+      const a = L[0], I = new THREE.InstancedMesh(a.geometry, a.material, L.length); I._piece = true;
+      I.castShadow = false; I.receiveShadow = a.receiveShadow; I.renderOrder = a.renderOrder; I.matrixAutoUpdate = false;
+      for (let i = 0; i < L.length; i++) { I.setMatrixAt(i, L[i].matrix); group.remove(L[i]); }
+      I.computeBoundingSphere(); group.add(I);
+    });
   }
   // the same piece stood straight in a group: no box host and no collider (the caller owns those)
   function put(parent, name, x, y, z, yaw, o) {
@@ -219,6 +237,7 @@
           k.box(u, yb + 0.004, 0.341, 0.032, 0.016, 0.004, 0xf4f4ee, "glow");
           for (let d = 0; d < (few() ? 1 : 2); d++) {
             const zz = 0.28 - d * 0.08;
+            if (few()) { k.cyl(u, h0 + (can ? 0.06 : 0.055), zz, 0.031, 0.031, can ? 0.12 : 0.11, c[0], "gloss", 0, 0, 0, 5); if (!can) k.cyl(u, h0 + 0.14, zz, 0.012, 0.027, 0.06, c[0], "gloss", 0, 0, 0, 5); continue; }
             if (can) { k.cyl(u, h0 + 0.062, zz, 0.031, 0.031, 0.108, c[0], "gloss", 0, 0, 0, sg); k.cyl(u, h0 + 0.12, zz, 0.026, 0.031, 0.008, 0xcfd4d8, "metal", 0, 0, 0, sg); }
             else { k.lathe(u, h0, zz, [[0, 0], [0.03, 0], [0.032, 0.01], [0.032, 0.115], [0.027, 0.137], [0.013, 0.162], [0.012, 0.172]], c[0], "gloss", sg); k.cyl(u, h0 + 0.075, zz, 0.0328, 0.0328, 0.05, c[1], "solid", 0, 0, 0, sg); k.cyl(u, h0 + 0.18, zz, 0.014, 0.014, 0.018, c[1], "solid", 0, 0, 0, 8); }
           }
@@ -1012,7 +1031,7 @@
       for (let i = 0; i < (few() ? 7 : 14); i++) { const a = i * 2.4, r = 0.03 + (i % 4) * 0.012; k.tube([[-0.01, 0.275, (i % 5 - 2) * 0.02], [-0.01 + Math.cos(a) * r, 0.22, Math.sin(a) * r * 1.4], [-0.01 + Math.cos(a) * (r + 0.045), 0.212, Math.sin(a) * (r + 0.05)]], 0.008, i % 3 ? 0xd9d3c2 : 0xc4bda8, "solid", 5, 4); }
     }, x, y, z, face(fx, fz), [[0, 0, 0, 0.4, 0.45, 0.32]]);
   }
-  CBZ.officeKit = { put: put, board: board, watercooler: watercooler, mopbucket: mopbucket, frame: frame, stand: stand, lectern: lectern, scanner: scanner, arch: arch, gate: gate, console: console1,
+  CBZ.officeKit = { put: put, gather: gather, board: board, watercooler: watercooler, mopbucket: mopbucket, frame: frame, stand: stand, lectern: lectern, scanner: scanner, arch: arch, gate: gate, console: console1,
     extinguisher: extinguisher, snake: snake, filing: filing, lockers: lockers, deskwork: deskwork, carton: carton, rackbay: rackbay,
     toilet: toilet, vanity: vanity, stall: stall, pantry: pantry, chiller: chiller, switchgear: switchgear, airhandler: airhandler,
     fumehood: fumehood, microscope: microscope, glassware: glassware, crate: crate, settle: settle,

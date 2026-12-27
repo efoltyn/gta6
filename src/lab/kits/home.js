@@ -6,6 +6,8 @@
      at       the lot's place: every pick in the house is a hash of it, so another `at` is another house
      hour     day | night: night puts the sky out and the rooms' own light up
      plan     shack | cabin ... a hand-drawn plan is the caller's: `ownPlan` as JS (expr)
+     what     house | penthouse (w=52 d=34: city/penthouse.js, its rooms by its own names) | storey (w=8 d=12: the
+              flats of a small block's first floor, rooms flat and flat#1)
 
    cams  kit:<room type>[#n][:corner]   stands in that corner (0..3) of the room at 1.62 m and looks across it
          kit:all is not a cam; probe().data.rooms lists what there is.
@@ -25,16 +27,22 @@ CBZ.lab.kit("home", {
     const root = new THREE.Group(); root.name = "labHome"; W.scene.add(root);
     const list = CBZ.facadeList ? CBZ.facadeList().map(function (f) { return f.id; }) : [];
     if (P.style && !(CBZ.facadeDef && CBZ.facadeDef(P.style))) throw new Error("no facade '" + P.style + "'; known: " + list.join(", "));
+    if (P.what === "penthouse" || P.what === "storey") {
+      const pent = P.what === "penthouse", y = pent ? 6.4 : 3.2, b = CBZ.cityMakeBuilding(root, at[0], at[1], w, d, 3, 0xcfc4b0, 1, { facade: "office", dress: P.style === "brickhouse" ? false : { style: P.style }, stairs: pent ? false : undefined }), rooms = []; let F;
+      if (pent) { const Q = CBZ.cityPenthouse.furnish(b, y); F = { P: function (v, u) { return Q.F.pt(u, v); } }; for (const n in Q.rooms) { const q = Q.rooms[n]; if (q) rooms.push({ type: n, d0: q[2], d1: q[3], t0: q[0], t1: q[1] }); } }
+      else { CBZ.cityFurnishApartment(b, y, 1); F = { P: function (x, z) { return { x: x, z: z }; } }; const s = CBZ.fitoutSiteOf(b).floors[1]; s.info.vacant = false; (b._small && b._small[1] ? b._small[1].units : s.info.units || []).forEach(function (U) { rooms.push({ type: "flat", d0: U.x0, d1: U.x1, t0: U.z0, t1: U.z1 }); }); const q = b._small && b._small[1] && b._small[1].box(b._small[1].hall); if (q) rooms.push({ type: "hall", d0: q.x0, d1: q.x1, t0: q.z0, t1: q.z1 }); }
+      W._home = { b: b, root: root, pick: pent ? 2 : 1, plan: { F: F, floors: [{ y: y, rooms: rooms }] } };
+    }
     const lot = { cx: at[0], cz: at[1], w: w + 10, d: d + 12, wealth: +P.wealth, kind: "home", i: 1, j: 1 };
     if (P.ownPlan) lot.ownPlan = (new Function("CBZ", "return (" + P.ownPlan + ");"))(CBZ);
-    const backDoor = CBZ.cityHouse.backDoor ? CBZ.cityHouse.backDoor(w, d, st, 1, at[0], at[1], null, lot) : null;
-    const b = CBZ.cityMakeBuilding(root, at[0], at[1], w, d, st, 0xcfc4b0, 1, { facade: "office", dress: { style: P.style }, stairs: false, house: true, backDoor: backDoor });
+    const own = W._home, backDoor = own ? null : CBZ.cityHouse.backDoor ? CBZ.cityHouse.backDoor(w, d, st, 1, at[0], at[1], null, lot) : null;
+    const b = own ? own.b : CBZ.cityMakeBuilding(root, at[0], at[1], w, d, st, 0xcfc4b0, 1, { facade: "office", dress: { style: P.style }, stairs: false, house: true, backDoor: backDoor });
     lot.building = b; b.home = { id: "lab", name: "Lab house", price: 1, tier: 3 };
-    const plan = CBZ.cityHouse.furnish(b, lot);
+    const plan = own ? own.plan : CBZ.cityHouse.furnish(b, lot);
     if (!plan) throw new Error("no plan for this shell");
     if (CBZ.cityFlushPools) CBZ.cityFlushPools();
     const t0 = performance.now(), live = [];
-    for (let k = 0; k < plan.floors.length; k++) { const L = CBZ.fitoutBuildNow(b, k); if (L && L.group) L.group.visible = true; live.push(L); }
+    for (let k = 0; k < plan.floors.length; k++) { const L = CBZ.fitoutBuildNow(b, own ? own.pick : k); if (L && L.group) L.group.visible = true; live.push(L); }
     W._home = { b: b, plan: plan, root: root, live: live, ms: Math.round(performance.now() - t0) };
     root.traverse(function (o) { o.updateMatrixWorld(true); });
     /* The game's own daylight (core/lights.js KEY.day, core/gfx.js exposure), round this house: the stage's is paler, and its
@@ -50,12 +58,13 @@ CBZ.lab.kit("home", {
     if (!night) { const f = new THREE.DirectionalLight(0x8a7f68, 0.34); f.position.set(at[0] - 30, -34, at[1] - 22); f.target.position.set(at[0], 6, at[1]); W.scene.add(f, f.target); f.target.updateMatrixWorld(true); }
     CBZ.nightAmount = night ? 1 : 0;
     if (CBZ.player && CBZ.player.pos) CBZ.player.pos.set(at[0], plan.floors[0].y, at[1]);      // (the fit-out frees a house nobody is near)
+    if (CBZ.camera) { CBZ.camera.position.set(at[0], plan.floors[0].y + 1.6, at[1]); CBZ.camera.updateMatrixWorld(true); }      // (and loose chairs are not drawn 65 m from the eye: the stage's stands at the origin)
     W.scene.background = new THREE.Color(night ? 0x0b0f1a : 0xb9cfe2);
     if (CBZ.renderer) CBZ.renderer.toneMappingExposure = 1.16 * (night ? 0.7 : 0.94);
   },
   frame: function (W) { return [W._home.root]; },
   cam: function (W, spec) {
-    const m = /^([a-z]+)(?:#(\d+))?(?::(\d))?$/.exec(spec), H = W._home, P = H.plan, F = P.F; if (!m) return null;
+    const m = /^([a-zA-Z]+)(?:#(\d+))?(?::(\d))?$/.exec(spec), H = W._home, P = H.plan, F = P.F; if (!m) return null;
     const hits = [];
     P.floors.forEach(function (fl, k) { fl.rooms.forEach(function (r) { if (r.type === m[1]) hits.push({ r: r, fl: fl, k: k }); }); });
     const q = hits[+m[2] || 0]; if (!q) return null;

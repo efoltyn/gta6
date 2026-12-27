@@ -83,6 +83,8 @@
     const st = pl(sw), mo = pl(b.stairPlan && b.stairPlan.mouth);
     let lf = null;
     for (const r of (b.shaftRects || [])) if (r !== sw) { lf = pl(r); break; }
+    // a lift whose place is chosen but which is not built yet (it often goes up after the rooms) is in nobody's list but its own
+    if (!lf && CBZ.cityLiftRect) lf = pl(CBZ.cityLiftRect(b));
     const s = hand || (st && (st.u0 + st.u1) < 0 ? -1 : 1);
     const flip = function (q) { return q ? { a0: min(s * q.u0, s * q.u1), a1: max(s * q.u0, s * q.u1), v0: q.v0, v1: q.v1 } : null; };
     return {
@@ -105,10 +107,11 @@
      build is the fit-out. UPPER is the same for the storeys over a ground plan
      (city/civic_upper.js): { ok(b, kind, k, n, Q) -> bool, build(P, Q, B) }. */
   const EXTRA = Object.create(null), UPPER = Object.create(null);
+  const keyOf = function (b, kind) { return Math.round((b.ox || 0) * 4) + "|" + Math.round((b.oz || 0) * 4) + "|" + kind; };
   function planOf(b, kind) {
     const type = TYPE[kind] || (EXTRA[kind] ? "extra" : null);
     if (!type || !b) return null;
-    const key = Math.round((b.ox || 0) * 4) + "|" + Math.round((b.oz || 0) * 4) + "|" + kind;
+    const key = keyOf(b, kind);
     if (PLANS.has(key)) return PLANS.get(key);
     let P = null;
     try { P = makePlan(b, kind, type); } catch (e) { P = null; if (window.console) console.warn("[civic rooms] plan", kind, e); }
@@ -135,7 +138,7 @@
   const SHELLS = new Map();
   function upperShell(b, kind) {
     if (!b) return null;
-    const key = Math.round((b.ox || 0) * 4) + "|" + Math.round((b.oz || 0) * 4) + "|" + kind;
+    const key = keyOf(b, kind);
     if (SHELLS.has(key)) return SHELLS.get(key);
     let P = null;
     try { const F = frame(b); P = F ? shellOf(F, kind, "upper") : null; } catch (e) { P = null; }
@@ -196,6 +199,37 @@
     return P;
   }
   CBZ.civicRoomPlan = function (b, kind) { return planOf(b, kind); };
+  /* THE LIFT, THEN THE ROOMS ROUND IT. A lift that goes up after the rooms are
+     drawn stands in one of them, so its place is asked for first: against a
+     side wall, `at` metres in from the door (the end of an upper corridor),
+     the wall opposite the stair's before the stair's own. A place this kind's
+     rooms cannot be drawn round, on the ground floor or on any of the n
+     storeys, is given up for the next one. Returns the ground plan. */
+  const LIFT_V = [11.5, 10.7, 12.3, 9.9, 13.1, 9.1, 13.9, 8.4];
+  CBZ.civicRoomPlanLift = function (b, kind, n, at) {
+    const ground = !!(TYPE[kind] || EXTRA[kind]), F = (ground || UPPER[kind]) && n >= 2 && CBZ.cityLiftPick && frame(b);
+    if (!F || F.lift) return planOf(b, kind);
+    const ud = b.group.userData, key = keyOf(b, kind);
+    const forget = function () { delete ud.liftPick; PLANS.delete(key); SHELLS.delete(key); };
+    const ask = function (e, v) {
+      forget();
+      const x = F.X(e * F.Ti, v), z = F.Z(e * F.Ti, v), want = F.along ? { side: z < 0 ? 0 : 1, lat: x } : { side: x < 0 ? 2 : 3, lat: z };
+      const got = CBZ.cityLiftPick(b, want);
+      return !!(got && got.f) && Math.abs(got.lat - want.lat) < 0.7 && (F.along ? got.f.nz * z : got.f.nx * x) > 0;
+    };
+    let fair = null;                                            // a place the ground floor takes and a storey over it does not
+    for (const e of [-1, 1]) for (const v of at ? [at].concat(LIFT_V) : LIFT_V) {
+      if (!ask(e, v)) continue;
+      const Q = ground ? planOf(b, kind) : upperShell(b, kind);
+      if (!Q) continue;
+      let all = true;
+      if (UPPER[kind]) for (let k = 1; k < n && all; k++) all = !!CBZ.civicRoomUpper(b, kind, k, n);
+      if (all) return ground ? Q : null;
+      fair = fair || [e, v];
+    }
+    if (fair) ask(fair[0], fair[1]); else forget();
+    return planOf(b, kind);
+  };
   /* WHAT STANDS AT WORLD BUILD: the flags, and they are the game's own
      (city/flags.js staff flags: the stand, the pole, the cloth in its folds,
      the right design for the nation or the city). Everything else is the
@@ -333,12 +367,22 @@
             return B.loft && B.loft(list.map(function (q) { return { c: pt(q[1], q[2], q[0]), a: vec(A, q[3]), b: vec(D, q[4]) }; }), (o && o.seg) || (CBZ.deviceClass === "phone" ? 7 : 12), col, o);
           },
           tv: function (r, f, o) { return P.tv(L.a(r, f), L.v(r, f), fa, fv, o); },
+          // a piece of the office kit (city/office_kit.js) standing here, its front toward (dr, df): out of the frame's own unless told
+          piece: function (name, r, f, o, y, dr, df) { const n = df == null ? 1 : df, m = dr || 0; return !!B.kit && B.kit(name, F.X(L.a(r, f), L.v(r, f)), fy + (y || 0), F.Z(L.a(r, f), L.v(r, f)), P.yaw(m * ra + n * fa, m * rv + n * fv), o); },
           at: function (r, f, dr, df) { return P.at(L.a(r, f), L.v(r, f), dr * ra + df * fa, dr * rv + df * fv); },
         };
         return L;
       },
     };
     return P;
+  }
+  /* A frame for a piece that backs onto a partition. The fit-out's finishes are pulled toward the eye, and by most where
+     they are seen edge on, so a cabinet's sides were drawn as lines through the wall behind it. "set" is not pulled. */
+  function backed(L) {
+    if (L._backed) return L._backed;
+    const S = Object.create(L), on = function (name, at) { S[name] = function () { const q = Array.prototype.slice.call(arguments); q[at] = Object.assign({ mat: "set" }, q[at] || {}); return L[name].apply(L, q); }; };
+    on("box", 7); on("rot", 8); on("cyl", 6); on("hcylR", 6); on("hcylF", 6); on("beam", 9);
+    S._backed = S; return (L._backed = S);
   }
   // floor + ceiling + a grid of lay-in lights over one room
   function finish(P, a0, v0, a1, v1, mat, tint, o) {
@@ -511,6 +555,7 @@
      with a steel top, a sink with a lever tap, wall cupboards over it, and
      what stands on it (a sharps bin, glove boxes, a jar). */
   function casework(L, len, o) {
+    L = backed(L);
     o = o || {};
     L.box(0, 0.3, 0.1, len, 0.8, 0.56, o.col || 0xdfe4e6); L.box(0, 0.31, 0, len - 0.04, 0.1, 0.5, 0x2a2d31);
     L.box(0, 0.31, 0.9, len + 0.02, 0.035, 0.62, C.steel);                         // worktop
@@ -538,6 +583,7 @@
   /* STEEL SHELVING with stock on it (back at f = 0). kind "med": cartons and
      bottles; "file": archive boxes; "mail": trays of letters and parcels. */
   function shelving(L, len, kind, seed) {
+    L = backed(L);
     const D = 0.45, Hh = 2.0, n = 5;
     for (const sr of [-1, 1]) for (const sf of [0.02, D - 0.02]) L.box(sr * (len / 2 - 0.02), sf, 0, 0.04, Hh, 0.04, 0x6a6e76);
     for (let i = 0; i < n; i++) L.box(0, D / 2, 0.12 + i * 0.45, len, 0.03, D, 0x9aa0a6);
@@ -567,6 +613,7 @@
   }
   // a four-drawer filing cabinet (back at f = 0)
   function fileCab(L, r) {
+    L = backed(L);
     L.box(r, 0.25, 0.03, 0.46, 1.3, 0.5, 0x7b828a); L.box(r, 0.25, 0, 0.42, 0.03, 0.46, 0x1c1e22);
     for (let i = 0; i < 4; i++) { L.box(r, 0.506, 0.08 + i * 0.315, 0.42, 0.29, 0.012, 0x8b9299); L.box(r, 0.52, 0.27 + i * 0.315, 0.16, 0.02, 0.02, C.chrome); L.box(r, 0.514, 0.19 + i * 0.315, 0.1, 0.05, 0.004, C.paper); }
   }
@@ -665,6 +712,7 @@
   }
   // a wall clock: a rim, a face, two hands (flat on the wall whose inner face is at f = 0)
   function wallClock(L, r, y) {
+    L = backed(L);
     L.hcylF(r, 0.02, y, 0.04, 0.36, 0x2a2d31, { seg: 16 }); L.hcylF(r, 0.043, y, 0.006, 0.31, 0xf4f2ea, { seg: 16 });
     if (L.P && L.P.hang) L.P.hang(L.a(r, 0), L.v(r, 0), L.fa, L.fv, y, { r: 0.155, d1: 0.052, d2: 0.056, lh: 0.085, lm: 0.125, wh: 0.014, wm: 0.01, th: 0.003, col: 0x1c1d20, face: 0.048 });
   }
@@ -1275,13 +1323,15 @@
      cloth, the odd one leaning into a gap, a set of one binding now and then. `fine` false: no gilt, thicker volumes. */
   const CLOTHS = [0x6b1f24, 0x1f3a2a, 0x1b2a44, 0x4a2e22, 0x8a6a2a, 0x2a2d33, 0xa89a7c, 0x7a3a2a, 0x3a5a6a, 0x5a5a3a, 0xc8bea4, 0x40284a];
   function volumes(L, r0, r1, y, f, clear, rnd, fine, law) {
-    const few = CBZ.deviceClass === "phone", N = law ? 5 : CLOTHS.length, P = L.P, row = [];
+    const few = CBZ.deviceClass === "phone", N = law ? 5 : CLOTHS.length, P = L.P, row = [], PB = CBZ.fitoutRooms && CBZ.fitoutRooms.printedBooks, mid = (r0 + r1) / 2;
+    // (a phone's, and the boards out of the eye's level, are printed: city/fitout_rooms.js)
+    if (PB && (few || y < 0.6 || y > 1.6) && PB(r1 - r0, y, clear, Math.floor(rnd() * 97), function (x, ym, w, h, uv) { L.sheet(mid + x, f, ym, w, h, "spines", uv); })) return;
     // (only the faces somebody can see: the spine, the top below eye height, a side where the next one is shorter)
     const side = function (r, g) { const x = P.X(L.a(r, g), L.v(r, g)) - P.X(L.a(0, 0), L.v(0, 0)), z = P.Z(L.a(r, g), L.v(r, g)) - P.Z(L.a(0, 0), L.v(0, 0)); return Math.abs(x) > 0.5 ? (x > 0 ? 1 : 2) : z > 0 ? 16 : 32; };
     const FR = side(0, 1), RT = side(1, 0), LT = side(-1, 0), TOP = y < 1.5 ? 4 : 0;
     let u = r0, set = 0, col = 0, w = 0, hh = 0;
     while (u < r1 - 0.03) {
-      if (set-- <= 0) { set = rnd() < (law ? 0.8 : 0.22) ? 3 + (rnd() * 6 | 0) : 0; col = CLOTHS[rnd() * N | 0]; w = (few ? 0.06 : fine ? 0.022 : 0.034) + rnd() * (few ? 0.05 : law ? 0.03 : 0.028); hh = min(clear - 0.02, (law ? 0.24 : 0.19) + rnd() * 0.09); }
+      if (set-- <= 0) { set = rnd() < (law ? 0.8 : 0.22) ? 3 + (rnd() * 6 | 0) : 0; col = CLOTHS[rnd() * N | 0]; w = (few ? 0.06 : fine ? 0.022 : 0.04) + rnd() * (few ? 0.05 : law ? 0.03 : 0.034); hh = min(clear - 0.02, (law ? 0.24 : 0.19) + rnd() * 0.09); }
       if (u + w > r1) break;
       if (!few && rnd() < 0.035 && u + w + 0.09 < r1) {                                                       // one leaning on the last
         const a = 0.2, c = u + 0.02 + (w * Math.cos(a) + hh * Math.sin(a)) / 2; L.beam(c + hh * Math.sin(a) / 2, f - 0.085, y + 0.006, c - hh * Math.sin(a) / 2, f - 0.085, y + hh * Math.cos(a), w, 0.16, col);
@@ -1296,6 +1346,7 @@
     }
   }
   function bookcase(L, len, seed) {
+    L = backed(L);
     const Hh = 2.1, D = 0.34;
     L.box(0, D / 2, 0, len, 0.1, D, C.walnut); L.box(0, D / 2, Hh - 0.06, len + 0.06, 0.06, D + 0.04, C.walnut);
     for (const sr of [-1, 1]) L.box(sr * (len / 2 - 0.02), D / 2, 0.1, 0.04, Hh - 0.16, D, C.walnut);
@@ -1665,7 +1716,7 @@
     kit: {
       standFlags: standFlags,
       T: T, C: C, frame: frame, Pl: Pl, finish: finish, shade: shade, column: column, spans: spans, liftLobby: liftLobby,
-      castor: castor, casework: casework, shelving: shelving, fileCab: fileCab, serviceDesk: serviceDesk, seatRow: seatRow,
+      backed: backed, castor: castor, casework: casework, shelving: shelving, fileCab: fileCab, serviceDesk: serviceDesk, seatRow: seatRow,
       queuePost: queuePost, queueLine: queueLine, screening: screening, wallClock: wallClock, writingDesk: writingDesk, bin: bin,
       doubleDoors: doubleDoors, pew: pew, balustrade: balustrade, highChair: highChair, judgeBench: judgeBench, seal: seal,
       juryBox: juryBox, witnessStand: witnessStand, counselTable: counselTable, bookcase: bookcase, volumes: volumes, counterWall: counterWall,

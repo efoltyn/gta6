@@ -40,6 +40,7 @@
         H.row("l", k, Object.assign({ per: 3 }, g)); H.row("r", k, Object.assign({ per: 3 }, g));
       }
       H.tint(spec.door || 0x23382c);
+      H.doorcase({ kind: grand ? "aedicule" : "plain", col: white, side: true, fan: grand && FH > 3.4 ? 0.5 : 0, transom: grand && FH > 3.4 ? 0 : 0.3, w: 0.2, pw: 0.36, ent: 0.3, lamps: true, ped: grand ? "flat" : null });
       H.paint(function (S) {
         H.wall(-0.25, plate - 0.02, lay, wallC, { rev: white });
         H.ring(-0.25, P.base(0.62, 0.09), "ashlar", EK.shade(white, 0.86));
@@ -67,7 +68,6 @@
           if (rs > 1.25) { const oy = plate + rs * 0.36, R = Math.min(0.42, rs * 0.2); S.sash(-R, R, oy - R, oy + R, dep - 0.34, { arch: R, nx: 2, ny: 2, sill: false, frame: white, room: false, deep: 0.03 }); S.rake(EK.arc(0, oy, R, Math.PI, -Math.PI, 16).slice(0, -1), dep - 0.4, P.archi(0.12, 0.09), "plain", white, { closed: true }); }
           for (const s of D > 9 ? [-1, 1] : [1]) S.chimney(s * W * 0.22, -D * (0.5 + s * 0.22), plate, plate + rs + 0.9, 0.95, 0.62, "brick", 0xa05a44, { cap: white, pots: 2 });
         }
-        H.doorcase({ kind: grand ? "aedicule" : "plain", col: white, side: true, fan: grand && FH > 3.4 ? 0.5 : 0, transom: grand && FH > 3.4 ? 0 : 0.3, w: 0.2, pw: 0.36, ent: 0.3, lamps: true, ped: grand ? "flat" : null });
         if (grand) H.on("f", function () { S.railing([[-1.7, SK], [-1.7, SK + 0.8], [1.7, SK + 0.8], [1.7, SK]], FH + 0.06, 0.95, 0x24272a, { scroll: true }); S.box(-1.8, 1.8, FH - 0.08, FH + 0.06, 0, SK + 0.9, "plain", white, "k"); for (const x of [-1.5, -0.5, 0.5, 1.5]) S.console(x, FH - 0.08, 0.07, 0.4, 0.75, white); });
       });
     },

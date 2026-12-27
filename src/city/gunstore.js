@@ -549,8 +549,8 @@
     /* THE SAME MESH FOR WHO STANDS TWENTY METRES OFF: corners that lie in one cell (a few centimetres) come to one place, and what
        has no width left is not drawn. A garment's cloth goes from thousands of triangles to a hundred or two. In steps; null
        where it would save little. */
-    function* coarse(mesh, cell) {
-      const g = mesh.geometry, A = g.attributes, I = g.index && g.index.array, P = A.position && A.position.array; if (!I || !P || !A.normal || !A.color || I.length < 3000) return null;
+    function* coarse(mesh, cell, least) {
+      const g = mesh.geometry, A = g.attributes, I = g.index && g.index.array, P = A.position && A.position.array; if (!I || !P || !A.normal || !A.color || I.length < (least || 1000) * 3) return null;
       const N = A.normal.array, C = A.color.array, nv = P.length / 3, nk = N instanceof Int8Array ? 1 : 127, ck = C instanceof Uint8Array ? 1 : 255, id = new Int32Array(nv), cells = new Map(), corners = new Map();
       const mid = [], pos = [], nor = [], col = [];
       for (let v = 0; v < nv; v++) {

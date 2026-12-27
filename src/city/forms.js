@@ -24,6 +24,30 @@
   if (!CBZ || CBZ.forms) return;
   const PHONE = CBZ.deviceClass === "phone", LOW = PHONE || !!CBZ.isMobileDevice;
   const SEG = PHONE ? 8 : LOW ? 10 : 14;
+  // what an eye two metres off cannot tell, in metres: a ring, a side or a bend that moves an outline by less is not made
+  const SEEN = PHONE ? 0.01 : LOW ? 0.005 : 0.003;
+  // the sides a round thing of that radius needs
+  function around(want, r, tol) { return Math.max(PHONE ? 5 : 6, Math.min(want, r > tol ? Math.ceil(3.1416 / Math.acos(1 - Math.min(0.9, tol / r))) : 3)); }
+  /* only the points of a line of vectors that bend it by more than tol (its ends always). far(p, a, b): how far p lies off a..b */
+  function spare(L, far, tol) {
+    if (L.length < 3) return L;
+    const keep = new Uint8Array(L.length), Q = [[0, L.length - 1]]; keep[0] = keep[L.length - 1] = 1;
+    while (Q.length) {
+      const q = Q.pop(); let at = -1, w = tol;
+      for (let i = q[0] + 1; i < q[1]; i++) { const e = far(L[i], L[q[0]], L[q[1]]); if (e > w) { w = e; at = i; } }
+      if (at > 0) { keep[at] = 1; Q.push([q[0], at], [at, q[1]]); }
+    }
+    return L.filter(function (v, i) { return keep[i]; });
+  }
+  // a ring off the cone between two others: its width, its place, its squareness, its shade
+  function ringOff(R, A, B) {
+    const a = A[3] || 0, b = B[3] || 0, r = R[3] || 0, dy = B[0] - A[0], dw = (B[1] - A[1]) / 2, dd = (B[2] - A[2]) / 2, L = dy * dy + dw * dw + dd * dd || 1e-9;
+    const t = Math.max(0, Math.min(1, ((R[0] - A[0]) * dy + (R[1] - A[1]) / 2 * dw + (R[2] - A[2]) / 2 * dd) / L)), mix = function (p, q) { return p + (q - p) * t; };
+    const h = Math.max(R[1], R[2]) / 2, k = function (q) { return Math.pow(0.7071, 2 / (q.e || 2)); };
+    return Math.max(Math.hypot(R[0] - mix(A[0], B[0]), (R[1] - mix(A[1], B[1])) / 2), Math.hypot(R[0] - mix(A[0], B[0]), (R[2] - mix(A[2], B[2])) / 2),
+      Math.abs((r.x || 0) - mix(a.x || 0, b.x || 0)), Math.abs((r.z || 0) - mix(a.z || 0, b.z || 0)),
+      r.e || a.e || b.e ? Math.abs(k(r) - mix(k(a), k(b))) * h : 0, Math.abs((r.rr || 0) - mix(a.rr || 0, b.rr || 0)) * 0.3, Math.abs((r.ao == null ? 1 : r.ao) - mix(a.ao == null ? 1 : a.ao, b.ao == null ? 1 : b.ao)) * 0.02);
+  }
   const CACHE = new Map();
   const mm = function (v) { return Math.round(v * 1000); };
 
@@ -61,10 +85,18 @@
     const had = key && CACHE.get(key); if (had) return had;
     if (typeof rings === "function") rings = rings();
     o = o || {};
-    const n = Math.max(3, o.seg || SEG), E0 = o.e || 2, turn = o.turn || 0;
-    const pos = [], nor = [], idx = [], ao = [];
+    const E0 = o.e || 2, turn = o.turn || 0, tol = o.fine ? SEEN / 3 : SEEN;
+    let n = Math.max(3, o.seg || SEG), big = 0, sq = E0; for (const R of rings) { big = Math.max(big, R[1], R[2]); if (R[3] && (R[3].e || R[3].rr != null)) sq = Math.max(sq, R[3].rr != null ? 9 : R[3].e); }
+    if (sq < 3) n = around(n, big / 2, tol);
+    const pos = [], nor = [], idx = [], ao = [], per = n >> 2;
+    // (rr: a rectangle with its corners turned at that radius, n / 4 points to a corner; else a power of an ellipse)
     const pt = function (R, a) {
-      const q = R[3] || 0, e = 2 / (q.e || E0), c = Math.cos(a), s = Math.sin(a);
+      const q = R[3] || 0;
+      if (q.rr != null) {
+        const i = Math.round((a - turn) / 6.283185 * n), k = ((i % n) + n) % n, C = (Math.floor(k / per) + (per > 1 ? k % per / (per - 1) : 0.5)) * 1.5708, r = Math.min(q.rr, R[1] / 2, R[2] / 2), m = (Math.floor(k / per) + 0.5) * 1.5708, d = (a - turn - i / n * 6.283185) * Math.max(R[1], R[2]) / 2;
+        return [Math.sign(Math.cos(m)) * (R[1] / 2 - r) + Math.cos(C) * r - Math.sin(C) * d, R[0], Math.sign(Math.sin(m)) * (R[2] / 2 - r) + Math.sin(C) * r + Math.cos(C) * d];
+      }
+      const e = 2 / (q.e || E0), c = Math.cos(a), s = Math.sin(a);
       return [(q.x || 0) + R[1] / 2 * Math.sign(c) * Math.pow(Math.abs(c), e), R[0], (q.z || 0) + R[2] / 2 * Math.sign(s) * Math.pow(Math.abs(s), e)];
     };
     const secs = []; let cur = [];
@@ -73,8 +105,9 @@
       if (R[3] && R[3].sharp && i > 0 && i < rings.length - 1) { secs.push(cur); cur = [R]; }
     });
     secs.push(cur);
-    for (const S of secs) {
-      if (S.length < 2) continue;
+    for (const S0 of secs) {
+      if (S0.length < 2) continue;
+      const S = spare(S0, ringOff, tol);
       const base = pos.length / 3, m = S.length;
       for (let i = 0; i < m; i++) {
         const R = S[i], tip = R[1] < 1e-5 && R[2] < 1e-5;
@@ -107,7 +140,12 @@
     const had = key && CACHE.get(key); if (had) return had;
     if (typeof P === "function") P = P();
     o = o || {};
-    const n = o.seg || (LOW ? 5 : 8), m = P.length, pos = [], nor = [], idx = [];
+    const rad = P.reduce(function (a, p) { return Math.max(a, p[3] || r); }, 0), n = Math.max(rad < 0.008 && LOW ? 3 : LOW ? 4 : rad < 0.005 ? 4 : 5, Math.min(o.seg || (LOW ? 5 : 8), around(o.seg || 12, rad, SEEN)));
+    P = spare(P, function (p, a, b) {
+      const x = b[0] - a[0], y = b[1] - a[1], z = b[2] - a[2], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * x + (p[1] - a[1]) * y + (p[2] - a[2]) * z) / (x * x + y * y + z * z || 1e-9)));
+      return Math.max(Math.hypot(p[0] - a[0] - x * t, p[1] - a[1] - y * t, p[2] - a[2] - z * t), Math.abs((p[3] || r) - (a[3] || r) - ((b[3] || r) - (a[3] || r)) * t));
+    }, LOW ? 0.005 : 0.0018);
+    const m = P.length, pos = [], nor = [], idx = [];
     let ex = 0, ey = 0, ez = 0;
     for (let i = 0; i < m; i++) {
       const a = P[Math.max(0, i - 1)], b = P[Math.min(m - 1, i + 1)];
@@ -170,14 +208,14 @@
      toward the side o.side (-1 | 1) */
   function pleat(w, h, d, o) {
     o = o || {};
-    const n = Math.max(3, Math.round(o.folds || w / 0.085)), k = "pl" + [mm(w), mm(h), mm(d), n, o.tie || 0, o.side || 0, o.v || 0].join("|"), per = 4, rows = o.tie ? (LOW ? 5 : 7) : LOW ? 1 : 2, T = o.tie || 0, side = o.side || 1, v0 = o.v || 0;
-    return sheet(k, n * per, rows, function (u, v) {
-      const y = h * v, t = v, ph = u * n * 6.283185 + Math.sin(u * 17 + v0) * 0.5;
+    const n = Math.max(3, Math.round(Math.min(o.folds || 1e9, w / (LOW ? (w > 1.5 ? 0.2 : 0.12) : 0.085)))), k = "pl" + [mm(w), mm(h), mm(d), n, o.tie || 0, o.side || 0, o.v || 0].join("|"), per = LOW ? 2 : 4, T = o.tie || 0, V = !T ? [0, 1] : LOW ? [0, T, 1] : [0, T * 0.6, T, T + (1 - T) * 0.35, 1], side = o.side || 1, v0 = o.v || 0;
+    return sheet(k, n * per, V.length - 1, function (u, v0_, i, j) {
+      const t = V[j], y = h * t, ph = LOW ? (i + 0.5) * 3.14159 : u * n * 6.283185 + Math.sin(u * 17 + v0) * 0.5;      // (few points: one on each fold's top, one in each valley)
       const flare = 0.55 + 0.45 * (1 - t), wave = Math.sin(ph);
       let x = (u - 0.5) * w * (o.tie ? 1 : 0.94 + 0.06 * (1 - t)), amp = d / 2 * flare;
       if (T) { const q = Math.max(0, 1 - Math.abs(t - T) / (t > T ? 1 - T : T * 0.8)), s = q * q * (3 - 2 * q) * 0.72; x += (side * w / 2 - x) * s; amp *= 1 - s * 0.35; }
       return [x, y - h / 2, wave * amp, 0.76 + 0.24 * (0.5 + 0.5 * wave)];
-    }, { two: o.two !== false });
+    }, { two: LOW ? o.two === true : o.two !== false });      // (on a small screen its back, to the window, is not made)
   }
 
   // ---- SHAPES: forms that fill the box they are asked for ------------------------
@@ -229,13 +267,14 @@
     taper: [[0, 0.52], [0.02, 0.58], [1, 1]],
     bun: [[0, 0.5], [0.12, 0.78], [0.45, 1], [0.78, 0.82], [0.85, 0.6], [1, 0.62]],
     // a stair's baluster, between its square ends
-    balus: [[0, 0.55], [0.03, 0.8], [0.06, 0.55], [0.1, 0.62], [0.22, 1], [0.34, 0.8], [0.5, 0.42], [0.56, 0.38], [0.6, 0.66], [0.63, 0.4], [0.8, 0.55], [0.94, 0.42], [0.97, 0.75], [1, 0.55]],
+    balus: [[0, 0.52], [0.06, 0.54], [0.21, 1], [0.37, 0.72], [0.55, 0.38], [0.6, 0.7], [0.65, 0.42], [0.93, 0.48], [1, 0.72]],
     // a vase, an urn, a ginger-jar lamp, a bottle, a glass, a bowl, a candle stick, a finial, a mug, a bell shade
     vase: [[0, 0.42, 1], [0.03, 0.5], [0.3, 0.86], [0.52, 1], [0.72, 0.82], [0.86, 0.42], [0.92, 0.4], [1, 0.56, 1], [0.97, 0.4], [0.7, 0.3], [0.7, 0]],
     jar: [[0, 0.5, 1], [0.05, 0.6], [0.35, 0.92], [0.6, 1], [0.82, 0.78], [0.92, 0.4], [1, 0.36]],
     bottle: [[0, 0.92, 1], [0.02, 1], [0.58, 1], [0.7, 0.78], [0.78, 0.4], [0.94, 0.34], [0.95, 0.42], [1, 0.42, 1], [1, 0]],
     bowl: [[0, 0.4, 1], [0.08, 0.42], [0.2, 0.6], [0.55, 0.86], [1, 1, 1], [0.92, 0.93], [0.5, 0.72], [0.25, 0.4], [0.2, 0]],
-    plate: [[0, 0.5, 1], [0.25, 0.6], [1, 1, 1], [0.85, 0.96], [0.4, 0.62], [0.35, 0]],
+    plate: [[0, 0.52, 1], [1, 1, 1], [0.8, 0.95], [0.35, 0.62], [0.35, 0]],
+    dish: [[0, 0.55, 1], [1, 1, 1], [0.45, 0]],
     stick: [[0, 1], [0.06, 0.96], [0.1, 0.5], [0.16, 0.28], [0.4, 0.34], [0.5, 0.5], [0.58, 0.28], [0.86, 0.26], [0.9, 0.6], [1, 0.62, 1], [1, 0]],
     finial: [[0, 0.4], [0.18, 0.55], [0.25, 0.4], [0.5, 1], [0.75, 0.8], [0.92, 0.3], [1, 0]],
     mug: [[0, 0.86, 1], [0.04, 0.95], [0.9, 1], [1, 1, 1], [0.98, 0.88], [0.2, 0.84], [0.18, 0]],
@@ -255,8 +294,9 @@
     dome: [[0, 0], [0.18, 0.55], [0.45, 0.85], [0.8, 0.98], [1, 1]],
     col: [[0, 1, 1], [0.03, 1, 1], [0.03, 0.9], [0.055, 0.94], [0.075, 0.82], [0.1, 0.78], [0.5, 0.77], [0.9, 0.68], [0.92, 0.76], [0.94, 0.72], [0.965, 0.9, 1], [0.965, 1, 1], [1, 1]],
   };
+  const EDGE = PHONE ? 0.0119 : LOW ? 0.0079 : 0.0048;
   // no more sides on a round thing than its size can show
-  function sides(want, dia) { return Math.max(5, Math.min(want || (dia < 0.06 ? 7 : SEG), Math.round(7 + dia * 34))); }
+  function sides(want, dia) { return around(want || (dia < 0.06 ? 7 : SEG), dia / 2, SEEN); }
   const PUFF = [[[-1, 0], [-0.6, 0.76], [0.1, 1], [0.7, 0.72], [1, 0]], [[-1, 0], [-0.8, 0.62], [-0.3, 0.95], [0, 1], [0.3, 0.95], [0.8, 0.62], [1, 0]], [[-1, 0], [-0.93, 0.42], [-0.72, 0.7], [-0.4, 0.9], [-0.14, 0.985], [0, 1], [0.14, 0.985], [0.4, 0.9], [0.72, 0.7], [0.93, 0.42], [1, 0]]];
   function shape(s, w, h, d) {
     if (!s || !(w > 0 && h > 0 && d > 0)) return null;
@@ -266,36 +306,34 @@
       // which way it is thin: a seat lies, a back stands
       const ax = h <= w && h <= d ? "y" : d <= w ? "z" : "x", T = ax === "y" ? h : ax === "z" ? d : w;
       // (loft's own x and z on that axis)
-      const A = ax === "y" ? w : ax === "z" ? h : d, Z = ax === "y" ? d : ax === "z" ? w : h, big = Math.max(A, Z), puff = big < 0.1 ? 0 : LOW || big < 0.34 ? 1 : 2, sg = s.pillow ? [8, 12, 20][puff] : LOW || big < 0.45 ? 12 : 16;
+      const A = ax === "y" ? w : ax === "z" ? h : d, Z = ax === "y" ? d : ax === "z" ? w : h, big = Math.max(A, Z), sg = LOW || big < 0.45 ? 8 : 12;
       const key = (s.pillow ? "pw" : "so" + mm(s.soft) + "c" + mm(s.crown == null ? -1 : s.crown)) + ax + at;
       return CACHE.get(key) || loft(key, function () {
         if (s.pillow) {
-          const L = PUFF[puff];
-          return L.map(function (q) { return [q[0] * T / 2, A * q[1], Z * q[1], { e: 3.2 + 2.6 * q[1], ao: ax === "y" && q[0] < 0 ? 0.72 : 1 }]; });
+          return PUFF[big < 0.1 ? 0 : LOW || big < 0.34 ? 1 : 2].map(function (q) { return [q[0] * T / 2, A * q[1], Z * q[1], { e: 3.2 + 2.6 * q[1], ao: ax === "y" && q[0] < 0 ? 0.72 : 1 }]; });
         }
         const c = s.crown == null ? T * 0.22 : Math.min(s.crown, T * 0.45), lo = ax === "y" ? c * 0.3 : c,        // (what lies has hardly any belly under it)
-          b = Math.min(s.soft, (T - lo - c) / 2, A * 0.45, Z * 0.45), k = LOW || big < 0.45 ? 2 : 3, R = [];
-        const ring = function (y, inset, shade) { R.push([y, Math.max(0, A - 2 * inset), Math.max(0, Z - 2 * inset), { e: 7, ao: shade }]); };
+          b = Math.min(s.soft, (T - lo - c) / 2, A * 0.45, Z * 0.45), k = 3, R = [], rc = Math.min(b * 1.15 + 0.012, A * 0.3, Z * 0.3);
+        const ring = function (y, inset, shade) { R.push([y, Math.max(0, A - 2 * inset), Math.max(0, Z - 2 * inset), { rr: Math.max(0.004, rc - inset), ao: shade }]); };
         ring(-T / 2, Math.max(A, Z), 0.6);
         const half = Math.min(A, Z) / 2, inn = b + (half - b) * 0.42;      // (inside the rounding, however small the piece)
-        ring(-T / 2 + lo * 0.35, inn, 0.6);
         for (let i = 0; i <= k; i++) { const a = i / k * 1.5708; ring(-T / 2 + lo + b - b * Math.cos(a), b - b * Math.sin(a), 0.62 + 0.2 * i / k); }
         for (let i = 0; i <= k; i++) { const a = i / k * 1.5708; ring(T / 2 - c - b + b * Math.sin(a), b - b * Math.cos(a), 0.9 + 0.1 * i / k); }
         ring(T / 2 - c * 0.35, inn, 1);
         ring(T / 2, Math.max(A, Z), 1);
         return R;
-      }, { axis: ax, seg: sg, turn: 3.14159 / sg });
+      }, s.pillow ? { axis: ax, seg: LOW || big < 0.34 ? 8 : 12, turn: LOW || big < 0.34 ? 0.3927 : 0.2618 } : { axis: ax, seg: sg });
     }
     if (s.lathe) {
-      const n = s.fine ? s.seg : sides(s.seg, Math.max(w, d)), key = "la" + s.lathe + n + at, P = LATHE[s.lathe];
-      return CACHE.get(key) || (P ? loft(key, P.map(function (q) { return [q[0] * h - h / 2, w * q[1], d * q[1], q[2] ? SH : null]; }), { seg: n }) : null);
+      const n = s.fine ? s.seg : sides(s.seg, Math.max(w, d)), key = "la" + s.lathe + n + (s.fine ? "f" : "") + at, P = LATHE[s.lathe];
+      return CACHE.get(key) || (P ? loft(key, P.map(function (q) { return [q[0] * h - h / 2, w * q[1], d * q[1], q[2] ? SH : null]; }), { seg: n, fine: s.fine }) : null);
     }
     if (s.cyl != null) {
       const t = Math.max(0.05, Math.min(1.8, +s.cyl)), n = sides(s.seg, Math.max(w, d)), key = "cy" + mm(t) + "s" + n + at, a = t >= 1 ? 1 : t, b = t >= 1 ? 1 / t : 1;
       return CACHE.get(key) || loft(key, [[-h / 2, 0, 0], [-h / 2, w * b, d * b, SH], [h / 2, w * a, d * a, SH], [h / 2, 0, 0]], { seg: n });
     }
-    const e = +s.round > 0.0025 ? +s.round : 0, key = "rb" + mm(e) + at, had = CACHE.get(key); if (had) return had;      // (an edge finer than that is not seen)
-    const q = roundBox(w, h, d, e); return seal(key, q[0], q[1], q[2], null);
+    const e = +s.round > EDGE ? +s.round : 0, key = "rb" + mm(e) + at, had = CACHE.get(key); if (had) return had;      // (an edge finer than that is not seen: a plain box)
+    const q = roundBox(w, h, d, e), G = seal(key, q[0], q[1], q[2], null); G.full = e * 0.7; return G;
   }
 
   // a form a quarter, a half or three quarters turned (for a host that cannot turn a mesh)
@@ -322,12 +360,12 @@
   /* A PLANK BOWED across its width (a chair's top rail, a headboard): w x h x t,
      its middle `sag` behind its ends */
   function plank(w, h, t, sag) {
-    const n = LOW ? 4 : 6;
+    const n = LOW ? 2 : 4;
     return loft("bow" + [mm(w), mm(h), mm(t), mm(sag)].join("|"), function () {
       const R = [[-w / 2, 0, 0, { x: 0 }]];
       for (let i = 0; i <= n; i++) { const u = i / n * 2 - 1; R.push([u * w / 2, t, h, { x: -sag * (1 - u * u), sharp: i === 0 || i === n }]); }
       R.push([w / 2, 0, 0, { x: 0 }]); return R;
-    }, { axis: "x", e: 6, seg: 8, turn: 0.3927 });
+    }, { axis: "x", e: 6, seg: LOW ? 4 : 8, turn: LOW ? 0.7854 : 0.3927 });
   }
   /* A CLOTH OVER A BED or a table: hw its half width, from z1 (the head) to z0
      (the foot), falling `side` over the sides and `foot` over the end; y = 0 is
@@ -335,9 +373,9 @@
   function drape(hw, z0, z1, side, foot, v, over) {
     const key = "dr" + [mm(hw), mm(z0), mm(z1), mm(side), mm(foot), v || 0, over ? mm(over.z1) + "_" + mm(over.lift) : 0].join("|"), had = CACHE.get(key); if (had) return had;
     const lift = over ? over.lift : 0, back = over ? over.z1 - z1 : 0, fs = over ? over.side : side;
-    const mid = LOW ? [-0.5, 0, 0.5] : [-0.66, -0.33, 0, 0.33, 0.66], S = [], V = [], len = z1 - z0;
+    const mid = LOW ? [0] : [-0.5, 0, 0.5], S = [], V = [], len = z1 - z0;
     for (const q of [side, side * 0.55, 0.035]) S.push(-hw - q); S.push(-hw + 0.05); for (const q of mid) S.push(q * hw); S.push(hw - 0.05); for (const q of [0.035, side * 0.55, side]) S.push(hw + q);
-    const nv = LOW || over ? 5 : 10; for (let i = 0; i <= nv; i++) V.push(i / nv * (len - (foot ? 0.05 : 0))); if (foot) V.push(len + 0.035, len + foot * 0.55, len + foot);
+    const nv = LOW ? 3 : over ? 4 : 7; for (let i = 0; i <= nv; i++) V.push(i / nv * (len - (foot ? 0.05 : 0))); if (foot) V.push(len + 0.035, len + foot * 0.55, len + foot);
     const seed = (v || 0) * 1.7;
     return sheet(key, S.length - 1, V.length - 1, function (u0, v0, i, j) {
       const s = S[i], t = V[j], sg = s < 0 ? -1 : 1, os = Math.max(0, Math.abs(s) - hw), of = Math.max(0, t - len), o = Math.max(os, of);
@@ -359,19 +397,25 @@
     const pos = [], nor = [], idx = [], ao = [], col = [];
     const face = function (P, n, a) { const b = pos.length / 3; for (const p of P) { pos.push(p[0], p[1], p[2]); nor.push(n[0], n[1], n[2]); ao.push(a); } idx.push(b, b + 1, b + 2, b, b + 2, b + 3); };
     const paint = function (c, k) { for (let i = 0; i < 4; i++) col.push(((c >> 16) & 255) / 255 * k, ((c >> 8) & 255) / 255 * k, (c & 255) / 255 * k); };
+    const row = [];
     let x = -L / 2, set = kind ? CLOTHS[Math.floor(r() * 6)] : 0, left = 0;
     while (x < L / 2 - 0.02) {
       if (!kind && r() < 0.05) { x += 0.05 + r() * 0.09; continue; }
       if (left <= 0) { left = 2 + Math.floor(r() * 5); if (kind || r() < 0.35) set = CLOTHS[Math.floor(r() * CLOTHS.length)]; else set = 0; }
       left--;
-      const w = Math.min(L / 2 - x, 0.018 + r() * (kind ? 0.012 : 0.034)), h = hmax * (kind ? 0.86 : 0.66 + r() * 0.3), d = deep * (0.78 + r() * 0.2), c = set || CLOTHS[Math.floor(r() * CLOTHS.length)], z = deep / 2 - 0.01 - r() * 0.018, zb = z - d, X = x + w - 0.0015;
+      const w = Math.min(L / 2 - x, (LOW ? 0.026 : 0.018) + r() * (kind ? 0.012 : 0.034)), h = hmax * (kind ? 0.86 : 0.66 + r() * 0.3), d = deep * (0.78 + r() * 0.2), c = set || CLOTHS[Math.floor(r() * CLOTHS.length)], z = deep / 2 - 0.01 - r() * 0.018;
+      row.push({ x: x, X: x + w - 0.0015, h: h, z: z, zb: z - d, c: c, band: r() < 0.5 ? 0.7 + r() * 0.12 : 0, gilt: r() < 0.6 }); x += w;
+    }
+    // (a side is made where it stands out over its neighbour, or by a gap)
+    const bare = function (q, n, gap) { return !n || gap > 0.006 || q.h - n.h > 0.012 || !LOW && q.z - n.z > 0.006; };
+    row.forEach(function (q, i) {
+      const x = q.x, X = q.X, z = q.z, zb = q.zb, h = q.h, c = q.c, p = row[i - 1], n = row[i + 1];
       face([[x, 0, z], [X, 0, z], [X, h, z], [x, h, z]], [0, 0, 1], 1); paint(c, 1);
       face([[x, h, z], [X, h, z], [X, h, zb], [x, h, zb]], [0, 1, 0], 1); paint(0xe9e2d0, 0.9);
-      face([[X, 0, z], [X, 0, zb], [X, h, zb], [X, h, z]], [1, 0, 0], 0.8); paint(c, 0.8);
-      face([[x, 0, zb], [x, 0, z], [x, h, z], [x, h, zb]], [-1, 0, 0], 0.8); paint(c, 0.8);
-      if (r() < 0.5) { const y = h * (0.7 + r() * 0.12); face([[x, y, z + 0.001], [X, y, z + 0.001], [X, y + 0.012, z + 0.001], [x, y + 0.012, z + 0.001]], [0, 0, 1], 1); paint(r() < 0.6 ? 0xc9a34a : 0xe9e2d0, 1); }
-      x += w;
-    }
+      if (bare(q, n, n ? n.x - X : 1)) { face([[X, 0, z], [X, 0, zb], [X, h, zb], [X, h, z]], [1, 0, 0], 0.8); paint(c, 0.8); }
+      if (bare(q, p, p ? x - p.X : 1)) { face([[x, 0, zb], [x, 0, z], [x, h, z], [x, h, zb]], [-1, 0, 0], 0.8); paint(c, 0.8); }
+      if (q.band && !LOW) { const y = h * q.band; face([[x, y, z + 0.001], [X, y, z + 0.001], [X, y + 0.012, z + 0.001], [x, y + 0.012, z + 0.001]], [0, 0, 1], 1); paint(q.gilt ? 0xc9a34a : 0xe9e2d0, 1); }
+    });
     const G = seal(key, pos, nor, idx, ao); G.col = new Float32Array(col); return G;
   }
   // the other hand of a form (its left for its right)
@@ -459,6 +503,9 @@
       }
     }
     for (let i = 0; i < G.idx.length; i++) bk.idx.push(base + G.idx[i]);
+    if (G.full != null && bk.full && Math.min(X, Y, Z) > 0.007 && Math.abs(sy * cy) < 0.001) {      // (a square body: what lies on it or stands in it need not be drawn, city/fitout.js seenOnly)
+      const t = Math.abs(sy) > 0.5, a = (t ? Z : X) / 2 - G.full, b = (t ? X : Z) / 2 - G.full; bk.full.push(x - a, x + a, y - Y / 2, y + Y / 2, z - b, z + b);
+    }
   }
 
   /* A MOULDING run along a wall: its section `prof` as [off the wall, up]
@@ -466,7 +513,8 @@
      the side (nx, nz). In lengths of `step`, so the light can fall along it. */
   function moulding(bk, prof, A, B, nx, nz, y, c, sc, step) {
     const dx = B[0] - A[0], dz = B[1] - A[1], L = Math.hypot(dx, dz); if (L < 0.01) return;
-    const n = Math.max(1, Math.ceil(L / (step || 1.2))), flip = dx * nz - dz * nx < 0;
+    prof = prof._few || (prof._few = spare(prof, function (p, a, b) { const x = b[0] - a[0], y = b[1] - a[1]; return Math.abs((p[0] - a[0]) * y - (p[1] - a[1]) * x) / (Math.hypot(x, y) || 1); }, SEEN * 1.3));
+    const n = Math.max(1, Math.ceil(L / ((step || 1.2) * (LOW ? 2 : 1.6)))), flip = dx * nz - dz * nx < 0;
     let run = 0;
     for (let k = 0; k + 1 < prof.length; k++) {
       const p = prof[k], q = prof[k + 1], du = q[0] - p[0], dv = q[1] - p[1], l = Math.hypot(du, dv); if (l < 1e-6) continue;

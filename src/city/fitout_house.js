@@ -495,7 +495,7 @@
       if (N.panel) {                                     // sunk panels between the skirting and the rail (or boards on edge)
         let S = [[a + 0.05, c - 0.05]]; for (const q of holes) if (q.y0 < h) { const M = []; for (const s of S) { if (q.a1 + q.pad < s[0] || q.a0 - q.pad > s[1]) { M.push(s); continue; } if (q.a0 - q.pad - 0.03 > s[0]) M.push([s[0], q.a0 - q.pad - 0.03]); if (q.a1 + q.pad + 0.03 < s[1]) M.push([q.a1 + q.pad + 0.03, s[1]]); } S = M; }
         const y = side, pf = axis === "x" ? FP.pen(B, 0, f0, y > 0 ? 0 : Math.PI, { m: y > 0 ? 1 : -1 }) : FP.pen(B, f0, 0, y > 0 ? Math.PI / 2 : -Math.PI / 2, { m: y > 0 ? -1 : 1 });
-        for (const s of S) { const L = s[1] - s[0]; if (L < 0.22) continue; const n = Math.max(1, Math.round(L / (N.panel === "board" ? 0.42 : 0.72))), w = L / n, y0p = 0.2, hp = N.h - 0.05 - y0p; for (let i = 0; i < n; i++) pf.form(FK.panel(w - (N.panel === "board" ? 0.006 : 0.05), hp, 0.014, { rail: N.panel === "board" ? 0.045 : 0.04, deep: 0.01, bev: N.panel === "board" ? 0.004 : 0.016, raise: N.panel !== "board" && CL === 2 }), s[0] + w * (i + 0.5), y0p + hp / 2, 0.0125, tc, { mat: tm }); }
+        for (const s of S) { const L = s[1] - s[0]; if (L < 0.22) continue; const n = Math.max(1, Math.round(L / (N.panel === "board" ? 0.42 : 0.72))), w = L / n, y0p = 0.2, hp = N.h - 0.05 - y0p; for (let i = 0; i < n; i++) pf.form(FK.panel(w - (N.panel === "board" ? 0.006 : 0.05), hp, 0.014, { rail: N.panel === "board" ? 0.045 : 0.04, deep: 0.01, bev: N.panel === "board" ? 0.004 : 0.016, raise: N.panel !== "board" && CL === 2 && !CBZ.forms.low }), s[0] + w * (i + 0.5), y0p + hp / 2, 0.0125, tc, { mat: tm }); }
       }
       if (!N.tile) FP.run(B, T.skirt, axis, f0, a, c, side, fy, tc, tm, foot);
       if (T.crown && !(CBZ.deviceClass === "phone" && CL < 2)) FP.run(B, T.crown, axis, f0, a, c, side, ceil - 0.01, 0xf6f2e8, "paint", holes.filter(function (q) { return q.y1 > ceil - 0.15; }).map(function (q) { return [q.a0, q.a1]; }));
@@ -1684,11 +1684,11 @@
       // a turned newel under a cap and a ball (a square one with a flat cap in a poor house); y from the floor
       const newel = function (d, y, h) {
         const Y = y - fy; if (CL === 0) { sp(d, Y + h / 2, inner, 0.09, h, 0.09, PNT, FREE); sp.put({ round: 0.008 }, d, Y + h + 0.012, inner, 0.12, 0.028, 0.12, OAK, FG); return; }
-        sp.put({ round: 0.005 }, d, Y + 0.16, inner, 0.105, 0.32, 0.105, CL === 2 ? OAK : PNT, CL === 2 ? FG : FREE); sp.put({ lathe: "post", seg: CBZ.forms.low ? 10 : 18, fine: true }, d, Y + 0.32 + (h - 0.54) / 2, inner, 0.1, h - 0.54, 0.1, CL === 2 ? OAK : PNT, CL === 2 ? FG : FREE);
-        sp.put({ round: 0.005 }, d, Y + h - 0.11, inner, 0.105, 0.22, 0.105, CL === 2 ? OAK : PNT, CL === 2 ? FG : FREE); sp.put({ round: 0.01 }, d, Y + h + 0.012, inner, 0.135, 0.026, 0.135, OAK, FG); sp.put({ lathe: "acorn", seg: CBZ.forms.low ? 12 : 20, fine: true }, d, Y + h + 0.083, inner, 0.096, 0.118, 0.096, OAK, FG);
+        sp.put({ round: 0.005 }, d, Y + 0.16, inner, 0.105, 0.32, 0.105, CL === 2 ? OAK : PNT, CL === 2 ? FG : FREE); sp.put({ lathe: "post", seg: CBZ.forms.low ? 8 : 14 }, d, Y + 0.32 + (h - 0.54) / 2, inner, 0.1, h - 0.54, 0.1, CL === 2 ? OAK : PNT, CL === 2 ? FG : FREE);
+        sp.put({ round: 0.005 }, d, Y + h - 0.11, inner, 0.105, 0.22, 0.105, CL === 2 ? OAK : PNT, CL === 2 ? FG : FREE); sp.put({ round: 0.01 }, d, Y + h + 0.012, inner, 0.135, 0.026, 0.135, OAK, FG); sp.put({ lathe: "acorn", seg: CBZ.forms.low ? 8 : 14 }, d, Y + h + 0.083, inner, 0.096, 0.118, 0.096, OAK, FG);
       };
       // one baluster, foot on y
-      const balus = function (d, y, t, h) { const Y = y - fy; if (CL === 0) sp(d, Y + h / 2, t, 0.026, h, 0.026, PNT, FREE); else sp.put({ lathe: "balus", seg: CBZ.forms.low ? 5 : 8 }, d, Y + h / 2, t, CL === 2 ? 0.052 : 0.044, h, CL === 2 ? 0.052 : 0.044, PNT, FREE); };
+      const balus = function (d, y, t, h) { const Y = y - fy; if (CL === 0) sp(d, Y + h / 2, t, 0.026, h, 0.026, PNT, FREE); else sp.put({ lathe: "balus", seg: CBZ.forms.low ? 5 : 6 }, d, Y + h / 2, t, CL === 2 ? 0.052 : 0.044, h, CL === 2 ? 0.052 : 0.044, PNT, FREE); };
       // a handrail through points [d, y, t], round and in the hand
       const hand = function (L) { const G = CBZ.forms.tube(null, L.map(function (q) { return [q[0], q[1] - fy, q[2]]; }), 0.031, { seg: CBZ.forms.low ? 6 : 9 }); sp.form(G, 0, 0, 0, OAK, FG); };
       for (const ft of S.flights) {

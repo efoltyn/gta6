@@ -52,7 +52,7 @@
       0.040, parker, { bevel: 0.003, holes: [[[0.126, -0.040], [0.120, -0.088], [0.034, -0.088], [0.018, -0.046]]] }), "part_guard");
     // the blade hangs in the rear half of the bow, as on the real gun (it was
     // 1 cm further forward, past the reach of a hand on the wrist)
-    box(g, 0.010, 0.044, 0.010, mat.black, 0, -0.058, -0.054, -0.25);
+    K.pull(g, "870.trigger", 0.061, -0.060, -0.036, 0.011, mat.black, 0.0012);
 
     // BARREL over the MAGAZINE TUBE; cap + barrel lug tie them together
     K.tube(g, 0.021, 0.022, 0.760, 14, steel, 0, BORE, -0.725);
@@ -93,8 +93,8 @@
     g.add(pump);
     K.prof(pump, "870.pump", [[-0.135, 0.064], [0.135, 0.064], [0.142, 0.040], [0.142, 0.000], [0.128, -0.014],
       [-0.128, -0.014], [-0.142, 0.000], [-0.142, 0.040]], 0.066, wood, { bevel: 0.009 });
-    box(pump, 0.078, 0.006, 0.250, mat.black, 0, 0.018, 0);              // grip grooves
-    box(pump, 0.078, 0.006, 0.250, mat.black, 0, 0.040, 0);
+    if (K.fine) K.prof(pump, "870.pumpCheck", [[-0.112, 0.048], [0.112, 0.048], [0.122, 0.036], [0.122, 0.014], [0.112, 0.002], [-0.112, 0.002], [-0.122, 0.014], [-0.122, 0.036]], 0.0674, K.fin("walnutCheck"), { bevel: 0.0006 });
+    else for (const y of [0.018, 0.040]) box(pump, 0.0676, 0.006, 0.250, mat.black, 0, y, 0);              // grip grooves
     box(pump, 0.054, 0.010, 0.230, parker, 0, TUBE, 0.235);              // action bars
 
     // SIDE SADDLE on the left of the receiver (where the real ones go, and
@@ -102,7 +102,9 @@
     box(g, 0.006, 0.090, 0.150, parker, -0.036, 0.050, -0.120);
     const shell = mat.redShell;
     for (let i = 0; i < 4; i++) K.tag(cyl(g, 0.016, 0.086, shell, -0.052, 0.060, -0.068 - i * 0.035), "part_shell");
-    box(g, 0.034, 0.018, 0.140, mat.brass, -0.052, 0.012, -0.120);
+    if (K.fine) for (let i = 0; i < 4; i++) {                              // each its own brass, a rim at the foot
+      K.lathe(g, "870.head", [[0, -0.0015], [0.0186, -0.0015], [0.0186, 0.0015], [0.0168, 0.0025], [0.0168, 0.0200], [0.0160, 0.0205]], 12, mat.brass, -0.052, 0.0050, -0.068 - i * 0.035, { axis: "y" });
+    } else box(g, 0.034, 0.018, 0.140, mat.brass, -0.052, 0.012, -0.120);
 
     // straight WALNUT stock with a wrist, rubber recoil pad. The comb drops
     // away from the rib line (about 4 cm at the comb, 6 at the heel) the way
@@ -110,11 +112,20 @@
     // (It used to run 1.5 cm under the rib, so an eye on the rib sat with
     // the comb's edges inside the camera's near plane.)
     K.prof(g, "870.stock", [
-      [-0.046, 0.104], [-0.092, 0.068], [-0.442, 0.030], [-0.442, -0.150], [-0.392, -0.150],
+      [-0.044, 0.084], [-0.092, 0.068], [-0.442, 0.030], [-0.442, -0.150], [-0.392, -0.150],
       [-0.190, -0.074], [-0.110, -0.056], [-0.066, -0.040], [-0.046, -0.030],
     ], 0.062, wood, { bevel: 0.012 });
     K.prof(g, "870.pad", [[-0.440, 0.034], [-0.470, 0.034], [-0.470, -0.156], [-0.440, -0.154]], 0.070, K.fin("rubber"), { bevel: 0.004 });
 
+    if (K.fine) {
+      // cut checkering on the wrist, the plate the shells ride on screwed down, sling studs, a white line under the pad
+      K.prof(g, "870.wrist", [[-0.098, 0.052], [-0.176, 0.036], [-0.196, 0.004], [-0.190, -0.044], [-0.116, -0.040], [-0.092, 0.000]], 0.0632, K.fin("walnutCheck"), { bevel: 0.0006 });
+      K.prof(g, "870.liner", [[-0.4375, 0.0335], [-0.4405, 0.0335], [-0.4405, -0.1535], [-0.4375, -0.1535]], 0.0640, K.fin("whiteDot"), { bevel: 0 });
+      K.lathe(g, "870.stud", [[0.0045, -0.012], [0.0045, 0], [0.0070, 0.001], [0.0070, 0.006], [0, 0.006]], 10, parker, 0, -0.1440, 0.3400, { axis: "y" });
+      K.heads(g, "870", [[0.026, 0.088, 0.0048, 0.0335, 0.6], [0.300, 0.088, 0.0048, 0.0335, 2.2]], K.fin("edge"));
+      K.prof(g, "870.capKnurl", K.ribs(0.0272, 0.0254, 16), 0.020, parker, { axis: "z", bevel: 0, y: TUBE, z: -0.922 });
+      K.lathe(g, "870.collar", [[0.0222, 1.040], [0.0240, 1.044], [0.0240, 1.098], [0.0215, 1.1015], [0.0170, 1.1015]], 16, steel, 0, BORE, 0);
+    }
     // the firing hand around the wrist, the web low on it and the THUMB
     // LAID FORWARD DOWN THE RIGHT FLANK (thumbAim): down the sights the whole
     // hand is under and behind the eye, out of the picture. (It rode 3 cm
