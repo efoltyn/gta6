@@ -49,9 +49,13 @@
   #plot.on{opacity:.94}
   #cash{position:fixed;z-index:30;right:calc(16px + env(safe-area-inset-right,0px));top:calc(14px + env(safe-area-inset-top,0px));font-size:19px;font-weight:800;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px rgba(0,0,0,.6);opacity:0;transition:opacity .4s;pointer-events:none}
   #cash.on{opacity:1}
-  #body{position:fixed;z-index:42;left:50%;bottom:calc(74px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:none}
-  #body button{-webkit-appearance:none;appearance:none;border:0;border-radius:999px;padding:11px 20px;background:rgba(238,243,239,.92);color:#0a1614;font:700 15px/1 inherit;font-family:inherit;display:flex;gap:9px;align-items:center}
-  #body kbd{font:800 12px/1 inherit;font-family:inherit;padding:4px 7px;border-radius:5px;background:#0a1614;color:#eef3ef}
+  #use,#body{position:fixed;z-index:42;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:none}
+  #body{bottom:calc(78px + env(safe-area-inset-bottom,0px))}
+  .touch #body{bottom:calc(88px + env(safe-area-inset-bottom,0px))}
+  .touch #use button,.touch #body button{padding:18px 24px;font-size:16px;touch-action:none}
+  #body button{background:rgba(16,22,24,.72)!important;color:#eef3ef!important}
+  #use button,#body button{white-space:nowrap;-webkit-appearance:none;appearance:none;border:0;border-radius:999px;padding:11px 20px;background:rgba(238,243,239,.92);color:#0a1614;font:700 15px/1 inherit;font-family:inherit;display:flex;gap:9px;align-items:center}
+  #use kbd,#body kbd{font:800 12px/1 inherit;font-family:inherit;padding:4px 7px;border-radius:5px;background:#0a1614;color:#eef3ef}
   #speech{position:fixed;inset:0;pointer-events:none;z-index:27;overflow:hidden}
   #speech .say{position:absolute;left:0;top:0;transform-origin:50% 100%;max-width:min(46vw,300px);width:max-content;font-family:Fredoka,"Arial Rounded MT Bold","Trebuchet MS",system-ui,sans-serif;font-size:clamp(14px,1.9vh,19px);font-weight:600;line-height:1.12;letter-spacing:.005em;text-align:center;color:#fffdf6;opacity:var(--a,1);text-shadow:0 0 3px rgba(8,12,16,.95),0 0 7px rgba(8,12,16,.7)}
 </style>
@@ -61,6 +65,7 @@
 <canvas id="plot" width="320" height="200"></canvas>
 <div id="cash"></div>
 <div id="body"><button type="button"><span></span></button></div>
+<div id="use"><button type="button"><span></span></button></div>
 <div id="gate" class="load"><h1>Dead<br>Water</h1><div class="r" id="go"><div id="bar"><i></i></div></div></div>
 <script>window.CBZ = Object.assign(window.CBZ || {}, { ASSET_ROOT: "../" });</script>
 <script src="../src/core/stage.js?v=r41h"></script>

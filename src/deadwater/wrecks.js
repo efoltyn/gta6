@@ -197,7 +197,7 @@ DW.def(function () {
     w.P.desk(2.2, D, -10.0, 0); w.P.chair(2.2, D, -11.2, 0.3, true); w.P.shelf(4.45, D, -10.4, -1.57, 1.8); w.P.mug(2.5, D + 0.79, -9.9, 0); w.P.coat(1.4, D, -8.76, Math.PI);
     w.box(1.15, 1.3, 0.08, 3.3, D + 0.68, -12.86, 0x3a4440); w.box(0.08, 1.3, 0.9, 2.74, D + 0.68, -12.42, 0x3a4440); w.box(0.08, 1.3, 0.9, 3.86, D + 0.68, -12.42, 0x3a4440); w.box(1.2, 0.08, 0.95, 3.3, D + 1.36, -12.42, 0x3a4440);
     w.gate({ id: "safe", kind: "cut", x: 3.3, y: D + 0.68, z: -11.93, nx: 0, ny: 0, nz: 1, w: 0.62, h: 0.7, need: 24, plate: { w: 1.06, h: 1.24, hex: 0x46524c, dial: true } });
-    w.load({ id: "aur3", thing: "gold", val: 2600, x: 3.3, y: D + 0.08, z: -12.4, ry: 0, gate: "safe", drag: [0, 0, 1.3], gold: true, roomy: true });
+    w.load({ id: "aur3", thing: "gold", val: 2600, x: 3.3, y: D + 0.08, z: -12.4, ry: 1.5708, gate: "safe", drag: [0, 0, 1.3], gold: true, roomy: true });
     w.load({ id: "aur1", thing: "silver", val: 620, x: -4.2, y: D + 0.08, z: 27.2, ry: 0.3, hand: true });
     // foredeck, mast, the bell on it, ventilators, winches, boats half gone from their falls
     w.box(2.4, 0.7, 2.4, -2.0, D + 0.3, 40.8, 0x6f5a40); for (const s of [-1, 1]) { w.P.winch(s * 2.0, D, 33.4, 0, 1.2); w.m.cyl([s * 3.4, D, 31.6], [s * 3.4, D + 1.7, 31.6], 0.26, 0.26, 10, 0xb8b09a); w.m.cyl([s * 3.4, D + 1.6, 31.5], [s * 3.4, D + 2.0, 32.1], 0.3, 0.46, 10, 0xb8b09a, false); }
