@@ -333,6 +333,7 @@
         }
       }
     } else st.hasTgt = false;
+    if (rig.glance) { st.hasTgt = false; st.idleYaw = rig.glance > 0 ? 0.42 : -0.42; st.idlePitch = 0; st.nextPick = now; }      // (in a fight, his eyes off the man for a second: systems/melee.js lookRound)
     let wantYaw = st.hasTgt ? 0 : (M.look ? st.idleYaw : 0), wantPitch = st.hasTgt ? 0 : (M.look ? st.idlePitch : 0), wantVerge = 0.012;
     const near = rig.faceNodes.near;
     if (st.hasTgt && near.matrixWorld) {
@@ -385,6 +386,7 @@
       if (st.ticOn && tic === "mutter") { st.murmur += dt * 13; open = 0.002 + 0.015 * Math.max(0, Math.sin(st.murmur) * Math.cos(st.murmur * 0.37 + 0.6)); shape = "n"; }      // (to nobody)
     }
     if (mood === "angry" && (rig.punchT > 0 || rig.kickT > 0)) { shape = "snarl"; open = Math.max(open, 0.006); }
+    if (rig.tauntT > 0 && !speaking) { shape = "snarl"; open = Math.max(open, 0.004 + 0.032 * Math.max(0, Math.sin(now * 0.017 + (rig.phase || 0)) * Math.cos(now * 0.0047))); }      // (what a man shouts with his hands out)
     st.open = damp(st.open, open, speaking ? 45 : 12, dt);
     st.browY = damp(st.browY, M.browY + (speaking ? 0.002 * Math.sin(now * 0.004) + (part && part.kind === "ask" ? 0.008 : 0) : 0), 8, dt);
 
