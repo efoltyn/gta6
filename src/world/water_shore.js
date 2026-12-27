@@ -714,6 +714,63 @@
     lumps(h, N, 97, 0.004, 4);
     return (treadTex = reliefTex(h, N, px, 1.0, 0.12, "sand-tread"));
   };
+  /* What lies where the sand is thin. STONES (2 m): pebbles and cobbles half
+     sunk in the ground, RG their slopes, B the sky a spot sees, A 0 for the
+     ground between them and 0.35..1 for a stone, by its shade. CRUST (5 m):
+     ground that dried out and cracked into plates a metre across, RG the slopes
+     of the ridges pushed up along the joints, B how near a joint, A the plate's
+     own tone. */
+  let stoneTex = null, crustTex = null;
+  CBZ.sandStones = function () {
+    if (stoneTex) return stoneTex;
+    const N = CBZ.deviceClass === "phone" ? 256 : 512, M = N - 1, px = 2 / N, h = new Float32Array(N * N), who = new Uint8Array(N * N);
+    let seed = 0;
+    const rnd = function () { return hash3(++seed, 23, 61); };
+    lumps(h, N, 7, 0.012, 11); lumps(h, N, 31, 0.006, 12); lumps(h, N, 90, 0.004, 13);
+    for (let k = 0; k < 1500; k++) {
+      const R = (0.006 + 0.050 * Math.pow(rnd(), 5)) / px, cx = rnd() * N, cy = rnd() * N, a = rnd() * TAU, c = Math.cos(a), s = Math.sin(a), flat = 0.62 + 0.3 * rnd();
+      const p1 = rnd() * TAU, p2 = rnd() * TAU, p3 = rnd() * TAU, tx = (rnd() - 0.5) * 0.7, ty = (rnd() - 0.5) * 0.7, tone = 90 + Math.floor(165 * rnd()), B = Math.ceil(R * 1.5), rise = R * px * (0.45 + 0.35 * rnd()), lie = h[(Math.floor(cy) & M) * N + (Math.floor(cx) & M)] - rise * 0.25;
+      for (let v = -B; v <= B; v++) for (let u = -B; u <= B; u++) {
+        const p = (u * c + v * s) / R, q = (-u * s + v * c) / (R * flat), r = Math.sqrt(p * p + q * q);
+        if (r > 1.5) continue;
+        // broken stone: an outline with corners, a top that is a few flat faces
+        const t = Math.atan2(q, p), e = r / (1 + 0.13 * Math.sin(2 * t + p1) + 0.10 * Math.sin(3 * t + p2) + 0.06 * Math.sin(5 * t + p3));
+        if (e >= 1) continue;
+        const y = lie + rise * Math.min(1, (1 - e) * 3.2) * (0.86 + tx * p * 0.5 + ty * q * 0.5), i = ((Math.round(cy) + v) & M) * N + ((Math.round(cx) + u) & M);
+        if (y > h[i]) { h[i] = y; who[i] = tone; }
+      }
+    }
+    stoneTex = reliefTex(h, N, px, 1.2, 0.03, "sand-stones");
+    const D = stoneTex.image.data;
+    for (let i = 0; i < N * N; i++) D[i * 4 + 3] = who[i];
+    return stoneTex;
+  };
+  CBZ.sandCrust = function () {
+    if (crustTex) return crustTex;
+    const N = CBZ.deviceClass === "phone" ? 256 : 512, px = 5 / N, h = new Float32Array(N * N), bx = new Float32Array(N * N), by = new Float32Array(N * N), joint = new Float32Array(N * N), tone = new Uint8Array(N * N);
+    lumps(bx, N, 11, 0.55, 21); lumps(by, N, 11, 0.55, 22); lumps(bx, N, 37, 0.22, 23); lumps(by, N, 37, 0.22, 24);
+    lumps(h, N, 9, 0.010, 25); lumps(h, N, 60, 0.006, 26); lumps(h, N, 140, 0.004, 27);
+    // how far a spot is from the joint between its plate and the next, `per` plates across the tile
+    function plates(per, salt, put) {
+      const X = new Float32Array(per * per), Y = new Float32Array(per * per);
+      for (let i = 0; i < per * per; i++) { X[i] = 0.12 + 0.76 * hash3(i, salt, 51); Y[i] = 0.12 + 0.76 * hash3(i, salt, 52); }
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+        const i = y * N + x, gx = x / N * per + bx[i] * per / 5, gy = y / N * per + by[i] * per / 5, cx = Math.floor(gx), cy = Math.floor(gy);
+        let d1 = 9, d2 = 9, id = 0;
+        for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) {
+          const j = ((cy + v + per * 2) % per) * per + (cx + u + per * 2) % per, ex = cx + u + X[j] - gx, ey = cy + v + Y[j] - gy, d = Math.sqrt(ex * ex + ey * ey);
+          if (d < d1) { d2 = d1; d1 = d; id = j; } else if (d < d2) d2 = d;
+        }
+        put(i, (d2 - d1) * 0.5 / per * 5, id);
+      }
+    }
+    plates(5, 1, function (i, e, id) { joint[i] = Math.exp(-(e / 0.030) * (e / 0.030)); h[i] += 0.022 * joint[i] + 0.010 * Math.exp(-e / 0.11); tone[i] = 60 + Math.floor(195 * hash3(id, 3, 53)); });
+    plates(19, 2, function (i, e) { const f = Math.exp(-(e / 0.012) * (e / 0.012)); h[i] -= 0.004 * f; joint[i] = Math.max(joint[i], 0.35 * f); });
+    crustTex = reliefTex(h, N, px, 0.9, 0.05, "sand-crust");
+    const D = crustTex.image.data;
+    for (let i = 0; i < N * N; i++) { D[i * 4 + 2] = Math.round(joint[i] * 255); D[i * 4 + 3] = tone[i]; }
+    return crustTex;
+  };
   CBZ.shoreWrack = function () {
     if (wrackTex) return wrackTex;
     const N = 512, M = N - 1, px = 2.2 / N, rank = new Float32Array(N * N).fill(1), shade = new Float32Array(N * N).fill(1), tone = new Float32Array(N * N), top = new Float32Array(N * N);
