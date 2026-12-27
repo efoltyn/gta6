@@ -26,6 +26,9 @@
     ["georgian",{design:"georgian"},"apple","hip"],["georgian",{design:"italianate",body:0xb98d6a},"box","hip"],["chalet",{design:"lodge"},"fir","gable"],["romanvilla",{design:"belvedere",stucco:0xe6dfd0,shut:0x3a6a86,roof:0xb5673f},"cypress","hip"]];
   const S=F.seats=AT.map((q,i)=>q&&F.places[i]?{i,x:q[0],z:q[1],nx:q[2],nz:q[3],ry:Math.atan2(q[2],q[3]),lot:null,job:null,desk:null}:null);
   for(const s of S)if(s&&F.reserved)F.reserved.push({id:"seat-"+s.i,kind:"seat",name:"The house of "+F.realm.short(s.i),x:s.x,z:s.z,r:42,flat:42});
+  // the ground each of them has inside its railing: nothing of the town's is set down there (the lot in the plan is the house alone, and
+  // Rivergate's fountain stood in the governor's wall)
+  F.seatGrounds=()=>S.filter(Boolean).map(s=>({x0:s.x-(s.nx?HD:HW),x1:s.x+(s.nx?HD:HW),z0:s.z-(s.nx?HW:HD),z1:s.z+(s.nx?HW:HD)}));
   // from its own ground (x to the right of whoever comes out, z towards the road) to the world
   const W=(s,x,z)=>{const c=Math.round(Math.cos(s.ry)),n=Math.round(Math.sin(s.ry));return{x:s.x+x*c+z*n,z:s.z-x*n+z*c};};
   F.seatFront=i=>{const s=S[i];return s?Object.assign(W(s,1.9,FRONT+7.6),{face:s.ry}):null;};

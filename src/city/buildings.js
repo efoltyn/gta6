@@ -8227,7 +8227,7 @@
       // the street door's kind and kit, the house number, and the window
       // pattern the distance proxy paints (core/farcull.js)
       openings: openings, holes: allHoles, bays: bays, doorKind: doorKind, doorKit: doorFrontKit, houseNumber: doorKind === "derelict" ? null : houseNo,
-      facadePattern: FO.pattern(w, d, FH, storeys, openings),
+      facadePattern: Object.assign(FO.pattern(w, d, FH, storeys, openings), { tint: tintIdx }),
       // the shell's own surfaces (structure + the window and door modules),
       // building-local [x0,x1,y0,y1,z0,z1]: planes a later dresser must not
       // share. Only a caller that dresses the shell afterwards asks for them
@@ -12449,6 +12449,7 @@
     const LOOK = signLook(kind, name, color), paint = b.kitSign && b.kitSign.paint, lum = (c) => (c >> 16) * 0.3 + (c >> 8 & 255) * 0.59 + (c & 255) * 0.11,
       // (a front that paints its own board has its canvas from the same tins: the darker of the two)
       awnCol = tone(paint ? (lum(paint.bg) < lum(paint.fg) ? paint.bg : paint.fg) : kindAccent(kind), 0.12, 0.45), striped = CBZ.hash01(b.cx || 0, b.cz || 0, 0xa3) < 0.34;
+    b.group.userData.shopTint = awnCol;                         // (its far copy wears the same band: city/facade_openings.js FO.panes)
     const onFront = function (m, y, out, across) {      // a sign's own frame: x along the front, z out to the street
       m.position.set(di.x + onx * out + (along ? 0 : 1) * (across || 0), y, di.z + onz * out + (along ? 1 : 0) * (across || 0));
       m.rotation.y = along ? (di.nx > 0 ? -Math.PI / 2 : Math.PI / 2) : di.nz > 0 ? Math.PI : 0;
