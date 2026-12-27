@@ -341,7 +341,7 @@
     ra.t = K.t; ra.k = Math.min(1, ra.k + dt * 7);
     if (K.phase === "in") {
       A.face(Math.atan2(dx, dz), 1 - Math.exp(-14 * dt));
-      ra.grab = clamp((1.35 * s - d) / (0.45 * s), 0, 1);
+      ra.grab = clamp((1.10 * s - d) / (0.24 * s), 0, 1);              // (the hand goes out when he is there to be caught hold of, not before)
       put(A, B.pos.x - ux * 0.74 * s, B.pos.z - uz * 0.74 * s, Math.min(4.6, 2.4 + 12 * K.t) * dt);
       if (d < 1.25 * s && !K.rb) { K.rb = knf(B.ch, A.ch, false); track(K.rb); K.rb.tw = K.rng() < 0.5 ? -0.5 : 0.5; }
       if (K.rb) { K.rb.k = Math.min(0.7, K.rb.k + dt * 6); K.rb.hands = Math.min(0.5, K.rb.hands + dt * 3); }
@@ -401,6 +401,7 @@
       const r = loose[i];
       if (r.on) continue;
       r.k = Math.max(0, r.k - dt * 5); r.pull = r.pull ? Math.max(0, r.pull - dt * 5) : 0;
+      if (r.grab > 0) r.grab = Math.max(0, r.grab - dt * 9);
       if (r.k <= 0) { loose.splice(i, 1); r.live = false; }
     }
   }

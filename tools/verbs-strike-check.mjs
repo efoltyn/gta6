@@ -131,6 +131,19 @@ function lowestSkin(ch) {
   return lo;
 }
 
+// how far a point is from the nearest vertex you see of a part of him (m)
+function toSkin(root, p) {
+  let b = 9;
+  root.updateWorldMatrix(true, true);
+  (function walk(o) {
+    if (!o.visible) return;
+    const q = o.isMesh && o.geometry && o.geometry.attributes.position;
+    if (q) for (let i = 0; i < q.count; i++) b = Math.min(b, _lv.fromBufferAttribute(q, i).applyMatrix4(o.matrixWorld).distanceTo(p));
+    for (const c of o.children) walk(c);
+  })(root);
+  return b;
+}
+
 // ================================================================ STRIKES
 const HEAD = ["jab", "cross", "hook", "upper", "overhand", "elbow", "headbutt"];
 const BODY = ["body", "bodyStraight", "stab", "knee", "kick", "roundKick", "lowKick"];
@@ -147,7 +160,9 @@ for (const kind of HEAD.concat(BODY)) {
   const kick = /kick|knee/i.test(kind);
   const rec = { kind, landed: false, zone: null, tContact: null, pContact: null, surf: null, hipTurn: 0, flat: null, lowY: null, guardBack: null, done: false, feet: 9, dmgMul: null };
   const guardArm = kick ? null : MP.armFor(ch, kind);
-  const g0 = guardArm ? wrist(ch, guardArm, v3()) : null;
+  // (the guard is where his hand is from his head: the man himself sways)
+  const byJaw = () => wrist(ch, guardArm, v3()).sub(ch.head.getWorldPosition(v3()));
+  const g0 = guardArm ? byJaw() : null;
   const by0 = ch.body.rotation.y;
   let t = 0, yMin = 9, yMax = -9, hMin = 9e9, hMax = -9e9, pathN = 0;
   const w = v3();
@@ -158,6 +173,7 @@ for (const kind of HEAD.concat(BODY)) {
       MP.zones(bch, Z);
       const zc = res.zone === "jaw" ? Z.jaw : res.zone === "head" ? Z.head : res.zone === "liver" ? Z.liver : res.zone === "body" ? Z.belly : null;
       if (zc) rec.surf = res.point.distanceTo(zc.c) - zc.r;
+      if (zc === Z.jaw || zc === Z.head) rec.surf = Math.min(rec.surf, toSkin(bch.neck, res.point));      // (the head is not a ball: a cheekbone is not the jaw's)
       if (res.zone === "body" && rec.surf != null && rec.surf > 0.05) {
         // a body shot may meet the side of the chest before the belly sphere
         rec.surf = Math.min(rec.surf, 0.05);
@@ -177,7 +193,7 @@ for (const kind of HEAD.concat(BODY)) {
     }
   });
   rec.done = !(ch.punchT > 0) && !(ch.kickT > 0) && !V.strikeOf(A);
-  if (g0) { const g1 = wrist(ch, guardArm, v3()); rec.guardBack = g1.distanceTo(g0); }
+  if (g0) rec.guardBack = byJaw().distanceTo(g0);
   if (pathN) rec.flat = (yMax - yMin) / Math.max(0.01, Math.hypot(yMax - yMin, hMax - hMin));
   info[kind] = rec;
   // out of range: the same blow at reach + 0.45 without a step must miss

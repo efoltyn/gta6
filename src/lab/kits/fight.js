@@ -36,7 +36,8 @@
            do          a list of  t:who:what  orders instead of the fighters:
                        what = a blow (jab cross hook upper body overhand elbow
                        stab slash bat front round low knee ...), block, slip,
-                       shot-<zone>, miss-<blow>, stand; who = r0, b0 ...
+                       shot-<zone>, miss-<blow>, floor-<sore>[:back|face]
+                       (put down, awake); who = r0, b0 ...
    probe:  blows thrown and landed, knockdowns, the longest foot skid. */
 CBZ.lab.kit("fight", {
   about: "people fighting hand to hand on the shipped melee layer: one on one, a crowd on one man, two gangs, knives and bats; or a scripted list of blows",
@@ -228,6 +229,15 @@ CBZ.lab.kit("fight", {
                 m.group.rotation.y += dy * Math.min(1, dt * 8);
               }
             }
+          } else {                                  // nobody left: his guard comes down, he steps back off the man on the floor, and after a while he goes
+            if (ch.fightStance) m.F.leave();
+            m.won = (m.won || 0) + dt;
+            let q = null, qd = 1.6;
+            for (const o of W.men) if (o !== m && V.body(o).down()) { const d = Math.hypot(o.pos.x - m.pos.x, o.pos.z - m.pos.z); if (d < qd) { qd = d; q = o; } }
+            const off = m.won > 5.4, a = off ? m.group.rotation.y : q ? Math.atan2(m.pos.x - q.pos.x, m.pos.z - q.pos.z) : 0;
+            spd = m._v = off ? Math.min(1.3, m._v + 2 * dt) : q && m.won > 0.7 ? Math.min(0.7, m._v + 2 * dt) : 0;
+            m.pos.x += Math.sin(a) * spd * dt; m.pos.z += Math.cos(a) * spd * dt;
+            if (off && m.won < 6.8) m.group.rotation.y += (m.seed & 1 ? 1.5 : -1.5) * dt;
           }
         }
         if (!spd) m._v = 0;
@@ -297,6 +307,10 @@ CBZ.lab.kit("fight", {
           const dx = m.pos.x - e.pos.x, dz = m.pos.z - e.pos.z, l = Math.hypot(dx, dz) || 1;
           at.x -= dx / l * 0.1; at.z -= dz / l * 0.1;
           return V.shot(m, { dir: { x: dx / l, z: dz / l }, point: at, head: z === "head", cal: +arg || 1, wkey: "rifle", dist: l });
+        }
+        if (q[0] === "floor") {
+          const b = m.char._blow || (m.char._blow = {}); b.zone = q[1] || "none"; b.at = CBZ.now; b.kind = "cross"; b.arm = "r";
+          return V.knockdown(m, { ko: false, variant: arg || "back", dur: 6 });
         }
         const miss = q[0] === "miss", kind = miss ? q[1] : q[0];
         return V.strike(m, miss ? null : e, { kind: kind, arm: arg || undefined, heavy: q[2] === "heavy", weapon: m.weaponSpec, onLand: W.onLand });

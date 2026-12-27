@@ -1951,7 +1951,7 @@
       if (!a._iqM) { a._iqM = { st: "real", t: 0, side: 1, n: 0 }; _bouts++; }
       a._iqM.st = "real";
       return ML.bout(a, tgt, dt, { skill: iq, aggression: a.aggr != null ? a.aggr : 0.3 + 0.6 * iq,
-        onLand: opts.onLand || null, quit: opts.quit, weapon: opts.weapon });
+        onLand: opts.onLand || null, quit: opts.quit, mercy: opts.mercy, weapon: opts.weapon });
     }
     const reach = opts.reach != null ? opts.reach : 1.85;
     const dx = tgt.pos.x - a.pos.x, dz = tgt.pos.z - a.pos.z;

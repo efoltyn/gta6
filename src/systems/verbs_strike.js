@@ -155,8 +155,8 @@
      trunk blows are thrown from 7 cm (x 1/0.92) nearer. The front kick is
      back at 1.28: the same ~25-30 degree knee at contact, on the shirt.) */
   const REACH = {
-    jab: 1.28, cross: 1.30, hook: 1.00, upper: 0.80, body: 1.05, bodyStraight: 1.05, overhand: 1.42,
-    elbow: 0.92, headbutt: 0.74, stab: 0.90, shove: 1.10, front: 1.28, round: 1.09, low: 1.15, knee: 0.57,
+    jab: 1.28, cross: 1.30, hook: 1.00, upper: 0.87, body: 1.05, bodyStraight: 1.13, overhand: 1.42,
+    elbow: 0.92, headbutt: 0.74, stab: 1.05, shove: 1.10, front: 1.28, round: 1.09, low: 1.06, knee: 0.57,
     gnp: 1.0, gnpElbow: 0.9, hammer: 1.0,
     // a man on the floor (V.groundKick): measured to the spot on him the foot
     // goes to, not to his root. The stomp comes down just in front of the
