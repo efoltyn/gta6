@@ -5,6 +5,8 @@
      catering  a cab-over whose box climbs on a scissor        bowser   an oval tank with its pump cabinet and reels
      stairs    an airstairs truck                              forklift a counterbalanced truck (never drives: no live wheels)
      followMe  the yellow SUV with the board on its roof       crashTender  the city's engine, folded into few meshes
+   and, off the same bench, a farm's: CBZ.farmBodies.tractor(tone) / trailer() / harrow() / waterTruck(tone) -> a group of
+   three or four meshes, its nose +z, the tractor's back axle at z -0.75 and what it draws in that same frame.
 
    CBZ.airsideBodies.<name>(tone) -> { grp, wheels, beacon, mast, dims }; city/airside.js routes, crews and drives them.
    SEATS there names where each driver's feet and cushion are; the cockpits here are built round those numbers.
@@ -309,5 +311,96 @@
     const rig = rigOf(2.5, 9.0, 3.1, 4.9), make = CBZ.carStyleBuilders && CBZ.carStyleBuilders.firetruck; if (!make) return rig; rig.grp = make(); rig.wheels = fold(rig.grp); return rig;
   }
 
+  // ---- A FARM'S ----------------------------------------------------------
+  // a drive tyre: tall lugs in two rows, leaning to the middle, on a dished rim
+  const lugged = new Map();
+  function lugWheel(r, w, rim, n) {
+    const key = [r, w, rim, n, M.few()].join(); let g = lugged.get(key); if (g) return g;
+    const b = M.bag(), h = w / 2, q = r * 0.62, R = [rim, "gloss"], f = -h * 0.1, t0 = r * 0.955;
+    b.lathe("rubber", [[q, -h * 0.84], [r * 0.8, -h], [r * 0.92, -h * 0.9], [t0, -h * 0.72], [t0, -h * 0.72], [t0, h * 0.72], [t0, h * 0.72], [r * 0.92, h * 0.9], [r * 0.8, h], [q, h * 0.84]], 0, 0, 0, "y", { seg: n < 0 ? 18 : 30 }); if (n < 0) { g = b.geometry(""); g._shared = true; lugged.set(key, g); return g; }      // (the inner tyre of a pair: nobody sees its rim)
+    if (n) for (let i = 0; i < n; i++) for (const s of [-1, 1]) { const t = (i + (s > 0 ? 0.5 : 0)) * PI * 2 / n; b.push(Math.cos(t) * r * 0.965, s * h * 0.48, Math.sin(t) * r * 0.965, 0, -t, 0); b.box("rubber", r * 0.075, h * 1.06, r * 0.085, 0, 0, 0, { r: 0, rx: s * 0.72 }); b.pop(); } else for (const y of [-0.42, 0, 0.42]) b.torus("rubber", t0, r * 0.03, 0, h * y, 0, "y", { seg: 26, tube: 4 });
+    b.lathe(R, [[q, h * 0.84], [q * 0.95, h * 0.88], [q * 0.9, h * 0.7], [q * 0.88, f + 0.02], [q * 0.8, f], [q * 0.42, f + h * 0.12], [q * 0.4, f + h * 0.3], [0, f + h * 0.3]], 0, 0, 0, "y", { seg: 22 }); b.lathe(R, [[q * 0.9, -h * 0.8], [q, -h * 0.84]], 0, 0, 0, "y", { seg: 22 }); b.cyl(R, q * 0.94, 0.012, 0, -h * 0.55, 0, "y", { seg: 18 });
+    b.lathe("castDk", [[q * 0.24, f + h * 0.3], [q * 0.22, f + h * 0.55], [q * 0.12, f + h * 0.62], [0, f + h * 0.62]], 0, 0, 0, "y", { seg: 12 }); b.bolts("steel", 8, q * 0.32, r * 0.022, 0, f + h * 0.31, 0, "y", 0.02);
+    g = b.geometry(""); g._shared = true; lugged.set(key, g); return g;
+  }
+  // parked or drawn along whole: its wheels go into the one mesh with the rest of its hard parts
+  function still(key, draw, wheels) {
+    const g = new THREE.Group(); g.name = key.split("|")[0];
+    return parts(g, key + (M.few() ? "|p" : ""), function (b) { draw(b); for (const q of wheels) { b.push(q[0], q[1], q[2], 0, 0, q[0] > 0 ? -PI / 2 : PI / 2); b.own(q[4]); b.pop(); } });
+  }
+  function farmTractor(tone) {
+    return still("farm-tractor|" + tone, function (b) {
+      const T = [tone, "gloss"], lite = [0xf0e6bf, "gloss"];
+      // the cast spine that is its frame: engine, bell housing, gearbox and the back axle's trumpets
+      b.box("castDk", 0.36, 0.42, 1.25, 0, 0.86, 1.05, { r: 0.03 }); b.box("castDk", 0.5, 0.52, 1.0, 0, 0.84, -0.05, { r: 0.05 }); b.box("castDk", 0.46, 0.5, 0.6, 0, 0.88, -0.78, { r: 0.05 }); for (const s of [-1, 1]) { b.rod("castDk", [s * 0.2, 0.83, -0.75], [s * 0.72, 0.83, -0.75], 0.15, 0.1, 12); for (let i = 0; i < 4; i++) b.box("cast", 0.06, 0.09, 0.09, s * 0.2, 1.0, 0.62 + i * 0.22, { r: 0.012 }); }
+      b.lathe("cast", [[0, 0], [0.055, 0], [0.055, 0.16], [0, 0.17]], -0.23, 0.72, 0.9, "y", { seg: 12 }); b.box("cast", 0.12, 0.16, 0.3, 0.24, 0.78, 1.2, { r: 0.02 });
+      b.box("castDk", 0.3, 0.22, 0.34, 0, 0.62, 1.42, { r: 0.03 }); b.rod("castDk", [-0.62, 0.5, 1.4], [0.62, 0.5, 1.4], 0.07, 0.07, 10); for (const s of [-1, 1]) { b.box("castDk", 0.12, 0.26, 0.14, s * 0.56, 0.5, 1.4, { r: 0.02 }); b.rod("chrome", [s * 0.08, 0.52, 1.24], [s * 0.36, 0.5, 1.24], 0.018, 0.018, 8); b.rod("steel", [s * 0.36, 0.5, 1.24], [s * 0.56, 0.5, 1.26], 0.014, 0.014, 6); }
+      // the hood falls to its nose; under the nose the grille, the lamps in it, and the weights hung in front
+      const S = M.hoops([[0.36, [[0, 1.66], [0.18, 1.655], [0.29, 1.6], [0.335, 1.47], [0.335, 1.12]]], [0.9, [[0, 1.63], [0.18, 1.625], [0.285, 1.565], [0.325, 1.44], [0.325, 1.1]]], [1.55, [[0, 1.55], [0.17, 1.54], [0.265, 1.48], [0.3, 1.37], [0.3, 1.07]]], [1.88, [[0, 1.45], [0.15, 1.44], [0.235, 1.38], [0.265, 1.28], [0.27, 1.05]]], [1.98, [[0, 1.33], [0.13, 1.32], [0.2, 1.27], [0.225, 1.2], [0.24, 1.03]]]]);
+      b.shell(T, S, 14, 12, 0.012); b.line("black", S, [[0.02, 0.5], [0.98, 0.5]], 0.012, 0.004, 12); b.patch(lite, S, [[0.05, 0.12], [0.86, 0.12], [0.82, 0.17], [0.05, 0.17]], 10, 1, 0.005); b.patch(lite, S, [[0.05, 0.83], [0.82, 0.83], [0.86, 0.88], [0.05, 0.88]], 10, 1, 0.005);
+      for (const s of [-1, 1]) { b.push(0, 0, 0, 0, s * 0.02); for (let i = 0; i < 6; i++) b.box("hole", 0.01, 0.16, 0.035, s * 0.322, 1.28, 0.86 + i * 0.075, { r: 0, rx: 0.2 }); b.pop(); }
+      b.box("black", 0.42, 0.5, 0.05, 0, 1.08, 1.965, { r: 0.02 }); for (let i = 0; i < 6; i++) b.box("castDk", 0.36, 0.012, 0.02, 0, 0.9 + i * 0.05, 1.995, { r: 0 }); for (const s of [-1, 1]) { b.box("black", 0.17, 0.1, 0.03, s * 0.105, 1.24, 1.985, { r: 0.012 }); b.box("front", 0.145, 0.075, 0.012, s * 0.105, 1.24, 2.0, { r: 0.004 }); } b.box("chrome", 0.09, 0.04, 0.008, 0, 1.37, 1.975, { r: 0.003, rx: -0.6 });
+      b.box("castDk", 0.4, 0.14, 0.34, 0, 0.76, 1.82, { r: 0.02 }); for (let i = 0; i < 6; i++) b.plate(T, [[1.96, 0.62], [2.2, 0.62], [2.24, 0.68], [2.24, 0.94], [2.16, 0.98], [1.98, 0.92]], -0.2 + i * 0.08, 0.072, { bevel: 0.008 });
+      // the exhaust up the screen post, the air stack on the other side
+      b.lathe("castDk", [[0.03, 0], [0.03, 0.12], [0.07, 0.15], [0.07, 0.72], [0.032, 0.76], [0.032, 1.25], [0.026, 1.25]], 0.41, 1.45, 0.42, "y", { seg: 14 }); b.rod("castDk", [0.41, 1.47, 0.42], [0.28, 1.35, 0.52], 0.03, 0.03, 8); for (let i = 0; i < 7; i++) b.box("steel", 0.012, 0.5, 0.012, 0.41 + 0.078 * Math.cos(i * 0.5 - 0.1), 1.88, 0.42 + 0.078 * Math.sin(i * 0.5 - 0.1), { r: 0 });
+      // THE CAB: a floor between the wheels, four posts, glass to the floor, a roof with its lamps
+      b.box("matte", 1.02, 0.05, 1.3, 0, 1.0, -0.36, { r: 0 }); const A = [0.5, 1.02, 0.28], A1 = [0.55, 2.46, 0.1], C1 = [0.56, 2.46, -1.1], C0 = [0.5, 1.5, -1.12], D0 = [0.51, 1.02, -0.42], D1 = [0.555, 2.46, -0.5]; for (const s of [-1, 1]) {
+        const at = (p) => [s * p[0], p[1], p[2]]; b.bar("black", at(A), at(A1), 0.05, 0.06, 0.012); b.bar("black", at(C0), at(C1), 0.06, 0.07, 0.012); b.bar("black", at(D0), at(D1), 0.035, 0.05, 0.008); b.bar("black", at(A1), at(C1), 0.05, 0.05, 0.01); b.bar("black", at(A), at([0.51, 1.02, -0.45]), 0.04, 0.05, 0.008);
+        const pane = (p, q, r, t) => { const n = [], o = []; for (const v of [p, q, r, p, r, t]) { o.push(v[0], v[1], v[2]); n.push(s, 0, 0); } if (s < 0) for (let i = 0; i < 18; i += 9) for (let k = 0; k < 3; k++) { const w = o[i + 3 + k]; o[i + 3 + k] = o[i + 6 + k]; o[i + 6 + k] = w; } b.raw("glass", o, n); };
+        pane(at(A), at(D0), at(D1), at(A1)); pane(at([0.505, 1.42, -0.44]), at(C0), at(C1), at(D1)); b.rod("black", [s * 0.545, 1.45, -0.36], [s * 0.55, 1.7, -0.375], 0.012, 0.012, 6); truckMirror(b, s, s * 0.56, 2.05, 0.18);
+        // the wing over the wheel, lipped, with its lamps on the back
+        b.guard(T, s * 0.8, 0.83, -0.75, 0.9, 0.5, 0.18, 2.75, 0.02); b.guard("black", s * 1.05, 0.83, -0.75, 0.895, 0.03, 0.18, 2.75, 0.035); b.plate(T, [[0.12, 1.0], [0.05, 1.36], [-0.25, 1.62], [-0.62, 1.72], [-1.0, 1.68], [-1.35, 1.45], [-1.55, 1.05], [-1.2, 1.12], [-0.75, 1.24], [-0.3, 1.12]], s * 0.555, 0.02, { bevel: 0 }); block(b, "tail", s * 0.92, 1.36, -1.485, 0.14, 0.07, PI); block(b, "amber", s * 0.76, 1.36, -1.485, 0.07, 0.07, PI); block(b, "amber", s * 0.96, 1.62, -0.28, 0.09, 0.05, 0);
+        // steps up on the left, the tank on both
+        b.box(T, 0.24, 0.34, 0.78, s * 0.47, 0.72, 0.42, { r: 0.05 }); for (let i = 0; i < 2; i++) { b.box("black", 0.24, 0.025, 0.26, s * 0.68, 0.42 + i * 0.27, 0.34, { r: 0.004 }); } for (const z of [0.215, 0.465]) b.bar("black", [s * 0.69, 0.4, z], [s * 0.6, 1.0, z], 0.012, 0.03, 0);
+      }
+      const F0 = [0, 1.62, 0.23], F1 = [0, 2.46, 0.11]; b.bar("glass", F0, F1, 1.04, 0.01, 0); b.bar("black", [-0.52, 1.02, 0.28], [0.52, 1.02, 0.28], 0.05, 0.05, 0.01); b.bar("black", [-0.55, 2.46, 0.1], [0.55, 2.46, 0.1], 0.06, 0.05, 0.01); b.bar("glass", [0, 1.52, -1.13], [0, 2.44, -1.12], 1.06, 0.01, 0); b.box(T, 1.02, 0.5, 0.05, 0, 1.27, -1.12, { r: 0.012 }); b.bar("black", [-0.56, 2.46, -1.1], [0.56, 2.46, -1.1], 0.06, 0.05, 0.01); b.rod("black", [0.1, 1.64, 0.25], [-0.2, 2.1, 0.185], 0.006, 0.006, 6);
+      b.loft(T, [[2.45, 0.6, 0.72, -0.5, 7], [2.48, 0.66, 0.8, -0.5, 7], [2.56, 0.665, 0.805, -0.5, 7], [2.62, 0.6, 0.73, -0.5, 6], [2.645, 0.42, 0.52, -0.5, 5]], { seg: 26 }); for (const s of [-1, 1]) { lamp(b, "front", s * 0.44, 2.53, 0.285, 0.055, 0); lamp(b, W, s * 0.44, 2.53, -1.285, 0.055, PI); } b.lathe("amber", [[0.06, 0], [0.06, 0.03], [0.055, 0.1], [0.03, 0.13], [0, 0.135]], -0.46, 2.6, -0.95, "y", { seg: 12 });
+      seat(b, 0, 1.52, -0.62, 0.48); b.lathe("black", [[0.17, 1.02], [0.14, 1.2], [0.17, 1.36]], 0, 0, -0.62, "y", { seg: 12 }); b.box("black", 0.09, 0.05, 0.34, 0.31, 1.66, -0.56, { r: 0.018 }); b.box("castDk", 0.2, 0.44, 0.7, 0.36, 1.24, -0.6, { r: 0.03 }); for (let i = 0; i < 3; i++) { b.rod("black", [0.33 + i * 0.03, 1.46, -0.36 + i * 0.07], [0.33 + i * 0.03, 1.58, -0.33 + i * 0.07], 0.006, 0.006, 5); b.ball(i ? "red" : "yellow", 0.018, 0.33 + i * 0.03, 1.59, -0.33 + i * 0.07, { seg: 8, rows: 6 }); }
+      b.box("castDk", 0.34, 0.62, 0.24, 0, 1.33, 0.1, { r: 0.05 }); b.push(0, 1.66, 0.03, -0.5); b.box("black", 0.36, 0.18, 0.06, 0, 0, 0, { r: 0.02 }); for (const x of [-0.1, 0, 0.1]) gauge(b, x, 0, -0.034, x ? 0.034 : 0.045, PI); b.pop(); steering(b, 0, 1.74, -0.2, [0, 1.5, 0.02], 0.2); for (const x of [-0.2, 0.14, 0.24]) b.box("black", 0.08, 0.02, 0.12, x, 1.13, 0.02, { r: 0.004, rx: 0.6 });
+      // behind: the link arms, the lift rods, the drawbar, its shaft in a guard, hoses
+      for (const s of [-1, 1]) { b.bar("castDk", [s * 0.26, 0.6, -0.95], [s * 0.4, 0.5, -1.75], 0.035, 0.075, 0.01); b.torus("steel", 0.035, 0.014, s * 0.4, 0.5, -1.78, "x", { seg: 10, tube: 5 }); b.rod("steel", [s * 0.34, 0.54, -1.42], [s * 0.3, 1.16, -1.22], 0.022, 0.022, 8); b.bar("castDk", [s * 0.22, 1.18, -1.05], [s * 0.3, 1.17, -1.24], 0.05, 0.06, 0.012); for (let i = 0; i < 2; i++) b.cyl(i ? "red" : "black", 0.022, 0.05, s * (0.16 + i * 0.07), 1.3, -1.165, "z", { seg: 8 }); }
+      b.rod("castDk", [0, 0.98, -1.05], [0, 0.96, -1.5], 0.022, 0.028, 8); b.bar("castDk", [0, 0.42, -0.6], [0, 0.4, -1.7], 0.09, 0.045, 0.008); b.cyl("steel", 0.02, 0.16, 0, 0.44, -1.62, "y", { seg: 8 }); b.box("yellow", 0.24, 0.02, 0.2, 0, 0.82, -1.18, { r: 0.004 }); b.cyl("steel", 0.022, 0.12, 0, 0.7, -1.14, "z", { seg: 8 });
+      const tri = [], tn = []; for (const k of [[0, 0.17], [0.15, -0.09], [-0.15, -0.09]]) tri.push(k[0], 1.32 + k[1], -1.152), tn.push(0, 0, -1); b.raw([0xe8641c, "gloss"], tri, tn);
+    }, [[0.8, 0.83, -0.75, 0, lugWheel(0.83, 0.46, 0xe3b52c, 18)], [-0.8, 0.83, -0.75, 0, lugWheel(0.83, 0.46, 0xe3b52c, 18)], [0.76, 0.48, 1.4, 0, lugWheel(0.48, 0.28, 0xe3b52c, 14)], [-0.76, 0.48, 1.4, 0, lugWheel(0.48, 0.28, 0xe3b52c, 14)]]);
+  }
+  // a bale trailer, its deck's top at 1.06 m, 5.2 by 2.3 about z 0: rails, boards, a ladder rack at each end, one axle
+  function farmTrailer() {
+    return still("farm-trailer", function (b) {
+      const R = [0x8f3b2a, "satin"], N = 9; for (const s of [-1, 1]) { b.box(R, 0.08, 0.18, 5.1, s * 0.5, 0.9, 0, { r: 0.006 }); b.box(R, 0.05, 0.12, 5.2, s * 1.14, 0.98, 0, { r: 0.006 }); b.bar(R, [s * 0.5, 0.84, 2.5], [s * 0.06, 0.56, 3.62], 0.08, 0.1, 0.008); block(b, "tail", s * 0.98, 0.84, -2.6, 0.16, 0.08, PI); b.box("amber", 0.012, 0.05, 0.1, s * 1.17, 0.98, 1.2, { r: 0 }); }
+      for (let i = 0; i < 8; i++) b.box(R, 2.26, 0.1, 0.06, 0, 0.95, -2.5 + i * 0.714, { r: 0 }); for (let i = 0; i < N; i++) b.box([[0x7d6748, 0x86704e, 0x72603f][i % 3], "side"], 2.24 / N - 0.012, 0.04, 5.18, -1.12 + (i + 0.5) * 2.24 / N, 1.04, 0, { r: 0 });
+      for (const z of [2.56, -2.56]) { for (const x of [-1.02, -0.34, 0.34, 1.02]) b.box(R, 0.05, 1.1, 0.05, x, 1.6, z, { r: 0.004 }); for (const y of [1.45, 1.8, 2.13]) b.box(R, 2.16, 0.05, 0.04, 0, y, z, { r: 0.004 }); }
+      b.rod("castDk", [-1.0, 0.48, 0], [1.0, 0.48, 0], 0.055, 0.055, 10); for (const s of [-1, 1]) { b.box("castDk", 0.1, 0.34, 0.16, s * 0.5, 0.65, 0, { r: 0.01 }); b.guard("black", s * 1.0, 0.48, 0, 0.53, 0.26, 0.5, PI - 0.5, 0.012); } b.box(R, 0.24, 0.1, 0.16, 0, 0.555, 3.6, { r: 0.01 }); b.torus("steel", 0.05, 0.02, 0, 0.55, 3.72, "y", { seg: 12, tube: 5 });
+      b.rod("steel", [0.2, 0.9, 3.1], [0.2, 0.3, 3.1], 0.035, 0.03, 8); b.cyl("steel", 0.1, 0.02, 0.2, 0.29, 3.1, "y", { seg: 12 }); b.rod("steel", [0.2, 0.86, 3.1], [0.36, 0.86, 3.1], 0.01, 0.01, 6); b.box("white", 0.42, 0.11, 0.01, 0.5, 0.84, -2.592, { r: 0 });
+    }, [[1.0, 0.48, 0, 0, lugWheel(0.48, 0.28, 0xd8d6cc, 0)], [-1.0, 0.48, 0, 0, lugWheel(0.48, 0.28, 0xd8d6cc, 0)]]);
+  }
+  // a track harrow 5.6 m across on the tractor's links: two bars of spring tines, a planed board behind them
+  function harrow() {
+    return still("harrow", function (b) {
+      const R = [0xb8472a, "gloss"]; for (const s of [-1, 1]) { b.bar(R, [s * 0.4, 0.5, -1.78], [s * 0.72, 0.56, -2.94], 0.08, 0.09, 0.008); b.bar(R, [s * 0.72, 0.56, -2.94], [s * 0.05, 1.02, -2.5], 0.05, 0.06, 0.006); }
+      b.rod("castDk", [0, 0.96, -1.5], [0, 1.0, -2.5], 0.024, 0.024, 8); b.bar(R, [0, 1.02, -2.5], [0, 0.56, -3.68], 0.06, 0.07, 0.006);
+      for (const z of [-3, -4.4]) { b.box(R, 5.6, 0.11, 0.11, 0, 0.54, z, { r: 0.012 }); for (const s of [-1, 1]) b.box("yellow", 0.03, 0.14, 0.14, s * 2.81, 0.54, z, { r: 0.004 }); } for (const x of [-2.7, -0.9, 0.9, 2.7]) b.box(R, 0.09, 0.09, 1.4, x, 0.54, -3.7, { r: 0.008 }); for (const s of [-1, 1]) { b.rod("black", [s * 0.5, 0.66, -3.4], [s * 1.0, 0.68, -3.4], 0.035, 0.035, 8); b.rod("chrome", [s * 1.0, 0.68, -3.4], [s * 1.5, 0.66, -3.4], 0.018, 0.018, 8); b.tube("rubber", [[s * 0.18, 1.3, -1.19], [s * 0.3, 1.1, -1.9], [s * 0.42, 0.85, -2.8], [s * 0.52, 0.7, -3.36]], 0.014, { n: 8, seg: 5 }); }
+      for (let i = 0; i < 22; i++) for (const z of [-3, -4.4]) { const x = -2.7 + i * 0.257 + (z < -4 ? 0.12 : 0); if (x > 2.78) continue; b.tube("steel", [[x, 0.52, z], [x, 0.47, z - 0.14], [x, 0.3, z - 0.16], [x, 0.1, z - 0.06], [x, 0.015, z + 0.02]], [0.013, 0.009], { n: 7, seg: 5 }); b.box("castDk", 0.05, 0.05, 0.13, x, 0.485, z, { r: 0 }); }
+      b.box([0x8a6b44, "side"], 5.8, 0.2, 0.06, 0, 0.14, -4.95, { r: 0.006 }); b.box("steel", 5.8, 0.05, 0.075, 0, 0.055, -4.95, { r: 0 }); for (const x of [-2.4, -0.8, 0.8, 2.4]) b.bar("castDk", [x, 0.5, -4.42], [x, 0.18, -4.93], 0.05, 0.014, 0);
+    }, []);
+  }
+  function waterTruck(tone) {
+    const t = lugWheel(0.5, 0.28, 0xd8d8d2, 0), t2 = lugWheel(0.5, 0.26, 0xd8d8d2, -1), L = []; for (const s of [-1, 1]) { L.push([s * 0.98, 0.5, 2.45, 0, t]); for (const z of [-1.55, -2.65]) L.push([s * 0.98, 0.5, z, 0, t], [s * 0.66, 0.5, z, 0, t2]); }
+    return still("water-truck|" + tone, function (b) {
+      const T = [tone, "gloss"]; chassis(b, -3.45, 3.1, 0.86, 0.42); axle(b, 2.45, 0.5, 0.88); for (const z of [-1.55, -2.65]) axle(b, z, 0.5, 0.6);
+      cab(b, { w: 2.2, z0: 1.52, z1: 3.44, y0: 0.98, y1: 2.72, y: 0.66, tone: 0xf1ece0, arch: [2.45, 0.6, 0.5], seat: [0.5, 2.36], cushion: 0.48 }); for (const s of [-1, 1]) b.box(T, 0.008, 0.09, 1.7, s * 1.102, 1.3, 2.46, { r: 0 }); b.box("black", 2.26, 0.28, 0.18, 0, 0.6, 3.5, { r: 0.04 }); b.box("white", 0.4, 0.11, 0.01, 0, 0.6, 3.594, { r: 0 });
+      // the barrel lying along the frame, its hoops and its saddle; on top the walkway, the manhole, the filler
+      const e = (y, k, F) => b.loft(F, [[y - 0.03, 0.998 + k, 0.818 + k, 0, 2.3], [y - 0.03, 1.006 + k, 0.826 + k, 0, 2.3], [y + 0.03, 1.006 + k, 0.826 + k, 0, 2.3], [y + 0.03, 0.998 + k, 0.818 + k, 0, 2.3]], { seg: 32, open: true });
+      b.push(0, 1.78, 0, PI / 2); b.loft(T, [[-3.32, 0.55, 0.42, 0, 2.3], [-3.28, 0.82, 0.66, 0, 2.3], [-3.2, 0.96, 0.785, 0, 2.3], [-3.06, 1.0, 0.82, 0, 2.3], [1.08, 1.0, 0.82, 0, 2.3], [1.22, 0.96, 0.785, 0, 2.3], [1.3, 0.82, 0.66, 0, 2.3], [1.34, 0.55, 0.42, 0, 2.3]], { seg: 32 }); for (const y of [-3.03, -1.66, -0.29, 1.05]) e(y, 0, "alloy"); b.pop();
+      for (const s of [-1, 1]) { b.box("white", 0.012, 0.2, 3.2, s * 1.003, 1.8, -0.98, { r: 0.002 }); for (let i = 0; i < 5; i++) b.box("black", 0.24, 0.12, 0.12, s * 0.5, 0.93, -2.9 + i * 0.95, { r: 0.01 }); b.box(DK, 0.24, 0.42, 0.8, s * 0.92, 0.66, 0.35, { r: 0.03 }); for (const z of [-1.55, -2.65]) b.guard("black", s * 0.84, 0.5, z, 0.545, 0.64, 0.4, PI - 0.4, 0.014); }
+      b.box("alloy", 0.6, 0.03, 3.0, 0, 2.63, -1.0, { r: 0.004 }); for (let i = 0; i < 12; i++) b.box("steel", 0.56, 0.006, 0.02, 0, 2.647, -2.4 + i * 0.25, { r: 0 }); b.lathe("alloy", [[0.24, 0], [0.24, 0.07], [0.2, 0.09], [0, 0.1]], 0, 2.64, -0.4, "y", { seg: 18 }); for (const s of [-1, 1]) b.tube("yellow", [[s * 0.34, 2.62, 0.45], [s * 0.34, 2.9, 0.4], [s * 0.34, 2.9, -2.4], [s * 0.34, 2.62, -2.45]], 0.016, { n: 12, seg: 6 });
+      // astern: the pump, its hose, the ladder, and the bar with its fan nozzles
+      b.box(GREY, 0.7, 0.42, 0.42, -0.4, 1.04, -3.4, { r: 0.03 }); b.lathe("cast", [[0.13, 0], [0.13, 0.12], [0.07, 0.15], [0.05, 0.24]], 0.18, 1.0, -3.36, "x", { seg: 14 }); gauge(b, -0.52, 1.14, -3.616, 0.05, PI); b.tube("rubber", [[0.4, 1.0, -3.36], [0.62, 0.98, -3.5], [0.58, 0.82, -3.66], [0.3, 0.74, -3.7]], 0.04, { n: 8, seg: 8 });
+      b.rod("alloy", [-2.4, 0.72, -3.7], [2.4, 0.72, -3.7], 0.045, 0.045, 10, true); for (let i = 0; i < 9; i++) { const x = -2.24 + i * 0.56; b.cyl("steel", 0.028, 0.08, x, 0.66, -3.72, "y", { seg: 8 }); b.box("red", 0.1, 0.03, 0.04, x, 0.612, -3.735, { r: 0 }); } for (const s of [-1, 1]) { b.bar("castDk", [s * 0.42, 0.8, -3.4], [s * 0.42, 0.74, -3.7], 0.05, 0.05); b.bar("castDk", [s * 0.5, 1.0, -3.42], [s * 1.7, 0.76, -3.7], 0.03, 0.03); }
+      for (const x of [0.62, 0.96]) b.rod("alloy", [x, 0.86, -3.42], [x, 2.4, -3.36], 0.016, 0.016, 7); for (let i = 0; i < 6; i++) b.rod("alloy", [0.62, 0.98 + i * 0.27, -3.415 + i * 0.01], [0.96, 0.98 + i * 0.27, -3.415 + i * 0.01], 0.013, 0.013, 6); bumperRear(b, 2.1, 0.86, -3.5);
+      b.lathe("amber", [[0.07, 0], [0.07, 0.03], [0.062, 0.1], [0.03, 0.13], [0, 0.135]], 0, 2.72, 2.3, "y", { seg: 14 });
+    }, L);
+  }
+
+  CBZ.farmBodies = { tractor: farmTractor, trailer: farmTrailer, harrow: harrow, waterTruck: waterTruck };
   CBZ.airsideBodies = { tug: tug, tractor: tractor, cart: cart, catering: catering, bowser: bowser, stairs: stairs, forklift: forklift, followMe: followMe, crashTender: crashTender };
 })();

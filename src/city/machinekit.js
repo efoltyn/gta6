@@ -20,7 +20,7 @@
      b.loft(F, [[y, half width, half depth, z, power], ...])   a solid through ovals or rounded boxes, up y
      b.guard(F, x, y, z, r, w, a0, a1)   a mudguard       b.hazard(w, h, x, y, z, { ry })   the yellow and black strip
      CBZ.machine.outline(y, top, arches)   a side view for b.plate with its wheel arches cut; CBZ.machine.wheelGeo(r, w, o)
-     b.push(x, y, z, rx, ry, rz) ... b.pop()         b.along(a, b, fn)   draw standing on the line from a to b
+     b.own(geometry)   a part some other bag made: a wheel  b.push(x, y, z, rx, ry, rz) ... b.pop()   b.along(a, b, fn)   draw standing on the line from a to b
      b.build(root, { paint: material, ... })
 
    F, a finish: a name of FIN, or [hex, "satin"] (a colour and a texel of the ramp), or the name of a material given to
@@ -113,6 +113,12 @@
     return this;
   };
   P.geo = function (F, g, local) { const A = g.attributes; this.raw(F, A.position.array, A.normal.array, g.index && g.index.array, local); g.dispose && !g._shared && g.dispose(); return this; };
+
+  // a part another bag made (its colours and finishes with it), drawn into this one
+  P.own = function (g) {
+    const A = g.attributes, k = this.B.get(""), at = k ? k.p.length / 3 : 0; this.raw("black", A.position.array, A.normal.array); const q = this.B.get("");
+    for (let i = 0; i < A.position.count; i++) { for (let j = 0; j < 3; j++) q.c[(at + i) * 3 + j] = A.color.array[i * 3 + j]; q.u[(at + i) * 2] = A.uv.array[i * 2]; q.u[(at + i) * 2 + 1] = A.uv.array[i * 2 + 1]; } return this;
+  };
 
   // six faces shaded flat, their edges and corners shaded from one face's normal to the next: a true round for 44 triangles
   P.box = function (F, w, h, d, x, y, z, o) {
