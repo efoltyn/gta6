@@ -156,7 +156,7 @@
     else if (key === "wire") {
       m = new T.MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: T.DoubleSide }); m.color.setScalar(LOUD); m.name = "mansion-wire";
       const n = 64, cv = typeof document === "undefined" ? null : document.createElement("canvas"), g = cv && ((cv.width = cv.height = n), cv.getContext("2d"));
-      if (g && g.stroke) { g.strokeStyle = "#fff"; g.lineWidth = 5; for (const k of [-1, 0, 1]) for (const s of [-1, 1]) { g.beginPath(); g.moveTo(k * n, s > 0 ? 0 : n); g.lineTo((k + 1) * n, s > 0 ? n : 0); g.stroke(); } const t = new T.CanvasTexture(cv); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(7, 7); t.anisotropy = PHONE ? 2 : 8; t._shared = true; m.map = t; } else m.opacity = 0.25;
+      if (g && g.stroke) { g.strokeStyle = "#fff"; g.lineWidth = 4; for (const k of [-1, 0, 1]) for (const s of [-1, 1]) { g.beginPath(); g.moveTo(k * n, s > 0 ? 0 : n); g.lineTo((k + 1) * n, s > 0 ? n : 0); g.stroke(); } const t = new T.CanvasTexture(cv); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(14, 14); t.anisotropy = PHONE ? 2 : 8; t._shared = true; m.map = t; } else m.opacity = 0.25;
     }
     else {
       const K = KINDS[key], t = K ? texOf(key) : null;
@@ -665,15 +665,16 @@
   /* o: { axis, x0, x1, z0, z1 (the walls), y, pitch, ov (eaves; [this side, that side]: none where it stands against a wall), rake (the same), th, key, col, edge, under, wall: [key, col], ends: [bool, bool], cap, off }
      or `sect`: [[across, y] ...] eave to eave, for a roof of another section */
   // still water: a pool, a pond, a basin
-  P.water = function (x, y, z, w, d, deep, round) {
-    y = Math.max(y, 0.075); if (!this.far) { this.pools.push([x, y, z, w, d, deep, !!round]); return; }
+  P.water = function (x, y, z, w, d, deep, round, kind) {
+    y = Math.max(y, 0.075); if (!this.far) { this.pools.push([x, y, z, w, d, deep, !!round, kind || (round ? "fountain" : "yard")]); return; }
     if (round) for (let i = 0; i < 12; i++) { const p = (j) => [x + Math.cos(j / 12 * 6.283) * w / 2, y, z + Math.sin(j / 12 * 6.283) * d / 2]; this.g.face("paint", 0x4b8a93, [x, y, z], p(i), p(i + 1), null, 0, 1, 0); } else this.g.face("paint", 0x4b8a93, [x - w / 2, y, z - d / 2], [x + w / 2, y, z - d / 2], [x + w / 2, y, z + d / 2], [x - w / 2, y, z + d / 2], 0, 1, 0);
   };
   // a pond: a shelf of pebbles round still water, stones along its edge
   P.pond = function (x, z, w, d, deep, col, o) {
     o = o || {}; const n = this.far ? 10 : 30, ring = (k, i) => [x + Math.cos(i / n * 6.283) * (w / 2 + k), 0, z + Math.sin(i / n * 6.283) * (d / 2 + k)], at = (p, y) => [p[0], y, p[2]];
-    for (let i = 0; i < n; i++) { const a = ring(1.1, i), b = ring(1.1, i + 1), c = ring(-0.35, i + 1), e = ring(-0.35, i); this.g.face("gravel", o.shore || 0x9a9282, at(a, 0.06), at(b, 0.06), at(c, 0.085), at(e, 0.085), 0, 1, 0); }
-    this.water(x, 0.078, z, w, d, deep, true); if (this.far) return;
+    // (the shelf climbs to a rim and dips under the water)
+    const lip = [[1.1, 0.055], [0.12, 0.13], [-0.45, 0.05]]; for (let i = 0; i < n; i++) for (let j = 0; j < 2; j++) { const [k, u] = lip[j], [l, v] = lip[j + 1]; this.g.face("gravel", o.shore || 0x9a9282, at(ring(k, i), u), at(ring(k, i + 1), u), at(ring(l, i + 1), v), at(ring(l, i), v), 0, 1, 0); }
+    this.water(x, 0.078, z, w, d, deep, true, "pond"); if (this.far) return;
     for (let i = 0; i < n; i++) { const p = ring(0.12 + 0.35 * h01(i, x, 41), i); if (o.gap && o.gap(p[0], p[2])) continue; h01(i, z, 42) < 0.62 ? this.boulder(p[0], p[2], 0.24 + 0.4 * h01(z, i, 43), col) : this.reeds(p[0], p[2], 0.7 + 0.5 * h01(i, i, 44), o.reed || 0x6f8a45); }
   };
   // a clump of bamboo: jointed canes that lean out and nod, narrow leaves hanging in sprays from the upper two thirds
@@ -947,8 +948,8 @@
      ([face, a0, a1, y0, y1, "pane" | "sash" | "arch"?], a from its own middle), a floor, a ceiling; no storey over it. */
   P.hut = function (o) {
     const G = this.g, t = o.t || 0.3, x0 = o.x - o.w / 2, x1 = o.x + o.w / 2, z0 = o.z - o.d / 2, z1 = o.z + o.d / 2, h = o.h || 2.9, [key, col] = o.wall, inn = o.inner != null ? o.inner : 0xe4dfd3, seen = new Set((o.cut || []).map((q) => q[0]).concat((o.open || "").split("")));
-    // (a wall nobody thought of gets a row of small high windows)
-    const blind = o.blind || [h - 1.12, h - 0.42], more = []; for (const f of ["F", "B", "L", "R"]) { const L = (f === "F" || f === "B" ? o.w : o.d) - 1.2, n = Math.floor(L / 3); if (!seen.has(f) && L > 2) for (let i = 0; i < Math.max(1, n); i++) { const a = -L / 2 + (i + 0.5) * L / Math.max(1, n); more.push([f, a - 0.55, a + 0.55, blind[0], blind[1], o.glass || "sash"]); } }
+    // (a wall nobody thought of gets a row of small high windows, none in the middle where a chimney may climb)
+    const blind = o.blind || [h - 1.12, h - 0.42], more = []; for (const f of ["F", "B", "L", "R"]) { const L = (f === "F" || f === "B" ? o.w : o.d) - 1.2, n = L < 4 ? 1 : 2 * Math.max(1, Math.round(L / 6)); if (!seen.has(f) && L > 2) for (let i = 0; i < n; i++) { const a = n < 2 ? L * 0.24 : -L / 2 + (i + 0.5) * L / n; more.push([f, a - 0.55, a + 0.55, blind[0], blind[1], o.glass || "sash"]); } }
     if (more.length) o = Object.assign({}, o, { cut: (o.cut || []).concat(more) });
     if (!this.far && o.pipes !== false) { const f = o.f || (o.open || "F")[0] || "F", n = NORM[f] || NORM.F, X = n[1] !== 0, pc = o.pipe != null ? o.pipe : 0x3a3f42; for (const s of [-1, 1]) { const px = X ? (s < 0 ? x0 + 0.22 : x1 - 0.22) : n[0] < 0 ? x1 + 0.07 : x0 - 0.07, pz = X ? (n[1] < 0 ? z1 + 0.07 : z0 - 0.07) : s < 0 ? z0 + 0.22 : z1 - 0.22; G.lathe("paint", pc, px, pz, [[0.045, 0.06], [0.045, h]], 6); for (const y of [0.5, h * 0.55, h - 0.25]) this.at("paint", pc, px, y, pz, X ? 0.16 : 0.12, 0.05, X ? 0.12 : 0.16, { skip: "" }); this.at("paint", 0x9c978a, px - n[0] * 0.18, 0.06, pz - n[1] * 0.18, X ? 0.34 : 0.5, 0.1, X ? 0.5 : 0.34, { skip: "b" }); } }
     for (const f of ["F", "B", "L", "R"]) {
@@ -1210,7 +1211,7 @@
     for (const key in E.g.b) { const m = new T.Mesh(E.g.geo(key), matOf(key)); m.name = "mansion-" + key; m.castShadow = !LAID[key] && key !== "glass" && key !== "lamp" && key !== "wire"; m.receiveShadow = key !== "lamp"; if (key === "glass") m.renderOrder = 2; if (LAID[key]) m.userData.terrain = true; E.g.b[key] = null; g.add(m); yield; }
     if (!C.FRONTIER) plantNear(E, g);
     root.add(g); g.updateMatrixWorld(true); yield;
-    if (C.cityPools) for (const [x, y, z, w, d, deep, round] of E.pools) C.cityPools.add(g, round ? "fountain" : "yard", x, y, z, w, d, deep, !!round);
+    if (C.cityPools) for (const [x, y, z, w, d, deep, round, kind] of E.pools) C.cityPools.add(g, kind, x, y, z, w, d, deep, round);
     if (C.propRegisterSeat) for (const [x, y, z, nx, nz, kind, cushion] of E.seats) { const p = E.w(x, z); C.propRegisterSeat(p[0], y, p[1], E.yaw(nx, nz), kind, rec.lot, { cushion: cushion }); }
     // the leaves of the gates, in the scene by themselves: they move
     E.leaves = [];
@@ -1315,7 +1316,7 @@
   });
   // one of them by itself, for looking at (tools/lab): near, or its far form
   M.show = function (D, far) {
-    const root = new T.Group(); root.userData = {}; const A = { root: root, lots: [], homeLots: [] }, rec = { id: D.id, name: D.name, x: 0, z: 0, q: D.q || 0, A: A, D: D, lot: { cx: 0, cz: 0, w: 100, d: 100, i: 1, j: 1, wealth: 1, outskirtsId: "mansion_" + D.id } };
+    const root = new T.Group(); root.userData = {}; const A = { root: root, lots: [], homeLots: [] }, rec = { id: D.id, name: D.name, x: 0, z: 0, q: 0, A: A, D: D, lot: { cx: 0, cz: 0, w: 100, d: 100, i: 1, j: 1, wealth: 1, outskirtsId: "mansion_" + D.id } };
     if (far) { const o = drain(farSteps(rec)); for (const k in o) { const m = new T.Mesh(o[k], k === "glow" ? FAR_LIT() : FAR_WALL()); m.rotation.y = rec.farE.ry; root.add(m); } return root; }
     const E = new Estate(rec, false); drain(D.build(E)); drain(finish(E)); if (C.cityFlushPools) C.cityFlushPools(); root.userData.E = E; return root;
   };
