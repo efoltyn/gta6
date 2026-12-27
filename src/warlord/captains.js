@@ -831,7 +831,7 @@
         checkPromises("dawn");
       });
       W.on("battle:end", function (r) {
-        if (!r) return;
+        if (!r || (r.band && r.band.map)) return;
         const f = F(), dead = r.yourDead || [], n = dead.length + (r.yourSurvivors || []).length, share = n ? dead.length / n : 0;
         for (let i = 0; i < dead.length; i++) f.dead.push({ name: dead[i].name, id: dead[i].id, day: S.day, cap: dead[i].captain ? 1 : 0 });
         // the ones you did not go back for are not carried a week

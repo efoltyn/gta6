@@ -602,7 +602,7 @@
       W.on("dawn", dawn);
       W.on("band:robbed", function (b) { if (!b || b.kind !== "caravan") return; word(-8, 9); F().shy = S.day + 4; feel("robbed", { wait: 3 }); nudge(-4, "banditry"); });
       W.on("battle:end", function (r) {
-        const b = r && r.band; if (!b || r.outcome !== "won") return;
+        const b = r && r.band; if (!b || b.map || r.outcome !== "won") return;
         const f = F();
         if (b.kind === "caravan") { word(-12, 14); f.shy = S.day + 6; S.fame = Math.max(0, S.fame - 5); feel("robbed", { wait: 4 }); return; }
         if (f.guard && f.guard.r === b.id) { f.guard.saved = 1; f.guard.r = 0; }
