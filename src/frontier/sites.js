@@ -43,7 +43,7 @@
     corr(x,W,h){const n=8;for(let i=0;i<W;i++){const v=196+52*Math.sin(i/W*n*6.2832);x.fillStyle="rgb("+v+","+v+","+v+")";x.fillRect(i,0,1,h);}for(let k=0;k<26;k++){g(x,-.05);x.fillRect(H(k,1,61)*W,0,3,h);}},
     plank(x,W,h){const n=10,b=W/n;for(let i=0;i<n;i++){const cut=H(i,7,71)*h;for(const [a,c] of [[0,cut],[cut,h]]){const v=190+58*H(i,Math.round(a),72);x.fillStyle="rgb("+v+","+v*.98+","+v*.95+")";x.fillRect(i*b,a,b,c-a);}for(let k=0;k<8;k++){g(x,-.07);x.fillRect(i*b+H(i,k,73)*b,H(i,k,74)*h,1,h*.4);}g(x,-.5);x.fillRect(i*b,0,1.4,h);x.fillRect(i*b,cut,b,1.4);}},
     tile(x,W,h){const n=4,b=W/n;for(let j=0;j<n;j++)for(let i=0;i<n;i++){const v=((i+j)%2?238:168)+8*H(i,j,81);x.fillStyle="rgb("+v+","+v+","+v+")";x.fillRect(i*b,j*b,b,b);g(x,-.22);x.fillRect(i*b,j*b,b,1);x.fillRect(i*b,j*b,1,b);}},
-    adobe(x,W,h){x.fillStyle="#ececec";x.fillRect(0,0,W,h);for(let k=0;k<260;k++){const X=H(k,1,91)*W,Y=H(k,2,92)*h,r=5+26*H(k,3,93);for(const o of [0,-W,W])for(const p of [0,-h,h]){if(X+o<-r||X+o>W+r||Y+p<-r||Y+p>h+r)continue;const q=x.createRadialGradient(X+o,Y+p,0,X+o,Y+p,r),c=H(k,4,94)>.5?"255,255,255":"0,0,0";q.addColorStop(0,"rgba("+c+",.09)");q.addColorStop(1,"rgba("+c+",0)");x.fillStyle=q;x.fillRect(X+o-r,Y+p-r,r*2,r*2);}}},
+    adobe(x,W,h){x.fillStyle="#ececec";x.fillRect(0,0,W,h);for(let k=0;k<260;k++){const X=H(k,1,91)*W,Y=H(k,2,92)*h,r=5+26*H(k,3,93);for(const o of [0,-W,W])for(const p of [0,-h,h]){if(X+o<-r||X+o>W+r||Y+p<-r||Y+p>h+r)continue;const q=x.createRadialGradient(X+o,Y+p,0,X+o,Y+p,r),c=H(k,4,94)>.5?"255,255,255":"0,0,0";q.addColorStop(0,"rgba("+c+",.03)");q.addColorStop(1,"rgba("+c+",0)");x.fillStyle=q;x.fillRect(X+o-r,Y+p-r,r*2,r*2);}}},
     rug(x,W,h){x.fillStyle="#dcdcdc";x.fillRect(0,0,W,h);for(let k=0;k<2600;k++){g(x,H(k,1,96)>.5?.13:-.13);x.fillRect(H(k,2,97)*W,H(k,3,98)*h,1.6,1.6);}},
     log(x,W,h){const n=6,e=h/n;for(let j=0;j<h;j++){const t=(j%e)/e,v=120+120*Math.sin(Math.PI*Math.min(1,t*1.05));x.fillStyle="rgb("+v+","+v*.98+","+v*.94+")";x.fillRect(0,j,W,1);}for(let k=0;k<70;k++){g(x,H(k,1,99)>.5?.07:-.1);x.fillRect(H(k,2,95)*W,H(k,3,94)*h,40+90*H(k,4,93),1);}for(let j=0;j<n;j++){g(x,.3);x.fillRect(0,j*e,W,2);}}
   };
@@ -63,6 +63,7 @@
     glow(k,hex,e,always){this.m[k]=this.L.glow(hex,e,always);this.flat[k]=false;return k;}
     // from corner to corner. on: 1 it stops a body, 2 one stands on it too, 3 stands on it only
     b(k,x0,x1,y0,y1,z0,z1,on){this.K.box(k,(x0+x1)/2,(y0+y1)/2,(z0+z1)/2,x1-x0,y1-y0,z1-z0);if(on&&on<3)this.K.solid(x0,x1,z0,z1,y0,y1);if(on>1)this.K.plat(x0,x1,z0,z1,y1);}
+    ball(k,x,y,z,r,n){const G=new THREE.SphereGeometry(r,n||12,Math.max(6,(n||12)>>1));G.translate(x,y,z);this.K.put(k,G);}
     post(k,x,z,y0,y1,s,on){this.b(k,x-s/2,x+s/2,y0,y1,z-s/2,z+s/2,on);}
     // a flat piece with corners P (3 or 4, [x,y,z]), its picture in metres along the first edge; faces up, or `out` ([x,y,z] it looks towards)
     face(k,P,out){
@@ -82,7 +83,9 @@
     gable(o){
       const {x0,x1,z0,z1,y,rise}=o,over=o.over==null?.5:o.over,rake=o.rake==null?.4:o.rake,t=o.t||.14,X=o.axis==="x",half=(X?z1-z0:x1-x0)/2,mid=X?(z0+z1)/2:(x0+x1)/2,p=rise/half,top=y+rise+t,low=y-over*p+t,a=(X?x0:z0)-rake,b=(X?x1:z1)+rake,P=(u,h,v)=>X?[v,h,u]:[u,h,v];
       for(const s of [-1,1]){const e=mid+s*(half+over);this.slab(o.k,[P(e,low,a),P(e,low,b),P(mid,top,b),P(mid,top,a)],t,o.under||o.k);}
-      if(o.ridge!==false)X?this.b(o.cap||o.under||o.k,a,b,top-.05,top+.05,mid-.14,mid+.14):this.b(o.cap||o.under||o.k,mid-.14,mid+.14,top-.05,top+.05,a,b);
+      // last winter's snow, lying as deep as it does, short of the edges
+      if(o.snow)for(const s of [-1,1]){const e=mid+s*(half+over-.25),q=over-.25,d=.2;this.slab(o.snow,[P(e,y-q*p+t+d*.7,a+.12),P(e,y-q*p+t+d*.7,b-.12),P(mid,top+d,b-.12),P(mid,top+d,a+.12)],d,o.snow);}
+      if(o.ridge!==false&&!o.snow)X?this.b(o.cap||o.under||o.k,a,b,top-.05,top+.05,mid-.14,mid+.14):this.b(o.cap||o.under||o.k,mid-.14,mid+.14,top-.05,top+.05,a,b);
       if(o.gable)for(const [v,s] of [[X?x0:z0,-1],[X?x1:z1,1]]){const w=o.wt||.2,i=v-s*w;this.face(o.gable,[P(mid-half,y,v),P(mid+half,y,v),P(mid,y+rise,v)],X?[s,0,0]:[0,0,s]);this.face(o.gin||o.gable,[P(mid-half,y,i),P(mid+half,y,i),P(mid,y+rise,i)],X?[-s,0,0]:[0,0,-s]);}
     }
     // a hipped roof, or a pyramid where the plan is square
@@ -113,7 +116,7 @@
         const m=(lo+hi)/2,cx=(h.a+h.b)/2;
         if(h.is==="win"||h.is==="slit"||!h.is){
           const [n,r]=h.panes||[1,2],cy=(h.y0+h.y1)/2,gk=o.glass||"glass";
-          X?K.glaze(gk,cx,cy,m,h.w-.06,h.y1-h.y0-.06,.02):K.glaze(gk,m,cy,cx,.02,h.y1-h.y0-.06,h.w-.06);
+          if(h.glass!==0)X?K.glaze(gk,cx,cy,m,h.w-.06,h.y1-h.y0-.06,.02):K.glaze(gk,m,cy,cx,.02,h.y1-h.y0-.06,h.w-.06);
           if(h.is!=="slit"){for(let i=1;i<n;i++){const u=h.a+h.w*i/n;box(h.bar||T,u-.018,u+.018,h.y0+.03,h.y1-.03,m-.028,m+.028);}for(let j=1;j<r;j++){const v=h.y0+(h.y1-h.y0)*j/r,q=r===2||j===r/2?.028:.018;box(h.bar||T,h.a+.03,h.b-.03,v-q,v+q,m-.032,m+.032);}}
         }else if(h.is==="door"||h.is==="pair")this.hang(X,at+s*Math.min(.07,t/2),h,o);
         else if(h.is==="roll"){for(let i=0;i<5;i++)box(h.k||T,h.a+.03,h.b-.03,h.y1-.1-i*.1,h.y1-.012-i*.1,m-.045,m+.045);X?K.solid(h.a,h.b,lo,hi,h.y1-.5,h.y1):K.solid(lo,hi,h.a,h.b,h.y1-.5,h.y1);}
@@ -212,10 +215,18 @@
     seat(x,y,z,face,kind,cushion,keep){const p=this.w(x,z),r=C.propRegisterSeat?C.propRegisterSeat(p[0],this.oy+y,p[1],face+this.K.ry,kind||"chair",null,cushion==null?null:{cushion,floorBelow:0}):null;if(keep)this.keep(keep,r);return r;}
     keep(n,rec){const T=this.o.seats||(this.o.seats={});T[n]=rec&&rec.seats?rec.seats[0]&&rec.seats[0].rec:rec;return rec;}
     // a piece somebody else made, with colours of its own (city/railstock.js): into the one mesh
-tinted(G,x,y,z,ry){
+    tinted(G,x,y,z,ry){
       const c=G.attributes.color,q=G.attributes.position,N=G.attributes.normal,I=G.index,n=I?I.count:c.count,P=new Float32Array(n*6),M=new Float32Array(n*6),t=new Float32Array(n*6);
       for(let i=0;i<n;i++){const j=I?I.getX(i):i,r=n+(i-i%3)+2-i%3;for(const [o,s] of [[i,1],[r,-1]]){P[o*3]=q.getX(j);P[o*3+1]=q.getY(j);P[o*3+2]=q.getZ(j);M[o*3]=N.getX(j)*s;M[o*3+1]=N.getY(j)*s;M[o*3+2]=N.getZ(j)*s;t[o*3]=c.getX(j);t[o*3+1]=c.getY(j);t[o*3+2]=c.getZ(j);}}
       const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.BufferAttribute(P,3));g.setAttribute("normal",new THREE.BufferAttribute(M,3));if(ry)g.rotateY(ry);g.translate(x,y,z);g.userData.tint=t;if(!this.m.asIs)this.paint("asIs",0xffffff);this.K.put("asIs",g);
+    }
+    // one small thing many times over: parts [[geometry, 0xhex], ...] made one, set down at every [x, z, yaw, size, y]
+    scatter(parts,list,name){
+      const P=[],N=[],K=[],col=new THREE.Color(),K0=this.K;for(const [G,hex] of parts){const g=G.index?G.toNonIndexed():G,p=g.attributes.position,n=g.attributes.normal;col.set(hex);for(let i=0;i<p.count;i++){P.push(p.getX(i),p.getY(i),p.getZ(i));N.push(n.getX(i),n.getY(i),n.getZ(i));const v=.86+.28*H(Math.round(p.getX(i)*40),Math.round(p.getY(i)*40),Math.round(p.getZ(i)*40));K.push(col.r*v,col.g*v,col.b*v);}}
+      const G=new THREE.BufferGeometry();G.setAttribute("position",new THREE.Float32BufferAttribute(P,3));G.setAttribute("normal",new THREE.Float32BufferAttribute(N,3));G.setAttribute("color",new THREE.Float32BufferAttribute(K,3));
+      const m=new THREE.InstancedMesh(G,MANY||(MANY=Object.assign(new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,name:"site-many"}),{_shared:true})),list.length),d=new THREE.Object3D();
+      list.forEach(([x,z,yaw,size,y],i)=>{const p=this.w(x,z);d.position.set(p[0],this.oy+(y||0),p[1]);d.rotation.set(0,(yaw||0)+K0.ry,0);d.scale.setScalar(size||1);d.updateMatrix();m.setMatrixAt(i,d.matrix);});
+      m.name=name||"many";m.castShadow=!PHONE;m.receiveShadow=true;m.matrixAutoUpdate=false;m.computeBoundingSphere&&m.computeBoundingSphere();this.A.root.add(m);return m;
     }
     // the same hand at (x,y,z), q quarter turns round: things that stand this way or that
     sub(x,y,z,q){
@@ -248,6 +259,35 @@ tinted(G,x,y,z,ry){
       if(o.wall){P.b(k,-h,h,1.42,2.1,-.3,.02);for(let i=0;i<n;i++){const a=-h+l*i/n;P.b(k,a+.015,a+l/n-.015,1.44,2.08,.02,.04);P.b("knob",a+.05,a+.065,1.48,1.6,.04,.06);}}}
     toilet(x,y,z,q){const P=this.sub(x,y,z,q);if(!this.m.china)this.paints({china:0xe9e8e2,chrome:0xaeb3b7});P.cyl("china",0,.2,.12,.17,.12,.4,14);P.b("china",-.19,.19,.4,.43,-.12,.36);P.b("china",-.21,.21,.42,.8,-.32,-.12,1);P.b("china",-.23,.23,.8,.83,-.33,-.1);P.solid(-.2,.2,-.1,.36,0,.43);P.b("chrome",-.16,-.1,.7,.72,-.12,-.09);P.seat(0,.43,.12,"toilet");}
     basin(x,y,z,q){const P=this.sub(x,y,z,q);if(!this.m.china)this.paints({china:0xe9e8e2,chrome:0xaeb3b7});P.b("china",-.26,.26,.74,.86,-.22,.2,1);P.b("dkw",-.2,.2,.858,.864,-.14,.14);if(!this.m.dkw)this.paint("dkw",0xb9c0c2);P.rod("chrome",0,.86,-.18,0,1.0,-.18,.014);P.rod("chrome",0,1.0,-.18,0,.97,-.05,.012);P.rod("chrome",0,.4,-.05,0,.74,-.05,.02);P.b("chrome",-.24,.24,1.15,1.75,-.222,-.215);P.b("mirror",-.22,.22,1.17,1.73,-.215,-.21);if(!this.m.mirror)this.paint("mirror",0x9fb0b8);}
+    // joinery: a counter one is served over (front +z), a desk with drawers, a case of shelves (front +z), a pew
+    counter(x,y,z,q,l,o){o=o||{};const P=this.sub(x,y,z,q),h=l/2,H1=o.h||1.02,k=o.k||"wood",t=o.top||k,d=(o.deep||.62)/2;P.b(k,-h+.05,h-.05,0,.1,-d+.05,d-.07);P.b(k,-h,h,.1,H1-.05,-d,d-.03);P.solid(-h,h,-d,d,0,H1);P.b(t,-h-.05,h+.05,H1-.05,H1,-d-.03,d+.06);const n=Math.max(1,Math.round(l/.8));for(let i=0;i<=n;i++){const a=-h+l*i/n;P.b(k,Math.max(-h,a-.05),Math.min(h,a+.05),.1,H1-.05,d-.03,d);}for(const y0 of [.1,H1-.16])P.b(k,-h,h,y0,y0+.11,d-.03,d-.004);if(o.rail){P.rod(o.rail,-h,.2,d+.14,h,.2,d+.14,.022,8);for(let i=0;i<=n;i++)P.rod(o.rail,-h+l*i/n*.98+.01,.2,d+.14,-h+l*i/n*.98+.01,.2,d-.01,.014,6);}return P;}
+    writingDesk(x,y,z,q,l,o){o=o||{};const P=this.sub(x,y,z,q),h=(l=l||1.5)/2,k=o.k||"wood",t=o.top||k;P.b(t,-h-.03,h+.03,.72,.76,-.38,.38);for(const s of o.one?[1]:[-1,1]){P.b(k,s<0?-h:h-.42,s<0?-h+.42:h,.05,.72,-.34,.34);for(let i=0;i<3;i++){P.b(k,(s<0?-h:h-.42)+.03,(s<0?-h+.42:h)-.03,.1+i*.205,.28+i*.205,-.355,-.34);P.b("knob",(s<0?-h:h-.42)+.17,(s<0?-h+.42:h)-.17,.18+i*.205,.2+i*.205,-.375,-.355);}}if(o.one)P.b(k,-h,-h+.05,0,.72,-.34,.34);P.b(k,-h,h,.25,.72,.3,.33);P.solid(-h,h,-.38,.38,0,.76);if(!this.m.knob)this.paint("knob",0x8b8f92);
+      if(o.papers!==false){if(!this.m.paper)this.paint("paper",0xe4dfcf);for(let i=0;i<3;i++)P.b("paper",-.2+i*.34-.1,-.2+i*.34+.11,.76,.764+i*.004,-.2+i*.03,.1+i*.03);}
+      if(o.lamp!==false){if(!this.m.brassy)this.paints({shadeG:0x2f5a40,brassy:0xa98a45});P.cyl("brassy",-h+.3,.77,.18,.08,.09,.02,12);P.rod("brassy",-h+.3,.77,.18,-h+.3,1.06,.18,.01);P.cyl("shadeG",-h+.3,1.1,.12,.05,.1,.3,10,"x");}return P;}
+    // fill: "books" or a function(P, x0, x1, y, i) for every board
+    shelves(x,y,z,q,l,h,o){o=o||{};const P=this.sub(x,y,z,q),w=l/2,k=o.k||"wood",d=o.d||.3,n=o.n||Math.max(2,Math.round(h/.38)),m=Math.max(1,Math.round(l/1)),e=(q&1);for(let i=0;i<=m;i++){const a=-w+(l-.04)*i/m;P.b(k,a,a+.04,0,h,-d/2,d/2);}P.b(k,-w,w,0,h,-d/2-.02,-d/2);P.b(k,-w-.03,w+.03,h,h+.06,-d/2-.02,d/2+.03);P.b(k,-w,w,0,.08,-d/2,d/2-.02);P.solid(-w,w,-d/2,d/2,0,h);
+      for(let j=0;j<n;j++){const u=.08+(h-.1)*j/n;P.b(k,-w+.04,w-.04,u-.025,u,-d/2,d/2-.01);for(let i=0;i<m;i++){const a=-w+(l-.04)*i/m+.05,b=-w+(l-.04)*(i+1)/m-.01;if(typeof o.fill==="function")o.fill(P,a,b,u,j*m+i);else if(o.fill!==null){const b2=a+(b-a)*(.62+.38*H(i,j,x*7|0));const p=P.X(a,.02),r=P.X(b2,.02),u0=P.Z(a,.02),v=P.Z(b2,.02);if(e)this.books(Math.min(u0,v),Math.max(u0,v),y+u,p,.2,(j*7+i+(x*3|0)+(z*5|0)),1);else this.books(Math.min(p,r),Math.max(p,r),y+u,u0,.2,(j*7+i+(x*3|0)+(z*5|0)));}}}return P;}
+    pew(x,y,z,q,l,o){o=o||{};const P=this.sub(x,y,z,q),h=l/2,k=o.k||"wood";P.b(k,-h,h,.41,.46,-.24,.2,1);P.bar(k,-h,.72,-.27,h,.72,-.27,.05,.42);P.b(k,-h,h,.92,.97,-.33,-.25);P.solid(-h,h,-.32,-.22,0,.95);for(const a of [-h+.03,h-.03]){P.b(k,a-.03,a+.03,0,.62,-.3,.22);P.b(k,a-.03,a+.03,0,.95,-.32,-.24);P.b(k,a-.035,a+.035,.62,.66,-.3,.24);}const n=Math.max(1,Math.floor(l/.62));for(let i=0;i<n;i++)P.seat(-h+l*(i+.5)/n,.46,-.02,"bench",o.keep&&!i?o.keep:null);}
+    // a clock: its dial painted (a board), its hands the game's own (core/clockface.js). z + is the way it looks; o: roman, lit, face, ink, range
+    clock(x,y,z,yaw,r,o){
+      o=o||{};const ink=o.ink||"#1d1c1a",face=o.face||"#efe9d8";
+      this.board(x,y,z,r*2,r*2,yaw,(c,w)=>{const m=w/2;c.fillStyle=ink;c.beginPath();c.arc(m,m,m-1,0,7);c.fill();c.fillStyle=face;c.beginPath();c.arc(m,m,m*.94,0,7);c.fill();c.strokeStyle=ink;c.lineWidth=Math.max(1,m*.012);c.beginPath();c.arc(m,m,m*.88,0,7);c.stroke();c.fillStyle=ink;for(let i=0;i<60;i++){const a=i/60*2*PI;c.save();c.translate(m,m);c.rotate(a);c.fillRect(-m*(i%5?.006:.014),-m*.88,m*(i%5?.012:.028),m*(i%5?.03:.055));c.restore();}
+        if(m>18){c.textAlign="center";c.textBaseline="middle";c.font="700 "+Math.round(m*(o.roman?.19:.22))+"px Georgia, serif";(o.roman?["XII","I","II","III","IIII","V","VI","VII","VIII","IX","X","XI"]:[12,1,2,3,4,5,6,7,8,9,10,11]).forEach((n,i)=>{const a=i/6*PI;c.save();c.translate(m+Math.sin(a)*m*.69,m-Math.cos(a)*m*.69);if(o.roman)c.rotate(a);c.fillText(String(n),0,0);c.restore();});}},{clear:1,lit:o.lit,px:o.px||(r<.4?200:128)});
+      (this.dials=this.dials||[]).push({x,y,z,yaw,r,range:o.range||18,d1:o.off||Math.max(.02,r*.04),d2:(o.off||Math.max(.02,r*.04))*1.4,col:parseInt(ink.slice(1),16)});
+    }
+    /* STAIRS THAT GO ROUND IN A TOWER, x0..x1 by z0..z1 inside its walls: up the west wall to a landing in the corner, on along the front wall,
+       and off at the other corner onto the floor above, which this lays with the well left out and railed */
+    towerStair(o){
+      const {x0,x1,z0,z1,y0,y1,k}=o,w=o.w||.95,T=o.tread||k,m=(y0+y1)/2,run=Math.min(z1-z0-w-.1,o.run||4),rn=Math.min(x1-x0-2*w,o.run||4),fl=o.floor||T;
+      this.stair({x:x0+w/2,z:z0+w+run,to:"z-",w,y0,y1:m,run,k,tread:T,rail:[0,1],riser:o.riser||.2});this.floor(T,x0,x0+w,z0,z0+w,m,.09);this.rail(k,[[x0+w,z0+w],[x0+w+.001,z0+w-.12]],m,.95,1.2);
+      this.stair({x:x0+w,z:z0+w/2,to:"x+",w,y0:m,y1,run:rn,k,tread:T,rail:[0,1],riser:o.riser||.2});
+      const e=x0+w+rn,h=y1-m<2.2?1.2:0;this.floor(fl,x0+w,x1,z0+w,z1,y1,.12,o.under);if(!h||z1-z0-w-h>.2)this.floor(fl,x0,x0+w,z0+w+h,z1,y1,.12,o.under);this.floor(fl,e,x1,z0,z0+w,y1,.12,o.under);
+      this.rail(k,[[x0+w,z0+w+h],[x0+w,z0+w],[e,z0+w]],y1,.95,1.1);if(h)this.rail(k,[[x0,z0+w+h],[x0+w,z0+w+h]],y1,.95,1.1);else this.rail(k,[[x0,z0+w],[x0+w,z0+w]],y1,.95,1.1);
+    }
+    // the nation's flag, from a pole at (x,z), its head at y
+    flag(x,z,y,fly){const p=this.w(x,z);if(C.flags&&C.flags.hand)C.flags.hand(this.A.root,{x:p[0]+.05,top:this.oy+y,z:p[1],fly:fly||1.5,id:C.flags.nationAt(p[0],p[1])});}
+    // a lamp on a post
+    lampPost(x,z,h,k){const K=this.K;K.cyl(k||"iron",x,h/2,z,.05,.08,h,8);K.cyl(k||"iron",x,.12,z,.13,.16,.24,10);K.cyl("lamp",x,h+.2,z,.17,.12,.4,12);K.cyl(k||"iron",x,h+.46,z,.03,.22,.14,12);K.solid(x-.1,x+.1,z-.1,z+.1,0,h);this.lampAt(x,h+.2,z);}
     // things people leave about: bottles, books, jars, crates, a clock
     books(x0,x1,y,z,d,seed,along){let x=x0,i=0;const C5=["#7a2e25","#2f4a5e","#3d5a3a","#8a6a34","#5b4630","#c9bfa6","#46324f"];while(x<x1-.03){const w=.022+.035*H(i,seed,7),h=.19+.09*H(i,seed,8),k="bk"+Math.floor(H(i,seed,9)*7);if(!this.m[k])this.paint(k,parseInt(C5[+k.slice(2)].slice(1),16));if(H(i,seed,5)>.06)along?this.b(k,z-d/2,z+d/2,y,y+h,x,x+w-.003):this.b(k,x,x+w-.003,y,y+h,z-d/2,z+d/2);x+=w;i++;}}
     crate(k,x,y,z,w,h,d,ry){const K=this.K;K.box(k,x,y+h/2,z,w-.04,h-.04,d-.04,ry);for(const a of [-1,1])for(const b of [-1,1]){const c=Math.cos(ry||0),s=Math.sin(ry||0),u=a*(w/2-.03),v=b*(d/2-.03);K.box(k+"E",x+u*c+v*s,y+h/2,z-u*s+v*c,.07,h,.07,ry);}K.box(k+"E",x,y+h-.03,z,w,.05,d,ry);K.solid(x-w/2,x+w/2,z-d/2,z+d/2,y,y+h);}
@@ -255,12 +295,12 @@ tinted(G,x,y,z,ry){
     pendant(x,y,z,drop,k,lit){const K=this.K;K.rod(k||"iron",x,y,z,x,y-drop,z,.012,5);K.cyl(k||"iron",x,y-drop-.06,z,.05,.2,.14,12,0,0,true);K.cyl(lit||"lamp",x,y-drop-.12,z,.1,.12,.05,10);}
     lantern(x,y,z,k,lit){const K=this.K;K.box(k||"iron",x,y+.2,z,.22,.04,.22);K.box(lit||"lamp",x,y,z,.13,.26,.13);K.box(k||"iron",x,y-.16,z,.18,.04,.18);for(const a of [-1,1])for(const b of [-1,1])K.box(k||"iron",x+a*.075,y,z+b*.075,.018,.32,.018);}
     *finish(name,tired){
-      for(const k in this.K.bk)if(!this.m[k])console.error("[site] no paint for "+k+" at "+this.o.id);
       if(!this.m.glass)this.m.glass=this.L.glass();
-      const grp=yield* F.finishPaintSteps(this.K,this.m,this.flat,tired);grp.name=name;this.boards(grp);yield;this.lights(grp);grp.updateMatrixWorld(true);return grp;
+      for(const k in this.K.bk)if(!this.m[k])console.error("[site] no paint for "+k+" at "+this.o.id);
+      const grp=yield* F.finishPaintSteps(this.K,this.m,this.flat,tired);grp.name=name;this.boards(grp);if(C.clock&&C.clock.hang)for(const q of this.dials||[])C.clock.hang(Object.assign({group:grp},q));yield;this.lights(grp);grp.updateMatrixWorld(true);return grp;
     }
   }
-  const LIT=[];
+  const LIT=[];let MANY=null;
   if(C.onUpdate)C.onUpdate(41.89,()=>{
     if(!LIT.length)return;const n=Math.max(0,Math.min(1,((C.litAmount||0)-.1)/.6));
     for(let i=LIT.length-1;i>=0;i--){const m=LIT[i];if(!m.parent){LIT.splice(i,1);continue;}const on=n>0;if(m.visible!==on)m.visible=on;if(on&&m.userData.n!==n){m.userData.n=n;m.material.color.setScalar(n);}}
