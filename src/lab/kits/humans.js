@@ -56,10 +56,10 @@ CBZ.lab.kit("humans", {
       const age = f[4] != null && f[4] !== "" ? +f[4] : null;
       let c = { build: sex, physique: ph, skin: SKIN[si], hair: HAIR[(i * 3 + si) % HAIR.length], longHair: sex === "f", age: age };
       if (her && CBZ.heritageRoll) {
-        try { c = Object.assign(c, CBZ.heritageRoll(her, (function () { let k = 7 + i * 13; return function () { k = (k * 1103515245 + 12345) & 0x7fffffff; return k / 0x7fffffff; }; })())); } catch (e) {}
+        try { c = Object.assign(c, CBZ.heritageRoll(her, (function () { let k = 7 + i * 13; return function () { k = (k * 1103515245 + 12345) & 0x7fffffff; return k / 0x7fffffff; }; })(), { build: sex, age: age })); } catch (e) {}
       }
-      if (hair) c.hairStyle = hair;
-      if (beard) c.beard = beard;
+      if (hair) { c.hairStyle = hair; c.bald = hair === "none"; }
+      if (beard) c.beard = beard === "none" ? null : beard;
       const ch = CBZ.human.build(c);
       const grp = ch.group;
       grp.position.set((i - (cast.length - 1) / 2) * gap, 0, 0);

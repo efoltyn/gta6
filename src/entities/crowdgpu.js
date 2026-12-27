@@ -206,7 +206,7 @@
   ];
   const SEAT = { cushion: 0.45, floorBelow: 0.45 };   // the seated clips' chair (arena seats read the same kit number)
   // palette slots (aPart.y)
-  const S_SKIN = 0, S_SHIRT = 1, S_PANTS = 2, S_HAIR = 3, S_SHOES = 4, S_SLEEVE = 5, S_FIXED = 6, S_LIPS = 7;
+  const S_SKIN = 0, S_SHIRT = 1, S_PANTS = 2, S_HAIR = 3, S_SHOES = 4, S_SLEEVE = 5, S_FIXED = 6;
 
   // ---------------------------------------------------------------- palette
   const PAL_N = 256;
@@ -283,9 +283,7 @@
   function damp(c, t, r, dt) { return c + (t - c) * (1 - Math.exp(-r * dt)); }
   function slotOf(mesh, region) {
     const nm = mesh.name || "";
-    if (nm === "lipUpper" || nm === "lipLower") return S_LIPS;
     if (nm === "armBare") return S_SLEEVE;
-    if (nm === "lidUpper" || nm === "lidLower") return S_SKIN;
     switch (region) {
       case "head": case "hands": return S_SKIN;
       case "hair": return S_HAIR;
@@ -298,26 +296,9 @@
   }
   function shown(o, root) { for (let p = o; p && p !== root.parent; p = p.parent) if (p.visible === false) return false; return true; }
   // one LOD state of the rig -> merged geometry arrays
-  /* THE EYES OF A HEAD THAT HAS NO TEXTURE HERE: the white, and the dark of iris
-     and pupil on the corners that look forward (character.js paints them on a
-     map; this mesh has none, and one colour for the ball was a black hole). */
-  const EYE_WHITE = new THREE.Color(0xe4dcd0), EYE_DARK = new THREE.Color(0x2a1d15);
-  function eyeColour(P, v) {
-    const x = P.getX(v), y = P.getY(v), z = P.getZ(v);
-    return z / (Math.hypot(x, y, z) || 1) > 0.88 ? EYE_DARK : EYE_WHITE;
-  }
-  // Soft occlusion in the sockets and beneath the nose, using the existing
-  // warm skin slot. The face and the lip colour still follow the wearer.
-  function faceSlot(P, v, slot) {
-    const x = Math.abs(P.getX(v)), y = P.getY(v);
-    if (P.getZ(v) < 0.18) return slot;
-    if ((x < 0.056 && y > -0.123 && y < -0.095) ||
-        (x > 0.044 && x < 0.153 && y > -0.04 && y < 0.043)) return S_LIPS;
-    return slot;
-  }
   function mergeRig(ch, bones, regionOf, far) {
     const pos = [], nrm = [], col = [], part = [], idx = [];
-    const skip = far ? { lipUpper: 1, lipLower: 1, lashes: 1, mouthCavity: 1, teeth: 1 } : { mouthCavity: 1, teeth: 1 };
+    const skip = { teeth: 1 };
     ch.group.updateMatrixWorld(true);
     for (let b = 0; b < bones.length; b++) {
       const m = bones[b];
@@ -340,14 +321,17 @@
       if ((slot & 15) === S_FIXED && mat.map && c.r > 0.9 && c.g > 0.9 && c.b > 0.9) c = new THREE.Color(0x2a2220);
       // vertex-painted hardware (entities/combatkit.js's carrier and pads): its own colours
       const VC = (slot & 15) === S_FIXED && mat.vertexColors && geo.attributes.color ? geo.attributes.color : null;
-      const eye = m.name === "eye", skull = !far && m.name === "head" && slot === S_SKIN;
+      // bare skin keeps its own record in place of a colour nobody reads: what is shut in, its blood, its lips
+      // (entities/faces.js record; world/materials.js draws it: the crowd's face is shaded as a whole body's is)
+      const FX = (slot & 15) === S_SKIN ? geo.attributes.bodyFx : null, plain = (slot & 15) === S_SKIN || (slot & 15) === S_SLEEVE;
 
       for (let v = 0; v < P.count; v++) {
-        if (eye) c = eyeColour(P, v);
         pos.push(P.getX(v), P.getY(v), P.getZ(v));
         nrm.push(N.getX(v), N.getY(v), N.getZ(v));
-        if (VC) col.push(VC.getX(v), VC.getY(v), VC.getZ(v)); else col.push(c.r, c.g, c.b);
-        part.push(b, skull ? faceSlot(P, v, slot) : slot);
+        if (VC) col.push(VC.getX(v), VC.getY(v), VC.getZ(v));
+        else if (FX && FX.getW(v) > 0.01 && FX.getW(v) < 0.26) col.push(FX.getX(v), FX.getY(v), FX.getZ(v));
+        else if (plain) col.push(0, 0.5, 0.3); else col.push(c.r, c.g, c.b);
+        part.push(b, slot);
       }
       if (geo.index) { const I = geo.index; for (let k = 0; k < I.count; k++) idx.push(base + I.getX(k)); }
       else for (let k = 0; k < P.count; k++) idx.push(base + k);
@@ -361,15 +345,14 @@
   /* A THIN MAN WITH A FACE. Past ten metres a man of a crowd was five thousand triangles for as long as there was allowance,
      and after that three and a half thousand with two dark marks for eyes; three hundred of them stood behind one another at
      the Mansion's gate on a phone, two million triangles for people of whom one saw a forehead. This is the light body, corner
-     by corner gathered into small cells, each part as fine as it is seen (a torso five centimetres, an eye six millimetres):
+     by corner gathered into small cells, each part as fine as it is seen (a torso five centimetres, his head whole):
      a fifth of it, and he keeps his brows, his lids, his eyes and his mouth. M = mergeRig(...), bones = the meshes it is of. */
   function thinned(M, bones, regionOf) {
     const cellOf = function (m) {
       const n = m.name || "", r = regionOf.get(m) || "";
       if (n === "crowd-front") return 0.004;
       if (m.userData && m.userData.cgGear) return m.userData.cgGear > 8 ? 0.05 : 0.018;                       // (a cap; a rifle, a helmet: thin things)
-      if (n === "lashes") return 0; if (n === "eye") return 0.007; if (n === "lidUpper" || n === "lidLower") return 0.01; if (n === "lipUpper" || n === "lipLower") return 0.012;
-      return r === "face" ? 0.016 : r === "head" ? 0.03 : r === "hair" ? 0.05 : r === "hands" ? 0.045 : r === "waist" ? 0.055 : r === "torso" || r === "pelvis" ? 0.085 : r === "shoes" || n === "shoe_sole" ? 0.08 : 0.055;
+      return n === "head" ? 0.002 : r === "face" ? 0.004 : r === "head" ? 0.016 : r === "hair" ? 0.05 : r === "hands" ? 0.045 : r === "waist" ? 0.055 : r === "torso" || r === "pelvis" ? 0.085 : r === "shoes" || n === "shoe_sole" ? 0.08 : 0.055;
     };
     // (from the hips down last in the index: of whom one sees only the head and shoulders only the first part is drawn)
     const low = bones.map(function (m) { return /^(pelvis|legsUpper|legsLower|shoes)$/.test(regionOf.get(m) || "") || m.name === "shoe_sole"; }), under = [];
@@ -378,10 +361,10 @@
     for (let v = 0; v < nv; v++) {
       const b = M.part[v * 2], C = CELL[b]; if (!C || !C[0]) continue; const x = M.position[v * 3], y = M.position[v * 3 + 1], z = M.position[v * 3 + 2];
       const key = b + ":" + Math.round(x * C[1] / C[0]) + ":" + Math.round(y * C[2] / C[0]) + ":" + Math.round(z * C[3] / C[0]) + ":" + (M.color[v * 3] > 0.45 ? 1 : 0); let k = at.get(key);
-      if (k === undefined) { k = num.length; at.set(key, k); num.push(0); pos.push(0, 0, 0); nrm.push(0, 0, 0); col.push(M.color[v * 3], M.color[v * 3 + 1], M.color[v * 3 + 2]); part.push(b, M.part[v * 2 + 1]); }
-      num[k]++; pos[k * 3] += x; pos[k * 3 + 1] += y; pos[k * 3 + 2] += z; nrm[k * 3] += M.normal[v * 3]; nrm[k * 3 + 1] += M.normal[v * 3 + 1]; nrm[k * 3 + 2] += M.normal[v * 3 + 2]; to[v] = k;
+      if (k === undefined) { k = num.length; at.set(key, k); num.push(0); pos.push(0, 0, 0); nrm.push(0, 0, 0); col.push(0, 0, 0); part.push(b, M.part[v * 2 + 1]); }
+      num[k]++; for (let i = 0; i < 3; i++) col[k * 3 + i] += M.color[v * 3 + i]; pos[k * 3] += x; pos[k * 3 + 1] += y; pos[k * 3 + 2] += z; nrm[k * 3] += M.normal[v * 3]; nrm[k * 3 + 1] += M.normal[v * 3 + 1]; nrm[k * 3 + 2] += M.normal[v * 3 + 2]; to[v] = k;
     }
-    for (let k = 0; k < num.length; k++) { const n = num[k], l = Math.hypot(nrm[k * 3], nrm[k * 3 + 1], nrm[k * 3 + 2]) || 1; for (let i = 0; i < 3; i++) { pos[k * 3 + i] /= n; nrm[k * 3 + i] /= l; } }
+    for (let k = 0; k < num.length; k++) { const n = num[k], l = Math.hypot(nrm[k * 3], nrm[k * 3 + 1], nrm[k * 3 + 2]) || 1; for (let i = 0; i < 3; i++) { pos[k * 3 + i] /= n; col[k * 3 + i] /= n; nrm[k * 3 + i] /= l; } }
     for (let i = 0; i < M.index.length; i += 3) {
       const a = to[M.index[i]], b = to[M.index[i + 1]], c = to[M.index[i + 2]]; if (a < 0 || b < 0 || c < 0 || a === b || b === c || a === c) continue;
       const lo = Math.min(a, b, c), key = lo === a ? a + "," + b + "," + c : lo === b ? b + "," + c + "," + a : c + "," + a + "," + b; if (had.has(key)) continue; had.add(key); (low[M.part[M.index[i] * 2]] ? under : idx).push(a, b, c);
@@ -417,7 +400,9 @@
       const a = k[0] ? AX[k[0]] : size.indexOf(big), u = (a + 1) % 3, v = (a + 2) % 3, N = neck ? (tiny ? 3 : 5) : k[1], R = neck ? 2 : k[2], F = Math.PI / (N * Math.sin(Math.PI / N));
       const ring = [], limb = /^(arms|legs)/.test(r);
       for (let j = 0; j < R; j++) {
-        const f = r === "torso" && !neck ? (R === 4 ? [0, 0.4, 0.82, 1] : [0, 0.76, 1])[j] : r === "head" ? j / (R - 1) * 0.86 : j / (R - 1), h = lo[a] + (0.035 + 0.93 * f) * size[a], pt = [];
+        const f = r === "torso" && !neck ? (R === 4 ? [0, 0.4, 0.82, 1] : [0, 0.76, 1])[j] : j / (R - 1), pt = [],
+          // (a head: his neck, his jaw, mouth, eyes, brow, by the head's own measure, chin 0 .. crown .60)
+          h = r === "head" ? ((R === 4 ? [-0.16, 0.03, 0.30, 0.52] : [-0.16, 0.02, 0.15, 0.33, 0.52])[j] - 0.30) * sc[1] : lo[a] + (0.035 + 0.93 * f) * size[a];
         for (let i = 0; i < T.length; i += 3) for (let e = 0; e < 3; e++) {
           const A = T[i + e], B = T[i + (e + 1) % 3], ha = P(A, a) - h, hb = P(B, a) - h; if (ha > 0 === hb > 0) continue;
           const g = ha / (ha - hb); pt.push(P(A, u) + (P(B, u) - P(A, u)) * g, P(A, v) + (P(B, v) - P(A, v)) * g);
@@ -441,35 +426,33 @@
       }
       for (let j = 0; j + 1 < ring.length; j++) for (let i = 0; i < N; i++) { const p = base + j * N + i, o = base + j * N + (i + 1) % N; idx.push(p, o, o + N, p, o + N, p + N); }
       if (r === "head" && slot === S_SKIN) {
-        // The two front vertices straddle +Z. Follow their depth down
-        // the cheek to keep features attached to the simplified jaw.
-        const point = (x, y, inset, tone, shade) => {
-          const h = lo[1] + y * size[1];
+        // The features lie on the tube's own front, wherever its corners are, so they follow
+        // the simplified jaw. x, u and z in the head's own units.
+        const front = (g, x) => { let z = -1e9; for (let i = 0; i < N; i++) { const A = i * 5, B = (i + 1) % N * 5, xa = g.L[A + 1], xb = g.L[B + 1]; if ((x - xa) * (x - xb) <= 0 && xa !== xb) z = Math.max(z, g.L[A] + (g.L[B] - g.L[A]) * (x - xa) / (xb - xa)); } return z; };
+        const point = (x, u, out, tone, a, b, c) => {
+          const h = (u - 0.30) * sc[1];
           let j = 1; while (j < ring.length - 1 && ring[j].h < h) j++;
           const A = ring[j - 1], B = ring[j], t = (h - A.h) / (B.h - A.h);
-          const depth = g => (g.L[0] + g.L[(N - 1) * 5]) / 2;
-          const z = depth(A) * (1 - t) + depth(B) * t + inset * size[2];
-          const k = put((hi[0] + lo[0]) / 2 + x * size[0], h, z, 0, 0, 1);
-          part[k * 2 + 1] = tone;
-          if (tone === S_FIXED) col.fill(shade, k * 3, k * 3 + 3);
+          const k = put(x * sc[0], h, front(A, x * sc[0]) * (1 - t) + front(B, x * sc[0]) * t + out * sc[2], 0, 0, 1);
+          part[k * 2 + 1] = tone; col[k * 3] = a; col[k * 3 + 1] = b; col[k * 3 + 2] = c;
           return k;
         };
-        const line = (x, y, w, h, tilt, tone) => {
-          const v = point(x - w, y - tilt, .012, tone, .052);
-          point(x, y - h, .016, tone, .014);
-          point(x + w, y + tilt, .012, tone, .052);
-          point(x, y + h, .016, tone, .022);
-          idx.push(v, v + 1, v + 2, v, v + 2, v + 3);
+        const line = (x, u, w, h, tilt, tone, e, m, l) => {
+          const v = point(x - w, u - tilt, 0.020, tone, e, m, l);
+          point(x, u - h, 0.020, tone, e, m, l);
+          point(x + w, u + tilt, 0.020, tone, e, m, l);
+          point(x, u + h, 0.020, tone, e, m, l);
+          idx.push(v, v + 1, v + 3, v + 1, v + 2, v + 3);
         };
         for (const side of [-1, 1]) {
-          line(side * .166, .49, .098, .036, side * .008, S_FIXED);
-          line(side * .166, .565, .112, .021, side * .012, S_HAIR);
+          line(side * 0.108, 0.303, 0.050, 0.019, side * 0.005, S_FIXED, 0.03, 0.026, 0.024);
+          line(side * 0.108, 0.360, 0.060, 0.010, side * 0.006, S_HAIR, 0, 0, 0);
         }
-        const tip = point(0, .355, .086, S_SKIN);
-        point(-.065, .34, .01, S_LIPS); point(.065, .34, .01, S_LIPS);
-        point(0, .49, .01, S_SKIN);
+        const tip = point(0, 0.205, 0.050, S_SKIN, 0, 0.62, 0.3);
+        point(-0.055, 0.180, 0.004, S_SKIN, 0.7, 0.5, 0.3); point(0.055, 0.180, 0.004, S_SKIN, 0.7, 0.5, 0.3);
+        point(0, 0.310, 0.006, S_SKIN, 0, 0.5, 0.3);
         idx.push(tip, tip + 1, tip + 2, tip, tip + 3, tip + 1, tip, tip + 2, tip + 3);
-        line(0, .235, .135, .036, 0, S_LIPS);
+        line(0, 0.113, 0.082, 0.022, 0, S_SKIN, 0.15, 0.55, 0.62);
       }
       const low = r === "pelvis" || r === "head" || r === "gear" || r === "shoes" || r === "hands", top = base + (ring.length - 1) * N;       // (the ends nobody sees are left open)
       if (!limb && r !== "waist") for (let i = 1; i + 1 < N; i++) idx.push(top, top + i, top + i + 1);
@@ -600,7 +583,7 @@
       /* THE NEAR MESH HAS A FACE. It was cut with the far head, the skull of a
          few hundred corners with its eyes drawn on, and it is what stands ten
          metres off in a war or a march. It takes the middle head (character.js
-         HEAD_GRID.mid): sockets, lids, eyes, lips. The far mesh keeps the light. */
+         faceDress): sockets, lids, eyes, lips. The far mesh keeps the light. */
       const H = CBZ.human, mid = !!(H.faceLod && H.faceMid);
       if (mid) { H.faceLod(ch, true); H.faceMid(ch, true); } else if (H.faceLod) H.faceLod(ch, false);
       const bones = [];
@@ -872,13 +855,13 @@
           "vec3 cgColor() {\n  float s = mod(aPart.y, 16.0);\n" +
           "  if (s < 0.5) return cgPal(iLook.x);\n  if (s < 1.5) return cgPal(iLook.y);\n  if (s < 2.5) return cgPal(iLook.z);\n" +
           "  if (s < 3.5) return cgPal(iLook.w);\n  if (s < 4.5) return cgPal(iLook2.x);\n  if (s < 5.5) return cgPal(iLook2.y);\n" +
-          "  if (s < 6.5) return color.rgb;\n  if (s < 7.5) return cgPal(iLook.x) * vec3(0.80, 0.60, 0.58);\n  return cgPal(mod(floor(iVel.w / 256.0), 256.0));\n}")
-        .replace("#include <color_vertex>", "#ifdef CBZ_LOOK\nvBodyFx = vec4(0.0); vBodyP = vec3(0.0);\n#endif")      // (no wet, no dirt: what a card gives an output nobody writes, said)
+          "  if (s < 6.5) return color.rgb;\n  return cgPal(mod(floor(iVel.w / 256.0), 256.0));\n}")
+        .replace("#include <color_vertex>", "#ifdef CBZ_LOOK\nvBodyFx = vec4(0.0); vBodyP = position;\n{ float s = mod(aPart.y, 16.0); if (s < 0.5 || (s > 4.5 && s < 5.5 && iLook2.y == iLook.x)) vBodyFx = vec4(color.r, color.g * 2.0 - 1.0, color.b, 4.0); }\n#endif")      // (bare skin: a sleeve of his skin's own colour is his arm)
         .replace("#include <beginnormal_vertex>", "cgSkin();\nvColor = vec4( cgColor(), 1.0 );\nvec3 objectNormal = cgN;")   // (r187: vColor is a vec4 in every vertex shader)
         .replace("#include <begin_vertex>", "vec3 transformed = cgP;").replace("#include <project_vertex>", GLSL_FADE_POS);
       sh.fragmentShader = "varying float vFade;\n" + ditherGLSL() + sh.fragmentShader.replace("#include <clipping_planes_fragment>", GLSL_FADE_CUT);
     };
-    mat.customProgramCacheKey = function () { return "crowdgpu-mesh-6"; };
+    mat.customProgramCacheKey = function () { return "crowdgpu-mesh-9"; };
     // the far crowd shows the same skin and cloth colours as the near bodies
     // (the look curve, world/materials.js)
     if (CBZ.lookMat) CBZ.lookMat(mat);

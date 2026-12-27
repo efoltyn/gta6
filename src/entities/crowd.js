@@ -156,7 +156,7 @@
     return entry;
   }
 
-  function setRigSkin(rig, skin, hair) {
+  function setRigSkin(rig, skin, hair, seed) {
     // CBZ.paintMesh: the shared material in that colour, never a write into a
     // shared one (hair is a cmat: an in-place setHex would recolour every
     // head of hair in the game that shared it)
@@ -164,6 +164,7 @@
     if (CBZ.charSetSkin) CBZ.charSetSkin(rig, skin);
     else { rig.skinTone = skin; CBZ.paintMesh(rig.head, skin); (rig.skinSlots.hands || []).forEach(function (m) { CBZ.paintMesh(m, skin); }); }
     (rig.skinSlots.hair || []).forEach(function (m) { CBZ.paintMesh(m, hair); });
+    if (CBZ.human && CBZ.human.faceAs) CBZ.human.faceAs(rig, { skin: skin, hair: hair, bodySeed: (seed | 0) * 40503 });
   }
   function assignRig(e, id) {
     const a = e.actor, rig = e.rig;
@@ -180,7 +181,7 @@
     a.aiState = "wander"; a.foe = null;
     a.loadout = { cigs: S.cigs[id], items: S.item[id] ? [S.itemName(id)] : [] };
     if (CBZ.econ && CBZ.econ.pickOffer && !a.data.offer) a.data.offer = CBZ.econ.pickOffer("goods");
-    setRigSkin(rig, S.skin[id], S.hair[id]);
+    setRigSkin(rig, S.skin[id], S.hair[id], id + 1);
     wearValuable(a, rig, S.item[id]);
     rig.group.rotation.set(0, S.heading[id], 0);
     rig.group.position.set(S.posX[id], 0, S.posZ[id]);

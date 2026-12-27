@@ -448,7 +448,8 @@
   // real SURNAMES pool; exported below as CBZ.cityMintName so births.js can
   // mint a gendered first name and then graft on a parent's surname (the
   // dynasty rule) instead of a fresh random one.
-  function name(r, gender) {
+  function name(r, gender, heritage, own) {
+    if (CBZ.townName) return CBZ.townName(r(), r(), gender === "f" || (gender !== "m" && ((_s >>> 9) & 1) === 1), heritage, own);
     const pool = gender === "f" ? FIRST_F : gender === "m" ? FIRST_M : FIRST;
     return CBZ.cityNamePair(pick(pool, r()), SURNAMES, (r() * SURNAMES.length) | 0);
   }
@@ -460,6 +461,7 @@
     "Carlos Costa", "Carlos Cruz", "Carlos Salas", "Omar Vega", "Omar Cruz", "Omar Reyes", "Eddie Diaz", "Eddie Reyes", "Eddie Cruz", "Nico Diaz", "Trey Boyd", "Malik Boyd", "Tyrone Boyd", "Darnell Boyd", "Cedric Boyd", "Jerome Boyd", "Marcus Boyd",
     "Marcus Gaines", "Andre Gaines", "Reggie Gaines", "Marcus Pruitt", "Rex Reyes", "Marco Reyes", "Sal Romano",
     "Victor Reyes", "Luis Reyes", "Oscar Reyes", "Frank Reyes", "Daniel Hale", "Victor Moreau", "Luis Serrano", "Carl Banks", "Carl Boyd", "Dion Banks", "Rico Reyes", "Marco Diaz", "Gabe Diaz", "Rosa Cruz", "Sam Webb", "Nina Vega", "Omar Costa",
+    "Delroy Morrison", "Colleen Haskell", "Rafael Rivera", "Orlando Torres", "Raul Castillo", "Ramon Castillo", "Wei Chen", "Jin Kim", "Long Nguyen", "Raj Patel", "Vikram Patel", "Vikram Singh", "Harpreet Singh", "Deepak Sharma", "Arjun Sharma", "Rohan Sharma",
     "Klaus Fischer", "Anil Kapoor", "Sanjay Kapoor", "Sanjay Gupta", "Ravi Patel", "Naomi Watanabe"]);
   CBZ.cityNamePair = function (first, list, i) {
     for (let k = 0; k < list.length && SOMEBODY.has(first + " " + list[i]); k++) i = (i + 1) % list.length;
@@ -1166,9 +1168,14 @@
     // so changing a regional palette never reassigns a job or wardrobe.
     const specified = opts.skin ?? demo?.skin;
     const roll = specified == null ? r() : 0;
-    const castSkin = specified ?? pick(SKIN, roll);
+    const castSkin = specified ?? pick(SKIN, roll);       // (only the seed his clothes are dealt from)
     const profile = specified == null && (!opts.name || opts.vendor) && !opts.player && CBZ.frontier?.populationAt?.(x, z);
-    const skin = profile ? profile.skin(roll) : castSkin;
+    /* WHOSE CHILD HE IS (entities/heritage.js): his name's people if he came with
+       a name, else the town's or the region's share of them; and then skin, hair,
+       cut, beard, face and name are all of one person. No draw of its own. */
+    const told = opts.heritage || opts.savedFace?.heritage || CBZ.heritageOfName?.(opts.name) || null;
+    const from = specified != null ? null : told ? CBZ.heritageLook?.(told, roll, 0) : profile ? null : CBZ.townLook?.(roll, 0);
+    const skin = from ? from.skin : profile ? profile.skin(roll) : castSkin;
     const wealth = opts.wealth != null ? opts.wealth : richWealth(r);
     const econ = CBZ.cityEcon;
     // ~45% of plain civvies wear the tee SHORT-SLEEVED. A bare-skin WHOLE arm
@@ -1210,10 +1217,12 @@
        exact position `pick(HAIR, r())` used to sit in the literal below.
        Shifting it earlier would re-deal every later appearance roll. */
     const NATURAL_HAIR = [0, 1, 2, 4];      // dark brown, brown, black, auburn
+    let greyed = 0;                         // 1 grey, 2 white
     const hairFor = (roll) => {
-      if (!isChild && roll >= 0.88) return HAIR[roll < 0.955 ? 3 : 5];   // grey, then white
+      if (!isChild && roll >= 0.88) { greyed = roll < 0.955 ? 1 : 2; return her && CBZ.heritageGrey ? CBZ.heritageGrey(CBZ.heritageHair(her, (roll * 97) % 1), greyed) : HAIR[greyed === 1 ? 3 : 5]; }
       const t = isChild ? roll : roll / 0.88;
-      if (profile) return profile.hair(t);
+      if (profile && (!her || her === "white" || her === "easteuro")) return profile.hair(t);
+      if (her && CBZ.heritageHair) return CBZ.heritageHair(her, t);
       const h = HAIR[NATURAL_HAIR[Math.min(3, (t * 4) | 0)]];
       return CBZ.cityHairColorFor ? CBZ.cityHairColorFor(h, skin, (t * 4) % 1) : h;
     };
@@ -1226,30 +1235,19 @@
     // (somebody with a name has a face of his own, the same every time he is made: opts.rigSeed)
     const _rigSeed = DORM_ON ? (opts.rigSeed != null ? opts.rigSeed >>> 0 : (++_rigSeedN * 2654435761) >>> 0) : null;
     const _faceSeed = _rigSeed != null ? _rigSeed : opts.rigSeed != null ? opts.rigSeed >>> 0 : null;
+    // (his own number: his cut, his beard, which of his brothers he looks like, whether he is past forty)
+    const own = (Math.imul((skin ^ outfit) | 0, 40503) ^ Math.imul((roll * 65536) | 0, 2654435761) ^ (_faceSeed | 0) ^ Math.imul(String(opts.name || "").length + 1, 7919)) | 0;
+    const her = from ? from.heritage : CBZ.heritageLike ? CBZ.heritageLike(skin, null, own, told ? [told] : demo?.home) : null;
     const _look = {
       legs: pick(PANTS, r()), torso: outfit, collar: outfit, arms: outfit, skin, hair: hairFor(r()),
       shoes: r() < 0.3 ? 0xd8d8d8 : 0x2b2b2b, cap: capCol, capKind: capKind, shortSleeve: shortSleeve,
       build: gender === "f" ? "f" : "m", longHair,
+      heritage: her || undefined, face: (own >>> 8) % 61,
       // ONE FIELD is the whole child adoption. character.js reads it and builds
       // the body; null/absent = the adult rig, byte-identical to before.
       age: ageYears,
-      /* HAIR STYLE. At 30m the back-of-head hair MASS is the strongest and
-         cheapest sex cue there is — it reads from front, side AND behind,
-         unlike a hemline. city/outfits.js owns the casting table (it already
-         knows sex, band and job, and ties hair back for cooks, medics and
-         uniformed services); character.js owns the geometry and deliberately
-         holds no RNG. This is the seam between them.
-         It must be decided HERE, before the rig is built: a rig only grows the
-         hair shell at construction, exactly like its cap. The outfit pass
-         further down runs too late to change it.
-         Deterministic (seeded, no draw on `r`) and degrade-safe — no outfits.js
-         and makeCharacter falls back to the legacy longHair boolean. */
-      hairStyle: opts.hairStyle || (CBZ.cityHairStyleFor ? CBZ.cityHairStyleFor({
-        seed: (skin ^ outfit) | 0, sex: gender, band: (ageYears == null ? "adult" : null),
-        age: ageYears, job: opts.job, archetype: opts.archetype, cop: !!opts.cop, skin: skin,
-      }) : null),
     };
-    if (gender === "m" && !isChild && !opts.guard && opts.beard === undefined && CBZ.cityBeardFor) _look.beard = CBZ.cityBeardFor({ seed: (Math.imul(skin ^ outfit, 40503) ^ (_faceSeed | 0)) | 0, sex: gender, job: opts.job, cop: !!opts.cop, kind: opts.kind });
+    if (gender === "m" && !isChild && !opts.guard && opts.beard === undefined && CBZ.cityBeardFor) _look.beard = CBZ.cityBeardFor({ seed: own, heritage: her, sex: gender, job: opts.job, cop: !!opts.cop, kind: opts.kind });
     /* GREY HAIR IS OLD. One grown-up in eight got a grey or a white head on the
        body and the face of a thirty-year-old: nobody in the city was old, though
        the rig has an older body (torsoSpec `elder`) and the near face a skin for
@@ -1257,9 +1255,15 @@
        One build for them all: two shapes more in the whole city, not sixteen. */
     if (opts.physique) _look.physique = opts.physique; if (opts.stature) _look.stature = opts.stature;      // (who must be the one you saw from afar: streetlife.js makePooled)
     const elder = !opts.savedFace && ageYears == null && !opts._street && !opts.cop && !opts.guard && !opts.gang && !opts.faction && !opts.isBoss && !opts.swat && (opts.kind || "civilian") === "civilian" && !/soldier|marine|reserv|leave|guard|bouncer|danc|strip|escort|model|student|train|fight|box|paramedic|fire|swat|agent|pilot/i.test(opts.job || "") &&
-      (_look.hair === HAIR[3] ? 61 : _look.hair === HAIR[5] ? 68 : 0) || 0;
+      [0, 61, 68][greyed];
+    // (one grown man or woman in three is past forty, and shows it round the eyes)
+    const past40 = !elder && ageYears == null && !opts._street && !opts.savedFace && (own >>> 15) % 100 < 34 && !/danc|strip|escort|model|student|train|cheer/i.test(String(opts.job || "") + " " + (opts.archetype || ""));
+    // his cut: what his people, his years and his work wear (city/outfits.js; no draw on `r`)
+    _look.hairStyle = opts.hairStyle || (CBZ.cityHairStyleFor ? CBZ.cityHairStyleFor({ seed: own, sex: gender, band: ageYears == null ? "adult" : null, age: ageYears != null ? ageYears : elder || (past40 ? 45 : null),
+      job: opts.job, archetype: opts.archetype, cop: !!opts.cop, kind: opts.kind, skin: skin, heritage: her }) : null);
     if (opts.savedFace) Object.assign(_look, opts.savedFace);   // returning from custody, in new clothes
     if (elder) { _look.age = elder; _look.physique = "average"; }
+    else if (past40) _look.years = 1;
     // On phone, distant ambient civilians (> recWakeM from spawn eye) skip
     // building the full ~60 KB Three.js rig at boot; a bare holder Group stands
     // on p.pos and rigRebuild() constructs the identical seeded rig on wake.
@@ -1273,7 +1277,7 @@
     // rig was actually built from, so it can never drift out of sync with it.
     const _pf = ch && ch.profile;
     const legSpeedMul = (_pf ? Math.max(0.28, (_pf.legUp + _pf.legLo) / 0.95) : 1) * (elder ? 0.80 : 1);
-    const nm = opts.name || (demo && demo.name) || name(r, gender);
+    const nm = opts.name || (demo && demo.name) || name(r, gender, her, own);
     // Identity is read through the aim dossier / interaction UI. Never attach
     // a name, job, bounty or level board to a living person's skeleton.
     const tag = null;
@@ -3603,7 +3607,7 @@
   function* aheadSteps(p, D) {
     try {
       let nc = null, on = false;
-      for (let n = 0; n < 24 && CBZ.characterTry; n++) { const q = seededRig(p._rigSeed, D.look, true); if (p._rigRel !== D) return; if (typeof q !== "function") { nc = q; break; } yield; q(); yield; }
+      for (let n = 0; n < 160 && CBZ.characterTry; n++) { const q = seededRig(p._rigSeed, D.look, true); if (p._rigRel !== D) return; if (typeof q !== "function") { nc = q; break; } yield; q(); yield; }
       if (!nc) nc = seededRig(p._rigSeed, D.look);
       yield;
       if (D.fresh && D.fit && D.fit.colors && CBZ.cityDressSteps) { const it = CBZ.cityDressSteps(nc, D.fit.colors, D.fit); while (!it.next().done) { if (p._rigRel !== D) return; yield; } on = true; }

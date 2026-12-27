@@ -82,7 +82,8 @@ export function points(h, base) {
    COLUMN is the neck where the body closes on it, in head units: half width, half depth, its middle's z (torsoSpec reads
    the same numbers out of the data). The rings go from the skin's own outline to that, with what shows on a neck: the two
    cords from behind the ear to the collarbones, the hollow between them, a man's Adam's apple, the groove of the nape. */
-export const COLUMN = { m: [0.207, 0.168, -0.072], f: [0.166, 0.150, -0.066], t: [0.170, 0.155, -0.066], c: [0.178, 0.160, -0.060] };
+export const COLUMN = { m: [0.207, 0.168, -0.072], f: [0.166, 0.150, -0.066], t: [0.168, 0.15792, -0.031], c: [0.180, 0.1692, -0.031] };      // (the young: the opening their shoulders have always had)
+const CLOSE = { m: 0.95, f: 0.95, t: 0.60, c: 0.52 };                                                                  // how far down it has become the column (a child's collar stands higher on it)
 const CORD = { m: [2.6, 4.6, 4.2], f: [1.7, 0.8, 3.2], t: [1.4, 0.8, 2.4], c: [0.8, 0, 1.4] };                      // cords, apple, hollow (mm)
 const seamN = (() => { const A = new Map(), S = new Set([...rim, ...ring[1], ...ring[2]]), add = (a, b) => (A.get(a) || A.set(a, new Set()).get(a)).add(b); for (const f of F) for (let k = 0; k < 3; k++) { add(f[k], f[(k + 1) % 3]); add(f[(k + 1) % 3], f[k]); } for (const v of rim) for (const w of A.get(v)) if (V[w].n != null && Y(V[w].n) < 0) S.add(w); return [...S].map((v) => [v, [...A.get(v)]]); })();
 function neckRings(O, form) {
@@ -91,7 +92,7 @@ function neckRings(O, form) {
   const U = UNIT[form], [rx, rz, zc] = COLUMN[form], [cord, apple, hollow] = CORD[form];
   const line = ringA.map((a) => { let i = 0; while (i + 2 < rim.length && angOf[i + 1] > a) i++; const t = cl((angOf[i] - a) / Math.max(1e-6, angOf[i] - angOf[i + 1])), p = rim[i] * 3, q = rim[i + 1] * 3; return [lerp(O[p], O[q], t), lerp(O[p + 1], O[q + 1], t), lerp(O[p + 2], O[q + 2], t)]; });
   for (let k = 0; k < ringF.length; k++) for (let i = 0; i <= NQ; i++) {
-    const v = ring[k + 1][i], y0 = line[i][1], y = lerp(y0, BOT, ringF[k]), a = ringA[i], down = (y0 - y) / (y0 - NOTCH), t = sm(down / 0.95), taper = y < NOTCH ? lerp(1, 0.66, (NOTCH - y) / (NOTCH - BOT)) : 1;
+    const v = ring[k + 1][i], y0 = line[i][1], y = lerp(y0, BOT, ringF[k]), a = ringA[i], down = (y0 - y) / (y0 - NOTCH), t = sm(down / CLOSE[form]), taper = y < NOTCH ? lerp(1, 0.66, (NOTCH - y) / (NOTCH - BOT)) : 1;
     const cx = rx * U[0] * taper * Math.sin(a), cz = zc * U[2] + rz * U[2] * taper * Math.cos(a);                   // down: 0 at the cut, 1 at the notch
     // the skin's own line goes on a little the way it was going (the back leans back), then gives way to the column
     let x = lerp(line[i][0], cx, t), z = lerp(line[i][2] + (Math.cos(a) > 0 ? -5 : -4) * Math.min(1, down) * Math.abs(Math.cos(a)), cz, t);
@@ -100,6 +101,9 @@ function neckRings(O, form) {
     if (a < 1e-6 || a > Math.PI - 1e-6) x = 0; O[v * 3] = x === 0 ? 0 : Math.max(0, x + d * Math.sin(a)); O[v * 3 + 1] = y; O[v * 3 + 2] = z + d * Math.cos(a);
   }
   for (const r of ring) O[r[0] * 3] = O[r[r.length - 1] * 3] = 0;
+  // the young: their collar stands as high as the chin behind, so the nape goes in to the column by there
+  if (form === "t" || form === "c") for (let v = 0; v < O.length / 3; v++) { const x = O[v * 3], y = O[v * 3 + 1], z = O[v * 3 + 2] - zc * U[2]; if (y > 52 || x > 90) continue;
+    const a = Math.atan2(x, z), r = Math.hypot(x, z), rc = 0.985 / Math.hypot(Math.sin(a) / (rx * U[0]), Math.cos(a) / (rz * U[2])), w = sm((a - 1.15) / 0.5) * sm((52 - y) / 46); if (w && r > rc) { O[v * 3] = x * lerp(1, rc / r, w); O[v * 3 + 2] = zc * U[2] + z * lerp(1, rc / r, w); } }
   // the seam of the two, evened out
   for (let it = 0; it < 4; it++) { const Q = O.slice(); for (const [v, w] of seamN) { let x = 0, y = 0, z = 0; for (const u of w) { x += O[u * 3]; y += O[u * 3 + 1]; z += O[u * 3 + 2]; } const n = w.length, k = 0.55; if (O[v * 3] !== 0) Q[v * 3] = lerp(O[v * 3], x / n, k); Q[v * 3 + 1] = lerp(O[v * 3 + 1], y / n, k); Q[v * 3 + 2] = lerp(O[v * 3 + 2], z / n, k); } O.set(Q); }
   return O;
