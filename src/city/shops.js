@@ -79,7 +79,7 @@
         // (valuables go to people who deal in them. EVERY counter bought every
         //  valuable: a motel desk with $278 in its drawer offered $48,603)
         (it.tag === "valuable" && ((kind === "jewelry" && JEWELS.test(k)) || (kind === "electronics" && GADGETS.test(k)))) ||
-        (kind === "food" && it.tag === "food" && it.wild);
+        ((kind === "food" || kind === "store") && it.tag === "food" && it.wild);
       if (ok) out.push({ name: k, n: inv[k] });
     }
     return out;
@@ -148,7 +148,8 @@
       if (kind === "guns" && CBZ.corps && CBZ.corps.creditRevenue) CBZ.corps.creditRevenue("ironclad", total * 0.5);
       if (CBZ.sfx) CBZ.sfx("coin");
     }
-    if (kind === "food" && meta.heal) {
+    const trade = CBZ.shopTrade ? CBZ.shopTrade(lot) : null;
+    if (kind === "food" && meta.heal && !(trade && trade.bag)) {
       // YOU BUY FOOD, THEN YOU EAT IT: the counter hands you the goods and you
       // eat ONE through the one eat path (city/hunger.js: chew beat, sfx,
       // note); the rest ride in your bag.
@@ -168,7 +169,7 @@
         CBZ.city.note("Spare " + it + " in the bag", 1.6);
       }
     }
-    else if (meta.tag === "clothing" && meta.visualId && CBZ.cityGrantItem) {
+    else if ((meta.tag === "clothing" || meta.tag === "western") && meta.visualId && CBZ.cityGrantItem) {
       // A small town's counter gives the same wardrobe entry as a city rack.
       econ.add(it, n);
       if (CBZ.cityGrantItem(meta.visualId) && CBZ.cityWear?.(meta.visualId)) {
@@ -302,12 +303,14 @@
     guns: 480, store: 240, eyewear: 260, transit: 180,
     paintball: 180, arena: 420, raceway: 360, racepark: 480,
   };
-  function canRobTill(kind) {
+  // an office with a counter: a sheriff's desk is a "security" shell and has no till (city/trades.js)
+  function isDesk(lot) { const t = lot && CBZ.shopTrade ? CBZ.shopTrade(lot) : null; return !!(t && t.desk); }
+  function canRobTill(kind, lot) {
     // banks/realtors/services-only counters and vehicle lots don't have a
     // stick-up-able register here (a bank's money is its tellers' drawers and
     // its vault, city/bank.js).
     if (kind === "bank" || kind === "realtor" || kind === "carlot" || kind === "chop") return false;
-    return TILL[kind] != null;
+    return TILL[kind] != null && !isDesk(lot);
   }
 
   // ---- the clock: HOURS SINCE MIDNIGHT, monotonic, read straight off the sky -
@@ -364,7 +367,7 @@
     "AUTOMAT": null, "NIGHT SHIFT CAFE": null, "HOT PLATE": null, "LONG HAUL DINER": null,
     "GATE NEWS & TOBACCO": [7.5, 19], "THE HIRING HALL": [12, 2], "VISITING HOURS DINER": [6, 21],
   };
-  const LAW = /\b(sheriff|police|marshal|constable|rangers?)\b/i;      // (a sheriff's office is written down as a security firm: src/frontier)
+  const LAW = CBZ.LAW_SIGN || /\b(sheriff|police|marshal)\b/i;      // (city/trades.js)
   const has = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };
   /* ONE SHOP A TOWN STAYS OPEN ALL NIGHT. Where a filling station stands it is that; where none does, and in every
      quarter of the capital, it is one of the kitchens (or the chemist), always the same one. */
@@ -377,6 +380,7 @@
         if (!l || !l.building || l.demolished) continue;
         const k = typeof l.town === "string" && l.town || "city:" + tillDistrict(l), q = T.get(k) || { lit: false, b: null, r: 9 }; T.set(k, q);
         if (l.town && l.kind === "gas" || has(HOURS_OF, l.building.name) && HOURS_OF[l.building.name] === null) { q.lit = true; continue; }
+        const t = CBZ.shopTrade ? CBZ.shopTrade(l) : null; if (t && t.bag && t.id !== "grocer") continue;      // (no fishmonger sells all night)
         const r = (l.kind === "food" ? 0 : l.kind === "pharmacy" || l.kind === "store" ? 1 : 9) + h01(l, SALT.owl);
         if (r < q.r) { q.r = r; q.b = l; }
       }
@@ -387,7 +391,8 @@
   // [from, till] | null (never shuts) | undefined (no trade of ours). `lot`, if you have it, for the ones that stay open
   function hoursOf(kind, name, lot) {
     if (name && has(HOURS_OF, name)) return HOURS_OF[name];
-    if (name && LAW.test(name)) return null;
+    if (kind === "security" && name && LAW.test(name)) return null;
+    const t = CBZ.shopTradeOf ? CBZ.shopTradeOf(kind, name) : null; if (t && t.hours !== undefined) return t.hours;
     if (lot && allNight(lot)) return null;
     return has(HOURS, kind) ? HOURS[kind] : undefined;
   }
@@ -470,28 +475,33 @@
   // number. Cached with a stamp because it is used as a relative weight and
   // market drift mostly cancels in the ratio.
   let _tickT = -1e9; const _tick = {};
-  function ticketOf(kind) {
+  // a shop's own book: its trade by the sign where it has one (a liquor store's
+  // sale is not a grocer's), else its kind
+  function bookKey(kind, lot) { const t = lot && CBZ.shopTrade ? CBZ.shopTrade(lot) : null; return t ? kind + ":" + t.id : kind; }
+  function ticketOf(kind, lot) {
     if (_sNow() - _tickT > 30) { for (const k in _tick) delete _tick[k]; _tickT = _sNow(); }
-    if (_tick[kind] != null) return _tick[kind];
+    const key = bookKey(kind, lot);
+    if (_tick[key] != null) return _tick[key];
     const E = CBZ.cityEcon;
     let t = 0;
-    if (E && E.stockFor && E.buyPrice) {
-      const list = E.stockFor(kind) || [];
+    // (a barber's trade is the chair, whatever stands on his shelf)
+    if (kind === "barber" && CBZ.barber) { let s = 0; const C = CBZ.barber.cuts(); for (const h of C) s += h.cost; t = s / C.length; }   // = $45.7
+    else if (E && E.stockFor && E.buyPrice) {
+      const list = E.stockFor(kind, lot) || [];
       let s = 0, n = 0;
       for (let i = 0; i < list.length; i++) { const p = E.buyPrice(list[i]) || 0; if (p > 0) { s += p; n++; } }
       if (n) t = s / n;
     }
     if (!(t > 0)) {
       // service counters, priced off what this game already charges:
-      if (kind === "barber" && CBZ.barber) { let s = 0; const C = CBZ.barber.cuts(); for (const h of C) s += h.cost; t = s / C.length; }   // = $45.7
-      else if (kind === "gym") t = 100;               // train()
+      if (kind === "gym") t = 100;               // train()
       else if (kind === "hospital") t = 200;          // healFull()
       // a bar is a marked-up drink: the mark-up IS the trade (≈3× off-licence).
       else if (kind === "bar") t = (E && E.buyPrice ? E.buyPrice("Soda") : 3) * 3;
       else if (kind === "casino") t = 40;             // an average hand/spin at the felt
     }
     if (!(t > 0)) t = 25;                             // a counter with no catalog at all
-    _tick[kind] = t;
+    _tick[key] = t;
     return t;
   }
 
@@ -522,7 +532,7 @@
   // trades — see the capacity note in buildDemand() for what that cost.
   function tradeWeight(lot) {
     const T = TRADE[lot.kind]; if (!T) return 0;
-    return frontage(lot) * ticketOf(lot.kind);
+    return frontage(lot) * ticketOf(lot.kind, lot);
   }
 
   // ---- WHAT THE COHORT SIM ACTUALLY KNOWS ----------------------------------
@@ -661,7 +671,7 @@
   // inflation. It must never consult demandOf(): buildDemand() sums it.
   function grossOf(lot) {
     if (!lot || !TRADE[lot.kind]) return 0;
-    const dk = tillDistrict(lot), tk = ticketOf(lot.kind);
+    const dk = tillDistrict(lot), tk = ticketOf(lot.kind, lot);
     const E = CBZ.cityEcon;
     const tier = (E && E.DISTRICTS && E.DISTRICTS[dk]) ? (E.DISTRICTS[dk].tier || 1) : 1;
     return frontage(lot) * TRADE_PER_M_HOUR * Math.sqrt(TICKET_REF * tk) * tier;
@@ -672,12 +682,12 @@
   // nobody behind the counter: the war has its man (city/warcalled.js). Nothing is sold there
   function calledUp(lot) { return !!(CBZ.warCalled && CBZ.warCalled.shut(lot)); }
   function flowOf(lot) {
-    if (!lot || !TRADE[lot.kind] || calledUp(lot)) return 0;
+    if (!lot || !TRADE[lot.kind] || calledUp(lot) || isDesk(lot)) return 0;
     // THE SHAPE: neutral (capacity-weighted mean exactly 1.00) across the
     // world, so it bends the map without moving the total. 0 means the cohort
     // sim has not run yet — pure physics.
     const q = demandOf(tillDistrict(lot));
-    return grossOf(lot) * (q > 0 ? q : 1) * cashShare(ticketOf(lot.kind));
+    return grossOf(lot) * (q > 0 ? q : 1) * cashShare(ticketOf(lot.kind, lot));
   }
   CBZ.cityTillFlow = flowOf;
 
@@ -695,11 +705,16 @@
     gym: [["Day pass", 12, 4], ["A month", 45, 1]], hospital: [["A visit", 60, 2]],
     casino: [["Chips", 40, 2], ["Chips", 100, 2]], transit: [["A fare", 3, 5], ["A day pass", 12, 1]],
     jewelry: [["Watch battery", 12, 1], ["Ring sized", 45, 1]], electronics: [["Phone screen", 60, 1]],
-    security: [["Keys cut", 8, 2]], pawn: [["A loan paid back", 60, 2], ["A loan paid back", 120, 1]],
+    security: [["A guard for the night", 180, 1]], hardware: [["Keys cut", 8, 2]], pawn: [["A loan paid back", 60, 2], ["A loan paid back", 120, 1]],
     arena: [["A ticket", 25, 4], ["Two tickets", 50, 3]], raceway: [["A ticket", 20, 3]], racepark: [["Track time", 40, 3]], paintball: [["A game", 25, 3]],
   };
   // drinks are not stock either: priced off the bar's own ticket
-  function serviceOf(kind) {
+  function serviceOf(kind, lot) {
+    const t = lot && CBZ.shopTrade ? CBZ.shopTrade(lot) : null; if (t && t.id === "spa") return [["A treatment", 60, 4], ["The steam room", 25, 3]];
+    if (t && t.id === "bail") return [["A bond's premium", 100, 3], ["A bond's premium", 250, 1]];
+    if (t && t.id === "optician") return [["Eyes tested", 25, 2]];
+    if (t && (t.id === "books" || t.id === "camera")) return t.id === "camera" ? [["A film developed", 14, 3], ["A portrait", 40, 1]] : [];
+    if (t && kind === "hardware") return [];                               // (keys are cut at a hardware shop, not a newsstand)
     if (kind === "bar") { const d = Math.max(4, Math.round(ticketOf("bar"))); return [["A beer", d, 5], ["Two beers", d * 2, 4], ["A round", d * 4, 2], ["Whiskey", d + 4, 3]]; }
     if (kind === "barber" && CBZ.barber) return CBZ.barber.cuts().map(function (h) { return [h.name, h.cost, 3]; });
     return SERVICE[kind] || [];
@@ -713,16 +728,16 @@
   // sixty-four baskets this trade sells, equally likely, and what they average.
   // Re-dealt when the sky turns a day, at that day's prices.
   const _bask = {};
-  function basketsOf(kind, day) {
-    const B = _bask[kind];
+  function basketsOf(kind, day, lot) {
+    const key = bookKey(kind, lot), B = _bask[key];
     if (B && B.day === day) return B;
     const E = CBZ.cityEcon, goods = [];
     const w = function (p) { return cashShare(p) * Math.sqrt(TICKET_REF / p); };
-    for (const name of (E && E.stockFor ? E.stockFor(kind) : []) || []) { const p = Math.round(E.buyPrice(name) || 0); if (p > 0) goods.push({ name: name, price: p, w: w(p) }); }
-    for (const r of serviceOf(kind)) goods.push({ name: r[0], price: Math.round(r[1]), w: w(r[1]) * r[2], one: true });
-    if (!goods.length) goods.push({ name: "Something small", price: Math.max(3, Math.round(ticketOf(kind))), w: 1, one: true });
+    for (const name of (E && E.stockFor ? E.stockFor(kind, lot) : []) || []) { const p = Math.round(E.buyPrice(name) || 0); if (p > 0) goods.push({ name: name, price: p, w: w(p) }); }
+    for (const r of serviceOf(kind, lot)) goods.push({ name: r[0], price: Math.round(r[1]), w: w(r[1]) * r[2], one: true });
+    if (!goods.length) goods.push({ name: "Something small", price: Math.max(3, Math.round(ticketOf(kind, lot))), w: 1, one: true });
     let W = 0; for (const x of goods) W += x.w;
-    let kh = 0; for (let i = 0; i < kind.length; i++) kh = (kh * 31 + kind.charCodeAt(i)) | 0;
+    let kh = 0; for (let i = 0; i < key.length; i++) kh = (kh * 31 + key.charCodeAt(i)) | 0;
     const r = lcg(CBZ.hash01 ? CBZ.hash01(day, kh % 9973, 7300) : 0.5);
     // (stratified: basket i stands at its own 64th of the weight, so the dear
     // things are in the deal exactly as often as their weight says)
@@ -735,7 +750,7 @@
       if (!a.one && a.price <= 25) { for (let k = 0; k < 2; k++) { if (r() > 0.55) continue; const b = at(r()); if (b === a || b.one || b.price > 25) continue; basket.amt += b.price; basket.name += " and " + b.name; break; } }
       list.push(basket); sum += basket.amt;
     }
-    return (_bask[kind] = { day: day, list: list, mean: sum / 64 });
+    return (_bask[key] = { day: day, list: list, mean: sum / 64 });
   }
   // the hour of the day by which `u` average-trading hours have passed
   function curveHour(cum, u) {
@@ -753,7 +768,7 @@
     let k = B.get(d); const gone = calledUp(lot);
     // (the day he leaves he takes the drawer with him and today's page is torn out; the days before were sold and stay)
     if (k && (!!k.gone === gone || d < Math.floor(absH() / 24))) return k;
-    const T = TRADE[lot.kind], cum = curveTable(T ? T.cls : "retail", lotHours(lot)), G = basketsOf(lot.kind, d);
+    const T = TRADE[lot.kind], cum = curveTable(T ? T.cls : "retail", lotHours(lot)), G = basketsOf(lot.kind, d, lot);
     const r = lcg(CBZ.hash01 ? CBZ.hash01((lot.cx || 0) + d * 0.7, lot.cz || 0, SALT.day + (d % 997)) : 0.5);
     const want = flowOf(lot) * 24 / Math.max(1, G.mean), n = Math.floor(want) + (r() < want % 1 ? 1 : 0);
     k = { t: [], amt: [], cum: [0], b: [], gone: gone };
@@ -800,21 +815,21 @@
   // attend(lot, true): from now on only sale() puts money in this drawer
   function openSeen(s) { const m = s.seen[s.seen.length - 1]; return m && m.b === Infinity ? m : null; }
   function attend(lot, on) {
-    if (!lot || !canRobTill(lot.kind)) return;
+    if (!lot || !canRobTill(lot.kind, lot)) return;
     const s = cashState(lot), now = absH(), m = openSeen(s);
     if (on && !m) { tidy(s, now); s.seen.push({ a: now, b: Infinity }); }
     else if (!on && m) m.b = now;
   }
   function attended(lot) { return !!(lot && lot._cash && openSeen(lot._cash)); }
   function sale(lot, o) {
-    if (!lot || !o || !(o.amt > 0) || !canRobTill(lot.kind) || (!attended(lot) && !o.you)) return false;     // (o.you: what you hand over yourself is never one of the book's own sales)
+    if (!lot || !o || !(o.amt > 0) || !canRobTill(lot.kind, lot) || (!attended(lot) && !o.you)) return false;     // (o.you: what you hand over yourself is never one of the book's own sales)
     cashState(lot).sold.push({ t: absH(), amt: Math.round(o.amt), name: o.name || "" });
     return true;
   }
   // money put back into a shop (city/racket.js: what a thief was run down for)
   function deposit(lot, n) {
     n = Math.floor(n || 0);
-    if (!lot || !(n > 0) || !canRobTill(lot.kind)) return 0;
+    if (!lot || !(n > 0) || !canRobTill(lot.kind, lot)) return 0;
     cashState(lot).outs.push({ t: absH(), pt: "safe", amt: -n, kept: 0 });
     return n;
   }
@@ -950,7 +965,7 @@
     if (lot.demolished) return [];
     const k = lot.kind;
     if (k === "bank") return ["vault"];
-    if (!canRobTill(k)) return [];
+    if (!canRobTill(k, lot)) return [];
     if (!CBZ.CONFIG.TILL_SAFE_POINTS) return ["register"];
     return k === "casino" ? ["register", "safe", "vault"] : ["register", "safe"];
   }
@@ -1576,7 +1591,8 @@
   /* WHAT ELSE A CLERK DOES. A file that gives a counter a job registers one
      function here: fn(v, lot, kind, add) is asked every time the rows are
      built and calls add(id, label, run(v), sub?) for each thing this clerk
-     will do for you right now. (This is how the things that used to be
+     will do for you right now, and gets the row back: `.next` = a function
+     giving the rows it leads on to. (This is how the things that used to be
      panels are asked of a person: no file opens a screen from a counter.) */
   const ASKS = CBZ._counterAsks || (CBZ._counterAsks = []);
   CBZ.cityCounterAsk = function (fn) { if (typeof fn === "function" && ASKS.indexOf(fn) < 0) ASKS.push(fn); };
@@ -1589,6 +1605,15 @@
       case "pawn":     return !!(CBZ.cityPawnLive && CBZ.cityPawnLive(lot));
       case "clothing": return !!(CBZ.cityClothingLive && CBZ.cityClothingLive(lot));
       default:         return false;
+    }
+  }
+  // does such a room stand this kind of thing out itself?
+  function racked(kind, it) {
+    switch (kind) {
+      case "clothing": return it.tag === "clothing";
+      case "guns":     return !!(it.gun || it.armor || it.throwable || it.ordnance || it.tag === "ammo" && it.rounds);
+      case "pawn":     return it.tag === "valuable" || !!it.gun;
+      default:         return true;
     }
   }
   function counterRows(v) {
@@ -1611,9 +1636,11 @@
     //  cut down to its verb, city/verbword.js)
     const VW = CBZ.cityVerbWord;
     const add = function (id, label, fn, sub) {
-      if (owned && SIDE[id]) return;
+      const r = { id: id, label: label, fn: fn, sub: sub || "" };
+      if (owned && SIDE[id]) return r;
       if (VW && VW.keep) VW.keep(label);
-      R.push({ id: id, label: label, fn: fn, sub: sub || "" });
+      R.push(r);
+      return r;
     };
     // ---- he has just told you about a job (city/careers.js): your answers
     //      to it are the only things on him until you give one or walk off
@@ -1622,17 +1649,18 @@
       add("work-no", "Reject", function (vv) { CBZ.cityWorkNo(vv); });
       return R;
     }
+    const trade = CBZ.shopTrade ? CBZ.shopTrade(lot) : null, desk = !!(trade && trade.desk);
     // ---- the trade
     if (kind === "hospital") add("heal", "Heal " + fmt$(200), heal);
-    if (kind === "gym") add("train", "Train " + fmt$(100), train);
+    if (kind === "gym" && !(trade && trade.id === "spa")) add("train", "Train " + fmt$(100), train);
     if (kind === "bar") add("round", "Buy round " + fmt$(12), drink);
     if (kind === "barber" && CBZ.barber) add("haircut", "Haircut", function (vv) { CBZ.barber.ask(vv); });      // (which one is said in the chair: city/barber.js)
     if (kind === "racepark") {
       if (CBZ.derby) CBZ.derby.verbs(v, add);
     }
-    if (kind === "gym" || kind === "arena") add("card", "See fights", fightCard);
+    if (kind === "gym" && !(trade && trade.id === "spa") || kind === "arena") add("card", "See fights", fightCard);
     // a security firm's desk takes on guards first; its kit is sold after
-    if (kind === "security") add("guard", "Work as guard", function () { career("security"); });
+    if (kind === "security" && !desk) add("guard", "Work as guard", function () { career("security"); });
     if (kind === "realtor" && CBZ.cityHomeMenu && !(CBZ.cityRealtyLive && CBZ.cityRealtyLive(lot))) add("homes", "See homes", function () { CBZ.cityHomeMenu(); });
     // ---- what another file has this clerk do (CBZ.cityCounterAsk above):
     //      the car dealer's trade-in, your own manager's takings and books,
@@ -1645,13 +1673,13 @@
       for (const r of CBZ.civic.services(kind)) {
         if (!r || !r.fn && !r.next) continue;
         const parts = String(r.label || "").split(/<span[^>]*>/);
-        add("civic-" + r.key, parts[0].trim(), r.fn, parts[1] ? parts[1].replace(/<[^>]+>/g, "").trim() : ""); if (r.next) R[R.length - 1].next = r.next;
+        add("civic-" + r.key, parts[0].trim(), r.fn, parts[1] ? parts[1].replace(/<[^>]+>/g, "").trim() : "").next = r.next;
       }
     }
     // ---- what he keeps behind the counter and hands over
     if (!flagship(lot)) {
       const onFloor = (CBZ.cityGoodsLive && CBZ.cityGoodsLive(lot)) || null;
-      const stock = econ.stockFor(kind) || [];
+      const stock = econ.stockFor(kind, lot) || [];
       for (let i = 0; i < stock.length; i++) {
         const name = stock[i];
         if (!econ.ITEMS[name] || (onFloor && onFloor.indexOf(name) >= 0) || (CBZ.shopShort && CBZ.shopShort(lot, name))) continue;
@@ -1660,13 +1688,13 @@
     }
     // a showpiece shop's goods stand in its cases and on its walls: the two cheapest of them he sells you where you stand
     // (whoever came in was offered to protect the jeweller and to work for her, and nothing of hers)
-    else for (const q of floorGoods(lot)) add("buy-" + q.name, q.name + " " + fmt$(q.price), function (vv) { if (q.sell(vv) === false) tell(vv, fmt$(q.price) + ". You're short."); else vsay(vv, "Thank you."); });
-    // The ski outfitter carries goggles at the till as well as the town
-    // optician. Use the same clerk, prices and hand-over as any other pair.
-    if (kind === "clothing" && /powder & edge/i.test(lot.building?.shop?.name || lot.building?.name || lot.name || "")) {
-      for (const name of SORTS.Wear.Extras.Glasses.Sport.Goggles) {
-        if (!CBZ.shopShort?.(lot,name)) add("buy-"+name, name+" "+fmt$(priceAt(v,name)), vv=>overCounter(vv,lot,name));
+    else {
+      // (what he sells and the room has no stand for he keeps under the counter: a ski shop's goggles, a tailor's shoes, a gun shop's knives)
+      for (const name of econ.stockFor(kind, lot)) {
+        if (!econ.ITEMS[name] || racked(kind, econ.ITEMS[name]) || (CBZ.shopShort && CBZ.shopShort(lot, name))) continue;
+        add("buy-" + name, name + " " + fmt$(priceAt(v, name)), function (vv) { overCounter(vv, lot, name); });
       }
+      for (const q of floorGoods(lot)) add("buy-" + q.name, q.name + " " + fmt$(q.price), function (vv) { if (q.sell(vv) === false) tell(vv, fmt$(q.price) + ". You're short."); else vsay(vv, "Thank you."); });
     }
     // ---- what he is short of this morning, and you have it (city/nightgoods.js)
     const NG = CBZ.nightGoods, bring = NG && NG.bring ? NG.bring(lot) : null;
@@ -1678,10 +1706,10 @@
     if (sell > 0) add("sell", (kind === "pawn" ? "Fence " : "Sell ") + fmt$(sell), function (vv) { if (sellAll(kind, lot) > 0) vsay(vv, "Pleasure."); });
     // ---- the price, the job, the crew
     // (a jeweller's pieces are priced on their cards: nothing there is rung up to be talked down)
-    if (canRobTill(kind) && kind !== "jewelry" && !haggleOf(v) && (econ.stockFor(kind) || []).length) add("haggle", "Haggle", haggle);
+    if (canRobTill(kind, lot) && kind !== "jewelry" && !haggleOf(v) && (econ.stockFor(kind, lot) || []).length) add("haggle", "Haggle", haggle);
     if (kind === "drugs") add("corner", "Work corner", function () { career("dealer"); });
     if (kind === "bar") add("crew", "Night crew", function () { career("pimp"); });
-    if (CBZ.cityAskWork && !presiding()) add("work", "Work", function (vv) { CBZ.cityAskWork(vv); });
+    if (CBZ.cityAskWork && !desk && !presiding()) add("work", "Work", function (vv) { CBZ.cityAskWork(vv); });
     return (_rows = three(kind, R));
   }
   function presiding() { try { return !!(CBZ.presidency && CBZ.presidency.seat && CBZ.presidency.seat()); } catch (e) { return false; } }
@@ -1697,27 +1725,49 @@
   const SORTS = {
     Drugs: ["Weed", "Pills"],
     Food: {
-      Pets: ["Dog Food", "Fresh Meat"],
-      Drink: { "": ["Water"], Coffee: ["Coffee", "Milk"], Soda: ["Soda", "Energy Drink"] },
-      Eat: { Fruit: ["Apple", "Banana", "Orange"], Snacks: { "": ["Chips", "Beef Jerky"], Sweets: ["Candy Bar", "Gum"] },
-        Food: { "": ["Sandwich"], Hot: { "": ["Hotdog", "Burger"], Sides: ["Pizza Slice", "Fries"] }, Groceries: ["Bread", "Canned Beans", "Cereal"] } } },
+      Animals: { "": ["Dog Food", "Chicken Feed"], Horses: ["Hay", "Oats", "Dandy Brush"] },
+      Drink: { Cold: ["Water", "Soda", "Energy Drink"], Coffee: { "": ["Coffee", "Tea"], Milk: ["Milk", "Milkshake"] }, Liquor: { Beer: ["Beer", "Six-Pack"], "": ["Red Wine"], Spirits: ["Whiskey", "Vodka", "Rum"] } },
+      Eat: {
+        Meals: { "": ["Sandwich"], Hot: { Fast: ["Burger", "Hotdog", "Pizza Slice"], Plates: { "": ["Supper", "Fried Fish"], Sides: ["Fries", "Pancakes"] }, Bowls: ["Noodle Soup", "Chowder", "Fondue"] }, Mexican: ["Taco", "Burrito"] },
+        Snacks: { Bakery: ["Croissant", "Doughnut", "Cherry Pie"], Salty: ["Chips", "Beef Jerky"], Sweets: ["Candy Bar", "Gum", "Gelato"] },
+        Groceries: { Fresh: { Fruit: ["Apple", "Banana", "Orange"], Vegetables: ["Tomato", "Corn", "Carrot"] }, Meat: { Meat: ["Steak", "Sausages", "Fresh Meat"], Fish: ["Fresh Fish", "Prawns", "Crab"] },
+          Larder: { Dairy: ["Eggs", "Cheese"], "": ["Bread"], Shelf: ["Canned Beans", "Cereal", "Honey"] } } } },
     Wear: {
-      Clothes: { Shirts: ["Tee", "Hoodie", "Silk Shirt"], Trousers: ["Cargo Pants", "Ripped Jeans", "Designer Jeans"], Jackets: { Jackets: ["Bomber Jacket", "Designer Jacket", "Fur"], Suits: ["Tracksuit", "Velvet Blazer", "Tailored Suit"] } },
-      Shoes: { "": ["Sneakers", "Jordans"], Smart: ["Loafers", "Dress Shoes"] },
-      Extras: { Hats: ["Beanie", "Snapback", "Fedora"], Glasses: {
+      Clothes: {
+        Casual: { Shirts: { Tees: ["Tee", "Graphic Tee", "White Tee"], Hoodies: ["Hoodie", "Grey Hoodie", "Black Hoodie"], Tracksuits: ["Tracksuit", "Navy Tracksuit", "Red Tracksuit"] }, Trousers: ["Cargo Pants", "Ripped Jeans", "Designer Jeans"],
+          Jackets: { Bombers: ["Bomber Jacket", "Black Bomber"], Varsity: ["Varsity Jacket", "Cream Varsity Jacket"], Coats: { Denim: ["Denim Jacket", "Indigo Chore Coat"], Warm: ["Puffer Jacket", "Designer Jacket", "Fur"] } } },
+        Smart: {
+          Suits: { Tuxedos: ["Evening Tuxedo", "Plum Velvet Tuxedo", "Ivory Peak Tuxedo"], Blazers: { "": ["Navy Blazer", "Charcoal Blazer"], Other: ["Tan Blazer", "Velvet Blazer"] },
+            Suits: { Light: ["Sand Linen Suit", "Forest Tweed Suit", "Brown Glen-Check Suit"], Dark: ["Charcoal Suit", "Navy Pinstripe Suit", "Slate Chalk-Stripe Suit"], Best: ["Tailored Suit", "Ivory Waistcoat Suit"] } },
+          Shirts: { Shirts: ["White Collared Shirt", "Navy Collared Shirt", "Silk Shirt"], Ties: ["Navy Tie", "Burgundy Tie", "Black Bow Tie"] },
+          Dresses: { Evening: ["Black Dress", "Wine Dress"], Summer: ["Gingham Sundress", "Blue Sundress"] } },
+        Work: { Trousers: ["Work jeans", "Dark bootcut jeans", "Coveralls"], Shirts: ["Blue snap shirt", "Red plaid snap shirt", "Green plaid snap shirt"], Jackets: ["Denim jacket", "Canvas waistcoat", "Oilskin duster"] } },
+      Shoes: { Trainers: ["Sneakers", "Jordans"], Smart: ["Loafers", "Dress Shoes"],
+        Boots: { Plain: ["Work boots, square toe", "Ropers", "Stitched boots, blue shaft"], Fancy: ["Wingtip boots, red shaft", "Lone Star boots", "Black boots, inlaid roses"], "": ["Caiman boots"] } },
+      Extras: { Hats: { Caps: ["Beanie", "Snapback", "Fedora"], Straw: ["Feed store straw hat", "Palm leaf hat, open crown"],
+          Felt: { "": ["Wool felt hat", "Fur felt hat, Gus crease"], Best: ["20X beaver hat, black", "Telescope hat, bone", "100X silverbelly hat"] } }, Glasses: {
         Frames: { Squares: ["Sunglasses","Honey Squares","Onyx Squares"], "Cat eye": ["Rose Cat Eyes","Ivory Cat Eyes"], Ovals: ["Retro Frames","Silver Ovals","Ruby Ovals"] },
         Wire: { Aviators: ["Aviators","Sunset Aviators","Chrome Aviators"], Pilots: ["Designer Shades","Titanium Pilots","Rose Gold Pilots"], Fine: ["Tea Octagons","Smoke Octagons","Gold Aviators"] },
         Sport: { Goggles: ["Ski Goggles","Aurora Goggles","Glacier Goggles"], Wraps: ["Sport Wraps","Ice Wraps"], Racing: ["Carbon Wraps","Flare Wraps"] },
-      }, "": ["Earrings"] } },
+      }, Accessories: { Belts: ["Leather belt", "Tooled belt, silver buckle"], Bandanas: ["Red bandana", "Navy bandana"],
+        Jewelry: { Rings: ["Diamond Ring", "Diamond Pinky"], Watches: ["Rolex", "Iced Watch"], Other: { Chains: ["Gold Chain", "Iced Chain"], "": ["Earrings", "Diamond Grill"] } } } } },
     Arms: {
-      Guns: { Pistols: ["Pistol", "Kestrel", "Revolver", "Desert Eagle"], "Big guns": { "Machine guns": ["SMG", "Uzi", "LMG"], Rifles: ["Rifle", "Tempest", "AK-47", "Ranger", "Sniper"], "": ["Shotgun"] }, Explosives: { Charges: ["C4 Charge", "Proximity Mine", "Car Bomb"], Grenades: { "": ["Grenade"], Smoke: { "": ["Smoke Grenade"], "Red or green": ["Red Smoke", "Green Smoke"], "Violet or yellow": ["Violet Smoke", "Yellow Smoke"] } }, Launchers: ["Grenade Launcher", "Bazooka", "Rocket Launcher"] } },
+      Guns: { Pistols: { "": ["Pistol", "Kestrel"], Heavy: ["Revolver", "Desert Eagle"] }, "Big guns": { "Machine guns": ["SMG", "Uzi", "LMG"], Rifles: { "": ["Rifle", "Tempest"], Best: ["AK-47", "Ranger", "Sniper"] }, "": ["Shotgun"] },
+        Explosives: { Charges: ["C4 Charge", "Proximity Mine", "Car Bomb"], Grenades: { "": ["Grenade"], Smoke: { "": ["Smoke Grenade"], "Red or green": ["Red Smoke", "Green Smoke"], "Violet or yellow": ["Violet Smoke", "Yellow Smoke"] } },
+          Launchers: { "": ["Grenade Launcher", "Bazooka"], Rockets: ["Rocket Launcher", "Air-to-Ground Missile"] } } },
       Blades: { "": ["Knife", "Bat"], Swords: ["Machete", "Sword", "Katana"] },
-      Armor: ["Ammo Box", "Body Armor", "Air-to-Ground Missile"] },
+      Armor: { "": ["Body Armor", "Ammo Box"], Guard: ["Baton", "Handcuffs"] } },
     Goods: {
-      Medicine: { "": ["Bandage", "Painkillers"], Kit: ["First Aid Kit", "Medkit"] },
-      Hardware: { Tools: { Small: ["Crowbar", "Lockpick", "Toolbox"], Heavy: ["Hatchet", "Pickaxe", "Shovel", "Ladder", "Power Drill"] }, Supplies: { Tape: ["Duct Tape", "Zip Ties"], Light: ["Flashlight", "Batteries"], Car: ["Motor Oil", "Gas Can"] }, Doors: ["Deadbolt", "Steel Door"] },
-      Things: { Electronics: { Phones: ["Phone", "Burner Phone", "Phone Charger"], Screens: ["Laptop", "Flat TV", "Game Console"], Sound: ["Boombox", "Speakers", "Camera"] }, Kiosk: { "": ["Newspaper"], Smokes: ["Cigarettes", "Lighter"] }, "": ["Flowers"] } },
+      Health: { Medicine: { "": ["Bandage", "Painkillers"], Kit: ["First Aid Kit", "Medkit"] }, Toiletries: { Hair: ["Comb", "Pomade", "Shampoo"], "": ["Safety Razor"], Skin: ["Sunscreen", "Perfume"] } },
+      Hardware: { Tools: { Small: ["Crowbar", "Lockpick", "Work Gloves"], Heavy: { Garden: ["Shovel", "Seed Packet"], "": ["Hatchet", "Pickaxe"] }, Workshop: ["Toolbox", "Power Drill", "Ladder"] },
+        Supplies: { Tape: ["Duct Tape", "Zip Ties", "Rope"], Light: ["Flashlight", "Batteries", "Lantern"], Car: ["Motor Oil", "Gas Can"] }, House: { Doors: ["Deadbolt", "Steel Door"], Cloth: ["Carpet", "Wool Blanket", "Printed Cloth"] } },
+      Things: {
+        Electronics: { Phones: ["Phone", "Burner Phone", "Phone Charger"], Cameras: { "": ["Camera"], Film: ["Film", "Photo Frame"], Drones: ["Scout Drone", "FPV Drone"] },
+          Home: { Screens: ["Laptop", "Flat TV", "Game Console"], Sound: ["Boombox", "Speakers"], Guitars: ["Electric Guitar", "Acoustic Guitar"] } },
+        Kiosk: { Reading: { News: ["Newspaper", "Magazine", "Comic Book"], Books: ["Paperback", "Hardcover"], Maps: ["Road Map", "Postcard"] }, Smokes: ["Cigarettes", "Cigar", "Lighter"], "": ["Flowers"] },
+        Outdoors: { Flying: ["Parachute", "Wingsuit", "Headset"], Sea: ["Life Jacket", "Compass", "Binoculars"], Beach: ["Beach Towel", "Board Wax"] } } },
   };
+  CBZ.shopSorts = SORTS;
   // a word that leads on is opened at once where its words still have room beside the others
   function fit(L) {
     for (;;) { let k = -1; for (let i = 0; i < L.length; i++) if (L[i]._L && L.length - 1 + L[i]._L.length <= 3 && (k < 0 || L[i]._L.length < L[k]._L.length)) k = i; if (k < 0) return L; L = L.slice(0, k).concat(L[k]._L, L.slice(k + 1)); }
@@ -2113,7 +2163,7 @@
     if (rec.bankDrawer) {
       try { return holds(rec.bankDrawer, {}).amount || 0; } catch (e) { return 0; }
     }
-    if (!rec.lot || !canRobTill(rec.lot.kind)) return 0;
+    if (!rec.lot || !canRobTill(rec.lot.kind, rec.lot)) return 0;
     try { return holds(rec.lot, { point: "register" }).amount || 0; } catch (e) { return 0; }
   }
 
@@ -2189,7 +2239,7 @@
   }
 
   function resolveLotRegister(lot) {
-    if (!lot || lot.demolished || !lot.building || !canRobTill(lot.kind)) return null;
+    if (!lot || lot.demolished || !lot.building || !canRobTill(lot.kind, lot)) return null;
     if (lot._regSite && REG_SITES.indexOf(lot._regSite) >= 0) return lot._regSite;
     const b = lot.building;
     // 1. Exact world drawer coordinates stamped by KIT.till / downtown_rooms
@@ -2356,7 +2406,7 @@
     if (A && A.shopLots) {
       for (let i = 0; i < A.shopLots.length; i++) {
         const lot = A.shopLots[i], b = lot && lot.building;
-        if (!b || isHostDown(lot, b) || !canRobTill(lot.kind)) continue;
+        if (!b || isHostDown(lot, b) || !canRobTill(lot.kind, lot)) continue;
         const cx = b.ox != null ? b.ox : lot.cx, cz = b.oz != null ? b.oz : lot.cz;
         const hw = (b.w || lot.w || 14) / 2 + 2.5, hd = (b.d || lot.d || 14) / 2 + 2.5;
         if (Math.abs(x - cx) > hw || Math.abs(z - cz) > hd) continue;
@@ -2467,7 +2517,7 @@
     if (A.shopLots) {
       for (let i = 0; i < A.shopLots.length; i++) {
         const lot = A.shopLots[i];
-        if (!lot || isHostDown(lot, lot.building) || !canRobTill(lot.kind)) continue;
+        if (!lot || isHostDown(lot, lot.building) || !canRobTill(lot.kind, lot)) continue;
         const dx = (lot.cx || 0) - px, dz = (lot.cz || 0) - pz;
         if (dx * dx + dz * dz < (REG_IN + 12) * (REG_IN + 12)) resolveLotRegister(lot);
       }
@@ -2663,7 +2713,7 @@
         { id: "till-sneak", slot: "e", bad: true,
           label: (t) => { const n = CBZ.cityTill.holds(t.lot, { point: "register" }).amount;
                           return "Rob " + fmt$(n); },
-          canShow: (t) => !t.lot._regSite && canRobTill(t.lot.kind) && CBZ.cityTill.holds(t.lot, { point: "register" }).amount > 0,
+          canShow: (t) => !t.lot._regSite && canRobTill(t.lot.kind, t.lot) && CBZ.cityTill.holds(t.lot, { point: "register" }).amount > 0,
           onSelect: (t) => quietTill(t.lot) },
         // the drop safe behind the counter — the fat one, and it is on the
         // shop's OWN deposit-run clock, so a place you cased is worth more.

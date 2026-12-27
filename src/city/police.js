@@ -1107,21 +1107,34 @@
     const F = F_();
     if (!F || !F.canJoin || !F.join) return;
     const can = F.canJoin(POLICE_ID);
-    if (!can.ok) { copBark(c, [can.why || "No."]); return; }
+    if (!can.ok) { copSay(c, can.why || "No.", 2.4); return; }
     if (!F.join(POLICE_ID, "enlisted")) return;
+    const deputy = c.kind === "cop" ? c._rankWord === "Deputy" : !!(CBZ.cityLawOffice && c.vendor && (CBZ.cityLawOffice(c.vendor) || {}).rank === "Deputy");
     // A resignation and immediate return cannot refill a duty belt.
     const alreadyIssued = !!g.cityOutfitsOwned?.police;
     try {
       const own = g.cityOutfitsOwned || (g.cityOutfitsOwned = {});
       own.police = true;
-      if (CBZ.cityWearOutfit) CBZ.cityWearOutfit("police", { silent: true });
+      if (deputy) own.sheriff = true;
+      if (CBZ.cityWearOutfit) CBZ.cityWearOutfit(deputy ? "sheriff" : "police", { silent: true });
       if (!alreadyIssued && CBZ.cityGiveWeapon) CBZ.cityGiveWeapon("Pistol");
       if (!alreadyIssued && CBZ.cityAddAmmo) CBZ.cityAddAmmo(36);
       const inv = g.cityInv || (g.cityInv = {});
       if (!(inv.Handcuffs > 0)) inv.Handcuffs = 1;          // the duty belt's cuffs
     } catch (e) {}
-    copBark(c, ["Welcome to the department, officer."]);
+    copSay(c, deputy ? "You're a deputy now. Wear the badge like it matters." : "Welcome to the department, officer.", 3);
   }
+  // the nearest call on the radio, marked; or nothing doing
+  function sendMe(c) {
+    const q = dispatchFor(c);
+    if (!q) { copSay(c, "Radio's quiet. Stay on patrol.", 2.4); return; }
+    const what = q.crash ? "Traffic collision" : q.alarm ? "Alarm" : q.body ? "Body reported" : "Police call";
+    if (CAREER.call !== q) { clearDutyCall(); CAREER.call = q; }
+    CAREER.route = CBZ.fullMap?.setWaypoint?.(q.x, q.z, what, { exact: true });
+    copSay(c, what + ". I've marked the scene.", 2.6);
+  }
+  // the same from behind the desk of a law office (city/civic.js)
+  CBZ.cityPoliceDesk = { member: copMember, enlist, work: sendMe };
   function appointChief(why) {
     const F = F_();
     if (!F || !F.promote) return false;
@@ -1184,16 +1197,7 @@
       canShow:c=>free(c) && (copMember() || station(c)),
       label:()=>copMember() ? "Ask for work" : "Enlist", onSelect(c) {
         if (!free(c)) return;
-        if (!copMember()) { if (station(c)) enlist(c); return; }
-        const q = dispatchFor(c);
-        if (!q) { copBark(c,["Radio's quiet. Stay on patrol."]); return; }
-        const what = q.crash ? "Traffic collision" : q.alarm ? "Alarm" : q.body ? "Body reported" : "Police call";
-        if (CAREER.call !== q) {
-          clearDutyCall();
-          CAREER.call = q;
-        }
-        CAREER.route = CBZ.fullMap?.setWaypoint?.(q.x,q.z,what,{exact:true});
-        copBark(c,[what + ". I've marked the scene."]);
+        if (copMember()) sendMe(c); else if (station(c)) enlist(c);
       } });
     I.register("ped:cop", { id:"cop-resign", prio:29, campaignSafe:true, forceYes:true,
       canShow:c=>free(c) && station(c) && copMember(), label:"Quit",

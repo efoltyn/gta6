@@ -58,7 +58,7 @@
   // and the security trade's front office: a firm that sells its kit, a
   // sheriff's office with its cells, an authority's office (city/shopplans.js)
   const PLANNED_TRADES = { guns: 1, pawn: 1, clothing: 1, jewelry: 1, security: 1 };
-  function secVariant(name) { const n = String(name || ""); return /sheriff|marshal|police|constable/i.test(n) ? "sheriff" : /security/i.test(n) ? "firm" : "office"; }
+  function secVariant(name) { const n = String(name || ""); return (CBZ.LAW_SIGN || /sheriff|marshal|police|constable/i).test(n) ? "sheriff" : /security/i.test(n) ? "firm" : "office"; }
   const CBZ = window.CBZ;
   if (!CBZ || !window.THREE) return;
   const THREE = window.THREE;
@@ -967,7 +967,7 @@
       ["dry goods", "clothing"], ["apothecary", "hospital"], ["clinic", "hospital"], ["hospital", "hospital"],
       ["gym", "gym"], ["spa", "gym"], ["hardware", "hardware"], ["feed", "hardware"], ["seed", "hardware"],
       ["chandler", "pawn"], ["assay", "bank"], ["general", "hardware"], ["store", "hardware"],
-      ["market", "food"], ["grocer", "food"], ["diner", "food"], ["seafood", "food"], ["food", "food"],
+      ["market", "store"], ["grocer", "store"], ["diner", "food"], ["seafood", "food"], ["food", "food"],
       ["car", "carlot"], ["motors", "carlot"], ["chop", "chop"], ["fuel", "gas"], ["gas", "gas"],
       ["security", "security"], ["sheriff", "security"], ["customs", "bank"], ["realty", "realtor"], ["realtor", "realtor"],
     ];
@@ -1448,6 +1448,8 @@
           const ins = (lt.door.nx ? w : d) / 2 - 1.6;
           bb.vendorSpot = { x: lt.cx - lt.door.nx * ins, z: lt.cz - lt.door.nz * ins, face: Math.atan2(lt.door.nx, lt.door.nz) };
           bb.shop = { kind: sk, name: pick.name || "Shop", sign: color };
+          // (nobody buys a sheriff's office or the port authority: city/zillow.js)
+          const office = CBZ.shopTradeOf && CBZ.shopTradeOf(sk, pick.name); if (office && office.desk) lotRec.private = true;
           // trade-specific flags shops.js / careers feature-detect on the building
           if (sk === "gas") bb.gas = true;
           if (sk === "carlot") bb.carlot = true;
@@ -1553,7 +1555,9 @@
                  store for every lot of the trade). A shell too small for the
                  room keeps the plain counter. */
               let roomPlan = null;
-              if (PLANNED_TRADES[sk] && CBZ.shopRoomPlan && CBZ.shopPlans) {
+              // (a hatter's or a bootmaker's goods are not the outfitter's racks: city/trades.js `shelved`)
+              const trade = CBZ.shopTradeOf ? CBZ.shopTradeOf(sk, pick.name) : null;
+              if (PLANNED_TRADES[sk] && !(trade && trade.shelved) && CBZ.shopRoomPlan && CBZ.shopPlans) {
                 b.townShop = true;
                 if (sk === "security") { b.secVariant = secVariant(pick.name); bb.secVariant = b.secVariant; }
                 try { roomPlan = CBZ.shopRoomPlan(b, sk); } catch (e) { roomPlan = null; }
