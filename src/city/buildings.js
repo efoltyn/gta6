@@ -4869,6 +4869,7 @@
       if (pendingGlass.length) buildGlassPools();
       else if (pendingTrim.length) buildTrimPools();
       else if (pendingMasonry.length) buildMasonryPools();
+      else if (CBZ.houseSkin && CBZ.houseSkin.pending()) CBZ.houseSkin.flush();
       else { if (CBZ.facadeNumbersFlush) CBZ.facadeNumbersFlush(); if (CBZ.wallFix) CBZ.wallFix.flush(); }
     } else CBZ.cityFlushPools();
     if (CBZ.game.mode !== "city") {
@@ -6458,6 +6459,7 @@
 
     // ---- 1. THE FACADE, RECORDED -------------------------------------------
     const kitRecs = [];                           // [x, y, z, w, h, d, col] building-local
+    const kitLate = [];
     let kitTint = null;                           // the door colour the facade chose
     function kitRec(x, y, z, bw, bh, bd, col) {
       if (!(bw > 0) || !(bh > 0) || !(bd > 0) || !Number.isFinite(x + y + z + bw + bh + bd)) return;
@@ -6525,6 +6527,7 @@
         hash: bhash,
         dbox: kitRec,
         lbox: kitRec,
+        late: kitLate,                               // f(holes), called once every opening is known: what a grammar lays on a wall round them
         beam: beam,
         // the shell's real doorway, so the kit's door carve cuts the hole the
         // door module frames (a transom door is taller)
@@ -7510,12 +7513,17 @@
     lbox(w / 2 - WT / 2, rTop + pp / 2, slabCz, WT, pp, slabD, PARC, { los: true });
     lbox(0, rTop + pp / 2, -d / 2 + WT / 2, w, pp, WT, PARC, { los: true });
     lbox(-w / 2 + WT / 2, rTop + pp / 2, slabCz, WT, pp, slabD, PARC, { los: true });
+    // a house that wears its own grammar has its own foot, corners and eaves (and, pitched, no parapet to cope or flash)
+    const HOMELY = !!(dressedId && (HOUSE_STYLES[dressedId] || (TOWNHOUSE_STYLES[dressedId] && storeys <= 4)));
+    const PITCHED = HOMELY && roofCrowned && !openRoof && !/^(adobe|desertmod|techhouse|terracevilla)$/.test(dressedId);
+    if (!PITCHED) {
     dbox(0, rTop + pp + 0.05, d / 2 - WT / 2, w + 0.16, 0.1, WT + 0.16, TRIM);
     dbox(w / 2 - WT / 2, rTop + pp + 0.05, slabCz, WT + 0.16, 0.1, slabD + 0.1, TRIM);
     dbox(0, rTop + pp + 0.05, -d / 2 + WT / 2, w + 0.16, 0.1, WT + 0.16, TRIM);
     dbox(-w / 2 + WT / 2, rTop + pp + 0.05, slabCz, WT + 0.16, 0.1, slabD + 0.1, TRIM);
+    }
     // base flashing + termination bar on the four inner faces that meet the membrane
-    {
+    if (!PITCHED) {
       const FH_UP = 0.3, T = 0.025;
       const iz = d / 2 - WT - T / 2, ix = w / 2 - WT - T / 2;
       for (const e of [1, -1]) {
@@ -7564,7 +7572,7 @@
     // (MASONRY skips this band: its base is a real grade plinth + water table +
     // the textured veneer, all emitted by bldMasonryDress/veneerBand, and a flat
     // painted plinth on top of them would just z-fight the brick.)
-    if (!opts.garageGround && !(MASONRY && CBZ.bldMasonryDress)) {
+    if (!opts.garageGround && !HOMELY && !(MASONRY && CBZ.bldMasonryDress)) {
       for (const f of FACES) {
         if (f.s === doorSide) continue;
         if (rollers.some(function (ro) { return ro.s === f.s; })) continue;
@@ -7588,7 +7596,7 @@
     } else if (MASONRY) {
       // masonry corners are QUOINED (alternating long/short corner stones) by
       // bldMasonryDress — neither a fat pilaster nor a glass-tower hairline.
-    } else {
+    } else if (!HOMELY) {
       // glass tower: a HAIRLINE corner reveal (a thin pinstripe, not a cage
       // post) so the curtain-wall edge still catches light without framing the
       // building. 0.1×0.1 vs the old 0.5×0.5 — ~96% less corner geometry volume.
@@ -7618,7 +7626,7 @@
       };
       const belt = (y, proj, th, c) => beltAt(0, 0, w, d, y, proj, th, c);
       // ---- BASE: a two-step belt cornice capping the podium (storeys >= 3) ----
-      if (storeys >= 3 && !OWNFRONT) {
+      if (storeys >= 3 && !OWNFRONT && !HOMELY) {
         const baseFloors = storeys >= 8 ? 2 : 1;
         const by = baseFloors * FH;
         belt(by - 0.03, 0.16, 0.30, BASE);        // deep lower course
@@ -7631,7 +7639,7 @@
         for (let L = startF + every; L < storeys; L += every) belt(L * FH - 0.02, 0.09, 0.16, TRIM);
       }
       // ---- MAIN ROOFLINE: a two-step projecting cornice under the parapet ----
-      if (storeys >= 2 && !OWNFRONT) {
+      if (storeys >= 2 && !OWNFRONT && !HOMELY) {
         belt(rTop - 0.06, 0.14, 0.22, TRIM);
         belt(rTop + 0.12, 0.22, 0.14, shadeHex(color, 0.80));
       }
@@ -7748,6 +7756,7 @@
       // the back door is walked through: a water table or plinth the grammar
       // ran across it goes as well (reach)
       if (backDoor) holes.push({ s: backDoor.s, t0: backDoor.t - DOORW / 2, t1: backDoor.t + DOORW / 2, y0: -1, y1: DOORH, reach: 0.6 });
+      for (const f of kitLate) f(holes);
       if (kitRecs.length) yield* paced(FO.cutRecsSteps(kitRecs, holes, { w: w, d: d, wt: WT, isGlass: kitIsGlass }, late), pace);
       /* A HOUSE'S PAINTED PANES. What stands proud of the wall (a bay, a turret, a
          dormer, a gable's attic window) is a box in the glass colour with nothing
@@ -10803,6 +10812,7 @@
     if (pendingGlass.length) buildGlassPools();
     if (pendingTrim.length) buildTrimPools();
     if (pendingMasonry.length) buildMasonryPools();
+    if (CBZ.houseSkin) CBZ.houseSkin.flush();
     if (CBZ.facadeNumbersFlush) CBZ.facadeNumbersFlush();
     if (CBZ.wallFix) CBZ.wallFix.flush();
   };
