@@ -87,7 +87,7 @@
   // the engine files no shared pack carries yet: the sea animals without the zoo, the sky, a hull that floats
   S.PACKS.deadwater = { gives: "the sea, the sky and what swims, for games/ocean.html", needs: ["people", "speech", "water", "sound"], publishes: [],
     files: ["units/kit/loft.js", "units/kit/gait.js", "world/birdkit.js", "city/wildlife_species.js", "city/wildlife/aquatic.js", "city/wildlife_orca.js", "city/wildlife_rig.js",
-      "core/lights.js", "core/sky.js", "core/daynight.js", "systems/weather.js", "world/hull_loft.js", "world/water_hulls.js", "world/water_helm.js", "world/water_underwater.js", "world/water_stability.js"] };
+      "core/lights.js", "core/sky.js", "core/daynight.js", "systems/weather.js", "city/machinekit.js", "world/hull_loft.js", "world/boatparts.js", "world/cabinkit.js", "world/water_hulls.js", "world/water_helm.js", "world/water_underwater.js", "world/water_stability.js"] };
   CBZ.CONFIG = CBZ.CONFIG || {}; CBZ.CONFIG.WATER_SIGHT_MUL = 1.5; CBZ.CONFIG.WATER_V2 = CBZ.CONFIG.WATER_V2 == null ? true : CBZ.CONFIG.WATER_V2;
   CBZ.searchlights = CBZ.searchlights || []; CBZ.game = Object.assign(CBZ.game || {}, { mode: "deadwater", state: "playing" }); CBZ.DAY_SECONDS = CBZ.DAY_SECONDS || {};
   S.onProgress((p) => LOADS.progress(p.frac));
