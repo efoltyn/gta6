@@ -1488,6 +1488,7 @@
           g.add(m);
         }
       }
+      if (CBZ.officeKit) CBZ.officeKit.gather(g);
       g.updateMatrixWorld(true);
       if (parent) parent.add(g);
       for (const rec of pendingDoors) {
@@ -1765,6 +1766,7 @@
     if (L.posted) PEOPLE.live = Math.max(0, PEOPLE.live - L.posted);
     if (L.group && L.group.parent) L.group.parent.remove(L.group);
     for (let i = 0; i < L.meshes.length; i++) { try { L.meshes[i].geometry.dispose(); } catch (e) {} }
+    if (L.group) for (const o of L.group.children) if (o._piece && o.isInstancedMesh) o.dispose();      // (its geometry is the kit's)
     if (L.owner && CBZ.pushables && CBZ.pushables.removeOwner) { try { CBZ.pushables.removeOwner(L.owner); } catch (e) {} }
     if (L.unitDoors && L.unitDoors.length && CBZ.cityUnitDoors && CBZ.cityUnitDoors.remove) {
       for (let i = 0; i < L.unitDoors.length; i++) { try { CBZ.cityUnitDoors.remove(L.unitDoors[i]); } catch (e) {} }

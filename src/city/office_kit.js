@@ -174,9 +174,22 @@
     const THREE = window.THREE;
     for (const m of M) {
       const q = new THREE.Mesh(m.geometry, m.material); q.castShadow = false; q.receiveShadow = m.receiveShadow; q.renderOrder = m.renderOrder;
-      q.position.set(x, y, z); q.rotation.y = yaw || 0; host.add(q);
+      q.position.set(x, y, z); q.rotation.y = yaw || 0; q._piece = true; host.add(q);
     }
     return host;
+  }
+  // the pieces standing in a finished group: three or more alike become one instanced draw, and none of them moves again
+  function gather(group) {
+    const THREE = window.THREE, by = new Map();
+    for (const m of group.children) if (m._piece && !m.isInstancedMesh) { const q = m.geometry.uuid + m.material.uuid; if (by.has(q)) by.get(q).push(m); else by.set(q, [m]); }
+    by.forEach(function (L) {
+      for (const m of L) { m.updateMatrix(); m.matrixAutoUpdate = false; }
+      if (L.length < 3) return;
+      const a = L[0], I = new THREE.InstancedMesh(a.geometry, a.material, L.length); I._piece = true;
+      I.castShadow = false; I.receiveShadow = a.receiveShadow; I.renderOrder = a.renderOrder; I.matrixAutoUpdate = false;
+      for (let i = 0; i < L.length; i++) { I.setMatrixAt(i, L[i].matrix); group.remove(L[i]); }
+      I.computeBoundingSphere(); group.add(I);
+    });
   }
   // the same piece stood straight in a group: no box host and no collider (the caller owns those)
   function put(parent, name, x, y, z, yaw, o) {
@@ -1011,7 +1024,7 @@
       for (let i = 0; i < (few() ? 7 : 14); i++) { const a = i * 2.4, r = 0.03 + (i % 4) * 0.012; k.tube([[-0.01, 0.275, (i % 5 - 2) * 0.02], [-0.01 + Math.cos(a) * r, 0.22, Math.sin(a) * r * 1.4], [-0.01 + Math.cos(a) * (r + 0.045), 0.212, Math.sin(a) * (r + 0.05)]], 0.008, i % 3 ? 0xd9d3c2 : 0xc4bda8, "solid", 5, 4); }
     }, x, y, z, face(fx, fz), [[0, 0, 0, 0.4, 0.45, 0.32]]);
   }
-  CBZ.officeKit = { put: put, board: board, watercooler: watercooler, mopbucket: mopbucket, frame: frame, stand: stand, lectern: lectern, scanner: scanner, arch: arch, gate: gate, console: console1,
+  CBZ.officeKit = { put: put, gather: gather, board: board, watercooler: watercooler, mopbucket: mopbucket, frame: frame, stand: stand, lectern: lectern, scanner: scanner, arch: arch, gate: gate, console: console1,
     extinguisher: extinguisher, snake: snake, filing: filing, lockers: lockers, deskwork: deskwork, carton: carton, rackbay: rackbay,
     toilet: toilet, vanity: vanity, stall: stall, pantry: pantry, chiller: chiller, switchgear: switchgear, airhandler: airhandler,
     fumehood: fumehood, microscope: microscope, glassware: glassware, crate: crate, settle: settle,
