@@ -618,8 +618,9 @@
   /* furMaterial(name, o): ONE shared Lambert (vertex colours) whose shader
      reads the per-vertex `fur` attribute (flow xyz x strength, w = strand
      width in model metres) and draws strands from the bind-pose position:
-     value noise squashed along the flow, tilting the normal across the
-     strands and darkening the grooves. It fades to the plain coat where a
+     value noise drawn out along the flow (sampled up and down it, so a flow
+     that turns makes no whirls), tilting the normal across the strands and
+     darkening the grooves. It fades to the plain coat where a
      strand is smaller than a pixel, so far bodies cost nothing extra and
      never shimmer. o.gain scales the effect (birds use a finer, flatter one). */
   const _furMats = new Map();
@@ -644,7 +645,7 @@
           "  vFurK = vec2( cbzFk, max( fur.w, 1e-4 ) );\n" +
           "  vFurP = position;");
       sh.fragmentShader = sh.fragmentShader
-        .replace("#include <common>", "#include <common>\nvarying vec3 vFurP;\nvarying vec3 vFurD;\nvarying vec3 vFurT;\nvarying vec2 vFurK;\n" +
+        .replace("#include <common>", "#include <common>\n#define CBZ_FUR_N " + (CBZ.isMobileDevice ? 3 : 5) + "\nvarying vec3 vFurP;\nvarying vec3 vFurD;\nvarying vec3 vFurT;\nvarying vec2 vFurK;\n" +
           "float cbzH3( vec3 p ) { p = fract( p * 0.3183099 + 0.1 ); p *= 17.0; return fract( p.x * p.y * p.z * ( p.x + p.y + p.z ) ); }\n" +
           "float cbzN3( vec3 x ) { vec3 i = floor( x ); vec3 f = fract( x ); f = f * f * ( 3.0 - 2.0 * f );\n" +
           "  return mix( mix( mix( cbzH3( i ), cbzH3( i + vec3( 1, 0, 0 ) ), f.x ), mix( cbzH3( i + vec3( 0, 1, 0 ) ), cbzH3( i + vec3( 1, 1, 0 ) ), f.x ), f.y ),\n" +
@@ -656,10 +657,12 @@
           "    float amp = fk * fade * " + gain.toFixed(3) + ";\n" +
           "    if ( amp > 0.004 ) {\n" +
           "      vec3 D = normalize( vFurD );\n" +
-          "      vec3 q = ( vFurP - D * dot( vFurP, D ) * 0.86 ) / vFurK.y;\n" +
-          "      float n1 = cbzN3( q );\n" +
+          "      vec3 q = vFurP / vFurK.y;\n" +
+          "      float n1 = 0.0;\n" +
+          "      for ( int i = 0; i < CBZ_FUR_N; i ++ ) n1 += cbzN3( q + D * ( float( i ) - float( CBZ_FUR_N - 1 ) * 0.5 ) * 1.3 );\n" +
+          "      n1 = clamp( ( n1 / float( CBZ_FUR_N ) - 0.5 ) * 1.75 + 0.5, 0.0, 1.0 );\n" +
           "      float n2 = cbzN3( q * 2.07 + vec3( 3.1, 7.7, 1.3 ) );\n" +
-          "      float st = n1 * 0.62 + n2 * 0.38;\n" +
+          "      float st = n1 * 0.78 + n2 * 0.22;\n" +
           "      vec3 T = vFurT - normal * dot( vFurT, normal );\n" +
           "      float tl = length( T );\n" +
           "      if ( tl > 1e-5 ) {\n" +

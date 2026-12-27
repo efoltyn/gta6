@@ -1493,7 +1493,7 @@
       const q = SK[k]; if (!q || !q.sw) continue;
       const sw = q.sw, R = sw.rings.map(function (r, i) { return { c: [r.x, r.y, r.z || 0], U: sw.U[i], Sd: sw.Sd[i], T: sw.T[i], ru: r.rt, rd: r.rb, w: r.w, sk: -(r.keel || 0) * 0.32, wts: r.wts, t: i / (sw.rings.length - 1) }; });
       const V = [], I = [];
-      for (let i = q.i0; i < q.n; i++) { const w = []; for (let j = 0; j < 4; j++) if (G.sw[i * 4 + j] > 0) w.push(G.si[i * 4 + j], G.sw[i * 4 + j]); V.push({ x: G.p[i * 3], y: G.p[i * 3 + 1], z: G.p[i * 3 + 2], wts: w, r: { wts: w }, h: 0 }); }
+      for (let i = q.i0; i < q.n; i++) { const w = []; for (let j = 0; j < 4; j++) if (G.sw[i * 4 + j] > 0) w.push(G.si[i * 4 + j], G.sw[i * 4 + j]); V.push({ x: G.p[i * 3], y: G.p[i * 3 + 1], z: G.p[i * 3 + 2], wts: w, r: { wts: w }, h: 0, fx: G.fu && G.fu[i * 4], fy: G.fu && G.fu[i * 4 + 1], fz: G.fu && G.fu[i * 4 + 2] }); }
       for (let i = q.ix0; i < q.ix1; i++) I.push(G.ix[i] - q.i0);
       L[k] = { R: R, V: V, I: I, q: q, part: k.slice(0, 3) === "leg" ? (k[3] < 2 ? "legF" : "legH") : k };
     }
@@ -1503,12 +1503,18 @@
     w("torso", "leg0", 0.085, 0.55); w("torso", "leg1", 0.085, 0.55); w("torso", "leg2", 0.09, 0.8); w("torso", "leg3", 0.09, 0.8);
     const gone = new Set(), both = G.sewn = new Map();
     for (const k in L) {
-      const A = L[k], i0 = A.q.i0; BK.normals(A);
+      BK.normals(L[k]);
+      for (const v of L[k].V) if (v.h) { const h = v.h, nx = lerp(v.nx, v.wn[0], h), ny = lerp(v.ny, v.wn[1], h), nz = lerp(v.nz, v.wn[2], h), l = hypot(nx, ny, nz) || 1; v.nx = nx / l; v.ny = ny / l; v.nz = nz / l; }
+    }
+    BK.settle(Object.keys(L).map(function (k) { return L[k].V; }));
+    for (const k in L) {
+      const A = L[k], i0 = A.q.i0;
       for (let i = 0; i < A.V.length; i++) {
         const v = A.V[i], n = i0 + i; if (!v.h && !v.in) continue;
         G.p[n * 3] = v.x; G.p[n * 3 + 1] = v.y; G.p[n * 3 + 2] = v.z;
         if (v.h) {
-          const h = v.h, nx = lerp(v.nx, v.wn[0], h), ny = lerp(v.ny, v.wn[1], h), nz = lerp(v.nz, v.wn[2], h), l = hypot(nx, ny, nz) || 1; G.normalAt(n, nx / l, ny / l, nz / l);
+          G.normalAt(n, v.nx, v.ny, v.nz);
+          if (G.fu) { G.fu[n * 4] = v.fx; G.fu[n * 4 + 1] = v.fy; G.fu[n * 4 + 2] = v.fz; }
           for (let j = 0; j < 4; j++) { G.si[n * 4 + j] = j * 2 < v.wts.length ? v.wts[j * 2] : 0; G.sw[n * 4 + j] = j * 2 < v.wts.length ? v.wts[j * 2 + 1] : 0; }
         }
         if (v.on && v.h > 0.02) both.set(n, [v.on[0].part, v.on[1], v.on[2], v.on[3], v.h]);      // (and each other's coat)
