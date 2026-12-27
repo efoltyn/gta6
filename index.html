@@ -1218,6 +1218,9 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/title_hub.js?v=spec1014+career1226"></script>
 <!-- GUN GAME borrows worlds it never builds: the prison (escape), the disaster
      island (survival). Loads AFTER both so their builders exist. -->
+<script src="src/modes/gungame_docks.js?v=real1227"></script>
+<script src="src/modes/gungame_rounds.js?v=real1227"></script>
+<script src="src/modes/gungame_cover.js?v=real1227"></script>
 <script src="src/modes/gungame.js?v=crowd1222+fall1208+acoustic1225+freedom1226"></script>
 <!-- THE SHAFT IS SHARED: world/groundshaft.js owns every hole in the ground
      (survival sinkholes today, CITY_SINKHOLES tomorrow). Must precede
@@ -1311,6 +1314,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/net/survnet.js?v=survnet1"></script>
 <!-- GUN GAME ladder HUD (mode-gated; shares #survBars with survival) -->
 <script src="src/systems/gungamehud.js?v=stall1022"></script>
+<script src="src/modes/gungame_poses.js?v=real1227"></script>
+<script src="src/modes/gungame_match.js?v=real1227"></script>
 
 <!-- 4d. CITY — open-world GTA-style mode (a third game mode). Additive:
      registers its own updaters (gated by game.mode==="city") and builds its
