@@ -29,7 +29,7 @@
   function record(env, r, D, b, door, vendor, h) {
     const lot = r.lot || { cx: r.x, cz: r.z, w: r.w, d: r.d, district: env.district || "island" }, shop = V.shopOf(r.kind);
     lot.kind = shop.kind; lot.noBoard = true; if (D.civic) lot.private = true;
-    lot.building = { shop: shop, name: D.name, sign: D.sign, side: r.side, venue: r.kind, group: b.group, ox: r.x, oz: r.z, w: r.w, d: r.d, h: h, storeys: 1, FH: h, keeperWear: D.wear || null, lone: true,
+    lot.building = { shop: shop, name: D.name, sign: D.sign, side: door[2] > 0 ? 2 : door[2] < 0 ? 3 : door[3] > 0 ? 0 : 1, venue: r.kind, group: b.group, ox: r.x, oz: r.z, w: r.w, d: r.d, h: h, storeys: 1, FH: h, keeperWear: D.wear || null, lone: true,
       door: { x: r.x + door[0], z: r.z + door[1], nx: door[2], nz: door[3] }, vendorSpot: { x: r.x + vendor[0], z: r.z + vendor[1], face: vendor[2] }, colliders: b.colliders, platforms: b.platforms };
     V.file(env, r, lot); return { b: lot.building, lot: lot };
   }

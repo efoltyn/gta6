@@ -3,7 +3,7 @@
 
    A cinema, a grand hotel, a parish church, an art museum, a bowling
    alley, a supermarket with its own car park, a laundromat, a brewery
-   with a taproom, a palm house, a car wash and a multi-storey car park.
+   with a taproom, a palm house and a car wash.
    Each type lives in its own city/venue_*.js and hands its spec to
    CBZ.cityVenues.add(kind, spec). This file is what they share: raising
    one on a lot as an ordinary shop lot (door, clerk, till, lift, fit-out),
