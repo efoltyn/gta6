@@ -51,11 +51,12 @@
     bridle_halter: { kind: "halter", hide: 0x2f5a8a }, bridle_work: { kind: "west", hide: 0x5b3820, trim: 0x3d2414 }, bridle_ranch: { kind: "west", hide: 0x8d5226, trim: 0x5f3416, art: 1 },
     bridle_show: { kind: "west", hide: 0x17120f, trim: 0x0d0b0a, silver: 1, art: 2, metal: SILVER }, bridle_race: { kind: "race", hide: 0x1c1613, trim: 0x17120f }, bridle_english: { kind: "race", hide: 0x3f2415, trim: 0x33200f },
   };
+  const SHORT_B = { western: "work", halter: "halter", silver: "show", parade: "show" };
   const SHORT = { western: "saddle_trail", ranch: "saddle_trail", roper: "saddle_roper", show: "saddle_barrel", parade: "saddle_parade", english: "saddle_english", race: "saddle_race", jockey: "saddle_race", bareback: "saddle_pad", endurance: "saddle_pad" };
   // the colours of the trap, 1 to 12: cloth, number
   const CLOTHS = [null, [0xb3202a, 0xffffff], [0xeeeae0, 0x141414], [0x1f3f94, 0xffffff], [0xe6c02a, 0x141414], [0x1f7a3d, 0xffffff], [0x17171a, 0xe9c63a], [0xe0701c, 0x141414], [0xe79ab4, 0x141414], [0x35aeb0, 0x141414], [0x57318a, 0xffffff], [0x8a8d90, 0x9b1c22], [0x9cc83a, 0x141414]];
   const lookOf = function (table, id) {
-    if (id && typeof id === "object") return id; id = SHORT[id] || id; const own = table[id], shop = CBZ.tackShop && CBZ.tackShop.ITEMS && CBZ.tackShop.ITEMS[id];
+    if (id && typeof id === "object") return id; id = table[id] ? id : (table === SADDLES ? SHORT[id] : "bridle_" + (SHORT_B[id] || id)) || id; const own = table[id], shop = CBZ.tackShop && CBZ.tackShop.ITEMS && CBZ.tackShop.ITEMS[id];
     if (!own) return shop && shop.hide != null ? Object.assign({}, table === SADDLES ? SADDLES.saddle_trail : BRIDLES.bridle_work, shop) : null;
     return own;
   };
@@ -230,12 +231,12 @@
   // ================================================================ HE WHO SITS ON IT
   /* hip: over the seat, m; pitch: his back off upright; heel: how far the leg may straighten */
   const STYLES = {
-    western: { seat: "w", lift: .10, back: -.015, pitch: [.03, .05, .10, .42], rise: [0, 0, 0, .07], fwd: [0, 0, 0, .05], hands: 1, slack: [.30, .28, .22, .10], reach: .93, toe: .30, heel: .12, knee: .12 },
-    bare: { seat: "b", lift: .10, back: 0, pitch: [.03, .06, .14, .34], rise: [0, 0, 0, 0], fwd: [0, 0, 0, 0], hands: 2, slack: [.2, .2, .15, .06], reach: .93, toe: .22, heel: -.35, knee: .16 },
+    western: { seat: "w", lift: .09, back: -.015, pitch: [.03, .05, .10, .40], rise: [0, 0, 0, .035], fwd: [0, 0, 0, .03], hands: 1, slack: [.30, .28, .22, .10], reach: .87, toe: .30, heel: .14, knee: .12 },
+    bare: { seat: "b", lift: .10, back: 0, pitch: [.03, .06, .14, .34], rise: [0, 0, 0, 0], fwd: [0, 0, 0, 0], hands: 2, slack: [.2, .2, .15, .06], reach: .83, toe: .22, heel: -.35, knee: .16 },
     english: { seat: "e", lift: .10, back: 0, pitch: [.05, .16, .16, .55], rise: [0, .05, .0, .10], fwd: [0, .02, .0, .05], hands: 2, slack: [.12, .08, .06, .03], reach: .86, toe: .22, heel: .2, knee: .2 },
     jockey: { seat: "r", lift: .10, back: 0, pitch: [.42, .55, 1.05, 1.42], rise: [.0, .05, .13, .150], fwd: [-.03, -.02, -.03, -.05], hands: 2, slack: [.12, .08, .03, .0], reach: .86, toe: .12, heel: .22, knee: .1 },
   };
-  const T1 = new V3(), T2 = new V3(), T3 = new V3(), T4 = new V3(), T5 = new V3(), T6 = new V3(), HIP = new V3(), FX = new V3(), RX = new V3(), UP = new V3(0, 1, 0), MX = new THREE.Matrix4(), Q1 = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), Q3 = new THREE.Quaternion(), QY = new THREE.Quaternion(), E1 = new THREE.Euler();
+  const T1 = new V3(), T2 = new V3(), T3 = new V3(), T4 = new V3(), T5 = new V3(), T6 = new V3(), FLAT = new V3(), ACROSS = new V3(), HIP = new V3(), FX = new V3(), RX = new V3(), UP = new V3(0, 1, 0), MX = new THREE.Matrix4(), Q1 = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), Q3 = new THREE.Quaternion(), QY = new THREE.Quaternion(), E1 = new THREE.Euler();
   const kf = function (K, t) { if (t <= K[0][0]) return K[0][1]; for (let i = 0; i < K.length - 1; i++) if (t < K[i + 1][0]) { const k = ss(0, 1, (t - K[i][0]) / (K[i + 1][0] - K[i][0])), a = K[i][1], b = K[i + 1][1]; return a.length ? a.map(function (v, j) { return lerp(v, b[j], k); }) : lerp(a, b, k); } return K[K.length - 1][1]; };
   /* thigh a and shin b from the hip to where the ankle must be (all in the model), knee to the pole side */
   function leg(part, ankle, pole, footQ, dt, kFoot) {
@@ -278,7 +279,7 @@
       if (jock && S.sp < 9) { const k = ss(9, 4.5, S.sp); S.calm = ease(S.calm || 0, k, 2, dt); } else S.calm = ease(S.calm || 0, 0, 2, dt); const calm = jock ? S.calm : 0;
       let pitch = mixw(ST.pitch), rise = mixw(ST.rise), fw = mixw(ST.fwd); if (calm) { pitch = lerp(pitch, .40, calm); rise = lerp(rise, .015, calm); fw = lerp(fw, -.05, calm); }
       pitch += stroke * (jock ? beat * (.035 + .06 * urge) : -dp * .75 + beat * .03) + S.pL * .35; rise += (jock ? Math.max(0, dip) * .5 : Math.max(0, dip) * (.8 * trot + .35 * stroke + .3)) + (jock ? -beat * .012 * urge * stroke : 0);
-      const flat = T2.set(FX.x, 0, FX.z).normalize(), across = T3.set(RX.x, 0, RX.z).normalize();
+      const flat = FLAT.set(FX.x, 0, FX.z).normalize(), across = ACROSS.set(RX.x, 0, RX.z).normalize();
       const seatY = HIP.y; HIP.addScaledVector(flat, ST.back + fw - (jock ? 0 : dp * .10)); HIP.y = seatY + ST.lift + rise; if (rise < .03) HIP.addScaledVector(across, -rol * .02);
       const lean = clamp(rol * .45 + (st.bank || 0) * 0, -.3, .3);
       // ---- getting up there: left foot in the stirrup, up along his side, the right leg over the croup
@@ -297,7 +298,7 @@
         const part = i ? ch.parts.rl : ch.parts.ll, sd = i ? -1 : 1, j = i ? 0 : 1;           // ll hangs on his right
         const hp = T4.copy(HIP).addScaledVector(across, sd * hipX), out = rig.D.half * gs, A0 = AN;
         if (treadP) {                                               // his length of stirrup: taken up or let down to his leg
-          at(rig, treadP, sd, A0); const drop = S.drop == null || !S.len || S.len !== ST.reach ? (function () { const dx = Math.hypot(A0.x - hp.x, A0.z - hp.z), want = (a + bb) * (jock ? .66 : ST.reach), vy = Math.sqrt(Math.max(.02, want * want - dx * dx * .8)), restHip = at(rig, seat, 1, T5).y + ST.lift + (jock ? .16 : 0); S.len = ST.reach; return clamp(restHip - vy - sole - A0.y, -.34, .34); })() : S.drop; S.drop = drop;
+          at(rig, treadP, sd, A0); const drop = S.drop == null || !S.len || S.len !== ST.reach ? (function () { at(rig, seat, 1, T5).addScaledVector(across, sd * hipX); const dx = Math.hypot(A0.x - T5.x, A0.z - T5.z), want = (a + bb) * (jock ? .66 : ST.reach), vy = Math.sqrt(Math.max(.02, want * want - dx * dx * .8)), restHip = T5.y + ST.lift + (jock ? .16 : 0); S.len = ST.reach; return clamp(restHip - vy - sole - A0.y, -.34, .34); })() : S.drop; S.drop = drop;
           A0.y += drop; A0.addScaledVector(across, sd * (jock ? -.012 : -.015)); const sway = jock ? 0 : (w[1] * .012 + (w[2] + w[3]) * .03) * mv * beat; A0.addScaledVector(flat, sway + (jock ? -.03 : 0));
           if (gu) { T5.copy(A0); at(rig, treadP, sd, T6); T5.sub(T6); const s1 = 1 / (rig.mesh.scale.x * gs); gu[j].set(T5.dot(flat) * s1, T5.y * s1, T5.dot(across) * s1); }
         } else { A0.copy(hp).addScaledVector(flat, .06 + .02 * beat * mv).addScaledVector(across, sd * (out * .82 - hipX + .09)); A0.y = hp.y - Math.sqrt(Math.max(.02, Math.pow((a + bb) * ST.reach, 2) - .05)) - sole; }
@@ -315,7 +316,7 @@
         POLE.normalize(); leg(part, an, POLE, QF, dt);
       }
       // ---- the hands
-      hands(S, dt, { flat: flat.clone(), across: across.clone(), t: t, urge: urge, beat: beat, stroke: stroke, calm: calm, mv: mv, gs: gs, jock: jock, slack: lerp(mixw(ST.slack), .10, calm) });
+      hands(S, dt, { flat: flat, across: across, t: t, urge: urge, beat: beat, stroke: stroke, calm: calm, mv: mv, gs: gs, jock: jock, slack: lerp(mixw(ST.slack), .10, calm) });
       if (S.pre) around(S, dt, c.floor != null ? c.floor : base.y, yaw);
       hold.moving = mv > .1; hold.speed = S.sp; hold.phase = ph * 6.2832; return S;
     };
@@ -344,7 +345,7 @@
     } else if (one) { at(rig, horn, 1, HL, .02, .055 + .02 * S.w[3], -.015); at(rig, n0, 1, T1); HL.lerp(T1, .16 * S.w[3]); HL.y += .02 * S.w[3]; HL.addScaledVector(f, .02 * o.beat * o.stroke); }
     else { at(rig, horn, 1, HL, .02, .03, 0); HL.addScaledVector(f, .02 * o.beat * o.stroke); HR.copy(HL).addScaledVector(r, .07); HL.addScaledVector(r, -.07); }
     let freeR = false;
-    if (one) { const k = ch.parts.ll.userData.low; k.updateWorldMatrix(true, false); T2.setFromMatrixPosition(k.matrixWorld); HR.copy(S.hip).addScaledVector(r, .10).lerp(T2, .60); HR.y += .085; HR.addScaledVector(r, .035); const k3 = S.w[3] * o.mv; if (k3 > .01) { T3.copy(HL).addScaledVector(r, .20).addScaledVector(f, -.12 - .05 * o.beat); T3.y += .0; HR.lerp(T3, k3 * .8); } freeR = true; }
+    if (one) { const k = ch.parts.ll.userData.low; k.updateWorldMatrix(true, false); T2.setFromMatrixPosition(k.matrixWorld); HR.copy(S.hip).addScaledVector(r, .10).lerp(T2, .60); HR.y += .125; HR.addScaledVector(r, .035); const k3 = S.w[3] * o.mv; if (k3 > .01) { T3.copy(HL).addScaledVector(r, .20).addScaledVector(f, -.12 - .05 * o.beat); T3.y += .0; HR.lerp(T3, k3 * .8); } freeR = true; }
     // the whip, when he asks for everything: back, across the quarter, and again
     if (o.jock) {
       if (!S.whip) S.whip = whip(ch); const T = S.wt == null ? -1 : S.wt; if (T >= 0) { S.wt += dt / .62; if (S.wt >= 1) S.wt = -(.35 + (S.n = ((S.n || 0) * 7 + 3) % 5) * .12); } else if (S.strike) { S.strike = false; S.wt = 0; } else if (ridden && ridden.seat === S) S.wt = -.4; else if (o.urge > .72 && o.stroke > .6 && o.calm < .2) { S.wt = (S.wt == null ? -.4 : S.wt) + dt; if (S.wt >= 0) S.wt = 0; } else S.wt = -.4;
@@ -391,6 +392,11 @@
     for (const s of ["ll", "rl"]) { const low = ch.parts && ch.parts[s] && ch.parts[s].userData.low; if (!low) continue; let b = low.userData.bootTop; if (!b) { b = low.userData.bootTop = new THREE.Mesh(bootG, m); b.name = "boot-top"; b.castShadow = true; b.userData.clothingPart = "boot-top"; b.userData.overReal = true; low.add(b); } b.visible = col !== null; }
   }
 
+  function undressJockey(ch) {
+    if (CBZ.headwear) CBZ.headwear.wear(ch, null, { owner: "outfit" }); ch._silks = null;
+    for (const s of ["ll", "rl"]) { const low = ch.parts && ch.parts[s] && ch.parts[s].userData.low, b = low && low.userData.bootTop; if (b) { low.remove(b); low.userData.bootTop = null; } }
+  }
+
   // ================================================================ THE PLAYER ON A HORSE SOMEBODY ELSE MOVES
   let ridden = null; const cam = { last: null, idle: 9 };
   function carry(H, style) {
@@ -407,5 +413,5 @@
     const h = H.heading || 0; let d = Math.atan2(-Math.cos(h), -Math.sin(h)) - c.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); if (cam.idle > .7) c.yaw += d * (1 - Math.exp(-2.4 * dt * ss(.7, 1.6, cam.idle))); cam.last = c.yaw;
   });
   CBZ.cityRide = { carry: carry, drop: drop, on: function () { return ridden; } };
-  CBZ.tack = { IDS: { saddles: Object.keys(SADDLES), pads: Object.keys(PADS), bridles: Object.keys(BRIDLES) }, SADDLES: SADDLES, PADS: PADS, BRIDLES: BRIDLES, CLOTHS: CLOTHS, put: put, mesh: mesh, sit: sit, tend: tend, dressJockey: dressJockey, horseOf: horseOf, ready: function () { return A.file("horse_tack").ready; }, point: point, at: at };
+  CBZ.tack = { IDS: { saddles: Object.keys(SADDLES), pads: Object.keys(PADS), bridles: Object.keys(BRIDLES) }, SADDLES: SADDLES, PADS: PADS, BRIDLES: BRIDLES, CLOTHS: CLOTHS, put: put, mesh: mesh, sit: sit, tend: tend, dressJockey: dressJockey, undressJockey: undressJockey, horseOf: horseOf, ready: function () { return A.file("horse_tack").ready; }, point: point, at: at };
 })();

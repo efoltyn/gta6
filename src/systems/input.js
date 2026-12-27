@@ -50,6 +50,25 @@
   }
   CBZ.hasKeyboard = function () { return hasKbd; };
 
+  /* ---------------- a letter typed into a field is that field's ----------------
+     Every hotkey in the game listens on the window, and most never asked who the key was for: P opened
+     the phone in the middle of a name, N and T were eaten, chat walked you about. So a listener for keys
+     on the window or the document does not hear a printing key that is going into a text field. Enter,
+     Escape, Tab and the arrows still reach everybody, and so does every key coming up. */
+  const TEXT = /^(?:text|search|password|email|url|tel|number|)$/i;
+  const writes = (t) => !!(t && (t.isContentEditable || t.tagName === "TEXTAREA" || (t.tagName === "INPUT" && TEXT.test(t.getAttribute("type") || ""))));
+  CBZ.typing = (e) => !!(e && e.key && e.key.length === 1 && !e.ctrlKey && !e.metaKey && writes(e.target));
+  if (typeof document !== "undefined" && typeof window !== "undefined") for (const W of [window, document]) {
+    const add = W.addEventListener, cut = W.removeEventListener, deaf = new WeakMap(); if (!add || !cut) continue;
+    const keyed = (type, fn) => (type === "keydown" || type === "keypress") && fn;
+    W.addEventListener = function (type, fn, o) {
+      if (!keyed(type, fn)) return add.call(W, type, fn, o);
+      let f = deaf.get(fn); if (!f) deaf.set(fn, f = function (e) { if (CBZ.typing(e)) return; return typeof fn === "function" ? fn.call(this, e) : fn.handleEvent(e); });
+      return add.call(W, type, f, o);
+    };
+    W.removeEventListener = function (type, fn, o) { return cut.call(W, type, (keyed(type, fn) && deaf.get(fn)) || fn, o); };
+  }
+
   /* ---------------- digits ---------------- */
   const DIGIT_RE = /^(?:Digit|Numpad)([1-9])$/;
   CBZ.digitKey = function (e) {

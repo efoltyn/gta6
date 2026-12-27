@@ -32,9 +32,9 @@
   // ================================================================ WHO RUNS
   const CLOTH = [0xc22b2f, 0xf4f1e6, 0x1f4fa0, 0xf2c81e, 0x1f7a3d, 0x1a1a1a, 0xee7a1d, 0xf29ab4, 0x2aa9b5, 0x7a3d96], TRAP = [0xc22b2f, 0x1f4fa0, 0xf4f1e6, 0x1a1a1a, 0xee7a1d, 0xf4f1e6, 0x1f7a3d, 0xf2c81e];
   const JOCKEYS = [["R. Diaz", .95], ["L. Okafor", .9], ["T. Brandt", .84], ["M. Sorrel", .8], ["J. Pruitt", .74], ["C. Vale", .7], ["A. Reyes", .66], ["D. Quill", .6], ["P. Nakai", .55], ["S. Marsh", .48], ["E. Tully", .42], ["B. Finch", .34], ["K. Loomis", .26], ["W. Crane", .2]];
-  const SILK = [0xb3202c, 0x1c4aa0, 0xf2c81e, 0x1f7a3d, 0xf4f1e6, 0x141414, 0xe86a17, 0xe98bb0, 0x5c2a86, 0x1fa3b0, 0x7a1626, 0x9ec7e8], CUT = ["plain", "hoops", "stripes", "sash", "diamonds", "stars", "chevrons", "halves", "quarters", "spots"];
+  const SILK = [0xb3202c, 0x1c4aa0, 0xf2c81e, 0x1f7a3d, 0xf4f1e6, 0x141414, 0xe86a17, 0xe98bb0, 0x5c2a86, 0x1fa3b0, 0x7a1626, 0x9ec7e8], CUT = ["plain", "hoops", "stripes", "sash", "diamonds", "star", "chevrons", "halves", "quarters", "spots"];
   const DOGN = ["Tin Rabbit", "Knuckles", "Blue Streak", "Mrs Biscuit", "Nine Lives", "Rocket Sal", "Gravel", "Fast Eddie", "Late Rent", "Pork Chop", "Bus Fare", "Uncle Ray", "Lightning Lou", "Paid In Full", "Wet Cement", "Little Debt", "Cold Coffee", "Bail Bond", "Sunday Shoes", "Two Dollar Bill", "Greasy Spoon", "Loose Change", "Aunt Peg", "Night Shift", "Hubcap", "Motel Key", "Free Refill", "Side Door", "Jumper Cable", "Last Call", "Coupon", "Dial Tone", "Rent Boy Roy", "Sprinkler", "Doris", "Meatloaf"];
-  const silks = (r) => { const a = SILK[(r() * SILK.length) | 0]; let b = SILK[(r() * SILK.length) | 0]; if (b === a) b = 0xf4f1e6; if (a === b) b = 0x1c4aa0; return { body: a, sleeves: r() < .5 ? a : b, cap: r() < .5 ? b : a, trim: b, pattern: CUT[(r() * CUT.length) | 0] }; };
+  const silks = (r) => { const a = SILK[(r() * SILK.length) | 0]; let b = SILK[(r() * SILK.length) | 0]; if (b === a) b = 0xf4f1e6; if (a === b) b = 0x1c4aa0; return { body: a, sleeves: r() < .5 ? a : b, cap: r() < .5 ? b : a, accent: b, pattern: CUT[(r() * CUT.length) | 0] }; };
   /* What races there are. lo..hi: which part of the horses there it is for, slowest to fastest. */
   const CLASS = {
     horse: [
@@ -69,7 +69,7 @@
   function dayOf(id) {
     if (DAYS[id]) return DAYS[id]; const C = course(id); if (!C || !CBZ.horses || (id === "horse" && !CBZ.stable)) return null;
     const book = saved(id), D = { id: id, dogs: id === "dog", C: C, no: book.no || 1, phase: "betting", clock: 0, race: null, runners: [], tickets: [], entry: null, run: null, result: null, payouts: null, photo: false, actors: null, near: false, call: "" };
-    DAYS[id] = D; card(D); D.clock = 25 + ((D.no * 37) % 50); return D;
+    DAYS[id] = D; if (!D.dogs) for (const h of CBZ.stable.owned()) giveBack(h, null); card(D); D.clock = 25 + ((D.no * 37) % 50); return D;
   }
   function saved(id) { const w = g.cityWorld || (g.cityWorld = {}), d = w.derby || (w.derby = {}); return d[id] || (d[id] = { no: 1 }); }
   // the bends, once per course: how much further round it is a metre out
@@ -97,14 +97,17 @@
     });
     // the better ones carry more lead, so that it is a race
     const tops = D.runners.map((q) => q.sim.top).sort((a, b) => a - b), mid = tops[tops.length >> 1], load = c.breeds ? .74 : .3; for (const q of D.runners) q.sim.top += (mid - q.sim.top) * load;
-    const ch = S.chances({ m: dist.m, field: D.runners.map((q) => q.sim), dogs: D.dogs }), handle = (D.dogs ? 7000 : 60000 + c.purse * .9) * (.8 + .5 * r());
+    // then the secretary's own hand on the weights: nobody runs away with it, nobody is there for the ride (yours is never given more to carry)
+    const odds = () => S.chances({ m: dist.m, field: D.runners.map((q) => q.sim), dogs: D.dogs }), top = c.breeds || D.dogs ? .33 : .4, low = .17 / field.length; let ch = odds();
+    for (let k = 0; k < 6; k++) { D.runners.forEach((q, i) => { q.sim.top *= 1 + .005 * (Math.max(0, Math.log((q.mine ? .07 : low) / Math.max(1e-5, ch[i]))) - (q.mine ? 0 : Math.max(0, Math.log(ch[i] / top)))); }); ch = odds(); }
+    const handle = (D.dogs ? 7000 : 60000 + c.purse * .9) * (.8 + .5 * r());
     D.race = { no: no, name: raceName(D, c, r, kin), distance: dist.name, dist: dist.id, m: dist.m, gateS: dist.gateS, laps: dist.laps || 1, purse: c.purse, cls: c.name, fee: c.fee || 0, id: c.id };
     D.book = S.pools(ch, handle, r); D.runners.forEach((q, i) => { q.ml = S.frac(.84 / D.book.line[i]); }); prices(D, 0);
     D.phase = "betting"; D.clock = PH[D.id].betting; D.result = D.payouts = null; D.photo = false; D.run = null; D.call = ""; C.gate.place(dist.id); if (C.gate.close) C.gate.close(); if (C.crowd) C.crowd(.15);
   }
   function classFor(rec) {
     const L = CLASS.horse; if (rec.breed !== "thoroughbred") return L.find((c) => c.breeds && c.breeds.indexOf(rec.breed) >= 0) || L[0];
-    const k = rankOf(rec, "horse"); return k > .9 ? L.find((c) => c.id === "derby") : k > .76 ? L.find((c) => c.id === "stakes") : k > .52 ? L.find((c) => c.id === "allow") : k > .28 ? L.find((c) => c.id === "claim") : L.find((c) => c.id === "maiden");
+    const k = rankOf(rec, "horse"); return k > .9 ? L.find((c) => c.id === "derby") : k > .76 ? L.find((c) => c.id === "stakes") : k > .52 ? L.find((c) => c.id === "allow") : k > .28 || (rec.race && rec.race.wins) ? L.find((c) => c.id === "claim") : L.find((c) => c.id === "maiden");
   }
   const HON = ["Copper Creek", "Silver Spur", "Old Mill", "Governor's", "Founders", "Harvest", "Long Meadow", "Lone Pine", "Bluebonnet", "River Road"];
   const raceName = (D, c, r, kin) => (kin && c.id === "stock" ? CBZ.horses.BREEDS[kin].name + " Race" : c.id === "stakes" ? HON[(r() * HON.length) | 0] + " Stakes" : c.id === "derby" ? "The " + D.C.name.split(" ")[0] + " Derby" : c.name);
@@ -126,7 +129,7 @@
     else { over(D); D.no++; saved(D.id).no = D.no; card(D); }
   }
   function start(D) {
-    const C = D.C, me = D.runners.find((q) => q.mine); if (me && me.ride && !D.riding) { me.ride = false; me.jockey = "E. Tully"; me.sim.skill = .4; note("You were not on him. E. Tully rides " + me.name + ".", 4); }
+    const C = D.C, me = D.runners.find((q) => q.mine); if (me && me.ride && !D.riding) { me.ride = false; me.jockey = "E. Tully"; me.sim.skill = .4; note("You were not on him. E. Tully rides " + me.name + ".", 4); const a = D.actors && D.actors[me.num - 1]; if (a) { a.q = me; rideUp(D, a); } }
     D.run = S.race({ m: D.race.m, field: D.runners.map((q) => q.sim), kappa: kappaOf(C, D.race.gateS), width: C.width, dogs: D.dogs });
     if (me && me.ride) { D.hand = D.run.hand = { num: me.num, urge: .5, steer: 0, whip: 0, off: 0 }; }
     D.phase = "racing"; D.clock = 0; D.hold = D.dogs ? 4.2 : 0; D.acc = 0; D.tCall = 3; if (!D.hold) { C.gate.open(); bang(D); } if (C.crowd) C.crowd(.55);
@@ -225,8 +228,8 @@
   function bang(D) { const H = CBZ.horseSound; if (H) { D.C.gate.post(0, _a); H.gate(_a.x, _a.z); } }
 
   // ================================================================ YOU, ON HIS BACK
-  function canMount(D) { const me = D.runners.find((q) => q.mine && q.ride), a = me && D.actors && D.actors[me.num - 1]; return a && !D.riding && D.phase === "post" ? a : null; }
-  function mount(D, a) { if (!CBZ.cityRide || !CBZ.cityRide.carry) return; D.riding = a; a.up = true; CBZ.cityRide.carry(a.H, "jockey"); note("W asks him. S sits him down. A and D steer. Space is the whip.", 6); }
+  function canMount(D) { const me = D.runners.find((q) => q.mine && q.ride), a = me && D.actors && D.actors[me.num - 1]; return a && !D.riding && (D.phase === "post" || (D.phase === "betting" && a.set)) ? a : null; }
+  function mount(D, a) { if (!CBZ.cityRide || !CBZ.cityRide.carry) return; D.riding = a; a.up = true; if (D.phase === "betting") D.clock = Math.min(D.clock, 6); CBZ.cityRide.carry(a.H, "jockey"); dress(a.q.silks); note("W asks him. S sits him down. A and D steer. Space is the whip.", 6); }
   function ride(D, dt) {
     const h = D.hand, a = D.riding; if (!h) return; const k = CBZ.keys || {}, on = (c) => !!(k[c]), up = on("w") || on("arrowup"), dn = on("s") || on("arrowdown");
     h.urge = clamp(h.urge + ((up ? 1 : dn ? 0 : .5) - h.urge) * Math.min(1, dt * 4), 0, 1); h.steer = (on("d") || on("arrowright") ? 1 : 0) - (on("a") || on("arrowleft") ? 1 : 0); const w = on(" ") || on("shift"); if (w && !h.down) { h.whip = 1; a.H.whip = 1; } h.down = w;
@@ -234,10 +237,16 @@
     // he tells you himself: ears flat and blowing when the tank is low
     a.H.tired = 1 - clamp(r.tank / r.tank0, 0, 1);
   }
-  function dismount(D) { const a = D.riding; if (!a) return; D.riding = null; D.hand = null; const w = D.C.winners || a; CBZ.cityRide.drop(w.x + 1.6, w.z + 1.6); }
+  // the colours you ride in, over whatever you came in; and your own clothes again after
+  let dressed = false;
+  function dress(s) {
+    const T = CBZ.tack, ch = CBZ.playerChar; if (!ch || !T || !T.dressJockey) return;
+    if (s) { dressed = true; T.dressJockey(ch, s); } else if (dressed) { dressed = false; T.undressJockey(ch); if (CBZ.cityOutfitApplyPlayer) CBZ.cityOutfitApplyPlayer(); }
+  }
+  function dismount(D) { const a = D.riding; if (!a) return; D.riding = null; D.hand = null; dress(null); const w = D.C.winners || a; CBZ.cityRide.drop(w.x + 1.6, w.z + 1.6); }
 
   // ================================================================ OVER, AND THE NEXT ONE
-  function over(D) { dismount(D); hudOff(D); clear(D); D.way = null; }
+  function over(D) { dismount(D); hudOff(D); clear(D); D.way = null; if (D.lastEntry) { giveBack(CBZ.stable.get(D.lastEntry.rec), D); D.lastEntry = null; } }
 
   let tick = 0;
   function update(dt) {
@@ -251,7 +260,7 @@
         else { D.acc = Math.min(.25, D.acc + dt); while (D.acc >= 1 / 60) { D.acc -= 1 / 60; D.run.step(1 / 60); } D.clock = D.run.t; for (const r of D.run.R) { const q = D.runners[r.num - 1]; q.place = r.place; q.s = D.race.gateS + r.p; q.d = r.d; }
           const lead = D.run.lead; if (D.C.lure && lead) D.C.lure.set(D.race.gateS + Math.max(lead.p + 9, (D.lureP = Math.max(D.lureP || 0, lead.p + 9)))); if ((D.tCall -= dt) < 0) { D.tCall = 4.2; caller(D); } if (D.C.crowd) D.C.crowd(clamp(.45 + .55 * (1 - (D.race.m - lead.p) / 420), .45, 1));
           if (D.run.over && D.run.t > D.run.finishers[D.run.finishers.length - 1].time + 1.2) { D.lureP = 0; next(D); } }
-      } else { D.clock -= dt; if (D.phase === "betting" && look) prices(D, 1 - D.clock / PH[id].betting); if (D.clock <= 0) next(D); }
+      } else { if (!(D.entry && D.entry.ride && !D.here && D.phase === "betting" && D.clock < 45)) D.clock -= dt; if (D.phase === "betting" && look) prices(D, 1 - D.clock / PH[id].betting); if (D.clock <= 0) next(D); }
       const seen = D.near && !document.hidden; if (seen && !(D.actors && D.actors.length >= D.runners.length) && (D.phase !== "official")) { if ((D.tMake = (D.tMake || 0) - dt) < 0) { D.tMake = D.phase === "betting" ? .22 : 0; cast(D); } } else if (!seen && D.actors && !D.riding) clear(D);
       show(D, dt); if ((D.phase === "racing") && (D.here || D.riding)) { hudOn(D); hud(D); } else if (D.hud && D.phase === "official" && (D.hudT -= dt) < 0) hudOff(D); else if (D.hud && !D.here && !D.riding) hudOff(D);
     }
@@ -281,9 +290,15 @@
      and the place itself is for sale. Who owns it rides what he likes and keeps the house's part. */
   const PRICE = { horse: 2400000, dog: 160000 }, PART = .06, owns = (id) => !!saved(id).own;
   function rides(D) { const B = saved(D.id), by = D.runners.filter((q) => !q.mine).sort((a, b) => b.odds - a.odds); return owns(D.id) ? by.reverse() : by.slice(0, 3 + 2 * (B.won || 0)); }
-  function office(id, who) {
+  /* While he is entered he is the course's: he leaves the field or the stall he was in, and goes back to it after. */
+  function takeIn(D, h) { if (!h || String(h.where).indexOf("track:") === 0) return; h.back = { where: h.where, at: h.at }; CBZ.stable.putUp(h.id, "track:" + D.id); }
+  function giveBack(h, D) {
+    const b = h && h.back; if (!h || String(h.where).indexOf("track:") !== 0) return; delete h.back; if (b && b.where !== "out") { CBZ.stable.putUp(h.id, b.where); return; }
+    const w = D && D.here && (D.C.winners || D.C.rail); if (w) { CBZ.stable.bringOut(h.id, w.x + 3, w.z + 3); return; } h.where = "out"; const p = P0(); h.at = (b && b.at) || { x: p.x, z: p.z }; CBZ.stable.keep();
+  }
+  function office(id, who, hid) {
     const D = dayOf(id || "horse"); if (!D) return; id = D.id; const riding = D.runners.find((q) => q.mine), jock = JOCKEYS.filter((j, i) => i % 3 === 0), fee = (j) => Math.round(60 + 900 * j[1] * j[1] * j[1]);
-    const L = D.dogs || D.entry || riding || !CBZ.stable ? [] : (CBZ.stable.owned() || []).filter((h) => h.breed !== "pony" && !(h.wild > .3)), picks = L.map((h) => { const c = classFor(h); return { id: "h" + h.id, label: h.name, sub: c.name + ", purse " + money(c.purse) + (h.state.energy < .5 ? ", tired" : ""), pays: money(c.fee) }; });
+    const L = D.dogs || D.entry || riding || !CBZ.stable ? [] : (CBZ.stable.owned() || []).filter((h) => h.breed !== "pony" && !(h.wild > .3)).sort((a, b) => (b.id === hid) - (a.id === hid)), picks = L.map((h) => { const c = classFor(h); return { id: "h" + h.id, label: h.name, sub: c.name + ", purse " + money(c.purse) + (h.state.energy < .5 ? ", tired" : ""), pays: money(c.fee) }; });
     if (!D.dogs && !D.entry && !riding && D.phase === "betting" && D.clock > 8) for (const q of rides(D)) picks.push({ id: "r" + q.num, label: "Ride " + q.name, sub: "Race " + D.race.no + ", number " + q.num + ", " + q.frac + ". A tenth of what it wins", pays: "free" });
     if (!owns(id)) picks.push({ id: "own", label: D.C.name, sub: "The course itself: the house keeps a part of every bet" + (D.dogs ? "" : ", and you ride what you like"), pays: money(PRICE[id]) });
     if (!picks.length) { say(who, D.entry ? D.entry.name + " is entered. Be here for it." : riding ? "You ride number " + riding.num + ". Be in the paddock." : "Nothing to sign just now."); return; }
@@ -295,7 +310,7 @@
         if (own(p)) { if (!CBZ.city.spend(PRICE[id])) { say(who, "It is " + money(PRICE[id]) + ". Come back with it."); return; } const B = saved(id); B.own = 1; B.since = hoursNow(); say(who, "Then it is yours, boss. Every race pays you now.", 5); if (CBZ.cityEvent) CBZ.cityEvent("bought-course", { id: id }, { silent: true }); return; }
         if (guest(p)) { const q = D.runners[+p.id.slice(1) - 1]; if (!q || D.phase !== "betting" || D.race.no !== +(/Race (\d+)/.exec(p.sub) || [])[1]) { say(who, "Too late for that one."); return; } q.mine = q.ride = q.guest = true; q.jockey = "You"; q.sim.skill = .5; say(who, "Number " + q.num + ", " + q.name + ". Be in the paddock when they call riders up.", 5); return; }
         const j = jock.find((q) => kind && q[0] === kind.id), h = CBZ.stable.get(p.id.slice(1)) || CBZ.stable.get(+p.id.slice(1)), c = h && classFor(h), cost = c ? c.fee + (j ? fee(j) : 0) : 0; if (!h) return; if (!CBZ.city.spend(cost)) { say(who, "That is " + money(cost) + ". Come back with it."); return; }
-        enter(id, h.id, { ride: !j, jockey: j && j[0], paid: cost }); say(who, h.name + " runs in the next race. " + (j ? j[0] + " rides." : "Be in the paddock when they call riders up."), 5);
+        enter(id, h.id, { ride: !j, jockey: j && j[0], paid: cost }); say(who, h.name + " runs in the next race. " + (j ? j[0] + " rides." : (D.here ? "Be in the paddock when they call riders up." : "They hold the race for you at " + D.C.name + ".")), 5); if (!D.here && !j && CBZ.fullMap && CBZ.fullMap.setWaypoint) { const w = D.C.paddock ? D.C.paddock.stall(0, {}) || {} : {}, b = D.C.box; try { CBZ.fullMap.setWaypoint(w.x != null ? w.x : (b.minX + b.maxX) / 2, w.z != null ? w.z : (b.minZ + b.maxZ) / 2, D.C.name); } catch (e) {} }
       },
     });
   }
@@ -303,13 +318,14 @@
   const hoursNow = () => (CBZ.stable && CBZ.stable.hours ? CBZ.stable.hours() : 0);
   function house(D) { const B = saved(D.id); if (!B.own) return; const t = Math.round(D.book.at(1).total * PART); if (t > 0) { CBZ.city.addCash(t); note(D.C.name + " made you " + money(t) + ".", 4); } B.since = hoursNow(); }
   function back(D) { const B = saved(D.id); if (!B.own) return; const h = clamp(hoursNow() - (B.since || 0), 0, 96); if (h < 1) return; B.since = hoursNow(); const t = Math.round(h * 2 * (D.dogs ? 7000 : 70000) * PART); CBZ.city.addCash(t); note(D.C.name + " made you " + money(t) + " while you were gone.", 6); }
+  const silksOf = (h) => h.silks || (h.silks = silks(dice(h.seed + 99)));
   function enter(id, recId, o) {
     const D = dayOf(id), h = CBZ.stable.get(recId); if (!D || !h) return false; o = o || {};
-    D.entry = { rec: h.id, name: h.name, ride: !!o.ride, jockey: o.jockey || null, silks: h.silks || (h.silks = silks(dice(h.seed + 99))), paid: o.paid || 0 };
+    D.entry = { rec: h.id, name: h.name, ride: !!o.ride, jockey: o.jockey || null, silks: silksOf(h), paid: o.paid || 0 }; takeIn(D, h);
     // into the race that is taking bets, if nobody has money on it yet; else the one after
     if (D.phase === "betting" && !D.tickets.length) { clear(D); const k = Math.max(45, D.clock); card(D); D.clock = k; D.entry.at = D.no; } else D.entry.at = D.no + 1; return true;
   }
-  function scratch(id) { const D = DAYS[id]; if (!D || !D.entry || D.phase !== "betting") return false; D.entry = null; clear(D); card(D); return true; }
+  function scratch(id) { const D = DAYS[id]; if (!D || !D.entry || D.phase !== "betting") return false; giveBack(CBZ.stable.get(D.entry.rec), D); D.entry = null; clear(D); card(D); return true; }
   function state(id) { const D = dayOf(id); return D ? { phase: D.phase, clock: D.clock, race: D.race, runners: D.runners, pools: D.pools, result: D.result, payouts: D.payouts, photo: D.photo, mine: D.entry } : null; }
   // a bookmaker's shop in town takes bets on both
   function verbs(who, add) { if (course("horse")) { add("horses", "Bet horses", (v) => window_("horse", v)); add("entry", "Enter horse", (v) => office("horse", v)); } if (course("dog")) { add("dogs", "Bet dogs", (v) => window_("dog", v)); } }
@@ -321,5 +337,5 @@
     if (I.describe) I.describe("derby-mount", () => ({ label: tok.a ? tok.a.q.name : "Your horse", note: tok.a ? "Number " + tok.a.q.num : "" }));
   });
 
-  CBZ.derby = { owns: owns, state: state, window: window_, office: office, enter: enter, scratch: scratch, verbs: verbs, tickets: (id) => (DAYS[id] ? DAYS[id].tickets : []), day: dayOf, classFor: classFor, CLOTH: CLOTH, TRAP: TRAP, skip: (id, s) => { const D = dayOf(id); if (D) D.clock = Math.min(D.clock, s || 0); } };
+  CBZ.derby = { owns: owns, state: state, window: window_, office: office, enter: enter, scratch: scratch, verbs: verbs, tickets: (id) => (DAYS[id] ? DAYS[id].tickets : []), day: dayOf, classFor: classFor, silksOf: silksOf, CLOTH: CLOTH, TRAP: TRAP, skip: (id, s) => { const D = dayOf(id); if (D) D.clock = Math.min(D.clock, s || 0); } };
 })();

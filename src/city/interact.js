@@ -860,7 +860,7 @@
     // sat on screen forever as its own dumb always-open panel. The gig app lives
     // in the phone now ([P] → Gig Work), so nothing is lost — the HUD just stays
     // clean when you've got nothing to do in your pockets.
-    find: function (px, pz, ctx, push) { if (foodIn(ctx)) push(POCKETS, 0); },
+    find: function (px, pz, ctx, push) { if (foodIn(ctx) && !(CBZ.cityPaper && CBZ.cityPaper.isUp())) push(POCKETS, 0); },      // (hands full of paper)
   });
 
   // ---- ZONES: interaction spots with no entity ----

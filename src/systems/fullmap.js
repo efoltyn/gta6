@@ -2062,6 +2062,9 @@
     // a PENNANT: territory claimed. Distinct from the chequered flag (a race)
     // and from the diamond (a gem).
     pennant: function (g) { strokes(g, [[-5.6, -8.4, -5.6, 8.4]]); poly(g, [-5.6, -8, 7.6, -3.6, -5.6, 0.8]); },
+    // a HORSESHOE, open end down, and a HOUND at full stretch
+    shoe: function (g) { g.lineWidth = 4.6; g.beginPath(); g.arc(0, -0.8, 5.4, Math.PI * 0.86, Math.PI * 2.14); g.stroke(); strokes(g, [[-4.9, 1.2, -3.9, 7.4], [4.9, 1.2, 3.9, 7.4]]); },
+    hound: function (g) { poly(g, [-9, -1.6, -4.6, -3.4, 1.6, -3, 4.8, -6.2, 9.2, -4.4, 5.6, -2.4, 4.6, 0.6, 9, 4.2, 7.6, 5.4, 2.4, 1.8, -2, 0.8, -4.2, 2.4, -8.6, 5.4, -9.4, 4, -6, 0.6, -5.4, -1.2]); },
     wheel: function (g) { g.lineWidth = 2.9; disc(g, 0, 0, 7.2, false); strokes(g, [[-7.2, 0, 7.2, 0], [0, 0, 0, 7.2]]); disc(g, 0, 0, 2.1); },
     gun: function (g) { poly(g, [-8, -4.2, 6.4, -4.2, 6.4, -0.6, 1.2, -0.6, -0.8, 6.4, -4.8, 6.4, -3.6, -0.6, -8, -0.6]); },
     gem: function (g) { poly(g, [0, -6.6, 7.4, -1.4, 0, 7.4, -7.4, -1.4]); g.strokeStyle = "rgba(255,255,255,.5)"; strokes(g, [[-7.4, -1.4, 7.4, -1.4], [-3.5, -1.4, 0, -6.6], [3.5, -1.4, 0, -6.6]]); },
@@ -2150,7 +2153,9 @@
     airfield:  { c: "#8a93a3", r: 68, n: "Airfield",           g: GLYPH.plane,    poi: 1 },
     arena:     { c: "#d94f45", r: 66, n: "Arena",              g: GLYPH.stadium,  poi: 1 },
     raceway:   { c: "#2f6fed", r: 66, n: "Raceway",            g: GLYPH.flag,     poi: 1 },
-    racepark:  { c: "#b98a5a", r: 64, n: "Race Park",          g: GLYPH.wheel,    poi: 1 },
+    racepark:  { c: "#c9a24c", r: 66, n: "Horse Racing",       g: GLYPH.shoe,     poi: 1 },
+    dogtrack:  { c: "#d0793c", r: 65, n: "Dog Racing",         g: GLYPH.hound,    poi: 1 },
+    funfair:   { c: "#b98a5a", r: 64, n: "Funfair",            g: GLYPH.wheel,    poi: 1 },
     carlot:    { c: "#e88a3c", r: 62, n: "Car Dealer",         g: GLYPH.car,      poi: 1 },
     chop:      { c: "#d0a23c", r: 61, n: "Chop Shop",          g: GLYPH.wrench,   poi: 1 },
     realtor:   { c: "#4fd0a0", r: 60, n: "Realtor",            g: GLYPH.houseOpen, poi: 1 },
@@ -2496,6 +2501,7 @@
     commerce: { fill: "#3e4c3a", edge: "#a7c186" },
     wilds: { fill: "#526f43", edge: "#89a66d" },
     speedway: { fill: "#4a4150", edge: "#c99a66" },
+    racecourse: { fill: "#4f7340", edge: "#c9b264" },
     airport: { fill: "#3a3f4a", edge: "#98a3b5" },
     military: { fill: "#414833", edge: "#7e8f5a" },
     desert: { fill: "#6e5c39", edge: "#eccf92" },
@@ -3199,6 +3205,10 @@
       ctx.beginPath(); ctx.arc(cx, cy, r + half, 0, Math.PI * 2); ctx.stroke();
       ctx.fillStyle = "rgba(240,244,250,.55)";
       ctx.fillRect(cx - 2, cy - r - half, 4, half * 2);
+    } else if (biome === "racecourse") {
+      // the oval itself, as wide as it is, and the finish across it
+      const C = CBZ.courses && CBZ.courses[g.course], L = C && C.line && C.line();
+      if (L) { ctx.strokeStyle = C.surface === "sand" ? "#c9b184" : "#8a6a4c"; ctx.lineWidth = Math.max(1.6, C.width * p.sc); ctx.lineJoin = "round"; ctx.beginPath(); L.forEach((q, i) => ctx[i ? "lineTo" : "moveTo"](p.x(q[0]), p.z(q[1]))); ctx.closePath(); ctx.stroke(); const a = C.at(0, 0, {}), b = C.at(0, C.width, {}); ctx.strokeStyle = "rgba(240,244,250,.8)"; ctx.lineWidth = Math.max(1, 2 * p.sc); ctx.beginPath(); ctx.moveTo(p.x(a.x), p.z(a.z)); ctx.lineTo(p.x(b.x), p.z(b.z)); ctx.stroke(); }
     } else if (biome === "airport") {
       const cx = p.x(g.cx), cy = p.z(g.cz), len = g.hx * 1.35 * p.sc, wid = Math.max(4, g.hz * 0.16 * p.sc);
       ctx.save(); ctx.translate(cx, cy); ctx.rotate(-0.12);
@@ -3482,7 +3492,7 @@
         cands.push({ lot: lot, info: info, k: k, raw: raw, rank: rank, anchor: anchor, mx: mx, my: my, count: 1 });
       }
     };
-    collect(A.lots); if (A.annex) collect(A.annex.lots);
+    collect(A.lots); if (A.annex) collect(A.annex.lots); collect((A.venues || []).filter(l => l.course));
     if (!ICONS_V2()) {   // legacy: colour-only diamonds, first-come dedup
       const placed = [];
       const near = (x, y, d) => { for (let i = 0; i < placed.length; i++) { const q = placed[i]; if (Math.abs(q.x - x) < d && Math.abs(q.y - y) < d) return true; } return false; };
@@ -4177,7 +4187,7 @@
         cands.push({ info: info, sx: sx, sy: sy, cd: cd });
       }
     };
-    collect(A.lots); if (A.annex) collect(A.annex.lots);
+    collect(A.lots); if (A.annex) collect(A.annex.lots); collect((A.venues || []).filter(l => l.course));
     // key POIs first, then nearest-to-cursor — so the important names win the
     // greedy collision arbitration.
     cands.sort(function (a, b) {

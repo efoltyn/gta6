@@ -205,7 +205,7 @@
     dark_bay: { body: 0x3f2518, back: 0x281711, belly: 0x5e3d28, point: 0x100d0c, pts: 1, mane: 0x0f0c0b, skin: 0x241d1b },
     chestnut: { body: 0x7d411f, back: 0x5f2f16, belly: 0x965a32, point: 0x6f3718, pts: .4, mane: 0x7e3f1b, skin: 0x5d4035 },
     sorrel: { body: 0x9a5529, back: 0x7f421e, belly: 0xb47444, point: 0x9a5226, pts: .2, mane: 0xb98350, skin: 0x7a5647 },
-    black: { body: 0x1d1a19, back: 0x141211, belly: 0x2a2523, point: 0x0f0d0d, pts: 1, mane: 0x0d0b0b, skin: 0x1a1716 },
+    black: { body: 0x352e2b, back: 0x292422, belly: 0x443a35, point: 0x211d1c, pts: 1, mane: 0x110f0e, skin: 0x25211f },
     grey: { body: 0x7b7877, back: 0x64615f, belly: 0x9b9793, point: 0x3d3a39, pts: .85, mane: 0x8f8b86, skin: 0x2c2928, dapple: .8 },
     white: { body: 0xbdb9b1, back: 0xb2aea6, belly: 0xc6c2ba, point: 0x9f9a94, pts: .3, mane: 0xbcb8b0, skin: 0x4a4442, fleck: .5 },
     palomino: { body: 0xc08d42, back: 0xab7833, belly: 0xd9b271, point: 0xb58a4a, pts: .2, mane: 0xeee4cb, skin: 0x5b4a40 },
@@ -220,7 +220,7 @@
     red_fawn: { body: 0x99582c, back: 0x81461f, belly: 0xb98559, point: 0x2a1a13, pts: .5, skin: 0x1f1b1a },
     white_fawn: { body: 0xad7a48, back: 0x976636, belly: 0xc49b6c, point: 0x4a3424, pts: .2, skin: 0x2b2422, patch: 1 },
     white_brindle: { body: 0x86603c, back: 0x6e4b2b, belly: 0xa37f5a, point: 0x1b1512, pts: .3, skin: 0x231f1e, stripe: .9, patch: 1 },
-    white_black: { body: 0x1f1c1c, back: 0x171515, belly: 0x2b2725, point: 0x121010, pts: .3, skin: 0x1c1918, patch: 1 },
+    white_black: { body: 0x322d2b, back: 0x282423, belly: 0x3e3733, point: 0x121010, pts: .3, skin: 0x1c1918, patch: 1 },
     zebra: { body: 0xe8e4da, back: 0xe8e4da, belly: 0xf0ede6, point: 0x15120f, pts: .0, mane: 0x15120f, skin: 0x1c1816, stripe: 1 },
   };
   const FACES = ["none", "none", "star", "star", "strip", "blaze", "blaze", "snip", "starsnip", "bald"];

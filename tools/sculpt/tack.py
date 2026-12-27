@@ -126,10 +126,29 @@ def disc(pc, c, n, R, h, mat, W=None, m=12, wear=1.):
         for j in range(m): p, q, r, t = 1 + k * m + j, 1 + k * m + (j + 1) % m, 1 + (k + 1) * m + j, 1 + (k + 1) * m + (j + 1) % m; I += [[p, q, r], [q, t, r]]
     pc.add(V, N, T, I, mat, wear, W)
 
+def halve(v, i):
+    """the half at z >= 0, triangles cut on the middle line so the two halves close"""
+    V, out, cut = list(v), [], {}
+    def mid(a, b):
+        k = (min(a, b), max(a, b))
+        if k not in cut: t = V[a][2] / (V[a][2] - V[b][2]); p = V[a] + (V[b] - V[a]) * t; p[2] = 0; cut[k] = len(V); V.append(p)
+        return cut[k]
+    for t in i:
+        z = [V[a][2] for a in t]
+        if max(z) <= 0: continue
+        if min(z) >= 0: out.append(list(t)); continue
+        q = []
+        for k in range(3):
+            a, b = t[k], t[(k + 1) % 3]
+            if V[a][2] >= 0: q.append(a)
+            if V[a][2] * V[b][2] < 0: q.append(mid(a, b))
+        out += [[q[0], q[k], q[k + 1]] for k in range(1, len(q) - 1)]
+    return np.array(V), np.array(out)
+
 def solid(pc, f, lo, hi, h, tris, matf, W=RIGID, wearf=None):
     """a block carved from a function: f(x, y, z) < 0 inside. matf(P) -> made of"""
     ax = [np.arange(lo[i], hi[i] + h, h) for i in range(3)]; ax[2] = np.arange(-3, int(hi[2] / h) + 2) * h; X = np.meshgrid(*ax, indexing="ij"); d = f(X[0], X[1], np.abs(X[2])).astype(np.float32)
-    v, i, _, _ = marching_cubes(d, 0, spacing=(h,) * 3); v = v + [ax[0][0], ax[1][0], ax[2][0]]; v, i = fast_simplification.simplify(v.astype(np.float32), i.astype(np.int32), target_count=tris); v = v.astype(float); v[:, 2] = np.where(np.abs(v[:, 2]) < h * .8, 0, v[:, 2]); keep = v[i][:, :, 2].min(1) >= 0; keep &= v[i][:, :, 2].max(1) > 0; i = i[keep]
+    v, i, _, _ = marching_cubes(d, 0, spacing=(h,) * 3); v = v + [ax[0][0], ax[1][0], ax[2][0]]; v, i = fast_simplification.simplify(v.astype(np.float32), i.astype(np.int32), target_count=tris); v = v.astype(float); v[:, 2] = np.where(np.abs(v[:, 2]) < h * .5, 0, v[:, 2]); v, i = halve(v, i)
     u, i = np.unique(i, return_inverse=True); i = i.reshape(-1, 3); v = v[u]; e = h * .9; g = lambda p: f(p[:, 0][:, None, None], p[:, 1][:, None, None], np.abs(p[:, 2])[:, None, None]).ravel(); n = np.stack([g(v + np.eye(3)[k] * e) - g(v - np.eye(3)[k] * e) for k in range(3)], 1); n[v[:, 2] == 0, 2] = 0
     c = v[i].mean(1); k = np.array([MAT[q] for q in matf(c)]); key = i * 16 + k[:, None]; q, i = np.unique(key, return_inverse=True); i = i.reshape(-1, 3); v, n, k = v[q // 16], n[q // 16], q % 16
     pc.add(v, n, np.column_stack([(v[:, 0] + .3) / .6, np.clip((v[:, 1] - .7) / .6, 0, 1)]), i, 0, 1 if wearf is None else wearf(v), W); pc.M[-1][:, 0] = k / 16
@@ -187,6 +206,7 @@ def mw(v):
         q.append("horn" if y > 1.082 and x > .15 else "hide" if x > .150 - .25 * z else "binding" if x < -.080 + 2.2 * z * z and y > H - .016 and y > 1.0 else "seat" if y > H - .010 and z < w * .93 else "hide")
     return q
 height_solid(pc, mid, drop, wide, lambda z: -.112 + 2.6 * z * z, .22, .0175, fork, mw, 5200)
+for y in (1.081, 1.087, 1.093): ring(pc, [.186 + (y - 1.07) * .22, y, 0], .0142, .0036, [.22, 1, 0], "hide", RIGID)       # the wrap at the foot of the horn
 pc.done("western")
 def at_skirt(x, y, off=.021): p = side(x, y, off); return p, grad(p[None])[0]
 pc = Piece()                                                                    # what shines

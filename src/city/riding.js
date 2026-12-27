@@ -33,6 +33,7 @@
     // how fast he is asked to go
     let ask = 0; if (go) ask = c.walk || c.len < .45 ? 1.75 : c.run && !spent ? N.top : Math.min(N.top * .62, held < 1.6 ? 4.1 : 7.6);
     if (side > .9) ask = Math.min(ask, side > 2.2 ? .6 : 1.75 + (2.2 - side) * 3.4);                       // (he will not turn on a coin at a gallop)
+    if (a._wade && CBZ.wade) { const w = CBZ.wade.speed(a, ask); if (w < ask) { ask = w; if (v > w) v = Math.max(w, v - (2 + (v - w) * 2.2) * dt); } }      // (the water has him by the legs)
     const a0 = v < 4 ? N.acc * .75 : N.acc * clamp(1.05 - v / (N.top * 1.05), .12, 1), dv = ask - v; v += clamp(dv, -(go ? 6.2 : 4.6) * dt, a0 * dt); if (!go && v < .25) v = 0;
     // round: tight at a walk, wide at a run; he leans, he does not skid
     const rate = v < 1 ? 1.9 : Math.min(2.3, 7.4 / v); h = wrap(h + clamp(off * 5, -rate, rate) * dt * (go ? 1 : 0));
