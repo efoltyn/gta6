@@ -1571,7 +1571,7 @@
       const on = M.taken(A, R); if (on) { console.warn("[mansion] " + D.name + " is not raised: its ground is taken by " + on); continue; }
       const dp = E0.w((B.x || 0) + nf[0] * (B.w / 2 - 1.6), (B.z || 0) + nf[1] * (B.d / 2 - 1.6)), mid = E0.w(B.x || 0, B.z || 0), door = { x: dp[0], z: dp[1], nx: -out[0], nz: -out[1] };
       const home = { id: "mansion_" + D.id, name: D.name, price: D.price, tier: 5, listed: true, owned: false, door: door, floorY: 0, beds: D.beds, baths: D.baths, sqft: D.sqft, blurb: D.blurb };
-      const bd = { name: D.name, ownFar: true, mansion: D.id, x: mid[0], z: mid[1], ox: mid[0], oz: mid[1], w: odd ? B.d : B.w, d: odd ? B.w : B.d, h: B.st * B.fh, storeys: B.st, side: E0.side(f).s, sign: B.wall ? (Array.isArray(B.wall[0]) ? B.wall[0][2] : B.wall[1]) : 0xe0d8c8, door: door, home: home, isHouse: true };
+      const bd = { name: D.name, ownFar: true, mansion: D.id, photo: D.photo, x: mid[0], z: mid[1], ox: mid[0], oz: mid[1], w: odd ? B.d : B.w, d: odd ? B.w : B.d, h: B.st * B.fh, storeys: B.st, side: E0.side(f).s, sign: B.wall ? (Array.isArray(B.wall[0]) ? B.wall[0][2] : B.wall[1]) : 0xe0d8c8, door: door, home: home, isHouse: true };
       const own = Object.keys(bd);
       const lot = rec.lot = { cx: (R.minX + R.maxX) / 2, cz: (R.minZ + R.maxZ) / 2, w: R.maxX - R.minX, d: R.maxZ - R.minZ, i: 600 + n, j: 100, kind: "home", district: 0, outskirtsId: home.id, streetAddress: D.address, wealth: 1, building: bd, ...M.posts(D, E0) };
       // what it looks like in the property app: the far form, whole

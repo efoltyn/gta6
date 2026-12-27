@@ -297,7 +297,7 @@
   L.push({
     id: "halloran", manner: "modern", name: "The Halloran House", address: "44 Larkspur Terrace", price: 14200000, beds: 4, baths: 4, sqft: 8000,
     blurb: "A 1958 post-and-beam spread on an acre and a half: glass gables, a stone hearth wall, breezeway, sunken fire pit, pool with a cabana, guest casita, four-car garage, 4 baths.",
-    x: -1452, z: -956, q: 3, land: [-48, 48, -46, 46], gate: [17, -45, 5.4], road: 13, main: { x: 0, z: 6, w: 20, d: 12, st: 1, fh: 4.4, door: "F", wall: ["rubble", 0xa89478] },
+    photo: [0.3, 2.5, 60], x: -1452, z: -956, q: 3, land: [-48, 48, -46, 46], gate: [17, -45, 5.4], road: 13, main: { x: 0, z: 6, w: 20, d: 12, st: 1, fh: 4.4, door: "F", wall: ["rubble", 0xa89478] },
     *build(E) {
       const RB = ["rubble", 0xa89478], RW = ["boards", 0x8f5f3c], WH = ["stucco", 0xe9e4d6], BM = 0x5a3a26, OR = 0xc9622c, TE = 0x3f7a78, FR = 0x3a2a20, RF = 0x8f8a80;
       E.set = { main: this.main, beds: { x: -19, z: 5, w: 18, d: 10, st: 2, fh: 2.9 }, kitchen: { x: 16, z: 9, w: 12, d: 12, fh: 3.2 } };

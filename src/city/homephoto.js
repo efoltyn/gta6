@@ -122,7 +122,8 @@
   /* the places he tries, best first: the front corners from eye height, nearer
      with a wider lens, and only then off a ladder, for what stands in the way */
   function stands(lot, aspect) {
-    const s = lot.building && lot.building.driveAt < -0.5 ? -1 : 1, low = box(lot).low, out = [];
+    const s = lot.building && lot.building.driveAt < -0.5 ? -1 : 1, low = box(lot).low, out = [], best = lot.building && lot.building.photo;
+    if (best) out.push(function () { return view(lot, aspect, { turn: best[0], height: best[1], fov: best[2] }); });      // (a design that says where it looks best: turn, eye height, lens)
     for (const [height, fov] of low ? [[2.5, 46], [2.5, 60], [3, 34], [4.5, 50], [7, 46], [11, 44]] : [[null, 46], [null, 60]])
       for (const t of [0.62, -0.62, 0.42, -0.42, 0.85, -0.85, 0.15]) out.push(function () { return view(lot, aspect, { turn: t * s, height: height, fov: fov }); });
     return out;
