@@ -305,7 +305,7 @@
     return _seam[v];
   }
   function record(K, L, shade, far) {
-    const B = base(), U = K.U, f = K.form, st = shade & 7, grown = shade >> 3 & 3, top = shade >> 5, hard = st === 2 || st === 3 || st === 6, hood = st === 3, scar = st === 5 || st === 6, lined = Math.max(st === 4 ? 0.8 : 0, K.years > 1 ? 0.84 : K.years ? (K.fem ? 0.22 : 0.36) : 0), R = new Uint8Array(L.src.length * 4), done = new Map();
+    const B = base(), U = K.U, f = K.form, st = shade & 7, grown = shade >> 3 & 3, top = shade >> 5 & 3, tone = 0.14 / 3 * (shade >> 7), hard = st === 2 || st === 3 || st === 6, hood = st === 3, scar = st === 5 || st === 6, lined = Math.max(st === 4 ? 0.8 : 0, K.years > 1 ? 0.84 : K.years ? (K.fem ? 0.22 : 0.36) : 0), R = new Uint8Array(L.src.length * 4), done = new Map();
     const [ex, ey] = [M0[N * 3], M0[N * 3 + 1]], man = f === "m", stub = man ? (grown > 1 ? 0.95 : grown ? 0.72 : st === 1 ? 0.42 : st === 0 || st >= 4 ? 0.10 : 0.42) : 0, by = (t) => Math.max(0, Math.min(255, Math.round(255 * t))), spots = K.years < 2 && K.seed < 61 && { white: 5, easteuro: 6, mixed: 7 }[K.her] ? (K.seed % { white: 5, easteuro: 6, mixed: 7 }[K.her] === 0 ? 0.6 + 0.4 * (K.seed & 1) : 0) : 0;
     for (let i = 0; i < L.src.length; i++) {
       const F = L.src[i], v = L.half[F], side = F === v ? 1 : -1, q = scar ? F : v, had = done.get(q); if (had != null) { for (let a = 0; a < 4; a++) R[i * 4 + a] = R[had * 4 + a]; continue; } done.set(q, i);
@@ -322,7 +322,7 @@
       if (scar && side > 0) { const t = cl((ey + 40 - y) / (ey - 22)), on = sm((ey + 43 - y) / 5) * sm((y - 60) / 6) * front, w = gs(x - (ex - 4 + 24 * t), 4.2) * on; blood += 0.55 * w; shine += 0.6 * w; shut += 0.16 * gs(x - (ex + 2 + 24 * t), 3.4) * on; }
       if (lip > 0.42 && k !== 1) blood = K.fem && K.paint > 1 ? 0.55 + 0.35 * (K.paint - 2) : K.fem ? 0.34 : K.kid ? 0.20 : 0.05;
       if (lip > 0.30 && k !== 1) { const q = (1 - sm(seamAway(v) / 3.0)) * (1 - sm((x - 20) / 7)); shut = Math.max(shut, 0.92 * q); shine = lerp(shine, -0.8, q); }      // (where they meet the upper lip shades the lower: a wet line shone there)
-      hair = cl(hair); const o = i * 4; R[o] = by(cl(shut)); R[o + 1] = by(0.5 + 0.5 * cl(blood) * (1 - hair) - 0.5 * hair); R[o + 2] = by(k === 1 ? 0.62 : Math.max(lip, 0.30 * (1 - spots * front * (g2(x, y, 0, 98, 46, 26) + 0.45 * g2(x, y, 0, 175, 52, 30))))); R[o + 3] = by(0.13 + 0.105 * Math.max(-1, Math.min(1, dry > 0.02 ? -cl(dry) : shine)));
+      hair = cl(hair); const o = i * 4; R[o] = by(cl(shut)); R[o + 1] = by(0.5 + 0.5 * cl(blood) * (1 - hair) - 0.5 * hair); R[o + 2] = by(k === 1 ? 0.62 : Math.max(lip, 0.30 * (1 - spots * front * (g2(x, y, 0, 98, 46, 26) + 0.45 * g2(x, y, 0, 175, 52, 30))) + (hair > 0.01 ? tone : 0))); R[o + 3] = by(0.13 + 0.105 * Math.max(-1, Math.min(1, dry > 0.02 ? -cl(dry) : shine)));
     }
     return R;
   }

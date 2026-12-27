@@ -1350,7 +1350,7 @@
   const WARM_MAP = new THREE.Texture(); WARM_MAP.colorSpace = THREE.SRGBColorSpace;
   function letMesh(m0, rows, cast, recv) {
     const page = m0.map || null, m = new THREE.MeshLambertMaterial({ side: m0.side, map: page, alphaTest: page ? m0.alphaTest : 0 });
-    m.name = "many shapes"; m._shared = true; m.userData.cbzInstanceBounded = "in its box"; const w = words(m0); const sf = soft(m0); if (sf) m.defines = Object.assign({}, m.defines, { CBZ_SOFT: "", CBZ_SOFT_OWN: "" }); if (w) { m.defines = Object.assign({}, m.defines, m0.defines); m._cbzLook = true; if (w > 1) m._cbzHair = m.alphaToCoverage = true; }
+    m.name = "many shapes"; m._shared = true; m.userData.cbzInstanceBounded = "in its box"; const w = words(m0); const sf = soft(m0); if (sf) m.defines = Object.assign({}, m.defines, { CBZ_SOFT: "", CBZ_SOFT_OWN: "" }); if (w) { m.defines = Object.assign({}, m.defines, m0.defines); m._cbzLook = true; if (w > 1) { m._cbzHair = m.alphaToCoverage = true; m.onBeforeRender = m0.onBeforeRender; } }
     m.onBeforeCompile = function (sh) {
       sh.uniforms.uShapes = LT.tex; sh.uniforms.uRows = rows;
       sh.vertexShader = LET_PARS + "varying vec3 vTint, vGlow;\n" + sh.vertexShader
