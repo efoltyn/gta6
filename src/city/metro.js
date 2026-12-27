@@ -1201,10 +1201,18 @@
     CBZ.metroFabric.showKit(c, !r.empty, c.lodBuilt <= KIT_SHADOW_LOD);
     if (c.readyU && c.readyU.value < 1) kitFade.set(c, 1);
   }
-  function pump(budget) {
+  /* A DISTRICT'S FAR FORM IS A COUPLE OF MILLISECONDS OF WORK, AND WITHOUT IT THERE IS A HOLE IN THE CITY. It had the ration of
+     the street furniture, 0.9 ms of a picture in a plane whatever the picture took, so a slow machine flew over a meadow and the
+     suburb came up under its wing (23 of them waited for 45 ms of work in all). Now it has a share of the TIME, behind the start
+     card a whole picture's worth, and only what comes after it is rationed. */
+  const farNext = () => _cur ? _cur.part === "far" : !!(_pending[0] && _pending[0].part === "far");
+  function pump(budget, dt) {
     let left = budget > 0 ? budget : BUDGET_MS;
     if ((CBZ.stepLoad && CBZ.stepLoad() >= 1) || CBZ.frameWorkMs > 20) left = Math.min(left, 1.0);
+    const rest = left;
+    if (dt > 0 && farNext()) left = CBZ.cardUp ? 150 : Math.max(left, Math.min(_PHONE_METRO ? 6 : 12, dt * 1000 * (_PHONE_METRO ? 0.12 : 0.2)));
     while (left > 0.25) {
+      if (left > rest && !farNext()) { left = rest; if (!_cur && !_pending.length) return; }
       if (!_cur) {
         const job = _pending.shift();
         if (!job) return;
@@ -1353,7 +1361,7 @@
     if (_cur || _pending.length) {
       const P0 = CBZ.player;
       const movingFast = !!(P0 && (P0.driving || P0._aircraft || Math.abs(P0.speed || 0) > 4.5));
-      pump(P0 && P0._aircraft ? 0.9 : (movingFast ? 0.8 : BUDGET_MS));
+      pump(P0 && P0._aircraft ? 0.9 : (movingFast ? 0.8 : BUDGET_MS), +dt || 0.016);
     }
     else if (!_mapsDone && !((CBZ.stepLoad && CBZ.stepLoad() >= 1) || CBZ.frameWorkMs > 18)) farMapPump();
     const now = performance.now();
@@ -1453,7 +1461,8 @@
         if (!t.built && d < BR) want.push({ M: M, t: t, d: prioOf(t, d) });
         // a near tile is let go only once its far tile can stand in
         else if ((t.gndBuilt || t.fabBuilt) && d > DR && (!t.fab || t.fab.farBuilt)) dropTile(M, t);
-        if (t.fab && !t.fab.farBuilt && (d0 < _viewR || t.fabBuilt || d < BR)) (d < BR ? farFirst : wantFar).push({ M: M, t: t, d: prioOf(t, d) });
+        // (a computer keeps all of them, 15 MB: whoever looks up from the card, or out of a plane, finds every city standing)
+        if (t.fab && !t.fab.farBuilt && (!_MOB_METRO || d0 < _viewR || t.fabBuilt || d < BR)) (d < BR ? farFirst : wantFar).push({ M: M, t: t, d: prioOf(t, d) });
       }
     }
     want.sort(function (a, b) { return a.d - b.d; });
