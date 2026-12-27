@@ -459,6 +459,22 @@ void main() {
     lastAt = now; lastSand = sandW; lastSnow = snowW; mesh.visible = true; send(i);
   }
 
+  /* BY THE SEA the next wave that runs so far up the sand leaves a shallow trace of a mark, and the one after that nothing
+     (world/water_shore.js shoreWashIn). The last hundred and more of them wait here for theirs. */
+  const TIDE = 160, tideI = new Int32Array(TIDE).fill(-1), tideB = new Float32Array(TIDE), tideT = new Float32Array(TIDE), tideN = new Uint8Array(TIDE); let tideH = 0;
+  function tide(i) {
+    const o = i * STRIDE, d = CBZ.shoreWashIn ? CBZ.shoreWashIn((A[o] + A[o + 4]) / 2, (A[o + 2] + A[o + 6]) / 2) : Infinity; if (!(d < 60)) return;
+    tideI[tideH] = i; tideB[tideH] = A[o + 14]; tideT[tideH] = now + d; tideN[tideH] = 0; tideH = (tideH + 1) % TIDE;
+  }
+  function wash() {
+    for (let k = 0; k < TIDE; k++) {
+      const i = tideI[k]; if (i < 0 || now < tideT[k]) continue; const o = i * STRIDE;
+      if (A[o + 14] !== tideB[k]) { tideI[k] = -1; continue; }                 // (written over since)
+      A[o + 15] -= tideN[k] ? 9 : 1.3; send(i); if (tideN[k]++) { tideI[k] = -1; continue; }
+      tideT[k] = now + 1.5 + min(60, CBZ.shoreWashIn((A[o] + A[o + 4]) / 2, (A[o + 2] + A[o + 6]) / 2));
+    }
+  }
+
   /* ================================================================ WHERE IT LIES
      The ground's height is the one a decal lies on (city/world.js
      groundDecalY: the drawn street, the drawn land). Whoever stands more than a
@@ -509,7 +525,7 @@ void main() {
     const hl = len * L_[lay] * .5, hw = len * wide * .5, i = take(who | 0), o = i * STRIDE, w = edge(hw, lean, side < 0 ? -1 : 1), yw = yaw + (seed - .5) * .05;
     const cx = sin(yw) * hl, cz = cos(yw) * hl;
     A[o] = x - cx; A[o + 1] = g0 + LIFT - sa * hl; A[o + 2] = z - cz; A[o + 3] = w; A[o + 4] = x + cx; A[o + 5] = g0 + LIFT + sa * hl; A[o + 6] = z + cz; A[o + 7] = w;
-    A[o + 8] = A[o + 9] = yw; A[o + 10] = A[o + 11] = sb; stamp(i, lay, G.cls, d, d, 0);
+    A[o + 8] = A[o + 9] = yw; A[o + 10] = A[o + 11] = sb; stamp(i, lay, G.cls, d, d, 0); if (G.cls === SAND) tide(i);
     // on a slip face what he pushed out runs down below him
     if (G.cls === SAND && G.firm < .32 && size > .2) {
       const dn = Math.atan2(-(sa * fx + sb * fz), -(sa * fz - sb * fx)), r = .55 + .45 * seed, dx = sin(dn), dz = cos(dn), px = x + dx * (size * .35 + r * .5), pz = z + dz * (size * .35 + r * .5), y1 = H(px, pz), ya = H(px - dx * r * .5, pz - dz * r * .5), yb = H(px + dx * r * .5, pz + dz * r * .5);
@@ -589,7 +605,7 @@ void main() {
       const n = P.u - a.u, wide = abs(P.hw - a.hw), k = n > .5 && look ? H((a.x + x) / 2, (a.z + z) / 2) + over : 0;
       cut = n > (hard ? 3 : 4.5) || abs(turn(yaw, a.yaw)) > .10 || wide > .3 * a.hw || abs(P.tilt - a.tilt) > .25 || abs(P.lean - a.lean) > .4 || n > .5 && look && abs(k + LIFT - (a.y + P.y) / 2) > .006;
     }
-    if (cut) { if (b.u > a.u) { put(a, b); s.short = false; } s.id = -1; s.lay = L; s.cls = G.cls; const per = PER[L]; const u = a.u % (per * 4); P.u -= a.u - u; a.u = u; }
+    if (cut) { if (s.id >= 0 && s.cls === SAND) tide(s.id); if (b.u > a.u) { put(a, b); s.short = false; } s.id = -1; s.lay = L; s.cls = G.cls; const per = PER[L]; const u = a.u % (per * 4); P.u -= a.u - u; a.u = u; }
     put(b, P); lay(s); return true;
   }
   function pen(k) { const s = k >= 0 ? pens[k % PENS] : null; return s && s.used && s.gen === floor(k / PENS) ? s : null; }
@@ -611,13 +627,13 @@ void main() {
     const g = CBZ.game, w = CBZ.weatherWind ? CBZ.weatherWind() : null, W = CBZ.weather, v = w ? +w.speed || 0 : 0, fall = W ? +W.intensity || 0 : 0, sn = W ? +W.snow || 0 : 0, k = blow(v);
     sandW += dt * (k + fall * (1 - sn) / 360); snowW += dt * (k + fall * sn / 480);
     if (w) { const l = hypot(w.x, w.z); if (l > .01) U.uWind.value.set(-w.x / l, -w.z / l); }                     // (toward where it comes from)
-    U.uClock.value.set(now, sandW, snowW, W ? +W.snowCover || 0 : 0); U.uHead.value.set(head[0], head[1], head[2]);
+    wash(); U.uClock.value.set(now, sandW, snowW, W ? +W.snowCover || 0 : 0); U.uHead.value.set(head[0], head[1], head[2]);
     const s = CBZ.worldShift && CBZ.worldShift.value;
     mesh.visible = (!g || g.mode === "city") && lastAt > -1e8 && !(s && s.y) && (sandW - lastSand < 9 || snowW - lastSnow < 9);
   }
   if (CBZ.onAlways) CBZ.onAlways(49.97, tick);
   function reset() {
-    for (const s of pens) { s.on = false; s.id = -1; } head[0] = head[1] = head[2] = 0; owner.fill(-1); HK.fill(-1); lastAt = -1e9;
+    for (const s of pens) { s.on = false; s.id = -1; } head[0] = head[1] = head[2] = 0; owner.fill(-1); HK.fill(-1); tideI.fill(-1); lastAt = -1e9;
     if (!A) return; for (let i = 0; i < CAP; i++) A[i * STRIDE + 14] = 1e9; buf.updateRanges.length = 0; buf.needsUpdate = true; mesh.visible = false;
   }
   function audit() {

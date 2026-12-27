@@ -181,15 +181,21 @@ CBZ.battleGround = (function () {
 
   /* ============================================================ CRATERS */
   const SURF = {
-    // sand thrown out of a hole is the SAME sand, a shade darker for being
-    // damp from below: the old numbers drew a bright orange plate on a tan desert
-    sand:     { pit: [0.3, 0.25, 0.19], wall: [0.41, 0.345, 0.26], ejecta: [0.5, 0.425, 0.315], tint: [1, 1, 1], marks: 1, scorch: 0.9 },
+    sand:     { tint: [1, 1, 1], marks: 1, scorch: 0.9 },
     snow:     { pit: [0.24, 0.2, 0.17], wall: [0.38, 0.33, 0.29], ejecta: [0.55, 0.52, 0.5], tint: [0.86, 0.92, 1.1], marks: 1, scorch: 0.8 },
     grass:    { pit: [0.24, 0.18, 0.12], wall: [0.33, 0.25, 0.17], ejecta: [0.36, 0.3, 0.2], tint: [0.95, 1, 0.92], marks: 0.55, scorch: 0.9 },
     forest:   { pit: [0.2, 0.15, 0.1], wall: [0.28, 0.21, 0.14], ejecta: [0.3, 0.24, 0.16], tint: [0.95, 0.95, 0.9], marks: 0.7, scorch: 0.9 },
     concrete: { pit: [0.3, 0.3, 0.29], wall: [0.42, 0.41, 0.39], ejecta: [0.5, 0.49, 0.46], tint: [1, 1, 1], marks: 0, scorch: 1 },
   };
-  function surf() { return SURF[G.surface] || SURF.sand; }
+  // (x, z): somebody digs there. What flies out of a hole in sand is the sand that lay there (world/sand_look.js), darker where it is damp from below
+  function surf(x, z) {
+    const S = SURF[G.surface] || SURF.sand;
+    if (S === SURF.sand && x != null) {
+      const q = CBZ.sandLook.soft([0, 0, 0], x, G.base(x, z), z, 0, 1, 0, 100, 1), of = function (k) { return [q[0] * k, q[1] * k, q[2] * k]; };
+      S.pit = of(0.58); S.wall = of(0.79); S.ejecta = of(0.96);
+    }
+    return S;
+  }
   let crMat = null;
   function craterMat() {
     if (crMat) return crMat;
@@ -214,7 +220,7 @@ CBZ.battleGround = (function () {
   function craterMesh(c) {
     const RINGS = [0, 0.12, 0.25, 0.4, 0.55, 0.7, 0.84, 0.94, 1.0, 1.08, 1.2, 1.34, 1.5, 1.7];
     const SEG = 40;
-    const S = surf();
+    const S = surf(c.x, c.z);
     const pos = [], col = [], al = [], idx = [];
     for (let r = 0; r < RINGS.length; r++) {
       for (let s = 0; s < SEG; s++) {
@@ -595,7 +601,7 @@ CBZ.battleGround = (function () {
   }
   function spray(x, y, z, R, power) {
     if (!SP.pts) return;
-    const S = surf();
+    const S = surf(x, z);
     const n = Math.max(40, Math.min(900, Math.round(30 + R * R * power * 1.1)));
     const now = SP.t;
     const P = SP.a.position.array, V = SP.a.aV.array, C = SP.a.aC.array, T = SP.a.aT.array;
@@ -779,7 +785,7 @@ CBZ.battleGround = (function () {
     if (typeof MAP !== "undefined" && MAP && MAP.water) return;
     const cam = CBZ.camera && CBZ.camera.position;
     if (cam && (cam.x - x) * (cam.x - x) + (cam.z - z) * (cam.z - z) > 320 * 320) return;
-    const S = surf(), sf = G.surface;
+    const S = surf(x, z), sf = G.surface;
     const kind = sf === "snow" ? "snow" : sf === "concrete" ? "concrete" : sf === "sand" ? "sand" : "dirt";
     const wall = hex3(S.wall), ej = hex3(S.ejecta);
     // the sizes are the charge's (weapons/munitiontable.js ejecta)

@@ -798,6 +798,12 @@
     },
 
     // ---- what things look like when they break -----------------------------
+    sand: {
+      gives: "the one sand (a beach, a desert, what lies where it is thin) and the shape of a dune",
+      needs: ["boot"],
+      files: ["world/dunes.js", "world/sand_look.js"],
+      publishes: ["sandLook", "dunes"],
+    },
     /* THE ONE WATER. world/water_spec.js is every sea in the game (the
        spectrum, the CPU height query, the one sea material); water_pages.js
        re-shades a page's own sea sheets with it (NPC War's plate and OPEN
@@ -809,7 +815,7 @@
              "height/slope/orbital query, and the one sea material (sky " +
              "reflection, depth colour, foam, caustics, Snell's window) for " +
              "any sheet a page owns",
-      needs: ["boot"],
+      needs: ["boot", "sand"],
       // + the wake field every sea samples (idle and free until something
       //   on the page disturbs the water through CBZ.waterWakeFor/Stamp)
       files: ["world/water_spec.js", "world/water_shore.js", "world/water_pages.js", "world/water_wake.js", "world/water_wakefield.js"],

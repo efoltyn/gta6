@@ -208,7 +208,8 @@
       coast = CBZ.cityShore = CBZ.shoreFollow({
         signed: wf && wf.coastAt ? wf.coastAt : shoreAt, raw: shoreAt, seaY: SEA_Y, inland: T.inlandWaterAt, solid: CBZ.shoreStoneAt,
         // the town beach looks on a channel the open sea does not reach, and has waves because it is a beach
-        open: B ? function (x, z, e) { return Math.max(e, 0.55 * band(x, B.x0 - 45, B.x1 + 45, 70) * band(z, city.minZ - 118, city.minZ + 4, 58)); } : null,
+        // (and only on its own side: the stone bank opposite drops into deep, silty water)
+        open: B ? function (x, z, e) { return Math.max(e, 0.55 * band(x, B.x0 - 45, B.x1 + 45, 70) * band(z, city.minZ - 66, city.minZ + 4, 34)); } : null,
         breaker: 1.05, runup: 4.2, slope: 0.07,
       });
       // (a country with a height field of its own has its own sand)

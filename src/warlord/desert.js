@@ -199,65 +199,16 @@
 
   /* ============================================================ THE LAWS */
 
-  // the same noise with its slope: [value, d/dx, d/dz]
-  const _vd = [0, 0, 0];
-  function vnd(x, z, cell, salt) {
-    const gx = x / cell, gz = z / cell, ix = Math.floor(gx), iz = Math.floor(gz), u = gx - ix, v = gz - iz;
-    const fx = u * u * (3 - 2 * u), fz = v * v * (3 - 2 * v);
-    const a = h2(ix, iz, salt), b = h2(ix + 1, iz, salt), c = h2(ix, iz + 1, salt), d = h2(ix + 1, iz + 1, salt);
-    const ab = a + (b - a) * fx, cd = c + (d - c) * fx;
-    _vd[0] = ab + (cd - ab) * fz;
-    _vd[1] = ((b - a) + ((d - c) - (b - a)) * fz) * 6 * u * (1 - u) / cell;
-    _vd[2] = (cd - ab) * 6 * v * (1 - v) / cell;
-    return _vd;
-  }
-
-  /* ERG. Ridges 130 to 390 m apart, on a wind that turns slowly across the
-     island. A ridge is a long back the wind packs, growing steeper and then
-     easing toward the brink, and past the brink a slip face as steep as dry
-     sand can lie, so its width is whatever the height asks. The spacing is
-     read off the phase's own slope, because the turning wind and the bends of
-     the crest squeeze and stretch it. The crests wind and die out along their
-     length, and smaller dunes, thirty-odd metres apart, cross the backs
-     aslant. `brink` is how many metres of a crest a coarse mesh has to have
-     rounded off, so a far ring does not saw through it. */
-  const REPOSE = 0.62, CREST = 0.68, BRINK = 2;
-  let brink = BRINK;
-  // one ridge: its height at phase u, where the phase turns g times a metre; _lee is how far down the slip face
-  let _lee = 0;
-  function ridge(u, g, amp) {
-    let h = amp * g / 0.17; h *= h;
-    const H = amp / Math.sqrt(Math.sqrt(1 + h * h));                 // no taller than its spacing carries
-    const lee = H * g / REPOSE;
-    let r = u - CREST - lee; r -= Math.floor(r);                     // 0 at the foot of the back, 1 at the foot of the slip face
-    const a = r / (1 - lee), b = (1 - r) / lee, back = a * a * (2.2 - 1.2 * a), face = 0.5 * (b + Math.sqrt(b * b + 0.012)) - 0.0548;
-    const k = Math.min(0.5, 0.75 * brink / H), m = Math.max(0, k - Math.abs(back - face)) / k;
-    _lee = b < 1 ? 1 : a * a * a * a;
-    return H * (Math.min(back, face) - m * m * k * 0.25);
-  }
-  function ergAt(x, z) {
-    const amp = (8 + 32 * vn(x, z, 2600, S(701))) * (0.25 + 1.15 * vn(x, z, 280, S(727)));
-    vnd(x, z, 3100, S(709));
-    const wave = 130 + 260 * _vd[0], wx = 260 * _vd[1], wz = 260 * _vd[2];
-    vnd(x, z, 4200, S(713));
-    const ang = (_vd[0] - 0.5) * 1.7 + 0.7, ax = 1.7 * _vd[1], az = 1.7 * _vd[2];
-    vnd(x, z, 430, S(719));
-    const m0 = _vd[0], mx = _vd[1], mz = _vd[2];
-    vnd(x, z, 150, S(721));
-    const c = Math.cos(ang), n = Math.sin(ang), p = x * c + z * n, q = z * c - x * n, iw = 1 / wave;
-    const u = p * iw + (m0 - 0.5) * 0.95 + (_vd[0] - 0.5) * 0.42;
-    const gx = (c + q * ax) * iw - p * wx * iw * iw + 0.95 * mx + 0.42 * _vd[1], gz = (n + q * az) * iw - p * wz * iw * iw + 0.95 * mz + 0.42 * _vd[2];
-    let y = ridge(u, Math.max(0.0018, Math.hypot(gx, gz)), amp);
-    if (brink < 14) {
-      // (across the ridge's own back, thirty degrees off it, and none on its slip face)
-      const free = (1 - _lee) * (brink < 5 ? 1 : (14 - brink) / 9), s = ang + 0.55, c2 = Math.cos(s), n2 = Math.sin(s);
-      if (free > 0.02) {
-        vnd(x, z, 61, S(733));
-        const v = (x * c2 + z * n2) / 34 + (_vd[0] - 0.5) * 0.9, hx = c2 / 34 + 0.9 * _vd[1], hz = n2 / 34 + 0.9 * _vd[2];
-        y += ridge(v, Math.max(0.012, Math.hypot(hx, hz)), 2.7 * smr(vn(x, z, 120, S(739)), 0.3, 0.85)) * free;
-      }
-    }
-    return 3.5 + y + (vn(x, z, 1500, S(731)) - 0.5) * 15;
+  /* ERG: the game's one dune (world/dunes.js), laid out anew for each seed. How
+     much dune there is goes into a ridge's height and not onto the finished
+     ground: a dune pressed flat has no slip face. `coarse` is the cell of the
+     ring that asks, 0 for the ground itself: a crest is as sharp as that ring can
+     draw it, and there are no little dunes where one would be a single triangle. */
+  const _du = { d: 0, c: 0, lee: 0, nx: 0, nz: 0, up: 0, big: 0 };
+  let coarse = 0, DX = 0, DZ = 0;
+  function ergAt(x, z, w) {
+    const y = CBZ.dunes.height(x + DX, z + DZ, w * (0.25 + 0.85 * vn(x, z, 2600, S(701))), coarse < 30 ? w : 0, _du), r = Math.max(CELL0, coarse) * 0.9, k = r - Math.abs(_du.d);
+    return k > 0 ? y - Math.min(_du.c * 0.35, 0.2 * k * k / r) : y;
   }
 
   /* ROCK. mask is a NARROW smoothstep band (0.500→0.585) which is what
@@ -329,25 +280,29 @@
   function baseHeight(x, z) {          // everything except the oasis bowls
     const coast = coastAt(x, z);
     if (coast <= 0) return seabed(-coast);
-    let y;
+    let y, dune = 0;
     if (FLAG_PLAIN) {
       y = 4 + (vn(x, z, 240, S(701)) - 0.5) * 26;   // the "before": one octave, nothing else
     } else {
       const P = provinceAt(x, z, coast);
       y = 0;
-      if (P.w[0] > 0.001) y += P.w[0] * ergAt(x, z);
+      if (P.w[0] > 0.001) y += P.w[0] * (3.5 + (vn(x, z, 1500, S(731)) - 0.5) * 15);
       if (P.w[1] > 0.001) y += P.w[1] * rockAt(x, z);
       if (P.w[2] > 0.001) y += P.w[2] * saltAt(x, z);
       if (P.w[3] > 0.001) y += P.w[3] * gravelAt(x, z);
       const cut = wadiAt(x, z);
       if (cut > 0) y = Math.max(2.4, y - cut);
+      dune = P.w[0] * (1 - sm(cut / 9));
     }
     /* THE BEACH. Below 150 m inland the shore profile takes over and the
        land walks down to the waterline at about 1:20. The first draft
        blended over 40 m and every coast on the island was a 20 m cliff
        into blue — from the air it read as a cut-out, not an island. */
     const t = sm(coast / 150);
-    return lerp(coast * 0.05, Math.max(2.0, y), t);
+    y = lerp(coast * 0.05, Math.max(2.0, y), t);
+    // the dunes stand on that; none on the beach and none in a riverbed
+    dune *= t;
+    return dune > 0.01 ? y + ergAt(x, z, dune) : y;
   }
   /* THE SHELF DROPS FAST, and that is a depth-buffer decision as much as a
      geographical one. The first draft ran the bottom out at 1:22 for 300 m
@@ -366,6 +321,7 @@
   function ensureInit() {
     if (inited) return;
     inited = true;
+    DX = (h2(1, 0, S(709)) - 0.5) * 60000; DZ = (h2(0, 1, S(709)) - 0.5) * 60000;
     oases = [];
     const rnd = (W.rngFrom ? W.rngFrom(SEED ^ 0x5eed) : Math.random);
     for (let guard = 0; guard < 4000 && oases.length < 7; guard++) {
@@ -455,7 +411,8 @@
   /* Assigned late, after makeLevel's scope exists. The rendered surface —
      see the block above renderHeightAt for why this is a different question
      from heightAt and must never replace it. */
-  D.renderHeightAt = function (x, z) { return renderHeightAt(x, z); };
+  D.renderHeightAt = function (x, z, lv) { return renderHeightAt(x, z, lv); };
+  D.drawnAt = function (x, z) { return drawnAt(x, z); };
   D.biomeAt = biomeAt;
   D.coastAt = coastAt;
   /* HOW MUCH SAND IS UNDER THIS POINT, 0..1. biomeAt answers with the ARGMAX
@@ -513,21 +470,15 @@
      carries the second colour, how much sand covers it and how light that
      sand lies; the shader lets the two fray into each other.
      Linear albedos: dry sand is about 0.4. */
-  const C_SAND = [0.470, 0.335, 0.188];
   const C_ROCK_LO = [0.150, 0.098, 0.068], C_ROCK_HI = [0.265, 0.180, 0.120];
-  const C_CAP = [0.28, 0.25, 0.21];
-  const C_SALT = [0.60, 0.59, 0.55], C_CRACK = [0.32, 0.29, 0.24];
-  const C_GRAVEL = [0.26, 0.215, 0.155];
-  const C_SILT = [0.20, 0.17, 0.11];
+  const C_CAP = [0.280, 0.222, 0.165];
+  // rock salt; where brine stands under it; and with the dust of the land round the pan (all read by their blue against their red: sandLook.bare)
+  const C_SALT = [0.705, 0.700, 0.684], C_BRINE = [0.615, 0.578, 0.570], C_DUSTY = [0.530, 0.482, 0.420];
+  const C_GRAVEL = [0.255, 0.190, 0.130];
+  const C_SILT = [0.275, 0.212, 0.142];
   /* olive scrub, not lawn: an oasis margin is date palm litter, reeds and
      salt-burnt grass, and the old 0.19 green photographed as a golf course */
   const C_GREEN = [0.085, 0.13, 0.045], C_REED = [0.16, 0.17, 0.07];
-  D.SAND = C_SAND;
-  /* One tonal patch every 260 m, at +/-2.5% of albedo. The owner found more
-     than that too much, and it is a function of world position alone, faded
-     out before a ring is too coarse to sample it: a piece of ground has the
-     same tone whichever ring draws it (tools/warlord-sand-tone.mjs). */
-  const TONE_WAVE = 260, TONE_AMP = 0.025;
   const _c = [0, 0, 0], _oc = [0, 0, 0];
   function mix3(a, b, t, out) {
     out[0] = a[0] + (b[0] - a[0]) * t;
@@ -535,13 +486,11 @@
     out[2] = a[2] + (b[2] - a[2]) * t;
     return out;
   }
-  // the ground without its sand -> out; the sand on it: how much, how light
-  let _sandW = 1, _sandT = 1;
-  function groundAt(x, z, y, slope, out, cell) {
+  // the ground without its sand -> out; _sandW: how much sand lies on it
+  let _sandW = 1;
+  function groundAt(x, z, y, slope, out) {
     const coast = coastAt(x, z);
     _sandW = 1;
-    _sandT = 1 + (vn(x, z, TONE_WAVE, S(1301)) - 0.5) * 2 *
-      (TONE_AMP * clamp((TONE_WAVE * 0.5 - (cell || 0)) / (TONE_WAVE * 0.25), 0, 1));
     out[0] = C_ROCK_LO[0]; out[1] = C_ROCK_LO[1]; out[2] = C_ROCK_LO[2];
     if (coast < 40 || FLAG_PLAIN) return out;      // the beach and the bed of the sea
     let r = 0, g = 0, b = 0, w = 0, bare = 0;
@@ -555,9 +504,10 @@
       r += _oc[0] * P.w[1]; g += _oc[1] * P.w[1]; b += _oc[2] * P.w[1]; bare = P.w[1];
     }
     if (P.w[2] > 0.001) {
-      // 62 m polygons: the smallest crack this mesh can carry
-      const cr = Math.abs(vn(x, z, 62, S(1201)) - 0.5);
-      mix3(C_SALT, C_CRACK, cr < 0.075 ? 1 - cr / 0.075 : 0, _oc);
+      // where the brine stands near the top the crust is damp, grey with some pink in it
+      mix3(C_SALT, C_BRINE, 0.8 * smr(vn(x, z, 210, S(1201)) * 0.65 + vn(x, z, 62, S(1203)) * 0.35, 0.50, 0.80), _oc);
+      mix3(_oc, C_DUSTY, 0.8 * (1 - smr(P.salt - Math.max(P.dune, P.rock, P.gravel), -0.02, 0.09)), _oc);
+      mix3(_oc, C_GRAVEL, smr(slope, 0.05, 0.16), _oc);              // brine lies level
       r += _oc[0] * P.w[2]; g += _oc[1] * P.w[2]; b += _oc[2] * P.w[2];
     }
     if (P.w[3] > 0.001) {
@@ -582,10 +532,17 @@
     _sandW = lerp(w, 1, 1 - smr(coast, 40, 130));
     return out;
   }
-  // the two together: the map, the skirt and the prints in the sand want one colour
-  function colourAt(x, z, y, slope, out, cell) {
-    groundAt(x, z, y, slope, out, cell);
-    out[0] = lerp(out[0], C_SAND[0] * _sandT, _sandW); out[1] = lerp(out[1], C_SAND[1] * _sandT, _sandW); out[2] = lerp(out[2], C_SAND[2] * _sandT, _sandW);
+  // the game's one sand here (world/sand_look.js), without its ripples and grains: for the map, the skirt and the prints
+  const _lay = { level: 0 };
+  function sandTint(x, y, z, slope, out) {
+    const l = 1 / Math.sqrt(1 + slope * slope);
+    _lay.level = (1 - smr(slope, 0.03, 0.13)) * (1 - smr(y, 3, 11));
+    return CBZ.sandLook.soft(out, x, y, z, slope * l, l, 0, 100, 1, _lay);
+  }
+  D.sandTint = sandTint;
+  function colourAt(x, z, y, slope, out) {
+    groundAt(x, z, y, slope, out);
+    mix3(out, sandTint(x, y, z, slope, _oc), _sandW, out);
     if (y < SEA_Y - 0.2) mix3(C_SEABED, out, smr(y, -9, 0) * 0.6, out);
     return out;
   }
@@ -639,58 +596,72 @@
          (quadCut), which is a function of the four heights alone. A brink
          running slantwise over the grid stays a line instead of a saw.
 
-     LIMIT, stated rather than hidden: level 0 reaches RING*CELL0 = 100 m from
-     the camera. Past that the ground is drawn by a coarser ring with a bigger
-     chord and a small drop (centimetres to 200 m, two decimetres to 400 m,
-     under a pixel at those ranges). Callers wanting the analytic truth
-     (pathing, the map, spawn placement) must keep using heightAt: this is a
-     RENDERING answer and it must never become the sim's. */
+     Level 0 reaches RING*CELL0 = 100 m from the camera (its rim goes over into the
+     next, see settle); past that the ground is drawn by ring `lv`, twice as coarse
+     and twice as far each time and let down a little: drawnAt(x, z) asks the ring
+     that is under the point now. Callers wanting the analytic truth (pathing, the map,
+     spawn placement) must keep using heightAt: this is a RENDERING answer and it
+     must never become the sim's. */
   // quads with corners a (x, z), b (+x), c (+z), d (+x +z): true = the cut runs a-d
   function quadCut(a, b, c, d) { return Math.abs(a - d) < Math.abs(b - c); }
   D.quadCut = quadCut;
-  function renderHeightAt(x, z) {
-    const cell = CELL0;
-    const gx = Math.floor(x / cell) * cell;
-    const gz = Math.floor(z / cell) * cell;
-    const u = (x - gx) / cell, v = (z - gz) / cell;
-    const ya = heightAt(gx, gz), yb = heightAt(gx + cell, gz), yc = heightAt(gx, gz + cell), yd = heightAt(gx + cell, gz + cell);
+  function renderHeightAt(x, z, lv) {
+    if (lv) return ringHeightAt(x, z, CELL0 * (1 << lv)) - DROP[lv];
+    return ringHeightAt(x, z, CELL0);
+  }
+  // the drawn ground, off the rings as they lie; the curve itself past the third (a man is four pixels there)
+  function drawnAt(x, z) {
+    for (let i = 0; i < levels.length && i < 3; i++) {
+      const L = levels[i], u = (x - L.cx) / L.cell + RING, v = (z - L.cz) / L.cell + RING;
+      if (!(u >= 0 && v >= 0 && u < N && v < N)) continue;
+      const a = Math.floor(u), b = Math.floor(v), P = L.geo.attributes.position.array, o = (b * VN + a) * 3 + 1;
+      return inQuad(P[o], P[o + 3], P[o + VN * 3], P[o + VN * 3 + 3], u - a, v - b);
+    }
+    return heightAt(x, z);
+  }
+  function inQuad(ya, yb, yc, yd, u, v) {
     if (quadCut(ya, yb, yc, yd)) return u > v ? ya + (yb - ya) * u + (yd - yb) * v : ya + (yc - ya) * v + (yd - yc) * u;
     if (u + v <= 1) return ya + (yb - ya) * u + (yc - ya) * v;
     return yd + (yc - yd) * (1 - u) + (yb - yd) * (1 - v);
   }
+  function ringHeightAt(x, z, cell) {
+    const gx = Math.floor(x / cell) * cell;
+    const gz = Math.floor(z / cell) * cell;
+    const u = (x - gx) / cell, v = (z - gz) / cell;
+    coarse = cell;
+    const ya = heightAt(gx, gz), yb = heightAt(gx + cell, gz), yc = heightAt(gx, gz + cell), yd = heightAt(gx + cell, gz + cell);
+    coarse = 0;
+    return inQuad(ya, yb, yc, yd, u, v);
+  }
 
   /* ============================================================ THE GROUND'S MATERIAL
-     The game's one sand (world/water_shore.js) over whatever ground is under
-     it, its beach where the sea is near, and stone that shows its beds. */
+     The game's one sand over whatever ground is under it (world/sand_look.js:
+     stones, cracked mud, the crust of a pan, the beds in a cliff), and its beach
+     where the sea is near (world/water_shore.js). */
   let sandMat = null;
   function sandMaterial() {
     if (sandMat) return sandMat;
-    const m = new THREE.MeshLambertMaterial({ vertexColors: true });
+    const m = new THREE.MeshLambertMaterial({ vertexColors: true }), look = CBZ.sandLook, bare = look.bare();
     m.name = "warlord-ground";
     m.onBeforeCompile = function (sh) {
+      Object.assign(sh.uniforms, look.uniforms, bare.uniforms);
       sh.vertexShader = sh.vertexShader
         .replace("#include <common>", "#include <common>\nattribute vec2 sandW;\nvarying vec2 vSand;\nvarying vec3 vWP;\nvarying float vUp;")
         .replace("#include <project_vertex>", "#include <project_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vSand = sandW; vUp = objectNormal.y;");
       sh.fragmentShader = sh.fragmentShader
-        .replace("#include <common>", "#include <common>\nvarying vec2 vSand;\nvarying vec3 vWP;\nvarying float vUp;\nfloat wlK = 1.0; vec3 wlTilt = vec3(0.0);")
+        .replace("#include <common>", "#include <common>\nvarying vec2 vSand;\nvarying vec3 vWP;\nvarying float vUp;\n" + look.decl + bare.glsl + "\nfloat wlK = 1.0; vec3 wlTilt = vec3(0.0);")
         .replace("#include <alphamap_fragment>", [
           "wlK = smoothstep(0.32, 0.68, vSand.x + (cbzFray(vWP.xz) * 0.7 + cbzSdN(vWP.xz * 0.06) * 0.3 - 0.5) * 0.62);",
-          "if (wlK < 1.0) {",
-          "  float d = max(length(dFdx(vWP)), length(dFdy(vWP))), st = 1.0 - smoothstep(0.80, 0.95, vUp), k1 = 1.0 - smoothstep(0.3, 1.2, d), k2 = 1.0 - smoothstep(0.05, 0.25, d);",
-          "  float wob = cbzSdN(vWP.xz * 0.05) * 5.0, bed = cbzSdN(vec2(vWP.y * 0.55 + wob, 3.0)), fine = cbzSdN(vec2(vWP.y * 2.3 + wob * 3.0, 8.0));",
-          "  float n1 = cbzSdN(vWP.xz * 0.8 + vWP.y), n2 = cbzSdN(vWP.xz * 5.3 - vWP.y * 3.0);",
-          "  diffuseColor.rgb *= 1.0 + st * ((bed - 0.5) * 0.55 + (fine - 0.5) * 0.30 * k1) + (n1 - 0.5) * 0.30 * k1 + (n2 - 0.5) * 0.34 * k2;",
-          "  wlTilt = vec3((cbzSdN(vWP.xz * 0.8 + vec2(0.4, 0.0) + vWP.y) - n1) * 0.7 * k1 + (cbzSdN(vWP.xz * 5.3 + vec2(0.4, 0.0) - vWP.y * 3.0) - n2) * 0.8 * k2, (fine - 0.5) * 0.5 * k1 * st, (cbzSdN(vWP.xz * 0.8 + vec2(0.0, 0.4) + vWP.y) - n1) * 0.7 * k1 + (cbzSdN(vWP.xz * 5.3 + vec2(0.0, 0.4) - vWP.y * 3.0) - n2) * 0.8 * k2) * (1.0 - wlK);",
-          "}",
+          "vec3 wlX = dFdx(vWP), wlY = dFdy(vWP);",
+          "if (wlK < 1.0) wlTilt = cbzBare(diffuseColor.rgb, vWP, vUp, wlX, wlY) * (1.0 - wlK);",
           "#include <alphamap_fragment>",
         ].join("\n"))
         .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = normalize(normal - (viewMatrix * vec4(wlTilt, 0.0)).xyz);");
     };
-    m.customProgramCacheKey = function () { return "wl-ground-1"; };
-    if (CBZ.shoreGround) CBZ.shoreGround(m, { coast: [34, 95], sand: CBZ.SEA_SAND, tread: 0.12, ripple: 0.8 });
-    CBZ.sandSkin(m, { sand: C_SAND, wind: [Math.cos(0.7), Math.sin(0.7)], weight: "wlK * (1.0 - shK)", tone: "vSand.y" });
-    if (CBZ.waterCausticMaterial) sandMat = CBZ.waterCausticMaterial(m) || m; else sandMat = m;
-    return sandMat;
+    m.customProgramCacheKey = function () { return "wl-ground-3"; };
+    CBZ.shoreGround(m, { coast: [34, 95], sand: CBZ.SEA_SAND, tread: 0.12, ripple: 0.8 });
+    look.dress(m, { weight: "wlK * (1.0 - shK)", tone: "vSand.y", hor: true });
+    return (sandMat = CBZ.waterCausticMaterial(m) || m);
   }
   D.sandMaterial = function () { return THREE ? sandMaterial() : null; };
 
@@ -717,6 +688,7 @@
     geo.setAttribute("normal", attr(3));
     geo.setAttribute("color", attr(3));
     geo.setAttribute("sandW", attr(2));
+    geo.setAttribute("aHor", attr(2));
     const ix = new THREE.BufferAttribute(new Uint16Array(quads.length * 6), 1);
     ix.setUsage(THREE.DynamicDrawUsage); ix._cbzKeep = true;
     geo.setIndex(ix);
@@ -725,7 +697,8 @@
     mesh.frustumCulled = false;          // it is centred on the camera; culling it is never right
     mesh.userData.terrain = true;
     mesh.renderOrder = -10 + i;
-    return { i: i, cell: cell, drop: FLAG_FLATLOD ? 0 : DROP[i], mesh: mesh, geo: geo, quads: Uint16Array.from(quads), h: new Float32Array(HB * HB), cx: NaN, cz: NaN };
+    return { i: i, cell: cell, drop: FLAG_FLATLOD ? 0 : DROP[i], again: true, mesh: mesh, geo: geo, quads: Uint16Array.from(quads), cx: NaN, cz: NaN,
+      h: new Float32Array(HB * HB), nor: new Float32Array(VN * VN * 3), hor: new Float32Array(VN * VN * 2) };   // its own land, before the rim
   }
 
   // move a W x W picture of n numbers a square by (dk, dj) squares
@@ -738,16 +711,83 @@
     }
   }
 
+  /* HOW HIGH THE LAND STANDS to the east and to the west of a point, as a tangent: a low
+     sun goes behind it there (sandLook cbzDuneShade). Read off the rings' own heights,
+     the finest that reaches a place; only once all of them stand round the camera. */
+  const LOOKS = [16, 26, 40, 60, 88, 126, 180, 256, 340];
+  function ringY(i, x, z) {
+    for (; i < levels.length; i++) {
+      const L = levels[i], u = (x - L.cx) / L.cell + RING + MARGIN, v = (z - L.cz) / L.cell + RING + MARGIN;
+      if (!(u >= 0 && v >= 0 && u < HB - 1 && v < HB - 1)) continue;
+      const a = Math.floor(u), b = Math.floor(v), o = b * HB + a, h = L.h, p = u - a, q = v - b;
+      return (h[o] * (1 - p) + h[o + 1] * p) * (1 - q) + (h[o + HB] * (1 - p) + h[o + HB + 1] * p) * q;
+    }
+    return -1e9;
+  }
+  function horizonRow(L, j, k0, k1) {
+    const hor = L.hor, wz = L.cz + (j - RING) * L.cell;
+    for (let k = k0; k < k1; k++) {
+      const x = L.cx + (k - RING) * L.cell, y = L.h[(j + MARGIN) * HB + k + MARGIN], o = (j * VN + k) * 2;
+      for (let s = 0; s < 2; s++) {
+        let t = 0;
+        for (let n = 0; n < LOOKS.length; n++) if (LOOKS[n] >= L.cell) { const q = (ringY(L.i, s ? x - LOOKS[n] : x + LOOKS[n], wz) - y) / LOOKS[n]; if (q > t) t = q; }
+        hor[o + s] = t;
+      }
+    }
+  }
+  function horizons(L) {
+    for (let j = 0; j < VN; j++) horizonRow(L, j, 0, VN);
+    L.again = false; settle(L);
+  }
+
+  /* A RING AS IT IS DRAWN: its own land, let down by its drop, and toward the rim more
+     and more that of the ring outside it, which it meets there without a step in the
+     crests, the light or the long shadows. */
+  const RIM = 28;                                  // quads from the centre
+  // (the drop fades out toward the sea: a wadi's floor is two metres above it)
+  function down(y, drop) { return y - drop * (y > 9 ? 1 : y > 0 ? y / 9 : 0); }
+  function settle(L) {
+    const A = L.geo.attributes, pos = A.position.array, nor = A.normal.array, hor = A.aHor.array, h = L.h, up = levels[L.i + 1];
+    nor.set(L.nor); hor.set(L.hor);
+    // where this ring's middle lies on the next one's lattice, in its quads
+    const uk = up ? (L.cx - up.cx) / up.cell : NaN, uj = up ? (L.cz - up.cz) / up.cell : NaN, rim = Math.abs(uk) < 16 && Math.abs(uj) < 16;
+    for (let j = 0; j < VN; j++) for (let k = 0; k < VN; k++) {
+      const t = j * VN + k, o = t * 3 + 1;
+      pos[o] = down(h[(j + MARGIN) * HB + k + MARGIN], L.drop);
+      const m = Math.max(Math.abs(k - RING), Math.abs(j - RING));
+      if (!rim || m <= RIM) continue;
+      const w = sm((m - RIM) / (RING - 1 - RIM)), v = 1 - w;
+      const x = (k - RING) / 2 + uk + RING, z = (j - RING) / 2 + uj + RING, a = Math.floor(x), b = Math.floor(z), p = x > a ? 1 : 0, q = z > b ? 1 : 0;
+      // (its corners, edges' middles and centres are all this lattice has of the next one's quads)
+      const g = (b + MARGIN) * HB + a + MARGIN, H = up.h, f = b * VN + a;
+      let e1 = 0, e2 = p + q * VN;                   // the two of its corners this one lies between
+      let y = (H[g] + H[g + p + q * HB]) / 2;
+      if (p && q && !quadCut(H[g], H[g + 1], H[g + HB], H[g + HB + 1])) { y = (H[g + 1] + H[g + HB]) / 2; e1 = 1; e2 = VN; }
+      pos[o] = pos[o] * v + (down(y, up.drop) - (m === RING ? 0.02 : 0)) * w;
+      e1 += f; e2 += f;
+      for (let c = 0; c < 3; c++) nor[t * 3 + c] = nor[t * 3 + c] * v + (up.nor[e1 * 3 + c] + up.nor[e2 * 3 + c]) * 0.5 * w;
+      for (let c = 0; c < 2; c++) hor[t * 2 + c] = hor[t * 2 + c] * v + (up.hor[e1 * 2 + c] + up.hor[e2 * 2 + c]) * 0.5 * w;
+    }
+    A.position.needsUpdate = A.normal.needsUpdate = A.aHor.needsUpdate = true;
+    const Q = L.quads, I = L.geo.index.array;
+    for (let i = 0, w = 0; i < Q.length; i++) {
+      const a = Q[i], b = a + 1, c = a + VN, d = c + 1;
+      if (quadCut(pos[a * 3 + 1], pos[b * 3 + 1], pos[c * 3 + 1], pos[d * 3 + 1])) { I[w++] = a; I[w++] = c; I[w++] = d; I[w++] = a; I[w++] = d; I[w++] = b; }
+      else { I[w++] = a; I[w++] = c; I[w++] = b; I[w++] = b; I[w++] = c; I[w++] = d; }
+    }
+    L.geo.index.needsUpdate = true;
+  }
+
   // centre a level on the camera; returns how many heights that took
   function fillLevel(L, camX, camZ) {
     const cell = L.cell, cx = Math.round(camX / cell) * cell, cz = Math.round(camZ / cell) * cell;
     let dk = Math.round((cx - L.cx) / cell), dj = Math.round((cz - L.cz) / cell);
     const all = !(Math.abs(dk) < VN - 8 && Math.abs(dj) < VN - 8);
     L.cx = cx; L.cz = cz;
-    const A = L.geo.attributes, pos = A.position.array, nor = A.normal.array, col = A.color.array, sw = A.sandW.array, h = L.h;
-    if (!all) { scroll(h, HB, 1, dk, dj); scroll(nor, VN, 3, dk, dj); scroll(col, VN, 3, dk, dj); scroll(sw, VN, 2, dk, dj); } else dk = dj = 0;
+    const A = L.geo.attributes, nor = L.nor, col = A.color.array, sw = A.sandW.array, h = L.h;
+    if (!all) { scroll(h, HB, 1, dk, dj); scroll(nor, VN, 3, dk, dj); scroll(col, VN, 3, dk, dj); scroll(sw, VN, 2, dk, dj); scroll(L.hor, VN, 2, dk, dj); } else { dk = dj = 0; L.again = true; }
     let n = 0;
-    brink = Math.max(BRINK, cell * 0.9);
+    coarse = cell;
     for (let j = 0; j < HB; j++) {
       const old = !all && j + dj >= 0 && j + dj < HB, wz = cz + (j - RING - MARGIN) * cell;
       for (let k = 0; k < HB; k++) {
@@ -755,32 +795,25 @@
         h[j * HB + k] = heightAt(cx + (k - RING - MARGIN) * cell, wz); n++;
       }
     }
-    brink = BRINK;
+    coarse = 0;
     const e = Math.max(1, Math.min(MARGIN, Math.round(10 / cell))), inv = 1 / (2 * cell);
     for (let j = 0; j < VN; j++) {
       const old = !all && j + dj >= 0 && j + dj < VN, wz = cz + (j - RING) * cell;
       for (let k = 0; k < VN; k++) {
-        const t = j * VN + k, o = t * 3, q = (j + MARGIN) * HB + k + MARGIN, y = h[q];
-        // (the drop fades out toward the sea: a wadi's floor is two metres above it)
-        pos[o + 1] = y - L.drop * (y > 9 ? 1 : y > 0 ? y / 9 : 0);
         if (old && k + dk >= 0 && k + dk < VN) continue;
+        const t = j * VN + k, o = t * 3, q = (j + MARGIN) * HB + k + MARGIN, y = h[q];
         const gx = (h[q + 1] - h[q - 1]) * inv, gz = (h[q + HB] - h[q - HB]) * inv, l = 1 / Math.sqrt(1 + gx * gx + gz * gz);
         nor[o] = -gx * l; nor[o + 1] = l; nor[o + 2] = -gz * l;
-        groundAt(cx + (k - RING) * cell, wz, y, Math.hypot(gx, gz), _c, cell);
+        groundAt(cx + (k - RING) * cell, wz, y, Math.hypot(gx, gz), _c);
         // a hollow sees less of the sky than a crest does
         const hol = ((h[q + e] + h[q - e] + h[q + e * HB] + h[q - e * HB]) * 0.25 - y) / (cell * e), ao = 1 - clamp(hol * 0.9, -0.05, 0.16);
         col[o] = _c[0] * ao; col[o + 1] = _c[1] * ao; col[o + 2] = _c[2] * ao;
-        sw[t * 2] = _sandW; sw[t * 2 + 1] = _sandT * ao;
+        sw[t * 2] = _sandW; sw[t * 2 + 1] = ao;
       }
+      if (!L.again) { if (!old) horizonRow(L, j, 0, VN); else if (dk > 0) horizonRow(L, j, VN - dk, VN); else if (dk < 0) horizonRow(L, j, 0, -dk); }
     }
-    const Q = L.quads, I = L.geo.index.array;
-    for (let i = 0, w = 0; i < Q.length; i++) {
-      const a = Q[i], b = a + 1, c = a + VN, d = c + 1;
-      if (quadCut(pos[a * 3 + 1], pos[b * 3 + 1], pos[c * 3 + 1], pos[d * 3 + 1])) { I[w++] = a; I[w++] = c; I[w++] = d; I[w++] = a; I[w++] = d; I[w++] = b; }
-      else { I[w++] = a; I[w++] = c; I[w++] = b; I[w++] = b; I[w++] = c; I[w++] = d; }
-    }
-    for (const k in A) A[k].needsUpdate = true;
-    L.geo.index.needsUpdate = true;
+    A.color.needsUpdate = A.sandW.needsUpdate = true;
+    settle(L);
     L.mesh.position.set(cx, 0, cz);
     return n;
   }
@@ -1084,6 +1117,7 @@
     // feet is a man standing in the sky.
     const c = opts.at || { x: 0, z: 0 };
     for (let i = 0; i < levels.length; i++) fillLevel(levels[i], c.x, c.z);
+    for (let i = levels.length - 1; i >= 0; i--) horizons(levels[i]);      // (a ring's rim asks the one outside it)
     shore.fill(c.x, c.z);
     CBZ.shoreUse(shore);
     mapCache = {};
@@ -1122,6 +1156,8 @@
       const L = levels[i], half = L.cell * 0.5;
       if (Math.abs(camX - L.cx) > half || Math.abs(camZ - L.cz) > half) n += fillLevel(L, camX, camZ);
     }
+    // (after a jump: one ring's long shadows a frame, once the land that throws them is there)
+    if (!n) for (let i = levels.length - 1; i >= 0; i--) if (levels[i].again) { horizons(levels[i]); break; }
     shore.tick(camX, camZ, 1.2);
   };
 
@@ -1161,7 +1197,7 @@
         const xl = hs[t - (k > 0 ? 1 : 0)], xr = hs[t + (k < size - 1 ? 1 : 0)];
         const zl = hs[t - (j > 0 ? size : 0)], zr = hs[t + (j < size - 1 ? size : 0)];
         const slope = Math.hypot((xr - xl) / (2 * step), (zr - zl) / (2 * step));
-        colourAt(x, z, y, slope, _c, step);
+        colourAt(x, z, y, slope, _c);
         // hillshade from a north-west sun, the cartographic convention
         const sh = clamp(0.72 + ((xl - xr) + (zl - zr)) / (step * 2.2), 0.35, 1.5);
         px[o] = clamp(_c[0] * sh * 255, 0, 255);
@@ -1333,17 +1369,18 @@
           if (y < lo) lo = y;
         }
         const cell = span / seg;
-        const cbuf = new Float32Array(nv * 3), sbuf = new Float32Array(nv * 2);
+        const cbuf = new Float32Array(nv * 3), sbuf = new Float32Array(nv * 2), tbuf = new Float32Array(nv * 2);
         for (let j = 0; j < side; j++) for (let k = 0; k < side; k++) {
           const i = j * side + k, oi = i * 3;
           const xl = hbuf[i - (k > 0 ? 1 : 0)], xr = hbuf[i + (k < seg ? 1 : 0)];
           const zl = hbuf[i - (j > 0 ? side : 0)], zr = hbuf[i + (j < seg ? side : 0)];
-          groundAt(wx + pos.getX(i), wz + pos.getZ(i), hbuf[i], Math.hypot((xr - xl) / (2 * cell), (zr - zl) / (2 * cell)), _c, cell);
+          groundAt(wx + pos.getX(i), wz + pos.getZ(i), hbuf[i], Math.hypot((xr - xl) / (2 * cell), (zr - zl) / (2 * cell)), _c);
           // the same hollows the island has
           const at = function (a, b) { return hbuf[Math.max(0, Math.min(seg, b)) * side + Math.max(0, Math.min(seg, a))]; };
           const hol = ((at(k - 4, j) + at(k + 4, j) + at(k, j - 4) + at(k, j + 4)) * 0.25 - hbuf[i]) / (cell * 4), ao = 1 - clamp(hol * 0.9, -0.05, 0.16);
           cbuf[oi] = _c[0] * ao; cbuf[oi + 1] = _c[1] * ao; cbuf[oi + 2] = _c[2] * ao;
-          sbuf[i * 2] = _sandW; sbuf[i * 2 + 1] = _sandT * ao;
+          sbuf[i * 2] = _sandW; sbuf[i * 2 + 1] = ao;
+          for (let s = 0; s < 2; s++) for (let n = 0; n < LOOKS.length; n++) { const q = k + Math.round(LOOKS[n] / cell) * (s ? -1 : 1); if (q >= 0 && q <= seg) tbuf[i * 2 + s] = Math.max(tbuf[i * 2 + s], (hbuf[j * side + q] - hbuf[i]) / LOOKS[n]); }
         }
         const I = g.index.array;
         for (let j = 0, w = 0; j < seg; j++) for (let k = 0; k < seg; k++) {
@@ -1352,6 +1389,7 @@
         }
         g.setAttribute("color", new THREE.BufferAttribute(cbuf, 3));
         g.setAttribute("sandW", new THREE.BufferAttribute(sbuf, 2));
+        g.setAttribute("aHor", new THREE.BufferAttribute(tbuf, 2));
         g.computeVertexNormals();
         const gm = new THREE.Mesh(g, sandMaterial());
         gm.position.set(wx, 0, wz);
@@ -1370,7 +1408,7 @@
            standing on a floating tile. */
         const sk = new THREE.PlaneGeometry(9000, 9000);
         sk.rotateX(-Math.PI / 2);
-        colourAt(wx, wz, base, 0.02, _c, 1e9);
+        colourAt(wx, wz, base, 0.02, _c);
         const skm = new THREE.Mesh(sk, new THREE.MeshLambertMaterial({
           color: new THREE.Color(_c[0] * 0.92, _c[1] * 0.92, _c[2] * 0.92) }));
         skm.position.set(wx, lo - 0.6 - (raised.sea ? 6 : 0), wz);
