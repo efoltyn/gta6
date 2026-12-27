@@ -48,7 +48,7 @@
        tick(ch, prop, H, dt, seen) every step it is in his hand: what using it does to it (CBZ.carry.toward, H.move, H.pose) } */
   const DEF = Object.create(null);
 
-  let held = null;          // "c4" | "mine" | "detonator" | "grenade" | "smoke" | "bandage" | "phone" | "rod" | null
+  let held = null;          // "c4" | "mine" | "detonator" | "grenade" | "smoke" | "bandage" | "phone" | "rod" | "board" | null
   let down = false, downT = 0;
   let pressedT = 0;         // the push-and-return after a brick goes on
   let squeezeT = -1, squeezeFired = false;
@@ -72,10 +72,11 @@
   function grenades() { try { return econMode() && CBZ.cityGrenadeCount ? CBZ.cityGrenadeCount() | 0 : 0; } catch (e) { return 0; } }
   function smokes() { try { return econMode() && CBZ.citySmokeCount ? CBZ.citySmokeCount() | 0 : 0; } catch (e) { return 0; } }
   function rolls() { try { return CBZ.vitals && CBZ.vitals.bandages ? CBZ.vitals.bandages() | 0 : 0; } catch (e) { return 0; } }
+  function boards() { return econMode() ? (game().cityInv || {}).Snowboard | 0 : 0; }
   function wrapping() { try { return !!(CBZ.vitals && CBZ.player && CBZ.vitals.bandaging(CBZ.player) >= 0); } catch (e) { return false; } }
   function state() {
     const live = blastLive();
-    return { c4: live ? c4Count() : 0, mines: live ? CBZ.cityMineCount?.() || 0 : 0, planted: live ? planted() : 0, grenades: grenades(), rod: !!(CBZ.fishRodOut && CBZ.fishRodOut()), smokes: smokes(), bandages: rolls(), wrapping: wrapping(), held: held };
+    return { c4: live ? c4Count() : 0, mines: live ? CBZ.cityMineCount?.() || 0 : 0, planted: live ? planted() : 0, grenades: grenades(), rod: !!(CBZ.fishRodOut && CBZ.fishRodOut()), smokes: smokes(), bandages: rolls(), boards: boards(), wrapping: wrapping(), held: held };
   }
   function gunDrawn() { try { return !!(CBZ.fpsArmed && CBZ.fpsArmed()); } catch (e) { return false; } }
   function holsterGun() {
@@ -120,6 +121,7 @@
     const G = game(), P = CBZ.player;
     if (G.state !== "playing" || !P || P.dead) return false;
     if (CBZ.cityMenuOpen) return false;
+    if (held === "board") return true;       // (both hands are its: no punch, no shot)
     if (DEF[held]) return P.driving ? false : DEF[held].use(!!isDown) !== false;
     if (held === "detonator") {
       if (isDown && squeezeT < 0) { squeezeT = 0; squeezeFired = false; }
@@ -228,6 +230,8 @@
     detonator: { id: "det", how: "fist", kg: 0.3, box: [0.045, 0.13, 0.06], mid: O, grip: [0, -0.002, 0], up: Y1, back: [0, 0, 1], thick: 0.016, feel: device(0.30) },
     squeezed: { id: "det1", how: "fist", grip: [0, -0.002, 0], up: Y1, back: [0, 0, 1], thick: 0.016, feel: device(0.02) },
     bandage: { id: "roll", how: "fist", kg: 0.1, box: [0.055, 0.052, 0.052], mid: O, grip: O, up: [1, 0, 0], back: [0, 0, 1], thick: 0.0265, feel: [{ r: 0.027, h: 0.0275, ax: 0 }] },
+    // the snowboard under his arm, its deck out, the arm between its bindings (ridden, it is under his feet: city/snowboard.js)
+    board: { id: "board", how: "under", kg: 4, box: [0.27, 0.026, 1.54], mid: [0, 0, 0], edge: 0.004 },
     // the bundle on the flat of the hand, its receiver up and out to the side; the disc on the hand by its rim
     c4: { id: "m112", how: "palm", kg: 2.3, box: [0.279, 0.076, 0.102], mid: O, grip: [-0.012, 0, 0], up: Y1, back: [-1, 0, 0], thick: 0.0385, reach: 0.0515, feel: [{ box: [0.140, 0.0385, 0.0515] }] },
     mine: { id: "disc", how: "palm", kg: 1.9, box: [0.19, 0.048, 0.19], mid: O, grip: O, up: Y1, back: [-1, 0, 0], thick: 0.0255, reach: 0.095, feel: [{ r: 0.0945, h: 0.018, at: [0, -0.007, 0] }] },
@@ -239,6 +243,7 @@
     else if (kind === "mine") m = CBZ.buildProximityMine?.(THREE) || CBZ.cityMineMesh?.();
     else if (kind === "detonator" && CBZ.buildC4Detonator) m = CBZ.buildC4Detonator(THREE);
     else if (kind === "bandage") m = buildRoll();
+    else if (kind === "board" && CBZ.createSnowboard) { const b = CBZ.createSnowboard(); b.rotation.z = Math.PI; m = new THREE.Group(); m.add(b); }
     else if (kind === "rod" && CBZ.fishRodProp) m = CBZ.fishRodProp();             // city/fishing.js's
     else if (kind === "phone" && CBZ.phoneBuildProp) m = CBZ.phoneBuildProp();   // city/phone.js's handset
     else if (kind === "grenade" && CBZ.grenadeMesh) m = CBZ.grenadeMesh(THREE);
@@ -279,7 +284,7 @@
   const seen = () => !(CBZ.fps && CBZ.fps.active);
   function inHand(dt) {
     const ch = CBZ.playerChar, C = CBZ.carry, P = CBZ.player; if (!C) return;
-    const want = held && ch && P && P.pos && !P.driving && !P.swimming ? look(held) : null;
+    const want = held && ch && P && P.pos && !P.driving && !P.swimming && !(held === "board" && P._snowboard) ? look(held) : null;
     // the phone: read, his for as long as it is asked for (on a telephone's own small glass the big handset is enough)
     if (held === "phone") { if (now) putAway(); if (want && seen() && CBZ.deviceClass !== "phone") C.phone(ch, "read", { prop: thing("phone"), keep: true }); return; }
     if (now && (now.kind !== want || now.ch !== ch)) putAway();

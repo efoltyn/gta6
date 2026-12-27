@@ -290,6 +290,8 @@
     const I = new THREE.Mesh(g, m); I.name = "mercy-lake-ice"; I.position.set(LAKE.x + DX, 0, LAKE.z + DZ); I.receiveShadow = true; I.matrixAutoUpdate = false; I.updateMatrix(); I.userData.terrain = true; root.add(I); return I;
   }
 
+  // how much snow is drawn there, for whoever stands on it (city/groundgrip.js, city/snowboard.js); null until the mountain has its ground
+  C.snowCoverAt = (x, z) => (G.snow ? snowAt(x, z) : null);
   const M = (C.mercy = { carve, relief, height, normal, lay, wood, plant, ice, snowAt, woodAt: (x, z) => (LAND && LAND.woodAt(x, z)) || 0, field: G, cabin: CABIN, lift: LIFT, lake: { x: LAKE.x + DX, z: LAKE.z + DZ, r: LAKE.r }, dx: DX, dz: DZ, summits: HORNS.map(([x, z]) => ({ x: x + DX, z: z + DZ })), room: (x, z) => room(x - DX, z - DZ),
     run: { x: (z) => runX(z - DZ) + DX, y: (z) => runY(z - DZ), z0: RUN.z0 + DZ, z1: RUN.z1 + DZ, half: RUN.half } });
 })(window.CBZ);

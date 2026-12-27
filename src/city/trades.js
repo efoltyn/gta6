@@ -117,7 +117,7 @@
     ["clothing boutique", /botas|\bboots?\b/i, { id: "boots", board: ["BOOTS RESOLED", "ready thursday"], keeper: "Bootmaker", shelved: true,
       stock: ["Work boots, square toe", "Ropers", "Stitched boots, blue shaft", "Wingtip boots, red shaft", "Lone Star boots", "Black boots, inlaid roses", "Caiman boots", "Leather belt", "Tooled belt, silver buckle"] }],
     ["clothing boutique", /surf/i, { id: "surf", board: ["BOARDS WAXED", "the swell is up"], keeper: "Clerk", shelved: true,
-      stock: ["Sunscreen", "Board Wax", "Beach Towel", "Tee", "Graphic Tee", "Sunglasses", "Sport Wraps", "Snapback", "Water"] }],
+      stock: ["Snowboard", "Sunscreen", "Board Wax", "Beach Towel", "Tee", "Graphic Tee", "Sunglasses", "Sport Wraps", "Snapback", "Water"] }],
     ["clothing boutique", /army|slop chest|surplus/i, { id: "surplus", board: ["EX-ARMY", "it has seen worse than you"], keeper: "Clerk", shelved: true,
       stock: ["Cargo Pants", "Bomber Jacket", "Coveralls", "Beanie", "Work boots, square toe", "Leather belt", "Work Gloves", "Binoculars", "Compass", "Lantern", "Rope", "Aviators"] }],
     ["clothing boutique", /prairie|clover|dry goods|mercantile|desert outfitters|frontier|ranch|western/i, { id: "western", board: ["DENIM", "made to be worn out"], keeper: "Outfitter", shelved: true,
@@ -127,14 +127,14 @@
       stock: ["White Collared Shirt", "Navy Collared Shirt", "Navy Tie", "Burgundy Tie", "Black Bow Tie", "Navy Blazer", "Charcoal Blazer", "Charcoal Suit", "Navy Pinstripe Suit", "Slate Chalk-Stripe Suit",
         "Ivory Waistcoat Suit", "Plum Velvet Tuxedo", "Ivory Peak Tuxedo", "Evening Tuxedo", "Silk Shirt", "Dress Shoes", "Loafers"] }],
     ["clothing boutique", /alpine|powder|peak|pass outfitters|timberfrost|glacier|\bski\b/i, { id: "ski", board: ["SKI HIRE", "wax and edges done"], keeper: "Outfitter",
-      stock: ["Ski Goggles", "Aurora Goggles", "Glacier Goggles", "Beanie", "Work Gloves", "Puffer Jacket", "Black Bomber", "Navy Tracksuit", "Red Tracksuit", "Grey Hoodie", "Black Hoodie", "Hoodie", "White Tee"] }],
+      stock: ["Snowboard", "Ski Goggles", "Aurora Goggles", "Glacier Goggles", "Beanie", "Work Gloves", "Puffer Jacket", "Black Bomber", "Navy Tracksuit", "Red Tracksuit", "Grey Hoodie", "Black Hoodie", "Hoodie", "White Tee"] }],
     ["clothing boutique", /second act|thrift|vintage|outside clothes/i, { id: "thrift", board: ["RAIL SALE", "everything had a life"], keeper: "Clerk",
       stock: ["Indigo Chore Coat", "Denim Jacket", "Varsity Jacket", "Cream Varsity Jacket", "Gingham Sundress", "Blue Sundress", "Black Dress", "Graphic Tee", "Grey Hoodie", "Tan Blazer", "Brown Glen-Check Suit",
         "Fedora", "Ripped Jeans", "Retro Frames"] }],
 
     // (an outfitter that is none of those sells the outdoors)
     ["clothing boutique store hardware electronics", /outfitter|outdoor|camping|expedition|mountaineer|trailhead/i, { id: "outdoors", board: ["PACKS AND TENTS", "the weather is your problem"], keeper: "Outfitter", shelved: true,
-      stock: ["Puffer Jacket", "Oilskin duster", "Work boots, square toe", "Backpack", "Tent", "Sleeping Bag", "Camp Stove", "Lantern", "Flashlight", "Compass", "Binoculars", "Rope", "Wool Blanket", "Beanie", "Work Gloves", "Hatchet", "Knife", "Beef Jerky"] }],
+      stock: ["Snowboard", "Puffer Jacket", "Oilskin duster", "Work boots, square toe", "Backpack", "Tent", "Sleeping Bag", "Camp Stove", "Lantern", "Flashlight", "Compass", "Binoculars", "Rope", "Wool Blanket", "Beanie", "Work Gloves", "Hatchet", "Knife", "Beef Jerky"] }],
 
     ["store", /\bdiv(e|ing)\b/i, { id: "dive", keeper: "Dive master", stock: ["Life Jacket", "Compass", "Flashlight", "Batteries", "Rope", "Sunscreen", "Water", "First Aid Kit"] }],
 

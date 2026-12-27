@@ -439,9 +439,10 @@
   };
   // the way he makes while a room is made (two and a half seconds of it)
   CBZ.roomLead = function () { var v = CBZ.sight ? Math.abs(CBZ.sight().speed || 0) : 0; return v > 26 ? 0 : v * 2.5; };
-  // whoever has a part in a room (goods, displays, a keeper): due(b, lot, k) -> 2 it is on its way, true it may come, false
+  // whoever has a part in a room (goods, displays, a keeper): due(b, lot, k, L) -> 2 it is on its way, true it may come, false;
+  // now(p, b, lot, k, L): he was set down at p, do it at once (city/fitout.js roomHere; b is null where no house is known)
   CBZ.roomParts = [];
-  CBZ.roomPart = function (due) { CBZ.roomParts.push(due); };
+  CBZ.roomPart = function (due, now) { due.now = now || null; CBZ.roomParts.push(due); };
   var U_VEIL = { value: null }, thin = [];
   function clearTo(im, i, v) {
     var a = im.geometry.attributes.aRoom; if (a.array[i * 4] === v) return;

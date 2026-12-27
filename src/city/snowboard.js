@@ -55,14 +55,8 @@
     return (2*h-a-b)/(A*A)/Math.pow(1+sa*sa,1.5);
   }
   function speed() { return Math.hypot(state.vx, state.vz); }
-  function inSnow() {
-    if (CBZ.FRONTIER && P.pos.y > 230) return true;
-    if (CBZ.cityBiomeAt) {
-      const b = CBZ.cityBiomeAt(P.pos.x, P.pos.z);
-      if (b === "snow" || (b && b.biome === "snow")) return true;
-    }
-    return !CBZ.FRONTIER && P.pos.x >= -80 + SNX && P.pos.x <= 780 + SNX && P.pos.z >= -1790 + SNZ && P.pos.z <= -1110 + SNZ;
-  }
+  // Frontier's high mountains: between the patches of rock the painter draws he keeps going as on snow
+  function high() { return !!CBZ.FRONTIER && P.pos.y > 230; }
 
   // 1.64 m twin tip, cambered waist, steel edges and two ratchet bindings.
   // Bake the top sheet graphics and hardware into one shared, vertex-coloured mesh.
@@ -325,7 +319,7 @@
     const p = P.pos, L = CBZ.snowLook; if (Math.abs(p.x-state.askX) + Math.abs(p.z-state.askZ) < .5) return;
     state.askX = p.x; state.askZ = p.z;
     const s = CBZ.surfaceAt?.(p.x,p.z,p.y), run = !!L?.onRun?.(p.x,p.z), kind = run ? "snow" : s ? s.kind : CBZ.ground ? CBZ.ground.at(p.x,p.z,p.y) : "snow";
-    const snow = kind === "snow" || kind === "packed" || kind === "ice" || (kind !== "sand" && inSnow() && (kind !== "asphalt" || sensed.y < .99)), sand = !snow && kind === "sand";
+    const snow = kind === "snow" || kind === "packed" || kind === "ice" || (kind !== "sand" && high() && (kind !== "asphalt" || sensed.y < .99)), sand = !snow && kind === "sand";
     let f = s && !run ? s.firm : null;
     if (f == null) f = snow ? L ? L.firmAt(p.x,p.z,p.y,Math.acos(Math.min(1,sensed.y||1)),run) : kind === "packed" ? .88 : .45 : 1-smooth(20*RAD,30*RAD,Math.acos(Math.min(1,sensed.y||1)));
     if (kind === "packed" && !(f >= .88)) f = .88;
@@ -362,8 +356,10 @@
     under();
     const N = GRAVITY*n.y, gx = n.x*n.y*GRAVITY, gy = -(1-n.y*n.y)*GRAVITY, gz = n.z*n.y*GRAVITY, pull = Math.sqrt(Math.max(0,1-n.y*n.y))*GRAVITY;
     let sp = Math.hypot(v.vx,v.vy,v.vz), tx, ty, tz;
-    const moving = sp > .05;
+    // pushing off he stands with the board the way he means to go, and it is that way it runs, whatever the slope would like
+    const moving = sp > .05, shove = v.tuck > .1 && sp < 1.4 && g.snow+g.sand > 0;
     if (moving) { tx = v.vx/sp; ty = v.vy/sp; tz = v.vz/sp; }
+    else if (shove) { tx = v.dirX; tz = v.dirZ; ty = -(n.x*tx+n.z*tz)/n.y; const l = Math.hypot(tx,ty,tz); tx /= l; ty /= l; tz /= l; }
     else if (pull > .05) { tx = gx/pull; ty = gy/pull; tz = gz/pull; }              // (standing: what matters is how he stands to the slope)
     else { tx = v.dirX; tz = v.dirZ; ty = 0; }
     const lx = n.y*tz-n.z*ty, lz = n.x*ty-n.y*tx;                                    // q, level parts
@@ -378,13 +374,13 @@
     const k = Math.min(kSide,kLean), over = S > .02 ? Math.min(1,Math.max(0,kSide/Math.max(1e-4,kLean)-1)/2) : 0;
     let want = v.side*80*RAD*B + dirS*25*RAD*over*S*(1-B);
     const right = -(gx*lx + gz*lz + gy*(n.z*tx-n.x*tz));                              // what the slope pulls him to his right
-    const hold = Math.min(1,.35+.65*S+B), face = Math.max(0,Math.cos(slip));
+    const hold = shove ? 1 : Math.min(1,.35+.65*S+B), face = Math.max(0,Math.cos(slip));
     // (a tail that has not come out as far as he wants it pushes nothing: only what is over that, or the wrong way, does)
     const err = slip > Math.max(0,want) ? slip-Math.max(0,want) : slip < Math.min(0,want) ? slip-Math.min(0,want) : 0;
     let a = (sp*sp*k*dirS*(S>.02?1:0) + 6*sp*Math.sin(err)*(1-B) - right*hold)*face;
     const most = g.grip*N*(1-.4*B);
     if (Math.abs(a) > most) { want += dirS*32*RAD*(1-.6*g.soft*g.snow)*S*Math.min(1,Math.abs(a)/most-1); a = a < 0 ? -most : most; }
-    if (!moving) a = 0;
+    if (!moving && !shove) a = 0;
     const lean = Math.atan2(Math.abs(a),N), load = 1/Math.cos(Math.min(lean,1));
     v.lean += (Math.max(-40*RAD,Math.min(40*RAD,Math.atan2(a,N)))*(g.sand ? .6 : 1)-v.lean)*(1-Math.exp(-9*dt));
     // rubbing (stood across the hill he digs himself a step, the deeper the softer it is)
@@ -608,53 +604,56 @@
   CBZ.citySnowboardStep = step;
   CBZ.mountSnowboard = mount;
   CBZ.dismountSnowboard = dismount;
-  CBZ.startSnowboardRun = function () { return mount({ summit: true, dirX: 0, dirZ: 1, speed: 4.2 }); };
+  CBZ.startSnowboardRun = function () { if (CBZ.heldItem && !out()) CBZ.inventory?.selectKind("board"); board.position.set(0,0,0); board.rotation.set(0,0,0); return mount({ summit: true, dirX: 0, dirZ: 1, speed: 4.2 }); };
   CBZ.snowboardState = state;
 
-  CBZ.onAlways?.(10.7, () => {
+  /* THE BOARD IS A THING OF HIS (owner, 2026-12-27: "just a board you can buy and equip like a gun"). It has its cell on the
+     bar beside the guns and the bat; systems/helditems.js says whether it is out. Out, and snow or sand under him: he is on it.
+     Out anywhere else: under his arm. Put away, or a gun in its place: off it. Nobody asks him anything. */
+  const out = () => CBZ.heldItem?.current() === "board";
+  // is what he stands on something a board runs on (never a floor, a road or a yard, whatever the country is called)
+  function runs() {
+    const p = P.pos; if (CBZ.snowLook?.onRun?.(p.x,p.z)) return true;
+    const G = CBZ.ground, k = G ? G.lying(G.at(p.x,p.z,p.y)) : null;
+    return (k === "sand" || k === "snow" || k === "packed" || k === "ice") && !G.built?.(p.x,p.z,p.y);
+  }
+  let wait = 0, idle = 0;                          // (under his arm: systems/helditems.js, entities/carry.js)
+  function follow(dt) {
     if (voice?.told && performance.now()-voice.told > 250) { voice.told = 0; hush(); }      // (a menu stops the ride and not the clock of the sound)
-    if (state.mounted && (CBZ.game.mode !== "city" || CBZ.game.state === "menu" || P.dead || P.driving)) dismount(true);
-  });
-
-  // Offer the same action on a phone or keyboard where there is actually
-  // a run. Keep it out of town menus, and off the HUD at riding speed.
-  const free = () => !P.dead && !P.driving && !P._aircraft && !P._onLift && !P.swimming && P.grounded &&
-      P.pos.y > 3 && !P._mountedAnimal && !ch.sitting && !ch.cuffed && !P.prone && !P._traversal && !CBZ.cityHasGun?.() && Math.abs(P.pos.y - floorAt(P.pos.x,P.pos.z)) < .4;
-  // a dune is a run where it falls steeply enough to slide: under him, or a few steps ahead over the brink
-  const steep = (x,z) => { const a = floorAt(x+1.5,z)-floorAt(x-1.5,z), b = floorAt(x,z+1.5)-floorAt(x,z-1.5); return a*a+b*b > .56; };      // (3 m x tan 14 deg, squared)
-  const duneAsk = { x:1e9, z:1e9, yaw:0, is:false, sand:false };
-  function onDune() {
-    const p = P.pos, yaw = ch.group.rotation.y, D = duneAsk;
-    if (Math.abs(p.x-D.x)+Math.abs(p.z-D.z) < .7 && Math.abs(yaw-D.yaw) < .2) return D.is;
-    D.x = p.x; D.z = p.z; D.yaw = yaw; const ax = p.x+Math.sin(yaw)*8, az = p.z+Math.cos(yaw)*8;
-    const falls = steep(p.x,p.z) || (steep(ax,az) && floorAt(ax,az) < p.y);
-    D.sand = (falls || inSnow()) && CBZ.ground?.lying(CBZ.ground.at(p.x,p.z,p.y)) === "sand"; D.is = falls && D.sand;
-    return D.is;
+    const city = CBZ.game.mode === "city" && CBZ.game.state !== "menu";
+    if (state.mounted) {
+      if (!city || P.dead || P.driving) { dismount(true); return; }
+      if (!out()) {                                                                        // put away: a step down, or at speed a tumble
+        const {vx,vz} = state, sp = Math.hypot(vx,vz); dismount(true);
+        if (sp > 8 && CBZ.city?.playerActor) CBZ.body?.fling(CBZ.city.playerActor,{dir:{x:vx,z:vz},force:Math.min(7,sp*.4),up:1});
+        return;
+      }
+      // run out onto a road or a floor: when it has stopped he picks it up
+      idle = state.grounded && speed() < .8 && !runs() ? idle+dt : 0;
+      if (idle > .35) { dismount(true); wait = .6; }
+      return;
+    }
+    idle = 0;
+    if (!city || !out() || P.dead || P.driving || P._aircraft || P._mountedAnimal || P.swimming) { wait = Math.max(wait,.25); return; }
+    if (P._ragSlot != null || CBZ.body?.busy?.(CBZ.city?.playerActor)) wait = .7;           // (thrown off: on his feet first)
+    else wait = Math.max(0,wait-dt);
+    if (!wait && CBZ.game.state === "playing" && P.grounded && Math.abs(P.pos.y-floorAt(P.pos.x,P.pos.z)) < .4 && runs()) {
+      const sp = Math.min(4,Math.abs(P.speed || 0)), yaw = ch.group.rotation.y;
+      board.position.set(0,0,0); board.rotation.set(0,0,0);
+      if (mount(sp > .5 ? {speed:sp,dirX:Math.sin(yaw),dirZ:Math.cos(yaw)} : {speed:0})) return;
+      wait = .3;
+    }
   }
-  // (sand under him makes it a dune, whatever the country is called: the desert runs up to the snow's foot)
-  function canStrap() { return free() && (onDune() || inSnow() && !duneAsk.sand); }
-  function wire() {
-    if (!CBZ.interactions?.registerZone) return false;
-    CBZ.interactions.registerZone({
-      id:"snowboard-stance", kind:"snowboard", thumb:"last", near:1, radius:1, prio:-2, driving:false,
-      find:()=> (state.mounted ? state.grounded && speed() < 3 : canStrap()) ? P : null,
-      options:[{ id:"strap-board", thumb:true, slot:"e",
-        label:()=>state.mounted ? "Unstrap" : duneAsk.sand ? "Sandboard" : "Snowboard",
-        onSelect:()=>state.mounted ? dismount(false) : canStrap() && mount() }]
-    });
-    return true;
-  }
-  let wired = wire();
-  if (!wired) CBZ.onUpdate?.(10.65,()=>{ if (!wired) wired = wire(); });
-
-  // X is intentionally used instead of B (B already detonates explosives).
-  addEventListener("keydown", function (e) {
-    if ((e.key || "").toLowerCase() !== "x" || e.repeat) return;
-    if (!CBZ.game || CBZ.game.mode !== "city" || CBZ.game.state !== "playing" || CBZ.cityMenuOpen || e.defaultPrevented || e.target?.isContentEditable || /^(INPUT|TEXTAREA)$/.test(e.target?.tagName)) return;
-    if (state.mounted) { e.preventDefault(); dismount(false); return; }
-    if (!canStrap()) return;
-    e.preventDefault(); mount({ speed: 0.5 });
-  });
+  CBZ.onAlways?.(10.7,follow);
+  // off a rack: the money, the board, and it is out
+  const NAME = "Snowboard";
+  CBZ.snowboardOwned = () => ((CBZ.game.cityInv || {})[NAME] | 0) > 0;
+  CBZ.snowboardPrice = () => CBZ.cityEcon?.ITEMS?.[NAME]?.value || 320;      // (a rack has a price tag, not a market)
+  CBZ.buySnowboard = function () {
+    if (CBZ.snowboardOwned()) return false;
+    const price = CBZ.snowboardPrice(); if (!CBZ.city?.spend?.(price)) { CBZ.city?.note?.("The board is $"+price+".",2); return false; }
+    CBZ.sfx?.("coin"); CBZ.cityEcon.add(NAME,1); if (!out()) CBZ.inventory?.selectKind("board"); return true;
+  };
 
   if (CBZ.addLandmass) CBZ.addLandmass(function (city) {
     const root = city && city.root; if (!root || CBZ.FRONTIER) return;
@@ -677,11 +676,11 @@
       const target = { x: rackX, z: rackZ, kind: "snowboard-rental" };
       CBZ.interactions.registerZone({
         id: "mount-mercy-snowboard-rental", thumb: true, near: 3.4, kind: "snowboard-rental", radius: 4.2, prio: 24, driving: false,
-        find: function (x, z) { return Math.hypot(x - target.x, z - target.z) <= 4.2 ? target : null; },
+        find: function (x, z) { return !state.mounted && Math.hypot(x - target.x, z - target.z) <= 4.2 ? target : null; },
         options: [{
           id: "snowboard-lift-run", slot: "e",
-          label: function () { return state.mounted ? "Return" : "Ride up"; },
-          onSelect: function () { if (state.mounted) dismount(false); else CBZ.startSnowboardRun(); },
+          label: function () { return CBZ.snowboardOwned() ? "Ride up" : "Buy $" + CBZ.snowboardPrice(); },
+          onSelect: function () { if (CBZ.snowboardOwned()) CBZ.startSnowboardRun(); else CBZ.buySnowboard(); },
         }],
       });
     }

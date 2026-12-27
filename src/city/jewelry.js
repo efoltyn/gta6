@@ -853,7 +853,7 @@
       }
     }
   }
-  SF().part(STORES);
+  SF().part(STORES, dress, function () { townScanT = 0; townStores(0, true); });
   CBZ.onUpdate(38, function (dt) {
     const econMode = !!g && (CBZ.economyMode ? CBZ.economyMode(g.mode) : g.mode === "city");
     const cityLive = econMode && !!(CBZ.cityArenaLive ? CBZ.cityArenaLive() : (g.mode === "city"));

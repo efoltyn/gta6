@@ -63,22 +63,21 @@ for(let x=-3200;x<=2800;x+=20) for(let z=-4000;z<=-720;z+=20) {
 }
 log(device,peak);
 assert(peak.y>620);
-// Exercise the actual phone action after the interaction registry loads.
-const reg=C.interactions.registerZone;
-let action;
-C.interactions.registerZone=function(zone) {
-  if(zone.id==="snowboard-stance") action=zone;
-  return reg(zone);
-};
-for(const u of C.updaters.filter(u=>u.order===10.65))u.fn(1/30);
-C.interactions.registerZone=reg;
-P.pos.set(peak.x,peak.y,peak.z);P.grounded=true;
-C.game.cityHolstered=true;
-assert(action?.find()===P);
-assert(action.options[0].onSelect());
-assert.equal(v.mounted,true);
-assert.equal(action.options[0].label(),"Unstrap");
-assert(action.options[0].onSelect());
+// It is a thing on the bar: no board, no ride; picked, he is on it; picked again, off it; a floor under him, under his arm.
+const tick=(n=30)=>{for(let i=0;i<n;i++)for(const u of C.always||C.alwaysUpdaters||[])if(u.order===10.7||u.order===51.9||u.order===51.95)(u.fn||u)(1/30);};
+P.pos.set(peak.x,peak.y,peak.z);P.grounded=true;P.dead=false;
+C.game.cityHolstered=true;C.game.cityInv={};
+assert(!C.inventory.selectKind("board"));tick();assert.equal(v.mounted,false);
+C.game.cityInv.Snowboard=1;
+assert.equal(C.inventory.entries().filter(e=>e.kind==="board").length,1);
+assert(C.inventory.selectKind("board"));tick();
+assert.equal(v.mounted,true);assert(C.inventory.entries().find(e=>e.kind==="board").active);
+assert(C.inventory.selectKind("board"));tick();
+assert.equal(v.mounted,false);assert.equal(board.visible,false);
+{const at=C.ground.at,un=C.snowLook.onRun;C.ground.at=()=>"asphalt";C.snowLook.onRun=()=>false;
+ C.inventory.selectKind("board");tick();assert.equal(v.mounted,false);assert.equal(board.visible,true);
+ C.ground.at=at;C.snowLook.onRun=un;tick();assert.equal(v.mounted,true);
+ C.inventory.selectKind("board");tick();assert.equal(v.mounted,false);}
 F.skiHill(C.city.arena,{name:"Pinecrest"},2);
 assert.equal(C.city.arena.root.children.filter(o=>o.geometry===board.geometry).length,3);
 const R=F.skiRun(2);

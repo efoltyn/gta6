@@ -310,7 +310,29 @@
   // the other way round: whoever stands here is relieved and walks off by himself, the post is empty (frontier/jail_visit.js)
   CBZ.cityStaffLet = function (p) { const b = p && p.ped; if (!b) return null; p.ped = null; if (!p.adopted) liveBodies = Math.max(0, liveBodies - 1); p.adopted = false; return b; };
   // behind a black picture: he stands there when it clears, wherever one looks
-  CBZ.cityStaffNow = function (p) { if (!p || p.lost) return false; if (p.ped) { if ((CBZ.cityPeds || []).indexOf(p.ped) >= 0) return true; dropPost(p, "swept"); } p.came = true; return man(p); };
+  CBZ.cityStaffNow = function (p) { if (!p || p.lost) return false; if (p.ped) { if ((CBZ.cityPeds || []).indexOf(p.ped) >= 0) return true; dropPost(p, "swept"); } p.came = true; const ok = man(p); if (ok) p.came = false; return ok; };
+  /* HE IS SET DOWN AMONG THEM (city/fitout.js roomHere). A post is manned where he does not look; set down in a bank he looked
+     at every window of it, and the tellers never came. Nobody saw the room without them: whoever is on duty within
+     inside(x, z) at the height of his feet stands there now. The nearest first, `ms` in all; the rest as ever. */
+  CBZ.cityStaffHere = function (at, inside, ms) {
+    if (!staffOn() || !posts.length) return 0;
+    const t0 = performance.now(), L = []; let n = 0;
+    for (const p of posts) {
+      const o = p.ped; if (o && CBZ.pedShown && o.pos && Math.abs((o.pos.y || 0) - (at.y || 0)) < 2.5 && inside(o.pos.x, o.pos.z)) CBZ.pedShown(o);
+      if (o || p.lost || p.fails > 2) continue;
+      postAt(p); const d2 = (p.x - at.x) * (p.x - at.x) + (p.z - at.z) * (p.z - at.z), y = p.opts && p.opts.floorY;
+      if (d2 > 1600 || y != null && Math.abs(y - (at.y || 0)) > 2.5 || !inside(p.x, p.z) || wentHome(p)) continue;
+      if (p.alive) { let ok = false; try { ok = !!p.alive(p); } catch (e) {} if (!ok) continue; }
+      L.push([d2, p]);
+    }
+    L.sort(function (a, b) { return a[0] - b[0]; });
+    for (const q of L) {
+      if (n && performance.now() - t0 > ms) break;
+      if (liveBodies >= (CFG.VENUE_STAFF_MAX | 0) && !q[1].adopt && !freeFarthest(at, q[0], 0)) break;
+      if (CBZ.cityStaffNow(q[1])) n++; else q[1].came = false;
+    }
+    return n;
+  };
   function man(p) {
     if (p.res && CBZ.residents) { if (CBZ.residents.body(p.res)) return false; const a = CBZ.homeward && CBZ.homeward.bring(p); if (a) { p.ped = a; p.adopted = true; if (p.after) { try { p.after(a); } catch (e) {} } return true; } if (a === false) return false; }
     // (a) BIND TO THE WORLD FIRST. contracts.js's law: never spawn a body the

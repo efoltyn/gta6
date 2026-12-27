@@ -549,31 +549,43 @@
     /* THE SAME MESH FOR WHO STANDS TWENTY METRES OFF: corners that lie in one cell (a few centimetres) come to one place, and what
        has no width left is not drawn. A garment's cloth goes from thousands of triangles to a hundred or two. In steps; null
        where it would save little. */
+    // number -> place, for up to n of them: put(key, v) says what stood there already, or -1 and v stands there now
+    // (a Map did this: with the vertices of a room of guns it was a third of a second on the Mac)
+    function placesOf(n) {
+      let size = 16; while (size < n * 2) size *= 2;
+      const K = new Float64Array(size), V = new Int32Array(size).fill(-1), mask = size - 1;
+      return function (key, v) {
+        let h = Math.imul((key | 0) ^ Math.imul((key / 4294967296) | 0, 0x9e3779b1), 0x85ebca6b); h = (h ^ h >>> 15) & mask;
+        while (V[h] >= 0) { if (K[h] === key) return V[h]; h = h + 1 & mask; }
+        K[h] = key; V[h] = v; return -1;
+      };
+    }
     function* coarse(mesh, cell, least) {
       const g = mesh.geometry, A = g.attributes, I = g.index && g.index.array, P = A.position && A.position.array; if (!I || !P || !A.normal || !A.color || I.length < (least || 1000) * 3) return null;
-      const N = A.normal.array, C = A.color.array, nv = P.length / 3, nk = N instanceof Int8Array ? 1 : 127, ck = C instanceof Uint8Array ? 1 : 255, id = new Int32Array(nv), cells = new Map(), corners = new Map();
-      const mid = [], pos = [], nor = [], col = [];
+      const N = A.normal.array, C = A.color.array, nv = P.length / 3, nk = N instanceof Int8Array ? 1 : 127, ck = C instanceof Uint8Array ? 1 : 255, id = new Int32Array(nv), cells = placesOf(nv), corners = placesOf(nv);
+      const mid = new Float64Array(nv * 4), of = new Int32Array(nv), nor = new Int8Array(nv * 3), col = new Uint8Array(nv * 3); let nc = 0, n = 0;
       for (let v = 0; v < nv; v++) {
         if (v % 3000 === 2999) yield;
-        const q = v * 3, key = (Math.round(P[q] / cell) + 4194304) % 16384 * 268435456 + (Math.round(P[q + 1] / cell) + 8192) % 16384 * 16384 + (Math.round(P[q + 2] / cell) + 4194304) % 16384;
-        let c = cells.get(key); if (c === undefined) { c = mid.length / 4; cells.set(key, c); mid.push(0, 0, 0, 0); }
-        const m = c * 4; mid[m] += P[q]; mid[m + 1] += P[q + 1]; mid[m + 2] += P[q + 2]; mid[m + 3]++;
-        const a = Math.round(N[q] * nk / 64) + 2, b = Math.round(N[q + 1] * nk / 64) + 2, d = Math.round(N[q + 2] * nk / 64) + 2, r = Math.round(C[q] * ck) >> 4, e = Math.round(C[q + 1] * ck) >> 4, f = Math.round(C[q + 2] * ck) >> 4;
-        const k2 = c * 1048576 + (a * 25 + b * 5 + d) * 4096 + (r << 8 | e << 4 | f);
-        let w = corners.get(k2); if (w === undefined) { w = pos.length; corners.set(k2, w); pos.push(c); nor.push(Math.round(N[q] * nk), Math.round(N[q + 1] * nk), Math.round(N[q + 2] * nk)); col.push(Math.round(C[q] * ck), Math.round(C[q + 1] * ck), Math.round(C[q + 2] * ck)); }
+        const q = v * 3, x = P[q], y = P[q + 1], z = P[q + 2], key = (Math.round(x / cell) + 4194304) % 16384 * 268435456 + (Math.round(y / cell) + 8192) % 16384 * 16384 + (Math.round(z / cell) + 4194304) % 16384;
+        let c = cells(key, nc); if (c < 0) c = nc++;
+        const m = c * 4; mid[m] += x; mid[m + 1] += y; mid[m + 2] += z; mid[m + 3]++;
+        const n0 = Math.round(N[q] * nk), n1 = Math.round(N[q + 1] * nk), n2 = Math.round(N[q + 2] * nk), c0 = Math.round(C[q] * ck), c1 = Math.round(C[q + 1] * ck), c2 = Math.round(C[q + 2] * ck);
+        const a = Math.round(N[q] * nk / 64) + 2, b = Math.round(N[q + 1] * nk / 64) + 2, d = Math.round(N[q + 2] * nk / 64) + 2;
+        const k2 = c * 1048576 + (a * 25 + b * 5 + d) * 4096 + (c0 >> 4 << 8 | c1 >> 4 << 4 | c2 >> 4);
+        let w = corners(k2, n); if (w < 0) { w = n++; of[w] = c; nor[w * 3] = n0; nor[w * 3 + 1] = n1; nor[w * 3 + 2] = n2; col[w * 3] = c0; col[w * 3 + 1] = c1; col[w * 3 + 2] = c2; }
         id[v] = w;
       }
-      const X = [], seen = new Set();
+      const X = new Uint32Array(I.length), seen = placesOf(I.length / 3); let nx = 0;
       for (let i = 0; i < I.length; i += 3) {
         if (i % 9000 === 8997) yield;
-        const a = id[I[i]], b = id[I[i + 1]], d = id[I[i + 2]], ca = pos[a], cb = pos[b], cd = pos[d]; if (ca === cb || cb === cd || ca === cd) continue;
-        const lo = Math.min(ca, cb, cd), hi = Math.max(ca, cb, cd), key = (lo * 131072 + (ca + cb + cd - lo - hi)) * 131072 + hi; if (seen.has(key)) continue; seen.add(key);
-        X.push(a, b, d);
+        const a = id[I[i]], b = id[I[i + 1]], d = id[I[i + 2]], ca = of[a], cb = of[b], cd = of[d]; if (ca === cb || cb === cd || ca === cd) continue;
+        const lo = Math.min(ca, cb, cd), hi = Math.max(ca, cb, cd); if (seen((lo * 131072 + (ca + cb + cd - lo - hi)) * 131072 + hi, 1) >= 0) continue;
+        X[nx++] = a; X[nx++] = b; X[nx++] = d;
       }
-      if (X.length > I.length * 0.6) return null;
-      const n = pos.length, O = new Float32Array(n * 3); for (let v = 0; v < n; v++) { const m = pos[v] * 4, w = mid[m + 3]; O[v * 3] = mid[m] / w; O[v * 3 + 1] = mid[m + 1] / w; O[v * 3 + 2] = mid[m + 2] / w; }
-      const out = new THREE.BufferGeometry(); out.setAttribute("position", new THREE.BufferAttribute(O, 3)); out.setAttribute("normal", new THREE.BufferAttribute(new Int8Array(nor), 3, true)); out.setAttribute("color", new THREE.BufferAttribute(new Uint8Array(col), 3, true));
-      out.setIndex(new THREE.BufferAttribute(n > 65535 ? new Uint32Array(X) : new Uint16Array(X), 1)); out.computeBoundingSphere(); out.computeBoundingBox();
+      if (nx > I.length * 0.6) return null;
+      const O = new Float32Array(n * 3); for (let v = 0; v < n; v++) { const m = of[v] * 4, w = mid[m + 3]; O[v * 3] = mid[m] / w; O[v * 3 + 1] = mid[m + 1] / w; O[v * 3 + 2] = mid[m + 2] / w; }
+      const out = new THREE.BufferGeometry(); out.setAttribute("position", new THREE.BufferAttribute(O, 3)); out.setAttribute("normal", new THREE.BufferAttribute(nor.slice(0, n * 3), 3, true)); out.setAttribute("color", new THREE.BufferAttribute(col.slice(0, n * 3), 3, true));
+      out.setIndex(new THREE.BufferAttribute(n > 65535 ? X.slice(0, nx) : new Uint16Array(X.subarray(0, nx)), 1)); out.computeBoundingSphere(); out.computeBoundingBox();
       if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(out, ["normal", "color"]);
       const m2 = new THREE.Mesh(out, mesh.material); m2.name = "from afar"; m2.castShadow = false; m2.receiveShadow = mesh.receiveShadow; m2.renderOrder = mesh.renderOrder; m2.matrixAutoUpdate = false; m2.updateMatrix();
       return m2;
@@ -2867,7 +2879,7 @@
     const B = CBZ.cityBreaches; if (B) for (let i = 0; i < B.length; i++) if (B[i] && Math.abs(B[i].x - b.ox) < b.w / 2 + 3 && Math.abs(B[i].z - b.oz) < b.d / 2 + 3) return true;
     return false;
   }
-  SF().part(STORES);
+  SF().part(STORES, dress, function () { townScanT = 0; townStores(0, true); });
   // ---- per-frame --------------------------------------------------------------
   function tickStore(S, dt, live) {
     const P = CBZ.player;
