@@ -5,7 +5,8 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { loadGame } from "./lib/city-node.mjs";
 import { windowShot } from "./lib/window-shot.mjs";
-const G = loadGame({frontier:true,device:process.argv.includes("--phone")?"phone":"desktop"});
+const device=process.argv.includes("--phone")?"phone":"desktop";
+const G = loadGame({frontier:true,device});
 const {CBZ:C, THREE:T} = G;
 const root=new T.Group(), P=C.player, rig=C.playerChar, tr=C.characterTraversal;
 Object.assign(C.game,{mode:"city",state:"playing"}); C.scene.add(root);
@@ -37,7 +38,7 @@ for (const site of ["port","resort","border","airstrip","carlots","prison","oil"
 assert.equal(huts,13);assert.equal(lanes.length,15);
 C.cityFlushPools();root.updateMatrixWorld(true);C.markCollidersDirty();C.surfaceIndexBuildNow?.();
 const options={speed:7,running:true,sprinting:true,allowTop:true,cars:false};
-let shots=0,jumps=0;
+let shots=0,jumps=0,solidControls=0;
 const failures=[];
 for (const {site,face,side,mid,width,low,high,n,tangent,center} of lanes) {
   for (const dir of [1,-1]) {
@@ -52,10 +53,9 @@ for (const {site,face,side,mid,width,low,high,n,tangent,center} of lanes) {
       const shot=ray(point.y);
       if(!shot.clear)failures.push({site,face,side,dir,sign,shot});
       else shots++;
-      for(const y of [low-.14,high+.10])assert(!ray(y).clear,site+" missing wall "+y);
+      for(const y of [low-.14,high+.10]){assert(!ray(y).clear,site+" missing wall "+y);solidControls++;}
     }
-    const point=center;
-    P.pos.copy(point).addScaledVector(d,-1.12); P.pos.y=C.groundAt(P.pos.x,P.pos.z,.94)||0;
+    P.pos.copy(center).addScaledVector(d,-1.12); P.pos.y=C.groundAt(P.pos.x,P.pos.z,.94)||0;
     P.grounded=true;P.vy=0;rig.group.position.copy(P.pos);tr.clearWhy();
     const obstruction=()=>C.sweepCircle(P.pos,P.pos.clone().addScaledVector(d,.005),P.radius,P.pos.y+.1,P.pos.y+1.7,{});
     if(obstruction())failures.push({site,face,side,mid,dir,blocked:"start"});
@@ -65,9 +65,9 @@ for (const {site,face,side,mid,width,low,high,n,tangent,center} of lanes) {
       assert(!P._traversal);
       if(obstruction())failures.push({site,face,side,mid,dir,blocked:"landing"});
     }
-    if(start&&P.pos.clone().sub(point).dot(d)>P.radius)jumps++;
+    if(start&&P.pos.clone().sub(center).dot(d)>P.radius)jumps++;
     else failures.push({site,face,side,mid,dir,low,high,start:!!start,why:tr.stats().why,feet:P.pos.y});
   }
 }
-G.print(JSON.stringify({huts,radius:P.radius,windows:lanes.length,shots,jumps,failures}));
+G.print(JSON.stringify({device,huts,radius:P.radius,windows:lanes.length,shots,solidControls,jumps,failures}));
 assert.equal(failures.length,0);

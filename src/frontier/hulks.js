@@ -66,7 +66,7 @@
           // centre bar crossed the open passage, directly in line with
           // the door of the shallow border booths.
           const wide=b-a>1.6;
-          span(trim,a-.05,b+.05,hi,hi+(wide?.12:.05),wide?.05:.022);
+          span(trim,a-.05,b+.05,hi,hi+(wide ? .12 : .05),wide ? .05 : .022);
           for(const x of [a-.045,b])span(trim,x,x+.045,lo,hi,.022);
         }
         from=b;
@@ -79,10 +79,10 @@
     K.plat(Math.min(f[0],f[1]),Math.max(f[0],f[1]),Math.min(f[2],f[3]),Math.max(f[2],f[3]),y+.1);
     box(leaf,at-dw/2+.02,at-dw/2+.07,t,t+dw-.1,.1,dh);                                                       // (the door, thrown back against the jamb)
     if(o.inside!=="bare"){
-      // In the shallow border booths the back desk covered the only
-      // landing under the service window. Run the worktop along the
+      // In shallow border and ticket booths the desk blocked the
+      // approach to the service window. Run the worktop along the
       // side wall instead, ending before the corner stove.
-      const compact=D<2.5&&(o.windows||[]).some(w=>w[0]==="back");
+      const compact=D<3&&(o.windows||[]).some(w=>w[0]==="back");
       const n=Math.min(2.4,L-t*2-1.4);
       const desk=compact?[L/2-t-.5,L/2-t,t+.04,D-t-.8]:[-n/2,n/2,D-t-.8,D-t-.1];
       box(leaf,...desk,.1,.85);sol(...desk,.1,.85);
