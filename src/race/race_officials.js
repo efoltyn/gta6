@@ -466,7 +466,8 @@
         if (!e.out && !e.player) {
           const dmg = c.damage, dead = dmg.engine > 0.82 || dmg.front > 0.92 || dmg.rear > 0.95, stuck = p.still > 9;
           if (dead && Math.abs(c.speed) < 9 || stuck) { e.out = true; e.outT = S.raceT; e.outLap = c.lap; say("out", { e, why: dead ? "wreck" : "stuck" }); }
-          else if (dead && !p.limp) { p.limp = true; }
+          else if (dead) p.dead = true;                                             // it coasts to a stop
+          else p.dead = false;
         }
       }
       if (S.hazards) for (const h of S.hazards) { n++; O.wrecks.push(h); }
@@ -475,80 +476,92 @@
     O._wr = {};
 
     // ---- the people who come for a wreck ------------------------------------------------------------
-    /* Two safety trucks, a wrecker, an ambulance and a sweeper wait on the
-       grass inside the turns. They go to it along the apron, whichever way is
+    /* Safety trucks and wreckers wait on the grass inside both turns, with an
+       ambulance and a sweeper. They go to it along the apron, whichever way is
        nearer; the men see to the driver, the driver gets out and says what he
-       thinks (cars that hit him know it), the wrecker takes the car off by
+       thinks (the car that hit him knows it), the wrecker takes the car off by
        whichever end it can get at, the sweeper goes over the place. Every one
-       of them is at a real (s, u); race_safety.js draws them. */
+       of them is at a real (s, u); race_safety.js draws them.
+       r.driver: in, climb, say, walk, home. r.at runs from when the truck is
+       there (HELP: seconds of each part). */
     const VEH = O.veh = [
       { kind: "truck", home: 172, hu: -20.5 }, { kind: "truck", home: -178, hu: -20.5 },
-      { kind: "wrecker", home: 183, hu: -21.5 }, { kind: "sweeper", home: 194, hu: -21 }, { kind: "ambulance", home: -190, hu: -21.5 },
+      { kind: "wrecker", home: 183, hu: -21.5 }, { kind: "wrecker", home: -190, hu: -21.5 },
+      { kind: "sweeper", home: 194, hu: -21 }, { kind: "ambulance", home: -201, hu: -21.5 },
     ];
+    const HELP = O.HELP = { window: 1.9, out: 5.2, said: 8.4, home: 11.6 };
     const RES = O.rescues = [];
-    function resetVeh() { RES.length = 0; for (const v of VEH) { v.s = core.wrapS(v.home); v.u = v.hu; v.v = 0; v.dir = v.home > 0 ? -1 : 1; v.job = null; v.lights = false; v.yawT = 0; v.spin = 0; placeVeh(v); v.yaw = v.want; } }
+    function resetVeh() { RES.length = 0; for (const v of VEH) { v.s = core.wrapS(v.home); v.u = v.hu; v.v = 0; v.dir = v.home > 0 ? -1 : 1; v.job = null; v.lights = false; v.brush = false; v.spin = 0; placeVeh(v); v.yaw = v.want; } }
     function placeVeh(v) { const f = core.frame(v.s, _f); core.toWorld(v.s, v.u, 0, _w); v.x = _w.x; v.y = _w.y; v.z = _w.z; v.bank = v.u >= D.INNER ? f.bank : 0; v.want = f.yaw + (v.dir < 0 ? Math.PI : 0); }
-    /* drive v to (ts, tu) facing `dir` when it gets there: true once it stands there */
+    /* drive v to (ts, tu): along the apron, then across as it gets near, never
+       sideways on the spot. True once it stands there. */
     function goTo(v, ts, tu, dt, vmax) {
-      const d = core.ds(v.s, ts), a = Math.abs(d), far = a > 26, dir = a > 3 ? Math.sign(d) : v.dir;
-      const lane = far ? (v.u < D.APRON_IN - 0.5 && a > 40 && Math.abs(sdOf(v.s)) > PIT.s1 + 40 ? D.APRON_IN + 1.3 : Math.max(v.u, D.APRON_IN + 1.3)) : tu;
-      if (dir !== v.dir && v.v > 0.5) v.v = Math.max(0, v.v - 9 * dt);
+      const d = core.ds(v.s, ts), a = Math.abs(d), dir = a > 2 ? Math.sign(d) : v.dir, side = Math.abs(tu - v.u);
+      const near = a < side / 0.36 + 9, lane = near ? tu : Math.max(Math.min(v.u, D.APRON_IN + 1.6), D.APRON_IN + 1.3);
+      if (dir !== v.dir && v.v > 0.4) v.v = Math.max(0, v.v - 8 * dt);
       else {
         v.dir = dir;
-        const vt = Math.min(vmax || 21, brakeTo(Math.max(0, a - 0.2), 4.5), Math.abs(tu - v.u) > 3 && !far ? 7 : 99);
-        v.v += clamp(vt - v.v, -8 * dt, 4.5 * dt);
+        const vt = Math.min(vmax || 26, Math.max(brakeTo(a - 0.2, 4.5), side > 0.6 && a > 1 ? 3 : 0));
+        v.v += clamp(vt - v.v, -8 * dt, 5 * dt);
       }
-      const u0 = v.u, ur = (0.8 + v.v * 0.22) * dt; v.u += clamp((far ? lane : tu) - v.u, -ur, ur);
+      const u0 = v.u, ur = v.v * 0.44 * dt; v.u += clamp(lane - v.u, -ur, ur);
       v.s = core.wrapS(v.s + v.dir * v.v * dt); placeVeh(v);
       const lean = v.v > 0.4 ? Math.atan(clamp((v.u - u0) / (v.v * dt), -0.7, 0.7)) * v.dir : 0;
-      let dy = v.want - lean - v.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); v.yaw += clamp(dy, -1.6 * dt, 1.6 * dt); v.spin += v.v * dt / 0.4;
-      return a < 0.9 && Math.abs(v.u - tu) < 0.5 && v.v < 0.6;
+      let dy = v.want - lean - v.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); v.yaw += clamp(dy, -1.6 * dt, 1.6 * dt) * (v.v > 0.3 || a < 1 ? 1 : 0.3); v.spin += v.v * dt / 0.4;
+      return a < 1.2 && v.v < 0.6;
     }
     const byKind = (k, s) => { let b = null, bd = 1e9; for (const v of VEH) if (v.kind === k && !v.job) { const d = Math.abs(core.ds(v.s, s)); if (d < bd) { bd = d; b = v; } } return b; };
+    const send = (r, k) => { const v = byKind(k, r.s); if (v) { v.job = r; v.lights = true; } return v; };
     function rescue(dt) {
-      // a new one
       for (const e of S.entries) if (e.out && !e.gone && !RES.some((r) => r.e === e)) {
-        const c = e.car, hit = c.fx.impact, dmg = Math.max(c.damage.front, c.damage.rear, c.damage.left, c.damage.right);
-        RES.push({ e, t: 0, st: "wait", at: 0, truck: null, wrecker: null, amb: null, sweep: null, s: c.s, u: c.u, hurt: dmg > 0.9, mood: null, foe: e.foe || null, driver: "in", dt: 0 });
+        const c = e.car, dmg = Math.max(c.damage.front, c.damage.rear, c.damage.left, c.damage.right);
+        RES.push({ e, t: 0, st: "wait", at: 0, truck: null, wrecker: null, amb: null, sweep: null, s: c.s, u: c.u, s0: c.s, u0: c.u, hurt: dmg > 0.9, mood: null, foe: e.foe || null, driver: "in", swept: 0 });
       }
       let busy = false;
       for (let i = RES.length - 1; i >= 0; i--) {
-        const r = RES[i], c = r.e.car; r.t += dt; r.at += dt; busy = true;
+        const r = RES[i], c = r.e.car; r.t += dt; r.at += dt;
         const next = (st) => { r.st = st; r.at = 0; };
-        const side = r.u > -3 ? -1 : 1;                                        // they park below it, unless it is down on the apron
-        if (!r.truck && r.t > 1.2) { r.truck = byKind("truck", r.s); if (r.truck) { r.truck.job = r; r.truck.lights = true; } }
-        if (r.hurt && !r.amb && r.t > 2) { r.amb = byKind("ambulance", r.s); if (r.amb) { r.amb.job = r; r.amb.lights = true; } }
-        if (!r.wrecker && r.t > 3.5) { r.wrecker = byKind("wrecker", r.s); if (r.wrecker) { r.wrecker.job = r; r.wrecker.lights = true; } }
-        const toHome = Math.sign(core.ds(r.s, r.wrecker ? r.wrecker.home : 183)) || 1;
-        if (r.st === "wait" && r.truck && goTo(r.truck, r.s - 9.5, clamp(r.u + side * 1.5, D.APRON_IN + 1.5, D.WALL_U - 3), dt)) next("help");
-        if (r.amb && r.driver !== "home") goTo(r.amb, r.s - 19, clamp(r.u + side * 2.5, D.APRON_IN + 1.6, 2), dt);
-        const wr = r.wrecker && (r.st === "wait" || r.st === "help" || r.st === "hook") && goTo(r.wrecker, r.s + toHome * 7.4, r.u, dt);
-        if (r.wrecker && wr) r.wrecker.dir = toHome;
-        if (r.st === "help") {
-          // 0..2.6 they get to the window; ..6.4 he is out; ..10 he has his say; ..14 he walks to the truck and gets in
-          r.driver = r.at < 2.8 ? "in" : r.at < 6.4 ? "climb" : r.at < 10.4 ? "say" : r.at < 14 ? "walk" : "home";
-          if (!r.mood && r.at > 6) r.mood = r.hurt ? "sit" : r.foe && rnd() < 0.55 + 0.4 * r.e.pit.gamble ? "throw" : "wave";
-          if (r.driver === "home" && wr) next("hook");
-        } else if (r.st === "hook") { if (r.at > 3.4) { next("tow"); r.e.gone = true; r.dir = toHome; hitch(r, 0); } }
-        else if (r.st === "tow") {
-          const w = r.wrecker, homeS = w.home; r.lift = Math.min(1, r.at / 1.2);
-          if (r.at > 1.2) {
-            const fin = goTo(w, homeS, w.hu - 3, dt, 15); hitch(r, dt); r.s = c.s; r.u = c.u;
-            if (c.u < D.APRON_IN - 1 && !r.sweep) { r.sweep = byKind("sweeper", r.s0) || null; if (r.sweep) { r.sweep.job = r; r.sweep.lights = true; } }
-            if (fin) { r.lift = 0; next("sweep"); w.job = null; w.lights = false; }
-          } else hitch(r, dt);
-        } else if (r.st === "sweep") {
-          const w = r.sweep; if (!w) { RES.splice(i, 1); done(r); continue; }
-          if (!r.swept) { if (goTo(w, r.s0 - 11, clamp(r.u0, D.APRON_IN + 2, 6), dt)) r.swept = 1; }
-          else if (r.swept === 1) { w.brush = true; if (goTo(w, r.s0 + 13, clamp(r.u0 + 1.4, D.APRON_IN + 2, 7), dt, 6.5)) { r.swept = 2; w.brush = false; } }
-          else { RES.splice(i, 1); done(r); continue; }
+        const side = r.u > -3 ? -1 : 1, toHome = r.wrecker ? Math.sign(core.ds(r.s0, r.wrecker.home)) || 1 : 1;   // they park below it, unless it is down on the apron
+        if (r.st === "wait" || r.st === "help") {
+          r.s = c.s; r.u = c.u; if (r.st === "wait") { r.s0 = r.s; r.u0 = r.u; }
+          if (!r.truck && r.t > 0.7) r.truck = send(r, "truck");
+          if (r.hurt && !r.amb && r.t > 1) r.amb = send(r, "ambulance");
+          if (!r.wrecker && r.t > 1.4) r.wrecker = send(r, "wrecker");
+          if (!r.sweep && r.t > 6) r.sweep = send(r, "sweeper");
         }
-        if (r.s0 == null || r.st === "wait") { r.s0 = r.s; r.u0 = r.u; }
+        if (r.st === "wait" && r.truck && goTo(r.truck, r.s0 - 9.5, clamp(r.u0 + side * 1.5, D.APRON_IN + 1.5, D.WALL_U - 3), dt)) next("help");
+        if (r.amb && r.driver !== "home") goTo(r.amb, r.s0 - 19, clamp(r.u0 + side * 2.5, D.APRON_IN + 1.6, 2), dt);
+        const wr = r.wrecker && (r.st === "wait" || r.st === "help" || r.st === "hook") && goTo(r.wrecker, r.s0 + toHome * 7.4, r.u0, dt);
+        if (r.st !== "sweep" && r.sweep) goTo(r.sweep, r.s0 - 30, D.APRON_IN + 1.8, dt);
+        if (r.driver !== "home" && r.st !== "wait") {
+          const h = r.help = (r.help || 0) + dt;
+          r.driver = h < HELP.window ? "in" : h < HELP.out ? "climb" : h < HELP.said ? "say" : h < HELP.home ? "walk" : "home";
+          if (!r.mood && h > HELP.out - 0.3) r.mood = r.hurt ? "sit" : r.foe && live(r.foe) && rnd() < 0.55 + 0.4 * r.e.pit.gamble ? "throw" : "wave";
+        }
+        if (r.st === "help") { if (r.driver !== "in" && r.driver !== "climb" && wr) { r.wrecker.dir = toHome; next("hook"); } }
+        else if (r.st === "hook") { if (r.at > 3) { next("tow"); r.e.gone = true; hitch(r, 0); } }
+        else if (r.st === "tow") {
+          const w = r.wrecker; r.lift = Math.min(1, r.at / 1.2);
+          if (r.at > 1.2 && goTo(w, w.home, w.hu - 3, dt, 18)) { w.job = null; w.lights = false; r.lift = 0; r.towed = true; }
+          hitch(r, dt); r.s = c.s; r.u = c.u;
+          if (r.towed || !r.sweep) { if (r.sweep) next("sweep"); else if (r.towed) { RES.splice(i, 1); done(r); continue; } }
+          // the sweeper does not wait for the car to be home, only for it to be out of the way
+          if (r.sweep && !r.towed && Math.abs(core.ds(r.s0, w.s)) > 24) sweepUp(r, dt);
+        } else if (r.st === "sweep") { sweepUp(r, dt); if (r.swept === 2) { RES.splice(i, 1); done(r); continue; } }
+        if (r.st !== "tow" && r.st !== "sweep" || r.sweep && r.swept < 2 || r.wrecker && r.wrecker.job === r && r.wrecker.u > D.INNER - 2.6 || r.driver !== "home") busy = true;
       }
       // whoever has nothing to do goes home
-      let onTrack = false;
-      for (const v of VEH) { if (!v.job) { const h = goTo(v, v.home, v.hu, dt, 17); if (h) v.lights = false; } if (v.u > D.INNER - 2.2) onTrack = true; }
-      O.busy = busy && RES.some((r) => r.st !== "sweep" || r.swept !== 2 || onTrack) || onTrack;
+      for (const v of VEH) {
+        const r = v.job; if (r && v.kind === "truck" && r.driver === "home" && r.st !== "help" && r.st !== "hook" || r && v.kind === "ambulance" && r.driver === "home") v.job = null;
+        if (!v.job && goTo(v, v.home, v.hu, dt, 17)) v.lights = false;
+        if (v.u > D.INNER - 2.6 && (v.job || v.lights)) busy = true;
+      }
+      O.busy = busy;
+    }
+    function sweepUp(r, dt) {
+      const w = r.sweep; if (!w) { r.swept = 2; return; }
+      if (r.swept === 0) { if (goTo(w, r.s0 - 10, clamp(r.u0, D.APRON_IN + 2, 6), dt)) r.swept = 1; }
+      else if (r.swept === 1) { w.brush = true; if (goTo(w, r.s0 + 14, clamp(r.u0 + 1.4, D.APRON_IN + 2, 7), dt, 7.5)) { r.swept = 2; w.brush = false; w.job = null; } }
     }
     function done(r) { for (const v of VEH) if (v.job === r) { v.job = null; v.brush = false; } }
     /* the towed end of the car sits on the wrecker's lift, the other wheels follow it */
@@ -591,7 +604,7 @@
         if (O.state === "yellow" && P.on && P.u > D.INNER) {
           if (fi > 0 && far._back < (inPits ? 110 : 420)) for (let i = 0; i < fi; i++) if (!q[i].pit.wave && q[i]._back < L / 2) { q[i].pit.wave = 1; say("wave", { e: q[i] }); }
           // everybody is out and in line, the track is clean: next time by, two by two
-          if (!busy && !inPits && fi === 0 && far._back < 45 && (tail < 400 || O.t - O.at > 80) && toLine > 230) { O.state = "one"; O.open = false; O.since = 0; ROWS.length = 0; for (const e of q) { e.pit.wave = 0; ROWS.push(e); } say("one", { lead: far }); }
+          if (!busy && !inPits && fi === 0 && far._back < 45 && (tail < 400 || O.t - O.at > 52) && toLine > 150) { O.state = "one"; O.open = false; O.since = 0; ROWS.length = 0; let bk = 0; for (const e of q) { e.pit.wave = 0; if (e._back - bk < 95) { ROWS.push(e); bk = e._back; } } say("one", { lead: far }); }
         } else if (O.state === "one") {
           if (busy) { O.state = "yellow"; O.open = true; O.since = 0; }
           else if (!P.peel && toLine < 8) { P.peel = true; say("peel", {}); }
@@ -602,6 +615,7 @@
             if (O._go != null && ls < 60 && (early || ls > ZONE1)) { O._go = null; throwGreen(); }
           }
         }
+        if (left <= 2 && racing && S.extend) S.extend(1);                            // it does not end behind a pace car
         if (S.leaderLap > O.lap0) { O.cautionLaps += S.leaderLap - O.lap0; O.lap0 = S.leaderLap; }
       }
       drivePace(dt); rescue(dt);
@@ -625,7 +639,7 @@
       const n = e.pit, c = e.car; if (!n || e.gone) return I;
       let cap = 0;
       if (n.lost >= 0) { cap = 17; c.fx.sparks = Math.max(c.fx.sparks, clamp(c.speed / 25, 0, 0.8)); }
-      else if (n.limp) cap = 34;
+      else if (n.dead) { cap = 0.01; c.fx.smoke = Math.max(c.fx.smoke || 0, 0.8); }
       if (n.loose >= 0 && c.speed > 20) c.yawRate += Math.sin(O.t * 41) * 0.012 * clamp(n.looseT / 10, 0.3, 1.6);
       const dry = O.fuelLaps(e) <= 0.001;
       if (dry) { n.noFuelT += dt; if (n.noFuelT > 1.4 || Math.sin(n.noFuelT * 30) > 0) cap = cap || 0.01; } else n.noFuelT = 0;
