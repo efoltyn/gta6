@@ -276,6 +276,8 @@
   };
   /* THE SAME HAND WITH THE SAME THING IN IT AT HIS MOUTH, as his head is turned now (carry.raise). */
   const RAISE = {
+    // (a case on its wheels stands: his hand lies on its handle)
+    pull(B, h, s) { return { p: [s * (B.ax + 0.085), h.grip[1], 0.05], n: [0, 0.80, 0.60], f: [-s * 0.06, -0.58, 0.81], pose: hookOf(B, h.r), e: [s * 0.32, 0.10, -0.94], give: 0.9 }; },
     cig(B, h, s) {
       const S = B.hand, a = pointOf("cig"); CBZ.charMouthAt(B.ch, _c); const M = [_c.x * B.k, _c.y * B.k, _c.z * B.k]; _q3.copy(B.ch.neck.quaternion); const n = _a.set(s * 0.30, -0.10, 1).applyQuaternion(_q3).toArray(), f = _a.set(-s * 0.52, 0.80, 0.10).applyQuaternion(_q3).toArray();
       return { p: M, n, f, pose: "cig", c: [a[0], a[1] - h.grip[1] / S, a[2]], e: [s * 0.55, -0.80, -0.12], give: 0.8 };
@@ -422,7 +424,7 @@
   function settle(H, how, at, grab) {
     const ch = H.ch, B = measure(ch); if (!B) return false;
     const s = H.side === "l" ? 1 : -1, o = H.obj, h = H.h;
-    H.on.la = H.on.ra = null; H.live = H.fit = H.C = H.glue = H.via = H.eye = null; H.dir = 1; H.kind = how; H.sway = H.lean = H.look = H.tilt = 0;
+    H.on.la = H.on.ra = null; H.live = H.fit = H.C = H.glue = H.via = H.eye = H.up = null; H.dir = 1; H.kind = how; H.sway = H.lean = H.look = H.tilt = 0;
     let par = ch.body;
     if (LIVE[how]) {
       H.live = hangOf(B, h, s, how); par = how === "pull" ? ch.group : (H.side === "l" ? ch.sockets.leftHand : ch.sockets.rightHand) || ch.low[keyOf(H.side)];
@@ -548,10 +550,10 @@
   };
   /* A blow, a fall, a death: it leaves his hands with the speed he had, and falls as itself. */
   const _go = { x: 0, z: 0 };
-  carry.spill = function (ch, v) {
+  carry.spill = function (ch, v, only) {
     const L = ch && ch._carry; if (!L) return 0; let n = 0; if (!v) { const G = ch._gv; v = _go; v.x = G && G.init ? G.vx || 0 : 0; v.z = G && G.init ? G.vz || 0 : 0; }
     for (const H of L.slice()) {
-      if (H.keep || H.how === "back" || H.how === "sling") continue;
+      if (only ? H.obj !== only : H.keep || H.how === "back" || H.how === "sling") continue;
       const fn = H.onDrop; off(H); const o = free(H); n++;
       if (fn && fn(o, v) === true) continue;
       loose(o, H.h, v, ch);
@@ -571,8 +573,15 @@
       try { const r = CBZ.debris.adopt(o, { whole: "all", kind: FALLS(h), snap: false, owner: "carried", solid: h.kg > 3, velocity: { x: vx, y: 0.3, z: vz }, angular: { x: vz * 0.8, y: 0.6, z: -vx * 0.8 } }); if (r && r.pieces > 0) { if (o.parent) o.parent.remove(o); return; } } catch (e) { /* it lies where he stood */ }
     }
     const y = CBZ.floorAt ? CBZ.floorAt(o.position.x, o.position.z, o.position.y) : null, g = ch && ch.group ? ch.group.position.y : 0; o.rotation.set(0, o.rotation.y, 0); o.position.y = Number.isFinite(y) && y > g - 2 ? y : g;
-    if (CBZ.disposeLater) CBZ.disposeLater(o, 90); else setTimeout(() => { if (o.parent) o.parent.remove(o); }, 90000);
+    carry.leave(o, 90);
   }
+  // it lies about for a while and is cleared away when nobody looks
+  carry.leave = function (o, s) {
+    setTimeout(function go() {
+      if (!o.parent || WHO.get(o)) return; const p = o.getWorldPosition(new V3()), U = CBZ.leave && CBZ.leave.unseen;
+      if (U && !U({ x: p.x, y: p.y, z: p.z })) setTimeout(go, 9000); else o.parent.remove(o);
+    }, s * 1000);
+  };
   carry.as = function (ch, obj, how, o) { return ch && ch._carry && ch._carry.some((H) => H.obj === obj) ? carry(ch, obj, Object.assign({ how }, o)) : null; };
   // it stands (or lies, as it is made to) somewhere in the world, on nobody
   carry.put = function (obj, root, x, y, z, yaw) {
@@ -716,7 +725,11 @@
       if (H.k >= 1 && dt < 1) { H.rx = damp(H.rx, rx, 16, dt); H.rz = damp(H.rz, rz, 9, dt); H.e = damp(H.e, eb, 12, dt); } else { H.rx = rx; H.rz = rz; H.e = eb; }
       const px = H.rx - back * 0.92; A.q.setFromEuler(_ae.set(px, 0, H.rz - tip * 0.9)); e = -H.e; pz = 0;
       // the fist turns at the wrist until the handle in it is as the thing hangs
-      A.h.copy(BASE[key]).premultiply(_hq.setFromAxisAngle(X, cl(H.th - (px - H.e + back), -0.6, 0.6)));
+      A.h.copy(BASE[key]); if (pull) A.h.premultiply(_hq.setFromAxisAngle(Y, -sg * 1.42)); A.h.premultiply(_hq.setFromAxisAngle(X, cl(H.th - (px - H.e + back), -0.6, 0.6)));
+      if (pull) {                                                         // (he stands: it stands too, his hand on its handle)
+        const U = H.up || (H.up = { A: null, q: new QT(), k: 0 }), k = speed < 0.15 ? 1 : 0; U.k = dt >= 1 ? k : damp(U.k, k, 5, dt); if (U.k < 0.004) U.k = 0;
+        if (k && !U.A) { const B = measure(ch); U.A = B && solveArm(B, sg, RAISE.pull(B, H.h, sg)); }
+      }
     }
     const g = H.k < 1 && H.glue ? H.glue[key] : null, go = g ? along(ch, H, key, g) : null;
     if (go) { part.quaternion.copy(go.q); low.rotation.set(go.e, 0, 0); part.position.z = go.pz; if (cap) { if (cap.userData.handPose !== go.pose) CBZ.charSetHandPose(ch, side, go.pose); cap.quaternion.copy(go.h); CBZ.charWristTwist(ch, side); } return; }
@@ -886,8 +899,9 @@
   // the viewmodel's own copy of it (the same geometry; the hands' late queue)
   const TWIN = new WeakMap(), SHOWN = new Set();
   const twin = (m) => { let t = TWIN.get(m); if (!t) { t = m.clone(); t.transparent = true; t.depthTest = true; t.depthWrite = m.opacity >= 1; TWIN.set(m, t); } return t; };
+  // (what is drawn elsewhere, instanced, has userData.forEyes: a function that makes one of it for his own eyes)
   function lens(H) {
-    const src = H.obj.userData.lens ? H.obj.userData.lens() : H.obj; if (!src) return null;
+    const f = H.obj.userData.forEyes, src = f ? f() : H.obj; if (!src) return null;
     const copy = (o) => { let c = null; if (o.isMesh && !o.isInstancedMesh) { c = new THREE.Mesh(o.geometry, Array.isArray(o.material) ? o.material.map(twin) : twin(o.material)); c.renderOrder = 1000; c.frustumCulled = false; } else if (o.isMesh || o.isLight || o.isCamera || o.isPoints || o.isLine || o.isSprite) return null; else c = new THREE.Group(); if (o !== src) { c.position.copy(o.position); c.quaternion.copy(o.quaternion); c.scale.copy(o.scale); c.visible = o.visible; parts.push([o, c]); } for (const k of o.children) { const n = copy(k); if (n) c.add(n); } return c; };
     const parts = [], g = copy(src); H.vmParts = parts; if (!g) return null; g.name = "carried"; SHOWN.add(H); return (H.vm = g);
   }

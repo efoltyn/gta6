@@ -1157,6 +1157,7 @@
   const _mv = new THREE.Vector3();
   function holdOf(bag, ch) {
     const g0 = bag.goods, back = ch && ch._carry && ch._carry.some((H) => H.kind === "sling" && H.obj !== bag.mesh);        // (one on his back already: this one by its handles)
+    if (g0 && CBZ.loads.model && !bag.mesh.userData.forEyes) bag.mesh.userData.forEyes = function () { return CBZ.loads.model(bag.goods); };
     if (g0) return { how: "arms", keep: true, hold: Object.assign({ kg: 13, how: "arms", box: [CR_W - 0.04, CR_H - 0.01, CR_D - 0.04] }, CBZ.loads.look && CBZ.loads.look(g0), g0.hold || null) };
     return { how: bag.style === "sack" ? "arms" : back || bag.worn === "hung" ? "hang" : "sling", keep: true, hold: { kg: Math.min(26, 2 + bag.amount / 1e5) }, wear: bag.style === "duffel" ? (how) => dress(bag, how === "sling" ? "slung" : "hung") : null };
   }

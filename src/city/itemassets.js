@@ -163,9 +163,11 @@
   function oc(g, mat, r, x, y, z) { return put(g, gOct(r), mat, x, y, z); }
   // A TUBE along a smooth path (a charger cable, a rope's tail, a wire). The
   // points are [x,y,z] triples; the key names the path so it is built once.
+  // (the same name on another size of the thing is another shape: the points are in the key)
+  const byPts = function (pts) { let s = ""; for (const p of pts) for (const v of p) s += "," + Math.round(v * 1e4); return s; };
   function gTube(key, pts, r, seg) {
     seg = sg(seg || 32, 8); const rs = sg(6, 4);
-    return G("u" + key + "," + r + "," + seg + "," + rs, function () {
+    return G("u" + key + "," + r + "," + seg + "," + rs + byPts(pts), function () {
       const v = pts.map(function (p) { return new THREE.Vector3(p[0], p[1], p[2]); });
       return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(v), seg, r, rs, false);
     });
@@ -184,7 +186,7 @@
   }
   function wb(g, mat, key, pts, w, t, across, out, seg) {
     seg = sg(seg || 18, 8);
-    return put(g, G("w" + key + "," + w + "," + seg, function () {
+    return put(g, G("w" + key + "," + w + "," + seg + byPts(pts), function () {
       const c = new THREE.CatmullRomCurve3(pts.map(function (p) { return new THREE.Vector3(p[0], p[1], p[2]); }));
       const pos = [], idx = [], P = new THREE.Vector3(), T = new THREE.Vector3(), B = new THREE.Vector3(), N = new THREE.Vector3(), O = out ? new THREE.Vector3(out[0], out[1], out[2]) : null;
       for (let i = 0; i <= seg; i++) {
@@ -203,7 +205,7 @@
   // A FLAT OUTLINE lying on XZ, base at y=0, extruded h up: [x, z] pairs. The
   // one shape a toothed blade or a SIM card's clipped corner needs.
   function gFlat(key, pts, h) {
-    return G("f" + key + "," + h, function () {
+    return G("f" + key + "," + h + byPts(pts), function () {
       const s = new THREE.Shape();
       s.moveTo(pts[0][0], -pts[0][1]);
       for (let i = 1; i < pts.length; i++) s.lineTo(pts[i][0], -pts[i][1]);
@@ -218,7 +220,7 @@
   // segment count is the caller's to keep honest (12-16 reads as round).
   function gLathe(key, pts, seg) {
     seg = sg(seg || 14, 6);
-    return G("l" + key + "," + (seg || 14), function () {
+    return G("l" + key + "," + (seg || 14) + byPts(pts), function () {
       return new THREE.LatheGeometry(pts.map(function (p) { return new THREE.Vector2(Math.max(0.0001, p[0]), p[1]); }), seg || 14);
     });
   }

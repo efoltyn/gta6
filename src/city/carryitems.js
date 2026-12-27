@@ -407,15 +407,16 @@
     hold(g, { kg: o.kg != null ? o.kg : Math.round(w * d * h * 150), how: Math.max(w, d) < 0.31 ? "under" : "arms", box: [d, h, w], edge: 0.004 });
   });
   /* A WOODEN CRATE of slats on four posts, no two boards quite alike, a gap at each end to put a hand in. opts { w (Z), d (X),
-     h, seed, fill: "apples" | "bottles" | "none", kg } */
+     h, seed, hex (painted), fill: "apples" | "bottles" | "lid" (nailed down) | "none", kg } */
   build("crate", function (g, C, name, row, o) {
-    o = o || {}; const w = o.w || 0.56, d = o.d || 0.40, h = o.h || 0.30, sd = o.seed || 1, rnd = (i) => { const q = Math.sin(i * 9.17 + sd * 51.7) * 9651.13; return q - Math.floor(q); }, WOOD = [0xb98f5a, 0xc59c66, 0xa97f4c, 0xb28652], nail = S(0x4c4740), t = 0.012; let k = 0;
+    o = o || {}; const w = o.w || 0.56, d = o.d || 0.40, h = o.h || 0.30, sd = o.seed || 1, rnd = (i) => { const q = Math.sin(i * 9.17 + sd * 51.7) * 9651.13; return q - Math.floor(q); }, WOOD = o.hex != null ? [o.hex, lt(o.hex, 0.05), dk(o.hex, 0.93), lt(o.hex, 0.025)] : [0xb98f5a, 0xc59c66, 0xa97f4c, 0xb28652], nail = S(0x4c4740), t = 0.012; let k = 0;
     const board = (a, b, c, x, y, z) => { const i = k++; bx(g, S(dk(WOOD[(i * 5 + sd) % 4], 0.90 + 0.14 * rnd(i))), a, b, c, x, y, z, (rnd(i + 40) - 0.5) * 0.010, 0, (rnd(i + 80) - 0.5) * 0.010); };
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) board(0.030, h - 0.006, 0.030, sx * (d / 2 - t - 0.015), h / 2, sz * (w / 2 - t - 0.015));
     const n = 3, sh = (h - 0.030) / n - 0.018;
     for (let i = 0; i < n; i++) { const y = 0.012 + sh / 2 + i * (h - 0.018 - sh) / (n - 1); for (const s of [-1, 1]) { board(t, sh, w - 0.002 * i, s * (d / 2 - t / 2), y, 0); board(d - 2 * t - 0.002, sh, t, 0, y - (i === n - 1 ? 0 : 0), s * (w / 2 - t / 2 - 0.001)); if (sg(12) >= 10) for (const q of [-1, 1]) for (const v of [-1, 1]) bx(g, nail, 0.002, 0.005, 0.005, s * (d / 2 + 0.0005), y + v * sh * 0.26, q * (w / 2 - 0.028)); } }
     for (let i = 0; i < 4; i++) board((d - 0.034) / 4 - 0.006, 0.010, w - 2 * t, -d / 2 + 0.017 + (d - 0.034) * (i + 0.5) / 4, 0.010, 0);
     if (o.fill === "bottles") { for (let i = 0; i < 5; i++) for (let j = 0; j < 3; j++) { const x = (j - 1) * 0.112, z = (i - 2) * 0.100; la(g, S((i + j) % 2 ? 0x2f4a2a : 0x4a3216), "cbottle", [[0.0001, 0.02], [0.034, 0.02], [0.034, 0.19], [0.015, 0.245], [0.014, 0.315], [0.0001, 0.315]], x, 0, z, 9); cy(g, S(0xb9a26a), 0.0155, 0.0155, 0.022, x, 0.312, z, 0, 0, 0, 8); } }
+    else if (o.fill === "lid") { for (let i = 0; i < 4; i++) board(d / 4 - 0.004, 0.012, w + 0.006, -d / 2 + d * (i + 0.5) / 4, h + 0.003, 0); for (const s of [-1, 1]) bx(g, S(0x3a3d3a), d + 0.006, 0.010, 0.026, 0, h + 0.012, s * w * 0.30); }
     else if (o.fill !== "none") { bx(g, S(0x4a3a26), d - 0.04, 0.01, w - 0.04, 0, h - 0.075, 0); for (let i = 0; i < 24; i++) { const a = i % 6, b = (i / 6) | 0, r = 0.036 + 0.006 * rnd(i); put(g, G("apple" + r.toFixed(3), () => new THREE.SphereGeometry(r, sg(7, 5), sg(5, 4))), S([0xb3352a, 0x9c2620, 0xc4472f, 0x8fa63c, 0xb82f28][(i * 7 + sd) % 5]), (b - 1.5) * 0.088 + (rnd(i + 9) - 0.5) * 0.02, h - 0.040 + rnd(i + 5) * 0.022, (a - 2.5) * 0.084 + (rnd(i + 3) - 0.5) * 0.02); } }
     hold(g, { kg: o.kg != null ? o.kg : 13, how: "arms", box: [d, h, w], edge: 0 });
   });
