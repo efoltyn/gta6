@@ -9,13 +9,18 @@
                              for a strip through one stride
                    street    a pavement 4.4 m wide, `n` people both ways, some
                              in twos (n=26, seed=)
+                   hill      up, down and across a slope (deg=18), sink= cm it gives (snow, sand)
                    bump      YOU walk or run (run=1) into one (who=one), a pair
                              (pair), somebody walking at you (oncoming), a
                              standing crowd (crowd), a man's back (back)
                    meet      two people walk at each other, `off` m off line
                    gostop    three people start, walk, stop, turn about
+                   passage   two people meet between two walls `wide` m apart (1.3)
+                   door      `n` people (14) come out of one door and go their ways
                    stairs    up a flight and down the other side, and a ramp
                    stand     ten people stand about
+                   yard      what men with nothing to do do with their bodies: knee
+                             bends, boxing the air, stretching (entities/npclife.js)
                    gesture   one of each thing entities/jostle.js does to a body
                              (say=1 sorry, 2 what, 3 hand to the shoulder: all nine)
                    rows      `n` people of the instanced crowd (entities/crowdgpu.js)
@@ -30,8 +35,8 @@ CBZ.lab.kit("walkers", {
   files: ["src/entities/character.js", "src/entities/gait.js", "src/entities/moves.js", "src/entities/moves_posture.js", "src/entities/poses.js",
     "src/systems/fphands.js", "src/entities/heritage.js", "src/entities/footwear.js", "src/entities/headwear.js", "src/city/clothes.js", "src/city/outfits.js",
     "src/systems/humancontact.js", "src/systems/verbs.js", "src/systems/verbs_strike.js", "src/entities/meleeposes.js", "src/systems/bodyfall.js",
-    "src/systems/bodymove.js", "src/systems/reactions.js", "src/systems/facial.js", "src/systems/voice.js", "src/entities/crowdgpu.js"],
-  symbols: ["crowdGPU", "human", "animChar", "moves", "humanContact", "jostle", "faceMood", "verbs", "cityOutfitCatalog", "cityApplyClothes", "makeGrid"],
+    "src/systems/bodymove.js", "src/systems/reactions.js", "src/systems/facial.js", "src/systems/voice.js", "src/entities/crowdgpu.js", "src/entities/npclife.js"],
+  symbols: ["crowdGPU", "human", "carry", "itemAssetBaked", "carryItems", "animChar", "moves", "humanContact", "jostle", "npcLife", "faceMood", "verbs", "cityOutfitCatalog", "cityApplyClothes", "makeGrid"],
   params: { scene: "parade", n: 26, seed: 1 },
   duration: 6,
   setup: function (W, P) {
@@ -70,7 +75,7 @@ CBZ.lab.kit("walkers", {
       if (shoes && CBZ.footwear) CBZ.footwear.restyle(ch, { footwear: shoes }, { shoes: 0x17151a });
       if (CBZ.walkStyle) CBZ.walkStyle.know(ch, { age: age, tough: trait === "tough" ? 0.9 : 0, tired: trait === "tired" ? 1 : 0, drunk: trait === "drunk" ? 1 : 0, soldier: f[3] === "soldier" ? 1 : 0, style: P.style || (WALK[trait] ? trait : null), seed: +P.seed * 31 + i });
       if (trait === "phone" && CBZ.setCharPose) CBZ.setCharPose(ch, "phoneWalk");
-      if (trait === "case") CBZ.carry(ch, CBZ.carry.model("briefcase"), { side: "l", now: true });
+      if (trait === "case" && CBZ.carry) CBZ.carry(ch, CBZ.carry.model("briefcase"), { side: "l", now: true });
       return ch;
     }
     let seq = 0;
@@ -98,7 +103,7 @@ CBZ.lab.kit("walkers", {
         for (let k = 0; k < all.length; k++) { const o = all[k]; if (o === a || o.dead) continue; const x = o.pos.x - p.x, z = o.pos.z - p.z; if (x * x + z * z < 64) nbr.push(o); }
         if (youIn && a.minds !== false) { const x = CBZ.player.pos.x - p.x, z = CBZ.player.pos.z - p.z; if (x * x + z * z < 64) nbr.push(CBZ.player); }
         nbr.sort(function (u, v) { return Math.hypot(u.pos.x - p.x, u.pos.z - p.z) - Math.hypot(v.pos.x - p.x, v.pos.z - p.z); });
-        if (nbr.length > 8) nbr.length = 8;
+        if (nbr.length > 12) nbr.length = 12;
         mo.nbrN = a.want > 0 ? nbr.length : 0; mo.speed = a.want; mo.leg = !!a.leg;
         mo.face = a.want > 0 ? null : a.face != null ? a.face : null;
         const m = M.motor(a);
@@ -121,6 +126,11 @@ CBZ.lab.kit("walkers", {
       W.touchMs = (W.touchMs || 0) + performance.now() - t0; W.touchN = (W.touchN || 0) + 1;
     });
     const go = function (a, x, z, v) { a.target.set(x, 0, z); a.want = v; };
+    const wall = function (x0, x1, z0, z1, top, color, from) {
+      const y0 = from || 0, m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, top - y0, z1 - z0), new THREE.MeshLambertMaterial({ color: color }));
+      m.position.set((x0 + x1) / 2, (top + y0) / 2, (z0 + z1) / 2); m.castShadow = m.receiveShadow = true; W.scene.add(m);
+      CBZ.colliders.push({ minX: x0, maxX: x1, minZ: z0, maxZ: z1, y0: y0, y1: top, ref: m }); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+    };
 
     /* ---- the scenes ------------------------------------------------------- */
     const rig = CBZ.playerChar && CBZ.playerChar.group;
@@ -131,6 +141,8 @@ CBZ.lab.kit("walkers", {
       const i = +P.who || 0, a = person(cast[i % cast.length], 0, 0, YAW, { leg: true }); go(a, 1000, 0, pace(i));
     } else if (S === "stand") {
       cast.forEach(function (c, i) { const a = person(c, (i - (cast.length - 1) / 2) * 1.1, 0, (i % 3 - 1) * 0.4); a.group.position.z = (i % 2) * 0.5; });
+    } else if (S === "yard") {
+      [0, 1, 2, 5, 14, 3].forEach(function (seed, i) { person(cast[[0, 4, 3, 6, 8, 2][i] % cast.length], (i - 2.5) * 1.5, 0, 0.25, { plan: function (a, dt) { CBZ.npcLife.work(a, seed, dt); } }); });
     } else if (S === "street") {
       const n = +P.n || 26, half = 2.2, len = 26;
       for (let i = 0; i < n; i++) {
@@ -142,6 +154,22 @@ CBZ.lab.kit("walkers", {
     } else if (S === "meet") {
       const a = person(cast[+P.a || 0], -7, 0, YAW, { leg: true }), b = person(cast[+P.b || 4], 7, +P.off || 0.1, -YAW, { leg: true });
       go(a, 40, 0, pace(0)); go(b, -40, +P.off || 0.1, pace(4));
+    } else if (S === "passage") {
+      const half = (+P.wide || 1.3) / 2; for (const k of [-1, 1]) wall(-4.5, 4.5, k > 0 ? half : -half - 0.25, k > 0 ? half + 0.25 : -half, 2.5, 0xa79a86);
+      const a = person(cast[+P.a || 0], -6.6, 0.04, YAW, { leg: true }), b = person(cast[P.b != null ? +P.b : 4], 6.4, -0.04, -YAW, { leg: true, phase: 1.3 });
+      go(a, 40, 0, pace(0)); go(b, -40, 0, pace(4));
+    } else if (S === "door") {
+      const n = +P.n || 14, gap = 0.62;
+      wall(-0.12, 0.12, -7, -gap, 3, 0x9c8570); wall(-0.12, 0.12, gap, 7, 3, 0x9c8570); wall(-0.12, 0.12, -gap, gap, 3, 0x9c8570, 2.15);
+      for (let i = 0; i < n; i++) {
+        const r = 1.1 + 0.62 * Math.floor(i / 3), w = ((i % 3) - 1) * 0.8 + (rnd() - 0.5) * 0.2, to = [[3.2, -14], [14, -2.5], [3.0, 14], [14, 2.5], [4.2, 14]][i % 5], v = pace((rnd() * 10) | 0);
+        const a = person(cast[(i * 3 + 1) % cast.length], -r - rnd() * 0.15, w, YAW, { phase: rnd() * 6.28, leg: true });
+        a.plan = function (b) {
+          if (W.t() < 0.4 + i * 0.05) return;
+          if (b.pos.x < -0.42 && Math.abs(b.pos.z) > 0.28) go(b, -0.4, Math.max(-0.12, Math.min(0.12, b.pos.z)), v);     // (to the opening first, then through it)
+          else if (b.pos.x < 0.45) go(b, 1.1, Math.max(-0.2, Math.min(0.2, b.pos.z)), v); else go(b, to[0], to[1], v);
+        };
+      }
     } else if (S === "gostop") {
       [0, 1, 4].forEach(function (k, j) {
         const a = person(cast[k % cast.length], -3, (j - 1) * 1.6, YAW, { phase: j }), v = pace(k);
@@ -155,7 +183,17 @@ CBZ.lab.kit("walkers", {
       step(n * tread, n * tread + 1.6, n * rise);
       for (let i = 0; i < n; i++) step(n * tread + 1.6 + i * tread, n * tread + 1.6 + (i + 1) * tread, (n - i) * rise);
       if (CBZ.markPlatformsDirty) CBZ.markPlatformsDirty();
-      cast.slice(0, 4).forEach(function (c, i) { const a = person(c, -1.6 - i * 0.2, (i - 1.5) * 1.3, YAW, { leg: true }); go(a, 60, a.pos.z, pace(i)); });
+      (P.who != null ? [cast[+P.who % cast.length]] : cast.slice(0, 4)).forEach(function (c, i, L) { const a = person(c, -1.6 - i * 0.2, L.length > 1 ? (i - 1.5) * 1.3 : 0, YAW, { leg: true }); go(a, 60, a.pos.z, pace(P.who != null ? +P.who : i)); });
+    } else if (S === "hill") {
+      // one up, one down, a third across the run of it; sink: cm the ground gives (snow, sand)
+      const k = Math.tan((+P.deg || 18) * Math.PI / 180), sink = (+P.sink || 0) / 100, at = function (x) { return Math.max(0, (x + 9) * k); };
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(26 * Math.hypot(1, k), 14), new THREE.MeshLambertMaterial({ color: sink > 0.07 ? 0xe9eef4 : sink ? 0xc9ab74 : 0x7d8a5a }));
+      m.geometry.rotateX(-Math.PI / 2); m.rotation.z = Math.atan(k); m.position.set(4, 13 * k, 0); m.receiveShadow = true; W.scene.add(m);
+      CBZ.groundAt = CBZ.walkGroundAt = at;
+      if (sink) { CBZ.game.mode = "city"; CBZ.ground = Object.assign(CBZ.ground || {}, { sink: function () { return sink; } }); }
+      const up = person(cast[+P.a || 0], -3, 0.7, YAW, { leg: true }), down = person(cast[P.b != null ? +P.b : 4], 6, -0.9, -YAW, { leg: true }), side = person(cast[6], 1, 4, Math.PI, { leg: true });
+      for (const a of [up, down, side]) a.pos.y = at(a.pos.x);
+      go(up, 60, 0.7, +P.speed || 1.0); go(down, -60, -0.9, +P.speed || 1.1); go(side, 1, -40, +P.speed || 1.0);
     } else if (S === "gesture") {
       // one of each: braced, thrown back / on / aside, sorry, what was that, a hand to the shoulder, giving way, an arm drawn in
       const J = CBZ.jostle, who = [0, 1, 6, 5, 2, 4, 3, 0, 1], from = { pos: new THREE.Vector3(0, 0, 60) };

@@ -7,7 +7,7 @@
    forward grip nothing like the real launcher.
 
    THIS IS THE REAL ANATOMY, authored at the gun kit's scale (S = 2 model
-   units per real metre, sidearm.js GUN_K, so the one firing hand fits it):
+   units per real metre):
      · a slim steel tube, 40 mm bore, 950 mm long muzzle to venturi lip;
      · two varnished wooden heat shields around the middle, the front one
        ahead of the trigger group (the support hand lives on it) and the

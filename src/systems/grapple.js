@@ -80,11 +80,13 @@
       flashCol: -1,                           // resting diffuse hex (V2 blood-dark tint)
     });
   }
+  // thrown, down or in somebody's hands at this moment (the record itself stays with whoever was once touched)
+  function floored(a) { const p = a && owner(a)._phys; return !!(p && (p.air || p.down > 0 || p.heldBy)); }
   function busy(a) {
     if (!a) return false;
     const o = owner(a);
     const p = o && o._phys;
-    if (p && (p.air || p.down > 0 || p.heldBy)) return true;
+    if (floored(a)) return true;
     if (a.isPlayer) {
       if (o && (o.ko || 0) > 0) return true;
       const pc = CBZ.playerChar;
@@ -1023,7 +1025,7 @@
     hit,
     fling(a, o) { hit(a, { fromX: o.fromX, fromZ: o.fromZ, dir: o.dir, force: o.force || 6, fling: o.up || 6 }); },
     knockdown(a, o) { hit(a, { fromX: o.fromX, fromZ: o.fromZ, dir: o.dir, force: o.force || 4, knockdown: o.t || 1.3, forceDown: !!(o && o.forceDown), fall: o.fall }); },
-    busy, step, phys, flash: flashHead,
+    busy, floored, step, phys, flash: flashHead,
   };
   CBZ.grapple = {
     grab, release, punch, push,
