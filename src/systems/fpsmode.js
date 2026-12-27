@@ -3614,9 +3614,11 @@
         }
       }
       const gp = a.group.position, gy = gp.y || 0;
+      // (a._hitH: a gun-game bot ducked or sliding: his head is where he put it)
+      const HY = HEAD_Y * (a._hitH || 1), TY = TORSO_Y * (a._hitH || 1);
       // ASSISTED-radius pre-pass (superset of the bare spheres — see above)
-      let hd = sphereEntry(origin, dir, gp.x, gy + HEAD_Y, gp.z, hrA, maxT);
-      let td = sphereEntry(origin, dir, gp.x, gy + TORSO_Y, gp.z, brA, maxT);
+      let hd = sphereEntry(origin, dir, gp.x, gy + HY, gp.z, hrA, maxT);
+      let td = sphereEntry(origin, dir, gp.x, gy + TY, gp.z, brA, maxT);
       let ld = sphereEntry(origin, dir, gp.x, gy + LEG_Y, gp.z, brA * 0.82, maxT);
       if (!((hd >= 0 && hd < _ahBestDist) || (td >= 0 && td < _ahBestDist) || (ld >= 0 && ld < _ahBestDist))) continue;
       if (childUnaided(a)) {
