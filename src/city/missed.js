@@ -97,7 +97,8 @@
   // his picture: what city/mugshot.js needs to take it again when he is long gone
   function likeness(p) {
     const ch = p.char, hm = ch && ch.skinSlots && ch.skinSlots.hair && ch.skinSlots.hair[0], o = CBZ.cityOutfitOf ? safe(function () { return CBZ.cityOutfitOf(p); }, null) : null, hex = hm && hm.material && hm.material.color && hm.material.color.getHex ? hm.material.color.getHex() : undefined;
-    return { skin: ch && ch.skinTone != null ? ch.skinTone : undefined, hair: hex, hairStyle: (hm && hm.userData && hm.userData.hairStyle) || undefined, build: p.gender === "f" ? "f" : "m", outfit: o && o.colors ? safe(function () { return JSON.parse(JSON.stringify({ id: o.id, name: o.name, colors: o.colors })); }, null) : null };
+    const L = ch && ch.look, own = L ? { heritage: L.heritage, face: L.face, eye: L.eye, beard: L.beard, bodySeed: L.bodySeed, physique: L.physique, stature: L.stature, faceId: ch.faceRest ? ch.faceRest.id : undefined } : undefined;      // (his own face, not that of anybody with his skin)
+    return { own: own, age: p.ageYears, skin: ch && ch.skinTone != null ? ch.skinTone : undefined, hair: hex, hairStyle: (hm && hm.userData && hm.userData.hairStyle) || undefined, build: p.gender === "f" ? "f" : "m", outfit: o && o.colors ? safe(function () { return JSON.parse(JSON.stringify({ id: o.id, name: o.name, colors: o.colors })); }, null) : null };
   }
   const photo = function (c, w, h) { return CBZ.cityMugshotCanvas && c.pic ? safe(function () { const s = Object.assign({}, c.pic); if (!s.outfit) delete s.outfit; return CBZ.cityMugshotCanvas(s, { w: w || 168, h: h || 224 }); }, null) : null; };
   // head and shoulders out of the booth's head-to-knee picture
@@ -141,20 +142,17 @@
 
   /* ---- one of them, out there */
   function stand(p, q) { if (CBZ.cityErrand) CBZ.cityErrand.stand(p); if (q && CBZ.cityPedFaceTo) safe(function () { CBZ.cityPedFaceTo(p, q.x, q.z, 1); }, 0); }
-  // she holds it out to whoever she asks: the print stands before her at the height of the chest, her right hand under it
+  // she holds it out to whoever she asks, before her at the height of the chest; between two of them it is down at her side
   function hold(p, on) {
-    const ch = p && p.char, F = p && p._photo; if (!ch || !F || !ch.group || !!p._photoUp === !!on) return; p._photoUp = !!on;
-    if (F.parent) F.parent.remove(F);
-    if (on) { CBZ.handCarry(ch, null); const s = 1 / (ch.group.matrixWorld && ch.group.matrixWorld.getMaxScaleOnAxis ? ch.group.matrixWorld.getMaxScaleOnAxis() || 1 : 1); ch.group.add(F); F.scale.setScalar(s); F.position.set(-0.1 * s, 1.3 * s, 0.46 * s); F.rotation.set(-0.12, 0, 0.05); F._up.rotation.y = -Math.PI / 2; F._up.position.set(0, 0.1, 0); ch._shown = F; ch._shownK = 0; ch.pose = "showPicture"; if (CBZ.charPoses && !CBZ.charPoses.showPicture) CBZ.charPoses.showPicture = showing; }
-    else { ch._shown = null; if (ch.pose === "showPicture") ch.pose = null; F.scale.setScalar(1); F.position.set(0, 0, 0); F.rotation.set(0, 0, 0); F._up.rotation.y = 0; F._up.position.set(0, 0, 0); CBZ.handCarry(ch, F, "r"); }
+    const ch = p && p.char, F = p && p._photo, C = CBZ.carry; if (!ch || !F || !C || !!p._photoUp === !!on) return; p._photoUp = !!on; C(ch, F, { how: on ? "show" : "hand", side: "r", keep: true });
   }
-  const AT = THREE && THREE.Vector3 ? new THREE.Vector3() : null;
-  function showing(ch, dt) { const F = ch._shown; if (!F || !AT || !CBZ.charArmTo) return; ch._shownK = Math.min(1, (ch._shownK || 0) + (dt || 0) * 3); F.updateWorldMatrix(true, false); F.localToWorld(AT.set(-0.015, -0.085, -0.012)); CBZ.charArmTo(ch, AT, "r", ch._shownK); }
   function picture(p, c) {
-    if (!THREE || !CBZ.handCarry || !p.char) return; const ink = function (h) { return CBZ.cmat ? CBZ.cmat(h) : new THREE.MeshLambertMaterial({ color: h }); };
-    safe(function () { const F = new THREE.Group(), U = new THREE.Group(), a = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.2, 0.15), ink(0xf6f3ea)); a.position.y = -0.1; U.add(a); F.add(U); F._up = U; p._photo = F; p._photoUp = false;
-      const cv = typeof document !== "undefined" ? document.createElement("canvas") : null, cx = cv && cv.getContext ? (cv.width = 135, cv.height = 180, cv.getContext("2d")) : null; if (cx && face(c, cx, 0, 0, 135, 180) && THREE.CanvasTexture) for (const s of [-1, 1]) { const t = new THREE.CanvasTexture(cv); if (THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace; const f = new THREE.Mesh(new THREE.PlaneGeometry(0.135, 0.18), new THREE.MeshLambertMaterial({ map: t })); f.position.set(s * 0.003, -0.1, 0); f.rotation.y = s * Math.PI / 2; U.add(f); }
-       CBZ.handCarry(p.char, F, "r"); }, 0);
+    if (!THREE || !CBZ.carry || !p.char) return;
+    safe(function () {
+      const F = CBZ.carry.model("photo"), cv = typeof document !== "undefined" ? document.createElement("canvas") : null, cx = cv && cv.getContext ? (cv.width = 135, cv.height = 180, cv.getContext("2d")) : null; if (!F) return; p._photo = F; p._photoUp = false;
+      if (cx && face(c, cx, 0, 0, 135, 180) && THREE.CanvasTexture) { const t = new THREE.CanvasTexture(cv); if (THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace; const f = new THREE.Mesh(new THREE.PlaneGeometry(0.134, 0.176), new THREE.MeshLambertMaterial({ map: t })); f.position.set(0, 0.0016, -0.004); f.rotation.x = -Math.PI / 2; F.add(f); }
+      CBZ.carry(p.char, F, { how: "hand", side: "r", keep: true });
+    }, 0);
   }
   // where she comes from: a door not far off that you are not looking at
   // (nobody begins his way where a car is about to be)

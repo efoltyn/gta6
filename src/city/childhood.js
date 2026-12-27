@@ -293,12 +293,15 @@
     const torso = readHex(ss.torso);
     const arms = readHex(ss.arms);
     const armsLo = readHex(ss.armsLower);
+    // (who he is, entities/character.js look: his people, his face, his hair and his build. He grew up into somebody else)
+    const L = ch && ch.look || {};
     return {
+      heritage: L.heritage, face: L.face, eye: L.eye, bodySeed: L.bodySeed, physique: L.physique, hairStyle: L.hairStyle,
       legs: readHex(ss.legs) != null ? readHex(ss.legs) : 0x363b46,
       torso: torso != null ? torso : (ped.outfit != null ? ped.outfit : 0x8a939c),
       collar: readHex(ss.collar) != null ? readHex(ss.collar) : (torso != null ? torso : 0x8a939c),
       arms: arms != null ? arms : (torso != null ? torso : 0x8a939c),
-      skin: (ch && ch.skinTone != null) ? ch.skinTone : (ped.skin != null ? ped.skin : 0xcf9a72),
+      skin: (ch && ch.skinTone != null) ? ch.skinTone : (ped.skin != null ? ped.skin : 0xc99b80),
       hair: readHex(ss.hair) != null ? readHex(ss.hair) : 0x241a12,
       shoes: readHex(ss.shoes) != null ? readHex(ss.shoes) : 0x2b2b2b,
       cap: readHex(ss.cap),

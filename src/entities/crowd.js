@@ -137,7 +137,7 @@
   // character rigs (1,680+ meshes) at prison init.
   function makeFaceEntry(pi) {
     const fem = false;   // a men's prison (ambientstate.js S.fem is 0 for every inmate)
-    const rig = CBZ.makeCharacter({ legs: 0xff7a1a, torso: 0xff7a1a, collar: 0xff9747, arms: 0xff7a1a, skin: 0xd8a177, hair: 0x2a2018, stripes: 0xc85c00, shoes: 0x2b2b2b, build: fem ? "f" : "m", longHair: fem && Math.random() < 0.6 });
+    const rig = CBZ.makeCharacter({ legs: 0xff7a1a, torso: 0xff7a1a, collar: 0xff9747, arms: 0xff7a1a, skin: 0xd0a389, hair: 0x2a2018, stripes: 0xc85c00, shoes: 0x2b2b2b, build: fem ? "f" : "m", longHair: fem && Math.random() < 0.6 });
     rig.group.position.y = FAR_AWAY;
     rig.group.visible = false;
     root.add(rig.group);                                 // under the crowd root → hides with it off-escape
@@ -156,7 +156,7 @@
     return entry;
   }
 
-  function setRigSkin(rig, skin, hair) {
+  function setRigSkin(rig, skin, hair, seed) {
     // CBZ.paintMesh: the shared material in that colour, never a write into a
     // shared one (hair is a cmat: an in-place setHex would recolour every
     // head of hair in the game that shared it)
@@ -164,6 +164,7 @@
     if (CBZ.charSetSkin) CBZ.charSetSkin(rig, skin);
     else { rig.skinTone = skin; CBZ.paintMesh(rig.head, skin); (rig.skinSlots.hands || []).forEach(function (m) { CBZ.paintMesh(m, skin); }); }
     (rig.skinSlots.hair || []).forEach(function (m) { CBZ.paintMesh(m, hair); });
+    if (CBZ.human && CBZ.human.faceAs) CBZ.human.faceAs(rig, { skin: skin, hair: hair, bodySeed: (seed | 0) * 40503 });
   }
   function assignRig(e, id) {
     const a = e.actor, rig = e.rig;
@@ -180,7 +181,7 @@
     a.aiState = "wander"; a.foe = null;
     a.loadout = { cigs: S.cigs[id], items: S.item[id] ? [S.itemName(id)] : [] };
     if (CBZ.econ && CBZ.econ.pickOffer && !a.data.offer) a.data.offer = CBZ.econ.pickOffer("goods");
-    setRigSkin(rig, S.skin[id], S.hair[id]);
+    setRigSkin(rig, S.skin[id], S.hair[id], id + 1);
     wearValuable(a, rig, S.item[id]);
     rig.group.rotation.set(0, S.heading[id], 0);
     rig.group.position.set(S.posX[id], 0, S.posZ[id]);

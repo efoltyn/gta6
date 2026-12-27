@@ -878,7 +878,7 @@
   function handMats() {
     if (!HAND_MATS.skin) {
       ["skin", "fore", "upper"].forEach(function (k) {
-        const m = new THREE.MeshLambertMaterial({ color: 0xd6a57e });
+        const m = new THREE.MeshLambertMaterial({ color: 0xd2a68c });
         m._cockpitShared = true;              // one set for every cockpit: never disposed
         HAND_MATS[k] = m;
       });
@@ -887,7 +887,7 @@
   }
   function dressHands(rec) {
     const FPH = CBZ.fpHands, M = handMats();
-    const d = FPH.dressOf(CBZ.playerChar, { skin: 0xd6a57e, sleeve: 0x46503c });
+    const d = FPH.dressOf(CBZ.playerChar, { skin: 0xd2a68c, sleeve: 0x46503c });
     const want = [d.hand, d.fore, d.upper];
     ["skin", "fore", "upper"].forEach(function (k, i) {
       if (M.hex[i] !== want[i]) { M.hex[i] = want[i]; M[k].color.setHex(want[i]); }

@@ -1443,12 +1443,14 @@ function puppetSync(m, dt) {
   m.routed = C.life[r] === 2;
   m.hp = C.hp[r];
   m.mag = C.mag[r]; m.reloadT = C.reloadT[r];
+  // the rattle on him, 0..1: at 1 his head stays down (the core's supp; its men's pinAt is 0.55 to 2.2)
+  m.supK = Math.max(0, Math.min(1, C.supp[r] / 1.3 - 0.15));
   // what he is fighting from: the rig ducks behind it, comes up over it, leans round it (ai/squad.js soldierRig)
   const k = m.downed || over ? 0 : C.cvk[r];
   m.inCover = !!k && mv !== MV.rush && mv !== MV.run;
   if (m.inCover) {
     const P = m.post || (m.post = {});
-    P.low = k === 1; P.x = C.cvx[r]; P.z = C.cvz[r]; P.px = k === 2 ? C.cpx[r] : null; P.pz = C.cpz[r];
+    P.low = k === 1; P.h = k === 1 && C.cvl[r] > 0 ? C.cvl[r] : undefined; P.x = C.cvx[r]; P.z = C.cvz[r]; P.px = k === 2 ? C.cpx[r] : null; P.pz = C.cpz[r];
   }
   m.up = !k || C.up[r] === 1;
   m.blind = !!k && !m.up && simT - C.flashT[r] < 0.8;

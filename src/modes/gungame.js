@@ -428,8 +428,6 @@
   // Real people dressed for a fight: work jackets, fatigues, hoodies, denim and
   // cargo in muted colours, some in a plate carrier and a helmet. (The old
   // roster wore fourteen candy colours and read as a toy box.)
-  const SKIN = [0xf0c39a, 0xe8b58c, 0xc08a5a, 0x8a5a3a, 0x6b4a32, 0xd8a177, 0xf2cbb0, 0x9c6b47];
-  const HAIR = [0x2a2018, 0x4a3526, 0x121315, 0x6d655c, 0x7a4a2e, 0x1c1c1c, 0x3b2a1d];
   const TOPS = [0x4b5320, 0x6b5b3e, 0x2f3236, 0x1f2a3a, 0x7d6f52, 0x55595e, 0x5a2a2a, 0x2b3b36, 0x3d3a34, 0x6e7069, 0x28303f, 0x4a4436];
   const LEGS = [0x2e3b52, 0x1e1f22, 0x5f5543, 0x3f4a2a, 0x46494e, 0x33302b, 0x243049];
   const FIRST = ["Liam", "Mia", "Noah", "Ava", "Kai", "Zoe", "Leo", "Ivy", "Max", "Ada",
@@ -719,16 +717,12 @@
   gg.playerTarget = PLAYER_TGT;
 
   function makeBot(x, z, taken, idx) {
-    const top = pick(TOPS), skin = pick(SKIN);
-    const lookOpts = {
-      legs: pick(LEGS), torso: top, collar: top, arms: top,
-      skin: skin, hair: pick(HAIR), shoes: rand() < 0.5 ? 0x1f1d1b : 0x3a3129,
-      beard: rand() < 0.3 ? pick(["stubble", "full", "goatee"]) : undefined,
-    };
+    // (whose name he has says whose child he is, and whether it is a woman)
+    const top = pick(TOPS), name = pickName(taken), who = CBZ.somebody("gungame|" + name + "|" + idx, { name: name, fem: CBZ.nameIsHers(name), age: [20, 46] }), skin = who.skin;
+    const lookOpts = Object.assign({ legs: pick(LEGS), torso: top, collar: top, arms: top, shoes: rand() < 0.5 ? 0x1f1d1b : 0x3a3129 }, who);
     const ch = CBZ.makeCharacter(lookOpts);
     ch.group.position.set(x, mapFloor(x, z), z);
     ch.group.rotation.y = rand() * 6.28;
-    const name = pickName(taken);
     const b = {
       kind: "gungame", _ggBot: true, isPlayer: false,
       char: ch, group: ch.group, pos: ch.group.position,

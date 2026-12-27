@@ -51,7 +51,7 @@
    PUBLIC
   CBZ.crowdGPU = {
      ok(), bake(), clip(id) -> {id, index, n, period, radPerM, phase0},
-     look({build, skin, shirt, pants, hair, shoes, sleeve}) -> look id,
+     look({build, skin, shirt, pants, hair, shoes, sleeve, hairStyle, heritage}) -> look id,
      layer({name, cap, parent, maxDraw, near, mid, kit}) -> L: L.begin(); L.add(x,y,z,yaw,look,clip,
        phase,rate); L.commit(); L.clear(); L.dispose(),
      dressRig(ch, look), rigOpts(look), now(), audit(), layout() }
@@ -152,7 +152,7 @@
     { id: "coverHead", gait: false, pose: "coverHead", period: 4.0, n: 8 },
     // A SOLDIER IN A FIGHT IS NOT STANDING (NPC War's infantry core: every row
     // has a posture). Kneeling on the mark, and flat on it behind the rifle.
-    { id: "rifleKneel", gait: false, period: 4.0, n: 6, soldier: { carry: "high", stance: "crouch" } },
+    { id: "rifleKneel", gait: false, period: 4.0, n: 6, soldier: { carry: "high", stance: "crouch", arms: true } },
     { id: "rifleProne", gait: false, period: 4.0, n: 6, soldier: { carry: "low", stance: "prone" } },
     // THE VELVET CLUB (city/club.js): two 128 BPM dance loops (2 beats = 0.9375 s
     // so left/right sway wraps cleanly across the loop boundary).
@@ -174,13 +174,23 @@
     { id: "coughWalk", gait: true, speed: 1.9, overlay: "pubCough", n: 20 },
     { id: "dragWalk", gait: true, speed: 0.9, overlay: "pubDrag", n: 20 },
     { id: "duckRun", gait: true, speed: 3.4, overlay: "pubDuck", n: 20 },
+    // NO TWO WALK ALIKE: `walk` is the easy one, these the others (entities/gait.js walkStyle), [the man's, the woman's],
+    // each at its own pace. Whose is whose: walkOf
+    { id: "walk2", gait: true, like: ["brisk", "brisk"], n: 24 },
+    { id: "walk3", gait: true, like: ["loose", "heels"], n: 24 },
+    { id: "walk4", gait: true, like: ["tough", "prim"], n: 24 },
+    { id: "walk5", gait: true, like: ["heavy", "heavy"], n: 24 },
+    { id: "walk6", gait: true, like: ["tired", "tired"], n: 24 },
+    { id: "walk7", gait: true, like: ["old", "old"], n: 24 },
+    // his eyes on the phone in his hand, and slower for it
+    { id: "readWalk", gait: true, speed: 1.05, overlay: "readWalk", like: ["amble", "amble"], n: 24 },
   ];
   const CLIP_IX = Object.create(null);
   let ROWS = 0;
   for (let i = 0; i < CLIPS.length; i++) {
     const c = CLIPS[i];
     c.index = i; c.row0 = ROWS; ROWS += c.n;
-    c.radPerM = 0; c.phase0 = 0;
+    c.radPerM = 0; c.phase0 = 0; c.rpm = [0, 0];
     CLIP_IX[c.id] = c;
   }
   /* A GAME'S OWN CLIP. addClip({ id, n, period, once, pose(ch, t) }):
@@ -196,17 +206,25 @@
     if (BAKE || GPU.ok) return false;
     const n = Math.max(2, o.n | 0);
     if ((ROWS + n) * BODIES.length > 4096 || CLIPS.length > 254) return false;
-    const c = { id: o.id, gait: false, n: n, period: o.period > 0 ? +o.period : 1, once: !!o.once, make: o.pose, index: CLIPS.length, row0: ROWS, radPerM: 0, phase0: 0 };
+    const c = { id: o.id, gait: false, n: n, period: o.period > 0 ? +o.period : 1, once: !!o.once, make: o.pose, index: CLIPS.length, row0: ROWS, radPerM: 0, phase0: 0, rpm: [0, 0] };
     ROWS += n; CLIPS.push(c); CLIP_IX[c.id] = c;
     return true;
   }
+  /* THEIR HAIR. A cut is an outline from here, and six of them a body cover every cut there is (character.js HAIR_STYLES, `far`:
+     which one it is on the man's body and on the woman's). All six lie on the one skull of the baked body and the card shows the
+     one its owner wears; the last body draws the like ones as one. The first is what is worn under a hat, and by whoever says nothing. */
   const BODIES = [
-    { build: "m", hairStyle: "short", longHair: false },
-    { build: "f", hairStyle: "long", longHair: true },
+    { build: "m", hairStyle: "short", longHair: false, cuts: ["short", "buzz", "curly", "afro", "balding", "long"], tiny: [0, 0, 2, 2, 4, 5] },
+    { build: "f", hairStyle: "long", longHair: true, cuts: ["long", "bun", "bob", "pixie", "afro", "curls"], tiny: [0, 1, 2, 1, 4, 0] },
   ];
+  const HAIR = 128;                                   // (a part's class: HAIR + a bit for each cut it stands for, and 64 if no helmet goes over it)
+  function outline(style, body) {
+    const I = style && CBZ.human && CBZ.human.hairInfo ? CBZ.human.hairInfo(style) : null, far = I && I.far ? I.far.split(" ")[body] : style;
+    return CBZ.stickLook ? 0 : Math.max(0, BODIES[body].cuts.indexOf(far));
+  }
   const SEAT = { cushion: 0.45, floorBelow: 0.45 };   // the seated clips' chair (arena seats read the same kit number)
   // palette slots (aPart.y)
-  const S_SKIN = 0, S_SHIRT = 1, S_PANTS = 2, S_HAIR = 3, S_SHOES = 4, S_SLEEVE = 5, S_FIXED = 6, S_LIPS = 7;
+  const S_SKIN = 0, S_SHIRT = 1, S_PANTS = 2, S_HAIR = 3, S_SHOES = 4, S_SLEEVE = 5, S_FIXED = 6;
 
   // ---------------------------------------------------------------- palette
   const PAL_N = 256;
@@ -231,12 +249,12 @@
     palIx.set(hex, best);
     return best;
   }
-  // looks: {build, skin, shirt, pants, hair, shoes, sleeve} -> id
+  // looks: {build, skin, shirt, pants, hair, shoes, sleeve, hairStyle, heritage} -> id
   const LOOKS = [], LOOK_IX = new Map();
   function look(o) {
     o = o || {};
     const body = o.build === "f" ? 1 : 0;
-    const skin = o.skin != null ? o.skin : 0xc68642;
+    const skin = o.skin != null ? o.skin : 0xba8b6f;
     const shirt = o.shirt != null ? o.shirt : 0x444a52;
     const rec = {
       body: body, skin: skin, shirt: shirt, pants: o.pants != null ? o.pants : 0x2a3446,
@@ -247,13 +265,36 @@
     const civilian = !!o.civilian && !CBZ.stickLook;
     const seed = (Math.imul(rec.pants ^ rec.shirt, 2654435761) ^ Math.imul(rec.hair ^ rec.shoes, 2246822519)) >>> 0;
     rec.cut = civilian && !o.hatted && rec.sleeve !== skin ? [0, 3, 4, 0, 3, 4, 3, 0][seed & 7] : 0;
-    rec.style = civilian ? (body ? ["long", "pony", "bob", "long"] : ["short", "crop", "curly", "buzz"])[(seed >>> 8) & 3] : BODIES[body].hairStyle;
-    const key = rec.cut + "|" + rec.style + "|" + body + "|" + rec.skin + "|" + rec.shirt + "|" + rec.pants + "|" + rec.hair + "|" + rec.shoes + "|" + rec.sleeve;
+    // the cut he wears, here and when he comes near and is a body (o.hairStyle; o.heritage: whose hair it is, and whose face)
+    rec.heritage = o.heritage || null;
+    rec.style = o.hairStyle || (civilian && CBZ.hairPick ? CBZ.hairPick({ heritage: rec.heritage, skin: skin, fem: !!body, roll: seed | 0 }) : BODIES[body].hairStyle);
+    rec.hairCut = outline(rec.style, body);
+    const key = rec.cut + "|" + rec.style + "|" + (rec.heritage || "") + "|" + body + "|" + rec.skin + "|" + rec.shirt + "|" + rec.pants + "|" + rec.hair + "|" + rec.shoes + "|" + rec.sleeve;
     let id = LOOK_IX.get(key);
     if (id != null) return id;
     rec.ix = [palIndex(rec.skin), palIndex(rec.shirt), palIndex(rec.pants), palIndex(rec.hair), palIndex(rec.shoes), palIndex(rec.sleeve)];
     id = LOOKS.length; LOOKS.push(rec); LOOK_IX.set(key, id);
     return id;
+  }
+
+  /* WHICH WALK IS HIS: walkOf(look, like) -> { index, radPerM, like }, the same record every time. `like` is a walk of
+     entities/gait.js if somebody knows how he goes (his trade, his company, the real body he had a moment ago); without it his
+     look says: the years by his hair, the rest by himself. radPerM is that body's own: a man's stride is longer than a
+     woman's, and with one number for both one of them skates. */
+  const WALKS = [], NEAREST = { amble: ["easy", "easy"], elder: ["tired", "tired"], march: ["brisk", "brisk"], boots: ["tough", "easy"], drunk: ["tired", "tired"], loose: ["loose", "brisk"], tough: ["tough", "prim"], heels: ["easy", "heels"], prim: ["brisk", "prim"] };
+  const DEAL = [["easy", "brisk", "easy", "loose", "heavy", "tired", "easy", "tough", "brisk", "easy"], ["easy", "brisk", "heels", "easy", "prim", "tired", "easy", "heels", "brisk", "heavy"]];
+  function greyed(hex) { const r = (hex >> 16) & 255, g = (hex >> 8) & 255, b = hex & 255, hi = Math.max(r, g, b); return hi < 78 || hi - Math.min(r, g, b) > hi * 0.16 ? "" : hi > 135 ? "old" : "elder"; }
+  function walkOf(id, like) {
+    const lk = LOOKS[id] || LOOKS[0]; if (!lk) return null;
+    if (!like) like = lk.like || (lk.like = greyed(lk.hair) || DEAL[lk.body][((Math.imul(lk.shirt ^ lk.hair, 2654435761) ^ Math.imul(lk.pants ^ lk.skin ^ lk.shoes, 1597334677)) >>> 9) % 10]);
+    if (!WALKS.length) {
+      if (!BAKE) bake();
+      for (let b = 0; b < BODIES.length; b++) {
+        const of = WALKS[b] = Object.create(null);
+        for (let i = 0; i < CLIPS.length; i++) { const c = CLIPS[i], l = c.id === "walk" ? "easy" : !c.overlay && c.like && c.like[b]; if (l) of[l] = { index: c.index, radPerM: c.rpm[b] || 4.4, like: l }; }
+      }
+    }
+    const of = WALKS[lk.body]; return of[like] || of[(NEAREST[like] || NEAREST.amble)[lk.body]] || of.easy;
   }
 
   // ---------------------------------------------------------------- the bake (pure: runs headless)
@@ -282,9 +323,8 @@
   function damp(c, t, r, dt) { return c + (t - c) * (1 - Math.exp(-r * dt)); }
   function slotOf(mesh, region) {
     const nm = mesh.name || "";
-    if (nm === "lipUpper" || nm === "lipLower") return S_LIPS;
     if (nm === "armBare") return S_SLEEVE;
-    if (nm === "lidUpper" || nm === "lidLower") return S_SKIN;
+    if (nm === "legBare") return S_PANTS;
     switch (region) {
       case "head": case "hands": return S_SKIN;
       case "hair": return S_HAIR;
@@ -297,26 +337,9 @@
   }
   function shown(o, root) { for (let p = o; p && p !== root.parent; p = p.parent) if (p.visible === false) return false; return true; }
   // one LOD state of the rig -> merged geometry arrays
-  /* THE EYES OF A HEAD THAT HAS NO TEXTURE HERE: the white, and the dark of iris
-     and pupil on the corners that look forward (character.js paints them on a
-     map; this mesh has none, and one colour for the ball was a black hole). */
-  const EYE_WHITE = new THREE.Color(0xe4dcd0), EYE_DARK = new THREE.Color(0x2a1d15);
-  function eyeColour(P, v) {
-    const x = P.getX(v), y = P.getY(v), z = P.getZ(v);
-    return z / (Math.hypot(x, y, z) || 1) > 0.88 ? EYE_DARK : EYE_WHITE;
-  }
-  // Soft occlusion in the sockets and beneath the nose, using the existing
-  // warm skin slot. The face and the lip colour still follow the wearer.
-  function faceSlot(P, v, slot) {
-    const x = Math.abs(P.getX(v)), y = P.getY(v);
-    if (P.getZ(v) < 0.18) return slot;
-    if ((x < 0.056 && y > -0.123 && y < -0.095) ||
-        (x > 0.044 && x < 0.153 && y > -0.04 && y < 0.043)) return S_LIPS;
-    return slot;
-  }
   function mergeRig(ch, bones, regionOf, far) {
     const pos = [], nrm = [], col = [], part = [], idx = [];
-    const skip = far ? { lipUpper: 1, lipLower: 1, lashes: 1, mouthCavity: 1, teeth: 1 } : { mouthCavity: 1, teeth: 1 };
+    const skip = { teeth: 1 };
     ch.group.updateMatrixWorld(true);
     for (let b = 0; b < bones.length; b++) {
       const m = bones[b];
@@ -325,30 +348,38 @@
       if (!mat || Array.isArray(mat) || mat.transparent && mat.opacity < 0.9) continue;
       const region = regionOf.get(m) || null;
       if (far && region === "face" && !/^farEyes$/.test(m.name)) continue;   // the brow decal: sub-pixel out there
-      let geo = m.geometry;
+      const ud = m.userData || {};
+      // (hair: its closed shape. The near one is strands cut out by the hair's own shader, which nobody here has)
+      const shapes = ud.cgCuts || [(ud.hairLods && ud.hairLods.far) || m.geometry];
+      for (let q = 0; q < shapes.length; q++) {
+      let geo = shapes[q];
       if (!geo || !geo.attributes || !geo.attributes.position) continue;
       if (!geo.attributes.normal) { geo = geo.clone(); geo.computeVertexNormals(); }
       const P = geo.attributes.position, N = geo.attributes.normal, base = pos.length / 3;
       // GEAR (see gear()): a part only some people wear carries its class in
       // the slot's high bits (slot + 16 * class); the colour slot is the low bits
-      const ud = m.userData || {};
-      const slot = (ud.cgSlot != null ? ud.cgSlot : slotOf(m, region)) + 16 * (ud.cgGear | 0);
+      const slot = (ud.cgSlot != null ? ud.cgSlot : slotOf(m, region)) + 16 * (ud.cgCuts ? HAIR + (1 << q) + (ud.cgGear === 3 ? 64 : 0) : ud.cgGear | 0);
       let c = mat.color ? mat.color : new THREE.Color(1, 1, 1);
       // a decal's white base colour means "the texture decides": the eye line is dark
       if ((slot & 15) === S_FIXED && mat.map && c.r > 0.9 && c.g > 0.9 && c.b > 0.9) c = new THREE.Color(0x2a2220);
       // vertex-painted hardware (entities/combatkit.js's carrier and pads): its own colours
       const VC = (slot & 15) === S_FIXED && mat.vertexColors && geo.attributes.color ? geo.attributes.color : null;
-      const eye = m.name === "eye", skull = !far && m.name === "head" && slot === S_SKIN;
+      // bare skin keeps its own record in place of a colour nobody reads: what is shut in, its blood, its lips
+      // (entities/faces.js record; world/materials.js draws it: the crowd's face is shaded as a whole body's is)
+      // (and hair how deep in it he looks there and how thin it grows, which shows the skin)
+      const FX = (slot & 15) === S_SKIN ? geo.attributes.bodyFx : null, plain = (slot & 15) === S_SKIN || (slot & 15) === S_SLEEVE, HX = (slot & 15) === S_HAIR ? geo.attributes.bodyFx : null;
 
       for (let v = 0; v < P.count; v++) {
-        if (eye) c = eyeColour(P, v);
         pos.push(P.getX(v), P.getY(v), P.getZ(v));
         nrm.push(N.getX(v), N.getY(v), N.getZ(v));
-        if (VC) col.push(VC.getX(v), VC.getY(v), VC.getZ(v)); else col.push(c.r, c.g, c.b);
-        part.push(b, skull ? faceSlot(P, v, slot) : slot);
+        if (VC) col.push(VC.getX(v), VC.getY(v), VC.getZ(v));
+        else if (FX && FX.getW(v) > 0.01 && FX.getW(v) < 0.26) col.push(FX.getX(v), FX.getY(v), FX.getZ(v));
+        else if (plain) col.push(0, 0.5, 0.3); else if ((slot & 15) === S_HAIR) col.push(HX ? HX.getX(v) : 0, HX ? HX.getY(v) : 0, 0); else col.push(c.r, c.g, c.b);
+        part.push(b, slot);
       }
       if (geo.index) { const I = geo.index; for (let k = 0; k < I.count; k++) idx.push(base + I.getX(k)); }
       else for (let k = 0; k < P.count; k++) idx.push(base + k);
+      }
     }
     return {
       position: new Float32Array(pos), normal: new Float32Array(nrm), color: new Float32Array(col),
@@ -356,18 +387,19 @@
       verts: pos.length / 3, tris: idx.length / 3,
     };
   }
+  // which of its body's cuts a part of the hair is
+  const cutOf = function (slot) { return Math.round(Math.log2(Math.floor(slot / 16 + 0.001) & 63)); }, CLOSE = { buzz: 0.026, balding: 0.030, bun: 0.034, pixie: 0.040, short: 0.040 };
   /* A THIN MAN WITH A FACE. Past ten metres a man of a crowd was five thousand triangles for as long as there was allowance,
      and after that three and a half thousand with two dark marks for eyes; three hundred of them stood behind one another at
      the Mansion's gate on a phone, two million triangles for people of whom one saw a forehead. This is the light body, corner
-     by corner gathered into small cells, each part as fine as it is seen (a torso five centimetres, an eye six millimetres):
+     by corner gathered into small cells, each part as fine as it is seen (a torso five centimetres, his head whole):
      a fifth of it, and he keeps his brows, his lids, his eyes and his mouth. M = mergeRig(...), bones = the meshes it is of. */
-  function thinned(M, bones, regionOf) {
+  function thinned(M, bones, regionOf, B) {
     const cellOf = function (m) {
       const n = m.name || "", r = regionOf.get(m) || "";
       if (n === "crowd-front") return 0.004;
       if (m.userData && m.userData.cgGear) return m.userData.cgGear > 8 ? 0.05 : 0.018;                       // (a cap; a rifle, a helmet: thin things)
-      if (n === "lashes") return 0; if (n === "eye") return 0.007; if (n === "lidUpper" || n === "lidLower") return 0.01; if (n === "lipUpper" || n === "lipLower") return 0.012;
-      return r === "face" ? 0.016 : r === "head" ? 0.03 : r === "hair" ? 0.05 : r === "hands" ? 0.045 : r === "waist" ? 0.055 : r === "torso" || r === "pelvis" ? 0.085 : r === "shoes" || n === "shoe_sole" ? 0.08 : 0.055;
+      return n === "head" ? 0.002 : r === "face" ? 0.004 : r === "head" ? 0.016 : r === "hair" ? 0.05 : r === "hands" ? 0.045 : r === "waist" ? 0.055 : r === "torso" || r === "pelvis" ? 0.085 : r === "shoes" || n === "shoe_sole" ? 0.08 : 0.055;
     };
     // (from the hips down last in the index: of whom one sees only the head and shoulders only the first part is drawn)
     const low = bones.map(function (m) { return /^(pelvis|legsUpper|legsLower|shoes)$/.test(regionOf.get(m) || "") || m.name === "shoe_sole"; }), under = [];
@@ -375,11 +407,13 @@
     const nv = M.position.length / 3, to = new Int32Array(nv).fill(-1), at = new Map(), pos = [], nrm = [], col = [], part = [], num = [], idx = [], had = new Set();
     for (let v = 0; v < nv; v++) {
       const b = M.part[v * 2], C = CELL[b]; if (!C || !C[0]) continue; const x = M.position[v * 3], y = M.position[v * 3 + 1], z = M.position[v * 3 + 2];
-      const key = b + ":" + Math.round(x * C[1] / C[0]) + ":" + Math.round(y * C[2] / C[0]) + ":" + Math.round(z * C[3] / C[0]) + ":" + (M.color[v * 3] > 0.45 ? 1 : 0); let k = at.get(key);
-      if (k === undefined) { k = num.length; at.set(key, k); num.push(0); pos.push(0, 0, 0); nrm.push(0, 0, 0); col.push(M.color[v * 3], M.color[v * 3 + 1], M.color[v * 3 + 2]); part.push(b, M.part[v * 2 + 1]); }
-      num[k]++; pos[k * 3] += x; pos[k * 3 + 1] += y; pos[k * 3 + 2] += z; nrm[k * 3] += M.normal[v * 3]; nrm[k * 3 + 1] += M.normal[v * 3 + 1]; nrm[k * 3 + 2] += M.normal[v * 3 + 2]; to[v] = k;
+      // (a cut that lies on the skin is cut finer than one that stands off it, or the skull comes through)
+      const slot = M.part[v * 2 + 1], c = slot >= 16 * HAIR && CLOSE[B.cuts[cutOf(slot)]] || C[0];
+      const key = b + ":" + slot + ":" + Math.round(x * C[1] / c) + ":" + Math.round(y * C[2] / c) + ":" + Math.round(z * C[3] / c) + ":" + (M.color[v * 3] > 0.45 ? 1 : 0); let k = at.get(key);
+      if (k === undefined) { k = num.length; at.set(key, k); num.push(0); pos.push(0, 0, 0); nrm.push(0, 0, 0); col.push(0, 0, 0); part.push(b, M.part[v * 2 + 1]); }
+      num[k]++; for (let i = 0; i < 3; i++) col[k * 3 + i] += M.color[v * 3 + i]; pos[k * 3] += x; pos[k * 3 + 1] += y; pos[k * 3 + 2] += z; nrm[k * 3] += M.normal[v * 3]; nrm[k * 3 + 1] += M.normal[v * 3 + 1]; nrm[k * 3 + 2] += M.normal[v * 3 + 2]; to[v] = k;
     }
-    for (let k = 0; k < num.length; k++) { const n = num[k], l = Math.hypot(nrm[k * 3], nrm[k * 3 + 1], nrm[k * 3 + 2]) || 1; for (let i = 0; i < 3; i++) { pos[k * 3 + i] /= n; nrm[k * 3 + i] /= l; } }
+    for (let k = 0; k < num.length; k++) { const n = num[k], l = Math.hypot(nrm[k * 3], nrm[k * 3 + 1], nrm[k * 3 + 2]) || 1; for (let i = 0; i < 3; i++) { pos[k * 3 + i] /= n; col[k * 3 + i] /= n; nrm[k * 3 + i] /= l; } }
     for (let i = 0; i < M.index.length; i += 3) {
       const a = to[M.index[i]], b = to[M.index[i + 1]], c = to[M.index[i + 2]]; if (a < 0 || b < 0 || c < 0 || a === b || b === c || a === c) continue;
       const lo = Math.min(a, b, c), key = lo === a ? a + "," + b + "," + c : lo === b ? b + "," + c + "," + a : c + "," + a + "," + b; if (had.has(key)) continue; had.add(key); (low[M.part[M.index[i] * 2]] ? under : idx).push(a, b, c);
@@ -396,13 +430,13 @@
     mid: { torso: ["y", 8, 4], waist: ["y", 7, 2], pelvis: ["y", 6, 3], armsUpper: ["y", 5, 3], armsLower: ["y", 5, 2], hands: ["z", 4, 2], legsUpper: ["y", 5, 3], legsLower: ["y", 5, 3], shoes: ["z", 4, 3], head: ["y", 8, 5], hair: ["y", 8, 4], gear: ["", 5, 3] },
     tiny: { torso: ["y", 5, 3], waist: ["y", 4, 2], pelvis: ["y", 4, 2], armsUpper: ["y", 3, 2], armsLower: ["y", 3, 2], legsUpper: ["y", 4, 2], legsLower: ["y", 4, 2], shoes: ["z", 3, 2], head: ["y", 6, 4], hair: ["y", 6, 3], gear: ["", 4, 2] },
   };
-  function hulls(M, bones, regionOf, tiny) {
-    const K = tiny ? HULL.tiny : HULL.mid, pos = [], nrm = [], col = [], part = [], idx = [], at = bones.map(function () { return []; }), q = new THREE.Quaternion(), t = new THREE.Vector3(), AX = { x: 0, y: 1, z: 2 };
-    for (let i = 0; i < M.index.length; i += 3) at[M.part[M.index[i] * 2]].push(M.index[i], M.index[i + 1], M.index[i + 2]);
+  function hulls(M, bones, regionOf, B, tiny) {
+    const K = tiny ? HULL.tiny : HULL.mid, pos = [], nrm = [], col = [], part = [], idx = [], at = bones.map(function () { return new Map(); }), q = new THREE.Quaternion(), t = new THREE.Vector3(), AX = { x: 0, y: 1, z: 2 };
+    for (let i = 0; i < M.index.length; i += 3) { const v = M.index[i], A = at[M.part[v * 2]], k = M.part[v * 2 + 1]; let T = A.get(k); if (!T) A.set(k, T = []); T.push(v, M.index[i + 1], M.index[i + 2]); }
     const seen = {}; let small = 0;
-    for (let b = 0; b < bones.length; b++) {
-      const T = at[b], m = bones[b]; if (!T.length) continue;
-      const slot = M.part[T[0] * 2 + 1], cls = Math.floor(slot / 16 + 0.001), bare = m.name === "armBare", r = m.name === "shoe_sole" ? "sole" : m.name === "farEyes" ? "eyes" : cls && cls !== 3 ? "gear" : bare ? "armsLower" : regionOf.get(m) || "";
+    for (let b = 0; b < bones.length; b++) for (const [had, T] of at[b]) {
+      const m = bones[b]; let slot = had; const cls = Math.floor(slot / 16 + 0.001), bare = m.name === "armBare", r = m.name === "shoe_sole" ? "sole" : m.name === "farEyes" ? "eyes" : cls && cls !== 3 && cls < HAIR ? "gear" : bare ? "armsLower" : m.name === "legBare" ? "legsLower" : regionOf.get(m) || "";
+      if (tiny && cls >= HAIR) { const k = cutOf(slot); if (B.tiny[k] !== k) continue; B.tiny.forEach(function (as, j) { if (as === k && j !== k) slot += 16 * (1 << j); }); }
       const S = new THREE.Vector3(); m.matrixWorld.decompose(t, q, S); const sc = [S.x || 1, S.y || 1, S.z || 1], P = function (v, k) { return M.position[v * 3 + k] * sc[k]; };
       const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let i = 0; i < T.length; i++) for (let k = 0; k < 3; k++) { const x = P(T[i], k); if (x < lo[k]) lo[k] = x; if (x > hi[k]) hi[k] = x; }
       const c0 = [0, 0, 0]; for (let i = 0; i < T.length; i++) for (let k = 0; k < 3; k++) c0[k] += M.color[T[i] * 3 + k] / T.length;
@@ -415,7 +449,9 @@
       const a = k[0] ? AX[k[0]] : size.indexOf(big), u = (a + 1) % 3, v = (a + 2) % 3, N = neck ? (tiny ? 3 : 5) : k[1], R = neck ? 2 : k[2], F = Math.PI / (N * Math.sin(Math.PI / N));
       const ring = [], limb = /^(arms|legs)/.test(r);
       for (let j = 0; j < R; j++) {
-        const f = r === "torso" && !neck ? (R === 4 ? [0, 0.4, 0.82, 1] : [0, 0.76, 1])[j] : r === "head" ? j / (R - 1) * 0.86 : j / (R - 1), h = lo[a] + (0.035 + 0.93 * f) * size[a], pt = [];
+        const f = r === "torso" && !neck ? (R === 4 ? [0, 0.4, 0.82, 1] : [0, 0.76, 1])[j] : j / (R - 1), pt = [],
+          // (a head: his neck, his jaw, mouth, eyes, brow, by the head's own measure, chin 0 .. crown .60)
+          h = r === "head" ? ((R === 4 ? [-0.16, 0.03, 0.30, 0.52] : [-0.16, 0.02, 0.15, 0.33, 0.52])[j] - 0.30) * sc[1] : lo[a] + (0.035 + (r === "hair" ? 0.89 : 0.93) * f) * size[a];
         for (let i = 0; i < T.length; i += 3) for (let e = 0; e < 3; e++) {
           const A = T[i + e], B = T[i + (e + 1) % 3], ha = P(A, a) - h, hb = P(B, a) - h; if (ha > 0 === hb > 0) continue;
           const g = ha / (ha - hb); pt.push(P(A, u) + (P(B, u) - P(A, u)) * g, P(A, v) + (P(B, v) - P(A, v)) * g);
@@ -428,7 +464,7 @@
           // (hair is open before the face: where there is none in this direction the tube goes inside the skull)
           if (r === "hair") { const wide = Math.cos(Math.PI / N * 1.05); for (let n = 0; n < pt.length; n += 2) { const x = pt[n] - cu, y = pt[n + 1] - cv, l = Math.hypot(x, y); if (x * du + y * dv > l * wide) far = Math.max(far, l); } far = far ? far * (tiny ? 1.1 : 1.04) : (u1 - u0) * 0.2; }
           else { for (let n = 0; n < pt.length; n += 2) far = Math.max(far, (pt[n] - cu) * du + (pt[n + 1] - cv) * dv); far *= F * (limb && (j === 0 || j === R - 1) ? 0.95 : 1); if (N === 4 && a === 2) far *= 1.1; if (r === "head") far *= 0.94; else if (r === "legsUpper" || r === "legsLower") far *= tiny ? 1.16 : 1.06; else if (cls > 8) far *= tiny ? 1.2 : 1.12; } L.push(cu + du * far, cv + dv * far, du, dv, far); }
-        ring.push({ h: h + (limb ? 0 : j === 0 ? -0.03 : j === R - 1 ? 0.03 : 0) * size[a], L: L, r: (u1 - u0 + v1 - v0) / 4 });
+        ring.push({ h: h + (limb ? 0 : j === 0 ? -0.03 : j === R - 1 ? (r === "hair" ? 0.075 : 0.03) : 0) * size[a], L: L, r: (u1 - u0 + v1 - v0) / 4 });
       }
       if (ring.length < 2) continue;
       // the face stays the face: the hair's front, where the light body has none of it, is not closed over it
@@ -439,35 +475,33 @@
       }
       for (let j = 0; j + 1 < ring.length; j++) for (let i = 0; i < N; i++) { const p = base + j * N + i, o = base + j * N + (i + 1) % N; idx.push(p, o, o + N, p, o + N, p + N); }
       if (r === "head" && slot === S_SKIN) {
-        // The two front vertices straddle +Z. Follow their depth down
-        // the cheek to keep features attached to the simplified jaw.
-        const point = (x, y, inset, tone, shade) => {
-          const h = lo[1] + y * size[1];
+        // The features lie on the tube's own front, wherever its corners are, so they follow
+        // the simplified jaw. x, u and z in the head's own units.
+        const front = (g, x) => { let z = -1e9; for (let i = 0; i < N; i++) { const A = i * 5, B = (i + 1) % N * 5, xa = g.L[A + 1], xb = g.L[B + 1]; if ((x - xa) * (x - xb) <= 0 && xa !== xb) z = Math.max(z, g.L[A] + (g.L[B] - g.L[A]) * (x - xa) / (xb - xa)); } return z; };
+        const point = (x, u, out, tone, a, b, c) => {
+          const h = (u - 0.30) * sc[1];
           let j = 1; while (j < ring.length - 1 && ring[j].h < h) j++;
           const A = ring[j - 1], B = ring[j], t = (h - A.h) / (B.h - A.h);
-          const depth = g => (g.L[0] + g.L[(N - 1) * 5]) / 2;
-          const z = depth(A) * (1 - t) + depth(B) * t + inset * size[2];
-          const k = put((hi[0] + lo[0]) / 2 + x * size[0], h, z, 0, 0, 1);
-          part[k * 2 + 1] = tone;
-          if (tone === S_FIXED) col.fill(shade, k * 3, k * 3 + 3);
+          const k = put(x * sc[0], h, front(A, x * sc[0]) * (1 - t) + front(B, x * sc[0]) * t + out * sc[2], 0, 0, 1);
+          part[k * 2 + 1] = tone; col[k * 3] = a; col[k * 3 + 1] = b; col[k * 3 + 2] = c;
           return k;
         };
-        const line = (x, y, w, h, tilt, tone) => {
-          const v = point(x - w, y - tilt, .012, tone, .052);
-          point(x, y - h, .016, tone, .014);
-          point(x + w, y + tilt, .012, tone, .052);
-          point(x, y + h, .016, tone, .022);
-          idx.push(v, v + 1, v + 2, v, v + 2, v + 3);
+        const line = (x, u, w, h, tilt, tone, e, m, l) => {
+          const v = point(x - w, u - tilt, 0.020, tone, e, m, l);
+          point(x, u - h, 0.020, tone, e, m, l);
+          point(x + w, u + tilt, 0.020, tone, e, m, l);
+          point(x, u + h, 0.020, tone, e, m, l);
+          idx.push(v, v + 1, v + 3, v + 1, v + 2, v + 3);
         };
         for (const side of [-1, 1]) {
-          line(side * .166, .49, .098, .036, side * .008, S_FIXED);
-          line(side * .166, .565, .112, .021, side * .012, S_HAIR);
+          line(side * 0.108, 0.303, 0.050, 0.019, side * 0.005, S_FIXED, 0.03, 0.026, 0.024);
+          line(side * 0.108, 0.360, 0.060, 0.010, side * 0.006, S_HAIR, 0, 0, 0);
         }
-        const tip = point(0, .355, .086, S_SKIN);
-        point(-.065, .34, .01, S_LIPS); point(.065, .34, .01, S_LIPS);
-        point(0, .49, .01, S_SKIN);
+        const tip = point(0, 0.205, 0.050, S_SKIN, 0, 0.62, 0.3);
+        point(-0.055, 0.180, 0.004, S_SKIN, 0.7, 0.5, 0.3); point(0.055, 0.180, 0.004, S_SKIN, 0.7, 0.5, 0.3);
+        point(0, 0.310, 0.006, S_SKIN, 0, 0.5, 0.3);
         idx.push(tip, tip + 1, tip + 2, tip, tip + 3, tip + 1, tip, tip + 2, tip + 3);
-        line(0, .235, .135, .036, 0, S_LIPS);
+        line(0, 0.113, 0.082, 0.022, 0, S_SKIN, 0.15, 0.55, 0.62);
       }
       const low = r === "pelvis" || r === "head" || r === "gear" || r === "shoes" || r === "hands", top = base + (ring.length - 1) * N;       // (the ends nobody sees are left open)
       if (!limb && r !== "waist") for (let i = 1; i + 1 < N; i++) idx.push(top, top + i, top + i + 1);
@@ -485,7 +519,7 @@
     ch.group.updateMatrixWorld(true);
     // the skull with its hair on, as the far body has it: its upper hand's breadth
     const v = new THREE.Vector3(), pts = [], hb = bones.indexOf(head); let top = -1e9;
-    for (let k = 0; k < far.verts; k++) { const b = far.part[k * 2]; if (b !== hb && far.part[k * 2 + 1] !== S_HAIR) continue; v.fromArray(far.position, k * 3).applyMatrix4(bones[b].matrixWorld); pts.push(v.x, v.y, v.z); if (v.y > top) top = v.y; }
+    for (let k = 0; k < far.verts; k++) { const b = far.part[k * 2], sl = far.part[k * 2 + 1], c = Math.floor(sl / 16 + 0.001); if (b !== hb && !((sl & 15) === S_HAIR && (c < HAIR || c & 1))) continue; v.fromArray(far.position, k * 3).applyMatrix4(bones[b].matrixWorld); pts.push(v.x, v.y, v.z); if (v.y > top) top = v.y; }
     let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
     for (let k = 0; k < pts.length; k += 3) if (pts[k + 1] > top - 0.12) { x0 = Math.min(x0, pts[k]); x1 = Math.max(x1, pts[k]); z0 = Math.min(z0, pts[k + 2]); z1 = Math.max(z1, pts[k + 2]); }
     if (!(x1 > x0)) return null;
@@ -587,18 +621,20 @@
       yield;
       const B = BODIES[b];
       const ch = CBZ.human.build({ build: B.build, hairStyle: B.hairStyle, longHair: B.longHair,
-        skin: 0xc68642, torso: 0x8a939c, collar: 0x8a939c, arms: 0x8a939c, legs: 0x2a3446, hair: 0x2a1d16, shoes: 0x2b2b2b });
+        skin: 0xba8b6f, torso: 0x8a939c, collar: 0x8a939c, arms: 0x8a939c, legs: 0x2a3446, hair: 0x2a1d16, shoes: 0x2b2b2b });
       // GEAR: a host page's own kit (NPC War's helmet and rifle) hung on the
       // bake rig, tagged with the class that shows it per instance
       for (let gi = 0; gi < GEAR.length; gi++) { try { GEAR[gi](ch, B); } catch (e) { BAKE_WHY = "gear: " + (e && e.message); } }
       hang(ch);
+      { const h = ch.skinSlots && ch.skinSlots.hair && ch.skinSlots.hair[0], G = CBZ.human.geometry, ud = h && h.userData;
+        if (ud && ud.hairS && G && G.hair && !CBZ.stickLook) { ud.cgCuts = []; for (const id of B.cuts) { yield; ud.cgCuts.push(G.hair(id, ud.hairS, true, ud.hairYoke)); } } }
       wearFront(ch, 3); wearFront(ch, 4);
       // visit both tiers first so every mesh either tier draws exists, then list the bones
       if (ch.setHandLod) { ch.setHandLod(2); ch.setHandLod(1); }
       /* THE NEAR MESH HAS A FACE. It was cut with the far head, the skull of a
          few hundred corners with its eyes drawn on, and it is what stands ten
          metres off in a war or a march. It takes the middle head (character.js
-         HEAD_GRID.mid): sockets, lids, eyes, lips. The far mesh keeps the light. */
+         faceDress): sockets, lids, eyes, lips. The far mesh keeps the light. */
       const H = CBZ.human, mid = !!(H.faceLod && H.faceMid);
       if (mid) { H.faceLod(ch, true); H.faceMid(ch, true); } else if (H.faceLod) H.faceLod(ch, false);
       const bones = [];
@@ -619,7 +655,7 @@
       // where he had been built, while the head walked off)
       for (let k = 0; k < bones.length; k++) for (let o = bones[k]; o && o !== ch.group; o = o.parent) if (o.visible === false) o.visible = true;
       const far = mergeRig(ch, bones, regionOf, true), kit = carried(ch, bones, reg, far);
-      rigs.push({ ch: ch, bones: bones, lod: [lod1, lodM, mid ? thinned(lodM, bones, regionOf) : far, hulls(far, bones, regionOf, false), hulls(far, bones, regionOf, true)], kit: kit });
+      rigs.push({ ch: ch, bones: bones, lod: [lod1, lodM, mid ? thinned(lodM, bones, regionOf, B) : far, hulls(far, bones, regionOf, B, false), hulls(far, bones, regionOf, B, true)], kit: kit });
     }
     const W = maxBones * 3, H = ROWS * BODIES.length;
     const data = new Float32Array(W * H * 4);
@@ -646,7 +682,8 @@
     function recordGrip(C, ch, b) {
       if (!C.grip || !CBZ.charGripAt) return;
       ch.group.updateMatrixWorld(true);
-      const gp = CBZ.charGripAt(ch, C.grip, new THREE.Vector3());
+      // (a telephone: its own middle)
+      const gp = C.id === "film" && CBZ.carry ? CBZ.carry.still(ch, "film", "r") : CBZ.charGripAt(ch, C.grip, new THREE.Vector3());
       if (!gp) return;
       ch.group.worldToLocal(gp);
       const rec = { x: gp.x, y: gp.y, z: gp.z };
@@ -682,7 +719,9 @@
         if (!C.soldier) { ch.crouch = false; ch.pronePose = false; }
         ch.standWay = C.stand || null; ch.standSide = -1; if (CBZ.stands) CBZ.stands.clear(ch, C.stand ? -1 : 0);
         ch.phase = 0; ch._pubT = 0;
-        const speed = C.gait ? C.speed : 0;
+        const like = C.like ? C.like[b] : "easy", WS = CBZ.walkStyle;
+        if (WS) { ch._wsR = 0.2; WS.know(ch, { style: like }); }
+        const speed = C.gait ? (C.speed || (WS ? WS.list[like].pace : 1.3)) : 0;
         const dt0 = 1 / 60;
         for (let w = 0; w < 60; w++) {         // 1 s: every damp (rate >= 9) settles into the cycle
           CBZ.animChar(ch, speed, dt0);
@@ -696,7 +735,7 @@
           const dPh = Math.max(1e-4, ch.phase - p0);
           const dtF = (TAU / C.n) / dPh * dt0;
           C.period = dtF * C.n;
-          C.radPerM = TAU / (C.period * speed);
+          C.radPerM = C.rpm[b] = TAU / (C.period * speed);
           ch.phase = 0;
           for (let w = 0; w < C.n; w++) { CBZ.animChar(ch, speed, dtF); if (C.overlay) snapPose(ch, C.overlay, ch._pubT + dtF, speed); }   // re-settle at the bake step
           // start the record where the phase wraps (within half a frame of 0
@@ -761,7 +800,7 @@
     "attribute vec4 iPos;",               // x y z yaw
     "attribute vec4 iAnim;",              // row0, frames, phase (cycles), rate (cycles/s)
     "attribute vec4 iPrev;",              // the same of what he did before: he goes over from it in BLEND_T
-    "attribute vec4 iLook;",              // palette: skin shirt pants hair
+    "attribute vec4 iLook;",              // palette: skin shirt pants, hair + 256 x his cut
     "attribute vec4 iLook2;",             // palette: shoes sleeve, how broad he is, scale
     "vec4 cgT(float c, float r) { return texture2D(uBones, vec2((c + 0.5) * uBoneSize.z, (r + 0.5) * uBoneSize.w)); }",
     "vec3 cgPal(float i) { return texture2D(uPalette, vec2((i + 0.5) / 256.0, 0.5)).rgb; }",
@@ -812,7 +851,10 @@
   // HATS (HATS above; Stick City's own, entities/stickman.js): class 8 + k is hat k, worn when
   // the instance's hat selector (iVel.w bits 16+) is k
   const GLSL_HAT = "  if (g > 7.5) return abs(g - 8.0 - floor(iVel.w / 65536.0)) < 0.5;\n";
-  const GLSL_GEAR = "bool cgWorn() {\n  float g = floor(aPart.y / 16.0 + 0.001);\n  if (g < 0.5) return true;\n  if (g > 100.5) return mod(floor(iVel.w / exp2(g - 97.0) + 0.001), 2.0) > 0.5;\n" + GLSL_HAT +
+  // (iLook.w: his hair's colour, and 256 x which cut it is: THEIR HAIR)
+  const GLSL_GEAR = "bool cgWorn() {\n  float g = floor(aPart.y / 16.0 + 0.001);\n  if (g < 0.5) return true;\n" +
+    "  if (g > 127.5) { float h = g - 128.0, off = step(63.5, h); return mod(floor((h - 64.0 * off) / exp2(floor(iLook.w / 256.0)) + 0.001), 2.0) > 0.5 && off * mod(iVel.w, 2.0) < 0.5; }\n" +
+    "  if (g > 100.5) return mod(floor(iVel.w / exp2(g - 97.0) + 0.001), 2.0) > 0.5;\n" + GLSL_HAT +
     "  bool helm = mod(iVel.w, 2.0) > 0.5, gun = mod(floor(iVel.w / 2.0), 2.0) > 0.5, gun2 = mod(floor(iVel.w / 8.0), 2.0) > 0.5;\n" +
     "  if (g < 1.5) return helm;\n  if (g < 2.5) return gun && !gun2;\n  if (g < 3.5) return !helm;\n" +
     "  if (g < 4.5) return mod(floor(iVel.w / 4.0), 2.0) > 0.5;\n  return gun && gun2;\n}\n";
@@ -869,14 +911,15 @@
         .replace("#include <common>", SKIN +
           "vec3 cgColor() {\n  float s = mod(aPart.y, 16.0);\n" +
           "  if (s < 0.5) return cgPal(iLook.x);\n  if (s < 1.5) return cgPal(iLook.y);\n  if (s < 2.5) return cgPal(iLook.z);\n" +
-          "  if (s < 3.5) return cgPal(iLook.w);\n  if (s < 4.5) return cgPal(iLook2.x);\n  if (s < 5.5) return cgPal(iLook2.y);\n" +
-          "  if (s < 6.5) return color.rgb;\n  if (s < 7.5) return cgPal(iLook.x) * vec3(0.80, 0.60, 0.58);\n  return cgPal(mod(floor(iVel.w / 256.0), 256.0));\n}")
-        .replace("#include <color_vertex>", "#ifdef CBZ_LOOK\nvBodyFx = vec4(0.0); vBodyP = vec3(0.0);\n#endif")      // (no wet, no dirt: what a card gives an output nobody writes, said)
+          // (a head of hair throws back more light than a cloth of its colour: a black one is no hole)
+          "  if (s < 3.5) return mix((cgPal(mod(iLook.w, 256.0)) + vec3(0.050, 0.045, 0.040)) * (1.0 - 0.45 * color.r), cgPal(iLook.x), 0.75 * color.g);\n  if (s < 4.5) return cgPal(iLook2.x);\n  if (s < 5.5) return cgPal(iLook2.y);\n" +
+          "  if (s < 6.5) return color.rgb;\n  return cgPal(mod(floor(iVel.w / 256.0), 256.0));\n}")
+        .replace("#include <color_vertex>", "#ifdef CBZ_LOOK\nvBodyFx = vec4(0.0); vBodyP = position;\n{ float s = mod(aPart.y, 16.0); if (s < 0.5 || (s > 4.5 && s < 5.5 && iLook2.y == iLook.x)) vBodyFx = vec4(color.r, color.g * 2.0 - 1.0, color.b, 4.0); }\n#endif")      // (bare skin: a sleeve of his skin's own colour is his arm)
         .replace("#include <beginnormal_vertex>", "cgSkin();\nvColor = vec4( cgColor(), 1.0 );\nvec3 objectNormal = cgN;")   // (r187: vColor is a vec4 in every vertex shader)
         .replace("#include <begin_vertex>", "vec3 transformed = cgP;").replace("#include <project_vertex>", GLSL_FADE_POS);
       sh.fragmentShader = "varying float vFade;\n" + ditherGLSL() + sh.fragmentShader.replace("#include <clipping_planes_fragment>", GLSL_FADE_CUT);
     };
-    mat.customProgramCacheKey = function () { return "crowdgpu-mesh-6"; };
+    mat.customProgramCacheKey = function () { return "crowdgpu-mesh-10"; };
     // the far crowd shows the same skin and cloth colours as the near bodies
     // (the look curve, world/materials.js)
     if (CBZ.lookMat) CBZ.lookMat(mat);
@@ -1118,10 +1161,12 @@
       let since = -1e4;
       if (key >= 0 && cutT - qT[key] < BLEND_T + 0.15 && cutT >= qT[key]) { const Q = CLIPS[qClip[key]]; since = qT[key]; A.iPrev.array[o] = body * ROWS + Q.row0; A.iPrev.array[o + 1] = Q.once ? -Q.n : Q.n; A.iPrev.array[o + 2] = qPh[key]; A.iPrev.array[o + 3] = qRt[key]; }
       const ix = lk.ix;
-      A.iLook.array[o] = ix[0]; A.iLook.array[o + 1] = ix[1]; A.iLook.array[o + 2] = ix[2]; A.iLook.array[o + 3] = ix[3];
+      A.iLook.array[o] = ix[0]; A.iLook.array[o + 1] = ix[1]; A.iLook.array[o + 2] = ix[2]; A.iLook.array[o + 3] = ix[3] + (hatted(sgear[i]) ? 0 : 256 * lk.hairCut);
       A.iLook2.array[o] = ix[4]; A.iLook2.array[o + 1] = ix[5]; A.iLook2.array[o + 2] = sgirth[i]; A.iLook2.array[o + 3] = sscale[i];
       A.iVel.array[o] = svx[i]; A.iVel.array[o + 1] = svz[i]; A.iVel.array[o + 2] = cutT; A.iVel.array[o + 3] = sgear[i] || lk.cut * 65536; A.iFade.array[k * 2] = fade; A.iFade.array[k * 2 + 1] = since;
     }
+    // (a helmet, a cap, a brim, one of the two real hats)
+    const hatted = function (g) { return (g & 49) !== 0 || g >= 65536 && g < 3 * 65536; };
     const LIES = { down: 1, crawl: 1, proneCrawl: 1, rifleProne: 1 };
     function ground(i, Cl) {
       const P = blob.P; if (P.n >= P.cap) return; const k = P.n++, o = k * 4, A = P.A, s = sscale[i], lies = LIES[Cl.id] === 1 || Cl.lies && (srate[i] ? 0 : sph[i] > 0.6);
@@ -1293,6 +1338,7 @@
     const R = CBZ.human && CBZ.human.regions ? CBZ.human.regions(ch) : null;
     if (R && CBZ.paintMesh) {
       const paint = function (list, hex) { if (list) for (let i = 0; i < list.length; i++) if (list[i]) CBZ.paintMesh(list[i], hex); };
+      if (!ch.child && CBZ.charHairSoon) CBZ.charHairSoon(ch, lk.style);
       paint(R.hair, lk.hair);
       paint(R.armsLower, lk.sleeve);
     }
@@ -1357,10 +1403,10 @@
       const c = typeof id === "number" ? CLIPS[id] : CLIP_IX[id];
       if (!c) return null;
       if (c.gait && !c.radPerM && !BAKE) bake();
-      return { id: c.id, index: c.index, n: c.n, period: c.period, radPerM: c.radPerM, phase0: c.phase0, speed: c.speed || 0, grip: c.gripAt || null, once: !!c.once };
+      return { id: c.id, index: c.index, n: c.n, period: c.period, radPerM: c.radPerM, rpm: c.rpm, phase0: c.phase0, speed: c.speed || 0, grip: c.gripAt || null, once: !!c.once };
     },
-    look: look,
-    lookOf: function (id) { const l = LOOKS[id]; return l ? { build: BODIES[l.body].build, skin: l.skin, shirt: l.shirt, pants: l.pants, hair: l.hair, shoes: l.shoes, sleeve: l.sleeve } : null; },
+    look: look, walkOf: walkOf, greyed: greyed,
+    lookOf: function (id) { const l = LOOKS[id]; return l ? { build: BODIES[l.body].build, skin: l.skin, shirt: l.shirt, pants: l.pants, hair: l.hair, shoes: l.shoes, sleeve: l.sleeve, hairStyle: l.style, heritage: l.heritage } : null; },
     layer: layer,
     rigOpts: rigOpts,
     dressRig: dressRig,

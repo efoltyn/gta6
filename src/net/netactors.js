@@ -31,12 +31,12 @@
   function styleFor(id, role) {
     const st = ROLE_STYLE[(role || "civ").toLowerCase()] || ROLE_STYLE.civ;
     const base = PALETTE[id % PALETTE.length];
+    const who = CBZ.townFolk ? CBZ.townFolk((id * 0.6180339887) % 1, (id * 0.7548776662) % 1 * 0.9) : { skin: 0xba8b6f, hair: 0x2a2018, heritage: null };
     return {
       color: st.color,
       torso: st.torso != null ? st.torso : base,
       legs: st.legs != null ? st.legs : 0x23262e,
-      skin: [0xe8b48c, 0xc68642, 0x8d5524, 0xf1c27d][id % 4],
-      hair: [0x222222, 0x4a2f1d, 0x777777, 0x111111][(id * 3) % 4],
+      skin: who.skin, hair: who.hair, heritage: who.heritage,
     };
   }
 
@@ -110,7 +110,7 @@
     R.name = info.name; R.role = info.role;
     const s = styleFor(R.id, R.role);
     const look = info.look && CBZ.playerLookOptions && CBZ.playerLookOptions(info.look);
-    const options = Object.assign({ legs: s.legs, torso: s.torso, collar: s.torso, arms: s.torso, skin: s.skin, hair: s.hair, shoes: 0x2b2b2b }, look || {});
+    const options = Object.assign({ legs: s.legs, torso: s.torso, collar: s.torso, arms: s.torso, skin: s.skin, hair: s.hair, heritage: s.heritage || undefined, face: R.id % 61, shoes: 0x2b2b2b }, look || {});
     if (Array.isArray(info.body) && info.body.length === 2 &&
         info.body.every(v => Number.isInteger(v) && v >= 0 && v <= 20) && CBZ.careerBuild && CBZ.careerBuild.stats) {
       const stats = CBZ.careerBuild.stats(info.body);

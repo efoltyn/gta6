@@ -76,6 +76,7 @@
     return { x: _probe.x, z: _probe.z, ok: Math.abs(_probe.x - cx) < 0.05 && Math.abs(_probe.z - cz) < 0.05 };
   }
 
+  let crews = 0;                         // (which medic he is: who he is comes of it)
   function buildRig() {
     // PARAMEDIC BLUES: the medic WEARS outfits.js's `ems` record, painted by
     // clothes.js PAINT.ems (the duty jacket with its reflective bands, the
@@ -87,10 +88,12 @@
     const cat = CBZ.cityOutfitCatalog ? CBZ.cityOutfitCatalog() : null;
     const rec = (cat && cat.ems) || null, ems = rec && rec.colors;
     const navy = ems ? ems.torso : 0x24304a;
-    const ch = CBZ.makeCharacter({
-      legs: ems ? ems.legs : 0x24304a, torso: navy, collar: navy, arms: navy,
-      skin: 0xe2bd97, hair: 0x2a2018, shoes: ems ? ems.shoes : 0x101216,
-    });
+    // (somebody else every time: entities/heritage.js. It was one man in every ambulance)
+    const who = CBZ.somebody ? CBZ.somebody("medic|" + (CBZ.WORLD_SEED | 0) + "|" + crews++, { fem: 42, age: [22, 56], duty: true, named: true }) : { skin: 0xba8b6f, hair: 0x2a2018 };
+    const ch = CBZ.makeCharacter(Object.assign({
+      legs: ems ? ems.legs : 0x24304a, torso: navy, collar: navy, arms: navy, shoes: ems ? ems.shoes : 0x101216,
+    }, who));
+    ch._who = who;
     if (rec && CBZ.cityRecolorRig) CBZ.cityRecolorRig(ch, ems, rec);
     return ch;
   }
@@ -98,15 +101,14 @@
   function makeRecord(ch, sx, sz) {
     ch.group.position.set(sx, CBZ.floorAt ? CBZ.floorAt(sx, sz) : 0, sz);
     root().add(ch.group);
-    let name = "Paramedic";
-    if (CBZ.cityMintName) { try { name = CBZ.cityMintName(Math.random, "m") || "Paramedic"; } catch (e) { name = "Paramedic"; } }
+    const who = ch._who || {}, name = who.name || "Paramedic";
     return {
       char: ch, group: ch.group, pos: ch.group.position, body: null,
       state: "walk", t: 0, homeX: sx, homeZ: sz, unit: null, scene: null,
       // shared actor shape (findActorHit / cityGunHit / cityKillPed / CBZ.body /
       // interact / restrain / combat / gore / looting):
       kind: "medic", name: name, job: "paramedic", role: "paramedic", isPlayer: false,
-      skin: 0xe2bd97, outfit: 0x24304a,
+      gender: who.build || "m", skin: who.skin, outfit: 0x24304a,
       hp: 80, maxHp: 80, dead: false, deadT: 0, ko: 0, speed: 0,
       cash: 45 + ((Math.random() * 85) | 0), wealth: 0.35, aggr: 0.15, nerve: 0.35,
       fear: 0, alarmed: 0, surrender: false, surrenderT: 0, poseHandsUp: false,

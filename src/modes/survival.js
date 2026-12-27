@@ -30,7 +30,7 @@
     set hp(v) { CBZ.player.hp = v; },
     get dead() { return CBZ.player.dead; },
     get speed() { return CBZ.player.speed; },
-    outfit: 0x3a6fd6, skin: 0xe8b58c,   // gore colours for the player's own death
+    outfit: 0x3a6fd6, skin: 0xdfb7a3,   // gore colours for the player's own death
   };
 
   function liveBots() { let n = 0; const b = CBZ.bots; for (let i = 0; i < b.length; i++) if (!b[i].dead) n++; return n; }
@@ -331,7 +331,7 @@
           if (CBZ.body && (opts.knockback || opts.fling)) {
             CBZ.body.hit(a, { fromX: x, fromZ: z, force: (opts.knockback || 7) * near, fling: (opts.fling || 0) * near });
           }
-          surv.hurt(a, opts.instakill ? 1e6 : dmg, { fromX: x, fromZ: z, fromY: opts.y, fling: (opts.fling || 0) * near, cause: opts.cause });
+          surv.hurt(a, opts.instakill ? 1e6 : dmg, { fromX: x, fromZ: z, fromY: opts.y != null ? opts.y : opts.fromY, blastR: opts.blastR, fling: (opts.fling || 0) * near, cause: opts.cause });
         }
       });
     },
@@ -624,6 +624,7 @@
       flat(s.torso, c.torso); flat(s.collar, c.collar != null ? c.collar : c.torso);
       flat(s.arms, c.arms != null ? c.arms : c.torso); flat(s.armsLower, ch.skinTone);
       flat(s.legs, c.legs); flat(s.legsLower, c.legs); flat(s.pelvis, c.legs); flat(s.shoes, c.shoes);
+      if (CBZ.humanDressed) CBZ.humanDressed(ch);
     }
     // the convict's own kit comes off with the jumpsuit: the stripes, the role's cap
     if (s.stripes) for (let i = 0; i < s.stripes.length; i++) if (s.stripes[i]) s.stripes[i].visible = false;

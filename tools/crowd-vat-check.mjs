@@ -21,7 +21,7 @@ import { fakeDocument } from "./lib/fake-canvas.mjs";
 const ROOT = new URL("../", import.meta.url);
 const read = (f) => readFileSync(new URL(f, ROOT), "utf8");
 const FILES = ["src/vendor/three.r187.js", "src/config.js", "src/core/matrixskip.js", "src/world/materials.js", "src/systems/fphands.js",
-  "src/entities/tattoo.js", "src/entities/footwear.js", "src/entities/character.js", "src/entities/headwear.js", "src/entities/heritage.js",
+  "src/entities/tattoo.js", "src/entities/footwear.js", "src/entities/facedata.js", "src/entities/faces.js", "src/entities/character.js", "src/entities/headwear.js", "src/entities/heritage.js",
   "src/entities/moves.js", "src/entities/gait.js", "src/entities/poses.js", "src/entities/soldier.js", "src/entities/moves_posture.js", "src/entities/eyewear.js", "src/warlord/camo.js", "src/systems/armour.js", "src/entities/combatkit.js", "src/entities/crowdgpu.js"];
 const ctx = vm.createContext({ console, Math, setTimeout, clearTimeout, performance });
 ctx.window = ctx; ctx.self = ctx; ctx.document = fakeDocument();
@@ -117,10 +117,10 @@ if (B) {
     const face = new Map();
     for (let k = 0; k < lod.verts; k++) {
       const bone = lod.part[k * 2], slot = lod.part[k * 2 + 1];
-      if (!face.has(bone)) face.set(bone, new Array(8).fill(0));
-      face.get(bone)[slot]++;
+      if (!face.has(bone)) face.set(bone, new Array(9).fill(0));
+      face.get(bone)[slot]++; if (slot === 0 && lod.color[k * 3 + 2] > 0.5) face.get(bone)[8]++;      // (his lips are his own skin, written down as lips: z of the skin's record)
     }
-    ok([...face.values()].some(c => c[0] && c[3] >= 8 && c[6] >= 8 && c[7] >= 6),
+    ok([...face.values()].some(c => c[0] && c[3] >= 8 && c[6] >= 8 && c[8] >= 4),
       body.build + " distant skull missing eyes, brows or lips");
   }
   // Force an exchange larger than the spare slots. Camera and rows flip

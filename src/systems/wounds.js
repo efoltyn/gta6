@@ -239,45 +239,51 @@
     [0.74, 0.96, 0.80, 0.95],   // the raw torn margin: THE one bright band
     [1.00, 0.88, 0.84, 0.00],   // feathered out — no rim, no sticker
   ], 14, 0.10);
-  // soak stains: IRREGULAR blob outlines — a circle with per-vertex radial
-  // jitter (sum of randomly-phased sines) baked ONCE at startup. 3 shared
-  // geometries, randomly picked + spun + stretched per stain.
-  //
-  //  The stains had the SAME defect as the hole and it read even worse, because
-  //  a stain is bigger: an irregular outline was already here, but the fill was
-  //  flat, so a soak ended in a HARD EDGE — a solid sticker of blood with a
-  //  crisp border. Blood wicking through cloth is dark where it pooled and
-  //  fades out where it spread. Same free fix: a radial ramp in vertex colour,
-  //  darkest at the centre, falling to nearly nothing at the rim so the stain
-  //  DISSOLVES into the garment instead of being cut out of it.
-  //
-  //  AND IT DID NOT DISSOLVE, for two years, because a colour ramp on an
-  //  OPAQUE material cannot dissolve anything (2026-08-26). MAT_RING (then MAT_SOAK) was a
-  //  plain MeshBasicMaterial with no `transparent`, so the rim vertices merely
-  //  went from near-black to a slightly-less-near-black and then stopped dead
-  //  at the outline. That is the hard cut edge, still there, still a sticker,
-  //  under a comment claiming it was fixed. The ramp now drives ALPHA as well
-  //  as brightness (r128 takes a 4-component `color` attribute — see the note
-  //  on unlit() below), so the stain genuinely ends in nothing.
-  //
-  //  AND IT WAS STILL TOO FAINT TO SEE (2026-11-25: a man shot through the
-  //  chest showed no red on his jumpsuit from 2.5 m). A two-radius circle
-  //  interpolates its alpha straight from the centre to the rim, so only the
-  //  middle ~45% of its radius was more than half covered: the soaked area
-  //  drew as a faint smudge a fifth of its size. Wet cloth is wet right to
-  //  where the blood has got to and fades only at the wicking front, so the
-  //  ramp has rings now (discGeo): solid red-black to ~0.7 of the radius,
-  //  feathered to nothing over the outer third.
-  function blobGeo() {
-    return discGeo([
-      [0.00, 1.00, 0.94, 0.94],
-      [0.45, 0.95, 0.94, 0.92],
-      [0.70, 0.80, 0.95, 0.82],
-      [0.86, 0.60, 0.96, 0.40],
-      [1.00, 0.45, 0.97, 0.00],
-    ], 18, 0.32);
+  /* THE WET CLOTH ROUND A HOLE is a filter, not a paint: it takes light out of
+     the garment's own colour, so the folds and the shade under it still show
+     and a wet navy coat goes black where a wet white shirt goes red. Thick
+     blood in the middle, thinner and redder at the front it creeps along, and
+     an edge that follows the weave. Drawn with MULTIPLY: a corner's colour is
+     what is left of the light there (1 = dry cloth). */
+  const SOAK_THICK = [0.37, 0.030, 0.036], SOAK_THIN = [0.66, 0.20, 0.19];
+  function soakGeo() {
+    const SEG = 32, S = [[0, 1], [0.36, 1], [0.64, 0.97], [0.82, 0.80], [0.93, 0.38], [1, 0]], n = S.length;
+    const vN = 1 + (n - 1) * (SEG + 1), pos = new Float32Array(vN * 3), nrm = new Float32Array(vN * 3), col = new Float32Array(vN * 4), idx = [], ph = [], fray = [];
+    for (let k = 0; k < 8; k++) ph.push(Math.random() * 6.28);
+    for (let i = 0; i < SEG; i++) fray.push(Math.random() - 0.5);
+    const put = function (v, c) { const t = c * c; for (let k = 0; k < 3; k++) { const wet = SOAK_THIN[k] + (SOAK_THICK[k] - SOAK_THIN[k]) * t; col[v * 4 + k] = 1 - c * (1 - wet); } col[v * 4 + 3] = 1; nrm[v * 3 + 2] = 1; };
+    put(0, S[0][1]);
+    let v = 1, maxR = 0;
+    for (let s = 1; s < n; s++) for (let i = 0; i <= SEG; i++, v++) {
+      const j = i % SEG, a = j / SEG * Math.PI * 2; let o = fray[j] * 0.09;
+      for (let k = 0; k < 8; k++) o += 0.105 / Math.sqrt(k + 2) * Math.sin(a * (k + 2) + ph[k]);
+      const r = S[s][0] * (1 + o * Math.pow(S[s][0], 0.7));
+      pos[v * 3] = Math.cos(a) * r; pos[v * 3 + 1] = Math.sin(a) * r; if (r > maxR) maxR = r;
+      put(v, S[s][1]);
+    }
+    for (let i = 0; i < SEG; i++) idx.push(0, 1 + i, 2 + i);
+    for (let s = 1; s < n - 1; s++) { const a0 = 1 + (s - 1) * (SEG + 1), b0 = a0 + SEG + 1; for (let i = 0; i < SEG; i++) idx.push(a0 + i, b0 + i, b0 + i + 1, a0 + i, b0 + i + 1, a0 + i + 1); }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.BufferAttribute(nrm, 3)); g.setAttribute("color", new THREE.BufferAttribute(col, 4)); g.setIndex(idx);
+    g._shared = true; g._maxR = maxR || 1;
+    return g;
   }
-  const G_RING = [blobGeo(), blobGeo(), blobGeo()];
+  const G_RING = [soakGeo(), soakGeo(), soakGeo()];
+  /* SOOT, laid on like the wet cloth (what is left of the light): thickest
+     somewhere off its middle, blown into streaks and holes, gone at the edge. */
+  function sootGeo(dense) {
+    const g = soakGeo(), P = g.attributes.position.array, C = g.attributes.color.array, n = P.length / 3, ph = [];
+    for (let k = 0; k < 9; k++) ph.push(Math.random() * 6.28);
+    const ox = (Math.random() - 0.5) * 0.5, oy = (Math.random() - 0.5) * 0.5;
+    for (let i = 0; i < n; i++) {
+      const x = P[i * 3], y = P[i * 3 + 1], r = Math.min(1, Math.hypot(x, y)), a = Math.atan2(y - oy, x - ox);
+      const blot = 0.5 + 0.5 * Math.sin(x * 5.3 + ph[0]) * Math.sin(y * 4.7 + ph[1]) + 0.22 * Math.sin(x * 11 + ph[2]) * Math.sin(y * 13 + ph[3]) + 0.2 * Math.sin(a * 7 + ph[4]) * r;
+      const c = Math.max(0, Math.min(1, (1 - r * r * r) * (0.35 + 0.85 * blot) * (1.15 - 0.6 * Math.hypot(x - ox, y - oy)))) * dense;
+      C[i * 4] = 1 - c * 0.86; C[i * 4 + 1] = 1 - c * 0.88; C[i * 4 + 2] = 1 - c * 0.90;
+    }
+    return g;
+  }
+  const G_SOOT = [sootGeo(1), sootGeo(1), sootGeo(0.55)];
 
   // ---- A DISC WITH ACTUAL RINGS IN IT (the pit the comment above promised) --
   //
@@ -357,15 +363,23 @@
     [0.80, 0.44, 0.80, 0.72],   // abrasion / stippling — starts letting skin through
     [1.00, 0.20, 0.88, 0.00],   // bruising, gone by the outline (it was a cut edge)
   ], 16, 0.07);
-  // EXIT: a cavity, not a bore. Brightest just off centre (wet, open tissue),
-  // fading out, and TORN — the heavy rim jitter is the whole silhouette.
+  // ...and through a shirt: the dark of the hole and wet cloth pulled into it.
+  // Nobody sees a raw ring of skin through a hole the width of a fingertip.
+  const G_THROUGH = discGeo([
+    [0.00, 0.05, 1.00, 1.00],
+    [0.46, 0.10, 1.00, 1.00],
+    [0.72, 0.34, 0.80, 0.80],
+    [1.00, 0.30, 0.85, 0.00],
+  ], 14, 0.16);
+  // EXIT: a cavity, not a bore: dark inside, wet torn tissue just off centre,
+  // and TORN — the heavy rim jitter is the whole silhouette.
   const G_EXIT = discGeo([
-    [0.00, 0.58, 0.85, 1.00],
-    [0.30, 0.95, 0.72, 1.00],
-    [0.55, 0.62, 0.78, 1.00],
-    [0.78, 0.34, 0.85, 0.66],
-    [1.00, 0.13, 0.90, 0.00],
-  ], 18, 0.30);
+    [0.00, 0.16, 0.90, 1.00],
+    [0.26, 0.30, 0.80, 1.00],
+    [0.50, 0.62, 0.72, 1.00],
+    [0.76, 0.34, 0.82, 0.70],
+    [1.00, 0.16, 0.90, 0.00],
+  ], 20, 0.34);
 
   function unlit(color, po) {
     // unlit = the wound reads as a HOLE (no light catch), and it's the
@@ -420,10 +434,6 @@
   const RO_RING = 0.1, RO_WOUND = 0.2;   // see the renderOrder note in unlit()
   const MAT_FRESH = unlit(0x4e070b);   // fresh entry wound: near-black red
   const MAT_DRY = unlit(0x351409);     // dried: dark brown scab
-  // the wet cloth round a hole: wet blood in fabric is a deep red, clearly
-  // darker than any garment it is in (and darker still where it is thick:
-  // the blob's own ramp), not a black that vanishes into a dark seam
-  const MAT_RING = unlit(0x5a0a0d, -1);
   // TORN flesh (a bite) is WETTER and brighter than a bullet's cauterised-looking
   // entry hole — a tooth tears the skin open rather than punching through it.
   const MAT_TORN = unlit(0x6b0d10);
@@ -553,6 +563,7 @@
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
   });
   MAT_CLOTH._shared = true; if (CBZ.smokeAir) CBZ.smokeAir.own(MAT_CLOTH);
+  const MAT_RING = MAT_CLOTH.clone(); MAT_RING._shared = true; MAT_RING.polygonOffsetFactor = MAT_RING.polygonOffsetUnits = -1; if (CBZ.smokeAir) CBZ.smokeAir.own(MAT_RING);
   const RO_CLOTH = 0.15;              // over its soak, under the flesh it shows
   /* WHAT THE FIRST WOUND DRAWS, ready before it (core/fxwarm.js, THE DECLARED
      WARM SETS). Every scrap is one of two shaders, flesh or torn cloth, each
@@ -567,18 +578,18 @@
       if (warmL) return warmL;
       const one = function (g, mat) { return new THREE.Mesh(g, mat); };
       warmL = [CBZ.pedInstanceStandIn(one(G_WOUND, MAT_FRESH)), CBZ.pedInstanceStandIn(one(G_CLOTH_HOLE, MAT_CLOTH)), one(G_WOUND, MAT_FRESH), one(G_CLOTH_HOLE, MAT_CLOTH)];
-      for (const g of [G_ENTRY, G_EXIT, G_SLIT].concat(G_RING)) warmL.push(one(g, MAT_FRESH));
-      warmL.push(one(G_CLOTH_TEAR, MAT_CLOTH), one(G_CLOTH_SLIT, MAT_CLOTH));
+      for (const g of [G_ENTRY, G_THROUGH, G_EXIT, G_SLIT]) warmL.push(one(g, MAT_FRESH));
+      warmL.push(one(G_CLOTH_TEAR, MAT_CLOTH), one(G_CLOTH_SLIT, MAT_CLOTH)); for (const g of G_RING) warmL.push(one(g, MAT_RING));
       for (const K of KIND) { if (!K.V) setGrow(K, SET_0); const sm = new THREE.SkinnedMesh(K.geo, K.mat); sm.bind(skeleton(), new THREE.Matrix4()); sm.renderOrder = K.ro; sm.frustumCulled = false; warmL.push(sm); }
       return warmL;
     },
   });
-  const CLOTH_HOLE_K = 2.3;           // cloth hole radius ÷ entry-wound radius
+  const CLOTH_HOLE_K = 1.7;           // cloth hole radius ÷ entry-wound radius
   const SLIT_MAX_FRAC = 0.40;         // a slit's LENGTH, as a fraction of the face width
   const SOAK_CREEP_T = 40;            // skin marks (bites): how long their stain wicks
   // THE BLOOD RING round a hole: a few cm and no more. Radius in rig units
   // (0.07 u reads as a few centimetres of wet fabric round a torn hole).
-  const RING_K = 1.35;                // ring radius / the hole it rings (cloth hole if any)
+  const RING_K = 1.25;                // ring radius / the hole it rings, in the frame it is made
   const RING_MAX = 0.075;             // never more than this, whatever hit
   const RING_MAX_FRAC = 0.30;         // ..and never more than 30% of the panel's width
   if (CBZ.CONFIG.WOUND_REAL_V3 == null) CBZ.CONFIG.WOUND_REAL_V3 = true;
@@ -617,7 +628,7 @@
     part.add(m);
     if (kind !== "ring") { m.updateMatrix(); m.matrixAutoUpdate = false; }
     setIn(m, part);
-    wounds.push({ m, actor, age: 0, kind, dried: kind === "cloth" });
+    wounds.push({ m, actor, age: 0, kind, dried: kind === "cloth" || kind === "soot" });
     actor._woundN = (actor._woundN || 0) + 1;
     return m;
   }
@@ -660,9 +671,9 @@
      on a part that is not shown (or not in the scene any more) shrinks to nothing.
      A mark for which there is no room draws itself, as before. */
   const KIND = [
-    { ro: RO_RING, geos: G_RING.slice(), mat: unlit(0xffffff, -1), name: "wound-rings" },
+    { ro: RO_RING, geos: G_RING.concat(G_SOOT), mat: MAT_RING, name: "wound-rings" },
     { ro: RO_CLOTH, geos: [G_CLOTH_HOLE, G_CLOTH_TEAR, G_CLOTH_SLIT], mat: MAT_CLOTH, name: "wound-cloth" },
-    { ro: RO_WOUND, geos: [G_WOUND, G_ENTRY, G_EXIT, G_SLIT], mat: unlit(0xffffff), name: "wound-holes" },
+    { ro: RO_WOUND, geos: [G_WOUND, G_ENTRY, G_THROUGH, G_EXIT, G_SLIT], mat: unlit(0xffffff), name: "wound-holes" },
   ];
   const BONES = 512, SET_MAX = 4096, SET_0 = CBZ.deviceClass === "phone" ? 384 : 512,       // (whole from the start: a set that doubled in a fight sent megabytes to the GPU in the frame of a shot)
     HID = 1 << (CBZ.PED_INST_LAYER != null ? CBZ.PED_INST_LAYER : 30);
@@ -838,6 +849,23 @@
     const bb = g.boundingBox;
     if (!bb) return null;
     return { min: bb.min.y, max: bb.max.y, mid: (bb.min.y + bb.max.y) * 0.5, hy: Math.max(0.01, (bb.max.y - bb.min.y) * 0.5) };
+  }
+  // ...or of the trunk, which is as round about its axis as a thigh is: what a
+  // mark is bent round (wrapLimbDecal)
+  function roundBounds(part) {
+    const lb = limbYBounds(part); if (lb) return lb;
+    const g = part && part.geometry;
+    if (!g || !g.userData || !g.userData.torso || !g.attributes || !g.attributes.position || g.attributes.position.count < 60) return null;
+    if (!g.boundingBox) g.computeBoundingBox();
+    const bb = g.boundingBox, hy = (bb.max.y - bb.min.y) * 0.5;
+    return hy > 0.2 ? { min: bb.min.y, max: bb.max.y, mid: (bb.min.y + bb.max.y) * 0.5, hy: hy, trunk: true } : null;
+  }
+  const HALF = { hx: 0.3, hz: 0.18, cz: 0 };
+  function halfAt(g, y) {
+    const h = CBZ.humanLimbHalfAt ? CBZ.humanLimbHalfAt(g, y) : null; if (h) return h;
+    const bb = g.boundingBox;
+    HALF.hx = (bb.max.x - bb.min.x) * 0.5; HALF.hz = (bb.max.z - bb.min.z) * 0.5; HALF.cz = (bb.max.z + bb.min.z) * 0.5;
+    return HALF;
   }
   // distance from the group-local point (x,y,z) to `mesh`'s box, in group units
   function partDist(g, mesh, gsc, x, y, z) {
@@ -1296,7 +1324,7 @@
     // Re-hug the real curved torso/limb surface after sliding downward, and on
     // lofted limbs conformally wrap every vertex onto the curved arm/leg mesh.
     hugDecal(m, part, PROUD_SOAK_V2);
-    if (lb) wrapLimbDecal(m, best.baseGeo || m._baseGeo || m.geometry, part, 0.0014);
+    wrapLimbDecal(m, best.baseGeo || m._baseGeo || m.geometry, part, 0.0014);
     if (m._wset) setIn(m, part);
     return true;
   }
@@ -1336,6 +1364,19 @@
   //       rather than guessed.
   //  No direction from either source means NO EXIT MARK. A wound stamped on a
   //  side the round never came out of would be a worse lie than the sticker.
+  /* A blow known only as "in him" (the middle of the trunk) is on the skin of
+     the side it came from. p: the point, moved there. */
+  const _in = new THREE.Vector3(), _inO = new THREE.Vector3();
+  function inTrunk(part, p, opts, wp) {
+    const lb = roundBounds(part), d = lb && lb.trunk ? throughDir(opts, wp) : null; if (!d) return false;
+    part.updateWorldMatrix(true, false); part.worldToLocal(p);
+    const h = halfAt(part.geometry, p.y), l = Math.hypot(p.x / h.hx, (p.z - h.cz) / h.hz) < 0.6 ? localDir(part, wp, d) : null; if (!l) return false;
+    l.y = 0; if (l.lengthSq() < 0.05) return false; l.normalize();
+    p.y = Math.max(lb.min + 0.12 * lb.hy, Math.min(lb.max - 0.35 * lb.hy, p.y));
+    const hit = localRay(part.geometry, _inO.copy(p).addScaledVector(l, -1), l, 1.4); if (!hit) return false;
+    part.localToWorld(p.copy(hit.p));
+    return true;
+  }
   function throughDir(opts, wp) {
     const d = opts.dir;
     if (d) {
@@ -2370,7 +2411,7 @@
   }
   // one knot: [radius (0 = not asked yet), normal, the axis' z at that height]
   function netCast(geo, G, iy, it) {
-    const o = (iy * NET + it) * 5, V = G.v, y = G.y0 + iy * G.dy, h = CBZ.humanLimbHalfAt(geo, y), th = it * 6.283185307 / NET;
+    const o = (iy * NET + it) * 5, V = G.v, y = G.y0 + iy * G.dy, h = halfAt(geo, y), th = it * 6.283185307 / NET;
     const rx = Math.sin(th), rz = Math.cos(th), far = Math.max(h.hx, h.hz) * 2.4 + 0.08;
     let hit = localRay(geo, _ncO.set(rx * far, y, h.cz + rz * far), _ncD.set(-rx, 0, -rz), far * 1.4);
     if (hit && Math.abs(hit.n.y) > 0.92) hit = null;
@@ -2389,7 +2430,7 @@
       const yy = G.y0 + iy * G.dy / 4, t = it * 6.283185307 / F, rx = Math.sin(t), rz = Math.cos(t);
       let hit = localRay(geo, _ncO.set(rx * 0.6, yy, cz + rz * 0.6), _ncD.set(-rx, 0, -rz), 0.6);
       if (hit && Math.abs(hit.n.y) > 0.92) hit = null;
-      if (!hit) { const h = CBZ.humanLimbHalfAt(geo, yy); hit = localNearest(geo, _ncO.set(rx * h.hx, yy, h.cz + rz * h.hz)); }
+      if (!hit) { const h = halfAt(geo, yy); hit = localNearest(geo, _ncO.set(rx * h.hx, yy, h.cz + rz * h.hz)); }
       q = hit ? new Float32Array([hit.p.x, hit.p.y, hit.p.z, hit.n.x, hit.n.y, hit.n.z, t]) : new Float32Array([rx * 0.05, yy, cz + rz * 0.05, rx, 0, rz, t]);
       G.fine.set(key, q);
     }
@@ -2476,8 +2517,8 @@
   // stay intact for woundDecalAudit(), soakRing(), and fphands mirrorInto().
   function wrapLimbDecal(m, baseGeo, part, proud) {
     const gPart = part && part.geometry;
-    const lb = limbYBounds(part);
-    if (!lb || !CBZ.humanLimbHalfAt || !baseGeo || !baseGeo.attributes || !baseGeo.attributes.position) return;
+    const lb = roundBounds(part);
+    if (!lb || !baseGeo || !baseGeo.attributes || !baseGeo.attributes.position) return;
     const srcPos = baseGeo.attributes.position;
     const n = srcPos.count;
     if (!n) return;
@@ -2487,9 +2528,8 @@
     _wx.set(1, 0, 0).applyQuaternion(m.quaternion);
     _wy.set(0, 1, 0).applyQuaternion(m.quaternion);
     const cy = Math.max(lb.min + 0.008, Math.min(lb.max - 0.008, m.position.y));
-    const h0 = CBZ.humanLimbHalfAt(gPart, cy);
-    if (!h0) return;
-    const cx = m.position.x, cz = m.position.z - h0.cz;
+    const h0 = halfAt(gPart, cy), cx = m.position.x, cz = m.position.z - h0.cz;
+    if (lb.trunk && Math.hypot(cx / h0.hx, cz / h0.hz) < 0.5) return;      // (on top of his shoulders: flat as it lies)
     const theta0 = Math.atan2(cx, cz), tx = Math.cos(theta0), tz = -Math.sin(theta0);
     const kArc = 1 / Math.max(0.015, Math.hypot(cx, cz));
     const yMin = lb.min + Math.min(0.014, lb.hy * 0.22);
@@ -2534,8 +2574,8 @@
       const vz = ux * _wx.z + uy * _wy.z;
       const yv = Math.max(yMin, Math.min(yMax, cy + vy));
       const arc = vx * tx + vz * tz;
-      const dTh = Math.max(-maxWrap, Math.min(maxWrap, arc * kArc));
-      const th = theta0 + dTh;
+      // (a chest is flat where a thigh is round: straight across it, and round only at his sides)
+      const th = lb.trunk ? Math.atan2(cx + vx, cz + vz) : theta0 + Math.max(-maxWrap, Math.min(maxWrap, arc * kArc));
       limbSkin(gPart, net, yv, th);
       _wp.copy(SEAT.p).addScaledVector(SEAT.n, proud);
       _wn.copy(SEAT.n);
@@ -5644,6 +5684,8 @@
     // attachment, not `visible` — see the identical note in bodyBite above
     if (!actor.group.parent) { refuse("wound:detached"); return; }
     opts = opts || {};
+    // the head it was for is gone, or open (his collar would wear it)
+    if (opts.head && actor._decapped) { refuse("wound:no-head"); return; }
     // ONE-LINE ADOPTION for every biting creature already in the game: any caller
     // that already passes a melee type just says "bite" and gets the tooth-row
     // wound instead of a bullet hole. No call signature changes anywhere. Routed
@@ -5720,6 +5762,7 @@
     }
     const pick = { mesh: part, region: region };
     if (!part || !part.geometry) { refuse("wound:no-part"); return; }
+    if (inTrunk(part, _in.set(px, py, pz), opts, wp)) { px = _in.x; py = _in.y; pz = _in.z; }
     LEDGER.woundMarks++;
 
     // ---- LEG HIT → LIMP (the "smart/realistic" read) -------------------------
@@ -5827,7 +5870,7 @@
       //  The head no longer gets the old 1.15x "kill tell" bonus: a bore does
       //  not grow because it hit a skull. The headshot read now comes from the
       //  stain and the collar run-down below, which is where it belongs.
-      geo = G_ENTRY;
+      geo = clothedPart(actor, part, pick.region) ? G_THROUGH : G_ENTRY;
       const want = mmFor(opts, cal) * 0.0005 * RIG_MAG;   // radius, in rig units
       const cap = capR(G_ENTRY, minHalf, ENTRY_MAX_FRAC);
       // the jitter goes on the BORE (no two holes tear identically) and the cap
@@ -5954,9 +5997,75 @@
     const stain = actor.dead && shotV2
       ? { kx: 0.85 + Math.random() * 0.25, ky: 1.05 + Math.random() * 0.30, spin: Math.random() * Math.PI * 2 }
       : null;
-    const rin = spawnRing(actor, part, lp, ax, Math.max(rad * geo._maxR, cr * G_CLOTH_HOLE._maxR), padE, stain);
+    const rin = spawnRing(actor, part, lp, ax, Math.max(rad * geo._maxR, cr * 0.8), padE, stain);
     // the two holes of one round soak together: blood leaves by both
     if (exitAt) { const rex = spawnRing(actor, part, exitAt, exitAt.ax, exitR, exitPad, stain); if (rin && rex) { rin.pair = rex; rex.pair = rin; } }
+  };
+
+  /* WHAT A BLAST LEAVES ON WHOEVER STOOD IN IT: soot over the side that faced it,
+     the cloth there torn open where it was near, and small holes from what flew.
+     o: { x, y, z the seat of it, q how far off he stood (metres from a hand
+     grenade, or as good) }. -> how many marks */
+  const _bmO = new THREE.Vector3(), _bmD = new THREE.Vector3(), _bmC = new THREE.Vector3(), _bmM = new THREE.Matrix4(), _bmW = { x: 0, y: 0, z: 0 };
+  const _bmParts = [];
+  // the skin of `part` as the seat sees it, at the height y of its own space -> SEAT
+  function facing(part, o, y, side) {
+    const g = part.geometry; if (!g.boundingBox) g.computeBoundingBox();
+    const b = g.boundingBox; b.getCenter(_bmC); _bmC.y = y; _bmC.x += side * (b.max.x - b.min.x) * 0.5;
+    _bmO.set(o.x, o.y, o.z).applyMatrix4(_bmM.copy(part.matrixWorld).invert());
+    _bmD.subVectors(_bmC, _bmO); _bmD.y *= 0.5; const l = _bmD.length(); if (!(l > 1e-4)) return null; _bmD.multiplyScalar(1 / l);
+    return localRay(g, _bmO.copy(_bmC).addScaledVector(_bmD, -1.1), _bmD, 2.2);
+  }
+  CBZ.blastMarks = function (actor, o) {
+    if (actor && actor.isPlayer && !actor.char && CBZ.playerWoundActor) actor = CBZ.playerWoundActor;
+    const ch = actor && actor.char, S = ch && ch.skinSlots, g = actor && actor.group;
+    if (!S || !o || !g || !g.parent || actor.culled || !CBZ.scene || dist2Cam(o.x, o.z) > 90 * 90 || !v2() || !realOn()) return 0;
+    const q = o.q, R = Math.random, phone = CBZ.deviceClass === "phone", L = _bmParts; if (!(q < 7.5)) return 0;
+    L.length = 0; let area = 0, made = 0;
+    g.updateWorldMatrix(true, true);
+    const add = function (m, region) {
+      if (!m || !m.isMesh || !m.geometry || !m.geometry.attributes.position || m.visible === false) return;
+      for (let u = m.parent; u && u !== g; u = u.parent) if (!u.visible) return;
+      const geo = m.geometry; if (!geo.boundingBox) geo.computeBoundingBox();
+      const b = geo.boundingBox, w = (b.max.x - b.min.x), h = b.max.y - b.min.y; if (h < 0.12) return;
+      geo.boundingBox.getCenter(_bmC).applyMatrix4(m.matrixWorld);
+      const d = Math.hypot(_bmC.x - o.x, _bmC.y - o.y, _bmC.z - o.z), a = w * h / (0.35 + d * d);
+      L.push({ m: m, region: region, w: w, h: h, y0: b.min.y, a: a, d: d }); area += a;
+    };
+    const both = function (A, l, r) { if (A) { add(A[0], l); add(A[1], r); } };
+    if (S.torso) add(S.torso[0], "torso"); if (S.pelvis) add(S.pelvis[0], "torso");
+    both(S.legs, "legL", "legR"); both(S.legsLower, "legL", "legR"); both(S.arms, "armL", "armR"); both(S.armsLower, "armL", "armR");
+    if (S.arms) { add(bareOf(S.arms[0]), "armL"); add(bareOf(S.arms[1]), "armR"); }
+    if (S.head && !actor._decapped) add(S.head[0], "head");
+    // soot
+    if (q < 4.2) for (let i = 0; i < L.length; i++) {
+      const p = L[i], near = 1 - p.d / 4.2; if (near < 0.12 || (phone && p.region !== "torso" && near < 0.4)) continue;
+      const hit = facing(p.m, o, p.y0 + p.h * (0.42 + 0.16 * R()), 0); if (!hit) continue;
+      const lp = _in.copy(hit.p), ax = faceAxis(p.m, lp), geo = near > 0.45 ? G_SOOT[(R() * 2) | 0] : G_SOOT[2], lim = !!limbYBounds(p.m), k = (0.75 + 0.35 * R()) / geo._maxR;
+      stamp(actor, p.m, lp, geo, MAT_RING, RO_RING, p.w * (lim ? 0.95 : 0.5) * k, p.h * 0.5 * k, ax, 0, 0, "soot"); made++;
+    }
+    const spot = function () {
+      let t = R() * area, i = 0; while (i < L.length - 1 && (t -= L[i].a) > 0) i++;
+      const p = L[i], hit = p && facing(p.m, o, p.y0 + p.h * (0.12 + 0.76 * R()), (R() - 0.5) * 0.8); if (!hit) return null;
+      _in.copy(hit.p); p.dx = _bmD.x; p.dz = _bmD.z; return p;
+    };
+    // the cloth torn open, raw underneath
+    for (let n = q < 1.2 ? 5 : q < 2.6 ? 3 : q < 3.6 ? 1 : 0; n > 0; n--) {
+      const p = spot(); if (!p || p.region === "head") continue;
+      const ax = faceAxis(p.m, _in), mh = faceMin(p.m, ax, _in.y), w = fitR(G_CLOTH_TEAR, 0.034 + 0.03 * R(), mh), l = fitR(G_CLOTH_TEAR, w * (1.5 + 1.2 * R()), mh), sp = (R() - 0.5) * 2.4, cloth = clothedPart(actor, p.m, p.region);
+      const lp = _bmC.copy(_in).clone();
+      stamp(actor, p.m, lp, G_EXIT, MAT_EXIT, RO_WOUND, w * 0.62, l * 0.7, ax, sp, l, "shot");
+      if (cloth) stamp(actor, p.m, lp, G_CLOTH_TEAR, MAT_CLOTH, RO_CLOTH, w, l, ax, sp, l, "cloth");
+      spawnRing(actor, p.m, lp, ax, l, l, null); made++;
+    }
+    // what flew
+    const n = Math.round((q < 1.2 ? 9 : q < 3.3 ? 11 : q < 4.6 ? 7 : 3) * (0.7 + 0.6 * R()) * (phone ? 0.5 : 1));
+    for (let i = 0; i < n; i++) {
+      const p = spot(); if (!p) continue;
+      p.m.localToWorld(_in); _bmW.x = _in.x; _bmW.y = _in.y; _bmW.z = _in.z; const r = R(); actor._woundBurst = 0;
+      CBZ.bodyWound(actor, _bmW, { part: p.m, exact: true, mm: 2.4 + 6 * r * r * r, cal: 0.15 + 0.3 * r, exit: false, dir: { x: _bmW.x - o.x, y: 0, z: _bmW.z - o.z } }); made++;
+    }
+    return made;
   };
 
   // ---- RATCHET: CBZ.woundDecalAudit() ---------------------------------------
@@ -6738,7 +6847,7 @@
   }
   /* BLOOD IN CLOTH IS NOT A LAMP. The wet marks are drawn without light (a hole takes none), and as they were authored they
      gave off as much as a pale wall in the shade: on a dark suit they were red paint. As dark as the day round them. */
-  const WET = [MAT_RING, MAT_TORN, MAT_EXIT].map(function (m) { return { m: m, c: m.color.clone() }; }); let wetK = 1;
+  const WET = [MAT_TORN, MAT_EXIT].map(function (m) { return { m: m, c: m.color.clone() }; }); let wetK = 1;
   function wetLight() {
     const h = CBZ.hemi, s = CBZ.sun; if (!h || !s) return; const y = function (c) { return c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722; };
     const k = Math.max(0.16, Math.min(0.5, 0.5 * (h.intensity * y(h.color) * 0.7 + s.intensity * y(s.color) * 0.28) / 0.65));

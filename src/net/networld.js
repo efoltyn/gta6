@@ -62,7 +62,7 @@
     return {
       l: lookOf(p) || undefined, g: p.weapon || undefined, mb: p._mob && CBZ.mobNet ? CBZ.mobNet.tag(p) : undefined,      // (one of a crowd: which, and which one of it)
       i: p.nid, nm: isCop ? (p.swat ? "SWAT" : "Officer") : (p.name || "Citizen"),
-      o: p.outfit != null ? p.outfit : 0x555a66, s: p.skin != null ? p.skin : 0xc68642,
+      o: p.outfit != null ? p.outfit : 0x555a66, s: p.skin != null ? p.skin : 0xba8b6f,
       c: isCop ? 1 : 0, sw: p.swat ? 1 : 0,
     };
   }
@@ -620,7 +620,7 @@
     if (c) try { CBZ.cityRecolorRig(ch, c, fit); } catch (e) { console.error("[net] clothes", e); }
   }
   function makePedPuppet(nid) {
-    const info = pedInfo.get(nid) || { nm: "Someone", o: 0x555a66, s: 0xc68642, c: 0 };
+    const info = pedInfo.get(nid) || { nm: "Someone", o: 0x555a66, s: 0xba8b6f, c: 0 };
     const cop = !!info.c, look = info.l;
     const torso = cop ? (info.sw ? 0x18181f : 0x1d2e55) : info.o;
     const legs = cop ? 0x16213d : 0x2a2e38;
