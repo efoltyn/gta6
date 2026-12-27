@@ -1093,7 +1093,7 @@
     if (cars && cars.length) {
       for (let i = 0; i < cars.length; i++) {
         const c = cars[i];
-        if (!c || !c.pos) continue;
+        if (!c || !c.pos || (c._rush && c._deferred)) continue;      // (far down a full highway: city/traffic.js)
         const body = (c.model && c.model.body) || "";
         // A boat is SUPPOSED to be on the water — it must never register an
         // entry. Same marine test water_wake.js's wake emitter uses.

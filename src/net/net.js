@@ -367,18 +367,20 @@
   net.track = function (kind) {
     const K = WAYS[kind] || WAYS.car, CAP = 8, q = [], P = { x: 0, y: 0, z: 0, h: 0 };
     const out = { x: 0, y: 0, z: 0, h: 0, s: 0, v: 0, go: 0 };       // (go: how fast the body on the screen does go: what his legs keep to)
-    let len = 0, shown = false, last = 0, vx = 0, vy = 0, vz = 0, vh = 0;
+    const stood = function (a) { return Math.abs(a.s || a.v) < 0.15; };
+    let gap = 0, len = 0, shown = false, last = 0, vx = 0, vy = 0, vz = 0, vh = 0;
     let ex = 0, ey = 0, ez = 0, eh = 0, dx = 0, dy = 0, dz = 0, dh = 0;                       // (the error, and its own pace)
     // his place at T, by what is known now
     function carry(T) {
       const a = q[len - 1]; let k = T - a.n;
       if (k < 0) {                                                   // (between two words)
         let i = len - 1; while (i > 0 && q[i].n > T) i--;
-        const c = q[i], b = q[i + 1] || c, from = Math.max(c.n, b.n - 260), f = b === c || T <= from ? 0 : (T - from) / (b.n - from);      // (one that stood was not spoken of: he set off a beat before b)
+        const c = q[i], b = q[i + 1] || c, from = stood(c) ? Math.max(c.n, b.n - 260) : c.n, f = b === c || T <= from ? 0 : (T - from) / (b.n - from);      // (one that stood was not spoken of: he set off a beat before b)
         P.x = c.x + (b.x - c.x) * f; P.y = c.y + (b.y - c.y) * f; P.z = c.z + (b.z - c.z) * f; P.h = c.h + turnTo(c.h, b.h) * f;
         return P;
       }
-      if (k > K.good) k = K.good + K.fade * (1 - Math.exp((K.good - k) / K.fade));
+      const good = Math.max(K.good, Math.min(480, gap * 1.45));       // (told of every third beat, he is carried on that long)
+      if (k > good) k = good + K.fade * (1 - Math.exp((good - k) / K.fade));
       k /= 1000;
       const bend = K.turn ? vh * k * 0.5 : 0, c = Math.cos(bend), n = Math.sin(bend);
       P.x = a.x + (vx * c + vz * n) * k; P.z = a.z + (vz * c - vx * n) * k; P.y = a.y + vy * k; P.h = a.h + vh * Math.min(k, 0.12);
@@ -388,7 +390,7 @@
     function pace() {
       vx = vy = vz = vh = 0;
       const a = q[len - 1], b = q[len - 2]; if (!b || a.stop || b.stop) return;
-      let ms = a.n - b.n; if (ms > 260) ms = 100;                    // (he stood, and was not spoken of: he set off a beat ago)
+      let ms = a.n - b.n; gap = ms; if (ms > 260 && stood(b)) ms = gap = 100;                    // (he stood, and was not spoken of: he set off a beat ago. Who drove on as he had said was not spoken of either: that is his pace)
       let u = (a.x - b.x) * 1000 / ms, w = (a.z - b.z) * 1000 / ms, go = Math.hypot(u, w); const say = Math.abs(a.s || a.v);
       if (go > 95) return;                                           // (nobody goes that fast: he was put there)
       if (say > 0.2 && go > 0.2 && Math.abs(go - say) < 0.7) { u *= say / go; w *= say / go; }       // (what he says of his pace is finer than what two places say)

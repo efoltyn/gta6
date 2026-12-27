@@ -107,14 +107,14 @@
     M=new THREE.InstancedMesh(G,m,PLACES);M.instanceMatrix.setUsage(THREE.DynamicDrawUsage);M.name="cars down the road";M.frustumCulled=false;M.matrixAutoUpdate=false;M.userData.dynamic=true;M.count=0;M.visible=false;M.raycast=()=>{};root.add(M);
     return M;
   }
-  let MAT=null,pass=0,shown=0,held=0,_ffFrame=0,_carsAllFar=false,_herdAllFar=false;const IN=[],OUT=[],pv=new THREE.Matrix4(),near=(a,b)=>a._farD-b._farD;
+  let MAT=null,pass=0,shown=0,held=0,_ffFrame=0,_carsAllFar=false,_herdAllFar=false;const NONE=[],IN=[],OUT=[],pv=new THREE.Matrix4(),near=(a,b)=>a._farD-b._farD;
   function cars(root,V,dt){
-    const L=C.cityCars,cam=C.camera;if(!L)return;mesh(root);
+    const L=C.cityCars,X=C.netCarNotes||NONE,cam=C.camera;if(!L)return;mesh(root);      // (and the host's cars: net/networld.js)
     if((_ffFrame&1)&&_carsAllFar&&M.parent===root)return;
     pass++;shown=held=0;IN.length=OUT.length=0;let allFar=true;const top=TWO(4.6),far=Math.min(V.far+14,V.airborne?top:900),far2=far*far-(V.airborne?V.y*V.y:0),up=V.airborne?V.y*V.y:0,R2=C.carBodyBase?C.carBodyBase():1e12,Q2=C.carBodyBase?C.carBodyBase(true):1e12,cy=cam.position.y;      // (by the air, not over the ground)
     pv.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);const e=pv.elements,px=cam.projectionMatrix.elements[0],py=cam.projectionMatrix.elements[5];
-    for(let i=0;i<L.length;i++){
-      const c=L[i],G=c&&c.group;if(!G)continue;if(c.dead||c.player||!G.parent){c._farK=0;continue;}
+    for(let i=0,nL=L.length,n=nL+X.length;i<n;i++){
+      const c=i<nL?L[i]:X[i-nL],G=c&&c.group;if(!G)continue;if(c.dead||c.player||!G.parent){c._farK=0;continue;}
       const p=G.position,dx=p.x-V.x,dz=p.z-V.z,d2=dx*dx+dz*dz,body=!!c._proxy||G.visible&&!c._deferred;let to=1;
       if(body){                                                     // (he is drawn himself: is it coming in over him, or going?)
         // Start the dissolve at the body's release distance. Starting inside it left

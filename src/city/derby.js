@@ -264,7 +264,7 @@
       if (D.phase === "racing") {
         if (D.hold > 0) { D.hold -= dt; if (D.C.lure) D.C.lure.set(D.race.gateS - D.hold * 17 + 11); if (D.hold <= 0) { D.C.gate.open(); bang(D); } }
         else { D.acc = Math.min(.25, D.acc + dt); while (D.acc >= 1 / 60) { D.acc -= 1 / 60; D.run.step(1 / 60); } D.clock = D.run.t; for (const r of D.run.R) { const q = D.runners[r.num - 1]; q.place = r.place; q.s = D.race.gateS + r.p; q.d = r.d; }
-          const lead = D.run.lead; if (D.C.lure && lead) D.C.lure.set(D.race.gateS + Math.max(lead.p + 9, (D.lureP = Math.max(D.lureP || 0, lead.p + 9)))); if ((D.tCall -= dt) < 0) { D.tCall = 4.2; caller(D); } if (D.C.crowd) D.C.crowd(clamp(.45 + .55 * (1 - (D.race.m - lead.p) / 420), .45, 1));
+          const lead = D.run.lead; if (D.C.lure && lead) D.C.lure.set(D.race.gateS + Math.max(lead.p + 9, (D.lureP = Math.max(D.lureP || 0, lead.p + 9)))); if ((D.tCall -= dt) < 0) { D.tCall = 4.2; caller(D); } if (D.C.crowd && lead) D.C.crowd(clamp(.45 + .55 * (1 - (D.race.m - lead.p) / 420), .45, 1));
           if (D.run.over && D.run.t > D.run.finishers[D.run.finishers.length - 1].time + 1.2) { D.lureP = 0; next(D); } }
       } else { if (!(D.entry && D.entry.ride && !D.here && D.phase === "betting" && D.clock < 45)) D.clock -= dt; if (D.phase === "betting" && look) prices(D, 1 - D.clock / PH[id].betting); if (D.clock <= 0) next(D); }
       const seen = D.near && !document.hidden; if (seen && !(D.actors && D.actors.length >= D.runners.length) && (D.phase !== "official")) { if ((D.tMake = (D.tMake || 0) - dt) < 0) { D.tMake = D.phase === "betting" ? .22 : 0; cast(D); } } else if (!seen && D.actors && !D.riding) clear(D);

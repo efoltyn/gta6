@@ -11650,6 +11650,7 @@
      rush). It was built six hundred metres off, and drawn from sixty-five: the fourteen bodies stood far down the road while
      the nearest car had none. Now it is built a second before it is drawn (dueD2) and goes once it is not. */
   function byForm(c) { return (CBZ.deviceClass === "phone" || c._rush) && !!(CBZ.farForms && CBZ.farForms.can && CBZ.farForms.can(c)); }
+  CBZ.carMoverVis = moverVis; CBZ.carDueD2 = dueD2; CBZ.cityShedCar = shedCar; CBZ.cityCarLookReady = lookReady;      // (a guest keeps the host's cars by the same rule: net/networld.js)
   function dueD2() { const r = _bodyF === -1 ? 150 : Math.sqrt(_bodyD2); return (r + 45) * (r + 45); }
   function shedFarTraffic(camx, camz, px, pz, out2) {
     const cars = CBZ.cityCars || [], n = cars.length, phone = CBZ.deviceClass === "phone", form2 = dueD2() * 1.5;

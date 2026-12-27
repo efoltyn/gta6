@@ -80,7 +80,7 @@
   };
   // (its colour as it goes: the body may have been painted again since it was built, city/vehicles.js streetPaint)
   net.carPaint = function (c) { return c.color; };
-  function carMeta(c) { const m = { i: c.nid, m: net.carModel(c.model), p: net.carPaint(c) }; if (c._dents) m.d = c._dents; if (c._carBomb) m.b=1; return m; }
+  function carMeta(c) { const m = { i: c.nid, m: net.carModel(c.model), p: net.carPaint(c) }; if (c._dents) m.d = c._dents; if (c._carBomb) m.b=1; if (c._netDriven) m.a=1; return m; }      // (a: somebody drives it)
 
   function fullMeta() {
     const m = { e: "meta", peds: [], cars: [], gone: [] };
@@ -130,11 +130,13 @@
       if (p.char && p._netDress !== undefined && p.char._dressN !== p._netDress) { p._netDress = p.char._dressN; changed.push(p); }
     }
   }
+  const changedCars = [];                   // whose driver has got in or out
   const changed = [];                       // who wears something else than when he was last told of
 
   function packCarsInto(rows) {
     for (const c of CBZ.cityCars || []) {
       if (!c.nid || c.dead || c.player) continue;                  // (the host's own driven car rides its state stream)
+      const a = !!(c.ai && (c.road || c._routeDrive) && !c.abandoned && !c._drvOut); if (a !== !!c._netDriven) { c._netDriven = a; changedCars.push(c); }
       rows.set(c.nid, rowCar(c));
       _ents.set(c.nid, c);
     }
@@ -206,7 +208,7 @@
   // (and the pace the guest takes from this row and the one before it, as net.track does)
   function copyRow(prev, r, now) {
     const len = r.length, v = prev.v;
-    let ms = prev.len ? now - prev.n : 0; if (ms > 260) ms = 100;
+    let ms = prev.len ? now - prev.n : 0; if (ms > 260 && Math.abs(v[4]) < 0.15) ms = 100;
     prev.vx = ms > 0 ? (r[1] - v[1]) / ms : 0; prev.vz = ms > 0 ? (r[2] - v[2]) / ms : 0; prev.n = now;
     prev.len = len;
     for (let i = 0; i < len; i++) v[i] = r[i];
@@ -351,6 +353,7 @@
       const mp = [], mc = [], gone = [];
       const pd = [], cp = [], cr = [];
       for (const p of changed) if (ents.has(p.nid)) mp.push(pedMeta(p, p.kind === "cop"));
+      for (const c of changedCars) if (ents.has(c.nid)) mc.push(carMeta(c));
       const v = eyes.has(gid) ? eyes.get(gid).v : 0;
       scopePass(_rowsPed, ents, gx, gz, now, pd, mp, metaCiv, gone, null, pilot, v);
       scopePass(_rowsCop, ents, gx, gz, now, cp, mp, metaCop, gone, _forced, null, v);
@@ -394,7 +397,7 @@
     tagNew(CBZ.cityCops || [], true, freshCops, null);
     for (const c of CBZ.cityCars || []) if (!c.nid) { c.nid = nextNid++; freshCars.push(c); }
 
-    changed.length = 0;
+    changed.length = changedCars.length = 0;
     _ents.clear(); _rowsPed.clear(); _rowsCop.clear(); _rowsCar.clear();
     packInto(CBZ.cityPeds, _rowsPed);
     packInto(CBZ.cityCops, _rowsCop);
@@ -730,20 +733,35 @@
     return P;
   }
 
+  /* THE HOST'S CARS ARE KEPT AS THE HOST KEEPS THEM. Each had its whole body the moment it was told of, three hundred
+     metres off: two hundred and fifty of them on a full highway, some five thousand pieces on a telephone, and nobody at
+     the wheel. Now it is a line in the book that its far form draws (frontier/far_forms.js); its body, driver and all, is
+     built a second before it is seen, the nearest first, one a picture, and goes when it is far off again. */
+  const carNotes = CBZ.netCarNotes = [];
+  let carsBuilt = 0;
   function makeCarPuppet(nid) {
-    let vis = null;
-    const I = carInfo.get(nid) || {};
-    try { vis = CBZ.cityBuildAmbientCarVisual ? CBZ.cityBuildAmbientCarVisual(I.m || undefined, I.p) : null; } catch (e) {}
-    if (!vis) return null;
-    const root = CBZ.city && CBZ.city.arena && CBZ.city.arena.root;
-    if (root) root.add(vis);
+    const I = carInfo.get(nid) || {}, root = CBZ.city && CBZ.city.arena && CBZ.city.arena.root;
+    if (!root || !CBZ.cityMaterializeCar) return null;
+    const model = net.carModelOf ? net.carModelOf(I.m) : I.m || null, grp = new THREE.Group();
+    grp.visible = false; if (I.p != null) grp.userData.paintHex = I.p; root.add(grp);
     const C = {
-      nid, group: vis, pos: vis.position, heading: 0, v: 0,
-      _proxy: false, _proxyRec: null,
-      way: net.track("car"), lastSeen: performance.now(),
+      nid, group: grp, pos: grp.position, heading: 0, v: 0, model: model || null, color: I.p, ai: !!I.a, _left: I.a ? null : "all",
+      _rush: true, _deferred: true, _patrolCar: !!model && model.livery === "police", _emergency: !!model && /ambulance|firetruck/.test(model.detailStyle || ""),
+      _proxy: false, _proxyRec: null, way: net.track("car"), lastSeen: performance.now(),
     };
     pup.cars.set(nid, C);
     return C;
+  }
+  function bodyCar(C) {
+    CBZ.cityMaterializeCar(C);
+    const d = (carInfo.get(C.nid) || {}).d; if (d && net.dentsOf) net.dentsOf(C, d);
+  }
+  function awayCar(C) { if (C._proxy && CBZ.carInstances) CBZ.carInstances.release(C); C._body = null; CBZ.cityShedCar(C); }
+  // one body a picture at the most, and one put away
+  function bringCars(want, wantD, spare, spareD, due2) {
+    const FF = CBZ.farForms, most = CBZ.deviceClass === "phone" ? 24 : 120, form = !!want && !!(FF && FF.can && FF.can(want));
+    if (spare && (spareD > due2 * 1.5 || (want && carsBuilt >= most && spareD > wantD))) { awayCar(spare); carsBuilt--; }
+    if (want && (carsBuilt < most || !form || wantD < 28 * 28) && (!form || wantD < 28 * 28 || !CBZ.cityCarLookReady || CBZ.cityCarLookReady(want.model))) bodyCar(want);
   }
 
   /* A PARKED CAR IS PARKED ON BOTH MACHINES. The town puts the same cars at the same kerbs
@@ -783,6 +801,7 @@
       if (C.car._proxy && CBZ.carInstances) CBZ.carInstances.release(C.car);
       const i = (CBZ.cityCars || []).indexOf(C.car); if (i >= 0) CBZ.cityCars.splice(i, 1);
     }
+    if (C && !C.car && !C._deferred) { C._proxy = false; CBZ.cityShedCar(C); }
     if (C && C.group && C.group.parent) C.group.parent.remove(C.group);
   }
   function clearAllPuppets() {
@@ -800,7 +819,10 @@
       const was = pedInfo.get(p.i), P = pup.peds.get(p.i); pedInfo.set(p.i, p);
       if (P) { if (!P.dead && !(was && same(was.l, p.l))) dress(P.ch, p.l); P.look = p.l; P.weapon = p.g || null; }        // (he has changed his clothes)
     }
-    for (const c of m.cars || []) carInfo.set(c.i, c);
+    for (const c of m.cars || []) {
+      carInfo.set(c.i, c); const C = pup.cars.get(c.i); if (!C || C.car || C.ai === !!c.a) continue;
+      C.ai = !!c.a; C._left = c.a ? null : "all"; if (!C._deferred) { if (c.a) awayCar(C); else CBZ.carOccupancyClear(C); }
+    }
     for (const nid of m.gone || []) { waiting.delete(nid); dropPedPuppet(nid); dropCarPuppet(nid); }
   });
 
@@ -964,7 +986,7 @@
         if (!C) continue;
         if (!C.car) { C.group.position.set(r[1], r[5] || 0, r[2]); C.group.rotation.y = r[3] || 0; C.heading = r[3] || 0; C.v = r[4] || 0; }
         if (carInfo.get(nid)?.b) (C.car||C)._netArmed=true;
-        if (net.dentsOf) net.dentsOf(C, (carInfo.get(nid) || {}).d);
+        if (C.car && net.dentsOf) net.dentsOf(C, (carInfo.get(nid) || {}).d);      // (another has them with its body: bodyCar)
       }
       C.lastSeen = now;
       C.way.pushScalar(m.n, r[1], r[5] || 0, r[2], r[3], 0, r[4], false);
@@ -1083,8 +1105,8 @@
         if (firing && CBZ.actorReadyPose) CBZ.actorReadyPose(P, dt);      // (he is shooting)
       }
     }
-    const ci = CBZ.carInstances;
-    const moverMaxD2 = CBZ.carMoverD2 ? CBZ.carMoverD2() : CAR_HIDE_D2;
+    const ci = CBZ.carInstances, FF = CBZ.farForms, due2 = CBZ.carDueD2 ? CBZ.carDueD2() : CAR_SHOW_D2;
+    let want = null, wantD = 1e18, spare = null, spareD = 0; carNotes.length = carsBuilt = 0;
     for (const C of pup.cars.values()) {
       if (!C.car && !C._proxy && !C.group.visible) {
         const q = C.way.last();
@@ -1119,22 +1141,17 @@
       C.heading = s.h; C.v = s.v || 0;
       if (C._body) C._body.v = s.v || 0;
       const dx = s.x - cx, dy = s.y - cy, dz = s.z - cz, d2 = dx * dx + dz * dz, d3 = d2 + dy * dy;
-      if (d2 > CAR_HIDE_D2) {
-        if (C._proxy && ci) ci.release(C);
-        C.group.visible = false;
-      } else if (d2 < CAR_SHOW_D2) {
-        if (ci) {
-          if (C._proxy) {
-            if (d3 < ci.MOVE_OUT2) ci.release(C);
-          } else {
-            C.group.visible = true;
-            if (d3 > ci.MOVE_IN2 && d3 < moverMaxD2) ci.acquire(C, true);
-          }
-        } else {
-          C.group.visible = true;
-        }
+      carNotes.push(C); if (!C.ai && C.v > 1) { C.ai = true; }
+      if (C._deferred) {                 // (his far form draws him, and whoever has none, a light bar on his roof, gets his body as soon as he is told of)
+        if (d3 < wantD && d3 < (FF && FF.can && FF.can(C) ? due2 : CAR_SHOW_D2)) { want = C; wantD = d3; }
+        continue;
       }
+      carsBuilt++;
+      if (d2 > CAR_HIDE_D2) { if (C._proxy && ci) ci.release(C); C.group.visible = false; C._farBody = true; }
+      else CBZ.carMoverVis(C, d2);
+      if (C._farBody && d3 > spareD) { spare = C; spareD = d3; }
     }
+    if (want || spare) bringCars(want, wantD, spare, spareD, due2);
   });
 
   // ---- guest car entry: ownership request ---------------------------------

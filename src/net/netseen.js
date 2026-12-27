@@ -626,6 +626,7 @@
     if (!live() || !Array.isArray(m.p) || !Array.isArray(m.d) || !CBZ.cityCarImpact) return;
     const R = m.me ? CBZ.netRemoteActor(m.id) : null, C = m.me ? null : CBZ.netPuppetCar(m.nid), group = R ? R.carVis : C && C.group;
     if (!group) return;
+    if (C && !C.car) { const L = net.carLook(C.nid) || {}; if (+m.f > 4 || Math.hypot(+m.v[0] || 0, +m.v[1] || 0) > 4) { (L.d || (L.d = [])).push(m); if (L.d.length > 8) L.d.shift(); } if (C._deferred) return; }      // (it has no body yet: it gets the dent with it)
     dent(m, group, R || C, C, false);
   });
   net.dentsOf = function (C, list) { for (const m of list || []) if (Array.isArray(m.p) && Array.isArray(m.d) && Array.isArray(m.v) && CBZ.cityCarImpact) dent(m, C.group, C, C, true); };
