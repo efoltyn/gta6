@@ -412,14 +412,6 @@
     return best;
   }
 
-  // a clean, GTA-style stagger pop on the player when you eat a block/counter
-  function selfStagger(t) {
-    staggerT = Math.max(staggerT, t);
-    P.stun = Math.max(P.stun || 0, t * 0.8);
-    if (CBZ.shake) CBZ.shake(0.28);
-    if (CBZ.sfx) CBZ.sfx("step");
-  }
-
   // build the PLAYER's posture (eating blocks, counters, heavy blows). Cap it
   // and YOUR guard shatters: you drop, exposed, for BROKEN_TIME — the same
   // win-condition your foes face, applied to you. Stamina cushions it: a fresh

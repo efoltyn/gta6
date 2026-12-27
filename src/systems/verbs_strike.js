@@ -298,7 +298,7 @@
 
   const CAND = [];
   const EMPTY = {};
-  const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _sh = new THREE.Vector3();
+  const _v = new THREE.Vector3(), _w = new THREE.Vector3();
 
   /* ---- ZONES of a rig, refreshed at most once per frame ---- */
   let frameN = 0;

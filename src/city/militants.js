@@ -58,7 +58,6 @@
   const rng = CBZ.seedStream ? CBZ.seedStream("kites") : (function () { let s = 7; return function () { s = (s * 16807) % 2147483647; return s / 2147483647; }; })();
   function pick(a) { return a[Math.min(a.length - 1, (rng() * a.length) | 0)]; }
   function PA() { return (CBZ.city && CBZ.city.playerActor) || (CBZ.playerActor && CBZ.playerActor()) || CBZ.player || null; }
-  function wrap(a) { while (a > PI) a -= 2 * PI; while (a < -PI) a += 2 * PI; return a; }
   function say(ped, line, o) { if (ped && !ped.dead && line && CBZ.speech) CBZ.speech.say(ped, line, Object.assign({ ear: 60 }, o || {})); }
   function event(what, d) {
     const e = Object.assign({ what: what, t: S.t }, d || {});

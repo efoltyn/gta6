@@ -26,7 +26,6 @@
   "use strict";
   const CBZ = window.CBZ;
   if (!CBZ || !window.THREE) return;
-  const THREE = window.THREE;
   const damp = CBZ.damp || function (c, t, r, dt) { return c + (t - c) * (1 - Math.exp(-r * dt)); };
   // "Exploding ragdoll" fix: the limb springs are integrated with explicit
   // Euler, which DIVERGES on clamped heavy frames (dt→0.10s under disaster
@@ -34,17 +33,16 @@
   // flag enables substepped integration + hard joint stops + impulse caps.
   // false restores the raw integrator byte-for-byte.
   if (CBZ.CONFIG.SURV_RAGDOLL_STABLE == null) CBZ.CONFIG.SURV_RAGDOLL_STABLE = true;
-  const BOT_R = 0.5;
   // every root move in this file goes through THE ONE MOVER (systems/
   // bodymove.js CBZ.bodyMove): swept against the walker's colliders, slid
-  // along what it meets, overlap cleared at BOT_R
+  // along what it meets, overlap cleared at half a metre
   const _bodySw = { hit: false, nx: 0, nz: 0, c: null, pushed: false, landed: false, y: 0, floor: 0 };
   const _flightO = { posture: "stand", radius: 0.3, feet: 0.1, height: 1.6, cars: false, clearRadius: 0.5, out: _bodySw };
   const _slideO = { posture: "down", radius: 0.3, baseY: 0, feet: 0.2, height: 1.7, cars: false, clearRadius: 0.5, out: _bodySw };
   const _corpseO = { posture: "down", radius: 0.3, baseY: 0, feet: 0.2, height: 0.6, reachX: 0, reachZ: 0, clearRadius: 0.5, out: _bodySw };
   const _standO = { posture: "stand", clearRadius: 0.38, out: _bodySw };
   // (sweep radius 0.3: a man's shoulders, so a shoved body still goes
-  // through an open doorway it is driven at; BOT_R only clears overlap)
+  // through an open doorway it is driven at; clearRadius only clears overlap)
   function moveRoot(grp, dx, dy, dz, o) {
     if (CBZ.bodyMove) return CBZ.bodyMove(grp.position, dx, dy, dz, o);
     grp.position.x += dx; grp.position.y += dy; grp.position.z += dz;
@@ -825,7 +823,6 @@
     const yw = a.group.rotation.y || 0;
     hit(a, { dir: { x: -Math.sin(yw), z: -Math.cos(yw) }, force: 1, knockdown: 9999 });
   }
-  function lerpA(a, b, t) { let d = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI; if (d < -Math.PI) d += Math.PI * 2; return a + d * t; }
   function near(pos, r) {
     const c = CBZ.camera.position; const dx = pos.x - c.x, dz = pos.z - c.z;
     return dx * dx + dz * dz < r * r;
