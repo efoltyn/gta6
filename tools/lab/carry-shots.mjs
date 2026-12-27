@@ -32,18 +32,21 @@ const PAGES = [
   { q: { things: "carton,briefcase", act: "take", away: 0.62, gap: 6 }, size: [420, 560], sheets: { "pick-up": film("carton", "left", [0.8, 1.27, 1.9]), "set-down": film("carton", "left", [2.78, 3.14, 3.8]), "pick-up-a-case": film("briefcase", "low", [0.75, 1.1, 1.9]) } },
   { q: { things: "parceloop,carton", act: "give", gap: 6 }, size: [560, 560], sheets: { giving: film("parceloop", "two", [0.15, 1.1, 1.58, 2.8]), "giving-a-box": film("carton", "two", [0.15, 0.62, 1.1, 2.4]) } },
   { q: { things: "mbag5,duffel", act: "off", side: "r", now: 1 }, size: [300, 450], sheets: { "bag-coming-off": [...film("mbag5", "right", [0.15, 0.35, 0.48, 0.6, 0.72, 0.84, 1.2]), ...film("mbag5", "b34", [0.15, 0.35, 0.48, 0.6, 0.72, 0.84, 1.2])] }, cols: 7 },
+  { q: { things: "carton,briefcase,coffee,crate,gascan,shopping" }, size: [640, 400], sheets: { "first-person": "carton,briefcase,coffee,crate,gascan,shopping".split(",").map((m) => [m, "eyes-0.45", 0.9]) }, cols: 3 },
   { q: { things: OBJ, floor: 200 }, size: [520, 420], sheets: { objects: OBJ.split(",").map((m) => [m, "obj35", 0.05]) }, cols: 4 },
 ];
-// where the camera stands: degrees round him from straight ahead, its height, how far off, the height it looks at
+// where the camera stands: degrees round him from straight ahead, its height, how far off, the height it looks at (eyes-0.45: out of
+// his own eyes, first person, looking so far down)
 const VIEW = { f34: [35, 1.3, 2.35, 0.93], left: [90, 1.15, 2.35, 0.93], right: [-90, 1.15, 2.35, 0.93], back: [180, 1.4, 2.35, 0.93], b34: [145, 1.4, 2.35, 0.93], low: [35, 1.3, 2.7, 0.80], two: [-68, 1.35, 2.9, 1.0] };
 
 // in the page: the picture of rig i from a view, nobody else about; kept there until its sheet is put together
 const SHOOT = `(i,v,w,h)=>{const r=__lab.W.rigs[i],g=r.ch?r.ch.group:r.obj;g.updateMatrixWorld(true);const p=g.position,y=g.rotation.y,V=(${JSON.stringify(VIEW)})[v],hm=/^hand(l?)$/.exec(v);let c;
   if(V){const a=(v==="two"?0:y)+V[0]*Math.PI/180,q=v==="two"&&r.to?r.to.group.position:p,x=(p.x+q.x)/2,z=(p.z+q.z)/2;c=[x+Math.sin(a)*V[2],p.y+V[1],z+Math.cos(a)*V[2],x,p.y+V[3],z];}
   else if(hm){const l=!!hm[1],q=r.ch.parts[l?"la":"ra"].userData.cap.localToWorld(new THREE.Vector3(0,-0.02,-0.08)),a=y+(l?60:-60)*Math.PI/180;c=[q.x+Math.sin(a)*0.5,q.y+0.14,q.z+Math.cos(a)*0.5,q.x,q.y-0.02,q.z];}
+  else if(v.slice(0,4)==="eyes")c=null;
   else{const b=new THREE.Box3().setFromObject(r.obj),m=b.getCenter(new THREE.Vector3()),R=Math.max(0.05,b.getSize(new THREE.Vector3()).length()/2),a=(+v.slice(3)||35)*Math.PI/180,d=R/Math.sin(25*Math.PI/180)*1.02;c=[m.x+Math.sin(a)*Math.cos(.45)*d,m.y+Math.sin(.45)*d,m.z+Math.cos(a)*Math.cos(.45)*d,m.x,m.y,m.z];}
   const hid=[];for(const o of __lab.W.rigs)if(o!==r)for(const q of [o.ch&&o.ch.group,o.obj,o.to&&o.to.group])if(q&&q.visible){q.visible=false;hid.push(q);}
-  const k=__lab.capture("at:"+c.slice(0,3).map(n=>n.toFixed(4))+":"+c.slice(3).map(n=>n.toFixed(4)),w,h,"image/jpeg");for(const q of hid)q.visible=true;return k&&k.url||null;}`;
+  const k=__lab.capture(c?"at:"+c.slice(0,3).map(n=>n.toFixed(4))+":"+c.slice(3).map(n=>n.toFixed(4)):__lab.W.eyes(i,+v.slice(4)),w,h,"image/jpeg");if(!c)__lab.W.eyesOff(i);for(const q of hid)q.visible=true;return k&&k.url||null;}`;
 const SHEET = `(L,cols,w,h)=>Promise.all(L.map(u=>new Promise((y,n)=>{const m=new Image();m.onload=()=>y(m);m.onerror=n;m.src=u;}))).then(P=>{const c=document.createElement("canvas");c.width=cols*(w+2)-2;c.height=Math.ceil(P.length/cols)*(h+2)-2;const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.imageSmoothingQuality="high";P.forEach((m,i)=>x.drawImage(m,(i%cols)*(w+2),Math.floor(i/cols)*(h+2),w,h));return c.toDataURL("image/jpeg",0.92);})`;
 
 // (every page of the lab writes its list of files anew: the checkout keeps the one it had)
