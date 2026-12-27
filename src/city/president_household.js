@@ -25,7 +25,7 @@
   "use strict";
   const CBZ = window.CBZ, THREE = window.THREE, CC = CBZ && CBZ.presCast;
   if (!CC || CBZ.presHouse) return;
-  const PG = CBZ.presGame, PO = function () { return CBZ.presidentOffice || null; }, UI = function () { return CBZ.campaignUI || null; }, WW = function () { return CBZ.presWing || null; };
+  const PG = CBZ.presGame, PO = function () { return CBZ.presidentOffice || null; }, WW = function () { return CBZ.presWing || null; };
   const hour = function () { return CBZ.citySunHour ? CBZ.citySunHour() : 12; }, today = function () { return CBZ.dayCount ? CBZ.dayCount() | 0 : 0; }, me = function () { const S = PG.state(); return S ? S.c[PG.me()] : null; };
   const rnd = Math.random, pick = function (a) { return a[Math.floor(rnd() * a.length) % a.length]; }, hyp = CC.hyp, clamp = function (v, a, b) { return v < a ? a : v > b ? b : v; }, wrap = function (a) { return Math.atan2(Math.sin(a), Math.cos(a)); };
   const P = function () { return CBZ.player; };
@@ -82,7 +82,7 @@
       if (floor && pd > 2.4) { goTo(near(p, 1.2) || { x: p.x, y: D.y, z: p.z }, 3.6, function () { halt("guard", 4); D.face = null; bark(2); }); return; } halt("guard", 4); return;
     }
     // at a table with people talking, or before the press, he knows to lie down
-    const K = CBZ.presCabinet && CBZ.presCabinet.state(), hush = (K && K.st === "talk") || (CBZ.presPresser && CBZ.presPresser.on()) || (CBZ.presSitroom && CBZ.presSitroom.on() && CBZ.presSitroom.inside());
+    const hush = CC.taken();
     if (hush && floor && pd < 9) { if (pd > 2.3) { const q = near(p, 1.5); if (q && goTo(q, 1.1, function () { halt("lie", 20); })) return; } halt("lie", 16); return; }
     // somebody has come in: he goes and finds out who
     if (!night && D.st !== "sleep") for (const A of CC.list) {
@@ -144,7 +144,7 @@
     if (CUP.m) {                                                 // the last one goes back on the tray
       const was = CUP.full, m = CUP.m; let ok = 0; if (was) SV.left++; else SV.left = 0; CC.say(A, was ? (SV.left > 1 ? "You never drink it, sir." : "This one's gone cold, sir.") : "I'll take that, sir."); CC.setDown(A.p, m, CUP.at, onT(-0.02), { fetch: true, end: function () { ok = 1; } }); yield [function () { return ok; }, 4]; CUP.m = null; pour(m, true); CC.free(m); yield 0.3;
     }
-    const spot = cupSpot() || at, m2 = CC.put("mug", onT(0.06), w.deskYaw()), cup = T && T.children; pour(m2, true); let ok = 0; void cup; CC.setDown(A.p, m2, onT(0.06), spot, { end: function () { ok = 1; } }); yield 0.7; const k = SV.left > 1 && kind === "Coffee" ? "Tea" : kind;
+    const spot = cupSpot() || at, m2 = CC.put("mug", onT(0.06), w.deskYaw()); pour(m2, true); let ok = 0; CC.setDown(A.p, m2, onT(0.06), spot, { end: function () { ok = 1; } }); yield 0.7; const k = SV.left > 1 && kind === "Coffee" ? "Tea" : kind;
     if (CC.near(A.p.pos, 7)) CC.say(A, k !== kind ? "Tea today, sir. You leave the coffee." : hour() > 12 ? "Something warm, sir. It's a long one today." : me().approval < 38 ? "Coffee, sir. I made it strong." : "Your coffee, sir."); yield [function () { return ok; }, 4]; CUP.m = m2; CUP.at = spot; CUP.kind = k; CUP.t = 0; CUP.full = true;
     if (D && Math.hypot(D.x - A.p.pos.x, D.z - A.p.pos.z) < 3 && rnd() < 0.6) { yield 1.4; CC.turn(A, D); CC.say(A, "Not for you, " + D.name + "."); yield 1.4; } yield 0.5; yield* CC.walkS(A, wait);
   }
@@ -172,9 +172,8 @@
     for (const T of tops(R)) {
       if (!CC.fit(A)) return; const inO = Math.hypot(T.at.x - R.oval.x, T.at.z - R.oval.z) < Math.max(R.oval.w, R.oval.d) / 2;
       if (inO && CC.here() && !asked) {
-        asked = true; yield* CC.walkS(A, { x: R.door.out1.x, y: R.y, z: R.door.out1.z }); CC.turn(A, R.door.door); yield 0.5; const nn = { x: R.door.ox, z: R.door.oz }; CC.sfx("thud", { x: R.door.door.x, y: R.y + 1.3, z: R.door.door.z }, 0.35); void nn; yield [function () { return !CC.busy(); }, 30]; if (CC.here()) { yield* CC.walkS(A, { x: R.door.inside.x, y: R.y, z: R.door.inside.z }); CC.turn(A, P().pos); yield 0.3; let r = null, open = true, pr = null;
-          try { pr = UI() && UI().say ? UI().say(A.name, CM.sent ? "It's me again, sir. Are you still working?" : "Sorry, sir. I thought you'd gone up. I can come back.", [{ id: "go", dir: "left", label: "Go ahead" }, { id: "later", dir: "right", label: "Come back later" }], { actor: A.p, timeout: false }) : null; } catch (e) { pr = null; }
-          if (pr && pr.then) { pr.then(function (x) { r = x || "later"; open = false; }); yield [function () { return !open || !CC.here(); }, 30]; } if (open && pr && UI().clearDialogue) { try { UI().clearDialogue(); } catch (e) {} } if (r !== "go") { CM.sent++; if (r) { CC.say(A, CM.sent > 1 ? "You should sleep, sir." : "Of course, sir."); yield 1.4; } CM.day = -1; CM.wait = 40; ok = false; break; } CC.say(A, "You won't know I'm here."); yield 1.2; }
+        asked = true; yield* CC.walkS(A, { x: R.door.out1.x, y: R.y, z: R.door.out1.z }); CC.turn(A, R.door.door); yield 0.5; w.rap(A, false, "l"); yield 1.2; yield [function () { return !CC.busy(); }, 30]; if (CC.here()) { yield* CC.walkS(A, { x: R.door.inside.x, y: R.y, z: R.door.inside.z }); CC.turn(A, P().pos); yield 0.3; const r = yield* CC.askS(A.name, CM.sent ? "It's me again, sir. Are you still working?" : "Sorry, sir. I thought you'd gone up. I can come back.", [{ id: "go", dir: "left", label: "Go ahead" }, { id: "later", dir: "right", label: "Come back later" }], A.p, CC.here, 30);
+          if (r !== "go") { CM.sent++; if (r) { CC.say(A, CM.sent > 1 ? "You should sleep, sir." : "Of course, sir."); yield 1.4; } CM.day = -1; CM.wait = 40; ok = false; break; } CC.say(A, "You won't know I'm here."); yield 1.2; }
       }
       if (!(yield* CC.walkS(A, T.q))) continue; CC.turn(A, T.at); yield 0.5; if (!CC.fit(A)) return; let done = 0; CC.wipe(A.p, T.at, 3.2 + rnd() * 1.4, { along: T.along, len: T.len, end: function () { done = 1; } }); yield [function () { return done; }, 9]; yield 0.4; if (!CC.fit(A)) return;
       if (inO && D && Math.hypot(D.x - T.q.x, D.z - T.q.z) < 1.8 && D.st !== "go") { CC.turn(A, D); CC.say(A, "Move over, " + D.name + "."); D.t = 0.5; D.bore = 0; yield 1.5; }
@@ -211,7 +210,7 @@
   CBZ.onUpdate(42.1, function (dt) {
     dt = Math.min(dt || 0, 0.1); if (!CC.playing()) return; tickDog(dt); if (CUP.m) CUP.t += dt; if (CM.wait > 0) CM.wait -= dt; if ((tick -= dt) > 0) return; tick = 1.7; if (!CC.seated() || !PG.state()) return; tickGarden(); const h = hour(), d = today(), R = WW() && WW().rooms(); if (!R || !CC.quiet()) return;
     if (CUP.m && !CC.here() && CUP.t > 240 && CC.unseen(CUP.at)) clearCup();
-    const free = !CC.busy() && !(CBZ.presCabinet && CBZ.presCabinet.state()) && !(CBZ.presPresser && CBZ.presPresser.on()); if (CC.here() && free && !SV.task) { const am = "am" + d, pm = "pm" + d; if (h > 7.4 && h < 11.6 && !SV.done[am] && h > (d === FIRST ? 10.55 : 7.4)) { if (coffee("Coffee")) SV.done[am] = 1; } else if (h > 15.4 && h < 17.4 && !SV.done[pm]) { if (coffee("Tea")) SV.done[pm] = 1; } }
+    const free = !CC.busy() && !CC.taken(); if (CC.here() && free && !SV.task) { const am = "am" + d, pm = "pm" + d; if (h > 7.4 && h < 11.6 && !SV.done[am] && h > (d === FIRST ? 10.55 : 7.4)) { if (coffee("Coffee")) SV.done[am] = 1; } else if (h > 15.4 && h < 17.4 && !SV.done[pm]) { if (coffee("Tea")) SV.done[pm] = 1; } }
     if ((h > 19.9 || h < 1) && CM.day !== d && !(CM.wait > 0) && !clean && CC.near(R.oval, 40, 9)) cleanUp();
   });
   const FIRST = today();

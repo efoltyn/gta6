@@ -115,7 +115,7 @@
     MEM.asked = today();
     const ask = function (V) {
       O.offer({ id: "house:cabinet:" + today() + (why || ""), topic: "schedule", via: "aide", urgent: true, who: { name: V ? V.name : "Your aide", role: "aide" }, body: V && V.p || undefined, expires: 90,
-        line: "The cabinet is coming in downstairs, sir. They start when you sit down.", yes: { label: "On my way", reply: "I'll tell them, sir.", run: function () { begin(true); } }, no: { label: "Start without me", reply: "I'll let the Vice President know.", run: function () { begin(false); } } });
+        line: CC.adr("The cabinet is coming in downstairs, sir. They start when you sit down."), yes: { label: "On my way", reply: CC.adr("I'll tell them, sir."), run: function () { begin(true); } }, no: { label: "Start without me", reply: "I'll let the Vice President know.", run: function () { begin(false); } } });
     };
     if (CBZ.presWing && CC.here()) CBZ.presWing.fetch(ask); else ask(null);
     return true;
@@ -197,11 +197,11 @@
     sitAll(all); yield [function () { return all.filter(function (A) { return A.st === "sit"; }).length >= Math.min(3, all.length); }, 14];
     M.st = "talk"; M.you = inside(CBZ.player.pos, 1.2);
     const V = M.at.vp, C = M.at.chief || V, lead = M.you ? C : V || C;
-    if (lead) yield* CC.sayS(lead, M.you ? "Everybody is here, Mr. President. I'll keep them short." : M.promised ? CC.vary("late", ["He isn't coming. Let's start.", "We have waited long enough. Let's start."]) : "The President asked us to start. Let's be quick.");
+    if (lead) yield* CC.sayS(lead, M.you ? "Everybody is here, Mr. President. I'll keep them short." : M.promised ? CC.vary("late", ["@He isn't coming. Let's start.", "We have waited long enough. Let's start."]) : "The President asked us to start. Let's be quick.");
     let left = 0;
     for (let i = 0; i < M.items.length; i++) {
       const I = M.items[i];
-      if (M.you && !inside(CBZ.player.pos, 3)) { left += 1; if (left === 1 && C) { yield* CC.sayS(C, "We'll send the rest up to him."); M.you = false; } }
+      if (M.you && !inside(CBZ.player.pos, 3)) { left += 1; if (left === 1 && C) { yield* CC.sayS(C, "We'll send the rest up to @him."); M.you = false; } }
       yield* item(I, all); if (I.done == null) M.left.push(I);
       yield 1.0;
     }
@@ -238,18 +238,17 @@
     if (C && CC.fit(C) && C.st === "sit" && C !== A && C !== B) { listen(all, C); yield* CC.sayS(C, I.third[1], 0.2); }
     if (!M.you) {
       // no President in the room: they go with whoever is stronger, and it still needs a name under it
-      const pro = A.rec.loyalty * 0.5 + 30 * A.rec.ambition, con = can ? B.rec.loyalty * 0.5 + 30 * B.rec.ambition : 0; I.lean = pro >= con ? "a" : "b"; const V = M.at.vp; if (V && CC.fit(V) && V !== A) yield* CC.sayS(V, I.lean === "a" ? "Write it up. He can sign it." : "Then we leave it at that."); write(I.lean === "a" ? A : B || A); return;
+      const pro = A.rec.loyalty * 0.5 + 30 * A.rec.ambition, con = can ? B.rec.loyalty * 0.5 + 30 * B.rec.ambition : 0; I.lean = pro >= con ? "a" : "b"; const V = M.at.vp; if (V && CC.fit(V) && V !== A) yield* CC.sayS(V, I.lean === "a" ? "Write it up. @He can sign it." : "Then we leave it at that."); write(I.lean === "a" ? A : B || A); return;
     }
     // it is yours
     yield [function () { return !CC.busy(); }, 20];
     for (const q of all) if (q.st === "sit" && CC.fit(q)) CC.pose(q, "presTable");
-    const UI = CBZ.campaignUI, asker = L && L !== A && CC.fit(L) ? L : A; let ans = null, open = true;
-    if (!UI || !UI.say) { I.done = "none"; return; }
-    let pr = null; try { pr = UI.say(asker.name, "What do we do, sir?", [{ id: "a", dir: "left", label: I.a.label }, { id: "b", dir: "right", label: I.b.label }, { id: "later", dir: "down", label: "Not today" }], { actor: asker.p, timeout: false }); } catch (e) { pr = null; }
+    const asker = L && L !== A && CC.fit(L) ? L : A; let ans = null, open = true;
+    const pr = CC.ask(asker.name, "What do we do, sir?", [{ id: "a", dir: "left", label: I.a.label }, { id: "b", dir: "right", label: I.b.label }, { id: "later", dir: "down", label: "Not today" }], { actor: asker.p });
     if (!pr || !pr.then) return; M.asking = true;
     pr.then(function (r) { ans = r || "none"; open = false; if (M) M.asking = false; });
     yield [function () { return !open || !inside(CBZ.player.pos, 3.5); }, 45];
-    if (open) { if (UI.clearDialogue) { try { UI.clearDialogue(); } catch (e) {} } return; }        // (you got up and went: it comes to your desk)
+    if (open) { CC.hush(); return; }        // (you got up and went: it comes to your desk)
     if (ans !== "a" && ans !== "b") { I.done = "later"; yield* CC.sayS(asker, "Then it keeps, sir."); return; }
     I.done = ans; const O = ans === "a" ? I.a : I.b, r = PG.submit(Object.assign({}, O.act)) || { ok: false };
     const won = ans === "a" ? A : B || A, lost = ans === "a" ? B : A;
@@ -298,8 +297,8 @@
   function* whisper(A, B, R) {
     const q = [{ x: R.lobby.x - 1.4, y: R.y, z: R.lobby.z - 0.42, face: 0 }, { x: R.lobby.x - 1.4, y: R.y, z: R.lobby.z + 0.42, face: Math.PI }];
     CC.walk(A, q[0]); yield* CC.walkS(B, q[1]); yield [function () { return A.st !== "walk"; }, 12];
-    const bitter = A.rec.loyalty < 55, L = bitter ? [[A, "He didn't hear a word I said."], [B, B.rec.loyalty < 50 ? "He never does. Give it a month." : "Careful. These walls."], [A, A.rec.ambition > 0.55 ? "In a month I may not be the one leaving." : "I'm tired of being careful."]]
-      : [[A, "I lost that one."], [B, "You'll win the next."], [A, "He listened, at least."]];
+    const bitter = A.rec.loyalty < 55, L = bitter ? [[A, "@He didn't hear a word I said."], [B, B.rec.loyalty < 50 ? "@He never does. Give it a month." : "Careful. These walls."], [A, A.rec.ambition > 0.55 ? "In a month I may not be the one leaving." : "I'm tired of being careful."]]
+      : [[A, "I lost that one."], [B, "You'll win the next."], [A, "@He listened, at least."]];
     if (!CC.fit(A) || !CC.fit(B)) return;
     for (const l of L) {
       if (CC.near(A.p.pos, 4.2) || (inside(CBZ.player.pos, 0) && CC.near(A.p.pos, 6))) break;
@@ -328,7 +327,7 @@
     if (why && m.st === "talk") for (const I of m.items) if (I.done == null) I.done = "lost";
     for (const k in m.at) { const A = m.at[k]; if (!A || A.done || !A.p) continue; A.file = null; if (why) A.pace = 2.7; if (A.st === "sit") CC.stand(A); if (A.P.own) home(A); else out(A); }
     try { const L = Pz().sitRoom() ? Pz().sitRoom().stations : []; for (const r in m.lent) { const s = L.find(function (q) { return q.role === r; }); if (s) GIVEBACK[r] = { x: s.x, y: 0.1, z: s.z }; } } catch (e) {}
-    if (why && CBZ.campaignUI && CBZ.campaignUI.clearDialogue && m.asking) { try { CBZ.campaignUI.clearDialogue(); } catch (e) {} }
+    if (why && m.asking) CC.hush();
   }
 
   // ---- when. (and the Chief will call them whenever you say so)
@@ -341,7 +340,7 @@
         onSelect: function () { MEM.asked = today(); CC.say(ch, "Right away, sir. Downstairs."); CC.run(function* () { yield 5; begin(true); }, { name: "call" }); } });
     }
     if (M || !CC.quiet() || MEM.met === today() || MEM.asked === today()) return;
-    const h = hour(), from = today() === FIRST ? 11 : 9.5; if (h < from || h > from + 5 || CC.busy() || (CBZ.presPresser && CBZ.presPresser.on()) || (CBZ.presSitroom && CBZ.presSitroom.inside())) return; invite();
+    const h = hour(), from = today() === FIRST ? 11 : 9.5; if (h < from || h > from + 5 || CC.busy() || CC.taken() || (CBZ.presSitroom && CBZ.presSitroom.inside())) return; invite();
   });
   const FIRST = today();
 

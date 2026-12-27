@@ -876,9 +876,11 @@
       wrap(c, clean(f.blocked), -108, -40, 216, 22, 5);
       c.restore();
     }
-    if (f.state === "signed") {
+    // (f.ink: his hand is still at it; city/president_signing.js puts it on the page as the pen goes)
+    if (f.ink) { /* not yet */ }
+    else if (f.state === "signed") {
       signature(c, 56, sy - 12, strHash(m.id));
-      stampBox(c, f.failed ? "NOT EXECUTED" : "APPROVED", 380, sy - 40, -0.18, "#b0241b", 30);
+      if (f.failed || !CBZ.presSign) stampBox(c, f.failed ? "NOT EXECUTED" : "APPROVED", 380, sy - 40, -0.18, "#b0241b", 30);
       if (f.failed) {
         c.save(); c.fillStyle = "#b0241b"; c.font = "italic 16px Georgia, serif";
         wrap(c, clean(f.failed), 300, sy + 6, 190, 18, 3); c.restore();
@@ -890,21 +892,34 @@
   }
   // a fast, confident scrawl in blue-black ink, the same hand every time
   function signature(c, x, y, seed) {
+    c.save();
+    c.strokeStyle = SIGN_INK; c.lineCap = "round"; c.lineJoin = "round";
+    for (const k of signStrokes(x, y, seed)) { c.lineWidth = k.w; c.beginPath(); k.p.forEach(function (q, i) { if (i) c.lineTo(q[0], q[1]); else c.moveTo(q[0], q[1]); }); c.stroke(); }
+    c.restore();
+  }
+  // the name, then the line under it: as points, for a pen to go along
+  const SIGN_INK = "#1c2a6b";
+  function signStrokes(x, y, seed) {
     let s = seed || 1;
     function r() { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; }
-    c.save();
-    c.strokeStyle = "#1c2a6b"; c.lineWidth = 3.2; c.lineCap = "round"; c.lineJoin = "round";
-    c.beginPath(); c.moveTo(x, y);
+    const A = [[x, y]], B = [];
     let px = x, py = y;
     for (let i = 0; i < 9; i++) {
-      const nx = px + 18 + r() * 16, ny = y + (r() - 0.5) * 30;
-      c.bezierCurveTo(px + 6, py - 26 * r(), nx - 8, ny + 26 * r(), nx, ny);
+      const nx = px + 18 + r() * 16, ny = y + (r() - 0.5) * 30, ay = py - 26 * r(), by = ny + 26 * r(), ax = px + 6, bx = nx - 8;
+      for (let j = 1; j <= 8; j++) { const t = j / 8, u = 1 - t, a = u * u * u, b = 3 * u * u * t, d = 3 * u * t * t, e = t * t * t; A.push([a * px + b * ax + d * bx + e * nx, a * py + b * ay + d * by + e * ny]); }
       px = nx; py = ny;
     }
-    c.stroke();
-    c.lineWidth = 2.2;
-    c.beginPath(); c.moveTo(x - 6, y + 12); c.quadraticCurveTo(x + 110, y + 24, px + 16, y + 4); c.stroke();
-    c.restore();
+    for (let j = 0; j <= 14; j++) { const t = j / 14, u = 1 - t; B.push([u * u * (x - 6) + 2 * u * t * (x + 110) + t * t * (px + 16), u * u * (y + 12) + 2 * u * t * (y + 24) + t * t * (y + 4)]); }
+    return [{ w: 3.2, p: A }, { w: 2.2, p: B }];
+  }
+  /* THE PAGE UNDER THE HAND (city/president_signing.js): where a point of it is in the world, its canvas, and what to
+     do when the ink (or the stamp) is on it. null: no page, no hand; it is simply signed. */
+  function pageOf(f) {
+    if (!CBZ.presSign || f.m.info || !ROOM.L || !ROOM.desk || !f.memoCv) return null;
+    const L = ROOM.L, X = L.open.x + FW / 2, Z = L.open.z;
+    return { strokes: signStrokes(56, MH - 82, strHash(f.m.id)), color: SIGN_INK, cv: f.memoCv, stamp: [380, MH - 110], reading: function () { return READ.f === f; },
+      world: function (px, py, up) { return deskWorld(X + (px / MW - 0.5) * (FW - 0.014), BLOTTER_TOP + 0.0080 + (up || 0), Z + (py / MH - 0.5) * (FD - 0.014)); },
+      wet: function () { if (f.memoTex) f.memoTex.needsUpdate = true; }, done: function () { f.ink = false; paintMemo(f); } };
   }
 
   // ---- folder meshes --------------------------------------------------------
@@ -968,7 +983,7 @@
     }
     for (let i = 0; i < M.folders.length; i++) {
       const f = M.folders[i];
-      if (f.state !== "open") continue;
+      if (f.state !== "open" && !(READ.closing && READ.f === f)) continue;      // (the one he has just signed is still in front of him)
       const m = openMesh(f);
       m.position.set(L.open.x, BLOTTER_TOP, L.open.z);
       FOLDER_PARTS.push(folderBox("open folder", L.open.x, BLOTTER_TOP, L.open.z, FW * 2, 0.0095, FD, 0));
@@ -1481,17 +1496,19 @@
     // a read-only folder (the pollster's) is filed, not signed
     f.state = f.m.info ? "filed" : "signed";
     f.failed = r.ok ? null : (r.why ? cantLine(f.m, r.why) : "The order did not go through.");
+    const page = pageOf(f), secs = page ? CBZ.presSign.pen(f, page) : 0; f.ink = secs > 0;
     paintMemo(f);
-    if (CBZ.sfx) { try { CBZ.sfx("key", { vol: 0.35 }); } catch (e) {} }
-    closeLater(f);
+    if (!f.ink && CBZ.sfx) { try { CBZ.sfx("key", { vol: 0.35 }); } catch (e) {} }
+    closeLater(f, secs);
   }
   function returnFolder() {
     const f = READ.f;
     if (!f || f.state !== "open" || f.m.info || f.blocked) return;
     decide(f.m, "no", "folder");
     f.state = "returned";
+    const page = pageOf(f), secs = page ? CBZ.presSign.stamp(f, page) : 0; f.ink = secs > 0;
     paintMemo(f);
-    closeLater(f);
+    closeLater(f, secs);
   }
   function shutFolder() {       // close it back onto the pile, undecided
     const f = READ.f;
@@ -1500,9 +1517,9 @@
     endReading(false);
     layoutFolders();
   }
-  function closeLater(f) {
+  function closeLater(f, secs) {
     READ.closing = true;
-    M.later.push({ at: CLOCK + 1.5, fn: function () {
+    M.later.push({ at: CLOCK + 1.5 + (secs || 0) * 0.6, fn: function () {
       if (READ.f === f) endReading(false);
       paintCover(f);
       layoutFolders();

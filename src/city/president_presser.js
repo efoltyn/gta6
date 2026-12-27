@@ -26,7 +26,7 @@
   "use strict";
   const CBZ = window.CBZ, CC = CBZ && CBZ.presCast;
   if (!CC || CBZ.presPresser) return;
-  const PG = CBZ.presGame, PO = function () { return CBZ.presidentOffice || null; }, PS = function () { return CBZ.presidentStaff || null; }, UI = function () { return CBZ.campaignUI || null; };
+  const PG = CBZ.presGame, PO = function () { return CBZ.presidentOffice || null; }, PS = function () { return CBZ.presidentStaff || null; };
   const W = function () { return PG.state(); }, me = function () { const S = W(); return S ? S.c[PG.me()] : null; };
   const hour = function () { return CBZ.citySunHour ? CBZ.citySunHour() : 12; }, today = function () { return CBZ.dayCount ? CBZ.dayCount() | 0 : 0; };
   const rnd = Math.random, pick = function (a) { return a[Math.floor(rnd() * a.length) % a.length]; }, LIGHT = !!CBZ.touchMode;
@@ -119,12 +119,12 @@
         if (!b.reps.some(function (A) { return A.hand && CC.fit(A); })) { if (b.idle > 1.6) break; continue; }                    // (nobody has anything left to ask)
         if (b.idle > 11) { b.idle = 2; if ((b.nag = (b.nag || 0) + 1) > 4) break; const A = pick(b.reps.filter(up)) || null; if (A) { CC.say(A, pick(["Mr. President!", "Sir! Over here!", "Mr. President, one question!"])); A.skip += 0.2; } }
       } else {
-        if (atPod(1.5)) { b.you = true; if (b.boss) { CC.say(b.boss, "I'll let him tell you himself."); CC.walk(b.boss, R.aside); } b.idle = 0; continue; }         // (you walked in on her: it is yours)
+        if (atPod(1.5)) { b.you = true; if (b.boss) { CC.say(b.boss, "I'll let @him tell you @himself."); CC.walk(b.boss, R.aside); } b.idle = 0; continue; }         // (you walked in on her: it is yours)
         if (b.idle > 2.2) { const A = b.reps.filter(up)[0]; b.idle = 0; if (!A) break; yield* hers(A, b); b.n++; raise(b, true); }
       }
     }
     b.st = "end"; raise(b, false);
-    const boss = b.boss; if (boss && CC.fit(boss)) { yield* CC.sayS(boss, b.you ? "Thank you. That's all he has time for." : "That's all. Thank you."); }
+    const boss = b.boss; if (boss && CC.fit(boss)) { yield* CC.sayS(boss, b.you ? "Thank you. That's all @he has time for." : "That's all. Thank you."); }
     yield* shout(b); paper(b); yield 2.5;
   }
   function arrive(A, i) {
@@ -167,9 +167,7 @@
   const stay = function () { return atPod(2.4) && CC.quiet(); };
   // two answers and a way past it, on him
   function* ask(A, line, a, b2, past) {
-    const U = UI(); if (!U || !U.say) return null; let r = null, open = true, pr = null; B.asking = true;
-    try { pr = U.say(A.name, line, [{ id: "a", dir: "left", label: a.label }, { id: "b", dir: "right", label: b2.label }].concat(past ? [{ id: "next", dir: "down", label: past }] : []), { actor: A.p, timeout: false }); } catch (e) { pr = null; }
-    if (pr && pr.then) { pr.then(function (x) { r = x || null; open = false; }); yield [function () { return !open || !stay(); }, 60]; } if (open && U.clearDialogue) { try { U.clearDialogue(); } catch (e) {} } if (B) B.asking = false; return r;
+    B.asking = true; const r = yield* CC.askS(A.name, line, [{ id: "a", dir: "left", label: a.label }, { id: "b", dir: "right", label: b2.label }].concat(past ? [{ id: "next", dir: "down", label: past }] : []), A.p, stay); if (B) B.asking = false; return r;
   }
   function* question(A, b) {
     const Q = questions(A)[0]; if (!Q) return; hush(b, A); A.skip = 0; A.done = true; b.used[Q.k] = 1; A.hand = false;
@@ -196,8 +194,8 @@
   // hers: what she is allowed to say
   function* hers(A, b) {
     const Q = questions(A)[0], S = b.boss; if (!Q || !S || !CC.fit(S)) return; hush(b, A); A.done = true; b.used[Q.k] = 1; CC.turn(S, A.p.pos); CC.say(S, A.name.split(" ")[0] + "."); yield 1.0; CC.stand(A); CC.carry(A.p, "pad"); yield 1.3; yield* CC.sayS(A, Q.q, 0.4);
-    CC.turn(S, room().spot.face); yield* CC.sayS(S, CC.vary("hers", ["The President is aware of it.", "I'd refer you to what he said last week.", "He is focused on the country.", "I don't have anything on that.", "He'll have something for you soon."]), 0.3);
-    if (A.bite > 0.6) { yield* CC.sayS(A, CC.vary("where", ["Where is he?", "Why isn't he here?", "Is he in the building?"]), 0.2); yield* CC.sayS(S, pick(["Working.", "Next."]), 0.2); } A.like = Math.max(0, A.like - 0.03); b.ans.push({ k: Q.k, st: "hers", q: Q.q, by: A }); yield* seatAgain(A);
+    CC.turn(S, room().spot.face); yield* CC.sayS(S, CC.vary("hers", ["The President is aware of it.", "I'd refer you to what @he said last week.", "@He is focused on the country.", "I don't have anything on that.", "@He'll have something for you soon."]), 0.3);
+    if (A.bite > 0.6) { yield* CC.sayS(A, CC.vary("where", ["Where is @he?", "Why isn't @he here?", "Is @he in the building?"]), 0.2); yield* CC.sayS(S, pick(["Working.", "Next."]), 0.2); } A.like = Math.max(0, A.like - 0.03); b.ans.push({ k: Q.k, st: "hers", q: Q.q, by: A }); yield* seatAgain(A);
   }
   // you have turned your back: they are all up
   function* shout(b) {
@@ -210,11 +208,11 @@
   function paper(b) {
     if (!PG.news || !W()) return; let t = null; const L = b ? b.ans : [];
     const duck = L.filter(function (x) { return x.st === "duck"; }), flip = L.find(function (x) { return x.flip === "deny" || x.flip === "own"; }), loud = L.find(function (x) { return x.label && (x.st === "hard" || x.st === "deny"); }), kind = L.find(function (x) { return x.label; });
-    if (!b || !b.you) t = "President stays upstairs as the press waits"; else if (flip) t = flip.flip === "deny" ? "President denies his own words to the press" : "President changes his answer: \"" + flip.label + "\""; else if (duck.length >= 2) t = "President ducks " + duck.length + " questions in one hour"; else if (loud) t = "\"" + loud.label + "\": the President faces the press"; else if (kind) t = "President to the press: \"" + kind.label + "\"";
+    if (!b || !b.you) t = "President stays upstairs as the press waits"; else if (flip) t = flip.flip === "deny" ? CC.adr("President denies @his own words to the press") : CC.adr("President changes @his answer: \"") + flip.label + "\""; else if (duck.length >= 2) t = "President ducks " + duck.length + " questions in one hour"; else if (loud) t = "\"" + loud.label + "\": the President faces the press"; else if (kind) t = "President to the press: \"" + kind.label + "\"";
     if (t) PG.news(t, { cat: String(me().capital || "Washington").toUpperCase() });
   }
   function over(why) {
-    const b = B; if (!b) return; B = null; if (b.asking && UI() && UI().clearDialogue) { try { UI().clearDialogue(); } catch (e) {} }
+    const b = B; if (!b) return; B = null; if (b.asking) CC.hush();
     let i = 0; for (const A of b.reps) { A.hand = false; A.done = false; A.q = null; if (!CC.live(A)) continue; const X = A; if (why) X.pace = 2.7; CC.run(function* () { yield (i++) * 0.8; if (X.st === "sit") { CC.stand(X); yield 0.8; } if (CC.live(X)) CC.go(X, "press"); }, { name: "press out" }); }
     for (const A of b.lens) if (CC.live(A)) { CC.carry(A.p, "camera"); CC.go(A, "press"); }
     const S = b.boss; if (S && S.p) { const p = S.p, fin = function () { CC.drop(p); CC.release(S); if (PS() && PS().takeBack) PS().takeBack("press", p); }; if (!CC.walk(S, S.home, fin) && S.p) fin(); }
@@ -232,14 +230,14 @@
 
   // ---- two o'clock
   function invite() {
-    const p = PS() && PS().bodyOf ? PS().bodyOf("press") : null, U = UI(); MEM.asked = today(); if (!p || p.dead || !U || !U.say || !CC.here()) { begin(false); return; }
-    const A = { p: p, st: "stand" }; if (p.group) p.group.rotation.y = Math.atan2(P().pos.x - p.pos.x, P().pos.z - p.pos.z); void A; let pr = null; try { pr = U.say(p.name, "They're in their seats, sir. Do you want it, or do I?", [{ id: "go", dir: "left", label: "I'll take it" }, { id: "no", dir: "right", label: "You take it" }], { actor: p, timeout: false }); } catch (e) { pr = null; }
+    const p = PS() && PS().bodyOf ? PS().bodyOf("press") : null; MEM.asked = today(); if (!p || p.dead || !CC.here()) { begin(false); return; }
+    if (p.group) p.group.rotation.y = Math.atan2(P().pos.x - p.pos.x, P().pos.z - p.pos.z); const pr = CC.ask(p.name, "They're in their seats, sir. Do you want it, or do I?", [{ id: "go", dir: "left", label: "I'll take it" }, { id: "no", dir: "right", label: "You take it" }], { actor: p });
     if (!pr || !pr.then) { begin(false); return; } pr.then(function (r) { if (r === "go") { CC.say(p, "Keep it short, sir."); begin(true); } else { CC.say(p, "They'll ask where you are."); begin(false); } });
   }
   let tick = 3;
   CBZ.onUpdate(41.95, function (dt) {
     if ((tick -= dt || 0) > 0) return; tick = 1.3; if (B || !CC.playing() || !W() || !CC.quiet() || MEM.met === today() || MEM.asked === today()) return;
-    const h = hour(); if (h < 14 || h > 17 || CC.busy() || (CBZ.presCabinet && CBZ.presCabinet.state())) return; invite();
+    const h = hour(); if (h < 14 || h > 17 || CC.busy() || CC.taken()) return; invite();
   });
   CBZ.presPresser = { on: function () { return !!B; }, state: function () { return B ? { st: B.st, you: B.you, n: B.n, reps: B.reps.map(function (A) { return [A.c.key, A.st, !!A.hand, +A.like.toFixed(2), +A.skip.toFixed(1)]; }), lens: B.lens.map(function (A) { return [A.st, CC.holding(A.p)]; }), ans: B.ans.map(function (a) { return [a.k, a.st, a.flip || null]; }), boss: B.boss ? B.boss.st : null } : null; },
     call: function () { return begin(true); }, room: room, questions: questions, MEM: MEM, _begin: begin, _stop: function () { if (B) B.task.stop("stopped"); }, _call: function (k) { const A = reps().find(function (q) { return up(q) && (!k || q.c.key === k); }); if (A) B.floor = A; return !!A; } };

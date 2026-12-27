@@ -75,6 +75,7 @@
     camera: function (G) { bx(G, BLACK, 0.14, 0.095, 0.07); bx(G, BLACK, 0.06, 0.03, 0.05, 0, 0.06, 0); cyl(G, 0x2a2c30, 0.036, 0.040, 0.11, 0, -0.004, 0.085, 16, Math.PI / 2); cyl(G, 0x4a5a6a, 0.030, 0.030, 0.003, 0, -0.004, 0.142, 16, Math.PI / 2); bx(G, 0x55585e, 0.05, 0.035, 0.03, 0, 0.09, 0.012); },
     pad: function (G) { bx(G, PAPER, 0.13, 0.010, 0.20, 0, 0, 0); bx(G, 0x3b4a66, 0.13, 0.003, 0.20, 0, -0.006, 0); for (let i = 0; i < 6; i++) bx(G, 0x7e8aa3, 0.10, 0.0006, 0.003, 0, 0.0054, -0.06 + i * 0.022); },
     pen: function (G) { cyl(G, 0x20283c, 0.0045, 0.0045, 0.125, 0, 0, 0, 8); cyl(G, 0xc9a24a, 0.0047, 0.0047, 0.010, 0, 0.01, 0, 8); cyl(G, 0xc9a24a, 0.0040, 0.0008, 0.014, 0, -0.069, 0, 8); },
+    stamp: function (G) { bx(G, WOOD, 0.082, 0.016, 0.036, 0, 0.010, 0); bx(G, 0x7a1f1a, 0.080, 0.003, 0.034, 0, 0.0015, 0); cyl(G, WOOD, 0.010, 0.013, 0.050, 0, 0.043, 0, 10); cyl(G, 0x3a2616, 0.017, 0.015, 0.026, 0, 0.080, 0, 12); },
     duster: function (G) { bx(G, CLOTH, 0.17, 0.018, 0.13, 0, 0, 0, 0, 0.2); bx(G, 0xcabf86, 0.10, 0.016, 0.09, 0.03, 0.013, 0.01, 0, -0.35); },
     rake: function (G) { cyl(G, 0xa3825a, 0.014, 0.014, 1.65, 0, 0, 0, 8); const y = -0.84; bx(G, 0x5d6a55, 0.05, 0.05, 0.03, 0, y + 0.03, 0); for (let i = -5; i <= 5; i++) { bx(G, 0x5d6a55, 0.010, 0.24, 0.006, i * 0.026, y - 0.09, 0, 0, 0, i * 0.075); bx(G, 0x5d6a55, 0.010, 0.006, 0.05, i * 0.036, y - 0.205, 0.022); } bx(G, 0x5d6a55, 0.34, 0.014, 0.008, 0, y - 0.12, 0.004); },
     handset: function (G) { bx(G, BLACK, 0.030, 0.150, 0.022); bx(G, BLACK, 0.044, 0.046, 0.034, 0, 0.082, 0.006); bx(G, BLACK, 0.044, 0.046, 0.034, 0, -0.082, 0.006); cyl(G, 0x3a3c40, 0.016, 0.016, 0.003, 0, 0.082, 0.0245, 10, Math.PI / 2); },
@@ -146,6 +147,7 @@
     presLapPad: [{ l: { at: (m, s) => [s * 0.10, m.hip + 0.20, m.front(m.hip + 0.2) + 0.21], fore: (s) => [s * 0.60, 0.20, -0.78], hand: (s) => [[s * 0.15, -1, 0.1], [-s * 0.6, 0.05, 0.8]] },
       r: { at: (m, s) => [s * 0.10, m.hip + 0.265, m.front(m.hip + 0.2) + 0.20], fore: (s) => [s * 0.50, 0.10, -0.85], hand: (s) => [[s * 0.45, 0.85, -0.1], [-s * 0.55, -0.35, 0.75]] } }, {}, 0.32, function (ch, dt) { const t = T(ch, dt), w = Math.max(0, Math.sin(t * 0.6 + 0.8)); ch.low.ra.rotation.x += Math.sin(t * 14) * 0.018 * w; }],
     presSip: [{ r: { at: (m, s) => [s * 0.07, m.sh + 0.115, m.front(m.hip + 0.5) + 0.150], fore: (s) => [s * 0.72, -0.68, 0.02], hand: (s) => [[s * 0.95, 0.1, 0.15], [-s * 0.45, 0.1, -0.85]] } }, { oneArm: "r" }, -0.10],
+    presClap: [(function () { const A = { at: (m, s) => [s * 0.050, m.hip + 0.42, m.front(m.hip + 0.42) + 0.20], fore: (s) => [s * 0.80, -0.30, -0.52], hand: (s) => [[s * 0.95, 0.15, 0.15], [-s * 0.10, 0.80, 0.58]] }; return { l: A, r: A }; })(), { busy: 2 }, null, function (ch, dt) { const t = T(ch, dt), w = 0.5 + 0.5 * Math.cos(t * 21), o = w * w * 0.17; ch.parts.la.rotation.z += o; ch.parts.ra.rotation.z -= o; const n = Math.floor(t * 21 / 6.2832); if (n !== ch._clapN) { ch._clapN = n; if (n % 2 && ch.group) sfx("click", { x: ch.group.position.x, y: ch.group.position.y + 1.2, z: ch.group.position.z }, 0.10); } }],
     presDust: [{ r: { at: (m, s) => [s * 0.16, m.hip + 0.26, m.front(m.hip + 0.3) + 0.20], fore: (s) => [s * 0.40, 0.10, -0.90], hand: (s) => [[s * 0.2, 0.95, 0.1], [-s * 0.30, -0.05, 0.95]] } }, { carry: true, oneArm: "r" }],
     presMug: [{ r: { at: (m, s) => [s * 0.17, m.hip + 0.34, m.front(m.hip + 0.3) + 0.17], fore: (s) => [s * 0.34, -0.22, -0.92], hand: (s) => [[s * 0.98, 0.1, 0.1], [-s * 0.30, 0.02, 0.95]] } }, { carry: true, oneArm: "r" }],
   };
@@ -360,7 +362,7 @@
   // three knuckles on a door
   function knock(p, at, n, o) {
     o = o || {}; let raps = -1;
-    return touch(p, { arm: "r", into: 0.40, hold: 0.95, out: 0.45, grip: "grip", at: { x: at.x, y: at.y, z: at.z }, n: { x: 0, y: 1, z: 0 }, f: { x: -n.x, y: 0.1, z: -n.z },
+    return touch(p, { arm: o.arm || "r", into: 0.40, hold: 0.95, out: 0.45, grip: "grip", at: { x: at.x, y: at.y, z: at.z }, n: { x: 0, y: 1, z: 0 }, f: { x: -n.x, y: 0.1, z: -n.z },
       n2: n, step: function (k, R) { const u = R.t - R.into; if (u > 0 && u < 0.92) { const i = Math.floor(u / 0.29); if (i > raps && i < 3) { raps = i; sfx("thud", at, 0.55); } } },
       bump: null, end: o.end });
   }
@@ -476,8 +478,24 @@
   // a pose for a while, then back to what he did
   function pulse(A, name, secs) { const was = A.st === "sit" ? chOf(A.p) && chOf(A.p).sitPose : null; setPose(A, name); PULSE.push({ A: A, p: A.p, name: name, t: secs, was: was }); }
   const PULSE = [];
+  /* HOW THEY SAY IT TO YOU: every line is written for a man; "@he", "@his", "@him" and
+     "@himself" in it are you, seen by somebody else. For a woman in the chair it is ma'am. */
+  const lady = function () { return ((CBZ.player && CBZ.player.gender) || g.playerGender) === "f"; };
+  const HER = { he: "she", He: "She", his: "her", His: "Her", him: "her", Him: "Her", himself: "herself" };
+  function adr(s) {
+    s = String(s == null ? "" : s); const f = lady(); s = s.replace(/@(himself|him|his|he|He|His|Him)/g, function (_, w) { return f ? HER[w] : w; }); if (!f) return s;
+    return s.replace(/\bMr\. President\b/g, "Madam President").replace(/\bSir\b/g, "Ma'am").replace(/\bsir\b/g, "ma'am");
+  }
+  // a question put to you, by somebody standing there (city/campaign_ui.js)
+  function ask(name, line, opts, o) { const U = CBZ.campaignUI; if (!U || !U.say) return null; try { return U.say(name, adr(line), opts.map(function (q) { return Object.assign({}, q, { label: adr(q.label) }); }), Object.assign({ timeout: false }, o || {})) || null; } catch (e) { return null; } }
+  function hush() { const U = CBZ.campaignUI; if (U && U.clearDialogue) { try { U.clearDialogue(); } catch (e) {} } }
+  /* inside a scene: `const r = yield* askS(...)`: his answer's id, or null if he left it (stay() false) or nobody answered */
+  function* askS(name, line, opts, actor, stay, max) {
+    let r = null, open = true; const pr = ask(name, line, opts, { actor: actor }); if (!pr || !pr.then) return null; pr.then(function (x) { r = x || null; open = false; });
+    yield [function () { return !open || (stay && !stay()); }, max || 60]; if (open) hush(); return r;
+  }
   function say(who, line, secs) {
-    const p = who && who.p !== undefined ? who.p : who; if (!p || p.dead || !line) return false;
+    const p = who && who.p !== undefined ? who.p : who; if (!p || p.dead || !line) return false; line = adr(line);
     LOG.push((p.name || "?") + ": " + line); if (LOG.length > 60) LOG.shift();
     const s = secs || Math.max(2.2, 1.1 + line.length * 0.052);
     try { return CBZ.speech && CBZ.speech.say ? CBZ.speech.say(p, line, { secs: s, ear: 16 }) : CBZ.citySay && CBZ.citySay(p, line, "#dfe7ff", s); } catch (e) { return false; }
@@ -563,12 +581,15 @@
   const busy = function () { const O = PO(), U = CBZ.campaignUI; try { return !!((O && O.busy && O.busy()) || CBZ.presFolderOpen || CBZ.presBookOpen || (U && U.replies && U.replies())); } catch (e) { return false; } };
   const here = function () { const O = PO(); try { const a = O && O.audit ? O.audit() : null; return !!(a && a.inOffice); } catch (e) { return false; } };
 
+  // the house is in the middle of something with you in it
+  const taken = function () { const a = CBZ.presCabinet, b = CBZ.presPresser, c = CBZ.presSitroom, d = CBZ.presSign; return !!((a && a.state()) || (b && b.on()) || (c && c.on() && c.inside()) || (d && d.on())); };
+
   CBZ.onUpdate(41.7, function (dt) { dt = Math.min(dt || 0, 0.1); if (!playing()) return; tickTasks(dt); tickCast(dt); tickHold(); });
   CBZ.onUpdate(91.35, function (dt) { if (REACH.length) tickReach(Math.min(dt || 0, 0.1)); });
 
   CBZ.presCast = {
     run: run, walkS: walkS, sitS: sitS, standS: standS, sayS: sayS, hire: hire, mint: mint, come: come, adopt: adopt, release: release, vanish: vanish, go: go, walk: walk, turn: turn, sit: sit, stand: stand, upYet: upYet,
-    pose: setPose, pulse: pulse, say: say, talkT: talkT, live: live, fit: fit, carry: carry, drop: drop, holding: holding, layDown: layDown, take: take, give: give, knock: knock, shake: shake, touch: touch, point: point, setDown: setDown, wipe: wipe, chOf: chOf, named: named, vary: vary,
+    pose: setPose, pulse: pulse, say: say, talkT: talkT, live: live, fit: fit, carry: carry, drop: drop, holding: holding, layDown: layDown, take: take, give: give, knock: knock, shake: shake, touch: touch, point: point, setDown: setDown, wipe: wipe, chOf: chOf, named: named, vary: vary, adr: adr, ask: ask, askS: askS, hush: hush, taken: taken,
     thing: thing, free: free, put: put, room: room, seats: seats, near: near, unseen: unseen, seated: seated, quiet: quiet, busy: busy, here: here, sfx: sfx, hyp: hyp, playing: playing, fwd: fwd,
     list: LIST, log: LOG, tasks: function () { return TASKS.map(function (t) { return t.name + ":" + t.t.toFixed(0); }); }, handErr: function () { return REACH.map(function (r) { return r.err; }); }, KINDS: Object.keys(HELD), POSES: Object.keys(SPEC),
     audit: function () { return { cast: LIST.map(function (A) { return [A.key, A.st, A.p ? [+A.p.pos.x.toFixed(1), +(A.p.pos.y || 0).toFixed(1), +A.p.pos.z.toFixed(1)] : null, holding(A.p)]; }), tasks: TASKS.map(function (t) { return t.name; }), props: made, reach: REACH.length }; },

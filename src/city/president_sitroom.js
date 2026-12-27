@@ -30,7 +30,7 @@
   "use strict";
   const CBZ = window.CBZ, CC = CBZ && CBZ.presCast;
   if (!CC || CBZ.presSitroom) return;
-  const PG = CBZ.presGame, PO = function () { return CBZ.presidentOffice || null; }, Pz = function () { return CBZ.presidency || null; }, UI = function () { return CBZ.campaignUI || null; };
+  const PG = CBZ.presGame, PO = function () { return CBZ.presidentOffice || null; }, Pz = function () { return CBZ.presidency || null; };
   const W = function () { return PG.state(); }, me = function () { const S = W(); return S ? S.c[PG.me()] : null; };
   const hour = function () { return CBZ.citySunHour ? CBZ.citySunHour() : 12; }, today = function () { return CBZ.dayCount ? CBZ.dayCount() | 0 : 0; };
   const rnd = Math.random, pick = function (a) { return a[Math.floor(rnd() * a.length) % a.length]; }, LIGHT = !!CBZ.touchMode, cap = function (s) { return s.charAt(0).toUpperCase() + s.slice(1); };
@@ -153,9 +153,9 @@
       yield* CC.sayS(L, F[i], 0.35);
     }
     const Q = choice(c), G = general(); if (!Q) return; const spk = G && !G.dead ? G : L.p; if (G) { try { G.group.rotation.y = Math.atan2(CBZ.player.pos.x - G.pos.x, CBZ.player.pos.z - G.pos.z); } catch (e) {} }
-    CC.say(spk, Q.say); yield CC.talkT(Q.say) + 0.2; yield [function () { return !CC.busy(); }, 15]; if (!here() || !UI() || !UI().say) { c.brief = false; return; }
-    let r = null, open = true, pr = null; c.asking = true; const opts = [{ id: "a", dir: "left", label: Q.a.label }, { id: "b", dir: "right", label: Q.b.label }]; if (Q.d) opts.push({ id: "d", dir: "down", label: Q.d.label });
-    try { pr = UI().say(spk.name || "General", "Your orders, sir?", opts, { actor: spk, timeout: false }); } catch (e) { pr = null; } if (pr && pr.then) { pr.then(function (x) { r = x || null; open = false; }); yield [function () { return !open || !here(); }, 75]; } if (open && UI().clearDialogue) { try { UI().clearDialogue(); } catch (e) {} } c.asking = false;
+    CC.say(spk, Q.say); yield CC.talkT(Q.say) + 0.2; yield [function () { return !CC.busy(); }, 15]; if (!here()) { c.brief = false; return; }
+    c.asking = true; const opts = [{ id: "a", dir: "left", label: Q.a.label }, { id: "b", dir: "right", label: Q.b.label }]; if (Q.d) opts.push({ id: "d", dir: "down", label: Q.d.label });
+    const r = yield* CC.askS(spk.name || "General", "Your orders, sir?", opts, spk, here, 75); c.asking = false;
     if (!r || !Q[r]) { if (here()) { CC.say(spk, "We'll go on as we are, sir."); yield 2; } return; }
     const X = Q[r], res = X.act.type === "noop" ? { ok: true } : PG.submit(Object.assign({}, X.act)) || { ok: false }, PS = CBZ.presidentStaff;
     if (!res.ok) { CC.say(spk, res.why === "refused" ? "No, sir. Not that. Not from me." : res.why === "have" ? "That's already done, sir." : X.no || "It can't be done today, sir."); yield 2.4; return; }
@@ -202,7 +202,7 @@
   // however it ends: the table is cleared where nobody sees it, or with them
   function closed(c) {
     c.run = (c.run | 0) + 1;
-    for (const A of c.all) { if (!A.p) continue; hangUp(A); if (A.st === "sit") CC.stand(A); A.pace = CC.quiet() ? null : 2.7; CC.go(A, "watch"); } if (c.asking && UI() && UI().clearDialogue) { try { UI().clearDialogue(); } catch (e) {} } c.asking = false;
+    for (const A of c.all) { if (!A.p) continue; hangUp(A); if (A.st === "sit") CC.stand(A); A.pace = CC.quiet() ? null : 2.7; CC.go(A, "watch"); } if (c.asking) CC.hush(); c.asking = false;
     const L = c.left.splice(0); c.n = 0; c.all = []; for (const m of L) CC.free(m);
   }
 
@@ -212,15 +212,15 @@
   function fetch(c) {
     c.fetched = true; if (c.k === "incident" && MEM.last && (CBZ.now || 0) - MEM.last < 540000) return; MEM.last = CBZ.now || 0;      // (small things wait for the next time you go down)
     const O = PO(); if (!O) return; MEM.asked[c.k + ":" + c.foe] = today();
-    const ask = function (V) { if (C !== c || c.done) return; O.offer({ id: "house:watch:" + c.k + ":" + c.day, topic: "security", via: "aide", urgent: true, who: { name: V ? V.name : "Your aide", role: "aide" }, body: V && V.p || undefined, expires: 90, line: c.k === "incident" && c.e && WHAT[c.e.kind | 0] ? WHAT[c.e.kind | 0] + " The watch has it downstairs." : LINES[c.k] || LINES.incident,
-      yes: { label: "I'm coming", reply: "They're all in there, sir.", run: function () {} }, no: { label: "Tell the General to handle it", reply: "I'll tell him.", run: function () { c.brief = true; } } }); };
+    const ask = function (V) { if (C !== c || c.done) return; O.offer({ id: "house:watch:" + c.k + ":" + c.day, topic: "security", via: "aide", urgent: true, who: { name: V ? V.name : "Your aide", role: "aide" }, body: V && V.p || undefined, expires: 90, line: CC.adr(c.k === "incident" && c.e && WHAT[c.e.kind | 0] ? WHAT[c.e.kind | 0] + " The watch has it downstairs." : LINES[c.k] || LINES.incident),
+      yes: { label: "I'm coming", reply: CC.adr("They're all in there, sir."), run: function () {} }, no: { label: "Tell the General to handle it", reply: "I'll tell him.", run: function () { c.brief = true; } } }); };
     if (CBZ.presWing && CC.here()) CBZ.presWing.fetch(ask); else ask(null);
   }
   let tick = 2, retry = 0;
   CBZ.onUpdate(42.0, function (dt) {
     if ((tick -= dt || 0) > 0) return; tick = 0.9; if (!CC.playing() || !W() || !CC.seated()) { if (C && C.task) C.task.stop("not yours"); return; }
     read(); const c = C; if (!c) return; const R = room(); if (!R) return;
-    if (!c.fetched && CC.quiet() && !CC.busy() && !inside() && !(CBZ.presCabinet && CBZ.presCabinet.state()) && !(CBZ.presPresser && CBZ.presPresser.on())) { if (MEM.asked[c.k + ":" + c.foe] === today() && c.k !== "nuke") c.fetched = true; else fetch(c); }
+    if (!c.fetched && CC.quiet() && !CC.busy() && !inside() && !CC.taken()) { if (MEM.asked[c.k + ":" + c.foe] === today() && c.k !== "nuke") c.fetched = true; else fetch(c); }
     const near = CC.near(R.c, 58, 9);
     if (!c.task && near && CC.quiet() && (retry -= 0.9) <= 0) { retry = 8; c.task = CC.run(watch, { name: "watch", keep: function () { return CC.quiet() && c === C; }, off: function () { closed(c); c.task = null; if (c.done && C === c) { C = null; FEED = []; } } }); }
     else if (c.task && !CC.near(R.c, 84, 14) && !inside() && CC.unseen(R.c)) c.task.stop("far");
