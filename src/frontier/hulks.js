@@ -36,10 +36,12 @@
     // a shop: dealt with the open ones on its street (towns.js fronts())
     const f=l.front;return{kind:"shop",storeys:1,fh:f.fh,color:f.wall,prog:"empty",opts:Object.assign({reach:f.reach},f.opts),front:f};
   };
+  // a finished thing of world/propkit.js laid into the frame's own painted mesh, in its own colours (mats: vc, plain white)
+  F.stand=(K,name,o,x,y,z,ry,rx)=>{const m=C.propModel&&C.propModel(name,o);if(!m)return;const g=m.clone();if(rx)g.rotateX(rx);if(ry)g.rotateY(ry);g.translate(x,y,z);g.userData.tint=g.attributes.color.array;K.put("vc",g);};
   // a wire fence, straight along x or z: capped posts, a rail along the top, the fabric in the frame's own "chain" (mats: F.chain())
   F.chain=()=>C.baseKit.chainMat();
   F.wireFence=(K,key,x0,z0,x1,z1,h)=>{
-    const l=Math.hypot(x1-x0,z1-z0),n=Math.max(1,Math.round(l/3)),ax=x0!==x1,mx=(x0+x1)/2,mz=(z0+z1)/2,g=new window.THREE.PlaneGeometry(l,h-.12),u=g.attributes.uv;
+    const l=Math.hypot(x1-x0,z1-z0),n=Math.max(1,Math.round(l/3)),ax=Math.abs(x1-x0)>Math.abs(z1-z0),mx=(x0+x1)/2,mz=(z0+z1)/2,g=new window.THREE.PlaneGeometry(l,h-.12),u=g.attributes.uv;
     for(let i=0;i<=n;i++){const x=x0+(x1-x0)*i/n,z=z0+(z1-z0)*i/n,r=i%n?.032:.045;K.cyl(key,x,h/2,z,r,r,h,7);K.cyl(key,x,h+.03,z,.004,r+.012,.06,7);}
     K.cyl(key,mx,h-.03,mz,.022,.022,l,6,ax?0:Math.PI/2,ax?Math.PI/2:0);K.cyl(key,mx,.1,mz,.008,.008,l,4,ax?0:Math.PI/2,ax?Math.PI/2:0);
     for(let i=0;i<u.count;i++)u.setXY(i,u.getX(i)*l/.5,u.getY(i)*(h-.12)/.5);if(!ax)g.rotateY(Math.PI/2);g.translate(mx,(h+.04)/2,mz);K.put("chain",g);

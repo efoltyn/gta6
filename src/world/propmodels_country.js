@@ -243,14 +243,14 @@
 
   // ---------------------------------------------------------------- the water's edge
   const NET = 0x3c6a5b, NET2 = 0x7a6a45;
-  /* LOBSTER POTS, stacked: a slatted base, three hoops, netting drawn over them with its knots, the door on its cord. */
+  /* LOBSTER POTS, stacked (o.few: three of them and a buoy): a slatted base, three hoops, netting drawn over them with its knots, the door on its cord. */
   const pot = function (b, x, y, z, ry, s) {
     b.at(x, y, z, 0, ry, 0); for (const q of [-0.21, 0, 0.21]) b.box(0.70, 0.022, 0.05, plank(0x7a6a4e, s++), 0, 0.011, q); for (const p of [-0.32, 0, 0.32]) b.box(0.045, 0.022, 0.50, plank(0x7a6a4e, s++), p, 0.033, 0); for (const p of [-0.33, 0, 0.33]) b.tube([[p, 0.04, -0.235], [p, 0.18, -0.235]].concat(arc(p, 0.18, 0, 0.235, PI, 0, 6, "zy").slice(1, -1), [[p, 0.18, 0.235], [p, 0.04, 0.235]]), 0.013, 5, 0x5e4c36, CL);
     const skin = [[-0.228, 0.05], [-0.228, 0.18]].concat(arc(0, 0.18, 0, 0.228, PI, 0, 6).slice(1, -1).map(function (p) { return [p[0], p[1]]; }), [[0.228, 0.18], [0.228, 0.05]]), D = 0x26443b;
     for (let i = 0; i < 6; i++) { const p = -0.27 + i * 0.108; b.tube(skin.map(function (q) { return [p, q[1], q[0]]; }), 0.0035, 3, NET, { caps: false, clean: true }); } skin.forEach(function (q, i) { if (i) b.rod(-0.33, q[1], q[0], 0.33, q[1], q[0], i % 2 ? 0.0035 : 0.008, 3, i % 2 ? NET : 0x6b5a40, CL); }); for (const p of [-0.335, 0.335]) b.slab(skin.map(function (q) { return [q[0] * 0.98, q[1]]; }), 0.004, D, p * 0.985, 0, 0, 0, -HP, 0, CL); b.lathe([[0.10, 0], [0.06, 0.10]], 8, 0x4b7568, 0.33, 0.20, 0, 0, 0, HP, { clean: true });
     b.back();
   };
-  X.pots = function (b, o) { let s = o.n || 0; for (let j = 0; j < 3; j++) for (let i = 0; i < 4 - j; i++) pot(b, (i - (3 - j) / 2) * 0.76, j * 0.435, (R(i, j + s) - 0.5) * 0.06, (R(i, j + s + 5) - 0.5) * 0.12, i + j * 7); for (let i = 0; i < 5; i++) X.buoy(b.at(1.72 + (i % 3) * 0.10, 0.10 + (i > 2 ? 0.16 : 0), -0.25 + (i % 3) * 0.24 + (i > 2 ? 0.12 : 0), HP, 0.5 + i * 0.6, 0), { n: i }), b.back(); b.at(-1.75, 0, 0.1); coil(b, 0.24, 5, 0x9c8a5e); b.back(); };
+  X.pots = function (b, o) { let s = o.n || 0; if (o.few) { for (let i = 0; i < 3; i++) pot(b, i > 1 ? 0.02 : i * 0.8 - 0.4, i > 1 ? 0.435 : 0, 0, (R(i, s) - 0.5) * 0.12, i * 7 + s); b.at(0.3, 0.55, 0.30, 1.2, 0.4, 0); X.buoy(b, { n: s }); b.back(); return; } for (let j = 0; j < 3; j++) for (let i = 0; i < 4 - j; i++) pot(b, (i - (3 - j) / 2) * 0.76, j * 0.435, (R(i, j + s) - 0.5) * 0.06, (R(i, j + s + 5) - 0.5) * 0.12, i + j * 7); for (let i = 0; i < 5; i++) X.buoy(b.at(1.72 + (i % 3) * 0.10, 0.10 + (i > 2 ? 0.16 : 0), -0.25 + (i % 3) * 0.24 + (i > 2 ? 0.12 : 0), HP, 0.5 + i * 0.6, 0), { n: i }), b.back(); b.at(-1.75, 0, 0.1); coil(b, 0.24, 5, 0x9c8a5e); b.back(); };
   // a pot buoy: a foam bullet painted in its owner's bands on a stick, along y about its middle
   X.buoy = function (b, o) { const c = [[0xc85a28, 0xe4e0d2], [0xe0b43a, 0x2f5a8a], [0xe4e0d2, 0xa83a31]][(o.n || 0) % 3]; b.lathe([[0.02, -0.17], [0.075, -0.15], [0.09, -0.08], [0.09, 0.08], [0.06, 0.14], [0.02, 0.17]], 9, function (x, y) { return y > 0.0 ? c[0] : c[1]; }, 0, 0, 0, 0, 0, 0, CL); b.rod(0, -0.24, 0, 0, 0.36, 0, 0.012, 5, 0x8a7350, CL); };
   // rope laid down in a coil
