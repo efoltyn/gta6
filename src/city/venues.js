@@ -86,7 +86,7 @@
     wire();
     const D = KINDS[r.kind];
     if (!D) return null;
-    const w = r.w || D.w, d = r.d || D.d, side = r.side || 0, st = r.storeys || r.s || D.storeys || 1;
+    const side = r.side || 0, w = r.w || (side > 1 ? D.d : D.w), d = r.d || (side > 1 ? D.w : D.d), st = r.storeys || r.s || D.storeys || 1;
     const R = Object.assign({}, r, { w: w, d: d, side: side, storeys: st });
     if (D.raise) return yield* D.raise(env, R, D);
     const shop = shopOf(r.kind);
