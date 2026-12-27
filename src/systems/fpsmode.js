@@ -1701,26 +1701,31 @@
   /* A GUN COMES TO HAND AND IS MADE READY (Gun Game: a new rung, a new life, the
      start): up from the hip, turned in, and the last part of this gun's own
      reload with nothing changed in it: the slide or the handle run, the bolt
-     worked, the pump, the cylinder or the feed cover shut. A shot ends it. */
-  const RDY_FROM = { mag: 0.80, belt: 0.86, cylinder: 0.82 }, RDY_AT = 0.16, RDY_DUR = 0.74;
-  let rdyT = -1, rdyP = -1, rdyFrom = 0, rdyRack = false;
+     worked, the pump, the cylinder or the feed cover shut. A shot ends it.
+     Its weight (hold.heavy, 0 a pistol .. 1 the belt-fed) is in all of it: a
+     pistol is up in a blink, a machine gun is heaved from lower down, goes past
+     level, sinks back into the hands, and its action sounds as big as it is. */
+  const RDY_FROM = { mag: 0.80, belt: 0.86, cylinder: 0.82 }, RDY_AT = 0.16;
+  let rdyT = -1, rdyP = -1, rdyFrom = 0, rdyRack = false, rdyHv = 0, rdyDur = 0.74;
   CBZ.fpsReady = function () {
     if (!armed()) return false;
     const m = weaponModels[fps.weapon], st = CBZ.gunReload && m ? CBZ.gunReload.styleOf(m) : "mag";
     rdyT = 0; rdyP = -1; rdyFrom = RDY_FROM[st] || 0; rdyRack = false; fpSwapT = 0; fpSwapP = 1;
+    const w = WEAPONS[fps.weapon]; rdyHv = Math.max(0, Math.min(1, w && w.hold && w.hold.heavy || 0)); rdyDur = 0.66 + 0.72 * rdyHv;
+    if (CBZ.sfx) CBZ.sfx("cloth", { volume: 0.6 + 0.4 * rdyHv, pitch: 1.1 - 0.3 * rdyHv });
     return true;
   };
   CBZ.fpsReadyAt = function () { return rdyT; };
   function readyTick(dt, w) {
     if (rdyT < 0) return;
     rdyT += dt;
-    if (rdyT > RDY_DUR || fps.reloading > 0 || !w || !armed()) { rdyT = -1; rdyP = -1; return; }
-    const u = (rdyT - RDY_AT) / (RDY_DUR - RDY_AT);
+    if (rdyT > rdyDur || fps.reloading > 0 || !w || !armed()) { rdyT = -1; rdyP = -1; return; }
+    const u = (rdyT - RDY_AT) / (rdyDur - RDY_AT);
     rdyP = rdyFrom && u >= 0 ? rdyFrom + (1 - rdyFrom) * Math.min(1, u) : -1;
     if (!rdyRack && u >= 0.34) {
       rdyRack = true;
       if (w.pump) pumpT = 1; else if (w.fireMode === "bolt") boltT = BOLT_DELAY;
-      if (CBZ.sfx) CBZ.sfx("rack", { volume: 0.7 });
+      if (CBZ.sfx) CBZ.sfx("rack", { volume: 0.6 + 0.35 * rdyHv, pitch: 1.12 - 0.34 * rdyHv });
     }
   }
   function fpReloadHands(model, fire, sup) {
@@ -6906,8 +6911,10 @@
         }
         if (rdyT >= 0) {
           // up from below the frame, then canted a little to look at the action, and level
-          const up = Math.max(0, 1 - rdyT / 0.24), e = up * up, look = Math.sin(Math.PI * Math.min(1, Math.max(0, (rdyT - 0.1) / (RDY_DUR - 0.1))));
-          vm.position.y -= 0.52 * e; vm.position.x += 0.10 * e; vm.rotation.x += 0.55 * e;
+          const tu = 0.20 + 0.20 * rdyHv, up = Math.max(0, 1 - rdyT / tu), e = up * up, look = Math.sin(Math.PI * Math.min(1, Math.max(0, (rdyT - 0.1) / (rdyDur - 0.1))));
+          // (what is heavy does not stop where it is told to: past level, back, still)
+          const o = Math.max(0, rdyT - tu * 0.8), over = rdyHv * Math.exp(-6 * o) * Math.sin(11 * o) * (1 - Math.max(0, (rdyT - rdyDur + 0.12) / 0.12));
+          vm.position.y += 0.035 * over - 0.52 * e; vm.position.x += 0.10 * e; vm.rotation.x += 0.55 * e - 0.07 * over;
           vm.rotation.z += 0.16 * look; vm.position.x -= 0.03 * look;
         }
       } else {

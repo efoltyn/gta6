@@ -1091,8 +1091,14 @@
     b.rung++;
     b.rungKills = 0;
     b.hp = 100;
+    // he climbs with his hands like you do: the old gun falls, and the next one
+    // has to come up and be run before it fires, the heavier the longer
+    dropBotGun(b, null, null);
     armBot(b);
-    if (rungAt(b.rung).melee) {
+    const up = rungAt(b.rung), w = !up.melee && CBZ.weaponById ? CBZ.weaponById(up.id) : null, heavy = w && w.hold && w.hold.heavy || 0;
+    b.fireCD = Math.max(b.fireCD || 0, 0.35 + 0.6 * heavy);
+    if (w && CBZ.worldSfx) CBZ.worldSfx("rack", b.pos.x, b.pos.z, { volume: 0.6 + 0.35 * heavy, pitch: 1.12 - 0.34 * heavy });
+    if (up.melee) {
       emit("final", { name: b.name, you: false });
       if (!CBZ.ggMatch && CBZ.sfx) CBZ.sfx("alarm");
     }
