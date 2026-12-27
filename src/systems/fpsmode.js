@@ -1424,7 +1424,6 @@
      contact on screen; the palm lies flat on the top, fingers along the move,
      and it carries exactly the body plant's weight (it arrives and lets go
      with it). Unarmed only: a drawn gun keeps both hands. */
-  const FP_SH = [[0.30, -0.45, 0.12], [-0.30, -0.45, 0.12]];   // shoulders, camera space (as fpPickup)
   const _fpC = new THREE.Vector3(), _fpS = new THREE.Vector3(), _fpG = new THREE.Vector3(), _fpO = new THREE.Vector3();
   const _fpX = new THREE.Vector3(), _fpY = new THREE.Vector3(0, 1, 0), _fpZ = new THREE.Vector3();
   const _fpM = new THREE.Matrix4(), _fpQ = new THREE.Quaternion(), _fpCQ = new THREE.Quaternion(), _fpVI = new THREE.Matrix4();
@@ -1468,7 +1467,7 @@
       const D = _fpC.length() || 1;
       _fpC.multiplyScalar(1 / D);
       if (_fpC.z > -0.25) { _fpC.z = -0.25; _fpC.normalize(); }
-      const sh = FP_SH[i];
+      const sh = SHOULDER_CAM[i];
       _fpS.set(sh[0], sh[1], sh[2]);
       const us = _fpC.dot(_fpS), disc = us * us - _fpS.lengthSq() + 1;
       const dR = Math.max(0.5, Math.min(D, Math.min(1.0, disc > 0 ? us + Math.sqrt(disc) : 0.8)));
@@ -1511,11 +1510,7 @@
      move the hands against the shoulders the way a real body does. The elbow
      pole is always down and OUT on the arm's own side. */
   const SHOULDER_CAM = [[0.30, -0.45, 0.12], [-0.30, -0.45, 0.12]];
-  /* upper, fore (vm metres at HAND_K): the BODY's arm at the fist's scale
-     (fphands bodyArmLens, read per frame off the player rig: the arm drawn is
-     the rig's own). These are a real man's, for when there is no body. They
-     were 0.46 / 0.44 — a 24 cm upper arm on a 23 cm forearm, a child's arm on
-     a man's fist. */
+  // upper, fore (vm metres at HAND_K) when there is no body to ask (fphands.js bodyArmLens)
   const ARM_FIST = [0.30 * 1.9, 0.265 * 1.9];
   /* ARMED, THE BODY IS THE GUN'S SCALE: the viewmodel is a ~2.56x world (the
      guns are built ~2x real and vm scales them 1.28), so shoulders and bones

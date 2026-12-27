@@ -51,7 +51,7 @@ const RUNS = {
   fist: { kit: "hands", params: PEOPLE + "fist", seconds: 0.45, size: [900, 900], shots: five("fist") },
   wheel: { kit: "driver", params: "view=fp", seconds: 1.4, shots: [play("wheel-straight", 0.5), play("wheel-turned", 1.35)] },
   door: { kit: "hands", params: "guns=none&who=m,f&door=1&on=fire&lod=0", seconds: 1.05, shots: [{ name: "door-lever", at: [[1.0, "orbit:-120:20"], [1.0, "orbit:-60:15"]] }] },
-  knife: { kit: "hands", params: "guns=knife&who=m&lod=0", seconds: 0.55, shots: [{ name: "outside-knife", at: [[0.5, "at:-0.55,1.32,0.72:-0.10,1.16,0.56"], [0.5, "at:0.33,1.30,0.78:-0.10,1.16,0.56"]] }] },
+  knife: { kit: "hands", params: "guns=knife&who=m&lod=0", seconds: 0.55, shots: [{ name: "outside-knife", at: [[0.5, "at:-0.72,1.38,0.80:-0.05,1.23,0.63"], [0.5, "at:0.58,1.36,0.90:-0.05,1.23,0.63"]] }] },
   you: ["carbine", "sidearm", "knife", "bat"].map((g) => ({ kit: "fpgun", params: `gun=${g}&view=tp&do=ads`, seconds: 1.05, shots: [you(g)] })),
 };
 
