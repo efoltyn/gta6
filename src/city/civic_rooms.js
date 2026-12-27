@@ -660,7 +660,7 @@
       L.box(r, -0.13, y + 0.41, 0.05, 0.1, 0.05, C.grey);
       if (!noReg) L.seat(r, 0.03, 0, 1, "bench", 0.45);
     }
-    L.solid(-len / 2, -0.3, len / 2, 0.26, 0, y + 0.5);
+    L.solid(-len / 2, -0.3, len / 2, 0.05, 0, y + 0.5);                             // (the front of the pans stops nobody: rows are walked along)
   }
   /* A QUEUE POST: a weighted dome base, a tube, the belt cassette at its
      head with a cap. queueLine stands a row of them and runs the belts. */
@@ -1128,7 +1128,7 @@
     L.box(0, -0.1, 0.06, len - 0.14, 0.34, 0.03, C.walnut);                                                             // the board under the seat
     const n = max(1, Math.floor((len - 0.2) / 0.62));
     for (let i = 0; i < n; i++) L.seat(-((n - 1) * 0.62) / 2 + i * 0.62, 0.04, 0, 1, "pew", 0.45);
-    L.solid(-len / 2, -0.3, len / 2, 0.28, 0, 0.5);
+    L.solid(-len / 2, -0.3, len / 2, 0.05, 0, 0.5);
   }
   // the bar: a rail on turned balusters between posts, from a0 to a1 at depth v
   function balustrade(P, a0, a1, v, wood, cap) {

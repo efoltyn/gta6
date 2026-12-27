@@ -241,8 +241,8 @@
     const sv = Q.nar + 1.0, sa = -Ti + 0.42; for (let r = 0; r < 3; r++) { P.box(sa - 0.14 + r * 0.17, sv + 0.6, 0.78 + (2 - r) * 0.13, 0.16, 0.025, 1.5, C.grey); } for (const v of [sv - 0.1, sv + 1.3]) for (const a of [sa - 0.2, sa + 0.2]) P.box(a, v, 0, 0.04, 0.8, 0.04, 0x33302c); P.solid(-Ti, sv - 0.15, sa + 0.3, sv + 1.35, 0, 0.95);
     candles(P, B, F, sa, sv);
     // ---- the pews
-    const v0 = Q.nar + 1.4, rows = Math.floor((Q.ch - 1.9 - v0) / 0.98), seats = [];
-    for (let i = 0; i < rows; i++) for (const e of [-1, 1]) { K.pew(P.at(e * 2.45, v0 + i * 0.98, 0, 1), 3.1); seats.push([e, v0 + i * 0.98]); }
+    const v0 = Q.nar + 1.4, rows = Math.floor((Q.ch - 1.9 - v0) / 1.14), seats = [];
+    for (let i = 0; i < rows; i++) for (const e of [-1, 1]) { K.pew(P.at(e * 2.45, v0 + i * 1.14, 0, 1), 3.1); seats.push([e, v0 + i * 1.14]); }
     // ---- the choir: a step of stone right across, the rail, the stalls, the pulpit and the lectern
     P.box(0, (Q.ch + Bi) / 2, 0, 2 * Ti, 0.3, Bi - Q.ch, 0xcfc6b2); P.box(0, Q.ch - 0.17, 0, 4.4, 0.15, 0.34, 0xc2b9a5); P.box(0, Q.ch + 0.03, 0.275, 2 * Ti, 0.035, 0.1, 0xe2dac6);
     P.box(0, Q.ch + 1.9, 0.3, 1.5, 0.012, 3.4, 0x7a2330); P.box(0, (Q.ch + 3.6 + Bi) / 2, 0.3, 5.8, 0.16, Bi - Q.ch - 3.6, 0xddd5c1); P.solid(-Ti, Q.ch - 0.0, Ti, Bi, 0, 0.02);

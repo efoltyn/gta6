@@ -104,7 +104,7 @@
     G.push(bd(L, PX.chalk(k), 0, 0.062, 1.54, 2.4, 1.19)); K.wallClock(L, 0, 2.62);
     const t = L.furn("desk", ws * (W / 2 - 1.5), 1.5, 0, 1, { len: 1.5, deep: 0.75 }); void t; L.box(ws * (W / 2 - 1.1), 1.5, 0.745, 0.24, 0.12, 0.3, C.paper); L.cyl(ws * (W / 2 - 1.9), 1.62, 0.745, 0.08, 0.1, RED, { seg: 10 }); who(L, -ws * 0.8, 1.0, 0, 1, "teacher", null, [NAVY, 0x5a4a3a, 0x3f5a4a, 0x6a3a44][k % 4]);
     // the desks in pairs, the way in kept clear down the corridor's wall
-    const r0 = -W / 2 + 1.5, nc = max(1, Math.floor((W - 1.9) / 1.75)), pc = (W - 1.9) / nc, nr = min(5, Math.floor((D - 4.2) / 1.5) + 1); let sat = 0;
+    const r0 = -W / 2 + 1.5, nc = max(1, Math.floor((W - 1.9) / 2.1)), pc = (W - 1.9) / nc, nr = min(5, Math.floor((D - 4.2) / 1.5) + 1); let sat = 0;
     for (let i = 0; i < nc; i++) for (let j = 0; j < nr; j++) { const r = ws * (r0 + (i + 0.5) * pc), f = 3.1 + j * 1.5, s = i * 5 + j * 3 + k; desk(L, r, f, 1.3, s); for (const e of [-0.32, 0.32]) { const q = chair(L, r + e, f + 0.55, POLY[(k + (i + j) % 2) % 4]); if (q && sat < 5 && (s + (e > 0 ? 2 : 0)) % 5 === 1) { sat++; who(L, r + e, f + 0.55, 0, -1, "visitor", q); } } }
     // the corridor's wall: a notice board, the classes, a bookcase under them
     const cs = R.dr > 0 ? -1 : 1, Wl = R.L.at(cs * (D * 0.16), 0.01, 0, 1); U.pinboard(Wl, 1.8, R.seed); G.push(bd(Wl, k ? PX.elements : PX.aid, 2.0, 0.014, 1.6, k ? 1.5 : 0.9, k ? 0.75 : 0.9)); U.bookStack && Wl.box(-1.9, 0.16, 0, 1.4, 0.9, 0.3, WOOD, SET); for (let i = 0; i < 2; i++) { Wl.box(-1.9, 0.318, 0.08 + i * 0.42, 1.3, 0.36, 0.004, 0x3a2a1e, SET); for (let q = 0; q < 9; q++) Wl.box(-2.46 + q * 0.135, 0.24, 0.09 + i * 0.42, 0.05 + (q * 3 + i) % 4 * 0.018, 0.24 + (q * 5 + i) % 3 * 0.03, 0.17, [RED, NAVY, GREEN, 0xc9b48a, 0x6a4a5a][(q * 2 + i) % 5], SET); } Wl.solid(-2.6, 0, -1.2, 0.33, 0, 0.9);
@@ -189,8 +189,8 @@
     for (const e of [-1, 1]) for (let i = 0; i < 6; i++) L.box(e * (D / 2 - 0.12 - i * 0.2), s0 + 0.3 + (i % 2) * 0.06, y, 0.2, P.H - y - 0.35, 0.1, i % 2 ? RC : 0x5e1a22); L.box(0, s0 + 0.32, P.H - 0.62, D, 0.5, 0.16, 0x5e1a22); L.box(0, s0 + 0.235, P.H - 0.64, D, 0.04, 0.012, BRASS);
     { const S = L.at(-D * 0.18, s0 + 0.9, 0, -1); S.box(0, 0, y, 0.5, 0.06, 0.4, WOOD); S.box(0, 0, y + 0.06, 0.4, 0.95, 0.3, WOOD); S.beam(0, -0.22, y + 1.06, 0, 0.2, y + 1.2, 0.03, 0.56, OAK); S.box(0, 0.155, y + 0.4, 0.26, 0.3, 0.01, BRASS); S.solid(-0.28, -0.22, 0.28, 0.22, y, y + 1.2); }
     { const S = L.at(D * 0.26, W - 0.9, 0, -1); S.box(0, 0, y, 1.45, 1.2, 0.36, 0x2a1c14); S.box(0, 0.3, y + 0.62, 1.45, 0.12, 0.3, 0x2a1c14); S.box(0, 0.33, y + 0.74, 1.24, 0.02, 0.15, WHITE); for (let i = 0; i < 17; i++) if (i % 7 !== 2 && i % 7 !== 6) S.box(-0.58 + i * 0.073, 0.29, y + 0.76, 0.03, 0.015, 0.09, INK); for (const e of [-0.68, 0.68]) S.box(e, 0.4, y, 0.07, 0.62, 0.07, 0x2a1c14); S.solid(-0.73, -0.18, 0.73, 0.45, y, y + 1.2); }
-    const n = max(2, Math.floor((D / 2 - 1.5) / 0.56)), nr = max(2, Math.floor((s0 - 4.6) / 0.95) + 1); for (let j = 0; j < nr; j++) for (const e of [-1, 1]) K.seatRow(L.at(e * (0.75 + n * 0.28), 2.6 + j * 0.95, 0, 1), n, 0x34465c);
-    for (let i = 0; i < 3; i++) who(L, -(0.75 + 0.28 + i * 1.12), 2.6 + (i % 2) * 0.95 + 0.03, 0, 1, "visitor", sitAt(L, -(0.75 + 0.28 + i * 1.12), 2.63 + (i % 2) * 0.95, 0, 1, "bench")); hang(P, G, "college-hall");
+    const n = max(2, Math.floor((D / 2 - 1.5) / 0.56)), nr = max(2, Math.floor((s0 - 4.6) / 1.15) + 1); for (let j = 0; j < nr; j++) for (const e of [-1, 1]) K.seatRow(L.at(e * (0.75 + n * 0.28), 2.6 + j * 1.15, 0, 1), n, 0x34465c);
+    for (let i = 0; i < 3; i++) who(L, -(0.75 + 0.28 + i * 1.12), 2.63 + (i % 2) * 1.15, 0, 1, "visitor", sitAt(L, -(0.75 + 0.28 + i * 1.12), 2.63 + (i % 2) * 1.15, 0, 1, "bench")); hang(P, G, "college-hall");
   };
 
   function build(P, Q, B) {

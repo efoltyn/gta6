@@ -92,6 +92,7 @@
     const shop = shopOf(r.kind);
     const opts = Object.assign({ facade: "office", district: "commercial" }, D.shell ? D.shell(R) : null, r.opts || null);
     if (r.reach != null) opts.reach = r.reach;
+    if (D.back != null) opts.backDoor = { lat: D.back };         // a real leaf in the back wall, D.back metres across from the street door
     if (r.houseNumber != null) opts.houseNumber = r.houseNumber;
     const make = CBZ.cityMakeBuilding;
     const b = make.steps ? yield* make.steps(env.root, r.x, r.z, w, d, st, D.color, side, opts) : make(env.root, r.x, r.z, w, d, st, D.color, side, opts);
@@ -125,6 +126,16 @@
     if (D.after) { try { D.after(lot, b, R, env); } catch (e) { console.error("[venue after]", r.kind, e); } }
     file(env, r, lot);
     return { b: b, lot: lot };
+  }
+  /* THE BACK DOOR IN A GRAMMAR'S WALL: the holes to lay a face's cladding
+     round (F.cladAround), none on a face without one; and the hood over it. */
+  function backHoles(ctx, f) {
+    const d = ctx.backDoor; return d && d.s === f.s ? [{ t0: d.t - d.w / 2 - 0.06, t1: d.t + d.w / 2 + 0.06, y0: -1, y1: d.h + 0.06 }] : [];
+  }
+  function backHood(ctx, F, f, S, col) {
+    const d = ctx.backDoor; if (!d || d.s !== f.s) return;
+    for (const e of [-1, 1]) F.box(ctx, f, d.t + e * (d.w / 2 + 0.1), d.h / 2, 0.2, d.h, S + 0.05, col); F.box(ctx, f, d.t, d.h + 0.09, d.w + 0.4, 0.18, S + 0.05, col);
+    F.box(ctx, f, d.t, d.h + 0.22, d.w + 0.8, 0.08, S + 0.7, 0x4a4f55);
   }
   function file(env, r, lot) {
     if (!r.lot && env.lots) env.lots.push(lot);
@@ -380,7 +391,7 @@
   });
 
   CBZ.cityVenues = {
-    kinds: KINDS, add: add, raise: raise, shell: shellOf, shopOf: shopOf, lots: LOTS, file: file, wire: wire, door: doorPoint, side: HSIDE,
+    kinds: KINDS, add: add, raise: raise, backHoles: backHoles, backHood: backHood, shell: shellOf, shopOf: shopOf, lots: LOTS, file: file, wire: wire, door: doorPoint, side: HSIDE,
     sheet: sheet, sheets: SHEETS, over: over, cell: cell, daylit: daylit, boards: boards, boardOn: boardOn, faceOf: faceOf, words: words, boxes: boxes, wares: wares, limb: limb, orb: orb, loft: loft, statue: statue, paint: paint, solid: solid, deck: deck, lamps: lamps, floorAt: floorAt,
     pay: pay, say: say, zone: zone, pile: pile, prize: prize,
     lotOf: function (kind) { for (const l of LOTS) if (l.building && l.building.venue === kind && !l.demolished) return l; return null; },
