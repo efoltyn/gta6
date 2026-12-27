@@ -440,6 +440,17 @@
     const ni = NEAR.indexOf(rec);
     if (ni >= 0) NEAR.splice(ni, 1);
   }
+  // the house stands again (city/demolition.js, on its day), and so does what went with it: shut
+  function yardUp(rec) {
+    rec.down = false;
+    if (!rec.lot || !attached(rec)) { rec.down = true; return false; }
+    if (rec.garageMesh) rec.garageMesh.visible = true;
+    if (rec.garageCols) for (const c of rec.garageCols) if (CBZ.colliders.indexOf(c) < 0) CBZ.colliderAdd(c);
+    rec.open = rec.want = 0; rec.forced = false;
+    if (rec.gate) rec.gate.ang = rec.gate.want = 0;
+    if (rec.doors) doorSolid(rec, true);
+    return true;
+  }
   let _downHooked = false;
   function hookDown() {
     if (_downHooked || !CBZ.onBuildingDown) return;
@@ -572,11 +583,12 @@
       for (let i = 0; i < RECS.length; i++) {
         const rec = RECS[i];
         const b = rec.lot && rec.lot.building;
-        const isDown = rec.down || (rec.lot && (rec.lot.demolished || (b && b._tornDown) || (CBZ.isBuildingDown && CBZ.isBuildingDown(rec.lot, b))));
+        const isDown = rec.lot && (rec.lot.demolished || (b && b._tornDown) || (CBZ.isBuildingDown && CBZ.isBuildingDown(rec.lot, b)));
         if (isDown) {
           if (!rec.down) yardDown(rec);
           continue;
         }
+        if (rec.down && !yardUp(rec)) continue;
         const d = Math.hypot(rec.cx - px, rec.cz - pz);
         const here = d < LEAF_R + (rec.on ? 15 : 0) && attached(rec);
         if (here && !rec.on && (rec.gate || rec.doors)) recOn(rec);
