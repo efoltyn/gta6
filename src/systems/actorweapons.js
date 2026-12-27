@@ -1339,7 +1339,7 @@
        takes each of the town's guns in hand behind the loading card (CBZ.beforePlay). */
     let dummy = null;
     function prepare(id) {
-      if (!dummy) { const ch = CBZ.makeCharacter && CBZ.makeCharacter({ build: "m", torso: 0x2c3440, collar: 0x2c3440, arms: 0x2c3440, legs: 0x23272e, shoes: 0x2b2b2b, skin: 0xcf9a72, hair: 0x2a2018 }); if (!ch || !ch.sockets) return false; dummy = { char: ch, group: ch.group }; }
+      if (!dummy) { const ch = CBZ.makeCharacter && CBZ.makeCharacter({ build: "m", torso: 0x2c3440, collar: 0x2c3440, arms: 0x2c3440, legs: 0x23272e, shoes: 0x2b2b2b, skin: 0xc99b80, hair: 0x2a2018 }); if (!ch || !ch.sockets) return false; dummy = { char: ch, group: ch.group }; }
       const at = socketOf(dummy), prop = at && buildActorWeapon(id); if (!prop) return false;
       at.add(prop); solves = 0;
       let ok = false; try { ok = ready(dummy.char, prop, true); } finally { solves = 0; at.remove(prop); }

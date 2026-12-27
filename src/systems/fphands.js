@@ -2344,7 +2344,7 @@
     fallback = fallback || {};
     const s = (ch && ch.skinSlots) || null;
     const arm = (CBZ.cityArmColors && CBZ.cityArmColors(ch)) || null;
-    const skin = (ch && ch.skinTone != null) ? ch.skinTone : (arm && arm.skin != null ? arm.skin : (fallback.skin != null ? fallback.skin : 0xd6a57e));
+    const skin = (ch && ch.skinTone != null) ? ch.skinTone : (arm && arm.skin != null ? arm.skin : (fallback.skin != null ? fallback.skin : 0xd2a68c));
     const hand = (arm && arm.skin != null) ? arm.skin : (readHex(s && s.hands) != null ? readHex(s && s.hands) : skin);
     let fore = arm && arm.sleeve != null ? arm.sleeve : readHex(s && s.armsLower);
     if (fore == null) fore = fallback.sleeve != null ? fallback.sleeve : skin;

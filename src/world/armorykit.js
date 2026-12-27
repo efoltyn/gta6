@@ -165,7 +165,7 @@
     const H = CBZ.human;
     if (!H || typeof H.build !== "function" || !CBZ.combatKit) return REF;
     try {
-      const ch = H.build({ torso: 0x3a3c40, collar: 0x3a3c40, arms: 0x3a3c40, legs: 0x3a3c40, skin: 0xcf9a72, hair: 0x2a2420, shoes: 0x1c1c1c });
+      const ch = H.build({ torso: 0x3a3c40, collar: 0x3a3c40, arms: 0x3a3c40, legs: 0x3a3c40, skin: 0xc99b80, hair: 0x2a2420, shoes: 0x1c1c1c });
       if (!ch || !ch.group || !ch.torsoShape) return REF;
       ch.group.position.set(0, 0, 0);
       ch.group.rotation.set(0, 0, 0);

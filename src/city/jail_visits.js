@@ -33,8 +33,8 @@
     if(!f||f.x==null||C.FRONTIER&&f.id!=="redbluff")return;
     const gang=(C.cityGangs||[]).find(q=>q&&!q.isPlayer&&!q.absorbed&&q.id!=="player");
     const cases=[
-      {sid:"case:executive",kind:"former",name:"Elena Voss",gender:"f",title:"Former President",charges:["campaign fraud"],look:{skin:0xc8875f,face:{age:60}}},
-      {sid:"case:syndicate",kind:"boss",name:"Victor Serra",gender:"m",title:"Former mob boss",gang:gang?.id,gangName:gang?.name,charges:["racketeering","bribery"],look:{skin:0xd39a73,face:{age:52}}}
+      {sid:"case:executive",kind:"former",name:"Elena Voss",gender:"f",title:"Former President",charges:["campaign fraud"],look:{skin:0xdfb7a3,face:{age:60}}},
+      {sid:"case:syndicate",kind:"boss",name:"Victor Serra",gender:"m",title:"Former mob boss",gang:gang?.id,gangName:gang?.name,charges:["racketeering","bribery"],look:{skin:0xca9d82,face:{age:52}}}
     ];
     for(const p of cases)if(!U.get(p.sid))U.book(p,{status:"convicted",by:"police",facility:f});
     w.jailCases=1;dirty();

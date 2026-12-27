@@ -1012,7 +1012,7 @@
       _handWarned = true;
       return null;
     }
-    const m = new THREE.Mesh(H.bodyHandGeometry(side, "relaxed", 1, kind), cmat(color != null ? color : 0xcf9a72));
+    const m = new THREE.Mesh(H.bodyHandGeometry(side, "relaxed", 1, kind), cmat(color != null ? color : 0xc99b80));
     m.name = side < 0 ? "hand_l" : "hand_r";
     m.userData.side = side < 0 ? -1 : 1;
     m.userData.fit = fit;
@@ -1100,7 +1100,7 @@
     rig._gloved = hex == null ? null : hex;
     for (const m of hs) {
       if (!m || !m.userData.fit) continue;
-      m.material = cmat(hex != null ? hex : rig.skinTone != null ? rig.skinTone : 0xcf9a72);
+      m.material = cmat(hex != null ? hex : rig.skinTone != null ? rig.skinTone : 0xc99b80);
       const kind = hex != null ? "glove" : m.userData.bareKind;
       if (kind !== m.userData.handKind) { m.userData.handKind = kind; drawHand(m); }
     }
@@ -1621,7 +1621,7 @@
   function physiqueOf(c) {
     if (c.physique && PHYSIQUE[c.physique]) return c.physique;
     if (c.age != null && c.age < 16) return "average";       // a child is a child; the look carries it
-    const h = hashN((c.skin != null ? c.skin : 0xcf9a72) ^ 0x2f6b1d3 ^ bodySalt(c), (c.hair != null ? c.hair : 0x4a3526) + (c.build === "f" ? 7 : 0)) % 100;
+    const h = hashN((c.skin != null ? c.skin : 0xc99b80) ^ 0x2f6b1d3 ^ bodySalt(c), (c.hair != null ? c.hair : 0x4a3526) + (c.build === "f" ? 7 : 0)) % 100;
     return h < 30 ? "average" : h < 44 ? "slim" : h < 58 ? "athletic" : h < 68 ? "muscular" : h < 72 ? "big" : h < 84 ? "stocky" : h < 95 ? "heavy" : "obese";
   }
   /* HEIGHT, per person: c.stature (1 = the profile's own height) or a draw off
@@ -1631,7 +1631,7 @@
   function statureOf(c) {
     if (c.stature > 0) return Math.max(0.85, Math.min(1.2, +c.stature));
     if (c.age != null && c.age < 18) return 1;
-    const h = hashN((c.skin != null ? c.skin : 0xcf9a72) ^ 0x51d7a3 ^ bodySalt(c), (c.hair != null ? c.hair : 0x4a3526) + 0x1b3) >>> 0;
+    const h = hashN((c.skin != null ? c.skin : 0xc99b80) ^ 0x51d7a3 ^ bodySalt(c), (c.hair != null ? c.hair : 0x4a3526) + 0x1b3) >>> 0;
     const bell = ((h & 255) + ((h >> 8) & 255) + ((h >> 16) & 255)) / 765;
     return 0.93 + 0.15 * bell;
   }
@@ -3838,7 +3838,7 @@
   function hairStyleFor(c, P) {
     if (c.hairStyle && HAIR_STYLES[c.hairStyle]) return c.hairStyle;
     if (c.bald || P.band === "baby") return "buzz";
-    return hairPick({ heritage: kinOf(c, c.skin != null ? c.skin : 0xcf9a72, c.hair != null ? c.hair : 0x4a3526), fem: P.fem, age: c.age != null ? c.age : c.years ? 30 + 15 * c.years : null, long: P.fem && c.longHair != null ? !!c.longHair : null, roll: hashN((c.skin | 0) ^ bodySalt(c), (c.hair | 0) ^ (c.torso | 0) ^ 0x51f) });
+    return hairPick({ heritage: kinOf(c, c.skin != null ? c.skin : 0xc99b80, c.hair != null ? c.hair : 0x4a3526), fem: P.fem, age: c.age != null ? c.age : c.years ? 30 + 15 * c.years : null, long: P.fem && c.longHair != null ? !!c.longHair : null, roll: hashN((c.skin | 0) ^ bodySalt(c), (c.hair | 0) ^ (c.torso | 0) ^ 0x51f) });
   }
 
   /* ==== TORSO — NECK, SHOULDERS, CHEST, BACK, WAIST, PELVIS =================
@@ -6160,7 +6160,7 @@
     // BARE OR CLOTHED picks the loft (LIMBS block): a segment the colour of
     // the skin is a bare limb (muscle, knee, calf, ankle); anything else is
     // cloth over it (a trouser leg that falls straight and breaks on the shoe).
-    const skinC = c.skin != null ? c.skin : 0xcf9a72;
+    const skinC = c.skin != null ? c.skin : 0xc99b80;
     const vOf = (hex) => (hex != null && hex === skinC ? "bare" : "cloth");
     const shinC = c.shins != null ? c.shins : c.legs;
     const ll = limb("leg", P.legW, P.legUp, P.legLo, P.legW, c.legs, c.shins, vOf(c.legs), vOf(shinC), P.shinK, P, -1);
@@ -6312,12 +6312,12 @@
     // scale, and it carries the neck, nose and ears in the same skin.
     const headSize = P.headSize;
     const hk = headSize / 0.60;
-    const skinHex = c.skin != null ? c.skin : 0xcf9a72;
+    const skinHex = c.skin != null ? c.skin : 0xc99b80;
     const hairHex = c.hair != null ? c.hair : 0x4a3526;
     const faceId = faceIdOf(c, form, P, skinHex, hairHex), K = FC.solve(faceId), later = facesLater();
     // the head wears the SHARED tint for its skin tone (world/materials.js
     // CBZ.tintOf): writers go through CBZ.paintMesh / CBZ.ownMaterial
-    if (!_headBase) _headBase = mat(0xcf9a72);
+    if (!_headBase) _headBase = mat(0xc99b80);
     // (a day's growth on two men in five: painted into the skin, no beard mesh)
     const jawShade = elder > 0 && (form === "m" || form === "f") ? 4 : form === "m" && (!c.beard || c.beard === "stubble") && (c.beard === "stubble" ? true : c.stubbleShade != null ? !!c.stubbleShade : hashN(skinHex ^ bodySalt(c), hairHex + 0x71) % 5 < 2);
     const grown = form === "m" ? beardGrown(c.beard, hairHex) : 0, top = P.child ? 0 : c.bald && elder > 0 ? 2 : scalpTop(c.bald ? "" : hairStyleFor(c, P), hairHex);
@@ -6567,7 +6567,7 @@
       // the tone this rig was BUILT with — skin-showing painted garments
       // (clothes.js wifebeater etc.) read it so a bare shoulder matches the
       // face instead of a hard-coded shared-atlas tan.
-      skinTone: c.skin != null ? c.skin : 0xcf9a72,
+      skinTone: c.skin != null ? c.skin : 0xc99b80,
       // THE BODY SHAPE (TORSO block): garment shells, badges and ties read it
       torsoShape: TS, physique: physique, stature: tall,
       torsoFrontZ: function (x, y) { return torsoSurfaceZ(TS, x, y, 1); },

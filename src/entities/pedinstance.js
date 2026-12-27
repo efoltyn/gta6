@@ -1935,7 +1935,7 @@
       try {
         let rec = null;
         for (let seed = 1; seed < 90 && CBZ.cityOutfitFor; seed++) { const r = CBZ.cityOutfitFor({ sex: w[0], build: w[0], band: "adult", age: 34, seed: seed, archetype: w[1] }); if (r && (!rec || w[2](r))) rec = r; if (r && w[2](r)) break; }
-        const ch = CBZ.makeCharacter({ build: w[0], skin: 0xc68642, hair: 0x2a1d16, torso: 0x8a939c, collar: 0x8a939c, arms: 0x8a939c, legs: 0x2a3446, shoes: 0x2b2b2b });
+        const ch = CBZ.makeCharacter({ build: w[0], skin: 0xba8b6f, hair: 0x2a1d16, torso: 0x8a939c, collar: 0x8a939c, arms: 0x8a939c, legs: 0x2a3446, shoes: 0x2b2b2b });
         yield all.length;
         if (rec && CBZ.cityDressSteps) yield* CBZ.cityDressSteps(ch, rec.colors, rec);
         else if (rec && CBZ.cityRecolorRig) CBZ.cityRecolorRig(ch, rec.colors, rec);

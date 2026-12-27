@@ -629,12 +629,12 @@
     const base = { legs: 0xff7a1a, torso: 0xff7a1a, collar: 0xff9747, arms: 0xff7a1a, stripes: 0xc85c00, shoes: 0x2b2b2b };
     if (typeof heritage === "number") return Object.assign(base, { skin: heritage, hair: name }, over || {});
     const look = CBZ.heritageRoll ? CBZ.heritageRoll(heritage, typeof name === "string" ? name : undefined, over)
-      : Object.assign({ skin: 0xc08a5a, hair: 0x2a2018 }, over || {});
+      : Object.assign({ skin: 0xba8b6f, hair: 0x2a2018 }, over || {});
     return Object.assign(base, look);
   }
   // the crowd's roll: heritage by weight, then the look — one seeded stream
   function crowdLook(rr) {
-    if (!CBZ.heritageRoll) return jump(0xc08a5a, 0x2a2018);
+    if (!CBZ.heritageRoll) return jump(0xba8b6f, 0x2a2018);
     return Object.assign({ legs: 0xff7a1a, torso: 0xff7a1a, collar: 0xff9747, arms: 0xff7a1a, stripes: 0xc85c00, shoes: 0x2b2b2b },
       CBZ.heritageRoll(null, rr));
   }
@@ -677,7 +677,7 @@
       behavior: "pacifist", ratings: { fighting: 28, toughness: 46, cunning: 90, stealth: 55 }, skin: jump("white", "Doc Mercer", { hair: 0xcfcfcf, bald: false, ink: "", tank: false, torso: 0xeef2f5, arms: 0xeef2f5, legs: 0xeef2f5, collar: 0xeef2f5, stripes: 0x000000 }),
       data: { name: "Doc Mercer", pool: "med", tip: "Let me see that cut." } },
     { name: "Patient Zero", tag: "Infirmary", color: "#9fe6c0", pos: [29, 100], box: [25, 40, 90, 104], role: "inmate", neutral: true, speed: 1.5,
-      behavior: "unpredictable", ratings: { fighting: 22, toughness: 26, speed: 30 }, skin: jump("white", "Patient Zero", { skin: 0xeebd98, hair: 0x6a6a6a, beard: "stubble", tank: false }) },
+      behavior: "unpredictable", ratings: { fighting: 22, toughness: 26, speed: 30 }, skin: jump("white", "Patient Zero", { skin: 0xe5bfad, hair: 0x6a6a6a, beard: "stubble", tank: false }) },
     { name: "Orderly Pratt", tag: "Infirmary", outfit: "orderly", color: "#9fe6c0", pos: [37, 100], box: [28, 42, 90, 104], role: "inmate", neutral: true, speed: 1.9,
       behavior: "defensive", ratings: { fighting: 56, toughness: 64 }, skin: jump("white", "Orderly Pratt", { ink: "", tank: false, torso: 0xeef2f5, arms: 0xeef2f5 }) },
 

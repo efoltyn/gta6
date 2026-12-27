@@ -47,13 +47,11 @@
    countries.js's COUNTRIES array entries — see city/polity.js's hardcoded
    root record).
 
-   CONFIG SHAPE: { skinWeights:[[colorFromPedsSKINPool, weight], ...],
+   CONFIG SHAPE: { skinWeights:[[skin, weight], ...],
      firstM:[...], firstF:[...], surnames:[...], mix, outfitPalette }.
-   `skinWeights` reuses the EXACT 8 hex values from city/peds.js's own SKIN
-   pool (copied here, not invented — that file keeps the canonical pool;
-   this file just weights it differently per country) so a demographic-config
-   ped is drawn from the SAME underlying skin-tone palette as every other
-   ped in the game, just with different odds.
+   `skinWeights` are eight steps of the one natural skin ramp
+   (entities/heritage.js SKIN_TONES), the same eight for every country, with
+   different odds.
 
    MIX: "mix" is the fraction of spawns in this country that draw from the
    caller's GLOBAL pool regardless of the country config — the plan's own
@@ -102,13 +100,8 @@
   function pick(arr, x) { return arr && arr.length ? arr[(x * arr.length) | 0] : null; }
 
   // ============================================================
-  //  POPULATION CONFIGS — one per country id. skinWeights values are the
-  //  8 hex colors from city/peds.js's SKIN pool (copied verbatim, reordered
-  //  light -> dark below for readability; NOT invented — see header).
-  // ------------------------------------------------------------
-  //  peds.js SKIN pool, light -> dark (luminance-sorted, for reference):
-  //    0xeebd98 (lightest) > 0xf0c39a > 0xe8b58c > 0xd8a177 > 0xc08a5a
-  //    > 0x8a5a3a > 0x6b4a32 > 0x5a3c28 (darkest)
+  //  POPULATION CONFIGS — one per country id. The skins, light to dark:
+  //    0xe8c4b4 0xe5bfad 0xdfb7a3 0xd0a389 0xba8b6f 0x845c45 0x6b4937 0x583d2e
   // ============================================================
   const CONFIGS = {
     // republic (mainland): status quo. mix 1.0 -> ALWAYS defers to the
@@ -117,8 +110,8 @@
     // documentation completeness; never actually consulted (see rollFor).
     republic: {
       skinWeights: [
-        [0xf0c39a, 1], [0xe8b58c, 1], [0xc08a5a, 1], [0x8a5a3a, 1],
-        [0x6b4a32, 1], [0xd8a177, 1], [0xeebd98, 1], [0x5a3c28, 1],
+        [0xe8c4b4, 1], [0xdfb7a3, 1], [0xba8b6f, 1], [0x845c45, 1],
+        [0x6b4937, 1], [0xd0a389, 1], [0xe5bfad, 1], [0x583d2e, 1],
       ],
       firstM: [], firstF: [], surnames: [],
       mix: 1.0, outfitPalette: null,
@@ -130,8 +123,8 @@
     // ("port cities polyglot" per the plan).
     veridia: {
       skinWeights: [
-        [0xeebd98, 30], [0xf0c39a, 28], [0xe8b58c, 20], [0xd8a177, 10],
-        [0xc08a5a, 6], [0x8a5a3a, 3], [0x6b4a32, 2], [0x5a3c28, 1],
+        [0xe5bfad, 30], [0xe8c4b4, 28], [0xdfb7a3, 20], [0xd0a389, 10],
+        [0xba8b6f, 6], [0x845c45, 3], [0x6b4937, 2], [0x583d2e, 1],
       ],
       home: ["white"],
       firstM: ["Anders", "Felix", "Henrik", "Klaus", "Luca", "Mattias", "Niels", "Oskar", "Pieter", "Soren", "Viggo", "Wilhelm"],
@@ -148,8 +141,8 @@
     // ("remote villages homogeneous" per the plan).
     kesh: {
       skinWeights: [
-        [0xc08a5a, 26], [0xd8a177, 24], [0x8a5a3a, 20], [0xe8b58c, 12],
-        [0x6b4a32, 10], [0xf0c39a, 4], [0x5a3c28, 3], [0xeebd98, 1],
+        [0xba8b6f, 26], [0xd0a389, 24], [0x845c45, 20], [0xdfb7a3, 12],
+        [0x6b4937, 10], [0xe8c4b4, 4], [0x583d2e, 3], [0xe5bfad, 1],
       ],
       home: ["southasian"],
       firstM: ["Arjun", "Ravi", "Vikram", "Sanjay", "Anil", "Rohan", "Deepak", "Ashok", "Nikhil", "Suresh", "Manoj", "Rajesh"],
@@ -164,8 +157,8 @@
     // CITY-STATE, the plan's quintessential "port city polyglot".
     solara: {
       skinWeights: [
-        [0xe8b58c, 26], [0xf0c39a, 22], [0xd8a177, 18], [0xc08a5a, 16],
-        [0xeebd98, 10], [0x8a5a3a, 5], [0x6b4a32, 2], [0x5a3c28, 1],
+        [0xdfb7a3, 26], [0xe8c4b4, 22], [0xd0a389, 18], [0xba8b6f, 16],
+        [0xe5bfad, 10], [0x845c45, 5], [0x6b4937, 2], [0x583d2e, 1],
       ],
       home: ["eastasian"],
       firstM: ["Haruto", "Kenji", "Wei", "Jian", "Minho", "Daiki", "Ryo", "Takashi", "Yong", "Hyun", "Feng", "Sora"],
@@ -186,8 +179,8 @@
     // from wealthLevel .25 (see header's AXES INDEPENDENCE).
     mbeya: {
       skinWeights: [
-        [0x5a3c28, 28], [0x6b4a32, 26], [0x8a5a3a, 22], [0xc08a5a, 12],
-        [0xd8a177, 6], [0xe8b58c, 3], [0xf0c39a, 2], [0xeebd98, 1],
+        [0x583d2e, 28], [0x6b4937, 26], [0x845c45, 22], [0xba8b6f, 12],
+        [0xd0a389, 6], [0xdfb7a3, 3], [0xe8c4b4, 2], [0xe5bfad, 1],
       ],
       home: ["black"],
       firstM: ["Kwame", "Kofi", "Tendai", "Sipho", "Jabari", "Chidi", "Themba", "Obi", "Kato", "Amadi", "Bakari", "Enzi"],

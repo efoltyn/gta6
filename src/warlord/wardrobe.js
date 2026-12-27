@@ -1206,7 +1206,7 @@
   F("rag_tank", { name: "Ribbed Tank", group: "rag", rank: R_RIDER,
     note: "bare arms, fatigue trousers, a wrap against the sun.",
     paint: "wifebeater", family: "irregular", role: "line",
-    colors: { legs: 0x4a4d38, torso: 0xe6e3d9, collar: 0xe6e3d9, arms: 0xcf9a72, shoes: 0x3a3227 },
+    colors: { legs: 0x4a4d38, torso: 0xe6e3d9, collar: 0xe6e3d9, arms: 0xc99b80, shoes: 0x3a3227 },
     kit: { head: "shemagh", headColor: 0xc8b891, trim: 0x8a7c5c, belt: 0x2f2a1e } });
   F("rag_hoodie_sand", { name: "Sand Hoodie", group: "rag", rank: R_RIDER,
     note: "a hood is shade. that is the whole argument.",

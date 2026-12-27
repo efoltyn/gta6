@@ -93,7 +93,7 @@
       if (look.beard && opts.beard !== false) body.beard = look.beard;
       body.hairStyle = look.hairStyle; if (look.bald) body.bald = true;
     } else {
-      body.skin = 0xc9a07a; body.hair = 0x2a1f18;       // heritage.js not loaded: one plain person
+      body.skin = 0xcc9e83; body.hair = 0x2a1f18;       // heritage.js not loaded: one plain person
     }
     // the role's hat KIND rides with its colour (entities/headwear.js): a
     // soldier's patrol cap, an officer's peaked cap, a pilot's captain's cap

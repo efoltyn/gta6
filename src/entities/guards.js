@@ -125,13 +125,15 @@
     // An officer's badge, belt, radio, torch and cuff case are NOT built here
     // (that was a gold cube on the wrong side of the chest): they ride the
     // corrections record as entities/dutykit.js's one merged kit.
-    const ch = makeCharacter(warden ? {
-      legs: 0x24272e, torso: 0x2c2f36, collar: 0xf1f2ec, arms: 0x2c2f36,
-      skin: 0xdcae84, shoes: 0x0c0d10, belt: 0x16171b,
+    // a CO has a surname on his shirt; inmates use it ("Officer #3" was a spreadsheet row)
+    const surname = CO_NAMES[guardNo % CO_NAMES.length], name = warden ? "the Warden" : "Officer " + surname + (guardNo++ >= CO_NAMES.length ? " " + Math.ceil(guardNo / CO_NAMES.length) : "");
+    // and he is of the people whose name it is (entities/heritage.js somebody): the shift was one man, thirty times over
+    const who = CBZ.somebody ? CBZ.somebody("keeper|" + name, warden ? { fem: false, heritage: "white", age: [58, 58], duty: true } : { name: surname, fem: 16, age: [23, 58], duty: true }) : { skin: 0xba8b6f, hair: 0x2a2018 };
+    const ch = makeCharacter(Object.assign(warden ? {
+      legs: 0x24272e, torso: 0x2c2f36, collar: 0xf1f2ec, arms: 0x2c2f36, shoes: 0x0c0d10, belt: 0x16171b,
     } : {
-      legs: 0x202936, torso: 0x34475d, collar: 0xaab7c2, arms: 0x34475d,
-      skin: 0xe7b58c, cap: 0x202b3b, capKind: "peaked:police", shoes: 0x111419,
-    });
+      legs: 0x202936, torso: 0x34475d, collar: 0xaab7c2, arms: 0x34475d, cap: 0x202b3b, capKind: "peaked:police", shoes: 0x111419,
+    }, who));
     ch.group.userData.dynamic = true;
     (CBZ.prisonRoot || CBZ.scene).add(ch.group);
 
@@ -140,11 +142,9 @@
     ch.group.add(wedge);
     const flashlight = addFlashlight(ch);
 
-    // a CO has a surname on his shirt; inmates use it ("Officer #3" was a spreadsheet row)
-    const name = warden ? "the Warden" : "Officer " + CO_NAMES[guardNo % CO_NAMES.length] + (guardNo++ >= CO_NAMES.length ? " " + Math.ceil(guardNo / CO_NAMES.length) : "");
     const id = guardNo || 0;
     const g = {
-      char: ch, group: ch.group, pos: ch.group.position, name, wedge, flashlight,
+      char: ch, group: ch.group, pos: ch.group.position, name, gender: who.build || "m", wedge, flashlight,
       waypoints: waypoints.map((p) => new THREE.Vector3(p[0], 0, p[1])),
       start: new THREE.Vector3(waypoints[0][0], 0, waypoints[0][1]),
       wi: 0, speed, viewDist, half, alert: 0, dead: false, ko: 0,

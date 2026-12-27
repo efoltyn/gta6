@@ -71,9 +71,7 @@
   const DENSITY_H = Math.ceil((WORLD.maxZ - WORLD.minZ) / DENSITY_CELL_SIZE);
   // WHO HE IS (entities/heritage.js): one man of the yard's sixteen heritages, skin and hair of one people; one head in ten has gone grey
   function lookOf(u, v) {
-    const T = CBZ.townLook ? CBZ.townLook(u, Math.min(0.999, v / 0.9), true, true) : { skin: 0xb5825a, hair: 0x2a2018 };
-    if (v > 0.9 && CBZ.heritageGrey) T.hair = CBZ.heritageGrey(T.hair, v > 0.96 ? 2 : 1);
-    return T;
+    return CBZ.townFolk ? CBZ.townFolk(u, v, true) : { skin: 0xba8b6f, hair: 0x2a2018 };
   }
 
   // ---- per-agent INVENTORY: every inmate persistently carries something, and

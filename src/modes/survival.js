@@ -30,7 +30,7 @@
     set hp(v) { CBZ.player.hp = v; },
     get dead() { return CBZ.player.dead; },
     get speed() { return CBZ.player.speed; },
-    outfit: 0x3a6fd6, skin: 0xe8b58c,   // gore colours for the player's own death
+    outfit: 0x3a6fd6, skin: 0xdfb7a3,   // gore colours for the player's own death
   };
 
   function liveBots() { let n = 0; const b = CBZ.bots; for (let i = 0; i < b.length; i++) if (!b[i].dead) n++; return n; }

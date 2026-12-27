@@ -254,7 +254,7 @@
   function look(o) {
     o = o || {};
     const body = o.build === "f" ? 1 : 0;
-    const skin = o.skin != null ? o.skin : 0xc68642;
+    const skin = o.skin != null ? o.skin : 0xba8b6f;
     const shirt = o.shirt != null ? o.shirt : 0x444a52;
     const rec = {
       body: body, skin: skin, shirt: shirt, pants: o.pants != null ? o.pants : 0x2a3446,
@@ -621,7 +621,7 @@
       yield;
       const B = BODIES[b];
       const ch = CBZ.human.build({ build: B.build, hairStyle: B.hairStyle, longHair: B.longHair,
-        skin: 0xc68642, torso: 0x8a939c, collar: 0x8a939c, arms: 0x8a939c, legs: 0x2a3446, hair: 0x2a1d16, shoes: 0x2b2b2b });
+        skin: 0xba8b6f, torso: 0x8a939c, collar: 0x8a939c, arms: 0x8a939c, legs: 0x2a3446, hair: 0x2a1d16, shoes: 0x2b2b2b });
       // GEAR: a host page's own kit (NPC War's helmet and rifle) hung on the
       // bake rig, tagged with the class that shows it per instance
       for (let gi = 0; gi < GEAR.length; gi++) { try { GEAR[gi](ch, B); } catch (e) { BAKE_WHY = "gear: " + (e && e.message); } }

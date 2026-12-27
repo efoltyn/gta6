@@ -97,7 +97,8 @@
   // his picture: what city/mugshot.js needs to take it again when he is long gone
   function likeness(p) {
     const ch = p.char, hm = ch && ch.skinSlots && ch.skinSlots.hair && ch.skinSlots.hair[0], o = CBZ.cityOutfitOf ? safe(function () { return CBZ.cityOutfitOf(p); }, null) : null, hex = hm && hm.material && hm.material.color && hm.material.color.getHex ? hm.material.color.getHex() : undefined;
-    return { skin: ch && ch.skinTone != null ? ch.skinTone : undefined, hair: hex, hairStyle: (hm && hm.userData && hm.userData.hairStyle) || undefined, build: p.gender === "f" ? "f" : "m", outfit: o && o.colors ? safe(function () { return JSON.parse(JSON.stringify({ id: o.id, name: o.name, colors: o.colors })); }, null) : null };
+    const L = ch && ch.look, own = L ? { heritage: L.heritage, face: L.face, eye: L.eye, beard: L.beard, bodySeed: L.bodySeed, physique: L.physique, stature: L.stature, faceId: ch.faceRest ? ch.faceRest.id : undefined } : undefined;      // (his own face, not that of anybody with his skin)
+    return { own: own, age: p.ageYears, skin: ch && ch.skinTone != null ? ch.skinTone : undefined, hair: hex, hairStyle: (hm && hm.userData && hm.userData.hairStyle) || undefined, build: p.gender === "f" ? "f" : "m", outfit: o && o.colors ? safe(function () { return JSON.parse(JSON.stringify({ id: o.id, name: o.name, colors: o.colors })); }, null) : null };
   }
   const photo = function (c, w, h) { return CBZ.cityMugshotCanvas && c.pic ? safe(function () { const s = Object.assign({}, c.pic); if (!s.outfit) delete s.outfit; return CBZ.cityMugshotCanvas(s, { w: w || 168, h: h || 224 }); }, null) : null; };
   // head and shoulders out of the booth's head-to-knee picture
