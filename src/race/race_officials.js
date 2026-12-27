@@ -247,7 +247,7 @@
         uP = swingIn(mark - sd); slope = (swingIn(mark - sd - 1) - swingIn(mark - sd + 1)) / 2;
         const d = mark - sd; vT = Math.min(PIT.speed - 0.7, brakeTo(d - 0.1, 3.4));
         if (d < 0.35) vT = 0;
-        if (d < 0.5 && Math.abs(c.speed) < 0.5) { n.mode = "box"; n.stop = newStop(e); n.react = 0.22 + rnd() * 0.3; n.asked = false; say("box", { e, stop: n.stop }); }
+        if (d < 0.5 && Math.abs(c.speed) < 0.5) { if (n.want === "park") { n.mode = "parked"; return hold(I); } n.mode = "box"; n.stop = newStop(e); n.react = 0.22 + rnd() * 0.3; n.asked = false; say("box", { e, stop: n.stop }); }
       } else {
         const past = n.mode === "out" ? sd - mark : 99, k = smooth((past - 1.5) / 14);
         uP = past < 16 ? PIT.boxU + (LANE - PIT.boxU) * k : pitU(sd); slope = past > 2 && past < 13 ? -0.36 : (pitU(sd + 2) - pitU(sd - 2)) / 4;
@@ -262,6 +262,16 @@
     }
     // back to its own driver, on the line it is on
     function handBack(e) { const d = e.driver; if (!d) return; d.laneU = e.car.u; d.w = 1; d.passSide = 0; d.passT = 0; d.towT = 0; d.state = "race"; d.stuckT = 0; d.gridU = e.car.u; }
+
+    const hold = (I) => { I.steer = 0; I.throttle = 0; I.brake = 1; I.hold = true; return I; };
+    /* the race is over: round once more slowly and down pit road, each to his
+       own stall. The player drives himself, for as long as he has the wheel. */
+    function home(e, dt) {
+      const n = e.pit, c = e.car, I = inp(e); if (n.mode === "parked") return hold(I); if (e.player && !e.driver) return null;
+      if (e.driver) { e.driver.stuckT = 0; if (e.driver.state === "recover" && !n.mode) return null; }
+      const d = core.wrapS(PIT.inS - c.s); if (!n.mode && d < 300 && d > 45) { n.mode = "in"; n.want = "park"; }
+      return n.mode ? pitDrive(e, dt, false) : null;
+    }
 
     const ROWS = O.rows = [];
     // the field on the track under yellow, by how far each is behind the pace car
@@ -333,7 +343,7 @@
         const I = inp(e); I.steer = 0; I.throttle = 0; I.brake = 1; I.hold = true;
         if (runStop(e, dt, !!(raw && raw.throttle > 0.3 && !(raw.brake > 0.2)))) { I.rev = e.player && raw && raw.throttle > 0.3 ? 1 : 0; return I; }
       }
-      if (S.phase === "done" || e.finishT) return O.after5 ? O.after5(e, dt) || null : null;
+      if (S.phase === "done" || e.finishT) return home(e, dt);
       if (e.player && !(e.driver)) return playerDrive(e, demand, dt, raw, sd);
       // ---- the others
       if (n.mode && e.driver) { e.driver.stuckT = 0; e.driver.state = "race"; }        // (standing in a stall is not being stuck)

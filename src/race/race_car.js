@@ -690,9 +690,9 @@
     for (let k = 0; k <= 4; k++) { const y = lerp(y0, y1, k / 4); kit.tube([xAt(y), y, z0], [xAt(y), y, z1], 0.005, c, 4); }
     kit.tube([xAt(y1), y1 + 0.005, z0], [xAt(y1), y1 + 0.005, z1], 0.011, 0x2a2c30, 6);        // latch rod
   }
-  function liteInteriorGeo(THREE, L, empty) {
+  function liteInteriorGeo(THREE, L, empty, open) {
     const acc = new Acc(THREE), kit = Kit(THREE, acc);
-    cage(kit, false); cabinShell(kit, true); if (!empty) windowNet(kit);
+    cage(kit, false); cabinShell(kit, true); if (!empty && !open) windowNet(kit);
     kit.box(0.25, 0.8, 0.12, 0.3, 0.3, 0.02, 0x0e0e0e, -0.35, 0, 0);                         // wheel blob
     if (empty) return acc.build();                                                           // (he has got out: the net is down)
     // the driver: firesuit torso, arms to the wheel, helmet with visor
@@ -1069,7 +1069,7 @@
     // interior (lite, with the driver)
     const liteGeo = liteInteriorGeo(THREE, L);
     const liteMesh = new THREE.Mesh(liteGeo, S.mats.trim);
-    near.add(liteMesh); let emptyGeo = null;
+    near.add(liteMesh); let emptyGeo = null, openGeo = null;
 
     // far LOD: body (glass/openings painted dark), wheels, trim
     const farBody = new THREE.Mesh(farShell, bodyMat);
@@ -1203,7 +1203,8 @@
       setCockpit,
       setVisible(v) { group.visible = !!v; },
       wheels: wheelMeshes,                                                                 // FL FR RL RR: a pit crew takes them off
-      setDriver(on) { if (!on && !emptyGeo) emptyGeo = liteInteriorGeo(THREE, L, true); liteMesh.geometry = on ? liteGeo : emptyGeo; },
+      // is he in it; and with net === false his window net is down (before the start)
+      setDriver(on, net) { if (!on && !emptyGeo) emptyGeo = liteInteriorGeo(THREE, L, true); if (on && net === false && !openGeo) openGeo = liteInteriorGeo(THREE, L, false, true); liteMesh.geometry = !on ? emptyGeo : net === false ? openGeo : liteGeo; },
       update(car, dt, camera, cockpitMode) {
         dt = Math.min(dt || 0, 0.1);
         // pose

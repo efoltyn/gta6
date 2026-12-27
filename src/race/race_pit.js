@@ -366,7 +366,7 @@
         const e = S.e, n = e.pit, c = e.car, dcx = cp.x - S.x, dcz = cp.z - S.z; S.near = Math.hypot(dcx, dcz);
         // where the car is in his stall's frame
         const dx = c.pos.x - S.x, dz = c.pos.z - S.z; S.cz = dx * S.tx + dz * S.tz; S.cx = -(dx * S.nx + dz * S.nz); S.cyaw = wrap(c.yaw - S.yaw); S.dist = -S.cz;
-        const inPit = c.u < PIT.wallU && Math.abs(S.cz) < 190, coming = !e.gone && !e.out && inPit && (n.mode === "in" && n.want !== "through" || e.player && !e.driver && n.lane && n.mode === "" && !n.served) && S.cz < 1.5 && S.cz > -128;
+        const inPit = c.u < PIT.wallU && Math.abs(S.cz) < 190, coming = !e.gone && !e.out && inPit && (n.mode === "in" && n.want !== "through" && n.want !== "park" || e.player && !e.driver && n.lane && n.mode === "" && !n.served) && S.cz < 1.5 && S.cz > -128;
         S.here = !e.gone && Math.abs(S.cz) < 5 && Math.abs(S.cx) < 3.2; S.wave += dt;
         const stop = n.mode === "box" ? n.stop : null;
         if (stop) { if (S.stop !== stop) { S.stop = stop; S.E = -1; for (const m of S.men) m.hung = false; } S.live = true; S.T = stop.t; S.idleT = 0; }

@@ -370,7 +370,7 @@
       // (practice on a parked field) only the player's car moves
       S.doneT += dt;
       const idle = S.phase === "idle";
-      if (!idle && !O) caution(dt);
+      if (!idle) { if (O) O.tick(dt); else caution(dt); }                // (the trucks at a wreck do not stop with the race)
       const sight = idle ? cars : sightOf();
       for (const e of entries) {
         if (e.gone) continue;
