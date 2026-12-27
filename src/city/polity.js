@@ -169,7 +169,21 @@
   let records = Object.create(null); // id -> record
   function addRecord(rec) { records[rec.id] = rec; return rec; }
 
+  // A seat outlives its holder's streamed body. Names travel with the
+  // person, so a promotion keeps a name and an election changes it.
+  let savedOfficers = Object.create(null);
+  function officeSids() {
+    const ids = new Set();
+    for (const id in records) {
+      const o = records[id].office;
+      if (o.holder && o.holder !== "player") ids.add(o.holder);
+      if (o.deputy && o.deputy !== "player") ids.add(o.deputy);
+    }
+    return ids;
+  }
+
   function buildRecords() {
+    savedOfficers = Object.create(null);
     records = Object.create(null);
 
     addRecord(Object.assign(
@@ -498,7 +512,12 @@
         currencyId: r.currencyId || null,
       };
     }
-    return { v: 1, day: day, rec: rec };
+    const officers = Object.create(null);
+    for (const sid of officeSids()) {
+      const person = CBZ.officials?.identityOf?.(sid) || savedOfficers[sid];
+      if (person && person.name && person.name !== "Someone") officers[sid] = person;
+    }
+    return { v: 1, day: day, rec: rec, officers };
   }
   function apply(obj) {
     if (!obj || obj.v !== 1) return;
@@ -519,6 +538,13 @@
           r.office.termDay = m.office.termDay != null ? m.office.termDay : null;
         }
         if (m.currencyId) r.currencyId = m.currencyId;   // M6: dollarization survives reload
+      }
+      savedOfficers = Object.create(null);
+      for (const sid of officeSids()) {
+        CBZ.cityNpcLedger?.reserve?.(sid);
+        const person = obj.officers?.[sid];
+        if (typeof person?.name === "string" && person.name && person.name !== "Someone")
+          savedOfficers[sid] = { name: person.name, gender: person.gender === "f" ? "f" : "m" };
       }
     }
   }
@@ -549,6 +575,7 @@
     of: of, stateOf: stateOf, countryOf: countryOf, get: get, list: list,
     registerCity: registerCity, registerState: registerState, registerCountry: registerCountry,
     serialize: serialize, apply: apply, reset: reset,
+    officeSids, savedOfficer: sid => savedOfficers[sid],
     _checkDayWrap: checkDayWrap, // harness/test hook only — not part of the public contract
   };
   // top-level guard-call convention (cityGangsReset/citySocialReset/

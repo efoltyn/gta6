@@ -83,7 +83,7 @@
   function onto(f, x, z, max) {
     let b = null, bd = max || 90; const seg = function (ax, az, bx, bz, half, hw) { const dx = bx - ax, dz = bz - az, l = hyp(dx, dz); if (l < 1) return; const t = clamp(((x - ax) * dx + (z - az) * dz) / (l * l), 0, 1), px = ax + dx * t, pz = az + dz * t, d = Math.max(0, hyp(px - x, pz - z) - half); if (d < bd) { bd = d; b = { x: px, z: pz, u: [dx / l, dz / l], half: half, hw: hw, d: d }; } };
     const t = townNear(f, x, z); if (t >= 0) { const L = f.layoutOf(t).lanes; for (let i = 0; i < L.length; i++) for (let k = 1; k < L[i].pts.length; k++) seg(L[i].pts[k - 1][0], L[i].pts[k - 1][1], L[i].pts[k][0], L[i].pts[k][1], L[i].half || 3.4, false); }
-    for (let i = 0; i < f.routes.length; i++) { const r = f.routes[i]; seg(r[0], r[1], r[2], r[3], 11, true); }
+    const W = f.roadLegs ? f.roadLegs() : f.routes; for (let i = 0; i < W.length; i++) { const r = W[i]; seg(r[0], r[1], r[2], r[3], 11, true); }
     if (b) b.town = t; return b;
   }
   const latOf = function (q) { return q.hw ? 8.9 : Math.max(1.2, q.half - 0.95 - GAP); };
@@ -144,7 +144,7 @@
   // ================================================================ THE DRIVE
   // how fast at each metre of the line: the bend, the kind of street, and gently down to where he stops
   function ease(path, top, f) {
-    const cap = path.caps(top, 3, 2.4, 1), n = path.n, end = path.len - PAST; let s0 = 0, v0 = 17; for (let i = 0; i < n; i++) { if (f) { const x = path.x[i], z = path.z[i]; if (i === 0 || path.s[i] - s0 > 7) { s0 = path.s[i]; let hw = false; for (const r of f.routes) if (x > Math.min(r[0], r[2]) - 9 && x < Math.max(r[0], r[2]) + 9 && z > Math.min(r[1], r[3]) - 9 && z < Math.max(r[1], r[3]) + 9) { hw = true; break; } v0 = hw ? townNear(f, x, z, 170) >= 0 ? 11 : 17 : 8.5; } cap[i] = Math.min(cap[i], v0); } cap[i] = Math.min(cap[i], Math.sqrt(2 * SOFT * Math.max(0, end - path.s[i])) + 0.32); }
+    const cap = path.caps(top, 3, 2.4, 1), n = path.n, end = path.len - PAST; let s0 = 0, v0 = 17; for (let i = 0; i < n; i++) { if (f) { const x = path.x[i], z = path.z[i]; if (i === 0 || path.s[i] - s0 > 7) { s0 = path.s[i]; const hw = f.roadGap(x, z) < 9; v0 = hw ? townNear(f, x, z, 170) >= 0 ? 11 : 17 : 8.5; } cap[i] = Math.min(cap[i], v0); } cap[i] = Math.min(cap[i], Math.sqrt(2 * SOFT * Math.max(0, end - path.s[i])) + 0.32); }
     if (f) for (let i = n - 2; i >= 0; i--) cap[i] = Math.min(cap[i], Math.sqrt(cap[i + 1] * cap[i + 1] + 2 * 2.2 * (path.s[i + 1] - path.s[i])));
     return cap;
   }

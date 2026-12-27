@@ -18,7 +18,7 @@
   const lotOf=(i,h)=>{const L=F.layoutOf(i);return L&&L.lots.find(l=>Math.abs(l.cx-h.bx)<1&&Math.abs(l.cz-h.bz)<1)||null;},kerb=(i,h)=>{const l=lotOf(i,h);return l?F.kerbFor(F.layoutOf(i),l):null;};
   const free=(s,own)=>!(C.cityCars||[]).some(c=>c&&!c.dead&&c!==own&&c.pos&&hyp(c.pos.x-s.x,c.pos.z-s.z)<6);
   const make=(h,x,z,ry)=>{const c=C.cityAddParkedCar&&C.cityAddParkedCar(x,z,ry,{modelName:MODELS[Math.floor(H(h.bx,h.bz,0xd1)*MODELS.length)],color:PAINT[Math.floor(H(h.bx,h.bz,0xd2)*PAINT.length)],force:true});if(!c||!c.pos)return null;c._persist=true;c._crewIn=true;return c;};
-  const park=c=>{c._routeDrive=null;c.ai=false;c.v=c.vx=c.vz=0;c.road=null;c._propParked=true;c._persist=true;c.npcDriver=null;};
+  const park=c=>{c._routeDrive=null;c.ai=false;c.v=c.vx=c.vz=0;c.road=null;c._propParked=true;c._persist=true;c.npcDriver=null;c._crewIn=false;};
   const scrap=c=>{if(c&&!c.player&&!c.stolen&&C.cityScrapCar)C.cityScrapCar(c);};
   // the man himself, made where he is wanted
   function body(k,x,z){const q=RS.parse(k),w=q&&RS.who(q.h,q.i);if(!w||!C.cityPostNpc)return null;const m=C.cityPostNpc(x,z,{src:"commuter",kind:"civilian",archetype:"worker",name:w.name||undefined,gender:w.gender,job:RS.job(k)||undefined,allowVisibleSpawn:true,rng:C.seedStream?C.seedStream("tenant:"+q.h.id+(q.i?":"+q.i:"")):undefined});if(!m)return null;RS.body(k,m);C.homeward.dress(m,k);return m;}
@@ -43,14 +43,14 @@
     if(V.phase==="go"||V.phase==="away"){
       if(V.phase==="go")seat();const to=V.phase==="go"?s:V.to,d=hyp(c.pos.x-to.x,c.pos.z-to.z),turn=!!(C.cityRouteTurning&&C.cityRouteTurning(c));
       if((V.ask-=dt)<=0){V.ask=1.2;V.still=hyp(c.pos.x-V.x,c.pos.z-V.z)<1.2&&!turn?V.still+1.2:0;V.x=c.pos.x;V.z=c.pos.z;if(!c._routeDrive&&d>4&&V.still<4)F.streetDrive(c,V.i,V.phase==="go"?{x:s.x,z:s.z,via:d>24?s.via:null}:to,10,V.phase==="go"?1.6:6);}
-      if(V.phase==="away"){if(unseen(c.pos)&&hyp(c.pos.x-p.x,c.pos.z-p.z)>70||V.t>150&&unseen(c.pos)){CARS.delete(V.h.id);gone(m,V.key);scrap(c);end();}return;}
-      if(!turn&&(d<2.4||d<12&&V.still>2)||V.still>9||V.t>120){if(d>14){if(unseen(c.pos)){CARS.delete(V.h.id);if(m)gone(m,V.key);else RS.body(V.key,null);scrap(c);end();}return;}park(c);V.phase="stop";V.t=0;}return;
+      if(V.phase==="away"){if((hyp(c.pos.x-p.x,c.pos.z-p.z)>70||V.t>150)&&F.vehicleHidden(c)){CARS.delete(V.h.id);gone(m,V.key);scrap(c);end();}return;}
+      if(!turn&&(d<2.4||d<12&&V.still>2)||V.still>9||V.t>120){if(d>14){if(F.vehicleHidden(c)){CARS.delete(V.h.id);if(m)gone(m,V.key);else RS.body(V.key,null);scrap(c);end();}return;}park(c);V.phase="stop";V.t=0;}return;
     }
     if(V.phase==="stop"){
       if(!m){if(!seat()){if(V.t>4){RS.body(V.key,null);end();}return;}}                                                      // (so far off that a car has no body in it: he is in)
       const q=V.man;if(V.t<.8)return;V.phase="out";V.t=0;if(C.carOccupantStepOut)C.carOccupantStepOut(c,q,{stumble:false,leaveOpen:false});return;
     }
-    if(V.phase==="out"){if(!m._cbzArc&&!m._cbzSeat&&!m._npcAttached&&!m._boardOwn&&V.t>.6||V.t>12){m.inCar=null;if(!C.homeward.enter(m,V.key)){quit();return;}end();}return;}
+    if(V.phase==="out"){if(F.kerbAfoot(m)&&V.t>.6){m.inCar=null;if(!C.homeward.enter(m,V.key)){quit();return;}end();}else if(V.t>12)quit();return;}
     // ---- and out again in the morning
     const E=C.cityErrand,a=c.heading||0,side={x:c.pos.x+Math.cos(a)*1.7,z:c.pos.z-Math.sin(a)*1.7};
     if(V.phase==="to"){if(hyp(m.pos.x-side.x,m.pos.z-side.z)>1.1&&V.t<30){E.go(m,side.x,side.z);return;}E.free(m);m.controlled=true;V.phase="in";V.t=0;V.ask=0;return;}
@@ -66,7 +66,7 @@
   function stands(i,p){
     let n=0;for(const [id,r] of CARS){if(r.car===V.car)continue;if(r.gone>=0){if(day()-r.gone>3)CARS.delete(id);continue;}if(!fine(r.car)){r.gone=day();r.car=null;continue;}n++;const c=r.car,q=RS.parse(r.key),d=hyp(c.pos.x-p.x,c.pos.z-p.z);
       // (he has gone while nobody looked: so has it)
-      if((d>230||q&&!RS.at(q.h,q.i).in&&!RS.body(r.key)&&d>30)&&unseen(c.pos)){CARS.delete(id);scrap(c);}}
+      if((d>230||q&&!RS.at(q.h,q.i).in&&!RS.body(r.key)&&d>30)&&F.vehicleHidden(c)){CARS.delete(id);scrap(c);}}
     if(i<0||n>=4)return;for(const [h,k,o] of who(i,p)){if(o.by!=="car"||h.kind!=="house"||CARS.has(h.id)||hyp(h.bx-p.x,h.bz-p.z)>150||!RS.at(h,k).in||!RS.alive(h,k))continue;const s=kerb(i,h);if(!s||hyp(s.x-p.x,s.z-p.z)<35||!free(s)||!mint(s.x,s.z,30)||!unseen(s))continue;const c=make(h,s.x,s.z,Math.atan2(s.fx,s.fz));if(c){park(c);CARS.set(h.id,{car:c,key:RS.key(h,k),gone:-9});}return;}
   }
   // ---------------------------------------------------------------- by coach

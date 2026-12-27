@@ -21,6 +21,10 @@
    Edges run between consecutive nodes along each segment, weighted by
    length x the segment's cost (a service spur 2.5, a highway 0.85).
    Built once per road list (cached on the array and its length).
+   A road the city draws on a curve (city/roadrules.js CBZ.roadLines: the
+   highways' sweeps, the streets of a drawn town) is laid in along that line,
+   chord by chord, in place of its axis-aligned stand-ins: whoever drives by
+   this graph drives the road that is there.
 
    LANES. Everyone drives on the right: a leg's lane is offset to the
    driver's right of travel by CBZ.roadLaneCenter's distance (the same
@@ -141,9 +145,18 @@
       edge(l[1], m.n, Math.max(0.01, l[0]), -1); up[root(l[1])] = root(m.n);
     }
   }
+  function linesOf(roads) { const S = CBZ.roadLines ? CBZ.roadLines() : null; return S && S.roads === roads ? S : null; }
   function build(roads) {
-    const segs = [];
-    for (let i = 0; i < roads.length; i++) { const s = toSeg(roads[i]); if (s) segs.push(s); }
+    const segs = [], S = linesOf(roads);
+    for (let i = 0; i < roads.length; i++) { const s = S && S.of(roads[i]) ? null : toSeg(roads[i]); if (s) segs.push(s); }
+    for (const l of S ? S.list : []) {
+      let last = null;
+      for (let i = 0; i + 1 < l.pts.length; i++) {
+        const a = l.pts[i], b = l.pts[i + 1], r = l.recs[i], len = d2(a.x, a.z, b.x, b.z); if (!(len > 0.05)) continue;
+        const sg = { r: r, line: l, prev: last, ax: a.x, az: a.z, bx: b.x, bz: b.z, ux: (b.x - a.x) / len, uz: (b.z - a.z) / len, len: len, hw: Math.max(2, l.half), cost: segCost(r), st: [] };
+        segs.push(sg); last = sg;
+      }
+    }
     const nx = [], nz = [], adj = [];
     function node(x, z) { nx.push(x); nz.push(z); adj.push([]); return nx.length - 1; }
     function edge(a, b, w, si) { adj[a].push(b, w, si); adj[b].push(a, w, si); }
@@ -153,7 +166,7 @@
     }
     for (let i = 0; i < segs.length; i++) {
       const sg = segs[i];
-      sg.na = node(sg.ax, sg.az); sg.nb = node(sg.bx, sg.bz);
+      sg.na = sg.prev ? sg.prev.nb : node(sg.ax, sg.az); sg.nb = node(sg.bx, sg.bz);          // (the chords of one line share their points)
       sg.st.push({ t: 0, n: sg.na }, { t: sg.len, n: sg.nb });
     }
     // crossings: each pair once, each line stretched by the other's half
@@ -165,7 +178,7 @@
         const a = grid.get(k); if (!a) return;
         for (let q = 0; q < a.length; q++) {
           const j = a[q]; if (j <= i || mark[j] === i) continue; mark[j] = i;
-          const B = segs[j];
+          const B = segs[j]; if (A.line && A.line === B.line) continue;
           const den = A.ux * B.uz - A.uz * B.ux;
           if (Math.abs(den) < 0.08) continue;              // parallel: a dock joins them, not a crossing
           const wx = B.ax - A.ax, wz = B.az - A.az;
@@ -190,7 +203,7 @@
           const a = grid.get(ckey(cx + ox, cz + oz)); if (!a) continue;
           for (let q = 0; q < a.length; q++) {
             const j = a[q]; if (j === i || stamp[j] === sid) continue; stamp[j] = sid;
-            const B = segs[j];
+            const B = segs[j]; if (A.line && A.line === B.line) continue;
             const tb = project(B, px, pz), qp = pt(B, tb);
             const d = d2(px, pz, qp.x, qp.z);
             if (d > Math.max(6, B.hw + 2) || apart(A, B, qp.x, qp.z)) continue;
@@ -212,11 +225,11 @@
   const CACHE = new WeakMap();
   function of(roads) {
     if (!Array.isArray(roads) || !roads.length) return null;
-    const c = CACHE.get(roads);
-    if (c && c.n === roads.length) return c.G;
+    const c = CACHE.get(roads), S = linesOf(roads);
+    if (c && c.n === roads.length && c.S === S) return c.G;
     let G = null;
     try { G = build(roads); } catch (e) { G = null; if (W.console) console.error("[roadGraph] build", e); }
-    CACHE.set(roads, { n: roads.length, G: G });
+    CACHE.set(roads, { n: roads.length, S: S, G: G });
     return G;
   }
 
@@ -324,7 +337,8 @@
   }
 
   // how far right of the centreline a lane runs (traffic.js's own number)
-  function laneOff(r, lane) {
+  function laneOff(r, lane, line) {
+    if (line && line.lane != null) return line.lane;
     if (CBZ.roadLaneCenter) {
       try { const o = +CBZ.roadLaneCenter(r, 1, lane | 0); if (isFinite(o)) return Math.abs(o); } catch (e) {}
     }
@@ -345,25 +359,25 @@
       const fx = (b.x - a.x) / L0, fz = (b.z - a.z) / L0;
       if (sg && Math.abs(fx * sg.uz - fz * sg.ux) * L0 < 0.5) {
         dir = (fx * sg.ux + fz * sg.uz) >= 0 ? 1 : -1;
-        const o = laneOff(sg.r, lane), rx = -fz * o, rz = fx * o;      // the driver's right
+        const o = laneOff(sg.r, lane, sg.line), rx = -fz * o, rz = fx * o;      // the driver's right
         A.x += rx; A.z += rz; B.x += rx; B.z += rz;
         along = true;
       }
       const L = legs[legs.length - 1];
       if (L && L.si === si && si >= 0 && L.dir === dir && L.along === along) { L.b = B; continue; }
-      legs.push({ a: A, b: B, si: si, along: along, dir: dir, fx: fx, fz: fz, hw: sg ? sg.r.district === "highway" : false });
+      legs.push({ a: A, b: B, si: si, along: along, dir: dir, fx: fx, fz: fz, hw: sg ? sg.r.district === "highway" : false, line: sg ? sg.line : null });
     }
     if (!legs.length) return { pts: R.pts.slice(), radii: R.pts.map(function () { return 10; }) };
     const pts = [legs[0].a], radii = [0];
     for (let i = 0; i + 1 < legs.length; i++) {
       const A = legs[i], B = legs[i + 1];
       const den = A.fx * B.fz - A.fz * B.fx;
-      if (A.along && B.along && Math.abs(den) > 0.1) {
-        // where the two offset lines cross
-        const wx = B.a.x - A.a.x, wz = B.a.z - A.a.z;
-        const ta = (wx * B.fz - wz * B.fx) / den;
-        pts.push({ x: A.a.x + A.fx * ta, z: A.a.z + A.fz * ta });
-        radii.push(A.hw && B.hw ? 45 : 11);
+      // where the two offset lines cross (two chords of one curve meet at a few degrees, and still in one point)
+      const wx = B.a.x - A.a.x, wz = B.a.z - A.a.z;
+      const ta = Math.abs(den) > 0.01 ? (wx * B.fz - wz * B.fx) / den : 0, X = { x: A.a.x + A.fx * ta, z: A.a.z + A.fz * ta };
+      if (A.along && B.along && (Math.abs(den) > 0.1 || (Math.abs(den) > 0.01 && d2(X.x, X.z, A.b.x, A.b.z) < 2))) {
+        pts.push(X);
+        radii.push(A.hw && B.hw ? (A.line && A.line === B.line ? 45 : 16) : 11);          // (the sweep of one highway, or a turn off it onto another)
       } else {
         pts.push(A.b); radii.push(5);
         pts.push(B.a); radii.push(5);
