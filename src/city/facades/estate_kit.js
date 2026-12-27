@@ -51,6 +51,8 @@
   layer("adobe", 3, 3);
   layer("glaze", 1, 1);            // a painted window: one repeat is the whole of it, drapes and the room behind
   layer("glassw", 1, 1);           // the same for a wall of glass
+  layer("louvre", 1, 1);           // a shutter's leaf: one repeat is the whole of it, stiles, rails and slats
+  layer("dentil", 1.2, 0.12);      // a course of dentils, five to the repeat, as tall as it is
 
   function hash(x, y, s) {
     let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(s | 0, 2246822519)) | 0;
@@ -154,6 +156,12 @@
       let l = v < 0.12 ? 0.33 : v > 0.9 ? 0.52 : 0.4; if (v < 0.26 && (u > 0.14 && u < 0.4 || u > 0.62 && u < 0.72)) l = 0.24; if (u > 0.5 && u < 0.74 && v > 0.42 && v < 0.72) l = 0.32; if (Math.abs(u - 0.86) < 0.012 && v > 0.12 && v < 0.5) l = 0.26; if (Math.abs(u - 0.86) < 0.04 && v > 0.5 && v < 0.6) { l = 0.66; warm(0.12); }
       put(l + 0.12 * ss(0.35, 1, v) + 0.04 * ss(1.1, 1.12, u * 0.6 + v) + nz(u, v, 2) * 0.04, 0.5);
     },
+    louvre(u, v) {
+      const e = Math.min(u, 1 - u), lo = v < 0.485, b = lo ? 0.055 : 0.515, t = lo ? 0.455 : 0.955, n = nz(u, v, 3) * 0.05;
+      if (e < 0.13 || v < b || v > t) { put((0.5 + n) * (0.72 + 0.28 * ss(0, 0.012, Math.min(Math.abs(e - 0.13), Math.abs(v - b), Math.abs(v - t)))), 0.8); return; }
+      const f = mod((v - b) / (t - b) * 13, 1); put((0.44 + n) * (0.42 + 0.58 * ss(0, 0.34, f)) * (1.14 - 0.2 * f) * (0.7 + 0.3 * ss(0, 0.03, e - 0.13)), 0.62 - 0.5 * f);
+    },
+    dentil(u, v) { const a = Math.abs(mod(u * 5, 1) - 0.5), k = 1 - ss(0.27, 0.31, a); put((0.26 + 0.25 * k) * (0.75 + 0.25 * v) + nz(u, v, 2) * 0.03, 0.1 + 0.8 * k); },
     // leaves lying over one another: the highest of those that cover the place, its midrib, its rim over the dark behind
     leaf(u, v) {
       const n = 11, x = u * n, y = v * n, i0 = Math.floor(x), j0 = Math.floor(y); let top = -1, l = 0.13 + nz(u, v, 3) * 0.06, h = 0, w = 0;
@@ -239,7 +247,7 @@
   /* ---- PROFILES: [[p, q], ...] walked from the bottom of the member to its top.
      p is out of the wall, q up from the member's own foot. ------------------- */
   EK.prof = {
-    cornice: (h, p) => [[0, 0], [p * 0.12, 0], [p * 0.12, h * 0.10], [p * 0.30, h * 0.30], [p * 0.30, h * 0.36], [p * 0.80, h * 0.40], [p * 0.80, h * 0.66], [p * 0.86, h * 0.70], [p, h * 0.92], [p, h], [0, h + 0.05]],
+    cornice: (h, p) => PHONE ? [[0, 0], [p * 0.3, h * 0.33], [p * 0.8, h * 0.4], [p, h * 0.9], [p, h], [0, h + 0.05]] : [[0, 0], [p * 0.12, h * 0.02], [p * 0.30, h * 0.30], [p * 0.30, h * 0.36], [p * 0.80, h * 0.40], [p * 0.80, h * 0.66], [p, h * 0.92], [p, h], [0, h + 0.05]],
     string: (h, p) => [[0, 0], [p * 0.55, h * 0.12], [p * 0.6, h * 0.30], [p, h * 0.42], [p, h * 0.86], [0, h]],
     base: (h, p) => [[p, 0], [p, h * 0.72], [p * 0.72, h * 0.82], [p * 0.4, h * 0.9], [0, h]],
     cap: (h, p) => [[0, 0], [p * 0.4, h * 0.2], [p, h * 0.5], [p, h * 0.9], [0, h]],
@@ -247,7 +255,7 @@
     rail: (h, p) => [[-p, 0], [-p * 1.0, h * 0.1], [p, h * 0.1], [p, h * 0.75], [p * 0.6, h], [-p * 0.6, h], [-p, h * 0.75]],
     gutter: (h, p) => [[0, 0], [p * 0.5, h * 0.05], [p * 0.92, h * 0.45], [p, h], [p * 0.86, h], [0, h * 0.9]],
     // an architrave round an opening: p away from the opening, q out of the wall
-    archi: (w, d) => [[0, 0], [0, d * 0.62], [w * 0.30, d * 0.62], [w * 0.34, d * 0.78], [w * 0.74, d * 0.78], [w * 0.80, d], [w, d], [w, 0]],
+    archi: (w, d) => PHONE ? [[0, 0], [0, d], [w, d], [w, 0]] : [[0, 0], [0, d * 0.66], [w * 0.60, d * 0.74], [w * 0.72, d], [w, d], [w, 0]],
   };
   EK.arc = function (a, b, r, t0, t1, n, ry) { const o = []; for (let i = 0; i <= n; i++) { const t = t0 + (t1 - t0) * i / n; o.push([a + Math.cos(t) * r, b + Math.sin(t) * (ry || r)]); } return o; };
 
@@ -373,11 +381,12 @@
   function norm(v) { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; }
   function cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
   // a round member from p to q
-  SP.rod = function (p, q, r, seg, lay, col, r2) {
+  // (turn: how much of the round, over its upper side; whole unless given)
+  SP.rod = function (p, q, r, seg, lay, col, r2, turn) {
     const d = norm([q[0] - p[0], q[1] - p[1], q[2] - p[2]]), l = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]); if (!(l > 0.005)) return this;
-    const S = Math.abs(d[1]) > 0.95 ? [1, 0, 0] : norm([d[2], 0, -d[0]]), U = cross(d, S); if (r2 == null) r2 = r; seg = PHONE ? Math.min(seg, 6) : seg;
+    const S = Math.abs(d[1]) > 0.95 ? [1, 0, 0] : norm([d[2], 0, -d[0]]), U = cross(d, S); if (r2 == null) r2 = r; seg = PHONE ? Math.min(seg, turn ? 3 : 6) : seg; const tn = turn || 6.2832, t0 = turn ? Math.PI / 2 - turn / 2 : 0;
     const e = (t) => [S[0] * Math.cos(t) + U[0] * Math.sin(t), S[1] * Math.cos(t) + U[1] * Math.sin(t), S[2] * Math.cos(t) + U[2] * Math.sin(t)], g = (a, n, k) => [a[0] + n[0] * k, a[1] + n[1] * k, a[2] + n[2] * k];
-    for (let i = 0; i < seg; i++) { const m = e(i / seg * 6.2832), n = e((i + 1) / seg * 6.2832); this.poly([g(p, m, r), g(p, n, r), g(q, n, r2), g(q, m, r2)], lay, col, { ns: [m, n, n, m], uv: [[0, i * r], [0, (i + 1) * r], [l, (i + 1) * r], [l, i * r]] }); }
+    for (let i = 0; i < seg; i++) { const m = e(t0 + i / seg * tn), n = e(t0 + (i + 1) / seg * tn); this.poly([g(p, m, r), g(p, n, r), g(q, n, r2), g(q, m, r2)], lay, col, { ns: [m, n, n, m], uv: [[0, i * r], [0, (i + 1) * r], [l, (i + 1) * r], [l, i * r]] }); }
     return this;
   };
   /* turned work: profile [[r, y], ...] from the foot up, about (a, c). seg sides; o.flat: the sides are facets;
@@ -443,7 +452,7 @@
       q([[t0, y0, c], [t0, y0, d], [t0, sp, d], [t0, sp, c]], 0.9); q([[t1, y0, c], [t1, sp, c], [t1, sp, d], [t1, y0, d]], 0.9);
       if (h.y0 > b0 + 0.02) q([[t0, y0 + e, c], [t1, y0 + e, c], [t1, y0 + e, d], [t0, y0 + e, d]]);
       if (!ar) { q([[t0, sp, c], [t0, sp, d], [t1, sp, d], [t1, sp, c]], 0.7); continue; }
-      const m = (h.t0 + h.t1) / 2, R = (h.t1 - h.t0) / 2, A = EK.arc(m, sp, R, Math.PI, 0, PHONE ? 8 : 14, ar - 0.02);
+      const m = (h.t0 + h.t1) / 2, R = (h.t1 - h.t0) / 2, A = EK.arc(m, sp, R, Math.PI, 0, PHONE ? 6 : 10, ar - 0.02);
       for (let i = 0; i + 1 < A.length; i++) {
         const p = A[i], n = A[i + 1];
         this.poly([[p[0], p[1], c], [n[0], n[1], c], [n[0], h.y1, c], [p[0], h.y1, c]], lay, col, o.rot ? { rot: true } : null);
@@ -459,7 +468,7 @@
     for (let i = 0; i < n; i++) {
       const l1 = i & 1 ? len : len * 0.62, l2 = i & 1 ? len * 0.62 : len, yb = y0 + i * H + 0.008, yt = y0 + (i + 1) * H - 0.008, k = EK.shade(col, 0.95 + 0.1 * hash(i, a * 10, c * 10));
       const A = [a + da * proj, a - da * l1].sort((p, q) => p - q), B = [c + dc * proj, c - dc * l2].sort((p, q) => p - q);
-      this.box(A[0], A[1], yb, yt, dc > 0 ? c - 0.03 : c - proj, dc > 0 ? c + proj : c + 0.03, lay, k, i ? "" : "b"); this.box(da > 0 ? a - 0.03 : a - proj, da > 0 ? a + proj : a + 0.03, yb, yt, dc > 0 ? B[0] : c + 0.031, dc > 0 ? c - 0.031 : B[1], lay, k, i ? "" : "b");
+      this.box(A[0], A[1], yb, yt, dc > 0 ? c - 0.03 : c - proj, dc > 0 ? c + proj : c + 0.03, lay, k, dc > 0 ? "bk" : "bf"); this.box(da > 0 ? a - 0.03 : a - proj, da > 0 ? a + proj : a + 0.03, yb, yt, dc > 0 ? B[0] : c + 0.031, dc > 0 ? c - 0.031 : B[1], lay, k, (da > 0 ? "bl" : "br") + (dc > 0 ? "f" : "k"));
     }
     return this;
   };
@@ -490,8 +499,8 @@
   function clean(v) { const o = []; for (const p of v) { const l = o[o.length - 1]; if (!l || Math.hypot(l[0] - p[0], l[1] - p[1], l[2] - p[2]) > 1e-3) o.push(p); } const a = o[0], b = o[o.length - 1]; if (o.length > 1 && Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 1e-3) o.pop(); return o; }
   // the half-round ridge or hip tile from p to q
   SP.cap = function (p, q, r, col, lay) {
-    const l = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]), n = r > 0.07 && lay === "tile" && !SMALL ? Math.max(1, Math.round(l / 0.4)) : 1, m = (t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t + (n > 1 ? -r * 0.35 : 0.01), p[2] + (q[2] - p[2]) * t];
-    for (let i = 0; i < n; i++) this.rod(m(i / n), m(Math.min(1, (i + 1.12) / n)), r * (n > 1 ? 1.12 : 1), 8, "plain", n > 1 ? EK.shade(col, 0.9 + 0.2 * hash(i, p[0] * 7, 3)) : col, r * (n > 1 ? 0.9 : 1));
+    const l = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]), n = r > 0.07 && lay === "tile" && !SMALL ? Math.max(1, Math.round(l / 0.46)) : 1, m = (t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t + (n > 1 ? -r * 0.35 : 0.01), p[2] + (q[2] - p[2]) * t];
+    for (let i = 0; i < n; i++) this.rod(m(i / n), m(Math.min(1, (i + 1.12) / n)), r * (n > 1 ? 1.12 : 1), 5, "plain", n > 1 ? EK.shade(col, 0.9 + 0.2 * hash(i, p[0] * 7, 3)) : col, r * (n > 1 ? 0.9 : 1), Math.PI);
     return this;
   };
   /* under the edge of a roof, round a plan path (out to its left): the soffit, the fascia, and by o: gutter, tails (exposed
@@ -501,8 +510,9 @@
     this.sweep(path, 0, [[-0.02, by + 0.004], [over - 0.02, by + 0.004]], "plain", EK.shade(sc, 0.82), { closed: closed, open: true });
     this.sweep(path, 0, [[over - 0.03, by], [over, by], [over, y + 0.005], [over - 0.03, y + 0.03]], "plain", fc, { closed: closed });
     if (o.gutter != null) this.sweep(path, 0, EK.prof.gutter(0.11, 0.12).map((p) => [over + p[0], y - 0.115 + p[1]]), "plain", o.gutter, { closed: closed });
-    const n = path.length, step = o.tails != null ? 0.62 : o.brackets != null ? (o.bracketStep || 1.3) : o.dentils != null ? 0.24 : 0;
-    if (!step || this.low && o.dentils != null) return this;
+    if (o.dentils != null) this.dentils(path, by, 0.09, o.dentils, closed);
+    const n = path.length, step = o.tails != null ? 0.62 : o.brackets != null ? (o.bracketStep || 1.3) : 0;
+    if (!step) return this;
     for (let i = 0; i < (closed ? n : n - 1); i++) {
       const p = path[i], q = path[(i + 1) % n], l = Math.hypot(q[0] - p[0], q[1] - p[1]); if (l < 0.4) continue;
       this.turn(p[0], p[1], Math.atan2(q[1] - p[1], q[0] - p[0]), () => {
@@ -510,18 +520,26 @@
         for (let k = 0; k <= m; k++) {
           const a = 0.15 + (l - 0.3) * k / m;
           if (o.tails != null) this.box(a - 0.045, a + 0.045, by - 0.09, by + 0.004, -0.02, over - 0.07, "plain", o.tails, "kt");
-          else if (o.brackets != null) { const w = 0.055, h = o.bracketH || 0.42, d = over * 0.78; for (const s of o.pair === false ? [0] : [-0.11, 0.11]) this.console(a + s, by, w, h, d, o.brackets); }
-          else this.box(a - 0.05, a + 0.05, by - 0.11, by, -0.01, 0.09, "plain", o.dentils, "kt");
+          else { const w = 0.055, h = o.bracketH || 0.42, d = over * 0.78; for (const s of o.pair === false ? [0] : [-0.11, 0.11]) this.console(a + s, by, w, h, d, o.brackets); }
         }
       });
     }
     return this;
   };
+  // a course of dentils along a plan path, their top at y, standing d out: one strip, the teeth in its paint
+  SP.dentils = function (path, y, d, col, closed) {
+    const M = mitres(path, closed), n = path.length, h = 0.12, at = (i, k, b) => [path[i][0] + M[i][0] * k, b, path[i][1] + M[i][1] * k];
+    for (let i = 0; i < (closed ? n : n - 1); i++) {
+      const j = (i + 1) % n, p = at(i, d, y - h), q = at(j, d, y - h), l = Math.hypot(q[0] - p[0], q[2] - p[2]); if (l < 0.05) continue; const u = Math.max(0.2, Math.round(l / 1.2 * 5) / 5) * 1.2;
+      this.poly([p, q, at(j, d, y), at(i, d, y)], "dentil", col, { uv: [[0, 0.002], [u, 0.002], [u, 0.118], [0, 0.118]] }); this.poly([at(i, 0, y - h), at(j, 0, y - h), q, p], "plain", EK.shade(col, 0.6));
+    }
+    return this;
+  };
   // a scrolled bracket against the wall c = 0, its top at y: w half its width, h tall, d out
   SP.console = function (a, y, w, h, d, col) {
-    const S = [[0, 0], [d, 0], [d, -h * 0.16], [d * 0.86, -h * 0.30], [d * 0.52, -h * 0.42], [d * 0.36, -h * 0.62], [d * 0.34, -h * 0.84], [d * 0.18, -h], [0, -h]];
+    const S = PHONE ? [[0, 0], [d, 0], [d, -h * 0.2], [d * 0.3, -h], [0, -h]] : [[0, 0], [d, 0], [d, -h * 0.18], [d * 0.52, -h * 0.42], [d * 0.34, -h * 0.84], [0, -h]];
     for (const s of [-1, 1]) { const T = S.map((p) => [a + s * w, y + p[1], p[0]]); for (let i = 1; i + 1 < T.length; i++) this.poly(s < 0 ? [T[0], T[i], T[i + 1]].reverse() : [T[0], T[i], T[i + 1]], "plain", col); }
-    for (let i = 1; i + 1 < S.length; i++) { const p = S[i], q = S[i + 1]; this.poly([[a - w, y + p[1], p[0]], [a - w, y + q[1], q[0]], [a + w, y + q[1], q[0]], [a + w, y + p[1], p[0]]], "plain", col); }
+    for (let i = 1; i + 1 < S.length - (PHONE ? 1 : 0); i++) { const p = S[i], q = S[i + 1]; this.poly([[a - w, y + p[1], p[0]], [a - w, y + q[1], q[0]], [a + w, y + q[1], q[0]], [a + w, y + p[1], p[0]]], "plain", col); }
     return this;
   };
   /* gable: ridge along c, from c0 (back) to c1 (front), over the walls a0..a1; walls' top at y, the ridge rise above it.
@@ -578,20 +596,20 @@
   /* ---- THE ORDERS ----------------------------------------------------------------------- */
   // a column of the height h standing at (a, c) on y: o.order "tuscan" | "doric" | "ionic" | "corinthian", r its foot
   SP.column = function (a, c, y, h, r, col, o) {
-    o = o || {}; const seg = Math.min(o.seg || 20, PHONE ? 10 : this.low ? 14 : 20), k = o.order || "tuscan", lay = o.lay || "plain", q = r * 1.36, cy = y + h, top = r * 0.84;
+    o = o || {}; const seg = Math.min(o.seg || 20, PHONE ? 12 : r > 0.34 ? 18 : r > 0.17 && !this.low ? 14 : 12), k = o.order || "tuscan", lay = o.lay || "plain", q = r * 1.36, cy = y + h, top = r * 0.84;
     this.box(a - q, a + q, y, y + r * 0.42, c - q, c + q, lay, col, "b");
     const ch = k === "corinthian" ? r * 2.3 : k === "ionic" ? r * 0.95 : r * 1.0, fl = (k === "ionic" || k === "corinthian" || k === "doric") && !this.low && r > 0.17;
-    this.lathe(a, c, y + r * 0.42, [[r * 1.3, 0], [r * 1.33, r * 0.12], [r * 1.24, r * 0.26], [r * 1.1, r * 0.30], [r * 1.12, r * 0.40], [r * 1.16, r * 0.48], [r * 1.02, r * 0.56]], seg, lay, col);
-    const s0 = r * 0.98, s1 = h - ch - r * 0.42, sh = [[r, s0], [r * 0.995, s0 + (s1 - s0) * 0.33], [r * 0.93, s0 + (s1 - s0) * 0.7], [top, s1]];
+    this.lathe(a, c, y + r * 0.42, PHONE ? [[r * 1.32, 0], [r * 1.18, r * 0.46], [r * 1.02, r * 0.56]] : [[r * 1.3, 0], [r * 1.33, r * 0.14], [r * 1.12, r * 0.30], [r * 1.16, r * 0.46], [r * 1.02, r * 0.56]], seg, lay, col);
+    const s0 = r * 0.98, s1 = h - ch - r * 0.42, sh = PHONE ? [[r, s0], [top, s1]] : [[r, s0], [r * 0.965, s0 + (s1 - s0) * 0.52], [top, s1]];
     if (!fl) this.lathe(a, c, y, sh, seg, lay, col);
     else {                                                                        // fluted: hollow facets between fillets
-      const n = 20;
+      const n = r > 0.3 ? 20 : 16;
       for (let i = 0; i < n; i++) for (let j = 0; j + 1 < sh.length; j++) {
-        const t = [i, i + 0.24, i + 0.62, i + 1].map((v) => v / n * 6.28319), R = [1, 1, 0.90, 1], g = (m, e) => [a + Math.cos(t[m]) * sh[e][0] * R[m], y + sh[e][1], c + Math.sin(t[m]) * sh[e][0] * R[m]];
-        for (let m = 0; m < 3; m++) this.poly([g(m + 1, j), g(m, j), g(m, j + 1), g(m + 1, j + 1)], lay, col);
+        const t = [i, i + 0.55, i + 1].map((v) => v / n * 6.28319), R = [1, 0.91, 1], g = (m, e) => [a + Math.cos(t[m]) * sh[e][0] * R[m], y + sh[e][1], c + Math.sin(t[m]) * sh[e][0] * R[m]];
+        for (let m = 0; m < 2; m++) this.poly([g(m + 1, j), g(m, j), g(m, j + 1), g(m + 1, j + 1)], lay, col);
       }
     }
-    this.lathe(a, c, y + s1 - r * 0.02, [[top, 0], [top * 1.12, r * 0.05], [top * 1.12, r * 0.13], [top, r * 0.16]], seg, lay, col);
+    if (!PHONE) this.lathe(a, c, y + s1 - r * 0.02, [[top, 0], [top * 1.13, r * 0.09], [top, r * 0.17]], seg, lay, col);
     const ct = cy - ch - r * 0.42 + r * 0.14;
     if (k === "corinthian") {
       this.lathe(a, c, ct, [[top * 0.95, 0], [top * 1.02, ch * 0.4], [top * 1.32, ch * 0.86]], seg, lay, EK.shade(col, 0.9));
@@ -599,11 +617,11 @@
         const t = (i + row * 0.5) / 8 * 6.2832, y0 = ct + ch * (row ? 0.16 : 0), hh = ch * (row ? 0.62 : 0.42), r0 = top * 1.03;
         this.turn(a + Math.cos(t) * r0, c + Math.sin(t) * r0, t - Math.PI / 2, () => { const w = top * 0.3; this.poly([[-w, y0, 0.0], [w, y0, 0.0], [w * 0.9, y0 + hh * 0.7, top * 0.12], [-w * 0.9, y0 + hh * 0.7, top * 0.12]], lay, col); this.poly([[-w * 0.9, y0 + hh * 0.7, top * 0.12], [w * 0.9, y0 + hh * 0.7, top * 0.12], [w * 0.4, y0 + hh, top * 0.42], [-w * 0.4, y0 + hh, top * 0.42]], lay, EK.shade(col, 1.04)); this.poly([[-w * 0.4, y0 + hh, top * 0.42], [w * 0.4, y0 + hh, top * 0.42], [w * 0.3, y0 + hh * 0.86, top * 0.5], [-w * 0.3, y0 + hh * 0.86, top * 0.5]], lay, col); });
       }
-    } else this.lathe(a, c, ct, [[top, 0], [top, ch * 0.32], [top * 1.18, ch * 0.62], [top * 1.36, ch * 0.80]], seg, lay, col);
+    } else this.lathe(a, c, ct, [[top, 0], [top, ch * 0.34], [top * 1.36, ch * 0.80]], seg, lay, col);
     if (k === "ionic") for (const s of [-1, 1]) for (const e of [-1, 1]) {
       const vr = r * 0.46, va = a + s * r * 1.02, vb = cy - r * 0.42 - vr * 0.75;
-      this.rod([va, vb, c + e * r * 0.98 - e * 0.001], [va, vb, c + e * r * 0.2], vr, 12, lay, col); this.panel(EK.arc(va, vb, vr, 0, 6.2832 * 11 / 12, 11), 0, lay, col, null, { k: 0.001 });
-      this.at2(e, () => { this.panel(EK.arc(va, vb, vr, 0, 6.2832 * 11 / 12, 11), r * 0.98, lay, col); this.panel(EK.arc(va, vb, vr * 0.5, 0, 6.2832 * 7 / 8, 7), r * 0.98 + 0.02, lay, EK.shade(col, 0.86)); });
+      this.rod([va, vb, c + e * r * 0.98 - e * 0.001], [va, vb, c + e * r * 0.2], vr, 10, lay, col);
+      this.at2(e, () => { this.panel(EK.arc(va, vb, vr, 0, 6.2832 * 9 / 10, 9), c * e + r * 0.98, lay, col); this.panel(EK.arc(va, vb, vr * 0.5, 0, 6.2832 * 5 / 6, 5), c * e + r * 0.98 + 0.012, lay, EK.shade(col, 0.82)); });
     }
     const ab = r * (k === "corinthian" ? 1.42 : 1.36); this.box(a - ab, a + ab, cy - r * 0.42 + r * 0.14, cy, c - ab, c + ab, lay, col, "t");
     return this;
@@ -619,41 +637,41 @@
   // a balustrade along a plan path (its left is the outside): piers at the corners and every o.bay metres
   SP.balustrade = function (path, y, h, col, o) {
     o = o || {}; const closed = o.closed, n = path.length, pw = o.pier || 0.34, th = 0.12, lay = o.lay || "plain", BR = h - 0.30, sm = this.low;
-    const bal = [[0.05, 0], [0.05, 0.05], [0.032, 0.08], [0.062, 0.20], [0.068, 0.30], [0.045, 0.48], [0.028, 0.70], [0.03, 0.78], [0.046, 0.84], [0.034, 0.90], [0.05, 0.95], [0.05, 1]].map((p) => [p[0] * (o.fat || 1), p[1] * BR]);
+    const up = y > 5, bal = [[0.05, 0], [0.034, 0.08], [0.069, 0.27], [0.03, 0.72], [0.048, 0.86], [0.05, 1]].map((p) => [p[0] * (o.fat || 1), p[1] * BR]);
     this.sweep(path, y, [[-0.12, 0], [0.12, 0], [0.12, 0.11], [0.09, 0.14], [-0.09, 0.14], [-0.12, 0.11]], lay, col, { closed: closed, loop: true }); this.sweep(path, y + h - 0.16, [[-0.10, 0], [0.10, 0], [0.13, 0.05], [0.13, 0.11], [0.10, 0.16], [-0.10, 0.16], [-0.13, 0.11], [-0.13, 0.05]], lay, col, { closed: closed, loop: true });
-    const pier = (a, c, ang) => this.turn(a, c, ang, () => { const p = pw / 2; this.box(-p, p, y, y + h, -p, p, lay, col, "bt"); this.box(-p - 0.03, p + 0.03, y, y + 0.16, -p - 0.03, p + 0.03, lay, col, "b"); this.box(-p - 0.045, p + 0.045, y + h - 0.02, y + h + 0.09, -p - 0.045, p + 0.045, lay, col); if (o.urns) this.urn(0, 0, y + h + 0.09, o.urnH || 0.62, col); else if (o.balls) this.lathe(0, 0, y + h + 0.09, [[0.07, 0], [0.05, 0.06], [0.13, 0.13], [0.16, 0.22], [0.13, 0.32], [0.06, 0.38], [0, 0.39]], 12, lay, col); });
+    const pier = (a, c, ang) => this.turn(a, c, ang, () => { const p = pw / 2; this.box(-p, p, y, y + h, -p, p, lay, col, "bt"); this.box(-p - 0.03, p + 0.03, y, y + 0.16, -p - 0.03, p + 0.03, lay, col, "b"); this.box(-p - 0.045, p + 0.045, y + h - 0.02, y + h + 0.09, -p - 0.045, p + 0.045, lay, col); if (o.urns) this.urn(0, 0, y + h + 0.09, o.urnH || 0.62, col); else if (o.balls) this.lathe(0, 0, y + h + 0.09, [[0.07, 0], [0.05, 0.06], [0.13, 0.13], [0.16, 0.22], [0.13, 0.32], [0, 0.39]], 8, lay, col); });
     for (let i = 0; i < (closed ? n : n - 1); i++) {
       const p = path[i], q = path[(i + 1) % n], l = Math.hypot(q[0] - p[0], q[1] - p[1]), ang = Math.atan2(q[1] - p[1], q[0] - p[0]); if (l < 0.3) continue;
       const m = Math.max(1, Math.round(l / (o.bay || 2.4)));
       for (let k = o.ends === false && !i && !closed ? 1 : 0; k < m + (!closed && i === n - 2 && o.ends !== false ? 1 : 0); k++) pier(p[0] + (q[0] - p[0]) * k / m, p[1] + (q[1] - p[1]) * k / m, ang);
       this.turn(p[0], p[1], ang, () => {
-        for (let k = 0; k < m; k++) { const a0 = l * k / m + pw / 2 + 0.05, a1 = l * (k + 1) / m - pw / 2 - 0.05, b = Math.max(1, Math.round((a1 - a0) / (sm ? 0.3 : 0.21))); if (a1 - a0 < 0.15) continue; for (let j = 0; j < b; j++) { const a = a0 + (a1 - a0) * (j + 0.5) / b; if (sm) this.box(a - 0.04, a + 0.04, y + 0.12, y + h - 0.14, -0.04, 0.04, lay, col, "bt"); else this.lathe(a, 0, y + 0.13, bal, 7, lay, col); } }
+        for (let k = 0; k < m; k++) { const a0 = l * k / m + pw / 2 + 0.05, a1 = l * (k + 1) / m - pw / 2 - 0.05, b = Math.max(1, Math.round((a1 - a0) / (sm ? 0.3 : 0.25))); if (a1 - a0 < 0.15) continue; for (let j = 0; j < b; j++) { const a = a0 + (a1 - a0) * (j + 0.5) / b; if (sm) this.box(a - 0.04, a + 0.04, y + 0.12, y + h - 0.14, -0.04, 0.04, lay, col, "bt"); else this.lathe(a, 0, y + 0.13, bal, up ? 5 : 6, lay, col); } }
       });
     }
     return this;
   };
   // an iron rail along a plan path: standards, a hand rail, thin bars (o.belly: bowed balcony bars)
   SP.railing = function (path, y, h, col, o) {
-    o = o || {}; const n = path.length, bar = o.bar || 0.016, step = (o.step || 0.125) * (this.low ? 1.5 : 1);
+    o = o || {}; const n = path.length, bar = o.bar || 0.016, step = (o.step || 0.125) * (PHONE ? 2 : this.low ? 1.5 : 1);
     this.sweep(path, y + h - 0.05, [[-0.025, 0], [0.025, 0], [0.025, 0.035], [0, 0.05], [-0.025, 0.035]], "plain", col, { closed: o.closed, loop: true }); this.sweep(path, y + 0.07, [[-0.014, 0], [0.014, 0], [0.014, 0.028], [-0.014, 0.028]], "plain", col, { closed: o.closed, loop: true });
     if (o.scroll && !this.low) this.sweep(path, y + h - 0.2, [[-0.01, 0], [0.01, 0], [0.01, 0.02], [-0.01, 0.02]], "plain", col, { closed: o.closed, loop: true });
     for (let i = 0; i < (o.closed ? n : n - 1); i++) {
       const p = path[i], q = path[(i + 1) % n], l = Math.hypot(q[0] - p[0], q[1] - p[1]); if (l < 0.05) continue;
       this.turn(p[0], p[1], Math.atan2(q[1] - p[1], q[0] - p[0]), () => {
         const m = Math.max(1, Math.round(l / step)), pw = 0.024;
-        for (let k = 0; k <= m; k++) { const a = l * k / m, e = k === 0 || k === m; if (e) this.box(a - pw, a + pw, y, y + h + 0.02, -pw, pw, "plain", col, "b"); else if (o.belly) { const B = [[0.09, 0], [0.2, 0.09], [0.45, 0.13], [0.7, 0.05], [0.97, 0]]; for (let j = 0; j + 1 < B.length; j++) this.beam([a, y + h * B[j][0], B[j][1]], [a, y + h * B[j + 1][0], B[j + 1][1]], bar, bar, "plain", col); } else this.box(a - bar / 2, a + bar / 2, y + 0.08, y + h - 0.045, -bar / 2, bar / 2, "plain", col, "bt"); if (o.spear) this.lathe(a, 0, y + h, [[0.012, 0], [0.028, 0.06], [0, 0.16]], 4, "plain", o.gilt || col, { flat: true }); }
+        for (let k = 0; k <= m; k++) { const a = l * k / m, e = k === 0 || k === m; if (e) this.box(a - pw, a + pw, y, y + h + 0.02, -pw, pw, "plain", col, "b"); else if (o.belly) { const B = [[0.09, 0], [0.2, 0.09], [0.45, 0.13], [0.7, 0.05], [0.97, 0]]; for (let j = 0; j + 1 < B.length; j++) this.beam([a, y + h * B[j][0], B[j][1]], [a, y + h * B[j + 1][0], B[j + 1][1]], bar, bar, "plain", col); } else this.box(a - bar / 2, a + bar / 2, y + 0.08, y + h - 0.045, -bar / 2, bar / 2, "plain", col, "btl"); if (o.spear) this.lathe(a, 0, y + h, [[0.012, 0], [0.028, 0.06], [0, 0.16]], 4, "plain", o.gilt || col, { flat: true }); }
       });
     }
     return this;
   };
   SP.urn = function (a, c, y, h, col, plant) {
     this.box(a - h * 0.2, a + h * 0.2, y, y + h * 0.1, c - h * 0.2, c + h * 0.2, "plain", col, "b");
-    this.lathe(a, c, y + h * 0.1, [[0.15, 0], [0.09, 0.08], [0.07, 0.16], [0.12, 0.22], [0.27, 0.34], [0.33, 0.52], [0.30, 0.66], [0.27, 0.72], [0.37, 0.82], [0.38, 0.88], [0.32, 0.88], [0.28, 0.8], [0, 0.78]].map((p) => [p[0] * h, p[1] * h]), 14, "plain", col);
+    this.lathe(a, c, y + h * 0.1, [[0.15, 0], [0.07, 0.14], [0.27, 0.34], [0.33, 0.52], [0.27, 0.72], [0.38, 0.86], [0.30, 0.86], [0, 0.78]].map((p) => [p[0] * h, p[1] * h]), 12, "plain", col);
     if (plant != null) this.blob(a, y + h * 1.12, c, h * 0.42, h * 0.38, plant, 3);
     return this;
   };
   // an anthemion of nothing fancier than a turned finial
-  SP.finial = function (a, c, y, h, col) { return this.lathe(a, c, y, [[0.10, 0], [0.10, 0.06], [0.05, 0.10], [0.05, 0.2], [0.13, 0.3], [0.16, 0.4], [0.11, 0.52], [0.04, 0.6], [0.05, 0.66], [0.02, 0.8], [0, 1]].map((p) => [p[0] * h, p[1] * h]), 10, "plain", col); };
+  SP.finial = function (a, c, y, h, col) { return this.lathe(a, c, y, [[0.10, 0], [0.05, 0.10], [0.05, 0.2], [0.16, 0.38], [0.04, 0.6], [0.02, 0.8], [0, 1]].map((p) => [p[0] * h, p[1] * h]), 8, "plain", col); };
 
   /* ---- STEPS: a flight in front of the plane c = c0, falling to the ground y0 from y1; o.wing: it spreads at its foot;
      o.cheeks: walls each side with a cap. Returns its treads as [a0, a1, c0, c1, top] for platforms. */
@@ -681,29 +699,27 @@
   // an architrave round an opening (its round head: arch), a keystone; hood "flat" | "gable" | "arch" over it on consoles
   SP.surround = function (h, c, w, d, col, o) {
     o = o || {}; const lay = o.lay || "plain", ar = h.arch || 0, sp = h.y1 - ar, am = (h.t0 + h.t1) / 2, R = (h.t1 - h.t0) / 2, foot = o.foot != null ? o.foot : h.y0;
-    const path = [[h.t0, foot]].concat(ar ? EK.arc(am, sp, R, Math.PI, 0, PHONE ? 8 : 14, ar - 0.02) : [[h.t0, h.y1], [h.t1, h.y1]], [[h.t1, foot]]);
+    const path = [[h.t0, foot]].concat(ar ? EK.arc(am, sp, R, Math.PI, 0, PHONE ? 6 : 10, ar - 0.02) : [[h.t0, h.y1], [h.t1, h.y1]], [[h.t1, foot]]);
     this.rake(path, c, EK.prof.archi(w, d), lay, col);
     if (o.key) { const kh = w * 1.7, kb = w * 0.34, kt = w * 0.56, y = h.y1 - 0.02; const K = [[am - kb, y], [am + kb, y], [am + kt, y + kh], [am - kt, y + kh]]; this.panel(K, c + d + 0.05, lay, col); for (let i = 0; i < 4; i++) { const p = K[i], q = K[(i + 1) % 4]; this.poly([[q[0], q[1], c + d + 0.05], [p[0], p[1], c + d + 0.05], [p[0], p[1], c], [q[0], q[1], c]], lay, col); } }
     if (o.sill) { this.box(h.t0 - w - 0.05, h.t1 + w + 0.05, h.y0 - 0.12, h.y0 + 0.006, c - 0.02, c + d + 0.09, lay, col, "k"); if (o.sill === "corbel") for (const s of [h.t0 - w * 0.4, h.t1 + w * 0.4]) this.console(s, h.y0 - 0.12, 0.05, 0.22, d + 0.05, col); }
     if (o.hood) {
       const y = h.y1 + w + (o.frieze || 0.14), L = h.t0 - w - 0.06, Q = h.t1 + w + 0.06, dp = o.hoodD || 0.26, F = [[L, c - 0.01], [L, c + 0.05], [Q, c + 0.05], [Q, c - 0.01]];
       this.box(L + 0.06, Q - 0.06, h.y1 + w, y, c - 0.01, c + 0.05, lay, col, "kbt"); this.sweep(F, y, EK.prof.cornice(0.17, dp - 0.05), lay, col, { open: true });
-      if (o.consoles !== false) for (const s of [L + 0.09, Q - 0.09]) this.console(s, y + 0.02, 0.06, 0.34, dp * 0.8, col);
-      const y2 = y + 0.17, hw = (Q - L) / 2 + dp - 0.05;
-      if (o.hood === "gable") { const rs = hw * 0.42; this.panel([[am - hw + 0.1, y2], [am + hw - 0.1, y2], [am, y2 + rs - 0.05]], c + 0.09, lay, EK.shade(col, 0.95)); this.rake([[am - hw, y2], [am, y2 + rs], [am + hw, y2]], c - 0.01, [[-0.02, 0], [-0.02, dp * 0.7], [0.05, dp * 0.75], [0.09, dp], [0.13, dp], [0.13, 0]], lay, col); }
-      else if (o.hood === "arch") { const rr = hw * 0.45; this.panel(EK.arc(am, y2, hw - 0.1, 0, Math.PI, 10, rr - 0.06), c + 0.09, lay, EK.shade(col, 0.95)); this.rake(EK.arc(am, y2, hw, Math.PI, 0, 12, rr), c - 0.01, [[-0.02, 0], [-0.02, dp * 0.7], [0.05, dp * 0.75], [0.09, dp], [0.13, dp], [0.13, 0]], lay, col); }
+      if (o.consoles !== false && !PHONE) for (const s of [L + 0.09, Q - 0.09]) this.console(s, y + 0.02, 0.06, 0.34, dp * 0.8, col);
+      const y2 = y + 0.17, hw = (Q - L) / 2 + dp - 0.05, rk = PHONE ? [[-0.02, 0], [-0.02, dp], [0.13, dp], [0.13, 0]] : [[-0.02, 0], [-0.02, dp * 0.7], [0.06, dp * 0.76], [0.09, dp], [0.13, dp], [0.13, 0]];
+      if (o.hood === "gable") { const rs = hw * 0.42; this.panel([[am - hw + 0.1, y2], [am + hw - 0.1, y2], [am, y2 + rs - 0.05]], c + 0.09, lay, EK.shade(col, 0.95)); this.rake([[am - hw, y2], [am, y2 + rs], [am + hw, y2]], c - 0.01, rk, lay, col); }
+      else if (o.hood === "arch") { const rr = hw * 0.45; this.panel(EK.arc(am, y2, hw - 0.1, 0, Math.PI, PHONE ? 6 : 8, rr - 0.06), c + 0.09, lay, EK.shade(col, 0.95)); this.rake(EK.arc(am, y2, hw, Math.PI, 0, PHONE ? 6 : 9, rr), c - 0.01, rk, lay, col); }
     }
     return this;
   };
   // louvred shutters folded back either side of an opening
   SP.shutters = function (h, c, col, o) {
-    o = o || {}; const w = o.w || (h.t1 - h.t0) / 2, y0 = h.y0, y1 = h.y1 - (h.arch ? h.arch * 0.35 : 0), off = o.off != null ? o.off : 0.03, th = 0.045, sm = this.low;
+    o = o || {}; const w = o.w || (h.t1 - h.t0) / 2, y0 = h.y0, y1 = h.y1 - (h.arch ? h.arch * 0.35 : 0), off = o.off != null ? o.off : 0.03, th = 0.045, d = c + th;
     for (const s of [-1, 1]) {
-      const a = s < 0 ? h.t0 - off - w : h.t1 + off, st = 0.065;
-      this.box(a, a + w, y0, y1, c, c + th * 0.55, "plain", EK.shade(col, 0.72), "kb"); this.box(a, a + st, y0, y1, c, c + th, "plain", col, "kb"); this.box(a + w - st, a + w, y0, y1, c, c + th, "plain", col, "kb");
-      const R = [y0, y0 + (y1 - y0) * 0.46, y1 - 0.09]; for (const r of R) this.box(a + st, a + w - st, r, r + 0.09, c, c + th, "plain", col, "klr");
-      if (!sm) for (let p = 0; p < 2; p++) { const b0 = R[p] + 0.09, b1 = R[p + 1], n = Math.round((b1 - b0) / 0.07); for (let i = 0; i < n; i++) { const b = b0 + (b1 - b0) * i / n; this.poly([[a + st, b, c + th * 0.9], [a + w - st, b, c + th * 0.9], [a + w - st, b + 0.055, c + th * 0.55], [a + st, b + 0.055, c + th * 0.55]], "plain", col); } }
-      if (o.iron !== false) for (const r of [R[0] + 0.045, R[2] + 0.045]) this.box(s < 0 ? a + w - 0.14 : a, s < 0 ? a + w + 0.02 : a + 0.14, r - 0.014, r + 0.014, c + th, c + th + 0.012, "plain", 0x1c1c1e, "k");
+      const a = s < 0 ? h.t0 - off - w : h.t1 + off; this.box(a, a + w, y0, y1, c, d, "plain", col, "kf");
+      this.poly([[a, y0, d], [a + w, y0, d], [a + w, y1, d], [a, y1, d]], "louvre", col, { uv: [[0.002, 0.002], [0.998, 0.002], [0.998, 0.998], [0.002, 0.998]] });
+      if (o.iron !== false && !PHONE) for (const r of [y0 + (y1 - y0) * 0.03, y1 - (y1 - y0) * 0.03]) { const x = s < 0 ? a + w - 0.14 : a, X = s < 0 ? a + w + 0.02 : a + 0.14, e = d + 0.01; this.poly([[x, r - 0.016, e], [X, r - 0.016, e], [X, r + 0.016, e], [x, r + 0.016, e]], "plain", 0x1c1c1e); }
     }
     return this;
   };
@@ -734,9 +750,9 @@
     o = o || {}; const cap = o.cap != null ? o.cap : EK.shade(col, 1.1), ring = (g) => [[a - w / 2 - g, c + d / 2 + g], [a + w / 2 + g, c + d / 2 + g], [a + w / 2 + g, c - d / 2 - g], [a - w / 2 - g, c - d / 2 - g]], R = ring(0), CL = { closed: true };
     this.box(a - w / 2, a + w / 2, y0, y1 - 0.02, c - d / 2, c + d / 2, lay, col, "bt");
     if (o.band !== false) this.sweep(R, y1 - 0.75, EK.prof.string(0.12, 0.06), o.capLay || "plain", cap, CL);
-    this.sweep(R, y1 - 0.34, [[0, 0], [0.05, 0.06], [0.05, 0.12], [0.11, 0.17], [0.11, 0.28], [0.03, 0.34], [-0.02, 0.36]], o.capLay || "plain", cap, CL);
+    this.sweep(R, y1 - 0.34, [[0, 0], [0.05, 0.08], [0.11, 0.17], [0.11, 0.28], [-0.02, 0.36]], o.capLay || "plain", cap, CL);
     this.poly([[a - w / 2 - 0.03, y1 + 0.02, c + d / 2 + 0.03], [a + w / 2 + 0.03, y1 + 0.02, c + d / 2 + 0.03], [a + w / 2 + 0.03, y1 + 0.02, c - d / 2 - 0.03], [a - w / 2 - 0.03, y1 + 0.02, c - d / 2 - 0.03]], "plain", EK.shade(cap, 0.6));
-    const n = o.pots != null ? o.pots : Math.max(1, Math.round(w / 0.42)); for (let i = 0; i < n; i++) this.lathe(a - w / 2 + w * (i + 0.5) / n, c, y1, [[0.14, 0], [0.15, 0.05], [0.115, 0.1], [0.10, 0.42], [0.13, 0.46], [0.13, 0.52], [0.09, 0.52], [0.085, 0.4]], 10, "plain", o.pot != null ? o.pot : 0xa9643f);
+    const n = o.pots != null ? o.pots : Math.max(1, Math.round(w / 0.42)); for (let i = 0; i < n; i++) this.lathe(a - w / 2 + w * (i + 0.5) / n, c, y1, [[0.15, 0], [0.105, 0.09], [0.10, 0.42], [0.13, 0.47], [0.12, 0.52], [0.085, 0.4]], 7, "plain", o.pot != null ? o.pot : 0xa9643f);
     return this;
   };
 
