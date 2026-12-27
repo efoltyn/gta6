@@ -108,7 +108,7 @@
       S.rail("wood",[[st+sw,z0],[st+sw,E.z1-.3]],21.2,1,1.4);S.rail("wood",[[st,z0],[st+w,z0]],21.2,1,1.4);
       K.cyl("galv",mx+1.0,22.6,.5,.2,1.0,1.6,14);K.cyl("galv",mx+1.0,21.6,.5,.95,.95,.5,14);for(let i=0;i<6;i++){const a=i/6*2*PI;K.bar("galv",mx+1.0+Math.sin(a)*.8,21.7,.5+Math.cos(a)*.8,mx+1.0+Math.sin(a)*2.1,21.25,.5+Math.cos(a)*2.1,.26);}K.solid(mx+.1,mx+1.9,-.4,1.4,21.2,23.4);
       // (and by a last flight into the cupola, over the roof)
-      S.stair({x:mx-1.7,z:-3.2,to:"z+",w:.9,y0:21.2,y1:26.3,run:5.6,k:"wood",tread:"floor",rail:[1,1]});
+      S.stair({x:mx-1.7,z:-3.2,to:"z+",w:1.02,y0:21.2,y1:26.3,run:5.6,k:"wood",tread:"floor",rail:[1,1]});
       S.floor("floor",c0,c1,2.4,E.z1-.5,26.3,.1);S.floor("floor",mx-1.2,c1,E.z0+.5,2.4,26.3,.1);S.rail("wood",[[mx-1.2,-3.2],[mx-1.2,2.4]],26.3,1,1.4);S.rail("wood",[[c0,-3.2],[mx-1.2,-3.2]],26.3,1,1.4);S.floor("floor",c0,mx-1.2,E.z0+.5,-3.2,26.3,.1);
       K.cyl("iron",mx+1.4,27.2,E.z1-2.65,.5,.5,.22,20,PI/2);S.b("wood",mx+.7,mx+2.1,26.35,28,E.z1-2.9,E.z1-2.4,1);S.b("wood",mx+.4,mx+1.4,26.3,26.75,-3.9,-3.3,1);
       S.pendant(mx,29.4,1,.8);S.lampAt(mx,28.6,1);S.light(c0,c1,26.33,29.4,E.z0+.55,E.z1-.55,[[mx,28.5,1,1.2]]);S.light(st+sw,E.x1-.4,21.22,26.1,E.z0+.32,E.z1-.32,[[mx+1,24.6,-2,1]]);S.pendant(mx+1,26.2,-2,1.2);
@@ -215,9 +215,11 @@
       for(let i=0;i<5;i++){K.cyl("rope",a1+.6+i*.55,1.75,Zs[4]+.14,.16,.16,.05,14,PI/2,0,true);K.cyl("rope",a1+.6+i*.55,1.72,Zs[4]+.16,.13,.13,.05,14,PI/2,0,true);S.b("iron",a1+.57+i*.55,a1+.63+i*.55,1.9,1.94,Zs[4]+.1,Zs[4]+.2);}
       S.b("wood",a1+.4,a1+2.6,.82,.9,23.1,23.75,1);for(const x of [a1+.5,a1+2.5])S.b("wood",x-.05,x+.05,.05,.82,23.2,23.7);S.b("iron",a1+.9,a1+1.3,.9,1.12,23.3,23.5);S.b("iron",a1+.8,a1+1.42,1.05,1.13,23.33,23.47);S.drum(0x7f888b,tx-.5,23.2,.05);
       // up to the hay: steep, against the front, over the first bay on the right
-      S.stair({x:B.x1-1.0,z:B.z0+.55,to:"z+",w:1,y0:.05,y1:B.loft,run:3.7,k:"wood",tread:"floor",rail:[1,0]});
+      S.stair({x:B.x1-1.0,z:B.z0+1.15,to:"z+",w:1,y0:.05,y1:B.loft,run:3.2,riser:.2,k:"wood",tread:"floor",rail:[1,0]});
       const stack=(x,z,nx,nz,ny,q)=>{for(let y=0;y<ny;y++)for(let i=0;i<nx;i++)for(let j=0;j<nz-(y>1?1:0);j++)K.box((i+j+y)%2?"hay":"hayB",x+i*1.02+.02*H(i,y,j),B.loft+.24+y*.47,z+j*.52+(y%2)*.05,.98,.45,.5,(H(i,j,y+q)-.5)*.06);K.solid(x-.5,x+nx*1.02-.5,z-.25,z+nz*.52-.25,B.loft,B.loft+ny*.47);};
-      stack(B.x0+.85,1,3,11,3,1);stack(B.x0+.85,14,3,9,4,5);stack(a1+1.5,9,3,9,3,9);stack(a1+1.5,18.5,3,6,4,3);S.rail("wood",[[a0+.12,B.z0+.4],[a0+.12,B.z1-.4]],B.loft,1,1.5);S.rail("wood",[[a1-.12,B.z0+4.4],[a1-.12,B.z1-.4]],B.loft,1,1.5);
+      stack(B.x0+.85,1,3,11,3,1);stack(B.x0+.85,14,3,9,4,5);stack(a1+1.5,9,3,9,3,9);stack(a1+1.5,18.5,3,6,4,3);for(const [x,za] of [[a0+.12,B.z0+.4],[a1-.12,B.z0+4.4]]){S.rail("wood",[[x,za],[x,5.2]],B.loft,1,1.5);S.rail("wood",[[x,6.3],[x,B.z1-.4]],B.loft,1,1.5);}
+      // (and a bridge over the aisle from the one loft to the other)
+      S.floor("floor",a0+.1,a1-.1,5.2,6.3,B.loft,.07);for(const z of [5.28,6.22]){S.b("woodD",a0-.05,a1+.05,B.loft-.27,B.loft-.07,z-.05,z+.05);S.rail("wood",[[a0+.12,z],[a1-.12,z]],B.loft,1,1.5);}
       for(const z of [2,12,21]){S.pendant(bx,9.2,z,4.6);S.lampAt(bx,4.4,z);}S.light(B.x0+.22,B.x1-.22,.07,9,B.z0+.2,B.z1-.2,[[bx,4.4,2,1.6],[bx,4.4,12,1.6],[bx,4.4,21,1.6]]);
       for(let z=B.z0+2;z<B.z1;z+=3.7){K.bar("wood",B.x0+.2,B.y+.2,z,B.x1-.2,B.y+.2,z,.14,.2);for(const s of [-1,1]){K.bar("woodD",bx+s*7.4,B.y+.1,z,bx+s*5.05,B.y+2.85,z,.1,.14);K.bar("woodD",bx+s*5.05,B.y+2.85,z,bx,B.y+4.95,z,.1,.14);}}
       S.tired();yield;
