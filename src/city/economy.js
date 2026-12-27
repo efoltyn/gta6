@@ -535,7 +535,7 @@
     gym:         ["Water", "Energy Drink", "Banana", "Tee", "Tracksuit", "Sneakers", "Beach Towel"],
     // the chemist's: the medicine first (the dispensary), first aid, then the
     // drugstore's front of shop
-    pharmacy:    ["Painkillers", "Bandage", "First Aid Kit", "Medkit", "Shampoo", "Comb", "Sunscreen", "Water", "Soda", "Candy Bar", "Gum",
+    pharmacy:    ["Painkillers", "Bandage", "First Aid Kit", "Medkit", "Shampoo", "Comb", "Sunscreen", "Water", "Soda", "Candy Bar",
                   "Sunglasses", "Batteries", "Phone Charger", "Newspaper", "Magazine"],
     barber:      ["Comb", "Pomade", "Shampoo", "Safety Razor"],
     // SHADES — the sunglass store. Everything it sells is a real pair of
