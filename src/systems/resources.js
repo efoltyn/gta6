@@ -264,6 +264,7 @@
       placed.push(node);
     }
     CBZ.resourceNodes.push.apply(CBZ.resourceNodes, placed);
+    { const p = A.pool(POOLKEY.scrap, CAP.scrap); if (p && p.mesh && p.mesh.count) CBZ.propFar(p.mesh); }      // (now that they are all in it)
     AR._harvest = placed.reduce(function (a, n) { a[n.kind] = (a[n.kind] || 0) + 1; return a; }, {});
     // contact: the crown's shade under every harvest tree (a stump keeps it)
     const root = CBZ.city && CBZ.city.arena && CBZ.city.arena.root;
