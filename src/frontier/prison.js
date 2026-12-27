@@ -15,7 +15,7 @@
   "use strict";
   const F=C&&C.frontier;
   if(!F)return;
-  const PLAN=F.prisonPlan={w:124,d:122,o:-6,seg:4,h:11,gate:[92,112],ports:[-50,0,50],towers:[[-124,-122],[124,-122],[-124,122],[124,122],[-44,122],[44,122]],
+  const PLAN=F.prisonPlan={w:124,d:122,o:-6,seg:4,h:11,gate:[92,112],ports:[-50,0,50],leaf:6,towers:[[-124,-122],[124,-122],[-124,122],[124,122],[-44,122],[44,122]],
     // (the roofs under the wall's top, in the jail's own numbers: x0 x1 z0 z1 h)
     roofs:[[-16,16,-44,-8,9],[-20,20,-64,-44,7],[-29,-19,6,22,6],[19,29,30,44,6],[-116,-66,-4,44,7.5],[-112,-84,62,94,8],[58,112,-4,44,7],[58,110,60,96,7],[62,110,104,126,6],[-26,26,-108,-78,6.5],[-44,-27,-108,-76.5,5.2],[-42,-24,58,80,6],[24,42,58,80,6.5],[26,42,88,104,6],[-42,-26,88,104,6],[-42,-24,106,124,6]],
     court:[-92,-84,14,24],tables:[[-66,-72],[-57,-72],[-66,-62],[-57,-62]],weights:[-68,-88],phones:[-106,-34]};
@@ -56,7 +56,22 @@
       J.beams.push({b,arm,pool,x:X+ox,z:Z+oz,k:H(x,z,4)*20,way:[[x*.7,z*.6],[x*1.02+Math.sign(x)*15,z*.8],[x*.4,z*.72],[x*.8,z+Math.sign(z)*21]].map(q=>[X+q[0],Z+q[1]])});F.lightAt?.(A,X+x+(Math.abs(x)>=P.w?Math.sign(x)*4:0),9,Z+z+Math.sign(z)*4,0);}
     // ---- the roofs behind the wall, and the three ports that stand through its south side
     for(const [a,b,c,e,h] of P.roofs){const x=(a+b)/2,z=(c+e)/2+P.o,w=b-a,q=e-c;panel(x,h/2,z,w,h,q);K.box("concB",x,h+.15,z,w+.5,.3,q+.5);K.box("snow",x,h+.33,z,w,.06,q);K.box("steel",x+w*.2,h+.8,z-q*.15,2.2,1.1,1.6);K.solid(x-w/2,x+w/2,z-q/2,z+q/2,0,h+.36);}
-    P.ports.forEach((x,i)=>{panel(x,3.5,P.d,10.4,7,14);K.box("concB",x,7.1,P.d,10.8,.24,14.4);K.box("night",x,1.18,P.d+7.015,1.42,2.3,.03);K.box("steel",x,2.42,P.d+7.05,1.7,.12,.1);for(const s of [-1,1])K.box("steel",x+s*.8,1.2,P.d+7.05,.12,2.4,.1);K.box("lamp",x,2.75,P.d+7.08,1,.14,.14);if(x)K.solid(x-5.2,x+5.2,P.d-7,P.d+7,0,7.22);else{K.solid(-5.2,-.75,P.d-7,P.d+7,0,7.22);K.solid(.75,5.2,P.d-7,P.d+7,0,7.22);K.solid(-.75,.75,P.d-7,P.d+5,0,7.22);K.solid(-.75,.75,P.d+5,P.d+7,2.4,7.22);}F.lightAt?.(A,X+x,3.4,Z+P.d+9,0);});
+    // Each is ten by seven metres of concrete with a porch cut a metre into its face; the leaf hangs at the back of that (P.leaf
+    // from the wall's line), and behind the leaf is a lock two metres deep, its own steel door at the end of it.
+    P.ports.forEach((x,i)=>{
+      const f=P.leaf,rm=f-2,a=1.8,b=.75,mass=(x0,x1,y0,y1,z0,z1)=>{panel(x+(x0+x1)/2,(y0+y1)/2,P.d+(z0+z1)/2,x1-x0,y1-y0,z1-z0);K.solid(x+x0,x+x1,P.d+z0,P.d+z1,y0,y1>6.9?7.22:y1);},at=(k,u,y,z,w,h,d)=>K.box(k,x+u,y,P.d+z,w,h,d);
+      for(const s of [-1,1]){mass(Math.min(s*a,s*5.2),Math.max(s*a,s*5.2),0,7,-7,7);mass(Math.min(s*b,s*a),Math.max(s*b,s*a),0,3.4,rm,f);}mass(-a,a,3.4,7,-7,7);mass(-a,a,0,3.4,-7,rm);mass(-b,b,2.4,3.4,rm,f);
+      K.box("concB",x,7.1,P.d,10.8,.24,14.4);
+      // the porch: iron on its corners, a kerb painted for whoever backs a van up to it, the lamp in its ceiling, a camera, the bell
+      for(const s of [-1,1]){at("steel",s*(a-.02),1.7,6.98,.1,3.4,.1);for(let k=0;k<4;k++)at(k%2?"dark":"yellow",s*(a-.03),.2+k*.4,7.02,.14,.38,.1);at("steel",s*.81,1.2,f+.05,.12,2.4,.1);}
+      at("steel",0,3.37,6.98,a*2,.1,.1);at("steel",0,2.46,f+.05,1.74,.12,.1);at("dark",0,.02,f+.5,a*2,.04,1);at("steel",0,.045,f+.02,1.5,.03,.2);
+      at("steel",0,3.33,f+.55,1.5,.08,.24);at("lamp",0,3.28,f+.55,1.36,.05,.16);
+      at("steel",1.25,1.3,f+.03,.2,.34,.07);at("dark",1.25,1.36,f+.075,.12,.12,.03);at("yellow",1.25,1.22,f+.075,.05,.05,.03);
+      at("dark",-1.3,2.95,f+.16,.12,.12,.34);at("steel",-1.3,3.12,f+.06,.05,.3,.08);at("white",-1.25,1.55,f+.02,.6,.8,.03);at("dark",-1.25,1.8,f+.04,.44,.1,.02);for(let k=0;k<3;k++)at("dark",-1.25,1.62-k*.12,f+.04,.4,.03,.02);
+      // the lock
+      at("night",0,.015,rm+1,b*2,.03,2);at("steel",0,1.1,rm+.05,1.1,2.2,.08);at("dark",0,1.65,rm+.1,.34,.2,.03);at("yellow",.4,1.05,rm+.12,.05,.26,.06);at("lamp",0,2.36,rm+.8,.5,.05,.12);
+      F.lightAt?.(A,X+x,3.2,Z+P.d+7.6,0);
+    });
     // ---- before it: the officers' hut, two bollards, the name on the wall, the ground between it and the road
     F.hut(out,{x:24,z:P.d+10,w:6.4,d:5,h:3.4,face:"z+",at:0,dw:1,dh:2.2,wall:"conc",leaf:"dark",iron:"dark",floor:"conc",windows:[["front",-1.7,1.6,1.16,2.36],["front",1.7,1.6,1.16,2.36]]});out.box("dark",24,3.5,P.d+10,7,.24,5.6);out.box("snow",24,3.7,P.d+10,6.8,.18,5.4);out.box("lamp",24,2.9,P.d+12.62,1.4,.12,.12);F.lightAt?.(A,X+24,3.4,Z+P.d+14,0);
     for(const s of [-1,1]){out.box("yellow",s*3.2,.5,P.d+9,.4,1,.4);out.solid(s*3.2-.3,s*3.2+.3,P.d+8.7,P.d+9.3,0,1);}
@@ -90,11 +105,11 @@
   };
   // ---- a length of it goes
   // a port's outer door: in its frame, or blown off it and flat on the ground before the dark
-  // (k: how far it stands open, 0 to 1, about its hinge. The middle one is a real opening with a step of room behind it:
-  // whoever comes out comes from there, jail_visit.js; shut, the leaf stops a body and a look)
+  // (k: how far it stands open, 0 to 1, about its hinge. Whoever comes out of the middle one comes from the lock behind it,
+  // jail_visit.js; shut, a leaf stops a body and a look)
   F.portDoor=(J,i,off,k)=>{
-    const x=J.x+PLAN.ports[i],z=J.z+PLAN.d+7.06;if(off)m4.makeRotationX(-Math.PI/2+.05).multiply(new THREE.Matrix4().makeRotationZ(.22)).setPosition(x+.5,.09,z+3.3);else if(k>0){const a=-k*1.8;m4.makeRotationY(a).setPosition(x-.72+Math.cos(a)*.72,0,z-Math.sin(a)*.72);}else m4.makeTranslation(x,0,z);J.doors.setMatrixAt(i,m4);J.doors.instanceMatrix.needsUpdate=true;
-    if(PLAN.ports[i])return;const L=J.leaf||(J.leaf={minX:x-.75,maxX:x+.75,minZ:z-.16,maxZ:z+.04,y0:0,y1:2.4,ref:null}),shut=!off&&!(k>0);if(shut===!!J.leafIn)return;J.leafIn=shut;if(shut){if(C.colliderAdd)C.colliderAdd(L);else C.colliders.push(L);}else if(C.colliderRemove)C.colliderRemove(L);else C.colliders.splice(C.colliders.indexOf(L),1);
+    const x=J.x+PLAN.ports[i],z=J.z+PLAN.d+PLAN.leaf+.06;if(off)m4.makeRotationX(-Math.PI/2+.05).multiply(new THREE.Matrix4().makeRotationZ(.22)).setPosition(x+.5,.09,z+4.3);else if(k>0){const a=-k*1.8;m4.makeRotationY(a).setPosition(x-.72+Math.cos(a)*.72,0,z-Math.sin(a)*.72);}else m4.makeTranslation(x,0,z);J.doors.setMatrixAt(i,m4);J.doors.instanceMatrix.needsUpdate=true;
+    const LF=J.leaf||(J.leaf=[]),L=LF[i]||(LF[i]={minX:x-.75,maxX:x+.75,minZ:z-.16,maxZ:z+.04,y0:0,y1:2.4,ref:null}),IN=J.leafIn||(J.leafIn=[]),shut=!off&&!(k>0);if(shut===!!IN[i])return;IN[i]=shut;if(shut){if(C.colliderAdd)C.colliderAdd(L);else C.colliders.push(L);}else if(C.colliderRemove)C.colliderRemove(L);else C.colliders.splice(C.colliders.indexOf(L),1);
   };
   F.prisonBreach=(J,i,by)=>{
     const s=J.S[i];if(!s||!s.up)return false;s.up=false;(s.gate?J.gate:J.wall).setMatrixAt(s.k,ZERO);(s.gate?J.gate:J.wall).instanceMatrix.needsUpdate=true;if(!s.gate){J.body.setMatrixAt(s.k,ZERO);J.body.instanceMatrix.needsUpdate=true;}J.rubble.setMatrixAt(J.down%16,m4.makeRotationY(s.ax?0:Math.PI/2).setPosition(J.x+s.x,0,J.z+s.z));J.rubble.count=Math.min(16,++J.down);J.rubble.instanceMatrix.needsUpdate=true;
