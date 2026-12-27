@@ -1938,10 +1938,14 @@
       // Ensure the bitten swimmer holds a full character rig so dismemberment
       // always severs cleanly instead of hitting a 2-mesh proxy.
       if (!target.char && CBZ.ensureSurvivorBotRig) { try { CBZ.ensureSurvivorBotRig(target); } catch (e) {} }
-      const lethal = (target.hp == null ? 100 : target.hp) - damage * 5 <= 0;
+      // Shark Sim: somebody who saw it coming and is turned to it gets a foot
+      // to its snout in first (world/coast_people.js)
+      const dealt = CBZ.coastBite ? CBZ.coastBite(target, a, damage) : damage;
+      const fended = dealt < damage;
+      const lethal = (target.hp == null ? 100 : target.hp) - dealt * 5 <= 0;
       biteHumanWound(a, target, lethal);
-      CBZ.surv.hurt(target, damage * 5, {
-        fromX: a.pos.x, fromZ: a.pos.z, force: 5 + scale * 2, fling: 2 + scale,
+      CBZ.surv.hurt(target, dealt * 5, {
+        fromX: a.pos.x, fromZ: a.pos.z, force: fended ? 0 : 5 + scale * 2, fling: fended ? 0 : 2 + scale,
         cause: "eaten by a " + String(sp.name || sp.id).toLowerCase(),
         /* WHAT THE DEATH IS ALLOWED TO KNOW. systems/trauma.js hands these
            straight through to gore.js: the real contact point (so the death
@@ -1962,6 +1966,7 @@
         if (CBZ.doHitstop) { try { CBZ.doHitstop(0.032); } catch (e) {} }
       }
       humanBiteBlood(target, !!target.dead, biteSev);
+      if (CBZ.coastBitten) CBZ.coastBitten(target);
     } else if (kind === "ship") {
       const shipDamage = Math.max(145, Math.round(damage * 2.5));
       biteNormal.set(-Math.cos(ride.head), 0, -Math.sin(ride.head));
@@ -3221,6 +3226,8 @@
       const accel = wantSpeed > W.v ? 3.8 + R.cruise * 0.42 : 2.6 + R.cruise * 0.25;
       const dv = Math.max(-accel * fdt, Math.min(accel * fdt, wantSpeed - W.v));
       W.v = Math.max(0, W.v + dv);
+      // a kick on the snout, a hook and chain, a line with a barrel on it
+      if (a._dragT > 0) { a._dragT -= fdt; W.v *= Math.exp(-(a._dragK || 0) * fdt); }
     }
     P.sprint = sprint; P.speed = W.v;
 
