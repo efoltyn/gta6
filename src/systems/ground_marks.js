@@ -122,6 +122,8 @@
   const SOLE = outline([[-.5, 0], [-.485, .055], [-.44, .098], [-.36, .115], [-.24, .104], [-.10, .078], [.02, .084], [.12, .122], [.22, .156], [.32, .160], [.41, .132], [.475, .078], [.5, .02], [.49, -.04], [.45, -.092], [.37, -.140], [.26, -.168], [.14, -.166], [.02, -.142], [-.12, -.116], [-.26, -.112], [-.37, -.112], [-.45, -.092], [-.49, -.05]]);
   /* what a wall of `d` (m over the size, negative inside) does: down over ww, a rim rw wide outside */
   function press(d, ww, rw, lip, floorAt) { return d < 0 ? floorAt * sstep(0, ww, -d) : lip * rim(d / rw); }
+  // a rim is lumps of two sizes, and none in places
+  const lumps = (x, y, px, s) => { const a = noise(x * px, y * 3 + 70, px, s), b = noise(x * px * 3, y * 9 + 70, px * 3, s + 60); return .25 + .95 * a + .55 * (b - .5); };
   const _o = { h: 0, a: 0 };
   // each: (x along, y across, in sizes; o) -> o.h height, o.a floor
   const SHAPE = [];
@@ -178,22 +180,22 @@
     // x in turns. A road tyre's floor: two grooves round it, slanted cuts, blocks
     const g = noise(x * 60, y * 22 + 90, 60, 16), d = abs(y) - .5 + (noise(x * 14, y * 3 + 90, 14, 17) - .5) * .03, ay = abs(y);
     const ring = sstep(.028, .012, abs(ay - .15)), slant = Math.abs((((x * 9 + (ay - .15) * (ay > .15 ? 2.6 : -1.6) + (y > 0 ? .5 : 0)) % 1) + 1) % 1 - .5), cut = sstep(.40, .46, slant) * (ay > .15 ? 1 : .55);
-    o.h = press(d, .06, .30, .26 * (.45 + 1.1 * noise(x * 9, y * 2 + 60, 9, 18)), -.92 + .42 * max(ring, cut) + (g - .5) * .10); o.a = sstep(0, .06, -d);
+    o.h = press(d, .06, .30, .26 * lumps(x, y, 7, 18), -.92 + .42 * max(ring, cut) + (g - .5) * .10); o.a = sstep(0, .06, -d);
   };
   SHAPE[RUT] = function (x, y, o) {
     // loose stuff: it ran in behind the wheel. A trough with soft walls and a wandering edge
-    const g = noise(x * 24, y * 4 + 90, 24, 19), q = noise(x * 90, y * 16 + 90, 90, 20), k = abs(y) / (.5 + (g - .5) * .10);
-    o.h = k < 1 ? -Math.pow(1 - Math.pow(k, 2.6), 1.1) * (.94 + .12 * g) + (q - .5) * .10 : .30 * (.45 + 1.1 * g) * rim((k - 1) / .72); o.a = 0;
+    const g = noise(x * 24, y * 4 + 90, 24, 19), q = noise(x * 90, y * 16 + 90, 90, 20), k = abs(y) / (.5 + (g - .5) * .16 + (q - .5) * .04);
+    o.h = k < 1 ? -Math.pow(1 - Math.pow(k, 2.2), 1.25) * (.94 + .12 * g) + (q - .5) * .10 : .26 * lumps(x, y, 19, 36) * rim((k - 1) / .78); o.a = 0;
   };
   SHAPE[TANK] = function (x, y, o) {
     // four links a turn: the bar of each bites, its two pads lie flat, the guide's groove between them
     const g = noise(x * 40, y * 18 + 90, 40, 21), d = abs(y) - .5 + (noise(x * 16, y * 3 + 90, 16, 22) - .5) * .025, p = (((x * 4) % 1) + 1) % 1, bar = sstep(.17, .09, abs(p - .5)), gap = sstep(.045, .02, abs(y)) * .30, seam = sstep(.05, .02, min(p, 1 - p)) * .28;
-    o.h = press(d, .035, .20, .30 * (.35 + 1.3 * noise(x * 12, y * 2 + 60, 12, 23)), -.58 - .42 * bar + max(gap, seam) + (g - .5) * .08); o.a = sstep(0, .04, -d);
+    o.h = press(d, .035, .20, .28 * lumps(x, y, 9, 23), -.58 - .42 * bar + max(gap, seam) + (g - .5) * .08); o.a = sstep(0, .04, -d);
   };
   SHAPE[BOARD] = function (x, y, o) {
     // a flat floor planed smooth, fine lines along it where the edge and the snow under it scraped
     const g = noise(x * 22, y * 3 + 90, 22, 24), d = abs(y) - .5 + (g - .5) * .035, q = noise(x * 7, y * 42 + 90, 7, 25), r = noise(x * 60, y * 16 + 90, 60, 26);
-    o.h = press(d, .11, .38, .34 * (.35 + 1.3 * noise(x * 26, y * 5 + 60, 26, 27)), -.90 + (q - .5) * .17 + (r - .5) * .04); o.a = sstep(0, .1, -d);
+    o.h = press(d, .11, .38, .34 * lumps(x, y, 23, 27), -.90 + (q - .5) * .17 + (r - .5) * .04); o.a = sstep(0, .1, -d);
   };
   SHAPE[RUBBER] = function (x, y, o) {
     const ay = abs(y), rib = 1 - .55 * sstep(.03, .012, abs(ay - .16)) - .25 * sstep(.03, .012, abs(ay - .33)), g = noise(x * 5, y * 4 + 60, 5, 28), q = noise(x * 90, y * 26 + 90, 90, 29), s = noise(x * 11, y * 34 + 90, 11, 30);
@@ -204,9 +206,9 @@
     o.h = -a * .8; o.a = a;
   };
   SHAPE[TONGUE] = function (x, y, o) {
-    // what ran down below the foot: a shallow chute, spreading, a low lip where it stopped
-    const g = noise(x * 7 + 90, y * 9 + 90, 512, 34), u = x + .5, w = .10 + .13 * sstep(0, .8, u) + (g - .5) * .06, k = abs(y) / w, end = sstep(1.02, .80, u + (g - .5) * .12) * sstep(-.02, .10, u);
-    o.h = (k < 1 ? (1 - k * k) : 0) * end * (-.8 + 1.5 * sstep(.50, .86, u)) + .35 * rim((k - 1) / .5) * end * sstep(0, .3, u); o.a = 0;
+    // what ran down below the foot: a thin sheet, lobed, thickest where it stopped, no edge anywhere
+    const g = noise(x * 5 + 90, y * 8 + 90, 512, 34), q = noise(x * 18 + 90, y * 22 + 90, 512, 35), u = (x + .5) / .98, w = .11 + .12 * sstep(0, .9, u) + (g - .5) * .09, k = max(0, 1 - y * y / (w * w));
+    o.h = u <= 0 || u >= 1 ? 0 : k * k * sstep(0, .22, u) * sstep(1, .62, u) * (.35 + .65 * sstep(.2, .7, u)) * (.75 + .5 * (q - .5) + .5 * g); o.a = 0;
   };
   function layer(l) {
     const H = new Float32Array(TW * TH), A = new Float32Array(TW * TH), line = PER[l] > 0, f = SHAPE[l];
@@ -285,7 +287,7 @@ varying vec3 vMN, vMT, vViewPosition;
 #include <bsdfs>
 #include <lights_pars_begin>
 #include <shadowmap_pars_fragment>
-struct MarkMaterial { vec3 n1; vec3 sun; float self; };
+struct MarkMaterial { vec3 n1; vec3 sun; float self; vec3 diffuseColor; };        // (diffuseColor: core/renderer.js asks it for the lamps)
 // every light twice over: on the ground as it was (directDiffuse), on the ground as it is (directSpecular)
 void RE_Direct_Mark( const in IncidentLight dl, const in vec3 gp, const in vec3 gn, const in vec3 gv, const in vec3 gc, const in MarkMaterial m, inout ReflectedLight r ) {
   float c0 = dot( gn, dl.direction ), c1 = dot( m.n1, dl.direction );
@@ -299,8 +301,10 @@ vec4 relief( vec2 uv, float soft ) { return ( texture( uRelief, vec3( uv, floor(
 float rise( float h, float v, vec3 k ) { return h > 0.0 ? h * k.x * ( 1.0 + ( v > 0.5 ? -k.y : k.y ) ) : h * k.z; }
 void main() {
   vec3 N = normalize( vMN ), T = normalize( vMT - N * dot( N, vMT ) ), B = cross( N, T ), V = normalize( vViewPosition );
-  float cls = floor( vMw.z + 0.5 ), mir = vMw.w, dep = vMk.w, snow = cls > 3.5 || ( cls > 0.5 && cls < 1.5 ) ? 1.0 : 0.0, soft = ( 1.0 - clamp( vMw.x, 0.0, 1.0 ) ) * 2.6;
-  vec3 K = vec3( vMw.y, vMs.w * mir, vMw.x ); bool line = vMk.z > 6.5 && vMk.z < 12.5;
+  float cls = floor( vMw.z + 0.5 ), mir = vMw.w, dep = vMk.w, snow = cls > 3.5 || ( cls > 0.5 && cls < 1.5 ) ? 1.0 : 0.0;
+  // dry sand runs: the deeper the print the less of the sole is left in it. An old one is softer still
+  float soft = ( 1.0 - clamp( vMw.x, 0.0, 1.0 ) ) * 2.6 + ( cls < 0.5 ? 0.25 + 1.5 * smoothstep( 0.018, 0.055, dep ) : 0.0 );
+  vec3 K = vec3( vMw.y * ( snow > 0.5 ? 0.62 : 0.80 ), vMs.w * mir, vMw.x ); bool line = vMk.z > 6.5 && vMk.z < 12.5;
   vec2 dim = max( vMs.xy, vec2( 1e-3 ) ), uv = vMk.xy, flip = vec2( 1.0, mir );
   vec4 r0 = relief( uv, soft );
   // a hole is seen into: what lies deeper is further along the look
@@ -314,7 +318,8 @@ void main() {
   vec2 sl = r1.rg * ${STEEP}.0 * kk * dep / dim * flip; float m = length( sl ), top = snow > 0.5 ? 2.5 : cls < 0.5 ? 0.67 : 1.2;
   sl /= max( 1.0, m / top );
   vec3 normal = N;
-  MarkMaterial material; material.n1 = normalize( N - T * sl.x - B * sl.y ); material.self = 1.0; material.sun = vec3( 0.0 );
+  vec3 alb = snow > 0.5 ? vec3( 0.87, 0.89, 0.91 ) : cls < 0.5 ? vec3( 0.60, 0.33, 0.14 ) : cls < 2.5 ? vec3( 0.20, 0.15, 0.10 ) : vec3( 0.07 );
+  MarkMaterial material; material.diffuseColor = alb; material.n1 = normalize( N - T * sl.x - B * sl.y ); material.self = 1.0; material.sun = vec3( 0.0 );
   vec2 far2 = vec2( 0.0 );
   #if NUM_DIR_LIGHTS > 0
   {
@@ -333,13 +338,14 @@ void main() {
   #include <lights_fragment_begin>
   #include <lights_fragment_end>
   vec3 D0 = reflectedLight.directDiffuse, D1 = reflectedLight.directSpecular, I0 = reflectedLight.indirectDiffuse;
+  // (a wall square to a low sun is three times as bright as the flat; grain and all, it never looks more than twice)
+  { float g0 = max( D0.g, 1e-4 ), g = D1.g / g0; if ( g > 1.3 ) D1 *= ( 1.3 + ( g - 1.3 ) / ( 1.0 + ( g - 1.3 ) * 1.1 ) ) / g; }
   // smaller than a pixel: the walls one sees from here are the lit ones, or the others (never nothing: a trail shows from a crest)
   float px = max( length( fwidth( uv * dim ) ), 1e-5 ) / dim.y, off = smoothstep( 0.16, 0.7, px );
   float rough = 2.6 * dep * vMw.x / dim.y; rough = min( rough, top ); vec2 vt = Vt.xy / Vt.z;
   D1 = mix( D1, D0 * clamp( 1.0 + 0.35 * rough * rough * dot( far2, vt / max( 1.0, length( vt ) / 3.0 ) ) - 0.25 * rough, 0.5, 1.5 ), off );
   // the sky a hollow sees, and the light its own walls throw about in it
   float well = max( -hm, 0.0 ), half_ = dim.y * 0.27, sky = half_ / sqrt( half_ * half_ + well * well ); sky = mix( sky, 1.0 - 0.18 * rough, off );
-  vec3 alb = snow > 0.5 ? vec3( 0.87, 0.89, 0.91 ) : cls < 0.5 ? vec3( 0.60, 0.33, 0.14 ) : cls < 2.5 ? vec3( 0.20, 0.15, 0.10 ) : vec3( 0.07 );
   vec3 I1 = I0 * ( 0.5 + 0.5 * dot( material.n1, N ) ) * sky + alb * ( 1.0 - sky ) * ( 0.55 * D0 + 0.4 * I0 );
   if ( snow > 0.5 ) { I1 *= mix( vec3( 1.0 ), vec3( 0.93, 0.985, 1.05 ), clamp( well * 9.0, 0.0, 1.0 ) ); D1 *= 1.0 + 0.03 * r1.a; }
   vec3 l0 = ( D0 + I0 ) * alb * RECIPROCAL_PI, l1 = ( D1 + I1 ) * alb * RECIPROCAL_PI;
